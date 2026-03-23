@@ -18,6 +18,10 @@
   - Tested independently
   - Deployed independently
   - Demonstrated to users independently
+
+  项目宪法对齐: II. AI 驱动的规范先行开发 & I. 中文环境与文档优先
+  确保在场景和需求中绝对**没有歧义**，并且全部使用**中文**编写。
+  AI 模型完全依赖于此上下文。不要留下任何隐式假设。
 -->
 
 ### User Story 1 - [Brief Title] (Priority: P1)

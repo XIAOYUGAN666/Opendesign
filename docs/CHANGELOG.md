@@ -1,0 +1,37 @@
+# 变更记录
+
+本文件记录项目的所有重要变更，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/)。
+
+
+---
+
+<!--
+模板：每次 git commit 后追加
+
+## [版本号] - YYYY-MM-DD
+
+### 新增
+-
+
+### 修改
+-
+
+### 修复
+-
+
+### 删除
+-
+-->
+
+## [未发布]
+
+### 内部修订 (2026-03-23)
+- 📝 更新: `constitution.md` 升级至 v1.3.0，新增第七项原则“任务闭环与版本同步”，要求每次任务完成后必须推送代码并更新 CHANGELOG。
+- 📝 更新: `tasks-template.md` 任务模板，增加任务完成时的 Git push 和日志记录检查项。
+
+### 项目初始化（2026-03-21）
+- 📋 新增：`docs/PLAN.md` — 渐进式开发计划（M0-M8 里程碑）
+- 📊 新增：`docs/PROGRESS.md` — 开发进度日志
+- 📝 新增：`docs/CHANGELOG.md` — 变更记录
+- 🏗️ 新增：`docs/architecture/overview.md` — 架构概览
+- 🧭 新增：`docs/decisions/001-tech-stack.md` — 技术栈选型决策

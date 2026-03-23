@@ -31,7 +31,12 @@
 
 *GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
 
-[Gates determined based on constitution file]
+- [ ] **I. 中文环境与文档优先**: 本次设计的所有文档、设计决策和未来的代码注释是否已明确规定必须使用中文？
+- [ ] **II. AI 驱动的规范先行开发**: `spec.md` 是否已完全定义并且无任何歧义？
+- [ ] **III. 确定性架构与模块化**: 本功能是否确立了清晰的架构边界和 API 契约？
+- [ ] **IV. 严格的测试驱动**: 验证计划中是否包含针对所有验收标准的自动化测试？
+- [ ] **V. 上下文经济学**: 提议的实现是否已被拆分为职责单一的小文件？
+- [ ] **VI. 声明式优于命令式**: 整体设计是否在适用的地方偏向于声明式模式？
 
 ## Project Structure
 
