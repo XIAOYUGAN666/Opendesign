@@ -43,7 +43,7 @@ description: "功能实现的任务列表"
 
 **⚠️ 关键阻塞点**: 只有此阶段完成，才能正式启动业务特性的并行开发。
 
-- [ ] T005.1 追加配置进阶持久化层所需的依赖库 (langgraph-checkpoint-sqlite, sqlalchemy, aiosqlite)
+- [x] T005.1 追加配置进阶持久化层所需的依赖库 (langgraph-checkpoint-sqlite, sqlalchemy, aiosqlite)
 - [ ] T006 在 `backend/app/core/db.py` 中运用 SQLAlchemy 和 aiosqlite 配置 SQLite 数据库用于持久化对话会话与消息
 - [ ] T007 [P] 在 `backend/app/models/` 目录建立核心数据流实体模型 (ChatSession, Message 等)
 - [ ] T008 [P] 在 `backend/app/api/` 目录下搭建 API 基础路由和全局 WebSocket 状态管理器 (ConnectionManager) 层结构
