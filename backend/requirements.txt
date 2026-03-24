@@ -1,1 +1,10 @@
-# 核心依赖项将在 T004 步骤中详细配置
+fastapi>=0.115.0
+uvicorn>=0.30.0
+langgraph>=0.2.0
+langchain>=0.3.0
+langchain-openai>=0.2.0
+neo4j>=5.24.0
+mcp>=1.0.0
+pytest>=8.3.0
+pydantic>=2.9.0
+python-dotenv>=1.0.1
