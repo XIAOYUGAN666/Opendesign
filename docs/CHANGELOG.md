@@ -26,6 +26,7 @@
 ## [未发布]
 
 ### 内部修订 (2026-03-24)
+- ✨ 新增: 完成任务 T008，实现了全局 WebSocket `ConnectionManager`、`/api/sessions` HTTP 路由，以及 `/ws/chat/{session_id}` 实时双工通道，从 `backend/main.py` 统一挂载并集成 CORS 配置。
 - ✨ 新增: 完成任务 T007，基于 SQLAlchemy 2.0 在 `backend/app/models` 中构建了 `ChatSession` 与 `Message` 的一对多实体关联模型。
 - ✨ 新增: 完成任务 T006，在 `backend/app/core/db.py` 中实现了基于 SQLAlchemy 2.0 和 aiosqlite 的全异步 SQLite 数据库引擎与会话工厂。
 - ✨ 新增: 完成任务 T005.1，在 `backend/requirements.txt` 中追加了 `langgraph-checkpoint-sqlite`, `sqlalchemy` 和 `aiosqlite` 依赖，以支持高级图记忆持久化。
