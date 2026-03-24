@@ -26,6 +26,7 @@
 ## [未发布]
 
 ### 内部修订 (2026-03-24)
+- ✨ 新增: 完成任务 T003，在 `backend/` 下初始化 Python 虚拟环境 (venv) 及依赖配置和 `.env.example`。
 - ✨ 新增: 完成任务 T002，在 `package.json` 中初始化 React 前端（引入 Vite, Ant Design 和 Zustand）。
 - ✨ 新增: 完成任务 T001，创建项目核心目录结构 (src-tauri, src, backend) 及 .gitignore 文件。
 
