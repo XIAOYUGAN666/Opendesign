@@ -45,7 +45,7 @@ description: "功能实现的任务列表"
 
 - [x] T005.1 追加配置进阶持久化层所需的依赖库 (langgraph-checkpoint-sqlite, sqlalchemy, aiosqlite)
 - [x] T006 在 `backend/app/core/db.py` 中运用 SQLAlchemy 和 aiosqlite 配置 SQLite 数据库用于持久化对话会话与消息
-- [ ] T007 [P] 在 `backend/app/models/` 目录建立核心数据流实体模型 (ChatSession, Message 等)
+- [x] T007 [P] 在 `backend/app/models/` 目录建立核心数据流实体模型 (ChatSession, Message 等)
 - [ ] T008 [P] 在 `backend/app/api/` 目录下搭建 API 基础路由和全局 WebSocket 状态管理器 (ConnectionManager) 层结构
 - [ ] T009 在 `backend/app/services/neo4j_config.py` 内部完成 Neo4j 驱动连接方案的初始化
 - [ ] T010 在 `src/components/` 和 `src/store/` 分别搭建基础对话 UI 布局模板和 Zustand 全局状态
