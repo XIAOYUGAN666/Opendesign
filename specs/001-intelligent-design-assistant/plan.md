@@ -37,6 +37,7 @@
 - [x] **IV. 严格的测试驱动**: `PLAN.md` 明确规定核心 LangGraph 工作流需“脱离 UI，通过 pytest 进行纯后端用例测试”。
 - [x] **V. 上下文经济学**: 项目目录结构分为 `features` (前端) 和 `engine/mcp/services` (后端)，按领域严格拆分，避免超级文件的产生。
 - [x] **VI. 声明式优于命令式**: 界面使用 React 与 Ant Design 声明式渲染；状态追踪避免了复杂的 DOM 操作。
+- [x] **VIII. 官方检索优先 (Official Documentation MCP First)**: 已引入最新宪法，后续针对 LangGraph/LangChain 的实质编码将强制使用 `docs-langchain` MCP 查验。
 
 ## Project Structure
 

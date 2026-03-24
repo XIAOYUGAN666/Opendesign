@@ -1,5 +1,14 @@
 <!--
 Sync Impact Report
+- Version change: 1.3.0 → 1.4.0 (Added LangChain/LangGraph MCP documentation query principle)
+- Modified principles:
+  - Added: VIII. 官方检索优先 (Official Documentation MCP First)
+- Added sections: None
+- Removed sections: None
+- Templates requiring updates:
+  - .specify/templates/plan-template.md (✅ updated)
+- Follow-up TODOs: None
+
 - Version change: 1.2.0 → 1.3.0 (Added task closure and synchronization principle)
 - Modified principles:
   - Added: VII. 任务闭环与版本同步 (Task Closure & Version Sync)
@@ -52,6 +61,9 @@ AI 的上下文窗口是有限的，信息密度更高的提示词能产生更�
 ### VII. 任务闭环与版本同步 (Task Closure & Version Sync)
 每次完成任务（或任务组）后，**必须**在 `docs/CHANGELOG.md` 中记录详细的变更日志，并将本地的全部更改提交并推送到指定的 GitHub 仓库 (https://github.com/XIAOYUGAN666/Opendesign.git)。这确保了代码进度的安全备份和版本说明的连贯性。
 
+### VIII. 官方检索优先 (Official Documentation MCP First)
+在编写与 LangChain 和 LangGraph 相关的代码或架构设计时，**必须**通过 `docs-langchain` 的 MCP 工具进行相关的规范查询。鉴于 AI 框架迭代频繁，必须确保本地决策严格符合官网当前的相关要求与最佳实践，坚决避免过时的 API 调用和框架级幻觉。
+
 ## 技术栈与约束
 
 为了保持 AI 生成的不可预测性降至最低，在故意进行修订之前，技术栈是固定的：
@@ -75,4 +87,4 @@ AI 的上下文窗口是有限的，信息密度更高的提示词能产生更�
 - 对本宪法的任何修改都需要递增语义化版本号（Semantic Versioning）。
 - 任何核心技术栈或核心原则的变更，都构成 MINOR（次版本号） 或 MAJOR（主版本号） 的升级。
 
-**版本**: 1.3.0 | **批准日期**: 2026-03-23 | **最后修订日期**: 2026-03-23
+**版本**: 1.4.0 | **批准日期**: 2026-03-23 | **最后修订日期**: 2026-03-24

@@ -37,6 +37,7 @@
 - [ ] **IV. 严格的测试驱动**: 验证计划中是否包含针对所有验收标准的自动化测试？
 - [ ] **V. 上下文经济学**: 提议的实现是否已被拆分为职责单一的小文件？
 - [ ] **VI. 声明式优于命令式**: 整体设计是否在适用的地方偏向于声明式模式？
+- [ ] **VIII. 官方检索优先 (Official Documentation MCP First)**: 只要涉及 LangChain/LangGraph 代码，是否已强制考虑进行 `docs-langchain` MCP 官方查验？
 
 ## Project Structure
 
