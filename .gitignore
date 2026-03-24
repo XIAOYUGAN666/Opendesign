@@ -1,0 +1,27 @@
+# Node.js / React
+node_modules/
+dist/
+build/
+*.log
+.env*
+coverage/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.egg-info/
+
+# Rust / Tauri
+target/
+debug/
+release/
+
+# Universal & OS
+.DS_Store
+Thumbs.db
+*.tmp
+*.swp
+.vscode/
+.idea/

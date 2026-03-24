@@ -29,7 +29,7 @@ description: "功能实现的任务列表"
 
 **目标**: 项目初始化与基础架构结构搭建
 
-- [ ] T001 创建项目核心目录结构 (src-tauri, src, backend)
+- [x] T001 创建项目核心目录结构 (src-tauri, src, backend)
 - [ ] T002 在 `package.json` 中初始化 React 前端（引入 Vite, Ant Design 和 Zustand）
 - [ ] T003 在 `backend/` 目录下初始化 Python 虚拟环境 (venv) 和依赖配置文件，并创建 `.env.example` 环境变量模板
 - [ ] T004 在 `backend/requirements.txt` 中配置 Python 后端依赖（包括 FastAPI, LangGraph, Neo4j, pytest 等）
