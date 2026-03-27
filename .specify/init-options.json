@@ -1,7 +1,7 @@
 {
-  "ai": "agy",
+  "ai": "copilot",
   "ai_commands_dir": null,
-  "ai_skills": true,
+  "ai_skills": false,
   "here": true,
   "preset": null,
   "script": "ps",

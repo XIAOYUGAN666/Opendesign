@@ -1,15 +1,14 @@
 ---
-name: speckit-plan
-description: Generate technical implementation plans from feature specifications.
-  Use after creating a spec to define architecture, tech stack, and implementation
-  phases. Creates plan.md with detailed technical design.
-compatibility: Requires spec-kit project structure with .specify/ directory
-metadata:
-  author: github-spec-kit
-  source: templates/commands/plan.md
+description: Execute the implementation planning workflow using the plan template to generate design artifacts.
+handoffs: 
+  - label: Create Tasks
+    agent: speckit.tasks
+    prompt: Break the plan into tasks
+    send: true
+  - label: Create Checklist
+    agent: speckit.checklist
+    prompt: Create a checklist for the following domain...
 ---
-
-# Speckit Plan Skill
 
 ## User Input
 
@@ -140,7 +139,7 @@ You **MUST** consider the user input before proceeding (if not empty).
    - Skip if project is purely internal (build scripts, one-off tools, etc.)
 
 3. **Agent context update**:
-   - Run `.specify/scripts/powershell/update-agent-context.ps1 -AgentType agy`
+   - Run `.specify/scripts/powershell/update-agent-context.ps1 -AgentType copilot`
    - These scripts detect which AI agent is in use
    - Update the appropriate agent-specific context file
    - Add only new technology from current plan
