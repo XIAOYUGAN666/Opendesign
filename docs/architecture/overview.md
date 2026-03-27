@@ -12,7 +12,7 @@
 │  └──────────────────┬──────────────────┘  │   │  - 土木工程规范   │
 │                     │                     │   │  - 材料参数库     │
 │       WebSocket (流式对话) / REST API      │   │  - 设计经验知识   │
-│       localhost:8008                      │   │                  │
+│       localhost:8000                      │   │                  │
 │                     │                     │   └────────┬─────────┘
 │  ┌──────────────────▼──────────────────┐  │            │
 │  │       FastAPI (Python 本地后端)       │  │            │
@@ -40,7 +40,7 @@
 │  │     (客户本地有限元软件，官方集成)     │     │
 │  └─────────────────────────────────────┘     │
 │                                               │
-│  Sidecar: Python 后端打包为 exe，随应用启动/关闭 │
+│  Sidecar: 当前为可选启动（缺失时不阻塞桌面窗口） │
 └───────────────────────────────────────────────┘
 ```
 
@@ -63,15 +63,15 @@
 
 | 通道 | 协议 | 用途 |
 |------|------|------|
-| 流式对话 | WebSocket (`ws://localhost:8008/ws/chat`) | LLM token 流式输出 |
-| 数据操作 | REST API (`http://localhost:8008/api/*`) | 对话管理、设置、历史记录 |
-| 进程管理 | Tauri Sidecar / IPC | 启动和终止 Python 后端 |
+| 流式对话 | WebSocket (`ws://localhost:8000/ws/chat/{session_id}`) | LLM token 流式输出与步骤事件回传 |
+| 数据操作 | REST API (`http://localhost:8000/api/*`) | 对话管理、设置、历史记录 |
+| 进程管理 | Tauri Sidecar / IPC | 启动和终止 Python 后端（当前 sidecar 启动失败不阻塞 UI） |
 | 知识库查询 | Neo4j Bolt (`bolt://your-server:7687`) | Cypher 查询规范参数 |
-| 有限元控制 | MCP over stdio/SSE | Agent 调用 RFEM 建模/分析 |
+| 有限元控制 | MCP Streamable HTTP (`http://127.0.0.1:8000/mcp`) | Agent 调用 RFEM 建模/分析 |
 
 ## 关键数据流
 
-1. **应用启动**：Tauri → 启动 Python Sidecar → 前端轮询 `/health` → 就绪
+1. **应用启动**：Tauri 启动窗口 → 尝试拉起 Python Sidecar（可选）→ 前端轮询 `/health` → 后端就绪
 2. **普通对话**：前端 WebSocket → FastAPI → LangGraph `astream_events` → 逐 token 回传 → 前端流式渲染
 3. **设计任务**：
    - 用户输入设计需求 → LangGraph Agent 解析意图
@@ -82,7 +82,7 @@
    - Agent 判断是否合规 → 不合规则自动调整参数 → 重新分析（循环）
    - Agent → 前端 流式输出设计报告
 4. **历史加载**：前端 REST → FastAPI → LangGraph Checkpoint → 返回历史消息
-5. **应用关闭**：Tauri → 终止 Sidecar 进程 → 退出
+5. **应用关闭**：Tauri 关闭窗口 → 若存在 Sidecar 子进程则回收 → 退出
 
 ## 决策文档
 

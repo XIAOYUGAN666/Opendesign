@@ -14,15 +14,24 @@
 | 层级        | 技术                         | 版本                  | 部署位置        |
 | ----------- | ---------------------------- | --------------------- | --------------- |
 | 桌面框架    | Tauri v2                     | latest                | 客户端          |
-| 前端        | React + TypeScript + Vite    | React 18/19, Vite 6.x | 客户端          |
+| 前端        | React + TypeScript + Vite    | React 18.3+, Vite 5.4+ | 客户端          |
 | UI 组件库   | Ant Design                   | 5.x                   | 客户端          |
-| 状态管理    | Zustand                      | 5.x                   | 客户端          |
+| 状态管理    | Zustand                      | 4.5+                  | 客户端          |
 | 后端        | FastAPI + Uvicorn            | FastAPI 0.115+        | 客户端          |
 | AI 框架     | LangChain + LangGraph        | 0.3+                  | 客户端          |
 | 知识库      | Neo4j                        | 5.x+                  | ☁️ 云端服务器 |
 | 有限元软件  | Dlubal RFEM 6（官方 MCP）    | v6.13+                | 客户端          |
 | 工具协议    | MCP (Model Context Protocol) | —                    | 客户端 ↔ RFEM  |
-| Python 打包 | PyInstaller                  | 6.x                   | 客户端          |
+| Python 打包 | PyInstaller                  | 6.x（计划）           | 客户端          |
+
+---
+
+## 当前落地状态（2026-03-27）
+
+- 已完成：M0~M5，后端工作流、前端基础对话与步骤追踪、规范问答分支、中止控制均已联调通过。
+- 已完成：Tauri 开发链路可运行，`tauri dev` 可启动桌面壳。
+- 当前形态：桌面壳对后端 sidecar 采用“可选启动”（sidecar 缺失不阻塞窗口打开）。
+- 待收口：M6 的“Python sidecar 打包并随安装包分发”尚未完全落地，仍需补齐发布态的 `externalBin` 产物链路。
 
 ---
 
@@ -34,7 +43,9 @@
 d:\AI\Opendesign\
 ├── src-tauri/                 [1. 桌面端宿主]
 │   ├── src/                   # Rust 核心（Tauri 生命周期、命令）
-│   ├── binaries/              # Python 打包后的 sidecar exe
+│   ├── capabilities/          # Tauri v2 权限能力声明
+│   ├── icons/                 # Tauri 图标资源
+│   ├── binaries/              # Python 打包后的 sidecar exe（发布阶段目标）
 │   └── tauri.conf.json        # 核心配置文件
 │
 ├── src/                       [2. React 前端层]
@@ -76,19 +87,19 @@ d:\AI\Opendesign\
 
 这是最关键的一环。你可以向 AI 下达诸如：“现在做 M2 里程碑，请只修改 `backend/app/services/neo4j` 目录的代码，并写一个 `tests/test_neo4j.py` 让我运行验证。” 的明确指令。
 
-* **🏁 M0：环境准备**：Node.js / Python / Rust / Cargo 基础工具链检查。
-* **🏁 M1：后端工程骨架与基础 LLM 流式对话**：
+* **✅ M0：环境准备**：Node.js / Python / Rust / Cargo 基础工具链检查。
+* **✅ M1：后端工程骨架与基础 LLM 流式对话**：
   * 搭建 FastAPI 纯后端骨架。
   * 通过写一个极简的 Web 端点或终端脚本，验证大模型流式输出能力。
-* **🏁 M2：Neo4j 知识库联通与检索技能**：
+* **✅ M2：Neo4j 知识库联通与检索技能**：
   * 部署云端 Neo4j，录入几条标准混凝土节点数据。
   * 编写 Python 的 Neo4j Client，验证能用 Cypher 查出正确参数。
   * 🛠️ **封装 Skills**：`query_standard_value`（规范查询技能）。
-* **🏁 M3：Dlubal RFEM MCP 联通与控制技能**：
+* **✅ M3：Dlubal RFEM MCP 联通与控制技能**：
   * 编写 MCP Client 连接本地 RFEM 的 Server。
   * 验证通过 Python 脚本让 RFEM 自动画一根梁出来。
   * 🛠️ **封装 Skills**：`create_node`, `create_beam`, `run_static_analysis`, `get_element_forces`（建模与分析技能）。
-* **🏁 M4：LangGraph Agent 业务工作流集成**：
+* **✅ M4：LangGraph Agent 业务工作流集成**：
   * 组装 M2 和 M3 的技能，写入 Agent 工具箱。
   * 编写硬编码的 Python 逻辑校验函数。
   * 🛠️ **封装 Skills**：`check_capacity`（工程校核技能）。
@@ -98,11 +109,12 @@ d:\AI\Opendesign\
 
 有了无敌的后端大脑，开始给它套一个桌面壳子。
 
-* **🏁 M5：前端脚手架与基础对话 UI**：
+* **✅ M5：前端脚手架与基础对话 UI**：
   * 初始化 Tauri + React，用 Ant Design 堆出输入框和消息列表（先不追求美观，能收发消息即可）。
   * 把前端的 WebSocket 连上 M4 的 LangGraph 接口。
-* **🏁 M6：Tauri Sidecar 自启动组装**：
-  * 核心难点：用 PyInstaller 打包 Python 后端，让用户双击 Tauri 应用时自动在后台启动 FastAPI 服务。这步走通，它才是一个“原生桌面应用”。
+* **🟡 M6：Tauri Sidecar 自启动组装（进行中）**：
+  * 已完成：Tauri 桌面壳开发模式可运行，生命周期回收逻辑就位。
+  * 进行中：用 PyInstaller 打包 Python 后端并纳入安装包分发，让用户双击应用时自动后台拉起 FastAPI（发布态闭环）。
 
 ### 第三阶段：产品化打磨（颜值与细节）
 
