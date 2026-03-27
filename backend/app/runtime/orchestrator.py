@@ -18,6 +18,7 @@ class ExecutionRequest:
     tool_calls: list[dict[str, Any]]
     trace_id: str
     run_id: str
+    thread_id: str | None = None
 
 
 class GraphOrchestrator:
@@ -31,7 +32,7 @@ class GraphOrchestrator:
 
         run_context = RunContext(
             session_id=request.session_id,
-            thread_id=request.session_id,
+            thread_id=request.thread_id or request.session_id,
             graph_id=request.graph_id,
             model=request.model,
             trace_id=request.trace_id,

@@ -26,6 +26,19 @@
 ## [未发布]
 
 ### 内部修订 (2026-03-27)
+- ✨ 新增: 落地任务包 B（模型策略），`ModelRouter` 支持复杂度选模（default/complex）与失败降级链（fallback_models）。
+- ✨ 新增: 落地任务包 C（持久化与恢复第一版），新增 `CHECKPOINTER_BACKEND=sqlite` 与 `RUN_STATE_BACKEND=sqlite` 能力，支持按 `thread_id` 保存/恢复中断任务上下文（`resume=true`）。
+- 🔧 修改: `chat` WebSocket 入口接入 `thread_id + resume` 流程；中断后保存 pending，上次任务成功完成后自动清理 pending。
+- ✅ 测试: 新增 `test_model_router.py`、`test_run_state_store.py`、`test_checkpointer.py`，并扩展 `test_runtime_config.py`。
+- ✅ 验证: 后端测试通过（`22 passed`）。
+
+### 内部修订 (2026-03-27)
+- ✨ 新增: 落地任务包 A（多 MCP 生产接入第一批），`ToolGateway` 支持服务级 `enabled/retries/timeout/backoff` 控制与配置清洗。
+- ✨ 新增: `MCPRegistry` 增加本地工具注册/反注册能力，便于后续扩展本地或模拟 server。
+- ✅ 测试: 新增 `backend/tests/test_runtime_config.py`，并扩展 `backend/tests/test_tool_gateway.py` 覆盖禁用 server、服务级重试、client 配置清洗场景。
+- ✅ 验证: 后端测试通过（`15 passed`）。
+
+### 内部修订 (2026-03-27)
 - 🧱 架构重构: 后端改为全新单轨架构，不再保留旧逻辑兼容分支，用于避免后续开发混淆。
 - 📝 新增: 新增后端架构设计文档 [docs/architecture/backend-architecture-v2.md](architecture/backend-architecture-v2.md)，用于后续开发指导。
 - 🗑️ 删除: 保持删除旧版架构文档 `docs/architecture/backend-architecture-design.md`，不再回退。

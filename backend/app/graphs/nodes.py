@@ -104,6 +104,8 @@ async def compose_response(state: dict[str, Any], config: RunnableConfig | None 
         model=model,
         user_input=user_input,
         tool_results=tool_results,
+        planned_tool_calls=state.get("planned_tool_calls", []),
+        model_policy=SETTINGS.model_policy,
     )
 
     return {
