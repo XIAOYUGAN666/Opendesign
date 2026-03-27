@@ -47,9 +47,9 @@ description: "功能实现的任务列表"
 - [x] T006 在 `backend/app/core/db.py` 中运用 SQLAlchemy 和 aiosqlite 配置 SQLite 数据库用于持久化对话会话与消息
 - [x] T007 [P] 在 `backend/app/models/` 目录建立核心数据流实体模型 (ChatSession, Message 等)
 - [x] T008 [P] 在 `backend/app/api/` 目录下搭建 API 基础路由和全局 WebSocket 状态管理器 (ConnectionManager) 层结构
-- [ ] T009 在 `backend/app/services/neo4j_config.py` 内部完成 Neo4j 驱动连接方案的初始化
-- [ ] T010 在 `src/components/` 和 `src/store/` 分别搭建基础对话 UI 布局模板和 Zustand 全局状态
-- [ ] T011 在前端 Hook `src/hooks/useChat.ts` 中实现客户端至后端 `/ws/chat` 的 WebSocket 握手通讯
+- [x] T009 在 `backend/app/services/neo4j_config.py` 内部完成 Neo4j 驱动连接方案的初始化
+- [x] T010 在 `src/components/` 和 `src/store/` 分别搭建基础对话 UI 布局模板和 Zustand 全局状态
+- [x] T011 在前端 Hook `src/hooks/useChat.ts` 中实现客户端至后端 `/ws/chat` 的 WebSocket 握手通讯
 
 **检查点 (Checkpoint)**: 基础设施搭建完毕 —— 业务级故事此刻已可启动并行开发。
 
@@ -63,18 +63,18 @@ description: "功能实现的任务列表"
 
 ### US1 测试任务 (强制执行) ⚠️
 
-- [ ] T012 [P] [US1] 在 `backend/tests/test_neo4j_service.py` 编写针对 `query_timber_code` 查询接口的独立单元测试
-- [ ] T013 [P] [US1] 在 `backend/tests/test_workflow.py` 编写涵盖多工具状态转移与单次迭代闭环的 LangGraph 集成测试
+- [x] T012 [P] [US1] 在 `backend/tests/test_neo4j_service.py` 编写针对 `query_timber_code` 查询接口的独立单元测试
+- [x] T013 [P] [US1] 在 `backend/tests/test_workflow.py` 编写涵盖多工具状态转移与单次迭代闭环的 LangGraph 集成测试
 
 ### US1 开发实现机制
 
-- [ ] T014 [P] [US1] 在 `backend/app/services/neo4j_service.py` 中实现 Neo4j 知识库参数查询节点 `query_timber_code`
-- [ ] T015 [US1] 在 `backend/app/mcp/rfem_client.py` 封装并对接 Dlubal RFEM 6 的 MCP 规范模型操控客户端
-- [ ] T016 [US1] 在 `backend/app/engine/nodes.py` 建立囊括跨度和截面的 GB50005 限值（抗弯承载力、挠度等）校核计算节点
-- [ ] T017 [US1] 在 `backend/app/engine/workflow.py` 统筹构建并连接 LangGraph 核心状态机及路由分发流
-- [ ] T018 [US1] 在 `src/features/chat/StepTracker.tsx` 前端项目中编写执行进度条（Step Tracker）视图组件
-- [ ] T019 [US1] 在 `src/hooks/useChat.ts` 接入 WebSocket 的后端流式文本响应以及数据结构挂载点，联动给 Tracker
-- [ ] T020 [US1] 在 `src/features/chat/Disclaimer.tsx` 新增并渲染含有“辅助参考及免责声明”的结构设计输出结果卡片
+- [x] T014 [P] [US1] 在 `backend/app/services/neo4j_service.py` 中实现 Neo4j 知识库参数查询节点 `query_timber_code`
+- [x] T015 [US1] 在 `backend/app/mcp/rfem_client.py` 封装并对接 Dlubal RFEM 6 的 MCP 规范模型操控客户端
+- [x] T016 [US1] 在 `backend/app/engine/nodes.py` 建立囊括跨度和截面的 GB50005 限值（抗弯承载力、挠度等）校核计算节点
+- [x] T017 [US1] 在 `backend/app/engine/workflow.py` 统筹构建并连接 LangGraph 核心状态机及路由分发流
+- [x] T018 [US1] 在 `src/features/chat/StepTracker.tsx` 前端项目中编写执行进度条（Step Tracker）视图组件
+- [x] T019 [US1] 在 `src/hooks/useChat.ts` 接入 WebSocket 的后端流式文本响应以及数据结构挂载点，联动给 Tracker
+- [x] T020 [US1] 在 `src/features/chat/Disclaimer.tsx` 新增并渲染含有“辅助参考及免责声明”的结构设计输出结果卡片
 
 **检查点 (Checkpoint)**: 此时，最核心的单项迭代任务闭环应处于全面可用及完全可测状态。
 
@@ -88,13 +88,13 @@ description: "功能实现的任务列表"
 
 ### US2 测试任务 (强制执行) ⚠️
 
-- [ ] T021 [P] [US2] 在 `backend/tests/test_references.py` 完善包含反向条件及残缺参数测试套件的数据匹配逻辑用例
+- [x] T021 [P] [US2] 在 `backend/tests/test_references.py` 完善包含反向条件及残缺参数测试套件的数据匹配逻辑用例
 
 ### US2 开发实现机制
 
-- [ ] T022 [US2] 扩容 `backend/app/services/neo4j_service.py`：支持对图库中的 `reference_code` 以及关联 `clause_number` 字段的抽取和打包
-- [ ] T023 [US2] 改造 `backend/app/engine/nodes.py`：对问答图谱加入无法满足前置请求时的多分支（Multi-branch）阻断及反向追问逻辑
-- [ ] T024 [US2] 更新 `src/features/chat/ReferenceView.tsx`：为纯规范问答的回复增制带引用高亮的专业展示容器
+- [x] T022 [US2] 扩容 `backend/app/services/neo4j_service.py`：支持对图库中的 `reference_code` 以及关联 `clause_number` 字段的抽取和打包
+- [x] T023 [US2] 改造 `backend/app/engine/nodes.py`：对问答图谱加入无法满足前置请求时的多分支（Multi-branch）阻断及反向追问逻辑
+- [x] T024 [US2] 更新 `src/features/chat/ReferenceView.tsx`：为纯规范问答的回复增制带引用高亮的专业展示容器
 
 **检查点 (Checkpoint)**: 用户故事并肩运行，纯问答对话不再意外调起不必要的 RFEM 动作流程。
 
@@ -108,13 +108,13 @@ description: "功能实现的任务列表"
 
 ### US3 测试任务 (强制执行) ⚠️
 
-- [ ] T025 [P] [US3] 在 `backend/tests/test_interruption.py` 中测试发送系统信号给节点导致任务立刻跳出的安全逃逸模式
+- [x] T025 [P] [US3] 在 `backend/tests/test_interruption.py` 中测试发送系统信号给节点导致任务立刻跳出的安全逃逸模式
 
 ### US3 开发实现机制
 
-- [ ] T026 [P] [US3] 在会话信息集 `backend/app/models/session.py` 持久化绑定每轮的 `active_rfem_model_id` 指针变量
-- [ ] T027 [P] [US3] 在 UI 大纲 `src/features/chat/ChatControls.tsx` 植入位于右下角/底座附近的“停止生成”阻断执行按钮
-- [ ] T028 [US3] 在 `backend/app/api/websocket.py` 后置接收特定 Abort 同步指令以终止 LangGraph Graph 的内存常驻及迭代闭环
+- [x] T026 [P] [US3] 在会话信息集 `backend/app/models/session.py` 持久化绑定每轮的 `active_rfem_model_id` 指针变量
+- [x] T027 [P] [US3] 在 UI 大纲 `src/features/chat/ChatControls.tsx` 植入位于右下角/底座附近的“停止生成”阻断执行按钮
+- [x] T028 [US3] 在 `backend/app/api/websocket.py` 后置接收特定 Abort 同步指令以终止 LangGraph Graph 的内存常驻及迭代闭环
 
 **检查点 (Checkpoint)**: 所有规划的用户逻辑主任务线完毕。
 
@@ -128,13 +128,13 @@ description: "功能实现的任务列表"
 
 ### US4 测试任务 (强制执行) ⚠️
 
-- [ ] T029 [P] [US4] 在 `backend/tests/test_lifecycle.py` 中编写集成测试验证后端服务对 SIGTERM 终止信号的退出响应逻辑
+- [x] T029 [P] [US4] 在 `backend/tests/test_lifecycle.py` 中编写集成测试验证后端服务对 SIGTERM 终止信号的退出响应逻辑
 
 ### US4 开发实现机制
 
-- [ ] T030 [US4] 修改桌面版总配 `src-tauri/tauri.conf.json`：声明注入 Tauri Sidecar 使启动捆绑并后台驻留 Python 端
-- [ ] T031 [US4] 在 `src-tauri/src/main.rs` 中增注事件监听系统（Exit hook），以便退出前释放并回收下属的所有 API 子进程句柄
-- [ ] T032 [P] [US4] 封装 `src/components/StatusBar.tsx`：增加长轮询或初次握手确认后台引擎活体的 "Backend Ready" 在线灯指示器
+- [x] T030 [US4] 修改桌面版总配 `src-tauri/tauri.conf.json`：声明注入 Tauri Sidecar 使启动捆绑并后台驻留 Python 端
+- [x] T031 [US4] 在 `src-tauri/src/main.rs` 中增注事件监听系统（Exit hook），以便退出前释放并回收下属的所有 API 子进程句柄
+- [x] T032 [P] [US4] 封装 `src/components/StatusBar.tsx`：增加长轮询或初次握手确认后台引擎活体的 "Backend Ready" 在线灯指示器
 
 ---
 
@@ -142,7 +142,7 @@ description: "功能实现的任务列表"
 
 **目标**: 对可能发生的边界、人机异步冲撞等边缘用例进行加固。
 
-- [ ] T033 加固 `backend/app/mcp/rfem_client.py` 容错层：引入节点对象的哈希查验（Checksum校验），防范带外冲突
-- [ ] T034 为 `backend/app/mcp/rfem_client.py` 补充心跳机制与断线重连，当 RFEM Server 连接丢失时触发安全逃逸及前端报错 (覆盖 FR-011)
-- [ ] T035 加固 `backend/app/engine/workflow.py` 引擎层：当分析结果异常陷入“无法收敛（Singularity Matrix）”时优雅跳出循环并暴露错误
-- [ ] T036 在 `docs/PROGRESS.md` 及文档核心库对整体架构进行串门集成跑通汇总记录
+- [x] T033 加固 `backend/app/mcp/rfem_client.py` 容错层：引入节点对象的哈希查验（Checksum校验），防范带外冲突
+- [x] T034 为 `backend/app/mcp/rfem_client.py` 补充心跳机制与断线重连，当 RFEM Server 连接丢失时触发安全逃逸及前端报错 (覆盖 FR-011)
+- [x] T035 加固 `backend/app/engine/workflow.py` 引擎层：当分析结果异常陷入“无法收敛（Singularity Matrix）”时优雅跳出循环并暴露错误
+- [x] T036 在 `docs/PROGRESS.md` 及文档核心库对整体架构进行串门集成跑通汇总记录

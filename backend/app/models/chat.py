@@ -23,6 +23,7 @@ class ChatSession(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow
     )
+    active_rfem_model_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     # 级联删除：删除 Session 时清空所有关联消息
     messages: Mapped[List["Message"]] = relationship(

@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.db import engine, Base
 from app.api.chat import router as chat_router
+from app.services.neo4j_config import close_neo4j_driver, initialize_neo4j_driver
 
 
 @asynccontextmanager
@@ -17,7 +18,12 @@ async def lifespan(app: FastAPI):
     """应用启动时自动创建所有数据库表"""
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
-    yield
+    initialize_neo4j_driver(required=False)
+
+    try:
+        yield
+    finally:
+        close_neo4j_driver()
 
 
 app = FastAPI(title="OpenDesign API", version="0.1.0", lifespan=lifespan)

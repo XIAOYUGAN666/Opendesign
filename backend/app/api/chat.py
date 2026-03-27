@@ -15,6 +15,7 @@ from sqlalchemy import select
 from app.core.db import get_db
 from app.models.chat import ChatSession, Message
 from app.api.connection_manager import manager
+from app.api.websocket import execution_controller
 
 router = APIRouter()
 
@@ -74,7 +75,36 @@ async def websocket_chat(session_id: str, websocket: WebSocket, db: AsyncSession
         while True:
             raw = await websocket.receive_text()
             data = json.loads(raw)
+
+            if data.get("type") == "abort":
+                execution_controller.request_abort(session_id)
+                await manager.send_json(
+                    session_id,
+                    {
+                        "type": "step",
+                        "step": "已收到中止请求，当前任务将立即停止",
+                    },
+                )
+                await manager.send_json(
+                    session_id,
+                    {
+                        "role": "assistant",
+                        "content": "任务已中止，可继续输入新指令。",
+                    },
+                )
+                continue
+
             user_content = data.get("content", "")
+
+            if execution_controller.consume_abort(session_id):
+                await manager.send_json(
+                    session_id,
+                    {
+                        "role": "assistant",
+                        "content": "已中止上一轮任务，请重新下发需求。",
+                    },
+                )
+                continue
 
             # 持久化用户消息
             user_msg = Message(session_id=session_id, role="user", content=user_content)
