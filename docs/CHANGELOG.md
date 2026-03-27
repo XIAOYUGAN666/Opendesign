@@ -26,6 +26,7 @@
 ## [未发布]
 
 ### 内部修订 (2026-03-27)
+- 📝 新增: 增加 `docs/RUN_GUIDE.md`，提供面向新成员的完整启动文档（Web、Tauri、RFEM MCP 与常见故障处理）。
 - ✨ 新增: 完成 T009~T032，补齐 Neo4j 配置、LangGraph 工作流节点与测试、前端 StepTracker/ReferenceView/Disclaimer、中止控制与状态灯能力。
 - ✨ 新增: 完成 T033~T035，`RFEMClient` 增加校验和与心跳重连，工作流增加异常安全跳出机制。
 - ✨ 新增: 补齐 `src-tauri` Cargo 工程文件（`Cargo.toml`/`build.rs`/`capabilities`），并接入 Tauri CLI 与图标资源生成链路。
