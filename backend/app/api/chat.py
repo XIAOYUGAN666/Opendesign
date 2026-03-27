@@ -1,21 +1,20 @@
-"""
-对话相关的 HTTP 与 WebSocket 路由
+"""对话 HTTP 与 WebSocket 路由（全新运行时架构）。"""
 
-路由概览：
-  GET  /api/sessions          - 查询所有历史会话列表
-  POST /api/sessions          - 创建一个新的对话会话
-  GET  /api/sessions/{id}/messages - 查询指定会话的消息历史
-  WS   /ws/chat/{session_id}  - AI 推理的实时双工通道
-"""
+from __future__ import annotations
+
 import json
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Depends
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
 
-from app.core.db import get_db
-from app.models.chat import ChatSession, Message
+from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.api.connection_manager import manager
 from app.api.websocket import execution_controller
+from app.core.db import get_db
+from app.models.chat import ChatSession, Message
+from app.runtime.config import SETTINGS
+from app.runtime.orchestrator import ExecutionRequest, ORCHESTRATOR
+from app.telemetry.tracing import new_run_id, new_trace_id
 
 router = APIRouter()
 
@@ -64,12 +63,7 @@ async def get_messages(session_id: str, db: AsyncSession = Depends(get_db)):
 
 @router.websocket("/ws/chat/{session_id}")
 async def websocket_chat(session_id: str, websocket: WebSocket, db: AsyncSession = Depends(get_db)):
-    """
-    AI 推理双工通道
-    - 接受前端发送的 JSON 消息 {"content": "用户输入"}
-    - 将用户消息持久化到数据库
-    - （占位）后续将调用 LangGraph Agent 进行推理并流式响应
-    """
+    """AI 推理双工通道：接收请求并转发统一图执行事件流。"""
     await manager.connect(session_id, websocket)
     try:
         while True:
@@ -94,14 +88,13 @@ async def websocket_chat(session_id: str, websocket: WebSocket, db: AsyncSession
                 )
                 continue
 
-            user_content = data.get("content", "")
-
-            if execution_controller.consume_abort(session_id):
+            user_content = str(data.get("content", "")).strip()
+            if not user_content:
                 await manager.send_json(
                     session_id,
                     {
-                        "role": "assistant",
-                        "content": "已中止上一轮任务，请重新下发需求。",
+                        "type": "error",
+                        "error": "content 不能为空",
                     },
                 )
                 continue
@@ -111,13 +104,41 @@ async def websocket_chat(session_id: str, websocket: WebSocket, db: AsyncSession
             db.add(user_msg)
             await db.commit()
 
-            # 占位回复（T008 阶段基础路由验证用，后续将替换为 LangGraph 流式输出）
-            placeholder = f"[系统占位] 已收到: {user_content}"
-            assistant_msg = Message(session_id=session_id, role="assistant", content=placeholder)
+            graph_id = str(data.get("graph_id", SETTINGS.default_graph))
+            model = str(data.get("model", SETTINGS.default_model))
+            tool_calls = data.get("tool_calls", [])
+            if not isinstance(tool_calls, list):
+                tool_calls = []
+
+            request = ExecutionRequest(
+                session_id=session_id,
+                user_input=user_content,
+                graph_id=graph_id,
+                model=model,
+                tool_calls=tool_calls,
+                trace_id=new_trace_id(),
+                run_id=new_run_id(),
+            )
+
+            final_response = "任务已完成，但未返回文本结果。"
+            async for event in ORCHESTRATOR.stream(
+                request,
+                should_abort=lambda: execution_controller.is_abort_requested(session_id),
+            ):
+                await manager.send_json(session_id, event)
+                if event.get("type") == "final":
+                    payload = event.get("payload", {})
+                    if isinstance(payload, dict):
+                        final_response = str(payload.get("final_response", final_response))
+                if event.get("type") == "aborted":
+                    final_response = "任务已中止，可继续输入新指令。"
+                    execution_controller.consume_abort(session_id)
+
+            assistant_msg = Message(session_id=session_id, role="assistant", content=final_response)
             db.add(assistant_msg)
             await db.commit()
 
-            await manager.send_json(session_id, {"role": "assistant", "content": placeholder})
+            await manager.send_json(session_id, {"role": "assistant", "content": final_response})
 
     except WebSocketDisconnect:
         manager.disconnect(session_id)

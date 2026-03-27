@@ -1,94 +1,89 @@
-# 架构概览
+# 架构概览（2026-03-27）
 
-## 系统架构
+## 架构结论
 
-```
-客户电脑（桌面应用）                                我方云端服务器
-┌───────────────────────────────────────────┐   ┌──────────────────┐
-│               Tauri v2 桌面壳              │   │                  │
-│  ┌─────────────────────────────────────┐  │   │  Neo4j 知识图谱   │
-│  │      React + TypeScript + Ant Design│  │   │  （付费核心资产） │
-│  │            (WebView 前端)            │  │   │                  │
-│  └──────────────────┬──────────────────┘  │   │  - 土木工程规范   │
-│                     │                     │   │  - 材料参数库     │
-│       WebSocket (流式对话) / REST API      │   │  - 设计经验知识   │
-│       localhost:8000                      │   │                  │
-│                     │                     │   └────────┬─────────┘
-│  ┌──────────────────▼──────────────────┐  │            │
-│  │       FastAPI (Python 本地后端)       │  │            │
-│  │  ┌────────────┐  ┌───────────────┐  │  │            │
-│  │  │  REST API  │  │ WebSocket 端点 │  │  │            │
-│  │  │  /api/*    │  │ /ws/chat      │  │  │            │
-│  │  └────────────┘  └───────┬───────┘  │  │            │
-│  │                          │          │  │            │
-│  │  ┌───────────────────────▼───────┐  │  │            │
-│  │  │   LangGraph Agent (StateGraph)│  │  │            │
-│  │  │  ┌──────────┐ ┌────────────┐  │  │  │            │
-│  │  │  │ LangChain│ │ MemorySaver│  │  │  │            │
-│  │  │  │ ChatModel│ │ (对话记忆)  │  │  │  │            │
-│  │  │  └──────────┘ └────────────┘  │  │  │            │
-│  │  │  ┌────────────────────────────┤  │  │            │
-│  │  │  │ Tools:                     │  │  │  API 调用   │
-│  │  │  │  ├─ Neo4j 查询 Tool ───────┼──┼──┼────────────┘
-│  │  │  │  └─ RFEM MCP Tools         │  │  │
-│  │  │  └────────────┬───────────────┘  │  │
-│  │  └───────────────┼──────────────────┘  │
-│  └──────────────────┼─────────────────────┘  │
-│                     │ MCP Protocol            │
-│  ┌──────────────────▼──────────────────┐     │
-│  │     Dlubal RFEM 6 MCP Server        │     │
-│  │     (客户本地有限元软件，官方集成)     │     │
-│  └─────────────────────────────────────┘     │
-│                                               │
-│  Sidecar: 当前为可选启动（缺失时不阻塞桌面窗口） │
-└───────────────────────────────────────────────┘
-```
+OpenDesign 已完成后端架构切换，采用单轨平台化方案：
 
-## 技术栈
+- 仅保留新目录体系：app/runtime、app/graphs、app/tools、app/state、app/telemetry。
+- 旧目录体系 app/engine、app/mcp、app/services 已删除。
+- 系统入口由 Orchestrator 统一编排，Graph 模板化注册，工具通过 Tool Gateway 统一治理。
 
-| 层级 | 技术 | 说明 | 部署位置 |
-|------|------|------|----------|
-| 桌面框架 | Tauri v2 | Rust 核心，WebView 渲染 | 客户端 |
-| 前端 | React + TypeScript | Vite 构建 | 客户端 |
-| UI 组件 | Ant Design 5.x | 企业级组件库 | 客户端 |
-| 状态管理 | Zustand | 轻量级状态管理 | 客户端 |
-| 后端 | FastAPI | Python 异步 Web 框架 | 客户端 |
-| AI 框架 | LangChain + LangGraph | LLM 调用 + Agent 编排 | 客户端 |
-| 知识库 | Neo4j | 图数据库，存储土木规范知识图谱 | ☁️ 云端 |
-| 有限元软件 | Dlubal RFEM 6 | 官方 MCP Server，结构分析计算 | 客户端 |
-| 工具协议 | MCP | Agent 控制 RFEM 的标准协议 | 客户端 |
-| 打包 | PyInstaller + Tauri Bundle | Python exe + 桌面安装包 | 客户端 |
+## 系统拓扑
 
-## 通信方式
+客户端（Tauri + React）
+-> WebSocket / REST
+-> FastAPI API 层
+-> Orchestrator（运行时入口）
+-> Graph Registry（模板选择）
+-> LangGraph 执行流
+-> Tool Gateway（统一工具执行）
+-> MCP Servers（本地或远程）
 
-| 通道 | 协议 | 用途 |
-|------|------|------|
-| 流式对话 | WebSocket (`ws://localhost:8000/ws/chat/{session_id}`) | LLM token 流式输出与步骤事件回传 |
-| 数据操作 | REST API (`http://localhost:8000/api/*`) | 对话管理、设置、历史记录 |
-| 进程管理 | Tauri Sidecar / IPC | 启动和终止 Python 后端（当前 sidecar 启动失败不阻塞 UI） |
-| 知识库查询 | Neo4j Bolt (`bolt://your-server:7687`) | Cypher 查询规范参数 |
-| 有限元控制 | MCP Streamable HTTP (`http://127.0.0.1:8000/mcp`) | Agent 调用 RFEM 建模/分析 |
+并行能力：
+- State Checkpointer（线程状态）
+- Telemetry（事件与追踪）
 
-## 关键数据流
+## 后端分层
 
-1. **应用启动**：Tauri 启动窗口 → 尝试拉起 Python Sidecar（可选）→ 前端轮询 `/health` → 后端就绪
-2. **普通对话**：前端 WebSocket → FastAPI → LangGraph `astream_events` → 逐 token 回传 → 前端流式渲染
-3. **设计任务**：
-   - 用户输入设计需求 → LangGraph Agent 解析意图
-   - Agent → Neo4j 查询规范参数（云端 API）
-   - Agent → RFEM MCP Server 创建模型/施加荷载（本地 MCP）
-   - Agent → RFEM MCP Server 运行分析（本地 MCP）
-   - Agent → Neo4j 对比规范限值（云端 API）
-   - Agent 判断是否合规 → 不合规则自动调整参数 → 重新分析（循环）
-   - Agent → 前端 流式输出设计报告
-4. **历史加载**：前端 REST → FastAPI → LangGraph Checkpoint → 返回历史消息
-5. **应用关闭**：Tauri 关闭窗口 → 若存在 Sidecar 子进程则回收 → 退出
+1. API 层
+- 位置：app/api
+- 职责：会话接口、WebSocket 连接、请求转发、事件回传。
 
-## 决策文档
+2. Runtime 层
+- 位置：app/runtime
+- 职责：运行时配置、模型路由、图注册、执行编排。
 
-| 编号 | 主题 | 文档 |
-|------|------|------|
-| ADR-001 | 技术栈选型 | [001-tech-stack.md](../decisions/001-tech-stack.md) |
-| ADR-002 | 可行性分析 | [002-feasibility-analysis.md](../decisions/002-feasibility-analysis.md) |
-| ADR-003 | 知识库 → Neo4j | [003-knowledge-base-selection.md](../decisions/003-knowledge-base-selection.md) |
-| ADR-004 | 有限元 → RFEM | [004-fem-software-selection.md](../decisions/004-fem-software-selection.md) |
+3. Graph 层
+- 位置：app/graphs
+- 职责：状态定义、节点逻辑、模板图构建（design/qa 等）。
+
+4. Tools 层
+- 位置：app/tools
+- 职责：MCP 注册、工具网关、适配器、重试与降级。
+
+5. State 层
+- 位置：app/state
+- 职责：checkpointer 与 store 的统一封装。
+
+6. Telemetry 层
+- 位置：app/telemetry
+- 职责：运行事件、trace/run 标识生成与记录。
+
+## 关键通信协议
+
+1. 前后端
+- WebSocket：ws://localhost:8000/ws/chat/{session_id}
+- REST：/api/sessions、/api/sessions/{id}/messages
+
+2. 后端内部
+- 统一事件对象：type、run_id、timestamp、payload
+- 常见事件：updates、final、aborted
+
+3. 工具执行
+- 本地适配器工具
+- 远程 MCP（通过 MultiServerMCPClient）
+
+## 当前能力边界
+
+已支持：
+- 多图模板注册（design、qa）
+- 工具网关统一执行（本地优先、远程可扩展）
+- 运行时模型参数注入
+- 会话级中止控制与统一事件回传
+
+进行中：
+- 持久化 checkpointer 升级
+- 多 provider 模型路由策略
+- LangSmith tracing 接入
+
+## 开发约束
+
+- 禁止新增旧架构目录或兼容桥接代码。
+- 所有新功能必须落在新分层内。
+- 变更必须同步更新 docs/PLAN.md 和 docs/CHANGELOG.md。
+
+## 参考
+
+- docs/PLAN.md
+- docs/architecture/backend-architecture-design.md
+- docs/decisions/001-tech-stack.md

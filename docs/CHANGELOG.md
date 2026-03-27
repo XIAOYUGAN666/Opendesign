@@ -26,6 +26,17 @@
 ## [未发布]
 
 ### 内部修订 (2026-03-27)
+- 🚨 架构重构: 后端切换为全新单轨架构，明确不保留旧逻辑兼容层，避免未来双轨混淆。
+- ✨ 新增: 引入运行时编排层与图注册中心，新增 runtime/graphs/tools/state/telemetry 模块体系。
+- ✨ 新增: 新增 Tool Gateway 与 MCP Registry，支持多 MCP 服务路由与本地/远程工具统一执行。
+- ✨ 新增: 新增 Orchestrator 流式执行入口，WebSocket 改为统一事件流输出（updates/final/aborted）。
+- ✨ 新增: 新增图模板与测试基线（graph registry、tool gateway、orchestrator）。
+- 🧹 删除: 移除旧后端核心模块 app/engine、app/mcp、app/services（Neo4j 旧服务层）及对应旧测试文件。
+- 🧹 删除: 删除 docs/PROGRESS.md，保持删除状态，不再维护旧进度口径。
+- 🔧 修改: 更新 requirements，新增 langchain-mcp-adapters 依赖。
+- ✅ 验证: 后端测试在新架构下通过（10 passed）。
+
+### 内部修订 (2026-03-27)
 - 📝 新增: 增加 `docs/RUN_GUIDE.md`，提供面向新成员的完整启动文档（Web、Tauri、RFEM MCP 与常见故障处理）。
 - 📝 修改: 同步更新 `docs/PLAN.md` 与 `docs/architecture/overview.md`，对齐当前代码实况（端口 8000、WebSocket 路径、MCP Streamable HTTP、M6 进展状态与 sidecar 现状）。
 - ✨ 新增: 完成 T009~T032，补齐 Neo4j 配置、LangGraph 工作流节点与测试、前端 StepTracker/ReferenceView/Disclaimer、中止控制与状态灯能力。
