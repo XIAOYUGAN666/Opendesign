@@ -25,6 +25,14 @@
 
 ## [未发布]
 
+### 内部修订 (2026-03-27)
+- ✨ 新增: 完成 T009~T032，补齐 Neo4j 配置、LangGraph 工作流节点与测试、前端 StepTracker/ReferenceView/Disclaimer、中止控制与状态灯能力。
+- ✨ 新增: 完成 T033~T035，`RFEMClient` 增加校验和与心跳重连，工作流增加异常安全跳出机制。
+- ✨ 新增: 补齐 `src-tauri` Cargo 工程文件（`Cargo.toml`/`build.rs`/`capabilities`），并接入 Tauri CLI 与图标资源生成链路。
+- 🔧 修改: `RFEMClient` 从本地桩切换为真实 MCP Streamable HTTP 调用（支持 `real/auto/stub` 模式），并完成本机 RFEM MCP 连通性验证。
+- 🐞 修复: 修复 Tauri capability 权限名、sidecar 缺失容错、Rust `spawn/kill` 类型与所有权问题、以及开发端口冲突问题。
+- ✅ 验证: 在 Windows Build Tools 环境补齐后，`tauri dev` 终验通过，已启动 `target\\debug\\opendesign-desktop.exe`。
+
 ### 内部修订 (2026-03-24)
 - ✨ 新增: 完成任务 T008，实现了全局 WebSocket `ConnectionManager`、`/api/sessions` HTTP 路由，以及 `/ws/chat/{session_id}` 实时双工通道，从 `backend/main.py` 统一挂载并集成 CORS 配置。
 - ✨ 新增: 完成任务 T007，基于 SQLAlchemy 2.0 在 `backend/app/models` 中构建了 `ChatSession` 与 `Message` 的一对多实体关联模型。
