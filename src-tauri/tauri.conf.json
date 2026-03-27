@@ -10,8 +10,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
-    "externalBin": ["binaries/backend"]
+    "targets": ["nsis"]
   },
   "app": {
     "windows": [

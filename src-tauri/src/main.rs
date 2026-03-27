@@ -17,17 +17,20 @@ fn main() {
         })
         .setup(|app| {
             let shell = app.shell();
-            let backend = shell.sidecar("backend")?.spawn()?;
-
-            let state = app.state::<BackendState>();
-            *state.child.lock().expect("backend lock poisoned") = Some(backend);
+            if let Ok(command) = shell.sidecar("backend") {
+                if let Ok((_events, backend)) = command.spawn() {
+                    let state = app.state::<BackendState>();
+                    *state.child.lock().expect("backend lock poisoned") = Some(backend);
+                }
+            }
 
             Ok(())
         })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { .. } = event {
                 let state = window.app_handle().state::<BackendState>();
-                if let Some(child) = state.child.lock().expect("backend lock poisoned").as_mut() {
+                let mut guard = state.child.lock().expect("backend lock poisoned");
+                if let Some(child) = guard.take() {
                     let _ = child.kill();
                 }
             }
