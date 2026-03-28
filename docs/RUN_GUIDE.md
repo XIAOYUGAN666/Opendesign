@@ -1,21 +1,18 @@
-# OpenDesign 启动说明
+# OpenDesign 启动与生产链路验证说明
 
-本指南用于帮助新同事在本机启动 OpenDesign（Web 模式与 Tauri 桌面模式）。
+本文档只保留当前代码可用、且你要执行的核心流程：
+
+- 启动后端（FastAPI）
+- 启动前端（Web）
+- 在 Web 端验证真实模型（`gpt-5-nano`）链路
 
 ## 1. 环境要求
 
 - Windows 10/11
 - Node.js 18+
 - Python 3.11+
-- Rust（包含 cargo）
-- Visual Studio Build Tools 2022（包含 C++ 工具链和 Windows SDK）
 
-推荐安装项：
-
-- 工作负载：使用 C++ 的桌面开发
-- 组件：MSVC v143 x64/x86、Windows 10/11 SDK
-
-## 2. 首次安装依赖
+## 2. 一次性安装
 
 在仓库根目录执行：
 
@@ -26,25 +23,60 @@ npm install
 在 backend 目录执行：
 
 ```powershell
-cd backend
+Set-Location backend
 python -m venv .venv
 .\.venv\Scripts\python -m pip install -r requirements.txt
 ```
 
-## 3. 启动后端（FastAPI）
+## 3. 后端配置（生产联调用）
 
-在 backend 目录执行：
+在 backend 目录准备配置文件：
 
 ```powershell
-.\.venv\Scripts\uvicorn main:app --reload --host 127.0.0.1 --port 8000
+Set-Location backend
+Copy-Item .env.example .env -Force
+```
+
+至少确认以下配置项正确：
+
+```env
+OPENAI_API_KEY=你的真实 OpenAI Key
+DEFAULT_MODEL=openai:gpt-5-nano
+MODEL_PROVIDER_DEFAULT=openai:gpt-5-nano
+
+# Agent 鉴权（前端默认会带这三项）
+AGENT_API_KEY=dev-local-key
+AGENT_ALLOWED_TENANT=opendesign-prod
+AGENT_ALLOWED_CLIENT=web-console
+
+# gpt-5 系列建议超时
+OPENAI_TIMEOUT_SECONDS=60
+OPENAI_COMPLEX_TIMEOUT_SECONDS=90
+OPENAI_GPT5_MIN_TIMEOUT_SECONDS=60
+```
+
+说明：
+
+- `OPENAI_API_KEY` 是模型调用凭据。
+- `AGENT_API_KEY` 是你自己服务的接口鉴权密钥，不是 OpenAI Key。
+
+## 4. 启动后端（统一方式）
+
+统一在 `backend` 目录启动，避免环境与日志路径混淆：
+
+```powershell
+Set-Location backend
+.\.venv\Scripts\python -m uvicorn main:app --env-file .env --host 127.0.0.1 --port 8000
 ```
 
 健康检查：
 
-- 浏览器打开：http://127.0.0.1:8000/health
-- 返回 `{"status":"ok"}` 代表后端正常。
+- 打开 http://127.0.0.1:8000/health
+- 返回 `{"status":"ok"}` 即后端正常。
 
-## 4. 启动前端（Web 模式）
+杀掉进程：
+
+## 5. 启动前端（Web）
 
 在仓库根目录执行：
 
@@ -52,80 +84,97 @@ python -m venv .venv
 npm run dev
 ```
 
-默认开发地址（Vite）：
+访问：
 
 - http://localhost:1420
 
-## 5. 启动 Tauri 桌面模式
-
-### 方案 A（推荐）
-
-直接运行仓库内脚本（已自动注入 VS 开发环境和 cargo）：
-
-```powershell
-scripts\run-tauri-dev.cmd
-```
-
-### 方案 B（手动）
-
-```cmd
-call "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64
-set PATH=%USERPROFILE%\.cargo\bin;%PATH%
-cd /d <你的仓库路径>
-npm run tauri dev
-```
-
 说明：
 
-- 脚本 `scripts/run-tauri-dev.cmd` 当前写死仓库目录为 `D:\AI\Opendesign`。
-- 如果你本地目录不同，请修改该脚本中的 `cd /d` 行。
+- Vite 已代理 `/api` 与 `/ws/agent` 到后端 `127.0.0.1:8000`。
+- 前端默认 Agent 鉴权头为：
+  - `Authorization: Bearer dev-local-key`
+  - `X-Tenant-Id: opendesign-prod`
+  - `X-Client-Id: web-console`
 
-## 6. RFEM MCP（可选，真实分析模式）
-
-当前后端 RFEM 客户端默认走真实 MCP 通道（`RFEM_MCP_MODE=real`）。
-
-如果你本机已安装 RFEM 6.13，可在 RFEM 安装目录启动 MCP Server：
+如需改成你自己的值，可在启动前设置：
 
 ```powershell
-cd "D:\APP\Dlubal\Dlubal\RFEM 6.13\bin"
-.\python.exe -m rfem_mcp_server
+$env:VITE_AGENT_API_KEY="your-agent-key"
+$env:VITE_AGENT_TENANT_ID="your-tenant"
+$env:VITE_AGENT_CLIENT_ID="your-client"
+npm run dev
 ```
 
-默认端点：
+## 6. Web 端真实模型验证（必做）
 
-- http://127.0.0.1:8000/mcp
+目标：验证 `gpt-5-nano` 在当前系统的真实可用性。
 
-若仅做本地功能联调、不依赖真实 RFEM，可临时改为桩模式：
+1. 保持后端、前端都在运行。
+2. 打开页面中的 `Agent Runtime` 面板。
+3. 输入测试提示词，例如：`请简要列出钢梁校核步骤`。
+4. 模型输入 `openai:gpt-5-nano`。
+5. 点击执行，观察：
+   - 任务创建成功（拿到 task_id）
+   - 事件流持续更新（progress / heartbeat / result）
+   - 最终状态为 `completed`
+
+如果页面执行失败，可用接口二次确认：
 
 ```powershell
-$env:RFEM_MCP_MODE="stub"
+$headers = @{
+	Authorization = 'Bearer dev-local-key'
+	'X-Tenant-Id' = 'opendesign-prod'
+	'X-Client-Id' = 'web-console'
+}
+
+$body = @{
+	input_prompt = '请简要列出钢梁校核步骤'
+	model_profile = 'openai:gpt-5-nano'
+} | ConvertTo-Json
+
+$execute = Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:8000/api/agent/execute?inline=true' -Headers $headers -ContentType 'application/json' -Body $body
+$execute
+
+Invoke-RestMethod -Method Get -Uri "http://127.0.0.1:8000/api/agent/$($execute.task_id)/status" -Headers $headers
 ```
 
-## 7. 常见问题
+## 7. 常见问题（当前版本）
 
-### 7.1 tauri dev 报 link.exe not found
+### 7.1 `--env-file .env` 报找不到文件
 
-原因：MSVC 工具链未安装或未进入开发者命令环境。
+原因：未在 `backend` 目录执行启动命令。
 
-处理：
+处理：先执行 `Set-Location backend`，再按第 4 节命令启动。
 
-1. 在 Visual Studio Installer 中为 Build Tools 补齐 C++ 工作负载。
-2. 用 `scripts\run-tauri-dev.cmd` 启动。
+### 7.2 Agent 接口返回 401/403
 
-### 7.2 tauri dev 报 Port 1420 is already in use
+原因：前端请求头与后端 `.env` 中允许值不一致。
 
-原因：上一次 Vite 进程残留。
+处理：对齐以下三项：
 
-处理：结束占用端口进程后重试。
+- `Authorization` 对应 `AGENT_API_KEY`
+- `X-Tenant-Id` 对应 `AGENT_ALLOWED_TENANT`
+- `X-Client-Id` 对应 `AGENT_ALLOWED_CLIENT`
 
-### 7.3 后端测试
+### 7.3 `gpt-5-nano` 偶发超时或 `PROVIDER_UNAVAILABLE`
 
-在 backend 目录执行：
+原因：超时阈值过低会触发上层取消。
+
+处理：确保 `.env` 中至少包含：
+
+```env
+OPENAI_TIMEOUT_SECONDS=60
+OPENAI_COMPLEX_TIMEOUT_SECONDS=90
+OPENAI_GPT5_MIN_TIMEOUT_SECONDS=60
+```
+
+### 7.4 端口冲突
 
 ```powershell
-.\.venv\Scripts\python -m pytest -q
+Get-NetTCPConnection -LocalPort 8000 -State Listen
+Get-NetTCPConnection -LocalPort 1420 -State Listen
 ```
 
 ---
 
-如需发布版打包，请在桌面模式可稳定启动后，再补充 sidecar 二进制打包流程（当前以开发联调为主）。
+如需再验证桌面端（Tauri），在 Web 链路通过后再执行 `scripts\run-tauri-dev.cmd`。

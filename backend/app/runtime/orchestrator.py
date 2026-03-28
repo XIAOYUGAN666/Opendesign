@@ -1,87 +1,117 @@
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass
-from typing import Any, AsyncIterator, Callable
+from typing import AsyncIterator
 
-from app.runtime.config import SETTINGS
-from app.runtime.context import RunContext
-from app.runtime.graph_registry import REGISTRY
-from app.telemetry.events import build_event
+from app.runtime.executor import EXECUTOR
+from app.runtime.planner import PLANNER
+from app.state.task_repository import TASK_REPOSITORY
+from app.telemetry.metrics import METRICS
 
 
 @dataclass(slots=True)
-class ExecutionRequest:
-    session_id: str
-    user_input: str
-    graph_id: str
+class AgentExecutionRequest:
+    task_id: str
+    tenant_id: str
+    client_id: str
+    input_prompt: str
     model: str
-    tool_calls: list[dict[str, Any]]
     trace_id: str
     run_id: str
-    thread_id: str | None = None
+    is_retry: bool = False
 
 
-class GraphOrchestrator:
-    async def stream(
-        self,
-        request: ExecutionRequest,
-        *,
-        should_abort: Callable[[], bool] | None = None,
-    ) -> AsyncIterator[dict[str, Any]]:
-        graph = REGISTRY.get_graph(request.graph_id)
+class AgentOrchestrator:
+    async def stream(self, request: AgentExecutionRequest) -> AsyncIterator[dict]:
+        plan = PLANNER.build_plan(request.input_prompt)
+        final_output = "任务已完成"
 
-        run_context = RunContext(
-            session_id=request.session_id,
-            thread_id=request.thread_id or request.session_id,
-            graph_id=request.graph_id,
-            model=request.model,
-            trace_id=request.trace_id,
-            mcp_servers=SETTINGS.mcp_servers,
-            tool_calls=request.tool_calls,
-        )
+        for step in plan:
+            await TASK_REPOSITORY.upsert_step(
+                step_id=str(uuid.uuid4()),
+                task_id=request.task_id,
+                tenant_id=request.tenant_id,
+                idx=step.index,
+                name=step.name,
+                status="running",
+                payload={"step_type": step.step_type, "input_summary": step.input_summary},
+            )
+            await TASK_REPOSITORY.update_task_status(
+                task_id=request.task_id,
+                status="running",
+                current_step_index=step.index,
+            )
+            event = {
+                "type": "progress",
+                "task_id": request.task_id,
+                "seq": step.index,
+                "step_index": step.index,
+                "status": "running",
+                "message": f"正在执行步骤: {step.name}",
+                "trace_id": request.trace_id,
+                "run_id": request.run_id,
+                "tenant_id": request.tenant_id,
+                "client_id": request.client_id,
+            }
+            yield event
 
-        config = {"configurable": run_context.to_configurable()}
-        inputs = {
-            "input_text": request.user_input,
-            "messages": [{"role": "user", "content": request.user_input}],
-            "tool_results": [],
-            "errors": [],
-        }
-
-        final_response = ""
-        async for chunk in graph.astream(inputs, config=config, stream_mode="updates"):
-            if should_abort and should_abort():
-                yield build_event(
-                    event_type="aborted",
-                    run_id=request.run_id,
-                    payload={"reason": "user_requested"},
+            try:
+                result = await EXECUTOR.execute_step(
+                    step=step,
+                    user_input=request.input_prompt,
+                    model=request.model,
                 )
+                final_output = result.output
+            except Exception as exc:
+                await TASK_REPOSITORY.update_task_status(
+                    task_id=request.task_id,
+                    status="failed",
+                    current_step_index=step.index,
+                    error={"code": "INTERNAL_ERROR", "message": str(exc)},
+                )
+                METRICS.incr("agent_error_total")
+                yield {
+                    "type": "error",
+                    "task_id": request.task_id,
+                    "seq": step.index,
+                    "code": "INTERNAL_ERROR",
+                    "message": str(exc),
+                    "trace_id": request.trace_id,
+                    "run_id": request.run_id,
+                    "tenant_id": request.tenant_id,
+                    "client_id": request.client_id,
+                }
                 return
 
-            payload = _normalize_updates_chunk(chunk)
-            yield build_event(event_type="updates", run_id=request.run_id, payload=payload)
+            await TASK_REPOSITORY.upsert_step(
+                step_id=str(uuid.uuid4()),
+                task_id=request.task_id,
+                tenant_id=request.tenant_id,
+                idx=step.index,
+                name=step.name,
+                status="completed",
+                payload={"output": result.output},
+            )
 
-            for node_update in payload.values():
-                if isinstance(node_update, dict) and "final_response" in node_update:
-                    final_response = str(node_update["final_response"])
-
-        yield build_event(
-            event_type="final",
-            run_id=request.run_id,
-            payload={
-                "final_response": final_response,
-                "graph_id": request.graph_id,
-                "model": request.model,
-            },
+        await TASK_REPOSITORY.update_task_status(
+            task_id=request.task_id,
+            status="completed",
+            current_step_index=len(plan),
         )
+        METRICS.incr("agent_success_total")
+
+        yield {
+            "type": "result",
+            "task_id": request.task_id,
+            "seq": len(plan) + 1,
+            "status": "completed",
+            "output": final_output,
+            "trace_id": request.trace_id,
+            "run_id": request.run_id,
+            "tenant_id": request.tenant_id,
+            "client_id": request.client_id,
+        }
 
 
-def _normalize_updates_chunk(chunk: Any) -> dict[str, Any]:
-    if isinstance(chunk, dict):
-        return chunk
-    if isinstance(chunk, tuple) and len(chunk) == 2 and isinstance(chunk[1], dict):
-        return chunk[1]
-    return {"raw": chunk}
-
-
-ORCHESTRATOR = GraphOrchestrator()
+ORCHESTRATOR = AgentOrchestrator()

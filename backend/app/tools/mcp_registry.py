@@ -16,6 +16,12 @@ class MCPRegistry:
     def resolve_local_tool(self, server: str, tool: str) -> LocalTool | None:
         return self.local_tools.get((server, tool))
 
+    def register_local_tool(self, server: str, tool: str, handler: LocalTool) -> None:
+        self.local_tools[(server, tool)] = handler
+
+    def unregister_local_tool(self, server: str, tool: str) -> None:
+        self.local_tools.pop((server, tool), None)
+
 
 REGISTRY = MCPRegistry(
     local_tools={

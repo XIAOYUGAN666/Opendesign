@@ -25,6 +25,19 @@
 
 ## [未发布]
 
+### 内部修订 (2026-03-28)
+- 🗑️ 删除: 下线 legacy chat 能力，移除后端 `backend/app/api/chat.py` 以及 chat 会话模型文件。
+- 🗑️ 删除: 移除前端 legacy chat 层（`src/hooks/useChat.ts`、`src/store/chatStore.ts`、`src/features/chat/*`）。
+- 🔧 修改: `src/components/ChatLayout.tsx` 清理为 Agent-only 运行面板，前端 UI 不再包含会话聊天入口。
+
+### 内部修订 (2026-03-28)
+- ✨ 新增: 完成 T050-T052，多 Provider 适配与路由降级能力落地（OpenAI/Anthropic/Gemini + fallback 链）。
+- ✨ 新增: 完成 T053，多租户越权安全测试 `backend/tests/integration/test_multitenant_isolation.py`。
+- ✨ 新增: 完成 T054，k6 压测脚本 `backend/tests/performance/k6-agent-runtime.js`，覆盖 execute/status/retry。
+- 🔧 修改: 生产起步参数与超时阈值落地（tenant/client 固定策略，QPS 60/20，LLM 20s/45s，HTTP 60s，WS 心跳 15s）。
+- 📝 文档: 同步 `docs/architecture/*` 多份架构文档与 `specs/003-deep-agent-production/quickstart.md`。
+- 🧪 验收: 完成 T055 真实链路验证证据记录；完成 T062 最终 E2E 验收报告（当前判定 NOT READY，阻断为 PROVIDER_UNAVAILABLE）。
+
 ### 内部修订 (2026-03-27)
 - ✨ 新增: 落地任务包 B（模型策略），`ModelRouter` 支持复杂度选模（default/complex）与失败降级链（fallback_models）。
 - ✨ 新增: 落地任务包 C（持久化与恢复第一版），新增 `CHECKPOINTER_BACKEND=sqlite` 与 `RUN_STATE_BACKEND=sqlite` 能力，支持按 `thread_id` 保存/恢复中断任务上下文（`resume=true`）。

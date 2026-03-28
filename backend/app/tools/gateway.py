@@ -35,24 +35,58 @@ class ToolGateway:
             data = await local_tool(args)
             return {"server": server, "tool": tool, "status": "ok", "data": data}
 
-        if server not in mcp_servers:
-            raise ToolGatewayError(f"未配置 MCP server: {server}")
+        server_cfg = self._resolve_server_config(server=server, mcp_servers=mcp_servers)
+        retries = int(server_cfg.get("retries", self._retries))
+        timeout_seconds = float(server_cfg.get("timeout_seconds", self._timeout_seconds))
+        backoff_seconds = float(server_cfg.get("backoff_seconds", 0.2))
+        client_servers = self._build_client_servers(mcp_servers)
 
         last_error: Exception | None = None
-        for attempt in range(1, self._retries + 2):
+        for attempt in range(1, retries + 2):
             try:
                 data = await asyncio.wait_for(
-                    self._execute_remote(server=server, tool=tool, args=args, mcp_servers=mcp_servers),
-                    timeout=self._timeout_seconds,
+                    self._execute_remote(server=server, tool=tool, args=args, mcp_servers=client_servers),
+                    timeout=timeout_seconds,
                 )
                 return {"server": server, "tool": tool, "status": "ok", "data": data}
             except Exception as exc:
                 last_error = exc
-                if attempt > self._retries:
+                if attempt > retries:
                     break
-                await asyncio.sleep(0.2 * attempt)
+                await asyncio.sleep(backoff_seconds * attempt)
 
         raise ToolGatewayError(f"工具调用失败 {server}/{tool}: {last_error}")
+
+    def _resolve_server_config(
+        self,
+        *,
+        server: str,
+        mcp_servers: dict[str, dict[str, Any]],
+    ) -> dict[str, Any]:
+        config = mcp_servers.get(server)
+        if not isinstance(config, dict):
+            raise ToolGatewayError(f"未配置 MCP server: {server}")
+        if not bool(config.get("enabled", True)):
+            raise ToolGatewayError(f"MCP server 已禁用: {server}")
+        return config
+
+    def _build_client_servers(
+        self,
+        mcp_servers: dict[str, dict[str, Any]],
+    ) -> dict[str, dict[str, Any]]:
+        control_keys = {"enabled", "retries", "timeout_seconds", "backoff_seconds"}
+        client_servers: dict[str, dict[str, Any]] = {}
+
+        for name, raw in mcp_servers.items():
+            if not isinstance(raw, dict):
+                continue
+            if not bool(raw.get("enabled", True)):
+                continue
+            client_servers[name] = {
+                key: value for key, value in raw.items() if key not in control_keys and value is not None
+            }
+
+        return client_servers
 
     async def _execute_remote(
         self,

@@ -1,9 +1,12 @@
 import os
+from pathlib import Path
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
 from sqlalchemy.orm import DeclarativeBase
 
-# 获取数据库连接地址，默认存放在 backend/ 目录下
-DATABASE_URL = os.getenv("DATABASE_URL", "sqlite+aiosqlite:///./opendb.sqlite")
+# 以 backend 目录为锚点，避免因启动 cwd 不同写入到不同位置。
+_BACKEND_DIR = Path(__file__).resolve().parents[2]
+_DEFAULT_DB_PATH = (_BACKEND_DIR / "opendb.sqlite").as_posix()
+DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite+aiosqlite:///{_DEFAULT_DB_PATH}")
 
 # 创建全异步的引擎
 engine = create_async_engine(DATABASE_URL, echo=True)

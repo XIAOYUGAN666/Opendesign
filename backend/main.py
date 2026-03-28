@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.db import engine, Base
-from app.api.chat import router as chat_router
+from app.api.agent import router as agent_router
 
 
 @asynccontextmanager
@@ -31,9 +31,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# 注册对话路由（HTTP 前缀 /api，WS 路径无前缀）
-app.include_router(chat_router, prefix="/api")
-# WebSocket 路由已在 chat_router 中以 /ws/chat/{session_id} 注册
+# 注册 Agent 路由（当前生产链路以 Agent Runtime 为主）
+app.include_router(agent_router, prefix="/api")
 
 @app.get("/health")
 async def health():

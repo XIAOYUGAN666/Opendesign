@@ -8,7 +8,7 @@ description: "Task list template for feature implementation"
 **Input**: Design documents from `/specs/[###-feature-name]/`
 **Prerequisites**: plan.md (required), spec.md (required for user stories), research.md, data-model.md, contracts/
 
-**Tests**: 根据项目宪法原则 IV (严格的测试驱动), 自动化测试对于所有功能都是 **强制性 (MANDATORY)** 的。测试任务必须在功能实现之前或同时被编写和执行。
+**Tests**: 根据项目宪法原则 IV (严格的测试驱动), 自动化测试对于所有功能都是 **强制性 (MANDATORY)** 的。测试任务必须在功能实现之前或同时被编写和执行。根据原则 IX，开发期间允许 Mock 测试，但任务收口前必须追加真实依赖 + 真实数据的端到端 (E2E) 验证任务，并记录生产可落地结论。根据原则 X，任务收口前必须同步更新 `docs/architecture` 下受影响文档并完成一致性自检。
 
 **Organization**: Tasks are grouped by user story to enable independent implementation and testing of each story.
 
@@ -151,11 +151,14 @@ Examples of foundational tasks (adjust based on your project):
 **Purpose**: Improvements that affect multiple user stories
 
 - [ ] TXXX [P] Documentation updates in docs/
+- [ ] TXXX Sync affected architecture docs in docs/architecture (backend.md/frontend.md/frontend-web.md/frontend-tauri.md/overview.md)
 - [ ] TXXX Code cleanup and refactoring
 - [ ] TXXX Performance optimization across all stories
 - [ ] TXXX [P] Additional unit tests (if requested) in tests/unit/
 - [ ] TXXX Security hardening
 - [ ] TXXX Run quickstart.md validation
+- [ ] TXXX Execute final real E2E validation with real dependencies/data and archive evidence
+- [ ] TXXX Verify production readiness checklist and document go-live blockers (if any)
 
 ---
 
@@ -248,5 +251,7 @@ With multiple developers:
 - Verify tests fail before implementing
 - Commit after each task or logical group, and MUST push to https://github.com/XIAOYUGAN666/Opendesign.git
 - ALWAYS log the changes in docs/CHANGELOG.md after generating tasks or finishing a task group
+- Mock tasks are allowed during development, but task group closure MUST include a real E2E run and production-readiness decision
+- Task group closure MUST include architecture documentation sync in docs/architecture for all affected frontend/backend changes
 - Stop at any checkpoint to validate story independently
 - Avoid: vague tasks, same file conflicts, cross-story dependencies that break independence

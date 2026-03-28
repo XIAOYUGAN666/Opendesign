@@ -1,89 +1,50 @@
-# 架构概览（2026-03-27）
+# 架构概览（当前运行态）
 
-## 架构结论
+## 系统结构
 
-OpenDesign 已完成后端架构切换，采用单轨平台化方案：
+```
+浏览器（Web UI）
+  └─ React + Vite
+      ├─ HTTP: /api/agent/*
+      └─ WS:   /ws/agent/*
+               │
+               ▼
+本地 FastAPI（Python）
+  └─ Agent Runtime
+      ├─ Agent API (execute/status/retry/ws)
+      ├─ Orchestrator + Planner + Executor
+      ├─ Model Router (OpenAI/Anthropic/Gemini)
+      └─ Task/State Store (SQLite + memory)
+```
 
-- 仅保留新目录体系：app/runtime、app/graphs、app/tools、app/state、app/telemetry。
-- 旧目录体系 app/engine、app/mcp、app/services 已删除。
-- 系统入口由 Orchestrator 统一编排，Graph 模板化注册，工具通过 Tool Gateway 统一治理。
+## 主要通信
 
-## 系统拓扑
+1. 任务执行
 
-客户端（Tauri + React）
--> WebSocket / REST
--> FastAPI API 层
--> Orchestrator（运行时入口）
--> Graph Registry（模板选择）
--> LangGraph 执行流
--> Tool Gateway（统一工具执行）
--> MCP Servers（本地或远程）
+- `POST /api/agent/execute`
 
-并行能力：
-- State Checkpointer（线程状态）
-- Telemetry（事件与追踪）
+2. 任务状态
 
-## 后端分层
+- `GET /api/agent/{task_id}/status`
 
-1. API 层
-- 位置：app/api
-- 职责：会话接口、WebSocket 连接、请求转发、事件回传。
+3. 重试
 
-2. Runtime 层
-- 位置：app/runtime
-- 职责：运行时配置、模型路由、图注册、执行编排。
+- `POST /api/agent/{task_id}/retry`
 
-3. Graph 层
-- 位置：app/graphs
-- 职责：状态定义、节点逻辑、模板图构建（design/qa 等）。
+4. 事件流
 
-4. Tools 层
-- 位置：app/tools
-- 职责：MCP 注册、工具网关、适配器、重试与降级。
+- `WS /api/agent/ws/agent/{task_id}`（前端通过 `/ws/agent/{task_id}` 代理接入）
 
-5. State 层
-- 位置：app/state
-- 职责：checkpointer 与 store 的统一封装。
+## 当前边界
 
-6. Telemetry 层
-- 位置：app/telemetry
-- 职责：运行事件、trace/run 标识生成与记录。
+1. 已保留
 
-## 关键通信协议
+- Agent Runtime 生产主链路
 
-1. 前后端
-- WebSocket：ws://localhost:8000/ws/chat/{session_id}
-- REST：/api/sessions、/api/sessions/{id}/messages
+2. 已下线
 
-2. 后端内部
-- 统一事件对象：type、run_id、timestamp、payload
-- 常见事件：updates、final、aborted
+- legacy chat 会话链路（`/api/sessions`、`/ws/chat/*`）
 
-3. 工具执行
-- 本地适配器工具
-- 远程 MCP（通过 MultiServerMCPClient）
+## 运行入口
 
-## 当前能力边界
-
-已支持：
-- 多图模板注册（design、qa）
-- 工具网关统一执行（本地优先、远程可扩展）
-- 运行时模型参数注入
-- 会话级中止控制与统一事件回传
-
-进行中：
-- 持久化 checkpointer 升级
-- 多 provider 模型路由策略
-- LangSmith tracing 接入
-
-## 开发约束
-
-- 禁止新增旧架构目录或兼容桥接代码。
-- 所有新功能必须落在新分层内。
-- 变更必须同步更新 docs/PLAN.md 和 docs/CHANGELOG.md。
-
-## 参考
-
-- docs/PLAN.md
-- docs/architecture/backend-architecture-design.md
-- docs/decisions/001-tech-stack.md
+- 启动与验收说明：[docs/RUN_GUIDE.md](../RUN_GUIDE.md)
