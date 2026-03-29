@@ -7,6 +7,9 @@
 - 任务执行：`POST /api/agent/execute`
 - 状态查询：`GET /api/agent/{task_id}/status`
 - 失败重试：`POST /api/agent/{task_id}/retry`
+- 显式取消：`POST /api/agent/{task_id}/cancel`
+- 会话历史恢复：`GET /api/agent/sessions/{session_id}/history`
+- 配置版本化与回滚审计：`/api/agent/config/*`
 - 事件流订阅：`WS /api/agent/ws/agent/{task_id}`
 
 legacy chat 会话能力（`/api/sessions`、`/ws/chat/*`）已下线，不再属于运行时路径。
@@ -50,6 +53,8 @@ sequenceDiagram
 - [backend/app/runtime/orchestrator.py](../../backend/app/runtime/orchestrator.py)
 - [backend/app/runtime/planner.py](../../backend/app/runtime/planner.py)
 - [backend/app/runtime/executor.py](../../backend/app/runtime/executor.py)
+- [backend/app/runtime/error_policy.py](../../backend/app/runtime/error_policy.py)
+- [backend/app/runtime/config_service.py](../../backend/app/runtime/config_service.py)
 
 3. 模型路由与 Provider
 
@@ -62,6 +67,8 @@ sequenceDiagram
 
 - [backend/app/state/task_repository.py](../../backend/app/state/task_repository.py)
 - [backend/app/state/store.py](../../backend/app/state/store.py)
+- [backend/app/models/assistant_runtime.py](../../backend/app/models/assistant_runtime.py)
+- [backend/app/models/assistant_config.py](../../backend/app/models/assistant_config.py)
 
 5. 鉴权与租户隔离
 
@@ -75,13 +82,20 @@ sequenceDiagram
 - `Authorization: Bearer <agent_api_key>`
 - `X-Tenant-Id`
 - `X-Client-Id`
+- `X-User-Id`
 
-2. 默认模型由环境变量驱动
+2. 策略约束
+
+- 禁止自动模型回退，失败后仅允许手动重试
+- 同会话任务串行执行，并支持取消当前任务
+- WS 断线恢复通过 `last_event_seq` + `resume_ack` 续传确认
+
+3. 默认模型由环境变量驱动
 
 - `MODEL_PROVIDER_DEFAULT`
 - `DEFAULT_MODEL`
 
-3. gpt-5 系列建议超时配置
+4. gpt-5 系列建议超时配置
 
 - `OPENAI_TIMEOUT_SECONDS=60`
 - `OPENAI_COMPLEX_TIMEOUT_SECONDS=90`

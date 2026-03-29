@@ -1,17 +1,25 @@
 import { useState } from 'react';
 
+import { listConfigAudit } from './api';
 import { useAgentRuntime } from '../../hooks/useAgentRuntime';
 
 export default function AgentRuntimePanel() {
   const { taskId, status, events, isConnected, actions } = useAgentRuntime();
   const [prompt, setPrompt] = useState('请给我一个结构设计步骤清单');
   const [model, setModel] = useState('openai:gpt-4.1-mini');
+  const [auditTrail, setAuditTrail] = useState<string[]>([]);
 
   const handleRetry = async () => {
     const latest = await actions.retry();
     if (latest) {
       await actions.refresh();
     }
+  };
+
+  const handleLoadAudit = async () => {
+    const data = await listConfigAudit(20);
+    const rows = data.events.map((evt) => `${evt.action} | ${evt.version_id} | ${evt.actor_user_id}`);
+    setAuditTrail(rows);
   };
 
   return (
@@ -39,6 +47,7 @@ export default function AgentRuntimePanel() {
         <button onClick={() => void actions.cancel()}>取消当前</button>
         <button onClick={() => actions.resume()}>恢复订阅</button>
         <button onClick={() => actions.disconnect()}>断开订阅</button>
+        <button onClick={() => void handleLoadAudit()}>加载配置审计</button>
       </div>
       <div>task_id: {taskId ?? '-'}</div>
       <div>status: {status?.status ?? '-'}</div>
@@ -46,6 +55,11 @@ export default function AgentRuntimePanel() {
       <ul>
         {events.map((event, index) => (
           <li key={`${event.type}-${index}`}>{JSON.stringify(event)}</li>
+        ))}
+      </ul>
+      <ul data-testid="config-audit-trail">
+        {auditTrail.map((item, index) => (
+          <li key={`audit-${index}`}>{item}</li>
         ))}
       </ul>
     </section>

@@ -91,6 +91,14 @@ npm run dev
 2. 读取 `docs/DOCS_GOVERNANCE.md` 并更新受影响 docs。
 3. 记录 Docs by LangChain MCP 查询证据（关键词、链接、结论）。
 
+## 8. 阶段 6 当前验证记录（2026-03-29）
+
+- 后端测试集：`pytest backend/tests/contract backend/tests/integration backend/tests/performance -q` 通过（17 passed）。
+- 前端集成：`npm run test:integration` 通过（3 files passed / 6 tests passed）。
+- 前端 E2E：`npm run test:e2e` 在未启用真实运行时环境下跳过（3 skipped）。
+
+说明：真实依赖 E2E `>=30` 轮需在启用真实模型与运行环境后执行，当前记录作为收口前置验证证据。
+
 ## 7. 阶段 1 任务级检查点（T001-T008）
 
 - T001: `docs/DOCS_UPDATE_PLAYBOOK.md` 已追加本次执行范围记录。

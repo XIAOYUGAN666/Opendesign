@@ -42,6 +42,11 @@ Set-Location backend
 - `X-Tenant-Id` -> `AGENT_ALLOWED_TENANT`
 - `X-Client-Id` -> `AGENT_ALLOWED_CLIENT`
 
+若访问 `/api/agent/config/*` 返回 403，额外检查：
+
+- `AGENT_API_SCOPES` 是否包含 `agent:admin`
+- 请求头是否包含 `X-User-Id`
+
 ### 4.3 `gpt-5-nano` 偶发超时或 `PROVIDER_UNAVAILABLE`
 
 原因：超时阈值过低或上游可用性波动。
@@ -60,6 +65,24 @@ OPENAI_GPT5_MIN_TIMEOUT_SECONDS=60
 Get-NetTCPConnection -LocalPort 8000 -State Listen
 Get-NetTCPConnection -LocalPort 1420 -State Listen
 ```
+
+### 4.5 断线后无法恢复订阅
+
+原因：前端未携带或后端未识别 `last_event_seq`。
+
+处理：
+
+1. 在浏览器网络面板确认 WS URL 含 `last_event_seq`。
+2. 检查事件流是否收到 `resume_ack`。
+3. 若恢复失败，使用“恢复订阅”按钮并刷新任务状态。
+
+### 4.6 取消任务无响应
+
+处理：
+
+1. 调用 `POST /api/agent/{task_id}/cancel` 检查返回码。
+2. 验证任务状态是否进入 `cancelled` 或终态。
+3. 检查限流与并发冲突，必要时更换 `X-Client-Id` 复测。
 
 ## 5. 验证恢复
 

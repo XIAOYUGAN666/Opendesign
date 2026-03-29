@@ -26,6 +26,7 @@ Opendesign/
 ├── src/                     # Web 前端
 │   ├── components/
 │   ├── features/
+│   │   └── agent/            # assistant-ui runtime、配置面板、API 适配
 │   ├── hooks/
 │   └── store/
 ├── backend/                 # Python 后端
@@ -36,7 +37,7 @@ Opendesign/
 │   │   ├── tools/
 │   │   ├── state/
 │   │   ├── telemetry/
-│   │   └── models/
+│   │   └── models/           # 运行时消息与配置版本存储
 │   └── tests/
 └── docs/
     ├── architecture/

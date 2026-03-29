@@ -88,3 +88,55 @@ def test_session_queue_serial_and_cancel_current() -> None:
     latest = client.get(f"/api/agent/{first_payload['task_id']}/status", headers=_headers("owner-q"))
     assert latest.status_code == 200
     assert latest.json()["status"] in {"queued", "running", "cancelled", "completed", "failed"}
+
+
+def test_config_change_rollback_and_audit_integrity(monkeypatch) -> None:
+    monkeypatch.setenv("AGENT_API_SCOPES", "agent:execute,agent:read,agent:retry,agent:admin")
+    client = TestClient(app)
+    headers = {
+        "Authorization": "Bearer dev-local-key",
+        "X-Tenant-Id": "demo-tenant",
+        "X-Client-Id": "web-console-config-audit",
+        "X-User-Id": "owner-admin",
+    }
+
+    v1 = client.post(
+        "/api/agent/config/versions",
+        headers=headers,
+        json={
+            "model_profile": "openai:gpt-4.1-mini",
+            "prompt_template": "版本一",
+            "tool_profile": "default",
+            "note": "v1",
+        },
+    )
+    assert v1.status_code == 200
+    v1_id = v1.json()["version_id"]
+
+    v2 = client.post(
+        "/api/agent/config/versions",
+        headers=headers,
+        json={
+            "model_profile": "openai:gpt-4.1-mini",
+            "prompt_template": "版本二",
+            "tool_profile": "default",
+            "note": "v2",
+        },
+    )
+    assert v2.status_code == 200
+    v2_id = v2.json()["version_id"]
+    assert v2_id != v1_id
+
+    rollback = client.post(f"/api/agent/config/{v1_id}/rollback", headers=headers)
+    assert rollback.status_code == 200
+    assert rollback.json()["version_id"] == v1_id
+
+    active = client.get("/api/agent/config/active", headers=headers)
+    assert active.status_code == 200
+    assert active.json()["version_id"] == v1_id
+
+    audit = client.get("/api/agent/config/audit", headers=headers)
+    assert audit.status_code == 200
+    events = audit.json().get("events", [])
+    assert any(evt.get("action") == "create" for evt in events)
+    assert any(evt.get("action") == "rollback" for evt in events)

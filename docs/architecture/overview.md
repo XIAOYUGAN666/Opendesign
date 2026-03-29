@@ -11,8 +11,9 @@
                ▼
 本地 FastAPI（Python）
   └─ Agent Runtime
-      ├─ Agent API (execute/status/retry/ws)
+      ├─ Agent API (execute/status/retry/cancel/history/config/ws)
       ├─ Orchestrator + Planner + Executor
+      ├─ Error Policy + Queue Scheduler + Config Service
       ├─ Model Router (OpenAI/Anthropic/Gemini)
       └─ Task/State Store (SQLite + memory)
 ```
@@ -31,7 +32,18 @@
 
 - `POST /api/agent/{task_id}/retry`
 
-4. 事件流
+4. 取消
+
+- `POST /api/agent/{task_id}/cancel`
+
+5. 配置版本化
+
+- `POST /api/agent/config/versions`
+- `GET /api/agent/config/active`
+- `POST /api/agent/config/{version_id}/rollback`
+- `GET /api/agent/config/audit`
+
+6. 事件流
 
 - `WS /api/agent/ws/agent/{task_id}`（前端通过 `/ws/agent/{task_id}` 代理接入）
 
@@ -40,6 +52,8 @@
 1. 已保留
 
 - Agent Runtime 生产主链路
+- 无自动回退策略（失败后仅手动重试）
+- 同会话串行队列与可取消当前任务
 
 2. 已下线
 

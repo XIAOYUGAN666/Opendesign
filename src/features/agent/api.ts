@@ -55,6 +55,34 @@ export interface SessionHistoryResponse {
   messages: SessionHistoryMessage[];
 }
 
+export interface AssistantConfigVersion {
+  version_id: string;
+  tenant_id: string;
+  model_profile: string;
+  prompt_template: string;
+  tool_profile: string;
+  note: string;
+  active: boolean;
+  created_by: string;
+  created_at: string;
+}
+
+export interface AssistantConfigCreateRequest {
+  model_profile: string;
+  prompt_template: string;
+  tool_profile: string;
+  note?: string;
+}
+
+export interface AssistantConfigAuditEvent {
+  event_id: string;
+  action: string;
+  version_id: string;
+  actor_user_id: string;
+  payload: Record<string, unknown>;
+  created_at: string;
+}
+
 const API_BASE = '/api/agent';
 const AGENT_TENANT_ID = import.meta.env.VITE_AGENT_TENANT_ID ?? 'opendesign-prod';
 const AGENT_CLIENT_ID = import.meta.env.VITE_AGENT_CLIENT_ID ?? 'web-console';
@@ -134,6 +162,31 @@ export async function cancelTask(taskId: string): Promise<TaskStatusResponse> {
 
 export async function getSessionHistory(sessionId: string): Promise<SessionHistoryResponse> {
   return requestJson<SessionHistoryResponse>(`/sessions/${sessionId}/history`, {
+    method: 'GET',
+  });
+}
+
+export async function createConfigVersion(payload: AssistantConfigCreateRequest): Promise<AssistantConfigVersion> {
+  return requestJson<AssistantConfigVersion>('/config/versions', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function getActiveConfig(): Promise<AssistantConfigVersion> {
+  return requestJson<AssistantConfigVersion>('/config/active', {
+    method: 'GET',
+  });
+}
+
+export async function rollbackConfigVersion(versionId: string): Promise<AssistantConfigVersion> {
+  return requestJson<AssistantConfigVersion>(`/config/${versionId}/rollback`, {
+    method: 'POST',
+  });
+}
+
+export async function listConfigAudit(limit = 50): Promise<{ events: AssistantConfigAuditEvent[] }> {
+  return requestJson<{ events: AssistantConfigAuditEvent[] }>(`/config/audit?limit=${limit}`, {
     method: 'GET',
   });
 }

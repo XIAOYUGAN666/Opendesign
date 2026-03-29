@@ -42,11 +42,14 @@
 - 完成 `specs/004-build-assistant-ui/tasks.md` 阶段 2（T009-T020）：落地统一事件映射、会话串行调度与取消标记、禁用自动回退守卫、用户级会话访问控制（`X-User-Id` + `agent:admin` 临时授权）、保留期策略与附件裁剪契约、运行时配置扩展、前端 runtime 类型/API/WS 重连续传改造，并通过基础配置测试与后端 contract/integration 回归。
 - 完成 `specs/004-build-assistant-ui/tasks.md` 阶段 3（US1）T021-T032：交付 assistant-ui 主界面、会话历史恢复接口、运行时消息持久化、工具状态序列化与访问拒绝审计链路；同步收敛前后端测试。
 - 完成 `specs/004-build-assistant-ui/tasks.md` 阶段 4（US2）T033-T042：交付显式取消接口、错误分级与重试提示、断线重连控制、队列位次 UX 与稳定性指标采集，并通过后端契约/集成与前端集成回归。
+- 完成 `specs/004-build-assistant-ui/tasks.md` 阶段 5（US3）T043-T052：交付配置版本发布/激活/回滚/审计 API、配置仓储与服务、前端配置面板与审计轨迹展示，并通过后端与前端回归。
+- 完成 `specs/004-build-assistant-ui/tasks.md` 阶段 6 收口任务子集（T053/T054/T057-T063）：执行后端与前端测试收口，同步 architecture/reference/runbooks 文档，并输出 `release-readiness.md` 阻断项报告。
 
 ### 修复
 - 修复 `POST /api/agent/{task_id}/retry` 在 `backend/app/api/agent.py` 因路由插入位置错误导致返回 `None` 的响应校验失败（`ResponseValidationError`）。
 - 修复前端集成测试稳定性问题：`useAgentRuntime.resume()` 对缺失 `reconnect` 的 WS 客户端增加回退处理，并在 `src/test/setup.ts` 补齐 `window.matchMedia` polyfill。
 - 修复 US2 测试竞态与重复节点断言问题：取消链路允许任务已进入失败终态；前端测试将重复文本断言改为 `getAllByText`，避免误报。
+- 修复 US3 测试稳定性问题：为配置与重试相关用例补充 `agent:admin` 权限作用域，并为并行回归用例隔离 `X-Client-Id` 以避免限流冲突（429）。
 
 ### 删除
 -

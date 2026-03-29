@@ -1,5 +1,6 @@
 import { Card, Space, Typography } from 'antd';
 import AssistantRuntimeSurface from '../features/agent/AssistantRuntimeSurface';
+import AssistantConfigPanel from '../features/agent/AssistantConfigPanel';
 import { StatusBar } from './StatusBar';
 import './ChatLayout.css';
 
@@ -24,6 +25,8 @@ export function ChatLayout() {
         </Card>
 
         <AssistantRuntimeSurface />
+
+        <AssistantConfigPanel />
       </Space>
     </div>
   );

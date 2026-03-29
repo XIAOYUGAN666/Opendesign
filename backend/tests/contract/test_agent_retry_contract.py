@@ -5,6 +5,7 @@ from main import app
 
 def test_retry_contract_for_failed_task():
     client = TestClient(app)
+    client_id = "web-console-retry-contract"
 
     # 使用未知 provider 触发失败，确保进入可重试状态。
     execute = client.post(
@@ -12,7 +13,7 @@ def test_retry_contract_for_failed_task():
         headers={
             "Authorization": "Bearer dev-local-key",
             "X-Tenant-Id": "demo-tenant",
-            "X-Client-Id": "web-console",
+            "X-Client-Id": client_id,
             "X-User-Id": "web-console",
         },
         json={"input_prompt": "触发失败后重试", "model_profile": "unknown:model"},
@@ -25,7 +26,7 @@ def test_retry_contract_for_failed_task():
         headers={
             "Authorization": "Bearer dev-local-key",
             "X-Tenant-Id": "demo-tenant",
-            "X-Client-Id": "web-console",
+            "X-Client-Id": client_id,
             "X-User-Id": "web-console",
         },
     )

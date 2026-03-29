@@ -111,3 +111,31 @@ def test_timeout_error_and_cancel_contract_semantics() -> None:
                 break
 
         assert any(name in {"cancel_ack", "result", "error"} for name in seen)
+
+
+def test_config_version_apply_and_rollback_contract(monkeypatch) -> None:
+    monkeypatch.setenv("AGENT_API_SCOPES", "agent:execute,agent:read,agent:retry,agent:admin")
+    client = TestClient(app)
+
+    create = client.post(
+        "/api/agent/config/versions",
+        headers=_headers(),
+        json={
+            "model_profile": "openai:gpt-4.1-mini",
+            "prompt_template": "你是结构助手",
+            "tool_profile": "default",
+            "note": "contract create",
+        },
+    )
+    assert create.status_code == 200
+    created = create.json()
+    assert created["active"] is True
+    assert created["version_id"]
+
+    active = client.get("/api/agent/config/active", headers=_headers())
+    assert active.status_code == 200
+    assert active.json()["version_id"] == created["version_id"]
+
+    rollback = client.post(f"/api/agent/config/{created['version_id']}/rollback", headers=_headers())
+    assert rollback.status_code == 200
+    assert rollback.json()["active"] is True

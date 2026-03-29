@@ -42,4 +42,17 @@ test.describe('assistant-ui e2e', () => {
 
     await page.getByText(/失败|error|重试/i).first().waitFor({ timeout: 15000 });
   });
+
+  test('configuration affects new sessions only', async ({ page }) => {
+    test.skip(!e2eRealRuntime, '未启用真实依赖 E2E 环境');
+
+    await page.goto('http://localhost:1420');
+
+    await page.getByTestId('assistant-config-panel').waitFor({ timeout: 10000 });
+    await page.getByLabel('提示模板').fill('仅新会话生效模板');
+    await page.getByRole('button', { name: '发布配置版本' }).click();
+
+    await page.waitForTimeout(1200);
+    await page.getByText(/配置变更仅影响新会话/).first().waitFor({ timeout: 10000 });
+  });
 });

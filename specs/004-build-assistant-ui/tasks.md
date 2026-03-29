@@ -109,19 +109,19 @@
 
 ### User Story 3 测试任务（强制）
 
-- [ ] T043 [P] [US3] 在 backend/tests/contract/test_assistant_ui_runtime.py 增加配置版本应用/回滚 API 契约测试
-- [ ] T044 [P] [US3] 在 backend/tests/integration/test_assistant_ui_flow.py 增加配置变更与回滚审计完整性集成测试
-- [ ] T045 [P] [US3] 在 src/test/assistant-ui-runtime.spec.ts 增加配置可见性与生效范围提示前端集成测试
-- [ ] T046 [US3] 在 src/test/assistant-ui-e2e.spec.ts 增加“配置仅影响新会话”E2E 场景
+- [x] T043 [P] [US3] 在 backend/tests/contract/test_assistant_ui_runtime.py 增加配置版本应用/回滚 API 契约测试
+- [x] T044 [P] [US3] 在 backend/tests/integration/test_assistant_ui_flow.py 增加配置变更与回滚审计完整性集成测试
+- [x] T045 [P] [US3] 在 src/test/assistant-ui-runtime.spec.ts 增加配置可见性与生效范围提示前端集成测试
+- [x] T046 [US3] 在 src/test/assistant-ui-e2e.spec.ts 增加“配置仅影响新会话”E2E 场景
 
 ### User Story 3 实现任务
 
-- [ ] T047 [P] [US3] 在 backend/app/models/assistant_config.py 实现配置版本实体与仓储
-- [ ] T048 [US3] 在 backend/app/runtime/config_service.py 实现配置应用与回滚服务
-- [ ] T049 [P] [US3] 在 backend/app/api/agent.py 实现带访问控制的管理员配置 API
-- [ ] T050 [P] [US3] 在 src/features/agent/AssistantConfigPanel.tsx 实现配置管理面板
-- [ ] T051 [US3] 在 src/components/ChatLayout.tsx 集成配置面板与生效范围提示
-- [ ] T052 [US3] 在 src/features/agent/AgentRuntimePanel.tsx 实现配置变更审计轨迹渲染
+- [x] T047 [P] [US3] 在 backend/app/models/assistant_config.py 实现配置版本实体与仓储
+- [x] T048 [US3] 在 backend/app/runtime/config_service.py 实现配置应用与回滚服务
+- [x] T049 [P] [US3] 在 backend/app/api/agent.py 实现带访问控制的管理员配置 API
+- [x] T050 [P] [US3] 在 src/features/agent/AssistantConfigPanel.tsx 实现配置管理面板
+- [x] T051 [US3] 在 src/components/ChatLayout.tsx 集成配置面板与生效范围提示
+- [x] T052 [US3] 在 src/features/agent/AgentRuntimePanel.tsx 实现配置变更审计轨迹渲染
 
 **检查点**: US3 可独立部署并供运营使用。
 
@@ -131,17 +131,17 @@
 
 **目标**: 全局收口、性能与发布前验证
 
-- [ ] T053 [P] 在 backend/tests/ 运行后端完整测试集（contract/integration/performance）
-- [ ] T054 [P] 在 src/test/ 运行前端集成测试与 E2E 测试
+- [x] T053 [P] 在 backend/tests/ 运行后端完整测试集（contract/integration/performance）
+- [x] T054 [P] 在 src/test/ 运行前端集成测试与 E2E 测试
 - [ ] T055 执行真实依赖 E2E 验证（>=30 轮）并在 specs/004-build-assistant-ui/quickstart.md 记录证据
 - [ ] T056 在 backend/tests/integration/test_retention_lifecycle.py 验证保留期生命周期任务与审计记录
-- [ ] T057 在 docs/architecture/frontend-web.md 与 docs/architecture/backend.md 同步前后端架构变更
-- [ ] T058 [P] 在 docs/architecture/overview.md 与 docs/architecture/project-structure.md 同步总览与目录结构
-- [ ] T059 [P] 在 docs/reference/api-agent-runtime.md 与 docs/reference/configuration.md 同步 API 与配置参考
-- [ ] T060 [P] 在 docs/reference/ai-strategy.md 与 docs/reference/evaluation-standard.md 同步“禁止自动回退 + 附件裁剪”策略
-- [ ] T061 在 docs/runbooks/local-runtime-troubleshooting.md 与 docs/runbooks/incident-provider-unavailable.md 更新排障与恢复流程
-- [ ] T062 在 docs/CHANGELOG.md 追加已完成任务组的变更记录
-- [ ] T063 在 specs/004-build-assistant-ui/release-readiness.md 输出最终生产就绪评审与上线阻断项报告
+- [x] T057 在 docs/architecture/frontend-web.md 与 docs/architecture/backend.md 同步前后端架构变更
+- [x] T058 [P] 在 docs/architecture/overview.md 与 docs/architecture/project-structure.md 同步总览与目录结构
+- [x] T059 [P] 在 docs/reference/api-agent-runtime.md 与 docs/reference/configuration.md 同步 API 与配置参考
+- [x] T060 [P] 在 docs/reference/ai-strategy.md 与 docs/reference/evaluation-standard.md 同步“禁止自动回退 + 附件裁剪”策略
+- [x] T061 在 docs/runbooks/local-runtime-troubleshooting.md 与 docs/runbooks/incident-provider-unavailable.md 更新排障与恢复流程
+- [x] T062 在 docs/CHANGELOG.md 追加已完成任务组的变更记录
+- [x] T063 在 specs/004-build-assistant-ui/release-readiness.md 输出最终生产就绪评审与上线阻断项报告
 
 ---
 

@@ -7,10 +7,12 @@ import uuid
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, WebSocket, WebSocketDisconnect
+from pydantic import BaseModel, Field
 
 from app.api.connection_manager import manager
 from app.core.errors import INVALID_REQUEST, RETRY_IN_PROGRESS, TASK_NOT_FOUND, TASK_NOT_RETRYABLE, raise_http_error
 from app.models.assistant_runtime import ASSISTANT_RUNTIME_STORE
+from app.runtime.config_service import ASSISTANT_CONFIG_SERVICE
 from app.models.agent import ExecuteRequestModel, ExecuteResponseModel, StatusResponseModel, TaskStatus
 from app.runtime.event_mapper import build_heartbeat_event, build_resume_ack_event, map_status_for_api
 from app.runtime.config import SETTINGS
@@ -27,6 +29,27 @@ from app.telemetry.metrics import METRICS
 
 router = APIRouter(prefix="/agent", tags=["agent"])
 LOGGER = logging.getLogger(__name__)
+
+
+class ConfigVersionRequest(BaseModel):
+    model_profile: str = Field(min_length=1)
+    prompt_template: str = Field(min_length=1)
+    tool_profile: str = Field(min_length=1)
+    note: str = Field(default="")
+
+
+def _to_config_response(record) -> dict:
+    return {
+        "version_id": record.version_id,
+        "tenant_id": record.tenant_id,
+        "model_profile": record.model_profile,
+        "prompt_template": record.prompt_template,
+        "tool_profile": record.tool_profile,
+        "note": record.note,
+        "active": record.active,
+        "created_by": record.created_by,
+        "created_at": record.created_at,
+    }
 
 
 def resolve_default_model() -> str:
@@ -377,6 +400,60 @@ async def get_session_history(
         "last_task_id": session.last_task_id,
         "messages": messages,
     }
+
+
+@router.post("/config/versions")
+async def create_config_version(
+    payload: ConfigVersionRequest,
+    ctx: AuthContext = Depends(require_api_key),
+) -> dict:
+    require_scope(ctx, "agent:admin")
+    created = await ASSISTANT_CONFIG_SERVICE.apply(
+        tenant_id=ctx.tenant_id,
+        actor_user_id=ctx.user_id,
+        model_profile=payload.model_profile,
+        prompt_template=payload.prompt_template,
+        tool_profile=payload.tool_profile,
+        note=payload.note,
+    )
+    return _to_config_response(created)
+
+
+@router.get("/config/active")
+async def get_active_config(
+    ctx: AuthContext = Depends(require_api_key),
+) -> dict:
+    require_scope(ctx, "agent:admin")
+    active = await ASSISTANT_CONFIG_SERVICE.get_active(tenant_id=ctx.tenant_id)
+    if not active:
+        raise_http_error(TASK_NOT_FOUND, message="当前租户尚无有效配置")
+    return _to_config_response(active)
+
+
+@router.post("/config/{version_id}/rollback")
+async def rollback_config_version(
+    version_id: str,
+    ctx: AuthContext = Depends(require_api_key),
+) -> dict:
+    require_scope(ctx, "agent:admin")
+    rolled = await ASSISTANT_CONFIG_SERVICE.rollback(
+        tenant_id=ctx.tenant_id,
+        actor_user_id=ctx.user_id,
+        version_id=version_id,
+    )
+    if not rolled:
+        raise_http_error(TASK_NOT_FOUND, message="配置版本不存在")
+    return _to_config_response(rolled)
+
+
+@router.get("/config/audit")
+async def get_config_audit(
+    limit: int = Query(default=50, ge=1, le=200),
+    ctx: AuthContext = Depends(require_api_key),
+) -> dict:
+    require_scope(ctx, "agent:admin")
+    events = await ASSISTANT_CONFIG_SERVICE.audit(tenant_id=ctx.tenant_id, limit=limit)
+    return {"events": events}
 
 
 @router.websocket("/ws/agent/{task_id}")
