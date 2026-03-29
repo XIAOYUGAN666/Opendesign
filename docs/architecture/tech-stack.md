@@ -34,4 +34,4 @@ Scope: cross-cutting
 - 后端架构：`backend.md`
 - Web 前端：`frontend-web.md`
 - Desktop 壳层：`frontend-tauri.md`
-- 决策记录：`../decisions/001-tech-stack.md`
+- 决策记录：`../decisions/20260321-001-tech-stack.md`

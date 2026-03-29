@@ -131,7 +131,7 @@
 - [X] T054 [P] 编写压测脚本（execute/status/retry 场景）于 `backend/tests/performance/k6-agent-runtime.js`
 - [X] T055 执行 quickstart 真实链路验证并记录证据于 `specs/003-deep-agent-production/quickstart.md`
 - [X] T056 同步后端架构文档于 `docs/architecture/backend.md`
-- [X] T057 [P] 同步前端架构文档于 `docs/architecture/frontend.md`
+- [X] T057 [P] 同步前端架构文档于 `docs/architecture/frontend-web.md` 与 `docs/architecture/frontend-tauri.md`
 - [X] T058 [P] 同步 Web 前端架构文档于 `docs/architecture/frontend-web.md`
 - [X] T059 [P] 同步 Tauri 架构文档于 `docs/architecture/frontend-tauri.md`
 - [X] T060 [P] 同步总览架构文档于 `docs/architecture/overview.md`

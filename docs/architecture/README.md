@@ -6,7 +6,6 @@
 
 - `overview.md`：系统总览与边界
 - `backend.md`：后端架构
-- `frontend.md`：前端文档索引
 - `frontend-web.md`：Web 前端细化
 - `frontend-tauri.md`：Desktop 壳层架构
 - `tech-stack.md`：技术栈说明
@@ -16,4 +15,4 @@
 
 1. 改动模块边界、通信协议、目录结构时同步更新。
 2. 架构级取舍同步写入 `../decisions/`。
-3. 里程碑变更同步到 `roadmap.md`（如存在）。
+3. 重要里程碑变更应同步到对应规范文档（如 `specs/` 与 `docs/CHANGELOG.md`）。

@@ -48,12 +48,10 @@
 ## 架构文档导航
 
 1. 后端架构：`backend.md`
-2. 前端索引：`frontend.md`
-3. Web 前端：`frontend-web.md`
-4. Desktop 壳层：`frontend-tauri.md`
-5. 技术栈：`tech-stack.md`
-6. 项目目录结构：`project-structure.md`
-7. 路线图：`roadmap.md`
+2. Web 前端：`frontend-web.md`
+3. Desktop 壳层：`frontend-tauri.md`
+4. 技术栈：`tech-stack.md`
+5. 项目目录结构：`project-structure.md`
 
 ## 运行入口
 

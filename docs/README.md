@@ -5,7 +5,7 @@
 ## 1. 先读什么
 
 - 新同学上手：`tutorials/local-web-agent-quickstart.md`
-- 项目方向与里程碑：`architecture/roadmap.md`
+- 项目方向与里程碑：`../specs/003-deep-agent-production/plan.md`
 - 当前系统架构：`architecture/overview.md`
 - 技术栈：`architecture/tech-stack.md`
 - 项目目录结构：`architecture/project-structure.md`
@@ -48,3 +48,4 @@
 - 影响行为的改动必须同步更新至少一份文档。
 - 每篇核心文档需包含 Owner 与 Last Updated。
 - ADR 用于记录“为什么这么做”，不是重复实现细节。
+- 前端或后端进入编码前，必须先通过 Docs by LangChain MCP 查询相关官网示例并记录结论。
