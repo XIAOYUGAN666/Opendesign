@@ -41,6 +41,8 @@
 - [ ] **VIII. 官方检索优先 (Official Documentation MCP First)**: 只要涉及 LangChain/LangGraph 代码，是否已强制考虑进行 `docs-langchain` MCP 官方查验？
 - [ ] **IX. Mock 开发可用，真实端到端收口**: 是否明确了 Mock 测试阶段与最终真实 E2E 验收阶段，并定义了生产可落地判定标准？
 - [ ] **X. 架构文档与代码强一致**: 是否明确本次任务完成后将同步更新 `docs/architecture` 下受影响的前后端文档，并与代码实现一致？
+- [ ] **XI. 编码前官方示例先行**: 只要本任务涉及前端或后端编码，是否已在实现前通过 Docs by LangChain MCP 完成官方代码示例查询，并记录检索证据（关键词、链接或结论摘要）？
+- [ ] **XII. 文档治理闭环执行**: 任务完成后是否已在 `docs/CHANGELOG.md` 记录变更、读取 `docs/DOCS_GOVERNANCE.md`、更新受影响 docs 或明确未更新原因，并完成对应代码提交（至少 `git commit`，按协作策略执行 `git push`）？
 
 ## Project Structure
 

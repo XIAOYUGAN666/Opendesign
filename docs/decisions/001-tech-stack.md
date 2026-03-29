@@ -1,60 +1,45 @@
 # ADR-001: 技术栈选型
 
-**日期**：2026-03-21  
-**状态**：✅ 已接受
-
----
+- 状态：Accepted
+- 日期：2026-03-21
+- 决策人：OpenDesign Team
+- 相关文档：`docs/architecture/tech-stack.md`
 
 ## 背景
 
-需要开发一款基于 LangChain/LangGraph 的 Windows 生产级桌面 AI 对话应用。需要选择合适的前端框架、桌面框架、前后端通信方式和打包方案。
+项目目标是构建基于 AI Agent 的土木工程设计助手，需要同时满足：
+
+- 本地桌面分发能力
+- 可扩展后端编排能力
+- 可维护的前端交互
 
 ## 决策
 
-| 方面 | 选择 | 备选方案 |
-|------|------|---------|
-| 桌面框架 | **Tauri v2** | Electron, PyQt |
-| 前端框架 | **React + TypeScript** | Vue, Svelte |
-| UI 组件库 | **Ant Design 5.x** | Shadcn/UI, MUI |
-| 状态管理 | **Zustand** | Redux Toolkit, Jotai |
-| 后端框架 | **FastAPI** | Flask, Django |
-| AI 框架 | **LangChain + LangGraph** | — |
-| 前后端通信 | **WebSocket + REST API** | SSE, gRPC |
-| Python 打包 | **PyInstaller** | Nuitka |
+采用以下主技术栈：
 
-## 理由
+- 桌面：Tauri v2
+- 前端：React + TypeScript + Vite + Zustand
+- 后端：FastAPI
+- AI 编排：LangChain + LangGraph
+- 数据与状态：SQLite（当前阶段）
 
-### Tauri v2 > Electron
-- 安装包体积：~10MB vs ~150MB+
-- 内存占用更低
-- Rust 核心更安全
-- Tauri v2 已稳定发布
+## 备选方案
 
-### React > Vue/Svelte
-- 生态最成熟，Ant Design 支持最好
-- TypeScript 支持最完善
-- 社区资源丰富，AI 辅助开发时生成代码质量更高
+1. Electron + Node 后端
+2. PyQt 桌面一体化
+3. Flask + 自研流程编排
 
-### Ant Design > Shadcn/UI
-- 开箱即用，组件丰富
-- 中文文档完善
-- 不需要额外配置 TailwindCSS
+## 权衡
 
-### WebSocket > SSE
-- 支持双向通信（用户发送 + AI 流式回复）
-- LangGraph 的 `astream_events` 天然适合 WebSocket 推送
+- 收益：生态成熟、分层清晰、便于 AI 辅助开发
+- 成本：跨技术栈（Rust/TS/Python）协同成本更高
+- 风险：多层配置与运行环境更复杂
 
-### PyInstaller > Nuitka
-- 配置更简单，社区资源多
-- Nuitka 编译慢，初期不需要极致性能
+## 后果
 
-## 代价
+- 后续文档必须按“前端/后端/桌面壳层”分层维护。
+- 新增能力优先走配置和注册机制，减少硬编码分支。
 
-- Tauri 需要 Rust 工具链（但开发者无需写 Rust 代码，模板即可）
-- PyInstaller 打包的 exe 启动稍慢（~2-3 秒）
-- Zustand 在极复杂状态下不如 Redux 灵活（当前需求足够）
+## 回滚/替代路径
 
-## 相关文档
-
-- [PLAN.md](../PLAN.md) — 完整开发计划
-- [architecture/overview.md](../architecture/overview.md) — 架构概览
+如后续桌面能力受阻，可评估 Electron；如后端编排复杂度上升，可进一步规范 Graph 模板与中间层。

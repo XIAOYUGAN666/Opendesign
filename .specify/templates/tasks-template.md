@@ -8,7 +8,7 @@ description: "Task list template for feature implementation"
 **Input**: Design documents from `/specs/[###-feature-name]/`
 **Prerequisites**: plan.md (required), spec.md (required for user stories), research.md, data-model.md, contracts/
 
-**Tests**: 根据项目宪法原则 IV (严格的测试驱动), 自动化测试对于所有功能都是 **强制性 (MANDATORY)** 的。测试任务必须在功能实现之前或同时被编写和执行。根据原则 IX，开发期间允许 Mock 测试，但任务收口前必须追加真实依赖 + 真实数据的端到端 (E2E) 验证任务，并记录生产可落地结论。根据原则 X，任务收口前必须同步更新 `docs/architecture` 下受影响文档并完成一致性自检。
+**Tests**: 根据项目宪法原则 IV (严格的测试驱动), 自动化测试对于所有功能都是 **强制性 (MANDATORY)** 的。测试任务必须在功能实现之前或同时被编写和执行。根据原则 IX，开发期间允许 Mock 测试，但任务收口前必须追加真实依赖 + 真实数据的端到端 (E2E) 验证任务，并记录生产可落地结论。根据原则 X，任务收口前必须同步更新 `docs/architecture` 下受影响文档并完成一致性自检。根据原则 XI，任何前后端编码任务开始前必须先完成 Docs by LangChain MCP 官方示例查询并记录证据。根据原则 XII，每个任务完成后必须记录 `docs/CHANGELOG.md`，并先读取 `docs/DOCS_GOVERNANCE.md` 后更新受影响 docs 或记录未更新原因，同时完成对应代码提交（至少 `git commit`，按协作策略执行 `git push`）。
 
 **Organization**: Tasks are grouped by user story to enable independent implementation and testing of each story.
 
@@ -51,6 +51,8 @@ description: "Task list template for feature implementation"
 - [ ] T001 Create project structure per implementation plan
 - [ ] T002 Initialize [language] project with [framework] dependencies
 - [ ] T003 [P] Configure linting and formatting tools
+- [ ] T003A [P] Record Docs by LangChain MCP official example lookup evidence before coding tasks
+- [ ] T003B [P] Read docs/DOCS_GOVERNANCE.md and define per-task docs update scope + changelog record rule
 
 ---
 
@@ -151,7 +153,7 @@ Examples of foundational tasks (adjust based on your project):
 **Purpose**: Improvements that affect multiple user stories
 
 - [ ] TXXX [P] Documentation updates in docs/
-- [ ] TXXX Sync affected architecture docs in docs/architecture (backend.md/frontend.md/frontend-web.md/frontend-tauri.md/overview.md)
+- [ ] TXXX Sync affected architecture docs in docs/architecture (backend.md/frontend-web.md/frontend-tauri.md/overview.md)
 - [ ] TXXX Code cleanup and refactoring
 - [ ] TXXX Performance optimization across all stories
 - [ ] TXXX [P] Additional unit tests (if requested) in tests/unit/
@@ -251,7 +253,10 @@ With multiple developers:
 - Verify tests fail before implementing
 - Commit after each task or logical group, and MUST push to https://github.com/XIAOYUGAN666/Opendesign.git
 - ALWAYS log the changes in docs/CHANGELOG.md after generating tasks or finishing a task group
+- Every completed task MUST first read docs/DOCS_GOVERNANCE.md, then update impacted docs or explicitly record why no doc update is needed
+- Every completed task MUST include a corresponding code commit (at least git commit, and git push when required by collaboration policy)
 - Mock tasks are allowed during development, but task group closure MUST include a real E2E run and production-readiness decision
 - Task group closure MUST include architecture documentation sync in docs/architecture for all affected frontend/backend changes
+- Any frontend/backend coding task MUST include Docs by LangChain MCP lookup evidence before implementation starts
 - Stop at any checkpoint to validate story independently
 - Avoid: vague tasks, same file conflicts, cross-story dependencies that break independence

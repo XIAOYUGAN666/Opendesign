@@ -27,6 +27,10 @@
   1) 开发阶段可接受的 Mock 验证方式；
   2) 最终阶段的真实依赖 + 真实数据 E2E 验收方式；
   3) 生产可落地的完成判定标准。
+  项目宪法对齐: XI. 编码前官方示例先行
+  若用户故事涉及前端或后端编码，必须补充“实现前 Docs by LangChain MCP 官方示例查询记录”，至少包含检索关键词与结论摘要。
+  项目宪法对齐: XII. 文档治理闭环执行
+  每个用户故事必须定义“任务完成后 CHANGELOG 记录方式 + DOCS_GOVERNANCE 驱动的 docs 更新范围与未更新说明规则 + 对应代码提交要求（至少 git commit，按协作策略执行 git push）”。
 -->
 
 ### User Story 1 - [Brief Title] (Priority: P1)

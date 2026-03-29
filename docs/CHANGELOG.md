@@ -25,65 +25,87 @@
 
 ## [未发布]
 
-### 内部修订 (2026-03-28)
-- 🗑️ 删除: 下线 legacy chat 能力，移除后端 `backend/app/api/chat.py` 以及 chat 会话模型文件。
-- 🗑️ 删除: 移除前端 legacy chat 层（`src/hooks/useChat.ts`、`src/store/chatStore.ts`、`src/features/chat/*`）。
-- 🔧 修改: `src/components/ChatLayout.tsx` 清理为 Agent-only 运行面板，前端 UI 不再包含会话聊天入口。
+### 新增
+- 项目宪法升级至 v1.8.0，新增原则 XII：每完成一次任务必须记录 `docs/CHANGELOG.md`，并先读取 `docs/DOCS_GOVERNANCE.md` 后更新受影响 docs。
 
-### 内部修订 (2026-03-28)
-- ✨ 新增: 完成 T050-T052，多 Provider 适配与路由降级能力落地（OpenAI/Anthropic/Gemini + fallback 链）。
-- ✨ 新增: 完成 T053，多租户越权安全测试 `backend/tests/integration/test_multitenant_isolation.py`。
-- ✨ 新增: 完成 T054，k6 压测脚本 `backend/tests/performance/k6-agent-runtime.js`，覆盖 execute/status/retry。
-- 🔧 修改: 生产起步参数与超时阈值落地（tenant/client 固定策略，QPS 60/20，LLM 20s/45s，HTTP 60s，WS 心跳 15s）。
-- 📝 文档: 同步 `docs/architecture/*` 多份架构文档与 `specs/003-deep-agent-production/quickstart.md`。
-- 🧪 验收: 完成 T055 真实链路验证证据记录；完成 T062 最终 E2E 验收报告（当前判定 NOT READY，阻断为 PROVIDER_UNAVAILABLE）。
+### 修改
+- 项目宪法升级至 v1.9.0：扩展 XII“文档治理闭环执行”，明确任务收口除 CHANGELOG 与 docs 治理外，必须完成对应代码提交（至少 `git commit`，按协作策略执行 `git push`），以确保 `docs/CHANGELOG.md` 与 git 记录一致。
+- 更新 `.specify/templates/plan-template.md`，新增 XII 合规检查项（任务收口需完成 CHANGELOG + DOCS_GOVERNANCE + docs 更新闭环）。
+- 更新 `.specify/templates/spec-template.md`，要求每个用户故事定义任务收口时的文档治理与变更日志规则。
+- 更新 `.specify/templates/tasks-template.md`，新增治理闭环任务与执行说明（T003B）。
+- 更新 `docs/DOCS_UPDATE_PLAYBOOK.md`，将“每任务读取 DOCS_GOVERNANCE + 追加 CHANGELOG”纳入固定执行步骤。
+- 完成 `specs/004-build-assistant-ui/plan.md`、`research.md`、`data-model.md`、`quickstart.md` 与 `contracts/assistant-ui-agent-runtime.openapi.yaml`，形成 assistant-ui 生产化规划产物。
+- 完成 `specs/004-build-assistant-ui/tasks.md`，生成按 US1/US2/US3 分阶段、可独立测试与并行执行的实施任务清单。
+- 将 `specs/004-build-assistant-ui/tasks.md` 全量中文化（标题、说明、阶段、依赖与任务描述），保留任务 ID、标签与文件路径不变。
+- 同步更新 `.specify/templates/plan-template.md`、`.specify/templates/spec-template.md`、`.specify/templates/tasks-template.md` 与 `docs/DOCS_UPDATE_PLAYBOOK.md`，使其对齐 XII 新增的“任务收口必须提交代码”要求。
 
-### 内部修订 (2026-03-27)
-- ✨ 新增: 落地任务包 B（模型策略），`ModelRouter` 支持复杂度选模（default/complex）与失败降级链（fallback_models）。
-- ✨ 新增: 落地任务包 C（持久化与恢复第一版），新增 `CHECKPOINTER_BACKEND=sqlite` 与 `RUN_STATE_BACKEND=sqlite` 能力，支持按 `thread_id` 保存/恢复中断任务上下文（`resume=true`）。
-- 🔧 修改: `chat` WebSocket 入口接入 `thread_id + resume` 流程；中断后保存 pending，上次任务成功完成后自动清理 pending。
-- ✅ 测试: 新增 `test_model_router.py`、`test_run_state_store.py`、`test_checkpointer.py`，并扩展 `test_runtime_config.py`。
-- ✅ 验证: 后端测试通过（`22 passed`）。
+### 修复
+-
 
-### 内部修订 (2026-03-27)
-- ✨ 新增: 落地任务包 A（多 MCP 生产接入第一批），`ToolGateway` 支持服务级 `enabled/retries/timeout/backoff` 控制与配置清洗。
-- ✨ 新增: `MCPRegistry` 增加本地工具注册/反注册能力，便于后续扩展本地或模拟 server。
-- ✅ 测试: 新增 `backend/tests/test_runtime_config.py`，并扩展 `backend/tests/test_tool_gateway.py` 覆盖禁用 server、服务级重试、client 配置清洗场景。
-- ✅ 验证: 后端测试通过（`15 passed`）。
+### 删除
+-
 
-### 内部修订 (2026-03-27)
-- 🧱 架构重构: 后端改为全新单轨架构，不再保留旧逻辑兼容分支，用于避免后续开发混淆。
-- 📝 新增: 新增后端架构设计文档 [docs/architecture/backend-architecture-v2.md](architecture/backend-architecture-v2.md)，用于后续开发指导。
-- 🗑️ 删除: 保持删除旧版架构文档 `docs/architecture/backend-architecture-design.md`，不再回退。
+## [0.6.0] - 2026-03-29
 
-### 内部修订 (2026-03-27)
--  新增: 增加 `docs/RUN_GUIDE.md`，提供面向新成员的完整启动文档（Web、Tauri、RFEM MCP 与常见故障处理）。
-- 📝 修改: 同步更新 `docs/PLAN.md` 与 `docs/architecture/overview.md`，对齐当前代码实况（端口 8000、WebSocket 路径、MCP Streamable HTTP、M6 进展状态与 sidecar 现状）。
-- ✨ 新增: 完成 T009~T032，补齐 Neo4j 配置、LangGraph 工作流节点与测试、前端 StepTracker/ReferenceView/Disclaimer、中止控制与状态灯能力。
-- ✨ 新增: 完成 T033~T035，`RFEMClient` 增加校验和与心跳重连，工作流增加异常安全跳出机制。
-- ✨ 新增: 补齐 `src-tauri` Cargo 工程文件（`Cargo.toml`/`build.rs`/`capabilities`），并接入 Tauri CLI 与图标资源生成链路。
-- 🔧 修改: `RFEMClient` 从本地桩切换为真实 MCP Streamable HTTP 调用（支持 `real/auto/stub` 模式），并完成本机 RFEM MCP 连通性验证。
-- 🐞 修复: 修复 Tauri capability 权限名、sidecar 缺失容错、Rust `spawn/kill` 类型与所有权问题、以及开发端口冲突问题。
-- ✅ 验证: 在 Windows Build Tools 环境补齐后，`tauri dev` 终验通过，已启动 `target\\debug\\opendesign-desktop.exe`。
+### 修改
+- 将原 `docs/PLAN.md` 中架构细节下沉到 `docs/architecture/`，补充 `tech-stack.md` 与 `project-structure.md`。
+- 将 `docs/RUN_GUIDE.md` 内容下沉到 `docs/tutorials/` 与 `docs/runbooks/`。
 
-### 内部修订 (2026-03-24)
-- ✨ 新增: 完成任务 T008，实现了全局 WebSocket `ConnectionManager`、`/api/sessions` HTTP 路由，以及 `/ws/chat/{session_id}` 实时双工通道，从 `backend/main.py` 统一挂载并集成 CORS 配置。
-- ✨ 新增: 完成任务 T007，基于 SQLAlchemy 2.0 在 `backend/app/models` 中构建了 `ChatSession` 与 `Message` 的一对多实体关联模型。
-- ✨ 新增: 完成任务 T006，在 `backend/app/core/db.py` 中实现了基于 SQLAlchemy 2.0 和 aiosqlite 的全异步 SQLite 数据库引擎与会话工厂。
-- ✨ 新增: 完成任务 T005.1，在 `backend/requirements.txt` 中追加了 `langgraph-checkpoint-sqlite`, `sqlalchemy` 和 `aiosqlite` 依赖，以支持高级图记忆持久化。
-- ✨ 新增: 完成任务 T005，为 React 前端配置 ESLint + Prettier，为 Python 后端引入 Ruff，并完成工程化基建（阶段 1 结束）。
-- ✨ 新增: 完成任务 T004，在 `backend/requirements.txt` 中配置并安装 Python 后端核心库依赖（FastAPI, LangGraph, Neo4j 等）。
-- ✨ 新增: 完成任务 T003，在 `backend/` 下初始化 Python 虚拟环境 (venv) 及依赖配置和 `.env.example`。
-- ✨ 新增: 完成任务 T002，在 `package.json` 中初始化 React 前端（引入 Vite, Ant Design 和 Zustand）。
-- ✨ 新增: 完成任务 T001，创建项目核心目录结构 (src-tauri, src, backend) 及 .gitignore 文件。
+### 删除
+- 删除 `docs/PLAN.md`。
+- 删除 `docs/RUN_GUIDE.md`，由 `docs/tutorials/local-web-agent-quickstart.md` 与 `docs/runbooks/local-runtime-troubleshooting.md` 替代。
 
-### 内部修订 (2026-03-23)
-- 📝 更新: `constitution.md` 升级至 v1.3.0，新增第七项原则“任务闭环与版本同步”，要求每次任务完成后必须推送代码并更新 CHANGELOG。
-- 📝 更新: `tasks-template.md` 任务模板，增加任务完成时的 Git push 和日志记录检查项。
+## [0.5.0] - 2026-03-28
 
-### 项目初始化（2026-03-21）
-- 📋 新增：`docs/PLAN.md` — 渐进式开发计划（M0-M8 里程碑）
-- 📊 新增：`docs/PROGRESS.md` — 开发进度日志
-- 📝 新增：`docs/CHANGELOG.md` — 变更记录
-- 🏗️ 新增：`docs/architecture/overview.md` — 架构概览
-- 🧭 新增：`docs/decisions/001-tech-stack.md` — 技术栈选型决策
+### 新增
+- 落地多 Provider 适配与路由降级（OpenAI/Anthropic/Gemini + fallback）。
+- 新增多租户越权安全测试 `backend/tests/integration/test_multitenant_isolation.py`。
+- 新增 k6 压测脚本 `backend/tests/performance/k6-agent-runtime.js`，覆盖 execute/status/retry。
+
+### 修改
+- 调整生产起步参数与超时阈值（QPS/LLM/HTTP/WS 心跳）。
+- 同步 `docs/architecture/*` 文档与 `specs/003-deep-agent-production/quickstart.md`。
+
+### 删除
+- 下线 legacy chat 能力，移除后端 `backend/app/api/chat.py`、会话模型及前端 legacy chat 相关实现。
+
+## [0.4.0] - 2026-03-27
+
+### 新增
+- 落地任务包 A/B/C：多 MCP 生产接入、多模型路由、SQLite 持久化与恢复能力。
+- 增加 `MCPRegistry` 本地工具注册/反注册能力。
+- 补齐 Tauri 工程文件（`src-tauri/Cargo.toml`、`src-tauri/build.rs`、`src-tauri/capabilities`）。
+- 增加后端架构文档 `docs/architecture/backend.md`，统一后续开发基线。
+
+### 修改
+- `chat` WebSocket 入口接入 `thread_id + resume` 恢复流程。
+- `RFEMClient` 从本地桩切换到 MCP Streamable HTTP 调用（`real/auto/stub`）。
+- 更新 `docs/architecture/overview.md` 以对齐运行态。
+
+### 修复
+- 修复 Tauri capability 权限、sidecar 缺失容错、Rust `spawn/kill` 类型与所有权、开发端口冲突问题。
+
+### 删除
+- 删除旧版后端架构文档 `docs/architecture/backend-architecture-design.md`。
+
+## [0.3.0] - 2026-03-24
+
+### 新增
+- 实现全局 WebSocket `ConnectionManager` 与 `/api/sessions`、`/ws/chat/{session_id}` 通道。
+- 基于 SQLAlchemy 2.0 完成 `ChatSession` 与 `Message` 模型。
+- 实现异步 SQLite 引擎与会话工厂。
+- 增加 `langgraph-checkpoint-sqlite`、`sqlalchemy`、`aiosqlite` 等依赖。
+- 完成前后端基础工程化与目录初始化。
+
+## [0.2.0] - 2026-03-23
+
+### 修改
+- `constitution.md` 升级至 v1.3.0，新增任务闭环与版本同步原则。
+- 更新 `tasks-template.md`，增加任务完成后的 Git push 与变更日志检查项。
+
+## [0.1.0] - 2026-03-21
+
+### 新增
+- 初始化项目文档与核心目录结构。
+- 新增架构概览文档 `docs/architecture/overview.md`。
+- 新增首个 ADR：`docs/decisions/20260321-001-tech-stack.md`。

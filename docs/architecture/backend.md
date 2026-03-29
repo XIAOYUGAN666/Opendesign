@@ -91,4 +91,4 @@ sequenceDiagram
 
 实际启动与验收流程请参考：
 
-- [docs/RUN_GUIDE.md](../RUN_GUIDE.md)
+- [docs/tutorials/local-web-agent-quickstart.md](../tutorials/local-web-agent-quickstart.md)

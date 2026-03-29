@@ -1,45 +1,23 @@
-# 前端架构总览（Agent-only）
+# 前端架构索引
 
-## 1. 当前形态
+本页作为前端文档导航，避免与细化文档重复。
 
-前端已切换为 Agent Runtime 工作台，不再承载 legacy chat 会话交互。
+## 文档导航
 
-- Web 入口：`src/main.tsx` -> `src/App.tsx` -> `src/components/ChatLayout.tsx`
-- 核心能力：execute/status/retry + ws 事件订阅 + resume
+1. Web 前端（Agent Runtime 交互、HTTP/WS 协议）
 
-## 2. 关键模块
+- [frontend-web.md](frontend-web.md)
 
-1. 页面与布局
+2. Desktop 壳层（Tauri 生命周期、权限、sidecar）
 
-- [src/components/ChatLayout.tsx](../../src/components/ChatLayout.tsx)
-- [src/components/StatusBar.tsx](../../src/components/StatusBar.tsx)
+- [frontend-tauri.md](frontend-tauri.md)
 
-2. Agent 功能层
+3. 架构总览（全局边界）
 
-- [src/features/agent/AgentRuntimePanel.tsx](../../src/features/agent/AgentRuntimePanel.tsx)
-- [src/features/agent/api.ts](../../src/features/agent/api.ts)
-- [src/features/agent/ws.ts](../../src/features/agent/ws.ts)
+- [overview.md](overview.md)
 
-3. 运行时编排 Hook
+## 共性约束
 
-- [src/hooks/useAgentRuntime.ts](../../src/hooks/useAgentRuntime.ts)
-
-## 3. 协议
-
-1. HTTP
-
-- `POST /api/agent/execute`
-- `GET /api/agent/{task_id}/status`
-- `POST /api/agent/{task_id}/retry`
-
-2. WebSocket
-
-- 连接路径：`/ws/agent/{task_id}`（由 Vite 代理改写至后端 `/api/agent/ws/agent/{task_id}`）
-- 支持 `last_event_seq` 续传
-- 事件类型：`resume_ack`、`progress`、`heartbeat`、`result`、`error`
-
-## 4. 开发约束
-
-1. 不再新增/恢复 chat 会话型 UI。
-2. 任务状态以 `useAgentRuntime` 为唯一入口。
-3. 鉴权头通过 `src/features/agent/api.ts` 统一注入，允许 Vite 环境变量覆盖。
+1. 前端保持 Agent-only，不恢复 legacy chat 路径。
+2. Web 与 Desktop 各自分层维护，避免职责交叉。
+3. 协议与配置变更应同步更新 Reference 与 Runbook。

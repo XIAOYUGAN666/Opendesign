@@ -45,6 +45,16 @@
 
 - legacy chat 会话链路（`/api/sessions`、`/ws/chat/*`）
 
+## 架构文档导航
+
+1. 后端架构：`backend.md`
+2. 前端索引：`frontend.md`
+3. Web 前端：`frontend-web.md`
+4. Desktop 壳层：`frontend-tauri.md`
+5. 技术栈：`tech-stack.md`
+6. 项目目录结构：`project-structure.md`
+7. 路线图：`roadmap.md`
+
 ## 运行入口
 
-- 启动与验收说明：[docs/RUN_GUIDE.md](../RUN_GUIDE.md)
+- 启动与验收说明：[docs/tutorials/local-web-agent-quickstart.md](../tutorials/local-web-agent-quickstart.md)
