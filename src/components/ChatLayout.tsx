@@ -1,5 +1,5 @@
 import { Card, Space, Typography } from 'antd';
-import AgentRuntimePanel from '../features/agent/AgentRuntimePanel';
+import AssistantRuntimeSurface from '../features/agent/AssistantRuntimeSurface';
 import { StatusBar } from './StatusBar';
 import './ChatLayout.css';
 
@@ -19,11 +19,11 @@ export function ChatLayout() {
 
         <Card>
           <Paragraph style={{ marginBottom: 0 }}>
-            当前 UI 已切换为 Agent-only 运行模式。请在下方面板填写提示词与模型，直接执行任务并观察事件流。
+            当前界面基于 assistant-ui 运行时集成，支持流式消息、工具状态可视化与会话恢复。
           </Paragraph>
         </Card>
 
-        <AgentRuntimePanel />
+        <AssistantRuntimeSurface />
       </Space>
     </div>
   );

@@ -15,6 +15,8 @@ class TaskRecord:
     task_id: str
     tenant_id: str
     client_id: str
+    user_id: str
+    session_id: str
     input_prompt: str
     status: str
     current_step_index: int
@@ -40,6 +42,8 @@ class TaskRepository:
                     task_id TEXT PRIMARY KEY,
                     tenant_id TEXT NOT NULL,
                     client_id TEXT NOT NULL,
+                    user_id TEXT NOT NULL DEFAULT '',
+                    session_id TEXT NOT NULL DEFAULT '',
                     input_prompt TEXT NOT NULL,
                     status TEXT NOT NULL,
                     current_step_index INTEGER NOT NULL DEFAULT 0,
@@ -54,6 +58,7 @@ class TaskRepository:
                 )
                 """
             )
+            await self._ensure_task_columns(conn)
             await conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS agent_steps (
@@ -71,12 +76,23 @@ class TaskRepository:
             )
             await conn.commit()
 
+    async def _ensure_task_columns(self, conn: aiosqlite.Connection) -> None:
+        cursor = await conn.execute("PRAGMA table_info(agent_tasks)")
+        rows = await cursor.fetchall()
+        existing = {str(row[1]) for row in rows}
+        if "user_id" not in existing:
+            await conn.execute("ALTER TABLE agent_tasks ADD COLUMN user_id TEXT NOT NULL DEFAULT ''")
+        if "session_id" not in existing:
+            await conn.execute("ALTER TABLE agent_tasks ADD COLUMN session_id TEXT NOT NULL DEFAULT ''")
+
     async def create_task(
         self,
         *,
         task_id: str,
         tenant_id: str,
         client_id: str,
+        user_id: str,
+        session_id: str,
         input_prompt: str,
         status: str,
         trace_id: str,
@@ -88,12 +104,12 @@ class TaskRepository:
             await conn.execute(
                 """
                 INSERT INTO agent_tasks(
-                    task_id, tenant_id, client_id, input_prompt, status,
+                    task_id, tenant_id, client_id, user_id, session_id, input_prompt, status,
                     current_step_index, retry_count, max_retries,
                     trace_id, run_id, error_json, created_at, updated_at, retry_in_progress
-                ) VALUES (?, ?, ?, ?, ?, 0, 0, 3, ?, ?, NULL, ?, ?, 0)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, 3, ?, ?, NULL, ?, ?, 0)
                 """,
-                (task_id, tenant_id, client_id, input_prompt, status, trace_id, run_id, now, now),
+                (task_id, tenant_id, client_id, user_id, session_id, input_prompt, status, trace_id, run_id, now, now),
             )
             await conn.commit()
 
@@ -103,7 +119,8 @@ class TaskRepository:
             cursor = await conn.execute(
                 """
                 SELECT task_id, tenant_id, client_id, status, current_step_index,
-                      retry_count, max_retries, trace_id, run_id, updated_at, error_json, input_prompt
+                        retry_count, max_retries, trace_id, run_id, updated_at, error_json, input_prompt,
+                        user_id, session_id
                 FROM agent_tasks WHERE task_id = ?
                 """,
                 (task_id,),
@@ -125,6 +142,8 @@ class TaskRepository:
             run_id=row[8],
             last_updated=row[9],
             error=error if isinstance(error, dict) else None,
+            user_id=row[12] or "",
+            session_id=row[13] or "",
         )
 
     async def update_task_status(

@@ -13,6 +13,7 @@ def test_execute_and_status_flow():
             "Authorization": "Bearer dev-local-key",
             "X-Tenant-Id": "demo-tenant",
             "X-Client-Id": "web-console",
+            "X-User-Id": "web-console",
         },
         json={"input_prompt": "给我一个施工校核计划", "model_profile": "openai:gpt-4.1-mini"},
     )
@@ -28,6 +29,7 @@ def test_execute_and_status_flow():
                 "Authorization": "Bearer dev-local-key",
                 "X-Tenant-Id": "demo-tenant",
                 "X-Client-Id": "web-console",
+            "X-User-Id": "web-console",
             },
         )
         assert resp.status_code == 200
@@ -38,3 +40,5 @@ def test_execute_and_status_flow():
 
     assert latest is not None
     assert latest["status"] in {"completed", "failed"}
+
+

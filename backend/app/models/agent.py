@@ -7,11 +7,13 @@ from pydantic import BaseModel, Field
 
 
 class TaskStatus(str, Enum):
+    queued = "queued"
     pending = "pending"
     running = "running"
     failed = "failed"
     retrying = "retrying"
     completed = "completed"
+    cancelled = "cancelled"
 
 
 class StepStatus(str, Enum):
@@ -63,6 +65,7 @@ class ExecuteResponseModel(BaseModel):
     status: TaskStatus
     trace_id: str
     run_id: str
+    queue_position: int | None = None
 
 
 class StatusResponseModel(BaseModel):
@@ -71,4 +74,7 @@ class StatusResponseModel(BaseModel):
     current_step_index: int
     retry_count: int
     last_updated: str
+    summary: str | None = None
+    error_code: str | None = None
+    can_retry: bool | None = None
     error: dict | None = None

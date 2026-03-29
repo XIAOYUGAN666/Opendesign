@@ -1,0 +1,77 @@
+import time
+
+from fastapi.testclient import TestClient
+
+from main import app
+
+
+def _headers(user_id: str = "assistant-owner") -> dict[str, str]:
+    return {
+        "Authorization": "Bearer dev-local-key",
+        "X-Tenant-Id": "demo-tenant",
+        "X-Client-Id": "web-console",
+        "X-User-Id": user_id,
+    }
+
+
+def test_execute_status_contract_consistency() -> None:
+    client = TestClient(app)
+    session_id = "session_contract_consistency"
+    execute = client.post(
+        "/api/agent/execute",
+        headers=_headers(),
+        json={
+            "input_prompt": "请给我一个结构分析步骤",
+            "model_profile": "openai:gpt-4.1-mini",
+            "context": {"session_id": session_id},
+        },
+    )
+    assert execute.status_code == 200
+    payload = execute.json()
+    assert payload["status"] == "queued"
+    assert "queue_position" in payload
+
+    status = client.get(f"/api/agent/{payload['task_id']}/status", headers=_headers())
+    assert status.status_code == 200
+    status_payload = status.json()
+    assert status_payload["task_id"] == payload["task_id"]
+    assert status_payload["status"] in {"queued", "running", "completed", "failed", "cancelled"}
+    assert "summary" in status_payload
+    assert "can_retry" in status_payload
+
+
+def test_retry_contract_and_ws_resume_ack() -> None:
+    client = TestClient(app)
+    session_id = "session_contract_retry"
+    execute = client.post(
+        "/api/agent/execute",
+        headers=_headers(),
+        json={
+            "input_prompt": "触发失败后重试",
+            "model_profile": "unknown:model",
+            "context": {"session_id": session_id},
+        },
+    )
+    assert execute.status_code == 200
+    task_id = execute.json()["task_id"]
+
+    deadline = time.time() + 5
+    latest = None
+    while time.time() < deadline:
+        resp = client.get(f"/api/agent/{task_id}/status", headers=_headers())
+        assert resp.status_code == 200
+        latest = resp.json()
+        if latest["status"] in {"failed", "completed"}:
+            break
+        time.sleep(0.1)
+
+    assert latest is not None
+    if latest["status"] == "failed":
+        retry = client.post(f"/api/agent/{task_id}/retry", headers=_headers())
+        assert retry.status_code == 200
+
+    with client.websocket_connect(
+        f"/api/agent/ws/agent/{task_id}?token=dev-local-key&tenant_id=demo-tenant&client_id=web-console&user_id=assistant-owner&last_event_seq=0"
+    ) as ws:
+        first = ws.receive_json()
+        assert first["type"] in {"resume_ack", "progress", "result", "error", "cancel_ack"}

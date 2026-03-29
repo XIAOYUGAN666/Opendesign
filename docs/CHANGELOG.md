@@ -38,9 +38,13 @@
 - 完成 `specs/004-build-assistant-ui/tasks.md`，生成按 US1/US2/US3 分阶段、可独立测试与并行执行的实施任务清单。
 - 将 `specs/004-build-assistant-ui/tasks.md` 全量中文化（标题、说明、阶段、依赖与任务描述），保留任务 ID、标签与文件路径不变。
 - 同步更新 `.specify/templates/plan-template.md`、`.specify/templates/spec-template.md`、`.specify/templates/tasks-template.md` 与 `docs/DOCS_UPDATE_PLAYBOOK.md`，使其对齐 XII 新增的“任务收口必须提交代码”要求。
+- 完成 `specs/004-build-assistant-ui/tasks.md` 阶段 1（T001-T008）：补齐 Docs 治理执行范围记录、Docs by LangChain 检索证据、assistant-ui 与 Playwright 依赖/脚本、运行配置占位、前后端测试骨架与 quickstart 任务级检查点。
+- 完成 `specs/004-build-assistant-ui/tasks.md` 阶段 2（T009-T020）：落地统一事件映射、会话串行调度与取消标记、禁用自动回退守卫、用户级会话访问控制（`X-User-Id` + `agent:admin` 临时授权）、保留期策略与附件裁剪契约、运行时配置扩展、前端 runtime 类型/API/WS 重连续传改造，并通过基础配置测试与后端 contract/integration 回归。
+- 完成 `specs/004-build-assistant-ui/tasks.md` 阶段 3（US1）T021-T032：交付 assistant-ui 主界面、会话历史恢复接口、运行时消息持久化、工具状态序列化与访问拒绝审计链路；同步收敛前后端测试。
 
 ### 修复
--
+- 修复 `POST /api/agent/{task_id}/retry` 在 `backend/app/api/agent.py` 因路由插入位置错误导致返回 `None` 的响应校验失败（`ResponseValidationError`）。
+- 修复前端集成测试稳定性问题：`useAgentRuntime.resume()` 对缺失 `reconnect` 的 WS 客户端增加回退处理，并在 `src/test/setup.ts` 补齐 `window.matchMedia` polyfill。
 
 ### 删除
 -

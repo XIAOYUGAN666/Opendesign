@@ -15,6 +15,7 @@ from app.core.errors import RATE_LIMITED, raise_http_error
 class AuthContext:
     tenant_id: str
     client_id: str
+    user_id: str
     scopes: set[str]
     key_fingerprint: str
 
@@ -49,6 +50,7 @@ async def require_api_key(
     authorization: str | None = Header(default=None),
     x_tenant_id: str | None = Header(default=None),
     x_client_id: str | None = Header(default=None),
+    x_user_id: str | None = Header(default=None),
 ) -> AuthContext:
     """多租户 API key 鉴权入口。
 
@@ -63,10 +65,10 @@ async def require_api_key(
             detail={"code": "UNAUTHORIZED", "message": "缺少或非法 Authorization"},
         )
 
-    if not x_tenant_id or not x_client_id:
+    if not x_tenant_id or not x_client_id or not x_user_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail={"code": "INVALID_REQUEST", "message": "缺少 X-Tenant-Id 或 X-Client-Id"},
+            detail={"code": "INVALID_REQUEST", "message": "缺少 X-Tenant-Id / X-Client-Id / X-User-Id"},
         )
 
     token = authorization.replace("Bearer ", "", 1).strip()
@@ -101,6 +103,7 @@ async def require_api_key(
     return AuthContext(
         tenant_id=x_tenant_id,
         client_id=x_client_id,
+        user_id=x_user_id,
         scopes=scopes,
         key_fingerprint=_hash_key(token),
     )

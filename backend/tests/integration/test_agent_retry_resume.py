@@ -14,6 +14,7 @@ def test_retry_resume_from_failed_task():
             "Authorization": "Bearer dev-local-key",
             "X-Tenant-Id": "demo-tenant",
             "X-Client-Id": "web-console",
+            "X-User-Id": "web-console",
         },
         json={"input_prompt": "请触发失败", "model_profile": "unknown:model"},
     )
@@ -26,6 +27,7 @@ def test_retry_resume_from_failed_task():
             "Authorization": "Bearer dev-local-key",
             "X-Tenant-Id": "demo-tenant",
             "X-Client-Id": "web-console",
+            "X-User-Id": "web-console",
         },
     )
     assert status_failed.status_code == 200
@@ -37,6 +39,7 @@ def test_retry_resume_from_failed_task():
             "Authorization": "Bearer dev-local-key",
             "X-Tenant-Id": "demo-tenant",
             "X-Client-Id": "web-console",
+            "X-User-Id": "web-console",
         },
     )
     assert retry_resp.status_code == 200
@@ -50,6 +53,7 @@ def test_retry_resume_from_failed_task():
                 "Authorization": "Bearer dev-local-key",
                 "X-Tenant-Id": "demo-tenant",
                 "X-Client-Id": "web-console",
+            "X-User-Id": "web-console",
             },
         )
         assert latest_resp.status_code == 200
@@ -61,3 +65,5 @@ def test_retry_resume_from_failed_task():
     assert latest is not None
     assert latest["retry_count"] >= 1
     assert latest["status"] in {"completed", "failed"}
+
+

@@ -15,6 +15,7 @@ def test_cross_tenant_status_access_should_be_denied(monkeypatch):
             "Authorization": "Bearer dev-local-key",
             "X-Tenant-Id": "tenant-a",
             "X-Client-Id": "client-a",
+            "X-User-Id": "client-a",
         },
         json={"input_prompt": "tenant isolation", "model_profile": "unknown:model"},
     )
@@ -27,6 +28,7 @@ def test_cross_tenant_status_access_should_be_denied(monkeypatch):
             "Authorization": "Bearer dev-local-key",
             "X-Tenant-Id": "tenant-b",
             "X-Client-Id": "client-a",
+            "X-User-Id": "client-a",
         },
     )
     assert cross_tenant_resp.status_code == 409
@@ -45,6 +47,7 @@ def test_cross_client_status_access_should_be_denied(monkeypatch):
             "Authorization": "Bearer dev-local-key",
             "X-Tenant-Id": "tenant-a",
             "X-Client-Id": "client-a",
+            "X-User-Id": "client-a",
         },
         json={"input_prompt": "client isolation", "model_profile": "unknown:model"},
     )
@@ -57,7 +60,10 @@ def test_cross_client_status_access_should_be_denied(monkeypatch):
             "Authorization": "Bearer dev-local-key",
             "X-Tenant-Id": "tenant-a",
             "X-Client-Id": "client-b",
+            "X-User-Id": "client-b",
         },
     )
     assert cross_client_resp.status_code == 403
     assert cross_client_resp.json()["detail"]["code"] == "FORBIDDEN_SCOPE"
+
+

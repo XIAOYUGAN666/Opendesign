@@ -85,3 +85,9 @@
 - docs/DOCS_UPDATE_PLAYBOOK.md：执行入口（给 Speckit 落地）
 
 本手册优先级：执行时优先按本手册定位要更新的文件；策略冲突时以 docs/DOCS_GOVERNANCE.md 为准。
+
+## 7. 执行范围记录
+
+- 2026-03-29 | Feature `004-build-assistant-ui` | Phase 1（T001-T008）
+  - 范围：初始化依赖、测试骨架、运行配置占位、任务级验证检查点
+  - 必检项：已读取 `docs/DOCS_GOVERNANCE.md`，并在任务组完成后更新 `docs/CHANGELOG.md`

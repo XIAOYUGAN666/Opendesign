@@ -13,14 +13,14 @@
 
 **目标**: 初始化依赖、开发基线与文档留痕机制
 
-- [ ] T001 读取文档治理入口并在 docs/DOCS_UPDATE_PLAYBOOK.md 记录本次执行范围
-- [ ] T002 [P] 在 specs/004-build-assistant-ui/research.md 记录本次实现启动所需的 Docs by LangChain MCP 证据链接
-- [ ] T003 [P] 在 package.json 增加 assistant-ui 及相关前端运行时依赖
-- [ ] T004 [P] 在 package.json 增加前端集成测试与 E2E 测试脚本
-- [ ] T005 [P] 在 backend/.env.example 增加队列/保留期/附件策略运行配置占位项
-- [ ] T006 在 backend/tests/contract/test_assistant_ui_runtime.py 与 backend/tests/integration/test_assistant_ui_flow.py 创建功能测试骨架
-- [ ] T007 [P] 在 src/test/assistant-ui-runtime.spec.ts 与 src/test/assistant-ui-e2e.spec.ts 创建前端集成/E2E 测试骨架
-- [ ] T008 在 specs/004-build-assistant-ui/quickstart.md 增加按任务粒度的验证检查点
+- [x] T001 读取文档治理入口并在 docs/DOCS_UPDATE_PLAYBOOK.md 记录本次执行范围
+- [x] T002 [P] 在 specs/004-build-assistant-ui/research.md 记录本次实现启动所需的 Docs by LangChain MCP 证据链接
+- [x] T003 [P] 在 package.json 增加 assistant-ui 及相关前端运行时依赖
+- [x] T004 [P] 在 package.json 增加前端集成测试与 E2E 测试脚本
+- [x] T005 [P] 在 backend/.env.example 增加队列/保留期/附件策略运行配置占位项
+- [x] T006 在 backend/tests/contract/test_assistant_ui_runtime.py 与 backend/tests/integration/test_assistant_ui_flow.py 创建功能测试骨架
+- [x] T007 [P] 在 src/test/assistant-ui-runtime.spec.ts 与 src/test/assistant-ui-e2e.spec.ts 创建前端集成/E2E 测试骨架
+- [x] T008 在 specs/004-build-assistant-ui/quickstart.md 增加按任务粒度的验证检查点
 
 ---
 
@@ -30,18 +30,18 @@
 
 **⚠️ 关键约束**: 在本阶段完成前，任何用户故事实现不得开始。
 
-- [ ] T009 在 backend/app/runtime/event_mapper.py 实现 HTTP 与 WS 统一运行时事件结构映射
-- [ ] T010 [P] 在 backend/app/runtime/queue_scheduler.py 实现“队列串行 + 可取消当前任务”的调度器
-- [ ] T011 [P] 在 backend/app/runtime/model_router.py 实现“禁止自动回退”的守卫策略
-- [ ] T012 [P] 在 backend/app/security/session_access.py 实现用户级会话访问策略与管理员临时授权校验
-- [ ] T013 [P] 在 backend/app/state/retention_policy.py 实现保留期生命周期策略服务（180 天热数据、365 天删除）
-- [ ] T014 [P] 在 backend/app/tools/attachment_pipeline.py 实现附件动态裁剪流水线契约（扫描/配额/裁剪/结果）
-- [ ] T015 在 backend/app/runtime/config.py 暴露基础运行时配置加载与校验
-- [ ] T016 [P] 在 src/features/agent/runtimeTypes.ts 实现与契约一致的前端运行时事件类型定义
-- [ ] T017 [P] 在 src/features/agent/api.ts 更新 assistant 运行时流程所需的鉴权与错误标准化
-- [ ] T018 [P] 在 src/features/agent/ws.ts 基于 last_event_seq 实现 WS 断线重连/续传
-- [ ] T019 在 backend/app/telemetry/events.py 增加基础可观测字段（trace/session/task/tenant）
-- [ ] T020 在 backend/tests/test_runtime_config.py 运行并修复基础运行时契约测试
+- [x] T009 在 backend/app/runtime/event_mapper.py 实现 HTTP 与 WS 统一运行时事件结构映射
+- [x] T010 [P] 在 backend/app/runtime/queue_scheduler.py 实现“队列串行 + 可取消当前任务”的调度器
+- [x] T011 [P] 在 backend/app/runtime/model_router.py 实现“禁止自动回退”的守卫策略
+- [x] T012 [P] 在 backend/app/security/session_access.py 实现用户级会话访问策略与管理员临时授权校验
+- [x] T013 [P] 在 backend/app/state/retention_policy.py 实现保留期生命周期策略服务（180 天热数据、365 天删除）
+- [x] T014 [P] 在 backend/app/tools/attachment_pipeline.py 实现附件动态裁剪流水线契约（扫描/配额/裁剪/结果）
+- [x] T015 在 backend/app/runtime/config.py 暴露基础运行时配置加载与校验
+- [x] T016 [P] 在 src/features/agent/runtimeTypes.ts 实现与契约一致的前端运行时事件类型定义
+- [x] T017 [P] 在 src/features/agent/api.ts 更新 assistant 运行时流程所需的鉴权与错误标准化
+- [x] T018 [P] 在 src/features/agent/ws.ts 基于 last_event_seq 实现 WS 断线重连/续传
+- [x] T019 在 backend/app/telemetry/events.py 增加基础可观测字段（trace/session/task/tenant）
+- [x] T020 在 backend/tests/test_runtime_config.py 运行并修复基础运行时契约测试
 
 **检查点**: 基础运行时、策略与协议基线已完成。
 
@@ -55,21 +55,21 @@
 
 ### User Story 1 测试任务（强制）
 
-- [ ] T021 [P] [US1] 在 backend/tests/contract/test_assistant_ui_runtime.py 增加 execute/status/retry/ws 事件一致性契约测试
-- [ ] T022 [P] [US1] 在 backend/tests/integration/test_assistant_ui_flow.py 增加会话历史恢复与所有权校验集成测试
-- [ ] T023 [P] [US1] 在 src/test/assistant-ui-runtime.spec.ts 增加流式渲染与工具状态卡前端集成测试
-- [ ] T024 [US1] 在 src/test/assistant-ui-e2e.spec.ts 增加“创建会话-流式响应-历史恢复”E2E 场景
+- [x] T021 [P] [US1] 在 backend/tests/contract/test_assistant_ui_runtime.py 增加 execute/status/retry/ws 事件一致性契约测试
+- [x] T022 [P] [US1] 在 backend/tests/integration/test_assistant_ui_flow.py 增加会话历史恢复与所有权校验集成测试
+- [x] T023 [P] [US1] 在 src/test/assistant-ui-runtime.spec.ts 增加流式渲染与工具状态卡前端集成测试
+- [x] T024 [US1] 在 src/test/assistant-ui-e2e.spec.ts 增加“创建会话-流式响应-历史恢复”E2E 场景
 
 ### User Story 1 实现任务
 
-- [ ] T025 [P] [US1] 在 src/features/agent/useAssistantRuntime.ts 基于 external store runtime 实现 assistant-ui 运行时适配 Hook
-- [ ] T026 [P] [US1] 在 src/features/agent/AssistantRuntimeSurface.tsx 实现 assistant 风格对话主界面组件
-- [ ] T027 [US1] 在 src/components/ChatLayout.tsx 集成 assistant 运行时主界面
-- [ ] T028 [P] [US1] 在 backend/app/models/assistant_runtime.py 实现运行时流状态对应的会话/消息持久化映射
-- [ ] T029 [US1] 在 backend/app/api/agent.py 实现会话历史恢复查询接口
-- [ ] T030 [US1] 在 backend/app/runtime/orchestrator.py 实现面向前端渲染的工具执行状态序列化
-- [ ] T031 [US1] 在 src/features/agent/AgentRuntimePanel.tsx 打通 UI 重试动作到 API 并实现状态对齐
-- [ ] T032 [US1] 在 backend/app/api/agent.py 强制非会话所有者访问拒绝并发送审计事件
+- [x] T025 [P] [US1] 在 src/features/agent/useAssistantRuntime.ts 基于 external store runtime 实现 assistant-ui 运行时适配 Hook
+- [x] T026 [P] [US1] 在 src/features/agent/AssistantRuntimeSurface.tsx 实现 assistant 风格对话主界面组件
+- [x] T027 [US1] 在 src/components/ChatLayout.tsx 集成 assistant 运行时主界面
+- [x] T028 [P] [US1] 在 backend/app/models/assistant_runtime.py 实现运行时流状态对应的会话/消息持久化映射
+- [x] T029 [US1] 在 backend/app/api/agent.py 实现会话历史恢复查询接口
+- [x] T030 [US1] 在 backend/app/runtime/orchestrator.py 实现面向前端渲染的工具执行状态序列化
+- [x] T031 [US1] 在 src/features/agent/AgentRuntimePanel.tsx 打通 UI 重试动作到 API 并实现状态对齐
+- [x] T032 [US1] 在 backend/app/api/agent.py 强制非会话所有者访问拒绝并发送审计事件
 
 **检查点**: US1 可独立运行并可演示。
 

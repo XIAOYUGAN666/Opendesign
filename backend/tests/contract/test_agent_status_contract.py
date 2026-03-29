@@ -11,6 +11,7 @@ def test_status_contract_contains_required_fields():
             "Authorization": "Bearer dev-local-key",
             "X-Tenant-Id": "demo-tenant",
             "X-Client-Id": "web-console",
+            "X-User-Id": "web-console",
         },
         json={"input_prompt": "检查状态接口", "model_profile": "openai:gpt-5-nano-2025-08-07"},
     )
@@ -23,6 +24,7 @@ def test_status_contract_contains_required_fields():
             "Authorization": "Bearer dev-local-key",
             "X-Tenant-Id": "demo-tenant",
             "X-Client-Id": "web-console",
+            "X-User-Id": "web-console",
         },
     )
     assert status_resp.status_code == 200
@@ -33,3 +35,5 @@ def test_status_contract_contains_required_fields():
     assert isinstance(payload["current_step_index"], int)
     assert isinstance(payload["retry_count"], int)
     assert "last_updated" in payload
+
+

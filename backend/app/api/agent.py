@@ -1,23 +1,30 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 import uuid
-from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, WebSocket, WebSocketDisconnect
 
 from app.api.connection_manager import manager
 from app.core.errors import RETRY_IN_PROGRESS, TASK_NOT_FOUND, TASK_NOT_RETRYABLE, raise_http_error
+from app.models.assistant_runtime import ASSISTANT_RUNTIME_STORE
 from app.models.agent import ExecuteRequestModel, ExecuteResponseModel, StatusResponseModel, TaskStatus
+from app.runtime.event_mapper import build_heartbeat_event, build_resume_ack_event, map_status_for_api
 from app.runtime.orchestrator import AgentExecutionRequest, ORCHESTRATOR
+from app.runtime.queue_scheduler import QUEUE_SCHEDULER
 from app.runtime.retry_policy import is_retryable
 from app.security.api_key_auth import AuthContext, require_api_key
+from app.security.session_access import assert_session_access
 from app.security.scope_guard import assert_task_access, require_scope
 from app.state.store import RUN_STATE_STORE
 from app.state.task_repository import TASK_REPOSITORY
+from app.telemetry.events import build_event
+from app.telemetry.metrics import METRICS
 
 router = APIRouter(prefix="/agent", tags=["agent"])
+LOGGER = logging.getLogger(__name__)
 
 
 def resolve_default_model() -> str:
@@ -39,11 +46,55 @@ async def _run_task(request: AgentExecutionRequest) -> None:
         await manager.send_task_json(request.task_id, event)
         if event.get("type") == "result":
             final_status = "completed"
+            output = event.get("output")
+            if isinstance(output, str) and output.strip():
+                await ASSISTANT_RUNTIME_STORE.append_message(
+                    message_id=f"msg_{uuid.uuid4().hex[:16]}",
+                    session_id=request.session_id,
+                    role="assistant",
+                    content=output,
+                    stream_state="completed",
+                    metadata={"task_id": request.task_id},
+                )
         elif event.get("type") == "error":
             final_status = "failed"
+            error_message = event.get("message")
+            await ASSISTANT_RUNTIME_STORE.append_message(
+                message_id=f"msg_{uuid.uuid4().hex[:16]}",
+                session_id=request.session_id,
+                role="assistant",
+                content=str(error_message or "任务失败"),
+                stream_state="failed",
+                metadata={"task_id": request.task_id, "code": event.get("code")},
+            )
+        elif event.get("type") == "cancel_ack":
+            final_status = "cancelled"
+            await ASSISTANT_RUNTIME_STORE.append_message(
+                message_id=f"msg_{uuid.uuid4().hex[:16]}",
+                session_id=request.session_id,
+                role="assistant",
+                content="任务已取消",
+                stream_state="cancelled",
+                metadata={"task_id": request.task_id},
+            )
 
     if request.is_retry:
         await TASK_REPOSITORY.finish_retry(request.task_id, status=final_status)
+
+
+def _emit_access_denied_audit(*, task_id: str, session_id: str, ctx: AuthContext, reason: str) -> None:
+    METRICS.incr("session_access_denied_total")
+    event = build_event(
+        event_type="session_access_denied",
+        run_id="access_audit",
+        trace_id="access_audit",
+        task_id=task_id,
+        session_id=session_id,
+        tenant_id=ctx.tenant_id,
+        user_id=ctx.user_id,
+        payload={"reason": reason, "client_id": ctx.client_id},
+    )
+    LOGGER.warning("session_access_denied %s", event)
 
 
 @router.post("/execute", response_model=ExecuteResponseModel)
@@ -57,23 +108,48 @@ async def execute_task(
     task_id = f"task_{uuid.uuid4().hex[:12]}"
     trace_id = uuid.uuid4().hex
     run_id = uuid.uuid4().hex
+    session_id = ""
+    if isinstance(payload.context, dict):
+        session_id = str(payload.context.get("session_id", "")).strip()
+    if not session_id:
+        session_id = f"session_{uuid.uuid4().hex[:12]}"
 
     model = payload.model_profile.strip() if payload.model_profile else resolve_default_model()
+    queue_position = QUEUE_SCHEDULER.estimate_queue_position(session_id)
 
     await TASK_REPOSITORY.create_task(
         task_id=task_id,
         tenant_id=ctx.tenant_id,
         client_id=ctx.client_id,
+        user_id=ctx.user_id,
+        session_id=session_id,
         input_prompt=payload.input_prompt,
-        status="pending",
+        status="queued",
         trace_id=trace_id,
         run_id=run_id,
+    )
+
+    await ASSISTANT_RUNTIME_STORE.ensure_session(
+        session_id=session_id,
+        tenant_id=ctx.tenant_id,
+        owner_user_id=ctx.user_id,
+    )
+    await ASSISTANT_RUNTIME_STORE.set_last_task(session_id=session_id, task_id=task_id)
+    await ASSISTANT_RUNTIME_STORE.append_message(
+        message_id=f"msg_{uuid.uuid4().hex[:16]}",
+        session_id=session_id,
+        role="user",
+        content=payload.input_prompt,
+        stream_state="completed",
+        metadata={"task_id": task_id},
     )
 
     request = AgentExecutionRequest(
         task_id=task_id,
         tenant_id=ctx.tenant_id,
         client_id=ctx.client_id,
+        user_id=ctx.user_id,
+        session_id=session_id,
         input_prompt=payload.input_prompt,
         model=model,
         trace_id=trace_id,
@@ -87,38 +163,78 @@ async def execute_task(
 
     return ExecuteResponseModel(
         task_id=task_id,
-        status=TaskStatus.pending,
+        status=TaskStatus.queued,
         trace_id=trace_id,
         run_id=run_id,
+        queue_position=queue_position,
     )
 
 
 @router.get("/{task_id}/status", response_model=StatusResponseModel)
-async def get_task_status(task_id: str, ctx: AuthContext = Depends(require_api_key)) -> StatusResponseModel:
+async def get_task_status(
+    task_id: str,
+    x_admin_grant_until: str | None = Header(default=None),
+    ctx: AuthContext = Depends(require_api_key),
+) -> StatusResponseModel:
     require_scope(ctx, "agent:read")
     task = await TASK_REPOSITORY.get_task(task_id)
     if not task:
         raise_http_error(TASK_NOT_FOUND)
 
     assert_task_access(ctx=ctx, tenant_id=task.tenant_id, client_id=task.client_id)
+    try:
+        assert_session_access(ctx=ctx, owner_user_id=task.user_id, admin_grant_until=x_admin_grant_until)
+    except HTTPException as exc:
+        _emit_access_denied_audit(
+            task_id=task.task_id,
+            session_id=task.session_id,
+            ctx=ctx,
+            reason=str(exc.detail),
+        )
+        raise
+
+    can_retry, _ = is_retryable(status=task.status, retry_count=task.retry_count, max_retries=task.max_retries)
+    error_code = None
+    if isinstance(task.error, dict):
+        code = task.error.get("code")
+        if isinstance(code, str):
+            error_code = code
+
     return StatusResponseModel(
         task_id=task.task_id,
-        status=TaskStatus(task.status),
+        status=TaskStatus(map_status_for_api(task.status)),
         current_step_index=task.current_step_index,
         retry_count=task.retry_count,
         last_updated=task.last_updated,
+        summary=f"session={task.session_id}",
+        error_code=error_code,
+        can_retry=can_retry,
         error=task.error,
     )
 
 
 @router.post("/{task_id}/retry", response_model=StatusResponseModel)
-async def retry_task(task_id: str, ctx: AuthContext = Depends(require_api_key)) -> StatusResponseModel:
+async def retry_task(
+    task_id: str,
+    x_admin_grant_until: str | None = Header(default=None),
+    ctx: AuthContext = Depends(require_api_key),
+) -> StatusResponseModel:
     require_scope(ctx, "agent:retry")
     task = await TASK_REPOSITORY.get_task(task_id)
     if not task:
         raise_http_error(TASK_NOT_FOUND)
 
     assert_task_access(ctx=ctx, tenant_id=task.tenant_id, client_id=task.client_id)
+    try:
+        assert_session_access(ctx=ctx, owner_user_id=task.user_id, admin_grant_until=x_admin_grant_until)
+    except HTTPException as exc:
+        _emit_access_denied_audit(
+            task_id=task.task_id,
+            session_id=task.session_id,
+            ctx=ctx,
+            reason=str(exc.detail),
+        )
+        raise
     if await TASK_REPOSITORY.is_retry_in_progress(task_id):
         raise_http_error(RETRY_IN_PROGRESS)
 
@@ -136,6 +252,8 @@ async def retry_task(task_id: str, ctx: AuthContext = Depends(require_api_key)) 
         task_id=task.task_id,
         tenant_id=task.tenant_id,
         client_id=task.client_id,
+        user_id=task.user_id,
+        session_id=task.session_id,
         input_prompt=task.input_prompt,
         model=model,
         trace_id=task.trace_id,
@@ -148,15 +266,58 @@ async def retry_task(task_id: str, ctx: AuthContext = Depends(require_api_key)) 
     else:
         asyncio.create_task(_run_task(request))
 
-    latest = await TASK_REPOSITORY.get_task(task_id)
+    latest = await TASK_REPOSITORY.get_task(task_id) or task
+    can_retry, _ = is_retryable(status=latest.status, retry_count=latest.retry_count, max_retries=latest.max_retries)
+    error_code = None
+    if isinstance(latest.error, dict):
+        code = latest.error.get("code")
+        if isinstance(code, str):
+            error_code = code
     return StatusResponseModel(
         task_id=latest.task_id,
-        status=TaskStatus(latest.status),
+        status=TaskStatus(map_status_for_api(latest.status)),
         current_step_index=latest.current_step_index,
         retry_count=latest.retry_count,
         last_updated=latest.last_updated,
+        summary=f"session={latest.session_id}",
+        error_code=error_code,
+        can_retry=can_retry,
         error=latest.error,
     )
+
+
+@router.get("/sessions/{session_id}/history")
+async def get_session_history(
+    session_id: str,
+    x_admin_grant_until: str | None = Header(default=None),
+    ctx: AuthContext = Depends(require_api_key),
+) -> dict:
+    require_scope(ctx, "agent:read")
+    session = await ASSISTANT_RUNTIME_STORE.get_session(session_id=session_id)
+    if not session:
+        raise_http_error(TASK_NOT_FOUND, message="会话不存在")
+
+    if session.tenant_id != ctx.tenant_id:
+        raise_http_error(TASK_NOT_FOUND, message="会话不存在")
+
+    try:
+        assert_session_access(ctx=ctx, owner_user_id=session.owner_user_id, admin_grant_until=x_admin_grant_until)
+    except HTTPException as exc:
+        _emit_access_denied_audit(
+            task_id=session.last_task_id or "session_history",
+            session_id=session_id,
+            ctx=ctx,
+            reason=str(exc.detail),
+        )
+        raise
+
+    messages = await ASSISTANT_RUNTIME_STORE.list_messages(session_id=session_id)
+    return {
+        "session_id": session.session_id,
+        "owner_user_id": session.owner_user_id,
+        "last_task_id": session.last_task_id,
+        "messages": messages,
+    }
 
 
 @router.websocket("/ws/agent/{task_id}")
@@ -164,9 +325,14 @@ async def ws_task_events(
     websocket: WebSocket,
     task_id: str,
     token: str | None = Query(default=None),
+    tenant_id: str | None = Query(default=None),
+    client_id: str | None = Query(default=None),
+    user_id: str | None = Query(default=None),
     last_event_seq: int = Query(default=0),
     x_tenant_id: str | None = Header(default=None),
     x_client_id: str | None = Header(default=None),
+    x_user_id: str | None = Header(default=None),
+    x_admin_grant_until: str | None = Header(default=None),
 ):
     auth_header = websocket.headers.get("authorization")
     if auth_header and auth_header.startswith("Bearer "):
@@ -180,8 +346,9 @@ async def ws_task_events(
     try:
         ctx = await require_api_key(
             authorization=auth_header,
-            x_tenant_id=x_tenant_id,
-            x_client_id=x_client_id,
+            x_tenant_id=x_tenant_id or tenant_id,
+            x_client_id=x_client_id or client_id,
+            x_user_id=x_user_id or user_id,
         )
     except HTTPException:
         await websocket.close(code=4403)
@@ -194,7 +361,14 @@ async def ws_task_events(
 
     try:
         assert_task_access(ctx=ctx, tenant_id=task.tenant_id, client_id=task.client_id)
-    except HTTPException:
+        assert_session_access(ctx=ctx, owner_user_id=task.user_id, admin_grant_until=x_admin_grant_until)
+    except HTTPException as exc:
+        _emit_access_denied_audit(
+            task_id=task.task_id,
+            session_id=task.session_id,
+            ctx=ctx,
+            reason=str(exc.detail),
+        )
         await websocket.close(code=4403)
         return
 
@@ -210,12 +384,11 @@ async def ws_task_events(
         await websocket.send_json(event)
 
     await websocket.send_json(
-        {
-            "type": "resume_ack",
-            "task_id": task_id,
-            "from_seq": last_event_seq,
-            "to_seq": replay[-1]["seq"] if replay else last_event_seq,
-        }
+        build_resume_ack_event(
+            task_id=task_id,
+            from_seq=last_event_seq,
+            to_seq=replay[-1]["seq"] if replay else last_event_seq,
+        )
     )
 
     heartbeat_interval = float(os.getenv("AGENT_WS_HEARTBEAT_SECONDS", "15"))
@@ -229,13 +402,6 @@ async def ws_task_events(
                 await asyncio.wait_for(websocket.receive_text(), timeout=heartbeat_interval)
             except TimeoutError:
                 latest_seq += 1
-                await websocket.send_json(
-                    {
-                        "type": "heartbeat",
-                        "task_id": task_id,
-                        "seq": latest_seq,
-                        "ts": datetime.now(timezone.utc).isoformat(),
-                    }
-                )
+                await websocket.send_json(build_heartbeat_event(task_id=task_id, seq=latest_seq))
     except WebSocketDisconnect:
         manager.disconnect_task(task_id, websocket)

@@ -7,6 +7,13 @@ export default function AgentRuntimePanel() {
   const [prompt, setPrompt] = useState('请给我一个结构设计步骤清单');
   const [model, setModel] = useState('openai:gpt-4.1-mini');
 
+  const handleRetry = async () => {
+    const latest = await actions.retry();
+    if (latest) {
+      await actions.refresh();
+    }
+  };
+
   return (
     <section data-testid="agent-runtime-panel">
       <h3>Deep Agent Runtime</h3>
@@ -27,7 +34,7 @@ export default function AgentRuntimePanel() {
         />
         <button onClick={() => void actions.execute(prompt, model)}>执行</button>
         <button onClick={() => void actions.refresh()}>刷新状态</button>
-        <button onClick={() => void actions.retry()}>重试</button>
+        <button onClick={() => void handleRetry()}>重试</button>
         <button onClick={() => actions.resume()}>恢复订阅</button>
         <button onClick={() => actions.disconnect()}>断开订阅</button>
       </div>

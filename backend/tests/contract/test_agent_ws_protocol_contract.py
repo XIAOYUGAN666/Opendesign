@@ -11,6 +11,7 @@ def test_ws_contract_resume_ack_event_exists():
             "Authorization": "Bearer dev-local-key",
             "X-Tenant-Id": "demo-tenant",
             "X-Client-Id": "web-console",
+            "X-User-Id": "web-console",
         },
         json={"input_prompt": "测试 websocket 协议", "model_profile": "openai:gpt-4.1-mini"},
     )
@@ -19,7 +20,13 @@ def test_ws_contract_resume_ack_event_exists():
 
     with client.websocket_connect(
         f"/api/agent/ws/agent/{task_id}?token=dev-local-key&last_event_seq=0",
-        headers={"X-Tenant-Id": "demo-tenant", "X-Client-Id": "web-console"},
+        headers={
+            "X-Tenant-Id": "demo-tenant",
+            "X-Client-Id": "web-console",
+            "X-User-Id": "web-console",
+        },
     ) as ws:
         event = ws.receive_json()
         assert event["type"] in {"resume_ack", "progress", "result", "error"}
+
+

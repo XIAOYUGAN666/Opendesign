@@ -90,3 +90,14 @@ npm run dev
 1. 更新 `docs/CHANGELOG.md`。
 2. 读取 `docs/DOCS_GOVERNANCE.md` 并更新受影响 docs。
 3. 记录 Docs by LangChain MCP 查询证据（关键词、链接、结论）。
+
+## 7. 阶段 1 任务级检查点（T001-T008）
+
+- T001: `docs/DOCS_UPDATE_PLAYBOOK.md` 已追加本次执行范围记录。
+- T002: `specs/004-build-assistant-ui/research.md` 已记录 Docs by LangChain MCP 检索证据。
+- T003: `package.json` 已加入 assistant-ui 相关依赖。
+- T004: `package.json` 已加入前端 integration/E2E 测试脚本。
+- T005: `backend/.env.example` 已提供队列/保留期/附件策略配置占位。
+- T006: 已创建后端 contract/integration 测试骨架文件。
+- T007: 已创建前端 integration/E2E 测试骨架文件。
+- T008: 当前文档已包含任务级检查点，可用于阶段验收。

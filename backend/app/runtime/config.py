@@ -52,6 +52,32 @@ class AppSettings:
     mcp_servers: dict[str, dict[str, Any]]
     tool_profiles: dict[str, list[dict[str, Any]]]
     model_policy: dict[str, Any]
+    queue_mode: str
+    allow_cancel_current: bool
+    retention_hot_days: int
+    retention_delete_days: int
+    attachment_policy: dict[str, Any]
+    model_auto_fallback: bool
+
+
+def _load_bool_env(var_name: str, default: bool) -> bool:
+    raw = os.getenv(var_name, str(default)).strip().lower()
+    if raw in {"1", "true", "yes", "on"}:
+        return True
+    if raw in {"0", "false", "no", "off"}:
+        return False
+    raise RuntimeError(f"{var_name} 必须是布尔值")
+
+
+def _load_int_env(var_name: str, default: int, *, min_value: int) -> int:
+    raw = os.getenv(var_name, str(default)).strip()
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise RuntimeError(f"{var_name} 必须是整数") from exc
+    if value < min_value:
+        raise RuntimeError(f"{var_name} 必须 >= {min_value}")
+    return value
 
 
 def _load_json_env(var_name: str) -> dict[str, Any]:
@@ -163,6 +189,25 @@ def _normalize_model_policy(raw_policy: dict[str, Any], default_model: str) -> d
 def load_settings() -> AppSettings:
     default_graph = os.getenv("DEFAULT_GRAPH_ID", "design").strip() or "design"
     default_model = os.getenv("DEFAULT_MODEL", "mock:assistant").strip() or "mock:assistant"
+    queue_mode = os.getenv("AGENT_QUEUE_MODE", "session_serial").strip() or "session_serial"
+    if queue_mode not in {"session_serial"}:
+        raise RuntimeError("AGENT_QUEUE_MODE 当前仅支持 session_serial")
+
+    allow_cancel_current = _load_bool_env("AGENT_ALLOW_CANCEL_CURRENT", True)
+
+    retention_hot_days = _load_int_env("SESSION_RETENTION_HOT_DAYS", 180, min_value=1)
+    retention_delete_days = _load_int_env("SESSION_RETENTION_DELETE_DAYS", 365, min_value=1)
+    if retention_delete_days <= retention_hot_days:
+        raise RuntimeError("SESSION_RETENTION_DELETE_DAYS 必须大于 SESSION_RETENTION_HOT_DAYS")
+
+    attachment_policy = {
+        "dynamic_clip_enabled": _load_bool_env("ATTACHMENT_DYNAMIC_CLIP_ENABLED", True),
+        "scan_required": _load_bool_env("ATTACHMENT_SCAN_REQUIRED", True),
+        "max_input_chars": _load_int_env("ATTACHMENT_CLIP_MAX_INPUT_CHARS", 20000, min_value=1),
+        "max_file_bytes": _load_int_env("ATTACHMENT_CLIP_MAX_FILE_BYTES", 52428800, min_value=1),
+    }
+    model_auto_fallback = _load_bool_env("MODEL_AUTO_FALLBACK", False)
+
     mcp_servers = _normalize_mcp_servers(_load_json_env("MCP_SERVERS_JSON"))
     tool_profiles = _load_json_env("TOOL_PROFILES_JSON")
     model_policy = _normalize_model_policy(_load_json_env("MODEL_ROUTER_JSON"), default_model)
@@ -175,6 +220,12 @@ def load_settings() -> AppSettings:
         mcp_servers=mcp_servers,
         tool_profiles=tool_profiles,
         model_policy=model_policy,
+        queue_mode=queue_mode,
+        allow_cancel_current=allow_cancel_current,
+        retention_hot_days=retention_hot_days,
+        retention_delete_days=retention_delete_days,
+        attachment_policy=attachment_policy,
+        model_auto_fallback=model_auto_fallback,
     )
 
 

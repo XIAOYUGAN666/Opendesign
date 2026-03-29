@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 
 from app.core.errors import PROVIDER_UNAVAILABLE, raise_http_error
+from app.runtime.config import SETTINGS
 from app.runtime.model_adapters.anthropic_adapter import AnthropicAdapter
 from app.runtime.model_adapters.gemini_adapter import GeminiAdapter
 from app.runtime.model_adapters.openai_adapter import OpenAIAdapter
@@ -77,6 +78,10 @@ class ModelRouter:
         try:
             return await self._dispatch(provider=provider, model_name=model_name, user_input=user_input)
         except Exception:
+            # 生产策略默认关闭自动回退：主模型失败即失败，并交由上层提供手动重试。
+            if not SETTINGS.model_auto_fallback:
+                raise_http_error(PROVIDER_UNAVAILABLE, message="主模型调用失败（已禁用自动回退）")
+
             for candidate in self._fallback_candidates(requested_model):
                 fallback_provider, fallback_model = self._parse_model(candidate)
                 try:

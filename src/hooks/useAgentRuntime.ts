@@ -8,7 +8,7 @@ export function useAgentRuntime() {
   const [events, setEvents] = useState<AgentWsEvent[]>([]);
   const [status, setStatus] = useState<TaskStatusResponse | null>(null);
   const [isConnected, setIsConnected] = useState(false);
-  const wsClientRef = useRef<{ close: () => void } | null>(null);
+  const wsClientRef = useRef<{ close: () => void; reconnect: (lastEventSeq?: number) => void } | null>(null);
   const lastSeqRef = useRef(0);
 
   const appendEvent = (event: AgentWsEvent) => {
@@ -39,8 +39,12 @@ export function useAgentRuntime() {
 
   const actions = useMemo(
     () => ({
-      async execute(inputPrompt: string, modelProfile: string) {
-        const result = await executeTask({ input_prompt: inputPrompt, model_profile: modelProfile });
+      async execute(inputPrompt: string, modelProfile: string, sessionId?: string) {
+        const result = await executeTask({
+          input_prompt: inputPrompt,
+          model_profile: modelProfile,
+          context: sessionId ? { session_id: sessionId } : undefined,
+        });
         setTaskId(result.task_id);
         setStatus(null);
         setEvents([]);
@@ -67,6 +71,13 @@ export function useAgentRuntime() {
       resume() {
         if (!taskId) {
           return;
+        }
+        if (wsClientRef.current) {
+          const reconnect = (wsClientRef.current as { reconnect?: (lastEventSeq?: number) => void }).reconnect;
+          if (typeof reconnect === 'function') {
+            reconnect(lastSeqRef.current);
+            return;
+          }
         }
         reconnectWs(taskId, lastSeqRef.current);
       },

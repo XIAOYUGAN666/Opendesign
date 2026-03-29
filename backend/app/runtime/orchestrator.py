@@ -4,8 +4,15 @@ import uuid
 from dataclasses import dataclass
 from typing import AsyncIterator
 
+from app.runtime.event_mapper import (
+    build_cancel_ack_event,
+    build_error_event,
+    build_progress_event,
+    build_result_event,
+)
 from app.runtime.executor import EXECUTOR
 from app.runtime.planner import PLANNER
+from app.runtime.queue_scheduler import QUEUE_SCHEDULER
 from app.state.task_repository import TASK_REPOSITORY
 from app.telemetry.metrics import METRICS
 
@@ -15,6 +22,8 @@ class AgentExecutionRequest:
     task_id: str
     tenant_id: str
     client_id: str
+    user_id: str
+    session_id: str
     input_prompt: str
     model: str
     trace_id: str
@@ -26,92 +35,126 @@ class AgentOrchestrator:
     async def stream(self, request: AgentExecutionRequest) -> AsyncIterator[dict]:
         plan = PLANNER.build_plan(request.input_prompt)
         final_output = "任务已完成"
+        seq = 0
 
-        for step in plan:
-            await TASK_REPOSITORY.upsert_step(
-                step_id=str(uuid.uuid4()),
-                task_id=request.task_id,
-                tenant_id=request.tenant_id,
-                idx=step.index,
-                name=step.name,
-                status="running",
-                payload={"step_type": step.step_type, "input_summary": step.input_summary},
-            )
-            await TASK_REPOSITORY.update_task_status(
-                task_id=request.task_id,
-                status="running",
-                current_step_index=step.index,
-            )
-            event = {
-                "type": "progress",
-                "task_id": request.task_id,
-                "seq": step.index,
-                "step_index": step.index,
-                "status": "running",
-                "message": f"正在执行步骤: {step.name}",
-                "trace_id": request.trace_id,
-                "run_id": request.run_id,
-                "tenant_id": request.tenant_id,
-                "client_id": request.client_id,
-            }
-            yield event
+        async with QUEUE_SCHEDULER.session_slot(session_id=request.session_id, task_id=request.task_id):
+            for step in plan:
+                if QUEUE_SCHEDULER.is_cancelled(request.task_id):
+                    await TASK_REPOSITORY.update_task_status(
+                        task_id=request.task_id,
+                        status="cancelled",
+                        current_step_index=step.index,
+                        error={"code": "TASK_CANCELLED", "message": "任务已取消"},
+                    )
+                    seq += 1
+                    yield build_cancel_ack_event(
+                        task_id=request.task_id,
+                        seq=seq,
+                        message="任务已取消",
+                        trace_id=request.trace_id,
+                        run_id=request.run_id,
+                        tenant_id=request.tenant_id,
+                        client_id=request.client_id,
+                        session_id=request.session_id,
+                        user_id=request.user_id,
+                    )
+                    return
 
-            try:
-                result = await EXECUTOR.execute_step(
-                    step=step,
-                    user_input=request.input_prompt,
-                    model=request.model,
+                await TASK_REPOSITORY.upsert_step(
+                    step_id=str(uuid.uuid4()),
+                    task_id=request.task_id,
+                    tenant_id=request.tenant_id,
+                    idx=step.index,
+                    name=step.name,
+                    status="running",
+                    payload={"step_type": step.step_type, "input_summary": step.input_summary},
                 )
-                final_output = result.output
-            except Exception as exc:
                 await TASK_REPOSITORY.update_task_status(
                     task_id=request.task_id,
-                    status="failed",
+                    status="running",
                     current_step_index=step.index,
-                    error={"code": "INTERNAL_ERROR", "message": str(exc)},
                 )
-                METRICS.incr("agent_error_total")
-                yield {
-                    "type": "error",
-                    "task_id": request.task_id,
-                    "seq": step.index,
-                    "code": "INTERNAL_ERROR",
-                    "message": str(exc),
-                    "trace_id": request.trace_id,
-                    "run_id": request.run_id,
-                    "tenant_id": request.tenant_id,
-                    "client_id": request.client_id,
+                seq += 1
+                progress_event = build_progress_event(
+                    task_id=request.task_id,
+                    seq=seq,
+                    step_index=step.index,
+                    message=f"正在执行步骤: {step.name}",
+                    trace_id=request.trace_id,
+                    run_id=request.run_id,
+                    tenant_id=request.tenant_id,
+                    client_id=request.client_id,
+                    session_id=request.session_id,
+                    user_id=request.user_id,
+                )
+                progress_event["tool_state"] = {
+                    "status": "running",
+                    "tool_name": step.name,
+                    "input_summary": step.input_summary,
+                    "step_type": step.step_type,
                 }
-                return
+                yield progress_event
 
-            await TASK_REPOSITORY.upsert_step(
-                step_id=str(uuid.uuid4()),
+                try:
+                    result = await EXECUTOR.execute_step(
+                        step=step,
+                        user_input=request.input_prompt,
+                        model=request.model,
+                    )
+                    final_output = result.output
+                except Exception as exc:
+                    await TASK_REPOSITORY.update_task_status(
+                        task_id=request.task_id,
+                        status="failed",
+                        current_step_index=step.index,
+                        error={"code": "INTERNAL_ERROR", "message": str(exc)},
+                    )
+                    METRICS.incr("agent_error_total")
+                    seq += 1
+                    yield build_error_event(
+                        task_id=request.task_id,
+                        seq=seq,
+                        code="INTERNAL_ERROR",
+                        message=str(exc),
+                        trace_id=request.trace_id,
+                        run_id=request.run_id,
+                        tenant_id=request.tenant_id,
+                        client_id=request.client_id,
+                        session_id=request.session_id,
+                        user_id=request.user_id,
+                    )
+                    return
+
+                await TASK_REPOSITORY.upsert_step(
+                    step_id=str(uuid.uuid4()),
+                    task_id=request.task_id,
+                    tenant_id=request.tenant_id,
+                    idx=step.index,
+                    name=step.name,
+                    status="completed",
+                    payload={"output": result.output},
+                )
+
+            await TASK_REPOSITORY.update_task_status(
                 task_id=request.task_id,
-                tenant_id=request.tenant_id,
-                idx=step.index,
-                name=step.name,
                 status="completed",
-                payload={"output": result.output},
+                current_step_index=len(plan),
             )
+            METRICS.incr("agent_success_total")
 
-        await TASK_REPOSITORY.update_task_status(
-            task_id=request.task_id,
-            status="completed",
-            current_step_index=len(plan),
-        )
-        METRICS.incr("agent_success_total")
-
-        yield {
-            "type": "result",
-            "task_id": request.task_id,
-            "seq": len(plan) + 1,
-            "status": "completed",
-            "output": final_output,
-            "trace_id": request.trace_id,
-            "run_id": request.run_id,
-            "tenant_id": request.tenant_id,
-            "client_id": request.client_id,
-        }
+            seq += 1
+            yield build_result_event(
+                task_id=request.task_id,
+                seq=seq,
+                status="completed",
+                output=final_output,
+                trace_id=request.trace_id,
+                run_id=request.run_id,
+                tenant_id=request.tenant_id,
+                client_id=request.client_id,
+                session_id=request.session_id,
+                user_id=request.user_id,
+            )
 
 
 ORCHESTRATOR = AgentOrchestrator()

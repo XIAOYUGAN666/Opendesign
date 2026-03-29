@@ -6,6 +6,18 @@
 - 技术栈基线: `docs/architecture/tech-stack.md`
 - 官方资料来源: Docs by LangChain MCP 检索结果（assistant-ui、frontend integrations、streaming、LangGraph production/deploy）
 
+## 实现启动检索证据（2026-03-29）
+
+- 检索关键词：`assistant-ui useExternalStoreRuntime useStream integration examples`
+  - 链接：`https://docs.langchain.com/oss/javascript/langchain/frontend/integrations/assistant-ui#assistant-ui`
+  - 结论：assistant-ui 官方集成建议使用 `useExternalStoreRuntime` 连接消息源，并通过 `AssistantRuntimeProvider` 承载线程 UI。
+- 检索关键词：`assistant-ui installation npm package`
+  - 链接：`https://docs.langchain.com/oss/javascript/langchain/frontend/integrations/assistant-ui#installation`
+  - 结论：安装命令示例为 `bun add @assistant-ui/react @assistant-ui/react-markdown`，可作为前端运行时依赖基线。
+- 检索关键词：`LangChain frontend integrations overview assistant-ui`
+  - 链接：`https://docs.langchain.com/oss/javascript/langchain/frontend/integrations/overview#integrations`
+  - 结论：assistant-ui 被列为前端集成形态，运行时桥接点与 `useExternalStoreRuntime` 一致。
+
 ## 决策 1：前端运行时采用 assistant-ui + useExternalStoreRuntime 适配
 
 - Decision: 使用 assistant-ui 作为无头 UI 基础层，通过 `useExternalStoreRuntime` 将 `useStream` 结果适配到 Assistant Runtime Provider。
