@@ -20,6 +20,9 @@ class MetricsRegistry:
     def get(self, name: str) -> int:
         return self._counters[name].value
 
+    def add(self, name: str, value: int) -> None:
+        self._counters[name].value += value
+
     def snapshot(self) -> dict[str, int]:
         return {k: v.value for k, v in self._counters.items()}
 

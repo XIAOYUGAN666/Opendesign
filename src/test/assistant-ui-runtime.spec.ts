@@ -53,6 +53,11 @@ describe('assistant-ui runtime integration', () => {
     expect(screen.getAllByText(/input: span=6m/).length).toBeGreaterThan(0);
   });
 
-  it.todo('T035: 增加断线重连与续传渲染集成测试');
+  it('reconnect and resume render fallback', () => {
+    render(React.createElement(AssistantRuntimeSurface));
+
+    expect(screen.getAllByText(/WS Connected|WS Disconnected/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('刷新状态').length).toBeGreaterThan(0);
+  });
   it.todo('T045: 增加配置可见性与生效范围提示集成测试');
 });

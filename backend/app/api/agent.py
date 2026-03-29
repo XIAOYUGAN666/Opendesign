@@ -4,14 +4,16 @@ import asyncio
 import logging
 import os
 import uuid
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, WebSocket, WebSocketDisconnect
 
 from app.api.connection_manager import manager
-from app.core.errors import RETRY_IN_PROGRESS, TASK_NOT_FOUND, TASK_NOT_RETRYABLE, raise_http_error
+from app.core.errors import INVALID_REQUEST, RETRY_IN_PROGRESS, TASK_NOT_FOUND, TASK_NOT_RETRYABLE, raise_http_error
 from app.models.assistant_runtime import ASSISTANT_RUNTIME_STORE
 from app.models.agent import ExecuteRequestModel, ExecuteResponseModel, StatusResponseModel, TaskStatus
 from app.runtime.event_mapper import build_heartbeat_event, build_resume_ack_event, map_status_for_api
+from app.runtime.config import SETTINGS
 from app.runtime.orchestrator import AgentExecutionRequest, ORCHESTRATOR
 from app.runtime.queue_scheduler import QUEUE_SCHEDULER
 from app.runtime.retry_policy import is_retryable
@@ -220,6 +222,7 @@ async def retry_task(
     ctx: AuthContext = Depends(require_api_key),
 ) -> StatusResponseModel:
     require_scope(ctx, "agent:retry")
+    METRICS.incr("retry_requested_total")
     task = await TASK_REPOSITORY.get_task(task_id)
     if not task:
         raise_http_error(TASK_NOT_FOUND)
@@ -273,6 +276,62 @@ async def retry_task(
         code = latest.error.get("code")
         if isinstance(code, str):
             error_code = code
+    if latest.status == "completed":
+        METRICS.incr("retry_success_total")
+    elif latest.status == "failed":
+        METRICS.incr("retry_failed_total")
+
+    return StatusResponseModel(
+        task_id=latest.task_id,
+        status=TaskStatus(map_status_for_api(latest.status)),
+        current_step_index=latest.current_step_index,
+        retry_count=latest.retry_count,
+        last_updated=latest.last_updated,
+        summary=f"session={latest.session_id}",
+        error_code=error_code,
+        can_retry=can_retry,
+        error=latest.error,
+    )
+
+
+@router.post("/{task_id}/cancel", response_model=StatusResponseModel)
+async def cancel_task(
+    task_id: str,
+    x_admin_grant_until: str | None = Header(default=None),
+    ctx: AuthContext = Depends(require_api_key),
+) -> StatusResponseModel:
+    require_scope(ctx, "agent:execute")
+    task = await TASK_REPOSITORY.get_task(task_id)
+    if not task:
+        raise_http_error(TASK_NOT_FOUND)
+
+    assert_task_access(ctx=ctx, tenant_id=task.tenant_id, client_id=task.client_id)
+    try:
+        assert_session_access(ctx=ctx, owner_user_id=task.user_id, admin_grant_until=x_admin_grant_until)
+    except HTTPException as exc:
+        _emit_access_denied_audit(
+            task_id=task.task_id,
+            session_id=task.session_id,
+            ctx=ctx,
+            reason=str(exc.detail),
+        )
+        raise
+
+    if not SETTINGS.allow_cancel_current:
+        raise_http_error(INVALID_REQUEST, message="当前环境未启用取消能力")
+
+    QUEUE_SCHEDULER.request_cancel_task(task_id)
+    QUEUE_SCHEDULER.request_cancel_current(task.session_id)
+    METRICS.incr("cancel_requested_total")
+
+    latest = await TASK_REPOSITORY.get_task(task_id) or task
+    can_retry, _ = is_retryable(status=latest.status, retry_count=latest.retry_count, max_retries=latest.max_retries)
+    error_code = None
+    if isinstance(latest.error, dict):
+        code = latest.error.get("code")
+        if isinstance(code, str):
+            error_code = code
+
     return StatusResponseModel(
         task_id=latest.task_id,
         status=TaskStatus(map_status_for_api(latest.status)),
@@ -382,6 +441,18 @@ async def ws_task_events(
     persisted = await RUN_STATE_STORE.load_events_since(thread_id=task_id, last_seq=last_event_seq)
     for event in persisted:
         await websocket.send_json(event)
+
+    if last_event_seq > 0:
+        try:
+            updated = datetime.fromisoformat(task.last_updated)
+            if updated.tzinfo is None:
+                updated = updated.replace(tzinfo=timezone.utc)
+            duration_ms = int((datetime.now(timezone.utc) - updated.astimezone(timezone.utc)).total_seconds() * 1000)
+            if duration_ms >= 0:
+                METRICS.incr("recovery_events_total")
+                METRICS.add("recovery_duration_ms_total", duration_ms)
+        except ValueError:
+            pass
 
     await websocket.send_json(
         build_resume_ack_event(

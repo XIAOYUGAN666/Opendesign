@@ -10,6 +10,8 @@ from app.runtime.event_mapper import (
     build_progress_event,
     build_result_event,
 )
+from app.runtime.config import SETTINGS
+from app.runtime.error_policy import classify_runtime_error
 from app.runtime.executor import EXECUTOR
 from app.runtime.planner import PLANNER
 from app.runtime.queue_scheduler import QUEUE_SCHEDULER
@@ -33,6 +35,9 @@ class AgentExecutionRequest:
 
 class AgentOrchestrator:
     async def stream(self, request: AgentExecutionRequest) -> AsyncIterator[dict]:
+        if SETTINGS.model_auto_fallback:
+            raise RuntimeError("MODEL_AUTO_FALLBACK 必须为 false，US2 策略禁止自动回退")
+
         plan = PLANNER.build_plan(request.input_prompt)
         final_output = "任务已完成"
         seq = 0
@@ -103,19 +108,27 @@ class AgentOrchestrator:
                     )
                     final_output = result.output
                 except Exception as exc:
+                    decision = classify_runtime_error(exc)
                     await TASK_REPOSITORY.update_task_status(
                         task_id=request.task_id,
                         status="failed",
                         current_step_index=step.index,
-                        error={"code": "INTERNAL_ERROR", "message": str(exc)},
+                        error={
+                            "code": decision.code,
+                            "message": decision.message,
+                            "retry_hint": decision.retry_hint,
+                            "retryable": decision.retryable,
+                        },
                     )
                     METRICS.incr("agent_error_total")
+                    if decision.code == "PROVIDER_TIMEOUT":
+                        METRICS.incr("provider_timeout_total")
                     seq += 1
-                    yield build_error_event(
+                    error_event = build_error_event(
                         task_id=request.task_id,
                         seq=seq,
-                        code="INTERNAL_ERROR",
-                        message=str(exc),
+                        code=decision.code,
+                        message=decision.message,
                         trace_id=request.trace_id,
                         run_id=request.run_id,
                         tenant_id=request.tenant_id,
@@ -123,6 +136,9 @@ class AgentOrchestrator:
                         session_id=request.session_id,
                         user_id=request.user_id,
                     )
+                    error_event["retry_hint"] = decision.retry_hint
+                    error_event["retryable"] = decision.retryable
+                    yield error_event
                     return
 
                 await TASK_REPOSITORY.upsert_step(

@@ -7,7 +7,8 @@ import { useAssistantRuntime } from './useAssistantRuntime';
 const { Text } = Typography;
 
 export default function AssistantRuntimeSurface() {
-  const { runtime, taskId, status, isConnected, sessionId, toolStates, retry, refresh } = useAssistantRuntime();
+  const { runtime, taskId, status, isConnected, queuePosition, isQueued, sessionId, toolStates, retry, cancel, refresh, resume } =
+    useAssistantRuntime();
 
   return (
     <section data-testid="assistant-runtime-surface">
@@ -18,11 +19,20 @@ export default function AssistantRuntimeSurface() {
             <Tag color="blue">session: {sessionId}</Tag>
             <Tag color="purple">task: {taskId ?? '-'}</Tag>
             <Tag color="cyan">status: {status?.status ?? '-'}</Tag>
+            {isQueued && <Tag color="orange">queue: {queuePosition ?? '-'}</Tag>}
             <Button size="small" onClick={() => void refresh()}>
               刷新状态
             </Button>
+            {!isConnected && (
+              <Button size="small" onClick={() => resume()}>
+                恢复连接
+              </Button>
+            )}
             <Button size="small" onClick={() => void retry()}>
               重试
+            </Button>
+            <Button size="small" danger onClick={() => void cancel()}>
+              取消当前
             </Button>
           </Space>
         </Card>

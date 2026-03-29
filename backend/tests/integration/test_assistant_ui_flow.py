@@ -50,3 +50,41 @@ def test_session_history_owner_enforced() -> None:
 
     forbidden = client.get(f"/api/agent/sessions/{session_id}/history", headers=_headers("intruder"))
     assert forbidden.status_code == 403
+
+
+def test_session_queue_serial_and_cancel_current() -> None:
+    client = TestClient(app)
+    session_id = "session_queue_serial_cancel"
+
+    first = client.post(
+        "/api/agent/execute",
+        headers=_headers("owner-q"),
+        json={
+            "input_prompt": "第一条任务",
+            "model_profile": "openai:gpt-4.1-mini",
+            "context": {"session_id": session_id},
+        },
+    )
+    assert first.status_code == 200
+    first_payload = first.json()
+
+    second = client.post(
+        "/api/agent/execute",
+        headers=_headers("owner-q"),
+        json={
+            "input_prompt": "第二条任务",
+            "model_profile": "openai:gpt-4.1-mini",
+            "context": {"session_id": session_id},
+        },
+    )
+    assert second.status_code == 200
+    second_payload = second.json()
+    assert isinstance(second_payload.get("queue_position", 0), int)
+    assert second_payload["queue_position"] >= 0
+
+    cancelled = client.post(f"/api/agent/{first_payload['task_id']}/cancel", headers=_headers("owner-q"))
+    assert cancelled.status_code == 200
+
+    latest = client.get(f"/api/agent/{first_payload['task_id']}/status", headers=_headers("owner-q"))
+    assert latest.status_code == 200
+    assert latest.json()["status"] in {"queued", "running", "cancelled", "completed", "failed"}

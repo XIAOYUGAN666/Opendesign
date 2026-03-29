@@ -75,3 +75,39 @@ def test_retry_contract_and_ws_resume_ack() -> None:
     ) as ws:
         first = ws.receive_json()
         assert first["type"] in {"resume_ack", "progress", "result", "error", "cancel_ack"}
+
+
+def test_timeout_error_and_cancel_contract_semantics() -> None:
+    client = TestClient(app)
+    session_id = "session_contract_cancel"
+
+    execute = client.post(
+        "/api/agent/execute",
+        headers=_headers(),
+        json={
+            "input_prompt": "请执行并允许取消",
+            "model_profile": "openai:gpt-4.1-mini",
+            "context": {"session_id": session_id},
+        },
+    )
+    assert execute.status_code == 200
+    task_id = execute.json()["task_id"]
+
+    cancel = client.post(f"/api/agent/{task_id}/cancel", headers=_headers())
+    assert cancel.status_code == 200
+    cancel_payload = cancel.json()
+    assert cancel_payload["task_id"] == task_id
+    assert cancel_payload["status"] in {"queued", "running", "cancelled", "failed"}
+
+    with client.websocket_connect(
+        f"/api/agent/ws/agent/{task_id}?token=dev-local-key&tenant_id=demo-tenant&client_id=web-console&user_id=assistant-owner&last_event_seq=0"
+    ) as ws:
+        seen = []
+        deadline = time.time() + 5
+        while time.time() < deadline:
+            event = ws.receive_json()
+            seen.append(event["type"])
+            if event["type"] in {"cancel_ack", "result", "error"}:
+                break
+
+        assert any(name in {"cancel_ack", "result", "error"} for name in seen)

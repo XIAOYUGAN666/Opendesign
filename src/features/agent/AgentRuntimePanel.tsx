@@ -17,6 +17,7 @@ export default function AgentRuntimePanel() {
   return (
     <section data-testid="agent-runtime-panel">
       <h3>Deep Agent Runtime</h3>
+      {!isConnected && <div data-testid="runtime-reconnect-banner">连接已中断，可点击“恢复订阅”尝试重连。</div>}
       <div>
         <label htmlFor="agent-runtime-prompt">任务提示词</label>
         <input
@@ -35,6 +36,7 @@ export default function AgentRuntimePanel() {
         <button onClick={() => void actions.execute(prompt, model)}>执行</button>
         <button onClick={() => void actions.refresh()}>刷新状态</button>
         <button onClick={() => void handleRetry()}>重试</button>
+        <button onClick={() => void actions.cancel()}>取消当前</button>
         <button onClick={() => actions.resume()}>恢复订阅</button>
         <button onClick={() => actions.disconnect()}>断开订阅</button>
       </div>

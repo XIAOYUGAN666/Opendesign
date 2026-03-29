@@ -126,6 +126,12 @@ export async function retryTask(taskId: string): Promise<TaskStatusResponse> {
   });
 }
 
+export async function cancelTask(taskId: string): Promise<TaskStatusResponse> {
+  return requestJson<TaskStatusResponse>(`/${taskId}/cancel`, {
+    method: 'POST',
+  });
+}
+
 export async function getSessionHistory(sessionId: string): Promise<SessionHistoryResponse> {
   return requestJson<SessionHistoryResponse>(`/sessions/${sessionId}/history`, {
     method: 'GET',

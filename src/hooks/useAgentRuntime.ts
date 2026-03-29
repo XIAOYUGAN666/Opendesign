@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { executeTask, getTaskStatus, retryTask, type TaskStatusResponse } from '../features/agent/api';
+import { cancelTask, executeTask, getTaskStatus, retryTask, type TaskStatusResponse } from '../features/agent/api';
 import { connectAgentWs, type AgentWsEvent } from '../features/agent/ws';
 
 export function useAgentRuntime() {
@@ -8,6 +8,7 @@ export function useAgentRuntime() {
   const [events, setEvents] = useState<AgentWsEvent[]>([]);
   const [status, setStatus] = useState<TaskStatusResponse | null>(null);
   const [isConnected, setIsConnected] = useState(false);
+  const [queuePosition, setQueuePosition] = useState<number | null>(null);
   const wsClientRef = useRef<{ close: () => void; reconnect: (lastEventSeq?: number) => void } | null>(null);
   const lastSeqRef = useRef(0);
 
@@ -47,6 +48,7 @@ export function useAgentRuntime() {
         });
         setTaskId(result.task_id);
         setStatus(null);
+        setQueuePosition(typeof result.queue_position === 'number' ? result.queue_position : null);
         setEvents([]);
         lastSeqRef.current = 0;
         reconnectWs(result.task_id, 0);
@@ -58,6 +60,9 @@ export function useAgentRuntime() {
         }
         const latest = await getTaskStatus(taskId);
         setStatus(latest);
+        if (latest.status !== 'queued') {
+          setQueuePosition(null);
+        }
         return latest;
       },
       async retry() {
@@ -65,6 +70,14 @@ export function useAgentRuntime() {
           return null;
         }
         const latest = await retryTask(taskId);
+        setStatus(latest);
+        return latest;
+      },
+      async cancel() {
+        if (!taskId) {
+          return null;
+        }
+        const latest = await cancelTask(taskId);
         setStatus(latest);
         return latest;
       },
@@ -93,6 +106,7 @@ export function useAgentRuntime() {
     status,
     events,
     isConnected,
+    queuePosition,
     actions,
   };
 }

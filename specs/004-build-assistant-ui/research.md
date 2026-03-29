@@ -18,6 +18,18 @@
   - 链接：`https://docs.langchain.com/oss/javascript/langchain/frontend/integrations/overview#integrations`
   - 结论：assistant-ui 被列为前端集成形态，运行时桥接点与 `useExternalStoreRuntime` 一致。
 
+## US2 检索证据（稳定性与恢复，2026-03-29）
+
+- 检索关键词：`assistant-ui runtime reconnect websocket streaming resume events best practices`
+  - 链接：`https://docs.langchain.com/langsmith/streaming#streaming-api`
+  - 结论：流式链路应支持中断后重连续传，前端需要可恢复连接和状态同步能力。
+- 检索关键词：`LangGraph production error handling retries manual retry patterns no fallback`
+  - 链接：`https://docs.langchain.com/oss/javascript/langgraph/thinking-in-langgraph#handle-errors-appropriately`
+  - 结论：错误需分级处理并提供明确修复路径；对可恢复错误提供重试，而非静默策略漂移。
+- 检索关键词：`LangGraph streaming javascript`
+  - 链接：`https://docs.langchain.com/oss/javascript/langgraph/streaming#streaming`
+  - 结论：流式事件应维持有序和可消费语义，便于前端断点续传与恢复渲染。
+
 ## 决策 1：前端运行时采用 assistant-ui + useExternalStoreRuntime 适配
 
 - Decision: 使用 assistant-ui 作为无头 UI 基础层，通过 `useExternalStoreRuntime` 将 `useStream` 结果适配到 Assistant Runtime Provider。

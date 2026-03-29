@@ -83,19 +83,19 @@
 
 ### User Story 2 测试任务（强制）
 
-- [ ] T033 [P] [US2] 在 backend/tests/contract/test_assistant_ui_runtime.py 增加超时/错误/重试/取消事件语义契约测试
-- [ ] T034 [P] [US2] 在 backend/tests/integration/test_assistant_ui_flow.py 增加队列串行行为与取消当前任务流程测试
-- [ ] T035 [P] [US2] 在 src/test/assistant-ui-runtime.spec.ts 增加断线重连与续传渲染前端集成测试
-- [ ] T036 [US2] 在 src/test/assistant-ui-e2e.spec.ts 增加“Provider 故障且无自动回退”E2E 故障注入场景
+- [x] T033 [P] [US2] 在 backend/tests/contract/test_assistant_ui_runtime.py 增加超时/错误/重试/取消事件语义契约测试
+- [x] T034 [P] [US2] 在 backend/tests/integration/test_assistant_ui_flow.py 增加队列串行行为与取消当前任务流程测试
+- [x] T035 [P] [US2] 在 src/test/assistant-ui-runtime.spec.ts 增加断线重连与续传渲染前端集成测试
+- [x] T036 [US2] 在 src/test/assistant-ui-e2e.spec.ts 增加“Provider 故障且无自动回退”E2E 故障注入场景
 
 ### User Story 2 实现任务
 
-- [ ] T037 [P] [US2] 在 backend/app/api/agent.py 实现显式取消接口与 cancel_ack 事件回传
-- [ ] T038 [US2] 在 backend/app/runtime/error_policy.py 实现运行时失败分类与可执行重试提示
-- [ ] T039 [P] [US2] 在 src/features/agent/AgentRuntimePanel.tsx 实现 WS 中断重连提示条与恢复控制
-- [ ] T040 [US2] 在 backend/app/runtime/orchestrator.py 执行入口严格落实“禁止自动模型回退”
-- [ ] T041 [P] [US2] 在 src/features/agent/useAssistantRuntime.ts 实现队列位次更新与待执行任务 UX
-- [ ] T042 [US2] 在 backend/app/telemetry/metrics.py 输出稳定性指标（超时率/重试结果/恢复时长）
+- [x] T037 [P] [US2] 在 backend/app/api/agent.py 实现显式取消接口与 cancel_ack 事件回传
+- [x] T038 [US2] 在 backend/app/runtime/error_policy.py 实现运行时失败分类与可执行重试提示
+- [x] T039 [P] [US2] 在 src/features/agent/AgentRuntimePanel.tsx 实现 WS 中断重连提示条与恢复控制
+- [x] T040 [US2] 在 backend/app/runtime/orchestrator.py 执行入口严格落实“禁止自动模型回退”
+- [x] T041 [P] [US2] 在 src/features/agent/useAssistantRuntime.ts 实现队列位次更新与待执行任务 UX
+- [x] T042 [US2] 在 backend/app/telemetry/metrics.py 输出稳定性指标（超时率/重试结果/恢复时长）
 
 **检查点**: US2 在可控故障演练下可独立测试。
 

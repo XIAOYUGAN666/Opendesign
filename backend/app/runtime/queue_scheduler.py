@@ -39,6 +39,12 @@ class SessionQueueScheduler:
         self._cancelled_tasks.add(task_id)
         return True
 
+    def request_cancel_task(self, task_id: str) -> bool:
+        if not task_id:
+            return False
+        self._cancelled_tasks.add(task_id)
+        return True
+
     def is_cancelled(self, task_id: str) -> bool:
         return task_id in self._cancelled_tasks
 

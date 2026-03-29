@@ -41,10 +41,12 @@
 - 完成 `specs/004-build-assistant-ui/tasks.md` 阶段 1（T001-T008）：补齐 Docs 治理执行范围记录、Docs by LangChain 检索证据、assistant-ui 与 Playwright 依赖/脚本、运行配置占位、前后端测试骨架与 quickstart 任务级检查点。
 - 完成 `specs/004-build-assistant-ui/tasks.md` 阶段 2（T009-T020）：落地统一事件映射、会话串行调度与取消标记、禁用自动回退守卫、用户级会话访问控制（`X-User-Id` + `agent:admin` 临时授权）、保留期策略与附件裁剪契约、运行时配置扩展、前端 runtime 类型/API/WS 重连续传改造，并通过基础配置测试与后端 contract/integration 回归。
 - 完成 `specs/004-build-assistant-ui/tasks.md` 阶段 3（US1）T021-T032：交付 assistant-ui 主界面、会话历史恢复接口、运行时消息持久化、工具状态序列化与访问拒绝审计链路；同步收敛前后端测试。
+- 完成 `specs/004-build-assistant-ui/tasks.md` 阶段 4（US2）T033-T042：交付显式取消接口、错误分级与重试提示、断线重连控制、队列位次 UX 与稳定性指标采集，并通过后端契约/集成与前端集成回归。
 
 ### 修复
 - 修复 `POST /api/agent/{task_id}/retry` 在 `backend/app/api/agent.py` 因路由插入位置错误导致返回 `None` 的响应校验失败（`ResponseValidationError`）。
 - 修复前端集成测试稳定性问题：`useAgentRuntime.resume()` 对缺失 `reconnect` 的 WS 客户端增加回退处理，并在 `src/test/setup.ts` 补齐 `window.matchMedia` polyfill。
+- 修复 US2 测试竞态与重复节点断言问题：取消链路允许任务已进入失败终态；前端测试将重复文本断言改为 `getAllByText`，避免误报。
 
 ### 删除
 -

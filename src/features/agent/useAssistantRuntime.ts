@@ -86,7 +86,7 @@ function mergeEventMessage(prev: ThreadMessageLike[], event: AgentWsEvent): Thre
 }
 
 export function useAssistantRuntime() {
-  const { taskId, status, events, isConnected, actions } = useAgentRuntime();
+  const { taskId, status, events, isConnected, queuePosition, actions } = useAgentRuntime();
   const [sessionId] = useState<string>(() => {
     if (typeof window === 'undefined') {
       return newSessionId();
@@ -178,9 +178,13 @@ export function useAssistantRuntime() {
     status,
     events,
     isConnected,
+    queuePosition,
+    isQueued: status?.status === 'queued',
     sessionId,
     toolStates,
     retry: actions.retry,
+    cancel: actions.cancel,
     refresh: actions.refresh,
+    resume: actions.resume,
   };
 }

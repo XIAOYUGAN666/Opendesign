@@ -24,4 +24,22 @@ test.describe('assistant-ui e2e', () => {
     // Verify message history can be recovered after reload.
     await page.getByText('请给我一个可恢复的会话测试').first().waitFor({ timeout: 10000 });
   });
+
+  test('provider failure without auto fallback', async ({ page }) => {
+    test.skip(!e2eRealRuntime, '未启用真实依赖 E2E 环境');
+
+    await page.goto('http://localhost:1420');
+
+    const modelInput = page.locator('#agent-runtime-model').first();
+    if (await modelInput.count()) {
+      await modelInput.fill('unknown:model');
+    }
+
+    const composer = page.locator('[contenteditable="true"]').first();
+    await composer.click();
+    await page.keyboard.type('触发 provider 故障，检查是否禁自动回退');
+    await page.keyboard.press('Enter');
+
+    await page.getByText(/失败|error|重试/i).first().waitFor({ timeout: 15000 });
+  });
 });

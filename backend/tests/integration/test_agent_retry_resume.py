@@ -7,15 +7,18 @@ from main import app
 
 def test_retry_resume_from_failed_task():
     client = TestClient(app)
+    client_id = "web-console-retry-resume"
+
+    headers = {
+        "Authorization": "Bearer dev-local-key",
+        "X-Tenant-Id": "demo-tenant",
+        "X-Client-Id": client_id,
+        "X-User-Id": "web-console",
+    }
 
     execute = client.post(
         "/api/agent/execute",
-        headers={
-            "Authorization": "Bearer dev-local-key",
-            "X-Tenant-Id": "demo-tenant",
-            "X-Client-Id": "web-console",
-            "X-User-Id": "web-console",
-        },
+        headers=headers,
         json={"input_prompt": "请触发失败", "model_profile": "unknown:model"},
     )
     assert execute.status_code == 200
@@ -23,24 +26,14 @@ def test_retry_resume_from_failed_task():
 
     status_failed = client.get(
         f"/api/agent/{task_id}/status",
-        headers={
-            "Authorization": "Bearer dev-local-key",
-            "X-Tenant-Id": "demo-tenant",
-            "X-Client-Id": "web-console",
-            "X-User-Id": "web-console",
-        },
+        headers=headers,
     )
     assert status_failed.status_code == 200
     assert status_failed.json()["status"] == "failed"
 
     retry_resp = client.post(
         f"/api/agent/{task_id}/retry",
-        headers={
-            "Authorization": "Bearer dev-local-key",
-            "X-Tenant-Id": "demo-tenant",
-            "X-Client-Id": "web-console",
-            "X-User-Id": "web-console",
-        },
+        headers=headers,
     )
     assert retry_resp.status_code == 200
 
@@ -49,12 +42,7 @@ def test_retry_resume_from_failed_task():
     while time.time() < deadline:
         latest_resp = client.get(
             f"/api/agent/{task_id}/status",
-            headers={
-                "Authorization": "Bearer dev-local-key",
-                "X-Tenant-Id": "demo-tenant",
-                "X-Client-Id": "web-console",
-            "X-User-Id": "web-console",
-            },
+            headers=headers,
         )
         assert latest_resp.status_code == 200
         latest = latest_resp.json()
@@ -65,5 +53,4 @@ def test_retry_resume_from_failed_task():
     assert latest is not None
     assert latest["retry_count"] >= 1
     assert latest["status"] in {"completed", "failed"}
-
 
