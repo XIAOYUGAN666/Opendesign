@@ -4,10 +4,11 @@ from main import app
 
 
 def _headers(user_id: str) -> dict[str, str]:
+    client_id = f"web-console-{user_id}".replace("_", "-")
     return {
         "Authorization": "Bearer dev-local-key",
         "X-Tenant-Id": "demo-tenant",
-        "X-Client-Id": "web-console",
+        "X-Client-Id": client_id,
         "X-User-Id": user_id,
     }
 

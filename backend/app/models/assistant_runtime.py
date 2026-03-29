@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 from importlib import import_module
+import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -50,6 +51,18 @@ class AssistantRuntimeStore:
                     content TEXT NOT NULL,
                     stream_state TEXT NOT NULL,
                     metadata_json TEXT,
+                    created_at TEXT NOT NULL
+                )
+                """
+            )
+            await conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS assistant_retention_audit (
+                    event_id TEXT PRIMARY KEY,
+                    session_id TEXT NOT NULL,
+                    tenant_id TEXT NOT NULL,
+                    action TEXT NOT NULL,
+                    details_json TEXT,
                     created_at TEXT NOT NULL
                 )
                 """
@@ -168,6 +181,104 @@ class AssistantRuntimeStore:
                     "content": row[2],
                     "stream_state": row[3],
                     "metadata": metadata,
+                    "created_at": row[5],
+                }
+            )
+        return result
+
+    async def list_sessions(self, *, limit: int = 1000) -> list[AssistantSessionRecord]:
+        await self.ensure_schema()
+        async with aiosqlite.connect(self._path) as conn:
+            cursor = await conn.execute(
+                """
+                SELECT session_id, tenant_id, owner_user_id, created_at, updated_at, last_task_id
+                FROM assistant_sessions
+                ORDER BY created_at ASC
+                LIMIT ?
+                """,
+                (limit,),
+            )
+            rows = await cursor.fetchall()
+
+        records: list[AssistantSessionRecord] = []
+        for row in rows:
+            records.append(
+                AssistantSessionRecord(
+                    session_id=row[0],
+                    tenant_id=row[1],
+                    owner_user_id=row[2],
+                    created_at=row[3],
+                    updated_at=row[4],
+                    last_task_id=row[5],
+                )
+            )
+        return records
+
+    async def delete_session(self, *, session_id: str) -> None:
+        await self.ensure_schema()
+        async with aiosqlite.connect(self._path) as conn:
+            await conn.execute("DELETE FROM assistant_messages WHERE session_id = ?", (session_id,))
+            await conn.execute("DELETE FROM assistant_sessions WHERE session_id = ?", (session_id,))
+            await conn.commit()
+
+    async def append_retention_audit(
+        self,
+        *,
+        session_id: str,
+        tenant_id: str,
+        action: str,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        await self.ensure_schema()
+        now = datetime.now(timezone.utc).isoformat()
+        async with aiosqlite.connect(self._path) as conn:
+            await conn.execute(
+                """
+                INSERT INTO assistant_retention_audit(event_id, session_id, tenant_id, action, details_json, created_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    f"ret_{uuid.uuid4().hex[:12]}",
+                    session_id,
+                    tenant_id,
+                    action,
+                    json.dumps(details or {}, ensure_ascii=False),
+                    now,
+                ),
+            )
+            await conn.commit()
+
+    async def list_retention_audit(self, *, limit: int = 100) -> list[dict[str, Any]]:
+        await self.ensure_schema()
+        async with aiosqlite.connect(self._path) as conn:
+            cursor = await conn.execute(
+                """
+                SELECT event_id, session_id, tenant_id, action, details_json, created_at
+                FROM assistant_retention_audit
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                (limit,),
+            )
+            rows = await cursor.fetchall()
+
+        result: list[dict[str, Any]] = []
+        for row in rows:
+            details: dict[str, Any] = {}
+            if row[4]:
+                try:
+                    loaded = json.loads(row[4])
+                    if isinstance(loaded, dict):
+                        details = loaded
+                except json.JSONDecodeError:
+                    details = {}
+            result.append(
+                {
+                    "event_id": row[0],
+                    "session_id": row[1],
+                    "tenant_id": row[2],
+                    "action": row[3],
+                    "details": details,
                     "created_at": row[5],
                 }
             )

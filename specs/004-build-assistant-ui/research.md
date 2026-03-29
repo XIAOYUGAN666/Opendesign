@@ -30,6 +30,15 @@
   - 链接：`https://docs.langchain.com/oss/javascript/langgraph/streaming#streaming`
   - 结论：流式事件应维持有序和可消费语义，便于前端断点续传与恢复渲染。
 
+## 收口阶段检索证据（T055/T056，2026-03-29）
+
+- 检索关键词：`LangChain integration testing production-like workflows`
+  - 链接：`https://docs.langchain.com/oss/python/langchain/test/integration-testing#integration-testing`
+  - 结论：集成测试应覆盖组件交互与真实依赖路径，作为发布前关键门禁。
+- 检索关键词：`LangSmith local development production-like testing`
+  - 链接：`https://docs.langchain.com/langsmith/local-dev-testing`
+  - 结论：发布前应执行本地生产近似环境验证，并保留可审计结果证据。
+
 ## 决策 1：前端运行时采用 assistant-ui + useExternalStoreRuntime 适配
 
 - Decision: 使用 assistant-ui 作为无头 UI 基础层，通过 `useExternalStoreRuntime` 将 `useStream` 结果适配到 Assistant Runtime Provider。

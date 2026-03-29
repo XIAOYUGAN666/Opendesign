@@ -93,11 +93,14 @@ npm run dev
 
 ## 8. 阶段 6 当前验证记录（2026-03-29）
 
-- 后端测试集：`pytest backend/tests/contract backend/tests/integration backend/tests/performance -q` 通过（17 passed）。
+- 后端测试集：`python -m pytest backend/tests/contract backend/tests/integration backend/tests/performance -q` 通过（18 passed）。
 - 前端集成：`npm run test:integration` 通过（3 files passed / 6 tests passed）。
 - 前端 E2E：`npm run test:e2e` 在未启用真实运行时环境下跳过（3 skipped）。
+- 真实依赖 30 轮：`python specs/004-build-assistant-ui/evidence/run_t055_real_30r.py` 执行完成，汇总结果为 `30/30 completed`。
+- 30 轮证据文件：`specs/004-build-assistant-ui/evidence/t055-real-e2e-30r-20260329.json`。
+- 保留期生命周期验证：`pytest backend/tests/integration/test_retention_lifecycle.py -q` 通过（1 passed）。
 
-说明：真实依赖 E2E `>=30` 轮需在启用真实模型与运行环境后执行，当前记录作为收口前置验证证据。
+说明：T055 与 T056 已完成并留痕，当前记录可作为阶段 6 发布前验收证据。
 
 ## 7. 阶段 1 任务级检查点（T001-T008）
 

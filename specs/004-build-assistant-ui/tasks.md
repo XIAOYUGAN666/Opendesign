@@ -133,8 +133,8 @@
 
 - [x] T053 [P] 在 backend/tests/ 运行后端完整测试集（contract/integration/performance）
 - [x] T054 [P] 在 src/test/ 运行前端集成测试与 E2E 测试
-- [ ] T055 执行真实依赖 E2E 验证（>=30 轮）并在 specs/004-build-assistant-ui/quickstart.md 记录证据
-- [ ] T056 在 backend/tests/integration/test_retention_lifecycle.py 验证保留期生命周期任务与审计记录
+- [x] T055 执行真实依赖 E2E 验证（>=30 轮）并在 specs/004-build-assistant-ui/quickstart.md 记录证据
+- [x] T056 在 backend/tests/integration/test_retention_lifecycle.py 验证保留期生命周期任务与审计记录
 - [x] T057 在 docs/architecture/frontend-web.md 与 docs/architecture/backend.md 同步前后端架构变更
 - [x] T058 [P] 在 docs/architecture/overview.md 与 docs/architecture/project-structure.md 同步总览与目录结构
 - [x] T059 [P] 在 docs/reference/api-agent-runtime.md 与 docs/reference/configuration.md 同步 API 与配置参考

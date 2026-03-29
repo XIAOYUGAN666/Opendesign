@@ -44,12 +44,14 @@
 - 完成 `specs/004-build-assistant-ui/tasks.md` 阶段 4（US2）T033-T042：交付显式取消接口、错误分级与重试提示、断线重连控制、队列位次 UX 与稳定性指标采集，并通过后端契约/集成与前端集成回归。
 - 完成 `specs/004-build-assistant-ui/tasks.md` 阶段 5（US3）T043-T052：交付配置版本发布/激活/回滚/审计 API、配置仓储与服务、前端配置面板与审计轨迹展示，并通过后端与前端回归。
 - 完成 `specs/004-build-assistant-ui/tasks.md` 阶段 6 收口任务子集（T053/T054/T057-T063）：执行后端与前端测试收口，同步 architecture/reference/runbooks 文档，并输出 `release-readiness.md` 阻断项报告。
+- 完成 `specs/004-build-assistant-ui/tasks.md` 阶段 6 收口剩余任务（T055/T056）：执行真实依赖 30 轮 E2E 验证并输出证据文件，新增 retention lifecycle 集成测试与生命周期审计能力，更新发布就绪结论为可发布。
 
 ### 修复
 - 修复 `POST /api/agent/{task_id}/retry` 在 `backend/app/api/agent.py` 因路由插入位置错误导致返回 `None` 的响应校验失败（`ResponseValidationError`）。
 - 修复前端集成测试稳定性问题：`useAgentRuntime.resume()` 对缺失 `reconnect` 的 WS 客户端增加回退处理，并在 `src/test/setup.ts` 补齐 `window.matchMedia` polyfill。
 - 修复 US2 测试竞态与重复节点断言问题：取消链路允许任务已进入失败终态；前端测试将重复文本断言改为 `getAllByText`，避免误报。
 - 修复 US3 测试稳定性问题：为配置与重试相关用例补充 `agent:admin` 权限作用域，并为并行回归用例隔离 `X-Client-Id` 以避免限流冲突（429）。
+- 修复阶段 6 回归中的集成测试限流冲突：`test_assistant_ui_flow.py` 按用户隔离 `X-Client-Id`，避免批量回归触发 429。
 
 ### 删除
 -
