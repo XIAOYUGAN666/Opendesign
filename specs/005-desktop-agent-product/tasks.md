@@ -142,16 +142,16 @@
 
 ### Tests for User Story 7
 
-- [ ] T048 [P] [US7] 在 backend/tests/contract/test_admin_model_config_contract.py 编写模型配置管理合同测试
-- [ ] T049 [P] [US7] 在 backend/tests/integration/test_us7_admin_model_config.py 编写管理端模型配置集成测试
+- [X] T048 [P] [US7] 在 backend/tests/contract/test_admin_model_config_contract.py 编写模型配置管理合同测试
+- [X] T049 [P] [US7] 在 backend/tests/integration/test_us7_admin_model_config.py 编写管理端模型配置集成测试
 
 ### Implementation for User Story 7
 
-- [ ] T050 [P] [US7] 在 backend/app/api/admin.py 实现模型配置列表/新增/编辑/启停接口
-- [ ] T051 [US7] 在 backend/app/state/run_state_store.py 实现 ModelConfig 持久化仓储
-- [ ] T052 [P] [US7] 在 src/features/admin/services/modelConfigClient.ts 对接模型配置 API
-- [ ] T053 [P] [US7] 在 src/features/admin/pages/ModelConfigPage.tsx 实现模型配置管理页面
-- [ ] T054 [US7] 在 backend/app/telemetry/audit.py 记录模型配置变更审计事件
+- [X] T050 [P] [US7] 在 backend/app/api/admin.py 实现模型配置列表/新增/编辑/启停接口
+- [X] T051 [US7] 在 backend/app/state/run_state_store.py 实现 ModelConfig 持久化仓储
+- [X] T052 [P] [US7] 在 src/features/admin/services/modelConfigClient.ts 对接模型配置 API
+- [X] T053 [P] [US7] 在 src/features/admin/pages/ModelConfigPage.tsx 实现模型配置管理页面
+- [X] T054 [US7] 在 backend/app/telemetry/audit.py 记录模型配置变更审计事件
 
 **Checkpoint**: US7 独立可用，管理端模型治理闭环成立。
 
@@ -165,16 +165,16 @@
 
 ### Tests for User Story 8
 
-- [ ] T055 [P] [US8] 在 backend/tests/contract/test_admin_prompt_version_contract.py 编写提示词版本合同测试
-- [ ] T056 [P] [US8] 在 backend/tests/integration/test_us8_prompt_publish_rollback.py 编写发布回滚集成测试
+- [X] T055 [P] [US8] 在 backend/tests/contract/test_admin_prompt_version_contract.py 编写提示词版本合同测试
+- [X] T056 [P] [US8] 在 backend/tests/integration/test_us8_prompt_publish_rollback.py 编写发布回滚集成测试
 
 ### Implementation for User Story 8
 
-- [ ] T057 [P] [US8] 在 backend/app/api/admin.py 实现提示词版本创建/发布/回滚接口
-- [ ] T058 [US8] 在 backend/app/state/run_state_store.py 实现 PromptVersion 持久化与 active 版本查询
-- [ ] T059 [P] [US8] 在 src/features/admin/services/promptVersionClient.ts 对接提示词版本 API
-- [ ] T060 [P] [US8] 在 src/features/admin/pages/PromptVersionPage.tsx 实现版本管理与回滚交互
-- [ ] T061 [US8] 在 backend/app/runtime/orchestrator.py 接入 active prompt version 读取逻辑
+- [X] T057 [P] [US8] 在 backend/app/api/admin.py 实现提示词版本创建/发布/回滚接口
+- [X] T058 [US8] 在 backend/app/state/run_state_store.py 实现 PromptVersion 持久化与 active 版本查询
+- [X] T059 [P] [US8] 在 src/features/admin/services/promptVersionClient.ts 对接提示词版本 API
+- [X] T060 [P] [US8] 在 src/features/admin/pages/PromptVersionPage.tsx 实现版本管理与回滚交互
+- [X] T061 [US8] 在 backend/app/runtime/orchestrator.py 接入 active prompt version 读取逻辑
 
 **Checkpoint**: US8 独立可用，提示词治理与回滚可验证。
 

@@ -17,7 +17,7 @@ export function useAgentRuntime() {
     if (typeof (event as { seq?: unknown }).seq === 'number') {
       lastSeqRef.current = Math.max(lastSeqRef.current, (event as { seq: number }).seq);
     }
-    if (event.type === 'resume_ack') {
+    if (event.type === 'resume_ack' && 'to_seq' in event) {
       lastSeqRef.current = Math.max(lastSeqRef.current, Number(event.to_seq) || 0);
     }
   };

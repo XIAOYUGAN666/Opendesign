@@ -68,6 +68,31 @@ class MessageRecord(BaseModel):
     created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
 
+class ModelConfigRecord(BaseModel):
+    model_config_id: str
+    name: str
+    provider: str
+    model_name: str
+    timeout_seconds: int = Field(gt=0)
+    status: str = "enabled"
+    created_by: str
+    updated_by: str
+    created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+    updated_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+
+
+class PromptVersionRecord(BaseModel):
+    prompt_version_id: str
+    prompt_key: str
+    version: int
+    content: str
+    status: str = "draft"
+    created_by: str
+    note: str = ""
+    created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+    activated_at: str | None = None
+
+
 class RunStateStore:
     """Thread/Run/Step/ToolCall/Citation 基础读写接口。"""
 
@@ -78,6 +103,8 @@ class RunStateStore:
         self._tool_calls: dict[str, list[ToolCallRecord]] = {}
         self._citations: dict[str, list[CitationRecord]] = {}
         self._messages: dict[str, list[MessageRecord]] = {}
+        self._model_configs: dict[str, ModelConfigRecord] = {}
+        self._prompt_versions: dict[str, list[PromptVersionRecord]] = {}
 
     async def upsert_thread(self, payload: ThreadRecord) -> ThreadRecord:
         now = datetime.now(timezone.utc).isoformat()
@@ -237,6 +264,109 @@ class RunStateStore:
             lines.append(f"{role}: {content}")
         return "\n".join(lines)
 
+    async def upsert_model_config(self, payload: ModelConfigRecord) -> ModelConfigRecord:
+        now = datetime.now(timezone.utc).isoformat()
+        current = self._model_configs.get(payload.model_config_id)
+        merged = payload.model_copy()
+        if current is not None:
+            merged.created_at = current.created_at
+            if not merged.created_by:
+                merged.created_by = current.created_by
+        merged.updated_at = now
+        self._model_configs[payload.model_config_id] = merged
+        return merged.model_copy()
+
+    async def get_model_config(self, *, model_config_id: str) -> ModelConfigRecord | None:
+        value = self._model_configs.get(model_config_id)
+        return value.model_copy() if value else None
+
+    async def list_model_configs(self) -> list[ModelConfigRecord]:
+        values = [item.model_copy() for item in self._model_configs.values()]
+        values.sort(key=lambda item: item.updated_at)
+        return values
+
+    async def set_model_config_status(
+        self,
+        *,
+        model_config_id: str,
+        status: str,
+        actor_id: str,
+    ) -> ModelConfigRecord | None:
+        current = self._model_configs.get(model_config_id)
+        if current is None:
+            return None
+        updated = current.model_copy()
+        updated.status = status
+        updated.updated_by = actor_id
+        updated.updated_at = datetime.now(timezone.utc).isoformat()
+        self._model_configs[model_config_id] = updated
+        return updated.model_copy()
+
+    async def create_prompt_version(
+        self,
+        *,
+        prompt_key: str,
+        content: str,
+        created_by: str,
+        prompt_version_id: str,
+        note: str = "",
+    ) -> PromptVersionRecord:
+        bucket = self._prompt_versions.setdefault(prompt_key, [])
+        next_version = max((item.version for item in bucket), default=0) + 1
+        record = PromptVersionRecord(
+            prompt_version_id=prompt_version_id,
+            prompt_key=prompt_key,
+            version=next_version,
+            content=content,
+            status="draft",
+            created_by=created_by,
+            note=note,
+        )
+        bucket.append(record)
+        bucket.sort(key=lambda item: item.version)
+        return record.model_copy()
+
+    async def list_prompt_versions(self, *, prompt_key: str) -> list[PromptVersionRecord]:
+        bucket = self._prompt_versions.get(prompt_key, [])
+        return [item.model_copy() for item in bucket]
+
+    async def get_active_prompt_version(self, *, prompt_key: str) -> PromptVersionRecord | None:
+        bucket = self._prompt_versions.get(prompt_key, [])
+        active = [item for item in bucket if item.status == "active"]
+        if not active:
+            return None
+        active.sort(key=lambda item: item.version)
+        return active[-1].model_copy()
+
+    async def publish_prompt_version(
+        self,
+        *,
+        prompt_key: str,
+        version: int,
+    ) -> PromptVersionRecord | None:
+        bucket = self._prompt_versions.get(prompt_key, [])
+        if not bucket:
+            return None
+        target: PromptVersionRecord | None = None
+        for item in bucket:
+            if item.version == version:
+                target = item
+                break
+        if target is None:
+            return None
+
+        for item in bucket:
+            if item.version == version:
+                item.status = "active"
+                item.activated_at = datetime.now(timezone.utc).isoformat()
+            elif item.status == "active":
+                item.status = "draft"
+                item.activated_at = None
+        return target.model_copy()
+
+    async def rollback_prompt_version(self, *, prompt_key: str, target_version: int) -> PromptVersionRecord | None:
+        return await self.publish_prompt_version(prompt_key=prompt_key, version=target_version)
+
     def reset_for_tests(self) -> None:
         self._threads.clear()
         self._runs.clear()
@@ -244,6 +374,8 @@ class RunStateStore:
         self._tool_calls.clear()
         self._citations.clear()
         self._messages.clear()
+        self._model_configs.clear()
+        self._prompt_versions.clear()
 
 
 RUN_STATE_STORE = RunStateStore()

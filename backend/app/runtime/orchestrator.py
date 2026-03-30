@@ -218,6 +218,17 @@ class ChatOrchestrator:
         return await RUN_STATE_STORE.build_thread_context(thread_id=request.thread_id, max_messages=10)
 
     async def run(self, request: ChatRunRequest) -> dict[str, Any]:
+        active_prompt = await RUN_STATE_STORE.get_active_prompt_version(prompt_key="chat.default")
+        prompt_prefix = ""
+        prompt_version: int | None = None
+        if active_prompt is not None:
+            prompt_prefix = active_prompt.content.strip()
+            prompt_version = active_prompt.version
+
+        effective_message = request.message
+        if prompt_prefix:
+            effective_message = f"{prompt_prefix}\n\n{request.message}"
+
         await RUN_STATE_STORE.upsert_run(
             RunRecord(
                 run_id=request.run_id,
@@ -231,7 +242,7 @@ class ChatOrchestrator:
             thread_id=request.thread_id,
             run_id=request.run_id,
             trace_id=request.trace_id,
-            payload={"user_id": request.user_id},
+            payload={"user_id": request.user_id, "prompt_version": prompt_version},
         )
 
         planning_step_id = f"step_{request.run_id}_1"
@@ -252,7 +263,7 @@ class ChatOrchestrator:
             step_id=planning_step_id,
             step_type="planning",
             status="succeeded",
-            input_summary=request.message[:120],
+            input_summary=effective_message[:120],
         )
 
         tool_step_id = f"step_{request.run_id}_2"
@@ -265,7 +276,7 @@ class ChatOrchestrator:
                 tool_name="web_research",
                 tool_source="mcp_remote",
                 status="initiated",
-                input_digest=request.message[:120],
+                input_digest=effective_message[:120],
             )
         )
         EVENT_STREAM.publish_tool_call_started(
@@ -276,7 +287,7 @@ class ChatOrchestrator:
             step_id=tool_step_id,
             tool_name="web_research",
             tool_source="mcp_remote",
-            input_digest=request.message[:120],
+            input_digest=effective_message[:120],
         )
 
         conversation_context = await self._build_conversation_context(request=request)
@@ -286,7 +297,7 @@ class ChatOrchestrator:
             thread_id=request.thread_id,
             run_id=request.run_id,
             trace_id=request.trace_id,
-            message=request.message,
+            message=effective_message,
             conversation_context=conversation_context,
             mcp_servers=request.mcp_servers,
         )

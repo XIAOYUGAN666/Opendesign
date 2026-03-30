@@ -74,7 +74,7 @@ export function connectAgentWs(
         if (typeof (data as { seq?: unknown }).seq === 'number') {
           latestSeq = Math.max(latestSeq, Number((data as { seq: number }).seq));
         }
-        if (data.type === 'resume_ack' && typeof data.to_seq === 'number') {
+        if (data.type === 'resume_ack' && 'to_seq' in data && typeof data.to_seq === 'number') {
           latestSeq = Math.max(latestSeq, data.to_seq);
         }
         onEvent(data);
