@@ -96,16 +96,16 @@
 
 ### Tests for User Story 3
 
-- [ ] T034 [P] [US3] 在 backend/tests/contract/test_chat_message_edit_contract.py 编写消息编辑接口合同测试
-- [ ] T035 [P] [US3] 在 backend/tests/integration/test_us3_edit_and_rerun_mock.py 编写编辑重算集成测试
+- [X] T034 [P] [US3] 在 backend/tests/contract/test_chat_message_edit_contract.py 编写消息编辑接口合同测试
+- [X] T035 [P] [US3] 在 backend/tests/integration/test_us3_edit_and_rerun_mock.py 编写编辑重算集成测试
 
 ### Implementation for User Story 3
 
-- [ ] T036 [P] [US3] 在 backend/app/api/chat.py 新增消息编辑接口与参数校验
-- [ ] T037 [US3] 在 backend/app/state/run_state_store.py 实现 Message 版本化与 edited_from 关系持久化
-- [ ] T038 [P] [US3] 在 backend/app/runtime/orchestrator.py 实现从编辑点后的步骤重算逻辑
-- [ ] T039 [P] [US3] 在 src/features/chat/components/MessageEditor.tsx 实现历史消息编辑入口
-- [ ] T040 [US3] 在 src/features/chat/services/runtimeClient.ts 对接编辑后重算 API 与状态刷新
+- [X] T036 [P] [US3] 在 backend/app/api/chat.py 新增消息编辑接口与参数校验
+- [X] T037 [US3] 在 backend/app/state/run_state_store.py 实现 Message 版本化与 edited_from 关系持久化
+- [X] T038 [P] [US3] 在 backend/app/runtime/orchestrator.py 实现从编辑点后的步骤重算逻辑
+- [X] T039 [P] [US3] 在 src/features/chat/components/MessageEditor.tsx 实现历史消息编辑入口
+- [X] T040 [US3] 在 src/features/chat/services/runtimeClient.ts 对接编辑后重算 API 与状态刷新
 
 **Checkpoint**: US3 独立可用，满足“编辑即重算”核心需求。
 
@@ -119,16 +119,16 @@
 
 ### Tests for User Story 4
 
-- [ ] T041 [P] [US4] 在 backend/tests/contract/test_ws_event_stream_contract.py 编写 WebSocket 事件合同测试
-- [ ] T042 [P] [US4] 在 src/test/us4-tool-visualization-timeline.test.tsx 编写工具可视化时间线渲染测试
+- [X] T041 [P] [US4] 在 backend/tests/contract/test_ws_event_stream_contract.py 编写 WebSocket 事件合同测试
+- [X] T042 [P] [US4] 在 src/test/us4-tool-visualization-timeline.test.tsx 编写工具可视化时间线渲染测试
 
 ### Implementation for User Story 4
 
-- [ ] T043 [P] [US4] 在 backend/app/api/websocket.py 实现 /ws/v1/chat/threads/{thread_id} 订阅入口
-- [ ] T044 [US4] 在 backend/app/runtime/event_stream.py 实现 step.progress/tool_call.* 事件序列化与推送
-- [ ] T045 [P] [US4] 在 src/features/chat/services/wsClient.ts 实现事件订阅、重连与顺序消费
-- [ ] T046 [P] [US4] 在 src/features/chat/components/RunTimeline.tsx 实现步骤与工具调用可视化组件
-- [ ] T047 [US4] 在 src/features/chat/components/RunTimeline.tsx 增加输入摘要/输出摘要/耗时展示
+- [X] T043 [P] [US4] 在 backend/app/api/websocket.py 实现 /ws/v1/chat/threads/{thread_id} 订阅入口
+- [X] T044 [US4] 在 backend/app/runtime/event_stream.py 实现 step.progress/tool_call.* 事件序列化与推送
+- [X] T045 [P] [US4] 在 src/features/chat/services/wsClient.ts 实现事件订阅、重连与顺序消费
+- [X] T046 [P] [US4] 在 src/features/chat/components/RunTimeline.tsx 实现步骤与工具调用可视化组件
+- [X] T047 [US4] 在 src/features/chat/components/RunTimeline.tsx 增加输入摘要/输出摘要/耗时展示
 
 **Checkpoint**: US4 独立可演示任务执行可视化过程。
 

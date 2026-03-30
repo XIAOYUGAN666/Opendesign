@@ -28,6 +28,18 @@ function createMockClient(): RuntimeClient {
     async getRunStatus(): Promise<RunStatusPayload> {
       throw new Error("getRunStatus should not be called directly in this test");
     },
+    async listMessages() {
+      return {
+        thread_id: 'th-us2-mock',
+        items: [],
+      };
+    },
+    async editMessage() {
+      throw new Error('editMessage should not be called in this test');
+    },
+    async editAndRerun() {
+      throw new Error('editAndRerun should not be called in this test');
+    },
     async submitTurn(threadId: string, message: string): Promise<RunStatusPayload> {
       void threadId;
       history.push(message);

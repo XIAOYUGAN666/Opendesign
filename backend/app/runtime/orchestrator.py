@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+import time
 from dataclasses import dataclass
 from typing import Any, AsyncIterator
 from datetime import datetime, timezone
@@ -188,11 +189,13 @@ class ChatRunRequest:
     user_id: str
     message: str
     mcp_servers: dict[str, dict[str, Any]]
+    skip_append_user_message: bool = False
+    context_until_message_id: str | None = None
 
 
 class ChatOrchestrator:
-    async def _build_conversation_context(self, *, thread_id: str, latest_user_message: str) -> str:
-        await RUN_STATE_STORE.append_thread_message(
+    async def _append_user_message(self, *, thread_id: str, latest_user_message: str) -> MessageRecord:
+        return await RUN_STATE_STORE.append_thread_message(
             MessageRecord(
                 message_id=f"msg_user_{thread_id}_{datetime.now(timezone.utc).timestamp()}",
                 thread_id=thread_id,
@@ -200,7 +203,19 @@ class ChatOrchestrator:
                 content=latest_user_message,
             )
         )
-        return await RUN_STATE_STORE.build_thread_context(thread_id=thread_id, max_messages=10)
+
+    async def _build_conversation_context(self, *, request: ChatRunRequest) -> str:
+        if request.skip_append_user_message:
+            if request.context_until_message_id:
+                return await RUN_STATE_STORE.build_thread_context_until_message(
+                    thread_id=request.thread_id,
+                    until_message_id=request.context_until_message_id,
+                    max_messages=10,
+                )
+            return await RUN_STATE_STORE.build_thread_context(thread_id=request.thread_id, max_messages=10)
+
+        await self._append_user_message(thread_id=request.thread_id, latest_user_message=request.message)
+        return await RUN_STATE_STORE.build_thread_context(thread_id=request.thread_id, max_messages=10)
 
     async def run(self, request: ChatRunRequest) -> dict[str, Any]:
         await RUN_STATE_STORE.upsert_run(
@@ -219,9 +234,10 @@ class ChatOrchestrator:
             payload={"user_id": request.user_id},
         )
 
+        planning_step_id = f"step_{request.run_id}_1"
         await RUN_STATE_STORE.append_step(
             StepRecord(
-                step_id=f"step_{request.run_id}_1",
+                step_id=planning_step_id,
                 run_id=request.run_id,
                 seq=1,
                 step_type="planning",
@@ -229,38 +245,43 @@ class ChatOrchestrator:
                 summary="完成问题规划",
             )
         )
-        EVENT_STREAM.publish(
-            event_type="step.progress",
+        EVENT_STREAM.publish_step_progress(
             thread_id=request.thread_id,
             run_id=request.run_id,
             trace_id=request.trace_id,
-            payload={"seq": 1, "step_type": "planning", "status": "succeeded"},
+            step_id=planning_step_id,
+            step_type="planning",
+            status="succeeded",
+            input_summary=request.message[:120],
         )
 
+        tool_step_id = f"step_{request.run_id}_2"
+        tool_call_id = f"tc_{request.run_id}_1"
         await RUN_STATE_STORE.append_tool_call(
             ToolCallRecord(
-                tool_call_id=f"tc_{request.run_id}_1",
+                tool_call_id=tool_call_id,
                 run_id=request.run_id,
-                step_id=f"step_{request.run_id}_2",
+                step_id=tool_step_id,
                 tool_name="web_research",
                 tool_source="mcp_remote",
                 status="initiated",
                 input_digest=request.message[:120],
             )
         )
-        EVENT_STREAM.publish(
-            event_type="tool_call.started",
+        EVENT_STREAM.publish_tool_call_started(
             thread_id=request.thread_id,
             run_id=request.run_id,
             trace_id=request.trace_id,
-            payload={"tool_name": "web_research"},
+            tool_call_id=tool_call_id,
+            step_id=tool_step_id,
+            tool_name="web_research",
+            tool_source="mcp_remote",
+            input_digest=request.message[:120],
         )
 
-        conversation_context = await self._build_conversation_context(
-            thread_id=request.thread_id,
-            latest_user_message=request.message,
-        )
+        conversation_context = await self._build_conversation_context(request=request)
 
+        started = time.perf_counter()
         result = await GRAPH_RUNTIME.execute(
             thread_id=request.thread_id,
             run_id=request.run_id,
@@ -269,10 +290,11 @@ class ChatOrchestrator:
             conversation_context=conversation_context,
             mcp_servers=request.mcp_servers,
         )
+        duration_ms = int((time.perf_counter() - started) * 1000)
 
         await RUN_STATE_STORE.append_step(
             StepRecord(
-                step_id=f"step_{request.run_id}_2",
+                step_id=tool_step_id,
                 run_id=request.run_id,
                 seq=2,
                 step_type="tool_call",
@@ -280,9 +302,10 @@ class ChatOrchestrator:
                 summary="完成 web_research 调用",
             )
         )
+        synthesis_step_id = f"step_{request.run_id}_3"
         await RUN_STATE_STORE.append_step(
             StepRecord(
-                step_id=f"step_{request.run_id}_3",
+                step_id=synthesis_step_id,
                 run_id=request.run_id,
                 seq=3,
                 step_type="synthesis",
@@ -290,12 +313,27 @@ class ChatOrchestrator:
                 summary="完成答案合成",
             )
         )
-        EVENT_STREAM.publish(
-            event_type="tool_call.completed",
+        output_digest = ""
+        if isinstance(result.tool_result, dict):
+            items = result.tool_result.get("items")
+            if isinstance(items, list):
+                output_digest = f"found {len(items)} references"
+        EVENT_STREAM.publish_tool_call_completed(
             thread_id=request.thread_id,
             run_id=request.run_id,
             trace_id=request.trace_id,
-            payload={"tool_name": "web_research", "status": "success"},
+            tool_call_id=tool_call_id,
+            duration_ms=duration_ms,
+            output_digest=output_digest or "completed",
+        )
+        EVENT_STREAM.publish_step_progress(
+            thread_id=request.thread_id,
+            run_id=request.run_id,
+            trace_id=request.trace_id,
+            step_id=synthesis_step_id,
+            step_type="synthesis",
+            status="succeeded",
+            output_summary=result.final_answer[:160],
         )
 
         for citation in result.citations:

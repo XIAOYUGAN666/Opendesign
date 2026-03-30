@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.db import engine, Base
 from app.api.agent import router as agent_router
 from app.api.chat import router as chat_router
+from app.api.websocket import router as chat_ws_router
 
 
 @asynccontextmanager
@@ -35,6 +36,7 @@ app.add_middleware(
 # 注册 Agent 路由（当前生产链路以 Agent Runtime 为主）
 app.include_router(agent_router, prefix="/api")
 app.include_router(chat_router, prefix="/api")
+app.include_router(chat_ws_router)
 
 @app.get("/health")
 async def health():

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 
+import MessageEditor from "./MessageEditor";
 import { runtimeClient, RuntimeClient } from "../services/runtimeClient";
 import { useConversationStore } from "../store/conversationStore";
 
@@ -12,6 +13,7 @@ export default function ConversationView({ threadId, client }: ConversationViewP
   const runtime = useMemo(() => client ?? runtimeClient, [client]);
   const [draft, setDraft] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
 
   const messages = useConversationStore((state) => state.threads[threadId]?.messages ?? []);
   const ensureThread = useConversationStore((state) => state.ensureThread);
@@ -55,12 +57,60 @@ export default function ConversationView({ threadId, client }: ConversationViewP
     }
   }
 
+  async function onEditMessage(messageId: string, nextContent: string): Promise<void> {
+    if (!nextContent.trim()) {
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const status = await runtime.editAndRerun(threadId, messageId, nextContent);
+      addUserMessage(threadId, nextContent, status.run_id);
+      upsertRun(threadId, {
+        run_id: status.run_id,
+        status: status.status,
+        current_step_seq: status.current_step_seq,
+        retry_count: status.retry_count,
+        trace_id: status.trace_id,
+        final_answer: status.final_answer,
+      });
+
+      if (status.final_answer && status.final_answer.trim()) {
+        addAssistantMessage(threadId, status.final_answer, status.run_id);
+      }
+      setEditingMessageId(null);
+    } catch (error) {
+      const messageText = error instanceof Error ? error.message : "编辑重算失败";
+      addAssistantMessage(threadId, `编辑重算失败: ${messageText}`);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   return (
     <section data-testid="conversation-view">
       <ul data-testid="conversation-message-list">
         {messages.map((item) => (
           <li key={item.message_id} data-testid="conversation-message-item">
             <strong>{item.role}</strong>: {item.content}
+            {item.role === "user" ? (
+              <button
+                type="button"
+                data-testid={`conversation-edit-${item.message_id}`}
+                disabled={submitting}
+                onClick={() => setEditingMessageId(item.message_id)}
+              >
+                编辑
+              </button>
+            ) : null}
+            {editingMessageId === item.message_id ? (
+              <MessageEditor
+                initialContent={item.content}
+                disabled={submitting}
+                onCancel={() => setEditingMessageId(null)}
+                onSubmit={(next) => onEditMessage(item.message_id, next)}
+              />
+            ) : null}
           </li>
         ))}
       </ul>
