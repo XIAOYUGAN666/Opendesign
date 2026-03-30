@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-03-29
+Last Updated: 2026-03-30
 Review Due: 2026-04-15
 Scope: cross-cutting
 
@@ -18,7 +18,8 @@ Scope: cross-cutting
 
 1. 后端可启动并健康检查通过
 2. 前端可访问并连通后端
-3. `gpt-5-nano` 可完成一次任务执行
+3. Agent Runtime 可完成一次任务执行
+4. chat v1 可完成一次会话创建 + 多轮运行查询
 
 ## 3. 一次性安装
 
@@ -57,6 +58,7 @@ AGENT_ALLOWED_CLIENT=web-console
 OPENAI_TIMEOUT_SECONDS=60
 OPENAI_COMPLEX_TIMEOUT_SECONDS=90
 OPENAI_GPT5_MIN_TIMEOUT_SECONDS=60
+CHAT_RUN_INLINE=1
 ```
 
 ## 5. 启动后端
@@ -91,7 +93,34 @@ npm run dev
 4. 模型输入：`openai:gpt-5-nano`。
 5. 点击执行，确认拿到 `completed`。
 
-## 8. 进阶验证（API 方式）
+## 8. 验证 chat v1（US1/US2）
+
+```powershell
+$headers = @{
+    Authorization = 'Bearer dev-local-key'
+    'X-Tenant-Id' = 'opendesign-prod'
+    'X-Client-Id' = 'web-console'
+    'X-User-Id' = 'demo-user'
+    'X-Role' = 'user'
+}
+
+$session = Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:8000/api/v1/chat/sessions' -Headers $headers -ContentType 'application/json' -Body (@{ title = 'quickstart' } | ConvertTo-Json)
+
+$run1 = Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8000/api/v1/chat/sessions/$($session.thread_id)/runs" -Headers $headers -ContentType 'application/json' -Body (@{ message = '第一轮：给出结构设计建议'; idempotency_key = 'idem-quickstart-1' } | ConvertTo-Json)
+
+$run2 = Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8000/api/v1/chat/sessions/$($session.thread_id)/runs" -Headers $headers -ContentType 'application/json' -Body (@{ message = '第二轮：结合上一轮补充荷载校核'; idempotency_key = 'idem-quickstart-2' } | ConvertTo-Json)
+
+Invoke-RestMethod -Method Get -Uri "http://127.0.0.1:8000/api/v1/chat/sessions/$($session.thread_id)/runs/$($run2.run_id)" -Headers $headers
+```
+
+验证点：
+
+- 返回 `status=completed`
+- `final_answer` 存在
+- `citations` 非空
+- 第二轮回答应体现第一轮上下文痕迹
+
+## 9. 进阶验证（Agent API 方式）
 
 ```powershell
 $headers = @{
@@ -111,7 +140,7 @@ $execute
 Invoke-RestMethod -Method Get -Uri "http://127.0.0.1:8000/api/agent/$($execute.task_id)/status" -Headers $headers
 ```
 
-## 9. 相关文档
+## 10. 相关文档
 
 - 故障排查：`../runbooks/local-runtime-troubleshooting.md`
 - Provider 故障：`../runbooks/incident-provider-unavailable.md`

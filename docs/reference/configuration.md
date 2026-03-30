@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-03-29
+Last Updated: 2026-03-30
 Review Due: 2026-04-15
 Scope: cross-cutting
 
@@ -21,6 +21,12 @@ Scope: cross-cutting
 - `DEFAULT_MODEL`：默认模型标识
 - `MODEL_AUTO_FALLBACK`：生产要求关闭自动回退
 
+### Chat Runtime（Spec 005）
+
+- `CHAT_RUN_INLINE`：chat v1 运行是否内联执行（`1` 内联，`0` 异步任务）
+- `MCP_SERVERS_JSON`：MCP 服务配置，chat v1 的 `web_research` 需在此声明
+- `EVENT_STREAM_WINDOW_SIZE`：chat 事件窗口大小（默认 300）
+
 ### 超时相关
 
 - `OPENAI_TIMEOUT_SECONDS`
@@ -33,18 +39,31 @@ Scope: cross-cutting
 - `SESSION_RETENTION_HOT_DAYS`：热数据保留天数（默认 180）
 - `SESSION_RETENTION_DELETE_DAYS`：删除阈值天数（默认 365）
 
+### 状态与检查点持久化
+
+- `RUN_STATE_BACKEND`：`memory` 或 `sqlite`
+- `RUN_STATE_SQLITE_PATH`：运行态 sqlite 路径
+- `CHECKPOINTER_BACKEND`：LangGraph checkpointer 后端（`memory` 或 `sqlite`）
+- `CHECKPOINTER_SQLITE_PATH`：checkpointer sqlite 路径
+- `THREAD_CHECKPOINT_BACKEND`：thread 维度 checkpoint 仓储后端
+- `THREAD_CHECKPOINT_SQLITE_PATH`：thread checkpoint sqlite 路径
+- `AUDIT_BACKEND`：审计存储后端（`memory` 或 `sqlite`）
+- `AUDIT_SQLITE_PATH`：审计 sqlite 路径
+
 ### 附件策略
 
 - `ATTACHMENT_DYNAMIC_CLIP_ENABLED`
 - `ATTACHMENT_SCAN_REQUIRED`
-- `ATTACHMENT_SIZE_LIMIT_MB`
-- `ATTACHMENT_TOTAL_SIZE_LIMIT_MB`
+- `ATTACHMENT_CLIP_MAX_INPUT_CHARS`
+- `ATTACHMENT_CLIP_MAX_FILE_BYTES`
 
 ## 2. 前端关键配置（VITE_）
 
 - `VITE_AGENT_API_KEY`
 - `VITE_AGENT_TENANT_ID`
 - `VITE_AGENT_CLIENT_ID`
+
+说明：chat v1 当前由同一后端鉴权头策略复用，前端若直接调用 `/api/v1/chat/*` 仍需保证对应请求头可用。
 
 用于本地开发时覆盖默认请求头。
 

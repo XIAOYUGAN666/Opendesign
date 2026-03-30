@@ -1,8 +1,10 @@
-# 后端架构（Agent-only）
+# 后端架构（Agent + Chat Runtime v1）
 
 ## 1. 目标与范围
 
-当前后端仅保留 Agent Runtime 生产主链路，聚焦以下能力：
+当前后端包含两条运行时路径：
+
+1. Agent Runtime（既有生产链路）
 
 - 任务执行：`POST /api/agent/execute`
 - 状态查询：`GET /api/agent/{task_id}/status`
@@ -12,9 +14,15 @@
 - 配置版本化与回滚审计：`/api/agent/config/*`
 - 事件流订阅：`WS /api/agent/ws/agent/{task_id}`
 
-legacy chat 会话能力（`/api/sessions`、`/ws/chat/*`）已下线，不再属于运行时路径。
+2. Chat Runtime v1（Spec 005 US1/US2）
 
-## 2. 主链路时序
+- 创建会话：`POST /api/v1/chat/sessions`
+- 发起运行：`POST /api/v1/chat/sessions/{thread_id}/runs`
+- 查询运行：`GET /api/v1/chat/sessions/{thread_id}/runs/{run_id}`
+
+说明：legacy chat 会话能力（`/api/sessions`、`/ws/chat/*`）仍保持下线。
+
+## 2. Agent 主链路时序
 
 ```mermaid
 sequenceDiagram
@@ -47,14 +55,17 @@ sequenceDiagram
 1. API 层
 
 - [backend/app/api/agent.py](../../backend/app/api/agent.py)
+- [backend/app/api/chat.py](../../backend/app/api/chat.py)
 
 2. 编排层
 
 - [backend/app/runtime/orchestrator.py](../../backend/app/runtime/orchestrator.py)
+- [backend/app/runtime/graph_runtime.py](../../backend/app/runtime/graph_runtime.py)
 - [backend/app/runtime/planner.py](../../backend/app/runtime/planner.py)
 - [backend/app/runtime/executor.py](../../backend/app/runtime/executor.py)
 - [backend/app/runtime/error_policy.py](../../backend/app/runtime/error_policy.py)
 - [backend/app/runtime/config_service.py](../../backend/app/runtime/config_service.py)
+- [backend/app/runtime/event_stream.py](../../backend/app/runtime/event_stream.py)
 
 3. 模型路由与 Provider
 
@@ -67,6 +78,8 @@ sequenceDiagram
 
 - [backend/app/state/task_repository.py](../../backend/app/state/task_repository.py)
 - [backend/app/state/store.py](../../backend/app/state/store.py)
+- [backend/app/state/run_state_store.py](../../backend/app/state/run_state_store.py)
+- [backend/app/state/checkpointer.py](../../backend/app/state/checkpointer.py)
 - [backend/app/models/assistant_runtime.py](../../backend/app/models/assistant_runtime.py)
 - [backend/app/models/assistant_config.py](../../backend/app/models/assistant_config.py)
 
@@ -74,6 +87,12 @@ sequenceDiagram
 
 - [backend/app/security/api_key_auth.py](../../backend/app/security/api_key_auth.py)
 - [backend/app/security/scope_guard.py](../../backend/app/security/scope_guard.py)
+- [backend/app/security/role_guard.py](../../backend/app/security/role_guard.py)
+
+6. 工具网关与适配
+
+- [backend/app/tools/gateway.py](../../backend/app/tools/gateway.py)
+- [backend/app/tools/mcp_remote_adapter.py](../../backend/app/tools/mcp_remote_adapter.py)
 
 ## 4. 运行约束
 
@@ -83,12 +102,14 @@ sequenceDiagram
 - `X-Tenant-Id`
 - `X-Client-Id`
 - `X-User-Id`
+- `X-Role`（chat v1 需 `user`）
 
 2. 策略约束
 
 - 禁止自动模型回退，失败后仅允许手动重试
 - 同会话任务串行执行，并支持取消当前任务
 - WS 断线恢复通过 `last_event_seq` + `resume_ack` 续传确认
+- chat v1 当前采用“创建 run + 轮询状态”闭环，chat 专用 WS 在后续阶段实现
 
 3. 默认模型由环境变量驱动
 

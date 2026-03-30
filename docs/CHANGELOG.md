@@ -29,6 +29,7 @@
 - 项目宪法升级至 v1.8.0，新增原则 XII：每完成一次任务必须记录 `docs/CHANGELOG.md`，并先读取 `docs/DOCS_GOVERNANCE.md` 后更新受影响 docs。
 
 ### 修改
+- 按 `docs/DOCS_UPDATE_PLAYBOOK.md` 对 `005-desktop-agent-product` 已完成任务执行文档治理回补：更新 `reference`（API/配置/AI 策略/评测标准）、`architecture`（overview/backend/frontend/project-structure）、`tutorial`（local-web-agent-quickstart）与 `runbooks`（local-runtime-troubleshooting、deploy-local-production-checklist），并新增 ADR `docs/decisions/20260330-004-chat-v1-runtime-layer.md`。
 - 完成 `specs/005-desktop-agent-product/tasks.md` User Story 2（T027-T033）：新增多轮上下文后端集成测试与前端渲染测试，落地 thread 消息历史与上下文拼装、orchestrator 上下文注入策略，以及 chat 端 `conversationStore`、`ConversationView`、`runtimeClient` 多轮提交流程。
 - 完成 `specs/005-desktop-agent-product/tasks.md` User Story 1（T019-T026）：新增 `/api/v1/chat/sessions` 与 `/api/v1/chat/sessions/{thread_id}/runs` 契约与集成测试，落地最小 graph runtime（planning -> tool_call -> synthesis）、web_research 远程适配与 final.answer + citations 聚合闭环。
 - 启动 `specs/005-desktop-agent-product/tasks.md` 任务分解执行，完成 Setup 阶段文档基线固定：范围边界锁定、Docs by LangChain MCP 检索证据补录、runtime-contract v1 字段冻结、quickstart 文档治理摘要同步。

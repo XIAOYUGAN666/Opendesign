@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-03-29
+Last Updated: 2026-03-30
 Review Due: 2026-04-15
 Scope: backend
 
@@ -29,6 +29,8 @@ Scope: backend
 - 工具失败率：工具失败调用数 / 总工具调用数
 - 重连恢复时长：断线到 `resume_ack` 的耗时
 - 取消确认率：发起取消后收到 `cancel_ack` 或终态确认的比例
+- 引用完整率：含来源引用的最终回答数 / 最终回答总数
+- 多轮上下文连续率：连续追问中正确引用历史上下文的回答数 / 连续追问总数
 
 ## 4. 基线与阈值
 
@@ -39,6 +41,8 @@ Scope: backend
 - 工具失败率 <= 5%
 - 手动重试成功率 >= 90%
 - 禁止自动回退回归用例通过率 = 100%
+- 引用完整率 >= 99%
+- 多轮上下文连续率 >= 98%
 
 若任一核心指标劣于当前基线，默认不直接放量。
 
@@ -47,6 +51,10 @@ Scope: backend
 1. 变更前后必须对比（Before vs After）。
 2. 保留失败样例 Top 3 与根因分析。
 3. 评测报告必须关联对应 PR。
+4. US1/US2 变更至少覆盖：
+	- `test_us1_answer_with_citations_mock.py`
+	- `test_us2_multi_turn_context_mock.py`
+	- `us2-multi-turn-context.test.tsx`
 
 ## 6. 上线决策
 

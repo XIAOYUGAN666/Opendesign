@@ -7,6 +7,7 @@
 - `20260321-001-tech-stack.md`
 - `20260327-002-runtime-architecture.md`
 - `20260328-003-model-and-tool-strategy.md`
+- `20260330-004-chat-v1-runtime-layer.md`
 
 新增 ADR 建议：
 

@@ -1,8 +1,10 @@
 # Runbook: 本地运行链路排障
 
 Owner: OpenDesign Team
-Last Updated: 2026-03-29
-Applies To: cross-cutting
+Status: Active
+Last Updated: 2026-03-30
+Review Due: 2026-04-15
+Scope: cross-cutting
 
 ## 1. 触发条件
 
@@ -12,6 +14,7 @@ Applies To: cross-cutting
 
 - 前后端无法连通
 - Agent 任务无法正常完成
+- chat v1 会话/运行无法完成或上下文不连续
 
 ## 3. 快速诊断
 
@@ -47,6 +50,25 @@ Set-Location backend
 - `AGENT_API_SCOPES` 是否包含 `agent:admin`
 - 请求头是否包含 `X-User-Id`
 
+### 4.2.1 chat v1 返回 403（仅 user 可访问）
+
+原因：`/api/v1/chat/*` 需要 `X-Role: user`。
+
+处理：
+
+1. 请求头增加 `X-Role: user`。
+2. 确认 `X-User-Id` 与会话 owner 一致。
+
+### 4.2.2 chat v1 返回 THREAD_NOT_FOUND / RUN_NOT_FOUND
+
+原因：会话或运行标识不存在，或跨用户访问。
+
+处理：
+
+1. 先调用 `POST /api/v1/chat/sessions` 创建会话。
+2. 使用同一 `thread_id` 创建 run 并查询状态。
+3. 检查是否使用了不同 `X-User-Id` 查询同一 thread。
+
 ### 4.3 `gpt-5-nano` 偶发超时或 `PROVIDER_UNAVAILABLE`
 
 原因：超时阈值过低或上游可用性波动。
@@ -75,6 +97,17 @@ Get-NetTCPConnection -LocalPort 1420 -State Listen
 1. 在浏览器网络面板确认 WS URL 含 `last_event_seq`。
 2. 检查事件流是否收到 `resume_ack`。
 3. 若恢复失败，使用“恢复订阅”按钮并刷新任务状态。
+
+### 4.7 多轮上下文不连续（US2）
+
+原因：thread 历史消息未正确拼装，或调用了错误 thread。
+
+处理：
+
+1. 确认多轮请求使用同一个 `thread_id`。
+2. 先执行第一轮，再执行第二轮，不要混用不同会话。
+3. 用 `GET /api/v1/chat/sessions/{thread_id}/runs/{run_id}` 检查 `final_answer` 是否含历史上下文痕迹。
+4. 若本地测试失败，优先运行 `backend/tests/integration/test_us2_multi_turn_context_mock.py`。
 
 ### 4.6 取消任务无响应
 

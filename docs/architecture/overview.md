@@ -5,59 +5,53 @@
 ```
 浏览器（Web UI）
   └─ React + Vite
-      ├─ HTTP: /api/agent/*
-      └─ WS:   /ws/agent/*
-               │
-               ▼
+      ├─ Agent 控制台: /api/agent/* + /ws/agent/*
+      └─ Chat 模块:    /api/v1/chat/*
+                      │
+                      ▼
 本地 FastAPI（Python）
-  └─ Agent Runtime
-      ├─ Agent API (execute/status/retry/cancel/history/config/ws)
-      ├─ Orchestrator + Planner + Executor
-      ├─ Error Policy + Queue Scheduler + Config Service
-      ├─ Model Router (OpenAI/Anthropic/Gemini)
-      └─ Task/State Store (SQLite + memory)
+  ├─ Agent Runtime（既有主链路）
+  │   ├─ execute/status/retry/cancel/history/config/ws
+  │   └─ TaskRepository + state.store
+  └─ Chat Runtime v1（Spec 005 US1/US2）
+      ├─ sessions/runs/status
+      ├─ GraphRuntime(planning -> tool_call -> synthesis)
+      └─ run_state_store + event_stream + citations
 ```
 
 ## 主要通信
 
-1. 任务执行
+1. Agent Runtime
 
 - `POST /api/agent/execute`
-
-2. 任务状态
-
 - `GET /api/agent/{task_id}/status`
-
-3. 重试
-
 - `POST /api/agent/{task_id}/retry`
-
-4. 取消
-
 - `POST /api/agent/{task_id}/cancel`
+- `WS /api/agent/ws/agent/{task_id}`
 
-5. 配置版本化
+2. Chat Runtime v1
 
-- `POST /api/agent/config/versions`
-- `GET /api/agent/config/active`
-- `POST /api/agent/config/{version_id}/rollback`
-- `GET /api/agent/config/audit`
-
-6. 事件流
-
-- `WS /api/agent/ws/agent/{task_id}`（前端通过 `/ws/agent/{task_id}` 代理接入）
+- `POST /api/v1/chat/sessions`
+- `POST /api/v1/chat/sessions/{thread_id}/runs`
+- `GET /api/v1/chat/sessions/{thread_id}/runs/{run_id}`
 
 ## 当前边界
 
 1. 已保留
 
-- Agent Runtime 生产主链路
-- 无自动回退策略（失败后仅手动重试）
-- 同会话串行队列与可取消当前任务
+- Agent Runtime 生产主链路（execute/status/retry/ws）
+- 无自动模型回退策略（失败后显式重试）
+- 会话串行与可取消任务控制
 
-2. 已下线
+2. 新增（Spec 005 已完成）
 
-- legacy chat 会话链路（`/api/sessions`、`/ws/chat/*`）
+- chat v1 最小闭环（会话创建、运行创建、结果轮询）
+- 多轮上下文注入（thread 历史消息拼装）
+- final answer + citations 聚合返回
+
+3. 仍未恢复
+
+- 旧 legacy chat 路径（`/api/sessions`、`/ws/chat/*`）
 
 ## 架构文档导航
 

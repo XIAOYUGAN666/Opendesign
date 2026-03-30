@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-03-29
+Last Updated: 2026-03-30
 Review Due: 2026-04-15
 Scope: backend
 
@@ -23,6 +23,11 @@ Scope: backend
 - 主模型失败后返回可执行重试提示，由用户手动触发重试。
 - 失败与重试结果必须进入日志、指标与事件流。
 
+4. chat v1 运行形态（US1/US2）
+- 以 thread 为会话主键，run 为一次执行实例。
+- 执行最小图：`planning -> tool_call(web_research) -> synthesis`。
+- 多轮追问时，读取 thread 历史消息拼装上下文，再注入执行图查询阶段。
+
 ## 3. Prompt 策略
 
 1. 版本化要求
@@ -40,8 +45,16 @@ Scope: backend
 - 对可重试错误允许有限重试（次数与间隔可配置）。
 - 重试入口必须显式触发，不允许因模型失败自动切换模型。
 
-3. 失败处理
+3. 统一入口
+- 本地与远程 MCP 工具统一经 `ToolGateway` 调度。
+- 统一返回 `tool_source`（`mcp_local` / `mcp_remote`）并透传 trace/run 上下文。
+
+4. 失败处理
 - 连续失败应触发降级或中断，并向前端回传错误事件。
+
+5. 引用来源策略（US1）
+- synthesis 阶段必须生成 `citations`。
+- 最终回答与引用来源同步返回，确保结果可追溯。
 
 ## 5. 可观测性要求
 
@@ -51,6 +64,8 @@ Scope: backend
 - 工具调用耗时、失败类型、重试次数
 - 任务级成功率、超时率
 - 取消确认率与恢复时长
+- 首事件延迟、恢复耗时均值、重试成功率
+- 多轮上下文连续性检查结果（US2）
 
 ## 6. 回滚策略
 

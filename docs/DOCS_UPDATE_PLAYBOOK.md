@@ -91,3 +91,6 @@
 - 2026-03-29 | Feature `004-build-assistant-ui` | Phase 1（T001-T008）
   - 范围：初始化依赖、测试骨架、运行配置占位、任务级验证检查点
   - 必检项：已读取 `docs/DOCS_GOVERNANCE.md`，并在任务组完成后更新 `docs/CHANGELOG.md`
+- 2026-03-30 | Feature `005-desktop-agent-product` | Backfill（T001-T033 已完成任务）
+  - 范围：回补 API/reference/architecture/tutorial/runbook 与 ADR 文档一致性
+  - 必检项：已读取 `docs/DOCS_GOVERNANCE.md`，已更新 `docs/CHANGELOG.md`，并确认故事级 git commit 留痕

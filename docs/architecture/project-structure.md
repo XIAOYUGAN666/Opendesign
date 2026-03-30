@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-03-29
+Last Updated: 2026-03-30
 Review Due: 2026-04-15
 Scope: cross-cutting
 
@@ -26,12 +26,19 @@ Opendesign/
 ├── src/                     # Web 前端
 │   ├── components/
 │   ├── features/
-│   │   └── agent/            # assistant-ui runtime、配置面板、API 适配
+│   │   ├── agent/            # assistant-ui runtime、配置面板、API 适配
+│   │   ├── chat/             # chat v1 多轮会话模块（US1/US2）
+│   │   │   ├── components/
+│   │   │   ├── services/
+│   │   │   └── store/
+│   │   └── admin/            # 管理端功能骨架
 │   ├── hooks/
 │   └── store/
 ├── backend/                 # Python 后端
 │   ├── app/
 │   │   ├── api/
+│   │   │   ├── agent.py
+│   │   │   └── chat.py
 │   │   ├── runtime/
 │   │   ├── graphs/
 │   │   ├── tools/
@@ -54,6 +61,7 @@ Opendesign/
 2. 后端 API 与状态行为变更需同步 `reference/` 文档。
 3. 生产故障处理流程沉淀在 `runbooks/`。
 4. 技术选型与关键取舍写入 `decisions/`。
+5. 功能任务完成后按 `DOCS_UPDATE_PLAYBOOK` 执行最小更新清单与 CHANGELOG 留痕。
 
 ## 4. 关联文档
 
