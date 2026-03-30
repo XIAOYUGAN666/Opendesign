@@ -161,7 +161,18 @@ class EventStream:
 
     def load_since(self, *, thread_id: str, run_id: str, last_event_seq: int) -> list[dict[str, Any]]:
         key = (thread_id, run_id)
-        return [item for item in self._events.get(key, []) if int(item.get("event_seq", 0)) > last_event_seq]
+        terminal_event_types = {"final.answer", "task.failed", "error", "cancel_ack"}
+        items = [item for item in self._events.get(key, []) if int(item.get("event_seq", 0)) > last_event_seq]
+        deduped: list[dict[str, Any]] = []
+        terminal_seen = False
+        for item in items:
+            event_type = str(item.get("event_type", ""))
+            if event_type in terminal_event_types:
+                if terminal_seen:
+                    continue
+                terminal_seen = True
+            deduped.append(item)
+        return deduped
 
     def latest_run_id_for_thread(self, *, thread_id: str) -> str | None:
         run_ids = [run for current_thread, run in self._events if current_thread == thread_id]

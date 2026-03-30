@@ -29,6 +29,9 @@
 - 项目宪法升级至 v1.8.0，新增原则 XII：每完成一次任务必须记录 `docs/CHANGELOG.md`，并先读取 `docs/DOCS_GOVERNANCE.md` 后更新受影响 docs。
 
 ### 修改
+- 完成 `specs/005-desktop-agent-product/tasks.md` User Story 9（T076-T081）：新增 admin 审计查询合同/集成测试，扩展审计索引与过滤能力（actor/target/action/result/thread/run/trace/tool/time），并交付前端 `auditClient` 与 `AuditPage`（筛选、列表、链路详情）。
+- 完成 `specs/005-desktop-agent-product/tasks.md` User Story 6（T069-T075）：新增 chat websocket 断线续传合同/集成测试，落地 `resume_ack` 恢复握手、`last_event_seq` 回放、终态去重、前端 ws 自动重连与恢复态管理，以及 `ConnectionBanner` 连接提示。
+- 完成 `specs/005-desktop-agent-product/tasks.md` User Story 5（T062-T068）：新增 chat run retry 合同/集成测试，落地重试错误分类与上限策略、`/api/v1/chat/sessions/{thread_id}/runs/{run_id}/retry` 接口、单 run 重试并发锁、前端 `RetryPanel` 与 `runtimeClient.retryRun` 对接。
 - 完成 `specs/005-desktop-agent-product/tasks.md` User Story 7 与 User Story 8（T048-T061）：新增 admin 模型配置与提示词版本 API（创建/编辑/启停/发布/回滚）、运行态 ModelConfig/PromptVersion 持久化、chat 运行时 active prompt 版本加载逻辑，以及前端 `modelConfigClient`、`ModelConfigPage`、`promptVersionClient`、`PromptVersionPage`。
 - 完成 `specs/005-desktop-agent-product/tasks.md` User Story 3 与 User Story 4（T034-T047）：新增消息编辑与重算接口、Message 版本链持久化、编辑后上下文重算、chat 线程级 WebSocket 订阅、结构化 `step.progress/tool_call.*` 事件，以及前端 `MessageEditor`、`RunTimeline`、`wsClient` 与对应合同/集成/渲染测试。
 - 按 `docs/DOCS_UPDATE_PLAYBOOK.md` 对 `005-desktop-agent-product` 已完成任务执行文档治理回补：更新 `reference`（API/配置/AI 策略/评测标准）、`architecture`（overview/backend/frontend/project-structure）、`tutorial`（local-web-agent-quickstart）与 `runbooks`（local-runtime-troubleshooting、deploy-local-production-checklist），并新增 ADR `docs/decisions/20260330-004-chat-v1-runtime-layer.md`。

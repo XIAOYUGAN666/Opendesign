@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
@@ -62,6 +62,56 @@ class PublishPromptVersionRequest(BaseModel):
 class RollbackPromptVersionRequest(BaseModel):
     target_version: int = Field(ge=1)
     reason: str = Field(default="")
+
+
+@router.get("/audits")
+async def query_audits(
+    actor_id: str | None = Query(default=None),
+    target_type: str | None = Query(default=None),
+    action: str | None = Query(default=None),
+    result: str | None = Query(default=None),
+    trace_id: str | None = Query(default=None),
+    run_id: str | None = Query(default=None),
+    thread_id: str | None = Query(default=None),
+    tool_name: str | None = Query(default=None),
+    start_at: str | None = Query(default=None),
+    end_at: str | None = Query(default=None),
+    limit: int = Query(default=100, ge=1, le=500),
+    ctx: AuthContext = Depends(require_api_key),
+    role_context: RoleContext = Depends(resolve_role_context),
+) -> dict[str, Any]:
+    _ensure_admin_role(role_context)
+    del ctx
+
+    items = AUDIT_LOGGER.query(
+        actor_id=actor_id,
+        target_type=target_type,
+        action=action,
+        result=result,
+        trace_id=trace_id,
+        run_id=run_id,
+        thread_id=thread_id,
+        tool_name=tool_name,
+        start_at=start_at,
+        end_at=end_at,
+        limit=limit,
+    )
+    return {
+        "items": items,
+        "filters": {
+            "actor_id": actor_id,
+            "target_type": target_type,
+            "action": action,
+            "result": result,
+            "trace_id": trace_id,
+            "run_id": run_id,
+            "thread_id": thread_id,
+            "tool_name": tool_name,
+            "start_at": start_at,
+            "end_at": end_at,
+            "limit": limit,
+        },
+    }
 
 
 def _ensure_admin_role(role_context: RoleContext) -> None:

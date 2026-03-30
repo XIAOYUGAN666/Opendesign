@@ -54,10 +54,29 @@ class AuditLogger:
         actor_id: str | None = None,
         target_type: str | None = None,
         trace_id: str | None = None,
+        run_id: str | None = None,
+        thread_id: str | None = None,
+        action: str | None = None,
+        result: str | None = None,
+        tool_name: str | None = None,
+        start_at: str | None = None,
+        end_at: str | None = None,
         limit: int = 100,
     ) -> list[dict[str, Any]]:
         if self._backend == "sqlite":
-            return self._query_sqlite(actor_id=actor_id, target_type=target_type, trace_id=trace_id, limit=limit)
+            return self._query_sqlite(
+                actor_id=actor_id,
+                target_type=target_type,
+                trace_id=trace_id,
+                run_id=run_id,
+                thread_id=thread_id,
+                action=action,
+                result=result,
+                tool_name=tool_name,
+                start_at=start_at,
+                end_at=end_at,
+                limit=limit,
+            )
 
         rows = list(self._events)
         if actor_id:
@@ -66,6 +85,20 @@ class AuditLogger:
             rows = [item for item in rows if item.get("target_type") == target_type]
         if trace_id:
             rows = [item for item in rows if item.get("trace_id") == trace_id]
+        if run_id:
+            rows = [item for item in rows if item.get("run_id") == run_id]
+        if thread_id:
+            rows = [item for item in rows if item.get("thread_id") == thread_id]
+        if action:
+            rows = [item for item in rows if item.get("action") == action]
+        if result:
+            rows = [item for item in rows if item.get("result") == result]
+        if tool_name:
+            rows = [item for item in rows if str(item.get("details", {}).get("tool_name", "")) == tool_name]
+        if start_at:
+            rows = [item for item in rows if str(item.get("created_at", "")) >= start_at]
+        if end_at:
+            rows = [item for item in rows if str(item.get("created_at", "")) <= end_at]
         return [dict(item) for item in rows[-max(1, limit) :]]
 
     def reset_for_tests(self) -> None:
@@ -91,6 +124,10 @@ class AuditLogger:
                 )
                 """
             )
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_audit_trace_id ON audit_logs(trace_id)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_audit_run_id ON audit_logs(run_id)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_audit_thread_id ON audit_logs(thread_id)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_audit_created_at ON audit_logs(created_at)")
             conn.commit()
 
     def _save_sqlite(self, event: dict[str, Any]) -> None:
@@ -126,6 +163,13 @@ class AuditLogger:
         actor_id: str | None,
         target_type: str | None,
         trace_id: str | None,
+        run_id: str | None,
+        thread_id: str | None,
+        action: str | None,
+        result: str | None,
+        tool_name: str | None,
+        start_at: str | None,
+        end_at: str | None,
         limit: int,
     ) -> list[dict[str, Any]]:
         self._ensure_sqlite_schema()
@@ -140,6 +184,27 @@ class AuditLogger:
         if trace_id:
             clauses.append("trace_id = ?")
             params.append(trace_id)
+        if run_id:
+            clauses.append("run_id = ?")
+            params.append(run_id)
+        if thread_id:
+            clauses.append("thread_id = ?")
+            params.append(thread_id)
+        if action:
+            clauses.append("action = ?")
+            params.append(action)
+        if result:
+            clauses.append("result = ?")
+            params.append(result)
+        if tool_name:
+            clauses.append("details_json LIKE ?")
+            params.append(f'%"tool_name": "{tool_name}"%')
+        if start_at:
+            clauses.append("created_at >= ?")
+            params.append(start_at)
+        if end_at:
+            clauses.append("created_at <= ?")
+            params.append(end_at)
 
         where_clause = ""
         if clauses:

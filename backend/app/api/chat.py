@@ -105,6 +105,7 @@ async def create_run(
             thread_id=thread_id,
             status="queued",
             trace_id=trace_id,
+            last_user_message=payload.message.strip(),
         )
     )
 
@@ -175,6 +176,8 @@ async def edit_message_and_rerun(
             thread_id=thread_id,
             status="queued",
             trace_id=trace_id,
+            last_user_message=edited_message.content.strip(),
+            last_retry_mode="rewrite_input",
         )
     )
 
@@ -220,6 +223,7 @@ async def get_run_status(
     run = await RUN_STATE_STORE.get_run(run_id=run_id)
     if run is None or run.thread_id != thread_id:
         raise HTTPException(status_code=404, detail={"code": "RUN_NOT_FOUND", "message": "运行不存在"})
+    await RUN_STATE_STORE.release_retry_lock_if_terminal(run_id=run_id)
 
     steps = await RUN_STATE_STORE.list_steps(run_id=run_id)
     citations = await RUN_STATE_STORE.list_citations(run_id=run_id)

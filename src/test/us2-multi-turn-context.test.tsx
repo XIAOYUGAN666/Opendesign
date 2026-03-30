@@ -40,6 +40,9 @@ function createMockClient(): RuntimeClient {
     async editAndRerun() {
       throw new Error('editAndRerun should not be called in this test');
     },
+    async retryRun() {
+      throw new Error('retryRun should not be called in this test');
+    },
     async submitTurn(threadId: string, message: string): Promise<RunStatusPayload> {
       void threadId;
       history.push(message);

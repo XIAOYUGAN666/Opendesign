@@ -63,6 +63,7 @@ def test_ws_event_stream_contract(monkeypatch) -> None:
     assert "timestamp" in event
     assert isinstance(event["payload"], dict)
     assert event["event_type"] in {
+        "resume_ack",
         "task.started",
         "step.progress",
         "tool_call.started",

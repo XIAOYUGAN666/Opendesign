@@ -19,8 +19,10 @@ from app.runtime.executor import EXECUTOR
 from app.runtime.graph_runtime import GRAPH_RUNTIME
 from app.runtime.planner import PLANNER
 from app.runtime.queue_scheduler import QUEUE_SCHEDULER
+from app.runtime.retry_policy import classify_retry_error
 from app.state.run_state_store import CitationRecord, MessageRecord, RUN_STATE_STORE, RunRecord, StepRecord, ToolCallRecord
 from app.state.task_repository import TASK_REPOSITORY
+from app.telemetry.audit import AUDIT_LOGGER
 from app.telemetry.metrics import METRICS
 
 
@@ -191,6 +193,8 @@ class ChatRunRequest:
     mcp_servers: dict[str, dict[str, Any]]
     skip_append_user_message: bool = False
     context_until_message_id: str | None = None
+    is_retry: bool = False
+    retry_mode: str = "same_input"
 
 
 class ChatOrchestrator:
@@ -235,6 +239,8 @@ class ChatOrchestrator:
                 thread_id=request.thread_id,
                 status="running",
                 trace_id=request.trace_id,
+                last_user_message=request.message,
+                last_retry_mode=request.retry_mode if request.is_retry else None,
             )
         )
         EVENT_STREAM.publish(
@@ -242,7 +248,12 @@ class ChatOrchestrator:
             thread_id=request.thread_id,
             run_id=request.run_id,
             trace_id=request.trace_id,
-            payload={"user_id": request.user_id, "prompt_version": prompt_version},
+            payload={
+                "user_id": request.user_id,
+                "prompt_version": prompt_version,
+                "is_retry": request.is_retry,
+                "retry_mode": request.retry_mode if request.is_retry else None,
+            },
         )
 
         planning_step_id = f"step_{request.run_id}_1"
@@ -293,14 +304,109 @@ class ChatOrchestrator:
         conversation_context = await self._build_conversation_context(request=request)
 
         started = time.perf_counter()
-        result = await GRAPH_RUNTIME.execute(
-            thread_id=request.thread_id,
-            run_id=request.run_id,
-            trace_id=request.trace_id,
-            message=effective_message,
-            conversation_context=conversation_context,
-            mcp_servers=request.mcp_servers,
-        )
+        try:
+            result = await GRAPH_RUNTIME.execute(
+                thread_id=request.thread_id,
+                run_id=request.run_id,
+                trace_id=request.trace_id,
+                message=effective_message,
+                conversation_context=conversation_context,
+                mcp_servers=request.mcp_servers,
+            )
+        except Exception as exc:
+            duration_ms = int((time.perf_counter() - started) * 1000)
+            decision = classify_retry_error(exc)
+            failed_status = "failed_retryable" if decision.retryable else "failed_terminal"
+
+            await RUN_STATE_STORE.append_step(
+                StepRecord(
+                    step_id=tool_step_id,
+                    run_id=request.run_id,
+                    seq=2,
+                    step_type="tool_call",
+                    status="failed",
+                    summary=decision.message,
+                )
+            )
+            await RUN_STATE_STORE.append_tool_call(
+                ToolCallRecord(
+                    tool_call_id=tool_call_id,
+                    run_id=request.run_id,
+                    step_id=tool_step_id,
+                    tool_name="web_research",
+                    tool_source="mcp_remote",
+                    status="failed",
+                    input_digest=effective_message[:120],
+                    output_digest=decision.message,
+                    error_code=decision.code,
+                    latency_ms=duration_ms,
+                )
+            )
+            await RUN_STATE_STORE.upsert_run(
+                RunRecord(
+                    run_id=request.run_id,
+                    thread_id=request.thread_id,
+                    status=failed_status,
+                    trace_id=request.trace_id,
+                    error_code=decision.code,
+                    last_user_message=request.message,
+                    last_retry_mode=request.retry_mode if request.is_retry else None,
+                )
+            )
+
+            EVENT_STREAM.publish_tool_call_failed(
+                thread_id=request.thread_id,
+                run_id=request.run_id,
+                trace_id=request.trace_id,
+                tool_call_id=tool_call_id,
+                error_code=decision.code,
+                message=decision.message,
+            )
+            EVENT_STREAM.publish_step_progress(
+                thread_id=request.thread_id,
+                run_id=request.run_id,
+                trace_id=request.trace_id,
+                step_id=tool_step_id,
+                step_type="tool_call",
+                status="failed",
+                output_summary=decision.message,
+            )
+            EVENT_STREAM.publish(
+                event_type="task.failed",
+                thread_id=request.thread_id,
+                run_id=request.run_id,
+                trace_id=request.trace_id,
+                payload={
+                    "code": decision.code,
+                    "message": decision.message,
+                    "retryable": decision.retryable,
+                },
+            )
+            AUDIT_LOGGER.write(
+                actor_id=request.user_id,
+                actor_role="user",
+                action="chat.run.failed",
+                target_type="chat_run",
+                target_id=request.run_id,
+                result=failed_status,
+                trace_id=request.trace_id,
+                run_id=request.run_id,
+                thread_id=request.thread_id,
+                details={
+                    "error_code": decision.code,
+                    "retryable": decision.retryable,
+                    "tool_name": "web_research",
+                },
+            )
+
+            return {
+                "run_id": request.run_id,
+                "status": failed_status,
+                "trace_id": request.trace_id,
+                "error_code": decision.code,
+                "retryable": decision.retryable,
+            }
+
         duration_ms = int((time.perf_counter() - started) * 1000)
 
         await RUN_STATE_STORE.append_step(
@@ -375,6 +481,9 @@ class ChatOrchestrator:
                 status="completed",
                 trace_id=request.trace_id,
                 final_answer=result.final_answer,
+                error_code=None,
+                last_user_message=request.message,
+                last_retry_mode=request.retry_mode if request.is_retry else None,
             )
         )
         EVENT_STREAM.publish(
@@ -383,6 +492,21 @@ class ChatOrchestrator:
             run_id=request.run_id,
             trace_id=request.trace_id,
             payload={"answer": result.final_answer, "citations": result.citations},
+        )
+        AUDIT_LOGGER.write(
+            actor_id=request.user_id,
+            actor_role="user",
+            action="chat.run.completed",
+            target_type="chat_run",
+            target_id=request.run_id,
+            result="success",
+            trace_id=request.trace_id,
+            run_id=request.run_id,
+            thread_id=request.thread_id,
+            details={
+                "tool_name": "web_research",
+                "citation_count": len(result.citations),
+            },
         )
 
         return {

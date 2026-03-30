@@ -188,16 +188,16 @@
 
 ### Tests for User Story 5
 
-- [ ] T062 [P] [US5] 在 backend/tests/contract/test_run_retry_contract.py 编写 retry 接口合同测试（含 409 冲突）
-- [ ] T063 [P] [US5] 在 backend/tests/integration/test_us5_retry_policy_mock.py 编写重试策略集成测试
+- [X] T062 [P] [US5] 在 backend/tests/contract/test_run_retry_contract.py 编写 retry 接口合同测试（含 409 冲突）
+- [X] T063 [P] [US5] 在 backend/tests/integration/test_us5_retry_policy_mock.py 编写重试策略集成测试
 
 ### Implementation for User Story 5
 
-- [ ] T064 [P] [US5] 在 backend/app/runtime/retry_policy.py 实现错误分类与重试上限策略
-- [ ] T065 [US5] 在 backend/app/api/session.py 实现 POST /api/v1/chat/sessions/{thread_id}/runs/{run_id}/retry
-- [ ] T066 [P] [US5] 在 backend/app/runtime/orchestrator.py 实现失败步骤恢复与单任务单并发重试锁
-- [ ] T067 [P] [US5] 在 src/features/chat/components/RetryPanel.tsx 实现原参数重试与改写输入重试入口
-- [ ] T068 [US5] 在 src/features/chat/services/runtimeClient.ts 对接 retry API 与冲突错误提示
+- [X] T064 [P] [US5] 在 backend/app/runtime/retry_policy.py 实现错误分类与重试上限策略
+- [X] T065 [US5] 在 backend/app/api/session.py 实现 POST /api/v1/chat/sessions/{thread_id}/runs/{run_id}/retry
+- [X] T066 [P] [US5] 在 backend/app/runtime/orchestrator.py 实现失败步骤恢复与单任务单并发重试锁
+- [X] T067 [P] [US5] 在 src/features/chat/components/RetryPanel.tsx 实现原参数重试与改写输入重试入口
+- [X] T068 [US5] 在 src/features/chat/services/runtimeClient.ts 对接 retry API 与冲突错误提示
 
 **Checkpoint**: US5 独立可用，失败恢复流程可验证。
 
@@ -211,16 +211,16 @@
 
 ### Tests for User Story 6
 
-- [ ] T069 [P] [US6] 在 backend/tests/contract/test_ws_resume_contract.py 编写断线续传合同测试
-- [ ] T070 [P] [US6] 在 backend/tests/integration/test_us6_reconnect_resume.py 编写重连恢复集成测试
+- [X] T069 [P] [US6] 在 backend/tests/contract/test_ws_resume_contract.py 编写断线续传合同测试
+- [X] T070 [P] [US6] 在 backend/tests/integration/test_us6_reconnect_resume.py 编写重连恢复集成测试
 
 ### Implementation for User Story 6
 
-- [ ] T071 [P] [US6] 在 backend/app/api/websocket.py 实现 last_event_seq 参数解析与恢复握手
-- [ ] T072 [US6] 在 backend/app/runtime/event_stream.py 实现缺失事件回放与终态去重
-- [ ] T073 [P] [US6] 在 src/features/chat/services/wsClient.ts 实现自动重连与 last_event_seq 上报
-- [ ] T074 [P] [US6] 在 src/features/chat/store/conversationStore.ts 实现恢复态与事件去重状态管理
-- [ ] T075 [US6] 在 src/features/chat/components/ConnectionBanner.tsx 实现断线/恢复提示与继续执行反馈
+- [X] T071 [P] [US6] 在 backend/app/api/websocket.py 实现 last_event_seq 参数解析与恢复握手
+- [X] T072 [US6] 在 backend/app/runtime/event_stream.py 实现缺失事件回放与终态去重
+- [X] T073 [P] [US6] 在 src/features/chat/services/wsClient.ts 实现自动重连与 last_event_seq 上报
+- [X] T074 [P] [US6] 在 src/features/chat/store/conversationStore.ts 实现恢复态与事件去重状态管理
+- [X] T075 [US6] 在 src/features/chat/components/ConnectionBanner.tsx 实现断线/恢复提示与继续执行反馈
 
 **Checkpoint**: US6 独立可用，恢复体验达标。
 
@@ -234,15 +234,15 @@
 
 ### Tests for User Story 9
 
-- [ ] T076 [P] [US9] 在 backend/tests/contract/test_admin_audit_query_contract.py 编写审计查询合同测试
-- [ ] T077 [P] [US9] 在 backend/tests/integration/test_us9_audit_trace_query.py 编写审计链路集成测试
+- [X] T076 [P] [US9] 在 backend/tests/contract/test_admin_audit_query_contract.py 编写审计查询合同测试
+- [X] T077 [P] [US9] 在 backend/tests/integration/test_us9_audit_trace_query.py 编写审计链路集成测试
 
 ### Implementation for User Story 9
 
-- [ ] T078 [P] [US9] 在 backend/app/api/admin.py 实现按会话/用户/工具/时间区间的审计查询接口
-- [ ] T079 [US9] 在 backend/app/telemetry/audit.py 增加 trace_id/run_id/thread_id 关联索引写入
-- [ ] T080 [P] [US9] 在 src/features/admin/services/auditClient.ts 对接审计检索 API
-- [ ] T081 [US9] 在 src/features/admin/pages/AuditPage.tsx 实现筛选、列表与链路详情视图
+- [X] T078 [P] [US9] 在 backend/app/api/admin.py 实现按会话/用户/工具/时间区间的审计查询接口
+- [X] T079 [US9] 在 backend/app/telemetry/audit.py 增加 trace_id/run_id/thread_id 关联索引写入
+- [X] T080 [P] [US9] 在 src/features/admin/services/auditClient.ts 对接审计检索 API
+- [X] T081 [US9] 在 src/features/admin/pages/AuditPage.tsx 实现筛选、列表与链路详情视图
 
 **Checkpoint**: US9 独立可用，异常定位链路可复现。
 

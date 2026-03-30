@@ -20,10 +20,20 @@ export type ConversationRunState = {
   final_answer: string | null;
 };
 
+export type WsConnectionState = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'error';
+
+export type ThreadWsState = {
+  connection: WsConnectionState;
+  recovered: boolean;
+  last_event_seq: number;
+  terminal_run_ids: Record<string, true>;
+};
+
 type ThreadConversation = {
   thread_id: string;
   messages: ChatMessage[];
   runs: Record<string, ConversationRunState>;
+  ws: ThreadWsState;
 };
 
 type ConversationStoreState = {
@@ -33,8 +43,21 @@ type ConversationStoreState = {
   addUserMessage: (threadId: string, content: string, runId?: string) => ChatMessage;
   addAssistantMessage: (threadId: string, content: string, runId?: string) => ChatMessage;
   upsertRun: (threadId: string, run: ConversationRunState) => void;
+  setWsConnection: (threadId: string, connection: WsConnectionState) => void;
+  setWsRecovered: (threadId: string, recovered: boolean) => void;
+  markLastEventSeq: (threadId: string, eventSeq: number) => void;
+  markTerminalRunSeen: (threadId: string, runId: string) => boolean;
   reset: () => void;
 };
+
+function buildInitialWsState(): ThreadWsState {
+  return {
+    connection: 'idle',
+    recovered: false,
+    last_event_seq: 0,
+    terminal_run_ids: {},
+  };
+}
 
 function nowIso(): string {
   return new Date().toISOString();
@@ -71,6 +94,7 @@ export const useConversationStore = create<ConversationStoreState>((set, get) =>
           thread_id: threadId,
           messages: [],
           runs: {},
+          ws: buildInitialWsState(),
         },
       },
     }));
@@ -121,6 +145,90 @@ export const useConversationStore = create<ConversationStoreState>((set, get) =>
         },
       };
     });
+  },
+
+  setWsConnection: (threadId, connection) => {
+    get().ensureThread(threadId);
+    set((state) => {
+      const thread = state.threads[threadId];
+      return {
+        threads: {
+          ...state.threads,
+          [threadId]: {
+            ...thread,
+            ws: {
+              ...thread.ws,
+              connection,
+            },
+          },
+        },
+      };
+    });
+  },
+
+  setWsRecovered: (threadId, recovered) => {
+    get().ensureThread(threadId);
+    set((state) => {
+      const thread = state.threads[threadId];
+      return {
+        threads: {
+          ...state.threads,
+          [threadId]: {
+            ...thread,
+            ws: {
+              ...thread.ws,
+              recovered,
+            },
+          },
+        },
+      };
+    });
+  },
+
+  markLastEventSeq: (threadId, eventSeq) => {
+    get().ensureThread(threadId);
+    set((state) => {
+      const thread = state.threads[threadId];
+      return {
+        threads: {
+          ...state.threads,
+          [threadId]: {
+            ...thread,
+            ws: {
+              ...thread.ws,
+              last_event_seq: Math.max(thread.ws.last_event_seq, eventSeq),
+            },
+          },
+        },
+      };
+    });
+  },
+
+  markTerminalRunSeen: (threadId, runId) => {
+    get().ensureThread(threadId);
+    const thread = get().threads[threadId];
+    if (thread.ws.terminal_run_ids[runId]) {
+      return false;
+    }
+    set((state) => {
+      const current = state.threads[threadId];
+      return {
+        threads: {
+          ...state.threads,
+          [threadId]: {
+            ...current,
+            ws: {
+              ...current.ws,
+              terminal_run_ids: {
+                ...current.ws.terminal_run_ids,
+                [runId]: true,
+              },
+            },
+          },
+        },
+      };
+    });
+    return true;
   },
 
   reset: () => {

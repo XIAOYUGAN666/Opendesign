@@ -24,6 +24,8 @@ class RunRecord(BaseModel):
     max_retry: int = 3
     final_answer: str | None = None
     error_code: str | None = None
+    last_user_message: str = ""
+    last_retry_mode: str | None = None
     created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     updated_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
@@ -103,6 +105,7 @@ class RunStateStore:
         self._tool_calls: dict[str, list[ToolCallRecord]] = {}
         self._citations: dict[str, list[CitationRecord]] = {}
         self._messages: dict[str, list[MessageRecord]] = {}
+        self._retry_locks: set[str] = set()
         self._model_configs: dict[str, ModelConfigRecord] = {}
         self._prompt_versions: dict[str, list[PromptVersionRecord]] = {}
 
@@ -126,6 +129,18 @@ class RunStateStore:
         merged = payload.model_copy()
         if current is not None:
             merged.created_at = current.created_at
+            if merged.retry_count == 0 and current.retry_count > 0:
+                merged.retry_count = current.retry_count
+            if merged.max_retry == 3 and current.max_retry != 3:
+                merged.max_retry = current.max_retry
+            if not merged.last_user_message and current.last_user_message:
+                merged.last_user_message = current.last_user_message
+            if merged.final_answer is None and current.final_answer is not None:
+                merged.final_answer = current.final_answer
+            if merged.error_code is None and current.error_code is not None:
+                merged.error_code = current.error_code
+            if merged.last_retry_mode is None and current.last_retry_mode is not None:
+                merged.last_retry_mode = current.last_retry_mode
         merged.updated_at = now
         self._runs[payload.run_id] = merged
         return merged.model_copy()
@@ -136,6 +151,28 @@ class RunStateStore:
 
     async def list_runs(self, *, thread_id: str) -> list[RunRecord]:
         return [item.model_copy() for item in self._runs.values() if item.thread_id == thread_id]
+
+    def acquire_retry_lock(self, *, run_id: str) -> bool:
+        if run_id in self._retry_locks:
+            return False
+        self._retry_locks.add(run_id)
+        return True
+
+    def has_retry_lock(self, *, run_id: str) -> bool:
+        return run_id in self._retry_locks
+
+    def release_retry_lock(self, *, run_id: str) -> None:
+        self._retry_locks.discard(run_id)
+
+    async def release_retry_lock_if_terminal(self, *, run_id: str) -> bool:
+        run = await self.get_run(run_id=run_id)
+        if run is None:
+            self.release_retry_lock(run_id=run_id)
+            return True
+        if run.status in {"completed", "failed_retryable", "failed_terminal", "cancelled"}:
+            self.release_retry_lock(run_id=run_id)
+            return True
+        return False
 
     async def append_step(self, payload: StepRecord) -> StepRecord:
         bucket = self._steps.setdefault(payload.run_id, [])
@@ -374,6 +411,7 @@ class RunStateStore:
         self._tool_calls.clear()
         self._citations.clear()
         self._messages.clear()
+        self._retry_locks.clear()
         self._model_configs.clear()
         self._prompt_versions.clear()
 

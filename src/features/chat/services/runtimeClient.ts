@@ -17,6 +17,15 @@ export type RunStatusPayload = {
   citations: Citation[];
 };
 
+export type RetryMode = "same_input" | "rewrite_input";
+
+export type RetryRunResponse = {
+  run_id: string;
+  status: string;
+  retry_count: number;
+  trace_id: string;
+};
+
 export type CreateSessionResponse = {
   thread_id: string;
   status: string;
@@ -59,6 +68,7 @@ export interface RuntimeClient {
   listMessages(threadId: string): Promise<ListMessagesResponse>;
   editMessage(threadId: string, messageId: string, content: string): Promise<EditMessageResponse>;
   editAndRerun(threadId: string, messageId: string, content: string): Promise<RunStatusPayload>;
+  retryRun(threadId: string, runId: string, mode: RetryMode, message?: string): Promise<RunStatusPayload>;
   submitTurn(threadId: string, message: string): Promise<RunStatusPayload>;
 }
 
@@ -104,6 +114,28 @@ class HttpRuntimeClient implements RuntimeClient {
     return this.pollUntilTerminal(threadId, edited.run_id);
   }
 
+  async retryRun(threadId: string, runId: string, mode: RetryMode, message?: string): Promise<RunStatusPayload> {
+    const idempotencyKey = `idem_retry_${Date.now()}_${Math.random().toString(16).slice(2, 10)}`;
+    const body: Record<string, string> = {
+      mode,
+      idempotency_key: idempotencyKey,
+    };
+    if (typeof message === "string" && message.trim()) {
+      body.message = message.trim();
+    }
+
+    const retried = await this.request<RetryRunResponse>(`/sessions/${threadId}/runs/${runId}/retry`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+
+    const terminal = new Set(["completed", "failed", "failed_retryable", "failed_terminal", "cancelled"]);
+    if (terminal.has(retried.status)) {
+      return this.getRunStatus(threadId, runId);
+    }
+    return this.pollUntilTerminal(threadId, runId);
+  }
+
   async submitTurn(threadId: string, message: string): Promise<RunStatusPayload> {
     const idempotencyKey = `idem_${Date.now()}_${Math.random().toString(16).slice(2, 10)}`;
     const run = await this.createRun(threadId, message, idempotencyKey);
@@ -114,7 +146,7 @@ class HttpRuntimeClient implements RuntimeClient {
   private async pollUntilTerminal(threadId: string, runId: string): Promise<RunStatusPayload> {
     let latest = await this.getRunStatus(threadId, runId);
 
-    const terminal = new Set(["completed", "failed", "failed_terminal", "cancelled"]);
+    const terminal = new Set(["completed", "failed", "failed_retryable", "failed_terminal", "cancelled"]);
     if (terminal.has(latest.status)) {
       return latest;
     }
@@ -140,7 +172,27 @@ class HttpRuntimeClient implements RuntimeClient {
     });
 
     if (!response.ok) {
-      throw new Error(`runtime request failed: ${response.status}`);
+      let message = `runtime request failed: ${response.status}`;
+      try {
+        const payload = (await response.json()) as {
+          detail?: { code?: string; message?: string } | string;
+        };
+        const detail = payload.detail;
+        if (typeof detail === "string" && detail.trim()) {
+          message = detail;
+        } else if (detail && typeof detail === "object") {
+          const code = typeof detail.code === "string" ? detail.code : "";
+          const detailMessage = typeof detail.message === "string" ? detail.message : "";
+          if (code === "RETRY_IN_PROGRESS") {
+            message = "任务正在重试中，请稍后刷新";
+          } else if (detailMessage) {
+            message = detailMessage;
+          }
+        }
+      } catch {
+        // Ignore JSON parse errors and keep fallback message.
+      }
+      throw new Error(message);
     }
     return (await response.json()) as T;
   }
