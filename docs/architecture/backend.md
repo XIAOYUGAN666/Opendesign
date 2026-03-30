@@ -14,11 +14,14 @@
 - 配置版本化与回滚审计：`/api/agent/config/*`
 - 事件流订阅：`WS /api/agent/ws/agent/{task_id}`
 
-2. Chat Runtime v1（Spec 005 US1/US2）
+2. Chat Runtime v1（Spec 005 US1-US10）
 
 - 创建会话：`POST /api/v1/chat/sessions`
 - 发起运行：`POST /api/v1/chat/sessions/{thread_id}/runs`
+- 失败重试：`POST /api/v1/chat/sessions/{thread_id}/runs/{run_id}/retry`
 - 查询运行：`GET /api/v1/chat/sessions/{thread_id}/runs/{run_id}`
+- 线程事件流：`WS /ws/v1/chat/threads/{thread_id}`
+- 管理审计检索：`GET /api/v1/admin/audits`
 
 说明：legacy chat 会话能力（`/api/sessions`、`/ws/chat/*`）仍保持下线。
 
@@ -56,6 +59,9 @@ sequenceDiagram
 
 - [backend/app/api/agent.py](../../backend/app/api/agent.py)
 - [backend/app/api/chat.py](../../backend/app/api/chat.py)
+- [backend/app/api/session.py](../../backend/app/api/session.py)
+- [backend/app/api/websocket.py](../../backend/app/api/websocket.py)
+- [backend/app/api/admin.py](../../backend/app/api/admin.py)
 
 2. 编排层
 
@@ -66,6 +72,7 @@ sequenceDiagram
 - [backend/app/runtime/error_policy.py](../../backend/app/runtime/error_policy.py)
 - [backend/app/runtime/config_service.py](../../backend/app/runtime/config_service.py)
 - [backend/app/runtime/event_stream.py](../../backend/app/runtime/event_stream.py)
+- [backend/app/runtime/retry_policy.py](../../backend/app/runtime/retry_policy.py)
 
 3. 模型路由与 Provider
 
@@ -109,7 +116,30 @@ sequenceDiagram
 - 禁止自动模型回退，失败后仅允许手动重试
 - 同会话任务串行执行，并支持取消当前任务
 - WS 断线恢复通过 `last_event_seq` + `resume_ack` 续传确认
-- chat v1 当前采用“创建 run + 轮询状态”闭环，chat 专用 WS 在后续阶段实现
+- chat v1 已支持线程级 WS 事件回放、终态去重与重连恢复
+- 管理接口强制角色校验并在越权时写入审计（`admin.access.denied`）
+
+## 6. 2026-03-30 增量更新（US5-US10 + Phase13）
+
+1. 重试闭环
+
+- chat run 在工具异常下区分 `failed_retryable` 与 `failed_terminal`。
+- 新增单 run 并发重试锁，冲突返回 `RETRY_IN_PROGRESS`。
+
+2. 断线恢复
+
+- chat WS 在连接后先返回 `resume_ack`，再补发缺失事件。
+- 事件流回放对终态事件去重，避免重复终态渲染。
+
+3. 审计检索
+
+- `/api/v1/admin/audits` 支持 actor/target/action/result/thread/run/trace/tool/time 过滤。
+- SQLite 审计表新增 trace_id/run_id/thread_id/created_at 索引。
+
+4. 权限隔离
+
+- 管理接口越权统一返回 `NON_RETRYABLE_PERMISSION`。
+- role_guard 在越权时写审计，保留 actor 与目标接口信息。
 
 3. 默认模型由环境变量驱动
 

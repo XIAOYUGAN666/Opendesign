@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
 from app.security.api_key_auth import AuthContext, require_api_key
-from app.security.role_guard import RoleContext, UserRole, resolve_role_context
+from app.security.role_guard import RoleContext, enforce_admin_management_access, resolve_role_context
 from app.state.run_state_store import ModelConfigRecord, PromptVersionRecord, RUN_STATE_STORE
 from app.telemetry.audit import AUDIT_LOGGER
 
@@ -115,8 +115,7 @@ async def query_audits(
 
 
 def _ensure_admin_role(role_context: RoleContext) -> None:
-    if role_context.role != UserRole.admin:
-        raise HTTPException(status_code=403, detail={"code": "FORBIDDEN_SCOPE", "message": "仅 admin 角色可访问"})
+    enforce_admin_management_access(context=role_context, target_id="/api/v1/admin")
 
 
 def _audit_model_config(*, actor_id: str, action: str, target_id: str, details: dict[str, Any]) -> None:

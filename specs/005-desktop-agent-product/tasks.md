@@ -256,15 +256,15 @@
 
 ### Tests for User Story 10
 
-- [ ] T082 [P] [US10] 在 backend/tests/integration/test_us10_role_access_control.py 编写 user/admin 越权拦截测试
-- [ ] T083 [P] [US10] 在 src/test/us10-admin-entry-hidden.test.tsx 编写普通用户端入口隐藏测试
+- [X] T082 [P] [US10] 在 backend/tests/integration/test_us10_role_access_control.py 编写 user/admin 越权拦截测试
+- [X] T083 [P] [US10] 在 src/test/us10-admin-entry-hidden.test.tsx 编写普通用户端入口隐藏测试
 
 ### Implementation for User Story 10
 
-- [ ] T084 [P] [US10] 在 src/main.tsx 实现基于角色的路由守卫与管理端入口隔离
-- [ ] T085 [US10] 在 src/features/chat/components/AppNav.tsx 移除普通用户可见的实验/治理入口
-- [ ] T086 [P] [US10] 在 backend/app/security/role_guard.py 增加管理接口强制角色校验与审计记录
-- [ ] T087 [US10] 在 backend/app/api/admin.py 统一返回越权错误码 NON_RETRYABLE_PERMISSION
+- [X] T084 [P] [US10] 在 src/main.tsx 实现基于角色的路由守卫与管理端入口隔离
+- [X] T085 [US10] 在 src/features/chat/components/AppNav.tsx 移除普通用户可见的实验/治理入口
+- [X] T086 [P] [US10] 在 backend/app/security/role_guard.py 增加管理接口强制角色校验与审计记录
+- [X] T087 [US10] 在 backend/app/api/admin.py 统一返回越权错误码 NON_RETRYABLE_PERMISSION
 
 **Checkpoint**: US10 独立可用，角色隔离风险收敛。
 
@@ -274,15 +274,15 @@
 
 **Purpose**: 跨故事收口、真实 E2E 验证、文档治理闭环。
 
-- [ ] T088 [P] 在 backend/tests/e2e/test_full_chain_real_tools.py 执行真实工具链路端到端测试并固化用例
-- [ ] T089 [P] 在 backend/tests/performance/test_stream_first_event_latency.py 增加首事件延迟与恢复耗时性能测试
-- [ ] T090 在 docs/architecture/backend.md 同步运行时、网关、工具层改造说明
-- [ ] T091 在 docs/architecture/frontend-web.md 同步用户端与管理端页面拆分说明
-- [ ] T092 在 docs/architecture/frontend-tauri.md 补充 Phase 4 桌面壳收口前置条件与边界
-- [ ] T093 在 specs/005-desktop-agent-product/quickstart.md 更新最新执行步骤与验收门槛
-- [ ] T094 在 docs/CHANGELOG.md 记录 005 特性任务分解与阶段收口结果
-- [ ] T095 在 docs/runbooks/local-runtime-troubleshooting.md 追加重试冲突、断线恢复与工具降级排障条目
-- [ ] T096 在 docs/runbooks/deploy-local-production-checklist.md 追加 MVP 发布前 DoD 与回滚检查项
+- [X] T088 [P] 在 backend/tests/e2e/test_full_chain_real_tools.py 执行真实工具链路端到端测试并固化用例
+- [X] T089 [P] 在 backend/tests/performance/test_stream_first_event_latency.py 增加首事件延迟与恢复耗时性能测试
+- [X] T090 在 docs/architecture/backend.md 同步运行时、网关、工具层改造说明
+- [X] T091 在 docs/architecture/frontend-web.md 同步用户端与管理端页面拆分说明
+- [X] T092 在 docs/architecture/frontend-tauri.md 补充 Phase 4 桌面壳收口前置条件与边界
+- [X] T093 在 specs/005-desktop-agent-product/quickstart.md 更新最新执行步骤与验收门槛
+- [X] T094 在 docs/CHANGELOG.md 记录 005 特性任务分解与阶段收口结果
+- [X] T095 在 docs/runbooks/local-runtime-troubleshooting.md 追加重试冲突、断线恢复与工具降级排障条目
+- [X] T096 在 docs/runbooks/deploy-local-production-checklist.md 追加 MVP 发布前 DoD 与回滚检查项
 
 ---
 

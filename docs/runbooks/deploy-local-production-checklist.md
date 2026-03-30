@@ -44,6 +44,12 @@ Scope: cross-cutting
 - [ ] `docs/CHANGELOG.md` 已记录本次发布面变更
 - [ ] `docs/architecture/`、`docs/reference/`、`docs/runbooks/` 已完成最小更新清单
 - [ ] 本次变更存在对应 git commit 且提交信息可追溯
+- [ ] US5 重试链路通过（含 `RETRY_IN_PROGRESS` 冲突语义）
+- [ ] US6 断线恢复通过（含 `resume_ack` 与终态去重）
+- [ ] US9 审计检索通过（thread/run/trace/tool/time 过滤可用）
+- [ ] US10 角色隔离通过（前端隐藏 + 后端 `NON_RETRYABLE_PERMISSION` 拦截）
+- [ ] Phase 13 性能测试通过（首事件延迟与恢复耗时在阈值内）
+- [ ] Phase 13 真实链路 E2E 已执行或明确记录跳过原因与执行窗口
 
 ## 7. 回滚步骤
 
@@ -51,6 +57,8 @@ Scope: cross-cutting
 2. 恢复上一版本配置。
 3. 关闭 chat v1 入口（如有灰度开关）并保留 Agent Runtime 主链路。
 4. 重新执行 execute 与 chat v1 最小闭环验证。
+5. 验证 user 角色不可访问 `/admin/*`，避免回滚后权限穿透。
+6. 验证审计检索可查询到本次回滚操作（action/result/trace 维度）。
 
 ## 8. 事后复盘
 

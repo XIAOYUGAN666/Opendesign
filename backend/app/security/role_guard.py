@@ -5,7 +5,8 @@ from enum import Enum
 
 from fastapi import Depends, Header
 
-from app.core.errors import FORBIDDEN_SCOPE, INVALID_REQUEST, raise_http_error
+from app.core.errors import FORBIDDEN_SCOPE, INVALID_REQUEST, NON_RETRYABLE_PERMISSION, raise_http_error
+from app.telemetry.audit import AUDIT_LOGGER
 
 
 class UserRole(str, Enum):
@@ -55,3 +56,21 @@ def require_role(required: UserRole):
 
 def require_admin(context: RoleContext) -> None:
     ensure_role(context=context, required=UserRole.admin)
+
+
+def enforce_admin_management_access(*, context: RoleContext, target_id: str) -> None:
+    if context.role == UserRole.admin:
+        return
+    AUDIT_LOGGER.write(
+        actor_id=context.user_id,
+        actor_role=context.role.value,
+        action="admin.access.denied",
+        target_type="admin_api",
+        target_id=target_id,
+        result="fail",
+        details={
+            "required_role": UserRole.admin.value,
+            "actual_role": context.role.value,
+        },
+    )
+    raise_http_error(NON_RETRYABLE_PERMISSION)

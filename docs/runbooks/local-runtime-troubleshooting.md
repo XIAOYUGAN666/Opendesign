@@ -117,6 +117,36 @@ Get-NetTCPConnection -LocalPort 1420 -State Listen
 2. 验证任务状态是否进入 `cancelled` 或终态。
 3. 检查限流与并发冲突，必要时更换 `X-Client-Id` 复测。
 
+### 4.8 chat run 重试返回 RETRY_IN_PROGRESS
+
+原因：同一 run 已存在进行中的重试锁。
+
+处理：
+
+1. 等待当前重试完成后再重试。
+2. 调用 `GET /api/v1/chat/sessions/{thread_id}/runs/{run_id}` 确认 run 是否进入终态。
+3. 若终态后仍冲突，检查是否存在未释放锁并重启后端复测。
+
+### 4.9 chat 断线恢复后事件不连续或重复终态
+
+原因：`last_event_seq` 上报错误，或客户端未处理 `resume_ack`。
+
+处理：
+
+1. 确认 WS 连接参数包含正确的 `last_event_seq`。
+2. 确认客户端先处理 `resume_ack` 再处理 replay 事件。
+3. 若出现重复终态，检查前端是否按 run_id 做终态去重。
+
+### 4.10 工具降级/外部依赖波动导致频繁失败
+
+原因：远程工具临时不可用或超时阈值不足。
+
+处理：
+
+1. 检查 `tool_call.failed` 事件中的 error_code。
+2. 对 `RETRYABLE_TIMEOUT` 或依赖波动错误执行单次重试。
+3. 多次失败后转人工排障，并保留 trace_id/run_id/thread_id 供审计检索。
+
 ## 5. 验证恢复
 
 - 后端健康检查正常
