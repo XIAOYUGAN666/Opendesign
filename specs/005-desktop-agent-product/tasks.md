@@ -73,16 +73,16 @@
 
 ### Tests for User Story 2
 
-- [ ] T027 [P] [US2] 在 backend/tests/integration/test_us2_multi_turn_context_mock.py 编写多轮上下文集成测试
-- [ ] T028 [P] [US2] 在 src/test/us2-multi-turn-context.test.tsx 编写前端会话上下文渲染测试
+- [X] T027 [P] [US2] 在 backend/tests/integration/test_us2_multi_turn_context_mock.py 编写多轮上下文集成测试
+- [X] T028 [P] [US2] 在 src/test/us2-multi-turn-context.test.tsx 编写前端会话上下文渲染测试
 
 ### Implementation for User Story 2
 
-- [ ] T029 [P] [US2] 在 backend/app/state/run_state_store.py 实现 thread 消息历史读取与上下文拼装接口
-- [ ] T030 [US2] 在 backend/app/runtime/orchestrator.py 引入 thread 历史上下文注入策略
-- [ ] T031 [P] [US2] 在 src/features/chat/store/conversationStore.ts 实现多轮消息状态管理
-- [ ] T032 [US2] 在 src/features/chat/components/ConversationView.tsx 实现多轮消息展示与追问交互
-- [ ] T033 [US2] 在 src/features/chat/services/runtimeClient.ts 对接多轮提交与状态刷新
+- [X] T029 [P] [US2] 在 backend/app/state/run_state_store.py 实现 thread 消息历史读取与上下文拼装接口
+- [X] T030 [US2] 在 backend/app/runtime/orchestrator.py 引入 thread 历史上下文注入策略
+- [X] T031 [P] [US2] 在 src/features/chat/store/conversationStore.ts 实现多轮消息状态管理
+- [X] T032 [US2] 在 src/features/chat/components/ConversationView.tsx 实现多轮消息展示与追问交互
+- [X] T033 [US2] 在 src/features/chat/services/runtimeClient.ts 对接多轮提交与状态刷新
 
 **Checkpoint**: US2 可独立验证多轮对话一致性。
 

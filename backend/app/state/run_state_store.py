@@ -57,6 +57,14 @@ class CitationRecord(BaseModel):
     confidence: float = Field(ge=0.0, le=1.0)
 
 
+class MessageRecord(BaseModel):
+    message_id: str
+    thread_id: str
+    role: str
+    content: str
+    created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+
+
 class RunStateStore:
     """Thread/Run/Step/ToolCall/Citation 基础读写接口。"""
 
@@ -66,6 +74,7 @@ class RunStateStore:
         self._steps: dict[str, list[StepRecord]] = {}
         self._tool_calls: dict[str, list[ToolCallRecord]] = {}
         self._citations: dict[str, list[CitationRecord]] = {}
+        self._messages: dict[str, list[MessageRecord]] = {}
 
     async def upsert_thread(self, payload: ThreadRecord) -> ThreadRecord:
         now = datetime.now(timezone.utc).isoformat()
@@ -123,12 +132,37 @@ class RunStateStore:
     async def list_citations(self, *, run_id: str) -> list[CitationRecord]:
         return [item.model_copy() for item in self._citations.get(run_id, [])]
 
+    async def append_thread_message(self, payload: MessageRecord) -> MessageRecord:
+        bucket = self._messages.setdefault(payload.thread_id, [])
+        bucket.append(payload.model_copy())
+        bucket.sort(key=lambda item: item.created_at)
+        return payload.model_copy()
+
+    async def list_thread_messages(self, *, thread_id: str, limit: int = 50) -> list[MessageRecord]:
+        bucket = self._messages.get(thread_id, [])
+        if limit <= 0:
+            return []
+        start = max(0, len(bucket) - limit)
+        return [item.model_copy() for item in bucket[start:]]
+
+    async def build_thread_context(self, *, thread_id: str, max_messages: int = 8) -> str:
+        messages = await self.list_thread_messages(thread_id=thread_id, limit=max(1, max_messages))
+        lines: list[str] = []
+        for item in messages:
+            role = item.role.strip().lower() or "unknown"
+            content = item.content.strip()
+            if not content:
+                continue
+            lines.append(f"{role}: {content}")
+        return "\n".join(lines)
+
     def reset_for_tests(self) -> None:
         self._threads.clear()
         self._runs.clear()
         self._steps.clear()
         self._tool_calls.clear()
         self._citations.clear()
+        self._messages.clear()
 
 
 RUN_STATE_STORE = RunStateStore()

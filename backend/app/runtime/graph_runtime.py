@@ -21,12 +21,18 @@ class GraphRuntime:
         run_id: str,
         trace_id: str,
         message: str,
+        conversation_context: str,
         mcp_servers: dict[str, dict[str, Any]],
     ) -> GraphExecutionResult:
         del thread_id
 
         # minimal planning node: derive a focused search query from user message
-        query = message.strip() or "general design research"
+        latest_message = message.strip() or "general design research"
+        context_text = conversation_context.strip()
+        if context_text:
+            query = f"history:\n{context_text}\nlatest: {latest_message}"
+        else:
+            query = latest_message
 
         # tool_call node: execute web_research via unified remote adapter
         tool_result = await WEB_RESEARCH_ADAPTER.web_research(

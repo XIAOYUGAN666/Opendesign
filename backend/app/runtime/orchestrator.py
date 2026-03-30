@@ -3,6 +3,7 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 from typing import Any, AsyncIterator
+from datetime import datetime, timezone
 
 from app.runtime.event_stream import EVENT_STREAM
 from app.runtime.event_mapper import (
@@ -17,7 +18,7 @@ from app.runtime.executor import EXECUTOR
 from app.runtime.graph_runtime import GRAPH_RUNTIME
 from app.runtime.planner import PLANNER
 from app.runtime.queue_scheduler import QUEUE_SCHEDULER
-from app.state.run_state_store import CitationRecord, RUN_STATE_STORE, RunRecord, StepRecord, ToolCallRecord
+from app.state.run_state_store import CitationRecord, MessageRecord, RUN_STATE_STORE, RunRecord, StepRecord, ToolCallRecord
 from app.state.task_repository import TASK_REPOSITORY
 from app.telemetry.metrics import METRICS
 
@@ -190,6 +191,17 @@ class ChatRunRequest:
 
 
 class ChatOrchestrator:
+    async def _build_conversation_context(self, *, thread_id: str, latest_user_message: str) -> str:
+        await RUN_STATE_STORE.append_thread_message(
+            MessageRecord(
+                message_id=f"msg_user_{thread_id}_{datetime.now(timezone.utc).timestamp()}",
+                thread_id=thread_id,
+                role="user",
+                content=latest_user_message,
+            )
+        )
+        return await RUN_STATE_STORE.build_thread_context(thread_id=thread_id, max_messages=10)
+
     async def run(self, request: ChatRunRequest) -> dict[str, Any]:
         await RUN_STATE_STORE.upsert_run(
             RunRecord(
@@ -244,11 +256,17 @@ class ChatOrchestrator:
             payload={"tool_name": "web_research"},
         )
 
+        conversation_context = await self._build_conversation_context(
+            thread_id=request.thread_id,
+            latest_user_message=request.message,
+        )
+
         result = await GRAPH_RUNTIME.execute(
             thread_id=request.thread_id,
             run_id=request.run_id,
             trace_id=request.trace_id,
             message=request.message,
+            conversation_context=conversation_context,
             mcp_servers=request.mcp_servers,
         )
 
@@ -291,6 +309,15 @@ class ChatOrchestrator:
                     confidence=float(citation.get("confidence", 0.8)),
                 )
             )
+
+        await RUN_STATE_STORE.append_thread_message(
+            MessageRecord(
+                message_id=f"msg_assistant_{request.run_id}",
+                thread_id=request.thread_id,
+                role="assistant",
+                content=result.final_answer,
+            )
+        )
 
         await RUN_STATE_STORE.upsert_run(
             RunRecord(
