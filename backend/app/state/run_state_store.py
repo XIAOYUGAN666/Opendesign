@@ -22,6 +22,8 @@ class RunRecord(BaseModel):
     trace_id: str
     retry_count: int = 0
     max_retry: int = 3
+    final_answer: str | None = None
+    error_code: str | None = None
     created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     updated_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 

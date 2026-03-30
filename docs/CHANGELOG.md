@@ -29,6 +29,7 @@
 - 项目宪法升级至 v1.8.0，新增原则 XII：每完成一次任务必须记录 `docs/CHANGELOG.md`，并先读取 `docs/DOCS_GOVERNANCE.md` 后更新受影响 docs。
 
 ### 修改
+- 完成 `specs/005-desktop-agent-product/tasks.md` User Story 1（T019-T026）：新增 `/api/v1/chat/sessions` 与 `/api/v1/chat/sessions/{thread_id}/runs` 契约与集成测试，落地最小 graph runtime（planning -> tool_call -> synthesis）、web_research 远程适配与 final.answer + citations 聚合闭环。
 - 启动 `specs/005-desktop-agent-product/tasks.md` 任务分解执行，完成 Setup 阶段文档基线固定：范围边界锁定、Docs by LangChain MCP 检索证据补录、runtime-contract v1 字段冻结、quickstart 文档治理摘要同步。
 - 项目宪法升级至 v1.9.0：扩展 XII“文档治理闭环执行”，明确任务收口除 CHANGELOG 与 docs 治理外，必须完成对应代码提交（至少 `git commit`，按协作策略执行 `git push`），以确保 `docs/CHANGELOG.md` 与 git 记录一致。
 - 更新 `.specify/templates/plan-template.md`，新增 XII 合规检查项（任务收口需完成 CHANGELOG + DOCS_GOVERNANCE + docs 更新闭环）。

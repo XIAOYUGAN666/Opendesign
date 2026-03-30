@@ -49,17 +49,17 @@
 
 ### Tests for User Story 1
 
-- [ ] T019 [P] [US1] 在 backend/tests/contract/test_chat_session_create_contract.py 编写 POST /api/v1/chat/sessions 合同测试
-- [ ] T020 [P] [US1] 在 backend/tests/contract/test_chat_run_create_contract.py 编写 POST /api/v1/chat/sessions/{thread_id}/runs 合同测试
-- [ ] T021 [P] [US1] 在 backend/tests/integration/test_us1_answer_with_citations_mock.py 编写最小闭环集成测试（Mock 工具）
+- [X] T019 [P] [US1] 在 backend/tests/contract/test_chat_session_create_contract.py 编写 POST /api/v1/chat/sessions 合同测试
+- [X] T020 [P] [US1] 在 backend/tests/contract/test_chat_run_create_contract.py 编写 POST /api/v1/chat/sessions/{thread_id}/runs 合同测试
+- [X] T021 [P] [US1] 在 backend/tests/integration/test_us1_answer_with_citations_mock.py 编写最小闭环集成测试（Mock 工具）
 
 ### Implementation for User Story 1
 
-- [ ] T022 [P] [US1] 在 backend/app/api/chat.py 实现创建会话接口（thread 创建与返回）
-- [ ] T023 [US1] 在 backend/app/api/chat.py 实现发起运行接口（run 创建与排队）
-- [ ] T024 [P] [US1] 在 backend/app/runtime/graph_runtime.py 实现最小运行图（planning -> tool_call -> synthesis）
-- [ ] T025 [P] [US1] 在 backend/app/tools/mcp_remote_adapter.py 接入 web_research 工具并返回标准化结果
-- [ ] T026 [US1] 在 backend/app/runtime/orchestrator.py 聚合工具结果并生成 final.answer + citations
+- [X] T022 [P] [US1] 在 backend/app/api/chat.py 实现创建会话接口（thread 创建与返回）
+- [X] T023 [US1] 在 backend/app/api/chat.py 实现发起运行接口（run 创建与排队）
+- [X] T024 [P] [US1] 在 backend/app/runtime/graph_runtime.py 实现最小运行图（planning -> tool_call -> synthesis）
+- [X] T025 [P] [US1] 在 backend/app/tools/mcp_remote_adapter.py 接入 web_research 工具并返回标准化结果
+- [X] T026 [US1] 在 backend/app/runtime/orchestrator.py 聚合工具结果并生成 final.answer + citations
 
 **Checkpoint**: US1 独立可演示，满足 MVP 最小业务价值。
 

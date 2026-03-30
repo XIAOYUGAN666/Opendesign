@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
-from typing import AsyncIterator
+from typing import Any, AsyncIterator
 
+from app.runtime.event_stream import EVENT_STREAM
 from app.runtime.event_mapper import (
     build_cancel_ack_event,
     build_error_event,
@@ -13,8 +14,10 @@ from app.runtime.event_mapper import (
 from app.runtime.config import SETTINGS
 from app.runtime.error_policy import classify_runtime_error
 from app.runtime.executor import EXECUTOR
+from app.runtime.graph_runtime import GRAPH_RUNTIME
 from app.runtime.planner import PLANNER
 from app.runtime.queue_scheduler import QUEUE_SCHEDULER
+from app.state.run_state_store import CitationRecord, RUN_STATE_STORE, RunRecord, StepRecord, ToolCallRecord
 from app.state.task_repository import TASK_REPOSITORY
 from app.telemetry.metrics import METRICS
 
@@ -174,3 +177,145 @@ class AgentOrchestrator:
 
 
 ORCHESTRATOR = AgentOrchestrator()
+
+
+@dataclass(slots=True)
+class ChatRunRequest:
+    thread_id: str
+    run_id: str
+    trace_id: str
+    user_id: str
+    message: str
+    mcp_servers: dict[str, dict[str, Any]]
+
+
+class ChatOrchestrator:
+    async def run(self, request: ChatRunRequest) -> dict[str, Any]:
+        await RUN_STATE_STORE.upsert_run(
+            RunRecord(
+                run_id=request.run_id,
+                thread_id=request.thread_id,
+                status="running",
+                trace_id=request.trace_id,
+            )
+        )
+        EVENT_STREAM.publish(
+            event_type="task.started",
+            thread_id=request.thread_id,
+            run_id=request.run_id,
+            trace_id=request.trace_id,
+            payload={"user_id": request.user_id},
+        )
+
+        await RUN_STATE_STORE.append_step(
+            StepRecord(
+                step_id=f"step_{request.run_id}_1",
+                run_id=request.run_id,
+                seq=1,
+                step_type="planning",
+                status="succeeded",
+                summary="完成问题规划",
+            )
+        )
+        EVENT_STREAM.publish(
+            event_type="step.progress",
+            thread_id=request.thread_id,
+            run_id=request.run_id,
+            trace_id=request.trace_id,
+            payload={"seq": 1, "step_type": "planning", "status": "succeeded"},
+        )
+
+        await RUN_STATE_STORE.append_tool_call(
+            ToolCallRecord(
+                tool_call_id=f"tc_{request.run_id}_1",
+                run_id=request.run_id,
+                step_id=f"step_{request.run_id}_2",
+                tool_name="web_research",
+                tool_source="mcp_remote",
+                status="initiated",
+                input_digest=request.message[:120],
+            )
+        )
+        EVENT_STREAM.publish(
+            event_type="tool_call.started",
+            thread_id=request.thread_id,
+            run_id=request.run_id,
+            trace_id=request.trace_id,
+            payload={"tool_name": "web_research"},
+        )
+
+        result = await GRAPH_RUNTIME.execute(
+            thread_id=request.thread_id,
+            run_id=request.run_id,
+            trace_id=request.trace_id,
+            message=request.message,
+            mcp_servers=request.mcp_servers,
+        )
+
+        await RUN_STATE_STORE.append_step(
+            StepRecord(
+                step_id=f"step_{request.run_id}_2",
+                run_id=request.run_id,
+                seq=2,
+                step_type="tool_call",
+                status="succeeded",
+                summary="完成 web_research 调用",
+            )
+        )
+        await RUN_STATE_STORE.append_step(
+            StepRecord(
+                step_id=f"step_{request.run_id}_3",
+                run_id=request.run_id,
+                seq=3,
+                step_type="synthesis",
+                status="succeeded",
+                summary="完成答案合成",
+            )
+        )
+        EVENT_STREAM.publish(
+            event_type="tool_call.completed",
+            thread_id=request.thread_id,
+            run_id=request.run_id,
+            trace_id=request.trace_id,
+            payload={"tool_name": "web_research", "status": "success"},
+        )
+
+        for citation in result.citations:
+            await RUN_STATE_STORE.append_citation(
+                CitationRecord(
+                    citation_id=str(citation.get("citation_id", f"ct_{request.run_id}")),
+                    run_id=request.run_id,
+                    source_type=str(citation.get("source_type", "web_research")),
+                    source_ref=str(citation.get("source_ref", "")),
+                    snippet=str(citation.get("snippet", "")),
+                    confidence=float(citation.get("confidence", 0.8)),
+                )
+            )
+
+        await RUN_STATE_STORE.upsert_run(
+            RunRecord(
+                run_id=request.run_id,
+                thread_id=request.thread_id,
+                status="completed",
+                trace_id=request.trace_id,
+                final_answer=result.final_answer,
+            )
+        )
+        EVENT_STREAM.publish(
+            event_type="final.answer",
+            thread_id=request.thread_id,
+            run_id=request.run_id,
+            trace_id=request.trace_id,
+            payload={"answer": result.final_answer, "citations": result.citations},
+        )
+
+        return {
+            "run_id": request.run_id,
+            "status": "completed",
+            "trace_id": request.trace_id,
+            "final_answer": result.final_answer,
+            "citations": result.citations,
+        }
+
+
+CHAT_ORCHESTRATOR = ChatOrchestrator()
