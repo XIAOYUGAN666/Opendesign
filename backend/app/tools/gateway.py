@@ -33,7 +33,13 @@ class ToolGateway:
         local_tool = REGISTRY.resolve_local_tool(server, tool)
         if local_tool is not None:
             data = await local_tool(args)
-            return {"server": server, "tool": tool, "status": "ok", "data": data}
+            return {
+                "server": server,
+                "tool": tool,
+                "status": "ok",
+                "tool_source": "mcp_local",
+                "data": data,
+            }
 
         server_cfg = self._resolve_server_config(server=server, mcp_servers=mcp_servers)
         retries = int(server_cfg.get("retries", self._retries))
@@ -48,7 +54,13 @@ class ToolGateway:
                     self._execute_remote(server=server, tool=tool, args=args, mcp_servers=client_servers),
                     timeout=timeout_seconds,
                 )
-                return {"server": server, "tool": tool, "status": "ok", "data": data}
+                return {
+                    "server": server,
+                    "tool": tool,
+                    "status": "ok",
+                    "tool_source": "mcp_remote",
+                    "data": data,
+                }
             except Exception as exc:
                 last_error = exc
                 if attempt > retries:
@@ -56,6 +68,24 @@ class ToolGateway:
                 await asyncio.sleep(backoff_seconds * attempt)
 
         raise ToolGatewayError(f"工具调用失败 {server}/{tool}: {last_error}")
+
+    async def execute_unified(
+        self,
+        *,
+        server: str,
+        tool: str,
+        args: dict[str, Any],
+        mcp_servers: dict[str, dict[str, Any]],
+        trace_id: str | None = None,
+        run_id: str | None = None,
+    ) -> dict[str, Any]:
+        """统一 MCP 本地与远程调用入口，保留基础追踪上下文。"""
+        result = await self.execute(server=server, tool=tool, args=args, mcp_servers=mcp_servers)
+        if trace_id:
+            result["trace_id"] = trace_id
+        if run_id:
+            result["run_id"] = run_id
+        return result
 
     def _resolve_server_config(
         self,
