@@ -6,6 +6,7 @@ import ModelConfigPage from './features/admin/pages/ModelConfigPage';
 import PromptVersionPage from './features/admin/pages/PromptVersionPage';
 import AuditPage from './features/admin/pages/AuditPage';
 import AssistantConfigPanel from './features/agent/AssistantConfigPanel';
+import './main.css';
 
 function resolveRole(): AppRole {
   const fromStorage = (window.localStorage.getItem('app_role') || '').trim().toLowerCase();
@@ -47,11 +48,14 @@ function renderPage(role: AppRole, pathname: string): React.ReactNode {
 function RootApp() {
   const role = resolveRole();
   const pathname = normalizePathname(window.location.pathname);
+  const isChat = pathname === '/' || pathname === '/index.html';
 
   return (
-    <div data-testid="root-app">
-      <AppNav role={role} currentPath={pathname} />
-      {renderPage(role, pathname)}
+    <div data-testid="root-app" className="root-app-container">
+      {!isChat && <AppNav role={role} currentPath={pathname} />}
+      <div className="page-container">
+        {renderPage(role, pathname)}
+      </div>
     </div>
   );
 }

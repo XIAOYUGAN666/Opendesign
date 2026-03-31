@@ -1,8 +1,10 @@
-import { Button, Card, List, Space, Tag, Typography } from 'antd';
+import { Button, Tag, Typography, Popover, Space } from 'antd';
+import { ApiOutlined, ToolOutlined } from '@ant-design/icons';
 import { AssistantRuntimeProvider } from '@assistant-ui/react';
-import { Thread } from '@assistant-ui/react-ui';
 
 import { useAssistantRuntime } from './useAssistantRuntime';
+import { ClaudeThread } from '../../components/claude';
+import './AssistantRuntimeSurface.css';
 
 const { Text } = Typography;
 
@@ -10,56 +12,73 @@ export default function AssistantRuntimeSurface() {
   const { runtime, taskId, status, isConnected, queuePosition, isQueued, sessionId, toolStates, retry, cancel, refresh, resume } =
     useAssistantRuntime();
 
-  return (
-    <section data-testid="assistant-runtime-surface">
-      <Space direction="vertical" size={12} style={{ width: '100%' }}>
-        <Card>
-          <Space wrap>
-            <Tag color={isConnected ? 'green' : 'default'}>{isConnected ? 'WS Connected' : 'WS Disconnected'}</Tag>
-            <Tag color="blue">session: {sessionId}</Tag>
-            <Tag color="purple">task: {taskId ?? '-'}</Tag>
-            <Tag color="cyan">status: {status?.status ?? '-'}</Tag>
-            {isQueued && <Tag color="orange">queue: {queuePosition ?? '-'}</Tag>}
-            <Button size="small" onClick={() => void refresh()}>
-              刷新状态
+  const debugContent = (
+    <div style={{ maxWidth: 300 }}>
+      <Space direction="vertical" style={{ width: '100%' }}>
+        <Text type="secondary">Session: {sessionId || '-'}</Text>
+        <Text type="secondary">Task: {taskId || '-'}</Text>
+        <Text type="secondary">Status: {status?.status || '-'}</Text>
+        {isQueued && <Text type="secondary">Queue: {queuePosition}</Text>}
+        
+        <Space style={{ marginTop: 8 }}>
+          <Button size="small" onClick={() => void refresh()}>刷新状态</Button>
+          {!isConnected && (
+            <Button size="small" type="primary" onClick={() => resume()}>
+              恢复连接
             </Button>
-            {!isConnected && (
-              <Button size="small" onClick={() => resume()}>
-                恢复连接
-              </Button>
-            )}
-            <Button size="small" onClick={() => void retry()}>
-              重试
-            </Button>
-            <Button size="small" danger onClick={() => void cancel()}>
-              取消当前
-            </Button>
-          </Space>
-        </Card>
-
-        <Card>
-          <AssistantRuntimeProvider runtime={runtime}>
-            <Thread />
-          </AssistantRuntimeProvider>
-        </Card>
-
-        <Card title="工具状态">
-          <List
-            dataSource={toolStates}
-            locale={{ emptyText: '暂无工具执行记录' }}
-            renderItem={(item) => (
-              <List.Item>
-                <Space direction="vertical" size={2}>
-                  <Text strong>{item.tool_name}</Text>
-                  <Text type="secondary">status: {item.status}</Text>
-                  <Text type="secondary">input: {item.input_summary || '-'}</Text>
-                  <Text type="secondary">seq: {item.seq}</Text>
-                </Space>
-              </List.Item>
-            )}
-          />
-        </Card>
+          )}
+          <Button size="small" onClick={() => void retry()}>重试</Button>
+          <Button size="small" danger onClick={() => void cancel()}>取消</Button>
+        </Space>
       </Space>
-    </section>
+    </div>
+  );
+
+  const toolContent = (
+    <div style={{ maxHeight: 300, overflowY: 'auto', maxWidth: 350 }}>
+      {toolStates.length === 0 ? (
+        <Text type="secondary">暂无工具执行记录</Text>
+      ) : (
+        <Space direction="vertical" style={{ width: '100%' }}>
+          {toolStates.map((item, idx) => (
+            <div key={idx} style={{ padding: '8px', background: '#f5f5f5', borderRadius: 4 }}>
+              <Text strong>{item.tool_name}</Text>
+              <br/>
+              <Text type="secondary" style={{ fontSize: 12 }}>Status: {item.status}</Text>
+              <br/>
+              <Text type="secondary" style={{ fontSize: 12 }}>Input: {item.input_summary || '-'}</Text>
+            </div>
+          ))}
+        </Space>
+      )}
+    </div>
+  );
+
+  return (
+    <div className="assistant-runtime-surface" data-testid="assistant-runtime-surface">
+      <div className="runtime-toolbar">
+        <Space>
+          <Popover content={debugContent} title="Runtime Info" trigger="click" placement="bottomLeft">
+            <Button type="text" size="small" icon={<ApiOutlined />}>
+              <Tag color={isConnected ? 'green' : 'error'} style={{ margin: 0, cursor: 'pointer' }}>
+                {isConnected ? 'Connected' : 'Disconnected'}
+              </Tag>
+            </Button>
+          </Popover>
+          
+          <Popover content={toolContent} title="Tool States" trigger="click" placement="bottomLeft">
+            <Button type="text" size="small" icon={<ToolOutlined />}>
+              Tools
+            </Button>
+          </Popover>
+        </Space>
+      </div>
+
+      <div className="runtime-thread-wrapper">
+        <AssistantRuntimeProvider runtime={runtime}>
+          <ClaudeThread />
+        </AssistantRuntimeProvider>
+      </div>
+    </div>
   );
 }
