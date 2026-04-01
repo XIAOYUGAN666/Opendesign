@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { cancelTask, executeTask, getTaskStatus, retryTask, type TaskStatusResponse } from '../features/agent/api';
 import { connectAgentWs, type AgentWsEvent } from '../features/agent/ws';
@@ -11,8 +11,17 @@ export function useAgentRuntime() {
   const [queuePosition, setQueuePosition] = useState<number | null>(null);
   const wsClientRef = useRef<{ close: () => void; reconnect: (lastEventSeq?: number) => void } | null>(null);
   const lastSeqRef = useRef(0);
+  const seenSeqRef = useRef<Set<number>>(new Set());
 
   const appendEvent = (event: AgentWsEvent) => {
+    const seqValue = (event as { seq?: unknown }).seq;
+    if (typeof seqValue === 'number' && seqValue >= 0) {
+      if (seenSeqRef.current.has(seqValue)) {
+        return;
+      }
+      seenSeqRef.current.add(seqValue);
+    }
+
     setEvents((prev) => [...prev, event]);
     if (typeof (event as { seq?: unknown }).seq === 'number') {
       lastSeqRef.current = Math.max(lastSeqRef.current, (event as { seq: number }).seq);
@@ -30,6 +39,18 @@ export function useAgentRuntime() {
       onClose: () => setIsConnected(false),
     });
   };
+
+  const resetRuntime = useCallback(() => {
+    wsClientRef.current?.close();
+    wsClientRef.current = null;
+    setTaskId(null);
+    setEvents([]);
+    setStatus(null);
+    setIsConnected(false);
+    setQueuePosition(null);
+    lastSeqRef.current = 0;
+    seenSeqRef.current = new Set();
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -51,6 +72,7 @@ export function useAgentRuntime() {
         setQueuePosition(typeof result.queue_position === 'number' ? result.queue_position : null);
         setEvents([]);
         lastSeqRef.current = 0;
+        seenSeqRef.current = new Set();
         reconnectWs(result.task_id, 0);
         return { ...result, close: () => wsClientRef.current?.close() };
       },
@@ -108,5 +130,6 @@ export function useAgentRuntime() {
     isConnected,
     queuePosition,
     actions,
+    resetRuntime,
   };
 }

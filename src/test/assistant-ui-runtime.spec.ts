@@ -23,8 +23,8 @@ vi.mock('@assistant-ui/react', () => ({
   useExternalStoreRuntime: () => ({}),
 }));
 
-vi.mock('@assistant-ui/react-ui', () => ({
-  Thread: () => React.createElement('div', { 'data-testid': 'assistant-thread' }, 'assistant-thread'),
+vi.mock('../components/claude', () => ({
+  ClaudeThread: () => React.createElement('div', { 'data-testid': 'assistant-thread' }, 'assistant-thread'),
 }));
 
 vi.mock('../features/agent/useAssistantRuntime', () => ({
@@ -43,6 +43,8 @@ vi.mock('../features/agent/useAssistantRuntime', () => ({
       },
     ],
     retry: vi.fn(),
+    cancel: vi.fn(),
+    resume: vi.fn(),
     refresh: vi.fn(),
   }),
 }));
@@ -60,17 +62,15 @@ describe('assistant-ui runtime integration', () => {
 
     expect(screen.getByTestId('assistant-runtime-surface')).toBeInTheDocument();
     expect(screen.getByTestId('assistant-thread')).toBeInTheDocument();
-    expect(screen.getByText(/session: session-us1/)).toBeInTheDocument();
-    expect(screen.getByText(/task: task-us1/)).toBeInTheDocument();
-    expect(screen.getAllByText(/status: running/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/session: session-us1/i)).toBeInTheDocument();
+    expect(screen.getByText(/task: task-us1/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/status: running/i).length).toBeGreaterThan(0);
   });
 
-  it('renders tool status card content', () => {
+  it('does not render top-right tool status entry', () => {
     render(React.createElement(AssistantRuntimeSurface));
 
-    expect(screen.getAllByText('analyze_beam').length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/status: running/).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/input: span=6m/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Tools/i)).not.toBeInTheDocument();
   });
 
   it('reconnect and resume render fallback', () => {

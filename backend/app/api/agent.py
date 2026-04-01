@@ -6,7 +6,7 @@ import os
 import uuid
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 
 from app.api.connection_manager import manager
@@ -36,6 +36,13 @@ class ConfigVersionRequest(BaseModel):
     prompt_template: str = Field(min_length=1)
     tool_profile: str = Field(min_length=1)
     note: str = Field(default="")
+
+
+def _compact_text(value: str, limit: int = 40) -> str:
+    cleaned = " ".join(value.split())
+    if len(cleaned) <= limit:
+        return cleaned
+    return f"{cleaned[: limit - 1]}…"
 
 
 def _to_config_response(record) -> dict:
@@ -120,6 +127,26 @@ def _emit_access_denied_audit(*, task_id: str, session_id: str, ctx: AuthContext
         payload={"reason": reason, "client_id": ctx.client_id},
     )
     LOGGER.warning("session_access_denied %s", event)
+
+
+def _merge_replay_events(*, in_memory_events: list[dict], persisted_events: list[dict], last_event_seq: int) -> list[dict]:
+    """Merge replay windows from two sources and drop duplicated seq events."""
+    by_seq: dict[int, dict] = {}
+    passthrough: list[dict] = []
+
+    for event in [*in_memory_events, *persisted_events]:
+        seq = event.get("seq")
+        if isinstance(seq, int):
+            if seq <= last_event_seq:
+                continue
+            if seq in by_seq:
+                continue
+            by_seq[seq] = event
+            continue
+        passthrough.append(event)
+
+    ordered = [by_seq[seq] for seq in sorted(by_seq)]
+    return ordered + passthrough
 
 
 @router.post("/execute", response_model=ExecuteResponseModel)
@@ -402,6 +429,114 @@ async def get_session_history(
     }
 
 
+@router.get("/sessions")
+async def list_sessions(
+    limit: int = Query(default=50, ge=1, le=200),
+    ctx: AuthContext = Depends(require_api_key),
+) -> dict:
+    require_scope(ctx, "agent:read")
+    all_sessions = await ASSISTANT_RUNTIME_STORE.list_sessions(limit=max(limit, 200))
+
+    visible = [
+        item
+        for item in all_sessions
+        if item.tenant_id == ctx.tenant_id and item.owner_user_id == ctx.user_id
+    ]
+    visible.sort(key=lambda item: item.updated_at, reverse=True)
+
+    summaries: list[dict] = []
+    for session in visible[:limit]:
+        messages = await ASSISTANT_RUNTIME_STORE.list_messages(session_id=session.session_id)
+
+        first_user = next(
+            (
+                str(message.get("content", "")).strip()
+                for message in messages
+                if str(message.get("role", "")) == "user" and str(message.get("content", "")).strip()
+            ),
+            "",
+        )
+        title = _compact_text(first_user, 32) if first_user else "新对话"
+        last_message = _compact_text(str(messages[-1].get("content", "")), 80) if messages else ""
+
+        summaries.append(
+            {
+                "session_id": session.session_id,
+                "title": title,
+                "last_message": last_message,
+                "message_count": len(messages),
+                "last_task_id": session.last_task_id,
+                "created_at": session.created_at,
+                "updated_at": session.updated_at,
+            }
+        )
+
+    return {"sessions": summaries}
+
+
+@router.post("/sessions")
+async def create_session(
+    ctx: AuthContext = Depends(require_api_key),
+) -> dict:
+    require_scope(ctx, "agent:execute")
+    session_id = f"session_{uuid.uuid4().hex[:12]}"
+    await ASSISTANT_RUNTIME_STORE.ensure_session(
+        session_id=session_id,
+        tenant_id=ctx.tenant_id,
+        owner_user_id=ctx.user_id,
+    )
+    await ASSISTANT_RUNTIME_STORE.append_retention_audit(
+        session_id=session_id,
+        tenant_id=ctx.tenant_id,
+        action="session_created",
+        details={"source": "api"},
+    )
+    now = datetime.now(timezone.utc).isoformat()
+    return {
+        "session_id": session_id,
+        "title": "新对话",
+        "last_message": "",
+        "message_count": 0,
+        "last_task_id": None,
+        "created_at": now,
+        "updated_at": now,
+    }
+
+
+@router.delete("/sessions/{session_id}", status_code=204)
+async def delete_session(
+    session_id: str,
+    x_admin_grant_until: str | None = Header(default=None),
+    ctx: AuthContext = Depends(require_api_key),
+) -> Response:
+    require_scope(ctx, "agent:read")
+    session = await ASSISTANT_RUNTIME_STORE.get_session(session_id=session_id)
+    if not session:
+        raise_http_error(TASK_NOT_FOUND, message="会话不存在")
+    if session.tenant_id != ctx.tenant_id:
+        raise_http_error(TASK_NOT_FOUND, message="会话不存在")
+
+    try:
+        assert_session_access(ctx=ctx, owner_user_id=session.owner_user_id, admin_grant_until=x_admin_grant_until)
+    except HTTPException as exc:
+        _emit_access_denied_audit(
+            task_id=session.last_task_id or "session_delete",
+            session_id=session_id,
+            ctx=ctx,
+            reason=str(exc.detail),
+        )
+        raise
+
+    await ASSISTANT_RUNTIME_STORE.delete_session(session_id=session_id)
+    await ASSISTANT_RUNTIME_STORE.append_retention_audit(
+        session_id=session_id,
+        tenant_id=ctx.tenant_id,
+        action="session_deleted",
+        details={"actor_user_id": ctx.user_id},
+    )
+    return Response(status_code=204)
+
+
 @router.post("/config/versions")
 async def create_config_version(
     payload: ConfigVersionRequest,
@@ -511,12 +646,15 @@ async def ws_task_events(
     await manager.connect_task(task_id, websocket)
 
     # 先发送内存窗口内缓存，再补发持久化窗口。
-    replay = manager.events_since(task_id, last_event_seq)
-    for event in replay:
-        await websocket.send_json(event)
-
+    replay_in_memory = manager.events_since(task_id, last_event_seq)
     persisted = await RUN_STATE_STORE.load_events_since(thread_id=task_id, last_seq=last_event_seq)
-    for event in persisted:
+    replay = _merge_replay_events(
+        in_memory_events=replay_in_memory,
+        persisted_events=persisted,
+        last_event_seq=last_event_seq,
+    )
+
+    for event in replay:
         await websocket.send_json(event)
 
     if last_event_seq > 0:

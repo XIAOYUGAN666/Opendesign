@@ -18,15 +18,87 @@ import {
   ReloadIcon,
 } from "@radix-ui/react-icons";
 import { ThumbsDown, ThumbsUp } from "lucide-react";
-import type { FC } from "react";
+import { type FC, useEffect, useMemo, useState } from "react";
 import { MarkdownText } from "./markdown-text";
 
-export const ClaudeThread: FC = () => {
+type ClaudeThreadProps = {
+  onRetryFailedTask?: () => void;
+  canRetryFailedTask?: boolean;
+};
+
+type ToolCallPart = {
+  type: "tool-call";
+  toolCallId?: string;
+  toolName?: string;
+  args?: Record<string, unknown>;
+  result?: unknown;
+};
+
+const ToolStepCard: FC<{ part: ToolCallPart }> = ({ part }) => {
+  const toolName = typeof part.toolName === "string" ? part.toolName : "runtime_step";
+  const status = String(part.result ?? "running").toLowerCase();
+  const isRunning = status === "running";
+  const inputSummary =
+    part.args && typeof part.args.input_summary === "string" ? part.args.input_summary : "-";
+
+  const statusLabel = useMemo(() => {
+    if (status === "completed") return "已完成";
+    if (status === "failed") return "失败";
+    if (status === "cancelled") return "已取消";
+    return "执行中";
+  }, [status]);
+
+  const statusClassName = useMemo(() => {
+    if (status === "completed") return "text-emerald-700 bg-emerald-50 border-emerald-200";
+    if (status === "failed") return "text-rose-700 bg-rose-50 border-rose-200";
+    if (status === "cancelled") return "text-amber-700 bg-amber-50 border-amber-200";
+    return "text-sky-700 bg-sky-50 border-sky-200";
+  }, [status]);
+
+  const [expanded, setExpanded] = useState<boolean>(true);
+
+  useEffect(() => {
+    if (isRunning) {
+      setExpanded(true);
+      return;
+    }
+    setExpanded(false);
+  }, [isRunning]);
+
+  return (
+    <div className="mt-2 rounded-lg border border-[#ded9ce] bg-[#fbfaf7]">
+      <button
+        type="button"
+        className="flex w-full items-center justify-between px-3 py-2 text-left"
+        onClick={() => setExpanded((current) => !current)}
+      >
+        <span className="text-sm font-medium text-[#2f2c25]">执行步骤: {toolName}</span>
+        <span className={`rounded-full border px-2 py-0.5 text-xs ${statusClassName}`}>{statusLabel}</span>
+      </button>
+
+      {expanded ? (
+        <div className="border-t border-[#ece7dc] px-3 py-2 text-xs text-[#696358]">
+          <div className="whitespace-pre-wrap break-words">输入: {inputSummary}</div>
+        </div>
+      ) : null}
+    </div>
+  );
+};
+
+export const ClaudeThread: FC<ClaudeThreadProps> = ({
+  onRetryFailedTask,
+  canRetryFailedTask = false,
+}) => {
   return (
     <ThreadPrimitive.Root className="flex flex-col items-stretch h-full bg-[#f6f5f4] p-4 font-serif dark:bg-[#2b2a27]">
       <ThreadPrimitive.Viewport className="flex grow flex-col overflow-y-auto">
         <ThreadPrimitive.Messages>
-          {() => <ChatMessage />}
+          {() => (
+            <ChatMessage
+              onRetryFailedTask={onRetryFailedTask}
+              canRetryFailedTask={canRetryFailedTask}
+            />
+          )}
         </ThreadPrimitive.Messages>
         <div aria-hidden="true" className="h-[200px]" />
       </ThreadPrimitive.Viewport>
@@ -62,9 +134,21 @@ export const ClaudeThread: FC = () => {
               <span className="font-serif text-[14px]">GPT-4o</span>
               <ChevronDownIcon width={20} height={20} className="opacity-75" />
             </button>
-            <ComposerPrimitive.Send className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#ae5630] transition-colors hover:bg-[#c4633a] active:scale-95 disabled:pointer-events-none disabled:opacity-50">
-              <ArrowUpIcon width={16} height={16} className="text-white" />
-            </ComposerPrimitive.Send>
+            <AuiIf condition={(s) => !s.thread.isRunning}>
+              <ComposerPrimitive.Send className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#ae5630] transition-colors hover:bg-[#c4633a] active:scale-95 disabled:pointer-events-none disabled:opacity-50">
+                <ArrowUpIcon width={16} height={16} className="text-white" />
+              </ComposerPrimitive.Send>
+            </AuiIf>
+            <AuiIf condition={(s) => s.thread.isRunning}>
+              <ComposerPrimitive.Cancel
+                title="取消"
+                aria-label="取消"
+                className="flex h-8 min-w-16 items-center justify-center gap-1 rounded-lg border border-[#d14926] px-2 text-xs text-[#d14926] transition-colors hover:bg-[#fff3ef]"
+              >
+                <span className="inline-block h-2.5 w-2.5 rounded-full border border-current" />
+                <span>取消</span>
+              </ComposerPrimitive.Cancel>
+            </AuiIf>
           </div>
         </div>
       </ComposerPrimitive.Root>
@@ -72,7 +156,12 @@ export const ClaudeThread: FC = () => {
   );
 };
 
-const ChatMessage: FC = () => {
+type ChatMessageProps = {
+  onRetryFailedTask?: () => void;
+  canRetryFailedTask?: boolean;
+};
+
+const ChatMessage: FC<ChatMessageProps> = ({ onRetryFailedTask, canRetryFailedTask = false }) => {
   return (
     <MessagePrimitive.Root className="group relative mx-auto mt-4 mb-4 block w-full max-w-3xl">
       <AuiIf condition={(s) => s.message.role === "user"}>
@@ -119,9 +208,38 @@ const ChatMessage: FC = () => {
                 <MessagePrimitive.Parts>
                   {({ part }) => {
                     if (part.type === "text") return <MarkdownText />;
+                    if (part.type === "tool-call") {
+                      return <ToolStepCard part={part as ToolCallPart} />;
+                    }
                     return null;
                   }}
                 </MessagePrimitive.Parts>
+
+                <AuiIf
+                  condition={(s) =>
+                    Boolean(canRetryFailedTask) &&
+                    s.message.role === "assistant" &&
+                    Array.isArray(s.message.content) &&
+                    s.message.content.some(
+                      (part) =>
+                        part.type === "text" &&
+                        typeof part.text === "string" &&
+                        part.text.includes("执行失败:"),
+                    )
+                  }
+                >
+                  <div className="mt-2 pl-2">
+                    <button
+                      type="button"
+                      className="inline-flex h-8 items-center rounded-md border border-[#d14926] bg-[#fff3ef] px-3 text-xs font-medium text-[#d14926] transition hover:bg-[#ffe8df]"
+                      onClick={() => {
+                        onRetryFailedTask?.();
+                      }}
+                    >
+                      重试
+                    </button>
+                  </div>
+                </AuiIf>
               </div>
             </div>
           </div>
@@ -141,7 +259,11 @@ const ChatMessage: FC = () => {
                 <ActionBarPrimitive.FeedbackNegative className="flex h-8 w-8 items-center justify-center rounded-md transition hover:bg-black/5 active:scale-95">
                   <ThumbsDown width={14} height={14} />
                 </ActionBarPrimitive.FeedbackNegative>
-                <ActionBarPrimitive.Reload className="flex h-8 w-8 items-center justify-center rounded-md transition hover:bg-black/5 active:scale-95">
+                <ActionBarPrimitive.Reload
+                  title="重新生成"
+                  aria-label="重新生成"
+                  className="flex h-8 w-8 items-center justify-center rounded-md transition hover:bg-black/5 active:scale-95"
+                >
                   <ReloadIcon width={16} height={16} />
                 </ActionBarPrimitive.Reload>
               </div>

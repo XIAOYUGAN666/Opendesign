@@ -55,6 +55,20 @@ export interface SessionHistoryResponse {
   messages: SessionHistoryMessage[];
 }
 
+export interface SessionSummary {
+  session_id: string;
+  title: string;
+  last_message: string;
+  message_count: number;
+  last_task_id?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SessionListResponse {
+  sessions: SessionSummary[];
+}
+
 export interface AssistantConfigVersion {
   version_id: string;
   tenant_id: string;
@@ -135,6 +149,40 @@ async function requestJson<T>(path: string, init: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
+async function requestNoContent(path: string, init: RequestInit): Promise<void> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...init,
+    headers: {
+      ...defaultHeaders(),
+      ...(init.headers ?? {}),
+    },
+  });
+
+  if (!res.ok) {
+    let message = `request failed: ${res.status}`;
+    let code = 'HTTP_ERROR';
+    let details: unknown;
+
+    try {
+      const payload = (await res.json()) as { detail?: unknown };
+      details = payload.detail;
+      if (typeof details === 'object' && details !== null) {
+        const detailRecord = details as Record<string, unknown>;
+        if (typeof detailRecord.message === 'string') {
+          message = detailRecord.message;
+        }
+        if (typeof detailRecord.code === 'string') {
+          code = detailRecord.code;
+        }
+      }
+    } catch {
+      // Ignore non-JSON body for no-content endpoint failures.
+    }
+
+    throw new AgentApiError(message, res.status, code, details);
+  }
+}
+
 export async function executeTask(payload: ExecuteRequest): Promise<ExecuteResponse> {
   return requestJson<ExecuteResponse>('/execute', {
     method: 'POST',
@@ -163,6 +211,24 @@ export async function cancelTask(taskId: string): Promise<TaskStatusResponse> {
 export async function getSessionHistory(sessionId: string): Promise<SessionHistoryResponse> {
   return requestJson<SessionHistoryResponse>(`/sessions/${sessionId}/history`, {
     method: 'GET',
+  });
+}
+
+export async function listSessions(limit = 50): Promise<SessionListResponse> {
+  return requestJson<SessionListResponse>(`/sessions?limit=${limit}`, {
+    method: 'GET',
+  });
+}
+
+export async function createSession(): Promise<SessionSummary> {
+  return requestJson<SessionSummary>('/sessions', {
+    method: 'POST',
+  });
+}
+
+export async function deleteSession(sessionId: string): Promise<void> {
+  await requestNoContent(`/sessions/${sessionId}`, {
+    method: 'DELETE',
   });
 }
 

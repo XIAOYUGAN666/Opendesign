@@ -70,6 +70,44 @@
   background: transparent !important;
 }
 
+.history-item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.history-item-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+
+.history-delete-btn {
+  border: none;
+  background: transparent;
+  color: #8d8d8d;
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.history-delete-btn:hover {
+  background: #ece7dc;
+  color: #444;
+}
+
+.history-empty {
+  color: #9a9a9a;
+  font-size: 12px;
+  padding: 8px 16px;
+}
+
 .chat-history-menu .ant-menu-item-selected {
   background-color: #e5e4e2 !important;
   color: #000 !important;

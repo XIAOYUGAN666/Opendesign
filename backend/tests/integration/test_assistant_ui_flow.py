@@ -141,3 +141,39 @@ def test_config_change_rollback_and_audit_integrity(monkeypatch) -> None:
     events = audit.json().get("events", [])
     assert any(evt.get("action") == "create" for evt in events)
     assert any(evt.get("action") == "rollback" for evt in events)
+
+
+def test_session_list_create_delete_lifecycle() -> None:
+    client = TestClient(app)
+    headers = _headers("owner-session")
+
+    created = client.post("/api/agent/sessions", headers=headers)
+    assert created.status_code == 200
+    created_payload = created.json()
+    session_id = created_payload["session_id"]
+
+    listed = client.get("/api/agent/sessions", headers=headers)
+    assert listed.status_code == 200
+    sessions = listed.json().get("sessions", [])
+    assert any(item.get("session_id") == session_id for item in sessions)
+
+    execute = client.post(
+        "/api/agent/execute",
+        headers=headers,
+        json={
+            "input_prompt": "会话删除测试消息",
+            "model_profile": "openai:gpt-4.1-mini",
+            "context": {"session_id": session_id},
+        },
+    )
+    assert execute.status_code == 200
+
+    history = client.get(f"/api/agent/sessions/{session_id}/history", headers=headers)
+    assert history.status_code == 200
+    assert len(history.json().get("messages", [])) >= 1
+
+    deleted = client.delete(f"/api/agent/sessions/{session_id}", headers=headers)
+    assert deleted.status_code == 204
+
+    after_delete = client.get(f"/api/agent/sessions/{session_id}/history", headers=headers)
+    assert after_delete.status_code == 404
