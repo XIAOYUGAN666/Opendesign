@@ -1,101 +1,105 @@
-# Web 前端架构（用户端 + 管理端空壳）
+# Web 前端架构（LangGraph useStream）
+
+Owner: OpenDesign Team
+Status: Active
+Last Updated: 2026-05-19
+Review Due: 2026-06-15
+Scope: frontend
+
+当前 Web 前端是单页聊天界面，直接连接 LangGraph Agent Server。旧的自定义 runtime client、WebSocket client、会话 store 和 admin 功能页已不再作为当前主链路。
 
 ## 1. 设计目标
 
-Web 前端当前分为两类能力：
-
-1. 用户端（默认入口）
-- 提交任务与选择模型
-- 订阅执行事件流
-- 查询状态与执行重试
-- 断线恢复订阅
-
-2. 管理端（admin 角色）
-- 仅保留 `/admin` 页面空壳
-- 暂不开放任何管理功能
-
-3. Chat 模块（Spec 005 US1-US10 已交付模块）
-- 多轮消息状态管理
-- 追问输入与结果渲染
-- 基于 thread 的提交与状态刷新
-- 失败后重试（原输入/改写输入）
-- 断线重连恢复与连接状态提示
+1. 使用 LangChain 官方 `@langchain/react` v1 `useStream` 接入 Agent Server。
+2. 采用 v2 event streaming 协议，支持 token/message streaming、tool calls 和 thread state。
+3. 保持界面接近 assistant-ui 风格：左侧线程/assistant 信息，中间消息流，右侧运行状态与工具调用。
+4. 不保留旧 REST/WS 客户端路径，避免协议双轨。
 
 ## 2. 页面结构
 
-当前页面按角色与路径隔离：
+1. 应用入口
 
-1. 全局导航（AppNav）
+- URL：`http://127.0.0.1:1420/`
+- 入口组件：[src/components/ChatLayout.tsx](../../src/components/ChatLayout.tsx)
 
-- user 仅显示“助手会话”
-- admin 显示“助手会话/管理员”
+2. ChatLayout 主要区域
 
-2. 用户端页面（`/`）
+- 左侧：新聊天按钮、Assistant ID、Thread ID
+- 中间：消息列表、Markdown 渲染、输入框
+- 右侧：运行状态、streaming/ready 状态、工具调用列表
 
-- ChatLayout（主运行态面板，使用 `/api/v1/chat/*` runtime client）
+3. Chat 模块
 
-3. 管理端页面（`/admin`）
+- [src/features/chat/components/MarkdownMessage.tsx](../../src/features/chat/components/MarkdownMessage.tsx)
+- [src/features/chat/README.md](../../src/features/chat/README.md)
 
-- `/admin` 渲染预留页面，暂无功能。
-- `/admin/*` 暂统一回到管理员空壳页。
+当前 `src/features/chat` 只保留消息渲染等轻量能力，不再维护 `runtimeClient`、`wsClient` 或 conversation store。
 
-4. 角色路由守卫
+## 3. useStream 接入
 
-- 在 `src/main.tsx` 按 `app_role` 与路径做前端守卫
-- user 访问 `/admin/*` 统一显示拒绝页面
+当前核心调用：
 
-5. Chat 模块关键能力
+```tsx
+const stream = useStream<AgentState>({
+  apiUrl: AGENT_SERVER_URL,
+  assistantId: ASSISTANT_ID,
+  transport: "sse",
+  threadId,
+  initialValues: { messages: [] },
+  onThreadId: (nextThreadId) => {
+    window.localStorage.setItem(THREAD_STORAGE_KEY, nextThreadId);
+    setThreadId(nextThreadId);
+  },
+});
+```
 
-- ConversationView：多轮消息展示与追问交互
-- RetryPanel：失败重试入口
-- ConnectionBanner：断线恢复反馈
-- conversationStore：线程内消息/运行状态管理
-- runtimeClient：`/api/v1/chat/*` 调用与状态轮询
-- wsClient：`/ws/v1/chat/*` 订阅与 resume_ack 恢复
+默认配置：
 
-## 3. 代码映射
-
-- [src/components/ChatLayout.tsx](../../src/components/ChatLayout.tsx)
-- [src/main.tsx](../../src/main.tsx)
-- [src/features/chat/components/AppNav.tsx](../../src/features/chat/components/AppNav.tsx)
-- [src/features/chat/components/ConversationView.tsx](../../src/features/chat/components/ConversationView.tsx)
-- [src/features/chat/components/RetryPanel.tsx](../../src/features/chat/components/RetryPanel.tsx)
-- [src/features/chat/components/ConnectionBanner.tsx](../../src/features/chat/components/ConnectionBanner.tsx)
-- [src/features/chat/store/conversationStore.ts](../../src/features/chat/store/conversationStore.ts)
-- [src/features/chat/services/runtimeClient.ts](../../src/features/chat/services/runtimeClient.ts)
-- [src/features/chat/services/wsClient.ts](../../src/features/chat/services/wsClient.ts)
-- [src/features/admin/pages/AdminPage.tsx](../../src/features/admin/pages/AdminPage.tsx)
+- `VITE_LANGGRAPH_API_URL`，默认 `http://localhost:2024`
+- `VITE_LANGGRAPH_ASSISTANT_ID`，默认 `agent`
+- thread id 存储 key：`opendesign.langgraph.thread_id`
 
 ## 4. Web 协议
 
-1. HTTP
+前端实际请求 Agent Server v2 endpoints：
 
-- `POST /api/v1/chat/sessions`
-- `POST /api/v1/chat/sessions/{thread_id}/runs`
-- `GET /api/v1/chat/sessions/{thread_id}/runs/{run_id}`
-- `POST /api/v1/chat/sessions/{thread_id}/runs/{run_id}/retry`
-- `POST /api/v1/chat/sessions/{thread_id}/runs/{run_id}/cancel`
-- 管理端后端 API 已下线。
+- `POST /threads/{thread_id}/commands`
+- `POST /threads/{thread_id}/stream/events`
 
-2. WebSocket
+浏览器烟测已确认这两个请求均返回 200。旧协议不再作为主链路：
 
-- 前端连接：`/ws/v1/chat/threads/{thread_id}`
-- Vite 代理后端：`/ws/v1/chat/threads/*`
-- 支持参数：`last_event_seq`
-- 支持恢复确认事件：`resume_ack`
+- 不再请求 `/threads/{thread_id}/runs/stream`
+- 不再请求 `/api/v1/chat/*`
+- 不再连接 `/ws/v1/chat/*`
 
-说明：旧 `/api/agent/*` 前端模块已从产品前端删除，前端只保留 Chat Runtime v1 client。
+## 5. 错误与线程恢复
 
-## 5. 运行配置
+本地 Agent Server 使用 in-memory runtime。重启后，localStorage 中保存的旧 `thread_id` 可能在后端不存在，表现为 thread state 404。
 
-1. API 相关
+当前处理方式：
 
-- `VITE_CHAT_API_KEY`
-- `VITE_CHAT_TENANT_ID`
-- `VITE_CHAT_CLIENT_ID`
-- `VITE_CHAT_USER_ID`
+- `stream.error` 中出现 404 或 not found 时清理 localStorage。
+- 将本地 `threadId` 置空。
+- 下一次提交由 `useStream` 创建新 thread。
 
-2. Vite
+## 6. 运行配置
+
+1. Vite
 
 - 固定端口：1420
-- 代理 `/api` 与 `/ws/v1/chat`
+- 当前前端直接访问 Agent Server CORS，不依赖 `/api` 或 `/ws` 代理。
+
+2. Agent Server
+
+- 本地端口：2024
+- CORS 在 [langgraph.json](../../langgraph.json) 中允许：
+  - `http://localhost:1420`
+  - `http://127.0.0.1:1420`
+
+3. 依赖
+
+- `@langchain/react==1.0.4`
+- `@langchain/core`
+- `react-markdown`
+- `remark-gfm`
+- `lucide-react`

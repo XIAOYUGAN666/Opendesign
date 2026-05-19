@@ -29,6 +29,7 @@
 - 项目宪法升级至 v1.8.0，新增原则 XII：每完成一次任务必须记录 `docs/CHANGELOG.md`，并先读取 `docs/DOCS_GOVERNANCE.md` 后更新受影响 docs。
 
 ### 修改
+- 将项目运行时文档更新为当前 LangGraph Agent Server v2 event streaming 主线：同步 architecture、reference、tutorials、runbooks，记录 `@langchain/react@1.0.4`、`langgraph-api==0.9.0rc1`、`FF_V2_EVENT_STREAMING=true`、`PYTHONUTF8=1` 与 v2 `/commands`、`/stream/events` 验证路径，新增 ADR `20260519-006-langgraph-agent-server-v2-streaming.md`，并将 ADR-004/005 标记为 Superseded。
 - 管理端收敛为仅保留 `/admin` 页面空壳；导航只保留“管理员”入口，聊天运行时不再读取 active prompt version。
 - 将 MCP 工具调用策略改为 LangChain `wrap_model_call` middleware 动态过滤：默认不向模型暴露工具，仅在用户请求联网、最新信息、网页/文档检索、来源或引用时暴露 web search 工具，避免普通问答误调用 Tavily。
 - 按 LangChain 官方 agent/middleware 路径重构模型调用：删除自定义模型路由与 provider adapter，新增 `model_factory` 统一 `provider:model` 初始化、动态模型选择、模型重试/回退 middleware 与结构化输出。

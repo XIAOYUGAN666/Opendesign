@@ -12,6 +12,8 @@ vite.config.d.ts
 # Local runtime data
 backend/*.sqlite
 backend/**/*.sqlite
+.langgraph_api/
+.run/
 mcp.json
 backend/mcp.json
 .env*

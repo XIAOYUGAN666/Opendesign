@@ -1,24 +1,27 @@
-# Tutorial: 本地 Chat Runtime 快速上手
+# Tutorial: 本地 LangGraph Agent Server 快速上手
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-03-30
-Review Due: 2026-04-15
+Last Updated: 2026-05-19
+Review Due: 2026-06-15
 Scope: cross-cutting
 
 ## 1. 前置条件
 
 - Windows 10/11
-- Node.js 18+
+- Node.js 20+（`@langchain/react` v1 依赖链要求 Node 20）
 - Python 3.11+
 
 ## 2. 目标结果
 
 完成本地最小闭环：
 
-1. 后端可启动并健康检查通过
-2. 前端可访问并连通后端
-3. Chat Runtime v1 可完成一次会话创建 + 多轮运行查询
+1. LangGraph Agent Server 在 `127.0.0.1:2024` 启动。
+2. Agent Server `/docs` 可访问，并暴露 v2 event streaming endpoints。
+3. 前端在 `127.0.0.1:1420` 启动。
+4. 前端提交消息后，浏览器网络面板出现：
+   - `POST /threads/{thread_id}/commands`
+   - `POST /threads/{thread_id}/stream/events`
 
 ## 3. 一次性安装
 
@@ -28,111 +31,143 @@ Scope: cross-cutting
 npm install
 ```
 
-在 `backend` 目录执行：
+安装 Python 依赖：
 
 ```powershell
-Set-Location backend
-python -m venv .venv
-.\.venv\Scripts\python -m pip install -r requirements.txt
+npm run agent:deps
 ```
+
+说明：当前使用 `langgraph-api==0.9.0rc1` 和 v2 event streaming。`agent:deps` 会先安装 `backend\requirements.txt`，再用 no-deps 覆盖到包含 `join_event_streaming` 的 `langgraph-runtime-inmem==0.29.0.dev1`。
 
 ## 4. 配置后端环境
 
-在 `backend` 目录创建 `.env`：
+在 `backend` 目录创建 `.env`。最小可运行配置可以使用 mock 模型：
 
-```powershell
-Set-Location backend
-Copy-Item .env.example .env -Force
+```env
+DEFAULT_MODEL=mock:assistant
+MODEL_POLICY_JSON={}
+MODEL_AUTO_FALLBACK=false
+MCP_SERVERS_JSON={}
 ```
 
-至少确认以下项：
+使用真实模型时配置：
 
 ```env
 OPENAI_API_KEY=你的真实 OpenAI Key
-DEFAULT_MODEL=openai:gpt-5-nano
+DEFAULT_MODEL=openai:gpt-5.4-mini
 MODEL_POLICY_JSON={}
-CHAT_API_KEY=dev-local-key
-CHAT_ALLOWED_TENANT=opendesign-prod
-CHAT_ALLOWED_CLIENT=web-console
-OPENAI_TIMEOUT_SECONDS=60
-OPENAI_COMPLEX_TIMEOUT_SECONDS=90
-OPENAI_GPT5_MIN_TIMEOUT_SECONDS=60
-CHAT_RUN_INLINE=1
+MODEL_AUTO_FALLBACK=false
 ```
 
-## 5. 启动后端
+如需 DeepSeek：
+
+```env
+DEEPSEEK_API_KEY=你的真实 DeepSeek Key
+DEFAULT_MODEL=deepseek:<model-name>
+```
+
+## 5. 启动 Agent Server
+
+在仓库根目录执行：
 
 ```powershell
-Set-Location backend
-.\.venv\Scripts\python -m uvicorn main:app --env-file .env --host 127.0.0.1 --port 8000
+npm run agent:dev
 ```
 
-后端启动位置只用于 API 和健康检查，不是前端应用入口。
+该脚本会设置：
 
-健康检查：
+- `FF_V2_EVENT_STREAMING=true`
+- `PYTHONUTF8=1`
+- `PYTHONIOENCODING=utf-8`
 
-- 打开 http://127.0.0.1:8000/health
-- 返回 `{"status":"ok"}`
+启动后访问：
+
+- API 文档：http://127.0.0.1:2024/docs
+
+在 `/docs` 或 `openapi.json` 中确认存在：
+
+- `POST /threads/{thread_id}/stream/events`
+- `POST /threads/{thread_id}/commands`
 
 ## 6. 启动前端
 
-在仓库根目录执行：
+另开一个终端，在仓库根目录执行：
 
 ```powershell
 npm run dev
 ```
 
-访问：
+该脚本会固定启动 Vite 到 `127.0.0.1:1420`。
 
-- http://localhost:1420
+前端默认配置：
 
-这是本地应用启动入口。前端会通过 Vite 代理访问后端：
+- `VITE_LANGGRAPH_API_URL=http://localhost:2024`
+- `VITE_LANGGRAPH_ASSISTANT_ID=agent`
 
-- HTTP API：`/api/v1/chat/*` -> `http://127.0.0.1:8000/api/v1/chat/*`
-- 事件流：`/ws/v1/chat/*` -> `ws://127.0.0.1:8000/ws/v1/chat/*`
+## 7. 前端验证
 
-当前项目不提供 `/sse` 接口；如果后端日志出现 `GET /sse 404 Not Found`，说明有旧页面、浏览器插件或其他客户端请求了旧 SSE 地址，不影响后端启动。
+1. 打开 `http://127.0.0.1:1420/`。
+2. 输入：`只回复 OK`。
+3. 打开浏览器网络面板，确认请求包含：
+   - `POST http://localhost:2024/threads/.../commands`
+   - `POST http://localhost:2024/threads/.../stream/events`
+4. 确认状态码为 200。
 
-前端默认使用本地开发凭据：`dev-local-key`、`opendesign-prod`、`web-console`、`dev-user`。
-如需覆盖，设置 `VITE_CHAT_API_KEY`、`VITE_CHAT_TENANT_ID`、`VITE_CHAT_CLIENT_ID`、`VITE_CHAT_USER_ID`。
-
-## 7. 验证 chat v1（US1/US2）
+## 8. CLI 验证
 
 ```powershell
-$headers = @{
-    Authorization = 'Bearer dev-local-key'
-    'X-Tenant-Id' = 'opendesign-prod'
-    'X-Client-Id' = 'web-console'
-    'X-User-Id' = 'demo-user'
-    'X-Role' = 'user'
-}
-
-$session = Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:8000/api/v1/chat/sessions' -Headers $headers -ContentType 'application/json' -Body (@{ title = 'quickstart' } | ConvertTo-Json)
-
-$run1 = Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8000/api/v1/chat/sessions/$($session.thread_id)/runs" -Headers $headers -ContentType 'application/json' -Body (@{ message = '第一轮：给出结构设计建议'; idempotency_key = 'idem-quickstart-1' } | ConvertTo-Json)
-
-$run2 = Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8000/api/v1/chat/sessions/$($session.thread_id)/runs" -Headers $headers -ContentType 'application/json' -Body (@{ message = '第二轮：结合上一轮补充荷载校核'; idempotency_key = 'idem-quickstart-2' } | ConvertTo-Json)
-
-Invoke-RestMethod -Method Get -Uri "http://127.0.0.1:8000/api/v1/chat/sessions/$($session.thread_id)/runs/$($run2.run_id)" -Headers $headers
+langgraph validate --config langgraph.json
 ```
 
-验证点：
+前端构建与测试：
 
-- 返回 `status=completed`
-- `final_answer` 存在
-- `citations` 非空
-- 第二轮回答应体现第一轮上下文痕迹
+```powershell
+npm run build
+npm run test
+```
 
-## 8. 前端验证
+后端测试：
 
-1. 保持前后端都在运行。
-2. 打开 `http://localhost:1420`。
-3. 输入提示词：`请简要列出钢梁校核步骤`。
-4. 确认页面可提交、收到回答，并且浏览器网络面板只出现 `/api/v1/chat/*` 与 `/ws/v1/chat/*` 运行时请求。
+```powershell
+python -m pytest backend\tests
+```
 
-## 9. 相关文档
+## 9. 常见误区
+
+1. 不要访问 `http://127.0.0.1:2024/docs` 当作聊天前端。
+
+`/docs` 是 Agent Server API 文档；聊天前端是 `http://127.0.0.1:1420/`。
+
+2. 不要给 `npm run dev` 追加 host 参数。
+
+正确命令是：
+
+```powershell
+npm run dev
+```
+
+错误命令示例：
+
+```powershell
+npm run dev --host 127.0.0.1
+npm run dev -- --host 127.0.0.1
+npm run dev -- 127.0.0.1
+```
+
+如果 Vite 显示 `5173`、提示 `Could not auto-determine entry point`，或浏览器白屏，优先检查这里。正确输出应显示 `http://127.0.0.1:1420/`。
+
+3. 不要改回 `langgraph-cli[inmem]`。
+
+该 extra 会导致 `langgraph-api<0.9.0`，前端 v2 client 会请求后端不存在的 `/stream/events` 和 `/commands`。
+
+4. 不要只升级前端或只升级后端。
+
+v2 event streaming 必须前后端协议栈一起升级。
+
+## 10. 相关文档
 
 - 故障排查：`../runbooks/local-runtime-troubleshooting.md`
-- Provider 故障：`../runbooks/incident-provider-unavailable.md`
 - 配置参考：`../reference/configuration.md`
 - API 参考：`../reference/api-chat-runtime.md`
+- v2 streaming ADR：`../decisions/20260519-006-langgraph-agent-server-v2-streaming.md`
+

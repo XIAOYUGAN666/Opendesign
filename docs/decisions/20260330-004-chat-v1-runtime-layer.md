@@ -1,6 +1,8 @@
 # ADR-004: 引入 Chat Runtime v1 分层而不回退到 legacy chat
 
-- 状态：Accepted
+> 状态更新（2026-05-19）：本 ADR 已被 `20260519-006-langgraph-agent-server-v2-streaming.md` 取代。Chat Runtime v1 分层属于历史实现，当前前端主链路不再调用自定义 `/api/v1/chat/*` 或 `/ws/v1/chat/*`。
+
+- 状态：Superseded
 - 日期：2026-03-30
 - 决策人：OpenDesign Team
 - 相关文档：`docs/architecture/overview.md`、`docs/architecture/backend.md`

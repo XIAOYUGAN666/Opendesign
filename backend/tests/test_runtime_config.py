@@ -157,7 +157,6 @@ def test_load_settings_reads_model_retry_policy(monkeypatch):
     monkeypatch.setenv("MODEL_RETRY_INITIAL_DELAY_SECONDS", "0.5")
     monkeypatch.setenv("MODEL_RETRY_BACKOFF_FACTOR", "1.5")
     monkeypatch.setenv("MODEL_RETRY_MAX_DELAY_SECONDS", "10")
-    monkeypatch.setenv("AGENT_STRUCTURED_OUTPUT_ENABLED", "false")
 
     settings = load_settings()
 
@@ -167,4 +166,3 @@ def test_load_settings_reads_model_retry_policy(monkeypatch):
         "backoff_factor": 1.5,
         "max_delay": 10.0,
     }
-    assert settings.structured_output_enabled is False

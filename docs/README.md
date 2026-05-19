@@ -17,7 +17,7 @@
 
 - AI 策略：`reference/ai-strategy.md`
 - 评测标准：`reference/evaluation-standard.md`
-- Chat Runtime API 参考：`reference/api-chat-runtime.md`
+- LangGraph Agent Server API 参考：`reference/api-chat-runtime.md`
 - 配置参考：`reference/configuration.md`
 - 本地排障：`runbooks/local-runtime-troubleshooting.md`
 - 故障处置：`runbooks/incident-provider-unavailable.md`

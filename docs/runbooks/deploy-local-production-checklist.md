@@ -12,53 +12,91 @@ Scope: cross-cutting
 
 ## 2. 影响范围
 
-覆盖前端、后端、配置与最小运行链路。
+覆盖前端、Agent Server、配置、模型、MCP 工具与最小运行链路。
 
 ## 3. 快速诊断
 
 1. 确认分支状态与文档状态一致。
 2. 确认关键环境变量完整。
-3. 确认后端健康检查通过。
-4. 确认 chat v1 必要请求头可用（`X-Role: user`、`X-User-Id`）。
+3. 确认 Agent Server `/docs` 可访问。
+4. 确认 v2 event streaming endpoints 存在。
 
 ## 4. 处置步骤
 
-1. 执行后端启动与 `/health` 验证。
-2. 执行前端启动并验证 `/api` 与 `/ws/v1/chat` 代理。
-3. 执行一次 chat v1 最小闭环：create session -> create run -> get run。
-4. 连续执行两轮 chat run，确认第二轮结果具备上下文连续性并返回 citations。
-5. 检查关键日志是否有持续 error。
-6. 核对本次变更是否同步文档与 ADR。
+1. 安装依赖：
+
+```powershell
+npm install
+npm run agent:deps
+```
+
+2. 执行静态与测试门禁：
+
+```powershell
+npm run build
+npm run test
+python -m pytest backend\tests
+langgraph validate --config langgraph.json
+```
+
+3. 启动本地服务：
+
+```powershell
+npm run agent:dev
+npm run dev -- --host 127.0.0.1
+```
+
+4. 检查 Agent Server：
+
+- `http://127.0.0.1:2024/docs` 返回 200。
+- OpenAPI 包含 `/threads/{thread_id}/stream/events`。
+- OpenAPI 包含 `/threads/{thread_id}/commands`。
+- 启动日志包含 `langgraph_api_version=0.9.0rc1`。
+
+5. 检查前端：
+
+- `http://127.0.0.1:1420/` 可访问。
+- 提交最小消息后，浏览器网络面板显示：
+  - `POST /threads/.../commands` 200
+  - `POST /threads/.../stream/events` 200
 
 ## 5. 验证恢复
 
-- 页面可提交 chat run 并收到事件流。
-- 状态查询、取消与重试接口可用。
-- chat v1 第二轮返回 `status=completed` 且 `citations` 非空。
-- 无阻断级错误。
+- 页面可提交消息并收到回答。
+- 右侧运行状态可反映 streaming/ready。
+- 工具调用时右侧 timeline 可显示 tool call 状态。
+- 清理 localStorage 后可重新创建 thread。
+- Agent Server 重启后旧 thread 404 不阻断新会话。
 
 ## 6. 发布前 DoD 清单
 
-- [ ] US1/US2 关键测试通过（`test_us1_answer_with_citations_mock.py`、`test_us2_multi_turn_context_mock.py`、`us2-multi-turn-context.test.tsx`）
-- [ ] `docs/CHANGELOG.md` 已记录本次发布面变更
-- [ ] `docs/architecture/`、`docs/reference/`、`docs/runbooks/` 已完成最小更新清单
-- [ ] 本次变更存在对应 git commit 且提交信息可追溯
-- [ ] US5 重试链路通过（含 `RETRY_IN_PROGRESS` 冲突语义）
-- [ ] US6 断线恢复通过（含 `resume_ack` 与终态去重）
-- [ ] 管理端仅保留 `/admin` 空壳页，无 `/api/v1/admin/*` 后端接口
-- [ ] US10 角色隔离通过（普通用户不显示管理员入口）
-- [ ] Phase 13 性能测试通过（首事件延迟与恢复耗时在阈值内）
-- [ ] Phase 13 真实链路 E2E 已执行或明确记录跳过原因与执行窗口
+- [ ] `@langchain/react` 与 `langgraph-api` 协议版本匹配。
+- [ ] `FF_V2_EVENT_STREAMING=true` 已在启动脚本中启用。
+- [ ] Windows 本地启动包含 `PYTHONUTF8=1`。
+- [ ] 未安装 `langgraph-cli[inmem]` 导致 `langgraph-api<0.9.0`。
+- [ ] `npm run build` 通过。
+- [ ] `npm run test` 通过。
+- [ ] `python -m pytest backend\tests` 通过。
+- [ ] `langgraph validate --config langgraph.json` 通过。
+- [ ] 浏览器烟测确认 v2 endpoints 返回 200。
+- [ ] `docs/CHANGELOG.md` 已记录本次发布面变更。
+- [ ] `docs/architecture/`、`docs/reference/`、`docs/runbooks/` 已完成最小更新清单。
 
 ## 7. 回滚步骤
 
-1. 回滚到上一稳定版本。
-2. 恢复上一版本配置。
-3. 重新执行 chat v1 最小闭环验证。
-5. 验证 user 角色不显示管理员入口，避免回滚后权限穿透。
+当前项目明确采用 v2 event streaming。若必须回滚 stable 协议，需要同时回滚前端和后端：
+
+1. 回滚 `@langchain/react`。
+2. 回滚 `langgraph-api`。
+3. 回滚 `ChatLayout.tsx` 的 `useStream` 接法。
+4. 回滚启动脚本中的 v2 专用假设。
+5. 重新做浏览器请求路径烟测。
+
+不要只回滚一侧。
 
 ## 8. 事后复盘
 
 - 本次检查遗漏项：
 - 下次优化建议：
 - 是否需要新增 runbook：是/否
+

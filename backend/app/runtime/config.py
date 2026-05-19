@@ -7,31 +7,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-_DEFAULT_TOOL_PROFILES: dict[str, list[dict[str, Any]]] = {
-    "design": [
-        {
-            "server": "local_rfem",
-            "tool": "analyze_beam",
-            "args": {
-                "span_m": 6.0,
-                "load_kn_per_m": 8.0,
-                "section_width_mm": 120.0,
-                "section_height_mm": 280.0,
-            },
-        }
-    ],
-    "qa": [
-        {
-            "server": "local_neo4j",
-            "tool": "query_code",
-            "args": {
-                "parameter": "bending_strength_design_value",
-                "conditions": {"material_grade": "TC13"},
-            },
-        }
-    ],
-}
-
 _DEFAULT_MODEL_POLICY: dict[str, Any] = {
     "default_model": "mock:assistant",
     "complex_model": "mock:assistant",
@@ -49,15 +24,11 @@ _ENV_PLACEHOLDER = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 
 @dataclass(slots=True)
 class AppSettings:
-    default_graph: str
     default_model: str
     mcp_servers: dict[str, dict[str, Any]]
-    tool_profiles: dict[str, list[dict[str, Any]]]
     model_policy: dict[str, Any]
     model_retry_policy: dict[str, Any]
-    attachment_policy: dict[str, Any]
     model_auto_fallback: bool
-    structured_output_enabled: bool
 
 
 def _load_bool_env(var_name: str, default: bool) -> bool:
@@ -266,39 +237,24 @@ def _load_model_retry_policy() -> dict[str, Any]:
 
 
 def load_settings() -> AppSettings:
-    default_graph = os.getenv("DEFAULT_GRAPH_ID", "design").strip() or "design"
     default_model = os.getenv("DEFAULT_MODEL", "mock:assistant").strip() or "mock:assistant"
 
-    attachment_policy = {
-        "dynamic_clip_enabled": _load_bool_env("ATTACHMENT_DYNAMIC_CLIP_ENABLED", True),
-        "scan_required": _load_bool_env("ATTACHMENT_SCAN_REQUIRED", True),
-        "max_input_chars": _load_int_env("ATTACHMENT_CLIP_MAX_INPUT_CHARS", 20000, min_value=1),
-        "max_file_bytes": _load_int_env("ATTACHMENT_CLIP_MAX_FILE_BYTES", 52428800, min_value=1),
-    }
     model_auto_fallback = _load_bool_env("MODEL_AUTO_FALLBACK", False)
-    structured_output_enabled = _load_bool_env("AGENT_STRUCTURED_OUTPUT_ENABLED", True)
 
     raw_mcp_servers = _load_json_env("MCP_SERVERS_JSON")
     if not raw_mcp_servers:
         raw_mcp_servers = _load_mcp_servers_from_file()
     mcp_servers = _normalize_mcp_servers(raw_mcp_servers)
-    tool_profiles = _load_json_env("TOOL_PROFILES_JSON")
     raw_model_policy = _load_json_env("MODEL_POLICY_JSON")
     model_policy = _normalize_model_policy(raw_model_policy, default_model)
     model_retry_policy = _load_model_retry_policy()
-    if not tool_profiles:
-        tool_profiles = dict(_DEFAULT_TOOL_PROFILES)
 
     return AppSettings(
-        default_graph=default_graph,
         default_model=default_model,
         mcp_servers=mcp_servers,
-        tool_profiles=tool_profiles,
         model_policy=model_policy,
         model_retry_policy=model_retry_policy,
-        attachment_policy=attachment_policy,
         model_auto_fallback=model_auto_fallback,
-        structured_output_enabled=structured_output_enabled,
     )
 
 

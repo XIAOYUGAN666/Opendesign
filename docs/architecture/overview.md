@@ -1,51 +1,80 @@
 # 架构概览（当前运行态）
 
-当前项目已收敛为 Chat Runtime v1 主线：`/api/v1/chat/*` 是唯一运行时入口。旧 `/api/agent/*`、`/ws/agent/*`、task repository 和 assistant runtime 兼容层已经删除。
+Owner: OpenDesign Team
+Status: Active
+Last Updated: 2026-05-19
+Review Due: 2026-06-15
+Scope: cross-cutting
+
+当前项目已切换为 LangGraph Agent Server 主线。前端不再调用自定义 `/api/v1/chat/*`、`/ws/v1/chat/*`、旧 `/api/agent/*` 或自研 REST/WS runtime，而是通过 `@langchain/react` v1 的 `useStream` 直接连接本地 LangGraph Agent Server。
 
 ## 系统结构
 
-```
+```text
 浏览器（Web UI）
   └─ React + Vite
-      └─ Chat Runtime client: /api/v1/chat/* + /ws/v1/chat/*
+      └─ @langchain/react useStream
+          ├─ POST /threads/{thread_id}/commands
+          └─ POST /threads/{thread_id}/stream/events
                          │
                          ▼
-本地 FastAPI（Python）
-  ├─ Chat Runtime v1（产品主线）
-      ├─ sessions/runs/status
-      ├─ LangGraph StateGraph(agent_turn)
-      ├─ LangChain create_agent + MultiServerMCPClient(mcp.json)
-      └─ run_state_store + event_stream + tool calls + citations
+LangGraph Agent Server（127.0.0.1:2024）
+  ├─ graph id: agent
+  ├─ langgraph-api==0.9.0rc1
+  ├─ FF_V2_EVENT_STREAMING=true
+  └─ backend/app/langgraph_agent.py:make_graph
+      └─ LangChain create_agent
+          ├─ model_factory(provider:model)
+          ├─ model retry / optional fallback middleware
+          ├─ tool selection middleware
+          └─ MultiServerMCPClient(mcp.json)
 ```
 
 ## 主要通信
 
-1. Chat Runtime v1（主线）
+1. 前端应用
 
-- `POST /api/v1/chat/sessions`
-- `POST /api/v1/chat/sessions/{thread_id}/runs`
-- `POST /api/v1/chat/sessions/{thread_id}/runs/{run_id}/cancel`
-- `GET /api/v1/chat/sessions/{thread_id}/runs/{run_id}`
+- 入口：`http://127.0.0.1:1420/`
+- 主要组件：[src/components/ChatLayout.tsx](../../src/components/ChatLayout.tsx)
+- Hook：`useStream({ apiUrl, assistantId, transport: "sse" })`
+
+2. Agent Server
+
+- API 文档：`http://127.0.0.1:2024/docs`
+- OpenAPI：`http://127.0.0.1:2024/openapi.json`
+- Graph 配置：[langgraph.json](../../langgraph.json)
+- Graph 入口：[backend/app/langgraph_agent.py](../../backend/app/langgraph_agent.py)
+
+3. v2 event streaming
+
+- 命令通道：`POST /threads/{thread_id}/commands`
+- 事件流：`POST /threads/{thread_id}/stream/events`
+- 旧稳定接口 `/threads/{thread_id}/runs/stream` 不再作为当前前端主路径。
 
 ## 当前边界
 
 1. 已保留并作为唯一主线
 
-- Chat Runtime v1 产品主链路（sessions/runs/status/ws）
-- 无自动模型回退策略（失败后显式重试）
-- thread/run 级取消、重试、事件流、审计与配置
+- LangGraph Agent Server
+- `@langchain/react` v1 `useStream`
+- LangChain `create_agent()`
+- MCP 工具通过 `mcp.json` 或 `MCP_SERVERS_JSON` 加载
+- Markdown 消息渲染与工具调用状态面板
 
-2. 已完成（Spec 005）
+2. 已下线或不再使用
 
-- chat v1 最小闭环（会话创建、运行创建、结果轮询）
-- 多轮上下文注入（thread 历史消息拼装）
-- MCP 工具由 `mcp.json` 配置并交给 LangChain agent 自主选择
-- final answer + citations 聚合返回
+- 自定义 FastAPI Chat Runtime API：`/api/v1/chat/*`
+- 自定义 WS 事件流：`/ws/v1/chat/*`
+- legacy chat：`/api/sessions`、`/ws/chat/*`
+- old Agent Runtime：`/api/agent/*`、`/ws/agent/*`
+- 前端 `runtimeClient`、`wsClient`、Zustand conversation store 主链路
 
-3. 已下线
+3. 已知约束
 
-- 旧 legacy chat 路径（`/api/sessions`、`/ws/chat/*`）
-- 旧 Agent Runtime 路径（`/api/agent/*`、`/ws/agent/*`）
+- v2 event streaming 当前依赖 `langgraph-api==0.9.0rc1`，属于 RC 版本。
+- 本地 Windows 启动必须设置 `PYTHONUTF8=1`，否则 RC 包读取 OpenAPI 资源时可能触发 GBK 解码错误。
+- `langgraph-cli[inmem]==0.4.26` 会把 `langgraph-api` 限制到 `<0.9.0`，因此当前依赖使用 `langgraph-cli==0.4.26` + 显式 `langgraph-api==0.9.0rc1` + `langgraph-runtime-inmem==0.29.0.dev1`。
+- 本地 in-memory runtime 重启后旧 `thread_id` 可能不存在，前端会清理 stale thread 并切到新线程。
 
 ## 架构文档导航
 
@@ -54,7 +83,9 @@
 3. Desktop 壳层：`frontend-tauri.md`
 4. 技术栈：`tech-stack.md`
 5. 项目目录结构：`project-structure.md`
+6. v2 streaming ADR：`../decisions/20260519-006-langgraph-agent-server-v2-streaming.md`
 
 ## 运行入口
 
-- 启动与验收说明：[docs/tutorials/local-web-agent-quickstart.md](../tutorials/local-web-agent-quickstart.md)
+- 快速上手：[docs/tutorials/local-web-agent-quickstart.md](../tutorials/local-web-agent-quickstart.md)
+

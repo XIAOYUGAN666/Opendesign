@@ -7,7 +7,9 @@
 - `20260321-001-tech-stack.md`
 - `20260327-002-runtime-architecture.md`
 - `20260328-003-model-and-tool-strategy.md`
-- `20260330-004-chat-v1-runtime-layer.md`
+- `20260330-004-chat-v1-runtime-layer.md`（Superseded）
+- `20260515-005-chat-runtime-mainline.md`（Superseded）
+- `20260519-006-langgraph-agent-server-v2-streaming.md`（Accepted，当前运行主线）
 
 新增 ADR 建议：
 

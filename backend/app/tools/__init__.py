@@ -1,1 +1,0 @@
-"""Tool gateway and adapters."""

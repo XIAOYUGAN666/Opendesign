@@ -1,6 +1,8 @@
 # ADR-005: Chat Runtime v1 作为唯一产品主线
 
-- 状态：Accepted
+> 状态更新（2026-05-19）：本 ADR 已被 `20260519-006-langgraph-agent-server-v2-streaming.md` 取代。当前运行主线为 LangGraph Agent Server v2 event streaming，`/api/v1/chat/*` 不再作为前端主链路。
+
+- 状态：Superseded
 - 日期：2026-05-15
 - 决策人：OpenDesign Team
 - 相关文档：`docs/architecture/overview.md`、`docs/architecture/backend.md`

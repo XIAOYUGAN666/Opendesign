@@ -2,89 +2,90 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-03-30
-Review Due: 2026-04-15
+Last Updated: 2026-05-19
+Review Due: 2026-06-15
 Scope: backend
 
 ## 1. 目标
 
-定义模型选择、Prompt 管理、工具调用、降级与回滚规则，确保策略可追踪、可验证。
+定义模型选择、Prompt 管理、工具调用、降级与回滚规则，确保策略可追踪、可验证，并与当前 LangGraph Agent Server 主线一致。
 
-## 2. 模型策略
+## 2. 当前运行形态
+
+- Agent 入口：[backend/app/langgraph_agent.py](../../backend/app/langgraph_agent.py)
+- Agent 构造：LangChain `create_agent()`
+- 前端协议：`@langchain/react` v1 `useStream`
+- 后端协议：LangGraph Agent Server v2 event streaming
+- Graph ID：`agent`
+
+## 3. 模型策略
 
 1. 默认模型
+
 - `DEFAULT_MODEL` 控制默认路径，格式为 `provider:model`。
-- 模型路由使用 `provider:model` 形式；当前支持 `openai:`、`deepseek:` 与 `mock:`。
-- 主链路通过 LangChain `init_chat_model()` 构建模型，不再维护自定义 provider adapter。
+- 当前支持 `openai:`、`deepseek:` 与 `mock:`。
+- 主链路通过 LangChain `init_chat_model()` 构建模型，不维护自定义 provider adapter。
 
-2. 升级策略
-- 对复杂任务使用 LangChain `wrap_model_call` middleware 在模型调用时选择 `complex_model`。
+2. 动态选择
 
-3. 降级策略
+- 使用 LangChain `wrap_model_call` middleware 在模型调用时选择 `default_model` 或 `complex_model`。
+- 复杂度阈值由 `MODEL_POLICY_JSON.complexity` 控制。
+
+3. 重试与回退
+
 - 模型瞬时错误通过 LangChain `ModelRetryMiddleware` 有限重试。
-- 自动模型回退通过 LangChain `ModelFallbackMiddleware` 实现，生产默认关闭（无 silent fallback）。
-- 主模型失败后返回可执行重试提示，由用户手动触发重试。
-- 失败与重试结果必须进入日志、指标与事件流。
+- 自动模型回退通过 LangChain `ModelFallbackMiddleware` 实现，默认关闭。
+- 不做 silent fallback；启用 fallback 必须显式配置 `MODEL_AUTO_FALLBACK=true` 并更新评测记录。
 
-4. chat v1 运行形态（US1/US2）
-- 以 thread 为会话主键，run 为一次执行实例。
-- 执行图保留单一产品边界节点：`agent_turn`。
-- `agent_turn` 使用 LangChain `create_agent()`，并把 `mcp.json` 中启用的全部 MCP tools 通过 `MultiServerMCPClient.get_tools()` 载入。
-- `agent_turn` 在模型调用前使用 LangChain `wrap_model_call` middleware 动态过滤工具：普通问答不暴露 MCP 工具；仅在用户明确需要联网、最新信息、网页/文档检索、来源或引用时暴露 web search 工具。
-- `agent_turn` 使用 `response_format` 产出结构化答案与引用，失败时回退到消息解析。
-- 多轮追问时，读取 thread 历史消息拼装上下文，再注入 agent 输入。
+## 4. Prompt 策略
 
-## 3. Prompt 策略
+当前系统提示词位于 [backend/app/langgraph_agent.py](../../backend/app/langgraph_agent.py)，核心要求：
 
-1. 版本化要求
-- 重要 Prompt 变更必须记录版本号、变更目的、预期收益和风险。
+- 以 OpenDesign 工程助手身份回答。
+- 优先给出清晰、可执行、面向工程实践的回答。
+- 只有在用户需要外部实时信息、检索资料或调用系统能力时才使用工具。
+- 不编造工具没有返回的来源。
+- 用户询问当前模型时，按服务端 `DEFAULT_MODEL` 配置回答。
 
-2. 变更门禁
-- Prompt 变更必须附带评测对比结果。
+重要 Prompt 变更必须记录目的、预期收益、风险，并附带评测对比结果。
 
-## 4. 工具调用策略
+## 5. 工具调用策略
 
-1. 超时
-- 按工具类别设定超时，避免单工具长期阻塞任务。
+1. 统一入口
 
-2. 重试
-- 对可重试错误允许有限重试（次数与间隔可配置）。
-- 重试入口必须显式触发，不允许因模型失败自动切换模型。
+- MCP 工具统一从 `MCP_SERVERS_JSON`、`MCP_CONFIG_PATH` 或 `mcp.json` 读取。
+- 通过 `MultiServerMCPClient.get_tools()` 加载为 LangChain tools。
+- Agent Server schema/import 阶段不加载远程 MCP 工具，避免启动期副作用。
 
-3. 统一入口
-- Agent 主链路的 MCP 工具统一从 `mcp.json` 读取并经 LangChain MCP adapter 加载。
-- 所有 MCP 工具必须先经过工具选择 middleware 过滤后才暴露给模型，避免模型在普通问答中误调用外部工具。
-- 本地兼容工具仍可经 `ToolGateway` 调度。
-- 工具调用记录统一返回 `tool_source` 并透传 trace/run 上下文。
+2. 工具暴露策略
 
-4. 失败处理
-- 连续失败应触发降级或中断，并向前端回传错误事件。
+- `ToolSelectionMiddleware` 在每次模型调用前过滤工具。
+- 普通问答不暴露 MCP 工具。
+- 只有用户明确需要联网、最新信息、网页/文档检索、来源或引用时才暴露 web search 类工具。
 
-5. 引用来源策略（US1）
-- synthesis 阶段必须生成 `citations`。
-- 最终回答与引用来源同步返回，确保结果可追溯。
+3. 失败处理
 
-## 5. 可观测性要求
+- 工具失败应通过 Agent Server tool/message events 反映到前端。
+- 对外部依赖波动，优先检查 MCP 配置、API key 与工具服务可用性。
+
+## 6. 可观测性要求
 
 最低记录项：
 
-- 模型选择结果与降级链路
-- 工具调用耗时、失败类型、重试次数
-- 任务级成功率、超时率
-- 取消确认率与恢复时长
-- 首事件延迟、恢复耗时均值、重试成功率
-- 多轮上下文连续性检查结果（US2）
+- Agent Server run/thread id
+- 模型选择结果
+- 工具调用名称、参数摘要、结果状态
+- stream endpoint 状态
+- provider timeout / unavailable 错误
+- 前端是否收到 v2 `/commands` 与 `/stream/events`
 
-## 6. 回滚策略
+## 7. 回滚策略
 
-满足任一条件应回滚策略：
+满足任一条件应回滚或冻结策略：
 
 - 成功率显著下降
 - 超时率异常上升
-- 关键任务失败率持续超过阈值
+- 工具误调用率明显升高
+- v2 protocol RC 出现阻断级兼容问题
 
-回滚时同步记录：
-
-- 回滚版本
-- 触发原因
-- 恢复验证结果
+回滚时必须同时处理前端和后端协议版本，不能只回滚其中一侧。

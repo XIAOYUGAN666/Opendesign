@@ -1,223 +1,334 @@
-import { Alert, Button, Layout, Menu, Typography } from 'antd';
-import type { MenuProps } from 'antd';
-import { PanelLeft, Plus, Trash2 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { FormEvent, KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import type { BaseMessage } from "@langchain/core/messages";
+import { AIMessage, HumanMessage } from "@langchain/core/messages";
+import { useStream } from "@langchain/react";
+import { CheckCircle2, Loader2, PanelLeft, Plus, SendHorizontal, Square } from "lucide-react";
 
-import ConversationView from '../features/chat/components/ConversationView';
-import { runtimeClient, type ThreadSummary } from '../features/chat/services/runtimeClient';
-import './ChatLayout.css';
+import MarkdownMessage from "../features/chat/components/MarkdownMessage";
+import "./ChatLayout.css";
 
-const { Sider, Content } = Layout;
-const { Title, Text } = Typography;
+type AgentState = {
+  messages: unknown[];
+};
 
-export function ChatLayout() {
-  const [sessions, setSessions] = useState<ThreadSummary[]>([]);
-  const [activeThreadId, setActiveThreadId] = useState('');
-  const [loadingSessions, setLoadingSessions] = useState(true);
-  const [sessionError, setSessionError] = useState('');
+type ToolCallView = {
+  id: string;
+  call?: {
+    name?: string;
+    args?: unknown;
+    id?: string;
+  };
+  result?: {
+    content?: unknown;
+    status?: string;
+  };
+  state?: "pending" | "completed" | "error";
+};
 
-  const loadSessions = useCallback(async () => {
-    const response = await runtimeClient.listSessions(100);
-    return response.sessions;
-  }, []);
+const THREAD_STORAGE_KEY = "opendesign.langgraph.thread_id";
+const ASSISTANT_ID = import.meta.env.VITE_LANGGRAPH_ASSISTANT_ID || "agent";
+const AGENT_SERVER_URL = import.meta.env.VITE_LANGGRAPH_API_URL || "http://localhost:2024";
 
-  useEffect(() => {
-    let cancelled = false;
+function loadStoredThreadId(): string | null {
+  const value = window.localStorage.getItem(THREAD_STORAGE_KEY);
+  return value && value.trim() ? value : null;
+}
 
-    const bootstrap = async () => {
-      setLoadingSessions(true);
-      setSessionError('');
-      try {
-        const existing = await loadSessions();
-        if (cancelled) {
-          return;
+function isNotFoundError(error: unknown): boolean {
+  const text = error instanceof Error ? error.message : String(error ?? "");
+  return text.includes("404") || text.toLowerCase().includes("not found");
+}
+
+function messageText(message: BaseMessage): string {
+  const content = message.content;
+  if (typeof content === "string") {
+    return content;
+  }
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => {
+        if (typeof part === "string") {
+          return part;
         }
-
-        if (existing.length > 0) {
-          setSessions(existing);
-          setActiveThreadId(existing[0].thread_id);
-          return;
+        if (part && typeof part === "object" && "text" in part) {
+          return String((part as { text?: unknown }).text ?? "");
         }
+        return "";
+      })
+      .filter(Boolean)
+      .join("\n");
+  }
+  return String(content ?? "");
+}
 
-        const created = await runtimeClient.createSession();
-        if (cancelled) {
-          return;
-        }
-        const now = created.created_at;
-        setSessions([
-          {
-            thread_id: created.thread_id,
-            status: created.status,
-            title: '新对话',
-            last_message: '',
-            message_count: 0,
-            created_at: now,
-            updated_at: now,
-          },
-        ]);
-        setActiveThreadId(created.thread_id);
-      } catch (error) {
-        if (!cancelled) {
-          const message = error instanceof Error ? error.message : '会话初始化失败';
-          setSessionError(message);
-        }
-      } finally {
-        if (!cancelled) {
-          setLoadingSessions(false);
-        }
-      }
-    };
+function isHumanMessage(message: BaseMessage): boolean {
+  return HumanMessage.isInstance(message) || (message as { type?: string }).type === "human";
+}
 
-    void bootstrap();
-    return () => {
-      cancelled = true;
-    };
-  }, [loadSessions]);
+function isAiMessage(message: BaseMessage): boolean {
+  return AIMessage.isInstance(message) || (message as { type?: string }).type === "ai";
+}
 
-  const onCreateSession = useCallback(async () => {
-    setSessionError('');
-    try {
-      const created = await runtimeClient.createSession();
-      const now = created.created_at;
-      const summary: ThreadSummary = {
-        thread_id: created.thread_id,
-        status: created.status,
-        title: '新对话',
-        last_message: '',
-        message_count: 0,
-        created_at: now,
-        updated_at: now,
-      };
-      setSessions((prev) => [summary, ...prev]);
-      setActiveThreadId(created.thread_id);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : '创建会话失败';
-      setSessionError(message);
-    }
-  }, []);
+function shortThreadId(threadId: string | null): string {
+  if (!threadId) {
+    return "新线程";
+  }
+  return threadId.length > 12 ? `${threadId.slice(0, 8)}...${threadId.slice(-4)}` : threadId;
+}
 
-  const onDeleteSession = useCallback(
-    async (threadId: string) => {
-      const confirmed = window.confirm('删除该历史会话后，将清空会话内全部对话，是否继续？');
-      if (!confirmed) {
-        return;
-      }
+function formatToolValue(value: unknown): string {
+  if (typeof value === "string") {
+    return value;
+  }
+  return JSON.stringify(value ?? {}, null, 2);
+}
 
-      await runtimeClient.deleteSession(threadId);
-      const remaining = sessions.filter((item) => item.thread_id !== threadId);
-      setSessions(remaining);
-
-      if (threadId !== activeThreadId) {
-        return;
-      }
-
-      if (remaining.length > 0) {
-        setActiveThreadId(remaining[0].thread_id);
-        return;
-      }
-
-      const created = await runtimeClient.createSession();
-      const now = created.created_at;
-      setSessions([
-        {
-          thread_id: created.thread_id,
-          status: created.status,
-          title: '新对话',
-          last_message: '',
-          message_count: 0,
-          created_at: now,
-          updated_at: now,
-        },
-      ]);
-      setActiveThreadId(created.thread_id);
-    },
-    [activeThreadId, sessions],
-  );
-
-  const historyItems = useMemo<MenuProps['items']>(
-    () =>
-      sessions.map((item) => ({
-        key: item.thread_id,
-        label: (
-          <div className="history-item-row">
-            <span className="history-item-title" title={item.title}>
-              {item.title || '新对话'}
-            </span>
-            <button
-              type="button"
-              className="history-delete-btn"
-              aria-label="删除会话"
-              onClick={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                void onDeleteSession(item.thread_id);
-              }}
-            >
-              <Trash2 size={14} />
-            </button>
-          </div>
-        ),
-      })),
-    [onDeleteSession, sessions],
-  );
+function ToolCallItem({ toolCall }: { toolCall: ToolCallView }) {
+  const status = toolCall.state ?? "pending";
 
   return (
-    <Layout className="chat-layout-wrapper">
-      <Sider width={260} theme="light" className="chat-sider">
-        <div className="sider-header">
-          <Button
-            type="text"
-            block
-            icon={<Plus size={16} />}
-            className="new-chat-btn"
-            onClick={() => void onCreateSession()}
-          >
-            新聊天
-          </Button>
-        </div>
+    <li className={`run-timeline-item is-tool-${status}`} data-testid="run-timeline-item">
+      <div className="run-timeline-title">
+        <span>调用工具: {toolCall.call?.name ?? "tool"}</span>
+        <span>{status}</span>
+      </div>
+      <div className="run-timeline-meta">
+        <span>{toolCall.call?.id ?? toolCall.id}</span>
+      </div>
+      <div>{formatToolValue(toolCall.call?.args)}</div>
+      {toolCall.result ? <div>{formatToolValue(toolCall.result.content)}</div> : null}
+    </li>
+  );
+}
 
+export function ChatLayout() {
+  const [threadId, setThreadId] = useState<string | null>(() => loadStoredThreadId());
+  const [draft, setDraft] = useState("");
+  const [submitError, setSubmitError] = useState("");
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+
+  const stream = useStream<AgentState>({
+    apiUrl: AGENT_SERVER_URL,
+    assistantId: ASSISTANT_ID,
+    transport: "sse",
+    threadId,
+    initialValues: { messages: [] },
+    onThreadId: (nextThreadId) => {
+      window.localStorage.setItem(THREAD_STORAGE_KEY, nextThreadId);
+      setThreadId(nextThreadId);
+    },
+  });
+
+  const messages = stream.messages as BaseMessage[];
+  const toolCalls = ((stream as unknown as { toolCalls?: ToolCallView[] }).toolCalls ?? []);
+
+  const latestRunLabel = useMemo(() => {
+    if (stream.isLoading) {
+      return "流式生成中";
+    }
+    if (stream.error) {
+      return "运行异常";
+    }
+    return "空闲";
+  }, [stream.error, stream.isLoading]);
+
+  useEffect(() => {
+    const element = scrollRef.current;
+    if (!element) {
+      return;
+    }
+    element.scrollTo({ top: element.scrollHeight, behavior: "smooth" });
+  }, [messages, stream.isLoading]);
+
+  useEffect(() => {
+    if (!isNotFoundError(stream.error)) {
+      return;
+    }
+    window.localStorage.removeItem(THREAD_STORAGE_KEY);
+    setThreadId(null);
+    setSubmitError("");
+  }, [stream.error]);
+
+  async function submitMessage(): Promise<void> {
+    const content = draft.trim();
+    if (!content || stream.isLoading) {
+      return;
+    }
+
+    setDraft("");
+    setSubmitError("");
+    try {
+      await (stream.submit as (values: unknown, options?: unknown) => Promise<void>)(
+        {
+          messages: [{ type: "human", content }],
+        },
+        {
+          multitaskStrategy: "enqueue",
+        },
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "提交失败";
+      setSubmitError(message);
+    }
+  }
+
+  function onSubmit(event: FormEvent<HTMLFormElement>): void {
+    event.preventDefault();
+    void submitMessage();
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>): void {
+    if (event.key !== "Enter" || event.shiftKey) {
+      return;
+    }
+    event.preventDefault();
+    void submitMessage();
+  }
+
+  function startNewThread(): void {
+    window.localStorage.removeItem(THREAD_STORAGE_KEY);
+    setThreadId(null);
+    setDraft("");
+    setSubmitError("");
+  }
+
+  return (
+    <section className="langgraph-chat-layout">
+      <aside className="chat-sider">
+        <div className="sider-header">
+          <button type="button" className="new-chat-btn" onClick={startNewThread}>
+            <Plus size={16} />
+            <span>新聊天</span>
+          </button>
+        </div>
         <div className="sider-content">
-          <div className="sider-section">
-            <Text className="sider-section-title">Recent</Text>
-            <Menu
-              mode="inline"
-              inlineIndent={16}
-              selectedKeys={activeThreadId ? [activeThreadId] : []}
-              className="chat-history-menu"
-              items={historyItems}
-              onClick={({ key }) => setActiveThreadId(String(key))}
-            />
-            {!loadingSessions && sessions.length === 0 ? (
-              <div className="history-empty">暂无会话</div>
-            ) : null}
+          <div className="sider-section-title">Agent Server</div>
+          <div className="thread-summary is-active">
+            <div>Assistant</div>
+            <span>{ASSISTANT_ID}</span>
+          </div>
+          <div className="thread-summary">
+            <div>Thread</div>
+            <span>{shortThreadId(threadId)}</span>
           </div>
         </div>
-      </Sider>
+      </aside>
 
-      <Content className="chat-main-content">
-        <div className="chat-header">
+      <main className="chat-main-content">
+        <header className="chat-header">
           <div className="chat-header-title">
             <PanelLeft size={18} />
-            <Title level={5} style={{ margin: 0, fontWeight: 600 }}>
-              OpenDesign Agent
-            </Title>
+            <h1>OpenDesign Agent</h1>
           </div>
+        </header>
+
+        <div className="assistant-thread-body">
+          <section className="assistant-thread-main">
+            <div className="assistant-thread-scroll" ref={scrollRef}>
+              {messages.length === 0 ? (
+                <div className="assistant-empty-state">
+                  <div className="assistant-empty-mark">OD</div>
+                  <h2>OpenDesign Agent</h2>
+                  <p>工程分析、设计推演和技术问答。</p>
+                </div>
+              ) : null}
+
+              <ul className="assistant-message-list" data-testid="conversation-message-list">
+                {messages.map((message, index) => {
+                  const isUser = isHumanMessage(message);
+                  const isAssistant = isAiMessage(message);
+                  if (!isUser && !isAssistant) {
+                    return null;
+                  }
+                  return (
+                    <li
+                      key={message.id ?? `${(message as { type?: string }).type ?? "message"}-${index}`}
+                      className={`assistant-message-row ${isUser ? "is-user" : "is-assistant"}`}
+                      data-testid="conversation-message-item"
+                    >
+                      <div className="assistant-message-avatar">{isUser ? "你" : "AI"}</div>
+                      <article className="assistant-message">
+                        <header className="assistant-message-header">
+                          <span>{isUser ? "你" : "OpenDesign"}</span>
+                        </header>
+                        <div className="assistant-message-content">
+                          <MarkdownMessage content={messageText(message)} />
+                        </div>
+                      </article>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          </section>
+
+          <aside className="assistant-inspector" aria-label="运行状态">
+            <div className="assistant-inspector-header">
+              <div>
+                <h2>运行状态</h2>
+                <p>{latestRunLabel}</p>
+              </div>
+              <div className={`assistant-ws-pill ${stream.isLoading ? "is-connected" : ""}`}>
+                {stream.isLoading ? <Loader2 size={13} className="assistant-spin" /> : <CheckCircle2 size={13} />}
+                <span>{stream.isLoading ? "streaming" : "ready"}</span>
+              </div>
+            </div>
+
+            <section className="assistant-run-card" data-testid="assistant-run-card">
+              <div className="assistant-run-card-icon">
+                {stream.isLoading ? <Loader2 size={16} className="assistant-spin" /> : <Square size={14} />}
+              </div>
+              <div>
+                <div className="assistant-run-card-title">
+                  {latestRunLabel}
+                  <span>{toolCalls.length} tools</span>
+                </div>
+                <div className="assistant-run-card-meta">{threadId ?? "waiting for thread"}</div>
+              </div>
+            </section>
+
+            {stream.error ? (
+              <div className="chat-runtime-error">{String(stream.error)}</div>
+            ) : null}
+            {submitError ? <div className="chat-runtime-error">{submitError}</div> : null}
+
+            <section className="run-timeline" data-testid="run-timeline">
+              {toolCalls.length > 0 ? (
+                <ol>
+                  {toolCalls.map((toolCall) => (
+                    <ToolCallItem key={toolCall.id} toolCall={toolCall} />
+                  ))}
+                </ol>
+              ) : (
+                <div className="assistant-inspector-empty">暂无工具调用</div>
+              )}
+            </section>
+          </aside>
         </div>
 
-        <div className="chat-thread-container">
-          {sessionError ? (
-            <div className="chat-runtime-error">
-              <Alert
-                type="error"
-                showIcon
-                message="会话启动失败"
-                description={sessionError}
-              />
-            </div>
-          ) : null}
-          {activeThreadId ? <ConversationView threadId={activeThreadId} /> : null}
-        </div>
-      </Content>
-    </Layout>
+        <form className="assistant-composer" onSubmit={onSubmit}>
+          <div className="assistant-composer-box">
+            <textarea
+              data-testid="conversation-input"
+              value={draft}
+              rows={1}
+              onKeyDown={onKeyDown}
+              onChange={(event) => setDraft(event.target.value)}
+              placeholder="输入追问内容"
+            />
+            <button
+              className="assistant-send-button"
+              data-testid="conversation-send"
+              type="submit"
+              disabled={stream.isLoading || !draft.trim()}
+              aria-label={stream.isLoading ? "生成中" : "发送"}
+              title={stream.isLoading ? "生成中" : "发送"}
+            >
+              {stream.isLoading ? <Loader2 size={17} className="assistant-spin" /> : <SendHorizontal size={17} />}
+            </button>
+          </div>
+        </form>
+      </main>
+    </section>
   );
 }

@@ -1,143 +1,128 @@
-# 后端架构（Chat Runtime v1）
+# 后端架构（LangGraph Agent Server）
+
+Owner: OpenDesign Team
+Status: Active
+Last Updated: 2026-05-19
+Review Due: 2026-06-15
+Scope: backend
+
+当前后端运行主线是 LangGraph Agent Server。项目不再维护自定义 Chat Runtime HTTP/WS 服务作为前端主链路，前端直接通过 LangChain 官方 `useStream` 协议连接 Agent Server。
 
 ## 1. 目标与范围
 
-当前后端以 Chat Runtime v1 作为唯一产品主线。旧 `/api/agent/*` 入口、管理端 API、task repository、assistant runtime/config 兼容层已删除，后续运行、重试、取消、事件与审计都围绕 `thread_id/run_id` 模型演进。
+1. 运行入口
 
-1. Chat Runtime v1（产品主线，Spec 005 US1-US10）
+- 本地 Agent Server：`http://127.0.0.1:2024`
+- API 文档：`http://127.0.0.1:2024/docs`
+- Graph ID：`agent`
+- Graph 配置：[langgraph.json](../../langgraph.json)
+- Graph 工厂：[backend/app/langgraph_agent.py](../../backend/app/langgraph_agent.py)
 
-- 创建会话：`POST /api/v1/chat/sessions`
-- 发起运行：`POST /api/v1/chat/sessions/{thread_id}/runs`
-- 失败重试：`POST /api/v1/chat/sessions/{thread_id}/runs/{run_id}/retry`
-- 显式取消：`POST /api/v1/chat/sessions/{thread_id}/runs/{run_id}/cancel`
-- 查询运行：`GET /api/v1/chat/sessions/{thread_id}/runs/{run_id}`
-- 线程事件流：`WS /ws/v1/chat/threads/{thread_id}`
-- 管理端 API：已下线
+2. 当前协议
 
-说明：legacy chat 会话能力（`/api/sessions`、`/ws/chat/*`）和旧 Agent Runtime（`/api/agent/*`、`/ws/agent/*`）均已下线。
+- v2 命令：`POST /threads/{thread_id}/commands`
+- v2 事件流：`POST /threads/{thread_id}/stream/events`
+- OpenAPI 不描述 WebSocket，但 Agent Server v2 也支持 `WS /threads/{thread_id}/stream/events`；当前前端显式使用 SSE。
 
-## 2. Chat 主链路时序
+3. 已删除/不再作为主线
+
+- `/api/v1/chat/*`
+- `/ws/v1/chat/*`
+- `/api/agent/*`
+- `/ws/agent/*`
+- 自定义 run state store、event stream、retry/cancel HTTP contract
+
+## 2. 主链路时序
 
 ```mermaid
 sequenceDiagram
-    participant FE as Frontend
-    participant API as FastAPI Chat API
-    participant ORCH as ChatOrchestrator
-    participant GRAPH as LangGraph StateGraph
-    participant AGENT as LangChain Agent
+    participant FE as React useStream
+    participant AS as LangGraph Agent Server
+    participant GRAPH as make_graph(agent)
+    participant AGENT as LangChain create_agent
     participant MCP as MultiServerMCPClient
-    participant STATE as RunStateStore
+    participant LLM as Chat Model
 
-    FE->>API: POST /api/v1/chat/sessions
-    API->>STATE: create thread
-    FE->>API: POST /api/v1/chat/sessions/{thread_id}/runs
-    API->>STATE: create run(queued)
-    API->>ORCH: run(ChatRunRequest)
-    ORCH->>STATE: append user message + run running
-    ORCH->>GRAPH: ainvoke(state, thread_id)
-    GRAPH->>AGENT: agent_turn node
-    AGENT->>MCP: load all enabled mcp.json tools
-    MCP-->>AGENT: LangChain tools
-    AGENT-->>GRAPH: final_answer + tool calls + citations
-    GRAPH-->>ORCH: final_answer + citations + tool_calls
-    ORCH->>STATE: persist steps, citations, assistant message
-    FE->>API: GET /api/v1/chat/sessions/{thread_id}/runs/{run_id}
-    API-->>FE: run status + answer + citations
+    FE->>AS: POST /threads/{thread_id}/stream/events
+    FE->>AS: POST /threads/{thread_id}/commands run.start
+    AS->>GRAPH: load graph agent
+    GRAPH->>MCP: load enabled mcp.json tools
+    MCP-->>GRAPH: LangChain tools
+    GRAPH->>AGENT: create_agent(model, tools, middleware)
+    AGENT->>LLM: streamed model call
+    AGENT-->>AS: messages / tools / values events
+    AS-->>FE: ProtocolEvent stream
 ```
 
 ## 3. 关键模块
 
-1. API 层
+1. Agent graph
 
-- [backend/app/api/chat.py](../../backend/app/api/chat.py)
-- [backend/app/api/session.py](../../backend/app/api/session.py)
-- [backend/app/api/websocket.py](../../backend/app/api/websocket.py)
+- [backend/app/langgraph_agent.py](../../backend/app/langgraph_agent.py)
+- 使用 `create_agent()` 构造 LangChain agent。
+- 在 Agent Server execution runtime 下加载 MCP 工具；在 schema/import 场景下不加载远程工具，避免启动期副作用。
 
-2. 编排层
+2. 配置
 
-- [backend/app/runtime/agent_runtime.py](../../backend/app/runtime/agent_runtime.py)
-- [backend/app/runtime/graph_runtime.py](../../backend/app/runtime/graph_runtime.py)
-- [backend/app/runtime/orchestrator.py](../../backend/app/runtime/orchestrator.py)
-- [backend/app/runtime/event_stream.py](../../backend/app/runtime/event_stream.py)
-- [backend/app/runtime/retry_policy.py](../../backend/app/runtime/retry_policy.py)
+- [backend/app/runtime/config.py](../../backend/app/runtime/config.py)
+- 负责读取 `DEFAULT_MODEL`、`MODEL_POLICY_JSON`、`MODEL_AUTO_FALLBACK`、`MODEL_RETRY_*`、`MCP_SERVERS_JSON`、`MCP_CONFIG_PATH` 和 `mcp.json`。
 
-3. 模型路由与 Provider
+3. 模型与工具策略
 
 - [backend/app/runtime/model_factory.py](../../backend/app/runtime/model_factory.py)
-- 主链路使用 LangChain `provider:model` 字符串与 `init_chat_model()` 构建模型，不再维护自定义 provider adapter。
+- 模型标识使用 `provider:model`，当前支持 `openai` 与 `deepseek`。
+- `ToolSelectionMiddleware` 只在用户请求联网、最新信息、搜索、来源或引用时暴露 web search 类工具。
+- `DynamicModelSelectionMiddleware` 根据 `MODEL_POLICY_JSON` 在默认模型与复杂模型之间选择。
+- `ModelRetryMiddleware` 提供模型调用重试；自动 fallback 默认关闭。
 
-4. 状态与持久化
+4. MCP
 
-- [backend/app/state/run_state_store.py](../../backend/app/state/run_state_store.py)
-- [backend/app/state/checkpointer.py](../../backend/app/state/checkpointer.py)
-
-5. 鉴权与租户隔离
-
-- [backend/app/security/api_key_auth.py](../../backend/app/security/api_key_auth.py)
-- [backend/app/security/role_guard.py](../../backend/app/security/role_guard.py)
-
-6. 工具网关与本地工具
-
-- [backend/app/tools/gateway.py](../../backend/app/tools/gateway.py)
+- MCP 配置来源优先级：
+  1. `MCP_SERVERS_JSON`
+  2. `MCP_CONFIG_PATH`
+  3. `backend/mcp.json`
+  4. 仓库根目录 `mcp.json`
+- Agent 只接收启用的 MCP server 生成的 LangChain tools。
 
 ## 4. 运行约束
 
-1. API 调用必须带三项头信息
+1. 启动脚本必须带 v2 flag
 
-- `Authorization: Bearer <agent_api_key>`
-- `X-Tenant-Id`
-- `X-Client-Id`
-- `X-User-Id`
-- `X-Role`（chat v1 需 `user`）
+```powershell
+npm run agent:dev
+```
 
-2. 策略约束
+该脚本当前会设置：
 
-- 禁止自动模型回退，失败后仅允许手动重试
-- 同 thread/run 模型支持取消、重试与断线恢复
-- WS 断线恢复通过 `last_event_seq` + `resume_ack` 续传确认
-- chat v1 已支持线程级 WS 事件回放、终态去重与重连恢复
-- 管理端 API 已下线，聊天主链路仅接受 user 角色。
+- `FF_V2_EVENT_STREAMING=true`
+- `PYTHONUTF8=1`
+- `PYTHONIOENCODING=utf-8`
 
-3. LangChain/LangGraph 官方方法约束
+2. 依赖版本约束
 
-- 产品主线执行层必须基于 LangGraph `StateGraph`、显式 state schema、nodes、edges 和 `compile()`。
-- 需要会话状态或恢复能力时，必须通过 LangGraph checkpointer 和 `thread_id` 执行，不再新增自定义并行运行时。
-- LangChain `create_agent()` 用作 agent loop；MCP 工具通过 `mcp.json` 交给 `MultiServerMCPClient.get_tools()` 后由 agent 自主选择。
-- LangGraph 保留为产品外壳，负责线程状态、运行边界、持久化与事件审计。
-- Deep Agents 能力作为上层参考或后续 harness 选型，不与 `/api/v1/chat/*` 主入口并行扩展。
+- `@langchain/react==1.0.4`
+- `langgraph-api==0.9.0rc1`
+- `langgraph-cli==0.4.26`
+- `langgraph-runtime-inmem==0.29.0.dev1`
 
-## 5. 2026-03-30 增量更新（US5-US10 + Phase13）
+不要把 `langgraph-cli` 改回 `langgraph-cli[inmem]`，否则 pip 会要求 `langgraph-api<0.9.0`，前端 v2 client 会再次请求后端不存在的 v2 endpoints。
 
-1. 重试闭环
+3. Windows UTF-8 约束
 
-- chat run 在工具异常下区分 `failed_retryable` 与 `failed_terminal`。
-- 新增单 run 并发重试锁，冲突返回 `RETRY_IN_PROGRESS`。
+在 Windows 上直接运行 `langgraph dev` 时也要设置：
 
-2. 断线恢复
+```powershell
+$env:FF_V2_EVENT_STREAMING = "true"
+$env:PYTHONUTF8 = "1"
+$env:PYTHONIOENCODING = "utf-8"
+```
 
-- chat WS 在连接后先返回 `resume_ack`，再补发缺失事件。
-- 事件流回放对终态事件去重，避免重复终态渲染。
+缺少 `PYTHONUTF8=1` 时，RC 版本可能在读取 OpenAPI 资源时抛出 `UnicodeDecodeError: 'gbk' codec can't decode byte ...`。
 
-3. 管理端下线
-
-- `/api/v1/admin/*` 不再注册。
-- ChatOrchestrator 不再读取 active prompt version，运行时提示词版本依赖已移除。
-
-3. 默认模型与模型策略由环境变量驱动
-
-- `DEFAULT_MODEL`
-- `MODEL_POLICY_JSON`
-- `MODEL_AUTO_FALLBACK`
-- `MODEL_RETRY_*`
-
-4. gpt-5 系列建议超时配置
-
-- `OPENAI_TIMEOUT_SECONDS=60`
-- `OPENAI_COMPLEX_TIMEOUT_SECONDS=90`
-- `OPENAI_GPT5_MIN_TIMEOUT_SECONDS=60`
-
-## 6. 启动与验证
+## 5. 启动与验证
 
 实际启动与验收流程请参考：
 
 - [docs/tutorials/local-web-agent-quickstart.md](../tutorials/local-web-agent-quickstart.md)
+- [docs/runbooks/local-runtime-troubleshooting.md](../runbooks/local-runtime-troubleshooting.md)
+

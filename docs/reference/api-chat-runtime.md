@@ -1,4 +1,4 @@
-# Chat Runtime API 参考
+# LangGraph Agent Server API 参考
 
 Owner: OpenDesign Team
 Status: Active
@@ -6,100 +6,86 @@ Last Updated: 2026-05-19
 Review Due: 2026-06-15
 Scope: backend
 
-`/api/v1/chat/*` 是当前唯一运行时主线。旧 `/api/agent/*` 与 `/ws/agent/*` 已删除。
+当前前端运行时 API 是 LangGraph Agent Server，而不是自定义 Chat Runtime。本文保留原文件名以维持文档链接稳定，但内容已更新为当前 Agent Server v2 event streaming 主线。
 
-## 1. 鉴权头
+## 1. 本地入口
 
-运行时接口统一要求以下头信息：
+- Agent Server：`http://127.0.0.1:2024`
+- API 文档：`http://127.0.0.1:2024/docs`
+- OpenAPI：`http://127.0.0.1:2024/openapi.json`
+- Graph ID / Assistant ID：`agent`
 
-- `Authorization: Bearer <CHAT_API_KEY>`
-- `X-Tenant-Id: <tenant>`
-- `X-Client-Id: <client>`
-- `X-User-Id: <user>`
-- `X-Role: user`
+`/docs` 是 Agent Server 自动生成的 API 文档页，用于查看和手动测试后端接口；它不是正式聊天前端。正式前端入口是 `http://127.0.0.1:1420/`。
 
-Chat 接口要求 `X-Role: user`。管理端 API 已下线，仅保留前端管理员页面空壳。
+## 2. v2 Event Streaming
 
-## 2. Chat Runtime v1
+当前前端通过 `@langchain/react` v1 `useStream` 使用以下接口：
 
-### 2.1 创建会话
-
-- 方法：POST
-- 路径：`/api/v1/chat/sessions`
-- 请求：`{ "title": "可选标题" }`
-- 响应：`thread_id`、`status`、`created_at`
-
-### 2.2 查询会话列表
-
-- 方法：GET
-- 路径：`/api/v1/chat/sessions?limit=50`
-- 响应：`sessions[]`
-
-### 2.3 删除会话
-
-- 方法：DELETE
-- 路径：`/api/v1/chat/sessions/{thread_id}`
-- 响应：204
-
-删除后该 `thread_id` 对外表现为不存在。
-
-### 2.4 创建运行
+### 2.1 命令接口
 
 - 方法：POST
-- 路径：`/api/v1/chat/sessions/{thread_id}/runs`
-- 请求：`{ "message": "...", "idempotency_key": "..." }`
-- 响应：`run_id`、`status`、`trace_id`
+- 路径：`/threads/{thread_id}/commands`
+- 用途：向指定 thread 发送协议命令，例如启动 run、响应 interrupt 等。
+- 前端来源：`stream.submit(...)`
 
-### 2.5 查询运行状态
-
-- 方法：GET
-- 路径：`/api/v1/chat/sessions/{thread_id}/runs/{run_id}`
-- 响应关键字段：
-  - `run_id`
-  - `status`
-  - `current_step_seq`
-  - `retry_count`
-  - `trace_id`
-  - `final_answer`
-  - `citations`
-
-### 2.6 查询消息
-
-- 方法：GET
-- 路径：`/api/v1/chat/sessions/{thread_id}/messages`
-
-### 2.7 编辑消息并重算
-
-- 方法：PUT
-- 路径：`/api/v1/chat/sessions/{thread_id}/messages/{message_id}`
-
-### 2.8 失败重试
+### 2.2 事件流接口
 
 - 方法：POST
-- 路径：`/api/v1/chat/sessions/{thread_id}/runs/{run_id}/retry`
+- 路径：`/threads/{thread_id}/stream/events`
+- 响应类型：`text/event-stream`
+- 用途：订阅 connection-scoped protocol events。
+- 当前 transport：SSE
 
-### 2.9 显式取消
+常见 channels 由 SDK 管理，包括：
 
-- 方法：POST
-- 路径：`/api/v1/chat/sessions/{thread_id}/runs/{run_id}/cancel`
-- 行为：将 `queued`/`running` run 转为 `cancelled`，发布 `cancel_ack`，并写入审计。
+- `values`
+- `messages`
+- `tools`
+- `lifecycle`
+- `input`
+- `tasks`
 
-### 2.10 WebSocket 事件流
+### 2.3 WebSocket
 
-- 路径：`/ws/v1/chat/threads/{thread_id}`
-- 常用参数：`run_id`、`last_event_seq`、`token`、`tenant_id`、`client_id`、`user_id`
-- 恢复确认事件：`resume_ack`
+Agent Server v2 同时支持：
 
-## 3. 管理端
+- `WS /threads/{thread_id}/stream/events`
 
-管理端功能已下线，后端不再暴露 `/api/v1/admin/*`。
+当前前端没有启用 WebSocket transport，而是显式使用：
 
-前端仅保留 `/admin` 页面空壳，暂不提供模型配置、提示词版本或审计检索能力。
+```ts
+transport: "sse"
+```
 
-## 4. 常见错误
+## 3. Thread 与 State
 
-- 401/403：检查鉴权头、角色与租户信息。
-- 404：检查 `thread_id`/`run_id` 是否存在，或会话是否已删除。
-- 409：并发重试冲突。
-- 429：`X-Client-Id` 维度限流冲突。
-- provider unavailable/timeout：按 runbook 执行重试或排障。
+常用调试接口：
+
+- `POST /threads`
+- `GET /threads/{thread_id}/state`
+- `GET /threads/{thread_id}/history`
+
+本地使用 in-memory runtime。Agent Server 重启后，浏览器 localStorage 中的旧 `thread_id` 可能已失效，`GET /threads/{thread_id}/state` 可能返回 404。当前前端会在识别 404/not found 后清理本地 thread id。
+
+## 4. 已废弃的本项目自定义接口
+
+以下接口不再作为当前前端主链路：
+
+- `POST /api/v1/chat/sessions`
+- `POST /api/v1/chat/sessions/{thread_id}/runs`
+- `GET /api/v1/chat/sessions/{thread_id}/runs/{run_id}`
+- `POST /api/v1/chat/sessions/{thread_id}/runs/{run_id}/retry`
+- `POST /api/v1/chat/sessions/{thread_id}/runs/{run_id}/cancel`
+- `WS /ws/v1/chat/threads/{thread_id}`
+- `POST /api/agent/*`
+- `WS /ws/agent/*`
+
+也不要把前端退回 `/threads/{thread_id}/runs/stream`。当前 `@langchain/react` v1 是 v2-native client，应与 v2 Agent Server endpoints 配套使用。
+
+## 5. 常见错误
+
+- 404 `/stream/events` 或 `/commands`：后端不是 `langgraph-api==0.9.0rc1`，或未设置 `FF_V2_EVENT_STREAMING=true`。
+- 404 `/threads/{thread_id}/state`：本地 in-memory runtime 重启后旧 thread 已失效，清理 localStorage 后新建会话。
+- `UnicodeDecodeError: 'gbk' codec can't decode ...`：Windows 启动 Agent Server 时缺少 `PYTHONUTF8=1`。
+- pip 依赖冲突：不要安装 `langgraph-cli[inmem]`，该 extra 会要求 `langgraph-api<0.9.0`。
+- 前端突然整段输出而非 token streaming：检查后端是否实际产生 `messages` channel 增量；`values` snapshot 本身会按完整状态更新。
