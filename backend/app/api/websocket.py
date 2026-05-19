@@ -8,30 +8,12 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
 
 from app.runtime.event_stream import EVENT_STREAM
+from app.runtime.execution_control import ExecutionController, execution_controller
 from app.security.api_key_auth import AuthContext, require_api_key
 from app.state.run_state_store import RUN_STATE_STORE
 
+__all__ = ["ExecutionController", "execution_controller", "router"]
 
-class ExecutionController:
-    """管理会话中止请求，供运行时轮询。"""
-
-    def __init__(self) -> None:
-        self._abort_sessions: set[str] = set()
-
-    def request_abort(self, session_id: str) -> None:
-        self._abort_sessions.add(session_id)
-
-    def consume_abort(self, session_id: str) -> bool:
-        if session_id not in self._abort_sessions:
-            return False
-        self._abort_sessions.remove(session_id)
-        return True
-
-    def is_abort_requested(self, session_id: str) -> bool:
-        return session_id in self._abort_sessions
-
-
-execution_controller = ExecutionController()
 
 router = APIRouter(prefix="/ws/v1/chat", tags=["chat-ws"])
 
@@ -117,7 +99,11 @@ async def ws_chat_thread_events(
     await websocket.accept()
 
     sent_seq = max(0, last_event_seq)
-    replay = EVENT_STREAM.load_since(thread_id=thread_id, run_id=active_run_id, last_event_seq=sent_seq)
+    replay = EVENT_STREAM.load_since(
+        thread_id=thread_id,
+        run_id=active_run_id,
+        last_event_seq=sent_seq,
+    )
     run = await RUN_STATE_STORE.get_run(run_id=active_run_id)
     await websocket.send_json(
         {
@@ -148,7 +134,11 @@ async def ws_chat_thread_events(
 
     try:
         while True:
-            fresh = EVENT_STREAM.load_since(thread_id=thread_id, run_id=active_run_id, last_event_seq=sent_seq)
+            fresh = EVENT_STREAM.load_since(
+                thread_id=thread_id,
+                run_id=active_run_id,
+                last_event_seq=sent_seq,
+            )
             for event in fresh:
                 event_type = str(event.get("event_type", ""))
                 await websocket.send_json(event)

@@ -14,6 +14,14 @@ function createMockClient(retrySpy: ReturnType<typeof vi.fn>): RuntimeClient {
         created_at: new Date().toISOString(),
       };
     },
+    async listSessions() {
+      return {
+        sessions: [],
+      };
+    },
+    async deleteSession() {
+      throw new Error("deleteSession should not be called in this test");
+    },
     async createRun() {
       throw new Error("createRun should not be called directly in this test");
     },
@@ -43,6 +51,9 @@ function createMockClient(retrySpy: ReturnType<typeof vi.fn>): RuntimeClient {
         final_answer: "retry success answer",
         citations: [],
       };
+    },
+    async cancelRun() {
+      throw new Error("cancelRun should not be called in this test");
     },
     async submitTurn(): Promise<RunStatusPayload> {
       return {

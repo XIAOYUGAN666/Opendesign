@@ -1,19 +1,75 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Any
+from dataclasses import dataclass, field
+from typing import Any, NotRequired, TypedDict
 
-from app.tools.mcp_remote_adapter import WEB_RESEARCH_ADAPTER
+from langgraph.graph import END, START, StateGraph
+
+from app.runtime.agent_runtime import AGENT_RUNTIME, AgentToolCall
+from app.runtime.config import SETTINGS
+from app.state.checkpointer import get_async_checkpointer
 
 
 @dataclass(slots=True)
 class GraphExecutionResult:
     final_answer: str
-    citations: list[dict[str, Any]]
-    tool_result: dict[str, Any]
+    citations: list[dict[str, Any]] = field(default_factory=list)
+    tool_calls: list[AgentToolCall] = field(default_factory=list)
+
+
+class ChatGraphState(TypedDict):
+    thread_id: str
+    run_id: str
+    trace_id: str
+    message: str
+    conversation_context: str
+    mcp_servers: dict[str, dict[str, Any]]
+    final_answer: NotRequired[str]
+    citations: NotRequired[list[dict[str, Any]]]
+    tool_calls: NotRequired[list[AgentToolCall]]
+
+
+def _build_agent_messages(state: ChatGraphState) -> list[dict[str, str]]:
+    content = "\n\n".join(
+        [
+            f"会话上下文：\n{state['conversation_context'] or '无'}",
+            f"用户最新问题：\n{state['message']}",
+        ]
+    )
+    return [{"role": "user", "content": content}]
+
+
+async def _run_agent_turn(state: ChatGraphState) -> dict[str, Any]:
+    result = await AGENT_RUNTIME.execute(
+        model=SETTINGS.default_model,
+        mcp_servers=state["mcp_servers"],
+        messages=_build_agent_messages(state),
+        thread_id=state["thread_id"],
+    )
+    return {
+        "final_answer": result.final_answer,
+        "citations": result.citations,
+        "tool_calls": result.tool_calls,
+    }
+
+
+async def build_chat_graph():
+    builder = StateGraph(ChatGraphState)
+    builder.add_node("agent_turn", _run_agent_turn)
+    builder.add_edge(START, "agent_turn")
+    builder.add_edge("agent_turn", END)
+    return builder.compile(checkpointer=await get_async_checkpointer())
 
 
 class GraphRuntime:
+    def __init__(self) -> None:
+        self._graph: Any | None = None
+
+    async def _get_graph(self) -> Any:
+        if self._graph is None:
+            self._graph = await build_chat_graph()
+        return self._graph
+
     async def execute(
         self,
         *,
@@ -24,46 +80,30 @@ class GraphRuntime:
         conversation_context: str,
         mcp_servers: dict[str, dict[str, Any]],
     ) -> GraphExecutionResult:
-        del thread_id
+        state: ChatGraphState = {
+            "thread_id": thread_id,
+            "run_id": run_id,
+            "trace_id": trace_id,
+            "message": message,
+            "conversation_context": conversation_context,
+            "mcp_servers": mcp_servers,
+        }
+        config = {"configurable": {"thread_id": thread_id}}
+        graph = await self._get_graph()
+        result = await graph.ainvoke(state, config=config)
 
-        # minimal planning node: derive a focused search query from user message
-        latest_message = message.strip() or "general design research"
-        context_text = conversation_context.strip()
-        if context_text:
-            query = f"history:\n{context_text}\nlatest: {latest_message}"
-        else:
-            query = latest_message
+        citations = result.get("citations", [])
+        if not isinstance(citations, list):
+            citations = []
+        tool_calls = result.get("tool_calls", [])
+        if not isinstance(tool_calls, list):
+            tool_calls = []
 
-        # tool_call node: execute web_research via unified remote adapter
-        tool_result = await WEB_RESEARCH_ADAPTER.web_research(
-            query=query,
-            trace_id=trace_id,
-            run_id=run_id,
-            mcp_servers=mcp_servers,
+        return GraphExecutionResult(
+            final_answer=str(result.get("final_answer") or ""),
+            citations=citations,
+            tool_calls=tool_calls,
         )
-
-        # synthesis node: produce final answer and normalized citations
-        citations: list[dict[str, Any]] = []
-        for index, item in enumerate(tool_result.get("items", []), start=1):
-            if not isinstance(item, dict):
-                continue
-            citations.append(
-                {
-                    "citation_id": f"ct_{run_id}_{index}",
-                    "source_type": "web_research",
-                    "source_ref": str(item.get("source_ref", f"result://{index}")),
-                    "snippet": str(item.get("snippet", "")),
-                    "confidence": 0.8,
-                }
-            )
-
-        summary_parts = [part.get("snippet", "") for part in citations[:2] if isinstance(part, dict)]
-        if summary_parts:
-            final_answer = "；".join(summary_parts)
-        else:
-            final_answer = "已完成检索，但没有可用摘要。"
-
-        return GraphExecutionResult(final_answer=final_answer, citations=citations, tool_result=tool_result)
 
 
 GRAPH_RUNTIME = GraphRuntime()

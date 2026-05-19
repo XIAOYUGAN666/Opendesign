@@ -13,10 +13,7 @@ type AppNavProps = {
 
 const NAV_ITEMS: NavItem[] = [
   { path: "/", label: "助手会话" },
-  { path: "/admin/model-config", label: "模型配置", adminOnly: true },
-  { path: "/admin/prompt-version", label: "提示词版本", adminOnly: true },
-  { path: "/admin/audit", label: "审计日志", adminOnly: true },
-  { path: "/admin/experiments", label: "实验配置", adminOnly: true },
+  { path: "/admin", label: "管理员", adminOnly: true },
 ];
 
 export default function AppNav({ role, currentPath }: AppNavProps) {

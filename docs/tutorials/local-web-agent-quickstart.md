@@ -1,4 +1,4 @@
-# Tutorial: 本地 Web Agent 快速上手
+# Tutorial: 本地 Chat Runtime 快速上手
 
 Owner: OpenDesign Team
 Status: Active
@@ -18,8 +18,7 @@ Scope: cross-cutting
 
 1. 后端可启动并健康检查通过
 2. 前端可访问并连通后端
-3. Agent Runtime 可完成一次任务执行
-4. chat v1 可完成一次会话创建 + 多轮运行查询
+3. Chat Runtime v1 可完成一次会话创建 + 多轮运行查询
 
 ## 3. 一次性安装
 
@@ -51,10 +50,10 @@ Copy-Item .env.example .env -Force
 ```env
 OPENAI_API_KEY=你的真实 OpenAI Key
 DEFAULT_MODEL=openai:gpt-5-nano
-MODEL_PROVIDER_DEFAULT=openai:gpt-5-nano
-AGENT_API_KEY=dev-local-key
-AGENT_ALLOWED_TENANT=opendesign-prod
-AGENT_ALLOWED_CLIENT=web-console
+MODEL_POLICY_JSON={}
+CHAT_API_KEY=dev-local-key
+CHAT_ALLOWED_TENANT=opendesign-prod
+CHAT_ALLOWED_CLIENT=web-console
 OPENAI_TIMEOUT_SECONDS=60
 OPENAI_COMPLEX_TIMEOUT_SECONDS=90
 OPENAI_GPT5_MIN_TIMEOUT_SECONDS=60
@@ -67,6 +66,8 @@ CHAT_RUN_INLINE=1
 Set-Location backend
 .\.venv\Scripts\python -m uvicorn main:app --env-file .env --host 127.0.0.1 --port 8000
 ```
+
+后端启动位置只用于 API 和健康检查，不是前端应用入口。
 
 健康检查：
 
@@ -85,15 +86,17 @@ npm run dev
 
 - http://localhost:1420
 
-## 7. 执行一次真实模型验证
+这是本地应用启动入口。前端会通过 Vite 代理访问后端：
 
-1. 保持前后端都在运行。
-2. 打开 `Agent Runtime` 面板。
-3. 输入提示词：`请简要列出钢梁校核步骤`。
-4. 模型输入：`openai:gpt-5-nano`。
-5. 点击执行，确认拿到 `completed`。
+- HTTP API：`/api/v1/chat/*` -> `http://127.0.0.1:8000/api/v1/chat/*`
+- 事件流：`/ws/v1/chat/*` -> `ws://127.0.0.1:8000/ws/v1/chat/*`
 
-## 8. 验证 chat v1（US1/US2）
+当前项目不提供 `/sse` 接口；如果后端日志出现 `GET /sse 404 Not Found`，说明有旧页面、浏览器插件或其他客户端请求了旧 SSE 地址，不影响后端启动。
+
+前端默认使用本地开发凭据：`dev-local-key`、`opendesign-prod`、`web-console`、`dev-user`。
+如需覆盖，设置 `VITE_CHAT_API_KEY`、`VITE_CHAT_TENANT_ID`、`VITE_CHAT_CLIENT_ID`、`VITE_CHAT_USER_ID`。
+
+## 7. 验证 chat v1（US1/US2）
 
 ```powershell
 $headers = @{
@@ -120,29 +123,16 @@ Invoke-RestMethod -Method Get -Uri "http://127.0.0.1:8000/api/v1/chat/sessions/$
 - `citations` 非空
 - 第二轮回答应体现第一轮上下文痕迹
 
-## 9. 进阶验证（Agent API 方式）
+## 8. 前端验证
 
-```powershell
-$headers = @{
-    Authorization = 'Bearer dev-local-key'
-    'X-Tenant-Id' = 'opendesign-prod'
-    'X-Client-Id' = 'web-console'
-}
+1. 保持前后端都在运行。
+2. 打开 `http://localhost:1420`。
+3. 输入提示词：`请简要列出钢梁校核步骤`。
+4. 确认页面可提交、收到回答，并且浏览器网络面板只出现 `/api/v1/chat/*` 与 `/ws/v1/chat/*` 运行时请求。
 
-$body = @{
-    input_prompt = '请简要列出钢梁校核步骤'
-    model_profile = 'openai:gpt-5-nano'
-} | ConvertTo-Json
-
-$execute = Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:8000/api/agent/execute?inline=true' -Headers $headers -ContentType 'application/json' -Body $body
-$execute
-
-Invoke-RestMethod -Method Get -Uri "http://127.0.0.1:8000/api/agent/$($execute.task_id)/status" -Headers $headers
-```
-
-## 10. 相关文档
+## 9. 相关文档
 
 - 故障排查：`../runbooks/local-runtime-troubleshooting.md`
 - Provider 故障：`../runbooks/incident-provider-unavailable.md`
 - 配置参考：`../reference/configuration.md`
-- API 参考：`../reference/api-agent-runtime.md`
+- API 参考：`../reference/api-chat-runtime.md`

@@ -1,7 +1,7 @@
 from fastapi.testclient import TestClient
 
-from app.tools.mcp_remote_adapter import WEB_RESEARCH_ADAPTER
 from main import app
+from tests.agent_runtime_helpers import install_fake_agent_runtime
 
 
 def _headers() -> dict[str, str]:
@@ -15,22 +15,7 @@ def _headers() -> dict[str, str]:
 
 
 def test_us1_answer_with_citations_mock(monkeypatch) -> None:
-    async def fake_web_research(*, query: str, trace_id: str, run_id: str, mcp_servers):
-        del trace_id, run_id, mcp_servers
-        return {
-            "tool_name": "web_research",
-            "tool_source": "mock",
-            "items": [
-                {
-                    "title": "Mock Source",
-                    "source_ref": "mock://us1/source-1",
-                    "snippet": f"mock snippet for {query}",
-                }
-            ],
-            "raw": {"mock": True},
-        }
-
-    monkeypatch.setattr(WEB_RESEARCH_ADAPTER, "web_research", fake_web_research)
+    install_fake_agent_runtime(monkeypatch)
 
     client = TestClient(app)
     create_session = client.post("/api/v1/chat/sessions", headers=_headers(), json={"title": "US1 integration"})

@@ -10,6 +10,7 @@ except Exception:  # pragma: no cover - dependency may be absent in minimal test
     MultiServerMCPClient = None
     load_mcp_tools = None
 
+from app.runtime.agent_runtime import build_mcp_client_servers
 from app.tools.mcp_registry import REGISTRY
 
 
@@ -51,7 +52,9 @@ class ToolGateway:
         for attempt in range(1, retries + 2):
             try:
                 data = await asyncio.wait_for(
-                    self._execute_remote(server=server, tool=tool, args=args, mcp_servers=client_servers),
+                    self._execute_remote(
+                        server=server, tool=tool, args=args, mcp_servers=client_servers
+                    ),
                     timeout=timeout_seconds,
                 )
                 return {
@@ -104,19 +107,7 @@ class ToolGateway:
         self,
         mcp_servers: dict[str, dict[str, Any]],
     ) -> dict[str, dict[str, Any]]:
-        control_keys = {"enabled", "retries", "timeout_seconds", "backoff_seconds"}
-        client_servers: dict[str, dict[str, Any]] = {}
-
-        for name, raw in mcp_servers.items():
-            if not isinstance(raw, dict):
-                continue
-            if not bool(raw.get("enabled", True)):
-                continue
-            client_servers[name] = {
-                key: value for key, value in raw.items() if key not in control_keys and value is not None
-            }
-
-        return client_servers
+        return build_mcp_client_servers(mcp_servers)
 
     async def _execute_remote(
         self,
@@ -132,14 +123,37 @@ class ToolGateway:
         client = MultiServerMCPClient(mcp_servers)
         async with client.session(server) as session:
             tools = await load_mcp_tools(session)
-            target = next((item for item in tools if item.name == tool), None)
+            candidate_names = self._candidate_tool_names(tool)
+            target = next((item for item in tools if item.name in candidate_names), None)
             if target is None:
                 available = [item.name for item in tools]
                 raise ToolGatewayError(f"server={server} 未找到 tool={tool}, 可用: {available}")
             result = await target.ainvoke(args)
-            if isinstance(result, dict):
-                return result
-            return {"content": str(result)}
+            return self._coerce_remote_result(result)
+
+    def _candidate_tool_names(self, tool: str) -> set[str]:
+        names = {tool}
+        if "-" in tool:
+            names.add(tool.replace("-", "_"))
+        if "_" in tool:
+            names.add(tool.replace("_", "-"))
+        return names
+
+    def _coerce_remote_result(self, result: Any) -> dict[str, Any]:
+        if isinstance(result, dict):
+            return result
+
+        content = getattr(result, "content", None)
+        artifact = getattr(result, "artifact", None)
+        if content is not None or artifact is not None:
+            data: dict[str, Any] = {}
+            if content is not None:
+                data["content"] = content
+            if artifact is not None:
+                data["artifact"] = artifact
+            return data
+
+        return {"content": str(result)}
 
 
 TOOL_GATEWAY = ToolGateway()

@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
-
 
 _DEFAULT_TOOL_PROFILES: dict[str, list[dict[str, Any]]] = {
     "design": [
@@ -43,6 +44,7 @@ _DEFAULT_MODEL_POLICY: dict[str, Any] = {
 }
 
 _MCP_CONTROL_KEYS = {"enabled", "retries", "timeout_seconds", "backoff_seconds"}
+_ENV_PLACEHOLDER = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 
 
 @dataclass(slots=True)
@@ -52,12 +54,10 @@ class AppSettings:
     mcp_servers: dict[str, dict[str, Any]]
     tool_profiles: dict[str, list[dict[str, Any]]]
     model_policy: dict[str, Any]
-    queue_mode: str
-    allow_cancel_current: bool
-    retention_hot_days: int
-    retention_delete_days: int
+    model_retry_policy: dict[str, Any]
     attachment_policy: dict[str, Any]
     model_auto_fallback: bool
+    structured_output_enabled: bool
 
 
 def _load_bool_env(var_name: str, default: bool) -> bool:
@@ -93,6 +93,56 @@ def _load_json_env(var_name: str) -> dict[str, Any]:
     return parsed
 
 
+def _expand_env_placeholders(value: Any) -> Any:
+    if isinstance(value, str):
+        return _ENV_PLACEHOLDER.sub(lambda match: os.getenv(match.group(1), ""), value)
+    if isinstance(value, list):
+        return [_expand_env_placeholders(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _expand_env_placeholders(item) for key, item in value.items()}
+    return value
+
+
+def _candidate_mcp_config_paths() -> list[Path]:
+    paths: list[Path] = []
+    explicit_path = os.getenv("MCP_CONFIG_PATH", "").strip()
+    if explicit_path:
+        return [Path(explicit_path)]
+
+    backend_dir = Path(__file__).resolve().parents[2]
+    repo_dir = backend_dir.parent
+    paths.extend([backend_dir / "mcp.json", repo_dir / "mcp.json"])
+
+    deduped: list[Path] = []
+    seen: set[str] = set()
+    for path in paths:
+        resolved = str(path if path.is_absolute() else Path.cwd() / path)
+        if resolved in seen:
+            continue
+        seen.add(resolved)
+        deduped.append(Path(resolved))
+    return deduped
+
+
+def _load_mcp_servers_from_file() -> dict[str, Any]:
+    for path in _candidate_mcp_config_paths():
+        if not path.exists():
+            continue
+        try:
+            parsed = json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            raise RuntimeError(f"{path} 不是合法 MCP JSON: {exc}") from exc
+        if not isinstance(parsed, dict):
+            raise RuntimeError(f"{path} 必须是 JSON 对象")
+
+        raw_servers = parsed.get("mcpServers", parsed.get("servers", parsed))
+        if not isinstance(raw_servers, dict):
+            raise RuntimeError(f"{path} 的 mcpServers 必须是 JSON 对象")
+        return _expand_env_placeholders(raw_servers)
+
+    return {}
+
+
 def _normalize_mcp_servers(raw_servers: dict[str, Any]) -> dict[str, dict[str, Any]]:
     normalized: dict[str, dict[str, Any]] = {}
 
@@ -104,6 +154,11 @@ def _normalize_mcp_servers(raw_servers: dict[str, Any]) -> dict[str, dict[str, A
             raise RuntimeError(f"MCP server={name} 配置必须是 JSON 对象")
 
         config = dict(raw_config)
+        if "transport" not in config:
+            if "command" in config:
+                config["transport"] = "stdio"
+            elif "url" in config:
+                config["transport"] = "http"
         enabled = bool(config.get("enabled", True))
 
         retries_raw = config.get("retries", 2)
@@ -159,7 +214,7 @@ def _normalize_model_policy(raw_policy: dict[str, Any], default_model: str) -> d
 
     raw_fallbacks = raw_policy.get("fallback_models", [raw_default])
     if not isinstance(raw_fallbacks, list):
-        raise RuntimeError("MODEL_ROUTER_JSON.fallback_models 必须是数组")
+        raise RuntimeError("MODEL_POLICY_JSON.fallback_models 必须是数组")
 
     fallback_models: list[str] = []
     for item in raw_fallbacks:
@@ -177,28 +232,42 @@ def _normalize_model_policy(raw_policy: dict[str, Any], default_model: str) -> d
         complexity["tool_results_threshold"] = int(complexity.get("tool_results_threshold", 2))
         complexity["tool_calls_threshold"] = int(complexity.get("tool_calls_threshold", 2))
     except (TypeError, ValueError) as exc:
-        raise RuntimeError("MODEL_ROUTER_JSON.complexity 参数非法") from exc
+        raise RuntimeError("MODEL_POLICY_JSON.complexity 参数非法") from exc
 
     policy["default_model"] = raw_default
     policy["complex_model"] = raw_complex
     policy["fallback_models"] = fallback_models
     policy["complexity"] = complexity
+    raw_model_params = raw_policy.get("model_params", {})
+    if raw_model_params and not isinstance(raw_model_params, dict):
+        raise RuntimeError("MODEL_POLICY_JSON.model_params 必须是 JSON 对象")
+    policy["model_params"] = raw_model_params if isinstance(raw_model_params, dict) else {}
     return policy
+
+
+def _load_float_env(var_name: str, default: float, *, min_value: float) -> float:
+    raw = os.getenv(var_name, str(default)).strip()
+    try:
+        value = float(raw)
+    except ValueError as exc:
+        raise RuntimeError(f"{var_name} 必须是数字") from exc
+    if value < min_value:
+        raise RuntimeError(f"{var_name} 必须 >= {min_value}")
+    return value
+
+
+def _load_model_retry_policy() -> dict[str, Any]:
+    return {
+        "max_retries": _load_int_env("MODEL_RETRY_MAX_RETRIES", 2, min_value=0),
+        "initial_delay": _load_float_env("MODEL_RETRY_INITIAL_DELAY_SECONDS", 1.0, min_value=0.0),
+        "backoff_factor": _load_float_env("MODEL_RETRY_BACKOFF_FACTOR", 2.0, min_value=0.0),
+        "max_delay": _load_float_env("MODEL_RETRY_MAX_DELAY_SECONDS", 60.0, min_value=0.0),
+    }
 
 
 def load_settings() -> AppSettings:
     default_graph = os.getenv("DEFAULT_GRAPH_ID", "design").strip() or "design"
     default_model = os.getenv("DEFAULT_MODEL", "mock:assistant").strip() or "mock:assistant"
-    queue_mode = os.getenv("AGENT_QUEUE_MODE", "session_serial").strip() or "session_serial"
-    if queue_mode not in {"session_serial"}:
-        raise RuntimeError("AGENT_QUEUE_MODE 当前仅支持 session_serial")
-
-    allow_cancel_current = _load_bool_env("AGENT_ALLOW_CANCEL_CURRENT", True)
-
-    retention_hot_days = _load_int_env("SESSION_RETENTION_HOT_DAYS", 180, min_value=1)
-    retention_delete_days = _load_int_env("SESSION_RETENTION_DELETE_DAYS", 365, min_value=1)
-    if retention_delete_days <= retention_hot_days:
-        raise RuntimeError("SESSION_RETENTION_DELETE_DAYS 必须大于 SESSION_RETENTION_HOT_DAYS")
 
     attachment_policy = {
         "dynamic_clip_enabled": _load_bool_env("ATTACHMENT_DYNAMIC_CLIP_ENABLED", True),
@@ -207,10 +276,16 @@ def load_settings() -> AppSettings:
         "max_file_bytes": _load_int_env("ATTACHMENT_CLIP_MAX_FILE_BYTES", 52428800, min_value=1),
     }
     model_auto_fallback = _load_bool_env("MODEL_AUTO_FALLBACK", False)
+    structured_output_enabled = _load_bool_env("AGENT_STRUCTURED_OUTPUT_ENABLED", True)
 
-    mcp_servers = _normalize_mcp_servers(_load_json_env("MCP_SERVERS_JSON"))
+    raw_mcp_servers = _load_json_env("MCP_SERVERS_JSON")
+    if not raw_mcp_servers:
+        raw_mcp_servers = _load_mcp_servers_from_file()
+    mcp_servers = _normalize_mcp_servers(raw_mcp_servers)
     tool_profiles = _load_json_env("TOOL_PROFILES_JSON")
-    model_policy = _normalize_model_policy(_load_json_env("MODEL_ROUTER_JSON"), default_model)
+    raw_model_policy = _load_json_env("MODEL_POLICY_JSON")
+    model_policy = _normalize_model_policy(raw_model_policy, default_model)
+    model_retry_policy = _load_model_retry_policy()
     if not tool_profiles:
         tool_profiles = dict(_DEFAULT_TOOL_PROFILES)
 
@@ -220,12 +295,10 @@ def load_settings() -> AppSettings:
         mcp_servers=mcp_servers,
         tool_profiles=tool_profiles,
         model_policy=model_policy,
-        queue_mode=queue_mode,
-        allow_cancel_current=allow_cancel_current,
-        retention_hot_days=retention_hot_days,
-        retention_delete_days=retention_delete_days,
+        model_retry_policy=model_retry_policy,
         attachment_policy=attachment_policy,
         model_auto_fallback=model_auto_fallback,
+        structured_output_enabled=structured_output_enabled,
     )
 
 

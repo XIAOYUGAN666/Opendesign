@@ -13,8 +13,7 @@ Scope: cross-cutting
 ## 2. 影响范围
 
 - 前后端无法连通
-- Agent 任务无法正常完成
-- chat v1 会话/运行无法完成或上下文不连续
+- Chat Runtime v1 会话/运行无法完成或上下文不连续
 
 ## 3. 快速诊断
 
@@ -35,20 +34,15 @@ Set-Location backend
 .\.venv\Scripts\python -m uvicorn main:app --env-file .env --host 127.0.0.1 --port 8000
 ```
 
-### 4.2 Agent 接口返回 401/403
+### 4.2 Chat 接口返回 401/403
 
 原因：请求头与 `.env` 中允许值不一致。
 
 处理：对齐以下三项。
 
-- `Authorization` -> `AGENT_API_KEY`
-- `X-Tenant-Id` -> `AGENT_ALLOWED_TENANT`
-- `X-Client-Id` -> `AGENT_ALLOWED_CLIENT`
-
-若访问 `/api/agent/config/*` 返回 403，额外检查：
-
-- `AGENT_API_SCOPES` 是否包含 `agent:admin`
-- 请求头是否包含 `X-User-Id`
+- `Authorization` -> `CHAT_API_KEY`
+- `X-Tenant-Id` -> `CHAT_ALLOWED_TENANT`
+- `X-Client-Id` -> `CHAT_ALLOWED_CLIENT`
 
 ### 4.2.1 chat v1 返回 403（仅 user 可访问）
 
@@ -113,7 +107,7 @@ Get-NetTCPConnection -LocalPort 1420 -State Listen
 
 处理：
 
-1. 调用 `POST /api/agent/{task_id}/cancel` 检查返回码。
+1. 调用 `POST /api/v1/chat/sessions/{thread_id}/runs/{run_id}/cancel` 检查返回码。
 2. 验证任务状态是否进入 `cancelled` 或终态。
 3. 检查限流与并发冲突，必要时更换 `X-Client-Id` 复测。
 
@@ -147,11 +141,22 @@ Get-NetTCPConnection -LocalPort 1420 -State Listen
 2. 对 `RETRYABLE_TIMEOUT` 或依赖波动错误执行单次重试。
 3. 多次失败后转人工排障，并保留 trace_id/run_id/thread_id 供审计检索。
 
+### 4.11 Tavily 远程 MCP 未生效
+
+原因：未配置本地 `mcp.json`，或 `MCP_SERVERS_JSON` 覆盖了文件配置，或 `TAVILY_API_KEY` 缺失。
+
+处理：
+
+1. 推荐复制 `mcp.example.json` 为本地 `mcp.json`，并在 `.env` 中配置 `TAVILY_API_KEY`。
+2. 确认 `MCP_SERVERS_JSON={}`，否则环境变量 JSON 会优先覆盖 `mcp.json`。
+3. 如需显式配置，确保 `web_research` server 的 `transport` 为 `http`，`url` 指向 `https://mcp.tavily.com/mcp/`，`tool` 为 `tavily_search`。
+4. 若出现 `未找到 tool`，检查 Tavily MCP 可用工具列表，并调整 `mcp.json` 中的 `tool`。
+
 ## 5. 验证恢复
 
 - 后端健康检查正常
-- 前端可提交任务并收到事件流
-- 一次 execute/status/retry 最小闭环通过
+- 前端可提交 chat run 并收到事件流
+- 一次 create session/create run/status/retry 最小闭环通过
 
 ## 6. 回滚步骤
 

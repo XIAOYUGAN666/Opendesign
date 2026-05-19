@@ -22,7 +22,7 @@ export default function ConnectionBanner({ connection, recovered }: ConnectionBa
   }
 
   return (
-    <div data-testid="connection-banner" role="status">
+    <div className="connection-banner" data-testid="connection-banner" role="status">
       {message}
     </div>
   );

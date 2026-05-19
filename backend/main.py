@@ -5,15 +5,15 @@ OpenDesign 后端入口文件
   .venv\\Scripts\\uvicorn main:app --reload --host 127.0.0.1 --port 8000
 """
 from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.core.db import engine, Base
-from app.api.agent import router as agent_router
 from app.api.chat import router as chat_router
 from app.api.session import router as session_router
-from app.api.admin import router as admin_router
 from app.api.websocket import router as chat_ws_router
+from app.core.db import Base, engine
+from app.state.checkpointer import close_async_checkpointer
 
 
 @asynccontextmanager
@@ -22,6 +22,7 @@ async def lifespan(app: FastAPI):
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     yield
+    await close_async_checkpointer()
 
 
 app = FastAPI(title="OpenDesign API", version="0.1.0", lifespan=lifespan)
@@ -35,11 +36,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# 注册 Agent 路由（当前生产链路以 Agent Runtime 为主）
-app.include_router(agent_router, prefix="/api")
+# /api/v1/chat/* 是唯一运行时主线。
 app.include_router(chat_router, prefix="/api")
 app.include_router(session_router, prefix="/api")
-app.include_router(admin_router, prefix="/api")
 app.include_router(chat_ws_router)
 
 @app.get("/health")

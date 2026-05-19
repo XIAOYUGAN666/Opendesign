@@ -16,6 +16,14 @@ function createMockClient(): RuntimeClient {
         created_at: new Date().toISOString(),
       };
     },
+    async listSessions() {
+      return {
+        sessions: [],
+      };
+    },
+    async deleteSession() {
+      throw new Error('deleteSession should not be called in this test');
+    },
     async createRun(threadId: string, message: string) {
       void threadId;
       history.push(message);
@@ -42,6 +50,9 @@ function createMockClient(): RuntimeClient {
     },
     async retryRun() {
       throw new Error('retryRun should not be called in this test');
+    },
+    async cancelRun() {
+      throw new Error('cancelRun should not be called in this test');
     },
     async submitTurn(threadId: string, message: string): Promise<RunStatusPayload> {
       void threadId;

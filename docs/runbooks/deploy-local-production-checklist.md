@@ -2,8 +2,8 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-03-30
-Review Due: 2026-04-15
+Last Updated: 2026-05-19
+Review Due: 2026-06-15
 Scope: cross-cutting
 
 ## 1. 触发条件
@@ -24,17 +24,16 @@ Scope: cross-cutting
 ## 4. 处置步骤
 
 1. 执行后端启动与 `/health` 验证。
-2. 执行前端启动并验证 `/api` 与 `/ws/agent` 代理。
-3. 执行一次 execute -> status -> retry 最小闭环。
-4. 执行一次 chat v1 最小闭环：create session -> create run -> get run。
-5. 连续执行两轮 chat run，确认第二轮结果具备上下文连续性并返回 citations。
-6. 检查关键日志是否有持续 error。
-7. 核对本次变更是否同步文档与 ADR。
+2. 执行前端启动并验证 `/api` 与 `/ws/v1/chat` 代理。
+3. 执行一次 chat v1 最小闭环：create session -> create run -> get run。
+4. 连续执行两轮 chat run，确认第二轮结果具备上下文连续性并返回 citations。
+5. 检查关键日志是否有持续 error。
+6. 核对本次变更是否同步文档与 ADR。
 
 ## 5. 验证恢复
 
-- 页面可提交任务并收到事件流。
-- 状态查询与重试接口可用。
+- 页面可提交 chat run 并收到事件流。
+- 状态查询、取消与重试接口可用。
 - chat v1 第二轮返回 `status=completed` 且 `citations` 非空。
 - 无阻断级错误。
 
@@ -46,8 +45,8 @@ Scope: cross-cutting
 - [ ] 本次变更存在对应 git commit 且提交信息可追溯
 - [ ] US5 重试链路通过（含 `RETRY_IN_PROGRESS` 冲突语义）
 - [ ] US6 断线恢复通过（含 `resume_ack` 与终态去重）
-- [ ] US9 审计检索通过（thread/run/trace/tool/time 过滤可用）
-- [ ] US10 角色隔离通过（前端隐藏 + 后端 `NON_RETRYABLE_PERMISSION` 拦截）
+- [ ] 管理端仅保留 `/admin` 空壳页，无 `/api/v1/admin/*` 后端接口
+- [ ] US10 角色隔离通过（普通用户不显示管理员入口）
 - [ ] Phase 13 性能测试通过（首事件延迟与恢复耗时在阈值内）
 - [ ] Phase 13 真实链路 E2E 已执行或明确记录跳过原因与执行窗口
 
@@ -55,10 +54,8 @@ Scope: cross-cutting
 
 1. 回滚到上一稳定版本。
 2. 恢复上一版本配置。
-3. 关闭 chat v1 入口（如有灰度开关）并保留 Agent Runtime 主链路。
-4. 重新执行 execute 与 chat v1 最小闭环验证。
-5. 验证 user 角色不可访问 `/admin/*`，避免回滚后权限穿透。
-6. 验证审计检索可查询到本次回滚操作（action/result/trace 维度）。
+3. 重新执行 chat v1 最小闭环验证。
+5. 验证 user 角色不显示管理员入口，避免回滚后权限穿透。
 
 ## 8. 事后复盘
 

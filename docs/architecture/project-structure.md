@@ -2,8 +2,8 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-03-30
-Review Due: 2026-04-15
+Last Updated: 2026-05-19
+Review Due: 2026-06-15
 Scope: cross-cutting
 
 ## 1. 设计目标
@@ -26,25 +26,25 @@ Opendesign/
 ├── src/                     # Web 前端
 │   ├── components/
 │   ├── features/
-│   │   ├── agent/            # assistant-ui runtime、配置面板、API 适配
-│   │   ├── chat/             # chat v1 多轮会话模块（US1/US2）
+│   │   ├── chat/             # Chat Runtime v1 多轮会话模块
 │   │   │   ├── components/
 │   │   │   ├── services/
 │   │   │   └── store/
-│   │   └── admin/            # 管理端功能骨架
+│   │   └── admin/            # 管理端页面空壳
 │   ├── hooks/
 │   └── store/
 ├── backend/                 # Python 后端
 │   ├── app/
 │   │   ├── api/
-│   │   │   ├── agent.py
-│   │   │   └── chat.py
+│   │   │   ├── chat.py
+│   │   │   ├── session.py
+│   │   │   ├── websocket.py
 │   │   ├── runtime/
 │   │   ├── graphs/
 │   │   ├── tools/
 │   │   ├── state/
 │   │   ├── telemetry/
-│   │   └── models/           # 运行时消息与配置版本存储
+│   │   └── models/
 │   └── tests/
 └── docs/
     ├── architecture/

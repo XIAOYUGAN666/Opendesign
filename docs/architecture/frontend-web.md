@@ -1,4 +1,4 @@
-# Web 前端架构（用户端 + 管理端）
+# Web 前端架构（用户端 + 管理端空壳）
 
 ## 1. 设计目标
 
@@ -11,9 +11,8 @@ Web 前端当前分为两类能力：
 - 断线恢复订阅
 
 2. 管理端（admin 角色）
-- 模型配置管理
-- 提示词版本发布与回滚
-- 审计日志检索与链路定位
+- 仅保留 `/admin` 页面空壳
+- 暂不开放任何管理功能
 
 3. Chat 模块（Spec 005 US1-US10 已交付模块）
 - 多轮消息状态管理
@@ -29,18 +28,16 @@ Web 前端当前分为两类能力：
 1. 全局导航（AppNav）
 
 - user 仅显示“助手会话”
-- admin 显示“模型配置/提示词版本/审计日志/实验配置”
+- admin 显示“助手会话/管理员”
 
 2. 用户端页面（`/`）
 
-- ChatLayout（运行态面板 + assistant-ui surface）
+- ChatLayout（主运行态面板，使用 `/api/v1/chat/*` runtime client）
 
-3. 管理端页面（`/admin/*`）
+3. 管理端页面（`/admin`）
 
-- `/admin/model-config`
-- `/admin/prompt-version`
-- `/admin/audit`
-- `/admin/experiments`
+- `/admin` 渲染预留页面，暂无功能。
+- `/admin/*` 暂统一回到管理员空壳页。
 
 4. 角色路由守卫
 
@@ -61,61 +58,44 @@ Web 前端当前分为两类能力：
 - [src/components/ChatLayout.tsx](../../src/components/ChatLayout.tsx)
 - [src/main.tsx](../../src/main.tsx)
 - [src/features/chat/components/AppNav.tsx](../../src/features/chat/components/AppNav.tsx)
-- [src/features/agent/AgentRuntimePanel.tsx](../../src/features/agent/AgentRuntimePanel.tsx)
-- [src/features/agent/AssistantRuntimeSurface.tsx](../../src/features/agent/AssistantRuntimeSurface.tsx)
-- [src/features/agent/AssistantConfigPanel.tsx](../../src/features/agent/AssistantConfigPanel.tsx)
-- [src/hooks/useAgentRuntime.ts](../../src/hooks/useAgentRuntime.ts)
-- [src/features/agent/useAssistantRuntime.ts](../../src/features/agent/useAssistantRuntime.ts)
-- [src/features/agent/api.ts](../../src/features/agent/api.ts)
-- [src/features/agent/ws.ts](../../src/features/agent/ws.ts)
 - [src/features/chat/components/ConversationView.tsx](../../src/features/chat/components/ConversationView.tsx)
 - [src/features/chat/components/RetryPanel.tsx](../../src/features/chat/components/RetryPanel.tsx)
 - [src/features/chat/components/ConnectionBanner.tsx](../../src/features/chat/components/ConnectionBanner.tsx)
 - [src/features/chat/store/conversationStore.ts](../../src/features/chat/store/conversationStore.ts)
 - [src/features/chat/services/runtimeClient.ts](../../src/features/chat/services/runtimeClient.ts)
 - [src/features/chat/services/wsClient.ts](../../src/features/chat/services/wsClient.ts)
-- [src/features/admin/pages/ModelConfigPage.tsx](../../src/features/admin/pages/ModelConfigPage.tsx)
-- [src/features/admin/pages/PromptVersionPage.tsx](../../src/features/admin/pages/PromptVersionPage.tsx)
-- [src/features/admin/pages/AuditPage.tsx](../../src/features/admin/pages/AuditPage.tsx)
-- [src/features/admin/services/auditClient.ts](../../src/features/admin/services/auditClient.ts)
+- [src/features/admin/pages/AdminPage.tsx](../../src/features/admin/pages/AdminPage.tsx)
 
 ## 4. Web 协议
 
 1. HTTP
 
-- `POST /api/agent/execute`
-- `GET /api/agent/{task_id}/status`
-- `POST /api/agent/{task_id}/retry`
-- `POST /api/agent/{task_id}/cancel`
-- `GET /api/agent/sessions/{session_id}/history`
-- `POST /api/agent/config/versions`
-- `GET /api/agent/config/active`
-- `POST /api/agent/config/{version_id}/rollback`
-- `GET /api/agent/config/audit`
 - `POST /api/v1/chat/sessions`
 - `POST /api/v1/chat/sessions/{thread_id}/runs`
 - `GET /api/v1/chat/sessions/{thread_id}/runs/{run_id}`
 - `POST /api/v1/chat/sessions/{thread_id}/runs/{run_id}/retry`
-- `GET /api/v1/admin/audits`
+- `POST /api/v1/chat/sessions/{thread_id}/runs/{run_id}/cancel`
+- 管理端后端 API 已下线。
 
 2. WebSocket
 
-- 前端连接：`/ws/agent/{task_id}` 与 `/ws/v1/chat/threads/{thread_id}`
-- Vite 代理后端：`/api/agent/ws/agent/{task_id}` 与 `/ws/v1/chat/threads/*`
+- 前端连接：`/ws/v1/chat/threads/{thread_id}`
+- Vite 代理后端：`/ws/v1/chat/threads/*`
 - 支持参数：`last_event_seq`
 - 支持恢复确认事件：`resume_ack`
 
-说明：chat v1 专用 WS 已在当前阶段落地。
+说明：旧 `/api/agent/*` 前端模块已从产品前端删除，前端只保留 Chat Runtime v1 client。
 
 ## 5. 运行配置
 
 1. API 相关
 
-- `VITE_AGENT_API_KEY`
-- `VITE_AGENT_TENANT_ID`
-- `VITE_AGENT_CLIENT_ID`
+- `VITE_CHAT_API_KEY`
+- `VITE_CHAT_TENANT_ID`
+- `VITE_CHAT_CLIENT_ID`
+- `VITE_CHAT_USER_ID`
 
 2. Vite
 
 - 固定端口：1420
-- 代理 `/api` 与 `/ws/agent`
+- 代理 `/api` 与 `/ws/v1/chat`

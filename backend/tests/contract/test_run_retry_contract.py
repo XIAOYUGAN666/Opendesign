@@ -1,7 +1,7 @@
 from fastapi.testclient import TestClient
 
-from app.tools.mcp_remote_adapter import WEB_RESEARCH_ADAPTER
 from main import app
+from tests.agent_runtime_helpers import install_fake_agent_runtime
 
 
 def _headers() -> dict[str, str]:
@@ -15,21 +15,7 @@ def _headers() -> dict[str, str]:
 
 
 def test_run_retry_contract_and_conflict(monkeypatch) -> None:
-    call_count = {"count": 0}
-
-    async def flaky_web_research(*, query: str, trace_id: str, run_id: str, mcp_servers):
-        del query, trace_id, run_id, mcp_servers
-        call_count["count"] += 1
-        if call_count["count"] == 1:
-            raise TimeoutError("mock timeout")
-        return {
-            "tool_name": "web_research",
-            "tool_source": "mock",
-            "items": [{"source_ref": "mock://us5/retry", "snippet": "retry success"}],
-            "raw": {},
-        }
-
-    monkeypatch.setattr(WEB_RESEARCH_ADAPTER, "web_research", flaky_web_research)
+    install_fake_agent_runtime(monkeypatch, fail_times=1)
 
     client = TestClient(app)
     create_session = client.post("/api/v1/chat/sessions", headers=_headers(), json={"title": "US5 contract"})

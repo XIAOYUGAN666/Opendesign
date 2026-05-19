@@ -9,7 +9,7 @@
 
 当前文档：
 
-- `api-agent-runtime.md`
+- `api-chat-runtime.md`
 - `configuration.md`
 - `ai-strategy.md`
 - `evaluation-standard.md`

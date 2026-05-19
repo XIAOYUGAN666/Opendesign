@@ -20,6 +20,16 @@ export type ConversationRunState = {
   final_answer: string | null;
 };
 
+export type RuntimeTimelineEvent = {
+  event_seq: number;
+  event_type: string;
+  thread_id: string;
+  run_id: string;
+  trace_id: string;
+  timestamp: string;
+  payload: Record<string, unknown>;
+};
+
 export type WsConnectionState = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'error';
 
 export type ThreadWsState = {
@@ -33,16 +43,19 @@ type ThreadConversation = {
   thread_id: string;
   messages: ChatMessage[];
   runs: Record<string, ConversationRunState>;
+  events: RuntimeTimelineEvent[];
   ws: ThreadWsState;
 };
 
 type ConversationStoreState = {
   threads: Record<string, ThreadConversation>;
   ensureThread: (threadId: string) => void;
+  setThreadMessages: (threadId: string, messages: ChatMessage[]) => void;
   appendMessage: (threadId: string, message: ChatMessage) => void;
   addUserMessage: (threadId: string, content: string, runId?: string) => ChatMessage;
   addAssistantMessage: (threadId: string, content: string, runId?: string) => ChatMessage;
   upsertRun: (threadId: string, run: ConversationRunState) => void;
+  appendRuntimeEvent: (threadId: string, event: RuntimeTimelineEvent) => void;
   setWsConnection: (threadId: string, connection: WsConnectionState) => void;
   setWsRecovered: (threadId: string, recovered: boolean) => void;
   markLastEventSeq: (threadId: string, eventSeq: number) => void;
@@ -94,10 +107,27 @@ export const useConversationStore = create<ConversationStoreState>((set, get) =>
           thread_id: threadId,
           messages: [],
           runs: {},
+          events: [],
           ws: buildInitialWsState(),
         },
       },
     }));
+  },
+
+  setThreadMessages: (threadId, messages) => {
+    get().ensureThread(threadId);
+    set((state) => {
+      const thread = state.threads[threadId];
+      return {
+        threads: {
+          ...state.threads,
+          [threadId]: {
+            ...thread,
+            messages,
+          },
+        },
+      };
+    });
   },
 
   appendMessage: (threadId, message) => {
@@ -141,6 +171,28 @@ export const useConversationStore = create<ConversationStoreState>((set, get) =>
               ...thread.runs,
               [run.run_id]: run,
             },
+          },
+        },
+      };
+    });
+  },
+
+  appendRuntimeEvent: (threadId, event) => {
+    get().ensureThread(threadId);
+    set((state) => {
+      const thread = state.threads[threadId];
+      const exists = thread.events.some(
+        (item) => item.run_id === event.run_id && item.event_seq === event.event_seq,
+      );
+      if (exists) {
+        return state;
+      }
+      return {
+        threads: {
+          ...state.threads,
+          [threadId]: {
+            ...thread,
+            events: [...thread.events, event].slice(-100),
           },
         },
       };

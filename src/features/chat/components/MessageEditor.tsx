@@ -30,15 +30,17 @@ export default function MessageEditor({
   }
 
   return (
-    <div data-testid="message-editor">
+    <div className="message-editor" data-testid="message-editor">
       <textarea
+        className="message-editor-input"
         data-testid="message-editor-input"
         value={value}
         disabled={disabled || saving}
         onChange={(event) => setValue(event.target.value)}
       />
-      <div>
+      <div className="message-editor-actions">
         <button
+          className="message-editor-primary"
           data-testid="message-editor-save"
           type="button"
           disabled={disabled || saving || !value.trim()}
@@ -47,6 +49,7 @@ export default function MessageEditor({
           {saving ? '保存中' : '保存并重算'}
         </button>
         <button
+          className="message-editor-secondary"
           data-testid="message-editor-cancel"
           type="button"
           disabled={disabled || saving}

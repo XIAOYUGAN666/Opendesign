@@ -11,7 +11,12 @@ vite.config.d.ts
 
 # Local runtime data
 backend/*.sqlite
+backend/**/*.sqlite
+mcp.json
+backend/mcp.json
 .env*
+!.env.example
+!backend/.env.example
 coverage/
 
 # Python

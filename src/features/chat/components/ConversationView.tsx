@@ -1,11 +1,15 @@
-import { useEffect, useMemo, useState } from "react";
+import { FormEvent, KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import { CheckCircle2, Loader2, Pencil, RotateCcw, SendHorizontal, Wifi } from "lucide-react";
 
 import ConnectionBanner from "./ConnectionBanner";
 import MessageEditor from "./MessageEditor";
 import RetryPanel from "./RetryPanel";
+import RunTimeline from "./RunTimeline";
 import { runtimeClient, RuntimeClient } from "../services/runtimeClient";
+import { getChatWsAuthParams } from "../services/runtimeConfig";
 import { RuntimeEventEnvelope, chatWsClient } from "../services/wsClient";
 import { useConversationStore } from "../store/conversationStore";
+import "./ConversationView.css";
 
 type ConversationViewProps = {
   threadId: string;
@@ -17,6 +21,7 @@ export default function ConversationView({ threadId, client }: ConversationViewP
   const [draft, setDraft] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
 
   const thread = useConversationStore((state) => state.threads[threadId]);
   const messages = thread?.messages ?? [];
@@ -24,6 +29,7 @@ export default function ConversationView({ threadId, client }: ConversationViewP
   const wsConnection = ws?.connection ?? "idle";
   const wsRecovered = ws?.recovered ?? false;
   const ensureThread = useConversationStore((state) => state.ensureThread);
+  const setThreadMessages = useConversationStore((state) => state.setThreadMessages);
   const addUserMessage = useConversationStore((state) => state.addUserMessage);
   const addAssistantMessage = useConversationStore((state) => state.addAssistantMessage);
   const upsertRun = useConversationStore((state) => state.upsertRun);
@@ -31,6 +37,7 @@ export default function ConversationView({ threadId, client }: ConversationViewP
   const setWsRecovered = useConversationStore((state) => state.setWsRecovered);
   const markLastEventSeq = useConversationStore((state) => state.markLastEventSeq);
   const markTerminalRunSeen = useConversationStore((state) => state.markTerminalRunSeen);
+  const appendRuntimeEvent = useConversationStore((state) => state.appendRuntimeEvent);
 
   const latestRun = useMemo(() => {
     if (!thread) {
@@ -43,9 +50,62 @@ export default function ConversationView({ threadId, client }: ConversationViewP
     return runs[runs.length - 1] ?? null;
   }, [thread]);
 
+  const latestRunEvents = useMemo(() => {
+    if (!thread || !latestRun) {
+      return [];
+    }
+    return thread.events.filter((event) => event.run_id === latestRun.run_id).slice(-8);
+  }, [latestRun, thread]);
+
+  useEffect(() => {
+    const element = scrollRef.current;
+    if (!element) {
+      return;
+    }
+    if (typeof element.scrollTo === "function") {
+      element.scrollTo({
+        top: element.scrollHeight,
+        behavior: "smooth",
+      });
+      return;
+    }
+    element.scrollTop = element.scrollHeight;
+  }, [messages.length, latestRun?.status]);
+
   useEffect(() => {
     ensureThread(threadId);
-  }, [ensureThread, threadId]);
+    let cancelled = false;
+
+    async function loadMessages(): Promise<void> {
+      const current = useConversationStore.getState().threads[threadId];
+      if (current && current.messages.length > 0) {
+        return;
+      }
+      const payload = await runtime.listMessages(threadId);
+      if (cancelled) {
+        return;
+      }
+      const latest = useConversationStore.getState().threads[threadId];
+      if (latest && latest.messages.length > 0) {
+        return;
+      }
+      setThreadMessages(
+        threadId,
+        payload.items.map((item) => ({
+          message_id: item.message_id,
+          thread_id: item.thread_id,
+          role: item.role,
+          content: item.content,
+          created_at: item.created_at,
+        })),
+      );
+    }
+
+    void loadMessages();
+    return () => {
+      cancelled = true;
+    };
+  }, [ensureThread, runtime, setThreadMessages, threadId]);
 
   async function onSubmit(): Promise<void> {
     const message = draft.trim();
@@ -77,6 +137,19 @@ export default function ConversationView({ threadId, client }: ConversationViewP
     } finally {
       setSubmitting(false);
     }
+  }
+
+  function handleSubmit(event?: FormEvent<HTMLFormElement>): void {
+    event?.preventDefault();
+    void onSubmit();
+  }
+
+  function handleComposerKeyDown(event: KeyboardEvent<HTMLTextAreaElement>): void {
+    if (event.key !== "Enter" || event.shiftKey) {
+      return;
+    }
+    event.preventDefault();
+    void onSubmit();
   }
 
   async function onEditMessage(messageId: string, nextContent: string): Promise<void> {
@@ -139,6 +212,7 @@ export default function ConversationView({ threadId, client }: ConversationViewP
 
   function onRuntimeEvent(event: RuntimeEventEnvelope): void {
     markLastEventSeq(threadId, event.event_seq);
+    appendRuntimeEvent(threadId, event);
 
     if (event.event_type === "step.progress") {
       const existing = useConversationStore.getState().threads[threadId]?.runs[event.run_id];
@@ -204,14 +278,15 @@ export default function ConversationView({ threadId, client }: ConversationViewP
 
     setWsRecovered(threadId, false);
     const initialSeq = useConversationStore.getState().threads[threadId]?.ws.last_event_seq ?? 0;
+    const auth = getChatWsAuthParams();
     const unsubscribe = chatWsClient.subscribe({
       threadId,
       runId: latestRun.run_id,
       lastEventSeq: initialSeq,
-      token: "dev-local-key",
-      tenantId: "demo-tenant",
-      clientId: "web-console",
-      userId: "dev-user",
+      token: auth.token,
+      tenantId: auth.tenantId,
+      clientId: auth.clientId,
+      userId: auth.userId,
       onResumeAck: (event) => {
         const replayCount = Number((event.payload as { replay_count?: unknown }).replay_count ?? 0);
         setWsRecovered(threadId, replayCount > 0);
@@ -240,59 +315,126 @@ export default function ConversationView({ threadId, client }: ConversationViewP
     addAssistantMessage,
     markLastEventSeq,
     markTerminalRunSeen,
+    appendRuntimeEvent,
     upsertRun,
   ]);
 
   return (
-    <section data-testid="conversation-view">
-      <ConnectionBanner connection={wsConnection} recovered={wsRecovered} />
-
-      <ul data-testid="conversation-message-list">
-        {messages.map((item) => (
-          <li key={item.message_id} data-testid="conversation-message-item">
-            <strong>{item.role}</strong>: {item.content}
-            {item.role === "user" ? (
-              <button
-                type="button"
-                data-testid={`conversation-edit-${item.message_id}`}
-                disabled={submitting}
-                onClick={() => setEditingMessageId(item.message_id)}
-              >
-                编辑
-              </button>
-            ) : null}
-            {editingMessageId === item.message_id ? (
-              <MessageEditor
-                initialContent={item.content}
-                disabled={submitting}
-                onCancel={() => setEditingMessageId(null)}
-                onSubmit={(next) => onEditMessage(item.message_id, next)}
-              />
-            ) : null}
-          </li>
-        ))}
-      </ul>
-
-      {latestRun?.status === "failed_retryable" ? (
-        <RetryPanel
-          runId={latestRun.run_id}
-          retryCount={latestRun.retry_count}
-          disabled={submitting}
-          onRetry={onRetry}
-        />
-      ) : null}
-
-      <div>
-        <textarea
-          data-testid="conversation-input"
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          placeholder="输入追问内容"
-        />
-        <button data-testid="conversation-send" type="button" onClick={() => void onSubmit()} disabled={submitting}>
-          {submitting ? "发送中" : "发送"}
-        </button>
+    <section className="assistant-thread" data-testid="conversation-view">
+      <div className="assistant-thread-status">
+        <ConnectionBanner connection={wsConnection} recovered={wsRecovered} />
       </div>
+
+      <div className="assistant-thread-scroll" ref={scrollRef}>
+        {messages.length === 0 ? (
+          <div className="assistant-empty-state">
+            <div className="assistant-empty-mark">OD</div>
+            <h1>OpenDesign Agent</h1>
+            <p>请输入工程问题，系统会保留当前线程上下文并展示运行状态。</p>
+          </div>
+        ) : null}
+
+        <ul className="assistant-message-list" data-testid="conversation-message-list">
+          {messages.map((item) => {
+            const isUser = item.role === "user";
+            return (
+              <li
+                key={item.message_id}
+                className={`assistant-message-row ${isUser ? "is-user" : "is-assistant"}`}
+                data-testid="conversation-message-item"
+              >
+                <div className="assistant-message-avatar">{isUser ? "你" : "AI"}</div>
+                <article className="assistant-message">
+                  <header className="assistant-message-header">
+                    <span>{isUser ? "你" : "OpenDesign"}</span>
+                    {isUser ? (
+                      <button
+                        type="button"
+                        className="assistant-icon-button"
+                        data-testid={`conversation-edit-${item.message_id}`}
+                        disabled={submitting}
+                        onClick={() => setEditingMessageId(item.message_id)}
+                        title="编辑并重算"
+                        aria-label="编辑并重算"
+                      >
+                        <Pencil size={15} />
+                      </button>
+                    ) : null}
+                  </header>
+                  <div className="assistant-message-content">{item.content}</div>
+                  {editingMessageId === item.message_id ? (
+                    <MessageEditor
+                      initialContent={item.content}
+                      disabled={submitting}
+                      onCancel={() => setEditingMessageId(null)}
+                      onSubmit={(next) => onEditMessage(item.message_id, next)}
+                    />
+                  ) : null}
+                </article>
+              </li>
+            );
+          })}
+        </ul>
+
+        {latestRun ? (
+          <aside className="assistant-run-card" data-testid="assistant-run-card">
+            <div className="assistant-run-card-icon">
+              {submitting || latestRun.status === "running" || latestRun.status === "queued" ? (
+                <Loader2 size={16} className="assistant-spin" />
+              ) : latestRun.status === "completed" ? (
+                <CheckCircle2 size={16} />
+              ) : (
+                <RotateCcw size={16} />
+              )}
+            </div>
+            <div>
+              <div className="assistant-run-card-title">
+                {latestRun.status}
+                <span>step {latestRun.current_step_seq}</span>
+              </div>
+              <div className="assistant-run-card-meta">trace {latestRun.trace_id}</div>
+            </div>
+            <div className={`assistant-ws-pill is-${wsConnection}`}>
+              <Wifi size={13} />
+              <span>{wsConnection}</span>
+            </div>
+          </aside>
+        ) : null}
+
+        {latestRunEvents.length > 0 ? <RunTimeline events={latestRunEvents} /> : null}
+
+        {latestRun?.status === "failed_retryable" ? (
+          <RetryPanel
+            runId={latestRun.run_id}
+            retryCount={latestRun.retry_count}
+            disabled={submitting}
+            onRetry={onRetry}
+          />
+        ) : null}
+      </div>
+
+      <form className="assistant-composer" onSubmit={handleSubmit}>
+        <div className="assistant-composer-box">
+          <textarea
+            data-testid="conversation-input"
+            value={draft}
+            rows={1}
+            onKeyDown={handleComposerKeyDown}
+            onChange={(event) => setDraft(event.target.value)}
+            placeholder="输入追问内容"
+          />
+          <button
+            className="assistant-send-button"
+            data-testid="conversation-send"
+            type="submit"
+            disabled={submitting || !draft.trim()}
+            aria-label={submitting ? "发送中" : "发送"}
+            title={submitting ? "发送中" : "发送"}
+          >
+            {submitting ? <Loader2 size={17} className="assistant-spin" /> : <SendHorizontal size={17} />}
+          </button>
+        </div>
+      </form>
     </section>
   );
 }

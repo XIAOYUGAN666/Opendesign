@@ -1,57 +1,51 @@
 # 架构概览（当前运行态）
 
+当前项目已收敛为 Chat Runtime v1 主线：`/api/v1/chat/*` 是唯一运行时入口。旧 `/api/agent/*`、`/ws/agent/*`、task repository 和 assistant runtime 兼容层已经删除。
+
 ## 系统结构
 
 ```
 浏览器（Web UI）
   └─ React + Vite
-      ├─ Agent 控制台: /api/agent/* + /ws/agent/*
-      └─ Chat 模块:    /api/v1/chat/*
-                      │
-                      ▼
+      └─ Chat Runtime client: /api/v1/chat/* + /ws/v1/chat/*
+                         │
+                         ▼
 本地 FastAPI（Python）
-  ├─ Agent Runtime（既有主链路）
-  │   ├─ execute/status/retry/cancel/history/config/ws
-  │   └─ TaskRepository + state.store
-  └─ Chat Runtime v1（Spec 005 US1/US2）
+  ├─ Chat Runtime v1（产品主线）
       ├─ sessions/runs/status
-      ├─ GraphRuntime(planning -> tool_call -> synthesis)
-      └─ run_state_store + event_stream + citations
+      ├─ LangGraph StateGraph(agent_turn)
+      ├─ LangChain create_agent + MultiServerMCPClient(mcp.json)
+      └─ run_state_store + event_stream + tool calls + citations
 ```
 
 ## 主要通信
 
-1. Agent Runtime
-
-- `POST /api/agent/execute`
-- `GET /api/agent/{task_id}/status`
-- `POST /api/agent/{task_id}/retry`
-- `POST /api/agent/{task_id}/cancel`
-- `WS /api/agent/ws/agent/{task_id}`
-
-2. Chat Runtime v1
+1. Chat Runtime v1（主线）
 
 - `POST /api/v1/chat/sessions`
 - `POST /api/v1/chat/sessions/{thread_id}/runs`
+- `POST /api/v1/chat/sessions/{thread_id}/runs/{run_id}/cancel`
 - `GET /api/v1/chat/sessions/{thread_id}/runs/{run_id}`
 
 ## 当前边界
 
-1. 已保留
+1. 已保留并作为唯一主线
 
-- Agent Runtime 生产主链路（execute/status/retry/ws）
+- Chat Runtime v1 产品主链路（sessions/runs/status/ws）
 - 无自动模型回退策略（失败后显式重试）
-- 会话串行与可取消任务控制
+- thread/run 级取消、重试、事件流、审计与配置
 
-2. 新增（Spec 005 已完成）
+2. 已完成（Spec 005）
 
 - chat v1 最小闭环（会话创建、运行创建、结果轮询）
 - 多轮上下文注入（thread 历史消息拼装）
+- MCP 工具由 `mcp.json` 配置并交给 LangChain agent 自主选择
 - final answer + citations 聚合返回
 
-3. 仍未恢复
+3. 已下线
 
 - 旧 legacy chat 路径（`/api/sessions`、`/ws/chat/*`）
+- 旧 Agent Runtime 路径（`/api/agent/*`、`/ws/agent/*`）
 
 ## 架构文档导航
 

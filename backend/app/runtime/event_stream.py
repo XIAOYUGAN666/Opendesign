@@ -159,10 +159,20 @@ class EventStream:
             },
         )
 
-    def load_since(self, *, thread_id: str, run_id: str, last_event_seq: int) -> list[dict[str, Any]]:
+    def load_since(
+        self,
+        *,
+        thread_id: str,
+        run_id: str,
+        last_event_seq: int,
+    ) -> list[dict[str, Any]]:
         key = (thread_id, run_id)
         terminal_event_types = {"final.answer", "task.failed", "error", "cancel_ack"}
-        items = [item for item in self._events.get(key, []) if int(item.get("event_seq", 0)) > last_event_seq]
+        items = [
+            item
+            for item in self._events.get(key, [])
+            if int(item.get("event_seq", 0)) > last_event_seq
+        ]
         deduped: list[dict[str, Any]] = []
         terminal_seen = False
         for item in items:

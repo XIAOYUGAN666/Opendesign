@@ -23,7 +23,7 @@
 
 1. 改了接口、请求字段、错误码
 - 必须更新：
-  - docs/reference/api-agent-runtime.md
+  - docs/reference/api-chat-runtime.md
   - docs/reference/configuration.md（若配置受影响）
 
 2. 改了模型路由、Prompt、工具策略、降级逻辑
@@ -57,7 +57,7 @@
 
 每次任务结束至少检查以下 6 项：
 
-- docs/reference/api-agent-runtime.md
+- docs/reference/api-chat-runtime.md
 - docs/reference/configuration.md
 - docs/reference/ai-strategy.md
 - docs/reference/evaluation-standard.md

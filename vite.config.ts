@@ -8,6 +8,7 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
+    include: ["src/test/**/*.test.ts", "src/test/**/*.test.tsx"],
   },
   server: {
     port: 1420,
@@ -17,11 +18,10 @@ export default defineConfig({
         target: "http://127.0.0.1:8000",
         changeOrigin: true,
       },
-      "/ws/agent": {
+      "/ws/v1/chat": {
         target: "ws://127.0.0.1:8000",
         ws: true,
         changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/ws\/agent/, "/api/agent/ws/agent"),
       },
     },
     watch: {

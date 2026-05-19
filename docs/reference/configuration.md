@@ -10,34 +10,61 @@ Scope: cross-cutting
 
 ### 鉴权与租户
 
-- `AGENT_API_KEY`：服务接口鉴权密钥
-- `AGENT_ALLOWED_TENANT`：允许的租户标识
-- `AGENT_ALLOWED_CLIENT`：允许的客户端标识
-- `AGENT_API_SCOPES`：API 作用域白名单（含 `agent:admin`）
+- `CHAT_API_KEY`：服务接口鉴权密钥
+- `CHAT_ALLOWED_TENANT`：允许的租户标识
+- `CHAT_ALLOWED_CLIENT`：允许的客户端标识
+- `CHAT_QPS_LIMIT_TENANT`：租户维度每秒请求上限
+- `CHAT_QPS_LIMIT_CLIENT`：客户端维度每秒请求上限
 
 ### 模型与路由
 
-- `MODEL_PROVIDER_DEFAULT`：默认模型路由
+- `OPENAI_API_KEY` / `DEEPSEEK_API_KEY`：模型供应商密钥，只在后端运行环境注入，不能写入前端资产或仓库。
 - `DEFAULT_MODEL`：默认模型标识
-- `MODEL_AUTO_FALLBACK`：生产要求关闭自动回退
+- `MODEL_POLICY_JSON`：模型策略 JSON，支持 `complex_model`、`fallback_models`、`complexity` 与 `model_params`
+- `MODEL_AUTO_FALLBACK`：是否启用 LangChain `ModelFallbackMiddleware` 自动模型回退；生产默认关闭
+- `AGENT_STRUCTURED_OUTPUT_ENABLED`：是否启用 LangChain `response_format` 结构化输出
 
 ### Chat Runtime（Spec 005）
 
 - `CHAT_RUN_INLINE`：chat v1 运行是否内联执行（`1` 内联，`0` 异步任务）
-- `MCP_SERVERS_JSON`：MCP 服务配置，chat v1 的 `web_research` 需在此声明
+- `MCP_SERVERS_JSON`：MCP 服务 JSON；包含 server 条目时优先级最高，适合部署平台注入配置；空值或 `{}` 会继续读取 `mcp.json`
+- `MCP_CONFIG_PATH`：可选 MCP 配置文件路径；未设置时依次查找 `backend/mcp.json` 与仓库根目录 `mcp.json`
+- `mcp.json`：推荐的本地 MCP 配置文件，支持 `mcpServers` 顶层结构、`${ENV_VAR}` 环境变量占位符、`stdio` 与 `http` transport
 - `EVENT_STREAM_WINDOW_SIZE`：chat 事件窗口大小（默认 300）
+
+MCP 配置优先级：
+
+1. 包含 server 条目的 `MCP_SERVERS_JSON`
+2. `MCP_CONFIG_PATH` 指向的文件，或默认 `backend/mcp.json` / `mcp.json`
+
+`mcp.json` 示例：
+
+```json
+{
+  "mcpServers": {
+    "web_research": {
+      "transport": "http",
+      "url": "https://mcp.tavily.com/mcp/?tavilyApiKey=${TAVILY_API_KEY}",
+      "tool": "tavily_search"
+    },
+    "local_docs": {
+      "command": "python",
+      "args": ["server.py"]
+    }
+  }
+}
+```
 
 ### 超时相关
 
 - `OPENAI_TIMEOUT_SECONDS`
 - `OPENAI_COMPLEX_TIMEOUT_SECONDS`
 - `OPENAI_GPT5_MIN_TIMEOUT_SECONDS`
-
-### 队列与保留期
-
-- `AGENT_ALLOW_CANCEL_CURRENT`：是否允许取消当前执行任务
-- `SESSION_RETENTION_HOT_DAYS`：热数据保留天数（默认 180）
-- `SESSION_RETENTION_DELETE_DAYS`：删除阈值天数（默认 365）
+- `DEEPSEEK_TIMEOUT_SECONDS`
+- `MODEL_RETRY_MAX_RETRIES`
+- `MODEL_RETRY_INITIAL_DELAY_SECONDS`
+- `MODEL_RETRY_BACKOFF_FACTOR`
+- `MODEL_RETRY_MAX_DELAY_SECONDS`
 
 ### 状态与检查点持久化
 
@@ -59,11 +86,10 @@ Scope: cross-cutting
 
 ## 2. 前端关键配置（VITE_）
 
-- `VITE_AGENT_API_KEY`
-- `VITE_AGENT_TENANT_ID`
-- `VITE_AGENT_CLIENT_ID`
-
-说明：chat v1 当前由同一后端鉴权头策略复用，前端若直接调用 `/api/v1/chat/*` 仍需保证对应请求头可用。
+- `VITE_CHAT_API_KEY`
+- `VITE_CHAT_TENANT_ID`
+- `VITE_CHAT_CLIENT_ID`
+- `VITE_CHAT_USER_ID`
 
 用于本地开发时覆盖默认请求头。
 

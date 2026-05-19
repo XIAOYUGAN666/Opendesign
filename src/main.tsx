@@ -2,10 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import AppNav, { AppRole } from './features/chat/components/AppNav';
 import { ChatLayout } from './components/ChatLayout';
-import ModelConfigPage from './features/admin/pages/ModelConfigPage';
-import PromptVersionPage from './features/admin/pages/PromptVersionPage';
-import AuditPage from './features/admin/pages/AuditPage';
-import AssistantConfigPanel from './features/agent/AssistantConfigPanel';
+import AdminPage from './features/admin/pages/AdminPage';
 import './main.css';
 
 function resolveRole(): AppRole {
@@ -30,17 +27,8 @@ function renderPage(role: AppRole, pathname: string): React.ReactNode {
     return <section data-testid="role-guard-denied">无权访问管理页面</section>;
   }
 
-  if (path === '/admin/model-config') {
-    return <ModelConfigPage />;
-  }
-  if (path === '/admin/prompt-version') {
-    return <PromptVersionPage />;
-  }
-  if (path === '/admin/audit') {
-    return <AuditPage />;
-  }
-  if (path === '/admin/experiments') {
-    return <AssistantConfigPanel />;
+  if (path.startsWith('/admin')) {
+    return <AdminPage />;
   }
   return <ChatLayout />;
 }

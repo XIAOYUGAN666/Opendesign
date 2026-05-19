@@ -1,11 +1,10 @@
 # Admin Feature Module
 
-This module hosts governance and operations pages.
+This module currently keeps the admin route shell only.
 
 ## Scope
-- Model configuration management
-- Prompt version publish and rollback
-- Audit query and trace inspection
+- `AdminPage` renders a placeholder for the reserved admin area.
+- No admin operations are exposed.
 
 ## Entry
 - `index.ts` exposes the module-level metadata contract.

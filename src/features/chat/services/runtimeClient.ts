@@ -1,3 +1,5 @@
+import { getRuntimeAuthHeaders } from "./runtimeConfig";
+
 export type Citation = {
   citation_id: string;
   run_id?: string;
@@ -26,10 +28,31 @@ export type RetryRunResponse = {
   trace_id: string;
 };
 
+export type CancelRunResponse = {
+  run_id: string;
+  status: string;
+  retry_count: number;
+  trace_id: string;
+};
+
 export type CreateSessionResponse = {
   thread_id: string;
   status: string;
   created_at: string;
+};
+
+export type ThreadSummary = {
+  thread_id: string;
+  status: string;
+  title: string;
+  last_message: string;
+  message_count: number;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ListSessionsResponse = {
+  sessions: ThreadSummary[];
 };
 
 export type CreateRunResponse = {
@@ -63,12 +86,15 @@ export type ListMessagesResponse = {
 
 export interface RuntimeClient {
   createSession(title?: string): Promise<CreateSessionResponse>;
+  listSessions(limit?: number): Promise<ListSessionsResponse>;
+  deleteSession(threadId: string): Promise<void>;
   createRun(threadId: string, message: string, idempotencyKey: string): Promise<CreateRunResponse>;
   getRunStatus(threadId: string, runId: string): Promise<RunStatusPayload>;
   listMessages(threadId: string): Promise<ListMessagesResponse>;
   editMessage(threadId: string, messageId: string, content: string): Promise<EditMessageResponse>;
   editAndRerun(threadId: string, messageId: string, content: string): Promise<RunStatusPayload>;
   retryRun(threadId: string, runId: string, mode: RetryMode, message?: string): Promise<RunStatusPayload>;
+  cancelRun(threadId: string, runId: string): Promise<RunStatusPayload>;
   submitTurn(threadId: string, message: string): Promise<RunStatusPayload>;
 }
 
@@ -79,6 +105,18 @@ class HttpRuntimeClient implements RuntimeClient {
     return this.request<CreateSessionResponse>("/sessions", {
       method: "POST",
       body: JSON.stringify({ title }),
+    });
+  }
+
+  async listSessions(limit = 50): Promise<ListSessionsResponse> {
+    return this.request<ListSessionsResponse>(`/sessions?limit=${limit}`, {
+      method: "GET",
+    });
+  }
+
+  async deleteSession(threadId: string): Promise<void> {
+    await this.request<void>(`/sessions/${threadId}`, {
+      method: "DELETE",
     });
   }
 
@@ -136,6 +174,13 @@ class HttpRuntimeClient implements RuntimeClient {
     return this.pollUntilTerminal(threadId, runId);
   }
 
+  async cancelRun(threadId: string, runId: string): Promise<RunStatusPayload> {
+    await this.request<CancelRunResponse>(`/sessions/${threadId}/runs/${runId}/cancel`, {
+      method: "POST",
+    });
+    return this.getRunStatus(threadId, runId);
+  }
+
   async submitTurn(threadId: string, message: string): Promise<RunStatusPayload> {
     const idempotencyKey = `idem_${Date.now()}_${Math.random().toString(16).slice(2, 10)}`;
     const run = await this.createRun(threadId, message, idempotencyKey);
@@ -167,6 +212,7 @@ class HttpRuntimeClient implements RuntimeClient {
       ...init,
       headers: {
         "Content-Type": "application/json",
+        ...getRuntimeAuthHeaders("user"),
         ...(init.headers ?? {}),
       },
     });
@@ -193,6 +239,9 @@ class HttpRuntimeClient implements RuntimeClient {
         // Ignore JSON parse errors and keep fallback message.
       }
       throw new Error(message);
+    }
+    if (response.status === 204) {
+      return undefined as T;
     }
     return (await response.json()) as T;
   }

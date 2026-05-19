@@ -1,186 +1,23 @@
 from __future__ import annotations
 
-import uuid
 import time
 from dataclasses import dataclass
-from typing import Any, AsyncIterator
 from datetime import datetime, timezone
+from typing import Any
 
 from app.runtime.event_stream import EVENT_STREAM
-from app.runtime.event_mapper import (
-    build_cancel_ack_event,
-    build_error_event,
-    build_progress_event,
-    build_result_event,
-)
-from app.runtime.config import SETTINGS
-from app.runtime.error_policy import classify_runtime_error
-from app.runtime.executor import EXECUTOR
+from app.runtime.execution_control import execution_controller
 from app.runtime.graph_runtime import GRAPH_RUNTIME
-from app.runtime.planner import PLANNER
-from app.runtime.queue_scheduler import QUEUE_SCHEDULER
 from app.runtime.retry_policy import classify_retry_error
-from app.state.run_state_store import CitationRecord, MessageRecord, RUN_STATE_STORE, RunRecord, StepRecord, ToolCallRecord
-from app.state.task_repository import TASK_REPOSITORY
+from app.state.run_state_store import (
+    RUN_STATE_STORE,
+    CitationRecord,
+    MessageRecord,
+    RunRecord,
+    StepRecord,
+    ToolCallRecord,
+)
 from app.telemetry.audit import AUDIT_LOGGER
-from app.telemetry.metrics import METRICS
-
-
-@dataclass(slots=True)
-class AgentExecutionRequest:
-    task_id: str
-    tenant_id: str
-    client_id: str
-    user_id: str
-    session_id: str
-    input_prompt: str
-    model: str
-    trace_id: str
-    run_id: str
-    is_retry: bool = False
-
-
-class AgentOrchestrator:
-    async def stream(self, request: AgentExecutionRequest) -> AsyncIterator[dict]:
-        if SETTINGS.model_auto_fallback:
-            raise RuntimeError("MODEL_AUTO_FALLBACK 必须为 false，US2 策略禁止自动回退")
-
-        plan = PLANNER.build_plan(request.input_prompt)
-        final_output = "任务已完成"
-        seq = 0
-
-        async with QUEUE_SCHEDULER.session_slot(session_id=request.session_id, task_id=request.task_id):
-            for step in plan:
-                if QUEUE_SCHEDULER.is_cancelled(request.task_id):
-                    await TASK_REPOSITORY.update_task_status(
-                        task_id=request.task_id,
-                        status="cancelled",
-                        current_step_index=step.index,
-                        error={"code": "TASK_CANCELLED", "message": "任务已取消"},
-                    )
-                    seq += 1
-                    yield build_cancel_ack_event(
-                        task_id=request.task_id,
-                        seq=seq,
-                        message="任务已取消",
-                        trace_id=request.trace_id,
-                        run_id=request.run_id,
-                        tenant_id=request.tenant_id,
-                        client_id=request.client_id,
-                        session_id=request.session_id,
-                        user_id=request.user_id,
-                    )
-                    return
-
-                await TASK_REPOSITORY.upsert_step(
-                    step_id=str(uuid.uuid4()),
-                    task_id=request.task_id,
-                    tenant_id=request.tenant_id,
-                    idx=step.index,
-                    name=step.name,
-                    status="running",
-                    payload={"step_type": step.step_type, "input_summary": step.input_summary},
-                )
-                await TASK_REPOSITORY.update_task_status(
-                    task_id=request.task_id,
-                    status="running",
-                    current_step_index=step.index,
-                )
-                seq += 1
-                progress_event = build_progress_event(
-                    task_id=request.task_id,
-                    seq=seq,
-                    step_index=step.index,
-                    message=f"正在执行步骤: {step.name}",
-                    trace_id=request.trace_id,
-                    run_id=request.run_id,
-                    tenant_id=request.tenant_id,
-                    client_id=request.client_id,
-                    session_id=request.session_id,
-                    user_id=request.user_id,
-                )
-                progress_event["tool_state"] = {
-                    "status": "running",
-                    "tool_name": step.name,
-                    "input_summary": step.input_summary,
-                    "step_type": step.step_type,
-                }
-                yield progress_event
-
-                try:
-                    result = await EXECUTOR.execute_step(
-                        step=step,
-                        user_input=request.input_prompt,
-                        model=request.model,
-                    )
-                    final_output = result.output
-                except Exception as exc:
-                    decision = classify_runtime_error(exc)
-                    await TASK_REPOSITORY.update_task_status(
-                        task_id=request.task_id,
-                        status="failed",
-                        current_step_index=step.index,
-                        error={
-                            "code": decision.code,
-                            "message": decision.message,
-                            "retry_hint": decision.retry_hint,
-                            "retryable": decision.retryable,
-                        },
-                    )
-                    METRICS.incr("agent_error_total")
-                    if decision.code == "PROVIDER_TIMEOUT":
-                        METRICS.incr("provider_timeout_total")
-                    seq += 1
-                    error_event = build_error_event(
-                        task_id=request.task_id,
-                        seq=seq,
-                        code=decision.code,
-                        message=decision.message,
-                        trace_id=request.trace_id,
-                        run_id=request.run_id,
-                        tenant_id=request.tenant_id,
-                        client_id=request.client_id,
-                        session_id=request.session_id,
-                        user_id=request.user_id,
-                    )
-                    error_event["retry_hint"] = decision.retry_hint
-                    error_event["retryable"] = decision.retryable
-                    yield error_event
-                    return
-
-                await TASK_REPOSITORY.upsert_step(
-                    step_id=str(uuid.uuid4()),
-                    task_id=request.task_id,
-                    tenant_id=request.tenant_id,
-                    idx=step.index,
-                    name=step.name,
-                    status="completed",
-                    payload={"output": result.output},
-                )
-
-            await TASK_REPOSITORY.update_task_status(
-                task_id=request.task_id,
-                status="completed",
-                current_step_index=len(plan),
-            )
-            METRICS.incr("agent_success_total")
-
-            seq += 1
-            yield build_result_event(
-                task_id=request.task_id,
-                seq=seq,
-                status="completed",
-                output=final_output,
-                trace_id=request.trace_id,
-                run_id=request.run_id,
-                tenant_id=request.tenant_id,
-                client_id=request.client_id,
-                session_id=request.session_id,
-                user_id=request.user_id,
-            )
-
-
-ORCHESTRATOR = AgentOrchestrator()
 
 
 @dataclass(slots=True)
@@ -198,7 +35,62 @@ class ChatRunRequest:
 
 
 class ChatOrchestrator:
-    async def _append_user_message(self, *, thread_id: str, latest_user_message: str) -> MessageRecord:
+    async def _cancelled_response(self, request: ChatRunRequest) -> dict[str, Any]:
+        RUN_STATE_STORE.release_retry_lock(run_id=request.run_id)
+        return {
+            "run_id": request.run_id,
+            "status": "cancelled",
+            "trace_id": request.trace_id,
+            "error_code": "RUN_CANCELLED",
+        }
+
+    async def _cancel_if_requested(self, request: ChatRunRequest) -> dict[str, Any] | None:
+        run = await RUN_STATE_STORE.get_run(run_id=request.run_id)
+        if run is not None and run.status == "cancelled":
+            execution_controller.consume_abort(request.run_id)
+            return await self._cancelled_response(request)
+
+        if not execution_controller.consume_abort(request.run_id):
+            return None
+
+        await RUN_STATE_STORE.upsert_run(
+            RunRecord(
+                run_id=request.run_id,
+                thread_id=request.thread_id,
+                status="cancelled",
+                trace_id=request.trace_id,
+                error_code="RUN_CANCELLED",
+                last_user_message=request.message,
+                last_retry_mode=request.retry_mode if request.is_retry else None,
+            )
+        )
+        EVENT_STREAM.publish(
+            event_type="cancel_ack",
+            thread_id=request.thread_id,
+            run_id=request.run_id,
+            trace_id=request.trace_id,
+            payload={"code": "RUN_CANCELLED", "message": "运行已取消"},
+        )
+        AUDIT_LOGGER.write(
+            actor_id=request.user_id,
+            actor_role="user",
+            action="chat.run.cancelled",
+            target_type="chat_run",
+            target_id=request.run_id,
+            result="cancelled",
+            trace_id=request.trace_id,
+            run_id=request.run_id,
+            thread_id=request.thread_id,
+            details={"source": "execution_controller"},
+        )
+        return await self._cancelled_response(request)
+
+    async def _append_user_message(
+        self,
+        *,
+        thread_id: str,
+        latest_user_message: str,
+    ) -> MessageRecord:
         return await RUN_STATE_STORE.append_thread_message(
             MessageRecord(
                 message_id=f"msg_user_{thread_id}_{datetime.now(timezone.utc).timestamp()}",
@@ -216,22 +108,26 @@ class ChatOrchestrator:
                     until_message_id=request.context_until_message_id,
                     max_messages=10,
                 )
-            return await RUN_STATE_STORE.build_thread_context(thread_id=request.thread_id, max_messages=10)
+            return await RUN_STATE_STORE.build_thread_context(
+                thread_id=request.thread_id,
+                max_messages=10,
+            )
 
-        await self._append_user_message(thread_id=request.thread_id, latest_user_message=request.message)
-        return await RUN_STATE_STORE.build_thread_context(thread_id=request.thread_id, max_messages=10)
+        await self._append_user_message(
+            thread_id=request.thread_id,
+            latest_user_message=request.message,
+        )
+        return await RUN_STATE_STORE.build_thread_context(
+            thread_id=request.thread_id,
+            max_messages=10,
+        )
 
     async def run(self, request: ChatRunRequest) -> dict[str, Any]:
-        active_prompt = await RUN_STATE_STORE.get_active_prompt_version(prompt_key="chat.default")
-        prompt_prefix = ""
-        prompt_version: int | None = None
-        if active_prompt is not None:
-            prompt_prefix = active_prompt.content.strip()
-            prompt_version = active_prompt.version
+        cancelled = await self._cancel_if_requested(request)
+        if cancelled is not None:
+            return cancelled
 
         effective_message = request.message
-        if prompt_prefix:
-            effective_message = f"{prompt_prefix}\n\n{request.message}"
 
         await RUN_STATE_STORE.upsert_run(
             RunRecord(
@@ -250,7 +146,6 @@ class ChatOrchestrator:
             trace_id=request.trace_id,
             payload={
                 "user_id": request.user_id,
-                "prompt_version": prompt_version,
                 "is_retry": request.is_retry,
                 "retry_mode": request.retry_mode if request.is_retry else None,
             },
@@ -277,31 +172,15 @@ class ChatOrchestrator:
             input_summary=effective_message[:120],
         )
 
-        tool_step_id = f"step_{request.run_id}_2"
-        tool_call_id = f"tc_{request.run_id}_1"
-        await RUN_STATE_STORE.append_tool_call(
-            ToolCallRecord(
-                tool_call_id=tool_call_id,
-                run_id=request.run_id,
-                step_id=tool_step_id,
-                tool_name="web_research",
-                tool_source="mcp_remote",
-                status="initiated",
-                input_digest=effective_message[:120],
-            )
-        )
-        EVENT_STREAM.publish_tool_call_started(
-            thread_id=request.thread_id,
-            run_id=request.run_id,
-            trace_id=request.trace_id,
-            tool_call_id=tool_call_id,
-            step_id=tool_step_id,
-            tool_name="web_research",
-            tool_source="mcp_remote",
-            input_digest=effective_message[:120],
-        )
+        cancelled = await self._cancel_if_requested(request)
+        if cancelled is not None:
+            return cancelled
 
         conversation_context = await self._build_conversation_context(request=request)
+
+        cancelled = await self._cancel_if_requested(request)
+        if cancelled is not None:
+            return cancelled
 
         started = time.perf_counter()
         try:
@@ -317,29 +196,16 @@ class ChatOrchestrator:
             duration_ms = int((time.perf_counter() - started) * 1000)
             decision = classify_retry_error(exc)
             failed_status = "failed_retryable" if decision.retryable else "failed_terminal"
+            agent_step_id = f"step_{request.run_id}_2"
 
             await RUN_STATE_STORE.append_step(
                 StepRecord(
-                    step_id=tool_step_id,
+                    step_id=agent_step_id,
                     run_id=request.run_id,
                     seq=2,
-                    step_type="tool_call",
+                    step_type="agent_turn",
                     status="failed",
                     summary=decision.message,
-                )
-            )
-            await RUN_STATE_STORE.append_tool_call(
-                ToolCallRecord(
-                    tool_call_id=tool_call_id,
-                    run_id=request.run_id,
-                    step_id=tool_step_id,
-                    tool_name="web_research",
-                    tool_source="mcp_remote",
-                    status="failed",
-                    input_digest=effective_message[:120],
-                    output_digest=decision.message,
-                    error_code=decision.code,
-                    latency_ms=duration_ms,
                 )
             )
             await RUN_STATE_STORE.upsert_run(
@@ -354,20 +220,12 @@ class ChatOrchestrator:
                 )
             )
 
-            EVENT_STREAM.publish_tool_call_failed(
-                thread_id=request.thread_id,
-                run_id=request.run_id,
-                trace_id=request.trace_id,
-                tool_call_id=tool_call_id,
-                error_code=decision.code,
-                message=decision.message,
-            )
             EVENT_STREAM.publish_step_progress(
                 thread_id=request.thread_id,
                 run_id=request.run_id,
                 trace_id=request.trace_id,
-                step_id=tool_step_id,
-                step_type="tool_call",
+                step_id=agent_step_id,
+                step_type="agent_turn",
                 status="failed",
                 output_summary=decision.message,
             )
@@ -395,7 +253,7 @@ class ChatOrchestrator:
                 details={
                     "error_code": decision.code,
                     "retryable": decision.retryable,
-                    "tool_name": "web_research",
+                    "duration_ms": duration_ms,
                 },
             )
 
@@ -409,16 +267,65 @@ class ChatOrchestrator:
 
         duration_ms = int((time.perf_counter() - started) * 1000)
 
+        cancelled = await self._cancel_if_requested(request)
+        if cancelled is not None:
+            return cancelled
+
+        agent_step_id = f"step_{request.run_id}_2"
         await RUN_STATE_STORE.append_step(
             StepRecord(
-                step_id=tool_step_id,
+                step_id=agent_step_id,
                 run_id=request.run_id,
                 seq=2,
-                step_type="tool_call",
+                step_type="agent_turn",
                 status="succeeded",
-                summary="完成 web_research 调用",
+                summary="完成 agent 自主工具调用",
             )
         )
+
+        for index, tool_call in enumerate(result.tool_calls, start=1):
+            tool_call_id = tool_call.tool_call_id or f"tc_{request.run_id}_{index}"
+            await RUN_STATE_STORE.append_tool_call(
+                ToolCallRecord(
+                    tool_call_id=tool_call_id,
+                    run_id=request.run_id,
+                    step_id=agent_step_id,
+                    tool_name=tool_call.tool_name,
+                    tool_source=tool_call.tool_source,
+                    status=tool_call.status,
+                    input_digest=tool_call.input_digest,
+                    output_digest=tool_call.output_digest,
+                )
+            )
+            EVENT_STREAM.publish_tool_call_started(
+                thread_id=request.thread_id,
+                run_id=request.run_id,
+                trace_id=request.trace_id,
+                tool_call_id=tool_call_id,
+                step_id=agent_step_id,
+                tool_name=tool_call.tool_name,
+                tool_source=tool_call.tool_source,
+                input_digest=tool_call.input_digest,
+            )
+            if tool_call.status == "error":
+                EVENT_STREAM.publish_tool_call_failed(
+                    thread_id=request.thread_id,
+                    run_id=request.run_id,
+                    trace_id=request.trace_id,
+                    tool_call_id=tool_call_id,
+                    error_code="TOOL_CALL_ERROR",
+                    message=tool_call.output_digest or "工具调用失败",
+                )
+            else:
+                EVENT_STREAM.publish_tool_call_completed(
+                    thread_id=request.thread_id,
+                    run_id=request.run_id,
+                    trace_id=request.trace_id,
+                    tool_call_id=tool_call_id,
+                    duration_ms=duration_ms,
+                    output_digest=tool_call.output_digest or "completed",
+                )
+
         synthesis_step_id = f"step_{request.run_id}_3"
         await RUN_STATE_STORE.append_step(
             StepRecord(
@@ -429,19 +336,6 @@ class ChatOrchestrator:
                 status="succeeded",
                 summary="完成答案合成",
             )
-        )
-        output_digest = ""
-        if isinstance(result.tool_result, dict):
-            items = result.tool_result.get("items")
-            if isinstance(items, list):
-                output_digest = f"found {len(items)} references"
-        EVENT_STREAM.publish_tool_call_completed(
-            thread_id=request.thread_id,
-            run_id=request.run_id,
-            trace_id=request.trace_id,
-            tool_call_id=tool_call_id,
-            duration_ms=duration_ms,
-            output_digest=output_digest or "completed",
         )
         EVENT_STREAM.publish_step_progress(
             thread_id=request.thread_id,
@@ -458,7 +352,7 @@ class ChatOrchestrator:
                 CitationRecord(
                     citation_id=str(citation.get("citation_id", f"ct_{request.run_id}")),
                     run_id=request.run_id,
-                    source_type=str(citation.get("source_type", "web_research")),
+                    source_type=str(citation.get("source_type", "mcp_tool")),
                     source_ref=str(citation.get("source_ref", "")),
                     snippet=str(citation.get("snippet", "")),
                     confidence=float(citation.get("confidence", 0.8)),
@@ -504,7 +398,7 @@ class ChatOrchestrator:
             run_id=request.run_id,
             thread_id=request.thread_id,
             details={
-                "tool_name": "web_research",
+                "tool_count": len(result.tool_calls),
                 "citation_count": len(result.citations),
             },
         )

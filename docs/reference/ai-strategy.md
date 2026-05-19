@@ -13,20 +13,26 @@ Scope: backend
 ## 2. 模型策略
 
 1. 默认模型
-- `MODEL_PROVIDER_DEFAULT` 与 `DEFAULT_MODEL` 控制默认路径。
+- `DEFAULT_MODEL` 控制默认路径，格式为 `provider:model`。
+- 模型路由使用 `provider:model` 形式；当前支持 `openai:`、`deepseek:` 与 `mock:`。
+- 主链路通过 LangChain `init_chat_model()` 构建模型，不再维护自定义 provider adapter。
 
 2. 升级策略
-- 对复杂任务可使用复杂度分级路由（如 complex profile）。
+- 对复杂任务使用 LangChain `wrap_model_call` middleware 在模型调用时选择 `complex_model`。
 
 3. 降级策略
-- 生产默认禁止自动模型回退（无 silent fallback）。
+- 模型瞬时错误通过 LangChain `ModelRetryMiddleware` 有限重试。
+- 自动模型回退通过 LangChain `ModelFallbackMiddleware` 实现，生产默认关闭（无 silent fallback）。
 - 主模型失败后返回可执行重试提示，由用户手动触发重试。
 - 失败与重试结果必须进入日志、指标与事件流。
 
 4. chat v1 运行形态（US1/US2）
 - 以 thread 为会话主键，run 为一次执行实例。
-- 执行最小图：`planning -> tool_call(web_research) -> synthesis`。
-- 多轮追问时，读取 thread 历史消息拼装上下文，再注入执行图查询阶段。
+- 执行图保留单一产品边界节点：`agent_turn`。
+- `agent_turn` 使用 LangChain `create_agent()`，并把 `mcp.json` 中启用的全部 MCP tools 通过 `MultiServerMCPClient.get_tools()` 载入。
+- `agent_turn` 在模型调用前使用 LangChain `wrap_model_call` middleware 动态过滤工具：普通问答不暴露 MCP 工具；仅在用户明确需要联网、最新信息、网页/文档检索、来源或引用时暴露 web search 工具。
+- `agent_turn` 使用 `response_format` 产出结构化答案与引用，失败时回退到消息解析。
+- 多轮追问时，读取 thread 历史消息拼装上下文，再注入 agent 输入。
 
 ## 3. Prompt 策略
 
@@ -46,8 +52,10 @@ Scope: backend
 - 重试入口必须显式触发，不允许因模型失败自动切换模型。
 
 3. 统一入口
-- 本地与远程 MCP 工具统一经 `ToolGateway` 调度。
-- 统一返回 `tool_source`（`mcp_local` / `mcp_remote`）并透传 trace/run 上下文。
+- Agent 主链路的 MCP 工具统一从 `mcp.json` 读取并经 LangChain MCP adapter 加载。
+- 所有 MCP 工具必须先经过工具选择 middleware 过滤后才暴露给模型，避免模型在普通问答中误调用外部工具。
+- 本地兼容工具仍可经 `ToolGateway` 调度。
+- 工具调用记录统一返回 `tool_source` 并透传 trace/run 上下文。
 
 4. 失败处理
 - 连续失败应触发降级或中断，并向前端回传错误事件。

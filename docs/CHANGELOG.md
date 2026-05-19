@@ -29,6 +29,11 @@
 - 项目宪法升级至 v1.8.0，新增原则 XII：每完成一次任务必须记录 `docs/CHANGELOG.md`，并先读取 `docs/DOCS_GOVERNANCE.md` 后更新受影响 docs。
 
 ### 修改
+- 管理端收敛为仅保留 `/admin` 页面空壳；导航只保留“管理员”入口，聊天运行时不再读取 active prompt version。
+- 将 MCP 工具调用策略改为 LangChain `wrap_model_call` middleware 动态过滤：默认不向模型暴露工具，仅在用户请求联网、最新信息、网页/文档检索、来源或引用时暴露 web search 工具，避免普通问答误调用 Tavily。
+- 按 LangChain 官方 agent/middleware 路径重构模型调用：删除自定义模型路由与 provider adapter，新增 `model_factory` 统一 `provider:model` 初始化、动态模型选择、模型重试/回退 middleware 与结构化输出。
+- 模型供应商收敛为 OpenAI 与 DeepSeek：删除未使用供应商的后端 adapter、依赖、环境变量示例与路由分支，并同步配置/架构/AI 策略文档。
+- 将 Chat Runtime 主链路从固定 `web_research` 工具节点改为 LangChain `create_agent()` agent loop：运行时从 `mcp.json` 读取全部启用的 MCP servers，经 `MultiServerMCPClient.get_tools()` 加载后交给 agent 自主选择；保留 LangGraph 作为会话/状态/事件外壳，并同步更新后端架构与 AI 策略文档。
 - 完成 `specs/005-desktop-agent-product/tasks.md` User Story 10（T082-T087）：新增 user/admin 越权拦截集成测试与前端入口隐藏测试，落地 `main.tsx` 角色路由守卫、`AppNav` 管理入口隔离、管理接口越权统一错误码 `NON_RETRYABLE_PERMISSION`，并在 role_guard 中追加越权审计 `admin.access.denied`。
 - 完成 `specs/005-desktop-agent-product/tasks.md` Phase 13（T088-T096）：新增真实链路 E2E 用例与性能测试（首事件延迟/恢复耗时），同步 backend/frontend/tauri 架构文档、quickstart、本地排障 runbook、发布检查清单与阶段收口记录。
 - 完成 `specs/005-desktop-agent-product/tasks.md` User Story 9（T076-T081）：新增 admin 审计查询合同/集成测试，扩展审计索引与过滤能力（actor/target/action/result/thread/run/trace/tool/time），并交付前端 `auditClient` 与 `AuditPage`（筛选、列表、链路详情）。
@@ -55,6 +60,7 @@
 - 完成 `specs/004-build-assistant-ui/tasks.md` 阶段 4（US2）T033-T042：交付显式取消接口、错误分级与重试提示、断线重连控制、队列位次 UX 与稳定性指标采集，并通过后端契约/集成与前端集成回归。
 - 完成 `specs/004-build-assistant-ui/tasks.md` 阶段 5（US3）T043-T052：交付配置版本发布/激活/回滚/审计 API、配置仓储与服务、前端配置面板与审计轨迹展示，并通过后端与前端回归。
 - 完成 `specs/004-build-assistant-ui/tasks.md` 阶段 6 收口任务子集（T053/T054/T057-T063）：执行后端与前端测试收口，同步 architecture/reference/runbooks 文档，并输出 `release-readiness.md` 阻断项报告。
+
 - 完成 `specs/004-build-assistant-ui/tasks.md` 阶段 6 收口剩余任务（T055/T056）：执行真实依赖 30 轮 E2E 验证并输出证据文件，新增 retention lifecycle 集成测试与生命周期审计能力，更新发布就绪结论为可发布。
 
 ### 修复
@@ -65,7 +71,8 @@
 - 修复阶段 6 回归中的集成测试限流冲突：`test_assistant_ui_flow.py` 按用户隔离 `X-Client-Id`，避免批量回归触发 429。
 
 ### 删除
--
+- 删除 `/api/v1/admin/*` 管理接口、前端模型配置/提示词版本/审计功能页与对应客户端、合同/集成测试；删除 RunStateStore 中模型配置与提示词版本管理存储。
+- 删除固定 `web_research` 远程适配器与对应专用测试，避免 MCP 接入存在两套入口。
 
 ## [0.6.0] - 2026-03-29
 
@@ -80,7 +87,7 @@
 ## [0.5.0] - 2026-03-28
 
 ### 新增
-- 落地多 Provider 适配与路由降级（OpenAI/Anthropic/Gemini + fallback）。
+- 落地多 Provider 适配与路由降级。
 - 新增多租户越权安全测试 `backend/tests/integration/test_multitenant_isolation.py`。
 - 新增 k6 压测脚本 `backend/tests/performance/k6-agent-runtime.js`，覆盖 execute/status/retry。
 

@@ -2,14 +2,14 @@
   height: 100%;
   width: 100%;
   overflow: hidden;
-  background-color: #f7f7f8;
+  background-color: #ffffff;
 }
 
 .chat-sider {
-  border-right: 1px solid #e5e5e5;
+  border-right: 1px solid #e4e4e7;
   display: flex !important;
   flex-direction: column;
-  background-color: #f6f5f4 !important;
+  background-color: #fafafa !important;
 }
 
 .chat-sider .ant-layout-sider-children {
@@ -19,16 +19,16 @@
 }
 
 .sider-header {
-  padding: 16px;
+  padding: 14px 12px;
 }
 
 .new-chat-btn {
   background-color: #fff;
-  border: 1px solid #e2e2e2;
+  border: 1px solid #e4e4e7;
   border-radius: 8px;
   height: 40px;
-  font-weight: 500;
-  color: #333;
+  font-weight: 600;
+  color: #18181b;
   display: flex;
   justify-content: flex-start;
   align-items: center;
@@ -36,9 +36,9 @@
 }
 
 .new-chat-btn:hover {
-  background-color: #f9f9f9 !important;
-  color: #000 !important;
-  border-color: #d0d0d0 !important;
+  background-color: #f4f4f5 !important;
+  color: #111827 !important;
+  border-color: #d4d4d8 !important;
 }
 
 .sider-content {
@@ -49,12 +49,12 @@
 
 .sider-section-title {
   display: block;
-  padding: 8px 16px;
+  padding: 8px 12px;
   font-size: 11px;
   text-transform: uppercase;
-  color: #888;
+  color: #71717a;
   font-weight: 600;
-  letter-spacing: 0.5px;
+  letter-spacing: 0;
 }
 
 .chat-history-menu, .sider-footer .ant-menu {
@@ -65,9 +65,11 @@
 .chat-history-menu .ant-menu-item {
   border-radius: 6px;
   margin: 4px;
-  height: 36px;
-  line-height: 36px;
+  min-height: 38px;
+  height: auto;
+  line-height: 1.25;
   background: transparent !important;
+  padding: 0 8px !important;
 }
 
 .history-item-row {
@@ -87,7 +89,7 @@
 .history-delete-btn {
   border: none;
   background: transparent;
-  color: #8d8d8d;
+  color: #71717a;
   width: 22px;
   height: 22px;
   border-radius: 4px;
@@ -98,24 +100,24 @@
 }
 
 .history-delete-btn:hover {
-  background: #ece7dc;
-  color: #444;
+  background: #eeeeef;
+  color: #111827;
 }
 
 .history-empty {
-  color: #9a9a9a;
+  color: #71717a;
   font-size: 12px;
-  padding: 8px 16px;
+  padding: 8px 12px;
 }
 
 .chat-history-menu .ant-menu-item-selected {
-  background-color: #e5e4e2 !important;
-  color: #000 !important;
-  font-weight: 500;
+  background-color: #eeeeef !important;
+  color: #111827 !important;
+  font-weight: 600;
 }
 
 .chat-history-menu .ant-menu-item:hover {
-  background-color: #ebebea !important;
+  background-color: #f4f4f5 !important;
 }
 
 .sider-footer {
@@ -132,11 +134,11 @@
 }
 
 .chat-header {
-  padding: 12px 24px;
-  border-bottom: 1px solid #e5e5e5;
+  padding: 10px 20px;
+  border-bottom: 1px solid #e4e4e7;
   background-color: #fff;
   display: flex;
-  justify-content: center;
+  justify-content: flex-start;
   align-items: center;
   position: relative;
   min-height: 52px;
@@ -145,7 +147,8 @@
 .chat-header-title {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 10px;
+  color: #18181b;
 }
 
 .chat-thread-container {
@@ -153,6 +156,16 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
+}
+
+.chat-runtime-error {
+  padding: 16px 24px;
+}
+
+@media (max-width: 760px) {
+  .chat-sider {
+    display: none !important;
+  }
 }
 
 /* Base resets for AppNav which usually sits on top but we want it hidden or repositioned in chat mode */

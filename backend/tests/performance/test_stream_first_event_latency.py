@@ -1,15 +1,21 @@
 from __future__ import annotations
 
+import os
 import time
 
+import pytest
 from fastapi.testclient import TestClient
 
-from app.tools.mcp_remote_adapter import WEB_RESEARCH_ADAPTER
 from main import app
-
+from tests.agent_runtime_helpers import install_fake_agent_runtime
 
 MAX_FIRST_EVENT_LATENCY_MS = 2000
 MAX_RESUME_LATENCY_MS = 2000
+
+pytestmark = pytest.mark.skipif(
+    os.getenv("PERF_TESTS", "0").strip() != "1",
+    reason="性能门禁默认跳过；设置 PERF_TESTS=1 后运行",
+)
 
 
 def _headers() -> dict[str, str]:
@@ -24,20 +30,11 @@ def _headers() -> dict[str, str]:
 
 def test_stream_first_event_latency_and_resume_cost(monkeypatch) -> None:
     monkeypatch.setenv("CHAT_RUN_INLINE", "0")
-    monkeypatch.setenv("AGENT_QPS_LIMIT_CLIENT", "500")
-    monkeypatch.setenv("AGENT_QPS_LIMIT_TENANT", "1000")
+    monkeypatch.setenv("CHAT_QPS_LIMIT_CLIENT", "500")
+    monkeypatch.setenv("CHAT_QPS_LIMIT_TENANT", "1000")
     client_id = f"web-console-perf-{int(time.time() * 1000)}"
 
-    async def fake_web_research(*, query: str, trace_id: str, run_id: str, mcp_servers):
-        del query, trace_id, run_id, mcp_servers
-        return {
-            "tool_name": "web_research",
-            "tool_source": "mock",
-            "items": [{"source_ref": "mock://perf", "snippet": "perf"}],
-            "raw": {},
-        }
-
-    monkeypatch.setattr(WEB_RESEARCH_ADAPTER, "web_research", fake_web_research)
+    install_fake_agent_runtime(monkeypatch)
 
     client = TestClient(app)
     headers = _headers()

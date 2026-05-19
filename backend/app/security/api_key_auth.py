@@ -1,8 +1,8 @@
 from __future__ import annotations
 
+import hashlib
 import os
 import time
-import hashlib
 from collections import defaultdict, deque
 from dataclasses import dataclass
 
@@ -16,12 +16,16 @@ class AuthContext:
     tenant_id: str
     client_id: str
     user_id: str
-    scopes: set[str]
     key_fingerprint: str
 
 
 _tenant_hits: dict[str, deque[float]] = defaultdict(deque)
 _client_hits: dict[str, deque[float]] = defaultdict(deque)
+
+
+def reset_api_key_rate_limits_for_tests() -> None:
+    _tenant_hits.clear()
+    _client_hits.clear()
 
 
 def _enforce_qps(*, key: str, limit: int, bucket: dict[str, deque[float]]) -> None:
@@ -40,10 +44,15 @@ def _hash_key(raw: str) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
 
 
-def _parse_scopes(raw: str | None) -> set[str]:
-    if not raw:
-        return {"agent:execute", "agent:read", "agent:retry"}
-    return {item.strip() for item in raw.split(",") if item.strip()}
+def _read_env(primary: str, fallback: str | None = None, default: str = "") -> str:
+    value = os.getenv(primary, "").strip()
+    if value:
+        return value
+    if fallback:
+        value = os.getenv(fallback, "").strip()
+        if value:
+            return value
+    return default
 
 
 async def require_api_key(
@@ -68,19 +77,22 @@ async def require_api_key(
     if not x_tenant_id or not x_client_id or not x_user_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail={"code": "INVALID_REQUEST", "message": "缺少 X-Tenant-Id / X-Client-Id / X-User-Id"},
+            detail={
+                "code": "INVALID_REQUEST",
+                "message": "缺少 X-Tenant-Id / X-Client-Id / X-User-Id",
+            },
         )
 
     token = authorization.replace("Bearer ", "", 1).strip()
-    expected = os.getenv("AGENT_API_KEY", "dev-local-key").strip()
+    expected = _read_env("CHAT_API_KEY", "AGENT_API_KEY", "dev-local-key")
     if token != expected:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={"code": "UNAUTHORIZED", "message": "API key 无效"},
         )
 
-    allowed_tenant = os.getenv("AGENT_ALLOWED_TENANT", "").strip()
-    allowed_client = os.getenv("AGENT_ALLOWED_CLIENT", "").strip()
+    allowed_tenant = _read_env("CHAT_ALLOWED_TENANT", "AGENT_ALLOWED_TENANT")
+    allowed_client = _read_env("CHAT_ALLOWED_CLIENT", "AGENT_ALLOWED_CLIENT")
     if allowed_tenant and x_tenant_id != allowed_tenant:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -92,11 +104,9 @@ async def require_api_key(
             detail={"code": "FORBIDDEN_SCOPE", "message": "调用方范围不匹配"},
         )
 
-    scopes = _parse_scopes(os.getenv("AGENT_API_SCOPES"))
-
     # 基础限流：按租户和租户+调用方双维度限制。
-    tenant_limit = int(os.getenv("AGENT_QPS_LIMIT_TENANT", "60"))
-    client_limit = int(os.getenv("AGENT_QPS_LIMIT_CLIENT", "20"))
+    tenant_limit = int(_read_env("CHAT_QPS_LIMIT_TENANT", "AGENT_QPS_LIMIT_TENANT", "60"))
+    client_limit = int(_read_env("CHAT_QPS_LIMIT_CLIENT", "AGENT_QPS_LIMIT_CLIENT", "20"))
     _enforce_qps(key=x_tenant_id, limit=tenant_limit, bucket=_tenant_hits)
     _enforce_qps(key=f"{x_tenant_id}:{x_client_id}", limit=client_limit, bucket=_client_hits)
 
@@ -104,6 +114,5 @@ async def require_api_key(
         tenant_id=x_tenant_id,
         client_id=x_client_id,
         user_id=x_user_id,
-        scopes=scopes,
         key_fingerprint=_hash_key(token),
     )

@@ -117,6 +117,8 @@ def test_gateway_build_client_servers_strips_control_fields():
                 "transport": "streamable_http",
                 "url": "http://127.0.0.1:18000/mcp",
                 "headers": {"Authorization": "Bearer x"},
+                "tool": "tavily_search",
+                "tool_args": {"max_results": 3},
             },
             "remote_b": {
                 "enabled": False,
@@ -129,4 +131,13 @@ def test_gateway_build_client_servers_strips_control_fields():
     assert set(client_servers.keys()) == {"remote_a"}
     assert "enabled" not in client_servers["remote_a"]
     assert "retries" not in client_servers["remote_a"]
+    assert "tool" not in client_servers["remote_a"]
+    assert "tool_args" not in client_servers["remote_a"]
     assert client_servers["remote_a"]["headers"]["Authorization"] == "Bearer x"
+
+
+def test_gateway_accepts_hyphen_or_underscore_tool_aliases():
+    gateway = ToolGateway()
+
+    assert "tavily_search" in gateway._candidate_tool_names("tavily-search")
+    assert "tavily-search" in gateway._candidate_tool_names("tavily_search")

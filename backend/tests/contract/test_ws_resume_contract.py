@@ -1,20 +1,11 @@
 from fastapi.testclient import TestClient
 
-from app.tools.mcp_remote_adapter import WEB_RESEARCH_ADAPTER
 from main import app
+from tests.agent_runtime_helpers import install_fake_agent_runtime
 
 
 def test_ws_resume_contract(monkeypatch) -> None:
-    async def fake_web_research(*, query: str, trace_id: str, run_id: str, mcp_servers):
-        del trace_id, run_id, mcp_servers
-        return {
-            "tool_name": "web_research",
-            "tool_source": "mock",
-            "items": [{"source_ref": "mock://us6/contract", "snippet": query}],
-            "raw": {},
-        }
-
-    monkeypatch.setattr(WEB_RESEARCH_ADAPTER, "web_research", fake_web_research)
+    install_fake_agent_runtime(monkeypatch)
 
     client = TestClient(app)
     headers = {
