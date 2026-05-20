@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -19,12 +18,14 @@ _DEFAULT_MODEL_POLICY: dict[str, Any] = {
 }
 
 _MCP_CONTROL_KEYS = {"enabled", "retries", "timeout_seconds", "backoff_seconds"}
-_ENV_PLACEHOLDER = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
+_BACKEND_MCP_CONFIG_PATH = Path(__file__).resolve().parents[2] / "mcp.json"
 
 
 @dataclass(slots=True)
 class AppSettings:
     default_model: str
+    checkpoint_db_path: Path
+    memory_store_db_path: Path
     mcp_servers: dict[str, dict[str, Any]]
     model_policy: dict[str, Any]
     model_retry_policy: dict[str, Any]
@@ -64,54 +65,21 @@ def _load_json_env(var_name: str) -> dict[str, Any]:
     return parsed
 
 
-def _expand_env_placeholders(value: Any) -> Any:
-    if isinstance(value, str):
-        return _ENV_PLACEHOLDER.sub(lambda match: os.getenv(match.group(1), ""), value)
-    if isinstance(value, list):
-        return [_expand_env_placeholders(item) for item in value]
-    if isinstance(value, dict):
-        return {key: _expand_env_placeholders(item) for key, item in value.items()}
-    return value
-
-
-def _candidate_mcp_config_paths() -> list[Path]:
-    paths: list[Path] = []
-    explicit_path = os.getenv("MCP_CONFIG_PATH", "").strip()
-    if explicit_path:
-        return [Path(explicit_path)]
-
-    backend_dir = Path(__file__).resolve().parents[2]
-    repo_dir = backend_dir.parent
-    paths.extend([backend_dir / "mcp.json", repo_dir / "mcp.json"])
-
-    deduped: list[Path] = []
-    seen: set[str] = set()
-    for path in paths:
-        resolved = str(path if path.is_absolute() else Path.cwd() / path)
-        if resolved in seen:
-            continue
-        seen.add(resolved)
-        deduped.append(Path(resolved))
-    return deduped
-
-
 def _load_mcp_servers_from_file() -> dict[str, Any]:
-    for path in _candidate_mcp_config_paths():
-        if not path.exists():
-            continue
-        try:
-            parsed = json.loads(path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError as exc:
-            raise RuntimeError(f"{path} 不是合法 MCP JSON: {exc}") from exc
-        if not isinstance(parsed, dict):
-            raise RuntimeError(f"{path} 必须是 JSON 对象")
+    path = _BACKEND_MCP_CONFIG_PATH
+    if not path.exists():
+        return {}
+    try:
+        parsed = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise RuntimeError(f"{path} 不是合法 MCP JSON: {exc}") from exc
+    if not isinstance(parsed, dict):
+        raise RuntimeError(f"{path} 必须是 JSON 对象")
 
-        raw_servers = parsed.get("mcpServers", parsed.get("servers", parsed))
-        if not isinstance(raw_servers, dict):
-            raise RuntimeError(f"{path} 的 mcpServers 必须是 JSON 对象")
-        return _expand_env_placeholders(raw_servers)
-
-    return {}
+    raw_servers = parsed.get("mcpServers", parsed.get("servers", parsed))
+    if not isinstance(raw_servers, dict):
+        raise RuntimeError(f"{path} 的 mcpServers 必须是 JSON 对象")
+    return raw_servers
 
 
 def _normalize_mcp_servers(raw_servers: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -120,7 +88,7 @@ def _normalize_mcp_servers(raw_servers: dict[str, Any]) -> dict[str, dict[str, A
     for server_name, raw_config in raw_servers.items():
         name = str(server_name).strip()
         if not name:
-            raise RuntimeError("MCP_SERVERS_JSON 包含空 server 名称")
+            raise RuntimeError("MCP 配置包含空 server 名称")
         if not isinstance(raw_config, dict):
             raise RuntimeError(f"MCP server={name} 配置必须是 JSON 对象")
 
@@ -238,19 +206,31 @@ def _load_model_retry_policy() -> dict[str, Any]:
 
 def load_settings() -> AppSettings:
     default_model = os.getenv("DEFAULT_MODEL", "mock:assistant").strip() or "mock:assistant"
+    repo_dir = Path(__file__).resolve().parents[3]
+    checkpoint_db_path = Path(
+        os.getenv(
+            "LANGGRAPH_CHECKPOINT_DB",
+            str(repo_dir / ".langgraph_api" / "opendesign-checkpoints.sqlite"),
+        )
+    )
+    memory_store_db_path = Path(
+        os.getenv(
+            "LANGGRAPH_MEMORY_STORE_DB",
+            str(repo_dir / ".langgraph_api" / "opendesign-memory.sqlite"),
+        )
+    )
 
     model_auto_fallback = _load_bool_env("MODEL_AUTO_FALLBACK", False)
 
-    raw_mcp_servers = _load_json_env("MCP_SERVERS_JSON")
-    if not raw_mcp_servers:
-        raw_mcp_servers = _load_mcp_servers_from_file()
-    mcp_servers = _normalize_mcp_servers(raw_mcp_servers)
+    mcp_servers = _normalize_mcp_servers(_load_mcp_servers_from_file())
     raw_model_policy = _load_json_env("MODEL_POLICY_JSON")
     model_policy = _normalize_model_policy(raw_model_policy, default_model)
     model_retry_policy = _load_model_retry_policy()
 
     return AppSettings(
         default_model=default_model,
+        checkpoint_db_path=checkpoint_db_path,
+        memory_store_db_path=memory_store_db_path,
         mcp_servers=mcp_servers,
         model_policy=model_policy,
         model_retry_policy=model_retry_policy,

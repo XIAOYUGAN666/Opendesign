@@ -5,9 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 1420",
-    "agent:deps": "python -m pip install --pre -r backend/requirements.txt && python -m pip install --pre --no-deps langgraph-runtime-inmem==0.29.0.dev1 langgraph-sdk==0.3.14",
-    "agent:check": "python -c \"from langgraph_runtime_inmem import ops; raise SystemExit(0 if hasattr(ops.Threads.Stream, 'join_event_streaming') else 'langgraph-runtime-inmem is missing Threads.Stream.join_event_streaming; run: npm run agent:deps')\"",
-    "agent:dev": "npm run agent:check && set FF_V2_EVENT_STREAMING=true&& set PYTHONUTF8=1&& set PYTHONIOENCODING=utf-8&& langgraph dev --no-browser --host 127.0.0.1 --port 2024 --config langgraph.json",
+    "agent:deps": "backend\\.venv\\Scripts\\python.exe -m pip install --pre -r backend/requirements.txt && backend\\.venv\\Scripts\\python.exe -m pip install --pre --no-deps langgraph-runtime-inmem==0.29.0.dev1 langgraph-sdk==0.3.14",
+    "agent:check": "backend\\.venv\\Scripts\\python.exe -c \"from langgraph_runtime_inmem import ops; raise SystemExit(0 if hasattr(ops.Threads.Stream, 'join_event_streaming') else 'langgraph-runtime-inmem is missing Threads.Stream.join_event_streaming; run: npm run agent:deps')\"",
+    "agent:dev": "npm run agent:check && set FF_V2_EVENT_STREAMING=true&& set PYTHONUTF8=1&& set PYTHONIOENCODING=utf-8&& backend\\.venv\\Scripts\\langgraph.exe dev --no-reload --no-browser --host 127.0.0.1 --port 2024 --config langgraph.json",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "tauri": "tauri",

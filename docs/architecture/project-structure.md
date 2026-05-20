@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-05-19
+Last Updated: 2026-05-20
 Review Due: 2026-06-15
 Scope: cross-cutting
 
@@ -20,10 +20,19 @@ Scope: cross-cutting
 Opendesign/
 ├── langgraph.json            # LangGraph Agent Server 配置
 ├── package.json              # 前端、Agent Server dev scripts
-├── mcp.example.json          # 本地 MCP 配置示例
 ├── backend/                  # Agent Server Python graph 依赖
+│   ├── mcp.example.json      # 本地 MCP 配置模板，复制为 backend/mcp.json 使用
 │   ├── app/
-│   │   ├── langgraph_agent.py # graph id=agent 的工厂入口
+│   │   ├── agent/
+│   │   │   ├── graph.py       # graph id=agent 的工厂入口
+│   │   │   ├── state.py       # LangGraph state schema
+│   │   │   ├── nodes.py       # StateGraph 节点
+│   │   │   ├── routing.py     # 条件边路由
+│   │   │   ├── prompts.py     # 系统提示词
+│   │   │   ├── modeling.py    # 模型选择、绑定工具、重试
+│   │   │   ├── memory.py      # 长期记忆读写
+│   │   │   ├── persistence.py # SQLite checkpoint/store adapter
+│   │   │   └── mcp.py         # MCP tools 加载
 │   │   └── runtime/
 │   │       ├── config.py      # 模型/MCP/重试配置
 │   │       └── model_factory.py

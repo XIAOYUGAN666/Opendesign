@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-05-19
+Last Updated: 2026-05-20
 Review Due: 2026-06-15
 Scope: backend
 
@@ -16,7 +16,7 @@ Scope: backend
 - API 文档：`http://127.0.0.1:2024/docs`
 - Graph ID：`agent`
 - Graph 配置：[langgraph.json](../../langgraph.json)
-- Graph 工厂：[backend/app/langgraph_agent.py](../../backend/app/langgraph_agent.py)
+- Graph 工厂：[backend/app/agent/graph.py](../../backend/app/agent/graph.py)
 
 2. 当前协议
 
@@ -39,18 +39,18 @@ sequenceDiagram
     participant FE as React useStream
     participant AS as LangGraph Agent Server
     participant GRAPH as make_graph(agent)
-    participant AGENT as LangChain create_agent
+    participant GRAPH_IMPL as StateGraph agent/tool loop
     participant MCP as MultiServerMCPClient
     participant LLM as Chat Model
 
     FE->>AS: POST /threads/{thread_id}/stream/events
     FE->>AS: POST /threads/{thread_id}/commands run.start
     AS->>GRAPH: load graph agent
-    GRAPH->>MCP: load enabled mcp.json tools
+    GRAPH->>MCP: load enabled backend/mcp.json tools
     MCP-->>GRAPH: LangChain tools
-    GRAPH->>AGENT: create_agent(model, tools, middleware)
-    AGENT->>LLM: streamed model call
-    AGENT-->>AS: messages / tools / values events
+    GRAPH->>GRAPH_IMPL: compile StateGraph(checkpointer=SQLite)
+    GRAPH_IMPL->>LLM: streamed model call
+    GRAPH_IMPL-->>AS: messages / tools / values events
     AS-->>FE: ProtocolEvent stream
 ```
 
@@ -58,30 +58,32 @@ sequenceDiagram
 
 1. Agent graph
 
-- [backend/app/langgraph_agent.py](../../backend/app/langgraph_agent.py)
-- 使用 `create_agent()` 构造 LangChain agent。
+- [backend/app/agent/graph.py](../../backend/app/agent/graph.py)
+- 使用显式 `StateGraph` 定义 agent/tool 循环，并通过 `ToolNode` 执行工具调用。
+- [backend/app/agent/nodes.py](../../backend/app/agent/nodes.py) 承载模型节点，后续复杂流程节点继续在 `agent/` 下扩展。
+- [backend/app/agent/state.py](../../backend/app/agent/state.py) 定义 graph state。
+- [backend/app/agent/prompts.py](../../backend/app/agent/prompts.py) 管理系统提示词。
+- [backend/app/agent/persistence.py](../../backend/app/agent/persistence.py) 使用 `AsyncSqliteSaver` 编译 checkpoint，默认写入 `.langgraph_api/opendesign-checkpoints.sqlite`。
+- [backend/app/agent/memory.py](../../backend/app/agent/memory.py) 使用 `AsyncSqliteStore` 保存用户维度长期记忆，默认写入 `.langgraph_api/opendesign-memory.sqlite`。
 - 在 Agent Server execution runtime 下加载 MCP 工具；在 schema/import 场景下不加载远程工具，避免启动期副作用。
 
 2. 配置
 
 - [backend/app/runtime/config.py](../../backend/app/runtime/config.py)
-- 负责读取 `DEFAULT_MODEL`、`MODEL_POLICY_JSON`、`MODEL_AUTO_FALLBACK`、`MODEL_RETRY_*`、`MCP_SERVERS_JSON`、`MCP_CONFIG_PATH` 和 `mcp.json`。
+- 负责读取 `DEFAULT_MODEL`、`LANGGRAPH_CHECKPOINT_DB`、`LANGGRAPH_MEMORY_STORE_DB`、`MODEL_POLICY_JSON`、`MODEL_AUTO_FALLBACK`、`MODEL_RETRY_*` 和 `backend/mcp.json`。
 
 3. 模型与工具策略
 
 - [backend/app/runtime/model_factory.py](../../backend/app/runtime/model_factory.py)
 - 模型标识使用 `provider:model`，当前支持 `openai` 与 `deepseek`。
-- `ToolSelectionMiddleware` 只在用户请求联网、最新信息、搜索、来源或引用时暴露 web search 类工具。
-- `DynamicModelSelectionMiddleware` 根据 `MODEL_POLICY_JSON` 在默认模型与复杂模型之间选择。
-- `ModelRetryMiddleware` 提供模型调用重试；自动 fallback 默认关闭。
+- 图节点只在用户请求联网、最新信息、搜索、来源或引用时向模型绑定 web search 类工具。
+- 图节点根据 `MODEL_POLICY_JSON` 在默认模型与复杂模型之间选择。
+- 图节点按 `MODEL_RETRY_*` 执行模型调用重试；自动 fallback 默认关闭。
 
 4. MCP
 
-- MCP 配置来源优先级：
-  1. `MCP_SERVERS_JSON`
-  2. `MCP_CONFIG_PATH`
-  3. `backend/mcp.json`
-  4. 仓库根目录 `mcp.json`
+- [backend/app/agent/mcp.py](../../backend/app/agent/mcp.py)
+- MCP 配置唯一来源为 `backend/mcp.json`；该文件不提交，模板为 [backend/mcp.example.json](../../backend/mcp.example.json)。
 - Agent 只接收启用的 MCP server 生成的 LangChain tools。
 
 ## 4. 运行约束
@@ -102,6 +104,7 @@ npm run agent:dev
 
 - `@langchain/react==1.0.4`
 - `langgraph-api==0.9.0rc1`
+- `langgraph-checkpoint-sqlite>=3.0.0`
 - `langgraph-cli==0.4.26`
 - `langgraph-runtime-inmem==0.29.0.dev1`
 

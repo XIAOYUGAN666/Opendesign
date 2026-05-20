@@ -56,11 +56,55 @@
   text-transform: uppercase;
 }
 
+.sider-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.sider-icon-btn {
+  width: 28px;
+  height: 28px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: #667085;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.sider-icon-btn:hover:not(:disabled) {
+  border-color: #d0d5dd;
+  background: #fff;
+  color: #101828;
+}
+
+.sider-icon-btn:disabled {
+  cursor: wait;
+}
+
 .thread-summary {
+  width: 100%;
   border-radius: 8px;
   padding: 10px 8px;
   color: #101828;
   font-size: 13px;
+  text-align: left;
+}
+
+button.thread-summary {
+  border: none;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+button.thread-summary:hover {
+  background: #f9fafb;
 }
 
 .thread-summary.is-active {
@@ -77,6 +121,30 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.thread-list {
+  display: grid;
+  gap: 3px;
+  padding-bottom: 18px;
+}
+
+.thread-history-item div {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.thread-list-empty,
+.thread-list-error {
+  margin: 8px;
+  color: #667085;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.thread-list-error {
+  color: #b42318;
 }
 
 .chat-main-content {
@@ -366,7 +434,7 @@
   background: #ffffff;
   padding: 12px;
   display: grid;
-  grid-template-columns: 30px minmax(0, 1fr);
+  grid-template-columns: 30px minmax(0, 1fr) 32px;
   gap: 10px;
   align-items: center;
 }
@@ -404,6 +472,29 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.assistant-stop-button {
+  width: 30px;
+  height: 30px;
+  border: 1px solid #fecdca;
+  border-radius: 7px;
+  background: #fff;
+  color: #b42318;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.assistant-stop-button:hover:not(:disabled) {
+  background: #fef3f2;
+}
+
+.assistant-stop-button:disabled {
+  border-color: #eaecf0;
+  color: #98a2b3;
+  cursor: not-allowed;
 }
 
 .assistant-ws-pill {
@@ -479,6 +570,30 @@
 
 .run-timeline-meta {
   margin: 5px 0;
+}
+
+.run-timeline details {
+  margin-top: 7px;
+}
+
+.run-timeline summary {
+  color: #475467;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.run-timeline pre {
+  max-height: 210px;
+  margin: 6px 0 0;
+  overflow: auto;
+  border: 1px solid #eaecf0;
+  border-radius: 7px;
+  background: #f9fafb;
+  padding: 8px;
+  color: #101828;
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-size: 11px;
+  line-height: 1.5;
 }
 
 .assistant-composer {

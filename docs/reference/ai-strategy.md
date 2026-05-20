@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-05-19
+Last Updated: 2026-05-20
 Review Due: 2026-06-15
 Scope: backend
 
@@ -12,10 +12,12 @@ Scope: backend
 
 ## 2. 当前运行形态
 
-- Agent 入口：[backend/app/langgraph_agent.py](../../backend/app/langgraph_agent.py)
-- Agent 构造：LangChain `create_agent()`
+- Agent 入口：[backend/app/agent/graph.py](../../backend/app/agent/graph.py)
+- Agent 构造：显式 LangGraph `StateGraph`，节点内使用 LangChain chat models 与 tools
 - 前端协议：`@langchain/react` v1 `useStream`
 - 后端协议：LangGraph Agent Server v2 event streaming
+- 状态持久化：SQLite checkpoint
+- 长期记忆：SQLite Store，按 `context.user_id` 命名空间读取和写入近期交互摘要
 - Graph ID：`agent`
 
 ## 3. 模型策略
@@ -28,18 +30,18 @@ Scope: backend
 
 2. 动态选择
 
-- 使用 LangChain `wrap_model_call` middleware 在模型调用时选择 `default_model` 或 `complex_model`。
+- 在 LangGraph 模型节点内选择 `default_model` 或 `complex_model`。
 - 复杂度阈值由 `MODEL_POLICY_JSON.complexity` 控制。
 
 3. 重试与回退
 
-- 模型瞬时错误通过 LangChain `ModelRetryMiddleware` 有限重试。
-- 自动模型回退通过 LangChain `ModelFallbackMiddleware` 实现，默认关闭。
+- 模型瞬时错误在模型节点内按 `MODEL_RETRY_*` 有限重试。
+- 自动模型回退在模型节点内按 `MODEL_POLICY_JSON.fallback_models` 执行，默认关闭。
 - 不做 silent fallback；启用 fallback 必须显式配置 `MODEL_AUTO_FALLBACK=true` 并更新评测记录。
 
 ## 4. Prompt 策略
 
-当前系统提示词位于 [backend/app/langgraph_agent.py](../../backend/app/langgraph_agent.py)，核心要求：
+当前系统提示词位于 [backend/app/agent/prompts.py](../../backend/app/agent/prompts.py)，核心要求：
 
 - 以 OpenDesign 工程助手身份回答。
 - 优先给出清晰、可执行、面向工程实践的回答。
@@ -53,13 +55,13 @@ Scope: backend
 
 1. 统一入口
 
-- MCP 工具统一从 `MCP_SERVERS_JSON`、`MCP_CONFIG_PATH` 或 `mcp.json` 读取。
+- MCP 工具统一从 `backend/mcp.json` 读取。
 - 通过 `MultiServerMCPClient.get_tools()` 加载为 LangChain tools。
 - Agent Server schema/import 阶段不加载远程 MCP 工具，避免启动期副作用。
 
 2. 工具暴露策略
 
-- `ToolSelectionMiddleware` 在每次模型调用前过滤工具。
+- LangGraph 模型节点在每次调用前过滤工具，并只向模型绑定本轮相关工具。
 - 普通问答不暴露 MCP 工具。
 - 只有用户明确需要联网、最新信息、网页/文档检索、来源或引用时才暴露 web search 类工具。
 

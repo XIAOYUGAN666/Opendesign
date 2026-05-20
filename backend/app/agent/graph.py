@@ -1,0 +1,53 @@
+from __future__ import annotations
+
+import contextlib
+from collections.abc import AsyncIterator, Sequence
+from typing import Any
+
+from langchain_core.tools import BaseTool
+from langgraph.graph import END, START, StateGraph
+from langgraph.prebuilt import ToolNode
+from langgraph_sdk.runtime import ServerRuntime
+
+from app.agent.mcp import load_mcp_tools
+from app.agent.nodes import build_call_model_node
+from app.agent.persistence import open_sqlite_checkpointer, open_sqlite_store
+from app.agent.routing import route_after_model
+from app.agent.state import AgentState
+from app.runtime.config import SETTINGS, AppSettings
+
+
+def _build_graph(
+    tools: Sequence[BaseTool] | None = None,
+    checkpointer: Any | None = None,
+    store: Any | None = None,
+    settings: AppSettings | None = None,
+):
+    settings = settings or SETTINGS
+    all_tools = list(tools or [])
+    call_model = build_call_model_node(all_tools, settings)
+
+    builder = StateGraph(AgentState)
+    builder.add_node("agent", call_model)
+    builder.add_edge(START, "agent")
+
+    if all_tools:
+        builder.add_node("tools", ToolNode(all_tools))
+        builder.add_conditional_edges("agent", route_after_model, {"tools": "tools", END: END})
+        builder.add_edge("tools", "agent")
+    else:
+        builder.add_edge("agent", END)
+
+    return builder.compile(checkpointer=checkpointer, store=store)
+
+
+@contextlib.asynccontextmanager
+async def make_graph(runtime: ServerRuntime) -> AsyncIterator[Any]:
+    async with open_sqlite_checkpointer(SETTINGS) as checkpointer:
+        async with open_sqlite_store(SETTINGS) as store:
+            if runtime.execution_runtime:
+                tools = await load_mcp_tools(SETTINGS)
+                yield _build_graph(tools, checkpointer, store, SETTINGS)
+                return
+
+            yield _build_graph([], checkpointer, store, SETTINGS)

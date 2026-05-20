@@ -65,7 +65,7 @@ transport: "sse"
 - `GET /threads/{thread_id}/state`
 - `GET /threads/{thread_id}/history`
 
-本地使用 in-memory runtime。Agent Server 重启后，浏览器 localStorage 中的旧 `thread_id` 可能已失效，`GET /threads/{thread_id}/state` 可能返回 404。当前前端会在识别 404/not found 后清理本地 thread id。
+本地图状态使用 SQLite checkpoint，默认文件为 `.langgraph_api/opendesign-checkpoints.sqlite`。长期记忆使用 SQLite Store，默认文件为 `.langgraph_api/opendesign-memory.sqlite`。如果 Agent Server thread 元数据被清理、迁移或手动删除，浏览器 localStorage 中的旧 `thread_id` 仍可能失效，`GET /threads/{thread_id}/state` 可能返回 404。当前前端会在识别 404/not found 后清理本地 thread id。
 
 ## 4. 已废弃的本项目自定义接口
 
@@ -75,7 +75,7 @@ transport: "sse"
 - `POST /api/v1/chat/sessions/{thread_id}/runs`
 - `GET /api/v1/chat/sessions/{thread_id}/runs/{run_id}`
 - `POST /api/v1/chat/sessions/{thread_id}/runs/{run_id}/retry`
-- `POST /api/v1/chat/sessions/{thread_id}/runs/{run_id}/cancel`
+- `POST /api/v1/chat/sessions/{thread_id}/runs/{run_id}/cancel`，当前前端改用 `useStream().stop()`
 - `WS /ws/v1/chat/threads/{thread_id}`
 - `POST /api/agent/*`
 - `WS /ws/agent/*`
@@ -85,7 +85,7 @@ transport: "sse"
 ## 5. 常见错误
 
 - 404 `/stream/events` 或 `/commands`：后端不是 `langgraph-api==0.9.0rc1`，或未设置 `FF_V2_EVENT_STREAMING=true`。
-- 404 `/threads/{thread_id}/state`：本地 in-memory runtime 重启后旧 thread 已失效，清理 localStorage 后新建会话。
+- 404 `/threads/{thread_id}/state`：旧 thread 已失效或被清理，清理 localStorage 后新建会话。
 - `UnicodeDecodeError: 'gbk' codec can't decode ...`：Windows 启动 Agent Server 时缺少 `PYTHONUTF8=1`。
 - pip 依赖冲突：不要安装 `langgraph-cli[inmem]`，该 extra 会要求 `langgraph-api<0.9.0`。
 - 前端突然整段输出而非 token streaming：检查后端是否实际产生 `messages` channel 增量；`values` snapshot 本身会按完整状态更新。

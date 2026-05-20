@@ -2,30 +2,34 @@ import json
 
 import pytest
 
+from app.runtime import config as runtime_config
 from app.runtime.config import load_settings
 
 
-def _disable_local_mcp_json(monkeypatch):
-    monkeypatch.setenv("MCP_CONFIG_PATH", "missing-mcp-for-tests.json")
+def _set_mcp_config_path(monkeypatch, path):
+    monkeypatch.setattr(runtime_config, "_BACKEND_MCP_CONFIG_PATH", path)
 
 
-def test_load_settings_normalizes_mcp_servers(monkeypatch):
-    _disable_local_mcp_json(monkeypatch)
-    monkeypatch.setenv(
-        "MCP_SERVERS_JSON",
+def test_load_settings_normalizes_mcp_servers(monkeypatch, tmp_path):
+    config_path = tmp_path / "mcp.json"
+    config_path.write_text(
         json.dumps(
             {
-                "remote_a": {
-                    "transport": "streamable_http",
-                    "url": "http://127.0.0.1:18000/mcp",
-                    "headers": {"Authorization": "Bearer x"},
-                    "retries": 4,
-                    "timeout_seconds": 11,
-                    "backoff_seconds": 0.4,
+                "mcpServers": {
+                    "remote_a": {
+                        "transport": "streamable_http",
+                        "url": "http://127.0.0.1:18000/mcp",
+                        "headers": {"Authorization": "Bearer x"},
+                        "retries": 4,
+                        "timeout_seconds": 11,
+                        "backoff_seconds": 0.4,
+                    }
                 }
             }
         ),
+        encoding="utf-8",
     )
+    _set_mcp_config_path(monkeypatch, config_path)
 
     settings = load_settings()
 
@@ -36,66 +40,69 @@ def test_load_settings_normalizes_mcp_servers(monkeypatch):
     assert server["backoff_seconds"] == 0.4
 
 
-def test_load_settings_rejects_invalid_mcp_server_retry(monkeypatch):
-    _disable_local_mcp_json(monkeypatch)
-    monkeypatch.setenv(
-        "MCP_SERVERS_JSON",
+def test_load_settings_rejects_invalid_mcp_server_retry(monkeypatch, tmp_path):
+    config_path = tmp_path / "mcp.json"
+    config_path.write_text(
         json.dumps(
             {
-                "remote_a": {
-                    "transport": "streamable_http",
-                    "url": "http://127.0.0.1:18000/mcp",
-                    "retries": -1,
+                "mcpServers": {
+                    "remote_a": {
+                        "transport": "streamable_http",
+                        "url": "http://127.0.0.1:18000/mcp",
+                        "retries": -1,
+                    }
                 }
             }
         ),
+        encoding="utf-8",
     )
+    _set_mcp_config_path(monkeypatch, config_path)
 
     with pytest.raises(RuntimeError):
         load_settings()
 
 
-def test_load_settings_does_not_create_tavily_server_from_env(monkeypatch):
-    _disable_local_mcp_json(monkeypatch)
-    monkeypatch.setenv("MCP_SERVERS_JSON", "{}")
-    monkeypatch.setenv("TAVILY_API_KEY", "tvly-test-key")
+def test_load_settings_ignores_legacy_mcp_env_sources(monkeypatch, tmp_path):
+    _set_mcp_config_path(monkeypatch, tmp_path / "missing-mcp.json")
+    custom_path = tmp_path / "custom-mcp.json"
+    custom_path.write_text(
+        json.dumps(
+            {
+                "mcpServers": {
+                    "custom": {
+                        "url": "http://127.0.0.1:18000/mcp",
+                    }
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("MCP_CONFIG_PATH", str(custom_path))
+    monkeypatch.setenv(
+        "MCP_SERVERS_JSON",
+        json.dumps(
+            {
+                "env_server": {
+                    "url": "http://127.0.0.1:18001/mcp",
+                }
+            }
+        ),
+    )
 
     settings = load_settings()
 
     assert settings.mcp_servers == {}
 
 
-def test_explicit_mcp_servers_json_overrides_tavily_env(monkeypatch):
-    _disable_local_mcp_json(monkeypatch)
-    monkeypatch.setenv("TAVILY_API_KEY", "tvly-test-key")
-    monkeypatch.setenv(
-        "MCP_SERVERS_JSON",
-        json.dumps(
-            {
-                "web_research": {
-                    "transport": "http",
-                    "url": "http://127.0.0.1:18000/mcp",
-                    "tool": "custom_search",
-                }
-            }
-        ),
-    )
-
-    settings = load_settings()
-
-    server = settings.mcp_servers["web_research"]
-    assert server["url"] == "http://127.0.0.1:18000/mcp"
-    assert server["tool"] == "custom_search"
-
-
-def test_load_settings_reads_mcp_json_when_env_json_empty(monkeypatch, tmp_path):
+def test_load_settings_reads_backend_mcp_json(monkeypatch, tmp_path):
     config_path = tmp_path / "mcp.json"
     config_path.write_text(
         json.dumps(
             {
                 "mcpServers": {
                     "web_research": {
-                        "url": "https://mcp.tavily.com/mcp/?tavilyApiKey=${TAVILY_API_KEY}",
+                        "transport": "http",
+                        "url": "https://mcp.tavily.com/mcp/?tavilyApiKey=tvly-file-key",
                         "tool": "tavily_search",
                     },
                     "local_docs": {
@@ -107,9 +114,7 @@ def test_load_settings_reads_mcp_json_when_env_json_empty(monkeypatch, tmp_path)
         ),
         encoding="utf-8",
     )
-    monkeypatch.setenv("MCP_CONFIG_PATH", str(config_path))
-    monkeypatch.setenv("MCP_SERVERS_JSON", "{}")
-    monkeypatch.setenv("TAVILY_API_KEY", "tvly-file-key")
+    _set_mcp_config_path(monkeypatch, config_path)
 
     settings = load_settings()
 
@@ -119,8 +124,8 @@ def test_load_settings_reads_mcp_json_when_env_json_empty(monkeypatch, tmp_path)
     assert settings.mcp_servers["local_docs"]["transport"] == "stdio"
 
 
-def test_load_settings_normalizes_model_policy(monkeypatch):
-    _disable_local_mcp_json(monkeypatch)
+def test_load_settings_normalizes_model_policy(monkeypatch, tmp_path):
+    _set_mcp_config_path(monkeypatch, tmp_path / "missing-mcp.json")
     monkeypatch.setenv("DEFAULT_MODEL", "mock:primary")
     monkeypatch.setenv(
         "MODEL_POLICY_JSON",
@@ -151,8 +156,8 @@ def test_load_settings_normalizes_model_policy(monkeypatch):
     assert settings.model_policy["complexity"]["input_chars_threshold"] == 80
 
 
-def test_load_settings_reads_model_retry_policy(monkeypatch):
-    _disable_local_mcp_json(monkeypatch)
+def test_load_settings_reads_model_retry_policy(monkeypatch, tmp_path):
+    _set_mcp_config_path(monkeypatch, tmp_path / "missing-mcp.json")
     monkeypatch.setenv("MODEL_RETRY_MAX_RETRIES", "3")
     monkeypatch.setenv("MODEL_RETRY_INITIAL_DELAY_SECONDS", "0.5")
     monkeypatch.setenv("MODEL_RETRY_BACKOFF_FACTOR", "1.5")
@@ -166,3 +171,16 @@ def test_load_settings_reads_model_retry_policy(monkeypatch):
         "backoff_factor": 1.5,
         "max_delay": 10.0,
     }
+
+
+def test_load_settings_reads_checkpoint_db_path(monkeypatch, tmp_path):
+    _set_mcp_config_path(monkeypatch, tmp_path / "missing-mcp.json")
+    checkpoint_path = tmp_path / "agent.sqlite"
+    memory_store_path = tmp_path / "memory.sqlite"
+    monkeypatch.setenv("LANGGRAPH_CHECKPOINT_DB", str(checkpoint_path))
+    monkeypatch.setenv("LANGGRAPH_MEMORY_STORE_DB", str(memory_store_path))
+
+    settings = load_settings()
+
+    assert settings.checkpoint_db_path == checkpoint_path
+    assert settings.memory_store_db_path == memory_store_path

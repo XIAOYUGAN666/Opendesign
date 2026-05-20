@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-05-19
+Last Updated: 2026-05-20
 Review Due: 2026-06-15
 Scope: cross-cutting
 
@@ -22,12 +22,14 @@ LangGraph Agent Server（127.0.0.1:2024）
   ├─ graph id: agent
   ├─ langgraph-api==0.9.0rc1
   ├─ FF_V2_EVENT_STREAMING=true
-  └─ backend/app/langgraph_agent.py:make_graph
-      └─ LangChain create_agent
+  └─ backend/app/agent/graph.py:make_graph
+      └─ Explicit LangGraph StateGraph
           ├─ model_factory(provider:model)
-          ├─ model retry / optional fallback middleware
-          ├─ tool selection middleware
-          └─ MultiServerMCPClient(mcp.json)
+          ├─ SQLite checkpoint
+          ├─ SQLite long-term memory store
+          ├─ model retry / optional fallback
+          ├─ tool selection before bind_tools
+          └─ MultiServerMCPClient(backend/mcp.json)
 ```
 
 ## 主要通信
@@ -43,7 +45,7 @@ LangGraph Agent Server（127.0.0.1:2024）
 - API 文档：`http://127.0.0.1:2024/docs`
 - OpenAPI：`http://127.0.0.1:2024/openapi.json`
 - Graph 配置：[langgraph.json](../../langgraph.json)
-- Graph 入口：[backend/app/langgraph_agent.py](../../backend/app/langgraph_agent.py)
+- Graph 入口：[backend/app/agent/graph.py](../../backend/app/agent/graph.py)
 
 3. v2 event streaming
 
@@ -57,9 +59,9 @@ LangGraph Agent Server（127.0.0.1:2024）
 
 - LangGraph Agent Server
 - `@langchain/react` v1 `useStream`
-- LangChain `create_agent()`
-- MCP 工具通过 `mcp.json` 或 `MCP_SERVERS_JSON` 加载
-- Markdown 消息渲染与工具调用状态面板
+- 显式 LangGraph `StateGraph` agent/tool loop
+- MCP 工具只通过 `backend/mcp.json` 加载
+- Markdown 消息渲染、历史会话列表、运行中取消与工具调用状态面板
 
 2. 已下线或不再使用
 
@@ -74,7 +76,7 @@ LangGraph Agent Server（127.0.0.1:2024）
 - v2 event streaming 当前依赖 `langgraph-api==0.9.0rc1`，属于 RC 版本。
 - 本地 Windows 启动必须设置 `PYTHONUTF8=1`，否则 RC 包读取 OpenAPI 资源时可能触发 GBK 解码错误。
 - `langgraph-cli[inmem]==0.4.26` 会把 `langgraph-api` 限制到 `<0.9.0`，因此当前依赖使用 `langgraph-cli==0.4.26` + 显式 `langgraph-api==0.9.0rc1` + `langgraph-runtime-inmem==0.29.0.dev1`。
-- 本地 in-memory runtime 重启后旧 `thread_id` 可能不存在，前端会清理 stale thread 并切到新线程。
+- 图状态默认持久化到 SQLite checkpoint，用户维度长期记忆默认持久化到 SQLite Store；若 Agent Server thread 元数据被清理，前端仍会清理 stale thread 并切到新线程。
 
 ## 架构文档导航
 

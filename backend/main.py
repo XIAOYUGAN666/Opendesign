@@ -7,7 +7,6 @@ Chat execution is served by LangGraph Agent Server from the repository root
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-
 app = FastAPI(title="OpenDesign Auxiliary API", version="0.1.0")
 
 app.add_middleware(

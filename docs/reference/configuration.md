@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-05-19
+Last Updated: 2026-05-20
 Review Due: 2026-06-15
 Scope: cross-cutting
 
@@ -35,7 +35,7 @@ langgraph dev --no-browser --host 127.0.0.1 --port 2024 --config langgraph.json
 
 关键字段：
 
-- `graphs.agent`：`./backend/app/langgraph_agent.py:make_graph`
+- `graphs.agent`：`./backend/app/agent/graph.py:make_graph`
 - `env`：`./backend/.env`
 - `python_version`：`3.11`
 - `http.cors.allow_origins`：允许 `http://localhost:1420` 与 `http://127.0.0.1:1420`
@@ -45,8 +45,10 @@ langgraph dev --no-browser --host 127.0.0.1 --port 2024 --config langgraph.json
 ### 模型与路由
 
 - `DEFAULT_MODEL`：默认模型标识，默认 `mock:assistant`。
+- `LANGGRAPH_CHECKPOINT_DB`：LangGraph SQLite checkpoint 文件路径，默认 `.langgraph_api/opendesign-checkpoints.sqlite`。
+- `LANGGRAPH_MEMORY_STORE_DB`：LangGraph SQLite Store 文件路径，默认 `.langgraph_api/opendesign-memory.sqlite`。
 - `MODEL_POLICY_JSON`：模型策略 JSON，支持 `complex_model`、`fallback_models`、`complexity` 与 `model_params`。
-- `MODEL_AUTO_FALLBACK`：是否启用 LangChain `ModelFallbackMiddleware` 自动模型回退；默认关闭。
+- `MODEL_AUTO_FALLBACK`：是否启用图节点内的自动模型回退；默认关闭。
 - `MODEL_RETRY_MAX_RETRIES`
 - `MODEL_RETRY_INITIAL_DELAY_SECONDS`
 - `MODEL_RETRY_BACKOFF_FACTOR`
@@ -65,25 +67,19 @@ langgraph dev --no-browser --host 127.0.0.1 --port 2024 --config langgraph.json
 
 ### MCP 工具
 
-- `MCP_SERVERS_JSON`：MCP server JSON；包含 server 条目时优先级最高。
-- `MCP_CONFIG_PATH`：可选 MCP 配置文件路径。
-- `mcp.json`：推荐的本地 MCP 配置文件，支持 `mcpServers` 顶层结构、`${ENV_VAR}` 环境变量占位符、`stdio` 与 `http` transport。
+- `backend/mcp.json`：唯一 MCP 配置文件，支持 `mcpServers` 顶层结构、`stdio` 与 `http` transport。
+- `backend/mcp.example.json`：MCP 配置模板；复制为 `backend/mcp.json` 后填写真实工具服务信息。
 
-MCP 配置优先级：
+MCP 配置不再从环境变量或仓库根目录读取。若 `backend/mcp.json` 不存在，后端会按无 MCP 工具启动。
 
-1. 包含 server 条目的 `MCP_SERVERS_JSON`
-2. `MCP_CONFIG_PATH` 指向的文件
-3. `backend/mcp.json`
-4. 仓库根目录 `mcp.json`
-
-`mcp.json` 示例：
+`backend/mcp.json` 示例：
 
 ```json
 {
   "mcpServers": {
     "web_research": {
       "transport": "http",
-      "url": "https://mcp.tavily.com/mcp/?tavilyApiKey=${TAVILY_API_KEY}",
+      "url": "https://mcp.tavily.com/mcp/?tavilyApiKey=YOUR_TAVILY_API_KEY",
       "tool": "tavily_search"
     },
     "local_docs": {
@@ -96,8 +92,9 @@ MCP 配置优先级：
 
 ## 4. 前端关键配置（VITE_）
 
-- `VITE_LANGGRAPH_API_URL`：Agent Server URL，默认 `http://localhost:2024`。
+- `VITE_LANGGRAPH_API_URL`：Agent Server URL，默认 `http://127.0.0.1:2024`。
 - `VITE_LANGGRAPH_ASSISTANT_ID`：Assistant/graph id，默认 `agent`。
+- `VITE_LANGGRAPH_USER_ID`：本地用户 id，默认 `local-user`，用于后端长期记忆命名空间。
 
 旧配置不再作为当前前端主链路使用：
 
@@ -112,6 +109,7 @@ MCP 配置优先级：
 
 - `@langchain/react==1.0.4`
 - `langgraph-api==0.9.0rc1`
+- `langgraph-checkpoint-sqlite>=3.0.0`
 - `langgraph-cli==0.4.26`
 - `langgraph-runtime-inmem==0.29.0.dev1`
 - `langgraph-sdk==0.3.14`

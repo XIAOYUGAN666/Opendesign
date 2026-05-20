@@ -47,7 +47,6 @@ npm run agent:deps
 DEFAULT_MODEL=mock:assistant
 MODEL_POLICY_JSON={}
 MODEL_AUTO_FALLBACK=false
-MCP_SERVERS_JSON={}
 ```
 
 使用真实模型时配置：
@@ -66,6 +65,8 @@ DEEPSEEK_API_KEY=你的真实 DeepSeek Key
 DEFAULT_MODEL=deepseek:<model-name>
 ```
 
+如需启用 MCP 工具，复制 `backend/mcp.example.json` 为 `backend/mcp.json`，并在该文件中填写真实工具服务配置。
+
 ## 5. 启动 Agent Server
 
 在仓库根目录执行：
@@ -79,6 +80,7 @@ npm run agent:dev
 - `FF_V2_EVENT_STREAMING=true`
 - `PYTHONUTF8=1`
 - `PYTHONIOENCODING=utf-8`
+- `--no-reload`，避免 LangGraph dev server 监听 `.langgraph_api` 运行态文件后反复热重载
 
 启动后访问：
 
@@ -101,7 +103,7 @@ npm run dev
 
 前端默认配置：
 
-- `VITE_LANGGRAPH_API_URL=http://localhost:2024`
+- `VITE_LANGGRAPH_API_URL=http://127.0.0.1:2024`
 - `VITE_LANGGRAPH_ASSISTANT_ID=agent`
 
 ## 7. 前端验证
@@ -109,8 +111,8 @@ npm run dev
 1. 打开 `http://127.0.0.1:1420/`。
 2. 输入：`只回复 OK`。
 3. 打开浏览器网络面板，确认请求包含：
-   - `POST http://localhost:2024/threads/.../commands`
-   - `POST http://localhost:2024/threads/.../stream/events`
+   - `POST http://127.0.0.1:2024/threads/.../commands`
+   - `POST http://127.0.0.1:2024/threads/.../stream/events`
 4. 确认状态码为 200。
 
 ## 8. CLI 验证

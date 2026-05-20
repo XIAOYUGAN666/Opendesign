@@ -107,10 +107,23 @@ Stop-Process -Id <PID> -Force
 
 ```powershell
 npm run agent:dev
-npm run dev -- --host 127.0.0.1
+npm run dev
 ```
 
-### 4.5 旧 thread 404
+### 4.5 Agent Server 反复 `change detected`
+
+现象：
+
+```text
+1 change detected [watchfiles.main]
+13 changes detected [watchfiles.main]
+```
+
+原因：`langgraph dev` 默认启用热重载；本地运行态文件会写入 `.langgraph_api`，如果该目录被 watcher 监听，会持续触发重载，表现为后端启动后不稳定或像是一直启动不了。
+
+处理：使用 `npm run agent:dev`。项目脚本会带上 `--no-reload`，避免监听运行态文件。
+
+### 4.6 旧 thread 404
 
 现象：
 
@@ -118,7 +131,7 @@ npm run dev -- --host 127.0.0.1
 GET /threads/{thread_id}/state 404
 ```
 
-原因：本地 in-memory runtime 重启后，浏览器 localStorage 保存的旧 `thread_id` 在后端不存在。
+原因：图状态已改用 SQLite checkpoint，长期记忆已改用 SQLite Store，但 Agent Server thread 元数据仍可能因为本地清理、迁移或手动删除而不存在；浏览器 localStorage 保存的旧 `thread_id` 会指向失效 thread。
 
 处理：
 
@@ -132,7 +145,20 @@ location.reload();
 
 当前前端也会在识别 404/not found 后自动清理 stale thread。
 
-### 4.6 前端还是请求 `/runs/stream`
+### 4.7 thread state 返回 500，日志提示 `Blocking call to os.mkdir`
+
+现象：
+
+```text
+GET /threads/{thread_id}/state 500
+blockbuster.blockbuster.BlockingError: Blocking call to os.mkdir
+```
+
+原因：LangGraph dev runtime 会检测 ASGI event loop 里的同步阻塞调用。图初始化、checkpoint 或 store 初始化中如果直接执行同步文件系统操作，会被本地 dev server 拦截。
+
+处理：确认使用的代码已将目录创建等同步文件系统操作放入 `asyncio.to_thread(...)`，然后重启 `npm run agent:dev`。项目使用 `--no-reload`，所以修改后必须重启后端进程。
+
+### 4.8 前端还是请求 `/runs/stream`
 
 原因：前端依赖不是 `@langchain/react@1.x`，或 Vite dev server 仍在使用旧依赖缓存。
 
@@ -149,7 +175,7 @@ npm run build
 npm run dev -- --host 127.0.0.1
 ```
 
-### 4.7 回答突然整段出现，不是 token streaming
+### 4.9 回答突然整段出现，不是 token streaming
 
 `useStream` 会实时合并 `messages` channel 和 `values` snapshot。如果后端只发 `values` 更新，前端会看到完整消息一次性出现。
 
@@ -159,15 +185,15 @@ npm run dev -- --host 127.0.0.1
 2. 检查模型供应商是否支持 token streaming。
 3. 检查 Agent Server 事件中是否有 `messages` channel 增量。
 
-### 4.8 MCP 工具未生效
+### 4.10 MCP 工具未生效
 
-原因：未配置 `mcp.json`，或 `MCP_SERVERS_JSON` 覆盖了文件配置，或外部工具 API key 缺失。
+原因：未配置 `backend/mcp.json`，或外部工具服务配置不正确。
 
 处理：
 
-1. 复制 `mcp.example.json` 为本地 `mcp.json`。
-2. 设置所需工具 API key，例如 `TAVILY_API_KEY`。
-3. 确认 `MCP_SERVERS_JSON={}` 或未设置，否则会优先覆盖文件配置。
+1. 复制 `backend/mcp.example.json` 为 `backend/mcp.json`。
+2. 在 `backend/mcp.json` 中填写真实工具服务 URL、headers 或命令参数。
+3. 重启 Agent Server，确认工具服务本身可访问。
 
 ## 5. 验证恢复
 

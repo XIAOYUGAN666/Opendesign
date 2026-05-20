@@ -12,7 +12,7 @@ Scope: frontend
 
 1. 使用 LangChain 官方 `@langchain/react` v1 `useStream` 接入 Agent Server。
 2. 采用 v2 event streaming 协议，支持 token/message streaming、tool calls 和 thread state。
-3. 保持界面接近 assistant-ui 风格：左侧线程/assistant 信息，中间消息流，右侧运行状态与工具调用。
+3. 保持界面接近 assistant-ui 风格：左侧历史会话与 assistant 信息，中间消息流，右侧运行状态与工具调用。
 4. 不保留旧 REST/WS 客户端路径，避免协议双轨。
 
 ## 2. 页面结构
@@ -24,9 +24,9 @@ Scope: frontend
 
 2. ChatLayout 主要区域
 
-- 左侧：新聊天按钮、Assistant ID、Thread ID
+- 左侧：新聊天按钮、Assistant ID、Thread ID、历史会话列表
 - 中间：消息列表、Markdown 渲染、输入框
-- 右侧：运行状态、streaming/ready 状态、工具调用列表
+- 右侧：运行状态、streaming/ready 状态、运行中取消、工具调用列表
 
 3. Chat 模块
 
@@ -55,9 +55,17 @@ const stream = useStream<AgentState>({
 
 默认配置：
 
-- `VITE_LANGGRAPH_API_URL`，默认 `http://localhost:2024`
+- `VITE_LANGGRAPH_API_URL`，默认 `http://127.0.0.1:2024`
 - `VITE_LANGGRAPH_ASSISTANT_ID`，默认 `agent`
+- `VITE_LANGGRAPH_USER_ID`，默认 `local-user`，通过 `submit(..., { context })` 传给后端长期记忆命名空间
 - thread id 存储 key：`opendesign.langgraph.thread_id`
+
+前端继续消费 `useStream` 的官方投影：
+
+- `stream.messages` 渲染 token/message 视图。
+- `stream.toolCalls` 渲染工具参数与结果。
+- `stream.client.threads.search(...)` 拉取历史会话列表。
+- `stream.stop()` 负责运行中取消。
 
 ## 4. Web 协议
 
@@ -74,7 +82,7 @@ const stream = useStream<AgentState>({
 
 ## 5. 错误与线程恢复
 
-本地 Agent Server 使用 in-memory runtime。重启后，localStorage 中保存的旧 `thread_id` 可能在后端不存在，表现为 thread state 404。
+本地 Agent Server 使用 SQLite checkpoint 保存图状态，但 Agent Server thread 元数据仍可能在清理或迁移后失效。localStorage 中保存的旧 `thread_id` 不存在时，表现为 thread state 404。
 
 当前处理方式：
 

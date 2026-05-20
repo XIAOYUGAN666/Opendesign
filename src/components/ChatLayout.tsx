@@ -1,8 +1,8 @@
-import { FormEvent, KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { BaseMessage } from "@langchain/core/messages";
 import { AIMessage, HumanMessage } from "@langchain/core/messages";
 import { useStream } from "@langchain/react";
-import { CheckCircle2, Loader2, PanelLeft, Plus, SendHorizontal, Square } from "lucide-react";
+import { CheckCircle2, Loader2, PanelLeft, Plus, RefreshCw, SendHorizontal, Square } from "lucide-react";
 
 import MarkdownMessage from "../features/chat/components/MarkdownMessage";
 import "./ChatLayout.css";
@@ -25,9 +25,19 @@ type ToolCallView = {
   state?: "pending" | "completed" | "error";
 };
 
+type ThreadSummary = {
+  thread_id: string;
+  created_at?: string;
+  updated_at?: string;
+  state_updated_at?: string;
+  status?: string;
+  values?: AgentState;
+};
+
 const THREAD_STORAGE_KEY = "opendesign.langgraph.thread_id";
 const ASSISTANT_ID = import.meta.env.VITE_LANGGRAPH_ASSISTANT_ID || "agent";
-const AGENT_SERVER_URL = import.meta.env.VITE_LANGGRAPH_API_URL || "http://localhost:2024";
+const AGENT_SERVER_URL = import.meta.env.VITE_LANGGRAPH_API_URL || "http://127.0.0.1:2024";
+const LANGGRAPH_USER_ID = import.meta.env.VITE_LANGGRAPH_USER_ID || "local-user";
 
 function loadStoredThreadId(): string | null {
   const value = window.localStorage.getItem(THREAD_STORAGE_KEY);
@@ -76,6 +86,61 @@ function shortThreadId(threadId: string | null): string {
   return threadId.length > 12 ? `${threadId.slice(0, 8)}...${threadId.slice(-4)}` : threadId;
 }
 
+function messageTextFromUnknown(message: unknown): string {
+  if (!message || typeof message !== "object") {
+    return "";
+  }
+  const content = (message as { content?: unknown }).content;
+  if (typeof content === "string") {
+    return content;
+  }
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => {
+        if (typeof part === "string") {
+          return part;
+        }
+        if (part && typeof part === "object" && "text" in part) {
+          return String((part as { text?: unknown }).text ?? "");
+        }
+        return "";
+      })
+      .filter(Boolean)
+      .join("\n");
+  }
+  return "";
+}
+
+function isUnknownHumanMessage(message: unknown): boolean {
+  if (!message || typeof message !== "object") {
+    return false;
+  }
+  const raw = message as { type?: string; role?: string };
+  return raw.type === "human" || raw.type === "user" || raw.role === "human" || raw.role === "user";
+}
+
+function threadTitle(thread: ThreadSummary): string {
+  const messages = Array.isArray(thread.values?.messages) ? thread.values.messages : [];
+  const latestHuman = [...messages].reverse().find(isUnknownHumanMessage);
+  const text = messageTextFromUnknown(latestHuman).trim();
+  if (!text) {
+    return shortThreadId(thread.thread_id);
+  }
+  return text.length > 34 ? `${text.slice(0, 34)}...` : text;
+}
+
+function formatThreadDate(value?: string): string {
+  if (!value) {
+    return "未更新";
+  }
+  return new Intl.DateTimeFormat(undefined, {
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date(value));
+}
+
 function formatToolValue(value: unknown): string {
   if (typeof value === "string") {
     return value;
@@ -95,14 +160,25 @@ function ToolCallItem({ toolCall }: { toolCall: ToolCallView }) {
       <div className="run-timeline-meta">
         <span>{toolCall.call?.id ?? toolCall.id}</span>
       </div>
-      <div>{formatToolValue(toolCall.call?.args)}</div>
-      {toolCall.result ? <div>{formatToolValue(toolCall.result.content)}</div> : null}
+      <details open={status !== "completed"}>
+        <summary>参数</summary>
+        <pre>{formatToolValue(toolCall.call?.args)}</pre>
+      </details>
+      {toolCall.result ? (
+        <details>
+          <summary>结果</summary>
+          <pre>{formatToolValue(toolCall.result.content)}</pre>
+        </details>
+      ) : null}
     </li>
   );
 }
 
 export function ChatLayout() {
   const [threadId, setThreadId] = useState<string | null>(() => loadStoredThreadId());
+  const [threads, setThreads] = useState<ThreadSummary[]>([]);
+  const [isThreadListLoading, setIsThreadListLoading] = useState(false);
+  const [threadListError, setThreadListError] = useState("");
   const [draft, setDraft] = useState("");
   const [submitError, setSubmitError] = useState("");
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -121,6 +197,25 @@ export function ChatLayout() {
 
   const messages = stream.messages as BaseMessage[];
   const toolCalls = ((stream as unknown as { toolCalls?: ToolCallView[] }).toolCalls ?? []);
+  const activeThreadId = stream.threadId ?? threadId;
+
+  const refreshThreads = useCallback(async (): Promise<void> => {
+    setIsThreadListLoading(true);
+    setThreadListError("");
+    try {
+      const nextThreads = await stream.client.threads.search<AgentState>({
+        limit: 24,
+        sortBy: "updated_at",
+        sortOrder: "desc",
+      });
+      setThreads(nextThreads as ThreadSummary[]);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "无法加载历史会话";
+      setThreadListError(message);
+    } finally {
+      setIsThreadListLoading(false);
+    }
+  }, [stream.client]);
 
   const latestRunLabel = useMemo(() => {
     if (stream.isLoading) {
@@ -139,6 +234,10 @@ export function ChatLayout() {
     }
     element.scrollTo({ top: element.scrollHeight, behavior: "smooth" });
   }, [messages, stream.isLoading]);
+
+  useEffect(() => {
+    void refreshThreads();
+  }, [activeThreadId, refreshThreads, stream.isLoading]);
 
   useEffect(() => {
     if (!isNotFoundError(stream.error)) {
@@ -164,6 +263,7 @@ export function ChatLayout() {
         },
         {
           multitaskStrategy: "enqueue",
+          context: { user_id: LANGGRAPH_USER_ID },
         },
       );
     } catch (error) {
@@ -192,6 +292,26 @@ export function ChatLayout() {
     setSubmitError("");
   }
 
+  async function stopRun(): Promise<void> {
+    if (!stream.isLoading) {
+      return;
+    }
+    await stream.stop();
+  }
+
+  function switchThread(nextThreadId: string): void {
+    if (nextThreadId === activeThreadId) {
+      return;
+    }
+    if (stream.isLoading) {
+      void stream.stop();
+    }
+    window.localStorage.setItem(THREAD_STORAGE_KEY, nextThreadId);
+    setThreadId(nextThreadId);
+    setDraft("");
+    setSubmitError("");
+  }
+
   return (
     <section className="langgraph-chat-layout">
       <aside className="chat-sider">
@@ -209,7 +329,42 @@ export function ChatLayout() {
           </div>
           <div className="thread-summary">
             <div>Thread</div>
-            <span>{shortThreadId(threadId)}</span>
+            <span>{shortThreadId(activeThreadId)}</span>
+          </div>
+
+          <div className="sider-section-heading">
+            <div className="sider-section-title">历史会话</div>
+            <button
+              type="button"
+              className="sider-icon-btn"
+              onClick={() => void refreshThreads()}
+              disabled={isThreadListLoading}
+              aria-label="刷新历史会话"
+              title="刷新历史会话"
+            >
+              <RefreshCw size={14} className={isThreadListLoading ? "assistant-spin" : ""} />
+            </button>
+          </div>
+          <div className="thread-list" data-testid="thread-history-list">
+            {threads.map((thread) => (
+              <button
+                type="button"
+                key={thread.thread_id}
+                className={`thread-summary thread-history-item ${
+                  thread.thread_id === activeThreadId ? "is-active" : ""
+                }`}
+                onClick={() => switchThread(thread.thread_id)}
+              >
+                <div>{threadTitle(thread)}</div>
+                <span>
+                  {formatThreadDate(thread.state_updated_at ?? thread.updated_at)} · {thread.status ?? "idle"}
+                </span>
+              </button>
+            ))}
+            {threads.length === 0 && !isThreadListLoading ? (
+              <div className="thread-list-empty">暂无历史会话</div>
+            ) : null}
+            {threadListError ? <div className="thread-list-error">{threadListError}</div> : null}
           </div>
         </div>
       </aside>
@@ -283,8 +438,18 @@ export function ChatLayout() {
                   {latestRunLabel}
                   <span>{toolCalls.length} tools</span>
                 </div>
-                <div className="assistant-run-card-meta">{threadId ?? "waiting for thread"}</div>
+                <div className="assistant-run-card-meta">{activeThreadId ?? "waiting for thread"}</div>
               </div>
+              <button
+                type="button"
+                className="assistant-stop-button"
+                onClick={() => void stopRun()}
+                disabled={!stream.isLoading}
+                aria-label="取消运行"
+                title="取消运行"
+              >
+                <Square size={13} />
+              </button>
             </section>
 
             {stream.error ? (

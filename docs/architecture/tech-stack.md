@@ -24,7 +24,8 @@ Scope: cross-cutting
 | Agent Server | LangGraph Agent Server | `langgraph-api==0.9.0rc1` | 客户端 |
 | Agent Server CLI | `langgraph-cli` | `0.4.26`，不使用 `[inmem]` extra | 客户端 |
 | 本地 runtime | `langgraph-runtime-inmem` | `0.29.0.dev1` | 客户端 |
-| AI Agent | LangChain `create_agent` | LangChain 1.x | 客户端 |
+| AI Agent | LangGraph `StateGraph` + LangChain chat models/tools | LangGraph 1.x | 客户端 |
+| 状态持久化 | `langgraph-checkpoint-sqlite` | SQLite checkpoint | 客户端 |
 | 模型供应商 | OpenAI / DeepSeek | `provider:model` 标识 | 远程 API |
 | 工具协议 | MCP | `langchain-mcp-adapters` | 客户端 <-> 工具服务 |
 | 有限元软件 | Dlubal RFEM 6（官方 MCP） | v6.13+，按工具配置接入 | 客户端 |
