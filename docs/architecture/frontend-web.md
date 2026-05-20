@@ -65,7 +65,8 @@ const stream = useStream<AgentState>({
 - `stream.messages` 渲染 token/message 视图。
 - `stream.toolCalls` 渲染工具参数与结果。
 - `stream.client.threads.search(...)` 拉取历史会话列表。
-- `stream.stop()` 负责运行中取消。
+- `stream.client.runs.cancel(threadId, runId, true, "interrupt")` 负责停止当前服务端 run。
+- `stream.stop()` 只用于断开当前客户端流，不作为“取消运行”的产品语义。
 
 ## 4. Web 协议
 

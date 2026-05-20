@@ -181,6 +181,8 @@ export function ChatLayout() {
   const [threadListError, setThreadListError] = useState("");
   const [draft, setDraft] = useState("");
   const [submitError, setSubmitError] = useState("");
+  const [activeRunId, setActiveRunId] = useState<string | null>(null);
+  const [isRunCancelling, setIsRunCancelling] = useState(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
   const stream = useStream<AgentState>({
@@ -192,6 +194,9 @@ export function ChatLayout() {
     onThreadId: (nextThreadId) => {
       window.localStorage.setItem(THREAD_STORAGE_KEY, nextThreadId);
       setThreadId(nextThreadId);
+    },
+    onCreated: (run) => {
+      setActiveRunId(run.run_id);
     },
   });
 
@@ -218,6 +223,9 @@ export function ChatLayout() {
   }, [stream.client]);
 
   const latestRunLabel = useMemo(() => {
+    if (isRunCancelling) {
+      return "正在停止";
+    }
     if (stream.isLoading) {
       return "流式生成中";
     }
@@ -225,7 +233,7 @@ export function ChatLayout() {
       return "运行异常";
     }
     return "空闲";
-  }, [stream.error, stream.isLoading]);
+  }, [isRunCancelling, stream.error, stream.isLoading]);
 
   useEffect(() => {
     const element = scrollRef.current;
@@ -248,6 +256,14 @@ export function ChatLayout() {
     setSubmitError("");
   }, [stream.error]);
 
+  useEffect(() => {
+    if (stream.isLoading) {
+      return;
+    }
+    setActiveRunId(null);
+    setIsRunCancelling(false);
+  }, [stream.isLoading]);
+
   async function submitMessage(): Promise<void> {
     const content = draft.trim();
     if (!content || stream.isLoading) {
@@ -256,6 +272,7 @@ export function ChatLayout() {
 
     setDraft("");
     setSubmitError("");
+    setActiveRunId(null);
     try {
       await (stream.submit as (values: unknown, options?: unknown) => Promise<void>)(
         {
@@ -293,10 +310,24 @@ export function ChatLayout() {
   }
 
   async function stopRun(): Promise<void> {
-    if (!stream.isLoading) {
+    if (!stream.isLoading || isRunCancelling) {
       return;
     }
-    await stream.stop();
+    if (!activeThreadId || !activeRunId) {
+      setSubmitError("当前运行还在创建中，暂时无法取消，请稍后重试。");
+      return;
+    }
+
+    setSubmitError("");
+    setIsRunCancelling(true);
+    try {
+      await stream.client.runs.cancel(activeThreadId, activeRunId, true, "interrupt");
+      setActiveRunId(null);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "取消运行失败";
+      setSubmitError(message);
+      setIsRunCancelling(false);
+    }
   }
 
   function switchThread(nextThreadId: string): void {
@@ -439,16 +470,17 @@ export function ChatLayout() {
                   <span>{toolCalls.length} tools</span>
                 </div>
                 <div className="assistant-run-card-meta">{activeThreadId ?? "waiting for thread"}</div>
+                {activeRunId ? <div className="assistant-run-card-meta">run {shortThreadId(activeRunId)}</div> : null}
               </div>
               <button
                 type="button"
                 className="assistant-stop-button"
                 onClick={() => void stopRun()}
-                disabled={!stream.isLoading}
-                aria-label="取消运行"
-                title="取消运行"
+                disabled={!stream.isLoading || !activeRunId || isRunCancelling}
+                aria-label={isRunCancelling ? "正在停止" : "停止生成"}
+                title={isRunCancelling ? "正在停止" : "停止生成"}
               >
-                <Square size={13} />
+                {isRunCancelling ? <Loader2 size={13} className="assistant-spin" /> : <Square size={13} />}
               </button>
             </section>
 

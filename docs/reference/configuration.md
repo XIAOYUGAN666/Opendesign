@@ -109,9 +109,11 @@ MCP 配置不再从环境变量或仓库根目录读取。若 `backend/mcp.json`
 
 - `@langchain/react==1.0.4`
 - `langgraph-api==0.9.0rc1`
+- `langgraph>=1.2.0`
+- `langchain-core>=1.4.0`
 - `langgraph-checkpoint-sqlite>=3.0.0`
 - `langgraph-cli==0.4.26`
-- `langgraph-runtime-inmem==0.29.0.dev1`
+- `langgraph-runtime-inmem==0.29.0.dev3`
 - `langgraph-sdk==0.3.14`
 
 注意：`langgraph-cli[inmem]==0.4.26` 会强制 `langgraph-api<0.9.0`，不能用于当前 v2 栈。

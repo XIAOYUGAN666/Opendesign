@@ -75,7 +75,7 @@ transport: "sse"
 - `POST /api/v1/chat/sessions/{thread_id}/runs`
 - `GET /api/v1/chat/sessions/{thread_id}/runs/{run_id}`
 - `POST /api/v1/chat/sessions/{thread_id}/runs/{run_id}/retry`
-- `POST /api/v1/chat/sessions/{thread_id}/runs/{run_id}/cancel`，当前前端改用 `useStream().stop()`
+- `POST /api/v1/chat/sessions/{thread_id}/runs/{run_id}/cancel`，当前前端改用 Agent Server SDK `client.runs.cancel(..., "interrupt")`
 - `WS /ws/v1/chat/threads/{thread_id}`
 - `POST /api/agent/*`
 - `WS /ws/agent/*`

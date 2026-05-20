@@ -37,7 +37,7 @@ npm install
 npm run agent:deps
 ```
 
-说明：当前使用 `langgraph-api==0.9.0rc1` 和 v2 event streaming。`agent:deps` 会先安装 `backend\requirements.txt`，再用 no-deps 覆盖到包含 `join_event_streaming` 的 `langgraph-runtime-inmem==0.29.0.dev1`。
+说明：当前使用 `langgraph-api==0.9.0rc1` 和 v2 event streaming。`agent:deps` 会先安装 `backend\requirements.txt`，再用 no-deps 覆盖到包含 `join_event_streaming` 的 `langgraph-runtime-inmem==0.29.0.dev3`。
 
 ## 4. 配置后端环境
 

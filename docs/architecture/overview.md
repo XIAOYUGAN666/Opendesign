@@ -75,7 +75,7 @@ LangGraph Agent Server（127.0.0.1:2024）
 
 - v2 event streaming 当前依赖 `langgraph-api==0.9.0rc1`，属于 RC 版本。
 - 本地 Windows 启动必须设置 `PYTHONUTF8=1`，否则 RC 包读取 OpenAPI 资源时可能触发 GBK 解码错误。
-- `langgraph-cli[inmem]==0.4.26` 会把 `langgraph-api` 限制到 `<0.9.0`，因此当前依赖使用 `langgraph-cli==0.4.26` + 显式 `langgraph-api==0.9.0rc1` + `langgraph-runtime-inmem==0.29.0.dev1`。
+- `langgraph-cli[inmem]==0.4.26` 会把 `langgraph-api` 限制到 `<0.9.0`，因此当前依赖使用 `langgraph-cli==0.4.26` + 显式 `langgraph-api==0.9.0rc1` + `langgraph>=1.2.0` + `langchain-core>=1.4.0` + `langgraph-runtime-inmem==0.29.0.dev3`。
 - 图状态默认持久化到 SQLite checkpoint，用户维度长期记忆默认持久化到 SQLite Store；若 Agent Server thread 元数据被清理，前端仍会清理 stale thread 并切到新线程。
 
 ## 架构文档导航

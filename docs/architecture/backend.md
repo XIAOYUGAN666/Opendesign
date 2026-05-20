@@ -104,9 +104,11 @@ npm run agent:dev
 
 - `@langchain/react==1.0.4`
 - `langgraph-api==0.9.0rc1`
+- `langgraph>=1.2.0`
+- `langchain-core>=1.4.0`
 - `langgraph-checkpoint-sqlite>=3.0.0`
 - `langgraph-cli==0.4.26`
-- `langgraph-runtime-inmem==0.29.0.dev1`
+- `langgraph-runtime-inmem==0.29.0.dev3`
 
 不要把 `langgraph-cli` 改回 `langgraph-cli[inmem]`，否则 pip 会要求 `langgraph-api<0.9.0`，前端 v2 client 会再次请求后端不存在的 v2 endpoints。
 

@@ -23,7 +23,7 @@ Scope: cross-cutting
 | 图标 | `lucide-react` | 1.x | 客户端 |
 | Agent Server | LangGraph Agent Server | `langgraph-api==0.9.0rc1` | 客户端 |
 | Agent Server CLI | `langgraph-cli` | `0.4.26`，不使用 `[inmem]` extra | 客户端 |
-| 本地 runtime | `langgraph-runtime-inmem` | `0.29.0.dev1` | 客户端 |
+| 本地 runtime | `langgraph-runtime-inmem` | `0.29.0.dev3` | 客户端 |
 | AI Agent | LangGraph `StateGraph` + LangChain chat models/tools | LangGraph 1.x | 客户端 |
 | 状态持久化 | `langgraph-checkpoint-sqlite` | SQLite checkpoint | 客户端 |
 | 模型供应商 | OpenAI / DeepSeek | `provider:model` 标识 | 远程 API |
@@ -35,6 +35,7 @@ Scope: cross-cutting
 1. v2 event streaming
 
 - 需要 `langgraph-api==0.9.0rc1`
+- 需要 `langgraph>=1.2.0` 与 `langchain-core>=1.4.0`
 - 需要启动环境变量 `FF_V2_EVENT_STREAMING=true`
 - 前端使用 `@langchain/react==1.0.4`
 - 当前主请求为 `/threads/{thread_id}/commands` 与 `/threads/{thread_id}/stream/events`

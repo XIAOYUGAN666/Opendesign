@@ -69,7 +69,7 @@ Cannot install langgraph-api==0.9.0rc1 and langgraph-cli[inmem]==0.4.26
 npm run agent:deps
 ```
 
-`agent:deps` 会先安装 [backend/requirements.txt](../../backend/requirements.txt)，再用 no-deps 覆盖到 `langgraph-runtime-inmem==0.29.0.dev1` 和 `langgraph-sdk==0.3.14`。这是因为 `langgraph-api==0.9.0rc1` 的包元数据尚未声明该 runtime 预发布版本，但 v2 event streaming 需要其中的 `Threads.Stream.join_event_streaming`。
+`agent:deps` 会先安装 [backend/requirements.txt](../../backend/requirements.txt)，再用 no-deps 覆盖到 `langgraph-runtime-inmem==0.29.0.dev3` 和 `langgraph-sdk==0.3.14`。这是因为 `langgraph-api==0.9.0rc1` 的包元数据尚未声明该 runtime 预发布版本，但 v2 event streaming 需要其中的 `Threads.Stream.join_event_streaming`。
 
 ### 4.3 Windows 启动时报 GBK 解码错误
 
