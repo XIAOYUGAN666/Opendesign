@@ -91,7 +91,8 @@ def test_load_settings_ignores_legacy_mcp_env_sources(monkeypatch, tmp_path):
 
     settings = load_settings()
 
-    assert settings.mcp_servers == {}
+    assert set(settings.mcp_servers) == {"rfem"}
+    assert settings.mcp_servers["rfem"]["enabled"] is False
 
 
 def test_load_settings_reads_backend_mcp_json(monkeypatch, tmp_path):
@@ -122,6 +123,16 @@ def test_load_settings_reads_backend_mcp_json(monkeypatch, tmp_path):
     assert web_research["transport"] == "http"
     assert web_research["url"] == "https://mcp.tavily.com/mcp/?tavilyApiKey=tvly-file-key"
     assert settings.mcp_servers["local_docs"]["transport"] == "stdio"
+
+
+def test_load_settings_registers_disabled_rfem_default(monkeypatch, tmp_path):
+    _set_mcp_config_path(monkeypatch, tmp_path / "missing-mcp.json")
+    monkeypatch.setenv("RFEM_MCP_URL", "http://127.0.0.1:8000/mcp")
+
+    settings = load_settings()
+
+    assert settings.mcp_servers["rfem"]["url"] == "http://127.0.0.1:8000/mcp"
+    assert settings.mcp_servers["rfem"]["enabled"] is False
 
 
 def test_load_settings_normalizes_model_policy(monkeypatch, tmp_path):

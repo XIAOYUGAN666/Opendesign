@@ -2,13 +2,28 @@ import { FormEvent, KeyboardEvent, useCallback, useEffect, useMemo, useRef, useS
 import type { BaseMessage } from "@langchain/core/messages";
 import { AIMessage, HumanMessage } from "@langchain/core/messages";
 import { useStream } from "@langchain/react";
-import { CheckCircle2, Loader2, PanelLeft, Plus, RefreshCw, SendHorizontal, Square } from "lucide-react";
+import {
+  BookOpen,
+  Cable,
+  CheckCircle2,
+  Loader2,
+  PanelLeft,
+  Plus,
+  RefreshCw,
+  SendHorizontal,
+  ShieldAlert,
+  Square,
+} from "lucide-react";
 
 import MarkdownMessage from "../features/chat/components/MarkdownMessage";
 import "./ChatLayout.css";
 
 type AgentState = {
   messages: unknown[];
+  dlubal_knowledge_enabled?: boolean;
+  rfem_mcp_enabled?: boolean;
+  last_knowledge_results?: unknown[];
+  pending_tool_approval?: unknown;
 };
 
 type ToolCallView = {
@@ -34,10 +49,32 @@ type ThreadSummary = {
   values?: AgentState;
 };
 
+type ThreadCapabilities = {
+  dlubal_knowledge_enabled: boolean;
+  rfem_mcp_enabled: boolean;
+};
+
+type InterruptView = {
+  id?: string;
+  value?: {
+    kind?: string;
+    tool_name?: string;
+    risk_level?: string;
+    args?: unknown;
+    message?: string;
+  };
+  namespace?: string[];
+};
+
 const THREAD_STORAGE_KEY = "opendesign.langgraph.thread_id";
+const CAPABILITY_STORAGE_PREFIX = "opendesign.thread.capabilities.";
 const ASSISTANT_ID = import.meta.env.VITE_LANGGRAPH_ASSISTANT_ID || "agent";
 const AGENT_SERVER_URL = import.meta.env.VITE_LANGGRAPH_API_URL || "http://127.0.0.1:2024";
 const LANGGRAPH_USER_ID = import.meta.env.VITE_LANGGRAPH_USER_ID || "local-user";
+const DEFAULT_CAPABILITIES: ThreadCapabilities = {
+  dlubal_knowledge_enabled: false,
+  rfem_mcp_enabled: false,
+};
 
 function loadStoredThreadId(): string | null {
   const value = window.localStorage.getItem(THREAD_STORAGE_KEY);
@@ -84,6 +121,30 @@ function shortThreadId(threadId: string | null): string {
     return "新线程";
   }
   return threadId.length > 12 ? `${threadId.slice(0, 8)}...${threadId.slice(-4)}` : threadId;
+}
+
+function capabilityStorageKey(threadId: string | null): string {
+  return `${CAPABILITY_STORAGE_PREFIX}${threadId ?? "draft"}`;
+}
+
+function loadCapabilities(threadId: string | null): ThreadCapabilities {
+  const raw = window.localStorage.getItem(capabilityStorageKey(threadId));
+  if (!raw) {
+    return DEFAULT_CAPABILITIES;
+  }
+  try {
+    const parsed = JSON.parse(raw) as Partial<ThreadCapabilities>;
+    return {
+      dlubal_knowledge_enabled: Boolean(parsed.dlubal_knowledge_enabled),
+      rfem_mcp_enabled: Boolean(parsed.rfem_mcp_enabled),
+    };
+  } catch {
+    return DEFAULT_CAPABILITIES;
+  }
+}
+
+function saveCapabilities(threadId: string | null, capabilities: ThreadCapabilities): void {
+  window.localStorage.setItem(capabilityStorageKey(threadId), JSON.stringify(capabilities));
 }
 
 function messageTextFromUnknown(message: unknown): string {
@@ -176,6 +237,9 @@ function ToolCallItem({ toolCall }: { toolCall: ToolCallView }) {
 
 export function ChatLayout() {
   const [threadId, setThreadId] = useState<string | null>(() => loadStoredThreadId());
+  const [capabilities, setCapabilities] = useState<ThreadCapabilities>(() =>
+    loadCapabilities(loadStoredThreadId()),
+  );
   const [threads, setThreads] = useState<ThreadSummary[]>([]);
   const [isThreadListLoading, setIsThreadListLoading] = useState(false);
   const [threadListError, setThreadListError] = useState("");
@@ -190,7 +254,7 @@ export function ChatLayout() {
     assistantId: ASSISTANT_ID,
     transport: "sse",
     threadId,
-    initialValues: { messages: [] },
+    initialValues: { messages: [], ...DEFAULT_CAPABILITIES },
     onThreadId: (nextThreadId) => {
       window.localStorage.setItem(THREAD_STORAGE_KEY, nextThreadId);
       setThreadId(nextThreadId);
@@ -202,6 +266,8 @@ export function ChatLayout() {
 
   const messages = stream.messages as BaseMessage[];
   const toolCalls = ((stream as unknown as { toolCalls?: ToolCallView[] }).toolCalls ?? []);
+  const interrupts = ((stream as unknown as { interrupts?: InterruptView[] }).interrupts ?? []);
+  const activeInterrupt = ((stream as unknown as { interrupt?: InterruptView }).interrupt ?? interrupts[0]);
   const activeThreadId = stream.threadId ?? threadId;
 
   const refreshThreads = useCallback(async (): Promise<void> => {
@@ -264,6 +330,18 @@ export function ChatLayout() {
     setIsRunCancelling(false);
   }, [stream.isLoading]);
 
+  useEffect(() => {
+    setCapabilities(loadCapabilities(activeThreadId));
+  }, [activeThreadId]);
+
+  function updateCapability(key: keyof ThreadCapabilities): void {
+    setCapabilities((current) => {
+      const next = { ...current, [key]: !current[key] };
+      saveCapabilities(activeThreadId, next);
+      return next;
+    });
+  }
+
   async function submitMessage(): Promise<void> {
     const content = draft.trim();
     if (!content || stream.isLoading) {
@@ -277,6 +355,7 @@ export function ChatLayout() {
       await (stream.submit as (values: unknown, options?: unknown) => Promise<void>)(
         {
           messages: [{ type: "human", content }],
+          ...capabilities,
         },
         {
           multitaskStrategy: "enqueue",
@@ -305,6 +384,7 @@ export function ChatLayout() {
   function startNewThread(): void {
     window.localStorage.removeItem(THREAD_STORAGE_KEY);
     setThreadId(null);
+    setCapabilities(loadCapabilities(null));
     setDraft("");
     setSubmitError("");
   }
@@ -339,8 +419,27 @@ export function ChatLayout() {
     }
     window.localStorage.setItem(THREAD_STORAGE_KEY, nextThreadId);
     setThreadId(nextThreadId);
+    setCapabilities(loadCapabilities(nextThreadId));
     setDraft("");
     setSubmitError("");
+  }
+
+  async function respondToApproval(type: "approve" | "reject"): Promise<void> {
+    if (!activeInterrupt) {
+      return;
+    }
+    const target = activeInterrupt.id
+      ? { interruptId: activeInterrupt.id, namespace: activeInterrupt.namespace }
+      : undefined;
+    try {
+      await (stream.respond as (response: unknown, target?: unknown) => Promise<void>)(
+        { type },
+        target,
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "提交确认失败";
+      setSubmitError(message);
+    }
   }
 
   return (
@@ -361,6 +460,34 @@ export function ChatLayout() {
           <div className="thread-summary">
             <div>Thread</div>
             <span>{shortThreadId(activeThreadId)}</span>
+          </div>
+
+          <div className="sider-section-title">会话能力</div>
+          <div className="capability-toggle-group" data-testid="thread-capability-controls">
+            <button
+              type="button"
+              className={`capability-toggle ${capabilities.dlubal_knowledge_enabled ? "is-enabled" : ""}`}
+              onClick={() => updateCapability("dlubal_knowledge_enabled")}
+              aria-label="Dlubal 知识库"
+              aria-pressed={capabilities.dlubal_knowledge_enabled}
+              title="Dlubal 知识库"
+            >
+              <BookOpen size={15} />
+              <span>Dlubal 知识库</span>
+              <strong>{capabilities.dlubal_knowledge_enabled ? "已启用" : "未启用"}</strong>
+            </button>
+            <button
+              type="button"
+              className={`capability-toggle ${capabilities.rfem_mcp_enabled ? "is-enabled" : ""}`}
+              onClick={() => updateCapability("rfem_mcp_enabled")}
+              aria-label="连接 RFEM"
+              aria-pressed={capabilities.rfem_mcp_enabled}
+              title="连接 RFEM"
+            >
+              <Cable size={15} />
+              <span>连接 RFEM</span>
+              <strong>{capabilities.rfem_mcp_enabled ? "已连接" : "未连接"}</strong>
+            </button>
           </div>
 
           <div className="sider-section-heading">
@@ -459,6 +586,10 @@ export function ChatLayout() {
                 <span>{stream.isLoading ? "streaming" : "ready"}</span>
               </div>
             </div>
+            <div className="event-streaming-note">
+              <span>Event streaming</span>
+              <strong>{interrupts.length > 0 ? "等待确认" : "typed projections"}</strong>
+            </div>
 
             <section className="assistant-run-card" data-testid="assistant-run-card">
               <div className="assistant-run-card-icon">
@@ -488,6 +619,34 @@ export function ChatLayout() {
               <div className="chat-runtime-error">{String(stream.error)}</div>
             ) : null}
             {submitError ? <div className="chat-runtime-error">{submitError}</div> : null}
+
+            {activeInterrupt ? (
+              <section className="approval-card" data-testid="rfem-approval-card">
+                <div className="approval-card-icon">
+                  <ShieldAlert size={16} />
+                </div>
+                <div className="approval-card-body">
+                  <h3>RFEM 高风险确认</h3>
+                  <p>{activeInterrupt.value?.message ?? "工具调用需要确认后继续。"}</p>
+                  <div className="approval-card-meta">
+                    {activeInterrupt.value?.tool_name ?? "rfem_tool"} ·{" "}
+                    {activeInterrupt.value?.risk_level ?? "high"}
+                  </div>
+                  <details>
+                    <summary>参数</summary>
+                    <pre>{formatToolValue(activeInterrupt.value?.args)}</pre>
+                  </details>
+                  <div className="approval-actions">
+                    <button type="button" onClick={() => void respondToApproval("approve")}>
+                      批准
+                    </button>
+                    <button type="button" onClick={() => void respondToApproval("reject")}>
+                      拒绝
+                    </button>
+                  </div>
+                </div>
+              </section>
+            ) : null}
 
             <section className="run-timeline" data-testid="run-timeline">
               {toolCalls.length > 0 ? (

@@ -14,6 +14,7 @@ from app.agent.nodes import build_call_model_node
 from app.agent.persistence import open_sqlite_checkpointer, open_sqlite_store
 from app.agent.routing import route_after_model
 from app.agent.state import AgentState
+from app.knowledge.tools import build_dlubal_knowledge_tool
 from app.runtime.config import SETTINGS, AppSettings
 
 
@@ -47,6 +48,7 @@ async def make_graph(runtime: ServerRuntime) -> AsyncIterator[Any]:
         async with open_sqlite_store(SETTINGS) as store:
             if runtime.execution_runtime:
                 tools = await load_mcp_tools(SETTINGS)
+                tools.append(build_dlubal_knowledge_tool(SETTINGS))
                 yield _build_graph(tools, checkpointer, store, SETTINGS)
                 return
 

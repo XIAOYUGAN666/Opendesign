@@ -7,3 +7,7 @@ from typing_extensions import Annotated, TypedDict
 
 class AgentState(TypedDict):
     messages: Annotated[list[AnyMessage], add_messages]
+    dlubal_knowledge_enabled: bool
+    rfem_mcp_enabled: bool
+    last_knowledge_results: list[dict]
+    pending_tool_approval: dict

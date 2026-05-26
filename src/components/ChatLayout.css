@@ -147,6 +147,58 @@ button.thread-summary:hover {
   color: #b42318;
 }
 
+.capability-toggle-group {
+  display: grid;
+  gap: 7px;
+  margin: 0 0 8px;
+}
+
+.capability-toggle {
+  width: 100%;
+  min-height: 38px;
+  border: 1px solid #eaecf0;
+  border-radius: 8px;
+  background: #fff;
+  color: #344054;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  padding: 8px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.capability-toggle:hover {
+  border-color: #98a2b3;
+  background: #f9fafb;
+}
+
+.capability-toggle span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 650;
+  text-align: left;
+}
+
+.capability-toggle strong {
+  color: #667085;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.capability-toggle.is-enabled {
+  border-color: #abefc6;
+  background: #ecfdf3;
+  color: #067647;
+}
+
+.capability-toggle.is-enabled strong {
+  color: #067647;
+}
+
 .chat-main-content {
   display: flex;
   min-width: 0;
@@ -515,6 +567,116 @@ button.thread-summary:hover {
   color: #067647;
   border-color: #abefc6;
   background: #ecfdf3;
+}
+
+.event-streaming-note {
+  margin: -2px 0 12px;
+  border: 1px solid #e4e7ec;
+  border-radius: 8px;
+  background: #fff;
+  padding: 8px 10px;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: #475467;
+  font-size: 12px;
+}
+
+.event-streaming-note span {
+  font-weight: 650;
+  color: #111827;
+}
+
+.event-streaming-note strong {
+  font-weight: 600;
+  color: #667085;
+}
+
+.approval-card {
+  margin-top: 12px;
+  border: 1px solid #fedf89;
+  border-radius: 8px;
+  background: #fffbeb;
+  color: #713f12;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  gap: 10px;
+  padding: 12px;
+}
+
+.approval-card-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  background: #fef3c7;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.approval-card h3 {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.approval-card p,
+.approval-card-meta {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.approval-card-meta {
+  margin-top: 5px;
+  color: #92400e;
+  font-weight: 650;
+}
+
+.approval-card details {
+  margin-top: 8px;
+}
+
+.approval-card summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.approval-card pre {
+  max-height: 150px;
+  margin: 6px 0 0;
+  overflow: auto;
+  border: 1px solid #fedf89;
+  border-radius: 7px;
+  background: #fff;
+  padding: 8px;
+  color: #101828;
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-size: 11px;
+}
+
+.approval-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.approval-actions button {
+  height: 30px;
+  border: 1px solid #d97706;
+  border-radius: 7px;
+  background: #fff;
+  color: #92400e;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.approval-actions button:hover {
+  background: #fef3c7;
 }
 
 .run-timeline {

@@ -26,6 +26,11 @@ class AppSettings:
     default_model: str
     checkpoint_db_path: Path
     memory_store_db_path: Path
+    admin_db_path: Path
+    dlubal_knowledge_root: Path
+    dlubal_vectorstore_path: Path
+    embedding_model: str
+    rfem_mcp_url: str
     mcp_servers: dict[str, dict[str, Any]]
     model_policy: dict[str, Any]
     model_retry_policy: dict[str, Any]
@@ -219,10 +224,36 @@ def load_settings() -> AppSettings:
             str(repo_dir / ".langgraph_api" / "opendesign-memory.sqlite"),
         )
     )
+    admin_db_path = Path(
+        os.getenv(
+            "OPENDESIGN_ADMIN_DB",
+            str(repo_dir / ".langgraph_api" / "opendesign-admin.sqlite"),
+        )
+    )
+    dlubal_knowledge_root = Path(
+        os.getenv("DLUBAL_KNOWLEDGE_ROOT", r"D:\AI\Dlubal\知识库合集")
+    )
+    dlubal_vectorstore_path = Path(
+        os.getenv(
+            "DLUBAL_VECTORSTORE_PATH",
+            str(repo_dir / ".langgraph_api" / "knowledge" / "dlubal"),
+        )
+    )
+    embedding_model = os.getenv("DLUBAL_EMBEDDING_MODEL", "text-embedding-3-large").strip()
+    rfem_mcp_url = os.getenv("RFEM_MCP_URL", "http://127.0.0.1:8000/mcp").strip()
 
     model_auto_fallback = _load_bool_env("MODEL_AUTO_FALLBACK", False)
 
     mcp_servers = _normalize_mcp_servers(_load_mcp_servers_from_file())
+    if "rfem" not in mcp_servers:
+        mcp_servers["rfem"] = {
+            "transport": "http",
+            "url": rfem_mcp_url,
+            "enabled": False,
+            "retries": 2,
+            "timeout_seconds": 20.0,
+            "backoff_seconds": 0.2,
+        }
     raw_model_policy = _load_json_env("MODEL_POLICY_JSON")
     model_policy = _normalize_model_policy(raw_model_policy, default_model)
     model_retry_policy = _load_model_retry_policy()
@@ -231,6 +262,11 @@ def load_settings() -> AppSettings:
         default_model=default_model,
         checkpoint_db_path=checkpoint_db_path,
         memory_store_db_path=memory_store_db_path,
+        admin_db_path=admin_db_path,
+        dlubal_knowledge_root=dlubal_knowledge_root,
+        dlubal_vectorstore_path=dlubal_vectorstore_path,
+        embedding_model=embedding_model,
+        rfem_mcp_url=rfem_mcp_url,
         mcp_servers=mcp_servers,
         model_policy=model_policy,
         model_retry_policy=model_retry_policy,
