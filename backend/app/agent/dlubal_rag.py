@@ -35,11 +35,22 @@ _STRUCTURAL_TERMS = (
     "分析",
     "设计",
     "规范",
+    "材料",
+    "网格",
+    "模型",
+    "导入",
+    "截面库",
+    "结果",
     "result combination",
     "load combination",
     "member",
     "surface",
     "section",
+    "material",
+    "mesh",
+    "model",
+    "import",
+    "results",
     "steel",
     "concrete",
     "buckling",
@@ -102,11 +113,33 @@ def request_dlubal_retrieval(state: dict[str, Any]) -> dict[str, Any]:
 
 
 def _latest_dlubal_tool_message(messages: Sequence[Any]) -> Any | None:
+    latest_dlubal_tool_call_id: str | None = None
+    for message in reversed(messages):
+        if not isinstance(message, AIMessage):
+            continue
+        for tool_call in reversed(getattr(message, "tool_calls", []) or []):
+            if not isinstance(tool_call, dict):
+                continue
+            if tool_call.get("name") == DLUBAL_TOOL_NAME:
+                tool_call_id = tool_call.get("id")
+                if tool_call_id:
+                    latest_dlubal_tool_call_id = str(tool_call_id)
+                    break
+        if latest_dlubal_tool_call_id:
+            break
+
+    if latest_dlubal_tool_call_id:
+        for message in reversed(messages):
+            if (
+                isinstance(message, ToolMessage)
+                and getattr(message, "tool_call_id", None) == latest_dlubal_tool_call_id
+            ):
+                return message
+
     for message in reversed(messages):
         if not isinstance(message, ToolMessage):
             continue
-        name = getattr(message, "name", None)
-        if name in {None, DLUBAL_TOOL_NAME}:
+        if getattr(message, "name", None) == DLUBAL_TOOL_NAME:
             return message
     return None
 
@@ -196,7 +229,7 @@ def route_after_dlubal_grade(
     if state.get("dlubal_rag_status") == "relevant":
         return "dlubal_answer"
     if (
-        state.get("dlubal_rag_status") == "irrelevant"
+        state.get("dlubal_rag_status") in {"irrelevant", "no_hits"}
         and int(state.get("dlubal_rag_attempts") or 0) < DLUBAL_RETRY_LIMIT
     ):
         return "dlubal_rewrite_query"
