@@ -158,6 +158,39 @@ def test_graph_stops_after_retry_limit_with_no_answer(monkeypatch):
     assert "不会编造" in result["messages"][-1].content
 
 
+def test_graph_keeps_dlubal_tool_out_of_normal_agent_path(monkeypatch):
+    captured_tool_names: list[list[str]] = []
+
+    class FakeRunnable:
+        async def ainvoke(self, messages):
+            return AIMessage(content="normal agent response")
+
+    def fake_bind_tools(model, tools):
+        captured_tool_names.append([tool.name for tool in tools])
+        return FakeRunnable()
+
+    monkeypatch.setattr("app.agent.nodes.bind_tools", fake_bind_tools)
+    tool, calls = _fake_dlubal_tool([_ready_payload()])
+    graph = _build_graph([tool])
+
+    result = asyncio.run(
+        graph.ainvoke(
+            {
+                "messages": [HumanMessage(content="React 里怎么写一个 greeting component？")],
+                "dlubal_knowledge_enabled": True,
+            }
+        )
+    )
+
+    assert result["messages"][-1].content == "normal agent response"
+    assert calls == []
+    assert captured_tool_names
+    assert all(
+        "search_dlubal_knowledge" not in tool_names
+        for tool_names in captured_tool_names
+    )
+
+
 def test_dlubal_intent_requires_enabled_state():
     state = {
         "messages": [HumanMessage(content="RFEM 6 里怎么设置荷载组合？")],

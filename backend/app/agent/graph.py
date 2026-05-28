@@ -39,13 +39,14 @@ def _build_graph(
     settings = settings or SETTINGS
     all_tools = list(tools or [])
     dlubal_tool = find_dlubal_tool(all_tools)
-    call_model = build_call_model_node(all_tools, settings)
+    normal_tools = [tool for tool in all_tools if tool is not dlubal_tool]
+    call_model = build_call_model_node(normal_tools, settings)
 
     builder = StateGraph(AgentState)
     builder.add_node("agent", call_model)
 
-    if all_tools:
-        builder.add_node("tools", ToolNode(all_tools))
+    if normal_tools:
+        builder.add_node("tools", ToolNode(normal_tools))
         builder.add_conditional_edges("agent", route_after_model, {"tools": "tools", END: END})
         builder.add_edge("tools", "agent")
     else:
