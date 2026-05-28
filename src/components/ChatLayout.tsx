@@ -317,7 +317,7 @@ function ToolCallItem({ toolCall }: { toolCall: ToolCallView }) {
         <span>{toolCall.call?.id ?? toolCall.id}</span>
       </div>
       {dlubalSummary ? (
-        <div className="dlubal-tool-summary">
+        <div className="dlubal-tool-summary" data-testid="dlubal-tool-summary">
           {dlubalSummary.query ? (
             <div>
               <span>Query</span>

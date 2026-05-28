@@ -86,13 +86,20 @@ const readyKnowledgeStatus = {
   error: null,
 };
 
-function mockAdminFetch(knowledgeStatus: Record<string, unknown> = readyKnowledgeStatus) {
+function mockAdminFetch(
+  knowledgeStatus: Record<string, unknown> | Record<string, unknown>[] = readyKnowledgeStatus,
+) {
+  const knowledgeStatusQueue = Array.isArray(knowledgeStatus) ? [...knowledgeStatus] : [knowledgeStatus];
+  let knowledgeStatusIndex = 0;
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const method = init?.method ?? "GET";
 
     if (url.endsWith("/api/admin/knowledge/status") && method === "GET") {
-      return jsonResponse(knowledgeStatus);
+      const nextStatus =
+        knowledgeStatusQueue[Math.min(knowledgeStatusIndex, knowledgeStatusQueue.length - 1)];
+      knowledgeStatusIndex += 1;
+      return jsonResponse(nextStatus);
     }
 
     if (url.endsWith("/api/threads/thread-a/capabilities") && method === "PUT") {
@@ -293,8 +300,9 @@ describe("Dlubal and RFEM UI", () => {
     render(<ChatLayout />);
 
     const inspector = await screen.findByLabelText("Run inspector");
+    const summary = within(inspector).getByTestId("dlubal-tool-summary");
     expect(within(inspector).getByText("RFEM 6 荷载组合")).toBeInTheDocument();
-    expect(within(inspector).getAllByText("ready").length).toBeGreaterThan(0);
+    expect(within(summary).getByText("ready")).toBeInTheDocument();
     expect(within(inspector).getByText("RFEM6用户手册.pdf p.12")).toBeInTheDocument();
   });
 
@@ -584,6 +592,58 @@ describe("Dlubal and RFEM UI", () => {
     expect(screen.getByText("ready / 12 chunks")).toBeInTheDocument();
   });
 
+  it("keeps sources and jobs visible when global knowledge status fails", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+
+      if (url.endsWith("/api/admin/knowledge/status") && method === "GET") {
+        throw new Error("status unavailable");
+      }
+
+      if (url.endsWith("/api/admin/knowledge/sources")) {
+        return jsonResponse({
+          items: [
+            {
+              id: "pdf-1",
+              type: "pdf",
+              title: "RFEM6用户手册",
+              category: "软件使用手册",
+              path_or_url: "D:\\AI\\Dlubal\\知识库合集\\RFEM6用户手册.pdf",
+              enabled: true,
+              status: "discovered",
+            },
+          ],
+        });
+      }
+
+      if (url.endsWith("/api/admin/knowledge/index-jobs")) {
+        return jsonResponse({
+          items: [
+            {
+              id: "rebuild-0",
+              mode: "rebuild",
+              status: "completed",
+              progress: 1,
+              started_at: "2026-05-26T12:00:00Z",
+              finished_at: "2026-05-26T12:03:00Z",
+            },
+          ],
+        });
+      }
+
+      throw new Error(`Unexpected request: ${method} ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<KnowledgeAdminPage />);
+
+    expect(await screen.findByText("RFEM6用户手册")).toBeInTheDocument();
+    expect(screen.getByText("rebuild-0")).toBeInTheDocument();
+    expect(screen.getByText("未知")).toBeInTheDocument();
+    expect(screen.getByText("索引状态暂时不可用")).toBeInTheDocument();
+  });
+
   it("loads only RFEM MCP, policies, and audit areas on the MCP page", async () => {
     render(<McpAdminPage />);
 
@@ -601,7 +661,11 @@ describe("Dlubal and RFEM UI", () => {
   });
 
   it("triggers source scan and index rebuild actions", async () => {
-    const fetchMock = mockAdminFetch();
+    const fetchMock = mockAdminFetch([
+      readyKnowledgeStatus,
+      readyKnowledgeStatus,
+      { ...readyKnowledgeStatus, status: "indexing", latest_job: { id: "rebuild-1", status: "queued", progress: 0 } },
+    ]);
     render(<KnowledgeAdminPage />);
 
     fireEvent.click(await screen.findByRole("button", { name: "扫描来源" }));
@@ -621,6 +685,7 @@ describe("Dlubal and RFEM UI", () => {
       );
     });
     expect(await screen.findByText("rebuild-1")).toBeInTheDocument();
+    expect(screen.getByText("indexing / 12 chunks")).toBeInTheDocument();
   });
 
   it("imports admin-provided knowledge sources", async () => {

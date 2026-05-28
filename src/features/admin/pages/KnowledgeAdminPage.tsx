@@ -94,21 +94,49 @@ export default function KnowledgeAdminPage() {
   const [isImportingSources, setIsImportingSources] = useState(false);
   const [isRebuilding, setIsRebuilding] = useState(false);
   const [error, setError] = useState("");
+  const [statusWarning, setStatusWarning] = useState("");
   const [actionMessage, setActionMessage] = useState("");
   const [scanRoot, setScanRoot] = useState("");
   const [sourceInput, setSourceInput] = useState("");
   const [sourceCategory, setSourceCategory] = useState("用户提供");
 
+  async function refreshKnowledgeStatus(): Promise<void> {
+    try {
+      const status = await fetchKnowledgeStatus();
+      setState((current) => ({ ...current, status }));
+      setStatusWarning("");
+    } catch {
+      setState((current) => ({ ...current, status: null }));
+      setStatusWarning("索引状态暂时不可用");
+    }
+  }
+
   async function loadKnowledgeData(): Promise<void> {
     setIsLoading(true);
     setError("");
+    setStatusWarning("");
     try {
-      const [sources, indexJobs, status] = await Promise.all([
+      const [sourcesResult, indexJobsResult, statusResult] = await Promise.allSettled([
         fetchKnowledgeSources(),
         fetchIndexJobs(),
         fetchKnowledgeStatus(),
       ]);
-      setState({ sources, indexJobs, status });
+
+      setState({
+        sources: sourcesResult.status === "fulfilled" ? sourcesResult.value : [],
+        indexJobs: indexJobsResult.status === "fulfilled" ? indexJobsResult.value : [],
+        status: statusResult.status === "fulfilled" ? statusResult.value : null,
+      });
+
+      if (statusResult.status === "rejected") {
+        setStatusWarning("索引状态暂时不可用");
+      }
+
+      if (sourcesResult.status === "rejected" || indexJobsResult.status === "rejected") {
+        const failure = sourcesResult.status === "rejected" ? sourcesResult.reason : indexJobsResult.reason;
+        const message = failure instanceof Error ? failure.message : "知识库数据加载失败";
+        setError(message);
+      }
     } catch (loadError) {
       const message = loadError instanceof Error ? loadError.message : "知识库数据加载失败";
       setError(message);
@@ -137,6 +165,7 @@ export default function KnowledgeAdminPage() {
       setState((current) => ({ ...current, sources: result.items }));
       setScanRoot(result.root);
       setActionMessage(`扫描完成：${result.summary.pdf} PDF / ${result.summary.url} URL`);
+      await refreshKnowledgeStatus();
     } catch (scanError) {
       const message = scanError instanceof Error ? scanError.message : "扫描来源失败";
       setError(message);
@@ -163,6 +192,7 @@ export default function KnowledgeAdminPage() {
       setState((current) => ({ ...current, sources: mergeSources(current.sources, result.items) }));
       setSourceInput("");
       setActionMessage(`已添加：${result.summary.pdf} PDF / ${result.summary.url} URL`);
+      await refreshKnowledgeStatus();
     } catch (importError) {
       const message = importError instanceof Error ? importError.message : "添加来源失败";
       setError(message);
@@ -177,8 +207,19 @@ export default function KnowledgeAdminPage() {
     setActionMessage("");
     try {
       const job = await rebuildKnowledgeIndex();
-      setState((current) => ({ ...current, indexJobs: [job, ...current.indexJobs] }));
+      setState((current) => ({
+        ...current,
+        indexJobs: [job, ...current.indexJobs],
+        status: current.status
+          ? {
+              ...current.status,
+              status: "indexing",
+              latest_job: job,
+            }
+          : current.status,
+      }));
       setActionMessage(`索引任务已提交：${job.id}`);
+      await refreshKnowledgeStatus();
     } catch (rebuildError) {
       const message = rebuildError instanceof Error ? rebuildError.message : "重建索引失败";
       setError(message);
@@ -203,6 +244,7 @@ export default function KnowledgeAdminPage() {
       </header>
 
       {error ? <div className="admin-error">{error}</div> : null}
+      {statusWarning ? <div className="admin-error">{statusWarning}</div> : null}
       {actionMessage ? <div className="admin-success">{actionMessage}</div> : null}
 
       <div className="admin-summary-grid">
