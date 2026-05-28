@@ -461,6 +461,28 @@ def test_admin_api_imports_user_provided_knowledge_sources(tmp_path: Path):
     assert "https://docs.dlubal.com/project-note" in stored_paths
 
 
+def test_thread_capabilities_are_persisted():
+    client = TestClient(app)
+    path = "/api/threads/thread-capability-test/capabilities"
+
+    put_response = client.put(
+        path,
+        json={
+            "web_search_enabled": True,
+            "dlubal_knowledge_enabled": True,
+            "rfem_mcp_enabled": False,
+        },
+    )
+    get_response = client.get(path)
+
+    assert put_response.status_code == 200
+    assert get_response.status_code == 200
+    body = get_response.json()
+    assert body["web_search_enabled"] is True
+    assert body["dlubal_knowledge_enabled"] is True
+    assert body["rfem_mcp_enabled"] is False
+
+
 def test_admin_api_exposes_rfem_connection_test_and_audit_logs(monkeypatch):
     monkeypatch.setenv("RFEM_MCP_URL", "http://127.0.0.1:1/mcp")
     client = TestClient(app)
