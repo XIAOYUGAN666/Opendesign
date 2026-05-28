@@ -298,6 +298,35 @@ describe("Dlubal and RFEM UI", () => {
     expect(within(inspector).getByText("RFEM6用户手册.pdf p.12")).toBeInTheDocument();
   });
 
+  it("formats Dlubal knowledge tool errors in the Run Inspector", async () => {
+    streamMocks.stream.toolCalls = [
+      {
+        id: "tool-call-dlubal-error-1",
+        call: {
+          id: "tool-call-dlubal-error-1",
+          name: "search_dlubal_knowledge",
+          args: { query: "RFEM 不存在概念", k: 5 },
+        },
+        result: {
+          content: JSON.stringify({
+            status: "no_hits",
+            query: "RFEM 不存在概念",
+            hits: [],
+            error: "Dlubal 知识库没有检索到相关片段。",
+          }),
+        },
+        state: "completed",
+      },
+    ];
+
+    render(<ChatLayout />);
+
+    const inspector = await screen.findByLabelText("Run inspector");
+    expect(within(inspector).getByText("RFEM 不存在概念")).toBeInTheDocument();
+    expect(within(inspector).getByText("no_hits")).toBeInTheDocument();
+    expect(within(inspector).getByText("Dlubal 知识库没有检索到相关片段。")).toBeInTheDocument();
+  });
+
   it("submits the input-area web search switch with the message", async () => {
     render(<ChatLayout />);
 
