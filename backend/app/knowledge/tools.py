@@ -18,6 +18,7 @@ NO_INDEX_ERROR = "未找到可用的 Dlubal 知识索引，请先构建 Chroma �
 ADMIN_NOT_READY_ERROR = (
     "Dlubal 知识索引未就绪，当前管理状态：{status}。请先完成索引构建。"
 )
+MAX_VECTOR_DISTANCE = 1.0
 
 
 def _payload(
@@ -81,6 +82,15 @@ def _hit_from_doc(doc: Any, *, rank: int, score: Any = None) -> dict[str, Any]:
         "chunk_id": str(chunk_id),
         "content": str(doc.page_content or "").strip(),
     }
+
+
+def _is_score_within_threshold(score: Any) -> bool:
+    if score is None:
+        return True
+    try:
+        return float(score) <= MAX_VECTOR_DISTANCE
+    except (TypeError, ValueError):
+        return True
 
 
 def _is_missing_index_error(exc: Exception) -> bool:
@@ -157,6 +167,8 @@ def build_dlubal_knowledge_tool(settings: AppSettings):
             results = _search_chroma(query, k)
             hits: list[dict[str, Any]] = []
             for doc, score in results:
+                if not _is_score_within_threshold(score):
+                    continue
                 content = str(doc.page_content or "").strip()
                 if not content:
                     continue
@@ -174,7 +186,7 @@ def build_dlubal_knowledge_tool(settings: AppSettings):
             return _payload(
                 status="no_hits",
                 query=query,
-                error="未找到可引用的 Dlubal 知识片段。",
+                error="未找到相关性足够的 Dlubal 知识片段，或现有片段相关性不足。",
             )
 
         return _payload(status="ready", query=query, hits=hits)

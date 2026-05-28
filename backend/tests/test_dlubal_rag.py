@@ -279,6 +279,18 @@ def test_product_workflow_questions_route_to_dlubal_rag():
         assert route_dlubal_entry(state) == "dlubal_generate_query"
 
 
+def test_product_questions_without_structural_terms_route_to_dlubal_rag():
+    for question in [
+        "RFEM 6 怎么设置单位？",
+        "RSTAB 9 许可证怎么激活？",
+    ]:
+        messages = [HumanMessage(content=question)]
+        state = {"messages": messages, "dlubal_knowledge_enabled": True}
+
+        assert is_dlubal_intent(messages) is True
+        assert route_dlubal_entry(state) == "dlubal_generate_query"
+
+
 def test_generic_structural_question_without_product_uses_normal_agent():
     messages = [HumanMessage(content="帮我解释有限元思想")]
     state = {"messages": messages, "dlubal_knowledge_enabled": True}
@@ -328,6 +340,28 @@ def test_grade_payload_classifies_ready_and_no_hits():
     assert ready["dlubal_rag_results"] == ready_payload["hits"]
     assert no_hits["dlubal_rag_status"] == "no_hits"
     assert no_hits["dlubal_rag_results"] == []
+
+
+def test_grade_payload_classifies_ready_high_distance_hits_as_irrelevant():
+    payload = {
+        "status": "ready",
+        "query": "RFEM 6 单位",
+        "hits": [
+            {
+                "content": "这段内容有引用但距离太远，不能作为可靠依据。",
+                "citation": "RFEM6用户手册.pdf p.12",
+                "score": 9.0,
+            }
+        ],
+        "error": None,
+    }
+
+    graded = grade_dlubal_tool_payload(
+        ToolMessage(content=json.dumps(payload), tool_call_id="call-1")
+    )
+
+    assert graded["dlubal_rag_status"] == "irrelevant"
+    assert graded["dlubal_rag_results"] == []
 
 
 def test_grade_results_uses_matching_dlubal_tool_call_id():

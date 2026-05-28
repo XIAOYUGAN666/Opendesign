@@ -291,3 +291,47 @@ def test_dlubal_tool_returns_cited_hits(monkeypatch, tmp_path: Path):
     _assert_answer_policy_requires_citations_and_refusal(payload)
     assert calls[0] == {"embedding_model": "text-embedding-3-small"}
     assert calls[1]["create_collection_if_not_exists"] is False
+
+
+def test_dlubal_tool_filters_high_distance_scored_hits(monkeypatch, tmp_path: Path):
+    vectorstore_path = tmp_path / "vectorstore"
+    vectorstore_path.mkdir()
+    (vectorstore_path / "chroma.sqlite3").write_text("", encoding="utf-8")
+
+    class FakeEmbeddings:
+        def __init__(self, model: str):
+            pass
+
+    class FakeChroma:
+        def __init__(self, **kwargs):
+            pass
+
+        def similarity_search_with_score(self, query: str, k: int):
+            return [
+                (
+                    Document(
+                        page_content="许可证主题，但向量距离过大，不应作为回答依据。",
+                        metadata={
+                            "source_id": "pdf-1",
+                            "citation": "RSTAB9用户手册.pdf",
+                            "page": 3,
+                        },
+                    ),
+                    9.0,
+                )
+            ]
+
+    monkeypatch.setitem(
+        sys.modules, "langchain_openai", SimpleNamespace(OpenAIEmbeddings=FakeEmbeddings)
+    )
+    monkeypatch.setitem(sys.modules, "langchain_chroma", SimpleNamespace(Chroma=FakeChroma))
+    settings = _settings(tmp_path)
+    settings.dlubal_vectorstore_path = vectorstore_path
+    _seed_ready_admin_store(settings.admin_db_path)
+    tool = build_dlubal_knowledge_tool(settings)
+
+    payload = json.loads(tool.invoke({"query": "RSTAB 9 许可证怎么激活？", "k": 3}))
+
+    assert payload["status"] == "no_hits"
+    assert payload["hits"] == []
+    assert "相关性不足" in payload["error"]

@@ -8,6 +8,7 @@ from langchain_core.messages import AIMessage, AnyMessage, SystemMessage, ToolMe
 
 from app.agent.messages import latest_user_text, message_text
 from app.agent.modeling import ainvoke_with_retry, build_model
+from app.knowledge.tools import MAX_VECTOR_DISTANCE
 from app.runtime.config import AppSettings
 
 DLUBAL_RETRY_LIMIT = 2
@@ -68,8 +69,10 @@ def is_dlubal_intent(messages: list[Any]) -> bool:
         return False
 
     has_dlubal_term = any(term in text for term in _DLUBAL_TERMS)
-    has_structural_term = any(term in text for term in _STRUCTURAL_TERMS)
-    return has_dlubal_term and has_structural_term
+    if has_dlubal_term:
+        return True
+
+    return False
 
 
 def route_dlubal_entry(
@@ -155,7 +158,17 @@ def _usable_hits(payload: dict[str, Any]) -> list[dict[str, Any]]:
         if isinstance(hit, dict)
         and str(hit.get("content") or "").strip()
         and str(hit.get("citation") or "").strip()
+        and _hit_score_is_usable(hit.get("score"))
     ]
+
+
+def _hit_score_is_usable(score: Any) -> bool:
+    if score is None:
+        return True
+    try:
+        return float(score) <= MAX_VECTOR_DISTANCE
+    except (TypeError, ValueError):
+        return True
 
 
 def grade_dlubal_tool_payload(tool_message: Any) -> dict[str, Any]:
