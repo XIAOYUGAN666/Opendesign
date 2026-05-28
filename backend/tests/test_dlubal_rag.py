@@ -1,0 +1,96 @@
+from __future__ import annotations
+
+import json
+
+from langchain_core.messages import HumanMessage, ToolMessage
+
+from app.agent.dlubal_rag import (
+    build_dlubal_query,
+    grade_dlubal_tool_payload,
+    is_dlubal_intent,
+    route_after_dlubal_grade,
+    route_dlubal_entry,
+)
+
+
+def test_dlubal_intent_requires_enabled_state():
+    state = {
+        "messages": [HumanMessage(content="RFEM 6 里怎么设置荷载组合？")],
+        "dlubal_knowledge_enabled": False,
+    }
+
+    assert route_dlubal_entry(state) == "agent"
+
+
+def test_dlubal_intent_routes_enabled_domain_question_to_rag():
+    messages = [HumanMessage(content="RSTAB 9 钢结构稳定分析怎么做？")]
+    state = {"messages": messages, "dlubal_knowledge_enabled": True}
+
+    assert is_dlubal_intent(messages) is True
+    assert route_dlubal_entry(state) == "dlubal_generate_query"
+
+
+def test_non_dlubal_question_uses_normal_agent_even_when_enabled():
+    messages = [HumanMessage(content="React 里怎么写一个 greeting component？")]
+    state = {"messages": messages, "dlubal_knowledge_enabled": True}
+
+    assert is_dlubal_intent(messages) is False
+    assert route_dlubal_entry(state) == "agent"
+
+
+def test_build_dlubal_query_uses_latest_question():
+    state = {
+        "messages": [
+            HumanMessage(content="RFEM 里材料怎么设置？"),
+            HumanMessage(content="RSTAB 9 结果组合怎么查看？  "),
+        ]
+    }
+
+    assert build_dlubal_query(state) == "RSTAB 9 结果组合怎么查看？"
+
+
+def test_grade_payload_classifies_ready_and_no_hits():
+    ready_payload = {
+        "status": "ready",
+        "query": "RFEM 6 荷载组合",
+        "hits": [
+            {
+                "content": "荷载组合用于组合荷载工况。",
+                "citation": "RFEM6用户手册.pdf p.12",
+            }
+        ],
+        "error": None,
+    }
+    no_hits_payload = {
+        "status": "no_hits",
+        "query": "RFEM 6 荷载组合",
+        "hits": [],
+        "error": None,
+    }
+
+    ready = grade_dlubal_tool_payload(
+        ToolMessage(content=json.dumps(ready_payload), tool_call_id="call-1")
+    )
+    no_hits = grade_dlubal_tool_payload(
+        ToolMessage(content=json.dumps(no_hits_payload), tool_call_id="call-2")
+    )
+
+    assert ready["dlubal_rag_status"] == "relevant"
+    assert ready["dlubal_rag_results"] == ready_payload["hits"]
+    assert no_hits["dlubal_rag_status"] == "no_hits"
+    assert no_hits["dlubal_rag_results"] == []
+
+
+def test_route_after_grade_retries_once_then_stops():
+    assert (
+        route_after_dlubal_grade(
+            {"dlubal_rag_status": "irrelevant", "dlubal_rag_attempts": 1}
+        )
+        == "dlubal_rewrite_query"
+    )
+    assert (
+        route_after_dlubal_grade(
+            {"dlubal_rag_status": "irrelevant", "dlubal_rag_attempts": 2}
+        )
+        == "dlubal_no_answer"
+    )
