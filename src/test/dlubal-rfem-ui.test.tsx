@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ChatLayout } from "../components/ChatLayout";
@@ -451,6 +451,116 @@ describe("Dlubal and RFEM UI", () => {
           web_search_enabled: false,
           dlubal_knowledge_enabled: true,
           rfem_mcp_enabled: false,
+        }),
+        expect.any(Object),
+      );
+    });
+  });
+
+  it("does not let a stale backend capability restore overwrite user toggles made while it is pending", async () => {
+    const capabilitiesRequest = deferred<Response>();
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+
+      if (url.endsWith("/api/admin/knowledge/status") && method === "GET") {
+        return Promise.resolve(jsonResponse(readyKnowledgeStatus));
+      }
+
+      if (url.endsWith("/api/threads/thread-a/capabilities") && method === "GET") {
+        return capabilitiesRequest.promise;
+      }
+
+      if (url.endsWith("/api/threads/thread-a/capabilities") && method === "PUT") {
+        return Promise.resolve(jsonResponse({
+          thread_id: "thread-a",
+          ...JSON.parse(String(init?.body ?? "{}")),
+        }));
+      }
+
+      throw new Error(`Unexpected request: ${method} ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<ChatLayout />);
+
+    const webSearchToggle = await screen.findByRole("button", { name: "联网搜索" });
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "http://127.0.0.1:2024/api/threads/thread-a/capabilities",
+        expect.objectContaining({ method: "GET" }),
+      );
+    });
+
+    fireEvent.click(webSearchToggle);
+    expect(webSearchToggle).toHaveAttribute("aria-pressed", "true");
+
+    await act(async () => {
+      capabilitiesRequest.resolve(jsonResponse({
+        thread_id: "thread-a",
+        web_search_enabled: false,
+        dlubal_knowledge_enabled: false,
+        rfem_mcp_enabled: false,
+      }));
+      await capabilitiesRequest.promise;
+    });
+
+    expect(webSearchToggle).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.change(screen.getByTestId("conversation-input"), {
+      target: { value: "联网搜索不要被旧快照关掉" },
+    });
+    fireEvent.click(screen.getByTestId("conversation-send"));
+
+    await waitFor(() => {
+      expect(submitMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          messages: [{ type: "human", content: "联网搜索不要被旧快照关掉" }],
+          web_search_enabled: true,
+          dlubal_knowledge_enabled: false,
+          rfem_mcp_enabled: false,
+        }),
+        expect.any(Object),
+      );
+    });
+  });
+
+  it("keeps restored Dlubal capability disabled when the knowledge index is unavailable", async () => {
+    mockAdminFetch(
+      {
+        status: "no_index",
+        enabled_source_count: 1,
+        indexed_source_count: 0,
+        chunk_count: 0,
+        last_indexed_at: null,
+        latest_job: null,
+        error: "需要重建索引",
+      },
+      {
+        web_search_enabled: false,
+        dlubal_knowledge_enabled: true,
+        rfem_mcp_enabled: false,
+      },
+    );
+
+    render(<ChatLayout />);
+
+    const dlubalToggle = await screen.findByRole("button", { name: "Dlubal 知识库" });
+    await waitFor(() => {
+      expect(dlubalToggle).toHaveAttribute("aria-pressed", "false");
+    });
+    expect(dlubalToggle).toHaveTextContent("索引不可用");
+
+    fireEvent.change(screen.getByTestId("conversation-input"), {
+      target: { value: "索引不可用时不要恢复 Dlubal" },
+    });
+    fireEvent.click(screen.getByTestId("conversation-send"));
+
+    await waitFor(() => {
+      expect(submitMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          messages: [{ type: "human", content: "索引不可用时不要恢复 Dlubal" }],
+          dlubal_knowledge_enabled: false,
         }),
         expect.any(Object),
       );

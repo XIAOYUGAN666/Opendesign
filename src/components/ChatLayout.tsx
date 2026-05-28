@@ -166,6 +166,16 @@ function canEnableDlubal(status: KnowledgeStatus | null): boolean {
   return status?.status === "ready";
 }
 
+function sanitizeCapabilitiesForKnowledgeStatus(
+  capabilities: ThreadCapabilities,
+  status: KnowledgeStatus | null,
+): ThreadCapabilities {
+  if (status && !canEnableDlubal(status)) {
+    return { ...capabilities, dlubal_knowledge_enabled: false };
+  }
+  return capabilities;
+}
+
 function dlubalStatusLabel(
   status: KnowledgeStatus | null,
   enabled: boolean,
@@ -380,6 +390,8 @@ export function ChatLayout() {
   const [isRunCancelling, setIsRunCancelling] = useState(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const capabilitiesRef = useRef(capabilities);
+  const capabilityRevisionRef = useRef(0);
+  const knowledgeStatusRef = useRef<KnowledgeStatus | null>(knowledgeStatus);
 
   const stream = useStream<AgentState>({
     apiUrl: AGENT_SERVER_URL,
@@ -459,6 +471,7 @@ export function ChatLayout() {
     next: ThreadCapabilities,
     nextThreadId: string | null = activeThreadIdRef.current,
   ): Promise<void> {
+    capabilityRevisionRef.current += 1;
     capabilitiesRef.current = next;
     setCapabilities(next);
     saveCapabilities(nextThreadId, next);
@@ -481,6 +494,7 @@ export function ChatLayout() {
     void fetchKnowledgeStatus()
       .then((status) => {
         if (!cancelled) {
+          knowledgeStatusRef.current = status;
           setKnowledgeStatus(status);
           if (!canEnableDlubal(status) && capabilitiesRef.current.dlubal_knowledge_enabled) {
             void commitCapabilities({
@@ -492,6 +506,7 @@ export function ChatLayout() {
       })
       .catch(() => {
         if (!cancelled) {
+          knowledgeStatusRef.current = null;
           setKnowledgeStatus(null);
         }
       })
@@ -536,14 +551,23 @@ export function ChatLayout() {
     }
 
     let cancelled = false;
+    const restoreRevision = capabilityRevisionRef.current;
     void fetchThreadCapabilities(activeThreadId)
       .then((persistedCapabilities) => {
-        if (cancelled || activeThreadIdRef.current !== activeThreadId) {
+        if (
+          cancelled ||
+          activeThreadIdRef.current !== activeThreadId ||
+          capabilityRevisionRef.current !== restoreRevision
+        ) {
           return;
         }
-        capabilitiesRef.current = persistedCapabilities;
-        setCapabilities(persistedCapabilities);
-        saveCapabilities(activeThreadId, persistedCapabilities);
+        const next = sanitizeCapabilitiesForKnowledgeStatus(
+          persistedCapabilities,
+          knowledgeStatusRef.current,
+        );
+        capabilitiesRef.current = next;
+        setCapabilities(next);
+        saveCapabilities(activeThreadId, next);
       })
       .catch(() => {
         // Local draft/thread capabilities remain usable when the admin API is unavailable.
@@ -562,6 +586,7 @@ export function ChatLayout() {
       setIsKnowledgeStatusLoading(true);
       try {
         const status = await fetchKnowledgeStatus();
+        knowledgeStatusRef.current = status;
         setKnowledgeStatus(status);
         if (!canEnableDlubal(status)) {
           setKnowledgeStatusMessage("索引不可用");
