@@ -24,11 +24,12 @@ def select_tools_for_state(
 ) -> list[BaseTool]:
     selected: list[BaseTool] = []
     web_ids = {id(tool) for tool in web_tools}
+    web_enabled = bool(state.get("web_search_enabled", False))
     dlubal_enabled = bool(state.get("dlubal_knowledge_enabled", False))
     rfem_enabled = bool(state.get("rfem_mcp_enabled", False))
 
     for tool in tools:
-        if id(tool) in web_ids:
+        if web_enabled and id(tool) in web_ids:
             selected.append(tool)
         elif dlubal_enabled and is_dlubal_knowledge_tool(tool):
             selected.append(tool)

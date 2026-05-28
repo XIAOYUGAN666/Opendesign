@@ -68,12 +68,22 @@ class KnowledgeAdminStore:
             """
             CREATE TABLE IF NOT EXISTS thread_capabilities (
               thread_id TEXT PRIMARY KEY,
+              web_search_enabled INTEGER NOT NULL DEFAULT 0,
               dlubal_knowledge_enabled INTEGER NOT NULL,
               rfem_mcp_enabled INTEGER NOT NULL,
               updated_at TEXT NOT NULL
             )
             """
         )
+        columns = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(thread_capabilities)").fetchall()
+        }
+        if "web_search_enabled" not in columns:
+            conn.execute(
+                "ALTER TABLE thread_capabilities "
+                "ADD COLUMN web_search_enabled INTEGER NOT NULL DEFAULT 0"
+            )
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS tool_audit_logs (
@@ -95,6 +105,14 @@ class KnowledgeAdminStore:
                 row["id"]: self._row_to_source(row)
                 for row in conn.execute("SELECT * FROM knowledge_sources").fetchall()
             }
+            incoming_ids = {source.id for source in items}
+            removed_source = bool(set(existing_sources) - incoming_ids)
+            changed_source = any(
+                existing_sources[source.id].content_hash != source.content_hash
+                for source in items
+                if source.id in existing_sources
+            )
+            index_is_stale = removed_source or changed_source
             for source in items:
                 existing = existing_sources.get(source.id)
                 if existing and existing.content_hash == source.content_hash:
@@ -102,6 +120,8 @@ class KnowledgeAdminStore:
                     source.chunk_count = existing.chunk_count
                     source.last_indexed_at = existing.last_indexed_at
                     source.error = existing.error
+                    if index_is_stale and source.status == "indexed":
+                        source.status = "stale"
             conn.execute("DELETE FROM knowledge_sources")
             conn.executemany(
                 """
@@ -289,6 +309,13 @@ class KnowledgeAdminStore:
             "error": error,
         }
 
+    def list_tool_audit_logs(self) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM tool_audit_logs ORDER BY created_at DESC, id DESC LIMIT 100"
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def update_index_job(
         self,
         job_id: str,
@@ -319,6 +346,7 @@ class KnowledgeAdminStore:
         self,
         thread_id: str,
         *,
+        web_search_enabled: bool,
         dlubal_knowledge_enabled: bool,
         rfem_mcp_enabled: bool,
     ) -> dict[str, Any]:
@@ -326,15 +354,18 @@ class KnowledgeAdminStore:
             conn.execute(
                 """
                 INSERT INTO thread_capabilities (
-                  thread_id, dlubal_knowledge_enabled, rfem_mcp_enabled, updated_at
-                ) VALUES (?, ?, ?, ?)
+                  thread_id, web_search_enabled, dlubal_knowledge_enabled,
+                  rfem_mcp_enabled, updated_at
+                ) VALUES (?, ?, ?, ?, ?)
                 ON CONFLICT(thread_id) DO UPDATE SET
+                  web_search_enabled=excluded.web_search_enabled,
                   dlubal_knowledge_enabled=excluded.dlubal_knowledge_enabled,
                   rfem_mcp_enabled=excluded.rfem_mcp_enabled,
                   updated_at=excluded.updated_at
                 """,
                 (
                     thread_id,
+                    int(web_search_enabled),
                     int(dlubal_knowledge_enabled),
                     int(rfem_mcp_enabled),
                     utc_now(),
@@ -352,11 +383,13 @@ class KnowledgeAdminStore:
         if row is None:
             return {
                 "thread_id": thread_id,
+                "web_search_enabled": False,
                 "dlubal_knowledge_enabled": False,
                 "rfem_mcp_enabled": False,
             }
         return {
             "thread_id": row["thread_id"],
+            "web_search_enabled": bool(row["web_search_enabled"]),
             "dlubal_knowledge_enabled": bool(row["dlubal_knowledge_enabled"]),
             "rfem_mcp_enabled": bool(row["rfem_mcp_enabled"]),
             "updated_at": row["updated_at"],

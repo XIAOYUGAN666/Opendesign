@@ -32,7 +32,7 @@ def _rebuild_dlubal_index_sync(
 ) -> None:
     try:
         from langchain_chroma import Chroma
-        from langchain_community.document_loaders import PyPDFLoader
+        from langchain_community.document_loaders import PyPDFLoader, WebBaseLoader
         from langchain_openai import OpenAIEmbeddings
         from langchain_text_splitters import RecursiveCharacterTextSplitter
     except Exception as exc:  # noqa: BLE001 - preserve admin job diagnostics.
@@ -48,7 +48,7 @@ def _rebuild_dlubal_index_sync(
     sources = [
         source
         for source in store.list_sources()
-        if source.get("enabled") and source.get("type") == "pdf"
+        if source.get("enabled") and source.get("type") in {"pdf", "url"}
     ]
     if not sources:
         store.update_index_job(
@@ -64,7 +64,13 @@ def _rebuild_dlubal_index_sync(
     failed_source_ids: set[str] = set()
     for index, source in enumerate(sources):
         try:
-            loaded = PyPDFLoader(source["path_or_url"]).load()
+            source_type = source["type"]
+            if source_type == "pdf":
+                loaded = PyPDFLoader(source["path_or_url"]).load()
+                citation = Path(source["path_or_url"]).name
+            else:
+                loaded = WebBaseLoader(source["path_or_url"]).load()
+                citation = source["path_or_url"]
         except Exception as exc:  # noqa: BLE001 - record bad source and continue.
             store.update_source_index_state(
                 source["id"],
@@ -88,7 +94,7 @@ def _rebuild_dlubal_index_sync(
                     "source_type": source["type"],
                     "title": source["title"],
                     "category": source["category"],
-                    "citation": Path(source["path_or_url"]).name,
+                    "citation": citation,
                 }
             )
         docs.extend(loaded)
@@ -139,6 +145,13 @@ def _rebuild_dlubal_index_sync(
             collection_name="dlubal_knowledge",
         )
     except Exception as exc:  # noqa: BLE001 - report vectorstore diagnostics to admin.
+        for source_id in indexed_source_counts:
+            store.update_source_index_state(
+                source_id,
+                status="failed",
+                error="向量索引写入失败",
+                chunk_count=0,
+            )
         store.update_index_job(
             job_id,
             status="failed",

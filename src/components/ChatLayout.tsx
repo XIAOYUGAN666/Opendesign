@@ -3,9 +3,12 @@ import type { BaseMessage } from "@langchain/core/messages";
 import { AIMessage, HumanMessage } from "@langchain/core/messages";
 import { useStream } from "@langchain/react";
 import {
+  Activity,
   BookOpen,
   Cable,
   CheckCircle2,
+  Globe2,
+  History,
   Loader2,
   PanelLeft,
   Plus,
@@ -20,6 +23,7 @@ import "./ChatLayout.css";
 
 type AgentState = {
   messages: unknown[];
+  web_search_enabled?: boolean;
   dlubal_knowledge_enabled?: boolean;
   rfem_mcp_enabled?: boolean;
   last_knowledge_results?: unknown[];
@@ -50,6 +54,7 @@ type ThreadSummary = {
 };
 
 type ThreadCapabilities = {
+  web_search_enabled: boolean;
   dlubal_knowledge_enabled: boolean;
   rfem_mcp_enabled: boolean;
 };
@@ -72,6 +77,7 @@ const ASSISTANT_ID = import.meta.env.VITE_LANGGRAPH_ASSISTANT_ID || "agent";
 const AGENT_SERVER_URL = import.meta.env.VITE_LANGGRAPH_API_URL || "http://127.0.0.1:2024";
 const LANGGRAPH_USER_ID = import.meta.env.VITE_LANGGRAPH_USER_ID || "local-user";
 const DEFAULT_CAPABILITIES: ThreadCapabilities = {
+  web_search_enabled: false,
   dlubal_knowledge_enabled: false,
   rfem_mcp_enabled: false,
 };
@@ -135,6 +141,7 @@ function loadCapabilities(threadId: string | null): ThreadCapabilities {
   try {
     const parsed = JSON.parse(raw) as Partial<ThreadCapabilities>;
     return {
+      web_search_enabled: Boolean(parsed.web_search_enabled),
       dlubal_knowledge_enabled: Boolean(parsed.dlubal_knowledge_enabled),
       rfem_mcp_enabled: Boolean(parsed.rfem_mcp_enabled),
     };
@@ -209,14 +216,26 @@ function formatToolValue(value: unknown): string {
   return JSON.stringify(value ?? {}, null, 2);
 }
 
+function toolStatusLabel(status: ToolCallView["state"]): string {
+  if (status === "completed") {
+    return "succeeded";
+  }
+  if (status === "error") {
+    return "failed";
+  }
+  return "running";
+}
+
 function ToolCallItem({ toolCall }: { toolCall: ToolCallView }) {
   const status = toolCall.state ?? "pending";
+  const label = toolStatusLabel(status);
 
   return (
     <li className={`run-timeline-item is-tool-${status}`} data-testid="run-timeline-item">
+      <span className="run-timeline-dot" aria-hidden="true" />
       <div className="run-timeline-title">
         <span>调用工具: {toolCall.call?.name ?? "tool"}</span>
-        <span>{status}</span>
+        <span className={`status-badge is-${status}`}>{label}</span>
       </div>
       <div className="run-timeline-meta">
         <span>{toolCall.call?.id ?? toolCall.id}</span>
@@ -443,9 +462,16 @@ export function ChatLayout() {
   }
 
   return (
-    <section className="langgraph-chat-layout">
-      <aside className="chat-sider">
+    <section className="langgraph-chat-layout" aria-label="OpenDesign Workbench">
+      <aside className="chat-sider" aria-label="Session controls">
         <div className="sider-header">
+          <div className="sider-brand">
+            <div className="sider-brand-mark">OD</div>
+            <div>
+              <strong>OpenDesign</strong>
+              <span>local agent workbench</span>
+            </div>
+          </div>
           <button type="button" className="new-chat-btn" onClick={startNewThread}>
             <Plus size={16} />
             <span>新聊天</span>
@@ -462,36 +488,11 @@ export function ChatLayout() {
             <span>{shortThreadId(activeThreadId)}</span>
           </div>
 
-          <div className="sider-section-title">会话能力</div>
-          <div className="capability-toggle-group" data-testid="thread-capability-controls">
-            <button
-              type="button"
-              className={`capability-toggle ${capabilities.dlubal_knowledge_enabled ? "is-enabled" : ""}`}
-              onClick={() => updateCapability("dlubal_knowledge_enabled")}
-              aria-label="Dlubal 知识库"
-              aria-pressed={capabilities.dlubal_knowledge_enabled}
-              title="Dlubal 知识库"
-            >
-              <BookOpen size={15} />
-              <span>Dlubal 知识库</span>
-              <strong>{capabilities.dlubal_knowledge_enabled ? "已启用" : "未启用"}</strong>
-            </button>
-            <button
-              type="button"
-              className={`capability-toggle ${capabilities.rfem_mcp_enabled ? "is-enabled" : ""}`}
-              onClick={() => updateCapability("rfem_mcp_enabled")}
-              aria-label="连接 RFEM"
-              aria-pressed={capabilities.rfem_mcp_enabled}
-              title="连接 RFEM"
-            >
-              <Cable size={15} />
-              <span>连接 RFEM</span>
-              <strong>{capabilities.rfem_mcp_enabled ? "已连接" : "未连接"}</strong>
-            </button>
-          </div>
-
           <div className="sider-section-heading">
-            <div className="sider-section-title">历史会话</div>
+            <div className="sider-section-title">
+              <History size={13} />
+              <span>历史会话</span>
+            </div>
             <button
               type="button"
               className="sider-icon-btn"
@@ -527,11 +528,21 @@ export function ChatLayout() {
         </div>
       </aside>
 
-      <main className="chat-main-content">
+      <main className="chat-main-content" aria-label="Conversation workspace">
         <header className="chat-header">
           <div className="chat-header-title">
             <PanelLeft size={18} />
-            <h1>OpenDesign Agent</h1>
+            <div>
+              <span>Workbench</span>
+              <h1>OpenDesign Agent</h1>
+            </div>
+          </div>
+          <div className="chat-header-status" aria-live="polite">
+            <div className={`status-badge ${stream.isLoading ? "is-running" : "is-ready"}`}>
+              {stream.isLoading ? <Loader2 size={13} className="assistant-spin" /> : <CheckCircle2 size={13} />}
+              <span>{stream.isLoading ? "streaming" : "ready"}</span>
+            </div>
+            <div className="chat-header-id">{shortThreadId(activeThreadId)}</div>
           </div>
         </header>
 
@@ -575,9 +586,10 @@ export function ChatLayout() {
             </div>
           </section>
 
-          <aside className="assistant-inspector" aria-label="运行状态">
+          <aside className="assistant-inspector" aria-label="Run inspector">
             <div className="assistant-inspector-header">
               <div>
+                <span>Run Inspector</span>
                 <h2>运行状态</h2>
                 <p>{latestRunLabel}</p>
               </div>
@@ -593,12 +605,12 @@ export function ChatLayout() {
 
             <section className="assistant-run-card" data-testid="assistant-run-card">
               <div className="assistant-run-card-icon">
-                {stream.isLoading ? <Loader2 size={16} className="assistant-spin" /> : <Square size={14} />}
+                {stream.isLoading ? <Loader2 size={16} className="assistant-spin" /> : <Activity size={15} />}
               </div>
               <div>
                 <div className="assistant-run-card-title">
                   {latestRunLabel}
-                  <span>{toolCalls.length} tools</span>
+                  <span className="status-badge is-muted">{toolCalls.length} tools</span>
                 </div>
                 <div className="assistant-run-card-meta">{activeThreadId ?? "waiting for thread"}</div>
                 {activeRunId ? <div className="assistant-run-card-meta">run {shortThreadId(activeRunId)}</div> : null}
@@ -616,9 +628,9 @@ export function ChatLayout() {
             </section>
 
             {stream.error ? (
-              <div className="chat-runtime-error">{String(stream.error)}</div>
+              <div className="chat-runtime-error" role="alert">{String(stream.error)}</div>
             ) : null}
-            {submitError ? <div className="chat-runtime-error">{submitError}</div> : null}
+            {submitError ? <div className="chat-runtime-error" role="alert">{submitError}</div> : null}
 
             {activeInterrupt ? (
               <section className="approval-card" data-testid="rfem-approval-card">
@@ -637,10 +649,10 @@ export function ChatLayout() {
                     <pre>{formatToolValue(activeInterrupt.value?.args)}</pre>
                   </details>
                   <div className="approval-actions">
-                    <button type="button" onClick={() => void respondToApproval("approve")}>
+                    <button type="button" className="approval-approve" onClick={() => void respondToApproval("approve")}>
                       批准
                     </button>
-                    <button type="button" onClick={() => void respondToApproval("reject")}>
+                    <button type="button" className="approval-reject" onClick={() => void respondToApproval("reject")}>
                       拒绝
                     </button>
                   </div>
@@ -649,6 +661,12 @@ export function ChatLayout() {
             ) : null}
 
             <section className="run-timeline" data-testid="run-timeline">
+              <header className="run-timeline-header">
+                <div>
+                  <span>Tool Timeline</span>
+                  <strong>{toolCalls.length} calls</strong>
+                </div>
+              </header>
               {toolCalls.length > 0 ? (
                 <ol>
                   {toolCalls.map((toolCall) => (
@@ -681,6 +699,43 @@ export function ChatLayout() {
               title={stream.isLoading ? "生成中" : "发送"}
             >
               {stream.isLoading ? <Loader2 size={17} className="assistant-spin" /> : <SendHorizontal size={17} />}
+            </button>
+          </div>
+          <div className="assistant-composer-tools" aria-label="输入工具" data-testid="thread-capability-controls">
+            <button
+              type="button"
+              className={`composer-tool-toggle ${capabilities.web_search_enabled ? "is-enabled" : ""}`}
+              onClick={() => updateCapability("web_search_enabled")}
+              aria-label="联网搜索"
+              aria-pressed={capabilities.web_search_enabled}
+              title="联网搜索"
+            >
+              <Globe2 size={15} />
+              <span>联网搜索</span>
+            </button>
+            <button
+              type="button"
+              className={`composer-tool-toggle ${capabilities.dlubal_knowledge_enabled ? "is-enabled" : ""}`}
+              onClick={() => updateCapability("dlubal_knowledge_enabled")}
+              aria-label="Dlubal 知识库"
+              aria-pressed={capabilities.dlubal_knowledge_enabled}
+              title="Dlubal 知识库"
+            >
+              <BookOpen size={15} />
+              <span>Dlubal 知识库</span>
+              <strong>{capabilities.dlubal_knowledge_enabled ? "已启用" : "未启用"}</strong>
+            </button>
+            <button
+              type="button"
+              className={`composer-tool-toggle ${capabilities.rfem_mcp_enabled ? "is-enabled" : ""}`}
+              onClick={() => updateCapability("rfem_mcp_enabled")}
+              aria-label="连接 RFEM"
+              aria-pressed={capabilities.rfem_mcp_enabled}
+              title="连接 RFEM"
+            >
+              <Cable size={15} />
+              <span>连接 RFEM</span>
+              <strong>{capabilities.rfem_mcp_enabled ? "已连接" : "未连接"}</strong>
             </button>
           </div>
         </form>

@@ -101,10 +101,9 @@ def test_load_settings_reads_backend_mcp_json(monkeypatch, tmp_path):
         json.dumps(
             {
                 "mcpServers": {
-                    "web_research": {
+                    "remote_docs": {
                         "transport": "http",
-                        "url": "https://mcp.tavily.com/mcp/?tavilyApiKey=tvly-file-key",
-                        "tool": "tavily_search",
+                        "url": "https://example.com/mcp",
                     },
                     "local_docs": {
                         "command": "python",
@@ -119,9 +118,9 @@ def test_load_settings_reads_backend_mcp_json(monkeypatch, tmp_path):
 
     settings = load_settings()
 
-    web_research = settings.mcp_servers["web_research"]
-    assert web_research["transport"] == "http"
-    assert web_research["url"] == "https://mcp.tavily.com/mcp/?tavilyApiKey=tvly-file-key"
+    remote_docs = settings.mcp_servers["remote_docs"]
+    assert remote_docs["transport"] == "http"
+    assert remote_docs["url"] == "https://example.com/mcp"
     assert settings.mcp_servers["local_docs"]["transport"] == "stdio"
 
 

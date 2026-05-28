@@ -172,4 +172,3 @@ v2 event streaming 必须前后端协议栈一起升级。
 - 配置参考：`../reference/configuration.md`
 - API 参考：`../reference/api-chat-runtime.md`
 - v2 streaming ADR：`../decisions/20260519-006-langgraph-agent-server-v2-streaming.md`
-

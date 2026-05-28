@@ -1,15 +1,3 @@
 {
-  "mcpServers": {
-    "web_research": {
-      "transport": "http",
-      "url": "https://mcp.tavily.com/mcp/?tavilyApiKey=YOUR_TAVILY_API_KEY",
-      "tool": "tavily_search",
-      "headers": {
-        "DEFAULT_PARAMETERS": "{\"max_results\":5,\"search_depth\":\"advanced\",\"include_raw_content\":false}"
-      },
-      "retries": 2,
-      "timeout_seconds": 30,
-      "backoff_seconds": 0.4
-    }
-  }
+  "mcpServers": {}
 }

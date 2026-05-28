@@ -1,15 +1,18 @@
 from __future__ import annotations
 
+import asyncio
+import json
 import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
 import backend.main
 from backend.main import app
 from fastapi.testclient import TestClient
 
-from app.knowledge.indexer import _rebuild_dlubal_index_sync
 from app.knowledge.models import KnowledgeSource
+from app.knowledge.indexer import _rebuild_dlubal_index_sync
 from app.knowledge.store import KnowledgeAdminStore
 
 
@@ -123,6 +126,57 @@ def test_admin_store_replace_sources_preserves_index_metadata_for_unchanged_sour
     assert stored["error"] is None
 
 
+def test_admin_store_replace_sources_marks_remaining_index_stale_when_source_removed(
+    tmp_path: Path,
+):
+    db_path = tmp_path / "admin.db"
+    store = KnowledgeAdminStore(db_path)
+    first = KnowledgeSource(
+        id="rfem-manual",
+        type="pdf",
+        path_or_url=str(tmp_path / "RFEM6用户手册.pdf"),
+        title="RFEM 6 用户手册",
+        category="manual",
+        status="indexed",
+        content_hash="hash-1",
+        chunk_count=5,
+        last_indexed_at="2026-05-28T08:30:00+00:00",
+    )
+    second = KnowledgeSource(
+        id="rfem-guide",
+        type="pdf",
+        path_or_url=str(tmp_path / "RFEM6指南.pdf"),
+        title="RFEM 6 指南",
+        category="manual",
+        status="indexed",
+        content_hash="hash-2",
+        chunk_count=7,
+        last_indexed_at="2026-05-28T08:35:00+00:00",
+    )
+    store.upsert_sources([first, second])
+
+    store.replace_sources(
+        [
+            KnowledgeSource(
+                id=first.id,
+                type=first.type,
+                path_or_url=first.path_or_url,
+                title=first.title,
+                category=first.category,
+                content_hash=first.content_hash,
+            )
+        ]
+    )
+
+    stored = store.list_sources()[0]
+    status = store.get_knowledge_status()
+    assert stored["status"] == "stale"
+    assert stored["chunk_count"] == 5
+    assert stored["last_indexed_at"] == "2026-05-28T08:30:00+00:00"
+    assert status["status"] == "stale"
+    assert status["chunk_count"] == 5
+
+
 def test_dlubal_indexer_marks_job_failed_when_vectorstore_write_fails(
     monkeypatch,
     tmp_path: Path,
@@ -184,7 +238,7 @@ def test_dlubal_indexer_marks_job_failed_when_vectorstore_write_fails(
     monkeypatch.setitem(
         sys.modules,
         "langchain_community.document_loaders",
-        SimpleNamespace(PyPDFLoader=FakeLoader),
+        SimpleNamespace(PyPDFLoader=FakeLoader, WebBaseLoader=FakeLoader),
     )
     monkeypatch.setitem(
         sys.modules,
@@ -209,9 +263,103 @@ def test_dlubal_indexer_marks_job_failed_when_vectorstore_write_fails(
     assert latest_job["progress"] == 1.0
     assert "向量索引写入失败" in latest_job["error"]
     assert "vectorstore down" in latest_job["error"]
-    assert stored_source["status"] == "registered"
+    assert stored_source["status"] == "failed"
     assert stored_source["chunk_count"] == 0
     assert stored_source["last_indexed_at"] is None
+
+
+def test_dlubal_indexer_invalidates_prior_ready_status_when_rebuild_write_fails(
+    monkeypatch,
+    tmp_path: Path,
+):
+    db_path = tmp_path / "admin.db"
+    store = KnowledgeAdminStore(db_path)
+    store.upsert_sources(
+        [
+            KnowledgeSource(
+                id="rfem-manual",
+                type="pdf",
+                path_or_url=str(tmp_path / "RFEM6用户手册.pdf"),
+                title="RFEM 6 用户手册",
+                category="manual",
+                status="indexed",
+                content_hash="hash",
+                chunk_count=4,
+                last_indexed_at="2026-05-28T08:30:00+00:00",
+            )
+        ]
+    )
+    job = store.create_index_job("rebuild")
+
+    class FakeDocument:
+        def __init__(self) -> None:
+            self.metadata: dict[str, object] = {}
+
+    class FakeLoader:
+        def __init__(self, path_or_url: str) -> None:
+            self.path_or_url = path_or_url
+
+        def load(self) -> list[FakeDocument]:
+            return [FakeDocument()]
+
+    class FakeSplitter:
+        def __init__(self, **kwargs: object) -> None:
+            self.kwargs = kwargs
+
+        def split_documents(self, docs: list[FakeDocument]) -> list[FakeDocument]:
+            return docs
+
+    class FakeEmbeddings:
+        def __init__(self, model: str) -> None:
+            self.model = model
+
+    class FailingChroma:
+        def __init__(self, **kwargs: object) -> None:
+            self.kwargs = kwargs
+
+        def delete_collection(self) -> None:
+            return None
+
+        @classmethod
+        def from_documents(cls, **kwargs: object) -> None:
+            raise RuntimeError("vectorstore down")
+
+    monkeypatch.setitem(
+        sys.modules,
+        "langchain_chroma",
+        SimpleNamespace(Chroma=FailingChroma),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "langchain_community.document_loaders",
+        SimpleNamespace(PyPDFLoader=FakeLoader, WebBaseLoader=FakeLoader),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "langchain_openai",
+        SimpleNamespace(OpenAIEmbeddings=FakeEmbeddings),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "langchain_text_splitters",
+        SimpleNamespace(RecursiveCharacterTextSplitter=FakeSplitter),
+    )
+
+    _rebuild_dlubal_index_sync(
+        settings=SETTINGS_WITH_ADMIN_DB(db_path),
+        store=store,
+        job_id=job.id,
+    )
+
+    latest_job = store.list_index_jobs()[0]
+    stored_source = store.list_sources()[0]
+    status = store.get_knowledge_status()
+    assert latest_job["status"] == "failed"
+    assert "向量索引写入失败" in latest_job["error"]
+    assert status["status"] != "ready"
+    assert stored_source["status"] == "failed"
+    assert stored_source["chunk_count"] == 0
+    assert stored_source["last_indexed_at"] == "2026-05-28T08:30:00+00:00"
 
 
 def test_admin_api_exposes_knowledge_and_rfem_management(monkeypatch, tmp_path: Path):
@@ -233,3 +381,77 @@ def test_admin_api_exposes_knowledge_and_rfem_management(monkeypatch, tmp_path: 
     rfem_response = client.get("/api/admin/mcp/rfem")
     assert rfem_response.status_code == 200
     assert rfem_response.json()["url"] == "http://127.0.0.1:8000/mcp"
+
+
+def test_admin_api_imports_user_provided_knowledge_sources(tmp_path: Path):
+    pdf_path = tmp_path / "RFEM-项目说明.pdf"
+    pdf_path.write_bytes(b"%PDF-1.4 test")
+    client = TestClient(app)
+
+    import_response = client.post(
+        "/api/admin/knowledge/sources/import",
+        json={
+            "sources": [str(pdf_path), "https://docs.dlubal.com/project-note"],
+            "category": "项目资料",
+        },
+    )
+
+    assert import_response.status_code == 200
+    body = import_response.json()
+    assert body["summary"] == {"pdf": 1, "url": 1}
+    assert {item["type"] for item in body["items"]} == {"pdf", "url"}
+    assert all(item["category"] == "项目资料" for item in body["items"])
+
+    sources_response = client.get("/api/admin/knowledge/sources")
+    assert sources_response.status_code == 200
+    stored_paths = {item["path_or_url"] for item in sources_response.json()["items"]}
+    assert str(pdf_path) in stored_paths
+    assert "https://docs.dlubal.com/project-note" in stored_paths
+
+
+def test_admin_api_exposes_rfem_connection_test_and_audit_logs(monkeypatch):
+    monkeypatch.setenv("RFEM_MCP_URL", "http://127.0.0.1:1/mcp")
+    client = TestClient(app)
+
+    test_response = client.post("/api/admin/mcp/rfem/test")
+    assert test_response.status_code == 200
+    test_body = test_response.json()
+    assert test_body["url"] == "http://127.0.0.1:1/mcp"
+    assert test_body["ok"] is False
+    assert "error" in test_body
+
+    audit_response = client.get("/api/admin/mcp/audit")
+    assert audit_response.status_code == 200
+    assert audit_response.json()["items"] == []
+
+
+def test_langgraph_config_mounts_admin_routes_with_agent_server():
+    config_path = Path(__file__).resolve().parents[2] / "langgraph.json"
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+
+    assert config["http"]["app"] == "./backend/main.py:app"
+
+
+@pytest.mark.parametrize(
+    ("path", "method_name"),
+    [
+        ("/api/admin/knowledge/sources", "list_sources"),
+        ("/api/admin/knowledge/index-jobs", "list_index_jobs"),
+        ("/api/admin/mcp/audit", "list_tool_audit_logs"),
+    ],
+)
+def test_admin_store_reads_are_offloaded_from_event_loop(monkeypatch, path: str, method_name: str):
+    def store_read(self):
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            return []
+        raise AssertionError("blocking admin store read ran on the event loop")
+
+    monkeypatch.setattr(KnowledgeAdminStore, method_name, store_read)
+    client = TestClient(app, raise_server_exceptions=False)
+
+    response = client.get(path)
+
+    assert response.status_code == 200
+    assert response.json()["items"] == []

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from app.knowledge.sources import parse_url_file, scan_knowledge_sources
+from app.knowledge.sources import collect_provided_sources, parse_url_file, scan_knowledge_sources
 
 
 def test_parse_url_file_keeps_only_http_links(tmp_path: Path):
@@ -46,3 +46,20 @@ def test_scan_knowledge_sources_discovers_pdfs_and_registered_urls(tmp_path: Pat
     assert sources[0].category == "软件使用手册"
     assert sources[1].path_or_url == "https://mp.weixin.qq.com/s/example-a"
     assert sources[1].status == "registered"
+
+
+def test_collect_provided_sources_accepts_user_pdf_paths_and_urls(tmp_path: Path):
+    pdf_path = tmp_path / "用户上传-RFEM案例.pdf"
+    pdf_path.write_bytes(b"%PDF-1.4 test")
+
+    sources = collect_provided_sources(
+        [str(pdf_path), "https://docs.dlubal.com/example"],
+        default_category="用户提供",
+    )
+
+    assert [source.type for source in sources] == ["pdf", "url"]
+    assert sources[0].path_or_url == str(pdf_path)
+    assert sources[0].category == "用户提供"
+    assert sources[0].status == "provided"
+    assert sources[1].title == "docs.dlubal.com/example"
+    assert sources[1].status == "provided"
