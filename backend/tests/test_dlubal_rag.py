@@ -54,6 +54,10 @@ def _no_hits_payload(query: str = "RFEM 6 荷载组合") -> str:
     return json.dumps({"status": "no_hits", "query": query, "hits": [], "error": None})
 
 
+def _irrelevant_ready_payload(query: str = "RFEM 6 荷载组合") -> str:
+    return json.dumps({"status": "ready", "query": query, "hits": [], "error": None})
+
+
 def test_graph_forces_dlubal_tool_for_enabled_domain_question(monkeypatch):
     async def fake_ainvoke_with_retry(model, messages, settings):
         return AIMessage(content="可以按手册证据设置荷载组合。[1]")
@@ -95,6 +99,31 @@ def test_graph_rewrites_once_after_no_hits_results(monkeypatch):
         graph.ainvoke(
             {
                 "messages": [HumanMessage(content="RFEM 6 里怎么设置荷载组合？")],
+                "dlubal_knowledge_enabled": True,
+            }
+        )
+    )
+
+    assert len(calls) == 2
+    assert calls[1]["query"].endswith("官方文档 结构分析")
+    assert result["dlubal_rag_status"] == "relevant"
+
+
+def test_graph_rewrites_once_after_irrelevant_ready_results(monkeypatch):
+    async def fake_ainvoke_with_retry(model, messages, settings):
+        return AIMessage(content="空 ready 结果重写后找到了相关 RSTAB 证据。[1]")
+
+    monkeypatch.setattr(
+        "app.agent.dlubal_rag.ainvoke_with_retry",
+        fake_ainvoke_with_retry,
+    )
+    tool, calls = _fake_dlubal_tool([_irrelevant_ready_payload(), _ready_payload()])
+    graph = _build_graph([tool])
+
+    result = asyncio.run(
+        graph.ainvoke(
+            {
+                "messages": [HumanMessage(content="RSTAB 9 钢结构稳定分析怎么做？")],
                 "dlubal_knowledge_enabled": True,
             }
         )
