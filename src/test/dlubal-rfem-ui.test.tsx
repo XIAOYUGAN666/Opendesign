@@ -526,26 +526,66 @@ describe("Dlubal and RFEM UI", () => {
   });
 
   it("keeps restored Dlubal capability disabled when the knowledge index is unavailable", async () => {
-    mockAdminFetch(
-      {
-        status: "no_index",
-        enabled_source_count: 1,
-        indexed_source_count: 0,
-        chunk_count: 0,
-        last_indexed_at: null,
-        latest_job: null,
-        error: "需要重建索引",
-      },
-      {
-        web_search_enabled: false,
-        dlubal_knowledge_enabled: true,
-        rfem_mcp_enabled: false,
-      },
-    );
+    const statusRequest = deferred<Response>();
+    const capabilitiesRequest = deferred<Response>();
+    const noIndexStatus = {
+      status: "no_index",
+      enabled_source_count: 1,
+      indexed_source_count: 0,
+      chunk_count: 0,
+      last_indexed_at: null,
+      latest_job: null,
+      error: "需要重建索引",
+    };
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+
+      if (url.endsWith("/api/admin/knowledge/status") && method === "GET") {
+        return statusRequest.promise;
+      }
+
+      if (url.endsWith("/api/threads/thread-a/capabilities") && method === "GET") {
+        return capabilitiesRequest.promise;
+      }
+
+      throw new Error(`Unexpected request: ${method} ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
 
     render(<ChatLayout />);
 
     const dlubalToggle = await screen.findByRole("button", { name: "Dlubal 知识库" });
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "http://127.0.0.1:2024/api/admin/knowledge/status",
+        expect.objectContaining({ method: "GET" }),
+      );
+      expect(fetchMock).toHaveBeenCalledWith(
+        "http://127.0.0.1:2024/api/threads/thread-a/capabilities",
+        expect.objectContaining({ method: "GET" }),
+      );
+    });
+
+    await act(async () => {
+      statusRequest.resolve(jsonResponse(noIndexStatus));
+      await statusRequest.promise;
+    });
+    await waitFor(() => {
+      expect(dlubalToggle).toHaveTextContent("索引不可用");
+    });
+
+    await act(async () => {
+      capabilitiesRequest.resolve(jsonResponse({
+        thread_id: "thread-a",
+        web_search_enabled: false,
+        dlubal_knowledge_enabled: true,
+        rfem_mcp_enabled: false,
+      }));
+      await capabilitiesRequest.promise;
+    });
+
     await waitFor(() => {
       expect(dlubalToggle).toHaveAttribute("aria-pressed", "false");
     });
