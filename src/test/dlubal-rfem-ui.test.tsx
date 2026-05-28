@@ -327,6 +327,37 @@ describe("Dlubal and RFEM UI", () => {
     expect(within(inspector).getByText("Dlubal 知识库没有检索到相关片段。")).toBeInTheDocument();
   });
 
+  it("formats Dlubal knowledge no-index errors in the Run Inspector", async () => {
+    streamMocks.stream.toolCalls = [
+      {
+        id: "tool-call-dlubal-no-index-1",
+        call: {
+          id: "tool-call-dlubal-no-index-1",
+          name: "search_dlubal_knowledge",
+          args: { query: "RFEM 6 荷载组合", k: 5 },
+        },
+        result: {
+          content: JSON.stringify({
+            status: "no_index",
+            query: "RFEM 6 荷载组合",
+            hits: [],
+            error: "未找到可用的 Dlubal 知识索引，请先构建 Chroma 向量索引。",
+          }),
+        },
+        state: "completed",
+      },
+    ];
+
+    render(<ChatLayout />);
+
+    const inspector = await screen.findByLabelText("Run inspector");
+    expect(within(inspector).getByText("RFEM 6 荷载组合")).toBeInTheDocument();
+    expect(within(inspector).getByText("no_index")).toBeInTheDocument();
+    expect(
+      within(inspector).getByText("未找到可用的 Dlubal 知识索引，请先构建 Chroma 向量索引。"),
+    ).toBeInTheDocument();
+  });
+
   it("submits the input-area web search switch with the message", async () => {
     render(<ChatLayout />);
 
