@@ -3,22 +3,26 @@ import { Database, FileSearch, Loader2, Plus, RefreshCw } from "lucide-react";
 
 import {
   fetchIndexJobs,
+  fetchKnowledgeStatus,
   fetchKnowledgeSources,
   importKnowledgeSources,
   rebuildKnowledgeIndex,
   scanKnowledgeSources,
   type IndexJob,
+  type KnowledgeStatus,
   type KnowledgeSource,
 } from "../api";
 
 type KnowledgeLoadState = {
   sources: KnowledgeSource[];
   indexJobs: IndexJob[];
+  status: KnowledgeStatus | null;
 };
 
 const EMPTY_STATE: KnowledgeLoadState = {
   sources: [],
   indexJobs: [],
+  status: null,
 };
 
 function formatPercent(value: number): string {
@@ -99,8 +103,12 @@ export default function KnowledgeAdminPage() {
     setIsLoading(true);
     setError("");
     try {
-      const [sources, indexJobs] = await Promise.all([fetchKnowledgeSources(), fetchIndexJobs()]);
-      setState({ sources, indexJobs });
+      const [sources, indexJobs, status] = await Promise.all([
+        fetchKnowledgeSources(),
+        fetchIndexJobs(),
+        fetchKnowledgeStatus(),
+      ]);
+      setState({ sources, indexJobs, status });
     } catch (loadError) {
       const message = loadError instanceof Error ? loadError.message : "知识库数据加载失败";
       setError(message);
@@ -204,6 +212,15 @@ export default function KnowledgeAdminPage() {
             <span>知识来源</span>
             <strong>
               {sourceSummary.pdf} PDF / {sourceSummary.url} URL
+            </strong>
+          </div>
+        </article>
+        <article className="admin-summary-item">
+          <Database size={18} />
+          <div>
+            <span>索引状态</span>
+            <strong>
+              {state.status ? `${state.status.status} / ${state.status.chunk_count} chunks` : "未知"}
             </strong>
           </div>
         </article>

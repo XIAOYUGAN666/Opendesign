@@ -50,6 +50,13 @@ type ToolCallView = {
   state?: "pending" | "completed" | "error";
 };
 
+type DlubalToolSummary = {
+  status?: string;
+  query?: string;
+  citations: string[];
+  error?: string | null;
+};
+
 type ThreadSummary = {
   thread_id: string;
   created_at?: string;
@@ -237,6 +244,53 @@ function formatToolValue(value: unknown): string {
   return JSON.stringify(value ?? {}, null, 2);
 }
 
+function parseToolResultContent(content: unknown): unknown {
+  if (typeof content !== "string") {
+    return content;
+  }
+  try {
+    return JSON.parse(content);
+  } catch {
+    return null;
+  }
+}
+
+function stringValue(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim() ? value : undefined;
+}
+
+function parseDlubalToolSummary(toolCall: ToolCallView): DlubalToolSummary | null {
+  if (toolCall.call?.name !== "search_dlubal_knowledge") {
+    return null;
+  }
+
+  const args = toolCall.call.args && typeof toolCall.call.args === "object"
+    ? toolCall.call.args as { query?: unknown }
+    : {};
+  const content = parseToolResultContent(toolCall.result?.content);
+  const result = content && typeof content === "object"
+    ? content as { status?: unknown; query?: unknown; hits?: unknown; error?: unknown }
+    : {};
+  const hits = Array.isArray(result.hits) ? result.hits : [];
+  const citations = hits
+    .map((hit) => {
+      if (!hit || typeof hit !== "object") {
+        return null;
+      }
+      const citation = stringValue((hit as { citation?: unknown }).citation);
+      const title = stringValue((hit as { title?: unknown }).title);
+      return citation ?? title ?? null;
+    })
+    .filter((citation): citation is string => Boolean(citation));
+
+  return {
+    status: stringValue(result.status),
+    query: stringValue(result.query) ?? stringValue(args.query),
+    citations,
+    error: result.error == null ? null : String(result.error),
+  };
+}
+
 function toolStatusLabel(status: ToolCallView["state"]): string {
   if (status === "completed") {
     return "succeeded";
@@ -250,6 +304,7 @@ function toolStatusLabel(status: ToolCallView["state"]): string {
 function ToolCallItem({ toolCall }: { toolCall: ToolCallView }) {
   const status = toolCall.state ?? "pending";
   const label = toolStatusLabel(status);
+  const dlubalSummary = parseDlubalToolSummary(toolCall);
 
   return (
     <li className={`run-timeline-item is-tool-${status}`} data-testid="run-timeline-item">
@@ -261,6 +316,38 @@ function ToolCallItem({ toolCall }: { toolCall: ToolCallView }) {
       <div className="run-timeline-meta">
         <span>{toolCall.call?.id ?? toolCall.id}</span>
       </div>
+      {dlubalSummary ? (
+        <div className="dlubal-tool-summary">
+          {dlubalSummary.query ? (
+            <div>
+              <span>Query</span>
+              <strong>{dlubalSummary.query}</strong>
+            </div>
+          ) : null}
+          {dlubalSummary.status ? (
+            <div>
+              <span>Status</span>
+              <strong>{dlubalSummary.status}</strong>
+            </div>
+          ) : null}
+          {dlubalSummary.citations.length > 0 ? (
+            <div>
+              <span>Sources</span>
+              <ul>
+                {dlubalSummary.citations.map((citation) => (
+                  <li key={citation}>{citation}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {dlubalSummary.error ? (
+            <div className="is-error">
+              <span>Error</span>
+              <strong>{dlubalSummary.error}</strong>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
       <details open={status !== "completed"}>
         <summary>参数</summary>
         <pre>{formatToolValue(toolCall.call?.args)}</pre>

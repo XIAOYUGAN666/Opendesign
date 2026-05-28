@@ -49,6 +49,7 @@ vi.mock("@langchain/react", () => ({
 afterEach(() => {
   cleanup();
   window.localStorage.clear();
+  streamMocks.stream.toolCalls = [];
   submitMock.mockClear();
   streamMocks.threadsSearch.mockClear();
   streamMocks.threadsSearch.mockResolvedValue([]);
@@ -268,6 +269,35 @@ describe("Dlubal and RFEM UI", () => {
     expect(screen.getByText("Workbench")).toBeInTheDocument();
   });
 
+  it("formats Dlubal knowledge tool results in the Run Inspector", async () => {
+    streamMocks.stream.toolCalls = [
+      {
+        id: "tool-call-dlubal-1",
+        call: {
+          id: "tool-call-dlubal-1",
+          name: "search_dlubal_knowledge",
+          args: { query: "RFEM 6 荷载组合", k: 5 },
+        },
+        result: {
+          content: JSON.stringify({
+            status: "ready",
+            query: "RFEM 6 荷载组合",
+            hits: [{ citation: "RFEM6用户手册.pdf p.12", title: "RFEM6用户手册" }],
+            error: null,
+          }),
+        },
+        state: "completed",
+      },
+    ];
+
+    render(<ChatLayout />);
+
+    const inspector = await screen.findByLabelText("Run inspector");
+    expect(within(inspector).getByText("RFEM 6 荷载组合")).toBeInTheDocument();
+    expect(within(inspector).getAllByText("ready").length).toBeGreaterThan(0);
+    expect(within(inspector).getByText("RFEM6用户手册.pdf p.12")).toBeInTheDocument();
+  });
+
   it("submits the input-area web search switch with the message", async () => {
     render(<ChatLayout />);
 
@@ -485,6 +515,13 @@ describe("Dlubal and RFEM UI", () => {
     expect(await screen.findByText("RFEM6用户手册")).toBeInTheDocument();
     expect(screen.getByText("Dlubal公众号文章 #1")).toBeInTheDocument();
     expect(screen.getByText("rebuild-0")).toBeInTheDocument();
+  });
+
+  it("shows global knowledge status on the admin knowledge page", async () => {
+    render(<KnowledgeAdminPage />);
+
+    expect(await screen.findByText("索引状态")).toBeInTheDocument();
+    expect(screen.getByText("ready / 12 chunks")).toBeInTheDocument();
   });
 
   it("loads only RFEM MCP, policies, and audit areas on the MCP page", async () => {

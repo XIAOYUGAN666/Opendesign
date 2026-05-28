@@ -821,6 +821,46 @@ button.thread-summary:hover {
   font-weight: 500;
 }
 
+.dlubal-tool-summary {
+  display: grid;
+  gap: 8px;
+  margin-top: 9px;
+  border: 1px solid #dbe4ef;
+  border-radius: 7px;
+  background: #f8fafc;
+  padding: 9px;
+}
+
+.dlubal-tool-summary div {
+  display: grid;
+  gap: 2px;
+}
+
+.dlubal-tool-summary span {
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.dlubal-tool-summary strong,
+.dlubal-tool-summary li {
+  color: #0f172a;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.dlubal-tool-summary ul {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding-left: 16px;
+}
+
+.dlubal-tool-summary .is-error strong {
+  color: #991b1b;
+}
+
 .run-timeline details {
   margin-top: 7px;
 }
@@ -908,6 +948,18 @@ button.thread-summary:hover {
 
 .composer-tool-toggle.is-enabled strong {
   color: #fff;
+}
+
+.composer-tool-warning {
+  max-width: 920px;
+  margin: 8px auto 0;
+  border: 1px solid #fed7aa;
+  border-radius: 7px;
+  background: #fff7ed;
+  color: #9a3412;
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 1.45;
 }
 
 .assistant-composer textarea {
