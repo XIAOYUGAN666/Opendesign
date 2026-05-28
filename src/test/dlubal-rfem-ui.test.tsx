@@ -65,10 +65,33 @@ function jsonResponse(body: unknown) {
   } as Response;
 }
 
-function mockAdminFetch() {
+const readyKnowledgeStatus = {
+  status: "ready",
+  enabled_source_count: 1,
+  indexed_source_count: 1,
+  chunk_count: 12,
+  last_indexed_at: "2026-05-28T08:30:00Z",
+  latest_job: { id: "rebuild-0", status: "completed", progress: 1 },
+  error: null,
+};
+
+function mockAdminFetch(knowledgeStatus: Record<string, unknown> = readyKnowledgeStatus) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const method = init?.method ?? "GET";
+
+    if (url.endsWith("/api/admin/knowledge/status") && method === "GET") {
+      return jsonResponse(knowledgeStatus);
+    }
+
+    if (url.endsWith("/api/threads/thread-a/capabilities") && method === "PUT") {
+      return jsonResponse({
+        thread_id: "thread-a",
+        web_search_enabled: false,
+        dlubal_knowledge_enabled: true,
+        rfem_mcp_enabled: false,
+      });
+    }
 
     if (url.endsWith("/api/admin/knowledge/sources/scan") && method === "POST") {
       return jsonResponse({
@@ -254,10 +277,62 @@ describe("Dlubal and RFEM UI", () => {
         expect.objectContaining({
           messages: [{ type: "human", content: "查一下 LangChain Tavily 最新文档" }],
           web_search_enabled: true,
+          dlubal_knowledge_enabled: false,
+          rfem_mcp_enabled: false,
         }),
         expect.any(Object),
       );
     });
+  });
+
+  it("checks knowledge readiness before enabling Dlubal and persists thread capability", async () => {
+    const fetchMock = mockAdminFetch();
+    render(<ChatLayout />);
+
+    const dlubalToggle = await screen.findByRole("button", { name: "Dlubal 知识库" });
+    expect(dlubalToggle).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(dlubalToggle);
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "http://127.0.0.1:2024/api/admin/knowledge/status",
+        expect.objectContaining({ method: "GET" }),
+      );
+    });
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "http://127.0.0.1:2024/api/threads/thread-a/capabilities",
+        expect.objectContaining({
+          method: "PUT",
+          body: JSON.stringify({
+            web_search_enabled: false,
+            dlubal_knowledge_enabled: true,
+            rfem_mcp_enabled: false,
+          }),
+        }),
+      );
+    });
+    expect(dlubalToggle).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("does not enable Dlubal when the knowledge index is unavailable", async () => {
+    mockAdminFetch({
+      status: "no_index",
+      enabled_source_count: 1,
+      indexed_source_count: 0,
+      chunk_count: 0,
+      last_indexed_at: null,
+      latest_job: null,
+      error: "需要重建索引",
+    });
+    render(<ChatLayout />);
+
+    const dlubalToggle = await screen.findByRole("button", { name: "Dlubal 知识库" });
+    fireEvent.click(dlubalToggle);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("索引不可用");
+    expect(dlubalToggle).toHaveAttribute("aria-pressed", "false");
   });
 
   it("shows the lightweight admin entry page", () => {

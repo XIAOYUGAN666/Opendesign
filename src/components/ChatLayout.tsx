@@ -18,6 +18,12 @@ import {
   Square,
 } from "lucide-react";
 
+import {
+  fetchKnowledgeStatus,
+  saveThreadCapabilities as persistThreadCapabilities,
+  type KnowledgeStatus,
+  type ThreadCapabilities,
+} from "../features/admin/api";
 import MarkdownMessage from "../features/chat/components/MarkdownMessage";
 import "./ChatLayout.css";
 
@@ -51,12 +57,6 @@ type ThreadSummary = {
   state_updated_at?: string;
   status?: string;
   values?: AgentState;
-};
-
-type ThreadCapabilities = {
-  web_search_enabled: boolean;
-  dlubal_knowledge_enabled: boolean;
-  rfem_mcp_enabled: boolean;
 };
 
 type InterruptView = {
@@ -152,6 +152,27 @@ function loadCapabilities(threadId: string | null): ThreadCapabilities {
 
 function saveCapabilities(threadId: string | null, capabilities: ThreadCapabilities): void {
   window.localStorage.setItem(capabilityStorageKey(threadId), JSON.stringify(capabilities));
+}
+
+function canEnableDlubal(status: KnowledgeStatus | null): boolean {
+  return status?.status === "ready";
+}
+
+function dlubalStatusLabel(
+  status: KnowledgeStatus | null,
+  enabled: boolean,
+  loading: boolean,
+): string {
+  if (loading) {
+    return "检查中";
+  }
+  if (enabled) {
+    return "已启用";
+  }
+  if (status && !canEnableDlubal(status)) {
+    return "索引不可用";
+  }
+  return "未启用";
 }
 
 function messageTextFromUnknown(message: unknown): string {
@@ -264,9 +285,13 @@ export function ChatLayout() {
   const [threadListError, setThreadListError] = useState("");
   const [draft, setDraft] = useState("");
   const [submitError, setSubmitError] = useState("");
+  const [knowledgeStatus, setKnowledgeStatus] = useState<KnowledgeStatus | null>(null);
+  const [isKnowledgeStatusLoading, setIsKnowledgeStatusLoading] = useState(false);
+  const [knowledgeStatusMessage, setKnowledgeStatusMessage] = useState("");
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
   const [isRunCancelling, setIsRunCancelling] = useState(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const capabilitiesRef = useRef(capabilities);
 
   const stream = useStream<AgentState>({
     apiUrl: AGENT_SERVER_URL,
@@ -277,6 +302,11 @@ export function ChatLayout() {
     onThreadId: (nextThreadId) => {
       window.localStorage.setItem(THREAD_STORAGE_KEY, nextThreadId);
       setThreadId(nextThreadId);
+      saveCapabilities(nextThreadId, capabilitiesRef.current);
+      void persistThreadCapabilities(nextThreadId, capabilitiesRef.current).catch((error) => {
+        const message = error instanceof Error ? error.message : "保存会话能力失败";
+        setSubmitError(message);
+      });
     },
     onCreated: (run) => {
       setActiveRunId(run.run_id);
@@ -329,6 +359,34 @@ export function ChatLayout() {
   }, [messages, stream.isLoading]);
 
   useEffect(() => {
+    capabilitiesRef.current = capabilities;
+  }, [capabilities]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setIsKnowledgeStatusLoading(true);
+    void fetchKnowledgeStatus()
+      .then((status) => {
+        if (!cancelled) {
+          setKnowledgeStatus(status);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setKnowledgeStatus(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsKnowledgeStatusLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
     void refreshThreads();
   }, [activeThreadId, refreshThreads, stream.isLoading]);
 
@@ -353,12 +411,42 @@ export function ChatLayout() {
     setCapabilities(loadCapabilities(activeThreadId));
   }, [activeThreadId]);
 
-  function updateCapability(key: keyof ThreadCapabilities): void {
-    setCapabilities((current) => {
-      const next = { ...current, [key]: !current[key] };
-      saveCapabilities(activeThreadId, next);
-      return next;
-    });
+  async function updateCapability(key: keyof ThreadCapabilities): Promise<void> {
+    setSubmitError("");
+    setKnowledgeStatusMessage("");
+
+    if (key === "dlubal_knowledge_enabled" && !capabilities.dlubal_knowledge_enabled) {
+      setIsKnowledgeStatusLoading(true);
+      try {
+        const status = await fetchKnowledgeStatus();
+        setKnowledgeStatus(status);
+        if (!canEnableDlubal(status)) {
+          setKnowledgeStatusMessage("索引不可用");
+          return;
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "索引不可用";
+        setKnowledgeStatusMessage(message || "索引不可用");
+        return;
+      } finally {
+        setIsKnowledgeStatusLoading(false);
+      }
+    }
+
+    const next = { ...capabilities, [key]: !capabilities[key] };
+    setCapabilities(next);
+    saveCapabilities(activeThreadId, next);
+
+    if (!activeThreadId) {
+      return;
+    }
+
+    try {
+      await persistThreadCapabilities(activeThreadId, next);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "保存会话能力失败";
+      setSubmitError(message);
+    }
   }
 
   async function submitMessage(): Promise<void> {
@@ -705,7 +793,7 @@ export function ChatLayout() {
             <button
               type="button"
               className={`composer-tool-toggle ${capabilities.web_search_enabled ? "is-enabled" : ""}`}
-              onClick={() => updateCapability("web_search_enabled")}
+              onClick={() => void updateCapability("web_search_enabled")}
               aria-label="联网搜索"
               aria-pressed={capabilities.web_search_enabled}
               title="联网搜索"
@@ -716,19 +804,25 @@ export function ChatLayout() {
             <button
               type="button"
               className={`composer-tool-toggle ${capabilities.dlubal_knowledge_enabled ? "is-enabled" : ""}`}
-              onClick={() => updateCapability("dlubal_knowledge_enabled")}
+              onClick={() => void updateCapability("dlubal_knowledge_enabled")}
               aria-label="Dlubal 知识库"
               aria-pressed={capabilities.dlubal_knowledge_enabled}
               title="Dlubal 知识库"
             >
               <BookOpen size={15} />
               <span>Dlubal 知识库</span>
-              <strong>{capabilities.dlubal_knowledge_enabled ? "已启用" : "未启用"}</strong>
+              <strong>
+                {dlubalStatusLabel(
+                  knowledgeStatus,
+                  capabilities.dlubal_knowledge_enabled,
+                  isKnowledgeStatusLoading,
+                )}
+              </strong>
             </button>
             <button
               type="button"
               className={`composer-tool-toggle ${capabilities.rfem_mcp_enabled ? "is-enabled" : ""}`}
-              onClick={() => updateCapability("rfem_mcp_enabled")}
+              onClick={() => void updateCapability("rfem_mcp_enabled")}
               aria-label="连接 RFEM"
               aria-pressed={capabilities.rfem_mcp_enabled}
               title="连接 RFEM"
@@ -738,6 +832,9 @@ export function ChatLayout() {
               <strong>{capabilities.rfem_mcp_enabled ? "已连接" : "未连接"}</strong>
             </button>
           </div>
+          {knowledgeStatusMessage ? (
+            <div className="composer-tool-warning" role="alert">{knowledgeStatusMessage}</div>
+          ) : null}
         </form>
       </main>
     </section>

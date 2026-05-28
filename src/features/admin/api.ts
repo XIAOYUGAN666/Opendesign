@@ -38,6 +38,22 @@ export type IndexJob = {
   error?: string | null;
 };
 
+export type KnowledgeStatus = {
+  status: "ready" | "no_index" | "stale" | "indexing" | "error" | string;
+  enabled_source_count: number;
+  indexed_source_count: number;
+  chunk_count: number;
+  last_indexed_at?: string | null;
+  latest_job?: Partial<IndexJob> | null;
+  error?: string | null;
+};
+
+export type ThreadCapabilities = {
+  web_search_enabled: boolean;
+  dlubal_knowledge_enabled: boolean;
+  rfem_mcp_enabled: boolean;
+};
+
 export type RfemMcpConfig = {
   name: string;
   transport: string;
@@ -109,11 +125,33 @@ export async function fetchIndexJobs(): Promise<IndexJob[]> {
   return data.items;
 }
 
+export async function fetchKnowledgeStatus(): Promise<KnowledgeStatus> {
+  return requestJson<KnowledgeStatus>("/api/admin/knowledge/status", { method: "GET" });
+}
+
 export async function rebuildKnowledgeIndex(): Promise<IndexJob> {
   const data = await requestJson<{ job: IndexJob }>("/api/admin/knowledge/index/rebuild", {
     method: "POST",
   });
   return data.job;
+}
+
+export async function saveThreadCapabilities(
+  threadId: string,
+  capabilities: ThreadCapabilities,
+): Promise<ThreadCapabilities> {
+  const data = await requestJson<{ thread_id: string } & ThreadCapabilities>(
+    `/api/threads/${threadId}/capabilities`,
+    {
+      method: "PUT",
+      body: JSON.stringify(capabilities),
+    },
+  );
+  return {
+    web_search_enabled: data.web_search_enabled,
+    dlubal_knowledge_enabled: data.dlubal_knowledge_enabled,
+    rfem_mcp_enabled: data.rfem_mcp_enabled,
+  };
 }
 
 export async function fetchRfemMcpConfig(): Promise<RfemMcpConfig> {
