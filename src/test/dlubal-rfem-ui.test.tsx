@@ -101,6 +101,11 @@ const readyKnowledgeStatus = {
 
 function mockAdminFetch(
   knowledgeStatus: Record<string, unknown> | Record<string, unknown>[] = readyKnowledgeStatus,
+  threadCapabilities = {
+    web_search_enabled: false,
+    dlubal_knowledge_enabled: false,
+    rfem_mcp_enabled: false,
+  },
 ) {
   const knowledgeStatusQueue = Array.isArray(knowledgeStatus) ? [...knowledgeStatus] : [knowledgeStatus];
   let knowledgeStatusIndex = 0;
@@ -113,6 +118,13 @@ function mockAdminFetch(
         knowledgeStatusQueue[Math.min(knowledgeStatusIndex, knowledgeStatusQueue.length - 1)];
       knowledgeStatusIndex += 1;
       return jsonResponse(nextStatus);
+    }
+
+    if (url.endsWith("/api/threads/thread-a/capabilities") && method === "GET") {
+      return jsonResponse({
+        thread_id: "thread-a",
+        ...threadCapabilities,
+      });
     }
 
     if (url.endsWith("/api/threads/thread-a/capabilities") && method === "PUT") {
@@ -399,6 +411,45 @@ describe("Dlubal and RFEM UI", () => {
           messages: [{ type: "human", content: "查一下 LangChain Tavily 最新文档" }],
           web_search_enabled: true,
           dlubal_knowledge_enabled: false,
+          rfem_mcp_enabled: false,
+        }),
+        expect.any(Object),
+      );
+    });
+  });
+
+  it("restores persisted thread capabilities from the backend before sending a message", async () => {
+    const fetchMock = mockAdminFetch(readyKnowledgeStatus, {
+      web_search_enabled: false,
+      dlubal_knowledge_enabled: true,
+      rfem_mcp_enabled: false,
+    });
+
+    render(<ChatLayout />);
+
+    const dlubalToggle = await screen.findByRole("button", { name: "Dlubal 知识库" });
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "http://127.0.0.1:2024/api/threads/thread-a/capabilities",
+        expect.objectContaining({ method: "GET" }),
+      );
+    });
+    await waitFor(() => {
+      expect(dlubalToggle).toHaveAttribute("aria-pressed", "true");
+    });
+
+    fireEvent.change(screen.getByTestId("conversation-input"), {
+      target: { value: "用已保存的 Dlubal 能力回答" },
+    });
+    fireEvent.click(screen.getByTestId("conversation-send"));
+
+    await waitFor(() => {
+      expect(submitMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          messages: [{ type: "human", content: "用已保存的 Dlubal 能力回答" }],
+          web_search_enabled: false,
+          dlubal_knowledge_enabled: true,
           rfem_mcp_enabled: false,
         }),
         expect.any(Object),

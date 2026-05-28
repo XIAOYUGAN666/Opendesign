@@ -154,6 +154,18 @@ export async function saveThreadCapabilities(
   };
 }
 
+export async function fetchThreadCapabilities(threadId: string): Promise<ThreadCapabilities> {
+  const data = await requestJson<{ thread_id: string } & ThreadCapabilities>(
+    `/api/threads/${threadId}/capabilities`,
+    { method: "GET" },
+  );
+  return {
+    web_search_enabled: data.web_search_enabled,
+    dlubal_knowledge_enabled: data.dlubal_knowledge_enabled,
+    rfem_mcp_enabled: data.rfem_mcp_enabled,
+  };
+}
+
 export async function fetchRfemMcpConfig(): Promise<RfemMcpConfig> {
   return requestJson<RfemMcpConfig>("/api/admin/mcp/rfem");
 }

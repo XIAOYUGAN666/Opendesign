@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 
 import {
+  fetchThreadCapabilities,
   fetchKnowledgeStatus,
   saveThreadCapabilities as persistThreadCapabilities,
   type KnowledgeStatus,
@@ -529,6 +530,28 @@ export function ChatLayout() {
     const next = loadCapabilities(activeThreadId);
     capabilitiesRef.current = next;
     setCapabilities(next);
+
+    if (!activeThreadId) {
+      return;
+    }
+
+    let cancelled = false;
+    void fetchThreadCapabilities(activeThreadId)
+      .then((persistedCapabilities) => {
+        if (cancelled || activeThreadIdRef.current !== activeThreadId) {
+          return;
+        }
+        capabilitiesRef.current = persistedCapabilities;
+        setCapabilities(persistedCapabilities);
+        saveCapabilities(activeThreadId, persistedCapabilities);
+      })
+      .catch(() => {
+        // Local draft/thread capabilities remain usable when the admin API is unavailable.
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [activeThreadId]);
 
   async function updateCapability(key: keyof ThreadCapabilities): Promise<void> {
