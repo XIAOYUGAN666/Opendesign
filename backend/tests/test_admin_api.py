@@ -1,15 +1,18 @@
 from __future__ import annotations
 
+import asyncio
+import json
 import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
 import backend.main
 from backend.main import app
 from fastapi.testclient import TestClient
 
-from app.knowledge.indexer import _rebuild_dlubal_index_sync
 from app.knowledge.models import KnowledgeSource
+from app.knowledge.indexer import _rebuild_dlubal_index_sync
 from app.knowledge.store import KnowledgeAdminStore
 
 
@@ -184,7 +187,7 @@ def test_dlubal_indexer_marks_job_failed_when_vectorstore_write_fails(
     monkeypatch.setitem(
         sys.modules,
         "langchain_community.document_loaders",
-        SimpleNamespace(PyPDFLoader=FakeLoader),
+        SimpleNamespace(PyPDFLoader=FakeLoader, WebBaseLoader=FakeLoader),
     )
     monkeypatch.setitem(
         sys.modules,
@@ -233,3 +236,77 @@ def test_admin_api_exposes_knowledge_and_rfem_management(monkeypatch, tmp_path: 
     rfem_response = client.get("/api/admin/mcp/rfem")
     assert rfem_response.status_code == 200
     assert rfem_response.json()["url"] == "http://127.0.0.1:8000/mcp"
+
+
+def test_admin_api_imports_user_provided_knowledge_sources(tmp_path: Path):
+    pdf_path = tmp_path / "RFEM-项目说明.pdf"
+    pdf_path.write_bytes(b"%PDF-1.4 test")
+    client = TestClient(app)
+
+    import_response = client.post(
+        "/api/admin/knowledge/sources/import",
+        json={
+            "sources": [str(pdf_path), "https://docs.dlubal.com/project-note"],
+            "category": "项目资料",
+        },
+    )
+
+    assert import_response.status_code == 200
+    body = import_response.json()
+    assert body["summary"] == {"pdf": 1, "url": 1}
+    assert {item["type"] for item in body["items"]} == {"pdf", "url"}
+    assert all(item["category"] == "项目资料" for item in body["items"])
+
+    sources_response = client.get("/api/admin/knowledge/sources")
+    assert sources_response.status_code == 200
+    stored_paths = {item["path_or_url"] for item in sources_response.json()["items"]}
+    assert str(pdf_path) in stored_paths
+    assert "https://docs.dlubal.com/project-note" in stored_paths
+
+
+def test_admin_api_exposes_rfem_connection_test_and_audit_logs(monkeypatch):
+    monkeypatch.setenv("RFEM_MCP_URL", "http://127.0.0.1:1/mcp")
+    client = TestClient(app)
+
+    test_response = client.post("/api/admin/mcp/rfem/test")
+    assert test_response.status_code == 200
+    test_body = test_response.json()
+    assert test_body["url"] == "http://127.0.0.1:1/mcp"
+    assert test_body["ok"] is False
+    assert "error" in test_body
+
+    audit_response = client.get("/api/admin/mcp/audit")
+    assert audit_response.status_code == 200
+    assert audit_response.json()["items"] == []
+
+
+def test_langgraph_config_mounts_admin_routes_with_agent_server():
+    config_path = Path(__file__).resolve().parents[2] / "langgraph.json"
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+
+    assert config["http"]["app"] == "./backend/main.py:app"
+
+
+@pytest.mark.parametrize(
+    ("path", "method_name"),
+    [
+        ("/api/admin/knowledge/sources", "list_sources"),
+        ("/api/admin/knowledge/index-jobs", "list_index_jobs"),
+        ("/api/admin/mcp/audit", "list_tool_audit_logs"),
+    ],
+)
+def test_admin_store_reads_are_offloaded_from_event_loop(monkeypatch, path: str, method_name: str):
+    def store_read(self):
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            return []
+        raise AssertionError("blocking admin store read ran on the event loop")
+
+    monkeypatch.setattr(KnowledgeAdminStore, method_name, store_read)
+    client = TestClient(app, raise_server_exceptions=False)
+
+    response = client.get(path)
+
+    assert response.status_code == 200
+    assert response.json()["items"] == []

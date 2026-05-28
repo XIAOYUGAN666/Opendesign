@@ -1,54 +1,358 @@
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ChatLayout } from "../components/ChatLayout";
 import AdminPage from "../features/admin/pages/AdminPage";
+import KnowledgeAdminPage from "../features/admin/pages/KnowledgeAdminPage";
+import McpAdminPage from "../features/admin/pages/McpAdminPage";
 
 Object.defineProperty(HTMLElement.prototype, "scrollTo", {
   configurable: true,
   value: vi.fn(),
 });
 
-vi.mock("@langchain/react", () => ({
-  useStream: () => ({
-    messages: [],
-    toolCalls: [],
-    interrupts: [],
-    interrupt: undefined,
-    values: { messages: [] },
-    isLoading: false,
-    error: null,
-    threadId: "thread-a",
-    client: {
-      threads: { search: vi.fn().mockResolvedValue([]) },
-      runs: { cancel: vi.fn() },
+const streamMocks = vi.hoisted(() => {
+  const threadsSearch = vi.fn().mockResolvedValue([]);
+  const cancel = vi.fn();
+  const submit = vi.fn();
+  const stop = vi.fn();
+  return {
+    submit,
+    threadsSearch,
+    cancel,
+    stop,
+    stream: {
+      messages: [],
+      toolCalls: [],
+      interrupts: [],
+      interrupt: undefined,
+      values: { messages: [] },
+      isLoading: false,
+      error: null,
+      threadId: "thread-a",
+      client: {
+        threads: { search: threadsSearch },
+        runs: { cancel },
+      },
+      submit,
+      stop,
     },
-    submit: vi.fn(),
-    stop: vi.fn(),
-  }),
+  };
+});
+
+const submitMock = streamMocks.submit;
+
+vi.mock("@langchain/react", () => ({
+  useStream: () => streamMocks.stream,
 }));
 
 afterEach(() => {
   cleanup();
   window.localStorage.clear();
+  submitMock.mockClear();
+  streamMocks.threadsSearch.mockClear();
+  streamMocks.threadsSearch.mockResolvedValue([]);
+  streamMocks.cancel.mockClear();
+  streamMocks.stop.mockClear();
+  vi.unstubAllGlobals();
 });
 
+function jsonResponse(body: unknown) {
+  return {
+    ok: true,
+    status: 200,
+    json: async () => body,
+  } as Response;
+}
+
+function mockAdminFetch() {
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const method = init?.method ?? "GET";
+
+    if (url.endsWith("/api/admin/knowledge/sources/scan") && method === "POST") {
+      return jsonResponse({
+        root: "D:\\AI\\Dlubal\\知识库合集",
+        summary: { pdf: 1, url: 1 },
+        items: [
+          {
+            id: "pdf-1",
+            type: "pdf",
+            title: "RFEM6用户手册",
+            category: "软件使用手册",
+            path_or_url: "D:\\AI\\Dlubal\\知识库合集\\RFEM6用户手册.pdf",
+            enabled: true,
+            status: "discovered",
+          },
+        ],
+      });
+    }
+
+    if (url.endsWith("/api/admin/knowledge/sources/import") && method === "POST") {
+      return jsonResponse({
+        summary: { pdf: 1, url: 1 },
+        items: [
+          {
+            id: "provided-pdf-1",
+            type: "pdf",
+            title: "用户提供-RFEM案例",
+            category: "项目资料",
+            path_or_url: "D:\\projects\\用户提供-RFEM案例.pdf",
+            enabled: true,
+            status: "provided",
+          },
+          {
+            id: "provided-url-1",
+            type: "url",
+            title: "docs.dlubal.com/project-note",
+            category: "项目资料",
+            path_or_url: "https://docs.dlubal.com/project-note",
+            enabled: true,
+            status: "provided",
+          },
+        ],
+      });
+    }
+
+    if (url.endsWith("/api/admin/knowledge/index/rebuild") && method === "POST") {
+      return jsonResponse({
+        job: {
+          id: "rebuild-1",
+          mode: "rebuild",
+          status: "queued",
+          progress: 0,
+          started_at: "2026-05-27T00:00:00Z",
+        },
+      });
+    }
+
+    if (url.endsWith("/api/admin/knowledge/sources")) {
+      return jsonResponse({
+        items: [
+          {
+            id: "pdf-1",
+            type: "pdf",
+            title: "RFEM6用户手册",
+            category: "软件使用手册",
+            path_or_url: "D:\\AI\\Dlubal\\知识库合集\\RFEM6用户手册.pdf",
+            enabled: true,
+            status: "discovered",
+          },
+          {
+            id: "url-1",
+            type: "url",
+            title: "Dlubal公众号文章 #1",
+            category: "公众号文章等网页链接",
+            path_or_url: "https://mp.weixin.qq.com/s/example-a",
+            enabled: true,
+            status: "registered",
+          },
+        ],
+      });
+    }
+
+    if (url.endsWith("/api/admin/knowledge/index-jobs")) {
+      return jsonResponse({
+        items: [
+          {
+            id: "rebuild-0",
+            mode: "rebuild",
+            status: "completed",
+            progress: 1,
+            started_at: "2026-05-26T12:00:00Z",
+            finished_at: "2026-05-26T12:03:00Z",
+          },
+        ],
+      });
+    }
+
+    if (url.endsWith("/api/admin/mcp/rfem")) {
+      return jsonResponse({
+        name: "rfem",
+        transport: "http",
+        url: "http://127.0.0.1:8000/mcp",
+        enabled: true,
+        timeout_seconds: 20,
+        retries: 2,
+      });
+    }
+
+    if (url.endsWith("/api/admin/mcp/tools")) {
+      return jsonResponse({
+        items: [
+          {
+            server: "rfem",
+            tool_name: "rfem_get_model_info",
+            risk_level: "read",
+            requires_confirmation: false,
+            enabled: true,
+          },
+          {
+            server: "rfem",
+            tool_name: "rfem_create_member_load",
+            risk_level: "high",
+            requires_confirmation: true,
+            enabled: true,
+          },
+        ],
+      });
+    }
+
+    if (url.endsWith("/api/admin/mcp/audit")) {
+      return jsonResponse({ items: [] });
+    }
+
+    throw new Error(`Unexpected request: ${method} ${url}`);
+  });
+
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
 describe("Dlubal and RFEM UI", () => {
+  beforeEach(() => {
+    mockAdminFetch();
+  });
+
   it("shows thread-scoped Dlubal and RFEM capability controls in chat", async () => {
     render(<ChatLayout />);
 
-    expect(await screen.findByRole("button", { name: "Dlubal 知识库" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "连接 RFEM" })).toBeInTheDocument();
+    const composerTools = await screen.findByTestId("thread-capability-controls");
+    expect(within(composerTools).getByRole("button", { name: "联网搜索" })).toBeInTheDocument();
+    expect(within(composerTools).getByRole("button", { name: "Dlubal 知识库" })).toBeInTheDocument();
+    expect(within(composerTools).getByRole("button", { name: "连接 RFEM" })).toBeInTheDocument();
+    expect(screen.queryByText("会话能力")).not.toBeInTheDocument();
     expect(screen.getByText("Event streaming")).toBeInTheDocument();
   });
 
-  it("shows complete admin areas for knowledge, indexing, RFEM, policies, and audit", () => {
+  it("renders the redesigned operational chat workbench regions", async () => {
+    render(<ChatLayout />);
+
+    expect(await screen.findByLabelText("Session controls")).toBeInTheDocument();
+    expect(screen.getByLabelText("Conversation workspace")).toBeInTheDocument();
+    expect(screen.getByLabelText("Run inspector")).toBeInTheDocument();
+    expect(screen.getByText("Tool Timeline")).toBeInTheDocument();
+    expect(screen.getByText("Workbench")).toBeInTheDocument();
+  });
+
+  it("submits the input-area web search switch with the message", async () => {
+    render(<ChatLayout />);
+
+    const webSearchToggle = await screen.findByRole("button", { name: "联网搜索" });
+    expect(webSearchToggle).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(webSearchToggle);
+    expect(webSearchToggle).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.change(screen.getByTestId("conversation-input"), {
+      target: { value: "查一下 LangChain Tavily 最新文档" },
+    });
+    fireEvent.click(screen.getByTestId("conversation-send"));
+
+    await waitFor(() => {
+      expect(submitMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          messages: [{ type: "human", content: "查一下 LangChain Tavily 最新文档" }],
+          web_search_enabled: true,
+        }),
+        expect.any(Object),
+      );
+    });
+  });
+
+  it("shows the lightweight admin entry page", () => {
     render(<AdminPage />);
 
-    expect(screen.getByText("知识来源")).toBeInTheDocument();
-    expect(screen.getByText("索引任务")).toBeInTheDocument();
-    expect(screen.getByText("网页抓取")).toBeInTheDocument();
-    expect(screen.getByText("RFEM MCP")).toBeInTheDocument();
-    expect(screen.getByText("工具策略与审计")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "管理员" })).toBeInTheDocument();
+    expect(screen.getByText("System health")).toBeInTheDocument();
+    expect(screen.getByText("Agent Server")).toBeInTheDocument();
+    expect(screen.getByText("Knowledge Index")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "知识库" })).toHaveAttribute("href", "/admin/knowledge");
+    expect(screen.getByRole("link", { name: "MCP" })).toHaveAttribute("href", "/admin/mcp");
+  });
+
+  it("loads only knowledge and indexing areas on the knowledge page", async () => {
+    render(<KnowledgeAdminPage />);
+
+    expect(screen.getByRole("heading", { name: "知识库" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "知识来源" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "索引任务" })).toBeInTheDocument();
+    expect(screen.getByText("Chunks")).toBeInTheDocument();
+    expect(screen.getByText("Updated")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "RFEM MCP" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "工具策略与审计" })).toBeNull();
+
+    expect(await screen.findByText("RFEM6用户手册")).toBeInTheDocument();
+    expect(screen.getByText("Dlubal公众号文章 #1")).toBeInTheDocument();
+    expect(screen.getByText("rebuild-0")).toBeInTheDocument();
+  });
+
+  it("loads only RFEM MCP, policies, and audit areas on the MCP page", async () => {
+    render(<McpAdminPage />);
+
+    expect(screen.getByRole("heading", { name: "MCP" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "RFEM MCP" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "工具策略与审计" })).toBeInTheDocument();
+    expect(screen.getByText("Risk policy")).toBeInTheDocument();
+    expect(screen.getByText("Audit trail")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "知识来源" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "索引任务" })).toBeNull();
+
+    expect(await screen.findByText("http://127.0.0.1:8000/mcp")).toBeInTheDocument();
+    expect(screen.getByText("rfem_create_member_load")).toBeInTheDocument();
+    expect(screen.getByText("暂无审计记录")).toBeInTheDocument();
+  });
+
+  it("triggers source scan and index rebuild actions", async () => {
+    const fetchMock = mockAdminFetch();
+    render(<KnowledgeAdminPage />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "扫描来源" }));
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "http://127.0.0.1:2024/api/admin/knowledge/sources/scan",
+        expect.objectContaining({ method: "POST" }),
+      );
+    });
+    expect(await screen.findByText("D:\\AI\\Dlubal\\知识库合集")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "重建索引" }));
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "http://127.0.0.1:2024/api/admin/knowledge/index/rebuild",
+        expect.objectContaining({ method: "POST" }),
+      );
+    });
+    expect(await screen.findByText("rebuild-1")).toBeInTheDocument();
+  });
+
+  it("imports admin-provided knowledge sources", async () => {
+    const fetchMock = mockAdminFetch();
+    render(<KnowledgeAdminPage />);
+
+    fireEvent.change(await screen.findByLabelText("资料来源"), {
+      target: {
+        value: "D:\\projects\\用户提供-RFEM案例.pdf\nhttps://docs.dlubal.com/project-note",
+      },
+    });
+    fireEvent.change(screen.getByLabelText("分类"), {
+      target: { value: "项目资料" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "添加来源" }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "http://127.0.0.1:2024/api/admin/knowledge/sources/import",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({
+            sources: ["D:\\projects\\用户提供-RFEM案例.pdf", "https://docs.dlubal.com/project-note"],
+            category: "项目资料",
+          }),
+        }),
+      );
+    });
+    expect(await screen.findByText("用户提供-RFEM案例")).toBeInTheDocument();
+    expect(screen.getByText("docs.dlubal.com/project-note")).toBeInTheDocument();
   });
 });

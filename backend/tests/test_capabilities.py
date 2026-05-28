@@ -44,3 +44,21 @@ def test_capability_filter_exposes_thread_enabled_tools():
     )
 
     assert selected == [dlubal_tool, rfem_tool]
+
+
+def test_capability_filter_requires_web_search_switch_for_web_tools():
+    web_tool = _tool("tavily_search", "Search the web for current information")
+
+    disabled = select_tools_for_state(
+        state={"messages": [], "web_search_enabled": False},
+        tools=[web_tool],
+        web_tools=[web_tool],
+    )
+    enabled = select_tools_for_state(
+        state={"messages": [], "web_search_enabled": True},
+        tools=[web_tool],
+        web_tools=[web_tool],
+    )
+
+    assert disabled == []
+    assert enabled == [web_tool]
