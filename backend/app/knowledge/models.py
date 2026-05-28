@@ -16,6 +16,7 @@ class KnowledgeSource:
     enabled: bool = True
     status: str = "registered"
     content_hash: str = ""
+    chunk_count: int = 0
     last_indexed_at: str | None = None
     error: str | None = None
 

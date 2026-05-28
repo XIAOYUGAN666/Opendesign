@@ -36,11 +36,21 @@ class KnowledgeAdminStore:
               enabled INTEGER NOT NULL,
               status TEXT NOT NULL,
               content_hash TEXT NOT NULL,
+              chunk_count INTEGER NOT NULL DEFAULT 0,
               last_indexed_at TEXT,
               error TEXT
             )
             """
         )
+        source_columns = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(knowledge_sources)").fetchall()
+        }
+        if "chunk_count" not in source_columns:
+            conn.execute(
+                "ALTER TABLE knowledge_sources "
+                "ADD COLUMN chunk_count INTEGER NOT NULL DEFAULT 0"
+            )
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS index_jobs (
@@ -81,13 +91,24 @@ class KnowledgeAdminStore:
     def replace_sources(self, sources: Iterable[KnowledgeSource]) -> list[KnowledgeSource]:
         items = list(sources)
         with self._connect() as conn:
+            existing_sources = {
+                row["id"]: self._row_to_source(row)
+                for row in conn.execute("SELECT * FROM knowledge_sources").fetchall()
+            }
+            for source in items:
+                existing = existing_sources.get(source.id)
+                if existing and existing.content_hash == source.content_hash:
+                    source.status = existing.status
+                    source.chunk_count = existing.chunk_count
+                    source.last_indexed_at = existing.last_indexed_at
+                    source.error = existing.error
             conn.execute("DELETE FROM knowledge_sources")
             conn.executemany(
                 """
                 INSERT INTO knowledge_sources (
                   id, type, path_or_url, title, category, enabled, status,
-                  content_hash, last_indexed_at, error
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                  content_hash, chunk_count, last_indexed_at, error
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 [
                     (
@@ -99,6 +120,48 @@ class KnowledgeAdminStore:
                         int(source.enabled),
                         source.status,
                         source.content_hash,
+                        source.chunk_count,
+                        source.last_indexed_at,
+                        source.error,
+                    )
+                    for source in items
+                ],
+            )
+            conn.commit()
+        return items
+
+    def upsert_sources(self, sources: Iterable[KnowledgeSource]) -> list[KnowledgeSource]:
+        items = list(sources)
+        with self._connect() as conn:
+            conn.executemany(
+                """
+                INSERT INTO knowledge_sources (
+                  id, type, path_or_url, title, category, enabled, status,
+                  content_hash, chunk_count, last_indexed_at, error
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                  type=excluded.type,
+                  path_or_url=excluded.path_or_url,
+                  title=excluded.title,
+                  category=excluded.category,
+                  enabled=excluded.enabled,
+                  status=excluded.status,
+                  content_hash=excluded.content_hash,
+                  chunk_count=excluded.chunk_count,
+                  last_indexed_at=COALESCE(excluded.last_indexed_at, knowledge_sources.last_indexed_at),
+                  error=excluded.error
+                """,
+                [
+                    (
+                        source.id,
+                        source.type,
+                        source.path_or_url,
+                        source.title,
+                        source.category,
+                        int(source.enabled),
+                        source.status,
+                        source.content_hash,
+                        source.chunk_count,
                         source.last_indexed_at,
                         source.error,
                     )
@@ -114,6 +177,30 @@ class KnowledgeAdminStore:
                 "SELECT * FROM knowledge_sources ORDER BY type, category, title"
             ).fetchall()
         return [self._row_to_source(row).to_dict() for row in rows]
+
+    def update_source_index_state(
+        self,
+        source_id: str,
+        *,
+        status: str,
+        error: str | None = None,
+        indexed: bool = False,
+        chunk_count: int | None = None,
+    ) -> None:
+        chunk_value = 0 if status == "failed" and chunk_count is None else chunk_count
+        with self._connect() as conn:
+            conn.execute(
+                """
+                UPDATE knowledge_sources
+                SET status = ?,
+                    error = ?,
+                    chunk_count = COALESCE(?, chunk_count),
+                    last_indexed_at = COALESCE(?, last_indexed_at)
+                WHERE id = ?
+                """,
+                (status, error, chunk_value, utc_now() if indexed else None, source_id),
+            )
+            conn.commit()
 
     def create_index_job(self, mode: str) -> IndexJob:
         job = IndexJob(
@@ -148,6 +235,59 @@ class KnowledgeAdminStore:
                 "SELECT * FROM index_jobs ORDER BY started_at DESC LIMIT 50"
             ).fetchall()
         return [dict(row) for row in rows]
+
+    def get_knowledge_status(self) -> dict[str, Any]:
+        with self._connect() as conn:
+            source_rows = conn.execute(
+                "SELECT * FROM knowledge_sources WHERE enabled = 1"
+            ).fetchall()
+            job_rows = conn.execute(
+                "SELECT * FROM index_jobs ORDER BY started_at DESC LIMIT 1"
+            ).fetchall()
+
+        enabled_sources = [self._row_to_source(row).to_dict() for row in source_rows]
+        latest_job = dict(job_rows[0]) if job_rows else None
+        enabled_source_count = len(enabled_sources)
+        indexed_sources = [
+            source
+            for source in enabled_sources
+            if source["status"] == "indexed" and source["chunk_count"] > 0
+        ]
+        indexed_source_count = len(indexed_sources)
+        chunk_count = sum(int(source["chunk_count"]) for source in enabled_sources)
+        indexed_at_values = [
+            source["last_indexed_at"]
+            for source in enabled_sources
+            if source["last_indexed_at"] is not None
+        ]
+        last_indexed_at = max(indexed_at_values) if indexed_at_values else None
+        error = next(
+            (source["error"] for source in enabled_sources if source.get("error")),
+            None,
+        )
+
+        if enabled_source_count == 0:
+            status = "no_sources"
+        elif latest_job and latest_job["status"] in {"queued", "running"}:
+            status = "indexing"
+        elif error and indexed_source_count == 0:
+            status = "failed"
+        elif chunk_count <= 0:
+            status = "no_index"
+        elif indexed_source_count < enabled_source_count:
+            status = "stale"
+        else:
+            status = "ready"
+
+        return {
+            "status": status,
+            "enabled_source_count": enabled_source_count,
+            "indexed_source_count": indexed_source_count,
+            "chunk_count": chunk_count,
+            "last_indexed_at": last_indexed_at,
+            "latest_job": latest_job,
+            "error": error,
+        }
 
     def update_index_job(
         self,
@@ -232,6 +372,7 @@ class KnowledgeAdminStore:
             enabled=bool(row["enabled"]),
             status=row["status"],
             content_hash=row["content_hash"],
+            chunk_count=int(row["chunk_count"]),
             last_indexed_at=row["last_indexed_at"],
             error=row["error"],
         )

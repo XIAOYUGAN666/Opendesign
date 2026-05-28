@@ -4,6 +4,7 @@ Chat execution is served by LangGraph Agent Server from the repository root
 `langgraph.json` configuration.
 """
 
+import asyncio
 import os
 from collections import Counter
 from pathlib import Path
@@ -62,6 +63,11 @@ async def scan_admin_knowledge_sources():
 @app.get("/api/admin/knowledge/sources")
 async def list_admin_knowledge_sources():
     return {"items": _admin_store().list_sources()}
+
+
+@app.get("/api/admin/knowledge/status")
+async def get_admin_knowledge_status():
+    return await asyncio.to_thread(_admin_store().get_knowledge_status)
 
 
 @app.post("/api/admin/knowledge/index/rebuild")

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -60,10 +61,18 @@ def _rebuild_dlubal_index_sync(
 
     store.update_index_job(job_id, status="running", progress=0.05)
     docs: list[Any] = []
+    failed_source_ids: set[str] = set()
     for index, source in enumerate(sources):
         try:
             loaded = PyPDFLoader(source["path_or_url"]).load()
         except Exception as exc:  # noqa: BLE001 - record bad source and continue.
+            store.update_source_index_state(
+                source["id"],
+                status="failed",
+                error=str(exc),
+                chunk_count=0,
+            )
+            failed_source_ids.add(source["id"])
             store.update_index_job(
                 job_id,
                 status="running",
@@ -76,6 +85,7 @@ def _rebuild_dlubal_index_sync(
             doc.metadata.update(
                 {
                     "source_id": source["id"],
+                    "source_type": source["type"],
                     "title": source["title"],
                     "category": source["category"],
                     "citation": Path(source["path_or_url"]).name,
@@ -83,15 +93,68 @@ def _rebuild_dlubal_index_sync(
             )
         docs.extend(loaded)
 
-    splitter = RecursiveCharacterTextSplitter(chunk_size=1200, chunk_overlap=200)
-    splits = splitter.split_documents(docs)
-    settings.dlubal_vectorstore_path.mkdir(parents=True, exist_ok=True)
-    Chroma.from_documents(
-        documents=splits,
-        embedding=OpenAIEmbeddings(model=settings.embedding_model),
-        persist_directory=str(settings.dlubal_vectorstore_path),
-        collection_name="dlubal_knowledge",
+    splitter = RecursiveCharacterTextSplitter(
+        chunk_size=1200,
+        chunk_overlap=200,
+        add_start_index=True,
     )
+    splits = splitter.split_documents(docs)
+    chunk_counts = Counter(split.metadata.get("source_id") for split in splits)
+    indexed_source_counts: dict[str, int] = {}
+    for source in sources:
+        if source["id"] in failed_source_ids:
+            continue
+        count = chunk_counts.get(source["id"], 0)
+        if count > 0:
+            indexed_source_counts[source["id"]] = count
+        else:
+            store.update_source_index_state(
+                source["id"],
+                status="failed",
+                error="没有可索引的文档内容",
+                chunk_count=0,
+            )
+    if not splits:
+        store.update_index_job(
+            job_id,
+            status="failed",
+            progress=1.0,
+            error="没有可索引的文档内容",
+            finished=True,
+        )
+        return
+
+    settings.dlubal_vectorstore_path.mkdir(parents=True, exist_ok=True)
+    try:
+        embeddings = OpenAIEmbeddings(model=settings.embedding_model)
+        Chroma(
+            persist_directory=str(settings.dlubal_vectorstore_path),
+            embedding_function=embeddings,
+            collection_name="dlubal_knowledge",
+        ).delete_collection()
+        Chroma.from_documents(
+            documents=splits,
+            embedding=embeddings,
+            persist_directory=str(settings.dlubal_vectorstore_path),
+            collection_name="dlubal_knowledge",
+        )
+    except Exception as exc:  # noqa: BLE001 - report vectorstore diagnostics to admin.
+        store.update_index_job(
+            job_id,
+            status="failed",
+            progress=1.0,
+            error=f"向量索引写入失败: {exc}",
+            finished=True,
+        )
+        return
+
+    for source_id, count in indexed_source_counts.items():
+        store.update_source_index_state(
+            source_id,
+            status="indexed",
+            indexed=True,
+            chunk_count=count,
+        )
     store.update_index_job(
         job_id,
         status="completed",
