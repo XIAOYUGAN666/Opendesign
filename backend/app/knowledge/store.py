@@ -107,12 +107,13 @@ class KnowledgeAdminStore:
             }
             incoming_ids = {source.id for source in items}
             removed_source = bool(set(existing_sources) - incoming_ids)
+            added_source = any(source.id not in existing_sources for source in items)
             changed_source = any(
                 existing_sources[source.id].content_hash != source.content_hash
                 for source in items
                 if source.id in existing_sources
             )
-            index_is_stale = removed_source or changed_source
+            index_is_stale = removed_source or changed_source or added_source
             for source in items:
                 existing = existing_sources.get(source.id)
                 if existing and existing.content_hash == source.content_hash:

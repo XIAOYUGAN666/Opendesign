@@ -177,6 +177,58 @@ def test_admin_store_replace_sources_marks_remaining_index_stale_when_source_rem
     assert status["chunk_count"] == 5
 
 
+def test_admin_store_replace_sources_marks_existing_index_stale_when_source_added(
+    tmp_path: Path,
+):
+    db_path = tmp_path / "admin.db"
+    store = KnowledgeAdminStore(db_path)
+    source = KnowledgeSource(
+        id="rfem-manual",
+        type="pdf",
+        path_or_url=str(tmp_path / "RFEM6用户手册.pdf"),
+        title="RFEM 6 用户手册",
+        category="manual",
+        status="indexed",
+        content_hash="hash-1",
+        chunk_count=5,
+        last_indexed_at="2026-05-28T08:30:00+00:00",
+    )
+    store.upsert_sources([source])
+
+    store.replace_sources(
+        [
+            KnowledgeSource(
+                id=source.id,
+                type=source.type,
+                path_or_url=source.path_or_url,
+                title=source.title,
+                category=source.category,
+                content_hash=source.content_hash,
+            ),
+            KnowledgeSource(
+                id="rfem-guide",
+                type="pdf",
+                path_or_url=str(tmp_path / "RFEM6指南.pdf"),
+                title="RFEM 6 指南",
+                category="manual",
+                content_hash="hash-2",
+            ),
+        ]
+    )
+
+    stored_sources = {source["id"]: source for source in store.list_sources()}
+    status = store.get_knowledge_status()
+    assert stored_sources["rfem-manual"]["status"] == "stale"
+    assert stored_sources["rfem-manual"]["chunk_count"] == 5
+    assert (
+        stored_sources["rfem-manual"]["last_indexed_at"]
+        == "2026-05-28T08:30:00+00:00"
+    )
+    assert stored_sources["rfem-guide"]["status"] == "registered"
+    assert stored_sources["rfem-guide"]["chunk_count"] == 0
+    assert status["status"] == "stale"
+
+
 def test_dlubal_indexer_marks_job_failed_when_vectorstore_write_fails(
     monkeypatch,
     tmp_path: Path,
