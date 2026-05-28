@@ -461,9 +461,13 @@ def test_admin_api_imports_user_provided_knowledge_sources(tmp_path: Path):
     assert "https://docs.dlubal.com/project-note" in stored_paths
 
 
-def test_thread_capabilities_are_persisted():
+def test_thread_capabilities_are_persisted(monkeypatch, tmp_path: Path):
+    monkeypatch.setattr(
+        backend.main, "SETTINGS", SETTINGS_WITH_ADMIN_DB(tmp_path / "admin.db")
+    )
     client = TestClient(app)
-    path = "/api/threads/thread-capability-test/capabilities"
+    thread_id = f"thread-capability-{tmp_path.name}"
+    path = f"/api/threads/{thread_id}/capabilities"
 
     put_response = client.put(
         path,
