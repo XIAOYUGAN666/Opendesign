@@ -135,6 +135,7 @@ def _latest_dlubal_tool_message(messages: Sequence[Any]) -> Any | None:
                 and getattr(message, "tool_call_id", None) == latest_dlubal_tool_call_id
             ):
                 return message
+        return None
 
     for message in reversed(messages):
         if not isinstance(message, ToolMessage):

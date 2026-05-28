@@ -152,6 +152,57 @@ def test_grade_results_uses_matching_dlubal_tool_call_id():
     assert graded["dlubal_rag_results"] == dlubal_payload["hits"]
 
 
+def test_grade_results_does_not_reuse_stale_dlubal_tool_result():
+    old_payload = {
+        "status": "ready",
+        "query": "RFEM 6 材料",
+        "hits": [
+            {
+                "content": "可以在材料库中选择或定义材料。",
+                "citation": "RFEM6用户手册.pdf p.22",
+            }
+        ],
+        "error": None,
+    }
+    state = {
+        "messages": [
+            AIMessage(
+                content="",
+                tool_calls=[
+                    {
+                        "name": "search_dlubal_knowledge",
+                        "args": {"query": "RFEM 6 材料", "k": 5},
+                        "id": "old-call",
+                    }
+                ],
+            ),
+            ToolMessage(
+                content=json.dumps(old_payload),
+                tool_call_id="old-call",
+                name="search_dlubal_knowledge",
+            ),
+            AIMessage(
+                content="",
+                tool_calls=[
+                    {
+                        "name": "search_dlubal_knowledge",
+                        "args": {"query": "RSTAB 截面库", "k": 5},
+                        "id": "new-call",
+                    }
+                ],
+            ),
+        ],
+        "dlubal_rag_query": "RSTAB 截面库",
+    }
+
+    graded = grade_dlubal_results(state)
+
+    assert graded["dlubal_rag_status"] == "error"
+    assert "Dlubal" in graded["dlubal_rag_error"]
+    assert "工具结果" in graded["dlubal_rag_error"]
+    assert graded["last_knowledge_results"] == []
+
+
 def test_route_after_grade_retries_once_then_stops():
     assert (
         route_after_dlubal_grade(
