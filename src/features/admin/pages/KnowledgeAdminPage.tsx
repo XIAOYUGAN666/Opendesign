@@ -133,7 +133,12 @@ export default function KnowledgeAdminPage() {
       }
 
       if (sourcesResult.status === "rejected" || indexJobsResult.status === "rejected") {
-        const failure = sourcesResult.status === "rejected" ? sourcesResult.reason : indexJobsResult.reason;
+        let failure: unknown;
+        if (sourcesResult.status === "rejected") {
+          failure = sourcesResult.reason;
+        } else if (indexJobsResult.status === "rejected") {
+          failure = indexJobsResult.reason;
+        }
         const message = failure instanceof Error ? failure.message : "知识库数据加载失败";
         setError(message);
       }

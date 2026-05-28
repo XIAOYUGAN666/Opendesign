@@ -6,6 +6,19 @@ import AdminPage from "../features/admin/pages/AdminPage";
 import KnowledgeAdminPage from "../features/admin/pages/KnowledgeAdminPage";
 import McpAdminPage from "../features/admin/pages/McpAdminPage";
 
+type MockToolCall = {
+  id: string;
+  call: {
+    id: string;
+    name: string;
+    args: Record<string, unknown>;
+  };
+  result?: {
+    content?: unknown;
+  };
+  state?: "pending" | "completed" | "error";
+};
+
 Object.defineProperty(HTMLElement.prototype, "scrollTo", {
   configurable: true,
   value: vi.fn(),
@@ -23,7 +36,7 @@ const streamMocks = vi.hoisted(() => {
     stop,
     stream: {
       messages: [],
-      toolCalls: [],
+      toolCalls: [] as MockToolCall[],
       interrupts: [],
       interrupt: undefined,
       values: { messages: [] },
