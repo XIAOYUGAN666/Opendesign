@@ -65,6 +65,16 @@ function jsonResponse(body: unknown) {
   } as Response;
 }
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((promiseResolve, promiseReject) => {
+    resolve = promiseResolve;
+    reject = promiseReject;
+  });
+  return { promise, resolve, reject };
+}
+
 const readyKnowledgeStatus = {
   status: "ready",
   enabled_source_count: 1,
@@ -316,6 +326,79 @@ describe("Dlubal and RFEM UI", () => {
     expect(dlubalToggle).toHaveAttribute("aria-pressed", "true");
   });
 
+  it("keeps Dlubal enablement from overwriting capability toggles made while readiness is pending", async () => {
+    const mountStatusRequest = deferred<Response>();
+    const enableStatusRequest = deferred<Response>();
+    const statusRequests = [mountStatusRequest, enableStatusRequest];
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+
+      if (url.endsWith("/api/admin/knowledge/status") && method === "GET") {
+        const nextRequest = statusRequests.shift();
+        if (!nextRequest) {
+          return Promise.resolve(jsonResponse(readyKnowledgeStatus));
+        }
+        return nextRequest.promise;
+      }
+
+      if (url.endsWith("/api/threads/thread-a/capabilities") && method === "PUT") {
+        return Promise.resolve(jsonResponse({
+          thread_id: "thread-a",
+          ...JSON.parse(String(init?.body ?? "{}")),
+        }));
+      }
+
+      throw new Error(`Unexpected request: ${method} ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<ChatLayout />);
+
+    const dlubalToggle = await screen.findByRole("button", { name: "Dlubal 知识库" });
+    const webSearchToggle = await screen.findByRole("button", { name: "联网搜索" });
+
+    fireEvent.click(dlubalToggle);
+    fireEvent.click(webSearchToggle);
+
+    await waitFor(() => {
+      expect(webSearchToggle).toHaveAttribute("aria-pressed", "true");
+    });
+
+    mountStatusRequest.resolve(jsonResponse(readyKnowledgeStatus));
+    enableStatusRequest.resolve(jsonResponse(readyKnowledgeStatus));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "http://127.0.0.1:2024/api/threads/thread-a/capabilities",
+        expect.objectContaining({
+          method: "PUT",
+          body: JSON.stringify({
+            web_search_enabled: true,
+            dlubal_knowledge_enabled: true,
+            rfem_mcp_enabled: false,
+          }),
+        }),
+      );
+    });
+
+    fireEvent.change(screen.getByTestId("conversation-input"), {
+      target: { value: "用 Dlubal 知识库并联网查一下" },
+    });
+    fireEvent.click(screen.getByTestId("conversation-send"));
+
+    await waitFor(() => {
+      expect(submitMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          web_search_enabled: true,
+          dlubal_knowledge_enabled: true,
+          rfem_mcp_enabled: false,
+        }),
+        expect.any(Object),
+      );
+    });
+  });
+
   it("does not enable Dlubal when the knowledge index is unavailable", async () => {
     mockAdminFetch({
       status: "no_index",
@@ -333,6 +416,48 @@ describe("Dlubal and RFEM UI", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("索引不可用");
     expect(dlubalToggle).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("disables persisted Dlubal capability when mount-time knowledge status is unavailable", async () => {
+    window.localStorage.setItem(
+      "opendesign.thread.capabilities.thread-a",
+      JSON.stringify({
+        web_search_enabled: false,
+        dlubal_knowledge_enabled: true,
+        rfem_mcp_enabled: false,
+      }),
+    );
+    mockAdminFetch({
+      status: "no_index",
+      enabled_source_count: 1,
+      indexed_source_count: 0,
+      chunk_count: 0,
+      last_indexed_at: null,
+      latest_job: null,
+      error: "需要重建索引",
+    });
+
+    render(<ChatLayout />);
+
+    const dlubalToggle = await screen.findByRole("button", { name: "Dlubal 知识库" });
+    await waitFor(() => {
+      expect(dlubalToggle).toHaveAttribute("aria-pressed", "false");
+    });
+    expect(dlubalToggle).toHaveTextContent("索引不可用");
+
+    fireEvent.change(screen.getByTestId("conversation-input"), {
+      target: { value: "检查一下模型" },
+    });
+    fireEvent.click(screen.getByTestId("conversation-send"));
+
+    await waitFor(() => {
+      expect(submitMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          dlubal_knowledge_enabled: false,
+        }),
+        expect.any(Object),
+      );
+    });
   });
 
   it("shows the lightweight admin entry page", () => {

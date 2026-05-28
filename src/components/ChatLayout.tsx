@@ -318,6 +318,7 @@ export function ChatLayout() {
   const interrupts = ((stream as unknown as { interrupts?: InterruptView[] }).interrupts ?? []);
   const activeInterrupt = ((stream as unknown as { interrupt?: InterruptView }).interrupt ?? interrupts[0]);
   const activeThreadId = stream.threadId ?? threadId;
+  const activeThreadIdRef = useRef<string | null>(activeThreadId);
 
   const refreshThreads = useCallback(async (): Promise<void> => {
     setIsThreadListLoading(true);
@@ -363,12 +364,42 @@ export function ChatLayout() {
   }, [capabilities]);
 
   useEffect(() => {
+    activeThreadIdRef.current = activeThreadId;
+  }, [activeThreadId]);
+
+  async function commitCapabilities(
+    next: ThreadCapabilities,
+    nextThreadId: string | null = activeThreadIdRef.current,
+  ): Promise<void> {
+    capabilitiesRef.current = next;
+    setCapabilities(next);
+    saveCapabilities(nextThreadId, next);
+
+    if (!nextThreadId) {
+      return;
+    }
+
+    try {
+      await persistThreadCapabilities(nextThreadId, next);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "保存会话能力失败";
+      setSubmitError(message);
+    }
+  }
+
+  useEffect(() => {
     let cancelled = false;
     setIsKnowledgeStatusLoading(true);
     void fetchKnowledgeStatus()
       .then((status) => {
         if (!cancelled) {
           setKnowledgeStatus(status);
+          if (!canEnableDlubal(status) && capabilitiesRef.current.dlubal_knowledge_enabled) {
+            void commitCapabilities({
+              ...capabilitiesRef.current,
+              dlubal_knowledge_enabled: false,
+            });
+          }
         }
       })
       .catch(() => {
@@ -408,20 +439,28 @@ export function ChatLayout() {
   }, [stream.isLoading]);
 
   useEffect(() => {
-    setCapabilities(loadCapabilities(activeThreadId));
+    const next = loadCapabilities(activeThreadId);
+    capabilitiesRef.current = next;
+    setCapabilities(next);
   }, [activeThreadId]);
 
   async function updateCapability(key: keyof ThreadCapabilities): Promise<void> {
     setSubmitError("");
     setKnowledgeStatusMessage("");
 
-    if (key === "dlubal_knowledge_enabled" && !capabilities.dlubal_knowledge_enabled) {
+    if (key === "dlubal_knowledge_enabled" && !capabilitiesRef.current.dlubal_knowledge_enabled) {
       setIsKnowledgeStatusLoading(true);
       try {
         const status = await fetchKnowledgeStatus();
         setKnowledgeStatus(status);
         if (!canEnableDlubal(status)) {
           setKnowledgeStatusMessage("索引不可用");
+          if (capabilitiesRef.current.dlubal_knowledge_enabled) {
+            await commitCapabilities({
+              ...capabilitiesRef.current,
+              dlubal_knowledge_enabled: false,
+            });
+          }
           return;
         }
       } catch (error) {
@@ -433,20 +472,9 @@ export function ChatLayout() {
       }
     }
 
-    const next = { ...capabilities, [key]: !capabilities[key] };
-    setCapabilities(next);
-    saveCapabilities(activeThreadId, next);
-
-    if (!activeThreadId) {
-      return;
-    }
-
-    try {
-      await persistThreadCapabilities(activeThreadId, next);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "保存会话能力失败";
-      setSubmitError(message);
-    }
+    const current = capabilitiesRef.current;
+    const next = { ...current, [key]: !current[key] };
+    await commitCapabilities(next);
   }
 
   async function submitMessage(): Promise<void> {
@@ -462,7 +490,7 @@ export function ChatLayout() {
       await (stream.submit as (values: unknown, options?: unknown) => Promise<void>)(
         {
           messages: [{ type: "human", content }],
-          ...capabilities,
+          ...capabilitiesRef.current,
         },
         {
           multitaskStrategy: "enqueue",
