@@ -5,6 +5,7 @@ from typing import Any
 
 from langchain_core.tools import StructuredTool
 
+from app.knowledge.store import KnowledgeAdminStore
 from app.runtime.config import AppSettings
 
 
@@ -14,6 +15,9 @@ ANSWER_POLICY = (
     "supports the answer, refuse unsupported answers."
 )
 NO_INDEX_ERROR = "未找到可用的 Dlubal 知识索引，请先构建 Chroma 向量索引。"
+ADMIN_NOT_READY_ERROR = (
+    "Dlubal 知识索引未就绪，当前管理状态：{status}。请先完成索引构建。"
+)
 
 
 def _payload(
@@ -121,6 +125,25 @@ def build_dlubal_knowledge_tool(settings: AppSettings):
 
     def search_dlubal_knowledge(query: str, k: int = 5) -> str:
         """Search the local Dlubal knowledge base and return cited sources."""
+
+        try:
+            admin_status = KnowledgeAdminStore(
+                settings.admin_db_path
+            ).get_knowledge_status()
+        except Exception as exc:
+            return _payload(
+                status="error",
+                query=query,
+                error=f"检查 Dlubal 知识索引状态失败：{str(exc)[:200]}",
+            )
+
+        status = str(admin_status.get("status") or "unknown")
+        if status != "ready":
+            return _payload(
+                status="no_index",
+                query=query,
+                error=ADMIN_NOT_READY_ERROR.format(status=status),
+            )
 
         chroma_db_path = settings.dlubal_vectorstore_path / "chroma.sqlite3"
         if not settings.dlubal_vectorstore_path.is_dir() or not chroma_db_path.is_file():
