@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import asyncio
 import json
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langchain_core.tools import StructuredTool
 
 from app.agent.dlubal_rag import (
     build_dlubal_query,
@@ -12,6 +14,119 @@ from app.agent.dlubal_rag import (
     route_after_dlubal_grade,
     route_dlubal_entry,
 )
+from app.agent.graph import _build_graph
+
+
+def _fake_dlubal_tool(payloads: list[str]):
+    calls: list[dict[str, object]] = []
+
+    def search_dlubal_knowledge(query: str, k: int = 5) -> str:
+        calls.append({"query": query, "k": k})
+        return payloads.pop(0)
+
+    return (
+        StructuredTool.from_function(
+            func=search_dlubal_knowledge,
+            name="search_dlubal_knowledge",
+            description="Search Dlubal knowledge",
+        ),
+        calls,
+    )
+
+
+def _ready_payload(query: str = "RFEM 6 荷载组合") -> str:
+    return json.dumps(
+        {
+            "status": "ready",
+            "query": query,
+            "hits": [
+                {
+                    "content": "RFEM 6 可通过荷载向导和组合向导生成荷载组合。",
+                    "citation": "RFEM6用户手册.pdf p.42",
+                }
+            ],
+            "error": None,
+        }
+    )
+
+
+def _no_hits_payload(query: str = "RFEM 6 荷载组合") -> str:
+    return json.dumps({"status": "no_hits", "query": query, "hits": [], "error": None})
+
+
+def test_graph_forces_dlubal_tool_for_enabled_domain_question(monkeypatch):
+    async def fake_ainvoke_with_retry(model, messages, settings):
+        return AIMessage(content="可以按手册证据设置荷载组合。[1]")
+
+    monkeypatch.setattr(
+        "app.agent.dlubal_rag.ainvoke_with_retry",
+        fake_ainvoke_with_retry,
+    )
+    tool, calls = _fake_dlubal_tool([_ready_payload()])
+    graph = _build_graph([tool])
+
+    result = asyncio.run(
+        graph.ainvoke(
+            {
+                "messages": [HumanMessage(content="RFEM 6 里怎么设置荷载组合？")],
+                "dlubal_knowledge_enabled": True,
+            }
+        )
+    )
+
+    assert calls == [{"query": "RFEM 6 里怎么设置荷载组合？", "k": 5}]
+    assert result["dlubal_rag_status"] == "relevant"
+    assert result["last_knowledge_results"][0]["citation"] == "RFEM6用户手册.pdf p.42"
+    assert result["messages"][-1].content.strip()
+
+
+def test_graph_rewrites_once_after_no_hits_results(monkeypatch):
+    async def fake_ainvoke_with_retry(model, messages, settings):
+        return AIMessage(content="重写检索后找到了相关 RFEM 证据。[1]")
+
+    monkeypatch.setattr(
+        "app.agent.dlubal_rag.ainvoke_with_retry",
+        fake_ainvoke_with_retry,
+    )
+    tool, calls = _fake_dlubal_tool([_no_hits_payload(), _ready_payload()])
+    graph = _build_graph([tool])
+
+    result = asyncio.run(
+        graph.ainvoke(
+            {
+                "messages": [HumanMessage(content="RFEM 6 里怎么设置荷载组合？")],
+                "dlubal_knowledge_enabled": True,
+            }
+        )
+    )
+
+    assert len(calls) == 2
+    assert calls[1]["query"].endswith("官方文档 结构分析")
+    assert result["dlubal_rag_status"] == "relevant"
+
+
+def test_graph_stops_after_retry_limit_with_no_answer(monkeypatch):
+    async def fake_ainvoke_with_retry(model, messages, settings):
+        raise AssertionError("no-answer path must not invoke the answer model")
+
+    monkeypatch.setattr(
+        "app.agent.dlubal_rag.ainvoke_with_retry",
+        fake_ainvoke_with_retry,
+    )
+    tool, calls = _fake_dlubal_tool([_no_hits_payload(), _no_hits_payload()])
+    graph = _build_graph([tool])
+
+    result = asyncio.run(
+        graph.ainvoke(
+            {
+                "messages": [HumanMessage(content="RFEM 6 里怎么设置荷载组合？")],
+                "dlubal_knowledge_enabled": True,
+            }
+        )
+    )
+
+    assert len(calls) == 2
+    assert "不会编造" in result["messages"][-1].content
 
 
 def test_dlubal_intent_requires_enabled_state():

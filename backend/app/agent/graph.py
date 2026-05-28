@@ -9,6 +9,17 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.prebuilt import ToolNode
 from langgraph_sdk.runtime import ServerRuntime
 
+from app.agent.dlubal_rag import (
+    build_dlubal_answer_node,
+    find_dlubal_tool,
+    generate_dlubal_no_answer,
+    generate_dlubal_query,
+    grade_dlubal_results,
+    request_dlubal_retrieval,
+    rewrite_dlubal_query,
+    route_after_dlubal_grade,
+    route_dlubal_entry,
+)
 from app.agent.mcp import load_mcp_tools
 from app.agent.nodes import build_call_model_node
 from app.agent.persistence import open_sqlite_checkpointer, open_sqlite_store
@@ -27,11 +38,11 @@ def _build_graph(
 ):
     settings = settings or SETTINGS
     all_tools = list(tools or [])
+    dlubal_tool = find_dlubal_tool(all_tools)
     call_model = build_call_model_node(all_tools, settings)
 
     builder = StateGraph(AgentState)
     builder.add_node("agent", call_model)
-    builder.add_edge(START, "agent")
 
     if all_tools:
         builder.add_node("tools", ToolNode(all_tools))
@@ -39,6 +50,45 @@ def _build_graph(
         builder.add_edge("tools", "agent")
     else:
         builder.add_edge("agent", END)
+
+    if dlubal_tool is None:
+        builder.add_edge(START, "agent")
+    else:
+
+        def route_entry(state: dict[str, Any]) -> str:
+            return route_dlubal_entry(state)
+
+        builder.add_node("dlubal_generate_query", generate_dlubal_query)
+        builder.add_node("dlubal_request_tool", request_dlubal_retrieval)
+        builder.add_node("dlubal_tools", ToolNode([dlubal_tool]))
+        builder.add_node("dlubal_grade_results", grade_dlubal_results)
+        builder.add_node("dlubal_rewrite_query", rewrite_dlubal_query)
+        builder.add_node("dlubal_answer", build_dlubal_answer_node(settings))
+        builder.add_node("dlubal_no_answer", generate_dlubal_no_answer)
+
+        builder.add_conditional_edges(
+            START,
+            route_entry,
+            {
+                "dlubal_generate_query": "dlubal_generate_query",
+                "agent": "agent",
+            },
+        )
+        builder.add_edge("dlubal_generate_query", "dlubal_request_tool")
+        builder.add_edge("dlubal_request_tool", "dlubal_tools")
+        builder.add_edge("dlubal_tools", "dlubal_grade_results")
+        builder.add_conditional_edges(
+            "dlubal_grade_results",
+            route_after_dlubal_grade,
+            {
+                "dlubal_answer": "dlubal_answer",
+                "dlubal_rewrite_query": "dlubal_rewrite_query",
+                "dlubal_no_answer": "dlubal_no_answer",
+            },
+        )
+        builder.add_edge("dlubal_rewrite_query", "dlubal_request_tool")
+        builder.add_edge("dlubal_answer", END)
+        builder.add_edge("dlubal_no_answer", END)
 
     return builder.compile(checkpointer=checkpointer, store=store)
 
