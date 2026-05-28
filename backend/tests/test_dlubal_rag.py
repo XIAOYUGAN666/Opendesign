@@ -84,6 +84,56 @@ def test_graph_forces_dlubal_tool_for_enabled_domain_question(monkeypatch):
     assert result["messages"][-1].content.strip()
 
 
+def test_graph_event_stream_includes_dlubal_tool_for_enabled_domain_question(
+    monkeypatch,
+):
+    async def fake_ainvoke_with_retry(model, messages, settings):
+        return AIMessage(content="事件流路径使用了 Dlubal 检索证据。[1]")
+
+    monkeypatch.setattr(
+        "app.agent.dlubal_rag.ainvoke_with_retry",
+        fake_ainvoke_with_retry,
+    )
+    tool, calls = _fake_dlubal_tool([_ready_payload()])
+    graph = _build_graph([tool])
+
+    async def collect_events():
+        events = []
+        async for event in graph.astream_events(
+            {
+                "messages": [HumanMessage(content="Dlubal RFEM 6 荷载组合怎么设置？")],
+                "dlubal_knowledge_enabled": True,
+            },
+            version="v2",
+        ):
+            events.append(event)
+        return events
+
+    events = asyncio.run(collect_events())
+    tool_events = [
+        event
+        for event in events
+        if event.get("event") in {"on_tool_start", "on_tool_end"}
+        and event.get("name") == "search_dlubal_knowledge"
+    ]
+    tool_start = next(
+        event for event in tool_events if event.get("event") == "on_tool_start"
+    )
+    tool_end = next(
+        event for event in tool_events if event.get("event") == "on_tool_end"
+    )
+    tool_output = tool_end.get("data", {}).get("output")
+    tool_payload = json.loads(getattr(tool_output, "content", str(tool_output)))
+
+    assert calls == [{"query": "Dlubal RFEM 6 荷载组合怎么设置？", "k": 5}]
+    assert tool_start.get("data", {}).get("input") == {
+        "query": "Dlubal RFEM 6 荷载组合怎么设置？",
+        "k": 5,
+    }
+    assert tool_payload["status"] == "ready"
+    assert tool_payload["hits"][0]["citation"] == "RFEM6用户手册.pdf p.42"
+
+
 def test_graph_rewrites_once_after_no_hits_results(monkeypatch):
     async def fake_ainvoke_with_retry(model, messages, settings):
         return AIMessage(content="重写检索后找到了相关 RFEM 证据。[1]")
