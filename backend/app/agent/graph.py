@@ -9,7 +9,8 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.prebuilt import ToolNode
 from langgraph_sdk.runtime import ServerRuntime
 
-from app.agent.dlubal_rag import (
+from app.agent.nodes import build_call_model_node
+from app.agent.rag.dlubal import (
     build_dlubal_answer_node,
     find_dlubal_tool,
     generate_dlubal_no_answer,
@@ -20,13 +21,12 @@ from app.agent.dlubal_rag import (
     route_after_dlubal_grade,
     route_dlubal_entry,
 )
-from app.agent.nodes import build_call_model_node
-from app.agent.persistence import open_sqlite_checkpointer, open_sqlite_store
 from app.agent.routing import route_after_model
+from app.agent.runtime.persistence import open_sqlite_checkpointer, open_sqlite_store
 from app.agent.state import AgentState
-from app.agent.tool_hooks import ToolHookRegistry
-from app.agent.tool_policy import PermissionPolicy
-from app.agent.tool_registry import ToolRegistry, build_runtime_tool_registry
+from app.agent.tools.hooks import ToolHookRegistry
+from app.agent.tools.policy import PermissionPolicy
+from app.agent.tools.registry import ToolRegistry, build_runtime_tool_registry
 from app.knowledge.store import KnowledgeAdminStore
 from app.runtime.config import SETTINGS, AppSettings
 

@@ -263,7 +263,11 @@ def test_dlubal_tool_returns_cited_hits(monkeypatch, tmp_path: Path):
                 )
             ]
 
-    monkeypatch.setitem(sys.modules, "langchain_openai", SimpleNamespace(OpenAIEmbeddings=FakeEmbeddings))
+    monkeypatch.setitem(
+        sys.modules,
+        "langchain_openai",
+        SimpleNamespace(OpenAIEmbeddings=FakeEmbeddings),
+    )
     monkeypatch.setitem(sys.modules, "langchain_chroma", SimpleNamespace(Chroma=FakeChroma))
     settings = _settings(tmp_path)
     settings.dlubal_vectorstore_path = vectorstore_path

@@ -6,7 +6,7 @@ Last Updated: 2026-06-01
 Review Due: 2026-06-15
 Scope: backend
 
-当前聊天运行时 API 是 LangGraph Agent Server v2 event streaming；本项目还通过 `langgraph.json` `http.app` 挂载 [backend/main.py](../../backend/main.py) 作为本机辅助管理 API。本文保留原文件名以维持链接稳定。
+当前聊天运行时 API 是 LangGraph Agent Server v2 event streaming；本项目还通过 `langgraph.json` `http.app` 挂载 [backend/main.py](../../backend/main.py) 作为稳定入口，并由 [backend/app/api/app.py](../../backend/app/api/app.py) 注册本机辅助管理 API routers。本文保留原入口文件名以维持链接稳定。
 
 ## 1. 本地入口
 
@@ -131,7 +131,7 @@ interrupt value 形态：
 
 ## 5. Auxiliary API
 
-这些接口由 [backend/main.py](../../backend/main.py) 提供，挂载在同一个 Agent Server 上。
+这些接口由 [backend/app/api/routers](../../backend/app/api/routers) 提供，经 [backend/main.py](../../backend/main.py) 挂载在同一个 Agent Server 上。
 
 ### 5.1 Health
 

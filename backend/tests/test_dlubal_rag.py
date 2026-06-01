@@ -6,7 +6,8 @@ import json
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.tools import StructuredTool
 
-from app.agent.dlubal_rag import (
+from app.agent.graph import _build_graph
+from app.agent.rag.dlubal import (
     build_dlubal_query,
     grade_dlubal_results,
     grade_dlubal_tool_payload,
@@ -14,7 +15,6 @@ from app.agent.dlubal_rag import (
     route_after_dlubal_grade,
     route_dlubal_entry,
 )
-from app.agent.graph import _build_graph
 
 
 def _fake_dlubal_tool(payloads: list[str]):
@@ -63,7 +63,7 @@ def test_graph_forces_dlubal_tool_for_enabled_domain_question(monkeypatch):
         return AIMessage(content="可以按手册证据设置荷载组合。[1]")
 
     monkeypatch.setattr(
-        "app.agent.dlubal_rag.ainvoke_with_retry",
+        "app.agent.rag.dlubal.ainvoke_with_retry",
         fake_ainvoke_with_retry,
     )
     tool, calls = _fake_dlubal_tool([_ready_payload()])
@@ -91,7 +91,7 @@ def test_graph_event_stream_includes_dlubal_tool_for_enabled_domain_question(
         return AIMessage(content="事件流路径使用了 Dlubal 检索证据。[1]")
 
     monkeypatch.setattr(
-        "app.agent.dlubal_rag.ainvoke_with_retry",
+        "app.agent.rag.dlubal.ainvoke_with_retry",
         fake_ainvoke_with_retry,
     )
     tool, calls = _fake_dlubal_tool([_ready_payload()])
@@ -139,7 +139,7 @@ def test_graph_rewrites_once_after_no_hits_results(monkeypatch):
         return AIMessage(content="重写检索后找到了相关 RFEM 证据。[1]")
 
     monkeypatch.setattr(
-        "app.agent.dlubal_rag.ainvoke_with_retry",
+        "app.agent.rag.dlubal.ainvoke_with_retry",
         fake_ainvoke_with_retry,
     )
     tool, calls = _fake_dlubal_tool([_no_hits_payload(), _ready_payload()])
@@ -164,7 +164,7 @@ def test_graph_rewrites_once_after_irrelevant_ready_results(monkeypatch):
         return AIMessage(content="空 ready 结果重写后找到了相关 RSTAB 证据。[1]")
 
     monkeypatch.setattr(
-        "app.agent.dlubal_rag.ainvoke_with_retry",
+        "app.agent.rag.dlubal.ainvoke_with_retry",
         fake_ainvoke_with_retry,
     )
     tool, calls = _fake_dlubal_tool([_irrelevant_ready_payload(), _ready_payload()])
@@ -189,7 +189,7 @@ def test_graph_stops_after_retry_limit_with_no_answer(monkeypatch):
         raise AssertionError("no-answer path must not invoke the answer model")
 
     monkeypatch.setattr(
-        "app.agent.dlubal_rag.ainvoke_with_retry",
+        "app.agent.rag.dlubal.ainvoke_with_retry",
         fake_ainvoke_with_retry,
     )
     tool, calls = _fake_dlubal_tool([_no_hits_payload(), _no_hits_payload()])

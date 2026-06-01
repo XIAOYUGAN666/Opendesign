@@ -24,13 +24,13 @@ Scope: backend
 
 ## 现状实现
 
-- Tool Registry：[backend/app/agent/tool_registry.py](../../backend/app/agent/tool_registry.py)
-- Tool Hooks：[backend/app/agent/tool_hooks.py](../../backend/app/agent/tool_hooks.py)
-- Selector 入口：[backend/app/agent/capabilities.py](../../backend/app/agent/capabilities.py)
+- Tool Registry：[backend/app/agent/tools/registry.py](../../backend/app/agent/tools/registry.py)
+- Tool Hooks：[backend/app/agent/tools/hooks.py](../../backend/app/agent/tools/hooks.py)
+- Selector 入口：[backend/app/agent/tools/capabilities.py](../../backend/app/agent/tools/capabilities.py)
 - Graph 接入：[backend/app/agent/graph.py](../../backend/app/agent/graph.py)
-- Dlubal RAG：[backend/app/agent/dlubal_rag.py](../../backend/app/agent/dlubal_rag.py)
-- Permission / RFEM policy：[backend/app/agent/tool_policy.py](../../backend/app/agent/tool_policy.py)
-- Auxiliary API：[backend/main.py](../../backend/main.py)
+- Dlubal RAG：[backend/app/agent/rag/dlubal.py](../../backend/app/agent/rag/dlubal.py)
+- Permission / RFEM policy：[backend/app/agent/tools/policy.py](../../backend/app/agent/tools/policy.py)
+- Auxiliary API：[backend/main.py](../../backend/main.py) + [backend/app/api/routers](../../backend/app/api/routers)
 - 前端审批与能力开关：[src/components/ChatLayout.tsx](../../src/components/ChatLayout.tsx)
 
 ## 取舍

@@ -9,8 +9,18 @@ from langchain_core.tools import StructuredTool
 
 from app.agent import graph as agent_graph
 from app.agent import nodes as agent_nodes
-from app.agent.todos import TODO_WRITE_TOOL_NAME
-from app.agent.tool_registry import ToolRegistry
+from app.agent.tools.registry import ToolRegistry
+from app.agent.tools.todos import TODO_WRITE_TOOL_NAME
+
+
+def test_agent_internals_are_grouped_into_subpackages():
+    from app.agent.rag.dlubal import route_dlubal_entry
+    from app.agent.runtime.modeling import build_model
+    from app.agent.tools.registry import ToolRegistry as GroupedToolRegistry
+
+    assert route_dlubal_entry is not None
+    assert build_model is not None
+    assert GroupedToolRegistry is ToolRegistry
 
 
 def test_build_graph_invokes_explicit_langgraph_mock_agent(monkeypatch, tmp_path):

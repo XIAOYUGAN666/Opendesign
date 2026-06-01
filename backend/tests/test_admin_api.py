@@ -11,6 +11,7 @@ import pytest
 from backend.main import app
 from fastapi.testclient import TestClient
 
+import app.api.deps as api_deps
 from app.knowledge.indexer import _rebuild_dlubal_index_sync
 from app.knowledge.models import KnowledgeSource
 from app.knowledge.store import KnowledgeAdminStore
@@ -26,9 +27,16 @@ def SETTINGS_WITH_ADMIN_DB(db_path: Path) -> SimpleNamespace:
     )
 
 
+def test_auxiliary_api_app_is_exposed_from_api_package():
+    from app.api.app import app as api_app
+
+    assert backend.main.app is api_app
+    assert app is api_app
+
+
 def test_admin_knowledge_status_reports_no_sources_and_ready(monkeypatch, tmp_path: Path):
     db_path = tmp_path / "admin.db"
-    monkeypatch.setattr(backend.main, "SETTINGS", SETTINGS_WITH_ADMIN_DB(db_path))
+    monkeypatch.setattr(api_deps, "SETTINGS", SETTINGS_WITH_ADMIN_DB(db_path))
     store = KnowledgeAdminStore(db_path)
     client = TestClient(app)
 
@@ -463,7 +471,7 @@ def test_admin_api_imports_user_provided_knowledge_sources(tmp_path: Path):
 
 def test_thread_capabilities_are_persisted(monkeypatch, tmp_path: Path):
     monkeypatch.setattr(
-        backend.main, "SETTINGS", SETTINGS_WITH_ADMIN_DB(tmp_path / "admin.db")
+        api_deps, "SETTINGS", SETTINGS_WITH_ADMIN_DB(tmp_path / "admin.db")
     )
     client = TestClient(app)
     thread_id = f"thread-capability-{tmp_path.name}"

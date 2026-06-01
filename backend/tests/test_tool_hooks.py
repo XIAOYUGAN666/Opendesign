@@ -7,7 +7,7 @@ from langchain_core.messages import ToolMessage
 from langchain_core.tools import StructuredTool
 from langgraph.prebuilt.tool_node import ToolCallRequest
 
-from app.agent.tool_hooks import ToolHookContext, ToolHookRegistry, ToolHookResult
+from app.agent.tools.hooks import ToolHookContext, ToolHookRegistry, ToolHookResult
 
 
 def _request(

@@ -5,7 +5,7 @@ from typing import Any
 
 from langchain_core.tools import BaseTool
 
-from app.agent.tool_registry import ToolRegistry
+from app.agent.tools.registry import ToolRegistry
 
 
 def select_tools_for_state(

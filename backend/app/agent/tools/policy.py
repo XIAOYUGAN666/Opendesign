@@ -9,7 +9,7 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
 from langgraph.types import interrupt
 
-from app.agent.tool_hooks import ToolHookContext, ToolHookResult
+from app.agent.tools.hooks import ToolHookContext, ToolHookResult
 
 RiskLevel = Literal["read", "high"]
 

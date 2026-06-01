@@ -58,7 +58,7 @@ Scope: backend
 
 ### 5.1 Tool Registry
 
-[backend/app/agent/tool_registry.py](../../backend/app/agent/tool_registry.py) 是当前工具治理核心。每个工具会被描述为 `ToolDescriptor`：
+[backend/app/agent/tools/registry.py](../../backend/app/agent/tools/registry.py) 是当前工具治理核心。每个工具会被描述为 `ToolDescriptor`：
 
 - `name`
 - `source`：`builtin` / `mcp` / `rag` / `web` / `unknown`

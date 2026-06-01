@@ -5,8 +5,8 @@ import inspect
 
 from langchain_core.tools import StructuredTool
 
-from app.agent.todos import TODO_WRITE_TOOL_NAME
-from app.agent.tool_registry import ToolRegistry, build_tool_registry
+from app.agent.tools.registry import ToolRegistry, build_tool_registry
+from app.agent.tools.todos import TODO_WRITE_TOOL_NAME
 
 
 def _tool(name: str, description: str = "tool"):

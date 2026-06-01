@@ -7,7 +7,7 @@ from typing import Any, Literal
 from langchain_core.messages import AIMessage, AnyMessage, SystemMessage, ToolMessage
 
 from app.agent.messages import latest_user_text, message_text
-from app.agent.modeling import ainvoke_with_retry, build_model
+from app.agent.runtime.modeling import ainvoke_with_retry, build_model
 from app.knowledge.tools import MAX_VECTOR_DISTANCE
 from app.runtime.config import AppSettings
 

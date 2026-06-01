@@ -15,28 +15,40 @@ Opendesign/
 ├── langgraph.json             # LangGraph Agent Server 配置，注册 graph 与 http.app
 ├── package.json               # 前端、Agent Server、测试与构建脚本
 ├── backend/
-│   ├── main.py                # Auxiliary FastAPI app: admin / knowledge / MCP / capabilities
+│   ├── main.py                # LangGraph http.app 稳定入口，re-export app.api.app:app
 │   ├── mcp.example.json       # MCP 配置模板，复制为 backend/mcp.json 使用
 │   ├── mcp.json               # 本地 MCP 配置，不作为共享事实来源提交真实密钥
 │   ├── requirements.txt       # Python runtime 依赖
 │   ├── app/
+│   │   ├── api/
+│   │   │   ├── app.py           # 唯一 Auxiliary FastAPI app，include routers
+│   │   │   ├── deps.py          # admin store、知识库根目录、HTTP probe 等依赖
+│   │   │   ├── schemas.py       # Auxiliary API request schemas
+│   │   │   └── routers/
+│   │   │       ├── health.py
+│   │   │       ├── knowledge_admin.py
+│   │   │       ├── mcp_admin.py
+│   │   │       └── thread_capabilities.py
 │   │   ├── agent/
 │   │   │   ├── graph.py          # graph id=agent 的工厂入口
 │   │   │   ├── state.py          # LangGraph state schema
 │   │   │   ├── nodes.py          # 模型节点与工具选择
 │   │   │   ├── routing.py        # 普通 agent/tool loop 条件路由
-│   │   │   ├── dlubal_rag.py     # Dlubal 专用 RAG 分支
-│   │   │   ├── tool_registry.py  # 工具 metadata、registry、runtime 装配
-│   │   │   ├── tool_hooks.py     # ToolNode 生命周期 hook registry
-│   │   │   ├── todos.py          # todo_write planning tool 与 state update
-│   │   │   ├── capabilities.py   # state-aware tool selector 入口
-│   │   │   ├── tool_policy.py    # RFEM 风险分类与 HITL interrupt
-│   │   │   ├── mcp.py            # MultiServerMCPClient 加载
-│   │   │   ├── web_search.py     # Tavily search tool 构建
-│   │   │   ├── modeling.py       # 模型选择、绑定工具、重试
-│   │   │   ├── memory.py         # SQLite Store 长期记忆
-│   │   │   ├── persistence.py    # SQLite checkpoint/store adapter
-│   │   │   └── prompts.py        # 系统提示词
+│   │   │   ├── prompts.py        # 系统提示词
+│   │   │   ├── rag/
+│   │   │   │   └── dlubal.py     # Dlubal 专用 RAG 分支
+│   │   │   ├── runtime/
+│   │   │   │   ├── modeling.py   # 模型选择、绑定工具、重试
+│   │   │   │   ├── memory.py     # SQLite Store 长期记忆
+│   │   │   │   └── persistence.py # SQLite checkpoint/store adapter
+│   │   │   └── tools/
+│   │   │       ├── registry.py   # 工具 metadata、registry、runtime 装配
+│   │   │       ├── hooks.py      # ToolNode 生命周期 hook registry
+│   │   │       ├── todos.py      # todo_write planning tool 与 state update
+│   │   │       ├── capabilities.py # state-aware tool selector 入口
+│   │   │       ├── policy.py     # RFEM 风险分类与 HITL interrupt
+│   │   │       ├── mcp.py        # MultiServerMCPClient 加载
+│   │   │       └── web_search.py # Tavily search tool 构建
 │   │   ├── knowledge/
 │   │   │   ├── sources.py        # PDF / URL / txt 链接清单来源扫描
 │   │   │   ├── store.py          # admin SQLite store
@@ -89,8 +101,9 @@ Opendesign/
 
 2. `backend/main.py`
 
-- 是挂载到 Agent Server 的 auxiliary FastAPI app。
-- 承载 admin workbench、知识库、MCP 诊断和 thread capabilities。
+- 是 `langgraph.json` 指向的稳定 `http.app` 入口。
+- 只 re-export [backend/app/api/app.py](../../backend/app/api/app.py) 中的唯一 auxiliary FastAPI app。
+- 具体 admin workbench、知识库、MCP 诊断和 thread capabilities 路由位于 `backend/app/api/routers/`。
 - 不是聊天 streaming 协议入口。
 
 3. `src/components/ChatLayout.tsx`

@@ -15,7 +15,7 @@ Scope: backend
 - Graph ID / Assistant ID：`agent`
 - Graph 配置：[langgraph.json](../../langgraph.json)
 - Graph 工厂：[backend/app/agent/graph.py](../../backend/app/agent/graph.py)
-- Auxiliary API：[backend/main.py](../../backend/main.py)
+- Auxiliary API 入口：[backend/main.py](../../backend/main.py)；实际 app 与 routers 位于 [backend/app/api/app.py](../../backend/app/api/app.py)
 
 `langgraph.json` 当前关键配置：
 
@@ -107,13 +107,13 @@ START
 
 核心文件：
 
-- [backend/app/agent/tool_registry.py](../../backend/app/agent/tool_registry.py)
-- [backend/app/agent/tool_hooks.py](../../backend/app/agent/tool_hooks.py)
-- [backend/app/agent/todos.py](../../backend/app/agent/todos.py)
-- [backend/app/agent/capabilities.py](../../backend/app/agent/capabilities.py)
-- [backend/app/agent/tool_policy.py](../../backend/app/agent/tool_policy.py)
-- [backend/app/agent/mcp.py](../../backend/app/agent/mcp.py)
-- [backend/app/agent/web_search.py](../../backend/app/agent/web_search.py)
+- [backend/app/agent/tools/registry.py](../../backend/app/agent/tools/registry.py)
+- [backend/app/agent/tools/hooks.py](../../backend/app/agent/tools/hooks.py)
+- [backend/app/agent/tools/todos.py](../../backend/app/agent/tools/todos.py)
+- [backend/app/agent/tools/capabilities.py](../../backend/app/agent/tools/capabilities.py)
+- [backend/app/agent/tools/policy.py](../../backend/app/agent/tools/policy.py)
+- [backend/app/agent/tools/mcp.py](../../backend/app/agent/tools/mcp.py)
+- [backend/app/agent/tools/web_search.py](../../backend/app/agent/tools/web_search.py)
 - [backend/app/knowledge/tools.py](../../backend/app/knowledge/tools.py)
 
 当前工具来源：
@@ -133,7 +133,7 @@ Tool Registry metadata 包含：
 - `requires_flag`：对应 thread capability
 - `requires_confirmation`：RFEM 高风险工具为 true
 
-运行时 `build_runtime_tool_registry(...)` 只装配原始工具和 metadata，不替换工具对象。`build_runtime_tool_hook_registry(...)` 将 descriptor map 交给 [backend/app/agent/tool_hooks.py](../../backend/app/agent/tool_hooks.py)，并注册 [backend/app/agent/tool_policy.py](../../backend/app/agent/tool_policy.py) 中的 `PermissionPolicy.pre_tool_use`。当前 RFEM 高风险工具在 `ToolNode` 执行前触发 LangGraph `interrupt()`，支持 `approve`、`reject`、`edit`；`edit` 会更新本次 tool call args。每次审批都会把决策、最终执行参数、`thread_id` 与 `run_id` 写入 `tool_audit_logs`。
+运行时 `build_runtime_tool_registry(...)` 只装配原始工具和 metadata，不替换工具对象。`build_runtime_tool_hook_registry(...)` 将 descriptor map 交给 [backend/app/agent/tools/hooks.py](../../backend/app/agent/tools/hooks.py)，并注册 [backend/app/agent/tools/policy.py](../../backend/app/agent/tools/policy.py) 中的 `PermissionPolicy.pre_tool_use`。当前 RFEM 高风险工具在 `ToolNode` 执行前触发 LangGraph `interrupt()`，支持 `approve`、`reject`、`edit`；`edit` 会更新本次 tool call args。每次审批都会把决策、最终执行参数、`thread_id` 与 `run_id` 写入 `tool_audit_logs`。
 
 `todo_write` 属于 `builtin/planning` 工具，始终暴露给模型。工具只接受 `content` + `status` 的 todo 列表，状态取值为 `pending`、`in_progress`、`completed`。它返回 LangGraph `Command`，把列表写入 `agent_todos`，并在执行后把 `todo_rounds_since_update` 重置为 0。模型节点在非 todo 工具轮次后递增该计数，达到阈值时追加一条系统提醒，要求模型更新计划。
 
@@ -182,7 +182,14 @@ Tool Registry metadata 包含：
 
 ## 8. Auxiliary API
 
-[backend/main.py](../../backend/main.py) 提供本机管理接口：
+[backend/main.py](../../backend/main.py) 仍是 `langgraph.json` 的稳定入口，并 re-export [backend/app/api/app.py](../../backend/app/api/app.py) 中的唯一 auxiliary FastAPI app。具体路由拆分在 `backend/app/api/routers/`：
+
+- `health.py`
+- `knowledge_admin.py`
+- `mcp_admin.py`
+- `thread_capabilities.py`
+
+当前提供本机管理接口：
 
 - `GET /health`
 - `POST /api/admin/knowledge/sources/scan`

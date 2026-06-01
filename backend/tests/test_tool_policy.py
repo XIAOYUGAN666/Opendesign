@@ -10,8 +10,8 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import StructuredTool
 from langgraph.prebuilt.tool_node import ToolCallRequest
 
-from app.agent.tool_hooks import ToolHookRegistry
-from app.agent.tool_policy import (
+from app.agent.tools.hooks import ToolHookRegistry
+from app.agent.tools.policy import (
     PermissionPolicy,
     ToolPolicy,
     classify_tool_risk,
@@ -100,7 +100,7 @@ def test_permission_policy_approves_high_risk_tool_and_audits_decision(
         PermissionPolicy(audit_store_factory=lambda: store).pre_tool_use
     )
     monkeypatch.setattr(
-        "app.agent.tool_policy.interrupt",
+        "app.agent.tools.policy.interrupt",
         lambda payload: {"type": "approve"},
     )
 
@@ -139,7 +139,7 @@ def test_permission_policy_audits_thread_and_run_ids_from_runnable_config(
         PermissionPolicy(audit_store_factory=lambda: store).pre_tool_use
     )
     monkeypatch.setattr(
-        "app.agent.tool_policy.interrupt",
+        "app.agent.tools.policy.interrupt",
         lambda payload: {"type": "approve"},
     )
 
@@ -176,7 +176,7 @@ def test_permission_policy_rejects_high_risk_tool_and_audits_without_execution(
         PermissionPolicy(audit_store_factory=lambda: store).pre_tool_use
     )
     monkeypatch.setattr(
-        "app.agent.tool_policy.interrupt",
+        "app.agent.tools.policy.interrupt",
         lambda payload: {"type": "reject", "message": "too risky"},
     )
 
@@ -212,7 +212,7 @@ def test_permission_policy_edits_high_risk_tool_args_and_audits_edited_args(
         PermissionPolicy(audit_store_factory=lambda: store).pre_tool_use
     )
     monkeypatch.setattr(
-        "app.agent.tool_policy.interrupt",
+        "app.agent.tools.policy.interrupt",
         lambda payload: {
             "decision": "edit",
             "args": {"member_id": 8, "force": 12.5},

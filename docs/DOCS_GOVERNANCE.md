@@ -112,10 +112,10 @@ Scope: backend|frontend|tauri|cross-cutting
 
 - `langgraph.json`
 - `backend/app/agent/graph.py`
-- `backend/app/agent/tool_registry.py`
-- `backend/app/agent/dlubal_rag.py`
-- `backend/app/agent/tool_policy.py`
-- `backend/main.py`
+- `backend/app/agent/tools/registry.py`
+- `backend/app/agent/rag/dlubal.py`
+- `backend/app/agent/tools/policy.py`
+- `backend/main.py` 与 `backend/app/api/routers/`
 - `src/components/ChatLayout.tsx`
 - `src/features/admin/`
 

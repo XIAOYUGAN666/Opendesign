@@ -6,9 +6,9 @@ from typing import Any, Literal
 
 from langchain_core.tools import BaseTool
 
-from app.agent.todos import TODO_WRITE_TOOL_NAME, build_todo_write_tool
-from app.agent.tool_policy import classify_tool_risk, is_rfem_tool
-from app.agent.web_search import build_web_search_tools
+from app.agent.tools.policy import classify_tool_risk, is_rfem_tool
+from app.agent.tools.todos import TODO_WRITE_TOOL_NAME, build_todo_write_tool
+from app.agent.tools.web_search import build_web_search_tools
 from app.knowledge.tools import build_dlubal_knowledge_tool
 from app.runtime.config import AppSettings
 
@@ -273,7 +273,7 @@ def build_tool_registry(
 
 
 async def build_runtime_tool_registry(settings: AppSettings) -> ToolRegistry:
-    from app.agent.mcp import load_mcp_tools
+    from app.agent.tools.mcp import load_mcp_tools
 
     mcp_tools = await load_mcp_tools(settings)
     web_tools = build_web_search_tools()

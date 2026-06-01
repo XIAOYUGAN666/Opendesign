@@ -29,7 +29,7 @@
 - 新增内置 `todo_write` planning tool，使用 LangGraph `Command(update=...)` 维护 thread-scoped `agent_todos`，并在 Run Inspector 展示 Current Plan。
 - Agent 模型节点新增 todo reminder 计数，连续非 todo 工具轮次后提醒模型更新计划。
 - 新增 ADR-008，记录 TodoWrite planning tool 的 state、UI 与回滚策略。
-- 新增 `backend/app/agent/tool_hooks.py`，在 LangGraph `ToolNode.awrap_tool_call` 边界提供 `PreToolUse` / `PostToolUse` hook registry，并将 RFEM approval 接入统一 pre-tool permission policy。
+- 新增 `backend/app/agent/tools/hooks.py`，在 LangGraph `ToolNode.awrap_tool_call` 边界提供 `PreToolUse` / `PostToolUse` hook registry，并将 RFEM approval 接入统一 pre-tool permission policy。
 - 新增 registry-driven `PermissionPolicy`，将 RFEM 高风险工具审批从工具内联拦截逻辑提升到 Tool Registry metadata 驱动的统一 hook，并把 `approve` / `reject` / `edit` 决策写入 `tool_audit_logs`。
 - `tool_audit_logs` 新增 `thread_id` / `run_id` 维度，RFEM approval 审计可追溯到具体 LangGraph thread 与 run。
 - 前端 RFEM interrupt card 新增参数 JSON 编辑能力，可用编辑后的 args resume 高风险工具调用。
@@ -38,6 +38,7 @@
 - 项目宪法升级至 v1.8.0，新增原则 XII：每完成一次任务必须记录 `docs/CHANGELOG.md`，并先读取 `docs/DOCS_GOVERNANCE.md` 后更新受影响 docs。
 
 ### 修改
+- 将 `backend/main.py` 瘦身为 LangGraph `http.app` 稳定入口，并把 auxiliary API 拆分到 `backend/app/api/routers/`；同时将 `backend/app/agent` 下的 tools、RAG、runtime 代码归入 `tools/`、`rag/`、`runtime/` 子包，保持现有 URL 与 graph 入口不变。
 - 将 RFEM approval 从“注册时包装工具对象”重构为“Tool Registry metadata + ToolNode pre-tool hook”，移除旧包装兼容路径，registry 仅负责原始工具与 metadata。
 - 按当前代码全面更新 docs：同步 LangGraph `StateGraph`、Tool Registry、Dlubal 知识库/Chroma 索引、RFEM MCP interrupt 审批、auxiliary FastAPI admin API、前端能力开关与 admin workbench。
 - 更新 docs 索引、architecture、reference、runbooks、tutorials 与 feature README，移除“admin 空壳”等过期描述，并修复 `DOCS_UPDATE_PLAYBOOK.md` 与旧 specs 的过期入口。

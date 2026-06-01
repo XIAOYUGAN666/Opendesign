@@ -8,7 +8,6 @@ from langchain_core.tools import StructuredTool
 from app.knowledge.store import KnowledgeAdminStore
 from app.runtime.config import AppSettings
 
-
 ANSWER_POLICY = (
     "Use only the returned Dlubal knowledge hits as answer evidence. Cite hit "
     "citations when hits are present. If there are no hits or no evidence "

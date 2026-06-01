@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from langchain_core.tools import StructuredTool
 
-from app.agent.capabilities import select_tools_for_state
+from app.agent.tools.capabilities import select_tools_for_state
 
 
 def _tool(name: str, description: str = "tool"):

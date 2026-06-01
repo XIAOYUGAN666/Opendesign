@@ -9,7 +9,7 @@ from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode
 from typing_extensions import TypedDict
 
-from app.agent.todos import TODO_WRITE_TOOL_NAME, build_todo_write_tool
+from app.agent.tools.todos import TODO_WRITE_TOOL_NAME, build_todo_write_tool
 
 
 class TodoToolState(TypedDict, total=False):

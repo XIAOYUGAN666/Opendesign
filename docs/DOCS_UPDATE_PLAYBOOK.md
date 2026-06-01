@@ -14,10 +14,10 @@ Scope: cross-cutting
 
 - `langgraph.json`：Agent Server graph 与 auxiliary FastAPI 挂载。
 - `backend/app/agent/graph.py`：LangGraph `StateGraph` 主流程。
-- `backend/app/agent/tool_registry.py`：工具注册、metadata、动态选择基础设施。
-- `backend/app/agent/tool_policy.py`：RFEM 工具风险分类与 HITL interrupt。
-- `backend/app/agent/dlubal_rag.py`：Dlubal 专用 RAG 分支。
-- `backend/main.py`：管理端、知识库、MCP、thread capabilities 辅助 API。
+- `backend/app/agent/tools/registry.py`：工具注册、metadata、动态选择基础设施。
+- `backend/app/agent/tools/policy.py`：RFEM 工具风险分类与 HITL interrupt。
+- `backend/app/agent/rag/dlubal.py`：Dlubal 专用 RAG 分支。
+- `backend/main.py` 与 `backend/app/api/routers/`：管理端、知识库、MCP、thread capabilities 辅助 API。
 - `src/components/ChatLayout.tsx`：聊天 UI、能力开关、interrupt 响应、thread 历史。
 - `src/features/admin/`：本地管理页面。
 
