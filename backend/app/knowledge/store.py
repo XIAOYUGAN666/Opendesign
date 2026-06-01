@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import sqlite3
 from collections.abc import Iterable
 from datetime import UTC, datetime
@@ -89,6 +90,8 @@ class KnowledgeAdminStore:
             CREATE TABLE IF NOT EXISTS tool_audit_logs (
               id INTEGER PRIMARY KEY AUTOINCREMENT,
               created_at TEXT NOT NULL,
+              thread_id TEXT,
+              run_id TEXT,
               server TEXT NOT NULL,
               tool_name TEXT NOT NULL,
               decision TEXT NOT NULL,
@@ -96,6 +99,14 @@ class KnowledgeAdminStore:
             )
             """
         )
+        audit_columns = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(tool_audit_logs)").fetchall()
+        }
+        if "thread_id" not in audit_columns:
+            conn.execute("ALTER TABLE tool_audit_logs ADD COLUMN thread_id TEXT")
+        if "run_id" not in audit_columns:
+            conn.execute("ALTER TABLE tool_audit_logs ADD COLUMN run_id TEXT")
         conn.commit()
 
     def replace_sources(self, sources: Iterable[KnowledgeSource]) -> list[KnowledgeSource]:
@@ -169,7 +180,10 @@ class KnowledgeAdminStore:
                   status=excluded.status,
                   content_hash=excluded.content_hash,
                   chunk_count=excluded.chunk_count,
-                  last_indexed_at=COALESCE(excluded.last_indexed_at, knowledge_sources.last_indexed_at),
+                  last_indexed_at=COALESCE(
+                    excluded.last_indexed_at,
+                    knowledge_sources.last_indexed_at
+                  ),
                   error=excluded.error
                 """,
                 [
@@ -316,6 +330,34 @@ class KnowledgeAdminStore:
                 "SELECT * FROM tool_audit_logs ORDER BY created_at DESC, id DESC LIMIT 100"
             ).fetchall()
         return [dict(row) for row in rows]
+
+    def record_tool_audit_log(
+        self,
+        *,
+        server: str,
+        tool_name: str,
+        decision: str,
+        args: dict[str, Any],
+        thread_id: str | None = None,
+        run_id: str | None = None,
+    ) -> dict[str, Any]:
+        args_json = json.dumps(args, ensure_ascii=False, sort_keys=True, default=str)
+        created_at = utc_now()
+        with self._connect() as conn:
+            cursor = conn.execute(
+                """
+                INSERT INTO tool_audit_logs (
+                  created_at, thread_id, run_id, server, tool_name, decision, args_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (created_at, thread_id, run_id, server, tool_name, decision, args_json),
+            )
+            conn.commit()
+            row = conn.execute(
+                "SELECT * FROM tool_audit_logs WHERE id = ?",
+                (cursor.lastrowid,),
+            ).fetchone()
+        return dict(row)
 
     def update_index_job(
         self,

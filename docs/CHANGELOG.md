@@ -26,9 +26,18 @@
 ## [未发布]
 
 ### 新增
+- 新增 `backend/app/agent/tool_hooks.py`，在 LangGraph `ToolNode.awrap_tool_call` 边界提供 `PreToolUse` / `PostToolUse` hook registry，并将 RFEM approval 接入统一 pre-tool permission policy。
+- 新增 registry-driven `PermissionPolicy`，将 RFEM 高风险工具审批从工具内联拦截逻辑提升到 Tool Registry metadata 驱动的统一 hook，并把 `approve` / `reject` / `edit` 决策写入 `tool_audit_logs`。
+- `tool_audit_logs` 新增 `thread_id` / `run_id` 维度，RFEM approval 审计可追溯到具体 LangGraph thread 与 run。
+- 前端 RFEM interrupt card 新增参数 JSON 编辑能力，可用编辑后的 args resume 高风险工具调用。
+- 新增 `docs/DOCS_UPDATE_PLAYBOOK.md`，把当前代码事实源、最小文档更新范围和文档自检项固化为维护清单。
+- 新增 ADR-007，记录 Tool Registry、Dlubal agentic RAG 与 RFEM HITL 工具治理作为当前工具架构主线。
 - 项目宪法升级至 v1.8.0，新增原则 XII：每完成一次任务必须记录 `docs/CHANGELOG.md`，并先读取 `docs/DOCS_GOVERNANCE.md` 后更新受影响 docs。
 
 ### 修改
+- 将 RFEM approval 从“注册时包装工具对象”重构为“Tool Registry metadata + ToolNode pre-tool hook”，移除旧包装兼容路径，registry 仅负责原始工具与 metadata。
+- 按当前代码全面更新 docs：同步 LangGraph `StateGraph`、Tool Registry、Dlubal 知识库/Chroma 索引、RFEM MCP interrupt 审批、auxiliary FastAPI admin API、前端能力开关与 admin workbench。
+- 更新 docs 索引、architecture、reference、runbooks、tutorials 与 feature README，移除“admin 空壳”等过期描述，并修复 `DOCS_UPDATE_PLAYBOOK.md` 与旧 specs 的过期入口。
 - 将 MCP 配置来源收敛为仅读取 `backend/mcp.json`，移除 `MCP_SERVERS_JSON`、`MCP_CONFIG_PATH` 与仓库根目录 `mcp.json` 入口，并将模板迁移为 `backend/mcp.example.json`。
 - 将 LangGraph agent 从单文件实现拆分为 `backend/app/agent/` 模块组，删除旧 `backend/app/langgraph_agent.py` 兼容入口，保留显式 `StateGraph` 作为后续复杂节点流程主线，并将 `langgraph.json` 指向新的 graph 工厂入口。
 - 将 Agent 编排从 LangChain `create_agent()` 迁移为显式 LangGraph `StateGraph` agent/tool loop，接入 SQLite checkpoint 与 SQLite Store 长期记忆（`langgraph-checkpoint-sqlite`），并在 `useStream` 前端上补齐历史会话列表、工具参数/结果可视化与运行中取消入口。

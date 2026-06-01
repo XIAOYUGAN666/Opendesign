@@ -1,0 +1,268 @@
+from __future__ import annotations
+
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from typing import Any, Literal
+
+from langchain_core.tools import BaseTool
+
+from app.agent.tool_policy import (
+    classify_tool_risk,
+    is_rfem_tool,
+)
+from app.agent.web_search import build_web_search_tools
+from app.knowledge.tools import build_dlubal_knowledge_tool
+from app.runtime.config import AppSettings
+
+ToolSource = Literal["builtin", "mcp", "rag", "web", "unknown"]
+ToolRiskLevel = Literal["read", "high"]
+
+DLUBAL_KNOWLEDGE_TOOL_NAME = "search_dlubal_knowledge"
+
+
+@dataclass(frozen=True, slots=True)
+class ToolDescriptor:
+    tool: BaseTool
+    name: str
+    source: ToolSource
+    group: str
+    risk_level: ToolRiskLevel
+    read_only: bool
+    requires_flag: str | None = None
+    requires_confirmation: bool = False
+    enabled_by_default: bool = False
+    description: str = ""
+
+    def is_enabled_for_state(self, state: dict[str, Any]) -> bool:
+        if self.requires_flag is not None:
+            return bool(state.get(self.requires_flag, False))
+        return self.enabled_by_default
+
+
+class ToolRegistry:
+    def __init__(
+        self,
+        descriptors: Iterable[ToolDescriptor] = (),
+    ) -> None:
+        self._descriptors = list(descriptors)
+
+    @property
+    def descriptors(self) -> list[ToolDescriptor]:
+        return list(self._descriptors)
+
+    @property
+    def tools(self) -> list[BaseTool]:
+        return [descriptor.tool for descriptor in self._descriptors]
+
+    def descriptors_by_name(self) -> dict[str, ToolDescriptor]:
+        return {descriptor.name: descriptor for descriptor in self._descriptors}
+
+    def register(
+        self,
+        tool: BaseTool,
+        *,
+        source: ToolSource | None = None,
+        group: str | None = None,
+        requires_flag: str | None = None,
+        risk_level: ToolRiskLevel | None = None,
+        read_only: bool | None = None,
+        requires_confirmation: bool | None = None,
+        enabled_by_default: bool | None = None,
+    ) -> ToolDescriptor:
+        descriptor = describe_tool(
+            tool,
+            source=source,
+            group=group,
+            requires_flag=requires_flag,
+            risk_level=risk_level,
+            read_only=read_only,
+            requires_confirmation=requires_confirmation,
+            enabled_by_default=enabled_by_default,
+        )
+        self._descriptors.append(descriptor)
+        return descriptor
+
+    def register_many(
+        self,
+        tools: Iterable[BaseTool],
+        **metadata: Any,
+    ) -> list[ToolDescriptor]:
+        return [self.register(tool, **metadata) for tool in tools]
+
+    def select(
+        self,
+        *,
+        state: dict[str, Any],
+        intent_tools: Sequence[BaseTool] = (),
+    ) -> list[BaseTool]:
+        intent_tool_ids = {id(tool) for tool in intent_tools}
+        selected: list[BaseTool] = []
+        for descriptor in self._descriptors:
+            if not descriptor.is_enabled_for_state(state):
+                continue
+            if descriptor.source == "web" and id(descriptor.tool) not in intent_tool_ids:
+                continue
+            selected.append(descriptor.tool)
+        return selected
+
+    @classmethod
+    def from_tools(
+        cls,
+        tools: Sequence[BaseTool],
+        *,
+        web_tools: Sequence[BaseTool] = (),
+    ) -> ToolRegistry:
+        registry = cls()
+        web_tool_ids = {id(tool) for tool in web_tools}
+        for tool in tools:
+            if id(tool) in web_tool_ids or is_web_search_tool(tool):
+                registry.register(
+                    tool,
+                    source="web",
+                    group="web_search",
+                    requires_flag="web_search_enabled",
+                    risk_level="read",
+                    read_only=True,
+                    enabled_by_default=False,
+                )
+            else:
+                registry.register(tool)
+        return registry
+
+
+def is_dlubal_knowledge_tool(tool: Any) -> bool:
+    return str(getattr(tool, "name", "") or "") == DLUBAL_KNOWLEDGE_TOOL_NAME
+
+
+def is_web_search_tool(tool: Any) -> bool:
+    name = str(getattr(tool, "name", "") or "").lower()
+    description = str(getattr(tool, "description", "") or "").lower()
+    return (
+        name.startswith("tavily")
+        or "web search" in description
+        or "search the web" in description
+    )
+
+
+def describe_tool(
+    tool: BaseTool,
+    *,
+    source: ToolSource | None = None,
+    group: str | None = None,
+    requires_flag: str | None = None,
+    risk_level: ToolRiskLevel | None = None,
+    read_only: bool | None = None,
+    requires_confirmation: bool | None = None,
+    enabled_by_default: bool | None = None,
+) -> ToolDescriptor:
+    name = str(getattr(tool, "name", "") or "")
+    description = str(getattr(tool, "description", "") or "")
+
+    if is_dlubal_knowledge_tool(tool):
+        return ToolDescriptor(
+            tool=tool,
+            name=name,
+            source=source or "rag",
+            group=group or "dlubal_knowledge",
+            risk_level=risk_level or "read",
+            read_only=True if read_only is None else read_only,
+            requires_flag=requires_flag or "dlubal_knowledge_enabled",
+            requires_confirmation=False if requires_confirmation is None else requires_confirmation,
+            enabled_by_default=False if enabled_by_default is None else enabled_by_default,
+            description=description,
+        )
+
+    if is_rfem_tool(tool):
+        policy = classify_tool_risk(tool)
+        return ToolDescriptor(
+            tool=tool,
+            name=name,
+            source=source or "mcp",
+            group=group or "rfem",
+            risk_level=risk_level or policy.risk_level,
+            read_only=(policy.risk_level == "read") if read_only is None else read_only,
+            requires_flag=requires_flag or "rfem_mcp_enabled",
+            requires_confirmation=(
+                policy.requires_confirmation
+                if requires_confirmation is None
+                else requires_confirmation
+            ),
+            enabled_by_default=False if enabled_by_default is None else enabled_by_default,
+            description=description,
+        )
+
+    if source == "web":
+        return ToolDescriptor(
+            tool=tool,
+            name=name,
+            source="web",
+            group=group or "web_search",
+            risk_level=risk_level or "read",
+            read_only=True if read_only is None else read_only,
+            requires_flag=requires_flag or "web_search_enabled",
+            requires_confirmation=False if requires_confirmation is None else requires_confirmation,
+            enabled_by_default=False if enabled_by_default is None else enabled_by_default,
+            description=description,
+        )
+
+    return ToolDescriptor(
+        tool=tool,
+        name=name,
+        source=source or "unknown",
+        group=group or ("mcp" if source == "mcp" else "unknown"),
+        risk_level=risk_level or "high",
+        read_only=False if read_only is None else read_only,
+        requires_flag=requires_flag,
+        requires_confirmation=False if requires_confirmation is None else requires_confirmation,
+        enabled_by_default=False if enabled_by_default is None else enabled_by_default,
+        description=description,
+    )
+
+
+def build_tool_registry(
+    *,
+    mcp_tools: Sequence[BaseTool] = (),
+    web_tools: Sequence[BaseTool] = (),
+    dlubal_tools: Sequence[BaseTool] = (),
+    builtin_tools: Sequence[BaseTool] = (),
+) -> ToolRegistry:
+    registry = ToolRegistry()
+    registry.register_many(
+        builtin_tools,
+        source="builtin",
+        group="builtin",
+        risk_level="read",
+        read_only=True,
+        enabled_by_default=True,
+    )
+    registry.register_many(mcp_tools, source="mcp")
+    registry.register_many(
+        web_tools,
+        source="web",
+        group="web_search",
+        requires_flag="web_search_enabled",
+        risk_level="read",
+        read_only=True,
+    )
+    registry.register_many(
+        dlubal_tools,
+        source="rag",
+        group="dlubal_knowledge",
+        requires_flag="dlubal_knowledge_enabled",
+        risk_level="read",
+        read_only=True,
+    )
+    return registry
+
+
+async def build_runtime_tool_registry(settings: AppSettings) -> ToolRegistry:
+    from app.agent.mcp import load_mcp_tools
+
+    mcp_tools = await load_mcp_tools(settings)
+    web_tools = build_web_search_tools()
+    dlubal_tool = build_dlubal_knowledge_tool(settings)
+    return build_tool_registry(
+        mcp_tools=mcp_tools,
+        web_tools=web_tools,
+        dlubal_tools=[dlubal_tool],
+    )

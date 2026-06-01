@@ -19,6 +19,18 @@ type MockToolCall = {
   state?: "pending" | "completed" | "error";
 };
 
+type MockInterrupt = {
+  id?: string;
+  namespace?: string[];
+  value?: {
+    kind?: string;
+    tool_name?: string;
+    risk_level?: string;
+    args?: Record<string, unknown>;
+    message?: string;
+  };
+};
+
 Object.defineProperty(HTMLElement.prototype, "scrollTo", {
   configurable: true,
   value: vi.fn(),
@@ -27,9 +39,11 @@ Object.defineProperty(HTMLElement.prototype, "scrollTo", {
 const streamMocks = vi.hoisted(() => {
   const threadsSearch = vi.fn().mockResolvedValue([]);
   const cancel = vi.fn();
+  const respond = vi.fn();
   const submit = vi.fn();
   const stop = vi.fn();
   return {
+    respond,
     submit,
     threadsSearch,
     cancel,
@@ -37,8 +51,8 @@ const streamMocks = vi.hoisted(() => {
     stream: {
       messages: [],
       toolCalls: [] as MockToolCall[],
-      interrupts: [],
-      interrupt: undefined,
+      interrupts: [] as MockInterrupt[],
+      interrupt: undefined as MockInterrupt | undefined,
       values: { messages: [] },
       isLoading: false,
       error: null,
@@ -47,6 +61,7 @@ const streamMocks = vi.hoisted(() => {
         threads: { search: threadsSearch },
         runs: { cancel },
       },
+      respond,
       submit,
       stop,
     },
@@ -54,6 +69,7 @@ const streamMocks = vi.hoisted(() => {
 });
 
 const submitMock = streamMocks.submit;
+const respondMock = streamMocks.respond;
 
 vi.mock("@langchain/react", () => ({
   useStream: () => streamMocks.stream,
@@ -63,7 +79,10 @@ afterEach(() => {
   cleanup();
   window.localStorage.clear();
   streamMocks.stream.toolCalls = [];
+  streamMocks.stream.interrupt = undefined;
+  streamMocks.stream.interrupts = [];
   submitMock.mockClear();
+  respondMock.mockClear();
   streamMocks.threadsSearch.mockClear();
   streamMocks.threadsSearch.mockResolvedValue([]);
   streamMocks.cancel.mockClear();
@@ -768,6 +787,35 @@ describe("Dlubal and RFEM UI", () => {
           dlubal_knowledge_enabled: false,
         }),
         expect.any(Object),
+      );
+    });
+  });
+
+  it("submits edited RFEM approval args from the interrupt card", async () => {
+    streamMocks.stream.interrupt = {
+      id: "interrupt-rfem-1",
+      namespace: ["tools"],
+      value: {
+        kind: "rfem_tool_approval",
+        tool_name: "rfem_create_member_load",
+        risk_level: "high",
+        args: { member_id: 7, force: 9 },
+        message: "RFEM 高风险工具调用需要用户确认。",
+      },
+    };
+
+    render(<ChatLayout />);
+
+    const approvalCard = await screen.findByTestId("rfem-approval-card");
+    fireEvent.change(within(approvalCard).getByLabelText("编辑参数"), {
+      target: { value: JSON.stringify({ member_id: 8, force: 12.5 }, null, 2) },
+    });
+    fireEvent.click(within(approvalCard).getByRole("button", { name: "编辑后批准" }));
+
+    await waitFor(() => {
+      expect(respondMock).toHaveBeenCalledWith(
+        { type: "edit", args: { member_id: 8, force: 12.5 } },
+        { interruptId: "interrupt-rfem-1", namespace: ["tools"] },
       );
     });
   });

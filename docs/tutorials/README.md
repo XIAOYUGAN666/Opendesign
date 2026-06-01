@@ -1,5 +1,11 @@
 # Tutorials
 
+Owner: OpenDesign Team
+Status: Active
+Last Updated: 2026-06-01
+Review Due: 2026-06-15
+Scope: cross-cutting
+
 本目录用于保存面向新成员的学习路径型文档。
 
 建议每篇教程都包含：
@@ -12,4 +18,4 @@
 
 当前文档：
 
-- `local-web-agent-quickstart.md`
+- `local-web-agent-quickstart.md`：本地 Agent Server、Web 聊天、Dlubal、RFEM 快速闭环

@@ -6,7 +6,6 @@ from typing import Any
 from langchain_core.tools import BaseTool
 from langchain_mcp_adapters.client import MultiServerMCPClient
 
-from app.agent.tool_policy import wrap_rfem_tool_for_approval
 from app.runtime.config import AppSettings
 
 _MCP_CLIENT_CONTROL_KEYS = {
@@ -53,4 +52,4 @@ async def load_mcp_tools(
         return []
     client = MultiServerMCPClient(client_servers)
     tools = await client.get_tools()
-    return [wrap_rfem_tool_for_approval(tool) for tool in tools if isinstance(tool, BaseTool)]
+    return [tool for tool in tools if isinstance(tool, BaseTool)]

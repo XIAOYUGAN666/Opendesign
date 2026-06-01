@@ -1,5 +1,11 @@
 # Decisions
 
+Owner: OpenDesign Team
+Status: Active
+Last Updated: 2026-06-01
+Review Due: 2026-06-15
+Scope: cross-cutting
+
 本目录用于保存 ADR（Architecture Decision Record），记录关键技术与架构决策。
 
 当前文档：
@@ -10,6 +16,7 @@
 - `20260330-004-chat-v1-runtime-layer.md`（Superseded）
 - `20260515-005-chat-runtime-mainline.md`（Superseded）
 - `20260519-006-langgraph-agent-server-v2-streaming.md`（Accepted，当前运行主线）
+- `20260601-007-tool-registry-and-agentic-rag.md`（Accepted，当前工具治理、Dlubal RAG 与 RFEM HITL 主线）
 
 新增 ADR 建议：
 

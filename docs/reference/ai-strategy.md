@@ -2,22 +2,25 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-05-20
+Last Updated: 2026-06-01
 Review Due: 2026-06-15
 Scope: backend
 
 ## 1. 目标
 
-定义模型选择、Prompt 管理、工具调用、降级与回滚规则，确保策略可追踪、可验证，并与当前 LangGraph Agent Server 主线一致。
+定义模型选择、Prompt、工具治理、Dlubal RAG、RFEM 审批、降级与回滚规则，确保当前 LangGraph Agent Server 主线可追踪、可验证。
 
 ## 2. 当前运行形态
 
 - Agent 入口：[backend/app/agent/graph.py](../../backend/app/agent/graph.py)
-- Agent 构造：显式 LangGraph `StateGraph`，节点内使用 LangChain chat models 与 tools
+- Agent 编排：显式 LangGraph `StateGraph`
+- 模型基础：LangChain chat models，`provider:model` 标识
+- 工具执行：LangGraph `ToolNode`
+- 工具治理：Tool Registry + Tool Hooks + capability flags + intent selection
 - 前端协议：`@langchain/react` v1 `useStream`
 - 后端协议：LangGraph Agent Server v2 event streaming
 - 状态持久化：SQLite checkpoint
-- 长期记忆：SQLite Store，按 `context.user_id` 命名空间读取和写入近期交互摘要
+- 长期记忆：SQLite Store，按 `context.user_id` 命名空间读写
 - Graph ID：`agent`
 
 ## 3. 模型策略
@@ -26,22 +29,22 @@ Scope: backend
 
 - `DEFAULT_MODEL` 控制默认路径，格式为 `provider:model`。
 - 当前支持 `openai:`、`deepseek:` 与 `mock:`。
-- 主链路通过 LangChain `init_chat_model()` 构建模型，不维护自定义 provider adapter。
+- 主链路通过 LangChain `init_chat_model()` 构建模型。
 
 2. 动态选择
 
-- 在 LangGraph 模型节点内选择 `default_model` 或 `complex_model`。
-- 复杂度阈值由 `MODEL_POLICY_JSON.complexity` 控制。
+- `select_model_for_messages(...)` 根据输入字符数选择 `default_model` 或 `complex_model`。
+- 阈值来自 `MODEL_POLICY_JSON.complexity.input_chars_threshold`。
 
 3. 重试与回退
 
-- 模型瞬时错误在模型节点内按 `MODEL_RETRY_*` 有限重试。
-- 自动模型回退在模型节点内按 `MODEL_POLICY_JSON.fallback_models` 执行，默认关闭。
-- 不做 silent fallback；启用 fallback 必须显式配置 `MODEL_AUTO_FALLBACK=true` 并更新评测记录。
+- `ainvoke_with_retry(...)` 按 `MODEL_RETRY_*` 做有限重试。
+- 自动 fallback 默认关闭。
+- `MODEL_AUTO_FALLBACK=true` 时，按 `MODEL_POLICY_JSON.fallback_models` 尝试候选模型。
 
 ## 4. Prompt 策略
 
-当前系统提示词位于 [backend/app/agent/prompts.py](../../backend/app/agent/prompts.py)，核心要求：
+系统提示词位于 [backend/app/agent/prompts.py](../../backend/app/agent/prompts.py)，核心要求：
 
 - 以 OpenDesign 工程助手身份回答。
 - 优先给出清晰、可执行、面向工程实践的回答。
@@ -51,43 +54,105 @@ Scope: backend
 
 重要 Prompt 变更必须记录目的、预期收益、风险，并附带评测对比结果。
 
-## 5. 工具调用策略
+## 5. 工具治理策略
 
-1. 统一入口
+### 5.1 Tool Registry
 
-- MCP 工具统一从 `backend/mcp.json` 读取。
-- 通过 `MultiServerMCPClient.get_tools()` 加载为 LangChain tools。
-- Agent Server schema/import 阶段不加载远程 MCP 工具，避免启动期副作用。
+[backend/app/agent/tool_registry.py](../../backend/app/agent/tool_registry.py) 是当前工具治理核心。每个工具会被描述为 `ToolDescriptor`：
 
-2. 工具暴露策略
+- `name`
+- `source`：`builtin` / `mcp` / `rag` / `web` / `unknown`
+- `group`
+- `risk_level`
+- `read_only`
+- `requires_flag`
+- `requires_confirmation`
+- `enabled_by_default`
 
-- LangGraph 模型节点在每次调用前过滤工具，并只向模型绑定本轮相关工具。
-- 普通问答不暴露 MCP 工具。
-- 只有用户明确需要联网、最新信息、网页/文档检索、来源或引用时才暴露 web search 类工具。
+运行时 `build_runtime_tool_registry(settings)` 统一装配：
 
-3. 失败处理
+- MCP tools：来自 `load_mcp_tools(settings)`
+- web tools：来自 `build_web_search_tools()`
+- Dlubal tool：来自 `build_dlubal_knowledge_tool(settings)`
+- Tool hooks：`build_runtime_tool_hook_registry(...)` 根据 descriptor map 注册工具生命周期 hook，当前 `PermissionPolicy.pre_tool_use` 负责 RFEM 高风险工具审批。
 
-- 工具失败应通过 Agent Server tool/message events 反映到前端。
-- 对外部依赖波动，优先检查 MCP 配置、API key 与工具服务可用性。
+### 5.2 Capability flags
 
-## 6. 可观测性要求
+thread 级能力开关由前端和 auxiliary API 持久化：
 
-最低记录项：
+- `web_search_enabled`
+- `dlubal_knowledge_enabled`
+- `rfem_mcp_enabled`
 
-- Agent Server run/thread id
+模型节点每次调用前只绑定当前 state 允许的工具。
+
+### 5.3 Web search
+
+Web search 工具必须同时满足：
+
+1. `web_search_enabled=true`
+2. 当前消息有 latest/current/source/search/browse/documentation 等 intent
+3. `TAVILY_API_KEY` 有效
+
+普通解释、翻译、总结、自我介绍、模型询问等场景不暴露 web search。
+
+### 5.4 RFEM MCP
+
+RFEM 工具来源：
+
+- `backend/mcp.json`
+- 默认 `rfem` server 配置由 `RFEM_MCP_URL` 补齐
+- `MultiServerMCPClient.get_tools()`
+
+风险策略：
+
+- 工具名/描述含 `get/read/list/query/inspect/describe` 等读操作标记时归为 `read`。
+- 含 `create/update/delete/calculate/save/export/import/add/run` 等标记，或无法识别为读操作时归为 `high`。
+- 高风险工具保留原始 tool object，在 `ToolNode` 执行前由 `ToolHookRegistry.awrap_tool_call` 触发 `PermissionPolicy.pre_tool_use` 和 LangGraph `interrupt()`。
+- 审批支持 `approve`、`reject`、`edit`。`edit` 会用用户修订后的参数执行工具。
+- 每次审批决策都会写入 `tool_audit_logs`，包含 `thread_id` / `run_id`、最终执行参数与决策类型，可通过 `GET /api/admin/mcp/audit` 查询。
+
+### 5.5 Dlubal RAG
+
+Dlubal 不是普通模型自选工具路径，而是有专用 graph 分支：
+
+- 入口条件：`dlubal_knowledge_enabled=true` 且最新用户消息包含 `dlubal`、`rfem` 或 `rstab`。
+- 工具：`search_dlubal_knowledge`
+- 检索状态：`ready` / `no_index` / `no_hits` / `error`
+- 分支行为：生成查询、调用工具、解析与打分结果、必要时重写查询，最多 2 次。
+- 回答策略：只根据检索证据回答并标注引用；证据不足时明确拒绝编造。
+
+## 6. 失败与降级
+
+- 模型瞬时失败：按 `MODEL_RETRY_*` 重试。
+- 模型 fallback：默认关闭，显式配置后才启用。
+- MCP/RFEM 不可用：模型节点捕获 RFEM 强制加载失败，保持聊天可用。
+- Dlubal 索引不可用：工具返回 `no_index`，graph 走 no-answer 响应。
+- Web search API key 缺失：web tool 列表为空，普通回答路径不受影响。
+- stale thread：前端清理本地 thread id 并新建会话。
+
+## 7. 可观测性要求
+
+最低记录/观察项：
+
+- thread id / run id
 - 模型选择结果
-- 工具调用名称、参数摘要、结果状态
-- stream endpoint 状态
+- capability flags
+- 工具名称、来源、risk level、结果状态
+- RFEM interrupt 审批结果、edited args、thread id 与 run id
+- Dlubal status、query、citations、error
+- v2 `/commands` 与 `/stream/events` 状态
 - provider timeout / unavailable 错误
-- 前端是否收到 v2 `/commands` 与 `/stream/events`
 
-## 7. 回滚策略
+## 8. 回滚策略
 
 满足任一条件应回滚或冻结策略：
 
 - 成功率显著下降
 - 超时率异常上升
 - 工具误调用率明显升高
+- RFEM 高风险工具绕过审批
+- Dlubal 回答缺少引用或编造来源
 - v2 protocol RC 出现阻断级兼容问题
 
 回滚时必须同时处理前端和后端协议版本，不能只回滚其中一侧。

@@ -1,0 +1,114 @@
+from __future__ import annotations
+
+import asyncio
+import inspect
+
+from langchain_core.tools import StructuredTool
+
+from app.agent.tool_registry import ToolRegistry, build_tool_registry
+
+
+def _tool(name: str, description: str = "tool"):
+    return StructuredTool.from_function(
+        func=lambda query: query,
+        name=name,
+        description=description,
+    )
+
+
+def test_tool_registry_records_source_policy_and_flag_metadata():
+    web_tool = _tool("tavily_search", "Search the web for current information")
+    dlubal_tool = _tool("search_dlubal_knowledge", "Search the Dlubal knowledge base")
+    rfem_tool = _tool("rfem_create_member", "Create RFEM member data")
+
+    registry = build_tool_registry(
+        web_tools=[web_tool],
+        dlubal_tools=[dlubal_tool],
+        mcp_tools=[rfem_tool],
+    )
+
+    by_name = registry.descriptors_by_name()
+
+    assert by_name["tavily_search"].source == "web"
+    assert by_name["tavily_search"].group == "web_search"
+    assert by_name["tavily_search"].requires_flag == "web_search_enabled"
+    assert by_name["tavily_search"].read_only is True
+
+    assert by_name["search_dlubal_knowledge"].source == "rag"
+    assert by_name["search_dlubal_knowledge"].group == "dlubal_knowledge"
+    assert by_name["search_dlubal_knowledge"].requires_flag == "dlubal_knowledge_enabled"
+
+    assert by_name["rfem_create_member"].source == "mcp"
+    assert by_name["rfem_create_member"].group == "rfem"
+    assert by_name["rfem_create_member"].requires_flag == "rfem_mcp_enabled"
+    assert by_name["rfem_create_member"].risk_level == "high"
+    assert by_name["rfem_create_member"].requires_confirmation is True
+
+
+def test_tool_registry_selector_requires_state_flag_and_web_intent_subset():
+    web_tool = _tool("tavily_search", "Search the web for current information")
+    rfem_tool = _tool("rfem_get_member", "Read RFEM member data")
+    registry = build_tool_registry(web_tools=[web_tool], mcp_tools=[rfem_tool])
+
+    assert registry.select(
+        state={"web_search_enabled": True, "rfem_mcp_enabled": False},
+        intent_tools=[],
+    ) == []
+
+    assert registry.select(
+        state={"web_search_enabled": True, "rfem_mcp_enabled": True},
+        intent_tools=[web_tool],
+    ) == [rfem_tool, web_tool]
+
+
+def test_tool_registry_from_tools_preserves_existing_capability_filter_shape():
+    web_tool = _tool("tavily_search", "Search the web for current information")
+    rfem_tool = _tool("rfem_get_member", "Read RFEM member data")
+
+    registry = ToolRegistry.from_tools([web_tool, rfem_tool], web_tools=[web_tool])
+
+    assert registry.select(
+        state={"web_search_enabled": True, "rfem_mcp_enabled": True},
+        intent_tools=[web_tool],
+    ) == [web_tool, rfem_tool]
+
+
+def test_tool_registry_from_tools_identifies_web_source_without_selecting_without_intent():
+    web_tool = _tool("tavily_search", "Search the web for current information")
+
+    registry = ToolRegistry.from_tools([web_tool])
+
+    descriptor = registry.descriptors_by_name()["tavily_search"]
+    assert descriptor.source == "web"
+    assert registry.select(state={"web_search_enabled": True}, intent_tools=[]) == []
+
+
+def test_tool_registry_has_no_permission_policy_compatibility_parameters():
+    assert "permission_policy" not in inspect.signature(ToolRegistry).parameters
+    assert "permission_policy" not in inspect.signature(build_tool_registry).parameters
+
+
+def test_tool_registry_preserves_raw_tool_and_leaves_permission_to_hooks():
+    calls: list[int] = []
+
+    async def create_member(member_id: int) -> str:
+        calls.append(member_id)
+        return f"created {member_id}"
+
+    rfem_tool = StructuredTool.from_function(
+        coroutine=create_member,
+        name="rfem_create_member",
+        description="Create RFEM member data",
+    )
+
+    registry = build_tool_registry(mcp_tools=[rfem_tool])
+
+    registered_tool = registry.tools[0]
+    result = asyncio.run(registered_tool.ainvoke({"member_id": 11}))
+
+    assert result == "created 11"
+    assert calls == [11]
+    descriptor = registry.descriptors_by_name()["rfem_create_member"]
+    assert descriptor.requires_confirmation is True
+    assert descriptor.tool is rfem_tool
+    assert registered_tool is rfem_tool

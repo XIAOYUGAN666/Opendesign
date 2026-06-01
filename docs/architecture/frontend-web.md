@@ -1,39 +1,45 @@
-# Web 前端架构（LangGraph useStream）
+# Web 前端架构（LangGraph useStream + Admin Workbench）
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-05-19
+Last Updated: 2026-06-01
 Review Due: 2026-06-15
 Scope: frontend
 
-当前 Web 前端是单页聊天界面，直接连接 LangGraph Agent Server。旧的自定义 runtime client、WebSocket client、会话 store 和 admin 功能页已不再作为当前主链路。
+当前 Web 前端包含两个主要表面：聊天工作台和本机管理工作台。聊天工作台通过 `@langchain/react` v1 `useStream` 直连 LangGraph Agent Server；管理工作台通过 auxiliary FastAPI routes 管理 Dlubal 知识库、RFEM MCP 和 thread capability。
 
-## 1. 设计目标
+## 1. 页面入口
 
-1. 使用 LangChain 官方 `@langchain/react` v1 `useStream` 接入 Agent Server。
-2. 采用 v2 event streaming 协议，支持 token/message streaming、tool calls 和 thread state。
-3. 保持界面接近 assistant-ui 风格：左侧历史会话与 assistant 信息，中间消息流，右侧运行状态与工具调用。
-4. 不保留旧 REST/WS 客户端路径，避免协议双轨。
+路由入口：[src/main.tsx](../../src/main.tsx)
 
-## 2. 页面结构
+| 路径 | 组件 | 说明 |
+|---|---|---|
+| `/` | `ChatLayout` | 主聊天工作台 |
+| `/admin` | `AdminPage` | 本机管理入口 |
+| `/admin/knowledge` | `KnowledgeAdminPage` | Dlubal 知识来源与索引任务 |
+| `/admin/mcp` | `McpAdminPage` | RFEM MCP、工具策略和审计 |
 
-1. 应用入口
+访问 `/admin*` 需要 `localStorage.app_role = "admin"`，否则显示无权访问提示。
 
-- URL：`http://127.0.0.1:1420/`
-- 入口组件：[src/components/ChatLayout.tsx](../../src/components/ChatLayout.tsx)
+## 2. ChatLayout
 
-2. ChatLayout 主要区域
+入口：[src/components/ChatLayout.tsx](../../src/components/ChatLayout.tsx)
 
-- 左侧：新聊天按钮、Assistant ID、Thread ID、历史会话列表
-- 中间：消息列表、Markdown 渲染、输入框
-- 右侧：运行状态、streaming/ready 状态、运行中取消、工具调用列表
+主要区域：
 
-3. Chat 模块
+- 左侧：新聊天、Assistant ID、Thread ID、历史会话列表。
+- 中间：消息列表、Markdown/GFM/数学公式渲染、输入框。
+- 右侧：run inspector、运行取消、tool timeline、RFEM 高风险审批卡片。
+- 输入区工具条：联网搜索、Dlubal 知识库、连接 RFEM。
 
-- [src/features/chat/components/MarkdownMessage.tsx](../../src/features/chat/components/MarkdownMessage.tsx)
-- [src/features/chat/README.md](../../src/features/chat/README.md)
+`AgentState` 前端投影包含：
 
-当前 `src/features/chat` 只保留消息渲染等轻量能力，不再维护 `runtimeClient`、`wsClient` 或 conversation store。
+- `messages`
+- `web_search_enabled`
+- `dlubal_knowledge_enabled`
+- `rfem_mcp_enabled`
+- `last_knowledge_results`
+- `pending_tool_approval`
 
 ## 3. useStream 接入
 
@@ -45,10 +51,13 @@ const stream = useStream<AgentState>({
   assistantId: ASSISTANT_ID,
   transport: "sse",
   threadId,
-  initialValues: { messages: [] },
+  initialValues: { messages: [], ...DEFAULT_CAPABILITIES },
   onThreadId: (nextThreadId) => {
     window.localStorage.setItem(THREAD_STORAGE_KEY, nextThreadId);
     setThreadId(nextThreadId);
+  },
+  onCreated: (run) => {
+    setActiveRunId(run.run_id);
   },
 });
 ```
@@ -57,58 +66,107 @@ const stream = useStream<AgentState>({
 
 - `VITE_LANGGRAPH_API_URL`，默认 `http://127.0.0.1:2024`
 - `VITE_LANGGRAPH_ASSISTANT_ID`，默认 `agent`
-- `VITE_LANGGRAPH_USER_ID`，默认 `local-user`，通过 `submit(..., { context })` 传给后端长期记忆命名空间
+- `VITE_LANGGRAPH_USER_ID`，默认 `local-user`
 - thread id 存储 key：`opendesign.langgraph.thread_id`
+- capability 存储 prefix：`opendesign.thread.capabilities.`
 
-前端继续消费 `useStream` 的官方投影：
+提交消息时，前端会把 capability flags 写入 graph input，并把 `context.user_id` 传给后端长期记忆命名空间：
 
-- `stream.messages` 渲染 token/message 视图。
-- `stream.toolCalls` 渲染工具参数与结果。
-- `stream.client.threads.search(...)` 拉取历史会话列表。
-- `stream.client.runs.cancel(threadId, runId, true, "interrupt")` 负责停止当前服务端 run。
-- `stream.stop()` 只用于断开当前客户端流，不作为“取消运行”的产品语义。
+```tsx
+stream.submit(
+  {
+    messages: [{ type: "human", content }],
+    ...capabilitiesRef.current,
+  },
+  {
+    multitaskStrategy: "enqueue",
+    context: { user_id: LANGGRAPH_USER_ID },
+  },
+);
+```
 
-## 4. Web 协议
+## 4. Thread 与能力开关
 
-前端实际请求 Agent Server v2 endpoints：
+能力开关类型来自 [src/features/admin/api.ts](../../src/features/admin/api.ts)：
+
+```ts
+export type ThreadCapabilities = {
+  web_search_enabled: boolean;
+  dlubal_knowledge_enabled: boolean;
+  rfem_mcp_enabled: boolean;
+};
+```
+
+当前行为：
+
+- 前端先写 localStorage，保证草稿线程也能保留能力开关。
+- 一旦 thread id 可用，同步到 `PUT /api/threads/{thread_id}/capabilities`。
+- 切换历史 thread 时，从 auxiliary API 恢复已持久化能力。
+- Dlubal 开关会先检查 `GET /api/admin/knowledge/status`，只有状态可用时才允许启用。
+
+## 5. 工具与审批 UI
+
+Tool timeline 来自 `stream.toolCalls`：
+
+- 展示工具名、call id、参数、结果。
+- 对 `search_dlubal_knowledge` 结果做结构化摘要，展示 query、status、sources、error。
+
+RFEM 高风险工具审批来自 `stream.interrupt` / `stream.interrupts`：
+
+- 显示 tool name、risk level、参数。
+- 支持批准、拒绝和 JSON 参数编辑。
+- 参数编辑提交 `{ type: "edit", args: ... }`，后端 pre-tool hook 会用修订后的 args 执行原始工具。
+
+## 6. Admin Workbench
+
+入口：[src/features/admin](../../src/features/admin)
+
+API client：
+
+- [src/features/admin/api.ts](../../src/features/admin/api.ts)
+- 默认 base URL：`VITE_OPENDESIGN_ADMIN_API_URL` -> `VITE_LANGGRAPH_API_URL` -> `http://127.0.0.1:2024`
+
+页面：
+
+- `AdminPage`：管理入口和系统状态摘要。
+- `KnowledgeAdminPage`：知识来源扫描、用户提供来源导入、索引任务、索引状态。
+- `McpAdminPage`：RFEM MCP 配置、连接测试、工具风险策略、审计列表。
+
+## 7. Web 协议
+
+聊天主协议：
 
 - `POST /threads/{thread_id}/commands`
 - `POST /threads/{thread_id}/stream/events`
 
-浏览器烟测已确认这两个请求均返回 200。旧协议不再作为主链路：
+管理辅助协议：
 
-- 不再请求 `/threads/{thread_id}/runs/stream`
-- 不再请求 `/api/v1/chat/*`
-- 不再连接 `/ws/v1/chat/*`
+- `/api/admin/knowledge/*`
+- `/api/admin/mcp/*`
+- `/api/threads/{thread_id}/capabilities`
 
-## 5. 错误与线程恢复
+旧协议不再作为主链路：
 
-本地 Agent Server 使用 SQLite checkpoint 保存图状态，但 Agent Server thread 元数据仍可能在清理或迁移后失效。localStorage 中保存的旧 `thread_id` 不存在时，表现为 thread state 404。
+- `/threads/{thread_id}/runs/stream`
+- `/api/v1/chat/*`
+- `/ws/v1/chat/*`
+- `/api/agent/*`
 
-当前处理方式：
+## 8. 错误与恢复
 
-- `stream.error` 中出现 404 或 not found 时清理 localStorage。
-- 将本地 `threadId` 置空。
-- 下一次提交由 `useStream` 创建新 thread。
+- stale thread：`stream.error` 出现 404/not found 时清理 localStorage thread id，下次提交创建新 thread。
+- 知识库不可用：Dlubal 开关保持关闭，并在输入区显示“索引不可用”。
+- run cancel：优先调用 Agent Server SDK `runs.cancel(..., "interrupt")`；`stream.stop()` 仅用于切换线程时断开客户端流。
+- auxiliary API 不可用：thread capability 仍保留本地草稿状态，但会显示提交/加载错误。
 
-## 6. 运行配置
-
-1. Vite
-
-- 固定端口：1420
-- 当前前端直接访问 Agent Server CORS，不依赖 `/api` 或 `/ws` 代理。
-
-2. Agent Server
-
-- 本地端口：2024
-- CORS 在 [langgraph.json](../../langgraph.json) 中允许：
-  - `http://localhost:1420`
-  - `http://127.0.0.1:1420`
-
-3. 依赖
+## 9. 依赖
 
 - `@langchain/react==1.0.4`
 - `@langchain/core`
 - `react-markdown`
 - `remark-gfm`
+- `remark-math`
+- `rehype-katex`
 - `lucide-react`
+- `@testing-library/react`
+- `vitest`

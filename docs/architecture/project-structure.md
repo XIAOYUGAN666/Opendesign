@@ -2,54 +2,70 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-05-20
+Last Updated: 2026-06-01
 Review Due: 2026-06-15
 Scope: cross-cutting
 
-## 1. 设计目标
+目录结构的目标是让前端、Agent Server graph、辅助管理 API、桌面壳层和文档边界清晰，便于 AI 与人协作时控制改动范围。
 
-目录结构的目标是让 AI 与人协作时边界清晰、改动可控：
-
-1. 前端、Agent Server graph、桌面壳层职责分离。
-2. Agent 逻辑集中在 LangGraph Agent Server graph 入口。
-3. 文档按 architecture/reference/runbooks/decisions 分类维护。
-
-## 2. 当前目录视图
+## 1. 当前目录视图
 
 ```text
 Opendesign/
-├── langgraph.json            # LangGraph Agent Server 配置
-├── package.json              # 前端、Agent Server dev scripts
-├── backend/                  # Agent Server Python graph 依赖
-│   ├── mcp.example.json      # 本地 MCP 配置模板，复制为 backend/mcp.json 使用
+├── langgraph.json             # LangGraph Agent Server 配置，注册 graph 与 http.app
+├── package.json               # 前端、Agent Server、测试与构建脚本
+├── backend/
+│   ├── main.py                # Auxiliary FastAPI app: admin / knowledge / MCP / capabilities
+│   ├── mcp.example.json       # MCP 配置模板，复制为 backend/mcp.json 使用
+│   ├── mcp.json               # 本地 MCP 配置，不作为共享事实来源提交真实密钥
+│   ├── requirements.txt       # Python runtime 依赖
 │   ├── app/
 │   │   ├── agent/
-│   │   │   ├── graph.py       # graph id=agent 的工厂入口
-│   │   │   ├── state.py       # LangGraph state schema
-│   │   │   ├── nodes.py       # StateGraph 节点
-│   │   │   ├── routing.py     # 条件边路由
-│   │   │   ├── prompts.py     # 系统提示词
-│   │   │   ├── modeling.py    # 模型选择、绑定工具、重试
-│   │   │   ├── memory.py      # 长期记忆读写
-│   │   │   ├── persistence.py # SQLite checkpoint/store adapter
-│   │   │   └── mcp.py         # MCP tools 加载
+│   │   │   ├── graph.py          # graph id=agent 的工厂入口
+│   │   │   ├── state.py          # LangGraph state schema
+│   │   │   ├── nodes.py          # 模型节点与工具选择
+│   │   │   ├── routing.py        # 普通 agent/tool loop 条件路由
+│   │   │   ├── dlubal_rag.py     # Dlubal 专用 RAG 分支
+│   │   │   ├── tool_registry.py  # 工具 metadata、registry、runtime 装配
+│   │   │   ├── capabilities.py   # state-aware tool selector 入口
+│   │   │   ├── tool_policy.py    # RFEM 风险分类与 HITL interrupt
+│   │   │   ├── mcp.py            # MultiServerMCPClient 加载
+│   │   │   ├── web_search.py     # Tavily search tool 构建
+│   │   │   ├── modeling.py       # 模型选择、绑定工具、重试
+│   │   │   ├── memory.py         # SQLite Store 长期记忆
+│   │   │   ├── persistence.py    # SQLite checkpoint/store adapter
+│   │   │   └── prompts.py        # 系统提示词
+│   │   ├── knowledge/
+│   │   │   ├── sources.py        # PDF / URL / txt 链接清单来源扫描
+│   │   │   ├── store.py          # admin SQLite store
+│   │   │   ├── indexer.py        # Chroma 索引重建
+│   │   │   ├── tools.py          # search_dlubal_knowledge LangChain tool
+│   │   │   └── models.py
 │   │   └── runtime/
-│   │       ├── config.py      # 模型/MCP/重试配置
-│   │       └── model_factory.py
+│   │       ├── config.py         # env、MCP、模型、Dlubal 配置
+│   │       └── model_factory.py  # provider:model、web intent、middleware helpers
 │   └── tests/
-├── src/                      # Web 前端
+├── src/
+│   ├── main.tsx              # Web 路由与 admin role guard
 │   ├── components/
-│   │   ├── ChatLayout.tsx     # useStream 主界面
+│   │   ├── ChatLayout.tsx    # useStream 主界面、工具开关、审批 UI
 │   │   └── ChatLayout.css
 │   └── features/
 │       ├── chat/
+│       │   ├── README.md
 │       │   └── components/
+│       │       ├── AppNav.tsx
 │       │       └── MarkdownMessage.tsx
-│       └── admin/             # 管理端空壳/历史保留
-├── src-tauri/                # 桌面壳层
-│   ├── src/
-│   ├── capabilities/
-│   ├── icons/
+│       └── admin/
+│           ├── README.md
+│           ├── api.ts
+│           └── pages/
+│               ├── AdminPage.tsx
+│               ├── KnowledgeAdminPage.tsx
+│               └── McpAdminPage.tsx
+├── src-tauri/
+│   ├── src/main.rs
+│   ├── capabilities/default.json
 │   └── tauri.conf.json
 └── docs/
     ├── architecture/
@@ -57,36 +73,52 @@ Opendesign/
     ├── reference/
     ├── runbooks/
     ├── tutorials/
-    └── templates/
+    ├── templates/
+    └── superpowers/
 ```
 
-## 3. 当前边界
+## 2. 当前边界
 
-1. `backend/app`
+1. `backend/app/agent`
 
-- 只承载 Agent Server graph 与运行时配置。
-- 不再承载自定义 `/api/v1/chat/*` 或 `/ws/v1/chat/*` 主链路。
+- 只承载 LangGraph graph、工具治理、模型节点、RAG 分支和持久化适配。
+- 不承载前端页面状态。
+- 不再承载旧 `/api/v1/chat/*` 或 `/ws/v1/chat/*` 主链路。
 
-2. `src/components/ChatLayout.tsx`
+2. `backend/main.py`
 
-- 是当前 Web 聊天体验的主入口。
-- 通过 `@langchain/react` `useStream` 连接 Agent Server。
+- 是挂载到 Agent Server 的 auxiliary FastAPI app。
+- 承载 admin workbench、知识库、MCP 诊断和 thread capabilities。
+- 不是聊天 streaming 协议入口。
 
-3. `src/features/chat`
+3. `src/components/ChatLayout.tsx`
 
-- 保留 Markdown 渲染和模块元信息。
-- 不再维护旧 `runtimeClient`、`wsClient`、conversation store。
+- 是当前聊天体验主入口。
+- 负责 `useStream`、历史会话、run cancel、tool timeline、RFEM 审批和 capability toggles。
 
-## 4. 维护约束
+4. `src/features/admin`
 
-1. 不在 `src-tauri` 复制 Agent Server 协议逻辑。
-2. Agent Server 协议、依赖版本或启动参数变更需同步 `reference/`、`runbooks/` 和 `tutorials/`。
-3. 生产故障处理流程沉淀在 `runbooks/`。
-4. 技术选型与关键取舍写入 `decisions/`。
-5. 功能任务完成后按 `DOCS_UPDATE_PLAYBOOK` 执行最小更新清单与 CHANGELOG 留痕。
+- 是当前本机管理工作台，不再是空壳。
+- 管理 Dlubal 知识来源/索引任务、RFEM MCP 连接、工具策略和审计列表。
 
-## 5. 关联文档
+5. `src-tauri`
+
+- 只负责桌面壳层、sidecar 生命周期和最小权限。
+- 不复制 Agent Server 协议逻辑。
+
+## 3. 维护约束
+
+1. Graph、工具、RAG 或 MCP 改动需同步 `architecture/backend.md` 与 `reference/ai-strategy.md`。
+2. Auxiliary API 改动需同步 `reference/api-chat-runtime.md`。
+3. 前端页面、路由或 API client 改动需同步 `architecture/frontend-web.md` 与 feature README。
+4. 配置或启动脚本改动需同步 `reference/configuration.md`、runbook 和 tutorial。
+5. 架构级取舍写入 `decisions/`。
+6. 功能任务完成后按 `DOCS_UPDATE_PLAYBOOK.md` 执行最小更新清单，并追加 `CHANGELOG.md`。
+
+## 4. 关联文档
 
 - 架构总览：`overview.md`
+- 后端架构：`backend.md`
+- Web 前端：`frontend-web.md`
 - 技术栈：`tech-stack.md`
 - 文档中心：`../README.md`

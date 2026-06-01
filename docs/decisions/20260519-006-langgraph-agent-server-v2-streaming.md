@@ -1,8 +1,8 @@
 # ADR 006: 采用 LangGraph Agent Server v2 Event Streaming
 
 Owner: OpenDesign Team
-Status: Active
-Last Updated: 2026-05-19
+Status: Accepted
+Last Updated: 2026-06-01
 Review Due: 2026-06-15
 Scope: cross-cutting
 
@@ -24,6 +24,7 @@ Scope: cross-cutting
 - 本地 runtime：`langgraph-runtime-inmem==0.29.0.dev3`
 - 启动 flag：`FF_V2_EVENT_STREAMING=true`
 - 前端 transport：`transport: "sse"`
+- Auxiliary API：通过 `langgraph.json` `http.app` 挂载，不替代聊天 v2 streaming 协议。
 
 当前主 endpoints：
 

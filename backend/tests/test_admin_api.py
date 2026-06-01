@@ -6,13 +6,13 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
-import pytest
 import backend.main
+import pytest
 from backend.main import app
 from fastapi.testclient import TestClient
 
-from app.knowledge.models import KnowledgeSource
 from app.knowledge.indexer import _rebuild_dlubal_index_sync
+from app.knowledge.models import KnowledgeSource
 from app.knowledge.store import KnowledgeAdminStore
 
 
@@ -485,6 +485,26 @@ def test_thread_capabilities_are_persisted(monkeypatch, tmp_path: Path):
     assert body["web_search_enabled"] is True
     assert body["dlubal_knowledge_enabled"] is True
     assert body["rfem_mcp_enabled"] is False
+
+
+def test_tool_audit_logs_include_thread_and_run_dimensions(tmp_path: Path):
+    store = KnowledgeAdminStore(tmp_path / "admin.db")
+
+    store.record_tool_audit_log(
+        server="rfem",
+        tool_name="rfem_create_member_load",
+        decision="edit",
+        args={"member_id": 8, "force": 12.5},
+        thread_id="thread-a",
+        run_id="run-123",
+    )
+
+    audit_log = store.list_tool_audit_logs()[0]
+    assert audit_log["thread_id"] == "thread-a"
+    assert audit_log["run_id"] == "run-123"
+    assert audit_log["server"] == "rfem"
+    assert audit_log["decision"] == "edit"
+    assert json.loads(audit_log["args_json"]) == {"force": 12.5, "member_id": 8}
 
 
 def test_admin_api_exposes_rfem_connection_test_and_audit_logs(monkeypatch):

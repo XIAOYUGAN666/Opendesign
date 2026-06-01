@@ -1,12 +1,12 @@
-# LangGraph Agent Server API 参考
+# LangGraph Agent Server 与辅助 API 参考
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-05-19
+Last Updated: 2026-06-01
 Review Due: 2026-06-15
 Scope: backend
 
-当前前端运行时 API 是 LangGraph Agent Server，而不是自定义 Chat Runtime。本文保留原文件名以维持文档链接稳定，但内容已更新为当前 Agent Server v2 event streaming 主线。
+当前聊天运行时 API 是 LangGraph Agent Server v2 event streaming；本项目还通过 `langgraph.json` `http.app` 挂载 [backend/main.py](../../backend/main.py) 作为本机辅助管理 API。本文保留原文件名以维持链接稳定。
 
 ## 1. 本地入口
 
@@ -14,50 +14,38 @@ Scope: backend
 - API 文档：`http://127.0.0.1:2024/docs`
 - OpenAPI：`http://127.0.0.1:2024/openapi.json`
 - Graph ID / Assistant ID：`agent`
+- 聊天前端：`http://127.0.0.1:1420/`
+- 管理入口：`http://127.0.0.1:1420/admin`
 
-`/docs` 是 Agent Server 自动生成的 API 文档页，用于查看和手动测试后端接口；它不是正式聊天前端。正式前端入口是 `http://127.0.0.1:1420/`。
+`/docs` 是 Agent Server + auxiliary API 自动生成的文档页，不是聊天前端。
 
-## 2. v2 Event Streaming
+## 2. Chat v2 Event Streaming
 
-当前前端通过 `@langchain/react` v1 `useStream` 使用以下接口：
+前端通过 `@langchain/react` v1 `useStream` 使用以下接口。
 
 ### 2.1 命令接口
 
 - 方法：POST
 - 路径：`/threads/{thread_id}/commands`
-- 用途：向指定 thread 发送协议命令，例如启动 run、响应 interrupt 等。
-- 前端来源：`stream.submit(...)`
+- 用途：启动 run、响应 interrupt 等。
+- 前端来源：`stream.submit(...)`、`stream.respond(...)`
 
 ### 2.2 事件流接口
 
 - 方法：POST
 - 路径：`/threads/{thread_id}/stream/events`
 - 响应类型：`text/event-stream`
-- 用途：订阅 connection-scoped protocol events。
 - 当前 transport：SSE
 
-常见 channels 由 SDK 管理，包括：
+常见 SDK 投影：
 
-- `values`
-- `messages`
-- `tools`
-- `lifecycle`
-- `input`
-- `tasks`
+- `stream.messages`
+- `stream.toolCalls`
+- `stream.interrupt` / `stream.interrupts`
+- `stream.isLoading`
+- `stream.error`
 
-### 2.3 WebSocket
-
-Agent Server v2 同时支持：
-
-- `WS /threads/{thread_id}/stream/events`
-
-当前前端没有启用 WebSocket transport，而是显式使用：
-
-```ts
-transport: "sse"
-```
-
-## 3. Thread 与 State
+### 2.3 Thread 与 State
 
 常用调试接口：
 
@@ -65,27 +53,148 @@ transport: "sse"
 - `GET /threads/{thread_id}/state`
 - `GET /threads/{thread_id}/history`
 
-本地图状态使用 SQLite checkpoint，默认文件为 `.langgraph_api/opendesign-checkpoints.sqlite`。长期记忆使用 SQLite Store，默认文件为 `.langgraph_api/opendesign-memory.sqlite`。如果 Agent Server thread 元数据被清理、迁移或手动删除，浏览器 localStorage 中的旧 `thread_id` 仍可能失效，`GET /threads/{thread_id}/state` 可能返回 404。当前前端会在识别 404/not found 后清理本地 thread id。
+本地图状态使用 SQLite checkpoint，默认文件为 `.langgraph_api/opendesign-checkpoints.sqlite`。长期记忆使用 SQLite Store，默认文件为 `.langgraph_api/opendesign-memory.sqlite`。如果 Agent Server thread 元数据被清理，浏览器 localStorage 中的旧 `thread_id` 可能失效，前端会在 404/not found 后清理本地 thread id。
 
-## 4. 已废弃的本项目自定义接口
+## 3. Chat 输入 State
 
-以下接口不再作为当前前端主链路：
+`ChatLayout` 提交给 graph 的主要字段：
+
+```json
+{
+  "messages": [{ "type": "human", "content": "..." }],
+  "web_search_enabled": false,
+  "dlubal_knowledge_enabled": false,
+  "rfem_mcp_enabled": false
+}
+```
+
+提交 options：
+
+```json
+{
+  "multitaskStrategy": "enqueue",
+  "context": { "user_id": "local-user" }
+}
+```
+
+`context.user_id` 用于后端长期记忆命名空间。
+
+## 4. RFEM HITL Interrupt
+
+RFEM 高风险工具会触发 LangGraph `interrupt()`，前端通过 `stream.respond(...)` 恢复：
+
+interrupt value 形态：
+
+```json
+{
+  "kind": "rfem_tool_approval",
+  "tool_name": "rfem_create_member_load",
+  "risk_level": "high",
+  "args": {},
+  "message": "RFEM 高风险工具调用需要用户确认。",
+  "allowed_decisions": ["approve", "edit", "reject"]
+}
+```
+
+当前前端支持：
+
+```json
+{ "type": "approve" }
+```
+
+或：
+
+```json
+{ "type": "reject" }
+```
+
+或：
+
+```json
+{
+  "type": "edit",
+  "args": { "member_id": 8, "force": 12.5 }
+}
+```
+
+后端通过 `ToolNode.awrap_tool_call` 上的 pre-tool hook 处理 RFEM 审批；`edit` 会更新本次 tool call args 后再执行原始工具，并把最终参数写入 `tool_audit_logs`。
+
+## 5. Auxiliary API
+
+这些接口由 [backend/main.py](../../backend/main.py) 提供，挂载在同一个 Agent Server 上。
+
+### 5.1 Health
+
+- `GET /health`
+- 返回：`{"status": "ok"}`
+
+### 5.2 Knowledge Admin
+
+- `POST /api/admin/knowledge/sources/scan`
+  - 扫描 `DLUBAL_KNOWLEDGE_ROOT` 下的 PDF 和 `.txt` URL 清单。
+- `POST /api/admin/knowledge/sources/import`
+  - body：`{"sources": ["..."], "category": "用户提供"}`
+  - 支持 PDF 路径、目录、URL、`.txt` 链接清单。
+- `GET /api/admin/knowledge/sources`
+  - 返回已登记知识来源。
+- `GET /api/admin/knowledge/status`
+  - 返回 `ready`、`no_sources`、`no_index`、`indexing`、`stale`、`failed` 等状态。
+- `POST /api/admin/knowledge/index/rebuild`
+  - 创建后台索引任务。
+- `GET /api/admin/knowledge/index-jobs`
+  - 返回最近 50 个索引任务。
+
+### 5.3 MCP Admin
+
+- `GET /api/admin/mcp/rfem`
+  - 返回 RFEM MCP 默认诊断配置。
+- `POST /api/admin/mcp/rfem/test`
+  - 对 `RFEM_MCP_URL` 做轻量 HTTP 探测。
+- `GET /api/admin/mcp/tools`
+  - 返回当前默认工具策略示例。
+- `GET /api/admin/mcp/audit`
+  - 返回 `tool_audit_logs` 最近 100 条，包含 `thread_id`、`run_id`、server、tool、decision 与最终参数 JSON。
+
+### 5.4 Thread Capabilities
+
+- `GET /api/threads/{thread_id}/capabilities`
+- `PUT /api/threads/{thread_id}/capabilities`
+
+body：
+
+```json
+{
+  "web_search_enabled": true,
+  "dlubal_knowledge_enabled": false,
+  "rfem_mcp_enabled": false
+}
+```
+
+这些 flags 会影响后端 Tool Registry selector：
+
+- `web_search_enabled`：允许 web search 工具，但仍需本轮消息有 web/search/latest/source intent。
+- `dlubal_knowledge_enabled`：允许 Dlubal RAG 分支，但仍需 Dlubal/RFEM/RSTAB intent。
+- `rfem_mcp_enabled`：允许 RFEM MCP 工具，并对高风险工具触发审批。
+
+## 6. 已废弃接口
+
+以下接口不再作为当前主链路：
 
 - `POST /api/v1/chat/sessions`
 - `POST /api/v1/chat/sessions/{thread_id}/runs`
 - `GET /api/v1/chat/sessions/{thread_id}/runs/{run_id}`
 - `POST /api/v1/chat/sessions/{thread_id}/runs/{run_id}/retry`
-- `POST /api/v1/chat/sessions/{thread_id}/runs/{run_id}/cancel`，当前前端改用 Agent Server SDK `client.runs.cancel(..., "interrupt")`
+- `POST /api/v1/chat/sessions/{thread_id}/runs/{run_id}/cancel`
 - `WS /ws/v1/chat/threads/{thread_id}`
 - `POST /api/agent/*`
 - `WS /ws/agent/*`
+- `/threads/{thread_id}/runs/stream`
 
-也不要把前端退回 `/threads/{thread_id}/runs/stream`。当前 `@langchain/react` v1 是 v2-native client，应与 v2 Agent Server endpoints 配套使用。
+## 7. 常见错误
 
-## 5. 常见错误
-
-- 404 `/stream/events` 或 `/commands`：后端不是 `langgraph-api==0.9.0rc1`，或未设置 `FF_V2_EVENT_STREAMING=true`。
-- 404 `/threads/{thread_id}/state`：旧 thread 已失效或被清理，清理 localStorage 后新建会话。
+- 404 `/stream/events` 或 `/commands`：后端不是当前 v2 stack，或未设置 `FF_V2_EVENT_STREAMING=true`。
+- 404 `/threads/{thread_id}/state`：旧 thread 已失效，清理 localStorage 后新建会话。
 - `UnicodeDecodeError: 'gbk' codec can't decode ...`：Windows 启动 Agent Server 时缺少 `PYTHONUTF8=1`。
-- pip 依赖冲突：不要安装 `langgraph-cli[inmem]`，该 extra 会要求 `langgraph-api<0.9.0`。
-- 前端突然整段输出而非 token streaming：检查后端是否实际产生 `messages` channel 增量；`values` snapshot 本身会按完整状态更新。
+- pip 依赖冲突：不要安装 `langgraph-cli[inmem]`。
+- Dlubal 开关显示“索引不可用”：`/api/admin/knowledge/status` 不是 `ready`，需要先添加来源并重建索引。
+- RFEM 工具不可用：检查 `backend/mcp.json`、`RFEM_MCP_URL` 和外部 RFEM MCP 服务。

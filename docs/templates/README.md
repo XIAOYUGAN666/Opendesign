@@ -1,5 +1,11 @@
 # Templates
 
+Owner: OpenDesign Team
+Status: Active
+Last Updated: 2026-06-01
+Review Due: 2026-06-15
+Scope: cross-cutting
+
 本目录用于保存文档模板，保证结构与写作口径一致。
 
 当前模板：

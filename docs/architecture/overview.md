@@ -2,83 +2,99 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-05-20
+Last Updated: 2026-06-01
 Review Due: 2026-06-15
 Scope: cross-cutting
 
-当前项目已切换为 LangGraph Agent Server 主线。前端不再调用自定义 `/api/v1/chat/*`、`/ws/v1/chat/*`、旧 `/api/agent/*` 或自研 REST/WS runtime，而是通过 `@langchain/react` v1 的 `useStream` 直接连接本地 LangGraph Agent Server。
+当前项目主线是 LangGraph Agent Server。本地 Web 前端通过 `@langchain/react` v1 `useStream` 直接连接 Agent Server v2 event streaming；后端 graph 使用显式 LangGraph `StateGraph`，并在同一个 Agent Server 上挂载 `backend/main.py` 提供本机管理 API。
 
-## 系统结构
+## 1. 系统结构
 
 ```text
-浏览器（Web UI）
+浏览器 / Tauri WebView
   └─ React + Vite
-      └─ @langchain/react useStream
-          ├─ POST /threads/{thread_id}/commands
-          └─ POST /threads/{thread_id}/stream/events
+      ├─ ChatLayout
+      │   ├─ @langchain/react useStream(transport="sse")
+      │   ├─ thread history / run cancel / tool timeline
+      │   ├─ Dlubal / RFEM / web capability toggles
+      │   └─ RFEM high-risk approval respond()
+      └─ Admin pages
+          ├─ /admin/knowledge
+          └─ /admin/mcp
                          │
                          ▼
 LangGraph Agent Server（127.0.0.1:2024）
   ├─ graph id: agent
-  ├─ langgraph-api==0.9.0rc1
-  ├─ FF_V2_EVENT_STREAMING=true
-  └─ backend/app/agent/graph.py:make_graph
-      └─ Explicit LangGraph StateGraph
-          ├─ model_factory(provider:model)
-          ├─ SQLite checkpoint
-          ├─ SQLite long-term memory store
-          ├─ model retry / optional fallback
-          ├─ tool selection before bind_tools
-          └─ MultiServerMCPClient(backend/mcp.json)
+  ├─ langgraph.json -> backend/app/agent/graph.py:make_graph
+  ├─ v2 event streaming
+  └─ http.app -> backend/main.py:app
+                         │
+                         ▼
+Explicit StateGraph
+  ├─ 普通 agent/tool loop：agent -> ToolNode -> agent
+  ├─ Dlubal RAG branch：query -> tool -> grade -> rewrite/answer/no_answer
+  ├─ Tool Registry：MCP / web / Dlubal tool metadata
+  ├─ Tool selector：state flags + web intent subset
+  ├─ RFEM tool policy：read/high risk + interrupt approval
+  ├─ SQLite checkpoint：thread graph state
+  └─ SQLite Store：user long-term memory
 ```
 
-## 主要通信
+## 2. 主要通信
 
-1. 前端应用
+1. Chat streaming
 
-- 入口：`http://127.0.0.1:1420/`
-- 主要组件：[src/components/ChatLayout.tsx](../../src/components/ChatLayout.tsx)
+- 前端入口：[src/components/ChatLayout.tsx](../../src/components/ChatLayout.tsx)
 - Hook：`useStream({ apiUrl, assistantId, transport: "sse" })`
-
-2. Agent Server
-
-- API 文档：`http://127.0.0.1:2024/docs`
-- OpenAPI：`http://127.0.0.1:2024/openapi.json`
-- Graph 配置：[langgraph.json](../../langgraph.json)
-- Graph 入口：[backend/app/agent/graph.py](../../backend/app/agent/graph.py)
-
-3. v2 event streaming
-
 - 命令通道：`POST /threads/{thread_id}/commands`
 - 事件流：`POST /threads/{thread_id}/stream/events`
-- 旧稳定接口 `/threads/{thread_id}/runs/stream` 不再作为当前前端主路径。
+- 取消运行：`stream.client.runs.cancel(threadId, runId, true, "interrupt")`
+- RFEM 审批：`stream.respond({ type: "approve" | "reject" }, target)`
 
-## 当前边界
+2. Auxiliary API
 
-1. 已保留并作为唯一主线
+- 挂载入口：[backend/main.py](../../backend/main.py)
+- 健康检查：`GET /health`
+- 知识库管理：`/api/admin/knowledge/*`
+- MCP 管理：`/api/admin/mcp/*`
+- thread 能力开关持久化：`/api/threads/{thread_id}/capabilities`
 
-- LangGraph Agent Server
-- `@langchain/react` v1 `useStream`
-- 显式 LangGraph `StateGraph` agent/tool loop
-- MCP 工具只通过 `backend/mcp.json` 加载
-- Markdown 消息渲染、历史会话列表、运行中取消与工具调用状态面板
+3. Graph runtime
 
-2. 已下线或不再使用
+- Graph 配置：[langgraph.json](../../langgraph.json)
+- Graph 工厂：[backend/app/agent/graph.py](../../backend/app/agent/graph.py)
+- Agent Server schema/import 场景不加载远程工具；execution runtime 下通过 Tool Registry 装配工具。
 
-- 自定义 FastAPI Chat Runtime API：`/api/v1/chat/*`
+## 3. 当前能力边界
+
+已作为当前主线：
+
+- LangGraph Agent Server v2 event streaming。
+- 显式 LangGraph `StateGraph`，而不是单纯 `create_agent()`。
+- `ToolNode` 执行工具调用。
+- Tool Registry 统一描述 MCP、web search、Dlubal RAG 工具。
+- Dlubal 知识库管理、Chroma 索引与专用 RAG 分支。
+- RFEM MCP 接入、高风险工具 interrupt 审批。
+- SQLite checkpoint、SQLite Store 长期记忆、SQLite admin store。
+- Web 前端聊天页、历史会话、能力开关、工具 timeline 和本机 admin workbench。
+
+不再作为当前主线：
+
+- 自定义 FastAPI Chat Runtime：`/api/v1/chat/*`
 - 自定义 WS 事件流：`/ws/v1/chat/*`
-- legacy chat：`/api/sessions`、`/ws/chat/*`
 - old Agent Runtime：`/api/agent/*`、`/ws/agent/*`
 - 前端 `runtimeClient`、`wsClient`、Zustand conversation store 主链路
+- 管理端“模型配置/提示词版本/审计页”旧实现
 
-3. 已知约束
+## 4. 关键约束
 
-- v2 event streaming 当前依赖 `langgraph-api==0.9.0rc1`，属于 RC 版本。
-- 本地 Windows 启动必须设置 `PYTHONUTF8=1`，否则 RC 包读取 OpenAPI 资源时可能触发 GBK 解码错误。
-- `langgraph-cli[inmem]==0.4.26` 会把 `langgraph-api` 限制到 `<0.9.0`，因此当前依赖使用 `langgraph-cli==0.4.26` + 显式 `langgraph-api==0.9.0rc1` + `langgraph>=1.2.0` + `langchain-core>=1.4.0` + `langgraph-runtime-inmem==0.29.0.dev3`。
-- 图状态默认持久化到 SQLite checkpoint，用户维度长期记忆默认持久化到 SQLite Store；若 Agent Server thread 元数据被清理，前端仍会清理 stale thread 并切到新线程。
+- 当前 v2 streaming 依赖 `langgraph-api==0.9.0rc1` 与 `@langchain/react==1.0.4`。
+- Windows 本地启动必须设置 `PYTHONUTF8=1` 和 `PYTHONIOENCODING=utf-8`。
+- 不要安装 `langgraph-cli[inmem]`，该 extra 会把 `langgraph-api` 限制到 `<0.9.0`。
+- Dlubal 知识库只有在 admin 状态为 `ready` 且 thread 开启 `dlubal_knowledge_enabled` 时才可用于回答。
+- RFEM 高风险工具会通过 LangGraph `interrupt()` 暂停，需要前端审批后继续。
 
-## 架构文档导航
+## 5. 架构文档导航
 
 1. 后端架构：`backend.md`
 2. Web 前端：`frontend-web.md`
@@ -86,8 +102,8 @@ LangGraph Agent Server（127.0.0.1:2024）
 4. 技术栈：`tech-stack.md`
 5. 项目目录结构：`project-structure.md`
 6. v2 streaming ADR：`../decisions/20260519-006-langgraph-agent-server-v2-streaming.md`
+7. Tool Registry / RAG / RFEM ADR：`../decisions/20260601-007-tool-registry-and-agentic-rag.md`
 
-## 运行入口
+## 6. 运行入口
 
 - 快速上手：[docs/tutorials/local-web-agent-quickstart.md](../tutorials/local-web-agent-quickstart.md)
-

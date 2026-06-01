@@ -75,6 +75,7 @@ type InterruptView = {
     risk_level?: string;
     args?: unknown;
     message?: string;
+    allowed_decisions?: string[];
   };
   namespace?: string[];
 };
@@ -388,6 +389,8 @@ export function ChatLayout() {
   const [knowledgeStatusMessage, setKnowledgeStatusMessage] = useState("");
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
   const [isRunCancelling, setIsRunCancelling] = useState(false);
+  const [approvalDraftArgs, setApprovalDraftArgs] = useState("");
+  const [approvalDraftError, setApprovalDraftError] = useState("");
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const capabilitiesRef = useRef(capabilities);
   const capabilityRevisionRef = useRef(0);
@@ -542,6 +545,11 @@ export function ChatLayout() {
   }, [stream.isLoading]);
 
   useEffect(() => {
+    setApprovalDraftArgs(formatToolValue(activeInterrupt?.value?.args));
+    setApprovalDraftError("");
+  }, [activeInterrupt]);
+
+  useEffect(() => {
     const next = loadCapabilities(activeThreadId);
     capabilitiesRef.current = next;
     setCapabilities(next);
@@ -694,16 +702,36 @@ export function ChatLayout() {
     setSubmitError("");
   }
 
-  async function respondToApproval(type: "approve" | "reject"): Promise<void> {
+  function approvalAllows(decision: "approve" | "edit" | "reject"): boolean {
+    const allowed = activeInterrupt?.value?.allowed_decisions;
+    return !Array.isArray(allowed) || allowed.includes(decision);
+  }
+
+  async function respondToApproval(type: "approve" | "edit" | "reject"): Promise<void> {
     if (!activeInterrupt) {
       return;
     }
     const target = activeInterrupt.id
       ? { interruptId: activeInterrupt.id, namespace: activeInterrupt.namespace }
       : undefined;
+    let response: { type: "approve" | "edit" | "reject"; args?: unknown } = { type };
+    if (type === "edit") {
+      try {
+        const editedArgs = JSON.parse(approvalDraftArgs);
+        if (!editedArgs || typeof editedArgs !== "object" || Array.isArray(editedArgs)) {
+          setApprovalDraftError("参数必须是 JSON object。");
+          return;
+        }
+        response = { type, args: editedArgs };
+      } catch {
+        setApprovalDraftError("参数 JSON 无法解析。");
+        return;
+      }
+    }
+    setApprovalDraftError("");
     try {
       await (stream.respond as (response: unknown, target?: unknown) => Promise<void>)(
-        { type },
+        response,
         target,
       );
     } catch (error) {
@@ -899,13 +927,36 @@ export function ChatLayout() {
                     <summary>参数</summary>
                     <pre>{formatToolValue(activeInterrupt.value?.args)}</pre>
                   </details>
+                  {approvalAllows("edit") ? (
+                    <label className="approval-edit-field">
+                      <span>编辑参数</span>
+                      <textarea
+                        value={approvalDraftArgs}
+                        rows={5}
+                        spellCheck={false}
+                        onChange={(event) => setApprovalDraftArgs(event.target.value)}
+                      />
+                    </label>
+                  ) : null}
+                  {approvalDraftError ? (
+                    <div className="approval-error" role="alert">{approvalDraftError}</div>
+                  ) : null}
                   <div className="approval-actions">
-                    <button type="button" className="approval-approve" onClick={() => void respondToApproval("approve")}>
-                      批准
-                    </button>
-                    <button type="button" className="approval-reject" onClick={() => void respondToApproval("reject")}>
-                      拒绝
-                    </button>
+                    {approvalAllows("approve") ? (
+                      <button type="button" className="approval-approve" onClick={() => void respondToApproval("approve")}>
+                        批准
+                      </button>
+                    ) : null}
+                    {approvalAllows("edit") ? (
+                      <button type="button" className="approval-edit" onClick={() => void respondToApproval("edit")}>
+                        编辑后批准
+                      </button>
+                    ) : null}
+                    {approvalAllows("reject") ? (
+                      <button type="button" className="approval-reject" onClick={() => void respondToApproval("reject")}>
+                        拒绝
+                      </button>
+                    ) : null}
                   </div>
                 </div>
               </section>

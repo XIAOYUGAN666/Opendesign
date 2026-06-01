@@ -1,12 +1,18 @@
 # Architecture
 
+Owner: OpenDesign Team
+Status: Active
+Last Updated: 2026-06-01
+Review Due: 2026-06-15
+Scope: cross-cutting
+
 本目录用于保存系统架构相关文档，聚焦“系统如何设计与运行”。
 
 当前文档：
 
 - `overview.md`：系统总览与边界
-- `backend.md`：后端架构
-- `frontend-web.md`：Web 前端细化
+- `backend.md`：后端 graph、工具、Dlubal RAG、MCP 与 auxiliary API
+- `frontend-web.md`：Web 聊天工作台与 admin workbench
 - `frontend-tauri.md`：Desktop 壳层架构
 - `tech-stack.md`：技术栈说明
 - `project-structure.md`：项目目录结构说明
