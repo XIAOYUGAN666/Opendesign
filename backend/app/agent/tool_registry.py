@@ -6,10 +6,8 @@ from typing import Any, Literal
 
 from langchain_core.tools import BaseTool
 
-from app.agent.tool_policy import (
-    classify_tool_risk,
-    is_rfem_tool,
-)
+from app.agent.todos import TODO_WRITE_TOOL_NAME, build_todo_write_tool
+from app.agent.tool_policy import classify_tool_risk, is_rfem_tool
 from app.agent.web_search import build_web_search_tools
 from app.knowledge.tools import build_dlubal_knowledge_tool
 from app.runtime.config import AppSettings
@@ -134,6 +132,10 @@ def is_dlubal_knowledge_tool(tool: Any) -> bool:
     return str(getattr(tool, "name", "") or "") == DLUBAL_KNOWLEDGE_TOOL_NAME
 
 
+def is_todo_write_tool(tool: Any) -> bool:
+    return str(getattr(tool, "name", "") or "") == TODO_WRITE_TOOL_NAME
+
+
 def is_web_search_tool(tool: Any) -> bool:
     name = str(getattr(tool, "name", "") or "").lower()
     description = str(getattr(tool, "description", "") or "").lower()
@@ -157,6 +159,20 @@ def describe_tool(
 ) -> ToolDescriptor:
     name = str(getattr(tool, "name", "") or "")
     description = str(getattr(tool, "description", "") or "")
+
+    if is_todo_write_tool(tool):
+        return ToolDescriptor(
+            tool=tool,
+            name=name,
+            source=source or "builtin",
+            group=group or "planning",
+            risk_level=risk_level or "read",
+            read_only=True if read_only is None else read_only,
+            requires_flag=requires_flag,
+            requires_confirmation=False if requires_confirmation is None else requires_confirmation,
+            enabled_by_default=True if enabled_by_default is None else enabled_by_default,
+            description=description,
+        )
 
     if is_dlubal_knowledge_tool(tool):
         return ToolDescriptor(
@@ -227,6 +243,7 @@ def build_tool_registry(
     builtin_tools: Sequence[BaseTool] = (),
 ) -> ToolRegistry:
     registry = ToolRegistry()
+    registry.register(build_todo_write_tool())
     registry.register_many(
         builtin_tools,
         source="builtin",

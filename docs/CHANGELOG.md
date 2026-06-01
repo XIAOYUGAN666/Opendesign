@@ -26,6 +26,9 @@
 ## [未发布]
 
 ### 新增
+- 新增内置 `todo_write` planning tool，使用 LangGraph `Command(update=...)` 维护 thread-scoped `agent_todos`，并在 Run Inspector 展示 Current Plan。
+- Agent 模型节点新增 todo reminder 计数，连续非 todo 工具轮次后提醒模型更新计划。
+- 新增 ADR-008，记录 TodoWrite planning tool 的 state、UI 与回滚策略。
 - 新增 `backend/app/agent/tool_hooks.py`，在 LangGraph `ToolNode.awrap_tool_call` 边界提供 `PreToolUse` / `PostToolUse` hook registry，并将 RFEM approval 接入统一 pre-tool permission policy。
 - 新增 registry-driven `PermissionPolicy`，将 RFEM 高风险工具审批从工具内联拦截逻辑提升到 Tool Registry metadata 驱动的统一 hook，并把 `approve` / `reject` / `edit` 决策写入 `tool_audit_logs`。
 - `tool_audit_logs` 新增 `thread_id` / `run_id` 维度，RFEM approval 审计可追溯到具体 LangGraph thread 与 run。

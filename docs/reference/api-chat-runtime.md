@@ -64,7 +64,8 @@ Scope: backend
   "messages": [{ "type": "human", "content": "..." }],
   "web_search_enabled": false,
   "dlubal_knowledge_enabled": false,
-  "rfem_mcp_enabled": false
+  "rfem_mcp_enabled": false,
+  "agent_todos": []
 }
 ```
 
@@ -78,6 +79,15 @@ Scope: backend
 ```
 
 `context.user_id` 用于后端长期记忆命名空间。
+
+`agent_todos` 通常由后端 `todo_write` 工具通过 graph state 更新产生，前端提交新消息时不需要手动构造。它的元素形态为：
+
+```json
+{
+  "content": "Implement planning tool",
+  "status": "in_progress"
+}
+```
 
 ## 4. RFEM HITL Interrupt
 

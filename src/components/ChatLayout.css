@@ -514,6 +514,7 @@ button.thread-summary:hover {
 
 .assistant-run-card,
 .event-streaming-note,
+.agent-todo-list,
 .approval-card,
 .run-timeline {
   border: 1px solid #dbe4ef;
@@ -624,6 +625,82 @@ button.thread-summary:hover {
   grid-template-columns: 30px minmax(0, 1fr);
   gap: 10px;
   padding: 12px;
+}
+
+.agent-todo-list {
+  margin-top: 12px;
+  padding: 12px;
+}
+
+.agent-todo-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #edf2f7;
+}
+
+.agent-todo-header > div > span {
+  display: block;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 650;
+  text-transform: uppercase;
+}
+
+.agent-todo-header strong {
+  display: block;
+  margin-top: 2px;
+  color: #0f172a;
+  font-size: 13px;
+}
+
+.agent-todo-list ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-todo-list li {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  border-bottom: 1px solid #f1f5f9;
+  color: #334155;
+  font-size: 12px;
+}
+
+.agent-todo-list li:last-child {
+  border-bottom: none;
+}
+
+.agent-todo-marker {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #94a3b8;
+}
+
+.agent-todo-list li.is-in_progress .agent-todo-marker {
+  background: #0891b2;
+  box-shadow: 0 0 0 3px rgba(8, 145, 178, 0.12);
+}
+
+.agent-todo-list li.is-completed .agent-todo-marker {
+  background: #16a34a;
+}
+
+.agent-todo-content {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.agent-todo-list li.is-completed .agent-todo-content {
+  color: #64748b;
+  text-decoration: line-through;
 }
 
 .approval-card-icon {

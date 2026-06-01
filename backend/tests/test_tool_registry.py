@@ -5,6 +5,7 @@ import inspect
 
 from langchain_core.tools import StructuredTool
 
+from app.agent.todos import TODO_WRITE_TOOL_NAME
 from app.agent.tool_registry import ToolRegistry, build_tool_registry
 
 
@@ -29,6 +30,13 @@ def test_tool_registry_records_source_policy_and_flag_metadata():
 
     by_name = registry.descriptors_by_name()
 
+    assert by_name[TODO_WRITE_TOOL_NAME].source == "builtin"
+    assert by_name[TODO_WRITE_TOOL_NAME].group == "planning"
+    assert by_name[TODO_WRITE_TOOL_NAME].risk_level == "read"
+    assert by_name[TODO_WRITE_TOOL_NAME].read_only is True
+    assert by_name[TODO_WRITE_TOOL_NAME].requires_confirmation is False
+    assert by_name[TODO_WRITE_TOOL_NAME].enabled_by_default is True
+
     assert by_name["tavily_search"].source == "web"
     assert by_name["tavily_search"].group == "web_search"
     assert by_name["tavily_search"].requires_flag == "web_search_enabled"
@@ -50,15 +58,17 @@ def test_tool_registry_selector_requires_state_flag_and_web_intent_subset():
     rfem_tool = _tool("rfem_get_member", "Read RFEM member data")
     registry = build_tool_registry(web_tools=[web_tool], mcp_tools=[rfem_tool])
 
+    todo_tool = registry.descriptors_by_name()[TODO_WRITE_TOOL_NAME].tool
+
     assert registry.select(
         state={"web_search_enabled": True, "rfem_mcp_enabled": False},
         intent_tools=[],
-    ) == []
+    ) == [todo_tool]
 
     assert registry.select(
         state={"web_search_enabled": True, "rfem_mcp_enabled": True},
         intent_tools=[web_tool],
-    ) == [rfem_tool, web_tool]
+    ) == [todo_tool, rfem_tool, web_tool]
 
 
 def test_tool_registry_from_tools_preserves_existing_capability_filter_shape():
@@ -103,7 +113,7 @@ def test_tool_registry_preserves_raw_tool_and_leaves_permission_to_hooks():
 
     registry = build_tool_registry(mcp_tools=[rfem_tool])
 
-    registered_tool = registry.tools[0]
+    registered_tool = registry.descriptors_by_name()["rfem_create_member"].tool
     result = asyncio.run(registered_tool.ainvoke({"member_id": 11}))
 
     assert result == "created 11"

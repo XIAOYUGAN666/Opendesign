@@ -16,7 +16,7 @@ Scope: backend
 - Agent 编排：显式 LangGraph `StateGraph`
 - 模型基础：LangChain chat models，`provider:model` 标识
 - 工具执行：LangGraph `ToolNode`
-- 工具治理：Tool Registry + Tool Hooks + capability flags + intent selection
+- 工具治理：Tool Registry + Tool Hooks + TodoWrite planning + capability flags + intent selection
 - 前端协议：`@langchain/react` v1 `useStream`
 - 后端协议：LangGraph Agent Server v2 event streaming
 - 状态持久化：SQLite checkpoint
@@ -74,6 +74,7 @@ Scope: backend
 - MCP tools：来自 `load_mcp_tools(settings)`
 - web tools：来自 `build_web_search_tools()`
 - Dlubal tool：来自 `build_dlubal_knowledge_tool(settings)`
+- builtin planning tool：来自 `build_todo_write_tool()`
 - Tool hooks：`build_runtime_tool_hook_registry(...)` 根据 descriptor map 注册工具生命周期 hook，当前 `PermissionPolicy.pre_tool_use` 负责 RFEM 高风险工具审批。
 
 ### 5.2 Capability flags
@@ -122,6 +123,16 @@ Dlubal 不是普通模型自选工具路径，而是有专用 graph 分支：
 - 分支行为：生成查询、调用工具、解析与打分结果、必要时重写查询，最多 2 次。
 - 回答策略：只根据检索证据回答并标注引用；证据不足时明确拒绝编造。
 
+### 5.6 TodoWrite planning
+
+`todo_write` 是内置规划工具，不提供外部执行能力。它用于多步骤实现、调试、重构和资料排查任务：
+
+- 工具默认启用，不受 thread capability flag 限制。
+- 输入是 `content` + `status` 的 todo 列表，`status` 只能是 `pending`、`in_progress`、`completed`。
+- 工具返回 LangGraph `Command(update=...)`，将列表写入 `agent_todos`，并重置 `todo_rounds_since_update`。
+- 前端 Run Inspector 从 graph state values 展示 Current Plan。
+- 模型节点在连续非 todo 工具轮次后注入轻量 reminder，提醒模型更新计划。
+
 ## 6. 失败与降级
 
 - 模型瞬时失败：按 `MODEL_RETRY_*` 重试。
@@ -138,6 +149,7 @@ Dlubal 不是普通模型自选工具路径，而是有专用 graph 分支：
 - thread id / run id
 - 模型选择结果
 - capability flags
+- `agent_todos` 当前计划与 todo reminder 状态
 - 工具名称、来源、risk level、结果状态
 - RFEM interrupt 审批结果、edited args、thread id 与 run id
 - Dlubal status、query、citations、error

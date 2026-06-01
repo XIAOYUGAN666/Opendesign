@@ -17,3 +17,5 @@ class AgentState(TypedDict, total=False):
     rfem_mcp_enabled: bool
     last_knowledge_results: list[dict]
     pending_tool_approval: dict
+    agent_todos: list[dict]
+    todo_rounds_since_update: int

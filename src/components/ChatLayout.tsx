@@ -35,6 +35,7 @@ type AgentState = {
   rfem_mcp_enabled?: boolean;
   last_knowledge_results?: unknown[];
   pending_tool_approval?: unknown;
+  agent_todos?: unknown[];
 };
 
 type ToolCallView = {
@@ -56,6 +57,11 @@ type DlubalToolSummary = {
   query?: string;
   citations: string[];
   error?: string | null;
+};
+
+type AgentTodo = {
+  content: string;
+  status: "pending" | "in_progress" | "completed";
 };
 
 type ThreadSummary = {
@@ -313,6 +319,35 @@ function toolStatusLabel(status: ToolCallView["state"]): string {
   return "running";
 }
 
+function normalizeAgentTodos(value: unknown): AgentTodo[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value
+    .map((item) => {
+      if (!item || typeof item !== "object") {
+        return null;
+      }
+      const content = stringValue((item as { content?: unknown }).content);
+      const status = stringValue((item as { status?: unknown }).status);
+      if (!content || !status) {
+        return null;
+      }
+      if (!["pending", "in_progress", "completed"].includes(status)) {
+        return null;
+      }
+      return { content, status: status as AgentTodo["status"] };
+    })
+    .filter((item): item is AgentTodo => Boolean(item));
+}
+
+function todoStatusLabel(status: AgentTodo["status"]): string {
+  if (status === "in_progress") {
+    return "in progress";
+  }
+  return status;
+}
+
 function ToolCallItem({ toolCall }: { toolCall: ToolCallView }) {
   const status = toolCall.state ?? "pending";
   const label = toolStatusLabel(status);
@@ -420,6 +455,10 @@ export function ChatLayout() {
   const toolCalls = ((stream as unknown as { toolCalls?: ToolCallView[] }).toolCalls ?? []);
   const interrupts = ((stream as unknown as { interrupts?: InterruptView[] }).interrupts ?? []);
   const activeInterrupt = ((stream as unknown as { interrupt?: InterruptView }).interrupt ?? interrupts[0]);
+  const streamValues = (
+    (stream as unknown as { values?: AgentState }).values ?? { messages: [] }
+  ) as AgentState;
+  const agentTodos = normalizeAgentTodos(streamValues.agent_todos);
   const activeThreadId = stream.threadId ?? threadId;
   const activeThreadIdRef = useRef<string | null>(activeThreadId);
 
@@ -910,6 +949,29 @@ export function ChatLayout() {
               <div className="chat-runtime-error" role="alert">{String(stream.error)}</div>
             ) : null}
             {submitError ? <div className="chat-runtime-error" role="alert">{submitError}</div> : null}
+
+            {agentTodos.length > 0 ? (
+              <section className="agent-todo-list" data-testid="agent-todo-list">
+                <header className="agent-todo-header">
+                  <div>
+                    <span>Planning</span>
+                    <strong>Current Plan</strong>
+                  </div>
+                  <span className="status-badge is-muted">{agentTodos.length} tasks</span>
+                </header>
+                <ol>
+                  {agentTodos.map((todo, index) => (
+                    <li key={`${todo.status}-${todo.content}-${index}`} className={`is-${todo.status}`}>
+                      <span className="agent-todo-marker" aria-hidden="true" />
+                      <span className="agent-todo-content">{todo.content}</span>
+                      <span className={`status-badge is-${todo.status.replace("_", "-")}`}>
+                        {todoStatusLabel(todo.status)}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            ) : null}
 
             {activeInterrupt ? (
               <section className="approval-card" data-testid="rfem-approval-card">

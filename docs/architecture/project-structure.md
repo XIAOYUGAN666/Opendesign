@@ -27,6 +27,8 @@ Opendesign/
 │   │   │   ├── routing.py        # 普通 agent/tool loop 条件路由
 │   │   │   ├── dlubal_rag.py     # Dlubal 专用 RAG 分支
 │   │   │   ├── tool_registry.py  # 工具 metadata、registry、runtime 装配
+│   │   │   ├── tool_hooks.py     # ToolNode 生命周期 hook registry
+│   │   │   ├── todos.py          # todo_write planning tool 与 state update
 │   │   │   ├── capabilities.py   # state-aware tool selector 入口
 │   │   │   ├── tool_policy.py    # RFEM 风险分类与 HITL interrupt
 │   │   │   ├── mcp.py            # MultiServerMCPClient 加载

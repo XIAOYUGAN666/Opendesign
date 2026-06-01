@@ -40,6 +40,7 @@ Scope: frontend
 - `rfem_mcp_enabled`
 - `last_knowledge_results`
 - `pending_tool_approval`
+- `agent_todos`
 
 ## 3. useStream 接入
 
@@ -110,6 +111,12 @@ Tool timeline 来自 `stream.toolCalls`：
 
 - 展示工具名、call id、参数、结果。
 - 对 `search_dlubal_knowledge` 结果做结构化摘要，展示 query、status、sources、error。
+
+Current Plan 来自 `stream.values.agent_todos`：
+
+- 显示当前 thread 的 `todo_write` 计划。
+- 每项显示 `pending`、`in progress` 或 `completed`。
+- 空列表不显示该区域。
 
 RFEM 高风险工具审批来自 `stream.interrupt` / `stream.interrupts`：
 

@@ -31,6 +31,11 @@ type MockInterrupt = {
   };
 };
 
+type MockStreamValues = {
+  messages: unknown[];
+  agent_todos?: Array<{ content: string; status: string }>;
+};
+
 Object.defineProperty(HTMLElement.prototype, "scrollTo", {
   configurable: true,
   value: vi.fn(),
@@ -53,7 +58,7 @@ const streamMocks = vi.hoisted(() => {
       toolCalls: [] as MockToolCall[],
       interrupts: [] as MockInterrupt[],
       interrupt: undefined as MockInterrupt | undefined,
-      values: { messages: [] },
+      values: { messages: [] } as MockStreamValues,
       isLoading: false,
       error: null,
       threadId: "thread-a",
@@ -81,6 +86,7 @@ afterEach(() => {
   streamMocks.stream.toolCalls = [];
   streamMocks.stream.interrupt = undefined;
   streamMocks.stream.interrupts = [];
+  streamMocks.stream.values = { messages: [] };
   submitMock.mockClear();
   respondMock.mockClear();
   streamMocks.threadsSearch.mockClear();
@@ -318,6 +324,29 @@ describe("Dlubal and RFEM UI", () => {
     expect(screen.getByLabelText("Run inspector")).toBeInTheDocument();
     expect(screen.getByText("Tool Timeline")).toBeInTheDocument();
     expect(screen.getByText("Workbench")).toBeInTheDocument();
+  });
+
+  it("shows the current agent plan from graph state values", async () => {
+    streamMocks.stream.values = {
+      messages: [],
+      agent_todos: [
+        { content: "Read s05 TodoWrite", status: "completed" },
+        { content: "Implement planning tool", status: "in_progress" },
+        { content: "Run verification", status: "pending" },
+      ],
+    };
+
+    render(<ChatLayout />);
+
+    const inspector = await screen.findByLabelText("Run inspector");
+    const plan = within(inspector).getByTestId("agent-todo-list");
+    expect(within(plan).getByText("Current Plan")).toBeInTheDocument();
+    expect(within(plan).getByText("Read s05 TodoWrite")).toBeInTheDocument();
+    expect(within(plan).getByText("completed")).toBeInTheDocument();
+    expect(within(plan).getByText("Implement planning tool")).toBeInTheDocument();
+    expect(within(plan).getByText("in progress")).toBeInTheDocument();
+    expect(within(plan).getByText("Run verification")).toBeInTheDocument();
+    expect(within(plan).getByText("pending")).toBeInTheDocument();
   });
 
   it("formats Dlubal knowledge tool results in the Run Inspector", async () => {

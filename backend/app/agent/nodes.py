@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from langchain_core.messages import AnyMessage, SystemMessage
+from langchain_core.messages import SystemMessage, ToolMessage
 from langchain_core.tools import BaseTool
 from langgraph.runtime import Runtime
 
@@ -13,9 +13,54 @@ from app.agent.memory import load_long_term_memory, save_long_term_memory
 from app.agent.modeling import ainvoke_with_retry, bind_tools, build_model, candidate_model_names
 from app.agent.prompts import SYSTEM_PROMPT
 from app.agent.state import AgentState
+from app.agent.todos import TODO_WRITE_TOOL_NAME
 from app.agent.tool_policy import is_rfem_tool
 from app.runtime.config import AppSettings
 from app.runtime.model_factory import select_relevant_tools_for_messages
+
+TODO_REMINDER_THRESHOLD = 3
+
+
+def _int_or_zero(value: Any) -> int:
+    try:
+        return max(0, int(value))
+    except (TypeError, ValueError):
+        return 0
+
+
+def next_todo_round_count(state: AgentState | dict[str, Any]) -> int:
+    current = _int_or_zero(state.get("todo_rounds_since_update", 0))
+    messages = state.get("messages", [])
+    if not messages:
+        return current
+
+    last_message = messages[-1]
+    if not isinstance(last_message, ToolMessage):
+        return current
+    if last_message.name == TODO_WRITE_TOOL_NAME:
+        return 0
+    return current + 1
+
+
+def build_system_messages(
+    state: AgentState | dict[str, Any],
+    *,
+    memory_context: str,
+) -> list[SystemMessage]:
+    messages = [SystemMessage(content=SYSTEM_PROMPT)]
+    if _int_or_zero(state.get("todo_rounds_since_update", 0)) >= TODO_REMINDER_THRESHOLD:
+        messages.append(
+            SystemMessage(
+                content=(
+                    "Reminder: update your todo_write task list before continuing. "
+                    "Keep exactly one item in_progress when work is underway, and mark "
+                    "completed items promptly."
+                )
+            )
+        )
+    if memory_context:
+        messages.append(SystemMessage(content=f"长期记忆:\n{memory_context}"))
+    return messages
 
 
 def build_call_model_node(
@@ -27,8 +72,9 @@ def build_call_model_node(
     async def call_model(
         state: AgentState,
         runtime: Runtime[Any],
-    ) -> dict[str, list[AnyMessage]]:
+    ) -> dict[str, Any]:
         state_messages = state.get("messages", [])
+        todo_rounds_since_update = next_todo_round_count(state)
         candidate_tools = list(all_tools)
         if bool(state.get("rfem_mcp_enabled", False)) and not any(
             is_rfem_tool(tool) for tool in candidate_tools
@@ -51,8 +97,12 @@ def build_call_model_node(
         )
         model_input = [SystemMessage(content=SYSTEM_PROMPT)]
         memory_context = await load_long_term_memory(runtime)
-        if memory_context:
-            model_input.append(SystemMessage(content=f"长期记忆:\n{memory_context}"))
+        state_for_prompt = dict(state)
+        state_for_prompt["todo_rounds_since_update"] = todo_rounds_since_update
+        model_input = build_system_messages(
+            state_for_prompt,
+            memory_context=memory_context,
+        )
         model_input.extend(state_messages)
 
         last_error: Exception | None = None
@@ -65,7 +115,10 @@ def build_call_model_node(
                     messages=state_messages,
                     response=response,
                 )
-                return {"messages": [response]}
+                return {
+                    "messages": [response],
+                    "todo_rounds_since_update": todo_rounds_since_update,
+                }
             except Exception as exc:  # noqa: BLE001 - try configured fallback models.
                 last_error = exc
                 continue

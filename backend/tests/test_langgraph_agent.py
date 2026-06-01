@@ -4,10 +4,12 @@ import asyncio
 import contextlib
 from types import SimpleNamespace
 
-from langchain_core.messages import HumanMessage
+from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 from langchain_core.tools import StructuredTool
 
 from app.agent import graph as agent_graph
+from app.agent import nodes as agent_nodes
+from app.agent.todos import TODO_WRITE_TOOL_NAME
 from app.agent.tool_registry import ToolRegistry
 
 
@@ -115,3 +117,43 @@ def test_build_tool_node_wires_async_tool_hooks():
     node = agent_graph._build_tool_node([tool], tool_hooks=tool_hooks)
 
     assert node._awrap_tool_call is tool_hooks.awrap_tool_call
+
+
+def test_todo_round_count_increments_after_non_todo_tool_message():
+    state = {
+        "messages": [
+            ToolMessage(
+                content="tool result",
+                name="search_dlubal_knowledge",
+                tool_call_id="tool-call-1",
+            )
+        ],
+        "todo_rounds_since_update": 2,
+    }
+
+    assert agent_nodes.next_todo_round_count(state) == 3
+
+
+def test_todo_round_count_stays_reset_after_todo_write_tool_message():
+    state = {
+        "messages": [
+            ToolMessage(
+                content="Updated 1 tasks",
+                name=TODO_WRITE_TOOL_NAME,
+                tool_call_id="todo-call-1",
+            )
+        ],
+        "todo_rounds_since_update": 0,
+    }
+
+    assert agent_nodes.next_todo_round_count(state) == 0
+
+
+def test_todo_reminder_system_message_is_added_after_stale_todos():
+    messages = agent_nodes.build_system_messages(
+        {"todo_rounds_since_update": agent_nodes.TODO_REMINDER_THRESHOLD},
+        memory_context="",
+    )
+
+    assert isinstance(messages[-1], SystemMessage)
+    assert TODO_WRITE_TOOL_NAME in str(messages[-1].content)
