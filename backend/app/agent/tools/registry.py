@@ -7,6 +7,7 @@ from typing import Any, Literal
 from langchain_core.tools import BaseTool
 
 from app.agent.tools.policy import classify_tool_risk, is_rfem_tool
+from app.agent.tools.tasks import TASK_TOOL_NAME, TaskExecutor, build_task_tool
 from app.agent.tools.todos import TODO_WRITE_TOOL_NAME, build_todo_write_tool
 from app.agent.tools.web_search import build_web_search_tools
 from app.knowledge.tools import build_dlubal_knowledge_tool
@@ -136,6 +137,10 @@ def is_todo_write_tool(tool: Any) -> bool:
     return str(getattr(tool, "name", "") or "") == TODO_WRITE_TOOL_NAME
 
 
+def is_task_tool(tool: Any) -> bool:
+    return str(getattr(tool, "name", "") or "") == TASK_TOOL_NAME
+
+
 def is_web_search_tool(tool: Any) -> bool:
     name = str(getattr(tool, "name", "") or "").lower()
     description = str(getattr(tool, "description", "") or "").lower()
@@ -159,6 +164,20 @@ def describe_tool(
 ) -> ToolDescriptor:
     name = str(getattr(tool, "name", "") or "")
     description = str(getattr(tool, "description", "") or "")
+
+    if is_task_tool(tool):
+        return ToolDescriptor(
+            tool=tool,
+            name=name,
+            source=source or "builtin",
+            group=group or "delegation",
+            risk_level=risk_level or "read",
+            read_only=True if read_only is None else read_only,
+            requires_flag=requires_flag,
+            requires_confirmation=False if requires_confirmation is None else requires_confirmation,
+            enabled_by_default=True if enabled_by_default is None else enabled_by_default,
+            description=description,
+        )
 
     if is_todo_write_tool(tool):
         return ToolDescriptor(
@@ -241,6 +260,7 @@ def build_tool_registry(
     web_tools: Sequence[BaseTool] = (),
     dlubal_tools: Sequence[BaseTool] = (),
     builtin_tools: Sequence[BaseTool] = (),
+    settings: AppSettings | None = None,
 ) -> ToolRegistry:
     registry = ToolRegistry()
     registry.register(build_todo_write_tool())
@@ -269,6 +289,14 @@ def build_tool_registry(
         risk_level="read",
         read_only=True,
     )
+    registry.register(
+        build_task_tool(
+            TaskExecutor(
+                settings=settings,
+                tool_descriptors=registry.descriptors,
+            )
+        )
+    )
     return registry
 
 
@@ -282,4 +310,5 @@ async def build_runtime_tool_registry(settings: AppSettings) -> ToolRegistry:
         mcp_tools=mcp_tools,
         web_tools=web_tools,
         dlubal_tools=[dlubal_tool],
+        settings=settings,
     )

@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-01
+Last Updated: 2026-06-02
 Review Due: 2026-06-15
 Scope: cross-cutting
 
@@ -34,6 +34,7 @@ Explicit StateGraph
   ├─ 普通 agent/tool loop：agent -> ToolNode -> agent
   ├─ Dlubal RAG branch：query -> tool -> grade -> rewrite/answer/no_answer
   ├─ Tool Registry：MCP / web / Dlubal tool metadata
+  ├─ Subtask delegation：task 隔离上下文同步子任务
   ├─ Tool selector：state flags + web intent subset
   ├─ RFEM tool policy：read/high risk + interrupt approval
   ├─ SQLite checkpoint：thread graph state
@@ -73,6 +74,7 @@ Explicit StateGraph
 - 显式 LangGraph `StateGraph`，而不是单纯 `create_agent()`。
 - `ToolNode` 执行工具调用。
 - Tool Registry 统一描述 MCP、web search、Dlubal RAG 工具。
+- `task` 同步子任务委派，隔离子任务 messages，只返回摘要结论。
 - Dlubal 知识库管理、Chroma 索引与专用 RAG 分支。
 - RFEM MCP 接入、高风险工具 interrupt 审批。
 - SQLite checkpoint、SQLite Store 长期记忆、SQLite admin store。

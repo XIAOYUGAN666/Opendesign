@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-01
+Last Updated: 2026-06-02
 Review Due: 2026-06-15
 Scope: cross-cutting
 
@@ -18,6 +18,7 @@ Scope: cross-cutting
 - `20260519-006-langgraph-agent-server-v2-streaming.md`（Accepted，当前运行主线）
 - `20260601-007-tool-registry-and-agentic-rag.md`（Accepted，当前工具治理、Dlubal RAG 与 RFEM HITL 主线）
 - `20260601-008-todo-write-planning.md`（Accepted，当前 TodoWrite 规划状态主线）
+- `20260602-009-subtask-delegation.md`（Accepted，当前同步子任务委派工具主线）
 
 新增 ADR 建议：
 

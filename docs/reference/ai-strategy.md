@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-01
+Last Updated: 2026-06-02
 Review Due: 2026-06-15
 Scope: backend
 
@@ -16,7 +16,7 @@ Scope: backend
 - Agent 编排：显式 LangGraph `StateGraph`
 - 模型基础：LangChain chat models，`provider:model` 标识
 - 工具执行：LangGraph `ToolNode`
-- 工具治理：Tool Registry + Tool Hooks + TodoWrite planning + capability flags + intent selection
+- 工具治理：Tool Registry + Tool Hooks + TodoWrite planning + Subtask delegation + capability flags + intent selection
 - 前端协议：`@langchain/react` v1 `useStream`
 - 后端协议：LangGraph Agent Server v2 event streaming
 - 状态持久化：SQLite checkpoint
@@ -48,6 +48,7 @@ Scope: backend
 
 - 以 OpenDesign 工程助手身份回答。
 - 优先给出清晰、可执行、面向工程实践的回答。
+- 复杂资料排查、跨工具调查或可独立完成的子任务可使用 `task` 委派；简单问答不应委派。
 - 只有在用户需要外部实时信息、检索资料或调用系统能力时才使用工具。
 - 不编造工具没有返回的来源。
 - 用户询问当前模型时，按服务端 `DEFAULT_MODEL` 配置回答。
@@ -75,6 +76,7 @@ Scope: backend
 - web tools：来自 `build_web_search_tools()`
 - Dlubal tool：来自 `build_dlubal_knowledge_tool(settings)`
 - builtin planning tool：来自 `build_todo_write_tool()`
+- builtin delegation tool：来自 `build_task_tool(TaskExecutor(...))`
 - Tool hooks：`build_runtime_tool_hook_registry(...)` 根据 descriptor map 注册工具生命周期 hook，当前 `PermissionPolicy.pre_tool_use` 负责 RFEM 高风险工具审批。
 
 ### 5.2 Capability flags
@@ -133,10 +135,25 @@ Dlubal 不是普通模型自选工具路径，而是有专用 graph 分支：
 - 前端 Run Inspector 从 graph state values 展示 Current Plan。
 - 模型节点在连续非 todo 工具轮次后注入轻量 reminder，提醒模型更新计划。
 
+### 5.7 Subtask delegation
+
+`task` 是内置同步委派工具，用于复杂资料排查、跨工具调查或可独立完成的子任务。它不替代 `todo_write`：
+
+- `todo_write` 负责父 thread 的计划状态。
+- `task` 负责把一个子任务放进隔离 messages 上下文中完成。
+- 父 Agent 只接收子任务最终摘要，不接收子任务中间 messages。
+- 子任务最多运行 8 轮，超过后返回可读兜底。
+- 子任务工具集由 Tool Registry metadata 裁剪，只允许当前 state 启用、read-only、无需确认的工具。
+- 子任务显式排除 `task` 与 `todo_write`，防止递归委派和计划状态污染。
+- Web search 仍需 `web_search_enabled` 与子任务描述中的 web/search/latest/source intent。
+- RFEM 高风险修改类工具不进入子任务；需要修改外部模型时由父 Agent 显式调用，并继续走 HITL approval。
+- 运行时会把 `ToolHookRegistry.awrap_tool_call` 注入 `TaskExecutor`，子任务工具调用仍经过同一 ToolNode hook 边界。
+
 ## 6. 失败与降级
 
 - 模型瞬时失败：按 `MODEL_RETRY_*` 重试。
 - 模型 fallback：默认关闭，显式配置后才启用。
+- Subtask 轮数耗尽：返回 `Subtask stopped after ... turns`，父 Agent 基于该工具结果继续。
 - MCP/RFEM 不可用：模型节点捕获 RFEM 强制加载失败，保持聊天可用。
 - Dlubal 索引不可用：工具返回 `no_index`，graph 走 no-answer 响应。
 - Web search API key 缺失：web tool 列表为空，普通回答路径不受影响。
@@ -150,6 +167,7 @@ Dlubal 不是普通模型自选工具路径，而是有专用 graph 分支：
 - 模型选择结果
 - capability flags
 - `agent_todos` 当前计划与 todo reminder 状态
+- `task` 调用描述、最终摘要、轮数上限兜底
 - 工具名称、来源、risk level、结果状态
 - RFEM interrupt 审批结果、edited args、thread id 与 run id
 - Dlubal status、query、citations、error
@@ -163,6 +181,7 @@ Dlubal 不是普通模型自选工具路径，而是有专用 graph 分支：
 - 成功率显著下降
 - 超时率异常上升
 - 工具误调用率明显升高
+- `task` 被滥用于简单问答或频繁耗尽轮数
 - RFEM 高风险工具绕过审批
 - Dlubal 回答缺少引用或编造来源
 - v2 protocol RC 出现阻断级兼容问题

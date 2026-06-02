@@ -27,6 +27,7 @@ from app.agent.state import AgentState
 from app.agent.tools.hooks import ToolHookRegistry
 from app.agent.tools.policy import PermissionPolicy
 from app.agent.tools.registry import ToolRegistry, build_runtime_tool_registry
+from app.agent.tools.tasks import configure_task_tool_hooks
 from app.knowledge.store import KnowledgeAdminStore
 from app.runtime.config import SETTINGS, AppSettings
 
@@ -41,6 +42,7 @@ def build_runtime_tool_hook_registry(
             audit_store_factory=lambda: KnowledgeAdminStore(settings.admin_db_path),
         ).pre_tool_use
     )
+    configure_task_tool_hooks(tool_registry, hooks)
     return hooks
 
 

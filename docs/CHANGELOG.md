@@ -26,6 +26,8 @@
 ## [未发布]
 
 ### 新增
+- 新增内置 `task` subtask delegation tool，使用隔离 messages 上下文同步执行子任务，只允许 enabled read-only tools，并仅向父 Agent 返回摘要结论。
+- 新增 ADR-009，记录 `task` 与 `todo_write` 的边界、子任务工具裁剪、hook 继承和回滚策略。
 - 新增内置 `todo_write` planning tool，使用 LangGraph `Command(update=...)` 维护 thread-scoped `agent_todos`，并在 Run Inspector 展示 Current Plan。
 - Agent 模型节点新增 todo reminder 计数，连续非 todo 工具轮次后提醒模型更新计划。
 - 新增 ADR-008，记录 TodoWrite planning tool 的 state、UI 与回滚策略。

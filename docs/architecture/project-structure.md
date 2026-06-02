@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-01
+Last Updated: 2026-06-02
 Review Due: 2026-06-15
 Scope: cross-cutting
 
@@ -45,6 +45,7 @@ Opendesign/
 │   │   │       ├── registry.py   # 工具 metadata、registry、runtime 装配
 │   │   │       ├── hooks.py      # ToolNode 生命周期 hook registry
 │   │   │       ├── todos.py      # todo_write planning tool 与 state update
+│   │   │       ├── tasks.py      # task subtask delegation tool 与隔离上下文执行器
 │   │   │       ├── capabilities.py # state-aware tool selector 入口
 │   │   │       ├── policy.py     # RFEM 风险分类与 HITL interrupt
 │   │   │       ├── mcp.py        # MultiServerMCPClient 加载

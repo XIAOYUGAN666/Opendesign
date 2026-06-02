@@ -4,12 +4,13 @@ import asyncio
 import contextlib
 from types import SimpleNamespace
 
-from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.tools import StructuredTool
 
 from app.agent import graph as agent_graph
 from app.agent import nodes as agent_nodes
 from app.agent.tools.registry import ToolRegistry
+from app.agent.tools.tasks import TASK_TOOL_NAME, TaskExecutor, build_task_tool
 from app.agent.tools.todos import TODO_WRITE_TOOL_NAME
 
 
@@ -129,6 +130,70 @@ def test_build_tool_node_wires_async_tool_hooks():
     assert node._awrap_tool_call is tool_hooks.awrap_tool_call
 
 
+def test_build_graph_executes_task_tool_and_returns_to_parent_agent(monkeypatch):
+    class ChildModel:
+        async def ainvoke(self, messages):
+            assert any(
+                isinstance(message, HumanMessage) and message.content == "Search local facts"
+                for message in messages
+            )
+            return AIMessage(content="Delegated summary.")
+
+    task_tool = build_task_tool(
+        TaskExecutor(
+            model=ChildModel(),
+            tool_descriptors=[],
+            max_turns=2,
+        )
+    )
+
+    class ParentRunnable:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        async def ainvoke(self, messages):
+            self.calls += 1
+            if self.calls == 1:
+                return AIMessage(
+                    content="",
+                    tool_calls=[
+                        {
+                            "name": TASK_TOOL_NAME,
+                            "args": {"description": "Search local facts"},
+                            "id": "task-call-1",
+                        }
+                    ],
+                )
+            assert any(
+                isinstance(message, ToolMessage)
+                and message.name == TASK_TOOL_NAME
+                and message.content == "Delegated summary."
+                for message in messages
+            )
+            return AIMessage(content="Parent final answer.")
+
+    parent_runnable = ParentRunnable()
+    captured_tool_names: list[list[str]] = []
+
+    def fake_bind_tools(model, tools):
+        captured_tool_names.append([tool.name for tool in tools])
+        return parent_runnable
+
+    monkeypatch.setattr(agent_nodes, "bind_tools", fake_bind_tools)
+    graph = agent_graph._build_graph([task_tool])
+
+    result = asyncio.run(
+        graph.ainvoke(
+            {"messages": [HumanMessage(content="Use task to inspect facts")]},
+            {"configurable": {"thread_id": "task-graph-thread"}},
+        )
+    )
+
+    assert result["messages"][-1].content == "Parent final answer."
+    assert parent_runnable.calls == 2
+    assert captured_tool_names == [[TASK_TOOL_NAME], [TASK_TOOL_NAME]]
+
+
 def test_todo_round_count_increments_after_non_todo_tool_message():
     state = {
         "messages": [
@@ -182,3 +247,15 @@ def test_web_search_enabled_system_message_requires_search_for_current_info():
     assert "联网搜索已开启" in content
     assert "天气" in content
     assert "必须先调用联网搜索工具" in content
+
+
+def test_system_prompt_mentions_task_for_complex_subtasks():
+    messages = agent_nodes.build_system_messages(
+        {"todo_rounds_since_update": 0},
+        memory_context="",
+    )
+
+    content = "\n".join(str(message.content) for message in messages)
+    assert "task" in content
+    assert "子任务" in content
+    assert "只接收结论" in content
