@@ -53,6 +53,16 @@ def build_system_messages(
     memory_context: str,
 ) -> list[SystemMessage]:
     messages = [SystemMessage(content=SYSTEM_PROMPT)]
+    if bool(state.get("web_search_enabled", False)):
+        messages.append(
+            SystemMessage(
+                content=(
+                    "联网搜索已开启。若用户询问当前、今天、实时、天气、新闻、价格、"
+                    "官网资料、来源或引用，必须先调用联网搜索工具获取最新信息，"
+                    "再基于工具返回结果回答；不要在未调用工具时声称无法联网。"
+                )
+            )
+        )
     if _int_or_zero(state.get("todo_rounds_since_update", 0)) >= TODO_REMINDER_THRESHOLD:
         messages.append(
             SystemMessage(

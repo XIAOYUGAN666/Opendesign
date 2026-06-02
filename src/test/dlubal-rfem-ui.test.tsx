@@ -7,16 +7,13 @@ import KnowledgeAdminPage from "../features/admin/pages/KnowledgeAdminPage";
 import McpAdminPage from "../features/admin/pages/McpAdminPage";
 
 type MockToolCall = {
-  id: string;
-  call: {
-    id: string;
-    name: string;
-    args: Record<string, unknown>;
-  };
-  result?: {
-    content?: unknown;
-  };
-  state?: "pending" | "completed" | "error";
+  name: string;
+  callId: string;
+  namespace: string[];
+  input: unknown;
+  output: Promise<unknown>;
+  status: Promise<"running" | "finished" | "error">;
+  error: Promise<string | undefined>;
 };
 
 type MockInterrupt = {
@@ -86,7 +83,10 @@ afterEach(() => {
   streamMocks.stream.toolCalls = [];
   streamMocks.stream.interrupt = undefined;
   streamMocks.stream.interrupts = [];
+  streamMocks.stream.messages = [];
   streamMocks.stream.values = { messages: [] };
+  streamMocks.stream.isLoading = false;
+  streamMocks.stream.error = null;
   submitMock.mockClear();
   respondMock.mockClear();
   streamMocks.threadsSearch.mockClear();
@@ -112,6 +112,25 @@ function deferred<T>() {
     reject = promiseReject;
   });
   return { promise, resolve, reject };
+}
+
+function assembledToolCall(options: {
+  name: string;
+  callId: string;
+  input: unknown;
+  output?: unknown;
+  status?: "running" | "finished" | "error";
+  error?: string;
+}): MockToolCall {
+  return {
+    name: options.name,
+    callId: options.callId,
+    namespace: [],
+    input: options.input,
+    output: Promise.resolve(options.output),
+    status: Promise.resolve(options.status ?? "finished"),
+    error: Promise.resolve(options.error),
+  };
 }
 
 const readyKnowledgeStatus = {
@@ -313,17 +332,126 @@ describe("Dlubal and RFEM UI", () => {
     expect(within(composerTools).getByRole("button", { name: "Dlubal 知识库" })).toBeInTheDocument();
     expect(within(composerTools).getByRole("button", { name: "连接 RFEM" })).toBeInTheDocument();
     expect(screen.queryByText("会话能力")).not.toBeInTheDocument();
-    expect(screen.getByText("Event streaming")).toBeInTheDocument();
   });
 
-  it("renders the redesigned operational chat workbench regions", async () => {
+  it("renders operational run events inside the conversation instead of an inspector sidebar", async () => {
+    streamMocks.stream.isLoading = true;
+
     render(<ChatLayout />);
 
     expect(await screen.findByLabelText("Session controls")).toBeInTheDocument();
     expect(screen.getByLabelText("Conversation workspace")).toBeInTheDocument();
-    expect(screen.getByLabelText("Run inspector")).toBeInTheDocument();
-    expect(screen.getByText("Tool Timeline")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Run inspector")).not.toBeInTheDocument();
+    expect(screen.queryByText("Tool Timeline")).not.toBeInTheDocument();
     expect(screen.getByText("Workbench")).toBeInTheDocument();
+
+    const conversation = screen.getByTestId("conversation-message-list");
+    expect(screen.getByTestId("conversation-canvas")).toBeInTheDocument();
+    expect(screen.getByTestId("composer-shell")).toBeInTheDocument();
+    const runEvents = within(conversation).getByTestId("conversation-run-events");
+    expect(within(runEvents).getByText("运行状态")).toBeInTheDocument();
+    expect(within(runEvents).getByText("流式生成中")).toBeInTheDocument();
+  });
+
+  it("does not keep the empty welcome panel visible while the first run is streaming", async () => {
+    streamMocks.stream.isLoading = true;
+
+    render(<ChatLayout />);
+
+    const conversation = await screen.findByTestId("conversation-message-list");
+    const canvas = screen.getByTestId("conversation-canvas");
+    expect(within(conversation).getByTestId("conversation-run-events")).toBeInTheDocument();
+    expect(within(canvas).queryByRole("heading", { name: "OpenDesign Agent" })).not.toBeInTheDocument();
+  });
+
+  it("renders current @langchain/react assembled tool calls with input and resolved output", async () => {
+    streamMocks.stream.toolCalls = [
+      {
+        name: "get_weather",
+        callId: "tool-call-weather-1",
+        namespace: [],
+        input: { city: "南京" },
+        output: Promise.resolve({ temperature: "28°C", condition: "晴 / 多云" }),
+        status: Promise.resolve("finished"),
+        error: Promise.resolve(undefined),
+      },
+    ];
+
+    render(<ChatLayout />);
+
+    const conversation = await screen.findByTestId("conversation-message-list");
+    expect(within(conversation).getByText("get_weather")).toBeInTheDocument();
+    expect(within(conversation).getByText(/南京/)).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(within(conversation).getByText(/28°C/)).toBeInTheDocument();
+      expect(within(conversation).getByText(/晴 \/ 多云/)).toBeInTheDocument();
+      expect(within(conversation).getByText("完成")).toBeInTheDocument();
+    });
+  });
+
+  it("summarizes Tavily assembled tool calls without showing raw JSON by default", async () => {
+    streamMocks.stream.toolCalls = [
+      assembledToolCall({
+        name: "tavily_search",
+        callId: "tool-call-tavily-1",
+        input: { query: "南京 当前天气 2026" },
+        output: {
+          query: "南京 当前天气 2026",
+          results: [
+            {
+              title: "南京天气预报",
+              url: "https://example.com/nanjing-weather",
+              content: "南京今日多云，气温约 24-29°C。",
+              raw_content: null,
+            },
+          ],
+        },
+      }),
+    ];
+
+    render(<ChatLayout />);
+
+    const conversation = await screen.findByTestId("conversation-message-list");
+    expect(within(conversation).getByText("南京 当前天气 2026")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(within(conversation).getByText("南京天气预报")).toBeInTheDocument();
+      expect(within(conversation).getByText("https://example.com/nanjing-weather")).toBeInTheDocument();
+      expect(within(conversation).getByText(/24-29°C/)).toBeInTheDocument();
+    });
+    expect(within(conversation).queryByText(/raw_content/)).not.toBeInTheDocument();
+    expect(within(conversation).getByText("原始数据")).toBeInTheDocument();
+  });
+
+  it("shows tool content from AI tool_calls and ToolMessage fallback when stream.toolCalls is empty", async () => {
+    streamMocks.stream.messages = [
+      {
+        id: "ai-tool-call-1",
+        type: "ai",
+        content: "",
+        tool_calls: [
+          {
+            id: "tool-call-search-1",
+            name: "web_search",
+            args: { query: "南京天气" },
+          },
+        ],
+      },
+      {
+        id: "tool-result-1",
+        type: "tool",
+        tool_call_id: "tool-call-search-1",
+        content: JSON.stringify({ status: "ready", summary: "南京晴到多云，约 28°C。" }),
+      },
+    ] as never;
+
+    render(<ChatLayout />);
+
+    const conversation = await screen.findByTestId("conversation-message-list");
+    expect(within(conversation).getByText("web_search")).toBeInTheDocument();
+    expect(within(conversation).getByText(/南京天气/)).toBeInTheDocument();
+    expect(within(conversation).getByText(/南京晴到多云/)).toBeInTheDocument();
+    expect(within(conversation).queryByTestId("empty-assistant-message")).not.toBeInTheDocument();
   });
 
   it("shows the current agent plan from graph state values", async () => {
@@ -338,8 +466,8 @@ describe("Dlubal and RFEM UI", () => {
 
     render(<ChatLayout />);
 
-    const inspector = await screen.findByLabelText("Run inspector");
-    const plan = within(inspector).getByTestId("agent-todo-list");
+    const conversation = await screen.findByTestId("conversation-message-list");
+    const plan = within(conversation).getByTestId("agent-todo-list");
     expect(within(plan).getByText("Current Plan")).toBeInTheDocument();
     expect(within(plan).getByText("Read s05 TodoWrite")).toBeInTheDocument();
     expect(within(plan).getByText("completed")).toBeInTheDocument();
@@ -349,93 +477,75 @@ describe("Dlubal and RFEM UI", () => {
     expect(within(plan).getByText("pending")).toBeInTheDocument();
   });
 
-  it("formats Dlubal knowledge tool results in the Run Inspector", async () => {
+  it("formats Dlubal knowledge tool results inside the conversation", async () => {
     streamMocks.stream.toolCalls = [
-      {
-        id: "tool-call-dlubal-1",
-        call: {
-          id: "tool-call-dlubal-1",
-          name: "search_dlubal_knowledge",
-          args: { query: "RFEM 6 荷载组合", k: 5 },
+      assembledToolCall({
+        callId: "tool-call-dlubal-1",
+        name: "search_dlubal_knowledge",
+        input: { query: "RFEM 6 荷载组合", k: 5 },
+        output: {
+          status: "ready",
+          query: "RFEM 6 荷载组合",
+          hits: [{ citation: "RFEM6用户手册.pdf p.12", title: "RFEM6用户手册" }],
+          error: null,
         },
-        result: {
-          content: JSON.stringify({
-            status: "ready",
-            query: "RFEM 6 荷载组合",
-            hits: [{ citation: "RFEM6用户手册.pdf p.12", title: "RFEM6用户手册" }],
-            error: null,
-          }),
-        },
-        state: "completed",
-      },
+      }),
     ];
 
     render(<ChatLayout />);
 
-    const inspector = await screen.findByLabelText("Run inspector");
-    const summary = within(inspector).getByTestId("dlubal-tool-summary");
-    expect(within(inspector).getByText("RFEM 6 荷载组合")).toBeInTheDocument();
+    const conversation = await screen.findByTestId("conversation-message-list");
+    const summary = within(conversation).getByTestId("dlubal-tool-summary");
+    expect(within(conversation).getByText("RFEM 6 荷载组合")).toBeInTheDocument();
     expect(within(summary).getByText("ready")).toBeInTheDocument();
-    expect(within(inspector).getByText("RFEM6用户手册.pdf p.12")).toBeInTheDocument();
+    expect(within(conversation).getByText("RFEM6用户手册.pdf p.12")).toBeInTheDocument();
   });
 
-  it("formats Dlubal knowledge tool errors in the Run Inspector", async () => {
+  it("formats Dlubal knowledge tool errors inside the conversation", async () => {
     streamMocks.stream.toolCalls = [
-      {
-        id: "tool-call-dlubal-error-1",
-        call: {
-          id: "tool-call-dlubal-error-1",
-          name: "search_dlubal_knowledge",
-          args: { query: "RFEM 不存在概念", k: 5 },
+      assembledToolCall({
+        callId: "tool-call-dlubal-error-1",
+        name: "search_dlubal_knowledge",
+        input: { query: "RFEM 不存在概念", k: 5 },
+        output: {
+          status: "no_hits",
+          query: "RFEM 不存在概念",
+          hits: [],
+          error: "Dlubal 知识库没有检索到相关片段。",
         },
-        result: {
-          content: JSON.stringify({
-            status: "no_hits",
-            query: "RFEM 不存在概念",
-            hits: [],
-            error: "Dlubal 知识库没有检索到相关片段。",
-          }),
-        },
-        state: "completed",
-      },
+      }),
     ];
 
     render(<ChatLayout />);
 
-    const inspector = await screen.findByLabelText("Run inspector");
-    expect(within(inspector).getByText("RFEM 不存在概念")).toBeInTheDocument();
-    expect(within(inspector).getByText("no_hits")).toBeInTheDocument();
-    expect(within(inspector).getByText("Dlubal 知识库没有检索到相关片段。")).toBeInTheDocument();
+    const conversation = await screen.findByTestId("conversation-message-list");
+    expect(within(conversation).getByText("RFEM 不存在概念")).toBeInTheDocument();
+    expect(within(conversation).getByText("no_hits")).toBeInTheDocument();
+    expect(within(conversation).getByText("Dlubal 知识库没有检索到相关片段。")).toBeInTheDocument();
   });
 
-  it("formats Dlubal knowledge no-index errors in the Run Inspector", async () => {
+  it("formats Dlubal knowledge no-index errors inside the conversation", async () => {
     streamMocks.stream.toolCalls = [
-      {
-        id: "tool-call-dlubal-no-index-1",
-        call: {
-          id: "tool-call-dlubal-no-index-1",
-          name: "search_dlubal_knowledge",
-          args: { query: "RFEM 6 荷载组合", k: 5 },
+      assembledToolCall({
+        callId: "tool-call-dlubal-no-index-1",
+        name: "search_dlubal_knowledge",
+        input: { query: "RFEM 6 荷载组合", k: 5 },
+        output: {
+          status: "no_index",
+          query: "RFEM 6 荷载组合",
+          hits: [],
+          error: "未找到可用的 Dlubal 知识索引，请先构建 Chroma 向量索引。",
         },
-        result: {
-          content: JSON.stringify({
-            status: "no_index",
-            query: "RFEM 6 荷载组合",
-            hits: [],
-            error: "未找到可用的 Dlubal 知识索引，请先构建 Chroma 向量索引。",
-          }),
-        },
-        state: "completed",
-      },
+      }),
     ];
 
     render(<ChatLayout />);
 
-    const inspector = await screen.findByLabelText("Run inspector");
-    expect(within(inspector).getByText("RFEM 6 荷载组合")).toBeInTheDocument();
-    expect(within(inspector).getByText("no_index")).toBeInTheDocument();
+    const conversation = await screen.findByTestId("conversation-message-list");
+    expect(within(conversation).getByText("RFEM 6 荷载组合")).toBeInTheDocument();
+    expect(within(conversation).getByText("no_index")).toBeInTheDocument();
     expect(
-      within(inspector).getByText("未找到可用的 Dlubal 知识索引，请先构建 Chroma 向量索引。"),
+      within(conversation).getByText("未找到可用的 Dlubal 知识索引，请先构建 Chroma 向量索引。"),
     ).toBeInTheDocument();
   });
 
@@ -460,6 +570,37 @@ describe("Dlubal and RFEM UI", () => {
           web_search_enabled: true,
           dlubal_knowledge_enabled: false,
           rfem_mcp_enabled: false,
+        }),
+        expect.any(Object),
+      );
+    });
+  });
+
+  it("uses the visible draft capabilities when submitting immediately after starting a new thread", async () => {
+    window.localStorage.setItem(
+      "opendesign.thread.capabilities.draft",
+      JSON.stringify({
+        web_search_enabled: true,
+        dlubal_knowledge_enabled: false,
+        rfem_mcp_enabled: false,
+      }),
+    );
+    render(<ChatLayout />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "新聊天" }));
+    const webSearchToggle = screen.getByRole("button", { name: "联网搜索" });
+    expect(webSearchToggle).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.change(screen.getByTestId("conversation-input"), {
+      target: { value: "现在南京是什么天气" },
+    });
+    fireEvent.click(screen.getByTestId("conversation-send"));
+
+    await waitFor(() => {
+      expect(submitMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          messages: [{ type: "human", content: "现在南京是什么天气" }],
+          web_search_enabled: true,
         }),
         expect.any(Object),
       );

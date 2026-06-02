@@ -90,6 +90,20 @@ def test_tool_selection_exposes_search_tool_for_current_or_source_requests():
     assert selected == [tools[0]]
 
 
+def test_tool_selection_exposes_search_tool_for_current_weather_requests():
+    tools = [
+        {"name": "tavily_search", "description": "Search the web for current information"},
+        {"name": "local_calculator", "description": "Do math"},
+    ]
+
+    selected = select_relevant_tools_for_messages(
+        messages=[_FakeMessage("现在南京是什么天气")],
+        tools=tools,
+    )
+
+    assert selected == [tools[0]]
+
+
 def test_model_middleware_starts_with_tool_selection_middleware():
     middleware = build_model_middleware(
         model_policy={"default_model": "deepseek:deepseek-chat"},

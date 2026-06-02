@@ -167,3 +167,18 @@ def test_todo_reminder_system_message_is_added_after_stale_todos():
 
     assert isinstance(messages[-1], SystemMessage)
     assert TODO_WRITE_TOOL_NAME in str(messages[-1].content)
+
+
+def test_web_search_enabled_system_message_requires_search_for_current_info():
+    messages = agent_nodes.build_system_messages(
+        {
+            "web_search_enabled": True,
+            "todo_rounds_since_update": 0,
+        },
+        memory_context="",
+    )
+
+    content = "\n".join(str(message.content) for message in messages)
+    assert "联网搜索已开启" in content
+    assert "天气" in content
+    assert "必须先调用联网搜索工具" in content

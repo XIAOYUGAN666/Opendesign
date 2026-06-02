@@ -1,7 +1,7 @@
 import { FormEvent, KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { BaseMessage } from "@langchain/core/messages";
 import { AIMessage, HumanMessage } from "@langchain/core/messages";
-import { useStream } from "@langchain/react";
+import { useStream, type AssembledToolCall, type ToolCallStatus } from "@langchain/react";
 import {
   Activity,
   BookOpen,
@@ -38,18 +38,27 @@ type AgentState = {
   agent_todos?: unknown[];
 };
 
-type ToolCallView = {
-  id: string;
-  call?: {
-    name?: string;
-    args?: unknown;
-    id?: string;
-  };
-  result?: {
-    content?: unknown;
-    status?: string;
-  };
-  state?: "pending" | "completed" | "error";
+type MessageDerivedToolCall = {
+  source: "message";
+  name: string;
+  callId: string;
+  namespace: string[];
+  input: unknown;
+  output?: unknown;
+  status: ToolCallStatus;
+  error?: string;
+};
+
+type ToolCallView = AssembledToolCall | MessageDerivedToolCall;
+
+type ToolCallSnapshot = {
+  callId: string;
+  name: string;
+  input: unknown;
+  output?: unknown;
+  status: ToolCallStatus;
+  error?: string;
+  namespace?: string[];
 };
 
 type DlubalToolSummary = {
@@ -57,6 +66,12 @@ type DlubalToolSummary = {
   query?: string;
   citations: string[];
   error?: string | null;
+};
+
+type SearchResultSummary = {
+  title?: string;
+  url?: string;
+  content?: string;
 };
 
 type AgentTodo = {
@@ -259,17 +274,25 @@ function formatToolValue(value: unknown): string {
   if (typeof value === "string") {
     return value;
   }
-  return JSON.stringify(value ?? {}, null, 2);
+  try {
+    return JSON.stringify(value ?? {}, null, 2);
+  } catch {
+    return String(value ?? "");
+  }
 }
 
-function parseToolResultContent(content: unknown): unknown {
-  if (typeof content !== "string") {
-    return content;
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function parseMaybeJson(value: unknown): unknown {
+  if (typeof value !== "string") {
+    return value;
   }
   try {
-    return JSON.parse(content);
+    return JSON.parse(value);
   } catch {
-    return null;
+    return value;
   }
 }
 
@@ -277,26 +300,146 @@ function stringValue(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value : undefined;
 }
 
-function parseDlubalToolSummary(toolCall: ToolCallView): DlubalToolSummary | null {
-  if (toolCall.call?.name !== "search_dlubal_knowledge") {
+function normalizeToolOutput(output: unknown): unknown {
+  if (isRecord(output) && "content" in output) {
+    return parseMaybeJson(output.content);
+  }
+  return parseMaybeJson(output);
+}
+
+function withoutVerboseFields(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(withoutVerboseFields);
+  }
+  if (!isRecord(value)) {
+    return value;
+  }
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([key]) => key !== "raw_content")
+      .map(([key, entryValue]) => [key, withoutVerboseFields(entryValue)]),
+  );
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error ?? "工具调用失败");
+}
+
+function isMessageDerivedToolCall(toolCall: ToolCallView): toolCall is MessageDerivedToolCall {
+  return (toolCall as { source?: unknown }).source === "message";
+}
+
+function initialToolCallSnapshot(toolCall: ToolCallView): ToolCallSnapshot {
+  if (isMessageDerivedToolCall(toolCall)) {
+    return {
+      callId: toolCall.callId,
+      name: toolCall.name,
+      input: toolCall.input,
+      output: toolCall.output,
+      status: toolCall.status,
+      error: toolCall.error,
+      namespace: toolCall.namespace,
+    };
+  }
+
+  return {
+    callId: toolCall.callId,
+    name: toolCall.name,
+    input: toolCall.input,
+    status: "running",
+    namespace: toolCall.namespace,
+  };
+}
+
+function useToolCallSnapshot(toolCall: ToolCallView): ToolCallSnapshot {
+  const [snapshot, setSnapshot] = useState(() => initialToolCallSnapshot(toolCall));
+
+  useEffect(() => {
+    let cancelled = false;
+    setSnapshot(initialToolCallSnapshot(toolCall));
+
+    if (isMessageDerivedToolCall(toolCall)) {
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    void toolCall.output
+      .then((output) => {
+        if (!cancelled) {
+          setSnapshot((current) => ({
+            ...current,
+            output: normalizeToolOutput(output),
+          }));
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setSnapshot((current) => ({
+            ...current,
+            status: "error",
+            error: errorMessage(error),
+          }));
+        }
+      });
+
+    void toolCall.status
+      .then((status) => {
+        if (!cancelled) {
+          setSnapshot((current) => ({ ...current, status }));
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setSnapshot((current) => ({
+            ...current,
+            status: "error",
+            error: errorMessage(error),
+          }));
+        }
+      });
+
+    void toolCall.error
+      .then((error) => {
+        if (!cancelled && error) {
+          setSnapshot((current) => ({ ...current, status: "error", error }));
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setSnapshot((current) => ({
+            ...current,
+            status: "error",
+            error: errorMessage(error),
+          }));
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [toolCall]);
+
+  return snapshot;
+}
+
+function parseDlubalToolSummary(toolCall: ToolCallSnapshot): DlubalToolSummary | null {
+  if (toolCall.name !== "search_dlubal_knowledge") {
     return null;
   }
 
-  const args = toolCall.call.args && typeof toolCall.call.args === "object"
-    ? toolCall.call.args as { query?: unknown }
-    : {};
-  const content = parseToolResultContent(toolCall.result?.content);
-  const result = content && typeof content === "object"
-    ? content as { status?: unknown; query?: unknown; hits?: unknown; error?: unknown }
+  const args = isRecord(toolCall.input) ? toolCall.input as { query?: unknown } : {};
+  const result = isRecord(toolCall.output)
+    ? toolCall.output as { status?: unknown; query?: unknown; hits?: unknown; error?: unknown }
     : {};
   const hits = Array.isArray(result.hits) ? result.hits : [];
   const citations = hits
     .map((hit) => {
-      if (!hit || typeof hit !== "object") {
+      if (!isRecord(hit)) {
         return null;
       }
-      const citation = stringValue((hit as { citation?: unknown }).citation);
-      const title = stringValue((hit as { title?: unknown }).title);
+      const citation = stringValue(hit.citation);
+      const title = stringValue(hit.title);
       return citation ?? title ?? null;
     })
     .filter((citation): citation is string => Boolean(citation));
@@ -309,14 +452,221 @@ function parseDlubalToolSummary(toolCall: ToolCallView): DlubalToolSummary | nul
   };
 }
 
-function toolStatusLabel(status: ToolCallView["state"]): string {
-  if (status === "completed") {
-    return "succeeded";
+function truncateText(value: string, maxLength = 180): string {
+  return value.length > maxLength ? `${value.slice(0, maxLength).trim()}...` : value;
+}
+
+function toolQuery(input: unknown, output: unknown): string | undefined {
+  if (isRecord(input)) {
+    for (const key of ["query", "city", "location", "place", "keyword", "url"]) {
+      const value = stringValue(input[key]);
+      if (value) {
+        return value;
+      }
+    }
+  }
+  if (isRecord(output)) {
+    return stringValue(output.query);
+  }
+  return undefined;
+}
+
+function searchAnswer(output: unknown): string | undefined {
+  if (typeof output === "string" && output.trim()) {
+    return truncateText(output.trim());
+  }
+  if (!isRecord(output)) {
+    return undefined;
+  }
+  for (const key of ["answer", "summary", "content", "text", "result"]) {
+    const value = stringValue(output[key]);
+    if (value) {
+      return truncateText(value);
+    }
+  }
+  return undefined;
+}
+
+function searchResults(output: unknown): SearchResultSummary[] {
+  if (!isRecord(output) || !Array.isArray(output.results)) {
+    return [];
+  }
+  return output.results
+    .filter(isRecord)
+    .map((result) => ({
+      title: stringValue(result.title),
+      url: stringValue(result.url),
+      content: stringValue(result.content),
+    }))
+    .filter((result) => result.title || result.url || result.content);
+}
+
+function isWebSearchTool(name: string): boolean {
+  return /tavily|web.*search|search/i.test(name);
+}
+
+function ToolCallSummary({ snapshot }: { snapshot: ToolCallSnapshot }) {
+  const query = toolQuery(snapshot.input, snapshot.output);
+  const results = searchResults(snapshot.output);
+  const answer = searchAnswer(snapshot.error ?? snapshot.output);
+
+  if (isWebSearchTool(snapshot.name)) {
+    return (
+      <div className="tool-call-summary-card">
+        {query ? (
+          <div className="tool-call-summary-row">
+            <span>查询</span>
+            <strong>{query}</strong>
+          </div>
+        ) : null}
+        {snapshot.status === "running" && !snapshot.output ? (
+          <div className="tool-call-pending">正在检索网页结果</div>
+        ) : null}
+        {results.length > 0 ? (
+          <ol className="tool-search-results">
+            {results.slice(0, 4).map((result, index) => (
+              <li key={`${result.url ?? result.title ?? "result"}-${index}`}>
+                <div>
+                  {result.title ? <strong>{result.title}</strong> : null}
+                  {result.url ? <span>{result.url}</span> : null}
+                </div>
+                {result.content ? <p>{truncateText(result.content)}</p> : null}
+              </li>
+            ))}
+          </ol>
+        ) : null}
+        {results.length === 0 && answer ? (
+          <p className="tool-call-summary-answer">{answer}</p>
+        ) : null}
+        {snapshot.status === "finished" && results.length === 0 && snapshot.output && !answer ? (
+          <p className="tool-call-summary-empty">工具已返回结果，但没有可摘要的网页条目。</p>
+        ) : null}
+      </div>
+    );
+  }
+
+  return (
+    <div className="tool-call-summary-card">
+      {query ? (
+        <div className="tool-call-summary-row">
+          <span>输入</span>
+          <strong>{query}</strong>
+        </div>
+      ) : null}
+      {snapshot.status === "running" && !snapshot.output ? (
+        <div className="tool-call-pending">等待工具输出</div>
+      ) : null}
+      {snapshot.output !== undefined || snapshot.error ? (
+        <pre>{formatToolValue(withoutVerboseFields(snapshot.error ?? snapshot.output))}</pre>
+      ) : null}
+    </div>
+  );
+}
+
+function toolStatusLabel(status: ToolCallStatus): string {
+  if (status === "finished") {
+    return "完成";
   }
   if (status === "error") {
-    return "failed";
+    return "失败";
   }
-  return "running";
+  return "运行中";
+}
+
+function toolStatusClass(status: ToolCallStatus): string {
+  if (status === "finished") {
+    return "completed";
+  }
+  return status;
+}
+
+function messageRenderKey(message: BaseMessage, index: number): string {
+  return message.id ?? `${(message as { type?: string }).type ?? "message"}-${index}`;
+}
+
+function toolCallKeys(toolCall: ToolCallView): string[] {
+  return [toolCall.callId].filter((id): id is string => Boolean(id));
+}
+
+type RawMessageToolCall = {
+  id?: unknown;
+  callId?: unknown;
+  name?: unknown;
+  args?: unknown;
+  function?: unknown;
+};
+
+function rawMessageToolCalls(message: BaseMessage): RawMessageToolCall[] {
+  const raw = message as unknown;
+  if (!isRecord(raw)) {
+    return [];
+  }
+  const additionalKwargs = isRecord(raw.additional_kwargs) ? raw.additional_kwargs : {};
+  const candidates = [raw.tool_calls, raw.toolCalls, additionalKwargs.tool_calls];
+  return candidates
+    .filter((value): value is unknown[] => Array.isArray(value))
+    .flatMap((items) => items.filter(isRecord) as RawMessageToolCall[]);
+}
+
+function rawToolCallId(toolCall: RawMessageToolCall): string | undefined {
+  return stringValue(toolCall.id) ?? stringValue(toolCall.callId);
+}
+
+function rawToolCallName(toolCall: RawMessageToolCall): string {
+  if (stringValue(toolCall.name)) {
+    return stringValue(toolCall.name) as string;
+  }
+  const functionCall = isRecord(toolCall.function) ? toolCall.function : {};
+  return stringValue(functionCall.name) ?? "tool";
+}
+
+function rawToolCallInput(toolCall: RawMessageToolCall): unknown {
+  const functionCall = isRecord(toolCall.function) ? toolCall.function : {};
+  return parseMaybeJson(toolCall.args ?? functionCall.arguments ?? {});
+}
+
+function getMessageToolCallIds(message: BaseMessage): string[] {
+  return rawMessageToolCalls(message)
+    .map(rawToolCallId)
+    .filter((id): id is string => Boolean(id));
+}
+
+function getToolMessageCallId(message: BaseMessage): string | undefined {
+  const raw = message as unknown;
+  if (!isRecord(raw)) {
+    return undefined;
+  }
+  const additionalKwargs = isRecord(raw.additional_kwargs) ? raw.additional_kwargs : {};
+  return (
+    stringValue(raw.tool_call_id) ??
+    stringValue(raw.toolCallId) ??
+    stringValue(additionalKwargs.tool_call_id)
+  );
+}
+
+function buildMessageDerivedToolCalls(
+  message: BaseMessage,
+  toolResultsById: Map<string, unknown>,
+): MessageDerivedToolCall[] {
+  return rawMessageToolCalls(message)
+    .map((rawToolCall) => {
+      const callId = rawToolCallId(rawToolCall);
+      if (!callId) {
+        return null;
+      }
+      const hasOutput = toolResultsById.has(callId);
+      const toolCall: MessageDerivedToolCall = {
+        source: "message" as const,
+        name: rawToolCallName(rawToolCall),
+        callId,
+        namespace: [],
+        input: rawToolCallInput(rawToolCall),
+        output: hasOutput ? normalizeToolOutput(toolResultsById.get(callId)) : undefined,
+        status: hasOutput ? "finished" as const : "running" as const,
+      };
+      return toolCall;
+    })
+    .filter((toolCall): toolCall is MessageDerivedToolCall => Boolean(toolCall));
 }
 
 function normalizeAgentTodos(value: unknown): AgentTodo[] {
@@ -349,19 +699,25 @@ function todoStatusLabel(status: AgentTodo["status"]): string {
 }
 
 function ToolCallItem({ toolCall }: { toolCall: ToolCallView }) {
-  const status = toolCall.state ?? "pending";
-  const label = toolStatusLabel(status);
-  const dlubalSummary = parseDlubalToolSummary(toolCall);
+  const snapshot = useToolCallSnapshot(toolCall);
+  const statusClass = toolStatusClass(snapshot.status);
+  const label = toolStatusLabel(snapshot.status);
+  const dlubalSummary = parseDlubalToolSummary(snapshot);
+  const hasOutput = snapshot.output !== undefined || Boolean(snapshot.error);
 
   return (
-    <li className={`run-timeline-item is-tool-${status}`} data-testid="run-timeline-item">
+    <li className={`run-timeline-item is-tool-${statusClass}`} data-testid="run-timeline-item">
       <span className="run-timeline-dot" aria-hidden="true" />
       <div className="run-timeline-title">
-        <span>调用工具: {toolCall.call?.name ?? "tool"}</span>
-        <span className={`status-badge is-${status}`}>{label}</span>
+        <span>调用工具</span>
+        <strong>{snapshot.name}</strong>
+        <span className={`status-badge is-${statusClass}`}>{label}</span>
       </div>
       <div className="run-timeline-meta">
-        <span>{toolCall.call?.id ?? toolCall.id}</span>
+        <span>{snapshot.callId}</span>
+        {snapshot.namespace && snapshot.namespace.length > 0 ? (
+          <span>{snapshot.namespace.join(" / ")}</span>
+        ) : null}
       </div>
       {dlubalSummary ? (
         <div className="dlubal-tool-summary" data-testid="dlubal-tool-summary">
@@ -395,16 +751,241 @@ function ToolCallItem({ toolCall }: { toolCall: ToolCallView }) {
           ) : null}
         </div>
       ) : null}
-      <details open={status !== "completed"}>
-        <summary>参数</summary>
-        <pre>{formatToolValue(toolCall.call?.args)}</pre>
-      </details>
-      {toolCall.result ? (
-        <details>
-          <summary>结果</summary>
-          <pre>{formatToolValue(toolCall.result.content)}</pre>
-        </details>
+      {dlubalSummary ? null : <ToolCallSummary snapshot={snapshot} />}
+      {hasOutput || snapshot.input !== undefined ? (
+        <ToolCallRawData hasOutput={hasOutput} snapshot={snapshot} />
       ) : null}
+    </li>
+  );
+}
+
+function ToolCallList({ toolCalls, title = "工具调用" }: { toolCalls: ToolCallView[]; title?: string }) {
+  if (toolCalls.length === 0) {
+    return null;
+  }
+
+  return (
+    <section className="run-timeline inline-tool-stack" data-testid="run-timeline">
+      <header className="run-timeline-header">
+        <div>
+          <span>{title}</span>
+          <strong>{toolCalls.length} calls</strong>
+        </div>
+      </header>
+      <ol>
+        {toolCalls.map((toolCall) => (
+          <ToolCallItem key={toolCall.callId} toolCall={toolCall} />
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function ToolCallRawData({
+  hasOutput,
+  snapshot,
+}: {
+  hasOutput: boolean;
+  snapshot: ToolCallSnapshot;
+}) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <details
+      className="tool-call-raw"
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary>原始数据</summary>
+      {open ? (
+        <div className="tool-call-io-grid">
+          <section className="tool-call-io-panel">
+            <header>
+              <span>输入</span>
+            </header>
+            <pre>{formatToolValue(withoutVerboseFields(snapshot.input))}</pre>
+          </section>
+          <section
+            className={`tool-call-io-panel ${!hasOutput && snapshot.status === "running" ? "is-streaming" : ""}`}
+          >
+            <header>
+              <span>{snapshot.status === "error" ? "错误" : "输出"}</span>
+            </header>
+            {hasOutput ? (
+              <pre>{formatToolValue(withoutVerboseFields(snapshot.error ?? snapshot.output))}</pre>
+            ) : snapshot.status === "running" ? (
+              <div className="tool-call-pending">等待工具输出</div>
+            ) : (
+              <pre>{formatToolValue("工具已完成，未返回可展示结果。")}</pre>
+            )}
+          </section>
+        </div>
+      ) : null}
+    </details>
+  );
+}
+
+type RunEventsProps = {
+  activeInterrupt: InterruptView | undefined;
+  activeRunId: string | null;
+  agentTodos: AgentTodo[];
+  approvalAllows: (decision: "approve" | "edit" | "reject") => boolean;
+  approvalDraftArgs: string;
+  approvalDraftError: string;
+  isLoading: boolean;
+  isRunCancelling: boolean;
+  latestRunLabel: string;
+  onApprovalDraftChange: (value: string) => void;
+  onRespondToApproval: (type: "approve" | "edit" | "reject") => void;
+  onStopRun: () => void;
+  streamError: unknown;
+  submitError: string;
+  toolCalls: ToolCallView[];
+};
+
+function InlineRunEvents({
+  activeInterrupt,
+  activeRunId,
+  agentTodos,
+  approvalAllows,
+  approvalDraftArgs,
+  approvalDraftError,
+  isLoading,
+  isRunCancelling,
+  latestRunLabel,
+  onApprovalDraftChange,
+  onRespondToApproval,
+  onStopRun,
+  streamError,
+  submitError,
+  toolCalls,
+}: RunEventsProps) {
+  const shouldRender =
+    isLoading ||
+    isRunCancelling ||
+    Boolean(activeRunId) ||
+    Boolean(streamError) ||
+    Boolean(submitError) ||
+    toolCalls.length > 0 ||
+    agentTodos.length > 0 ||
+    Boolean(activeInterrupt);
+
+  if (!shouldRender) {
+    return null;
+  }
+
+  return (
+    <li
+      className="assistant-message-row is-assistant is-run-events"
+      data-testid="conversation-run-events"
+    >
+      <div className="assistant-message-avatar" aria-hidden="true">
+        <Activity size={15} />
+      </div>
+      <article className="assistant-message run-events-message">
+        <header className="assistant-message-header run-events-header">
+          <span>运行状态</span>
+          <div className="run-events-status">
+            <span className={`status-badge ${isLoading ? "is-running" : "is-ready"}`}>
+              {isLoading ? <Loader2 size={13} className="assistant-spin" /> : <CheckCircle2 size={13} />}
+              {latestRunLabel}
+            </span>
+            <span className="status-badge is-muted">{toolCalls.length} tools</span>
+            <button
+              type="button"
+              className="assistant-stop-button"
+              onClick={onStopRun}
+              disabled={!isLoading || !activeRunId || isRunCancelling}
+              aria-label={isRunCancelling ? "正在停止" : "停止生成"}
+              title={isRunCancelling ? "正在停止" : "停止生成"}
+            >
+              {isRunCancelling ? <Loader2 size={13} className="assistant-spin" /> : <Square size={13} />}
+            </button>
+          </div>
+        </header>
+
+        <div className="run-events-stack">
+          {streamError ? (
+            <div className="chat-runtime-error" role="alert">{String(streamError)}</div>
+          ) : null}
+          {submitError ? <div className="chat-runtime-error" role="alert">{submitError}</div> : null}
+
+          {agentTodos.length > 0 ? (
+            <section className="agent-todo-list" data-testid="agent-todo-list">
+              <header className="agent-todo-header">
+                <div>
+                  <span>Planning</span>
+                  <strong>Current Plan</strong>
+                </div>
+                <span className="status-badge is-muted">{agentTodos.length} tasks</span>
+              </header>
+              <ol>
+                {agentTodos.map((todo, index) => (
+                  <li key={`${todo.status}-${todo.content}-${index}`} className={`is-${todo.status}`}>
+                    <span className="agent-todo-marker" aria-hidden="true" />
+                    <span className="agent-todo-content">{todo.content}</span>
+                    <span className={`status-badge is-${todo.status.replace("_", "-")}`}>
+                      {todoStatusLabel(todo.status)}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          ) : null}
+
+          {activeInterrupt ? (
+            <section className="approval-card" data-testid="rfem-approval-card">
+              <div className="approval-card-icon">
+                <ShieldAlert size={16} />
+              </div>
+              <div className="approval-card-body">
+                <h3>RFEM 高风险确认</h3>
+                <p>{activeInterrupt.value?.message ?? "工具调用需要确认后继续。"}</p>
+                <div className="approval-card-meta">
+                  {activeInterrupt.value?.tool_name ?? "rfem_tool"} ·{" "}
+                  {activeInterrupt.value?.risk_level ?? "high"}
+                </div>
+                <details>
+                  <summary>参数</summary>
+                  <pre>{formatToolValue(activeInterrupt.value?.args)}</pre>
+                </details>
+                {approvalAllows("edit") ? (
+                  <label className="approval-edit-field">
+                    <span>编辑参数</span>
+                    <textarea
+                      value={approvalDraftArgs}
+                      rows={5}
+                      spellCheck={false}
+                      onChange={(event) => onApprovalDraftChange(event.target.value)}
+                    />
+                  </label>
+                ) : null}
+                {approvalDraftError ? (
+                  <div className="approval-error" role="alert">{approvalDraftError}</div>
+                ) : null}
+                <div className="approval-actions">
+                  {approvalAllows("approve") ? (
+                    <button type="button" className="approval-approve" onClick={() => onRespondToApproval("approve")}>
+                      批准
+                    </button>
+                  ) : null}
+                  {approvalAllows("edit") ? (
+                    <button type="button" className="approval-edit" onClick={() => onRespondToApproval("edit")}>
+                      编辑后批准
+                    </button>
+                  ) : null}
+                  {approvalAllows("reject") ? (
+                    <button type="button" className="approval-reject" onClick={() => onRespondToApproval("reject")}>
+                      拒绝
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            </section>
+          ) : null}
+
+          <ToolCallList toolCalls={toolCalls} />
+        </div>
+      </article>
     </li>
   );
 }
@@ -418,6 +999,7 @@ export function ChatLayout() {
   const [isThreadListLoading, setIsThreadListLoading] = useState(false);
   const [threadListError, setThreadListError] = useState("");
   const [draft, setDraft] = useState("");
+  const [optimisticUserMessage, setOptimisticUserMessage] = useState("");
   const [submitError, setSubmitError] = useState("");
   const [knowledgeStatus, setKnowledgeStatus] = useState<KnowledgeStatus | null>(null);
   const [isKnowledgeStatusLoading, setIsKnowledgeStatusLoading] = useState(false);
@@ -452,7 +1034,7 @@ export function ChatLayout() {
   });
 
   const messages = stream.messages as BaseMessage[];
-  const toolCalls = ((stream as unknown as { toolCalls?: ToolCallView[] }).toolCalls ?? []);
+  const toolCalls = stream.toolCalls;
   const interrupts = ((stream as unknown as { interrupts?: InterruptView[] }).interrupts ?? []);
   const activeInterrupt = ((stream as unknown as { interrupt?: InterruptView }).interrupt ?? interrupts[0]);
   const streamValues = (
@@ -461,6 +1043,22 @@ export function ChatLayout() {
   const agentTodos = normalizeAgentTodos(streamValues.agent_todos);
   const activeThreadId = stream.threadId ?? threadId;
   const activeThreadIdRef = useRef<string | null>(activeThreadId);
+  const visibleMessages = useMemo(() => {
+    const optimisticText = optimisticUserMessage.trim();
+    if (
+      !optimisticText ||
+      messages.some((message) => isHumanMessage(message) && messageText(message).trim() === optimisticText)
+    ) {
+      return messages;
+    }
+    return [
+      ...messages,
+      new HumanMessage({
+        content: optimisticText,
+        id: "optimistic-user-message",
+      }),
+    ];
+  }, [messages, optimisticUserMessage]);
 
   const refreshThreads = useCallback(async (): Promise<void> => {
     setIsThreadListLoading(true);
@@ -493,13 +1091,77 @@ export function ChatLayout() {
     return "空闲";
   }, [isRunCancelling, stream.error, stream.isLoading]);
 
+  const hasRunActivity =
+    stream.isLoading ||
+    isRunCancelling ||
+    Boolean(activeRunId) ||
+    Boolean(stream.error) ||
+    Boolean(submitError) ||
+    toolCalls.length > 0 ||
+    agentTodos.length > 0 ||
+    Boolean(activeInterrupt);
+
+  const toolCallGroups = useMemo(() => {
+    const assignedToolCallIds = new Set<string>();
+    const byMessageKey = new Map<string, ToolCallView[]>();
+    const toolResultsById = new Map<string, unknown>();
+
+    messages.forEach((message) => {
+      const callId = getToolMessageCallId(message);
+      if (callId) {
+        toolResultsById.set(callId, message.content);
+      }
+    });
+
+    messages.forEach((message, index) => {
+      const messageToolCallIds = new Set(getMessageToolCallIds(message));
+      if (messageToolCallIds.size === 0) {
+        return;
+      }
+
+      const matchingToolCalls = toolCalls.filter((toolCall) =>
+        toolCallKeys(toolCall).some((id) => messageToolCallIds.has(id)),
+      );
+      const officialCallIds = new Set(matchingToolCalls.map((toolCall) => toolCall.callId));
+      const derivedToolCalls = buildMessageDerivedToolCalls(message, toolResultsById)
+        .filter((toolCall) => !officialCallIds.has(toolCall.callId));
+      const messageToolCalls = [...matchingToolCalls, ...derivedToolCalls];
+
+      if (messageToolCalls.length === 0) {
+        return;
+      }
+
+      byMessageKey.set(messageRenderKey(message, index), messageToolCalls);
+      messageToolCalls.forEach((toolCall) => {
+        toolCallKeys(toolCall).forEach((id) => assignedToolCallIds.add(id));
+      });
+    });
+
+    return {
+      byMessageKey,
+      unassigned: toolCalls.filter(
+        (toolCall) => !toolCallKeys(toolCall).some((id) => assignedToolCallIds.has(id)),
+      ),
+    };
+  }, [messages, toolCalls]);
+
   useEffect(() => {
     const element = scrollRef.current;
     if (!element) {
       return;
     }
     element.scrollTo({ top: element.scrollHeight, behavior: "smooth" });
-  }, [messages, stream.isLoading]);
+  }, [visibleMessages, stream.isLoading, hasRunActivity]);
+
+  useEffect(() => {
+    const optimisticText = optimisticUserMessage.trim();
+    if (
+      optimisticText &&
+      messages.some((message) => isHumanMessage(message) && messageText(message).trim() === optimisticText)
+    ) {
+      setOptimisticUserMessage("");
+    }
+  }, [messages, optimisticUserMessage]);
 
   useEffect(() => {
     capabilitiesRef.current = capabilities;
@@ -666,6 +1328,7 @@ export function ChatLayout() {
     }
 
     setDraft("");
+    setOptimisticUserMessage(content);
     setSubmitError("");
     setActiveRunId(null);
     try {
@@ -680,6 +1343,7 @@ export function ChatLayout() {
         },
       );
     } catch (error) {
+      setOptimisticUserMessage("");
       const message = error instanceof Error ? error.message : "提交失败";
       setSubmitError(message);
     }
@@ -700,9 +1364,12 @@ export function ChatLayout() {
 
   function startNewThread(): void {
     window.localStorage.removeItem(THREAD_STORAGE_KEY);
+    const nextCapabilities = loadCapabilities(null);
+    capabilitiesRef.current = nextCapabilities;
     setThreadId(null);
-    setCapabilities(loadCapabilities(null));
+    setCapabilities(nextCapabilities);
     setDraft("");
+    setOptimisticUserMessage("");
     setSubmitError("");
   }
 
@@ -735,9 +1402,12 @@ export function ChatLayout() {
       void stream.stop();
     }
     window.localStorage.setItem(THREAD_STORAGE_KEY, nextThreadId);
+    const nextCapabilities = loadCapabilities(nextThreadId);
+    capabilitiesRef.current = nextCapabilities;
     setThreadId(nextThreadId);
-    setCapabilities(loadCapabilities(nextThreadId));
+    setCapabilities(nextCapabilities);
     setDraft("");
+    setOptimisticUserMessage("");
     setSubmitError("");
   }
 
@@ -867,184 +1537,73 @@ export function ChatLayout() {
         <div className="assistant-thread-body">
           <section className="assistant-thread-main">
             <div className="assistant-thread-scroll" ref={scrollRef}>
-              {messages.length === 0 ? (
-                <div className="assistant-empty-state">
-                  <div className="assistant-empty-mark">OD</div>
-                  <h2>OpenDesign Agent</h2>
-                  <p>工程分析、设计推演和技术问答。</p>
-                </div>
-              ) : null}
+              <div className="conversation-canvas" data-testid="conversation-canvas">
+                {visibleMessages.length === 0 && !hasRunActivity ? (
+                  <div className="assistant-empty-state">
+                    <div className="assistant-empty-mark">OD</div>
+                    <h2>OpenDesign Agent</h2>
+                    <p>工程分析、设计推演和技术问答。</p>
+                  </div>
+                ) : null}
 
-              <ul className="assistant-message-list" data-testid="conversation-message-list">
-                {messages.map((message, index) => {
-                  const isUser = isHumanMessage(message);
-                  const isAssistant = isAiMessage(message);
-                  if (!isUser && !isAssistant) {
-                    return null;
-                  }
-                  return (
-                    <li
-                      key={message.id ?? `${(message as { type?: string }).type ?? "message"}-${index}`}
-                      className={`assistant-message-row ${isUser ? "is-user" : "is-assistant"}`}
-                      data-testid="conversation-message-item"
-                    >
-                      <div className="assistant-message-avatar">{isUser ? "你" : "AI"}</div>
-                      <article className="assistant-message">
-                        <header className="assistant-message-header">
-                          <span>{isUser ? "你" : "OpenDesign"}</span>
-                        </header>
-                        <div className="assistant-message-content">
-                          <MarkdownMessage content={messageText(message)} />
-                        </div>
-                      </article>
-                    </li>
-                  );
-                })}
-              </ul>
+                <ul className="assistant-message-list" data-testid="conversation-message-list">
+                  {visibleMessages.map((message, index) => {
+                    const isUser = isHumanMessage(message);
+                    const isAssistant = isAiMessage(message);
+                    if (!isUser && !isAssistant) {
+                      return null;
+                    }
+                    const messageKey = messageRenderKey(message, index);
+                    const messageToolCalls = toolCallGroups.byMessageKey.get(messageKey) ?? [];
+                    const content = messageText(message);
+                    if (isAssistant && !content.trim() && messageToolCalls.length === 0) {
+                      return null;
+                    }
+                    return (
+                      <li
+                        key={messageKey}
+                        className={`assistant-message-row ${isUser ? "is-user" : "is-assistant"}`}
+                        data-testid="conversation-message-item"
+                      >
+                        <div className="assistant-message-avatar">{isUser ? "你" : "AI"}</div>
+                        <article className="assistant-message">
+                          <header className="assistant-message-header">
+                            <span>{isUser ? "你" : "OpenDesign"}</span>
+                          </header>
+                          {content.trim() ? (
+                            <div className="assistant-message-content">
+                              <MarkdownMessage content={content} />
+                            </div>
+                          ) : null}
+                          {isAssistant ? <ToolCallList toolCalls={messageToolCalls} /> : null}
+                        </article>
+                      </li>
+                    );
+                  })}
+                <InlineRunEvents
+                  activeInterrupt={activeInterrupt}
+                  activeRunId={activeRunId}
+                  agentTodos={agentTodos}
+                    approvalAllows={approvalAllows}
+                    approvalDraftArgs={approvalDraftArgs}
+                    approvalDraftError={approvalDraftError}
+                    isLoading={stream.isLoading}
+                    isRunCancelling={isRunCancelling}
+                    latestRunLabel={latestRunLabel}
+                    onApprovalDraftChange={setApprovalDraftArgs}
+                    onRespondToApproval={(type) => void respondToApproval(type)}
+                    onStopRun={() => void stopRun()}
+                    streamError={stream.error}
+                    submitError={submitError}
+                    toolCalls={toolCallGroups.unassigned}
+                  />
+                </ul>
+              </div>
             </div>
           </section>
-
-          <aside className="assistant-inspector" aria-label="Run inspector">
-            <div className="assistant-inspector-header">
-              <div>
-                <span>Run Inspector</span>
-                <h2>运行状态</h2>
-                <p>{latestRunLabel}</p>
-              </div>
-              <div className={`assistant-ws-pill ${stream.isLoading ? "is-connected" : ""}`}>
-                {stream.isLoading ? <Loader2 size={13} className="assistant-spin" /> : <CheckCircle2 size={13} />}
-                <span>{stream.isLoading ? "streaming" : "ready"}</span>
-              </div>
-            </div>
-            <div className="event-streaming-note">
-              <span>Event streaming</span>
-              <strong>{interrupts.length > 0 ? "等待确认" : "typed projections"}</strong>
-            </div>
-
-            <section className="assistant-run-card" data-testid="assistant-run-card">
-              <div className="assistant-run-card-icon">
-                {stream.isLoading ? <Loader2 size={16} className="assistant-spin" /> : <Activity size={15} />}
-              </div>
-              <div>
-                <div className="assistant-run-card-title">
-                  {latestRunLabel}
-                  <span className="status-badge is-muted">{toolCalls.length} tools</span>
-                </div>
-                <div className="assistant-run-card-meta">{activeThreadId ?? "waiting for thread"}</div>
-                {activeRunId ? <div className="assistant-run-card-meta">run {shortThreadId(activeRunId)}</div> : null}
-              </div>
-              <button
-                type="button"
-                className="assistant-stop-button"
-                onClick={() => void stopRun()}
-                disabled={!stream.isLoading || !activeRunId || isRunCancelling}
-                aria-label={isRunCancelling ? "正在停止" : "停止生成"}
-                title={isRunCancelling ? "正在停止" : "停止生成"}
-              >
-                {isRunCancelling ? <Loader2 size={13} className="assistant-spin" /> : <Square size={13} />}
-              </button>
-            </section>
-
-            {stream.error ? (
-              <div className="chat-runtime-error" role="alert">{String(stream.error)}</div>
-            ) : null}
-            {submitError ? <div className="chat-runtime-error" role="alert">{submitError}</div> : null}
-
-            {agentTodos.length > 0 ? (
-              <section className="agent-todo-list" data-testid="agent-todo-list">
-                <header className="agent-todo-header">
-                  <div>
-                    <span>Planning</span>
-                    <strong>Current Plan</strong>
-                  </div>
-                  <span className="status-badge is-muted">{agentTodos.length} tasks</span>
-                </header>
-                <ol>
-                  {agentTodos.map((todo, index) => (
-                    <li key={`${todo.status}-${todo.content}-${index}`} className={`is-${todo.status}`}>
-                      <span className="agent-todo-marker" aria-hidden="true" />
-                      <span className="agent-todo-content">{todo.content}</span>
-                      <span className={`status-badge is-${todo.status.replace("_", "-")}`}>
-                        {todoStatusLabel(todo.status)}
-                      </span>
-                    </li>
-                  ))}
-                </ol>
-              </section>
-            ) : null}
-
-            {activeInterrupt ? (
-              <section className="approval-card" data-testid="rfem-approval-card">
-                <div className="approval-card-icon">
-                  <ShieldAlert size={16} />
-                </div>
-                <div className="approval-card-body">
-                  <h3>RFEM 高风险确认</h3>
-                  <p>{activeInterrupt.value?.message ?? "工具调用需要确认后继续。"}</p>
-                  <div className="approval-card-meta">
-                    {activeInterrupt.value?.tool_name ?? "rfem_tool"} ·{" "}
-                    {activeInterrupt.value?.risk_level ?? "high"}
-                  </div>
-                  <details>
-                    <summary>参数</summary>
-                    <pre>{formatToolValue(activeInterrupt.value?.args)}</pre>
-                  </details>
-                  {approvalAllows("edit") ? (
-                    <label className="approval-edit-field">
-                      <span>编辑参数</span>
-                      <textarea
-                        value={approvalDraftArgs}
-                        rows={5}
-                        spellCheck={false}
-                        onChange={(event) => setApprovalDraftArgs(event.target.value)}
-                      />
-                    </label>
-                  ) : null}
-                  {approvalDraftError ? (
-                    <div className="approval-error" role="alert">{approvalDraftError}</div>
-                  ) : null}
-                  <div className="approval-actions">
-                    {approvalAllows("approve") ? (
-                      <button type="button" className="approval-approve" onClick={() => void respondToApproval("approve")}>
-                        批准
-                      </button>
-                    ) : null}
-                    {approvalAllows("edit") ? (
-                      <button type="button" className="approval-edit" onClick={() => void respondToApproval("edit")}>
-                        编辑后批准
-                      </button>
-                    ) : null}
-                    {approvalAllows("reject") ? (
-                      <button type="button" className="approval-reject" onClick={() => void respondToApproval("reject")}>
-                        拒绝
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
-              </section>
-            ) : null}
-
-            <section className="run-timeline" data-testid="run-timeline">
-              <header className="run-timeline-header">
-                <div>
-                  <span>Tool Timeline</span>
-                  <strong>{toolCalls.length} calls</strong>
-                </div>
-              </header>
-              {toolCalls.length > 0 ? (
-                <ol>
-                  {toolCalls.map((toolCall) => (
-                    <ToolCallItem key={toolCall.id} toolCall={toolCall} />
-                  ))}
-                </ol>
-              ) : (
-                <div className="assistant-inspector-empty">暂无工具调用</div>
-              )}
-            </section>
-          </aside>
         </div>
 
-        <form className="assistant-composer" onSubmit={onSubmit}>
+        <form className="assistant-composer" data-testid="composer-shell" onSubmit={onSubmit}>
           <div className="assistant-composer-box">
             <textarea
               data-testid="conversation-input"
