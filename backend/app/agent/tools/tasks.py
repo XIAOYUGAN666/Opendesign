@@ -9,6 +9,7 @@ from langgraph.prebuilt import InjectedState, ToolNode
 
 from app.agent.messages import message_text
 from app.agent.runtime.modeling import ainvoke_with_retry, bind_tools, build_model
+from app.agent.tools.skills import LOAD_SKILL_TOOL_NAME
 from app.agent.tools.todos import TODO_WRITE_TOOL_NAME
 from app.runtime.config import AppSettings
 
@@ -44,7 +45,7 @@ def allowed_subtask_descriptors(
     allowed: list[Any] = []
     for descriptor in descriptors:
         name = str(_descriptor_attr(descriptor, "name", "") or "")
-        if name in {TASK_TOOL_NAME, TODO_WRITE_TOOL_NAME}:
+        if name in {TASK_TOOL_NAME, TODO_WRITE_TOOL_NAME, LOAD_SKILL_TOOL_NAME}:
             continue
         if not bool(_descriptor_attr(descriptor, "read_only", False)):
             continue

@@ -7,6 +7,12 @@ from typing import Any, Literal
 from langchain_core.tools import BaseTool
 
 from app.agent.tools.policy import classify_tool_risk, is_rfem_tool
+from app.agent.tools.skills import (
+    LOAD_SKILL_TOOL_NAME,
+    SkillRegistry,
+    build_load_skill_tool,
+    default_skills_dir,
+)
 from app.agent.tools.tasks import TASK_TOOL_NAME, TaskExecutor, build_task_tool
 from app.agent.tools.todos import TODO_WRITE_TOOL_NAME, build_todo_write_tool
 from app.agent.tools.web_search import build_web_search_tools
@@ -141,6 +147,10 @@ def is_task_tool(tool: Any) -> bool:
     return str(getattr(tool, "name", "") or "") == TASK_TOOL_NAME
 
 
+def is_load_skill_tool(tool: Any) -> bool:
+    return str(getattr(tool, "name", "") or "") == LOAD_SKILL_TOOL_NAME
+
+
 def is_web_search_tool(tool: Any) -> bool:
     name = str(getattr(tool, "name", "") or "").lower()
     description = str(getattr(tool, "description", "") or "").lower()
@@ -164,6 +174,20 @@ def describe_tool(
 ) -> ToolDescriptor:
     name = str(getattr(tool, "name", "") or "")
     description = str(getattr(tool, "description", "") or "")
+
+    if is_load_skill_tool(tool):
+        return ToolDescriptor(
+            tool=tool,
+            name=name,
+            source=source or "builtin",
+            group=group or "knowledge",
+            risk_level=risk_level or "read",
+            read_only=True if read_only is None else read_only,
+            requires_flag=requires_flag,
+            requires_confirmation=False if requires_confirmation is None else requires_confirmation,
+            enabled_by_default=True if enabled_by_default is None else enabled_by_default,
+            description=description,
+        )
 
     if is_task_tool(tool):
         return ToolDescriptor(
@@ -264,6 +288,11 @@ def build_tool_registry(
 ) -> ToolRegistry:
     registry = ToolRegistry()
     registry.register(build_todo_write_tool())
+    registry.register(
+        build_load_skill_tool(
+            SkillRegistry(getattr(settings, "skills_dir", default_skills_dir()))
+        )
+    )
     registry.register_many(
         builtin_tools,
         source="builtin",

@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-01
+Last Updated: 2026-06-02
 Review Due: 2026-06-15
 Scope: cross-cutting
 
@@ -77,7 +77,15 @@ npm run agent:dev
   - 默认：`.langgraph_api/opendesign-admin.sqlite`
   - 用于知识来源、索引任务、thread capabilities 和工具审计表。
 
-### 3.4 Dlubal 知识库
+### 3.4 Skill loading
+
+- `OPENDESIGN_SKILLS_DIR`
+  - 默认：`backend/skills`
+  - 用于后端运行时 skill catalog 与 `load_skill`。
+  - 可使用绝对路径，或相对 `backend/` 的路径。
+  - 必须解析到 `backend/` 内部；不允许指向用户目录、仓库根部开发助手 skills 或外部路径。
+
+### 3.5 Dlubal 知识库
 
 - `DLUBAL_KNOWLEDGE_ROOT`
   - 默认：`D:\AI\Dlubal\知识库合集`
@@ -89,13 +97,13 @@ npm run agent:dev
   - 默认：`text-embedding-3-large`
   - 由 `OpenAIEmbeddings` 使用。
 
-### 3.5 Web Search
+### 3.6 Web Search
 
 - `TAVILY_API_KEY`
   - 缺失或为 `YOUR_TAVILY_API_KEY` 时，`build_web_search_tools()` 返回空列表。
   - 即使配置了 key，也只有 thread 开启 `web_search_enabled` 且本轮有 web/search/latest/source intent 时才暴露给模型。
 
-### 3.6 RFEM / MCP
+### 3.7 RFEM / MCP
 
 - `RFEM_MCP_URL`
   - 默认：`http://127.0.0.1:8000/mcp`

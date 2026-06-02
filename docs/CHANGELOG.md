@@ -26,6 +26,9 @@
 ## [未发布]
 
 ### 新增
+- 新增内置 `load_skill` skill-loading tool，启动时仅向 system messages 注入 `backend/skills` catalog，按需加载完整 `SKILL.md` 正文。
+- 新增 `backend/skills/` 后端运行时技能目录契约，并限制 `OPENDESIGN_SKILLS_DIR` 必须位于 `backend/` 内部。
+- 新增 ADR-010，记录后端 skill loading 的两级加载、路径边界、Tool Registry 接入和回滚策略。
 - 新增内置 `task` subtask delegation tool，使用隔离 messages 上下文同步执行子任务，只允许 enabled read-only tools，并仅向父 Agent 返回摘要结论。
 - 新增 ADR-009，记录 `task` 与 `todo_write` 的边界、子任务工具裁剪、hook 继承和回滚策略。
 - 新增内置 `todo_write` planning tool，使用 LangGraph `Command(update=...)` 维护 thread-scoped `agent_todos`，并在 Run Inspector 展示 Current Plan。

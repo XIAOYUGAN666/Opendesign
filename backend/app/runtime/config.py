@@ -18,7 +18,10 @@ _DEFAULT_MODEL_POLICY: dict[str, Any] = {
 }
 
 _MCP_CONTROL_KEYS = {"enabled", "retries", "timeout_seconds", "backoff_seconds"}
-_BACKEND_MCP_CONFIG_PATH = Path(__file__).resolve().parents[2] / "mcp.json"
+_BACKEND_DIR = Path(__file__).resolve().parents[2]
+_REPO_DIR = _BACKEND_DIR.parent
+_BACKEND_MCP_CONFIG_PATH = _BACKEND_DIR / "mcp.json"
+_BACKEND_SKILLS_DIR = _BACKEND_DIR / "skills"
 
 
 @dataclass(slots=True)
@@ -35,6 +38,7 @@ class AppSettings:
     model_policy: dict[str, Any]
     model_retry_policy: dict[str, Any]
     model_auto_fallback: bool
+    skills_dir: Path
 
 
 def _load_bool_env(var_name: str, default: bool) -> bool:
@@ -68,6 +72,23 @@ def _load_json_env(var_name: str) -> dict[str, Any]:
     if not isinstance(parsed, dict):
         raise RuntimeError(f"{var_name} 必须是 JSON 对象")
     return parsed
+
+
+def _load_backend_scoped_path(var_name: str, default: Path) -> Path:
+    raw = os.getenv(var_name, "").strip()
+    path = Path(raw) if raw else default
+    if not path.is_absolute():
+        if path.parts and path.parts[0].lower() == "backend":
+            path = _REPO_DIR / path
+        else:
+            path = _BACKEND_DIR / path
+    resolved = path.resolve()
+    backend_root = _BACKEND_DIR.resolve()
+    try:
+        resolved.relative_to(backend_root)
+    except ValueError as exc:
+        raise RuntimeError(f"{var_name} 必须位于 backend 目录内") from exc
+    return resolved
 
 
 def _load_mcp_servers_from_file() -> dict[str, Any]:
@@ -241,6 +262,7 @@ def load_settings() -> AppSettings:
     )
     embedding_model = os.getenv("DLUBAL_EMBEDDING_MODEL", "text-embedding-3-large").strip()
     rfem_mcp_url = os.getenv("RFEM_MCP_URL", "http://127.0.0.1:8000/mcp").strip()
+    skills_dir = _load_backend_scoped_path("OPENDESIGN_SKILLS_DIR", _BACKEND_SKILLS_DIR)
 
     model_auto_fallback = _load_bool_env("MODEL_AUTO_FALLBACK", False)
 
@@ -271,6 +293,7 @@ def load_settings() -> AppSettings:
         model_policy=model_policy,
         model_retry_policy=model_retry_policy,
         model_auto_fallback=model_auto_fallback,
+        skills_dir=skills_dir,
     )
 
 

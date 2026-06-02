@@ -10,6 +10,7 @@ from langchain_core.tools import StructuredTool
 from app.agent import graph as agent_graph
 from app.agent import nodes as agent_nodes
 from app.agent.tools.registry import ToolRegistry
+from app.agent.tools.skills import LOAD_SKILL_TOOL_NAME, SkillRegistry, build_load_skill_tool
 from app.agent.tools.tasks import TASK_TOOL_NAME, TaskExecutor, build_task_tool
 from app.agent.tools.todos import TODO_WRITE_TOOL_NAME
 
@@ -194,6 +195,69 @@ def test_build_graph_executes_task_tool_and_returns_to_parent_agent(monkeypatch)
     assert captured_tool_names == [[TASK_TOOL_NAME], [TASK_TOOL_NAME]]
 
 
+def test_build_graph_executes_load_skill_tool_and_returns_to_agent(monkeypatch, tmp_path):
+    skill_dir = tmp_path / "skills" / "code-review"
+    skill_dir.mkdir(parents=True)
+    (skill_dir / "SKILL.md").write_text(
+        """---
+name: code-review
+description: Review code carefully.
+---
+# Code Review
+
+Full review instructions.
+""",
+        encoding="utf-8",
+    )
+    load_skill_tool = build_load_skill_tool(SkillRegistry(tmp_path / "skills"))
+
+    class ParentRunnable:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        async def ainvoke(self, messages):
+            self.calls += 1
+            if self.calls == 1:
+                return AIMessage(
+                    content="",
+                    tool_calls=[
+                        {
+                            "name": LOAD_SKILL_TOOL_NAME,
+                            "args": {"name": "code-review"},
+                            "id": "skill-call-1",
+                        }
+                    ],
+                )
+            assert any(
+                isinstance(message, ToolMessage)
+                and message.name == LOAD_SKILL_TOOL_NAME
+                and "Full review instructions." in message.content
+                for message in messages
+            )
+            return AIMessage(content="Skill-aware final answer.")
+
+    parent_runnable = ParentRunnable()
+    captured_tool_names: list[list[str]] = []
+
+    def fake_bind_tools(model, tools):
+        captured_tool_names.append([tool.name for tool in tools])
+        return parent_runnable
+
+    monkeypatch.setattr(agent_nodes, "bind_tools", fake_bind_tools)
+    graph = agent_graph._build_graph([load_skill_tool])
+
+    result = asyncio.run(
+        graph.ainvoke(
+            {"messages": [HumanMessage(content="Load the review skill")]},
+            {"configurable": {"thread_id": "skill-graph-thread"}},
+        )
+    )
+
+    assert result["messages"][-1].content == "Skill-aware final answer."
+    assert parent_runnable.calls == 2
+    assert captured_tool_names == [[LOAD_SKILL_TOOL_NAME], [LOAD_SKILL_TOOL_NAME]]
+
+
 def test_todo_round_count_increments_after_non_todo_tool_message():
     state = {
         "messages": [
@@ -259,3 +323,17 @@ def test_system_prompt_mentions_task_for_complex_subtasks():
     assert "task" in content
     assert "子任务" in content
     assert "只接收结论" in content
+
+
+def test_system_messages_include_skill_catalog_without_full_skill_body():
+    messages = agent_nodes.build_system_messages(
+        {"todo_rounds_since_update": 0},
+        memory_context="",
+        skill_catalog="- code-review: Review code carefully.",
+    )
+
+    content = "\n".join(str(message.content) for message in messages)
+    assert "可用技能目录" in content
+    assert "code-review" in content
+    assert LOAD_SKILL_TOOL_NAME in content
+    assert "Full review instructions." not in content

@@ -19,6 +19,7 @@ from app.agent.state import AgentState
 from app.agent.tools.capabilities import select_tools_for_state
 from app.agent.tools.mcp import load_mcp_tools
 from app.agent.tools.policy import is_rfem_tool
+from app.agent.tools.skills import LOAD_SKILL_TOOL_NAME, skill_catalog_from_tools
 from app.agent.tools.todos import TODO_WRITE_TOOL_NAME
 from app.runtime.config import AppSettings
 from app.runtime.model_factory import select_relevant_tools_for_messages
@@ -51,8 +52,20 @@ def build_system_messages(
     state: AgentState | dict[str, Any],
     *,
     memory_context: str,
+    skill_catalog: str = "",
 ) -> list[SystemMessage]:
     messages = [SystemMessage(content=SYSTEM_PROMPT)]
+    if skill_catalog:
+        messages.append(
+            SystemMessage(
+                content=(
+                    "可用技能目录（仅摘要，不包含完整技能正文）:\n"
+                    f"{skill_catalog}\n"
+                    f"当任务需要某项技能的完整说明时，先调用 {LOAD_SKILL_TOOL_NAME}(name) "
+                    "按精确名称加载对应 SKILL.md；不要臆造未加载技能中的细节。"
+                )
+            )
+        )
     if bool(state.get("web_search_enabled", False)):
         messages.append(
             SystemMessage(
@@ -83,6 +96,7 @@ def build_call_model_node(
     settings: AppSettings,
 ):
     all_tools = list(tools)
+    skill_catalog = skill_catalog_from_tools(tuple(all_tools))
 
     async def call_model(
         state: AgentState,
@@ -110,13 +124,13 @@ def build_call_model_node(
             tools=candidate_tools,
             web_tools=web_tools,
         )
-        model_input = [SystemMessage(content=SYSTEM_PROMPT)]
         memory_context = await load_long_term_memory(runtime)
         state_for_prompt = dict(state)
         state_for_prompt["todo_rounds_since_update"] = todo_rounds_since_update
         model_input = build_system_messages(
             state_for_prompt,
             memory_context=memory_context,
+            skill_catalog=skill_catalog,
         )
         model_input.extend(state_messages)
 

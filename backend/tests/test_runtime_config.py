@@ -194,3 +194,19 @@ def test_load_settings_reads_checkpoint_db_path(monkeypatch, tmp_path):
 
     assert settings.checkpoint_db_path == checkpoint_path
     assert settings.memory_store_db_path == memory_store_path
+
+
+def test_load_settings_defaults_skills_dir_to_backend_skills(monkeypatch, tmp_path):
+    _set_mcp_config_path(monkeypatch, tmp_path / "missing-mcp.json")
+
+    settings = load_settings()
+
+    assert settings.skills_dir == runtime_config._BACKEND_SKILLS_DIR
+
+
+def test_load_settings_rejects_skills_dir_outside_backend(monkeypatch, tmp_path):
+    _set_mcp_config_path(monkeypatch, tmp_path / "missing-mcp.json")
+    monkeypatch.setenv("OPENDESIGN_SKILLS_DIR", str(tmp_path / "external-skills"))
+
+    with pytest.raises(RuntimeError):
+        load_settings()

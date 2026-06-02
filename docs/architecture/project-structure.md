@@ -19,6 +19,7 @@ Opendesign/
 │   ├── mcp.example.json       # MCP 配置模板，复制为 backend/mcp.json 使用
 │   ├── mcp.json               # 本地 MCP 配置，不作为共享事实来源提交真实密钥
 │   ├── requirements.txt       # Python runtime 依赖
+│   ├── skills/                # 后端运行时 skill 注入目录，每个子目录一个 SKILL.md
 │   ├── app/
 │   │   ├── api/
 │   │   │   ├── app.py           # 唯一 Auxiliary FastAPI app，include routers
@@ -45,6 +46,7 @@ Opendesign/
 │   │   │       ├── registry.py   # 工具 metadata、registry、runtime 装配
 │   │   │       ├── hooks.py      # ToolNode 生命周期 hook registry
 │   │   │       ├── todos.py      # todo_write planning tool 与 state update
+│   │   │       ├── skills.py     # load_skill 工具、backend/skills 扫描与 catalog
 │   │   │       ├── tasks.py      # task subtask delegation tool 与隔离上下文执行器
 │   │   │       ├── capabilities.py # state-aware tool selector 入口
 │   │   │       ├── policy.py     # RFEM 风险分类与 HITL interrupt
@@ -97,6 +99,7 @@ Opendesign/
 1. `backend/app/agent`
 
 - 只承载 LangGraph graph、工具治理、模型节点、RAG 分支和持久化适配。
+- `backend/app/agent/tools/skills.py` 只实现加载逻辑；实际运行时技能内容固定放在 `backend/skills/`。
 - 不承载前端页面状态。
 - 不再承载旧 `/api/v1/chat/*` 或 `/ws/v1/chat/*` 主链路。
 

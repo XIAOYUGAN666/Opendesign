@@ -34,6 +34,7 @@ Explicit StateGraph
   ├─ 普通 agent/tool loop：agent -> ToolNode -> agent
   ├─ Dlubal RAG branch：query -> tool -> grade -> rewrite/answer/no_answer
   ├─ Tool Registry：MCP / web / Dlubal tool metadata
+  ├─ Skill loading：backend/skills catalog + load_skill
   ├─ Subtask delegation：task 隔离上下文同步子任务
   ├─ Tool selector：state flags + web intent subset
   ├─ RFEM tool policy：read/high risk + interrupt approval
@@ -74,6 +75,7 @@ Explicit StateGraph
 - 显式 LangGraph `StateGraph`，而不是单纯 `create_agent()`。
 - `ToolNode` 执行工具调用。
 - Tool Registry 统一描述 MCP、web search、Dlubal RAG 工具。
+- `backend/skills` 后端运行时技能目录与 `load_skill` 按需加载工具。
 - `task` 同步子任务委派，隔离子任务 messages，只返回摘要结论。
 - Dlubal 知识库管理、Chroma 索引与专用 RAG 分支。
 - RFEM MCP 接入、高风险工具 interrupt 审批。
@@ -94,6 +96,7 @@ Explicit StateGraph
 - Windows 本地启动必须设置 `PYTHONUTF8=1` 和 `PYTHONIOENCODING=utf-8`。
 - 不要安装 `langgraph-cli[inmem]`，该 extra 会把 `langgraph-api` 限制到 `<0.9.0`。
 - Dlubal 知识库只有在 admin 状态为 `ready` 且 thread 开启 `dlubal_knowledge_enabled` 时才可用于回答。
+- 运行时 skills 只从 `backend/skills` 加载；不要扫描 `.agents/.codex/.gemini` 等开发助手目录。
 - RFEM 高风险工具会通过 LangGraph `interrupt()` 暂停，需要前端审批后继续。
 
 ## 5. 架构文档导航
@@ -105,6 +108,7 @@ Explicit StateGraph
 5. 项目目录结构：`project-structure.md`
 6. v2 streaming ADR：`../decisions/20260519-006-langgraph-agent-server-v2-streaming.md`
 7. Tool Registry / RAG / RFEM ADR：`../decisions/20260601-007-tool-registry-and-agentic-rag.md`
+8. Skill loading ADR：`../decisions/20260602-010-skill-loading.md`
 
 ## 6. 运行入口
 

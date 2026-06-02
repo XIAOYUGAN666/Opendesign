@@ -19,6 +19,7 @@ Scope: cross-cutting
 - `20260601-007-tool-registry-and-agentic-rag.md`（Accepted，当前工具治理、Dlubal RAG 与 RFEM HITL 主线）
 - `20260601-008-todo-write-planning.md`（Accepted，当前 TodoWrite 规划状态主线）
 - `20260602-009-subtask-delegation.md`（Accepted，当前同步子任务委派工具主线）
+- `20260602-010-skill-loading.md`（Accepted，当前后端运行时技能按需加载主线）
 
 新增 ADR 建议：
 

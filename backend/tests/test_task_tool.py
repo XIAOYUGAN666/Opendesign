@@ -12,6 +12,7 @@ from typing_extensions import TypedDict
 
 from app.agent.tools.hooks import ToolHookRegistry
 from app.agent.tools.registry import build_tool_registry
+from app.agent.tools.skills import LOAD_SKILL_TOOL_NAME
 from app.agent.tools.tasks import (
     TASK_TOOL_NAME,
     TaskExecutor,
@@ -66,6 +67,7 @@ def test_allowed_subtask_descriptors_excludes_recursive_planning_and_high_risk_t
     assert allowed_names == ["rfem_get_member", "tavily_search", "search_dlubal_knowledge"]
     assert TASK_TOOL_NAME not in allowed_names
     assert TODO_WRITE_TOOL_NAME not in allowed_names
+    assert LOAD_SKILL_TOOL_NAME not in allowed_names
     assert "rfem_create_member" not in allowed_names
 
 
