@@ -10,16 +10,16 @@ from langgraph.prebuilt import ToolNode
 from langgraph_sdk.runtime import ServerRuntime
 
 from app.agent.nodes import build_call_model_node
-from app.agent.rag.dlubal import (
-    build_dlubal_answer_node,
-    find_dlubal_tool,
-    generate_dlubal_no_answer,
-    generate_dlubal_query,
-    grade_dlubal_results,
-    request_dlubal_retrieval,
-    rewrite_dlubal_query,
-    route_after_dlubal_grade,
-    route_dlubal_entry,
+from app.agent.rag.knowledge import (
+    build_default_knowledge_source_registry,
+    build_knowledge_answer_node,
+    generate_knowledge_no_answer,
+    grade_knowledge_results,
+    request_knowledge_retrieval,
+    rewrite_knowledge_query,
+    route_after_knowledge_grade,
+    route_after_knowledge_selection,
+    select_knowledge_sources,
 )
 from app.agent.routing import route_after_model
 from app.agent.runtime.persistence import open_sqlite_checkpointer, open_sqlite_store
@@ -65,8 +65,9 @@ def _build_graph(
 ):
     settings = settings or SETTINGS
     all_tools = list(tools or [])
-    dlubal_tool = find_dlubal_tool(all_tools)
-    normal_tools = [tool for tool in all_tools if tool is not dlubal_tool]
+    knowledge_registry = build_default_knowledge_source_registry(tools=all_tools)
+    knowledge_tool_ids = knowledge_registry.tool_ids
+    normal_tools = [tool for tool in all_tools if id(tool) not in knowledge_tool_ids]
     call_model = build_call_model_node(normal_tools, settings)
 
     builder = StateGraph(AgentState)
@@ -79,47 +80,59 @@ def _build_graph(
     else:
         builder.add_edge("agent", END)
 
-    if dlubal_tool is None:
+    if not knowledge_registry.sources:
         builder.add_edge(START, "agent")
     else:
 
-        def route_entry(state: dict[str, Any]) -> str:
-            return route_dlubal_entry(state)
+        def select_sources(state: dict[str, Any]) -> dict[str, Any]:
+            return select_knowledge_sources(state, knowledge_registry)
 
-        builder.add_node("dlubal_generate_query", generate_dlubal_query)
-        builder.add_node("dlubal_request_tool", request_dlubal_retrieval)
+        def request_retrieval(state: dict[str, Any]) -> dict[str, Any]:
+            return request_knowledge_retrieval(state, knowledge_registry)
+
+        def grade_results(state: dict[str, Any]) -> dict[str, Any]:
+            return grade_knowledge_results(state, knowledge_registry)
+
+        def rewrite_query(state: dict[str, Any]) -> dict[str, Any]:
+            return rewrite_knowledge_query(state, knowledge_registry)
+
+        builder.add_node("knowledge_select_sources", select_sources)
+        builder.add_node("knowledge_request_tool", request_retrieval)
         builder.add_node(
-            "dlubal_tools",
-            _build_tool_node([dlubal_tool], tool_hooks=tool_hooks),
+            "knowledge_tools",
+            _build_tool_node(knowledge_registry.tools, tool_hooks=tool_hooks),
         )
-        builder.add_node("dlubal_grade_results", grade_dlubal_results)
-        builder.add_node("dlubal_rewrite_query", rewrite_dlubal_query)
-        builder.add_node("dlubal_answer", build_dlubal_answer_node(settings))
-        builder.add_node("dlubal_no_answer", generate_dlubal_no_answer)
+        builder.add_node("knowledge_grade_results", grade_results)
+        builder.add_node("knowledge_rewrite_query", rewrite_query)
+        builder.add_node(
+            "knowledge_answer",
+            build_knowledge_answer_node(settings, knowledge_registry),
+        )
+        builder.add_node("knowledge_no_answer", generate_knowledge_no_answer)
 
+        builder.add_edge(START, "knowledge_select_sources")
         builder.add_conditional_edges(
-            START,
-            route_entry,
+            "knowledge_select_sources",
+            route_after_knowledge_selection,
             {
-                "dlubal_generate_query": "dlubal_generate_query",
+                "knowledge_request_tool": "knowledge_request_tool",
                 "agent": "agent",
             },
         )
-        builder.add_edge("dlubal_generate_query", "dlubal_request_tool")
-        builder.add_edge("dlubal_request_tool", "dlubal_tools")
-        builder.add_edge("dlubal_tools", "dlubal_grade_results")
+        builder.add_edge("knowledge_request_tool", "knowledge_tools")
+        builder.add_edge("knowledge_tools", "knowledge_grade_results")
         builder.add_conditional_edges(
-            "dlubal_grade_results",
-            route_after_dlubal_grade,
+            "knowledge_grade_results",
+            route_after_knowledge_grade,
             {
-                "dlubal_answer": "dlubal_answer",
-                "dlubal_rewrite_query": "dlubal_rewrite_query",
-                "dlubal_no_answer": "dlubal_no_answer",
+                "knowledge_answer": "knowledge_answer",
+                "knowledge_rewrite_query": "knowledge_rewrite_query",
+                "knowledge_no_answer": "knowledge_no_answer",
             },
         )
-        builder.add_edge("dlubal_rewrite_query", "dlubal_request_tool")
-        builder.add_edge("dlubal_answer", END)
-        builder.add_edge("dlubal_no_answer", END)
+        builder.add_edge("knowledge_rewrite_query", "knowledge_request_tool")
+        builder.add_edge("knowledge_answer", END)
+        builder.add_edge("knowledge_no_answer", END)
 
     return builder.compile(checkpointer=checkpointer, store=store)
 

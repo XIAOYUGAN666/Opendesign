@@ -8,7 +8,7 @@ Scope: backend
 
 ## 1. 目标
 
-定义模型选择、Prompt、工具治理、Dlubal RAG、RFEM 审批、降级与回滚规则，确保当前 LangGraph Agent Server 主线可追踪、可验证。
+定义模型选择、Prompt、工具治理、Knowledge Orchestrator、RFEM 审批、降级与回滚规则，确保当前 LangGraph Agent Server 主线可追踪、可验证。
 
 ## 2. 当前运行形态
 
@@ -16,7 +16,7 @@ Scope: backend
 - Agent 编排：显式 LangGraph `StateGraph`
 - 模型基础：LangChain chat models，`provider:model` 标识
 - 工具执行：LangGraph `ToolNode`
-- 工具治理：Tool Registry + Tool Hooks + TodoWrite planning + Skill loading + Subtask delegation + capability flags + intent selection
+- 工具治理：Tool Registry + Tool Hooks + Knowledge Orchestrator + TodoWrite planning + Skill loading + Subtask delegation + capability flags + intent selection
 - 前端协议：`@langchain/react` v1 `useStream`
 - 后端协议：LangGraph Agent Server v2 event streaming
 - 状态持久化：SQLite checkpoint
@@ -75,7 +75,7 @@ Scope: backend
 
 - MCP tools：来自 `load_mcp_tools(settings)`
 - web tools：来自 `build_web_search_tools()`
-- Dlubal tool：来自 `build_dlubal_knowledge_tool(settings)`
+- knowledge source tool：当前来自 `build_dlubal_knowledge_tool(settings)`，注册为 `KnowledgeSource(id="dlubal_rfem")`
 - builtin planning tool：来自 `build_todo_write_tool()`
 - builtin skill loading tool：来自 `build_load_skill_tool(SkillRegistry(settings.skills_dir))`
 - builtin delegation tool：来自 `build_task_tool(TaskExecutor(...))`
@@ -117,15 +117,18 @@ RFEM 工具来源：
 - 审批支持 `approve`、`reject`、`edit`。`edit` 会用用户修订后的参数执行工具。
 - 每次审批决策都会写入 `tool_audit_logs`，包含 `thread_id` / `run_id`、最终执行参数与决策类型，可通过 `GET /api/admin/mcp/audit` 查询。
 
-### 5.5 Dlubal RAG
+### 5.5 Knowledge Orchestrator
 
-Dlubal 不是普通模型自选工具路径，而是有专用 graph 分支：
+知识检索不是普通模型自选工具路径，而是由统一 Knowledge Orchestrator 控制：
 
-- 入口条件：`dlubal_knowledge_enabled=true` 且最新用户消息包含 `dlubal`、`rfem` 或 `rstab`。
-- 工具：`search_dlubal_knowledge`
-- 检索状态：`ready` / `no_index` / `no_hits` / `error`
-- 分支行为：生成查询、调用工具、解析与打分结果、必要时重写查询，最多 2 次。
+- 知识源由 `KnowledgeSourceRegistry` 管理，每个 source 声明 `domain_terms`、`retrieval_type`、`requires_flag` 与 `answer_policy`。
+- 当前默认知识源为 `dlubal_rfem`，底层工具是 `search_dlubal_knowledge`。
+- 入口条件：对应 source 的 capability flag 为 true，且最新用户消息命中该 source 的 domain terms。
+- 编排行为：选择知识源、发起检索、解析与打分结果、必要时重写查询，最多 2 次。
+- 输出状态：新功能优先读取 `knowledge_selected_source_ids`、`knowledge_query`、`knowledge_results`、`knowledge_status`、`knowledge_error`。
+- 状态边界：Dlubal 不再拥有专属 RAG state；所有知识源统一通过 `knowledge_*` 与 hit-level `source_id` 表达。
 - 回答策略：只根据检索证据回答并标注引用；证据不足时明确拒绝编造。
+- 未来公司知识库、操作库、Neo4j 图谱应作为新的 `KnowledgeSource` 注册，不应新增主图专属分支。
 
 ### 5.6 TodoWrite planning
 
@@ -172,7 +175,7 @@ Dlubal 不是普通模型自选工具路径，而是有专用 graph 分支：
 - Skill 缺失：`load_skill` 返回 `Skill not found: <name>`，父 Agent 基于工具结果继续。
 - Subtask 轮数耗尽：返回 `Subtask stopped after ... turns`，父 Agent 基于该工具结果继续。
 - MCP/RFEM 不可用：模型节点捕获 RFEM 强制加载失败，保持聊天可用。
-- Dlubal 索引不可用：工具返回 `no_index`，graph 走 no-answer 响应。
+- 知识源索引不可用：工具返回 `no_index`，Knowledge Orchestrator 走 no-answer 响应。
 - Web search API key 缺失：web tool 列表为空，普通回答路径不受影响。
 - stale thread：前端清理本地 thread id 并新建会话。
 
@@ -188,7 +191,7 @@ Dlubal 不是普通模型自选工具路径，而是有专用 graph 分支：
 - `task` 调用描述、最终摘要、轮数上限兜底
 - 工具名称、来源、risk level、结果状态
 - RFEM interrupt 审批结果、edited args、thread id 与 run id
-- Dlubal status、query、citations、error
+- Knowledge Orchestrator source ids、status、query、citations、error
 - v2 `/commands` 与 `/stream/events` 状态
 - provider timeout / unavailable 错误
 
@@ -202,7 +205,7 @@ Dlubal 不是普通模型自选工具路径，而是有专用 graph 分支：
 - `load_skill` 频繁加载无关技能或尝试路径形式名称
 - `task` 被滥用于简单问答或频繁耗尽轮数
 - RFEM 高风险工具绕过审批
-- Dlubal 回答缺少引用或编造来源
+- Knowledge Orchestrator 回答缺少引用、漏查关键知识源或编造来源
 - v2 protocol RC 出现阻断级兼容问题
 
 回滚时必须同时处理前端和后端协议版本，不能只回滚其中一侧。

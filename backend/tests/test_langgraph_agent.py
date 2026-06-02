@@ -16,11 +16,11 @@ from app.agent.tools.todos import TODO_WRITE_TOOL_NAME
 
 
 def test_agent_internals_are_grouped_into_subpackages():
-    from app.agent.rag.dlubal import route_dlubal_entry
+    from app.agent.rag.knowledge import route_after_knowledge_selection
     from app.agent.runtime.modeling import build_model
     from app.agent.tools.registry import ToolRegistry as GroupedToolRegistry
 
-    assert route_dlubal_entry is not None
+    assert route_after_knowledge_selection is not None
     assert build_model is not None
     assert GroupedToolRegistry is ToolRegistry
 

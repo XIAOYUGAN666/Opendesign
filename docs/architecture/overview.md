@@ -32,7 +32,7 @@ LangGraph Agent Server（127.0.0.1:2024）
                          ▼
 Explicit StateGraph
   ├─ 普通 agent/tool loop：agent -> ToolNode -> agent
-  ├─ Dlubal RAG branch：query -> tool -> grade -> rewrite/answer/no_answer
+  ├─ Knowledge Orchestrator：select sources -> retrieve -> grade -> rewrite/answer/no_answer
   ├─ Tool Registry：MCP / web / Dlubal tool metadata
   ├─ Skill loading：backend/skills catalog + load_skill
   ├─ Subtask delegation：task 隔离上下文同步子任务
@@ -77,7 +77,7 @@ Explicit StateGraph
 - Tool Registry 统一描述 MCP、web search、Dlubal RAG 工具。
 - `backend/skills` 后端运行时技能目录与 `load_skill` 按需加载工具。
 - `task` 同步子任务委派，隔离子任务 messages，只返回摘要结论。
-- Dlubal 知识库管理、Chroma 索引与专用 RAG 分支。
+- Knowledge Orchestrator 多知识源编排；当前首个 source 是 Dlubal/RFEM Chroma 知识库。
 - RFEM MCP 接入、高风险工具 interrupt 审批。
 - SQLite checkpoint、SQLite Store 长期记忆、SQLite admin store。
 - Web 前端聊天页、历史会话、能力开关、工具 timeline 和本机 admin workbench。

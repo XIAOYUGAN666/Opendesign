@@ -47,12 +47,12 @@ sequenceDiagram
     FE->>AS: POST /threads/{thread_id}/commands run.start
     AS->>GRAPH: load graph agent
     GRAPH->>REG: build_runtime_tool_registry()
-    REG-->>GRAPH: MCP + web + Dlubal tools
+    REG-->>GRAPH: MCP + web + knowledge source tools
     GRAPH->>HOOKS: build_runtime_tool_hook_registry()
     GRAPH->>SG: compile(checkpointer=SQLite, store=SQLite)
     SG->>LLM: bind selected tools and invoke
     LLM-->>SG: AIMessage(tool_calls?)
-    SG->>TOOLS: ToolNode executes selected tools through hooks
+    SG->>TOOLS: ToolNode executes selected tools / knowledge retrieval through hooks
     TOOLS->>HOOKS: PreToolUse / PostToolUse
     TOOLS-->>SG: ToolMessage
     SG-->>AS: messages / values / tools / interrupts
@@ -63,47 +63,48 @@ sequenceDiagram
 
 [backend/app/agent/graph.py](../../backend/app/agent/graph.py) 构建显式 `StateGraph(AgentState)`：
 
-- 普通路径：`START -> agent -> tools? -> agent -> END`
+- 普通路径：`START -> knowledge_select_sources -> agent -> tools? -> agent -> END`
 - `agent` 节点由 [backend/app/agent/nodes.py](../../backend/app/agent/nodes.py) 构建。
 - 普通工具由带 `awrap_tool_call` 的 `ToolNode(normal_tools)` 执行。
-- Dlubal 工具从普通工具中分离出来，进入专用 RAG 分支。
+- 知识源工具从普通工具中分离出来，进入统一 Knowledge Orchestrator 子流程。
 - `todo_write` 是内置 planning tool，通过 `Command(update=...)` 更新当前 thread 的 `agent_todos` 与 `todo_rounds_since_update`。
 - `load_skill` 是内置 knowledge tool，只按后端技能注册表中的精确名称加载 `SKILL.md` 正文。
 - `task` 是内置 subtask delegation tool，通过隔离 messages 运行同步子任务，父流程只接收摘要结论。
 
-Dlubal 专用分支：
+Knowledge Orchestrator 子流程：
 
 ```text
 START
-  └─ route_dlubal_entry
+  └─ knowledge_select_sources
       ├─ agent
-      └─ dlubal_generate_query
-          -> dlubal_request_tool
-          -> dlubal_tools
-          -> dlubal_grade_results
-              ├─ dlubal_answer
-              ├─ dlubal_rewrite_query -> dlubal_request_tool
-              └─ dlubal_no_answer
+      └─ knowledge_request_tool
+          -> knowledge_tools
+          -> knowledge_grade_results
+              ├─ knowledge_answer
+              ├─ knowledge_rewrite_query -> knowledge_request_tool
+              └─ knowledge_no_answer
 ```
 
 路由条件：
 
-- `dlubal_knowledge_enabled` 为 true。
-- 最新用户消息包含 `dlubal`、`rfem` 或 `rstab`。
+- 对应知识源的 capability flag 为 true。
+- 最新用户消息命中知识源 `domain_terms`。
+- 当前已注册知识源只有 `dlubal_rfem`，底层使用 `search_dlubal_knowledge` Chroma 检索工具。
 
 ## 4. Agent 节点
 
 [backend/app/agent/nodes.py](../../backend/app/agent/nodes.py) 每次模型调用前执行：
 
 1. 读取 graph state 中的消息与 capability flags。
-2. 如果当前 thread 启用 RFEM 且初始工具集中没有 RFEM 工具，尝试强制加载 `rfem` MCP server。
-3. 用 `select_relevant_tools_for_messages(...)` 判断本轮是否有 web search intent。
-4. 用 `select_tools_for_state(...)` 基于 Tool Registry 选择可暴露工具。
-5. 拼接系统提示词、后端 skill catalog 与长期记忆。
-6. 根据 `MODEL_POLICY_JSON` 选择 default/complex 模型。
-7. 绑定本轮 relevant tools。
-8. 按 `MODEL_RETRY_*` 重试模型调用。
-9. 将问答摘要写入长期记忆。
+2. Knowledge Orchestrator 先按 capability flags 与知识源 `domain_terms` 判断是否需要知识检索。
+3. 普通 agent 节点如果当前 thread 启用 RFEM 且初始工具集中没有 RFEM 工具，尝试强制加载 `rfem` MCP server。
+4. 用 `select_relevant_tools_for_messages(...)` 判断本轮是否有 web search intent。
+5. 用 `select_tools_for_state(...)` 基于 Tool Registry 选择可暴露工具。
+6. 拼接系统提示词、后端 skill catalog 与长期记忆。
+7. 根据 `MODEL_POLICY_JSON` 选择 default/complex 模型。
+8. 绑定本轮 relevant tools。
+9. 按 `MODEL_RETRY_*` 重试模型调用。
+10. 将问答摘要写入长期记忆。
 
 ## 5. 工具体系
 
@@ -118,6 +119,8 @@ START
 - [backend/app/agent/tools/policy.py](../../backend/app/agent/tools/policy.py)
 - [backend/app/agent/tools/mcp.py](../../backend/app/agent/tools/mcp.py)
 - [backend/app/agent/tools/web_search.py](../../backend/app/agent/tools/web_search.py)
+- [backend/app/agent/rag/knowledge.py](../../backend/app/agent/rag/knowledge.py)
+- [backend/app/knowledge/runtime.py](../../backend/app/knowledge/runtime.py)
 - [backend/app/knowledge/tools.py](../../backend/app/knowledge/tools.py)
 
 当前工具来源：
@@ -129,7 +132,7 @@ START
 | Builtin | `task` | 默认启用 | 同步启动隔离上下文子任务，只允许 enabled read-only tools，父流程只接收摘要 |
 | MCP | RFEM/RSTAB tools | `rfem_mcp_enabled` | `MultiServerMCPClient` 加载，Tool Registry metadata 驱动 ToolNode pre-tool hook 审批高风险工具 |
 | Web | Tavily search | `web_search_enabled` + 本轮 web intent | 只有 latest/current/source/search 等意图时暴露 |
-| RAG | `search_dlubal_knowledge` | `dlubal_knowledge_enabled` + Dlubal/RFEM/RSTAB intent | 进入专用 Dlubal RAG 分支 |
+| Knowledge Source | `search_dlubal_knowledge` | `dlubal_knowledge_enabled` + `dlubal_rfem` domain terms | 作为 `KnowledgeSource(id="dlubal_rfem")` 进入统一 Knowledge Orchestrator |
 
 Tool Registry metadata 包含：
 
@@ -147,7 +150,15 @@ Tool Registry metadata 包含：
 
 `task` 属于 `builtin/delegation` 工具，始终暴露给模型，但只适合复杂资料排查、跨工具调查或可独立完成的子任务。`task` 内部用新的 subtask messages 调用模型，并在子任务内通过 `ToolNode` 执行允许的工具。允许条件来自 Tool Registry metadata：当前 state 启用、`read_only=true`、`requires_confirmation=false`，且排除 `task`、`todo_write` 与 `load_skill`。子任务最多运行 8 轮，完成后只把最终摘要作为 `ToolMessage` 返回父 Agent；子任务中间 messages 不写入父 graph state。运行时会把同一个 `ToolHookRegistry.awrap_tool_call` 注入子任务执行器，因此子任务工具调用不绕过现有 hook 边界。
 
-## 6. Dlubal 知识库
+## 6. Knowledge Orchestrator 与 Dlubal 知识库
+
+运行时知识架构分三层：
+
+1. 知识源层：[backend/app/knowledge/runtime.py](../../backend/app/knowledge/runtime.py) 定义 `KnowledgeSourceDescriptor` 与 `KnowledgeSourceRegistry`。知识源声明 `id`、`description`、`domain_terms`、`retrieval_type`、`requires_flag`、`answer_policy` 与底层检索工具。
+2. 编排层：[backend/app/agent/rag/knowledge.py](../../backend/app/agent/rag/knowledge.py) 负责选择知识源、发起检索、解析结果、聚合证据、必要时重写查询，以及基于证据回答或 no-answer。
+3. 执行层：普通 agent、`todo_write`、`task` 与 RFEM MCP 基于知识编排结果继续执行任务。
+
+当前实际注册的知识源是 `dlubal_rfem`，底层工具是 `search_dlubal_knowledge`。编排层只写入通用 `knowledge_*` state；Dlubal 通过每条 hit 的 `source_id` 与 `knowledge_selected_source_ids` 区分，不再拥有专属 graph state。
 
 管理与索引：
 
@@ -164,7 +175,7 @@ Tool Registry metadata 包含：
 4. `RecursiveCharacterTextSplitter(chunk_size=1200, chunk_overlap=200)` 切分。
 5. `OpenAIEmbeddings(model=settings.embedding_model)` 写入 Chroma collection `dlubal_knowledge`。
 6. `search_dlubal_knowledge` 只在 admin 状态 `ready` 时返回带 citation 的 hits。
-7. Dlubal graph 分支对结果打分，不足时最多重写查询 2 次。
+7. Knowledge Orchestrator 对结果打分，不足时最多重写查询 2 次，再回答或进入 no-answer。
 
 ## 7. 配置与持久化
 

@@ -37,7 +37,8 @@ Opendesign/
 │   │   │   ├── routing.py        # 普通 agent/tool loop 条件路由
 │   │   │   ├── prompts.py        # 系统提示词
 │   │   │   ├── rag/
-│   │   │   │   └── dlubal.py     # Dlubal 专用 RAG 分支
+│   │   │   │   ├── knowledge.py  # 多知识源编排子流程
+│   │   │   │   └── dlubal.py     # Dlubal 兼容函数与 payload grading
 │   │   │   ├── runtime/
 │   │   │   │   ├── modeling.py   # 模型选择、绑定工具、重试
 │   │   │   │   ├── memory.py     # SQLite Store 长期记忆
@@ -53,6 +54,7 @@ Opendesign/
 │   │   │       ├── mcp.py        # MultiServerMCPClient 加载
 │   │   │       └── web_search.py # Tavily search tool 构建
 │   │   ├── knowledge/
+│   │   │   ├── runtime.py        # KnowledgeSourceDescriptor / Registry
 │   │   │   ├── sources.py        # PDF / URL / txt 链接清单来源扫描
 │   │   │   ├── store.py          # admin SQLite store
 │   │   │   ├── indexer.py        # Chroma 索引重建

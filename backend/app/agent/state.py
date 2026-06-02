@@ -9,11 +9,12 @@ class AgentState(TypedDict, total=False):
     messages: Annotated[list[AnyMessage], add_messages]
     web_search_enabled: bool
     dlubal_knowledge_enabled: bool
-    dlubal_rag_query: str | None
-    dlubal_rag_attempts: int
-    dlubal_rag_results: list[dict]
-    dlubal_rag_status: str | None
-    dlubal_rag_error: str | None
+    knowledge_selected_source_ids: list[str]
+    knowledge_query: str | None
+    knowledge_attempts: int
+    knowledge_results: list[dict]
+    knowledge_status: str | None
+    knowledge_error: str | None
     rfem_mcp_enabled: bool
     last_knowledge_results: list[dict]
     pending_tool_approval: dict
