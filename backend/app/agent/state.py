@@ -20,3 +20,4 @@ class AgentState(TypedDict, total=False):
     pending_tool_approval: dict
     agent_todos: list[dict]
     todo_rounds_since_update: int
+    context_summary: str

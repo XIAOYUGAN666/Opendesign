@@ -6,6 +6,7 @@ from typing import Any, Literal
 
 from langchain_core.tools import BaseTool
 
+from app.agent.tools.compact import COMPACT_TOOL_NAME, build_compact_tool
 from app.agent.tools.policy import classify_tool_risk, is_rfem_tool
 from app.agent.tools.skills import (
     LOAD_SKILL_TOOL_NAME,
@@ -151,6 +152,10 @@ def is_load_skill_tool(tool: Any) -> bool:
     return str(getattr(tool, "name", "") or "") == LOAD_SKILL_TOOL_NAME
 
 
+def is_compact_tool(tool: Any) -> bool:
+    return str(getattr(tool, "name", "") or "") == COMPACT_TOOL_NAME
+
+
 def is_web_search_tool(tool: Any) -> bool:
     name = str(getattr(tool, "name", "") or "").lower()
     description = str(getattr(tool, "description", "") or "").lower()
@@ -181,6 +186,20 @@ def describe_tool(
             name=name,
             source=source or "builtin",
             group=group or "knowledge",
+            risk_level=risk_level or "read",
+            read_only=True if read_only is None else read_only,
+            requires_flag=requires_flag,
+            requires_confirmation=False if requires_confirmation is None else requires_confirmation,
+            enabled_by_default=True if enabled_by_default is None else enabled_by_default,
+            description=description,
+        )
+
+    if is_compact_tool(tool):
+        return ToolDescriptor(
+            tool=tool,
+            name=name,
+            source=source or "builtin",
+            group=group or "context",
             risk_level=risk_level or "read",
             read_only=True if read_only is None else read_only,
             requires_flag=requires_flag,
@@ -293,6 +312,7 @@ def build_tool_registry(
             SkillRegistry(getattr(settings, "skills_dir", default_skills_dir()))
         )
     )
+    registry.register(build_compact_tool())
     registry.register_many(
         builtin_tools,
         source="builtin",

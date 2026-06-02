@@ -5,6 +5,7 @@ import inspect
 
 from langchain_core.tools import StructuredTool
 
+from app.agent.tools.compact import COMPACT_TOOL_NAME
 from app.agent.tools.registry import ToolRegistry, build_tool_registry
 from app.agent.tools.skills import LOAD_SKILL_TOOL_NAME
 from app.agent.tools.tasks import TASK_TOOL_NAME
@@ -53,6 +54,13 @@ def test_tool_registry_records_source_policy_and_flag_metadata():
     assert by_name[LOAD_SKILL_TOOL_NAME].requires_confirmation is False
     assert by_name[LOAD_SKILL_TOOL_NAME].enabled_by_default is True
 
+    assert by_name[COMPACT_TOOL_NAME].source == "builtin"
+    assert by_name[COMPACT_TOOL_NAME].group == "context"
+    assert by_name[COMPACT_TOOL_NAME].risk_level == "read"
+    assert by_name[COMPACT_TOOL_NAME].read_only is True
+    assert by_name[COMPACT_TOOL_NAME].requires_confirmation is False
+    assert by_name[COMPACT_TOOL_NAME].enabled_by_default is True
+
     assert by_name["tavily_search"].source == "web"
     assert by_name["tavily_search"].group == "web_search"
     assert by_name["tavily_search"].requires_flag == "web_search_enabled"
@@ -76,17 +84,18 @@ def test_tool_registry_selector_requires_state_flag_and_web_intent_subset():
 
     todo_tool = registry.descriptors_by_name()[TODO_WRITE_TOOL_NAME].tool
     load_skill_tool = registry.descriptors_by_name()[LOAD_SKILL_TOOL_NAME].tool
+    compact_tool = registry.descriptors_by_name()[COMPACT_TOOL_NAME].tool
     task_tool = registry.descriptors_by_name()[TASK_TOOL_NAME].tool
 
     assert registry.select(
         state={"web_search_enabled": True, "rfem_mcp_enabled": False},
         intent_tools=[],
-    ) == [todo_tool, load_skill_tool, task_tool]
+    ) == [todo_tool, load_skill_tool, compact_tool, task_tool]
 
     assert registry.select(
         state={"web_search_enabled": True, "rfem_mcp_enabled": True},
         intent_tools=[web_tool],
-    ) == [todo_tool, load_skill_tool, rfem_tool, web_tool, task_tool]
+    ) == [todo_tool, load_skill_tool, compact_tool, rfem_tool, web_tool, task_tool]
 
 
 def test_tool_registry_from_tools_preserves_existing_capability_filter_shape():

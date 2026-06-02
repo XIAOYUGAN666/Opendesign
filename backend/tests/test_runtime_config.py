@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pytest
 
@@ -181,6 +182,44 @@ def test_load_settings_reads_model_retry_policy(monkeypatch, tmp_path):
         "backoff_factor": 1.5,
         "max_delay": 10.0,
     }
+
+
+def test_load_settings_reads_context_policy(monkeypatch, tmp_path):
+    _set_mcp_config_path(monkeypatch, tmp_path / "missing-mcp.json")
+    monkeypatch.setenv(
+        "CONTEXT_POLICY_JSON",
+        json.dumps(
+            {
+                "max_messages": 12,
+                "keep_head_messages": 2,
+                "tool_result_budget_chars": 1000,
+                "large_tool_result_threshold_chars": 400,
+                "persisted_preview_chars": 80,
+                "keep_recent_tool_results": 1,
+                "compact_tool_result_min_chars": 30,
+                "reactive_tail_messages": 2,
+                "max_reactive_compactions": 1,
+                "auto_compact_chars": 5000,
+                "transcript_dir": ".langgraph_api/context/transcripts",
+            }
+        ),
+    )
+
+    settings = load_settings()
+
+    assert settings.context_policy["max_messages"] == 12
+    assert settings.context_policy["keep_head_messages"] == 2
+    assert settings.context_policy["tool_result_budget_chars"] == 1000
+    assert settings.context_policy["large_tool_result_threshold_chars"] == 400
+    assert settings.context_policy["persisted_preview_chars"] == 80
+    assert settings.context_policy["keep_recent_tool_results"] == 1
+    assert settings.context_policy["compact_tool_result_min_chars"] == 30
+    assert settings.context_policy["reactive_tail_messages"] == 2
+    assert settings.context_policy["max_reactive_compactions"] == 1
+    assert settings.context_policy["auto_compact_chars"] == 5000
+    assert Path(settings.context_policy["transcript_dir"]) == (
+        runtime_config._REPO_DIR / ".langgraph_api" / "context" / "transcripts"
+    )
 
 
 def test_load_settings_reads_checkpoint_db_path(monkeypatch, tmp_path):

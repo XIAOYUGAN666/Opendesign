@@ -70,6 +70,7 @@ sequenceDiagram
 - `todo_write` 是内置 planning tool，通过 `Command(update=...)` 更新当前 thread 的 `agent_todos` 与 `todo_rounds_since_update`。
 - `load_skill` 是内置 knowledge tool，只按后端技能注册表中的精确名称加载 `SKILL.md` 正文。
 - `task` 是内置 subtask delegation tool，通过隔离 messages 运行同步子任务，父流程只接收摘要结论。
+- `compact` 是内置 context tool，用于把旧 messages 摘要到 `context_summary` 并释放活跃上下文。
 
 Knowledge Orchestrator 子流程：
 
@@ -101,10 +102,11 @@ START
 4. 用 `select_relevant_tools_for_messages(...)` 判断本轮是否有 web search intent。
 5. 用 `select_tools_for_state(...)` 基于 Tool Registry 选择可暴露工具。
 6. 拼接系统提示词、后端 skill catalog 与长期记忆。
-7. 根据 `MODEL_POLICY_JSON` 选择 default/complex 模型。
-8. 绑定本轮 relevant tools。
-9. 按 `MODEL_RETRY_*` 重试模型调用。
-10. 将问答摘要写入长期记忆。
+7. 对 `state.messages` 执行 context compaction：大工具结果落盘、旧工具结果占位、长历史裁剪、必要时自动摘要并写 transcript。
+8. 根据压缩后的活跃输入和 `MODEL_POLICY_JSON` 选择 default/complex 模型。
+9. 绑定本轮 relevant tools。
+10. 按 `MODEL_RETRY_*` 重试模型调用；若供应商返回上下文长度错误，则执行一次 reactive compact 后重试。
+11. 将问答摘要写入长期记忆。
 
 ## 5. 工具体系
 
@@ -129,6 +131,7 @@ START
 |---|---|---|---|
 | Builtin | `todo_write` | 默认启用 | 只维护当前 thread 的计划状态，不执行外部动作 |
 | Builtin | `load_skill` | 默认启用 | 按注册表精确名称加载 `backend/skills/*/SKILL.md` 正文 |
+| Builtin | `compact` | 默认启用 | 摘要旧 messages 到 `context_summary`，删除更早上下文，保留合法 tool-call/tool-result pair |
 | Builtin | `task` | 默认启用 | 同步启动隔离上下文子任务，只允许 enabled read-only tools，父流程只接收摘要 |
 | MCP | RFEM/RSTAB tools | `rfem_mcp_enabled` | `MultiServerMCPClient` 加载，Tool Registry metadata 驱动 ToolNode pre-tool hook 审批高风险工具 |
 | Web | Tavily search | `web_search_enabled` + 本轮 web intent | 只有 latest/current/source/search 等意图时暴露 |
@@ -148,7 +151,9 @@ Tool Registry metadata 包含：
 
 `load_skill` 属于 `builtin/knowledge` 工具，始终暴露给模型。后端运行时只扫描 [backend/skills](../../backend/skills) 中每个子目录的 `SKILL.md`，启动时仅将 `name` 与 `description` 组成的 catalog 追加到 system messages；完整 `SKILL.md` 正文只有在模型调用 `load_skill(name)` 时作为 `ToolMessage` 进入当前 messages。`OPENDESIGN_SKILLS_DIR` 可覆盖目录，但必须解析到 `backend/` 内部，避免扫描用户目录、仓库根部开发智能体 skills 或外部路径。`load_skill` 只按注册表名称查找，不接收文件路径。
 
-`task` 属于 `builtin/delegation` 工具，始终暴露给模型，但只适合复杂资料排查、跨工具调查或可独立完成的子任务。`task` 内部用新的 subtask messages 调用模型，并在子任务内通过 `ToolNode` 执行允许的工具。允许条件来自 Tool Registry metadata：当前 state 启用、`read_only=true`、`requires_confirmation=false`，且排除 `task`、`todo_write` 与 `load_skill`。子任务最多运行 8 轮，完成后只把最终摘要作为 `ToolMessage` 返回父 Agent；子任务中间 messages 不写入父 graph state。运行时会把同一个 `ToolHookRegistry.awrap_tool_call` 注入子任务执行器，因此子任务工具调用不绕过现有 hook 边界。
+`compact` 属于 `builtin/context` 工具，始终暴露给模型。它读取当前 thread messages，生成确定性上下文摘要，删除触发 compact 之前的旧 messages，并把摘要写入 `context_summary`；后续模型调用会把 `context_summary` 作为系统消息注入。为了保持消息序列合法，`compact` 会保留当前 AI tool call，并追加对应 `ToolMessage`。自动上下文治理逻辑位于 [backend/app/agent/context.py](../../backend/app/agent/context.py)：每次模型调用前按 `tool_result_budget -> snip_compact -> micro_compact -> auto_compact` 顺序处理活跃输入；遇到上下文长度错误时走 reactive compact。
+
+`task` 属于 `builtin/delegation` 工具，始终暴露给模型，但只适合复杂资料排查、跨工具调查或可独立完成的子任务。`task` 内部用新的 subtask messages 调用模型，并在子任务内通过 `ToolNode` 执行允许的工具。允许条件来自 Tool Registry metadata：当前 state 启用、`read_only=true`、`requires_confirmation=false`，且排除 `task`、`todo_write`、`load_skill` 与 `compact`。子任务最多运行 8 轮，完成后只把最终摘要作为 `ToolMessage` 返回父 Agent；子任务中间 messages 不写入父 graph state。运行时会把同一个 `ToolHookRegistry.awrap_tool_call` 注入子任务执行器，因此子任务工具调用不绕过现有 hook 边界。
 
 ## 6. Knowledge Orchestrator 与 Dlubal 知识库
 
@@ -187,6 +192,7 @@ Tool Registry metadata 包含：
 - `LANGGRAPH_MEMORY_STORE_DB`：默认 `.langgraph_api/opendesign-memory.sqlite`
 - `OPENDESIGN_ADMIN_DB`：默认 `.langgraph_api/opendesign-admin.sqlite`
 - `OPENDESIGN_SKILLS_DIR`：默认 `backend/skills`，且必须位于 `backend/` 内
+- `CONTEXT_POLICY_JSON`：context compaction 阈值、tool result 输出目录和 transcript 目录
 - `DLUBAL_VECTORSTORE_PATH`：默认 `.langgraph_api/knowledge/dlubal`
 
 主要环境变量：
@@ -195,6 +201,7 @@ Tool Registry metadata 包含：
 - `MODEL_POLICY_JSON`
 - `MODEL_AUTO_FALLBACK`
 - `MODEL_RETRY_*`
+- `CONTEXT_POLICY_JSON`
 - `OPENAI_API_KEY`
 - `DEEPSEEK_API_KEY`
 - `TAVILY_API_KEY`

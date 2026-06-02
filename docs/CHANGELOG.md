@@ -26,6 +26,9 @@
 ## [未发布]
 
 ### 新增
+- 新增 context compaction 长会话治理：模型调用前执行 tool result 预算、长历史裁剪、旧工具结果占位、自动摘要 transcript 与 reactive compact。
+- 新增内置 `compact` context tool，将旧 messages 摘要到 `context_summary` 并删除触发 compact 前的历史，保持显式 `StateGraph` 主线不变。
+- 新增 `CONTEXT_POLICY_JSON` 配置和 ADR-012，记录上下文压缩阈值、落盘目录、transcript 与回滚策略。
 - 新增 Knowledge Orchestrator 三层知识架构：`KnowledgeSourceRegistry` 管理多知识源，`knowledge_*` graph state 承载通用检索编排结果，Dlubal/RFEM Chroma 检索作为首个 `dlubal_rfem` source 接入。
 - 新增 ADR-011，记录多知识源编排、Dlubal source 适配、普通工具池隔离和后续 Neo4j/公司知识库扩展路径。
 - 新增内置 `load_skill` skill-loading tool，启动时仅向 system messages 注入 `backend/skills` catalog，按需加载完整 `SKILL.md` 正文。
@@ -45,6 +48,7 @@
 - 项目宪法升级至 v1.8.0，新增原则 XII：每完成一次任务必须记录 `docs/CHANGELOG.md`，并先读取 `docs/DOCS_GOVERNANCE.md` 后更新受影响 docs。
 
 ### 修改
+- `task` 子任务工具裁剪新增排除 `compact`，避免子任务压缩父 thread 上下文。
 - 将原 Dlubal 专属 RAG graph 分支重接为统一 `knowledge_select_sources -> knowledge_request_tool -> knowledge_tools -> knowledge_grade_results -> knowledge_answer/no_answer` 子流程，并移除旧 `dlubal_rag_*` state；Dlubal 现在仅作为 `KnowledgeSource(id="dlubal_rfem")` 接入。
 - 将 `backend/main.py` 瘦身为 LangGraph `http.app` 稳定入口，并把 auxiliary API 拆分到 `backend/app/api/routers/`；同时将 `backend/app/agent` 下的 tools、RAG、runtime 代码归入 `tools/`、`rag/`、`runtime/` 子包，保持现有 URL 与 graph 入口不变。
 - 将 RFEM approval 从“注册时包装工具对象”重构为“Tool Registry metadata + ToolNode pre-tool hook”，移除旧包装兼容路径，registry 仅负责原始工具与 metadata。

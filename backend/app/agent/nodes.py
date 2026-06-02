@@ -7,6 +7,12 @@ from langchain_core.messages import SystemMessage, ToolMessage
 from langchain_core.tools import BaseTool
 from langgraph.runtime import Runtime
 
+from app.agent.context import (
+    compact_messages_for_model,
+    context_policy_from_settings,
+    is_context_length_error,
+    reactive_compact_messages,
+)
 from app.agent.prompts import SYSTEM_PROMPT
 from app.agent.runtime.memory import load_long_term_memory, save_long_term_memory
 from app.agent.runtime.modeling import (
@@ -86,6 +92,9 @@ def build_system_messages(
                 )
             )
         )
+    context_summary = str(state.get("context_summary") or "").strip()
+    if context_summary:
+        messages.append(SystemMessage(content=f"已压缩上下文摘要:\n{context_summary}"))
     if memory_context:
         messages.append(SystemMessage(content=f"长期记忆:\n{memory_context}"))
     return messages
@@ -97,12 +106,17 @@ def build_call_model_node(
 ):
     all_tools = list(tools)
     skill_catalog = skill_catalog_from_tools(tuple(all_tools))
+    context_policy = context_policy_from_settings(settings)
 
     async def call_model(
         state: AgentState,
         runtime: Runtime[Any],
     ) -> dict[str, Any]:
         state_messages = state.get("messages", [])
+        compacted_state_messages = compact_messages_for_model(
+            list(state_messages),
+            context_policy,
+        )
         todo_rounds_since_update = next_todo_round_count(state)
         candidate_tools = list(all_tools)
         if bool(state.get("rfem_mcp_enabled", False)) and not any(
@@ -127,30 +141,48 @@ def build_call_model_node(
         memory_context = await load_long_term_memory(runtime)
         state_for_prompt = dict(state)
         state_for_prompt["todo_rounds_since_update"] = todo_rounds_since_update
-        model_input = build_system_messages(
-            state_for_prompt,
-            memory_context=memory_context,
-            skill_catalog=skill_catalog,
-        )
-        model_input.extend(state_messages)
+
+        def build_model_input(messages: list[Any]) -> list[Any]:
+            next_input = build_system_messages(
+                state_for_prompt,
+                memory_context=memory_context,
+                skill_catalog=skill_catalog,
+            )
+            next_input.extend(messages)
+            return next_input
+
+        model_input = build_model_input(compacted_state_messages)
 
         last_error: Exception | None = None
-        for model_name in candidate_model_names(state_messages, settings):
-            try:
-                runnable = bind_tools(build_model(model_name, settings), relevant_tools)
-                response = await ainvoke_with_retry(runnable, model_input, settings)
-                await save_long_term_memory(
-                    runtime,
-                    messages=state_messages,
-                    response=response,
-                )
-                return {
-                    "messages": [response],
-                    "todo_rounds_since_update": todo_rounds_since_update,
-                }
-            except Exception as exc:  # noqa: BLE001 - try configured fallback models.
-                last_error = exc
-                continue
+        reactive_compactions = 0
+        for model_name in candidate_model_names(compacted_state_messages, settings):
+            runnable = bind_tools(build_model(model_name, settings), relevant_tools)
+            while True:
+                try:
+                    response = await ainvoke_with_retry(runnable, model_input, settings)
+                    await save_long_term_memory(
+                        runtime,
+                        messages=state_messages,
+                        response=response,
+                    )
+                    return {
+                        "messages": [response],
+                        "todo_rounds_since_update": todo_rounds_since_update,
+                    }
+                except Exception as exc:  # noqa: BLE001 - try configured fallback models.
+                    if (
+                        is_context_length_error(exc)
+                        and reactive_compactions < context_policy.max_reactive_compactions
+                    ):
+                        compacted_state_messages = reactive_compact_messages(
+                            compacted_state_messages,
+                            context_policy,
+                        )
+                        model_input = build_model_input(compacted_state_messages)
+                        reactive_compactions += 1
+                        continue
+                    last_error = exc
+                    break
 
         if last_error is None:
             raise RuntimeError("没有可用模型")

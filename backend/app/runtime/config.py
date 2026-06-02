@@ -16,6 +16,18 @@ _DEFAULT_MODEL_POLICY: dict[str, Any] = {
         "tool_calls_threshold": 2,
     },
 }
+_DEFAULT_CONTEXT_POLICY: dict[str, Any] = {
+    "max_messages": 50,
+    "keep_head_messages": 3,
+    "tool_result_budget_chars": 200_000,
+    "large_tool_result_threshold_chars": 30_000,
+    "persisted_preview_chars": 2_000,
+    "keep_recent_tool_results": 3,
+    "compact_tool_result_min_chars": 120,
+    "reactive_tail_messages": 5,
+    "max_reactive_compactions": 1,
+    "auto_compact_chars": 120_000,
+}
 
 _MCP_CONTROL_KEYS = {"enabled", "retries", "timeout_seconds", "backoff_seconds"}
 _BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -38,6 +50,7 @@ class AppSettings:
     model_policy: dict[str, Any]
     model_retry_policy: dict[str, Any]
     model_auto_fallback: bool
+    context_policy: dict[str, Any]
     skills_dir: Path
 
 
@@ -230,6 +243,51 @@ def _load_model_retry_policy() -> dict[str, Any]:
     }
 
 
+def _normalize_context_policy(raw_policy: dict[str, Any], repo_dir: Path) -> dict[str, Any]:
+    policy = dict(_DEFAULT_CONTEXT_POLICY)
+    policy.update(raw_policy)
+
+    min_values = {
+        "max_messages": 1,
+        "keep_head_messages": 0,
+        "tool_result_budget_chars": 1,
+        "large_tool_result_threshold_chars": 1,
+        "persisted_preview_chars": 0,
+        "keep_recent_tool_results": 0,
+        "compact_tool_result_min_chars": 0,
+        "reactive_tail_messages": 0,
+        "max_reactive_compactions": 0,
+        "auto_compact_chars": 1,
+    }
+    for key, min_value in min_values.items():
+        try:
+            value = int(policy[key])
+        except (TypeError, ValueError) as exc:
+            raise RuntimeError(f"CONTEXT_POLICY_JSON.{key} 必须是整数") from exc
+        if value < min_value:
+            raise RuntimeError(f"CONTEXT_POLICY_JSON.{key} 必须 >= {min_value}")
+        policy[key] = value
+
+    raw_tool_results_dir = str(policy.get("tool_results_dir") or "").strip()
+    if raw_tool_results_dir:
+        tool_results_dir = Path(raw_tool_results_dir)
+        if not tool_results_dir.is_absolute():
+            tool_results_dir = repo_dir / tool_results_dir
+    else:
+        tool_results_dir = repo_dir / ".langgraph_api" / "context" / "tool-results"
+    policy["tool_results_dir"] = str(tool_results_dir)
+
+    raw_transcript_dir = str(policy.get("transcript_dir") or "").strip()
+    if raw_transcript_dir:
+        transcript_dir = Path(raw_transcript_dir)
+        if not transcript_dir.is_absolute():
+            transcript_dir = repo_dir / transcript_dir
+    else:
+        transcript_dir = repo_dir / ".langgraph_api" / "context" / "transcripts"
+    policy["transcript_dir"] = str(transcript_dir)
+    return policy
+
+
 def load_settings() -> AppSettings:
     default_model = os.getenv("DEFAULT_MODEL", "mock:assistant").strip() or "mock:assistant"
     repo_dir = Path(__file__).resolve().parents[3]
@@ -279,6 +337,10 @@ def load_settings() -> AppSettings:
     raw_model_policy = _load_json_env("MODEL_POLICY_JSON")
     model_policy = _normalize_model_policy(raw_model_policy, default_model)
     model_retry_policy = _load_model_retry_policy()
+    context_policy = _normalize_context_policy(
+        _load_json_env("CONTEXT_POLICY_JSON"),
+        repo_dir,
+    )
 
     return AppSettings(
         default_model=default_model,
@@ -293,6 +355,7 @@ def load_settings() -> AppSettings:
         model_policy=model_policy,
         model_retry_policy=model_retry_policy,
         model_auto_fallback=model_auto_fallback,
+        context_policy=context_policy,
         skills_dir=skills_dir,
     )
 

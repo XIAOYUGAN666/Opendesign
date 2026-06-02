@@ -9,6 +9,7 @@ from langchain_core.tools import StructuredTool
 
 from app.agent import graph as agent_graph
 from app.agent import nodes as agent_nodes
+from app.agent.tools.compact import COMPACT_TOOL_NAME, build_compact_tool
 from app.agent.tools.registry import ToolRegistry
 from app.agent.tools.skills import LOAD_SKILL_TOOL_NAME, SkillRegistry, build_load_skill_tool
 from app.agent.tools.tasks import TASK_TOOL_NAME, TaskExecutor, build_task_tool
@@ -57,6 +58,133 @@ def test_build_graph_invokes_explicit_langgraph_mock_agent(monkeypatch, tmp_path
     )
 
     assert result["messages"][-1].content.startswith("这是 mock 模型响应")
+
+
+def test_agent_model_input_applies_context_compaction_policy(monkeypatch, tmp_path):
+    captured_messages: list[list] = []
+
+    class CapturingRunnable:
+        async def ainvoke(self, messages):
+            captured_messages.append(messages)
+            return AIMessage(content="Compacted answer.")
+
+    def fake_bind_tools(model, tools):
+        return CapturingRunnable()
+
+    settings = SimpleNamespace(
+        default_model="mock:assistant",
+        model_policy={
+            "default_model": "mock:assistant",
+            "complex_model": "mock:assistant",
+            "fallback_models": ["mock:assistant"],
+            "complexity": {"input_chars_threshold": 120},
+        },
+        model_retry_policy={
+            "max_retries": 0,
+            "initial_delay": 0,
+            "backoff_factor": 1,
+            "max_delay": 0,
+        },
+        model_auto_fallback=False,
+        context_policy={
+            "tool_result_budget_chars": 40,
+            "large_tool_result_threshold_chars": 20,
+            "persisted_preview_chars": 8,
+            "tool_results_dir": tmp_path / "tool-results",
+        },
+    )
+
+    monkeypatch.setattr(agent_nodes, "bind_tools", fake_bind_tools)
+    graph = agent_graph._build_graph([], settings=settings)
+
+    result = asyncio.run(
+        graph.ainvoke(
+            {
+                "messages": [
+                    HumanMessage(content="Inspect tool output"),
+                    ToolMessage(
+                        content="A" * 60,
+                        name="read_file",
+                        tool_call_id="tool-call-1",
+                    ),
+                    ToolMessage(
+                        content="small",
+                        name="glob",
+                        tool_call_id="tool-call-2",
+                    ),
+                ]
+            },
+            {"configurable": {"thread_id": "context-compaction-thread"}},
+        )
+    )
+
+    tool_messages = [
+        message for message in captured_messages[0] if isinstance(message, ToolMessage)
+    ]
+    assert result["messages"][-1].content == "Compacted answer."
+    assert tool_messages[0].content.startswith("<persisted-output>")
+    assert "Preview:\nAAAAAAAA" in tool_messages[0].content
+    assert tool_messages[1].content == "small"
+
+
+def test_agent_reactive_compacts_once_after_prompt_too_long(monkeypatch):
+    captured_messages: list[list] = []
+
+    class FailingOnceRunnable:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        async def ainvoke(self, messages):
+            self.calls += 1
+            captured_messages.append(messages)
+            if self.calls == 1:
+                raise RuntimeError("prompt_too_long")
+            return AIMessage(content="Recovered after reactive compact.")
+
+    runnable = FailingOnceRunnable()
+
+    def fake_bind_tools(model, tools):
+        return runnable
+
+    settings = SimpleNamespace(
+        default_model="mock:assistant",
+        model_policy={
+            "default_model": "mock:assistant",
+            "complex_model": "mock:assistant",
+            "fallback_models": ["mock:assistant"],
+            "complexity": {"input_chars_threshold": 120},
+        },
+        model_retry_policy={
+            "max_retries": 0,
+            "initial_delay": 0,
+            "backoff_factor": 1,
+            "max_delay": 0,
+        },
+        model_auto_fallback=False,
+        context_policy={"reactive_tail_messages": 1},
+    )
+
+    monkeypatch.setattr(agent_nodes, "bind_tools", fake_bind_tools)
+    graph = agent_graph._build_graph([], settings=settings)
+
+    result = asyncio.run(
+        graph.ainvoke(
+            {
+                "messages": [
+                    HumanMessage(content="old context"),
+                    HumanMessage(content="important latest request"),
+                ]
+            },
+            {"configurable": {"thread_id": "reactive-compact-thread"}},
+        )
+    )
+
+    second_call_content = "\n".join(str(message.content) for message in captured_messages[1])
+    assert result["messages"][-1].content == "Recovered after reactive compact."
+    assert runnable.calls == 2
+    assert "[Reactive compact]" in second_call_content
+    assert "old context" in second_call_content
+    assert "important latest request" in second_call_content
 
 
 def test_make_graph_loads_tools_from_runtime_registry(monkeypatch):
@@ -258,6 +386,53 @@ Full review instructions.
     assert captured_tool_names == [[LOAD_SKILL_TOOL_NAME], [LOAD_SKILL_TOOL_NAME]]
 
 
+def test_build_graph_executes_compact_tool_and_returns_to_agent(monkeypatch):
+    compact_tool = build_compact_tool()
+
+    class ParentRunnable:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        async def ainvoke(self, messages):
+            self.calls += 1
+            if self.calls == 1:
+                return AIMessage(
+                    content="",
+                    tool_calls=[
+                        {
+                            "name": COMPACT_TOOL_NAME,
+                            "args": {"focus": "preserve original goal"},
+                            "id": "compact-call-1",
+                        }
+                    ],
+                )
+            content = "\n".join(str(message.content) for message in messages)
+            assert "已压缩上下文摘要" in content
+            assert "Original goal: keep context small." in content
+            return AIMessage(content="Compacted final answer.")
+
+    parent_runnable = ParentRunnable()
+    captured_tool_names: list[list[str]] = []
+
+    def fake_bind_tools(model, tools):
+        captured_tool_names.append([tool.name for tool in tools])
+        return parent_runnable
+
+    monkeypatch.setattr(agent_nodes, "bind_tools", fake_bind_tools)
+    graph = agent_graph._build_graph([compact_tool])
+
+    result = asyncio.run(
+        graph.ainvoke(
+            {"messages": [HumanMessage(content="Original goal: keep context small.")]},
+            {"configurable": {"thread_id": "compact-graph-thread"}},
+        )
+    )
+
+    assert result["messages"][-1].content == "Compacted final answer."
+    assert parent_runnable.calls == 2
+    assert captured_tool_names == [[COMPACT_TOOL_NAME], [COMPACT_TOOL_NAME]]
+
+
 def test_todo_round_count_increments_after_non_todo_tool_message():
     state = {
         "messages": [
@@ -337,3 +512,17 @@ def test_system_messages_include_skill_catalog_without_full_skill_body():
     assert "code-review" in content
     assert LOAD_SKILL_TOOL_NAME in content
     assert "Full review instructions." not in content
+
+
+def test_system_messages_include_compacted_context_summary():
+    messages = agent_nodes.build_system_messages(
+        {
+            "todo_rounds_since_update": 0,
+            "context_summary": "[Compacted context summary]\n- User: original goal",
+        },
+        memory_context="",
+    )
+
+    content = "\n".join(str(message.content) for message in messages)
+    assert "已压缩上下文摘要" in content
+    assert "original goal" in content

@@ -64,6 +64,28 @@ npm run agent:dev
 - `MODEL_RETRY_INITIAL_DELAY_SECONDS`
 - `MODEL_RETRY_BACKOFF_FACTOR`
 - `MODEL_RETRY_MAX_DELAY_SECONDS`
+- `CONTEXT_POLICY_JSON`
+  - JSON object。
+  - 控制 context compaction 阈值、tool result 落盘目录、transcript 目录和 reactive compact 次数。
+  - 默认 tool result 目录：`.langgraph_api/context/tool-results`。
+  - 默认 transcript 目录：`.langgraph_api/context/transcripts`。
+
+示例：
+
+```json
+{
+  "max_messages": 50,
+  "keep_head_messages": 3,
+  "tool_result_budget_chars": 200000,
+  "large_tool_result_threshold_chars": 30000,
+  "persisted_preview_chars": 2000,
+  "keep_recent_tool_results": 3,
+  "compact_tool_result_min_chars": 120,
+  "reactive_tail_messages": 5,
+  "max_reactive_compactions": 1,
+  "auto_compact_chars": 120000
+}
+```
 
 ### 3.3 LangGraph 持久化
 

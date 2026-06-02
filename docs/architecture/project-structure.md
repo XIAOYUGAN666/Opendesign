@@ -34,6 +34,7 @@ Opendesign/
 │   │   │   ├── graph.py          # graph id=agent 的工厂入口
 │   │   │   ├── state.py          # LangGraph state schema
 │   │   │   ├── nodes.py          # 模型节点与工具选择
+│   │   │   ├── context.py        # 上下文压缩、tool result 预算、transcript 与 reactive compact
 │   │   │   ├── routing.py        # 普通 agent/tool loop 条件路由
 │   │   │   ├── prompts.py        # 系统提示词
 │   │   │   ├── rag/
@@ -49,6 +50,7 @@ Opendesign/
 │   │   │       ├── todos.py      # todo_write planning tool 与 state update
 │   │   │       ├── skills.py     # load_skill 工具、backend/skills 扫描与 catalog
 │   │   │       ├── tasks.py      # task subtask delegation tool 与隔离上下文执行器
+│   │   │       ├── compact.py    # compact context tool 与 context_summary state update
 │   │   │       ├── capabilities.py # state-aware tool selector 入口
 │   │   │       ├── policy.py     # RFEM 风险分类与 HITL interrupt
 │   │   │       ├── mcp.py        # MultiServerMCPClient 加载

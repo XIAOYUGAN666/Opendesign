@@ -17,6 +17,7 @@ Scope: backend
 - 模型基础：LangChain chat models，`provider:model` 标识
 - 工具执行：LangGraph `ToolNode`
 - 工具治理：Tool Registry + Tool Hooks + Knowledge Orchestrator + TodoWrite planning + Skill loading + Subtask delegation + capability flags + intent selection
+- 上下文治理：context compaction + compact tool + transcript + reactive compact
 - 前端协议：`@langchain/react` v1 `useStream`
 - 后端协议：LangGraph Agent Server v2 event streaming
 - 状态持久化：SQLite checkpoint
@@ -78,6 +79,7 @@ Scope: backend
 - knowledge source tool：当前来自 `build_dlubal_knowledge_tool(settings)`，注册为 `KnowledgeSource(id="dlubal_rfem")`
 - builtin planning tool：来自 `build_todo_write_tool()`
 - builtin skill loading tool：来自 `build_load_skill_tool(SkillRegistry(settings.skills_dir))`
+- builtin context tool：来自 `build_compact_tool()`
 - builtin delegation tool：来自 `build_task_tool(TaskExecutor(...))`
 - Tool hooks：`build_runtime_tool_hook_registry(...)` 根据 descriptor map 注册工具生命周期 hook，当前 `PermissionPolicy.pre_tool_use` 负责 RFEM 高风险工具审批。
 
@@ -154,7 +156,22 @@ RFEM 工具来源：
 - `load_skill` 是 `builtin/knowledge`、read-only、默认启用、无需用户审批。
 - `task` 子任务不继承 `load_skill`，避免子任务自行扩展知识上下文；父 Agent 应先加载必要技能，再委派子任务。
 
-### 5.8 Subtask delegation
+### 5.8 Context compaction
+
+Context compaction 是长会话上下文治理能力，落在显式 LangGraph `StateGraph` 的模型节点内，而不是替换主编排：
+
+- `backend/app/agent/context.py` 在每次模型调用前处理活跃 `messages`。
+- 执行顺序为 `tool_result_budget -> snip_compact -> micro_compact -> auto_compact`。
+- 大工具结果超过预算时写入 `.langgraph_api/context/tool-results`，活跃上下文保留 `<persisted-output>` 路径和预览。
+- 旧工具结果只保留最近 N 条完整内容，更早的大结果替换为占位符。
+- 长历史保留头部与尾部，中间插入 snipped boundary message。
+- 超过 `auto_compact_chars` 时写 JSONL transcript 到 `.langgraph_api/context/transcripts`，并用摘要消息替换活跃输入。
+- 模型返回 `prompt_too_long`、`too many tokens` 或 context length 错误时，做有限次数 reactive compact 后重试。
+- `compact` 是 `builtin/context`、read-only、默认启用工具。它将旧 messages 摘要到 `context_summary`，删除触发 compact 前的旧消息，并保留当前 compact tool-call/tool-result pair。
+- `context_summary` 会作为 system message 注入后续模型调用。
+- 当前摘要为确定性摘要，不额外发起嵌套 LLM 摘要调用；后续如需模型摘要器，应单独增加限流、失败熔断和测试。
+
+### 5.9 Subtask delegation
 
 `task` 是内置同步委派工具，用于复杂资料排查、跨工具调查或可独立完成的子任务。它不替代 `todo_write`：
 
@@ -163,7 +180,7 @@ RFEM 工具来源：
 - 父 Agent 只接收子任务最终摘要，不接收子任务中间 messages。
 - 子任务最多运行 8 轮，超过后返回可读兜底。
 - 子任务工具集由 Tool Registry metadata 裁剪，只允许当前 state 启用、read-only、无需确认的工具。
-- 子任务显式排除 `task`、`todo_write` 与 `load_skill`，防止递归委派、计划状态污染和子任务自行扩展知识上下文。
+- 子任务显式排除 `task`、`todo_write`、`load_skill` 与 `compact`，防止递归委派、计划状态污染、子任务自行扩展知识上下文或压缩父 thread。
 - Web search 仍需 `web_search_enabled` 与子任务描述中的 web/search/latest/source intent。
 - RFEM 高风险修改类工具不进入子任务；需要修改外部模型时由父 Agent 显式调用，并继续走 HITL approval。
 - 运行时会把 `ToolHookRegistry.awrap_tool_call` 注入 `TaskExecutor`，子任务工具调用仍经过同一 ToolNode hook 边界。
@@ -174,6 +191,7 @@ RFEM 工具来源：
 - 模型 fallback：默认关闭，显式配置后才启用。
 - Skill 缺失：`load_skill` 返回 `Skill not found: <name>`，父 Agent 基于工具结果继续。
 - Subtask 轮数耗尽：返回 `Subtask stopped after ... turns`，父 Agent 基于该工具结果继续。
+- Context 过长：先执行模型输入前 context compaction；供应商仍报上下文长度错误时，执行有限次数 reactive compact。
 - MCP/RFEM 不可用：模型节点捕获 RFEM 强制加载失败，保持聊天可用。
 - 知识源索引不可用：工具返回 `no_index`，Knowledge Orchestrator 走 no-answer 响应。
 - Web search API key 缺失：web tool 列表为空，普通回答路径不受影响。
@@ -189,6 +207,7 @@ RFEM 工具来源：
 - `agent_todos` 当前计划与 todo reminder 状态
 - skill catalog 注入状态、`load_skill` 调用名称与结果状态
 - `task` 调用描述、最终摘要、轮数上限兜底
+- context compaction 策略、`context_summary`、transcript 路径和 persisted tool result 路径
 - 工具名称、来源、risk level、结果状态
 - RFEM interrupt 审批结果、edited args、thread id 与 run id
 - Knowledge Orchestrator source ids、status、query、citations、error
@@ -204,6 +223,7 @@ RFEM 工具来源：
 - 工具误调用率明显升高
 - `load_skill` 频繁加载无关技能或尝试路径形式名称
 - `task` 被滥用于简单问答或频繁耗尽轮数
+- `compact` 频繁误删关键上下文、transcript 无法写入或 reactive compact 仍无法恢复上下文长度错误
 - RFEM 高风险工具绕过审批
 - Knowledge Orchestrator 回答缺少引用、漏查关键知识源或编造来源
 - v2 protocol RC 出现阻断级兼容问题
