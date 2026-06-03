@@ -2,9 +2,14 @@ import { Activity, CheckCircle2, Loader2, ShieldAlert, Square } from "lucide-rea
 
 import {
   backgroundTaskStatusLabel,
+  teamMemberStatusLabel,
+  teamProtocolStatusLabel,
   todoStatusLabel,
   type AgentTodo,
   type BackgroundTask,
+  type TeamMember,
+  type TeamMessage,
+  type TeamProtocol,
 } from "../lib/agentState";
 import { formatToolValue } from "../lib/toolCalls";
 import type { InterruptView, ToolCallView } from "../types";
@@ -16,6 +21,9 @@ export type RunEventsPanelProps = {
   activeRunId: string | null;
   agentTodos: AgentTodo[];
   backgroundTasks: BackgroundTask[];
+  teamMembers: TeamMember[];
+  teamMessages: TeamMessage[];
+  teamProtocols: TeamProtocol[];
   approvalAllows: (decision: "approve" | "edit" | "reject") => boolean;
   approvalDraftArgs: string;
   approvalDraftError: string;
@@ -36,6 +44,9 @@ export function RunEventsPanel({
   activeRunId,
   agentTodos,
   backgroundTasks,
+  teamMembers,
+  teamMessages,
+  teamProtocols,
   approvalAllows,
   approvalDraftArgs,
   approvalDraftError,
@@ -65,6 +76,9 @@ export function RunEventsPanel({
     toolCalls.length > 0 ||
     agentTodos.length > 0 ||
     backgroundTasks.length > 0 ||
+    teamMembers.length > 0 ||
+    teamMessages.length > 0 ||
+    teamProtocols.length > 0 ||
     Boolean(activeInterrupt);
 
   if (!shouldRender) {
@@ -153,6 +167,74 @@ export function RunEventsPanel({
                   </li>
                 ))}
               </ol>
+            </section>
+          ) : null}
+
+          {teamMembers.length > 0 || teamMessages.length > 0 || teamProtocols.length > 0 ? (
+            <section className="agent-todo-list team-member-list" data-testid="team-member-list">
+              <header className="agent-todo-header">
+                <div>
+                  <span>队友</span>
+                  <strong>协作状态</strong>
+                </div>
+                <span className="status-badge is-muted">{teamMembers.length} 位</span>
+              </header>
+              {teamMembers.length > 0 ? (
+                <ol>
+                  {teamMembers.map((member) => (
+                    <li key={member.name} className={`is-${member.status.replace("_", "-")}`}>
+                      <span className="agent-todo-marker" aria-hidden="true" />
+                      <span className="agent-todo-content">
+                        <strong>{member.name}</strong>
+                        <span>{member.role}</span>
+                      </span>
+                      <span className={`status-badge is-${member.status.replace("_", "-")}`}>
+                        {teamMemberStatusLabel(member)}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              ) : null}
+              {teamProtocols.length > 0 ? (
+                <>
+                  <header className="agent-todo-header">
+                    <div>
+                      <span>协议</span>
+                      <strong>请求状态</strong>
+                    </div>
+                    <span className="status-badge is-muted">{teamProtocols.length} 项</span>
+                  </header>
+                  <ol className="team-message-list">
+                    {teamProtocols.slice(-3).map((protocol) => (
+                      <li key={protocol.requestId} className={`is-${protocol.status.replace("_", "-")}`}>
+                        <span className="agent-todo-marker" aria-hidden="true" />
+                        <span className="agent-todo-content">
+                          <strong>{protocol.requestId}</strong>
+                          <span>{protocol.sender} → {protocol.target}</span>
+                        </span>
+                        <span className="status-badge is-muted">{protocol.type}</span>
+                        <span className={`status-badge is-${protocol.status.replace("_", "-")}`}>
+                          {teamProtocolStatusLabel(protocol)}
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                </>
+              ) : null}
+              {teamMessages.length > 0 ? (
+                <ol className="team-message-list">
+                  {teamMessages.slice(-3).map((message) => (
+                    <li key={message.id} className="is-completed">
+                      <span className="agent-todo-marker" aria-hidden="true" />
+                      <span className="agent-todo-content">
+                        <strong>{message.fromAgent}</strong>
+                        <span>{message.content}</span>
+                      </span>
+                      <span className="status-badge is-muted">{message.type}</span>
+                    </li>
+                  ))}
+                </ol>
+              ) : null}
             </section>
           ) : null}
 

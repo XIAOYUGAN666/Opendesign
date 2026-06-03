@@ -105,6 +105,9 @@ npm run agent:dev
 - `OPENDESIGN_BACKGROUND_TASK_DB`
   - 默认：`.langgraph_api/opendesign-background-tasks.sqlite`
   - 用于后台任务 runtime 的 `background_tasks` 表，保存 `task(run_in_background=true)` 的运行状态、完成输出和通知消费状态。
+- `OPENDESIGN_TEAM_DB`
+  - 默认：`.langgraph_api/opendesign-teams.sqlite`
+  - 用于 Agent Teams runtime 的 `team_members`、`team_messages` 与 `team_protocol_requests` 表，保存队友注册、消息、inbox 消费状态和请求-响应协议状态。
 
 ### 3.4 Skill loading
 

@@ -9,7 +9,11 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.prebuilt import ToolNode
 from langgraph_sdk.runtime import ServerRuntime
 
-from app.agent.nodes import build_background_notifications_node, build_call_model_node
+from app.agent.nodes import (
+    build_background_notifications_node,
+    build_call_model_node,
+    build_team_notifications_node,
+)
 from app.agent.rag.knowledge import (
     build_default_knowledge_source_registry,
     build_knowledge_answer_node,
@@ -24,6 +28,7 @@ from app.agent.rag.knowledge import (
 from app.agent.routing import route_after_model
 from app.agent.runtime.background_tasks import BackgroundTaskManager, BackgroundTaskStore
 from app.agent.runtime.persistence import open_sqlite_checkpointer, open_sqlite_store
+from app.agent.runtime.team import AgentTeamManager, AgentTeamStore
 from app.agent.state import AgentState
 from app.agent.tools.hooks import ToolHookRegistry
 from app.agent.tools.policy import PermissionPolicy
@@ -68,6 +73,7 @@ def _build_graph(
     settings: AppSettings | None = None,
     tool_hooks: ToolHookRegistry | None = None,
     background_task_manager: BackgroundTaskManager | None = None,
+    team_manager: AgentTeamManager | None = None,
 ):
     settings = settings or SETTINGS
     all_tools = list(tools or [])
@@ -90,30 +96,49 @@ def _build_graph(
             "background_notifications_after_tools",
             collect_background_notifications,
         )
+    if team_manager is not None:
+        collect_team_notifications = build_team_notifications_node(team_manager)
+        builder.add_node(
+            "team_notifications_entry",
+            collect_team_notifications,
+        )
+        builder.add_node(
+            "team_notifications_after_tools",
+            collect_team_notifications,
+        )
+
+    entry_nodes: list[str] = []
+    if background_task_manager is not None:
+        entry_nodes.append("background_notifications_entry")
+    if team_manager is not None:
+        entry_nodes.append("team_notifications_entry")
+
+    def wire_entry(target: str) -> None:
+        current = START
+        for node_name in entry_nodes:
+            builder.add_edge(current, node_name)
+            current = node_name
+        builder.add_edge(current, target)
+
+    def wire_after_tools() -> None:
+        current = "tools"
+        if background_task_manager is not None:
+            builder.add_edge(current, "background_notifications_after_tools")
+            current = "background_notifications_after_tools"
+        if team_manager is not None:
+            builder.add_edge(current, "team_notifications_after_tools")
+            current = "team_notifications_after_tools"
+        builder.add_edge(current, "agent")
 
     if normal_tools:
         builder.add_node("tools", _build_tool_node(normal_tools, tool_hooks=tool_hooks))
         builder.add_conditional_edges("agent", route_after_model, {"tools": "tools", END: END})
-        if background_task_manager is not None:
-            builder.add_edge("tools", "background_notifications_after_tools")
-            builder.add_edge("background_notifications_after_tools", "agent")
-        else:
-            builder.add_edge("tools", "agent")
+        wire_after_tools()
     else:
         builder.add_edge("agent", END)
 
-    entry_node = (
-        "background_notifications_entry"
-        if background_task_manager is not None
-        else START
-    )
-
     if not knowledge_registry.sources:
-        if background_task_manager is not None:
-            builder.add_edge(START, entry_node)
-            builder.add_edge(entry_node, "agent")
-        else:
-            builder.add_edge(START, "agent")
+        wire_entry("agent")
     else:
 
         def select_sources(state: dict[str, Any]) -> dict[str, Any]:
@@ -142,11 +167,7 @@ def _build_graph(
         )
         builder.add_node("knowledge_no_answer", generate_knowledge_no_answer)
 
-        if background_task_manager is not None:
-            builder.add_edge(START, entry_node)
-            builder.add_edge(entry_node, "knowledge_select_sources")
-        else:
-            builder.add_edge(START, "knowledge_select_sources")
+        wire_entry("knowledge_select_sources")
         builder.add_conditional_edges(
             "knowledge_select_sources",
             route_after_knowledge_selection,
@@ -180,27 +201,39 @@ async def make_graph(runtime: ServerRuntime) -> AsyncIterator[Any]:
             background_task_manager = BackgroundTaskManager(
                 BackgroundTaskStore(SETTINGS.background_task_db_path)
             )
-            if runtime.execution_runtime:
-                registry = await build_runtime_tool_registry(SETTINGS)
-                tool_hooks = build_runtime_tool_hook_registry(
-                    registry,
-                    SETTINGS,
-                    background_task_manager,
-                )
+            team_manager = AgentTeamManager(
+                AgentTeamStore(SETTINGS.team_db_path),
+                enable_idle_loops=True,
+            )
+            try:
+                if runtime.execution_runtime:
+                    registry = await build_runtime_tool_registry(
+                        SETTINGS,
+                        team_manager=team_manager,
+                    )
+                    tool_hooks = build_runtime_tool_hook_registry(
+                        registry,
+                        SETTINGS,
+                        background_task_manager,
+                    )
+                    yield _build_graph(
+                        registry.tools,
+                        checkpointer,
+                        store,
+                        SETTINGS,
+                        tool_hooks,
+                        background_task_manager,
+                        team_manager,
+                    )
+                    return
+
                 yield _build_graph(
-                    registry.tools,
+                    [],
                     checkpointer,
                     store,
                     SETTINGS,
-                    tool_hooks,
-                    background_task_manager,
+                    background_task_manager=background_task_manager,
+                    team_manager=team_manager,
                 )
-                return
-
-            yield _build_graph(
-                [],
-                checkpointer,
-                store,
-                SETTINGS,
-                background_task_manager=background_task_manager,
-            )
+            finally:
+                team_manager.stop_idle_loops()

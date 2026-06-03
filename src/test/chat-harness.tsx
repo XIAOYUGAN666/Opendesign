@@ -37,6 +37,10 @@ type MockStreamValues = {
     created_at?: string;
     updated_at?: string;
   }>;
+  background_tasks?: unknown[];
+  team_members?: unknown[];
+  team_messages?: unknown[];
+  team_protocols?: unknown[];
 };
 
 Object.defineProperty(HTMLElement.prototype, "scrollTo", {

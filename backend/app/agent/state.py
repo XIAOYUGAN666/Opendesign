@@ -22,5 +22,10 @@ class AgentState(TypedDict, total=False):
     agent_tasks: list[dict]
     background_tasks: list[dict]
     background_notifications: list[str]
+    team_thread_id: str
+    team_members: list[dict]
+    team_messages: list[dict]
+    team_notifications: list[str]
+    team_protocols: list[dict]
     todo_rounds_since_update: int
     context_summary: str

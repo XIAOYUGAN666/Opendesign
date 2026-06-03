@@ -2,7 +2,7 @@ import type { Ref, UIEvent } from "react";
 import type { BaseMessage } from "@langchain/core/messages";
 import { ArrowDown } from "lucide-react";
 
-import type { AgentTodo, BackgroundTask } from "../lib/agentState";
+import type { AgentTodo, BackgroundTask, TeamMember, TeamMessage, TeamProtocol } from "../lib/agentState";
 import {
   isAiMessage,
   isHumanMessage,
@@ -19,6 +19,9 @@ export type ConversationPaneProps = {
   activeRunId: string | null;
   agentTodos: AgentTodo[];
   backgroundTasks: BackgroundTask[];
+  teamMembers: TeamMember[];
+  teamMessages: TeamMessage[];
+  teamProtocols: TeamProtocol[];
   approvalAllows: (decision: "approve" | "edit" | "reject") => boolean;
   approvalDraftArgs: string;
   approvalDraftError: string;
@@ -49,6 +52,9 @@ export function ConversationPane({
   activeRunId,
   agentTodos,
   backgroundTasks,
+  teamMembers,
+  teamMessages,
+  teamProtocols,
   approvalAllows,
   approvalDraftArgs,
   approvalDraftError,
@@ -142,6 +148,9 @@ export function ConversationPane({
                 activeRunId={activeRunId}
                 agentTodos={agentTodos}
                 backgroundTasks={backgroundTasks}
+                teamMembers={teamMembers}
+                teamMessages={teamMessages}
+                teamProtocols={teamProtocols}
                 approvalAllows={approvalAllows}
                 approvalDraftArgs={approvalDraftArgs}
                 approvalDraftError={approvalDraftError}

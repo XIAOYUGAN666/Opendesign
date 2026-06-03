@@ -40,6 +40,7 @@ sequenceDiagram
     participant REG as Tool Registry
     participant HOOKS as Tool Hooks
     participant BG as Background Tasks
+    participant TEAM as Agent Teams
     participant SG as StateGraph
     participant PROMPT as Prompt Assembly
     participant REC as Recovery
@@ -53,8 +54,10 @@ sequenceDiagram
     REG-->>GRAPH: MCP + web + knowledge source + builtin tools
     GRAPH->>HOOKS: build_runtime_tool_hook_registry()
     GRAPH->>BG: BackgroundTaskManager(SQLite)
+    GRAPH->>TEAM: AgentTeamManager(SQLite)
     GRAPH->>SG: compile(checkpointer=SQLite, store=SQLite)
     SG->>BG: collect completed background notifications
+    SG->>TEAM: consume lead team inbox and refresh team snapshot
     SG->>PROMPT: assemble SystemMessages from state/tools/memory
     SG->>REC: classify retry/compact/truncation recovery
     REC->>LLM: bind selected tools and invoke
@@ -73,6 +76,7 @@ sequenceDiagram
 
 - 普通路径：`START -> knowledge_select_sources -> agent -> tools? -> agent -> END`
 - 当启用后台任务 runtime 时，入口先经过 `background_notifications_entry` 收集已完成通知；普通工具执行后经过 `background_notifications_after_tools` 再回到 `agent`。
+- 当启用 Agent Teams runtime 时，入口和普通工具执行后会经过 `team_notifications_*` 节点，消费 Lead inbox、路由协议响应、刷新 `team_members` / `team_messages` / `team_protocols` 快照，并把 `team_notifications` 与 `team_protocols` 注入后续系统提示词。
 - `agent` 节点由 [backend/app/agent/nodes.py](../../backend/app/agent/nodes.py) 构建。
 - 普通工具由带 `awrap_tool_call` 的 `ToolNode(normal_tools)` 执行。
 - 知识源工具从普通工具中分离出来，进入统一 Knowledge Orchestrator 子流程。
@@ -82,6 +86,7 @@ sequenceDiagram
 - `task` 支持 `run_in_background=true`，由 ToolNode hook 启动后台执行并立刻返回占位 `ToolMessage`；完成后通知进入 `background_notifications` prompt section。
 - `compact` 是内置 context tool，用于把旧 messages 摘要到 `context_summary` 并释放活跃上下文。
 - `task_create` / `task_list` / `task_get` / `task_claim` / `task_complete` 是内置 Persistent Task System 工具，通过 SQLite 保存跨会话任务图、owner 认领与 `blocked_by` 依赖。
+- `team_spawn_teammate` / `team_send_message` / `team_check_inbox` / `team_request_shutdown` / `team_request_plan` / `team_review_plan` / `team_review_permission` 是内置 Agent Teams 工具，通过 SQLite inbox 注册队友、发送消息、消费 Lead 收件箱并维护请求-响应协议状态。
 
 Knowledge Orchestrator 子流程：
 
@@ -150,6 +155,7 @@ START
 | Builtin | `load_skill` | 默认启用 | 按注册表精确名称加载 `backend/skills/*/SKILL.md` 正文 |
 | Builtin | `compact` | 默认启用 | 摘要旧 messages 到 `context_summary`，删除更早上下文，保留合法 tool-call/tool-result pair |
 | Builtin | `task_create` / `task_list` / `task_get` / `task_claim` / `task_complete` | 默认启用 | Persistent Task System，SQLite 持久化跨会话任务图，支持 owner 认领与 `blocked_by` 依赖解锁 |
+| Builtin | `team_spawn_teammate` / `team_send_message` / `team_check_inbox` / `team_request_shutdown` / `team_request_plan` / `team_review_plan` / `team_review_permission` | 默认启用 | Agent Teams 通信与协议层，SQLite 保存队友、消息、Lead inbox 消费状态和 request-response 状态 |
 | Builtin | `task` | 默认启用 | 同步启动隔离上下文子任务，只允许 enabled read-only tools，父流程只接收摘要 |
 | Builtin runtime | `task(run_in_background=true)` | 默认启用 | 将慢的独立子任务放到后台，返回占位结果，完成后以 `<task_notification>` 注入模型上下文 |
 | MCP | RFEM/RSTAB tools | `rfem_mcp_enabled` | `MultiServerMCPClient` 加载，Tool Registry metadata 驱动 ToolNode pre-tool hook 审批高风险工具 |
@@ -169,6 +175,8 @@ Tool Registry metadata 包含：
 `todo_write` 属于 `builtin/planning` 工具，始终暴露给模型。工具只接受 `content` + `status` 的 todo 列表，状态取值为 `pending`、`in_progress`、`completed`。它返回 LangGraph `Command`，把列表写入 `agent_todos`，并在执行后把 `todo_rounds_since_update` 重置为 0。模型节点在非 todo 工具轮次后递增该计数，达到阈值时追加一条系统提醒，要求模型更新计划。
 
 Persistent Task System 属于 `builtin/task_system` 工具，始终暴露给父 Agent，但不暴露给 `task` 子任务执行器。它提供 `task_create`、`task_list`、`task_get`、`task_claim` 与 `task_complete` 五个工具，把跨会话任务写入 SQLite `agent_tasks` 表。任务状态为 `pending`、`in_progress`、`completed`；`task_claim` 使用原子事务认领 owner，并在 `blocked_by` 依赖未完成时返回阻塞原因；`task_complete` 完成任务后返回新解锁的下游任务 id。工具执行后会用 LangGraph `Command(update=...)` 刷新 graph state 中的 `agent_tasks` 快照，便于前端 inspector 或后续节点读取。
+
+Agent Teams 属于 `builtin/team` 工具，始终暴露给父 Agent，但不暴露给 `task` 子任务执行器。`team_spawn_teammate` 注册队友并写入初始 `task_assignment`；服务端 team manager 会为队友启动 idle mailbox loop，该 loop 长期轮询并只消费协议消息，不吞掉普通任务消息。`team_send_message` 从 Lead 写入指定队友 inbox；`team_check_inbox` 消费 Lead inbox 并把消息写入 `team_notifications`。`team_request_shutdown` 创建 `shutdown` 协议请求并发送 `shutdown_request`；idle loop 收到后回复 `shutdown_response`、标记队友 `completed` 并停止。`team_request_plan` 要求队友提交计划；`team_review_plan` 通过 `request_id` 批准或拒绝 `plan_approval` 请求。`TeamPermissionGate` 会把队友高风险动作冒泡为 `permission_approval` 请求，`team_review_permission` 负责回复。team runtime 使用 SQLite `team_members`、`team_messages` 和 `team_protocol_requests` 表，graph state 暴露 `team_members` / `team_messages` / `team_protocols` 快照。当前实现协议 mailbox loop 和权限冒泡请求，不实现完整多轮 LLM teammate runner。
 
 `load_skill` 属于 `builtin/knowledge` 工具，始终暴露给模型。后端运行时只扫描 [backend/skills](../../backend/skills) 中每个子目录的 `SKILL.md`，启动时仅将 `name` 与 `description` 组成的 catalog 追加到 system messages；完整 `SKILL.md` 正文只有在模型调用 `load_skill(name)` 时作为 `ToolMessage` 进入当前 messages。`OPENDESIGN_SKILLS_DIR` 可覆盖目录，但必须解析到 `backend/` 内部，避免扫描用户目录、仓库根部开发智能体 skills 或外部路径。`load_skill` 只按注册表名称查找，不接收文件路径。
 
@@ -222,6 +230,7 @@ Persistent Task System 属于 `builtin/task_system` 工具，始终暴露给父 
 - `OPENDESIGN_ADMIN_DB`：默认 `.langgraph_api/opendesign-admin.sqlite`
 - `OPENDESIGN_TASK_SYSTEM_DB`：默认 `.langgraph_api/opendesign-tasks.sqlite`，用于 Persistent Task System
 - `OPENDESIGN_BACKGROUND_TASK_DB`：默认 `.langgraph_api/opendesign-background-tasks.sqlite`，用于后台任务状态与完成通知
+- `OPENDESIGN_TEAM_DB`：默认 `.langgraph_api/opendesign-teams.sqlite`，用于 Agent Teams 队友注册、消息和 inbox 消费状态
 - `OPENDESIGN_SKILLS_DIR`：默认 `backend/skills`，且必须位于 `backend/` 内
 - `CONTEXT_POLICY_JSON`：context compaction 阈值、tool result 输出目录和 transcript 目录
 - `DLUBAL_VECTORSTORE_PATH`：默认 `.langgraph_api/knowledge/dlubal`
@@ -240,6 +249,7 @@ Persistent Task System 属于 `builtin/task_system` 工具，始终暴露给父 
 - `OPENDESIGN_SKILLS_DIR`
 - `OPENDESIGN_TASK_SYSTEM_DB`
 - `OPENDESIGN_BACKGROUND_TASK_DB`
+- `OPENDESIGN_TEAM_DB`
 - `DLUBAL_KNOWLEDGE_ROOT`
 - `DLUBAL_EMBEDDING_MODEL`
 

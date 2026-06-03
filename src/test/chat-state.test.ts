@@ -8,6 +8,11 @@ import {
   normalizeBackgroundTasks,
   normalizeAgentTasks,
   normalizeAgentTodos,
+  normalizeTeamMembers,
+  normalizeTeamMessages,
+  normalizeTeamProtocols,
+  teamMemberStatusLabel,
+  teamProtocolStatusLabel,
 } from "../features/chat/lib/agentState";
 
 describe("chat agent state helpers", () => {
@@ -101,5 +106,77 @@ describe("chat agent state helpers", () => {
     expect(tasks[0].createdAt).toBe("2026-06-03T00:00:00Z");
     expect(backgroundTaskStatusLabel(tasks[0])).toBe("后台运行中");
     expect(backgroundTaskStatusLabel(tasks[1])).toBe("后台已完成");
+  });
+
+  it("normalizes team members and messages from graph state", () => {
+    const members = normalizeTeamMembers([
+      {
+        name: "alice",
+        role: "backend reviewer",
+        status: "active",
+        updated_at: "2026-06-03T12:00:00Z",
+      },
+      {
+        name: "bob",
+        role: "tester",
+        status: "completed",
+        error: "",
+      },
+      { name: "bad", role: "bad", status: "paused" },
+    ]);
+    const messages = normalizeTeamMessages([
+      {
+        id: "team_msg_1",
+        from_agent: "alice",
+        to_agent: "lead",
+        msg_type: "result",
+        content: "Schema review complete.",
+        consumed_at: "2026-06-03T12:01:00Z",
+      },
+      { id: "bad", from_agent: "alice", to_agent: "lead", msg_type: "result" },
+    ]);
+
+    expect(members).toHaveLength(2);
+    expect(members[0].name).toBe("alice");
+    expect(members[0].updatedAt).toBe("2026-06-03T12:00:00Z");
+    expect(teamMemberStatusLabel(members[0])).toBe("协作中");
+    expect(teamMemberStatusLabel(members[1])).toBe("已完成");
+    expect(messages).toHaveLength(1);
+    expect(messages[0].fromAgent).toBe("alice");
+    expect(messages[0].type).toBe("result");
+    expect(messages[0].content).toBe("Schema review complete.");
+  });
+
+  it("normalizes team protocol requests from graph state", () => {
+    const protocols = normalizeTeamProtocols([
+      {
+        request_id: "team_req_1",
+        type: "shutdown",
+        sender: "lead",
+        target: "alice",
+        status: "pending",
+        payload: "Please stop.",
+        response_content: "",
+        created_at: "2026-06-03T12:00:00Z",
+      },
+      {
+        request_id: "team_req_2",
+        type: "permission_approval",
+        sender: "bob",
+        target: "lead",
+        status: "approved",
+        payload: "{\"tool_name\":\"rfem_create_member\"}",
+        response_content: "Proceed.",
+      },
+      { request_id: "bad", type: "unknown", sender: "a", target: "b", status: "pending" },
+    ]);
+
+    expect(protocols).toHaveLength(2);
+    expect(protocols[0].requestId).toBe("team_req_1");
+    expect(protocols[0].type).toBe("shutdown");
+    expect(protocols[0].createdAt).toBe("2026-06-03T12:00:00Z");
+    expect(teamProtocolStatusLabel(protocols[0])).toBe("等待响应");
+    expect(protocols[1].type).toBe("permission_approval");
+    expect(teamProtocolStatusLabel(protocols[1])).toBe("已批准");
   });
 });

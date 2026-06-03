@@ -10,6 +10,7 @@ from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode
 from typing_extensions import TypedDict
 
+from app.agent.runtime.team import AgentTeamManager, AgentTeamStore
 from app.agent.tools.hooks import ToolHookRegistry
 from app.agent.tools.registry import build_tool_registry
 from app.agent.tools.skills import LOAD_SKILL_TOOL_NAME
@@ -19,6 +20,7 @@ from app.agent.tools.tasks import (
     allowed_subtask_descriptors,
     build_task_tool,
 )
+from app.agent.tools.team import TEAM_TOOL_NAMES
 from app.agent.tools.todos import TODO_WRITE_TOOL_NAME
 
 
@@ -69,6 +71,22 @@ def test_allowed_subtask_descriptors_excludes_recursive_planning_and_high_risk_t
     assert TODO_WRITE_TOOL_NAME not in allowed_names
     assert LOAD_SKILL_TOOL_NAME not in allowed_names
     assert "rfem_create_member" not in allowed_names
+
+
+def test_allowed_subtask_descriptors_excludes_team_tools(tmp_path):
+    registry = build_tool_registry(
+        team_manager=AgentTeamManager(AgentTeamStore(tmp_path / "team.sqlite"))
+    )
+
+    allowed = allowed_subtask_descriptors(
+        registry.descriptors,
+        state={},
+        intent_tools=[],
+    )
+    allowed_names = [descriptor.name for descriptor in allowed]
+
+    for team_tool_name in TEAM_TOOL_NAMES:
+        assert team_tool_name not in allowed_names
 
 
 def test_allowed_subtask_descriptors_respects_capability_flags_and_web_intent():

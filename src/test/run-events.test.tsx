@@ -87,6 +87,63 @@ describe("Run events panel", () => {
     expect(within(backgroundTasks).getByText("后台已完成")).toBeInTheDocument();
   });
 
+  it("shows team members and recent teammate messages from graph state values", async () => {
+    streamMocks.stream.values = {
+      messages: [],
+      team_members: [
+        {
+          name: "alice",
+          role: "backend reviewer",
+          status: "active",
+        },
+      ],
+      team_messages: [
+        {
+          id: "team_msg_1",
+          from_agent: "alice",
+          to_agent: "lead",
+          msg_type: "result",
+          content: "Schema review complete.",
+        },
+      ],
+    } as never;
+
+    render(<ChatLayout />);
+
+    const conversation = await screen.findByTestId("conversation-message-list");
+    const teamPanel = within(conversation).getByTestId("team-member-list");
+    expect(within(teamPanel).getByText("队友")).toBeInTheDocument();
+    expect(within(teamPanel).getAllByText("alice").length).toBeGreaterThan(0);
+    expect(within(teamPanel).getByText("backend reviewer")).toBeInTheDocument();
+    expect(within(teamPanel).getByText("协作中")).toBeInTheDocument();
+    expect(within(teamPanel).getByText("Schema review complete.")).toBeInTheDocument();
+  });
+
+  it("shows team protocol requests from graph state values", async () => {
+    streamMocks.stream.values = {
+      messages: [],
+      team_protocols: [
+        {
+          request_id: "team_req_1",
+          type: "shutdown",
+          sender: "lead",
+          target: "alice",
+          status: "pending",
+          payload: "Please stop gracefully.",
+        },
+      ],
+    };
+
+    render(<ChatLayout />);
+
+    const conversation = await screen.findByTestId("conversation-message-list");
+    const teamPanel = within(conversation).getByTestId("team-member-list");
+    expect(within(teamPanel).getByText("协议")).toBeInTheDocument();
+    expect(within(teamPanel).getByText("team_req_1")).toBeInTheDocument();
+    expect(within(teamPanel).getByText("shutdown")).toBeInTheDocument();
+    expect(within(teamPanel).getByText("等待响应")).toBeInTheDocument();
+  });
+
   it("formats object-shaped stream errors as readable alert text", async () => {
     streamMocks.stream.error = { message: "后端连接失败", code: "ECONNREFUSED" } as never;
 

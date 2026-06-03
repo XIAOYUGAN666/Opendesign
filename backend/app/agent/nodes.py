@@ -35,6 +35,7 @@ from app.agent.runtime.recovery import (
     is_output_token_limit_response,
     merge_output_token_responses,
 )
+from app.agent.runtime.team import AgentTeamManager
 from app.agent.state import AgentState
 from app.agent.tools.capabilities import select_tools_for_state
 from app.agent.tools.mcp import load_mcp_tools
@@ -49,11 +50,14 @@ TODO_REMINDER_THRESHOLD = PROMPT_TODO_REMINDER_THRESHOLD
 
 def _runtime_thread_id(runtime: Runtime[Any] | Any) -> str | None:
     config = getattr(runtime, "config", None)
-    if not isinstance(config, dict):
-        return None
-    configurable = config.get("configurable") or {}
-    metadata = config.get("metadata") or {}
-    value = configurable.get("thread_id") or metadata.get("thread_id")
+    value: Any = None
+    if isinstance(config, dict):
+        configurable = config.get("configurable") or {}
+        metadata = config.get("metadata") or {}
+        value = configurable.get("thread_id") or metadata.get("thread_id")
+    if value is None:
+        execution_info = getattr(runtime, "execution_info", None)
+        value = getattr(execution_info, "thread_id", None)
     if value is None:
         return None
     text = str(value).strip()
@@ -76,6 +80,37 @@ def build_background_notifications_node(
         }
 
     return collect_background_notifications
+
+
+def build_team_notifications_node(
+    manager: AgentTeamManager,
+):
+    def collect_team_notifications(
+        state: AgentState,
+        runtime: Runtime[Any],
+    ) -> dict[str, Any]:
+        _ = state
+        thread_id = _runtime_thread_id(runtime)
+        if thread_id is None:
+            return {
+                "messages": [],
+                "team_notifications": [],
+                "team_members": [],
+                "team_messages": [],
+                "team_protocols": [],
+            }
+        notifications = manager.collect_notifications(thread_id=thread_id)
+        snapshot = manager.snapshot(thread_id=thread_id)
+        return {
+            "messages": [],
+            "team_thread_id": thread_id,
+            "team_notifications": notifications,
+            "team_members": snapshot["members"],
+            "team_messages": snapshot["messages"],
+            "team_protocols": snapshot["protocols"],
+        }
+
+    return collect_team_notifications
 
 
 def _int_or_zero(value: Any) -> int:

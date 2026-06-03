@@ -27,6 +27,8 @@ Scope: cross-cutting
 - `20260603-015-runtime-error-recovery.md`（Accepted，当前运行时错误恢复主线）
 - `20260603-016-persistent-task-system.md`（Accepted，当前持久任务图主线）
 - `20260603-017-background-task-execution.md`（Accepted，当前后台任务执行主线）
+- `20260603-018-agent-teams.md`（Accepted，当前 Agent Teams 通信与队友观测主线）
+- `20260603-019-team-protocols.md`（Accepted，当前 Agent Teams 请求-响应协议主线）
 
 新增 ADR 建议：
 

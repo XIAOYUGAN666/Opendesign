@@ -5,11 +5,18 @@ import inspect
 
 from langchain_core.tools import StructuredTool
 
+from app.agent.runtime.team import AgentTeamManager, AgentTeamStore
 from app.agent.tools.compact import COMPACT_TOOL_NAME
 from app.agent.tools.registry import ToolRegistry, build_tool_registry
 from app.agent.tools.skills import LOAD_SKILL_TOOL_NAME
 from app.agent.tools.task_system import TASK_SYSTEM_TOOL_NAMES
 from app.agent.tools.tasks import TASK_TOOL_NAME
+from app.agent.tools.team import (
+    TEAM_CHECK_INBOX_TOOL_NAME,
+    TEAM_SEND_MESSAGE_TOOL_NAME,
+    TEAM_SPAWN_TEAMMATE_TOOL_NAME,
+    TEAM_TOOL_NAMES,
+)
 from app.agent.tools.todos import TODO_WRITE_TOOL_NAME
 
 
@@ -161,3 +168,35 @@ def test_tool_registry_preserves_raw_tool_and_leaves_permission_to_hooks():
     assert descriptor.requires_confirmation is True
     assert descriptor.tool is rfem_tool
     assert registered_tool is rfem_tool
+
+
+def test_tool_registry_registers_team_tools_as_builtin_parent_agent_tools(tmp_path):
+    manager = AgentTeamManager(AgentTeamStore(tmp_path / "team.sqlite"))
+
+    registry = build_tool_registry(team_manager=manager)
+
+    by_name = registry.descriptors_by_name()
+    for team_tool_name in TEAM_TOOL_NAMES:
+        assert by_name[team_tool_name].source == "builtin"
+        assert by_name[team_tool_name].group == "team"
+        assert by_name[team_tool_name].enabled_by_default is True
+
+    assert by_name[TEAM_SPAWN_TEAMMATE_TOOL_NAME].source == "builtin"
+    assert by_name[TEAM_SPAWN_TEAMMATE_TOOL_NAME].group == "team"
+    assert by_name[TEAM_SPAWN_TEAMMATE_TOOL_NAME].read_only is False
+    assert by_name[TEAM_SPAWN_TEAMMATE_TOOL_NAME].enabled_by_default is True
+    assert by_name[TEAM_SEND_MESSAGE_TOOL_NAME].group == "team"
+    assert by_name[TEAM_SEND_MESSAGE_TOOL_NAME].read_only is False
+    assert by_name[TEAM_CHECK_INBOX_TOOL_NAME].group == "team"
+    assert by_name[TEAM_CHECK_INBOX_TOOL_NAME].read_only is True
+
+    selected_names = [
+        tool.name
+        for tool in registry.select(
+            state={"web_search_enabled": False},
+            intent_tools=[],
+        )
+    ]
+    assert TEAM_SPAWN_TEAMMATE_TOOL_NAME in selected_names
+    assert TEAM_SEND_MESSAGE_TOOL_NAME in selected_names
+    assert TEAM_CHECK_INBOX_TOOL_NAME in selected_names

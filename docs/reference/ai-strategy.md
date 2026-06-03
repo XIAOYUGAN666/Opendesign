@@ -235,6 +235,24 @@ Context compaction 是长会话上下文治理能力，落在显式 LangGraph `S
 - RFEM 高风险修改类工具不进入子任务；需要修改外部模型时由父 Agent 显式调用，并继续走 HITL approval。
 - 运行时会把 `ToolHookRegistry.awrap_tool_call` 注入 `TaskExecutor`，子任务工具调用仍经过同一 ToolNode hook 边界。
 
+### 5.12 Agent Teams
+
+Agent Teams 是父 Agent 可见的团队通信层，用于需要队友身份、队友 inbox 和异步消息回传的任务：
+
+- `team_spawn_teammate` 注册队友并写入初始 `task_assignment`。
+- `team_send_message` 从 Lead 写入指定队友 inbox。
+- `team_check_inbox` 消费 Lead inbox，并把消息放入 `team_notifications`。
+- `team_request_shutdown` 创建 `shutdown` 协议请求并发送 `shutdown_request`。
+- `team_request_plan` 要求队友提交计划；队友提交计划时由 runtime 创建 `plan_approval` 请求。
+- `team_review_plan` 通过 `request_id` 批准或拒绝队友计划，并发送 `plan_approval_response`。
+- 队友高风险动作先通过 `TeamPermissionGate` 冒泡为 `permission_approval` 请求；`team_review_permission` 通过 `request_id` 批准或拒绝，并发送 `permission_approval_response`。
+- 服务端 team manager 启用 teammate idle mailbox loop：队友注册后长期轮询协议消息，收到 `shutdown_request` 会体面回复并停止。
+- Graph 入口和普通工具执行后都会消费 Lead inbox，刷新 `team_members` / `team_messages` 快照。
+- `team_notifications` 作为系统提示词 section 注入，不作为用户消息显示。
+- `team_protocols` 作为系统提示词 section 注入，用于追踪 `pending` / `approved` / `rejected`。
+- team tools 只暴露给父 Agent；`task` 子任务显式排除 team tools，避免递归创建队友或污染 Lead inbox。
+- 当前实现 request-response 协议状态机、协议 idle mailbox loop 和高风险动作冒泡请求；它不是完整的多轮 LLM teammate runner。用户高风险审批仍由 RFEM HITL `interrupt()` 负责。
+
 ## 6. 失败与降级
 
 - 模型瞬时失败：429、529、timeout、connection error 与 5xx 按 Retry-After 或指数退避 + jitter 自动重试。
@@ -242,6 +260,12 @@ Context compaction 是长会话上下文治理能力，落在显式 LangGraph `S
 - Skill 缺失：`load_skill` 返回 `Skill not found: <name>`，父 Agent 基于工具结果继续。
 - Subtask 轮数耗尽：返回 `Subtask stopped after ... turns`，父 Agent 基于该工具结果继续。
 - Task 依赖未满足：`task_claim` 返回 `blocked` 与 `blocked_by`，父 Agent 应先推进依赖任务。
+- Team inbox 为空：`team_check_inbox` 返回 `(team inbox empty)`，父 Agent 可继续当前工作。
+- 队友重复注册：`team_spawn_teammate` 返回 already exists，不覆盖活跃队友。
+- 协议响应类型不匹配：`request_id` 对应的协议保持 `pending`，不会误批准其他协议。
+- 协议重复响应：已 `approved` / `rejected` 的请求保持原状态，后续重复响应被忽略。
+- 队友 shutdown：idle mailbox loop 回复 `shutdown_response` 后把成员标记为 `completed` 并停止该队友轮询。
+- 队友高风险动作：`TeamPermissionGate` 返回 `approval_required` 并创建 `permission_approval` 请求，原动作不会先执行。
 - Context 过长：先执行模型输入前 context compaction；供应商仍报上下文长度错误时，执行有限次数 reactive compact。
 - 输出 token 截断：首次截断不写入 graph state，临时提升 `max_tokens` 重试；仍截断时保留本地片段并续写，最后合并成用户可见响应。
 - 未知模型异常：继续冒泡，避免吞掉开发期真实错误。
@@ -262,6 +286,9 @@ Context compaction 是长会话上下文治理能力，落在显式 LangGraph `S
 - `agent_tasks` 当前持久任务快照、claim owner、blocked_by 与新解锁任务 id
 - skill catalog 注入状态、`load_skill` 调用名称与结果状态
 - `task` 调用描述、最终摘要、轮数上限兜底
+- `team_members` 当前队友、角色、状态和错误
+- `team_messages` from/to/type、消费状态与 Lead inbox 通知
+- `team_protocols` request id、协议类型、双方、状态、payload 与 response content
 - context compaction 策略、`context_summary`、transcript 路径和 persisted tool result 路径
 - 长期记忆加载的相关记录、提取门控和 upsert key
 - prompt section names 与 prompt cache key
@@ -281,6 +308,8 @@ Context compaction 是长会话上下文治理能力，落在显式 LangGraph `S
 - 工具误调用率明显升高
 - `load_skill` 频繁加载无关技能或尝试路径形式名称
 - `task` 被滥用于简单问答或频繁耗尽轮数
+- team tools 被滥用于简单问答、重复创建同名队友或把普通状态更新伪装成队友消息
+- team protocol 出现 request id 丢失、类型误匹配、重复响应覆盖已决状态或前端协议状态与 SQLite 快照不一致
 - Persistent Task System 被滥用于单轮临时计划、出现重复认领、依赖解锁错误或 `agent_tasks` 快照与 SQLite 状态不一致
 - `compact` 频繁误删关键上下文、transcript 无法写入或 reactive compact 仍无法恢复上下文长度错误
 - prompt section 顺序或动态注入条件变化导致工具误调用、漏用长期记忆或违背领域引用策略

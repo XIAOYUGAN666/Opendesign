@@ -19,6 +19,9 @@ import {
   normalizeAgentTasks,
   normalizeAgentTodos,
   normalizeBackgroundTasks,
+  normalizeTeamMembers,
+  normalizeTeamMessages,
+  normalizeTeamProtocols,
 } from "./lib/agentState";
 import {
   isHumanMessage,
@@ -293,6 +296,9 @@ export function ChatLayout() {
   const agentTodos = normalizeAgentTodos(streamValues.agent_todos);
   const agentTasks = normalizeAgentTasks(streamValues.agent_tasks);
   const backgroundTasks = normalizeBackgroundTasks(streamValues.background_tasks);
+  const teamMembers = normalizeTeamMembers(streamValues.team_members);
+  const teamMessages = normalizeTeamMessages(streamValues.team_messages);
+  const teamProtocols = normalizeTeamProtocols(streamValues.team_protocols);
   const activeThreadId = stream.threadId ?? threadId;
   const activeThreadIdRef = useRef<string | null>(activeThreadId);
   const visibleMessages = useMemo(() => {
@@ -758,6 +764,9 @@ export function ChatLayout() {
           activeRunId={activeRunId}
           agentTodos={agentTodos}
           backgroundTasks={backgroundTasks}
+          teamMembers={teamMembers}
+          teamMessages={teamMessages}
+          teamProtocols={teamProtocols}
           approvalAllows={approvalAllows}
           approvalDraftArgs={approvalDraftArgs}
           approvalDraftError={approvalDraftError}

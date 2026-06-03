@@ -21,6 +21,11 @@ from app.agent.tools.task_system import (
     default_task_system_db_path,
 )
 from app.agent.tools.tasks import TASK_TOOL_NAME, TaskExecutor, build_task_tool
+from app.agent.tools.team import (
+    TEAM_CHECK_INBOX_TOOL_NAME,
+    TEAM_TOOL_NAMES,
+    build_team_tools,
+)
 from app.agent.tools.todos import TODO_WRITE_TOOL_NAME, build_todo_write_tool
 from app.agent.tools.web_search import build_web_search_tools
 from app.knowledge.tools import build_dlubal_knowledge_tool
@@ -166,6 +171,10 @@ def is_compact_tool(tool: Any) -> bool:
     return str(getattr(tool, "name", "") or "") == COMPACT_TOOL_NAME
 
 
+def is_team_tool(tool: Any) -> bool:
+    return str(getattr(tool, "name", "") or "") in TEAM_TOOL_NAMES
+
+
 def is_web_search_tool(tool: Any) -> bool:
     name = str(getattr(tool, "name", "") or "").lower()
     description = str(getattr(tool, "description", "") or "").lower()
@@ -212,6 +221,21 @@ def describe_tool(
             group=group or "context",
             risk_level=risk_level or "read",
             read_only=True if read_only is None else read_only,
+            requires_flag=requires_flag,
+            requires_confirmation=False if requires_confirmation is None else requires_confirmation,
+            enabled_by_default=True if enabled_by_default is None else enabled_by_default,
+            description=description,
+        )
+
+    if is_team_tool(tool):
+        read_only_team_tool = name == TEAM_CHECK_INBOX_TOOL_NAME
+        return ToolDescriptor(
+            tool=tool,
+            name=name,
+            source=source or "builtin",
+            group=group or "team",
+            risk_level=risk_level or "read",
+            read_only=read_only_team_tool if read_only is None else read_only,
             requires_flag=requires_flag,
             requires_confirmation=False if requires_confirmation is None else requires_confirmation,
             enabled_by_default=True if enabled_by_default is None else enabled_by_default,
@@ -329,6 +353,7 @@ def build_tool_registry(
     dlubal_tools: Sequence[BaseTool] = (),
     builtin_tools: Sequence[BaseTool] = (),
     settings: AppSettings | None = None,
+    team_manager: Any | None = None,
 ) -> ToolRegistry:
     registry = ToolRegistry()
     registry.register(build_todo_write_tool())
@@ -345,6 +370,12 @@ def build_tool_registry(
         source="builtin",
         group="task_system",
     )
+    if team_manager is not None:
+        registry.register_many(
+            build_team_tools(team_manager),
+            source="builtin",
+            group="team",
+        )
     registry.register_many(
         builtin_tools,
         source="builtin",
@@ -381,7 +412,10 @@ def build_tool_registry(
     return registry
 
 
-async def build_runtime_tool_registry(settings: AppSettings) -> ToolRegistry:
+async def build_runtime_tool_registry(
+    settings: AppSettings,
+    team_manager: Any | None = None,
+) -> ToolRegistry:
     from app.agent.tools.mcp import load_mcp_tools
 
     mcp_tools = await load_mcp_tools(settings)
@@ -392,4 +426,5 @@ async def build_runtime_tool_registry(settings: AppSettings) -> ToolRegistry:
         web_tools=web_tools,
         dlubal_tools=[dlubal_tool],
         settings=settings,
+        team_manager=team_manager,
     )

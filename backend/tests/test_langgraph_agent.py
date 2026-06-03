@@ -320,8 +320,9 @@ def test_make_graph_loads_tools_from_runtime_registry(monkeypatch):
     async def fake_context(value):
         yield value
 
-    async def fake_build_runtime_tool_registry(settings):
+    async def fake_build_runtime_tool_registry(settings, team_manager=None):
         calls.append("registry")
+        assert team_manager is not None
         return ToolRegistry.from_tools([tool])
 
     def fake_build_runtime_tool_hook_registry(
@@ -360,15 +361,17 @@ def test_make_graph_loads_tools_from_runtime_registry(monkeypatch):
         "_build_graph",
         lambda tools,
         checkpointer,
-        store,
-        settings,
-        tool_hooks=None,
-        background_task_manager=None: {
-            "tools": list(tools),
-            "tool_hooks": tool_hooks,
-            "background_task_manager": background_task_manager,
-        },
-    )
+            store,
+            settings,
+            tool_hooks=None,
+            background_task_manager=None,
+            team_manager=None: {
+                "tools": list(tools),
+                "tool_hooks": tool_hooks,
+                "background_task_manager": background_task_manager,
+                "team_manager": team_manager,
+            },
+        )
 
     async def run():
         async with agent_graph.make_graph(SimpleNamespace(execution_runtime=True)) as graph:
@@ -379,6 +382,7 @@ def test_make_graph_loads_tools_from_runtime_registry(monkeypatch):
     assert graph["tools"] == [tool]
     assert graph["tool_hooks"] == "tool-hooks"
     assert graph["background_task_manager"] is not None
+    assert graph["team_manager"] is not None
     assert calls == ["registry", "hooks"]
 
 

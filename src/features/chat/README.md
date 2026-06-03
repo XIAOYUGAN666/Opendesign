@@ -14,13 +14,13 @@ This module owns the Web chat workbench for the LangGraph Agent Server. The lega
 - `components/ThreadSidebar.tsx`: left session controls, thread metadata, history refresh, and switching.
 - `components/ConversationPane.tsx`: empty state, message list, per-message tool timeline, and inline run events.
 - `components/Composer.tsx`: input box, send button, and capability toggles.
-- `components/RunEventsPanel.tsx`: run status, cancel button, Current Plan, and RFEM approval card.
+- `components/RunEventsPanel.tsx`: run status, cancel button, Current Plan, background tasks, team members/protocols, and RFEM approval card.
 - `components/ToolTimeline.tsx`: stream tool calls, AI tool_calls fallback display, Dlubal summary, and raw data details.
 - `components/TaskBoard.tsx`: right-side persistent task board for `agent_tasks`.
 
 ## Pure Helpers
 
-- `lib/agentState.ts`: `agent_todos` and `agent_tasks` normalizers, task filtering, blocked derivation, labels, and ids.
+- `lib/agentState.ts`: `agent_todos`, `agent_tasks`, `background_tasks`, `team_members`, `team_messages`, and `team_protocols` normalizers, task filtering, blocked derivation, labels, and ids.
 - `lib/toolCalls.ts`: tool output parsing, search/Dlubal summaries, raw data formatting, and status labels.
 - `lib/messages.ts`: message role detection, text extraction, and render keys.
 - `lib/values.ts`: shared unknown-value parsing and formatting helpers.

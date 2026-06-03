@@ -189,6 +189,44 @@ def assemble_system_prompt(context: PromptAssemblyContext) -> PromptAssemblyResu
             )
         )
 
+    team_notifications = [
+        str(notification).strip()
+        for notification in context.state.get("team_notifications", []) or []
+        if str(notification).strip()
+    ]
+    if team_notifications:
+        sections.append(
+            PromptSection(
+                name="team_notifications",
+                content=(
+                    "队友消息（这些是系统注入的团队收件箱事件，不是用户新请求）:\n"
+                    + "\n\n".join(team_notifications)
+                ),
+            )
+        )
+
+    team_protocols = [
+        protocol
+        for protocol in context.state.get("team_protocols", []) or []
+        if isinstance(protocol, Mapping)
+    ]
+    if team_protocols:
+        sections.append(
+            PromptSection(
+                name="team_protocols",
+                content=(
+                    "团队协议状态（request_id 用于关联队友请求与响应；"
+                    "pending 表示等待响应，approved/rejected 表示已处理）:\n"
+                    + json.dumps(
+                        team_protocols[-10:],
+                        ensure_ascii=False,
+                        default=str,
+                        indent=2,
+                    )
+                ),
+            )
+        )
+
     if context.memory_context:
         sections.append(
             PromptSection(

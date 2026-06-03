@@ -10,6 +10,9 @@ export type AgentState = {
   agent_todos?: unknown[];
   agent_tasks?: unknown[];
   background_tasks?: unknown[];
+  team_members?: unknown[];
+  team_messages?: unknown[];
+  team_protocols?: unknown[];
 };
 
 export type ThreadSummary = {
