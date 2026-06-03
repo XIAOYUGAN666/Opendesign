@@ -26,6 +26,8 @@
 ## [未发布]
 
 ### 新增
+- 新增 ADR-014 与运行时系统提示词组装：`prompting.py` 现在按 stable sections、当前 state、实际绑定工具、skill catalog、context summary 与长期记忆生成多个 `SystemMessage`，并提供稳定 prompt cache key。
+- 新增 ADR-013 与结构化长期记忆：SQLite Store 现在保存 `user`、`feedback`、`project`、`reference` 语义记忆，按当前消息筛选注入，并避免普通问答日志污染长期记忆。
 - 新增 context compaction 长会话治理：模型调用前执行 tool result 预算、长历史裁剪、旧工具结果占位、自动摘要 transcript 与 reactive compact。
 - 新增内置 `compact` context tool，将旧 messages 摘要到 `context_summary` 并删除触发 compact 前的历史，保持显式 `StateGraph` 主线不变。
 - 新增 `CONTEXT_POLICY_JSON` 配置和 ADR-012，记录上下文压缩阈值、落盘目录、transcript 与回滚策略。
@@ -48,6 +50,7 @@
 - 项目宪法升级至 v1.8.0，新增原则 XII：每完成一次任务必须记录 `docs/CHANGELOG.md`，并先读取 `docs/DOCS_GOVERNANCE.md` 后更新受影响 docs。
 
 ### 修改
+- 将原静态 `SYSTEM_PROMPT` 字符串收敛为 sectionized prompt assembly，`nodes.py` 只保留适配入口并向 prompt 组装器传递本轮 relevant tool names。
 - `task` 子任务工具裁剪新增排除 `compact`，避免子任务压缩父 thread 上下文。
 - 将原 Dlubal 专属 RAG graph 分支重接为统一 `knowledge_select_sources -> knowledge_request_tool -> knowledge_tools -> knowledge_grade_results -> knowledge_answer/no_answer` 子流程，并移除旧 `dlubal_rag_*` state；Dlubal 现在仅作为 `KnowledgeSource(id="dlubal_rfem")` 接入。
 - 将 `backend/main.py` 瘦身为 LangGraph `http.app` 稳定入口，并把 auxiliary API 拆分到 `backend/app/api/routers/`；同时将 `backend/app/agent` 下的 tools、RAG、runtime 代码归入 `tools/`、`rag/`、`runtime/` 子包，保持现有 URL 与 graph 入口不变。

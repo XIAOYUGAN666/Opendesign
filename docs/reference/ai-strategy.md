@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-02
+Last Updated: 2026-06-03
 Review Due: 2026-06-15
 Scope: backend
 
@@ -21,7 +21,7 @@ Scope: backend
 - 前端协议：`@langchain/react` v1 `useStream`
 - 后端协议：LangGraph Agent Server v2 event streaming
 - 状态持久化：SQLite checkpoint
-- 长期记忆：SQLite Store，按 `context.user_id` 命名空间读写
+- 长期记忆：SQLite Store 结构化语义记忆，按 `context.user_id` 命名空间读写
 - Graph ID：`agent`
 
 ## 3. 模型策略
@@ -45,15 +45,31 @@ Scope: backend
 
 ## 4. Prompt 策略
 
-系统提示词位于 [backend/app/agent/prompts.py](../../backend/app/agent/prompts.py)，核心要求：
+系统提示词由 [backend/app/agent/prompting.py](../../backend/app/agent/prompting.py)
+按运行时上下文组装。`nodes.py` 只把当前 graph state、长期记忆、skill catalog 和本轮
+实际绑定的工具名传入 `PromptAssemblyContext`，然后注入返回的多个 `SystemMessage`。
 
-- 以 OpenDesign 工程助手身份回答。
-- 优先给出清晰、可执行、面向工程实践的回答。
-- 后端 skill catalog 只提供技能名和描述；需要完整说明时应调用 `load_skill`。
-- 复杂资料排查、跨工具调查或可独立完成的子任务可使用 `task` 委派；简单问答不应委派。
-- 只有在用户需要外部实时信息、检索资料或调用系统能力时才使用工具。
-- 不编造工具没有返回的来源。
-- 用户询问当前模型时，按服务端 `DEFAULT_MODEL` 配置回答。
+稳定基础 section：
+
+- `identity`：以 OpenDesign 工程助手身份回答，优先清晰、可执行、面向工程实践。
+- `workflow`：多步骤实现、调试、重构或资料排查优先使用 `todo_write` 规划；复杂资料排查、
+  跨工具调查或可独立完成的子任务可用 `task`，简单问答不委派。
+- `tool_policy`：只有在需要外部实时信息、检索资料或调用系统能力时才使用工具，不编造工具
+  没有返回的来源。
+- `domain_policy`：Dlubal 回答必须给出引用；RFEM 高风险工具必须等待审批；当前模型按服务端
+  `DEFAULT_MODEL` 配置回答。
+
+动态 section：
+
+- `tools`：只列本轮实际绑定的 relevant tools，避免模型假设未暴露工具。
+- `skill_catalog`：只提供技能名和描述；需要完整说明时应调用 `load_skill`。
+- `web_search`：仅在 `web_search_enabled=true` 时提醒当前/实时/来源类问题必须先搜索。
+- `todo_reminder`：连续非 todo 工具轮次达到阈值时提醒更新计划。
+- `context_summary`：注入 `compact` 工具生成的压缩摘要。
+- `memory`：注入按最新用户消息筛选出的结构化长期记忆。
+
+`build_prompt_cache_key(...)` 会基于 state、记忆、skill catalog 和工具名生成稳定哈希，用于
+后续观测、去重或缓存扩展；当前不复用可变 `SystemMessage` 列表。
 
 重要 Prompt 变更必须记录目的、预期收益、风险，并附带评测对比结果。
 
@@ -171,7 +187,20 @@ Context compaction 是长会话上下文治理能力，落在显式 LangGraph `S
 - `context_summary` 会作为 system message 注入后续模型调用。
 - 当前摘要为确定性摘要，不额外发起嵌套 LLM 摘要调用；后续如需模型摘要器，应单独增加限流、失败熔断和测试。
 
-### 5.9 Subtask delegation
+### 5.9 Long-term memory
+
+长期记忆保存跨 thread 仍然有用的稳定知识，不保存每轮问答日志：
+
+- Store namespace 为 `("opendesign", "memories", context.user_id)`。
+- 记忆类型为 `user`、`feedback`、`project`、`reference`。
+- 每条记录包含 `name`、`type`、`description`、`body`、时间戳和来源 thread。
+- 模型调用前基于最新用户消息选择最多 5 条相关记忆注入系统上下文。
+- 只有最终回答且无 tool calls 的回合才尝试提取记忆。
+- 普通解释、一次性问答和工具中间轮次不写入长期记忆。
+- 相同 `name` 的偏好以 upsert 更新，避免重复堆积。
+- 超过保留上限时，确定性整理优先保留 `user` 与 `feedback`，再按更新时间保留。
+
+### 5.10 Subtask delegation
 
 `task` 是内置同步委派工具，用于复杂资料排查、跨工具调查或可独立完成的子任务。它不替代 `todo_write`：
 
@@ -208,6 +237,8 @@ Context compaction 是长会话上下文治理能力，落在显式 LangGraph `S
 - skill catalog 注入状态、`load_skill` 调用名称与结果状态
 - `task` 调用描述、最终摘要、轮数上限兜底
 - context compaction 策略、`context_summary`、transcript 路径和 persisted tool result 路径
+- 长期记忆加载的相关记录、提取门控和 upsert key
+- prompt section names 与 prompt cache key
 - 工具名称、来源、risk level、结果状态
 - RFEM interrupt 审批结果、edited args、thread id 与 run id
 - Knowledge Orchestrator source ids、status、query、citations、error
@@ -224,6 +255,7 @@ Context compaction 是长会话上下文治理能力，落在显式 LangGraph `S
 - `load_skill` 频繁加载无关技能或尝试路径形式名称
 - `task` 被滥用于简单问答或频繁耗尽轮数
 - `compact` 频繁误删关键上下文、transcript 无法写入或 reactive compact 仍无法恢复上下文长度错误
+- prompt section 顺序或动态注入条件变化导致工具误调用、漏用长期记忆或违背领域引用策略
 - RFEM 高风险工具绕过审批
 - Knowledge Orchestrator 回答缺少引用、漏查关键知识源或编造来源
 - v2 protocol RC 出现阻断级兼容问题

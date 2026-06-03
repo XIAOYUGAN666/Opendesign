@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-02
+Last Updated: 2026-06-03
 Review Due: 2026-06-15
 Scope: cross-cutting
 
@@ -34,12 +34,13 @@ Explicit StateGraph
   ├─ 普通 agent/tool loop：agent -> ToolNode -> agent
   ├─ Knowledge Orchestrator：select sources -> retrieve -> grade -> rewrite/answer/no_answer
   ├─ Tool Registry：MCP / web / Dlubal tool metadata
+  ├─ Prompt assembly：state/tools/skills/context/memory -> SystemMessages
   ├─ Skill loading：backend/skills catalog + load_skill
   ├─ Subtask delegation：task 隔离上下文同步子任务
   ├─ Tool selector：state flags + web intent subset
   ├─ RFEM tool policy：read/high risk + interrupt approval
   ├─ SQLite checkpoint：thread graph state
-  └─ SQLite Store：user long-term memory
+  └─ SQLite Store：结构化用户长期记忆
 ```
 
 ## 2. 主要通信
@@ -75,11 +76,12 @@ Explicit StateGraph
 - 显式 LangGraph `StateGraph`，而不是单纯 `create_agent()`。
 - `ToolNode` 执行工具调用。
 - Tool Registry 统一描述 MCP、web search、Dlubal RAG 工具。
+- 运行时系统提示词组装，按 state、实际绑定工具、skill catalog、context summary 与长期记忆生成多段 `SystemMessage`。
 - `backend/skills` 后端运行时技能目录与 `load_skill` 按需加载工具。
 - `task` 同步子任务委派，隔离子任务 messages，只返回摘要结论。
 - Knowledge Orchestrator 多知识源编排；当前首个 source 是 Dlubal/RFEM Chroma 知识库。
 - RFEM MCP 接入、高风险工具 interrupt 审批。
-- SQLite checkpoint、SQLite Store 长期记忆、SQLite admin store。
+- SQLite checkpoint、SQLite Store 结构化长期记忆、SQLite admin store。
 - Web 前端聊天页、历史会话、能力开关、工具 timeline 和本机 admin workbench。
 
 不再作为当前主线：
@@ -109,6 +111,7 @@ Explicit StateGraph
 6. v2 streaming ADR：`../decisions/20260519-006-langgraph-agent-server-v2-streaming.md`
 7. Tool Registry / RAG / RFEM ADR：`../decisions/20260601-007-tool-registry-and-agentic-rag.md`
 8. Skill loading ADR：`../decisions/20260602-010-skill-loading.md`
+9. System prompt assembly ADR：`../decisions/20260603-014-system-prompt-assembly.md`
 
 ## 6. 运行入口
 

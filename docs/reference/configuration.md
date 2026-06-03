@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-02
+Last Updated: 2026-06-03
 Review Due: 2026-06-15
 Scope: cross-cutting
 
@@ -94,7 +94,7 @@ npm run agent:dev
   - 用于 thread graph state。
 - `LANGGRAPH_MEMORY_STORE_DB`
   - 默认：`.langgraph_api/opendesign-memory.sqlite`
-  - 用于长期记忆 Store。
+  - 用于结构化长期记忆 Store，按 `context.user_id` 保存 `user`、`feedback`、`project`、`reference` 记录。
 - `OPENDESIGN_ADMIN_DB`
   - 默认：`.langgraph_api/opendesign-admin.sqlite`
   - 用于知识来源、索引任务、thread capabilities 和工具审计表。

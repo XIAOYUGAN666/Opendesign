@@ -13,7 +13,13 @@ from app.agent.context import (
     is_context_length_error,
     reactive_compact_messages,
 )
-from app.agent.prompts import SYSTEM_PROMPT
+from app.agent.prompting import (
+    TODO_REMINDER_THRESHOLD as PROMPT_TODO_REMINDER_THRESHOLD,
+)
+from app.agent.prompting import (
+    PromptAssemblyContext,
+    assemble_system_prompt,
+)
 from app.agent.runtime.memory import load_long_term_memory, save_long_term_memory
 from app.agent.runtime.modeling import (
     ainvoke_with_retry,
@@ -25,12 +31,12 @@ from app.agent.state import AgentState
 from app.agent.tools.capabilities import select_tools_for_state
 from app.agent.tools.mcp import load_mcp_tools
 from app.agent.tools.policy import is_rfem_tool
-from app.agent.tools.skills import LOAD_SKILL_TOOL_NAME, skill_catalog_from_tools
+from app.agent.tools.skills import skill_catalog_from_tools
 from app.agent.tools.todos import TODO_WRITE_TOOL_NAME
 from app.runtime.config import AppSettings
 from app.runtime.model_factory import select_relevant_tools_for_messages
 
-TODO_REMINDER_THRESHOLD = 3
+TODO_REMINDER_THRESHOLD = PROMPT_TODO_REMINDER_THRESHOLD
 
 
 def _int_or_zero(value: Any) -> int:
@@ -59,45 +65,17 @@ def build_system_messages(
     *,
     memory_context: str,
     skill_catalog: str = "",
+    enabled_tool_names: Sequence[str] = (),
 ) -> list[SystemMessage]:
-    messages = [SystemMessage(content=SYSTEM_PROMPT)]
-    if skill_catalog:
-        messages.append(
-            SystemMessage(
-                content=(
-                    "可用技能目录（仅摘要，不包含完整技能正文）:\n"
-                    f"{skill_catalog}\n"
-                    f"当任务需要某项技能的完整说明时，先调用 {LOAD_SKILL_TOOL_NAME}(name) "
-                    "按精确名称加载对应 SKILL.md；不要臆造未加载技能中的细节。"
-                )
-            )
+    result = assemble_system_prompt(
+        PromptAssemblyContext(
+            state=state,
+            memory_context=memory_context,
+            skill_catalog=skill_catalog,
+            enabled_tool_names=enabled_tool_names,
         )
-    if bool(state.get("web_search_enabled", False)):
-        messages.append(
-            SystemMessage(
-                content=(
-                    "联网搜索已开启。若用户询问当前、今天、实时、天气、新闻、价格、"
-                    "官网资料、来源或引用，必须先调用联网搜索工具获取最新信息，"
-                    "再基于工具返回结果回答；不要在未调用工具时声称无法联网。"
-                )
-            )
-        )
-    if _int_or_zero(state.get("todo_rounds_since_update", 0)) >= TODO_REMINDER_THRESHOLD:
-        messages.append(
-            SystemMessage(
-                content=(
-                    "Reminder: update your todo_write task list before continuing. "
-                    "Keep exactly one item in_progress when work is underway, and mark "
-                    "completed items promptly."
-                )
-            )
-        )
-    context_summary = str(state.get("context_summary") or "").strip()
-    if context_summary:
-        messages.append(SystemMessage(content=f"已压缩上下文摘要:\n{context_summary}"))
-    if memory_context:
-        messages.append(SystemMessage(content=f"长期记忆:\n{memory_context}"))
-    return messages
+    )
+    return result.messages
 
 
 def build_call_model_node(
@@ -138,7 +116,7 @@ def build_call_model_node(
             tools=candidate_tools,
             web_tools=web_tools,
         )
-        memory_context = await load_long_term_memory(runtime)
+        memory_context = await load_long_term_memory(runtime, messages=state_messages)
         state_for_prompt = dict(state)
         state_for_prompt["todo_rounds_since_update"] = todo_rounds_since_update
 
@@ -147,6 +125,7 @@ def build_call_model_node(
                 state_for_prompt,
                 memory_context=memory_context,
                 skill_catalog=skill_catalog,
+                enabled_tool_names=tuple(tool.name for tool in relevant_tools),
             )
             next_input.extend(messages)
             return next_input

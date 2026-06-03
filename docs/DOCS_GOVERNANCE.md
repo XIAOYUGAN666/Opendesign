@@ -112,6 +112,7 @@ Scope: backend|frontend|tauri|cross-cutting
 
 - `langgraph.json`
 - `backend/app/agent/graph.py`
+- `backend/app/agent/prompting.py`
 - `backend/app/agent/tools/registry.py`
 - `backend/app/agent/rag/dlubal.py`
 - `backend/app/agent/tools/policy.py`

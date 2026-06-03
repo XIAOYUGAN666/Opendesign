@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-02
+Last Updated: 2026-06-03
 Review Due: 2026-06-15
 Scope: cross-cutting
 
@@ -22,6 +22,8 @@ Scope: cross-cutting
 - `20260602-010-skill-loading.md`（Accepted，当前后端运行时技能按需加载主线）
 - `20260602-011-knowledge-orchestrator.md`（Accepted，当前多知识源编排主线）
 - `20260602-012-context-compaction.md`（Accepted，当前长会话上下文压缩主线）
+- `20260603-013-long-term-memory.md`（Accepted，当前结构化长期记忆主线）
+- `20260603-014-system-prompt-assembly.md`（Accepted，当前运行时系统提示词组装主线）
 
 新增 ADR 建议：
 

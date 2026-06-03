@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-02
+Last Updated: 2026-06-03
 Review Due: 2026-06-15
 Scope: cross-cutting
 
@@ -36,13 +36,13 @@ Opendesign/
 │   │   │   ├── nodes.py          # 模型节点与工具选择
 │   │   │   ├── context.py        # 上下文压缩、tool result 预算、transcript 与 reactive compact
 │   │   │   ├── routing.py        # 普通 agent/tool loop 条件路由
-│   │   │   ├── prompts.py        # 系统提示词
+│   │   │   ├── prompting.py      # 运行时系统提示词 section 组装
 │   │   │   ├── rag/
 │   │   │   │   ├── knowledge.py  # 多知识源编排子流程
 │   │   │   │   └── dlubal.py     # Dlubal 兼容函数与 payload grading
 │   │   │   ├── runtime/
 │   │   │   │   ├── modeling.py   # 模型选择、绑定工具、重试
-│   │   │   │   ├── memory.py     # SQLite Store 长期记忆
+│   │   │   │   ├── memory.py     # SQLite Store 结构化长期记忆
 │   │   │   │   └── persistence.py # SQLite checkpoint/store adapter
 │   │   │   └── tools/
 │   │   │       ├── registry.py   # 工具 metadata、registry、runtime 装配

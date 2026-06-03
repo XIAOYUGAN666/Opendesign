@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-02
+Last Updated: 2026-06-03
 Review Due: 2026-06-15
 Scope: backend
 
@@ -40,6 +40,7 @@ sequenceDiagram
     participant REG as Tool Registry
     participant HOOKS as Tool Hooks
     participant SG as StateGraph
+    participant PROMPT as Prompt Assembly
     participant LLM as Chat Model
     participant TOOLS as ToolNode / MCP / RAG
 
@@ -50,6 +51,7 @@ sequenceDiagram
     REG-->>GRAPH: MCP + web + knowledge source tools
     GRAPH->>HOOKS: build_runtime_tool_hook_registry()
     GRAPH->>SG: compile(checkpointer=SQLite, store=SQLite)
+    SG->>PROMPT: assemble SystemMessages from state/tools/memory
     SG->>LLM: bind selected tools and invoke
     LLM-->>SG: AIMessage(tool_calls?)
     SG->>TOOLS: ToolNode executes selected tools / knowledge retrieval through hooks
@@ -101,17 +103,18 @@ START
 3. 普通 agent 节点如果当前 thread 启用 RFEM 且初始工具集中没有 RFEM 工具，尝试强制加载 `rfem` MCP server。
 4. 用 `select_relevant_tools_for_messages(...)` 判断本轮是否有 web search intent。
 5. 用 `select_tools_for_state(...)` 基于 Tool Registry 选择可暴露工具。
-6. 拼接系统提示词、后端 skill catalog 与长期记忆。
+6. 通过 [backend/app/agent/prompting.py](../../backend/app/agent/prompting.py) 按 section 组装系统提示词，注入本轮实际工具名、后端 skill catalog、上下文摘要与按当前消息筛选的结构化长期记忆。
 7. 对 `state.messages` 执行 context compaction：大工具结果落盘、旧工具结果占位、长历史裁剪、必要时自动摘要并写 transcript。
 8. 根据压缩后的活跃输入和 `MODEL_POLICY_JSON` 选择 default/complex 模型。
 9. 绑定本轮 relevant tools。
 10. 按 `MODEL_RETRY_*` 重试模型调用；若供应商返回上下文长度错误，则执行一次 reactive compact 后重试。
-11. 将问答摘要写入长期记忆。
+11. 在最终回答且无 tool calls 时，提取稳定偏好/反馈/项目事实并 upsert 到长期记忆。
 
 ## 5. 工具体系
 
 核心文件：
 
+- [backend/app/agent/prompting.py](../../backend/app/agent/prompting.py)
 - [backend/app/agent/tools/registry.py](../../backend/app/agent/tools/registry.py)
 - [backend/app/agent/tools/hooks.py](../../backend/app/agent/tools/hooks.py)
 - [backend/app/agent/tools/todos.py](../../backend/app/agent/tools/todos.py)
@@ -153,6 +156,10 @@ Tool Registry metadata 包含：
 
 `compact` 属于 `builtin/context` 工具，始终暴露给模型。它读取当前 thread messages，生成确定性上下文摘要，删除触发 compact 之前的旧 messages，并把摘要写入 `context_summary`；后续模型调用会把 `context_summary` 作为系统消息注入。为了保持消息序列合法，`compact` 会保留当前 AI tool call，并追加对应 `ToolMessage`。自动上下文治理逻辑位于 [backend/app/agent/context.py](../../backend/app/agent/context.py)：每次模型调用前按 `tool_result_budget -> snip_compact -> micro_compact -> auto_compact` 顺序处理活跃输入；遇到上下文长度错误时走 reactive compact。
 
+长期记忆逻辑位于 [backend/app/agent/runtime/memory.py](../../backend/app/agent/runtime/memory.py)。它使用 LangGraph Store 保存结构化语义记忆，而不是保存每轮问答日志。每条记录包含 `name`、`type`、`description`、`body`、时间戳和来源 thread，`type` 取值为 `user`、`feedback`、`project`、`reference`。模型调用前会基于最新用户消息选择最多 5 条相关记忆注入；普通问答不会写入长期记忆，明确偏好或稳定约束会按 `name` upsert。
+
+系统提示词组装逻辑位于 [backend/app/agent/prompting.py](../../backend/app/agent/prompting.py)。基础 section 固定为 `identity`、`workflow`、`tool_policy`、`domain_policy`；动态 section 来自本轮实际绑定工具、skill catalog、web search flag、todo reminder、`context_summary` 与长期记忆。组装结果返回多个 `SystemMessage` 与稳定 prompt cache key，便于测试和观测。
+
 `task` 属于 `builtin/delegation` 工具，始终暴露给模型，但只适合复杂资料排查、跨工具调查或可独立完成的子任务。`task` 内部用新的 subtask messages 调用模型，并在子任务内通过 `ToolNode` 执行允许的工具。允许条件来自 Tool Registry metadata：当前 state 启用、`read_only=true`、`requires_confirmation=false`，且排除 `task`、`todo_write`、`load_skill` 与 `compact`。子任务最多运行 8 轮，完成后只把最终摘要作为 `ToolMessage` 返回父 Agent；子任务中间 messages 不写入父 graph state。运行时会把同一个 `ToolHookRegistry.awrap_tool_call` 注入子任务执行器，因此子任务工具调用不绕过现有 hook 边界。
 
 ## 6. Knowledge Orchestrator 与 Dlubal 知识库
@@ -189,7 +196,7 @@ Tool Registry metadata 包含：
 主要持久化文件：
 
 - `LANGGRAPH_CHECKPOINT_DB`：默认 `.langgraph_api/opendesign-checkpoints.sqlite`
-- `LANGGRAPH_MEMORY_STORE_DB`：默认 `.langgraph_api/opendesign-memory.sqlite`
+- `LANGGRAPH_MEMORY_STORE_DB`：默认 `.langgraph_api/opendesign-memory.sqlite`，用于结构化长期记忆 Store
 - `OPENDESIGN_ADMIN_DB`：默认 `.langgraph_api/opendesign-admin.sqlite`
 - `OPENDESIGN_SKILLS_DIR`：默认 `backend/skills`，且必须位于 `backend/` 内
 - `CONTEXT_POLICY_JSON`：context compaction 阈值、tool result 输出目录和 transcript 目录
