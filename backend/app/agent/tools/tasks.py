@@ -197,9 +197,11 @@ def build_task_tool(executor: TaskExecutor) -> StructuredTool:
     async def task(
         description: str,
         state: Annotated[dict[str, Any], InjectedState],
+        run_in_background: bool = False,
     ) -> str:
-        """Launch a focused subtask with isolated context and return only its summary."""
+        """Launch a focused subtask; set run_in_background for long-running subtasks."""
 
+        _ = run_in_background
         return await executor.arun(description, state)
 
     tool = StructuredTool.from_function(
@@ -207,8 +209,10 @@ def build_task_tool(executor: TaskExecutor) -> StructuredTool:
         name=TASK_TOOL_NAME,
         description=(
             "Launch a focused subtask with isolated context for complex research or "
-            "inspection work. The subtask can only use enabled read-only tools and "
-            "returns only its final summary."
+            "inspection work. Set run_in_background=true for slow independent subtasks "
+            "so the parent agent can continue while the result is delivered later. "
+            "The subtask can only use enabled read-only tools and returns only its "
+            "final summary."
         ),
     )
     setattr(tool, "_opendesign_task_executor", executor)

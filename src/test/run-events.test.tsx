@@ -56,6 +56,37 @@ describe("Run events panel", () => {
     expect(within(plan).getByText("待处理")).toBeInTheDocument();
   });
 
+  it("shows background task progress from graph state values", async () => {
+    streamMocks.stream.values = {
+      messages: [],
+      background_tasks: [
+        {
+          id: "bg_1",
+          tool_name: "task",
+          summary: "Inspect project setup",
+          status: "running",
+        },
+        {
+          id: "bg_2",
+          tool_name: "task",
+          summary: "Check docs",
+          status: "completed",
+          output: "Done",
+        },
+      ],
+    } as never;
+
+    render(<ChatLayout />);
+
+    const conversation = await screen.findByTestId("conversation-message-list");
+    const backgroundTasks = within(conversation).getByTestId("background-task-list");
+    expect(within(backgroundTasks).getByText("后台任务")).toBeInTheDocument();
+    expect(within(backgroundTasks).getByText("Inspect project setup")).toBeInTheDocument();
+    expect(within(backgroundTasks).getByText("后台运行中")).toBeInTheDocument();
+    expect(within(backgroundTasks).getByText("Check docs")).toBeInTheDocument();
+    expect(within(backgroundTasks).getByText("后台已完成")).toBeInTheDocument();
+  });
+
   it("formats object-shaped stream errors as readable alert text", async () => {
     streamMocks.stream.error = { message: "后端连接失败", code: "ECONNREFUSED" } as never;
 

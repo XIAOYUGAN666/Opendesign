@@ -39,6 +39,7 @@ sequenceDiagram
     participant GRAPH as make_graph(agent)
     participant REG as Tool Registry
     participant HOOKS as Tool Hooks
+    participant BG as Background Tasks
     participant SG as StateGraph
     participant PROMPT as Prompt Assembly
     participant REC as Recovery
@@ -51,13 +52,16 @@ sequenceDiagram
     GRAPH->>REG: build_runtime_tool_registry()
     REG-->>GRAPH: MCP + web + knowledge source + builtin tools
     GRAPH->>HOOKS: build_runtime_tool_hook_registry()
+    GRAPH->>BG: BackgroundTaskManager(SQLite)
     GRAPH->>SG: compile(checkpointer=SQLite, store=SQLite)
+    SG->>BG: collect completed background notifications
     SG->>PROMPT: assemble SystemMessages from state/tools/memory
     SG->>REC: classify retry/compact/truncation recovery
     REC->>LLM: bind selected tools and invoke
     LLM-->>SG: AIMessage(tool_calls?)
     SG->>TOOLS: ToolNode executes selected tools / knowledge retrieval through hooks
     TOOLS->>HOOKS: PreToolUse / PostToolUse
+    HOOKS->>BG: run task in background when run_in_background=true
     TOOLS-->>SG: ToolMessage
     SG-->>AS: messages / values / tools / interrupts
     AS-->>FE: v2 ProtocolEvent stream
@@ -68,12 +72,14 @@ sequenceDiagram
 [backend/app/agent/graph.py](../../backend/app/agent/graph.py) 构建显式 `StateGraph(AgentState)`：
 
 - 普通路径：`START -> knowledge_select_sources -> agent -> tools? -> agent -> END`
+- 当启用后台任务 runtime 时，入口先经过 `background_notifications_entry` 收集已完成通知；普通工具执行后经过 `background_notifications_after_tools` 再回到 `agent`。
 - `agent` 节点由 [backend/app/agent/nodes.py](../../backend/app/agent/nodes.py) 构建。
 - 普通工具由带 `awrap_tool_call` 的 `ToolNode(normal_tools)` 执行。
 - 知识源工具从普通工具中分离出来，进入统一 Knowledge Orchestrator 子流程。
 - `todo_write` 是内置 planning tool，通过 `Command(update=...)` 更新当前 thread 的 `agent_todos` 与 `todo_rounds_since_update`。
 - `load_skill` 是内置 knowledge tool，只按后端技能注册表中的精确名称加载 `SKILL.md` 正文。
 - `task` 是内置 subtask delegation tool，通过隔离 messages 运行同步子任务，父流程只接收摘要结论。
+- `task` 支持 `run_in_background=true`，由 ToolNode hook 启动后台执行并立刻返回占位 `ToolMessage`；完成后通知进入 `background_notifications` prompt section。
 - `compact` 是内置 context tool，用于把旧 messages 摘要到 `context_summary` 并释放活跃上下文。
 - `task_create` / `task_list` / `task_get` / `task_claim` / `task_complete` 是内置 Persistent Task System 工具，通过 SQLite 保存跨会话任务图、owner 认领与 `blocked_by` 依赖。
 
@@ -145,6 +151,7 @@ START
 | Builtin | `compact` | 默认启用 | 摘要旧 messages 到 `context_summary`，删除更早上下文，保留合法 tool-call/tool-result pair |
 | Builtin | `task_create` / `task_list` / `task_get` / `task_claim` / `task_complete` | 默认启用 | Persistent Task System，SQLite 持久化跨会话任务图，支持 owner 认领与 `blocked_by` 依赖解锁 |
 | Builtin | `task` | 默认启用 | 同步启动隔离上下文子任务，只允许 enabled read-only tools，父流程只接收摘要 |
+| Builtin runtime | `task(run_in_background=true)` | 默认启用 | 将慢的独立子任务放到后台，返回占位结果，完成后以 `<task_notification>` 注入模型上下文 |
 | MCP | RFEM/RSTAB tools | `rfem_mcp_enabled` | `MultiServerMCPClient` 加载，Tool Registry metadata 驱动 ToolNode pre-tool hook 审批高风险工具 |
 | Web | Tavily search | `web_search_enabled` + 本轮 web intent | 只有 latest/current/source/search 等意图时暴露 |
 | Knowledge Source | `search_dlubal_knowledge` | `dlubal_knowledge_enabled` + `dlubal_rfem` domain terms | 作为 `KnowledgeSource(id="dlubal_rfem")` 进入统一 Knowledge Orchestrator |
@@ -174,6 +181,8 @@ Persistent Task System 属于 `builtin/task_system` 工具，始终暴露给父 
 模型恢复逻辑位于 [backend/app/agent/runtime/recovery.py](../../backend/app/agent/runtime/recovery.py) 与 [backend/app/agent/runtime/modeling.py](../../backend/app/agent/runtime/modeling.py)。`ainvoke_with_retry(...)` 只自动重试可恢复的瞬态模型错误，并尊重 `Retry-After`；context length 交给 agent 节点 reactive compact。输出 token 截断不是异常，因此由 [backend/app/agent/nodes.py](../../backend/app/agent/nodes.py) 在收到 `AIMessage` 后根据 `response_metadata` 处理。
 
 `task` 属于 `builtin/delegation` 工具，始终暴露给模型，但只适合复杂资料排查、跨工具调查或可独立完成的子任务。`task` 内部用新的 subtask messages 调用模型，并在子任务内通过 `ToolNode` 执行允许的工具。允许条件来自 Tool Registry metadata：当前 state 启用、`read_only=true`、`requires_confirmation=false`，且排除 `task`、`todo_write`、`load_skill`、`compact` 与 Persistent Task System 工具。子任务最多运行 8 轮，完成后只把最终摘要作为 `ToolMessage` 返回父 Agent；子任务中间 messages 不写入父 graph state。运行时会把同一个 `ToolHookRegistry.awrap_tool_call` 注入子任务执行器，因此子任务工具调用不绕过现有 hook 边界。
+
+后台任务逻辑位于 [backend/app/agent/runtime/background_tasks.py](../../backend/app/agent/runtime/background_tasks.py)。当前只允许 `task` 使用 `run_in_background=true` 后台执行，不新增 shell/bash 工具。后台任务写入 SQLite `background_tasks` 表，graph state 暴露 `background_tasks` 快照和 `background_notifications` 通知列表。通知以系统提示词 section 注入模型，而不是写入 `messages`，避免污染用户消息、知识路由和前端会话显示。
 
 ## 6. Knowledge Orchestrator 与 Dlubal 知识库
 
@@ -212,6 +221,7 @@ Persistent Task System 属于 `builtin/task_system` 工具，始终暴露给父 
 - `LANGGRAPH_MEMORY_STORE_DB`：默认 `.langgraph_api/opendesign-memory.sqlite`，用于结构化长期记忆 Store
 - `OPENDESIGN_ADMIN_DB`：默认 `.langgraph_api/opendesign-admin.sqlite`
 - `OPENDESIGN_TASK_SYSTEM_DB`：默认 `.langgraph_api/opendesign-tasks.sqlite`，用于 Persistent Task System
+- `OPENDESIGN_BACKGROUND_TASK_DB`：默认 `.langgraph_api/opendesign-background-tasks.sqlite`，用于后台任务状态与完成通知
 - `OPENDESIGN_SKILLS_DIR`：默认 `backend/skills`，且必须位于 `backend/` 内
 - `CONTEXT_POLICY_JSON`：context compaction 阈值、tool result 输出目录和 transcript 目录
 - `DLUBAL_VECTORSTORE_PATH`：默认 `.langgraph_api/knowledge/dlubal`
@@ -229,6 +239,7 @@ Persistent Task System 属于 `builtin/task_system` 工具，始终暴露给父 
 - `RFEM_MCP_URL`
 - `OPENDESIGN_SKILLS_DIR`
 - `OPENDESIGN_TASK_SYSTEM_DB`
+- `OPENDESIGN_BACKGROUND_TASK_DB`
 - `DLUBAL_KNOWLEDGE_ROOT`
 - `DLUBAL_EMBEDDING_MODEL`
 

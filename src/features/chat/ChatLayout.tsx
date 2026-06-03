@@ -18,6 +18,7 @@ import { ThreadSidebar } from "./components/ThreadSidebar";
 import {
   normalizeAgentTasks,
   normalizeAgentTodos,
+  normalizeBackgroundTasks,
 } from "./lib/agentState";
 import {
   isHumanMessage,
@@ -291,6 +292,7 @@ export function ChatLayout() {
   ) as AgentState;
   const agentTodos = normalizeAgentTodos(streamValues.agent_todos);
   const agentTasks = normalizeAgentTasks(streamValues.agent_tasks);
+  const backgroundTasks = normalizeBackgroundTasks(streamValues.background_tasks);
   const activeThreadId = stream.threadId ?? threadId;
   const activeThreadIdRef = useRef<string | null>(activeThreadId);
   const visibleMessages = useMemo(() => {
@@ -755,6 +757,7 @@ export function ChatLayout() {
           activeInterrupt={activeInterrupt}
           activeRunId={activeRunId}
           agentTodos={agentTodos}
+          backgroundTasks={backgroundTasks}
           approvalAllows={approvalAllows}
           approvalDraftArgs={approvalDraftArgs}
           approvalDraftError={approvalDraftError}

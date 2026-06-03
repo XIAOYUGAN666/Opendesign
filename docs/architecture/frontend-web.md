@@ -48,7 +48,7 @@ Scope: frontend
 
 纯逻辑模块：
 
-- `lib/agentState.ts`：`agent_todos` / `agent_tasks` normalizer、blocked 推导、筛选和 label。
+- `lib/agentState.ts`：`agent_todos` / `agent_tasks` / `background_tasks` normalizer、blocked 推导、筛选和 label。
 - `lib/toolCalls.ts`：tool output parsing、Dlubal/web summary、raw data formatting。
 - `lib/messages.ts`：message role detection、text extraction、render key。
 - `lib/values.ts`：unknown value parsing 和通用格式化。
@@ -64,6 +64,7 @@ Scope: frontend
 - `pending_tool_approval`
 - `agent_todos`
 - `agent_tasks`
+- `background_tasks`
 
 ## 3. useStream 接入
 
@@ -150,6 +151,12 @@ Persistent Task Board 来自 `stream.values.agent_tasks`：
 - 支持按状态筛选和按 subject、id、owner、dependency 搜索。
 - 第一版不提供创建、认领或完成按钮；这些写操作仍由后端 task tools 驱动。
 
+后台任务状态来自 `stream.values.background_tasks`：
+
+- 在 Run Events Panel 内显示后台任务数量、摘要和状态。
+- 状态由后端后台任务 runtime 提供，前端只读展示 `running`、`completed`、`failed`。
+- 完成通知不会作为用户消息显示；模型通过后端 prompt section 读取 `background_notifications`。
+
 RFEM 高风险工具审批来自 `stream.interrupt` / `stream.interrupts`：
 
 - 显示 tool name、risk level、参数。
@@ -216,7 +223,7 @@ API client：
 
 - `chat-layout.test.tsx`：主布局、能力开关、提交和恢复能力。
 - `thread-sidebar.test.tsx`：历史会话展示和切换。
-- `run-events.test.tsx`：运行状态、Current Plan、RFEM approval。
 - `tool-timeline.test.tsx`：assembled tool calls、AI tool_calls fallback、Dlubal/web summary、raw data。
 - `task-board.test.tsx`：`agent_tasks` 展示、折叠/展开、blocked、搜索和筛选。
+- `run-events.test.tsx`：运行状态、Current Plan、后台任务状态、RFEM approval。
 - `admin-ui.test.tsx`：管理页面和知识库/MCP 操作。

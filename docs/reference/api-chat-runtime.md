@@ -65,7 +65,8 @@ Scope: backend
   "web_search_enabled": false,
   "dlubal_knowledge_enabled": false,
   "rfem_mcp_enabled": false,
-  "agent_todos": []
+  "agent_todos": [],
+  "background_tasks": []
 }
 ```
 
@@ -90,6 +91,8 @@ Scope: backend
 ```
 
 `agent_tasks` 通常由后端 `task_create`、`task_claim`、`task_complete` 等 Persistent Task System 工具通过 graph state 更新产生，前端提交新消息时不需要手动构造。任务的持久事实来源是 SQLite `agent_tasks` 表，graph state 只保存最新快照。
+
+`background_tasks` 通常由后端后台任务 runtime 更新，前端提交新消息时不需要手动构造。当前只有 `task` 工具支持 `run_in_background=true`，后台任务状态包括 `running`、`completed`、`failed`。完成通知会进入模型系统提示词中的 `background_notifications` section，不会作为用户消息显示。
 
 ## 4. RFEM HITL Interrupt
 

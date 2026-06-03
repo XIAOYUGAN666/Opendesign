@@ -26,6 +26,7 @@ Scope: cross-cutting
 - `20260603-014-system-prompt-assembly.md`（Accepted，当前运行时系统提示词组装主线）
 - `20260603-015-runtime-error-recovery.md`（Accepted，当前运行时错误恢复主线）
 - `20260603-016-persistent-task-system.md`（Accepted，当前持久任务图主线）
+- `20260603-017-background-task-execution.md`（Accepted，当前后台任务执行主线）
 
 新增 ADR 建议：
 

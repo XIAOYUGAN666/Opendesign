@@ -20,6 +20,7 @@ from app.agent.prompting import (
     PromptAssemblyContext,
     assemble_system_prompt,
 )
+from app.agent.runtime.background_tasks import BackgroundTaskManager
 from app.agent.runtime.memory import load_long_term_memory, save_long_term_memory
 from app.agent.runtime.modeling import (
     ainvoke_with_retry,
@@ -44,6 +45,37 @@ from app.runtime.config import AppSettings
 from app.runtime.model_factory import select_relevant_tools_for_messages
 
 TODO_REMINDER_THRESHOLD = PROMPT_TODO_REMINDER_THRESHOLD
+
+
+def _runtime_thread_id(runtime: Runtime[Any] | Any) -> str | None:
+    config = getattr(runtime, "config", None)
+    if not isinstance(config, dict):
+        return None
+    configurable = config.get("configurable") or {}
+    metadata = config.get("metadata") or {}
+    value = configurable.get("thread_id") or metadata.get("thread_id")
+    if value is None:
+        return None
+    text = str(value).strip()
+    return text or None
+
+
+def build_background_notifications_node(
+    manager: BackgroundTaskManager,
+):
+    def collect_background_notifications(
+        state: AgentState,
+        runtime: Runtime[Any],
+    ) -> dict[str, Any]:
+        thread_id = _runtime_thread_id(runtime)
+        notifications = manager.collect_notifications(thread_id=thread_id)
+        return {
+            "messages": [],
+            "background_notifications": notifications,
+            "background_tasks": manager.snapshot(thread_id=thread_id),
+        }
+
+    return collect_background_notifications
 
 
 def _int_or_zero(value: Any) -> int:

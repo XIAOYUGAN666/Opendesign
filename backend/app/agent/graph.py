@@ -9,7 +9,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.prebuilt import ToolNode
 from langgraph_sdk.runtime import ServerRuntime
 
-from app.agent.nodes import build_call_model_node
+from app.agent.nodes import build_background_notifications_node, build_call_model_node
 from app.agent.rag.knowledge import (
     build_default_knowledge_source_registry,
     build_knowledge_answer_node,
@@ -22,6 +22,7 @@ from app.agent.rag.knowledge import (
     select_knowledge_sources,
 )
 from app.agent.routing import route_after_model
+from app.agent.runtime.background_tasks import BackgroundTaskManager, BackgroundTaskStore
 from app.agent.runtime.persistence import open_sqlite_checkpointer, open_sqlite_store
 from app.agent.state import AgentState
 from app.agent.tools.hooks import ToolHookRegistry
@@ -35,8 +36,12 @@ from app.runtime.config import SETTINGS, AppSettings
 def build_runtime_tool_hook_registry(
     tool_registry: ToolRegistry,
     settings: AppSettings,
+    background_task_manager: BackgroundTaskManager | None = None,
 ) -> ToolHookRegistry:
-    hooks = ToolHookRegistry(tool_registry.descriptors_by_name())
+    hooks = ToolHookRegistry(
+        tool_registry.descriptors_by_name(),
+        background_task_manager=background_task_manager,
+    )
     hooks.register_pre_tool_use(
         PermissionPolicy(
             audit_store_factory=lambda: KnowledgeAdminStore(settings.admin_db_path),
@@ -62,6 +67,7 @@ def _build_graph(
     store: Any | None = None,
     settings: AppSettings | None = None,
     tool_hooks: ToolHookRegistry | None = None,
+    background_task_manager: BackgroundTaskManager | None = None,
 ):
     settings = settings or SETTINGS
     all_tools = list(tools or [])
@@ -72,16 +78,42 @@ def _build_graph(
 
     builder = StateGraph(AgentState)
     builder.add_node("agent", call_model)
+    if background_task_manager is not None:
+        collect_background_notifications = build_background_notifications_node(
+            background_task_manager
+        )
+        builder.add_node(
+            "background_notifications_entry",
+            collect_background_notifications,
+        )
+        builder.add_node(
+            "background_notifications_after_tools",
+            collect_background_notifications,
+        )
 
     if normal_tools:
         builder.add_node("tools", _build_tool_node(normal_tools, tool_hooks=tool_hooks))
         builder.add_conditional_edges("agent", route_after_model, {"tools": "tools", END: END})
-        builder.add_edge("tools", "agent")
+        if background_task_manager is not None:
+            builder.add_edge("tools", "background_notifications_after_tools")
+            builder.add_edge("background_notifications_after_tools", "agent")
+        else:
+            builder.add_edge("tools", "agent")
     else:
         builder.add_edge("agent", END)
 
+    entry_node = (
+        "background_notifications_entry"
+        if background_task_manager is not None
+        else START
+    )
+
     if not knowledge_registry.sources:
-        builder.add_edge(START, "agent")
+        if background_task_manager is not None:
+            builder.add_edge(START, entry_node)
+            builder.add_edge(entry_node, "agent")
+        else:
+            builder.add_edge(START, "agent")
     else:
 
         def select_sources(state: dict[str, Any]) -> dict[str, Any]:
@@ -110,7 +142,11 @@ def _build_graph(
         )
         builder.add_node("knowledge_no_answer", generate_knowledge_no_answer)
 
-        builder.add_edge(START, "knowledge_select_sources")
+        if background_task_manager is not None:
+            builder.add_edge(START, entry_node)
+            builder.add_edge(entry_node, "knowledge_select_sources")
+        else:
+            builder.add_edge(START, "knowledge_select_sources")
         builder.add_conditional_edges(
             "knowledge_select_sources",
             route_after_knowledge_selection,
@@ -141,16 +177,30 @@ def _build_graph(
 async def make_graph(runtime: ServerRuntime) -> AsyncIterator[Any]:
     async with open_sqlite_checkpointer(SETTINGS) as checkpointer:
         async with open_sqlite_store(SETTINGS) as store:
+            background_task_manager = BackgroundTaskManager(
+                BackgroundTaskStore(SETTINGS.background_task_db_path)
+            )
             if runtime.execution_runtime:
                 registry = await build_runtime_tool_registry(SETTINGS)
-                tool_hooks = build_runtime_tool_hook_registry(registry, SETTINGS)
+                tool_hooks = build_runtime_tool_hook_registry(
+                    registry,
+                    SETTINGS,
+                    background_task_manager,
+                )
                 yield _build_graph(
                     registry.tools,
                     checkpointer,
                     store,
                     SETTINGS,
                     tool_hooks,
+                    background_task_manager,
                 )
                 return
 
-            yield _build_graph([], checkpointer, store, SETTINGS)
+            yield _build_graph(
+                [],
+                checkpointer,
+                store,
+                SETTINGS,
+                background_task_manager=background_task_manager,
+            )

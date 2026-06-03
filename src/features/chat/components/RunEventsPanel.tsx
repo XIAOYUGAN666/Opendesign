@@ -1,6 +1,11 @@
 import { Activity, CheckCircle2, Loader2, ShieldAlert, Square } from "lucide-react";
 
-import { todoStatusLabel, type AgentTodo } from "../lib/agentState";
+import {
+  backgroundTaskStatusLabel,
+  todoStatusLabel,
+  type AgentTodo,
+  type BackgroundTask,
+} from "../lib/agentState";
 import { formatToolValue } from "../lib/toolCalls";
 import type { InterruptView, ToolCallView } from "../types";
 import { ToolCallList } from "./ToolTimeline";
@@ -10,6 +15,7 @@ export type RunEventsPanelProps = {
   activeInterrupt: InterruptView | undefined;
   activeRunId: string | null;
   agentTodos: AgentTodo[];
+  backgroundTasks: BackgroundTask[];
   approvalAllows: (decision: "approve" | "edit" | "reject") => boolean;
   approvalDraftArgs: string;
   approvalDraftError: string;
@@ -29,6 +35,7 @@ export function RunEventsPanel({
   activeInterrupt,
   activeRunId,
   agentTodos,
+  backgroundTasks,
   approvalAllows,
   approvalDraftArgs,
   approvalDraftError,
@@ -57,6 +64,7 @@ export function RunEventsPanel({
     Boolean(submitError) ||
     toolCalls.length > 0 ||
     agentTodos.length > 0 ||
+    backgroundTasks.length > 0 ||
     Boolean(activeInterrupt);
 
   if (!shouldRender) {
@@ -118,6 +126,29 @@ export function RunEventsPanel({
                     <span className="agent-todo-content">{todo.content}</span>
                     <span className={`status-badge is-${todo.status.replace("_", "-")}`}>
                       {todoStatusLabel(todo.status)}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          ) : null}
+
+          {backgroundTasks.length > 0 ? (
+            <section className="agent-todo-list background-task-list" data-testid="background-task-list">
+              <header className="agent-todo-header">
+                <div>
+                  <span>后台任务</span>
+                  <strong>异步执行</strong>
+                </div>
+                <span className="status-badge is-muted">{backgroundTasks.length} 项</span>
+              </header>
+              <ol>
+                {backgroundTasks.map((task) => (
+                  <li key={task.id} className={`is-${task.status.replace("_", "-")}`}>
+                    <span className="agent-todo-marker" aria-hidden="true" />
+                    <span className="agent-todo-content">{task.summary}</span>
+                    <span className={`status-badge is-${task.status.replace("_", "-")}`}>
+                      {backgroundTaskStatusLabel(task)}
                     </span>
                   </li>
                 ))}

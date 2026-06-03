@@ -43,6 +43,7 @@ class AppSettings:
     memory_store_db_path: Path
     admin_db_path: Path
     task_system_db_path: Path
+    background_task_db_path: Path
     dlubal_knowledge_root: Path
     dlubal_vectorstore_path: Path
     embedding_model: str
@@ -316,6 +317,12 @@ def load_settings() -> AppSettings:
             str(repo_dir / ".langgraph_api" / "opendesign-tasks.sqlite"),
         )
     )
+    background_task_db_path = Path(
+        os.getenv(
+            "OPENDESIGN_BACKGROUND_TASK_DB",
+            str(repo_dir / ".langgraph_api" / "opendesign-background-tasks.sqlite"),
+        )
+    )
     dlubal_knowledge_root = Path(
         os.getenv("DLUBAL_KNOWLEDGE_ROOT", r"D:\AI\Dlubal\知识库合集")
     )
@@ -355,6 +362,7 @@ def load_settings() -> AppSettings:
         memory_store_db_path=memory_store_db_path,
         admin_db_path=admin_db_path,
         task_system_db_path=task_system_db_path,
+        background_task_db_path=background_task_db_path,
         dlubal_knowledge_root=dlubal_knowledge_root,
         dlubal_vectorstore_path=dlubal_vectorstore_path,
         embedding_model=embedding_model,

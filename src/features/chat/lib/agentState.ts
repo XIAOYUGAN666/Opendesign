@@ -21,6 +21,20 @@ export type AgentTask = {
 
 export type AgentTaskFilter = "all" | "pending" | "in_progress" | "completed" | "blocked";
 
+export type BackgroundTaskStatus = "running" | "completed" | "failed";
+
+export type BackgroundTask = {
+  id: string;
+  toolName: string;
+  summary: string;
+  status: BackgroundTaskStatus;
+  createdAt: string | undefined;
+  updatedAt: string | undefined;
+  completedAt: string | undefined;
+  output: string;
+  error: string;
+};
+
 export const TASK_FILTERS: Array<{ key: AgentTaskFilter; label: string }> = [
   { key: "all", label: "全部" },
   { key: "pending", label: "待处理" },
@@ -179,4 +193,65 @@ export function agentTaskMatchesSearch(task: AgentTask, query: string): boolean 
 
 export function shortTaskId(taskId: string): string {
   return taskId.length > 18 ? `${taskId.slice(0, 8)}...${taskId.slice(-6)}` : taskId;
+}
+
+export function normalizeBackgroundTasks(value: unknown): BackgroundTask[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value
+    .map((item) => {
+      if (!item || typeof item !== "object") {
+        return null;
+      }
+      const raw = item as {
+        id?: unknown;
+        tool_name?: unknown;
+        toolName?: unknown;
+        summary?: unknown;
+        status?: unknown;
+        created_at?: unknown;
+        createdAt?: unknown;
+        updated_at?: unknown;
+        updatedAt?: unknown;
+        completed_at?: unknown;
+        completedAt?: unknown;
+        output?: unknown;
+        error?: unknown;
+      };
+      const id = stringValue(raw.id);
+      const toolName = stringValue(raw.tool_name) ?? stringValue(raw.toolName);
+      const summary = stringValue(raw.summary);
+      const status = stringValue(raw.status);
+      if (!id || !toolName || !summary || !status) {
+        return null;
+      }
+      if (!["running", "completed", "failed"].includes(status)) {
+        return null;
+      }
+
+      return {
+        id,
+        toolName,
+        summary,
+        status: status as BackgroundTaskStatus,
+        createdAt: stringValue(raw.created_at) ?? stringValue(raw.createdAt),
+        updatedAt: stringValue(raw.updated_at) ?? stringValue(raw.updatedAt),
+        completedAt: stringValue(raw.completed_at) ?? stringValue(raw.completedAt),
+        output: stringValue(raw.output) ?? "",
+        error: stringValue(raw.error) ?? "",
+      };
+    })
+    .filter((task): task is BackgroundTask => Boolean(task));
+}
+
+export function backgroundTaskStatusLabel(task: BackgroundTask): string {
+  if (task.status === "running") {
+    return "后台运行中";
+  }
+  if (task.status === "failed") {
+    return "后台失败";
+  }
+  return "后台已完成";
 }

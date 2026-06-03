@@ -324,8 +324,13 @@ def test_make_graph_loads_tools_from_runtime_registry(monkeypatch):
         calls.append("registry")
         return ToolRegistry.from_tools([tool])
 
-    def fake_build_runtime_tool_hook_registry(registry, settings):
+    def fake_build_runtime_tool_hook_registry(
+        registry,
+        settings,
+        background_task_manager=None,
+    ):
         calls.append("hooks")
+        assert background_task_manager is not None
         return "tool-hooks"
 
     monkeypatch.setattr(
@@ -353,9 +358,15 @@ def test_make_graph_loads_tools_from_runtime_registry(monkeypatch):
     monkeypatch.setattr(
         agent_graph,
         "_build_graph",
-        lambda tools, checkpointer, store, settings, tool_hooks=None: {
+        lambda tools,
+        checkpointer,
+        store,
+        settings,
+        tool_hooks=None,
+        background_task_manager=None: {
             "tools": list(tools),
             "tool_hooks": tool_hooks,
+            "background_task_manager": background_task_manager,
         },
     )
 
@@ -363,7 +374,11 @@ def test_make_graph_loads_tools_from_runtime_registry(monkeypatch):
         async with agent_graph.make_graph(SimpleNamespace(execution_runtime=True)) as graph:
             return graph
 
-    assert asyncio.run(run()) == {"tools": [tool], "tool_hooks": "tool-hooks"}
+    graph = asyncio.run(run())
+
+    assert graph["tools"] == [tool]
+    assert graph["tool_hooks"] == "tool-hooks"
+    assert graph["background_task_manager"] is not None
     assert calls == ["registry", "hooks"]
 
 

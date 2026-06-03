@@ -94,8 +94,10 @@ class ToolHookRegistry:
     def __init__(
         self,
         descriptors_by_name: Mapping[str, Any] | None = None,
+        background_task_manager: Any | None = None,
     ) -> None:
         self._descriptors_by_name = dict(descriptors_by_name or {})
+        self._background_task_manager = background_task_manager
         self._pre_tool_use: list[PreToolHook] = []
         self._post_tool_use: list[PostToolHook] = []
 
@@ -138,12 +140,25 @@ class ToolHookRegistry:
                     descriptor=descriptor,
                 )
 
-        output = await self._maybe_await(execute(current_request))
+        async def execute_with_post_hooks(request: ToolCallRequest) -> Any:
+            output = await self._maybe_await(execute(request))
+            for hook in self._post_tool_use:
+                await self._maybe_await(hook(context, output))
+            return output
 
-        for hook in self._post_tool_use:
-            await self._maybe_await(hook(context, output))
+        if (
+            self._background_task_manager is not None
+            and self._background_task_manager.should_run_background(
+                context.tool_name,
+                context.args,
+            )
+        ):
+            return await self._background_task_manager.astart(
+                current_request,
+                execute_with_post_hooks,
+            )
 
-        return output
+        return await execute_with_post_hooks(current_request)
 
     async def _maybe_await(self, value: Any) -> Any:
         if inspect.isawaitable(value):

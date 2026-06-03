@@ -26,6 +26,7 @@
 ## [未发布]
 
 ### 新增
+- 新增 ADR-017 与后台任务执行：`task` 工具支持 `run_in_background=true`，通过 ToolNode hook 启动后台执行、SQLite `background_tasks` 表记录状态、`background_notifications` prompt section 注入完成通知，并在前端 Run Events Panel 展示后台任务状态。
 - 前端聊天工作台新增右侧可折叠 Persistent Task Board，从 `stream.values.agent_tasks` 只读展示持久任务图快照、状态统计、阻塞依赖、筛选与搜索。
 - 新增 ADR-016 与 Persistent Task System：新增 SQLite `AgentTaskStore`、`task_create/task_list/task_get/task_claim/task_complete` 五个内置任务图工具、`agent_tasks` graph state 快照和 `OPENDESIGN_TASK_SYSTEM_DB` 配置，支持跨会话任务持久化、owner 认领与 `blocked_by` 依赖解锁。
 - 新增 ADR-015 与运行时错误恢复：模型调用现在按 429/529/timeout/connection/5xx 分类重试，尊重 `Retry-After`，并在输出 token 截断时执行升级与 continuation 恢复。

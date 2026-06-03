@@ -16,7 +16,7 @@ Scope: backend
 - Agent 编排：显式 LangGraph `StateGraph`
 - 模型基础：LangChain chat models，`provider:model` 标识
 - 工具执行：LangGraph `ToolNode`
-- 工具治理：Tool Registry + Tool Hooks + Knowledge Orchestrator + TodoWrite planning + Persistent Task System + Skill loading + Subtask delegation + capability flags + intent selection
+- 工具治理：Tool Registry + Tool Hooks + Knowledge Orchestrator + TodoWrite planning + Persistent Task System + Skill loading + Subtask delegation + Background Task execution + capability flags + intent selection
 - 上下文治理：context compaction + compact tool + transcript + reactive compact
 - 前端协议：`@langchain/react` v1 `useStream`
 - 后端协议：LangGraph Agent Server v2 event streaming
@@ -57,7 +57,7 @@ Scope: backend
 - `identity`：以 OpenDesign 工程助手身份回答，优先清晰、可执行、面向工程实践。
 - `workflow`：多步骤实现、调试、重构或资料排查优先使用 `todo_write` 维护当前 thread 计划；
   跨会话目标或依赖关系使用 Persistent Task System；复杂资料排查、跨工具调查或可独立完成的
-  子任务可用 `task`，简单问答不委派。
+  子任务可用 `task`；明显耗时且可独立运行的 `task` 可设置 `run_in_background=true`，简单问答不委派。
 - `tool_policy`：只有在需要外部实时信息、检索资料或调用系统能力时才使用工具，不编造工具
   没有返回的来源。
 - `domain_policy`：Dlubal 回答必须给出引用；RFEM 高风险工具必须等待审批；当前模型按服务端
@@ -70,6 +70,7 @@ Scope: backend
 - `web_search`：仅在 `web_search_enabled=true` 时提醒当前/实时/来源类问题必须先搜索。
 - `todo_reminder`：连续非 todo 工具轮次达到阈值时提醒更新计划。
 - `context_summary`：注入 `compact` 工具生成的压缩摘要。
+- `background_notifications`：注入后台任务完成通知，并声明这些通知是系统事件而不是用户新请求。
 - `memory`：注入按最新用户消息筛选出的结构化长期记忆。
 
 `build_prompt_cache_key(...)` 会基于 state、记忆、skill catalog 和工具名生成稳定哈希，用于
@@ -221,10 +222,11 @@ Context compaction 是长会话上下文治理能力，落在显式 LangGraph `S
 
 ### 5.11 Subtask delegation
 
-`task` 是内置同步委派工具，用于复杂资料排查、跨工具调查或可独立完成的子任务。它不替代 `todo_write`：
+`task` 是内置委派工具，用于复杂资料排查、跨工具调查或可独立完成的子任务。它不替代 `todo_write`：
 
 - `todo_write` 负责父 thread 的计划状态。
 - `task` 负责把一个子任务放进隔离 messages 上下文中完成。
+- `task(run_in_background=true)` 会通过 ToolNode hook 进入后台执行，父 Agent 先收到占位 `ToolMessage`，后续通过 `<task_notification>` 获取完成结果。
 - 父 Agent 只接收子任务最终摘要，不接收子任务中间 messages。
 - 子任务最多运行 8 轮，超过后返回可读兜底。
 - 子任务工具集由 Tool Registry metadata 裁剪，只允许当前 state 启用、read-only、无需确认的工具。

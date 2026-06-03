@@ -9,6 +9,7 @@ export type AgentState = {
   pending_tool_approval?: unknown;
   agent_todos?: unknown[];
   agent_tasks?: unknown[];
+  background_tasks?: unknown[];
 };
 
 export type ThreadSummary = {

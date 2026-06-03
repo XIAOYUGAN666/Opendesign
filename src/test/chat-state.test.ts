@@ -4,6 +4,8 @@ import {
   agentTaskStats,
   agentTaskStatusLabel,
   agentTaskVisualStatus,
+  backgroundTaskStatusLabel,
+  normalizeBackgroundTasks,
   normalizeAgentTasks,
   normalizeAgentTodos,
 } from "../features/chat/lib/agentState";
@@ -73,5 +75,31 @@ describe("chat agent state helpers", () => {
       in_progress: 1,
       completed: 1,
     });
+  });
+
+  it("normalizes background tasks and labels their status", () => {
+    const tasks = normalizeBackgroundTasks([
+      {
+        id: "bg_1",
+        tool_name: "task",
+        summary: "Inspect project setup",
+        status: "running",
+        created_at: "2026-06-03T00:00:00Z",
+      },
+      {
+        id: "bg_2",
+        toolName: "task",
+        summary: "Check docs",
+        status: "completed",
+        output: "Done",
+      },
+      { id: "bad", tool_name: "task", summary: "Bad", status: "queued" },
+    ]);
+
+    expect(tasks).toHaveLength(2);
+    expect(tasks[0].toolName).toBe("task");
+    expect(tasks[0].createdAt).toBe("2026-06-03T00:00:00Z");
+    expect(backgroundTaskStatusLabel(tasks[0])).toBe("后台运行中");
+    expect(backgroundTaskStatusLabel(tasks[1])).toBe("后台已完成");
   });
 });

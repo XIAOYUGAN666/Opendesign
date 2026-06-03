@@ -57,6 +57,9 @@ BASE_PROMPT_SECTIONS: tuple[PromptSection, ...] = (
             "遇到复杂资料排查、跨工具调查或可独立完成的子任务时，"
             "可以使用 task 委派给隔离上下文的子任务执行器；父流程只接收结论，"
             "不要把简单问答也委派出去。"
+            "当 task 子任务明显耗时且可独立运行时，可以设置 run_in_background=true "
+            "把它放到后台；后台任务启动后先继续处理当前可推进的工作，"
+            "后续会通过后台任务通知返回结果。"
             "遇到跨会话保留、需要 owner 认领或存在 blocked_by 依赖的目标时，"
             "使用持久任务系统："
             f"{TASK_CREATE_TOOL_NAME} 创建任务，"
@@ -167,6 +170,22 @@ def assemble_system_prompt(context: PromptAssemblyContext) -> PromptAssemblyResu
             PromptSection(
                 name="context_summary",
                 content=f"已压缩上下文摘要:\n{context_summary}",
+            )
+        )
+
+    background_notifications = [
+        str(notification).strip()
+        for notification in context.state.get("background_notifications", []) or []
+        if str(notification).strip()
+    ]
+    if background_notifications:
+        sections.append(
+            PromptSection(
+                name="background_notifications",
+                content=(
+                    "后台任务通知（这些是系统注入的内部事件，不是用户新请求）:\n"
+                    + "\n\n".join(background_notifications)
+                ),
             )
         )
 

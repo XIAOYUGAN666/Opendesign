@@ -102,6 +102,9 @@ npm run agent:dev
 - `OPENDESIGN_TASK_SYSTEM_DB`
   - 默认：`.langgraph_api/opendesign-tasks.sqlite`
   - 用于 Persistent Task System 的 `agent_tasks` 表，保存跨会话任务、owner 与 `blocked_by` 依赖。
+- `OPENDESIGN_BACKGROUND_TASK_DB`
+  - 默认：`.langgraph_api/opendesign-background-tasks.sqlite`
+  - 用于后台任务 runtime 的 `background_tasks` 表，保存 `task(run_in_background=true)` 的运行状态、完成输出和通知消费状态。
 
 ### 3.4 Skill loading
 
