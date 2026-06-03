@@ -16,6 +16,7 @@ Scope: cross-cutting
       ├─ ChatLayout
       │   ├─ @langchain/react useStream(transport="sse")
       │   ├─ thread history / run cancel / tool timeline
+      │   ├─ right-side Persistent Task Board from agent_tasks
       │   ├─ Dlubal / RFEM / web capability toggles
       │   └─ RFEM high-risk approval respond()
       └─ Admin pages

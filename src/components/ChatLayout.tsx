@@ -9,10 +9,14 @@ import {
   CheckCircle2,
   Globe2,
   History,
+  ListTodo,
   Loader2,
   PanelLeft,
+  PanelRightClose,
+  PanelRightOpen,
   Plus,
   RefreshCw,
+  Search,
   SendHorizontal,
   ShieldAlert,
   Square,
@@ -36,6 +40,7 @@ type AgentState = {
   last_knowledge_results?: unknown[];
   pending_tool_approval?: unknown;
   agent_todos?: unknown[];
+  agent_tasks?: unknown[];
 };
 
 type MessageDerivedToolCall = {
@@ -78,6 +83,22 @@ type AgentTodo = {
   content: string;
   status: "pending" | "in_progress" | "completed";
 };
+
+type AgentTaskStatus = "pending" | "in_progress" | "completed";
+
+type AgentTask = {
+  id: string;
+  subject: string;
+  description: string;
+  status: AgentTaskStatus;
+  owner: string | null;
+  blockedBy: string[];
+  createdAt: string | undefined;
+  updatedAt: string | undefined;
+  isBlocked: boolean;
+};
+
+type AgentTaskFilter = "all" | "pending" | "in_progress" | "completed" | "blocked";
 
 type ThreadSummary = {
   thread_id: string;
@@ -698,6 +719,283 @@ function todoStatusLabel(status: AgentTodo["status"]): string {
   return status;
 }
 
+const TASK_FILTERS: Array<{ key: AgentTaskFilter; label: string }> = [
+  { key: "all", label: "全部" },
+  { key: "pending", label: "待处理" },
+  { key: "in_progress", label: "进行中" },
+  { key: "completed", label: "已完成" },
+  { key: "blocked", label: "阻塞" },
+];
+
+function normalizeAgentTasks(value: unknown): AgentTask[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  const tasks = value
+    .map((item) => {
+      if (!item || typeof item !== "object") {
+        return null;
+      }
+      const raw = item as {
+        id?: unknown;
+        subject?: unknown;
+        description?: unknown;
+        status?: unknown;
+        owner?: unknown;
+        blocked_by?: unknown;
+        blockedBy?: unknown;
+        created_at?: unknown;
+        createdAt?: unknown;
+        updated_at?: unknown;
+        updatedAt?: unknown;
+      };
+      const id = stringValue(raw.id);
+      const subject = stringValue(raw.subject);
+      const status = stringValue(raw.status);
+      if (!id || !subject || !status) {
+        return null;
+      }
+      if (!["pending", "in_progress", "completed"].includes(status)) {
+        return null;
+      }
+
+      const rawBlockedBy = Array.isArray(raw.blocked_by)
+        ? raw.blocked_by
+        : Array.isArray(raw.blockedBy)
+          ? raw.blockedBy
+          : [];
+      const blockedBy = rawBlockedBy
+        .map((dependencyId) => String(dependencyId ?? "").trim())
+        .filter(Boolean);
+      const owner = stringValue(raw.owner) ?? null;
+
+      return {
+        id,
+        subject,
+        description: stringValue(raw.description) ?? "",
+        status: status as AgentTaskStatus,
+        owner,
+        blockedBy,
+        createdAt: stringValue(raw.created_at) ?? stringValue(raw.createdAt),
+        updatedAt: stringValue(raw.updated_at) ?? stringValue(raw.updatedAt),
+        isBlocked: false,
+      };
+    })
+    .filter((task): task is AgentTask => Boolean(task));
+
+  const taskById = new Map(tasks.map((task) => [task.id, task]));
+  return tasks.map((task) => ({
+    ...task,
+    isBlocked:
+      task.status === "pending" &&
+      task.blockedBy.some((dependencyId) => taskById.get(dependencyId)?.status !== "completed"),
+  }));
+}
+
+function agentTaskVisualStatus(task: AgentTask): AgentTaskFilter {
+  return task.isBlocked ? "blocked" : task.status;
+}
+
+function agentTaskStatusLabel(task: AgentTask): string {
+  const visualStatus = agentTaskVisualStatus(task);
+  if (visualStatus === "blocked") {
+    return "阻塞";
+  }
+  if (visualStatus === "pending") {
+    return "待处理";
+  }
+  if (visualStatus === "in_progress") {
+    return "进行中";
+  }
+  return "已完成";
+}
+
+function agentTaskStats(tasks: AgentTask[]): Record<AgentTaskFilter, number> {
+  return tasks.reduce<Record<AgentTaskFilter, number>>(
+    (stats, task) => {
+      stats.all += 1;
+      stats[agentTaskVisualStatus(task)] += 1;
+      return stats;
+    },
+    { all: 0, pending: 0, in_progress: 0, completed: 0, blocked: 0 },
+  );
+}
+
+function agentTaskMatchesFilter(task: AgentTask, filter: AgentTaskFilter): boolean {
+  return filter === "all" || agentTaskVisualStatus(task) === filter;
+}
+
+function agentTaskMatchesSearch(task: AgentTask, query: string): boolean {
+  const cleanQuery = query.trim().toLowerCase();
+  if (!cleanQuery) {
+    return true;
+  }
+  return [
+    task.id,
+    task.subject,
+    task.description,
+    task.owner ?? "",
+    ...task.blockedBy,
+  ]
+    .join(" ")
+    .toLowerCase()
+    .includes(cleanQuery);
+}
+
+function shortTaskId(taskId: string): string {
+  return taskId.length > 18 ? `${taskId.slice(0, 8)}...${taskId.slice(-6)}` : taskId;
+}
+
+function TaskBoardAside({ tasks }: { tasks: AgentTask[] }) {
+  const [isCollapsed, setIsCollapsed] = useState(false);
+  const [activeFilter, setActiveFilter] = useState<AgentTaskFilter>("all");
+  const [searchQuery, setSearchQuery] = useState("");
+
+  const stats = useMemo(() => agentTaskStats(tasks), [tasks]);
+  const visibleTasks = useMemo(
+    () =>
+      tasks.filter(
+        (task) =>
+          agentTaskMatchesFilter(task, activeFilter) &&
+          agentTaskMatchesSearch(task, searchQuery),
+      ),
+    [activeFilter, searchQuery, tasks],
+  );
+
+  return (
+    <aside
+      className={`task-board-aside ${isCollapsed ? "is-collapsed" : ""}`}
+      aria-label="Persistent task board"
+    >
+      {isCollapsed ? (
+        <div className="task-board-rail">
+          <button
+            type="button"
+            className="task-board-icon-button"
+            onClick={() => setIsCollapsed(false)}
+            aria-label="展开任务看板"
+            title="展开任务看板"
+          >
+            <PanelRightOpen size={16} />
+          </button>
+          <ListTodo size={17} aria-hidden="true" />
+          <span>{stats.all}</span>
+        </div>
+      ) : (
+        <div className="task-board-content" data-testid="task-board-content">
+          <header className="task-board-header">
+            <div className="task-board-title">
+              <div className="task-board-title-icon">
+                <ListTodo size={16} />
+              </div>
+              <div>
+                <span>Persistent Tasks</span>
+                <h2>任务看板</h2>
+              </div>
+            </div>
+            <div className="task-board-header-actions">
+              <span className="status-badge is-muted">{stats.all} tasks</span>
+              <button
+                type="button"
+                className="task-board-icon-button"
+                onClick={() => setIsCollapsed(true)}
+                aria-label="折叠任务看板"
+                title="折叠任务看板"
+              >
+                <PanelRightClose size={16} />
+              </button>
+            </div>
+          </header>
+
+          <div className="task-board-stats" aria-label="任务统计">
+            <TaskBoardStat label="待处理" value={stats.pending} />
+            <TaskBoardStat label="进行中" value={stats.in_progress} />
+            <TaskBoardStat label="已完成" value={stats.completed} />
+            <TaskBoardStat label="阻塞" value={stats.blocked} />
+          </div>
+
+          <label className="task-board-search">
+            <Search size={14} aria-hidden="true" />
+            <span className="task-board-sr-label">搜索任务</span>
+            <input
+              value={searchQuery}
+              placeholder="搜索任务"
+              aria-label="搜索任务"
+              onChange={(event) => setSearchQuery(event.target.value)}
+            />
+          </label>
+
+          <div className="task-board-filter" aria-label="任务状态筛选">
+            {TASK_FILTERS.map((filter) => (
+              <button
+                key={filter.key}
+                type="button"
+                className={activeFilter === filter.key ? "is-active" : ""}
+                aria-pressed={activeFilter === filter.key}
+                onClick={() => setActiveFilter(filter.key)}
+              >
+                {filter.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="task-board-list" aria-live="polite">
+            {visibleTasks.length > 0 ? (
+              visibleTasks.map((task) => <TaskBoardCard key={task.id} task={task} />)
+            ) : (
+              <div className="task-board-empty">
+                {tasks.length === 0 ? "暂无持久任务" : "没有匹配的任务"}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </aside>
+  );
+}
+
+function TaskBoardStat({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="task-board-stat">
+      <strong>{value}</strong>
+      <span>{label}</span>
+    </div>
+  );
+}
+
+function TaskBoardCard({ task }: { task: AgentTask }) {
+  const visualStatus = agentTaskVisualStatus(task);
+  return (
+    <article className={`task-board-card is-${visualStatus}`}>
+      <header>
+        <strong>{task.subject}</strong>
+        <span className={`task-board-status is-${visualStatus}`}>
+          {agentTaskStatusLabel(task)}
+        </span>
+      </header>
+      {task.description ? <p>{task.description}</p> : null}
+      <div className="task-board-card-meta">
+        <span title={task.id}>ID {shortTaskId(task.id)}</span>
+        <span>
+          Owner <strong>{task.owner ?? "unassigned"}</strong>
+        </span>
+        <span>{formatThreadDate(task.updatedAt ?? task.createdAt)}</span>
+      </div>
+      {task.blockedBy.length > 0 ? (
+        <div className="task-board-dependencies">
+          <span>依赖</span>
+          <div>
+            {task.blockedBy.map((dependencyId) => (
+              <span key={dependencyId}>{dependencyId}</span>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </article>
+  );
+}
+
 function ToolCallItem({ toolCall }: { toolCall: ToolCallView }) {
   const snapshot = useToolCallSnapshot(toolCall);
   const statusClass = toolStatusClass(snapshot.status);
@@ -1041,6 +1339,7 @@ export function ChatLayout() {
     (stream as unknown as { values?: AgentState }).values ?? { messages: [] }
   ) as AgentState;
   const agentTodos = normalizeAgentTodos(streamValues.agent_todos);
+  const agentTasks = normalizeAgentTasks(streamValues.agent_tasks);
   const activeThreadId = stream.threadId ?? threadId;
   const activeThreadIdRef = useRef<string | null>(activeThreadId);
   const visibleMessages = useMemo(() => {
@@ -1672,6 +1971,8 @@ export function ChatLayout() {
           ) : null}
         </form>
       </main>
+
+      <TaskBoardAside tasks={agentTasks} />
     </section>
   );
 }

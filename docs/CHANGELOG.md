@@ -26,6 +26,7 @@
 ## [未发布]
 
 ### 新增
+- 前端聊天工作台新增右侧可折叠 Persistent Task Board，从 `stream.values.agent_tasks` 只读展示持久任务图快照、状态统计、阻塞依赖、筛选与搜索。
 - 新增 ADR-016 与 Persistent Task System：新增 SQLite `AgentTaskStore`、`task_create/task_list/task_get/task_claim/task_complete` 五个内置任务图工具、`agent_tasks` graph state 快照和 `OPENDESIGN_TASK_SYSTEM_DB` 配置，支持跨会话任务持久化、owner 认领与 `blocked_by` 依赖解锁。
 - 新增 ADR-015 与运行时错误恢复：模型调用现在按 429/529/timeout/connection/5xx 分类重试，尊重 `Retry-After`，并在输出 token 截断时执行升级与 continuation 恢复。
 - 新增 ADR-014 与运行时系统提示词组装：`prompting.py` 现在按 stable sections、当前 state、实际绑定工具、skill catalog、context summary 与长期记忆生成多个 `SystemMessage`，并提供稳定 prompt cache key。

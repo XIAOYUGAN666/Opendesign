@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-01
+Last Updated: 2026-06-03
 Review Due: 2026-06-15
 Scope: frontend
 
@@ -29,7 +29,8 @@ Scope: frontend
 
 - 左侧：新聊天、Assistant ID、Thread ID、历史会话列表。
 - 中间：消息列表、Markdown/GFM/数学公式渲染、输入框。
-- 右侧：run inspector、运行取消、tool timeline、RFEM 高风险审批卡片。
+- 右侧：Persistent Task System 任务看板，可折叠展示 `agent_tasks` 快照。
+- 运行事件：run status、运行取消、tool timeline、Current Plan 和 RFEM 高风险审批卡片以内联消息形式出现在对话流中。
 - 输入区工具条：联网搜索、Dlubal 知识库、连接 RFEM。
 
 `AgentState` 前端投影包含：
@@ -41,6 +42,7 @@ Scope: frontend
 - `last_knowledge_results`
 - `pending_tool_approval`
 - `agent_todos`
+- `agent_tasks`
 
 ## 3. useStream 接入
 
@@ -105,7 +107,7 @@ export type ThreadCapabilities = {
 - 切换历史 thread 时，从 auxiliary API 恢复已持久化能力。
 - Dlubal 开关会先检查 `GET /api/admin/knowledge/status`，只有状态可用时才允许启用。
 
-## 5. 工具与审批 UI
+## 5. 工具、任务与审批 UI
 
 Tool timeline 来自 `stream.toolCalls`：
 
@@ -117,6 +119,15 @@ Current Plan 来自 `stream.values.agent_todos`：
 - 显示当前 thread 的 `todo_write` 计划。
 - 每项显示 `pending`、`in progress` 或 `completed`。
 - 空列表不显示该区域。
+
+Persistent Task Board 来自 `stream.values.agent_tasks`：
+
+- 位于聊天工作台右侧，可折叠为窄 rail。
+- 只读展示后端 Persistent Task System 的 graph state 快照，不创建前端-only task list。
+- 显示总数、`pending`、`in_progress`、`completed` 与前端推导的 blocked 统计。
+- blocked 推导规则与后端一致：pending task 的 `blocked_by` 依赖缺失或未完成时显示为“阻塞”。
+- 支持按状态筛选和按 subject、id、owner、dependency 搜索。
+- 第一版不提供创建、认领或完成按钮；这些写操作仍由后端 task tools 驱动。
 
 RFEM 高风险工具审批来自 `stream.interrupt` / `stream.interrupts`：
 
