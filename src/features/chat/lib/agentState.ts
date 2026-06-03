@@ -52,10 +52,13 @@ export function normalizeAgentTodos(value: unknown): AgentTodo[] {
 }
 
 export function todoStatusLabel(status: AgentTodo["status"]): string {
-  if (status === "in_progress") {
-    return "in progress";
+  if (status === "pending") {
+    return "待处理";
   }
-  return status;
+  if (status === "in_progress") {
+    return "进行中";
+  }
+  return "已完成";
 }
 
 export function normalizeAgentTasks(value: unknown): AgentTask[] {
@@ -177,4 +180,3 @@ export function agentTaskMatchesSearch(task: AgentTask, query: string): boolean 
 export function shortTaskId(taskId: string): string {
   return taskId.length > 18 ? `${taskId.slice(0, 8)}...${taskId.slice(-6)}` : taskId;
 }
-

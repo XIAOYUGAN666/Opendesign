@@ -21,10 +21,26 @@ describe("Chat layout", () => {
     render(<ChatLayout />);
 
     const composerTools = await screen.findByTestId("thread-capability-controls");
+    expect(screen.getByRole("textbox", { name: "消息输入" })).toBeInTheDocument();
     expect(within(composerTools).getByRole("button", { name: "联网搜索" })).toBeInTheDocument();
     expect(within(composerTools).getByRole("button", { name: "Dlubal 知识库" })).toBeInTheDocument();
     expect(within(composerTools).getByRole("button", { name: "连接 RFEM" })).toBeInTheDocument();
     expect(screen.queryByText("会话能力")).not.toBeInTheDocument();
+  });
+
+  it("provides mobile entry points for session history and task board", async () => {
+    render(<ChatLayout />);
+
+    expect(await screen.findByRole("button", { name: "打开历史会话" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "折叠任务看板" })).toBeInTheDocument();
+  });
+
+  it("fills the composer from an empty-state quick task", async () => {
+    render(<ChatLayout />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "分析当前项目结构" }));
+
+    expect(screen.getByRole("textbox", { name: "消息输入" })).toHaveValue("分析当前项目结构，指出关键模块和潜在风险。");
   });
 
   it("does not keep the empty welcome panel visible while the first run is streaming", async () => {
@@ -36,6 +52,28 @@ describe("Chat layout", () => {
     const canvas = screen.getByTestId("conversation-canvas");
     expect(within(conversation).getByTestId("conversation-run-events")).toBeInTheDocument();
     expect(within(canvas).queryByRole("heading", { name: "OpenDesign Agent" })).not.toBeInTheDocument();
+  });
+
+  it("does not auto-scroll when the user is reading earlier messages", async () => {
+    const scrollToMock = HTMLElement.prototype.scrollTo as unknown as ReturnType<typeof vi.fn>;
+    scrollToMock.mockClear();
+    const scrollHeightSpy = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(1200);
+    const clientHeightSpy = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(400);
+    const scrollTopSpy = vi.spyOn(HTMLElement.prototype, "scrollTop", "get").mockReturnValue(0);
+    streamMocks.stream.messages = [
+      { id: "ai-older", type: "ai", content: "这是一段较早的回复。" },
+    ] as never;
+
+    try {
+      render(<ChatLayout />);
+
+      await screen.findByText("这是一段较早的回复。");
+      expect(scrollToMock).not.toHaveBeenCalled();
+    } finally {
+      scrollHeightSpy.mockRestore();
+      clientHeightSpy.mockRestore();
+      scrollTopSpy.mockRestore();
+    }
   });
 
   it("submits the input-area web search switch with the message", async () => {

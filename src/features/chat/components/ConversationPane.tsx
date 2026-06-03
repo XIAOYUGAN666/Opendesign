@@ -1,5 +1,6 @@
-import type { Ref } from "react";
+import type { Ref, UIEvent } from "react";
 import type { BaseMessage } from "@langchain/core/messages";
+import { ArrowDown } from "lucide-react";
 
 import type { AgentTodo } from "../lib/agentState";
 import {
@@ -20,12 +21,17 @@ export type ConversationPaneProps = {
   approvalAllows: (decision: "approve" | "edit" | "reject") => boolean;
   approvalDraftArgs: string;
   approvalDraftError: string;
+  copyStatusMessage: string;
   hasRunActivity: boolean;
+  isAtThreadBottom: boolean;
   isLoading: boolean;
   isRunCancelling: boolean;
   latestRunLabel: string;
   onApprovalDraftChange: (value: string) => void;
   onRespondToApproval: (type: "approve" | "edit" | "reject") => void;
+  onScrollToBottom: () => void;
+  onSelectPrompt: (value: string) => void;
+  onThreadScroll: (event: UIEvent<HTMLDivElement>) => void;
   onStopRun: () => void;
   scrollRef: Ref<HTMLDivElement>;
   streamError: unknown;
@@ -44,12 +50,17 @@ export function ConversationPane({
   approvalAllows,
   approvalDraftArgs,
   approvalDraftError,
+  copyStatusMessage,
   hasRunActivity,
+  isAtThreadBottom,
   isLoading,
   isRunCancelling,
   latestRunLabel,
   onApprovalDraftChange,
   onRespondToApproval,
+  onScrollToBottom,
+  onSelectPrompt,
+  onThreadScroll,
   onStopRun,
   scrollRef,
   streamError,
@@ -60,13 +71,33 @@ export function ConversationPane({
   return (
     <div className="assistant-thread-body">
       <section className="assistant-thread-main">
-        <div className="assistant-thread-scroll" ref={scrollRef}>
+        <div className="assistant-thread-scroll" ref={scrollRef} onScroll={onThreadScroll}>
           <div className="conversation-canvas" data-testid="conversation-canvas">
             {visibleMessages.length === 0 && !hasRunActivity ? (
               <div className="assistant-empty-state">
                 <div className="assistant-empty-mark">OD</div>
                 <h2>OpenDesign Agent</h2>
                 <p>工程分析、设计推演和技术问答。</p>
+                <div className="assistant-empty-actions" aria-label="快捷任务">
+                  <button
+                    type="button"
+                    onClick={() => onSelectPrompt("分析当前项目结构，指出关键模块和潜在风险。")}
+                  >
+                    分析当前项目结构
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSelectPrompt("审查当前前端页面，给出可落地的优化建议。")}
+                  >
+                    审查前端页面
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSelectPrompt("基于当前代码，制定下一步实现计划。")}
+                  >
+                    制定实现计划
+                  </button>
+                </div>
               </div>
             ) : null}
 
@@ -119,11 +150,22 @@ export function ConversationPane({
                 onStopRun={onStopRun}
                 streamError={streamError}
                 submitError={submitError}
+                copyStatusMessage={copyStatusMessage}
                 toolCalls={toolCallGroups.unassigned}
               />
             </ul>
           </div>
         </div>
+        {!isAtThreadBottom ? (
+          <button
+            type="button"
+            className="assistant-scroll-bottom"
+            onClick={onScrollToBottom}
+          >
+            <ArrowDown size={14} />
+            <span>跳到底部</span>
+          </button>
+        ) : null}
       </section>
     </div>
   );

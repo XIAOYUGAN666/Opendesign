@@ -1,4 +1,4 @@
-import { FormEvent, KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, KeyboardEvent, UIEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { BaseMessage } from "@langchain/core/messages";
 import { HumanMessage } from "@langchain/core/messages";
 import { useStream } from "@langchain/react";
@@ -50,6 +50,24 @@ const DEFAULT_CAPABILITIES: ThreadCapabilities = {
   dlubal_knowledge_enabled: false,
   rfem_mcp_enabled: false,
 };
+const SCROLL_BOTTOM_THRESHOLD = 96;
+
+function isScrolledNearBottom(element: HTMLElement): boolean {
+  const distanceFromBottom = element.scrollHeight - element.scrollTop - element.clientHeight;
+  return distanceFromBottom <= SCROLL_BOTTOM_THRESHOLD;
+}
+
+function conversationMarkdown(messages: BaseMessage[]): string {
+  return messages
+    .map((message) => {
+      if (isHumanMessage(message)) {
+        return `## 你\n\n${messageText(message).trim()}`;
+      }
+      return `## OpenDesign\n\n${messageText(message).trim()}`;
+    })
+    .filter((entry) => entry.trim().length > 0)
+    .join("\n\n");
+}
 
 function loadStoredThreadId(): string | null {
   const value = window.localStorage.getItem(THREAD_STORAGE_KEY);
@@ -237,6 +255,8 @@ export function ChatLayout() {
   const [isRunCancelling, setIsRunCancelling] = useState(false);
   const [approvalDraftArgs, setApprovalDraftArgs] = useState("");
   const [approvalDraftError, setApprovalDraftError] = useState("");
+  const [isAtThreadBottom, setIsAtThreadBottom] = useState(true);
+  const [copyStatusMessage, setCopyStatusMessage] = useState("");
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const capabilitiesRef = useRef(capabilities);
   const capabilityRevisionRef = useRef(0);
@@ -375,13 +395,30 @@ export function ChatLayout() {
     };
   }, [messages, toolCalls]);
 
+  const scrollToThreadBottom = useCallback((behavior: ScrollBehavior = "smooth") => {
+    const element = scrollRef.current;
+    if (!element) {
+      return;
+    }
+    element.scrollTo({ top: element.scrollHeight, behavior });
+    setIsAtThreadBottom(true);
+  }, []);
+
+  const onThreadScroll = useCallback((event: UIEvent<HTMLDivElement>) => {
+    setIsAtThreadBottom(isScrolledNearBottom(event.currentTarget));
+  }, []);
+
   useEffect(() => {
     const element = scrollRef.current;
     if (!element) {
       return;
     }
-    element.scrollTo({ top: element.scrollHeight, behavior: "smooth" });
-  }, [visibleMessages, stream.isLoading, hasRunActivity]);
+    if (!isScrolledNearBottom(element)) {
+      setIsAtThreadBottom(false);
+      return;
+    }
+    scrollToThreadBottom("smooth");
+  }, [visibleMessages, stream.isLoading, hasRunActivity, scrollToThreadBottom]);
 
   useEffect(() => {
     const optimisticText = optimisticUserMessage.trim();
@@ -603,6 +640,20 @@ export function ChatLayout() {
     setSubmitError("");
   }
 
+  async function exportConversation(): Promise<void> {
+    const markdown = conversationMarkdown(visibleMessages);
+    if (!markdown.trim()) {
+      setCopyStatusMessage("当前会话还没有可复制的消息。");
+      return;
+    }
+    try {
+      await navigator.clipboard?.writeText(markdown);
+      setCopyStatusMessage("会话已复制为 Markdown。");
+    } catch {
+      setCopyStatusMessage("无法复制会话 Markdown。");
+    }
+  }
+
   async function stopRun(): Promise<void> {
     if (!stream.isLoading || isRunCancelling) {
       return;
@@ -683,6 +734,7 @@ export function ChatLayout() {
     <ChatShell
       activeThreadId={activeThreadId}
       isLoading={stream.isLoading}
+      onExportConversation={() => void exportConversation()}
       shortThreadId={shortThreadId}
       sidebar={
         <ThreadSidebar
@@ -707,15 +759,20 @@ export function ChatLayout() {
           approvalDraftArgs={approvalDraftArgs}
           approvalDraftError={approvalDraftError}
           hasRunActivity={hasRunActivity}
+          isAtThreadBottom={isAtThreadBottom}
           isLoading={stream.isLoading}
           isRunCancelling={isRunCancelling}
           latestRunLabel={latestRunLabel}
           onApprovalDraftChange={setApprovalDraftArgs}
           onRespondToApproval={(type) => void respondToApproval(type)}
+          onScrollToBottom={() => scrollToThreadBottom("smooth")}
+          onSelectPrompt={setDraft}
+          onThreadScroll={onThreadScroll}
           onStopRun={() => void stopRun()}
           scrollRef={scrollRef}
           streamError={stream.error}
           submitError={submitError}
+          copyStatusMessage={copyStatusMessage}
           toolCallGroups={toolCallGroups}
           visibleMessages={visibleMessages}
         />

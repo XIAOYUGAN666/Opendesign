@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   mockAdminFetch,
@@ -55,7 +55,7 @@ describe("Persistent task board", () => {
     expect(within(board).getAllByText("阻塞").length).toBeGreaterThan(0);
     expect(within(board).getByText("task_design")).toBeInTheDocument();
     expect(within(board).getByText("Document task board behavior")).toBeInTheDocument();
-    expect(within(board).getByText("3 tasks")).toBeInTheDocument();
+    expect(within(board).getByText("3 项任务")).toBeInTheDocument();
   });
 
   it("collapses and expands the persistent task board", async () => {
@@ -83,6 +83,27 @@ describe("Persistent task board", () => {
     fireEvent.click(within(board).getByRole("button", { name: "展开任务看板" }));
     expect(within(board).getByTestId("task-board-content")).toBeInTheDocument();
     expect(within(board).getByText("Design task board shell")).toBeInTheDocument();
+  });
+
+  it("defaults to collapsed on narrow screens so it does not cover the composer", async () => {
+    vi.stubGlobal("matchMedia", (query: string) =>
+      ({
+        matches: query.includes("max-width: 980px"),
+        media: query,
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => false,
+      }) as MediaQueryList,
+    );
+
+    render(<ChatLayout />);
+
+    const board = await screen.findByLabelText("Persistent task board");
+    expect(within(board).queryByTestId("task-board-content")).not.toBeInTheDocument();
+    expect(within(board).getByRole("button", { name: "展开任务看板" })).toBeInTheDocument();
   });
 
   it("filters and searches persistent tasks without mutating graph state", async () => {

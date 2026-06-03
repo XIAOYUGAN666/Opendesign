@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Copy } from "lucide-react";
 
 import {
   errorMessage,
@@ -251,7 +252,7 @@ export function ToolCallList({
       <header className="run-timeline-header">
         <div>
           <span>{title}</span>
-          <strong>{toolCalls.length} calls</strong>
+          <strong>{toolCalls.length} 次调用</strong>
         </div>
       </header>
       <ol>
@@ -272,36 +273,55 @@ function ToolCallRawData({
 }) {
   const [open, setOpen] = useState(false);
 
+  function copyRawValue(value: unknown): void {
+    const text = formatToolValue(withoutVerboseFields(value));
+    void navigator.clipboard?.writeText(text);
+  }
+
   return (
-    <details
-      className="tool-call-raw"
-      onToggle={(event) => setOpen(event.currentTarget.open)}
-    >
-      <summary>原始数据</summary>
-      {open ? (
-        <div className="tool-call-io-grid">
-          <section className="tool-call-io-panel">
-            <header>
-              <span>输入</span>
-            </header>
-            <pre>{formatToolValue(withoutVerboseFields(snapshot.input))}</pre>
-          </section>
-          <section
-            className={`tool-call-io-panel ${!hasOutput && snapshot.status === "running" ? "is-streaming" : ""}`}
-          >
-            <header>
-              <span>{snapshot.status === "error" ? "错误" : "输出"}</span>
-            </header>
-            {hasOutput ? (
-              <pre>{formatToolValue(withoutVerboseFields(snapshot.error ?? snapshot.output))}</pre>
-            ) : snapshot.status === "running" ? (
-              <div className="tool-call-pending">等待工具输出</div>
-            ) : (
-              <pre>{formatToolValue("工具已完成，未返回可展示结果。")}</pre>
-            )}
-          </section>
-        </div>
-      ) : null}
+    <details className="tool-call-raw" open={open}>
+      <summary
+        onClick={(event) => {
+          event.preventDefault();
+          setOpen((current) => !current);
+        }}
+      >
+        原始数据
+      </summary>
+      {open ? <div className="tool-call-io-grid">
+        <section className="tool-call-io-panel">
+          <header>
+            <span>输入</span>
+            <button type="button" onClick={() => copyRawValue(snapshot.input)}>
+              <Copy size={12} />
+              复制输入
+            </button>
+          </header>
+          <pre>{formatToolValue(withoutVerboseFields(snapshot.input))}</pre>
+        </section>
+        <section
+          className={`tool-call-io-panel ${!hasOutput && snapshot.status === "running" ? "is-streaming" : ""}`}
+        >
+          <header>
+            <span>{snapshot.status === "error" ? "错误" : "输出"}</span>
+            <button
+              type="button"
+              disabled={!hasOutput}
+              onClick={() => copyRawValue(snapshot.error ?? snapshot.output)}
+            >
+              <Copy size={12} />
+              复制输出
+            </button>
+          </header>
+          {hasOutput ? (
+            <pre>{formatToolValue(withoutVerboseFields(snapshot.error ?? snapshot.output))}</pre>
+          ) : snapshot.status === "running" ? (
+            <div className="tool-call-pending">等待工具输出</div>
+          ) : (
+            <pre>{formatToolValue("工具已完成，未返回可展示结果。")}</pre>
+          )}
+        </section>
+      </div> : null}
     </details>
   );
 }

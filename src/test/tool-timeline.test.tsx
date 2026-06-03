@@ -1,5 +1,5 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   assembledToolCall,
@@ -71,6 +71,35 @@ describe("Tool timeline", () => {
     });
     expect(within(conversation).queryByText(/raw_content/)).not.toBeInTheDocument();
     expect(within(conversation).getByText("原始数据")).toBeInTheDocument();
+  });
+
+  it("copies raw tool input and output from the expanded raw data panel", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+    streamMocks.stream.toolCalls = [
+      assembledToolCall({
+        name: "get_weather",
+        callId: "tool-call-copy-1",
+        input: { city: "南京" },
+        output: { temperature: "28°C" },
+      }),
+    ];
+
+    render(<ChatLayout />);
+
+    const conversation = await screen.findByTestId("conversation-message-list");
+    await waitFor(() => {
+      expect(within(conversation).getByText(/28°C/)).toBeInTheDocument();
+    });
+    fireEvent.click(within(conversation).getByText("原始数据"));
+    fireEvent.click(within(conversation).getByRole("button", { name: "复制输入" }));
+    fireEvent.click(within(conversation).getByRole("button", { name: "复制输出" }));
+
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining("南京"));
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining("28°C"));
   });
 
   it("shows tool content from AI tool_calls and ToolMessage fallback when stream.toolCalls is empty", async () => {

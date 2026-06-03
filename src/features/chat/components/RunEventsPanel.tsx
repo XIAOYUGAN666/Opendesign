@@ -13,6 +13,7 @@ export type RunEventsPanelProps = {
   approvalAllows: (decision: "approve" | "edit" | "reject") => boolean;
   approvalDraftArgs: string;
   approvalDraftError: string;
+  copyStatusMessage: string;
   isLoading: boolean;
   isRunCancelling: boolean;
   latestRunLabel: string;
@@ -31,6 +32,7 @@ export function RunEventsPanel({
   approvalAllows,
   approvalDraftArgs,
   approvalDraftError,
+  copyStatusMessage,
   isLoading,
   isRunCancelling,
   latestRunLabel,
@@ -41,6 +43,12 @@ export function RunEventsPanel({
   submitError,
   toolCalls,
 }: RunEventsPanelProps) {
+  const readableStreamError = readableError(streamError);
+  const stopLabel = isRunCancelling
+    ? "正在停止"
+    : isLoading && !activeRunId
+      ? "正在创建运行"
+      : "停止生成";
   const shouldRender =
     isLoading ||
     isRunCancelling ||
@@ -71,14 +79,14 @@ export function RunEventsPanel({
               {isLoading ? <Loader2 size={13} className="assistant-spin" /> : <CheckCircle2 size={13} />}
               {latestRunLabel}
             </span>
-            <span className="status-badge is-muted">{toolCalls.length} tools</span>
+            <span className="status-badge is-muted">{toolCalls.length} 个工具</span>
             <button
               type="button"
               className="assistant-stop-button"
               onClick={onStopRun}
               disabled={!isLoading || !activeRunId || isRunCancelling}
-              aria-label={isRunCancelling ? "正在停止" : "停止生成"}
-              title={isRunCancelling ? "正在停止" : "停止生成"}
+              aria-label={stopLabel}
+              title={stopLabel}
             >
               {isRunCancelling ? <Loader2 size={13} className="assistant-spin" /> : <Square size={13} />}
             </button>
@@ -86,19 +94,22 @@ export function RunEventsPanel({
         </header>
 
         <div className="run-events-stack">
-          {streamError ? (
-            <div className="chat-runtime-error" role="alert">{String(streamError)}</div>
+          {readableStreamError ? (
+            <div className="chat-runtime-error" role="alert">{readableStreamError}</div>
           ) : null}
           {submitError ? <div className="chat-runtime-error" role="alert">{submitError}</div> : null}
+          {copyStatusMessage ? (
+            <div className="chat-copy-status" role="status">{copyStatusMessage}</div>
+          ) : null}
 
           {agentTodos.length > 0 ? (
             <section className="agent-todo-list" data-testid="agent-todo-list">
               <header className="agent-todo-header">
                 <div>
-                  <span>Planning</span>
-                  <strong>Current Plan</strong>
+                  <span>计划</span>
+                  <strong>当前计划</strong>
                 </div>
-                <span className="status-badge is-muted">{agentTodos.length} tasks</span>
+                <span className="status-badge is-muted">{agentTodos.length} 项</span>
               </header>
               <ol>
                 {agentTodos.map((todo, index) => (
@@ -170,4 +181,27 @@ export function RunEventsPanel({
       </article>
     </li>
   );
+}
+
+function readableError(error: unknown): string {
+  if (!error) {
+    return "";
+  }
+  if (error instanceof Error) {
+    return error.message;
+  }
+  if (typeof error === "string") {
+    return error;
+  }
+  if (typeof error === "object" && "message" in error) {
+    const message = (error as { message?: unknown }).message;
+    if (typeof message === "string" && message.trim()) {
+      return message;
+    }
+  }
+  try {
+    return JSON.stringify(error);
+  } catch {
+    return String(error);
+  }
 }

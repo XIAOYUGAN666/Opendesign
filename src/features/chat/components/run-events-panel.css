@@ -57,6 +57,16 @@
   gap: 10px;
 }
 
+.chat-copy-status {
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  padding: 9px 10px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
 .agent-todo-list,
 .approval-card {
   border: 1px solid #dbe4ef;

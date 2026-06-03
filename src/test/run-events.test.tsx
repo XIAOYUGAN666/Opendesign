@@ -23,7 +23,7 @@ describe("Run events panel", () => {
     expect(screen.getByLabelText("Conversation workspace")).toBeInTheDocument();
     expect(screen.queryByLabelText("Run inspector")).not.toBeInTheDocument();
     expect(screen.queryByText("Tool Timeline")).not.toBeInTheDocument();
-    expect(screen.getByText("Workbench")).toBeInTheDocument();
+    expect(screen.getByText("工作台")).toBeInTheDocument();
 
     const conversation = screen.getByTestId("conversation-message-list");
     expect(screen.getByTestId("conversation-canvas")).toBeInTheDocument();
@@ -47,13 +47,23 @@ describe("Run events panel", () => {
 
     const conversation = await screen.findByTestId("conversation-message-list");
     const plan = within(conversation).getByTestId("agent-todo-list");
-    expect(within(plan).getByText("Current Plan")).toBeInTheDocument();
+    expect(within(plan).getByText("当前计划")).toBeInTheDocument();
     expect(within(plan).getByText("Read s05 TodoWrite")).toBeInTheDocument();
-    expect(within(plan).getByText("completed")).toBeInTheDocument();
+    expect(within(plan).getByText("已完成")).toBeInTheDocument();
     expect(within(plan).getByText("Implement planning tool")).toBeInTheDocument();
-    expect(within(plan).getByText("in progress")).toBeInTheDocument();
+    expect(within(plan).getByText("进行中")).toBeInTheDocument();
     expect(within(plan).getByText("Run verification")).toBeInTheDocument();
-    expect(within(plan).getByText("pending")).toBeInTheDocument();
+    expect(within(plan).getByText("待处理")).toBeInTheDocument();
+  });
+
+  it("formats object-shaped stream errors as readable alert text", async () => {
+    streamMocks.stream.error = { message: "后端连接失败", code: "ECONNREFUSED" } as never;
+
+    render(<ChatLayout />);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("后端连接失败");
+    expect(alert).not.toHaveTextContent("[object Object]");
   });
 
   it("submits edited RFEM approval args from the interrupt card", async () => {

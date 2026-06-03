@@ -1,3 +1,4 @@
+import { useId, useLayoutEffect, useRef } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
 import { BookOpen, Cable, Globe2, Loader2, SendHorizontal } from "lucide-react";
 
@@ -27,13 +28,31 @@ export function Composer({
   onSubmit,
   onToggleCapability,
 }: ComposerProps) {
+  const inputId = useId();
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useLayoutEffect(() => {
+    const textarea = textareaRef.current;
+    if (!textarea) {
+      return;
+    }
+    textarea.style.height = "auto";
+    textarea.style.height = `${Math.min(textarea.scrollHeight, 160)}px`;
+  }, [draft]);
+
   return (
     <form className="assistant-composer" data-testid="composer-shell" onSubmit={onSubmit}>
       <div className="assistant-composer-box">
+        <label className="assistant-sr-only" htmlFor={inputId}>
+          消息输入
+        </label>
         <textarea
+          id={inputId}
+          ref={textareaRef}
           data-testid="conversation-input"
           value={draft}
           rows={1}
+          aria-label="消息输入"
           onKeyDown={onKeyDown}
           onChange={(event) => onDraftChange(event.target.value)}
           placeholder="输入追问内容"
@@ -83,7 +102,7 @@ export function Composer({
         >
           <Cable size={15} />
           <span>连接 RFEM</span>
-          <strong>{capabilities.rfem_mcp_enabled ? "已连接" : "未连接"}</strong>
+          <strong>{capabilities.rfem_mcp_enabled ? "已连接" : "未启用"}</strong>
         </button>
       </div>
       {knowledgeStatusMessage ? (

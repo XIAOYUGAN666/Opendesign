@@ -1,4 +1,5 @@
-import { History, Plus, RefreshCw } from "lucide-react";
+import { useMemo, useState } from "react";
+import { History, Plus, RefreshCw, Search } from "lucide-react";
 
 import { formatShortDate } from "../lib/values";
 import type { ThreadSummary } from "../types";
@@ -29,6 +30,25 @@ export function ThreadSidebar({
   threadTitle,
   threads,
 }: ThreadSidebarProps) {
+  const [threadSearch, setThreadSearch] = useState("");
+  const visibleThreads = useMemo(() => {
+    const query = threadSearch.trim().toLowerCase();
+    if (!query) {
+      return threads;
+    }
+    return threads.filter((thread) =>
+      [
+        thread.thread_id,
+        thread.status ?? "",
+        threadTitle(thread),
+        shortThreadId(thread.thread_id),
+      ]
+        .join(" ")
+        .toLowerCase()
+        .includes(query),
+    );
+  }, [shortThreadId, threadSearch, threadTitle, threads]);
+
   return (
     <aside className="chat-sider" aria-label="Session controls">
       <div className="sider-header">
@@ -36,7 +56,7 @@ export function ThreadSidebar({
           <div className="sider-brand-mark">OD</div>
           <div>
             <strong>OpenDesign</strong>
-            <span>local agent workbench</span>
+            <span>本地 Agent 工作台</span>
           </div>
         </div>
         <button type="button" className="new-chat-btn" onClick={onNewThread}>
@@ -45,13 +65,13 @@ export function ThreadSidebar({
         </button>
       </div>
       <div className="sider-content">
-        <div className="sider-section-title">Agent Server</div>
+        <div className="sider-section-title">Agent 服务</div>
         <div className="thread-summary is-active">
-          <div>Assistant</div>
+          <div>助手</div>
           <span>{assistantId}</span>
         </div>
         <div className="thread-summary">
-          <div>Thread</div>
+          <div>线程</div>
           <span>{shortThreadId(activeThreadId)}</span>
         </div>
 
@@ -71,8 +91,19 @@ export function ThreadSidebar({
             <RefreshCw size={14} className={isThreadListLoading ? "assistant-spin" : ""} />
           </button>
         </div>
+        <label className="thread-search">
+          <Search size={14} aria-hidden="true" />
+          <span className="assistant-sr-only">搜索历史会话</span>
+          <input
+            type="search"
+            value={threadSearch}
+            aria-label="搜索历史会话"
+            placeholder="搜索历史会话"
+            onChange={(event) => setThreadSearch(event.target.value)}
+          />
+        </label>
         <div className="thread-list" data-testid="thread-history-list">
-          {threads.map((thread) => (
+          {visibleThreads.map((thread) => (
             <button
               type="button"
               key={thread.thread_id}
@@ -89,6 +120,9 @@ export function ThreadSidebar({
           ))}
           {threads.length === 0 && !isThreadListLoading ? (
             <div className="thread-list-empty">暂无历史会话</div>
+          ) : null}
+          {threads.length > 0 && visibleThreads.length === 0 ? (
+            <div className="thread-list-empty">没有匹配的会话</div>
           ) : null}
           {threadListError ? <div className="thread-list-error">{threadListError}</div> : null}
         </div>

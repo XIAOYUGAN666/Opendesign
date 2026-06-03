@@ -15,21 +15,58 @@ import {
 import { formatShortDate } from "../lib/values";
 import "./task-board.css";
 
+const TASK_BOARD_COLLAPSED_KEY = "opendesign.task_board.collapsed";
+const TASK_ORDER: Record<ReturnType<typeof agentTaskVisualStatus>, number> = {
+  in_progress: 0,
+  blocked: 1,
+  pending: 2,
+  completed: 3,
+  all: 4,
+};
+
+function initialCollapsedState(): boolean {
+  const stored = window.localStorage.getItem(TASK_BOARD_COLLAPSED_KEY);
+  if (stored === "true") {
+    return true;
+  }
+  if (stored === "false") {
+    return false;
+  }
+  return window.matchMedia("(max-width: 980px)").matches;
+}
+
 export function TaskBoard({ tasks }: { tasks: AgentTask[] }) {
-  const [isCollapsed, setIsCollapsed] = useState(false);
+  const [isCollapsed, setIsCollapsed] = useState(initialCollapsedState);
   const [activeFilter, setActiveFilter] = useState<AgentTaskFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
 
   const stats = useMemo(() => agentTaskStats(tasks), [tasks]);
   const visibleTasks = useMemo(
     () =>
-      tasks.filter(
-        (task) =>
-          agentTaskMatchesFilter(task, activeFilter) &&
-          agentTaskMatchesSearch(task, searchQuery),
-      ),
+      tasks
+        .filter(
+          (task) =>
+            agentTaskMatchesFilter(task, activeFilter) &&
+            agentTaskMatchesSearch(task, searchQuery),
+        )
+        .sort((first, second) => {
+          const firstStatus = agentTaskVisualStatus(first);
+          const secondStatus = agentTaskVisualStatus(second);
+          const statusDelta = TASK_ORDER[firstStatus] - TASK_ORDER[secondStatus];
+          if (statusDelta !== 0) {
+            return statusDelta;
+          }
+          return (second.updatedAt ?? second.createdAt ?? "").localeCompare(
+            first.updatedAt ?? first.createdAt ?? "",
+          );
+        }),
     [activeFilter, searchQuery, tasks],
   );
+
+  function setCollapsed(next: boolean): void {
+    window.localStorage.setItem(TASK_BOARD_COLLAPSED_KEY, String(next));
+    setIsCollapsed(next);
+  }
 
   return (
     <aside
@@ -41,7 +78,7 @@ export function TaskBoard({ tasks }: { tasks: AgentTask[] }) {
           <button
             type="button"
             className="task-board-icon-button"
-            onClick={() => setIsCollapsed(false)}
+            onClick={() => setCollapsed(false)}
             aria-label="展开任务看板"
             title="展开任务看板"
           >
@@ -58,16 +95,16 @@ export function TaskBoard({ tasks }: { tasks: AgentTask[] }) {
                 <ListTodo size={16} />
               </div>
               <div>
-                <span>Persistent Tasks</span>
+                <span>持久任务</span>
                 <h2>任务看板</h2>
               </div>
             </div>
             <div className="task-board-header-actions">
-              <span className="status-badge is-muted">{stats.all} tasks</span>
+              <span className="status-badge is-muted">{stats.all} 项任务</span>
               <button
                 type="button"
                 className="task-board-icon-button"
-                onClick={() => setIsCollapsed(true)}
+                onClick={() => setCollapsed(true)}
                 aria-label="折叠任务看板"
                 title="折叠任务看板"
               >
@@ -146,7 +183,7 @@ function TaskBoardCard({ task }: { task: AgentTask }) {
       <div className="task-board-card-meta">
         <span title={task.id}>ID {shortTaskId(task.id)}</span>
         <span>
-          Owner <strong>{task.owner ?? "unassigned"}</strong>
+          负责人 <strong>{task.owner ?? "未分配"}</strong>
         </span>
         <span>{formatShortDate(task.updatedAt ?? task.createdAt)}</span>
       </div>
