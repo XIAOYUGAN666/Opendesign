@@ -24,6 +24,8 @@ Scope: cross-cutting
 - `20260602-012-context-compaction.md`（Accepted，当前长会话上下文压缩主线）
 - `20260603-013-long-term-memory.md`（Accepted，当前结构化长期记忆主线）
 - `20260603-014-system-prompt-assembly.md`（Accepted，当前运行时系统提示词组装主线）
+- `20260603-015-runtime-error-recovery.md`（Accepted，当前运行时错误恢复主线）
+- `20260603-016-persistent-task-system.md`（Accepted，当前持久任务图主线）
 
 新增 ADR 建议：
 

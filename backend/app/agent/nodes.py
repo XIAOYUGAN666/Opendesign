@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from langchain_core.messages import SystemMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.tools import BaseTool
 from langgraph.runtime import Runtime
 
@@ -26,6 +26,13 @@ from app.agent.runtime.modeling import (
     bind_tools,
     build_model,
     candidate_model_names,
+)
+from app.agent.runtime.recovery import (
+    CONTINUATION_PROMPT,
+    ESCALATED_MAX_TOKENS,
+    MAX_OUTPUT_TOKEN_RECOVERY_ATTEMPTS,
+    is_output_token_limit_response,
+    merge_output_token_responses,
 )
 from app.agent.state import AgentState
 from app.agent.tools.capabilities import select_tools_for_state
@@ -120,7 +127,11 @@ def build_call_model_node(
         state_for_prompt = dict(state)
         state_for_prompt["todo_rounds_since_update"] = todo_rounds_since_update
 
-        def build_model_input(messages: list[Any]) -> list[Any]:
+        def build_model_input(
+            messages: list[Any],
+            *,
+            recovery_messages: Sequence[Any] = (),
+        ) -> list[Any]:
             next_input = build_system_messages(
                 state_for_prompt,
                 memory_context=memory_context,
@@ -128,6 +139,7 @@ def build_call_model_node(
                 enabled_tool_names=tuple(tool.name for tool in relevant_tools),
             )
             next_input.extend(messages)
+            next_input.extend(recovery_messages)
             return next_input
 
         model_input = build_model_input(compacted_state_messages)
@@ -135,10 +147,48 @@ def build_call_model_node(
         last_error: Exception | None = None
         reactive_compactions = 0
         for model_name in candidate_model_names(compacted_state_messages, settings):
-            runnable = bind_tools(build_model(model_name, settings), relevant_tools)
+            output_token_limit: int | None = None
+            has_escalated_output_tokens = False
+            output_token_recoveries = 0
+            output_token_partials: list[AIMessage] = []
+            recovery_messages: list[Any] = []
             while True:
                 try:
+                    runnable = bind_tools(
+                        build_model(
+                            model_name,
+                            settings,
+                            output_token_limit=output_token_limit,
+                        ),
+                        relevant_tools,
+                    )
                     response = await ainvoke_with_retry(runnable, model_input, settings)
+                    if is_output_token_limit_response(response):
+                        if not has_escalated_output_tokens:
+                            output_token_limit = ESCALATED_MAX_TOKENS
+                            has_escalated_output_tokens = True
+                            continue
+                        if output_token_recoveries < MAX_OUTPUT_TOKEN_RECOVERY_ATTEMPTS:
+                            output_token_partials.append(response)
+                            output_token_recoveries += 1
+                            recovery_messages = [
+                                *output_token_partials,
+                                HumanMessage(content=CONTINUATION_PROMPT),
+                            ]
+                            model_input = build_model_input(
+                                compacted_state_messages,
+                                recovery_messages=recovery_messages,
+                            )
+                            continue
+                        response = merge_output_token_responses(
+                            output_token_partials,
+                            response,
+                        )
+                    else:
+                        response = merge_output_token_responses(
+                            output_token_partials,
+                            response,
+                        )
                     await save_long_term_memory(
                         runtime,
                         messages=state_messages,
@@ -157,7 +207,10 @@ def build_call_model_node(
                             compacted_state_messages,
                             context_policy,
                         )
-                        model_input = build_model_input(compacted_state_messages)
+                        model_input = build_model_input(
+                            compacted_state_messages,
+                            recovery_messages=recovery_messages,
+                        )
                         reactive_compactions += 1
                         continue
                     last_error = exc

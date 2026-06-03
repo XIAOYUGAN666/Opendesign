@@ -19,5 +19,6 @@ class AgentState(TypedDict, total=False):
     last_knowledge_results: list[dict]
     pending_tool_approval: dict
     agent_todos: list[dict]
+    agent_tasks: list[dict]
     todo_rounds_since_update: int
     context_summary: str

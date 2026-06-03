@@ -7,6 +7,7 @@ from app.agent.prompting import (
     assemble_system_prompt,
     build_prompt_cache_key,
 )
+from app.agent.tools.task_system import TASK_CLAIM_TOOL_NAME, TASK_CREATE_TOOL_NAME
 from app.agent.tools.todos import TODO_WRITE_TOOL_NAME
 
 
@@ -94,6 +95,24 @@ def test_tools_section_reflects_actual_enabled_tools() -> None:
     assert "todo_write" in content
     assert "load_skill" in content
     assert "rfem_create_member" not in content
+
+
+def test_workflow_prompt_distinguishes_current_plan_subtask_and_persistent_tasks() -> None:
+    result = assemble_system_prompt(
+        PromptAssemblyContext(
+            state={},
+            memory_context="",
+            skill_catalog="",
+            enabled_tool_names=(),
+        )
+    )
+
+    content = _content(result.messages)
+    assert "当前 thread 的执行计划" in content
+    assert "隔离上下文" in content
+    assert "持久任务系统" in content
+    assert TASK_CREATE_TOOL_NAME in content
+    assert TASK_CLAIM_TOOL_NAME in content
 
 
 def test_prompt_cache_key_is_stable_and_changes_when_context_changes() -> None:

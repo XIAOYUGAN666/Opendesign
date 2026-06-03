@@ -64,6 +64,7 @@ npm run agent:dev
 - `MODEL_RETRY_INITIAL_DELAY_SECONDS`
 - `MODEL_RETRY_BACKOFF_FACTOR`
 - `MODEL_RETRY_MAX_DELAY_SECONDS`
+  - 用于模型瞬态错误重试；运行时会优先尊重 provider `Retry-After`，否则使用指数退避 + jitter。
 - `CONTEXT_POLICY_JSON`
   - JSON object。
   - 控制 context compaction 阈值、tool result 落盘目录、transcript 目录和 reactive compact 次数。
@@ -98,6 +99,9 @@ npm run agent:dev
 - `OPENDESIGN_ADMIN_DB`
   - 默认：`.langgraph_api/opendesign-admin.sqlite`
   - 用于知识来源、索引任务、thread capabilities 和工具审计表。
+- `OPENDESIGN_TASK_SYSTEM_DB`
+  - 默认：`.langgraph_api/opendesign-tasks.sqlite`
+  - 用于 Persistent Task System 的 `agent_tasks` 表，保存跨会话任务、owner 与 `blocked_by` 依赖。
 
 ### 3.4 Skill loading
 

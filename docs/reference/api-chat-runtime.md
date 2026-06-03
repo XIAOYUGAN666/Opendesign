@@ -53,7 +53,7 @@ Scope: backend
 - `GET /threads/{thread_id}/state`
 - `GET /threads/{thread_id}/history`
 
-本地图状态使用 SQLite checkpoint，默认文件为 `.langgraph_api/opendesign-checkpoints.sqlite`。长期记忆使用 SQLite Store，默认文件为 `.langgraph_api/opendesign-memory.sqlite`。如果 Agent Server thread 元数据被清理，浏览器 localStorage 中的旧 `thread_id` 可能失效，前端会在 404/not found 后清理本地 thread id。
+本地图状态使用 SQLite checkpoint，默认文件为 `.langgraph_api/opendesign-checkpoints.sqlite`。长期记忆使用 SQLite Store，默认文件为 `.langgraph_api/opendesign-memory.sqlite`。Persistent Task System 使用独立 SQLite 文件，默认 `.langgraph_api/opendesign-tasks.sqlite`。如果 Agent Server thread 元数据被清理，浏览器 localStorage 中的旧 `thread_id` 可能失效，前端会在 404/not found 后清理本地 thread id。
 
 ## 3. Chat 输入 State
 
@@ -88,6 +88,8 @@ Scope: backend
   "status": "in_progress"
 }
 ```
+
+`agent_tasks` 通常由后端 `task_create`、`task_claim`、`task_complete` 等 Persistent Task System 工具通过 graph state 更新产生，前端提交新消息时不需要手动构造。任务的持久事实来源是 SQLite `agent_tasks` 表，graph state 只保存最新快照。
 
 ## 4. RFEM HITL Interrupt
 

@@ -8,6 +8,7 @@ from langchain_core.tools import StructuredTool
 from app.agent.tools.compact import COMPACT_TOOL_NAME
 from app.agent.tools.registry import ToolRegistry, build_tool_registry
 from app.agent.tools.skills import LOAD_SKILL_TOOL_NAME
+from app.agent.tools.task_system import TASK_SYSTEM_TOOL_NAMES
 from app.agent.tools.tasks import TASK_TOOL_NAME
 from app.agent.tools.todos import TODO_WRITE_TOOL_NAME
 
@@ -85,17 +86,28 @@ def test_tool_registry_selector_requires_state_flag_and_web_intent_subset():
     todo_tool = registry.descriptors_by_name()[TODO_WRITE_TOOL_NAME].tool
     load_skill_tool = registry.descriptors_by_name()[LOAD_SKILL_TOOL_NAME].tool
     compact_tool = registry.descriptors_by_name()[COMPACT_TOOL_NAME].tool
+    task_system_tools = [
+        registry.descriptors_by_name()[name].tool for name in TASK_SYSTEM_TOOL_NAMES
+    ]
     task_tool = registry.descriptors_by_name()[TASK_TOOL_NAME].tool
 
     assert registry.select(
         state={"web_search_enabled": True, "rfem_mcp_enabled": False},
         intent_tools=[],
-    ) == [todo_tool, load_skill_tool, compact_tool, task_tool]
+    ) == [todo_tool, load_skill_tool, compact_tool, *task_system_tools, task_tool]
 
     assert registry.select(
         state={"web_search_enabled": True, "rfem_mcp_enabled": True},
         intent_tools=[web_tool],
-    ) == [todo_tool, load_skill_tool, compact_tool, rfem_tool, web_tool, task_tool]
+    ) == [
+        todo_tool,
+        load_skill_tool,
+        compact_tool,
+        *task_system_tools,
+        rfem_tool,
+        web_tool,
+        task_tool,
+    ]
 
 
 def test_tool_registry_from_tools_preserves_existing_capability_filter_shape():

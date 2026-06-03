@@ -26,6 +26,8 @@
 ## [未发布]
 
 ### 新增
+- 新增 ADR-016 与 Persistent Task System：新增 SQLite `AgentTaskStore`、`task_create/task_list/task_get/task_claim/task_complete` 五个内置任务图工具、`agent_tasks` graph state 快照和 `OPENDESIGN_TASK_SYSTEM_DB` 配置，支持跨会话任务持久化、owner 认领与 `blocked_by` 依赖解锁。
+- 新增 ADR-015 与运行时错误恢复：模型调用现在按 429/529/timeout/connection/5xx 分类重试，尊重 `Retry-After`，并在输出 token 截断时执行升级与 continuation 恢复。
 - 新增 ADR-014 与运行时系统提示词组装：`prompting.py` 现在按 stable sections、当前 state、实际绑定工具、skill catalog、context summary 与长期记忆生成多个 `SystemMessage`，并提供稳定 prompt cache key。
 - 新增 ADR-013 与结构化长期记忆：SQLite Store 现在保存 `user`、`feedback`、`project`、`reference` 语义记忆，按当前消息筛选注入，并避免普通问答日志污染长期记忆。
 - 新增 context compaction 长会话治理：模型调用前执行 tool result 预算、长历史裁剪、旧工具结果占位、自动摘要 transcript 与 reactive compact。
@@ -50,6 +52,8 @@
 - 项目宪法升级至 v1.8.0，新增原则 XII：每完成一次任务必须记录 `docs/CHANGELOG.md`，并先读取 `docs/DOCS_GOVERNANCE.md` 后更新受影响 docs。
 
 ### 修改
+- 系统提示词与子任务裁剪更新为明确区分 `todo_write` 当前计划、`task` 隔离子任务委派和 Persistent Task System；子任务执行器不暴露持久任务图工具。
+- `ainvoke_with_retry(...)` 不再把 context length 当普通瞬态错误重试，保留 agent 节点 reactive compact 专用恢复路径。
 - 将原静态 `SYSTEM_PROMPT` 字符串收敛为 sectionized prompt assembly，`nodes.py` 只保留适配入口并向 prompt 组装器传递本轮 relevant tool names。
 - `task` 子任务工具裁剪新增排除 `compact`，避免子任务压缩父 thread 上下文。
 - 将原 Dlubal 专属 RAG graph 分支重接为统一 `knowledge_select_sources -> knowledge_request_tool -> knowledge_tools -> knowledge_grade_results -> knowledge_answer/no_answer` 子流程，并移除旧 `dlubal_rag_*` state；Dlubal 现在仅作为 `KnowledgeSource(id="dlubal_rfem")` 接入。

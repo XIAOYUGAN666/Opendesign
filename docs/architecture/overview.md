@@ -35,7 +35,9 @@ Explicit StateGraph
   ├─ Knowledge Orchestrator：select sources -> retrieve -> grade -> rewrite/answer/no_answer
   ├─ Tool Registry：MCP / web / Dlubal tool metadata
   ├─ Prompt assembly：state/tools/skills/context/memory -> SystemMessages
+  ├─ Error recovery：retry/backoff/reactive compact/output continuation
   ├─ Skill loading：backend/skills catalog + load_skill
+  ├─ Persistent Task System：task_create/list/get/claim/complete + SQLite task graph
   ├─ Subtask delegation：task 隔离上下文同步子任务
   ├─ Tool selector：state flags + web intent subset
   ├─ RFEM tool policy：read/high risk + interrupt approval
@@ -77,7 +79,9 @@ Explicit StateGraph
 - `ToolNode` 执行工具调用。
 - Tool Registry 统一描述 MCP、web search、Dlubal RAG 工具。
 - 运行时系统提示词组装，按 state、实际绑定工具、skill catalog、context summary 与长期记忆生成多段 `SystemMessage`。
+- 运行时错误恢复：429/529/timeout/5xx 重试、上下文超限 reactive compact、输出截断升级与续写。
 - `backend/skills` 后端运行时技能目录与 `load_skill` 按需加载工具。
+- Persistent Task System 持久任务图，支持跨会话任务、owner 认领与 `blocked_by` 依赖解锁。
 - `task` 同步子任务委派，隔离子任务 messages，只返回摘要结论。
 - Knowledge Orchestrator 多知识源编排；当前首个 source 是 Dlubal/RFEM Chroma 知识库。
 - RFEM MCP 接入、高风险工具 interrupt 审批。
@@ -112,6 +116,8 @@ Explicit StateGraph
 7. Tool Registry / RAG / RFEM ADR：`../decisions/20260601-007-tool-registry-and-agentic-rag.md`
 8. Skill loading ADR：`../decisions/20260602-010-skill-loading.md`
 9. System prompt assembly ADR：`../decisions/20260603-014-system-prompt-assembly.md`
+10. Runtime error recovery ADR：`../decisions/20260603-015-runtime-error-recovery.md`
+11. Persistent Task System ADR：`../decisions/20260603-016-persistent-task-system.md`
 
 ## 6. 运行入口
 

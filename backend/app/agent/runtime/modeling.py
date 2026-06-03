@@ -10,11 +10,39 @@ from langchain_core.messages import AnyMessage
 from langchain_core.runnables import Runnable
 from langchain_core.tools import BaseTool
 
+from app.agent.runtime.recovery import (
+    is_retryable_model_error,
+    retry_after_seconds,
+    retry_delay_seconds,
+)
 from app.runtime.config import AppSettings
 from app.runtime.model_factory import build_chat_model, select_model_for_messages
 
 
-def build_model(model_name: str, settings: AppSettings) -> BaseChatModel:
+def _model_policy_with_output_limit(
+    model_policy: dict[str, Any],
+    model_name: str,
+    output_token_limit: int | None,
+) -> dict[str, Any]:
+    if output_token_limit is None:
+        return model_policy
+
+    policy = dict(model_policy)
+    raw_params = policy.get("model_params", {})
+    model_params = dict(raw_params) if isinstance(raw_params, dict) else {}
+    exact_params = dict(model_params.get(model_name, {}))
+    exact_params["max_tokens"] = output_token_limit
+    model_params[model_name] = exact_params
+    policy["model_params"] = model_params
+    return policy
+
+
+def build_model(
+    model_name: str,
+    settings: AppSettings,
+    *,
+    output_token_limit: int | None = None,
+) -> BaseChatModel:
     if model_name.lower().startswith("mock:"):
         return FakeListChatModel(
             responses=[
@@ -22,7 +50,12 @@ def build_model(model_name: str, settings: AppSettings) -> BaseChatModel:
                 "请在 backend/.env 中设置 DEFAULT_MODEL 为真实模型以启用流式回答。"
             ]
         )
-    return build_chat_model(model_name, settings.model_policy)
+    model_policy = _model_policy_with_output_limit(
+        settings.model_policy,
+        model_name,
+        output_token_limit,
+    )
+    return build_chat_model(model_name, model_policy)
 
 
 def candidate_model_names(messages: Sequence[AnyMessage], settings: AppSettings) -> list[str]:
@@ -56,9 +89,10 @@ async def ainvoke_with_retry(
     settings: AppSettings,
 ) -> AnyMessage:
     max_retries = int(settings.model_retry_policy.get("max_retries", 2))
-    delay = float(settings.model_retry_policy.get("initial_delay", 1.0))
+    initial_delay = float(settings.model_retry_policy.get("initial_delay", 1.0))
     backoff = float(settings.model_retry_policy.get("backoff_factor", 2.0))
     max_delay = float(settings.model_retry_policy.get("max_delay", 60.0))
+    jitter = bool(settings.model_retry_policy.get("jitter", True))
 
     last_error: Exception | None = None
     for attempt in range(max_retries + 1):
@@ -66,11 +100,18 @@ async def ainvoke_with_retry(
             return await runnable.ainvoke(messages)
         except Exception as exc:  # noqa: BLE001 - preserve retry semantics at graph boundary.
             last_error = exc
-            if attempt >= max_retries:
+            if attempt >= max_retries or not is_retryable_model_error(exc):
                 break
+            delay = retry_delay_seconds(
+                attempt=attempt,
+                initial_delay=initial_delay,
+                backoff_factor=backoff,
+                max_delay=max_delay,
+                retry_after=retry_after_seconds(exc),
+                jitter=jitter,
+            )
             if delay > 0:
-                await asyncio.sleep(min(delay, max_delay))
-            delay = min(delay * backoff, max_delay) if backoff > 0 else delay
+                await asyncio.sleep(delay)
 
     if last_error is None:
         raise RuntimeError("模型调用失败")

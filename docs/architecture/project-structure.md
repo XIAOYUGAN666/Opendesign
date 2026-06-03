@@ -42,12 +42,15 @@ Opendesign/
 │   │   │   │   └── dlubal.py     # Dlubal 兼容函数与 payload grading
 │   │   │   ├── runtime/
 │   │   │   │   ├── modeling.py   # 模型选择、绑定工具、重试
+│   │   │   │   ├── recovery.py   # 模型错误分类、退避、输出截断恢复
 │   │   │   │   ├── memory.py     # SQLite Store 结构化长期记忆
+│   │   │   │   ├── task_system.py # Persistent Task System SQLite store
 │   │   │   │   └── persistence.py # SQLite checkpoint/store adapter
 │   │   │   └── tools/
 │   │   │       ├── registry.py   # 工具 metadata、registry、runtime 装配
 │   │   │       ├── hooks.py      # ToolNode 生命周期 hook registry
 │   │   │       ├── todos.py      # todo_write planning tool 与 state update
+│   │   │       ├── task_system.py # task_create/list/get/claim/complete 持久任务图工具
 │   │   │       ├── skills.py     # load_skill 工具、backend/skills 扫描与 catalog
 │   │   │       ├── tasks.py      # task subtask delegation tool 与隔离上下文执行器
 │   │   │       ├── compact.py    # compact context tool 与 context_summary state update

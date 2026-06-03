@@ -11,6 +11,7 @@ from app.agent.messages import message_text
 from app.agent.runtime.modeling import ainvoke_with_retry, bind_tools, build_model
 from app.agent.tools.compact import COMPACT_TOOL_NAME
 from app.agent.tools.skills import LOAD_SKILL_TOOL_NAME
+from app.agent.tools.task_system import TASK_SYSTEM_TOOL_NAMES
 from app.agent.tools.todos import TODO_WRITE_TOOL_NAME
 from app.runtime.config import AppSettings
 
@@ -51,6 +52,7 @@ def allowed_subtask_descriptors(
             TODO_WRITE_TOOL_NAME,
             LOAD_SKILL_TOOL_NAME,
             COMPACT_TOOL_NAME,
+            *TASK_SYSTEM_TOOL_NAMES,
         }:
             continue
         if not bool(_descriptor_attr(descriptor, "read_only", False)):

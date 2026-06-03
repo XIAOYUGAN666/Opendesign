@@ -6,6 +6,7 @@ from typing import Any, Literal
 
 from langchain_core.tools import BaseTool
 
+from app.agent.runtime.task_system import AgentTaskStore
 from app.agent.tools.compact import COMPACT_TOOL_NAME, build_compact_tool
 from app.agent.tools.policy import classify_tool_risk, is_rfem_tool
 from app.agent.tools.skills import (
@@ -13,6 +14,11 @@ from app.agent.tools.skills import (
     SkillRegistry,
     build_load_skill_tool,
     default_skills_dir,
+)
+from app.agent.tools.task_system import (
+    TASK_SYSTEM_TOOL_NAMES,
+    build_task_system_tools,
+    default_task_system_db_path,
 )
 from app.agent.tools.tasks import TASK_TOOL_NAME, TaskExecutor, build_task_tool
 from app.agent.tools.todos import TODO_WRITE_TOOL_NAME, build_todo_write_tool
@@ -148,6 +154,10 @@ def is_task_tool(tool: Any) -> bool:
     return str(getattr(tool, "name", "") or "") == TASK_TOOL_NAME
 
 
+def is_task_system_tool(tool: Any) -> bool:
+    return str(getattr(tool, "name", "") or "") in TASK_SYSTEM_TOOL_NAMES
+
+
 def is_load_skill_tool(tool: Any) -> bool:
     return str(getattr(tool, "name", "") or "") == LOAD_SKILL_TOOL_NAME
 
@@ -216,6 +226,21 @@ def describe_tool(
             group=group or "delegation",
             risk_level=risk_level or "read",
             read_only=True if read_only is None else read_only,
+            requires_flag=requires_flag,
+            requires_confirmation=False if requires_confirmation is None else requires_confirmation,
+            enabled_by_default=True if enabled_by_default is None else enabled_by_default,
+            description=description,
+        )
+
+    if is_task_system_tool(tool):
+        read_only_task_tool = name in {"task_list", "task_get"}
+        return ToolDescriptor(
+            tool=tool,
+            name=name,
+            source=source or "builtin",
+            group=group or "task_system",
+            risk_level=risk_level or "read",
+            read_only=read_only_task_tool if read_only is None else read_only,
             requires_flag=requires_flag,
             requires_confirmation=False if requires_confirmation is None else requires_confirmation,
             enabled_by_default=True if enabled_by_default is None else enabled_by_default,
@@ -313,6 +338,13 @@ def build_tool_registry(
         )
     )
     registry.register(build_compact_tool())
+    registry.register_many(
+        build_task_system_tools(
+            AgentTaskStore(default_task_system_db_path(settings)),
+        ),
+        source="builtin",
+        group="task_system",
+    )
     registry.register_many(
         builtin_tools,
         source="builtin",

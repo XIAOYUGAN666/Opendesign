@@ -16,7 +16,7 @@ Scope: backend
 - Agent 编排：显式 LangGraph `StateGraph`
 - 模型基础：LangChain chat models，`provider:model` 标识
 - 工具执行：LangGraph `ToolNode`
-- 工具治理：Tool Registry + Tool Hooks + Knowledge Orchestrator + TodoWrite planning + Skill loading + Subtask delegation + capability flags + intent selection
+- 工具治理：Tool Registry + Tool Hooks + Knowledge Orchestrator + TodoWrite planning + Persistent Task System + Skill loading + Subtask delegation + capability flags + intent selection
 - 上下文治理：context compaction + compact tool + transcript + reactive compact
 - 前端协议：`@langchain/react` v1 `useStream`
 - 后端协议：LangGraph Agent Server v2 event streaming
@@ -39,9 +39,12 @@ Scope: backend
 
 3. 重试与回退
 
-- `ainvoke_with_retry(...)` 按 `MODEL_RETRY_*` 做有限重试。
+- `ainvoke_with_retry(...)` 按 `MODEL_RETRY_*` 对 429、529、timeout、connection error 与 5xx 做有限重试。
+- 模型重试优先尊重 provider `Retry-After` header；否则使用指数退避和 jitter。
+- Context length / prompt too long 不走普通模型重试，由 agent 节点执行 reactive compact 后重试。
 - 自动 fallback 默认关闭。
 - `MODEL_AUTO_FALLBACK=true` 时，按 `MODEL_POLICY_JSON.fallback_models` 尝试候选模型。
+- `AIMessage.response_metadata` 显示 `finish_reason=length`、`finish_reason=max_tokens` 或 `stop_reason=max_tokens` 时，模型节点先临时提升输出 token 再重试；仍截断时追加 continuation prompt，最多续写 3 次。
 
 ## 4. Prompt 策略
 
@@ -52,8 +55,9 @@ Scope: backend
 稳定基础 section：
 
 - `identity`：以 OpenDesign 工程助手身份回答，优先清晰、可执行、面向工程实践。
-- `workflow`：多步骤实现、调试、重构或资料排查优先使用 `todo_write` 规划；复杂资料排查、
-  跨工具调查或可独立完成的子任务可用 `task`，简单问答不委派。
+- `workflow`：多步骤实现、调试、重构或资料排查优先使用 `todo_write` 维护当前 thread 计划；
+  跨会话目标或依赖关系使用 Persistent Task System；复杂资料排查、跨工具调查或可独立完成的
+  子任务可用 `task`，简单问答不委派。
 - `tool_policy`：只有在需要外部实时信息、检索资料或调用系统能力时才使用工具，不编造工具
   没有返回的来源。
 - `domain_policy`：Dlubal 回答必须给出引用；RFEM 高风险工具必须等待审批；当前模型按服务端
@@ -96,6 +100,7 @@ Scope: backend
 - builtin planning tool：来自 `build_todo_write_tool()`
 - builtin skill loading tool：来自 `build_load_skill_tool(SkillRegistry(settings.skills_dir))`
 - builtin context tool：来自 `build_compact_tool()`
+- builtin persistent task tools：来自 `build_task_system_tools(AgentTaskStore(...))`
 - builtin delegation tool：来自 `build_task_tool(TaskExecutor(...))`
 - Tool hooks：`build_runtime_tool_hook_registry(...)` 根据 descriptor map 注册工具生命周期 hook，当前 `PermissionPolicy.pre_tool_use` 负责 RFEM 高风险工具审批。
 
@@ -158,7 +163,21 @@ RFEM 工具来源：
 - 前端 Run Inspector 从 graph state values 展示 Current Plan。
 - 模型节点在连续非 todo 工具轮次后注入轻量 reminder，提醒模型更新计划。
 
-### 5.7 Skill loading
+### 5.7 Persistent Task System
+
+Persistent Task System 是内置持久任务图工具，用于跨会话目标、多人/多 owner 协调和依赖解锁，不替代 `todo_write` 当前计划，也不替代 `task` 隔离子任务委派：
+
+- 工具默认启用，不受 thread capability flag 限制。
+- 工具集为 `task_create`、`task_list`、`task_get`、`task_claim` 与 `task_complete`。
+- 任务保存到 SQLite `agent_tasks` 表，配置项为 `OPENDESIGN_TASK_SYSTEM_DB`。
+- 任务状态为 `pending`、`in_progress`、`completed`。
+- `blocked_by` 表达依赖任务 id；依赖未完成时，`task_claim` 返回阻塞信息而不认领。
+- `task_claim` 使用原子事务设置 owner，避免多个执行者同时认领同一个 pending task。
+- `task_complete` 只允许完成 `in_progress` 任务，并返回新解锁的下游任务 id。
+- 每次工具执行通过 LangGraph `Command(update=...)` 刷新 `agent_tasks` state 快照。
+- `task` 子任务执行器不暴露 Persistent Task System 工具，避免隔离子任务污染父级持久任务图。
+
+### 5.8 Skill loading
 
 `load_skill` 是内置知识加载工具，用于按需加载后端运行时技能说明：
 
@@ -172,7 +191,7 @@ RFEM 工具来源：
 - `load_skill` 是 `builtin/knowledge`、read-only、默认启用、无需用户审批。
 - `task` 子任务不继承 `load_skill`，避免子任务自行扩展知识上下文；父 Agent 应先加载必要技能，再委派子任务。
 
-### 5.8 Context compaction
+### 5.9 Context compaction
 
 Context compaction 是长会话上下文治理能力，落在显式 LangGraph `StateGraph` 的模型节点内，而不是替换主编排：
 
@@ -187,7 +206,7 @@ Context compaction 是长会话上下文治理能力，落在显式 LangGraph `S
 - `context_summary` 会作为 system message 注入后续模型调用。
 - 当前摘要为确定性摘要，不额外发起嵌套 LLM 摘要调用；后续如需模型摘要器，应单独增加限流、失败熔断和测试。
 
-### 5.9 Long-term memory
+### 5.10 Long-term memory
 
 长期记忆保存跨 thread 仍然有用的稳定知识，不保存每轮问答日志：
 
@@ -200,7 +219,7 @@ Context compaction 是长会话上下文治理能力，落在显式 LangGraph `S
 - 相同 `name` 的偏好以 upsert 更新，避免重复堆积。
 - 超过保留上限时，确定性整理优先保留 `user` 与 `feedback`，再按更新时间保留。
 
-### 5.10 Subtask delegation
+### 5.11 Subtask delegation
 
 `task` 是内置同步委派工具，用于复杂资料排查、跨工具调查或可独立完成的子任务。它不替代 `todo_write`：
 
@@ -209,18 +228,21 @@ Context compaction 是长会话上下文治理能力，落在显式 LangGraph `S
 - 父 Agent 只接收子任务最终摘要，不接收子任务中间 messages。
 - 子任务最多运行 8 轮，超过后返回可读兜底。
 - 子任务工具集由 Tool Registry metadata 裁剪，只允许当前 state 启用、read-only、无需确认的工具。
-- 子任务显式排除 `task`、`todo_write`、`load_skill` 与 `compact`，防止递归委派、计划状态污染、子任务自行扩展知识上下文或压缩父 thread。
+- 子任务显式排除 `task`、`todo_write`、`load_skill`、`compact` 与 Persistent Task System 工具，防止递归委派、计划状态污染、子任务自行扩展知识上下文、压缩父 thread 或污染持久任务图。
 - Web search 仍需 `web_search_enabled` 与子任务描述中的 web/search/latest/source intent。
 - RFEM 高风险修改类工具不进入子任务；需要修改外部模型时由父 Agent 显式调用，并继续走 HITL approval。
 - 运行时会把 `ToolHookRegistry.awrap_tool_call` 注入 `TaskExecutor`，子任务工具调用仍经过同一 ToolNode hook 边界。
 
 ## 6. 失败与降级
 
-- 模型瞬时失败：按 `MODEL_RETRY_*` 重试。
+- 模型瞬时失败：429、529、timeout、connection error 与 5xx 按 Retry-After 或指数退避 + jitter 自动重试。
 - 模型 fallback：默认关闭，显式配置后才启用。
 - Skill 缺失：`load_skill` 返回 `Skill not found: <name>`，父 Agent 基于工具结果继续。
 - Subtask 轮数耗尽：返回 `Subtask stopped after ... turns`，父 Agent 基于该工具结果继续。
+- Task 依赖未满足：`task_claim` 返回 `blocked` 与 `blocked_by`，父 Agent 应先推进依赖任务。
 - Context 过长：先执行模型输入前 context compaction；供应商仍报上下文长度错误时，执行有限次数 reactive compact。
+- 输出 token 截断：首次截断不写入 graph state，临时提升 `max_tokens` 重试；仍截断时保留本地片段并续写，最后合并成用户可见响应。
+- 未知模型异常：继续冒泡，避免吞掉开发期真实错误。
 - MCP/RFEM 不可用：模型节点捕获 RFEM 强制加载失败，保持聊天可用。
 - 知识源索引不可用：工具返回 `no_index`，Knowledge Orchestrator 走 no-answer 响应。
 - Web search API key 缺失：web tool 列表为空，普通回答路径不受影响。
@@ -232,8 +254,10 @@ Context compaction 是长会话上下文治理能力，落在显式 LangGraph `S
 
 - thread id / run id
 - 模型选择结果
+- 模型恢复事件：retry reason、Retry-After、输出截断升级与 continuation 次数
 - capability flags
 - `agent_todos` 当前计划与 todo reminder 状态
+- `agent_tasks` 当前持久任务快照、claim owner、blocked_by 与新解锁任务 id
 - skill catalog 注入状态、`load_skill` 调用名称与结果状态
 - `task` 调用描述、最终摘要、轮数上限兜底
 - context compaction 策略、`context_summary`、transcript 路径和 persisted tool result 路径
@@ -251,9 +275,11 @@ Context compaction 是长会话上下文治理能力，落在显式 LangGraph `S
 
 - 成功率显著下降
 - 超时率异常上升
+- 输出截断恢复频繁触发或 continuation 合并导致回答重复/断裂
 - 工具误调用率明显升高
 - `load_skill` 频繁加载无关技能或尝试路径形式名称
 - `task` 被滥用于简单问答或频繁耗尽轮数
+- Persistent Task System 被滥用于单轮临时计划、出现重复认领、依赖解锁错误或 `agent_tasks` 快照与 SQLite 状态不一致
 - `compact` 频繁误删关键上下文、transcript 无法写入或 reactive compact 仍无法恢复上下文长度错误
 - prompt section 顺序或动态注入条件变化导致工具误调用、漏用长期记忆或违背领域引用策略
 - RFEM 高风险工具绕过审批

@@ -9,6 +9,11 @@ from typing import Any
 from langchain_core.messages import SystemMessage
 
 from app.agent.tools.skills import LOAD_SKILL_TOOL_NAME
+from app.agent.tools.task_system import (
+    TASK_CLAIM_TOOL_NAME,
+    TASK_COMPLETE_TOOL_NAME,
+    TASK_CREATE_TOOL_NAME,
+)
 from app.agent.tools.todos import TODO_WRITE_TOOL_NAME
 
 TODO_REMINDER_THRESHOLD = 3
@@ -47,10 +52,17 @@ BASE_PROMPT_SECTIONS: tuple[PromptSection, ...] = (
         name="workflow",
         content=(
             "遇到多步骤实现、调试、重构或资料排查任务时，"
-            f"先使用 {TODO_WRITE_TOOL_NAME} 制定计划，并在推进过程中更新任务状态。"
+            f"先使用 {TODO_WRITE_TOOL_NAME} 维护当前 thread 的执行计划，"
+            "并在推进过程中更新任务状态。"
             "遇到复杂资料排查、跨工具调查或可独立完成的子任务时，"
             "可以使用 task 委派给隔离上下文的子任务执行器；父流程只接收结论，"
             "不要把简单问答也委派出去。"
+            "遇到跨会话保留、需要 owner 认领或存在 blocked_by 依赖的目标时，"
+            "使用持久任务系统："
+            f"{TASK_CREATE_TOOL_NAME} 创建任务，"
+            f"{TASK_CLAIM_TOOL_NAME} 认领未阻塞任务，"
+            f"{TASK_COMPLETE_TOOL_NAME} 完成任务并解锁下游。"
+            f"{TODO_WRITE_TOOL_NAME} 不是任务数据库，task 委派也不是持久任务系统。"
         ),
     ),
     PromptSection(

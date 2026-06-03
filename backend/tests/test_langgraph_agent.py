@@ -9,6 +9,7 @@ from langchain_core.tools import StructuredTool
 
 from app.agent import graph as agent_graph
 from app.agent import nodes as agent_nodes
+from app.agent.runtime.recovery import CONTINUATION_PROMPT
 from app.agent.tools.compact import COMPACT_TOOL_NAME, build_compact_tool
 from app.agent.tools.registry import ToolRegistry
 from app.agent.tools.skills import LOAD_SKILL_TOOL_NAME, SkillRegistry, build_load_skill_tool
@@ -185,6 +186,126 @@ def test_agent_reactive_compacts_once_after_prompt_too_long(monkeypatch):
     assert "[Reactive compact]" in second_call_content
     assert "old context" in second_call_content
     assert "important latest request" in second_call_content
+
+
+def test_agent_retries_same_input_after_output_token_limit(monkeypatch):
+    captured_messages: list[list] = []
+
+    class TruncatedThenFinalRunnable:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        async def ainvoke(self, messages):
+            self.calls += 1
+            captured_messages.append(messages)
+            if self.calls == 1:
+                return AIMessage(
+                    content="partial answer",
+                    response_metadata={"finish_reason": "length"},
+                )
+            return AIMessage(content="complete answer")
+
+    runnable = TruncatedThenFinalRunnable()
+
+    def fake_bind_tools(model, tools):
+        return runnable
+
+    settings = SimpleNamespace(
+        default_model="mock:assistant",
+        model_policy={
+            "default_model": "mock:assistant",
+            "complex_model": "mock:assistant",
+            "fallback_models": ["mock:assistant"],
+            "complexity": {"input_chars_threshold": 120},
+        },
+        model_retry_policy={
+            "max_retries": 0,
+            "initial_delay": 0,
+            "backoff_factor": 1,
+            "max_delay": 0,
+        },
+        model_auto_fallback=False,
+        context_policy={},
+    )
+
+    monkeypatch.setattr(agent_nodes, "bind_tools", fake_bind_tools)
+    graph = agent_graph._build_graph([], settings=settings)
+
+    result = asyncio.run(
+        graph.ainvoke(
+            {"messages": [HumanMessage(content="Write a long answer")]},
+            {"configurable": {"thread_id": "output-limit-thread"}},
+        )
+    )
+
+    second_call_content = "\n".join(str(message.content) for message in captured_messages[1])
+    assert runnable.calls == 2
+    assert result["messages"][-1].content == "complete answer"
+    assert "partial answer" not in second_call_content
+
+
+def test_agent_continues_after_repeated_output_token_limit(monkeypatch):
+    captured_messages: list[list] = []
+
+    class RepeatedTruncationRunnable:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        async def ainvoke(self, messages):
+            self.calls += 1
+            captured_messages.append(messages)
+            if self.calls == 1:
+                return AIMessage(
+                    content="discarded first partial",
+                    response_metadata={"finish_reason": "length"},
+                )
+            if self.calls == 2:
+                return AIMessage(
+                    content="kept partial",
+                    response_metadata={"stop_reason": "max_tokens"},
+                )
+            return AIMessage(content="finished")
+
+    runnable = RepeatedTruncationRunnable()
+
+    def fake_bind_tools(model, tools):
+        return runnable
+
+    settings = SimpleNamespace(
+        default_model="mock:assistant",
+        model_policy={
+            "default_model": "mock:assistant",
+            "complex_model": "mock:assistant",
+            "fallback_models": ["mock:assistant"],
+            "complexity": {"input_chars_threshold": 120},
+        },
+        model_retry_policy={
+            "max_retries": 0,
+            "initial_delay": 0,
+            "backoff_factor": 1,
+            "max_delay": 0,
+        },
+        model_auto_fallback=False,
+        context_policy={},
+    )
+
+    monkeypatch.setattr(agent_nodes, "bind_tools", fake_bind_tools)
+    graph = agent_graph._build_graph([], settings=settings)
+
+    result = asyncio.run(
+        graph.ainvoke(
+            {"messages": [HumanMessage(content="Write an even longer answer")]},
+            {"configurable": {"thread_id": "output-continuation-thread"}},
+        )
+    )
+
+    third_call_content = "\n".join(str(message.content) for message in captured_messages[2])
+    assert runnable.calls == 3
+    assert "kept partial" in result["messages"][-1].content
+    assert "finished" in result["messages"][-1].content
+    assert "discarded first partial" not in result["messages"][-1].content
+    assert "kept partial" in third_call_content
+    assert CONTINUATION_PROMPT in third_call_content
 
 
 def test_make_graph_loads_tools_from_runtime_registry(monkeypatch):
