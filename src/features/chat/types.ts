@@ -1,0 +1,47 @@
+import type { AssembledToolCall, ToolCallStatus } from "@langchain/react";
+
+export type AgentState = {
+  messages: unknown[];
+  web_search_enabled?: boolean;
+  dlubal_knowledge_enabled?: boolean;
+  rfem_mcp_enabled?: boolean;
+  last_knowledge_results?: unknown[];
+  pending_tool_approval?: unknown;
+  agent_todos?: unknown[];
+  agent_tasks?: unknown[];
+};
+
+export type ThreadSummary = {
+  thread_id: string;
+  created_at?: string;
+  updated_at?: string;
+  state_updated_at?: string;
+  status?: string;
+  values?: AgentState;
+};
+
+export type MessageDerivedToolCall = {
+  source: "message";
+  name: string;
+  callId: string;
+  namespace: string[];
+  input: unknown;
+  output?: unknown;
+  status: ToolCallStatus;
+  error?: string;
+};
+
+export type ToolCallView = AssembledToolCall | MessageDerivedToolCall;
+
+export type InterruptView = {
+  id?: string;
+  value?: {
+    kind?: string;
+    tool_name?: string;
+    risk_level?: string;
+    args?: unknown;
+    message?: string;
+    allowed_decisions?: string[];
+  };
+  namespace?: string[];
+};

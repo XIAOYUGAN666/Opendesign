@@ -2,32 +2,42 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-01
+Last Updated: 2026-06-03
 Scope: frontend
 
-This module hosts the lightweight chat UI helpers used by the LangGraph Agent Server chat surface.
+This module owns the Web chat workbench for the LangGraph Agent Server. The legacy entry at `src/components/ChatLayout.tsx` is now a thin re-export; implementation lives here.
 
-## Scope
+## Entry Points
 
-- Markdown/GFM/math message rendering.
-- App navigation used outside the root chat page.
-- Module-level metadata export.
+- `ChatLayout.tsx`: stateful container for `@langchain/react useStream`, thread lifecycle, capability persistence, approval responses, and tool-call grouping.
+- `components/ChatShell.tsx`: three-column workbench shell and top run status header.
+- `components/ThreadSidebar.tsx`: left session controls, thread metadata, history refresh, and switching.
+- `components/ConversationPane.tsx`: empty state, message list, per-message tool timeline, and inline run events.
+- `components/Composer.tsx`: input box, send button, and capability toggles.
+- `components/RunEventsPanel.tsx`: run status, cancel button, Current Plan, and RFEM approval card.
+- `components/ToolTimeline.tsx`: stream tool calls, AI tool_calls fallback display, Dlubal summary, and raw data details.
+- `components/TaskBoard.tsx`: right-side persistent task board for `agent_tasks`.
 
-The main chat runtime is implemented in `src/components/ChatLayout.tsx`, not inside this feature folder.
+## Pure Helpers
 
-## Runtime Responsibilities
+- `lib/agentState.ts`: `agent_todos` and `agent_tasks` normalizers, task filtering, blocked derivation, labels, and ids.
+- `lib/toolCalls.ts`: tool output parsing, search/Dlubal summaries, raw data formatting, and status labels.
+- `lib/messages.ts`: message role detection, text extraction, and render keys.
+- `lib/values.ts`: shared unknown-value parsing and formatting helpers.
+- `types.ts`: frontend projection of graph state, interrupts, and tool-call view types.
 
-`ChatLayout.tsx` owns:
+## Styles
 
-- `@langchain/react` `useStream` integration.
-- Thread history and thread switching.
-- Run cancel through `stream.client.runs.cancel(..., "interrupt")`.
-- Tool call status visualization.
-- Dlubal knowledge, RFEM MCP, and web search capability toggles.
-- RFEM high-risk approval UI.
+- `chat.css` keeps shell, conversation, markdown, runtime-error, and shared animation styles.
+- Component CSS lives next to its component: `task-board.css`, `tool-timeline.css`, `run-events-panel.css`, `composer.css`, and `thread-sidebar.css`.
 
-## Entry
+## Tests
 
-- `index.ts` exposes module-level metadata.
-- `components/MarkdownMessage.tsx` renders assistant/user message content.
-- `components/AppNav.tsx` renders role-aware navigation for admin pages.
+Feature tests are split by responsibility:
+
+- `chat-layout.test.tsx`
+- `thread-sidebar.test.tsx`
+- `run-events.test.tsx`
+- `tool-timeline.test.tsx`
+- `task-board.test.tsx`
+- shared setup in `chat-harness.tsx`

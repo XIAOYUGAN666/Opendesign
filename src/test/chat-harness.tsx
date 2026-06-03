@@ -1,0 +1,339 @@
+import { cleanup } from "@testing-library/react";
+import { afterEach, vi } from "vitest";
+
+
+type MockToolCall = {
+  name: string;
+  callId: string;
+  namespace: string[];
+  input: unknown;
+  output: Promise<unknown>;
+  status: Promise<"running" | "finished" | "error">;
+  error: Promise<string | undefined>;
+};
+
+type MockInterrupt = {
+  id?: string;
+  namespace?: string[];
+  value?: {
+    kind?: string;
+    tool_name?: string;
+    risk_level?: string;
+    args?: Record<string, unknown>;
+    message?: string;
+  };
+};
+
+type MockStreamValues = {
+  messages: unknown[];
+  agent_todos?: Array<{ content: string; status: string }>;
+  agent_tasks?: Array<{
+    id: string;
+    subject: string;
+    description?: string;
+    status: string;
+    owner?: string | null;
+    blocked_by?: string[];
+    created_at?: string;
+    updated_at?: string;
+  }>;
+};
+
+Object.defineProperty(HTMLElement.prototype, "scrollTo", {
+  configurable: true,
+  value: vi.fn(),
+});
+
+const streamMocks = vi.hoisted(() => {
+  const threadsSearch = vi.fn().mockResolvedValue([]);
+  const cancel = vi.fn();
+  const respond = vi.fn();
+  const submit = vi.fn();
+  const stop = vi.fn();
+  return {
+    respond,
+    submit,
+    threadsSearch,
+    cancel,
+    stop,
+    stream: {
+      messages: [],
+      toolCalls: [] as MockToolCall[],
+      interrupts: [] as MockInterrupt[],
+      interrupt: undefined as MockInterrupt | undefined,
+      values: { messages: [] } as MockStreamValues,
+      isLoading: false,
+      error: null,
+      threadId: "thread-a",
+      client: {
+        threads: { search: threadsSearch },
+        runs: { cancel },
+      },
+      respond,
+      submit,
+      stop,
+    },
+  };
+});
+
+const submitMock = streamMocks.submit;
+const respondMock = streamMocks.respond;
+
+vi.mock("@langchain/react", () => ({
+  useStream: () => streamMocks.stream,
+}));
+
+afterEach(() => {
+  cleanup();
+  window.localStorage.clear();
+  streamMocks.stream.toolCalls = [];
+  streamMocks.stream.interrupt = undefined;
+  streamMocks.stream.interrupts = [];
+  streamMocks.stream.messages = [];
+  streamMocks.stream.values = { messages: [] };
+  streamMocks.stream.isLoading = false;
+  streamMocks.stream.error = null;
+  streamMocks.stream.threadId = "thread-a";
+  submitMock.mockClear();
+  respondMock.mockClear();
+  streamMocks.threadsSearch.mockClear();
+  streamMocks.threadsSearch.mockResolvedValue([]);
+  streamMocks.cancel.mockClear();
+  streamMocks.stop.mockClear();
+  vi.unstubAllGlobals();
+});
+
+function jsonResponse(body: unknown) {
+  return {
+    ok: true,
+    status: 200,
+    json: async () => body,
+  } as Response;
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((promiseResolve, promiseReject) => {
+    resolve = promiseResolve;
+    reject = promiseReject;
+  });
+  return { promise, resolve, reject };
+}
+
+function assembledToolCall(options: {
+  name: string;
+  callId: string;
+  input: unknown;
+  output?: unknown;
+  status?: "running" | "finished" | "error";
+  error?: string;
+}): MockToolCall {
+  return {
+    name: options.name,
+    callId: options.callId,
+    namespace: [],
+    input: options.input,
+    output: Promise.resolve(options.output),
+    status: Promise.resolve(options.status ?? "finished"),
+    error: Promise.resolve(options.error),
+  };
+}
+
+const readyKnowledgeStatus = {
+  status: "ready",
+  enabled_source_count: 1,
+  indexed_source_count: 1,
+  chunk_count: 12,
+  last_indexed_at: "2026-05-28T08:30:00Z",
+  latest_job: { id: "rebuild-0", status: "completed", progress: 1 },
+  error: null,
+};
+
+function mockAdminFetch(
+  knowledgeStatus: Record<string, unknown> | Record<string, unknown>[] = readyKnowledgeStatus,
+  threadCapabilities = {
+    web_search_enabled: false,
+    dlubal_knowledge_enabled: false,
+    rfem_mcp_enabled: false,
+  },
+) {
+  const knowledgeStatusQueue = Array.isArray(knowledgeStatus) ? [...knowledgeStatus] : [knowledgeStatus];
+  let knowledgeStatusIndex = 0;
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const method = init?.method ?? "GET";
+
+    if (url.endsWith("/api/admin/knowledge/status") && method === "GET") {
+      const nextStatus =
+        knowledgeStatusQueue[Math.min(knowledgeStatusIndex, knowledgeStatusQueue.length - 1)];
+      knowledgeStatusIndex += 1;
+      return jsonResponse(nextStatus);
+    }
+
+    if (url.endsWith("/api/threads/thread-a/capabilities") && method === "GET") {
+      return jsonResponse({
+        thread_id: "thread-a",
+        ...threadCapabilities,
+      });
+    }
+
+    if (url.endsWith("/api/threads/thread-a/capabilities") && method === "PUT") {
+      return jsonResponse({
+        thread_id: "thread-a",
+        web_search_enabled: false,
+        dlubal_knowledge_enabled: true,
+        rfem_mcp_enabled: false,
+      });
+    }
+
+    if (url.endsWith("/api/admin/knowledge/sources/scan") && method === "POST") {
+      return jsonResponse({
+        root: "D:\\AI\\Dlubal\\知识库合集",
+        summary: { pdf: 1, url: 1 },
+        items: [
+          {
+            id: "pdf-1",
+            type: "pdf",
+            title: "RFEM6用户手册",
+            category: "软件使用手册",
+            path_or_url: "D:\\AI\\Dlubal\\知识库合集\\RFEM6用户手册.pdf",
+            enabled: true,
+            status: "discovered",
+          },
+        ],
+      });
+    }
+
+    if (url.endsWith("/api/admin/knowledge/sources/import") && method === "POST") {
+      return jsonResponse({
+        summary: { pdf: 1, url: 1 },
+        items: [
+          {
+            id: "provided-pdf-1",
+            type: "pdf",
+            title: "用户提供-RFEM案例",
+            category: "项目资料",
+            path_or_url: "D:\\projects\\用户提供-RFEM案例.pdf",
+            enabled: true,
+            status: "provided",
+          },
+          {
+            id: "provided-url-1",
+            type: "url",
+            title: "docs.dlubal.com/project-note",
+            category: "项目资料",
+            path_or_url: "https://docs.dlubal.com/project-note",
+            enabled: true,
+            status: "provided",
+          },
+        ],
+      });
+    }
+
+    if (url.endsWith("/api/admin/knowledge/index/rebuild") && method === "POST") {
+      return jsonResponse({
+        job: {
+          id: "rebuild-1",
+          mode: "rebuild",
+          status: "queued",
+          progress: 0,
+          started_at: "2026-05-27T00:00:00Z",
+        },
+      });
+    }
+
+    if (url.endsWith("/api/admin/knowledge/sources")) {
+      return jsonResponse({
+        items: [
+          {
+            id: "pdf-1",
+            type: "pdf",
+            title: "RFEM6用户手册",
+            category: "软件使用手册",
+            path_or_url: "D:\\AI\\Dlubal\\知识库合集\\RFEM6用户手册.pdf",
+            enabled: true,
+            status: "discovered",
+          },
+          {
+            id: "url-1",
+            type: "url",
+            title: "Dlubal公众号文章 #1",
+            category: "公众号文章等网页链接",
+            path_or_url: "https://mp.weixin.qq.com/s/example-a",
+            enabled: true,
+            status: "registered",
+          },
+        ],
+      });
+    }
+
+    if (url.endsWith("/api/admin/knowledge/index-jobs")) {
+      return jsonResponse({
+        items: [
+          {
+            id: "rebuild-0",
+            mode: "rebuild",
+            status: "completed",
+            progress: 1,
+            started_at: "2026-05-26T12:00:00Z",
+            finished_at: "2026-05-26T12:03:00Z",
+          },
+        ],
+      });
+    }
+
+    if (url.endsWith("/api/admin/mcp/rfem")) {
+      return jsonResponse({
+        name: "rfem",
+        transport: "http",
+        url: "http://127.0.0.1:8000/mcp",
+        enabled: true,
+        timeout_seconds: 20,
+        retries: 2,
+      });
+    }
+
+    if (url.endsWith("/api/admin/mcp/tools")) {
+      return jsonResponse({
+        items: [
+          {
+            server: "rfem",
+            tool_name: "rfem_get_model_info",
+            risk_level: "read",
+            requires_confirmation: false,
+            enabled: true,
+          },
+          {
+            server: "rfem",
+            tool_name: "rfem_create_member_load",
+            risk_level: "high",
+            requires_confirmation: true,
+            enabled: true,
+          },
+        ],
+      });
+    }
+
+    if (url.endsWith("/api/admin/mcp/audit")) {
+      return jsonResponse({ items: [] });
+    }
+
+    throw new Error(`Unexpected request: ${method} ${url}`);
+  });
+
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+export {
+  assembledToolCall,
+  deferred,
+  jsonResponse,
+  mockAdminFetch,
+  readyKnowledgeStatus,
+  respondMock,
+  streamMocks,
+  submitMock,
+};
+
+

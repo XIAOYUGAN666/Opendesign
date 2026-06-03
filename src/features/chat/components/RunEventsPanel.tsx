@@ -1,0 +1,173 @@
+import { Activity, CheckCircle2, Loader2, ShieldAlert, Square } from "lucide-react";
+
+import { todoStatusLabel, type AgentTodo } from "../lib/agentState";
+import { formatToolValue } from "../lib/toolCalls";
+import type { InterruptView, ToolCallView } from "../types";
+import { ToolCallList } from "./ToolTimeline";
+import "./run-events-panel.css";
+
+export type RunEventsPanelProps = {
+  activeInterrupt: InterruptView | undefined;
+  activeRunId: string | null;
+  agentTodos: AgentTodo[];
+  approvalAllows: (decision: "approve" | "edit" | "reject") => boolean;
+  approvalDraftArgs: string;
+  approvalDraftError: string;
+  isLoading: boolean;
+  isRunCancelling: boolean;
+  latestRunLabel: string;
+  onApprovalDraftChange: (value: string) => void;
+  onRespondToApproval: (type: "approve" | "edit" | "reject") => void;
+  onStopRun: () => void;
+  streamError: unknown;
+  submitError: string;
+  toolCalls: ToolCallView[];
+};
+
+export function RunEventsPanel({
+  activeInterrupt,
+  activeRunId,
+  agentTodos,
+  approvalAllows,
+  approvalDraftArgs,
+  approvalDraftError,
+  isLoading,
+  isRunCancelling,
+  latestRunLabel,
+  onApprovalDraftChange,
+  onRespondToApproval,
+  onStopRun,
+  streamError,
+  submitError,
+  toolCalls,
+}: RunEventsPanelProps) {
+  const shouldRender =
+    isLoading ||
+    isRunCancelling ||
+    Boolean(activeRunId) ||
+    Boolean(streamError) ||
+    Boolean(submitError) ||
+    toolCalls.length > 0 ||
+    agentTodos.length > 0 ||
+    Boolean(activeInterrupt);
+
+  if (!shouldRender) {
+    return null;
+  }
+
+  return (
+    <li
+      className="assistant-message-row is-assistant is-run-events"
+      data-testid="conversation-run-events"
+    >
+      <div className="assistant-message-avatar" aria-hidden="true">
+        <Activity size={15} />
+      </div>
+      <article className="assistant-message run-events-message">
+        <header className="assistant-message-header run-events-header">
+          <span>运行状态</span>
+          <div className="run-events-status">
+            <span className={`status-badge ${isLoading ? "is-running" : "is-ready"}`}>
+              {isLoading ? <Loader2 size={13} className="assistant-spin" /> : <CheckCircle2 size={13} />}
+              {latestRunLabel}
+            </span>
+            <span className="status-badge is-muted">{toolCalls.length} tools</span>
+            <button
+              type="button"
+              className="assistant-stop-button"
+              onClick={onStopRun}
+              disabled={!isLoading || !activeRunId || isRunCancelling}
+              aria-label={isRunCancelling ? "正在停止" : "停止生成"}
+              title={isRunCancelling ? "正在停止" : "停止生成"}
+            >
+              {isRunCancelling ? <Loader2 size={13} className="assistant-spin" /> : <Square size={13} />}
+            </button>
+          </div>
+        </header>
+
+        <div className="run-events-stack">
+          {streamError ? (
+            <div className="chat-runtime-error" role="alert">{String(streamError)}</div>
+          ) : null}
+          {submitError ? <div className="chat-runtime-error" role="alert">{submitError}</div> : null}
+
+          {agentTodos.length > 0 ? (
+            <section className="agent-todo-list" data-testid="agent-todo-list">
+              <header className="agent-todo-header">
+                <div>
+                  <span>Planning</span>
+                  <strong>Current Plan</strong>
+                </div>
+                <span className="status-badge is-muted">{agentTodos.length} tasks</span>
+              </header>
+              <ol>
+                {agentTodos.map((todo, index) => (
+                  <li key={`${todo.status}-${todo.content}-${index}`} className={`is-${todo.status}`}>
+                    <span className="agent-todo-marker" aria-hidden="true" />
+                    <span className="agent-todo-content">{todo.content}</span>
+                    <span className={`status-badge is-${todo.status.replace("_", "-")}`}>
+                      {todoStatusLabel(todo.status)}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          ) : null}
+
+          {activeInterrupt ? (
+            <section className="approval-card" data-testid="rfem-approval-card">
+              <div className="approval-card-icon">
+                <ShieldAlert size={16} />
+              </div>
+              <div className="approval-card-body">
+                <h3>RFEM 高风险确认</h3>
+                <p>{activeInterrupt.value?.message ?? "工具调用需要确认后继续。"}</p>
+                <div className="approval-card-meta">
+                  {activeInterrupt.value?.tool_name ?? "rfem_tool"} ·{" "}
+                  {activeInterrupt.value?.risk_level ?? "high"}
+                </div>
+                <details>
+                  <summary>参数</summary>
+                  <pre>{formatToolValue(activeInterrupt.value?.args)}</pre>
+                </details>
+                {approvalAllows("edit") ? (
+                  <label className="approval-edit-field">
+                    <span>编辑参数</span>
+                    <textarea
+                      value={approvalDraftArgs}
+                      rows={5}
+                      spellCheck={false}
+                      onChange={(event) => onApprovalDraftChange(event.target.value)}
+                    />
+                  </label>
+                ) : null}
+                {approvalDraftError ? (
+                  <div className="approval-error" role="alert">{approvalDraftError}</div>
+                ) : null}
+                <div className="approval-actions">
+                  {approvalAllows("approve") ? (
+                    <button type="button" className="approval-approve" onClick={() => onRespondToApproval("approve")}>
+                      批准
+                    </button>
+                  ) : null}
+                  {approvalAllows("edit") ? (
+                    <button type="button" className="approval-edit" onClick={() => onRespondToApproval("edit")}>
+                      编辑后批准
+                    </button>
+                  ) : null}
+                  {approvalAllows("reject") ? (
+                    <button type="button" className="approval-reject" onClick={() => onRespondToApproval("reject")}>
+                      拒绝
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            </section>
+          ) : null}
+
+          <ToolCallList toolCalls={toolCalls} />
+        </div>
+      </article>
+    </li>
+  );
+}

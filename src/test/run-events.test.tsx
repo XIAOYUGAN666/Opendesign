@@ -1,0 +1,90 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it } from "vitest";
+
+import {
+  mockAdminFetch,
+  respondMock,
+  streamMocks,
+} from "./chat-harness";
+
+import { ChatLayout } from "../components/ChatLayout";
+
+describe("Run events panel", () => {
+  beforeEach(() => {
+    mockAdminFetch();
+  });
+
+  it("renders operational run events inside the conversation instead of an inspector sidebar", async () => {
+    streamMocks.stream.isLoading = true;
+
+    render(<ChatLayout />);
+
+    expect(await screen.findByLabelText("Session controls")).toBeInTheDocument();
+    expect(screen.getByLabelText("Conversation workspace")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Run inspector")).not.toBeInTheDocument();
+    expect(screen.queryByText("Tool Timeline")).not.toBeInTheDocument();
+    expect(screen.getByText("Workbench")).toBeInTheDocument();
+
+    const conversation = screen.getByTestId("conversation-message-list");
+    expect(screen.getByTestId("conversation-canvas")).toBeInTheDocument();
+    expect(screen.getByTestId("composer-shell")).toBeInTheDocument();
+    const runEvents = within(conversation).getByTestId("conversation-run-events");
+    expect(within(runEvents).getByText("运行状态")).toBeInTheDocument();
+    expect(within(runEvents).getByText("流式生成中")).toBeInTheDocument();
+  });
+
+  it("shows the current agent plan from graph state values", async () => {
+    streamMocks.stream.values = {
+      messages: [],
+      agent_todos: [
+        { content: "Read s05 TodoWrite", status: "completed" },
+        { content: "Implement planning tool", status: "in_progress" },
+        { content: "Run verification", status: "pending" },
+      ],
+    };
+
+    render(<ChatLayout />);
+
+    const conversation = await screen.findByTestId("conversation-message-list");
+    const plan = within(conversation).getByTestId("agent-todo-list");
+    expect(within(plan).getByText("Current Plan")).toBeInTheDocument();
+    expect(within(plan).getByText("Read s05 TodoWrite")).toBeInTheDocument();
+    expect(within(plan).getByText("completed")).toBeInTheDocument();
+    expect(within(plan).getByText("Implement planning tool")).toBeInTheDocument();
+    expect(within(plan).getByText("in progress")).toBeInTheDocument();
+    expect(within(plan).getByText("Run verification")).toBeInTheDocument();
+    expect(within(plan).getByText("pending")).toBeInTheDocument();
+  });
+
+  it("submits edited RFEM approval args from the interrupt card", async () => {
+    streamMocks.stream.interrupt = {
+      id: "interrupt-rfem-1",
+      namespace: ["tools"],
+      value: {
+        kind: "rfem_tool_approval",
+        tool_name: "rfem_create_member_load",
+        risk_level: "high",
+        args: { member_id: 7, force: 9 },
+        message: "RFEM 高风险工具调用需要用户确认。",
+      },
+    };
+
+    render(<ChatLayout />);
+
+    const approvalCard = await screen.findByTestId("rfem-approval-card");
+    fireEvent.change(within(approvalCard).getByLabelText("编辑参数"), {
+      target: { value: JSON.stringify({ member_id: 8, force: 12.5 }, null, 2) },
+    });
+    fireEvent.click(within(approvalCard).getByRole("button", { name: "编辑后批准" }));
+
+    await waitFor(() => {
+      expect(respondMock).toHaveBeenCalledWith(
+        { type: "edit", args: { member_id: 8, force: 12.5 } },
+        { interruptId: "interrupt-rfem-1", namespace: ["tools"] },
+      );
+    });
+  });
+});
+
+
+

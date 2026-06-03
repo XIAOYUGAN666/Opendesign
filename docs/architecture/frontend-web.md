@@ -14,16 +14,18 @@ Scope: frontend
 
 | 路径 | 组件 | 说明 |
 |---|---|---|
-| `/` | `ChatLayout` | 主聊天工作台 |
+| `/` | `ChatLayout` | 主聊天工作台，实际实现位于 `src/features/chat` |
 | `/admin` | `AdminPage` | 本机管理入口 |
 | `/admin/knowledge` | `KnowledgeAdminPage` | Dlubal 知识来源与索引任务 |
 | `/admin/mcp` | `McpAdminPage` | RFEM MCP、工具策略和审计 |
 
 访问 `/admin*` 需要 `localStorage.app_role = "admin"`，否则显示无权访问提示。
 
-## 2. ChatLayout
+## 2. Chat Feature
 
-入口：[src/components/ChatLayout.tsx](../../src/components/ChatLayout.tsx)
+薄入口：[src/components/ChatLayout.tsx](../../src/components/ChatLayout.tsx)
+
+实现模块：[src/features/chat](../../src/features/chat)
 
 主要区域：
 
@@ -32,6 +34,25 @@ Scope: frontend
 - 右侧：Persistent Task System 任务看板，可折叠展示 `agent_tasks` 快照。
 - 运行事件：run status、运行取消、tool timeline、Current Plan 和 RFEM 高风险审批卡片以内联消息形式出现在对话流中。
 - 输入区工具条：联网搜索、Dlubal 知识库、连接 RFEM。
+
+当前模块分工：
+
+- `ChatLayout.tsx`：stateful container，持有 `useStream`、thread lifecycle、capability persistence、approval resume、tool-call grouping。
+- `components/ChatShell.tsx`：三栏 shell 和顶部运行状态。
+- `components/ThreadSidebar.tsx`：左侧 thread 信息、历史会话刷新和切换。
+- `components/ConversationPane.tsx`：空状态、消息列表、每条消息内的 tool timeline、inline run events。
+- `components/Composer.tsx`：输入框、发送按钮和 capability toggles。
+- `components/RunEventsPanel.tsx`：run status、取消、Current Plan、RFEM approval。
+- `components/ToolTimeline.tsx`：`stream.toolCalls`、AI `tool_calls` fallback、Dlubal summary、raw data。
+- `components/TaskBoard.tsx`：右侧 Persistent Task Board。
+
+纯逻辑模块：
+
+- `lib/agentState.ts`：`agent_todos` / `agent_tasks` normalizer、blocked 推导、筛选和 label。
+- `lib/toolCalls.ts`：tool output parsing、Dlubal/web summary、raw data formatting。
+- `lib/messages.ts`：message role detection、text extraction、render key。
+- `lib/values.ts`：unknown value parsing 和通用格式化。
+- `types.ts`：AgentState、interrupt、tool-call view 类型。
 
 `AgentState` 前端投影包含：
 
@@ -188,3 +209,14 @@ API client：
 - `lucide-react`
 - `@testing-library/react`
 - `vitest`
+
+## 10. 测试分工
+
+聊天工作台测试按功能拆分，公共 mock/setup 位于 [src/test/chat-harness.tsx](../../src/test/chat-harness.tsx)：
+
+- `chat-layout.test.tsx`：主布局、能力开关、提交和恢复能力。
+- `thread-sidebar.test.tsx`：历史会话展示和切换。
+- `run-events.test.tsx`：运行状态、Current Plan、RFEM approval。
+- `tool-timeline.test.tsx`：assembled tool calls、AI tool_calls fallback、Dlubal/web summary、raw data。
+- `task-board.test.tsx`：`agent_tasks` 展示、折叠/展开、blocked、搜索和筛选。
+- `admin-ui.test.tsx`：管理页面和知识库/MCP 操作。
