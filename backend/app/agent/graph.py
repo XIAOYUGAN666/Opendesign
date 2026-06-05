@@ -12,6 +12,7 @@ from langgraph_sdk.runtime import ServerRuntime
 from app.agent.nodes import (
     build_background_notifications_node,
     build_call_model_node,
+    build_task_snapshot_node,
     build_team_notifications_node,
 )
 from app.agent.rag.knowledge import (
@@ -28,6 +29,7 @@ from app.agent.rag.knowledge import (
 from app.agent.routing import route_after_model
 from app.agent.runtime.background_tasks import BackgroundTaskManager, BackgroundTaskStore
 from app.agent.runtime.persistence import open_sqlite_checkpointer, open_sqlite_store
+from app.agent.runtime.task_system import AgentTaskStore
 from app.agent.runtime.team import AgentTeamManager, AgentTeamStore
 from app.agent.state import AgentState
 from app.agent.tools.hooks import ToolHookRegistry
@@ -73,6 +75,7 @@ def _build_graph(
     settings: AppSettings | None = None,
     tool_hooks: ToolHookRegistry | None = None,
     background_task_manager: BackgroundTaskManager | None = None,
+    task_store: AgentTaskStore | None = None,
     team_manager: AgentTeamManager | None = None,
 ):
     settings = settings or SETTINGS
@@ -96,6 +99,10 @@ def _build_graph(
             "background_notifications_after_tools",
             collect_background_notifications,
         )
+    if task_store is not None:
+        collect_task_snapshot = build_task_snapshot_node(task_store)
+        builder.add_node("task_snapshot_entry", collect_task_snapshot)
+        builder.add_node("task_snapshot_after_tools", collect_task_snapshot)
     if team_manager is not None:
         collect_team_notifications = build_team_notifications_node(team_manager)
         builder.add_node(
@@ -112,6 +119,8 @@ def _build_graph(
         entry_nodes.append("background_notifications_entry")
     if team_manager is not None:
         entry_nodes.append("team_notifications_entry")
+    if task_store is not None:
+        entry_nodes.append("task_snapshot_entry")
 
     def wire_entry(target: str) -> None:
         current = START
@@ -128,6 +137,9 @@ def _build_graph(
         if team_manager is not None:
             builder.add_edge(current, "team_notifications_after_tools")
             current = "team_notifications_after_tools"
+        if task_store is not None:
+            builder.add_edge(current, "task_snapshot_after_tools")
+            current = "task_snapshot_after_tools"
         builder.add_edge(current, "agent")
 
     if normal_tools:
@@ -201,8 +213,10 @@ async def make_graph(runtime: ServerRuntime) -> AsyncIterator[Any]:
             background_task_manager = BackgroundTaskManager(
                 BackgroundTaskStore(SETTINGS.background_task_db_path)
             )
+            task_store = AgentTaskStore(SETTINGS.task_system_db_path)
             team_manager = AgentTeamManager(
                 AgentTeamStore(SETTINGS.team_db_path),
+                task_store=task_store,
                 enable_idle_loops=True,
             )
             try:
@@ -223,6 +237,7 @@ async def make_graph(runtime: ServerRuntime) -> AsyncIterator[Any]:
                         SETTINGS,
                         tool_hooks,
                         background_task_manager,
+                        task_store,
                         team_manager,
                     )
                     return
@@ -233,6 +248,7 @@ async def make_graph(runtime: ServerRuntime) -> AsyncIterator[Any]:
                     store,
                     SETTINGS,
                     background_task_manager=background_task_manager,
+                    task_store=task_store,
                     team_manager=team_manager,
                 )
             finally:

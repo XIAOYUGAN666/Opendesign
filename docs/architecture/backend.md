@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-03
+Last Updated: 2026-06-05
 Review Due: 2026-06-15
 Scope: backend
 
@@ -77,6 +77,7 @@ sequenceDiagram
 - 普通路径：`START -> knowledge_select_sources -> agent -> tools? -> agent -> END`
 - 当启用后台任务 runtime 时，入口先经过 `background_notifications_entry` 收集已完成通知；普通工具执行后经过 `background_notifications_after_tools` 再回到 `agent`。
 - 当启用 Agent Teams runtime 时，入口和普通工具执行后会经过 `team_notifications_*` 节点，消费 Lead inbox、路由协议响应、刷新 `team_members` / `team_messages` / `team_protocols` 快照，并把 `team_notifications` 与 `team_protocols` 注入后续系统提示词。
+- 当启用 Persistent Task System runtime 时，入口和普通工具执行后会经过 `task_snapshot_*` 节点，把 SQLite 任务图快照刷新到 `agent_tasks`，因此后台 teammate auto-claim 也能反映到前端任务看板。
 - `agent` 节点由 [backend/app/agent/nodes.py](../../backend/app/agent/nodes.py) 构建。
 - 普通工具由带 `awrap_tool_call` 的 `ToolNode(normal_tools)` 执行。
 - 知识源工具从普通工具中分离出来，进入统一 Knowledge Orchestrator 子流程。
@@ -174,9 +175,9 @@ Tool Registry metadata 包含：
 
 `todo_write` 属于 `builtin/planning` 工具，始终暴露给模型。工具只接受 `content` + `status` 的 todo 列表，状态取值为 `pending`、`in_progress`、`completed`。它返回 LangGraph `Command`，把列表写入 `agent_todos`，并在执行后把 `todo_rounds_since_update` 重置为 0。模型节点在非 todo 工具轮次后递增该计数，达到阈值时追加一条系统提醒，要求模型更新计划。
 
-Persistent Task System 属于 `builtin/task_system` 工具，始终暴露给父 Agent，但不暴露给 `task` 子任务执行器。它提供 `task_create`、`task_list`、`task_get`、`task_claim` 与 `task_complete` 五个工具，把跨会话任务写入 SQLite `agent_tasks` 表。任务状态为 `pending`、`in_progress`、`completed`；`task_claim` 使用原子事务认领 owner，并在 `blocked_by` 依赖未完成时返回阻塞原因；`task_complete` 完成任务后返回新解锁的下游任务 id。工具执行后会用 LangGraph `Command(update=...)` 刷新 graph state 中的 `agent_tasks` 快照，便于前端 inspector 或后续节点读取。
+Persistent Task System 属于 `builtin/task_system` 工具，始终暴露给父 Agent，但不暴露给 `task` 子任务执行器。它提供 `task_create`、`task_list`、`task_get`、`task_claim` 与 `task_complete` 五个工具，把跨会话任务写入 SQLite `agent_tasks` 表。任务状态为 `pending`、`in_progress`、`completed`；`task_claim` 使用原子事务认领 owner，拒绝已有 owner 的 pending 任务，并在 `blocked_by` 依赖未完成时返回阻塞原因；`task_complete` 完成任务后返回新解锁的下游任务 id。运行时还提供 `list_claimable_tasks()` 给 team idle loop 使用，只返回无 owner 且依赖已完成的 pending 任务。工具执行后会用 LangGraph `Command(update=...)` 刷新 graph state 中的 `agent_tasks` 快照；graph 入口和普通工具后也会通过 task snapshot 节点刷新快照，便于前端任务看板或后续节点读取后台状态变化。
 
-Agent Teams 属于 `builtin/team` 工具，始终暴露给父 Agent，但不暴露给 `task` 子任务执行器。`team_spawn_teammate` 注册队友并写入初始 `task_assignment`；服务端 team manager 会为队友启动 idle mailbox loop，该 loop 长期轮询并只消费协议消息，不吞掉普通任务消息。`team_send_message` 从 Lead 写入指定队友 inbox；`team_check_inbox` 消费 Lead inbox 并把消息写入 `team_notifications`。`team_request_shutdown` 创建 `shutdown` 协议请求并发送 `shutdown_request`；idle loop 收到后回复 `shutdown_response`、标记队友 `completed` 并停止。`team_request_plan` 要求队友提交计划；`team_review_plan` 通过 `request_id` 批准或拒绝 `plan_approval` 请求。`TeamPermissionGate` 会把队友高风险动作冒泡为 `permission_approval` 请求，`team_review_permission` 负责回复。team runtime 使用 SQLite `team_members`、`team_messages` 和 `team_protocol_requests` 表，graph state 暴露 `team_members` / `team_messages` / `team_protocols` 快照。当前实现协议 mailbox loop 和权限冒泡请求，不实现完整多轮 LLM teammate runner。
+Agent Teams 属于 `builtin/team` 工具，始终暴露给父 Agent，但不暴露给 `task` 子任务执行器。`team_spawn_teammate` 注册队友并写入初始 `task_assignment`；服务端 team manager 会为队友启动 idle mailbox loop，该 loop 长期轮询并优先消费协议消息，不吞掉普通任务消息。若 team manager 配置了 Persistent Task System store，idle loop 在未收到 shutdown 时会扫描可认领任务并为当前队友原子认领第一项可开始任务，随后向 Lead inbox 写入 `task_claimed` 通知。`team_send_message` 从 Lead 写入指定队友 inbox；`team_check_inbox` 消费 Lead inbox 并把消息写入 `team_notifications`。`team_request_shutdown` 创建 `shutdown` 协议请求并发送 `shutdown_request`；idle loop 收到后回复 `shutdown_response`、标记队友 `completed` 并停止，不再认领任务。`team_request_plan` 要求队友提交计划；`team_review_plan` 通过 `request_id` 批准或拒绝 `plan_approval` 请求。`TeamPermissionGate` 会把队友高风险动作冒泡为 `permission_approval` 请求，`team_review_permission` 负责回复。team runtime 使用 SQLite `team_members`、`team_messages` 和 `team_protocol_requests` 表，graph state 暴露 `team_members` / `team_messages` / `team_protocols` 快照。当前实现协议 mailbox loop、空闲自动认领和权限冒泡请求，不实现完整多轮 LLM teammate runner。
 
 `load_skill` 属于 `builtin/knowledge` 工具，始终暴露给模型。后端运行时只扫描 [backend/skills](../../backend/skills) 中每个子目录的 `SKILL.md`，启动时仅将 `name` 与 `description` 组成的 catalog 追加到 system messages；完整 `SKILL.md` 正文只有在模型调用 `load_skill(name)` 时作为 `ToolMessage` 进入当前 messages。`OPENDESIGN_SKILLS_DIR` 可覆盖目录，但必须解析到 `backend/` 内部，避免扫描用户目录、仓库根部开发智能体 skills 或外部路径。`load_skill` 只按注册表名称查找，不接收文件路径。
 

@@ -35,6 +35,7 @@ from app.agent.runtime.recovery import (
     is_output_token_limit_response,
     merge_output_token_responses,
 )
+from app.agent.runtime.task_system import AgentTaskStore
 from app.agent.runtime.team import AgentTeamManager
 from app.agent.state import AgentState
 from app.agent.tools.capabilities import select_tools_for_state
@@ -111,6 +112,23 @@ def build_team_notifications_node(
         }
 
     return collect_team_notifications
+
+
+def build_task_snapshot_node(
+    store: AgentTaskStore,
+):
+    def collect_task_snapshot(
+        state: AgentState,
+        runtime: Runtime[Any],
+    ) -> dict[str, Any]:
+        _ = state
+        _ = runtime
+        return {
+            "messages": [],
+            "agent_tasks": [task.to_dict() for task in store.list_tasks()],
+        }
+
+    return collect_task_snapshot
 
 
 def _int_or_zero(value: Any) -> int:

@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-03
+Last Updated: 2026-06-05
 Review Due: 2026-06-15
 Scope: cross-cutting
 
@@ -29,6 +29,7 @@ Scope: cross-cutting
 - `20260603-017-background-task-execution.md`（Accepted，当前后台任务执行主线）
 - `20260603-018-agent-teams.md`（Accepted，当前 Agent Teams 通信与队友观测主线）
 - `20260603-019-team-protocols.md`（Accepted，当前 Agent Teams 请求-响应协议主线）
+- `20260605-020-autonomous-task-claiming.md`（Accepted，当前队友空闲自动认领持久任务主线）
 
 新增 ADR 建议：
 

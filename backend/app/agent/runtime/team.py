@@ -11,6 +11,8 @@ from html import escape
 from pathlib import Path
 from typing import Any, Callable, Literal, Mapping
 
+from app.agent.runtime.task_system import AgentTaskStore
+
 TeamMemberStatus = Literal["active", "idle", "completed", "failed"]
 TeamProtocolType = Literal["shutdown", "plan_approval", "permission_approval"]
 TeamProtocolStatus = Literal["pending", "approved", "rejected"]
@@ -700,10 +702,12 @@ class AgentTeamManager:
         self,
         store: AgentTeamStore,
         *,
+        task_store: AgentTaskStore | None = None,
         enable_idle_loops: bool = False,
         idle_poll_interval_seconds: float = 1.0,
     ) -> None:
         self.store = store
+        self.task_store = task_store
         self._idle_loop = (
             TeamIdleLoopService(
                 self,
@@ -1073,7 +1077,37 @@ class TeamIdleLoopService:
                 name=teammate,
                 status="idle",
             )
+        if should_stop:
+            return TeamIdleStepResult(processed=len(messages), should_stop=should_stop)
+        self._claim_next_task(thread_id=thread_id, teammate=teammate)
         return TeamIdleStepResult(processed=len(messages), should_stop=should_stop)
+
+    def _claim_next_task(self, *, thread_id: str, teammate: str) -> None:
+        task_store = self.manager.task_store
+        if task_store is None:
+            return
+        for task in task_store.list_claimable_tasks():
+            result = task_store.claim_task(task.id, owner=teammate)
+            if not result.ok or result.task is None:
+                continue
+            self.manager.store.mark_member(
+                thread_id=thread_id,
+                name=teammate,
+                status="active",
+            )
+            self.manager.send_message(
+                thread_id=thread_id,
+                from_agent=teammate,
+                to_agent="lead",
+                content=f"Auto-claimed task {result.task.id}: {result.task.subject}",
+                msg_type="task_claimed",
+                metadata={
+                    "task_id": result.task.id,
+                    "owner": teammate,
+                    "protocol": "autonomous_task_claim",
+                },
+            )
+            return
 
     def start(self, *, thread_id: str, teammate: str) -> None:
         key = (thread_id, teammate)

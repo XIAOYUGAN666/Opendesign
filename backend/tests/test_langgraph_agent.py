@@ -365,10 +365,12 @@ def test_make_graph_loads_tools_from_runtime_registry(monkeypatch):
             settings,
             tool_hooks=None,
             background_task_manager=None,
+            task_store=None,
             team_manager=None: {
                 "tools": list(tools),
                 "tool_hooks": tool_hooks,
                 "background_task_manager": background_task_manager,
+                "task_store": task_store,
                 "team_manager": team_manager,
             },
         )
@@ -382,7 +384,9 @@ def test_make_graph_loads_tools_from_runtime_registry(monkeypatch):
     assert graph["tools"] == [tool]
     assert graph["tool_hooks"] == "tool-hooks"
     assert graph["background_task_manager"] is not None
+    assert graph["task_store"] is not None
     assert graph["team_manager"] is not None
+    assert graph["team_manager"].task_store is graph["task_store"]
     assert calls == ["registry", "hooks"]
 
 

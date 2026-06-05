@@ -147,6 +147,23 @@ class AgentTaskStore:
             ).fetchall()
         return [self._row_to_task(row) for row in rows]
 
+    def list_claimable_tasks(self) -> list[AgentTask]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT * FROM agent_tasks
+                WHERE status = ? AND owner IS NULL
+                ORDER BY created_at ASC, id ASC
+                """,
+                ("pending",),
+            ).fetchall()
+            tasks = [self._row_to_task(row) for row in rows]
+            return [
+                task
+                for task in tasks
+                if not self._blocking_dependencies_conn(conn, task)
+            ]
+
     def can_start(self, task_id: str) -> bool:
         with self._connect() as conn:
             task = self._get_task_conn(conn, task_id)
@@ -175,6 +192,13 @@ class AgentTaskStore:
                     status="unavailable",
                     task=task,
                     message=f"Task {task.id} is {task.status}, cannot claim",
+                )
+            if task.owner:
+                return TaskOperationResult(
+                    ok=False,
+                    status="owned",
+                    task=task,
+                    message=f"Task {task.id} already owned by {task.owner}",
                 )
 
             blocking = self._blocking_dependencies_conn(conn, task)

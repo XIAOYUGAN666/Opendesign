@@ -9,6 +9,7 @@ from app.agent import graph as agent_graph
 from app.agent import nodes as agent_nodes
 from app.agent.nodes import build_team_notifications_node
 from app.agent.prompting import PromptAssemblyContext, assemble_system_prompt
+from app.agent.runtime.task_system import AgentTaskStore
 from app.agent.runtime.team import AgentTeamManager, AgentTeamStore
 
 
@@ -138,3 +139,49 @@ def test_build_graph_injects_team_notifications_into_model(monkeypatch, tmp_path
     assert result["messages"][-1].content == "Saw team notification."
     assert result["team_thread_id"] == "team-graph-thread"
     assert result["team_messages"][0]["from_agent"] == "alice"
+
+
+def test_build_graph_refreshes_persistent_task_snapshot(monkeypatch, tmp_path):
+    task_store = AgentTaskStore(tmp_path / "tasks.sqlite")
+    task = task_store.create_task(subject="Claim work from idle runner.")
+    task_store.claim_task(task.id, owner="alice")
+
+    class CapturingRunnable:
+        async def ainvoke(self, messages):
+            return AIMessage(content="Saw task snapshot.")
+
+    monkeypatch.setattr(
+        agent_nodes,
+        "bind_tools",
+        lambda model, tools: CapturingRunnable(),
+    )
+    settings = SimpleNamespace(
+        default_model="mock:assistant",
+        model_policy={
+            "default_model": "mock:assistant",
+            "complex_model": "mock:assistant",
+            "fallback_models": ["mock:assistant"],
+            "complexity": {"input_chars_threshold": 120},
+        },
+        model_retry_policy={
+            "max_retries": 0,
+            "initial_delay": 0,
+            "backoff_factor": 1,
+            "max_delay": 0,
+        },
+        model_auto_fallback=False,
+        context_policy={},
+    )
+
+    graph = agent_graph._build_graph([], settings=settings, task_store=task_store)
+    result = asyncio.run(
+        graph.ainvoke(
+            {"messages": [HumanMessage(content="继续")]},
+            {"configurable": {"thread_id": "team-graph-thread"}},
+        )
+    )
+
+    assert result["messages"][-1].content == "Saw task snapshot."
+    assert result["agent_tasks"][0]["id"] == task.id
+    assert result["agent_tasks"][0]["status"] == "in_progress"
+    assert result["agent_tasks"][0]["owner"] == "alice"

@@ -26,6 +26,8 @@
 ## [未发布]
 
 ### 新增
+- 新增 ADR-020 与 autonomous task claiming：队友 idle loop 在无 shutdown 时可扫描 Persistent Task System，自动认领第一项无 owner 且依赖已完成的 pending 任务，并通过 `task_claimed` team notification 通知 Lead。
+- LangGraph 入口和普通工具执行后新增 Persistent Task System snapshot 刷新路径，使后台队友自动认领后的 `agent_tasks` 状态能进入前端任务看板。
 - 新增 ADR-017 与后台任务执行：`task` 工具支持 `run_in_background=true`，通过 ToolNode hook 启动后台执行、SQLite `background_tasks` 表记录状态、`background_notifications` prompt section 注入完成通知，并在前端 Run Events Panel 展示后台任务状态。
 - 前端聊天工作台新增右侧可折叠 Persistent Task Board，从 `stream.values.agent_tasks` 只读展示持久任务图快照、状态统计、阻塞依赖、筛选与搜索。
 - 新增 ADR-016 与 Persistent Task System：新增 SQLite `AgentTaskStore`、`task_create/task_list/task_get/task_claim/task_complete` 五个内置任务图工具、`agent_tasks` graph state 快照和 `OPENDESIGN_TASK_SYSTEM_DB` 配置，支持跨会话任务持久化、owner 认领与 `blocked_by` 依赖解锁。
@@ -54,6 +56,7 @@
 - 项目宪法升级至 v1.8.0，新增原则 XII：每完成一次任务必须记录 `docs/CHANGELOG.md`，并先读取 `docs/DOCS_GOVERNANCE.md` 后更新受影响 docs。
 
 ### 修改
+- `task_claim` 现在显式拒绝已有 owner 的 pending 任务，避免异常或旧数据被新的认领者覆盖。
 - 系统提示词与子任务裁剪更新为明确区分 `todo_write` 当前计划、`task` 隔离子任务委派和 Persistent Task System；子任务执行器不暴露持久任务图工具。
 - `ainvoke_with_retry(...)` 不再把 context length 当普通瞬态错误重试，保留 agent 节点 reactive compact 专用恢复路径。
 - 将原静态 `SYSTEM_PROMPT` 字符串收敛为 sectionized prompt assembly，`nodes.py` 只保留适配入口并向 prompt 组装器传递本轮 relevant tool names。

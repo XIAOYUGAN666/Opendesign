@@ -3,6 +3,7 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
+from app.agent.runtime.task_system import AgentTaskStore
 from app.agent.runtime.team import (
     AgentTeamManager,
     AgentTeamStore,
@@ -75,6 +76,70 @@ def test_idle_loop_background_thread_waits_for_shutdown_request(tmp_path: Path) 
 
     assert idle_loop.is_running(thread_id="thread-a", teammate="alice") is False
     assert manager.snapshot(thread_id="thread-a")["members"][0]["status"] == "completed"
+
+
+def test_idle_loop_auto_claims_first_available_task_without_consuming_inbox(
+    tmp_path: Path,
+) -> None:
+    task_store = AgentTaskStore(tmp_path / "tasks.sqlite")
+    ready = task_store.create_task(subject="implement autonomous claim")
+    blocked_dependency = task_store.create_task(subject="blocked dependency")
+    task_store.create_task(
+        subject="wait for dependency",
+        blocked_by=[blocked_dependency.id],
+    )
+    manager = AgentTeamManager(
+        AgentTeamStore(tmp_path / "team.sqlite"),
+        task_store=task_store,
+    )
+    manager.spawn_teammate(
+        thread_id="thread-a",
+        name="alice",
+        role="backend",
+        prompt="Watch the task board.",
+    )
+    idle_loop = TeamIdleLoopService(manager)
+
+    step = idle_loop.process_once(thread_id="thread-a", teammate="alice")
+
+    claimed = task_store.get_task(ready.id)
+    assert step.processed == 0
+    assert step.should_stop is False
+    assert claimed.status == "in_progress"
+    assert claimed.owner == "alice"
+    assert manager.snapshot(thread_id="thread-a")["members"][0]["status"] == "active"
+    ordinary = manager.store.consume_inbox(thread_id="thread-a", agent_name="alice")
+    assert [message.msg_type for message in ordinary] == ["task_assignment"]
+    notifications = manager.collect_notifications(thread_id="thread-a")
+    assert len(notifications) == 1
+    assert "task_claimed" in notifications[0]
+    assert ready.id in notifications[0]
+
+
+def test_idle_loop_prioritizes_shutdown_over_auto_claim(tmp_path: Path) -> None:
+    task_store = AgentTaskStore(tmp_path / "tasks.sqlite")
+    task = task_store.create_task(subject="do not claim before shutdown")
+    manager = AgentTeamManager(
+        AgentTeamStore(tmp_path / "team.sqlite"),
+        task_store=task_store,
+    )
+    manager.spawn_teammate(
+        thread_id="thread-a",
+        name="alice",
+        role="backend",
+        prompt="Watch the task board.",
+    )
+    request = manager.request_shutdown(thread_id="thread-a", teammate="alice")
+    idle_loop = TeamIdleLoopService(manager)
+
+    step = idle_loop.process_once(thread_id="thread-a", teammate="alice")
+
+    assert step.processed == 1
+    assert step.should_stop is True
+    assert task_store.get_task(task.id).status == "pending"
+    notifications = manager.collect_notifications(thread_id="thread-a")
+    assert "shutdown_response" in notifications[0]
+    assert request.request_id in notifications[0]
 
 
 def test_permission_gate_bubbles_high_risk_tool_without_executing(
