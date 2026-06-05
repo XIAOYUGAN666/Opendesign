@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-03
+Last Updated: 2026-06-05
 Review Due: 2026-06-15
 Scope: cross-cutting
 
@@ -108,6 +108,12 @@ npm run agent:dev
 - `OPENDESIGN_TEAM_DB`
   - 默认：`.langgraph_api/opendesign-teams.sqlite`
   - 用于 Agent Teams runtime 的 `team_members`、`team_messages` 与 `team_protocol_requests` 表，保存队友注册、消息、inbox 消费状态和请求-响应协议状态。
+- `OPENDESIGN_REPO_ROOT`
+  - 默认：仓库根目录。
+  - 用于 `WorktreeManager` 执行 `git worktree add` 的源仓库。
+- `OPENDESIGN_WORKTREE_ROOT`
+  - 默认：`.langgraph_api/worktrees`
+  - 用于受管 git worktree 目录和 `events.jsonl` 事件日志。teammate runner 只会在已绑定且目录存在的 worktree cwd 中执行任务。
 
 ### 3.4 Skill loading
 

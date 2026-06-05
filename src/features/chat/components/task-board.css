@@ -126,7 +126,7 @@
 
 .task-board-stats {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 6px;
 }
 
@@ -260,6 +260,10 @@
   border-left-color: #d97706;
 }
 
+.task-board-card.is-failed {
+  border-left-color: #dc2626;
+}
+
 .task-board-card header {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -317,6 +321,12 @@
   border-color: #fed7aa;
   background: #fff7ed;
   color: #9a3412;
+}
+
+.task-board-status.is-failed {
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: #991b1b;
 }
 
 .task-board-card-meta {

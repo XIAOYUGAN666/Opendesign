@@ -41,6 +41,8 @@ sequenceDiagram
     participant HOOKS as Tool Hooks
     participant BG as Background Tasks
     participant TEAM as Agent Teams
+    participant WT as Worktree Manager
+    participant RUNNER as Teammate Runner
     participant SG as StateGraph
     participant PROMPT as Prompt Assembly
     participant REC as Recovery
@@ -55,6 +57,8 @@ sequenceDiagram
     GRAPH->>HOOKS: build_runtime_tool_hook_registry()
     GRAPH->>BG: BackgroundTaskManager(SQLite)
     GRAPH->>TEAM: AgentTeamManager(SQLite)
+    GRAPH->>WT: WorktreeManager(repo/worktree roots)
+    TEAM->>RUNNER: configure worktree-isolated executor
     GRAPH->>SG: compile(checkpointer=SQLite, store=SQLite)
     SG->>BG: collect completed background notifications
     SG->>TEAM: consume lead team inbox and refresh team snapshot
@@ -65,6 +69,7 @@ sequenceDiagram
     SG->>TOOLS: ToolNode executes selected tools / knowledge retrieval through hooks
     TOOLS->>HOOKS: PreToolUse / PostToolUse
     HOOKS->>BG: run task in background when run_in_background=true
+    HOOKS->>WT: force cwd-aware tools into execution_cwd
     TOOLS-->>SG: ToolMessage
     SG-->>AS: messages / values / tools / interrupts
     AS-->>FE: v2 ProtocolEvent stream
@@ -87,6 +92,7 @@ sequenceDiagram
 - `task` 支持 `run_in_background=true`，由 ToolNode hook 启动后台执行并立刻返回占位 `ToolMessage`；完成后通知进入 `background_notifications` prompt section。
 - `compact` 是内置 context tool，用于把旧 messages 摘要到 `context_summary` 并释放活跃上下文。
 - `task_create` / `task_list` / `task_get` / `task_claim` / `task_complete` 是内置 Persistent Task System 工具，通过 SQLite 保存跨会话任务图、owner 认领与 `blocked_by` 依赖。
+- `worktree_create` / `worktree_bind_task` 是内置 worktree isolation 工具，用于创建 git worktree 并把任务绑定到隔离 cwd。
 - `team_spawn_teammate` / `team_send_message` / `team_check_inbox` / `team_request_shutdown` / `team_request_plan` / `team_review_plan` / `team_review_permission` 是内置 Agent Teams 工具，通过 SQLite inbox 注册队友、发送消息、消费 Lead 收件箱并维护请求-响应协议状态。
 
 Knowledge Orchestrator 子流程：
@@ -156,6 +162,7 @@ START
 | Builtin | `load_skill` | 默认启用 | 按注册表精确名称加载 `backend/skills/*/SKILL.md` 正文 |
 | Builtin | `compact` | 默认启用 | 摘要旧 messages 到 `context_summary`，删除更早上下文，保留合法 tool-call/tool-result pair |
 | Builtin | `task_create` / `task_list` / `task_get` / `task_claim` / `task_complete` | 默认启用 | Persistent Task System，SQLite 持久化跨会话任务图，支持 owner 认领与 `blocked_by` 依赖解锁 |
+| Builtin | `worktree_create` / `worktree_bind_task` | 默认启用 | Worktree isolation，创建受管 git worktree，并把持久任务绑定到隔离 cwd |
 | Builtin | `team_spawn_teammate` / `team_send_message` / `team_check_inbox` / `team_request_shutdown` / `team_request_plan` / `team_review_plan` / `team_review_permission` | 默认启用 | Agent Teams 通信与协议层，SQLite 保存队友、消息、Lead inbox 消费状态和 request-response 状态 |
 | Builtin | `task` | 默认启用 | 同步启动隔离上下文子任务，只允许 enabled read-only tools，父流程只接收摘要 |
 | Builtin runtime | `task(run_in_background=true)` | 默认启用 | 将慢的独立子任务放到后台，返回占位结果，完成后以 `<task_notification>` 注入模型上下文 |
@@ -175,9 +182,13 @@ Tool Registry metadata 包含：
 
 `todo_write` 属于 `builtin/planning` 工具，始终暴露给模型。工具只接受 `content` + `status` 的 todo 列表，状态取值为 `pending`、`in_progress`、`completed`。它返回 LangGraph `Command`，把列表写入 `agent_todos`，并在执行后把 `todo_rounds_since_update` 重置为 0。模型节点在非 todo 工具轮次后递增该计数，达到阈值时追加一条系统提醒，要求模型更新计划。
 
-Persistent Task System 属于 `builtin/task_system` 工具，始终暴露给父 Agent，但不暴露给 `task` 子任务执行器。它提供 `task_create`、`task_list`、`task_get`、`task_claim` 与 `task_complete` 五个工具，把跨会话任务写入 SQLite `agent_tasks` 表。任务状态为 `pending`、`in_progress`、`completed`；`task_claim` 使用原子事务认领 owner，拒绝已有 owner 的 pending 任务，并在 `blocked_by` 依赖未完成时返回阻塞原因；`task_complete` 完成任务后返回新解锁的下游任务 id。运行时还提供 `list_claimable_tasks()` 给 team idle loop 使用，只返回无 owner 且依赖已完成的 pending 任务。工具执行后会用 LangGraph `Command(update=...)` 刷新 graph state 中的 `agent_tasks` 快照；graph 入口和普通工具后也会通过 task snapshot 节点刷新快照，便于前端任务看板或后续节点读取后台状态变化。
+Persistent Task System 属于 `builtin/task_system` 工具，始终暴露给父 Agent，但不暴露给 `task` 子任务执行器。它提供 `task_create`、`task_list`、`task_get`、`task_claim` 与 `task_complete` 五个工具，把跨会话任务写入 SQLite `agent_tasks` 表。任务状态为 `pending`、`in_progress`、`completed`、`failed`；任务可通过 `worktree` 字段绑定到受管 git worktree。`task_claim` 使用原子事务认领 owner，拒绝已有 owner 的 pending 任务，并在 `blocked_by` 依赖未完成时返回阻塞原因；`task_complete` 完成任务后返回新解锁的下游任务 id。运行时还提供 `list_claimable_tasks()` 给 team idle loop 使用，只返回无 owner 且依赖已完成的 pending 任务。工具执行后会用 LangGraph `Command(update=...)` 刷新 graph state 中的 `agent_tasks` 快照；graph 入口和普通工具后也会通过 task snapshot 节点刷新快照，便于前端任务看板或后续节点读取后台状态变化。
 
-Agent Teams 属于 `builtin/team` 工具，始终暴露给父 Agent，但不暴露给 `task` 子任务执行器。`team_spawn_teammate` 注册队友并写入初始 `task_assignment`；服务端 team manager 会为队友启动 idle mailbox loop，该 loop 长期轮询并优先消费协议消息，不吞掉普通任务消息。若 team manager 配置了 Persistent Task System store，idle loop 在未收到 shutdown 时会扫描可认领任务并为当前队友原子认领第一项可开始任务，随后向 Lead inbox 写入 `task_claimed` 通知。`team_send_message` 从 Lead 写入指定队友 inbox；`team_check_inbox` 消费 Lead inbox 并把消息写入 `team_notifications`。`team_request_shutdown` 创建 `shutdown` 协议请求并发送 `shutdown_request`；idle loop 收到后回复 `shutdown_response`、标记队友 `completed` 并停止，不再认领任务。`team_request_plan` 要求队友提交计划；`team_review_plan` 通过 `request_id` 批准或拒绝 `plan_approval` 请求。`TeamPermissionGate` 会把队友高风险动作冒泡为 `permission_approval` 请求，`team_review_permission` 负责回复。team runtime 使用 SQLite `team_members`、`team_messages` 和 `team_protocol_requests` 表，graph state 暴露 `team_members` / `team_messages` / `team_protocols` 快照。当前实现协议 mailbox loop、空闲自动认领和权限冒泡请求，不实现完整多轮 LLM teammate runner。
+Worktree isolation 位于 [backend/app/agent/runtime/worktrees.py](../../backend/app/agent/runtime/worktrees.py)。`WorktreeManager` 校验 worktree name，只允许 `A-Za-z0-9._-`，并把 worktree path 限制在 `OPENDESIGN_WORKTREE_ROOT` 下。`worktree_create` 使用 `git worktree add <path> -b wt/<name> HEAD` 创建隔离目录，可同时绑定 task；`worktree_bind_task` 只绑定已存在的受管 worktree，不改变 task owner 或 status。事件追加到 `events.jsonl`，便于后续审计。
+
+Agent Teams 属于 `builtin/team` 工具，始终暴露给父 Agent，但不暴露给 `task` 子任务执行器。`team_spawn_teammate` 注册队友并写入初始 `task_assignment`；服务端 team manager 会为队友启动 idle mailbox loop，该 loop 长期轮询并优先消费协议消息，不吞掉普通任务消息。若 team manager 配置了 Persistent Task System store，idle loop 在未收到 shutdown 时会扫描可认领任务。若同时配置了 `TeammateTaskRunner`，idle loop 只认领已绑定且 cwd 存在的 worktree 任务；认领后写入 `task_claimed`，随后以 `TeammateExecutionContext` 调用 runner executor。完成时写入 `task_completed`、任务变为 `completed`、队友回到 `idle`；失败时写入 `task_failed`、任务变为 `failed`、队友变为 `failed`。`team_send_message` 从 Lead 写入指定队友 inbox；`team_check_inbox` 消费 Lead inbox 并把消息写入 `team_notifications`。`team_request_shutdown` 创建 `shutdown` 协议请求并发送 `shutdown_request`；idle loop 收到后回复 `shutdown_response`、标记队友 `completed` 并停止，不再认领任务。team runtime 使用 SQLite `team_members`、`team_messages` 和 `team_protocol_requests` 表，graph state 暴露 `team_members` / `team_messages` / `team_protocols` 快照。
+
+Teammate runner 位于 [backend/app/agent/runtime/teammate_runner.py](../../backend/app/agent/runtime/teammate_runner.py)。默认 executor 复用现有 `TaskExecutor` 子循环和 ToolNode hook，state 中注入 `execution_cwd`、`execution_worktree`、`team_current_task_id`、`team_agent_name` 与 `team_thread_id`。`WorktreeCwdHook` 在 ToolNode pre-hook 阶段读取 `execution_cwd`，把所有声明 `cwd` 或 `working_directory` 参数的工具调用强制改写到绑定 worktree。当前未新增通用 shell/file-edit 工具，因此 teammate runner 的默认工具能力仍受 `TaskExecutor` 的 read-only 工具裁剪约束。
 
 `load_skill` 属于 `builtin/knowledge` 工具，始终暴露给模型。后端运行时只扫描 [backend/skills](../../backend/skills) 中每个子目录的 `SKILL.md`，启动时仅将 `name` 与 `description` 组成的 catalog 追加到 system messages；完整 `SKILL.md` 正文只有在模型调用 `load_skill(name)` 时作为 `ToolMessage` 进入当前 messages。`OPENDESIGN_SKILLS_DIR` 可覆盖目录，但必须解析到 `backend/` 内部，避免扫描用户目录、仓库根部开发智能体 skills 或外部路径。`load_skill` 只按注册表名称查找，不接收文件路径。
 
@@ -232,6 +243,8 @@ Agent Teams 属于 `builtin/team` 工具，始终暴露给父 Agent，但不暴�
 - `OPENDESIGN_TASK_SYSTEM_DB`：默认 `.langgraph_api/opendesign-tasks.sqlite`，用于 Persistent Task System
 - `OPENDESIGN_BACKGROUND_TASK_DB`：默认 `.langgraph_api/opendesign-background-tasks.sqlite`，用于后台任务状态与完成通知
 - `OPENDESIGN_TEAM_DB`：默认 `.langgraph_api/opendesign-teams.sqlite`，用于 Agent Teams 队友注册、消息和 inbox 消费状态
+- `OPENDESIGN_REPO_ROOT`：默认仓库根目录，用于创建 git worktree 的源仓库
+- `OPENDESIGN_WORKTREE_ROOT`：默认 `.langgraph_api/worktrees`，用于受管 worktree 目录与 `events.jsonl`
 - `OPENDESIGN_SKILLS_DIR`：默认 `backend/skills`，且必须位于 `backend/` 内
 - `CONTEXT_POLICY_JSON`：context compaction 阈值、tool result 输出目录和 transcript 目录
 - `DLUBAL_VECTORSTORE_PATH`：默认 `.langgraph_api/knowledge/dlubal`

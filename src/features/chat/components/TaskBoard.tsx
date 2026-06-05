@@ -20,8 +20,9 @@ const TASK_ORDER: Record<ReturnType<typeof agentTaskVisualStatus>, number> = {
   in_progress: 0,
   blocked: 1,
   pending: 2,
-  completed: 3,
-  all: 4,
+  failed: 3,
+  completed: 4,
+  all: 5,
 };
 
 function initialCollapsedState(): boolean {
@@ -117,6 +118,7 @@ export function TaskBoard({ tasks }: { tasks: AgentTask[] }) {
             <TaskBoardStat label="待处理" value={stats.pending} />
             <TaskBoardStat label="进行中" value={stats.in_progress} />
             <TaskBoardStat label="已完成" value={stats.completed} />
+            <TaskBoardStat label="失败" value={stats.failed} />
             <TaskBoardStat label="阻塞" value={stats.blocked} />
           </div>
 
@@ -185,6 +187,11 @@ function TaskBoardCard({ task }: { task: AgentTask }) {
         <span>
           负责人 <strong>{task.owner ?? "未分配"}</strong>
         </span>
+        {task.worktree ? (
+          <span>
+            工作区 <strong>{task.worktree}</strong>
+          </span>
+        ) : null}
         <span>{formatShortDate(task.updatedAt ?? task.createdAt)}</span>
       </div>
       {task.blockedBy.length > 0 ? (

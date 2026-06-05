@@ -45,6 +45,7 @@ describe("chat agent state helpers", () => {
         id: "task_ready",
         subject: "Ready task",
         status: "pending",
+        worktree: "feature-ready",
         blocked_by: ["task_done"],
       },
       {
@@ -58,6 +59,7 @@ describe("chat agent state helpers", () => {
 
     expect(tasks).toHaveLength(3);
     expect(agentTaskVisualStatus(tasks[1])).toBe("pending");
+    expect(tasks[1].worktree).toBe("feature-ready");
     expect(agentTaskVisualStatus(tasks[2])).toBe("blocked");
     expect(agentTaskStatusLabel(tasks[2])).toBe("阻塞");
     expect(tasks[2].blockedBy).toEqual(["task_missing"]);
@@ -70,15 +72,17 @@ describe("chat agent state helpers", () => {
         { id: "b", subject: "B", status: "pending", blocked_by: ["missing"] },
         { id: "c", subject: "C", status: "in_progress", blocked_by: [] },
         { id: "d", subject: "D", status: "completed", blocked_by: [] },
+        { id: "e", subject: "E", status: "failed", blocked_by: [] },
       ]),
     );
 
     expect(stats).toEqual({
-      all: 4,
+      all: 5,
       pending: 1,
       blocked: 1,
       in_progress: 1,
       completed: 1,
+      failed: 1,
     });
   });
 

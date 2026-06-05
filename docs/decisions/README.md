@@ -30,6 +30,7 @@ Scope: cross-cutting
 - `20260603-018-agent-teams.md`（Accepted，当前 Agent Teams 通信与队友观测主线）
 - `20260603-019-team-protocols.md`（Accepted，当前 Agent Teams 请求-响应协议主线）
 - `20260605-020-autonomous-task-claiming.md`（Accepted，当前队友空闲自动认领持久任务主线）
+- `20260605-021-worktree-isolated-teammate-runner.md`（Accepted，当前 worktree 隔离 teammate runner 主线）
 
 新增 ADR 建议：
 

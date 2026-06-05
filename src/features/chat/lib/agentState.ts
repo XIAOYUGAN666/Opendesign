@@ -5,7 +5,7 @@ export type AgentTodo = {
   status: "pending" | "in_progress" | "completed";
 };
 
-export type AgentTaskStatus = "pending" | "in_progress" | "completed";
+export type AgentTaskStatus = "pending" | "in_progress" | "completed" | "failed";
 
 export type AgentTask = {
   id: string;
@@ -13,13 +13,20 @@ export type AgentTask = {
   description: string;
   status: AgentTaskStatus;
   owner: string | null;
+  worktree: string | null;
   blockedBy: string[];
   createdAt: string | undefined;
   updatedAt: string | undefined;
   isBlocked: boolean;
 };
 
-export type AgentTaskFilter = "all" | "pending" | "in_progress" | "completed" | "blocked";
+export type AgentTaskFilter =
+  | "all"
+  | "pending"
+  | "in_progress"
+  | "completed"
+  | "failed"
+  | "blocked";
 
 export type BackgroundTaskStatus = "running" | "completed" | "failed";
 
@@ -77,6 +84,7 @@ export const TASK_FILTERS: Array<{ key: AgentTaskFilter; label: string }> = [
   { key: "pending", label: "待处理" },
   { key: "in_progress", label: "进行中" },
   { key: "completed", label: "已完成" },
+  { key: "failed", label: "失败" },
   { key: "blocked", label: "阻塞" },
 ];
 
@@ -128,6 +136,7 @@ export function normalizeAgentTasks(value: unknown): AgentTask[] {
         description?: unknown;
         status?: unknown;
         owner?: unknown;
+        worktree?: unknown;
         blocked_by?: unknown;
         blockedBy?: unknown;
         created_at?: unknown;
@@ -141,7 +150,7 @@ export function normalizeAgentTasks(value: unknown): AgentTask[] {
       if (!id || !subject || !status) {
         return null;
       }
-      if (!["pending", "in_progress", "completed"].includes(status)) {
+      if (!["pending", "in_progress", "completed", "failed"].includes(status)) {
         return null;
       }
 
@@ -161,6 +170,7 @@ export function normalizeAgentTasks(value: unknown): AgentTask[] {
         description: stringValue(raw.description) ?? "",
         status: status as AgentTaskStatus,
         owner,
+        worktree: stringValue(raw.worktree) ?? null,
         blockedBy,
         createdAt: stringValue(raw.created_at) ?? stringValue(raw.createdAt),
         updatedAt: stringValue(raw.updated_at) ?? stringValue(raw.updatedAt),
@@ -193,6 +203,9 @@ export function agentTaskStatusLabel(task: AgentTask): string {
   if (visualStatus === "in_progress") {
     return "进行中";
   }
+  if (visualStatus === "failed") {
+    return "失败";
+  }
   return "已完成";
 }
 
@@ -203,7 +216,7 @@ export function agentTaskStats(tasks: AgentTask[]): Record<AgentTaskFilter, numb
       stats[agentTaskVisualStatus(task)] += 1;
       return stats;
     },
-    { all: 0, pending: 0, in_progress: 0, completed: 0, blocked: 0 },
+    { all: 0, pending: 0, in_progress: 0, completed: 0, failed: 0, blocked: 0 },
   );
 }
 
@@ -221,6 +234,7 @@ export function agentTaskMatchesSearch(task: AgentTask, query: string): boolean 
     task.subject,
     task.description,
     task.owner ?? "",
+    task.worktree ?? "",
     ...task.blockedBy,
   ]
     .join(" ")

@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-03
+Last Updated: 2026-06-05
 Review Due: 2026-06-15
 Scope: frontend
 
@@ -147,8 +147,9 @@ Persistent Task Board 来自 `stream.values.agent_tasks`：
 - 位于聊天工作台右侧，可折叠为窄 rail。
 - 只读展示后端 Persistent Task System 的 graph state 快照，不创建前端-only task list。
 - 显示总数、`pending`、`in_progress`、`completed` 与前端推导的 blocked 统计。
+- 显示 `failed` 任务状态，以及后端 `worktree` 绑定名。
 - blocked 推导规则与后端一致：pending task 的 `blocked_by` 依赖缺失或未完成时显示为“阻塞”。
-- 支持按状态筛选和按 subject、id、owner、dependency 搜索。
+- 支持按状态筛选和按 subject、id、owner、worktree、dependency 搜索。
 - 第一版不提供创建、认领或完成按钮；这些写操作仍由后端 task tools 驱动。
 
 后台任务状态来自 `stream.values.background_tasks`：

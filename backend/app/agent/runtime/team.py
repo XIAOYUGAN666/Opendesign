@@ -703,11 +703,15 @@ class AgentTeamManager:
         store: AgentTeamStore,
         *,
         task_store: AgentTaskStore | None = None,
+        worktree_manager: Any | None = None,
+        teammate_runner: Any | None = None,
         enable_idle_loops: bool = False,
         idle_poll_interval_seconds: float = 1.0,
     ) -> None:
         self.store = store
         self.task_store = task_store
+        self.worktree_manager = worktree_manager
+        self.teammate_runner = teammate_runner
         self._idle_loop = (
             TeamIdleLoopService(
                 self,
@@ -751,6 +755,9 @@ class AgentTeamManager:
     def stop_idle_loops(self) -> None:
         if self._idle_loop is not None:
             self._idle_loop.stop_all()
+
+    def set_teammate_runner(self, teammate_runner: Any | None) -> None:
+        self.teammate_runner = teammate_runner
 
     def send_message(
         self,
@@ -1079,35 +1086,57 @@ class TeamIdleLoopService:
             )
         if should_stop:
             return TeamIdleStepResult(processed=len(messages), should_stop=should_stop)
-        self._claim_next_task(thread_id=thread_id, teammate=teammate)
+        should_stop = self._claim_next_task(thread_id=thread_id, teammate=teammate)
         return TeamIdleStepResult(processed=len(messages), should_stop=should_stop)
 
-    def _claim_next_task(self, *, thread_id: str, teammate: str) -> None:
+    def _claim_next_task(self, *, thread_id: str, teammate: str) -> bool:
         task_store = self.manager.task_store
         if task_store is None:
-            return
+            return False
         for task in task_store.list_claimable_tasks():
+            runner = self.manager.teammate_runner
+            if runner is not None and not runner.can_run_task(task):
+                continue
             result = task_store.claim_task(task.id, owner=teammate)
             if not result.ok or result.task is None:
                 continue
+            cwd = None
+            if self.manager.worktree_manager is not None:
+                cwd = self.manager.worktree_manager.resolve_task_cwd(result.task)
             self.manager.store.mark_member(
                 thread_id=thread_id,
                 name=teammate,
                 status="active",
             )
+            metadata = {
+                "task_id": result.task.id,
+                "owner": teammate,
+                "protocol": "autonomous_task_claim",
+            }
+            if result.task.worktree:
+                metadata["worktree"] = result.task.worktree
+            if cwd is not None:
+                metadata["cwd"] = str(cwd)
+            content = f"Auto-claimed task {result.task.id}: {result.task.subject}"
+            if result.task.worktree:
+                content = f"{content} (worktree={result.task.worktree})"
             self.manager.send_message(
                 thread_id=thread_id,
                 from_agent=teammate,
                 to_agent="lead",
-                content=f"Auto-claimed task {result.task.id}: {result.task.subject}",
+                content=content,
                 msg_type="task_claimed",
-                metadata={
-                    "task_id": result.task.id,
-                    "owner": teammate,
-                    "protocol": "autonomous_task_claim",
-                },
+                metadata=metadata,
             )
-            return
+            if runner is not None:
+                run_result = runner.run_claimed_task(
+                    thread_id=thread_id,
+                    teammate=teammate,
+                    task=result.task,
+                )
+                return run_result.status == "failed"
+            return False
+        return False
 
     def start(self, *, thread_id: str, teammate: str) -> None:
         key = (thread_id, teammate)

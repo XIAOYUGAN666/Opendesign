@@ -28,14 +28,20 @@ from app.agent.rag.knowledge import (
 )
 from app.agent.routing import route_after_model
 from app.agent.runtime.background_tasks import BackgroundTaskManager, BackgroundTaskStore
+from app.agent.runtime.execution_context import WorktreeCwdHook
 from app.agent.runtime.persistence import open_sqlite_checkpointer, open_sqlite_store
 from app.agent.runtime.task_system import AgentTaskStore
 from app.agent.runtime.team import AgentTeamManager, AgentTeamStore
+from app.agent.runtime.teammate_runner import (
+    TaskExecutorTeammateExecutor,
+    TeammateTaskRunner,
+)
+from app.agent.runtime.worktrees import WorktreeManager
 from app.agent.state import AgentState
 from app.agent.tools.hooks import ToolHookRegistry
 from app.agent.tools.policy import PermissionPolicy
 from app.agent.tools.registry import ToolRegistry, build_runtime_tool_registry
-from app.agent.tools.tasks import configure_task_tool_hooks
+from app.agent.tools.tasks import TaskExecutor, configure_task_tool_hooks
 from app.knowledge.store import KnowledgeAdminStore
 from app.runtime.config import SETTINGS, AppSettings
 
@@ -54,6 +60,7 @@ def build_runtime_tool_hook_registry(
             audit_store_factory=lambda: KnowledgeAdminStore(settings.admin_db_path),
         ).pre_tool_use
     )
+    hooks.register_pre_tool_use(WorktreeCwdHook().pre_tool_use)
     configure_task_tool_hooks(tool_registry, hooks)
     return hooks
 
@@ -214,9 +221,16 @@ async def make_graph(runtime: ServerRuntime) -> AsyncIterator[Any]:
                 BackgroundTaskStore(SETTINGS.background_task_db_path)
             )
             task_store = AgentTaskStore(SETTINGS.task_system_db_path)
-            team_manager = AgentTeamManager(
-                AgentTeamStore(SETTINGS.team_db_path),
+            worktree_manager = WorktreeManager(
+                repo_root=SETTINGS.repo_root_path,
+                worktree_root=SETTINGS.worktree_root_path,
                 task_store=task_store,
+            )
+            team_store = AgentTeamStore(SETTINGS.team_db_path)
+            team_manager = AgentTeamManager(
+                team_store,
+                task_store=task_store,
+                worktree_manager=worktree_manager,
                 enable_idle_loops=True,
             )
             try:
@@ -229,6 +243,20 @@ async def make_graph(runtime: ServerRuntime) -> AsyncIterator[Any]:
                         registry,
                         SETTINGS,
                         background_task_manager,
+                    )
+                    team_manager.set_teammate_runner(
+                        TeammateTaskRunner(
+                            task_store=task_store,
+                            team_store=team_store,
+                            worktree_manager=worktree_manager,
+                            executor=TaskExecutorTeammateExecutor(
+                                TaskExecutor(
+                                    settings=SETTINGS,
+                                    tool_descriptors=registry.descriptors,
+                                    tool_hooks=tool_hooks,
+                                )
+                            ),
+                        )
                     )
                     yield _build_graph(
                         registry.tools,

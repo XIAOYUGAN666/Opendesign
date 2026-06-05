@@ -15,6 +15,7 @@ def _request(
     name: str = "rfem_create_member",
     args: dict | None = None,
     config: dict | None = None,
+    state: dict | None = None,
 ) -> ToolCallRequest:
     tool = StructuredTool.from_function(
         func=lambda member_id: f"created {member_id}",
@@ -28,7 +29,7 @@ def _request(
             "id": "tool-call-1",
         },
         tool=tool,
-        state={"rfem_mcp_enabled": True},
+        state=state or {"rfem_mcp_enabled": True},
         runtime=SimpleNamespace(config=config or {}, context={}, store=None),
     )
 
@@ -100,3 +101,36 @@ def test_post_tool_hook_receives_successful_tool_result():
 
     assert result.content == "created 7"
     assert seen == [("rfem_create_member", "created 7")]
+
+
+def test_cwd_hook_forces_cwd_aware_tools_into_execution_worktree(tmp_path):
+    from app.agent.runtime.execution_context import WorktreeCwdHook
+
+    registry = ToolHookRegistry()
+    calls: list[dict] = []
+    worktree_cwd = tmp_path / "worktrees" / "feature-a"
+    wrong_cwd = tmp_path / "main"
+
+    async def execute(request: ToolCallRequest) -> ToolMessage:
+        calls.append(request.tool_call["args"])
+        return ToolMessage(
+            content=f"ran in {request.tool_call['args']['cwd']}",
+            name=request.tool_call["name"],
+            tool_call_id=request.tool_call["id"],
+        )
+
+    registry.register_pre_tool_use(WorktreeCwdHook().pre_tool_use)
+
+    result = asyncio.run(
+        registry.awrap_tool_call(
+            _request(
+                name="local_shell",
+                args={"command": "pytest", "cwd": str(wrong_cwd)},
+                state={"execution_cwd": str(worktree_cwd)},
+            ),
+            execute,
+        )
+    )
+
+    assert result.content == f"ran in {worktree_cwd}"
+    assert calls == [{"command": "pytest", "cwd": str(worktree_cwd)}]

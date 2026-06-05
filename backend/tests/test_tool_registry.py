@@ -18,6 +18,11 @@ from app.agent.tools.team import (
     TEAM_TOOL_NAMES,
 )
 from app.agent.tools.todos import TODO_WRITE_TOOL_NAME
+from app.agent.tools.worktrees import (
+    WORKTREE_BIND_TASK_TOOL_NAME,
+    WORKTREE_CREATE_TOOL_NAME,
+    WORKTREE_TOOL_NAMES,
+)
 
 
 def _tool(name: str, description: str = "tool"):
@@ -96,12 +101,22 @@ def test_tool_registry_selector_requires_state_flag_and_web_intent_subset():
     task_system_tools = [
         registry.descriptors_by_name()[name].tool for name in TASK_SYSTEM_TOOL_NAMES
     ]
+    worktree_tools = [
+        registry.descriptors_by_name()[name].tool for name in WORKTREE_TOOL_NAMES
+    ]
     task_tool = registry.descriptors_by_name()[TASK_TOOL_NAME].tool
 
     assert registry.select(
         state={"web_search_enabled": True, "rfem_mcp_enabled": False},
         intent_tools=[],
-    ) == [todo_tool, load_skill_tool, compact_tool, *task_system_tools, task_tool]
+    ) == [
+        todo_tool,
+        load_skill_tool,
+        compact_tool,
+        *task_system_tools,
+        *worktree_tools,
+        task_tool,
+    ]
 
     assert registry.select(
         state={"web_search_enabled": True, "rfem_mcp_enabled": True},
@@ -111,6 +126,7 @@ def test_tool_registry_selector_requires_state_flag_and_web_intent_subset():
         load_skill_tool,
         compact_tool,
         *task_system_tools,
+        *worktree_tools,
         rfem_tool,
         web_tool,
         task_tool,
@@ -200,3 +216,29 @@ def test_tool_registry_registers_team_tools_as_builtin_parent_agent_tools(tmp_pa
     assert TEAM_SPAWN_TEAMMATE_TOOL_NAME in selected_names
     assert TEAM_SEND_MESSAGE_TOOL_NAME in selected_names
     assert TEAM_CHECK_INBOX_TOOL_NAME in selected_names
+
+
+def test_tool_registry_registers_worktree_tools_as_high_risk_builtins(tmp_path):
+    settings = type(
+        "Settings",
+        (),
+        {
+            "task_system_db_path": tmp_path / "tasks.sqlite",
+            "skills_dir": tmp_path / "skills",
+            "repo_root_path": tmp_path / "repo",
+            "worktree_root_path": tmp_path / "worktrees",
+        },
+    )()
+
+    registry = build_tool_registry(settings=settings)
+    by_name = registry.descriptors_by_name()
+
+    for tool_name in WORKTREE_TOOL_NAMES:
+        assert by_name[tool_name].source == "builtin"
+        assert by_name[tool_name].group == "worktree"
+        assert by_name[tool_name].risk_level == "high"
+        assert by_name[tool_name].read_only is False
+        assert by_name[tool_name].enabled_by_default is True
+
+    assert by_name[WORKTREE_CREATE_TOOL_NAME].requires_confirmation is False
+    assert by_name[WORKTREE_BIND_TASK_TOOL_NAME].requires_confirmation is False

@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
-TaskStatus = Literal["pending", "in_progress", "completed"]
+TaskStatus = Literal["pending", "in_progress", "completed", "failed"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -19,6 +19,7 @@ class AgentTask:
     description: str
     status: TaskStatus
     owner: str | None
+    worktree: str | None
     blocked_by: list[str]
     created_at: str
     updated_at: str
@@ -30,6 +31,7 @@ class AgentTask:
             "description": self.description,
             "status": self.status,
             "owner": self.owner,
+            "worktree": self.worktree,
             "blocked_by": list(self.blocked_by),
             "created_at": self.created_at,
             "updated_at": self.updated_at,
@@ -83,12 +85,30 @@ class AgentTaskStore:
               description TEXT NOT NULL,
               status TEXT NOT NULL,
               owner TEXT,
+              worktree TEXT,
               blocked_by_json TEXT NOT NULL,
               created_at TEXT NOT NULL,
               updated_at TEXT NOT NULL
             )
             """
         )
+        self._ensure_column(conn, "agent_tasks", "worktree", "TEXT")
+
+    def _ensure_column(
+        self,
+        conn: sqlite3.Connection,
+        table_name: str,
+        column_name: str,
+        column_definition: str,
+    ) -> None:
+        columns = {
+            str(row["name"])
+            for row in conn.execute(f"PRAGMA table_info({table_name})").fetchall()
+        }
+        if column_name not in columns:
+            conn.execute(
+                f"ALTER TABLE {table_name} ADD COLUMN {column_name} {column_definition}"
+            )
 
     def create_task(
         self,
@@ -109,6 +129,7 @@ class AgentTaskStore:
             description=description.strip(),
             status="pending",
             owner=None,
+            worktree=None,
             blocked_by=_normalize_blocked_by(blocked_by),
             created_at=now,
             updated_at=now,
@@ -117,9 +138,9 @@ class AgentTaskStore:
             conn.execute(
                 """
                 INSERT INTO agent_tasks (
-                  id, subject, description, status, owner, blocked_by_json,
+                  id, subject, description, status, owner, worktree, blocked_by_json,
                   created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     task.id,
@@ -127,6 +148,7 @@ class AgentTaskStore:
                     task.description,
                     task.status,
                     task.owner,
+                    task.worktree,
                     json.dumps(task.blocked_by, ensure_ascii=False),
                     task.created_at,
                     task.updated_at,
@@ -228,6 +250,38 @@ class AgentTaskStore:
             message=f"Claimed {task.id} ({task.subject})",
         )
 
+    def bind_worktree(self, task_id: str, *, worktree: str) -> TaskOperationResult:
+        clean_worktree = str(worktree or "").strip()
+        if not clean_worktree:
+            msg = "Task worktree must not be empty"
+            raise ValueError(msg)
+
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            task = self._get_task_conn(conn, task_id)
+            if task is None:
+                return TaskOperationResult(
+                    ok=False,
+                    status="not_found",
+                    message=f"Task not found: {task_id}",
+                )
+            now = _utc_now()
+            conn.execute(
+                """
+                UPDATE agent_tasks
+                SET worktree = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                (clean_worktree, now, task.id),
+            )
+            bound = self._get_task_conn(conn, task.id)
+        return TaskOperationResult(
+            ok=True,
+            status="bound",
+            task=bound,
+            message=f"Bound {task.id} to worktree {clean_worktree}",
+        )
+
     def complete_task(self, task_id: str) -> TaskOperationResult:
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
@@ -274,6 +328,44 @@ class AgentTaskStore:
             message=f"Completed {task.id} ({task.subject})",
         )
 
+    def fail_task(self, task_id: str, *, error: str = "") -> TaskOperationResult:
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            task = self._get_task_conn(conn, task_id)
+            if task is None:
+                return TaskOperationResult(
+                    ok=False,
+                    status="not_found",
+                    message=f"Task not found: {task_id}",
+                )
+            if task.status != "in_progress":
+                return TaskOperationResult(
+                    ok=False,
+                    status="invalid_status",
+                    task=task,
+                    message=f"Task {task.id} is {task.status}, cannot fail",
+                )
+            now = _utc_now()
+            conn.execute(
+                """
+                UPDATE agent_tasks
+                SET status = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                ("failed", now, task.id),
+            )
+            failed = self._get_task_conn(conn, task.id)
+        detail = str(error or "").strip()
+        message = f"Failed {task.id} ({task.subject})"
+        if detail:
+            message = f"{message}: {detail}"
+        return TaskOperationResult(
+            ok=True,
+            status="failed",
+            task=failed,
+            message=message,
+        )
+
     def _get_task(self, task_id: str) -> AgentTask | None:
         with self._connect() as conn:
             return self._get_task_conn(conn, task_id)
@@ -308,6 +400,7 @@ class AgentTaskStore:
             description=row["description"],
             status=row["status"],
             owner=row["owner"],
+            worktree=row["worktree"],
             blocked_by=[str(value) for value in blocked_by],
             created_at=row["created_at"],
             updated_at=row["updated_at"],
