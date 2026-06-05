@@ -9,7 +9,6 @@ import {
 
 import AdminPage from "../features/admin/pages/AdminPage";
 import KnowledgeAdminPage from "../features/admin/pages/KnowledgeAdminPage";
-import McpAdminPage from "../features/admin/pages/McpAdminPage";
 
 describe("Admin UI", () => {
   beforeEach(() => {
@@ -24,7 +23,7 @@ describe("Admin UI", () => {
     expect(screen.getByText("Agent Server")).toBeInTheDocument();
     expect(screen.getByText("Knowledge Index")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "知识库" })).toHaveAttribute("href", "/admin/knowledge");
-    expect(screen.getByRole("link", { name: "MCP" })).toHaveAttribute("href", "/admin/mcp");
+    expect(screen.queryByRole("link", { name: "MCP" })).toBeNull();
   });
 
   it("loads only knowledge and indexing areas on the knowledge page", async () => {
@@ -100,22 +99,6 @@ describe("Admin UI", () => {
     expect(screen.getByText("rebuild-0")).toBeInTheDocument();
     expect(screen.getByText("未知")).toBeInTheDocument();
     expect(screen.getByText("索引状态暂时不可用")).toBeInTheDocument();
-  });
-
-  it("loads only RFEM MCP, policies, and audit areas on the MCP page", async () => {
-    render(<McpAdminPage />);
-
-    expect(screen.getByRole("heading", { name: "MCP" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "RFEM MCP" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "工具策略与审计" })).toBeInTheDocument();
-    expect(screen.getByText("Risk policy")).toBeInTheDocument();
-    expect(screen.getByText("Audit trail")).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "知识来源" })).toBeNull();
-    expect(screen.queryByRole("heading", { name: "索引任务" })).toBeNull();
-
-    expect(await screen.findByText("http://127.0.0.1:8000/mcp")).toBeInTheDocument();
-    expect(screen.getByText("rfem_create_member_load")).toBeInTheDocument();
-    expect(screen.getByText("暂无审计记录")).toBeInTheDocument();
   });
 
   it("triggers source scan and index rebuild actions", async () => {

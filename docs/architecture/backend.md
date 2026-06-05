@@ -84,7 +84,7 @@ sequenceDiagram
 - 当启用 Agent Teams runtime 时，入口和普通工具执行后会经过 `team_notifications_*` 节点，消费 Lead inbox、路由协议响应、刷新 `team_members` / `team_messages` / `team_protocols` 快照，并把 `team_notifications` 与 `team_protocols` 注入后续系统提示词。
 - 当启用 Persistent Task System runtime 时，入口和普通工具执行后会经过 `task_snapshot_*` 节点，把 SQLite 任务图快照刷新到 `agent_tasks`，因此后台 teammate auto-claim 也能反映到前端任务看板。
 - `agent` 节点由 [backend/app/agent/nodes.py](../../backend/app/agent/nodes.py) 构建。
-- 普通工具由带 `awrap_tool_call` 的 `ToolNode(normal_tools)` 执行。
+- 普通工具由带 `awrap_tool_call` 的动态 ToolNode 执行；执行前会按当前 `mcp_enabled_servers` 重新发现 MCP tools，保证模型绑定和工具执行看到同一批工具。
 - 知识源工具从普通工具中分离出来，进入统一 Knowledge Orchestrator 子流程。
 - `todo_write` 是内置 planning tool，通过 `Command(update=...)` 更新当前 thread 的 `agent_todos` 与 `todo_rounds_since_update`。
 - `load_skill` 是内置 knowledge tool，只按后端技能注册表中的精确名称加载 `SKILL.md` 正文。
@@ -119,9 +119,9 @@ START
 
 [backend/app/agent/nodes.py](../../backend/app/agent/nodes.py) 每次模型调用前执行：
 
-1. 读取 graph state 中的消息与 capability flags。
+1. 读取 graph state 中的消息、capability flags 与 `mcp_enabled_servers`。
 2. Knowledge Orchestrator 先按 capability flags 与知识源 `domain_terms` 判断是否需要知识检索。
-3. 普通 agent 节点如果当前 thread 启用 RFEM 且初始工具集中没有 RFEM 工具，尝试强制加载 `rfem` MCP server。
+3. 普通 agent 节点通过 `McpToolProvider` 按当前 thread 已连接 server 动态加载 MCP tools，并规范化为 `mcp__server__tool` 名称。
 4. 用 `select_relevant_tools_for_messages(...)` 判断本轮是否有 web search intent。
 5. 用 `select_tools_for_state(...)` 基于 Tool Registry 选择可暴露工具。
 6. 通过 [backend/app/agent/prompting.py](../../backend/app/agent/prompting.py) 按 section 组装系统提示词，注入本轮实际工具名、后端 skill catalog、上下文摘要与按当前消息筛选的结构化长期记忆。
@@ -166,19 +166,19 @@ START
 | Builtin | `team_spawn_teammate` / `team_send_message` / `team_check_inbox` / `team_request_shutdown` / `team_request_plan` / `team_review_plan` / `team_review_permission` | 默认启用 | Agent Teams 通信与协议层，SQLite 保存队友、消息、Lead inbox 消费状态和 request-response 状态 |
 | Builtin | `task` | 默认启用 | 同步启动隔离上下文子任务，只允许 enabled read-only tools，父流程只接收摘要 |
 | Builtin runtime | `task(run_in_background=true)` | 默认启用 | 将慢的独立子任务放到后台，返回占位结果，完成后以 `<task_notification>` 注入模型上下文 |
-| MCP | RFEM/RSTAB tools | `rfem_mcp_enabled` | `MultiServerMCPClient` 加载，Tool Registry metadata 驱动 ToolNode pre-tool hook 审批高风险工具 |
+| MCP | `mcp__server__tool` | `mcp_connect` 更新 `mcp_enabled_servers` | `MultiServerMCPClient` 加载通用 MCP server tools，Tool Registry 使用 MCP annotations 驱动 ToolNode pre-tool hook 审批高风险工具 |
 | Web | Tavily search | `web_search_enabled` + 本轮 web intent | 只有 latest/current/source/search 等意图时暴露 |
 | Knowledge Source | `search_dlubal_knowledge` | `dlubal_knowledge_enabled` + `dlubal_rfem` domain terms | 作为 `KnowledgeSource(id="dlubal_rfem")` 进入统一 Knowledge Orchestrator |
 
 Tool Registry metadata 包含：
 
 - `source`：`mcp` / `web` / `rag` / `builtin` / `unknown`
-- `group`：如 `rfem`、`web_search`、`dlubal_knowledge`、`planning`、`task_system`、`delegation`
+- `group`：如 MCP server name、`web_search`、`dlubal_knowledge`、`planning`、`task_system`、`delegation`
 - `risk_level`：`read` 或 `high`
-- `requires_flag`：对应 thread capability
-- `requires_confirmation`：RFEM 高风险工具为 true
+- `requires_flag`：对应 thread capability；通用 MCP tools 使用 `mcp_enabled_servers`
+- `requires_confirmation`：MCP annotations 标记非只读/破坏性工具时为 true
 
-运行时 `build_runtime_tool_registry(...)` 只装配原始工具和 metadata，不替换工具对象。`build_runtime_tool_hook_registry(...)` 将 descriptor map 交给 [backend/app/agent/tools/hooks.py](../../backend/app/agent/tools/hooks.py)，并注册 [backend/app/agent/tools/policy.py](../../backend/app/agent/tools/policy.py) 中的 `PermissionPolicy.pre_tool_use`。当前 RFEM 高风险工具在 `ToolNode` 执行前触发 LangGraph `interrupt()`，支持 `approve`、`reject`、`edit`；`edit` 会更新本次 tool call args。每次审批都会把决策、最终执行参数、`thread_id` 与 `run_id` 写入 `tool_audit_logs`。
+运行时 `build_runtime_tool_registry(...)` 装配 builtin、web、知识工具和 MCP 控制工具。具体 MCP server tools 由 [backend/app/agent/tools/mcp.py](../../backend/app/agent/tools/mcp.py) 在 thread state 中连接 server 后动态发现，并复制为 `mcp__server__tool` 名称，metadata 保留 `mcp_server`、原始 `mcp_tool_name` 和 MCP annotations。`build_runtime_tool_hook_registry(...)` 将 descriptor map 交给 [backend/app/agent/tools/hooks.py](../../backend/app/agent/tools/hooks.py)，并注册 [backend/app/agent/tools/policy.py](../../backend/app/agent/tools/policy.py) 中的 `PermissionPolicy.pre_tool_use`。MCP 高风险工具在 `ToolNode` 执行前触发 LangGraph `interrupt()`，支持 `approve`、`reject`、`edit`；`edit` 会更新本次 tool call args。每次审批都会把决策、最终执行参数、`thread_id` 与 `run_id` 写入 `tool_audit_logs`。
 
 `todo_write` 属于 `builtin/planning` 工具，始终暴露给模型。工具只接受 `content` + `status` 的 todo 列表，状态取值为 `pending`、`in_progress`、`completed`。它返回 LangGraph `Command`，把列表写入 `agent_todos`，并在执行后把 `todo_rounds_since_update` 重置为 0。模型节点在非 todo 工具轮次后递增该计数，达到阈值时追加一条系统提醒，要求模型更新计划。
 
@@ -210,7 +210,7 @@ Teammate runner 位于 [backend/app/agent/runtime/teammate_runner.py](../../back
 
 1. 知识源层：[backend/app/knowledge/runtime.py](../../backend/app/knowledge/runtime.py) 定义 `KnowledgeSourceDescriptor` 与 `KnowledgeSourceRegistry`。知识源声明 `id`、`description`、`domain_terms`、`retrieval_type`、`requires_flag`、`answer_policy` 与底层检索工具。
 2. 编排层：[backend/app/agent/rag/knowledge.py](../../backend/app/agent/rag/knowledge.py) 负责选择知识源、发起检索、解析结果、聚合证据、必要时重写查询，以及基于证据回答或 no-answer。
-3. 执行层：普通 agent、`todo_write`、`task` 与 RFEM MCP 基于知识编排结果继续执行任务。
+3. 执行层：普通 agent、`todo_write`、`task` 与动态 MCP tools 基于知识编排结果继续执行任务。
 
 当前实际注册的知识源是 `dlubal_rfem`，底层工具是 `search_dlubal_knowledge`。编排层只写入通用 `knowledge_*` state；Dlubal 通过每条 hit 的 `source_id` 与 `knowledge_selected_source_ids` 区分，不再拥有专属 graph state。
 
@@ -259,7 +259,6 @@ Teammate runner 位于 [backend/app/agent/runtime/teammate_runner.py](../../back
 - `OPENAI_API_KEY`
 - `DEEPSEEK_API_KEY`
 - `TAVILY_API_KEY`
-- `RFEM_MCP_URL`
 - `OPENDESIGN_SKILLS_DIR`
 - `OPENDESIGN_TASK_SYSTEM_DB`
 - `OPENDESIGN_BACKGROUND_TASK_DB`
@@ -273,7 +272,6 @@ Teammate runner 位于 [backend/app/agent/runtime/teammate_runner.py](../../back
 
 - `health.py`
 - `knowledge_admin.py`
-- `mcp_admin.py`
 - `thread_capabilities.py`
 
 当前提供本机管理接口：
@@ -285,10 +283,6 @@ Teammate runner 位于 [backend/app/agent/runtime/teammate_runner.py](../../back
 - `GET /api/admin/knowledge/status`
 - `POST /api/admin/knowledge/index/rebuild`
 - `GET /api/admin/knowledge/index-jobs`
-- `GET /api/admin/mcp/rfem`
-- `POST /api/admin/mcp/rfem/test`
-- `GET /api/admin/mcp/tools`
-- `GET /api/admin/mcp/audit`：读取 `tool_audit_logs` 中最近的工具审批审计记录，包含 `thread_id` / `run_id` 追溯维度。
 - `GET /api/threads/{thread_id}/capabilities`
 - `PUT /api/threads/{thread_id}/capabilities`
 

@@ -4,7 +4,6 @@ import AppNav, { AppRole } from './features/chat/components/AppNav';
 import { ChatLayout } from './components/ChatLayout';
 import AdminPage from './features/admin/pages/AdminPage';
 import KnowledgeAdminPage from './features/admin/pages/KnowledgeAdminPage';
-import McpAdminPage from './features/admin/pages/McpAdminPage';
 import './main.css';
 
 function resolveRole(): AppRole {
@@ -31,9 +30,6 @@ function renderPage(role: AppRole, pathname: string): React.ReactNode {
 
   if (path === '/admin/knowledge') {
     return <KnowledgeAdminPage />;
-  }
-  if (path === '/admin/mcp') {
-    return <McpAdminPage />;
   }
   if (path === '/admin') {
     return <AdminPage />;

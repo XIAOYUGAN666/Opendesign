@@ -33,6 +33,7 @@ type MockStreamValues = {
     description?: string;
     status: string;
     owner?: string | null;
+    worktree?: string | null;
     blocked_by?: string[];
     created_at?: string;
     updated_at?: string;
@@ -159,7 +160,6 @@ function mockAdminFetch(
   threadCapabilities = {
     web_search_enabled: false,
     dlubal_knowledge_enabled: false,
-    rfem_mcp_enabled: false,
   },
 ) {
   const knowledgeStatusQueue = Array.isArray(knowledgeStatus) ? [...knowledgeStatus] : [knowledgeStatus];
@@ -187,7 +187,6 @@ function mockAdminFetch(
         thread_id: "thread-a",
         web_search_enabled: false,
         dlubal_knowledge_enabled: true,
-        rfem_mcp_enabled: false,
       });
     }
 
@@ -285,42 +284,6 @@ function mockAdminFetch(
           },
         ],
       });
-    }
-
-    if (url.endsWith("/api/admin/mcp/rfem")) {
-      return jsonResponse({
-        name: "rfem",
-        transport: "http",
-        url: "http://127.0.0.1:8000/mcp",
-        enabled: true,
-        timeout_seconds: 20,
-        retries: 2,
-      });
-    }
-
-    if (url.endsWith("/api/admin/mcp/tools")) {
-      return jsonResponse({
-        items: [
-          {
-            server: "rfem",
-            tool_name: "rfem_get_model_info",
-            risk_level: "read",
-            requires_confirmation: false,
-            enabled: true,
-          },
-          {
-            server: "rfem",
-            tool_name: "rfem_create_member_load",
-            risk_level: "high",
-            requires_confirmation: true,
-            enabled: true,
-          },
-        ],
-      });
-    }
-
-    if (url.endsWith("/api/admin/mcp/audit")) {
-      return jsonResponse({ items: [] });
     }
 
     throw new Error(`Unexpected request: ${method} ${url}`);

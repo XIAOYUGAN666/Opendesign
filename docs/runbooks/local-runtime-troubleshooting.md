@@ -2,13 +2,13 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-01
+Last Updated: 2026-06-05
 Review Due: 2026-06-15
 Scope: cross-cutting
 
 ## 1. 触发条件
 
-本地开发中出现 Agent Server 启动失败、前端无法提交、streaming 不生效、Dlubal 知识库不可用、RFEM MCP 不可用、404 或端口冲突。
+本地开发中出现 Agent Server 启动失败、前端无法提交、streaming 不生效、Dlubal 知识库不可用、MCP server 连接不可用、404 或端口冲突。
 
 ## 2. 影响范围
 
@@ -17,8 +17,8 @@ Scope: cross-cutting
 - 消息不流式更新。
 - 工具调用状态无法显示。
 - Dlubal 开关无法启用。
-- RFEM 工具调用无法加载或审批无法继续。
-- Admin workbench 无法加载知识库/MCP 状态。
+- MCP 工具调用无法加载或审批无法继续。
+- Admin workbench 无法加载知识库状态。
 
 ## 3. 快速诊断
 
@@ -212,16 +212,16 @@ Invoke-RestMethod http://127.0.0.1:2024/api/admin/knowledge/status
 3. 重建索引。
 4. 使用更具体的问题，例如构件类型、荷载/组合设置、RFEM/RSTAB 版本。
 
-### 4.13 RFEM MCP 工具未生效
+### 4.13 MCP 工具未生效
 
 检查：
 
 1. `backend/mcp.json` 是否存在。
-2. `rfem` server 是否 `enabled=true`，或聊天 thread 是否开启“连接 RFEM”后触发强制加载。
-3. `RFEM_MCP_URL` 是否可访问。
-4. `/admin/mcp` 的“测试连接”是否成功。
+2. 目标 server 名称是否配置在 `mcpServers` 中。
+3. 外部 MCP server 是否可访问。
+4. 当前聊天 thread 是否已经通过 `mcp_connect(server)` 连接该 server。
 
-如果 RFEM 工具是高风险操作，前端应出现“RFEM 高风险确认”卡片。
+如果 MCP 工具是高风险操作，前端应出现“工具调用确认”卡片。
 
 ## 5. 验证恢复
 
@@ -231,7 +231,6 @@ Invoke-RestMethod http://127.0.0.1:2024/api/admin/knowledge/status
 4. 前端可提交消息。
 5. 浏览器网络面板显示 v2 endpoints 返回 200。
 6. `/admin/knowledge` 能加载知识状态。
-7. `/admin/mcp` 能加载 RFEM 配置。
 
 ## 6. 回滚步骤
 

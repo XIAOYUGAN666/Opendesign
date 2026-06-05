@@ -52,7 +52,6 @@ const LANGGRAPH_USER_ID = import.meta.env.VITE_LANGGRAPH_USER_ID || "local-user"
 const DEFAULT_CAPABILITIES: ThreadCapabilities = {
   web_search_enabled: false,
   dlubal_knowledge_enabled: false,
-  rfem_mcp_enabled: false,
 };
 const SCROLL_BOTTOM_THRESHOLD = 96;
 
@@ -104,7 +103,6 @@ function loadCapabilities(threadId: string | null): ThreadCapabilities {
     return {
       web_search_enabled: Boolean(parsed.web_search_enabled),
       dlubal_knowledge_enabled: Boolean(parsed.dlubal_knowledge_enabled),
-      rfem_mcp_enabled: Boolean(parsed.rfem_mcp_enabled),
     };
   } catch {
     return DEFAULT_CAPABILITIES;

@@ -224,7 +224,7 @@ def test_team_review_permission_updates_protocol_and_sends_response(
     request = manager.submit_permission_request(
         thread_id="thread-a",
         from_agent="alice",
-        tool_name="rfem_create_member",
+        tool_name="mcp__design__create_member",
         args={"member_id": 7},
         reason="Need to create a member.",
     )

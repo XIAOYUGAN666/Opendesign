@@ -9,7 +9,13 @@ from langchain_core.tools import BaseTool
 from app.agent.runtime.task_system import AgentTaskStore
 from app.agent.runtime.worktrees import WorktreeManager
 from app.agent.tools.compact import COMPACT_TOOL_NAME, build_compact_tool
-from app.agent.tools.policy import classify_tool_risk, is_rfem_tool
+from app.agent.tools.mcp import (
+    MCP_CONNECT_TOOL_NAME,
+    MCP_ENABLED_SERVERS_STATE_KEY,
+    MCP_LIST_SERVERS_TOOL_NAME,
+    build_mcp_control_tools,
+    parse_mcp_tool_name,
+)
 from app.agent.tools.skills import (
     LOAD_SKILL_TOOL_NAME,
     SkillRegistry,
@@ -58,6 +64,11 @@ class ToolDescriptor:
     description: str = ""
 
     def is_enabled_for_state(self, state: dict[str, Any]) -> bool:
+        if self.source == "mcp":
+            enabled_servers = state.get(MCP_ENABLED_SERVERS_STATE_KEY) or []
+            if self.group in {str(name) for name in enabled_servers}:
+                return True
+            return self.enabled_by_default
         if self.requires_flag is not None:
             return bool(state.get(self.requires_flag, False))
         return self.enabled_by_default
@@ -139,7 +150,9 @@ class ToolRegistry:
         registry = cls()
         web_tool_ids = {id(tool) for tool in web_tools}
         for tool in tools:
-            if id(tool) in web_tool_ids or is_web_search_tool(tool):
+            if is_mcp_tool(tool):
+                registry.register(tool)
+            elif id(tool) in web_tool_ids or is_web_search_tool(tool):
                 registry.register(
                     tool,
                     source="web",
@@ -196,6 +209,67 @@ def is_web_search_tool(tool: Any) -> bool:
     )
 
 
+def is_mcp_control_tool(tool: Any) -> bool:
+    return str(getattr(tool, "name", "") or "") in {
+        MCP_CONNECT_TOOL_NAME,
+        MCP_LIST_SERVERS_TOOL_NAME,
+    }
+
+
+def _tool_metadata(tool: Any) -> dict[str, Any]:
+    metadata = getattr(tool, "metadata", None)
+    return dict(metadata) if isinstance(metadata, dict) else {}
+
+
+def _metadata_bool(metadata: dict[str, Any], *keys: str) -> bool | None:
+    for key in keys:
+        if key not in metadata:
+            continue
+        value = metadata[key]
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, str):
+            return value.strip().lower() in {"1", "true", "yes", "on"}
+        return bool(value)
+    return None
+
+
+def _mcp_server_name(tool: Any) -> str | None:
+    metadata = _tool_metadata(tool)
+    server = metadata.get("mcp_server") or metadata.get("server")
+    if isinstance(server, str) and server.strip():
+        return server.strip()
+    parsed = parse_mcp_tool_name(str(getattr(tool, "name", "") or ""))
+    if parsed is not None:
+        return parsed[0]
+    return None
+
+
+def is_mcp_tool(tool: Any, source: ToolSource | None = None) -> bool:
+    if source == "mcp":
+        return True
+    if _mcp_server_name(tool) is not None:
+        return True
+    return False
+
+
+def _mcp_read_only(tool: Any) -> bool:
+    metadata = _tool_metadata(tool)
+    read_only = _metadata_bool(
+        metadata,
+        "readOnlyHint",
+        "read_only",
+        "readOnly",
+        "readonly",
+    )
+    if read_only is not None:
+        return read_only
+    destructive = _metadata_bool(metadata, "destructiveHint", "destructive")
+    if destructive is not None:
+        return not destructive
+    return False
+
+
 def describe_tool(
     tool: BaseTool,
     *,
@@ -216,6 +290,20 @@ def describe_tool(
             name=name,
             source=source or "builtin",
             group=group or "knowledge",
+            risk_level=risk_level or "read",
+            read_only=True if read_only is None else read_only,
+            requires_flag=requires_flag,
+            requires_confirmation=False if requires_confirmation is None else requires_confirmation,
+            enabled_by_default=True if enabled_by_default is None else enabled_by_default,
+            description=description,
+        )
+
+    if is_mcp_control_tool(tool):
+        return ToolDescriptor(
+            tool=tool,
+            name=name,
+            source=source or "builtin",
+            group=group or "mcp",
             risk_level=risk_level or "read",
             read_only=True if read_only is None else read_only,
             requires_flag=requires_flag,
@@ -324,24 +412,30 @@ def describe_tool(
             description=description,
         )
 
-    if is_rfem_tool(tool):
-        policy = classify_tool_risk(tool)
+    if is_mcp_tool(tool, source):
+        metadata = _tool_metadata(tool)
+        server_name = _mcp_server_name(tool) or group or "mcp"
+        inferred_read_only = _mcp_read_only(tool)
+        inferred_risk: ToolRiskLevel = "read" if inferred_read_only else "high"
         return ToolDescriptor(
             tool=tool,
             name=name,
-            source=source or "mcp",
-            group=group or "rfem",
-            risk_level=risk_level or policy.risk_level,
-            read_only=(policy.risk_level == "read") if read_only is None else read_only,
-            requires_flag=requires_flag or "rfem_mcp_enabled",
+            source="mcp",
+            group=group or server_name,
+            risk_level=risk_level or inferred_risk,
+            read_only=inferred_read_only if read_only is None else read_only,
+            requires_flag=requires_flag,
             requires_confirmation=(
-                policy.requires_confirmation
-                if requires_confirmation is None
-                else requires_confirmation
+                inferred_risk == "high" if requires_confirmation is None else requires_confirmation
             ),
-            enabled_by_default=False if enabled_by_default is None else enabled_by_default,
+            enabled_by_default=(
+                bool(metadata.get("mcp_enabled_by_default", False))
+                if enabled_by_default is None
+                else enabled_by_default
+            ),
             description=description,
         )
+
 
     if source == "web":
         return ToolDescriptor(
@@ -389,6 +483,15 @@ def build_tool_registry(
         )
     )
     registry.register(build_compact_tool())
+    if settings is not None:
+        registry.register_many(
+            build_mcp_control_tools(settings),
+            source="builtin",
+            group="mcp",
+            risk_level="read",
+            read_only=True,
+            enabled_by_default=True,
+        )
     registry.register_many(
         build_task_system_tools(task_store),
         source="builtin",

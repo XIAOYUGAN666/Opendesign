@@ -141,13 +141,10 @@ npm run agent:dev
   - 缺失或为 `YOUR_TAVILY_API_KEY` 时，`build_web_search_tools()` 返回空列表。
   - 即使配置了 key，也只有 thread 开启 `web_search_enabled` 且本轮有 web/search/latest/source intent 时才暴露给模型。
 
-### 3.7 RFEM / MCP
+### 3.7 MCP Servers
 
-- `RFEM_MCP_URL`
-  - 默认：`http://127.0.0.1:8000/mcp`
-  - 用于默认 `rfem` MCP server 和 admin 连接测试。
 - `backend/mcp.json`
-  - MCP server 配置唯一文件入口。
+  - MCP server 配置唯一文件入口；不会自动注入任何 RFEM/RSTAB 默认 server。
   - 支持 `mcpServers` 顶层结构，也兼容直接 server map。
 - `backend/mcp.example.json`
   - 配置模板。
@@ -169,9 +166,9 @@ MCP server 支持控制字段：
 ```json
 {
   "mcpServers": {
-    "rfem": {
+    "docs": {
       "transport": "http",
-      "url": "http://127.0.0.1:8000/mcp",
+      "url": "http://127.0.0.1:18000/mcp",
       "enabled": false,
       "retries": 2,
       "timeout_seconds": 20.0,

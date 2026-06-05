@@ -22,5 +22,4 @@ async def set_thread_capabilities(thread_id: str, request: ThreadCapabilityReque
         thread_id,
         web_search_enabled=request.web_search_enabled,
         dlubal_knowledge_enabled=request.dlubal_knowledge_enabled,
-        rfem_mcp_enabled=request.rfem_mcp_enabled,
     )

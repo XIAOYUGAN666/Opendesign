@@ -311,8 +311,8 @@ def test_agent_continues_after_repeated_output_token_limit(monkeypatch):
 def test_make_graph_loads_tools_from_runtime_registry(monkeypatch):
     tool = StructuredTool.from_function(
         func=lambda query: query,
-        name="rfem_get_member",
-        description="Read RFEM member data",
+        name="mcp__docs__get_member",
+        description="Read member data",
     )
     calls: list[str] = []
 
@@ -393,8 +393,8 @@ def test_make_graph_loads_tools_from_runtime_registry(monkeypatch):
 def test_build_tool_node_wires_async_tool_hooks():
     tool = StructuredTool.from_function(
         func=lambda query: query,
-        name="rfem_get_member",
-        description="Read RFEM member data",
+        name="mcp__docs__get_member",
+        description="Read member data",
     )
     tool_hooks = SimpleNamespace(awrap_tool_call=lambda request, execute: execute(request))
 

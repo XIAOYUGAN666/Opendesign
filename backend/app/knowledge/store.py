@@ -71,7 +71,7 @@ class KnowledgeAdminStore:
               thread_id TEXT PRIMARY KEY,
               web_search_enabled INTEGER NOT NULL DEFAULT 0,
               dlubal_knowledge_enabled INTEGER NOT NULL,
-              rfem_mcp_enabled INTEGER NOT NULL,
+              rfem_mcp_enabled INTEGER NOT NULL DEFAULT 0,
               updated_at TEXT NOT NULL
             )
             """
@@ -391,7 +391,6 @@ class KnowledgeAdminStore:
         *,
         web_search_enabled: bool,
         dlubal_knowledge_enabled: bool,
-        rfem_mcp_enabled: bool,
     ) -> dict[str, Any]:
         with self._connect() as conn:
             conn.execute(
@@ -403,14 +402,14 @@ class KnowledgeAdminStore:
                 ON CONFLICT(thread_id) DO UPDATE SET
                   web_search_enabled=excluded.web_search_enabled,
                   dlubal_knowledge_enabled=excluded.dlubal_knowledge_enabled,
-                  rfem_mcp_enabled=excluded.rfem_mcp_enabled,
+                  rfem_mcp_enabled=0,
                   updated_at=excluded.updated_at
                 """,
                 (
                     thread_id,
                     int(web_search_enabled),
                     int(dlubal_knowledge_enabled),
-                    int(rfem_mcp_enabled),
+                    0,
                     utc_now(),
                 ),
             )
@@ -428,13 +427,11 @@ class KnowledgeAdminStore:
                 "thread_id": thread_id,
                 "web_search_enabled": False,
                 "dlubal_knowledge_enabled": False,
-                "rfem_mcp_enabled": False,
             }
         return {
             "thread_id": row["thread_id"],
             "web_search_enabled": bool(row["web_search_enabled"]),
             "dlubal_knowledge_enabled": bool(row["dlubal_knowledge_enabled"]),
-            "rfem_mcp_enabled": bool(row["rfem_mcp_enabled"]),
             "updated_at": row["updated_at"],
         }
 

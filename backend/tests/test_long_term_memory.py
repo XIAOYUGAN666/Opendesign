@@ -104,7 +104,7 @@ def test_save_long_term_memory_skips_tool_call_turns() -> None:
                 content="我先检查工具。",
                 tool_calls=[
                     {
-                        "name": "rfem_get_model",
+                        "name": "mcp__docs__get_model",
                         "args": {},
                         "id": "tool-call-1",
                     }

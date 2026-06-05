@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-01
+Last Updated: 2026-06-05
 Review Due: 2026-06-15
 Scope: cross-cutting
 
@@ -21,7 +21,7 @@ Scope: cross-cutting
 2. Agent Server `/docs` 可访问，并暴露 v2 event streaming endpoints。
 3. 前端在 `127.0.0.1:1420` 启动。
 4. 聊天页可提交消息。
-5. 管理页可查看知识库和 RFEM MCP 状态。
+5. 管理页可查看知识库状态。
 
 ## 3. 一次性安装
 
@@ -73,19 +73,13 @@ DLUBAL_KNOWLEDGE_ROOT=D:\AI\Dlubal\知识库合集
 DLUBAL_EMBEDDING_MODEL=text-embedding-3-large
 ```
 
-如需 RFEM MCP：
-
-```env
-RFEM_MCP_URL=http://127.0.0.1:8000/mcp
-```
-
-并复制：
+如需 MCP tools，复制：
 
 ```powershell
 Copy-Item backend\mcp.example.json backend\mcp.json
 ```
 
-然后按本机 RFEM MCP 服务修改 `backend/mcp.json`。
+然后按本机 MCP server 修改 `backend/mcp.json`。OpenDesign 不再自动注入 RFEM/RSTAB 默认 server。
 
 ## 5. 启动 Agent Server
 
@@ -157,13 +151,13 @@ location.href = "/admin/knowledge";
 6. 提问包含 `RFEM`、`RSTAB` 或 `Dlubal` 的问题。
 7. 右侧 tool timeline 应显示 `search_dlubal_knowledge`，并在结果中展示 sources。
 
-## 9. RFEM MCP 验证
+## 9. MCP 验证
 
-1. 确认 `RFEM_MCP_URL` 和 `backend/mcp.json`。
-2. 访问 `/admin/mcp`。
-3. 点击“测试连接”。
-4. 回到聊天页，启用“连接 RFEM”。
-5. 读操作应直接执行；高风险操作应出现“RFEM 高风险确认”卡片。
+1. 确认 `backend/mcp.json` 中已配置目标 server。
+2. 启动对应外部 MCP server。
+3. 回到聊天页，请求 agent 先调用 `mcp_connect` 连接该 server。
+4. 连接后，动态发现的工具会以 `mcp__server__tool` 形式暴露给模型。
+5. 读操作应直接执行；高风险操作应出现“工具调用确认”卡片。
 
 ## 10. CLI 验证
 
@@ -206,7 +200,7 @@ npm run dev
 
 它依赖 admin 知识库状态 `ready`。
 
-5. RFEM 高风险工具不是普通 tool call。
+5. 高风险工具不是普通 tool call。
 
 它会触发 LangGraph interrupt，需要前端批准或拒绝。
 

@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-03
+Last Updated: 2026-06-05
 Review Due: 2026-06-15
 Scope: cross-cutting
 
@@ -17,11 +17,10 @@ Scope: cross-cutting
       │   ├─ @langchain/react useStream(transport="sse")
       │   ├─ thread history / run cancel / tool timeline
       │   ├─ right-side Persistent Task Board from agent_tasks
-      │   ├─ Dlubal / RFEM / web capability toggles
-      │   └─ RFEM high-risk approval respond()
+      │   ├─ Dlubal / web capability toggles
+      │   └─ tool approval respond()
       └─ Admin pages
-          ├─ /admin/knowledge
-          └─ /admin/mcp
+          └─ /admin/knowledge
                          │
                          ▼
 LangGraph Agent Server（127.0.0.1:2024）
@@ -34,14 +33,14 @@ LangGraph Agent Server（127.0.0.1:2024）
 Explicit StateGraph
   ├─ 普通 agent/tool loop：agent -> ToolNode -> agent
   ├─ Knowledge Orchestrator：select sources -> retrieve -> grade -> rewrite/answer/no_answer
-  ├─ Tool Registry：MCP / web / Dlubal tool metadata
+  ├─ Tool Registry：通用 MCP / web / Dlubal tool metadata
   ├─ Prompt assembly：state/tools/skills/context/memory -> SystemMessages
   ├─ Error recovery：retry/backoff/reactive compact/output continuation
   ├─ Skill loading：backend/skills catalog + load_skill
   ├─ Persistent Task System：task_create/list/get/claim/complete + SQLite task graph
   ├─ Subtask delegation：task 隔离上下文同步子任务
   ├─ Tool selector：state flags + web intent subset
-  ├─ RFEM tool policy：read/high risk + interrupt approval
+  ├─ Tool policy：read/high risk + interrupt approval
   ├─ SQLite checkpoint：thread graph state
   └─ SQLite Store：结构化用户长期记忆
 ```
@@ -55,14 +54,13 @@ Explicit StateGraph
 - 命令通道：`POST /threads/{thread_id}/commands`
 - 事件流：`POST /threads/{thread_id}/stream/events`
 - 取消运行：`stream.client.runs.cancel(threadId, runId, true, "interrupt")`
-- RFEM 审批：`stream.respond({ type: "approve" | "reject" }, target)`
+- 工具审批：`stream.respond({ type: "approve" | "reject" }, target)`
 
 2. Auxiliary API
 
 - 挂载入口：[backend/main.py](../../backend/main.py)
 - 健康检查：`GET /health`
 - 知识库管理：`/api/admin/knowledge/*`
-- MCP 管理：`/api/admin/mcp/*`
 - thread 能力开关持久化：`/api/threads/{thread_id}/capabilities`
 
 3. Graph runtime
@@ -78,14 +76,14 @@ Explicit StateGraph
 - LangGraph Agent Server v2 event streaming。
 - 显式 LangGraph `StateGraph`，而不是单纯 `create_agent()`。
 - `ToolNode` 执行工具调用。
-- Tool Registry 统一描述 MCP、web search、Dlubal RAG 工具。
+- Tool Registry 统一描述通用 MCP、web search、Dlubal RAG 工具。
 - 运行时系统提示词组装，按 state、实际绑定工具、skill catalog、context summary 与长期记忆生成多段 `SystemMessage`。
 - 运行时错误恢复：429/529/timeout/5xx 重试、上下文超限 reactive compact、输出截断升级与续写。
 - `backend/skills` 后端运行时技能目录与 `load_skill` 按需加载工具。
 - Persistent Task System 持久任务图，支持跨会话任务、owner 认领与 `blocked_by` 依赖解锁。
 - `task` 同步子任务委派，隔离子任务 messages，只返回摘要结论。
 - Knowledge Orchestrator 多知识源编排；当前首个 source 是 Dlubal/RFEM Chroma 知识库。
-- RFEM MCP 接入、高风险工具 interrupt 审批。
+- 通用 MCP server 动态工具发现，高风险工具 interrupt 审批。
 - SQLite checkpoint、SQLite Store 结构化长期记忆、SQLite admin store。
 - Web 前端聊天页、历史会话、能力开关、工具 timeline 和本机 admin workbench。
 
@@ -104,7 +102,7 @@ Explicit StateGraph
 - 不要安装 `langgraph-cli[inmem]`，该 extra 会把 `langgraph-api` 限制到 `<0.9.0`。
 - Dlubal 知识库只有在 admin 状态为 `ready` 且 thread 开启 `dlubal_knowledge_enabled` 时才可用于回答。
 - 运行时 skills 只从 `backend/skills` 加载；不要扫描 `.agents/.codex/.gemini` 等开发助手目录。
-- RFEM 高风险工具会通过 LangGraph `interrupt()` 暂停，需要前端审批后继续。
+- 高风险工具会通过 LangGraph `interrupt()` 暂停，需要前端审批后继续。
 
 ## 5. 架构文档导航
 

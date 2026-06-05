@@ -169,7 +169,7 @@ describe("chat agent state helpers", () => {
         sender: "bob",
         target: "lead",
         status: "approved",
-        payload: "{\"tool_name\":\"rfem_create_member\"}",
+        payload: "{\"tool_name\":\"mcp__design__create_member\"}",
         response_content: "Proceed.",
       },
       { request_id: "bad", type: "unknown", sender: "a", target: "b", status: "pending" },

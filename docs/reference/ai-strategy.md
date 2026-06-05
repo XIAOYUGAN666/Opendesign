@@ -2,13 +2,13 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-03
+Last Updated: 2026-06-05
 Review Due: 2026-06-15
 Scope: backend
 
 ## 1. 目标
 
-定义模型选择、Prompt、工具治理、Knowledge Orchestrator、RFEM 审批、降级与回滚规则，确保当前 LangGraph Agent Server 主线可追踪、可验证。
+定义模型选择、Prompt、工具治理、Knowledge Orchestrator、通用 MCP/HITL 审批、降级与回滚规则，确保当前 LangGraph Agent Server 主线可追踪、可验证。
 
 ## 2. 当前运行形态
 
@@ -60,7 +60,7 @@ Scope: backend
   子任务可用 `task`；明显耗时且可独立运行的 `task` 可设置 `run_in_background=true`，简单问答不委派。
 - `tool_policy`：只有在需要外部实时信息、检索资料或调用系统能力时才使用工具，不编造工具
   没有返回的来源。
-- `domain_policy`：Dlubal 回答必须给出引用；RFEM 高风险工具必须等待审批；当前模型按服务端
+- `domain_policy`：Dlubal 回答必须给出引用；高风险工具必须等待审批；当前模型按服务端
   `DEFAULT_MODEL` 配置回答。
 
 动态 section：
@@ -95,7 +95,8 @@ Scope: backend
 
 运行时 `build_runtime_tool_registry(settings)` 统一装配：
 
-- MCP tools：来自 `load_mcp_tools(settings)`
+- MCP 控制工具：`mcp_list_servers` / `mcp_connect`
+- MCP server tools：由 `McpToolProvider` 按 `mcp_enabled_servers` 动态发现，并规范化为 `mcp__server__tool`
 - web tools：来自 `build_web_search_tools()`
 - knowledge source tool：当前来自 `build_dlubal_knowledge_tool(settings)`，注册为 `KnowledgeSource(id="dlubal_rfem")`
 - builtin planning tool：来自 `build_todo_write_tool()`
@@ -103,7 +104,7 @@ Scope: backend
 - builtin context tool：来自 `build_compact_tool()`
 - builtin persistent task tools：来自 `build_task_system_tools(AgentTaskStore(...))`
 - builtin delegation tool：来自 `build_task_tool(TaskExecutor(...))`
-- Tool hooks：`build_runtime_tool_hook_registry(...)` 根据 descriptor map 注册工具生命周期 hook，当前 `PermissionPolicy.pre_tool_use` 负责 RFEM 高风险工具审批。
+- Tool hooks：`build_runtime_tool_hook_registry(...)` 根据 descriptor map 注册工具生命周期 hook，当前 `PermissionPolicy.pre_tool_use` 负责高风险工具审批。
 
 ### 5.2 Capability flags
 
@@ -111,7 +112,8 @@ thread 级能力开关由前端和 auxiliary API 持久化：
 
 - `web_search_enabled`
 - `dlubal_knowledge_enabled`
-- `rfem_mcp_enabled`
+
+MCP server 连接状态写在 graph state 的 `mcp_enabled_servers` 中，由 `mcp_connect(server)` 更新；它不是 admin 页面能力开关。
 
 模型节点每次调用前只绑定当前 state 允许的工具。
 
@@ -125,21 +127,22 @@ Web search 工具必须同时满足：
 
 普通解释、翻译、总结、自我介绍、模型询问等场景不暴露 web search。
 
-### 5.4 RFEM MCP
+### 5.4 MCP Servers
 
-RFEM 工具来源：
+MCP 工具来源：
 
 - `backend/mcp.json`
-- 默认 `rfem` server 配置由 `RFEM_MCP_URL` 补齐
-- `MultiServerMCPClient.get_tools()`
+- `MultiServerMCPClient.get_tools(server_name=...)`
+- `mcp_connect(server)` 将配置过的 server 加入当前 thread 的 `mcp_enabled_servers`
+- 动态发现的工具名统一为 `mcp__server__tool`，metadata 保留 `mcp_server`、原始 `mcp_tool_name` 和 MCP annotations
 
 风险策略：
 
-- 工具名/描述含 `get/read/list/query/inspect/describe` 等读操作标记时归为 `read`。
-- 含 `create/update/delete/calculate/save/export/import/add/run` 等标记，或无法识别为读操作时归为 `high`。
+- `readOnlyHint=true` 归为 `read`。
+- `destructiveHint=true` 或无法识别为只读时归为 `high`。
 - 高风险工具保留原始 tool object，在 `ToolNode` 执行前由 `ToolHookRegistry.awrap_tool_call` 触发 `PermissionPolicy.pre_tool_use` 和 LangGraph `interrupt()`。
 - 审批支持 `approve`、`reject`、`edit`。`edit` 会用用户修订后的参数执行工具。
-- 每次审批决策都会写入 `tool_audit_logs`，包含 `thread_id` / `run_id`、最终执行参数与决策类型，可通过 `GET /api/admin/mcp/audit` 查询。
+- 每次审批决策都会写入 `tool_audit_logs`，包含 `thread_id` / `run_id`、最终执行参数与决策类型。当前不再提供 admin MCP 审计页面。
 
 ### 5.5 Knowledge Orchestrator
 
@@ -232,7 +235,7 @@ Context compaction 是长会话上下文治理能力，落在显式 LangGraph `S
 - 子任务工具集由 Tool Registry metadata 裁剪，只允许当前 state 启用、read-only、无需确认的工具。
 - 子任务显式排除 `task`、`todo_write`、`load_skill`、`compact` 与 Persistent Task System 工具，防止递归委派、计划状态污染、子任务自行扩展知识上下文、压缩父 thread 或污染持久任务图。
 - Web search 仍需 `web_search_enabled` 与子任务描述中的 web/search/latest/source intent。
-- RFEM 高风险修改类工具不进入子任务；需要修改外部模型时由父 Agent 显式调用，并继续走 HITL approval。
+- 高风险修改类工具不进入子任务；需要修改外部系统时由父 Agent 显式调用，并继续走 HITL approval。
 - 运行时会把 `ToolHookRegistry.awrap_tool_call` 注入 `TaskExecutor`，子任务工具调用仍经过同一 ToolNode hook 边界。
 
 ### 5.12 Agent Teams
@@ -251,7 +254,7 @@ Agent Teams 是父 Agent 可见的团队通信层，用于需要队友身份、�
 - `team_notifications` 作为系统提示词 section 注入，不作为用户消息显示。
 - `team_protocols` 作为系统提示词 section 注入，用于追踪 `pending` / `approved` / `rejected`。
 - team tools 只暴露给父 Agent；`task` 子任务显式排除 team tools，避免递归创建队友或污染 Lead inbox。
-- 当前实现 request-response 协议状态机、协议 idle mailbox loop 和高风险动作冒泡请求；它不是完整的多轮 LLM teammate runner。用户高风险审批仍由 RFEM HITL `interrupt()` 负责。
+- 当前实现 request-response 协议状态机、协议 idle mailbox loop 和高风险动作冒泡请求；它不是完整的多轮 LLM teammate runner。用户高风险审批仍由通用 `interrupt()` 工具审批负责。
 
 ## 6. 失败与降级
 
@@ -269,7 +272,7 @@ Agent Teams 是父 Agent 可见的团队通信层，用于需要队友身份、�
 - Context 过长：先执行模型输入前 context compaction；供应商仍报上下文长度错误时，执行有限次数 reactive compact。
 - 输出 token 截断：首次截断不写入 graph state，临时提升 `max_tokens` 重试；仍截断时保留本地片段并续写，最后合并成用户可见响应。
 - 未知模型异常：继续冒泡，避免吞掉开发期真实错误。
-- MCP/RFEM 不可用：模型节点捕获 RFEM 强制加载失败，保持聊天可用。
+- MCP server 不可用：模型节点和动态 ToolNode 捕获加载失败，保持聊天可用。
 - 知识源索引不可用：工具返回 `no_index`，Knowledge Orchestrator 走 no-answer 响应。
 - Web search API key 缺失：web tool 列表为空，普通回答路径不受影响。
 - stale thread：前端清理本地 thread id 并新建会话。
@@ -293,7 +296,7 @@ Agent Teams 是父 Agent 可见的团队通信层，用于需要队友身份、�
 - 长期记忆加载的相关记录、提取门控和 upsert key
 - prompt section names 与 prompt cache key
 - 工具名称、来源、risk level、结果状态
-- RFEM interrupt 审批结果、edited args、thread id 与 run id
+- 工具 interrupt 审批结果、edited args、thread id 与 run id
 - Knowledge Orchestrator source ids、status、query、citations、error
 - v2 `/commands` 与 `/stream/events` 状态
 - provider timeout / unavailable 错误
@@ -313,7 +316,7 @@ Agent Teams 是父 Agent 可见的团队通信层，用于需要队友身份、�
 - Persistent Task System 被滥用于单轮临时计划、出现重复认领、依赖解锁错误或 `agent_tasks` 快照与 SQLite 状态不一致
 - `compact` 频繁误删关键上下文、transcript 无法写入或 reactive compact 仍无法恢复上下文长度错误
 - prompt section 顺序或动态注入条件变化导致工具误调用、漏用长期记忆或违背领域引用策略
-- RFEM 高风险工具绕过审批
+- 高风险工具绕过审批
 - Knowledge Orchestrator 回答缺少引用、漏查关键知识源或编造来源
 - v2 protocol RC 出现阻断级兼容问题
 

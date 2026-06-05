@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-03
+Last Updated: 2026-06-05
 Review Due: 2026-06-15
 Scope: cross-cutting
 
@@ -28,7 +28,6 @@ Opendesign/
 │   │   │   └── routers/
 │   │   │       ├── health.py
 │   │   │       ├── knowledge_admin.py
-│   │   │       ├── mcp_admin.py
 │   │   │       └── thread_capabilities.py
 │   │   ├── agent/
 │   │   │   ├── graph.py          # graph id=agent 的工厂入口
@@ -55,8 +54,8 @@ Opendesign/
 │   │   │       ├── tasks.py      # task subtask delegation tool 与隔离上下文执行器
 │   │   │       ├── compact.py    # compact context tool 与 context_summary state update
 │   │   │       ├── capabilities.py # state-aware tool selector 入口
-│   │   │       ├── policy.py     # RFEM 风险分类与 HITL interrupt
-│   │   │       ├── mcp.py        # MultiServerMCPClient 加载
+│   │   │       ├── policy.py     # 通用工具 HITL interrupt
+│   │   │       ├── mcp.py        # 通用 MCP server 动态发现与 mcp_connect
 │   │   │       └── web_search.py # Tavily search tool 构建
 │   │   ├── knowledge/
 │   │   │   ├── runtime.py        # KnowledgeSourceDescriptor / Registry
@@ -85,8 +84,7 @@ Opendesign/
 │           ├── api.ts
 │           └── pages/
 │               ├── AdminPage.tsx
-│               ├── KnowledgeAdminPage.tsx
-│               └── McpAdminPage.tsx
+│               └── KnowledgeAdminPage.tsx
 ├── src-tauri/
 │   ├── src/main.rs
 │   ├── capabilities/default.json
@@ -114,18 +112,18 @@ Opendesign/
 
 - 是 `langgraph.json` 指向的稳定 `http.app` 入口。
 - 只 re-export [backend/app/api/app.py](../../backend/app/api/app.py) 中的唯一 auxiliary FastAPI app。
-- 具体 admin workbench、知识库、MCP 诊断和 thread capabilities 路由位于 `backend/app/api/routers/`。
+- 具体 admin workbench、知识库和 thread capabilities 路由位于 `backend/app/api/routers/`。
 - 不是聊天 streaming 协议入口。
 
 3. `src/components/ChatLayout.tsx`
 
 - 是当前聊天体验主入口。
-- 负责 `useStream`、历史会话、run cancel、tool timeline、RFEM 审批和 capability toggles。
+- 负责 `useStream`、历史会话、run cancel、tool timeline、工具审批和 capability toggles。
 
 4. `src/features/admin`
 
 - 是当前本机管理工作台，不再是空壳。
-- 管理 Dlubal 知识来源/索引任务、RFEM MCP 连接、工具策略和审计列表。
+- 管理 Dlubal 知识来源/索引任务和 thread capability。
 
 5. `src-tauri`
 

@@ -15,7 +15,7 @@ class AgentState(TypedDict, total=False):
     knowledge_results: list[dict]
     knowledge_status: str | None
     knowledge_error: str | None
-    rfem_mcp_enabled: bool
+    mcp_enabled_servers: list[str]
     last_knowledge_results: list[dict]
     pending_tool_approval: dict
     agent_todos: list[dict]

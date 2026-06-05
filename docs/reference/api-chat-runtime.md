@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-01
+Last Updated: 2026-06-05
 Review Due: 2026-06-15
 Scope: backend
 
@@ -64,7 +64,6 @@ Scope: backend
   "messages": [{ "type": "human", "content": "..." }],
   "web_search_enabled": false,
   "dlubal_knowledge_enabled": false,
-  "rfem_mcp_enabled": false,
   "agent_todos": [],
   "background_tasks": [],
   "team_members": [],
@@ -99,19 +98,19 @@ Scope: backend
 
 `team_members`、`team_messages` 和 `team_protocols` 通常由后端 Agent Teams runtime 更新，前端提交新消息时不需要手动构造。`team_spawn_teammate` 注册队友并启动协议 idle mailbox loop，`team_send_message` 写入队友 inbox，`team_check_inbox` 或 graph 入口节点消费 Lead inbox。队友消息会进入模型系统提示词中的 `team_notifications` section，不会作为用户消息显示。`team_request_shutdown`、`team_request_plan`、`team_review_plan` 和 `team_review_permission` 维护 request-response 协议状态，协议快照进入 `team_protocols`，并作为独立系统提示词 section 注入。
 
-## 4. RFEM HITL Interrupt
+## 4. Tool HITL Interrupt
 
-RFEM 高风险工具会触发 LangGraph `interrupt()`，前端通过 `stream.respond(...)` 恢复：
+高风险工具会触发 LangGraph `interrupt()`，前端通过 `stream.respond(...)` 恢复。通用 MCP tools 会依据 MCP annotations 和 Tool Registry descriptor 决定是否需要审批：
 
 interrupt value 形态：
 
 ```json
 {
-  "kind": "rfem_tool_approval",
-  "tool_name": "rfem_create_member_load",
+  "kind": "mcp_tool_approval",
+  "tool_name": "mcp__design__create_member_load",
   "risk_level": "high",
   "args": {},
-  "message": "RFEM 高风险工具调用需要用户确认。",
+  "message": "DESIGN 高风险工具调用需要用户确认。",
   "allowed_decisions": ["approve", "edit", "reject"]
 }
 ```
@@ -137,7 +136,7 @@ interrupt value 形态：
 }
 ```
 
-后端通过 `ToolNode.awrap_tool_call` 上的 pre-tool hook 处理 RFEM 审批；`edit` 会更新本次 tool call args 后再执行原始工具，并把最终参数写入 `tool_audit_logs`。
+后端通过 `ToolNode.awrap_tool_call` 上的 pre-tool hook 处理审批；`edit` 会更新本次 tool call args 后再执行原始工具，并把最终参数写入 `tool_audit_logs`。
 
 ## 5. Auxiliary API
 
@@ -164,18 +163,7 @@ interrupt value 形态：
 - `GET /api/admin/knowledge/index-jobs`
   - 返回最近 50 个索引任务。
 
-### 5.3 MCP Admin
-
-- `GET /api/admin/mcp/rfem`
-  - 返回 RFEM MCP 默认诊断配置。
-- `POST /api/admin/mcp/rfem/test`
-  - 对 `RFEM_MCP_URL` 做轻量 HTTP 探测。
-- `GET /api/admin/mcp/tools`
-  - 返回当前默认工具策略示例。
-- `GET /api/admin/mcp/audit`
-  - 返回 `tool_audit_logs` 最近 100 条，包含 `thread_id`、`run_id`、server、tool、decision 与最终参数 JSON。
-
-### 5.4 Thread Capabilities
+### 5.3 Thread Capabilities
 
 - `GET /api/threads/{thread_id}/capabilities`
 - `PUT /api/threads/{thread_id}/capabilities`
@@ -185,8 +173,7 @@ body：
 ```json
 {
   "web_search_enabled": true,
-  "dlubal_knowledge_enabled": false,
-  "rfem_mcp_enabled": false
+  "dlubal_knowledge_enabled": false
 }
 ```
 
@@ -194,7 +181,6 @@ body：
 
 - `web_search_enabled`：允许 web search 工具，但仍需本轮消息有 web/search/latest/source intent。
 - `dlubal_knowledge_enabled`：允许 Dlubal RAG 分支，但仍需 Dlubal/RFEM/RSTAB intent。
-- `rfem_mcp_enabled`：允许 RFEM MCP 工具，并对高风险工具触发审批。
 
 ## 6. 已废弃接口
 
@@ -217,4 +203,4 @@ body：
 - `UnicodeDecodeError: 'gbk' codec can't decode ...`：Windows 启动 Agent Server 时缺少 `PYTHONUTF8=1`。
 - pip 依赖冲突：不要安装 `langgraph-cli[inmem]`。
 - Dlubal 开关显示“索引不可用”：`/api/admin/knowledge/status` 不是 `ready`，需要先添加来源并重建索引。
-- RFEM 工具不可用：检查 `backend/mcp.json`、`RFEM_MCP_URL` 和外部 RFEM MCP 服务。
+- MCP 工具不可用：检查 `backend/mcp.json` 中 server 配置、外部 MCP 服务是否运行，以及当前 thread 是否已通过 `mcp_connect` 连接对应 server。

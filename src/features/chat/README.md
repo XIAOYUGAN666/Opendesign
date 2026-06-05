@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-03
+Last Updated: 2026-06-05
 Scope: frontend
 
 This module owns the Web chat workbench for the LangGraph Agent Server. The legacy entry at `src/components/ChatLayout.tsx` is now a thin re-export; implementation lives here.
@@ -14,7 +14,7 @@ This module owns the Web chat workbench for the LangGraph Agent Server. The lega
 - `components/ThreadSidebar.tsx`: left session controls, thread metadata, history refresh, and switching.
 - `components/ConversationPane.tsx`: empty state, message list, per-message tool timeline, and inline run events.
 - `components/Composer.tsx`: input box, send button, and capability toggles.
-- `components/RunEventsPanel.tsx`: run status, cancel button, Current Plan, background tasks, team members/protocols, and RFEM approval card.
+- `components/RunEventsPanel.tsx`: run status, cancel button, Current Plan, background tasks, team members/protocols, and tool approval card.
 - `components/ToolTimeline.tsx`: stream tool calls, AI tool_calls fallback display, Dlubal summary, and raw data details.
 - `components/TaskBoard.tsx`: right-side persistent task board for `agent_tasks`.
 

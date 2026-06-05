@@ -4,7 +4,7 @@ export type AgentState = {
   messages: unknown[];
   web_search_enabled?: boolean;
   dlubal_knowledge_enabled?: boolean;
-  rfem_mcp_enabled?: boolean;
+  mcp_enabled_servers?: string[];
   last_knowledge_results?: unknown[];
   pending_tool_approval?: unknown;
   agent_todos?: unknown[];

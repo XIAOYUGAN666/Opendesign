@@ -153,7 +153,7 @@ def test_permission_gate_bubbles_high_risk_tool_without_executing(
     result = gate.run_or_request(
         thread_id="thread-a",
         teammate="alice",
-        tool_name="rfem_create_member",
+        tool_name="mcp__design__create_member",
         args={"member_id": 7},
         risk_level="high",
         execute=lambda: calls.append("executed") or "created",
@@ -188,7 +188,7 @@ def test_permission_gate_runs_read_only_tool_immediately(tmp_path: Path) -> None
     result = gate.run_or_request(
         thread_id="thread-a",
         teammate="alice",
-        tool_name="rfem_get_member",
+        tool_name="mcp__docs__get_member",
         args={"member_id": 7},
         risk_level="read",
         execute=lambda: "member data",

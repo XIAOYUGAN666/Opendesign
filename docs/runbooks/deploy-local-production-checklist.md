@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-01
+Last Updated: 2026-06-05
 Review Due: 2026-06-15
 Scope: cross-cutting
 
@@ -12,7 +12,7 @@ Scope: cross-cutting
 
 ## 2. 影响范围
 
-覆盖前端、Agent Server、auxiliary API、配置、模型、Tool Registry、Dlubal RAG、RFEM MCP 与桌面壳层。
+覆盖前端、Agent Server、auxiliary API、配置、模型、Tool Registry、Dlubal RAG、通用 MCP/HITL 与桌面壳层。
 
 ## 3. 快速诊断
 
@@ -68,7 +68,6 @@ npm run dev
 
 - 设置 `localStorage.app_role = "admin"` 后访问 `/admin`。
 - `/admin/knowledge` 能加载知识状态。
-- `/admin/mcp` 能加载 RFEM 配置与工具策略。
 - 未设置 admin role 时访问 `/admin*` 显示无权访问。
 
 ## 5. 功能验收清单
@@ -80,8 +79,8 @@ npm run dev
 - [ ] `web_search_enabled=true` 且有搜索/最新/来源 intent 时可暴露 web search。
 - [ ] Dlubal 知识库状态不是 `ready` 时，前端不允许启用 Dlubal 开关。
 - [ ] Dlubal ready 时，RFEM/RSTAB/Dlubal 问题进入 RAG 分支并输出引用。
-- [ ] RFEM read 工具不触发审批。
-- [ ] RFEM high 工具触发 interrupt，前端可 approve/reject。
+- [ ] read-only 工具不触发审批。
+- [ ] high-risk MCP 工具触发 interrupt，前端可 approve/reject。
 - [ ] `/api/threads/{thread_id}/capabilities` 能保存并恢复能力开关。
 
 ## 6. 发布前 DoD 清单
@@ -107,7 +106,7 @@ npm run dev
 1. v2 streaming：同时回滚前端 `@langchain/react` 接入和后端 `langgraph-api`。
 2. Tool Registry：同时回滚 `tool_registry.py`、`capabilities.py` 和前端 capability 输入。
 3. Dlubal RAG：保留普通 agent/tool loop 可用，并关闭 Dlubal capability。
-4. RFEM HITL：禁止高风险 RFEM 工具直接暴露，必要时临时关闭 `rfem_mcp_enabled`。
+4. Tool HITL：禁止高风险工具绕过审批，必要时临时移除对应 MCP server 配置或避免在 thread 中连接该 server。
 
 ## 8. 事后复盘
 

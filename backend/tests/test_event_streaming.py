@@ -18,7 +18,7 @@ def test_explicit_graph_exposes_event_streaming_typed_projections():
                 {
                     "messages": [HumanMessage(content="你好")],
                     "dlubal_knowledge_enabled": True,
-                    "rfem_mcp_enabled": False,
+                    "mcp_enabled_servers": [],
                 },
                 {"configurable": {"thread_id": "event-streaming-test"}},
                 version="v3",

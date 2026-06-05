@@ -17,14 +17,14 @@ describe("Chat layout", () => {
     mockAdminFetch();
   });
 
-  it("shows thread-scoped Dlubal and RFEM capability controls in chat", async () => {
+  it("shows thread-scoped web and Dlubal capability controls in chat", async () => {
     render(<ChatLayout />);
 
     const composerTools = await screen.findByTestId("thread-capability-controls");
     expect(screen.getByRole("textbox", { name: "消息输入" })).toBeInTheDocument();
     expect(within(composerTools).getByRole("button", { name: "联网搜索" })).toBeInTheDocument();
     expect(within(composerTools).getByRole("button", { name: "Dlubal 知识库" })).toBeInTheDocument();
-    expect(within(composerTools).getByRole("button", { name: "连接 RFEM" })).toBeInTheDocument();
+    expect(within(composerTools).queryByRole("button", { name: "连接 RFEM" })).toBeNull();
     expect(screen.queryByText("会话能力")).not.toBeInTheDocument();
   });
 
@@ -96,7 +96,6 @@ describe("Chat layout", () => {
           messages: [{ type: "human", content: "查一下 LangChain Tavily 最新文档" }],
           web_search_enabled: true,
           dlubal_knowledge_enabled: false,
-          rfem_mcp_enabled: false,
         }),
         expect.any(Object),
       );
@@ -109,7 +108,6 @@ describe("Chat layout", () => {
       JSON.stringify({
         web_search_enabled: true,
         dlubal_knowledge_enabled: false,
-        rfem_mcp_enabled: false,
       }),
     );
     render(<ChatLayout />);
@@ -138,7 +136,6 @@ describe("Chat layout", () => {
     const fetchMock = mockAdminFetch(readyKnowledgeStatus, {
       web_search_enabled: false,
       dlubal_knowledge_enabled: true,
-      rfem_mcp_enabled: false,
     });
 
     render(<ChatLayout />);
@@ -166,7 +163,6 @@ describe("Chat layout", () => {
           messages: [{ type: "human", content: "用已保存的 Dlubal 能力回答" }],
           web_search_enabled: false,
           dlubal_knowledge_enabled: true,
-          rfem_mcp_enabled: false,
         }),
         expect.any(Object),
       );
@@ -216,7 +212,6 @@ describe("Chat layout", () => {
         thread_id: "thread-a",
         web_search_enabled: false,
         dlubal_knowledge_enabled: false,
-        rfem_mcp_enabled: false,
       }));
       await capabilitiesRequest.promise;
     });
@@ -234,7 +229,6 @@ describe("Chat layout", () => {
           messages: [{ type: "human", content: "联网搜索不要被旧快照关掉" }],
           web_search_enabled: true,
           dlubal_knowledge_enabled: false,
-          rfem_mcp_enabled: false,
         }),
         expect.any(Object),
       );
@@ -297,7 +291,6 @@ describe("Chat layout", () => {
         thread_id: "thread-a",
         web_search_enabled: false,
         dlubal_knowledge_enabled: true,
-        rfem_mcp_enabled: false,
       }));
       await capabilitiesRequest.promise;
     });
@@ -346,7 +339,6 @@ describe("Chat layout", () => {
           body: JSON.stringify({
             web_search_enabled: false,
             dlubal_knowledge_enabled: true,
-            rfem_mcp_enabled: false,
           }),
         }),
       );
@@ -404,7 +396,6 @@ describe("Chat layout", () => {
           body: JSON.stringify({
             web_search_enabled: true,
             dlubal_knowledge_enabled: true,
-            rfem_mcp_enabled: false,
           }),
         }),
       );
@@ -420,7 +411,6 @@ describe("Chat layout", () => {
         expect.objectContaining({
           web_search_enabled: true,
           dlubal_knowledge_enabled: true,
-          rfem_mcp_enabled: false,
         }),
         expect.any(Object),
       );
@@ -452,7 +442,6 @@ describe("Chat layout", () => {
       JSON.stringify({
         web_search_enabled: false,
         dlubal_knowledge_enabled: true,
-        rfem_mcp_enabled: false,
       }),
     );
     mockAdminFetch({

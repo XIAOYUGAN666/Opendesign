@@ -15,7 +15,6 @@ const NAV_ITEMS: NavItem[] = [
   { path: "/", label: "助手会话" },
   { path: "/admin", label: "管理员", adminOnly: true },
   { path: "/admin/knowledge", label: "知识库", adminOnly: true },
-  { path: "/admin/mcp", label: "MCP", adminOnly: true },
 ];
 
 export default function AppNav({ role, currentPath }: AppNavProps) {

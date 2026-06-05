@@ -115,6 +115,10 @@ class ToolHookRegistry:
         descriptor = self._descriptors_by_name.get(
             str(request.tool_call.get("name", "") or "")
         )
+        if descriptor is None and request.tool is not None:
+            from app.agent.tools.registry import describe_tool
+
+            descriptor = describe_tool(request.tool)
         current_request = request
         context = ToolHookContext.from_request(
             current_request,

@@ -2,16 +2,15 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-01
+Last Updated: 2026-06-05
 Scope: frontend
 
-This module implements the local admin workbench for Dlubal knowledge indexing, RFEM MCP diagnostics, tool policy visibility, audit listing, and thread capability persistence.
+This module implements the local admin workbench for Dlubal knowledge indexing and thread capability persistence.
 
 ## Scope
 
 - `AdminPage` renders the local admin landing page.
 - `KnowledgeAdminPage` manages Dlubal knowledge sources, source import, index jobs, and index status.
-- `McpAdminPage` renders RFEM MCP config diagnostics, connection test, tool policies, and audit logs.
 - `api.ts` owns typed calls to the auxiliary FastAPI app mounted by `langgraph.json` `http.app`.
 
 ## API Base URL
@@ -42,8 +41,4 @@ The module consumes:
 - `/api/admin/knowledge/status`
 - `/api/admin/knowledge/index/rebuild`
 - `/api/admin/knowledge/index-jobs`
-- `/api/admin/mcp/rfem`
-- `/api/admin/mcp/rfem/test`
-- `/api/admin/mcp/tools`
-- `/api/admin/mcp/audit`
 - `/api/threads/{thread_id}/capabilities`

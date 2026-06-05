@@ -12,7 +12,7 @@ from app.agent.tools.hooks import ToolHookContext, ToolHookRegistry, ToolHookRes
 
 def _request(
     *,
-    name: str = "rfem_create_member",
+    name: str = "mcp__design__create_member",
     args: dict | None = None,
     config: dict | None = None,
     state: dict | None = None,
@@ -20,7 +20,7 @@ def _request(
     tool = StructuredTool.from_function(
         func=lambda member_id: f"created {member_id}",
         name=name,
-        description="Create RFEM member data",
+        description="Create member data",
     )
     return ToolCallRequest(
         tool_call={
@@ -29,7 +29,7 @@ def _request(
             "id": "tool-call-1",
         },
         tool=tool,
-        state=state or {"rfem_mcp_enabled": True},
+        state=state or {"mcp_enabled_servers": ["design"]},
         runtime=SimpleNamespace(config=config or {}, context={}, store=None),
     )
 
@@ -54,7 +54,7 @@ def test_pre_tool_hook_can_block_tool_execution():
 
     assert isinstance(result, ToolMessage)
     assert result.content == "blocked by hook"
-    assert result.name == "rfem_create_member"
+    assert result.name == "mcp__design__create_member"
     assert result.tool_call_id == "tool-call-1"
     assert calls == []
 
@@ -100,7 +100,7 @@ def test_post_tool_hook_receives_successful_tool_result():
     result = asyncio.run(registry.awrap_tool_call(_request(), execute))
 
     assert result.content == "created 7"
-    assert seen == [("rfem_create_member", "created 7")]
+    assert seen == [("mcp__design__create_member", "created 7")]
 
 
 def test_cwd_hook_forces_cwd_aware_tools_into_execution_worktree(tmp_path):

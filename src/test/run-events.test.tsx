@@ -154,22 +154,22 @@ describe("Run events panel", () => {
     expect(alert).not.toHaveTextContent("[object Object]");
   });
 
-  it("submits edited RFEM approval args from the interrupt card", async () => {
+  it("submits edited MCP approval args from the interrupt card", async () => {
     streamMocks.stream.interrupt = {
-      id: "interrupt-rfem-1",
+      id: "interrupt-mcp-1",
       namespace: ["tools"],
       value: {
-        kind: "rfem_tool_approval",
-        tool_name: "rfem_create_member_load",
+        kind: "mcp_tool_approval",
+        tool_name: "mcp__design__create_member_load",
         risk_level: "high",
         args: { member_id: 7, force: 9 },
-        message: "RFEM 高风险工具调用需要用户确认。",
+        message: "DESIGN 高风险工具调用需要用户确认。",
       },
     };
 
     render(<ChatLayout />);
 
-    const approvalCard = await screen.findByTestId("rfem-approval-card");
+    const approvalCard = await screen.findByTestId("tool-approval-card");
     fireEvent.change(within(approvalCard).getByLabelText("编辑参数"), {
       target: { value: JSON.stringify({ member_id: 8, force: 12.5 }, null, 2) },
     });
@@ -178,7 +178,7 @@ describe("Run events panel", () => {
     await waitFor(() => {
       expect(respondMock).toHaveBeenCalledWith(
         { type: "edit", args: { member_id: 8, force: 12.5 } },
-        { interruptId: "interrupt-rfem-1", namespace: ["tools"] },
+        { interruptId: "interrupt-mcp-1", namespace: ["tools"] },
       );
     });
   });

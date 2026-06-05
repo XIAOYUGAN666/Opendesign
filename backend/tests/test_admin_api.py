@@ -23,7 +23,6 @@ def SETTINGS_WITH_ADMIN_DB(db_path: Path) -> SimpleNamespace:
         dlubal_knowledge_root=db_path.parent / "knowledge",
         dlubal_vectorstore_path=db_path.parent / "vectorstore",
         embedding_model="text-embedding-3-small",
-        rfem_mcp_url="http://127.0.0.1:8000/mcp",
     )
 
 
@@ -422,7 +421,7 @@ def test_dlubal_indexer_invalidates_prior_ready_status_when_rebuild_write_fails(
     assert stored_source["last_indexed_at"] == "2026-05-28T08:30:00+00:00"
 
 
-def test_admin_api_exposes_knowledge_and_rfem_management(monkeypatch, tmp_path: Path):
+def test_admin_api_exposes_knowledge_management_without_mcp_admin(monkeypatch, tmp_path: Path):
     root = tmp_path / "knowledge"
     root.mkdir()
     (root / "RFEM6用户手册.pdf").write_bytes(b"%PDF-1.4 test")
@@ -437,10 +436,6 @@ def test_admin_api_exposes_knowledge_and_rfem_management(monkeypatch, tmp_path: 
     sources_response = client.get("/api/admin/knowledge/sources")
     assert sources_response.status_code == 200
     assert sources_response.json()["items"][0]["type"] == "pdf"
-
-    rfem_response = client.get("/api/admin/mcp/rfem")
-    assert rfem_response.status_code == 200
-    assert rfem_response.json()["url"] == "http://127.0.0.1:8000/mcp"
 
 
 def test_admin_api_imports_user_provided_knowledge_sources(tmp_path: Path):
@@ -482,7 +477,6 @@ def test_thread_capabilities_are_persisted(monkeypatch, tmp_path: Path):
         json={
             "web_search_enabled": True,
             "dlubal_knowledge_enabled": True,
-            "rfem_mcp_enabled": False,
         },
     )
     get_response = client.get(path)
@@ -492,15 +486,15 @@ def test_thread_capabilities_are_persisted(monkeypatch, tmp_path: Path):
     body = get_response.json()
     assert body["web_search_enabled"] is True
     assert body["dlubal_knowledge_enabled"] is True
-    assert body["rfem_mcp_enabled"] is False
+    assert "rfem_mcp_enabled" not in body
 
 
 def test_tool_audit_logs_include_thread_and_run_dimensions(tmp_path: Path):
     store = KnowledgeAdminStore(tmp_path / "admin.db")
 
     store.record_tool_audit_log(
-        server="rfem",
-        tool_name="rfem_create_member_load",
+        server="design",
+        tool_name="mcp__design__create_member_load",
         decision="edit",
         args={"member_id": 8, "force": 12.5},
         thread_id="thread-a",
@@ -510,25 +504,18 @@ def test_tool_audit_logs_include_thread_and_run_dimensions(tmp_path: Path):
     audit_log = store.list_tool_audit_logs()[0]
     assert audit_log["thread_id"] == "thread-a"
     assert audit_log["run_id"] == "run-123"
-    assert audit_log["server"] == "rfem"
+    assert audit_log["server"] == "design"
     assert audit_log["decision"] == "edit"
     assert json.loads(audit_log["args_json"]) == {"force": 12.5, "member_id": 8}
 
 
-def test_admin_api_exposes_rfem_connection_test_and_audit_logs(monkeypatch):
-    monkeypatch.setenv("RFEM_MCP_URL", "http://127.0.0.1:1/mcp")
+def test_admin_api_no_longer_exposes_mcp_admin_routes(monkeypatch):
     client = TestClient(app)
 
-    test_response = client.post("/api/admin/mcp/rfem/test")
-    assert test_response.status_code == 200
-    test_body = test_response.json()
-    assert test_body["url"] == "http://127.0.0.1:1/mcp"
-    assert test_body["ok"] is False
-    assert "error" in test_body
-
-    audit_response = client.get("/api/admin/mcp/audit")
-    assert audit_response.status_code == 200
-    assert audit_response.json()["items"] == []
+    assert client.get("/api/admin/mcp/rfem").status_code == 404
+    assert client.post("/api/admin/mcp/rfem/test").status_code == 404
+    assert client.get("/api/admin/mcp/tools").status_code == 404
+    assert client.get("/api/admin/mcp/audit").status_code == 404
 
 
 def test_langgraph_config_mounts_admin_routes_with_agent_server():
@@ -543,7 +530,6 @@ def test_langgraph_config_mounts_admin_routes_with_agent_server():
     [
         ("/api/admin/knowledge/sources", "list_sources"),
         ("/api/admin/knowledge/index-jobs", "list_index_jobs"),
-        ("/api/admin/mcp/audit", "list_tool_audit_logs"),
     ],
 )
 def test_admin_store_reads_are_offloaded_from_event_loop(monkeypatch, path: str, method_name: str):

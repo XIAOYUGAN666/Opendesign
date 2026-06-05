@@ -94,7 +94,7 @@ def test_tools_section_reflects_actual_enabled_tools() -> None:
     assert "当前可用工具" in content
     assert "todo_write" in content
     assert "load_skill" in content
-    assert "rfem_create_member" not in content
+    assert "mcp__design__create_member" not in content
 
 
 def test_workflow_prompt_distinguishes_current_plan_subtask_and_persistent_tasks() -> None:

@@ -3,7 +3,7 @@ from __future__ import annotations
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routers import health, knowledge_admin, mcp_admin, thread_capabilities
+from app.api.routers import health, knowledge_admin, thread_capabilities
 
 app = FastAPI(title="OpenDesign Auxiliary API", version="0.1.0")
 
@@ -17,5 +17,4 @@ app.add_middleware(
 
 app.include_router(health.router)
 app.include_router(knowledge_admin.router)
-app.include_router(mcp_admin.router)
 app.include_router(thread_capabilities.router)

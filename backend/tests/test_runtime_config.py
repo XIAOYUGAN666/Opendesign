@@ -92,8 +92,7 @@ def test_load_settings_ignores_legacy_mcp_env_sources(monkeypatch, tmp_path):
 
     settings = load_settings()
 
-    assert set(settings.mcp_servers) == {"rfem"}
-    assert settings.mcp_servers["rfem"]["enabled"] is False
+    assert settings.mcp_servers == {}
 
 
 def test_load_settings_reads_backend_mcp_json(monkeypatch, tmp_path):
@@ -125,14 +124,14 @@ def test_load_settings_reads_backend_mcp_json(monkeypatch, tmp_path):
     assert settings.mcp_servers["local_docs"]["transport"] == "stdio"
 
 
-def test_load_settings_registers_disabled_rfem_default(monkeypatch, tmp_path):
+def test_load_settings_does_not_register_rfem_default(monkeypatch, tmp_path):
     _set_mcp_config_path(monkeypatch, tmp_path / "missing-mcp.json")
     monkeypatch.setenv("RFEM_MCP_URL", "http://127.0.0.1:8000/mcp")
 
     settings = load_settings()
 
-    assert settings.mcp_servers["rfem"]["url"] == "http://127.0.0.1:8000/mcp"
-    assert settings.mcp_servers["rfem"]["enabled"] is False
+    assert settings.mcp_servers == {}
+    assert not hasattr(settings, "rfem_mcp_url")
 
 
 def test_load_settings_normalizes_model_policy(monkeypatch, tmp_path):

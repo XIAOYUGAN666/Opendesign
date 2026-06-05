@@ -239,15 +239,15 @@ export function RunEventsPanel({
           ) : null}
 
           {activeInterrupt ? (
-            <section className="approval-card" data-testid="rfem-approval-card">
+            <section className="approval-card" data-testid="tool-approval-card">
               <div className="approval-card-icon">
                 <ShieldAlert size={16} />
               </div>
               <div className="approval-card-body">
-                <h3>RFEM 高风险确认</h3>
+                <h3>工具调用确认</h3>
                 <p>{activeInterrupt.value?.message ?? "工具调用需要确认后继续。"}</p>
                 <div className="approval-card-meta">
-                  {activeInterrupt.value?.tool_name ?? "rfem_tool"} ·{" "}
+                  {activeInterrupt.value?.tool_name ?? "tool"} ·{" "}
                   {activeInterrupt.value?.risk_level ?? "high"}
                 </div>
                 <details>

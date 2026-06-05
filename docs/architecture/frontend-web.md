@@ -6,7 +6,7 @@ Last Updated: 2026-06-05
 Review Due: 2026-06-15
 Scope: frontend
 
-当前 Web 前端包含两个主要表面：聊天工作台和本机管理工作台。聊天工作台通过 `@langchain/react` v1 `useStream` 直连 LangGraph Agent Server；管理工作台通过 auxiliary FastAPI routes 管理 Dlubal 知识库、RFEM MCP 和 thread capability。
+当前 Web 前端包含两个主要表面：聊天工作台和本机管理工作台。聊天工作台通过 `@langchain/react` v1 `useStream` 直连 LangGraph Agent Server；管理工作台通过 auxiliary FastAPI routes 管理 Dlubal 知识库和 thread capability。
 
 ## 1. 页面入口
 
@@ -17,7 +17,6 @@ Scope: frontend
 | `/` | `ChatLayout` | 主聊天工作台，实际实现位于 `src/features/chat` |
 | `/admin` | `AdminPage` | 本机管理入口 |
 | `/admin/knowledge` | `KnowledgeAdminPage` | Dlubal 知识来源与索引任务 |
-| `/admin/mcp` | `McpAdminPage` | RFEM MCP、工具策略和审计 |
 
 访问 `/admin*` 需要 `localStorage.app_role = "admin"`，否则显示无权访问提示。
 
@@ -32,8 +31,8 @@ Scope: frontend
 - 左侧：新聊天、Assistant ID、Thread ID、历史会话列表。
 - 中间：消息列表、Markdown/GFM/数学公式渲染、输入框。
 - 右侧：Persistent Task System 任务看板，可折叠展示 `agent_tasks` 快照。
-- 运行事件：run status、运行取消、tool timeline、Current Plan 和 RFEM 高风险审批卡片以内联消息形式出现在对话流中。
-- 输入区工具条：联网搜索、Dlubal 知识库、连接 RFEM。
+- 运行事件：run status、运行取消、tool timeline、Current Plan 和工具审批卡片以内联消息形式出现在对话流中。
+- 输入区工具条：联网搜索、Dlubal 知识库。
 
 当前模块分工：
 
@@ -42,7 +41,7 @@ Scope: frontend
 - `components/ThreadSidebar.tsx`：左侧 thread 信息、历史会话刷新和切换。
 - `components/ConversationPane.tsx`：空状态、消息列表、每条消息内的 tool timeline、inline run events。
 - `components/Composer.tsx`：输入框、发送按钮和 capability toggles。
-- `components/RunEventsPanel.tsx`：run status、取消、Current Plan、RFEM approval。
+- `components/RunEventsPanel.tsx`：run status、取消、Current Plan、工具审批。
 - `components/ToolTimeline.tsx`：`stream.toolCalls`、AI `tool_calls` fallback、Dlubal summary、raw data。
 - `components/TaskBoard.tsx`：右侧 Persistent Task Board。
 
@@ -59,7 +58,7 @@ Scope: frontend
 - `messages`
 - `web_search_enabled`
 - `dlubal_knowledge_enabled`
-- `rfem_mcp_enabled`
+- `mcp_enabled_servers`
 - `last_knowledge_results`
 - `pending_tool_approval`
 - `agent_todos`
@@ -118,7 +117,6 @@ stream.submit(
 export type ThreadCapabilities = {
   web_search_enabled: boolean;
   dlubal_knowledge_enabled: boolean;
-  rfem_mcp_enabled: boolean;
 };
 ```
 
@@ -158,7 +156,7 @@ Persistent Task Board 来自 `stream.values.agent_tasks`：
 - 状态由后端后台任务 runtime 提供，前端只读展示 `running`、`completed`、`failed`。
 - 完成通知不会作为用户消息显示；模型通过后端 prompt section 读取 `background_notifications`。
 
-RFEM 高风险工具审批来自 `stream.interrupt` / `stream.interrupts`：
+高风险工具审批来自 `stream.interrupt` / `stream.interrupts`：
 
 - 显示 tool name、risk level、参数。
 - 支持批准、拒绝和 JSON 参数编辑。
@@ -177,7 +175,6 @@ API client：
 
 - `AdminPage`：管理入口和系统状态摘要。
 - `KnowledgeAdminPage`：知识来源扫描、用户提供来源导入、索引任务、索引状态。
-- `McpAdminPage`：RFEM MCP 配置、连接测试、工具风险策略、审计列表。
 
 ## 7. Web 协议
 
@@ -189,7 +186,6 @@ API client：
 管理辅助协议：
 
 - `/api/admin/knowledge/*`
-- `/api/admin/mcp/*`
 - `/api/threads/{thread_id}/capabilities`
 
 旧协议不再作为主链路：
@@ -226,5 +222,5 @@ API client：
 - `thread-sidebar.test.tsx`：历史会话展示和切换。
 - `tool-timeline.test.tsx`：assembled tool calls、AI tool_calls fallback、Dlubal/web summary、raw data。
 - `task-board.test.tsx`：`agent_tasks` 展示、折叠/展开、blocked、搜索和筛选。
-- `run-events.test.tsx`：运行状态、Current Plan、后台任务状态、RFEM approval。
-- `admin-ui.test.tsx`：管理页面和知识库/MCP 操作。
+- `run-events.test.tsx`：运行状态、Current Plan、后台任务状态、工具 approval。
+- `admin-ui.test.tsx`：管理页面和知识库操作。

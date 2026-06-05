@@ -13,10 +13,20 @@ def _tool(name: str, description: str = "tool"):
     )
 
 
-def test_capability_filter_hides_dlubal_and_rfem_tools_by_default():
+def _mcp_tool(name: str, server: str = "docs"):
+    tool = _tool(name, "Read MCP data")
+    tool.metadata = {
+        "mcp_server": server,
+        "mcp_tool_name": name.rsplit("__", 1)[-1],
+        "readOnlyHint": True,
+    }
+    return tool
+
+
+def test_capability_filter_hides_dlubal_and_mcp_tools_by_default():
     tools = [
         _tool("search_dlubal_knowledge", "Search the Dlubal knowledge base"),
-        _tool("rfem_get_member", "Read RFEM member data"),
+        _mcp_tool("mcp__docs__get_member"),
         _tool("tavily_search", "Search the web"),
     ]
 
@@ -31,19 +41,19 @@ def test_capability_filter_hides_dlubal_and_rfem_tools_by_default():
 
 def test_capability_filter_exposes_thread_enabled_tools():
     dlubal_tool = _tool("search_dlubal_knowledge", "Search the Dlubal knowledge base")
-    rfem_tool = _tool("rfem_get_member", "Read RFEM member data")
+    mcp_tool = _mcp_tool("mcp__docs__get_member")
 
     selected = select_tools_for_state(
         state={
             "messages": [],
             "dlubal_knowledge_enabled": True,
-            "rfem_mcp_enabled": True,
+            "mcp_enabled_servers": ["docs"],
         },
-        tools=[dlubal_tool, rfem_tool],
+        tools=[dlubal_tool, mcp_tool],
         web_tools=[],
     )
 
-    assert selected == [dlubal_tool, rfem_tool]
+    assert selected == [dlubal_tool, mcp_tool]
 
 
 def test_capability_filter_requires_web_search_switch_for_web_tools():

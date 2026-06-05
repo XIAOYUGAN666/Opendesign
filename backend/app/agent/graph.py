@@ -39,6 +39,7 @@ from app.agent.runtime.teammate_runner import (
 from app.agent.runtime.worktrees import WorktreeManager
 from app.agent.state import AgentState
 from app.agent.tools.hooks import ToolHookRegistry
+from app.agent.tools.mcp import McpToolProvider
 from app.agent.tools.policy import PermissionPolicy
 from app.agent.tools.registry import ToolRegistry, build_runtime_tool_registry
 from app.agent.tools.tasks import TaskExecutor, configure_task_tool_hooks
@@ -75,6 +76,38 @@ def _build_tool_node(
     return ToolNode(tools, awrap_tool_call=tool_hooks.awrap_tool_call)
 
 
+def _dedupe_tools_by_name(tools: Sequence[BaseTool]) -> list[BaseTool]:
+    by_name: dict[str, BaseTool] = {}
+    for tool in tools:
+        name = str(getattr(tool, "name", "") or "")
+        if name and name not in by_name:
+            by_name[name] = tool
+    return list(by_name.values())
+
+
+def _build_dynamic_tool_node(
+    tools: Sequence[BaseTool],
+    mcp_tool_provider: McpToolProvider,
+    *,
+    tool_hooks: ToolHookRegistry | None = None,
+):
+    base_tools = list(tools)
+
+    async def dynamic_tools(state: AgentState, runtime: Any) -> Any:
+        candidate_tools = list(base_tools)
+        try:
+            candidate_tools.extend(await mcp_tool_provider.tools_for_state(dict(state)))
+        except Exception:
+            candidate_tools = list(base_tools)
+        tool_node = _build_tool_node(
+            _dedupe_tools_by_name(candidate_tools),
+            tool_hooks=tool_hooks,
+        )
+        return await tool_node.ainvoke(state, getattr(runtime, "config", None))
+
+    return dynamic_tools
+
+
 def _build_graph(
     tools: Sequence[BaseTool] | None = None,
     checkpointer: Any | None = None,
@@ -84,13 +117,19 @@ def _build_graph(
     background_task_manager: BackgroundTaskManager | None = None,
     task_store: AgentTaskStore | None = None,
     team_manager: AgentTeamManager | None = None,
+    mcp_tool_provider: McpToolProvider | None = None,
 ):
     settings = settings or SETTINGS
+    mcp_tool_provider = mcp_tool_provider or McpToolProvider(settings)
     all_tools = list(tools or [])
     knowledge_registry = build_default_knowledge_source_registry(tools=all_tools)
     knowledge_tool_ids = knowledge_registry.tool_ids
     normal_tools = [tool for tool in all_tools if id(tool) not in knowledge_tool_ids]
-    call_model = build_call_model_node(normal_tools, settings)
+    call_model = build_call_model_node(
+        normal_tools,
+        settings,
+        mcp_tool_provider=mcp_tool_provider,
+    )
 
     builder = StateGraph(AgentState)
     builder.add_node("agent", call_model)
@@ -149,8 +188,15 @@ def _build_graph(
             current = "task_snapshot_after_tools"
         builder.add_edge(current, "agent")
 
-    if normal_tools:
-        builder.add_node("tools", _build_tool_node(normal_tools, tool_hooks=tool_hooks))
+    if normal_tools or mcp_tool_provider is not None:
+        builder.add_node(
+            "tools",
+            _build_dynamic_tool_node(
+                normal_tools,
+                mcp_tool_provider,
+                tool_hooks=tool_hooks,
+            ),
+        )
         builder.add_conditional_edges("agent", route_after_model, {"tools": "tools", END: END})
         wire_after_tools()
     else:

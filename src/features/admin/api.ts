@@ -51,40 +51,6 @@ export type KnowledgeStatus = {
 export type ThreadCapabilities = {
   web_search_enabled: boolean;
   dlubal_knowledge_enabled: boolean;
-  rfem_mcp_enabled: boolean;
-};
-
-export type RfemMcpConfig = {
-  name: string;
-  transport: string;
-  url: string;
-  enabled: boolean;
-  timeout_seconds: number;
-  retries: number;
-};
-
-export type RfemConnectionResult = {
-  ok: boolean;
-  url: string;
-  status_code?: number;
-  error?: string;
-};
-
-export type ToolPolicy = {
-  server: string;
-  tool_name: string;
-  risk_level: string;
-  requires_confirmation: boolean;
-  enabled: boolean;
-};
-
-export type ToolAuditLog = {
-  id: number;
-  created_at: string;
-  server: string;
-  tool_name: string;
-  decision: string;
-  args_json: string;
 };
 
 const ADMIN_API_URL =
@@ -150,7 +116,6 @@ export async function saveThreadCapabilities(
   return {
     web_search_enabled: data.web_search_enabled,
     dlubal_knowledge_enabled: data.dlubal_knowledge_enabled,
-    rfem_mcp_enabled: data.rfem_mcp_enabled,
   };
 }
 
@@ -162,24 +127,5 @@ export async function fetchThreadCapabilities(threadId: string): Promise<ThreadC
   return {
     web_search_enabled: data.web_search_enabled,
     dlubal_knowledge_enabled: data.dlubal_knowledge_enabled,
-    rfem_mcp_enabled: data.rfem_mcp_enabled,
   };
-}
-
-export async function fetchRfemMcpConfig(): Promise<RfemMcpConfig> {
-  return requestJson<RfemMcpConfig>("/api/admin/mcp/rfem");
-}
-
-export async function testRfemMcpConnection(): Promise<RfemConnectionResult> {
-  return requestJson<RfemConnectionResult>("/api/admin/mcp/rfem/test", { method: "POST" });
-}
-
-export async function fetchToolPolicies(): Promise<ToolPolicy[]> {
-  const data = await requestJson<{ items: ToolPolicy[] }>("/api/admin/mcp/tools");
-  return data.items;
-}
-
-export async function fetchToolAuditLogs(): Promise<ToolAuditLog[]> {
-  const data = await requestJson<{ items: ToolAuditLog[] }>("/api/admin/mcp/audit");
-  return data.items;
 }

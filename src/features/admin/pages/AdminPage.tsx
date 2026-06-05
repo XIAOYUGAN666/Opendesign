@@ -1,4 +1,4 @@
-import { Activity, BookOpen, Cable, Database, Server, Settings, ShieldCheck } from "lucide-react";
+import { Activity, BookOpen, Database, Server, Settings, ShieldCheck } from "lucide-react";
 
 const ADMIN_ENTRY_ITEMS = [
   {
@@ -6,12 +6,6 @@ const ADMIN_ENTRY_ITEMS = [
     title: "知识库",
     description: "管理用户提供的 PDF、URL、链接清单和索引任务。",
     icon: BookOpen,
-  },
-  {
-    href: "/admin/mcp",
-    title: "MCP",
-    description: "管理 RFEM MCP 连接、工具风险策略和审计记录。",
-    icon: Cable,
   },
 ];
 
@@ -21,7 +15,7 @@ export default function AdminPage() {
       <header className="admin-dashboard-header">
         <div>
           <h2>管理员</h2>
-          <p>本机 OpenDesign Agent 的知识库、MCP 连接、工具审计与运行治理。</p>
+          <p>本机 OpenDesign Agent 的知识库、工具审批与运行治理。</p>
         </div>
         <div className="admin-header-actions">
           <span>本机管理员</span>
@@ -46,13 +40,6 @@ export default function AdminPage() {
             <div>
               <span>Knowledge Index</span>
               <strong>RAG managed</strong>
-            </div>
-          </article>
-          <article>
-            <Cable size={16} />
-            <div>
-              <span>RFEM MCP</span>
-              <strong>policy gated</strong>
             </div>
           </article>
           <article>

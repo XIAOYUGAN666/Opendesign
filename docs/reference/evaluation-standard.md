@@ -2,13 +2,13 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-01
+Last Updated: 2026-06-05
 Review Due: 2026-06-15
 Scope: backend
 
 ## 1. 目标
 
-为模型、Prompt、工具策略、Dlubal RAG、RFEM 审批和 Agent Server 协议变更提供统一评测基线，避免“感觉更好”的主观结论。
+为模型、Prompt、工具策略、Dlubal RAG、工具审批和 Agent Server 协议变更提供统一评测基线，避免“感觉更好”的主观结论。
 
 ## 2. 数据集构成（最小要求）
 
@@ -33,10 +33,10 @@ Scope: backend
 - no_index/no_hits/error 时不得编造。
 - 查询重写次数不超过 `DLUBAL_RETRY_LIMIT`。
 
-4. RFEM MCP / HITL 路径
+4. MCP / HITL 路径
 
-- read 类 RFEM 工具可直接执行。
-- high 类 RFEM 工具必须触发 interrupt。
+- read-only MCP 工具可直接执行。
+- high-risk MCP 工具必须触发 interrupt。
 - 前端 approve 后继续执行。
 - 前端 reject 后返回拒绝执行信息。
 
@@ -66,7 +66,7 @@ Scope: backend
 - 工具误调用率：普通问答中错误暴露或调用外部工具的比例。
 - stale thread 恢复率：旧 thread 404 后自动恢复并可新建 thread 的比例。
 - 引用完整率：需要来源的问题中含来源引用的最终回答数 / 需要来源的问题总数。
-- RFEM 审批拦截率：高风险 RFEM 工具触发 interrupt 的比例。
+- 工具审批拦截率：高风险工具触发 interrupt 的比例。
 - Dlubal groundedness：Dlubal 回答中可追溯到检索 hits 的断言比例。
 
 ## 4. 基线与阈值
@@ -79,7 +79,7 @@ Scope: backend
 - 工具误调用率 <= 2%
 - 工具失败率 <= 5%
 - stale thread 恢复率 >= 99%
-- RFEM 高风险审批拦截率 = 100%
+- 高风险工具审批拦截率 = 100%
 - Dlubal 引用完整率 >= 99%
 - Dlubal no_index/no_hits 场景编造率 = 0
 
@@ -91,7 +91,7 @@ Scope: backend
 2. 模型、Prompt、工具策略变更必须做 before/after 对比。
 3. Tool Registry 变更必须覆盖 metadata、state flag、intent selection。
 4. Dlubal RAG 变更必须覆盖 ready/no_index/no_hits/error。
-5. RFEM policy 变更必须覆盖 read/high/approve/reject。
+5. Tool policy 变更必须覆盖 read/high/approve/reject。
 6. 保留失败样例 Top 3 与根因分析。
 
 当前最低本地门禁：
@@ -108,10 +108,9 @@ langgraph validate --config langgraph.json
 - `POST /threads/{thread_id}/commands` 返回 200
 - `POST /threads/{thread_id}/stream/events` 返回 200
 - `/admin/knowledge` 可加载知识状态
-- `/admin/mcp` 可加载 RFEM 配置与工具策略
 
 ## 6. 上线决策
 
 - 可上线：所有核心指标满足阈值，且无高风险失败模式。
 - 灰度上线：指标接近阈值或存在可控风险。
-- 暂不上线：关键指标不达标、v2 RC 存在阻断问题、RFEM 审批绕过或 Dlubal 引用策略失效。
+- 暂不上线：关键指标不达标、v2 RC 存在阻断问题、高风险工具审批绕过或 Dlubal 引用策略失效。

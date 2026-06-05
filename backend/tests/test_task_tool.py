@@ -28,7 +28,7 @@ class TaskToolState(TypedDict, total=False):
     messages: Annotated[list, add_messages]
     web_search_enabled: bool
     dlubal_knowledge_enabled: bool
-    rfem_mcp_enabled: bool
+    mcp_enabled_servers: list[str]
 
 
 def _tool(name: str, description: str = "tool", response: str = "ok"):
@@ -44,15 +44,29 @@ def _tool(name: str, description: str = "tool", response: str = "ok"):
     )
 
 
+def _mcp_tool(name: str, *, server: str = "docs", read_only: bool = True):
+    tool, calls = _tool(name, "Read MCP data" if read_only else "Create MCP data")
+    tool.metadata = {
+        "mcp_server": server,
+        "mcp_tool_name": name.rsplit("__", 1)[-1],
+        "readOnlyHint": read_only,
+        "destructiveHint": not read_only,
+    }
+    return tool, calls
+
+
 def test_allowed_subtask_descriptors_excludes_recursive_planning_and_high_risk_tools():
     web_tool, _ = _tool("tavily_search", "Search the web for current information")
     dlubal_tool, _ = _tool("search_dlubal_knowledge", "Search Dlubal knowledge")
-    rfem_read_tool, _ = _tool("rfem_get_member", "Read RFEM member data")
-    rfem_write_tool, _ = _tool("rfem_create_member", "Create RFEM member data")
+    mcp_read_tool, _ = _mcp_tool("mcp__docs__get_member", read_only=True)
+    mcp_write_tool, _ = _mcp_tool(
+        "mcp__docs__create_member",
+        read_only=False,
+    )
     registry = build_tool_registry(
         web_tools=[web_tool],
         dlubal_tools=[dlubal_tool],
-        mcp_tools=[rfem_read_tool, rfem_write_tool],
+        mcp_tools=[mcp_read_tool, mcp_write_tool],
     )
 
     allowed = allowed_subtask_descriptors(
@@ -60,17 +74,21 @@ def test_allowed_subtask_descriptors_excludes_recursive_planning_and_high_risk_t
         state={
             "web_search_enabled": True,
             "dlubal_knowledge_enabled": True,
-            "rfem_mcp_enabled": True,
+            "mcp_enabled_servers": ["docs"],
         },
         intent_tools=[web_tool],
     )
     allowed_names = [descriptor.name for descriptor in allowed]
 
-    assert allowed_names == ["rfem_get_member", "tavily_search", "search_dlubal_knowledge"]
+    assert allowed_names == [
+        "mcp__docs__get_member",
+        "tavily_search",
+        "search_dlubal_knowledge",
+    ]
     assert TASK_TOOL_NAME not in allowed_names
     assert TODO_WRITE_TOOL_NAME not in allowed_names
     assert LOAD_SKILL_TOOL_NAME not in allowed_names
-    assert "rfem_create_member" not in allowed_names
+    assert "mcp__docs__create_member" not in allowed_names
 
 
 def test_allowed_subtask_descriptors_excludes_team_tools(tmp_path):
@@ -91,12 +109,12 @@ def test_allowed_subtask_descriptors_excludes_team_tools(tmp_path):
 
 def test_allowed_subtask_descriptors_respects_capability_flags_and_web_intent():
     web_tool, _ = _tool("tavily_search", "Search the web for current information")
-    rfem_read_tool, _ = _tool("rfem_get_member", "Read RFEM member data")
-    registry = build_tool_registry(web_tools=[web_tool], mcp_tools=[rfem_read_tool])
+    mcp_read_tool, _ = _mcp_tool("mcp__docs__get_member")
+    registry = build_tool_registry(web_tools=[web_tool], mcp_tools=[mcp_read_tool])
 
     allowed = allowed_subtask_descriptors(
         registry.descriptors,
-        state={"web_search_enabled": True, "rfem_mcp_enabled": False},
+        state={"web_search_enabled": True, "mcp_enabled_servers": []},
         intent_tools=[],
     )
 

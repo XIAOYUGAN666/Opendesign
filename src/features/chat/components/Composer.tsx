@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
-import { BookOpen, Cable, Globe2, Loader2, SendHorizontal } from "lucide-react";
+import { BookOpen, Globe2, Loader2, SendHorizontal } from "lucide-react";
 
 import type { ThreadCapabilities } from "../../admin/api";
 import "./composer.css";
@@ -91,18 +91,6 @@ export function Composer({
           <BookOpen size={15} />
           <span>Dlubal 知识库</span>
           <strong>{dlubalStatus}</strong>
-        </button>
-        <button
-          type="button"
-          className={`composer-tool-toggle ${capabilities.rfem_mcp_enabled ? "is-enabled" : ""}`}
-          onClick={() => void onToggleCapability("rfem_mcp_enabled")}
-          aria-label="连接 RFEM"
-          aria-pressed={capabilities.rfem_mcp_enabled}
-          title="连接 RFEM"
-        >
-          <Cable size={15} />
-          <span>连接 RFEM</span>
-          <strong>{capabilities.rfem_mcp_enabled ? "已连接" : "未启用"}</strong>
         </button>
       </div>
       {knowledgeStatusMessage ? (

@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-01
+Last Updated: 2026-06-05
 Review Due: 2026-06-15
 Scope: cross-cutting
 
@@ -37,8 +37,7 @@ Scope: cross-cutting
 React/Vite Web UI
   ├─ /                  ChatLayout + useStream(SSE)
   ├─ /admin             本机管理入口
-  ├─ /admin/knowledge   Dlubal 知识来源与索引任务
-  └─ /admin/mcp         RFEM MCP 连接、工具策略、审计
+  └─ /admin/knowledge   Dlubal 知识来源与索引任务
         │
         ▼
 LangGraph Agent Server 127.0.0.1:2024
@@ -51,7 +50,7 @@ Explicit StateGraph
   ├─ 普通 agent/tool loop
   ├─ Dlubal 专用 agentic RAG 分支
   ├─ Tool Registry + state/intent selector
-  ├─ RFEM MCP 高风险工具 interrupt 审批
+  ├─ 通用 MCP 动态工具发现 + 高风险工具 interrupt 审批
   ├─ SQLite checkpoint / Store 长期记忆
   └─ Chroma Dlubal 知识索引
 ```

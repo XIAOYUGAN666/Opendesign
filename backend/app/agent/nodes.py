@@ -39,8 +39,6 @@ from app.agent.runtime.task_system import AgentTaskStore
 from app.agent.runtime.team import AgentTeamManager
 from app.agent.state import AgentState
 from app.agent.tools.capabilities import select_tools_for_state
-from app.agent.tools.mcp import load_mcp_tools
-from app.agent.tools.policy import is_rfem_tool
 from app.agent.tools.skills import skill_catalog_from_tools
 from app.agent.tools.todos import TODO_WRITE_TOOL_NAME
 from app.runtime.config import AppSettings
@@ -173,10 +171,26 @@ def build_system_messages(
 def build_call_model_node(
     tools: Sequence[BaseTool],
     settings: AppSettings,
+    mcp_tool_provider: Any | None = None,
 ):
     all_tools = list(tools)
     skill_catalog = skill_catalog_from_tools(tuple(all_tools))
     context_policy = context_policy_from_settings(settings)
+
+    async def candidate_tools_for_state(state: AgentState) -> list[BaseTool]:
+        candidate_tools = list(all_tools)
+        if mcp_tool_provider is not None:
+            try:
+                candidate_tools.extend(await mcp_tool_provider.tools_for_state(dict(state)))
+            except Exception:
+                candidate_tools = list(all_tools)
+
+        by_name: dict[str, BaseTool] = {}
+        for tool in candidate_tools:
+            name = str(getattr(tool, "name", "") or "")
+            if name and name not in by_name:
+                by_name[name] = tool
+        return list(by_name.values())
 
     async def call_model(
         state: AgentState,
@@ -188,16 +202,7 @@ def build_call_model_node(
             context_policy,
         )
         todo_rounds_since_update = next_todo_round_count(state)
-        candidate_tools = list(all_tools)
-        if bool(state.get("rfem_mcp_enabled", False)) and not any(
-            is_rfem_tool(tool) for tool in candidate_tools
-        ):
-            try:
-                candidate_tools.extend(
-                    await load_mcp_tools(settings, force_enabled_names={"rfem"})
-                )
-            except Exception:  # noqa: BLE001 - keep chat usable when RFEM is offline.
-                candidate_tools = list(all_tools)
+        candidate_tools = await candidate_tools_for_state(state)
 
         web_tools = select_relevant_tools_for_messages(
             messages=state_messages,
