@@ -45,7 +45,6 @@ describe("chat agent state helpers", () => {
         id: "task_ready",
         subject: "Ready task",
         status: "pending",
-        worktree: "feature-ready",
         blocked_by: ["task_done"],
       },
       {
@@ -59,7 +58,6 @@ describe("chat agent state helpers", () => {
 
     expect(tasks).toHaveLength(3);
     expect(agentTaskVisualStatus(tasks[1])).toBe("pending");
-    expect(tasks[1].worktree).toBe("feature-ready");
     expect(agentTaskVisualStatus(tasks[2])).toBe("blocked");
     expect(agentTaskStatusLabel(tasks[2])).toBe("阻塞");
     expect(tasks[2].blockedBy).toEqual(["task_missing"]);

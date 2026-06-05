@@ -33,7 +33,6 @@ type MockStreamValues = {
     description?: string;
     status: string;
     owner?: string | null;
-    worktree?: string | null;
     blocked_by?: string[];
     created_at?: string;
     updated_at?: string;

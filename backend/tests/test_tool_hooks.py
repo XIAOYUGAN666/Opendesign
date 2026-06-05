@@ -103,12 +103,12 @@ def test_post_tool_hook_receives_successful_tool_result():
     assert seen == [("mcp__design__create_member", "created 7")]
 
 
-def test_cwd_hook_forces_cwd_aware_tools_into_execution_worktree(tmp_path):
-    from app.agent.runtime.execution_context import WorktreeCwdHook
+def test_cwd_hook_forces_cwd_aware_tools_into_execution_cwd(tmp_path):
+    from app.agent.runtime.execution_context import ExecutionCwdHook
 
     registry = ToolHookRegistry()
     calls: list[dict] = []
-    worktree_cwd = tmp_path / "worktrees" / "feature-a"
+    execution_cwd = tmp_path / "execution"
     wrong_cwd = tmp_path / "main"
 
     async def execute(request: ToolCallRequest) -> ToolMessage:
@@ -119,18 +119,18 @@ def test_cwd_hook_forces_cwd_aware_tools_into_execution_worktree(tmp_path):
             tool_call_id=request.tool_call["id"],
         )
 
-    registry.register_pre_tool_use(WorktreeCwdHook().pre_tool_use)
+    registry.register_pre_tool_use(ExecutionCwdHook().pre_tool_use)
 
     result = asyncio.run(
         registry.awrap_tool_call(
             _request(
                 name="local_shell",
                 args={"command": "pytest", "cwd": str(wrong_cwd)},
-                state={"execution_cwd": str(worktree_cwd)},
+                state={"execution_cwd": str(execution_cwd)},
             ),
             execute,
         )
     )
 
-    assert result.content == f"ran in {worktree_cwd}"
-    assert calls == [{"command": "pytest", "cwd": str(worktree_cwd)}]
+    assert result.content == f"ran in {execution_cwd}"
+    assert calls == [{"command": "pytest", "cwd": str(execution_cwd)}]

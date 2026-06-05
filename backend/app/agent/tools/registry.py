@@ -7,7 +7,6 @@ from typing import Any, Literal
 from langchain_core.tools import BaseTool
 
 from app.agent.runtime.task_system import AgentTaskStore
-from app.agent.runtime.worktrees import WorktreeManager
 from app.agent.tools.compact import COMPACT_TOOL_NAME, build_compact_tool
 from app.agent.tools.mcp import (
     MCP_CONNECT_TOOL_NAME,
@@ -35,12 +34,6 @@ from app.agent.tools.team import (
 )
 from app.agent.tools.todos import TODO_WRITE_TOOL_NAME, build_todo_write_tool
 from app.agent.tools.web_search import build_web_search_tools
-from app.agent.tools.worktrees import (
-    WORKTREE_TOOL_NAMES,
-    build_worktree_tools,
-    default_repo_root_path,
-    default_worktree_root_path,
-)
 from app.knowledge.tools import build_dlubal_knowledge_tool
 from app.runtime.config import AppSettings
 
@@ -195,10 +188,6 @@ def is_team_tool(tool: Any) -> bool:
     return str(getattr(tool, "name", "") or "") in TEAM_TOOL_NAMES
 
 
-def is_worktree_tool(tool: Any) -> bool:
-    return str(getattr(tool, "name", "") or "") in WORKTREE_TOOL_NAMES
-
-
 def is_web_search_tool(tool: Any) -> bool:
     name = str(getattr(tool, "name", "") or "").lower()
     description = str(getattr(tool, "description", "") or "").lower()
@@ -335,20 +324,6 @@ def describe_tool(
             group=group or "team",
             risk_level=risk_level or "read",
             read_only=read_only_team_tool if read_only is None else read_only,
-            requires_flag=requires_flag,
-            requires_confirmation=False if requires_confirmation is None else requires_confirmation,
-            enabled_by_default=True if enabled_by_default is None else enabled_by_default,
-            description=description,
-        )
-
-    if is_worktree_tool(tool):
-        return ToolDescriptor(
-            tool=tool,
-            name=name,
-            source=source or "builtin",
-            group=group or "worktree",
-            risk_level=risk_level or "high",
-            read_only=False if read_only is None else read_only,
             requires_flag=requires_flag,
             requires_confirmation=False if requires_confirmation is None else requires_confirmation,
             enabled_by_default=True if enabled_by_default is None else enabled_by_default,
@@ -496,17 +471,6 @@ def build_tool_registry(
         build_task_system_tools(task_store),
         source="builtin",
         group="task_system",
-    )
-    registry.register_many(
-        build_worktree_tools(
-            WorktreeManager(
-                repo_root=default_repo_root_path(settings),
-                worktree_root=default_worktree_root_path(settings),
-                task_store=task_store,
-            )
-        ),
-        source="builtin",
-        group="worktree",
     )
     if team_manager is not None:
         registry.register_many(

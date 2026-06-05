@@ -23,7 +23,6 @@ describe("Persistent task board", () => {
           description: "Right-side collapsible panel",
           status: "in_progress",
           owner: "codex",
-          worktree: "feature-a",
           blocked_by: [],
           updated_at: "2026-06-03T03:00:00Z",
         },
@@ -40,7 +39,6 @@ describe("Persistent task board", () => {
           subject: "Document task board behavior",
           status: "failed",
           owner: "docs",
-          worktree: "docs-failure",
           blocked_by: [],
           updated_at: "2026-06-03T03:20:00Z",
         },
@@ -53,7 +51,6 @@ describe("Persistent task board", () => {
     expect(within(board).getByText("任务看板")).toBeInTheDocument();
     expect(within(board).getByText("Design task board shell")).toBeInTheDocument();
     expect(within(board).getByText("codex")).toBeInTheDocument();
-    expect(within(board).getByText("feature-a")).toBeInTheDocument();
     expect(within(board).getByText("Run UI regression")).toBeInTheDocument();
     expect(within(board).getAllByText("阻塞").length).toBeGreaterThan(0);
     expect(within(board).getByText("task_design")).toBeInTheDocument();
@@ -133,7 +130,6 @@ describe("Persistent task board", () => {
           subject: "Document task board behavior",
           status: "pending",
           owner: "docs",
-          worktree: "docs-worktree",
           blocked_by: [],
         },
       ],
@@ -148,7 +144,7 @@ describe("Persistent task board", () => {
 
     fireEvent.click(within(board).getByRole("button", { name: "全部" }));
     fireEvent.change(within(board).getByPlaceholderText("搜索任务"), {
-      target: { value: "docs-worktree" },
+      target: { value: "docs" },
     });
     expect(within(board).getByText("Document task board behavior")).toBeInTheDocument();
     expect(within(board).queryByText("Run UI regression")).not.toBeInTheDocument();

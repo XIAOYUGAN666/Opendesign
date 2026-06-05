@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import sqlite3
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -487,6 +488,32 @@ def test_thread_capabilities_are_persisted(monkeypatch, tmp_path: Path):
     assert body["web_search_enabled"] is True
     assert body["dlubal_knowledge_enabled"] is True
     assert "rfem_mcp_enabled" not in body
+
+
+def test_thread_capabilities_schema_uses_current_fields_only(tmp_path: Path):
+    db_path = tmp_path / "admin.db"
+    store = KnowledgeAdminStore(db_path)
+
+    saved = store.save_thread_capabilities(
+        "thread-current-schema",
+        web_search_enabled=True,
+        dlubal_knowledge_enabled=True,
+    )
+
+    with sqlite3.connect(db_path) as conn:
+        columns = {
+            row[1]
+            for row in conn.execute("PRAGMA table_info(thread_capabilities)").fetchall()
+        }
+    assert saved["web_search_enabled"] is True
+    assert saved["dlubal_knowledge_enabled"] is True
+    assert "rfem_mcp_enabled" not in columns
+    assert columns == {
+        "thread_id",
+        "web_search_enabled",
+        "dlubal_knowledge_enabled",
+        "updated_at",
+    }
 
 
 def test_tool_audit_logs_include_thread_and_run_dimensions(tmp_path: Path):

@@ -703,14 +703,12 @@ class AgentTeamManager:
         store: AgentTeamStore,
         *,
         task_store: AgentTaskStore | None = None,
-        worktree_manager: Any | None = None,
         teammate_runner: Any | None = None,
         enable_idle_loops: bool = False,
         idle_poll_interval_seconds: float = 1.0,
     ) -> None:
         self.store = store
         self.task_store = task_store
-        self.worktree_manager = worktree_manager
         self.teammate_runner = teammate_runner
         self._idle_loop = (
             TeamIdleLoopService(
@@ -1100,9 +1098,6 @@ class TeamIdleLoopService:
             result = task_store.claim_task(task.id, owner=teammate)
             if not result.ok or result.task is None:
                 continue
-            cwd = None
-            if self.manager.worktree_manager is not None:
-                cwd = self.manager.worktree_manager.resolve_task_cwd(result.task)
             self.manager.store.mark_member(
                 thread_id=thread_id,
                 name=teammate,
@@ -1113,13 +1108,7 @@ class TeamIdleLoopService:
                 "owner": teammate,
                 "protocol": "autonomous_task_claim",
             }
-            if result.task.worktree:
-                metadata["worktree"] = result.task.worktree
-            if cwd is not None:
-                metadata["cwd"] = str(cwd)
             content = f"Auto-claimed task {result.task.id}: {result.task.subject}"
-            if result.task.worktree:
-                content = f"{content} (worktree={result.task.worktree})"
             self.manager.send_message(
                 thread_id=thread_id,
                 from_agent=teammate,

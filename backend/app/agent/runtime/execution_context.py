@@ -8,7 +8,7 @@ from app.agent.tools.hooks import ToolHookContext, ToolHookResult
 _CWD_ARG_NAMES = ("cwd", "working_directory")
 
 
-class WorktreeCwdHook:
+class ExecutionCwdHook:
     def pre_tool_use(self, context: ToolHookContext) -> ToolHookResult | None:
         cwd = self._execution_cwd(context.state)
         if cwd is None:

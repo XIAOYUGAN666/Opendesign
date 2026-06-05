@@ -9,7 +9,6 @@ from typing import Any, Literal, Protocol
 
 from app.agent.runtime.task_system import AgentTask, AgentTaskStore
 from app.agent.runtime.team import AgentTeamStore
-from app.agent.runtime.worktrees import WorktreeManager
 from app.agent.tools.tasks import TaskExecutor
 
 TeammateTaskStatus = Literal["completed", "failed"]
@@ -20,8 +19,7 @@ class TeammateExecutionContext:
     thread_id: str
     teammate: str
     task: AgentTask
-    cwd: Path
-    worktree: str
+    cwd: Path | None
     state: dict[str, Any]
 
 
@@ -53,8 +51,9 @@ class TaskExecutorTeammateExecutor:
         task = context.task
         parts = [
             f"Task {task.id}: {task.subject}",
-            f"Worktree cwd: {context.cwd}",
         ]
+        if context.cwd is not None:
+            parts.append(f"Execution cwd: {context.cwd}")
         if task.description:
             parts.append(task.description)
         return "\n\n".join(parts)
@@ -66,16 +65,16 @@ class TeammateTaskRunner:
         *,
         task_store: AgentTaskStore,
         team_store: AgentTeamStore,
-        worktree_manager: WorktreeManager,
+        execution_cwd: str | Path | None = None,
         executor: TeammateExecutor,
     ) -> None:
         self.task_store = task_store
         self.team_store = team_store
-        self.worktree_manager = worktree_manager
+        self.execution_cwd = Path(execution_cwd) if execution_cwd is not None else None
         self.executor = executor
 
     def can_run_task(self, task: AgentTask) -> bool:
-        return self.worktree_manager.resolve_task_cwd(task) is not None
+        return True
 
     def run_claimed_task(
         self,
@@ -84,16 +83,12 @@ class TeammateTaskRunner:
         teammate: str,
         task: AgentTask,
     ) -> TeammateTaskRunResult:
-        cwd = self.worktree_manager.resolve_task_cwd(task)
-        if cwd is None or task.worktree is None:
-            raise RuntimeError(f"Task {task.id} has no bound worktree cwd")
-
+        cwd = self.execution_cwd
         context = TeammateExecutionContext(
             thread_id=thread_id,
             teammate=teammate,
             task=task,
             cwd=cwd,
-            worktree=task.worktree,
             state=self._state_for_context(
                 thread_id=thread_id,
                 teammate=teammate,
@@ -148,16 +143,17 @@ class TeammateTaskRunner:
         thread_id: str,
         teammate: str,
         task: AgentTask,
-        cwd: Path,
+        cwd: Path | None,
     ) -> dict[str, Any]:
-        return {
-            "execution_cwd": str(cwd),
-            "execution_worktree": task.worktree,
+        state = {
             "team_agent_name": teammate,
             "team_thread_id": thread_id,
             "team_current_task_id": task.id,
             "agent_tasks": [task.to_dict() for task in self.task_store.list_tasks()],
         }
+        if cwd is not None:
+            state["execution_cwd"] = str(cwd)
+        return state
 
     def _normalize_result(self, result: TeammateTaskRunResult | str) -> TeammateTaskRunResult:
         if isinstance(result, TeammateTaskRunResult):
@@ -169,15 +165,16 @@ class TeammateTaskRunner:
         *,
         task: AgentTask,
         teammate: str,
-        cwd: Path,
+        cwd: Path | None,
     ) -> dict[str, str]:
-        return {
+        metadata = {
             "task_id": task.id,
             "owner": teammate,
-            "worktree": task.worktree or "",
-            "cwd": str(cwd),
             "protocol": "teammate_runner",
         }
+        if cwd is not None:
+            metadata["cwd"] = str(cwd)
+        return metadata
 
     def _mark_failed(
         self,
@@ -185,7 +182,7 @@ class TeammateTaskRunner:
         thread_id: str,
         teammate: str,
         task: AgentTask,
-        cwd: Path,
+        cwd: Path | None,
         error: str,
     ) -> None:
         self.task_store.fail_task(task.id, error=error)

@@ -15,7 +15,6 @@ from app.agent.tools.skills import LOAD_SKILL_TOOL_NAME
 from app.agent.tools.task_system import TASK_SYSTEM_TOOL_NAMES
 from app.agent.tools.team import TEAM_TOOL_NAMES
 from app.agent.tools.todos import TODO_WRITE_TOOL_NAME
-from app.agent.tools.worktrees import WORKTREE_TOOL_NAMES
 from app.runtime.config import AppSettings
 
 TASK_TOOL_NAME = "task"
@@ -59,7 +58,6 @@ def allowed_subtask_descriptors(
             MCP_LIST_SERVERS_TOOL_NAME,
             *TEAM_TOOL_NAMES,
             *TASK_SYSTEM_TOOL_NAMES,
-            *WORKTREE_TOOL_NAMES,
         }:
             continue
         if not bool(_descriptor_attr(descriptor, "read_only", False)):

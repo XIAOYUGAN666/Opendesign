@@ -23,6 +23,7 @@ def test_task_store_creates_lists_and_gets_persisted_tasks(tmp_path: Path) -> No
     assert task.status == "pending"
     assert task.owner is None
     assert task.blocked_by == ["task-missing"]
+    assert "worktree" not in task.to_dict()
 
     restored_store = AgentTaskStore(db_path)
     restored = restored_store.get_task(task.id)
@@ -30,23 +31,6 @@ def test_task_store_creates_lists_and_gets_persisted_tasks(tmp_path: Path) -> No
 
     assert restored == task
     assert listed == [task]
-
-
-def test_task_store_binds_worktree_without_claiming_task(tmp_path: Path) -> None:
-    store = AgentTaskStore(tmp_path / "tasks.sqlite")
-    task = store.create_task(subject="implement worktree runner")
-
-    result = store.bind_worktree(task.id, worktree="feature-a")
-
-    assert result.ok is True
-    assert result.status == "bound"
-    assert result.task is not None
-    assert result.task.worktree == "feature-a"
-    assert result.task.status == "pending"
-    assert result.task.owner is None
-    restored = AgentTaskStore(tmp_path / "tasks.sqlite").get_task(task.id)
-    assert restored.worktree == "feature-a"
-    assert restored.status == "pending"
 
 
 def test_task_store_blocks_claim_until_dependencies_complete_and_reports_unblocked(

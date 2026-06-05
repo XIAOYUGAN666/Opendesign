@@ -187,11 +187,6 @@ function TaskBoardCard({ task }: { task: AgentTask }) {
         <span>
           负责人 <strong>{task.owner ?? "未分配"}</strong>
         </span>
-        {task.worktree ? (
-          <span>
-            工作区 <strong>{task.worktree}</strong>
-          </span>
-        ) : null}
         <span>{formatShortDate(task.updatedAt ?? task.createdAt)}</span>
       </div>
       {task.blockedBy.length > 0 ? (

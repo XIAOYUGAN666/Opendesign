@@ -13,7 +13,6 @@ export type AgentTask = {
   description: string;
   status: AgentTaskStatus;
   owner: string | null;
-  worktree: string | null;
   blockedBy: string[];
   createdAt: string | undefined;
   updatedAt: string | undefined;
@@ -136,7 +135,6 @@ export function normalizeAgentTasks(value: unknown): AgentTask[] {
         description?: unknown;
         status?: unknown;
         owner?: unknown;
-        worktree?: unknown;
         blocked_by?: unknown;
         blockedBy?: unknown;
         created_at?: unknown;
@@ -170,7 +168,6 @@ export function normalizeAgentTasks(value: unknown): AgentTask[] {
         description: stringValue(raw.description) ?? "",
         status: status as AgentTaskStatus,
         owner,
-        worktree: stringValue(raw.worktree) ?? null,
         blockedBy,
         createdAt: stringValue(raw.created_at) ?? stringValue(raw.createdAt),
         updatedAt: stringValue(raw.updated_at) ?? stringValue(raw.updatedAt),
@@ -234,7 +231,6 @@ export function agentTaskMatchesSearch(task: AgentTask, query: string): boolean 
     task.subject,
     task.description,
     task.owner ?? "",
-    task.worktree ?? "",
     ...task.blockedBy,
   ]
     .join(" ")

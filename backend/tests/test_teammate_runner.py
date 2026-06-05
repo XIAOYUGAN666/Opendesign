@@ -9,7 +9,6 @@ from app.agent.runtime.teammate_runner import (
     TeammateTaskRunner,
     TeammateTaskRunResult,
 )
-from app.agent.runtime.worktrees import WorktreeManager
 
 
 class RecordingExecutor:
@@ -31,24 +30,18 @@ def _manager_with_runner(
     tmp_path: Path,
     *,
     executor: RecordingExecutor,
-) -> tuple[AgentTaskStore, AgentTeamManager, WorktreeManager]:
+) -> tuple[AgentTaskStore, AgentTeamManager]:
     task_store = AgentTaskStore(tmp_path / "tasks.sqlite")
-    worktree_root = tmp_path / "worktrees"
-    worktree_manager = WorktreeManager(
-        repo_root=tmp_path / "repo",
-        worktree_root=worktree_root,
-        task_store=task_store,
-    )
+    team_store = AgentTeamStore(tmp_path / "team.sqlite")
     runner = TeammateTaskRunner(
         task_store=task_store,
-        team_store=AgentTeamStore(tmp_path / "team.sqlite"),
-        worktree_manager=worktree_manager,
+        team_store=team_store,
+        execution_cwd=tmp_path,
         executor=executor,
     )
     manager = AgentTeamManager(
         runner.team_store,
         task_store=task_store,
-        worktree_manager=worktree_manager,
         teammate_runner=runner,
     )
     manager.spawn_teammate(
@@ -57,19 +50,16 @@ def _manager_with_runner(
         role="backend",
         prompt="Implement the task.",
     )
-    return task_store, manager, worktree_manager
+    return task_store, manager
 
 
-def test_idle_loop_runs_claimed_task_in_bound_worktree(tmp_path: Path) -> None:
+def test_idle_loop_runs_claimed_task_without_worktree_binding(tmp_path: Path) -> None:
     executor = RecordingExecutor()
-    task_store, manager, _worktree_manager = _manager_with_runner(
+    task_store, manager = _manager_with_runner(
         tmp_path,
         executor=executor,
     )
-    task = task_store.create_task(subject="implement isolated runner")
-    bound_cwd = tmp_path / "worktrees" / "feature-a"
-    bound_cwd.mkdir(parents=True)
-    task_store.bind_worktree(task.id, worktree="feature-a")
+    task = task_store.create_task(subject="run teammate task")
     idle_loop = TeamIdleLoopService(manager)
 
     step = idle_loop.process_once(thread_id="thread-a", teammate="alice")
@@ -83,41 +73,22 @@ def test_idle_loop_runs_claimed_task_in_bound_worktree(tmp_path: Path) -> None:
     assert context.thread_id == "thread-a"
     assert context.teammate == "alice"
     assert context.task.id == task.id
-    assert context.cwd == bound_cwd.resolve()
-    assert context.state["execution_cwd"] == str(bound_cwd.resolve())
+    assert context.cwd == tmp_path
+    assert context.state["execution_cwd"] == str(tmp_path)
+    assert "execution_worktree" not in context.state
     assert context.state["team_current_task_id"] == task.id
     notifications = manager.collect_notifications(thread_id="thread-a")
     assert "task_claimed" in notifications[0]
     assert "task_completed" in notifications[1]
 
 
-def test_runner_mode_skips_unbound_task_until_worktree_is_available(tmp_path: Path) -> None:
-    executor = RecordingExecutor()
-    task_store, manager, _worktree_manager = _manager_with_runner(
-        tmp_path,
-        executor=executor,
-    )
-    task = task_store.create_task(subject="wait for worktree")
-    idle_loop = TeamIdleLoopService(manager)
-
-    idle_loop.process_once(thread_id="thread-a", teammate="alice")
-
-    stored = task_store.get_task(task.id)
-    assert stored.status == "pending"
-    assert stored.owner is None
-    assert executor.contexts == []
-
-
 def test_runner_failure_marks_task_and_teammate_failed(tmp_path: Path) -> None:
     executor = RecordingExecutor(fail=True)
-    task_store, manager, _worktree_manager = _manager_with_runner(
+    task_store, manager = _manager_with_runner(
         tmp_path,
         executor=executor,
     )
     task = task_store.create_task(subject="fail safely")
-    bound_cwd = tmp_path / "worktrees" / "feature-a"
-    bound_cwd.mkdir(parents=True)
-    task_store.bind_worktree(task.id, worktree="feature-a")
     idle_loop = TeamIdleLoopService(manager)
 
     step = idle_loop.process_once(thread_id="thread-a", teammate="alice")

@@ -71,7 +71,6 @@ class KnowledgeAdminStore:
               thread_id TEXT PRIMARY KEY,
               web_search_enabled INTEGER NOT NULL DEFAULT 0,
               dlubal_knowledge_enabled INTEGER NOT NULL,
-              rfem_mcp_enabled INTEGER NOT NULL DEFAULT 0,
               updated_at TEXT NOT NULL
             )
             """
@@ -85,6 +84,7 @@ class KnowledgeAdminStore:
                 "ALTER TABLE thread_capabilities "
                 "ADD COLUMN web_search_enabled INTEGER NOT NULL DEFAULT 0"
             )
+            columns.add("web_search_enabled")
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS tool_audit_logs (
@@ -396,20 +396,17 @@ class KnowledgeAdminStore:
             conn.execute(
                 """
                 INSERT INTO thread_capabilities (
-                  thread_id, web_search_enabled, dlubal_knowledge_enabled,
-                  rfem_mcp_enabled, updated_at
-                ) VALUES (?, ?, ?, ?, ?)
+                  thread_id, web_search_enabled, dlubal_knowledge_enabled, updated_at
+                ) VALUES (?, ?, ?, ?)
                 ON CONFLICT(thread_id) DO UPDATE SET
                   web_search_enabled=excluded.web_search_enabled,
                   dlubal_knowledge_enabled=excluded.dlubal_knowledge_enabled,
-                  rfem_mcp_enabled=0,
                   updated_at=excluded.updated_at
                 """,
                 (
                     thread_id,
                     int(web_search_enabled),
                     int(dlubal_knowledge_enabled),
-                    0,
                     utc_now(),
                 ),
             )
