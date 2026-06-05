@@ -18,7 +18,7 @@ class Skill:
 
 
 def default_skills_dir() -> Path:
-    return Path(__file__).resolve().parents[3] / "skills"
+    return Path(__file__).parents[3] / "skills"
 
 
 def _strip_quotes(value: str) -> str:

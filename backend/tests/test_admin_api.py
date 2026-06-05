@@ -516,6 +516,59 @@ def test_thread_capabilities_schema_uses_current_fields_only(tmp_path: Path):
     }
 
 
+def test_thread_capabilities_setup_drops_legacy_rfem_column(tmp_path: Path):
+    db_path = tmp_path / "admin.db"
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(
+            """
+            CREATE TABLE thread_capabilities (
+              thread_id TEXT PRIMARY KEY,
+              rfem_mcp_enabled INTEGER NOT NULL,
+              web_search_enabled INTEGER NOT NULL DEFAULT 0,
+              dlubal_knowledge_enabled INTEGER NOT NULL,
+              updated_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO thread_capabilities (
+              thread_id, rfem_mcp_enabled, web_search_enabled,
+              dlubal_knowledge_enabled, updated_at
+            ) VALUES (?, ?, ?, ?, ?)
+            """,
+            ("existing-thread", 1, 1, 0, "2026-06-05T00:00:00+00:00"),
+        )
+
+    store = KnowledgeAdminStore(db_path)
+
+    saved = store.save_thread_capabilities(
+        "thread-legacy-schema",
+        web_search_enabled=True,
+        dlubal_knowledge_enabled=True,
+    )
+
+    with sqlite3.connect(db_path) as conn:
+        columns = {
+            row[1]
+            for row in conn.execute("PRAGMA table_info(thread_capabilities)").fetchall()
+        }
+        existing = conn.execute(
+            """
+            SELECT web_search_enabled, dlubal_knowledge_enabled
+            FROM thread_capabilities
+            WHERE thread_id = ?
+            """,
+            ("existing-thread",),
+        ).fetchone()
+    assert saved["web_search_enabled"] is True
+    assert saved["dlubal_knowledge_enabled"] is True
+    assert "rfem_mcp_enabled" not in saved
+    assert "rfem_mcp_enabled" not in columns
+    assert existing == (1, 0)
+
+
 def test_tool_audit_logs_include_thread_and_run_dimensions(tmp_path: Path):
     store = KnowledgeAdminStore(tmp_path / "admin.db")
 

@@ -85,6 +85,8 @@ class KnowledgeAdminStore:
                 "ADD COLUMN web_search_enabled INTEGER NOT NULL DEFAULT 0"
             )
             columns.add("web_search_enabled")
+        if "rfem_mcp_enabled" in columns:
+            self._drop_thread_capabilities_legacy_rfem_column(conn)
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS tool_audit_logs (
@@ -108,6 +110,30 @@ class KnowledgeAdminStore:
         if "run_id" not in audit_columns:
             conn.execute("ALTER TABLE tool_audit_logs ADD COLUMN run_id TEXT")
         conn.commit()
+
+    def _drop_thread_capabilities_legacy_rfem_column(self, conn: sqlite3.Connection) -> None:
+        conn.execute("DROP TABLE IF EXISTS thread_capabilities_new")
+        conn.execute(
+            """
+            CREATE TABLE thread_capabilities_new (
+              thread_id TEXT PRIMARY KEY,
+              web_search_enabled INTEGER NOT NULL DEFAULT 0,
+              dlubal_knowledge_enabled INTEGER NOT NULL,
+              updated_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO thread_capabilities_new (
+              thread_id, web_search_enabled, dlubal_knowledge_enabled, updated_at
+            )
+            SELECT thread_id, web_search_enabled, dlubal_knowledge_enabled, updated_at
+            FROM thread_capabilities
+            """
+        )
+        conn.execute("DROP TABLE thread_capabilities")
+        conn.execute("ALTER TABLE thread_capabilities_new RENAME TO thread_capabilities")
 
     def replace_sources(self, sources: Iterable[KnowledgeSource]) -> list[KnowledgeSource]:
         items = list(sources)

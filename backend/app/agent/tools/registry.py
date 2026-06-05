@@ -452,9 +452,12 @@ def build_tool_registry(
     registry = ToolRegistry()
     task_store = AgentTaskStore(default_task_system_db_path(settings))
     registry.register(build_todo_write_tool())
+    skills_dir = getattr(settings, "skills_dir", None)
+    if skills_dir is None:
+        skills_dir = default_skills_dir()
     registry.register(
         build_load_skill_tool(
-            SkillRegistry(getattr(settings, "skills_dir", default_skills_dir()))
+            SkillRegistry(skills_dir)
         )
     )
     registry.register(build_compact_tool())

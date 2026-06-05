@@ -6,6 +6,7 @@ import inspect
 from langchain_core.tools import StructuredTool
 
 from app.agent.runtime.team import AgentTeamManager, AgentTeamStore
+from app.agent.tools import registry as tool_registry_module
 from app.agent.tools.compact import COMPACT_TOOL_NAME
 from app.agent.tools.registry import ToolRegistry, build_tool_registry
 from app.agent.tools.skills import LOAD_SKILL_TOOL_NAME
@@ -183,6 +184,33 @@ def test_tool_registry_from_tools_identifies_web_source_without_selecting_withou
 def test_tool_registry_has_no_permission_policy_compatibility_parameters():
     assert "permission_policy" not in inspect.signature(ToolRegistry).parameters
     assert "permission_policy" not in inspect.signature(build_tool_registry).parameters
+
+
+def test_tool_registry_uses_configured_skills_dir_without_default_resolution(
+    monkeypatch,
+    tmp_path,
+):
+    settings = type(
+        "Settings",
+        (),
+        {
+            "task_system_db_path": tmp_path / "tasks.sqlite",
+            "skills_dir": tmp_path / "skills",
+        },
+    )()
+
+    def fail_default_skills_dir():
+        raise AssertionError("default_skills_dir should not be evaluated")
+
+    monkeypatch.setattr(
+        tool_registry_module,
+        "default_skills_dir",
+        fail_default_skills_dir,
+    )
+
+    registry = build_tool_registry(settings=settings)
+
+    assert LOAD_SKILL_TOOL_NAME in registry.descriptors_by_name()
 
 
 def test_tool_registry_preserves_raw_tool_and_leaves_permission_to_hooks():
