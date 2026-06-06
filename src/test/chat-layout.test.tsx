@@ -24,6 +24,7 @@ describe("Chat layout", () => {
     expect(screen.getByRole("textbox", { name: "消息输入" })).toBeInTheDocument();
     expect(within(composerTools).getByRole("button", { name: "联网搜索" })).toBeInTheDocument();
     expect(within(composerTools).getByRole("button", { name: "Dlubal 知识库" })).toBeInTheDocument();
+    expect(within(composerTools).getByRole("link", { name: "连接器" })).toHaveAttribute("href", "/connectors");
     expect(within(composerTools).queryByRole("button", { name: "连接 RFEM" })).toBeNull();
     expect(screen.queryByText("会话能力")).not.toBeInTheDocument();
   });

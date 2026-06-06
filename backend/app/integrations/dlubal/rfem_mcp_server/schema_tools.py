@@ -3,7 +3,6 @@ from __future__ import annotations
 import importlib
 import inspect
 import json
-import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -14,30 +13,29 @@ def snake_to_pascal(value: str) -> str:
 
 
 def get_dlubal_package_path() -> Path:
-    try:
-        import dlubal.pydantic_schema
-
-        if hasattr(dlubal.pydantic_schema, "__path__"):
-            return Path(dlubal.pydantic_schema.__path__[0])
-    except ImportError:
-        pass
+    package_path = _find_dlubal_pydantic_schema_path()
+    if package_path is not None:
+        return package_path
 
     candidates = [
         Path(sys.executable).parent / "Lib" / "site-packages",
         Path(sys.executable).parent.parent / "Lib" / "site-packages",
-        Path(os.getcwd()) / "Lib" / "site-packages",
     ]
     for site_packages in candidates:
         if str(site_packages) not in sys.path and site_packages.exists():
             sys.path.append(str(site_packages))
-        try:
-            import dlubal.pydantic_schema
+        package_path = _find_dlubal_pydantic_schema_path()
+        if package_path is not None:
+            return package_path
+    return candidates[0] / "dlubal" / "pydantic_schema"
 
-            if hasattr(dlubal.pydantic_schema, "__path__"):
-                return Path(dlubal.pydantic_schema.__path__[0])
-        except ImportError:
-            continue
-    return Path("dlubal/pydantic_schema").resolve()
+
+def _find_dlubal_pydantic_schema_path() -> Path | None:
+    spec = importlib.util.find_spec("dlubal.pydantic_schema")
+    locations = getattr(spec, "submodule_search_locations", None) if spec else None
+    if not locations:
+        return None
+    return Path(next(iter(locations)))
 
 
 def resolve_module_path(user_path: str, *, root_path: Path | None = None) -> str:

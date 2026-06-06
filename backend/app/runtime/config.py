@@ -49,6 +49,7 @@ class AppSettings:
     dlubal_vectorstore_path: Path
     embedding_model: str
     mcp_servers: dict[str, dict[str, Any]]
+    mcp_config_path: Path
     model_policy: dict[str, Any]
     model_retry_policy: dict[str, Any]
     model_auto_fallback: bool
@@ -106,8 +107,18 @@ def _load_backend_scoped_path(var_name: str, default: Path) -> Path:
     return resolved
 
 
-def _load_mcp_servers_from_file() -> dict[str, Any]:
-    path = _BACKEND_MCP_CONFIG_PATH
+def mcp_config_path() -> Path:
+    raw = os.getenv("OPENDESIGN_MCP_CONFIG_PATH", "").strip()
+    if not raw:
+        return _BACKEND_MCP_CONFIG_PATH
+    path = Path(raw)
+    if not path.is_absolute():
+        path = _REPO_DIR / path
+    return path.resolve()
+
+
+def _load_mcp_servers_from_file(path: Path | None = None) -> dict[str, Any]:
+    path = path or mcp_config_path()
     if not path.exists():
         return {}
     try:
@@ -121,6 +132,10 @@ def _load_mcp_servers_from_file() -> dict[str, Any]:
     if not isinstance(raw_servers, dict):
         raise RuntimeError(f"{path} 的 mcpServers 必须是 JSON 对象")
     return raw_servers
+
+
+def load_mcp_servers_config(path: Path | None = None) -> dict[str, dict[str, Any]]:
+    return _normalize_mcp_servers(_load_mcp_servers_from_file(path))
 
 
 def _normalize_mcp_servers(raw_servers: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -343,7 +358,8 @@ def load_settings() -> AppSettings:
 
     model_auto_fallback = _load_bool_env("MODEL_AUTO_FALLBACK", False)
 
-    mcp_servers = _normalize_mcp_servers(_load_mcp_servers_from_file())
+    loaded_mcp_config_path = mcp_config_path()
+    mcp_servers = load_mcp_servers_config(loaded_mcp_config_path)
     raw_model_policy = _load_json_env("MODEL_POLICY_JSON")
     model_policy = _normalize_model_policy(raw_model_policy, default_model)
     model_retry_policy = _load_model_retry_policy()
@@ -364,6 +380,7 @@ def load_settings() -> AppSettings:
         dlubal_vectorstore_path=dlubal_vectorstore_path,
         embedding_model=embedding_model,
         mcp_servers=mcp_servers,
+        mcp_config_path=loaded_mcp_config_path,
         model_policy=model_policy,
         model_retry_policy=model_retry_policy,
         model_auto_fallback=model_auto_fallback,

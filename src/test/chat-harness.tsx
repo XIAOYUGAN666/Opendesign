@@ -50,6 +50,7 @@ Object.defineProperty(HTMLElement.prototype, "scrollTo", {
 
 const streamMocks = vi.hoisted(() => {
   const threadsSearch = vi.fn().mockResolvedValue([]);
+  const threadsDelete = vi.fn().mockResolvedValue(undefined);
   const cancel = vi.fn();
   const respond = vi.fn();
   const submit = vi.fn();
@@ -58,6 +59,7 @@ const streamMocks = vi.hoisted(() => {
     respond,
     submit,
     threadsSearch,
+    threadsDelete,
     cancel,
     stop,
     stream: {
@@ -70,7 +72,7 @@ const streamMocks = vi.hoisted(() => {
       error: null,
       threadId: "thread-a",
       client: {
-        threads: { search: threadsSearch },
+        threads: { search: threadsSearch, delete: threadsDelete },
         runs: { cancel },
       },
       respond,
@@ -102,6 +104,8 @@ afterEach(() => {
   respondMock.mockClear();
   streamMocks.threadsSearch.mockClear();
   streamMocks.threadsSearch.mockResolvedValue([]);
+  streamMocks.threadsDelete.mockClear();
+  streamMocks.threadsDelete.mockResolvedValue(undefined);
   streamMocks.cancel.mockClear();
   streamMocks.stop.mockClear();
   vi.unstubAllGlobals();

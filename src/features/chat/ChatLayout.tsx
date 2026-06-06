@@ -241,6 +241,7 @@ function buildMessageDerivedToolCalls(
 
 export function ChatLayout() {
   const [threadId, setThreadId] = useState<string | null>(() => loadStoredThreadId());
+  const [ignoredStreamThreadId, setIgnoredStreamThreadId] = useState<string | null>(null);
   const [capabilities, setCapabilities] = useState<ThreadCapabilities>(() =>
     loadCapabilities(loadStoredThreadId()),
   );
@@ -271,6 +272,7 @@ export function ChatLayout() {
     threadId,
     initialValues: { messages: [], ...DEFAULT_CAPABILITIES },
     onThreadId: (nextThreadId) => {
+      setIgnoredStreamThreadId(null);
       window.localStorage.setItem(THREAD_STORAGE_KEY, nextThreadId);
       setThreadId(nextThreadId);
       saveCapabilities(nextThreadId, capabilitiesRef.current);
@@ -297,7 +299,11 @@ export function ChatLayout() {
   const teamMembers = normalizeTeamMembers(streamValues.team_members);
   const teamMessages = normalizeTeamMessages(streamValues.team_messages);
   const teamProtocols = normalizeTeamProtocols(streamValues.team_protocols);
-  const activeThreadId = stream.threadId ?? threadId;
+  const rawActiveThreadId = stream.threadId ?? threadId;
+  const activeThreadId =
+    rawActiveThreadId && rawActiveThreadId === ignoredStreamThreadId
+      ? threadId
+      : rawActiveThreadId;
   const activeThreadIdRef = useRef<string | null>(activeThreadId);
   const visibleMessages = useMemo(() => {
     const optimisticText = optimisticUserMessage.trim();
@@ -636,6 +642,9 @@ export function ChatLayout() {
   }
 
   function startNewThread(): void {
+    if (stream.threadId ?? activeThreadIdRef.current) {
+      setIgnoredStreamThreadId(stream.threadId ?? activeThreadIdRef.current);
+    }
     window.localStorage.removeItem(THREAD_STORAGE_KEY);
     const nextCapabilities = loadCapabilities(null);
     capabilitiesRef.current = nextCapabilities;
@@ -644,6 +653,36 @@ export function ChatLayout() {
     setDraft("");
     setOptimisticUserMessage("");
     setSubmitError("");
+  }
+
+  async function deleteThread(nextThreadId: string): Promise<void> {
+    setThreadListError("");
+    try {
+      const threadsClient = stream.client.threads as typeof stream.client.threads & {
+        delete: (threadIdToDelete: string) => Promise<unknown>;
+      };
+      await threadsClient.delete(nextThreadId);
+
+      const remainingThreads = threads.filter((thread) => thread.thread_id !== nextThreadId);
+      setThreads(remainingThreads);
+
+      if (activeThreadIdRef.current !== nextThreadId) {
+        return;
+      }
+
+      setIgnoredStreamThreadId(nextThreadId);
+      window.localStorage.removeItem(THREAD_STORAGE_KEY);
+      const nextCapabilities = loadCapabilities(null);
+      capabilitiesRef.current = nextCapabilities;
+      setThreadId(null);
+      setCapabilities(nextCapabilities);
+      setDraft("");
+      setOptimisticUserMessage("");
+      setSubmitError("");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "删除会话失败";
+      setThreadListError(message);
+    }
   }
 
   async function exportConversation(): Promise<void> {
@@ -688,6 +727,7 @@ export function ChatLayout() {
     if (stream.isLoading) {
       void stream.stop();
     }
+    setIgnoredStreamThreadId(null);
     window.localStorage.setItem(THREAD_STORAGE_KEY, nextThreadId);
     const nextCapabilities = loadCapabilities(nextThreadId);
     capabilitiesRef.current = nextCapabilities;
@@ -745,8 +785,9 @@ export function ChatLayout() {
       sidebar={
         <ThreadSidebar
           activeThreadId={activeThreadId}
-          assistantId={ASSISTANT_ID}
+          isLoading={stream.isLoading}
           isThreadListLoading={isThreadListLoading}
+          onDeleteThread={(threadIdToDelete) => void deleteThread(threadIdToDelete)}
           onNewThread={startNewThread}
           onRefreshThreads={refreshThreads}
           onSwitchThread={switchThread}

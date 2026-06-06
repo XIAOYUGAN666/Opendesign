@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
-import { BookOpen, Globe2, Loader2, SendHorizontal } from "lucide-react";
+import { BookOpen, Cable, Globe2, Loader2, SendHorizontal } from "lucide-react";
 
 import type { ThreadCapabilities } from "../../admin/api";
 import "./composer.css";
@@ -92,6 +92,16 @@ export function Composer({
           <span>Dlubal 知识库</span>
           <strong>{dlubalStatus}</strong>
         </button>
+        <a
+          className="composer-tool-link"
+          href="/connectors"
+          aria-label="连接器"
+          title="连接器"
+        >
+          <Cable size={15} />
+          <span>连接器</span>
+          <strong>工业软件</strong>
+        </a>
       </div>
       {knowledgeStatusMessage ? (
         <div className="composer-tool-warning" role="alert">{knowledgeStatusMessage}</div>

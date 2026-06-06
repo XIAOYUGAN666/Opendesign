@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import configparser
+import importlib.util
 import os
-import sys
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -14,7 +14,7 @@ class RFEMServerSettings:
     api_key: str | None = None
     api_key_name: str = "default"
     api_url: str = "localhost"
-    config_path: str | Path | None = Path("dlubal/api")
+    config_path: str | Path | None = None
     rfem_exe: str = DEFAULT_RFEM_EXE
 
     host: str = "127.0.0.1"
@@ -94,19 +94,23 @@ def find_config_ini(config_path: str | Path | None) -> Path | None:
     if config_path is not None:
         path = Path(config_path)
         candidates.append(path / "config.ini" if path.suffix.lower() != ".ini" else path)
-        if not path.is_absolute():
-            candidates.append(Path(sys.executable).parent / path / "config.ini")
-            candidates.append(Path(__file__).parent / path / "config.ini")
-            candidates.append(Path(__file__).parent.parent / path / "config.ini")
-
-    local_app_data = os.environ.get("LOCALAPPDATA")
-    if local_app_data:
-        candidates.append(Path(local_app_data) / "Dlubal" / "api" / "config.ini")
+    else:
+        package_config_ini = find_dlubal_package_config_ini()
+        if package_config_ini is not None:
+            candidates.append(package_config_ini)
 
     for candidate in candidates:
         if candidate.exists():
             return candidate
     return None
+
+
+def find_dlubal_package_config_ini() -> Path | None:
+    spec = importlib.util.find_spec("dlubal.api")
+    locations = getattr(spec, "submodule_search_locations", None) if spec else None
+    if not locations:
+        return None
+    return Path(next(iter(locations))) / "config.ini"
 
 
 def bool_from_env(name: str, default: bool = False) -> bool:
@@ -130,8 +134,7 @@ def settings_from_env() -> RFEMServerSettings:
         or "default",
         api_url=os.environ.get("RFEM_API_URL") or "localhost",
         config_path=os.environ.get("RFEM_CONFIG_PATH")
-        or os.environ.get("CONFIG_INI_PATH")
-        or "dlubal/api",
+        or os.environ.get("CONFIG_INI_PATH"),
         rfem_exe=os.environ.get("RFEM_EXE_PATH") or DEFAULT_RFEM_EXE,
         host=os.environ.get("RFEM_MCP_HOST") or "127.0.0.1",
         port=int(os.environ.get("RFEM_MCP_PORT") or "8000"),

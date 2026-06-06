@@ -103,6 +103,41 @@ def test_config_prefers_direct_api_key_and_loads_named_key_from_config(tmp_path)
     assert settings.api_key == "ak-project"
 
 
+def test_config_uses_dlubal_package_config_ini_as_only_default_path(
+    monkeypatch,
+    tmp_path,
+):
+    from app.integrations.dlubal.rfem_mcp_server.config import (
+        find_config_ini,
+        load_dlubal_api_key,
+    )
+
+    package_dir = tmp_path / "venv" / "Lib" / "site-packages" / "dlubal" / "api"
+    package_dir.mkdir(parents=True)
+    (package_dir / "config.ini").write_text(
+        "[api_keys]\ndefault = ak-package\n",
+        encoding="utf-8",
+    )
+    appdata_config = tmp_path / "localapp" / "Dlubal" / "api" / "config.ini"
+    appdata_config.parent.mkdir(parents=True)
+    appdata_config.write_text(
+        "[api_keys]\ndefault = ak-appdata\n",
+        encoding="utf-8",
+    )
+
+    class FakeSpec:
+        submodule_search_locations = [str(package_dir)]
+
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "localapp"))
+    monkeypatch.setattr(
+        "app.integrations.dlubal.rfem_mcp_server.config.importlib.util.find_spec",
+        lambda name: FakeSpec() if name == "dlubal.api" else None,
+    )
+
+    assert find_config_ini(None) == package_dir / "config.ini"
+    assert load_dlubal_api_key(None, "default", None) == "ak-package"
+
+
 def test_config_requires_allowed_client_key_when_mcp_auth_is_enabled():
     from app.integrations.dlubal.rfem_mcp_server.config import RFEMServerSettings
 
@@ -188,6 +223,24 @@ def test_schema_tools_resolve_schema_and_parse_fake_dlubal_modules(tmp_path, mon
 
     assert isinstance(message, NodeMessage)
     assert message.no == 5
+
+
+def test_schema_tools_does_not_call_getcwd_when_schema_package_is_missing(monkeypatch):
+    from app.integrations.dlubal.rfem_mcp_server import schema_tools
+
+    fake_os = SimpleNamespace(
+        getcwd=lambda: (_ for _ in ()).throw(
+            AssertionError("os.getcwd must not be called")
+        )
+    )
+    monkeypatch.setattr(
+        schema_tools.importlib.util,
+        "find_spec",
+        lambda name: None if name == "dlubal.pydantic_schema" else None,
+    )
+    monkeypatch.setattr(schema_tools, "os", fake_os, raising=False)
+
+    assert str(schema_tools.get_dlubal_package_path()).endswith("dlubal\\pydantic_schema")
 
 
 def test_create_app_registers_structured_rfem_tools_with_risk_annotations(monkeypatch):

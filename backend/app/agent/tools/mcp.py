@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Iterable
+from pathlib import Path
 from typing import Any
 
 from langchain_core.messages import ToolMessage
@@ -12,7 +13,7 @@ from langgraph.prebuilt import InjectedState, ToolRuntime
 from langgraph.types import Command
 from typing_extensions import Annotated
 
-from app.runtime.config import AppSettings
+from app.runtime.config import AppSettings, load_mcp_servers_config
 
 MCP_CONNECT_TOOL_NAME = "mcp_connect"
 MCP_LIST_SERVERS_TOOL_NAME = "mcp_list_servers"
@@ -167,8 +168,10 @@ class McpToolProvider:
     def __init__(self, settings: AppSettings) -> None:
         self.settings = settings
         self._cache: dict[tuple[str, ...], list[BaseTool]] = {}
+        self._mcp_config_signature: tuple[str, int | None] | None = None
 
     async def tools_for_state(self, state: dict[str, Any] | None) -> list[BaseTool]:
+        self._refresh_mcp_servers_if_needed()
         server_names = tuple(connected_mcp_server_names(self.settings, state))
         if not server_names:
             return []
@@ -178,6 +181,22 @@ class McpToolProvider:
                 force_enabled_names=server_names,
             )
         return list(self._cache[server_names])
+
+    def _refresh_mcp_servers_if_needed(self) -> None:
+        path = getattr(self.settings, "mcp_config_path", None)
+        if path is None:
+            return
+        config_path = Path(path)
+        try:
+            mtime_ns: int | None = config_path.stat().st_mtime_ns
+        except FileNotFoundError:
+            mtime_ns = None
+        signature = (str(config_path), mtime_ns)
+        if signature == self._mcp_config_signature:
+            return
+        self.settings.mcp_servers = load_mcp_servers_config(config_path)
+        self._cache.clear()
+        self._mcp_config_signature = signature
 
 
 def build_mcp_control_tools(settings: AppSettings) -> list[BaseTool]:

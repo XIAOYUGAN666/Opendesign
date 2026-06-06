@@ -47,7 +47,8 @@
   gap: 8px;
 }
 
-.composer-tool-toggle {
+.composer-tool-toggle,
+.composer-tool-link {
   height: 30px;
   border: 1px solid #dbe4ef;
   border-radius: 7px;
@@ -61,16 +62,19 @@
   font-size: 12px;
   font-weight: 650;
   cursor: pointer;
+  text-decoration: none;
   transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
 }
 
-.composer-tool-toggle strong {
+.composer-tool-toggle strong,
+.composer-tool-link strong {
   color: #64748b;
   font-size: 11px;
   font-weight: 600;
 }
 
-.composer-tool-toggle:hover {
+.composer-tool-toggle:hover,
+.composer-tool-link:hover {
   border-color: #0891b2;
   background: #ecfeff;
   color: #155e75;

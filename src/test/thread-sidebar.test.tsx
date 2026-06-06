@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   mockAdminFetch,
@@ -32,12 +32,78 @@ describe("Thread sidebar", () => {
     render(<ChatLayout />);
 
     const history = await screen.findByTestId("thread-history-list");
-    const threadButton = await within(history).findByRole("button", { name: /继续结构优化/ });
+    const threadButton = await within(history).findByRole("button", { name: /^继续结构优化/ });
     expect(threadButton).toHaveTextContent("idle");
 
     fireEvent.click(threadButton);
 
     expect(screen.getAllByText("thread-b").length).toBeGreaterThan(0);
+  });
+
+  it("uses the left sidebar for workspace navigation and current session metadata", async () => {
+    render(<ChatLayout />);
+
+    const workspaceNav = await screen.findByRole("navigation", { name: "OpenDesign 工作台导航" });
+    expect(within(workspaceNav).getByRole("link", { name: "助手会话" })).toHaveAttribute("href", "/");
+    expect(within(workspaceNav).getByRole("link", { name: "连接器" })).toHaveAttribute("href", "/connectors");
+    expect(
+      workspaceNav.compareDocumentPosition(screen.getByRole("button", { name: "新聊天" })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.getByRole("region", { name: "当前会话" })).toBeInTheDocument();
+    expect(screen.getByText("线程 ID")).toBeInTheDocument();
+    expect(screen.queryByText("Agent 服务")).toBeNull();
+    expect(screen.queryByText("agent")).toBeNull();
+  });
+
+  it("collapses and expands thread history without removing session metadata", async () => {
+    streamMocks.threadsSearch.mockResolvedValue([
+      {
+        thread_id: "thread-b",
+        updated_at: "2026-06-03T08:00:00Z",
+        state_updated_at: "2026-06-03T08:05:00Z",
+        status: "idle",
+        values: {
+          messages: [{ type: "human", content: "继续结构优化" }],
+        },
+      },
+    ]);
+
+    render(<ChatLayout />);
+
+    expect(await screen.findByTestId("thread-history-scroll")).toBeInTheDocument();
+    const collapseButton = screen.getByRole("button", { name: "折叠历史会话" });
+    fireEvent.click(collapseButton);
+
+    expect(screen.getByRole("region", { name: "当前会话" })).toBeInTheDocument();
+    expect(screen.queryByTestId("thread-history-scroll")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "展开历史会话" }));
+    expect(await screen.findByTestId("thread-history-scroll")).toBeInTheDocument();
+  });
+
+  it("deletes a thread after confirmation and falls back to a new chat when deleting the active thread", async () => {
+    streamMocks.stream.threadId = "thread-a";
+    streamMocks.threadsSearch.mockResolvedValue([
+      {
+        thread_id: "thread-a",
+        updated_at: "2026-06-03T08:00:00Z",
+        state_updated_at: "2026-06-03T08:05:00Z",
+        status: "idle",
+        values: {
+          messages: [{ type: "human", content: "当前会话标题" }],
+        },
+      },
+    ]);
+    vi.stubGlobal("confirm", vi.fn(() => true));
+
+    render(<ChatLayout />);
+
+    const history = await screen.findByTestId("thread-history-scroll");
+    fireEvent.click(within(history).getByRole("button", { name: /删除会话 当前会话标题/ }));
+
+    expect(streamMocks.threadsDelete).toHaveBeenCalledWith("thread-a");
+    expect((await screen.findAllByText("新线程")).length).toBeGreaterThan(0);
   });
 
   it("filters thread history by title", async () => {
