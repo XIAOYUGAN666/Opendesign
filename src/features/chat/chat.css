@@ -441,6 +441,11 @@
     transition: transform 180ms ease;
   }
 
+  .langgraph-chat-layout.is-sidebar-collapsed .chat-sidebar-frame,
+  .langgraph-chat-layout.is-sidebar-expanded .chat-sidebar-frame {
+    width: min(280px, calc(100vw - 56px));
+  }
+
   .langgraph-chat-layout.is-mobile-sidebar-open .chat-sidebar-frame {
     transform: translateX(0);
   }
@@ -448,7 +453,7 @@
   .langgraph-chat-layout.is-mobile-sidebar-open .chat-sidebar-backdrop {
     display: block;
     position: fixed;
-    inset: 0;
+    inset: 0 0 0 min(280px, calc(100vw - 56px));
     z-index: 45;
     border: none;
     background: rgba(24, 24, 27, 0.28);
