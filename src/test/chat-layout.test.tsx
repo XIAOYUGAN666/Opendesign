@@ -69,6 +69,19 @@ describe("Chat layout", () => {
     expect(screen.getByRole("button", { name: "显示会话栏" })).toBeInTheDocument();
   });
 
+  it("opens and closes the mobile sidebar drawer from header controls", async () => {
+    render(<ChatLayout />);
+
+    const shell = await screen.findByLabelText("OpenDesign chat");
+    expect(shell).not.toHaveClass("is-mobile-sidebar-open");
+
+    fireEvent.click(screen.getByRole("button", { name: "打开会话栏" }));
+    expect(shell).toHaveClass("is-mobile-sidebar-open");
+
+    fireEvent.click(screen.getByRole("button", { name: "关闭会话栏" }));
+    expect(shell).not.toHaveClass("is-mobile-sidebar-open");
+  });
+
   it("renders a non-interactive assistant selector pill without fake model options", async () => {
     render(<ChatLayout />);
 
