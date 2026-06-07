@@ -32,8 +32,34 @@ describe("Chat layout", () => {
   it("provides mobile entry points for session history and task board", async () => {
     render(<ChatLayout />);
 
-    expect(await screen.findByRole("button", { name: "打开历史会话" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "打开会话栏" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "折叠任务看板" })).toBeInTheDocument();
+  });
+
+  it("shows the desktop sidebar by default and collapses it from the header", async () => {
+    render(<ChatLayout />);
+
+    const shell = await screen.findByLabelText("OpenDesign chat");
+    expect(shell).toHaveClass("is-sidebar-expanded");
+    expect(screen.getByLabelText("会话侧边栏")).toBeInTheDocument();
+
+    const toggle = screen.getByRole("button", { name: "隐藏会话栏" });
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+
+    fireEvent.click(toggle);
+
+    expect(shell).toHaveClass("is-sidebar-collapsed");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("button", { name: "显示会话栏" })).toBeInTheDocument();
+  });
+
+  it("renders a non-interactive assistant selector pill without fake model options", async () => {
+    render(<ChatLayout />);
+
+    const selector = await screen.findByTestId("assistant-selector-pill");
+    expect(selector).toHaveTextContent("OpenDesign Agent");
+    expect(selector).toHaveAttribute("aria-disabled", "true");
+    expect(screen.queryByRole("option")).not.toBeInTheDocument();
   });
 
   it("fills the composer from an empty-state quick task", async () => {

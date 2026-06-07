@@ -112,7 +112,7 @@ export function ThreadSidebar({
   }
 
   return (
-    <aside className="chat-sider" aria-label="Session controls">
+    <aside className="chat-sider" aria-label="会话侧边栏">
       <div className="sider-header">
         <div className="sider-brand">
           <div className="sider-brand-mark">OD</div>

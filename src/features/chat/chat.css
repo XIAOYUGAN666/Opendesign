@@ -4,12 +4,24 @@
   height: 100%;
   width: 100%;
   overflow: hidden;
-  @apply bg-background text-text;
+  background: #fff;
+  color: #111827;
+}
+
+.langgraph-chat-layout.is-sidebar-collapsed {
+  grid-template-columns: 0 minmax(0, 1fr) auto;
 }
 
 .chat-sidebar-frame {
   min-width: 0;
   min-height: 0;
+  overflow: hidden;
+  transition: width 180ms ease, transform 180ms ease;
+}
+
+.langgraph-chat-layout.is-sidebar-collapsed .chat-sidebar-frame {
+  width: 0;
+  border-right: 0;
 }
 
 .chat-sidebar-backdrop {
@@ -27,31 +39,30 @@
 
 .chat-header {
   min-height: 56px;
-  padding: 9px 18px;
-  border-bottom: 1px solid #e2e8f0;
+  padding: 10px 18px;
   background: rgba(255, 255, 255, 0.96);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 14px;
 }
 
-.chat-header-title {
-  display: flex;
+.chat-header-left,
+.chat-header-actions {
+  display: inline-flex;
   align-items: center;
   gap: 10px;
-  color: #0f172a;
+  min-width: 0;
 }
 
-.chat-mobile-sidebar-button,
 .chat-header-icon-button,
 .assistant-scroll-bottom {
-  width: 32px;
-  height: 32px;
-  border: 1px solid #dbe4ef;
-  border-radius: 7px;
-  background: #fff;
-  color: #475569;
+  width: 34px;
+  height: 34px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: #52525b;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -64,15 +75,30 @@
   display: none;
 }
 
-.chat-mobile-sidebar-button:hover,
 .chat-header-icon-button:hover,
 .assistant-scroll-bottom:hover {
-  border-color: #0891b2;
-  background: #ecfeff;
-  color: #155e75;
+  border-color: #e4e4e7;
+  background: #f4f4f5;
+  color: #18181b;
 }
 
-.chat-header-title span,
+.assistant-selector-pill {
+  min-width: 0;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #e4e4e7;
+  border-radius: 10px;
+  background: #fff;
+  color: #18181b;
+  padding: 0 11px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  box-shadow: 0 1px 1px rgba(15, 23, 42, 0.03);
+}
+
 .assistant-inspector-header span {
   display: block;
   color: #64748b;
@@ -82,15 +108,8 @@
   text-transform: uppercase;
 }
 
-.chat-header-title h1 {
-  margin: 2px 0 0;
-  font-size: 16px;
-  line-height: 1.2;
-  font-weight: 700;
-}
-
 .chat-header-status {
-  display: inline-flex;
+  display: none;
   align-items: center;
   gap: 8px;
   min-width: 0;
