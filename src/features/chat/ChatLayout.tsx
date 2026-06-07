@@ -26,21 +26,17 @@ import {
 import {
   isHumanMessage,
   isUnknownHumanMessage,
-  messageRenderKey,
   messageText,
   messageTextFromUnknown,
 } from "./lib/messages";
 import {
   formatToolValue,
-  normalizeToolOutput,
 } from "./lib/toolCalls";
-import { isRecord, parseMaybeJson, stringValue } from "./lib/values";
+import { buildToolCallGroups } from "./lib/toolCallViews";
 import type {
   AgentState,
   InterruptView,
-  MessageDerivedToolCall,
   ThreadSummary,
-  ToolCallView,
 } from "./types";
 import "./chat.css";
 
@@ -154,10 +150,6 @@ function threadTitle(thread: ThreadSummary): string {
   return text.length > 34 ? `${text.slice(0, 34)}...` : text;
 }
 
-function toolCallKeys(toolCall: ToolCallView): string[] {
-  return [toolCall.callId].filter((id): id is string => Boolean(id));
-}
-
 function approvalInterruptKey(interrupt: InterruptView | undefined): string | null {
   if (!interrupt) {
     return null;
@@ -171,90 +163,17 @@ function approvalInterruptKey(interrupt: InterruptView | undefined): string | nu
   return `${namespace}:${kind}:${toolName}:${formatToolValue(interrupt.value?.args)}`;
 }
 
+function toolCallGroupCount(groups: ReturnType<typeof buildToolCallGroups>): number {
+  let count = groups.unassigned.length;
+  groups.byMessageKey.forEach((toolCallsForMessage) => {
+    count += toolCallsForMessage.length;
+  });
+  return count;
+}
+
 function isAlreadyConsumedInterruptError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error ?? "");
   return message.includes("Unknown or already-consumed interrupt");
-}
-
-type RawMessageToolCall = {
-  id?: unknown;
-  callId?: unknown;
-  name?: unknown;
-  args?: unknown;
-  function?: unknown;
-};
-
-function rawMessageToolCalls(message: BaseMessage): RawMessageToolCall[] {
-  const raw = message as unknown;
-  if (!isRecord(raw)) {
-    return [];
-  }
-  const additionalKwargs = isRecord(raw.additional_kwargs) ? raw.additional_kwargs : {};
-  const candidates = [raw.tool_calls, raw.toolCalls, additionalKwargs.tool_calls];
-  return candidates
-    .filter((value): value is unknown[] => Array.isArray(value))
-    .flatMap((items) => items.filter(isRecord) as RawMessageToolCall[]);
-}
-
-function rawToolCallId(toolCall: RawMessageToolCall): string | undefined {
-  return stringValue(toolCall.id) ?? stringValue(toolCall.callId);
-}
-
-function rawToolCallName(toolCall: RawMessageToolCall): string {
-  if (stringValue(toolCall.name)) {
-    return stringValue(toolCall.name) as string;
-  }
-  const functionCall = isRecord(toolCall.function) ? toolCall.function : {};
-  return stringValue(functionCall.name) ?? "tool";
-}
-
-function rawToolCallInput(toolCall: RawMessageToolCall): unknown {
-  const functionCall = isRecord(toolCall.function) ? toolCall.function : {};
-  return parseMaybeJson(toolCall.args ?? functionCall.arguments ?? {});
-}
-
-function getMessageToolCallIds(message: BaseMessage): string[] {
-  return rawMessageToolCalls(message)
-    .map(rawToolCallId)
-    .filter((id): id is string => Boolean(id));
-}
-
-function getToolMessageCallId(message: BaseMessage): string | undefined {
-  const raw = message as unknown;
-  if (!isRecord(raw)) {
-    return undefined;
-  }
-  const additionalKwargs = isRecord(raw.additional_kwargs) ? raw.additional_kwargs : {};
-  return (
-    stringValue(raw.tool_call_id) ??
-    stringValue(raw.toolCallId) ??
-    stringValue(additionalKwargs.tool_call_id)
-  );
-}
-
-function buildMessageDerivedToolCalls(
-  message: BaseMessage,
-  toolResultsById: Map<string, unknown>,
-): MessageDerivedToolCall[] {
-  return rawMessageToolCalls(message)
-    .map((rawToolCall) => {
-      const callId = rawToolCallId(rawToolCall);
-      if (!callId) {
-        return null;
-      }
-      const hasOutput = toolResultsById.has(callId);
-      const toolCall: MessageDerivedToolCall = {
-        source: "message" as const,
-        name: rawToolCallName(rawToolCall),
-        callId,
-        namespace: [],
-        input: rawToolCallInput(rawToolCall),
-        output: hasOutput ? normalizeToolOutput(toolResultsById.get(callId)) : undefined,
-        status: hasOutput ? "finished" as const : "running" as const,
-      };
-      return toolCall;
-    })
-    .filter((toolCall): toolCall is MessageDerivedToolCall => Boolean(toolCall));
 }
 
 export function ChatLayout() {
@@ -384,6 +303,12 @@ export function ChatLayout() {
     return "空闲";
   }, [isRunCancelling, stream.error, stream.isLoading]);
 
+  const toolCallGroups = useMemo(
+    () => buildToolCallGroups(messages, toolCalls),
+    [messages, toolCalls],
+  );
+  const totalToolCallCount = useMemo(() => toolCallGroupCount(toolCallGroups), [toolCallGroups]);
+
   const hasRunActivity =
     stream.isLoading ||
     isRunCancelling ||
@@ -393,50 +318,6 @@ export function ChatLayout() {
     toolCalls.length > 0 ||
     agentTodos.length > 0 ||
     Boolean(activeInterrupt);
-
-  const toolCallGroups = useMemo(() => {
-    const assignedToolCallIds = new Set<string>();
-    const byMessageKey = new Map<string, ToolCallView[]>();
-    const toolResultsById = new Map<string, unknown>();
-
-    messages.forEach((message) => {
-      const callId = getToolMessageCallId(message);
-      if (callId) {
-        toolResultsById.set(callId, message.content);
-      }
-    });
-
-    messages.forEach((message, index) => {
-      const messageToolCallIds = new Set(getMessageToolCallIds(message));
-      if (messageToolCallIds.size === 0) {
-        return;
-      }
-
-      const matchingToolCalls = toolCalls.filter((toolCall) =>
-        toolCallKeys(toolCall).some((id) => messageToolCallIds.has(id)),
-      );
-      const officialCallIds = new Set(matchingToolCalls.map((toolCall) => toolCall.callId));
-      const derivedToolCalls = buildMessageDerivedToolCalls(message, toolResultsById)
-        .filter((toolCall) => !officialCallIds.has(toolCall.callId));
-      const messageToolCalls = [...matchingToolCalls, ...derivedToolCalls];
-
-      if (messageToolCalls.length === 0) {
-        return;
-      }
-
-      byMessageKey.set(messageRenderKey(message, index), messageToolCalls);
-      messageToolCalls.forEach((toolCall) => {
-        toolCallKeys(toolCall).forEach((id) => assignedToolCallIds.add(id));
-      });
-    });
-
-    return {
-      byMessageKey,
-      unassigned: toolCalls.filter(
-        (toolCall) => !toolCallKeys(toolCall).some((id) => assignedToolCallIds.has(id)),
-      ),
-    };
-  }, [messages, toolCalls]);
 
   const scrollToThreadBottom = useCallback((behavior: ScrollBehavior = "smooth") => {
     const element = scrollRef.current;
@@ -633,14 +514,22 @@ export function ChatLayout() {
 
   async function submitMessage(): Promise<void> {
     const content = draft.trim();
-    if (!content || stream.isLoading) {
+    if (!content) {
+      if (stream.isLoading) {
+        await stopRun();
+      }
+      return;
+    }
+    if (isRunCancelling) {
       return;
     }
 
     setDraft("");
     setOptimisticUserMessage(content);
     setSubmitError("");
-    setActiveRunId(null);
+    if (!stream.isLoading) {
+      setActiveRunId(null);
+    }
     try {
       await (stream.submit as (values: unknown, options?: unknown) => Promise<void>)(
         {
@@ -734,19 +623,16 @@ export function ChatLayout() {
     if (!stream.isLoading || isRunCancelling) {
       return;
     }
-    if (!activeThreadId || !activeRunId) {
-      setSubmitError("当前运行还在创建中，暂时无法取消，请稍后重试。");
-      return;
-    }
 
     setSubmitError("");
     setIsRunCancelling(true);
     try {
-      await stream.client.runs.cancel(activeThreadId, activeRunId, true, "interrupt");
+      await stream.stop();
       setActiveRunId(null);
     } catch (error) {
       const message = error instanceof Error ? error.message : "取消运行失败";
       setSubmitError(message);
+    } finally {
       setIsRunCancelling(false);
     }
   }
@@ -894,6 +780,7 @@ export function ChatLayout() {
           streamError={stream.error}
           submitError={submitError}
           copyStatusMessage={copyStatusMessage}
+          totalToolCallCount={totalToolCallCount}
           toolCallGroups={toolCallGroups}
           visibleMessages={visibleMessages}
         />
@@ -908,6 +795,7 @@ export function ChatLayout() {
           )}
           draft={draft}
           isLoading={stream.isLoading}
+          isStopping={isRunCancelling}
           knowledgeStatusMessage={knowledgeStatusMessage}
           onDraftChange={setDraft}
           onKeyDown={onKeyDown}

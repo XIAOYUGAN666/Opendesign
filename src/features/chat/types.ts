@@ -1,5 +1,7 @@
 import type { AssembledToolCall, ToolCallStatus } from "@langchain/react";
 
+export type ToolCallDisplayStatus = ToolCallStatus | "waiting";
+
 export type AgentState = {
   messages: unknown[];
   web_search_enabled?: boolean;
@@ -31,7 +33,7 @@ export type MessageDerivedToolCall = {
   namespace: string[];
   input: unknown;
   output?: unknown;
-  status: ToolCallStatus;
+  status: ToolCallDisplayStatus;
   error?: string;
 };
 

@@ -37,6 +37,7 @@ export type RunEventsPanelProps = {
   onStopRun: () => void;
   streamError: unknown;
   submitError: string;
+  totalToolCallCount: number;
   toolCalls: ToolCallView[];
 };
 
@@ -61,14 +62,11 @@ export function RunEventsPanel({
   onStopRun,
   streamError,
   submitError,
+  totalToolCallCount,
   toolCalls,
 }: RunEventsPanelProps) {
   const readableStreamError = readableError(streamError);
-  const stopLabel = isRunCancelling
-    ? "正在停止"
-    : isLoading && !activeRunId
-      ? "正在创建运行"
-      : "停止生成";
+  const stopLabel = isRunCancelling ? "正在停止" : "停止生成";
   const shouldRender =
     isLoading ||
     isRunCancelling ||
@@ -103,12 +101,12 @@ export function RunEventsPanel({
               {isLoading ? <Loader2 size={13} className="assistant-spin" /> : <CheckCircle2 size={13} />}
               {latestRunLabel}
             </span>
-            <span className="status-badge is-muted">{toolCalls.length} 个工具</span>
+            <span className="status-badge is-muted">{`${totalToolCallCount} 个工具`}</span>
             <button
               type="button"
               className="assistant-stop-button"
               onClick={onStopRun}
-              disabled={!isLoading || !activeRunId || isRunCancelling}
+              disabled={!isLoading || isRunCancelling}
               aria-label={stopLabel}
               title={stopLabel}
             >

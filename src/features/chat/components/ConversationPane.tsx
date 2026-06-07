@@ -49,6 +49,7 @@ export type ConversationPaneProps = {
   scrollRef: Ref<HTMLDivElement>;
   streamError: unknown;
   submitError: string;
+  totalToolCallCount: number;
   toolCallGroups: {
     byMessageKey: Map<string, ToolCallView[]>;
     unassigned: ToolCallView[];
@@ -83,6 +84,7 @@ export function ConversationPane({
   scrollRef,
   streamError,
   submitError,
+  totalToolCallCount,
   toolCallGroups,
   visibleMessages,
 }: ConversationPaneProps) {
@@ -178,6 +180,7 @@ export function ConversationPane({
                 streamError={streamError}
                 submitError={submitError}
                 copyStatusMessage={copyStatusMessage}
+                totalToolCallCount={totalToolCallCount}
                 toolCalls={toolCallGroups.unassigned}
               />
             </ul>

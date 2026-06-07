@@ -121,6 +121,50 @@ describe("Chat layout", () => {
     });
   });
 
+  it("stops the active stream when the composer is submitted empty while loading", async () => {
+    streamMocks.stream.isLoading = true;
+
+    render(<ChatLayout />);
+
+    const sendButton = await screen.findByTestId("conversation-send");
+    expect(sendButton).toHaveAttribute("aria-label", "停止生成");
+    expect(sendButton).not.toBeDisabled();
+
+    fireEvent.click(sendButton);
+
+    await waitFor(() => {
+      expect(streamMocks.stop).toHaveBeenCalledTimes(1);
+    });
+    expect(submitMock).not.toHaveBeenCalled();
+  });
+
+  it("queues a draft submission while the current stream is loading", async () => {
+    streamMocks.stream.isLoading = true;
+
+    render(<ChatLayout />);
+
+    fireEvent.change(await screen.findByTestId("conversation-input"), {
+      target: { value: "补充：先检查当前 RFEM 模型状态" },
+    });
+    const sendButton = screen.getByTestId("conversation-send");
+    expect(sendButton).toHaveAttribute("aria-label", "发送");
+    expect(sendButton).not.toBeDisabled();
+
+    fireEvent.click(sendButton);
+
+    await waitFor(() => {
+      expect(submitMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          messages: [{ type: "human", content: "补充：先检查当前 RFEM 模型状态" }],
+        }),
+        expect.objectContaining({
+          multitaskStrategy: "enqueue",
+        }),
+      );
+    });
+    expect(streamMocks.stop).not.toHaveBeenCalled();
+  });
+
   it("uses the visible draft capabilities when submitting immediately after starting a new thread", async () => {
     window.localStorage.setItem(
       "opendesign.thread.capabilities.draft",

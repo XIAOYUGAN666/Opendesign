@@ -126,6 +126,14 @@
   background: #0f172a;
 }
 
+.assistant-send-button.is-stop {
+  background: #dc2626;
+}
+
+.assistant-send-button.is-stop:hover:not(:disabled) {
+  background: #b91c1c;
+}
+
 .assistant-send-button:disabled {
   background: #e2e8f0;
   color: #94a3b8;

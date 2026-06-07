@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
-import { BookOpen, Cable, Globe2, Loader2, SendHorizontal } from "lucide-react";
+import { BookOpen, Cable, Globe2, Loader2, SendHorizontal, Square } from "lucide-react";
 
 import type { ThreadCapabilities } from "../../admin/api";
 import "./composer.css";
@@ -10,6 +10,7 @@ export type ComposerProps = {
   dlubalStatus: string;
   draft: string;
   isLoading: boolean;
+  isStopping: boolean;
   knowledgeStatusMessage: string;
   onDraftChange: (value: string) => void;
   onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
@@ -22,6 +23,7 @@ export function Composer({
   dlubalStatus,
   draft,
   isLoading,
+  isStopping,
   knowledgeStatusMessage,
   onDraftChange,
   onKeyDown,
@@ -30,6 +32,9 @@ export function Composer({
 }: ComposerProps) {
   const inputId = useId();
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const hasDraft = draft.trim().length > 0;
+  const isStopAction = isLoading && !hasDraft;
+  const submitLabel = isStopping ? "正在停止" : isStopAction ? "停止生成" : "发送";
 
   useLayoutEffect(() => {
     const textarea = textareaRef.current;
@@ -58,14 +63,20 @@ export function Composer({
           placeholder="输入追问内容"
         />
         <button
-          className="assistant-send-button"
+          className={`assistant-send-button ${isStopAction ? "is-stop" : ""}`}
           data-testid="conversation-send"
           type="submit"
-          disabled={isLoading || !draft.trim()}
-          aria-label={isLoading ? "生成中" : "发送"}
-          title={isLoading ? "生成中" : "发送"}
+          disabled={isStopping || (!isStopAction && !hasDraft)}
+          aria-label={submitLabel}
+          title={submitLabel}
         >
-          {isLoading ? <Loader2 size={17} className="assistant-spin" /> : <SendHorizontal size={17} />}
+          {isStopping ? (
+            <Loader2 size={17} className="assistant-spin" />
+          ) : isStopAction ? (
+            <Square size={16} />
+          ) : (
+            <SendHorizontal size={17} />
+          )}
         </button>
       </div>
       <div className="assistant-composer-tools" aria-label="输入工具" data-testid="thread-capability-controls">

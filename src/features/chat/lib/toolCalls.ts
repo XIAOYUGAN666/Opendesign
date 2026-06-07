@@ -1,13 +1,12 @@
-import type { ToolCallStatus } from "@langchain/react";
-
 import { formatJsonValue, isRecord, parseMaybeJson, stringValue } from "./values";
+import type { ToolCallDisplayStatus } from "../types";
 
 export type ToolCallSnapshot = {
   callId: string;
   name: string;
   input: unknown;
   output?: unknown;
-  status: ToolCallStatus;
+  status: ToolCallDisplayStatus;
   error?: string;
   namespace?: string[];
 };
@@ -23,6 +22,12 @@ export type SearchResultSummary = {
   title?: string;
   url?: string;
   content?: string;
+};
+
+export type McpToolNameParts = {
+  server: string;
+  tool: string;
+  isControl: boolean;
 };
 
 export function formatToolValue(value: unknown): string {
@@ -132,11 +137,45 @@ export function searchResults(output: unknown): SearchResultSummary[] {
     .filter((result) => result.title || result.url || result.content);
 }
 
-export function isWebSearchTool(name: string): boolean {
-  return /tavily|web.*search|search/i.test(name);
+export function parseMcpToolName(name: string): McpToolNameParts | null {
+  const normalized = name.trim();
+  if (normalized === "mcp_connect") {
+    return { server: "mcp", tool: "connect", isControl: true };
+  }
+  if (normalized === "mcp_list_servers") {
+    return { server: "mcp", tool: "list_servers", isControl: true };
+  }
+  if (!normalized.startsWith("mcp__")) {
+    return null;
+  }
+
+  const body = normalized.slice("mcp__".length);
+  const separatorIndex = body.indexOf("__");
+  if (separatorIndex <= 0 || separatorIndex >= body.length - 2) {
+    return null;
+  }
+
+  return {
+    server: body.slice(0, separatorIndex),
+    tool: body.slice(separatorIndex + 2),
+    isControl: false,
+  };
 }
 
-export function toolStatusLabel(status: ToolCallStatus): string {
+export function isWebSearchTool(name: string): boolean {
+  const normalized = name.trim().toLowerCase();
+  return (
+    /^tavily([_-]|$)/.test(normalized) ||
+    normalized === "web_search" ||
+    normalized.startsWith("web_search_") ||
+    /^web[-_]?.*search/.test(normalized)
+  );
+}
+
+export function toolStatusLabel(status: ToolCallDisplayStatus): string {
+  if (status === "waiting") {
+    return "等待结果";
+  }
   if (status === "finished") {
     return "完成";
   }
@@ -146,10 +185,12 @@ export function toolStatusLabel(status: ToolCallStatus): string {
   return "运行中";
 }
 
-export function toolStatusClass(status: ToolCallStatus): string {
+export function toolStatusClass(status: ToolCallDisplayStatus): string {
+  if (status === "waiting") {
+    return "waiting";
+  }
   if (status === "finished") {
     return "completed";
   }
   return status;
 }
-
