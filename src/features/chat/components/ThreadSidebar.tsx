@@ -121,6 +121,10 @@ export function ThreadSidebar({
             <span>本地 Agent 工作台</span>
           </div>
         </div>
+        <button type="button" className="new-chat-btn" onClick={onNewThread}>
+          <Plus size={16} />
+          <span>新聊天</span>
+        </button>
       </div>
       <div className="sider-content">
         <nav className="workspace-nav-list" aria-label="OpenDesign 工作台导航">
@@ -133,11 +137,6 @@ export function ThreadSidebar({
             <span>连接器</span>
           </a>
         </nav>
-
-        <button type="button" className="new-chat-btn" onClick={onNewThread}>
-          <Plus size={16} />
-          <span>新聊天</span>
-        </button>
 
         <section className="current-session-card" aria-label="当前会话">
           <div className="sider-section-title">当前会话</div>

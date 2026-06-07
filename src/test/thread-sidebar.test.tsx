@@ -46,14 +46,21 @@ describe("Thread sidebar", () => {
     const workspaceNav = await screen.findByRole("navigation", { name: "OpenDesign 工作台导航" });
     expect(within(workspaceNav).getByRole("link", { name: "助手会话" })).toHaveAttribute("href", "/");
     expect(within(workspaceNav).getByRole("link", { name: "连接器" })).toHaveAttribute("href", "/connectors");
-    expect(
-      workspaceNav.compareDocumentPosition(screen.getByRole("button", { name: "新聊天" })) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "新聊天" }).closest(".sider-header")).not.toBeNull();
     expect(screen.getByRole("region", { name: "当前会话" })).toBeInTheDocument();
     expect(screen.getByText("线程 ID")).toBeInTheDocument();
     expect(screen.queryByText("Agent 服务")).toBeNull();
     expect(screen.queryByText("agent")).toBeNull();
+  });
+
+  it("labels the sidebar as the conversation sidebar and keeps core controls visible", async () => {
+    render(<ChatLayout />);
+
+    const sidebar = await screen.findByLabelText("会话侧边栏");
+    expect(within(sidebar).getByText("OpenDesign")).toBeInTheDocument();
+    expect(within(sidebar).getByRole("button", { name: "新聊天" })).toBeInTheDocument();
+    expect(within(sidebar).getByRole("searchbox", { name: "搜索历史会话" })).toBeInTheDocument();
+    expect(within(sidebar).getByRole("button", { name: "刷新历史会话" })).toBeInTheDocument();
   });
 
   it("collapses and expands thread history without removing session metadata", async () => {
