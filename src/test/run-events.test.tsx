@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import {
   mockAdminFetch,
+  deferred,
   respondMock,
   streamMocks,
 } from "./chat-harness";
@@ -181,6 +182,72 @@ describe("Run events panel", () => {
         { interruptId: "interrupt-mcp-1", namespace: ["tools"] },
       );
     });
+  });
+
+  it("prevents duplicate approval responses and hides a consumed interrupt after submission", async () => {
+    const approvalResponse = deferred<void>();
+    respondMock.mockReturnValueOnce(approvalResponse.promise);
+    streamMocks.stream.interrupt = {
+      id: "interrupt-rfem-start",
+      namespace: ["tools"],
+      value: {
+        kind: "rfem_tool_approval",
+        tool_name: "mcp__rfem__start_rfem",
+        risk_level: "high",
+        args: {},
+        message: "RFEM 高风险工具调用需要用户确认。",
+        allowed_decisions: ["approve", "edit", "reject"],
+      },
+    };
+
+    render(<ChatLayout />);
+
+    const approvalCard = await screen.findByTestId("tool-approval-card");
+    const approveButton = within(approvalCard).getByRole("button", { name: "批准" });
+
+    fireEvent.click(approveButton);
+    fireEvent.click(approveButton);
+
+    expect(respondMock).toHaveBeenCalledTimes(1);
+    expect(approveButton).toBeDisabled();
+    expect(within(approvalCard).getByRole("button", { name: "编辑后批准" })).toBeDisabled();
+    expect(within(approvalCard).getByRole("button", { name: "拒绝" })).toBeDisabled();
+
+    await act(async () => {
+      approvalResponse.resolve();
+      await approvalResponse.promise;
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByTestId("tool-approval-card")).not.toBeInTheDocument();
+    });
+  });
+
+  it("clears stale approval cards without surfacing already-consumed interrupt errors", async () => {
+    respondMock.mockRejectedValueOnce(
+      new Error("Unknown or already-consumed interrupt: interrupt-rfem-start"),
+    );
+    streamMocks.stream.interrupt = {
+      id: "interrupt-rfem-start",
+      namespace: ["tools"],
+      value: {
+        kind: "rfem_tool_approval",
+        tool_name: "mcp__rfem__start_rfem",
+        risk_level: "high",
+        args: {},
+        message: "RFEM 高风险工具调用需要用户确认。",
+      },
+    };
+
+    render(<ChatLayout />);
+
+    const approvalCard = await screen.findByTestId("tool-approval-card");
+    fireEvent.click(within(approvalCard).getByRole("button", { name: "批准" }));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId("tool-approval-card")).not.toBeInTheDocument();
+    });
+    expect(screen.queryByText(/Unknown or already-consumed interrupt/)).not.toBeInTheDocument();
   });
 });
 

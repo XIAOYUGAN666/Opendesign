@@ -15,7 +15,7 @@ def default_connector_config_path() -> Path:
     app_data = os.environ.get("APPDATA", "").strip()
     if app_data:
         return Path(app_data) / "OpenDesign" / "mcp-connectors.json"
-    repo_root = Path(__file__).resolve().parents[3]
+    repo_root = Path(__file__).parents[3]
     return repo_root / ".run" / "mcp" / "connectors.json"
 
 
@@ -54,4 +54,3 @@ class ConnectorConfigStore:
             encoding="utf-8",
         )
         return config
-

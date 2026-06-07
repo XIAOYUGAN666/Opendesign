@@ -158,6 +158,24 @@ function toolCallKeys(toolCall: ToolCallView): string[] {
   return [toolCall.callId].filter((id): id is string => Boolean(id));
 }
 
+function approvalInterruptKey(interrupt: InterruptView | undefined): string | null {
+  if (!interrupt) {
+    return null;
+  }
+  if (interrupt.id) {
+    return interrupt.id;
+  }
+  const namespace = Array.isArray(interrupt.namespace) ? interrupt.namespace.join("/") : "";
+  const kind = interrupt.value?.kind ?? "";
+  const toolName = interrupt.value?.tool_name ?? "";
+  return `${namespace}:${kind}:${toolName}:${formatToolValue(interrupt.value?.args)}`;
+}
+
+function isAlreadyConsumedInterruptError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  return message.includes("Unknown or already-consumed interrupt");
+}
+
 type RawMessageToolCall = {
   id?: unknown;
   callId?: unknown;
@@ -258,12 +276,16 @@ export function ChatLayout() {
   const [isRunCancelling, setIsRunCancelling] = useState(false);
   const [approvalDraftArgs, setApprovalDraftArgs] = useState("");
   const [approvalDraftError, setApprovalDraftError] = useState("");
+  const [approvalSubmittingKey, setApprovalSubmittingKey] = useState<string | null>(null);
+  const [consumedApprovalKeys, setConsumedApprovalKeys] = useState<Set<string>>(() => new Set());
   const [isAtThreadBottom, setIsAtThreadBottom] = useState(true);
   const [copyStatusMessage, setCopyStatusMessage] = useState("");
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const capabilitiesRef = useRef(capabilities);
   const capabilityRevisionRef = useRef(0);
   const knowledgeStatusRef = useRef<KnowledgeStatus | null>(knowledgeStatus);
+  const approvalSubmittingKeyRef = useRef<string | null>(null);
+  const consumedApprovalKeysRef = useRef<Set<string>>(new Set());
 
   const stream = useStream<AgentState>({
     apiUrl: AGENT_SERVER_URL,
@@ -289,7 +311,16 @@ export function ChatLayout() {
   const messages = stream.messages as BaseMessage[];
   const toolCalls = stream.toolCalls;
   const interrupts = ((stream as unknown as { interrupts?: InterruptView[] }).interrupts ?? []);
-  const activeInterrupt = ((stream as unknown as { interrupt?: InterruptView }).interrupt ?? interrupts[0]);
+  const rawActiveInterrupt = ((stream as unknown as { interrupt?: InterruptView }).interrupt ?? interrupts[0]);
+  const rawActiveInterruptKey = approvalInterruptKey(rawActiveInterrupt);
+  const activeInterrupt =
+    rawActiveInterruptKey && consumedApprovalKeys.has(rawActiveInterruptKey)
+      ? undefined
+      : rawActiveInterrupt;
+  const activeInterruptKey = approvalInterruptKey(activeInterrupt);
+  const isApprovalSubmitting = Boolean(
+    activeInterruptKey && approvalSubmittingKey === activeInterruptKey,
+  );
   const streamValues = (
     (stream as unknown as { values?: AgentState }).values ?? { messages: [] }
   ) as AgentState;
@@ -527,7 +558,7 @@ export function ChatLayout() {
   useEffect(() => {
     setApprovalDraftArgs(formatToolValue(activeInterrupt?.value?.args));
     setApprovalDraftError("");
-  }, [activeInterrupt]);
+  }, [activeInterrupt, activeInterruptKey]);
 
   useEffect(() => {
     const next = loadCapabilities(activeThreadId);
@@ -736,6 +767,10 @@ export function ChatLayout() {
     setDraft("");
     setOptimisticUserMessage("");
     setSubmitError("");
+    approvalSubmittingKeyRef.current = null;
+    consumedApprovalKeysRef.current = new Set();
+    setApprovalSubmittingKey(null);
+    setConsumedApprovalKeys(new Set());
   }
 
   function approvalAllows(decision: "approve" | "edit" | "reject"): boolean {
@@ -745,6 +780,14 @@ export function ChatLayout() {
 
   async function respondToApproval(type: "approve" | "edit" | "reject"): Promise<void> {
     if (!activeInterrupt) {
+      return;
+    }
+    const approvalKey = approvalInterruptKey(activeInterrupt);
+    if (
+      approvalKey &&
+      (approvalSubmittingKeyRef.current === approvalKey ||
+        consumedApprovalKeysRef.current.has(approvalKey))
+    ) {
       return;
     }
     const target = activeInterrupt.id
@@ -765,14 +808,40 @@ export function ChatLayout() {
       }
     }
     setApprovalDraftError("");
+    setSubmitError("");
+    if (approvalKey) {
+      approvalSubmittingKeyRef.current = approvalKey;
+      setApprovalSubmittingKey(approvalKey);
+    }
     try {
       await (stream.respond as (response: unknown, target?: unknown) => Promise<void>)(
         response,
         target,
       );
+      if (approvalKey) {
+        consumedApprovalKeysRef.current = new Set([
+          ...consumedApprovalKeysRef.current,
+          approvalKey,
+        ]);
+        setConsumedApprovalKeys(new Set(consumedApprovalKeysRef.current));
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : "提交确认失败";
+      if (approvalKey && isAlreadyConsumedInterruptError(error)) {
+        consumedApprovalKeysRef.current = new Set([
+          ...consumedApprovalKeysRef.current,
+          approvalKey,
+        ]);
+        setConsumedApprovalKeys(new Set(consumedApprovalKeysRef.current));
+        setSubmitError("");
+        return;
+      }
       setSubmitError(message);
+    } finally {
+      if (approvalKey && approvalSubmittingKeyRef.current === approvalKey) {
+        approvalSubmittingKeyRef.current = null;
+        setApprovalSubmittingKey(null);
+      }
     }
   }
 
@@ -809,6 +878,7 @@ export function ChatLayout() {
           approvalAllows={approvalAllows}
           approvalDraftArgs={approvalDraftArgs}
           approvalDraftError={approvalDraftError}
+          isApprovalSubmitting={isApprovalSubmitting}
           hasRunActivity={hasRunActivity}
           isAtThreadBottom={isAtThreadBottom}
           isLoading={stream.isLoading}

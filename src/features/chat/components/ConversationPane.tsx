@@ -14,6 +14,14 @@ import MarkdownMessage from "./MarkdownMessage";
 import { RunEventsPanel } from "./RunEventsPanel";
 import { ToolCallList } from "./ToolTimeline";
 
+type PlainTextMessageProps = {
+  content: string;
+};
+
+function PlainTextMessage({ content }: PlainTextMessageProps) {
+  return <div className="assistant-plain-text">{content}</div>;
+}
+
 export type ConversationPaneProps = {
   activeInterrupt: InterruptView | undefined;
   activeRunId: string | null;
@@ -28,6 +36,7 @@ export type ConversationPaneProps = {
   copyStatusMessage: string;
   hasRunActivity: boolean;
   isAtThreadBottom: boolean;
+  isApprovalSubmitting: boolean;
   isLoading: boolean;
   isRunCancelling: boolean;
   latestRunLabel: string;
@@ -61,6 +70,7 @@ export function ConversationPane({
   copyStatusMessage,
   hasRunActivity,
   isAtThreadBottom,
+  isApprovalSubmitting,
   isLoading,
   isRunCancelling,
   latestRunLabel,
@@ -135,7 +145,11 @@ export function ConversationPane({
                       </header>
                       {content.trim() ? (
                         <div className="assistant-message-content">
-                          <MarkdownMessage content={content} />
+                          {isAssistant ? (
+                            <MarkdownMessage content={content} />
+                          ) : (
+                            <PlainTextMessage content={content} />
+                          )}
                         </div>
                       ) : null}
                       {isAssistant ? <ToolCallList toolCalls={messageToolCalls} /> : null}
@@ -154,6 +168,7 @@ export function ConversationPane({
                 approvalAllows={approvalAllows}
                 approvalDraftArgs={approvalDraftArgs}
                 approvalDraftError={approvalDraftError}
+                isApprovalSubmitting={isApprovalSubmitting}
                 isLoading={isLoading}
                 isRunCancelling={isRunCancelling}
                 latestRunLabel={latestRunLabel}

@@ -77,6 +77,24 @@ describe("Chat layout", () => {
     }
   });
 
+  it("renders user messages as plain text and assistant messages as Markdown", async () => {
+    streamMocks.stream.messages = [
+      { id: "human-md", type: "human", content: "# title\nsecond line" },
+      { id: "ai-md", type: "ai", content: "# title" },
+    ] as never;
+
+    render(<ChatLayout />);
+
+    const rows = await screen.findAllByTestId("conversation-message-item");
+    expect(rows).toHaveLength(2);
+
+    expect(within(rows[0]).queryByRole("heading", { name: "title" })).not.toBeInTheDocument();
+    expect(rows[0]).toHaveTextContent("# title");
+    expect(rows[0].textContent).toContain("second line");
+
+    expect(within(rows[1]).getByRole("heading", { name: "title" })).toBeInTheDocument();
+  });
+
   it("submits the input-area web search switch with the message", async () => {
     render(<ChatLayout />);
 

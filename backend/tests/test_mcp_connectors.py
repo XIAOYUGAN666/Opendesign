@@ -210,6 +210,38 @@ def test_user_mcp_connector_api_lists_rfem_and_writes_secret(
     assert admin_response.status_code == 404
 
 
+def test_discover_tools_does_not_resolve_paths_on_event_loop(monkeypatch):
+    def search_docs(query: str) -> str:
+        return f"found {query}"
+
+    raw_tool = StructuredTool.from_function(
+        func=search_docs,
+        name="health_check",
+        description="Returns connector health",
+    )
+    raw_tool.metadata = {"readOnlyHint": True, "mcp_tool_name": "health_check"}
+
+    async def fake_load_mcp_tools(_settings):
+        server_config = _settings.mcp_servers["rfem"]
+        assert "httpx_client_factory" in server_config
+        async with server_config["httpx_client_factory"]() as client:
+            assert client._trust_env is False
+        return [raw_tool]
+
+    def fail_getcwd():
+        raise RuntimeError("os.getcwd is blocked on the event loop")
+
+    monkeypatch.setattr("app.mcp_connectors.service.load_mcp_tools", fake_load_mcp_tools)
+    client = TestClient(app)
+
+    with monkeypatch.context() as blocked:
+        blocked.setattr("os.getcwd", fail_getcwd)
+        response = client.get("/api/mcp/connectors/rfem/tools")
+
+    assert response.status_code == 200
+    assert response.json()["items"][0]["mcp_tool_name"] == "health_check"
+
+
 def test_mcp_tool_provider_reloads_mcp_json_when_file_mtime_changes(
     monkeypatch,
     tmp_path: Path,

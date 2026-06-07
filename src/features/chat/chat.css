@@ -290,6 +290,12 @@
   margin-bottom: 0;
 }
 
+.assistant-plain-text {
+  max-width: 86ch;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .assistant-markdown p {
   margin: 0 0 10px;
   max-width: 86ch;

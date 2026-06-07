@@ -41,7 +41,7 @@ class ConnectorProcessManager:
         command = self.build_command(manifest, config)
         process = subprocess.Popen(
             command,
-            cwd=str(Path(__file__).resolve().parents[2]),
+            cwd=str(Path(__file__).parents[2]),
             env=self.build_env(),
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -97,7 +97,7 @@ class ConnectorProcessManager:
 
     def build_env(self) -> dict[str, str]:
         env = os.environ.copy()
-        backend_root = str(Path(__file__).resolve().parents[2])
+        backend_root = str(Path(__file__).parents[2])
         existing = env.get("PYTHONPATH")
         env["PYTHONPATH"] = (
             f"{backend_root}{os.pathsep}{existing}" if existing else backend_root
@@ -106,4 +106,3 @@ class ConnectorProcessManager:
 
 
 PROCESS_MANAGER = ConnectorProcessManager()
-

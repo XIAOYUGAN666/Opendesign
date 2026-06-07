@@ -12,7 +12,7 @@ def default_mcp_config_path() -> Path:
     raw = os.environ.get("OPENDESIGN_MCP_CONFIG_PATH", "").strip()
     if raw:
         return Path(raw)
-    return Path(__file__).resolve().parents[2] / "mcp.json"
+    return Path(__file__).parents[2] / "mcp.json"
 
 
 def read_mcp_config(path: str | Path | None = None) -> dict[str, Any]:
@@ -49,4 +49,3 @@ def sync_connector_to_mcp_json(
         encoding="utf-8",
     )
     return payload
-

@@ -1,26 +1,55 @@
 import type { BaseMessage } from "@langchain/core/messages";
 import { AIMessage, HumanMessage } from "@langchain/core/messages";
 
-export function messageText(message: BaseMessage): string {
-  const content = message.content;
-  if (typeof content === "string") {
-    return content;
+function primitiveText(value: unknown): string | null {
+  if (typeof value === "string") {
+    return value;
+  }
+  if (
+    typeof value === "number" ||
+    typeof value === "boolean" ||
+    typeof value === "bigint"
+  ) {
+    return String(value);
+  }
+  return null;
+}
+
+function contentPartText(part: unknown): string {
+  const primitive = primitiveText(part);
+  if (primitive !== null) {
+    return primitive;
+  }
+  if (!part || typeof part !== "object") {
+    return "";
+  }
+
+  const raw = part as { content?: unknown; text?: unknown };
+  const text = primitiveText(raw.text);
+  if (text !== null) {
+    return text;
+  }
+
+  const content = primitiveText(raw.content);
+  return content ?? "";
+}
+
+function messageContentText(content: unknown, stringifyFallback: boolean): string {
+  const primitive = primitiveText(content);
+  if (primitive !== null) {
+    return primitive;
   }
   if (Array.isArray(content)) {
     return content
-      .map((part) => {
-        if (typeof part === "string") {
-          return part;
-        }
-        if (part && typeof part === "object" && "text" in part) {
-          return String((part as { text?: unknown }).text ?? "");
-        }
-        return "";
-      })
+      .map(contentPartText)
       .filter(Boolean)
       .join("\n");
   }
-  return String(content ?? "");
+  return stringifyFallback ? String(content ?? "") : "";
+}
+
+export function messageText(message: BaseMessage): string {
+  return messageContentText(message.content, true);
 }
 
 export function isHumanMessage(message: BaseMessage): boolean {
@@ -39,25 +68,7 @@ export function messageTextFromUnknown(message: unknown): string {
   if (!message || typeof message !== "object") {
     return "";
   }
-  const content = (message as { content?: unknown }).content;
-  if (typeof content === "string") {
-    return content;
-  }
-  if (Array.isArray(content)) {
-    return content
-      .map((part) => {
-        if (typeof part === "string") {
-          return part;
-        }
-        if (part && typeof part === "object" && "text" in part) {
-          return String((part as { text?: unknown }).text ?? "");
-        }
-        return "";
-      })
-      .filter(Boolean)
-      .join("\n");
-  }
-  return "";
+  return messageContentText((message as { content?: unknown }).content, false);
 }
 
 export function isUnknownHumanMessage(message: unknown): boolean {

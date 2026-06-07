@@ -6,6 +6,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+import httpx
+
 from app.agent.tools.mcp import load_mcp_tools
 from app.agent.tools.registry import describe_tool
 from app.mcp_connectors.config import ConnectorConfigStore
@@ -14,6 +16,23 @@ from app.mcp_connectors.models import ConnectorManifest, ConnectorUserConfig
 from app.mcp_connectors.registry import built_in_connector_manifests, manifest_by_id
 from app.mcp_connectors.secrets import dlubal_secret_status, write_dlubal_api_key
 from app.mcp_connectors.sync import default_mcp_config_path, sync_connector_to_mcp_json
+
+
+def _local_mcp_http_client_factory(
+    headers: dict[str, str] | None = None,
+    timeout: httpx.Timeout | None = None,
+    auth: httpx.Auth | None = None,
+) -> httpx.AsyncClient:
+    kwargs: dict[str, Any] = {
+        "follow_redirects": True,
+        "trust_env": False,
+        "timeout": timeout or httpx.Timeout(30.0, read=300.0),
+    }
+    if headers is not None:
+        kwargs["headers"] = headers
+    if auth is not None:
+        kwargs["auth"] = auth
+    return httpx.AsyncClient(**kwargs)
 
 
 class ConnectorService:
@@ -95,6 +114,7 @@ class ConnectorService:
                     "transport": "http",
                     "url": manifest.mcp_url(config),
                     "timeout_seconds": manifest.timeout_seconds,
+                    "httpx_client_factory": _local_mcp_http_client_factory,
                 }
             }
         )
@@ -203,4 +223,3 @@ class ConnectorService:
 
 def connector_service() -> ConnectorService:
     return ConnectorService()
-

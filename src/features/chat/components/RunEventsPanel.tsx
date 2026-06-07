@@ -28,6 +28,7 @@ export type RunEventsPanelProps = {
   approvalDraftArgs: string;
   approvalDraftError: string;
   copyStatusMessage: string;
+  isApprovalSubmitting: boolean;
   isLoading: boolean;
   isRunCancelling: boolean;
   latestRunLabel: string;
@@ -51,6 +52,7 @@ export function RunEventsPanel({
   approvalDraftArgs,
   approvalDraftError,
   copyStatusMessage,
+  isApprovalSubmitting,
   isLoading,
   isRunCancelling,
   latestRunLabel,
@@ -239,7 +241,11 @@ export function RunEventsPanel({
           ) : null}
 
           {activeInterrupt ? (
-            <section className="approval-card" data-testid="tool-approval-card">
+            <section
+              className="approval-card"
+              data-testid="tool-approval-card"
+              aria-busy={isApprovalSubmitting}
+            >
               <div className="approval-card-icon">
                 <ShieldAlert size={16} />
               </div>
@@ -261,6 +267,7 @@ export function RunEventsPanel({
                       value={approvalDraftArgs}
                       rows={5}
                       spellCheck={false}
+                      disabled={isApprovalSubmitting}
                       onChange={(event) => onApprovalDraftChange(event.target.value)}
                     />
                   </label>
@@ -270,17 +277,32 @@ export function RunEventsPanel({
                 ) : null}
                 <div className="approval-actions">
                   {approvalAllows("approve") ? (
-                    <button type="button" className="approval-approve" onClick={() => onRespondToApproval("approve")}>
+                    <button
+                      type="button"
+                      className="approval-approve"
+                      disabled={isApprovalSubmitting}
+                      onClick={() => onRespondToApproval("approve")}
+                    >
                       批准
                     </button>
                   ) : null}
                   {approvalAllows("edit") ? (
-                    <button type="button" className="approval-edit" onClick={() => onRespondToApproval("edit")}>
+                    <button
+                      type="button"
+                      className="approval-edit"
+                      disabled={isApprovalSubmitting}
+                      onClick={() => onRespondToApproval("edit")}
+                    >
                       编辑后批准
                     </button>
                   ) : null}
                   {approvalAllows("reject") ? (
-                    <button type="button" className="approval-reject" onClick={() => onRespondToApproval("reject")}>
+                    <button
+                      type="button"
+                      className="approval-reject"
+                      disabled={isApprovalSubmitting}
+                      onClick={() => onRespondToApproval("reject")}
+                    >
                       拒绝
                     </button>
                   ) : null}

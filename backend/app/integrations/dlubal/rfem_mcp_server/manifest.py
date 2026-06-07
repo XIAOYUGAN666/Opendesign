@@ -6,7 +6,7 @@ from app.mcp_connectors.models import ConnectorManifest
 
 
 def _repo_root() -> Path:
-    return Path(__file__).resolve().parents[5]
+    return Path(__file__).parents[5]
 
 
 def _rfem_venv_python_path() -> Path:

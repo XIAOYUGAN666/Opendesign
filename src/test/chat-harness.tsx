@@ -21,6 +21,7 @@ type MockInterrupt = {
     risk_level?: string;
     args?: Record<string, unknown>;
     message?: string;
+    allowed_decisions?: string[];
   };
 };
 
