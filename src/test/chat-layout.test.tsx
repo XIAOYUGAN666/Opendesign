@@ -17,16 +17,32 @@ describe("Chat layout", () => {
     mockAdminFetch();
   });
 
-  it("shows thread-scoped web and Dlubal capability controls in chat", async () => {
+  async function openToolsMenu() {
+    const toolsButton = await screen.findByRole("button", { name: "打开工具菜单" });
+    fireEvent.click(toolsButton);
+    return screen.getByRole("menu", { name: "工具菜单" });
+  }
+
+  it("shows the three confirmed tools inside the composer tools menu", async () => {
     render(<ChatLayout />);
 
-    const composerTools = await screen.findByTestId("thread-capability-controls");
     expect(screen.getByRole("textbox", { name: "消息输入" })).toBeInTheDocument();
-    expect(within(composerTools).getByRole("button", { name: "联网搜索" })).toBeInTheDocument();
-    expect(within(composerTools).getByRole("button", { name: "Dlubal 知识库" })).toBeInTheDocument();
-    expect(within(composerTools).getByRole("link", { name: "连接器" })).toHaveAttribute("href", "/connectors");
-    expect(within(composerTools).queryByRole("button", { name: "连接 RFEM" })).toBeNull();
-    expect(screen.queryByText("会话能力")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "语音输入" })).not.toBeInTheDocument();
+
+    const toolsButton = await screen.findByRole("button", { name: "打开工具菜单" });
+    expect(toolsButton).toHaveAttribute("aria-haspopup", "menu");
+    expect(toolsButton).toHaveAttribute("aria-expanded", "false");
+
+    fireEvent.click(toolsButton);
+
+    const menu = screen.getByRole("menu", { name: "工具菜单" });
+    expect(toolsButton).toHaveAttribute("aria-expanded", "true");
+    expect(within(menu).getByRole("menuitemcheckbox", { name: /联网搜索/ })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitemcheckbox", { name: /Dlubal 知识库/ })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: /连接器/ })).toHaveAttribute("href", "/connectors");
+    expect(within(menu).queryByText("Create an image")).not.toBeInTheDocument();
+    expect(within(menu).queryByText("Run deep research")).not.toBeInTheDocument();
+    expect(within(menu).queryByText("Think longer")).not.toBeInTheDocument();
   });
 
   it("provides mobile entry points for session history and task board", async () => {
@@ -124,11 +140,12 @@ describe("Chat layout", () => {
   it("submits the input-area web search switch with the message", async () => {
     render(<ChatLayout />);
 
-    const webSearchToggle = await screen.findByRole("button", { name: "联网搜索" });
-    expect(webSearchToggle).toHaveAttribute("aria-pressed", "false");
+    const menu = await openToolsMenu();
+    const webSearchToggle = within(menu).getByRole("menuitemcheckbox", { name: /联网搜索/ });
+    expect(webSearchToggle).toHaveAttribute("aria-checked", "false");
 
     fireEvent.click(webSearchToggle);
-    expect(webSearchToggle).toHaveAttribute("aria-pressed", "true");
+    expect(webSearchToggle).toHaveAttribute("aria-checked", "true");
 
     fireEvent.change(screen.getByTestId("conversation-input"), {
       target: { value: "查一下 LangChain Tavily 最新文档" },
@@ -141,6 +158,35 @@ describe("Chat layout", () => {
           messages: [{ type: "human", content: "查一下 LangChain Tavily 最新文档" }],
           web_search_enabled: true,
           dlubal_knowledge_enabled: false,
+        }),
+        expect.any(Object),
+      );
+    });
+  });
+
+  it("toggles web search from the tools menu and keeps the menu open for another toggle", async () => {
+    render(<ChatLayout />);
+
+    const menu = await openToolsMenu();
+    const webSearchItem = within(menu).getByRole("menuitemcheckbox", { name: /联网搜索/ });
+
+    expect(webSearchItem).toHaveAttribute("aria-checked", "false");
+
+    fireEvent.click(webSearchItem);
+
+    expect(screen.getByRole("menu", { name: "工具菜单" })).toBeInTheDocument();
+    expect(webSearchItem).toHaveAttribute("aria-checked", "true");
+
+    fireEvent.change(screen.getByTestId("conversation-input"), {
+      target: { value: "查一下 LangChain 文档" },
+    });
+    fireEvent.click(screen.getByTestId("conversation-send"));
+
+    await waitFor(() => {
+      expect(submitMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          messages: [{ type: "human", content: "查一下 LangChain 文档" }],
+          web_search_enabled: true,
         }),
         expect.any(Object),
       );
@@ -202,8 +248,9 @@ describe("Chat layout", () => {
     render(<ChatLayout />);
 
     fireEvent.click(await screen.findByRole("button", { name: "新聊天" }));
-    const webSearchToggle = screen.getByRole("button", { name: "联网搜索" });
-    expect(webSearchToggle).toHaveAttribute("aria-pressed", "true");
+    const menu = await openToolsMenu();
+    const webSearchToggle = within(menu).getByRole("menuitemcheckbox", { name: /联网搜索/ });
+    expect(webSearchToggle).toHaveAttribute("aria-checked", "true");
 
     fireEvent.change(screen.getByTestId("conversation-input"), {
       target: { value: "现在南京是什么天气" },
@@ -229,7 +276,8 @@ describe("Chat layout", () => {
 
     render(<ChatLayout />);
 
-    const dlubalToggle = await screen.findByRole("button", { name: "Dlubal 知识库" });
+    const menu = await openToolsMenu();
+    const dlubalToggle = within(menu).getByRole("menuitemcheckbox", { name: /Dlubal 知识库/ });
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
@@ -238,7 +286,7 @@ describe("Chat layout", () => {
       );
     });
     await waitFor(() => {
-      expect(dlubalToggle).toHaveAttribute("aria-pressed", "true");
+      expect(dlubalToggle).toHaveAttribute("aria-checked", "true");
     });
 
     fireEvent.change(screen.getByTestId("conversation-input"), {
@@ -285,7 +333,8 @@ describe("Chat layout", () => {
 
     render(<ChatLayout />);
 
-    const webSearchToggle = await screen.findByRole("button", { name: "联网搜索" });
+    const menu = await openToolsMenu();
+    const webSearchToggle = within(menu).getByRole("menuitemcheckbox", { name: /联网搜索/ });
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
         "http://127.0.0.1:2024/api/threads/thread-a/capabilities",
@@ -294,7 +343,7 @@ describe("Chat layout", () => {
     });
 
     fireEvent.click(webSearchToggle);
-    expect(webSearchToggle).toHaveAttribute("aria-pressed", "true");
+    expect(webSearchToggle).toHaveAttribute("aria-checked", "true");
 
     await act(async () => {
       capabilitiesRequest.resolve(jsonResponse({
@@ -305,7 +354,7 @@ describe("Chat layout", () => {
       await capabilitiesRequest.promise;
     });
 
-    expect(webSearchToggle).toHaveAttribute("aria-pressed", "true");
+    expect(webSearchToggle).toHaveAttribute("aria-checked", "true");
 
     fireEvent.change(screen.getByTestId("conversation-input"), {
       target: { value: "联网搜索不要被旧快照关掉" },
@@ -354,7 +403,8 @@ describe("Chat layout", () => {
 
     render(<ChatLayout />);
 
-    const dlubalToggle = await screen.findByRole("button", { name: "Dlubal 知识库" });
+    const menu = await openToolsMenu();
+    const dlubalToggle = within(menu).getByRole("menuitemcheckbox", { name: /Dlubal 知识库/ });
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
@@ -385,7 +435,7 @@ describe("Chat layout", () => {
     });
 
     await waitFor(() => {
-      expect(dlubalToggle).toHaveAttribute("aria-pressed", "false");
+      expect(dlubalToggle).toHaveAttribute("aria-checked", "false");
     });
     expect(dlubalToggle).toHaveTextContent("索引不可用");
 
@@ -409,8 +459,9 @@ describe("Chat layout", () => {
     const fetchMock = mockAdminFetch();
     render(<ChatLayout />);
 
-    const dlubalToggle = await screen.findByRole("button", { name: "Dlubal 知识库" });
-    expect(dlubalToggle).toHaveAttribute("aria-pressed", "false");
+    const menu = await openToolsMenu();
+    const dlubalToggle = within(menu).getByRole("menuitemcheckbox", { name: /Dlubal 知识库/ });
+    expect(dlubalToggle).toHaveAttribute("aria-checked", "false");
 
     fireEvent.click(dlubalToggle);
 
@@ -432,7 +483,7 @@ describe("Chat layout", () => {
         }),
       );
     });
-    expect(dlubalToggle).toHaveAttribute("aria-pressed", "true");
+    expect(dlubalToggle).toHaveAttribute("aria-checked", "true");
   });
 
   it("keeps Dlubal enablement from overwriting capability toggles made while readiness is pending", async () => {
@@ -464,14 +515,15 @@ describe("Chat layout", () => {
 
     render(<ChatLayout />);
 
-    const dlubalToggle = await screen.findByRole("button", { name: "Dlubal 知识库" });
-    const webSearchToggle = await screen.findByRole("button", { name: "联网搜索" });
+    const menu = await openToolsMenu();
+    const dlubalToggle = within(menu).getByRole("menuitemcheckbox", { name: /Dlubal 知识库/ });
+    const webSearchToggle = within(menu).getByRole("menuitemcheckbox", { name: /联网搜索/ });
 
     fireEvent.click(dlubalToggle);
     fireEvent.click(webSearchToggle);
 
     await waitFor(() => {
-      expect(webSearchToggle).toHaveAttribute("aria-pressed", "true");
+      expect(webSearchToggle).toHaveAttribute("aria-checked", "true");
     });
 
     mountStatusRequest.resolve(jsonResponse(readyKnowledgeStatus));
@@ -518,11 +570,12 @@ describe("Chat layout", () => {
     });
     render(<ChatLayout />);
 
-    const dlubalToggle = await screen.findByRole("button", { name: "Dlubal 知识库" });
+    const menu = await openToolsMenu();
+    const dlubalToggle = within(menu).getByRole("menuitemcheckbox", { name: /Dlubal 知识库/ });
     fireEvent.click(dlubalToggle);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("索引不可用");
-    expect(dlubalToggle).toHaveAttribute("aria-pressed", "false");
+    expect(dlubalToggle).toHaveAttribute("aria-checked", "false");
   });
 
   it("disables persisted Dlubal capability when mount-time knowledge status is unavailable", async () => {
@@ -545,9 +598,10 @@ describe("Chat layout", () => {
 
     render(<ChatLayout />);
 
-    const dlubalToggle = await screen.findByRole("button", { name: "Dlubal 知识库" });
+    const menu = await openToolsMenu();
+    const dlubalToggle = within(menu).getByRole("menuitemcheckbox", { name: /Dlubal 知识库/ });
     await waitFor(() => {
-      expect(dlubalToggle).toHaveAttribute("aria-pressed", "false");
+      expect(dlubalToggle).toHaveAttribute("aria-checked", "false");
     });
     expect(dlubalToggle).toHaveTextContent("索引不可用");
 

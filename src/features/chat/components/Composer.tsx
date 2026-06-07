@@ -1,6 +1,17 @@
-import { useId, useLayoutEffect, useRef } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
-import { BookOpen, Cable, Globe2, Loader2, SendHorizontal, Square } from "lucide-react";
+import {
+  BookOpen,
+  Cable,
+  Check,
+  ChevronDown,
+  Globe2,
+  Loader2,
+  Plus,
+  SendHorizontal,
+  SlidersHorizontal,
+  Square,
+} from "lucide-react";
 
 import type { ThreadCapabilities } from "../../admin/api";
 import "./composer.css";
@@ -31,7 +42,11 @@ export function Composer({
   onToggleCapability,
 }: ComposerProps) {
   const inputId = useId();
+  const menuId = useId();
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const toolsButtonRef = useRef<HTMLButtonElement | null>(null);
+  const [isToolsOpen, setIsToolsOpen] = useState(false);
   const hasDraft = draft.trim().length > 0;
   const isStopAction = isLoading && !hasDraft;
   const submitLabel = isStopping ? "正在停止" : isStopAction ? "停止生成" : "发送";
@@ -42,8 +57,36 @@ export function Composer({
       return;
     }
     textarea.style.height = "auto";
-    textarea.style.height = `${Math.min(textarea.scrollHeight, 160)}px`;
+    textarea.style.height = `${Math.min(textarea.scrollHeight, 170)}px`;
   }, [draft]);
+
+  useEffect(() => {
+    if (!isToolsOpen) {
+      return;
+    }
+
+    function onPointerDown(event: PointerEvent): void {
+      const target = event.target as Node;
+      if (menuRef.current?.contains(target) || toolsButtonRef.current?.contains(target)) {
+        return;
+      }
+      setIsToolsOpen(false);
+    }
+
+    function onDocumentKeyDown(event: globalThis.KeyboardEvent): void {
+      if (event.key === "Escape") {
+        setIsToolsOpen(false);
+        toolsButtonRef.current?.focus();
+      }
+    }
+
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onDocumentKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onDocumentKeyDown);
+    };
+  }, [isToolsOpen]);
 
   return (
     <form className="assistant-composer" data-testid="composer-shell" onSubmit={onSubmit}>
@@ -60,62 +103,105 @@ export function Composer({
           aria-label="消息输入"
           onKeyDown={onKeyDown}
           onChange={(event) => onDraftChange(event.target.value)}
-          placeholder="输入追问内容"
+          placeholder="发送消息...（@ 以提及，/ 用于命令）"
         />
-        <button
-          className={`assistant-send-button ${isStopAction ? "is-stop" : ""}`}
-          data-testid="conversation-send"
-          type="submit"
-          disabled={isStopping || (!isStopAction && !hasDraft)}
-          aria-label={submitLabel}
-          title={submitLabel}
-        >
-          {isStopping ? (
-            <Loader2 size={17} className="assistant-spin" />
-          ) : isStopAction ? (
-            <Square size={16} />
-          ) : (
-            <SendHorizontal size={17} />
-          )}
-        </button>
-      </div>
-      <div className="assistant-composer-tools" aria-label="输入工具" data-testid="thread-capability-controls">
-        <button
-          type="button"
-          className={`composer-tool-toggle ${capabilities.web_search_enabled ? "is-enabled" : ""}`}
-          onClick={() => void onToggleCapability("web_search_enabled")}
-          aria-label="联网搜索"
-          aria-pressed={capabilities.web_search_enabled}
-          title="联网搜索"
-        >
-          <Globe2 size={15} />
-          <span>联网搜索</span>
-        </button>
-        <button
-          type="button"
-          className={`composer-tool-toggle ${capabilities.dlubal_knowledge_enabled ? "is-enabled" : ""}`}
-          onClick={() => void onToggleCapability("dlubal_knowledge_enabled")}
-          aria-label="Dlubal 知识库"
-          aria-pressed={capabilities.dlubal_knowledge_enabled}
-          title="Dlubal 知识库"
-        >
-          <BookOpen size={15} />
-          <span>Dlubal 知识库</span>
-          <strong>{dlubalStatus}</strong>
-        </button>
-        <a
-          className="composer-tool-link"
-          href="/connectors"
-          aria-label="连接器"
-          title="连接器"
-        >
-          <Cable size={15} />
-          <span>连接器</span>
-          <strong>工业软件</strong>
-        </a>
+        <div className="assistant-composer-footer">
+          <button
+            type="button"
+            className="assistant-plus-button"
+            aria-label="添加附件暂不可用"
+            title="添加附件暂不可用"
+            disabled
+          >
+            <Plus size={18} />
+          </button>
+          <div className="assistant-composer-actions">
+            <div className="assistant-tools-menu-wrap">
+              <button
+                ref={toolsButtonRef}
+                type="button"
+                className="assistant-tools-button"
+                aria-label="打开工具菜单"
+                aria-haspopup="menu"
+                aria-expanded={isToolsOpen}
+                aria-controls={isToolsOpen ? menuId : undefined}
+                onClick={() => setIsToolsOpen((open) => !open)}
+              >
+                <SlidersHorizontal size={16} />
+                <span>Tools</span>
+                <ChevronDown size={14} />
+              </button>
+              {isToolsOpen ? (
+                <div
+                  ref={menuRef}
+                  id={menuId}
+                  className="assistant-tools-menu"
+                  role="menu"
+                  aria-label="工具菜单"
+                >
+                  <button
+                    type="button"
+                    role="menuitemcheckbox"
+                    aria-checked={capabilities.web_search_enabled}
+                    className={`assistant-tool-menu-item ${
+                      capabilities.web_search_enabled ? "is-enabled" : ""
+                    }`}
+                    onClick={() => void onToggleCapability("web_search_enabled")}
+                  >
+                    <Globe2 size={17} />
+                    <span>联网搜索</span>
+                    {capabilities.web_search_enabled ? <Check size={16} /> : null}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitemcheckbox"
+                    aria-checked={capabilities.dlubal_knowledge_enabled}
+                    className={`assistant-tool-menu-item ${
+                      capabilities.dlubal_knowledge_enabled ? "is-enabled" : ""
+                    }`}
+                    onClick={() => void onToggleCapability("dlubal_knowledge_enabled")}
+                  >
+                    <BookOpen size={17} />
+                    <span>Dlubal 知识库</span>
+                    <strong>{dlubalStatus}</strong>
+                    {capabilities.dlubal_knowledge_enabled ? <Check size={16} /> : null}
+                  </button>
+                  <a
+                    role="menuitem"
+                    className="assistant-tool-menu-item"
+                    href="/connectors"
+                    onClick={() => setIsToolsOpen(false)}
+                  >
+                    <Cable size={17} />
+                    <span>连接器</span>
+                    <strong>工业软件</strong>
+                  </a>
+                </div>
+              ) : null}
+            </div>
+            <button
+              className={`assistant-send-button ${isStopAction ? "is-stop" : ""}`}
+              data-testid="conversation-send"
+              type="submit"
+              disabled={isStopping || (!isStopAction && !hasDraft)}
+              aria-label={submitLabel}
+              title={submitLabel}
+            >
+              {isStopping ? (
+                <Loader2 size={17} className="assistant-spin" />
+              ) : isStopAction ? (
+                <Square size={16} />
+              ) : (
+                <SendHorizontal size={17} />
+              )}
+            </button>
+          </div>
+        </div>
       </div>
       {knowledgeStatusMessage ? (
-        <div className="composer-tool-warning" role="alert">{knowledgeStatusMessage}</div>
+        <div className="composer-tool-warning" role="alert">
+          {knowledgeStatusMessage}
+        </div>
       ) : null}
     </form>
   );

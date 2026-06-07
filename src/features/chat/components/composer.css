@@ -1,129 +1,170 @@
-.assistant-send-button {
-  width: 32px;
-  height: 32px;
-  border-radius: 7px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
-}
-
 .assistant-composer {
   flex: 0 0 auto;
-  padding: 12px 32px 18px;
-  border-top: 1px solid #e2e8f0;
-  background: #fff;
+  padding: 10px 32px 20px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0), #fff 22%);
 }
 
 .assistant-composer-box {
-  width: min(100%, 1320px);
-  max-width: 1320px;
+  width: min(100%, 760px);
   margin: 0 auto;
-  min-height: 54px;
-  border: 1px solid #cbd5e1;
-  border-radius: 8px;
+  min-height: 92px;
+  border: 1px solid #d4d4d8;
+  border-radius: 26px;
   background: #fff;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 38px;
+  grid-template-rows: minmax(38px, auto) 36px;
   gap: 8px;
-  align-items: end;
-  padding: 7px;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+  padding: 12px 14px 10px;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
   transition: border-color 160ms ease, box-shadow 160ms ease;
 }
 
 .assistant-composer-box:focus-within {
-  border-color: #0891b2;
-  box-shadow: 0 0 0 3px rgba(8, 145, 178, 0.14);
+  border-color: #a1a1aa;
+  box-shadow: 0 0 0 3px rgba(8, 145, 178, 0.12), 0 10px 30px rgba(15, 23, 42, 0.08);
 }
 
-.assistant-composer-tools {
-  width: min(100%, 1320px);
-  max-width: 1320px;
-  margin: 8px auto 0;
+.assistant-composer textarea {
+  min-height: 34px;
+  max-height: 170px;
+  resize: none;
+  border: none;
+  outline: none;
+  padding: 4px 6px;
+  color: #18181b;
+  background: transparent;
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.assistant-composer textarea::placeholder {
+  color: #8a8a92;
+}
+
+.assistant-composer-footer,
+.assistant-composer-actions {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
+}
+
+.assistant-composer-footer {
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.assistant-composer-actions {
   gap: 8px;
 }
 
-.composer-tool-toggle,
-.composer-tool-link {
-  height: 30px;
-  border: 1px solid #dbe4ef;
-  border-radius: 7px;
-  background: #fff;
-  color: #475569;
+.assistant-plus-button,
+.assistant-send-button,
+.assistant-tools-button {
+  border-radius: 999px;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 0 10px;
+  justify-content: center;
   font: inherit;
-  font-size: 12px;
-  font-weight: 650;
-  cursor: pointer;
-  text-decoration: none;
-  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
 }
 
-.composer-tool-toggle strong,
-.composer-tool-link strong {
-  color: #64748b;
+.assistant-plus-button {
+  width: 32px;
+  height: 32px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #52525b;
+}
+
+.assistant-plus-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
+}
+
+.assistant-tools-menu-wrap {
+  position: relative;
+}
+
+.assistant-tools-button {
+  height: 32px;
+  gap: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #3f3f46;
+  padding: 0 10px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.assistant-tools-button:hover,
+.assistant-tools-button[aria-expanded="true"] {
+  border-color: #e4e4e7;
+  background: #f4f4f5;
+  color: #18181b;
+}
+
+.assistant-tools-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 30;
+  width: 248px;
+  border: 1px solid #e4e4e7;
+  border-radius: 14px;
+  background: #fff;
+  padding: 7px;
+  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.16);
+}
+
+.assistant-tool-menu-item {
+  width: 100%;
+  min-height: 38px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: #18181b;
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 9px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.assistant-tool-menu-item:hover,
+.assistant-tool-menu-item:focus-visible {
+  border-color: #eeeeef;
+  background: #f4f4f5;
+}
+
+.assistant-tool-menu-item.is-enabled {
+  color: #075985;
+  background: #ecfeff;
+}
+
+.assistant-tool-menu-item strong {
+  color: #71717a;
   font-size: 11px;
   font-weight: 600;
 }
 
-.composer-tool-toggle:hover,
-.composer-tool-link:hover {
-  border-color: #0891b2;
-  background: #ecfeff;
-  color: #155e75;
-}
-
-.composer-tool-toggle.is-enabled {
-  border-color: #0891b2;
-  background: #0891b2;
-  color: #fff;
-}
-
-.composer-tool-toggle.is-enabled strong {
-  color: #fff;
-}
-
-.composer-tool-warning {
-  width: min(100%, 1320px);
-  max-width: 1320px;
-  margin: 8px auto 0;
-  border: 1px solid #fed7aa;
-  border-radius: 7px;
-  background: #fff7ed;
-  color: #9a3412;
-  padding: 8px 10px;
-  font-size: 12px;
-  line-height: 1.45;
-}
-
-.assistant-composer textarea {
-  min-height: 36px;
-  max-height: 160px;
-  resize: none;
-  border: none;
-  outline: none;
-  padding: 8px 10px;
-  color: #0f172a;
-  background: transparent;
-  font: inherit;
-  line-height: 1.45;
-}
-
 .assistant-send-button {
+  width: 34px;
+  height: 34px;
   border: none;
-  background: #1e293b;
+  background: #18181b;
   color: #fff;
+  cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease;
 }
 
 .assistant-send-button:hover:not(:disabled) {
-  background: #0f172a;
+  background: #27272a;
 }
 
 .assistant-send-button.is-stop {
@@ -135,14 +176,36 @@
 }
 
 .assistant-send-button:disabled {
-  background: #e2e8f0;
-  color: #94a3b8;
+  background: #e4e4e7;
+  color: #a1a1aa;
   cursor: not-allowed;
+}
+
+.composer-tool-warning {
+  width: min(100%, 760px);
+  margin: 8px auto 0;
+  border: 1px solid #fed7aa;
+  border-radius: 9px;
+  background: #fff7ed;
+  color: #9a3412;
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 1.45;
 }
 
 @media (max-width: 720px) {
   .assistant-composer {
-    padding: 10px 12px 14px;
+    padding: 8px 12px 14px;
+  }
+
+  .assistant-composer-box {
+    min-height: 88px;
+    border-radius: 22px;
+  }
+
+  .assistant-tools-menu {
+    right: -44px;
+    width: min(248px, calc(100vw - 28px));
   }
 }
 
