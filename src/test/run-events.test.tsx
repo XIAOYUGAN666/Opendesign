@@ -1,12 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 
-import {
-  mockAdminFetch,
-  deferred,
-  respondMock,
-  streamMocks,
-} from "./chat-harness";
+import { mockAdminFetch, deferred, respondMock, streamMocks } from "./chat-harness";
 
 import { ChatLayout } from "../components/ChatLayout";
 
@@ -30,7 +25,8 @@ describe("Run events panel", () => {
     expect(screen.getByTestId("conversation-canvas")).toBeInTheDocument();
     expect(screen.getByTestId("composer-shell")).toBeInTheDocument();
     const runEvents = within(conversation).getByTestId("conversation-run-events");
-    expect(within(runEvents).getByText("运行状态")).toBeInTheDocument();
+    expect(within(runEvents).getByText("执行状态")).toBeInTheDocument();
+    expect(within(runEvents).queryByText("运行状态")).not.toBeInTheDocument();
     expect(within(runEvents).getByText("流式生成中")).toBeInTheDocument();
   });
 
@@ -170,6 +166,12 @@ describe("Run events panel", () => {
 
     render(<ChatLayout />);
 
+    const approvalGroup = await screen.findByTestId("tool-approval-group");
+    expect(within(approvalGroup).getByRole("button", { name: /1 个工具调用/ })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    expect(within(approvalGroup).getByText("需要确认")).toBeInTheDocument();
     const approvalCard = await screen.findByTestId("tool-approval-card");
     fireEvent.change(within(approvalCard).getByLabelText("编辑参数"), {
       target: { value: JSON.stringify({ member_id: 8, force: 12.5 }, null, 2) },
@@ -250,6 +252,3 @@ describe("Run events panel", () => {
     expect(screen.queryByText(/Unknown or already-consumed interrupt/)).not.toBeInTheDocument();
   });
 });
-
-
-

@@ -1,18 +1,168 @@
-.message-tool-stack pre {
+.message-tool-group {
+  width: min(100%, 920px);
+  margin-top: 12px;
+  border: 1px solid #e4e4e7;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(24, 24, 27, 0.04);
+  overflow: hidden;
+}
+
+.message-tool-group.is-active {
+  border-color: #a5f3fc;
+}
+
+.message-tool-group-trigger {
+  width: 100%;
+  min-height: 42px;
+  border: 0;
+  background: transparent;
+  color: #18181b;
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.message-tool-group-trigger:focus-visible {
+  outline: 2px solid #0891b2;
+  outline-offset: -2px;
+}
+
+.message-tool-group-loader {
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #0891b2;
+  flex: 0 0 auto;
+}
+
+.message-tool-group-title {
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.message-tool-group-context {
+  color: #71717a;
+  font-size: 12px;
+}
+
+.message-tool-group-counts {
+  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.message-tool-group-chevron {
+  color: #71717a;
+  transition: transform 180ms ease;
+}
+
+.message-tool-group-chevron.is-open {
+  transform: rotate(180deg);
+}
+
+.message-tool-group-content {
+  margin: 0;
+  padding: 10px;
+  list-style: none;
+  display: grid;
+  gap: 9px;
+  border-top: 1px solid #f1f1f3;
+}
+
+.message-tool-stack pre,
+.message-tool-group pre {
   scrollbar-width: thin;
   scrollbar-color: #94a3b8 #0f172a;
 }
 
-.message-tool-stack pre::-webkit-scrollbar {
+.message-tool-stack pre::-webkit-scrollbar,
+.message-tool-group pre::-webkit-scrollbar {
   height: 8px;
   width: 8px;
 }
 
-.message-tool-stack pre::-webkit-scrollbar-thumb {
+.message-tool-stack pre::-webkit-scrollbar-thumb,
+.message-tool-group pre::-webkit-scrollbar-thumb {
   border-radius: 999px;
   background: #94a3b8;
 }
 
-.message-tool-stack pre::-webkit-scrollbar-track {
+.message-tool-stack pre::-webkit-scrollbar-track,
+.message-tool-group pre::-webkit-scrollbar-track {
   background: #0f172a;
+}
+
+.tool-args-summary,
+.tool-fallback-summary {
+  display: grid;
+  gap: 8px;
+  border: 1px solid #e4e4e7;
+  border-radius: 9px;
+  background: #fff;
+  padding: 10px;
+}
+
+.tool-section-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #71717a;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.tool-args-summary dl {
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.tool-args-summary dl > div {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 8px;
+  font-size: 12px;
+}
+
+.tool-args-summary dt {
+  color: #71717a;
+  font-weight: 750;
+}
+
+.tool-args-summary dd {
+  margin: 0;
+  min-width: 0;
+  color: #18181b;
+  overflow-wrap: anywhere;
+}
+
+.tool-args-summary p,
+.tool-fallback-summary p {
+  margin: 0;
+  color: #52525b;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.tool-warning {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #b45309;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.tool-error-text {
+  color: #b91c1c !important;
+  font-weight: 650;
 }

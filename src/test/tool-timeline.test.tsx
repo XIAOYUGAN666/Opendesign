@@ -1,11 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  assembledToolCall,
-  mockAdminFetch,
-  streamMocks,
-} from "./chat-harness";
+import { assembledToolCall, mockAdminFetch, streamMocks } from "./chat-harness";
 
 import { ChatLayout } from "../components/ChatLayout";
 
@@ -41,6 +37,88 @@ describe("Tool timeline", () => {
     });
   });
 
+  it("groups consecutive tool calls behind an accessible local ToolGroup trigger", async () => {
+    streamMocks.stream.toolCalls = [
+      assembledToolCall({
+        name: "search_dlubal_knowledge",
+        callId: "tool-call-group-dlubal",
+        input: { query: "RFEM 6 荷载组合", k: 5 },
+        output: {
+          status: "ready",
+          query: "RFEM 6 荷载组合",
+          hits: [{ citation: "RFEM6用户手册.pdf p.12" }],
+          error: null,
+        },
+        status: "finished",
+      }),
+      assembledToolCall({
+        name: "tavily_search",
+        callId: "tool-call-group-running",
+        input: { query: "RFEM 6 load combinations" },
+        output: undefined,
+        status: "running",
+      }),
+      assembledToolCall({
+        name: "custom_business_tool",
+        callId: "tool-call-group-fallback",
+        input: { account_id: "acct-1" },
+        output: { status: "ok", value: 42 },
+        status: "finished",
+      }),
+    ];
+
+    render(<ChatLayout />);
+
+    const group = await screen.findByTestId("local-tool-group");
+    const trigger = within(group).getByRole("button", { name: /3 个工具调用/ });
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(within(group).getByText("1 运行中")).toBeInTheDocument();
+    expect(within(group).getByText("2 完成")).toBeInTheDocument();
+    expect(within(group).getByLabelText("工具组运行中")).toBeInTheDocument();
+  });
+
+  it("collapses and expands completed local ToolGroups", async () => {
+    streamMocks.stream.toolCalls = [
+      assembledToolCall({
+        name: "tavily_search",
+        callId: "tool-call-collapse-1",
+        input: { query: "南京 当前资讯" },
+        output: {
+          query: "南京 当前资讯",
+          results: [
+            {
+              title: "南京天气",
+              url: "https://example.com/nanjing-weather",
+              content: "南京约 28°C。",
+            },
+          ],
+        },
+        status: "finished",
+      }),
+    ];
+
+    render(<ChatLayout />);
+
+    const group = await screen.findByTestId("local-tool-group");
+    const trigger = within(group).getByRole("button", { name: /1 个工具调用/ });
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    await waitFor(() => {
+      expect(within(group).getByText(/28°C/)).toBeInTheDocument();
+    });
+
+    fireEvent.click(trigger);
+
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(within(group).queryByText(/28°C/)).not.toBeInTheDocument();
+
+    fireEvent.click(trigger);
+
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    await waitFor(() => {
+      expect(within(group).getByText(/28°C/)).toBeInTheDocument();
+    });
+  });
+
   it("renders running and error states with accessible status labels", async () => {
     streamMocks.stream.toolCalls = [
       assembledToolCall({
@@ -68,7 +146,9 @@ describe("Tool timeline", () => {
       expect(running).toBeInTheDocument();
       expect(running).toHaveAttribute("aria-live", "polite");
       expect(within(conversation).getByLabelText("工具执行失败")).toBeInTheDocument();
-      expect(within(conversation).getByText("Error when trying to get object: RFEM API unavailable")).toBeInTheDocument();
+      expect(
+        within(conversation).getByText("Error when trying to get object: RFEM API unavailable"),
+      ).toBeInTheDocument();
     });
   });
 
@@ -112,8 +192,12 @@ describe("Tool timeline", () => {
       expect(within(conversation).getByText("1 失败")).toBeInTheDocument();
       expect(within(conversation).getByTestId("dlubal-tool-summary")).toBeInTheDocument();
       expect(within(conversation).getByText("RFEM6用户手册.pdf p.12")).toBeInTheDocument();
-      expect(within(conversation).getByText("LangChain tool calling frontend")).toBeInTheDocument();
-      expect(within(conversation).getByText("Error when trying to get object: model is closed")).toBeInTheDocument();
+      expect(
+        within(conversation).getAllByText("LangChain tool calling frontend").length,
+      ).toBeGreaterThan(0);
+      expect(
+        within(conversation).getByText("Error when trying to get object: model is closed"),
+      ).toBeInTheDocument();
     });
   });
 
@@ -140,10 +224,14 @@ describe("Tool timeline", () => {
     render(<ChatLayout />);
 
     const conversation = await screen.findByTestId("conversation-message-list");
-    expect(within(conversation).getByText("南京 当前资讯 2026")).toBeInTheDocument();
+    expect(within(conversation).getAllByText("南京 当前资讯 2026").length).toBeGreaterThan(0);
+    expect(within(conversation).getByText("参数摘要")).toBeInTheDocument();
+    expect(within(conversation).queryByText(/"query":/)).not.toBeInTheDocument();
     await waitFor(() => {
       expect(within(conversation).getByText("南京城市资讯")).toBeInTheDocument();
-      expect(within(conversation).getByText("https://example.com/nanjing-news")).toBeInTheDocument();
+      expect(
+        within(conversation).getByText("https://example.com/nanjing-news"),
+      ).toBeInTheDocument();
       expect(within(conversation).getByText(/24-29°C/)).toBeInTheDocument();
     });
     expect(within(conversation).queryByText(/raw_content/)).not.toBeInTheDocument();
@@ -172,7 +260,7 @@ describe("Tool timeline", () => {
       expect(within(conversation).getByText(/28°C/)).toBeInTheDocument();
     });
     expect(within(conversation).queryByText('"city"')).not.toBeInTheDocument();
-    fireEvent.click(within(conversation).getByRole("button", { name: /展开输入与结果/ }));
+    fireEvent.click(within(conversation).getByRole("button", { name: /查看原始数据/ }));
     fireEvent.click(within(conversation).getByRole("button", { name: "复制输入" }));
     expect(within(conversation).getByText("已复制输入")).toBeInTheDocument();
     fireEvent.click(within(conversation).getByRole("button", { name: "复制输出" }));
@@ -182,7 +270,7 @@ describe("Tool timeline", () => {
     expect(writeText).toHaveBeenCalledWith(expect.stringContaining("28°C"));
   });
 
-  it("uses the generic fallback for unknown tools", async () => {
+  it("uses the generic fallback for unknown tools without dumping raw JSON by default", async () => {
     streamMocks.stream.toolCalls = [
       assembledToolCall({
         name: "custom_business_tool",
@@ -197,9 +285,13 @@ describe("Tool timeline", () => {
     const conversation = await screen.findByTestId("conversation-message-list");
     await waitFor(() => {
       expect(within(conversation).getByText("custom_business_tool")).toBeInTheDocument();
-      expect(within(conversation).getByText("结果")).toBeInTheDocument();
-      expect(within(conversation).getByText(/\"value\": 42/)).toBeInTheDocument();
+      expect(within(conversation).getByText("使用了未配置专属界面的工具。")).toBeInTheDocument();
     });
+    expect(within(conversation).queryByText(/\"value\": 42/)).not.toBeInTheDocument();
+
+    fireEvent.click(within(conversation).getByRole("button", { name: /查看原始数据/ }));
+
+    expect(within(conversation).getByText(/\"value\": 42/)).toBeInTheDocument();
     expect(within(conversation).queryByTestId("dlubal-tool-summary")).not.toBeInTheDocument();
   });
 
@@ -251,6 +343,8 @@ describe("Tool timeline", () => {
     render(<ChatLayout />);
 
     const conversation = await screen.findByTestId("conversation-message-list");
+    const group = within(conversation).getByTestId("local-tool-group");
+    expect(within(group).getByRole("button", { name: /1 个工具调用/ })).toBeInTheDocument();
     expect(within(conversation).getByText("web_search")).toBeInTheDocument();
     expect(within(conversation).getAllByText(/南京天气/).length).toBeGreaterThan(0);
     expect(within(conversation).getByText(/南京晴到多云/)).toBeInTheDocument();
@@ -299,7 +393,7 @@ describe("Tool timeline", () => {
               type: "function",
               function: {
                 name: "web_search",
-                arguments: "{\"query\":\"LangChain tool calling UI\"",
+                arguments: '{"query":"LangChain tool calling UI"',
               },
             },
           ],
@@ -342,7 +436,7 @@ describe("Tool timeline", () => {
 
     const conversation = await screen.findByTestId("conversation-message-list");
     const summary = within(conversation).getByTestId("dlubal-tool-summary");
-    expect(within(conversation).getByText("RFEM 6 荷载组合")).toBeInTheDocument();
+    expect(within(summary).getByText("RFEM 6 荷载组合")).toBeInTheDocument();
     expect(within(summary).getByText("ready")).toBeInTheDocument();
     expect(within(conversation).getByText("RFEM6用户手册.pdf p.12")).toBeInTheDocument();
   });
@@ -365,7 +459,7 @@ describe("Tool timeline", () => {
     render(<ChatLayout />);
 
     const conversation = await screen.findByTestId("conversation-message-list");
-    expect(within(conversation).getByText("RFEM 不存在概念")).toBeInTheDocument();
+    expect(within(conversation).getAllByText("RFEM 不存在概念").length).toBeGreaterThan(0);
     expect(within(conversation).getByText("no_hits")).toBeInTheDocument();
     expect(within(conversation).getByText("Dlubal 知识库没有检索到相关片段。")).toBeInTheDocument();
   });
@@ -388,13 +482,10 @@ describe("Tool timeline", () => {
     render(<ChatLayout />);
 
     const conversation = await screen.findByTestId("conversation-message-list");
-    expect(within(conversation).getByText("RFEM 6 荷载组合")).toBeInTheDocument();
+    expect(within(conversation).getAllByText("RFEM 6 荷载组合").length).toBeGreaterThan(0);
     expect(within(conversation).getByText("no_index")).toBeInTheDocument();
     expect(
       within(conversation).getByText("未找到可用的 Dlubal 知识索引，请先构建 Chroma 向量索引。"),
     ).toBeInTheDocument();
   });
 });
-
-
-

@@ -1,0 +1,87 @@
+<h2>Pick the sidebar behavior</h2>
+<p class="subtitle">Baseline is layout A: centered ChatGPT-like main area. This choice decides how the left conversation sidebar opens, collapses, and behaves on small screens.</p>
+
+<div class="cards">
+  <div class="card" data-choice="a" onclick="toggleSelect(this)">
+    <div class="card-image" style="height:300px;background:#fafafa;padding:12px">
+      <div style="height:100%;display:grid;grid-template-columns:260px 1fr;border:1px solid #e5e7eb;border-radius:14px;overflow:hidden;background:white">
+        <div style="background:#f7f7f8;border-right:1px solid #e5e7eb;padding:14px 12px">
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:16px">
+            <div style="width:24px;height:24px;border-radius:7px;background:#111"></div>
+            <div style="font-size:13px;font-weight:650">OpenDesign</div>
+          </div>
+          <div style="height:34px;border:1px solid #dedede;border-radius:9px;background:white;margin-bottom:12px"></div>
+          <div style="font-size:11px;color:#71717a;margin:10px 0 6px">今天</div>
+          <div style="height:30px;border-radius:8px;background:white;border:1px solid #ededed;margin-bottom:5px"></div>
+          <div style="height:30px;border-radius:8px;background:#eeeeef;margin-bottom:5px"></div>
+          <div style="height:30px;border-radius:8px;background:white;border:1px solid #ededed"></div>
+        </div>
+        <div style="display:grid;grid-template-rows:44px 1fr 74px">
+          <div style="display:flex;align-items:center;gap:10px;padding:0 18px">
+            <div style="width:28px;height:28px;border-radius:8px;border:1px solid #e5e7eb"></div>
+            <div style="width:128px;height:28px;border-radius:9px;border:1px solid #dedede"></div>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:center;color:#27272a;font-size:20px;font-weight:700">你好！</div>
+          <div style="padding:0 26px"><div style="height:58px;border:1px solid #d4d4d8;border-radius:24px"></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>A. Full Sidebar By Default</h3>
+      <p>History is always visible on desktop. The header button collapses it when you want focus.</p>
+    </div>
+  </div>
+
+  <div class="card" data-choice="b" onclick="toggleSelect(this)">
+    <div class="card-image" style="height:300px;background:#fafafa;padding:12px">
+      <div style="height:100%;display:grid;grid-template-columns:56px 1fr;border:1px solid #e5e7eb;border-radius:14px;overflow:hidden;background:white">
+        <div style="background:#f7f7f8;border-right:1px solid #e5e7eb;padding:12px 8px;display:flex;flex-direction:column;align-items:center;gap:12px">
+          <div style="width:30px;height:30px;border-radius:8px;background:#111"></div>
+          <div style="width:30px;height:30px;border-radius:8px;border:1px solid #dedede;background:white"></div>
+          <div style="width:30px;height:30px;border-radius:8px;border:1px solid #dedede;background:white"></div>
+          <div style="width:30px;height:30px;border-radius:8px;border:1px solid #dedede;background:white;margin-top:auto"></div>
+        </div>
+        <div style="display:grid;grid-template-rows:44px 1fr 74px">
+          <div style="display:flex;align-items:center;gap:10px;padding:0 18px">
+            <div style="width:28px;height:28px;border-radius:8px;border:1px solid #e5e7eb"></div>
+            <div style="width:128px;height:28px;border-radius:9px;border:1px solid #dedede"></div>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:center;color:#27272a;font-size:20px;font-weight:700">你好！</div>
+          <div style="padding:0 30px"><div style="height:58px;border:1px solid #d4d4d8;border-radius:24px"></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>B. Icon Rail By Default</h3>
+      <p>Cleanest workspace. Expand sidebar only when browsing history. Better focus, less immediate context.</p>
+    </div>
+  </div>
+
+  <div class="card" data-choice="c" onclick="toggleSelect(this)">
+    <div class="card-image" style="height:300px;background:#fafafa;padding:12px">
+      <div style="height:100%;position:relative;border:1px solid #e5e7eb;border-radius:14px;overflow:hidden;background:white">
+        <div style="position:absolute;inset:0;display:grid;grid-template-rows:44px 1fr 74px">
+          <div style="display:flex;align-items:center;gap:10px;padding:0 18px">
+            <div style="width:28px;height:28px;border-radius:8px;border:1px solid #e5e7eb"></div>
+            <div style="width:128px;height:28px;border-radius:9px;border:1px solid #dedede"></div>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:center;color:#27272a;font-size:20px;font-weight:700">你好！</div>
+          <div style="padding:0 34px"><div style="height:58px;border:1px solid #d4d4d8;border-radius:24px"></div></div>
+        </div>
+        <div style="position:absolute;left:0;top:0;bottom:0;width:258px;background:#f7f7f8;border-right:1px solid #e5e7eb;box-shadow:16px 0 32px rgba(0,0,0,.12);padding:14px 12px">
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:16px">
+            <div style="width:24px;height:24px;border-radius:7px;background:#111"></div>
+            <div style="font-size:13px;font-weight:650">OpenDesign</div>
+          </div>
+          <div style="height:34px;border:1px solid #dedede;border-radius:9px;background:white;margin-bottom:12px"></div>
+          <div style="height:30px;border-radius:8px;background:white;border:1px solid #ededed;margin-bottom:5px"></div>
+          <div style="height:30px;border-radius:8px;background:#eeeeef;margin-bottom:5px"></div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>C. Drawer Overlay</h3>
+      <p>Main chat always stays centered. Sidebar slides over it when needed. Strong focus mode, but less desktop-native.</p>
+    </div>
+  </div>
+</div>

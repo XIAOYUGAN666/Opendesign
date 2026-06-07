@@ -82,7 +82,10 @@
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease;
 }
 
 .assistant-stop-button {
@@ -289,7 +292,10 @@
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
-  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease;
 }
 
 .approval-approve {
@@ -324,3 +330,36 @@
   background: #fef2f2;
 }
 
+.approval-tool-group {
+  border: 1px solid #f59e0b;
+  border-radius: 12px;
+  background: #fff;
+  overflow: hidden;
+}
+
+.approval-tool-group-trigger {
+  width: 100%;
+  min-height: 42px;
+  border: 0;
+  background: #fffbeb;
+  color: #92400e;
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.approval-tool-group-trigger:focus-visible {
+  outline: 2px solid #0891b2;
+  outline-offset: -2px;
+}
+
+.approval-tool-group .approval-card {
+  border: 0;
+  border-top: 1px solid #fde68a;
+  border-radius: 0;
+}

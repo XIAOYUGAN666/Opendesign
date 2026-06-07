@@ -97,7 +97,8 @@ function initialToolCallSnapshot(toolCall: ToolCallView): ToolCallSnapshot {
   const rawStatus = (toolCall as { status?: unknown }).status;
   const rawError = (toolCall as { error?: unknown }).error;
   const rawOutput = (toolCall as { output?: unknown }).output;
-  const rawInput = (toolCall as { input?: unknown; args?: unknown }).input ??
+  const rawInput =
+    (toolCall as { input?: unknown; args?: unknown }).input ??
     (toolCall as { args?: unknown }).args;
 
   return {
@@ -105,7 +106,7 @@ function initialToolCallSnapshot(toolCall: ToolCallView): ToolCallSnapshot {
     name: toolCall.name,
     input: rawInput,
     output: isPromiseLike(rawOutput) ? undefined : normalizeToolOutput(rawOutput),
-    status: typeof rawStatus === "string" ? rawStatus as ToolCallStatus : "running",
+    status: typeof rawStatus === "string" ? (rawStatus as ToolCallStatus) : "running",
     error: typeof rawError === "string" ? rawError : undefined,
     namespace: toolCall.namespace,
   };
@@ -301,29 +302,52 @@ function CodeBlock({ value, maxHeight = "max-h-48" }: { value: unknown; maxHeigh
   );
 }
 
-function ToolInputPreview({ input }: { input: unknown }) {
-  const hasInput = hasMeaningfulValue(input);
+function toolArgEntries(input: unknown): Array<[string, string]> {
+  if (!isRecord(input)) {
+    if (typeof input === "string" && input.trim()) {
+      return [["text", truncateText(input.trim(), 96)]];
+    }
+    if (hasMeaningfulValue(input)) {
+      return [["value", truncateText(formatToolValue(input), 96)]];
+    }
+    return [];
+  }
+
+  return Object.entries(input)
+    .filter(([, value]) => hasMeaningfulValue(value))
+    .slice(0, 3)
+    .map(([key, value]) => [
+      key,
+      truncateText(String(typeof value === "string" ? value : formatToolValue(value)), 96),
+    ]);
+}
+
+function ToolArgsSummary({ input }: { input: unknown }) {
+  const entries = toolArgEntries(input);
 
   return (
-    <section className="grid gap-2 rounded-md border border-line/70 bg-white/70 p-2.5 shadow-sm">
-      <div className="flex items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase text-slate-500">
-          <Braces size={13} />
-          参数
-        </span>
-        {isProbablyMalformedJson(input) ? (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-700">
-            <AlertTriangle size={12} />
-            参数不是有效 JSON，已按文本展示。
-          </span>
-        ) : null}
+    <section className="tool-args-summary">
+      <div className="tool-section-label">
+        <Braces size={13} />
+        <span>参数摘要</span>
       </div>
-      {hasInput ? (
-        <CodeBlock value={input} maxHeight="max-h-36" />
+      {isProbablyMalformedJson(input) ? (
+        <span className="tool-warning">
+          <AlertTriangle size={12} />
+          参数不是有效 JSON，已按文本展示。
+        </span>
+      ) : null}
+      {entries.length > 0 ? (
+        <dl>
+          {entries.map(([key, value]) => (
+            <div key={key}>
+              <dt>{key}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
       ) : (
-        <p className="m-0 rounded-md border border-dashed border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-500">
-          此工具调用没有传入参数。
-        </p>
+        <p>此工具调用没有传入参数。</p>
       )}
     </section>
   );
@@ -401,7 +425,9 @@ function WebSearchSummary({
                 <span className="break-all font-mono text-[11px] text-cyan-700">{result.url}</span>
               ) : null}
               {result.content ? (
-                <p className="m-0 text-xs leading-5 text-slate-600">{truncateText(result.content)}</p>
+                <p className="m-0 text-xs leading-5 text-slate-600">
+                  {truncateText(result.content)}
+                </p>
               ) : null}
             </li>
           ))}
@@ -510,11 +536,23 @@ const toolCardRegistry: ToolCardRegistration[] = [
   },
   {
     matches: (name) => parseMcpToolName(name) !== null,
-    render: (snapshot) => <McpToolSummary snapshot={snapshot} input={toolRecord(snapshot.input)} output={toolRecord(snapshot.output)} />,
+    render: (snapshot) => (
+      <McpToolSummary
+        snapshot={snapshot}
+        input={toolRecord(snapshot.input)}
+        output={toolRecord(snapshot.output)}
+      />
+    ),
   },
   {
     matches: isWebSearchTool,
-    render: (snapshot) => <WebSearchSummary snapshot={snapshot} input={toolRecord(snapshot.input)} output={toolRecord(snapshot.output) as WebSearchToolOutput} />,
+    render: (snapshot) => (
+      <WebSearchSummary
+        snapshot={snapshot}
+        input={toolRecord(snapshot.input)}
+        output={toolRecord(snapshot.output) as WebSearchToolOutput}
+      />
+    ),
   },
 ];
 
@@ -547,22 +585,19 @@ function ToolResultSummary({ snapshot }: { snapshot: ToolCallSnapshot }) {
     );
   }
 
-  if (snapshot.status === "error") {
+  if (snapshot.status === "error" || hasResult) {
     return (
-      <div className="grid gap-2 rounded-md border border-red-200 bg-red-50/60 p-3 text-xs text-red-700">
-        <strong className="font-bold">执行失败</strong>
-        <p className="m-0 whitespace-pre-wrap leading-5">
-          {String(snapshot.error ?? snapshot.output ?? "工具调用失败")}
-        </p>
-      </div>
-    );
-  }
-
-  if (hasResult) {
-    return (
-      <section className="grid gap-2 rounded-md border border-line/70 bg-white/70 p-2.5 shadow-sm">
-        <span className="text-[11px] font-bold uppercase text-slate-500">结果</span>
-        <CodeBlock value={snapshot.output} />
+      <section className="tool-fallback-summary" data-testid="tool-fallback-summary">
+        <span className="tool-section-label">
+          <Wrench size={13} />
+          <span>通用工具</span>
+        </span>
+        <p>使用了未配置专属界面的工具。</p>
+        {snapshot.status === "error" ? (
+          <p className="tool-error-text">
+            {String(snapshot.error ?? snapshot.output ?? "工具调用失败")}
+          </p>
+        ) : null}
       </section>
     );
   }
@@ -607,7 +642,7 @@ function ToolCallRawData({ snapshot }: { snapshot: ToolCallSnapshot }) {
             className={cx("transition-transform duration-200", open && "rotate-180")}
             aria-hidden="true"
           />
-          {open ? "收起输入与结果" : "展开输入与结果"}
+          {open ? "隐藏原始数据" : "查看原始数据"}
         </button>
       </div>
       {open ? (
@@ -669,10 +704,7 @@ function useToolStatusCounts(toolCalls: ToolCallView[]): Record<ToolCallDisplayS
   useEffect(() => {
     let cancelled = false;
     const initialStatuses = Object.fromEntries(
-      toolCalls.map((toolCall) => [
-        toolCall.callId,
-        initialToolCallSnapshot(toolCall).status,
-      ]),
+      toolCalls.map((toolCall) => [toolCall.callId, initialToolCallSnapshot(toolCall).status]),
     );
     setStatuses(initialStatuses);
 
@@ -781,7 +813,7 @@ export function ToolCallCard({ toolCall }: { toolCall: ToolCallView }) {
         </header>
 
         <div className="grid gap-2">
-          <ToolInputPreview input={snapshot.input} />
+          <ToolArgsSummary input={snapshot.input} />
           <ToolResultSummary snapshot={snapshot} />
         </div>
 
@@ -789,6 +821,14 @@ export function ToolCallCard({ toolCall }: { toolCall: ToolCallView }) {
       </article>
     </li>
   );
+}
+
+function hasActiveTool(counts: Record<ToolCallDisplayStatus, number>): boolean {
+  return counts.running > 0 || counts.waiting > 0 || counts.error > 0;
+}
+
+function toolGroupLabel(count: number): string {
+  return `${count} 个工具调用`;
 }
 
 export function ToolCallList({
@@ -799,43 +839,63 @@ export function ToolCallList({
   title?: string;
 }) {
   const counts = useToolStatusCounts(toolCalls);
+  const active = hasActiveTool(counts);
+  const contentId = useId();
+  const [open, setOpen] = useState(true);
 
   if (toolCalls.length === 0) {
     return null;
   }
 
   return (
-    <section className="message-tool-stack mt-3 max-w-[920px]" data-testid="run-timeline">
-      <header className="mb-2 flex items-center justify-between gap-2">
-        <div className="inline-flex items-center gap-2 text-[11px] font-bold uppercase text-slate-500">
-          <span className="flex h-5 w-5 items-center justify-center rounded-md border border-line bg-white text-cyan-700 shadow-sm">
-            <Braces size={13} aria-hidden="true" />
-          </span>
-          <span>{title}</span>
-        </div>
-        <div className="flex flex-wrap justify-end gap-1.5">
-          <strong className="rounded-full border border-line bg-white px-2 py-1 text-[11px] font-bold text-slate-500 shadow-sm">
-            {toolCalls.length} 次调用
-          </strong>
-          <span className="rounded-full border border-cyan-200 bg-cyan-50 px-2 py-1 text-[11px] font-bold text-cyan-700">
-            {counts.running} 运行中
-          </span>
-          <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] font-bold text-amber-700">
-            {counts.waiting} 等待
-          </span>
-          <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-bold text-emerald-700">
-            {counts.finished} 完成
-          </span>
-          <span className="rounded-full border border-red-200 bg-red-50 px-2 py-1 text-[11px] font-bold text-red-700">
-            {counts.error} 失败
-          </span>
-        </div>
-      </header>
-      <ol className="m-0 grid list-none gap-2 p-0">
-        {toolCalls.map((toolCall) => (
-          <ToolCallCard key={toolCall.callId} toolCall={toolCall} />
-        ))}
-      </ol>
+    <section
+      className={cx("message-tool-group", active ? "is-active" : "is-complete")}
+      data-testid="local-tool-group"
+      data-active={active ? "true" : "false"}
+    >
+      <button
+        type="button"
+        className="message-tool-group-trigger"
+        aria-expanded={open}
+        aria-controls={contentId}
+        onClick={() => setOpen((current) => !current)}
+      >
+        <span
+          className="message-tool-group-loader"
+          aria-label={active ? "工具组运行中" : "工具组已完成"}
+          aria-live="polite"
+        >
+          {active ? <Loader2 size={15} className="assistant-spin" /> : <CheckCircle2 size={15} />}
+        </span>
+        <span className="message-tool-group-title">{toolGroupLabel(toolCalls.length)}</span>
+        <span className="message-tool-group-context">{title}</span>
+        <span className="message-tool-group-counts">
+          {counts.running > 0 ? (
+            <span className="status-badge is-running">{counts.running} 运行中</span>
+          ) : null}
+          {counts.waiting > 0 ? (
+            <span className="status-badge is-waiting">{counts.waiting} 等待</span>
+          ) : null}
+          {counts.finished > 0 ? (
+            <span className="status-badge is-completed">{counts.finished} 完成</span>
+          ) : null}
+          {counts.error > 0 ? (
+            <span className="status-badge is-error">{counts.error} 失败</span>
+          ) : null}
+        </span>
+        <ChevronDown
+          size={15}
+          className={cx("message-tool-group-chevron", open && "is-open")}
+          aria-hidden="true"
+        />
+      </button>
+      {open ? (
+        <ol id={contentId} className="message-tool-group-content">
+          {toolCalls.map((toolCall) => (
+            <ToolCallCard key={toolCall.callId} toolCall={toolCall} />
+          ))}
+        </ol>
+      ) : null}
     </section>
   );
 }
