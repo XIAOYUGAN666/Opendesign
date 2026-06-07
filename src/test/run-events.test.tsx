@@ -20,11 +20,11 @@ describe("Run events panel", () => {
 
     render(<ChatLayout />);
 
-    expect(await screen.findByLabelText("Session controls")).toBeInTheDocument();
+    expect(await screen.findByLabelText("会话侧边栏")).toBeInTheDocument();
     expect(screen.getByLabelText("Conversation workspace")).toBeInTheDocument();
     expect(screen.queryByLabelText("Run inspector")).not.toBeInTheDocument();
     expect(screen.queryByText("Tool Timeline")).not.toBeInTheDocument();
-    expect(screen.getByText("工作台")).toBeInTheDocument();
+    expect(screen.getByTestId("assistant-selector-pill")).toHaveTextContent("OpenDesign Agent");
 
     const conversation = screen.getByTestId("conversation-message-list");
     expect(screen.getByTestId("conversation-canvas")).toBeInTheDocument();

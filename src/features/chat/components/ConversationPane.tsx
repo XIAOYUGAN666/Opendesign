@@ -137,20 +137,26 @@ export function ConversationPane({
                 return (
                   <li
                     key={messageKey}
-                    className={`assistant-message-row ${isUser ? "is-user" : "is-assistant"}`}
+                    className={`assistant-message-row ${
+                      isUser ? "is-user is-chatgpt-bubble-row" : "is-assistant is-reading-mode-row"
+                    }`}
                     data-testid="conversation-message-item"
                   >
-                    <div className="assistant-message-avatar">{isUser ? "你" : "AI"}</div>
+                    {isAssistant ? <div className="assistant-message-avatar">OD</div> : null}
                     <article className="assistant-message">
-                      <header className="assistant-message-header">
-                        <span>{isUser ? "你" : "OpenDesign"}</span>
-                      </header>
+                      {isAssistant ? (
+                        <header className="assistant-message-header">
+                          <span>OpenDesign</span>
+                        </header>
+                      ) : null}
                       {content.trim() ? (
                         <div className="assistant-message-content">
                           {isAssistant ? (
                             <MarkdownMessage content={content} />
                           ) : (
-                            <PlainTextMessage content={content} />
+                            <div data-testid="user-message-bubble" className="assistant-user-bubble">
+                              <PlainTextMessage content={content} />
+                            </div>
                           )}
                         </div>
                       ) : null}

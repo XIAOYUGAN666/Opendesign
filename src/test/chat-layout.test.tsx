@@ -137,6 +137,33 @@ describe("Chat layout", () => {
     expect(within(rows[1]).getByRole("heading", { name: "title" })).toBeInTheDocument();
   });
 
+  it("renders user messages as right-aligned light bubbles", async () => {
+    streamMocks.stream.messages = [
+      { id: "human-one", type: "human", content: "请解释 useEffect" },
+    ] as never;
+
+    render(<ChatLayout />);
+
+    const row = await screen.findByTestId("conversation-message-item");
+    expect(row).toHaveClass("is-user");
+    expect(row).toHaveClass("is-chatgpt-bubble-row");
+    expect(within(row).getByTestId("user-message-bubble")).toHaveTextContent("请解释 useEffect");
+  });
+
+  it("renders assistant messages in reading mode without a card wrapper", async () => {
+    streamMocks.stream.messages = [
+      { id: "ai-one", type: "ai", content: "## 解释\n\nReact 会在渲染后运行 effect。" },
+    ] as never;
+
+    render(<ChatLayout />);
+
+    const row = await screen.findByTestId("conversation-message-item");
+    expect(row).toHaveClass("is-assistant");
+    expect(row).toHaveClass("is-reading-mode-row");
+    expect(within(row).getByRole("heading", { name: "解释" })).toBeInTheDocument();
+    expect(within(row).queryByTestId("user-message-bubble")).not.toBeInTheDocument();
+  });
+
   it("submits the input-area web search switch with the message", async () => {
     render(<ChatLayout />);
 
