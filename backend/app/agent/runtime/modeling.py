@@ -96,7 +96,7 @@ def candidate_model_route(
         first = ModelCandidate(model_id=selected, reason=_auto_reason(selected, settings))
 
     candidates = [first]
-    if settings.model_auto_fallback:
+    if getattr(settings, "model_auto_fallback", False):
         for item in settings.model_policy.get("fallback_models", []):
             model_name = str(item).strip()
             if model_name and model_name not in [

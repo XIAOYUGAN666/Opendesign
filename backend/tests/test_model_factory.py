@@ -189,3 +189,26 @@ def test_candidate_model_route_keeps_auto_complex_selection():
     assert route.selection == {"mode": "auto"}
     assert route.candidates[0].model_id == "openai:gpt-5.5"
     assert route.candidates[0].reason == "auto-complex"
+
+
+def test_candidate_model_route_defaults_missing_auto_fallback_to_disabled():
+    settings = SimpleNamespace(
+        model_policy={
+            "default_model": "openai:gpt-5.4-mini",
+            "complex_model": "openai:gpt-5.5",
+            "fallback_models": ["deepseek:deepseek-v4-flash"],
+            "complexity": {"input_chars_threshold": 999},
+        },
+    )
+
+    route = candidate_model_route(
+        messages=[_FakeMessage("short")],
+        settings=settings,
+        model_selection={"mode": "auto"},
+    )
+
+    assert route.selection == {"mode": "auto"}
+    assert [candidate.model_id for candidate in route.candidates] == [
+        "openai:gpt-5.4-mini"
+    ]
+    assert route.candidates[0].reason == "auto-default"
