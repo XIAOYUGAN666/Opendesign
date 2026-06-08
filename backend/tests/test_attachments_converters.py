@@ -1,0 +1,57 @@
+from pathlib import Path
+
+import pytest
+from PIL import Image
+
+from app.attachments.converters import convert_image, convert_text
+from app.attachments.model_capabilities import AttachmentCapabilityRegistry
+from app.attachments.validation import validate_upload
+
+
+def test_validate_upload_rejects_svg_even_when_mime_claims_image():
+    with pytest.raises(ValueError, match="unsupported"):
+        validate_upload(
+            filename="icon.svg",
+            mime_type="image/svg+xml",
+            data=b"<svg></svg>",
+            current_count=0,
+            current_total_bytes=0,
+        )
+
+
+def test_convert_image_generates_thumbnail(tmp_path: Path):
+    original = tmp_path / "original.png"
+    thumbnail = tmp_path / "thumb.png"
+    Image.new("RGB", (320, 160), "red").save(original)
+
+    result = convert_image(original, thumbnail)
+
+    assert result.kind == "image"
+    assert result.thumbnail_path == thumbnail
+    assert thumbnail.exists()
+    with Image.open(thumbnail) as image:
+        assert image.width <= 256
+        assert image.height <= 256
+
+
+def test_convert_text_rejects_over_budget(tmp_path: Path):
+    text_path = tmp_path / "notes.md"
+    text_path.write_text("A" * 20, encoding="utf-8")
+
+    with pytest.raises(ValueError, match="too long"):
+        convert_text(text_path, max_chars=10)
+
+
+def test_model_capability_registry_lists_supported_models():
+    registry = AttachmentCapabilityRegistry.from_policy(
+        {
+            "models": {
+                "mock:assistant": {"image": False, "pdf": False, "text": True, "max_text_chars": 1000},
+                "openai:gpt-4.1": {"image": True, "pdf": True, "text": True, "max_text_chars": 80000},
+            }
+        },
+        default_model="mock:assistant",
+    )
+
+    assert registry.default_model.name == "mock:assistant"
+    assert registry.supporting_models("pdf") == ["openai:gpt-4.1"]
