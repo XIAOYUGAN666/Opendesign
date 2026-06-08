@@ -10,6 +10,7 @@ from app.api.routers import (
     mcp_connectors,
     models,
     thread_capabilities,
+    thread_model_selection,
 )
 
 app = FastAPI(title="OpenDesign Auxiliary API", version="0.1.0")
@@ -28,3 +29,4 @@ app.include_router(knowledge_admin.router)
 app.include_router(mcp_connectors.router)
 app.include_router(models.router)
 app.include_router(thread_capabilities.router)
+app.include_router(thread_model_selection.router)

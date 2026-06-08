@@ -5,6 +5,8 @@ from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+from langgraph_sdk import get_client
+
 from app.attachments.storage import AttachmentStorage
 from app.attachments.store import AttachmentStore
 from app.knowledge.store import KnowledgeAdminStore
@@ -25,6 +27,11 @@ def attachment_store() -> AttachmentStore:
 
 def attachment_storage() -> AttachmentStorage:
     return AttachmentStorage(SETTINGS.attachment_storage_root)
+
+
+def langgraph_client():
+    url = os.getenv("LANGGRAPH_API_URL", "http://127.0.0.1:2024").rstrip("/")
+    return get_client(url=url)
 
 
 def probe_http_url(url: str, timeout_seconds: float) -> dict[str, object]:
