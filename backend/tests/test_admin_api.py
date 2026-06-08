@@ -34,6 +34,13 @@ def test_auxiliary_api_app_is_exposed_from_api_package():
     assert app is api_app
 
 
+def test_attachment_router_is_mounted():
+    routes = {route.path for route in app.routes}
+
+    assert "/api/threads/{thread_id}/attachments" in routes
+    assert "/api/models/attachment-capabilities" in routes
+
+
 def test_admin_knowledge_status_reports_no_sources_and_ready(monkeypatch, tmp_path: Path):
     db_path = tmp_path / "admin.db"
     monkeypatch.setattr(api_deps, "SETTINGS", SETTINGS_WITH_ADMIN_DB(db_path))

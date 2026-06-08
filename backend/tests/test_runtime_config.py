@@ -244,6 +244,20 @@ def test_load_settings_reads_task_system_db_path(monkeypatch, tmp_path):
     assert settings.task_system_db_path == task_system_path
 
 
+def test_runtime_config_exposes_attachment_paths(monkeypatch, tmp_path):
+    from app.runtime import config as runtime_config
+
+    db_path = tmp_path / "attachments.sqlite"
+    storage_root = tmp_path / "attachment-files"
+    monkeypatch.setenv("OPENDESIGN_ATTACHMENT_DB", str(db_path))
+    monkeypatch.setenv("OPENDESIGN_ATTACHMENT_STORAGE_ROOT", str(storage_root))
+
+    settings = runtime_config.load_settings()
+
+    assert settings.attachment_db_path == db_path
+    assert settings.attachment_storage_root == storage_root
+
+
 def test_load_settings_defaults_skills_dir_to_backend_skills(monkeypatch, tmp_path):
     _set_mcp_config_path(monkeypatch, tmp_path / "missing-mcp.json")
 

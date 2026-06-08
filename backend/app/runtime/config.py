@@ -45,6 +45,8 @@ class AppSettings:
     task_system_db_path: Path
     background_task_db_path: Path
     team_db_path: Path
+    attachment_db_path: Path
+    attachment_storage_root: Path
     dlubal_knowledge_root: Path
     dlubal_vectorstore_path: Path
     embedding_model: str
@@ -344,6 +346,18 @@ def load_settings() -> AppSettings:
             str(repo_dir / ".langgraph_api" / "opendesign-teams.sqlite"),
         )
     )
+    attachment_db_path = Path(
+        os.getenv(
+            "OPENDESIGN_ATTACHMENT_DB",
+            str(repo_dir / ".langgraph_api" / "opendesign-attachments.sqlite"),
+        )
+    )
+    attachment_storage_root = Path(
+        os.getenv(
+            "OPENDESIGN_ATTACHMENT_STORAGE_ROOT",
+            str(repo_dir / ".langgraph_api" / "attachments"),
+        )
+    )
     dlubal_knowledge_root = Path(
         os.getenv("DLUBAL_KNOWLEDGE_ROOT", r"D:\AI\Dlubal\知识库合集")
     )
@@ -376,6 +390,8 @@ def load_settings() -> AppSettings:
         task_system_db_path=task_system_db_path,
         background_task_db_path=background_task_db_path,
         team_db_path=team_db_path,
+        attachment_db_path=attachment_db_path,
+        attachment_storage_root=attachment_storage_root,
         dlubal_knowledge_root=dlubal_knowledge_root,
         dlubal_vectorstore_path=dlubal_vectorstore_path,
         embedding_model=embedding_model,

@@ -4,6 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routers import (
+    attachments,
     health,
     knowledge_admin,
     mcp_connectors,
@@ -20,6 +21,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(attachments.router)
 app.include_router(health.router)
 app.include_router(knowledge_admin.router)
 app.include_router(mcp_connectors.router)
