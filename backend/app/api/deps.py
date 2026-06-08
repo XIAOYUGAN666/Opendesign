@@ -5,6 +5,8 @@ from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+from app.attachments.storage import AttachmentStorage
+from app.attachments.store import AttachmentStore
 from app.knowledge.store import KnowledgeAdminStore
 from app.runtime.config import SETTINGS
 
@@ -15,6 +17,14 @@ def admin_store() -> KnowledgeAdminStore:
 
 def knowledge_root() -> Path:
     return Path(os.getenv("DLUBAL_KNOWLEDGE_ROOT", str(SETTINGS.dlubal_knowledge_root)))
+
+
+def attachment_store() -> AttachmentStore:
+    return AttachmentStore(SETTINGS.attachment_db_path)
+
+
+def attachment_storage() -> AttachmentStorage:
+    return AttachmentStorage(SETTINGS.attachment_storage_root)
 
 
 def probe_http_url(url: str, timeout_seconds: float) -> dict[str, object]:
