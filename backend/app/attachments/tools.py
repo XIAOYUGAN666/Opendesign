@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
-from langchain_core.tools import StructuredTool
+from langchain_core.messages import ToolMessage
+from langchain_core.tools import InjectedToolCallId, StructuredTool
 from langgraph.types import Command
 
 from app.attachments.models import AttachmentRecord
@@ -54,6 +55,10 @@ def _metadata(*, read_only: bool, risk_level: str) -> dict[str, Any]:
     }
 
 
+def _tool_message(*, content: str, name: str, tool_call_id: str) -> ToolMessage:
+    return ToolMessage(content=content, name=name, tool_call_id=tool_call_id)
+
+
 def build_attachment_tools(
     store: AttachmentStore,
     storage_root: str | Path,
@@ -69,16 +74,28 @@ def build_attachment_tools(
         lines.extend(_format_attachment(record) for record in records)
         return "\n".join(lines)
 
-    def read_attachment(thread_id: str, attachment_id: str) -> str | Command:
+    def read_attachment(
+        thread_id: str,
+        attachment_id: str,
+        tool_call_id: Annotated[str, InjectedToolCallId] = "",
+    ) -> str | Command:
         """Read extracted attachment text, or queue image attachment input for the model."""
         record = _find_attachment(store, thread_id, attachment_id)
         if record.status == "deleted":
             return "该附件已删除，无法读取。"
         if record.kind == "image":
+            content = f"已准备读取图片附件：{record.display_name}。"
             return Command(
                 update={
                     "pending_attachment_reads": [record.to_dict()],
                     "thread_attachments_snapshot": _snapshot(store, thread_id),
+                    "messages": [
+                        _tool_message(
+                            content=content,
+                            name="read_attachment",
+                            tool_call_id=tool_call_id,
+                        )
+                    ],
                 }
             )
         if record.extracted_text_path:
@@ -94,13 +111,42 @@ def build_attachment_tools(
 
     def rename_attachment(thread_id: str, attachment_id: str, display_name: str) -> str:
         """Rename an attachment display name."""
-        updated = store.rename(thread_id, attachment_id, display_name)
+        record = _find_attachment(store, thread_id, attachment_id)
+        if record.status == "deleted":
+            return "该附件已删除，无法重命名。"
+        try:
+            updated = store.rename(thread_id, attachment_id, display_name)
+        except KeyError as exc:
+            raise ValueError("未找到该附件") from exc
         return f"附件已重命名为 {updated.display_name}。"
 
-    def delete_attachment(thread_id: str, attachment_id: str) -> Command:
+    def delete_attachment(
+        thread_id: str,
+        attachment_id: str,
+        tool_call_id: Annotated[str, InjectedToolCallId] = "",
+    ) -> Command:
         """Soft delete an attachment from the current thread."""
-        store.soft_delete(thread_id, attachment_id)
-        return Command(update={"thread_attachments_snapshot": _snapshot(store, thread_id)})
+        record = _find_attachment(store, thread_id, attachment_id)
+        if record.status == "deleted":
+            content = f"附件已删除：{record.display_name}。"
+        else:
+            try:
+                store.soft_delete(thread_id, attachment_id)
+            except KeyError as exc:
+                raise ValueError("未找到该附件") from exc
+            content = f"附件已删除：{record.display_name}。"
+        return Command(
+            update={
+                "thread_attachments_snapshot": _snapshot(store, thread_id),
+                "messages": [
+                    _tool_message(
+                        content=content,
+                        name="delete_attachment",
+                        tool_call_id=tool_call_id,
+                    )
+                ],
+            }
+        )
 
     tools = [
         StructuredTool.from_function(

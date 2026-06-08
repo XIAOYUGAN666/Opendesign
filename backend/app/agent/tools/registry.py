@@ -35,7 +35,7 @@ from app.agent.tools.team import (
 from app.agent.tools.todos import TODO_WRITE_TOOL_NAME, build_todo_write_tool
 from app.agent.tools.web_search import build_web_search_tools
 from app.attachments.store import AttachmentStore
-from app.attachments.tools import build_attachment_tools
+from app.attachments.tools import ATTACHMENT_TOOL_NAMES, build_attachment_tools
 from app.knowledge.tools import build_dlubal_knowledge_tool
 from app.runtime.config import AppSettings
 
@@ -204,12 +204,7 @@ def is_attachment_tool(tool: Any) -> bool:
     metadata = _tool_metadata(tool)
     if _metadata_bool(metadata, "opendesign_attachment_tool") is True:
         return True
-    return str(getattr(tool, "name", "") or "") in {
-        "list_attachments",
-        "read_attachment",
-        "rename_attachment",
-        "delete_attachment",
-    }
+    return str(getattr(tool, "name", "") or "") in ATTACHMENT_TOOL_NAMES
 
 
 def is_mcp_control_tool(tool: Any) -> bool:
@@ -403,6 +398,7 @@ def describe_tool(
 
     if is_attachment_tool(tool):
         metadata = _tool_metadata(tool)
+        generic_builtin_metadata = source == "builtin" and group == "builtin"
         metadata_read_only = _metadata_bool(metadata, "read_only", "readOnlyHint")
         metadata_confirmation = _metadata_bool(
             metadata,
@@ -416,18 +412,39 @@ def describe_tool(
         )
         metadata_risk = str(metadata.get("risk_level") or "").strip().lower()
         inferred_risk: ToolRiskLevel = "high" if metadata_risk == "high" else "read"
+        inferred_read_only = True if metadata_read_only is None else metadata_read_only
+        inferred_enabled = True if metadata_enabled is None else metadata_enabled
+        inferred_confirmation = (
+            False if metadata_confirmation is None else metadata_confirmation
+        )
+        if generic_builtin_metadata:
+            descriptor_group = str(metadata.get("opendesign_tool_group") or "attachments")
+            descriptor_risk = inferred_risk
+            descriptor_read_only = inferred_read_only
+        else:
+            descriptor_group = group or str(
+                metadata.get("opendesign_tool_group") or "attachments"
+            )
+            descriptor_risk = risk_level or inferred_risk
+            descriptor_read_only = read_only if read_only is not None else inferred_read_only
         return ToolDescriptor(
             tool=tool,
             name=name,
             source=source or "builtin",
-            group=str(metadata.get("opendesign_tool_group") or "attachments"),
-            risk_level=inferred_risk,
-            read_only=True if metadata_read_only is None else metadata_read_only,
+            group=descriptor_group,
+            risk_level=descriptor_risk,
+            read_only=descriptor_read_only,
             requires_flag=requires_flag,
             requires_confirmation=(
-                False if metadata_confirmation is None else metadata_confirmation
+                requires_confirmation
+                if requires_confirmation is not None
+                else inferred_confirmation
             ),
-            enabled_by_default=True if metadata_enabled is None else metadata_enabled,
+            enabled_by_default=(
+                enabled_by_default
+                if enabled_by_default is not None
+                else inferred_enabled
+            ),
             description=description,
         )
 
