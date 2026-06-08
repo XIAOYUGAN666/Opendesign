@@ -8,6 +8,8 @@ from pathlib import Path
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
+from PIL import UnidentifiedImageError
+from pypdf.errors import PdfReadError
 
 from app.api import deps
 from app.api.schemas import AttachmentRenameRequest
@@ -18,6 +20,13 @@ from app.attachments.store import utc_now
 from app.attachments.validation import validate_upload
 
 router = APIRouter()
+CONVERSION_FAILURE_EXCEPTIONS = (
+    ValueError,
+    UnidentifiedImageError,
+    PdfReadError,
+    OSError,
+    EOFError,
+)
 
 
 def _registry() -> AttachmentCapabilityRegistry:
@@ -180,11 +189,11 @@ async def upload_thread_attachment(thread_id: str, file: UploadFile = File(...))
                 model_input_mode="text",
                 updated_at=utc_now(),
             )
-    except ValueError as exc:
+    except CONVERSION_FAILURE_EXCEPTIONS as exc:
         record = replace(
             record,
             status="rejected",
-            error_message=str(exc),
+            error_message=f"attachment conversion failed: {exc}",
             updated_at=utc_now(),
         )
     return deps.attachment_store().upsert(record).to_dict()

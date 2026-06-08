@@ -177,6 +177,66 @@ def test_attachment_rejected_upload_remains_listed_with_original_download(
     assert download.content == PNG_1X1
 
 
+def test_malformed_image_upload_is_rejected_not_500(monkeypatch, tmp_path: Path):
+    monkeypatch.setattr(
+        api_deps,
+        "SETTINGS",
+        attachment_settings(
+            tmp_path,
+            model_capability={
+                "image": True,
+                "pdf": False,
+                "text": True,
+                "max_text_chars": 1000,
+            },
+        ),
+    )
+    client = TestClient(app, raise_server_exceptions=False)
+
+    upload = client.post(
+        "/api/threads/thread-bad-image/attachments",
+        files={"file": ("bad.png", b"\x89PNG\r\n\x1a\nnot an image", "image/png")},
+    )
+
+    assert upload.status_code == 200
+    rejected = upload.json()
+    assert rejected["status"] == "rejected"
+    assert rejected["error_message"]
+    assert "attachment conversion failed:" in rejected["error_message"]
+    listed = client.get("/api/threads/thread-bad-image/attachments").json()
+    assert listed["items"][0]["attachment_id"] == rejected["attachment_id"]
+    assert listed["items"][0]["status"] == "rejected"
+
+
+def test_malformed_pdf_upload_is_rejected_not_500(monkeypatch, tmp_path: Path):
+    monkeypatch.setattr(
+        api_deps,
+        "SETTINGS",
+        attachment_settings(
+            tmp_path,
+            model_capability={
+                "image": False,
+                "pdf": True,
+                "text": True,
+                "max_pdf_pages": 20,
+                "max_text_chars": 1000,
+            },
+        ),
+    )
+    client = TestClient(app, raise_server_exceptions=False)
+
+    upload = client.post(
+        "/api/threads/thread-bad-pdf/attachments",
+        files={"file": ("bad.pdf", b"%PDF-1.4\nnot a real pdf", "application/pdf")},
+    )
+
+    assert upload.status_code == 200
+    rejected = upload.json()
+    assert rejected["status"] == "rejected"
+    assert rejected["error_message"]
+    assert "attachment conversion failed:" in rejected["error_message"]
+
+
 def test_attachment_upload_rejects_invalid_extension(monkeypatch, tmp_path: Path):
     monkeypatch.setattr(api_deps, "SETTINGS", attachment_settings(tmp_path))
     client = TestClient(app)
