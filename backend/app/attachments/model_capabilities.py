@@ -23,14 +23,18 @@ class ModelAttachmentCapability:
 
 class AttachmentCapabilityRegistry:
     def __init__(self, models: list[ModelAttachmentCapability], default_model: str) -> None:
-        self.models = models
-        self._by_name = {model.name: model for model in models}
-        self.default_model = self._by_name.get(default_model) or ModelAttachmentCapability(
-            name=default_model,
-            image=False,
-            pdf=False,
-            text=True,
-        )
+        self.models = list(models)
+        self._by_name = {model.name: model for model in self.models}
+        if default_model not in self._by_name:
+            fallback = ModelAttachmentCapability(
+                name=default_model,
+                image=False,
+                pdf=False,
+                text=True,
+            )
+            self.models.append(fallback)
+            self._by_name[default_model] = fallback
+        self.default_model = self._by_name[default_model]
 
     @classmethod
     def from_policy(cls, policy: dict[str, Any], *, default_model: str) -> "AttachmentCapabilityRegistry":

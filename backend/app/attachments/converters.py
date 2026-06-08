@@ -17,10 +17,17 @@ class ConversionResult:
 
 
 def convert_image(original_path: Path, thumbnail_path: Path) -> ConversionResult:
+    if original_path.resolve() == thumbnail_path.resolve():
+        raise ValueError("thumbnail path cannot be the same path as original")
     thumbnail_path.parent.mkdir(parents=True, exist_ok=True)
     with Image.open(original_path) as image:
         image.thumbnail((256, 256))
-        image.save(thumbnail_path)
+        thumbnail = image.copy()
+        if thumbnail.mode == "P":
+            thumbnail = thumbnail.convert("RGBA" if "transparency" in image.info else "RGB")
+        elif thumbnail.mode not in {"RGB", "RGBA", "L", "LA"}:
+            thumbnail = thumbnail.convert("RGBA" if "A" in thumbnail.mode else "RGB")
+        thumbnail.save(thumbnail_path, format="PNG")
     return ConversionResult(kind="image", thumbnail_path=thumbnail_path)
 
 
