@@ -7,6 +7,36 @@ from backend.main import app
 import app.api.deps as api_deps
 
 
+def test_attachment_capabilities_empty_policy_falls_back_to_configured_default(
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        api_deps,
+        "SETTINGS",
+        SimpleNamespace(
+            default_model="openai:gpt-4.1-mini",
+            model_policy={},
+        ),
+    )
+    client = TestClient(app)
+
+    response = client.get("/api/models/attachment-capabilities")
+
+    assert response.status_code == 200
+    assert response.json()["models"] == [
+        {
+            "name": "openai:gpt-4.1-mini",
+            "image": False,
+            "pdf": False,
+            "text": True,
+            "max_file_bytes": 20 * 1024 * 1024,
+            "max_pdf_pages": 20,
+            "max_text_chars": 80_000,
+            "native_pdf": False,
+        }
+    ]
+
+
 def test_attachment_upload_list_download_and_soft_delete(monkeypatch, tmp_path: Path):
     monkeypatch.setattr(
         api_deps,

@@ -20,29 +20,15 @@ from app.attachments.validation import validate_upload
 router = APIRouter()
 
 
-def _fallback_capability_policy() -> dict:
-    return {
-        "models": {
-            "mock:assistant": {
-                "image": False,
-                "pdf": False,
-                "text": True,
-            }
-        }
-    }
-
-
 def _registry() -> AttachmentCapabilityRegistry:
     settings = deps.SETTINGS
     default_model = str(getattr(settings, "default_model", "mock:assistant") or "mock:assistant")
     model_policy = getattr(settings, "model_policy", {}) or {}
-    capability_policy = {}
+    capability_policy = {"models": {}}
     if isinstance(model_policy, dict):
         raw_capabilities = model_policy.get("attachment_capabilities", {})
         if isinstance(raw_capabilities, dict):
             capability_policy = raw_capabilities
-    if not capability_policy:
-        capability_policy = _fallback_capability_policy()
     return AttachmentCapabilityRegistry.from_policy(
         capability_policy,
         default_model=default_model,
