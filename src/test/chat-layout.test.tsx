@@ -11,10 +11,47 @@ import {
 } from "./chat-harness";
 
 import { ChatLayout } from "../components/ChatLayout";
+import { fetchModelCatalog, saveThreadModelSelection } from "../features/admin/api";
 
 describe("Chat layout", () => {
   beforeEach(() => {
     mockAdminFetch();
+  });
+
+  it("fetches the available model catalog from the admin API", async () => {
+    const fetchMock = mockAdminFetch();
+
+    const catalog = await fetchModelCatalog();
+
+    expect(catalog.providers.map((provider) => provider.id)).toEqual(["openai", "deepseek"]);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:2024/api/models",
+      expect.objectContaining({ method: "GET" }),
+    );
+  });
+
+  it("saves thread model selection through the admin API", async () => {
+    const fetchMock = mockAdminFetch();
+
+    const selection = await saveThreadModelSelection("thread-a", {
+      mode: "manual",
+      model_id: "deepseek:deepseek-v4-pro",
+    });
+
+    expect(selection).toEqual({
+      mode: "manual",
+      model_id: "deepseek:deepseek-v4-pro",
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:2024/api/threads/thread-a/model-selection",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          mode: "manual",
+          model_id: "deepseek:deepseek-v4-pro",
+        }),
+      }),
+    );
   });
 
   async function openToolsMenu() {

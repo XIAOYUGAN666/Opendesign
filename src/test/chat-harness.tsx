@@ -1,6 +1,11 @@
 import { cleanup } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
 
+import type {
+  ModelCatalogResponse,
+  ModelSelection,
+  SelectedModel,
+} from "../features/chat/components/model-selector/modelSelectorTypes";
 
 type MockToolCall = {
   name: string;
@@ -28,6 +33,9 @@ type MockInterrupt = {
 type MockStreamValues = {
   messages: unknown[];
   agent_todos?: Array<{ content: string; status: string }>;
+  model_selection?: ModelSelection;
+  selected_model?: SelectedModel;
+  model_trace?: unknown[];
   agent_tasks?: Array<{
     id: string;
     subject: string;
@@ -159,12 +167,47 @@ const readyKnowledgeStatus = {
   error: null,
 };
 
+const defaultModelCatalog: ModelCatalogResponse = {
+  defaultSelection: { mode: "auto" },
+  providers: [
+    {
+      id: "openai",
+      displayName: "OpenAI",
+      models: [
+        {
+          id: "openai:gpt-5.5",
+          provider: "openai",
+          model: "gpt-5.5",
+          displayName: "GPT-5.5",
+          tags: ["默认", "推理"],
+          defaultFor: ["auto-complex"],
+        },
+      ],
+    },
+    {
+      id: "deepseek",
+      displayName: "DeepSeek",
+      models: [
+        {
+          id: "deepseek:deepseek-v4-pro",
+          provider: "deepseek",
+          model: "deepseek-v4-pro",
+          displayName: "DeepSeek V4 Pro",
+          tags: ["推理", "编码"],
+          defaultFor: ["auto-complex"],
+        },
+      ],
+    },
+  ],
+};
+
 function mockAdminFetch(
   knowledgeStatus: Record<string, unknown> | Record<string, unknown>[] = readyKnowledgeStatus,
   threadCapabilities = {
     web_search_enabled: false,
     dlubal_knowledge_enabled: false,
   },
+  modelCatalog = defaultModelCatalog,
 ) {
   const knowledgeStatusQueue = Array.isArray(knowledgeStatus) ? [...knowledgeStatus] : [knowledgeStatus];
   let knowledgeStatusIndex = 0;
@@ -179,6 +222,10 @@ function mockAdminFetch(
       return jsonResponse(nextStatus);
     }
 
+    if (url.endsWith("/api/models") && method === "GET") {
+      return jsonResponse(modelCatalog);
+    }
+
     if (url.endsWith("/api/threads/thread-a/capabilities") && method === "GET") {
       return jsonResponse({
         thread_id: "thread-a",
@@ -191,6 +238,13 @@ function mockAdminFetch(
         thread_id: "thread-a",
         web_search_enabled: false,
         dlubal_knowledge_enabled: true,
+      });
+    }
+
+    if (url.endsWith("/api/threads/thread-a/model-selection") && method === "POST") {
+      return jsonResponse({
+        thread_id: "thread-a",
+        model_selection: JSON.parse(String(init?.body ?? '{"mode":"auto"}')),
       });
     }
 
@@ -298,6 +352,7 @@ function mockAdminFetch(
 }
 export {
   assembledToolCall,
+  defaultModelCatalog,
   deferred,
   jsonResponse,
   mockAdminFetch,

@@ -1,4 +1,9 @@
 import type { AssembledToolCall, ToolCallStatus } from "@langchain/react";
+import type {
+  ModelSelection,
+  ModelTraceItem,
+  SelectedModel,
+} from "./components/model-selector/modelSelectorTypes";
 
 export type ToolCallDisplayStatus = ToolCallStatus | "waiting";
 
@@ -6,6 +11,9 @@ export type AgentState = {
   messages: unknown[];
   web_search_enabled?: boolean;
   dlubal_knowledge_enabled?: boolean;
+  model_selection?: ModelSelection;
+  selected_model?: SelectedModel;
+  model_trace?: ModelTraceItem[];
   mcp_enabled_servers?: string[];
   last_knowledge_results?: unknown[];
   pending_tool_approval?: unknown;

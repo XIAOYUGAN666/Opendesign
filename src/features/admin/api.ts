@@ -1,3 +1,8 @@
+import type {
+  ModelCatalogResponse,
+  ModelSelection,
+} from "../chat/components/model-selector/modelSelectorTypes";
+
 export type KnowledgeSource = {
   id: string;
   type: "pdf" | "url" | string;
@@ -93,6 +98,24 @@ export async function fetchIndexJobs(): Promise<IndexJob[]> {
 
 export async function fetchKnowledgeStatus(): Promise<KnowledgeStatus> {
   return requestJson<KnowledgeStatus>("/api/admin/knowledge/status", { method: "GET" });
+}
+
+export async function fetchModelCatalog(): Promise<ModelCatalogResponse> {
+  return requestJson<ModelCatalogResponse>("/api/models", { method: "GET" });
+}
+
+export async function saveThreadModelSelection(
+  threadId: string,
+  modelSelection: ModelSelection,
+): Promise<ModelSelection> {
+  const data = await requestJson<{ thread_id: string; model_selection: ModelSelection }>(
+    `/api/threads/${threadId}/model-selection`,
+    {
+      method: "POST",
+      body: JSON.stringify(modelSelection),
+    },
+  );
+  return data.model_selection;
 }
 
 export async function rebuildKnowledgeIndex(): Promise<IndexJob> {
