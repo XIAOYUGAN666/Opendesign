@@ -10,7 +10,7 @@ ALLOWED_BY_EXTENSION = {
     ".png": ("image", "image/png", b"\x89PNG\r\n\x1a\n"),
     ".jpg": ("image", "image/jpeg", b"\xff\xd8\xff"),
     ".jpeg": ("image", "image/jpeg", b"\xff\xd8\xff"),
-    ".webp": ("image", "image/webp", b"RIFF"),
+    ".webp": ("image", "image/webp", None),
     ".pdf": ("pdf", "application/pdf", b"%PDF"),
     ".txt": ("text", "text/plain", None),
     ".md": ("text", "text/markdown", None),
@@ -46,5 +46,7 @@ def validate_upload(
     if mime_type and mime_type != expected_mime:
         raise ValueError("mime type does not match extension")
     if signature is not None and not data.startswith(signature):
+        raise ValueError("file signature does not match type")
+    if suffix == ".webp" and not (data[:4] == b"RIFF" and data[8:12] == b"WEBP"):
         raise ValueError("file signature does not match type")
     return UploadValidationResult(kind=kind, normalized_mime_type=expected_mime)

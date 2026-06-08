@@ -19,6 +19,30 @@ def test_validate_upload_rejects_svg_even_when_mime_claims_image():
         )
 
 
+def test_validate_upload_rejects_riff_file_when_webp_marker_is_missing():
+    with pytest.raises(ValueError, match="signature"):
+        validate_upload(
+            filename="fake.webp",
+            mime_type="image/webp",
+            data=b"RIFF\x00\x00\x00\x00WAVE",
+            current_count=0,
+            current_total_bytes=0,
+        )
+
+
+def test_validate_upload_accepts_webp_signature():
+    result = validate_upload(
+        filename="image.webp",
+        mime_type="image/webp",
+        data=b"RIFF\x00\x00\x00\x00WEBP" + b"payload",
+        current_count=0,
+        current_total_bytes=0,
+    )
+
+    assert result.kind == "image"
+    assert result.normalized_mime_type == "image/webp"
+
+
 def test_convert_image_generates_thumbnail(tmp_path: Path):
     original = tmp_path / "original.png"
     thumbnail = tmp_path / "thumb.png"
