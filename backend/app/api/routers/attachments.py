@@ -67,7 +67,10 @@ def _file_response(
 ) -> FileResponse:
     if relative_path is None:
         raise HTTPException(status_code=404, detail="attachment content not found")
-    path = deps.attachment_storage().safe_relative_path(relative_path)
+    try:
+        path = deps.attachment_storage().safe_relative_path(relative_path)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     if not path.exists():
         raise HTTPException(status_code=404, detail="attachment content not found")
     return FileResponse(path, media_type=media_type, filename=filename)
@@ -82,6 +85,12 @@ async def get_attachment_capabilities():
 async def upload_thread_attachment(thread_id: str, file: UploadFile = File(...)):
     data = await file.read()
     filename = Path(file.filename or "attachment").name
+    capability = _registry().default_model
+    if len(data) > capability.max_file_bytes:
+        raise HTTPException(
+            status_code=400,
+            detail=f"attachment too large for model max_file_bytes={capability.max_file_bytes}",
+        )
     current_records = deps.attachment_store().list_thread(thread_id)
     current_total_bytes = sum(record.size_bytes for record in current_records)
 
@@ -101,7 +110,11 @@ async def upload_thread_attachment(thread_id: str, file: UploadFile = File(...))
     suffix = Path(filename).suffix.lower()
     original_filename = f"original{suffix}" if suffix else "original"
     storage_path = _relative(thread_id, attachment_id, original_filename)
-    original_path = storage.write_bytes(storage_path, data)
+    try:
+        storage.attachment_dir(thread_id, attachment_id)
+        original_path = storage.write_bytes(storage_path, data)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     now = utc_now()
     record = AttachmentRecord(
         attachment_id=attachment_id,
@@ -126,7 +139,6 @@ async def upload_thread_attachment(thread_id: str, file: UploadFile = File(...))
         deleted_at=None,
     )
 
-    capability = _registry().default_model
     try:
         if not capability.supports(validation.kind):
             raise ValueError(f"default model does not support {validation.kind} attachments")
@@ -198,6 +210,8 @@ async def get_thread_attachment_content(thread_id: str, attachment_id: str):
         text = deps.attachment_storage().safe_relative_path(
             record.extracted_text_path
         ).read_text(encoding="utf-8")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail="attachment text not found") from exc
     return {"attachment_id": attachment_id, "thread_id": thread_id, "text": text}
@@ -225,6 +239,7 @@ async def rename_thread_attachment(
     attachment_id: str,
     request: AttachmentRenameRequest,
 ):
+    _visible_record(thread_id, attachment_id)
     try:
         return deps.attachment_store().rename(
             thread_id,
@@ -247,6 +262,9 @@ async def delete_thread_attachment(thread_id: str, attachment_id: str):
 
 @router.delete("/api/threads/{thread_id}/attachments")
 async def delete_thread_attachments(thread_id: str):
-    deps.attachment_storage().delete_thread(thread_id)
+    try:
+        deps.attachment_storage().delete_thread(thread_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     deps.attachment_store().delete_thread_records(thread_id)
     return {"thread_id": thread_id, "deleted": True}
