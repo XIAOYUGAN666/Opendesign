@@ -34,6 +34,8 @@ from app.agent.tools.team import (
 )
 from app.agent.tools.todos import TODO_WRITE_TOOL_NAME, build_todo_write_tool
 from app.agent.tools.web_search import build_web_search_tools
+from app.attachments.store import AttachmentStore
+from app.attachments.tools import build_attachment_tools
 from app.knowledge.tools import build_dlubal_knowledge_tool
 from app.runtime.config import AppSettings
 
@@ -196,6 +198,18 @@ def is_web_search_tool(tool: Any) -> bool:
         or "web search" in description
         or "search the web" in description
     )
+
+
+def is_attachment_tool(tool: Any) -> bool:
+    metadata = _tool_metadata(tool)
+    if _metadata_bool(metadata, "opendesign_attachment_tool") is True:
+        return True
+    return str(getattr(tool, "name", "") or "") in {
+        "list_attachments",
+        "read_attachment",
+        "rename_attachment",
+        "delete_attachment",
+    }
 
 
 def is_mcp_control_tool(tool: Any) -> bool:
@@ -387,6 +401,36 @@ def describe_tool(
             description=description,
         )
 
+    if is_attachment_tool(tool):
+        metadata = _tool_metadata(tool)
+        metadata_read_only = _metadata_bool(metadata, "read_only", "readOnlyHint")
+        metadata_confirmation = _metadata_bool(
+            metadata,
+            "requires_confirmation",
+            "requiresConfirmation",
+        )
+        metadata_enabled = _metadata_bool(
+            metadata,
+            "enabled_by_default",
+            "enabledByDefault",
+        )
+        metadata_risk = str(metadata.get("risk_level") or "").strip().lower()
+        inferred_risk: ToolRiskLevel = "high" if metadata_risk == "high" else "read"
+        return ToolDescriptor(
+            tool=tool,
+            name=name,
+            source=source or "builtin",
+            group=str(metadata.get("opendesign_tool_group") or "attachments"),
+            risk_level=inferred_risk,
+            read_only=True if metadata_read_only is None else metadata_read_only,
+            requires_flag=requires_flag,
+            requires_confirmation=(
+                False if metadata_confirmation is None else metadata_confirmation
+            ),
+            enabled_by_default=True if metadata_enabled is None else metadata_enabled,
+            description=description,
+        )
+
     if is_mcp_tool(tool, source):
         metadata = _tool_metadata(tool)
         server_name = _mcp_server_name(tool) or group or "mcp"
@@ -526,10 +570,15 @@ async def build_runtime_tool_registry(
     mcp_tools = await load_mcp_tools(settings)
     web_tools = build_web_search_tools()
     dlubal_tool = build_dlubal_knowledge_tool(settings)
+    attachment_tools = build_attachment_tools(
+        store=AttachmentStore(settings.attachment_db_path),
+        storage_root=settings.attachment_storage_root,
+    )
     return build_tool_registry(
         mcp_tools=mcp_tools,
         web_tools=web_tools,
         dlubal_tools=[dlubal_tool],
+        builtin_tools=attachment_tools,
         settings=settings,
         team_manager=team_manager,
     )
