@@ -34,11 +34,20 @@ def test_auxiliary_api_app_is_exposed_from_api_package():
     assert app is api_app
 
 
-def test_attachment_router_is_mounted():
+def test_attachment_router_stubs_return_empty_payloads():
     routes = {route.path for route in app.routes}
+    client = TestClient(app)
 
     assert "/api/threads/{thread_id}/attachments" in routes
     assert "/api/models/attachment-capabilities" in routes
+
+    capabilities_response = client.get("/api/models/attachment-capabilities")
+    attachments_response = client.get("/api/threads/thread-a/attachments")
+
+    assert capabilities_response.status_code == 200
+    assert capabilities_response.json() == {"models": []}
+    assert attachments_response.status_code == 200
+    assert attachments_response.json() == {"thread_id": "thread-a", "items": []}
 
 
 def test_admin_knowledge_status_reports_no_sources_and_ready(monkeypatch, tmp_path: Path):

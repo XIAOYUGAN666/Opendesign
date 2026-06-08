@@ -258,6 +258,21 @@ def test_runtime_config_exposes_attachment_paths(monkeypatch, tmp_path):
     assert settings.attachment_storage_root == storage_root
 
 
+def test_runtime_config_defaults_attachment_paths(monkeypatch, tmp_path):
+    _set_mcp_config_path(monkeypatch, tmp_path / "missing-mcp.json")
+    monkeypatch.delenv("OPENDESIGN_ATTACHMENT_DB", raising=False)
+    monkeypatch.delenv("OPENDESIGN_ATTACHMENT_STORAGE_ROOT", raising=False)
+
+    settings = load_settings()
+
+    assert settings.attachment_db_path == (
+        runtime_config._REPO_DIR / ".langgraph_api" / "opendesign-attachments.sqlite"
+    )
+    assert settings.attachment_storage_root == (
+        runtime_config._REPO_DIR / ".langgraph_api" / "attachments"
+    )
+
+
 def test_load_settings_defaults_skills_dir_to_backend_skills(monkeypatch, tmp_path):
     _set_mcp_config_path(monkeypatch, tmp_path / "missing-mcp.json")
 
