@@ -1,0 +1,83 @@
+from __future__ import annotations
+
+import json
+
+from app.runtime.model_registry import (
+    available_model_catalog,
+    is_model_available,
+    normalize_model_selection,
+)
+
+
+def test_available_model_catalog_only_returns_providers_with_keys(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+    monkeypatch.delenv("MODEL_CATALOG_JSON", raising=False)
+
+    catalog = available_model_catalog()
+
+    assert [provider["id"] for provider in catalog["providers"]] == ["openai"]
+    assert [model["id"] for model in catalog["providers"][0]["models"]] == [
+        "openai:gpt-5.5",
+        "openai:gpt-5.4-mini",
+        "openai:gpt-5.4-nano",
+    ]
+    assert catalog["defaultSelection"] == {"mode": "auto"}
+
+
+def test_available_model_catalog_returns_empty_without_provider_keys(monkeypatch):
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+    monkeypatch.delenv("MODEL_CATALOG_JSON", raising=False)
+
+    catalog = available_model_catalog()
+
+    assert catalog == {
+        "defaultSelection": None,
+        "providers": [],
+        "emptyReason": "missing_provider_credentials",
+    }
+
+
+def test_model_catalog_json_can_update_and_disable_models(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.setenv(
+        "MODEL_CATALOG_JSON",
+        json.dumps(
+            {
+                "models": [
+                    {
+                        "id": "openai:gpt-5.4-mini",
+                        "displayName": "GPT-5.4 Mini 自定义",
+                        "tags": ["快速", "项目默认"],
+                    }
+                ],
+                "disabled_model_ids": ["openai:gpt-5.4-nano"],
+            }
+        ),
+    )
+
+    catalog = available_model_catalog()
+    models = catalog["providers"][0]["models"]
+
+    assert [model["id"] for model in models] == [
+        "openai:gpt-5.5",
+        "openai:gpt-5.4-mini",
+    ]
+    assert models[1]["displayName"] == "GPT-5.4 Mini 自定义"
+    assert models[1]["tags"] == ["快速", "项目默认"]
+
+
+def test_model_selection_normalization_and_availability(monkeypatch):
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "ds-test")
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+
+    assert normalize_model_selection(None) == {"mode": "auto"}
+    assert normalize_model_selection(
+        {"mode": "manual", "model_id": " deepseek:deepseek-v4-pro "}
+    ) == {
+        "mode": "manual",
+        "model_id": "deepseek:deepseek-v4-pro",
+    }
+    assert is_model_available("deepseek:deepseek-v4-pro")
+    assert not is_model_available("openai:gpt-5.5")

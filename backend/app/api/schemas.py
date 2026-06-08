@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -15,3 +17,8 @@ class KnowledgeSourceImportRequest(BaseModel):
 
 class AttachmentRenameRequest(BaseModel):
     display_name: str = Field(min_length=1, max_length=255)
+
+
+class ModelSelectionRequest(BaseModel):
+    mode: Literal["auto", "manual"] = "auto"
+    model_id: str | None = None
