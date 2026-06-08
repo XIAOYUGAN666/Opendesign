@@ -1,15 +1,264 @@
 from __future__ import annotations
 
-from fastapi import APIRouter
+import hashlib
+import time
+import uuid
+from dataclasses import replace
+from pathlib import Path
+
+from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi.responses import FileResponse
+
+from app.api import deps
+from app.api.schemas import AttachmentRenameRequest
+from app.attachments.converters import convert_image, convert_pdf, convert_text
+from app.attachments.model_capabilities import AttachmentCapabilityRegistry
+from app.attachments.models import AttachmentRecord
+from app.attachments.store import utc_now
+from app.attachments.validation import validate_upload
 
 router = APIRouter()
 
 
+def _fallback_capability_policy() -> dict:
+    return {
+        "models": {
+            "mock:assistant": {
+                "image": False,
+                "pdf": False,
+                "text": True,
+            }
+        }
+    }
+
+
+def _registry() -> AttachmentCapabilityRegistry:
+    settings = deps.SETTINGS
+    default_model = str(getattr(settings, "default_model", "mock:assistant") or "mock:assistant")
+    model_policy = getattr(settings, "model_policy", {}) or {}
+    capability_policy = {}
+    if isinstance(model_policy, dict):
+        raw_capabilities = model_policy.get("attachment_capabilities", {})
+        if isinstance(raw_capabilities, dict):
+            capability_policy = raw_capabilities
+    if not capability_policy:
+        capability_policy = _fallback_capability_policy()
+    return AttachmentCapabilityRegistry.from_policy(
+        capability_policy,
+        default_model=default_model,
+    )
+
+
+def _attachment_id() -> str:
+    return f"att-{int(time.time() * 1000)}-{uuid.uuid4().hex[:12]}"
+
+
+def _relative(thread_id: str, attachment_id: str, filename: str) -> str:
+    return f"{thread_id}/{attachment_id}/{filename}"
+
+
+def _get_record(thread_id: str, attachment_id: str) -> AttachmentRecord:
+    try:
+        return deps.attachment_store().get(thread_id, attachment_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="attachment not found") from exc
+
+
+def _visible_record(thread_id: str, attachment_id: str) -> AttachmentRecord:
+    record = _get_record(thread_id, attachment_id)
+    if record.status == "deleted":
+        raise HTTPException(status_code=404, detail="attachment not found")
+    return record
+
+
+def _file_response(
+    *,
+    relative_path: str | None,
+    media_type: str,
+    filename: str | None = None,
+) -> FileResponse:
+    if relative_path is None:
+        raise HTTPException(status_code=404, detail="attachment content not found")
+    path = deps.attachment_storage().safe_relative_path(relative_path)
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="attachment content not found")
+    return FileResponse(path, media_type=media_type, filename=filename)
+
+
 @router.get("/api/models/attachment-capabilities")
 async def get_attachment_capabilities():
-    return {"models": []}
+    return _registry().to_dict()
+
+
+@router.post("/api/threads/{thread_id}/attachments")
+async def upload_thread_attachment(thread_id: str, file: UploadFile = File(...)):
+    data = await file.read()
+    filename = Path(file.filename or "attachment").name
+    current_records = deps.attachment_store().list_thread(thread_id)
+    current_total_bytes = sum(record.size_bytes for record in current_records)
+
+    try:
+        validation = validate_upload(
+            filename=filename,
+            mime_type=file.content_type or "",
+            data=data,
+            current_count=len(current_records),
+            current_total_bytes=current_total_bytes,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    attachment_id = _attachment_id()
+    storage = deps.attachment_storage()
+    suffix = Path(filename).suffix.lower()
+    original_filename = f"original{suffix}" if suffix else "original"
+    storage_path = _relative(thread_id, attachment_id, original_filename)
+    original_path = storage.write_bytes(storage_path, data)
+    now = utc_now()
+    record = AttachmentRecord(
+        attachment_id=attachment_id,
+        thread_id=thread_id,
+        message_id=None,
+        original_name=filename,
+        display_name=filename,
+        kind=validation.kind,
+        mime_type=validation.normalized_mime_type,
+        size_bytes=len(data),
+        sha256=hashlib.sha256(data).hexdigest(),
+        status="processing",
+        storage_path=storage_path,
+        thumbnail_path=None,
+        extracted_text_path=None,
+        page_count=None,
+        char_count=None,
+        model_input_mode=None,
+        error_message=None,
+        created_at=now,
+        updated_at=now,
+        deleted_at=None,
+    )
+
+    capability = _registry().default_model
+    try:
+        if not capability.supports(validation.kind):
+            raise ValueError(f"default model does not support {validation.kind} attachments")
+        if validation.kind == "image":
+            thumbnail_relative = _relative(thread_id, attachment_id, "thumbnail.png")
+            result = convert_image(
+                original_path,
+                storage.safe_relative_path(thumbnail_relative),
+            )
+            record = replace(
+                record,
+                status="ready",
+                thumbnail_path=thumbnail_relative if result.thumbnail_path else None,
+                model_input_mode="image",
+                updated_at=utc_now(),
+            )
+        elif validation.kind == "pdf":
+            result = convert_pdf(
+                original_path,
+                max_pages=capability.max_pdf_pages,
+                max_chars=capability.max_text_chars,
+            )
+            record = replace(
+                record,
+                status="ready",
+                extracted_text_path=_relative(thread_id, attachment_id, "extracted.txt"),
+                page_count=result.page_count,
+                char_count=result.char_count,
+                model_input_mode="pdf" if capability.native_pdf else "text",
+                updated_at=utc_now(),
+            )
+        else:
+            result = convert_text(original_path, max_chars=capability.max_text_chars)
+            record = replace(
+                record,
+                status="ready",
+                extracted_text_path=_relative(thread_id, attachment_id, "extracted.txt"),
+                char_count=result.char_count,
+                model_input_mode="text",
+                updated_at=utc_now(),
+            )
+    except ValueError as exc:
+        record = replace(
+            record,
+            status="rejected",
+            error_message=str(exc),
+            updated_at=utc_now(),
+        )
+    return deps.attachment_store().upsert(record).to_dict()
 
 
 @router.get("/api/threads/{thread_id}/attachments")
 async def list_thread_attachments(thread_id: str):
-    return {"thread_id": thread_id, "items": []}
+    items = [record.to_dict() for record in deps.attachment_store().list_thread(thread_id)]
+    return {"thread_id": thread_id, "items": items}
+
+
+@router.get("/api/threads/{thread_id}/attachments/{attachment_id}")
+async def get_thread_attachment(thread_id: str, attachment_id: str):
+    return _visible_record(thread_id, attachment_id).to_dict()
+
+
+@router.get("/api/threads/{thread_id}/attachments/{attachment_id}/content")
+async def get_thread_attachment_content(thread_id: str, attachment_id: str):
+    record = _visible_record(thread_id, attachment_id)
+    if record.extracted_text_path is None:
+        raise HTTPException(status_code=404, detail="attachment text not found")
+    try:
+        text = deps.attachment_storage().safe_relative_path(
+            record.extracted_text_path
+        ).read_text(encoding="utf-8")
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="attachment text not found") from exc
+    return {"attachment_id": attachment_id, "thread_id": thread_id, "text": text}
+
+
+@router.get("/api/threads/{thread_id}/attachments/{attachment_id}/download")
+async def download_thread_attachment(thread_id: str, attachment_id: str):
+    record = _visible_record(thread_id, attachment_id)
+    return _file_response(
+        relative_path=record.storage_path,
+        media_type=record.mime_type,
+        filename=record.display_name,
+    )
+
+
+@router.get("/api/threads/{thread_id}/attachments/{attachment_id}/thumbnail")
+async def get_thread_attachment_thumbnail(thread_id: str, attachment_id: str):
+    record = _visible_record(thread_id, attachment_id)
+    return _file_response(relative_path=record.thumbnail_path, media_type="image/png")
+
+
+@router.patch("/api/threads/{thread_id}/attachments/{attachment_id}")
+async def rename_thread_attachment(
+    thread_id: str,
+    attachment_id: str,
+    request: AttachmentRenameRequest,
+):
+    try:
+        return deps.attachment_store().rename(
+            thread_id,
+            attachment_id,
+            request.display_name,
+        ).to_dict()
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="attachment not found") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.delete("/api/threads/{thread_id}/attachments/{attachment_id}")
+async def delete_thread_attachment(thread_id: str, attachment_id: str):
+    try:
+        return deps.attachment_store().soft_delete(thread_id, attachment_id).to_dict()
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="attachment not found") from exc
+
+
+@router.delete("/api/threads/{thread_id}/attachments")
+async def delete_thread_attachments(thread_id: str):
+    deps.attachment_storage().delete_thread(thread_id)
+    deps.attachment_store().delete_thread_records(thread_id)
+    return {"thread_id": thread_id, "deleted": True}

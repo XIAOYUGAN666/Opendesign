@@ -34,7 +34,30 @@ def test_auxiliary_api_app_is_exposed_from_api_package():
     assert app is api_app
 
 
-def test_attachment_router_stubs_return_empty_payloads():
+def test_attachment_router_smoke_returns_capabilities_and_empty_thread(
+    monkeypatch,
+    tmp_path: Path,
+):
+    monkeypatch.setattr(
+        api_deps,
+        "SETTINGS",
+        SimpleNamespace(
+            attachment_db_path=tmp_path / "attachments.sqlite",
+            attachment_storage_root=tmp_path / "attachments",
+            default_model="mock:assistant",
+            model_policy={
+                "attachment_capabilities": {
+                    "models": {
+                        "mock:assistant": {
+                            "image": False,
+                            "pdf": False,
+                            "text": True,
+                        }
+                    }
+                }
+            },
+        ),
+    )
     routes = {route.path for route in app.routes}
     client = TestClient(app)
 
@@ -45,7 +68,8 @@ def test_attachment_router_stubs_return_empty_payloads():
     attachments_response = client.get("/api/threads/thread-a/attachments")
 
     assert capabilities_response.status_code == 200
-    assert capabilities_response.json() == {"models": []}
+    assert isinstance(capabilities_response.json()["models"], list)
+    assert capabilities_response.json()["models"]
     assert attachments_response.status_code == 200
     assert attachments_response.json() == {"thread_id": "thread-a", "items": []}
 
