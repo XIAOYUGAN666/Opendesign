@@ -71,11 +71,22 @@ def test_validate_upload_accepts_markdown_plain_text_alias():
 
 
 def test_validate_upload_rejects_binary_markdown_without_mime():
-    with pytest.raises(ValueError, match="utf-8"):
+    with pytest.raises(ValueError, match="binary|utf-8"):
         validate_upload(
             filename="notes.md",
             mime_type="",
             data=b"\xff\xfe\x00\x00",
+            current_count=0,
+            current_total_bytes=0,
+        )
+
+
+def test_validate_upload_rejects_binary_text_without_mime():
+    with pytest.raises(ValueError, match="binary|text"):
+        validate_upload(
+            filename="notes.txt",
+            mime_type="",
+            data=b"\x00\x01\x02",
             current_count=0,
             current_total_bytes=0,
         )

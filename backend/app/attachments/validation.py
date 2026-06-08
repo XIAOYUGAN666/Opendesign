@@ -28,6 +28,19 @@ def _normalize_mime_type(mime_type: str) -> str:
     return mime_type.split(";", 1)[0].strip().lower()
 
 
+def _looks_like_binary_text(data: bytes) -> bool:
+    if b"\x00" in data:
+        return True
+    if not data:
+        return False
+
+    allowed_control_bytes = {0x09, 0x0A, 0x0D}
+    disallowed_control_count = sum(
+        1 for byte in data if byte < 0x20 and byte not in allowed_control_bytes
+    )
+    return disallowed_control_count > 0 and disallowed_control_count / len(data) >= 1 / 32
+
+
 def validate_upload(
     *,
     filename: str,
@@ -55,6 +68,8 @@ def validate_upload(
     if suffix == ".webp" and not (data[:4] == b"RIFF" and data[8:12] == b"WEBP"):
         raise ValueError("file signature does not match type")
     if kind == "text":
+        if _looks_like_binary_text(data):
+            raise ValueError("text attachment appears to be binary")
         try:
             data.decode("utf-8")
         except UnicodeDecodeError as exc:
