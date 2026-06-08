@@ -1,3 +1,4 @@
+import sqlite3
 from dataclasses import replace
 from pathlib import Path
 
@@ -92,6 +93,148 @@ def test_attachment_upsert_updates_metadata_and_returns_stored_record(tmp_path: 
     assert stored.storage_path == "thread-a/att_1/reprocessed"
     assert stored.sha256 == "def456"
     assert stored.size_bytes == 42
+
+
+def test_attachment_store_migrates_legacy_single_id_schema(tmp_path: Path):
+    db_path = tmp_path / "attachments.sqlite"
+    original = make_record(
+        attachment_id="att_shared",
+        thread_id="thread-old",
+        display_name="Old.pdf",
+    )
+    conn = sqlite3.connect(db_path)
+    try:
+        conn.execute(
+            """
+            CREATE TABLE attachments (
+              attachment_id TEXT PRIMARY KEY,
+              thread_id TEXT NOT NULL,
+              message_id TEXT,
+              original_name TEXT NOT NULL,
+              display_name TEXT NOT NULL,
+              kind TEXT NOT NULL,
+              mime_type TEXT NOT NULL,
+              size_bytes INTEGER NOT NULL,
+              sha256 TEXT NOT NULL,
+              status TEXT NOT NULL,
+              storage_path TEXT NOT NULL,
+              thumbnail_path TEXT,
+              extracted_text_path TEXT,
+              page_count INTEGER,
+              char_count INTEGER,
+              model_input_mode TEXT,
+              error_message TEXT,
+              created_at TEXT NOT NULL,
+              updated_at TEXT NOT NULL,
+              deleted_at TEXT
+            )
+            """
+        )
+        conn.execute("CREATE TABLE attachments_new (leftover TEXT)")
+        conn.execute(
+            """
+            INSERT INTO attachments (
+              attachment_id, thread_id, message_id, original_name, display_name,
+              kind, mime_type, size_bytes, sha256, status, storage_path,
+              thumbnail_path, extracted_text_path, page_count, char_count,
+              model_input_mode, error_message, created_at, updated_at, deleted_at
+            ) VALUES (
+              :attachment_id, :thread_id, :message_id, :original_name, :display_name,
+              :kind, :mime_type, :size_bytes, :sha256, :status, :storage_path,
+              :thumbnail_path, :extracted_text_path, :page_count, :char_count,
+              :model_input_mode, :error_message, :created_at, :updated_at, :deleted_at
+            )
+            """,
+            original.to_dict(),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    store = AttachmentStore(db_path)
+    new_thread = make_record(
+        attachment_id="att_shared",
+        thread_id="thread-new",
+        display_name="New.pdf",
+    )
+
+    assert store.get("thread-old", "att_shared").display_name == "Old.pdf"
+    store.upsert(new_thread)
+
+    assert store.get("thread-old", "att_shared").display_name == "Old.pdf"
+    assert store.get("thread-new", "att_shared").display_name == "New.pdf"
+
+
+def test_attachment_store_key_error_includes_thread_and_attachment(tmp_path: Path):
+    store = AttachmentStore(tmp_path / "attachments.sqlite")
+
+    with pytest.raises(KeyError) as exc_info:
+        store.get("thread-missing", "att_missing")
+
+    message = str(exc_info.value)
+    assert "thread-missing" in message
+    assert "att_missing" in message
+
+
+def test_attachment_store_closes_sqlite_connections(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    db_path = tmp_path / "attachments.sqlite"
+    real_connect = sqlite3.connect
+    connections: list[TrackedConnection] = []
+
+    def connect(*args, **kwargs) -> "TrackedConnection":
+        connection = TrackedConnection(real_connect(*args, **kwargs))
+        connections.append(connection)
+        return connection
+
+    monkeypatch.setattr("app.attachments.store.sqlite3.connect", connect)
+
+    store = AttachmentStore(db_path)
+    store.upsert(make_record())
+    store.list_thread("thread-a")
+    store.delete_thread_records("thread-a")
+
+    assert connections
+    assert all(connection.closed for connection in connections)
+    db_path.unlink()
+
+
+class TrackedConnection:
+    def __init__(self, connection: sqlite3.Connection) -> None:
+        self.connection = connection
+        self.closed = False
+
+    @property
+    def row_factory(self):
+        return self.connection.row_factory
+
+    @row_factory.setter
+    def row_factory(self, value) -> None:
+        self.connection.row_factory = value
+
+    def execute(self, *args, **kwargs):
+        return self.connection.execute(*args, **kwargs)
+
+    def commit(self) -> None:
+        self.connection.commit()
+
+    def rollback(self) -> None:
+        self.connection.rollback()
+
+    def close(self) -> None:
+        self.closed = True
+        self.connection.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, traceback) -> bool:
+        if exc_type is None:
+            self.connection.commit()
+        else:
+            self.connection.rollback()
+        return False
 
 
 def test_attachment_storage_resolves_only_inside_root(tmp_path: Path):

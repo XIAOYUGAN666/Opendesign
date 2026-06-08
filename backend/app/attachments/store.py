@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sqlite3
+from contextlib import closing
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -19,8 +20,12 @@ class AttachmentStore:
     def _connect(self) -> sqlite3.Connection:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(self.db_path, timeout=30.0)
-        conn.row_factory = sqlite3.Row
-        self._setup(conn)
+        try:
+            conn.row_factory = sqlite3.Row
+            self._setup(conn)
+        except Exception:
+            conn.close()
+            raise
         return conn
 
     def _setup(self, conn: sqlite3.Connection) -> None:
@@ -72,56 +77,69 @@ class AttachmentStore:
         return pk_columns != ["thread_id", "attachment_id"]
 
     def _migrate_to_composite_key(self, conn: sqlite3.Connection) -> None:
-        conn.execute(
-            """
-            CREATE TABLE attachments_new (
-              thread_id TEXT NOT NULL,
-              attachment_id TEXT NOT NULL,
-              message_id TEXT,
-              original_name TEXT NOT NULL,
-              display_name TEXT NOT NULL,
-              kind TEXT NOT NULL,
-              mime_type TEXT NOT NULL,
-              size_bytes INTEGER NOT NULL,
-              sha256 TEXT NOT NULL,
-              status TEXT NOT NULL,
-              storage_path TEXT NOT NULL,
-              thumbnail_path TEXT,
-              extracted_text_path TEXT,
-              page_count INTEGER,
-              char_count INTEGER,
-              model_input_mode TEXT,
-              error_message TEXT,
-              created_at TEXT NOT NULL,
-              updated_at TEXT NOT NULL,
-              deleted_at TEXT,
-              PRIMARY KEY (thread_id, attachment_id)
-            )
-            """
-        )
-        conn.execute(
-            """
-            INSERT INTO attachments_new (
-              thread_id, attachment_id, message_id, original_name, display_name,
-              kind, mime_type, size_bytes, sha256, status, storage_path,
-              thumbnail_path, extracted_text_path, page_count, char_count,
-              model_input_mode, error_message, created_at, updated_at, deleted_at
-            )
-            SELECT
-              thread_id, attachment_id, message_id, original_name, display_name,
-              kind, mime_type, size_bytes, sha256, status, storage_path,
-              thumbnail_path, extracted_text_path, page_count, char_count,
-              model_input_mode, error_message, created_at, updated_at, deleted_at
-            FROM attachments
-            """
-        )
-        conn.execute("DROP TABLE attachments")
-        conn.execute("ALTER TABLE attachments_new RENAME TO attachments")
+        conn.execute("DROP TABLE IF EXISTS attachments_new")
         conn.commit()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            conn.execute("DROP TABLE IF EXISTS attachments_new")
+            if not self._needs_composite_key_migration(conn):
+                conn.commit()
+                return
+            conn.execute(
+                """
+                CREATE TABLE attachments_new (
+                  thread_id TEXT NOT NULL,
+                  attachment_id TEXT NOT NULL,
+                  message_id TEXT,
+                  original_name TEXT NOT NULL,
+                  display_name TEXT NOT NULL,
+                  kind TEXT NOT NULL,
+                  mime_type TEXT NOT NULL,
+                  size_bytes INTEGER NOT NULL,
+                  sha256 TEXT NOT NULL,
+                  status TEXT NOT NULL,
+                  storage_path TEXT NOT NULL,
+                  thumbnail_path TEXT,
+                  extracted_text_path TEXT,
+                  page_count INTEGER,
+                  char_count INTEGER,
+                  model_input_mode TEXT,
+                  error_message TEXT,
+                  created_at TEXT NOT NULL,
+                  updated_at TEXT NOT NULL,
+                  deleted_at TEXT,
+                  PRIMARY KEY (thread_id, attachment_id)
+                )
+                """
+            )
+            conn.execute(
+                """
+                INSERT INTO attachments_new (
+                  thread_id, attachment_id, message_id, original_name, display_name,
+                  kind, mime_type, size_bytes, sha256, status, storage_path,
+                  thumbnail_path, extracted_text_path, page_count, char_count,
+                  model_input_mode, error_message, created_at, updated_at, deleted_at
+                )
+                SELECT
+                  thread_id, attachment_id, message_id, original_name, display_name,
+                  kind, mime_type, size_bytes, sha256, status, storage_path,
+                  thumbnail_path, extracted_text_path, page_count, char_count,
+                  model_input_mode, error_message, created_at, updated_at, deleted_at
+                FROM attachments
+                """
+            )
+            conn.execute("DROP TABLE attachments")
+            conn.execute("ALTER TABLE attachments_new RENAME TO attachments")
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            conn.execute("DROP TABLE IF EXISTS attachments_new")
+            conn.commit()
+            raise
 
     def upsert(self, record: AttachmentRecord) -> AttachmentRecord:
         values = record.to_dict()
-        with self._connect() as conn:
+        with closing(self._connect()) as conn:
             conn.execute(
                 """
                 INSERT INTO attachments (
@@ -160,13 +178,15 @@ class AttachmentStore:
         return self.get(record.thread_id, record.attachment_id)
 
     def get(self, thread_id: str, attachment_id: str) -> AttachmentRecord:
-        with self._connect() as conn:
+        with closing(self._connect()) as conn:
             row = conn.execute(
                 "SELECT * FROM attachments WHERE thread_id = ? AND attachment_id = ?",
                 (thread_id, attachment_id),
             ).fetchone()
         if row is None:
-            raise KeyError(f"Attachment not found: {attachment_id}")
+            raise KeyError(
+                f"Attachment not found: thread_id={thread_id}, attachment_id={attachment_id}"
+            )
         return self._row_to_record(row)
 
     def list_thread(
@@ -178,7 +198,7 @@ class AttachmentStore:
             query += " AND status != ?"
             params = (thread_id, "deleted")
         query += " ORDER BY created_at ASC, attachment_id ASC"
-        with self._connect() as conn:
+        with closing(self._connect()) as conn:
             rows = conn.execute(query, params).fetchall()
         return [self._row_to_record(row) for row in rows]
 
@@ -197,7 +217,7 @@ class AttachmentStore:
         return self.upsert(updated)
 
     def delete_thread_records(self, thread_id: str) -> None:
-        with self._connect() as conn:
+        with closing(self._connect()) as conn:
             conn.execute("DELETE FROM attachments WHERE thread_id = ?", (thread_id,))
             conn.commit()
 
