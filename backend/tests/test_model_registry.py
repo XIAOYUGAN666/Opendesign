@@ -39,6 +39,47 @@ def test_available_model_catalog_returns_empty_without_provider_keys(monkeypatch
     }
 
 
+def test_malformed_model_catalog_json_returns_invalid_catalog(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+    monkeypatch.setenv("MODEL_CATALOG_JSON", "{not-json")
+
+    catalog = available_model_catalog()
+
+    assert catalog == {
+        "defaultSelection": None,
+        "providers": [],
+        "emptyReason": "invalid_model_catalog",
+    }
+
+
+def test_available_model_catalog_reports_no_enabled_models_when_all_disabled(
+    monkeypatch,
+):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+    monkeypatch.setenv(
+        "MODEL_CATALOG_JSON",
+        json.dumps(
+            {
+                "disabled_model_ids": [
+                    "openai:gpt-5.5",
+                    "openai:gpt-5.4-mini",
+                    "openai:gpt-5.4-nano",
+                ],
+            }
+        ),
+    )
+
+    catalog = available_model_catalog()
+
+    assert catalog == {
+        "defaultSelection": None,
+        "providers": [],
+        "emptyReason": "no_enabled_models",
+    }
+
+
 def test_model_catalog_json_can_update_and_disable_models(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
     monkeypatch.setenv(
@@ -81,3 +122,28 @@ def test_model_selection_normalization_and_availability(monkeypatch):
     }
     assert is_model_available("deepseek:deepseek-v4-pro")
     assert not is_model_available("openai:gpt-5.5")
+
+
+def test_model_selection_canonicalizes_provider_model_ids(monkeypatch):
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "ds-test")
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+
+    assert normalize_model_selection(
+        {"mode": "manual", "model_id": " DeepSeek: deepseek-v4-pro "}
+    ) == {
+        "mode": "manual",
+        "model_id": "deepseek:deepseek-v4-pro",
+    }
+    assert is_model_available("DeepSeek: deepseek-v4-pro")
+
+
+def test_invalid_manual_model_ids_fall_back_to_auto():
+    assert normalize_model_selection({"mode": "manual", "model_id": "openai:"}) == {
+        "mode": "auto"
+    }
+    assert normalize_model_selection({"mode": "manual", "model_id": ":gpt-5.5"}) == {
+        "mode": "auto"
+    }
+    assert normalize_model_selection({"mode": "manual", "model_id": "gpt-5.5"}) == {
+        "mode": "auto"
+    }

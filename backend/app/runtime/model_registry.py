@@ -40,6 +40,14 @@ _DEFAULT_MODELS: list[dict[str, Any]] = [
 ]
 
 
+def _empty_catalog(empty_reason: str) -> dict[str, Any]:
+    return {
+        "defaultSelection": None,
+        "providers": [],
+        "emptyReason": empty_reason,
+    }
+
+
 def _load_catalog_overrides() -> dict[str, Any]:
     raw = os.getenv("MODEL_CATALOG_JSON", "").strip()
     if not raw:
@@ -67,8 +75,8 @@ def _merged_models() -> list[dict[str, Any]]:
     for raw_model in raw_models:
         if not isinstance(raw_model, dict):
             raise RuntimeError("MODEL_CATALOG_JSON.models 的每一项必须是 JSON 对象")
-        model_id = str(raw_model.get("id") or "").strip()
-        if not model_id:
+        model_id = _canonical_model_id(raw_model.get("id"))
+        if model_id is None:
             raise RuntimeError("MODEL_CATALOG_JSON.models 包含空模型 id")
         model = dict(raw_model)
         model["id"] = model_id
@@ -92,7 +100,23 @@ def _disabled_model_ids(overrides: dict[str, Any]) -> set[str]:
         return set()
     if not isinstance(raw_disabled, list):
         raise RuntimeError("MODEL_CATALOG_JSON.disabled_model_ids 必须是数组")
-    return {str(model_id).strip() for model_id in raw_disabled if str(model_id).strip()}
+    disabled: set[str] = set()
+    for model_id in raw_disabled:
+        canonical_model_id = _canonical_model_id(model_id)
+        if canonical_model_id:
+            disabled.add(canonical_model_id)
+    return disabled
+
+
+def _canonical_model_id(value: Any) -> str | None:
+    if not isinstance(value, str):
+        return None
+    provider, separator, model_name = value.strip().partition(":")
+    provider = provider.strip().lower()
+    model_name = model_name.strip()
+    if not separator or not provider or not model_name:
+        return None
+    return f"{provider}:{model_name}"
 
 
 def _provider_from_model_id(model_id: str) -> str | None:
@@ -108,10 +132,19 @@ def _provider_has_key(provider_id: str) -> bool:
     return bool(env_name and os.getenv(env_name, "").strip())
 
 
+def _has_provider_credentials() -> bool:
+    return any(_provider_has_key(provider_id) for provider_id in PROVIDER_KEY_ENV)
+
+
 def available_model_catalog() -> dict[str, Any]:
     providers_by_id: dict[str, dict[str, Any]] = {}
 
-    for model in _merged_models():
+    try:
+        models = _merged_models()
+    except RuntimeError:
+        return _empty_catalog("invalid_model_catalog")
+
+    for model in models:
         model_id = str(model.get("id") or "").strip()
         provider_id = _provider_from_model_id(model_id)
         if provider_id is None or not _provider_has_key(provider_id):
@@ -132,11 +165,12 @@ def available_model_catalog() -> dict[str, Any]:
         if provider["models"] and _provider_has_key(provider_id)
     ]
     if not providers:
-        return {
-            "defaultSelection": None,
-            "providers": [],
-            "emptyReason": "missing_provider_credentials",
-        }
+        empty_reason = (
+            "no_enabled_models"
+            if _has_provider_credentials()
+            else "missing_provider_credentials"
+        )
+        return _empty_catalog(empty_reason)
     return {"defaultSelection": {"mode": "auto"}, "providers": providers}
 
 
@@ -146,15 +180,15 @@ def normalize_model_selection(value: Any) -> dict[str, str]:
     model_id = value.get("model_id")
     if not isinstance(model_id, str):
         return {"mode": "auto"}
-    normalized_model_id = model_id.strip()
-    if not normalized_model_id:
+    normalized_model_id = _canonical_model_id(model_id)
+    if normalized_model_id is None:
         return {"mode": "auto"}
     return {"mode": "manual", "model_id": normalized_model_id}
 
 
 def is_model_available(model_id: str) -> bool:
-    normalized_model_id = str(model_id).strip()
-    if not normalized_model_id:
+    normalized_model_id = _canonical_model_id(model_id)
+    if normalized_model_id is None:
         return False
     for provider in available_model_catalog()["providers"]:
         if any(model["id"] == normalized_model_id for model in provider["models"]):
