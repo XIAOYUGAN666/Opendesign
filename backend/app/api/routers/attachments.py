@@ -22,7 +22,9 @@ router = APIRouter()
 
 def _registry() -> AttachmentCapabilityRegistry:
     settings = deps.SETTINGS
-    default_model = str(getattr(settings, "default_model", "mock:assistant") or "mock:assistant")
+    default_model = str(settings.default_model).strip()
+    if not default_model:
+        raise RuntimeError("attachment capabilities require default_model")
     model_policy = getattr(settings, "model_policy", {}) or {}
     capability_policy = {"models": {}}
     if isinstance(model_policy, dict):

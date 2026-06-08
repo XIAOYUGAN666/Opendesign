@@ -1,10 +1,12 @@
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
 from fastapi.testclient import TestClient
 
 from backend.main import app
 import app.api.deps as api_deps
+from app.api.routers.attachments import _registry
 
 
 def test_attachment_capabilities_empty_policy_falls_back_to_configured_default(
@@ -35,6 +37,20 @@ def test_attachment_capabilities_empty_policy_falls_back_to_configured_default(
             "native_pdf": False,
         }
     ]
+
+
+def test_attachment_capabilities_requires_configured_default_model(monkeypatch):
+    monkeypatch.setattr(
+        api_deps,
+        "SETTINGS",
+        SimpleNamespace(
+            default_model="",
+            model_policy={},
+        ),
+    )
+
+    with pytest.raises(RuntimeError, match="attachment capabilities require default_model"):
+        _registry()
 
 
 def test_attachment_upload_list_download_and_soft_delete(monkeypatch, tmp_path: Path):
