@@ -24,11 +24,13 @@ class AttachmentStore:
         return conn
 
     def _setup(self, conn: sqlite3.Connection) -> None:
+        if self._needs_composite_key_migration(conn):
+            self._migrate_to_composite_key(conn)
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS attachments (
-              attachment_id TEXT PRIMARY KEY,
               thread_id TEXT NOT NULL,
+              attachment_id TEXT NOT NULL,
               message_id TEXT,
               original_name TEXT NOT NULL,
               display_name TEXT NOT NULL,
@@ -46,11 +48,75 @@ class AttachmentStore:
               error_message TEXT,
               created_at TEXT NOT NULL,
               updated_at TEXT NOT NULL,
-              deleted_at TEXT
+              deleted_at TEXT,
+              PRIMARY KEY (thread_id, attachment_id)
             )
             """
         )
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_attachments_thread_id ON attachments(thread_id)")
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_attachments_thread_id ON attachments(thread_id)"
+        )
+        conn.commit()
+
+    def _needs_composite_key_migration(self, conn: sqlite3.Connection) -> bool:
+        table = conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'attachments'"
+        ).fetchone()
+        if table is None:
+            return False
+        pk_columns = [
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(attachments)").fetchall()
+            if row["pk"]
+        ]
+        return pk_columns != ["thread_id", "attachment_id"]
+
+    def _migrate_to_composite_key(self, conn: sqlite3.Connection) -> None:
+        conn.execute(
+            """
+            CREATE TABLE attachments_new (
+              thread_id TEXT NOT NULL,
+              attachment_id TEXT NOT NULL,
+              message_id TEXT,
+              original_name TEXT NOT NULL,
+              display_name TEXT NOT NULL,
+              kind TEXT NOT NULL,
+              mime_type TEXT NOT NULL,
+              size_bytes INTEGER NOT NULL,
+              sha256 TEXT NOT NULL,
+              status TEXT NOT NULL,
+              storage_path TEXT NOT NULL,
+              thumbnail_path TEXT,
+              extracted_text_path TEXT,
+              page_count INTEGER,
+              char_count INTEGER,
+              model_input_mode TEXT,
+              error_message TEXT,
+              created_at TEXT NOT NULL,
+              updated_at TEXT NOT NULL,
+              deleted_at TEXT,
+              PRIMARY KEY (thread_id, attachment_id)
+            )
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO attachments_new (
+              thread_id, attachment_id, message_id, original_name, display_name,
+              kind, mime_type, size_bytes, sha256, status, storage_path,
+              thumbnail_path, extracted_text_path, page_count, char_count,
+              model_input_mode, error_message, created_at, updated_at, deleted_at
+            )
+            SELECT
+              thread_id, attachment_id, message_id, original_name, display_name,
+              kind, mime_type, size_bytes, sha256, status, storage_path,
+              thumbnail_path, extracted_text_path, page_count, char_count,
+              model_input_mode, error_message, created_at, updated_at, deleted_at
+            FROM attachments
+            """
+        )
+        conn.execute("DROP TABLE attachments")
+        conn.execute("ALTER TABLE attachments_new RENAME TO attachments")
         conn.commit()
 
     def upsert(self, record: AttachmentRecord) -> AttachmentRecord:
@@ -69,10 +135,16 @@ class AttachmentStore:
                   :thumbnail_path, :extracted_text_path, :page_count, :char_count,
                   :model_input_mode, :error_message, :created_at, :updated_at, :deleted_at
                 )
-                ON CONFLICT(attachment_id) DO UPDATE SET
+                ON CONFLICT(thread_id, attachment_id) DO UPDATE SET
                   message_id=excluded.message_id,
+                  original_name=excluded.original_name,
                   display_name=excluded.display_name,
+                  kind=excluded.kind,
+                  mime_type=excluded.mime_type,
+                  size_bytes=excluded.size_bytes,
+                  sha256=excluded.sha256,
                   status=excluded.status,
+                  storage_path=excluded.storage_path,
                   thumbnail_path=excluded.thumbnail_path,
                   extracted_text_path=excluded.extracted_text_path,
                   page_count=excluded.page_count,
@@ -85,7 +157,7 @@ class AttachmentStore:
                 values,
             )
             conn.commit()
-        return record
+        return self.get(record.thread_id, record.attachment_id)
 
     def get(self, thread_id: str, attachment_id: str) -> AttachmentRecord:
         with self._connect() as conn:
@@ -97,7 +169,9 @@ class AttachmentStore:
             raise KeyError(f"Attachment not found: {attachment_id}")
         return self._row_to_record(row)
 
-    def list_thread(self, thread_id: str, *, include_deleted: bool = False) -> list[AttachmentRecord]:
+    def list_thread(
+        self, thread_id: str, *, include_deleted: bool = False
+    ) -> list[AttachmentRecord]:
         query = "SELECT * FROM attachments WHERE thread_id = ?"
         params: tuple[object, ...] = (thread_id,)
         if not include_deleted:

@@ -9,6 +9,8 @@ class AttachmentStorage:
         self.root = Path(root).resolve()
 
     def attachment_dir(self, thread_id: str, attachment_id: str) -> Path:
+        self._validate_identifier(thread_id, "thread_id")
+        self._validate_identifier(attachment_id, "attachment_id")
         return self.safe_relative_path(f"{thread_id}/{attachment_id}")
 
     def safe_relative_path(self, relative_path: str) -> Path:
@@ -29,6 +31,11 @@ class AttachmentStorage:
         return self.safe_relative_path(relative_path).read_bytes()
 
     def delete_thread(self, thread_id: str) -> None:
+        self._validate_identifier(thread_id, "thread_id")
         path = self.safe_relative_path(thread_id)
         if path.exists():
             shutil.rmtree(path)
+
+    def _validate_identifier(self, value: str, name: str) -> None:
+        if value in {"", ".", ".."} or "/" in value or "\\" in value:
+            raise ValueError(f"{name} is not a safe attachment storage identifier")
