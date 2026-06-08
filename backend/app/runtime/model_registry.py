@@ -88,7 +88,7 @@ def _merged_models() -> list[dict[str, Any]]:
 
     disabled_model_ids = _disabled_model_ids(overrides)
     return [
-        models_by_id[model_id]
+        _canonical_model_item(models_by_id[model_id])
         for model_id in ordered_ids
         if model_id not in disabled_model_ids
     ]
@@ -111,20 +111,70 @@ def _disabled_model_ids(overrides: dict[str, Any]) -> set[str]:
 def _canonical_model_id(value: Any) -> str | None:
     if not isinstance(value, str):
         return None
-    provider, separator, model_name = value.strip().partition(":")
+    parts = _model_id_parts(value)
+    if parts is None:
+        return None
+    provider, model_name = parts
+    return f"{provider}:{model_name}"
+
+
+def _model_id_parts(model_id: str) -> tuple[str, str] | None:
+    provider, separator, model_name = model_id.strip().partition(":")
     provider = provider.strip().lower()
     model_name = model_name.strip()
     if not separator or not provider or not model_name:
         return None
-    return f"{provider}:{model_name}"
+    return provider, model_name
+
+
+def _canonical_model_item(raw_model: dict[str, Any]) -> dict[str, Any]:
+    model = dict(raw_model)
+    model_id = _canonical_model_id(model.get("id"))
+    if model_id is None:
+        raise RuntimeError("MODEL_CATALOG_JSON.models 包含空模型 id")
+    parts = _model_id_parts(model_id)
+    if parts is None:
+        raise RuntimeError("MODEL_CATALOG_JSON.models 包含空模型 id")
+    provider_id, model_name = parts
+    model["id"] = model_id
+    model["provider"] = provider_id
+    model["model"] = model_name
+    display_name = model.get("displayName")
+    model["displayName"] = (
+        display_name.strip()
+        if isinstance(display_name, str) and display_name.strip()
+        else model_name
+    )
+    model["tags"] = _string_list(model.get("tags"))
+    model["defaultFor"] = _default_for_list(model.get("defaultFor"))
+    return model
+
+
+def _string_list(value: Any) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    strings: list[str] = []
+    for item in value:
+        if not isinstance(item, str):
+            continue
+        normalized = item.strip()
+        if normalized:
+            strings.append(normalized)
+    return strings
+
+
+def _default_for_list(value: Any) -> list[str]:
+    if isinstance(value, str):
+        normalized = value.strip()
+        return [normalized] if normalized else []
+    return _string_list(value)
 
 
 def _provider_from_model_id(model_id: str) -> str | None:
-    provider, separator, model_name = model_id.partition(":")
-    provider = provider.strip().lower()
-    if not separator or not provider or not model_name.strip():
+    parts = _model_id_parts(model_id)
+    if parts is None:
         return None
-    return provider
+    return parts[0]
 
 
 def _provider_has_key(provider_id: str) -> bool:

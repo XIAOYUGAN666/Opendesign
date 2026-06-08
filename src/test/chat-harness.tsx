@@ -57,6 +57,14 @@ Object.defineProperty(HTMLElement.prototype, "scrollTo", {
   value: vi.fn(),
 });
 
+function defaultStreamValues(): MockStreamValues {
+  return {
+    messages: [],
+    model_selection: { mode: "auto" },
+    model_trace: [],
+  };
+}
+
 const streamMocks = vi.hoisted(() => {
   const threadsSearch = vi.fn().mockResolvedValue([]);
   const threadsDelete = vi.fn().mockResolvedValue(undefined);
@@ -76,7 +84,7 @@ const streamMocks = vi.hoisted(() => {
       toolCalls: [] as MockToolCall[],
       interrupts: [] as MockInterrupt[],
       interrupt: undefined as MockInterrupt | undefined,
-      values: { messages: [] } as MockStreamValues,
+      values: defaultStreamValues(),
       isLoading: false,
       error: null,
       threadId: "thread-a",
@@ -105,7 +113,7 @@ afterEach(() => {
   streamMocks.stream.interrupt = undefined;
   streamMocks.stream.interrupts = [];
   streamMocks.stream.messages = [];
-  streamMocks.stream.values = { messages: [] };
+  streamMocks.stream.values = defaultStreamValues();
   streamMocks.stream.isLoading = false;
   streamMocks.stream.error = null;
   streamMocks.stream.threadId = "thread-a";

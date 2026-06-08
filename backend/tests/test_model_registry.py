@@ -22,6 +22,10 @@ def test_available_model_catalog_only_returns_providers_with_keys(monkeypatch):
         "openai:gpt-5.4-mini",
         "openai:gpt-5.4-nano",
     ]
+    models = catalog["providers"][0]["models"]
+    assert models[0]["provider"] == "openai"
+    assert models[0]["model"] == "gpt-5.5"
+    assert models[0]["defaultFor"] == ["auto-complex"]
     assert catalog["defaultSelection"] == {"mode": "auto"}
 
 
@@ -91,7 +95,14 @@ def test_model_catalog_json_can_update_and_disable_models(monkeypatch):
                         "id": "openai:gpt-5.4-mini",
                         "displayName": "GPT-5.4 Mini 自定义",
                         "tags": ["快速", "项目默认"],
-                    }
+                        "defaultFor": "project-default",
+                    },
+                    {
+                        "id": "openai:gpt-5.6",
+                        "displayName": "GPT-5.6",
+                        "tags": ["实验"],
+                        "defaultFor": ["auto-experimental", ""],
+                    },
                 ],
                 "disabled_model_ids": ["openai:gpt-5.4-nano"],
             }
@@ -104,9 +115,14 @@ def test_model_catalog_json_can_update_and_disable_models(monkeypatch):
     assert [model["id"] for model in models] == [
         "openai:gpt-5.5",
         "openai:gpt-5.4-mini",
+        "openai:gpt-5.6",
     ]
     assert models[1]["displayName"] == "GPT-5.4 Mini 自定义"
     assert models[1]["tags"] == ["快速", "项目默认"]
+    assert models[1]["defaultFor"] == ["project-default"]
+    assert models[2]["provider"] == "openai"
+    assert models[2]["model"] == "gpt-5.6"
+    assert models[2]["defaultFor"] == ["auto-experimental"]
 
 
 def test_model_selection_normalization_and_availability(monkeypatch):
