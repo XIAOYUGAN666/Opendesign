@@ -23,10 +23,11 @@ from app.agent.prompting import (
 from app.agent.runtime.background_tasks import BackgroundTaskManager
 from app.agent.runtime.memory import load_long_term_memory, save_long_term_memory
 from app.agent.runtime.modeling import (
+    ModelCandidate,
     ainvoke_with_retry,
     bind_tools,
     build_model,
-    candidate_model_names,
+    candidate_model_route,
 )
 from app.agent.runtime.recovery import (
     CONTINUATION_PROMPT,
@@ -45,6 +46,31 @@ from app.runtime.config import AppSettings
 from app.runtime.model_factory import select_relevant_tools_for_messages
 
 TODO_REMINDER_THRESHOLD = PROMPT_TODO_REMINDER_THRESHOLD
+
+
+def _model_provider_parts(model_id: str) -> tuple[str | None, str]:
+    provider, separator, model_name = model_id.partition(":")
+    if not separator:
+        return None, model_id
+    return provider.strip() or None, model_name.strip()
+
+
+def _model_trace_entry(
+    candidate: ModelCandidate,
+    status: str,
+    error: Exception | None = None,
+) -> dict[str, Any]:
+    provider, model_name = _model_provider_parts(candidate.model_id)
+    entry = {
+        "id": candidate.model_id,
+        "provider": provider,
+        "model": model_name,
+        "reason": candidate.reason,
+        "status": status,
+    }
+    if error is not None:
+        entry["error"] = str(error)
+    return entry
 
 
 def _runtime_thread_id(runtime: Runtime[Any] | Any) -> str | None:
@@ -236,7 +262,14 @@ def build_call_model_node(
 
         last_error: Exception | None = None
         reactive_compactions = 0
-        for model_name in candidate_model_names(compacted_state_messages, settings):
+        route = candidate_model_route(
+            compacted_state_messages,
+            settings,
+            state.get("model_selection"),
+        )
+        model_trace: list[dict[str, Any]] = []
+        for candidate in route.candidates:
+            model_name = candidate.model_id
             output_token_limit: int | None = None
             has_escalated_output_tokens = False
             output_token_recoveries = 0
@@ -284,9 +317,20 @@ def build_call_model_node(
                         messages=state_messages,
                         response=response,
                     )
+                    success_entry = _model_trace_entry(candidate, "success")
+                    model_trace.append(success_entry)
+                    provider, model_name_only = _model_provider_parts(candidate.model_id)
                     return {
                         "messages": [response],
                         "todo_rounds_since_update": todo_rounds_since_update,
+                        "model_selection": route.selection,
+                        "selected_model": {
+                            "id": candidate.model_id,
+                            "provider": provider,
+                            "model": model_name_only,
+                            "reason": candidate.reason,
+                        },
+                        "model_trace": model_trace,
                     }
                 except Exception as exc:  # noqa: BLE001 - try configured fallback models.
                     if (
@@ -304,6 +348,7 @@ def build_call_model_node(
                         reactive_compactions += 1
                         continue
                     last_error = exc
+                    model_trace.append(_model_trace_entry(candidate, "error", exc))
                     break
 
         if last_error is None:

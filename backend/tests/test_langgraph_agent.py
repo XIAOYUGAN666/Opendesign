@@ -61,6 +61,149 @@ def test_build_graph_invokes_explicit_langgraph_mock_agent(monkeypatch, tmp_path
     assert result["messages"][-1].content.startswith("这是 mock 模型响应")
 
 
+def test_agent_state_records_manual_selected_model(monkeypatch):
+    captured_model_names: list[str] = []
+
+    class CapturingRunnable:
+        async def ainvoke(self, messages):
+            return AIMessage(content="Manual model answer.")
+
+    def fake_build_model(model_name, settings, *, output_token_limit=None):
+        captured_model_names.append(model_name)
+        return object()
+
+    def fake_bind_tools(model, tools):
+        return CapturingRunnable()
+
+    settings = SimpleNamespace(
+        default_model="mock:assistant",
+        model_policy={
+            "default_model": "mock:assistant",
+            "complex_model": "mock:assistant",
+            "fallback_models": [],
+            "complexity": {"input_chars_threshold": 120},
+        },
+        model_retry_policy={
+            "max_retries": 0,
+            "initial_delay": 0,
+            "backoff_factor": 1,
+            "max_delay": 0,
+        },
+        model_auto_fallback=False,
+        context_policy={},
+    )
+
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "ds-test")
+    monkeypatch.setattr(agent_nodes, "build_model", fake_build_model)
+    monkeypatch.setattr(agent_nodes, "bind_tools", fake_bind_tools)
+    graph = agent_graph._build_graph([], settings=settings)
+
+    result = asyncio.run(
+        graph.ainvoke(
+            {
+                "messages": [HumanMessage(content="你好")],
+                "model_selection": {
+                    "mode": "manual",
+                    "model_id": "deepseek:deepseek-v4-pro",
+                },
+            },
+            {"configurable": {"thread_id": "manual-model-thread"}},
+        )
+    )
+
+    assert captured_model_names == ["deepseek:deepseek-v4-pro"]
+    assert result["selected_model"] == {
+        "id": "deepseek:deepseek-v4-pro",
+        "provider": "deepseek",
+        "model": "deepseek-v4-pro",
+        "reason": "manual",
+    }
+    assert result["model_trace"] == [
+        {
+            "id": "deepseek:deepseek-v4-pro",
+            "provider": "deepseek",
+            "model": "deepseek-v4-pro",
+            "reason": "manual",
+            "status": "success",
+        }
+    ]
+
+
+def test_agent_state_records_model_fallback_trace(monkeypatch):
+    captured_model_names: list[str] = []
+
+    class FailingRunnable:
+        async def ainvoke(self, messages):
+            raise RuntimeError("transient failure")
+
+    class SuccessfulRunnable:
+        async def ainvoke(self, messages):
+            return AIMessage(content="Fallback answer.")
+
+    def fake_build_model(model_name, settings, *, output_token_limit=None):
+        captured_model_names.append(model_name)
+        return {"model_name": model_name}
+
+    def fake_bind_tools(model, tools):
+        if model["model_name"] == "mock:first":
+            return FailingRunnable()
+        return SuccessfulRunnable()
+
+    settings = SimpleNamespace(
+        default_model="mock:first",
+        model_policy={
+            "default_model": "mock:first",
+            "complex_model": "mock:first",
+            "fallback_models": ["mock:second"],
+            "complexity": {"input_chars_threshold": 120},
+        },
+        model_retry_policy={
+            "max_retries": 0,
+            "initial_delay": 0,
+            "backoff_factor": 1,
+            "max_delay": 0,
+        },
+        model_auto_fallback=True,
+        context_policy={},
+    )
+
+    monkeypatch.setattr(agent_nodes, "build_model", fake_build_model)
+    monkeypatch.setattr(agent_nodes, "bind_tools", fake_bind_tools)
+    graph = agent_graph._build_graph([], settings=settings)
+
+    result = asyncio.run(
+        graph.ainvoke(
+            {"messages": [HumanMessage(content="Use fallback")]},
+            {"configurable": {"thread_id": "fallback-model-thread"}},
+        )
+    )
+
+    assert captured_model_names == ["mock:first", "mock:second"]
+    assert result["selected_model"] == {
+        "id": "mock:second",
+        "provider": "mock",
+        "model": "second",
+        "reason": "fallback",
+    }
+    assert result["model_trace"] == [
+        {
+            "id": "mock:first",
+            "provider": "mock",
+            "model": "first",
+            "reason": "auto-complex",
+            "status": "error",
+            "error": "transient failure",
+        },
+        {
+            "id": "mock:second",
+            "provider": "mock",
+            "model": "second",
+            "reason": "fallback",
+            "status": "success",
+        },
+    ]
+
+
 def test_agent_model_input_applies_context_compaction_policy(monkeypatch, tmp_path):
     captured_messages: list[list] = []
 

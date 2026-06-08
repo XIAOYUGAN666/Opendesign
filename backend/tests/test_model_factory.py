@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
+
+from app.agent.runtime.modeling import candidate_model_route
 from app.runtime import model_factory
 from app.runtime.model_factory import (
     build_chat_model,
@@ -112,3 +115,77 @@ def test_model_middleware_starts_with_tool_selection_middleware():
     )
 
     assert middleware[0].__class__.__name__ == "ToolSelectionMiddleware"
+
+
+def test_candidate_model_route_uses_manual_selection_without_complex_upgrade(monkeypatch):
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "ds-test")
+    settings = SimpleNamespace(
+        model_policy={
+            "default_model": "openai:gpt-5.4-mini",
+            "complex_model": "openai:gpt-5.5",
+            "fallback_models": ["deepseek:deepseek-v4-flash"],
+            "complexity": {"input_chars_threshold": 10},
+        },
+        model_auto_fallback=True,
+    )
+
+    route = candidate_model_route(
+        messages=[_FakeMessage("x" * 100)],
+        settings=settings,
+        model_selection={"mode": "manual", "model_id": "deepseek:deepseek-v4-pro"},
+    )
+
+    assert route.selection == {"mode": "manual", "model_id": "deepseek:deepseek-v4-pro"}
+    assert [candidate.model_id for candidate in route.candidates] == [
+        "deepseek:deepseek-v4-pro",
+        "deepseek:deepseek-v4-flash",
+    ]
+    assert route.candidates[0].reason == "manual"
+
+
+def test_candidate_model_route_falls_back_to_auto_when_manual_model_is_unavailable(
+    monkeypatch,
+):
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+    settings = SimpleNamespace(
+        model_policy={
+            "default_model": "openai:gpt-5.4-mini",
+            "complex_model": "openai:gpt-5.5",
+            "fallback_models": [],
+            "complexity": {"input_chars_threshold": 999},
+        },
+        model_auto_fallback=False,
+    )
+
+    route = candidate_model_route(
+        messages=[_FakeMessage("short")],
+        settings=settings,
+        model_selection={"mode": "manual", "model_id": "deepseek:deepseek-v4-pro"},
+    )
+
+    assert route.selection == {"mode": "auto"}
+    assert route.candidates[0].model_id == "openai:gpt-5.4-mini"
+    assert route.candidates[0].reason == "auto-default"
+
+
+def test_candidate_model_route_keeps_auto_complex_selection():
+    settings = SimpleNamespace(
+        model_policy={
+            "default_model": "openai:gpt-5.4-mini",
+            "complex_model": "openai:gpt-5.5",
+            "fallback_models": [],
+            "complexity": {"input_chars_threshold": 10},
+        },
+        model_auto_fallback=False,
+    )
+
+    route = candidate_model_route(
+        messages=[_FakeMessage("x" * 100)],
+        settings=settings,
+        model_selection={"mode": "auto"},
+    )
+
+    assert route.selection == {"mode": "auto"}
+    assert route.candidates[0].model_id == "openai:gpt-5.5"
+    assert route.candidates[0].reason == "auto-complex"

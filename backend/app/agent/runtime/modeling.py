@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Any
 
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -17,6 +18,20 @@ from app.agent.runtime.recovery import (
 )
 from app.runtime.config import AppSettings
 from app.runtime.model_factory import build_chat_model, select_model_for_messages
+from app.runtime.model_registry import is_model_available, normalize_model_selection
+
+
+@dataclass(frozen=True, slots=True)
+class ModelCandidate:
+    model_id: str
+    reason: str
+
+
+@dataclass(frozen=True, slots=True)
+class ModelRoute:
+    selection: dict[str, str]
+    requested_model_id: str
+    candidates: list[ModelCandidate]
 
 
 def _model_policy_with_output_limit(
@@ -58,20 +73,47 @@ def build_model(
     return build_chat_model(model_name, model_policy)
 
 
-def candidate_model_names(messages: Sequence[AnyMessage], settings: AppSettings) -> list[str]:
-    selected = select_model_for_messages(
-        messages=messages,
-        model_policy=settings.model_policy,
-    )
-    if not settings.model_auto_fallback:
-        return [selected]
+def _auto_reason(selected: str, settings: AppSettings) -> str:
+    complex_model = str(settings.model_policy.get("complex_model") or "").strip()
+    return "auto-complex" if selected == complex_model else "auto-default"
 
-    candidates = [selected]
-    for item in settings.model_policy.get("fallback_models", []):
-        model_name = str(item).strip()
-        if model_name and model_name not in candidates:
-            candidates.append(model_name)
-    return candidates
+
+def candidate_model_route(
+    messages: Sequence[AnyMessage],
+    settings: AppSettings,
+    model_selection: Any = None,
+) -> ModelRoute:
+    selection = normalize_model_selection(model_selection)
+    if selection["mode"] == "manual" and is_model_available(selection["model_id"]):
+        selected = selection["model_id"]
+        first = ModelCandidate(model_id=selected, reason="manual")
+    else:
+        selection = {"mode": "auto"}
+        selected = select_model_for_messages(
+            messages=messages,
+            model_policy=settings.model_policy,
+        )
+        first = ModelCandidate(model_id=selected, reason=_auto_reason(selected, settings))
+
+    candidates = [first]
+    if settings.model_auto_fallback:
+        for item in settings.model_policy.get("fallback_models", []):
+            model_name = str(item).strip()
+            if model_name and model_name not in [
+                candidate.model_id for candidate in candidates
+            ]:
+                candidates.append(ModelCandidate(model_id=model_name, reason="fallback"))
+
+    return ModelRoute(
+        selection=selection,
+        requested_model_id=selected,
+        candidates=candidates,
+    )
+
+
+def candidate_model_names(messages: Sequence[AnyMessage], settings: AppSettings) -> list[str]:
+    route = candidate_model_route(messages, settings)
+    return [candidate.model_id for candidate in route.candidates]
 
 
 def bind_tools(

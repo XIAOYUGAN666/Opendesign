@@ -32,3 +32,6 @@ class AgentState(TypedDict, total=False):
     team_current_task_id: str
     todo_rounds_since_update: int
     context_summary: str
+    model_selection: dict
+    selected_model: dict
+    model_trace: list[dict]
