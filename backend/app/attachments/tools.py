@@ -55,7 +55,6 @@ def _metadata(*, read_only: bool, risk_level: str) -> dict[str, Any]:
 
 
 def build_attachment_tools(
-    *,
     store: AttachmentStore,
     storage_root: str | Path,
 ) -> list[StructuredTool]:
