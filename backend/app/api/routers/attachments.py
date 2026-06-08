@@ -9,7 +9,7 @@ from pathlib import Path
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from PIL import UnidentifiedImageError
-from pypdf.errors import PdfReadError
+from pypdf.errors import PyPdfError
 
 from app.api import deps
 from app.api.schemas import AttachmentRenameRequest
@@ -23,7 +23,7 @@ router = APIRouter()
 CONVERSION_FAILURE_EXCEPTIONS = (
     ValueError,
     UnidentifiedImageError,
-    PdfReadError,
+    PyPdfError,
     OSError,
     EOFError,
 )

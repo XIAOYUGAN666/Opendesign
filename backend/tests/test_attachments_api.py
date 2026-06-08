@@ -3,9 +3,11 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
+from pypdf.errors import ParseError
 
 from backend.main import app
 import app.api.deps as api_deps
+import app.api.routers.attachments as attachments_router
 from app.api.routers.attachments import _registry
 
 
@@ -234,6 +236,42 @@ def test_malformed_pdf_upload_is_rejected_not_500(monkeypatch, tmp_path: Path):
     rejected = upload.json()
     assert rejected["status"] == "rejected"
     assert rejected["error_message"]
+    assert "attachment conversion failed:" in rejected["error_message"]
+    listed = client.get("/api/threads/thread-bad-pdf/attachments").json()
+    assert listed["items"][0]["attachment_id"] == rejected["attachment_id"]
+    assert listed["items"][0]["status"] == "rejected"
+
+
+def test_pdf_parse_error_upload_is_rejected_not_500(monkeypatch, tmp_path: Path):
+    monkeypatch.setattr(
+        api_deps,
+        "SETTINGS",
+        attachment_settings(
+            tmp_path,
+            model_capability={
+                "image": False,
+                "pdf": True,
+                "text": True,
+                "max_pdf_pages": 20,
+                "max_text_chars": 1000,
+            },
+        ),
+    )
+
+    def fail_pdf_conversion(*args: object, **kwargs: object) -> None:
+        raise ParseError("bad cross-reference table")
+
+    monkeypatch.setattr(attachments_router, "convert_pdf", fail_pdf_conversion)
+    client = TestClient(app, raise_server_exceptions=False)
+
+    upload = client.post(
+        "/api/threads/thread-parse-error-pdf/attachments",
+        files={"file": ("bad.pdf", b"%PDF-1.4\nparse error", "application/pdf")},
+    )
+
+    assert upload.status_code == 200
+    rejected = upload.json()
+    assert rejected["status"] == "rejected"
     assert "attachment conversion failed:" in rejected["error_message"]
 
 
