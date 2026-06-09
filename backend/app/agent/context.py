@@ -60,6 +60,16 @@ def context_policy_from_settings(settings: Any) -> ContextCompactionPolicy:
 def _content_text(content: Any) -> str:
     if isinstance(content, str):
         return content
+    if isinstance(content, list):
+        parts: list[str] = []
+        for part in content:
+            if isinstance(part, dict):
+                text = part.get("text") or part.get("content")
+                if isinstance(text, str):
+                    parts.append(text)
+            elif isinstance(part, str):
+                parts.append(part)
+        return "\n".join(parts)
     return str(content or "")
 
 

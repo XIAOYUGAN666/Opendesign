@@ -35,3 +35,7 @@ class AgentState(TypedDict, total=False):
     model_selection: dict
     selected_model: dict
     model_trace: list[dict]
+    pending_attachments: list[dict]
+    pending_attachment_reads: list[dict]
+    message_attachments: list[dict]
+    thread_attachments_snapshot: list[dict]

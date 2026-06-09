@@ -7,6 +7,7 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, Tool
 from langchain_core.tools import BaseTool
 from langgraph.runtime import Runtime
 
+from app.attachments.content_blocks import project_latest_human_with_attachments
 from app.agent.context import (
     compact_messages_for_model,
     context_policy_from_settings,
@@ -227,6 +228,18 @@ def build_call_model_node(
             list(state_messages),
             context_policy,
         )
+        compacted_state_messages = project_latest_human_with_attachments(
+            compacted_state_messages,
+            pending_attachments=list(state.get("pending_attachments", []) or []),
+            pending_attachment_reads=list(
+                state.get("pending_attachment_reads", []) or []
+            ),
+            storage_root=getattr(
+                settings,
+                "attachment_storage_root",
+                ".langgraph_api/attachments",
+            ),
+        )
         todo_rounds_since_update = next_todo_round_count(state)
         candidate_tools = await candidate_tools_for_state(state)
 
@@ -331,6 +344,8 @@ def build_call_model_node(
                             "reason": candidate.reason,
                         },
                         "model_trace": model_trace,
+                        "pending_attachments": [],
+                        "pending_attachment_reads": [],
                     }
                 except Exception as exc:  # noqa: BLE001 - try configured fallback models.
                     if (
