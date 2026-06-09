@@ -101,7 +101,7 @@ class ConnectorStatus:
 @dataclass(frozen=True, slots=True)
 class ThreadConnectorSettings:
     enabled: bool = False
-    profile: str = "read_only"
+    profile: str | None = None
     enabled_tools: list[str] = field(default_factory=list)
     disabled_tools: list[str] = field(default_factory=list)
 
@@ -109,6 +109,6 @@ class ThreadConnectorSettings:
 @dataclass(frozen=True, slots=True)
 class ThreadMcpSettings:
     thread_id: str
-    catalog_revision: str
-    connectors: dict[str, ThreadConnectorSettings]
-    updated_at: str
+    catalog_revision: str = ""
+    connectors: dict[str, ThreadConnectorSettings] = field(default_factory=dict)
+    updated_at: str = ""
