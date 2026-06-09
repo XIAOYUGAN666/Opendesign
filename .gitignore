@@ -10,6 +10,7 @@ vite.config.js
 vite.config.d.ts
 
 # Local runtime data
+.worktrees/
 backend/*.sqlite
 backend/**/*.sqlite
 .langgraph_api/
