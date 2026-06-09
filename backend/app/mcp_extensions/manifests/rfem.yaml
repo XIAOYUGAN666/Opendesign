@@ -1,0 +1,19 @@
+connector_id: rfem
+display_name: RFEM 6
+vendor: Dlubal
+runtime_type: local
+transport: streamable-http
+adapter_key: rfem
+auth_modes:
+  - local_secret
+capabilities:
+  tools: true
+  resources: true
+  prompts: true
+display:
+  icon: building-2
+  category: structural
+  description: Dlubal RFEM MCP connector.
+defaults:
+  enabled_in_new_threads: false
+tools: {}

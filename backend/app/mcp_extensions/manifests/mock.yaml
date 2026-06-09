@@ -1,0 +1,46 @@
+connector_id: mock
+display_name: Mock MCP
+vendor: OpenDesign
+runtime_type: local
+transport: http
+adapter_key: mock
+auth_modes:
+  - none
+capabilities:
+  tools: true
+  resources: true
+  prompts: true
+display:
+  icon: flask
+  category: testing
+  description: Stable MCP connector used for extension harness tests.
+defaults:
+  enabled_in_new_threads: false
+tools:
+  search_catalog:
+    risk_level: read
+    requires_confirmation: false
+    enabled_by_default: true
+    display:
+      title: 搜索 Mock 目录
+      renderer_key: mock.search_catalog
+      summary_fields:
+        - query
+  create_design_item:
+    risk_level: high
+    requires_confirmation: true
+    enabled_by_default: false
+    display:
+      title: 创建 Mock 设计对象
+      renderer_key: mock.create_design_item
+      summary_fields:
+        - name
+  fail_with_error:
+    risk_level: read
+    requires_confirmation: false
+    enabled_by_default: true
+    display:
+      title: Mock 错误工具
+      renderer_key: mock.fail_with_error
+      summary_fields:
+        - reason
