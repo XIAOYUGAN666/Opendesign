@@ -34,8 +34,8 @@ class MockXMLHttpRequest {
     this.upload.onprogress?.(
       new ProgressEvent("progress", {
         lengthComputable: true,
-        loaded: 25,
-        total: 100,
+        loaded: 1,
+        total: 3,
       }),
     );
 
@@ -87,7 +87,7 @@ describe("chat attachment upload client", () => {
     );
     expect(MockXMLHttpRequest.instances[0].requestBody).toBeInstanceOf(FormData);
     expect((MockXMLHttpRequest.instances[0].requestBody as FormData).get("file")).toBe(attachmentFile);
-    expect(onProgress).toHaveBeenCalledWith(25);
+    expect(onProgress).toHaveBeenCalledWith(33);
     expect(record).toEqual({
       attachment_id: "att-1",
       thread_id: "thread-a",
