@@ -33,7 +33,8 @@ import {
   withoutVerboseFields,
   type ToolCallSnapshot,
 } from "../lib/toolCalls";
-import { isRecord, stringValue } from "../lib/values";
+import { isRecord } from "../lib/values";
+import { renderToolWithRegistry } from "../tools/registry";
 import type { MessageDerivedToolCall, ToolCallDisplayStatus, ToolCallView } from "../types";
 import "./tool-timeline.css";
 
@@ -457,92 +458,10 @@ function WebSearchSummary({
   );
 }
 
-function mcpResultSummary(value: unknown): string | undefined {
-  if (typeof value === "string" && value.trim()) {
-    return truncateText(value.trim());
-  }
-  if (!isRecord(value)) {
-    return undefined;
-  }
-  for (const key of ["message", "summary", "content", "result", "status"]) {
-    const text = stringValue(value[key]);
-    if (text) {
-      return truncateText(text);
-    }
-  }
-  return undefined;
-}
-
-function McpToolSummary({
-  snapshot,
-}: ToolSpecificCardProps<Record<string, unknown>, Record<string, unknown>>) {
-  const parts = parseMcpToolName(snapshot.name);
-  if (!parts) {
-    return null;
-  }
-  const result = snapshot.error ? String(snapshot.error) : mcpResultSummary(snapshot.output);
-
-  return (
-    <section
-      className="grid gap-2 rounded-md border border-cyan-200/80 bg-cyan-50/60 p-3 text-xs shadow-sm"
-      data-testid="mcp-tool-summary"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="font-bold text-cyan-700">MCP 工具</span>
-        <span className="rounded-full border border-cyan-200 bg-white/80 px-2 py-1 font-semibold text-cyan-800">
-          {parts.isControl ? "连接控制" : "已连接服务"}
-        </span>
-      </div>
-      <div className="grid gap-2 md:grid-cols-2">
-        <div className="grid gap-1">
-          <span className="font-bold text-slate-500">服务器</span>
-          <code className="rounded-md border border-cyan-200 bg-white/80 px-2 py-1 font-mono text-[12px] text-slate-900">
-            {parts.server}
-          </code>
-        </div>
-        <div className="grid gap-1">
-          <span className="font-bold text-slate-500">工具</span>
-          <code className="rounded-md border border-cyan-200 bg-white/80 px-2 py-1 font-mono text-[12px] text-slate-900">
-            {parts.tool}
-          </code>
-        </div>
-      </div>
-      {snapshot.status === "running" ? (
-        <p className="m-0 text-cyan-700">正在通过 MCP 执行工具。</p>
-      ) : snapshot.status === "waiting" ? (
-        <p className="m-0 text-amber-700">已记录 MCP 工具调用，尚未收到工具结果。</p>
-      ) : null}
-      {snapshot.status === "error" ? (
-        <p className="m-0 rounded-md border border-red-200 bg-white/80 px-3 py-2 font-semibold text-red-700">
-          {result ?? "MCP 工具执行失败"}
-        </p>
-      ) : result ? (
-        <p className="m-0 rounded-md border border-cyan-200 bg-white/80 px-3 py-2 leading-5 text-slate-700">
-          {result}
-        </p>
-      ) : snapshot.status === "finished" ? (
-        <p className="m-0 rounded-md border border-dashed border-cyan-200 bg-white/80 px-3 py-2 text-slate-500">
-          MCP 工具已返回结果，展开原始数据查看完整输出。
-        </p>
-      ) : null}
-    </section>
-  );
-}
-
 const toolCardRegistry: ToolCardRegistration[] = [
   {
     matches: (name) => name === "search_dlubal_knowledge",
     render: (snapshot) => <DlubalToolSummaryCard snapshot={snapshot} />,
-  },
-  {
-    matches: (name) => parseMcpToolName(name) !== null,
-    render: (snapshot) => (
-      <McpToolSummary
-        snapshot={snapshot}
-        input={toolRecord(snapshot.input)}
-        output={toolRecord(snapshot.output)}
-      />
-    ),
   },
   {
     matches: isWebSearchTool,
@@ -563,7 +482,12 @@ function renderSpecificToolCard(snapshot: ToolCallSnapshot): ReactNode | null {
 
 function ToolResultSummary({ snapshot }: { snapshot: ToolCallSnapshot }) {
   const hasResult = hasMeaningfulValue(snapshot.output) || Boolean(snapshot.error);
+  const registryCard = renderToolWithRegistry({ snapshot });
   const specificCard = renderSpecificToolCard(snapshot);
+
+  if (registryCard) {
+    return <>{registryCard}</>;
+  }
 
   if (specificCard) {
     return <>{specificCard}</>;

@@ -309,13 +309,35 @@ describe("Tool timeline", () => {
 
     const conversation = await screen.findByTestId("conversation-message-list");
     await waitFor(() => {
-      const summary = within(conversation).getByTestId("mcp-tool-summary");
-      expect(within(summary).getByText("MCP 工具")).toBeInTheDocument();
-      expect(within(summary).getByText("docs")).toBeInTheDocument();
+      const summary = within(conversation).getByTestId("generic-mcp-tool-card");
       expect(within(summary).getByText("search_docs")).toBeInTheDocument();
+      expect(within(summary).getByText("docs")).toBeInTheDocument();
       expect(within(summary).getByText("Found 3 docs")).toBeInTheDocument();
     });
     expect(within(conversation).queryByTestId("dlubal-tool-summary")).not.toBeInTheDocument();
+  });
+
+  it("summarizes MCP text block content arrays", async () => {
+    streamMocks.stream.toolCalls = [
+      assembledToolCall({
+        name: "mcp__docs__read_doc",
+        callId: "tool-call-mcp-docs-read",
+        input: { id: "doc-1" },
+        output: {
+          content: [{ type: "text", text: "Found beam design notes" }],
+        },
+      }),
+    ];
+
+    render(<ChatLayout />);
+
+    const conversation = await screen.findByTestId("conversation-message-list");
+    await waitFor(() => {
+      const summary = within(conversation).getByTestId("generic-mcp-tool-card");
+      expect(within(summary).getByText("read_doc")).toBeInTheDocument();
+      expect(within(summary).getByText("Found beam design notes")).toBeInTheDocument();
+      expect(within(summary).queryByText(/"type":/)).not.toBeInTheDocument();
+    });
   });
 
   it("shows tool content from AI tool_calls and ToolMessage fallback when stream.toolCalls is empty", async () => {
