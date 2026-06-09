@@ -1,10 +1,17 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from langchain_core.messages import AnyMessage, HumanMessage
+
+
+@dataclass(frozen=True, slots=True)
+class AttachmentProjection:
+    messages: list[AnyMessage]
+    projected: bool
 
 
 def _safe_path(root: str | Path, relative_path: str | Path) -> Path:
@@ -68,11 +75,11 @@ def build_attachment_content_blocks(
         if kind in {"text", "pdf"} and attachment.get("extracted_text_path"):
             try:
                 extracted_text = _read_text(storage_root, attachment["extracted_text_path"])
-            except (OSError, ValueError) as exc:
+            except (OSError, ValueError):
                 blocks.append(
                     {
                         "type": "text",
-                        "text": f"[Attachment read failed: {name}] {exc}",
+                        "text": f"[附件读取失败: {name}]",
                     }
                 )
                 continue
@@ -87,11 +94,11 @@ def build_attachment_content_blocks(
         if kind == "image" and attachment.get("storage_path"):
             try:
                 image_path = _safe_path(storage_root, attachment["storage_path"])
-            except (OSError, ValueError) as exc:
+            except (OSError, ValueError):
                 blocks.append(
                     {
                         "type": "text",
-                        "text": f"[Attachment read failed: {name}] {exc}",
+                        "text": f"[附件读取失败: {name}]",
                     }
                 )
                 continue
@@ -111,26 +118,29 @@ def project_latest_human_with_attachments(
     pending_attachments: Sequence[dict[str, Any]],
     pending_attachment_reads: Sequence[dict[str, Any]],
     storage_root: str | Path,
-) -> list[AnyMessage]:
+) -> AttachmentProjection:
     attachments = _dedupe_attachments(
         [*list(pending_attachments or []), *list(pending_attachment_reads or [])]
     )
     projected = list(messages)
     if not attachments:
-        return projected
+        return AttachmentProjection(messages=projected, projected=False)
 
     for index in range(len(projected) - 1, -1, -1):
         message = projected[index]
         if not isinstance(message, HumanMessage):
             continue
+        original_blocks = _existing_text_blocks(message.content)
+        content_blocks = build_attachment_content_blocks(
+            message.content,
+            attachments,
+            storage_root,
+        )
+        did_project = len(content_blocks) > len(original_blocks)
         projected[index] = message.model_copy(
             update={
-                "content": build_attachment_content_blocks(
-                    message.content,
-                    attachments,
-                    storage_root,
-                )
+                "content": content_blocks,
             }
         )
-        break
-    return projected
+        return AttachmentProjection(messages=projected, projected=did_project)
+    return AttachmentProjection(messages=projected, projected=False)

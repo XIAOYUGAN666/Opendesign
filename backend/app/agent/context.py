@@ -64,6 +64,9 @@ def _content_text(content: Any) -> str:
         parts: list[str] = []
         for part in content:
             if isinstance(part, dict):
+                part_type = part.get("type")
+                if part_type is not None and part_type != "text":
+                    continue
                 text = part.get("text") or part.get("content")
                 if isinstance(text, str):
                     parts.append(text)

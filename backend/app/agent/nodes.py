@@ -228,7 +228,7 @@ def build_call_model_node(
             list(state_messages),
             context_policy,
         )
-        compacted_state_messages = project_latest_human_with_attachments(
+        attachment_projection = project_latest_human_with_attachments(
             compacted_state_messages,
             pending_attachments=list(state.get("pending_attachments", []) or []),
             pending_attachment_reads=list(
@@ -240,6 +240,7 @@ def build_call_model_node(
                 ".langgraph_api/attachments",
             ),
         )
+        compacted_state_messages = attachment_projection.messages
         todo_rounds_since_update = next_todo_round_count(state)
         candidate_tools = await candidate_tools_for_state(state)
 
@@ -333,7 +334,7 @@ def build_call_model_node(
                     success_entry = _model_trace_entry(candidate, "success")
                     model_trace.append(success_entry)
                     provider, model_name_only = _model_provider_parts(candidate.model_id)
-                    return {
+                    result = {
                         "messages": [response],
                         "todo_rounds_since_update": todo_rounds_since_update,
                         "model_selection": route.selection,
@@ -344,9 +345,11 @@ def build_call_model_node(
                             "reason": candidate.reason,
                         },
                         "model_trace": model_trace,
-                        "pending_attachments": [],
-                        "pending_attachment_reads": [],
                     }
+                    if attachment_projection.projected:
+                        result["pending_attachments"] = []
+                        result["pending_attachment_reads"] = []
+                    return result
                 except Exception as exc:  # noqa: BLE001 - try configured fallback models.
                     if (
                         is_context_length_error(exc)
