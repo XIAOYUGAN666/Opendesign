@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 from fastapi.testclient import TestClient
 
 from app.api.app import app
@@ -18,6 +20,59 @@ def test_mcp_extensions_api_lists_connectors_and_capability_counts():
     assert mock["display_name"] == "Mock MCP"
     assert mock["capability_counts"] == {"tools": 3, "resources": 1, "prompts": 1}
     assert mock["custom_server_supported"] is False
+
+
+def test_rfem_extension_connector_uses_new_api_shape():
+    client = TestClient(app)
+
+    response = client.get("/api/mcp/extensions/connectors")
+
+    assert response.status_code == 200
+    rfem = next(item for item in response.json()["items"] if item["connector_id"] == "rfem")
+    assert rfem["display_name"] == "RFEM 6"
+    assert rfem["vendor"] == "Dlubal"
+    assert rfem["custom_server_supported"] is False
+    assert rfem["runtime_type"] == "local"
+
+
+def test_rfem_extension_secret_endpoint_writes_redacted_secret(
+    monkeypatch,
+    tmp_path: Path,
+):
+    import app.integrations.dlubal.rfem_mcp_server.manifest as rfem_manifest_module
+
+    fake_repo_root = tmp_path / "repo"
+    package_config_ini = (
+        fake_repo_root
+        / ".run"
+        / "venvs"
+        / "rfem-mcp"
+        / "Lib"
+        / "site-packages"
+        / "dlubal"
+        / "api"
+        / "config.ini"
+    )
+    monkeypatch.setenv("OPENDESIGN_MCP_CONNECTORS_CONFIG", str(tmp_path / "connectors.json"))
+    monkeypatch.setenv("OPENDESIGN_MCP_CONFIG_PATH", str(tmp_path / "mcp.json"))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "localapp"))
+    monkeypatch.setattr(rfem_manifest_module, "_repo_root", lambda: fake_repo_root)
+    client = TestClient(app)
+
+    secret_response = client.post(
+        "/api/mcp/extensions/connectors/rfem/secrets",
+        json={"key": "api_key", "value": "REAL-DLUBAL-KEY"},
+    )
+    list_response = client.get("/api/mcp/extensions/connectors")
+
+    assert secret_response.status_code == 200
+    assert list_response.status_code == 200
+    assert secret_response.json()["configured"] is True
+    assert "REAL-DLUBAL-KEY" not in secret_response.text
+    assert "REAL-DLUBAL-KEY" in package_config_ini.read_text(encoding="utf-8")
+    assert not (tmp_path / "localapp" / "Dlubal" / "api" / "config.ini").exists()
+    rfem = next(item for item in list_response.json()["items"] if item["connector_id"] == "rfem")
+    assert rfem["status"]["auth_required"] is False
 
 
 def test_mcp_extensions_api_returns_tools_resources_and_prompts():

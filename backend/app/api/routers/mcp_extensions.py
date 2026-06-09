@@ -16,6 +16,11 @@ class ThreadSettingsRequest(BaseModel):
     disabled_tools: dict[str, list[str]] = Field(default_factory=dict)
 
 
+class SecretRequest(BaseModel):
+    key: str = "api_key"
+    value: str
+
+
 def _service() -> McpExtensionService:
     return mcp_extension_service()
 
@@ -35,6 +40,25 @@ def connector_capabilities(connector_id: str) -> dict[str, Any]:
         return _service().capabilities(connector_id)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="Connector not found.") from exc
+
+
+@router.post("/connectors/{connector_id}/secrets")
+def save_secret(connector_id: str, request: SecretRequest) -> dict[str, Any]:
+    service = _service()
+    if connector_id not in service.manifests:
+        raise HTTPException(status_code=404, detail="Connector not found.")
+    if connector_id == "rfem":
+        from app.mcp_connectors.service import connector_service
+
+        return connector_service().write_secret(
+            "rfem",
+            key_name="default",
+            api_key=request.value,
+        )
+    try:
+        return service.secret_store.write_secret(connector_id, request.key, request.value)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.get("/threads/{thread_id}")

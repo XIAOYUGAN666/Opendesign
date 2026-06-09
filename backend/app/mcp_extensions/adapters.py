@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Protocol
 
 from app.integrations.mock_mcp.server import MOCK_PROMPTS, MOCK_RESOURCES, MOCK_TOOLS
+from app.mcp_connectors.service import ConnectorService
 from app.mcp_extensions.models import ConnectorManifest
 
 
@@ -36,13 +37,17 @@ class MockMcpAdapter:
 
 @dataclass(slots=True)
 class RfemAdapter:
+    connector_service: ConnectorService = field(default_factory=ConnectorService)
+
     def status(self, manifest: ConnectorManifest) -> dict[str, object]:
+        view = self.connector_service.get_connector("rfem")
         return {
             "connector_id": manifest.connector_id,
-            "ready": False,
-            "running": False,
-            "auth_required": True,
-            "status": "dependency_missing",
+            "ready": view["status"] in {"enabled", "running"},
+            "running": bool(view["running"]),
+            "auth_required": not bool(view["secret"]["configured"]),
+            "status": view["status"],
+            "last_error": view.get("last_error"),
         }
 
     def discover(self, manifest: ConnectorManifest) -> dict[str, list[dict[str, object]]]:
