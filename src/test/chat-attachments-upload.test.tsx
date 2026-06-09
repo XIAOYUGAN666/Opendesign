@@ -8,6 +8,8 @@ class MockUploadTarget {
 
 class MockXMLHttpRequest {
   static instances: MockXMLHttpRequest[] = [];
+  static nextStatus = 201;
+  static failWithNetworkError = false;
 
   method = "";
   url = "";
@@ -36,7 +38,13 @@ class MockXMLHttpRequest {
         total: 100,
       }),
     );
-    this.status = 201;
+
+    if (MockXMLHttpRequest.failWithNetworkError) {
+      this.onerror?.();
+      return;
+    }
+
+    this.status = MockXMLHttpRequest.nextStatus;
     this.responseText = JSON.stringify({
       attachment_id: "att-1",
       thread_id: "thread-a",
@@ -56,6 +64,8 @@ describe("chat attachment upload client", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     MockXMLHttpRequest.instances = [];
+    MockXMLHttpRequest.nextStatus = 201;
+    MockXMLHttpRequest.failWithNetworkError = false;
   });
 
   it("posts the file to the thread attachments endpoint and reports upload progress", async () => {
@@ -87,5 +97,31 @@ describe("chat attachment upload client", () => {
       size_bytes: 1024,
       status: "stored",
     });
+  });
+
+  it("rejects when the server returns a non-2xx status", async () => {
+    vi.stubGlobal("XMLHttpRequest", MockXMLHttpRequest);
+    MockXMLHttpRequest.nextStatus = 422;
+
+    await expect(
+      uploadAttachment({
+        apiUrl: "http://127.0.0.1:2024",
+        threadId: "thread-a",
+        file: new File(["file"], "diagram.png", { type: "image/png" }),
+      }),
+    ).rejects.toThrow("Attachment upload failed with status 422.");
+  });
+
+  it("rejects when the upload fails with a network error", async () => {
+    vi.stubGlobal("XMLHttpRequest", MockXMLHttpRequest);
+    MockXMLHttpRequest.failWithNetworkError = true;
+
+    await expect(
+      uploadAttachment({
+        apiUrl: "http://127.0.0.1:2024",
+        threadId: "thread-a",
+        file: new File(["file"], "diagram.png", { type: "image/png" }),
+      }),
+    ).rejects.toThrow("Attachment upload failed due to a network error.");
   });
 });

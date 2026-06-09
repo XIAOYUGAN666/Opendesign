@@ -15,7 +15,7 @@ export interface AttachmentRecord {
   thread_id?: string;
   message_id?: string | null;
   original_name?: string;
-  display_name?: string;
+  display_name: string;
   kind: AttachmentKind;
   mime_type: string;
   size_bytes: number;
