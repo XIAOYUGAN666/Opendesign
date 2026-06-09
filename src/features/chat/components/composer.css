@@ -179,6 +179,7 @@
   background: #e4e4e7;
   color: #a1a1aa;
   cursor: not-allowed;
+  opacity: 0.55;
 }
 
 .composer-tool-warning {

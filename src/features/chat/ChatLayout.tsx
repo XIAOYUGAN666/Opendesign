@@ -4,8 +4,10 @@ import { HumanMessage } from "@langchain/core/messages";
 import { useStream } from "@langchain/react";
 
 import {
+  fetchModelCatalog,
   fetchThreadCapabilities,
   fetchKnowledgeStatus,
+  saveThreadModelSelection,
   saveThreadCapabilities as persistThreadCapabilities,
   type KnowledgeStatus,
   type ThreadCapabilities,
@@ -13,8 +15,15 @@ import {
 import { ChatShell } from "./components/ChatShell";
 import { Composer } from "./components/Composer";
 import { ConversationPane } from "./components/ConversationPane";
+import { ModelSelector } from "./components/model-selector/ModelSelector";
 import { TaskBoard } from "./components/TaskBoard";
 import { ThreadSidebar } from "./components/ThreadSidebar";
+import type {
+  ModelCatalogItem,
+  ModelCatalogResponse,
+  ModelSelection,
+} from "./components/model-selector/modelSelectorTypes";
+import { normalizeModelSelection } from "./components/model-selector/modelSelectorTypes";
 import {
   normalizeAgentTasks,
   normalizeAgentTodos,
@@ -49,6 +58,7 @@ const DEFAULT_CAPABILITIES: ThreadCapabilities = {
   web_search_enabled: false,
   dlubal_knowledge_enabled: false,
 };
+const DEFAULT_MODEL_SELECTION: ModelSelection = { mode: "auto" };
 const SCROLL_BOTTOM_THRESHOLD = 96;
 
 function isScrolledNearBottom(element: HTMLElement): boolean {
@@ -111,6 +121,34 @@ function saveCapabilities(threadId: string | null, capabilities: ThreadCapabilit
 
 function canEnableDlubal(status: KnowledgeStatus | null): boolean {
   return status?.status === "ready";
+}
+
+function catalogModels(catalog: ModelCatalogResponse | null): ModelCatalogItem[] {
+  return catalog?.providers.flatMap((provider) => provider.models) ?? [];
+}
+
+function selectionIsAvailable(
+  selection: ModelSelection,
+  catalog: ModelCatalogResponse | null,
+): boolean {
+  if (selection.mode === "auto") {
+    return true;
+  }
+  return catalogModels(catalog).some((model) => model.id === selection.model_id);
+}
+
+function modelSelectionsEqual(left: ModelSelection, right: ModelSelection): boolean {
+  if (left.mode !== right.mode) {
+    return false;
+  }
+  if (left.mode === "auto") {
+    return true;
+  }
+  return right.mode === "manual" && left.model_id === right.model_id;
+}
+
+function canSendWithModels(catalog: ModelCatalogResponse | null, error: string): boolean {
+  return !error && catalogModels(catalog).length > 0;
 }
 
 function sanitizeCapabilitiesForKnowledgeStatus(
@@ -191,6 +229,10 @@ export function ChatLayout() {
   const [knowledgeStatus, setKnowledgeStatus] = useState<KnowledgeStatus | null>(null);
   const [isKnowledgeStatusLoading, setIsKnowledgeStatusLoading] = useState(false);
   const [knowledgeStatusMessage, setKnowledgeStatusMessage] = useState("");
+  const [modelCatalog, setModelCatalog] = useState<ModelCatalogResponse | null>(null);
+  const [isModelCatalogLoading, setIsModelCatalogLoading] = useState(true);
+  const [modelCatalogError, setModelCatalogError] = useState("");
+  const [modelSelection, setModelSelection] = useState<ModelSelection>(DEFAULT_MODEL_SELECTION);
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
   const [isRunCancelling, setIsRunCancelling] = useState(false);
   const [approvalDraftArgs, setApprovalDraftArgs] = useState("");
@@ -201,6 +243,8 @@ export function ChatLayout() {
   const [copyStatusMessage, setCopyStatusMessage] = useState("");
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const capabilitiesRef = useRef(capabilities);
+  const modelSelectionRef = useRef<ModelSelection>(DEFAULT_MODEL_SELECTION);
+  const modelSelectionRevisionRef = useRef(0);
   const capabilityRevisionRef = useRef(0);
   const knowledgeStatusRef = useRef<KnowledgeStatus | null>(knowledgeStatus);
   const approvalSubmittingKeyRef = useRef<string | null>(null);
@@ -211,7 +255,7 @@ export function ChatLayout() {
     assistantId: ASSISTANT_ID,
     transport: "sse",
     threadId,
-    initialValues: { messages: [], ...DEFAULT_CAPABILITIES },
+    initialValues: { messages: [], ...DEFAULT_CAPABILITIES, model_selection: DEFAULT_MODEL_SELECTION },
     onThreadId: (nextThreadId) => {
       setIgnoredStreamThreadId(null);
       window.localStorage.setItem(THREAD_STORAGE_KEY, nextThreadId);
@@ -219,6 +263,10 @@ export function ChatLayout() {
       saveCapabilities(nextThreadId, capabilitiesRef.current);
       void persistThreadCapabilities(nextThreadId, capabilitiesRef.current).catch((error) => {
         const message = error instanceof Error ? error.message : "保存会话能力失败";
+        setSubmitError(message);
+      });
+      void saveThreadModelSelection(nextThreadId, modelSelectionRef.current).catch((error) => {
+        const message = error instanceof Error ? error.message : "保存模型选择失败";
         setSubmitError(message);
       });
     },
@@ -362,6 +410,47 @@ export function ChatLayout() {
     activeThreadIdRef.current = activeThreadId;
   }, [activeThreadId]);
 
+  useEffect(() => {
+    let cancelled = false;
+    setIsModelCatalogLoading(true);
+    setModelCatalogError("");
+    void fetchModelCatalog()
+      .then((catalog) => {
+        if (cancelled) {
+          return;
+        }
+        setModelCatalog(catalog);
+        if (!selectionIsAvailable(modelSelectionRef.current, catalog)) {
+          modelSelectionRef.current = DEFAULT_MODEL_SELECTION;
+          setModelSelection(DEFAULT_MODEL_SELECTION);
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setModelCatalogError(error instanceof Error ? error.message : "模型加载失败");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsModelCatalogLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    const next = normalizeModelSelection(streamValues.model_selection);
+    if (!selectionIsAvailable(next, modelCatalog)) {
+      modelSelectionRef.current = DEFAULT_MODEL_SELECTION;
+      setModelSelection(DEFAULT_MODEL_SELECTION);
+      return;
+    }
+    modelSelectionRef.current = next;
+    setModelSelection(next);
+  }, [modelCatalog, streamValues.model_selection]);
+
   async function commitCapabilities(
     next: ThreadCapabilities,
     nextThreadId: string | null = activeThreadIdRef.current,
@@ -380,6 +469,50 @@ export function ChatLayout() {
     } catch (error) {
       const message = error instanceof Error ? error.message : "保存会话能力失败";
       setSubmitError(message);
+    }
+  }
+
+  async function updateModelSelection(nextSelection: ModelSelection): Promise<void> {
+    const next = normalizeModelSelection(nextSelection);
+    if (!selectionIsAvailable(next, modelCatalog)) {
+      return;
+    }
+
+    setSubmitError("");
+    modelSelectionRevisionRef.current += 1;
+    const requestRevision = modelSelectionRevisionRef.current;
+    modelSelectionRef.current = next;
+    setModelSelection(next);
+
+    const currentThreadId = activeThreadIdRef.current;
+    if (!currentThreadId) {
+      return;
+    }
+
+    try {
+      const persisted = await saveThreadModelSelection(currentThreadId, next);
+      if (
+        activeThreadIdRef.current !== currentThreadId ||
+        modelSelectionRevisionRef.current !== requestRevision ||
+        !modelSelectionsEqual(modelSelectionRef.current, next)
+      ) {
+        return;
+      }
+      const normalizedPersisted = normalizeModelSelection(persisted);
+      modelSelectionRef.current = normalizedPersisted;
+      setModelSelection(normalizedPersisted);
+    } catch (error) {
+      if (
+        activeThreadIdRef.current !== currentThreadId ||
+        modelSelectionRevisionRef.current !== requestRevision ||
+        !modelSelectionsEqual(modelSelectionRef.current, next)
+      ) {
+        return;
+      }
+      const message = error instanceof Error ? error.message : "保存模型选择失败";
+      setSubmitError(message);
+      modelSelectionRef.current = DEFAULT_MODEL_SELECTION;
+      setModelSelection(DEFAULT_MODEL_SELECTION);
     }
   }
 
@@ -523,6 +656,10 @@ export function ChatLayout() {
     if (isRunCancelling) {
       return;
     }
+    if (!canSendWithModels(modelCatalog, modelCatalogError)) {
+      setSubmitError(modelCatalogError ? "模型加载失败" : "未配置模型");
+      return;
+    }
 
     setDraft("");
     setOptimisticUserMessage(content);
@@ -535,6 +672,7 @@ export function ChatLayout() {
         {
           messages: [{ type: "human", content }],
           ...capabilitiesRef.current,
+          model_selection: modelSelectionRef.current,
         },
         {
           multitaskStrategy: "enqueue",
@@ -568,8 +706,11 @@ export function ChatLayout() {
     window.localStorage.removeItem(THREAD_STORAGE_KEY);
     const nextCapabilities = loadCapabilities(null);
     capabilitiesRef.current = nextCapabilities;
+    modelSelectionRevisionRef.current += 1;
+    modelSelectionRef.current = DEFAULT_MODEL_SELECTION;
     setThreadId(null);
     setCapabilities(nextCapabilities);
+    setModelSelection(DEFAULT_MODEL_SELECTION);
     setDraft("");
     setOptimisticUserMessage("");
     setSubmitError("");
@@ -594,8 +735,11 @@ export function ChatLayout() {
       window.localStorage.removeItem(THREAD_STORAGE_KEY);
       const nextCapabilities = loadCapabilities(null);
       capabilitiesRef.current = nextCapabilities;
+      modelSelectionRevisionRef.current += 1;
+      modelSelectionRef.current = DEFAULT_MODEL_SELECTION;
       setThreadId(null);
       setCapabilities(nextCapabilities);
+      setModelSelection(DEFAULT_MODEL_SELECTION);
       setDraft("");
       setOptimisticUserMessage("");
       setSubmitError("");
@@ -648,8 +792,11 @@ export function ChatLayout() {
     window.localStorage.setItem(THREAD_STORAGE_KEY, nextThreadId);
     const nextCapabilities = loadCapabilities(nextThreadId);
     capabilitiesRef.current = nextCapabilities;
+    modelSelectionRevisionRef.current += 1;
+    modelSelectionRef.current = DEFAULT_MODEL_SELECTION;
     setThreadId(nextThreadId);
     setCapabilities(nextCapabilities);
+    setModelSelection(DEFAULT_MODEL_SELECTION);
     setDraft("");
     setOptimisticUserMessage("");
     setSubmitError("");
@@ -731,10 +878,33 @@ export function ChatLayout() {
     }
   }
 
+  const canSendModelRequest = canSendWithModels(modelCatalog, modelCatalogError);
+  const modelDisabledReason = isModelCatalogLoading
+    ? "模型加载中"
+    : modelCatalogError
+      ? "模型加载失败"
+      : "未配置模型";
+  const modelSelectorStatusLabel = modelCatalogError
+    ? "模型加载失败"
+    : !canSendModelRequest && !isModelCatalogLoading
+      ? "未配置模型"
+      : undefined;
+
   return (
     <ChatShell
       activeThreadId={activeThreadId}
       isLoading={stream.isLoading}
+      modelSelector={
+        <ModelSelector
+          catalog={modelCatalog}
+          disabled={stream.isLoading}
+          isLoading={isModelCatalogLoading}
+          onSelect={(next) => void updateModelSelection(next)}
+          selection={modelSelection}
+          selectedModel={streamValues.selected_model}
+          statusLabel={modelSelectorStatusLabel}
+        />
+      }
       onExportConversation={() => void exportConversation()}
       shortThreadId={shortThreadId}
       sidebar={
@@ -795,12 +965,14 @@ export function ChatLayout() {
           )}
           draft={draft}
           isLoading={stream.isLoading}
+          isSendDisabled={!canSendModelRequest}
           isStopping={isRunCancelling}
           knowledgeStatusMessage={knowledgeStatusMessage}
           onDraftChange={setDraft}
           onKeyDown={onKeyDown}
           onSubmit={onSubmit}
           onToggleCapability={updateCapability}
+          sendDisabledReason={modelDisabledReason}
         />
       }
       taskBoard={<TaskBoard tasks={agentTasks} />}

@@ -1,12 +1,13 @@
 import type { ReactNode } from "react";
 import { useState } from "react";
-import { Bot, Download, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { Download, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 
 export type ChatShellProps = {
   activeThreadId: string | null;
   composer: ReactNode;
   conversation: ReactNode;
   isLoading: boolean;
+  modelSelector: ReactNode;
   onExportConversation?: () => void;
   shortThreadId: (threadId: string | null) => string;
   sidebar: ReactNode;
@@ -16,6 +17,7 @@ export type ChatShellProps = {
 export function ChatShell({
   composer,
   conversation,
+  modelSelector,
   onExportConversation,
   sidebar,
   taskBoard,
@@ -63,14 +65,7 @@ export function ChatShell({
             >
               <PanelLeftOpen size={18} />
             </button>
-            <div
-              className="assistant-selector-pill"
-              data-testid="assistant-selector-pill"
-              aria-disabled="true"
-            >
-              <Bot size={16} />
-              <span>OpenDesign Agent</span>
-            </div>
+            {modelSelector}
           </div>
 
           <div className="chat-header-actions">

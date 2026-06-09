@@ -21,12 +21,14 @@ export type ComposerProps = {
   dlubalStatus: string;
   draft: string;
   isLoading: boolean;
+  isSendDisabled?: boolean;
   isStopping: boolean;
   knowledgeStatusMessage: string;
   onDraftChange: (value: string) => void;
   onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onToggleCapability: (key: keyof ThreadCapabilities) => void | Promise<void>;
+  sendDisabledReason?: string;
 };
 
 export function Composer({
@@ -34,12 +36,14 @@ export function Composer({
   dlubalStatus,
   draft,
   isLoading,
+  isSendDisabled,
   isStopping,
   knowledgeStatusMessage,
   onDraftChange,
   onKeyDown,
   onSubmit,
   onToggleCapability,
+  sendDisabledReason,
 }: ComposerProps) {
   const inputId = useId();
   const menuId = useId();
@@ -50,6 +54,8 @@ export function Composer({
   const hasDraft = draft.trim().length > 0;
   const isStopAction = isLoading && !hasDraft;
   const submitLabel = isStopping ? "正在停止" : isStopAction ? "停止生成" : "发送";
+  const isExternallyDisabled = Boolean(isSendDisabled && !isStopAction);
+  const finalSubmitLabel = isExternallyDisabled ? sendDisabledReason || "无法发送" : submitLabel;
 
   useLayoutEffect(() => {
     const textarea = textareaRef.current;
@@ -183,9 +189,9 @@ export function Composer({
               className={`assistant-send-button ${isStopAction ? "is-stop" : ""}`}
               data-testid="conversation-send"
               type="submit"
-              disabled={isStopping || (!isStopAction && !hasDraft)}
-              aria-label={submitLabel}
-              title={submitLabel}
+              disabled={isStopping || isExternallyDisabled || (!isStopAction && !hasDraft)}
+              aria-label={finalSubmitLabel}
+              title={finalSubmitLabel}
             >
               {isStopping ? (
                 <Loader2 size={17} className="assistant-spin" />

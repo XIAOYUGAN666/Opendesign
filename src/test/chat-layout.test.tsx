@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   deferred,
+  defaultModelCatalog,
   jsonResponse,
   mockAdminFetch,
   readyKnowledgeStatus,
@@ -119,13 +120,193 @@ describe("Chat layout", () => {
     expect(shell).not.toHaveClass("is-mobile-sidebar-open");
   });
 
-  it("renders a non-interactive assistant selector pill without fake model options", async () => {
+  it("renders the available provider model selector", async () => {
     render(<ChatLayout />);
 
-    const selector = await screen.findByTestId("assistant-selector-pill");
-    expect(selector).toHaveTextContent("OpenDesign Agent");
-    expect(selector).toHaveAttribute("aria-disabled", "true");
-    expect(screen.queryByRole("option")).not.toBeInTheDocument();
+    const selector = await screen.findByRole("button", { name: /模型选择/ });
+    expect(selector).toHaveTextContent("自动路由");
+
+    fireEvent.click(selector);
+
+    const dialog = await screen.findByRole("dialog", { name: "选择模型" });
+    expect(within(dialog).getByRole("group", { name: "OpenAI" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("group", { name: "DeepSeek" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("option", { name: /GPT-5.5/ })).toBeInTheDocument();
+    expect(within(dialog).queryByText("Claude")).not.toBeInTheDocument();
+  });
+
+  it("submits the selected model with the message payload", async () => {
+    render(<ChatLayout />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /模型选择/ }));
+    const dialog = await screen.findByRole("dialog", { name: "选择模型" });
+    fireEvent.click(within(dialog).getByRole("option", { name: /DeepSeek V4 Pro/ }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /模型选择/ })).toHaveTextContent("DeepSeek V4 Pro");
+    });
+
+    fireEvent.change(screen.getByTestId("conversation-input"), {
+      target: { value: "使用手动模型回答" },
+    });
+    fireEvent.click(screen.getByTestId("conversation-send"));
+
+    await waitFor(() => {
+      expect(submitMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          messages: [{ type: "human", content: "使用手动模型回答" }],
+          model_selection: {
+            mode: "manual",
+            model_id: "deepseek:deepseek-v4-pro",
+          },
+        }),
+        expect.any(Object),
+      );
+    });
+  });
+
+  it("persists model selection immediately for the active thread", async () => {
+    const fetchMock = mockAdminFetch();
+    render(<ChatLayout />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /模型选择/ }));
+    const dialog = await screen.findByRole("dialog", { name: "选择模型" });
+    fireEvent.click(within(dialog).getByRole("option", { name: /DeepSeek V4 Pro/ }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining("/api/threads/thread-a/model-selection"),
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({
+            mode: "manual",
+            model_id: "deepseek:deepseek-v4-pro",
+          }),
+        }),
+      );
+    });
+  });
+
+  it("does not let a stale model selection save overwrite the latest selection", async () => {
+    const staleSave = deferred<Response>();
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+
+      if (url.endsWith("/api/admin/knowledge/status") && method === "GET") {
+        return Promise.resolve(jsonResponse(readyKnowledgeStatus));
+      }
+
+      if (url.endsWith("/api/models") && method === "GET") {
+        return Promise.resolve(jsonResponse(defaultModelCatalog));
+      }
+
+      if (url.endsWith("/api/threads/thread-a/capabilities") && method === "GET") {
+        return Promise.resolve(jsonResponse({
+          thread_id: "thread-a",
+          web_search_enabled: false,
+          dlubal_knowledge_enabled: false,
+        }));
+      }
+
+      if (url.endsWith("/api/threads/thread-a/model-selection") && method === "POST") {
+        const selection = JSON.parse(String(init?.body ?? "{}"));
+        if (selection.model_id === "deepseek:deepseek-v4-pro") {
+          return staleSave.promise;
+        }
+        return Promise.resolve(jsonResponse({
+          thread_id: "thread-a",
+          model_selection: selection,
+        }));
+      }
+
+      throw new Error(`Unexpected request: ${method} ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<ChatLayout />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /模型选择/ }));
+    let dialog = await screen.findByRole("dialog", { name: "选择模型" });
+    fireEvent.click(within(dialog).getByRole("option", { name: /DeepSeek V4 Pro/ }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /模型选择/ })).toHaveTextContent("DeepSeek V4 Pro");
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /模型选择/ }));
+    dialog = await screen.findByRole("dialog", { name: "选择模型" });
+    fireEvent.click(within(dialog).getByRole("option", { name: /GPT-5.5/ }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /模型选择/ })).toHaveTextContent("GPT-5.5");
+    });
+
+    await act(async () => {
+      staleSave.resolve(jsonResponse({
+        thread_id: "thread-a",
+        model_selection: {
+          mode: "manual",
+          model_id: "deepseek:deepseek-v4-pro",
+        },
+      }));
+      await staleSave.promise;
+    });
+
+    expect(screen.getByRole("button", { name: /模型选择/ })).toHaveTextContent("GPT-5.5");
+
+    fireEvent.change(screen.getByTestId("conversation-input"), {
+      target: { value: "使用最新模型回答" },
+    });
+    fireEvent.click(screen.getByTestId("conversation-send"));
+
+    await waitFor(() => {
+      expect(submitMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          messages: [{ type: "human", content: "使用最新模型回答" }],
+          model_selection: {
+            mode: "manual",
+            model_id: "openai:gpt-5.5",
+          },
+        }),
+        expect.any(Object),
+      );
+    });
+  });
+
+  it("disables model selector while streaming", async () => {
+    streamMocks.stream.isLoading = true;
+
+    render(<ChatLayout />);
+
+    expect(await screen.findByRole("button", { name: /模型选择/ })).toBeDisabled();
+  });
+
+  it("disables sending when no provider model is available", async () => {
+    mockAdminFetch(
+      readyKnowledgeStatus,
+      {
+        web_search_enabled: false,
+        dlubal_knowledge_enabled: false,
+      },
+      {
+        defaultSelection: null,
+        providers: [],
+        emptyReason: "missing_provider_credentials",
+      },
+    );
+
+    render(<ChatLayout />);
+
+    expect(await screen.findByRole("button", { name: /模型选择/ })).toHaveTextContent("未配置模型");
+    fireEvent.change(screen.getByTestId("conversation-input"), {
+      target: { value: "这条消息不应该发送" },
+    });
+
+    const sendButton = screen.getByTestId("conversation-send");
+    expect(sendButton).toBeDisabled();
+    expect(sendButton).toHaveAttribute("aria-label", "未配置模型");
+    expect(submitMock).not.toHaveBeenCalled();
   });
 
   it("fills the composer from an empty-state quick task", async () => {
@@ -404,6 +585,10 @@ describe("Chat layout", () => {
         }));
       }
 
+      if (url.endsWith("/api/models") && method === "GET") {
+        return Promise.resolve(jsonResponse(defaultModelCatalog));
+      }
+
       throw new Error(`Unexpected request: ${method} ${url}`);
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -472,6 +657,10 @@ describe("Chat layout", () => {
 
       if (url.endsWith("/api/threads/thread-a/capabilities") && method === "GET") {
         return capabilitiesRequest.promise;
+      }
+
+      if (url.endsWith("/api/models") && method === "GET") {
+        return Promise.resolve(jsonResponse(defaultModelCatalog));
       }
 
       throw new Error(`Unexpected request: ${method} ${url}`);
@@ -584,6 +773,10 @@ describe("Chat layout", () => {
           thread_id: "thread-a",
           ...JSON.parse(String(init?.body ?? "{}")),
         }));
+      }
+
+      if (url.endsWith("/api/models") && method === "GET") {
+        return Promise.resolve(jsonResponse(defaultModelCatalog));
       }
 
       throw new Error(`Unexpected request: ${method} ${url}`);
