@@ -202,9 +202,7 @@ def is_web_search_tool(tool: Any) -> bool:
 
 def is_attachment_tool(tool: Any) -> bool:
     metadata = _tool_metadata(tool)
-    if _metadata_bool(metadata, "opendesign_attachment_tool") is True:
-        return True
-    return str(getattr(tool, "name", "") or "") in ATTACHMENT_TOOL_NAMES
+    return _metadata_bool(metadata, "opendesign_attachment_tool") is True
 
 
 def is_mcp_control_tool(tool: Any) -> bool:

@@ -3,6 +3,7 @@ from typing import Annotated, Any, TypedDict
 
 import pytest
 from langchain_core.messages import AIMessage, AnyMessage, ToolMessage
+from langchain_core.tools import StructuredTool
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode
@@ -347,3 +348,19 @@ def test_attachment_tool_registry_metadata(tmp_path: Path):
     assert by_name["rename_attachment"].risk_level == "high"
     assert by_name["delete_attachment"].read_only is False
     assert by_name["delete_attachment"].risk_level == "high"
+
+
+def test_mcp_tool_with_attachment_name_is_not_reclassified():
+    registry = build_tool_registry(
+        mcp_tools=[
+            StructuredTool.from_function(
+                func=lambda thread_id: thread_id,
+                name="read_attachment",
+                description="Remote MCP tool with a colliding name.",
+            )
+        ],
+    )
+
+    descriptor = registry.descriptors_by_name()["read_attachment"]
+    assert descriptor.source == "mcp"
+    assert descriptor.group == "mcp"
