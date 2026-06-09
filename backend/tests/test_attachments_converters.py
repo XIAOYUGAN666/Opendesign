@@ -215,7 +215,7 @@ def test_model_capability_registry_lists_supported_models():
     assert registry.supporting_models("pdf") == ["openai:gpt-4.1"]
 
 
-def test_model_capability_registry_includes_default_fallback_in_models():
+def test_model_capability_registry_does_not_synthesize_missing_configured_default():
     registry = AttachmentCapabilityRegistry.from_policy(
         {
             "models": {
@@ -226,8 +226,24 @@ def test_model_capability_registry_includes_default_fallback_in_models():
     )
 
     assert registry.default_model.name == "mock:assistant"
+    assert registry.default_model.text is False
+    assert registry.for_model("mock:assistant") is None
+    assert registry.supporting_models("text") == []
+    assert {model["name"] for model in registry.to_dict()["models"]} == {"openai:gpt-4.1"}
+
+
+def test_model_capability_registry_keeps_legacy_default_when_policy_is_empty():
+    registry = AttachmentCapabilityRegistry.from_policy({}, default_model="mock:assistant")
+
+    assert registry.default_model.name == "mock:assistant"
+    assert registry.default_model.text is True
     assert registry.supporting_models("text") == ["mock:assistant"]
-    assert {model["name"] for model in registry.to_dict()["models"]} == {
-        "openai:gpt-4.1",
-        "mock:assistant",
-    }
+
+
+def test_model_capability_registry_empty_configured_models_fail_closed():
+    registry = AttachmentCapabilityRegistry.from_policy({"models": {}}, default_model="mock:assistant")
+
+    assert registry.default_model.name == "mock:assistant"
+    assert registry.default_model.text is False
+    assert registry.for_model("mock:assistant") is None
+    assert registry.to_dict()["models"] == []

@@ -9,6 +9,7 @@ from backend.main import app
 import app.api.deps as api_deps
 import app.api.routers.attachments as attachments_router
 from app.api.routers.attachments import _registry
+from app.attachments.validation import MAX_SINGLE_FILE_BYTES
 
 
 PNG_1X1 = (
@@ -40,6 +41,10 @@ def attachment_settings(tmp_path: Path, *, model_capability: dict | None = None)
     )
 
 
+def model_form(model_id: str = "mock:assistant") -> dict[str, str]:
+    return {"model_id": model_id}
+
+
 def test_attachment_capabilities_empty_policy_falls_back_to_configured_default(
     monkeypatch,
 ):
@@ -56,7 +61,9 @@ def test_attachment_capabilities_empty_policy_falls_back_to_configured_default(
     response = client.get("/api/models/attachment-capabilities")
 
     assert response.status_code == 200
-    assert response.json()["models"] == [
+    body = response.json()
+    assert body["default_model"] == "openai:gpt-4.1-mini"
+    assert body["models"] == [
         {
             "name": "openai:gpt-4.1-mini",
             "image": False,
@@ -68,6 +75,104 @@ def test_attachment_capabilities_empty_policy_falls_back_to_configured_default(
             "native_pdf": False,
         }
     ]
+
+
+def test_attachment_capabilities_uses_model_policy_default_model(monkeypatch):
+    monkeypatch.setattr(
+        api_deps,
+        "SETTINGS",
+        SimpleNamespace(
+            default_model="mock:assistant",
+            model_policy={
+                "default_model": "openai:gpt-4.1",
+                "attachment_capabilities": {
+                    "models": {
+                        "mock:assistant": {"image": False, "pdf": False, "text": True},
+                        "openai:gpt-4.1": {"image": True, "pdf": True, "text": True},
+                    }
+                },
+            },
+        ),
+    )
+    client = TestClient(app)
+
+    response = client.get("/api/models/attachment-capabilities")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["default_model"] == "openai:gpt-4.1"
+    assert body["models"][1]["name"] == "openai:gpt-4.1"
+    assert body["models"][1]["image"] is True
+    assert body["models"][1]["pdf"] is True
+
+
+def test_attachment_capabilities_fail_closed_when_text_flag_is_missing(monkeypatch, tmp_path: Path):
+    monkeypatch.setattr(
+        api_deps,
+        "SETTINGS",
+        SimpleNamespace(
+            attachment_db_path=tmp_path / "attachments.sqlite",
+            attachment_storage_root=tmp_path / "files",
+            default_model="mock:assistant",
+            model_policy={
+                "attachment_capabilities": {
+                    "models": {
+                        "mock:assistant": {"image": False, "pdf": False},
+                    }
+                },
+            },
+        ),
+    )
+    client = TestClient(app)
+
+    capabilities = client.get("/api/models/attachment-capabilities").json()
+    upload = client.post(
+        "/api/threads/thread-missing-text/attachments",
+        data=model_form(),
+        files={"file": ("notes.md", b"# Notes\nhello", "text/markdown")},
+    )
+
+    assert capabilities["models"][0]["text"] is False
+    assert upload.status_code == 200
+    rejected = upload.json()
+    assert rejected["status"] == "rejected"
+    assert "model mock:assistant does not support text" in rejected["error_message"]
+
+
+def test_attachment_capabilities_do_not_synthesize_missing_policy_default(
+    monkeypatch,
+    tmp_path: Path,
+):
+    monkeypatch.setattr(
+        api_deps,
+        "SETTINGS",
+        SimpleNamespace(
+            attachment_db_path=tmp_path / "attachments.sqlite",
+            attachment_storage_root=tmp_path / "files",
+            default_model="mock:assistant",
+            model_policy={
+                "default_model": "missing:model",
+                "attachment_capabilities": {
+                    "models": {
+                        "openai:gpt-4.1": {"image": True, "pdf": True, "text": True},
+                    }
+                },
+            },
+        ),
+    )
+    client = TestClient(app)
+
+    capabilities = client.get("/api/models/attachment-capabilities").json()
+    upload = client.post(
+        "/api/threads/thread-missing-default/attachments",
+        data=model_form("missing:model"),
+        files={"file": ("notes.md", b"# Notes\nhello", "text/markdown")},
+    )
+
+    assert capabilities["default_model"] == "missing:model"
+    assert [model["name"] for model in capabilities["models"]] == ["openai:gpt-4.1"]
+    assert upload.status_code == 400
+    assert upload.json()["detail"] == "unknown attachment model: missing:model"
 
 
 def test_attachment_capabilities_requires_configured_default_model(monkeypatch):
@@ -94,6 +199,7 @@ def test_attachment_upload_list_download_and_soft_delete(monkeypatch, tmp_path: 
 
     upload = client.post(
         "/api/threads/thread-a/attachments",
+        data=model_form(),
         files={"file": ("notes.md", b"# Notes\nhello", "text/markdown")},
     )
     assert upload.status_code == 200
@@ -154,6 +260,7 @@ def test_attachment_rejected_upload_remains_listed_with_original_download(
 
     upload = client.post(
         "/api/threads/thread-rejected/attachments",
+        data=model_form(),
         files={"file": ("dot.png", PNG_1X1, "image/png")},
     )
 
@@ -179,6 +286,78 @@ def test_attachment_rejected_upload_remains_listed_with_original_download(
     assert download.content == PNG_1X1
 
 
+def test_attachment_upload_uses_requested_model_capability(monkeypatch, tmp_path: Path):
+    monkeypatch.setattr(
+        api_deps,
+        "SETTINGS",
+        SimpleNamespace(
+            attachment_db_path=tmp_path / "attachments.sqlite",
+            attachment_storage_root=tmp_path / "files",
+            default_model="mock:assistant",
+            model_policy={
+                "attachment_capabilities": {
+                    "models": {
+                        "mock:assistant": {
+                            "image": False,
+                            "pdf": False,
+                            "text": False,
+                        },
+                        "openai:gpt-4.1": {
+                            "image": True,
+                            "pdf": False,
+                            "text": True,
+                        },
+                    }
+                }
+            },
+        ),
+    )
+    client = TestClient(app)
+
+    rejected = client.post(
+        "/api/threads/thread-model/attachments",
+        data=model_form(),
+        files={"file": ("notes.md", b"# Notes\nhello", "text/markdown")},
+    ).json()
+    accepted = client.post(
+        "/api/threads/thread-model/attachments",
+        data={"model_id": "openai:gpt-4.1"},
+        files={"file": ("notes.md", b"# Notes\nhello", "text/markdown")},
+    ).json()
+
+    assert rejected["status"] == "rejected"
+    assert "model mock:assistant does not support text" in rejected["error_message"]
+    assert accepted["status"] == "ready"
+    assert accepted["model_input_mode"] == "text"
+
+
+def test_attachment_upload_requires_model_id(monkeypatch, tmp_path: Path):
+    monkeypatch.setattr(api_deps, "SETTINGS", attachment_settings(tmp_path))
+    client = TestClient(app)
+
+    response = client.post(
+        "/api/threads/thread-missing-model/attachments",
+        files={"file": ("notes.md", b"# Notes\nhello", "text/markdown")},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "model_id is required"
+
+
+def test_attachment_upload_rejects_unknown_requested_model(monkeypatch, tmp_path: Path):
+    monkeypatch.setattr(api_deps, "SETTINGS", attachment_settings(tmp_path))
+    client = TestClient(app)
+
+    response = client.post(
+        "/api/threads/thread-unknown-model/attachments",
+        data={"model_id": "unknown:model"},
+        files={"file": ("notes.md", b"# Notes\nhello", "text/markdown")},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "unknown attachment model: unknown:model"
+
+
 def test_malformed_image_upload_is_rejected_not_500(monkeypatch, tmp_path: Path):
     monkeypatch.setattr(
         api_deps,
@@ -197,6 +376,7 @@ def test_malformed_image_upload_is_rejected_not_500(monkeypatch, tmp_path: Path)
 
     upload = client.post(
         "/api/threads/thread-bad-image/attachments",
+        data=model_form(),
         files={"file": ("bad.png", b"\x89PNG\r\n\x1a\nnot an image", "image/png")},
     )
 
@@ -229,6 +409,7 @@ def test_malformed_pdf_upload_is_rejected_not_500(monkeypatch, tmp_path: Path):
 
     upload = client.post(
         "/api/threads/thread-bad-pdf/attachments",
+        data=model_form(),
         files={"file": ("bad.pdf", b"%PDF-1.4\nnot a real pdf", "application/pdf")},
     )
 
@@ -266,6 +447,7 @@ def test_pdf_parse_error_upload_is_rejected_not_500(monkeypatch, tmp_path: Path)
 
     upload = client.post(
         "/api/threads/thread-parse-error-pdf/attachments",
+        data=model_form(),
         files={"file": ("bad.pdf", b"%PDF-1.4\nparse error", "application/pdf")},
     )
 
@@ -281,6 +463,7 @@ def test_attachment_upload_rejects_invalid_extension(monkeypatch, tmp_path: Path
 
     response = client.post(
         "/api/threads/thread-a/attachments",
+        data=model_form(),
         files={"file": ("notes.exe", b"hello", "application/octet-stream")},
     )
 
@@ -306,11 +489,42 @@ def test_attachment_upload_respects_model_max_file_bytes(monkeypatch, tmp_path: 
 
     response = client.post(
         "/api/threads/thread-a/attachments",
+        data=model_form(),
         files={"file": ("notes.md", b"# Notes\nhello", "text/markdown")},
     )
 
     assert response.status_code == 400
     assert "too large" in response.json()["detail"]
+
+
+def test_attachment_upload_uses_model_max_file_bytes_above_global_default(
+    monkeypatch,
+    tmp_path: Path,
+):
+    monkeypatch.setattr(
+        api_deps,
+        "SETTINGS",
+        attachment_settings(
+            tmp_path,
+            model_capability={
+                "image": False,
+                "pdf": False,
+                "text": True,
+                "max_file_bytes": MAX_SINGLE_FILE_BYTES + 1,
+                "max_text_chars": MAX_SINGLE_FILE_BYTES + 2,
+            },
+        ),
+    )
+    client = TestClient(app)
+
+    response = client.post(
+        "/api/threads/thread-large-model-budget/attachments",
+        data=model_form(),
+        files={"file": ("large.txt", b"x" * (MAX_SINGLE_FILE_BYTES + 1), "text/plain")},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "ready"
 
 
 def test_attachment_thread_cleanup_removes_records_and_files(
@@ -321,6 +535,7 @@ def test_attachment_thread_cleanup_removes_records_and_files(
     client = TestClient(app)
     upload = client.post(
         "/api/threads/thread-cleanup/attachments",
+        data=model_form(),
         files={"file": ("notes.md", b"# Notes\nhello", "text/markdown")},
     )
     assert upload.status_code == 200
@@ -350,6 +565,7 @@ def test_attachment_upload_rejects_invalid_thread_id(monkeypatch, tmp_path: Path
 
     response = client.post(
         "/api/threads/%2E/attachments",
+        data=model_form(),
         files={"file": ("notes.md", b"# Notes\nhello", "text/markdown")},
     )
 

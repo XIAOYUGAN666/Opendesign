@@ -42,6 +42,7 @@ import {
   formatToolValue,
 } from "./lib/toolCalls";
 import { buildToolCallGroups } from "./lib/toolCallViews";
+import { fetchAttachmentCapabilities } from "./extensions/attachments/api";
 import { useAttachmentDrafts } from "./extensions/attachments/useAttachmentDrafts";
 import type { AttachmentModelCapability } from "./extensions/attachments/types";
 import type {
@@ -62,10 +63,49 @@ const DEFAULT_CAPABILITIES: ThreadCapabilities = {
 };
 const DEFAULT_MODEL_SELECTION: ModelSelection = { mode: "auto" };
 const DEFAULT_ATTACHMENT_CAPABILITY: AttachmentModelCapability = {
-  supports: { image: true, pdf: true, text: true },
+  supports: { image: false, pdf: false, text: false },
   supportedModels: [],
 };
 const SCROLL_BOTTOM_THRESHOLD = 96;
+
+function attachmentModelIdForSelection(
+  capability: AttachmentModelCapability,
+  selection: ModelSelection,
+): string | undefined {
+  if (selection.mode === "manual") {
+    return selection.model_id;
+  }
+  return capability.defaultModel;
+}
+
+function attachmentCapabilityForSelection(
+  capability: AttachmentModelCapability,
+  selection: ModelSelection,
+): AttachmentModelCapability {
+  const selectedModelId = attachmentModelIdForSelection(capability, selection);
+  const selectedModel = selectedModelId ? capability.modelsByName?.[selectedModelId] : undefined;
+  const fallbackModel = capability.defaultModel ? capability.modelsByName?.[capability.defaultModel] : undefined;
+  if (selection.mode === "manual" && selectedModelId && !selectedModel) {
+    return {
+      ...capability,
+      supports: { image: false, pdf: false, text: false },
+    };
+  }
+  const model = selectedModel ?? fallbackModel;
+
+  if (!model) {
+    return capability;
+  }
+
+  return {
+    ...capability,
+    supports: {
+      image: model.image,
+      pdf: model.pdf,
+      text: model.text,
+    },
+  };
+}
 
 function isScrolledNearBottom(element: HTMLElement): boolean {
   const distanceFromBottom = element.scrollHeight - element.scrollTop - element.clientHeight;
@@ -248,7 +288,13 @@ export function ChatLayout() {
   const [isAtThreadBottom, setIsAtThreadBottom] = useState(true);
   const [copyStatusMessage, setCopyStatusMessage] = useState("");
   const [isAttachmentSubmitting, setIsAttachmentSubmitting] = useState(false);
-  const attachmentDrafts = useAttachmentDrafts(DEFAULT_ATTACHMENT_CAPABILITY);
+  const [attachmentCapabilityRegistry, setAttachmentCapabilityRegistry] =
+    useState<AttachmentModelCapability>(DEFAULT_ATTACHMENT_CAPABILITY);
+  const attachmentCapability = useMemo(
+    () => attachmentCapabilityForSelection(attachmentCapabilityRegistry, modelSelection),
+    [attachmentCapabilityRegistry, modelSelection],
+  );
+  const attachmentDrafts = useAttachmentDrafts(attachmentCapability);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const capabilitiesRef = useRef(capabilities);
   const modelSelectionRef = useRef<ModelSelection>(DEFAULT_MODEL_SELECTION);
@@ -419,6 +465,27 @@ export function ChatLayout() {
   useEffect(() => {
     activeThreadIdRef.current = activeThreadId;
   }, [activeThreadId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchAttachmentCapabilities(AGENT_SERVER_URL)
+      .then((capability) => {
+        if (!cancelled) {
+          setAttachmentCapabilityRegistry(capability);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setAttachmentCapabilityRegistry({
+            supports: { image: false, pdf: false, text: false },
+            supportedModels: [],
+          });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -670,7 +737,8 @@ export function ChatLayout() {
     const createdThread = await threadsClient.create({
       metadata: { user_id: LANGGRAPH_USER_ID },
     });
-    const nextThreadId = createdThread.thread_id ?? createdThread.threadId;
+    const createdThreadShape = createdThread as { thread_id?: string; threadId?: string };
+    const nextThreadId = createdThreadShape.thread_id ?? createdThreadShape.threadId;
     if (!nextThreadId) {
       throw new Error("创建会话失败");
     }
@@ -716,10 +784,18 @@ export function ChatLayout() {
     try {
       let pendingAttachments: unknown[] = [];
       if (attachmentDrafts.drafts.length > 0) {
+        const attachmentModelId = attachmentModelIdForSelection(
+          attachmentCapabilityRegistry,
+          modelSelectionRef.current,
+        );
+        if (!attachmentModelId) {
+          throw new Error("附件模型能力未加载");
+        }
         const currentThreadId = await ensureThreadForSubmit();
         pendingAttachments = await attachmentDrafts.uploadReadyDrafts(
           AGENT_SERVER_URL,
           currentThreadId,
+          attachmentModelId,
         );
       }
 
@@ -790,6 +866,9 @@ export function ChatLayout() {
         delete: (threadIdToDelete: string) => Promise<unknown>;
       };
       await threadsClient.delete(nextThreadId);
+      await fetch(`${AGENT_SERVER_URL.replace(/\/+$/, "")}/api/threads/${encodeURIComponent(nextThreadId)}/attachments`, {
+        method: "DELETE",
+      }).catch(() => undefined);
 
       const remainingThreads = threads.filter((thread) => thread.thread_id !== nextThreadId);
       setThreads(remainingThreads);

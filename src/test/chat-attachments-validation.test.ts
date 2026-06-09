@@ -6,7 +6,11 @@ import type {
   AttachmentRecord,
   DraftAttachment,
 } from "../features/chat/extensions/attachments/types";
-import { kindForFile, validateDraftFiles } from "../features/chat/extensions/attachments/validation";
+import {
+  kindForFile,
+  validateDraftFiles,
+  validateDraftsForCapability,
+} from "../features/chat/extensions/attachments/validation";
 
 const allSupported: AttachmentModelCapability = {
   supports: {
@@ -165,6 +169,41 @@ describe("chat attachment validation", () => {
 
     const existing: DraftAttachment[] = [];
     const result = validateDraftFiles([file("report.pdf", "application/pdf")], existing, pdfUnsupported);
+
+    expect(result.errors).toEqual([
+      expect.objectContaining({
+        code: "model_unsupported",
+        fileName: "report.pdf",
+        supportedModels: ["openai:gpt-4.1"],
+      }),
+    ]);
+  });
+
+  it("rejects existing drafts when the current model no longer supports their kind", () => {
+    const pdfUnsupported: AttachmentModelCapability = {
+      supports: {
+        image: true,
+        pdf: false,
+        text: true,
+      },
+      supportedModels: ["openai:gpt-4.1"],
+      supportedModelsByKind: {
+        image: ["openai:gpt-4.1"],
+        pdf: ["openai:gpt-4.1"],
+        text: ["openai:gpt-4.1"],
+      },
+    };
+    const drafts: DraftAttachment[] = [
+      {
+        id: "draft-pdf",
+        file: file("report.pdf", "application/pdf"),
+        kind: "pdf",
+        status: "ready",
+        progress: 100,
+      },
+    ];
+
+    const result = validateDraftsForCapability(drafts, pdfUnsupported);
 
     expect(result.errors).toEqual([
       expect.objectContaining({

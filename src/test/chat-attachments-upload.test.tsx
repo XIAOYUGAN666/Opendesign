@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { uploadAttachment } from "../features/chat/extensions/attachments/api";
+import { fetchAttachmentCapabilities, uploadAttachment } from "../features/chat/extensions/attachments/api";
 
 class MockUploadTarget {
   onprogress: ((event: ProgressEvent) => void) | null = null;
@@ -77,6 +77,7 @@ describe("chat attachment upload client", () => {
       apiUrl: "http://127.0.0.1:2024",
       threadId: "thread-a",
       file: attachmentFile,
+      modelId: "openai:gpt-4.1",
       onProgress,
     });
 
@@ -87,6 +88,7 @@ describe("chat attachment upload client", () => {
     );
     expect(MockXMLHttpRequest.instances[0].requestBody).toBeInstanceOf(FormData);
     expect((MockXMLHttpRequest.instances[0].requestBody as FormData).get("file")).toBe(attachmentFile);
+    expect((MockXMLHttpRequest.instances[0].requestBody as FormData).get("model_id")).toBe("openai:gpt-4.1");
     expect(onProgress).toHaveBeenCalledWith(33);
     expect(record).toEqual({
       attachment_id: "att-1",
@@ -110,6 +112,7 @@ describe("chat attachment upload client", () => {
         apiUrl: "http://127.0.0.1:2024",
         threadId: "thread-a",
         file: new File(["file"], "diagram.png", { type: "image/png" }),
+        modelId: "openai:gpt-4.1",
       }),
     ).rejects.toThrow("Attachment upload failed with status 422.");
   });
@@ -123,7 +126,60 @@ describe("chat attachment upload client", () => {
         apiUrl: "http://127.0.0.1:2024",
         threadId: "thread-a",
         file: new File(["file"], "diagram.png", { type: "image/png" }),
+        modelId: "openai:gpt-4.1",
       }),
     ).rejects.toThrow("Attachment upload failed due to a network error.");
+  });
+
+  it("rejects before opening an XHR when model id is blank", async () => {
+    vi.stubGlobal("XMLHttpRequest", MockXMLHttpRequest);
+
+    await expect(
+      uploadAttachment({
+        apiUrl: "http://127.0.0.1:2024",
+        threadId: "thread-a",
+        file: new File(["file"], "diagram.png", { type: "image/png" }),
+        modelId: " ",
+      }),
+    ).rejects.toThrow("Attachment upload requires a model id.");
+    expect(MockXMLHttpRequest.instances).toHaveLength(0);
+  });
+
+  it("keeps capabilities closed when the capability response has no usable model", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ models: [] }),
+      }),
+    );
+
+    await expect(fetchAttachmentCapabilities("http://127.0.0.1:2024")).resolves.toEqual(
+      expect.objectContaining({
+        supports: { image: false, pdf: false, text: false },
+        defaultModel: undefined,
+      }),
+    );
+  });
+
+  it("keeps default capabilities closed when default_model is missing from the response models", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          default_model: "missing:model",
+          models: [{ name: "openai:gpt-4.1", image: true, pdf: true, text: true }],
+        }),
+      }),
+    );
+
+    await expect(fetchAttachmentCapabilities("http://127.0.0.1:2024")).resolves.toEqual(
+      expect.objectContaining({
+        supports: { image: false, pdf: false, text: false },
+        defaultModel: undefined,
+        supportedModels: ["openai:gpt-4.1"],
+      }),
+    );
   });
 });

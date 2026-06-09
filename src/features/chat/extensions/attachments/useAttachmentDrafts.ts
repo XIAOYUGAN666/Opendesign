@@ -6,7 +6,7 @@ import type {
   AttachmentRecord,
   DraftAttachment,
 } from "./types";
-import { kindForFile, validateDraftFiles } from "./validation";
+import { kindForFile, validateDraftFiles, validateDraftsForCapability } from "./validation";
 
 function draftId(): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
@@ -28,6 +28,15 @@ function isHandledAttachmentError(error: unknown): boolean {
   );
 }
 
+function formatValidationError(error: { fileName?: string; message: string; supportedModels?: string[] }): string {
+  const prefix = error.fileName ? `${error.fileName}: ` : "";
+  const supportedModels =
+    error.supportedModels && error.supportedModels.length > 0
+      ? ` 支持模型：${error.supportedModels.join(", ")}`
+      : "";
+  return `${prefix}${error.message}${supportedModels}`;
+}
+
 export function useAttachmentDrafts(capability: AttachmentModelCapability) {
   const [drafts, setDrafts] = useState<DraftAttachment[]>([]);
   const [validationError, setValidationError] = useState("");
@@ -44,7 +53,7 @@ export function useAttachmentDrafts(capability: AttachmentModelCapability) {
         if (result.errors.length > 0) {
           setValidationError(
             result.errors
-              .map((error) => (error.fileName ? `${error.fileName}: ${error.message}` : error.message))
+              .map((error) => formatValidationError(error))
               .join(" "),
           );
           return current;
@@ -85,10 +94,16 @@ export function useAttachmentDrafts(capability: AttachmentModelCapability) {
   }, []);
 
   const uploadReadyDrafts = useCallback(
-    async (apiUrl: string, threadId: string): Promise<AttachmentRecord[]> => {
+    async (apiUrl: string, threadId: string, modelId: string): Promise<AttachmentRecord[]> => {
       const uploadingDraft = drafts.find((draft) => draft.status === "uploading");
       if (uploadingDraft) {
         throw new Error("附件正在上传");
+      }
+
+      if (!modelId.trim()) {
+        const message = "附件模型能力未加载";
+        setValidationError(message);
+        throw new Error(message);
       }
 
       const blockingDraft = drafts.find((draft) => draft.status === "rejected");
@@ -96,6 +111,16 @@ export function useAttachmentDrafts(capability: AttachmentModelCapability) {
         throw new Error(blockingDraft.error || "附件不可用");
       }
 
+      const capabilityResult = validateDraftsForCapability(drafts, capability);
+      if (capabilityResult.errors.length > 0) {
+        const message = capabilityResult.errors
+          .map((error) => formatValidationError(error))
+          .join(" ");
+        setValidationError(message);
+        throw new Error(message);
+      }
+
+      setValidationError("");
       const records: AttachmentRecord[] = [];
       for (const draft of drafts) {
         if (draft.status === "ready" && draft.record) {
@@ -119,6 +144,7 @@ export function useAttachmentDrafts(capability: AttachmentModelCapability) {
             apiUrl,
             threadId,
             file: draft.file,
+            modelId,
             onProgress: (progress) => {
               setDrafts((current) =>
                 current.map((item) => (item.id === draft.id ? { ...item, progress } : item)),
@@ -165,7 +191,7 @@ export function useAttachmentDrafts(capability: AttachmentModelCapability) {
 
       return records;
     },
-    [drafts],
+    [capability, drafts],
   );
 
   return {

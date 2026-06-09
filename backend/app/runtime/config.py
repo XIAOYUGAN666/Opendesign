@@ -239,6 +239,12 @@ def _normalize_model_policy(raw_policy: dict[str, Any], default_model: str) -> d
     if raw_model_params and not isinstance(raw_model_params, dict):
         raise RuntimeError("MODEL_POLICY_JSON.model_params 必须是 JSON 对象")
     policy["model_params"] = raw_model_params if isinstance(raw_model_params, dict) else {}
+    raw_attachment_capabilities = raw_policy.get("attachment_capabilities", {})
+    if raw_attachment_capabilities and not isinstance(raw_attachment_capabilities, dict):
+        raise RuntimeError("MODEL_POLICY_JSON.attachment_capabilities 必须是 JSON 对象")
+    policy["attachment_capabilities"] = (
+        raw_attachment_capabilities if isinstance(raw_attachment_capabilities, dict) else {}
+    )
     return policy
 
 

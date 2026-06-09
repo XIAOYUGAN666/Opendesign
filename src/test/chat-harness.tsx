@@ -129,6 +129,7 @@ afterEach(() => {
   streamMocks.threadsDelete.mockResolvedValue(undefined);
   streamMocks.cancel.mockClear();
   streamMocks.stop.mockClear();
+  attachmentCapabilitiesResponse = defaultAttachmentCapabilities;
   vi.unstubAllGlobals();
 });
 
@@ -213,6 +214,62 @@ const defaultModelCatalog: ModelCatalogResponse = {
   ],
 };
 
+const defaultAttachmentCapabilities = {
+  default_model: "mock:assistant",
+  models: [
+    {
+      name: "mock:assistant",
+      image: true,
+      pdf: true,
+      text: true,
+      max_file_bytes: 20 * 1024 * 1024,
+      max_pdf_pages: 20,
+      max_text_chars: 80_000,
+      native_pdf: false,
+    },
+  ],
+};
+
+let attachmentCapabilitiesResponse: unknown = defaultAttachmentCapabilities;
+
+type MockAttachmentCapabilityModel = {
+  name: string;
+  image: boolean;
+  pdf: boolean;
+  text: boolean;
+};
+
+function mockAttachmentCapabilityModels(
+  models: MockAttachmentCapabilityModel[],
+  defaultModel = "mock:assistant",
+) {
+  attachmentCapabilitiesResponse = {
+    default_model: defaultModel,
+    models: models.map((model) => ({
+      ...model,
+      max_file_bytes: 20 * 1024 * 1024,
+      max_pdf_pages: 20,
+      max_text_chars: 80_000,
+      native_pdf: false,
+    })),
+  };
+}
+
+function mockAttachmentCapabilities(capability: {
+  supports: { image: boolean; pdf: boolean; text: boolean };
+  supportedModels: string[];
+}) {
+  const configuredNames = ["mock:assistant", ...capability.supportedModels];
+  mockAttachmentCapabilityModels(
+    configuredNames.map((name, index) => ({
+      name,
+      image: index === 0 ? capability.supports.image : true,
+      pdf: index === 0 ? capability.supports.pdf : true,
+      text: index === 0 ? capability.supports.text : true,
+    })),
+  );
+}
+
 function mockAdminFetch(
   knowledgeStatus: Record<string, unknown> | Record<string, unknown>[] = readyKnowledgeStatus,
   threadCapabilities = {
@@ -236,6 +293,10 @@ function mockAdminFetch(
 
     if (url.endsWith("/api/models") && method === "GET") {
       return jsonResponse(modelCatalog);
+    }
+
+    if (url.endsWith("/api/models/attachment-capabilities") && method === "GET") {
+      return jsonResponse(attachmentCapabilitiesResponse);
     }
 
     if (/\/api\/threads\/[^/]+\/capabilities$/.test(url) && method === "GET") {
@@ -367,6 +428,8 @@ export {
   defaultModelCatalog,
   deferred,
   jsonResponse,
+  mockAttachmentCapabilityModels,
+  mockAttachmentCapabilities,
   mockAdminFetch,
   readyKnowledgeStatus,
   respondMock,

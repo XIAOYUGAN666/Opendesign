@@ -6,7 +6,7 @@ import uuid
 from dataclasses import replace
 from pathlib import Path
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from PIL import UnidentifiedImageError
 from pypdf.errors import PyPdfError
@@ -31,10 +31,13 @@ CONVERSION_FAILURE_EXCEPTIONS = (
 
 def _registry() -> AttachmentCapabilityRegistry:
     settings = deps.SETTINGS
-    default_model = str(settings.default_model).strip()
+    model_policy = getattr(settings, "model_policy", {}) or {}
+    policy_default_model = ""
+    if isinstance(model_policy, dict):
+        policy_default_model = str(model_policy.get("default_model") or "").strip()
+    default_model = policy_default_model or str(settings.default_model).strip()
     if not default_model:
         raise RuntimeError("attachment capabilities require default_model")
-    model_policy = getattr(settings, "model_policy", {}) or {}
     capability_policy = {"models": {}}
     if isinstance(model_policy, dict):
         raw_capabilities = model_policy.get("attachment_capabilities", {})
@@ -91,10 +94,20 @@ async def get_attachment_capabilities():
 
 
 @router.post("/api/threads/{thread_id}/attachments")
-async def upload_thread_attachment(thread_id: str, file: UploadFile = File(...)):
+async def upload_thread_attachment(
+    thread_id: str,
+    file: UploadFile = File(...),
+    model_id: str | None = Form(None),
+):
+    registry = _registry()
+    requested_model = (model_id or "").strip()
+    if not requested_model:
+        raise HTTPException(status_code=400, detail="model_id is required")
+    capability = registry.for_model(requested_model)
+    if capability is None:
+        raise HTTPException(status_code=400, detail=f"unknown attachment model: {requested_model}")
     data = await file.read()
     filename = Path(file.filename or "attachment").name
-    capability = _registry().default_model
     if len(data) > capability.max_file_bytes:
         raise HTTPException(
             status_code=400,
@@ -110,6 +123,7 @@ async def upload_thread_attachment(thread_id: str, file: UploadFile = File(...))
             data=data,
             current_count=len(current_records),
             current_total_bytes=current_total_bytes,
+            max_single_file_bytes=capability.max_file_bytes,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -150,7 +164,7 @@ async def upload_thread_attachment(thread_id: str, file: UploadFile = File(...))
 
     try:
         if not capability.supports(validation.kind):
-            raise ValueError(f"default model does not support {validation.kind} attachments")
+            raise ValueError(f"model {capability.name} does not support {validation.kind} attachments")
         if validation.kind == "image":
             thumbnail_relative = _relative(thread_id, attachment_id, "thumbnail.png")
             result = convert_image(

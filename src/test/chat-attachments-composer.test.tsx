@@ -1,8 +1,17 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { mockAdminFetch, streamMocks, submitMock } from "./chat-harness";
+import {
+  deferred,
+  mockAdminFetch,
+  readyKnowledgeStatus,
+  streamMocks,
+  submitMock,
+} from "./chat-harness";
 import { ChatLayout } from "../features/chat/ChatLayout";
+import type { AttachmentModelCapability } from "../features/chat/extensions/attachments/types";
+import { useAttachmentDrafts } from "../features/chat/extensions/attachments/useAttachmentDrafts";
 
 type MockUploadResponse = {
   attachment_id: string;
@@ -89,6 +98,10 @@ function markdownFile(name = "notes.md") {
   return new File(["# Notes"], name, { type: "text/markdown" });
 }
 
+function pdfFile(name = "report.pdf") {
+  return new File(["%PDF-1.4"], name, { type: "application/pdf" });
+}
+
 async function addFileWithInput(file = markdownFile()) {
   const input = await screen.findByLabelText("添加附件", { selector: "input" });
   fireEvent.change(input, { target: { files: [file] } });
@@ -101,6 +114,59 @@ async function waitForComposerReady() {
 
 function submitComposer() {
   fireEvent.click(screen.getByTestId("conversation-send"));
+}
+
+function DraftCapabilityHarness() {
+  const [capability, setCapability] = useState<AttachmentModelCapability>({
+    supports: { image: true, pdf: true, text: true },
+    supportedModels: ["mock:assistant"],
+    supportedModelsByKind: {
+      image: ["mock:assistant"],
+      pdf: ["mock:assistant"],
+      text: ["mock:assistant"],
+    },
+  });
+  const attachmentDrafts = useAttachmentDrafts(capability);
+
+  return (
+    <div>
+      <button type="button" onClick={() => attachmentDrafts.addFiles([pdfFile()])}>
+        add pdf
+      </button>
+      <button
+        type="button"
+        onClick={() =>
+          setCapability({
+            supports: { image: true, pdf: false, text: true },
+            supportedModels: ["mock:pdf"],
+            supportedModelsByKind: {
+              image: ["mock:assistant"],
+              pdf: ["mock:pdf"],
+              text: ["mock:assistant"],
+            },
+          })
+        }
+      >
+        switch model
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          void attachmentDrafts
+            .uploadReadyDrafts("http://127.0.0.1:2024", "thread-a", "mock:text")
+            .catch(() => undefined);
+        }}
+      >
+        upload
+      </button>
+      {attachmentDrafts.drafts.map((draft) => (
+        <span key={draft.id}>{draft.file.name}</span>
+      ))}
+      {attachmentDrafts.validationError ? (
+        <div role="alert">{attachmentDrafts.validationError}</div>
+      ) : null}
+    </div>
+  );
 }
 
 describe("chat composer attachments", () => {
@@ -128,8 +194,89 @@ describe("chat composer attachments", () => {
     expect(await screen.findByRole("button", { name: "添加附件" })).toBeInTheDocument();
   });
 
-  it("uploads ready draft attachments before submit and includes pending attachments in the payload", async () => {
+  it("keeps attachments disabled until model capabilities load", async () => {
+    const baseFetch = mockAdminFetch();
+    const delayedCapability = deferred<Response>();
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/api/models/attachment-capabilities")) {
+        return delayedCapability.promise;
+      }
+      return baseFetch(input, init);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
     render(<ChatLayout />);
+
+    const input = await screen.findByLabelText("添加附件", { selector: "input" });
+    fireEvent.change(input, { target: { files: [markdownFile("startup.md")] } });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "startup.md: The selected model does not support this attachment type.",
+    );
+    expect(MockXMLHttpRequest.instances).toHaveLength(0);
+  });
+
+  it("revalidates queued drafts against the current model before uploading", async () => {
+    render(<DraftCapabilityHarness />);
+
+    fireEvent.click(screen.getByRole("button", { name: "add pdf" }));
+    expect(await screen.findByText("report.pdf")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "switch model" }));
+    fireEvent.click(screen.getByRole("button", { name: "upload" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "report.pdf: The selected model does not support this attachment type. 支持模型：mock:pdf",
+    );
+    expect(MockXMLHttpRequest.instances).toHaveLength(0);
+  });
+
+  it("does not use default attachment capabilities for a manual model missing from the capability registry", async () => {
+    streamMocks.stream.values.model_selection = { mode: "manual", model_id: "openai:gpt-4.1" };
+    mockAdminFetch(
+      readyKnowledgeStatus,
+      {
+        web_search_enabled: false,
+        dlubal_knowledge_enabled: false,
+      },
+      {
+        defaultSelection: { mode: "auto" },
+        providers: [
+          {
+            id: "openai",
+            displayName: "OpenAI",
+            models: [
+              {
+                id: "openai:gpt-4.1",
+                provider: "openai",
+                model: "gpt-4.1",
+                displayName: "GPT-4.1",
+                tags: [],
+                defaultFor: [],
+              },
+            ],
+          },
+        ],
+      },
+    );
+    render(<ChatLayout />);
+
+    await screen.findByRole("button", { name: "模型选择：GPT-4.1" });
+    const input = await screen.findByLabelText("添加附件", { selector: "input" });
+    fireEvent.change(input, { target: { files: [markdownFile("manual.md")] } });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "manual.md: The selected model does not support this attachment type. 支持模型：mock:assistant",
+    );
+    expect(MockXMLHttpRequest.instances).toHaveLength(0);
+  });
+
+  it("uploads ready draft attachments before submit and includes pending attachments in the payload", async () => {
+    const fetchMock = mockAdminFetch();
+    render(<ChatLayout />);
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith("http://127.0.0.1:2024/api/models/attachment-capabilities");
+    });
 
     await addFileWithInput(markdownFile("notes.md"));
     fireEvent.change(screen.getByTestId("conversation-input"), {
@@ -144,6 +291,7 @@ describe("chat composer attachments", () => {
       "http://127.0.0.1:2024/api/threads/thread-a/attachments",
     );
     expect((MockXMLHttpRequest.instances[0].requestBody as FormData).get("file")).toBeInstanceOf(File);
+    expect((MockXMLHttpRequest.instances[0].requestBody as FormData).get("model_id")).toBe("mock:assistant");
     expect(submitMock.mock.calls[0][0]).toEqual(
       expect.objectContaining({
         messages: [{ type: "human", content: "阅读附件" }],

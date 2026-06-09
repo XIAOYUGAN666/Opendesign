@@ -105,9 +105,31 @@ export function validateDraftFiles(
         code: "model_unsupported",
         message: "The selected model does not support this attachment type.",
         fileName: file.name,
-        supportedModels: capability.supportedModels,
+        supportedModels: capability.supportedModelsByKind?.[kind] ?? capability.supportedModels,
       });
     }
+  }
+
+  return { errors };
+}
+
+export function validateDraftsForCapability(
+  drafts: DraftAttachment[],
+  capability: AttachmentModelCapability,
+): AttachmentValidationResult {
+  const errors: AttachmentValidationError[] = [];
+
+  for (const draft of drafts) {
+    if (capability.supports[draft.kind]) {
+      continue;
+    }
+
+    errors.push({
+      code: "model_unsupported",
+      message: "The selected model does not support this attachment type.",
+      fileName: draft.file.name,
+      supportedModels: capability.supportedModelsByKind?.[draft.kind] ?? capability.supportedModels,
+    });
   }
 
   return { errors };

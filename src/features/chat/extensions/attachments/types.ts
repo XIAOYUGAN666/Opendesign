@@ -36,7 +36,17 @@ export interface DraftAttachment {
   record?: AttachmentRecord;
 }
 
+export interface AttachmentModelSupport {
+  name: string;
+  image: boolean;
+  pdf: boolean;
+  text: boolean;
+}
+
 export interface AttachmentModelCapability {
   supports: Record<AttachmentKind, boolean>;
   supportedModels: string[];
+  supportedModelsByKind?: Record<AttachmentKind, string[]>;
+  defaultModel?: string;
+  modelsByName?: Record<string, AttachmentModelSupport>;
 }

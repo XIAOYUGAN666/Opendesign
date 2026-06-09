@@ -166,6 +166,33 @@ def test_load_settings_normalizes_model_policy(monkeypatch, tmp_path):
     assert settings.model_policy["complexity"]["input_chars_threshold"] == 80
 
 
+def test_load_settings_preserves_attachment_capabilities(monkeypatch, tmp_path):
+    _set_mcp_config_path(monkeypatch, tmp_path / "missing-mcp.json")
+    monkeypatch.setenv("DEFAULT_MODEL", "mock:assistant")
+    monkeypatch.setenv(
+        "MODEL_POLICY_JSON",
+        json.dumps(
+            {
+                "attachment_capabilities": {
+                    "models": {
+                        "mock:assistant": {"image": False, "pdf": False, "text": True},
+                        "openai:gpt-4.1": {"image": True, "pdf": True, "text": True},
+                    }
+                }
+            }
+        ),
+    )
+
+    settings = load_settings()
+
+    assert settings.model_policy["attachment_capabilities"]["models"]["mock:assistant"] == {
+        "image": False,
+        "pdf": False,
+        "text": True,
+    }
+    assert settings.model_policy["attachment_capabilities"]["models"]["openai:gpt-4.1"]["pdf"] is True
+
+
 def test_load_settings_reads_model_retry_policy(monkeypatch, tmp_path):
     _set_mcp_config_path(monkeypatch, tmp_path / "missing-mcp.json")
     monkeypatch.setenv("MODEL_RETRY_MAX_RETRIES", "3")

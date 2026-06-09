@@ -48,13 +48,14 @@ def validate_upload(
     data: bytes,
     current_count: int,
     current_total_bytes: int,
+    max_single_file_bytes: int = MAX_SINGLE_FILE_BYTES,
 ) -> UploadValidationResult:
     suffix = "." + filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
     if suffix not in ALLOWED_BY_EXTENSION:
         raise ValueError("unsupported attachment type")
     if current_count >= MAX_ATTACHMENTS_PER_MESSAGE:
         raise ValueError("too many attachments")
-    if len(data) > MAX_SINGLE_FILE_BYTES:
+    if len(data) > max_single_file_bytes:
         raise ValueError("single attachment too large")
     if current_total_bytes + len(data) > MAX_TOTAL_BYTES:
         raise ValueError("attachment total too large")
