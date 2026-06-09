@@ -652,6 +652,42 @@ export function ChatLayout() {
     await commitCapabilities(next);
   }
 
+  async function ensureThreadForSubmit(): Promise<string> {
+    const currentThreadId = activeThreadIdRef.current ?? stream.threadId ?? threadId;
+    if (currentThreadId) {
+      return currentThreadId;
+    }
+
+    const threadsClient = stream.client.threads as typeof stream.client.threads & {
+      create: (payload?: { metadata?: Record<string, unknown> }) => Promise<{
+        thread_id?: string;
+        threadId?: string;
+      }>;
+    };
+    const createdThread = await threadsClient.create({
+      metadata: { user_id: LANGGRAPH_USER_ID },
+    });
+    const nextThreadId = createdThread.thread_id ?? createdThread.threadId;
+    if (!nextThreadId) {
+      throw new Error("创建会话失败");
+    }
+
+    setIgnoredStreamThreadId(null);
+    window.localStorage.setItem(THREAD_STORAGE_KEY, nextThreadId);
+    activeThreadIdRef.current = nextThreadId;
+    setThreadId(nextThreadId);
+    saveCapabilities(nextThreadId, capabilitiesRef.current);
+    void persistThreadCapabilities(nextThreadId, capabilitiesRef.current).catch((error) => {
+      const message = error instanceof Error ? error.message : "保存会话能力失败";
+      setSubmitError(message);
+    });
+    void saveThreadModelSelection(nextThreadId, modelSelectionRef.current).catch((error) => {
+      const message = error instanceof Error ? error.message : "保存模型选择失败";
+      setSubmitError(message);
+    });
+    return nextThreadId;
+  }
+
   async function submitMessage(): Promise<void> {
     const content = draft.trim();
     if (!content) {
@@ -670,13 +706,8 @@ export function ChatLayout() {
 
     let pendingAttachments: unknown[] = [];
     if (attachmentDrafts.drafts.length > 0) {
-      const currentThreadId = activeThreadIdRef.current ?? stream.threadId ?? threadId;
-      if (!currentThreadId) {
-        setSubmitError("请先创建会话后再上传附件");
-        return;
-      }
-
       try {
+        const currentThreadId = await ensureThreadForSubmit();
         pendingAttachments = await attachmentDrafts.uploadReadyDrafts(
           AGENT_SERVER_URL,
           currentThreadId,

@@ -86,7 +86,7 @@ function markdownFile(name = "notes.md") {
 }
 
 async function addFileWithInput(file = markdownFile()) {
-  const input = await screen.findByLabelText("添加附件");
+  const input = await screen.findByLabelText("添加附件", { selector: "input" });
   fireEvent.change(input, { target: { files: [file] } });
   await screen.findByText(file.name);
 }
@@ -96,7 +96,7 @@ async function waitForComposerReady() {
 }
 
 function submitComposer() {
-  fireEvent.keyDown(screen.getByTestId("conversation-input"), { key: "Enter" });
+  fireEvent.click(screen.getByTestId("conversation-send"));
 }
 
 describe("chat composer attachments", () => {
@@ -116,6 +116,12 @@ describe("chat composer attachments", () => {
     await addFileWithInput(markdownFile("notes.md"));
 
     expect(await screen.findByText("notes.md")).toBeInTheDocument();
+  });
+
+  it("exposes the attachment picker button with the required accessible name", async () => {
+    render(<ChatLayout />);
+
+    expect(await screen.findByRole("button", { name: "添加附件" })).toBeInTheDocument();
   });
 
   it("uploads ready draft attachments before submit and includes pending attachments in the payload", async () => {
@@ -195,5 +201,74 @@ describe("chat composer attachments", () => {
     fireEvent(textarea, pasteEvent);
 
     expect(await screen.findByText("pasted.md")).toBeInTheDocument();
+  });
+
+  it("reuses an uploaded ready attachment record when submit fails and the user retries", async () => {
+    submitMock.mockRejectedValueOnce(new Error("submit failed")).mockResolvedValueOnce(undefined);
+    render(<ChatLayout />);
+
+    await addFileWithInput(markdownFile("notes.md"));
+    fireEvent.change(screen.getByTestId("conversation-input"), {
+      target: { value: "阅读附件" },
+    });
+    await waitForComposerReady();
+    submitComposer();
+
+    await waitFor(() => expect(submitMock).toHaveBeenCalledTimes(1));
+    expect(MockXMLHttpRequest.instances).toHaveLength(1);
+    expect(await screen.findByText("notes.md")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByTestId("conversation-input"), {
+      target: { value: "阅读附件" },
+    });
+    submitComposer();
+
+    await waitFor(() => expect(submitMock).toHaveBeenCalledTimes(2));
+    expect(MockXMLHttpRequest.instances).toHaveLength(1);
+    expect(submitMock.mock.calls[1][0]).toEqual(
+      expect.objectContaining({
+        pending_attachments: [
+          expect.objectContaining({
+            attachment_id: "att_1",
+            display_name: "notes.md",
+            status: "ready",
+          }),
+        ],
+      }),
+    );
+  });
+
+  it("creates a thread before uploading attachments when the stream has no thread id yet", async () => {
+    streamMocks.stream.threadId = null as never;
+    streamMocks.threadsCreate.mockResolvedValueOnce({ thread_id: "thread-created" });
+    MockXMLHttpRequest.response = {
+      ...readyAttachment("att_1", "notes.md"),
+      thread_id: "thread-created",
+    };
+    render(<ChatLayout />);
+
+    await addFileWithInput(markdownFile("notes.md"));
+    fireEvent.change(screen.getByTestId("conversation-input"), {
+      target: { value: "阅读附件" },
+    });
+    await waitForComposerReady();
+    submitComposer();
+
+    await waitFor(() => expect(streamMocks.threadsCreate).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(submitMock).toHaveBeenCalledTimes(1));
+    expect(MockXMLHttpRequest.instances[0].url).toBe(
+      "http://127.0.0.1:2024/api/threads/thread-created/attachments",
+    );
+    expect(submitMock.mock.calls[0][0]).toEqual(
+      expect.objectContaining({
+        messages: [{ type: "human", content: "阅读附件" }],
+        pending_attachments: [
+          expect.objectContaining({
+            attachment_id: "att_1",
+            thread_id: "thread-created",
+          }),
+        ],
+      }),
+    );
   });
 });

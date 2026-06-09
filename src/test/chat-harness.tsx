@@ -67,6 +67,7 @@ function defaultStreamValues(): MockStreamValues {
 
 const streamMocks = vi.hoisted(() => {
   const threadsSearch = vi.fn().mockResolvedValue([]);
+  const threadsCreate = vi.fn().mockResolvedValue({ thread_id: "thread-a" });
   const threadsDelete = vi.fn().mockResolvedValue(undefined);
   const cancel = vi.fn();
   const respond = vi.fn();
@@ -76,6 +77,7 @@ const streamMocks = vi.hoisted(() => {
     respond,
     submit,
     threadsSearch,
+    threadsCreate,
     threadsDelete,
     cancel,
     stop,
@@ -89,7 +91,7 @@ const streamMocks = vi.hoisted(() => {
       error: null,
       threadId: "thread-a",
       client: {
-        threads: { search: threadsSearch, delete: threadsDelete },
+        threads: { search: threadsSearch, create: threadsCreate, delete: threadsDelete },
         runs: { cancel },
       },
       respond,
@@ -121,6 +123,8 @@ afterEach(() => {
   respondMock.mockClear();
   streamMocks.threadsSearch.mockClear();
   streamMocks.threadsSearch.mockResolvedValue([]);
+  streamMocks.threadsCreate.mockClear();
+  streamMocks.threadsCreate.mockResolvedValue({ thread_id: "thread-a" });
   streamMocks.threadsDelete.mockClear();
   streamMocks.threadsDelete.mockResolvedValue(undefined);
   streamMocks.cancel.mockClear();
@@ -234,24 +238,24 @@ function mockAdminFetch(
       return jsonResponse(modelCatalog);
     }
 
-    if (url.endsWith("/api/threads/thread-a/capabilities") && method === "GET") {
+    if (/\/api\/threads\/[^/]+\/capabilities$/.test(url) && method === "GET") {
       return jsonResponse({
-        thread_id: "thread-a",
+        thread_id: decodeURIComponent(url.match(/\/api\/threads\/([^/]+)\/capabilities$/)?.[1] ?? "thread-a"),
         ...threadCapabilities,
       });
     }
 
-    if (url.endsWith("/api/threads/thread-a/capabilities") && method === "PUT") {
+    if (/\/api\/threads\/[^/]+\/capabilities$/.test(url) && method === "PUT") {
       return jsonResponse({
-        thread_id: "thread-a",
+        thread_id: decodeURIComponent(url.match(/\/api\/threads\/([^/]+)\/capabilities$/)?.[1] ?? "thread-a"),
         web_search_enabled: false,
         dlubal_knowledge_enabled: true,
       });
     }
 
-    if (url.endsWith("/api/threads/thread-a/model-selection") && method === "POST") {
+    if (/\/api\/threads\/[^/]+\/model-selection$/.test(url) && method === "POST") {
       return jsonResponse({
-        thread_id: "thread-a",
+        thread_id: decodeURIComponent(url.match(/\/api\/threads\/([^/]+)\/model-selection$/)?.[1] ?? "thread-a"),
         model_selection: JSON.parse(String(init?.body ?? '{"mode":"auto"}')),
       });
     }

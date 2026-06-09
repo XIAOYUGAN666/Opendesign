@@ -86,14 +86,21 @@ export function useAttachmentDrafts(capability: AttachmentModelCapability) {
 
   const uploadReadyDrafts = useCallback(
     async (apiUrl: string, threadId: string): Promise<AttachmentRecord[]> => {
-      const uploadable = drafts.filter((draft) => draft.status === "pending");
       const blockingDraft = drafts.find((draft) => draft.status === "rejected" || draft.status === "error");
       if (blockingDraft) {
         throw new Error(blockingDraft.error || "附件不可用");
       }
 
       const records: AttachmentRecord[] = [];
-      for (const draft of uploadable) {
+      for (const draft of drafts) {
+        if (draft.status === "ready" && draft.record) {
+          records.push(draft.record);
+          continue;
+        }
+        if (draft.status !== "pending") {
+          continue;
+        }
+
         setDrafts((current) =>
           current.map((item) =>
             item.id === draft.id

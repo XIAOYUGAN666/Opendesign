@@ -169,7 +169,7 @@ export function Composer({
           <button
             type="button"
             className="assistant-plus-button"
-            aria-label="打开附件选择器"
+            aria-label="添加附件"
             title="添加附件"
             onClick={() => fileInputRef.current?.click()}
           >
