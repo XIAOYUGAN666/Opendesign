@@ -43,6 +43,7 @@ from app.agent.tools.policy import PermissionPolicy
 from app.agent.tools.registry import ToolRegistry, build_runtime_tool_registry
 from app.agent.tools.tasks import TaskExecutor, configure_task_tool_hooks
 from app.knowledge.store import KnowledgeAdminStore
+from app.mcp_extensions.audit import McpAuditStore
 from app.runtime.config import SETTINGS, AppSettings
 
 
@@ -54,6 +55,9 @@ def build_runtime_tool_hook_registry(
     hooks = ToolHookRegistry(
         tool_registry.descriptors_by_name(),
         background_task_manager=background_task_manager,
+        mcp_audit_store=McpAuditStore(
+            settings.admin_db_path.with_name("opendesign-mcp-audit.sqlite")
+        ),
     )
     hooks.register_pre_tool_use(
         PermissionPolicy(

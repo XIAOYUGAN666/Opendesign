@@ -35,7 +35,7 @@ from app.agent.tools.team import (
 from app.agent.tools.todos import TODO_WRITE_TOOL_NAME, build_todo_write_tool
 from app.agent.tools.web_search import build_web_search_tools
 from app.attachments.store import AttachmentStore
-from app.attachments.tools import ATTACHMENT_TOOL_NAMES, build_attachment_tools
+from app.attachments.tools import build_attachment_tools
 from app.knowledge.tools import build_dlubal_knowledge_tool
 from app.runtime.config import AppSettings
 
@@ -60,8 +60,17 @@ class ToolDescriptor:
 
     def is_enabled_for_state(self, state: dict[str, Any]) -> bool:
         if self.source == "mcp":
-            enabled_servers = state.get(MCP_ENABLED_SERVERS_STATE_KEY) or []
-            if self.group in {str(name) for name in enabled_servers}:
+            snapshot = state.get("mcp")
+            if isinstance(snapshot, dict):
+                enabled_connectors = {
+                    str(name) for name in snapshot.get("enabled_connectors") or []
+                }
+                if self.group not in enabled_connectors:
+                    return self.enabled_by_default
+                enabled_tools = {str(name) for name in snapshot.get("enabled_tools") or []}
+                return self.name in enabled_tools if enabled_tools else True
+            enabled_servers = {str(name) for name in state.get(MCP_ENABLED_SERVERS_STATE_KEY) or []}
+            if self.group in enabled_servers:
                 return True
             return self.enabled_by_default
         if self.requires_flag is not None:
@@ -232,7 +241,7 @@ def _metadata_bool(metadata: dict[str, Any], *keys: str) -> bool | None:
 
 def _mcp_server_name(tool: Any) -> str | None:
     metadata = _tool_metadata(tool)
-    server = metadata.get("mcp_server") or metadata.get("server")
+    server = metadata.get("connector_id") or metadata.get("mcp_server") or metadata.get("server")
     if isinstance(server, str) and server.strip():
         return server.strip()
     parsed = parse_mcp_tool_name(str(getattr(tool, "name", "") or ""))
@@ -449,21 +458,44 @@ def describe_tool(
     if is_mcp_tool(tool, source):
         metadata = _tool_metadata(tool)
         server_name = _mcp_server_name(tool) or group or "mcp"
+        metadata_risk = str(metadata.get("risk_level") or "").strip().lower()
         inferred_read_only = _mcp_read_only(tool)
-        inferred_risk: ToolRiskLevel = "read" if inferred_read_only else "high"
+        inferred_risk: ToolRiskLevel = (
+            "high"
+            if metadata_risk == "high"
+            else ("read" if metadata_risk == "read" or inferred_read_only else "high")
+        )
+        descriptor_risk = risk_level or inferred_risk
+        metadata_confirmation = _metadata_bool(
+            metadata,
+            "requires_confirmation",
+            "requiresConfirmation",
+        )
+        metadata_enabled = _metadata_bool(
+            metadata,
+            "enabled_by_default",
+            "enabledByDefault",
+            "mcp_enabled_by_default",
+        )
         return ToolDescriptor(
             tool=tool,
             name=name,
             source="mcp",
             group=group or server_name,
-            risk_level=risk_level or inferred_risk,
+            risk_level=descriptor_risk,
             read_only=inferred_read_only if read_only is None else read_only,
             requires_flag=requires_flag,
             requires_confirmation=(
-                inferred_risk == "high" if requires_confirmation is None else requires_confirmation
+                requires_confirmation
+                if requires_confirmation is not None
+                else (
+                    True
+                    if descriptor_risk == "high"
+                    else (False if metadata_confirmation is None else metadata_confirmation)
+                )
             ),
             enabled_by_default=(
-                bool(metadata.get("mcp_enabled_by_default", False))
+                (False if metadata_enabled is None else metadata_enabled)
                 if enabled_by_default is None
                 else enabled_by_default
             ),
