@@ -64,6 +64,10 @@ class MockXMLHttpRequest {
     this.responseText = JSON.stringify(response);
     this.onload?.();
   }
+
+  fail() {
+    this.onerror?.();
+  }
 }
 
 function readyAttachment(attachmentId: string, displayName: string): MockUploadResponse {
@@ -270,5 +274,109 @@ describe("chat composer attachments", () => {
         ],
       }),
     );
+  });
+
+  it("ignores a double submit while attachment upload is in flight", async () => {
+    streamMocks.stream.threadId = null as never;
+    streamMocks.threadsCreate.mockResolvedValueOnce({ thread_id: "thread-created" });
+    MockXMLHttpRequest.autoRespond = false;
+    MockXMLHttpRequest.response = {
+      ...readyAttachment("att_1", "notes.md"),
+      thread_id: "thread-created",
+    };
+    render(<ChatLayout />);
+
+    await addFileWithInput(markdownFile("notes.md"));
+    fireEvent.change(screen.getByTestId("conversation-input"), {
+      target: { value: "阅读附件" },
+    });
+    await waitForComposerReady();
+    submitComposer();
+    submitComposer();
+
+    await waitFor(() => expect(MockXMLHttpRequest.instances).toHaveLength(1));
+    expect(streamMocks.threadsCreate).toHaveBeenCalledTimes(1);
+    MockXMLHttpRequest.instances[0].respond(MockXMLHttpRequest.response);
+    await waitFor(() => expect(submitMock).toHaveBeenCalledTimes(1));
+  });
+
+  it("retries upload after an XHR network error and then submits", async () => {
+    MockXMLHttpRequest.autoRespond = false;
+    render(<ChatLayout />);
+
+    await addFileWithInput(markdownFile("notes.md"));
+    fireEvent.change(screen.getByTestId("conversation-input"), {
+      target: { value: "阅读附件" },
+    });
+    await waitForComposerReady();
+    submitComposer();
+
+    await waitFor(() => expect(MockXMLHttpRequest.instances).toHaveLength(1));
+    MockXMLHttpRequest.instances[0].fail();
+    expect(await screen.findByText(/上传失败|Network error/i)).toBeInTheDocument();
+
+    submitComposer();
+    await waitFor(() => expect(MockXMLHttpRequest.instances).toHaveLength(2));
+    MockXMLHttpRequest.instances[1].respond(readyAttachment("att_1", "notes.md"));
+    await waitFor(() => expect(submitMock).toHaveBeenCalledTimes(1));
+    expect(submitMock.mock.calls[0][0]).toEqual(
+      expect.objectContaining({
+        pending_attachments: [
+          expect.objectContaining({
+            attachment_id: "att_1",
+          }),
+        ],
+      }),
+    );
+  });
+
+  it("keeps a rejected draft blocking later submits until removed", async () => {
+    MockXMLHttpRequest.response = {
+      ...readyAttachment("att_1", "notes.md"),
+      status: "rejected",
+      error_message: "附件不可用",
+    };
+    render(<ChatLayout />);
+
+    await addFileWithInput(markdownFile("notes.md"));
+    fireEvent.change(screen.getByTestId("conversation-input"), {
+      target: { value: "阅读附件" },
+    });
+    await waitForComposerReady();
+    submitComposer();
+    await screen.findByText(/rejected/);
+    submitComposer();
+
+    expect(submitMock).not.toHaveBeenCalled();
+    expect(MockXMLHttpRequest.instances).toHaveLength(1);
+    expect(screen.getAllByText("附件不可用").length).toBeGreaterThan(0);
+  });
+
+  it("shows unsupported file validation errors as an alert", async () => {
+    render(<ChatLayout />);
+
+    const input = await screen.findByLabelText("添加附件", { selector: "input" });
+    fireEvent.change(input, {
+      target: { files: [new File(["binary"], "tool.exe", { type: "application/octet-stream" })] },
+    });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "tool.exe: Unsupported attachment type.",
+    );
+  });
+
+  it("does not prevent default or add attachments for plain text paste", async () => {
+    render(<ChatLayout />);
+
+    const textarea = await screen.findByTestId("conversation-input");
+    const pasteEvent = new Event("paste", { bubbles: true, cancelable: true }) as ClipboardEvent;
+    const preventDefault = vi.spyOn(pasteEvent, "preventDefault");
+    Object.defineProperty(pasteEvent, "clipboardData", {
+      value: { files: [] },
+    });
+    fireEvent(textarea, pasteEvent);
+
+    expect(preventDefault).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText("待发送附件")).not.toBeInTheDocument();
   });
 });

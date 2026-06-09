@@ -23,11 +23,13 @@ const ATTACHMENT_ACCEPT =
 
 export type ComposerProps = {
   attachmentDrafts?: DraftAttachment[];
+  attachmentError?: string;
   capabilities: ThreadCapabilities;
   dlubalStatus: string;
   draft: string;
   isLoading: boolean;
   isSendDisabled?: boolean;
+  isSubmitting?: boolean;
   isStopping: boolean;
   knowledgeStatusMessage: string;
   onAddAttachmentFiles?: (files: FileList | File[]) => void;
@@ -41,11 +43,13 @@ export type ComposerProps = {
 
 export function Composer({
   attachmentDrafts = [],
+  attachmentError = "",
   capabilities,
   dlubalStatus,
   draft,
   isLoading,
   isSendDisabled,
+  isSubmitting = false,
   isStopping,
   knowledgeStatusMessage,
   onAddAttachmentFiles,
@@ -66,7 +70,7 @@ export function Composer({
   const hasDraft = draft.trim().length > 0;
   const isStopAction = isLoading && !hasDraft;
   const submitLabel = isStopping ? "正在停止" : isStopAction ? "停止生成" : "发送";
-  const isExternallyDisabled = Boolean(isSendDisabled && !isStopAction);
+  const isExternallyDisabled = Boolean((isSendDisabled || isSubmitting) && !isStopAction);
   const finalSubmitLabel = isExternallyDisabled ? sendDisabledReason || "无法发送" : submitLabel;
 
   function addFiles(files: FileList | File[]): void {
@@ -89,6 +93,12 @@ export function Composer({
     }
     event.preventDefault();
     addFiles(files);
+  }
+
+  function onDragOver(event: DragEvent<HTMLFormElement>): void {
+    if (Array.from(event.dataTransfer.types).includes("Files")) {
+      event.preventDefault();
+    }
   }
 
   useLayoutEffect(() => {
@@ -132,7 +142,7 @@ export function Composer({
     <form
       className="assistant-composer"
       data-testid="composer-shell"
-      onDragOver={(event) => event.preventDefault()}
+      onDragOver={onDragOver}
       onDrop={onDrop}
       onPaste={onPaste}
       onSubmit={onSubmit}
@@ -261,6 +271,11 @@ export function Composer({
       {knowledgeStatusMessage ? (
         <div className="composer-tool-warning" role="alert">
           {knowledgeStatusMessage}
+        </div>
+      ) : null}
+      {attachmentError ? (
+        <div className="composer-tool-warning" role="alert">
+          {attachmentError}
         </div>
       ) : null}
     </form>

@@ -86,7 +86,12 @@ export function useAttachmentDrafts(capability: AttachmentModelCapability) {
 
   const uploadReadyDrafts = useCallback(
     async (apiUrl: string, threadId: string): Promise<AttachmentRecord[]> => {
-      const blockingDraft = drafts.find((draft) => draft.status === "rejected" || draft.status === "error");
+      const uploadingDraft = drafts.find((draft) => draft.status === "uploading");
+      if (uploadingDraft) {
+        throw new Error("附件正在上传");
+      }
+
+      const blockingDraft = drafts.find((draft) => draft.status === "rejected");
       if (blockingDraft) {
         throw new Error(blockingDraft.error || "附件不可用");
       }
@@ -97,7 +102,7 @@ export function useAttachmentDrafts(capability: AttachmentModelCapability) {
           records.push(draft.record);
           continue;
         }
-        if (draft.status !== "pending") {
+        if (draft.status !== "pending" && draft.status !== "error") {
           continue;
         }
 

@@ -247,6 +247,7 @@ export function ChatLayout() {
   const [consumedApprovalKeys, setConsumedApprovalKeys] = useState<Set<string>>(() => new Set());
   const [isAtThreadBottom, setIsAtThreadBottom] = useState(true);
   const [copyStatusMessage, setCopyStatusMessage] = useState("");
+  const [isAttachmentSubmitting, setIsAttachmentSubmitting] = useState(false);
   const attachmentDrafts = useAttachmentDrafts(DEFAULT_ATTACHMENT_CAPABILITY);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const capabilitiesRef = useRef(capabilities);
@@ -255,6 +256,7 @@ export function ChatLayout() {
   const capabilityRevisionRef = useRef(0);
   const knowledgeStatusRef = useRef<KnowledgeStatus | null>(knowledgeStatus);
   const approvalSubmittingKeyRef = useRef<string | null>(null);
+  const isSubmittingRef = useRef(false);
   const consumedApprovalKeysRef = useRef<Set<string>>(new Set());
 
   const stream = useStream<AgentState>({
@@ -366,6 +368,7 @@ export function ChatLayout() {
 
   const hasRunActivity =
     stream.isLoading ||
+    isAttachmentSubmitting ||
     isRunCancelling ||
     Boolean(activeRunId) ||
     Boolean(stream.error) ||
@@ -689,6 +692,10 @@ export function ChatLayout() {
   }
 
   async function submitMessage(): Promise<void> {
+    if (isSubmittingRef.current) {
+      return;
+    }
+
     const content = draft.trim();
     if (!content) {
       if (stream.isLoading) {
@@ -704,28 +711,24 @@ export function ChatLayout() {
       return;
     }
 
-    let pendingAttachments: unknown[] = [];
-    if (attachmentDrafts.drafts.length > 0) {
-      try {
+    isSubmittingRef.current = true;
+    setIsAttachmentSubmitting(true);
+    try {
+      let pendingAttachments: unknown[] = [];
+      if (attachmentDrafts.drafts.length > 0) {
         const currentThreadId = await ensureThreadForSubmit();
         pendingAttachments = await attachmentDrafts.uploadReadyDrafts(
           AGENT_SERVER_URL,
           currentThreadId,
         );
-      } catch (error) {
-        const message = error instanceof Error ? error.message : "附件上传失败";
-        setSubmitError(message || "附件上传失败");
-        return;
       }
-    }
 
-    setDraft("");
-    setOptimisticUserMessage(content);
-    setSubmitError("");
-    if (!stream.isLoading) {
-      setActiveRunId(null);
-    }
-    try {
+      setDraft("");
+      setOptimisticUserMessage(content);
+      setSubmitError("");
+      if (!stream.isLoading) {
+        setActiveRunId(null);
+      }
       await (stream.submit as (values: unknown, options?: unknown) => Promise<void>)(
         {
           messages: [{ type: "human", content }],
@@ -738,13 +741,15 @@ export function ChatLayout() {
           context: { user_id: LANGGRAPH_USER_ID },
         },
       );
+      attachmentDrafts.clearDrafts();
     } catch (error) {
       setOptimisticUserMessage("");
-      const message = error instanceof Error ? error.message : "提交失败";
-      setSubmitError(message);
-      return;
+      const message = error instanceof Error ? error.message : "附件上传失败";
+      setSubmitError(message || "附件上传失败");
+    } finally {
+      isSubmittingRef.current = false;
+      setIsAttachmentSubmitting(false);
     }
-    attachmentDrafts.clearDrafts();
   }
 
   function onSubmit(event: FormEvent<HTMLFormElement>): void {
@@ -1029,17 +1034,19 @@ export function ChatLayout() {
           )}
           draft={draft}
           isLoading={stream.isLoading}
-          isSendDisabled={!canSendModelRequest}
+          isSendDisabled={!canSendModelRequest || isAttachmentSubmitting}
+          isSubmitting={isAttachmentSubmitting}
           isStopping={isRunCancelling}
           knowledgeStatusMessage={knowledgeStatusMessage}
           attachmentDrafts={attachmentDrafts.drafts}
+          attachmentError={attachmentDrafts.validationError}
           onAddAttachmentFiles={attachmentDrafts.addFiles}
           onDraftChange={setDraft}
           onKeyDown={onKeyDown}
           onRemoveAttachment={attachmentDrafts.removeDraft}
           onSubmit={onSubmit}
           onToggleCapability={updateCapability}
-          sendDisabledReason={modelDisabledReason}
+          sendDisabledReason={isAttachmentSubmitting ? "正在上传附件" : modelDisabledReason}
         />
       }
       taskBoard={<TaskBoard tasks={agentTasks} />}
