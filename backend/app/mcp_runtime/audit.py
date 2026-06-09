@@ -61,8 +61,8 @@ def _is_secret_key(key: object) -> bool:
 
 
 def _redact_string(value: str) -> str:
-    redacted = _SECRET_ASSIGNMENT_RE.sub(r"\1\2***", value)
-    return _BEARER_RE.sub("Bearer ***", redacted)
+    redacted = _BEARER_RE.sub("Bearer ***", value)
+    return _SECRET_ASSIGNMENT_RE.sub(r"\1\2***", redacted)
 
 
 def _redact(value: Any) -> Any:

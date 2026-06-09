@@ -144,6 +144,7 @@ def test_audit_store_redacts_secrets_and_limits_summaries(tmp_path):
         "ok": True,
         "nested": {
             "client_secret": "client-secret-value",
+            "auth_text": "Authorization: Bearer REAL-SECRET",
             "text": "Bearer output-bearer-secret",
         },
         "payload": "x" * 5000,
@@ -165,7 +166,11 @@ def test_audit_store_redacts_secrets_and_limits_summaries(tmp_path):
                 "Authorization": "case-secret",
                 "safe": "visible",
             },
-            "message": "authorization: inline-secret Bearer bearer-secret token=token-secret",
+            "message": (
+                "Authorization: Bearer REAL-SECRET "
+                "authorization=Bearer EQUALS-SECRET "
+                "Bearer bearer-secret token=token-secret"
+            ),
         },
         approval_status="not_required",
     )
@@ -185,7 +190,8 @@ def test_audit_store_redacts_secrets_and_limits_summaries(tmp_path):
     store.record_error(
         "call-error",
         error=(
-            "RFEM failed authorization: error-secret "
+            "RFEM failed Authorization: Bearer REAL-SECRET "
+            "authorization: error-secret "
             "Bearer error-bearer-secret api_key=error-api-secret "
             + ("z" * 5000)
         ),
@@ -208,7 +214,8 @@ def test_audit_store_redacts_secrets_and_limits_summaries(tmp_path):
         "plain-api-secret",
         "nested-token-secret",
         "case-secret",
-        "inline-secret",
+        "REAL-SECRET",
+        "EQUALS-SECRET",
         "bearer-secret",
         "token-secret",
         "client-secret-value",
