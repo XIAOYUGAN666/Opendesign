@@ -81,7 +81,7 @@ class ThreadMcpSettingsStore:
                 (thread_id,),
             ).fetchone()
         if row is None:
-            return ThreadMcpSettings(thread_id=thread_id, updated_at=_utc_now())
+            return ThreadMcpSettings(thread_id=thread_id)
 
         raw_connectors = json.loads(row["connectors_json"])
         if not isinstance(raw_connectors, dict):

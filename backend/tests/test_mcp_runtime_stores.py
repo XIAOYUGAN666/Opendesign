@@ -37,7 +37,7 @@ def test_thread_settings_round_trip_new_shape(tmp_path):
     assert missing.thread_id == "missing-thread"
     assert missing.catalog_revision == ""
     assert missing.connectors == {}
-    assert missing.updated_at
+    assert missing.updated_at == ""
 
 
 def test_file_secret_store_masks_and_reads_values(tmp_path):
