@@ -19,7 +19,11 @@ describe("Run events panel", () => {
     expect(screen.getByLabelText("Conversation workspace")).toBeInTheDocument();
     expect(screen.queryByLabelText("Run inspector")).not.toBeInTheDocument();
     expect(screen.queryByText("Tool Timeline")).not.toBeInTheDocument();
-    expect(screen.getByTestId("assistant-selector-pill")).toHaveTextContent("OpenDesign Agent");
+    const modelSelector = screen.getByTestId("assistant-selector-pill");
+    expect(modelSelector).toHaveAccessibleName(/模型选择/);
+    expect(modelSelector).toHaveTextContent("自动路由");
+    expect(modelSelector).not.toHaveTextContent("OpenDesign Agent");
+    expect(modelSelector).toBeDisabled();
 
     const conversation = screen.getByTestId("conversation-message-list");
     expect(screen.getByTestId("conversation-canvas")).toBeInTheDocument();
