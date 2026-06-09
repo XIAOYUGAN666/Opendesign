@@ -1,0 +1,69 @@
+<h2>Pick the composer and tools behavior</h2>
+<p class="subtitle">No voice button in any option. The send/stop button stays as a round icon on the right.</p>
+
+<div class="cards">
+  <div class="card" data-choice="a" onclick="toggleSelect(this)">
+    <div class="card-image" style="height:220px;background:#fafafa;padding:28px 22px;display:flex;align-items:center">
+      <div style="width:100%;border:1px solid #d4d4d8;border-radius:26px;background:white;box-shadow:0 10px 26px rgba(0,0,0,.07);padding:14px 16px">
+        <div style="height:22px;color:#8a8a92;font-size:15px;margin-bottom:18px">发送消息...（@ 以提及，/ 用于命令）</div>
+        <div style="display:flex;align-items:center;justify-content:space-between">
+          <div style="width:28px;height:28px;border-radius:8px;border:1px solid #e5e7eb;display:flex;align-items:center;justify-content:center;color:#52525b">+</div>
+          <div style="display:flex;align-items:center;gap:12px">
+            <div style="height:30px;display:flex;align-items:center;gap:7px;color:#27272a;font-size:13px">
+              <span style="font-size:16px">☷</span><span>Tools</span><span style="font-size:12px">⌄</span>
+            </div>
+            <div style="width:32px;height:32px;border-radius:50%;background:#18181b"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>A. ChatGPT Compact</h3>
+      <p>Default view is clean. Tools open in a dropdown with checkmarks for enabled capabilities. Recommended.</p>
+    </div>
+  </div>
+
+  <div class="card" data-choice="b" onclick="toggleSelect(this)">
+    <div class="card-image" style="height:220px;background:#fafafa;padding:28px 22px;display:flex;align-items:center">
+      <div style="width:100%;border:1px solid #d4d4d8;border-radius:22px;background:white;box-shadow:0 10px 26px rgba(0,0,0,.06);padding:13px 14px">
+        <div style="height:22px;color:#8a8a92;font-size:15px;margin-bottom:16px">发送消息...</div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+          <div style="display:flex;align-items:center;gap:7px">
+            <div style="width:28px;height:28px;border-radius:8px;border:1px solid #e5e7eb"></div>
+            <div style="height:28px;border:1px solid #d4d4d8;border-radius:999px;padding:0 10px;display:flex;align-items:center;font-size:12px;color:#27272a">联网搜索</div>
+            <div style="height:28px;border:1px solid #d4d4d8;border-radius:999px;padding:0 10px;display:flex;align-items:center;font-size:12px;color:#27272a">Dlubal</div>
+          </div>
+          <div style="width:32px;height:32px;border-radius:50%;background:#18181b"></div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>B. Visible Capability Chips</h3>
+      <p>Enabled/available tools are always visible. Faster to inspect, but noisier and less like ChatGPT.</p>
+    </div>
+  </div>
+
+  <div class="card" data-choice="c" onclick="toggleSelect(this)">
+    <div class="card-image" style="height:220px;background:#fafafa;padding:28px 22px;display:flex;align-items:center">
+      <div style="width:100%;border:1px solid #d4d4d8;border-radius:22px;background:white;box-shadow:0 10px 26px rgba(0,0,0,.06);padding:13px 14px;position:relative">
+        <div style="position:absolute;right:54px;bottom:48px;width:180px;border:1px solid #e5e7eb;border-radius:12px;background:white;box-shadow:0 16px 30px rgba(0,0,0,.12);padding:7px">
+          <div style="height:30px;border-radius:8px;background:#f4f4f5;margin-bottom:4px"></div>
+          <div style="height:30px;border-radius:8px;background:white;margin-bottom:4px"></div>
+          <div style="height:30px;border-radius:8px;background:white"></div>
+        </div>
+        <div style="height:22px;color:#8a8a92;font-size:15px;margin-bottom:16px">发送消息...</div>
+        <div style="display:flex;align-items:center;justify-content:space-between">
+          <div style="width:28px;height:28px;border-radius:8px;border:1px solid #e5e7eb"></div>
+          <div style="display:flex;align-items:center;gap:9px">
+            <div style="height:30px;border:1px solid #d4d4d8;border-radius:8px;padding:0 10px;display:flex;align-items:center;font-size:12px;color:#27272a">工具</div>
+            <div style="width:32px;height:32px;border-radius:50%;background:#18181b"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>C. Command Menu Emphasis</h3>
+      <p>Tools dropdown is more prominent and menu-first. Good for many tools, but heavier for a simple chat surface.</p>
+    </div>
+  </div>
+</div>

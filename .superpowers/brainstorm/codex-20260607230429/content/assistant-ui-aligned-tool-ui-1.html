@@ -1,0 +1,305 @@
+<h2>按 assistant-ui 的推荐结构改良：ToolGroup + ToolRenderer + Fallback</h2>
+<p class="subtitle">不安装它的包，只学习它的信息架构：连续工具先分组，具体工具再分 custom UI 或 fallback，状态完整覆盖。</p>
+
+<style>
+  .aligned-wrap {
+    display: grid;
+    grid-template-columns: 1.15fr 0.85fr;
+    gap: 18px;
+    align-items: start;
+  }
+  .mock {
+    border: 1px solid #e4e4e7;
+    border-radius: 14px;
+    background: #fafafa;
+    overflow: hidden;
+  }
+  .chat {
+    padding: 20px;
+    display: grid;
+    gap: 14px;
+  }
+  .user {
+    justify-self: end;
+    max-width: 72%;
+    border-radius: 18px;
+    background: #f4f4f5;
+    padding: 10px 13px;
+    font-size: 12px;
+  }
+  .assistant-row {
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr);
+    gap: 12px;
+  }
+  .avatar {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: #18181b;
+    color: #fff;
+    display: grid;
+    place-items: center;
+    font: 700 10px ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .message strong {
+    display: block;
+    margin-bottom: 7px;
+    font-size: 13px;
+  }
+  .message p {
+    margin: 0;
+    color: #3f3f46;
+    font-size: 13px;
+    line-height: 1.65;
+  }
+  .tool-group {
+    margin-top: 12px;
+    border: 1px solid #e4e4e7;
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(24, 24, 27, 0.04);
+  }
+  .group-trigger {
+    min-height: 42px;
+    padding: 0 13px;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    color: #18181b;
+    font-size: 13px;
+    font-weight: 750;
+  }
+  .spinner {
+    width: 15px;
+    height: 15px;
+    border: 2px solid #a5f3fc;
+    border-top-color: #0891b2;
+    border-radius: 999px;
+  }
+  .chev {
+    margin-left: auto;
+    color: #71717a;
+  }
+  .group-content {
+    border-top: 1px solid #f1f1f3;
+    padding: 10px;
+    display: grid;
+    gap: 9px;
+  }
+  .tool-card {
+    border: 1px solid #e4e4e7;
+    border-radius: 10px;
+    background: #fff;
+    overflow: hidden;
+  }
+  .tool-head {
+    min-height: 38px;
+    padding: 8px 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 750;
+  }
+  .tool-head .spacer {
+    flex: 1;
+  }
+  .icon {
+    width: 20px;
+    height: 20px;
+    border-radius: 7px;
+    display: grid;
+    place-items: center;
+    border: 1px solid #d4d4d8;
+    background: #fafafa;
+    color: #71717a;
+    font-size: 10px;
+    font-weight: 900;
+  }
+  .icon.run {
+    border-color: #a5f3fc;
+    background: #ecfeff;
+    color: #0e7490;
+  }
+  .icon.ok {
+    border-color: #bbf7d0;
+    background: #f0fdf4;
+    color: #15803d;
+  }
+  .icon.err {
+    border-color: #fecaca;
+    background: #fef2f2;
+    color: #b91c1c;
+  }
+  .pill {
+    min-height: 22px;
+    border: 1px solid #d4d4d8;
+    border-radius: 999px;
+    padding: 0 8px;
+    display: inline-flex;
+    align-items: center;
+    color: #52525b;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .pill.run {
+    border-color: #a5f3fc;
+    background: #ecfeff;
+    color: #0e7490;
+  }
+  .pill.ok {
+    border-color: #bbf7d0;
+    background: #f0fdf4;
+    color: #15803d;
+  }
+  .pill.err {
+    border-color: #fecaca;
+    background: #fef2f2;
+    color: #b91c1c;
+  }
+  .tool-body {
+    border-top: 1px dashed #e4e4e7;
+    padding: 10px;
+    display: grid;
+    gap: 8px;
+  }
+  .kv {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr);
+    gap: 8px;
+    font-size: 11px;
+  }
+  .kv span {
+    color: #71717a;
+    font-weight: 750;
+  }
+  .kv strong {
+    margin: 0;
+    color: #18181b;
+    font-size: 11px;
+  }
+  .summary {
+    border-left: 2px solid #06b6d4;
+    padding-left: 9px;
+    color: #3f3f46;
+    font-size: 11px;
+    line-height: 1.55;
+  }
+  .fallback {
+    color: #52525b;
+    font-size: 11px;
+    line-height: 1.5;
+  }
+  .side {
+    display: grid;
+    gap: 12px;
+  }
+  .note {
+    border: 1px solid #e4e4e7;
+    border-radius: 12px;
+    background: #fff;
+    padding: 14px;
+  }
+  .note h3 {
+    margin: 0 0 8px;
+    font-size: 15px;
+  }
+  .note ul {
+    margin: 0;
+    padding-left: 18px;
+    color: #52525b;
+    font-size: 13px;
+    line-height: 1.6;
+  }
+  @media (max-width: 980px) {
+    .aligned-wrap {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+
+<div class="aligned-wrap">
+  <div class="mock">
+    <div class="chat">
+      <div class="user">帮我查 RFEM 6 荷载组合，并给出设计建议。</div>
+      <div class="assistant-row">
+        <div class="avatar">OD</div>
+        <div class="message">
+          <strong>OpenDesign</strong>
+          <p>我会先检索工程知识库，再用联网信息交叉验证，最后给出结构设计建议。</p>
+
+          <div class="tool-group">
+            <div class="group-trigger">
+              <span class="spinner"></span>
+              <span>3 个工具调用</span>
+              <span class="pill run">运行中自动展开</span>
+              <span class="chev">⌄</span>
+            </div>
+            <div class="group-content">
+              <div class="tool-card">
+                <div class="tool-head">
+                  <span class="icon ok">✓</span>
+                  <span>Dlubal 知识库</span>
+                  <span class="spacer"></span>
+                  <span class="pill ok">完成</span>
+                </div>
+                <div class="tool-body">
+                  <div class="kv"><span>查询</span><strong>RFEM 6 荷载组合</strong></div>
+                  <div class="summary">找到 4 条片段，最相关引用：RFEM6 用户手册 p.12。</div>
+                </div>
+              </div>
+
+              <div class="tool-card">
+                <div class="tool-head">
+                  <span class="icon run">◌</span>
+                  <span>联网搜索</span>
+                  <span class="spacer"></span>
+                  <span class="pill run">运行中</span>
+                </div>
+                <div class="tool-body">
+                  <div class="kv"><span>查询</span><strong>RFEM 6 load combinations</strong></div>
+                  <div class="summary">结果正在返回，先展示已完成字段，避免整块闪烁。</div>
+                </div>
+              </div>
+
+              <div class="tool-card">
+                <div class="tool-head">
+                  <span class="icon err">!</span>
+                  <span>custom_business_tool</span>
+                  <span class="spacer"></span>
+                  <span class="pill err">失败</span>
+                  <span class="chev">›</span>
+                </div>
+                <div class="tool-body">
+                  <div class="fallback">没有专属 renderer，走本地 fallback：折叠展示 args/result/error，错误态直接可见。</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="side">
+    <div class="note">
+      <h3>我们应该学习的结构</h3>
+      <ul>
+        <li>连续工具调用先聚合成一个 ToolGroup。</li>
+        <li>运行中的 group 自动展开，并在 header 显示 spinner/shimmer。</li>
+        <li>具体工具优先专属 UI，未知工具走统一 fallback。</li>
+        <li>每个工具必须覆盖 running、complete、error、requires-action/cancelled。</li>
+      </ul>
+    </div>
+    <div class="note">
+      <h3>落到你的项目</h3>
+      <ul>
+        <li>保留 `ToolTimeline` 的数据解析，重构成 `ToolGroup` + `ToolCallCard`。</li>
+        <li>Dlubal、联网搜索、MCP 有专属摘要 UI。</li>
+        <li>未知工具不再直接丢 JSON，而是折叠 fallback。</li>
+        <li>审批也当作一种 requires-action 工具卡，而不是孤立大面板。</li>
+      </ul>
+    </div>
+  </div>
+</div>

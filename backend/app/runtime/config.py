@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -17,18 +16,47 @@ _DEFAULT_MODEL_POLICY: dict[str, Any] = {
         "tool_calls_threshold": 2,
     },
 }
+_DEFAULT_CONTEXT_POLICY: dict[str, Any] = {
+    "max_messages": 50,
+    "keep_head_messages": 3,
+    "tool_result_budget_chars": 200_000,
+    "large_tool_result_threshold_chars": 30_000,
+    "persisted_preview_chars": 2_000,
+    "keep_recent_tool_results": 3,
+    "compact_tool_result_min_chars": 120,
+    "reactive_tail_messages": 5,
+    "max_reactive_compactions": 1,
+    "auto_compact_chars": 120_000,
+}
 
 _MCP_CONTROL_KEYS = {"enabled", "retries", "timeout_seconds", "backoff_seconds"}
-_ENV_PLACEHOLDER = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
+_BACKEND_DIR = Path(__file__).resolve().parents[2]
+_REPO_DIR = _BACKEND_DIR.parent
+_BACKEND_MCP_CONFIG_PATH = _BACKEND_DIR / "mcp.json"
+_BACKEND_SKILLS_DIR = _BACKEND_DIR / "skills"
 
 
 @dataclass(slots=True)
 class AppSettings:
     default_model: str
+    checkpoint_db_path: Path
+    memory_store_db_path: Path
+    admin_db_path: Path
+    task_system_db_path: Path
+    background_task_db_path: Path
+    team_db_path: Path
+    attachment_db_path: Path
+    attachment_storage_root: Path
+    dlubal_knowledge_root: Path
+    dlubal_vectorstore_path: Path
+    embedding_model: str
     mcp_servers: dict[str, dict[str, Any]]
+    mcp_config_path: Path
     model_policy: dict[str, Any]
     model_retry_policy: dict[str, Any]
     model_auto_fallback: bool
+    context_policy: dict[str, Any]
+    skills_dir: Path
 
 
 def _load_bool_env(var_name: str, default: bool) -> bool:
@@ -64,54 +92,52 @@ def _load_json_env(var_name: str) -> dict[str, Any]:
     return parsed
 
 
-def _expand_env_placeholders(value: Any) -> Any:
-    if isinstance(value, str):
-        return _ENV_PLACEHOLDER.sub(lambda match: os.getenv(match.group(1), ""), value)
-    if isinstance(value, list):
-        return [_expand_env_placeholders(item) for item in value]
-    if isinstance(value, dict):
-        return {key: _expand_env_placeholders(item) for key, item in value.items()}
-    return value
+def _load_backend_scoped_path(var_name: str, default: Path) -> Path:
+    raw = os.getenv(var_name, "").strip()
+    path = Path(raw) if raw else default
+    if not path.is_absolute():
+        if path.parts and path.parts[0].lower() == "backend":
+            path = _REPO_DIR / path
+        else:
+            path = _BACKEND_DIR / path
+    resolved = path.resolve()
+    backend_root = _BACKEND_DIR.resolve()
+    try:
+        resolved.relative_to(backend_root)
+    except ValueError as exc:
+        raise RuntimeError(f"{var_name} 必须位于 backend 目录内") from exc
+    return resolved
 
 
-def _candidate_mcp_config_paths() -> list[Path]:
-    paths: list[Path] = []
-    explicit_path = os.getenv("MCP_CONFIG_PATH", "").strip()
-    if explicit_path:
-        return [Path(explicit_path)]
-
-    backend_dir = Path(__file__).resolve().parents[2]
-    repo_dir = backend_dir.parent
-    paths.extend([backend_dir / "mcp.json", repo_dir / "mcp.json"])
-
-    deduped: list[Path] = []
-    seen: set[str] = set()
-    for path in paths:
-        resolved = str(path if path.is_absolute() else Path.cwd() / path)
-        if resolved in seen:
-            continue
-        seen.add(resolved)
-        deduped.append(Path(resolved))
-    return deduped
+def mcp_config_path() -> Path:
+    raw = os.getenv("OPENDESIGN_MCP_CONFIG_PATH", "").strip()
+    if not raw:
+        return _BACKEND_MCP_CONFIG_PATH
+    path = Path(raw)
+    if not path.is_absolute():
+        path = _REPO_DIR / path
+    return path.resolve()
 
 
-def _load_mcp_servers_from_file() -> dict[str, Any]:
-    for path in _candidate_mcp_config_paths():
-        if not path.exists():
-            continue
-        try:
-            parsed = json.loads(path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError as exc:
-            raise RuntimeError(f"{path} 不是合法 MCP JSON: {exc}") from exc
-        if not isinstance(parsed, dict):
-            raise RuntimeError(f"{path} 必须是 JSON 对象")
+def _load_mcp_servers_from_file(path: Path | None = None) -> dict[str, Any]:
+    path = path or mcp_config_path()
+    if not path.exists():
+        return {}
+    try:
+        parsed = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise RuntimeError(f"{path} 不是合法 MCP JSON: {exc}") from exc
+    if not isinstance(parsed, dict):
+        raise RuntimeError(f"{path} 必须是 JSON 对象")
 
-        raw_servers = parsed.get("mcpServers", parsed.get("servers", parsed))
-        if not isinstance(raw_servers, dict):
-            raise RuntimeError(f"{path} 的 mcpServers 必须是 JSON 对象")
-        return _expand_env_placeholders(raw_servers)
+    raw_servers = parsed.get("mcpServers", parsed.get("servers", parsed))
+    if not isinstance(raw_servers, dict):
+        raise RuntimeError(f"{path} 的 mcpServers 必须是 JSON 对象")
+    return raw_servers
 
-    return {}
+
+def load_mcp_servers_config(path: Path | None = None) -> dict[str, dict[str, Any]]:
+    return _normalize_mcp_servers(_load_mcp_servers_from_file(path))
 
 
 def _normalize_mcp_servers(raw_servers: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -120,7 +146,7 @@ def _normalize_mcp_servers(raw_servers: dict[str, Any]) -> dict[str, dict[str, A
     for server_name, raw_config in raw_servers.items():
         name = str(server_name).strip()
         if not name:
-            raise RuntimeError("MCP_SERVERS_JSON 包含空 server 名称")
+            raise RuntimeError("MCP 配置包含空 server 名称")
         if not isinstance(raw_config, dict):
             raise RuntimeError(f"MCP server={name} 配置必须是 JSON 对象")
 
@@ -213,6 +239,12 @@ def _normalize_model_policy(raw_policy: dict[str, Any], default_model: str) -> d
     if raw_model_params and not isinstance(raw_model_params, dict):
         raise RuntimeError("MODEL_POLICY_JSON.model_params 必须是 JSON 对象")
     policy["model_params"] = raw_model_params if isinstance(raw_model_params, dict) else {}
+    raw_attachment_capabilities = raw_policy.get("attachment_capabilities", {})
+    if raw_attachment_capabilities and not isinstance(raw_attachment_capabilities, dict):
+        raise RuntimeError("MODEL_POLICY_JSON.attachment_capabilities 必须是 JSON 对象")
+    policy["attachment_capabilities"] = (
+        raw_attachment_capabilities if isinstance(raw_attachment_capabilities, dict) else {}
+    )
     return policy
 
 
@@ -236,25 +268,146 @@ def _load_model_retry_policy() -> dict[str, Any]:
     }
 
 
+def _normalize_context_policy(raw_policy: dict[str, Any], repo_dir: Path) -> dict[str, Any]:
+    policy = dict(_DEFAULT_CONTEXT_POLICY)
+    policy.update(raw_policy)
+
+    min_values = {
+        "max_messages": 1,
+        "keep_head_messages": 0,
+        "tool_result_budget_chars": 1,
+        "large_tool_result_threshold_chars": 1,
+        "persisted_preview_chars": 0,
+        "keep_recent_tool_results": 0,
+        "compact_tool_result_min_chars": 0,
+        "reactive_tail_messages": 0,
+        "max_reactive_compactions": 0,
+        "auto_compact_chars": 1,
+    }
+    for key, min_value in min_values.items():
+        try:
+            value = int(policy[key])
+        except (TypeError, ValueError) as exc:
+            raise RuntimeError(f"CONTEXT_POLICY_JSON.{key} 必须是整数") from exc
+        if value < min_value:
+            raise RuntimeError(f"CONTEXT_POLICY_JSON.{key} 必须 >= {min_value}")
+        policy[key] = value
+
+    raw_tool_results_dir = str(policy.get("tool_results_dir") or "").strip()
+    if raw_tool_results_dir:
+        tool_results_dir = Path(raw_tool_results_dir)
+        if not tool_results_dir.is_absolute():
+            tool_results_dir = repo_dir / tool_results_dir
+    else:
+        tool_results_dir = repo_dir / ".langgraph_api" / "context" / "tool-results"
+    policy["tool_results_dir"] = str(tool_results_dir)
+
+    raw_transcript_dir = str(policy.get("transcript_dir") or "").strip()
+    if raw_transcript_dir:
+        transcript_dir = Path(raw_transcript_dir)
+        if not transcript_dir.is_absolute():
+            transcript_dir = repo_dir / transcript_dir
+    else:
+        transcript_dir = repo_dir / ".langgraph_api" / "context" / "transcripts"
+    policy["transcript_dir"] = str(transcript_dir)
+    return policy
+
+
 def load_settings() -> AppSettings:
     default_model = os.getenv("DEFAULT_MODEL", "mock:assistant").strip() or "mock:assistant"
+    repo_dir = Path(__file__).resolve().parents[3]
+    checkpoint_db_path = Path(
+        os.getenv(
+            "LANGGRAPH_CHECKPOINT_DB",
+            str(repo_dir / ".langgraph_api" / "opendesign-checkpoints.sqlite"),
+        )
+    )
+    memory_store_db_path = Path(
+        os.getenv(
+            "LANGGRAPH_MEMORY_STORE_DB",
+            str(repo_dir / ".langgraph_api" / "opendesign-memory.sqlite"),
+        )
+    )
+    admin_db_path = Path(
+        os.getenv(
+            "OPENDESIGN_ADMIN_DB",
+            str(repo_dir / ".langgraph_api" / "opendesign-admin.sqlite"),
+        )
+    )
+    task_system_db_path = Path(
+        os.getenv(
+            "OPENDESIGN_TASK_SYSTEM_DB",
+            str(repo_dir / ".langgraph_api" / "opendesign-tasks.sqlite"),
+        )
+    )
+    background_task_db_path = Path(
+        os.getenv(
+            "OPENDESIGN_BACKGROUND_TASK_DB",
+            str(repo_dir / ".langgraph_api" / "opendesign-background-tasks.sqlite"),
+        )
+    )
+    team_db_path = Path(
+        os.getenv(
+            "OPENDESIGN_TEAM_DB",
+            str(repo_dir / ".langgraph_api" / "opendesign-teams.sqlite"),
+        )
+    )
+    attachment_db_path = Path(
+        os.getenv(
+            "OPENDESIGN_ATTACHMENT_DB",
+            str(repo_dir / ".langgraph_api" / "opendesign-attachments.sqlite"),
+        )
+    )
+    attachment_storage_root = Path(
+        os.getenv(
+            "OPENDESIGN_ATTACHMENT_STORAGE_ROOT",
+            str(repo_dir / ".langgraph_api" / "attachments"),
+        )
+    )
+    dlubal_knowledge_root = Path(
+        os.getenv("DLUBAL_KNOWLEDGE_ROOT", r"D:\AI\Dlubal\知识库合集")
+    )
+    dlubal_vectorstore_path = Path(
+        os.getenv(
+            "DLUBAL_VECTORSTORE_PATH",
+            str(repo_dir / ".langgraph_api" / "knowledge" / "dlubal"),
+        )
+    )
+    embedding_model = os.getenv("DLUBAL_EMBEDDING_MODEL", "text-embedding-3-large").strip()
+    skills_dir = _load_backend_scoped_path("OPENDESIGN_SKILLS_DIR", _BACKEND_SKILLS_DIR)
 
     model_auto_fallback = _load_bool_env("MODEL_AUTO_FALLBACK", False)
 
-    raw_mcp_servers = _load_json_env("MCP_SERVERS_JSON")
-    if not raw_mcp_servers:
-        raw_mcp_servers = _load_mcp_servers_from_file()
-    mcp_servers = _normalize_mcp_servers(raw_mcp_servers)
+    loaded_mcp_config_path = mcp_config_path()
+    mcp_servers = load_mcp_servers_config(loaded_mcp_config_path)
     raw_model_policy = _load_json_env("MODEL_POLICY_JSON")
     model_policy = _normalize_model_policy(raw_model_policy, default_model)
     model_retry_policy = _load_model_retry_policy()
+    context_policy = _normalize_context_policy(
+        _load_json_env("CONTEXT_POLICY_JSON"),
+        repo_dir,
+    )
 
     return AppSettings(
         default_model=default_model,
+        checkpoint_db_path=checkpoint_db_path,
+        memory_store_db_path=memory_store_db_path,
+        admin_db_path=admin_db_path,
+        task_system_db_path=task_system_db_path,
+        background_task_db_path=background_task_db_path,
+        team_db_path=team_db_path,
+        attachment_db_path=attachment_db_path,
+        attachment_storage_root=attachment_storage_root,
+        dlubal_knowledge_root=dlubal_knowledge_root,
+        dlubal_vectorstore_path=dlubal_vectorstore_path,
+        embedding_model=embedding_model,
         mcp_servers=mcp_servers,
+        mcp_config_path=loaded_mcp_config_path,
         model_policy=model_policy,
         model_retry_policy=model_retry_policy,
         model_auto_fallback=model_auto_fallback,
+        context_policy=context_policy,
+        skills_dir=skills_dir,
     )
 
 

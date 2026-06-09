@@ -1,0 +1,285 @@
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Iterable
+from pathlib import Path
+from typing import Any
+
+from langchain_core.messages import ToolMessage
+from langchain_core.tools import BaseTool
+from langchain_mcp_adapters.client import MultiServerMCPClient
+from langgraph.prebuilt import InjectedState, ToolRuntime
+from langgraph.types import Command
+from typing_extensions import Annotated
+
+from app.runtime.config import AppSettings, load_mcp_servers_config
+
+MCP_CONNECT_TOOL_NAME = "mcp_connect"
+MCP_LIST_SERVERS_TOOL_NAME = "mcp_list_servers"
+MCP_TOOL_NAME_PREFIX = "mcp__"
+MCP_ENABLED_SERVERS_STATE_KEY = "mcp_enabled_servers"
+
+_MCP_CLIENT_CONTROL_KEYS = {
+    "enabled",
+    "retries",
+    "timeout_seconds",
+    "backoff_seconds",
+    "tool",
+    "tool_args",
+    "default_args",
+}
+
+_MCP_SAFE_NAME_RE = re.compile(r"[^a-zA-Z0-9_-]+")
+
+
+def normalize_mcp_name(name: str, *, fallback: str = "tool") -> str:
+    normalized = _MCP_SAFE_NAME_RE.sub("_", str(name or "").strip()).strip("_").lower()
+    return normalized or fallback
+
+
+def build_mcp_tool_name(server_name: str, tool_name: str) -> str:
+    return (
+        f"{MCP_TOOL_NAME_PREFIX}"
+        f"{normalize_mcp_name(server_name, fallback='server')}__"
+        f"{normalize_mcp_name(tool_name, fallback='tool')}"
+    )
+
+
+def parse_mcp_tool_name(name: str) -> tuple[str, str] | None:
+    text = str(name or "")
+    if not text.startswith(MCP_TOOL_NAME_PREFIX):
+        return None
+    parts = text.split("__", 2)
+    if len(parts) != 3 or not parts[1] or not parts[2]:
+        return None
+    return parts[1], parts[2]
+
+
+def is_mcp_tool_name(name: str) -> bool:
+    return parse_mcp_tool_name(name) is not None
+
+
+def canonicalize_mcp_tool(tool: BaseTool, server_name: str) -> BaseTool:
+    raw_tool_name = str(getattr(tool, "name", "") or "")
+    metadata = dict(getattr(tool, "metadata", None) or {})
+    metadata["mcp_server"] = server_name
+    metadata["mcp_tool_name"] = raw_tool_name
+    canonical_name = build_mcp_tool_name(server_name, raw_tool_name)
+
+    if hasattr(tool, "model_copy"):
+        copied = tool.model_copy(
+            update={
+                "name": canonical_name,
+                "metadata": metadata,
+            }
+        )
+        if isinstance(copied, BaseTool):
+            return copied
+
+    setattr(tool, "name", canonical_name)
+    setattr(tool, "metadata", metadata)
+    return tool
+
+
+def configured_mcp_server_names(settings: AppSettings) -> list[str]:
+    return [name for name in settings.mcp_servers if isinstance(name, str)]
+
+
+def default_enabled_mcp_server_names(settings: AppSettings) -> list[str]:
+    return [
+        name
+        for name, raw in settings.mcp_servers.items()
+        if isinstance(raw, dict) and bool(raw.get("enabled", True))
+    ]
+
+
+def resolve_mcp_server_name(settings: AppSettings, server_name: str) -> str | None:
+    requested = str(server_name or "").strip()
+    if not requested:
+        return None
+    if requested in settings.mcp_servers:
+        return requested
+    requested_lower = requested.lower()
+    for configured in settings.mcp_servers:
+        if configured.lower() == requested_lower:
+            return configured
+    return None
+
+
+def connected_mcp_server_names(
+    settings: AppSettings,
+    state: dict[str, Any] | None,
+) -> list[str]:
+    connected: list[str] = []
+    configured_enabled = set(default_enabled_mcp_server_names(settings))
+    configured_by_lower = {name.lower(): name for name in settings.mcp_servers}
+    for name in [*configured_enabled, *((state or {}).get(MCP_ENABLED_SERVERS_STATE_KEY) or [])]:
+        resolved = configured_by_lower.get(str(name).lower())
+        if resolved and resolved not in connected:
+            connected.append(resolved)
+    return connected
+
+
+def build_mcp_client_servers(
+    mcp_servers: dict[str, dict[str, Any]],
+    *,
+    force_enabled_names: Iterable[str] = (),
+) -> dict[str, dict[str, Any]]:
+    client_servers: dict[str, dict[str, Any]] = {}
+    forced = {name.lower() for name in force_enabled_names}
+    for name, raw in mcp_servers.items():
+        if not isinstance(raw, dict):
+            continue
+        if not bool(raw.get("enabled", True)) and name.lower() not in forced:
+            continue
+        client_servers[name] = {
+            key: value
+            for key, value in raw.items()
+            if key not in _MCP_CLIENT_CONTROL_KEYS and value is not None
+        }
+    return client_servers
+
+
+async def load_mcp_tools(
+    settings: AppSettings,
+    *,
+    force_enabled_names: Iterable[str] = (),
+) -> list[BaseTool]:
+    client_servers = build_mcp_client_servers(
+        settings.mcp_servers,
+        force_enabled_names=force_enabled_names,
+    )
+    if not client_servers:
+        return []
+    client = MultiServerMCPClient(client_servers)
+    tools: list[BaseTool] = []
+    for server_name in client_servers:
+        server_tools = await client.get_tools(server_name=server_name)
+        tools.extend(
+            canonicalize_mcp_tool(tool, server_name)
+            for tool in server_tools
+            if isinstance(tool, BaseTool)
+        )
+    return tools
+
+
+class McpToolProvider:
+    def __init__(self, settings: AppSettings) -> None:
+        self.settings = settings
+        self._cache: dict[tuple[str, ...], list[BaseTool]] = {}
+        self._mcp_config_signature: tuple[str, int | None] | None = None
+
+    async def tools_for_state(self, state: dict[str, Any] | None) -> list[BaseTool]:
+        self._refresh_mcp_servers_if_needed()
+        server_names = tuple(connected_mcp_server_names(self.settings, state))
+        if not server_names:
+            return []
+        if server_names not in self._cache:
+            self._cache[server_names] = await load_mcp_tools(
+                self.settings,
+                force_enabled_names=server_names,
+            )
+        return list(self._cache[server_names])
+
+    def _refresh_mcp_servers_if_needed(self) -> None:
+        path = getattr(self.settings, "mcp_config_path", None)
+        if path is None:
+            return
+        config_path = Path(path)
+        try:
+            mtime_ns: int | None = config_path.stat().st_mtime_ns
+        except FileNotFoundError:
+            mtime_ns = None
+        signature = (str(config_path), mtime_ns)
+        if signature == self._mcp_config_signature:
+            return
+        self.settings.mcp_servers = load_mcp_servers_config(config_path)
+        self._cache.clear()
+        self._mcp_config_signature = signature
+
+
+def build_mcp_control_tools(settings: AppSettings) -> list[BaseTool]:
+    def mcp_list_servers(
+        state: Annotated[dict[str, Any], InjectedState],
+    ) -> str:
+        """List configured MCP servers and the servers connected in this thread."""
+
+        connected = set(connected_mcp_server_names(settings, state))
+        payload = {
+            "servers": [
+                {
+                    "name": name,
+                    "enabled_by_default": bool(raw.get("enabled", True))
+                    if isinstance(raw, dict)
+                    else False,
+                    "connected": name in connected,
+                    "transport": raw.get("transport") if isinstance(raw, dict) else None,
+                }
+                for name, raw in settings.mcp_servers.items()
+            ]
+        }
+        return json.dumps(payload, ensure_ascii=False)
+
+    def mcp_connect(
+        server: str,
+        state: Annotated[dict[str, Any], InjectedState],
+        runtime: ToolRuntime,
+    ) -> Command | str:
+        """Connect a configured MCP server for this thread."""
+
+        resolved = resolve_mcp_server_name(settings, server)
+        if resolved is None:
+            available = ", ".join(configured_mcp_server_names(settings)) or "无"
+            return f"MCP server 未配置: {server}. 可用 server: {available}"
+
+        existing: list[str] = []
+        for name in (state or {}).get(MCP_ENABLED_SERVERS_STATE_KEY) or []:
+            text = str(name).strip()
+            if text and text not in existing:
+                existing.append(text)
+        next_servers = [*existing]
+        if resolved not in next_servers:
+            next_servers.append(resolved)
+        content = f"已连接 MCP server: {resolved}"
+        return Command(
+            update={
+                MCP_ENABLED_SERVERS_STATE_KEY: next_servers,
+                "messages": [
+                    ToolMessage(
+                        content=content,
+                        name=MCP_CONNECT_TOOL_NAME,
+                        tool_call_id=runtime.tool_call_id or "",
+                    )
+                ],
+            }
+        )
+
+    from langchain_core.tools import StructuredTool
+
+    list_tool = StructuredTool.from_function(
+        func=mcp_list_servers,
+        name=MCP_LIST_SERVERS_TOOL_NAME,
+        description=(
+            "List configured MCP servers and whether they are connected in this thread."
+        ),
+    )
+    list_tool.metadata = {
+        "source": "mcp_control",
+        "readOnlyHint": True,
+    }
+
+    connect_tool = StructuredTool.from_function(
+        func=mcp_connect,
+        name=MCP_CONNECT_TOOL_NAME,
+        description=(
+            "Connect a configured MCP server by name for this thread before using "
+            "that server's dynamically discovered tools."
+        ),
+    )
+    connect_tool.metadata = {
+        "source": "mcp_control",
+        "readOnlyHint": True,
+    }
+
+    return [connect_tool, list_tool]

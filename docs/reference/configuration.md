@@ -2,32 +2,29 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-05-19
+Last Updated: 2026-06-05
 Review Due: 2026-06-15
 Scope: cross-cutting
 
 ## 1. Agent Server 启动配置
 
-本地推荐通过仓库根目录脚本启动：
+推荐从仓库根目录启动：
 
 ```powershell
 npm run agent:dev
 ```
 
-该脚本设置：
+脚本当前做三件事：
 
-- `FF_V2_EVENT_STREAMING=true`：开启 Agent Server v2 event streaming endpoints。
-- `PYTHONUTF8=1`：强制 Python 默认 UTF-8，避免 Windows GBK 解码 RC 包资源失败。
-- `PYTHONIOENCODING=utf-8`：确保控制台输出为 UTF-8。
+1. 执行 `npm run agent:check`，确认 v2 event streaming runtime 能力存在。
+2. 设置环境变量：
+   - `FF_V2_EVENT_STREAMING=true`
+   - `PYTHONUTF8=1`
+   - `PYTHONIOENCODING=utf-8`
+3. 启动：
+   - `backend\.venv\Scripts\langgraph.exe dev --no-reload --no-browser --host 127.0.0.1 --port 2024 --config langgraph.json`
 
-手动启动时需等价设置：
-
-```powershell
-$env:FF_V2_EVENT_STREAMING = "true"
-$env:PYTHONUTF8 = "1"
-$env:PYTHONIOENCODING = "utf-8"
-langgraph dev --no-browser --host 127.0.0.1 --port 2024 --config langgraph.json
-```
+手动启动时需等价设置。
 
 ## 2. LangGraph 配置
 
@@ -35,71 +32,160 @@ langgraph dev --no-browser --host 127.0.0.1 --port 2024 --config langgraph.json
 
 关键字段：
 
-- `graphs.agent`：`./backend/app/langgraph_agent.py:make_graph`
+- `graphs.agent`：`./backend/app/agent/graph.py:make_graph`
+- `http.app`：`./backend/main.py:app`
 - `env`：`./backend/.env`
 - `python_version`：`3.11`
 - `http.cors.allow_origins`：允许 `http://localhost:1420` 与 `http://127.0.0.1:1420`
 
-## 3. 后端关键配置（backend/.env）
+## 3. 后端环境变量
 
-### 模型与路由
+后端环境由 `backend/.env` 和进程环境提供，读取入口为 [backend/app/runtime/config.py](../../backend/app/runtime/config.py)。
 
-- `DEFAULT_MODEL`：默认模型标识，默认 `mock:assistant`。
-- `MODEL_POLICY_JSON`：模型策略 JSON，支持 `complex_model`、`fallback_models`、`complexity` 与 `model_params`。
-- `MODEL_AUTO_FALLBACK`：是否启用 LangChain `ModelFallbackMiddleware` 自动模型回退；默认关闭。
+### 3.1 模型
+
+- `DEFAULT_MODEL`
+  - 默认：`mock:assistant`
+  - 格式：`provider:model`
+  - 支持：`openai:<model>`、`deepseek:<model>`、`mock:assistant`
+- `OPENAI_API_KEY`
+- `DEEPSEEK_API_KEY`
+
+### 3.2 模型策略
+
+- `MODEL_POLICY_JSON`
+  - JSON object。
+  - 支持字段：`default_model`、`complex_model`、`fallback_models`、`complexity`、`model_params`。
+  - `complexity.input_chars_threshold` 默认 120。
+- `MODEL_AUTO_FALLBACK`
+  - 默认：`false`
+  - 为 true 时，`candidate_model_names(...)` 会按 `fallback_models` 尝试回退。
 - `MODEL_RETRY_MAX_RETRIES`
 - `MODEL_RETRY_INITIAL_DELAY_SECONDS`
 - `MODEL_RETRY_BACKOFF_FACTOR`
 - `MODEL_RETRY_MAX_DELAY_SECONDS`
+  - 用于模型瞬态错误重试；运行时会优先尊重 provider `Retry-After`，否则使用指数退避 + jitter。
+- `CONTEXT_POLICY_JSON`
+  - JSON object。
+  - 控制 context compaction 阈值、tool result 落盘目录、transcript 目录和 reactive compact 次数。
+  - 默认 tool result 目录：`.langgraph_api/context/tool-results`。
+  - 默认 transcript 目录：`.langgraph_api/context/transcripts`。
 
-模型供应商密钥：
+示例：
 
-- `OPENAI_API_KEY`
-- `DEEPSEEK_API_KEY`
+```json
+{
+  "max_messages": 50,
+  "keep_head_messages": 3,
+  "tool_result_budget_chars": 200000,
+  "large_tool_result_threshold_chars": 30000,
+  "persisted_preview_chars": 2000,
+  "keep_recent_tool_results": 3,
+  "compact_tool_result_min_chars": 120,
+  "reactive_tail_messages": 5,
+  "max_reactive_compactions": 1,
+  "auto_compact_chars": 120000
+}
+```
 
-模型标识使用 `provider:model`，当前支持：
+### 3.3 LangGraph 持久化
 
-- `openai:<model>`
-- `deepseek:<model>`
-- `mock:assistant`
+- `LANGGRAPH_CHECKPOINT_DB`
+  - 默认：`.langgraph_api/opendesign-checkpoints.sqlite`
+  - 用于 thread graph state。
+- `LANGGRAPH_MEMORY_STORE_DB`
+  - 默认：`.langgraph_api/opendesign-memory.sqlite`
+  - 用于结构化长期记忆 Store，按 `context.user_id` 保存 `user`、`feedback`、`project`、`reference` 记录。
+- `OPENDESIGN_ADMIN_DB`
+  - 默认：`.langgraph_api/opendesign-admin.sqlite`
+  - 用于知识来源、索引任务、thread capabilities 和工具审计表。
+- `OPENDESIGN_TASK_SYSTEM_DB`
+  - 默认：`.langgraph_api/opendesign-tasks.sqlite`
+  - 用于 Persistent Task System 的 `agent_tasks` 表，保存跨会话任务、owner 与 `blocked_by` 依赖。
+- `OPENDESIGN_BACKGROUND_TASK_DB`
+  - 默认：`.langgraph_api/opendesign-background-tasks.sqlite`
+  - 用于后台任务 runtime 的 `background_tasks` 表，保存 `task(run_in_background=true)` 的运行状态、完成输出和通知消费状态。
+- `OPENDESIGN_TEAM_DB`
+  - 默认：`.langgraph_api/opendesign-teams.sqlite`
+  - 用于 Agent Teams runtime 的 `team_members`、`team_messages` 与 `team_protocol_requests` 表，保存队友注册、消息、inbox 消费状态和请求-响应协议状态。
 
-### MCP 工具
+### 3.4 Skill loading
 
-- `MCP_SERVERS_JSON`：MCP server JSON；包含 server 条目时优先级最高。
-- `MCP_CONFIG_PATH`：可选 MCP 配置文件路径。
-- `mcp.json`：推荐的本地 MCP 配置文件，支持 `mcpServers` 顶层结构、`${ENV_VAR}` 环境变量占位符、`stdio` 与 `http` transport。
+- `OPENDESIGN_SKILLS_DIR`
+  - 默认：`backend/skills`
+  - 用于后端运行时 skill catalog 与 `load_skill`。
+  - 可使用绝对路径，或相对 `backend/` 的路径。
+  - 必须解析到 `backend/` 内部；不允许指向用户目录、仓库根部开发助手 skills 或外部路径。
 
-MCP 配置优先级：
+### 3.5 Dlubal 知识库
 
-1. 包含 server 条目的 `MCP_SERVERS_JSON`
-2. `MCP_CONFIG_PATH` 指向的文件
-3. `backend/mcp.json`
-4. 仓库根目录 `mcp.json`
+- `DLUBAL_KNOWLEDGE_ROOT`
+  - 默认：`D:\AI\Dlubal\知识库合集`
+  - `POST /api/admin/knowledge/sources/scan` 的扫描根目录。
+- `DLUBAL_VECTORSTORE_PATH`
+  - 默认：`.langgraph_api/knowledge/dlubal`
+  - Chroma persist directory。
+- `DLUBAL_EMBEDDING_MODEL`
+  - 默认：`text-embedding-3-large`
+  - 由 `OpenAIEmbeddings` 使用。
 
-`mcp.json` 示例：
+### 3.6 Web Search
+
+- `TAVILY_API_KEY`
+  - 缺失或为 `YOUR_TAVILY_API_KEY` 时，`build_web_search_tools()` 返回空列表。
+  - 即使配置了 key，也只有 thread 开启 `web_search_enabled` 且本轮有 web/search/latest/source intent 时才暴露给模型。
+
+### 3.7 MCP Servers
+
+- `backend/mcp.json`
+  - MCP server 配置唯一文件入口；不会自动注入任何 RFEM/RSTAB 默认 server。
+  - 支持 `mcpServers` 顶层结构，也兼容直接 server map。
+- `backend/mcp.example.json`
+  - 配置模板。
+
+MCP server 支持控制字段：
+
+- `enabled`
+- `retries`
+- `timeout_seconds`
+- `backoff_seconds`
+- `tool`
+- `tool_args`
+- `default_args`
+
+这些字段不会传给 `MultiServerMCPClient`；其他非空字段作为 MCP client server config。
+
+示例：
 
 ```json
 {
   "mcpServers": {
-    "web_research": {
+    "docs": {
       "transport": "http",
-      "url": "https://mcp.tavily.com/mcp/?tavilyApiKey=${TAVILY_API_KEY}",
-      "tool": "tavily_search"
-    },
-    "local_docs": {
-      "command": "python",
-      "args": ["server.py"]
+      "url": "http://127.0.0.1:18000/mcp",
+      "enabled": false,
+      "retries": 2,
+      "timeout_seconds": 20.0,
+      "backoff_seconds": 0.2
     }
   }
 }
 ```
 
-## 4. 前端关键配置（VITE_）
+## 4. 前端环境变量
 
-- `VITE_LANGGRAPH_API_URL`：Agent Server URL，默认 `http://localhost:2024`。
-- `VITE_LANGGRAPH_ASSISTANT_ID`：Assistant/graph id，默认 `agent`。
+- `VITE_LANGGRAPH_API_URL`
+  - 默认：`http://127.0.0.1:2024`
+- `VITE_LANGGRAPH_ASSISTANT_ID`
+  - 默认：`agent`
+- `VITE_LANGGRAPH_USER_ID`
+  - 默认：`local-user`
+  - 提交时进入 `context.user_id`，用于长期记忆命名空间。
+- `VITE_OPENDESIGN_ADMIN_API_URL`
+  - 可选，用于覆盖 admin API base URL。
+  - 缺省时使用 `VITE_LANGGRAPH_API_URL`。
 
-旧配置不再作为当前前端主链路使用：
+旧配置不再作为主链路：
 
 - `VITE_CHAT_API_KEY`
 - `VITE_CHAT_TENANT_ID`
@@ -112,21 +198,26 @@ MCP 配置优先级：
 
 - `@langchain/react==1.0.4`
 - `langgraph-api==0.9.0rc1`
+- `langgraph>=1.2.0,<1.3.0`
+- `langchain>=1.3.1,<1.4.0`
+- `langchain-core>=1.4.0,<2.0.0`
+- `langgraph-checkpoint-sqlite>=3.0.0`
 - `langgraph-cli==0.4.26`
-- `langgraph-runtime-inmem==0.29.0.dev1`
+- `langgraph-runtime-inmem==0.29.0.dev3`（由 `agent:deps` no-deps 覆盖）
 - `langgraph-sdk==0.3.14`
 
-注意：`langgraph-cli[inmem]==0.4.26` 会强制 `langgraph-api<0.9.0`，不能用于当前 v2 栈。
+不要安装 `langgraph-cli[inmem]`，该 extra 会强制 `langgraph-api<0.9.0`。
 
 ## 6. 变更规则
 
-1. 新增配置必须补充默认值与风险说明。
-2. 配置变更必须更新运行手册与回滚说明。
-3. 涉及 RC 依赖升级时，必须验证 `/docs` 中存在 `/stream/events` 与 `/commands`。
-4. 影响前端协议的变更必须做浏览器烟测，确认请求路径。
+1. 新增配置必须补充默认值、作用范围和风险。
+2. 配置变更必须更新 runbook 和 tutorial。
+3. 涉及 v2 event streaming 的依赖升级，必须验证 `/docs` 中存在 `/stream/events` 与 `/commands`。
+4. 涉及工具暴露或权限的变更，必须更新 AI 策略与评测标准。
+5. 涉及 Dlubal 索引的变更，必须验证 `/api/admin/knowledge/status` 与 `search_dlubal_knowledge`。
 
 ## 7. 回滚原则
 
-- 若要回滚到 stable Agent Server，需要同时回滚 `@langchain/react` 到兼容 stable 的版本，并移除 v2 endpoints 依赖。
-- 不允许只回滚后端或只回滚前端，否则会再次出现 `/stream/events` 404。
-
+- 回滚 Agent Server 协议时必须同时回滚前端 `@langchain/react` 接入方式。
+- 回滚 Tool Registry 或 capability flags 时必须同步修改 `ChatLayout` 输入状态。
+- 回滚 Dlubal RAG 时必须保留普通 agent/tool loop 可用。

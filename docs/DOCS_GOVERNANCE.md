@@ -1,6 +1,6 @@
 # OpenDesign 文档治理规范
 
-更新时间：2026-03-29
+更新时间：2026-06-01
 
 执行入口（给任务代理）：`docs/DOCS_UPDATE_PLAYBOOK.md`
 
@@ -105,3 +105,20 @@ Scope: backend|frontend|tauri|cross-cutting
 - `docs/templates/adr-template.md`
 - `docs/templates/runbook-template.md`
 - `docs/templates/ai-eval-template.md`
+
+## 10. 当前态事实源
+
+更新文档前优先核对：
+
+- `langgraph.json`
+- `backend/app/agent/graph.py`
+- `backend/app/agent/prompting.py`
+- `backend/app/agent/runtime/recovery.py`
+- `backend/app/agent/tools/registry.py`
+- `backend/app/agent/rag/dlubal.py`
+- `backend/app/agent/tools/policy.py`
+- `backend/main.py` 与 `backend/app/api/routers/`
+- `src/components/ChatLayout.tsx`
+- `src/features/admin/`
+
+历史 ADR、旧 specs、`docs/superpowers/` 过程记录不能覆盖当前代码事实。

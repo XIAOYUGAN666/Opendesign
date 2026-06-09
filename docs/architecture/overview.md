@@ -2,81 +2,109 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-05-19
+Last Updated: 2026-06-05
 Review Due: 2026-06-15
 Scope: cross-cutting
 
-当前项目已切换为 LangGraph Agent Server 主线。前端不再调用自定义 `/api/v1/chat/*`、`/ws/v1/chat/*`、旧 `/api/agent/*` 或自研 REST/WS runtime，而是通过 `@langchain/react` v1 的 `useStream` 直接连接本地 LangGraph Agent Server。
+当前项目主线是 LangGraph Agent Server。本地 Web 前端通过 `@langchain/react` v1 `useStream` 直接连接 Agent Server v2 event streaming；后端 graph 使用显式 LangGraph `StateGraph`，并在同一个 Agent Server 上挂载 `backend/main.py` 提供本机管理 API。
 
-## 系统结构
+## 1. 系统结构
 
 ```text
-浏览器（Web UI）
+浏览器 / Tauri WebView
   └─ React + Vite
-      └─ @langchain/react useStream
-          ├─ POST /threads/{thread_id}/commands
-          └─ POST /threads/{thread_id}/stream/events
+      ├─ ChatLayout
+      │   ├─ @langchain/react useStream(transport="sse")
+      │   ├─ thread history / run cancel / tool timeline
+      │   ├─ right-side Persistent Task Board from agent_tasks
+      │   ├─ Dlubal / web capability toggles
+      │   └─ tool approval respond()
+      └─ Admin pages
+          └─ /admin/knowledge
                          │
                          ▼
 LangGraph Agent Server（127.0.0.1:2024）
   ├─ graph id: agent
-  ├─ langgraph-api==0.9.0rc1
-  ├─ FF_V2_EVENT_STREAMING=true
-  └─ backend/app/langgraph_agent.py:make_graph
-      └─ LangChain create_agent
-          ├─ model_factory(provider:model)
-          ├─ model retry / optional fallback middleware
-          ├─ tool selection middleware
-          └─ MultiServerMCPClient(mcp.json)
+  ├─ langgraph.json -> backend/app/agent/graph.py:make_graph
+  ├─ v2 event streaming
+  └─ http.app -> backend/main.py:app
+                         │
+                         ▼
+Explicit StateGraph
+  ├─ 普通 agent/tool loop：agent -> ToolNode -> agent
+  ├─ Knowledge Orchestrator：select sources -> retrieve -> grade -> rewrite/answer/no_answer
+  ├─ Tool Registry：通用 MCP / web / Dlubal tool metadata
+  ├─ Prompt assembly：state/tools/skills/context/memory -> SystemMessages
+  ├─ Error recovery：retry/backoff/reactive compact/output continuation
+  ├─ Skill loading：backend/skills catalog + load_skill
+  ├─ Persistent Task System：task_create/list/get/claim/complete + SQLite task graph
+  ├─ Subtask delegation：task 隔离上下文同步子任务
+  ├─ Tool selector：state flags + web intent subset
+  ├─ Tool policy：read/high risk + interrupt approval
+  ├─ SQLite checkpoint：thread graph state
+  └─ SQLite Store：结构化用户长期记忆
 ```
 
-## 主要通信
+## 2. 主要通信
 
-1. 前端应用
+1. Chat streaming
 
-- 入口：`http://127.0.0.1:1420/`
-- 主要组件：[src/components/ChatLayout.tsx](../../src/components/ChatLayout.tsx)
+- 前端入口：[src/components/ChatLayout.tsx](../../src/components/ChatLayout.tsx)
 - Hook：`useStream({ apiUrl, assistantId, transport: "sse" })`
-
-2. Agent Server
-
-- API 文档：`http://127.0.0.1:2024/docs`
-- OpenAPI：`http://127.0.0.1:2024/openapi.json`
-- Graph 配置：[langgraph.json](../../langgraph.json)
-- Graph 入口：[backend/app/langgraph_agent.py](../../backend/app/langgraph_agent.py)
-
-3. v2 event streaming
-
 - 命令通道：`POST /threads/{thread_id}/commands`
 - 事件流：`POST /threads/{thread_id}/stream/events`
-- 旧稳定接口 `/threads/{thread_id}/runs/stream` 不再作为当前前端主路径。
+- 取消运行：`stream.client.runs.cancel(threadId, runId, true, "interrupt")`
+- 工具审批：`stream.respond({ type: "approve" | "reject" }, target)`
 
-## 当前边界
+2. Auxiliary API
 
-1. 已保留并作为唯一主线
+- 挂载入口：[backend/main.py](../../backend/main.py)
+- 健康检查：`GET /health`
+- 知识库管理：`/api/admin/knowledge/*`
+- thread 能力开关持久化：`/api/threads/{thread_id}/capabilities`
 
-- LangGraph Agent Server
-- `@langchain/react` v1 `useStream`
-- LangChain `create_agent()`
-- MCP 工具通过 `mcp.json` 或 `MCP_SERVERS_JSON` 加载
-- Markdown 消息渲染与工具调用状态面板
+3. Graph runtime
 
-2. 已下线或不再使用
+- Graph 配置：[langgraph.json](../../langgraph.json)
+- Graph 工厂：[backend/app/agent/graph.py](../../backend/app/agent/graph.py)
+- Agent Server schema/import 场景不加载远程工具；execution runtime 下通过 Tool Registry 装配工具。
 
-- 自定义 FastAPI Chat Runtime API：`/api/v1/chat/*`
+## 3. 当前能力边界
+
+已作为当前主线：
+
+- LangGraph Agent Server v2 event streaming。
+- 显式 LangGraph `StateGraph`，而不是单纯 `create_agent()`。
+- `ToolNode` 执行工具调用。
+- Tool Registry 统一描述通用 MCP、web search、Dlubal RAG 工具。
+- 运行时系统提示词组装，按 state、实际绑定工具、skill catalog、context summary 与长期记忆生成多段 `SystemMessage`。
+- 运行时错误恢复：429/529/timeout/5xx 重试、上下文超限 reactive compact、输出截断升级与续写。
+- `backend/skills` 后端运行时技能目录与 `load_skill` 按需加载工具。
+- Persistent Task System 持久任务图，支持跨会话任务、owner 认领与 `blocked_by` 依赖解锁。
+- `task` 同步子任务委派，隔离子任务 messages，只返回摘要结论。
+- Knowledge Orchestrator 多知识源编排；当前首个 source 是 Dlubal/RFEM Chroma 知识库。
+- 通用 MCP server 动态工具发现，高风险工具 interrupt 审批。
+- SQLite checkpoint、SQLite Store 结构化长期记忆、SQLite admin store。
+- Web 前端聊天页、历史会话、能力开关、工具 timeline 和本机 admin workbench。
+
+不再作为当前主线：
+
+- 自定义 FastAPI Chat Runtime：`/api/v1/chat/*`
 - 自定义 WS 事件流：`/ws/v1/chat/*`
-- legacy chat：`/api/sessions`、`/ws/chat/*`
 - old Agent Runtime：`/api/agent/*`、`/ws/agent/*`
 - 前端 `runtimeClient`、`wsClient`、Zustand conversation store 主链路
+- 管理端“模型配置/提示词版本/审计页”旧实现
 
-3. 已知约束
+## 4. 关键约束
 
-- v2 event streaming 当前依赖 `langgraph-api==0.9.0rc1`，属于 RC 版本。
-- 本地 Windows 启动必须设置 `PYTHONUTF8=1`，否则 RC 包读取 OpenAPI 资源时可能触发 GBK 解码错误。
-- `langgraph-cli[inmem]==0.4.26` 会把 `langgraph-api` 限制到 `<0.9.0`，因此当前依赖使用 `langgraph-cli==0.4.26` + 显式 `langgraph-api==0.9.0rc1` + `langgraph-runtime-inmem==0.29.0.dev1`。
-- 本地 in-memory runtime 重启后旧 `thread_id` 可能不存在，前端会清理 stale thread 并切到新线程。
+- 当前 v2 streaming 依赖 `langgraph-api==0.9.0rc1` 与 `@langchain/react==1.0.4`。
+- Windows 本地启动必须设置 `PYTHONUTF8=1` 和 `PYTHONIOENCODING=utf-8`。
+- 不要安装 `langgraph-cli[inmem]`，该 extra 会把 `langgraph-api` 限制到 `<0.9.0`。
+- Dlubal 知识库只有在 admin 状态为 `ready` 且 thread 开启 `dlubal_knowledge_enabled` 时才可用于回答。
+- 运行时 skills 只从 `backend/skills` 加载；不要扫描 `.agents/.codex/.gemini` 等开发助手目录。
+- 高风险工具会通过 LangGraph `interrupt()` 暂停，需要前端审批后继续。
 
-## 架构文档导航
+## 5. 架构文档导航
 
 1. 后端架构：`backend.md`
 2. Web 前端：`frontend-web.md`
@@ -84,8 +112,12 @@ LangGraph Agent Server（127.0.0.1:2024）
 4. 技术栈：`tech-stack.md`
 5. 项目目录结构：`project-structure.md`
 6. v2 streaming ADR：`../decisions/20260519-006-langgraph-agent-server-v2-streaming.md`
+7. Tool Registry / RAG / RFEM ADR：`../decisions/20260601-007-tool-registry-and-agentic-rag.md`
+8. Skill loading ADR：`../decisions/20260602-010-skill-loading.md`
+9. System prompt assembly ADR：`../decisions/20260603-014-system-prompt-assembly.md`
+10. Runtime error recovery ADR：`../decisions/20260603-015-runtime-error-recovery.md`
+11. Persistent Task System ADR：`../decisions/20260603-016-persistent-task-system.md`
 
-## 运行入口
+## 6. 运行入口
 
 - 快速上手：[docs/tutorials/local-web-agent-quickstart.md](../tutorials/local-web-agent-quickstart.md)
-

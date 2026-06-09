@@ -1,0 +1,271 @@
+<h2>B 方向里，工具卡片默认露出多少信息？</h2>
+<p class="subtitle">这决定对话阅读时的“安静程度”。所有方案都可以点开查看参数、结果、错误和原始数据。</p>
+
+<style>
+  .density-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+  }
+  .density-card {
+    cursor: pointer;
+  }
+  .preview {
+    min-height: 390px;
+    border: 1px solid #e4e4e7;
+    border-radius: 14px;
+    background: #fafafa;
+    overflow: hidden;
+  }
+  .conversation {
+    padding: 18px;
+    display: grid;
+    gap: 12px;
+  }
+  .assistant-row {
+    display: grid;
+    grid-template-columns: 26px minmax(0, 1fr);
+    gap: 10px;
+  }
+  .avatar {
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    background: #18181b;
+    color: #fff;
+    display: grid;
+    place-items: center;
+    font: 700 9px ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .assistant-copy strong {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 12px;
+  }
+  .assistant-copy p {
+    margin: 0;
+    color: #52525b;
+    font-size: 12px;
+    line-height: 1.55;
+  }
+  .tool-stack {
+    margin-top: 10px;
+    display: grid;
+    gap: 8px;
+  }
+  .tool-card {
+    border: 1px solid #e4e4e7;
+    border-radius: 10px;
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(24, 24, 27, 0.04);
+  }
+  .tool-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 38px;
+    padding: 8px 10px;
+    font-size: 12px;
+    font-weight: 750;
+  }
+  .tool-left {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .icon-dot {
+    width: 20px;
+    height: 20px;
+    border-radius: 7px;
+    background: #ecfeff;
+    border: 1px solid #a5f3fc;
+  }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    min-height: 22px;
+    border: 1px solid #bbf7d0;
+    border-radius: 999px;
+    background: #f0fdf4;
+    padding: 0 8px;
+    color: #15803d;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .pill.run {
+    border-color: #a5f3fc;
+    background: #ecfeff;
+    color: #0e7490;
+  }
+  .tool-body {
+    border-top: 1px solid #f1f1f3;
+    padding: 9px 10px 10px;
+    display: grid;
+    gap: 8px;
+  }
+  .kv {
+    display: grid;
+    grid-template-columns: 46px minmax(0, 1fr);
+    gap: 8px;
+    font-size: 11px;
+  }
+  .kv span {
+    color: #71717a;
+    font-weight: 700;
+  }
+  .kv strong {
+    margin: 0;
+    color: #18181b;
+    font-size: 11px;
+  }
+  .result {
+    border-left: 2px solid #06b6d4;
+    padding-left: 9px;
+    color: #3f3f46;
+    font-size: 11px;
+    line-height: 1.5;
+  }
+  .raw {
+    border: 1px solid #e4e4e7;
+    border-radius: 8px;
+    background: #f8fafc;
+    padding: 8px;
+    color: #52525b;
+    font: 11px ui-monospace, SFMono-Regular, Menlo, monospace;
+    line-height: 1.45;
+  }
+  .caption {
+    padding: 14px 16px 16px;
+    background: #fff;
+    border-top: 1px solid #f1f1f3;
+  }
+  .caption h3 {
+    margin: 0 0 6px;
+  }
+  .caption p {
+    margin: 0;
+    color: #62626d;
+    font-size: 13px;
+    line-height: 1.55;
+  }
+  @media (max-width: 980px) {
+    .density-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+
+<div class="cards density-grid">
+  <div class="card density-card" data-choice="a" onclick="toggleSelect(this)">
+    <div class="card-image preview">
+      <div class="conversation">
+        <div class="assistant-row">
+          <div class="avatar">OD</div>
+          <div class="assistant-copy">
+            <strong>OpenDesign</strong>
+            <p>我会使用知识库和联网搜索交叉验证。</p>
+            <div class="tool-stack">
+              <div class="tool-card">
+                <div class="tool-head">
+                  <div class="tool-left"><span class="icon-dot"></span><span>Dlubal 知识库</span></div>
+                  <span class="pill">完成</span>
+                </div>
+              </div>
+              <div class="tool-card">
+                <div class="tool-head">
+                  <div class="tool-left"><span class="icon-dot"></span><span>联网搜索</span></div>
+                  <span class="pill run">执行中</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="caption">
+        <h3>A. 默认只露头</h3>
+        <p>最安静，但用户要多点一次才知道工具干了什么。适合工具多、对话内容更重要的场景。</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="card density-card" data-choice="b" onclick="toggleSelect(this)">
+    <div class="card-image preview">
+      <div class="conversation">
+        <div class="assistant-row">
+          <div class="avatar">OD</div>
+          <div class="assistant-copy">
+            <strong>OpenDesign</strong>
+            <p>我会使用知识库和联网搜索交叉验证。</p>
+            <div class="tool-stack">
+              <div class="tool-card">
+                <div class="tool-head">
+                  <div class="tool-left"><span class="icon-dot"></span><span>Dlubal 知识库</span></div>
+                  <span class="pill">完成</span>
+                </div>
+                <div class="tool-body">
+                  <div class="kv"><span>查询</span><strong>RFEM 6 荷载组合</strong></div>
+                  <div class="result">找到 4 条片段，最相关引用：RFEM6 用户手册 p.12。</div>
+                </div>
+              </div>
+              <div class="tool-card">
+                <div class="tool-head">
+                  <div class="tool-left"><span class="icon-dot"></span><span>联网搜索</span></div>
+                  <span class="pill run">执行中</span>
+                </div>
+                <div class="tool-body">
+                  <div class="kv"><span>查询</span><strong>RFEM 6 load combinations</strong></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="caption">
+        <h3>B. 默认摘要可读</h3>
+        <p>推荐方向：标题、状态、核心参数和短结果直接可见；原始数据折叠。信息透明，阅读负担可控。</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="card density-card" data-choice="c" onclick="toggleSelect(this)">
+    <div class="card-image preview">
+      <div class="conversation">
+        <div class="assistant-row">
+          <div class="avatar">OD</div>
+          <div class="assistant-copy">
+            <strong>OpenDesign</strong>
+            <p>我会使用知识库和联网搜索交叉验证。</p>
+            <div class="tool-stack">
+              <div class="tool-card">
+                <div class="tool-head">
+                  <div class="tool-left"><span class="icon-dot"></span><span>Dlubal 知识库</span></div>
+                  <span class="pill">完成</span>
+                </div>
+                <div class="tool-body">
+                  <div class="kv"><span>查询</span><strong>RFEM 6 荷载组合</strong></div>
+                  <div class="result">找到 4 条片段，最相关引用：RFEM6 用户手册 p.12。</div>
+                  <div class="raw">{ "status": "ready", "hits": [ ... ], "elapsed_ms": 423 }</div>
+                </div>
+              </div>
+              <div class="tool-card">
+                <div class="tool-head">
+                  <div class="tool-left"><span class="icon-dot"></span><span>联网搜索</span></div>
+                  <span class="pill run">执行中</span>
+                </div>
+                <div class="tool-body">
+                  <div class="raw">{ "query": "RFEM 6 load combinations", "k": 5 }</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="caption">
+        <h3>C. 默认展开明细</h3>
+        <p>最透明，便于调试，但页面会很快变长，原始 JSON 会干扰正常阅读。</p>
+      </div>
+    </div>
+  </div>
+</div>

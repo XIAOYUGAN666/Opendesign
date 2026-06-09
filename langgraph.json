@@ -1,11 +1,12 @@
 {
   "dependencies": ["./backend"],
   "graphs": {
-    "agent": "./backend/app/langgraph_agent.py:make_graph"
+    "agent": "./backend/app/agent/graph.py:make_graph"
   },
   "env": "./backend/.env",
   "python_version": "3.11",
   "http": {
+    "app": "./backend/main.py:app",
     "cors": {
       "allow_origins": ["http://localhost:1420", "http://127.0.0.1:1420"],
       "allow_methods": ["*"],

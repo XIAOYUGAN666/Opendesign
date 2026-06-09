@@ -1,8 +1,8 @@
 # ADR 006: 采用 LangGraph Agent Server v2 Event Streaming
 
 Owner: OpenDesign Team
-Status: Active
-Last Updated: 2026-05-19
+Status: Accepted
+Last Updated: 2026-06-01
 Review Due: 2026-06-15
 Scope: cross-cutting
 
@@ -21,9 +21,10 @@ Scope: cross-cutting
 - 前端：`@langchain/react==1.0.4`
 - 后端：`langgraph-api==0.9.0rc1`
 - CLI：`langgraph-cli==0.4.26`
-- 本地 runtime：`langgraph-runtime-inmem==0.29.0.dev1`
+- 本地 runtime：`langgraph-runtime-inmem==0.29.0.dev3`
 - 启动 flag：`FF_V2_EVENT_STREAMING=true`
 - 前端 transport：`transport: "sse"`
+- Auxiliary API：通过 `langgraph.json` `http.app` 挂载，不替代聊天 v2 streaming 协议。
 
 当前主 endpoints：
 
@@ -58,7 +59,7 @@ Scope: cross-cutting
 2. 风险
 
 - `langgraph-api==0.9.0rc1` 是 RC 版本。
-- `langgraph-cli[inmem]==0.4.26` 与 `langgraph-api==0.9.0rc1` 存在依赖冲突，因此必须使用 `langgraph-cli==0.4.26` 并显式安装 `langgraph-runtime-inmem==0.29.0.dev1`。
+- `langgraph-cli[inmem]==0.4.26` 与 `langgraph-api==0.9.0rc1` 存在依赖冲突，因此必须使用 `langgraph-cli==0.4.26` 并显式安装 `langgraph-runtime-inmem==0.29.0.dev3`。
 - Windows 下必须设置 `PYTHONUTF8=1`，否则 RC 包可能因 GBK 解码失败无法启动。
 
 3. 迁移影响

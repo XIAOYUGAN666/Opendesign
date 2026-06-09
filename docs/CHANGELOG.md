@@ -26,15 +26,59 @@
 ## [未发布]
 
 ### 新增
+- 新增 ADR-021 与 worktree-isolated teammate runner：任务可绑定 `worktree`，父 Agent 可用 `worktree_create` / `worktree_bind_task` 创建和绑定受管 git worktree，team idle loop 在 runner 模式下只执行已绑定 worktree 的任务。
+- 新增 `TeammateTaskRunner` 与 `WorktreeCwdHook`：runner claim 后以 `execution_cwd` 调用可替换 executor，cwd-aware 工具参数会被强制改写到绑定 worktree；任务执行完成写入 `task_completed`，失败写入 `task_failed` 并标记 task/team member 失败。
+- 前端 Persistent Task Board 支持展示 `failed` 任务状态和 `worktree` 绑定名，并可按 worktree 搜索。
+- 新增 ADR-020 与 autonomous task claiming：队友 idle loop 在无 shutdown 时可扫描 Persistent Task System，自动认领第一项无 owner 且依赖已完成的 pending 任务，并通过 `task_claimed` team notification 通知 Lead。
+- LangGraph 入口和普通工具执行后新增 Persistent Task System snapshot 刷新路径，使后台队友自动认领后的 `agent_tasks` 状态能进入前端任务看板。
+- 新增 ADR-017 与后台任务执行：`task` 工具支持 `run_in_background=true`，通过 ToolNode hook 启动后台执行、SQLite `background_tasks` 表记录状态、`background_notifications` prompt section 注入完成通知，并在前端 Run Events Panel 展示后台任务状态。
+- 前端聊天工作台新增右侧可折叠 Persistent Task Board，从 `stream.values.agent_tasks` 只读展示持久任务图快照、状态统计、阻塞依赖、筛选与搜索。
+- 新增 ADR-016 与 Persistent Task System：新增 SQLite `AgentTaskStore`、`task_create/task_list/task_get/task_claim/task_complete` 五个内置任务图工具、`agent_tasks` graph state 快照和 `OPENDESIGN_TASK_SYSTEM_DB` 配置，支持跨会话任务持久化、owner 认领与 `blocked_by` 依赖解锁。
+- 新增 ADR-015 与运行时错误恢复：模型调用现在按 429/529/timeout/connection/5xx 分类重试，尊重 `Retry-After`，并在输出 token 截断时执行升级与 continuation 恢复。
+- 新增 ADR-014 与运行时系统提示词组装：`prompting.py` 现在按 stable sections、当前 state、实际绑定工具、skill catalog、context summary 与长期记忆生成多个 `SystemMessage`，并提供稳定 prompt cache key。
+- 新增 ADR-013 与结构化长期记忆：SQLite Store 现在保存 `user`、`feedback`、`project`、`reference` 语义记忆，按当前消息筛选注入，并避免普通问答日志污染长期记忆。
+- 新增 context compaction 长会话治理：模型调用前执行 tool result 预算、长历史裁剪、旧工具结果占位、自动摘要 transcript 与 reactive compact。
+- 新增内置 `compact` context tool，将旧 messages 摘要到 `context_summary` 并删除触发 compact 前的历史，保持显式 `StateGraph` 主线不变。
+- 新增 `CONTEXT_POLICY_JSON` 配置和 ADR-012，记录上下文压缩阈值、落盘目录、transcript 与回滚策略。
+- 新增 Knowledge Orchestrator 三层知识架构：`KnowledgeSourceRegistry` 管理多知识源，`knowledge_*` graph state 承载通用检索编排结果，Dlubal/RFEM Chroma 检索作为首个 `dlubal_rfem` source 接入。
+- 新增 ADR-011，记录多知识源编排、Dlubal source 适配、普通工具池隔离和后续 Neo4j/公司知识库扩展路径。
+- 新增内置 `load_skill` skill-loading tool，启动时仅向 system messages 注入 `backend/skills` catalog，按需加载完整 `SKILL.md` 正文。
+- 新增 `backend/skills/` 后端运行时技能目录契约，并限制 `OPENDESIGN_SKILLS_DIR` 必须位于 `backend/` 内部。
+- 新增 ADR-010，记录后端 skill loading 的两级加载、路径边界、Tool Registry 接入和回滚策略。
+- 新增内置 `task` subtask delegation tool，使用隔离 messages 上下文同步执行子任务，只允许 enabled read-only tools，并仅向父 Agent 返回摘要结论。
+- 新增 ADR-009，记录 `task` 与 `todo_write` 的边界、子任务工具裁剪、hook 继承和回滚策略。
+- 新增内置 `todo_write` planning tool，使用 LangGraph `Command(update=...)` 维护 thread-scoped `agent_todos`，并在 Run Inspector 展示 Current Plan。
+- Agent 模型节点新增 todo reminder 计数，连续非 todo 工具轮次后提醒模型更新计划。
+- 新增 ADR-008，记录 TodoWrite planning tool 的 state、UI 与回滚策略。
+- 新增 `backend/app/agent/tools/hooks.py`，在 LangGraph `ToolNode.awrap_tool_call` 边界提供 `PreToolUse` / `PostToolUse` hook registry，并将 RFEM approval 接入统一 pre-tool permission policy。
+- 新增 registry-driven `PermissionPolicy`，将 RFEM 高风险工具审批从工具内联拦截逻辑提升到 Tool Registry metadata 驱动的统一 hook，并把 `approve` / `reject` / `edit` 决策写入 `tool_audit_logs`。
+- `tool_audit_logs` 新增 `thread_id` / `run_id` 维度，RFEM approval 审计可追溯到具体 LangGraph thread 与 run。
+- 前端 RFEM interrupt card 新增参数 JSON 编辑能力，可用编辑后的 args resume 高风险工具调用。
+- 新增 `docs/DOCS_UPDATE_PLAYBOOK.md`，把当前代码事实源、最小文档更新范围和文档自检项固化为维护清单。
+- 新增 ADR-007，记录 Tool Registry、Dlubal agentic RAG 与 RFEM HITL 工具治理作为当前工具架构主线。
 - 项目宪法升级至 v1.8.0，新增原则 XII：每完成一次任务必须记录 `docs/CHANGELOG.md`，并先读取 `docs/DOCS_GOVERNANCE.md` 后更新受影响 docs。
 
 ### 修改
+- Persistent Task System 的任务快照新增 `worktree` 字段，状态集合扩展为 `pending`、`in_progress`、`completed`、`failed`。
+- `task_claim` 现在显式拒绝已有 owner 的 pending 任务，避免异常或旧数据被新的认领者覆盖。
+- 系统提示词与子任务裁剪更新为明确区分 `todo_write` 当前计划、`task` 隔离子任务委派和 Persistent Task System；子任务执行器不暴露持久任务图工具。
+- `ainvoke_with_retry(...)` 不再把 context length 当普通瞬态错误重试，保留 agent 节点 reactive compact 专用恢复路径。
+- 将原静态 `SYSTEM_PROMPT` 字符串收敛为 sectionized prompt assembly，`nodes.py` 只保留适配入口并向 prompt 组装器传递本轮 relevant tool names。
+- `task` 子任务工具裁剪新增排除 `compact`，避免子任务压缩父 thread 上下文。
+- 将原 Dlubal 专属 RAG graph 分支重接为统一 `knowledge_select_sources -> knowledge_request_tool -> knowledge_tools -> knowledge_grade_results -> knowledge_answer/no_answer` 子流程，并移除旧 `dlubal_rag_*` state；Dlubal 现在仅作为 `KnowledgeSource(id="dlubal_rfem")` 接入。
+- 将 `backend/main.py` 瘦身为 LangGraph `http.app` 稳定入口，并把 auxiliary API 拆分到 `backend/app/api/routers/`；同时将 `backend/app/agent` 下的 tools、RAG、runtime 代码归入 `tools/`、`rag/`、`runtime/` 子包，保持现有 URL 与 graph 入口不变。
+- 将 RFEM approval 从“注册时包装工具对象”重构为“Tool Registry metadata + ToolNode pre-tool hook”，移除旧包装兼容路径，registry 仅负责原始工具与 metadata。
+- 按当前代码全面更新 docs：同步 LangGraph `StateGraph`、Tool Registry、Dlubal 知识库/Chroma 索引、RFEM MCP interrupt 审批、auxiliary FastAPI admin API、前端能力开关与 admin workbench。
+- 更新 docs 索引、architecture、reference、runbooks、tutorials 与 feature README，移除“admin 空壳”等过期描述，并修复 `DOCS_UPDATE_PLAYBOOK.md` 与旧 specs 的过期入口。
+- 将 MCP 配置来源收敛为仅读取 `backend/mcp.json`，移除 `MCP_SERVERS_JSON`、`MCP_CONFIG_PATH` 与仓库根目录 `mcp.json` 入口，并将模板迁移为 `backend/mcp.example.json`。
+- 将 LangGraph agent 从单文件实现拆分为 `backend/app/agent/` 模块组，删除旧 `backend/app/langgraph_agent.py` 兼容入口，保留显式 `StateGraph` 作为后续复杂节点流程主线，并将 `langgraph.json` 指向新的 graph 工厂入口。
+- 将 Agent 编排从 LangChain `create_agent()` 迁移为显式 LangGraph `StateGraph` agent/tool loop，接入 SQLite checkpoint 与 SQLite Store 长期记忆（`langgraph-checkpoint-sqlite`），并在 `useStream` 前端上补齐历史会话列表、工具参数/结果可视化与运行中取消入口。
 - 将项目运行时文档更新为当前 LangGraph Agent Server v2 event streaming 主线：同步 architecture、reference、tutorials、runbooks，记录 `@langchain/react@1.0.4`、`langgraph-api==0.9.0rc1`、`FF_V2_EVENT_STREAMING=true`、`PYTHONUTF8=1` 与 v2 `/commands`、`/stream/events` 验证路径，新增 ADR `20260519-006-langgraph-agent-server-v2-streaming.md`，并将 ADR-004/005 标记为 Superseded。
 - 管理端收敛为仅保留 `/admin` 页面空壳；导航只保留“管理员”入口，聊天运行时不再读取 active prompt version。
 - 将 MCP 工具调用策略改为 LangChain `wrap_model_call` middleware 动态过滤：默认不向模型暴露工具，仅在用户请求联网、最新信息、网页/文档检索、来源或引用时暴露 web search 工具，避免普通问答误调用 Tavily。
 - 按 LangChain 官方 agent/middleware 路径重构模型调用：删除自定义模型路由与 provider adapter，新增 `model_factory` 统一 `provider:model` 初始化、动态模型选择、模型重试/回退 middleware 与结构化输出。
 - 模型供应商收敛为 OpenAI 与 DeepSeek：删除未使用供应商的后端 adapter、依赖、环境变量示例与路由分支，并同步配置/架构/AI 策略文档。
-- 将 Chat Runtime 主链路从固定 `web_research` 工具节点改为 LangChain `create_agent()` agent loop：运行时从 `mcp.json` 读取全部启用的 MCP servers，经 `MultiServerMCPClient.get_tools()` 加载后交给 agent 自主选择；保留 LangGraph 作为会话/状态/事件外壳，并同步更新后端架构与 AI 策略文档。
+- 将 Chat Runtime 主链路从固定 `web_research` 工具节点改为 LangChain `create_agent()` agent loop：运行时从 `backend/mcp.json` 读取全部启用的 MCP servers，经 `MultiServerMCPClient.get_tools()` 加载后交给 agent 自主选择；保留 LangGraph 作为会话/状态/事件外壳，并同步更新后端架构与 AI 策略文档。
 - 完成 `specs/005-desktop-agent-product/tasks.md` User Story 10（T082-T087）：新增 user/admin 越权拦截集成测试与前端入口隐藏测试，落地 `main.tsx` 角色路由守卫、`AppNav` 管理入口隔离、管理接口越权统一错误码 `NON_RETRYABLE_PERMISSION`，并在 role_guard 中追加越权审计 `admin.access.denied`。
 - 完成 `specs/005-desktop-agent-product/tasks.md` Phase 13（T088-T096）：新增真实链路 E2E 用例与性能测试（首事件延迟/恢复耗时），同步 backend/frontend/tauri 架构文档、quickstart、本地排障 runbook、发布检查清单与阶段收口记录。
 - 完成 `specs/005-desktop-agent-product/tasks.md` User Story 9（T076-T081）：新增 admin 审计查询合同/集成测试，扩展审计索引与过滤能力（actor/target/action/result/thread/run/trace/tool/time），并交付前端 `auditClient` 与 `AuditPage`（筛选、列表、链路详情）。

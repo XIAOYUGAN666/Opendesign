@@ -1,0 +1,254 @@
+<h2>工具调用和流式状态采用哪种主结构？</h2>
+<p class="subtitle">参考 assistant-ui 的思路：工具调用有独立 renderer、状态、结果、错误和原始数据入口；但我们全部写成本地组件，不安装它的包。</p>
+
+<style>
+  .od-cards {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+  }
+  .od-card {
+    cursor: pointer;
+  }
+  .od-preview {
+    border: 1px solid #e4e4e7;
+    border-radius: 14px;
+    background: #fff;
+    overflow: hidden;
+    min-height: 360px;
+  }
+  .od-chat {
+    padding: 18px;
+    display: grid;
+    gap: 14px;
+    background: #fafafa;
+  }
+  .od-message {
+    display: grid;
+    grid-template-columns: 26px minmax(0, 1fr);
+    gap: 10px;
+  }
+  .od-avatar {
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    background: #18181b;
+    color: #fff;
+    display: grid;
+    place-items: center;
+    font: 700 9px ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .od-body {
+    min-width: 0;
+  }
+  .od-body strong {
+    display: block;
+    font-size: 12px;
+    margin-bottom: 6px;
+  }
+  .od-body p {
+    margin: 0;
+    color: #52525b;
+    font-size: 12px;
+    line-height: 1.55;
+  }
+  .od-user {
+    justify-self: end;
+    max-width: 78%;
+    border-radius: 18px;
+    background: #f4f4f5;
+    padding: 9px 12px;
+    font-size: 12px;
+  }
+  .od-status-row {
+    margin-top: 10px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    align-items: center;
+  }
+  .od-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 24px;
+    border: 1px solid #d4d4d8;
+    border-radius: 999px;
+    background: #fff;
+    padding: 0 9px;
+    color: #3f3f46;
+    font-size: 11px;
+    font-weight: 650;
+  }
+  .od-pill.run {
+    border-color: #a5f3fc;
+    background: #ecfeff;
+    color: #0e7490;
+  }
+  .od-pill.ok {
+    border-color: #bbf7d0;
+    background: #f0fdf4;
+    color: #15803d;
+  }
+  .od-tool-list {
+    margin-top: 10px;
+    display: grid;
+    gap: 8px;
+  }
+  .od-tool {
+    border: 1px solid #e4e4e7;
+    border-radius: 10px;
+    background: #fff;
+    padding: 10px;
+    display: grid;
+    gap: 8px;
+  }
+  .od-tool-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 750;
+  }
+  .od-tool-meta {
+    color: #71717a;
+    font-size: 11px;
+  }
+  .od-result {
+    border-left: 2px solid #06b6d4;
+    padding-left: 9px;
+    color: #3f3f46;
+    font-size: 11px;
+    line-height: 1.5;
+  }
+  .od-timeline {
+    margin-top: 10px;
+    border-left: 2px solid #e4e4e7;
+    padding-left: 12px;
+    display: grid;
+    gap: 10px;
+  }
+  .od-step {
+    position: relative;
+    border: 1px solid #e4e4e7;
+    border-radius: 10px;
+    background: #fff;
+    padding: 9px 10px;
+    font-size: 12px;
+  }
+  .od-step:before {
+    content: "";
+    position: absolute;
+    left: -18px;
+    top: 13px;
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background: #06b6d4;
+  }
+  .od-caption {
+    padding: 14px 16px 16px;
+  }
+  .od-caption h3 {
+    margin: 0 0 6px;
+  }
+  .od-caption p {
+    margin: 0;
+    color: #62626d;
+    font-size: 13px;
+    line-height: 1.55;
+  }
+  @media (max-width: 980px) {
+    .od-cards {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+
+<div class="cards od-cards">
+  <div class="card od-card" data-choice="a" onclick="toggleSelect(this)">
+    <div class="card-image od-preview">
+      <div class="od-chat">
+        <div class="od-user">帮我查 RFEM 6 荷载组合，并给出设计建议。</div>
+        <div class="od-message">
+          <div class="od-avatar">OD</div>
+          <div class="od-body">
+            <strong>OpenDesign</strong>
+            <p>我会先检索知识库，再结合项目上下文整理建议。</p>
+            <div class="od-status-row">
+              <span class="od-pill run">流式生成中</span>
+              <span class="od-pill">2 个工具</span>
+              <span class="od-pill ok">1 完成</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="od-caption">
+        <h3>A. 极简状态胶囊</h3>
+        <p>最接近你截图：运行状态轻量化，只显示当前状态和工具数量。适合不想让工具 UI 抢占对话注意力。</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="card od-card" data-choice="b" onclick="toggleSelect(this)">
+    <div class="card-image od-preview">
+      <div class="od-chat">
+        <div class="od-user">帮我查 RFEM 6 荷载组合，并给出设计建议。</div>
+        <div class="od-message">
+          <div class="od-avatar">OD</div>
+          <div class="od-body">
+            <strong>OpenDesign</strong>
+            <p>我会先检索知识库，再结合项目上下文整理建议。</p>
+            <div class="od-tool-list">
+              <div class="od-tool">
+                <div class="od-tool-head">
+                  <span>Dlubal 知识库</span>
+                  <span class="od-pill ok">完成</span>
+                </div>
+                <div class="od-tool-meta">query: RFEM 6 荷载组合</div>
+                <div class="od-result">找到 4 条片段，引用 RFEM6 用户手册 p.12。</div>
+              </div>
+              <div class="od-tool">
+                <div class="od-tool-head">
+                  <span>联网搜索</span>
+                  <span class="od-pill run">执行中</span>
+                </div>
+                <div class="od-tool-meta">展开可查看参数、结果、原始 JSON</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="od-caption">
+        <h3>B. 工具卡片栈</h3>
+        <p>推荐方向：每个工具一个本地 renderer 卡片，默认摘要，支持展开参数/结果/错误。信息量清楚，但仍在对话里。</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="card od-card" data-choice="c" onclick="toggleSelect(this)">
+    <div class="card-image od-preview">
+      <div class="od-chat">
+        <div class="od-user">帮我查 RFEM 6 荷载组合，并给出设计建议。</div>
+        <div class="od-message">
+          <div class="od-avatar">OD</div>
+          <div class="od-body">
+            <strong>OpenDesign</strong>
+            <p>我会先检索知识库，再结合项目上下文整理建议。</p>
+            <div class="od-timeline">
+              <div class="od-step"><strong>计划</strong><br>确认查询目标和风险等级</div>
+              <div class="od-step"><strong>工具</strong><br>Dlubal 知识库完成，4 条引用</div>
+              <div class="od-step"><strong>工具</strong><br>联网搜索执行中</div>
+              <div class="od-step"><strong>输出</strong><br>整理设计建议</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="od-caption">
+        <h3>C. 完整时间线</h3>
+        <p>把计划、工具、队友、后台任务都串成步骤流。适合复杂 Agent，但日常聊天会更重，也更占高度。</p>
+      </div>
+    </div>
+  </div>
+</div>

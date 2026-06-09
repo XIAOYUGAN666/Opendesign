@@ -1,10 +1,44 @@
 # Admin Feature Module
 
-This module currently keeps the admin route shell only.
+Owner: OpenDesign Team
+Status: Active
+Last Updated: 2026-06-05
+Scope: frontend
+
+This module implements the local admin workbench for Dlubal knowledge indexing and thread capability persistence.
 
 ## Scope
-- `AdminPage` renders a placeholder for the reserved admin area.
-- No admin operations are exposed.
 
-## Entry
-- `index.ts` exposes the module-level metadata contract.
+- `AdminPage` renders the local admin landing page.
+- `KnowledgeAdminPage` manages Dlubal knowledge sources, source import, index jobs, and index status.
+- `api.ts` owns typed calls to the auxiliary FastAPI app mounted by `langgraph.json` `http.app`.
+
+## API Base URL
+
+The default admin API base URL resolves in this order:
+
+1. `VITE_OPENDESIGN_ADMIN_API_URL`
+2. `VITE_LANGGRAPH_API_URL`
+3. `http://127.0.0.1:2024`
+
+## Role Guard
+
+`src/main.tsx` only renders `/admin*` routes when:
+
+```js
+localStorage.getItem("app_role") === "admin"
+```
+
+This is a local workbench guard, not a production authentication system.
+
+## Backend Endpoints
+
+The module consumes:
+
+- `/api/admin/knowledge/sources`
+- `/api/admin/knowledge/sources/scan`
+- `/api/admin/knowledge/sources/import`
+- `/api/admin/knowledge/status`
+- `/api/admin/knowledge/index/rebuild`
+- `/api/admin/knowledge/index-jobs`
+- `/api/threads/{thread_id}/capabilities`
