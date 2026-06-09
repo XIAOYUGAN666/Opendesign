@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -25,6 +26,10 @@ def _safe_path(root: str | Path, relative_path: str | Path) -> Path:
 
 def _read_text(root: str | Path, relative_path: str | Path) -> str:
     return _safe_path(root, relative_path).read_text(encoding="utf-8")
+
+
+def _read_bytes(root: str | Path, relative_path: str | Path) -> bytes:
+    return _safe_path(root, relative_path).read_bytes()
 
 
 def _display_name(attachment: dict[str, Any]) -> str:
@@ -93,7 +98,7 @@ def build_attachment_content_blocks(
 
         if kind == "image" and attachment.get("storage_path"):
             try:
-                image_path = _safe_path(storage_root, attachment["storage_path"])
+                image_bytes = _read_bytes(storage_root, attachment["storage_path"])
             except (OSError, ValueError):
                 blocks.append(
                     {
@@ -102,11 +107,11 @@ def build_attachment_content_blocks(
                     }
                 )
                 continue
+            encoded = base64.b64encode(image_bytes).decode("ascii")
             blocks.append(
                 {
                     "type": "image",
-                    "source_type": "path",
-                    "path": str(image_path),
+                    "base64": encoded,
                     "mime_type": attachment.get("mime_type") or "application/octet-stream",
                 }
             )

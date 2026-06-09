@@ -1,4 +1,5 @@
 import asyncio
+import base64
 from types import SimpleNamespace
 
 from langchain_core.messages import AIMessage, HumanMessage
@@ -125,13 +126,16 @@ def test_pending_attachment_reads_are_projected(monkeypatch, tmp_path):
     assert result["pending_attachment_reads"] == []
 
 
-def test_image_attachment_projects_path_block(monkeypatch, tmp_path):
+def test_image_attachment_projects_base64_block_without_checkpointing_bytes(
+    monkeypatch, tmp_path
+):
     graph, captured_messages = _capturing_graph(monkeypatch, tmp_path)
     image = tmp_path / "thread-a" / "att_img" / "original.png"
     image.parent.mkdir(parents=True)
-    image.write_bytes(b"image bytes")
+    image_bytes = b"image bytes"
+    image.write_bytes(image_bytes)
 
-    asyncio.run(
+    result = asyncio.run(
         graph.ainvoke(
             {
                 "messages": [HumanMessage(content="看图")],
@@ -160,8 +164,39 @@ def test_image_attachment_projects_path_block(monkeypatch, tmp_path):
     ]
     assert image_blocks
     assert image_blocks[0]["mime_type"] == "image/png"
-    assert image_blocks[0]["source_type"] == "path"
-    assert image_blocks[0]["path"].startswith(str(tmp_path.resolve()))
+    assert "source_type" not in image_blocks[0]
+    assert base64.b64decode(image_blocks[0]["base64"]) == image_bytes
+
+    checkpoint_contents = "\n".join(str(message.content) for message in result["messages"])
+    assert image_blocks[0]["base64"] not in checkpoint_contents
+    assert image_bytes.decode("ascii") not in checkpoint_contents
+
+
+def test_image_attachment_read_failure_does_not_leak_paths(tmp_path):
+    from app.attachments.content_blocks import build_attachment_content_blocks
+
+    blocks = build_attachment_content_blocks(
+        "看图",
+        [
+            {
+                "attachment_id": "att_escape",
+                "kind": "image",
+                "display_name": "escape.png",
+                "mime_type": "image/png",
+                "storage_path": "../outside.png",
+                "status": "ready",
+            }
+        ],
+        tmp_path,
+    )
+
+    failure_blocks = [
+        part
+        for part in blocks
+        if isinstance(part, dict) and "读取失败" in part.get("text", "")
+    ]
+    assert failure_blocks
+    assert str(tmp_path) not in failure_blocks[-1]["text"]
 
 
 def test_missing_human_message_does_not_clear_pending(monkeypatch, tmp_path):
