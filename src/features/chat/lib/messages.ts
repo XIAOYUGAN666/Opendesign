@@ -52,8 +52,15 @@ export function messageText(message: BaseMessage): string {
   return messageContentText(message.content, true);
 }
 
+export function messageAttachments(message: BaseMessage): unknown[] {
+  const raw = message as { additional_kwargs?: { attachments?: unknown[] }; attachments?: unknown[] };
+  if (Array.isArray(raw.additional_kwargs?.attachments)) return raw.additional_kwargs.attachments;
+  if (Array.isArray(raw.attachments)) return raw.attachments;
+  return [];
+}
+
 export function isHumanMessage(message: BaseMessage): boolean {
-  return HumanMessage.isInstance(message) || (message as { type?: string }).type === "human";
+  return HumanMessage.isInstance(message) || isUnknownHumanMessage(message);
 }
 
 export function isAiMessage(message: BaseMessage): boolean {

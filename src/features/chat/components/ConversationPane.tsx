@@ -6,10 +6,12 @@ import type { AgentTodo, BackgroundTask, TeamMember, TeamMessage, TeamProtocol }
 import {
   isAiMessage,
   isHumanMessage,
+  messageAttachments,
   messageRenderKey,
   messageText,
 } from "../lib/messages";
 import type { InterruptView, ToolCallView } from "../types";
+import { MessageAttachments } from "../extensions/attachments/MessageAttachments";
 import MarkdownMessage from "./MarkdownMessage";
 import { RunEventsPanel } from "./RunEventsPanel";
 import { ToolCallList } from "./ToolTimeline";
@@ -131,6 +133,7 @@ export function ConversationPane({
                 const messageKey = messageRenderKey(message, index);
                 const messageToolCalls = toolCallGroups.byMessageKey.get(messageKey) ?? [];
                 const content = messageText(message);
+                const attachments = isUser ? messageAttachments(message) : [];
                 if (isAssistant && !content.trim() && messageToolCalls.length === 0) {
                   return null;
                 }
@@ -159,6 +162,9 @@ export function ConversationPane({
                             </div>
                           )}
                         </div>
+                      ) : null}
+                      {isUser && attachments.length > 0 ? (
+                        <MessageAttachments attachments={attachments} />
                       ) : null}
                       {isAssistant ? <ToolCallList toolCalls={messageToolCalls} /> : null}
                     </article>
