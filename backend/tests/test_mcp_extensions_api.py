@@ -219,9 +219,10 @@ def test_mcp_extension_service_rejects_tool_selection_when_discovery_fails():
         raise AssertionError("Expected ValueError")
 
 
-def test_legacy_mcp_connectors_api_stays_mounted_during_frontend_migration():
-    client = TestClient(app)
+def test_legacy_connector_route_is_not_mounted():
+    legacy_prefix = "/api/mcp/" + "connectors"
 
-    response = client.get("/api/mcp/connectors")
-
-    assert response.status_code == 200
+    assert all(
+        not getattr(route, "path", "").startswith(legacy_prefix)
+        for route in app.routes
+    )

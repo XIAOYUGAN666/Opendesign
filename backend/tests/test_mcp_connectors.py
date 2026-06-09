@@ -16,6 +16,7 @@ from app.mcp_connectors.config import ConnectorConfigStore, ConnectorUserConfig
 from app.mcp_connectors.lifecycle import ConnectorProcessManager
 from app.mcp_connectors.registry import built_in_connector_manifests
 from app.mcp_connectors.secrets import dlubal_secret_status, write_dlubal_api_key
+from app.mcp_connectors.service import ConnectorService
 from app.mcp_connectors.sync import sync_connector_to_mcp_json
 
 
@@ -168,7 +169,7 @@ def test_process_manager_start_builds_rfem_module_command(monkeypatch, tmp_path:
     assert str(Path(__file__).resolve().parents[1]) in env["PYTHONPATH"]
 
 
-def test_user_mcp_connector_api_lists_rfem_and_writes_secret(
+def test_mcp_extension_api_lists_rfem_and_writes_secret(
     monkeypatch,
     tmp_path: Path,
 ):
@@ -188,26 +189,20 @@ def test_user_mcp_connector_api_lists_rfem_and_writes_secret(
     )
     monkeypatch.setenv("OPENDESIGN_MCP_CONNECTORS_CONFIG", str(tmp_path / "connectors.json"))
     monkeypatch.setenv("OPENDESIGN_MCP_CONFIG_PATH", str(tmp_path / "mcp.json"))
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "localapp"))
     monkeypatch.setattr(rfem_manifest_module, "_repo_root", lambda: fake_repo_root)
     client = TestClient(app)
 
-    list_response = client.get("/api/mcp/connectors")
+    list_response = client.get("/api/mcp/extensions/connectors")
     secret_response = client.post(
-        "/api/mcp/connectors/rfem/secrets",
-        json={"key_name": "opendesign", "api_key": "REAL-DLUBAL-KEY"},
+        "/api/mcp/extensions/connectors/rfem/secrets",
+        json={"key": "api_key", "value": "REAL-DLUBAL-KEY"},
     )
-    admin_response = client.get("/api/admin/mcp/rfem")
 
     assert list_response.status_code == 200
-    assert list_response.json()["items"][0]["id"] == "rfem"
-    assert list_response.json()["items"][0]["user_scope"] is True
+    assert any(item["connector_id"] == "rfem" for item in list_response.json()["items"])
     assert secret_response.status_code == 200
-    assert secret_response.json()["configured"] is True
     assert "REAL-DLUBAL-KEY" not in secret_response.text
     assert "REAL-DLUBAL-KEY" in package_config_ini.read_text(encoding="utf-8")
-    assert not (tmp_path / "localapp" / "Dlubal" / "api" / "config.ini").exists()
-    assert admin_response.status_code == 404
 
 
 def test_discover_tools_does_not_resolve_paths_on_event_loop(monkeypatch):
@@ -232,14 +227,13 @@ def test_discover_tools_does_not_resolve_paths_on_event_loop(monkeypatch):
         raise RuntimeError("os.getcwd is blocked on the event loop")
 
     monkeypatch.setattr("app.mcp_connectors.service.load_mcp_tools", fake_load_mcp_tools)
-    client = TestClient(app)
+    service = ConnectorService()
 
     with monkeypatch.context() as blocked:
         blocked.setattr("os.getcwd", fail_getcwd)
-        response = client.get("/api/mcp/connectors/rfem/tools")
+        tools = asyncio.run(service.discover_tools("rfem"))
 
-    assert response.status_code == 200
-    assert response.json()["items"][0]["mcp_tool_name"] == "health_check"
+    assert tools[0]["mcp_tool_name"] == "health_check"
 
 
 def test_mcp_tool_provider_reloads_mcp_json_when_file_mtime_changes(

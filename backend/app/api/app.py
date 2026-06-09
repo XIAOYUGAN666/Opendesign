@@ -7,7 +7,6 @@ from app.api.routers import (
     attachments,
     health,
     knowledge_admin,
-    mcp_connectors,
     mcp_extensions,
     models,
     thread_capabilities,
@@ -27,7 +26,6 @@ app.add_middleware(
 app.include_router(attachments.router)
 app.include_router(health.router)
 app.include_router(knowledge_admin.router)
-app.include_router(mcp_connectors.router)
 app.include_router(mcp_extensions.router)
 app.include_router(models.router)
 app.include_router(thread_capabilities.router)

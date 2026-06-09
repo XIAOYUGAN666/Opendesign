@@ -127,8 +127,8 @@ describe("MCP connectors UI", () => {
     expect(screen.getByText("mock_design_brief")).toBeInTheDocument();
     expect(screen.queryByText(/自定义 MCP URL/)).toBeNull();
     const requestedUrls = fetchMock.mock.calls.map(([input]) => String(input));
-    expect(requestedUrls).not.toEqual(
-      expect.arrayContaining([expect.stringContaining("/api/mcp/connectors")]),
+    expect(requestedUrls).toEqual(
+      expect.arrayContaining([expect.stringContaining("/api/mcp/extensions/connectors")]),
     );
   });
 });
