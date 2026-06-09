@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException
+from langgraph_sdk.errors import NotFoundError
 
 import app.api.deps as deps
 from app.api.schemas import ModelSelectionRequest
@@ -16,9 +17,14 @@ async def set_thread_model_selection(thread_id: str, request: ModelSelectionRequ
         raise HTTPException(status_code=400, detail="所选模型当前不可用")
 
     client = deps.langgraph_client()
-    await client.threads.update_state(
-        thread_id,
-        {"model_selection": selection},
-        as_node="agent",
-    )
+    try:
+        await client.threads.update_state(
+            thread_id,
+            {"model_selection": selection},
+            as_node="agent",
+        )
+    except NotFoundError:
+        # In v2 streaming, the UI can learn the thread id before the command has
+        # created the thread record. The run input already carries this selection.
+        pass
     return {"thread_id": thread_id, "model_selection": selection}

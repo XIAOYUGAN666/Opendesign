@@ -30,6 +30,18 @@
   max-width: 100%;
 }
 
+.assistant-message-row.is-run-events.is-thinking {
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.run-events-thinking {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+}
+
 .run-events-header {
   align-items: center;
   flex-wrap: wrap;

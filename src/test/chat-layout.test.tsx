@@ -315,16 +315,18 @@ describe("Chat layout", () => {
     expect(submitMock).not.toHaveBeenCalled();
   });
 
-  it("fills the composer from an empty-state quick task", async () => {
+  it("renders a minimal empty-state greeting without quick tasks", async () => {
     render(<ChatLayout />);
 
     const canvas = await screen.findByTestId("conversation-canvas");
-    expect(within(canvas).getByTestId("assistant-empty-logo")).toBeInTheDocument();
-    expect(within(canvas).queryByText("OD")).toBeNull();
-
-    fireEvent.click(await screen.findByRole("button", { name: "分析当前项目结构" }));
-
-    expect(screen.getByRole("textbox", { name: "消息输入" })).toHaveValue("分析当前项目结构，指出关键模块和潜在风险。");
+    expect(within(canvas).getByRole("heading", { name: "你好!" })).toBeInTheDocument();
+    expect(within(canvas).getByText("今天我能帮你什么?")).toBeInTheDocument();
+    expect(within(canvas).queryByTestId("assistant-empty-logo")).not.toBeInTheDocument();
+    expect(within(canvas).queryByRole("heading", { name: "OpenDesign Agent" })).not.toBeInTheDocument();
+    expect(within(canvas).queryByText("工程分析、设计推演和技术问答。")).not.toBeInTheDocument();
+    expect(within(canvas).queryByRole("button", { name: "分析当前项目结构" })).not.toBeInTheDocument();
+    expect(within(canvas).queryByRole("button", { name: "审查前端页面" })).not.toBeInTheDocument();
+    expect(within(canvas).queryByRole("button", { name: "制定实现计划" })).not.toBeInTheDocument();
   });
 
   it("does not keep the empty welcome panel visible while the first run is streaming", async () => {

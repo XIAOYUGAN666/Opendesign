@@ -46,7 +46,6 @@ export type ConversationPaneProps = {
   onApprovalDraftChange: (value: string) => void;
   onRespondToApproval: (type: "approve" | "edit" | "reject") => void;
   onScrollToBottom: () => void;
-  onSelectPrompt: (value: string) => void;
   onThreadScroll: (event: UIEvent<HTMLDivElement>) => void;
   onStopRun: () => void;
   scrollRef: Ref<HTMLDivElement>;
@@ -81,7 +80,6 @@ export function ConversationPane({
   onApprovalDraftChange,
   onRespondToApproval,
   onScrollToBottom,
-  onSelectPrompt,
   onThreadScroll,
   onStopRun,
   scrollRef,
@@ -98,35 +96,8 @@ export function ConversationPane({
           <div className="conversation-canvas" data-testid="conversation-canvas">
             {visibleMessages.length === 0 && !hasRunActivity ? (
               <div className="assistant-empty-state">
-                <img
-                  className="assistant-empty-mark"
-                  data-testid="assistant-empty-logo"
-                  src={openDesignAgentIcon}
-                  alt=""
-                  aria-hidden="true"
-                />
-                <h2>OpenDesign Agent</h2>
-                <p>工程分析、设计推演和技术问答。</p>
-                <div className="assistant-empty-actions" aria-label="快捷任务">
-                  <button
-                    type="button"
-                    onClick={() => onSelectPrompt("分析当前项目结构，指出关键模块和潜在风险。")}
-                  >
-                    分析当前项目结构
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onSelectPrompt("审查当前前端页面，给出可落地的优化建议。")}
-                  >
-                    审查前端页面
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onSelectPrompt("基于当前代码，制定下一步实现计划。")}
-                  >
-                    制定实现计划
-                  </button>
-                </div>
+                <h2>你好!</h2>
+                <p>今天我能帮你什么?</p>
               </div>
             ) : null}
 

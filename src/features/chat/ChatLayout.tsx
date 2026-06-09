@@ -398,7 +398,7 @@ export function ChatLayout() {
       return "正在停止";
     }
     if (stream.isLoading) {
-      return "流式生成中";
+      return "正在思考...";
     }
     if (stream.error) {
       return "运行异常";
@@ -1091,7 +1091,6 @@ export function ChatLayout() {
           onApprovalDraftChange={setApprovalDraftArgs}
           onRespondToApproval={(type) => void respondToApproval(type)}
           onScrollToBottom={() => scrollToThreadBottom("smooth")}
-          onSelectPrompt={setDraft}
           onThreadScroll={onThreadScroll}
           onStopRun={() => void stopRun()}
           scrollRef={scrollRef}
