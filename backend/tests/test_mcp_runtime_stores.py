@@ -144,7 +144,9 @@ def test_audit_store_redacts_secrets_and_limits_summaries(tmp_path):
         "ok": True,
         "nested": {
             "client_secret": "client-secret-value",
+            "basic_text": "Authorization: Basic BASIC-SECRET",
             "auth_text": "Authorization: Bearer REAL-SECRET",
+            "json_text": '{"api_key": "JSON-SECRET", "client_secret": "CLIENT-JSON-SECRET"}',
             "text": "Bearer output-bearer-secret",
         },
         "payload": "x" * 5000,
@@ -168,7 +170,10 @@ def test_audit_store_redacts_secrets_and_limits_summaries(tmp_path):
             },
             "message": (
                 "Authorization: Bearer REAL-SECRET "
+                "Authorization: Basic BASIC-SECRET "
                 "authorization=Bearer EQUALS-SECRET "
+                "authorization=Token TOKEN-SECRET "
+                '{"api_key": "JSON-SECRET", "client_secret": "CLIENT-JSON-SECRET"} '
                 "Bearer bearer-secret token=token-secret"
             ),
         },
@@ -191,6 +196,9 @@ def test_audit_store_redacts_secrets_and_limits_summaries(tmp_path):
         "call-error",
         error=(
             "RFEM failed Authorization: Bearer REAL-SECRET "
+            "Authorization: Basic BASIC-SECRET "
+            "authorization=Token TOKEN-SECRET "
+            '{"api_key": "JSON-SECRET", "client_secret": "CLIENT-JSON-SECRET"} '
             "authorization: error-secret "
             "Bearer error-bearer-secret api_key=error-api-secret "
             + ("z" * 5000)
@@ -216,6 +224,10 @@ def test_audit_store_redacts_secrets_and_limits_summaries(tmp_path):
         "case-secret",
         "REAL-SECRET",
         "EQUALS-SECRET",
+        "BASIC-SECRET",
+        "TOKEN-SECRET",
+        "JSON-SECRET",
+        "CLIENT-JSON-SECRET",
         "bearer-secret",
         "token-secret",
         "client-secret-value",

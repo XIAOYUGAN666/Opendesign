@@ -33,10 +33,18 @@ _SECRET_KEY_FRAGMENTS = {
     "clientsecret",
     "xapikey",
 }
+_SECRET_KEY_PATTERN = (
+    r"access[_-]?token|refresh[_-]?token|client[_-]?secret|"
+    r"api[_-]?key|x-api-key|authorization|auth|token|secret|password"
+)
 _SECRET_ASSIGNMENT_RE = re.compile(
-    r"(?i)\b(access[_-]?token|refresh[_-]?token|client[_-]?secret|"
-    r"api[_-]?key|x-api-key|authorization|auth|token|secret|password)"
-    r"(\s*[:=]\s*)([^\s,;&]+)"
+    rf"(?i)\b({_SECRET_KEY_PATTERN})(\s*[:=]\s*)([^\s,;&]+)"
+)
+_JSON_SECRET_RE = re.compile(
+    rf"(?i)([\"'](?:{_SECRET_KEY_PATTERN})[\"']\s*:\s*[\"'])(.*?)([\"'])"
+)
+_AUTH_SCHEME_ASSIGNMENT_RE = re.compile(
+    r"(?i)\b(authorization)(\s*[:=]\s*)(Bearer|Basic|Token)\s+([^\s,;&]+)"
 )
 _BEARER_RE = re.compile(r"(?i)\bBearer\s+([A-Za-z0-9._~+/=-]+)")
 
@@ -61,7 +69,9 @@ def _is_secret_key(key: object) -> bool:
 
 
 def _redact_string(value: str) -> str:
-    redacted = _BEARER_RE.sub("Bearer ***", value)
+    redacted = _JSON_SECRET_RE.sub(r"\1***\3", value)
+    redacted = _AUTH_SCHEME_ASSIGNMENT_RE.sub(r"\1\2\3 ***", redacted)
+    redacted = _BEARER_RE.sub("Bearer ***", redacted)
     return _SECRET_ASSIGNMENT_RE.sub(r"\1\2***", redacted)
 
 
