@@ -57,9 +57,57 @@ describe("chat attachment validation", () => {
   });
 
   it("accepts PNG, PDF, and Markdown when the selected model supports them", () => {
-    const files = [file("diagram.png", "image/png"), file("report.pdf", "application/pdf"), file("notes.md", "text/markdown")];
+    const files = [
+      file("diagram.png", "image/png"),
+      file("report.pdf", "application/pdf"),
+      file("notes.md", "text/markdown"),
+    ];
 
     expect(validateDraftFiles(files, [], allSupported).errors).toEqual([]);
+  });
+
+  it("accepts exactly five attachments across existing and new drafts", () => {
+    const existing = [
+      existingAttachment("existing-1"),
+      existingAttachment("existing-2"),
+      existingAttachment("existing-3"),
+    ];
+
+    const result = validateDraftFiles(
+      [file("new-1.txt", "text/plain"), file("new-2.txt", "text/plain")],
+      existing,
+      allSupported,
+    );
+
+    expect(result.errors).toEqual([]);
+  });
+
+  it("accepts a single attachment exactly 20 MB large", () => {
+    const result = validateDraftFiles(
+      [file("exact.pdf", "application/pdf", 20 * 1024 * 1024)],
+      [],
+      allSupported,
+    );
+
+    expect(result.errors).toEqual([]);
+  });
+
+  it("accepts attachments exactly 50 MB in total", () => {
+    const existing = [
+      existingAttachment("existing-1", 15 * 1024 * 1024),
+      existingAttachment("existing-2", 15 * 1024 * 1024),
+    ];
+
+    const result = validateDraftFiles(
+      [
+        file("new-1.txt", "text/plain", 10 * 1024 * 1024),
+        file("new-2.txt", "text/plain", 10 * 1024 * 1024),
+      ],
+      existing,
+      allSupported,
+    );
+
+    expect(result.errors).toEqual([]);
   });
 
   it("rejects SVG files as an unsupported type", () => {
@@ -69,6 +117,38 @@ describe("chat attachment validation", () => {
       expect.objectContaining({
         code: "unsupported_type",
         fileName: "icon.svg",
+      }),
+    ]);
+  });
+
+  it("rejects files without a supported extension even when MIME type is supported", () => {
+    const candidate = file("diagram", "image/png");
+    const result = validateDraftFiles([candidate], [], allSupported);
+
+    expect(kindForFile(candidate)).toBeNull();
+    expect(result.errors).toEqual([
+      expect.objectContaining({
+        code: "unsupported_type",
+        fileName: "diagram",
+      }),
+    ]);
+  });
+
+  it("rejects files when extension and MIME type do not match", () => {
+    const result = validateDraftFiles(
+      [file("photo.png", "image/jpeg"), file("report.pdf", "text/plain")],
+      [],
+      allSupported,
+    );
+
+    expect(result.errors).toEqual([
+      expect.objectContaining({
+        code: "unsupported_type",
+        fileName: "photo.png",
+      }),
+      expect.objectContaining({
+        code: "unsupported_type",
+        fileName: "report.pdf",
       }),
     ]);
   });
@@ -117,7 +197,11 @@ describe("chat attachment validation", () => {
   });
 
   it("rejects a single attachment larger than 20 MB", () => {
-    const result = validateDraftFiles([file("large.pdf", "application/pdf", 20 * 1024 * 1024 + 1)], [], allSupported);
+    const result = validateDraftFiles(
+      [file("large.pdf", "application/pdf", 20 * 1024 * 1024 + 1)],
+      [],
+      allSupported,
+    );
 
     expect(result.errors).toEqual([
       expect.objectContaining({
@@ -129,7 +213,11 @@ describe("chat attachment validation", () => {
 
   it("rejects attachments larger than 50 MB in total", () => {
     const existing = [existingAttachment("existing", 30 * 1024 * 1024)];
-    const result = validateDraftFiles([file("large.pdf", "application/pdf", 20 * 1024 * 1024 + 1)], existing, allSupported);
+    const result = validateDraftFiles(
+      [file("large.pdf", "application/pdf", 20 * 1024 * 1024 + 1)],
+      existing,
+      allSupported,
+    );
 
     expect(result.errors).toEqual(
       expect.arrayContaining([

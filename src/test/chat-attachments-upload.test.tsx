@@ -71,11 +71,12 @@ describe("chat attachment upload client", () => {
   it("posts the file to the thread attachments endpoint and reports upload progress", async () => {
     vi.stubGlobal("XMLHttpRequest", MockXMLHttpRequest);
     const onProgress = vi.fn();
+    const attachmentFile = new File(["file"], "diagram.png", { type: "image/png" });
 
     const record = await uploadAttachment({
       apiUrl: "http://127.0.0.1:2024",
       threadId: "thread-a",
-      file: new File(["file"], "diagram.png", { type: "image/png" }),
+      file: attachmentFile,
       onProgress,
     });
 
@@ -85,6 +86,7 @@ describe("chat attachment upload client", () => {
       "http://127.0.0.1:2024/api/threads/thread-a/attachments",
     );
     expect(MockXMLHttpRequest.instances[0].requestBody).toBeInstanceOf(FormData);
+    expect((MockXMLHttpRequest.instances[0].requestBody as FormData).get("file")).toBe(attachmentFile);
     expect(onProgress).toHaveBeenCalledWith(25);
     expect(record).toEqual({
       attachment_id: "att-1",

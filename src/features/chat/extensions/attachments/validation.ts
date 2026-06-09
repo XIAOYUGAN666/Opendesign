@@ -22,7 +22,6 @@ export interface AttachmentValidationResult {
   errors: AttachmentValidationError[];
 }
 
-const IMAGE_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 const TEXT_MIME_TYPES = new Set(["text/plain", "text/markdown"]);
 
 function extensionForFile(file: File) {
@@ -52,18 +51,6 @@ export function kindForFile(file: File): AttachmentKind | null {
 
   if ((extension === "md" || extension === "markdown") && TEXT_MIME_TYPES.has(mimeType)) {
     return "text";
-  }
-
-  if (!extension) {
-    if (IMAGE_MIME_TYPES.has(mimeType)) {
-      return "image";
-    }
-    if (mimeType === "application/pdf") {
-      return "pdf";
-    }
-    if (TEXT_MIME_TYPES.has(mimeType)) {
-      return "text";
-    }
   }
 
   return null;
