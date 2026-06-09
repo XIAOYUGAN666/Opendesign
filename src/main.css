@@ -86,18 +86,12 @@ select:focus-visible {
   border-bottom: 1px solid #e2e8f0;
 }
 
-.app-nav-brand-mark {
+.app-nav-brand-logo {
   width: 34px;
   height: 34px;
   border-radius: 7px;
-  background: #1e293b;
-  color: #f8fafc;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-family: "Fira Code", monospace;
-  font-size: 12px;
-  font-weight: 700;
+  display: block;
+  object-fit: cover;
 }
 
 [data-testid="app-nav"] .app-nav-brand strong {
@@ -105,13 +99,6 @@ select:focus-visible {
   color: #0f172a;
   font-size: 14px;
   font-weight: 700;
-}
-
-[data-testid="app-nav"] .app-nav-brand span {
-  display: block;
-  margin-top: 2px;
-  color: #64748b;
-  font-size: 11px;
 }
 
 [data-testid="app-nav"] ul {

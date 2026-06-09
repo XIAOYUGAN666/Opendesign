@@ -11,6 +11,7 @@ import {
   messageText,
 } from "../lib/messages";
 import type { InterruptView, ToolCallView } from "../types";
+import openDesignAgentIcon from "../../../assets/opendesign-agent-icon.png";
 import { MessageAttachments } from "../extensions/attachments/MessageAttachments";
 import MarkdownMessage from "./MarkdownMessage";
 import { RunEventsPanel } from "./RunEventsPanel";
@@ -97,7 +98,13 @@ export function ConversationPane({
           <div className="conversation-canvas" data-testid="conversation-canvas">
             {visibleMessages.length === 0 && !hasRunActivity ? (
               <div className="assistant-empty-state">
-                <div className="assistant-empty-mark">OD</div>
+                <img
+                  className="assistant-empty-mark"
+                  data-testid="assistant-empty-logo"
+                  src={openDesignAgentIcon}
+                  alt=""
+                  aria-hidden="true"
+                />
                 <h2>OpenDesign Agent</h2>
                 <p>工程分析、设计推演和技术问答。</p>
                 <div className="assistant-empty-actions" aria-label="快捷任务">
@@ -145,7 +152,15 @@ export function ConversationPane({
                     }`}
                     data-testid="conversation-message-item"
                   >
-                    {isAssistant ? <div className="assistant-message-avatar">OD</div> : null}
+                    {isAssistant ? (
+                      <img
+                        className="assistant-message-avatar"
+                        data-testid="assistant-message-logo"
+                        src={openDesignAgentIcon}
+                        alt=""
+                        aria-hidden="true"
+                      />
+                    ) : null}
                     <article className="assistant-message">
                       {isAssistant ? (
                         <header className="assistant-message-header">

@@ -20,8 +20,8 @@
 }
 
 .assistant-composer-box:focus-within {
-  border-color: #a1a1aa;
-  box-shadow: 0 0 0 3px rgba(8, 145, 178, 0.12), 0 10px 30px rgba(15, 23, 42, 0.08);
+  border-color: #d4d4d8;
+  box-shadow: 0 0 0 4px rgba(24, 24, 27, 0.06), 0 10px 30px rgba(15, 23, 42, 0.08);
 }
 
 .assistant-composer textarea {
@@ -36,6 +36,12 @@
   font: inherit;
   font-size: 15px;
   line-height: 1.45;
+}
+
+.assistant-composer textarea:focus,
+.assistant-composer textarea:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
 }
 
 .assistant-composer textarea::placeholder {

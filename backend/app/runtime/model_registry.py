@@ -11,7 +11,7 @@ _DEFAULT_MODELS: list[dict[str, Any]] = [
     {
         "id": "openai:gpt-5.5",
         "displayName": "GPT-5.5",
-        "tags": ["默认", "推理", "编码", "长上下文"],
+        "tags": ["推理", "编码", "长上下文"],
         "defaultFor": "auto-complex",
     },
     {

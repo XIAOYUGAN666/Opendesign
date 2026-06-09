@@ -44,8 +44,12 @@ describe("Thread sidebar", () => {
     render(<ChatLayout />);
 
     const workspaceNav = await screen.findByRole("navigation", { name: "OpenDesign 工作台导航" });
+    const sidebar = screen.getByLabelText("会话侧边栏");
     expect(within(workspaceNav).getByRole("link", { name: "助手会话" })).toHaveAttribute("href", "/");
     expect(within(workspaceNav).getByRole("link", { name: "连接器" })).toHaveAttribute("href", "/connectors");
+    expect(within(sidebar).getByTestId("sider-brand-logo")).toBeInTheDocument();
+    expect(within(sidebar).queryByText("OD")).toBeNull();
+    expect(within(sidebar).queryByText("本地 Agent 工作台")).toBeNull();
     expect(screen.getByRole("button", { name: "新聊天" }).closest(".sider-header")).not.toBeNull();
     expect(screen.getByRole("region", { name: "当前会话" })).toBeInTheDocument();
     expect(screen.getByText("线程 ID")).toBeInTheDocument();

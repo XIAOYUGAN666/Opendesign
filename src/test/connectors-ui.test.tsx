@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import AppNav from "../features/chat/components/AppNav";
@@ -101,7 +101,11 @@ describe("MCP connectors UI", () => {
   it("shows the connectors navigation item to normal users", () => {
     render(<AppNav role="user" currentPath="/connectors" />);
 
-    expect(screen.getByRole("navigation", { name: "OpenDesign 工作台导航" })).toBeInTheDocument();
+    const appNav = screen.getByRole("navigation", { name: "OpenDesign 工作台导航" });
+    expect(appNav).toBeInTheDocument();
+    expect(within(appNav).getByTestId("app-nav-brand-logo")).toBeInTheDocument();
+    expect(within(appNav).queryByText("OD")).toBeNull();
+    expect(within(appNav).queryByText("本地 Agent 工作台")).toBeNull();
     expect(screen.getByRole("link", { name: "助手会话" })).toHaveAttribute("href", "/");
     expect(screen.getByRole("link", { name: "连接器" })).toHaveAttribute("href", "/connectors");
     expect(screen.getByRole("link", { name: "连接器" })).toHaveAttribute("aria-current", "page");

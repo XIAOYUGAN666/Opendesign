@@ -260,14 +260,8 @@
   width: 28px;
   height: 28px;
   border-radius: 8px;
-  background: #18181b;
-  color: #fafafa;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-family: "Fira Code", monospace;
-  font-size: 10px;
-  font-weight: 700;
+  display: block;
+  object-fit: cover;
 }
 
 .assistant-message {
