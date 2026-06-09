@@ -87,14 +87,18 @@ export function AttachmentDetailDialog({
   const openerRef = useRef<HTMLElement | null>(null);
   const [statusMessage, setStatusMessage] = useState("");
 
-  const downloadHref = useMemo(() => attachmentUrl(attachment, "download"), [attachment]);
+  const isReady = attachment.status === "ready";
+  const downloadHref = useMemo(
+    () => (isReady ? attachmentUrl(attachment, "download") : null),
+    [attachment, isReady],
+  );
   const contentHref = useMemo(() => attachmentUrl(attachment, "content"), [attachment]);
   const thumbnailHref = useMemo(() => attachmentUrl(attachment, "thumbnail"), [attachment]);
   const threadMissing = !attachment.thread_id?.trim();
   const canCopyExtractedText =
     Boolean(contentHref) &&
     !threadMissing &&
-    attachment.status === "ready" &&
+    isReady &&
     attachment.kind !== "image" &&
     attachment.char_count != null &&
     attachment.char_count > 0;

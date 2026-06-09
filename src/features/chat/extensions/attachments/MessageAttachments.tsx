@@ -16,7 +16,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function stringField(value: unknown): string | undefined {
-  return typeof value === "string" ? value : undefined;
+  if (typeof value !== "string") {
+    return undefined;
+  }
+  const trimmed = value.trim();
+  return trimmed ? trimmed : undefined;
 }
 
 function numberField(value: unknown): number | undefined {
@@ -40,6 +44,19 @@ function normalizeAttachment(value: unknown): AttachmentRecord | null {
   }
 
   if (kind !== "image" && kind !== "pdf" && kind !== "text") {
+    return null;
+  }
+
+  if (
+    status !== "pending" &&
+    status !== "uploading" &&
+    status !== "stored" &&
+    status !== "processing" &&
+    status !== "ready" &&
+    status !== "rejected" &&
+    status !== "error" &&
+    status !== "deleted"
+  ) {
     return null;
   }
 

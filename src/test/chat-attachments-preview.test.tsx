@@ -241,6 +241,74 @@ describe("sent message attachment previews", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: /打开附件 rejected\.md/ }));
     expect(await screen.findByRole("button", { name: "复制提取文本" })).toBeDisabled();
+    expect(screen.queryByRole("link", { name: "下载" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "下载" })).toBeDisabled();
+  });
+
+  it("disables download and copy controls for deleted attachments", async () => {
+    streamMocks.stream.messages = [
+      {
+        id: "human-with-deleted-attachment",
+        type: "human",
+        content: "附件已经删除",
+        additional_kwargs: {
+          attachments: [
+            attachment({
+              attachment_id: "att_deleted",
+              display_name: "deleted.pdf",
+              status: "deleted",
+              char_count: 100,
+            }),
+          ],
+        },
+      },
+    ] as never;
+
+    render(<ChatLayout />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /打开附件 deleted\.pdf/ }));
+
+    expect(screen.queryByRole("link", { name: "下载" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "下载" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "复制提取文本" })).toBeDisabled();
+  });
+
+  it("filters invalid attachment records and never renders an empty thumbnail src", async () => {
+    streamMocks.stream.messages = [
+      {
+        id: "human-with-invalid-attachments",
+        type: "human",
+        content: "请阅读附件",
+        additional_kwargs: {
+          attachments: [
+            attachment({
+              attachment_id: "   ",
+              display_name: "missing-id.pdf",
+            }),
+            attachment({
+              attachment_id: "att_blank_name",
+              display_name: "   ",
+            }),
+            attachment({
+              attachment_id: "att_image",
+              display_name: "photo.png",
+              kind: "image",
+              mime_type: "image/png",
+              thumbnail_url: "",
+            }),
+          ],
+        },
+      },
+    ] as never;
+
+    render(<ChatLayout />);
+
+    expect(screen.queryByRole("button", { name: /missing-id\.pdf/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /att_blank_name/ })).not.toBeInTheDocument();
+
+    const imageCard = await screen.findByRole("button", { name: /打开附件 photo\.png/ });
+    const thumbnail = imageCard.querySelector<HTMLImageElement>(".message-attachment-thumbnail");
+    expect(thumbnail?.getAttribute("src") ?? "").not.toBe("");
   });
 
   it("does not render attachments on assistant messages", async () => {
