@@ -42,6 +42,8 @@ import {
   formatToolValue,
 } from "./lib/toolCalls";
 import { buildToolCallGroups } from "./lib/toolCallViews";
+import { useAttachmentDrafts } from "./extensions/attachments/useAttachmentDrafts";
+import type { AttachmentModelCapability } from "./extensions/attachments/types";
 import type {
   AgentState,
   InterruptView,
@@ -59,6 +61,10 @@ const DEFAULT_CAPABILITIES: ThreadCapabilities = {
   dlubal_knowledge_enabled: false,
 };
 const DEFAULT_MODEL_SELECTION: ModelSelection = { mode: "auto" };
+const DEFAULT_ATTACHMENT_CAPABILITY: AttachmentModelCapability = {
+  supports: { image: true, pdf: true, text: true },
+  supportedModels: [],
+};
 const SCROLL_BOTTOM_THRESHOLD = 96;
 
 function isScrolledNearBottom(element: HTMLElement): boolean {
@@ -241,6 +247,7 @@ export function ChatLayout() {
   const [consumedApprovalKeys, setConsumedApprovalKeys] = useState<Set<string>>(() => new Set());
   const [isAtThreadBottom, setIsAtThreadBottom] = useState(true);
   const [copyStatusMessage, setCopyStatusMessage] = useState("");
+  const attachmentDrafts = useAttachmentDrafts(DEFAULT_ATTACHMENT_CAPABILITY);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const capabilitiesRef = useRef(capabilities);
   const modelSelectionRef = useRef<ModelSelection>(DEFAULT_MODEL_SELECTION);
@@ -661,6 +668,26 @@ export function ChatLayout() {
       return;
     }
 
+    let pendingAttachments: unknown[] = [];
+    if (attachmentDrafts.drafts.length > 0) {
+      const currentThreadId = activeThreadIdRef.current ?? stream.threadId ?? threadId;
+      if (!currentThreadId) {
+        setSubmitError("请先创建会话后再上传附件");
+        return;
+      }
+
+      try {
+        pendingAttachments = await attachmentDrafts.uploadReadyDrafts(
+          AGENT_SERVER_URL,
+          currentThreadId,
+        );
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "附件上传失败";
+        setSubmitError(message || "附件上传失败");
+        return;
+      }
+    }
+
     setDraft("");
     setOptimisticUserMessage(content);
     setSubmitError("");
@@ -671,6 +698,7 @@ export function ChatLayout() {
       await (stream.submit as (values: unknown, options?: unknown) => Promise<void>)(
         {
           messages: [{ type: "human", content }],
+          pending_attachments: pendingAttachments,
           ...capabilitiesRef.current,
           model_selection: modelSelectionRef.current,
         },
@@ -683,7 +711,9 @@ export function ChatLayout() {
       setOptimisticUserMessage("");
       const message = error instanceof Error ? error.message : "提交失败";
       setSubmitError(message);
+      return;
     }
+    attachmentDrafts.clearDrafts();
   }
 
   function onSubmit(event: FormEvent<HTMLFormElement>): void {
@@ -712,6 +742,7 @@ export function ChatLayout() {
     setCapabilities(nextCapabilities);
     setModelSelection(DEFAULT_MODEL_SELECTION);
     setDraft("");
+    attachmentDrafts.clearDrafts();
     setOptimisticUserMessage("");
     setSubmitError("");
   }
@@ -741,6 +772,7 @@ export function ChatLayout() {
       setCapabilities(nextCapabilities);
       setModelSelection(DEFAULT_MODEL_SELECTION);
       setDraft("");
+      attachmentDrafts.clearDrafts();
       setOptimisticUserMessage("");
       setSubmitError("");
     } catch (error) {
@@ -798,6 +830,7 @@ export function ChatLayout() {
     setCapabilities(nextCapabilities);
     setModelSelection(DEFAULT_MODEL_SELECTION);
     setDraft("");
+    attachmentDrafts.clearDrafts();
     setOptimisticUserMessage("");
     setSubmitError("");
     approvalSubmittingKeyRef.current = null;
@@ -968,8 +1001,11 @@ export function ChatLayout() {
           isSendDisabled={!canSendModelRequest}
           isStopping={isRunCancelling}
           knowledgeStatusMessage={knowledgeStatusMessage}
+          attachmentDrafts={attachmentDrafts.drafts}
+          onAddAttachmentFiles={attachmentDrafts.addFiles}
           onDraftChange={setDraft}
           onKeyDown={onKeyDown}
+          onRemoveAttachment={attachmentDrafts.removeDraft}
           onSubmit={onSubmit}
           onToggleCapability={updateCapability}
           sendDisabledReason={modelDisabledReason}

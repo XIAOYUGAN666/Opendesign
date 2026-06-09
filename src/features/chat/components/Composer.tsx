@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import type { FormEvent, KeyboardEvent } from "react";
+import type { ClipboardEvent, DragEvent, FormEvent, KeyboardEvent } from "react";
 import {
   BookOpen,
   Cable,
@@ -14,9 +14,15 @@ import {
 } from "lucide-react";
 
 import type { ThreadCapabilities } from "../../admin/api";
+import { AttachmentStrip } from "../extensions/attachments/AttachmentStrip";
+import type { DraftAttachment } from "../extensions/attachments/types";
 import "./composer.css";
 
+const ATTACHMENT_ACCEPT =
+  ".png,.jpg,.jpeg,.webp,.pdf,.txt,.md,.markdown,image/png,image/jpeg,image/webp,application/pdf,text/plain,text/markdown";
+
 export type ComposerProps = {
+  attachmentDrafts?: DraftAttachment[];
   capabilities: ThreadCapabilities;
   dlubalStatus: string;
   draft: string;
@@ -24,14 +30,17 @@ export type ComposerProps = {
   isSendDisabled?: boolean;
   isStopping: boolean;
   knowledgeStatusMessage: string;
+  onAddAttachmentFiles?: (files: FileList | File[]) => void;
   onDraftChange: (value: string) => void;
   onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
+  onRemoveAttachment?: (id: string) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onToggleCapability: (key: keyof ThreadCapabilities) => void | Promise<void>;
   sendDisabledReason?: string;
 };
 
 export function Composer({
+  attachmentDrafts = [],
   capabilities,
   dlubalStatus,
   draft,
@@ -39,14 +48,17 @@ export function Composer({
   isSendDisabled,
   isStopping,
   knowledgeStatusMessage,
+  onAddAttachmentFiles,
   onDraftChange,
   onKeyDown,
+  onRemoveAttachment,
   onSubmit,
   onToggleCapability,
   sendDisabledReason,
 }: ComposerProps) {
   const inputId = useId();
   const menuId = useId();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const toolsButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -56,6 +68,28 @@ export function Composer({
   const submitLabel = isStopping ? "正在停止" : isStopAction ? "停止生成" : "发送";
   const isExternallyDisabled = Boolean(isSendDisabled && !isStopAction);
   const finalSubmitLabel = isExternallyDisabled ? sendDisabledReason || "无法发送" : submitLabel;
+
+  function addFiles(files: FileList | File[]): void {
+    onAddAttachmentFiles?.(files);
+  }
+
+  function onPaste(event: ClipboardEvent<HTMLFormElement>): void {
+    const files = Array.from(event.clipboardData.files);
+    if (files.length === 0) {
+      return;
+    }
+    event.preventDefault();
+    addFiles(files);
+  }
+
+  function onDrop(event: DragEvent<HTMLFormElement>): void {
+    const files = Array.from(event.dataTransfer.files);
+    if (files.length === 0) {
+      return;
+    }
+    event.preventDefault();
+    addFiles(files);
+  }
 
   useLayoutEffect(() => {
     const textarea = textareaRef.current;
@@ -95,8 +129,16 @@ export function Composer({
   }, [isToolsOpen]);
 
   return (
-    <form className="assistant-composer" data-testid="composer-shell" onSubmit={onSubmit}>
+    <form
+      className="assistant-composer"
+      data-testid="composer-shell"
+      onDragOver={(event) => event.preventDefault()}
+      onDrop={onDrop}
+      onPaste={onPaste}
+      onSubmit={onSubmit}
+    >
       <div className="assistant-composer-box">
+        <AttachmentStrip drafts={attachmentDrafts} onRemove={(id) => onRemoveAttachment?.(id)} />
         <label className="assistant-sr-only" htmlFor={inputId}>
           消息输入
         </label>
@@ -112,12 +154,24 @@ export function Composer({
           placeholder="发送消息...（@ 以提及，/ 用于命令）"
         />
         <div className="assistant-composer-footer">
+          <input
+            ref={fileInputRef}
+            className="assistant-sr-only"
+            type="file"
+            multiple
+            accept={ATTACHMENT_ACCEPT}
+            aria-label="添加附件"
+            onChange={(event) => {
+              addFiles(event.currentTarget.files ?? []);
+              event.currentTarget.value = "";
+            }}
+          />
           <button
             type="button"
             className="assistant-plus-button"
-            aria-label="添加附件暂不可用"
-            title="添加附件暂不可用"
-            disabled
+            aria-label="打开附件选择器"
+            title="添加附件"
+            onClick={() => fileInputRef.current?.click()}
           >
             <Plus size={18} />
           </button>

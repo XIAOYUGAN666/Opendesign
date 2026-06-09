@@ -1,0 +1,199 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { mockAdminFetch, streamMocks, submitMock } from "./chat-harness";
+import { ChatLayout } from "../features/chat/ChatLayout";
+
+type MockUploadResponse = {
+  attachment_id: string;
+  thread_id: string;
+  message_id: null;
+  original_name: string;
+  display_name: string;
+  kind: "image" | "pdf" | "text";
+  mime_type: string;
+  size_bytes: number;
+  status: "ready" | "rejected" | "error";
+  error_message?: string | null;
+};
+
+class MockUploadTarget {
+  onprogress: ((event: ProgressEvent) => void) | null = null;
+}
+
+class MockXMLHttpRequest {
+  static instances: MockXMLHttpRequest[] = [];
+  static response: MockUploadResponse = readyAttachment("att_1", "notes.md");
+  static autoRespond = true;
+
+  method = "";
+  url = "";
+  requestBody: Document | XMLHttpRequestBodyInit | null = null;
+  responseText = "";
+  status = 0;
+  upload = new MockUploadTarget();
+  onload: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+
+  constructor() {
+    MockXMLHttpRequest.instances.push(this);
+  }
+
+  open(method: string, url: string) {
+    this.method = method;
+    this.url = url;
+  }
+
+  send(body?: Document | XMLHttpRequestBodyInit | null) {
+    this.requestBody = body ?? null;
+    this.upload.onprogress?.(
+      new ProgressEvent("progress", {
+        lengthComputable: true,
+        loaded: 1,
+        total: 3,
+      }),
+    );
+
+    if (MockXMLHttpRequest.autoRespond) {
+      this.respond(MockXMLHttpRequest.response);
+    }
+  }
+
+  respond(response: MockUploadResponse) {
+    this.status = 201;
+    this.responseText = JSON.stringify(response);
+    this.onload?.();
+  }
+}
+
+function readyAttachment(attachmentId: string, displayName: string): MockUploadResponse {
+  return {
+    attachment_id: attachmentId,
+    thread_id: "thread-a",
+    message_id: null,
+    original_name: displayName,
+    display_name: displayName,
+    kind: "text",
+    mime_type: "text/markdown",
+    size_bytes: 12,
+    status: "ready",
+    error_message: null,
+  };
+}
+
+function markdownFile(name = "notes.md") {
+  return new File(["# Notes"], name, { type: "text/markdown" });
+}
+
+async function addFileWithInput(file = markdownFile()) {
+  const input = await screen.findByLabelText("添加附件");
+  fireEvent.change(input, { target: { files: [file] } });
+  await screen.findByText(file.name);
+}
+
+async function waitForComposerReady() {
+  await waitFor(() => expect(screen.getByTestId("conversation-send")).not.toBeDisabled());
+}
+
+function submitComposer() {
+  fireEvent.keyDown(screen.getByTestId("conversation-input"), { key: "Enter" });
+}
+
+describe("chat composer attachments", () => {
+  beforeEach(() => {
+    mockAdminFetch();
+    vi.stubGlobal("XMLHttpRequest", MockXMLHttpRequest);
+    MockXMLHttpRequest.instances = [];
+    MockXMLHttpRequest.response = readyAttachment("att_1", "notes.md");
+    MockXMLHttpRequest.autoRespond = true;
+    submitMock.mockResolvedValue(undefined);
+    streamMocks.stream.threadId = "thread-a";
+  });
+
+  it("shows the selected file name in the composer draft strip", async () => {
+    render(<ChatLayout />);
+
+    await addFileWithInput(markdownFile("notes.md"));
+
+    expect(await screen.findByText("notes.md")).toBeInTheDocument();
+  });
+
+  it("uploads ready draft attachments before submit and includes pending attachments in the payload", async () => {
+    render(<ChatLayout />);
+
+    await addFileWithInput(markdownFile("notes.md"));
+    fireEvent.change(screen.getByTestId("conversation-input"), {
+      target: { value: "阅读附件" },
+    });
+    await waitForComposerReady();
+    submitComposer();
+    await waitFor(() => expect(submitMock).toHaveBeenCalledTimes(1));
+    expect(MockXMLHttpRequest.instances).toHaveLength(1);
+    expect(MockXMLHttpRequest.instances[0].method).toBe("POST");
+    expect(MockXMLHttpRequest.instances[0].url).toBe(
+      "http://127.0.0.1:2024/api/threads/thread-a/attachments",
+    );
+    expect((MockXMLHttpRequest.instances[0].requestBody as FormData).get("file")).toBeInstanceOf(File);
+    expect(submitMock.mock.calls[0][0]).toEqual(
+      expect.objectContaining({
+        messages: [{ type: "human", content: "阅读附件" }],
+        pending_attachments: [
+          expect.objectContaining({
+            attachment_id: "att_1",
+            display_name: "notes.md",
+            status: "ready",
+          }),
+        ],
+      }),
+    );
+  });
+
+  it("shows rounded XHR upload progress while the attachment is uploading", async () => {
+    MockXMLHttpRequest.autoRespond = false;
+    render(<ChatLayout />);
+
+    await addFileWithInput(markdownFile("notes.md"));
+    fireEvent.change(screen.getByTestId("conversation-input"), {
+      target: { value: "阅读附件" },
+    });
+    await waitForComposerReady();
+    submitComposer();
+
+    expect(await screen.findByText(/33%/)).toBeInTheDocument();
+    MockXMLHttpRequest.instances[0].respond(readyAttachment("att_1", "notes.md"));
+    await waitFor(() => expect(submitMock).toHaveBeenCalledTimes(1));
+  });
+
+  it("does not submit and keeps a rejected draft visible when upload returns rejected", async () => {
+    MockXMLHttpRequest.response = {
+      ...readyAttachment("att_1", "notes.md"),
+      status: "rejected",
+      error_message: "附件不可用",
+    };
+    render(<ChatLayout />);
+
+    await addFileWithInput(markdownFile("notes.md"));
+    fireEvent.change(screen.getByTestId("conversation-input"), {
+      target: { value: "阅读附件" },
+    });
+    await waitForComposerReady();
+    submitComposer();
+
+    await screen.findByText(/rejected/);
+    expect(screen.getAllByText("附件不可用").length).toBeGreaterThan(0);
+    expect(submitMock).not.toHaveBeenCalled();
+  });
+
+  it("adds pasted files to the composer draft strip", async () => {
+    render(<ChatLayout />);
+
+    const textarea = await screen.findByTestId("conversation-input");
+    const pasteEvent = new Event("paste", { bubbles: true }) as ClipboardEvent;
+    Object.defineProperty(pasteEvent, "clipboardData", {
+      value: { files: [markdownFile("pasted.md")] },
+    });
+    fireEvent(textarea, pasteEvent);
+
+    expect(await screen.findByText("pasted.md")).toBeInTheDocument();
+  });
+});
