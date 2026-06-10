@@ -125,6 +125,18 @@ def assemble_system_prompt(context: PromptAssemblyContext) -> PromptAssemblyResu
                 ),
             )
         )
+        if any(str(name).startswith("mcp__") for name in context.enabled_tool_names):
+            sections.append(
+                PromptSection(
+                    name="mcp_tool_usage",
+                    content=(
+                        "MCP 工具在本系统中已经作为 LangChain 直接工具绑定，"
+                        "名称格式为 mcp__连接器__工具名。需要调用 RFEM 或其他 MCP 能力时，"
+                        "直接调用当前可用工具列表中的 canonical 名称，例如 "
+                        "mcp__rfem__create_nodes。"
+                    ),
+                )
+            )
 
     if context.skill_catalog:
         sections.append(

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from datetime import timedelta
 from pathlib import Path
 
@@ -107,6 +108,30 @@ def test_rfem_adapter_start_injects_api_key_and_internal_token(tmp_path: Path):
     assert process_manager.env["RFEM_API_KEY"] == "ak-dlubal"
     assert process_manager.env["RFEM_MCP_INTERNAL_TOKEN"] == "token-rfem"
     assert Path(process_manager.cwd).name == "backend"
+
+
+def test_rfem_adapter_start_defaults_to_rfem_runtime_venv(tmp_path: Path):
+    manifest = load_connector_manifests()[0]
+    process_manager = FakeProcessManager()
+    secrets = FileSecretStore(tmp_path / "secrets")
+    secrets.write_secret("rfem", "dlubal_api_key", "ak-dlubal")
+    secrets.write_secret("rfem", "internal_token", "token-rfem")
+    adapter = RfemAdapter(
+        process_manager=process_manager,
+        secret_store=secrets,
+        runtime_root=tmp_path,
+    )
+
+    adapter.start(manifest, {"host": "127.0.0.1", "port": 8999})
+
+    expected_python = (
+        Path(__file__).resolve().parents[2]
+        / ".run"
+        / "venvs"
+        / "rfem-mcp"
+        / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    )
+    assert Path(process_manager.command[0]) == expected_python
 
 
 def test_rfem_adapter_client_config_includes_auth_header(tmp_path: Path):

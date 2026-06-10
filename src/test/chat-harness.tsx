@@ -98,6 +98,7 @@ const streamMocks = vi.hoisted(() => {
       submit,
       stop,
     },
+    useStreamOptions: undefined as unknown,
   };
 });
 
@@ -105,7 +106,10 @@ const submitMock = streamMocks.submit;
 const respondMock = streamMocks.respond;
 
 vi.mock("@langchain/react", () => ({
-  useStream: () => streamMocks.stream,
+  useStream: (options?: unknown) => {
+    streamMocks.useStreamOptions = options;
+    return streamMocks.stream;
+  },
 }));
 
 afterEach(() => {
@@ -119,6 +123,7 @@ afterEach(() => {
   streamMocks.stream.isLoading = false;
   streamMocks.stream.error = null;
   streamMocks.stream.threadId = "thread-a";
+  streamMocks.useStreamOptions = undefined;
   submitMock.mockClear();
   respondMock.mockClear();
   streamMocks.threadsSearch.mockClear();

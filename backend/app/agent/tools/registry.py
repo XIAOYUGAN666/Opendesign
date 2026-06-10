@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
@@ -564,6 +565,7 @@ def build_tool_registry(
     builtin_tools: Sequence[BaseTool] = (),
     settings: AppSettings | None = None,
     team_manager: Any | None = None,
+    mcp_runtime_service_instance: Any | None = None,
 ) -> ToolRegistry:
     registry = ToolRegistry()
     task_store = AgentTaskStore(default_task_system_db_path(settings))
@@ -589,8 +591,9 @@ def build_tool_registry(
         from app.mcp_runtime.service import mcp_runtime_service
         from app.mcp_runtime.tools import build_mcp_runtime_status_tools
 
+        runtime_service = mcp_runtime_service_instance or mcp_runtime_service()
         registry.register_many(
-            build_mcp_runtime_status_tools(mcp_runtime_service()),
+            build_mcp_runtime_status_tools(runtime_service),
             source="builtin",
             group="mcp",
             risk_level="read",
@@ -649,8 +652,10 @@ async def build_runtime_tool_registry(
     team_manager: Any | None = None,
 ) -> ToolRegistry:
     from app.agent.tools.mcp import load_mcp_tools
+    from app.mcp_runtime.service import mcp_runtime_service
 
     mcp_tools = await load_mcp_tools(settings)
+    runtime_service = await asyncio.to_thread(mcp_runtime_service)
     web_tools = build_web_search_tools()
     dlubal_tool = build_dlubal_knowledge_tool(settings)
     attachment_tools = build_attachment_tools(
@@ -664,4 +669,5 @@ async def build_runtime_tool_registry(
         builtin_tools=attachment_tools,
         settings=settings,
         team_manager=team_manager,
+        mcp_runtime_service_instance=runtime_service,
     )

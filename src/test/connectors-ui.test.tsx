@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import AppNav from "../features/chat/components/AppNav";
@@ -99,6 +99,61 @@ function mockConnectorFetch() {
   return fetchMock;
 }
 
+function rfemConnector(authRequired = true): McpConnector {
+  return {
+    connector_id: "rfem",
+    display_name: "RFEM 6",
+    vendor: "Dlubal",
+    runtime_type: "local_http",
+    transport: "streamable-http",
+    auth_modes: ["local_secret"],
+    profiles: ["read_only", "model_editing"],
+    display: {
+      icon: "rfem",
+      category: "structural",
+      description: "Dlubal RFEM 6 local MCP connector.",
+    },
+    status: {
+      connector_id: "rfem",
+      ready: false,
+      running: false,
+      auth_required: authRequired,
+      status: authRequired ? "stopped" : "ready",
+    },
+    capability_counts: { tools: 0, resources: 0, prompts: 0 },
+    custom_server_supported: false,
+  };
+}
+
+function mockRfemSecretFetch() {
+  let connector = rfemConnector(true);
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const method = init?.method ?? "GET";
+
+    if (url.endsWith("/api/mcp/connectors") && method === "GET") {
+      return jsonResponse({ catalog_revision: "rfem-revision", items: [connector] });
+    }
+
+    if (url.endsWith("/api/mcp/connectors/rfem/secrets") && method === "POST") {
+      expect(JSON.parse(String(init?.body))).toEqual({
+        key: "dlubal_api_key",
+        value: "ak-user",
+      });
+      connector = rfemConnector(false);
+      return jsonResponse({
+        configured: true,
+        key: "dlubal_api_key",
+        masked_value: "****user",
+      });
+    }
+
+    throw new Error(`Unexpected request: ${method} ${url}`);
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
 describe("MCP connectors UI", () => {
   beforeEach(() => {
     mockConnectorFetch();
@@ -158,5 +213,32 @@ describe("MCP connectors UI", () => {
         expect.stringContaining("/api/mcp/connectors/mock/logs?lines=200"),
       ]),
     );
+  });
+
+  it("lets users save the RFEM local secret before starting the connector", async () => {
+    const fetchMock = mockRfemSecretFetch();
+    render(<ConnectorsPage />);
+
+    expect(await screen.findByRole("heading", { name: "RFEM 6" })).toBeInTheDocument();
+    expect(screen.getByText("需要认证")).toBeInTheDocument();
+    expect(screen.getByText("先保存 Dlubal API key，再启动本地连接器。")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "启动" })).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText("Dlubal API key"), {
+      target: { value: "ak-user" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "保存认证" }));
+
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        "http://127.0.0.1:2024/api/mcp/connectors/rfem/secrets",
+        expect.objectContaining({
+          body: JSON.stringify({ key: "dlubal_api_key", value: "ak-user" }),
+          method: "POST",
+        }),
+      ),
+    );
+    expect(await screen.findByText("认证已保存，可以启动连接器。")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "启动" })).not.toBeDisabled();
   });
 });

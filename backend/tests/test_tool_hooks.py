@@ -3,11 +3,13 @@ from __future__ import annotations
 import asyncio
 from types import SimpleNamespace
 
+from blockbuster import blockbuster_ctx
 from langchain_core.messages import ToolMessage
 from langchain_core.tools import StructuredTool
 from langgraph.prebuilt.tool_node import ToolCallRequest
 
 from app.agent.tools.hooks import ToolHookContext, ToolHookRegistry, ToolHookResult
+from app.mcp_runtime.audit import McpAuditStore
 
 
 def _request(
@@ -101,6 +103,50 @@ def test_post_tool_hook_receives_successful_tool_result():
 
     assert result.content == "created 7"
     assert seen == [("mcp__design__create_member", "created 7")]
+
+
+def test_tool_hook_registry_records_mcp_audit_without_blocking_event_loop(tmp_path):
+    store = McpAuditStore(tmp_path / "audit.sqlite")
+    registry = ToolHookRegistry(
+        descriptors_by_name={
+            "mcp__design__create_member": SimpleNamespace(
+                source="mcp",
+                group="design",
+                risk_level="read",
+                requires_confirmation=False,
+                profile="default",
+            )
+        },
+        mcp_audit_store=store,
+    )
+
+    async def execute(request: ToolCallRequest) -> ToolMessage:
+        return ToolMessage(
+            content='{"status": "ok"}',
+            name=request.tool_call["name"],
+            tool_call_id=request.tool_call["id"],
+        )
+
+    async def run():
+        with blockbuster_ctx():
+            return await registry.awrap_tool_call(
+                _request(
+                    config={
+                        "configurable": {"thread_id": "thread-nonblocking"},
+                        "metadata": {"run_id": "run-nonblocking"},
+                    }
+                ),
+                execute,
+            )
+
+    result = asyncio.run(run())
+    rows = store.query(thread_id="thread-nonblocking")
+
+    assert result.content == '{"status": "ok"}'
+    assert len(rows) == 1
+    assert rows[0]["status"] == "finished"
+    assert rows[0]["run_id"] == "run-nonblocking"
+    assert rows[0]["connector_id"] == "design"
 
 
 def test_cwd_hook_forces_cwd_aware_tools_into_execution_cwd(tmp_path):

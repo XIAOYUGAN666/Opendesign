@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import contextlib
 from collections.abc import AsyncIterator, Sequence
 from typing import Any
@@ -51,13 +52,16 @@ def build_runtime_tool_hook_registry(
     tool_registry: ToolRegistry,
     settings: AppSettings,
     background_task_manager: BackgroundTaskManager | None = None,
+    mcp_audit_store: McpAuditStore | None = None,
 ) -> ToolHookRegistry:
+    if mcp_audit_store is None:
+        mcp_audit_store = McpAuditStore(
+            settings.admin_db_path.with_name("opendesign-mcp-audit.sqlite")
+        )
     hooks = ToolHookRegistry(
         tool_registry.descriptors_by_name(),
         background_task_manager=background_task_manager,
-        mcp_audit_store=McpAuditStore(
-            settings.admin_db_path.with_name("opendesign-mcp-audit.sqlite")
-        ),
+        mcp_audit_store=mcp_audit_store,
     )
     hooks.register_pre_tool_use(
         PermissionPolicy(
@@ -282,10 +286,15 @@ async def make_graph(runtime: ServerRuntime) -> AsyncIterator[Any]:
                         SETTINGS,
                         team_manager=team_manager,
                     )
+                    mcp_audit_store = await asyncio.to_thread(
+                        McpAuditStore,
+                        SETTINGS.admin_db_path.with_name("opendesign-mcp-audit.sqlite"),
+                    )
                     tool_hooks = build_runtime_tool_hook_registry(
                         registry,
                         SETTINGS,
                         background_task_manager,
+                        mcp_audit_store=mcp_audit_store,
                     )
                     team_manager.set_teammate_runner(
                         TeammateTaskRunner(

@@ -43,6 +43,17 @@ def test_rfem_execution_lock_times_out_when_busy():
         release()
 
 
+def test_resolve_object_type_enum_accepts_friendly_names():
+    from app.integrations.dlubal.rfem_mcp_server.tools.objects import (
+        resolve_object_type_enum,
+    )
+
+    assert resolve_object_type_enum(object_type="node") == 24
+    assert resolve_object_type_enum(object_type_enum="OBJECT_TYPE_MEMBER") == 27
+    assert resolve_object_type_enum(type_name="cross-section") == 22
+    assert resolve_object_type_enum(object_type=21) == 21
+
+
 def test_settings_load_api_key_and_internal_token_from_environment(monkeypatch):
     monkeypatch.setenv("RFEM_API_KEY", "ak-env")
     monkeypatch.setenv("RFEM_MCP_INTERNAL_TOKEN", "token-env")

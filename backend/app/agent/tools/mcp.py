@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import re
-from collections.abc import Iterable
+from collections.abc import Awaitable, Iterable
 from pathlib import Path
 from typing import Any
 
@@ -212,6 +213,44 @@ async def load_tools_for_connectors(
     return tools
 
 
+def _run_coroutine_with_blockbuster_skip(awaitable: Awaitable[Any]) -> Any:
+    skip_var = None
+    skip_token = None
+    try:
+        from blockbuster.blockbuster import blockbuster_skip
+
+        skip_var = blockbuster_skip
+        skip_token = skip_var.set(True)
+    except Exception:
+        skip_var = None
+        skip_token = None
+    try:
+        return asyncio.run(awaitable)
+    finally:
+        if skip_var is not None and skip_token is not None:
+            skip_var.reset(skip_token)
+
+
+def _load_tools_for_connectors_sync(
+    settings: AppSettings,
+    connector_ids: tuple[str, ...],
+) -> list[BaseTool]:
+    return _run_coroutine_with_blockbuster_skip(
+        load_tools_for_connectors(settings, list(connector_ids))
+    )
+
+
+async def _load_tools_for_connectors_off_loop(
+    settings: AppSettings,
+    connector_ids: tuple[str, ...],
+) -> list[BaseTool]:
+    return await asyncio.to_thread(
+        _load_tools_for_connectors_sync,
+        settings,
+        connector_ids,
+    )
+
+
 class McpToolProvider:
     def __init__(self, settings: AppSettings) -> None:
         self.settings = settings
@@ -219,7 +258,7 @@ class McpToolProvider:
         self._mcp_config_signature: tuple[str, int | None] | None = None
 
     async def tools_for_state(self, state: dict[str, Any] | None) -> list[BaseTool]:
-        self._refresh_mcp_servers_if_needed()
+        await asyncio.to_thread(self._refresh_mcp_servers_if_needed)
         snapshot = _state_mcp_snapshot(state)
         server_names = tuple(
             str(name).strip()
@@ -230,9 +269,9 @@ class McpToolProvider:
             return []
         cache_key = (server_names, str(snapshot.get("catalog_revision") or "legacy"))
         if cache_key not in self._cache:
-            loaded_tools = await load_tools_for_connectors(
+            loaded_tools = await _load_tools_for_connectors_off_loop(
                 self.settings,
-                list(server_names),
+                server_names,
             )
             self._cache[cache_key] = [
                 self._canonicalize_loaded_tool(tool, server_names)

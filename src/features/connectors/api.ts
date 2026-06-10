@@ -3,6 +3,7 @@ import type {
   McpConnector,
   McpConnectorLogs,
   McpConnectorListResponse,
+  McpConnectorSecretStatus,
   McpConnectorStatus,
   ThreadMcpSettings,
 } from "./types";
@@ -14,6 +15,7 @@ export type {
   McpConnector,
   McpConnectorLogs,
   McpConnectorListResponse,
+  McpConnectorSecretStatus,
   McpConnectorStatus,
   McpSkillInjection,
   ThreadConnectorMcpSettings,
@@ -63,6 +65,17 @@ export async function saveThreadMcpSettings(
   return requestJson<ThreadMcpSettings>(
     `/api/threads/${encodeURIComponent(threadId)}/mcp`,
     { method: "PUT", body: JSON.stringify(settings) },
+  );
+}
+
+export async function saveMcpConnectorSecret(
+  id: string,
+  key: string,
+  value: string,
+): Promise<McpConnectorSecretStatus> {
+  return requestJson<McpConnectorSecretStatus>(
+    `/api/mcp/connectors/${encodeURIComponent(id)}/secrets`,
+    { method: "POST", body: JSON.stringify({ key, value }) },
   );
 }
 

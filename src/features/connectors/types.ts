@@ -58,6 +58,12 @@ export type McpConnectorListResponse = {
   items: McpConnector[];
 };
 
+export type McpConnectorSecretStatus = {
+  configured: boolean;
+  key: string;
+  masked_value?: string;
+};
+
 export type ThreadConnectorMcpSettings = {
   enabled: boolean;
   profile: string;

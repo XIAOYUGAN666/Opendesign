@@ -334,6 +334,7 @@ export function ChatLayout() {
   const approvalSubmittingKeyRef = useRef<string | null>(null);
   const isSubmittingRef = useRef(false);
   const consumedApprovalKeysRef = useRef<Set<string>>(new Set());
+  const activeRunIdRef = useRef<string | null>(null);
 
   function setThreadMcpLoading(nextLoading: boolean): void {
     threadMcpSettingsLoadingRef.current = nextLoading;
@@ -373,6 +374,7 @@ export function ChatLayout() {
       });
     },
     onCreated: (run) => {
+      activeRunIdRef.current = run.run_id;
       setActiveRunId(run.run_id);
     },
   });
@@ -693,6 +695,7 @@ export function ChatLayout() {
     if (stream.isLoading) {
       return;
     }
+    activeRunIdRef.current = null;
     setActiveRunId(null);
     setIsRunCancelling(false);
   }, [stream.isLoading]);
@@ -886,6 +889,7 @@ export function ChatLayout() {
       setOptimisticUserMessage(content);
       setSubmitError("");
       if (!stream.isLoading) {
+        activeRunIdRef.current = null;
         setActiveRunId(null);
       }
       await (stream.submit as (values: unknown, options?: unknown) => Promise<void>)(
@@ -926,6 +930,9 @@ export function ChatLayout() {
   }
 
   function startNewThread(): void {
+    if (stream.isLoading) {
+      void stopRun();
+    }
     if (stream.threadId ?? activeThreadIdRef.current) {
       setIgnoredStreamThreadId(stream.threadId ?? activeThreadIdRef.current);
     }
@@ -1004,8 +1011,32 @@ export function ChatLayout() {
     setSubmitError("");
     setIsRunCancelling(true);
     try {
+      const runIdToCancel = activeRunIdRef.current ?? activeRunId;
+      const threadIdToCancel = activeThreadIdRef.current ?? stream.threadId ?? threadId;
+      let cancelError: unknown = null;
+
+      if (threadIdToCancel && runIdToCancel) {
+        try {
+          const runsClient = stream.client.runs as typeof stream.client.runs & {
+            cancel: (
+              threadId: string,
+              runId: string,
+              wait?: boolean,
+              action?: "interrupt" | "rollback",
+            ) => Promise<unknown>;
+          };
+          await runsClient.cancel(threadIdToCancel, runIdToCancel, false, "interrupt");
+        } catch (error) {
+          cancelError = error;
+        }
+      }
+
       await stream.stop();
+      activeRunIdRef.current = null;
       setActiveRunId(null);
+      if (cancelError) {
+        throw cancelError;
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : "取消运行失败";
       setSubmitError(message);
@@ -1019,7 +1050,7 @@ export function ChatLayout() {
       return;
     }
     if (stream.isLoading) {
-      void stream.stop();
+      void stopRun();
     }
     setIgnoredStreamThreadId(null);
     window.localStorage.setItem(THREAD_STORAGE_KEY, nextThreadId);

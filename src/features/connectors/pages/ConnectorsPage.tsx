@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  ArrowRight,
   Cable,
+  CheckCircle2,
   CircleAlert,
   FileText,
+  KeyRound,
   Loader2,
   Play,
   RefreshCw,
@@ -17,6 +20,7 @@ import {
   fetchMcpCapabilities,
   fetchMcpConnectorLogs,
   fetchMcpConnectors,
+  saveMcpConnectorSecret,
   startMcpConnector,
   stopMcpConnector,
 } from "../api";
@@ -89,11 +93,63 @@ function toolRiskLabel(riskLevel?: string): string {
   return riskLevel === "read" ? "只读" : "高风险";
 }
 
+type SecretConfig = {
+  key: string;
+  label: string;
+  placeholder: string;
+  storageLabel: string;
+};
+
+function secretConfig(connector: McpConnector): SecretConfig | null {
+  if (!connector.auth_modes.includes("local_secret")) {
+    return null;
+  }
+  if (connector.connector_id === "rfem") {
+    return {
+      key: "dlubal_api_key",
+      label: "Dlubal API key",
+      placeholder: "输入 Dlubal API key",
+      storageLabel: "本机 RFEM 连接器密钥",
+    };
+  }
+  return {
+    key: "api_key",
+    label: "本地密钥",
+    placeholder: "输入本地密钥",
+    storageLabel: "本机连接器密钥",
+  };
+}
+
+function hasDiscoveredCapabilities(connector: McpConnector): boolean {
+  return (
+    connector.capability_counts.tools +
+      connector.capability_counts.resources +
+      connector.capability_counts.prompts >
+    0
+  );
+}
+
+function nextStepMessage(connector: McpConnector): string {
+  const config = secretConfig(connector);
+  if (connector.status.auth_required && config) {
+    return `先保存 ${config.label}，再启动本地连接器。`;
+  }
+  if (!connector.status.running) {
+    return "启动连接器，然后重新发现能力目录。";
+  }
+  if (!hasDiscoveredCapabilities(connector)) {
+    return "连接器已运行，点击重新发现加载工具目录。";
+  }
+  return "能力目录已可用，回到助手会话启用此连接器。";
+}
+
 export default function ConnectorsPage() {
   const [connectors, setConnectors] = useState<McpConnector[]>([]);
   const [selectedConnectorId, setSelectedConnectorId] = useState("");
   const [catalogs, setCatalogs] = useState<Record<string, McpCapabilityCatalog>>({});
   const [logsByConnector, setLogsByConnector] = useState<Record<string, McpConnectorLogs>>({});
+  const [secretDrafts, setSecretDrafts] = useState<Record<string, string>>({});
+  const [secretNotices, setSecretNotices] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [busyAction, setBusyAction] = useState("");
   const [error, setError] = useState("");
@@ -182,6 +238,35 @@ export default function ConnectorsPage() {
     }
   }
 
+  async function saveConnectorSecret(
+    nextConnectorId: string,
+    config: SecretConfig,
+  ): Promise<void> {
+    const value = secretDrafts[nextConnectorId]?.trim() ?? "";
+    if (!value) {
+      setError(`请输入 ${config.label}`);
+      return;
+    }
+    setBusyAction(`${nextConnectorId}:secret`);
+    setError("");
+    try {
+      await saveMcpConnectorSecret(nextConnectorId, config.key, value);
+      setSecretDrafts((current) => {
+        const { [nextConnectorId]: _removed, ...rest } = current;
+        return rest;
+      });
+      setSecretNotices((current) => ({
+        ...current,
+        [nextConnectorId]: "认证已保存，可以启动连接器。",
+      }));
+      await refreshConnectors();
+    } catch (nextError) {
+      setError(nextError instanceof Error ? nextError.message : "认证保存失败");
+    } finally {
+      setBusyAction("");
+    }
+  }
+
   async function loadLogs(nextConnectorId: string): Promise<void> {
     setBusyAction(`${nextConnectorId}:logs`);
     setError("");
@@ -256,6 +341,14 @@ export default function ConnectorsPage() {
           const isStopLoading = busyAction === `${id}:stop`;
           const isDiscoverLoading = busyAction === `${id}:discover`;
           const isLogsLoading = busyAction === `${id}:logs`;
+          const isSecretSaving = busyAction === `${id}:secret`;
+          const config = secretConfig(connector);
+          const secretDraft = secretDrafts[id] ?? "";
+          const secretNotice = secretNotices[id];
+          const capabilitiesReady = hasDiscoveredCapabilities(connector);
+          const startDisabled = Boolean(busyAction) || connector.status.auth_required;
+          const discoverDisabled =
+            Boolean(busyAction) || connector.status.auth_required || !connector.status.running;
           return (
             <article className="connector-detail-panel">
               <header className="connector-detail-hero">
@@ -273,7 +366,7 @@ export default function ConnectorsPage() {
                   <button
                     type="button"
                     className="connector-secondary-button"
-                    disabled={Boolean(busyAction)}
+                    disabled={startDisabled}
                     onClick={() => void startConnector(id)}
                   >
                     {isStartLoading ? (
@@ -286,7 +379,7 @@ export default function ConnectorsPage() {
                   <button
                     type="button"
                     className="connector-secondary-button"
-                    disabled={Boolean(busyAction)}
+                    disabled={Boolean(busyAction) || !connector.status.running}
                     onClick={() => void stopConnector(id)}
                   >
                     {isStopLoading ? (
@@ -299,7 +392,7 @@ export default function ConnectorsPage() {
                   <button
                     type="button"
                     className="connector-secondary-button"
-                    disabled={Boolean(busyAction)}
+                    disabled={discoverDisabled}
                     onClick={() => void discoverConnector(id)}
                   >
                     {isDiscoverLoading ? (
@@ -353,6 +446,29 @@ export default function ConnectorsPage() {
                 </div>
               </div>
 
+              <div className="connector-guidance" role="status">
+                <span className="connector-guidance-icon">
+                  {capabilitiesReady ? <CheckCircle2 size={16} /> : <KeyRound size={16} />}
+                </span>
+                <div>
+                  <strong>下一步</strong>
+                  <span>{nextStepMessage(connector)}</span>
+                </div>
+                {capabilitiesReady ? (
+                  <a className="connector-primary-button" href="/">
+                    <span>回到助手会话</span>
+                    <ArrowRight size={14} />
+                  </a>
+                ) : null}
+              </div>
+
+              {secretNotice ? (
+                <div className="connector-success" role="status">
+                  <CheckCircle2 size={16} />
+                  <span>{secretNotice}</span>
+                </div>
+              ) : null}
+
               {connector.status.error ? (
                 <div className="connector-warning">
                   <CircleAlert size={16} />
@@ -389,6 +505,49 @@ export default function ConnectorsPage() {
                     <dd>{connector.custom_server_supported ? "支持" : "不支持"}</dd>
                   </div>
                 </dl>
+                {config ? (
+                  <form
+                    className="connector-secret-form"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void saveConnectorSecret(id, config);
+                    }}
+                  >
+                    <label>
+                      <span>{config.label}</span>
+                      <input
+                        type="password"
+                        value={secretDraft}
+                        onChange={(event) =>
+                          setSecretDrafts((current) => ({
+                            ...current,
+                            [id]: event.target.value,
+                          }))
+                        }
+                        placeholder={config.placeholder}
+                        autoComplete="off"
+                        spellCheck={false}
+                        disabled={isSecretSaving}
+                      />
+                    </label>
+                    <div className="connector-secret-path">
+                      <span>保存到</span>
+                      <code>{config.storageLabel}</code>
+                    </div>
+                    <button
+                      type="submit"
+                      className="connector-primary-button"
+                      disabled={Boolean(busyAction) || !secretDraft.trim()}
+                    >
+                      {isSecretSaving ? (
+                        <Loader2 size={14} className="admin-spin" />
+                      ) : (
+                        <KeyRound size={14} />
+                      )}
+                      <span>保存认证</span>
+                    </button>
+                  </form>
+                ) : null}
                 {logs ? (
                   <pre className="connector-log-output">
                     {[...logs.server_log, ...logs.runtime_log].join("\n") || "暂无日志"}
@@ -427,7 +586,13 @@ export default function ConnectorsPage() {
                     ))}
                   </div>
                 ) : (
-                  <div className="connector-empty-state">尚未加载能力目录。</div>
+                  <div className="connector-empty-state">
+                    {connector.status.auth_required
+                      ? "先保存认证并启动连接器，再发现能力目录。"
+                      : connector.status.running
+                        ? "还没有发现工具，点击重新发现。"
+                        : "启动连接器后再发现能力目录。"}
+                  </div>
                 )}
               </section>
             </article>

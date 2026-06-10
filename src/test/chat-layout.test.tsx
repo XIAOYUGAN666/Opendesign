@@ -469,6 +469,12 @@ describe("Chat layout", () => {
     streamMocks.stream.isLoading = true;
 
     render(<ChatLayout />);
+    await act(async () => {
+      const options = streamMocks.useStreamOptions as {
+        onCreated?: (run: { run_id: string }) => void;
+      };
+      options.onCreated?.({ run_id: "run-a" });
+    });
 
     const sendButton = await screen.findByTestId("conversation-send");
     expect(sendButton).toHaveAttribute("aria-label", "停止生成");
@@ -477,6 +483,12 @@ describe("Chat layout", () => {
     fireEvent.click(sendButton);
 
     await waitFor(() => {
+      expect(streamMocks.cancel).toHaveBeenCalledWith(
+        "thread-a",
+        "run-a",
+        false,
+        "interrupt",
+      );
       expect(streamMocks.stop).toHaveBeenCalledTimes(1);
     });
     expect(submitMock).not.toHaveBeenCalled();

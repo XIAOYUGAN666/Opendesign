@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import os
 from pathlib import Path
 from typing import Any
@@ -20,6 +21,11 @@ def _repo_root() -> Path:
 
 def _default_runtime_root() -> Path:
     return _repo_root() / ".run" / "mcp-runtime"
+
+
+def _default_rfem_python() -> Path:
+    python_name = "Scripts/python.exe" if os.name == "nt" else "bin/python"
+    return _repo_root() / ".run" / "venvs" / "rfem-mcp" / python_name
 
 
 class RfemAdapter:
@@ -53,7 +59,9 @@ class RfemAdapter:
     def dependency_status(
         self, manifest: ConnectorManifest, config: dict[str, Any]
     ) -> dict[str, Any]:
-        configured_python = str(config.get("python") or manifest.runtime.python or "")
+        configured_python = str(
+            config.get("python") or manifest.runtime.python or _default_rfem_python()
+        )
         python_exists = bool(configured_python) and Path(configured_python).exists()
         requirements = _backend_root() / "requirements-rfem.txt"
         return {
@@ -96,7 +104,7 @@ class RfemAdapter:
         if not internal_token:
             self.secret_store.write_secret(manifest.id, "internal_token", os.urandom(24).hex())
             internal_token = self.secret_store.read_secret(manifest.id, "internal_token")
-        python = str(config.get("python") or manifest.runtime.python or "python")
+        python = str(config.get("python") or manifest.runtime.python or _default_rfem_python())
         host = str(config.get("host") or manifest.runtime.default_host)
         port = int(config.get("port") or manifest.runtime.default_port)
         command = [
@@ -155,9 +163,10 @@ class RfemAdapter:
     ) -> list[CapabilityDescriptor]:
         from app.mcp_runtime.discovery import discover_http_capabilities
 
+        client_config = await asyncio.to_thread(self.build_client_config, manifest, config)
         return await discover_http_capabilities(
             manifest,
-            self.build_client_config(manifest, config),
+            client_config,
         )
 
     def write_secret(self, manifest: ConnectorManifest, key: str, value: str) -> dict[str, Any]:

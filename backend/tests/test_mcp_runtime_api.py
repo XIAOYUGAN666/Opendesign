@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 
+from blockbuster import blockbuster_ctx
 from fastapi.testclient import TestClient
 
 from app.api.app import app
+from app.mcp_runtime.discovery import mcp_client_connection_config
+from app.mcp_runtime.models import CapabilityDescriptor
 from app.mcp_runtime.service import McpRuntimeService
 
 
@@ -74,3 +78,52 @@ def test_connector_secret_and_logs(monkeypatch, tmp_path: Path):
     assert secret.json()["configured"] is True
     assert logs.status_code == 200
     assert logs.json()["connector_id"] == "rfem"
+
+
+def test_connector_discovery_does_not_block_event_loop(monkeypatch, tmp_path: Path):
+    service = McpRuntimeService(runtime_root=tmp_path)
+    service.write_secret("rfem", "dlubal_api_key", "ak-secret")
+    service.write_secret("rfem", "internal_token", "token-rfem")
+
+    async def fake_discover_http_capabilities(manifest, client_config):
+        assert manifest.id == "rfem"
+        assert client_config["headers"]["Authorization"] == "Bearer token-rfem"
+        return [
+            CapabilityDescriptor(
+                type="tool",
+                connector_id="rfem",
+                name="health_check",
+                canonical_name="mcp__rfem__health_check",
+            )
+        ]
+
+    monkeypatch.setattr(
+        "app.mcp_runtime.discovery.discover_http_capabilities",
+        fake_discover_http_capabilities,
+    )
+
+    async def run():
+        with blockbuster_ctx():
+            return await service.discover("rfem")
+
+    catalog = asyncio.run(run())
+
+    assert catalog["tools"][0]["canonical_name"] == "mcp__rfem__health_check"
+
+
+def test_loopback_mcp_http_client_ignores_proxy_environment(monkeypatch):
+    monkeypatch.setenv("no_proxy", "127.0.0.1,localhost,::1,127.0.0.0/8,::1/128")
+
+    config = mcp_client_connection_config(
+        {
+            "transport": "http",
+            "url": "http://127.0.0.1:8000/mcp",
+        }
+    )
+
+    factory = config["httpx_client_factory"]
+    client = factory()
+    try:
+        assert client._trust_env is False
+    finally:
+        asyncio.run(client.aclose())

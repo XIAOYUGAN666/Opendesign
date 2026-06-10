@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import inspect
 import time
 import uuid
@@ -142,7 +143,7 @@ class ToolHookRegistry:
         audit_call_id = context.tool_call_id or f"{context.tool_name}:{uuid.uuid4().hex}"
         if self._mcp_audit_store is not None and self._is_mcp_context(context):
             thread_id, run_id = self._audit_context_ids(context)
-            if self._record_mcp_audit(
+            if await self._record_mcp_audit(
                 "record_started",
                 thread_id=thread_id,
                 run_id=run_id,
@@ -170,7 +171,7 @@ class ToolHookRegistry:
                     tool_call_id=context.tool_call_id or "",
                 )
                 if self._mcp_audit_store is not None and audit_started_at is not None:
-                    self._record_mcp_audit(
+                    await self._record_mcp_audit(
                         "record_finished",
                         call_id=audit_call_id,
                         output=blocked.content,
@@ -193,7 +194,7 @@ class ToolHookRegistry:
                     await self._maybe_await(hook(context, output))
             except Exception as exc:
                 if self._mcp_audit_store is not None and audit_started_at is not None:
-                    self._record_mcp_audit(
+                    await self._record_mcp_audit(
                         "record_error",
                         call_id=audit_call_id,
                         error=str(exc),
@@ -201,7 +202,7 @@ class ToolHookRegistry:
                     )
                 raise
             if self._mcp_audit_store is not None and audit_started_at is not None:
-                self._record_mcp_audit(
+                await self._record_mcp_audit(
                     "record_finished",
                     call_id=audit_call_id,
                     output=getattr(output, "content", output),
@@ -251,11 +252,11 @@ class ToolHookRegistry:
             return parts[1]
         return ""
 
-    def _record_mcp_audit(self, method_name: str, **kwargs: Any) -> bool:
+    async def _record_mcp_audit(self, method_name: str, **kwargs: Any) -> bool:
         if self._mcp_audit_store is None:
             return False
         try:
-            getattr(self._mcp_audit_store, method_name)(**kwargs)
+            await asyncio.to_thread(getattr(self._mcp_audit_store, method_name), **kwargs)
         except Exception:
             return False
         return True

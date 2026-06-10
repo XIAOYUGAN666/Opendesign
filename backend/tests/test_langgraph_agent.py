@@ -4,6 +4,7 @@ import asyncio
 import contextlib
 from types import SimpleNamespace
 
+from blockbuster import blockbuster_ctx
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.tools import StructuredTool
 
@@ -472,9 +473,11 @@ def test_make_graph_loads_tools_from_runtime_registry(monkeypatch):
         registry,
         settings,
         background_task_manager=None,
+        mcp_audit_store=None,
     ):
         calls.append("hooks")
         assert background_task_manager is not None
+        assert mcp_audit_store is not None
         return "tool-hooks"
 
     monkeypatch.setattr(
@@ -531,6 +534,77 @@ def test_make_graph_loads_tools_from_runtime_registry(monkeypatch):
     assert graph["team_manager"] is not None
     assert graph["team_manager"].task_store is graph["task_store"]
     assert calls == ["registry", "hooks"]
+
+
+def test_make_graph_initializes_runtime_tool_hooks_without_blocking_event_loop(
+    monkeypatch,
+    tmp_path,
+):
+    tool = StructuredTool.from_function(
+        func=lambda query: query,
+        name="mcp__docs__get_member",
+        description="Read member data",
+    )
+
+    @contextlib.asynccontextmanager
+    async def fake_context(value):
+        yield value
+
+    async def fake_build_runtime_tool_registry(settings, team_manager=None):
+        assert team_manager is not None
+        return ToolRegistry.from_tools([tool])
+
+    monkeypatch.setattr(
+        agent_graph,
+        "SETTINGS",
+        SimpleNamespace(
+            admin_db_path=tmp_path / "admin.sqlite",
+            background_task_db_path=tmp_path / "background.sqlite",
+            task_system_db_path=tmp_path / "tasks.sqlite",
+            team_db_path=tmp_path / "team.sqlite",
+        ),
+    )
+    monkeypatch.setattr(
+        agent_graph,
+        "open_sqlite_checkpointer",
+        lambda settings: fake_context("checkpointer"),
+    )
+    monkeypatch.setattr(
+        agent_graph,
+        "open_sqlite_store",
+        lambda settings: fake_context("store"),
+    )
+    monkeypatch.setattr(
+        agent_graph,
+        "build_runtime_tool_registry",
+        fake_build_runtime_tool_registry,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        agent_graph,
+        "_build_graph",
+        lambda tools,
+        checkpointer,
+            store,
+            settings,
+            tool_hooks=None,
+            background_task_manager=None,
+            task_store=None,
+            team_manager=None: {
+                "tools": list(tools),
+                "tool_hooks": tool_hooks,
+            },
+    )
+
+    async def run():
+        with blockbuster_ctx():
+            async with agent_graph.make_graph(SimpleNamespace(execution_runtime=True)) as graph:
+                return graph
+
+    graph = asyncio.run(run())
+
+    assert graph["tools"] == [tool]
+    assert graph["tool_hooks"] is not None
 
 
 def test_build_tool_node_wires_async_tool_hooks():
