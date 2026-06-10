@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Container, Mapping
 from enum import StrEnum
 from typing import Any, Literal, TypedDict, cast
 from uuid import uuid4
+
+from app.agent.harness.events import _is_secret_key, _sanitize_string
 
 
 class RecoveryAction(StrEnum):
@@ -104,6 +106,8 @@ _MAX_METADATA_ENTRIES = 50
 _MAX_METADATA_STRING_CHARS = 500
 _MAX_METADATA_KEY_CHARS = 80
 _METADATA_TRUNCATED_KEY = "_truncated"
+_REDACTED_VALUE = "<redacted>"
+_REDACTED_METADATA_KEY_PREFIX = "redacted_metadata_key"
 _RESERVED_METADATA_KEYS = frozenset({"operation", _METADATA_TRUNCATED_KEY})
 
 
@@ -147,6 +151,8 @@ def default_recovery_action(error: HarnessError) -> RecoveryAction:
     if error["requires_user"]:
         return RecoveryAction.INTERRUPT_FOR_USER
     if error["recoverable_by_model"]:
+        if error["category"] == "tool" and not error["safe_to_repeat"]:
+            return RecoveryAction.CONTINUE_WITH_ERROR_MESSAGE
         return RecoveryAction.REPAIR_AND_RETRY
     if error["retryable"] and error["safe_to_repeat"]:
         return RecoveryAction.RETRY
@@ -272,9 +278,15 @@ def _metadata(
     added_keys: list[str] = []
     truncated = False
     for key, value in metadata.items():
-        safe_key = _bounded_string(str(key), max_chars=_MAX_METADATA_KEY_CHARS)
-        if safe_key in _RESERVED_METADATA_KEYS:
+        candidate_key = _bounded_string(str(key), max_chars=_MAX_METADATA_KEY_CHARS)
+        if candidate_key in _RESERVED_METADATA_KEYS:
             continue
+        key_is_secret = _is_secret_key(key) or _is_secret_key(candidate_key)
+        safe_key = _metadata_key(
+            candidate_key,
+            key_is_secret=key_is_secret,
+            existing_keys=result.keys(),
+        )
         if len(result) >= _MAX_METADATA_ENTRIES:
             if added_keys:
                 result.pop(added_keys.pop(), None)
@@ -282,10 +294,36 @@ def _metadata(
             break
         if safe_key not in result:
             added_keys.append(safe_key)
-        result[safe_key] = _metadata_value(value)
+        result[safe_key] = (
+            _REDACTED_VALUE if key_is_secret else _metadata_value(value)
+        )
     if truncated:
         result[_METADATA_TRUNCATED_KEY] = True
     return result
+
+
+def _metadata_key(
+    candidate_key: str,
+    *,
+    key_is_secret: bool,
+    existing_keys: Container[str],
+) -> str:
+    base_key = (
+        _REDACTED_METADATA_KEY_PREFIX
+        if key_is_secret
+        else candidate_key or "metadata_key"
+    )
+    if base_key not in existing_keys:
+        return base_key
+
+    index = 2
+    while True:
+        suffix = f"_{index}"
+        prefix = base_key[: _MAX_METADATA_KEY_CHARS - len(suffix)]
+        deduped_key = f"{prefix}{suffix}"
+        if deduped_key not in existing_keys:
+            return deduped_key
+        index += 1
 
 
 def _metadata_value(value: Any) -> Any:
@@ -305,6 +343,5 @@ def _bounded_string(
     *,
     max_chars: int = _MAX_MESSAGE_CHARS,
 ) -> str:
-    if len(value) <= max_chars:
-        return value
-    return f"{value[: max_chars - 15]}... [truncated]"
+    sanitized, _ = _sanitize_string(value, max_chars)
+    return sanitized

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import app.agent.harness as harness
+from app.agent.harness import HarnessError, HarnessErrorCategory
 from app.agent.harness.errors import (
     RecoveryAction,
     classify_exception,
@@ -22,7 +24,7 @@ def test_model_timeout_defaults_to_safe_retry():
     assert default_recovery_action(error) is RecoveryAction.RETRY
 
 
-def test_tool_validation_error_is_model_repairable():
+def test_tool_validation_error_continues_with_error_message_by_default():
     error = classify_exception(
         ValueError("missing required field: name"),
         source="tool",
@@ -33,6 +35,22 @@ def test_tool_validation_error_is_model_repairable():
     assert error["code"] == "VALIDATION_ERROR"
     assert error["recoverable_by_model"] is True
     assert error["safe_to_repeat"] is False
+    assert default_recovery_action(error) is not RecoveryAction.REPAIR_AND_RETRY
+    assert default_recovery_action(error) is RecoveryAction.CONTINUE_WITH_ERROR_MESSAGE
+
+
+def test_tool_validation_error_can_repair_and_retry_when_safe_to_repeat():
+    error = classify_exception(
+        ValueError("missing required field: name"),
+        source="tool",
+        operation="tool.invoke",
+        safe_to_repeat=True,
+    )
+
+    assert error["category"] == "tool"
+    assert error["code"] == "VALIDATION_ERROR"
+    assert error["recoverable_by_model"] is True
+    assert error["safe_to_repeat"] is True
     assert default_recovery_action(error) is RecoveryAction.REPAIR_AND_RETRY
 
 
@@ -136,6 +154,19 @@ def test_schema_errors_are_repairable_by_model():
     assert default_recovery_action(error) is RecoveryAction.REPAIR_AND_RETRY
 
 
+def test_runtime_validation_errors_are_repairable_by_model():
+    error = classify_exception(
+        ValueError("json decode validation failed"),
+        source="parser",
+        operation="parser.parse",
+    )
+
+    assert error["category"] == "runtime"
+    assert error["code"] == "VALIDATION_ERROR"
+    assert error["recoverable_by_model"] is True
+    assert default_recovery_action(error) is RecoveryAction.REPAIR_AND_RETRY
+
+
 def test_unknown_source_is_runtime_category():
     error = classify_exception(
         RuntimeError("unexpected failure"),
@@ -177,3 +208,60 @@ def test_large_metadata_is_bounded_and_marked_truncated():
     assert error["metadata"]["_truncated"] is True
     assert len(error["metadata"]) <= 52
     assert len(error["metadata"]) < len(metadata)
+
+
+def test_exception_messages_are_redacted_and_bounded():
+    error = classify_exception(
+        RuntimeError(
+            "request failed Authorization: Bearer auth-secret "
+            "api_key=api-secret token=token-secret "
+            + "x" * 2000,
+        ),
+        source="runtime",
+        operation="graph.step",
+    )
+
+    for field in ("message", "raw_message"):
+        value = error[field]
+        assert "auth-secret" not in value
+        assert "api-secret" not in value
+        assert "token-secret" not in value
+        assert "Bearer auth-secret" not in value
+        assert "<redacted>" in value
+        assert len(value) <= 1000
+
+
+def test_metadata_secret_values_and_keys_are_redacted_and_bounded():
+    metadata = {
+        "api_key": "api-secret",
+        "Authorization": "Bearer auth-secret",
+        "note": "token=token-secret " + "x" * 1000,
+        **{f"key_{index:03d}": index for index in range(100)},
+    }
+
+    error = classify_exception(
+        RuntimeError("failed"),
+        source="runtime",
+        operation="graph.step",
+        metadata=metadata,
+    )
+
+    serialized_metadata = repr(error["metadata"])
+    assert error["metadata"]["operation"] == "graph.step"
+    assert error["metadata"]["_truncated"] is True
+    assert len(error["metadata"]) <= 52
+    assert "api_key" not in serialized_metadata
+    assert "Authorization" not in serialized_metadata
+    assert "api-secret" not in serialized_metadata
+    assert "auth-secret" not in serialized_metadata
+    assert "token-secret" not in serialized_metadata
+    assert "<redacted>" in serialized_metadata
+    assert len(error["metadata"]["note"]) <= 500
+
+
+def test_harness_package_exports_error_api():
+    assert harness.HarnessError is HarnessError
+    assert harness.HarnessErrorCategory is HarnessErrorCategory
+    assert harness.RecoveryAction is RecoveryAction
+    assert harness.classify_exception is classify_exception
+    assert harness.default_recovery_action is default_recovery_action
