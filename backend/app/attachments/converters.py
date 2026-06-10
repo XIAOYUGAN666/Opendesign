@@ -37,7 +37,11 @@ def convert_text(original_path: Path, *, max_chars: int) -> ConversionResult:
         raise ValueError("text attachment too long")
     extracted_path = original_path.parent / "extracted.txt"
     extracted_path.write_text(content, encoding="utf-8")
-    return ConversionResult(kind="text", extracted_text_path=extracted_path, char_count=len(content))
+    return ConversionResult(
+        kind="text",
+        extracted_text_path=extracted_path,
+        char_count=len(content),
+    )
 
 
 def convert_pdf(original_path: Path, *, max_pages: int, max_chars: int) -> ConversionResult:

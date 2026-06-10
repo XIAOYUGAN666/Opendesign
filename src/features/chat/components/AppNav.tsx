@@ -1,5 +1,7 @@
 import { BookOpen, MessageSquare, PlugZap, Shield } from "lucide-react";
 
+import openDesignAgentIcon from "../../../assets/opendesign-agent-icon.png";
+
 export type AppRole = "user" | "admin";
 
 type NavItem = {
@@ -27,10 +29,15 @@ export default function AppNav({ role, currentPath }: AppNavProps) {
   return (
     <nav data-testid="app-nav" aria-label="OpenDesign 工作台导航">
       <div className="app-nav-brand">
-        <div className="app-nav-brand-mark">OD</div>
+        <img
+          className="app-nav-brand-logo"
+          data-testid="app-nav-brand-logo"
+          src={openDesignAgentIcon}
+          alt=""
+          aria-hidden="true"
+        />
         <div>
           <strong>OpenDesign</strong>
-          <span>本地 Agent 工作台</span>
         </div>
       </div>
       <ul>

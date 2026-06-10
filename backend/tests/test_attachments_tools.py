@@ -1,3 +1,4 @@
+import asyncio
 from pathlib import Path
 from typing import Annotated, Any, TypedDict
 
@@ -8,6 +9,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode
 from langgraph.types import Command
+from langgraph_runtime_inmem.queue import _enable_blockbuster
 
 from app.agent.tools.registry import build_tool_registry
 from app.attachments.models import AttachmentRecord
@@ -122,6 +124,19 @@ def test_build_attachment_tools_accepts_positional_arguments(tmp_path: Path):
         "rename_attachment",
         "delete_attachment",
     }
+
+
+def test_build_attachment_tools_does_not_block_event_loop(tmp_path: Path):
+    store = AttachmentStore(tmp_path / "attachments.sqlite")
+
+    async def build_tools_under_blockbuster() -> None:
+        blocker = _enable_blockbuster()
+        try:
+            build_attachment_tools(store, tmp_path)
+        finally:
+            blocker.deactivate()
+
+    asyncio.run(build_tools_under_blockbuster())
 
 
 def test_list_attachments_returns_empty_state_for_empty_thread(tmp_path: Path):

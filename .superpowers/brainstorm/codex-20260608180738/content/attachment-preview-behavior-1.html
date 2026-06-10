@@ -1,0 +1,178 @@
+<style>
+  .preview-options {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .preview-mock {
+    border: 1px solid #e4e4e7;
+    border-radius: 14px;
+    background: #fff;
+    padding: 14px;
+    min-height: 330px;
+  }
+  .bubble {
+    max-width: 88%;
+    margin-left: auto;
+    border-radius: 16px;
+    background: #f4f4f5;
+    padding: 10px;
+    color: #27272a;
+    font-size: 12px;
+  }
+  .file-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-top: 8px;
+    flex-wrap: wrap;
+  }
+  .file-chip {
+    border: 1px solid #d4d4d8;
+    border-radius: 10px;
+    background: #fff;
+    padding: 7px 9px;
+    font-size: 11px;
+    color: #3f3f46;
+  }
+  .preview-panel {
+    margin-top: 10px;
+    border: 1px solid #d4d4d8;
+    border-radius: 12px;
+    background: #fff;
+    overflow: hidden;
+  }
+  .panel-bar {
+    height: 28px;
+    border-bottom: 1px solid #e4e4e7;
+    background: #fafafa;
+    display: flex;
+    align-items: center;
+    padding: 0 9px;
+    font-size: 11px;
+    color: #52525b;
+  }
+  .image-preview {
+    height: 130px;
+    background: linear-gradient(135deg, #ecfeff, #d4d4d8 70%, #fff);
+  }
+  .pdf-preview {
+    height: 150px;
+    display: grid;
+    grid-template-columns: 40px 1fr;
+  }
+  .page-strip {
+    background: #f4f4f5;
+    border-right: 1px solid #e4e4e7;
+    display: grid;
+    gap: 6px;
+    padding: 8px;
+  }
+  .page-dot {
+    border-radius: 4px;
+    background: #fff;
+    border: 1px solid #d4d4d8;
+  }
+  .pdf-body {
+    padding: 14px;
+  }
+  .text-line {
+    height: 8px;
+    border-radius: 999px;
+    background: #e4e4e7;
+    margin-bottom: 8px;
+  }
+  .drawer {
+    margin-top: 12px;
+    border-left: 3px solid #0891b2;
+    padding-left: 10px;
+    color: #52525b;
+    font-size: 11px;
+  }
+  @media (max-width: 900px) {
+    .preview-options {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+
+<h2>完整预览默认怎么展开？</h2>
+<p class="subtitle">你已经选择了聊天内完整预览。现在要决定默认行为，避免长 PDF 或文本把对话撑得太高。</p>
+
+<div class="preview-options">
+  <div class="card" data-choice="a" onclick="toggleSelect(this)">
+    <div class="preview-mock">
+      <div class="bubble">
+        请看这几个文件。
+        <div class="file-row">
+          <div class="file-chip">photo.png</div>
+          <div class="file-chip">方案.pdf</div>
+        </div>
+        <div class="preview-panel">
+          <div class="panel-bar">photo.png · 默认展开</div>
+          <div class="image-preview"></div>
+        </div>
+        <div class="preview-panel">
+          <div class="panel-bar">方案.pdf · 默认展开</div>
+          <div class="pdf-preview">
+            <div class="page-strip">
+              <div class="page-dot"></div>
+              <div class="page-dot"></div>
+              <div class="page-dot"></div>
+            </div>
+            <div class="pdf-body">
+              <div class="text-line" style="width:80%"></div>
+              <div class="text-line" style="width:96%"></div>
+              <div class="text-line" style="width:72%"></div>
+              <div class="text-line" style="width:88%"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>A. 全部默认展开</h3>
+      <p>最直接，但一条消息带多个 PDF/文本时会快速占满屏幕，移动端尤其重。</p>
+    </div>
+  </div>
+
+  <div class="card" data-choice="b" onclick="toggleSelect(this)">
+    <div class="preview-mock">
+      <div class="bubble">
+        请看这几个文件。
+        <div class="file-row">
+          <div class="file-chip">photo.png · 展开</div>
+          <div class="file-chip">方案.pdf · 点击预览</div>
+          <div class="file-chip">notes.md · 点击预览</div>
+        </div>
+        <div class="preview-panel">
+          <div class="panel-bar">photo.png · 默认展开</div>
+          <div class="image-preview"></div>
+        </div>
+        <div class="drawer">PDF 和文本在当前消息内按需展开，展开后仍是内联完整预览。</div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>B. 图片展开，文档按需展开</h3>
+      <p>推荐。图片立即可见；PDF/文本不会撑爆对话，但用户点开后仍在消息里完整查看。</p>
+    </div>
+  </div>
+
+  <div class="card" data-choice="c" onclick="toggleSelect(this)">
+    <div class="preview-mock">
+      <div class="bubble">
+        请看这几个文件。
+        <div class="file-row">
+          <div class="file-chip">photo.png · 预览</div>
+          <div class="file-chip">方案.pdf · 预览</div>
+          <div class="file-chip">notes.md · 预览</div>
+        </div>
+        <div class="drawer">所有附件默认只显示卡片；点击后在当前消息下展开完整预览。</div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>C. 全部按需展开</h3>
+      <p>对话最紧凑，性能最好；但图片附件没有第一眼可见的上下文。</p>
+    </div>
+  </div>
+</div>

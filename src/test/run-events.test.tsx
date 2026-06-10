@@ -29,9 +29,14 @@ describe("Run events panel", () => {
     expect(screen.getByTestId("conversation-canvas")).toBeInTheDocument();
     expect(screen.getByTestId("composer-shell")).toBeInTheDocument();
     const runEvents = within(conversation).getByTestId("conversation-run-events");
-    expect(within(runEvents).getByText("执行状态")).toBeInTheDocument();
+    expect(runEvents).toHaveTextContent(/^正在思考\.\.\.$/);
+    expect(runEvents.querySelector(".assistant-message-avatar")).not.toBeInTheDocument();
+    expect(within(runEvents).queryByText("执行状态")).not.toBeInTheDocument();
     expect(within(runEvents).queryByText("运行状态")).not.toBeInTheDocument();
-    expect(within(runEvents).getByText("流式生成中")).toBeInTheDocument();
+    expect(within(runEvents).getByText("正在思考...")).toBeInTheDocument();
+    expect(within(runEvents).queryByText("流式生成中")).not.toBeInTheDocument();
+    expect(within(runEvents).queryByText("0 个工具")).not.toBeInTheDocument();
+    expect(within(runEvents).queryByRole("button", { name: "停止生成" })).not.toBeInTheDocument();
   });
 
   it("shows the current agent plan from graph state values", async () => {

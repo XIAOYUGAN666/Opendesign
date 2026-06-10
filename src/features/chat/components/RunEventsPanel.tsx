@@ -205,6 +205,18 @@ export function RunEventsPanel({
 }: RunEventsPanelProps) {
   const readableStreamError = readableError(streamError);
   const stopLabel = isRunCancelling ? "正在停止" : "停止生成";
+  const hasDetailedRunActivity =
+    isRunCancelling ||
+    Boolean(readableStreamError) ||
+    Boolean(submitError) ||
+    Boolean(copyStatusMessage) ||
+    toolCalls.length > 0 ||
+    agentTodos.length > 0 ||
+    backgroundTasks.length > 0 ||
+    teamMembers.length > 0 ||
+    teamMessages.length > 0 ||
+    teamProtocols.length > 0 ||
+    Boolean(activeInterrupt);
   const shouldRender =
     isLoading ||
     isRunCancelling ||
@@ -221,6 +233,17 @@ export function RunEventsPanel({
 
   if (!shouldRender) {
     return null;
+  }
+
+  if (isLoading && !hasDetailedRunActivity) {
+    return (
+      <li
+        className="assistant-message-row is-run-events is-thinking"
+        data-testid="conversation-run-events"
+      >
+        <span className="run-events-thinking">正在思考...</span>
+      </li>
+    );
   }
 
   return (

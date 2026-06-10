@@ -1,47 +1,24 @@
-export type ConnectorDependencyStatus = {
-  ok: boolean;
-  python_exists: boolean;
-  requirements_exists: boolean;
-  install_command: string;
-};
+import type {
+  McpCapabilityCatalog,
+  McpConnector,
+  McpConnectorLogs,
+  McpConnectorListResponse,
+  McpConnectorStatus,
+  ThreadMcpSettings,
+} from "./types";
 
-export type ConnectorSecretStatus = {
-  configured: boolean;
-  key_name: string;
-  config_path: string;
-};
-
-export type McpConnector = {
-  id: string;
-  display_name: string;
-  vendor: string;
-  user_scope: boolean;
-  enabled: boolean;
-  status: string;
-  running: boolean;
-  pid?: number | null;
-  url: string;
-  host: string;
-  port: number;
-  transport: string;
-  module: string;
-  python: string;
-  key_name: string;
-  enable_script_tool: boolean;
-  requirements_path: string;
-  dependency_status: ConnectorDependencyStatus;
-  secret: ConnectorSecretStatus;
-  last_error?: string | null;
-};
-
-export type ConnectorTool = {
-  name: string;
-  mcp_tool_name?: string;
-  description?: string;
-  risk_level: "read" | "high" | string;
-  read_only: boolean;
-  requires_confirmation: boolean;
-};
+export type {
+  McpCapabilityCatalog,
+  McpCapabilityDescriptor,
+  McpCatalogEntry,
+  McpConnector,
+  McpConnectorLogs,
+  McpConnectorListResponse,
+  McpConnectorStatus,
+  McpSkillInjection,
+  ThreadConnectorMcpSettings,
+  ThreadMcpSettings,
+} from "./types";
 
 const MCP_API_URL =
   (import.meta.env.VITE_OPENDESIGN_ADMIN_API_URL as string | undefined)?.replace(/\/$/, "") ||
@@ -55,45 +32,66 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   });
   if (!response.ok) {
     const body = await response.text().catch(() => "");
-    throw new Error(body || `MCP connector API request failed: ${response.status}`);
+    throw new Error(body || `MCP runtime API request failed: ${response.status}`);
   }
   return (await response.json()) as T;
 }
 
 export async function fetchMcpConnectors(): Promise<McpConnector[]> {
-  const data = await requestJson<{ items: McpConnector[] }>("/api/mcp/connectors");
+  const data = await fetchMcpConnectorList();
   return data.items;
 }
 
-export async function enableMcpConnector(id: string): Promise<McpConnector> {
-  return requestJson<McpConnector>(`/api/mcp/connectors/${id}/enable`, { method: "POST" });
+export async function fetchMcpConnectorList(): Promise<McpConnectorListResponse> {
+  return requestJson<McpConnectorListResponse>("/api/mcp/connectors");
 }
 
-export async function disableMcpConnector(id: string): Promise<McpConnector> {
-  return requestJson<McpConnector>(`/api/mcp/connectors/${id}/disable`, { method: "POST" });
+export async function fetchMcpCapabilities(id: string): Promise<McpCapabilityCatalog> {
+  return requestJson<McpCapabilityCatalog>(
+    `/api/mcp/connectors/${encodeURIComponent(id)}/capabilities`,
+  );
 }
 
-export async function startMcpConnector(id: string): Promise<McpConnector> {
-  return requestJson<McpConnector>(`/api/mcp/connectors/${id}/start`, { method: "POST" });
+export async function fetchThreadMcpSettings(threadId: string): Promise<ThreadMcpSettings> {
+  return requestJson<ThreadMcpSettings>(`/api/threads/${encodeURIComponent(threadId)}/mcp`);
 }
 
-export async function stopMcpConnector(id: string): Promise<McpConnector> {
-  return requestJson<McpConnector>(`/api/mcp/connectors/${id}/stop`, { method: "POST" });
+export async function saveThreadMcpSettings(
+  threadId: string,
+  settings: Pick<ThreadMcpSettings, "catalog_revision" | "connectors">,
+): Promise<ThreadMcpSettings> {
+  return requestJson<ThreadMcpSettings>(
+    `/api/threads/${encodeURIComponent(threadId)}/mcp`,
+    { method: "PUT", body: JSON.stringify(settings) },
+  );
 }
 
-export async function saveMcpConnectorSecret(
+export async function startMcpConnector(id: string): Promise<McpConnectorStatus> {
+  return requestJson<McpConnectorStatus>(
+    `/api/mcp/connectors/${encodeURIComponent(id)}/start`,
+    { method: "POST" },
+  );
+}
+
+export async function stopMcpConnector(id: string): Promise<McpConnectorStatus> {
+  return requestJson<McpConnectorStatus>(
+    `/api/mcp/connectors/${encodeURIComponent(id)}/stop`,
+    { method: "POST" },
+  );
+}
+
+export async function discoverMcpConnector(id: string): Promise<McpCapabilityCatalog> {
+  return requestJson<McpCapabilityCatalog>(
+    `/api/mcp/connectors/${encodeURIComponent(id)}/discover`,
+    { method: "POST" },
+  );
+}
+
+export async function fetchMcpConnectorLogs(
   id: string,
-  keyName: string,
-  apiKey: string,
-): Promise<ConnectorSecretStatus> {
-  return requestJson<ConnectorSecretStatus>(`/api/mcp/connectors/${id}/secrets`, {
-    method: "POST",
-    body: JSON.stringify({ key_name: keyName, api_key: apiKey }),
-  });
+  lines = 200,
+): Promise<McpConnectorLogs> {
+  return requestJson<McpConnectorLogs>(
+    `/api/mcp/connectors/${encodeURIComponent(id)}/logs?lines=${lines}`,
+  );
 }
-
-export async function fetchMcpConnectorTools(id: string): Promise<ConnectorTool[]> {
-  const data = await requestJson<{ items: ConnectorTool[] }>(`/api/mcp/connectors/${id}/tools`);
-  return data.items;
-}
-

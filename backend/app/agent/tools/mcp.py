@@ -64,8 +64,10 @@ def canonicalize_mcp_tool(tool: BaseTool, server_name: str) -> BaseTool:
     raw_tool_name = str(getattr(tool, "name", "") or "")
     metadata = dict(getattr(tool, "metadata", None) or {})
     metadata["mcp_server"] = server_name
+    metadata["connector_id"] = server_name
     metadata["mcp_tool_name"] = raw_tool_name
     canonical_name = build_mcp_tool_name(server_name, raw_tool_name)
+    metadata["canonical_name"] = canonical_name
 
     if hasattr(tool, "model_copy"):
         copied = tool.model_copy(
@@ -111,14 +113,27 @@ def connected_mcp_server_names(
     settings: AppSettings,
     state: dict[str, Any] | None,
 ) -> list[str]:
+    snapshot = _state_mcp_snapshot(state)
+    requested = snapshot.get("enabled_connectors") or []
     connected: list[str] = []
-    configured_enabled = set(default_enabled_mcp_server_names(settings))
     configured_by_lower = {name.lower(): name for name in settings.mcp_servers}
-    for name in [*configured_enabled, *((state or {}).get(MCP_ENABLED_SERVERS_STATE_KEY) or [])]:
+    for name in requested:
         resolved = configured_by_lower.get(str(name).lower())
         if resolved and resolved not in connected:
             connected.append(resolved)
     return connected
+
+
+def _state_mcp_snapshot(state: dict[str, Any] | None) -> dict[str, Any]:
+    raw = (state or {}).get("mcp")
+    if isinstance(raw, dict):
+        return raw
+    legacy_servers = (state or {}).get(MCP_ENABLED_SERVERS_STATE_KEY) or []
+    return {
+        "enabled_connectors": [str(name) for name in legacy_servers],
+        "enabled_tools": [],
+        "catalog_revision": "legacy",
+    }
 
 
 def build_mcp_client_servers(
@@ -164,23 +179,89 @@ async def load_mcp_tools(
     return tools
 
 
+async def load_tools_for_connectors(
+    settings: AppSettings,
+    connector_ids: list[str],
+) -> list[BaseTool]:
+    _ = settings
+    from app.mcp_runtime.discovery import mcp_client_connection_config
+    from app.mcp_runtime.service import mcp_runtime_service
+
+    service = mcp_runtime_service()
+    client_servers: dict[str, dict[str, Any]] = {}
+    for connector_id in connector_ids:
+        try:
+            client_servers[connector_id] = mcp_client_connection_config(
+                service.client_config(connector_id)
+            )
+        except KeyError:
+            continue
+    if not client_servers:
+        return []
+    client = MultiServerMCPClient(client_servers)
+    tools: list[BaseTool] = []
+    for connector_id in connector_ids:
+        if connector_id not in client_servers:
+            continue
+        server_tools = await client.get_tools(server_name=connector_id)
+        tools.extend(
+            canonicalize_mcp_tool(tool, connector_id)
+            for tool in server_tools
+            if isinstance(tool, BaseTool)
+        )
+    return tools
+
+
 class McpToolProvider:
     def __init__(self, settings: AppSettings) -> None:
         self.settings = settings
-        self._cache: dict[tuple[str, ...], list[BaseTool]] = {}
+        self._cache: dict[tuple[tuple[str, ...], str], list[BaseTool]] = {}
         self._mcp_config_signature: tuple[str, int | None] | None = None
 
     async def tools_for_state(self, state: dict[str, Any] | None) -> list[BaseTool]:
         self._refresh_mcp_servers_if_needed()
-        server_names = tuple(connected_mcp_server_names(self.settings, state))
+        snapshot = _state_mcp_snapshot(state)
+        server_names = tuple(
+            str(name).strip()
+            for name in snapshot.get("enabled_connectors") or []
+            if str(name).strip()
+        )
         if not server_names:
             return []
-        if server_names not in self._cache:
-            self._cache[server_names] = await load_mcp_tools(
+        cache_key = (server_names, str(snapshot.get("catalog_revision") or "legacy"))
+        if cache_key not in self._cache:
+            loaded_tools = await load_tools_for_connectors(
                 self.settings,
-                force_enabled_names=server_names,
+                list(server_names),
             )
-        return list(self._cache[server_names])
+            self._cache[cache_key] = [
+                self._canonicalize_loaded_tool(tool, server_names)
+                for tool in loaded_tools
+            ]
+        enabled_tools = {
+            str(name)
+            for name in snapshot.get("enabled_tools") or []
+            if str(name).strip()
+        }
+        tools = list(self._cache[cache_key])
+        if enabled_tools:
+            tools = [tool for tool in tools if getattr(tool, "name", "") in enabled_tools]
+        return tools
+
+    def _canonicalize_loaded_tool(
+        self,
+        tool: BaseTool,
+        server_names: tuple[str, ...],
+    ) -> BaseTool:
+        if is_mcp_tool_name(str(getattr(tool, "name", "") or "")):
+            return tool
+        metadata = dict(getattr(tool, "metadata", None) or {})
+        connector_id = metadata.get("connector_id") or metadata.get("mcp_server")
+        if not connector_id and len(server_names) == 1:
+            connector_id = server_names[0]
+        if isinstance(connector_id, str) and connector_id.strip():
+            return canonicalize_mcp_tool(tool, connector_id.strip())
+        return tool
 
     def _refresh_mcp_servers_if_needed(self) -> None:
         path = getattr(self.settings, "mcp_config_path", None)
@@ -233,8 +314,10 @@ def build_mcp_control_tools(settings: AppSettings) -> list[BaseTool]:
             available = ", ".join(configured_mcp_server_names(settings)) or "无"
             return f"MCP server 未配置: {server}. 可用 server: {available}"
 
+        snapshot = _state_mcp_snapshot(state)
+        snapshot_exists = isinstance((state or {}).get("mcp"), dict)
         existing: list[str] = []
-        for name in (state or {}).get(MCP_ENABLED_SERVERS_STATE_KEY) or []:
+        for name in snapshot.get("enabled_connectors") or []:
             text = str(name).strip()
             if text and text not in existing:
                 existing.append(text)
@@ -242,17 +325,22 @@ def build_mcp_control_tools(settings: AppSettings) -> list[BaseTool]:
         if resolved not in next_servers:
             next_servers.append(resolved)
         content = f"已连接 MCP server: {resolved}"
+        update: dict[str, Any] = {
+            MCP_ENABLED_SERVERS_STATE_KEY: next_servers,
+            "messages": [
+                ToolMessage(
+                    content=content,
+                    name=MCP_CONNECT_TOOL_NAME,
+                    tool_call_id=runtime.tool_call_id or "",
+                )
+            ],
+        }
+        if snapshot_exists:
+            next_snapshot = dict(snapshot)
+            next_snapshot["enabled_connectors"] = next_servers
+            update["mcp"] = next_snapshot
         return Command(
-            update={
-                MCP_ENABLED_SERVERS_STATE_KEY: next_servers,
-                "messages": [
-                    ToolMessage(
-                        content=content,
-                        name=MCP_CONNECT_TOOL_NAME,
-                        tool_call_id=runtime.tool_call_id or "",
-                    )
-                ],
-            }
+            update=update
         )
 
     from langchain_core.tools import StructuredTool

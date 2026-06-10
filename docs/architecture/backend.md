@@ -82,7 +82,7 @@ sequenceDiagram
 - 当启用 Agent Teams runtime 时，入口和普通工具执行后会经过 `team_notifications_*` 节点，消费 Lead inbox、路由协议响应、刷新 `team_members` / `team_messages` / `team_protocols` 快照，并把 `team_notifications` 与 `team_protocols` 注入后续系统提示词。
 - 当启用 Persistent Task System runtime 时，入口和普通工具执行后会经过 `task_snapshot_*` 节点，把 SQLite 任务图快照刷新到 `agent_tasks`，因此后台 teammate auto-claim 也能反映到前端任务看板。
 - `agent` 节点由 [backend/app/agent/nodes.py](../../backend/app/agent/nodes.py) 构建。
-- 普通工具由带 `awrap_tool_call` 的动态 ToolNode 执行；执行前会按当前 `mcp_enabled_servers` 重新发现 MCP tools，保证模型绑定和工具执行看到同一批工具。
+- 普通工具由带 `awrap_tool_call` 的动态 ToolNode 执行；执行前会按当前 `mcp.enabled_connectors` / `mcp.enabled_tools` snapshot 加载 MCP Runtime tools，保证模型绑定和工具执行看到同一批工具。
 - 知识源工具从普通工具中分离出来，进入统一 Knowledge Orchestrator 子流程。
 - `todo_write` 是内置 planning tool，通过 `Command(update=...)` 更新当前 thread 的 `agent_todos` 与 `todo_rounds_since_update`。
 - `load_skill` 是内置 knowledge tool，只按后端技能注册表中的精确名称加载 `SKILL.md` 正文。
@@ -116,7 +116,7 @@ START
 
 [backend/app/agent/nodes.py](../../backend/app/agent/nodes.py) 每次模型调用前执行：
 
-1. 读取 graph state 中的消息、capability flags 与 `mcp_enabled_servers`。
+1. 读取 graph state 中的消息、capability flags 与 `mcp` snapshot。
 2. Knowledge Orchestrator 先按 capability flags 与知识源 `domain_terms` 判断是否需要知识检索。
 3. 普通 agent 节点通过 `McpToolProvider` 按当前 thread 已连接 server 动态加载 MCP tools，并规范化为 `mcp__server__tool` 名称。
 4. 用 `select_relevant_tools_for_messages(...)` 判断本轮是否有 web search intent。
@@ -162,7 +162,8 @@ START
 | Builtin | `team_spawn_teammate` / `team_send_message` / `team_check_inbox` / `team_request_shutdown` / `team_request_plan` / `team_review_plan` / `team_review_permission` | 默认启用 | Agent Teams 通信与协议层，SQLite 保存队友、消息、Lead inbox 消费状态和 request-response 状态 |
 | Builtin | `task` | 默认启用 | 同步启动隔离上下文子任务，只允许 enabled read-only tools，父流程只接收摘要 |
 | Builtin runtime | `task(run_in_background=true)` | 默认启用 | 将慢的独立子任务放到后台，返回占位结果，完成后以 `<task_notification>` 注入模型上下文 |
-| MCP | `mcp__server__tool` | `mcp_connect` 更新 `mcp_enabled_servers` | `MultiServerMCPClient` 加载通用 MCP server tools，Tool Registry 使用 MCP annotations 驱动 ToolNode pre-tool hook 审批高风险工具 |
+| MCP Runtime | `mcp__connector__tool` | thread `mcp.enabled_connectors` + `mcp.enabled_tools` | `backend/app/mcp_runtime` 根据 connector manifest、profile 和发现目录加载 tools，Tool Registry 使用 metadata 驱动 ToolNode pre-tool hook 审批高风险工具 |
+| Builtin MCP Status | `mcp_list_connectors` / `mcp_get_connector_status` / `mcp_get_thread_settings` | 默认启用 | 只读查询 MCP Runtime connector、运行状态和当前 thread MCP 设置 |
 | Web | Tavily search | `web_search_enabled` + 本轮 web intent | 只有 latest/current/source/search 等意图时暴露 |
 | Knowledge Source | `search_dlubal_knowledge` | `dlubal_knowledge_enabled` + `dlubal_rfem` domain terms | 作为 `KnowledgeSource(id="dlubal_rfem")` 进入统一 Knowledge Orchestrator |
 
@@ -171,10 +172,10 @@ Tool Registry metadata 包含：
 - `source`：`mcp` / `web` / `rag` / `builtin` / `unknown`
 - `group`：如 MCP server name、`web_search`、`dlubal_knowledge`、`planning`、`task_system`、`delegation`
 - `risk_level`：`read` 或 `high`
-- `requires_flag`：对应 thread capability；通用 MCP tools 使用 `mcp_enabled_servers`
+- `requires_flag`：对应 thread capability；MCP Runtime tools 使用 `state.mcp.enabled_connectors` 和 `state.mcp.enabled_tools`
 - `requires_confirmation`：MCP annotations 标记非只读/破坏性工具时为 true
 
-运行时 `build_runtime_tool_registry(...)` 装配 builtin、web、知识工具和 MCP 控制工具。具体 MCP server tools 由 [backend/app/agent/tools/mcp.py](../../backend/app/agent/tools/mcp.py) 在 thread state 中连接 server 后动态发现，并复制为 `mcp__server__tool` 名称，metadata 保留 `mcp_server`、原始 `mcp_tool_name` 和 MCP annotations。`build_runtime_tool_hook_registry(...)` 将 descriptor map 交给 [backend/app/agent/tools/hooks.py](../../backend/app/agent/tools/hooks.py)，并注册 [backend/app/agent/tools/policy.py](../../backend/app/agent/tools/policy.py) 中的 `PermissionPolicy.pre_tool_use`。MCP 高风险工具在 `ToolNode` 执行前触发 LangGraph `interrupt()`，支持 `approve`、`reject`、`edit`；`edit` 会更新本次 tool call args。每次审批都会把决策、最终执行参数、`thread_id` 与 `run_id` 写入 `tool_audit_logs`。
+运行时 `build_runtime_tool_registry(...)` 装配 builtin、web、知识工具、MCP Runtime 状态工具和保留的通用 MCP 控制工具。具体 MCP Runtime tools 由 [backend/app/agent/tools/mcp.py](../../backend/app/agent/tools/mcp.py) 按 thread `mcp` snapshot 加载，并复制为 `mcp__connector__tool` 名称，metadata 保留 `connector_id`、原始 `mcp_tool_name`、profile、risk level 和确认策略。`build_runtime_tool_hook_registry(...)` 将 descriptor map 交给 [backend/app/agent/tools/hooks.py](../../backend/app/agent/tools/hooks.py)，并注册 [backend/app/agent/tools/policy.py](../../backend/app/agent/tools/policy.py) 中的 `PermissionPolicy.pre_tool_use`。MCP 高风险工具在 `ToolNode` 执行前触发 LangGraph `interrupt()`，支持 `approve`、`reject`、`edit`；`edit` 会更新本次 tool call args。每次审批都会把决策、最终执行参数、`thread_id` 与 `run_id` 写入 MCP Runtime audit store。
 
 `todo_write` 属于 `builtin/planning` 工具，始终暴露给模型。工具只接受 `content` + `status` 的 todo 列表，状态取值为 `pending`、`in_progress`、`completed`。它返回 LangGraph `Command`，把列表写入 `agent_todos`，并在执行后把 `todo_rounds_since_update` 重置为 0。模型节点在非 todo 工具轮次后递增该计数，达到阈值时追加一条系统提醒，要求模型更新计划。
 
@@ -198,7 +199,51 @@ Teammate runner 位于 [backend/app/agent/runtime/teammate_runner.py](../../back
 
 后台任务逻辑位于 [backend/app/agent/runtime/background_tasks.py](../../backend/app/agent/runtime/background_tasks.py)。当前只允许 `task` 使用 `run_in_background=true` 后台执行，不新增 shell/bash 工具。后台任务写入 SQLite `background_tasks` 表，graph state 暴露 `background_tasks` 快照和 `background_notifications` 通知列表。通知以系统提示词 section 注入模型，而不是写入 `messages`，避免污染用户消息、知识路由和前端会话显示。
 
-## 6. Knowledge Orchestrator 与 Dlubal 知识库
+## 6. MCP Runtime
+
+OpenDesign MCP connector 由 [backend/app/mcp_runtime](../../backend/app/mcp_runtime) 管理。该 runtime 负责加载 connector manifest、启动本地 HTTP connector 进程、发现 MCP tools/resources/prompts、按 thread profile 解析启用工具 allowlist、向 Agent 暴露只读 MCP 状态工具，并记录 MCP 工具审计行。
+
+核心模块：
+
+- `manifest.py`：加载 `manifests/*.yaml`，校验 connector id、runtime、auth、profile、tool/resource/prompt 和 skill injection 配置。
+- `adapters/`：提供 `rfem` 与 `remote_http` adapter。RFEM adapter 负责本地 FastMCP 进程启动、内部 bearer token、日志和 secret 注入；remote HTTP adapter 用于后续接入外部 MCP server。
+- `service.py`：统一暴露 connector list、capabilities、start/stop/restart/discover/logs、thread settings 和 skill injection 派生。
+- `thread_settings.py`、`secrets.py`、`logs.py`、`audit.py`：分别管理 SQLite thread 设置、文件 secret、connector 日志和 MCP 工具审计。
+- `tools.py`：向 LangGraph 注册 `mcp_list_connectors`、`mcp_get_connector_status`、`mcp_get_thread_settings` 三个只读状态工具。
+
+RFEM 是第一批本地 HTTP connector。FastMCP server 位于 [backend/app/integrations/dlubal/rfem_mcp_server](../../backend/app/integrations/dlubal/rfem_mcp_server)，内部按 lifecycle、schema、objects、modeling、analysis、script、resources 和 prompts 拆分。OpenDesign runtime 持有 profile、严格高风险审批、secret、日志、审计和 thread 级启用设置；RFEM server 只负责暴露 RFEM 能力、结构化 `ToolResult` 和 RFEM 单连接锁。
+
+当前前端 API：
+
+- `GET /api/mcp/connectors`
+- `GET /api/mcp/connectors/{connector_id}/capabilities`
+- `POST /api/mcp/connectors/{connector_id}/start`
+- `POST /api/mcp/connectors/{connector_id}/stop`
+- `POST /api/mcp/connectors/{connector_id}/discover`
+- `GET /api/mcp/connectors/{connector_id}/logs`
+- `POST /api/mcp/connectors/{connector_id}/secrets`
+- `GET /api/threads/{thread_id}/mcp`
+- `PUT /api/threads/{thread_id}/mcp`
+
+thread MCP 设置使用 `connectors.{connector_id}` 结构：
+
+```json
+{
+  "catalog_revision": "revision",
+  "connectors": {
+    "rfem": {
+      "enabled": true,
+      "profile": "model_editing",
+      "enabled_tools": ["mcp__rfem__create_nodes"],
+      "disabled_tools": ["mcp__rfem__run_rfem_script"]
+    }
+  }
+}
+```
+
+当启用 RFEM profile 时，`/api/threads/{thread_id}/mcp` 会基于 manifest 追加 `skill_injections`，前端在 `useStream.submit` 的 `mcp` snapshot 中透传；[backend/app/agent/prompting.py](../../backend/app/agent/prompting.py) 会把该摘要加入系统提示，模型需要完整 RFEM 规则时再调用 `load_skill("dlubal-rfem")`。
+
+## 7. Knowledge Orchestrator 与 Dlubal 知识库
 
 运行时知识架构分三层：
 
@@ -225,7 +270,7 @@ Teammate runner 位于 [backend/app/agent/runtime/teammate_runner.py](../../back
 6. `search_dlubal_knowledge` 只在 admin 状态 `ready` 时返回带 citation 的 hits。
 7. Knowledge Orchestrator 对结果打分，不足时最多重写查询 2 次，再回答或进入 no-answer。
 
-## 7. 配置与持久化
+## 8. 配置与持久化
 
 配置入口：[backend/app/runtime/config.py](../../backend/app/runtime/config.py)
 
@@ -238,6 +283,10 @@ Teammate runner 位于 [backend/app/agent/runtime/teammate_runner.py](../../back
 - `OPENDESIGN_BACKGROUND_TASK_DB`：默认 `.langgraph_api/opendesign-background-tasks.sqlite`，用于后台任务状态与完成通知
 - `OPENDESIGN_TEAM_DB`：默认 `.langgraph_api/opendesign-teams.sqlite`，用于 Agent Teams 队友注册、消息和 inbox 消费状态
 - `OPENDESIGN_SKILLS_DIR`：默认 `backend/skills`，且必须位于 `backend/` 内
+- MCP Runtime DB：默认 `.run/mcp-runtime/runtime.sqlite`，用于 thread MCP connector/profile/tool 设置
+- MCP Audit DB：默认 `.run/mcp-runtime/audit.sqlite`，用于 MCP 工具调用审计
+- MCP secrets：默认 `.run/mcp-runtime/secrets`
+- MCP logs：默认 `.run/mcp-runtime/logs/{connector_id}/server.log` 与 `runtime.log`
 - `CONTEXT_POLICY_JSON`：context compaction 阈值、tool result 输出目录和 transcript 目录
 - `DLUBAL_VECTORSTORE_PATH`：默认 `.langgraph_api/knowledge/dlubal`
 
@@ -258,7 +307,7 @@ Teammate runner 位于 [backend/app/agent/runtime/teammate_runner.py](../../back
 - `DLUBAL_KNOWLEDGE_ROOT`
 - `DLUBAL_EMBEDDING_MODEL`
 
-## 8. Auxiliary API
+## 9. Auxiliary API
 
 [backend/main.py](../../backend/main.py) 仍是 `langgraph.json` 的稳定入口，并 re-export [backend/app/api/app.py](../../backend/app/api/app.py) 中的唯一 auxiliary FastAPI app。具体路由拆分在 `backend/app/api/routers/`：
 
@@ -277,10 +326,19 @@ Teammate runner 位于 [backend/app/agent/runtime/teammate_runner.py](../../back
 - `GET /api/admin/knowledge/index-jobs`
 - `GET /api/threads/{thread_id}/capabilities`
 - `PUT /api/threads/{thread_id}/capabilities`
+- `GET /api/mcp/connectors`
+- `GET /api/mcp/connectors/{connector_id}/capabilities`
+- `POST /api/mcp/connectors/{connector_id}/start`
+- `POST /api/mcp/connectors/{connector_id}/stop`
+- `POST /api/mcp/connectors/{connector_id}/discover`
+- `GET /api/mcp/connectors/{connector_id}/logs`
+- `POST /api/mcp/connectors/{connector_id}/secrets`
+- `GET /api/threads/{thread_id}/mcp`
+- `PUT /api/threads/{thread_id}/mcp`
 
 这些接口服务本机 admin workbench 与 chat composer capability toggles，不是聊天主协议。
 
-## 9. 启动与验证
+## 10. 启动与验证
 
 ```powershell
 npm run agent:deps

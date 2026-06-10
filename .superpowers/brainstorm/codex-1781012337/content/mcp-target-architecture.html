@@ -1,0 +1,51 @@
+<h2>Target MCP Extension Architecture</h2>
+<p class="subtitle">MVP keeps MCP developer-configured, thread-scoped, tool-gated, auditable, and renderer-friendly.</p>
+
+<div class="mockup">
+  <div class="mockup-header">OpenDesign MCP Extension Harness</div>
+  <div class="mockup-body">
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;align-items:start">
+      <div class="placeholder" style="min-height:360px;text-align:left">
+        <div class="label">Developer Extension Layer</div>
+        <h3>Manifest + Adapter</h3>
+        <p>JSON/YAML declares connectors, capabilities, display hints, default policy.</p>
+        <p>Python adapters implement lifecycle, auth, health checks, discovery.</p>
+        <div class="mock-content">RFEM/Dlubal</div>
+        <div class="mock-content">Mock MCP</div>
+        <div class="mock-content">Future: Revit / Rhino</div>
+      </div>
+
+      <div class="placeholder" style="min-height:360px;text-align:left">
+        <div class="label">Backend Runtime Layer</div>
+        <h3>MCP Extension API</h3>
+        <p>Connector catalog, tools/resources/prompts catalog, thread tool settings, secrets, audit.</p>
+        <div class="mock-content">SQLite settings + audit</div>
+        <div class="mock-content">SecretStore abstraction</div>
+        <div class="mock-content">LangGraph AgentState snapshot</div>
+        <div class="mock-content">Dynamic ToolNode + interrupts</div>
+      </div>
+
+      <div class="placeholder" style="min-height:360px;text-align:left">
+        <div class="label">Frontend Experience Layer</div>
+        <h3>React + useStream</h3>
+        <p>Connectors page manages global readiness. Chat dialog manages current thread tools.</p>
+        <div class="mock-content">MCP dialog: thread connector/tool toggles</div>
+        <div class="mock-content">Tool renderer registry</div>
+        <div class="mock-content">Descriptor fallback card</div>
+        <div class="mock-content">Approval cards via interrupt</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>Core Flow</h3>
+  <div class="options">
+    <div class="option" data-choice="flow" onclick="toggleSelect(this)">
+      <div class="letter">1</div>
+      <div class="content">
+        <p>Developer registers connector -> backend discovers capabilities -> user configures auth/readiness -> user enables tools per thread -> submit syncs snapshot to LangGraph -> ToolNode exposes selected tools -> tool calls stream to renderer registry -> all MCP calls are audited.</p>
+      </div>
+    </div>
+  </div>
+</div>

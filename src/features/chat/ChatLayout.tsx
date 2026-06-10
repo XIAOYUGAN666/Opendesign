@@ -18,6 +18,7 @@ import { ConversationPane } from "./components/ConversationPane";
 import { ModelSelector } from "./components/model-selector/ModelSelector";
 import { TaskBoard } from "./components/TaskBoard";
 import { ThreadSidebar } from "./components/ThreadSidebar";
+import { McpThreadDialog } from "./components/McpThreadDialog";
 import type {
   ModelCatalogItem,
   ModelCatalogResponse,
@@ -45,8 +46,11 @@ import { buildToolCallGroups } from "./lib/toolCallViews";
 import { fetchAttachmentCapabilities } from "./extensions/attachments/api";
 import { useAttachmentDrafts } from "./extensions/attachments/useAttachmentDrafts";
 import type { AttachmentModelCapability } from "./extensions/attachments/types";
+import { fetchThreadMcpSettings } from "../connectors/api";
+import type { ThreadMcpSettings } from "../connectors/types";
 import type {
   AgentState,
+  AgentStateMcpSnapshot,
   InterruptView,
   ThreadSummary,
 } from "./types";
@@ -260,12 +264,35 @@ function isAlreadyConsumedInterruptError(error: unknown): boolean {
   return message.includes("Unknown or already-consumed interrupt");
 }
 
+function mcpSnapshotFromSettings(settings: ThreadMcpSettings | null): AgentStateMcpSnapshot {
+  if (!settings) {
+    return { enabled_connectors: [], enabled_tools: [], catalog_revision: "" };
+  }
+  const enabledConnectors = Object.entries(settings.connectors)
+    .filter(([, value]) => value.enabled)
+    .map(([connectorId]) => connectorId);
+  const enabledTools = Object.values(settings.connectors).flatMap((value) =>
+    value.enabled ? value.enabled_tools : [],
+  );
+  const snapshot: AgentStateMcpSnapshot = {
+    enabled_connectors: enabledConnectors,
+    enabled_tools: enabledTools,
+    catalog_revision: settings.catalog_revision ?? "",
+  };
+  if (settings.skill_injections?.length) {
+    snapshot.skill_injections = settings.skill_injections;
+  }
+  return snapshot;
+}
+
 export function ChatLayout() {
   const [threadId, setThreadId] = useState<string | null>(() => loadStoredThreadId());
   const [ignoredStreamThreadId, setIgnoredStreamThreadId] = useState<string | null>(null);
   const [capabilities, setCapabilities] = useState<ThreadCapabilities>(() =>
     loadCapabilities(loadStoredThreadId()),
   );
+  const [threadMcpSettings, setThreadMcpSettings] = useState<ThreadMcpSettings | null>(null);
+  const [isThreadMcpSettingsLoading, setIsThreadMcpSettingsLoading] = useState(false);
   const [threads, setThreads] = useState<ThreadSummary[]>([]);
   const [isThreadListLoading, setIsThreadListLoading] = useState(false);
   const [threadListError, setThreadListError] = useState("");
@@ -297,6 +324,9 @@ export function ChatLayout() {
   const attachmentDrafts = useAttachmentDrafts(attachmentCapability);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const capabilitiesRef = useRef(capabilities);
+  const threadMcpSettingsRef = useRef<ThreadMcpSettings | null>(threadMcpSettings);
+  const threadMcpSettingsLoadingRef = useRef(false);
+  const threadMcpSettingsRevisionRef = useRef(0);
   const modelSelectionRef = useRef<ModelSelection>(DEFAULT_MODEL_SELECTION);
   const modelSelectionRevisionRef = useRef(0);
   const capabilityRevisionRef = useRef(0);
@@ -305,15 +335,32 @@ export function ChatLayout() {
   const isSubmittingRef = useRef(false);
   const consumedApprovalKeysRef = useRef<Set<string>>(new Set());
 
+  function setThreadMcpLoading(nextLoading: boolean): void {
+    threadMcpSettingsLoadingRef.current = nextLoading;
+    setIsThreadMcpSettingsLoading(nextLoading);
+  }
+
+  function resetThreadMcpSettings(nextLoading: boolean): void {
+    threadMcpSettingsRef.current = null;
+    setThreadMcpSettings(null);
+    setThreadMcpLoading(nextLoading);
+  }
+
   const stream = useStream<AgentState>({
     apiUrl: AGENT_SERVER_URL,
     assistantId: ASSISTANT_ID,
     transport: "sse",
     threadId,
-    initialValues: { messages: [], ...DEFAULT_CAPABILITIES, model_selection: DEFAULT_MODEL_SELECTION },
+    initialValues: {
+      messages: [],
+      ...DEFAULT_CAPABILITIES,
+      mcp: mcpSnapshotFromSettings(null),
+      model_selection: DEFAULT_MODEL_SELECTION,
+    },
     onThreadId: (nextThreadId) => {
       setIgnoredStreamThreadId(null);
       window.localStorage.setItem(THREAD_STORAGE_KEY, nextThreadId);
+      resetThreadMcpSettings(true);
       setThreadId(nextThreadId);
       saveCapabilities(nextThreadId, capabilitiesRef.current);
       void persistThreadCapabilities(nextThreadId, capabilitiesRef.current).catch((error) => {
@@ -398,7 +445,7 @@ export function ChatLayout() {
       return "正在停止";
     }
     if (stream.isLoading) {
-      return "流式生成中";
+      return "正在思考...";
     }
     if (stream.error) {
       return "运行异常";
@@ -461,6 +508,10 @@ export function ChatLayout() {
   useEffect(() => {
     capabilitiesRef.current = capabilities;
   }, [capabilities]);
+
+  useEffect(() => {
+    threadMcpSettingsRef.current = threadMcpSettings;
+  }, [threadMcpSettings]);
 
   useEffect(() => {
     activeThreadIdRef.current = activeThreadId;
@@ -688,6 +739,34 @@ export function ChatLayout() {
     };
   }, [activeThreadId]);
 
+  useEffect(() => {
+    threadMcpSettingsRevisionRef.current += 1;
+    const requestRevision = threadMcpSettingsRevisionRef.current;
+    if (!activeThreadId) {
+      resetThreadMcpSettings(false);
+      return;
+    }
+
+    resetThreadMcpSettings(true);
+    let cancelled = false;
+    void fetchThreadMcpSettings(activeThreadId)
+      .then((settings) => {
+        if (!cancelled && threadMcpSettingsRevisionRef.current === requestRevision) {
+          threadMcpSettingsRef.current = settings;
+          setThreadMcpSettings(settings);
+          setThreadMcpLoading(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled && threadMcpSettingsRevisionRef.current === requestRevision) {
+          resetThreadMcpSettings(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeThreadId]);
+
   async function updateCapability(key: keyof ThreadCapabilities): Promise<void> {
     setSubmitError("");
     setKnowledgeStatusMessage("");
@@ -778,6 +857,10 @@ export function ChatLayout() {
       setSubmitError(modelCatalogError ? "模型加载失败" : "未配置模型");
       return;
     }
+    if (threadMcpSettingsLoadingRef.current) {
+      setSubmitError("连接器设置加载中，请稍后再发送。");
+      return;
+    }
 
     isSubmittingRef.current = true;
     setIsAttachmentSubmitting(true);
@@ -810,6 +893,7 @@ export function ChatLayout() {
           messages: [{ type: "human", content }],
           pending_attachments: pendingAttachments,
           ...capabilitiesRef.current,
+          mcp: mcpSnapshotFromSettings(threadMcpSettingsRef.current),
           model_selection: modelSelectionRef.current,
         },
         {
@@ -850,6 +934,7 @@ export function ChatLayout() {
     capabilitiesRef.current = nextCapabilities;
     modelSelectionRevisionRef.current += 1;
     modelSelectionRef.current = DEFAULT_MODEL_SELECTION;
+    resetThreadMcpSettings(false);
     setThreadId(null);
     setCapabilities(nextCapabilities);
     setModelSelection(DEFAULT_MODEL_SELECTION);
@@ -883,6 +968,7 @@ export function ChatLayout() {
       capabilitiesRef.current = nextCapabilities;
       modelSelectionRevisionRef.current += 1;
       modelSelectionRef.current = DEFAULT_MODEL_SELECTION;
+      resetThreadMcpSettings(false);
       setThreadId(null);
       setCapabilities(nextCapabilities);
       setModelSelection(DEFAULT_MODEL_SELECTION);
@@ -941,6 +1027,7 @@ export function ChatLayout() {
     capabilitiesRef.current = nextCapabilities;
     modelSelectionRevisionRef.current += 1;
     modelSelectionRef.current = DEFAULT_MODEL_SELECTION;
+    resetThreadMcpSettings(true);
     setThreadId(nextThreadId);
     setCapabilities(nextCapabilities);
     setModelSelection(DEFAULT_MODEL_SELECTION);
@@ -1032,26 +1119,44 @@ export function ChatLayout() {
     : modelCatalogError
       ? "模型加载失败"
       : "未配置模型";
+  const sendDisabledReason = isAttachmentSubmitting
+    ? "正在上传附件"
+    : isThreadMcpSettingsLoading
+      ? "连接器设置加载中"
+      : modelDisabledReason;
   const modelSelectorStatusLabel = modelCatalogError
     ? "模型加载失败"
     : !canSendModelRequest && !isModelCatalogLoading
       ? "未配置模型"
       : undefined;
 
+  function onMcpSettingsSaved(settings: ThreadMcpSettings): void {
+    if (settings.thread_id !== activeThreadIdRef.current) {
+      return;
+    }
+    threadMcpSettingsRevisionRef.current += 1;
+    threadMcpSettingsRef.current = settings;
+    setThreadMcpLoading(false);
+    setThreadMcpSettings(settings);
+  }
+
   return (
     <ChatShell
       activeThreadId={activeThreadId}
       isLoading={stream.isLoading}
       modelSelector={
-        <ModelSelector
-          catalog={modelCatalog}
-          disabled={stream.isLoading}
-          isLoading={isModelCatalogLoading}
-          onSelect={(next) => void updateModelSelection(next)}
-          selection={modelSelection}
-          selectedModel={streamValues.selected_model}
-          statusLabel={modelSelectorStatusLabel}
-        />
+        <>
+          <ModelSelector
+            catalog={modelCatalog}
+            disabled={stream.isLoading}
+            isLoading={isModelCatalogLoading}
+            onSelect={(next) => void updateModelSelection(next)}
+            selection={modelSelection}
+            selectedModel={streamValues.selected_model}
+            statusLabel={modelSelectorStatusLabel}
+          />
+          <McpThreadDialog threadId={activeThreadId} onSaved={onMcpSettingsSaved} />
+        </>
       }
       onExportConversation={() => void exportConversation()}
       shortThreadId={shortThreadId}
@@ -1091,7 +1196,6 @@ export function ChatLayout() {
           onApprovalDraftChange={setApprovalDraftArgs}
           onRespondToApproval={(type) => void respondToApproval(type)}
           onScrollToBottom={() => scrollToThreadBottom("smooth")}
-          onSelectPrompt={setDraft}
           onThreadScroll={onThreadScroll}
           onStopRun={() => void stopRun()}
           scrollRef={scrollRef}
@@ -1113,7 +1217,9 @@ export function ChatLayout() {
           )}
           draft={draft}
           isLoading={stream.isLoading}
-          isSendDisabled={!canSendModelRequest || isAttachmentSubmitting}
+          isSendDisabled={
+            !canSendModelRequest || isAttachmentSubmitting || isThreadMcpSettingsLoading
+          }
           isSubmitting={isAttachmentSubmitting}
           isStopping={isRunCancelling}
           knowledgeStatusMessage={knowledgeStatusMessage}
@@ -1125,7 +1231,7 @@ export function ChatLayout() {
           onRemoveAttachment={attachmentDrafts.removeDraft}
           onSubmit={onSubmit}
           onToggleCapability={updateCapability}
-          sendDisabledReason={isAttachmentSubmitting ? "正在上传附件" : modelDisabledReason}
+          sendDisabledReason={sendDisabledReason}
         />
       }
       taskBoard={<TaskBoard tasks={agentTasks} />}

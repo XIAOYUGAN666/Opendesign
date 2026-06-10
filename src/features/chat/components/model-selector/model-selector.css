@@ -70,6 +70,12 @@
   font: inherit;
 }
 
+.model-selector-search input:focus,
+.model-selector-search input:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
 .model-selector-search button {
   width: 28px;
   height: 28px;

@@ -1,89 +1,95 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import AppNav from "../features/chat/components/AppNav";
-import type { McpConnector } from "../features/connectors/api";
+import type { McpCapabilityCatalog, McpConnector } from "../features/connectors/types";
 import ConnectorsPage from "../features/connectors/pages/ConnectorsPage";
 import { jsonResponse } from "./chat-harness";
 
-const rfemConnector: McpConnector = {
-  id: "rfem",
-  display_name: "RFEM 6",
-  vendor: "Dlubal",
-  user_scope: true,
-  enabled: false,
-  status: "dependency_missing",
-  running: false,
-  pid: null,
-  url: "http://127.0.0.1:8000/mcp",
-  host: "127.0.0.1",
-  port: 8000,
-  transport: "http",
-  module: "app.integrations.dlubal.rfem_mcp_server",
-  python: "D:\\AI\\Opendesign\\.run\\venvs\\rfem-mcp\\Scripts\\python.exe",
-  key_name: "default",
-  enable_script_tool: false,
-  requirements_path: "D:\\AI\\Opendesign\\backend\\requirements-rfem.txt",
-  dependency_status: {
-    ok: false,
-    python_exists: false,
-    requirements_exists: true,
-    install_command:
-      "D:\\AI\\Opendesign\\.run\\venvs\\rfem-mcp\\Scripts\\python.exe -m pip install -r D:\\AI\\Opendesign\\backend\\requirements-rfem.txt",
+const mockConnector: McpConnector = {
+  connector_id: "mock",
+  display_name: "Mock MCP",
+  vendor: "OpenDesign",
+  runtime_type: "local_http",
+  transport: "streamable-http",
+  auth_modes: ["none"],
+  profiles: ["read_only", "model_editing"],
+  display: {
+    icon: "flask",
+    category: "testing",
+    description: "Stable test connector",
   },
-  secret: {
-    configured: false,
-    key_name: "default",
-    config_path:
-      "D:\\AI\\Opendesign\\.run\\venvs\\rfem-mcp\\Lib\\site-packages\\dlubal\\api\\config.ini",
+  status: {
+    connector_id: "mock",
+    ready: true,
+    running: true,
+    auth_required: false,
+    status: "running",
   },
-  last_error: null,
+  capability_counts: { tools: 3, resources: 1, prompts: 1 },
 };
 
-function mockConnectorFetch(initialConnector: McpConnector = rfemConnector) {
-  let connector = initialConnector;
+const mockCatalog: McpCapabilityCatalog = {
+  tools: [
+    {
+      type: "tool",
+      connector_id: "mock",
+      name: "search_catalog",
+      canonical_name: "mcp__mock__search_catalog",
+      description: "Search the mock design catalog.",
+      input_schema: { type: "object" },
+      risk_level: "read",
+      requires_confirmation: false,
+      enabled_by_default: true,
+      display: { title: "搜索 Mock 目录", renderer_key: "mock.search_catalog" },
+    },
+    {
+      type: "tool",
+      connector_id: "mock",
+      name: "create_component",
+      canonical_name: "mcp__mock__create_component",
+      description: "Create a mock component.",
+      input_schema: { type: "object" },
+      risk_level: "high",
+      requires_confirmation: true,
+      enabled_by_default: false,
+      display: { title: "创建 Mock 构件", renderer_key: "mock.create_component" },
+    },
+  ],
+  resources: [{ connector_id: "mock", name: "mock://catalog", description: "Mock catalog" }],
+  prompts: [{ connector_id: "mock", name: "mock_design_brief", description: "Brief" }],
+};
+
+function mockConnectorFetch() {
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const method = init?.method ?? "GET";
 
     if (url.endsWith("/api/mcp/connectors") && method === "GET") {
-      return jsonResponse({ items: [connector] });
+      return jsonResponse({ catalog_revision: "test-revision", items: [mockConnector] });
     }
 
-    if (url.endsWith("/api/mcp/connectors/rfem/secrets") && method === "POST") {
-      connector = {
-        ...connector,
-        key_name: "opendesign",
-        secret: {
-          configured: true,
-          key_name: "opendesign",
-          config_path: connector.secret.config_path,
-        },
-      };
-      return jsonResponse(connector.secret);
+    if (url.endsWith("/api/mcp/connectors/mock/capabilities") && method === "GET") {
+      return jsonResponse(mockCatalog);
     }
 
-    if (url.endsWith("/api/mcp/connectors/rfem/enable") && method === "POST") {
-      connector = { ...connector, enabled: true, status: "enabled" };
-      return jsonResponse(connector);
+    if (url.endsWith("/api/mcp/connectors/mock/start") && method === "POST") {
+      return jsonResponse({ ...mockConnector.status, status: "running_discovering" });
     }
 
-    if (url.endsWith("/api/mcp/connectors/rfem/start") && method === "POST") {
-      connector = { ...connector, running: true, status: "running", pid: 4321 };
-      return jsonResponse(connector);
+    if (url.endsWith("/api/mcp/connectors/mock/stop") && method === "POST") {
+      return jsonResponse({ ...mockConnector.status, running: false, status: "stopped" });
     }
 
-    if (url.endsWith("/api/mcp/connectors/rfem/tools") && method === "GET") {
+    if (url.endsWith("/api/mcp/connectors/mock/discover") && method === "POST") {
+      return jsonResponse(mockCatalog);
+    }
+
+    if (url.endsWith("/api/mcp/connectors/mock/logs?lines=200") && method === "GET") {
       return jsonResponse({
-        items: [
-          {
-            name: "mcp__rfem__health_check",
-            mcp_tool_name: "health_check",
-            risk_level: "read",
-            read_only: true,
-            requires_confirmation: false,
-          },
-        ],
+        connector_id: "mock",
+        server_log: ["server line"],
+        runtime_log: ["runtime line"],
       });
     }
 
@@ -101,96 +107,56 @@ describe("MCP connectors UI", () => {
   it("shows the connectors navigation item to normal users", () => {
     render(<AppNav role="user" currentPath="/connectors" />);
 
-    expect(screen.getByRole("navigation", { name: "OpenDesign 工作台导航" })).toBeInTheDocument();
+    const appNav = screen.getByRole("navigation", { name: "OpenDesign 工作台导航" });
+    expect(appNav).toBeInTheDocument();
+    expect(within(appNav).getByTestId("app-nav-brand-logo")).toBeInTheDocument();
+    expect(within(appNav).queryByText("OD")).toBeNull();
+    expect(within(appNav).queryByText("本地 Agent 工作台")).toBeNull();
     expect(screen.getByRole("link", { name: "助手会话" })).toHaveAttribute("href", "/");
     expect(screen.getByRole("link", { name: "连接器" })).toHaveAttribute("href", "/connectors");
     expect(screen.getByRole("link", { name: "连接器" })).toHaveAttribute("aria-current", "page");
     expect(screen.queryByRole("link", { name: "管理员" })).toBeNull();
   });
 
-  it("renders RFEM connector status and disables start when dependencies are missing", async () => {
+  it("renders MCP runtime connectors and capability catalog", async () => {
+    const fetchMock = mockConnectorFetch();
     render(<ConnectorsPage />);
 
     expect(screen.getByRole("heading", { name: "连接器" })).toBeInTheDocument();
     expect(screen.queryByText(/Claude Desktop/)).toBeNull();
     expect(screen.getByText("已安装连接器")).toBeInTheDocument();
-    expect(await screen.findByRole("heading", { name: "RFEM 6" })).toBeInTheDocument();
-    expect(screen.getAllByText("依赖缺失")).not.toHaveLength(0);
-    expect(screen.getByText(rfemConnector.dependency_status.install_command)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "启动服务" })).toBeDisabled();
-  });
-
-  it("saves an API key without rendering the raw secret afterward", async () => {
-    const fetchMock = mockConnectorFetch();
-    render(<ConnectorsPage />);
-
-    fireEvent.change(await screen.findByLabelText("Key name"), {
-      target: { value: "opendesign" },
-    });
-    fireEvent.change(screen.getByLabelText("API key"), {
-      target: { value: "REAL-DLUBAL-KEY" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "保存密钥" }));
-
-    await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith(
-        "http://127.0.0.1:2024/api/mcp/connectors/rfem/secrets",
-        expect.objectContaining({
-          method: "POST",
-          body: JSON.stringify({
-            key_name: "opendesign",
-            api_key: "REAL-DLUBAL-KEY",
-          }),
-        }),
-      );
-    });
-    expect(await screen.findAllByText("密钥已配置")).not.toHaveLength(0);
-    expect(screen.queryByDisplayValue("REAL-DLUBAL-KEY")).toBeNull();
-    expect(document.body.textContent).not.toContain("REAL-DLUBAL-KEY");
-  });
-
-  it("enables, starts, and lists discovered tools for a ready connector", async () => {
-    const fetchMock = mockConnectorFetch({
-      ...rfemConnector,
-      status: "disabled",
-      dependency_status: {
-        ...rfemConnector.dependency_status,
-        ok: true,
-        python_exists: true,
-      },
-    });
-    render(<ConnectorsPage />);
-
-    fireEvent.click(await screen.findByRole("button", { name: "启用" }));
-    await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith(
-        "http://127.0.0.1:2024/api/mcp/connectors/rfem/enable",
-        expect.objectContaining({ method: "POST" }),
-      );
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: "启动服务" }));
-    await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith(
-        "http://127.0.0.1:2024/api/mcp/connectors/rfem/start",
-        expect.objectContaining({ method: "POST" }),
-      );
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: "发现工具" }));
-    expect(await screen.findByText("health_check")).toBeInTheDocument();
-  });
-
-  it("keeps engineering details in the selected connector detail area", async () => {
-    render(<ConnectorsPage />);
-
-    expect(await screen.findByRole("button", { name: /RFEM 6/ })).toHaveAttribute(
+    expect(await screen.findByRole("heading", { name: "Mock MCP" })).toBeInTheDocument();
+    expect(screen.getByText("tools 3")).toBeInTheDocument();
+    expect(screen.getByText("resources 1")).toBeInTheDocument();
+    expect(screen.getByText("prompts 1")).toBeInTheDocument();
+    expect(screen.getByText("Stable test connector")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Mock MCP/ })).toHaveAttribute(
       "aria-current",
       "true",
     );
-    expect(screen.getByRole("heading", { name: "连接状态" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "认证" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "工具访问" })).toBeInTheDocument();
-    expect(screen.getByText("保存位置")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "运行与接入" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "能力目录" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "启动" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "停止" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "重新发现" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "查看日志" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "查看能力目录" }));
+
+    expect(await screen.findByText("搜索 Mock 目录")).toBeInTheDocument();
+    expect(screen.getByText("mock://catalog")).toBeInTheDocument();
+    expect(screen.getByText("mock_design_brief")).toBeInTheDocument();
+    expect(screen.queryByText(/自定义 MCP URL/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "查看日志" }));
+    expect(await screen.findByText(/server line/)).toBeInTheDocument();
+    expect(screen.getByText(/runtime line/)).toBeInTheDocument();
+
+    const requestedUrls = fetchMock.mock.calls.map(([input]) => String(input));
+    expect(requestedUrls).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining("/api/mcp/connectors"),
+        expect.stringContaining("/api/mcp/connectors/mock/logs?lines=200"),
+      ]),
+    );
   });
 });

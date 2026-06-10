@@ -5,6 +5,8 @@ import {
   deferred,
   defaultModelCatalog,
   jsonResponse,
+  mockAttachmentCapabilityModels,
+  mockAttachmentCapabilities,
   mockAdminFetch,
   readyKnowledgeStatus,
   streamMocks,
@@ -59,6 +61,10 @@ describe("Chat layout", () => {
     const toolsButton = await screen.findByRole("button", { name: "打开工具菜单" });
     fireEvent.click(toolsButton);
     return screen.getByRole("menu", { name: "工具菜单" });
+  }
+
+  async function attachmentInput(): Promise<HTMLInputElement> {
+    return screen.findByLabelText("添加附件", { selector: "input" }) as Promise<HTMLInputElement>;
   }
 
   it("shows the three confirmed tools inside the composer tools menu", async () => {
@@ -309,12 +315,18 @@ describe("Chat layout", () => {
     expect(submitMock).not.toHaveBeenCalled();
   });
 
-  it("fills the composer from an empty-state quick task", async () => {
+  it("renders a minimal empty-state greeting without quick tasks", async () => {
     render(<ChatLayout />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "分析当前项目结构" }));
-
-    expect(screen.getByRole("textbox", { name: "消息输入" })).toHaveValue("分析当前项目结构，指出关键模块和潜在风险。");
+    const canvas = await screen.findByTestId("conversation-canvas");
+    expect(within(canvas).getByRole("heading", { name: "你好!" })).toBeInTheDocument();
+    expect(within(canvas).getByText("今天我能帮你什么?")).toBeInTheDocument();
+    expect(within(canvas).queryByTestId("assistant-empty-logo")).not.toBeInTheDocument();
+    expect(within(canvas).queryByRole("heading", { name: "OpenDesign Agent" })).not.toBeInTheDocument();
+    expect(within(canvas).queryByText("工程分析、设计推演和技术问答。")).not.toBeInTheDocument();
+    expect(within(canvas).queryByRole("button", { name: "分析当前项目结构" })).not.toBeInTheDocument();
+    expect(within(canvas).queryByRole("button", { name: "审查前端页面" })).not.toBeInTheDocument();
+    expect(within(canvas).queryByRole("button", { name: "制定实现计划" })).not.toBeInTheDocument();
   });
 
   it("does not keep the empty welcome panel visible while the first run is streaming", async () => {
@@ -391,6 +403,8 @@ describe("Chat layout", () => {
     const row = await screen.findByTestId("conversation-message-item");
     expect(row).toHaveClass("is-assistant");
     expect(row).toHaveClass("is-reading-mode-row");
+    expect(within(row).getByTestId("assistant-message-logo")).toBeInTheDocument();
+    expect(within(row).queryByText("OD")).toBeNull();
     expect(within(row).getByRole("heading", { name: "解释" })).toBeInTheDocument();
     expect(within(row).queryByTestId("user-message-bubble")).not.toBeInTheDocument();
   });
@@ -888,6 +902,107 @@ describe("Chat layout", () => {
         expect.any(Object),
       );
     });
+  });
+
+  it("cleans up thread attachments after deleting a thread", async () => {
+    const fetchMock = mockAdminFetch();
+    streamMocks.threadsSearch.mockResolvedValue([
+      {
+        thread_id: "thread-a",
+        created_at: "2026-06-09T00:00:00Z",
+        updated_at: "2026-06-09T00:00:00Z",
+        values: { messages: [] },
+      },
+    ]);
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+
+    render(<ChatLayout />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /删除会话/ }));
+
+    await waitFor(() => {
+      expect(streamMocks.threadsDelete).toHaveBeenCalledWith("thread-a");
+      expect(fetchMock).toHaveBeenCalledWith(
+        "http://127.0.0.1:2024/api/threads/thread-a/attachments",
+        expect.objectContaining({ method: "DELETE" }),
+      );
+    });
+  });
+
+  it("shows supported models when current model cannot handle an attachment", async () => {
+    mockAttachmentCapabilities({
+      supports: { image: true, pdf: false, text: true },
+      supportedModels: ["openai:gpt-4.1"],
+    });
+
+    render(<ChatLayout />);
+
+    const input = await attachmentInput();
+    fireEvent.change(input, {
+      target: { files: [new File([new Uint8Array([37, 80, 68, 70])], "方案.pdf", { type: "application/pdf" })] },
+    });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("openai:gpt-4.1");
+    expect(submitMock).not.toHaveBeenCalled();
+  });
+
+  it("accepts attachments when the selected manual model supports them", async () => {
+    const fetchMock = mockAdminFetch();
+    mockAttachmentCapabilityModels([
+      { name: "mock:assistant", image: true, pdf: false, text: true },
+      { name: "openai:gpt-5.5", image: true, pdf: true, text: true },
+    ]);
+
+    render(<ChatLayout />);
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith("http://127.0.0.1:2024/api/models/attachment-capabilities");
+    });
+
+    fireEvent.click(await screen.findByRole("button", { name: /模型选择/ }));
+    const dialog = await screen.findByRole("dialog", { name: "选择模型" });
+    fireEvent.click(within(dialog).getByRole("option", { name: /GPT-5.5/ }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /模型选择/ })).toHaveTextContent("GPT-5.5");
+    });
+
+    fireEvent.change(await attachmentInput(), {
+      target: { files: [new File([new Uint8Array([37, 80, 68, 70])], "方案.pdf", { type: "application/pdf" })] },
+    });
+
+    expect(await screen.findByLabelText("待发送附件")).toHaveTextContent("方案.pdf");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("rejects attachments when the selected manual model does not support them", async () => {
+    const fetchMock = mockAdminFetch();
+    mockAttachmentCapabilityModels([
+      { name: "mock:assistant", image: true, pdf: true, text: true },
+      { name: "openai:gpt-5.5", image: true, pdf: true, text: true },
+      { name: "deepseek:deepseek-v4-pro", image: true, pdf: false, text: true },
+    ]);
+
+    render(<ChatLayout />);
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith("http://127.0.0.1:2024/api/models/attachment-capabilities");
+    });
+
+    fireEvent.click(await screen.findByRole("button", { name: /模型选择/ }));
+    const dialog = await screen.findByRole("dialog", { name: "选择模型" });
+    fireEvent.click(within(dialog).getByRole("option", { name: /DeepSeek V4 Pro/ }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /模型选择/ })).toHaveTextContent("DeepSeek V4 Pro");
+    });
+
+    fireEvent.change(await attachmentInput(), {
+      target: { files: [new File([new Uint8Array([37, 80, 68, 70])], "方案.pdf", { type: "application/pdf" })] },
+    });
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("openai:gpt-5.5");
+    expect(alert).not.toHaveTextContent("deepseek:deepseek-v4-pro");
+    expect(submitMock).not.toHaveBeenCalled();
   });
 });
 

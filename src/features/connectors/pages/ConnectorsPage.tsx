@@ -2,10 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Cable,
   CircleAlert,
-  KeyRound,
+  FileText,
   Loader2,
   Play,
-  PlugZap,
   RefreshCw,
   Search,
   ShieldCheck,
@@ -14,80 +13,96 @@ import {
 } from "lucide-react";
 
 import {
-  disableMcpConnector,
-  enableMcpConnector,
-  fetchMcpConnectorTools,
+  discoverMcpConnector,
+  fetchMcpCapabilities,
+  fetchMcpConnectorLogs,
   fetchMcpConnectors,
-  saveMcpConnectorSecret,
   startMcpConnector,
   stopMcpConnector,
-  type ConnectorTool,
-  type McpConnector,
 } from "../api";
+import type { McpCapabilityCatalog, McpConnector, McpConnectorLogs } from "../types";
 
-type SecretDraft = {
-  keyName: string;
-  apiKey: string;
-};
-
-function statusLabel(status: string): string {
-  switch (status) {
-    case "running":
-      return "运行中";
-    case "enabled":
-      return "已启用";
-    case "dependency_missing":
-      return "依赖缺失";
-    case "disabled":
-      return "未启用";
-    default:
-      return status || "未知";
-  }
+function connectorId(connector: McpConnector): string {
+  return connector.connector_id;
 }
 
-function statusClass(status: string): string {
-  if (status === "running") {
+function displayString(connector: McpConnector, key: string): string {
+  const value = connector.display[key];
+  return typeof value === "string" ? value : "";
+}
+
+function statusLabel(connector: McpConnector): string {
+  if (connector.status.running) {
+    return "运行中";
+  }
+  if (connector.status.ready) {
+    return "已就绪";
+  }
+  if (connector.status.auth_required) {
+    return "需要认证";
+  }
+  if (connector.status.status === "error") {
+    return "异常";
+  }
+  return connector.status.status || "未知";
+}
+
+function statusClass(connector: McpConnector): string {
+  if (connector.status.running) {
     return "is-running";
   }
-  if (status === "enabled") {
+  if (connector.status.ready) {
     return "is-ready";
   }
-  if (status === "dependency_missing") {
+  if (connector.status.auth_required) {
     return "is-warning";
+  }
+  if (connector.status.status === "error") {
+    return "is-danger";
   }
   return "is-muted";
 }
 
-function toolLabel(tool: ConnectorTool): string {
-  return tool.mcp_tool_name || tool.name.replace(/^mcp__[^_]+__/, "");
+function connectorSummary(connector: McpConnector): string {
+  const description = displayString(connector, "description");
+  if (description) {
+    return description;
+  }
+  if (connector.status.running) {
+    return "MCP connector 已就绪，可以发现能力目录";
+  }
+  if (connector.status.auth_required) {
+    return "需要先完成认证配置";
+  }
+  return connector.status.status || "等待连接器就绪";
 }
 
-function connectorSummary(connector: McpConnector): string {
-  if (!connector.dependency_status.ok) {
-    return "依赖未就绪，先安装 RFEM MCP 运行环境";
-  }
-  if (connector.running) {
-    return "本机 MCP 服务正在运行，可以发现工具";
-  }
-  if (connector.enabled) {
-    return "已加入 OpenDesign MCP 配置，等待启动服务";
-  }
-  return "未启用，不会出现在会话工具列表中";
+function runtimeLabel(connector: McpConnector): string {
+  return `${connector.runtime_type} / ${connector.transport}`;
+}
+
+function authLabel(connector: McpConnector): string {
+  return connector.auth_modes.length > 0 ? connector.auth_modes.join(", ") : "none";
+}
+
+function toolRiskLabel(riskLevel?: string): string {
+  return riskLevel === "read" ? "只读" : "高风险";
 }
 
 export default function ConnectorsPage() {
   const [connectors, setConnectors] = useState<McpConnector[]>([]);
   const [selectedConnectorId, setSelectedConnectorId] = useState("");
-  const [secretDrafts, setSecretDrafts] = useState<Record<string, SecretDraft>>({});
-  const [toolsByConnector, setToolsByConnector] = useState<Record<string, ConnectorTool[]>>({});
+  const [catalogs, setCatalogs] = useState<Record<string, McpCapabilityCatalog>>({});
+  const [logsByConnector, setLogsByConnector] = useState<Record<string, McpConnectorLogs>>({});
   const [loading, setLoading] = useState(true);
   const [busyAction, setBusyAction] = useState("");
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
 
-  const connectorById = useMemo(
-    () => new Map(connectors.map((connector) => [connector.id, connector])),
-    [connectors],
+  const selectedConnector = useMemo(
+    () =>
+      connectors.find((connector) => connectorId(connector) === selectedConnectorId) ||
+      connectors[0],
+    [connectors, selectedConnectorId],
   );
 
   async function refreshConnectors(): Promise<void> {
@@ -96,21 +111,13 @@ export default function ConnectorsPage() {
     try {
       const items = await fetchMcpConnectors();
       setConnectors(items);
+      setCatalogs({});
+      const firstConnectorId = items[0]?.connector_id ?? "";
       setSelectedConnectorId((current) =>
-        current && items.some((connector) => connector.id === current)
+        current && items.some((connector) => connectorId(connector) === current)
           ? current
-          : items[0]?.id || "",
+          : firstConnectorId,
       );
-      setSecretDrafts((current) => {
-        const next = { ...current };
-        items.forEach((connector) => {
-          next[connector.id] = {
-            keyName: next[connector.id]?.keyName || connector.key_name || connector.secret.key_name,
-            apiKey: "",
-          };
-        });
-        return next;
-      });
     } catch (nextError) {
       setError(nextError instanceof Error ? nextError.message : "连接器加载失败");
     } finally {
@@ -122,90 +129,71 @@ export default function ConnectorsPage() {
     void refreshConnectors();
   }, []);
 
-  function replaceConnector(connector: McpConnector): void {
-    setConnectors((current) =>
-      current.map((item) => (item.id === connector.id ? connector : item)),
-    );
-  }
-
-  async function runConnectorAction(
-    connectorId: string,
-    actionName: string,
-    action: () => Promise<McpConnector>,
-  ): Promise<void> {
-    setBusyAction(`${connectorId}:${actionName}`);
+  async function loadCapabilities(nextConnectorId: string): Promise<void> {
+    setBusyAction(`${nextConnectorId}:capabilities`);
     setError("");
-    setSuccess("");
     try {
-      replaceConnector(await action());
+      const catalog = await fetchMcpCapabilities(nextConnectorId);
+      setCatalogs((current) => ({ ...current, [nextConnectorId]: catalog }));
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : "连接器操作失败");
+      setError(nextError instanceof Error ? nextError.message : "能力目录加载失败");
     } finally {
       setBusyAction("");
     }
   }
 
-  async function saveSecret(connector: McpConnector): Promise<void> {
-    const draft = secretDrafts[connector.id] || { keyName: connector.key_name, apiKey: "" };
-    setBusyAction(`${connector.id}:secret`);
+  async function startConnector(nextConnectorId: string): Promise<void> {
+    setBusyAction(`${nextConnectorId}:start`);
     setError("");
-    setSuccess("");
     try {
-      const secret = await saveMcpConnectorSecret(
-        connector.id,
-        draft.keyName,
-        draft.apiKey,
-      );
-      setConnectors((current) =>
-        current.map((item) =>
-          item.id === connector.id
-            ? { ...item, key_name: secret.key_name, secret }
-            : item,
-        ),
-      );
-      setSecretDrafts((current) => ({
-        ...current,
-        [connector.id]: { keyName: secret.key_name, apiKey: "" },
-      }));
-      setSuccess("密钥已配置");
+      await startMcpConnector(nextConnectorId);
+      await refreshConnectors();
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : "密钥保存失败");
+      setError(nextError instanceof Error ? nextError.message : "连接器启动失败");
     } finally {
       setBusyAction("");
     }
   }
 
-  async function discoverTools(connectorId: string): Promise<void> {
-    setBusyAction(`${connectorId}:tools`);
+  async function stopConnector(nextConnectorId: string): Promise<void> {
+    setBusyAction(`${nextConnectorId}:stop`);
     setError("");
-    setSuccess("");
     try {
-      const tools = await fetchMcpConnectorTools(connectorId);
-      setToolsByConnector((current) => ({
-        ...current,
-        [connectorId]: tools,
-      }));
+      await stopMcpConnector(nextConnectorId);
+      await refreshConnectors();
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : "工具发现失败");
+      setError(nextError instanceof Error ? nextError.message : "连接器停止失败");
     } finally {
       setBusyAction("");
     }
   }
 
-  function updateDraft(connectorId: string, patch: Partial<SecretDraft>): void {
-    const connector = connectorById.get(connectorId);
-    setSecretDrafts((current) => ({
-      ...current,
-      [connectorId]: {
-        keyName: current[connectorId]?.keyName || connector?.key_name || "default",
-        apiKey: current[connectorId]?.apiKey || "",
-        ...patch,
-      },
-    }));
+  async function discoverConnector(nextConnectorId: string): Promise<void> {
+    setBusyAction(`${nextConnectorId}:discover`);
+    setError("");
+    try {
+      const catalog = await discoverMcpConnector(nextConnectorId);
+      await refreshConnectors();
+      setCatalogs((current) => ({ ...current, [nextConnectorId]: catalog }));
+    } catch (nextError) {
+      setError(nextError instanceof Error ? nextError.message : "能力目录发现失败");
+    } finally {
+      setBusyAction("");
+    }
   }
 
-  const selectedConnector =
-    connectors.find((connector) => connector.id === selectedConnectorId) || connectors[0];
+  async function loadLogs(nextConnectorId: string): Promise<void> {
+    setBusyAction(`${nextConnectorId}:logs`);
+    setError("");
+    try {
+      const logs = await fetchMcpConnectorLogs(nextConnectorId);
+      setLogsByConnector((current) => ({ ...current, [nextConnectorId]: logs }));
+    } catch (nextError) {
+      setError(nextError instanceof Error ? nextError.message : "连接器日志加载失败");
+    } finally {
+      setBusyAction("");
+    }
+  }
 
   return (
     <section className="connectors-page" data-testid="connectors-page">
@@ -225,7 +213,6 @@ export default function ConnectorsPage() {
       </header>
 
       {error ? <div className="admin-error">{error}</div> : null}
-      {success ? <div className="admin-success">{success}</div> : null}
 
       <div className="connectors-settings-layout">
         <aside className="connectors-list-panel" aria-label="已安装连接器">
@@ -235,14 +222,15 @@ export default function ConnectorsPage() {
           </div>
           <div className="connectors-list">
             {connectors.map((connector) => {
-              const isSelected = connector.id === selectedConnector?.id;
+              const id = connectorId(connector);
+              const isSelected = id === connectorId(selectedConnector ?? connector);
               return (
                 <button
                   type="button"
                   className={`connector-list-item ${isSelected ? "is-selected" : ""}`}
-                  key={connector.id}
+                  key={id}
                   aria-current={isSelected ? "true" : undefined}
-                  onClick={() => setSelectedConnectorId(connector.id)}
+                  onClick={() => setSelectedConnectorId(id)}
                 >
                   <span className="connector-list-icon">
                     <Cable size={17} />
@@ -251,7 +239,7 @@ export default function ConnectorsPage() {
                     <strong>{connector.display_name}</strong>
                     <span>{connector.vendor}</span>
                   </span>
-                  <span className={`connector-state-dot ${statusClass(connector.status)}`} />
+                  <span className={`connector-state-dot ${statusClass(connector)}`} />
                 </button>
               );
             })}
@@ -260,12 +248,14 @@ export default function ConnectorsPage() {
 
         {selectedConnector ? (() => {
           const connector = selectedConnector;
-          const draft = secretDrafts[connector.id] || {
-            keyName: connector.key_name,
-            apiKey: "",
-          };
-          const isBusy = busyAction.startsWith(`${connector.id}:`);
-          const tools = toolsByConnector[connector.id] || [];
+          const id = connectorId(connector);
+          const catalog = catalogs[id];
+          const logs = logsByConnector[id];
+          const isCatalogLoading = busyAction === `${id}:capabilities`;
+          const isStartLoading = busyAction === `${id}:start`;
+          const isStopLoading = busyAction === `${id}:stop`;
+          const isDiscoverLoading = busyAction === `${id}:discover`;
+          const isLogsLoading = busyAction === `${id}:logs`;
           return (
             <article className="connector-detail-panel">
               <header className="connector-detail-hero">
@@ -282,58 +272,93 @@ export default function ConnectorsPage() {
                 <div className="connector-hero-actions">
                   <button
                     type="button"
-                    className={connector.enabled ? "connector-secondary-button" : "connector-primary-button"}
-                    disabled={isBusy}
-                    onClick={() =>
-                      void runConnectorAction(connector.id, connector.enabled ? "disable" : "enable", () =>
-                        connector.enabled
-                          ? disableMcpConnector(connector.id)
-                          : enableMcpConnector(connector.id),
-                      )
-                    }
+                    className="connector-secondary-button"
+                    disabled={Boolean(busyAction)}
+                    onClick={() => void startConnector(id)}
                   >
-                    <PlugZap size={14} />
-                    <span>{connector.enabled ? "停用" : "启用"}</span>
+                    {isStartLoading ? (
+                      <Loader2 size={14} className="admin-spin" />
+                    ) : (
+                      <Play size={14} />
+                    )}
+                    <span>启动</span>
                   </button>
                   <button
                     type="button"
                     className="connector-secondary-button"
-                    disabled={isBusy || (!connector.running && !connector.dependency_status.ok)}
-                    onClick={() =>
-                      void runConnectorAction(connector.id, connector.running ? "stop" : "start", () =>
-                        connector.running
-                          ? stopMcpConnector(connector.id)
-                          : startMcpConnector(connector.id),
-                      )
-                    }
+                    disabled={Boolean(busyAction)}
+                    onClick={() => void stopConnector(id)}
                   >
-                    {connector.running ? <Square size={13} /> : <Play size={14} />}
-                    <span>{connector.running ? "停止服务" : "启动服务"}</span>
+                    {isStopLoading ? (
+                      <Loader2 size={14} className="admin-spin" />
+                    ) : (
+                      <Square size={14} />
+                    )}
+                    <span>停止</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="connector-secondary-button"
+                    disabled={Boolean(busyAction)}
+                    onClick={() => void discoverConnector(id)}
+                  >
+                    {isDiscoverLoading ? (
+                      <Loader2 size={14} className="admin-spin" />
+                    ) : (
+                      <RefreshCw size={14} />
+                    )}
+                    <span>重新发现</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="connector-secondary-button"
+                    disabled={Boolean(busyAction)}
+                    onClick={() => void loadLogs(id)}
+                  >
+                    {isLogsLoading ? (
+                      <Loader2 size={14} className="admin-spin" />
+                    ) : (
+                      <FileText size={14} />
+                    )}
+                    <span>查看日志</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="connector-secondary-button"
+                    disabled={Boolean(busyAction)}
+                    onClick={() => void loadCapabilities(id)}
+                  >
+                    {isCatalogLoading ? (
+                      <Loader2 size={14} className="admin-spin" />
+                    ) : (
+                      <Search size={14} />
+                    )}
+                    <span>查看能力目录</span>
                   </button>
                 </div>
               </header>
 
               <div className="connector-status-strip">
-                <div className={`status-badge ${statusClass(connector.status)}`}>
-                  {statusLabel(connector.status)}
+                <div className={`status-badge ${statusClass(connector)}`}>
+                  {statusLabel(connector)}
                 </div>
-                <div className={`status-badge ${connector.enabled ? "is-ready" : "is-muted"}`}>
-                  {connector.enabled ? "已启用" : "未启用"}
-                </div>
-                <div className={`status-badge ${connector.secret.configured ? "is-ready" : "is-muted"}`}>
-                  {connector.secret.configured ? "密钥已配置" : "密钥未配置"}
+                <div className="status-badge is-ready">
+                  tools {connector.capability_counts.tools}
                 </div>
                 <div className="status-badge is-muted">
-                  脚本工具{connector.enable_script_tool ? "已开启" : "关闭"}
+                  resources {connector.capability_counts.resources}
+                </div>
+                <div className="status-badge is-muted">
+                  prompts {connector.capability_counts.prompts}
                 </div>
               </div>
 
-              {!connector.dependency_status.ok ? (
+              {connector.status.error ? (
                 <div className="connector-warning">
                   <CircleAlert size={16} />
                   <div>
-                    <strong>依赖缺失</strong>
-                    <code>{connector.dependency_status.install_command}</code>
+                    <strong>连接器异常</strong>
+                    <code>{connector.status.error}</code>
                   </div>
                 </div>
               ) : null}
@@ -341,112 +366,68 @@ export default function ConnectorsPage() {
               <section className="connector-section">
                 <div className="connector-section-header">
                   <div>
-                    <h4>连接状态</h4>
-                    <p>本机 MCP server 的地址、进程和运行环境。</p>
+                    <h4>运行与接入</h4>
+                    <p>后端统一配置的运行时、传输和认证模式。</p>
                   </div>
                   <Wrench size={16} />
                 </div>
                 <dl className="connector-kv-grid">
                   <div>
-                    <dt>MCP URL</dt>
-                    <dd>{connector.url}</dd>
+                    <dt>Connector ID</dt>
+                    <dd>{id}</dd>
                   </div>
                   <div>
-                    <dt>服务进程</dt>
-                    <dd>{connector.running ? `PID ${connector.pid ?? "未知"}` : "未运行"}</dd>
+                    <dt>运行时</dt>
+                    <dd>{runtimeLabel(connector)}</dd>
                   </div>
                   <div>
-                    <dt>Python</dt>
-                    <dd>{connector.python}</dd>
+                    <dt>认证</dt>
+                    <dd>{authLabel(connector)}</dd>
                   </div>
                   <div>
-                    <dt>依赖文件</dt>
-                    <dd>{connector.requirements_path}</dd>
+                    <dt>用户自定义</dt>
+                    <dd>{connector.custom_server_supported ? "支持" : "不支持"}</dd>
                   </div>
                 </dl>
+                {logs ? (
+                  <pre className="connector-log-output">
+                    {[...logs.server_log, ...logs.runtime_log].join("\n") || "暂无日志"}
+                  </pre>
+                ) : null}
               </section>
 
               <section className="connector-section">
                 <div className="connector-section-header">
                   <div>
-                    <h4>认证</h4>
-                    <p>Dlubal API key 只写入本机配置文件，页面不会回显明文。</p>
+                    <h4>能力目录</h4>
+                    <p>工具、资源和 Prompt 由后端 adapter 发现并规范化。</p>
                   </div>
                   <ShieldCheck size={16} />
                 </div>
-                <form
-                  className="connector-secret-form"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    void saveSecret(connector);
-                  }}
-                >
-                  <label>
-                    <span>Key name</span>
-                    <input
-                      value={draft.keyName}
-                      aria-label="Key name"
-                      onChange={(event) =>
-                        updateDraft(connector.id, { keyName: event.target.value })
-                      }
-                    />
-                  </label>
-                  <label>
-                    <span>API key</span>
-                    <input
-                      value={draft.apiKey}
-                      aria-label="API key"
-                      type="password"
-                      onChange={(event) =>
-                        updateDraft(connector.id, { apiKey: event.target.value })
-                      }
-                    />
-                  </label>
-                  <button
-                    type="submit"
-                    className="connector-primary-button"
-                    disabled={!draft.apiKey.trim() || busyAction === `${connector.id}:secret`}
-                  >
-                    <KeyRound size={14} />
-                    <span>保存密钥</span>
-                  </button>
-                </form>
-                <div className="connector-secret-path">
-                  <span>保存位置</span>
-                  <code>{connector.secret.config_path}</code>
-                </div>
-              </section>
 
-              <section className="connector-section">
-                <div className="connector-section-header">
-                  <div>
-                    <h4>工具访问</h4>
-                    <p>发现后按工具 annotations 进入只读或高风险确认策略。</p>
-                  </div>
-                  <button
-                    type="button"
-                    className="connector-secondary-button"
-                    disabled={isBusy || !connector.running}
-                    onClick={() => void discoverTools(connector.id)}
-                  >
-                    <Search size={14} />
-                    <span>发现工具</span>
-                  </button>
-                </div>
-
-                {tools.length > 0 ? (
+                {catalog ? (
                   <div className="connector-tools-list">
-                    {tools.map((tool) => (
-                      <div key={tool.name}>
-                        <strong>{toolLabel(tool)}</strong>
-                        <span>{tool.risk_level === "read" ? "只读" : "高风险"}</span>
+                    {catalog.tools.map((tool) => (
+                      <div key={tool.canonical_name}>
+                        <strong>{tool.display?.title || tool.name}</strong>
+                        <span>{toolRiskLabel(tool.risk_level)}</span>
+                      </div>
+                    ))}
+                    {catalog.resources.map((resource) => (
+                      <div key={`resource:${resource.name}`}>
+                        <strong>{resource.name}</strong>
+                        <span>resource</span>
+                      </div>
+                    ))}
+                    {catalog.prompts.map((prompt) => (
+                      <div key={`prompt:${prompt.name}`}>
+                        <strong>{prompt.name}</strong>
+                        <span>prompt</span>
                       </div>
                     ))}
                   </div>
                 ) : (
-                  <div className="connector-empty-state">
-                    {connector.running ? "尚未发现工具。" : "启动本机服务后可以发现工具。"}
-                  </div>
+                  <div className="connector-empty-state">尚未加载能力目录。</div>
                 )}
               </section>
             </article>

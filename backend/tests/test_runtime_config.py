@@ -190,7 +190,10 @@ def test_load_settings_preserves_attachment_capabilities(monkeypatch, tmp_path):
         "pdf": False,
         "text": True,
     }
-    assert settings.model_policy["attachment_capabilities"]["models"]["openai:gpt-4.1"]["pdf"] is True
+    assert (
+        settings.model_policy["attachment_capabilities"]["models"]["openai:gpt-4.1"]["pdf"]
+        is True
+    )
 
 
 def test_load_settings_reads_model_retry_policy(monkeypatch, tmp_path):

@@ -1,0 +1,210 @@
+<style>
+  .detail-options {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .detail-mock {
+    border: 1px solid #e4e4e7;
+    border-radius: 14px;
+    background: #fff;
+    padding: 14px;
+    min-height: 340px;
+    position: relative;
+    overflow: hidden;
+  }
+  .chat-bg {
+    display: grid;
+    gap: 10px;
+  }
+  .message {
+    width: 78%;
+    margin-left: auto;
+    border-radius: 16px;
+    background: #f4f4f5;
+    padding: 10px;
+    font-size: 12px;
+    color: #27272a;
+  }
+  .file-card {
+    margin-top: 8px;
+    border: 1px solid #d4d4d8;
+    border-radius: 10px;
+    background: #fff;
+    padding: 8px;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .thumb {
+    width: 42px;
+    height: 42px;
+    border-radius: 8px;
+    border: 1px solid #d4d4d8;
+    background: linear-gradient(135deg, #ecfeff, #f4f4f5);
+  }
+  .lines {
+    flex: 1;
+  }
+  .line {
+    height: 7px;
+    border-radius: 999px;
+    background: #d4d4d8;
+    margin-bottom: 7px;
+  }
+  .modal {
+    position: absolute;
+    inset: 44px 18px 18px;
+    border: 1px solid #d4d4d8;
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 18px 44px rgba(15, 23, 42, 0.2);
+    overflow: hidden;
+  }
+  .modal-head,
+  .panel-head {
+    height: 34px;
+    border-bottom: 1px solid #e4e4e7;
+    background: #fafafa;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 10px;
+    font-size: 11px;
+    color: #3f3f46;
+  }
+  .preview-area {
+    height: 150px;
+    margin: 12px;
+    border: 1px solid #e4e4e7;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #f8fafc, #ecfeff);
+  }
+  .side-panel {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 46%;
+    border-left: 1px solid #d4d4d8;
+    background: #fff;
+    box-shadow: -12px 0 30px rgba(15, 23, 42, 0.14);
+  }
+  .external-banner {
+    margin-top: 16px;
+    border: 1px dashed #a1a1aa;
+    border-radius: 12px;
+    padding: 14px;
+    background: #fafafa;
+    color: #52525b;
+    font-size: 12px;
+  }
+  .actions {
+    display: flex;
+    gap: 8px;
+    padding: 0 12px 12px;
+  }
+  .pill {
+    height: 24px;
+    border-radius: 999px;
+    background: #18181b;
+    color: #fff;
+    padding: 0 10px;
+    display: inline-flex;
+    align-items: center;
+    font-size: 10px;
+  }
+  .pill.secondary {
+    background: #f4f4f5;
+    color: #3f3f46;
+  }
+  @media (max-width: 900px) {
+    .detail-options {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+
+<h2>点击附件卡后打开哪里？</h2>
+<p class="subtitle">已发送消息保持轻量预览，点击后提供详情、预览和下载。</p>
+
+<div class="detail-options">
+  <div class="card" data-choice="a" onclick="toggleSelect(this)">
+    <div class="detail-mock">
+      <div class="chat-bg">
+        <div class="message">
+          请分析这份结构方案。
+          <div class="file-card">
+            <div class="thumb"></div>
+            <div class="lines">
+              <div class="line" style="width:75%"></div>
+              <div class="line" style="width:45%"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal">
+        <div class="modal-head"><span>方案.pdf</span><span>×</span></div>
+        <div class="preview-area"></div>
+        <div class="actions">
+          <span class="pill">下载</span>
+          <span class="pill secondary">打开原文件</span>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>A. 中央详情弹层</h3>
+      <p>推荐。桌面和移动都清楚，和任务板/侧栏冲突少；适合图片、PDF、文本共用一个详情表面。</p>
+    </div>
+  </div>
+
+  <div class="card" data-choice="b" onclick="toggleSelect(this)">
+    <div class="detail-mock">
+      <div class="chat-bg">
+        <div class="message">
+          请分析这份结构方案。
+          <div class="file-card">
+            <div class="thumb"></div>
+            <div class="lines">
+              <div class="line" style="width:75%"></div>
+              <div class="line" style="width:45%"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="side-panel">
+        <div class="panel-head"><span>附件详情</span><span>×</span></div>
+        <div class="preview-area" style="height:190px"></div>
+        <div class="actions">
+          <span class="pill">下载</span>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>B. 右侧详情面板</h3>
+      <p>适合桌面长期查看附件，但会和当前右侧 TaskBoard 空间竞争，移动端需要退化成抽屉。</p>
+    </div>
+  </div>
+
+  <div class="card" data-choice="c" onclick="toggleSelect(this)">
+    <div class="detail-mock">
+      <div class="chat-bg">
+        <div class="message">
+          请分析这份结构方案。
+          <div class="file-card">
+            <div class="thumb"></div>
+            <div class="lines">
+              <div class="line" style="width:75%"></div>
+              <div class="line" style="width:45%"></div>
+            </div>
+          </div>
+          <div class="external-banner">点击后在浏览器/系统查看器打开，或直接下载。</div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>C. 外部打开/下载</h3>
+      <p>实现最轻，但体验割裂；用户离开聊天界面后很难和当前消息内容并排对照。</p>
+    </div>
+  </div>
+</div>

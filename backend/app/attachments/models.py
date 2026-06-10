@@ -4,7 +4,15 @@ from dataclasses import dataclass
 from typing import Literal
 
 AttachmentKind = Literal["image", "pdf", "text"]
-AttachmentStatus = Literal["uploading", "stored", "processing", "ready", "rejected", "error", "deleted"]
+AttachmentStatus = Literal[
+    "uploading",
+    "stored",
+    "processing",
+    "ready",
+    "rejected",
+    "error",
+    "deleted",
+]
 
 
 @dataclass(frozen=True, slots=True)

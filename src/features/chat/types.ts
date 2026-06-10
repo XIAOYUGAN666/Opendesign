@@ -7,10 +7,18 @@ import type {
 
 export type ToolCallDisplayStatus = ToolCallStatus | "waiting";
 
+export type AgentStateMcpSnapshot = {
+  enabled_connectors: string[];
+  enabled_tools: string[];
+  catalog_revision: string;
+  skill_injections?: { connector_id?: string; name: string; level: string }[];
+};
+
 export type AgentState = {
   messages: unknown[];
   web_search_enabled?: boolean;
   dlubal_knowledge_enabled?: boolean;
+  mcp?: AgentStateMcpSnapshot;
   model_selection?: ModelSelection;
   selected_model?: SelectedModel;
   model_trace?: ModelTraceItem[];

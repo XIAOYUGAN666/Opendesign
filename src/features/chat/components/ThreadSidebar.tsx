@@ -13,6 +13,7 @@ import {
 
 import { formatShortDate } from "../lib/values";
 import type { ThreadSummary } from "../types";
+import openDesignAgentIcon from "../../../assets/opendesign-agent-icon.png";
 import "./thread-sidebar.css";
 
 export type ThreadSidebarProps = {
@@ -115,10 +116,15 @@ export function ThreadSidebar({
     <aside className="chat-sider" aria-label="会话侧边栏">
       <div className="sider-header">
         <div className="sider-brand">
-          <div className="sider-brand-mark">OD</div>
+          <img
+            className="sider-brand-logo"
+            data-testid="sider-brand-logo"
+            src={openDesignAgentIcon}
+            alt=""
+            aria-hidden="true"
+          />
           <div>
             <strong>OpenDesign</strong>
-            <span>本地 Agent 工作台</span>
           </div>
         </div>
         <button type="button" className="new-chat-btn" onClick={onNewThread}>

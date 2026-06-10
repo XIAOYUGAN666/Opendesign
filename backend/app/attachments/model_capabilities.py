@@ -46,7 +46,9 @@ class AttachmentCapabilityRegistry:
             self.default_model = self._by_name[default_model]
 
     @classmethod
-    def from_policy(cls, policy: dict[str, Any], *, default_model: str) -> "AttachmentCapabilityRegistry":
+    def from_policy(
+        cls, policy: dict[str, Any], *, default_model: str
+    ) -> "AttachmentCapabilityRegistry":
         raw_models = policy.get("models", {})
         models: list[ModelAttachmentCapability] = []
         has_models_config = "models" in policy
@@ -66,7 +68,14 @@ class AttachmentCapabilityRegistry:
                     )
                 )
         if not models and not has_models_config:
-            models.append(ModelAttachmentCapability(name=default_model, image=False, pdf=False, text=True))
+            models.append(
+                ModelAttachmentCapability(
+                    name=default_model,
+                    image=False,
+                    pdf=False,
+                    text=True,
+                )
+            )
         return cls(models, default_model, include_missing_default=not has_models_config)
 
     def for_model(self, model_name: str) -> ModelAttachmentCapability | None:

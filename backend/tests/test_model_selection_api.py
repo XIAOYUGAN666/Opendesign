@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from fastapi.testclient import TestClient
-
 from backend.main import app
+from fastapi.testclient import TestClient
+from httpx import Request, Response
+from langgraph_sdk.errors import NotFoundError
 
 import app.api.deps as api_deps
 
@@ -88,4 +89,38 @@ def test_save_thread_model_selection_accepts_auto(monkeypatch):
     }
     assert fake_client.threads.calls == [
         ("thread-a", {"model_selection": {"mode": "auto"}}, "agent")
+    ]
+
+
+def test_save_thread_model_selection_tolerates_new_thread_race(monkeypatch):
+    class MissingThreadClient(FakeLangGraphClient):
+        def __init__(self) -> None:
+            super().__init__()
+
+            async def update_state(thread_id: str, values: dict, *, as_node: str | None = None):
+                self.threads.calls.append((thread_id, values, as_node))
+                raise NotFoundError(
+                    f"Thread with ID {thread_id} not found",
+                    response=Response(404, request=Request("POST", "http://testserver/threads/thread-new/state")),
+                    body=None,
+                )
+
+            self.threads.update_state = update_state
+
+    fake_client = MissingThreadClient()
+    monkeypatch.setattr(api_deps, "langgraph_client", lambda: fake_client)
+    client = TestClient(app)
+
+    response = client.post(
+        "/api/threads/thread-new/model-selection",
+        json={"mode": "auto"},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "thread_id": "thread-new",
+        "model_selection": {"mode": "auto"},
+    }
+    assert fake_client.threads.calls == [
+        ("thread-new", {"model_selection": {"mode": "auto"}}, "agent")
     ]

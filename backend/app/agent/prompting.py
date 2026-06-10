@@ -139,6 +139,28 @@ def assemble_system_prompt(context: PromptAssemblyContext) -> PromptAssemblyResu
             )
         )
 
+    raw_mcp = context.state.get("mcp")
+    skill_injections = []
+    if isinstance(raw_mcp, Mapping):
+        skill_injections = [
+            item for item in raw_mcp.get("skill_injections") or [] if isinstance(item, Mapping)
+        ]
+    if skill_injections:
+        lines = [
+            f"- {item.get('name')}: injection={item.get('level')}"
+            for item in skill_injections
+        ]
+        sections.append(
+            PromptSection(
+                name="mcp_skill_injections",
+                content=(
+                    "已启用 MCP 专用技能摘要：\n"
+                    + "\n".join(lines)
+                    + "\n当任务需要完整规则时，调用 load_skill 精确加载对应技能。"
+                ),
+            )
+        )
+
     if bool(context.state.get("web_search_enabled", False)):
         sections.append(
             PromptSection(

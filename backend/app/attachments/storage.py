@@ -6,7 +6,7 @@ from pathlib import Path
 
 class AttachmentStorage:
     def __init__(self, root: str | Path) -> None:
-        self.root = Path(root).resolve()
+        self.root = Path(root)
 
     def attachment_dir(self, thread_id: str, attachment_id: str) -> Path:
         self._validate_identifier(thread_id, "thread_id")
