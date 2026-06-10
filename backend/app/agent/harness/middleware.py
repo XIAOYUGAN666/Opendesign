@@ -21,23 +21,23 @@ class AgentMiddleware(Protocol):
     name: str
     spec: MiddlewareSpec
 
-    async def before_run(self, context: Any) -> None: ...
+    async def before_run(self, ctx: Any) -> None: ...
 
-    async def after_run(self, context: Any, result: Any) -> None: ...
+    async def after_run(self, ctx: Any, result: Any) -> None: ...
 
-    async def before_model(self, request: Any) -> None: ...
+    async def before_model(self, ctx: Any, request: Any) -> None: ...
 
-    async def wrap_model_call(self, request: Any, call_next: CallNext) -> Any: ...
+    async def wrap_model_call(self, ctx: Any, request: Any, call_next: CallNext) -> Any: ...
 
-    async def after_model(self, request: Any, response: Any) -> None: ...
+    async def after_model(self, ctx: Any, request: Any, response: Any) -> None: ...
 
-    async def before_tool(self, request: Any) -> None: ...
+    async def before_tool(self, ctx: Any, request: Any) -> None: ...
 
-    async def wrap_tool_call(self, request: Any, call_next: CallNext) -> Any: ...
+    async def wrap_tool_call(self, ctx: Any, request: Any, call_next: CallNext) -> Any: ...
 
-    async def after_tool(self, request: Any, response: Any) -> None: ...
+    async def after_tool(self, ctx: Any, request: Any, result: Any) -> None: ...
 
-    async def on_error(self, error: BaseException, context: Any) -> None: ...
+    async def on_error(self, ctx: Any, error: BaseException) -> None: ...
 
 
 class BaseAgentMiddleware:
@@ -52,29 +52,29 @@ class BaseAgentMiddleware:
         "phases": frozenset(),
     }
 
-    async def before_run(self, context: Any) -> None:
+    async def before_run(self, ctx: Any) -> None:
         return None
 
-    async def after_run(self, context: Any, result: Any) -> None:
+    async def after_run(self, ctx: Any, result: Any) -> None:
         return None
 
-    async def before_model(self, request: Any) -> None:
+    async def before_model(self, ctx: Any, request: Any) -> None:
         return None
 
-    async def wrap_model_call(self, request: Any, call_next: CallNext) -> Any:
+    async def wrap_model_call(self, ctx: Any, request: Any, call_next: CallNext) -> Any:
         return await call_next(request)
 
-    async def after_model(self, request: Any, response: Any) -> None:
+    async def after_model(self, ctx: Any, request: Any, response: Any) -> None:
         return None
 
-    async def before_tool(self, request: Any) -> None:
+    async def before_tool(self, ctx: Any, request: Any) -> None:
         return None
 
-    async def wrap_tool_call(self, request: Any, call_next: CallNext) -> Any:
+    async def wrap_tool_call(self, ctx: Any, request: Any, call_next: CallNext) -> Any:
         return await call_next(request)
 
-    async def after_tool(self, request: Any, response: Any) -> None:
+    async def after_tool(self, ctx: Any, request: Any, result: Any) -> None:
         return None
 
-    async def on_error(self, error: BaseException, context: Any) -> None:
+    async def on_error(self, ctx: Any, error: BaseException) -> None:
         return None

@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Iterable
+from inspect import signature
 
 import pytest
 
 import app.agent.harness as harness
-from app.agent.harness.middleware import BaseAgentMiddleware, MiddlewareSpec
+from app.agent.harness.middleware import AgentMiddleware, BaseAgentMiddleware, MiddlewareSpec
 from app.agent.harness.planner import MiddlewarePlanError, plan_middlewares
 
 
@@ -35,6 +37,65 @@ class _Middleware(BaseAgentMiddleware):
 
 def _names(middlewares: list[BaseAgentMiddleware]) -> list[str]:
     return [middleware.name for middleware in middlewares]
+
+
+def test_agent_middleware_hook_signatures_match_spec():
+    expected = {
+        "before_run": ["self", "ctx"],
+        "after_run": ["self", "ctx", "result"],
+        "before_model": ["self", "ctx", "request"],
+        "wrap_model_call": ["self", "ctx", "request", "call_next"],
+        "after_model": ["self", "ctx", "request", "response"],
+        "before_tool": ["self", "ctx", "request"],
+        "wrap_tool_call": ["self", "ctx", "request", "call_next"],
+        "after_tool": ["self", "ctx", "request", "result"],
+        "on_error": ["self", "ctx", "error"],
+    }
+
+    for hook_name, parameters in expected.items():
+        assert list(signature(getattr(AgentMiddleware, hook_name)).parameters) == parameters
+        assert list(signature(getattr(BaseAgentMiddleware, hook_name)).parameters) == parameters
+
+
+def test_base_agent_middleware_lifecycle_hooks_are_noops_with_context():
+    async def run_hooks() -> None:
+        middleware = BaseAgentMiddleware()
+        ctx = {"run": "ctx"}
+        request = {"request": "value"}
+        result = {"result": "value"}
+        response = {"response": "value"}
+        error = RuntimeError("boom")
+
+        assert await middleware.before_run(ctx) is None
+        assert await middleware.after_run(ctx, result) is None
+        assert await middleware.before_model(ctx, request) is None
+        assert await middleware.after_model(ctx, request, response) is None
+        assert await middleware.before_tool(ctx, request) is None
+        assert await middleware.after_tool(ctx, request, result) is None
+        assert await middleware.on_error(ctx, error) is None
+
+    asyncio.run(run_hooks())
+
+
+def test_base_agent_middleware_wrappers_call_next_with_request():
+    async def run_wrappers() -> None:
+        middleware = BaseAgentMiddleware()
+        ctx = {"run": "ctx"}
+        request = {"request": "value"}
+        calls = []
+
+        async def call_next(next_request):
+            calls.append(next_request)
+            return {"wrapped": next_request}
+
+        model_result = await middleware.wrap_model_call(ctx, request, call_next)
+        tool_result = await middleware.wrap_tool_call(ctx, request, call_next)
+
+        assert model_result == {"wrapped": request}
+        assert tool_result == {"wrapped": request}
+        assert calls == [request, request]
+
+    asyncio.run(run_wrappers())
 
 
 def test_capability_requires_sort_after_provider():
