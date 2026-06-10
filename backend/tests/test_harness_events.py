@@ -164,6 +164,8 @@ def test_redact_mapping_catches_normalized_secret_keys_and_nested_values():
             "access_token": "access-token",
             "refresh_token": "refresh-token",
             "internal_token": "internal-token",
+            "github_token": "github-token",
+            "serviceToken": "service-token",
             "x-api-key": "x-api-key-secret",
             "nested": [
                 {"Authorization": "Bearer header-secret", "safe": "visible"},
@@ -178,7 +180,9 @@ def test_redact_mapping_catches_normalized_secret_keys_and_nested_values():
     assert redacted["client_secret"] == "<redacted>"
     assert redacted["access_token"] == "<redacted>"
     assert redacted["refresh_token"] == "<redacted>"
-    assert redacted["internal_token"] == "internal-token"
+    assert redacted["internal_token"] == "<redacted>"
+    assert redacted["github_token"] == "<redacted>"
+    assert redacted["serviceToken"] == "<redacted>"
     assert redacted["x-api-key"] == "<redacted>"
     assert redacted["nested"][0]["Authorization"] == "<redacted>"
     assert redacted["nested"][0]["safe"] == "visible"

@@ -11,6 +11,7 @@ SECRET_KEY_TOKENS = {"authorization", "auth", "password", "secret"}
 SECRET_KEY_EXACT_TOKENS = {"token"}
 SECRET_KEY_COMPACT_TOKENS = {"apikey", "xapikey"}
 SECRET_KEY_TOKEN_SUFFIXES = (
+    ("token",),
     ("api", "key"),
     ("x", "api", "key"),
     ("access", "token"),
