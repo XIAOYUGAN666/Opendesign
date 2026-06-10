@@ -387,6 +387,28 @@ def test_summarize_value_redacts_prefixed_key_value_secret_strings():
         assert "<redacted>" in summary["preview"]
 
 
+def test_summarize_value_redacts_secret_assignment_after_plain_assignment():
+    secret_strings = [
+        (
+            "client_id=abc serviceToken=secret-value",
+            "client_id=abc",
+            "secret-value",
+        ),
+        (
+            "token_estimate=128 github_token=ghp_secretvalue",
+            "token_estimate=128",
+            "ghp_secretvalue",
+        ),
+    ]
+
+    for raw_value, visible_assignment, secret in secret_strings:
+        summary = summarize_value(raw_value)
+
+        assert visible_assignment in summary["preview"]
+        assert secret not in summary["preview"]
+        assert "<redacted>" in summary["preview"]
+
+
 def test_summarize_value_redacts_key_value_secret_bytes():
     summary = summarize_value(b"token=byte-secret")
 
@@ -527,6 +549,32 @@ def test_event_builder_does_not_emit_plain_bytes_mapping_key_content():
     assert not isinstance(key, bytes)
     assert key == "<bytes len=11>"
     assert "plain-bytes" not in rendered
+
+
+def test_event_builder_classifies_secret_bytes_mapping_keys_without_emitting_content():
+    builder = HarnessEventBuilder(
+        thread_id="thread-1",
+        run_id="run-1",
+        graph_id="agent",
+        kernel_mode="shadow",
+    )
+
+    event = builder.build(
+        "run.started",
+        input_summary={
+            b"api_key": "byte-api-secret",
+            b"token": "byte-token-secret",
+        },
+    )
+
+    rendered = repr(event)
+    assert set(event["input_summary"]) == {"<bytes len=7>", "<bytes len=5>"}
+    assert event["input_summary"]["<bytes len=7>"] == "<redacted>"
+    assert event["input_summary"]["<bytes len=5>"] == "<redacted>"
+    assert "byte-api-secret" not in rendered
+    assert "byte-token-secret" not in rendered
+    assert "api_key" not in rendered
+    assert "b'token'" not in rendered
 
 
 def test_event_builder_redacts_bare_tokens_from_mapping_keys():

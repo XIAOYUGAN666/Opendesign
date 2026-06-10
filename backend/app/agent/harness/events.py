@@ -39,7 +39,8 @@ JSON_SECRET_UNTERMINATED_PATTERN = re.compile(
 )
 SECRET_ASSIGNMENT_PATTERN = re.compile(
     r"\b(?P<key>[0-9A-Za-z][0-9A-Za-z_-]*)(?P<separator>\s*[:=]\s*)"
-    r"(?P<value>[^\r\n,;&}\]]+)"
+    r"(?P<value>[^\r\n,;&}\]]*?)"
+    r"(?=$|[\r\n,;&}\]]|\s+[0-9A-Za-z][0-9A-Za-z_-]*\s*[:=])"
 )
 AUTH_ASSIGNMENT_PATTERN = re.compile(
     r"\b(authorization)(\s*[:=]\s*)([^\r\n,;&}\]]+)",
@@ -207,6 +208,15 @@ def _sanitize_mapping_key(
     return _sanitize_string(str(key), max_string_chars)
 
 
+def _secret_key_classification_key(key: object, sanitized_key_text: str) -> object:
+    if isinstance(key, bytes):
+        try:
+            return bytes(key).decode("utf-8")
+        except UnicodeDecodeError:
+            return key
+    return sanitized_key_text
+
+
 def _sanitize_bytes(value: bytes, max_string_chars: int | None) -> tuple[str, bool]:
     inspect_limit = _text_inspect_limit(max_string_chars)
     inspect_value = bytes(value[:inspect_limit])
@@ -261,7 +271,8 @@ def _bounded_sanitize(
 
             key_text, key_truncated = _sanitize_mapping_key(key, max_string_chars)
             truncated = truncated or key_truncated
-            if _is_secret_key(key_text):
+            classification_key = _secret_key_classification_key(key, key_text)
+            if _is_secret_key(classification_key):
                 if not _budget.consume():
                     sanitized["_truncated"] = True
                     truncated = True
