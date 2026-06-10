@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 from langchain_core.messages import AnyMessage
 from langgraph.graph.message import add_messages
 from typing_extensions import Annotated, TypedDict
@@ -40,3 +42,15 @@ class AgentState(TypedDict, total=False):
     pending_attachment_reads: list[dict]
     message_attachments: list[dict]
     thread_attachments_snapshot: list[dict]
+    conversation: dict[str, Any]
+    runtime: dict[str, Any]
+    harness: dict[str, Any]
+    model: dict[str, Any]
+    tools: dict[str, Any]
+    extensions: dict[str, Any]
+    planning: dict[str, Any]
+    memory: dict[str, Any]
+    context: dict[str, Any]
+    knowledge: dict[str, Any]
+    tasks: dict[str, Any]
+    ui: dict[str, Any]
