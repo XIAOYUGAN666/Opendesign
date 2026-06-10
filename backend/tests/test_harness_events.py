@@ -7,6 +7,7 @@ from app.agent.harness.events import (
     MAX_PREVIEW_CHARS,
     MAX_STRING_CHARS,
     HarnessEventBuilder,
+    _bounded_sanitize,
     redact_mapping,
     summarize_value,
 )
@@ -78,6 +79,23 @@ def test_event_builder_metadata_cannot_override_kernel_mode():
 
     assert event["metadata"]["kernel_mode"] == "shadow"
     assert event["metadata"]["source"] == "caller"
+
+
+def test_event_builder_preserves_kernel_mode_when_metadata_is_truncated():
+    metadata = {f"caller_{index}": index for index in range(100)}
+    metadata["kernel_mode"] = "caller-mode"
+    builder = HarnessEventBuilder(
+        thread_id="thread-1",
+        run_id="run-1",
+        graph_id="agent",
+        kernel_mode="shadow",
+    )
+
+    event = builder.build("run.started", metadata=metadata)
+
+    assert event["metadata"]["kernel_mode"] == "shadow"
+    assert event["metadata"]["_truncated"] is True
+    assert "caller-mode" not in repr(event["metadata"])
 
 
 def test_event_builder_bounds_kernel_mode_from_builder_metadata():
@@ -652,6 +670,24 @@ def test_event_builder_bounds_large_summary_sequences_with_marker():
     assert _contains_truncation_marker(event["input_summary"]["items"])
 
 
+def test_bounded_sanitize_marks_sequences_when_global_budget_exhausts():
+    sequence_cases = [
+        [0, 1, 2],
+        (0, 1, 2),
+        {0, 1, 2},
+    ]
+
+    for raw_value in sequence_cases:
+        sanitized, truncated = _bounded_sanitize(
+            raw_value,
+            max_nodes=2,
+            max_sequence_items=100,
+        )
+
+        assert truncated is True
+        assert _contains_truncation_marker(sanitized)
+
+
 def test_event_builder_bounds_error_recovery_and_metadata_and_redacts_strings():
     builder = HarnessEventBuilder(
         thread_id="thread-1",
@@ -690,3 +726,24 @@ def test_event_builder_bounds_error_recovery_and_metadata_and_redacts_strings():
     assert _contains_truncation_marker(event["recovery"])
     assert _contains_truncation_marker(event["metadata"])
     assert event["metadata"]["kernel_mode"] == "shadow"
+
+
+def test_summarize_value_redacts_camel_case_secret_text_keys():
+    assignment_summary = summarize_value("serviceToken=camel-secret")
+    json_summary = summarize_value('{"serviceToken":"json-camel-secret"}')
+
+    assert "camel-secret" not in assignment_summary["preview"]
+    assert "json-camel-secret" not in json_summary["preview"]
+    assert "<redacted>" in assignment_summary["preview"]
+    assert "<redacted>" in json_summary["preview"]
+
+
+def test_summarize_value_preserves_token_metric_text_keys():
+    summary = summarize_value(
+        "token_estimate=128 token_count=9 token_usage=321"
+    )
+
+    assert "token_estimate=128" in summary["preview"]
+    assert "token_count=9" in summary["preview"]
+    assert "token_usage=321" in summary["preview"]
+    assert "<redacted>" not in summary["preview"]

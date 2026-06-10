@@ -27,22 +27,19 @@ MAX_SANITIZE_DEPTH = 6
 MAX_SANITIZE_NODES = 600
 TRUNCATED_TEXT = "<truncated>"
 TRUNCATED_PREVIEW_SUFFIX = "... [truncated]"
-SECRET_TEXT_KEY_PATTERN = (
-    r"(?:[0-9A-Za-z]+[_-]+)*"
-    r"(?:access[_-]?token|refresh[_-]?token|client[_-]?secret|"
-    r"x-api-key|api[_-]?key|authorization|password|token|secret)"
-)
 JSON_SECRET_PATTERN = re.compile(
-    rf"([\"'](?:{SECRET_TEXT_KEY_PATTERN})[\"']\s*:\s*[\"'])(.*?)([\"'])",
-    re.IGNORECASE,
+    r"(?P<prefix>(?P<key_quote>[\"'])(?P<key>[^\"'\r\n{}\[\]:,]+)"
+    r"(?P=key_quote)\s*:\s*(?P<value_quote>[\"']))(?P<value>.*?)"
+    r"(?P<suffix>(?P=value_quote))"
 )
 JSON_SECRET_UNTERMINATED_PATTERN = re.compile(
-    rf"([\"'](?:{SECRET_TEXT_KEY_PATTERN})[\"']\s*:\s*[\"'])([^\"'\r\n}}\]]*)",
-    re.IGNORECASE,
+    r"(?P<prefix>(?P<key_quote>[\"'])(?P<key>[^\"'\r\n{}\[\]:,]+)"
+    r"(?P=key_quote)\s*:\s*(?P<value_quote>[\"']))"
+    r"(?P<value>[^\"'\r\n}\]]*)"
 )
 SECRET_ASSIGNMENT_PATTERN = re.compile(
-    rf"\b({SECRET_TEXT_KEY_PATTERN})(\s*[:=]\s*)([^\r\n,;&}}\]]+)",
-    re.IGNORECASE,
+    r"\b(?P<key>[0-9A-Za-z][0-9A-Za-z_-]*)(?P<separator>\s*[:=]\s*)"
+    r"(?P<value>[^\r\n,;&}\]]+)"
 )
 AUTH_ASSIGNMENT_PATTERN = re.compile(
     r"\b(authorization)(\s*[:=]\s*)([^\r\n,;&}\]]+)",
@@ -145,6 +142,10 @@ def _truncation_marker() -> dict[str, bool]:
     return {"_truncated": True}
 
 
+def _is_truncation_marker(value: object) -> bool:
+    return isinstance(value, Mapping) and value == _truncation_marker()
+
+
 def _truncate_string(value: str, max_string_chars: int | None) -> tuple[str, bool]:
     if max_string_chars is None or len(value) <= max_string_chars:
         return value, False
@@ -154,14 +155,33 @@ def _truncate_string(value: str, max_string_chars: int | None) -> tuple[str, boo
 
 
 def _redact_secret_text(value: str) -> str:
-    redacted = JSON_SECRET_PATTERN.sub(r"\1<redacted>\3", value)
-    redacted = JSON_SECRET_UNTERMINATED_PATTERN.sub(r"\1<redacted>", redacted)
+    redacted = JSON_SECRET_PATTERN.sub(_redact_json_secret_match, value)
+    redacted = JSON_SECRET_UNTERMINATED_PATTERN.sub(
+        _redact_json_secret_match,
+        redacted,
+    )
     if AUTH_TEXT_PATTERN.fullmatch(redacted.strip()):
         return "<redacted>"
     redacted = AUTH_ASSIGNMENT_PATTERN.sub(r"\1\2<redacted>", redacted)
     redacted = AUTH_TOKEN_PATTERN.sub("<redacted>", redacted)
-    redacted = SECRET_ASSIGNMENT_PATTERN.sub(r"\1\2<redacted>", redacted)
+    redacted = SECRET_ASSIGNMENT_PATTERN.sub(
+        _redact_assignment_secret_match,
+        redacted,
+    )
     return BARE_SECRET_TOKEN_PATTERN.sub("<redacted>", redacted)
+
+
+def _redact_json_secret_match(match: re.Match[str]) -> str:
+    if not _is_secret_key(match.group("key")):
+        return match.group(0)
+    suffix = match.groupdict().get("suffix") or ""
+    return f"{match.group('prefix')}<redacted>{suffix}"
+
+
+def _redact_assignment_secret_match(match: re.Match[str]) -> str:
+    if not _is_secret_key(match.group("key")):
+        return match.group(0)
+    return f"{match.group('key')}{match.group('separator')}<redacted>"
 
 
 def _text_inspect_limit(max_string_chars: int | None) -> int:
@@ -263,6 +283,7 @@ def _bounded_sanitize(
             truncated = truncated or item_truncated
             if _budget.exhausted:
                 sanitized["_truncated"] = True
+                truncated = True
                 break
         return sanitized, truncated
 
@@ -288,6 +309,10 @@ def _bounded_sanitize(
             sanitized_items.append(sanitized_item)
             truncated = truncated or item_truncated
             if _budget.exhausted:
+                if index + 1 < len(value):
+                    truncated = True
+                    if not _is_truncation_marker(sanitized_item):
+                        sanitized_items.append(_truncation_marker())
                 break
 
         if isinstance(value, tuple):
@@ -314,6 +339,18 @@ def redact_mapping(value: dict[str, Any]) -> dict[str, Any]:
 def _summarize_mapping(value: dict[str, Any] | None) -> dict[str, Any]:
     sanitized, _ = _bounded_sanitize(value or {})
     return sanitized
+
+
+def _summarize_event_metadata(
+    metadata: dict[str, Any] | None,
+    *,
+    kernel_mode: str,
+) -> dict[str, Any]:
+    sanitized_metadata, _ = _bounded_sanitize(metadata or {})
+    sanitized_metadata.pop("kernel_mode", None)
+    sanitized_kernel_mode, _ = _bounded_sanitize(kernel_mode)
+    sanitized_metadata["kernel_mode"] = sanitized_kernel_mode
+    return sanitized_metadata
 
 
 def _preview_text(text: str) -> str:
@@ -370,10 +407,6 @@ class HarnessEventBuilder:
     ) -> HarnessEvent:
         self._sequence += 1
         event_id = f"hev_{uuid4().hex}"
-        event_metadata = {
-            **(metadata or {}),
-            "kernel_mode": self._kernel_mode,
-        }
         event: HarnessEvent = {
             "event_id": event_id,
             "event_type": event_type,
@@ -393,7 +426,10 @@ class HarnessEventBuilder:
             "error": _summarize_mapping(error) if error else None,
             "recovery": _summarize_mapping(recovery) if recovery else None,
             "state_diff": _summarize_mapping(state_diff) if state_diff else None,
-            "metadata": _summarize_mapping(event_metadata),
+            "metadata": _summarize_event_metadata(
+                metadata,
+                kernel_mode=self._kernel_mode,
+            ),
         }
         self._last_event_id = event_id
         return event
