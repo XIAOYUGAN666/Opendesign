@@ -58,10 +58,73 @@ def test_event_builder_assigns_required_fields_and_sequence():
     assert first["run_id"] == "run-1"
     assert first["graph_id"] == "agent"
     assert first["event_type"] == "run.started"
+    assert first["node_name"] == "agent"
+    assert first["status"] == "started"
     assert first["sequence"] == 1
     assert first["metadata"]["kernel_mode"] == "shadow"
     assert second["sequence"] == 2
     assert second["parent_event_id"] == first["event_id"]
+
+
+def test_event_builder_sanitizes_top_level_envelope_secret_text():
+    builder = HarnessEventBuilder(
+        thread_id="thread token=thread-secret",
+        run_id="Authorization: Bearer run-secret",
+        graph_id="graph client_secret=graph-secret",
+        kernel_mode="shadow",
+    )
+
+    event = builder.build(
+        "run.started token=event-secret",
+        node_name="node Bearer node-secret",
+        middleware="middleware service_api_key=middleware-secret",
+        status="status x-api-key: status-secret",
+    )
+
+    rendered = repr(event)
+    assert event["event_type"] == "run.started token=<redacted>"
+    assert event["thread_id"] == "thread token=<redacted>"
+    assert event["run_id"] == "<redacted>"
+    assert event["graph_id"] == "graph client_secret=<redacted>"
+    assert event["node_name"] == "node <redacted>"
+    assert event["middleware"] == "middleware service_api_key=<redacted>"
+    assert event["status"] == "status x-api-key: <redacted>"
+    assert "event-secret" not in rendered
+    assert "thread-secret" not in rendered
+    assert "run-secret" not in rendered
+    assert "graph-secret" not in rendered
+    assert "node-secret" not in rendered
+    assert "middleware-secret" not in rendered
+    assert "status-secret" not in rendered
+
+
+def test_event_builder_bounds_top_level_envelope_strings():
+    long_value = "safe-" + ("A" * 1000)
+    builder = HarnessEventBuilder(
+        thread_id=long_value,
+        run_id=long_value,
+        graph_id=long_value,
+        kernel_mode="shadow",
+    )
+
+    event = builder.build(
+        long_value,
+        node_name=long_value,
+        middleware=long_value,
+        status=long_value,
+    )
+
+    for field in (
+        "event_type",
+        "thread_id",
+        "run_id",
+        "graph_id",
+        "node_name",
+        "middleware",
+        "status",
+    ):
+        assert len(event[field]) <= MAX_STRING_CHARS
+        assert "<truncated>" in event[field]
 
 
 def test_event_builder_metadata_cannot_override_kernel_mode():

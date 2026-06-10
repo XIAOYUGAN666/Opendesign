@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from datetime import UTC, datetime
-from typing import Any, Literal, TypedDict
+from typing import Any, Literal, TypedDict, overload
 from uuid import uuid4
 
 HARNESS_EVENT_SCHEMA_VERSION = "2026-06-10.v1"
@@ -364,6 +364,21 @@ def _summarize_event_metadata(
     return sanitized_metadata
 
 
+@overload
+def _sanitize_envelope_text(value: str) -> str: ...
+
+
+@overload
+def _sanitize_envelope_text(value: None) -> None: ...
+
+
+def _sanitize_envelope_text(value: str | None) -> str | None:
+    if value is None:
+        return None
+    sanitized, _ = _sanitize_string(value, MAX_STRING_CHARS)
+    return sanitized
+
+
 def _preview_text(text: str) -> str:
     if len(text) <= MAX_PREVIEW_CHARS:
         return text
@@ -394,9 +409,9 @@ class HarnessEventBuilder:
         graph_id: str,
         kernel_mode: str,
     ) -> None:
-        self._thread_id = thread_id
-        self._run_id = run_id
-        self._graph_id = graph_id
+        self._thread_id = _sanitize_envelope_text(thread_id)
+        self._run_id = _sanitize_envelope_text(run_id)
+        self._graph_id = _sanitize_envelope_text(graph_id)
         self._kernel_mode = kernel_mode
         self._sequence = 0
         self._last_event_id: str | None = None
@@ -420,17 +435,17 @@ class HarnessEventBuilder:
         event_id = f"hev_{uuid4().hex}"
         event: HarnessEvent = {
             "event_id": event_id,
-            "event_type": event_type,
+            "event_type": _sanitize_envelope_text(event_type),
             "schema_version": HARNESS_EVENT_SCHEMA_VERSION,
             "timestamp": utc_now_iso(),
             "thread_id": self._thread_id,
             "run_id": self._run_id,
             "graph_id": self._graph_id,
-            "node_name": node_name,
-            "middleware": middleware,
+            "node_name": _sanitize_envelope_text(node_name),
+            "middleware": _sanitize_envelope_text(middleware),
             "sequence": self._sequence,
             "parent_event_id": self._last_event_id,
-            "status": str(status),
+            "status": _sanitize_envelope_text(str(status)),
             "duration_ms": duration_ms,
             "input_summary": _summarize_mapping(input_summary),
             "output_summary": _summarize_mapping(output_summary),
