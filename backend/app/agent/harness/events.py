@@ -122,6 +122,10 @@ def _redact_secret_text(value: str) -> str:
     return BARE_SECRET_TOKEN_PATTERN.sub("<redacted>", redacted)
 
 
+def _sanitize_mapping_key(key: object) -> str:
+    return _redact_secret_text(str(key))
+
+
 def _bounded_sanitize(
     value: Any,
     *,
@@ -143,7 +147,7 @@ def _bounded_sanitize(
                 truncated = True
                 break
 
-            key_text = str(key)
+            key_text = _sanitize_mapping_key(key)
             if _is_secret_key(key):
                 sanitized[key_text] = "<redacted>"
                 continue

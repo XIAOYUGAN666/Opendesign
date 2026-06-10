@@ -196,6 +196,62 @@ def test_summarize_value_redacts_nested_raw_secret_strings():
     assert "<redacted>" in summary["preview"]
 
 
+def test_summarize_value_redacts_secret_text_from_mapping_keys():
+    summary = summarize_value({"token=key-secret": "visible"})
+
+    assert "key-secret" not in summary["preview"]
+    assert "<redacted>" in summary["preview"]
+
+
+def test_summarize_value_redacts_bare_tokens_from_mapping_keys():
+    raw_token = "ghp_abcdefghijklmnopqrstuvwxyz123456"
+
+    summary = summarize_value({raw_token: "visible", "message_count": 1})
+
+    assert raw_token not in summary["preview"]
+    assert "ghp_" not in summary["preview"]
+    assert "message_count" in summary["preview"]
+
+
+def test_event_builder_redacts_secret_text_from_mapping_keys():
+    builder = HarnessEventBuilder(
+        thread_id="thread-1",
+        run_id="run-1",
+        graph_id="agent",
+        kernel_mode="shadow",
+    )
+
+    event = builder.build(
+        "run.started",
+        input_summary={"token=event-key-secret": "visible", "message_count": 1},
+    )
+
+    rendered = repr(event)
+    assert "event-key-secret" not in rendered
+    assert "<redacted>" in rendered
+    assert "message_count" in rendered
+
+
+def test_event_builder_redacts_bare_tokens_from_mapping_keys():
+    builder = HarnessEventBuilder(
+        thread_id="thread-1",
+        run_id="run-1",
+        graph_id="agent",
+        kernel_mode="shadow",
+    )
+    raw_token = "ghp_abcdefghijklmnopqrstuvwxyz123456"
+
+    event = builder.build(
+        "run.started",
+        input_summary={raw_token: "visible", "message_count": 1},
+    )
+
+    rendered = repr(event)
+    assert raw_token not in rendered
+    assert "ghp_" not in rendered
+    assert "message_count" in rendered
+
+
 def test_summarize_value_redacts_common_bare_token_shapes():
     token_cases = [
         ("sk-live-abc1234567890abcdef", "sk-live"),
