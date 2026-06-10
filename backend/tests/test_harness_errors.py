@@ -1,0 +1,148 @@
+from __future__ import annotations
+
+from app.agent.harness.errors import (
+    RecoveryAction,
+    classify_exception,
+    default_recovery_action,
+)
+
+
+def test_model_timeout_defaults_to_safe_retry():
+    error = classify_exception(
+        TimeoutError("provider timeout"),
+        source="model",
+        operation="model.invoke",
+    )
+
+    assert error["category"] == "model"
+    assert error["code"] == "TIMEOUT"
+    assert error["retryable"] is True
+    assert error["safe_to_repeat"] is True
+    assert error["metadata"]["operation"] == "model.invoke"
+    assert default_recovery_action(error) is RecoveryAction.RETRY
+
+
+def test_tool_validation_error_is_model_repairable():
+    error = classify_exception(
+        ValueError("missing required field: name"),
+        source="tool",
+        operation="tool.invoke",
+    )
+
+    assert error["category"] == "tool"
+    assert error["code"] == "VALIDATION_ERROR"
+    assert error["recoverable_by_model"] is True
+    assert error["safe_to_repeat"] is False
+    assert default_recovery_action(error) is RecoveryAction.REPAIR_AND_RETRY
+
+
+def test_unknown_tool_runtime_aborts_without_retry():
+    error = classify_exception(
+        RuntimeError("external system exploded"),
+        source="tool",
+        operation="tool.invoke",
+    )
+
+    assert error["category"] == "tool"
+    assert error["code"] == "UNKNOWN"
+    assert error["retryable"] is False
+    assert error["safe_to_repeat"] is False
+    assert default_recovery_action(error) is RecoveryAction.ABORT_RUN
+
+
+def test_rate_limit_is_retryable_transient_error():
+    error = classify_exception(
+        RuntimeError("HTTP 429 rate limit"),
+        source="model",
+        operation="model.invoke",
+    )
+
+    assert error["category"] == "model"
+    assert error["code"] == "RATE_LIMIT"
+    assert error["retryable"] is True
+    assert error["safe_to_repeat"] is True
+    assert default_recovery_action(error) is RecoveryAction.RETRY
+
+
+def test_overloaded_and_http_5xx_are_provider_5xx_errors():
+    overloaded = classify_exception(
+        RuntimeError("provider overloaded 529"),
+        source="model",
+        operation="model.invoke",
+    )
+    server_error = classify_exception(
+        RuntimeError("HTTP 503 service unavailable"),
+        source="model",
+        operation="model.invoke",
+    )
+
+    assert overloaded["code"] == "PROVIDER_5XX"
+    assert server_error["code"] == "PROVIDER_5XX"
+    assert overloaded["retryable"] is True
+    assert server_error["retryable"] is True
+
+
+def test_transport_errors_are_retryable_but_tools_are_not_safe_by_default():
+    error = classify_exception(
+        ConnectionError("transport connection reset"),
+        source="tool",
+        operation="tool.invoke",
+    )
+
+    assert error["category"] == "tool"
+    assert error["code"] == "TRANSPORT"
+    assert error["retryable"] is True
+    assert error["safe_to_repeat"] is False
+    assert default_recovery_action(error) is RecoveryAction.CONTINUE_WITH_ERROR_MESSAGE
+
+
+def test_safe_to_repeat_can_be_explicitly_enabled_for_tools():
+    error = classify_exception(
+        TimeoutError("tool timeout"),
+        source="tool",
+        operation="tool.invoke",
+        safe_to_repeat=True,
+    )
+
+    assert error["code"] == "TIMEOUT"
+    assert error["retryable"] is True
+    assert error["safe_to_repeat"] is True
+    assert default_recovery_action(error) is RecoveryAction.RETRY
+
+
+def test_auth_and_permission_errors_interrupt_for_user():
+    error = classify_exception(
+        PermissionError("auth token expired"),
+        source="middleware",
+        operation="middleware.before_model",
+    )
+
+    assert error["category"] == "middleware"
+    assert error["code"] == "AUTH_REQUIRED"
+    assert error["requires_user"] is True
+    assert default_recovery_action(error) is RecoveryAction.INTERRUPT_FOR_USER
+
+
+def test_schema_errors_are_repairable_by_model():
+    error = classify_exception(
+        TypeError("schema validation failed for response"),
+        source="model",
+        operation="model.parse",
+    )
+
+    assert error["category"] == "model"
+    assert error["code"] == "VALIDATION_ERROR"
+    assert error["recoverable_by_model"] is True
+    assert default_recovery_action(error) is RecoveryAction.REPAIR_AND_RETRY
+
+
+def test_unknown_source_is_runtime_category():
+    error = classify_exception(
+        RuntimeError("unexpected failure"),
+        source="unknown-subsystem",
+        operation="graph.step",
+    )
+
+    assert error["category"] == "runtime"
+    assert error["code"] == "UNKNOWN"
+    assert default_recovery_action(error) is RecoveryAction.ABORT_RUN
