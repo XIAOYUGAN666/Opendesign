@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 try:
-    from fastmcp import ToolResult
+    from fastmcp.tools import ToolResult
 except Exception:
 
     class ToolResult:  # type: ignore[no-redef]
