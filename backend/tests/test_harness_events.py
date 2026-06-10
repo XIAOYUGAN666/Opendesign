@@ -9,6 +9,20 @@ from app.agent.harness.events import (
 )
 
 
+def _contains_truncation_marker(value):
+    if isinstance(value, str) and (
+        "<truncated>" in value or "... [truncated]" in value
+    ):
+        return True
+    if isinstance(value, dict):
+        if value.get("_truncated") is True:
+            return True
+        return any(_contains_truncation_marker(item) for item in value.values())
+    if isinstance(value, (list, tuple, set)):
+        return any(_contains_truncation_marker(item) for item in value)
+    return False
+
+
 def test_event_builder_assigns_required_fields_and_sequence():
     builder = HarnessEventBuilder(
         thread_id="thread-1",
@@ -106,8 +120,9 @@ def test_summarize_value_keeps_large_payloads_bounded():
 
     assert summary["type"] == "dict"
     assert summary["truncated"] is True
-    assert summary["size"] > 1000
+    assert summary["size"] < 1000
     assert "preview" in summary
+    assert _contains_truncation_marker(summary["preview"])
 
 
 def test_summarize_value_redacts_before_previewing():
@@ -124,6 +139,27 @@ def test_summarize_value_redacts_before_previewing():
     assert "preview-secret" not in summary["preview"]
     assert "basic-secret" not in summary["preview"]
     assert "client-preview-secret" not in summary["preview"]
+
+
+def test_summarize_value_redacts_key_value_secret_strings():
+    summary = summarize_value("token=plain-secret")
+
+    assert "plain-secret" not in summary["preview"]
+    assert "<redacted>" in summary["preview"]
+
+
+def test_summarize_value_redacts_json_like_secret_strings():
+    summary = summarize_value('{"api_key":"json-secret"}')
+
+    assert "json-secret" not in summary["preview"]
+    assert "<redacted>" in summary["preview"]
+
+
+def test_summarize_value_redacts_nested_raw_secret_strings():
+    summary = summarize_value({"raw": "api_key=raw-secret"})
+
+    assert "raw-secret" not in summary["preview"]
+    assert "<redacted>" in summary["preview"]
 
 
 def test_event_builder_bounds_summary_strings_without_flattening_structure():
@@ -147,7 +183,67 @@ def test_event_builder_bounds_summary_strings_without_flattening_structure():
 
     assert event["input_summary"]["message_count"] == 1
     assert len(event["input_summary"]["payload"]) <= MAX_PREVIEW_CHARS
-    assert event["input_summary"]["payload"] == "A" * MAX_PREVIEW_CHARS
+    assert _contains_truncation_marker(event["input_summary"]["payload"])
     assert event["input_summary"]["headers"][0] == "<redacted>"
     assert len(event["output_summary"]["payload"]) <= MAX_PREVIEW_CHARS
     assert len(event["state_diff"]["payload"]) <= MAX_PREVIEW_CHARS
+    assert _contains_truncation_marker(event["output_summary"]["payload"])
+    assert _contains_truncation_marker(event["state_diff"]["payload"])
+
+
+def test_event_builder_bounds_large_summary_sequences_with_marker():
+    builder = HarnessEventBuilder(
+        thread_id="thread-1",
+        run_id="run-1",
+        graph_id="agent",
+        kernel_mode="shadow",
+    )
+
+    event = builder.build(
+        "run.started",
+        input_summary={"message_count": 1, "items": list(range(2000))},
+    )
+
+    assert event["input_summary"]["message_count"] == 1
+    assert len(event["input_summary"]["items"]) < 2000
+    assert _contains_truncation_marker(event["input_summary"]["items"])
+
+
+def test_event_builder_bounds_error_recovery_and_metadata_and_redacts_strings():
+    builder = HarnessEventBuilder(
+        thread_id="thread-1",
+        run_id="run-1",
+        graph_id="agent",
+        kernel_mode="shadow",
+    )
+
+    event = builder.build(
+        "run.failed",
+        status="error",
+        error={
+            "messages": ["token=error-secret", "A" * 5000],
+            "details": list(range(2000)),
+        },
+        recovery={
+            "steps": list(range(2000)),
+            "raw": "client_secret=recovery-secret",
+        },
+        metadata={
+            "kernel_mode": "bad",
+            "raw": "x-api-key: metadata-secret",
+            "large": list(range(2000)),
+        },
+    )
+
+    rendered = repr(event)
+    assert "error-secret" not in rendered
+    assert "recovery-secret" not in rendered
+    assert "metadata-secret" not in rendered
+    assert len(event["error"]["details"]) < 2000
+    assert len(event["recovery"]["steps"]) < 2000
+    assert len(event["metadata"]["large"]) < 2000
+    assert len(event["error"]["messages"][1]) <= MAX_PREVIEW_CHARS
+    assert _contains_truncation_marker(event["error"])
+    assert _contains_truncation_marker(event["recovery"])
+    assert _contains_truncation_marker(event["metadata"])
+    assert event["metadata"]["kernel_mode"] == "shadow"
