@@ -6,6 +6,7 @@ from app.agent.harness.events import (
     HARNESS_EVENT_SCHEMA_VERSION,
     HarnessEventBuilder,
     MAX_PREVIEW_CHARS,
+    MAX_STRING_CHARS,
     redact_mapping,
     summarize_value,
 )
@@ -67,6 +68,36 @@ def test_event_builder_metadata_cannot_override_kernel_mode():
 
     assert event["metadata"]["kernel_mode"] == "shadow"
     assert event["metadata"]["source"] == "caller"
+
+
+def test_event_builder_bounds_kernel_mode_from_builder_metadata():
+    builder = HarnessEventBuilder(
+        thread_id="thread-1",
+        run_id="run-1",
+        graph_id="agent",
+        kernel_mode="x" * 1000,
+    )
+
+    event = builder.build("run.started")
+
+    kernel_mode = event["metadata"]["kernel_mode"]
+    assert len(kernel_mode) <= MAX_STRING_CHARS
+    assert "<truncated>" in kernel_mode
+
+
+def test_event_builder_redacts_secret_text_from_builder_kernel_mode():
+    builder = HarnessEventBuilder(
+        thread_id="thread-1",
+        run_id="run-1",
+        graph_id="agent",
+        kernel_mode="token=kernel-secret",
+    )
+
+    event = builder.build("run.started")
+
+    rendered = repr(event)
+    assert "kernel-secret" not in rendered
+    assert "<redacted>" in rendered
 
 
 def test_redact_mapping_removes_secret_values():
@@ -156,6 +187,21 @@ def test_summarize_value_redacts_key_value_secret_strings():
     assert "<redacted>" in summary["preview"]
 
 
+def test_summarize_value_redacts_prefixed_key_value_secret_strings():
+    secret_strings = [
+        ("openai_api_key=raw-secret", "raw-secret"),
+        ("service-api-key: service-secret", "service-secret"),
+        ("my_access_token=my-secret", "my-secret"),
+        ("vendor_client_secret=vendor-secret", "vendor-secret"),
+    ]
+
+    for raw_value, secret in secret_strings:
+        summary = summarize_value(raw_value)
+
+        assert secret not in summary["preview"]
+        assert "<redacted>" in summary["preview"]
+
+
 def test_summarize_value_redacts_key_value_secret_bytes():
     summary = summarize_value(b"token=byte-secret")
 
@@ -201,6 +247,20 @@ def test_summarize_value_redacts_secret_text_from_mapping_keys():
 
     assert "key-secret" not in summary["preview"]
     assert "<redacted>" in summary["preview"]
+
+
+def test_summarize_value_redacts_prefixed_secret_text_from_mapping_keys():
+    summary = summarize_value({"service_api_key=key-secret": "visible"})
+
+    assert "key-secret" not in summary["preview"]
+    assert "<redacted>" in summary["preview"]
+
+
+def test_summarize_value_preserves_non_secret_message_count_key():
+    summary = summarize_value({"message_count": 1})
+
+    assert "message_count" in summary["preview"]
+    assert "<redacted>" not in summary["preview"]
 
 
 def test_summarize_value_redacts_bare_tokens_from_mapping_keys():

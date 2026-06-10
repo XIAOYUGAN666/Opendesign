@@ -28,8 +28,9 @@ MAX_SEQUENCE_ITEMS = 50
 MAX_SANITIZE_DEPTH = 6
 TRUNCATED_TEXT = "<truncated>"
 SECRET_TEXT_KEY_PATTERN = (
-    r"access[_-]?token|refresh[_-]?token|client[_-]?secret|"
-    r"x-api-key|api[_-]?key|authorization|password|token|secret"
+    r"(?:[0-9A-Za-z]+[_-]+)*"
+    r"(?:access[_-]?token|refresh[_-]?token|client[_-]?secret|"
+    r"x-api-key|api[_-]?key|authorization|password|token|secret)"
 )
 JSON_SECRET_PATTERN = re.compile(
     rf"([\"'](?:{SECRET_TEXT_KEY_PATTERN})[\"']\s*:\s*[\"'])(.*?)([\"'])",
@@ -265,6 +266,10 @@ class HarnessEventBuilder:
     ) -> HarnessEvent:
         self._sequence += 1
         event_id = f"hev_{uuid4().hex}"
+        event_metadata = {
+            **(metadata or {}),
+            "kernel_mode": self._kernel_mode,
+        }
         event: HarnessEvent = {
             "event_id": event_id,
             "event_type": event_type,
@@ -284,10 +289,7 @@ class HarnessEventBuilder:
             "error": _summarize_mapping(error) if error else None,
             "recovery": _summarize_mapping(recovery) if recovery else None,
             "state_diff": _summarize_mapping(state_diff) if state_diff else None,
-            "metadata": {
-                **_summarize_mapping(metadata),
-                "kernel_mode": self._kernel_mode,
-            },
+            "metadata": _summarize_mapping(event_metadata),
         }
         self._last_event_id = event_id
         return event
