@@ -51,6 +51,14 @@ AUTH_TOKEN_PATTERN = re.compile(
     r"\b(?:bearer|basic)\s+[^\s,'\"}\]]+",
     re.IGNORECASE,
 )
+BARE_SECRET_TOKEN_PATTERN = re.compile(
+    r"(?<![0-9A-Za-z_-])(?:"
+    r"sk-(?:live|test|proj)-[0-9A-Za-z_-]{6,}|"
+    r"ghp_[0-9A-Za-z_]{6,}|"
+    r"xox[baprs]-[0-9A-Za-z-]{6,}|"
+    r"AIza[0-9A-Za-z_-]{6,}"
+    r")(?![0-9A-Za-z_-])"
+)
 
 HarnessEventStatus = Literal["started", "success", "error", "skipped"]
 
@@ -110,7 +118,8 @@ def _redact_secret_text(value: str) -> str:
         return "<redacted>"
     redacted = AUTH_ASSIGNMENT_PATTERN.sub(r"\1\2<redacted>", redacted)
     redacted = AUTH_TOKEN_PATTERN.sub("<redacted>", redacted)
-    return SECRET_ASSIGNMENT_PATTERN.sub(r"\1\2<redacted>", redacted)
+    redacted = SECRET_ASSIGNMENT_PATTERN.sub(r"\1\2<redacted>", redacted)
+    return BARE_SECRET_TOKEN_PATTERN.sub("<redacted>", redacted)
 
 
 def _bounded_sanitize(

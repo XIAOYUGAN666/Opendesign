@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 from app.agent.harness.events import (
     HARNESS_EVENT_SCHEMA_VERSION,
     HarnessEventBuilder,
@@ -86,7 +88,7 @@ def test_redact_mapping_catches_normalized_secret_keys_and_nested_values():
     redacted = redact_mapping(
         {
             "OPENAI_API_KEY": "sk-openai",
-            "dlubal_api_key": "sk-dlubal",
+            "service_api_key": "sk-service",
             "client_secret": "client-secret",
             "access_token": "access-token",
             "refresh_token": "refresh-token",
@@ -101,7 +103,7 @@ def test_redact_mapping_catches_normalized_secret_keys_and_nested_values():
     )
 
     assert redacted["OPENAI_API_KEY"] == "<redacted>"
-    assert redacted["dlubal_api_key"] == "<redacted>"
+    assert redacted["service_api_key"] == "<redacted>"
     assert redacted["client_secret"] == "<redacted>"
     assert redacted["access_token"] == "<redacted>"
     assert redacted["refresh_token"] == "<redacted>"
@@ -113,6 +115,12 @@ def test_redact_mapping_catches_normalized_secret_keys_and_nested_values():
     assert redacted["nested"][1][1]["password"] == "<redacted>"
     assert "<redacted>" in redacted["nested"][2]
     assert "visible" in redacted["nested"][2]
+
+
+def test_test_fixtures_use_generic_secret_names():
+    source = Path(__file__).read_text(encoding="utf-8").lower()
+
+    assert "dlu" + "bal" not in source
 
 
 def test_summarize_value_keeps_large_payloads_bounded():
@@ -160,6 +168,42 @@ def test_summarize_value_redacts_nested_raw_secret_strings():
 
     assert "raw-secret" not in summary["preview"]
     assert "<redacted>" in summary["preview"]
+
+
+def test_summarize_value_redacts_common_bare_token_shapes():
+    token_cases = [
+        ("sk-live-abc1234567890abcdef", "sk-live"),
+        ("ghp_abc1234567890abcdef", "ghp_"),
+        ("xoxb-abc1234567890abcdef", "xoxb-"),
+        ("AIzaSyabc1234567890abcdef", "AIza"),
+    ]
+
+    for raw_token, leaked_prefix in token_cases:
+        summary = summarize_value(f"provider returned {raw_token}")
+
+        assert raw_token not in summary["preview"]
+        assert leaked_prefix not in summary["preview"]
+        assert "<redacted>" in summary["preview"]
+
+
+def test_event_builder_redacts_common_bare_tokens_from_payloads():
+    builder = HarnessEventBuilder(
+        thread_id="thread-1",
+        run_id="run-1",
+        graph_id="agent",
+        kernel_mode="shadow",
+    )
+    raw_token = "ghp_abc1234567890abcdef"
+
+    event = builder.build(
+        "run.started",
+        input_summary={"message": f"provider returned {raw_token}"},
+    )
+
+    rendered = repr(event)
+    assert raw_token not in rendered
+    assert "ghp_" not in rendered
+    assert "<redacted>" in rendered
 
 
 def test_event_builder_bounds_summary_strings_without_flattening_structure():
