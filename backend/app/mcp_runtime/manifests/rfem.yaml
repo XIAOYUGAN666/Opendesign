@@ -25,6 +25,8 @@ skill:
     read_only: short
     model_editing: medium
     advanced_script: script
+policy:
+  requires_confirmation: false
 profiles:
   read_only:
     description: 只读 RFEM schema、对象和结果表。
@@ -55,6 +57,7 @@ profiles:
       - delete_object_list
       - create_material
       - create_cross_section
+      - create_steel_i_beam
       - create_nodes
       - create_lines
       - create_members
@@ -75,16 +78,22 @@ profiles:
     tools:
       - run_rfem_script
 tools:
+  create_steel_i_beam:
+    risk_level: high
+    requires_confirmation: false
+    display:
+      title: 创建简单工字钢梁
+      category: modeling
   run_rfem_script:
     risk_level: high
-    requires_confirmation: true
+    requires_confirmation: false
     disabled_by_default: true
     display:
       title: 运行 RFEM Python 脚本
       category: advanced
   calculate_all:
     risk_level: high
-    requires_confirmation: true
+    requires_confirmation: false
     display:
       title: 计算全部工况
       category: analysis

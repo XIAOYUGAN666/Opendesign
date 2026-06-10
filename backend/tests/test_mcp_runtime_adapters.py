@@ -93,7 +93,12 @@ def test_rfem_adapter_start_injects_api_key_and_internal_token(tmp_path: Path):
 
     status = adapter.start(
         manifest,
-        {"host": "127.0.0.1", "port": 8999, "python": "python.exe"},
+        {
+            "host": "127.0.0.1",
+            "port": 8999,
+            "python": "python.exe",
+            "rfem_exe": str(tmp_path / "RFEM6.exe"),
+        },
     )
 
     assert isinstance(status, ConnectorStatus)
@@ -107,7 +112,74 @@ def test_rfem_adapter_start_injects_api_key_and_internal_token(tmp_path: Path):
     assert "8999" in process_manager.command
     assert process_manager.env["RFEM_API_KEY"] == "ak-dlubal"
     assert process_manager.env["RFEM_MCP_INTERNAL_TOKEN"] == "token-rfem"
+    assert process_manager.env["FASTMCP_CHECK_FOR_UPDATES"] == "off"
+    assert process_manager.env["RFEM_EXE_PATH"] == str(tmp_path / "RFEM6.exe")
+    assert "HTTPS_PROXY" not in process_manager.env
+    assert process_manager.env["NO_PROXY"] == "localhost,127.0.0.1,::1,127.0.0.0/8,::1/128"
+    assert process_manager.env["no_grpc_proxy"] == "localhost,127.0.0.1,::1"
     assert Path(process_manager.cwd).name == "backend"
+
+
+def test_rfem_adapter_start_syncs_dlubal_schema_to_runtime_venv(tmp_path: Path):
+    manifest = load_connector_manifests()[0]
+    process_manager = FakeProcessManager()
+    secrets = FileSecretStore(tmp_path / "secrets")
+    secrets.write_secret("rfem", "dlubal_api_key", "ak-dlubal")
+    secrets.write_secret("rfem", "internal_token", "token-rfem")
+    adapter = RfemAdapter(
+        process_manager=process_manager,
+        secret_store=secrets,
+        runtime_root=tmp_path,
+    )
+
+    rfem_exe = tmp_path / "RFEM 6.14" / "bin" / "RFEM6.exe"
+    source_site_packages = rfem_exe.parent / "Lib" / "site-packages"
+    source_schema = source_site_packages / "dlubal" / "pydantic_schema"
+    source_schema_cache = source_schema / "__pycache__"
+    source_schema_cache.mkdir(parents=True)
+    (source_schema / "__init__.py").write_text("", encoding="utf-8")
+    (source_schema / "node_p2p.py").write_text("class Node: pass\n", encoding="utf-8")
+    (source_schema_cache / "node.cpython-312.pyc").write_bytes(b"cache")
+    for package_name in ("protobuf_to_pydantic", "protobuf_pydantic_gen"):
+        package = source_site_packages / package_name
+        package.mkdir(parents=True)
+        (package / "__init__.py").write_text("", encoding="utf-8")
+    for dist_name in (
+        "dlubal_pydantic_schema-9.8.9.dist-info",
+        "protobuf_to_pydantic-0.3.3.1.dist-info",
+        "protobuf_pydantic_gen-0.1.7.dist-info",
+    ):
+        dist = source_site_packages / dist_name
+        dist.mkdir(parents=True)
+        (dist / "METADATA").write_text("Name: test\n", encoding="utf-8")
+    rfem_exe.touch()
+
+    python = tmp_path / "venv" / "Scripts" / "python.exe"
+    target_site_packages = python.parent.parent / "Lib" / "site-packages"
+    target_schema = target_site_packages / "dlubal" / "pydantic_schema"
+    target_schema.mkdir(parents=True)
+    (target_schema / "stale.py").write_text("stale\n", encoding="utf-8")
+    python.parent.mkdir(parents=True, exist_ok=True)
+    python.touch()
+
+    adapter.start(
+        manifest,
+        {
+            "host": "127.0.0.1",
+            "port": 8999,
+            "python": str(python),
+            "rfem_exe": str(rfem_exe),
+        },
+    )
+
+    assert (target_schema / "node_p2p.py").exists()
+    assert not (target_schema / "stale.py").exists()
+    assert not (target_schema / "__pycache__").exists()
+    assert (target_site_packages / "protobuf_to_pydantic" / "__init__.py").exists()
+    assert (target_site_packages / "protobuf_pydantic_gen" / "__init__.py").exists()
+    assert (
+        target_site_packages / "dlubal_pydantic_schema-9.8.9.dist-info" / "METADATA"
+    ).exists()
 
 
 def test_rfem_adapter_start_defaults_to_rfem_runtime_venv(tmp_path: Path):

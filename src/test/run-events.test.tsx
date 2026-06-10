@@ -160,7 +160,7 @@ describe("Run events panel", () => {
     expect(alert).not.toHaveTextContent("[object Object]");
   });
 
-  it("submits edited MCP approval args from the interrupt card", async () => {
+  it("submits approval rejection from the inline tool card", async () => {
     streamMocks.stream.interrupt = {
       id: "interrupt-mcp-1",
       namespace: ["tools"],
@@ -170,27 +170,99 @@ describe("Run events panel", () => {
         risk_level: "high",
         args: { member_id: 7, force: 9 },
         message: "DESIGN 高风险工具调用需要用户确认。",
+        allowed_decisions: ["approve", "reject"],
       },
     };
 
     render(<ChatLayout />);
 
-    const approvalGroup = await screen.findByTestId("tool-approval-group");
-    expect(within(approvalGroup).getByRole("button", { name: /1 个工具调用/ })).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    );
-    expect(within(approvalGroup).getByText("需要确认")).toBeInTheDocument();
-    const approvalCard = await screen.findByTestId("tool-approval-card");
-    fireEvent.change(within(approvalCard).getByLabelText("编辑参数"), {
-      target: { value: JSON.stringify({ member_id: 8, force: 12.5 }, null, 2) },
-    });
-    fireEvent.click(within(approvalCard).getByRole("button", { name: "编辑后批准" }));
+    expect(screen.queryByTestId("tool-approval-group")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("tool-approval-card")).not.toBeInTheDocument();
+    const toolCard = await screen.findByTestId("tool-call-card");
+    expect(within(toolCard).getByText("等待批准")).toBeInTheDocument();
+    expect(within(toolCard).getByText("DESIGN 高风险工具调用需要用户确认。")).toBeInTheDocument();
+    expect(within(toolCard).getByText(/"member_id": 7/)).toBeInTheDocument();
+    fireEvent.click(within(toolCard).getByRole("button", { name: "拒绝" }));
 
     await waitFor(() => {
       expect(respondMock).toHaveBeenCalledWith(
-        { type: "edit", args: { member_id: 8, force: 12.5 } },
+        { type: "reject" },
         { interruptId: "interrupt-mcp-1", namespace: ["tools"] },
+      );
+    });
+  });
+
+  it("submits approval decisions from the inline AI Elements style tool card", async () => {
+    streamMocks.stream.interrupt = {
+      id: "interrupt-inline-approval",
+      namespace: ["tools"],
+      value: {
+        kind: "mcp_tool_approval",
+        tool_name: "mcp__rfem__create_model",
+        risk_level: "high",
+        args: { model_name: "工字钢梁_1m" },
+        message: "RFEM 高风险工具调用需要用户确认。",
+        allowed_decisions: ["approve", "reject"],
+      },
+    };
+
+    render(<ChatLayout />);
+
+    expect(screen.queryByTestId("tool-approval-group")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("tool-approval-card")).not.toBeInTheDocument();
+    const toolCard = await screen.findByTestId("tool-call-card");
+    expect(within(toolCard).getByText("mcp__rfem__create_model")).toBeInTheDocument();
+    expect(within(toolCard).getByText("等待批准")).toBeInTheDocument();
+    expect(within(toolCard).getByText("RFEM 高风险工具调用需要用户确认。")).toBeInTheDocument();
+    expect(within(toolCard).getByText(/"model_name": "工字钢梁_1m"/)).toBeInTheDocument();
+
+    fireEvent.click(within(toolCard).getByRole("button", { name: "接受" }));
+
+    await waitFor(() => {
+      expect(respondMock).toHaveBeenCalledWith(
+        { type: "approve" },
+        { interruptId: "interrupt-inline-approval", namespace: ["tools"] },
+      );
+    });
+  });
+
+  it("shows RFEM approval from interrupted thread summaries when the stream projection is empty", async () => {
+    streamMocks.stream.threadId = "thread-rfem";
+    streamMocks.threadsSearch.mockResolvedValue([
+      {
+        thread_id: "thread-rfem",
+        status: "interrupted",
+        values: { messages: [] },
+        interrupts: {
+          "task-tools": [
+            {
+              id: "interrupt-create-model",
+              value: {
+                kind: "rfem_tool_approval",
+                tool_name: "mcp__rfem__create_model",
+                risk_level: "high",
+                args: { model_name: "工字钢梁_1m" },
+                message: "RFEM 高风险工具调用需要用户确认。",
+                allowed_decisions: ["approve", "edit", "reject"],
+              },
+            },
+          ],
+        },
+      },
+    ]);
+
+    render(<ChatLayout />);
+
+    expect(screen.queryByTestId("tool-approval-card")).not.toBeInTheDocument();
+    const toolCard = await screen.findByTestId("tool-call-card");
+    expect(within(toolCard).getByText("RFEM 高风险工具调用需要用户确认。")).toBeInTheDocument();
+    expect(within(toolCard).getByText(/mcp__rfem__create_model/)).toBeInTheDocument();
+    fireEvent.click(within(toolCard).getByRole("button", { name: "接受" }));
+
+    await waitFor(() => {
+      expect(respondMock).toHaveBeenCalledWith(
+        { type: "approve" },
+        { interruptId: "interrupt-create-model", namespace: undefined },
       );
     });
   });
@@ -213,15 +285,14 @@ describe("Run events panel", () => {
 
     render(<ChatLayout />);
 
-    const approvalCard = await screen.findByTestId("tool-approval-card");
-    const approveButton = within(approvalCard).getByRole("button", { name: "批准" });
+    const approvalCard = await screen.findByTestId("tool-call-card");
+    const approveButton = within(approvalCard).getByRole("button", { name: "接受" });
 
     fireEvent.click(approveButton);
     fireEvent.click(approveButton);
 
     expect(respondMock).toHaveBeenCalledTimes(1);
     expect(approveButton).toBeDisabled();
-    expect(within(approvalCard).getByRole("button", { name: "编辑后批准" })).toBeDisabled();
     expect(within(approvalCard).getByRole("button", { name: "拒绝" })).toBeDisabled();
 
     await act(async () => {
@@ -230,7 +301,7 @@ describe("Run events panel", () => {
     });
 
     await waitFor(() => {
-      expect(screen.queryByTestId("tool-approval-card")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("tool-call-card")).not.toBeInTheDocument();
     });
   });
 
@@ -252,11 +323,11 @@ describe("Run events panel", () => {
 
     render(<ChatLayout />);
 
-    const approvalCard = await screen.findByTestId("tool-approval-card");
-    fireEvent.click(within(approvalCard).getByRole("button", { name: "批准" }));
+    const approvalCard = await screen.findByTestId("tool-call-card");
+    fireEvent.click(within(approvalCard).getByRole("button", { name: "接受" }));
 
     await waitFor(() => {
-      expect(screen.queryByTestId("tool-approval-card")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("tool-call-card")).not.toBeInTheDocument();
     });
     expect(screen.queryByText(/Unknown or already-consumed interrupt/)).not.toBeInTheDocument();
   });

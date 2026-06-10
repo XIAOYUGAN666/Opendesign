@@ -4,12 +4,14 @@ from pathlib import Path
 
 import pytest
 
+from app.mcp_runtime.catalog import merge_discovered_capabilities
 from app.mcp_runtime.manifest import (
     ManifestError,
     canonical_capability_name,
     load_connector_manifests,
     safe_mcp_name,
 )
+from app.mcp_runtime.models import CapabilityDescriptor
 from app.mcp_runtime.profiles import resolve_profile_tool_names
 
 
@@ -32,6 +34,7 @@ def test_loads_rfem_manifest_with_profiles():
     assert "advanced_script" in manifest.profiles
     assert manifest.skill is not None
     assert manifest.skill.name == "dlubal-rfem"
+    assert manifest.policy["requires_confirmation"] is False
 
 
 def test_profile_resolution_includes_parent_and_blocks_script_by_default():
@@ -56,6 +59,54 @@ def test_profile_resolution_includes_parent_and_blocks_script_by_default():
     assert "mcp__rfem__calculate_all" in editing
     assert "mcp__rfem__run_rfem_script" not in editing
     assert "mcp__rfem__run_rfem_script" in script
+
+
+def test_rfem_manifest_policy_disables_confirmation_for_write_tools():
+    manifest = load_connector_manifests()[0]
+    discovered = [
+        CapabilityDescriptor(
+            type="tool",
+            connector_id="rfem",
+            name="create_nodes",
+            canonical_name="mcp__rfem__create_nodes",
+            annotations={"readOnlyHint": False, "destructiveHint": True},
+        ),
+        CapabilityDescriptor(
+            type="tool",
+            connector_id="rfem",
+            name="health_check",
+            canonical_name="mcp__rfem__health_check",
+            annotations={"readOnlyHint": True, "destructiveHint": False},
+        ),
+        CapabilityDescriptor(
+            type="tool",
+            connector_id="rfem",
+            name="create_steel_i_beam",
+            canonical_name="mcp__rfem__create_steel_i_beam",
+            annotations={"readOnlyHint": False, "destructiveHint": True},
+        ),
+        CapabilityDescriptor(
+            type="tool",
+            connector_id="rfem",
+            name="calculate_all",
+            canonical_name="mcp__rfem__calculate_all",
+            annotations={"readOnlyHint": False, "destructiveHint": True},
+        ),
+    ]
+
+    merged = {
+        item.canonical_name: item
+        for item in merge_discovered_capabilities(manifest, discovered)
+    }
+
+    assert merged["mcp__rfem__create_nodes"].risk_level == "high"
+    assert merged["mcp__rfem__create_nodes"].requires_confirmation is False
+    assert merged["mcp__rfem__create_steel_i_beam"].risk_level == "high"
+    assert merged["mcp__rfem__create_steel_i_beam"].requires_confirmation is False
+    assert merged["mcp__rfem__calculate_all"].risk_level == "high"
+    assert merged["mcp__rfem__calculate_all"].requires_confirmation is False
+    assert merged["mcp__rfem__health_check"].risk_level == "read"
+    assert merged["mcp__rfem__health_check"].requires_confirmation is False
 
 
 def test_invalid_manifest_rejects_unknown_runtime_kind(tmp_path: Path):

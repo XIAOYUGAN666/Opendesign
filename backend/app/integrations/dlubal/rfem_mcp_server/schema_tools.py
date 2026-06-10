@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib
 import inspect
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -17,17 +18,70 @@ def get_dlubal_package_path() -> Path:
     if package_path is not None:
         return package_path
 
-    candidates = [
-        Path(sys.executable).parent / "Lib" / "site-packages",
-        Path(sys.executable).parent.parent / "Lib" / "site-packages",
-    ]
+    candidates = _candidate_site_packages_paths()
     for site_packages in candidates:
-        if str(site_packages) not in sys.path and site_packages.exists():
-            sys.path.append(str(site_packages))
+        if not site_packages.exists():
+            continue
+        _add_dlubal_site_packages(site_packages)
         package_path = _find_dlubal_pydantic_schema_path()
         if package_path is not None:
             return package_path
+        package_path = site_packages / "dlubal" / "pydantic_schema"
+        if package_path.exists():
+            return package_path
     return candidates[0] / "dlubal" / "pydantic_schema"
+
+
+def _candidate_site_packages_paths() -> list[Path]:
+    candidates: list[Path] = []
+    environ = getattr(os, "environ", {})
+
+    def add(path: str | Path | None) -> None:
+        if not path:
+            return
+        candidate = Path(path)
+        if candidate not in candidates:
+            candidates.append(candidate)
+
+    add(environ.get("DLUBAL_SITE_PACKAGES"))
+    rfem_exe = environ.get("RFEM_EXE_PATH")
+    if rfem_exe:
+        add(Path(rfem_exe).parent / "Lib" / "site-packages")
+
+    add(Path(sys.executable).parent.parent / "Lib" / "site-packages")
+    add(Path(sys.executable).parent / "Lib" / "site-packages")
+    add(Path(sys.prefix) / "Lib" / "site-packages")
+
+    if getattr(os, "name", "") == "nt":
+        for root in (
+            Path(environ.get("ProgramFiles", r"C:\Program Files")) / "Dlubal",
+            Path(environ.get("ProgramW6432", r"C:\Program Files")) / "Dlubal",
+            Path(r"D:\APP\Dlubal\Dlubal"),
+        ):
+            if root.exists():
+                candidates.extend(
+                    path.parent / "Lib" / "site-packages"
+                    for path in sorted(root.glob(r"RFEM 6*\bin\RFEM6.exe"), reverse=True)
+                )
+
+    unique: list[Path] = []
+    for candidate in candidates:
+        if candidate not in unique:
+            unique.append(candidate)
+    return unique
+
+
+def _add_dlubal_site_packages(site_packages: Path) -> None:
+    site_packages_text = str(site_packages)
+    if site_packages_text not in sys.path:
+        sys.path.append(site_packages_text)
+
+    dlubal_path = str(site_packages / "dlubal")
+    dlubal_module = sys.modules.get("dlubal")
+    package_paths = getattr(dlubal_module, "__path__", None)
+    if package_paths is not None and dlubal_path not in package_paths:
+        package_paths.append(dlubal_path)
+    importlib.invalidate_caches()
 
 
 def _find_dlubal_pydantic_schema_path() -> Path | None:

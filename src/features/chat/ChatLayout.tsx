@@ -43,6 +43,7 @@ import {
   formatToolValue,
 } from "./lib/toolCalls";
 import { buildToolCallGroups } from "./lib/toolCallViews";
+import { isRecord } from "./lib/values";
 import { fetchAttachmentCapabilities } from "./extensions/attachments/api";
 import { useAttachmentDrafts } from "./extensions/attachments/useAttachmentDrafts";
 import type { AttachmentModelCapability } from "./extensions/attachments/types";
@@ -251,6 +252,83 @@ function approvalInterruptKey(interrupt: InterruptView | undefined): string | nu
   return `${namespace}:${kind}:${toolName}:${formatToolValue(interrupt.value?.args)}`;
 }
 
+function stringArray(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+  const items = value.filter((item): item is string => typeof item === "string");
+  return items.length > 0 ? items : undefined;
+}
+
+function normalizeInterruptPayload(value: unknown): InterruptView["value"] | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  return {
+    kind: typeof value.kind === "string" ? value.kind : undefined,
+    tool_name: typeof value.tool_name === "string" ? value.tool_name : undefined,
+    risk_level: typeof value.risk_level === "string" ? value.risk_level : undefined,
+    args: value.args,
+    message: typeof value.message === "string" ? value.message : undefined,
+    allowed_decisions: stringArray(value.allowed_decisions),
+  };
+}
+
+function normalizeInterruptView(value: unknown): InterruptView | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const id = typeof value.id === "string" ? value.id : undefined;
+  const namespace = stringArray(value.namespace) ?? stringArray(value.ns);
+  const interruptValue = normalizeInterruptPayload(value.value);
+  if (!id && !interruptValue) {
+    return undefined;
+  }
+  return {
+    id,
+    namespace,
+    ns: namespace,
+    value: interruptValue,
+  };
+}
+
+function flattenInterrupts(value: unknown): InterruptView[] {
+  const interrupt = normalizeInterruptView(value);
+  if (interrupt) {
+    return [interrupt];
+  }
+  if (Array.isArray(value)) {
+    return value.map(normalizeInterruptView).filter((item): item is InterruptView => Boolean(item));
+  }
+  if (isRecord(value)) {
+    return Object.values(value).flatMap(flattenInterrupts);
+  }
+  return [];
+}
+
+function uniqueInterrupts(interrupts: InterruptView[]): InterruptView[] {
+  const seen = new Set<string>();
+  return interrupts.filter((interrupt) => {
+    const key = approvalInterruptKey(interrupt);
+    if (!key || seen.has(key)) {
+      return false;
+    }
+    seen.add(key);
+    return true;
+  });
+}
+
+function threadInterrupts(
+  threads: ThreadSummary[],
+  activeThreadId: string | null,
+): InterruptView[] {
+  const activeThread = threads.find((thread) => thread.thread_id === activeThreadId);
+  if (!activeThread || activeThread.status !== "interrupted") {
+    return [];
+  }
+  return flattenInterrupts(activeThread.interrupts);
+}
+
 function toolCallGroupCount(groups: ReturnType<typeof buildToolCallGroups>): number {
   let count = groups.unassigned.length;
   groups.byMessageKey.forEach((toolCallsForMessage) => {
@@ -381,8 +459,25 @@ export function ChatLayout() {
 
   const messages = stream.messages as BaseMessage[];
   const toolCalls = stream.toolCalls;
-  const interrupts = ((stream as unknown as { interrupts?: InterruptView[] }).interrupts ?? []);
-  const rawActiveInterrupt = ((stream as unknown as { interrupt?: InterruptView }).interrupt ?? interrupts[0]);
+  const streamValues = (
+    (stream as unknown as { values?: AgentState }).values ?? { messages: [] }
+  ) as AgentState;
+  const rawActiveThreadId = stream.threadId ?? threadId;
+  const activeThreadId =
+    rawActiveThreadId && rawActiveThreadId === ignoredStreamThreadId
+      ? threadId
+      : rawActiveThreadId;
+  const interruptCandidates = uniqueInterrupts([
+    ...flattenInterrupts((stream as unknown as { interrupt?: unknown }).interrupt),
+    ...flattenInterrupts((stream as unknown as { interrupts?: unknown }).interrupts),
+    ...flattenInterrupts(
+      isRecord(streamValues)
+        ? (streamValues as Record<string, unknown>).__interrupt__
+        : undefined,
+    ),
+    ...threadInterrupts(threads, activeThreadId),
+  ]);
+  const rawActiveInterrupt = interruptCandidates[0];
   const rawActiveInterruptKey = approvalInterruptKey(rawActiveInterrupt);
   const activeInterrupt =
     rawActiveInterruptKey && consumedApprovalKeys.has(rawActiveInterruptKey)
@@ -392,20 +487,12 @@ export function ChatLayout() {
   const isApprovalSubmitting = Boolean(
     activeInterruptKey && approvalSubmittingKey === activeInterruptKey,
   );
-  const streamValues = (
-    (stream as unknown as { values?: AgentState }).values ?? { messages: [] }
-  ) as AgentState;
   const agentTodos = normalizeAgentTodos(streamValues.agent_todos);
   const agentTasks = normalizeAgentTasks(streamValues.agent_tasks);
   const backgroundTasks = normalizeBackgroundTasks(streamValues.background_tasks);
   const teamMembers = normalizeTeamMembers(streamValues.team_members);
   const teamMessages = normalizeTeamMessages(streamValues.team_messages);
   const teamProtocols = normalizeTeamProtocols(streamValues.team_protocols);
-  const rawActiveThreadId = stream.threadId ?? threadId;
-  const activeThreadId =
-    rawActiveThreadId && rawActiveThreadId === ignoredStreamThreadId
-      ? threadId
-      : rawActiveThreadId;
   const activeThreadIdRef = useRef<string | null>(activeThreadId);
   const visibleMessages = useMemo(() => {
     const optimisticText = optimisticUserMessage.trim();
@@ -703,7 +790,7 @@ export function ChatLayout() {
   useEffect(() => {
     setApprovalDraftArgs(formatToolValue(activeInterrupt?.value?.args));
     setApprovalDraftError("");
-  }, [activeInterrupt, activeInterruptKey]);
+  }, [activeInterruptKey]);
 
   useEffect(() => {
     const next = loadCapabilities(activeThreadId);

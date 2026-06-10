@@ -15,7 +15,11 @@ import openDesignAgentIcon from "../../../assets/opendesign-agent-icon.png";
 import { MessageAttachments } from "../extensions/attachments/MessageAttachments";
 import MarkdownMessage from "./MarkdownMessage";
 import { RunEventsPanel } from "./RunEventsPanel";
-import { ToolCallList } from "./ToolTimeline";
+import {
+  ToolCallList,
+  toolCallMatchesInterrupt,
+  type ToolApprovalControls,
+} from "./ToolTimeline";
 
 type PlainTextMessageProps = {
   content: string;
@@ -89,6 +93,20 @@ export function ConversationPane({
   toolCallGroups,
   visibleMessages,
 }: ConversationPaneProps) {
+  const approvalControls: ToolApprovalControls | undefined = activeInterrupt
+    ? {
+        activeInterrupt,
+        approvalAllows,
+        isApprovalSubmitting,
+        onRespondToApproval,
+      }
+    : undefined;
+  const hasMessageApprovalToolCall = approvalControls
+    ? Array.from(toolCallGroups.byMessageKey.values()).some((toolCalls) =>
+        toolCalls.some((toolCall) => toolCallMatchesInterrupt(toolCall, activeInterrupt)),
+      )
+    : false;
+
   return (
     <div className="assistant-thread-body">
       <section className="assistant-thread-main">
@@ -152,7 +170,12 @@ export function ConversationPane({
                       {isUser && attachments.length > 0 ? (
                         <MessageAttachments attachments={attachments} />
                       ) : null}
-                      {isAssistant ? <ToolCallList toolCalls={messageToolCalls} /> : null}
+                      {isAssistant ? (
+                        <ToolCallList
+                          approvalControls={approvalControls}
+                          toolCalls={messageToolCalls}
+                        />
+                      ) : null}
                     </article>
                   </li>
                 );
@@ -172,6 +195,7 @@ export function ConversationPane({
                 isLoading={isLoading}
                 isRunCancelling={isRunCancelling}
                 latestRunLabel={latestRunLabel}
+                hasExternalApprovalToolCall={hasMessageApprovalToolCall}
                 onApprovalDraftChange={onApprovalDraftChange}
                 onRespondToApproval={onRespondToApproval}
                 onStopRun={onStopRun}

@@ -1,168 +1,250 @@
-.message-tool-group {
+.tool-call-list {
   width: min(100%, 920px);
-  margin-top: 12px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 10px;
+}
+
+.tool-call-card {
+  width: min(100%, 920px);
   border: 1px solid #e4e4e7;
-  border-radius: 12px;
+  border-radius: 8px;
   background: #fff;
-  box-shadow: 0 1px 2px rgba(24, 24, 27, 0.04);
   overflow: hidden;
 }
 
-.message-tool-group.is-active {
-  border-color: #a5f3fc;
-}
-
-.message-tool-group-trigger {
+.tool-call-trigger {
   width: 100%;
-  min-height: 42px;
+  min-height: 48px;
   border: 0;
   background: transparent;
   color: #18181b;
-  padding: 8px 12px;
-  display: flex;
+  padding: 10px 12px;
+  display: grid;
+  grid-template-columns: minmax(0, max-content) max-content 1fr;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   text-align: left;
   cursor: pointer;
 }
 
-.message-tool-group-trigger:focus-visible {
-  outline: 2px solid #0891b2;
+.tool-call-trigger:focus-visible {
+  outline: 2px solid #2563eb;
   outline-offset: -2px;
 }
 
-.message-tool-group-loader {
-  width: 20px;
-  height: 20px;
+.tool-call-title {
+  min-width: 0;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  color: #0891b2;
+  gap: 8px;
+  color: #111827;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.tool-call-title span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tool-call-title svg {
+  color: #71717a;
   flex: 0 0 auto;
 }
 
-.message-tool-group-title {
-  font-size: 13px;
-  font-weight: 750;
-}
-
-.message-tool-group-context {
-  color: #71717a;
+.tool-call-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  border-radius: 999px;
+  background: #f4f4f5;
+  color: #27272a;
+  padding: 3px 8px;
   font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
 }
 
-.message-tool-group-counts {
-  margin-left: auto;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 6px;
+.tool-call-status-badge.is-running {
+  color: #0369a1;
 }
 
-.message-tool-group-chevron {
+.tool-call-status-badge.is-awaiting-approval {
+  color: #b45309;
+}
+
+.tool-call-status-badge.is-responded {
+  color: #2563eb;
+}
+
+.tool-call-status-badge.is-completed {
+  color: #047857;
+}
+
+.tool-call-status-badge.is-error,
+.tool-call-status-badge.is-denied {
+  color: #dc2626;
+}
+
+.tool-call-chevron {
+  justify-self: end;
   color: #71717a;
   transition: transform 180ms ease;
 }
 
-.message-tool-group-chevron.is-open {
+.tool-call-chevron.is-open {
   transform: rotate(180deg);
 }
 
-.message-tool-group-content {
-  margin: 0;
-  padding: 10px;
-  list-style: none;
+.tool-call-content {
+  padding: 6px 16px 16px;
   display: grid;
-  gap: 9px;
-  border-top: 1px solid #f1f1f3;
+  gap: 14px;
 }
 
-.message-tool-stack pre,
-.message-tool-group pre {
+.tool-call-section {
+  display: grid;
+  gap: 8px;
+}
+
+.tool-call-section h4 {
+  margin: 0;
+  color: #374151;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.tool-call-code-block {
+  margin: 0;
+  min-height: 54px;
+  max-height: 320px;
+  overflow: auto;
+  border: 1px solid #e4e4e7;
+  border-radius: 8px;
+  background: #fff;
+  padding: 14px 18px;
+  color: #004a9f;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+.tool-call-approval-box,
+.tool-call-response-text,
+.tool-call-denied-text,
+.tool-call-error-text {
+  margin: 0;
+  border: 1px solid #e4e4e7;
+  border-radius: 8px;
+  background: #fff;
+  padding: 14px 16px;
+  color: #52525b;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.tool-call-approval-box {
+  display: grid;
+  gap: 16px;
+}
+
+.tool-call-approval-box p {
+  margin: 0;
+}
+
+.tool-call-approval-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.tool-call-approval-actions button {
+  min-height: 34px;
+  border-radius: 8px;
+  padding: 0 14px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease, color 160ms ease;
+}
+
+.tool-call-approval-actions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.tool-call-reject-button {
+  border: 1px solid #e4e4e7;
+  background: #fff;
+  color: #18181b;
+}
+
+.tool-call-reject-button:hover:not(:disabled) {
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.tool-call-accept-button {
+  border: 1px solid #2563eb;
+  background: #2563eb;
+  color: #fff;
+}
+
+.tool-call-accept-button:hover:not(:disabled) {
+  border-color: #1d4ed8;
+  background: #1d4ed8;
+}
+
+.tool-call-denied-text {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.tool-call-denied-text svg {
+  margin-top: 2px;
+  color: #ef4444;
+  flex: 0 0 auto;
+}
+
+.tool-call-section.is-error .tool-call-error-text {
+  border-color: #fecaca;
+  background: #fee2e2;
+  color: #dc2626;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.tool-call-section.is-denied .tool-call-denied-text {
+  color: #52525b;
+}
+
+.tool-call-code-block,
+.tool-call-list pre {
   scrollbar-width: thin;
-  scrollbar-color: #94a3b8 #0f172a;
+  scrollbar-color: #94a3b8 #f8fafc;
 }
 
-.message-tool-stack pre::-webkit-scrollbar,
-.message-tool-group pre::-webkit-scrollbar {
+.tool-call-code-block::-webkit-scrollbar,
+.tool-call-list pre::-webkit-scrollbar {
   height: 8px;
   width: 8px;
 }
 
-.message-tool-stack pre::-webkit-scrollbar-thumb,
-.message-tool-group pre::-webkit-scrollbar-thumb {
+.tool-call-code-block::-webkit-scrollbar-thumb,
+.tool-call-list pre::-webkit-scrollbar-thumb {
   border-radius: 999px;
   background: #94a3b8;
 }
 
-.message-tool-stack pre::-webkit-scrollbar-track,
-.message-tool-group pre::-webkit-scrollbar-track {
-  background: #0f172a;
-}
-
-.tool-args-summary,
-.tool-fallback-summary {
-  display: grid;
-  gap: 8px;
-  border: 1px solid #e4e4e7;
-  border-radius: 9px;
-  background: #fff;
-  padding: 10px;
-}
-
-.tool-section-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: #71717a;
-  font-size: 11px;
-  font-weight: 800;
-  text-transform: uppercase;
-}
-
-.tool-args-summary dl {
-  margin: 0;
-  display: grid;
-  gap: 6px;
-}
-
-.tool-args-summary dl > div {
-  display: grid;
-  grid-template-columns: 72px minmax(0, 1fr);
-  gap: 8px;
-  font-size: 12px;
-}
-
-.tool-args-summary dt {
-  color: #71717a;
-  font-weight: 750;
-}
-
-.tool-args-summary dd {
-  margin: 0;
-  min-width: 0;
-  color: #18181b;
-  overflow-wrap: anywhere;
-}
-
-.tool-args-summary p,
-.tool-fallback-summary p {
-  margin: 0;
-  color: #52525b;
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.tool-warning {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: #b45309;
-  font-size: 12px;
-  font-weight: 650;
-}
-
-.tool-error-text {
-  color: #b91c1c !important;
-  font-weight: 650;
+.tool-call-code-block::-webkit-scrollbar-track,
+.tool-call-list pre::-webkit-scrollbar-track {
+  background: #f8fafc;
 }

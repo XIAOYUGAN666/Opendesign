@@ -157,6 +157,7 @@ def load_connector_manifests(directory: str | Path | None = None) -> list[Connec
                 auth=_auth(data, path),
                 profiles=_profiles(data, path),
                 skill=_skill(data, path),
+                policy=_optional_mapping(data, "policy", path),
                 display=_optional_mapping(data, "display", path),
                 tools=_optional_mapping(data, "tools", path),
                 resources=_optional_mapping(data, "resources", path),

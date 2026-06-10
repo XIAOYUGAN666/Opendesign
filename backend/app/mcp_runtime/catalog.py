@@ -26,15 +26,20 @@ def _risk_from_descriptor(
     override: dict[str, Any],
 ) -> tuple[RiskLevel, bool]:
     override_risk = str(override.get("risk_level") or "").strip().lower()
+    confirmation_override = (
+        bool(override["requires_confirmation"])
+        if "requires_confirmation" in override
+        else None
+    )
     if override_risk == "read":
-        return "read", bool(override.get("requires_confirmation", False))
+        return "read", bool(confirmation_override)
     if override_risk == "high":
-        return "high", True
+        return "high", True if confirmation_override is None else confirmation_override
     read_only = _bool_annotation(descriptor.annotations, "readOnlyHint", "read_only")
     destructive = _bool_annotation(descriptor.annotations, "destructiveHint", "destructive")
     if read_only is True and destructive is not True:
-        return "read", False
-    return "high", True
+        return "read", bool(confirmation_override)
+    return "high", True if confirmation_override is None else confirmation_override
 
 
 def merge_discovered_capabilities(
@@ -43,7 +48,12 @@ def merge_discovered_capabilities(
 ) -> list[CapabilityDescriptor]:
     result: list[CapabilityDescriptor] = []
     for item in discovered:
-        override = manifest.tools.get(item.name) or manifest.tools.get(item.canonical_name) or {}
+        override = dict(manifest.policy)
+        override.update(
+            manifest.tools.get(item.name)
+            or manifest.tools.get(item.canonical_name)
+            or {}
+        )
         risk_level, confirmation = _risk_from_descriptor(item, override)
         display = dict(item.display)
         display.update(dict(override.get("display") or {}))
@@ -51,7 +61,7 @@ def merge_discovered_capabilities(
             replace(
                 item,
                 risk_level=risk_level,
-                requires_confirmation=True if risk_level == "high" else confirmation,
+                requires_confirmation=confirmation,
                 disabled_by_default=bool(
                     override.get("disabled_by_default", item.disabled_by_default)
                 ),

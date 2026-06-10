@@ -40,6 +40,7 @@ export type ThreadSummary = {
   state_updated_at?: string;
   status?: string;
   values?: AgentState;
+  interrupts?: Record<string, InterruptView[]>;
 };
 
 export type MessageDerivedToolCall = {
@@ -66,4 +67,5 @@ export type InterruptView = {
     allowed_decisions?: string[];
   };
   namespace?: string[];
+  ns?: string[];
 };

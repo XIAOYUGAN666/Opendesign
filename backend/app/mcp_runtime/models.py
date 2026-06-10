@@ -63,6 +63,7 @@ class ConnectorManifest:
     auth: AuthConfig
     profiles: dict[str, ProfileConfig]
     skill: SkillConfig | None = None
+    policy: dict[str, Any] = field(default_factory=dict)
     display: dict[str, Any] = field(default_factory=dict)
     tools: dict[str, dict[str, Any]] = field(default_factory=dict)
     resources: dict[str, dict[str, Any]] = field(default_factory=dict)

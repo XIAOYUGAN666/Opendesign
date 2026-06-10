@@ -1,5 +1,4 @@
-import { useId, useState } from "react";
-import { Activity, CheckCircle2, Loader2, ShieldAlert, Square } from "lucide-react";
+import { Activity, CheckCircle2, Loader2, Square } from "lucide-react";
 
 import {
   backgroundTaskStatusLabel,
@@ -12,9 +11,13 @@ import {
   type TeamMessage,
   type TeamProtocol,
 } from "../lib/agentState";
-import { formatToolValue } from "../lib/toolCalls";
 import type { InterruptView, ToolCallView } from "../types";
-import { ToolCallList } from "./ToolTimeline";
+import {
+  ToolApprovalCard,
+  ToolCallList,
+  toolCallMatchesInterrupt,
+  type ToolApprovalControls,
+} from "./ToolTimeline";
 import "./run-events-panel.css";
 
 export type RunEventsPanelProps = {
@@ -32,6 +35,7 @@ export type RunEventsPanelProps = {
   isApprovalSubmitting: boolean;
   isLoading: boolean;
   isRunCancelling: boolean;
+  hasExternalApprovalToolCall?: boolean;
   latestRunLabel: string;
   onApprovalDraftChange: (value: string) => void;
   onRespondToApproval: (type: "approve" | "edit" | "reject") => void;
@@ -42,143 +46,6 @@ export type RunEventsPanelProps = {
   toolCalls: ToolCallView[];
 };
 
-type ApprovalDecision = "approve" | "edit" | "reject";
-
-type ApprovalCardProps = {
-  activeInterrupt: InterruptView;
-  approvalAllows: (decision: ApprovalDecision) => boolean;
-  approvalDraftArgs: string;
-  approvalDraftError: string;
-  isApprovalSubmitting: boolean;
-  onApprovalDraftChange: (value: string) => void;
-  onRespondToApproval: (type: ApprovalDecision) => void;
-};
-
-function ApprovalCard({
-  activeInterrupt,
-  approvalAllows,
-  approvalDraftArgs,
-  approvalDraftError,
-  isApprovalSubmitting,
-  onApprovalDraftChange,
-  onRespondToApproval,
-}: ApprovalCardProps) {
-  return (
-    <section
-      className="approval-card"
-      data-testid="tool-approval-card"
-      aria-busy={isApprovalSubmitting}
-    >
-      <div className="approval-card-icon">
-        <ShieldAlert size={16} />
-      </div>
-      <div className="approval-card-body">
-        <h3>工具调用确认</h3>
-        <p>{activeInterrupt.value?.message ?? "工具调用需要确认后继续。"}</p>
-        <div className="approval-card-meta">
-          {activeInterrupt.value?.tool_name ?? "tool"} ·{" "}
-          {activeInterrupt.value?.risk_level ?? "high"}
-        </div>
-        <details>
-          <summary>参数</summary>
-          <pre>{formatToolValue(activeInterrupt.value?.args)}</pre>
-        </details>
-        {approvalAllows("edit") ? (
-          <label className="approval-edit-field">
-            <span>编辑参数</span>
-            <textarea
-              value={approvalDraftArgs}
-              rows={5}
-              spellCheck={false}
-              disabled={isApprovalSubmitting}
-              onChange={(event) => onApprovalDraftChange(event.target.value)}
-            />
-          </label>
-        ) : null}
-        {approvalDraftError ? (
-          <div className="approval-error" role="alert">
-            {approvalDraftError}
-          </div>
-        ) : null}
-        <div className="approval-actions">
-          {approvalAllows("approve") ? (
-            <button
-              type="button"
-              className="approval-approve"
-              disabled={isApprovalSubmitting}
-              onClick={() => onRespondToApproval("approve")}
-            >
-              批准
-            </button>
-          ) : null}
-          {approvalAllows("edit") ? (
-            <button
-              type="button"
-              className="approval-edit"
-              disabled={isApprovalSubmitting}
-              onClick={() => onRespondToApproval("edit")}
-            >
-              编辑后批准
-            </button>
-          ) : null}
-          {approvalAllows("reject") ? (
-            <button
-              type="button"
-              className="approval-reject"
-              disabled={isApprovalSubmitting}
-              onClick={() => onRespondToApproval("reject")}
-            >
-              拒绝
-            </button>
-          ) : null}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function ApprovalToolGroup({
-  activeInterrupt,
-  approvalAllows,
-  approvalDraftArgs,
-  approvalDraftError,
-  isApprovalSubmitting,
-  onApprovalDraftChange,
-  onRespondToApproval,
-}: ApprovalCardProps) {
-  const contentId = useId();
-  const [open, setOpen] = useState(true);
-
-  return (
-    <section className="approval-tool-group" data-testid="tool-approval-group">
-      <button
-        type="button"
-        className="approval-tool-group-trigger"
-        aria-expanded={open}
-        aria-controls={contentId}
-        onClick={() => setOpen((current) => !current)}
-      >
-        <ShieldAlert size={15} aria-hidden="true" />
-        <span>1 个工具调用</span>
-        <span className="status-badge is-waiting">需要确认</span>
-      </button>
-      {open ? (
-        <div id={contentId}>
-          <ApprovalCard
-            activeInterrupt={activeInterrupt}
-            approvalAllows={approvalAllows}
-            approvalDraftArgs={approvalDraftArgs}
-            approvalDraftError={approvalDraftError}
-            isApprovalSubmitting={isApprovalSubmitting}
-            onApprovalDraftChange={onApprovalDraftChange}
-            onRespondToApproval={onRespondToApproval}
-          />
-        </div>
-      ) : null}
-    </section>
-  );
-}
-
 export function RunEventsPanel({
   activeInterrupt,
   activeRunId,
@@ -188,14 +55,12 @@ export function RunEventsPanel({
   teamMessages,
   teamProtocols,
   approvalAllows,
-  approvalDraftArgs,
-  approvalDraftError,
   copyStatusMessage,
   isApprovalSubmitting,
   isLoading,
   isRunCancelling,
+  hasExternalApprovalToolCall = false,
   latestRunLabel,
-  onApprovalDraftChange,
   onRespondToApproval,
   onStopRun,
   streamError,
@@ -205,6 +70,18 @@ export function RunEventsPanel({
 }: RunEventsPanelProps) {
   const readableStreamError = readableError(streamError);
   const stopLabel = isRunCancelling ? "正在停止" : "停止生成";
+  const approvalControls: ToolApprovalControls | undefined = activeInterrupt
+    ? {
+        activeInterrupt,
+        approvalAllows,
+        isApprovalSubmitting,
+        onRespondToApproval,
+      }
+    : undefined;
+  const hasToolCallForActiveApproval = approvalControls
+    ? hasExternalApprovalToolCall ||
+      toolCalls.some((toolCall) => toolCallMatchesInterrupt(toolCall, activeInterrupt))
+    : false;
   const hasDetailedRunActivity =
     isRunCancelling ||
     Boolean(readableStreamError) ||
@@ -426,19 +303,11 @@ export function RunEventsPanel({
             </section>
           ) : null}
 
-          {activeInterrupt ? (
-            <ApprovalToolGroup
-              activeInterrupt={activeInterrupt}
-              approvalAllows={approvalAllows}
-              approvalDraftArgs={approvalDraftArgs}
-              approvalDraftError={approvalDraftError}
-              isApprovalSubmitting={isApprovalSubmitting}
-              onApprovalDraftChange={onApprovalDraftChange}
-              onRespondToApproval={onRespondToApproval}
-            />
+          {approvalControls && !hasToolCallForActiveApproval ? (
+            <ToolApprovalCard approval={approvalControls} />
           ) : null}
 
-          <ToolCallList toolCalls={toolCalls} />
+          <ToolCallList approvalControls={approvalControls} toolCalls={toolCalls} />
         </div>
       </article>
     </li>
