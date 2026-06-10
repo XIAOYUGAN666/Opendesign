@@ -31,7 +31,9 @@ class RfemAdapter:
         log_store: ConnectorLogStore | None = None,
         runtime_root: str | Path | None = None,
     ) -> None:
-        self.runtime_root = Path(runtime_root) if runtime_root is not None else _default_runtime_root()
+        self.runtime_root = (
+            Path(runtime_root) if runtime_root is not None else _default_runtime_root()
+        )
         self.process_manager = process_manager or LocalProcessManager()
         self.secret_store = secret_store or FileSecretStore(self.runtime_root / "secrets")
         self.log_store = log_store or ConnectorLogStore(self.runtime_root / "logs")
@@ -48,7 +50,9 @@ class RfemAdapter:
             auth_required=self.secret_store.read_secret(manifest.id, "dlubal_api_key") is None,
         )
 
-    def dependency_status(self, manifest: ConnectorManifest, config: dict[str, Any]) -> dict[str, Any]:
+    def dependency_status(
+        self, manifest: ConnectorManifest, config: dict[str, Any]
+    ) -> dict[str, Any]:
         configured_python = str(config.get("python") or manifest.runtime.python or "")
         python_exists = bool(configured_python) and Path(configured_python).exists()
         requirements = _backend_root() / "requirements-rfem.txt"
@@ -59,7 +63,9 @@ class RfemAdapter:
             "install_command": f"{configured_python or 'python'} -m pip install -r {requirements}",
         }
 
-    def build_client_config(self, manifest: ConnectorManifest, config: dict[str, Any]) -> dict[str, Any]:
+    def build_client_config(
+        self, manifest: ConnectorManifest, config: dict[str, Any]
+    ) -> dict[str, Any]:
         host = str(config.get("host") or manifest.runtime.default_host)
         port = int(config.get("port") or manifest.runtime.default_port)
         path = str(config.get("path") or manifest.runtime.default_path)
@@ -144,10 +150,15 @@ class RfemAdapter:
         self.stop(manifest, config)
         return self.start(manifest, config)
 
-    async def discover(self, manifest: ConnectorManifest, config: dict[str, Any]) -> list[CapabilityDescriptor]:
+    async def discover(
+        self, manifest: ConnectorManifest, config: dict[str, Any]
+    ) -> list[CapabilityDescriptor]:
         from app.mcp_runtime.discovery import discover_http_capabilities
 
-        return await discover_http_capabilities(manifest, self.build_client_config(manifest, config))
+        return await discover_http_capabilities(
+            manifest,
+            self.build_client_config(manifest, config),
+        )
 
     def write_secret(self, manifest: ConnectorManifest, key: str, value: str) -> dict[str, Any]:
         return self.secret_store.write_secret(manifest.id, key, value)

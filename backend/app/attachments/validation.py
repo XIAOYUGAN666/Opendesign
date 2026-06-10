@@ -13,8 +13,18 @@ ALLOWED_BY_EXTENSION = {
     ".webp": ("image", "image/webp", ("image/webp",), None),
     ".pdf": ("pdf", "application/pdf", ("application/pdf",), b"%PDF"),
     ".txt": ("text", "text/plain", ("text/plain",), None),
-    ".md": ("text", "text/markdown", ("text/markdown", "text/x-markdown", "text/plain"), None),
-    ".markdown": ("text", "text/markdown", ("text/markdown", "text/x-markdown", "text/plain"), None),
+    ".md": (
+        "text",
+        "text/markdown",
+        ("text/markdown", "text/x-markdown", "text/plain"),
+        None,
+    ),
+    ".markdown": (
+        "text",
+        "text/markdown",
+        ("text/markdown", "text/x-markdown", "text/plain"),
+        None,
+    ),
 }
 
 

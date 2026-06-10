@@ -5,8 +5,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from app.mcp_runtime.adapters.rfem import RfemAdapter
 from app.mcp_runtime.adapters.remote_http import RemoteHttpAdapter
+from app.mcp_runtime.adapters.rfem import RfemAdapter
 from app.mcp_runtime.catalog import build_catalog_revision, merge_discovered_capabilities
 from app.mcp_runtime.manifest import load_connector_manifests
 from app.mcp_runtime.models import CapabilityDescriptor, ConnectorManifest, ThreadMcpSettings
@@ -19,7 +19,9 @@ def default_runtime_root() -> Path:
 
 class McpRuntimeService:
     def __init__(self, *, runtime_root: str | Path | None = None) -> None:
-        self.runtime_root = Path(runtime_root) if runtime_root is not None else default_runtime_root()
+        self.runtime_root = (
+            Path(runtime_root) if runtime_root is not None else default_runtime_root()
+        )
         self.manifests = {manifest.id: manifest for manifest in load_connector_manifests()}
         self.thread_store = ThreadMcpSettingsStore(self.runtime_root / "runtime.sqlite")
         self.adapters = {

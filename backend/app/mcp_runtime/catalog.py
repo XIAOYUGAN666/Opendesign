@@ -52,8 +52,12 @@ def merge_discovered_capabilities(
                 item,
                 risk_level=risk_level,
                 requires_confirmation=True if risk_level == "high" else confirmation,
-                disabled_by_default=bool(override.get("disabled_by_default", item.disabled_by_default)),
-                enabled_by_default=bool(override.get("enabled_by_default", item.enabled_by_default)),
+                disabled_by_default=bool(
+                    override.get("disabled_by_default", item.disabled_by_default)
+                ),
+                enabled_by_default=bool(
+                    override.get("enabled_by_default", item.enabled_by_default)
+                ),
                 display=display,
             )
         )

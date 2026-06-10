@@ -103,7 +103,11 @@ def _profiles(data: dict[str, Any], path: Path) -> dict[str, ProfileConfig]:
             raise ManifestError(f"{path.name} profile {name} must be a mapping")
         profiles[str(name)] = ProfileConfig(
             description=str(value.get("description") or ""),
-            includes=_string_list(value.get("includes"), field_name=f"profiles.{name}.includes", path=path),
+            includes=_string_list(
+                value.get("includes"),
+                field_name=f"profiles.{name}.includes",
+                path=path,
+            ),
             tools=_string_list(value.get("tools"), field_name=f"profiles.{name}.tools", path=path),
             disabled_tools=_string_list(
                 value.get("disabled_tools"),

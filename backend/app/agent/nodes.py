@@ -7,7 +7,6 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, Tool
 from langchain_core.tools import BaseTool
 from langgraph.runtime import Runtime
 
-from app.attachments.content_blocks import project_latest_human_with_attachments
 from app.agent.context import (
     compact_messages_for_model,
     context_policy_from_settings,
@@ -43,6 +42,7 @@ from app.agent.state import AgentState
 from app.agent.tools.capabilities import select_tools_for_state
 from app.agent.tools.skills import skill_catalog_from_tools
 from app.agent.tools.todos import TODO_WRITE_TOOL_NAME
+from app.attachments.content_blocks import project_latest_human_with_attachments
 from app.runtime.config import AppSettings
 from app.runtime.model_factory import select_relevant_tools_for_messages
 

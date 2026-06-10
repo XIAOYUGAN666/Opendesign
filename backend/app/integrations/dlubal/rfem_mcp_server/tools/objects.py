@@ -14,7 +14,10 @@ def _call_app_operation(app, operation: str, obj):
 
 
 def register_object_tools(mcp, session, execution_lock) -> None:
-    @mcp.tool(description="Return RFEM object IDs for a Dlubal ObjectType enum value.", annotations=READ)
+    @mcp.tool(
+        description="Return RFEM object IDs for a Dlubal ObjectType enum value.",
+        annotations=READ,
+    )
     def get_object_id_list(object_type_enum: int):
         try:
             result = session.get_active_app().get_object_id_list(object_type=object_type_enum)
@@ -27,16 +30,27 @@ def register_object_tools(mcp, session, execution_lock) -> None:
                 detail=str(exc),
             )
 
-    @mcp.tool(description="Read one RFEM object by number and Dlubal schema path.", annotations=READ)
+    @mcp.tool(
+        description="Read one RFEM object by number and Dlubal schema path.",
+        annotations=READ,
+    )
     def get_object(no: int, pathname: str):
         try:
             msg_class = message_class(pathname)
             obj = session.get_active_app().get_object(msg_class(no=no))
             return success_result("get_object", "Object returned.", data=encode_object(obj))
         except Exception as exc:
-            return error_result("get_object", "读取 RFEM 对象失败。", code="RFEM_OPERATION_FAILED", detail=str(exc))
+            return error_result(
+                "get_object",
+                "读取 RFEM 对象失败。",
+                code="RFEM_OPERATION_FAILED",
+                detail=str(exc),
+            )
 
-    @mcp.tool(description="Read multiple RFEM objects by number and Dlubal schema path.", annotations=READ)
+    @mcp.tool(
+        description="Read multiple RFEM objects by number and Dlubal schema path.",
+        annotations=READ,
+    )
     def get_object_list(object_identifiers: list[dict[str, Any]]):
         retrieved: list[str] = []
         errors: list[str] = []
@@ -72,7 +86,11 @@ def register_object_tools(mcp, session, execution_lock) -> None:
     register_write_tool("delete_object", "delete")
 
     def register_write_list_tool(name: str, operation: str):
-        @mcp.tool(name=name, description=f"{operation.title()} multiple RFEM objects.", annotations=WRITE)
+        @mcp.tool(
+            name=name,
+            description=f"{operation.title()} multiple RFEM objects.",
+            annotations=WRITE,
+        )
         def write_object_list(object_data_list: list[dict[str, Any]]):
             def run():
                 app = session.get_active_app()

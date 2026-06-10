@@ -204,8 +204,18 @@ def test_model_capability_registry_lists_supported_models():
     registry = AttachmentCapabilityRegistry.from_policy(
         {
             "models": {
-                "mock:assistant": {"image": False, "pdf": False, "text": True, "max_text_chars": 1000},
-                "openai:gpt-4.1": {"image": True, "pdf": True, "text": True, "max_text_chars": 80000},
+                "mock:assistant": {
+                    "image": False,
+                    "pdf": False,
+                    "text": True,
+                    "max_text_chars": 1000,
+                },
+                "openai:gpt-4.1": {
+                    "image": True,
+                    "pdf": True,
+                    "text": True,
+                    "max_text_chars": 80000,
+                },
             }
         },
         default_model="mock:assistant",
@@ -219,7 +229,12 @@ def test_model_capability_registry_does_not_synthesize_missing_configured_defaul
     registry = AttachmentCapabilityRegistry.from_policy(
         {
             "models": {
-                "openai:gpt-4.1": {"image": True, "pdf": True, "text": False, "max_text_chars": 80000},
+                "openai:gpt-4.1": {
+                    "image": True,
+                    "pdf": True,
+                    "text": False,
+                    "max_text_chars": 80000,
+                },
             }
         },
         default_model="mock:assistant",
@@ -241,7 +256,10 @@ def test_model_capability_registry_keeps_legacy_default_when_policy_is_empty():
 
 
 def test_model_capability_registry_empty_configured_models_fail_closed():
-    registry = AttachmentCapabilityRegistry.from_policy({"models": {}}, default_model="mock:assistant")
+    registry = AttachmentCapabilityRegistry.from_policy(
+        {"models": {}},
+        default_model="mock:assistant",
+    )
 
     assert registry.default_model.name == "mock:assistant"
     assert registry.default_model.text is False

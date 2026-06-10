@@ -164,7 +164,9 @@ async def upload_thread_attachment(
 
     try:
         if not capability.supports(validation.kind):
-            raise ValueError(f"model {capability.name} does not support {validation.kind} attachments")
+            raise ValueError(
+                f"model {capability.name} does not support {validation.kind} attachments"
+            )
         if validation.kind == "image":
             thumbnail_relative = _relative(thread_id, attachment_id, "thumbnail.png")
             result = convert_image(

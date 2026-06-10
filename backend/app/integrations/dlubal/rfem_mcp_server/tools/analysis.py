@@ -54,14 +54,33 @@ def register_analysis_tools(mcp, session, execution_lock) -> None:
     def has_results():
         try:
             result = _call_if_available(session.get_active_app(), "has_results")
-            return success_result("has_results", "RFEM result status returned.", data={"has_results": bool(result)})
+            return success_result(
+                "has_results",
+                "RFEM result status returned.",
+                data={"has_results": bool(result)},
+            )
         except Exception as exc:
-            return error_result("has_results", "读取 RFEM 结果状态失败。", code="RFEM_OPERATION_FAILED", detail=str(exc))
+            return error_result(
+                "has_results",
+                "读取 RFEM 结果状态失败。",
+                code="RFEM_OPERATION_FAILED",
+                detail=str(exc),
+            )
 
     @mcp.tool(description="Return a RFEM result table.", annotations=READ)
     def get_result_table(table: str, options: dict[str, Any] | None = None):
         try:
-            result = _call_if_available(session.get_active_app(), "get_result_table", table, options or {})
+            result = _call_if_available(
+                session.get_active_app(),
+                "get_result_table",
+                table,
+                options or {},
+            )
             return success_result("get_result_table", "RFEM result table returned.", data=result)
         except Exception as exc:
-            return error_result("get_result_table", "读取 RFEM 结果表失败。", code="RFEM_OPERATION_FAILED", detail=str(exc))
+            return error_result(
+                "get_result_table",
+                "读取 RFEM 结果表失败。",
+                code="RFEM_OPERATION_FAILED",
+                detail=str(exc),
+            )

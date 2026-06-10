@@ -42,7 +42,11 @@ def _register_payload_tool(
     tool_name: str,
     payload_builder: Callable[[list[dict[str, Any]]], list[dict[str, Any]]],
 ) -> None:
-    @mcp.tool(name=tool_name, description=f"Create RFEM objects for {tool_name}.", annotations=WRITE)
+    @mcp.tool(
+        name=tool_name,
+        description=f"Create RFEM objects for {tool_name}.",
+        annotations=WRITE,
+    )
     def create_payload_tool(items: list[dict[str, Any]]):
         try:
             payloads = payload_builder(items)
@@ -133,7 +137,11 @@ def register_modeling_tools(mcp, session, execution_lock) -> None:
         "create_members",
         lambda items: [
             _merge_overrides(
-                {"no": item["no"], "line": item["line_no"], "cross_section_start": item["cross_section_no"]},
+                {
+                    "no": item["no"],
+                    "line": item["line_no"],
+                    "cross_section_start": item["cross_section_no"],
+                },
                 item.get("raw_overrides"),
                 {"no", "line", "cross_section_start"},
             )
@@ -244,7 +252,12 @@ def _register_create_nodes(session, execution_lock, nodes: list[dict[str, Any]])
     except TimeoutError as exc:
         return error_result("create_nodes", "RFEM 当前忙碌。", code="RFEM_BUSY", detail=str(exc))
     except Exception as exc:
-        return error_result("create_nodes", "创建 RFEM 节点失败。", code="RFEM_OPERATION_FAILED", detail=str(exc))
+        return error_result(
+            "create_nodes",
+            "创建 RFEM 节点失败。",
+            code="RFEM_OPERATION_FAILED",
+            detail=str(exc),
+        )
     finally:
         if release is not None:
             release()

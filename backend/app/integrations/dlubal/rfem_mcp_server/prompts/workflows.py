@@ -19,8 +19,14 @@ def register_prompts(mcp) -> None:
 
     @mcp.prompt(name="rfem_safe_edit_checklist")
     def rfem_safe_edit_checklist() -> str:
-        return "Read existing objects before updates, summarize intended changes, wait for approval, then execute."
+        return (
+            "Read existing objects before updates, summarize intended changes, "
+            "wait for approval, then execute."
+        )
 
     @mcp.prompt(name="rfem_script_generation_rules")
     def rfem_script_generation_rules() -> str:
-        return "Prefer structured tools. Use scripts only as an approved escape hatch with no imports or file/system access."
+        return (
+            "Prefer structured tools. Use scripts only as an approved escape "
+            "hatch with no imports or file/system access."
+        )

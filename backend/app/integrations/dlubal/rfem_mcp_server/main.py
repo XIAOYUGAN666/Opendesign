@@ -41,7 +41,9 @@ def settings_from_args(args) -> RFEMServerSettings:
         api_key_name=args.key_name or base.api_key_name,
         rfem_exe=args.rfem_exe or base.rfem_exe,
         require_auth=bool(args.require_auth or base.require_auth),
-        internal_token=args.internal_token if args.internal_token is not None else base.internal_token,
+        internal_token=(
+            args.internal_token if args.internal_token is not None else base.internal_token
+        ),
         lock_wait_timeout_seconds=(
             args.lock_wait_seconds
             if args.lock_wait_seconds is not None

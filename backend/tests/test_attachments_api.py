@@ -2,15 +2,14 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from backend.main import app
 from fastapi.testclient import TestClient
 from pypdf.errors import ParseError
 
-from backend.main import app
 import app.api.deps as api_deps
 import app.api.routers.attachments as attachments_router
 from app.api.routers.attachments import _registry
 from app.attachments.validation import MAX_SINGLE_FILE_BYTES
-
 
 PNG_1X1 = (
     b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01"

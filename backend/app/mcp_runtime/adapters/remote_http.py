@@ -16,10 +16,14 @@ class RemoteHttpAdapter:
             error=None if configured else "Remote MCP URL is not configured.",
         )
 
-    def dependency_status(self, manifest: ConnectorManifest, config: dict[str, Any]) -> dict[str, Any]:
+    def dependency_status(
+        self, manifest: ConnectorManifest, config: dict[str, Any]
+    ) -> dict[str, Any]:
         return {"ok": bool(config.get("url") or manifest.runtime.url)}
 
-    def build_client_config(self, manifest: ConnectorManifest, config: dict[str, Any]) -> dict[str, Any]:
+    def build_client_config(
+        self, manifest: ConnectorManifest, config: dict[str, Any]
+    ) -> dict[str, Any]:
         return {
             "transport": "http",
             "url": str(config.get("url") or manifest.runtime.url),
@@ -41,10 +45,15 @@ class RemoteHttpAdapter:
     def restart(self, manifest: ConnectorManifest, config: dict[str, Any]) -> ConnectorStatus:
         return self.start(manifest, config)
 
-    async def discover(self, manifest: ConnectorManifest, config: dict[str, Any]) -> list[CapabilityDescriptor]:
+    async def discover(
+        self, manifest: ConnectorManifest, config: dict[str, Any]
+    ) -> list[CapabilityDescriptor]:
         from app.mcp_runtime.discovery import discover_http_capabilities
 
-        return await discover_http_capabilities(manifest, self.build_client_config(manifest, config))
+        return await discover_http_capabilities(
+            manifest,
+            self.build_client_config(manifest, config),
+        )
 
     def write_secret(self, manifest: ConnectorManifest, key: str, value: str) -> dict[str, Any]:
         return {"connector_id": manifest.id, "key": key, "configured": False}
