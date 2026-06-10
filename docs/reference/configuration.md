@@ -172,6 +172,40 @@ MCP server 支持控制字段：
 }
 ```
 
+### 3.8 MCP Runtime Paths
+
+新的 connector runtime 使用 `backend/app/mcp_runtime`，不再依赖旧版 connector/extension 模块。默认运行时目录位于仓库根目录 `.run/mcp-runtime`：
+
+- Runtime DB：`.run/mcp-runtime/runtime.sqlite`
+  - 保存 thread 级 MCP connector/profile/tool 设置。
+- Audit DB：`.run/mcp-runtime/audit.sqlite`
+  - 保存 MCP 工具调用开始、成功、失败、参数摘要、审批状态和耗时。
+- Secrets：`.run/mcp-runtime/secrets`
+  - 按 connector/key 分文件保存本机 secret，响应和审计中只返回 masked value。
+- Logs：`.run/mcp-runtime/logs/{connector_id}/server.log` 和 `runtime.log`
+  - 本地 HTTP connector 进程输出和 runtime 事件日志。
+
+当前前端使用：
+
+- `GET /api/mcp/connectors`
+- `GET /api/mcp/connectors/{connector_id}/capabilities`
+- `POST /api/mcp/connectors/{connector_id}/start`
+- `POST /api/mcp/connectors/{connector_id}/stop`
+- `POST /api/mcp/connectors/{connector_id}/discover`
+- `GET /api/mcp/connectors/{connector_id}/logs`
+- `GET /api/threads/{thread_id}/mcp`
+- `PUT /api/threads/{thread_id}/mcp`
+
+### 3.9 RFEM Connector Secrets
+
+RFEM connector 把 Dlubal API key 写入 MCP Runtime secret store，key 名为 `dlubal_api_key`。启动 RFEM FastMCP 进程时，runtime 会生成或读取 `internal_token`，并向进程环境注入：
+
+- `RFEM_API_KEY`
+- `RFEM_API_KEY_NAME`
+- `RFEM_MCP_INTERNAL_TOKEN`
+
+Agent 侧访问 RFEM MCP server 时使用内部 bearer token；前端和模型不会直接看到 Dlubal API key。RFEM 当前按“一个 RFEM 软件实例对应一个 MCP 控制连接”设计，服务端用全局 lock 串行化 RFEM API 调用，不做并发控制同一个 RFEM 实例。
+
 ## 4. 前端环境变量
 
 - `VITE_LANGGRAPH_API_URL`

@@ -26,6 +26,9 @@
 ## [未发布]
 
 ### 新增
+- 新增模块化 MCP Runtime：`backend/app/mcp_runtime` 统一管理 connector manifest、local/remote HTTP adapter、thread profile 设置、secrets、logs、capabilities discovery、状态工具和审计，并以 `/api/mcp/connectors` 与 `/api/threads/{thread_id}/mcp` 作为前端 API。
+- 新增 Dlubal RFEM MCP skill：`backend/skills/dlubal-rfem/SKILL.md` 可被 `load_skill` 发现；启用 RFEM profile 后 thread MCP 响应会注入 `dlubal-rfem` skill 摘要，系统提示会提示模型按需加载完整规则。
+- RFEM MCP server 模块化为 FastMCP tools/resources/prompts，新增 schema/object/modeling/analysis/script 分组、结构化 `ToolResult`、本机 bearer auth、RFEM 单连接锁和安全脚本入口。
 - 新增 ADR-021 与 worktree-isolated teammate runner：任务可绑定 `worktree`，父 Agent 可用 `worktree_create` / `worktree_bind_task` 创建和绑定受管 git worktree，team idle loop 在 runner 模式下只执行已绑定 worktree 的任务。
 - 新增 `TeammateTaskRunner` 与 `WorktreeCwdHook`：runner claim 后以 `execution_cwd` 调用可替换 executor，cwd-aware 工具参数会被强制改写到绑定 worktree；任务执行完成写入 `task_completed`，失败写入 `task_failed` 并标记 task/team member 失败。
 - 前端 Persistent Task Board 支持展示 `failed` 任务状态和 `worktree` 绑定名，并可按 worktree 搜索。
@@ -59,6 +62,8 @@
 - 项目宪法升级至 v1.8.0，新增原则 XII：每完成一次任务必须记录 `docs/CHANGELOG.md`，并先读取 `docs/DOCS_GOVERNANCE.md` 后更新受影响 docs。
 
 ### 修改
+- 重构 MCP connector 前端：连接器页面改用 `/api/mcp/connectors`，支持启动、停止、重新发现和查看日志；聊天 MCP dialog 改用 `connectors.{connector_id}` 设置结构并支持 profile 选择。
+- 将 LangGraph MCP 工具加载改为读取 thread `mcp.enabled_connectors` / `mcp.enabled_tools` snapshot，新增只读 MCP Runtime 状态工具，并把 MCP 高风险调用审计写入新的 runtime audit store。
 - Persistent Task System 的任务快照新增 `worktree` 字段，状态集合扩展为 `pending`、`in_progress`、`completed`、`failed`。
 - `task_claim` 现在显式拒绝已有 owner 的 pending 任务，避免异常或旧数据被新的认领者覆盖。
 - 系统提示词与子任务裁剪更新为明确区分 `todo_write` 当前计划、`task` 隔离子任务委派和 Persistent Task System；子任务执行器不暴露持久任务图工具。
@@ -116,6 +121,7 @@
 - 修复阶段 6 回归中的集成测试限流冲突：`test_assistant_ui_flow.py` 按用户隔离 `X-Client-Id`，避免批量回归触发 429。
 
 ### 删除
+- 删除旧 `backend/app/mcp_connectors`、`backend/app/mcp_extensions`、`/api/mcp/extensions` router 和对应旧测试，后续 connector 接入统一走 `backend/app/mcp_runtime`。
 - 删除 `/api/v1/admin/*` 管理接口、前端模型配置/提示词版本/审计功能页与对应客户端、合同/集成测试；删除 RunStateStore 中模型配置与提示词版本管理存储。
 - 删除固定 `web_research` 远程适配器与对应专用测试，避免 MCP 接入存在两套入口。
 
