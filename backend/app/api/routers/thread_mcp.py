@@ -6,7 +6,8 @@ from typing import Any
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
-from app.mcp_runtime.service import mcp_runtime_service
+from app.mcp_runtime.models import ThreadMcpSettings
+from app.mcp_runtime.service import McpRuntimeService, mcp_runtime_service
 
 router = APIRouter(prefix="/api/threads", tags=["thread-mcp"])
 
@@ -29,9 +30,19 @@ def _model_dump(model: BaseModel) -> dict[str, Any]:
     return model.dict()
 
 
+def _settings_response(
+    service: McpRuntimeService,
+    settings: ThreadMcpSettings,
+) -> dict[str, Any]:
+    response = asdict(settings)
+    response["skill_injections"] = service.skill_injections(settings)
+    return response
+
+
 @router.get("/{thread_id}/mcp")
 def get_thread_mcp_settings(thread_id: str) -> dict[str, Any]:
-    return asdict(mcp_runtime_service().thread_settings(thread_id))
+    service = mcp_runtime_service()
+    return _settings_response(service, service.thread_settings(thread_id))
 
 
 @router.put("/{thread_id}/mcp")
@@ -39,7 +50,8 @@ def put_thread_mcp_settings(
     thread_id: str,
     request: ThreadMcpSettingsRequest,
 ) -> dict[str, Any]:
-    saved = mcp_runtime_service().save_thread_settings(
+    service = mcp_runtime_service()
+    saved = service.save_thread_settings(
         thread_id=thread_id,
         catalog_revision=request.catalog_revision,
         connectors={
@@ -47,4 +59,4 @@ def put_thread_mcp_settings(
             for connector_id, value in request.connectors.items()
         },
     )
-    return asdict(saved)
+    return _settings_response(service, saved)

@@ -1,6 +1,9 @@
 import type {
   McpCapabilityCatalog,
   McpConnector,
+  McpConnectorLogs,
+  McpConnectorListResponse,
+  McpConnectorStatus,
   ThreadMcpSettings,
 } from "./types";
 
@@ -9,7 +12,11 @@ export type {
   McpCapabilityDescriptor,
   McpCatalogEntry,
   McpConnector,
+  McpConnectorLogs,
+  McpConnectorListResponse,
   McpConnectorStatus,
+  McpSkillInjection,
+  ThreadConnectorMcpSettings,
   ThreadMcpSettings,
 } from "./types";
 
@@ -25,39 +32,66 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   });
   if (!response.ok) {
     const body = await response.text().catch(() => "");
-    throw new Error(body || `MCP extension API request failed: ${response.status}`);
+    throw new Error(body || `MCP runtime API request failed: ${response.status}`);
   }
   return (await response.json()) as T;
 }
 
 export async function fetchMcpConnectors(): Promise<McpConnector[]> {
-  const data = await requestJson<{ catalog_revision?: string; items: McpConnector[] }>(
-    "/api/mcp/extensions/connectors",
-  );
+  const data = await fetchMcpConnectorList();
   return data.items;
+}
+
+export async function fetchMcpConnectorList(): Promise<McpConnectorListResponse> {
+  return requestJson<McpConnectorListResponse>("/api/mcp/connectors");
 }
 
 export async function fetchMcpCapabilities(id: string): Promise<McpCapabilityCatalog> {
   return requestJson<McpCapabilityCatalog>(
-    `/api/mcp/extensions/connectors/${encodeURIComponent(id)}/capabilities`,
+    `/api/mcp/connectors/${encodeURIComponent(id)}/capabilities`,
   );
 }
 
 export async function fetchThreadMcpSettings(threadId: string): Promise<ThreadMcpSettings> {
-  return requestJson<ThreadMcpSettings>(
-    `/api/mcp/extensions/threads/${encodeURIComponent(threadId)}`,
-  );
+  return requestJson<ThreadMcpSettings>(`/api/threads/${encodeURIComponent(threadId)}/mcp`);
 }
 
 export async function saveThreadMcpSettings(
   threadId: string,
-  settings: Pick<
-    ThreadMcpSettings,
-    "enabled_connectors" | "enabled_tools" | "disabled_tools"
-  >,
+  settings: Pick<ThreadMcpSettings, "catalog_revision" | "connectors">,
 ): Promise<ThreadMcpSettings> {
   return requestJson<ThreadMcpSettings>(
-    `/api/mcp/extensions/threads/${encodeURIComponent(threadId)}`,
+    `/api/threads/${encodeURIComponent(threadId)}/mcp`,
     { method: "PUT", body: JSON.stringify(settings) },
+  );
+}
+
+export async function startMcpConnector(id: string): Promise<McpConnectorStatus> {
+  return requestJson<McpConnectorStatus>(
+    `/api/mcp/connectors/${encodeURIComponent(id)}/start`,
+    { method: "POST" },
+  );
+}
+
+export async function stopMcpConnector(id: string): Promise<McpConnectorStatus> {
+  return requestJson<McpConnectorStatus>(
+    `/api/mcp/connectors/${encodeURIComponent(id)}/stop`,
+    { method: "POST" },
+  );
+}
+
+export async function discoverMcpConnector(id: string): Promise<McpCapabilityCatalog> {
+  return requestJson<McpCapabilityCatalog>(
+    `/api/mcp/connectors/${encodeURIComponent(id)}/discover`,
+    { method: "POST" },
+  );
+}
+
+export async function fetchMcpConnectorLogs(
+  id: string,
+  lines = 200,
+): Promise<McpConnectorLogs> {
+  return requestJson<McpConnectorLogs>(
+    `/api/mcp/connectors/${encodeURIComponent(id)}/logs?lines=${lines}`,
   );
 }

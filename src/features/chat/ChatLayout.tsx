@@ -266,13 +266,23 @@ function isAlreadyConsumedInterruptError(error: unknown): boolean {
 
 function mcpSnapshotFromSettings(settings: ThreadMcpSettings | null): AgentStateMcpSnapshot {
   if (!settings) {
-    return { enabled_connectors: [], enabled_tools: [], catalog_revision: "empty" };
+    return { enabled_connectors: [], enabled_tools: [], catalog_revision: "" };
   }
-  return {
-    enabled_connectors: settings.enabled_connectors,
-    enabled_tools: Object.values(settings.enabled_tools).flat(),
-    catalog_revision: settings.catalog_revision || settings.updated_at || "local",
+  const enabledConnectors = Object.entries(settings.connectors)
+    .filter(([, value]) => value.enabled)
+    .map(([connectorId]) => connectorId);
+  const enabledTools = Object.values(settings.connectors).flatMap((value) =>
+    value.enabled ? value.enabled_tools : [],
+  );
+  const snapshot: AgentStateMcpSnapshot = {
+    enabled_connectors: enabledConnectors,
+    enabled_tools: enabledTools,
+    catalog_revision: settings.catalog_revision ?? "",
   };
+  if (settings.skill_injections?.length) {
+    snapshot.skill_injections = settings.skill_injections;
+  }
+  return snapshot;
 }
 
 export function ChatLayout() {

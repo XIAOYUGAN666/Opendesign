@@ -290,6 +290,30 @@
   padding-top: 9px;
 }
 
+.mcp-thread-profile {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid #e2e8f0;
+  padding-top: 9px;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.mcp-thread-profile select {
+  min-width: 0;
+  height: 30px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  background: #fff;
+  color: #0f172a;
+  padding: 0 8px;
+  font: inherit;
+  font-size: 12px;
+}
+
 .mcp-thread-tool-list label {
   border: 1px solid #e2e8f0;
   border-radius: 7px;

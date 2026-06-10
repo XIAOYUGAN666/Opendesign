@@ -4,6 +4,7 @@ export type McpConnectorStatus = {
   running: boolean;
   auth_required: boolean;
   status: string;
+  pid?: number | null;
   error?: string;
 };
 
@@ -42,20 +43,44 @@ export type McpConnector = {
   connector_id: string;
   display_name: string;
   vendor: string;
-  runtime_type: "local" | "remote" | string;
+  runtime_type: "local_http" | "remote_http" | string;
   transport: string;
   auth_modes: string[];
+  profiles?: string[];
   display: Record<string, unknown>;
   status: McpConnectorStatus;
   capability_counts: { tools: number; resources: number; prompts: number };
-  custom_server_supported: boolean;
+  custom_server_supported?: boolean;
+};
+
+export type McpConnectorListResponse = {
+  catalog_revision?: string;
+  items: McpConnector[];
+};
+
+export type ThreadConnectorMcpSettings = {
+  enabled: boolean;
+  profile: string;
+  enabled_tools: string[];
+  disabled_tools: string[];
+};
+
+export type McpSkillInjection = {
+  connector_id?: string;
+  name: string;
+  level: string;
 };
 
 export type ThreadMcpSettings = {
   catalog_revision?: string;
   thread_id: string;
-  enabled_connectors: string[];
-  enabled_tools: Record<string, string[]>;
-  disabled_tools: Record<string, string[]>;
+  connectors: Record<string, ThreadConnectorMcpSettings>;
+  skill_injections?: McpSkillInjection[];
   updated_at: string;
+};
+
+export type McpConnectorLogs = {
+  connector_id: string;
+  server_log: string[];
+  runtime_log: string[];
 };

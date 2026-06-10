@@ -51,6 +51,9 @@ def test_thread_mcp_settings_round_trip(monkeypatch, tmp_path: Path):
     assert loaded.json()["connectors"]["rfem"]["enabled_tools"] == [
         "mcp__rfem__create_nodes",
     ]
+    assert loaded.json()["skill_injections"] == [
+        {"connector_id": "rfem", "name": "dlubal-rfem", "level": "medium"}
+    ]
 
 
 def test_connector_secret_and_logs(monkeypatch, tmp_path: Path):

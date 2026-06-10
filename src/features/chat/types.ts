@@ -11,6 +11,7 @@ export type AgentStateMcpSnapshot = {
   enabled_connectors: string[];
   enabled_tools: string[];
   catalog_revision: string;
+  skill_injections?: { connector_id?: string; name: string; level: string }[];
 };
 
 export type AgentState = {

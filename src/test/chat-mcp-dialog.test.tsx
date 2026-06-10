@@ -15,9 +15,7 @@ function mockMcpFetch(
   initialSettings: ThreadMcpSettings = {
     catalog_revision: "test-revision",
     thread_id: "thread-1",
-    enabled_connectors: [],
-    enabled_tools: {},
-    disabled_tools: {},
+    connectors: {},
     updated_at: "",
   },
   threadSettingsResponse?: Promise<Response>,
@@ -28,7 +26,7 @@ function mockMcpFetch(
     const url = String(input);
     const method = init?.method ?? "GET";
 
-    if (url.endsWith("/api/mcp/extensions/connectors") && method === "GET") {
+    if (url.endsWith("/api/mcp/connectors") && method === "GET") {
       return jsonResponse({
         catalog_revision: "test-revision",
         items: [
@@ -36,9 +34,10 @@ function mockMcpFetch(
             connector_id: "mock",
             display_name: "Mock MCP",
             vendor: "OpenDesign",
-            runtime_type: "local",
-            transport: "http",
+            runtime_type: "local_http",
+            transport: "streamable-http",
             auth_modes: ["none"],
+            profiles: ["read_only", "model_editing"],
             display: {},
             status: {
               connector_id: "mock",
@@ -48,16 +47,12 @@ function mockMcpFetch(
               status: "running",
             },
             capability_counts: { tools: 2, resources: 1, prompts: 1 },
-            custom_server_supported: false,
           },
         ],
       });
     }
 
-    if (
-      url.endsWith("/api/mcp/extensions/connectors/mock/capabilities") &&
-      method === "GET"
-    ) {
+    if (url.endsWith("/api/mcp/connectors/mock/capabilities") && method === "GET") {
       if (capabilitiesResponse) {
         return capabilitiesResponse;
       }
@@ -89,23 +84,23 @@ function mockMcpFetch(
       });
     }
 
-    if (url.includes("/api/mcp/extensions/threads/") && method === "GET") {
+    if (url.includes("/api/threads/") && url.endsWith("/mcp") && method === "GET") {
       if (threadSettingsResponse) {
         return threadSettingsResponse;
       }
       return jsonResponse(initialSettings);
     }
 
-    if (url.includes("/api/mcp/extensions/threads/") && method === "PUT") {
+    if (url.includes("/api/threads/") && url.endsWith("/mcp") && method === "PUT") {
       const savedSettings = JSON.parse(String(init?.body ?? "{}")) as {
-        enabled_connectors: string[];
-        enabled_tools: Record<string, string[]>;
-        disabled_tools: Record<string, string[]>;
+        catalog_revision?: string;
+        connectors: ThreadMcpSettings["connectors"];
       };
+      expect(savedSettings.connectors.mock.profile).toBe("read_only");
       return jsonResponse({
         catalog_revision: "test-revision",
         thread_id: "thread-1",
-        ...savedSettings,
+        connectors: savedSettings.connectors,
         updated_at: "now",
       });
     }
@@ -127,13 +122,19 @@ async function saveMockConnector(fetchMock: ReturnType<typeof mockMcpFetch>) {
 
   await waitFor(() => {
     expect(fetchMock).toHaveBeenCalledWith(
-      "http://127.0.0.1:2024/api/mcp/extensions/threads/thread-1",
+      "http://127.0.0.1:2024/api/threads/thread-1/mcp",
       expect.objectContaining({
         method: "PUT",
         body: JSON.stringify({
-          enabled_connectors: ["mock"],
-          enabled_tools: { mock: ["mcp__mock__search_catalog"] },
-          disabled_tools: { mock: ["mcp__mock__create_design_item"] },
+          catalog_revision: "test-revision",
+          connectors: {
+            mock: {
+              enabled: true,
+              profile: "read_only",
+              enabled_tools: ["mcp__mock__search_catalog"],
+              disabled_tools: ["mcp__mock__create_design_item"],
+            },
+          },
         }),
       }),
     );
@@ -205,9 +206,14 @@ describe("Chat MCP dialog", () => {
         jsonResponse({
           catalog_revision: "loaded-revision",
           thread_id: "thread-1",
-          enabled_connectors: ["mock"],
-          enabled_tools: { mock: ["mcp__mock__search_catalog"] },
-          disabled_tools: { mock: ["mcp__mock__create_design_item"] },
+          connectors: {
+            mock: {
+              enabled: true,
+              profile: "read_only",
+              enabled_tools: ["mcp__mock__search_catalog"],
+              disabled_tools: ["mcp__mock__create_design_item"],
+            },
+          },
           updated_at: "loaded",
         }),
       );
@@ -236,9 +242,14 @@ describe("Chat MCP dialog", () => {
     const fetchMock = mockMcpFetch({
       catalog_revision: "test-revision",
       thread_id: "thread-1",
-      enabled_connectors: ["mock"],
-      enabled_tools: { mock: ["mcp__mock__search_catalog"] },
-      disabled_tools: { mock: ["mcp__mock__create_design_item"] },
+      connectors: {
+        mock: {
+          enabled: true,
+          profile: "read_only",
+          enabled_tools: ["mcp__mock__search_catalog"],
+          disabled_tools: ["mcp__mock__create_design_item"],
+        },
+      },
       updated_at: "previous",
     });
     render(<ChatLayout />);
@@ -249,7 +260,7 @@ describe("Chat MCP dialog", () => {
     expect(await within(dialog).findByRole("checkbox", { name: /搜索 Mock 目录/ })).toBeChecked();
     expect(within(dialog).getByRole("checkbox", { name: /创建 Mock 设计对象/ })).not.toBeChecked();
     expect(fetchMock).toHaveBeenCalledWith(
-      "http://127.0.0.1:2024/api/mcp/extensions/connectors/mock/capabilities",
+      "http://127.0.0.1:2024/api/mcp/connectors/mock/capabilities",
       expect.any(Object),
     );
   });
@@ -282,7 +293,10 @@ describe("Chat MCP dialog", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
     expect(
       fetchMock.mock.calls.some(
-        ([url, init]) => String(url).includes("/api/mcp/extensions/threads/") && init?.method === "PUT",
+        ([url, init]) =>
+          String(url).includes("/api/threads/") &&
+          String(url).endsWith("/mcp") &&
+          init?.method === "PUT",
       ),
     ).toBe(false);
 
@@ -315,13 +329,19 @@ describe("Chat MCP dialog", () => {
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
-        "http://127.0.0.1:2024/api/mcp/extensions/threads/thread-1",
+        "http://127.0.0.1:2024/api/threads/thread-1/mcp",
         expect.objectContaining({
           method: "PUT",
           body: JSON.stringify({
-            enabled_connectors: ["mock"],
-            enabled_tools: { mock: ["mcp__mock__search_catalog"] },
-            disabled_tools: { mock: [] },
+            catalog_revision: "test-revision",
+            connectors: {
+              mock: {
+                enabled: true,
+                profile: "read_only",
+                enabled_tools: ["mcp__mock__search_catalog"],
+                disabled_tools: [],
+              },
+            },
           }),
         }),
       );
@@ -344,9 +364,7 @@ describe("Chat MCP dialog", () => {
         jsonResponse({
           catalog_revision: "test-revision",
           thread_id: "thread-1",
-          enabled_connectors: [],
-          enabled_tools: {},
-          disabled_tools: {},
+          connectors: {},
           updated_at: "stale",
         }),
       );
@@ -360,13 +378,19 @@ describe("Chat MCP dialog", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
-        "http://127.0.0.1:2024/api/mcp/extensions/threads/thread-1",
+        "http://127.0.0.1:2024/api/threads/thread-1/mcp",
         expect.objectContaining({
           method: "PUT",
           body: JSON.stringify({
-            enabled_connectors: ["mock"],
-            enabled_tools: { mock: ["mcp__mock__search_catalog"] },
-            disabled_tools: { mock: ["mcp__mock__create_design_item"] },
+            catalog_revision: "test-revision",
+            connectors: {
+              mock: {
+                enabled: true,
+                profile: "read_only",
+                enabled_tools: ["mcp__mock__search_catalog"],
+                disabled_tools: ["mcp__mock__create_design_item"],
+              },
+            },
           }),
         }),
       );
@@ -386,14 +410,21 @@ describe("Chat MCP dialog", () => {
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
-        "http://127.0.0.1:2024/api/mcp/extensions/threads/thread-1",
+        "http://127.0.0.1:2024/api/threads/thread-1/mcp",
         expect.objectContaining({
           method: "PUT",
           body: JSON.stringify({
-            enabled_connectors: ["mock"],
-            enabled_tools: { mock: [] },
-            disabled_tools: {
-              mock: ["mcp__mock__create_design_item", "mcp__mock__search_catalog"],
+            catalog_revision: "test-revision",
+            connectors: {
+              mock: {
+                enabled: true,
+                profile: "read_only",
+                enabled_tools: [],
+                disabled_tools: [
+                  "mcp__mock__create_design_item",
+                  "mcp__mock__search_catalog",
+                ],
+              },
             },
           }),
         }),

@@ -3,7 +3,7 @@ import { Loader2, PlugZap, X } from "lucide-react";
 
 import {
   fetchMcpCapabilities,
-  fetchMcpConnectors,
+  fetchMcpConnectorList,
   fetchThreadMcpSettings,
   saveThreadMcpSettings,
 } from "../../connectors/api";
@@ -20,10 +20,9 @@ type McpThreadDialogProps = {
 
 function emptySettings(threadId: string | null): ThreadMcpSettings {
   return {
+    catalog_revision: "",
     thread_id: threadId ?? "",
-    enabled_connectors: [],
-    enabled_tools: {},
-    disabled_tools: {},
+    connectors: {},
     updated_at: "",
   };
 }
@@ -36,6 +35,20 @@ function defaultToolNames(catalog: McpCapabilityCatalog): string[] {
   return catalog.tools
     .filter((tool) => tool.enabled_by_default)
     .map((tool) => tool.canonical_name);
+}
+
+function enabledToolNames(settings: ThreadMcpSettings, connectorId: string): string[] {
+  return settings.connectors[connectorId]?.enabled_tools ?? [];
+}
+
+function disabledToolNames(settings: ThreadMcpSettings, connectorId: string): string[] {
+  return settings.connectors[connectorId]?.disabled_tools ?? [];
+}
+
+function connectorProfiles(connector: McpConnector | undefined): string[] {
+  return connector?.profiles && connector.profiles.length > 0
+    ? connector.profiles
+    : ["read_only"];
 }
 
 export function McpThreadDialog({ threadId, onSaved }: McpThreadDialogProps) {
@@ -54,8 +67,12 @@ export function McpThreadDialog({ threadId, onSaved }: McpThreadDialogProps) {
   threadIdRef.current = threadId;
 
   const enabledToolCount = useMemo(
-    () => Object.values(settings.enabled_tools).reduce((total, items) => total + items.length, 0),
-    [settings.enabled_tools],
+    () =>
+      Object.values(settings.connectors).reduce(
+        (total, connector) => total + (connector.enabled ? connector.enabled_tools.length : 0),
+        0,
+      ),
+    [settings.connectors],
   );
 
   useEffect(() => {
@@ -75,10 +92,17 @@ export function McpThreadDialog({ threadId, onSaved }: McpThreadDialogProps) {
     setConnectors([]);
     setCatalogs({});
     setSettings(emptySettings(threadId));
-    void fetchMcpConnectors()
-      .then((items) => {
+    void fetchMcpConnectorList()
+      .then((response) => {
         if (!cancelled && dialogSessionRef.current === dialogSession) {
+          const items = response.items;
           setConnectors(items);
+          const catalogRevision = response.catalog_revision ?? "";
+          if (catalogRevision) {
+            setSettings((current) =>
+              current.catalog_revision ? current : { ...current, catalog_revision: catalogRevision },
+            );
+          }
         }
       })
       .catch((nextError) => {
@@ -155,7 +179,9 @@ export function McpThreadDialog({ threadId, onSaved }: McpThreadDialogProps) {
     }
 
     const configuredConnectorIds = new Set(connectors.map((connector) => connector.connector_id));
-    settings.enabled_connectors
+    Object.entries(settings.connectors)
+      .filter(([, connectorSettings]) => connectorSettings.enabled)
+      .map(([connectorId]) => connectorId)
       .filter((connectorId) => configuredConnectorIds.has(connectorId))
       .filter((connectorId) => !catalogs[connectorId])
       .forEach((connectorId) => {
@@ -166,7 +192,7 @@ export function McpThreadDialog({ threadId, onSaved }: McpThreadDialogProps) {
           }
         });
       });
-  }, [catalogs, connectors, open, settings.enabled_connectors]);
+  }, [catalogs, connectors, open, settings.connectors]);
 
   async function loadCatalog(
     connectorId: string,
@@ -200,6 +226,7 @@ export function McpThreadDialog({ threadId, onSaved }: McpThreadDialogProps) {
   async function toggleConnector(connectorId: string): Promise<void> {
     const dialogSession = dialogSessionRef.current;
     const requestThreadId = threadIdRef.current;
+    const connector = connectors.find((item) => item.connector_id === connectorId);
     settingsDirtyRef.current = true;
     setError("");
     try {
@@ -212,17 +239,13 @@ export function McpThreadDialog({ threadId, onSaved }: McpThreadDialogProps) {
         return;
       }
       setSettings((current) => {
-        const isEnabled = current.enabled_connectors.includes(connectorId);
+        const isEnabled = Boolean(current.connectors[connectorId]?.enabled);
         if (isEnabled) {
-          const { [connectorId]: _enabledTools, ...remainingEnabledTools } =
-            current.enabled_tools;
-          const { [connectorId]: _disabledTools, ...remainingDisabledTools } =
-            current.disabled_tools;
+          const { [connectorId]: _removedConnector, ...remainingConnectors } =
+            current.connectors;
           return {
             ...current,
-            enabled_connectors: current.enabled_connectors.filter((id) => id !== connectorId),
-            enabled_tools: remainingEnabledTools,
-            disabled_tools: remainingDisabledTools,
+            connectors: remainingConnectors,
           };
         }
 
@@ -232,9 +255,15 @@ export function McpThreadDialog({ threadId, onSaved }: McpThreadDialogProps) {
         );
         return {
           ...current,
-          enabled_connectors: [...current.enabled_connectors, connectorId],
-          enabled_tools: { ...current.enabled_tools, [connectorId]: defaults },
-          disabled_tools: { ...current.disabled_tools, [connectorId]: disabled },
+          connectors: {
+            ...current.connectors,
+            [connectorId]: {
+              enabled: true,
+              profile: connectorProfiles(connector)[0],
+              enabled_tools: defaults,
+              disabled_tools: disabled,
+            },
+          },
         };
       });
     } catch (nextError) {
@@ -247,8 +276,12 @@ export function McpThreadDialog({ threadId, onSaved }: McpThreadDialogProps) {
   function toggleTool(connectorId: string, canonicalName: string): void {
     settingsDirtyRef.current = true;
     setSettings((current) => {
-      const enabled = new Set(current.enabled_tools[connectorId] ?? []);
-      const disabled = new Set(current.disabled_tools[connectorId] ?? []);
+      const connectorSettings = current.connectors[connectorId];
+      if (!connectorSettings) {
+        return current;
+      }
+      const enabled = new Set(enabledToolNames(current, connectorId));
+      const disabled = new Set(disabledToolNames(current, connectorId));
       if (enabled.has(canonicalName)) {
         enabled.delete(canonicalName);
         disabled.add(canonicalName);
@@ -258,8 +291,31 @@ export function McpThreadDialog({ threadId, onSaved }: McpThreadDialogProps) {
       }
       return {
         ...current,
-        enabled_tools: { ...current.enabled_tools, [connectorId]: [...enabled] },
-        disabled_tools: { ...current.disabled_tools, [connectorId]: [...disabled] },
+        connectors: {
+          ...current.connectors,
+          [connectorId]: {
+            ...connectorSettings,
+            enabled_tools: [...enabled],
+            disabled_tools: [...disabled],
+          },
+        },
+      };
+    });
+  }
+
+  function changeProfile(connectorId: string, profile: string): void {
+    settingsDirtyRef.current = true;
+    setSettings((current) => {
+      const connectorSettings = current.connectors[connectorId];
+      if (!connectorSettings) {
+        return current;
+      }
+      return {
+        ...current,
+        connectors: {
+          ...current.connectors,
+          [connectorId]: { ...connectorSettings, profile },
+        },
       };
     });
   }
@@ -280,9 +336,8 @@ export function McpThreadDialog({ threadId, onSaved }: McpThreadDialogProps) {
     setError("");
     try {
       const saved = await saveThreadMcpSettings(saveThreadId, {
-        enabled_connectors: settings.enabled_connectors,
-        enabled_tools: settings.enabled_tools,
-        disabled_tools: settings.disabled_tools,
+        catalog_revision: settings.catalog_revision ?? "",
+        connectors: settings.connectors,
       });
       if (
         dialogSessionRef.current !== dialogSession ||
@@ -362,9 +417,11 @@ export function McpThreadDialog({ threadId, onSaved }: McpThreadDialogProps) {
               {connectors.map((connector) => {
                 const connectorId = connector.connector_id;
                 const catalog = catalogs[connectorId];
-                const isEnabled = settings.enabled_connectors.includes(connectorId);
+                const connectorSettings = settings.connectors[connectorId];
+                const isEnabled = Boolean(connectorSettings?.enabled);
                 const isCatalogLoading = busyAction === `${connectorId}:catalog`;
                 const isConnectorDisabled = busyAction === "save" || isCatalogLoading;
+                const profiles = connectorProfiles(connector);
                 return (
                   <section className="mcp-thread-connector" key={connectorId}>
                     <label className="mcp-thread-connector-toggle">
@@ -391,21 +448,37 @@ export function McpThreadDialog({ threadId, onSaved }: McpThreadDialogProps) {
                       </div>
                     ) : null}
                     {isEnabled && catalog ? (
-                      <div className="mcp-thread-tool-list">
-                        {catalog.tools.map((tool) => (
-                          <label key={tool.canonical_name}>
-                            <input
-                              type="checkbox"
-                              checked={(settings.enabled_tools[connectorId] ?? []).includes(
-                                tool.canonical_name,
-                              )}
-                              onChange={() => toggleTool(connectorId, tool.canonical_name)}
-                            />
-                            <span>{tool.display?.title || tool.name}</span>
-                            <small>{tool.risk_level === "read" ? "只读" : "高风险"}</small>
-                          </label>
-                        ))}
-                      </div>
+                      <>
+                        <label className="mcp-thread-profile">
+                          <span>Profile</span>
+                          <select
+                            aria-label={`${connector.display_name} profile`}
+                            value={connectorSettings?.profile ?? profiles[0]}
+                            onChange={(event) => changeProfile(connectorId, event.target.value)}
+                          >
+                            {profiles.map((profile) => (
+                              <option key={profile} value={profile}>
+                                {profile}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <div className="mcp-thread-tool-list">
+                          {catalog.tools.map((tool) => (
+                            <label key={tool.canonical_name}>
+                              <input
+                                type="checkbox"
+                                checked={enabledToolNames(settings, connectorId).includes(
+                                  tool.canonical_name,
+                                )}
+                                onChange={() => toggleTool(connectorId, tool.canonical_name)}
+                              />
+                              <span>{tool.display?.title || tool.name}</span>
+                              <small>{tool.risk_level === "read" ? "只读" : "高风险"}</small>
+                            </label>
+                          ))}
+                        </div>
+                      </>
                     ) : null}
                   </section>
                 );

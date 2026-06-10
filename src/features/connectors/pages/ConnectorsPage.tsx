@@ -2,15 +2,25 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Cable,
   CircleAlert,
+  FileText,
   Loader2,
+  Play,
   RefreshCw,
   Search,
   ShieldCheck,
+  Square,
   Wrench,
 } from "lucide-react";
 
-import { fetchMcpCapabilities, fetchMcpConnectors } from "../api";
-import type { McpCapabilityCatalog, McpConnector } from "../types";
+import {
+  discoverMcpConnector,
+  fetchMcpCapabilities,
+  fetchMcpConnectorLogs,
+  fetchMcpConnectors,
+  startMcpConnector,
+  stopMcpConnector,
+} from "../api";
+import type { McpCapabilityCatalog, McpConnector, McpConnectorLogs } from "../types";
 
 function connectorId(connector: McpConnector): string {
   return connector.connector_id;
@@ -83,6 +93,7 @@ export default function ConnectorsPage() {
   const [connectors, setConnectors] = useState<McpConnector[]>([]);
   const [selectedConnectorId, setSelectedConnectorId] = useState("");
   const [catalogs, setCatalogs] = useState<Record<string, McpCapabilityCatalog>>({});
+  const [logsByConnector, setLogsByConnector] = useState<Record<string, McpConnectorLogs>>({});
   const [loading, setLoading] = useState(true);
   const [busyAction, setBusyAction] = useState("");
   const [error, setError] = useState("");
@@ -126,6 +137,59 @@ export default function ConnectorsPage() {
       setCatalogs((current) => ({ ...current, [nextConnectorId]: catalog }));
     } catch (nextError) {
       setError(nextError instanceof Error ? nextError.message : "能力目录加载失败");
+    } finally {
+      setBusyAction("");
+    }
+  }
+
+  async function startConnector(nextConnectorId: string): Promise<void> {
+    setBusyAction(`${nextConnectorId}:start`);
+    setError("");
+    try {
+      await startMcpConnector(nextConnectorId);
+      await refreshConnectors();
+    } catch (nextError) {
+      setError(nextError instanceof Error ? nextError.message : "连接器启动失败");
+    } finally {
+      setBusyAction("");
+    }
+  }
+
+  async function stopConnector(nextConnectorId: string): Promise<void> {
+    setBusyAction(`${nextConnectorId}:stop`);
+    setError("");
+    try {
+      await stopMcpConnector(nextConnectorId);
+      await refreshConnectors();
+    } catch (nextError) {
+      setError(nextError instanceof Error ? nextError.message : "连接器停止失败");
+    } finally {
+      setBusyAction("");
+    }
+  }
+
+  async function discoverConnector(nextConnectorId: string): Promise<void> {
+    setBusyAction(`${nextConnectorId}:discover`);
+    setError("");
+    try {
+      const catalog = await discoverMcpConnector(nextConnectorId);
+      await refreshConnectors();
+      setCatalogs((current) => ({ ...current, [nextConnectorId]: catalog }));
+    } catch (nextError) {
+      setError(nextError instanceof Error ? nextError.message : "能力目录发现失败");
+    } finally {
+      setBusyAction("");
+    }
+  }
+
+  async function loadLogs(nextConnectorId: string): Promise<void> {
+    setBusyAction(`${nextConnectorId}:logs`);
+    setError("");
+    try {
+      const logs = await fetchMcpConnectorLogs(nextConnectorId);
+      setLogsByConnector((current) => ({ ...current, [nextConnectorId]: logs }));
+    } catch (nextError) {
+      setError(nextError instanceof Error ? nextError.message : "连接器日志加载失败");
     } finally {
       setBusyAction("");
     }
@@ -186,7 +250,12 @@ export default function ConnectorsPage() {
           const connector = selectedConnector;
           const id = connectorId(connector);
           const catalog = catalogs[id];
+          const logs = logsByConnector[id];
           const isCatalogLoading = busyAction === `${id}:capabilities`;
+          const isStartLoading = busyAction === `${id}:start`;
+          const isStopLoading = busyAction === `${id}:stop`;
+          const isDiscoverLoading = busyAction === `${id}:discover`;
+          const isLogsLoading = busyAction === `${id}:logs`;
           return (
             <article className="connector-detail-panel">
               <header className="connector-detail-hero">
@@ -204,7 +273,59 @@ export default function ConnectorsPage() {
                   <button
                     type="button"
                     className="connector-secondary-button"
-                    disabled={isCatalogLoading}
+                    disabled={Boolean(busyAction)}
+                    onClick={() => void startConnector(id)}
+                  >
+                    {isStartLoading ? (
+                      <Loader2 size={14} className="admin-spin" />
+                    ) : (
+                      <Play size={14} />
+                    )}
+                    <span>启动</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="connector-secondary-button"
+                    disabled={Boolean(busyAction)}
+                    onClick={() => void stopConnector(id)}
+                  >
+                    {isStopLoading ? (
+                      <Loader2 size={14} className="admin-spin" />
+                    ) : (
+                      <Square size={14} />
+                    )}
+                    <span>停止</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="connector-secondary-button"
+                    disabled={Boolean(busyAction)}
+                    onClick={() => void discoverConnector(id)}
+                  >
+                    {isDiscoverLoading ? (
+                      <Loader2 size={14} className="admin-spin" />
+                    ) : (
+                      <RefreshCw size={14} />
+                    )}
+                    <span>重新发现</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="connector-secondary-button"
+                    disabled={Boolean(busyAction)}
+                    onClick={() => void loadLogs(id)}
+                  >
+                    {isLogsLoading ? (
+                      <Loader2 size={14} className="admin-spin" />
+                    ) : (
+                      <FileText size={14} />
+                    )}
+                    <span>查看日志</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="connector-secondary-button"
+                    disabled={Boolean(busyAction)}
                     onClick={() => void loadCapabilities(id)}
                   >
                     {isCatalogLoading ? (
@@ -268,6 +389,11 @@ export default function ConnectorsPage() {
                     <dd>{connector.custom_server_supported ? "支持" : "不支持"}</dd>
                   </div>
                 </dl>
+                {logs ? (
+                  <pre className="connector-log-output">
+                    {[...logs.server_log, ...logs.runtime_log].join("\n") || "暂无日志"}
+                  </pre>
+                ) : null}
               </section>
 
               <section className="connector-section">

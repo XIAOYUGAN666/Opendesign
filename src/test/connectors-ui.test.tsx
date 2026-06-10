@@ -10,9 +10,10 @@ const mockConnector: McpConnector = {
   connector_id: "mock",
   display_name: "Mock MCP",
   vendor: "OpenDesign",
-  runtime_type: "local",
-  transport: "http",
+  runtime_type: "local_http",
+  transport: "streamable-http",
   auth_modes: ["none"],
+  profiles: ["read_only", "model_editing"],
   display: {
     icon: "flask",
     category: "testing",
@@ -26,7 +27,6 @@ const mockConnector: McpConnector = {
     status: "running",
   },
   capability_counts: { tools: 3, resources: 1, prompts: 1 },
-  custom_server_supported: false,
 };
 
 const mockCatalog: McpCapabilityCatalog = {
@@ -65,15 +65,32 @@ function mockConnectorFetch() {
     const url = String(input);
     const method = init?.method ?? "GET";
 
-    if (url.endsWith("/api/mcp/extensions/connectors") && method === "GET") {
+    if (url.endsWith("/api/mcp/connectors") && method === "GET") {
       return jsonResponse({ catalog_revision: "test-revision", items: [mockConnector] });
     }
 
-    if (
-      url.endsWith("/api/mcp/extensions/connectors/mock/capabilities") &&
-      method === "GET"
-    ) {
+    if (url.endsWith("/api/mcp/connectors/mock/capabilities") && method === "GET") {
       return jsonResponse(mockCatalog);
+    }
+
+    if (url.endsWith("/api/mcp/connectors/mock/start") && method === "POST") {
+      return jsonResponse({ ...mockConnector.status, status: "running_discovering" });
+    }
+
+    if (url.endsWith("/api/mcp/connectors/mock/stop") && method === "POST") {
+      return jsonResponse({ ...mockConnector.status, running: false, status: "stopped" });
+    }
+
+    if (url.endsWith("/api/mcp/connectors/mock/discover") && method === "POST") {
+      return jsonResponse(mockCatalog);
+    }
+
+    if (url.endsWith("/api/mcp/connectors/mock/logs?lines=200") && method === "GET") {
+      return jsonResponse({
+        connector_id: "mock",
+        server_log: ["server line"],
+        runtime_log: ["runtime line"],
+      });
     }
 
     throw new Error(`Unexpected request: ${method} ${url}`);
@@ -101,7 +118,7 @@ describe("MCP connectors UI", () => {
     expect(screen.queryByRole("link", { name: "管理员" })).toBeNull();
   });
 
-  it("renders MCP extension connectors and capability catalog", async () => {
+  it("renders MCP runtime connectors and capability catalog", async () => {
     const fetchMock = mockConnectorFetch();
     render(<ConnectorsPage />);
 
@@ -119,6 +136,10 @@ describe("MCP connectors UI", () => {
     );
     expect(screen.getByRole("heading", { name: "运行与接入" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "能力目录" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "启动" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "停止" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "重新发现" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "查看日志" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "查看能力目录" }));
 
@@ -126,9 +147,16 @@ describe("MCP connectors UI", () => {
     expect(screen.getByText("mock://catalog")).toBeInTheDocument();
     expect(screen.getByText("mock_design_brief")).toBeInTheDocument();
     expect(screen.queryByText(/自定义 MCP URL/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "查看日志" }));
+    expect(await screen.findByText(/server line/)).toBeInTheDocument();
+    expect(screen.getByText(/runtime line/)).toBeInTheDocument();
+
     const requestedUrls = fetchMock.mock.calls.map(([input]) => String(input));
     expect(requestedUrls).toEqual(
-      expect.arrayContaining([expect.stringContaining("/api/mcp/extensions/connectors")]),
+      expect.arrayContaining([
+        expect.stringContaining("/api/mcp/connectors"),
+        expect.stringContaining("/api/mcp/connectors/mock/logs?lines=200"),
+      ]),
     );
   });
 });

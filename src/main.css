@@ -596,6 +596,21 @@ select:focus-visible {
   gap: 7px;
 }
 
+.connector-log-output {
+  max-height: 220px;
+  overflow: auto;
+  margin: 12px 0 0;
+  border: 1px solid #dbe4ef;
+  border-radius: 7px;
+  background: #0f172a;
+  color: #e2e8f0;
+  padding: 10px;
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
 .connector-tools-list div {
   display: flex;
   align-items: center;
