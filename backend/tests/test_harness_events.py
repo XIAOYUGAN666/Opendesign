@@ -367,6 +367,21 @@ def test_summarize_value_redacts_secret_text_from_mapping_keys():
     assert "<redacted>" in summary["preview"]
 
 
+def test_summarize_value_does_not_preview_plain_bytes_mapping_key():
+    summary = summarize_value({b"plain-bytes": "visible"})
+
+    assert "plain-bytes" not in summary["preview"]
+    assert "<bytes len=11>" in summary["preview"]
+
+
+def test_summarize_value_redacts_secret_bytes_mapping_key():
+    summary = summarize_value({b"token=byte-key-secret": "visible"})
+
+    assert "byte-key-secret" not in summary["preview"]
+    assert "<redacted>" in summary["preview"]
+    assert "<bytes len=21 <redacted>>" in summary["preview"]
+
+
 def test_summarize_value_redacts_prefixed_secret_text_from_mapping_keys():
     summary = summarize_value({"service_api_key=key-secret": "visible"})
 
@@ -408,6 +423,26 @@ def test_event_builder_redacts_secret_text_from_mapping_keys():
     assert "event-key-secret" not in rendered
     assert "<redacted>" in rendered
     assert "message_count" in rendered
+
+
+def test_event_builder_does_not_emit_plain_bytes_mapping_key_content():
+    builder = HarnessEventBuilder(
+        thread_id="thread-1",
+        run_id="run-1",
+        graph_id="agent",
+        kernel_mode="shadow",
+    )
+
+    event = builder.build(
+        "run.started",
+        input_summary={b"plain-bytes": "visible"},
+    )
+
+    key = next(iter(event["input_summary"]))
+    rendered = repr(event)
+    assert not isinstance(key, bytes)
+    assert key == "<bytes len=11>"
+    assert "plain-bytes" not in rendered
 
 
 def test_event_builder_redacts_bare_tokens_from_mapping_keys():

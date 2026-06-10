@@ -160,7 +160,27 @@ def _sanitize_string(value: str, max_string_chars: int | None) -> tuple[str, boo
 def _sanitize_mapping_key(
     key: object, max_string_chars: int | None
 ) -> tuple[str, bool]:
+    if isinstance(key, bytes):
+        return _sanitize_bytes(key, max_string_chars)
     return _sanitize_string(str(key), max_string_chars)
+
+
+def _sanitize_bytes(value: bytes, max_string_chars: int | None) -> tuple[str, bool]:
+    inspect_limit = _text_inspect_limit(max_string_chars)
+    inspect_value = bytes(value[:inspect_limit])
+    inspect_truncated = len(value) > len(inspect_value)
+    try:
+        decoded = inspect_value.decode("utf-8")
+    except UnicodeDecodeError:
+        decoded = None
+    is_redacted = decoded is not None and _redact_secret_text(decoded) != decoded
+    markers = []
+    if is_redacted:
+        markers.append("<redacted>")
+    if inspect_truncated:
+        markers.append(TRUNCATED_TEXT)
+    suffix = f" {' '.join(markers)}" if markers else ""
+    return f"<bytes len={len(value)}{suffix}>", inspect_truncated
 
 
 def _bounded_sanitize(
@@ -230,21 +250,7 @@ def _bounded_sanitize(
         return _sanitize_string(value, max_string_chars)
 
     if isinstance(value, bytes):
-        inspect_limit = _text_inspect_limit(max_string_chars)
-        inspect_value = bytes(value[:inspect_limit])
-        inspect_truncated = len(value) > len(inspect_value)
-        try:
-            decoded = inspect_value.decode("utf-8")
-        except UnicodeDecodeError:
-            decoded = None
-        is_redacted = decoded is not None and _redact_secret_text(decoded) != decoded
-        markers = []
-        if is_redacted:
-            markers.append("<redacted>")
-        if inspect_truncated:
-            markers.append(TRUNCATED_TEXT)
-        suffix = f" {' '.join(markers)}" if markers else ""
-        return f"<bytes len={len(value)}{suffix}>", inspect_truncated
+        return _sanitize_bytes(value, max_string_chars)
 
     if value is None or isinstance(value, (bool, int, float)):
         return value, False
