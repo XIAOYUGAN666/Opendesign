@@ -20,12 +20,13 @@ This module owns the Web chat workbench for the LangGraph Agent Server. The lega
 - `components/TaskBoard.tsx`: right-side persistent task board for `agent_tasks`.
 - `tools/registry.ts`: MCP tool renderer registry and generic descriptor fallback.
 
-### MCP Extension Harness
+### MCP Runtime
 
-聊天界面通过 MCP Extension API 管理 thread 级连接器和工具选择。`ChatLayout.tsx`
-从 `/api/mcp/extensions/threads/{thread_id}` 加载当前会话的 MCP 设置，在
-`useStream.submit` payload 中传递 `mcp` snapshot，并通过 `src/features/chat/tools`
-下的工具渲染 registry 展示 MCP tool calls。
+聊天界面通过 MCP Runtime API 管理 thread 级连接器、profile 和工具选择。
+`ChatLayout.tsx` 从 `/api/threads/{thread_id}/mcp` 加载当前会话的 MCP 设置，
+连接器目录来自 `/api/mcp/connectors`。提交消息时在 `useStream.submit` payload
+中传递 `mcp` snapshot，并通过 `src/features/chat/tools` 下的工具渲染 registry
+展示 MCP tool calls。
 
 ## Pure Helpers
 

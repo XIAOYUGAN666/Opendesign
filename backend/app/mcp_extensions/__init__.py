@@ -1,1 +1,0 @@
-"""MCP Extension Harness domain."""

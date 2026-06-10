@@ -11,7 +11,7 @@ from app.mcp_runtime.service import McpRuntimeService
 def test_connector_list_uses_new_api_paths(monkeypatch, tmp_path: Path):
     service = McpRuntimeService(runtime_root=tmp_path)
     monkeypatch.setattr(
-        "app.api.routers.mcp_connectors.mcp_runtime_service",
+        "app.api.routers.mcp_runtime_connectors.mcp_runtime_service",
         lambda: service,
     )
 
@@ -59,7 +59,7 @@ def test_thread_mcp_settings_round_trip(monkeypatch, tmp_path: Path):
 def test_connector_secret_and_logs(monkeypatch, tmp_path: Path):
     service = McpRuntimeService(runtime_root=tmp_path)
     monkeypatch.setattr(
-        "app.api.routers.mcp_connectors.mcp_runtime_service",
+        "app.api.routers.mcp_runtime_connectors.mcp_runtime_service",
         lambda: service,
     )
     client = TestClient(app)
