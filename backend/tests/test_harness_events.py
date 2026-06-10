@@ -156,6 +156,26 @@ def test_summarize_value_redacts_key_value_secret_strings():
     assert "<redacted>" in summary["preview"]
 
 
+def test_summarize_value_redacts_key_value_secret_bytes():
+    summary = summarize_value(b"token=byte-secret")
+
+    assert "byte-secret" not in summary["preview"]
+    assert "<redacted>" in summary["preview"]
+
+
+def test_summarize_value_redacts_authorization_secret_bytes():
+    summary = summarize_value(b"Authorization: Bearer byte-secret")
+
+    assert "byte-secret" not in summary["preview"]
+    assert "<redacted>" in summary["preview"]
+
+
+def test_summarize_value_safely_summarizes_non_utf8_bytes():
+    summary = summarize_value(b"\xff\xfe\xfd")
+
+    assert "<bytes len=3>" in summary["preview"]
+
+
 def test_summarize_value_redacts_json_like_secret_strings():
     summary = summarize_value('{"api_key":"json-secret"}')
 
@@ -203,6 +223,26 @@ def test_event_builder_redacts_common_bare_tokens_from_payloads():
     rendered = repr(event)
     assert raw_token not in rendered
     assert "ghp_" not in rendered
+    assert "<redacted>" in rendered
+
+
+def test_event_builder_redacts_secret_bytes_from_payloads():
+    builder = HarnessEventBuilder(
+        thread_id="thread-1",
+        run_id="run-1",
+        graph_id="agent",
+        kernel_mode="shadow",
+    )
+
+    event = builder.build(
+        "run.started",
+        input_summary={"blob": b"token=byte-secret"},
+    )
+
+    rendered = repr(event)
+    assert not isinstance(event["input_summary"]["blob"], bytes)
+    assert "byte-secret" not in rendered
+    assert "b'token=byte-secret'" not in rendered
     assert "<redacted>" in rendered
 
 
