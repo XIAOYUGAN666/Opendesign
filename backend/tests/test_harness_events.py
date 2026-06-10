@@ -36,6 +36,23 @@ def test_event_builder_assigns_required_fields_and_sequence():
     assert second["parent_event_id"] == first["event_id"]
 
 
+def test_event_builder_metadata_cannot_override_kernel_mode():
+    builder = HarnessEventBuilder(
+        thread_id="thread-1",
+        run_id="run-1",
+        graph_id="agent",
+        kernel_mode="shadow",
+    )
+
+    event = builder.build(
+        "run.started",
+        metadata={"kernel_mode": "bad", "source": "caller"},
+    )
+
+    assert event["metadata"]["kernel_mode"] == "shadow"
+    assert event["metadata"]["source"] == "caller"
+
+
 def test_redact_mapping_removes_secret_values():
     redacted = redact_mapping(
         {

@@ -176,8 +176,8 @@ class HarnessEventBuilder:
             "recovery": redact_mapping(recovery) if recovery else None,
             "state_diff": _summarize_mapping(state_diff) if state_diff else None,
             "metadata": {
-                "kernel_mode": self._kernel_mode,
                 **redact_mapping(metadata or {}),
+                "kernel_mode": self._kernel_mode,
             },
         }
         self._last_event_id = event_id
