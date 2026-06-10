@@ -189,15 +189,16 @@ def _bounded_sanitize(
         return _truncate_string(redacted, max_string_chars)
 
     if isinstance(value, bytes):
+        is_redacted = False
         try:
             decoded = value.decode("utf-8")
         except UnicodeDecodeError:
-            if len(value) > max_sequence_items:
-                return f"<bytes len={len(value)} {TRUNCATED_TEXT}>", True
-            return f"<bytes len={len(value)}>", False
-
-        redacted = _redact_secret_text(decoded)
-        return _truncate_string(redacted, max_string_chars)
+            decoded = None
+        if decoded is not None:
+            is_redacted = _redact_secret_text(decoded) != decoded
+        if is_redacted:
+            return f"<bytes len={len(value)} <redacted>>", False
+        return f"<bytes len={len(value)}>", False
 
     if value is None or isinstance(value, (bool, int, float)):
         return value, False

@@ -163,6 +163,12 @@ def test_summarize_value_redacts_key_value_secret_bytes():
     assert "<redacted>" in summary["preview"]
 
 
+def test_summarize_value_does_not_preview_plain_bytes_content():
+    summary = summarize_value(b"plain-bytes")
+
+    assert "plain-bytes" not in summary["preview"]
+
+
 def test_summarize_value_redacts_authorization_secret_bytes():
     summary = summarize_value(b"Authorization: Bearer byte-secret")
 
@@ -244,6 +250,24 @@ def test_event_builder_redacts_secret_bytes_from_payloads():
     assert "byte-secret" not in rendered
     assert "b'token=byte-secret'" not in rendered
     assert "<redacted>" in rendered
+
+
+def test_event_builder_does_not_emit_plain_bytes_content():
+    builder = HarnessEventBuilder(
+        thread_id="thread-1",
+        run_id="run-1",
+        graph_id="agent",
+        kernel_mode="shadow",
+    )
+
+    event = builder.build(
+        "run.started",
+        input_summary={"blob": b"plain-bytes"},
+    )
+
+    blob = event["input_summary"]["blob"]
+    assert not isinstance(blob, bytes)
+    assert "plain-bytes" not in repr(blob)
 
 
 def test_event_builder_bounds_summary_strings_without_flattening_structure():
