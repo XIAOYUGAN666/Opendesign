@@ -12,7 +12,11 @@ def test_project_layered_state_maps_legacy_namespaces():
     legacy_state = {
         "messages": [HumanMessage(content="hello"), AIMessage(content="hi")],
         "agent_todos": [{"id": "todo-1", "status": "open"}],
+        "agent_tasks": [{"id": "agent-task-1", "status": "pending"}],
         "background_tasks": [{"id": "task-1", "status": "running"}],
+        "team_members": [{"name": "alice", "role": "reviewer"}],
+        "team_messages": [{"from_agent": "alice", "content": "ready"}],
+        "team_protocols": [{"request_id": "req-1", "status": "pending"}],
         "mcp": {"generic_extension": {"enabled": True}},
         "selected_model": {"model_id": "model-a"},
         "model_trace": [{"model_id": "model-a", "status": "success"}],
@@ -26,7 +30,12 @@ def test_project_layered_state_maps_legacy_namespaces():
     assert projected["conversation"]["message_count"] == 2
     assert projected["conversation"]["latest_message_type"] == "ai"
     assert projected["planning"]["todos"] == legacy_state["agent_todos"]
+    assert projected["planning"]["agent_tasks"] == legacy_state["agent_tasks"]
+    assert projected["tasks"]["agent_tasks"] == legacy_state["agent_tasks"]
     assert projected["tasks"]["background_tasks"] == legacy_state["background_tasks"]
+    assert projected["tasks"]["team_members"] == legacy_state["team_members"]
+    assert projected["tasks"]["team_messages"] == legacy_state["team_messages"]
+    assert projected["tasks"]["team_protocols"] == legacy_state["team_protocols"]
     assert projected["extensions"] == legacy_state["mcp"]
     assert projected["model"]["selected"] == legacy_state["selected_model"]
     assert projected["model"]["trace"] == legacy_state["model_trace"]
@@ -34,6 +43,21 @@ def test_project_layered_state_maps_legacy_namespaces():
     assert projected["context"]["summary"] == "compressed context"
     assert projected["harness"]["kernel_mode"] == "shadow"
     assert projected["ui"]["run_inspector"]["event_count"] == 1
+
+
+def test_project_layered_state_exposes_harness_state_version_and_event_cursor():
+    events = [
+        {"event_id": "missing", "event_type": "run.started"},
+        {"event_id": "invalid", "event_type": "node.started", "sequence": "bad"},
+        {"event_id": "earlier", "event_type": "node.finished", "sequence": 3},
+        {"event_id": "latest", "event_type": "node.finished", "sequence": "7"},
+    ]
+
+    projected = project_layered_state({}, events=events)
+
+    assert projected["harness"]["state_version"] == "2026-06-10.v1"
+    assert projected["harness"]["event_cursor"] == 7
+    assert project_layered_state({}, events=[])["harness"]["event_cursor"] == 0
 
 
 def test_project_layered_state_exposes_events_sorted_by_sequence():
@@ -109,6 +133,10 @@ def test_project_layered_state_extracts_middleware_plan_from_event_output():
         "state",
         "prompt",
     ]
+    assert projected["ui"]["run_inspector"]["middleware_plan"] == [
+        "state",
+        "prompt",
+    ]
 
 
 def test_project_layered_state_extracts_middleware_plan_from_summary_preview():
@@ -132,6 +160,41 @@ def test_project_layered_state_extracts_middleware_plan_from_summary_preview():
         "state",
         "prompt",
     ]
+    assert projected["ui"]["run_inspector"]["middleware_plan"] == [
+        "state",
+        "prompt",
+    ]
+
+
+def test_project_layered_state_extracts_ui_middleware_plan_from_nested_summary_preview():
+    projected = project_layered_state(
+        {},
+        events=[
+            {
+                "event_type": "middleware.plan.created",
+                "sequence": 1,
+                "output_summary": {
+                    "middleware_names": {
+                        "type": "list",
+                        "size": 2,
+                        "truncated": False,
+                        "preview": "['state', 'prompt']",
+                    },
+                },
+            }
+        ],
+    )
+
+    assert projected["ui"]["run_inspector"]["middleware_plan"] == [
+        "state",
+        "prompt",
+    ]
+
+
+def test_project_layered_state_includes_empty_ui_middleware_plan():
+    projected = project_layered_state({}, events=[])
+
+    assert projected["ui"]["run_inspector"]["middleware_plan"] == []
 
 
 def test_project_layered_state_ignores_non_dict_mcp():

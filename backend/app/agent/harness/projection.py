@@ -7,6 +7,7 @@ from typing import Any
 from app.agent.harness.state import LayeredAgentState
 
 MAX_UI_EVENTS = 100
+STATE_VERSION = "2026-06-10.v1"
 
 
 def project_layered_state(
@@ -20,7 +21,11 @@ def project_layered_state(
     recent_events = sorted_events[-MAX_UI_EVENTS:]
     messages = _copy_list(legacy_state.get("messages"))
 
-    harness: dict[str, Any] = {"kernel_mode": kernel_mode}
+    harness: dict[str, Any] = {
+        "kernel_mode": kernel_mode,
+        "state_version": STATE_VERSION,
+        "event_cursor": _event_cursor(recent_events),
+    }
     middleware_names = _extract_middleware_names_from_events(sorted_events)
     if middleware_names:
         harness["middleware_plan"] = {"middleware_names": middleware_names}
@@ -45,6 +50,7 @@ def project_layered_state(
                 "events": recent_events,
                 "event_count": len(event_list),
                 "latest_status": _latest_status(sorted_events),
+                "middleware_plan": middleware_names,
             }
         },
     }
@@ -55,6 +61,12 @@ def _event_sequence(event: Mapping[str, Any]) -> int:
         return int(event.get("sequence", 0))
     except (TypeError, ValueError):
         return 0
+
+
+def _event_cursor(sorted_events: Sequence[Mapping[str, Any]]) -> int:
+    if not sorted_events:
+        return 0
+    return _event_sequence(sorted_events[-1])
 
 
 def _latest_status(sorted_events: list[dict[str, Any]]) -> str:
@@ -182,6 +194,7 @@ def _knowledge_namespace(legacy_state: Mapping[str, Any]) -> dict[str, Any]:
 
 def _tasks_namespace(legacy_state: Mapping[str, Any]) -> dict[str, Any]:
     tasks: dict[str, Any] = {}
+    _put_if_present(tasks, legacy_state, "agent_tasks", "agent_tasks")
     _put_if_present(tasks, legacy_state, "background_tasks", "background_tasks")
     _put_if_present(
         tasks,
@@ -189,6 +202,9 @@ def _tasks_namespace(legacy_state: Mapping[str, Any]) -> dict[str, Any]:
         "background_notifications",
         "background_notifications",
     )
+    _put_if_present(tasks, legacy_state, "team_members", "team_members")
+    _put_if_present(tasks, legacy_state, "team_messages", "team_messages")
+    _put_if_present(tasks, legacy_state, "team_protocols", "team_protocols")
     return tasks
 
 
