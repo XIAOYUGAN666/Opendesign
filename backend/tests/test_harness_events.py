@@ -148,6 +148,38 @@ def test_redact_mapping_catches_normalized_secret_keys_and_nested_values():
     assert "visible" in redacted["nested"][2]
 
 
+def test_redact_mapping_preserves_token_like_non_secret_keys():
+    redacted = redact_mapping(
+        {
+            "client_id": "client-123",
+            "access_count": 7,
+            "keyboard": "qwerty",
+            "monkey": "visible",
+        }
+    )
+
+    assert redacted["client_id"] == "client-123"
+    assert redacted["access_count"] == 7
+    assert redacted["keyboard"] == "qwerty"
+    assert redacted["monkey"] == "visible"
+
+
+def test_redact_mapping_redacts_prefixed_secret_key_shapes():
+    redacted = redact_mapping(
+        {
+            "service_api_key": "service-secret",
+            "vendor_client_secret": "vendor-secret",
+            "my_access_token": "access-secret",
+            "xapikey": "x-secret",
+        }
+    )
+
+    assert redacted["service_api_key"] == "<redacted>"
+    assert redacted["vendor_client_secret"] == "<redacted>"
+    assert redacted["my_access_token"] == "<redacted>"
+    assert redacted["xapikey"] == "<redacted>"
+
+
 def test_test_fixtures_use_generic_secret_names():
     source = Path(__file__).read_text(encoding="utf-8").lower()
 
@@ -164,6 +196,66 @@ def test_summarize_value_keeps_large_payloads_bounded():
     assert _contains_truncation_marker(summary["preview"])
 
 
+def test_summarize_value_bounds_huge_mapping_keys_and_reports_truncation():
+    class HugeKey:
+        def __str__(self):
+            return "large-key-" + ("A" * 5000)
+
+    summary = summarize_value({HugeKey(): "visible"})
+
+    assert summary["truncated"] is True
+    assert summary["size"] < 1000
+    assert "<truncated>" in summary["preview"]
+
+
+def test_event_builder_bounds_huge_mapping_keys_in_event_payloads():
+    class HugeKey:
+        def __str__(self):
+            return "event-key-" + ("A" * 5000)
+
+    builder = HarnessEventBuilder(
+        thread_id="thread-1",
+        run_id="run-1",
+        graph_id="agent",
+        kernel_mode="shadow",
+    )
+
+    event = builder.build("run.started", input_summary={HugeKey(): "visible"})
+
+    key = next(iter(event["input_summary"]))
+    rendered = repr(event)
+    assert len(key) <= MAX_STRING_CHARS
+    assert "<truncated>" in key
+    assert len(rendered) < 2000
+
+
+def test_redact_mapping_bounds_large_mapping_entries_with_marker():
+    redacted = redact_mapping({f"item_{index}": index for index in range(2000)})
+
+    assert len(redacted) < 2000
+    assert redacted["_truncated"] is True
+
+
+def test_summarize_value_marks_deep_nesting_cutoff():
+    value = {"level": {"level": {"level": {"level": {"level": {"level": "deep"}}}}}}
+
+    summary = summarize_value(value)
+
+    assert summary["truncated"] is True
+    assert "_truncated" in summary["preview"]
+
+
+def test_summarize_value_describes_unknown_objects_without_repr_payload():
+    class Unknown:
+        def __repr__(self):
+            return "Unknown(secret-from-repr)"
+
+    summary = summarize_value({"obj": Unknown()})
+
+    assert "secret-from-repr" not in summary["preview"]
+    assert "<Unknown>" in summary["preview"]
+
+
 def test_summarize_value_redacts_before_previewing():
     summary = summarize_value(
         {
@@ -178,6 +270,15 @@ def test_summarize_value_redacts_before_previewing():
     assert "preview-secret" not in summary["preview"]
     assert "basic-secret" not in summary["preview"]
     assert "client-preview-secret" not in summary["preview"]
+
+
+def test_summarize_value_redacts_large_secret_strings_with_bounded_preview():
+    summary = summarize_value("token=large-secret " + ("A" * 10000))
+
+    assert len(summary["preview"]) <= MAX_PREVIEW_CHARS
+    assert summary["truncated"] is True
+    assert "large-secret" not in summary["preview"]
+    assert "<redacted>" in summary["preview"]
 
 
 def test_summarize_value_redacts_key_value_secret_strings():
@@ -220,6 +321,23 @@ def test_summarize_value_redacts_authorization_secret_bytes():
 
     assert "byte-secret" not in summary["preview"]
     assert "<redacted>" in summary["preview"]
+
+
+def test_summarize_value_decodes_only_bounded_slice_for_large_bytes():
+    class GuardedBytes(bytes):
+        def decode(self, *args, **kwargs):
+            raise AssertionError("full bytes decode should not be called")
+
+    raw = GuardedBytes(b"token=byte-secret " + (b"A" * 10000))
+
+    summary = summarize_value(raw)
+
+    assert summary["type"] == "GuardedBytes"
+    assert summary["truncated"] is True
+    assert "byte-secret" not in summary["preview"]
+    assert "<bytes len=10018" in summary["preview"]
+    assert "<redacted>" in summary["preview"]
+    assert "<truncated>" in summary["preview"]
 
 
 def test_summarize_value_safely_summarizes_non_utf8_bytes():

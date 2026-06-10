@@ -7,22 +7,18 @@ from typing import Any, Literal, TypedDict
 from uuid import uuid4
 
 HARNESS_EVENT_SCHEMA_VERSION = "2026-06-10.v1"
-SECRET_KEYS = {"api_key", "apikey", "authorization", "password", "secret", "token"}
-SECRET_KEY_FRAGMENTS = {
-    "access",
-    "api",
-    "apikey",
-    "authorization",
-    "bearer",
-    "client",
-    "key",
-    "password",
-    "refresh",
-    "secret",
-    "token",
-}
+SECRET_KEY_TOKENS = {"authorization", "auth", "password", "secret", "token"}
+SECRET_KEY_COMPACT_TOKENS = {"apikey", "xapikey"}
+SECRET_KEY_TOKEN_SUFFIXES = (
+    ("api", "key"),
+    ("x", "api", "key"),
+    ("access", "token"),
+    ("refresh", "token"),
+    ("client", "secret"),
+)
 MAX_PREVIEW_CHARS = 512
 MAX_STRING_CHARS = 256
+MAX_TEXT_INSPECT_CHARS = MAX_STRING_CHARS * 4
 MAX_MAPPING_ENTRIES = 50
 MAX_SEQUENCE_ITEMS = 50
 MAX_SANITIZE_DEPTH = 6
@@ -34,6 +30,10 @@ SECRET_TEXT_KEY_PATTERN = (
 )
 JSON_SECRET_PATTERN = re.compile(
     rf"([\"'](?:{SECRET_TEXT_KEY_PATTERN})[\"']\s*:\s*[\"'])(.*?)([\"'])",
+    re.IGNORECASE,
+)
+JSON_SECRET_UNTERMINATED_PATTERN = re.compile(
+    rf"([\"'](?:{SECRET_TEXT_KEY_PATTERN})[\"']\s*:\s*[\"'])([^\"'\r\n}}\]]*)",
     re.IGNORECASE,
 )
 SECRET_ASSIGNMENT_PATTERN = re.compile(
@@ -94,11 +94,29 @@ def _normalize_key(key: object) -> str:
     return re.sub(r"[^0-9A-Za-z]", "", str(key)).lower()
 
 
+def _key_tokens(key: object) -> list[str]:
+    key_text = str(key)
+    tokenized = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", key_text)
+    return [
+        token.lower()
+        for token in re.split(r"[^0-9A-Za-z]+", tokenized)
+        if token
+    ]
+
+
 def _is_secret_key(key: object) -> bool:
-    normalized = _normalize_key(key)
-    return normalized in SECRET_KEYS or any(
-        fragment in normalized for fragment in SECRET_KEY_FRAGMENTS
-    )
+    tokens = _key_tokens(key)
+    if any(token in SECRET_KEY_TOKENS for token in tokens):
+        return True
+
+    if any(token in SECRET_KEY_COMPACT_TOKENS for token in tokens):
+        return True
+
+    for suffix in SECRET_KEY_TOKEN_SUFFIXES:
+        if len(tokens) >= len(suffix) and tuple(tokens[-len(suffix) :]) == suffix:
+            return True
+
+    return _normalize_key(key) in SECRET_KEY_COMPACT_TOKENS
 
 
 def _truncation_marker() -> dict[str, bool]:
@@ -115,6 +133,7 @@ def _truncate_string(value: str, max_string_chars: int | None) -> tuple[str, boo
 
 def _redact_secret_text(value: str) -> str:
     redacted = JSON_SECRET_PATTERN.sub(r"\1<redacted>\3", value)
+    redacted = JSON_SECRET_UNTERMINATED_PATTERN.sub(r"\1<redacted>", redacted)
     if AUTH_TEXT_PATTERN.fullmatch(redacted.strip()):
         return "<redacted>"
     redacted = AUTH_ASSIGNMENT_PATTERN.sub(r"\1\2<redacted>", redacted)
@@ -123,8 +142,25 @@ def _redact_secret_text(value: str) -> str:
     return BARE_SECRET_TOKEN_PATTERN.sub("<redacted>", redacted)
 
 
-def _sanitize_mapping_key(key: object) -> str:
-    return _redact_secret_text(str(key))
+def _text_inspect_limit(max_string_chars: int | None) -> int:
+    if max_string_chars is None:
+        return MAX_TEXT_INSPECT_CHARS
+    return max(max_string_chars * 4, max_string_chars, len(TRUNCATED_TEXT))
+
+
+def _sanitize_string(value: str, max_string_chars: int | None) -> tuple[str, bool]:
+    inspect_limit = _text_inspect_limit(max_string_chars)
+    inspect_value = value[:inspect_limit]
+    inspect_truncated = len(value) > len(inspect_value)
+    redacted = _redact_secret_text(inspect_value)
+    bounded, output_truncated = _truncate_string(redacted, max_string_chars)
+    return bounded, inspect_truncated or output_truncated
+
+
+def _sanitize_mapping_key(
+    key: object, max_string_chars: int | None
+) -> tuple[str, bool]:
+    return _sanitize_string(str(key), max_string_chars)
 
 
 def _bounded_sanitize(
@@ -148,8 +184,9 @@ def _bounded_sanitize(
                 truncated = True
                 break
 
-            key_text = _sanitize_mapping_key(key)
-            if _is_secret_key(key):
+            key_text, key_truncated = _sanitize_mapping_key(key, max_string_chars)
+            truncated = truncated or key_truncated
+            if _is_secret_key(key_text):
                 sanitized[key_text] = "<redacted>"
                 continue
 
@@ -190,20 +227,24 @@ def _bounded_sanitize(
         return sanitized_items, truncated
 
     if isinstance(value, str):
-        redacted = _redact_secret_text(value)
-        return _truncate_string(redacted, max_string_chars)
+        return _sanitize_string(value, max_string_chars)
 
     if isinstance(value, bytes):
-        is_redacted = False
+        inspect_limit = _text_inspect_limit(max_string_chars)
+        inspect_value = bytes(value[:inspect_limit])
+        inspect_truncated = len(value) > len(inspect_value)
         try:
-            decoded = value.decode("utf-8")
+            decoded = inspect_value.decode("utf-8")
         except UnicodeDecodeError:
             decoded = None
-        if decoded is not None:
-            is_redacted = _redact_secret_text(decoded) != decoded
+        is_redacted = decoded is not None and _redact_secret_text(decoded) != decoded
+        markers = []
         if is_redacted:
-            return f"<bytes len={len(value)} <redacted>>", False
-        return f"<bytes len={len(value)}>", False
+            markers.append("<redacted>")
+        if inspect_truncated:
+            markers.append(TRUNCATED_TEXT)
+        suffix = f" {' '.join(markers)}" if markers else ""
+        return f"<bytes len={len(value)}{suffix}>", inspect_truncated
 
     if value is None or isinstance(value, (bool, int, float)):
         return value, False
