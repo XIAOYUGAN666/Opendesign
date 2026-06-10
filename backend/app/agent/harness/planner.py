@@ -122,7 +122,9 @@ def _add_edge(
     source: str,
     target: str,
 ) -> None:
-    if source == target or target in graph[source]:
+    if source == target:
+        raise MiddlewarePlanError(f"middleware dependency cycle involving: {source}")
+    if target in graph[source]:
         return
     graph[source].add(target)
     indegree[target] += 1

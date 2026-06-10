@@ -134,6 +134,44 @@ def test_cycle_raises_plan_error():
         plan_middlewares([first, second])
 
 
+def test_before_self_constraint_raises_cycle_plan_error():
+    middleware = _Middleware("trace", before={"trace"})
+
+    with pytest.raises(MiddlewarePlanError, match="cycle"):
+        plan_middlewares([middleware])
+
+
+def test_after_self_constraint_raises_cycle_plan_error():
+    middleware = _Middleware("trace", after={"trace"})
+
+    with pytest.raises(MiddlewarePlanError, match="cycle"):
+        plan_middlewares([middleware])
+
+
+def test_self_required_capability_raises_cycle_plan_error():
+    middleware = _Middleware(
+        "state",
+        provides={"state.projected"},
+        requires={"state.projected"},
+    )
+
+    with pytest.raises(MiddlewarePlanError, match="cycle"):
+        plan_middlewares([middleware])
+
+
+def test_duplicate_non_self_edge_is_idempotent():
+    state = _Middleware("state", provides={"state.projected"})
+    prompt = _Middleware(
+        "prompt",
+        requires={"state.projected"},
+        after={"state"},
+    )
+
+    planned = plan_middlewares([prompt, state])
+
+    assert _names(planned) == ["state", "prompt"]
+
+
 def test_duplicate_middleware_names_raise_plan_error():
     first = _Middleware("trace")
     second = _Middleware("trace")
