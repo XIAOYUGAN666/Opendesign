@@ -146,3 +146,34 @@ def test_unknown_source_is_runtime_category():
     assert error["category"] == "runtime"
     assert error["code"] == "UNKNOWN"
     assert default_recovery_action(error) is RecoveryAction.ABORT_RUN
+
+
+def test_short_metadata_is_preserved_and_cannot_override_operation():
+    error = classify_exception(
+        RuntimeError("failed"),
+        source="runtime",
+        operation="graph.step",
+        metadata={"attempt": 2, "operation": "caller.override", "trace_id": "abc123"},
+    )
+
+    assert error["metadata"] == {
+        "operation": "graph.step",
+        "attempt": 2,
+        "trace_id": "abc123",
+    }
+
+
+def test_large_metadata_is_bounded_and_marked_truncated():
+    metadata = {f"key_{index:03d}": index for index in range(100)}
+
+    error = classify_exception(
+        RuntimeError("failed"),
+        source="runtime",
+        operation="graph.step",
+        metadata=metadata,
+    )
+
+    assert error["metadata"]["operation"] == "graph.step"
+    assert error["metadata"]["_truncated"] is True
+    assert len(error["metadata"]) <= 52
+    assert len(error["metadata"]) < len(metadata)

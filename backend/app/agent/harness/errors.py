@@ -100,8 +100,11 @@ _VALIDATION_MARKERS = (
     "pydantic",
 )
 _MAX_MESSAGE_CHARS = 1000
+_MAX_METADATA_ENTRIES = 50
 _MAX_METADATA_STRING_CHARS = 500
 _MAX_METADATA_KEY_CHARS = 80
+_METADATA_TRUNCATED_KEY = "_truncated"
+_RESERVED_METADATA_KEYS = frozenset({"operation", _METADATA_TRUNCATED_KEY})
 
 
 def classify_exception(
@@ -266,11 +269,22 @@ def _metadata(
     if not metadata:
         return result
 
+    added_keys: list[str] = []
+    truncated = False
     for key, value in metadata.items():
         safe_key = _bounded_string(str(key), max_chars=_MAX_METADATA_KEY_CHARS)
-        if safe_key == "operation":
+        if safe_key in _RESERVED_METADATA_KEYS:
             continue
+        if len(result) >= _MAX_METADATA_ENTRIES:
+            if added_keys:
+                result.pop(added_keys.pop(), None)
+            truncated = True
+            break
+        if safe_key not in result:
+            added_keys.append(safe_key)
         result[safe_key] = _metadata_value(value)
+    if truncated:
+        result[_METADATA_TRUNCATED_KEY] = True
     return result
 
 
