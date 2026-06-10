@@ -4,9 +4,9 @@ from pathlib import Path
 
 from app.agent.harness.events import (
     HARNESS_EVENT_SCHEMA_VERSION,
-    HarnessEventBuilder,
     MAX_PREVIEW_CHARS,
     MAX_STRING_CHARS,
+    HarnessEventBuilder,
     redact_mapping,
     summarize_value,
 )
@@ -24,6 +24,16 @@ def _contains_truncation_marker(value):
     if isinstance(value, (list, tuple, set)):
         return any(_contains_truncation_marker(item) for item in value)
     return False
+
+
+def _wide_tree():
+    return {
+        f"k{index}": {
+            f"j{nested_index}": list(range(50))
+            for nested_index in range(50)
+        }
+        for index in range(50)
+    }
 
 
 def test_event_builder_assigns_required_fields_and_sequence():
@@ -115,6 +125,36 @@ def test_redact_mapping_removes_secret_values():
     assert redacted["nested"]["safe"] == "visible"
 
 
+def test_redact_mapping_preserves_token_metric_fields_and_redacts_token():
+    redacted = redact_mapping(
+        {
+            "token_estimate": 123,
+            "token_count": 9,
+            "token_usage": {"total": 10},
+            "token": "secret",
+        }
+    )
+
+    assert redacted["token_estimate"] == 123
+    assert redacted["token_count"] == 9
+    assert redacted["token_usage"] == {"total": 10}
+    assert redacted["token"] == "<redacted>"
+
+
+def test_redact_mapping_redacts_explicit_secret_key_shapes():
+    redacted = redact_mapping(
+        {
+            "my_access_token": "secret",
+            "service_api_key": "secret",
+            "client_secret": "secret",
+        }
+    )
+
+    assert redacted["my_access_token"] == "<redacted>"
+    assert redacted["service_api_key"] == "<redacted>"
+    assert redacted["client_secret"] == "<redacted>"
+
+
 def test_redact_mapping_catches_normalized_secret_keys_and_nested_values():
     redacted = redact_mapping(
         {
@@ -138,7 +178,7 @@ def test_redact_mapping_catches_normalized_secret_keys_and_nested_values():
     assert redacted["client_secret"] == "<redacted>"
     assert redacted["access_token"] == "<redacted>"
     assert redacted["refresh_token"] == "<redacted>"
-    assert redacted["internal_token"] == "<redacted>"
+    assert redacted["internal_token"] == "internal-token"
     assert redacted["x-api-key"] == "<redacted>"
     assert redacted["nested"][0]["Authorization"] == "<redacted>"
     assert redacted["nested"][0]["safe"] == "visible"
@@ -196,6 +236,14 @@ def test_summarize_value_keeps_large_payloads_bounded():
     assert _contains_truncation_marker(summary["preview"])
 
 
+def test_summarize_value_bounds_nested_wide_tree_with_global_budget():
+    summary = summarize_value(_wide_tree())
+
+    assert summary["size"] < 20000
+    assert summary["truncated"] is True
+    assert _contains_truncation_marker(summary["preview"])
+
+
 def test_summarize_value_bounds_huge_mapping_keys_and_reports_truncation():
     class HugeKey:
         def __str__(self):
@@ -227,6 +275,20 @@ def test_event_builder_bounds_huge_mapping_keys_in_event_payloads():
     assert len(key) <= MAX_STRING_CHARS
     assert "<truncated>" in key
     assert len(rendered) < 2000
+
+
+def test_event_builder_bounds_nested_wide_tree_summary_with_global_budget():
+    builder = HarnessEventBuilder(
+        thread_id="thread-1",
+        run_id="run-1",
+        graph_id="agent",
+        kernel_mode="shadow",
+    )
+
+    event = builder.build("run.started", input_summary=_wide_tree())
+
+    assert len(repr(event["input_summary"])) < 20000
+    assert _contains_truncation_marker(event["input_summary"])
 
 
 def test_redact_mapping_bounds_large_mapping_entries_with_marker():

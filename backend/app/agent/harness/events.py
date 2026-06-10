@@ -7,7 +7,8 @@ from typing import Any, Literal, TypedDict
 from uuid import uuid4
 
 HARNESS_EVENT_SCHEMA_VERSION = "2026-06-10.v1"
-SECRET_KEY_TOKENS = {"authorization", "auth", "password", "secret", "token"}
+SECRET_KEY_TOKENS = {"authorization", "auth", "password", "secret"}
+SECRET_KEY_EXACT_TOKENS = {"token"}
 SECRET_KEY_COMPACT_TOKENS = {"apikey", "xapikey"}
 SECRET_KEY_TOKEN_SUFFIXES = (
     ("api", "key"),
@@ -22,7 +23,9 @@ MAX_TEXT_INSPECT_CHARS = MAX_STRING_CHARS * 4
 MAX_MAPPING_ENTRIES = 50
 MAX_SEQUENCE_ITEMS = 50
 MAX_SANITIZE_DEPTH = 6
+MAX_SANITIZE_NODES = 600
 TRUNCATED_TEXT = "<truncated>"
+TRUNCATED_PREVIEW_SUFFIX = "... [truncated]"
 SECRET_TEXT_KEY_PATTERN = (
     r"(?:[0-9A-Za-z]+[_-]+)*"
     r"(?:access[_-]?token|refresh[_-]?token|client[_-]?secret|"
@@ -86,6 +89,21 @@ class HarnessEvent(TypedDict, total=False):
     metadata: dict[str, Any]
 
 
+class _SanitizeBudget:
+    def __init__(self, max_nodes: int) -> None:
+        self.remaining = max_nodes
+
+    @property
+    def exhausted(self) -> bool:
+        return self.remaining <= 0
+
+    def consume(self) -> bool:
+        if self.exhausted:
+            return False
+        self.remaining -= 1
+        return True
+
+
 def utc_now_iso() -> str:
     return datetime.now(UTC).isoformat()
 
@@ -106,6 +124,9 @@ def _key_tokens(key: object) -> list[str]:
 
 def _is_secret_key(key: object) -> bool:
     tokens = _key_tokens(key)
+    if len(tokens) == 1 and tokens[0] in SECRET_KEY_EXACT_TOKENS:
+        return True
+
     if any(token in SECRET_KEY_TOKENS for token in tokens):
         return True
 
@@ -189,9 +210,17 @@ def _bounded_sanitize(
     max_depth: int = MAX_SANITIZE_DEPTH,
     max_mapping_entries: int = MAX_MAPPING_ENTRIES,
     max_sequence_items: int = MAX_SEQUENCE_ITEMS,
+    max_nodes: int = MAX_SANITIZE_NODES,
     max_string_chars: int | None = MAX_STRING_CHARS,
     _depth: int = 0,
+    _budget: _SanitizeBudget | None = None,
 ) -> tuple[Any, bool]:
+    if _budget is None:
+        _budget = _SanitizeBudget(max_nodes)
+
+    if not _budget.consume():
+        return _truncation_marker(), True
+
     if _depth >= max_depth:
         return _truncation_marker(), True
 
@@ -204,9 +233,18 @@ def _bounded_sanitize(
                 truncated = True
                 break
 
+            if not _budget.consume():
+                sanitized["_truncated"] = True
+                truncated = True
+                break
+
             key_text, key_truncated = _sanitize_mapping_key(key, max_string_chars)
             truncated = truncated or key_truncated
             if _is_secret_key(key_text):
+                if not _budget.consume():
+                    sanitized["_truncated"] = True
+                    truncated = True
+                    break
                 sanitized[key_text] = "<redacted>"
                 continue
 
@@ -215,11 +253,16 @@ def _bounded_sanitize(
                 max_depth=max_depth,
                 max_mapping_entries=max_mapping_entries,
                 max_sequence_items=max_sequence_items,
+                max_nodes=max_nodes,
                 max_string_chars=max_string_chars,
                 _depth=_depth + 1,
+                _budget=_budget,
             )
             sanitized[key_text] = sanitized_item
             truncated = truncated or item_truncated
+            if _budget.exhausted:
+                sanitized["_truncated"] = True
+                break
         return sanitized, truncated
 
     if isinstance(value, (list, tuple, set)):
@@ -236,11 +279,15 @@ def _bounded_sanitize(
                 max_depth=max_depth,
                 max_mapping_entries=max_mapping_entries,
                 max_sequence_items=max_sequence_items,
+                max_nodes=max_nodes,
                 max_string_chars=max_string_chars,
                 _depth=_depth + 1,
+                _budget=_budget,
             )
             sanitized_items.append(sanitized_item)
             truncated = truncated or item_truncated
+            if _budget.exhausted:
+                break
 
         if isinstance(value, tuple):
             return tuple(sanitized_items), truncated
@@ -268,6 +315,15 @@ def _summarize_mapping(value: dict[str, Any] | None) -> dict[str, Any]:
     return sanitized
 
 
+def _preview_text(text: str) -> str:
+    if len(text) <= MAX_PREVIEW_CHARS:
+        return text
+    return (
+        text[: MAX_PREVIEW_CHARS - len(TRUNCATED_PREVIEW_SUFFIX)]
+        + TRUNCATED_PREVIEW_SUFFIX
+    )
+
+
 def summarize_value(value: Any) -> dict[str, Any]:
     sanitized, sanitizer_truncated = _bounded_sanitize(value)
     text = repr(sanitized)
@@ -276,7 +332,7 @@ def summarize_value(value: Any) -> dict[str, Any]:
         "type": "none" if value is None else type(value).__name__,
         "size": len(text),
         "truncated": sanitizer_truncated or preview_truncated,
-        "preview": text[:MAX_PREVIEW_CHARS],
+        "preview": _preview_text(text),
     }
 
 
