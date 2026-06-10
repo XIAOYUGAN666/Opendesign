@@ -179,6 +179,39 @@ async def load_mcp_tools(
     return tools
 
 
+async def load_tools_for_connectors(
+    settings: AppSettings,
+    connector_ids: list[str],
+) -> list[BaseTool]:
+    _ = settings
+    from app.mcp_runtime.discovery import mcp_client_connection_config
+    from app.mcp_runtime.service import mcp_runtime_service
+
+    service = mcp_runtime_service()
+    client_servers: dict[str, dict[str, Any]] = {}
+    for connector_id in connector_ids:
+        try:
+            client_servers[connector_id] = mcp_client_connection_config(
+                service.client_config(connector_id)
+            )
+        except KeyError:
+            continue
+    if not client_servers:
+        return []
+    client = MultiServerMCPClient(client_servers)
+    tools: list[BaseTool] = []
+    for connector_id in connector_ids:
+        if connector_id not in client_servers:
+            continue
+        server_tools = await client.get_tools(server_name=connector_id)
+        tools.extend(
+            canonicalize_mcp_tool(tool, connector_id)
+            for tool in server_tools
+            if isinstance(tool, BaseTool)
+        )
+    return tools
+
+
 class McpToolProvider:
     def __init__(self, settings: AppSettings) -> None:
         self.settings = settings
@@ -188,14 +221,18 @@ class McpToolProvider:
     async def tools_for_state(self, state: dict[str, Any] | None) -> list[BaseTool]:
         self._refresh_mcp_servers_if_needed()
         snapshot = _state_mcp_snapshot(state)
-        server_names = tuple(connected_mcp_server_names(self.settings, state))
+        server_names = tuple(
+            str(name).strip()
+            for name in snapshot.get("enabled_connectors") or []
+            if str(name).strip()
+        )
         if not server_names:
             return []
         cache_key = (server_names, str(snapshot.get("catalog_revision") or "legacy"))
         if cache_key not in self._cache:
-            loaded_tools = await load_mcp_tools(
+            loaded_tools = await load_tools_for_connectors(
                 self.settings,
-                force_enabled_names=server_names,
+                list(server_names),
             )
             self._cache[cache_key] = [
                 self._canonicalize_loaded_tool(tool, server_names)

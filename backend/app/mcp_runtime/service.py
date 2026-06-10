@@ -107,6 +107,10 @@ class McpRuntimeService:
         self._catalog_cache[connector_id] = merge_discovered_capabilities(manifest, discovered)
         return self.capabilities(connector_id)
 
+    def client_config(self, connector_id: str) -> dict[str, Any]:
+        manifest = self._manifest(connector_id)
+        return self._adapter(manifest).build_client_config(manifest, {})
+
     def logs(self, connector_id: str, lines: int) -> dict[str, Any]:
         manifest = self._manifest(connector_id)
         return self._adapter(manifest).logs(manifest, lines)

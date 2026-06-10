@@ -56,6 +56,7 @@ class ToolDescriptor:
     requires_flag: str | None = None
     requires_confirmation: bool = False
     enabled_by_default: bool = False
+    profile: str | None = None
     description: str = ""
 
     def is_enabled_for_state(self, state: dict[str, Any]) -> bool:
@@ -221,6 +222,14 @@ def is_mcp_control_tool(tool: Any) -> bool:
     }
 
 
+def is_mcp_runtime_status_tool(tool: Any) -> bool:
+    return str(getattr(tool, "name", "") or "") in {
+        "mcp_list_connectors",
+        "mcp_get_connector_status",
+        "mcp_get_thread_settings",
+    }
+
+
 def _tool_metadata(tool: Any) -> dict[str, Any]:
     metadata = getattr(tool, "metadata", None)
     return dict(metadata) if isinstance(metadata, dict) else {}
@@ -304,6 +313,20 @@ def describe_tool(
         )
 
     if is_mcp_control_tool(tool):
+        return ToolDescriptor(
+            tool=tool,
+            name=name,
+            source=source or "builtin",
+            group=group or "mcp",
+            risk_level=risk_level or "read",
+            read_only=True if read_only is None else read_only,
+            requires_flag=requires_flag,
+            requires_confirmation=False if requires_confirmation is None else requires_confirmation,
+            enabled_by_default=True if enabled_by_default is None else enabled_by_default,
+            description=description,
+        )
+
+    if is_mcp_runtime_status_tool(tool):
         return ToolDescriptor(
             tool=tool,
             name=name,
@@ -477,6 +500,7 @@ def describe_tool(
             "enabledByDefault",
             "mcp_enabled_by_default",
         )
+        metadata_profile = metadata.get("profile")
         return ToolDescriptor(
             tool=tool,
             name=name,
@@ -499,6 +523,7 @@ def describe_tool(
                 if enabled_by_default is None
                 else enabled_by_default
             ),
+            profile=str(metadata_profile).strip() if metadata_profile else None,
             description=description,
         )
 
@@ -555,6 +580,17 @@ def build_tool_registry(
     if settings is not None:
         registry.register_many(
             build_mcp_control_tools(settings),
+            source="builtin",
+            group="mcp",
+            risk_level="read",
+            read_only=True,
+            enabled_by_default=True,
+        )
+        from app.mcp_runtime.service import mcp_runtime_service
+        from app.mcp_runtime.tools import build_mcp_runtime_status_tools
+
+        registry.register_many(
+            build_mcp_runtime_status_tools(mcp_runtime_service()),
             source="builtin",
             group="mcp",
             risk_level="read",

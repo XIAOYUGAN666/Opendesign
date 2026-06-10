@@ -43,7 +43,7 @@ from app.agent.tools.policy import PermissionPolicy
 from app.agent.tools.registry import ToolRegistry, build_runtime_tool_registry
 from app.agent.tools.tasks import TaskExecutor, configure_task_tool_hooks
 from app.knowledge.store import KnowledgeAdminStore
-from app.mcp_extensions.audit import McpAuditStore
+from app.mcp_runtime.audit import McpAuditStore
 from app.runtime.config import SETTINGS, AppSettings
 
 

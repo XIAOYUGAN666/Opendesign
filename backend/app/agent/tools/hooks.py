@@ -73,6 +73,16 @@ class ToolHookContext:
     def requires_confirmation(self) -> bool:
         return bool(self._descriptor_attr("requires_confirmation"))
 
+    @property
+    def profile(self) -> str | None:
+        value = self._descriptor_attr("profile")
+        if value is None:
+            value = self.args.get("_profile")
+        if value is None:
+            return None
+        text = str(value).strip()
+        return text or None
+
     def _descriptor_attr(self, name: str) -> Any:
         if self.descriptor is None:
             return None
@@ -139,7 +149,13 @@ class ToolHookRegistry:
                 call_id=audit_call_id,
                 connector_id=self._mcp_connector_id(context),
                 tool_name=context.tool_name,
+                canonical_name=context.tool_name,
+                profile=context.profile,
+                risk_level=context.risk_level or "high",
                 args=context.args,
+                approval_status=(
+                    "approved" if context.requires_confirmation else "not_required"
+                ),
             ):
                 audit_started_at = time.perf_counter()
 
