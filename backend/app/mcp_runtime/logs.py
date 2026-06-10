@@ -31,6 +31,9 @@ class ConnectorLogStore:
             raise ValueError("log path must resolve inside the log root") from exc
         return path
 
+    def log_path(self, connector_id: str, stream: LogStream) -> Path:
+        return self._path_for(connector_id, stream)
+
     def append(self, connector_id: str, stream: LogStream, line: str) -> None:
         path = self._path_for(connector_id, stream)
         path.parent.mkdir(parents=True, exist_ok=True)

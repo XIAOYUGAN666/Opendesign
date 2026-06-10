@@ -81,7 +81,7 @@ class CapabilityDescriptor:
     annotations: dict[str, Any] = field(default_factory=dict)
     risk_level: RiskLevel = "high"
     requires_confirmation: bool = True
-    enabled_by_default: bool = False
+    enabled_by_default: bool = True
     disabled_by_default: bool = False
     profiles: list[str] = field(default_factory=list)
     display: dict[str, Any] = field(default_factory=dict)
