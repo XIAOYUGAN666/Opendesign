@@ -78,16 +78,13 @@ _TRANSPORT_MARKERS = (
     "broken pipe",
     "dns",
 )
-_AUTH_MARKERS = (
-    "auth",
-    "authentication",
-    "authorization",
-    "unauthorized",
-    "forbidden",
-    "permission",
-    "access denied",
-    "credential",
-    "api key",
+_AUTH_MARKER_PATTERN = re.compile(
+    r"\b(?:"
+    r"authentication|authorization|unauthorized|forbidden|permissions?|"
+    r"credentials?|apikey"
+    r")\b"
+    r"|(?<![0-9a-z])api[\s_-]?key(?![0-9a-z])"
+    r"|\baccess\s+denied\b"
 )
 _VALIDATION_MARKERS = (
     "validation",
@@ -129,19 +126,20 @@ def classify_exception(
         retryable=retryable,
         safe_to_repeat=safe_to_repeat,
     )
+    raw_type = _bounded_string(type(exc).__name__)
     raw_message = _bounded_string(str(exc))
 
     return {
         "error_id": f"harness_error_{uuid4().hex}",
         "category": category,
         "code": code,
-        "message": raw_message or type(exc).__name__,
+        "message": raw_message or raw_type,
         "retryable": retryable,
         "recoverable_by_model": recoverable_by_model,
         "requires_user": requires_user,
         "safe_to_repeat": resolved_safe_to_repeat,
         "source": _bounded_string(source),
-        "raw_type": type(exc).__name__,
+        "raw_type": raw_type,
         "raw_message": raw_message,
         "metadata": _metadata(operation=operation, metadata=metadata),
     }
@@ -175,12 +173,14 @@ def _classify_code(exc: BaseException) -> str:
     status_code = _status_code(exc)
     text = _exception_text(exc)
 
-    if _is_auth_error(exc, status_code=status_code, text=text):
+    if _is_auth_error(exc, status_code=status_code):
         return "AUTH_REQUIRED"
     if status_code == 429 or _has_marker(text, _RATE_LIMIT_MARKERS):
         return "RATE_LIMIT"
     if _is_provider_5xx(status_code=status_code, text=text):
         return "PROVIDER_5XX"
+    if _has_auth_marker(text):
+        return "AUTH_REQUIRED"
     if isinstance(exc, TimeoutError) or _has_marker(text, _TIMEOUT_MARKERS):
         return "TIMEOUT"
     if isinstance(exc, ConnectionError) or _has_marker(text, _TRANSPORT_MARKERS):
@@ -224,12 +224,12 @@ def _is_auth_error(
     exc: BaseException,
     *,
     status_code: int | None,
-    text: str,
 ) -> bool:
-    return isinstance(exc, PermissionError) or status_code in {401, 403} or _has_marker(
-        text,
-        _AUTH_MARKERS,
-    )
+    return isinstance(exc, PermissionError) or status_code in {401, 403}
+
+
+def _has_auth_marker(text: str) -> bool:
+    return _AUTH_MARKER_PATTERN.search(text) is not None
 
 
 def _is_provider_5xx(*, status_code: int | None, text: str) -> bool:

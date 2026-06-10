@@ -231,6 +231,56 @@ def test_exception_messages_are_redacted_and_bounded():
         assert len(value) <= 1000
 
 
+def test_empty_exception_message_fallback_type_is_redacted_and_bounded():
+    exception_type = type(
+        "ProviderFailure api_key=api-secret token=token-secret " + "x" * 2000,
+        (RuntimeError,),
+        {},
+    )
+
+    error = classify_exception(
+        exception_type(""),
+        source="runtime",
+        operation="graph.step",
+    )
+
+    for field in ("message", "raw_type"):
+        value = error[field]
+        assert "api-secret" not in value
+        assert "token-secret" not in value
+        assert "<redacted>" in value
+        assert len(value) <= 1000
+
+
+def test_oauth_http_503_is_provider_5xx_not_auth_required():
+    error = classify_exception(
+        RuntimeError("OAuth provider HTTP 503"),
+        source="model",
+        operation="model.invoke",
+    )
+
+    assert error["code"] == "PROVIDER_5XX"
+    assert error["requires_user"] is False
+
+
+def test_http_401_and_permission_error_remain_auth_required():
+    http_error = classify_exception(
+        RuntimeError("HTTP 401 unauthorized"),
+        source="model",
+        operation="model.invoke",
+    )
+    permission_error = classify_exception(
+        PermissionError("OAuth credential expired"),
+        source="middleware",
+        operation="middleware.before_model",
+    )
+
+    assert http_error["code"] == "AUTH_REQUIRED"
+    assert http_error["requires_user"] is True
+    assert permission_error["code"] == "AUTH_REQUIRED"
+    assert permission_error["requires_user"] is True
+
+
 def test_metadata_secret_values_and_keys_are_redacted_and_bounded():
     metadata = {
         "api_key": "api-secret",
