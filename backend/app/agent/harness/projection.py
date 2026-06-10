@@ -7,6 +7,7 @@ from typing import Any
 from app.agent.harness.state import LayeredAgentState
 
 MAX_UI_EVENTS = 100
+MAX_MIDDLEWARE_PLAN_PREVIEW_CHARS = 2048
 STATE_VERSION = "2026-06-10.v1"
 
 
@@ -16,7 +17,7 @@ def project_layered_state(
     events: Sequence[Mapping[str, Any]],
     kernel_mode: str = "shadow",
 ) -> LayeredAgentState:
-    event_list = [dict(event) for event in events]
+    event_list = [_copy_mapping(event) for event in events]
     sorted_events = sorted(event_list, key=_event_sequence)
     recent_events = sorted_events[-MAX_UI_EVENTS:]
     messages = _copy_list(legacy_state.get("messages"))
@@ -96,21 +97,32 @@ def _latest_message_type(messages: list[Any]) -> str | None:
     return type(message).__name__
 
 
-def _copy_value(value: Any) -> Any:
+def _copy_mapping(value: Mapping[Any, Any]) -> dict[Any, Any]:
+    return {key: _copy_value(item) for key, item in value.items()}
+
+
+def _copy_value(value: Any, *, _tuple_as_list: bool = True) -> Any:
     if isinstance(value, Mapping):
-        return dict(value)
+        return _copy_mapping(value)
     if isinstance(value, list):
-        return list(value)
+        return [_copy_value(item) for item in value]
     if isinstance(value, tuple):
-        return list(value)
+        copied_items = (_copy_value(item, _tuple_as_list=_tuple_as_list) for item in value)
+        if _tuple_as_list:
+            return list(copied_items)
+        return tuple(copied_items)
+    if isinstance(value, set):
+        return {_copy_value(item, _tuple_as_list=False) for item in value}
+    if isinstance(value, frozenset):
+        return frozenset(_copy_value(item, _tuple_as_list=False) for item in value)
     return value
 
 
 def _copy_list(value: Any) -> list[Any]:
     if isinstance(value, list):
-        return list(value)
+        return [_copy_value(item) for item in value]
     if isinstance(value, tuple):
-        return list(value)
+        return [_copy_value(item) for item in value]
     return []
 
 
@@ -153,7 +165,7 @@ def _tools_namespace(legacy_state: Mapping[str, Any]) -> dict[str, Any]:
 def _extensions_namespace(legacy_state: Mapping[str, Any]) -> dict[str, Any]:
     raw_extensions = legacy_state.get("mcp")
     if isinstance(raw_extensions, Mapping):
-        return dict(raw_extensions)
+        return _copy_mapping(raw_extensions)
     return {}
 
 
@@ -229,10 +241,7 @@ def _extract_middleware_names(output_summary: Any) -> list[str]:
 
     preview = output_summary.get("preview")
     if isinstance(preview, str):
-        try:
-            parsed_preview = ast.literal_eval(preview)
-        except (SyntaxError, ValueError):
-            return []
+        parsed_preview = _parse_summary_preview(output_summary)
         if isinstance(parsed_preview, Mapping):
             return _names_from_value(parsed_preview.get("middleware_names"))
     return []
@@ -240,12 +249,8 @@ def _extract_middleware_names(output_summary: Any) -> list[str]:
 
 def _names_from_value(value: Any) -> list[str]:
     if isinstance(value, Mapping):
-        preview = value.get("preview")
-        if isinstance(preview, str):
-            try:
-                parsed_preview = ast.literal_eval(preview)
-            except (SyntaxError, ValueError):
-                return []
+        if isinstance(value.get("preview"), str):
+            parsed_preview = _parse_summary_preview(value)
             return _names_from_value(parsed_preview)
         return []
 
@@ -266,3 +271,17 @@ def _name_from_item(item: Any) -> str | None:
         if isinstance(name, str):
             return name
     return None
+
+
+def _parse_summary_preview(output_summary: Mapping[str, Any]) -> Any:
+    preview = output_summary.get("preview")
+    if not isinstance(preview, str):
+        return None
+    if output_summary.get("truncated") is not False:
+        return None
+    if len(preview) > MAX_MIDDLEWARE_PLAN_PREVIEW_CHARS:
+        return None
+    try:
+        return ast.literal_eval(preview)
+    except (SyntaxError, ValueError, TypeError, RecursionError):
+        return None

@@ -191,6 +191,88 @@ def test_project_layered_state_extracts_ui_middleware_plan_from_nested_summary_p
     ]
 
 
+def test_project_layered_state_does_not_share_nested_projected_payloads():
+    legacy_state = {
+        "agent_todos": [
+            {
+                "id": "todo-1",
+                "nested": {"items": [{"status": "open"}]},
+            }
+        ],
+        "mcp": {
+            "extension": {
+                "settings": {"items": [{"enabled": True}]},
+            }
+        },
+    }
+    events = [
+        {
+            "event_type": "middleware.plan.created",
+            "sequence": 1,
+            "output_summary": {
+                "middleware_names": ["state"],
+                "nested": {"items": [{"summary": "original"}]},
+            },
+        }
+    ]
+
+    projected = project_layered_state(legacy_state, events=events)
+
+    projected["planning"]["todos"][0]["nested"]["items"][0]["status"] = "done"
+    projected["extensions"]["extension"]["settings"]["items"][0]["enabled"] = False
+    projected["ui"]["run_inspector"]["events"][0]["output_summary"]["nested"][
+        "items"
+    ][0]["summary"] = "changed"
+
+    assert legacy_state["agent_todos"][0]["nested"]["items"][0]["status"] == "open"
+    assert legacy_state["mcp"]["extension"]["settings"]["items"][0]["enabled"] is True
+    assert events[0]["output_summary"]["nested"]["items"][0]["summary"] == "original"
+
+
+def test_project_layered_state_does_not_parse_truncated_middleware_plan_preview():
+    projected = project_layered_state(
+        {},
+        events=[
+            {
+                "event_type": "middleware.plan.created",
+                "sequence": 1,
+                "output_summary": {
+                    "type": "dict",
+                    "size": 58,
+                    "truncated": True,
+                    "preview": "{'middleware_names': ['state', 'prompt']}",
+                },
+            }
+        ],
+    )
+
+    assert "middleware_plan" not in projected["harness"]
+    assert projected["ui"]["run_inspector"]["middleware_plan"] == []
+
+
+def test_project_layered_state_does_not_parse_oversized_middleware_plan_preview():
+    projected = project_layered_state(
+        {},
+        events=[
+            {
+                "event_type": "middleware.plan.created",
+                "sequence": 1,
+                "output_summary": {
+                    "type": "dict",
+                    "size": 4096,
+                    "truncated": False,
+                    "preview": "{'middleware_names': ['state'], 'padding': '"
+                    + ("x" * 4096)
+                    + "'}",
+                },
+            }
+        ],
+    )
+
+    assert "middleware_plan" not in projected["harness"]
+    assert projected["ui"]["run_inspector"]["middleware_plan"] == []
+
+
 def test_project_layered_state_includes_empty_ui_middleware_plan():
     projected = project_layered_state({}, events=[])
 
