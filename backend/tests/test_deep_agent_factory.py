@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+from app.agent.deep import build_opendesign_deep_agent
 from app.agent.deep.context import OpenDesignRunContext, context_from_submit
 from app.agent.deep.modeling import resolve_model_name
 from app.agent.deep.state import OpenDesignDeepAgentState
@@ -70,3 +71,22 @@ def test_build_subagents_contains_required_open_design_agents() -> None:
         "rfem-engineer",
         "attachment-analyst",
     }
+
+
+def test_build_opendesign_deep_agent_returns_compiled_graph(tmp_path) -> None:
+    settings = SimpleNamespace(
+        default_model="mock:assistant",
+        attachment_db_path=tmp_path / "attachments.sqlite",
+        attachment_storage_root=tmp_path / "attachments",
+        skills_dir=tmp_path / "skills",
+    )
+    agent = build_opendesign_deep_agent(
+        settings=settings,
+        checkpointer=None,
+        store=None,
+        thread_id="thread-a",
+        base_tools=[],
+    )
+
+    assert hasattr(agent, "invoke")
+    assert hasattr(agent, "ainvoke")
