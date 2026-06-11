@@ -1,6 +1,5 @@
 import type { AssembledToolCall, ToolCallStatus } from "@langchain/react";
 import type {
-  ModelSelection,
   ModelTraceItem,
   SelectedModel,
 } from "./components/model-selector/modelSelectorTypes";
@@ -16,21 +15,12 @@ export type AgentStateMcpSnapshot = {
 
 export type AgentState = {
   messages: unknown[];
-  web_search_enabled?: boolean;
-  dlubal_knowledge_enabled?: boolean;
-  mcp?: AgentStateMcpSnapshot;
-  model_selection?: ModelSelection;
+  todos?: unknown[];
+  pending_attachments?: unknown[];
+  attachment_refs?: unknown[];
+  mcp_snapshot?: unknown;
   selected_model?: SelectedModel;
   model_trace?: ModelTraceItem[];
-  mcp_enabled_servers?: string[];
-  last_knowledge_results?: unknown[];
-  pending_tool_approval?: unknown;
-  agent_todos?: unknown[];
-  agent_tasks?: unknown[];
-  background_tasks?: unknown[];
-  team_members?: unknown[];
-  team_messages?: unknown[];
-  team_protocols?: unknown[];
 };
 
 export type ThreadSummary = {

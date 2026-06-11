@@ -1,9 +1,7 @@
+import { normalizeDeepAgentTodos, type DeepAgentTodo } from "./deepAgentStream";
 import { stringValue } from "./values";
 
-export type AgentTodo = {
-  content: string;
-  status: "pending" | "in_progress" | "completed";
-};
+export type AgentTodo = DeepAgentTodo;
 
 export type AgentTaskStatus = "pending" | "in_progress" | "completed" | "failed";
 
@@ -88,25 +86,7 @@ export const TASK_FILTERS: Array<{ key: AgentTaskFilter; label: string }> = [
 ];
 
 export function normalizeAgentTodos(value: unknown): AgentTodo[] {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-  return value
-    .map((item) => {
-      if (!item || typeof item !== "object") {
-        return null;
-      }
-      const content = stringValue((item as { content?: unknown }).content);
-      const status = stringValue((item as { status?: unknown }).status);
-      if (!content || !status) {
-        return null;
-      }
-      if (!["pending", "in_progress", "completed"].includes(status)) {
-        return null;
-      }
-      return { content, status: status as AgentTodo["status"] };
-    })
-    .filter((item): item is AgentTodo => Boolean(item));
+  return normalizeDeepAgentTodos(value);
 }
 
 export function todoStatusLabel(status: AgentTodo["status"]): string {
