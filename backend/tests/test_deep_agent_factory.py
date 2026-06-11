@@ -1,0 +1,55 @@
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+from app.agent.deep.context import OpenDesignRunContext, context_from_submit
+from app.agent.deep.modeling import resolve_model_name
+from app.agent.deep.state import OpenDesignDeepAgentState
+
+
+def test_context_from_submit_uses_runtime_context_before_state() -> None:
+    settings = SimpleNamespace(default_model="mock:assistant")
+    context = context_from_submit(
+        {
+            "user_id": "user-a",
+            "project_id": "project-a",
+            "model": "openai:gpt-5.4-mini",
+            "enabled_mcp_servers": ["rfem"],
+            "enabled_tool_groups": ["rfem.read"],
+        },
+        {"model_selection": {"mode": "manual", "model_id": "deepseek:deepseek-v4-pro"}},
+        settings,
+    )
+
+    assert context == OpenDesignRunContext(
+        user_id="user-a",
+        project_id="project-a",
+        model="openai:gpt-5.4-mini",
+        enabled_mcp_servers=("rfem",),
+        enabled_tool_groups=("rfem.read",),
+        attachment_refs=(),
+    )
+
+
+def test_context_from_submit_falls_back_to_state_model_selection() -> None:
+    settings = SimpleNamespace(default_model="mock:assistant")
+    context = context_from_submit(
+        {},
+        {"model_selection": {"mode": "manual", "model_id": "deepseek:deepseek-v4-pro"}},
+        settings,
+    )
+
+    assert context.model == "deepseek:deepseek-v4-pro"
+
+
+def test_resolve_model_name_rejects_empty_values() -> None:
+    settings = SimpleNamespace(default_model="mock:assistant")
+    assert resolve_model_name("", settings) == "mock:assistant"
+    assert resolve_model_name(None, settings) == "mock:assistant"
+    assert resolve_model_name(" openai:gpt-5.4-mini ", settings) == "openai:gpt-5.4-mini"
+
+
+def test_deep_agent_state_extends_deep_agent_state() -> None:
+    assert "__annotations__" in OpenDesignDeepAgentState.__dict__
+    assert "pending_attachments" in OpenDesignDeepAgentState.__annotations__
+    assert "mcp_snapshot" in OpenDesignDeepAgentState.__annotations__
