@@ -29,3 +29,9 @@ Detailed instructions are loaded only when the model calls `load_skill`.
 
 Only `name` and `description` are read for the startup catalog. The full
 `SKILL.md` body is returned only through the `load_skill` tool.
+
+## Deep Agents Clean Core Skills
+
+The Deep Agents runtime loads this directory through `create_deep_agent(skills=[str(settings.skills_dir)])`.
+Skills contain procedural guidance only. Runtime state belongs in LangGraph state,
+runtime context, Deep Agents backend files, or LangGraph store.

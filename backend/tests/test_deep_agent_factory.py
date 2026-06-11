@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace
 
 from app.agent.deep import build_opendesign_deep_agent
@@ -90,3 +91,17 @@ def test_build_opendesign_deep_agent_returns_compiled_graph(tmp_path) -> None:
 
     assert hasattr(agent, "invoke")
     assert hasattr(agent, "ainvoke")
+
+
+def test_required_deep_agent_skills_exist() -> None:
+    skills_dir = Path("backend/skills")
+    required = {
+        "rfem-modeling",
+        "rfem-approval-safety",
+        "knowledge-citation",
+        "attachment-analysis",
+        "engineering-reporting",
+    }
+    actual = {path.parent.name for path in skills_dir.glob("*/SKILL.md")}
+
+    assert required.issubset(actual)
