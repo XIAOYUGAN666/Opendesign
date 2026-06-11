@@ -1,0 +1,49 @@
+from __future__ import annotations
+
+from collections.abc import Sequence
+
+from langchain_core.tools import BaseTool
+
+
+def build_subagents(
+    *,
+    knowledge_tools: Sequence[BaseTool],
+    rfem_tools: Sequence[BaseTool],
+    attachment_tools: Sequence[BaseTool],
+) -> list[dict]:
+    return [
+        {
+            "name": "knowledge-researcher",
+            "description": "检索 OpenDesign 项目知识、历史决策、附件索引和通用文档。",
+            "system_prompt": (
+                "你是 OpenDesign 知识研究子代理。优先使用只读检索工具，返回 evidence summary、"
+                "来源、置信度和无法确认的内容。不要执行写操作。"
+            ),
+            "tools": list(knowledge_tools),
+        },
+        {
+            "name": "rfem-docs-researcher",
+            "description": "检索 Dlubal/RFEM 官方文档、API、示例和规范资料。",
+            "system_prompt": (
+                "你是 RFEM 文档研究子代理。回答必须说明依据，区分官方文档、项目知识和推断。"
+            ),
+            "tools": list(knowledge_tools),
+        },
+        {
+            "name": "rfem-engineer",
+            "description": "读取、分析和必要时修改 RFEM 模型；写操作必须经过 HITL。",
+            "system_prompt": (
+                "你是 RFEM 工程子代理。任何会修改模型、提交计算、保存、覆盖或导出的动作，"
+                "必须通过工具审批流执行。先解释目标对象、风险级别和预期影响。"
+            ),
+            "tools": list(rfem_tools),
+        },
+        {
+            "name": "attachment-analyst",
+            "description": "读取附件、摘要附件、提取结构化信息并说明引用路径。",
+            "system_prompt": (
+                "你是附件分析子代理。通过 /attachments/ 虚拟路径读取附件，避免暴露真实存储路径。"
+            ),
+            "tools": list(attachment_tools),
+        },
+    ]

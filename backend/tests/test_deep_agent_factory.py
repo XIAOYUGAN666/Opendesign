@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from app.agent.deep.context import OpenDesignRunContext, context_from_submit
 from app.agent.deep.modeling import resolve_model_name
 from app.agent.deep.state import OpenDesignDeepAgentState
+from app.agent.deep.subagents import build_subagents
 
 
 def test_context_from_submit_uses_runtime_context_before_state() -> None:
@@ -53,3 +54,19 @@ def test_deep_agent_state_extends_deep_agent_state() -> None:
     assert "__annotations__" in OpenDesignDeepAgentState.__dict__
     assert "pending_attachments" in OpenDesignDeepAgentState.__annotations__
     assert "mcp_snapshot" in OpenDesignDeepAgentState.__annotations__
+
+
+def test_build_subagents_contains_required_open_design_agents() -> None:
+    subagents = build_subagents(
+        knowledge_tools=[],
+        rfem_tools=[],
+        attachment_tools=[],
+    )
+    names = {subagent["name"] for subagent in subagents}
+
+    assert names == {
+        "knowledge-researcher",
+        "rfem-docs-researcher",
+        "rfem-engineer",
+        "attachment-analyst",
+    }
