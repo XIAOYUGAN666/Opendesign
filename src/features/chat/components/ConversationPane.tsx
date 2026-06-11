@@ -2,7 +2,8 @@ import type { Ref, UIEvent } from "react";
 import type { BaseMessage } from "@langchain/core/messages";
 import { ArrowDown } from "lucide-react";
 
-import type { AgentTodo, BackgroundTask, TeamMember, TeamMessage, TeamProtocol } from "../lib/agentState";
+import type { AgentTodo } from "../lib/agentState";
+import type { McpRunSnapshot, SubagentCard } from "../lib/deepAgentStream";
 import {
   isAiMessage,
   isHumanMessage,
@@ -33,10 +34,8 @@ export type ConversationPaneProps = {
   activeInterrupt: InterruptView | undefined;
   activeRunId: string | null;
   agentTodos: AgentTodo[];
-  backgroundTasks: BackgroundTask[];
-  teamMembers: TeamMember[];
-  teamMessages: TeamMessage[];
-  teamProtocols: TeamProtocol[];
+  mcpRunSnapshot: McpRunSnapshot;
+  subagents: SubagentCard[];
   approvalAllows: (decision: "approve" | "edit" | "reject") => boolean;
   approvalDraftArgs: string;
   approvalDraftError: string;
@@ -67,10 +66,8 @@ export function ConversationPane({
   activeInterrupt,
   activeRunId,
   agentTodos,
-  backgroundTasks,
-  teamMembers,
-  teamMessages,
-  teamProtocols,
+  mcpRunSnapshot,
+  subagents,
   approvalAllows,
   approvalDraftArgs,
   approvalDraftError,
@@ -184,10 +181,8 @@ export function ConversationPane({
                 activeInterrupt={activeInterrupt}
                 activeRunId={activeRunId}
                 agentTodos={agentTodos}
-                backgroundTasks={backgroundTasks}
-                teamMembers={teamMembers}
-                teamMessages={teamMessages}
-                teamProtocols={teamProtocols}
+                mcpRunSnapshot={mcpRunSnapshot}
+                subagents={subagents}
                 approvalAllows={approvalAllows}
                 approvalDraftArgs={approvalDraftArgs}
                 approvalDraftError={approvalDraftError}

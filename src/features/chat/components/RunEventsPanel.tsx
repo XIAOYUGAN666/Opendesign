@@ -1,16 +1,7 @@
 import { Activity, CheckCircle2, Loader2, Square } from "lucide-react";
 
-import {
-  backgroundTaskStatusLabel,
-  teamMemberStatusLabel,
-  teamProtocolStatusLabel,
-  todoStatusLabel,
-  type AgentTodo,
-  type BackgroundTask,
-  type TeamMember,
-  type TeamMessage,
-  type TeamProtocol,
-} from "../lib/agentState";
+import { todoStatusLabel, type AgentTodo } from "../lib/agentState";
+import type { McpRunSnapshot, SubagentCard } from "../lib/deepAgentStream";
 import type { InterruptView, ToolCallView } from "../types";
 import {
   ToolApprovalCard,
@@ -24,10 +15,8 @@ export type RunEventsPanelProps = {
   activeInterrupt: InterruptView | undefined;
   activeRunId: string | null;
   agentTodos: AgentTodo[];
-  backgroundTasks: BackgroundTask[];
-  teamMembers: TeamMember[];
-  teamMessages: TeamMessage[];
-  teamProtocols: TeamProtocol[];
+  mcpRunSnapshot: McpRunSnapshot;
+  subagents: SubagentCard[];
   approvalAllows: (decision: "approve" | "edit" | "reject") => boolean;
   approvalDraftArgs: string;
   approvalDraftError: string;
@@ -50,10 +39,8 @@ export function RunEventsPanel({
   activeInterrupt,
   activeRunId,
   agentTodos,
-  backgroundTasks,
-  teamMembers,
-  teamMessages,
-  teamProtocols,
+  mcpRunSnapshot,
+  subagents,
   approvalAllows,
   copyStatusMessage,
   isApprovalSubmitting,
@@ -82,6 +69,9 @@ export function RunEventsPanel({
     ? hasExternalApprovalToolCall ||
       toolCalls.some((toolCall) => toolCallMatchesInterrupt(toolCall, activeInterrupt))
     : false;
+  const mcpConnectorCount = mcpRunSnapshot.enabledMcpServers.length;
+  const mcpToolGroupCount = mcpRunSnapshot.enabledToolGroups.length;
+  const hasMcpRunSnapshot = mcpConnectorCount > 0 || mcpToolGroupCount > 0;
   const hasDetailedRunActivity =
     isRunCancelling ||
     Boolean(readableStreamError) ||
@@ -89,10 +79,8 @@ export function RunEventsPanel({
     Boolean(copyStatusMessage) ||
     toolCalls.length > 0 ||
     agentTodos.length > 0 ||
-    backgroundTasks.length > 0 ||
-    teamMembers.length > 0 ||
-    teamMessages.length > 0 ||
-    teamProtocols.length > 0 ||
+    subagents.length > 0 ||
+    hasMcpRunSnapshot ||
     Boolean(activeInterrupt);
   const shouldRender =
     isLoading ||
@@ -102,10 +90,8 @@ export function RunEventsPanel({
     Boolean(submitError) ||
     toolCalls.length > 0 ||
     agentTodos.length > 0 ||
-    backgroundTasks.length > 0 ||
-    teamMembers.length > 0 ||
-    teamMessages.length > 0 ||
-    teamProtocols.length > 0 ||
+    subagents.length > 0 ||
+    hasMcpRunSnapshot ||
     Boolean(activeInterrupt);
 
   if (!shouldRender) {
@@ -144,6 +130,12 @@ export function RunEventsPanel({
               {latestRunLabel}
             </span>
             <span className="status-badge is-muted">{`${totalToolCallCount} 个工具`}</span>
+            {subagents.length > 0 ? (
+              <span className="status-badge is-muted">{`${subagents.length} 个子代理`}</span>
+            ) : null}
+            {hasMcpRunSnapshot ? (
+              <span className="status-badge is-muted">{`${mcpConnectorCount} 个 MCP`}</span>
+            ) : null}
             <button
               type="button"
               className="assistant-stop-button"
@@ -201,105 +193,6 @@ export function RunEventsPanel({
                   </li>
                 ))}
               </ol>
-            </section>
-          ) : null}
-
-          {backgroundTasks.length > 0 ? (
-            <section
-              className="agent-todo-list background-task-list"
-              data-testid="background-task-list"
-            >
-              <header className="agent-todo-header">
-                <div>
-                  <span>后台任务</span>
-                  <strong>异步执行</strong>
-                </div>
-                <span className="status-badge is-muted">{backgroundTasks.length} 项</span>
-              </header>
-              <ol>
-                {backgroundTasks.map((task) => (
-                  <li key={task.id} className={`is-${task.status.replace("_", "-")}`}>
-                    <span className="agent-todo-marker" aria-hidden="true" />
-                    <span className="agent-todo-content">{task.summary}</span>
-                    <span className={`status-badge is-${task.status.replace("_", "-")}`}>
-                      {backgroundTaskStatusLabel(task)}
-                    </span>
-                  </li>
-                ))}
-              </ol>
-            </section>
-          ) : null}
-
-          {teamMembers.length > 0 || teamMessages.length > 0 || teamProtocols.length > 0 ? (
-            <section className="agent-todo-list team-member-list" data-testid="team-member-list">
-              <header className="agent-todo-header">
-                <div>
-                  <span>队友</span>
-                  <strong>协作状态</strong>
-                </div>
-                <span className="status-badge is-muted">{teamMembers.length} 位</span>
-              </header>
-              {teamMembers.length > 0 ? (
-                <ol>
-                  {teamMembers.map((member) => (
-                    <li key={member.name} className={`is-${member.status.replace("_", "-")}`}>
-                      <span className="agent-todo-marker" aria-hidden="true" />
-                      <span className="agent-todo-content">
-                        <strong>{member.name}</strong>
-                        <span>{member.role}</span>
-                      </span>
-                      <span className={`status-badge is-${member.status.replace("_", "-")}`}>
-                        {teamMemberStatusLabel(member)}
-                      </span>
-                    </li>
-                  ))}
-                </ol>
-              ) : null}
-              {teamProtocols.length > 0 ? (
-                <>
-                  <header className="agent-todo-header">
-                    <div>
-                      <span>协议</span>
-                      <strong>请求状态</strong>
-                    </div>
-                    <span className="status-badge is-muted">{teamProtocols.length} 项</span>
-                  </header>
-                  <ol className="team-message-list">
-                    {teamProtocols.slice(-3).map((protocol) => (
-                      <li
-                        key={protocol.requestId}
-                        className={`is-${protocol.status.replace("_", "-")}`}
-                      >
-                        <span className="agent-todo-marker" aria-hidden="true" />
-                        <span className="agent-todo-content">
-                          <strong>{protocol.requestId}</strong>
-                          <span>
-                            {protocol.sender} → {protocol.target}
-                          </span>
-                        </span>
-                        <span className="status-badge is-muted">{protocol.type}</span>
-                        <span className={`status-badge is-${protocol.status.replace("_", "-")}`}>
-                          {teamProtocolStatusLabel(protocol)}
-                        </span>
-                      </li>
-                    ))}
-                  </ol>
-                </>
-              ) : null}
-              {teamMessages.length > 0 ? (
-                <ol className="team-message-list">
-                  {teamMessages.slice(-3).map((message) => (
-                    <li key={message.id} className="is-completed">
-                      <span className="agent-todo-marker" aria-hidden="true" />
-                      <span className="agent-todo-content">
-                        <strong>{message.fromAgent}</strong>
-                        <span>{message.content}</span>
-                      </span>
-                      <span className="status-badge is-muted">{message.type}</span>
-                    </li>
-                  ))}
-                </ol>
-              ) : null}
             </section>
           ) : null}
 

@@ -25,14 +25,8 @@ import type {
   ModelSelection,
 } from "./components/model-selector/modelSelectorTypes";
 import { normalizeModelSelection } from "./components/model-selector/modelSelectorTypes";
-import {
-  normalizeAgentTasks,
-  normalizeAgentTodos,
-  normalizeBackgroundTasks,
-  normalizeTeamMembers,
-  normalizeTeamMessages,
-  normalizeTeamProtocols,
-} from "./lib/agentState";
+import { normalizeAgentTodos } from "./lib/agentState";
+import { normalizeMcpRunSnapshot, subagentListFromStream } from "./lib/deepAgentStream";
 import {
   isHumanMessage,
   isUnknownHumanMessage,
@@ -51,7 +45,6 @@ import { fetchThreadMcpSettings } from "../connectors/api";
 import type { ThreadMcpSettings } from "../connectors/types";
 import type {
   AgentState,
-  AgentStateMcpSnapshot,
   InterruptView,
   ThreadSummary,
 } from "./types";
@@ -342,25 +335,26 @@ function isAlreadyConsumedInterruptError(error: unknown): boolean {
   return message.includes("Unknown or already-consumed interrupt");
 }
 
-function mcpSnapshotFromSettings(settings: ThreadMcpSettings | null): AgentStateMcpSnapshot {
+function enabledMcpServersFromSettings(settings: ThreadMcpSettings | null): string[] {
   if (!settings) {
-    return { enabled_connectors: [], enabled_tools: [], catalog_revision: "" };
+    return [];
   }
-  const enabledConnectors = Object.entries(settings.connectors)
+  return Object.entries(settings.connectors)
     .filter(([, value]) => value.enabled)
     .map(([connectorId]) => connectorId);
-  const enabledTools = Object.values(settings.connectors).flatMap((value) =>
-    value.enabled ? value.enabled_tools : [],
-  );
-  const snapshot: AgentStateMcpSnapshot = {
-    enabled_connectors: enabledConnectors,
-    enabled_tools: enabledTools,
-    catalog_revision: settings.catalog_revision ?? "",
-  };
-  if (settings.skill_injections?.length) {
-    snapshot.skill_injections = settings.skill_injections;
+}
+
+function enabledToolGroupsFromSettings(settings: ThreadMcpSettings | null): string[] {
+  if (!settings) {
+    return [];
   }
-  return snapshot;
+  return Object.values(settings.connectors).flatMap((connector) =>
+    connector.enabled ? connector.enabled_tools : [],
+  );
+}
+
+function modelIdForContext(selection: ModelSelection): string | undefined {
+  return selection.mode === "manual" ? selection.model_id : undefined;
 }
 
 export function ChatLayout() {
@@ -432,9 +426,6 @@ export function ChatLayout() {
     threadId,
     initialValues: {
       messages: [],
-      ...DEFAULT_CAPABILITIES,
-      mcp: mcpSnapshotFromSettings(null),
-      model_selection: DEFAULT_MODEL_SELECTION,
     },
     onThreadId: (nextThreadId) => {
       setIgnoredStreamThreadId(null);
@@ -452,8 +443,8 @@ export function ChatLayout() {
       });
     },
     onCreated: (run) => {
-      activeRunIdRef.current = run.run_id;
-      setActiveRunId(run.run_id);
+      activeRunIdRef.current = run.runId;
+      setActiveRunId(run.runId);
     },
   });
 
@@ -487,12 +478,9 @@ export function ChatLayout() {
   const isApprovalSubmitting = Boolean(
     activeInterruptKey && approvalSubmittingKey === activeInterruptKey,
   );
-  const agentTodos = normalizeAgentTodos(streamValues.agent_todos);
-  const agentTasks = normalizeAgentTasks(streamValues.agent_tasks);
-  const backgroundTasks = normalizeBackgroundTasks(streamValues.background_tasks);
-  const teamMembers = normalizeTeamMembers(streamValues.team_members);
-  const teamMessages = normalizeTeamMessages(streamValues.team_messages);
-  const teamProtocols = normalizeTeamProtocols(streamValues.team_protocols);
+  const agentTodos = normalizeAgentTodos(streamValues.todos);
+  const subagents = subagentListFromStream(stream);
+  const mcpRunSnapshot = normalizeMcpRunSnapshot(streamValues.mcp_snapshot);
   const activeThreadIdRef = useRef<string | null>(activeThreadId);
   const visibleMessages = useMemo(() => {
     const optimisticText = optimisticUserMessage.trim();
@@ -557,6 +545,7 @@ export function ChatLayout() {
     Boolean(submitError) ||
     toolCalls.length > 0 ||
     agentTodos.length > 0 ||
+    subagents.length > 0 ||
     Boolean(activeInterrupt);
 
   const scrollToThreadBottom = useCallback((behavior: ScrollBehavior = "smooth") => {
@@ -656,17 +645,6 @@ export function ChatLayout() {
       cancelled = true;
     };
   }, []);
-
-  useEffect(() => {
-    const next = normalizeModelSelection(streamValues.model_selection);
-    if (!selectionIsAvailable(next, modelCatalog)) {
-      modelSelectionRef.current = DEFAULT_MODEL_SELECTION;
-      setModelSelection(DEFAULT_MODEL_SELECTION);
-      return;
-    }
-    modelSelectionRef.current = next;
-    setModelSelection(next);
-  }, [modelCatalog, streamValues.model_selection]);
 
   async function commitCapabilities(
     next: ThreadCapabilities,
@@ -979,17 +957,31 @@ export function ChatLayout() {
         activeRunIdRef.current = null;
         setActiveRunId(null);
       }
+      const runtimeModel = modelIdForContext(modelSelectionRef.current);
+      const runtimeContext: Record<string, unknown> = {
+        user_id: LANGGRAPH_USER_ID,
+        project_id: "local-project",
+        enabled_mcp_servers: enabledMcpServersFromSettings(threadMcpSettingsRef.current),
+        enabled_tool_groups: enabledToolGroupsFromSettings(threadMcpSettingsRef.current),
+        attachment_refs: pendingAttachments
+          .map((attachment) =>
+            attachment && typeof attachment === "object" && "attachment_id" in attachment
+              ? String((attachment as { attachment_id?: unknown }).attachment_id ?? "")
+              : "",
+          )
+          .filter(Boolean),
+      };
+      if (runtimeModel) {
+        runtimeContext.model = runtimeModel;
+      }
       await (stream.submit as (values: unknown, options?: unknown) => Promise<void>)(
         {
           messages: [{ type: "human", content }],
           pending_attachments: pendingAttachments,
-          ...capabilitiesRef.current,
-          mcp: mcpSnapshotFromSettings(threadMcpSettingsRef.current),
-          model_selection: modelSelectionRef.current,
         },
         {
           multitaskStrategy: "enqueue",
-          context: { user_id: LANGGRAPH_USER_ID },
+          context: runtimeContext,
         },
       );
       attachmentDrafts.clearDrafts();
@@ -1298,10 +1290,8 @@ export function ChatLayout() {
           activeInterrupt={activeInterrupt}
           activeRunId={activeRunId}
           agentTodos={agentTodos}
-          backgroundTasks={backgroundTasks}
-          teamMembers={teamMembers}
-          teamMessages={teamMessages}
-          teamProtocols={teamProtocols}
+          mcpRunSnapshot={mcpRunSnapshot}
+          subagents={subagents}
           approvalAllows={approvalAllows}
           approvalDraftArgs={approvalDraftArgs}
           approvalDraftError={approvalDraftError}
@@ -1352,7 +1342,7 @@ export function ChatLayout() {
           sendDisabledReason={sendDisabledReason}
         />
       }
-      taskBoard={<TaskBoard tasks={agentTasks} />}
+      taskBoard={<TaskBoard tasks={[]} />}
     />
   );
 }
