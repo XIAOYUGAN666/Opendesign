@@ -264,16 +264,6 @@ def test_load_settings_reads_checkpoint_db_path(monkeypatch, tmp_path):
     assert settings.memory_store_db_path == memory_store_path
 
 
-def test_load_settings_reads_task_system_db_path(monkeypatch, tmp_path):
-    _set_mcp_config_path(monkeypatch, tmp_path / "missing-mcp.json")
-    task_system_path = tmp_path / "tasks.sqlite"
-    monkeypatch.setenv("OPENDESIGN_TASK_SYSTEM_DB", str(task_system_path))
-
-    settings = load_settings()
-
-    assert settings.task_system_db_path == task_system_path
-
-
 def test_runtime_config_exposes_attachment_paths(monkeypatch, tmp_path):
     from app.runtime import config as runtime_config
 

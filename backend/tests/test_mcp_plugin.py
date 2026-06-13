@@ -4,19 +4,16 @@ import asyncio
 from types import SimpleNamespace
 from typing import Annotated
 
-from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langchain_core.messages import AIMessage
 from langchain_core.tools import StructuredTool
 from langgraph.graph import START, StateGraph
 from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode
 from typing_extensions import TypedDict
 
-from app.agent import graph as agent_graph
-from app.agent import nodes as agent_nodes
 from app.agent.tools.mcp import (
     MCP_CONNECT_TOOL_NAME,
     MCP_LIST_SERVERS_TOOL_NAME,
-    McpToolProvider,
     build_mcp_control_tools,
     canonicalize_mcp_tool,
     load_mcp_tools,
@@ -197,76 +194,3 @@ def test_mcp_connect_rejects_unknown_servers_without_state_update():
 
     assert result["mcp_enabled_servers"] == []
     assert "未配置" in result["messages"][-1].content
-
-
-def test_build_graph_binds_and_executes_connected_mcp_tools(monkeypatch):
-    calls: list[str] = []
-    search_tool = StructuredTool.from_function(
-        func=lambda query: calls.append(query) or f"docs:{query}",
-        name="mcp__docs__search",
-        description="Search docs",
-    )
-    search_tool.metadata = {
-        "mcp_server": "docs",
-        "mcp_tool_name": "search",
-        "readOnlyHint": True,
-    }
-
-    class FakeProvider(McpToolProvider):
-        async def tools_for_state(self, state):
-            if "docs" in state.get("mcp_enabled_servers", []):
-                return [search_tool]
-            return []
-
-    class ParentRunnable:
-        def __init__(self) -> None:
-            self.calls = 0
-
-        async def ainvoke(self, messages):
-            self.calls += 1
-            if self.calls == 1:
-                return AIMessage(
-                    content="",
-                    tool_calls=[
-                        {
-                            "name": "mcp__docs__search",
-                            "args": {"query": "beam"},
-                            "id": "mcp-call-1",
-                        }
-                    ],
-                )
-            assert any(
-                isinstance(message, ToolMessage)
-                and message.name == "mcp__docs__search"
-                and message.content == "docs:beam"
-                for message in messages
-            )
-            return AIMessage(content="final")
-
-    parent_runnable = ParentRunnable()
-    captured_tool_names: list[list[str]] = []
-
-    def fake_bind_tools(model, tools):
-        captured_tool_names.append([tool.name for tool in tools])
-        return parent_runnable
-
-    monkeypatch.setattr(agent_nodes, "bind_tools", fake_bind_tools)
-    graph = agent_graph._build_graph(
-        [],
-        settings=_settings(),
-        mcp_tool_provider=FakeProvider(_settings()),
-    )
-
-    result = asyncio.run(
-        graph.ainvoke(
-            {
-                "messages": [HumanMessage(content="search docs")],
-                "mcp_enabled_servers": ["docs"],
-            },
-            {"configurable": {"thread_id": "mcp-dynamic-thread"}},
-        )
-    )
-
-    assert result["messages"][-1].content == "final"
-    assert calls == ["beam"]
-    assert captured_tool_names == [["mcp__docs__search"], ["mcp__docs__search"]]

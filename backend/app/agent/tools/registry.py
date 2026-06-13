@@ -7,8 +7,6 @@ from typing import Any, Literal
 
 from langchain_core.tools import BaseTool
 
-from app.agent.runtime.task_system import AgentTaskStore
-from app.agent.tools.compact import COMPACT_TOOL_NAME, build_compact_tool
 from app.agent.tools.mcp import (
     MCP_CONNECT_TOOL_NAME,
     MCP_ENABLED_SERVERS_STATE_KEY,
@@ -16,24 +14,6 @@ from app.agent.tools.mcp import (
     build_mcp_control_tools,
     parse_mcp_tool_name,
 )
-from app.agent.tools.skills import (
-    LOAD_SKILL_TOOL_NAME,
-    SkillRegistry,
-    build_load_skill_tool,
-    default_skills_dir,
-)
-from app.agent.tools.task_system import (
-    TASK_SYSTEM_TOOL_NAMES,
-    build_task_system_tools,
-    default_task_system_db_path,
-)
-from app.agent.tools.tasks import TASK_TOOL_NAME, TaskExecutor, build_task_tool
-from app.agent.tools.team import (
-    TEAM_CHECK_INBOX_TOOL_NAME,
-    TEAM_TOOL_NAMES,
-    build_team_tools,
-)
-from app.agent.tools.todos import TODO_WRITE_TOOL_NAME, build_todo_write_tool
 from app.agent.tools.web_search import build_web_search_tools
 from app.attachments.store import AttachmentStore
 from app.attachments.tools import build_attachment_tools
@@ -44,6 +24,45 @@ ToolSource = Literal["builtin", "mcp", "rag", "web", "unknown"]
 ToolRiskLevel = Literal["read", "high"]
 
 DLUBAL_KNOWLEDGE_TOOL_NAME = "search_dlubal_knowledge"
+TODO_WRITE_TOOL_NAME = "todo_write"
+DEEP_AGENT_TODO_TOOL_NAME = "write_todos"
+TASK_TOOL_NAME = "task"
+LOAD_SKILL_TOOL_NAME = "load_skill"
+COMPACT_TOOL_NAMES = frozenset({"compact", "compact_context"})
+TASK_SYSTEM_TOOL_NAMES = frozenset(
+    {
+        "task_create",
+        "task_update",
+        "task_list",
+        "task_get",
+        "task_claim",
+        "task_complete",
+    }
+)
+TEAM_CHECK_INBOX_TOOL_NAME = "team_check_inbox"
+TEAM_TOOL_NAMES = frozenset(
+    {
+        "team_spawn_teammate",
+        "team_send_message",
+        "team_check_inbox",
+        "team_request_shutdown",
+        "team_request_plan",
+        "team_review_plan",
+        "team_review_permission",
+        "team_respond_protocol",
+    }
+)
+LEGACY_DEEP_AGENT_REPLACED_TOOL_NAMES = frozenset(
+    {
+        *COMPACT_TOOL_NAMES,
+        LOAD_SKILL_TOOL_NAME,
+        TASK_TOOL_NAME,
+        *TASK_SYSTEM_TOOL_NAMES,
+        *TEAM_TOOL_NAMES,
+        TODO_WRITE_TOOL_NAME,
+        DEEP_AGENT_TODO_TOOL_NAME,
+    }
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -173,32 +192,40 @@ class ToolRegistry:
         return registry
 
 
+def _tool_name(tool: Any) -> str:
+    return str(getattr(tool, "name", "") or "")
+
+
 def is_dlubal_knowledge_tool(tool: Any) -> bool:
-    return str(getattr(tool, "name", "") or "") == DLUBAL_KNOWLEDGE_TOOL_NAME
+    return _tool_name(tool) == DLUBAL_KNOWLEDGE_TOOL_NAME
 
 
 def is_todo_write_tool(tool: Any) -> bool:
-    return str(getattr(tool, "name", "") or "") == TODO_WRITE_TOOL_NAME
+    return _tool_name(tool) in {TODO_WRITE_TOOL_NAME, DEEP_AGENT_TODO_TOOL_NAME}
 
 
 def is_task_tool(tool: Any) -> bool:
-    return str(getattr(tool, "name", "") or "") == TASK_TOOL_NAME
+    return _tool_name(tool) == TASK_TOOL_NAME
 
 
 def is_task_system_tool(tool: Any) -> bool:
-    return str(getattr(tool, "name", "") or "") in TASK_SYSTEM_TOOL_NAMES
+    return _tool_name(tool) in TASK_SYSTEM_TOOL_NAMES
 
 
 def is_load_skill_tool(tool: Any) -> bool:
-    return str(getattr(tool, "name", "") or "") == LOAD_SKILL_TOOL_NAME
+    return _tool_name(tool) == LOAD_SKILL_TOOL_NAME
 
 
 def is_compact_tool(tool: Any) -> bool:
-    return str(getattr(tool, "name", "") or "") == COMPACT_TOOL_NAME
+    return _tool_name(tool) in COMPACT_TOOL_NAMES
 
 
 def is_team_tool(tool: Any) -> bool:
-    return str(getattr(tool, "name", "") or "") in TEAM_TOOL_NAMES
+    return _tool_name(tool) in TEAM_TOOL_NAMES
+
+
+def is_legacy_deep_agent_replaced_tool(tool: Any) -> bool:
+    return _tool_name(tool) in LEGACY_DEEP_AGENT_REPLACED_TOOL_NAMES
 
 
 def is_web_search_tool(tool: Any) -> bool:
@@ -299,20 +326,6 @@ def describe_tool(
     name = str(getattr(tool, "name", "") or "")
     description = str(getattr(tool, "description", "") or "")
 
-    if is_load_skill_tool(tool):
-        return ToolDescriptor(
-            tool=tool,
-            name=name,
-            source=source or "builtin",
-            group=group or "knowledge",
-            risk_level=risk_level or "read",
-            read_only=True if read_only is None else read_only,
-            requires_flag=requires_flag,
-            requires_confirmation=False if requires_confirmation is None else requires_confirmation,
-            enabled_by_default=True if enabled_by_default is None else enabled_by_default,
-            description=description,
-        )
-
     if is_mcp_control_tool(tool):
         return ToolDescriptor(
             tool=tool,
@@ -333,78 +346,6 @@ def describe_tool(
             name=name,
             source=source or "builtin",
             group=group or "mcp",
-            risk_level=risk_level or "read",
-            read_only=True if read_only is None else read_only,
-            requires_flag=requires_flag,
-            requires_confirmation=False if requires_confirmation is None else requires_confirmation,
-            enabled_by_default=True if enabled_by_default is None else enabled_by_default,
-            description=description,
-        )
-
-    if is_compact_tool(tool):
-        return ToolDescriptor(
-            tool=tool,
-            name=name,
-            source=source or "builtin",
-            group=group or "context",
-            risk_level=risk_level or "read",
-            read_only=True if read_only is None else read_only,
-            requires_flag=requires_flag,
-            requires_confirmation=False if requires_confirmation is None else requires_confirmation,
-            enabled_by_default=True if enabled_by_default is None else enabled_by_default,
-            description=description,
-        )
-
-    if is_team_tool(tool):
-        read_only_team_tool = name == TEAM_CHECK_INBOX_TOOL_NAME
-        return ToolDescriptor(
-            tool=tool,
-            name=name,
-            source=source or "builtin",
-            group=group or "team",
-            risk_level=risk_level or "read",
-            read_only=read_only_team_tool if read_only is None else read_only,
-            requires_flag=requires_flag,
-            requires_confirmation=False if requires_confirmation is None else requires_confirmation,
-            enabled_by_default=True if enabled_by_default is None else enabled_by_default,
-            description=description,
-        )
-
-    if is_task_tool(tool):
-        return ToolDescriptor(
-            tool=tool,
-            name=name,
-            source=source or "builtin",
-            group=group or "delegation",
-            risk_level=risk_level or "read",
-            read_only=True if read_only is None else read_only,
-            requires_flag=requires_flag,
-            requires_confirmation=False if requires_confirmation is None else requires_confirmation,
-            enabled_by_default=True if enabled_by_default is None else enabled_by_default,
-            description=description,
-        )
-
-    if is_task_system_tool(tool):
-        read_only_task_tool = name in {"task_list", "task_get"}
-        return ToolDescriptor(
-            tool=tool,
-            name=name,
-            source=source or "builtin",
-            group=group or "task_system",
-            risk_level=risk_level or "read",
-            read_only=read_only_task_tool if read_only is None else read_only,
-            requires_flag=requires_flag,
-            requires_confirmation=False if requires_confirmation is None else requires_confirmation,
-            enabled_by_default=True if enabled_by_default is None else enabled_by_default,
-            description=description,
-        )
-
-    if is_todo_write_tool(tool):
-        return ToolDescriptor(
-            tool=tool,
-            name=name,
-            source=source or "builtin",
-            group=group or "planning",
             risk_level=risk_level or "read",
             read_only=True if read_only is None else read_only,
             requires_flag=requires_flag,
@@ -568,17 +509,6 @@ def build_tool_registry(
     mcp_runtime_service_instance: Any | None = None,
 ) -> ToolRegistry:
     registry = ToolRegistry()
-    task_store = AgentTaskStore(default_task_system_db_path(settings))
-    registry.register(build_todo_write_tool())
-    skills_dir = getattr(settings, "skills_dir", None)
-    if skills_dir is None:
-        skills_dir = default_skills_dir()
-    registry.register(
-        build_load_skill_tool(
-            SkillRegistry(skills_dir)
-        )
-    )
-    registry.register(build_compact_tool())
     if settings is not None:
         registry.register_many(
             build_mcp_control_tools(settings),
@@ -599,17 +529,6 @@ def build_tool_registry(
             risk_level="read",
             read_only=True,
             enabled_by_default=True,
-        )
-    registry.register_many(
-        build_task_system_tools(task_store),
-        source="builtin",
-        group="task_system",
-    )
-    if team_manager is not None:
-        registry.register_many(
-            build_team_tools(team_manager),
-            source="builtin",
-            group="team",
         )
     registry.register_many(
         builtin_tools,
@@ -635,14 +554,6 @@ def build_tool_registry(
         requires_flag="dlubal_knowledge_enabled",
         risk_level="read",
         read_only=True,
-    )
-    registry.register(
-        build_task_tool(
-            TaskExecutor(
-                settings=settings,
-                tool_descriptors=registry.descriptors,
-            )
-        )
     )
     return registry
 

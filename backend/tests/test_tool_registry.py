@@ -5,20 +5,19 @@ import inspect
 
 from langchain_core.tools import StructuredTool
 
-from app.agent.runtime.team import AgentTeamManager, AgentTeamStore
-from app.agent.tools import registry as tool_registry_module
-from app.agent.tools.compact import COMPACT_TOOL_NAME
-from app.agent.tools.registry import ToolRegistry, build_tool_registry
-from app.agent.tools.skills import LOAD_SKILL_TOOL_NAME
-from app.agent.tools.task_system import TASK_SYSTEM_TOOL_NAMES
-from app.agent.tools.tasks import TASK_TOOL_NAME
-from app.agent.tools.team import (
-    TEAM_CHECK_INBOX_TOOL_NAME,
-    TEAM_SEND_MESSAGE_TOOL_NAME,
-    TEAM_SPAWN_TEAMMATE_TOOL_NAME,
-    TEAM_TOOL_NAMES,
+from app.agent.tools.registry import (
+    LEGACY_DEEP_AGENT_REPLACED_TOOL_NAMES,
+    ToolRegistry,
+    build_tool_registry,
+    describe_tool,
+    is_compact_tool,
+    is_legacy_deep_agent_replaced_tool,
+    is_load_skill_tool,
+    is_task_system_tool,
+    is_task_tool,
+    is_team_tool,
+    is_todo_write_tool,
 )
-from app.agent.tools.todos import TODO_WRITE_TOOL_NAME
 
 
 def _tool(name: str, description: str = "tool"):
@@ -69,34 +68,7 @@ def test_tool_registry_records_source_policy_and_flag_metadata():
     )
 
     by_name = registry.descriptors_by_name()
-
-    assert by_name[TODO_WRITE_TOOL_NAME].source == "builtin"
-    assert by_name[TODO_WRITE_TOOL_NAME].group == "planning"
-    assert by_name[TODO_WRITE_TOOL_NAME].risk_level == "read"
-    assert by_name[TODO_WRITE_TOOL_NAME].read_only is True
-    assert by_name[TODO_WRITE_TOOL_NAME].requires_confirmation is False
-    assert by_name[TODO_WRITE_TOOL_NAME].enabled_by_default is True
-
-    assert by_name[TASK_TOOL_NAME].source == "builtin"
-    assert by_name[TASK_TOOL_NAME].group == "delegation"
-    assert by_name[TASK_TOOL_NAME].risk_level == "read"
-    assert by_name[TASK_TOOL_NAME].read_only is True
-    assert by_name[TASK_TOOL_NAME].requires_confirmation is False
-    assert by_name[TASK_TOOL_NAME].enabled_by_default is True
-
-    assert by_name[LOAD_SKILL_TOOL_NAME].source == "builtin"
-    assert by_name[LOAD_SKILL_TOOL_NAME].group == "knowledge"
-    assert by_name[LOAD_SKILL_TOOL_NAME].risk_level == "read"
-    assert by_name[LOAD_SKILL_TOOL_NAME].read_only is True
-    assert by_name[LOAD_SKILL_TOOL_NAME].requires_confirmation is False
-    assert by_name[LOAD_SKILL_TOOL_NAME].enabled_by_default is True
-
-    assert by_name[COMPACT_TOOL_NAME].source == "builtin"
-    assert by_name[COMPACT_TOOL_NAME].group == "context"
-    assert by_name[COMPACT_TOOL_NAME].risk_level == "read"
-    assert by_name[COMPACT_TOOL_NAME].read_only is True
-    assert by_name[COMPACT_TOOL_NAME].requires_confirmation is False
-    assert by_name[COMPACT_TOOL_NAME].enabled_by_default is True
+    assert not LEGACY_DEEP_AGENT_REPLACED_TOOL_NAMES.intersection(by_name)
 
     assert by_name["tavily_search"].source == "web"
     assert by_name["tavily_search"].group == "web_search"
@@ -126,37 +98,15 @@ def test_tool_registry_selector_requires_state_flag_and_web_intent_subset():
     mcp_tool = _mcp_tool("mcp__docs__get_member", description="Read member data")
     registry = build_tool_registry(web_tools=[web_tool], mcp_tools=[mcp_tool])
 
-    todo_tool = registry.descriptors_by_name()[TODO_WRITE_TOOL_NAME].tool
-    load_skill_tool = registry.descriptors_by_name()[LOAD_SKILL_TOOL_NAME].tool
-    compact_tool = registry.descriptors_by_name()[COMPACT_TOOL_NAME].tool
-    task_system_tools = [
-        registry.descriptors_by_name()[name].tool for name in TASK_SYSTEM_TOOL_NAMES
-    ]
-    task_tool = registry.descriptors_by_name()[TASK_TOOL_NAME].tool
-
     assert registry.select(
         state={"web_search_enabled": True, "mcp_enabled_servers": []},
         intent_tools=[],
-    ) == [
-        todo_tool,
-        load_skill_tool,
-        compact_tool,
-        *task_system_tools,
-        task_tool,
-    ]
+    ) == []
 
     assert registry.select(
         state={"web_search_enabled": True, "mcp_enabled_servers": ["docs"]},
         intent_tools=[web_tool],
-    ) == [
-        todo_tool,
-        load_skill_tool,
-        compact_tool,
-        *task_system_tools,
-        mcp_tool,
-        web_tool,
-        task_tool,
-    ]
+    ) == [mcp_tool, web_tool]
 
 
 def test_tool_registry_from_tools_preserves_existing_capability_filter_shape():
@@ -181,36 +131,34 @@ def test_tool_registry_from_tools_identifies_web_source_without_selecting_withou
     assert registry.select(state={"web_search_enabled": True}, intent_tools=[]) == []
 
 
+def test_legacy_deep_agent_replaced_tool_names_are_filterable():
+    for name in LEGACY_DEEP_AGENT_REPLACED_TOOL_NAMES:
+        assert is_legacy_deep_agent_replaced_tool(_tool(name)), name
+
+    assert is_compact_tool(_tool("compact"))
+    assert is_compact_tool(_tool("compact_context"))
+    assert is_load_skill_tool(_tool("load_skill"))
+    assert is_task_tool(_tool("task"))
+    assert is_task_system_tool(_tool("task_create"))
+    assert is_task_system_tool(_tool("task_update"))
+    assert is_team_tool(_tool("team_send_message"))
+    assert is_team_tool(_tool("team_check_inbox"))
+    assert is_todo_write_tool(_tool("todo_write"))
+    assert is_todo_write_tool(_tool("write_todos"))
+
+
+def test_legacy_deep_agent_replaced_tool_names_are_not_described_as_builtin_tools():
+    descriptor = describe_tool(_tool("todo_write"))
+
+    assert descriptor.source == "unknown"
+    assert descriptor.group == "unknown"
+    assert descriptor.risk_level == "high"
+    assert descriptor.enabled_by_default is False
+
+
 def test_tool_registry_has_no_permission_policy_compatibility_parameters():
     assert "permission_policy" not in inspect.signature(ToolRegistry).parameters
     assert "permission_policy" not in inspect.signature(build_tool_registry).parameters
-
-
-def test_tool_registry_uses_configured_skills_dir_without_default_resolution(
-    monkeypatch,
-    tmp_path,
-):
-    settings = type(
-        "Settings",
-        (),
-        {
-            "task_system_db_path": tmp_path / "tasks.sqlite",
-            "skills_dir": tmp_path / "skills",
-        },
-    )()
-
-    def fail_default_skills_dir():
-        raise AssertionError("default_skills_dir should not be evaluated")
-
-    monkeypatch.setattr(
-        tool_registry_module,
-        "default_skills_dir",
-        fail_default_skills_dir,
-    )
-
-    registry = build_tool_registry(settings=settings)
-
-    assert LOAD_SKILL_TOOL_NAME in registry.descriptors_by_name()
 
 
 def test_tool_registry_preserves_raw_tool_and_leaves_permission_to_hooks():
@@ -244,49 +192,8 @@ def test_tool_registry_preserves_raw_tool_and_leaves_permission_to_hooks():
     assert registered_tool is mcp_tool
 
 
-def test_tool_registry_registers_team_tools_as_builtin_parent_agent_tools(tmp_path):
-    manager = AgentTeamManager(AgentTeamStore(tmp_path / "team.sqlite"))
-
-    registry = build_tool_registry(team_manager=manager)
-
-    by_name = registry.descriptors_by_name()
-    for team_tool_name in TEAM_TOOL_NAMES:
-        assert by_name[team_tool_name].source == "builtin"
-        assert by_name[team_tool_name].group == "team"
-        assert by_name[team_tool_name].enabled_by_default is True
-
-    assert by_name[TEAM_SPAWN_TEAMMATE_TOOL_NAME].source == "builtin"
-    assert by_name[TEAM_SPAWN_TEAMMATE_TOOL_NAME].group == "team"
-    assert by_name[TEAM_SPAWN_TEAMMATE_TOOL_NAME].read_only is False
-    assert by_name[TEAM_SPAWN_TEAMMATE_TOOL_NAME].enabled_by_default is True
-    assert by_name[TEAM_SEND_MESSAGE_TOOL_NAME].group == "team"
-    assert by_name[TEAM_SEND_MESSAGE_TOOL_NAME].read_only is False
-    assert by_name[TEAM_CHECK_INBOX_TOOL_NAME].group == "team"
-    assert by_name[TEAM_CHECK_INBOX_TOOL_NAME].read_only is True
-
-    selected_names = [
-        tool.name
-        for tool in registry.select(
-            state={"web_search_enabled": False},
-            intent_tools=[],
-        )
-    ]
-    assert TEAM_SPAWN_TEAMMATE_TOOL_NAME in selected_names
-    assert TEAM_SEND_MESSAGE_TOOL_NAME in selected_names
-    assert TEAM_CHECK_INBOX_TOOL_NAME in selected_names
-
-
-def test_tool_registry_does_not_register_worktree_tools(tmp_path):
-    settings = type(
-        "Settings",
-        (),
-        {
-            "task_system_db_path": tmp_path / "tasks.sqlite",
-            "skills_dir": tmp_path / "skills",
-        },
-    )()
-
-    registry = build_tool_registry(settings=settings)
+def test_tool_registry_does_not_register_worktree_tools():
+    registry = build_tool_registry()
 
     assert not any(
         descriptor.name.startswith("worktree_") for descriptor in registry.descriptors

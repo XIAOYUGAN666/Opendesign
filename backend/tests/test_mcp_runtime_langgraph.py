@@ -186,7 +186,6 @@ def test_runtime_tool_registry_initializes_mcp_service_without_blocking(
         attachment_db_path=tmp_path / "attachments.sqlite",
         attachment_storage_root=tmp_path / "attachments",
         skills_dir=tmp_path / "skills",
-        task_system_db_path=tmp_path / "tasks.sqlite",
     )
 
     async def build_registry():

@@ -8,15 +8,8 @@ from typing import Any
 
 from langchain_core.messages import SystemMessage
 
-from app.agent.tools.skills import LOAD_SKILL_TOOL_NAME
-from app.agent.tools.task_system import (
-    TASK_CLAIM_TOOL_NAME,
-    TASK_COMPLETE_TOOL_NAME,
-    TASK_CREATE_TOOL_NAME,
-)
-from app.agent.tools.todos import TODO_WRITE_TOOL_NAME
-
 TODO_REMINDER_THRESHOLD = 3
+DEEP_AGENT_TODO_TOOL_NAME = "write_todos"
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,20 +45,14 @@ BASE_PROMPT_SECTIONS: tuple[PromptSection, ...] = (
         name="workflow",
         content=(
             "遇到多步骤实现、调试、重构或资料排查任务时，"
-            f"先使用 {TODO_WRITE_TOOL_NAME} 维护当前 thread 的执行计划，"
-            "并在推进过程中更新任务状态。"
+            "使用 Deep Agents 内建 TodoList 维护当前 thread 的执行计划，"
+            "并通过 stream.values.todos 对外暴露最新状态。"
             "遇到复杂资料排查、跨工具调查或可独立完成的子任务时，"
-            "可以使用 task 委派给隔离上下文的子任务执行器；父流程只接收结论，"
+            "优先委派给官方 Deep Agents subagents；父流程只接收结论，"
             "不要把简单问答也委派出去。"
-            "当 task 子任务明显耗时且可独立运行时，可以设置 run_in_background=true "
-            "把它放到后台；后台任务启动后先继续处理当前可推进的工作，"
-            "后续会通过后台任务通知返回结果。"
-            "遇到跨会话保留、需要 owner 认领或存在 blocked_by 依赖的目标时，"
-            "使用持久任务系统："
-            f"{TASK_CREATE_TOOL_NAME} 创建任务，"
-            f"{TASK_CLAIM_TOOL_NAME} 认领未阻塞任务，"
-            f"{TASK_COMPLETE_TOOL_NAME} 完成任务并解锁下游。"
-            f"{TODO_WRITE_TOOL_NAME} 不是任务数据库，task 委派也不是持久任务系统。"
+            "需要读取附件时使用 Deep Agents filesystem /attachments 路径。"
+            "涉及 RFEM 模型写入、删除、覆盖或其他高风险 MCP 调用时，"
+            "遵循官方 HITL interrupt/resume 流程，等待用户批准后再继续。"
         ),
     ),
     PromptSection(
@@ -145,8 +132,8 @@ def assemble_system_prompt(context: PromptAssemblyContext) -> PromptAssemblyResu
                 content=(
                     "可用技能目录（仅摘要，不包含完整技能正文）:\n"
                     f"{context.skill_catalog}\n"
-                    f"当任务需要某项技能的完整说明时，先调用 {LOAD_SKILL_TOOL_NAME}(name) "
-                    "按精确名称加载对应 SKILL.md；不要臆造未加载技能中的细节。"
+                    "这些技能由 Deep Agents skills 参数加载。需要完整规则时，"
+                    "按技能名引用对应 SKILL.md 内容；不要臆造未加载技能中的细节。"
                 ),
             )
         )
@@ -168,7 +155,7 @@ def assemble_system_prompt(context: PromptAssemblyContext) -> PromptAssemblyResu
                 content=(
                     "已启用 MCP 专用技能摘要：\n"
                     + "\n".join(lines)
-                    + "\n当任务需要完整规则时，调用 load_skill 精确加载对应技能。"
+                    + "\n当任务需要完整规则时，按精确技能名引用对应 Deep Agents skill。"
                 ),
             )
         )
@@ -191,7 +178,8 @@ def assemble_system_prompt(context: PromptAssemblyContext) -> PromptAssemblyResu
             PromptSection(
                 name="todo_reminder",
                 content=(
-                    f"Reminder: update your {TODO_WRITE_TOOL_NAME} task list before continuing. "
+                    f"Reminder: update your Deep Agents {DEEP_AGENT_TODO_TOOL_NAME} "
+                    "TodoList before continuing. "
                     "Keep exactly one item in_progress when work is underway, and mark "
                     "completed items promptly."
                 ),
@@ -204,60 +192,6 @@ def assemble_system_prompt(context: PromptAssemblyContext) -> PromptAssemblyResu
             PromptSection(
                 name="context_summary",
                 content=f"已压缩上下文摘要:\n{context_summary}",
-            )
-        )
-
-    background_notifications = [
-        str(notification).strip()
-        for notification in context.state.get("background_notifications", []) or []
-        if str(notification).strip()
-    ]
-    if background_notifications:
-        sections.append(
-            PromptSection(
-                name="background_notifications",
-                content=(
-                    "后台任务通知（这些是系统注入的内部事件，不是用户新请求）:\n"
-                    + "\n\n".join(background_notifications)
-                ),
-            )
-        )
-
-    team_notifications = [
-        str(notification).strip()
-        for notification in context.state.get("team_notifications", []) or []
-        if str(notification).strip()
-    ]
-    if team_notifications:
-        sections.append(
-            PromptSection(
-                name="team_notifications",
-                content=(
-                    "队友消息（这些是系统注入的团队收件箱事件，不是用户新请求）:\n"
-                    + "\n\n".join(team_notifications)
-                ),
-            )
-        )
-
-    team_protocols = [
-        protocol
-        for protocol in context.state.get("team_protocols", []) or []
-        if isinstance(protocol, Mapping)
-    ]
-    if team_protocols:
-        sections.append(
-            PromptSection(
-                name="team_protocols",
-                content=(
-                    "团队协议状态（request_id 用于关联队友请求与响应；"
-                    "pending 表示等待响应，approved/rejected 表示已处理）:\n"
-                    + json.dumps(
-                        team_protocols[-10:],
-                        ensure_ascii=False,
-                        default=str,
-                        indent=2,
-                    )
-                ),
             )
         )
 
