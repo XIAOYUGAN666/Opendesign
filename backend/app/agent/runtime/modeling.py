@@ -21,6 +21,15 @@ from app.runtime.model_factory import build_chat_model, select_model_for_message
 from app.runtime.model_registry import is_model_available, normalize_model_selection
 
 
+class ToolBindableFakeListChatModel(FakeListChatModel):
+    def bind_tools(
+        self,
+        tools: Sequence[BaseTool],
+        **kwargs: Any,
+    ) -> BaseChatModel:
+        return self
+
+
 @dataclass(frozen=True, slots=True)
 class ModelCandidate:
     model_id: str
@@ -59,7 +68,7 @@ def build_model(
     output_token_limit: int | None = None,
 ) -> BaseChatModel:
     if model_name.lower().startswith("mock:"):
-        return FakeListChatModel(
+        return ToolBindableFakeListChatModel(
             responses=[
                 "这是 mock 模型响应。"
                 "请在 backend/.env 中设置 DEFAULT_MODEL 为真实模型以启用流式回答。"

@@ -32,7 +32,7 @@ class AttachmentBlobBackend(BackendProtocol):
         thread_id: str,
     ) -> None:
         self.store = store
-        self.storage = AttachmentStorage(Path(storage_root).resolve())
+        self.storage = AttachmentStorage(Path(storage_root))
         self.thread_id = thread_id
 
     def _records(self) -> list[AttachmentRecord]:

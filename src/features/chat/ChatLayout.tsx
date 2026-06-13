@@ -961,6 +961,8 @@ export function ChatLayout() {
       const runtimeContext: Record<string, unknown> = {
         user_id: LANGGRAPH_USER_ID,
         project_id: "local-project",
+        web_search_enabled: capabilitiesRef.current.web_search_enabled,
+        dlubal_knowledge_enabled: capabilitiesRef.current.dlubal_knowledge_enabled,
         enabled_mcp_servers: enabledMcpServersFromSettings(threadMcpSettingsRef.current),
         enabled_tool_groups: enabledToolGroupsFromSettings(threadMcpSettingsRef.current),
         attachment_refs: pendingAttachments

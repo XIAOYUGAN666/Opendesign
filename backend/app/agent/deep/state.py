@@ -6,8 +6,6 @@ from deepagents import DeepAgentState
 
 
 class OpenDesignDeepAgentState(DeepAgentState, total=False):
-    web_search_enabled: bool
-    dlubal_knowledge_enabled: bool
     pending_attachments: list[dict[str, Any]]
     attachment_refs: list[dict[str, Any]]
     mcp_snapshot: dict[str, Any]

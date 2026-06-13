@@ -67,6 +67,32 @@ describe("Chat layout", () => {
     return screen.findByLabelText("添加附件", { selector: "input" }) as Promise<HTMLInputElement>;
   }
 
+  function expectLastSubmitToUseOfficialStreamShape(
+    content: string,
+    expectedContext: Record<string, unknown> = {},
+  ) {
+    const call = submitMock.mock.calls[submitMock.mock.calls.length - 1];
+    expect(call).toBeTruthy();
+    const [values, options] = call as [Record<string, unknown>, Record<string, unknown>];
+
+    expect(values).toEqual(expect.objectContaining({
+      messages: [{ type: "human", content }],
+      pending_attachments: [],
+    }));
+    expect(values).not.toHaveProperty("model_selection");
+    expect(values).not.toHaveProperty("web_search_enabled");
+    expect(values).not.toHaveProperty("dlubal_knowledge_enabled");
+
+    expect(options).toEqual(expect.objectContaining({
+      multitaskStrategy: "enqueue",
+      context: expect.objectContaining({
+        web_search_enabled: false,
+        dlubal_knowledge_enabled: false,
+        ...expectedContext,
+      }),
+    }));
+  }
+
   it("shows the three confirmed tools inside the composer tools menu", async () => {
     render(<ChatLayout />);
 
@@ -158,16 +184,9 @@ describe("Chat layout", () => {
     fireEvent.click(screen.getByTestId("conversation-send"));
 
     await waitFor(() => {
-      expect(submitMock).toHaveBeenCalledWith(
-        expect.objectContaining({
-          messages: [{ type: "human", content: "使用手动模型回答" }],
-          model_selection: {
-            mode: "manual",
-            model_id: "deepseek:deepseek-v4-pro",
-          },
-        }),
-        expect.any(Object),
-      );
+      expectLastSubmitToUseOfficialStreamShape("使用手动模型回答", {
+        model: "deepseek:deepseek-v4-pro",
+      });
     });
   });
 
@@ -267,16 +286,9 @@ describe("Chat layout", () => {
     fireEvent.click(screen.getByTestId("conversation-send"));
 
     await waitFor(() => {
-      expect(submitMock).toHaveBeenCalledWith(
-        expect.objectContaining({
-          messages: [{ type: "human", content: "使用最新模型回答" }],
-          model_selection: {
-            mode: "manual",
-            model_id: "openai:gpt-5.5",
-          },
-        }),
-        expect.any(Object),
-      );
+      expectLastSubmitToUseOfficialStreamShape("使用最新模型回答", {
+        model: "openai:gpt-5.5",
+      });
     });
   });
 
@@ -425,14 +437,10 @@ describe("Chat layout", () => {
     fireEvent.click(screen.getByTestId("conversation-send"));
 
     await waitFor(() => {
-      expect(submitMock).toHaveBeenCalledWith(
-        expect.objectContaining({
-          messages: [{ type: "human", content: "查一下 LangChain Tavily 最新文档" }],
-          web_search_enabled: true,
-          dlubal_knowledge_enabled: false,
-        }),
-        expect.any(Object),
-      );
+      expectLastSubmitToUseOfficialStreamShape("查一下 LangChain Tavily 最新文档", {
+        web_search_enabled: true,
+        dlubal_knowledge_enabled: false,
+      });
     });
   });
 
@@ -455,13 +463,9 @@ describe("Chat layout", () => {
     fireEvent.click(screen.getByTestId("conversation-send"));
 
     await waitFor(() => {
-      expect(submitMock).toHaveBeenCalledWith(
-        expect.objectContaining({
-          messages: [{ type: "human", content: "查一下 LangChain 文档" }],
-          web_search_enabled: true,
-        }),
-        expect.any(Object),
-      );
+      expectLastSubmitToUseOfficialStreamShape("查一下 LangChain 文档", {
+        web_search_enabled: true,
+      });
     });
   });
 
@@ -471,9 +475,9 @@ describe("Chat layout", () => {
     render(<ChatLayout />);
     await act(async () => {
       const options = streamMocks.useStreamOptions as {
-        onCreated?: (run: { run_id: string }) => void;
+        onCreated?: (run: { runId: string }) => void;
       };
-      options.onCreated?.({ run_id: "run-a" });
+      options.onCreated?.({ runId: "run-a" });
     });
 
     const sendButton = await screen.findByTestId("conversation-send");
@@ -509,14 +513,7 @@ describe("Chat layout", () => {
     fireEvent.click(sendButton);
 
     await waitFor(() => {
-      expect(submitMock).toHaveBeenCalledWith(
-        expect.objectContaining({
-          messages: [{ type: "human", content: "补充：先检查当前 RFEM 模型状态" }],
-        }),
-        expect.objectContaining({
-          multitaskStrategy: "enqueue",
-        }),
-      );
+      expectLastSubmitToUseOfficialStreamShape("补充：先检查当前 RFEM 模型状态");
     });
     expect(streamMocks.stop).not.toHaveBeenCalled();
   });
@@ -542,13 +539,9 @@ describe("Chat layout", () => {
     fireEvent.click(screen.getByTestId("conversation-send"));
 
     await waitFor(() => {
-      expect(submitMock).toHaveBeenCalledWith(
-        expect.objectContaining({
-          messages: [{ type: "human", content: "现在南京是什么天气" }],
-          web_search_enabled: true,
-        }),
-        expect.any(Object),
-      );
+      expectLastSubmitToUseOfficialStreamShape("现在南京是什么天气", {
+        web_search_enabled: true,
+      });
     });
   });
 
@@ -579,14 +572,10 @@ describe("Chat layout", () => {
     fireEvent.click(screen.getByTestId("conversation-send"));
 
     await waitFor(() => {
-      expect(submitMock).toHaveBeenCalledWith(
-        expect.objectContaining({
-          messages: [{ type: "human", content: "用已保存的 Dlubal 能力回答" }],
-          web_search_enabled: false,
-          dlubal_knowledge_enabled: true,
-        }),
-        expect.any(Object),
-      );
+      expectLastSubmitToUseOfficialStreamShape("用已保存的 Dlubal 能力回答", {
+        web_search_enabled: false,
+        dlubal_knowledge_enabled: true,
+      });
     });
   });
 
@@ -650,14 +639,10 @@ describe("Chat layout", () => {
     fireEvent.click(screen.getByTestId("conversation-send"));
 
     await waitFor(() => {
-      expect(submitMock).toHaveBeenCalledWith(
-        expect.objectContaining({
-          messages: [{ type: "human", content: "联网搜索不要被旧快照关掉" }],
-          web_search_enabled: true,
-          dlubal_knowledge_enabled: false,
-        }),
-        expect.any(Object),
-      );
+      expectLastSubmitToUseOfficialStreamShape("联网搜索不要被旧快照关掉", {
+        web_search_enabled: true,
+        dlubal_knowledge_enabled: false,
+      });
     });
   });
 
@@ -737,13 +722,9 @@ describe("Chat layout", () => {
     fireEvent.click(screen.getByTestId("conversation-send"));
 
     await waitFor(() => {
-      expect(submitMock).toHaveBeenCalledWith(
-        expect.objectContaining({
-          messages: [{ type: "human", content: "索引不可用时不要恢复 Dlubal" }],
-          dlubal_knowledge_enabled: false,
-        }),
-        expect.any(Object),
-      );
+      expectLastSubmitToUseOfficialStreamShape("索引不可用时不要恢复 Dlubal", {
+        dlubal_knowledge_enabled: false,
+      });
     });
   });
 
@@ -844,13 +825,10 @@ describe("Chat layout", () => {
     fireEvent.click(screen.getByTestId("conversation-send"));
 
     await waitFor(() => {
-      expect(submitMock).toHaveBeenCalledWith(
-        expect.objectContaining({
-          web_search_enabled: true,
-          dlubal_knowledge_enabled: true,
-        }),
-        expect.any(Object),
-      );
+      expectLastSubmitToUseOfficialStreamShape("用 Dlubal 知识库并联网查一下", {
+        web_search_enabled: true,
+        dlubal_knowledge_enabled: true,
+      });
     });
   });
 
@@ -907,12 +885,9 @@ describe("Chat layout", () => {
     fireEvent.click(screen.getByTestId("conversation-send"));
 
     await waitFor(() => {
-      expect(submitMock).toHaveBeenCalledWith(
-        expect.objectContaining({
-          dlubal_knowledge_enabled: false,
-        }),
-        expect.any(Object),
-      );
+      expectLastSubmitToUseOfficialStreamShape("检查一下模型", {
+        dlubal_knowledge_enabled: false,
+      });
     });
   });
 

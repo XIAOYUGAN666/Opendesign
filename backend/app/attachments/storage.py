@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import os
 import shutil
 from pathlib import Path
 
 
 class AttachmentStorage:
     def __init__(self, root: str | Path) -> None:
-        self.root = Path(root)
+        self.root = Path(os.path.abspath(os.fspath(root)))
 
     def attachment_dir(self, thread_id: str, attachment_id: str) -> Path:
         self._validate_identifier(thread_id, "thread_id")
@@ -14,9 +15,10 @@ class AttachmentStorage:
         return self.safe_relative_path(f"{thread_id}/{attachment_id}")
 
     def safe_relative_path(self, relative_path: str) -> Path:
-        candidate = (self.root / relative_path).resolve()
+        canonical_root = self.root.resolve()
+        candidate = (canonical_root / relative_path).resolve()
         try:
-            candidate.relative_to(self.root)
+            candidate.relative_to(canonical_root)
         except ValueError as exc:
             raise ValueError("Attachment path escapes storage root") from exc
         return candidate

@@ -1,45 +1,49 @@
 from __future__ import annotations
 
 import asyncio
-import warnings
+from types import SimpleNamespace
 
-from langchain_core.messages import HumanMessage
+from langgraph.store.memory import InMemoryStore
 
-from app.agent.graph import _build_graph
-from app.runtime.config import SETTINGS
+from app.agent.deep import build_opendesign_deep_agent
+from app.agent.deep.context import OpenDesignRunContext
 
 
-def test_explicit_graph_exposes_event_streaming_typed_projections():
-    async def run_stream() -> tuple[bool, bool, bool, bool, set[str]]:
-        graph = _build_graph([], settings=SETTINGS)
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            stream = await graph.astream_events(
-                {
-                    "messages": [HumanMessage(content="你好")],
-                    "dlubal_knowledge_enabled": True,
-                    "mcp_enabled_servers": [],
-                },
-                {"configurable": {"thread_id": "event-streaming-test"}},
-                version="v3",
-            )
-            methods: set[str] = set()
-            async for event in stream:
-                method = event.get("method")
-                if method:
-                    methods.add(method)
-        return (
-            hasattr(stream, "messages"),
-            hasattr(stream, "values"),
-            hasattr(stream, "output"),
-            hasattr(stream, "interrupts"),
-            methods,
+def test_event_streaming_uses_official_deep_agent_state_shape() -> None:
+    from app.agent.deep.state import OpenDesignDeepAgentState
+
+    annotations = OpenDesignDeepAgentState.__annotations__
+    assert "todos" not in annotations
+    assert "web_search_enabled" not in annotations
+    assert "dlubal_knowledge_enabled" not in annotations
+    assert "mcp_snapshot" in annotations
+
+
+def test_compiled_deep_agent_streams_official_messages_and_values(tmp_path) -> None:
+    async def collect_stream_types() -> set[str]:
+        settings = SimpleNamespace(
+            default_model="mock:assistant",
+            attachment_db_path=tmp_path / "attachments.sqlite",
+            attachment_storage_root=tmp_path / "attachments",
+            skills_dir=tmp_path / "skills",
+            model_policy={},
         )
+        graph = build_opendesign_deep_agent(
+            settings=settings,
+            checkpointer=None,
+            store=InMemoryStore(),
+            thread_id="event-streaming-test",
+            base_tools=[],
+        )
+        stream_types: set[str] = set()
+        async for chunk in graph.astream(
+            {"messages": [{"role": "user", "content": "event-stream-ok"}]},
+            {"configurable": {"thread_id": "event-streaming-test"}},
+            context=OpenDesignRunContext(model="mock:assistant"),
+            stream_mode=["messages", "values"],
+            version="v2",
+        ):
+            stream_types.add(str(chunk["type"]))
+        return stream_types
 
-    has_messages, has_values, has_output, has_interrupts, methods = asyncio.run(run_stream())
-
-    assert has_messages
-    assert has_values
-    assert has_output
-    assert has_interrupts
-    assert {"messages", "values"}.issubset(methods)
+    assert {"messages", "values"}.issubset(asyncio.run(collect_stream_types()))

@@ -11,7 +11,7 @@ from app.agent.deep.mcp import RunScopedMcpToolsMiddleware
 from app.agent.deep.modeling import configurable_model
 from app.agent.deep.state import OpenDesignDeepAgentState
 from app.agent.deep.subagents import build_subagents
-from app.agent.deep.tools import group_tools_for_deep_agent
+from app.agent.deep.tools import CapabilityScopedToolsMiddleware, group_tools_for_deep_agent
 from app.agent.runtime.modeling import build_model
 from app.attachments.store import AttachmentStore
 
@@ -48,7 +48,11 @@ def build_opendesign_deep_agent(
         skills=[str(settings.skills_dir)],
         memory=["/memories/preferences.md"],
         backend=backend,
-        middleware=[configurable_model, RunScopedMcpToolsMiddleware()],
+        middleware=[
+            configurable_model,
+            CapabilityScopedToolsMiddleware(),
+            RunScopedMcpToolsMiddleware(),
+        ],
         interrupt_on=build_interrupt_policy(all_high_risk_tools),
         state_schema=OpenDesignDeepAgentState,
         context_schema=OpenDesignRunContext,
