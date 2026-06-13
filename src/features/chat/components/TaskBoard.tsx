@@ -1,29 +1,10 @@
-import { useMemo, useState } from "react";
-import { ListTodo, PanelRightClose, PanelRightOpen, Search } from "lucide-react";
+import { useState } from "react";
+import { ListTodo, PanelRightClose, PanelRightOpen } from "lucide-react";
 
-import {
-  TASK_FILTERS,
-  agentTaskMatchesFilter,
-  agentTaskMatchesSearch,
-  agentTaskStats,
-  agentTaskStatusLabel,
-  agentTaskVisualStatus,
-  shortTaskId,
-  type AgentTask,
-  type AgentTaskFilter,
-} from "../lib/agentState";
-import { formatShortDate } from "../lib/values";
+import { todoStatusLabel, type AgentTodo } from "../lib/agentState";
 import "./task-board.css";
 
 const TASK_BOARD_COLLAPSED_KEY = "opendesign.task_board.collapsed";
-const TASK_ORDER: Record<ReturnType<typeof agentTaskVisualStatus>, number> = {
-  in_progress: 0,
-  blocked: 1,
-  pending: 2,
-  failed: 3,
-  completed: 4,
-  all: 5,
-};
 
 function initialCollapsedState(): boolean {
   const stored = window.localStorage.getItem(TASK_BOARD_COLLAPSED_KEY);
@@ -36,33 +17,19 @@ function initialCollapsedState(): boolean {
   return window.matchMedia("(max-width: 980px)").matches;
 }
 
-export function TaskBoard({ tasks }: { tasks: AgentTask[] }) {
-  const [isCollapsed, setIsCollapsed] = useState(initialCollapsedState);
-  const [activeFilter, setActiveFilter] = useState<AgentTaskFilter>("all");
-  const [searchQuery, setSearchQuery] = useState("");
-
-  const stats = useMemo(() => agentTaskStats(tasks), [tasks]);
-  const visibleTasks = useMemo(
-    () =>
-      tasks
-        .filter(
-          (task) =>
-            agentTaskMatchesFilter(task, activeFilter) &&
-            agentTaskMatchesSearch(task, searchQuery),
-        )
-        .sort((first, second) => {
-          const firstStatus = agentTaskVisualStatus(first);
-          const secondStatus = agentTaskVisualStatus(second);
-          const statusDelta = TASK_ORDER[firstStatus] - TASK_ORDER[secondStatus];
-          if (statusDelta !== 0) {
-            return statusDelta;
-          }
-          return (second.updatedAt ?? second.createdAt ?? "").localeCompare(
-            first.updatedAt ?? first.createdAt ?? "",
-          );
-        }),
-    [activeFilter, searchQuery, tasks],
+function todoStats(todos: AgentTodo[]): Record<AgentTodo["status"], number> {
+  return todos.reduce(
+    (stats, todo) => {
+      stats[todo.status] += 1;
+      return stats;
+    },
+    { pending: 0, in_progress: 0, completed: 0 },
   );
+}
+
+export function TaskBoard({ todos }: { todos: AgentTodo[] }) {
+  const [isCollapsed, setIsCollapsed] = useState(initialCollapsedState);
+  const stats = todoStats(todos);
 
   function setCollapsed(next: boolean): void {
     window.localStorage.setItem(TASK_BOARD_COLLAPSED_KEY, String(next));
@@ -72,7 +39,7 @@ export function TaskBoard({ tasks }: { tasks: AgentTask[] }) {
   return (
     <aside
       className={`task-board-aside ${isCollapsed ? "is-collapsed" : ""}`}
-      aria-label="Persistent task board"
+      aria-label="Current plan board"
     >
       {isCollapsed ? (
         <div className="task-board-rail">
@@ -86,7 +53,7 @@ export function TaskBoard({ tasks }: { tasks: AgentTask[] }) {
             <PanelRightOpen size={16} />
           </button>
           <ListTodo size={17} aria-hidden="true" />
-          <span>{stats.all}</span>
+          <span>{todos.length}</span>
         </div>
       ) : (
         <div className="task-board-content" data-testid="task-board-content">
@@ -96,12 +63,12 @@ export function TaskBoard({ tasks }: { tasks: AgentTask[] }) {
                 <ListTodo size={16} />
               </div>
               <div>
-                <span>持久任务</span>
-                <h2>任务看板</h2>
+                <span>当前计划</span>
+                <h2>运行计划</h2>
               </div>
             </div>
             <div className="task-board-header-actions">
-              <span className="status-badge is-muted">{stats.all} 项任务</span>
+              <span className="status-badge is-muted">{todos.length} 项计划</span>
               <button
                 type="button"
                 className="task-board-icon-button"
@@ -114,46 +81,23 @@ export function TaskBoard({ tasks }: { tasks: AgentTask[] }) {
             </div>
           </header>
 
-          <div className="task-board-stats" aria-label="任务统计">
+          <div className="task-board-stats is-current-plan" aria-label="计划统计">
             <TaskBoardStat label="待处理" value={stats.pending} />
             <TaskBoardStat label="进行中" value={stats.in_progress} />
             <TaskBoardStat label="已完成" value={stats.completed} />
-            <TaskBoardStat label="失败" value={stats.failed} />
-            <TaskBoardStat label="阻塞" value={stats.blocked} />
-          </div>
-
-          <label className="task-board-search">
-            <Search size={14} aria-hidden="true" />
-            <span className="task-board-sr-label">搜索任务</span>
-            <input
-              value={searchQuery}
-              placeholder="搜索任务"
-              aria-label="搜索任务"
-              onChange={(event) => setSearchQuery(event.target.value)}
-            />
-          </label>
-
-          <div className="task-board-filter" aria-label="任务状态筛选">
-            {TASK_FILTERS.map((filter) => (
-              <button
-                key={filter.key}
-                type="button"
-                className={activeFilter === filter.key ? "is-active" : ""}
-                aria-pressed={activeFilter === filter.key}
-                onClick={() => setActiveFilter(filter.key)}
-              >
-                {filter.label}
-              </button>
-            ))}
           </div>
 
           <div className="task-board-list" aria-live="polite">
-            {visibleTasks.length > 0 ? (
-              visibleTasks.map((task) => <TaskBoardCard key={task.id} task={task} />)
+            {todos.length > 0 ? (
+              todos.map((todo, index) => (
+                <TaskBoardTodoRow
+                  key={`${todo.status}-${todo.content}-${index}`}
+                  index={index}
+                  todo={todo}
+                />
+              ))
             ) : (
-              <div className="task-board-empty">
-                {tasks.length === 0 ? "暂无持久任务" : "没有匹配的任务"}
-              </div>
+              <div className="task-board-empty">暂无当前计划</div>
             )}
           </div>
         </div>
@@ -171,34 +115,18 @@ function TaskBoardStat({ label, value }: { label: string; value: number }) {
   );
 }
 
-function TaskBoardCard({ task }: { task: AgentTask }) {
-  const visualStatus = agentTaskVisualStatus(task);
+function TaskBoardTodoRow({ index, todo }: { index: number; todo: AgentTodo }) {
   return (
-    <article className={`task-board-card is-${visualStatus}`}>
+    <article className={`task-board-card is-${todo.status}`}>
       <header>
-        <strong>{task.subject}</strong>
-        <span className={`task-board-status is-${visualStatus}`}>
-          {agentTaskStatusLabel(task)}
+        <strong>{todo.content}</strong>
+        <span className={`task-board-status is-${todo.status}`}>
+          {todoStatusLabel(todo.status)}
         </span>
       </header>
-      {task.description ? <p>{task.description}</p> : null}
       <div className="task-board-card-meta">
-        <span title={task.id}>ID {shortTaskId(task.id)}</span>
-        <span>
-          负责人 <strong>{task.owner ?? "未分配"}</strong>
-        </span>
-        <span>{formatShortDate(task.updatedAt ?? task.createdAt)}</span>
+        <span>Step {index + 1}</span>
       </div>
-      {task.blockedBy.length > 0 ? (
-        <div className="task-board-dependencies">
-          <span>依赖</span>
-          <div>
-            {task.blockedBy.map((dependencyId) => (
-              <span key={dependencyId}>{dependencyId}</span>
-            ))}
-          </div>
-        </div>
-      ) : null}
     </article>
   );
 }

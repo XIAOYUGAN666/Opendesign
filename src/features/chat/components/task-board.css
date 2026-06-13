@@ -95,9 +95,7 @@
   color: #155e75;
 }
 
-.task-board-icon-button:focus-visible,
-.task-board-filter button:focus-visible,
-.task-board-search input:focus-visible {
+.task-board-icon-button:focus-visible {
   outline: none;
   box-shadow: 0 0 0 3px rgba(8, 145, 178, 0.16);
 }
@@ -130,6 +128,10 @@
   gap: 6px;
 }
 
+.task-board-stats.is-current-plan {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .task-board-stat {
   min-width: 0;
   border: 1px solid #dbe4ef;
@@ -153,76 +155,6 @@
   font-size: 11px;
   font-weight: 650;
   white-space: nowrap;
-}
-
-.task-board-search {
-  position: relative;
-  min-height: 34px;
-  border: 1px solid #dbe4ef;
-  border-radius: 7px;
-  background: #fff;
-  color: #64748b;
-  display: grid;
-  grid-template-columns: 18px minmax(0, 1fr);
-  align-items: center;
-  gap: 7px;
-  padding: 0 9px;
-}
-
-.task-board-sr-label {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-
-.task-board-search input {
-  min-width: 0;
-  height: 32px;
-  border: none;
-  background: transparent;
-  color: #0f172a;
-  font: inherit;
-  font-size: 12px;
-  outline: none;
-}
-
-.task-board-search input::placeholder {
-  color: #94a3b8;
-}
-
-.task-board-filter {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.task-board-filter button {
-  min-height: 28px;
-  border: 1px solid #dbe4ef;
-  border-radius: 7px;
-  background: #fff;
-  color: #475569;
-  padding: 0 8px;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 650;
-  cursor: pointer;
-  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
-}
-
-.task-board-filter button:hover {
-  border-color: #0891b2;
-  background: #ecfeff;
-  color: #155e75;
-}
-
-.task-board-filter button.is-active {
-  border-color: #1e293b;
-  background: #1e293b;
-  color: #fff;
 }
 
 .task-board-list {
@@ -256,14 +188,6 @@
   border-left-color: #16a34a;
 }
 
-.task-board-card.is-blocked {
-  border-left-color: #d97706;
-}
-
-.task-board-card.is-failed {
-  border-left-color: #dc2626;
-}
-
 .task-board-card header {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -277,14 +201,6 @@
   font-size: 13px;
   line-height: 1.35;
   font-weight: 700;
-  overflow-wrap: anywhere;
-}
-
-.task-board-card p {
-  margin: 7px 0 0;
-  color: #475569;
-  font-size: 12px;
-  line-height: 1.45;
   overflow-wrap: anywhere;
 }
 
@@ -317,18 +233,6 @@
   color: #166534;
 }
 
-.task-board-status.is-blocked {
-  border-color: #fed7aa;
-  background: #fff7ed;
-  color: #9a3412;
-}
-
-.task-board-status.is-failed {
-  border-color: #fecaca;
-  background: #fef2f2;
-  color: #991b1b;
-}
-
 .task-board-card-meta {
   display: flex;
   flex-wrap: wrap;
@@ -351,37 +255,6 @@
 .task-board-card-meta strong {
   color: #0f172a;
   font-weight: 700;
-}
-
-.task-board-dependencies {
-  display: grid;
-  gap: 5px;
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid #f1f5f9;
-}
-
-.task-board-dependencies > span {
-  color: #64748b;
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.task-board-dependencies div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-
-.task-board-dependencies div span {
-  border: 1px solid #fed7aa;
-  border-radius: 999px;
-  background: #fff7ed;
-  color: #9a3412;
-  padding: 2px 7px;
-  font-family: "Fira Code", Consolas, monospace;
-  font-size: 10px;
-  font-weight: 650;
 }
 
 .task-board-empty {
@@ -423,8 +296,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .task-board-aside,
-  .task-board-icon-button,
-  .task-board-filter button {
+  .task-board-icon-button {
     transition: none;
   }
 }

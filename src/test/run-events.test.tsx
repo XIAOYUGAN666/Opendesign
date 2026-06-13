@@ -42,7 +42,7 @@ describe("Run events panel", () => {
   it("shows the current agent plan from graph state values", async () => {
     streamMocks.stream.values = {
       messages: [],
-      agent_todos: [
+      todos: [
         { content: "Read s05 TodoWrite", status: "completed" },
         { content: "Implement planning tool", status: "in_progress" },
         { content: "Run verification", status: "pending" },
@@ -62,92 +62,58 @@ describe("Run events panel", () => {
     expect(within(plan).getByText("待处理")).toBeInTheDocument();
   });
 
-  it("shows background task progress from graph state values", async () => {
-    streamMocks.stream.values = {
-      messages: [],
-      background_tasks: [
-        {
-          id: "bg_1",
-          tool_name: "task",
-          summary: "Inspect project setup",
-          status: "running",
-        },
-        {
-          id: "bg_2",
-          tool_name: "task",
-          summary: "Check docs",
-          status: "completed",
-          output: "Done",
-        },
-      ],
-    } as never;
+  it("shows Deep Agents subagents from stream events", async () => {
+    streamMocks.stream.subagents = new Map([
+      ["call-1", { id: "call-1", name: "knowledge-researcher", status: "started" }],
+      ["call-2", { id: "call-2", name: "rfem-engineer", status: "completed" }],
+    ]);
 
     render(<ChatLayout />);
 
     const conversation = await screen.findByTestId("conversation-message-list");
-    const backgroundTasks = within(conversation).getByTestId("background-task-list");
-    expect(within(backgroundTasks).getByText("后台任务")).toBeInTheDocument();
-    expect(within(backgroundTasks).getByText("Inspect project setup")).toBeInTheDocument();
-    expect(within(backgroundTasks).getByText("后台运行中")).toBeInTheDocument();
-    expect(within(backgroundTasks).getByText("Check docs")).toBeInTheDocument();
-    expect(within(backgroundTasks).getByText("后台已完成")).toBeInTheDocument();
+    const subagentPanel = within(conversation).getByTestId("subagent-activity-panel");
+    expect(within(subagentPanel).getByText("专业子代理")).toBeInTheDocument();
+    expect(within(subagentPanel).getByText("knowledge-researcher")).toBeInTheDocument();
+    expect(within(subagentPanel).getByText("rfem-engineer")).toBeInTheDocument();
+    expect(within(subagentPanel).getByText("运行中")).toBeInTheDocument();
+    expect(within(subagentPanel).getByText("已完成")).toBeInTheDocument();
   });
 
-  it("shows team members and recent teammate messages from graph state values", async () => {
+  it("shows MCP run snapshot from stream values", async () => {
     streamMocks.stream.values = {
       messages: [],
-      team_members: [
-        {
-          name: "alice",
-          role: "backend reviewer",
-          status: "active",
-        },
-      ],
-      team_messages: [
-        {
-          id: "team_msg_1",
-          from_agent: "alice",
-          to_agent: "lead",
-          msg_type: "result",
-          content: "Schema review complete.",
-        },
-      ],
-    } as never;
-
-    render(<ChatLayout />);
-
-    const conversation = await screen.findByTestId("conversation-message-list");
-    const teamPanel = within(conversation).getByTestId("team-member-list");
-    expect(within(teamPanel).getByText("队友")).toBeInTheDocument();
-    expect(within(teamPanel).getAllByText("alice").length).toBeGreaterThan(0);
-    expect(within(teamPanel).getByText("backend reviewer")).toBeInTheDocument();
-    expect(within(teamPanel).getByText("协作中")).toBeInTheDocument();
-    expect(within(teamPanel).getByText("Schema review complete.")).toBeInTheDocument();
-  });
-
-  it("shows team protocol requests from graph state values", async () => {
-    streamMocks.stream.values = {
-      messages: [],
-      team_protocols: [
-        {
-          request_id: "team_req_1",
-          type: "shutdown",
-          sender: "lead",
-          target: "alice",
-          status: "pending",
-          payload: "Please stop gracefully.",
-        },
-      ],
+      mcp_snapshot: {
+        enabled_mcp_servers: ["rfem"],
+        enabled_tool_groups: ["rfem.read"],
+      },
     };
 
     render(<ChatLayout />);
 
     const conversation = await screen.findByTestId("conversation-message-list");
-    const teamPanel = within(conversation).getByTestId("team-member-list");
-    expect(within(teamPanel).getByText("协议")).toBeInTheDocument();
-    expect(within(teamPanel).getByText("team_req_1")).toBeInTheDocument();
-    expect(within(teamPanel).getByText("shutdown")).toBeInTheDocument();
-    expect(within(teamPanel).getByText("等待响应")).toBeInTheDocument();
+    const snapshot = within(conversation).getByTestId("mcp-run-snapshot");
+    expect(within(snapshot).getByText("本次运行快照")).toBeInTheDocument();
+    expect(within(snapshot).getByText("1 个 server")).toBeInTheDocument();
+    expect(within(snapshot).getByText("rfem")).toBeInTheDocument();
+    expect(within(snapshot).getAllByText("run 级冻结")).toHaveLength(2);
+  });
+
+  it("shows MCP tool groups even when no MCP server is enabled", async () => {
+    streamMocks.stream.values = {
+      messages: [],
+      mcp_snapshot: {
+        enabled_mcp_servers: [],
+        enabled_tool_groups: ["rfem.read"],
+      },
+    };
+
+    render(<ChatLayout />);
+
+    const conversation = await screen.findByTestId("conversation-message-list");
+    const snapshot = within(conversation).getByTestId("mcp-run-snapshot");
+    expect(within(snapshot).getByText("本次运行快照")).toBeInTheDocument();
+    expect(within(snapshot).getByText("1 个 group")).toBeInTheDocument();
+    expect(within(snapshot).getByText("rfem.read")).toBeInTheDocument();
   });
 
   it("formats object-shaped stream errors as readable alert text", async () => {

@@ -1,81 +1,48 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  mockAdminFetch,
-  streamMocks,
-} from "./chat-harness";
+import { mockAdminFetch, streamMocks } from "./chat-harness";
 
 import { ChatLayout } from "../components/ChatLayout";
 
-describe("Persistent task board", () => {
+describe("Current plan board", () => {
   beforeEach(() => {
     mockAdminFetch();
   });
 
-  it("renders the persistent task board from graph state values", async () => {
+  it("renders the current Deep Agents todo plan from stream values", async () => {
     streamMocks.stream.values = {
       messages: [],
-      agent_tasks: [
-        {
-          id: "task_design",
-          subject: "Design task board shell",
-          description: "Right-side collapsible panel",
-          status: "in_progress",
-          owner: "codex",
-          blocked_by: [],
-          updated_at: "2026-06-03T03:00:00Z",
-        },
-        {
-          id: "task_verify",
-          subject: "Run UI regression",
-          status: "pending",
-          owner: null,
-          blocked_by: ["task_design"],
-          updated_at: "2026-06-03T03:10:00Z",
-        },
-        {
-          id: "task_docs",
-          subject: "Document task board behavior",
-          status: "failed",
-          owner: "docs",
-          blocked_by: [],
-          updated_at: "2026-06-03T03:20:00Z",
-        },
+      todos: [
+        { content: "Read RFEM docs", status: "completed" },
+        { content: "Create model", status: "in_progress" },
+        { content: "Run verification", status: "pending" },
       ],
     };
 
     render(<ChatLayout />);
 
-    const board = await screen.findByLabelText("Persistent task board");
-    expect(within(board).getByText("任务看板")).toBeInTheDocument();
-    expect(within(board).getByText("Design task board shell")).toBeInTheDocument();
-    expect(within(board).getByText("codex")).toBeInTheDocument();
-    expect(within(board).getByText("Run UI regression")).toBeInTheDocument();
-    expect(within(board).getAllByText("阻塞").length).toBeGreaterThan(0);
-    expect(within(board).getByText("task_design")).toBeInTheDocument();
-    expect(within(board).getByText("Document task board behavior")).toBeInTheDocument();
-    expect(within(board).getAllByText("失败").length).toBeGreaterThan(0);
-    expect(within(board).getByText("3 项任务")).toBeInTheDocument();
+    const board = await screen.findByLabelText("Current plan board");
+    expect(within(board).getByText("运行计划")).toBeInTheDocument();
+    expect(within(board).getByText("当前计划")).toBeInTheDocument();
+    expect(within(board).getByText("Read RFEM docs")).toBeInTheDocument();
+    expect(within(board).getByText("Create model")).toBeInTheDocument();
+    expect(within(board).getByText("Run verification")).toBeInTheDocument();
+    expect(within(board).getByText("3 项计划")).toBeInTheDocument();
+    expect(within(board).getAllByText("已完成").length).toBeGreaterThan(0);
+    expect(within(board).getAllByText("进行中").length).toBeGreaterThan(0);
+    expect(within(board).getAllByText("待处理").length).toBeGreaterThan(0);
   });
 
-  it("collapses and expands the persistent task board", async () => {
+  it("collapses and expands the current plan board", async () => {
     streamMocks.stream.values = {
       messages: [],
-      agent_tasks: [
-        {
-          id: "task_design",
-          subject: "Design task board shell",
-          status: "pending",
-          owner: null,
-          blocked_by: [],
-        },
-      ],
+      todos: [{ content: "Create model", status: "pending" }],
     };
 
     render(<ChatLayout />);
 
-    const board = await screen.findByLabelText("Persistent task board");
+    const board = await screen.findByLabelText("Current plan board");
     fireEvent.click(within(board).getByRole("button", { name: "折叠任务看板" }));
 
     expect(within(board).queryByTestId("task-board-content")).not.toBeInTheDocument();
@@ -83,7 +50,7 @@ describe("Persistent task board", () => {
 
     fireEvent.click(within(board).getByRole("button", { name: "展开任务看板" }));
     expect(within(board).getByTestId("task-board-content")).toBeInTheDocument();
-    expect(within(board).getByText("Design task board shell")).toBeInTheDocument();
+    expect(within(board).getByText("Create model")).toBeInTheDocument();
   });
 
   it("defaults to collapsed on narrow screens so it does not cover the composer", async () => {
@@ -102,54 +69,18 @@ describe("Persistent task board", () => {
 
     render(<ChatLayout />);
 
-    const board = await screen.findByLabelText("Persistent task board");
+    const board = await screen.findByLabelText("Current plan board");
     expect(within(board).queryByTestId("task-board-content")).not.toBeInTheDocument();
     expect(within(board).getByRole("button", { name: "展开任务看板" })).toBeInTheDocument();
   });
 
-  it("filters and searches persistent tasks without mutating graph state", async () => {
-    streamMocks.stream.values = {
-      messages: [],
-      agent_tasks: [
-        {
-          id: "task_design",
-          subject: "Design task board shell",
-          status: "completed",
-          owner: "codex",
-          blocked_by: [],
-        },
-        {
-          id: "task_verify",
-          subject: "Run UI regression",
-          status: "pending",
-          owner: null,
-          blocked_by: ["task_design_missing"],
-        },
-        {
-          id: "task_docs",
-          subject: "Document task board behavior",
-          status: "pending",
-          owner: "docs",
-          blocked_by: [],
-        },
-      ],
-    };
-
+  it("shows an empty current plan without legacy persistent task controls", async () => {
     render(<ChatLayout />);
 
-    const board = await screen.findByLabelText("Persistent task board");
-    fireEvent.click(within(board).getByRole("button", { name: "阻塞" }));
-    expect(within(board).getByText("Run UI regression")).toBeInTheDocument();
-    expect(within(board).queryByText("Document task board behavior")).not.toBeInTheDocument();
-
-    fireEvent.click(within(board).getByRole("button", { name: "全部" }));
-    fireEvent.change(within(board).getByPlaceholderText("搜索任务"), {
-      target: { value: "docs" },
-    });
-    expect(within(board).getByText("Document task board behavior")).toBeInTheDocument();
-    expect(within(board).queryByText("Run UI regression")).not.toBeInTheDocument();
+    const board = await screen.findByLabelText("Current plan board");
+    expect(within(board).getByText("暂无当前计划")).toBeInTheDocument();
+    expect(within(board).queryByText("持久任务")).not.toBeInTheDocument();
+    expect(within(board).queryByPlaceholderText("搜索任务")).not.toBeInTheDocument();
+    expect(within(board).queryByRole("button", { name: "全部" })).not.toBeInTheDocument();
   });
 });
-
-
-

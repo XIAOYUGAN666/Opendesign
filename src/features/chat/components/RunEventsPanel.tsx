@@ -9,6 +9,7 @@ import {
   toolCallMatchesInterrupt,
   type ToolApprovalControls,
 } from "./ToolTimeline";
+import { SubagentActivityPanel } from "./SubagentActivityPanel";
 import "./run-events-panel.css";
 
 export type RunEventsPanelProps = {
@@ -133,8 +134,11 @@ export function RunEventsPanel({
             {subagents.length > 0 ? (
               <span className="status-badge is-muted">{`${subagents.length} 个子代理`}</span>
             ) : null}
-            {hasMcpRunSnapshot ? (
+            {mcpConnectorCount > 0 ? (
               <span className="status-badge is-muted">{`${mcpConnectorCount} 个 MCP`}</span>
+            ) : null}
+            {mcpToolGroupCount > 0 ? (
+              <span className="status-badge is-muted">{`${mcpToolGroupCount} 个 group`}</span>
             ) : null}
             <button
               type="button"
@@ -171,7 +175,7 @@ export function RunEventsPanel({
           ) : null}
 
           {agentTodos.length > 0 ? (
-            <section className="agent-todo-list" data-testid="agent-todo-list">
+            <section className="agent-todo-list agent-plan-list" data-testid="agent-todo-list">
               <header className="agent-todo-header">
                 <div>
                   <span>计划</span>
@@ -190,6 +194,43 @@ export function RunEventsPanel({
                     <span className={`status-badge is-${todo.status.replace("_", "-")}`}>
                       {todoStatusLabel(todo.status)}
                     </span>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          ) : null}
+
+          <SubagentActivityPanel subagents={subagents} />
+
+          {hasMcpRunSnapshot ? (
+            <section className="agent-todo-list mcp-run-snapshot" data-testid="mcp-run-snapshot">
+              <header className="agent-todo-header">
+                <div>
+                  <span>MCP</span>
+                  <strong>本次运行快照</strong>
+                </div>
+                <div className="run-events-status">
+                  {mcpConnectorCount > 0 ? (
+                    <span className="status-badge is-muted">{mcpConnectorCount} 个 server</span>
+                  ) : null}
+                  {mcpToolGroupCount > 0 ? (
+                    <span className="status-badge is-muted">{mcpToolGroupCount} 个 group</span>
+                  ) : null}
+                </div>
+              </header>
+              <ol>
+                {mcpRunSnapshot.enabledMcpServers.map((server) => (
+                  <li key={`server-${server}`} className="is-completed">
+                    <span className="agent-todo-marker" aria-hidden="true" />
+                    <span className="agent-todo-content">{server}</span>
+                    <span className="status-badge is-muted">run 级冻结</span>
+                  </li>
+                ))}
+                {mcpRunSnapshot.enabledToolGroups.map((group) => (
+                  <li key={`group-${group}`} className="is-completed">
+                    <span className="agent-todo-marker" aria-hidden="true" />
+                    <span className="agent-todo-content">{group}</span>
+                    <span className="status-badge is-muted">run 级冻结</span>
                   </li>
                 ))}
               </ol>

@@ -32,7 +32,12 @@ type MockInterrupt = {
 
 type MockStreamValues = {
   messages: unknown[];
+  todos?: Array<{ content: string; status: string }>;
   agent_todos?: Array<{ content: string; status: string }>;
+  mcp_snapshot?: {
+    enabled_mcp_servers?: string[];
+    enabled_tool_groups?: string[];
+  };
   model_selection?: ModelSelection;
   selected_model?: SelectedModel;
   model_trace?: unknown[];
@@ -86,6 +91,7 @@ const streamMocks = vi.hoisted(() => {
       toolCalls: [] as MockToolCall[],
       interrupts: [] as MockInterrupt[],
       interrupt: undefined as MockInterrupt | undefined,
+      subagents: new Map<string, { id: string; name: string; status: string }>(),
       values: defaultStreamValues(),
       isLoading: false,
       error: null,
@@ -118,6 +124,7 @@ afterEach(() => {
   streamMocks.stream.toolCalls = [];
   streamMocks.stream.interrupt = undefined;
   streamMocks.stream.interrupts = [];
+  streamMocks.stream.subagents = new Map();
   streamMocks.stream.messages = [];
   streamMocks.stream.values = defaultStreamValues();
   streamMocks.stream.isLoading = false;

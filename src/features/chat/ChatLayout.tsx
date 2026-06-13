@@ -1342,7 +1342,7 @@ export function ChatLayout() {
           sendDisabledReason={sendDisabledReason}
         />
       }
-      taskBoard={<TaskBoard tasks={[]} />}
+      taskBoard={<TaskBoard todos={agentTodos} />}
     />
   );
 }
