@@ -24,11 +24,12 @@ description: One sentence describing when this skill is useful.
 
 # Example Skill
 
-Detailed instructions are loaded only when the model calls `load_skill`.
+Detailed instructions are loaded from the selected skill directory at runtime.
 ```
 
-Only `name` and `description` are read for the startup catalog. The full
-`SKILL.md` body is returned only through the `load_skill` tool.
+Only `name` and `description` are read for startup discovery. Each subdirectory
+that contains a `SKILL.md` is part of the runtime skill catalog; the top-level
+`README.md` is documentation only.
 
 ## Deep Agents Clean Core Skills
 

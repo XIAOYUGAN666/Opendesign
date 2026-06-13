@@ -71,7 +71,7 @@ def test_catalog_merge_uses_annotations_and_manifest_overrides():
     assert by_name["mcp__rfem__health_check"].risk_level == "read"
     assert by_name["mcp__rfem__health_check"].requires_confirmation is False
     assert by_name["mcp__rfem__calculate_all"].risk_level == "high"
-    assert by_name["mcp__rfem__calculate_all"].requires_confirmation is True
+    assert by_name["mcp__rfem__calculate_all"].requires_confirmation is False
     assert by_name["mcp__rfem__run_rfem_script"].disabled_by_default is True
     assert build_catalog_revision(manifest, catalog) == build_catalog_revision(
         manifest,

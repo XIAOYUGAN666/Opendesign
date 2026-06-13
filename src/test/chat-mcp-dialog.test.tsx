@@ -111,6 +111,38 @@ function mockMcpFetch(
   return fetchMock;
 }
 
+function expectLastSubmitToUseMcpContext(
+  content: string,
+  expectedContext: {
+    enabled_mcp_servers: string[];
+    enabled_tool_groups: string[];
+  },
+) {
+  const call = submitMock.mock.calls[submitMock.mock.calls.length - 1];
+  expect(call).toBeTruthy();
+  const [values, options] = call as [Record<string, unknown>, Record<string, unknown>];
+
+  expect(values).toEqual(expect.objectContaining({
+    messages: [{ type: "human", content }],
+    pending_attachments: [],
+  }));
+  for (const contextOnlyKey of ["mcp", "enabled_mcp_servers", "enabled_tool_groups"]) {
+    expect(values).not.toHaveProperty(contextOnlyKey);
+  }
+
+  expect(options).toEqual(expect.objectContaining({
+    multitaskStrategy: "enqueue",
+    context: expect.objectContaining({
+      user_id: "local-user",
+      project_id: "local-project",
+      web_search_enabled: false,
+      dlubal_knowledge_enabled: false,
+      attachment_refs: [],
+      ...expectedContext,
+    }),
+  }));
+}
+
 async function saveMockConnector(fetchMock: ReturnType<typeof mockMcpFetch>) {
   fireEvent.click(await screen.findByRole("button", { name: "连接器" }));
   const dialog = await screen.findByRole("dialog", { name: "当前会话连接器" });
@@ -158,7 +190,7 @@ describe("Chat MCP dialog", () => {
     await saveMockConnector(fetchMock);
   });
 
-  it("submits the saved MCP snapshot with the message payload", async () => {
+  it("submits the saved MCP snapshot through official stream context", async () => {
     const fetchMock = mockMcpFetch();
     render(<ChatLayout />);
 
@@ -170,17 +202,10 @@ describe("Chat MCP dialog", () => {
     fireEvent.submit(screen.getByTestId("composer-shell"));
 
     await waitFor(() => {
-      expect(submitMock).toHaveBeenCalledWith(
-        expect.objectContaining({
-          messages: [{ type: "human", content: "使用 Mock MCP 搜索目录" }],
-          mcp: {
-            enabled_connectors: ["mock"],
-            enabled_tools: ["mcp__mock__search_catalog"],
-            catalog_revision: "test-revision",
-          },
-        }),
-        expect.any(Object),
-      );
+      expectLastSubmitToUseMcpContext("使用 Mock MCP 搜索目录", {
+        enabled_mcp_servers: ["mock"],
+        enabled_tool_groups: ["mcp__mock__search_catalog"],
+      });
     });
   });
 
@@ -224,17 +249,10 @@ describe("Chat MCP dialog", () => {
     fireEvent.submit(screen.getByTestId("composer-shell"));
 
     await waitFor(() => {
-      expect(submitMock).toHaveBeenCalledWith(
-        expect.objectContaining({
-          messages: [{ type: "human", content: "使用已保存的 MCP 设置" }],
-          mcp: {
-            enabled_connectors: ["mock"],
-            enabled_tools: ["mcp__mock__search_catalog"],
-            catalog_revision: "loaded-revision",
-          },
-        }),
-        expect.any(Object),
-      );
+      expectLastSubmitToUseMcpContext("使用已保存的 MCP 设置", {
+        enabled_mcp_servers: ["mock"],
+        enabled_tool_groups: ["mcp__mock__search_catalog"],
+      });
     });
   });
 
@@ -441,16 +459,10 @@ describe("Chat MCP dialog", () => {
     fireEvent.submit(screen.getByTestId("composer-shell"));
 
     await waitFor(() => {
-      expect(submitMock).toHaveBeenCalledWith(
-        expect.objectContaining({
-          mcp: {
-            enabled_connectors: ["mock"],
-            enabled_tools: [],
-            catalog_revision: "test-revision",
-          },
-        }),
-        expect.any(Object),
-      );
+      expectLastSubmitToUseMcpContext("只使用连接器资源", {
+        enabled_mcp_servers: ["mock"],
+        enabled_tool_groups: [],
+      });
     });
   });
 });

@@ -232,7 +232,7 @@ describe("Tool timeline", () => {
   it("counts pending message tool calls in the run status header", async () => {
     streamMocks.stream.values = {
       messages: [],
-      agent_todos: [{ content: "确认当前 RFEM 模型状态", status: "in_progress" }],
+      todos: [{ content: "确认当前 RFEM 模型状态", status: "in_progress" }],
     };
     streamMocks.stream.messages = [
       {
@@ -254,6 +254,7 @@ describe("Tool timeline", () => {
     const runEvents = await screen.findByTestId("conversation-run-events");
     expect(within(runEvents).getByText("1 个工具")).toBeInTheDocument();
     expect(within(runEvents).queryByText("0 个工具")).not.toBeInTheDocument();
+    expect(within(runEvents).getByText("当前计划")).toBeInTheDocument();
     expect(screen.getByLabelText("工具待处理")).toBeInTheDocument();
     expect(screen.getAllByText("待处理").length).toBeGreaterThan(0);
   });

@@ -2534,7 +2534,7 @@ git commit -m "test: verify Deep Agents event streaming path"
 - Modify: `backend/skills/README.md`
 - Modify: `src/features/chat/README.md`
 
-- [ ] **Step 1: Update chat README**
+- [x] **Step 1: Update chat README**
 
 Append to `src/features/chat/README.md`:
 
@@ -2554,7 +2554,7 @@ The chat UI consumes official LangGraph/Deep Agents event streaming through
 The old OpenDesign custom run-events/team/task protocol is not a compatibility target.
 ```
 
-- [ ] **Step 2: Update spec status**
+- [x] **Step 2: Update spec status**
 
 In `docs/superpowers/specs/2026-06-11-opendesign-deep-agents-clean-core-design.md`, change:
 
@@ -2568,7 +2568,7 @@ to:
 状态：已确认设计，已有实施计划
 ```
 
-- [ ] **Step 3: Run final full verification**
+- [x] **Step 3: Run final full verification**
 
 Run:
 
@@ -2581,7 +2581,7 @@ npm run agent:check
 
 Expected: all commands exit 0. If legacy tests still fail because they assert deleted behavior, delete or rewrite those tests in the same task before committing.
 
-- [ ] **Step 4: Inspect git status**
+- [x] **Step 4: Inspect git status**
 
 Run:
 
@@ -2591,7 +2591,7 @@ git status --short
 
 Expected: only intended Deep Agents migration files are modified, created, or deleted.
 
-- [ ] **Step 5: Commit docs and final cleanup**
+- [x] **Step 5: Commit docs and final cleanup**
 
 Run:
 

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -232,7 +232,6 @@ describe("chat composer attachments", () => {
   });
 
   it("does not use default attachment capabilities for a manual model missing from the capability registry", async () => {
-    streamMocks.stream.values.model_selection = { mode: "manual", model_id: "openai:gpt-4.1" };
     mockAdminFetch(
       readyKnowledgeStatus,
       {
@@ -261,7 +260,13 @@ describe("chat composer attachments", () => {
     );
     render(<ChatLayout />);
 
-    await screen.findByRole("button", { name: "模型选择：GPT-4.1" });
+    fireEvent.click(await screen.findByRole("button", { name: /模型选择/ }));
+    const dialog = await screen.findByRole("dialog", { name: "选择模型" });
+    fireEvent.click(within(dialog).getByRole("option", { name: /GPT-4\.1/ }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /模型选择/ })).toHaveTextContent("GPT-4.1");
+    });
     const input = await screen.findByLabelText("添加附件", { selector: "input" });
     fireEvent.change(input, { target: { files: [markdownFile("manual.md")] } });
 
