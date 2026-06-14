@@ -13,6 +13,13 @@ from app.mcp_runtime.models import CapabilityDescriptor, ConnectorStatus
 from app.mcp_runtime.secrets import FileSecretStore
 
 
+def _project_root() -> Path:
+    for parent in Path(__file__).resolve().parents:
+        if (parent / "langgraph.json").is_file():
+            return parent
+    raise AssertionError("Could not locate project root")
+
+
 class FakeProcessManager:
     def __init__(self) -> None:
         self.command = None
@@ -197,7 +204,7 @@ def test_rfem_adapter_start_defaults_to_rfem_runtime_venv(tmp_path: Path):
     adapter.start(manifest, {"host": "127.0.0.1", "port": 8999})
 
     expected_python = (
-        Path(__file__).resolve().parents[2]
+        _project_root()
         / ".run"
         / "venvs"
         / "rfem-mcp"

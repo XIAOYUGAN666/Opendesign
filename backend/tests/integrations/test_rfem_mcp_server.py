@@ -15,6 +15,13 @@ from starlette.routing import Route
 from starlette.testclient import TestClient
 
 
+def _backend_root() -> Path:
+    for parent in Path(__file__).resolve().parents:
+        if (parent / "mcp.example.json").is_file():
+            return parent
+    raise AssertionError("Could not locate backend root")
+
+
 class FakeMCP:
     def __init__(self, name: str):
         self.name = name
@@ -314,7 +321,7 @@ def test_main_passes_security_middleware_to_fastmcp_run(monkeypatch):
 
 
 def test_mcp_example_includes_disabled_rfem_server_config():
-    example = json.loads((Path(__file__).parents[1] / "mcp.example.json").read_text())
+    example = json.loads((_backend_root() / "mcp.example.json").read_text())
 
     rfem = example["mcpServers"]["rfem"]
 

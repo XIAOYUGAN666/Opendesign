@@ -18,6 +18,13 @@ from app.knowledge.models import KnowledgeSource
 from app.knowledge.store import KnowledgeAdminStore
 
 
+def _project_root() -> Path:
+    for parent in Path(__file__).resolve().parents:
+        if (parent / "langgraph.json").is_file():
+            return parent
+    raise AssertionError("Could not locate project root")
+
+
 def SETTINGS_WITH_ADMIN_DB(db_path: Path) -> SimpleNamespace:
     return SimpleNamespace(
         admin_db_path=db_path,
@@ -651,7 +658,7 @@ def test_admin_api_no_longer_exposes_mcp_admin_routes(monkeypatch):
 
 
 def test_langgraph_config_mounts_admin_routes_with_agent_server():
-    config_path = Path(__file__).resolve().parents[2] / "langgraph.json"
+    config_path = _project_root() / "langgraph.json"
     config = json.loads(config_path.read_text(encoding="utf-8"))
 
     assert config["http"]["app"] == "./backend/main.py:app"
