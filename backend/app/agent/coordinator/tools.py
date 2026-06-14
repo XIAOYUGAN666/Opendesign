@@ -9,7 +9,7 @@ from langchain_core.messages import ToolMessage
 from langchain_core.tools import BaseTool
 
 from app.agent.coordinator.context import OpenDesignRunContext
-from app.agent.tools.registry import (
+from app.capabilities.catalog import (
     is_compact_tool,
     is_dlubal_knowledge_tool,
     is_load_skill_tool,

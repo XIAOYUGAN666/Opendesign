@@ -3,17 +3,17 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from app.agent import graph as agent_graph
-from app.agent.tools.registry import ToolRegistry
+from app.capabilities.catalog import CapabilityCatalog
 
 
 def test_agent_internals_are_grouped_into_subpackages():
     from app.agent.rag.knowledge import route_after_knowledge_selection
     from app.agent.runtime.models import build_model
-    from app.agent.tools.registry import ToolRegistry as GroupedToolRegistry
+    from app.capabilities.catalog import CapabilityCatalog as GroupedCapabilityCatalog
 
     assert route_after_knowledge_selection is not None
     assert build_model is not None
-    assert GroupedToolRegistry is ToolRegistry
+    assert GroupedCapabilityCatalog is CapabilityCatalog
 
 
 def test_graph_module_exports_langgraph_server_factory() -> None:

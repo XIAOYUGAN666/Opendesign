@@ -8,7 +8,7 @@ from langgraph_sdk.runtime import ServerRuntime
 
 from app.agent.coordinator import build_opendesign_coordinator
 from app.agent.runtime.persistence import open_sqlite_checkpointer, open_sqlite_store
-from app.agent.tools.registry import build_runtime_tool_registry
+from app.capabilities.factory import build_capability_catalog
 from app.runtime.config import SETTINGS
 
 
@@ -23,13 +23,13 @@ def _thread_id_from_runtime(runtime: ServerRuntime) -> str:
 async def make_graph(runtime: ServerRuntime) -> AsyncIterator[Any]:
     async with open_sqlite_checkpointer(SETTINGS) as checkpointer:
         async with open_sqlite_store(SETTINGS) as store:
-            registry = await build_runtime_tool_registry(SETTINGS)
+            catalog = await build_capability_catalog(SETTINGS)
             thread_id = _thread_id_from_runtime(runtime)
             graph = build_opendesign_coordinator(
                 settings=SETTINGS,
                 checkpointer=checkpointer,
                 store=store,
                 thread_id=thread_id,
-                base_tools=registry.tools,
+                base_tools=catalog.tools,
             )
             yield graph

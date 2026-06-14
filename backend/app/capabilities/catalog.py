@@ -1,24 +1,17 @@
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
 from langchain_core.tools import BaseTool
 
-from app.agent.tools.mcp import (
+from app.capabilities.mcp import (
     MCP_CONNECT_TOOL_NAME,
     MCP_ENABLED_SERVERS_STATE_KEY,
     MCP_LIST_SERVERS_TOOL_NAME,
-    build_mcp_control_tools,
     parse_mcp_tool_name,
 )
-from app.agent.tools.web_search import build_web_search_tools
-from app.attachments.store import AttachmentStore
-from app.attachments.tools import build_attachment_tools
-from app.knowledge.tools import build_dlubal_knowledge_tool
-from app.runtime.config import AppSettings
 
 ToolSource = Literal["builtin", "mcp", "rag", "web", "unknown"]
 ToolRiskLevel = Literal["read", "high"]
@@ -66,7 +59,7 @@ LEGACY_DEEP_AGENT_REPLACED_TOOL_NAMES = frozenset(
 
 
 @dataclass(frozen=True, slots=True)
-class ToolDescriptor:
+class CapabilityDescriptor:
     tool: BaseTool
     name: str
     source: ToolSource
@@ -99,22 +92,22 @@ class ToolDescriptor:
         return self.enabled_by_default
 
 
-class ToolRegistry:
+class CapabilityCatalog:
     def __init__(
         self,
-        descriptors: Iterable[ToolDescriptor] = (),
+        descriptors: Iterable[CapabilityDescriptor] = (),
     ) -> None:
         self._descriptors = list(descriptors)
 
     @property
-    def descriptors(self) -> list[ToolDescriptor]:
+    def descriptors(self) -> list[CapabilityDescriptor]:
         return list(self._descriptors)
 
     @property
     def tools(self) -> list[BaseTool]:
         return [descriptor.tool for descriptor in self._descriptors]
 
-    def descriptors_by_name(self) -> dict[str, ToolDescriptor]:
+    def descriptors_by_name(self) -> dict[str, CapabilityDescriptor]:
         return {descriptor.name: descriptor for descriptor in self._descriptors}
 
     def register(
@@ -128,7 +121,7 @@ class ToolRegistry:
         read_only: bool | None = None,
         requires_confirmation: bool | None = None,
         enabled_by_default: bool | None = None,
-    ) -> ToolDescriptor:
+    ) -> CapabilityDescriptor:
         descriptor = describe_tool(
             tool,
             source=source,
@@ -146,7 +139,7 @@ class ToolRegistry:
         self,
         tools: Iterable[BaseTool],
         **metadata: Any,
-    ) -> list[ToolDescriptor]:
+    ) -> list[CapabilityDescriptor]:
         return [self.register(tool, **metadata) for tool in tools]
 
     def select(
@@ -171,14 +164,14 @@ class ToolRegistry:
         tools: Sequence[BaseTool],
         *,
         web_tools: Sequence[BaseTool] = (),
-    ) -> ToolRegistry:
-        registry = cls()
+    ) -> CapabilityCatalog:
+        catalog = cls()
         web_tool_ids = {id(tool) for tool in web_tools}
         for tool in tools:
             if is_mcp_tool(tool):
-                registry.register(tool)
+                catalog.register(tool)
             elif id(tool) in web_tool_ids or is_web_search_tool(tool):
-                registry.register(
+                catalog.register(
                     tool,
                     source="web",
                     group="web_search",
@@ -188,8 +181,8 @@ class ToolRegistry:
                     enabled_by_default=False,
                 )
             else:
-                registry.register(tool)
-        return registry
+                catalog.register(tool)
+        return catalog
 
 
 def _tool_name(tool: Any) -> str:
@@ -322,12 +315,12 @@ def describe_tool(
     read_only: bool | None = None,
     requires_confirmation: bool | None = None,
     enabled_by_default: bool | None = None,
-) -> ToolDescriptor:
+) -> CapabilityDescriptor:
     name = str(getattr(tool, "name", "") or "")
     description = str(getattr(tool, "description", "") or "")
 
     if is_mcp_control_tool(tool):
-        return ToolDescriptor(
+        return CapabilityDescriptor(
             tool=tool,
             name=name,
             source=source or "builtin",
@@ -341,7 +334,7 @@ def describe_tool(
         )
 
     if is_mcp_runtime_status_tool(tool):
-        return ToolDescriptor(
+        return CapabilityDescriptor(
             tool=tool,
             name=name,
             source=source or "builtin",
@@ -355,7 +348,7 @@ def describe_tool(
         )
 
     if is_dlubal_knowledge_tool(tool):
-        return ToolDescriptor(
+        return CapabilityDescriptor(
             tool=tool,
             name=name,
             source=source or "rag",
@@ -399,7 +392,7 @@ def describe_tool(
             )
             descriptor_risk = risk_level or inferred_risk
             descriptor_read_only = read_only if read_only is not None else inferred_read_only
-        return ToolDescriptor(
+        return CapabilityDescriptor(
             tool=tool,
             name=name,
             source=source or "builtin",
@@ -443,7 +436,7 @@ def describe_tool(
             "mcp_enabled_by_default",
         )
         metadata_profile = metadata.get("profile")
-        return ToolDescriptor(
+        return CapabilityDescriptor(
             tool=tool,
             name=name,
             source="mcp",
@@ -471,7 +464,7 @@ def describe_tool(
 
 
     if source == "web":
-        return ToolDescriptor(
+        return CapabilityDescriptor(
             tool=tool,
             name=name,
             source="web",
@@ -484,7 +477,7 @@ def describe_tool(
             description=description,
         )
 
-    return ToolDescriptor(
+    return CapabilityDescriptor(
         tool=tool,
         name=name,
         source=source or "unknown",
@@ -495,90 +488,4 @@ def describe_tool(
         requires_confirmation=False if requires_confirmation is None else requires_confirmation,
         enabled_by_default=False if enabled_by_default is None else enabled_by_default,
         description=description,
-    )
-
-
-def build_tool_registry(
-    *,
-    mcp_tools: Sequence[BaseTool] = (),
-    web_tools: Sequence[BaseTool] = (),
-    dlubal_tools: Sequence[BaseTool] = (),
-    builtin_tools: Sequence[BaseTool] = (),
-    settings: AppSettings | None = None,
-    team_manager: Any | None = None,
-    mcp_runtime_service_instance: Any | None = None,
-) -> ToolRegistry:
-    registry = ToolRegistry()
-    if settings is not None:
-        registry.register_many(
-            build_mcp_control_tools(settings),
-            source="builtin",
-            group="mcp",
-            risk_level="read",
-            read_only=True,
-            enabled_by_default=True,
-        )
-        from app.mcp_runtime.service import mcp_runtime_service
-        from app.mcp_runtime.tools import build_mcp_runtime_status_tools
-
-        runtime_service = mcp_runtime_service_instance or mcp_runtime_service()
-        registry.register_many(
-            build_mcp_runtime_status_tools(runtime_service),
-            source="builtin",
-            group="mcp",
-            risk_level="read",
-            read_only=True,
-            enabled_by_default=True,
-        )
-    registry.register_many(
-        builtin_tools,
-        source="builtin",
-        group="builtin",
-        risk_level="read",
-        read_only=True,
-        enabled_by_default=True,
-    )
-    registry.register_many(mcp_tools, source="mcp")
-    registry.register_many(
-        web_tools,
-        source="web",
-        group="web_search",
-        requires_flag="web_search_enabled",
-        risk_level="read",
-        read_only=True,
-    )
-    registry.register_many(
-        dlubal_tools,
-        source="rag",
-        group="dlubal_knowledge",
-        requires_flag="dlubal_knowledge_enabled",
-        risk_level="read",
-        read_only=True,
-    )
-    return registry
-
-
-async def build_runtime_tool_registry(
-    settings: AppSettings,
-    team_manager: Any | None = None,
-) -> ToolRegistry:
-    from app.agent.tools.mcp import load_mcp_tools
-    from app.mcp_runtime.service import mcp_runtime_service
-
-    mcp_tools = await load_mcp_tools(settings)
-    runtime_service = await asyncio.to_thread(mcp_runtime_service)
-    web_tools = build_web_search_tools()
-    dlubal_tool = build_dlubal_knowledge_tool(settings)
-    attachment_tools = build_attachment_tools(
-        store=AttachmentStore(settings.attachment_db_path),
-        storage_root=settings.attachment_storage_root,
-    )
-    return build_tool_registry(
-        mcp_tools=mcp_tools,
-        web_tools=web_tools,
-        dlubal_tools=[dlubal_tool],
-        builtin_tools=attachment_tools,
-        settings=settings,
-        team_manager=team_manager,
-        mcp_runtime_service_instance=runtime_service,
     )

@@ -11,7 +11,7 @@ from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode
 from typing_extensions import TypedDict
 
-from app.agent.tools.mcp import (
+from app.capabilities.mcp import (
     MCP_CONNECT_TOOL_NAME,
     MCP_LIST_SERVERS_TOOL_NAME,
     build_mcp_control_tools,
@@ -112,7 +112,7 @@ def test_load_mcp_tools_discovers_each_enabled_server_with_canonical_names(monke
                 "design": [design_tool],
             }.get(server_name, [])
 
-    monkeypatch.setattr("app.agent.tools.mcp.MultiServerMCPClient", FakeClient)
+    monkeypatch.setattr("app.capabilities.mcp.MultiServerMCPClient", FakeClient)
     settings = _settings(
         mcp_servers={
             "docs": {

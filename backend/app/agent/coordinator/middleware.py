@@ -10,8 +10,8 @@ from langchain_core.messages import ToolMessage
 from langchain_core.tools import BaseTool
 
 from app.agent.coordinator.context import OpenDesignRunContext
-from app.agent.tools.mcp import load_tools_for_connectors
-from app.agent.tools.registry import is_mcp_tool
+from app.capabilities.catalog import is_mcp_tool
+from app.capabilities.mcp import load_tools_for_connectors
 from app.runtime.config import SETTINGS
 
 

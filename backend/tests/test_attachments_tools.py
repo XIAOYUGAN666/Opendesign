@@ -11,10 +11,10 @@ from langgraph.prebuilt import ToolNode
 from langgraph.types import Command
 from langgraph_runtime_inmem.queue import _enable_blockbuster
 
-from app.agent.tools.registry import build_tool_registry
 from app.attachments.models import AttachmentRecord
 from app.attachments.store import AttachmentStore, utc_now
 from app.attachments.tools import ATTACHMENT_TOOL_NAMES, build_attachment_tools
+from app.capabilities.factory import build_capability_catalog_from_tools
 
 
 class AttachmentToolState(TypedDict):
@@ -343,7 +343,7 @@ def test_delete_deleted_attachment_is_idempotent(tmp_path: Path):
 
 def test_attachment_tool_registry_metadata(tmp_path: Path):
     store = AttachmentStore(tmp_path / "attachments.sqlite")
-    registry = build_tool_registry(
+    registry = build_capability_catalog_from_tools(
         builtin_tools=build_attachment_tools(store, tmp_path),
     )
 
@@ -366,7 +366,7 @@ def test_attachment_tool_registry_metadata(tmp_path: Path):
 
 
 def test_mcp_tool_with_attachment_name_is_not_reclassified():
-    registry = build_tool_registry(
+    registry = build_capability_catalog_from_tools(
         mcp_tools=[
             StructuredTool.from_function(
                 func=lambda thread_id: thread_id,

@@ -5,10 +5,9 @@ import inspect
 
 from langchain_core.tools import StructuredTool
 
-from app.agent.tools.registry import (
+from app.capabilities.catalog import (
     LEGACY_DEEP_AGENT_REPLACED_TOOL_NAMES,
-    ToolRegistry,
-    build_tool_registry,
+    CapabilityCatalog,
     describe_tool,
     is_compact_tool,
     is_legacy_deep_agent_replaced_tool,
@@ -18,6 +17,7 @@ from app.agent.tools.registry import (
     is_team_tool,
     is_todo_write_tool,
 )
+from app.capabilities.factory import build_capability_catalog_from_tools
 
 
 def _tool(name: str, description: str = "tool"):
@@ -61,7 +61,7 @@ def test_tool_registry_records_source_policy_and_flag_metadata():
         description="Create design item",
     )
 
-    registry = build_tool_registry(
+    registry = build_capability_catalog_from_tools(
         web_tools=[web_tool],
         dlubal_tools=[dlubal_tool],
         mcp_tools=[mcp_read_tool, mcp_write_tool],
@@ -96,7 +96,7 @@ def test_tool_registry_records_source_policy_and_flag_metadata():
 def test_tool_registry_selector_requires_state_flag_and_web_intent_subset():
     web_tool = _tool("tavily_search", "Search the web for current information")
     mcp_tool = _mcp_tool("mcp__docs__get_member", description="Read member data")
-    registry = build_tool_registry(web_tools=[web_tool], mcp_tools=[mcp_tool])
+    registry = build_capability_catalog_from_tools(web_tools=[web_tool], mcp_tools=[mcp_tool])
 
     assert registry.select(
         state={"web_search_enabled": True, "mcp_enabled_servers": []},
@@ -113,7 +113,7 @@ def test_tool_registry_from_tools_preserves_existing_capability_filter_shape():
     web_tool = _tool("tavily_search", "Search the web for current information")
     mcp_tool = _mcp_tool("mcp__docs__get_member", description="Read member data")
 
-    registry = ToolRegistry.from_tools([web_tool, mcp_tool], web_tools=[web_tool])
+    registry = CapabilityCatalog.from_tools([web_tool, mcp_tool], web_tools=[web_tool])
 
     assert registry.select(
         state={"web_search_enabled": True, "mcp_enabled_servers": ["docs"]},
@@ -124,7 +124,7 @@ def test_tool_registry_from_tools_preserves_existing_capability_filter_shape():
 def test_tool_registry_from_tools_identifies_web_source_without_selecting_without_intent():
     web_tool = _tool("tavily_search", "Search the web for current information")
 
-    registry = ToolRegistry.from_tools([web_tool])
+    registry = CapabilityCatalog.from_tools([web_tool])
 
     descriptor = registry.descriptors_by_name()["tavily_search"]
     assert descriptor.source == "web"
@@ -157,8 +157,11 @@ def test_legacy_deep_agent_replaced_tool_names_are_not_described_as_builtin_tool
 
 
 def test_tool_registry_has_no_permission_policy_compatibility_parameters():
-    assert "permission_policy" not in inspect.signature(ToolRegistry).parameters
-    assert "permission_policy" not in inspect.signature(build_tool_registry).parameters
+    assert "permission_policy" not in inspect.signature(CapabilityCatalog).parameters
+    assert (
+        "permission_policy"
+        not in inspect.signature(build_capability_catalog_from_tools).parameters
+    )
 
 
 def test_tool_registry_preserves_raw_tool_and_leaves_permission_to_hooks():
@@ -179,7 +182,7 @@ def test_tool_registry_preserves_raw_tool_and_leaves_permission_to_hooks():
         "destructiveHint": True,
     }
 
-    registry = build_tool_registry(mcp_tools=[mcp_tool])
+    registry = build_capability_catalog_from_tools(mcp_tools=[mcp_tool])
 
     registered_tool = registry.descriptors_by_name()["mcp__design__create_member"].tool
     result = asyncio.run(registered_tool.ainvoke({"member_id": 11}))
@@ -193,7 +196,7 @@ def test_tool_registry_preserves_raw_tool_and_leaves_permission_to_hooks():
 
 
 def test_tool_registry_does_not_register_worktree_tools():
-    registry = build_tool_registry()
+    registry = build_capability_catalog_from_tools()
 
     assert not any(
         descriptor.name.startswith("worktree_") for descriptor in registry.descriptors

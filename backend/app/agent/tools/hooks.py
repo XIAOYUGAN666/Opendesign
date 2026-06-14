@@ -129,7 +129,7 @@ class ToolHookRegistry:
             str(request.tool_call.get("name", "") or "")
         )
         if descriptor is None and request.tool is not None:
-            from app.agent.tools.registry import describe_tool
+            from app.capabilities.catalog import describe_tool
 
             descriptor = describe_tool(request.tool)
         current_request = request
