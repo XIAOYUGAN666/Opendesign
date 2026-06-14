@@ -1,10 +1,12 @@
 # ADR-017: Background Task Execution
 
 Owner: OpenDesign Team
-Status: Accepted
-Last Updated: 2026-06-03
+Status: Superseded by ADR-022
+Last Updated: 2026-06-14
 Review Due: 2026-06-30
 Scope: backend
+
+Current note: ADR-022 is the current Deep Agents clean core runtime decision. This ADR is retained as historical context.
 
 ## 背景
 
@@ -16,7 +18,7 @@ OpenDesign 当前主线是显式 LangGraph `StateGraph`，工具执行集中在 
 
 - 保持现有 `StateGraph`，不迁移到 LangChain `create_agent()`，不引入 Deep Agents。
 - 不新增本地 shell/bash 工具；第一版只允许内置 `task` 子任务通过 `run_in_background=true` 后台执行。
-- 新增 [backend/app/agent/runtime/background_tasks.py](../../backend/app/agent/runtime/background_tasks.py)，提供 `BackgroundTaskStore` 与 `BackgroundTaskManager`。
+- 新增 `backend/app/agent/runtime/background_tasks.py`，提供 `BackgroundTaskStore` 与 `BackgroundTaskManager`。
 - 后台任务写入 SQLite `background_tasks` 表，状态为 `running`、`completed`、`failed`。
 - `ToolHookRegistry.awrap_tool_call` 在 pre-tool hooks 完成后检查 `run_in_background`，命中时立即返回占位 `ToolMessage`，并用 `asyncio.create_task(...)` 执行真实工具调用。
 - 后台执行前会移除 `run_in_background` 控制参数，避免污染原工具业务参数。
@@ -51,6 +53,6 @@ OpenDesign 当前主线是显式 LangGraph `StateGraph`，工具执行集中在 
 
 1. 从 [backend/app/agent/graph.py](../../backend/app/agent/graph.py) 移除 `background_notifications_*` 节点和 manager 注入。
 2. 从 [backend/app/agent/tools/hooks.py](../../backend/app/agent/tools/hooks.py) 移除 `background_task_manager` 分支。
-3. 删除 [backend/app/agent/runtime/background_tasks.py](../../backend/app/agent/runtime/background_tasks.py)。
-4. 从 [backend/app/agent/tools/tasks.py](../../backend/app/agent/tools/tasks.py) 移除 `run_in_background` 参数。
+3. 删除 `backend/app/agent/runtime/background_tasks.py`。
+4. 从 `backend/app/agent/tools/tasks.py` 移除 `run_in_background` 参数。
 5. 从前端移除 `background_tasks` 归一化和 Run Events Panel 展示。

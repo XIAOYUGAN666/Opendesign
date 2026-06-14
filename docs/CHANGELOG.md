@@ -26,6 +26,24 @@
 ## [未发布]
 
 ### 新增
+- 新增 Deep Agents clean core 当前主线：后端 graph 由 `deepagents.create_deep_agent` 构建，使用 Deep Agents 内建 todos、filesystem、skills、subagents、memory backend 和官方 HITL。
+- 新增 ADR-022，记录 Deep Agents clean core 取代旧显式 StateGraph agent loop、旧 task/team/compact/load_skill 工具链和旧自研 streaming 协议。
+- 新增运行隔离修复：动态 MCP 工具按 run context、graph-build policy 和 subagent allowlist fail-closed 暴露；未知或未启用 MCP tool call 返回 error `ToolMessage`。
+- 新增 `mcp_snapshot` values state，前端 Run Events Panel 可显示本次 run 的 enabled MCP servers/tools。
+
+### 修改
+- 全面更新 `docs/architecture`、`docs/reference`、`docs/runbooks` 与 `docs/tutorials` 当前态文档，改为 Deep Agents + `@langchain/react useStream` + run-scoped MCP + official HITL 口径。
+- 更新 MCP 使用说明：当前启用路径是 connector/thread settings -> run context，不再通过聊天内 `mcp_connect` 作为主流程。
+- 更新 memory/filesystem 说明：`/memories/` 按 trusted user scoped，`/project/` 按 trusted user + project scoped，`/attachments/` 为只读虚拟路径。
+- 更新 decisions 索引：旧 TodoWrite、subtask delegation、skill loading、context compaction、persistent task system、background tasks、agent teams 和 teammate runner ADR 被 ADR-022 取代为历史记录。
+
+### 删除
+- 从当前态文档中移除旧自研 StateGraph agent loop、ToolNode 主链路、旧 persistent task board/team runtime 和旧 custom streaming 协议作为当前主线的描述。
+
+### 历史记录
+
+以下条目记录 Deep Agents clean core 之前的实现历史，保留用于追溯，不代表当前主线。
+
 - 新增模块化 MCP Runtime：`backend/app/mcp_runtime` 统一管理 connector manifest、local/remote HTTP adapter、thread profile 设置、secrets、logs、capabilities discovery、状态工具和审计，并以 `/api/mcp/connectors` 与 `/api/threads/{thread_id}/mcp` 作为前端 API。
 - 新增 Dlubal RFEM MCP skill：`backend/skills/dlubal-rfem/SKILL.md` 可被 `load_skill` 发现；启用 RFEM profile 后 thread MCP 响应会注入 `dlubal-rfem` skill 摘要，系统提示会提示模型按需加载完整规则。
 - RFEM MCP server 模块化为 FastMCP tools/resources/prompts，新增 schema/object/modeling/analysis/script 分组、结构化 `ToolResult`、本机 bearer auth、RFEM 单连接锁和安全脚本入口。

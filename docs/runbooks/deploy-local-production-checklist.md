@@ -1,115 +1,86 @@
-# Runbook: 本地生产链路发布前检查清单
+# Runbook: 本地交付检查清单
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-05
-Review Due: 2026-06-15
-Scope: cross-cutting
+Last Updated: 2026-06-14
+Review Due: 2026-06-28
+Scope: operations
 
-## 1. 触发条件
+发布或交付前必须确认当前 Deep Agents clean core 主线可运行。
 
-准备执行发布前最终验证或关键版本交付。
+## 1. 代码与依赖
 
-## 2. 影响范围
+- [ ] `backend/requirements.txt` 已安装到 `backend/.venv`。
+- [ ] `npm install` 已完成。
+- [ ] 未安装 `langgraph-cli[inmem]`。
+- [ ] `npm run agent:check` 通过。
+- [ ] `langgraph.json` graph id 仍为 `agent`。
+- [ ] `FF_V2_EVENT_STREAMING=true` 在 Agent Server 启动脚本中启用。
 
-覆盖前端、Agent Server、auxiliary API、配置、模型、Tool Registry、Dlubal RAG、通用 MCP/HITL 与桌面壳层。
-
-## 3. 快速诊断
-
-1. 确认分支状态与文档状态一致。
-2. 确认关键环境变量完整。
-3. 确认 Agent Server `/docs` 可访问。
-4. 确认 v2 event streaming endpoints 存在。
-5. 确认 auxiliary API endpoints 存在。
-
-## 4. 处置步骤
-
-1. 安装依赖：
+## 2. 后端验证
 
 ```powershell
-npm install
-npm run agent:deps
+backend\.venv\Scripts\python.exe -m pytest backend\tests -q
 ```
 
-2. 执行静态与测试门禁：
+必须通过。
+
+重点覆盖：
+
+- Deep Agents factory
+- run context
+- model middleware
+- MCP middleware
+- HITL policy
+- attachment backend
+- event streaming
+
+## 3. 前端验证
 
 ```powershell
+npm test
 npm run build
-npm run test
-backend\.venv\Scripts\python.exe -m pytest backend -q
-langgraph validate --config langgraph.json
 ```
 
-3. 启动本地服务：
+`npm run build` 的 Vite chunk-size warning 不是阻断项，除非本次改动显著扩大 bundle。
+
+## 4. Agent Server smoke
 
 ```powershell
 npm run agent:dev
-npm run dev
+$env:OPENDESIGN_AGENT_E2E="1"
+npx playwright test e2e/chat-runtime-e2e.spec.ts
 ```
 
-4. 检查 Agent Server：
+必须看到：
 
-- `http://127.0.0.1:2024/docs` 返回 200。
-- OpenAPI 包含 `/threads/{thread_id}/stream/events`。
-- OpenAPI 包含 `/threads/{thread_id}/commands`。
-- OpenAPI 包含 `/api/admin/knowledge/status`。
-- OpenAPI 包含 `/api/threads/{thread_id}/capabilities`。
+- event stream ok
+- `messages` channel
+- `values` channel
+- `mcp_snapshot`
 
-5. 检查前端：
+## 5. MCP / HITL
 
-- `http://127.0.0.1:1420/` 可访问。
-- 提交最小消息后，浏览器网络面板显示：
-  - `POST /threads/.../commands` 200
-  - `POST /threads/.../stream/events` 200
-- 右侧 Run Inspector 可显示 ready/streaming 与 tool timeline。
-- 点击“停止生成”不会只断开客户端流，而是调用 run cancel。
+- [ ] `/api/mcp/connectors` 可返回 RFEM connector。
+- [ ] thread MCP settings 可保存 enabled connector 和 tool names。
+- [ ] 下一次 run context 包含 `enabled_mcp_servers` 和 `enabled_tool_groups`。
+- [ ] 空 enabled tools 不暴露动态 MCP。
+- [ ] high-risk MCP tool 触发 official HITL interrupt。
+- [ ] 前端 interrupt/resume 使用官方 `@langchain/react` 行为。
 
-6. 检查管理端：
+## 6. Attachments
 
-- 设置 `localStorage.app_role = "admin"` 后访问 `/admin`。
-- `/admin/knowledge` 能加载知识状态。
-- 未设置 admin role 时访问 `/admin*` 显示无权访问。
+- [ ] 文件可上传到 `/api/threads/{thread_id}/attachments`。
+- [ ] submit input 包含 `pending_attachments`。
+- [ ] run context 包含 `attachment_refs`。
+- [ ] Agent 只能通过 `/attachments/...` 虚拟路径读取附件。
+- [ ] `/attachments/...` backend 只读。
 
-## 5. 功能验收清单
+## 7. 回滚边界
 
-- [ ] 普通聊天可回答。
-- [ ] 历史 thread 可刷新和切换。
-- [ ] stale thread 404 后可自动恢复。
-- [ ] `web_search_enabled=false` 时不暴露 web search。
-- [ ] `web_search_enabled=true` 且有搜索/最新/来源 intent 时可暴露 web search。
-- [ ] Dlubal 知识库状态不是 `ready` 时，前端不允许启用 Dlubal 开关。
-- [ ] Dlubal ready 时，RFEM/RSTAB/Dlubal 问题进入 RAG 分支并输出引用。
-- [ ] read-only 工具不触发审批。
-- [ ] high-risk MCP 工具触发 interrupt，前端可 approve/reject。
-- [ ] `/api/threads/{thread_id}/capabilities` 能保存并恢复能力开关。
+如果 Deep Agents runtime 出现阻断：
 
-## 6. 发布前 DoD 清单
-
-- [ ] `@langchain/react` 与 `langgraph-api` 协议版本匹配。
-- [ ] `FF_V2_EVENT_STREAMING=true` 已在启动脚本中启用。
-- [ ] Windows 本地启动包含 `PYTHONUTF8=1`。
-- [ ] 未安装 `langgraph-cli[inmem]`。
-- [ ] `npm run agent:check` 通过。
-- [ ] `npm run build` 通过。
-- [ ] `npm run test` 通过。
-- [ ] `backend\.venv\Scripts\python.exe -m pytest backend -q` 通过。
-- [ ] `langgraph validate --config langgraph.json` 通过。
-- [ ] 浏览器烟测确认 v2 endpoints 返回 200。
-- [ ] Admin workbench 烟测通过。
-- [ ] `docs/CHANGELOG.md` 已记录本次发布面变更。
-- [ ] `docs/architecture/`、`docs/reference/`、`docs/runbooks/` 已完成最小更新清单。
-
-## 7. 回滚步骤
-
-若必须回滚，需要按影响范围成组回滚：
-
-1. v2 streaming：同时回滚前端 `@langchain/react` 接入和后端 `langgraph-api`。
-2. Tool Registry：同时回滚 `tool_registry.py`、`capabilities.py` 和前端 capability 输入。
-3. Dlubal RAG：保留普通 agent/tool loop 可用，并关闭 Dlubal capability。
-4. Tool HITL：禁止高风险工具绕过审批，必要时临时移除对应 MCP server 配置或避免在 thread 中连接该 server。
-
-## 8. 事后复盘
-
-- 本次检查遗漏项：
-- 下次优化建议：
-- 是否需要新增 runbook：是/否
+1. 不要恢复旧自研 StateGraph agent loop。
+2. 先禁用相关 capability 或 MCP connector。
+3. 对 high-risk 工具保持 fail-closed。
+4. 回滚依赖时同时验证 `agent:check` 和 Playwright E2E。

@@ -1,5 +1,7 @@
 # Chat UI Redesign Design
 
+> Status note (2026-06-14): This file is a historical Superpowers plan/spec and is not the current implementation reference. Current runtime facts live in `docs/architecture/*`, `docs/reference/*`, and `docs/decisions/20260611-022-deep-agents-clean-core.md`.
+
 ## Goal
 
 Refactor the OpenDesign main chat experience into a cleaner assistant interface inspired by assistant-ui's composition model, shadcn's restrained visual language, and ChatGPT's composer ergonomics.

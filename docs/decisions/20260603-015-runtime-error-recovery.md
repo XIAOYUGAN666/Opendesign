@@ -1,10 +1,12 @@
 # ADR-015: Runtime Error Recovery
 
 Owner: OpenDesign Team
-Status: Accepted
-Last Updated: 2026-06-03
+Status: Superseded by ADR-022
+Last Updated: 2026-06-14
 Review Due: 2026-06-30
 Scope: backend
+
+Current note: ADR-022 is the current Deep Agents clean core runtime decision. This ADR is retained as historical context.
 
 ## 背景
 
@@ -28,7 +30,7 @@ LangChain 官方建议用 model retry / fallback middleware 处理模型瞬态�
   connection error 和 5xx。
 - `ainvoke_with_retry(...)` 不重试 context length 错误，避免延迟 `nodes.py` 的
   reactive compact 路径。
-- [backend/app/agent/nodes.py](../../backend/app/agent/nodes.py) 在收到 `AIMessage` 后检查
+- `backend/app/agent/nodes.py` 在收到 `AIMessage` 后检查
   provider metadata 中的 `finish_reason` / `stop_reason`。
 - 第一次输出截断时，不把截断内容写入 graph state，而是临时用 `max_tokens=64000`
   重试同一输入。
@@ -68,6 +70,6 @@ LangChain 官方建议用 model retry / fallback middleware 处理模型瞬态�
 1. 删除 [backend/app/agent/runtime/recovery.py](../../backend/app/agent/runtime/recovery.py)。
 2. 将 [backend/app/agent/runtime/modeling.py](../../backend/app/agent/runtime/modeling.py) 的
    `ainvoke_with_retry(...)` 恢复为固定 delay/backoff 的简单重试。
-3. 移除 [backend/app/agent/nodes.py](../../backend/app/agent/nodes.py) 中的输出截断检测、
+3. 移除 `backend/app/agent/nodes.py` 中的输出截断检测、
    continuation prompt 和响应合并逻辑。
 4. 删除 `test_model_recovery.py` 与输出截断相关 agent tests。

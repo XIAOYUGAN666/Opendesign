@@ -1,10 +1,12 @@
 # ADR-013: Structured Long-Term Memory
 
 Owner: OpenDesign Team
-Status: Accepted
-Last Updated: 2026-06-03
+Status: Superseded by ADR-022
+Last Updated: 2026-06-14
 Review Due: 2026-06-30
 Scope: backend
+
+Current note: ADR-022 is the current Deep Agents clean core runtime decision. This ADR is retained as historical context.
 
 ## 背景
 
@@ -61,7 +63,7 @@ OpenDesign 当前已经使用显式 LangGraph `StateGraph`，并通过 SQLite ch
 
 1. 恢复 [backend/app/agent/runtime/memory.py](../../backend/app/agent/runtime/memory.py)
    中的问答片段保存逻辑。
-2. 将 [backend/app/agent/nodes.py](../../backend/app/agent/nodes.py) 的
+2. 将 `backend/app/agent/nodes.py` 的
    `load_long_term_memory(...)` 调用恢复为不传 messages。
 3. 删除长期记忆结构化测试。
 4. 更新本文档和架构说明，重新标注长期记忆为问答片段缓存。

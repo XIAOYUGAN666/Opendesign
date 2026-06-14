@@ -1,10 +1,12 @@
 # ADR-008: TodoWrite Planning Tool
 
 Owner: OpenDesign Team
-Status: Accepted
-Last Updated: 2026-06-01
+Status: Superseded by ADR-022
+Last Updated: 2026-06-14
 Review Due: 2026-06-30
 Scope: backend/frontend
+
+Current note: ADR-022 is the current Deep Agents clean core runtime decision. This ADR is retained as historical context.
 
 ## 背景
 

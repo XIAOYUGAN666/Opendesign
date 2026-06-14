@@ -1,10 +1,12 @@
 # ADR-021: Worktree Isolated Teammate Runner
 
 Owner: OpenDesign Team
-Status: Accepted
-Last Updated: 2026-06-05
+Status: Superseded by ADR-022
+Last Updated: 2026-06-14
 Review Due: 2026-06-19
 Scope: backend
+
+Current note: ADR-022 is the current Deep Agents clean core runtime decision. This ADR is retained as historical context.
 
 ## 背景
 

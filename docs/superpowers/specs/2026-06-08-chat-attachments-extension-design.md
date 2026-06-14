@@ -1,5 +1,7 @@
 # Chat Attachments Extension Design
 
+> Status note (2026-06-14): This file is a historical Superpowers plan/spec and is not the current implementation reference. Current runtime facts live in `docs/architecture/*`, `docs/reference/*`, and `docs/decisions/20260611-022-deep-agents-clean-core.md`.
+
 ## Goal
 
 Build the first OpenDesign chat attachment module as a local, modular frontend and backend extension.

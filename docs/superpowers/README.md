@@ -1,0 +1,34 @@
+# Superpowers Plans and Specs
+
+Owner: OpenDesign Team
+Status: Historical records
+Last Updated: 2026-06-14
+Review Due: 2026-06-28
+Scope: implementation process
+
+本目录保存 Superpowers 工作流产生的计划和设计规格。它们记录“当时准备怎么做”和“当时为什么这么设计”，不是当前运行态 API 或架构的唯一事实源。
+
+当前项目事实以这些文档为准：
+
+- `../architecture/overview.md`
+- `../architecture/backend.md`
+- `../architecture/frontend-web.md`
+- `../reference/api-chat-runtime.md`
+- `../reference/ai-strategy.md`
+- `../reference/configuration.md`
+- `../decisions/20260611-022-deep-agents-clean-core.md`
+
+## 当前已落地主线
+
+`plans/2026-06-11-opendesign-deep-agents-clean-core-implementation.md` 和 `specs/2026-06-11-opendesign-deep-agents-clean-core-design.md` 对应的实施已经落地为当前主线：
+
+- 后端通过 `backend/app/agent/graph.py` 暴露 LangGraph graph。
+- graph 由 `backend/app/agent/deep/__init__.py` 中的 `create_deep_agent` 工厂构建。
+- 前端通过 `@langchain/react` `useStream` 接入官方事件流。
+- MCP、attachments、subagents、todos、HITL 和 memory 均通过 Deep Agents / LangChain / LangGraph 官方能力或 middleware 实现。
+
+## 阅读规则
+
+- 需要了解当前系统怎么运行时，先看 `../architecture/*` 和 `../reference/*`。
+- 需要了解某次实施的任务拆分、验收命令或历史取舍时，再看本目录下的 plan/spec。
+- 旧 plan/spec 中提到的自研 streaming、旧 ToolNode 主循环、`todo_write`、`load_skill`、`compact`、`agent_tasks` 或 team 协议属于历史方案；当前主线以 ADR-022 为准。

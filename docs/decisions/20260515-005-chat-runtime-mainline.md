@@ -1,5 +1,7 @@
 # ADR-005: Chat Runtime v1 作为唯一产品主线
 
+> 状态更新（2026-06-14）：本 ADR 仅保留为历史记录。当前运行主线为 `20260611-022-deep-agents-clean-core.md`：Deep Agents `create_deep_agent` 运行在 LangGraph Agent Server v2 event streaming 上，前端使用 `@langchain/react` `useStream`。
+
 > 状态更新（2026-05-19）：本 ADR 已被 `20260519-006-langgraph-agent-server-v2-streaming.md` 取代。当前运行主线为 LangGraph Agent Server v2 event streaming，`/api/v1/chat/*` 不再作为前端主链路。
 
 - 状态：Superseded

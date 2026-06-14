@@ -2,20 +2,12 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-01
-Review Due: 2026-06-15
-Scope: cross-cutting
+Last Updated: 2026-06-14
+Review Due: 2026-06-28
+Scope: tutorials
 
-本目录用于保存面向新成员的学习路径型文档。
+当前教程：
 
-建议每篇教程都包含：
+- `local-web-agent-quickstart.md`：启动 Web UI + LangGraph Agent Server + Deep Agents runtime，并验证官方 event stream。
 
-1. 前置条件
-2. 目标结果
-3. 分步操作
-4. 验证方式
-5. 常见错误
-
-当前文档：
-
-- `local-web-agent-quickstart.md`：本地 Agent Server、Web 聊天、Dlubal、RFEM 快速闭环
+教程应以当前 Deep Agents clean core 为准，不再指导用户使用旧 `mcp_connect` 或旧自研 streaming 协议。

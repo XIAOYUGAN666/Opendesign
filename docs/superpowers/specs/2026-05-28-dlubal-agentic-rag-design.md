@@ -1,5 +1,7 @@
 # Dlubal Agentic RAG Design
 
+> Status note (2026-06-14): This file is a historical Superpowers plan/spec and is not the current implementation reference. Current runtime facts live in `docs/architecture/*`, `docs/reference/*`, and `docs/decisions/20260611-022-deep-agents-clean-core.md`.
+
 ## Goal
 
 Upgrade OpenDesign's Dlubal knowledge feature from a passive optional tool into a thread-scoped Agentic RAG workflow based on LangGraph's official Agentic RAG pattern.

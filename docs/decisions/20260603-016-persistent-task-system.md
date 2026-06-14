@@ -1,10 +1,12 @@
 # ADR-016: Persistent Task System
 
 Owner: OpenDesign Team
-Status: Accepted
-Last Updated: 2026-06-03
+Status: Superseded by ADR-022
+Last Updated: 2026-06-14
 Review Due: 2026-06-30
 Scope: backend
+
+Current note: ADR-022 is the current Deep Agents clean core runtime decision. This ADR is retained as historical context.
 
 ## 背景
 
@@ -21,8 +23,8 @@ OpenDesign 已有两套相关但不同的能力：
 
 新增独立 Persistent Task System：
 
-- 新增 [backend/app/agent/runtime/task_system.py](../../backend/app/agent/runtime/task_system.py)，实现 `AgentTaskStore`、`AgentTask` 与 SQLite `agent_tasks` 表。
-- 新增 [backend/app/agent/tools/task_system.py](../../backend/app/agent/tools/task_system.py)，提供 `task_create`、`task_list`、`task_get`、`task_claim`、`task_complete` 五个 LangChain tools。
+- 新增 `backend/app/agent/runtime/task_system.py`，实现 `AgentTaskStore`、`AgentTask` 与 SQLite `agent_tasks` 表。
+- 新增 `backend/app/agent/tools/task_system.py`，提供 `task_create`、`task_list`、`task_get`、`task_claim`、`task_complete` 五个 LangChain tools。
 - 每个任务包含 `id`、`subject`、`description`、`status`、`owner`、`blocked_by`、`created_at`、`updated_at`。
 - 状态机为 `pending -> in_progress -> completed`。
 - `task_claim` 使用 SQLite `BEGIN IMMEDIATE` 事务做原子认领；依赖缺失或未完成时返回 blocked，不修改任务。
@@ -61,8 +63,8 @@ OpenDesign 已有两套相关但不同的能力：
 ## 回滚
 
 1. 从 [backend/app/agent/tools/registry.py](../../backend/app/agent/tools/registry.py) 移除 `build_task_system_tools(...)` 注册。
-2. 删除 [backend/app/agent/tools/task_system.py](../../backend/app/agent/tools/task_system.py)。
-3. 删除 [backend/app/agent/runtime/task_system.py](../../backend/app/agent/runtime/task_system.py)。
+2. 删除 `backend/app/agent/tools/task_system.py`。
+3. 删除 `backend/app/agent/runtime/task_system.py`。
 4. 从 [backend/app/agent/state.py](../../backend/app/agent/state.py) 移除 `agent_tasks`。
 5. 从 [backend/app/runtime/config.py](../../backend/app/runtime/config.py) 移除 `OPENDESIGN_TASK_SYSTEM_DB` 配置。
 6. 删除 Task System 测试与本文档。

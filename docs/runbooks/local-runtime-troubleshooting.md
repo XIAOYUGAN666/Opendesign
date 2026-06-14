@@ -1,252 +1,177 @@
-# Runbook: 本地 LangGraph Agent Server 排障
+# Runbook: 本地运行排障
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-05
-Review Due: 2026-06-15
-Scope: cross-cutting
+Last Updated: 2026-06-14
+Review Due: 2026-06-28
+Scope: operations
 
-## 1. 触发条件
+用于排查本地 Agent Server、Deep Agents stream、MCP、HITL、附件和前端连接问题。
 
-本地开发中出现 Agent Server 启动失败、前端无法提交、streaming 不生效、Dlubal 知识库不可用、MCP server 连接不可用、404 或端口冲突。
-
-## 2. 影响范围
-
-- 前端无法连接 Agent Server。
-- `useStream` 无法创建 thread 或启动 run。
-- 消息不流式更新。
-- 工具调用状态无法显示。
-- Dlubal 开关无法启用。
-- MCP 工具调用无法加载或审批无法继续。
-- Admin workbench 无法加载知识库状态。
-
-## 3. 快速诊断
-
-1. Agent Server 文档页：`http://127.0.0.1:2024/docs`
-2. 前端页面：`http://127.0.0.1:1420/`
-3. 管理入口：`http://127.0.0.1:1420/admin`
-4. 确认 `openapi.json` 中存在：
-   - `/threads/{thread_id}/stream/events`
-   - `/threads/{thread_id}/commands`
-   - `/api/admin/knowledge/status`
-   - `/api/threads/{thread_id}/capabilities`
-5. 浏览器网络面板确认聊天请求路径是：
-   - `POST /threads/.../commands`
-   - `POST /threads/.../stream/events`
-
-## 4. 常见问题与处理
-
-### 4.1 `/stream/events` 或 `/commands` 返回 404
-
-原因：前端是 `@langchain/react` v1 v2-native client，但后端没有启用 v2 event streaming，或后端 runtime 版本不匹配。
-
-处理：
+## 1. 基础检查
 
 ```powershell
-npm run agent:deps
+npm run agent:check
 npm run agent:dev
 ```
 
-确认：
+Agent Server 应监听：
+
+```text
+http://127.0.0.1:2024
+```
+
+Vite 应监听：
+
+```text
+http://127.0.0.1:1420
+```
+
+## 2. `/stream/events` 或 `/commands` 不可用
+
+当前项目依赖 LangGraph Agent Server v2 event streaming。
+
+检查：
 
 ```powershell
-backend\.venv\Scripts\python.exe -m pip show langgraph-api
 npm run agent:check
 ```
 
-### 4.2 pip 安装依赖冲突
+处理：
 
-典型错误：
+1. 重新安装依赖：`npm run agent:deps`
+2. 确认没有安装 `langgraph-cli[inmem]`
+3. 重启 `npm run agent:dev`
 
-```text
-Cannot install langgraph-api==0.9.0rc1 and langgraph-cli[inmem]==0.4.26
-```
+## 3. 前端能提交但没有 token/消息流
 
-原因：`langgraph-cli[inmem]==0.4.26` 依赖 `langgraph-api<0.9.0`。
+检查：
 
-处理：不要安装 `langgraph-cli[inmem]`，使用项目脚本：
+- 浏览器请求是否连到 `VITE_LANGGRAPH_API_URL`。
+- 前端是否使用 `@langchain/react useStream`。
+- 后端 stream 是否包含 `messages` 和 `values`。
+- 模型 provider 是否支持 token streaming。
 
-```powershell
-npm run agent:deps
-```
-
-`agent:deps` 会先安装 `backend/requirements.txt`，再用 no-deps 覆盖到 `langgraph-runtime-inmem==0.29.0.dev3`。
-
-### 4.3 Windows 启动时报 GBK 解码错误
-
-典型错误：
-
-```text
-UnicodeDecodeError: 'gbk' codec can't decode byte ...
-```
-
-处理：使用 `npm run agent:dev`，或手动设置：
+验证：
 
 ```powershell
-$env:PYTHONUTF8 = "1"
-$env:PYTHONIOENCODING = "utf-8"
+$env:OPENDESIGN_AGENT_E2E="1"
+npx playwright test e2e/chat-runtime-e2e.spec.ts
 ```
 
-### 4.4 端口冲突
+## 4. Todos 不显示
 
-检查端口：
+当前 todos 来自 Deep Agents built-in state：
+
+```text
+stream.values.todos
+```
+
+排查：
+
+- 后端是否仍使用 `create_deep_agent`。
+- 前端 `normalizeDeepAgentTodos(...)` 是否收到数组。
+- 不要排查旧 `agent_todos` / `todo_write` 协议；那不是当前主线。
+
+## 5. Subagents 不显示
+
+当前 subagent activity 来自：
+
+```text
+stream.subagents
+```
+
+排查：
+
+- 前端 `subagentListFromStream(stream)` 是否读取到 Map。
+- 后端 `build_subagents(...)` 是否仍传给 `create_deep_agent`。
+- 不要查旧 team runtime 或 teammate runner 状态。
+
+## 6. MCP 工具未生效
+
+当前流程不是在聊天里调用 `mcp_connect`。
+
+检查：
+
+1. `/api/mcp/connectors` 是否返回 connector。
+2. `/api/mcp/connectors/{connector_id}/discover` 是否成功。
+3. `/api/threads/{thread_id}/mcp` 是否保存 enabled connector 和 enabled tools。
+4. 下一次 chat submit 的 context 是否包含：
+   - `enabled_mcp_servers`
+   - `enabled_tool_groups`
+5. `enabled_tool_groups` 是否非空。
+
+注意：enabled connector 但 enabled tools 为空时，后端按 fail-closed 处理，不暴露任何动态 MCP 工具。
+
+## 7. MCP 工具被拒绝
+
+这是预期保护行为之一。`RunScopedMcpToolsMiddleware` 会拒绝：
+
+- 未启用 server 的工具；
+- 未启用 tool/group 的工具；
+- graph build 后新出现、未纳入 `RuntimeMcpToolPolicy.known_tool_names` 的工具；
+- root/knowledge/attachment subagent 中的动态 MCP 工具。
+
+处理：
+
+1. 重新 discover connector。
+2. 在 thread MCP settings 中显式启用 tool。
+3. 重启 Agent Server 让 graph build policy 纳入新增工具。
+
+## 8. HITL 不触发
+
+当前审批来自 Deep Agents / LangChain `interrupt_on`。
+
+检查：
+
+- high-risk static tool 是否在 `build_interrupt_policy(...)` 中。
+- high-risk MCP tool 是否在 `build_runtime_mcp_interrupt_policy(...)` 中。
+- declarative subagent 是否含 `interrupt_on`。
+- checkpointer 是否正常打开。
+
+不要实现自定义 approval stream event。
+
+## 9. 附件读不到
+
+检查：
+
+1. 上传是否成功：`POST /api/threads/{thread_id}/attachments`
+2. submit input 是否包含 `pending_attachments`
+3. run context 是否包含 `attachment_refs`
+4. agent 是否读取 `/attachments/...`，而不是真实磁盘路径
+
+`/attachments/` backend 是只读；写入或 edit 返回错误是预期行为。
+
+## 10. Store namespace 异常
+
+当前 namespace：
+
+- memories: `(trusted_user, "memories")`
+- project: `(trusted_user, project_id, "project")`
+
+如果项目资料串线，先检查 run context `project_id`，再检查 Agent Server trusted identity。
+
+## 11. Slow graph load
+
+Agent Server 可能记录 slow graph load。常见原因：
+
+- MCP runtime service 初始化；
+- SQLite checkpointer/store 打开；
+- model/client 初始化；
+- connector discovery cache 为空。
+
+若 slow load 影响体验，再把昂贵初始化移动到更稳定的生命周期；不要为绕过 slow load 重新引入旧 graph loop。
+
+## 12. 清理旧临时进程
+
+检查 2024 端口：
 
 ```powershell
 Get-NetTCPConnection -LocalPort 2024 -State Listen
-Get-NetTCPConnection -LocalPort 1420 -State Listen
 ```
 
-结束占用进程：
-
-```powershell
-Stop-Process -Id <PID> -Force
-```
-
-然后重新启动：
+停止旧 Agent Server 后重新启动：
 
 ```powershell
 npm run agent:dev
-npm run dev
 ```
-
-### 4.5 Agent Server 反复 `change detected`
-
-原因：`langgraph dev` 热重载监听到 `.langgraph_api` 运行态文件变化。
-
-处理：使用 `npm run agent:dev`。项目脚本带 `--no-reload`。
-
-### 4.6 旧 thread 404
-
-现象：
-
-```text
-GET /threads/{thread_id}/state 404
-```
-
-处理：
-
-1. 点击“新聊天”。
-2. 或在浏览器控制台执行：
-
-```js
-localStorage.removeItem("opendesign.langgraph.thread_id");
-location.reload();
-```
-
-当前前端也会自动清理 stale thread。
-
-### 4.7 thread state 返回 500，日志提示 `Blocking call to os.mkdir`
-
-原因：LangGraph dev runtime 会检测 ASGI event loop 里的同步阻塞调用。
-
-处理：确认 checkpoint/store 初始化使用 `asyncio.to_thread(...)` 后重启 `npm run agent:dev`。
-
-### 4.8 前端还是请求 `/runs/stream`
-
-原因：前端依赖或 Vite 缓存仍是旧协议。
-
-处理：
-
-```powershell
-npm install
-npm run build
-npm run dev
-```
-
-### 4.9 回答突然整段出现，不是 token streaming
-
-`useStream` 会实时合并 `messages` channel 和 `values` snapshot。如果后端只发 `values` 更新，前端会看到完整消息一次性出现。
-
-处理：
-
-1. 确认浏览器网络请求已使用 v2 `/stream/events`。
-2. 检查模型供应商是否支持 token streaming。
-3. 检查 Agent Server 事件中是否有 `messages` channel 增量。
-
-### 4.10 Web search 不生效
-
-检查：
-
-1. `TAVILY_API_KEY` 是否存在且不是占位值。
-2. 当前 thread 是否开启“联网搜索”。
-3. 用户最新消息是否有最新、当前、官网、来源、引用、搜索、文档等 intent。
-
-说明：Tool Registry 会同时检查 state flag 和 intent；普通问答即使开启联网搜索，也不会主动暴露 web 工具。
-
-### 4.11 Dlubal 知识库开关显示“索引不可用”
-
-检查：
-
-```powershell
-Invoke-RestMethod http://127.0.0.1:2024/api/admin/knowledge/status
-```
-
-常见状态：
-
-- `no_sources`：还没有知识来源。
-- `no_index`：有来源但没有可用向量索引。
-- `indexing`：索引任务正在运行。
-- `stale`：来源变更后索引已过期。
-- `failed`：索引失败。
-- `ready`：可启用。
-
-处理：
-
-1. 进入 `/admin/knowledge`。
-2. 添加 PDF、URL、目录或 `.txt` 链接清单。
-3. 点击“重建索引”。
-4. 等状态变为 `ready` 后回到聊天页启用 Dlubal 知识库。
-
-### 4.12 Dlubal 检索返回 `no_index` 或 `no_hits`
-
-原因：
-
-- Chroma 目录不存在或没有 `chroma.sqlite3`。
-- admin 状态不是 `ready`。
-- 检索结果 score 超过阈值。
-
-处理：
-
-1. 确认 `DLUBAL_VECTORSTORE_PATH`。
-2. 确认 `OPENAI_API_KEY` 可用于 embedding。
-3. 重建索引。
-4. 使用更具体的问题，例如构件类型、荷载/组合设置、RFEM/RSTAB 版本。
-
-### 4.13 MCP 工具未生效
-
-检查：
-
-1. `backend/mcp.json` 是否存在。
-2. 目标 server 名称是否配置在 `mcpServers` 中。
-3. 外部 MCP server 是否可访问。
-4. 当前聊天 thread 是否已经通过 `mcp_connect(server)` 连接该 server。
-
-如果 MCP 工具是高风险操作，前端应出现“工具调用确认”卡片。
-
-## 5. 验证恢复
-
-1. `http://127.0.0.1:2024/docs` 返回 200。
-2. `openapi.json` 中存在 `/stream/events` 与 `/commands`。
-3. `GET /health` 返回 `{"status":"ok"}`。
-4. 前端可提交消息。
-5. 浏览器网络面板显示 v2 endpoints 返回 200。
-6. `/admin/knowledge` 能加载知识状态。
-
-## 6. 回滚步骤
-
-当前项目明确采用 v2 event streaming。若必须回滚 stable 协议，需要同时回滚：
-
-- `@langchain/react`
-- `langgraph-api`
-- `ChatLayout.tsx` 的 `useStream` 接法
-- `package.json` 启动脚本
-- 相关文档和 runbook
-
-不要只回滚一侧。
-
-## 7. 关联文档
-
-- 快速上手：`../tutorials/local-web-agent-quickstart.md`
-- 配置参考：`../reference/configuration.md`
-- API 参考：`../reference/api-chat-runtime.md`
-- 后端架构：`../architecture/backend.md`

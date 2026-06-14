@@ -1,9 +1,11 @@
 # ADR-002: Agent-only 运行时架构
 
-- 状态：Accepted
+- 状态：Partially Superseded by ADR-006 and ADR-022
 - 日期：2026-03-27
 - 决策人：OpenDesign Team
 - 相关文档：`docs/architecture/backend.md`
+
+> 当前说明（2026-06-14）：本 ADR 的“单轨 agent runtime”原则保留；具体 execute/status/retry/ws 链路已被 LangGraph Agent Server v2 event streaming 和 Deep Agents clean core 取代。
 
 ## 背景
 
@@ -13,9 +15,9 @@
 
 采用 Agent-only 单轨架构：
 
-- 保留 execute/status/retry/ws 四条主链路
+- 保留单一 agent runtime 主线，不恢复 legacy chat 双轨
 - 下线 legacy chat 会话接口
-- 以 runtime、graphs、tools、state、telemetry 分层组织
+- 以 LangGraph Agent Server、Deep Agents、tools/middleware、state/checkpointer 和 auxiliary API 分层组织
 
 ## 备选方案
 

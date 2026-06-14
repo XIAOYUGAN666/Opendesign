@@ -2,20 +2,17 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-01
-Review Due: 2026-06-15
+Last Updated: 2026-06-14
+Review Due: 2026-06-28
 Scope: cross-cutting
 
-本目录用于保存可查表的技术参考文档，例如：
-
-- API 参考
-- 配置项与默认值
-- 错误码与排障索引
-- 模型与工具策略矩阵
+本目录保存当前可查表的技术参考。
 
 当前文档：
 
-- `api-chat-runtime.md`：LangGraph v2 streaming、auxiliary admin API、thread capabilities
-- `configuration.md`：Agent Server、模型、MCP、Dlubal、前端环境变量
-- `ai-strategy.md`：模型、Prompt、Tool Registry、Dlubal RAG、RFEM HITL 策略
-- `evaluation-standard.md`：协议、工具、RAG、审批评测标准
+- `api-chat-runtime.md`：LangGraph Agent Server stream、run context、auxiliary API
+- `configuration.md`：Agent Server、Deep Agents、模型、MCP、附件和前端环境变量
+- `ai-strategy.md`：模型、Deep Agents、subagents、MCP 和 HITL 策略
+- `evaluation-standard.md`：当前验证、评测和发布前标准
+
+历史 ADR 或旧 plan 中提到的自研 StateGraph agent loop、旧 task/team/compact/load_skill 工具，不再作为当前参考。

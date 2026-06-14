@@ -1,5 +1,7 @@
 # 模型选择器设计文档
 
+> Status note (2026-06-14): This file is a historical Superpowers plan/spec and is not the current implementation reference. Current runtime facts live in `docs/architecture/*`, `docs/reference/*`, and `docs/decisions/20260611-022-deep-agents-clean-core.md`.
+
 日期：2026-06-08  
 状态：待用户最终审阅  
 范围：OpenDesign Chat 的模型选择器、后端模型注册表、LangGraph 模型状态与路由

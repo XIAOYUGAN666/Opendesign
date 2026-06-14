@@ -112,13 +112,18 @@ Scope: backend|frontend|tauri|cross-cutting
 
 - `langgraph.json`
 - `backend/app/agent/graph.py`
-- `backend/app/agent/prompting.py`
-- `backend/app/agent/runtime/recovery.py`
+- `backend/app/agent/deep/__init__.py`
+- `backend/app/agent/deep/context.py`
+- `backend/app/agent/deep/state.py`
+- `backend/app/agent/deep/subagents.py`
+- `backend/app/agent/deep/mcp.py`
+- `backend/app/agent/deep/hitl.py`
+- `backend/app/agent/deep/backends.py`
 - `backend/app/agent/tools/registry.py`
-- `backend/app/agent/rag/dlubal.py`
-- `backend/app/agent/tools/policy.py`
+- `backend/app/mcp_runtime/`
 - `backend/main.py` 与 `backend/app/api/routers/`
-- `src/components/ChatLayout.tsx`
+- `src/features/chat/ChatLayout.tsx`
+- `src/features/chat/lib/deepAgentStream.ts`
 - `src/features/admin/`
 
 历史 ADR、旧 specs、`docs/superpowers/` 过程记录不能覆盖当前代码事实。

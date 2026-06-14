@@ -1,226 +1,103 @@
-# Web 前端架构（LangGraph useStream + Admin Workbench）
+# Web 前端架构
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-05
-Review Due: 2026-06-15
+Last Updated: 2026-06-14
+Review Due: 2026-06-28
 Scope: frontend
 
-当前 Web 前端包含两个主要表面：聊天工作台和本机管理工作台。聊天工作台通过 `@langchain/react` v1 `useStream` 直连 LangGraph Agent Server；管理工作台通过 auxiliary FastAPI routes 管理 Dlubal 知识库和 thread capability。
+当前 Web 前端是 React + Vite 应用。聊天主链路使用 `@langchain/react` `useStream` 连接 LangGraph Agent Server，不维护自研 streaming 协议。
 
-## 1. 页面入口
+## 入口
 
-路由入口：[src/main.tsx](../../src/main.tsx)
+- React entry：[src/main.tsx](../../src/main.tsx)
+- Chat feature：[src/features/chat/ChatLayout.tsx](../../src/features/chat/ChatLayout.tsx)
+- Admin feature：[src/features/admin](../../src/features/admin)
+- Connectors feature：[src/features/connectors](../../src/features/connectors)
 
-| 路径 | 组件 | 说明 |
-|---|---|---|
-| `/` | `ChatLayout` | 主聊天工作台，实际实现位于 `src/features/chat` |
-| `/admin` | `AdminPage` | 本机管理入口 |
-| `/admin/knowledge` | `KnowledgeAdminPage` | Dlubal 知识来源与索引任务 |
+## Chat 数据流
 
-访问 `/admin*` 需要 `localStorage.app_role = "admin"`，否则显示无权访问提示。
+```mermaid
+sequenceDiagram
+    participant User
+    participant UI as ChatLayout
+    participant US as useStream
+    participant AS as Agent Server
+    participant AUX as Auxiliary API
 
-## 2. Chat Feature
+    User->>UI: submit message
+    UI->>AUX: upload attachments if any
+    UI->>US: stream.submit(input, { context })
+    US->>AS: official LangGraph run stream
+    AS-->>US: messages / values / subagents / interrupts
+    US-->>UI: stream state
+    UI->>UI: render conversation, todos, subagents, run events
+```
 
-薄入口：[src/components/ChatLayout.tsx](../../src/components/ChatLayout.tsx)
+## Runtime context
 
-实现模块：[src/features/chat](../../src/features/chat)
+`ChatLayout.submitMessage()` passes a context object on every run:
 
-主要区域：
-
-- 左侧：新聊天、Assistant ID、Thread ID、历史会话列表。
-- 中间：消息列表、Markdown/GFM/数学公式渲染、输入框。
-- 右侧：Persistent Task System 任务看板，可折叠展示 `agent_tasks` 快照。
-- 运行事件：run status、运行取消、tool timeline、Current Plan 和工具审批卡片以内联消息形式出现在对话流中。
-- 输入区工具条：联网搜索、Dlubal 知识库。
-
-当前模块分工：
-
-- `ChatLayout.tsx`：stateful container，持有 `useStream`、thread lifecycle、capability persistence、approval resume、tool-call grouping。
-- `components/ChatShell.tsx`：三栏 shell 和顶部运行状态。
-- `components/ThreadSidebar.tsx`：左侧 thread 信息、历史会话刷新和切换。
-- `components/ConversationPane.tsx`：空状态、消息列表、每条消息内的 tool timeline、inline run events。
-- `components/Composer.tsx`：输入框、发送按钮和 capability toggles。
-- `components/RunEventsPanel.tsx`：run status、取消、Current Plan、工具审批。
-- `components/ToolTimeline.tsx`：`stream.toolCalls`、AI `tool_calls` fallback、Dlubal summary、raw data。
-- `components/TaskBoard.tsx`：右侧 Persistent Task Board。
-
-纯逻辑模块：
-
-- `lib/agentState.ts`：`agent_todos` / `agent_tasks` / `background_tasks` normalizer、blocked 推导、筛选和 label。
-- `lib/toolCalls.ts`：tool output parsing、Dlubal/web summary、raw data formatting。
-- `lib/messages.ts`：message role detection、text extraction、render key。
-- `lib/values.ts`：unknown value parsing 和通用格式化。
-- `types.ts`：AgentState、interrupt、tool-call view 类型。
-
-`AgentState` 前端投影包含：
-
-- `messages`
+- `user_id`
+- `project_id`
+- `model`
 - `web_search_enabled`
 - `dlubal_knowledge_enabled`
-- `mcp_enabled_servers`
-- `last_knowledge_results`
-- `pending_tool_approval`
-- `agent_todos`
-- `agent_tasks`
-- `background_tasks`
+- `enabled_mcp_servers`
+- `enabled_tool_groups`
+- `attachment_refs`
 
-## 3. useStream 接入
+`enabled_mcp_servers` 来自 thread MCP settings 中启用的 connector。`enabled_tool_groups` 当前承载启用的 canonical tool names / group names；后端会用这些值 fail-closed 过滤动态 MCP 工具。空列表表示本次 run 不暴露任何动态 MCP 工具。
 
-当前核心调用：
+## Stream consumers
 
-```tsx
-const stream = useStream<AgentState>({
-  apiUrl: AGENT_SERVER_URL,
-  assistantId: ASSISTANT_ID,
-  transport: "sse",
-  threadId,
-  initialValues: { messages: [], ...DEFAULT_CAPABILITIES },
-  onThreadId: (nextThreadId) => {
-    window.localStorage.setItem(THREAD_STORAGE_KEY, nextThreadId);
-    setThreadId(nextThreadId);
-  },
-  onCreated: (run) => {
-    setActiveRunId(run.run_id);
-  },
-});
+`src/features/chat/lib/deepAgentStream.ts` 负责归一化 Deep Agents state：
+
+- `normalizeDeepAgentTodos(stream.values.todos)`
+- `normalizeMcpRunSnapshot(stream.values.mcp_snapshot)`
+- `subagentListFromStream(stream)`
+
+UI 面板：
+
+- `TaskBoard.tsx`：显示 Deep Agents `todos`。
+- `SubagentActivityPanel.tsx`：显示 `stream.subagents`。
+- `RunEventsPanel.tsx`：显示 MCP run snapshot、subagent 状态和运行事件。
+- `ToolTimeline.tsx`：显示 tool call timeline。
+- `McpThreadDialog.tsx`：编辑当前 thread 的 MCP connector/tool 设置。
+
+## Attachments
+
+附件扩展位于 `src/features/chat/extensions/attachments`：
+
+- composer 中选择文件。
+- submit 前上传到 `/api/threads/{thread_id}/attachments`。
+- 上传结果作为 `pending_attachments` 放入 run input。
+- `attachment_refs` 放入 run context，供后端 Deep Agents backend 暴露 `/attachments/...` 只读路径。
+
+## Models
+
+模型选择 UI 位于 `src/features/chat/components/model-selector`。选择结果保存到 `/api/threads/{thread_id}/model-selection`，submit 时写入 run context `model`。后端 `configurable_model` middleware 解析并记录 `selected_model` / `model_trace`。
+
+## MCP connectors
+
+前端不再通过聊天工具 `mcp_connect` 连接 server。当前流程是：
+
+1. Connectors/admin UI 查看 `/api/mcp/connectors`。
+2. 用户启动/discover connector。
+3. `McpThreadDialog` 保存当前 thread 的 enabled connector/tools 到 `/api/threads/{thread_id}/mcp`。
+4. 下一次 chat run 的 context 携带 `enabled_mcp_servers` 与 `enabled_tool_groups`。
+5. 后端动态加载并按 allowlist 暴露工具。
+
+## 已移除的旧前端概念
+
+- 自研 SSE event parser。
+- 旧 `agent_tasks` / team activity / custom todo protocol 作为当前主线。
+- 通过 `mcp_connect` 在对话内连接 MCP server 的主流程。
+- 旧 StateGraph 特定节点事件 UI。
+
+## 验证
+
+```powershell
+npm test
+npm run build
 ```
-
-默认配置：
-
-- `VITE_LANGGRAPH_API_URL`，默认 `http://127.0.0.1:2024`
-- `VITE_LANGGRAPH_ASSISTANT_ID`，默认 `agent`
-- `VITE_LANGGRAPH_USER_ID`，默认 `local-user`
-- thread id 存储 key：`opendesign.langgraph.thread_id`
-- capability 存储 prefix：`opendesign.thread.capabilities.`
-
-提交消息时，前端会把 capability flags 写入 graph input，并把 `context.user_id` 传给后端长期记忆命名空间：
-
-```tsx
-stream.submit(
-  {
-    messages: [{ type: "human", content }],
-    ...capabilitiesRef.current,
-  },
-  {
-    multitaskStrategy: "enqueue",
-    context: { user_id: LANGGRAPH_USER_ID },
-  },
-);
-```
-
-## 4. Thread 与能力开关
-
-能力开关类型来自 [src/features/admin/api.ts](../../src/features/admin/api.ts)：
-
-```ts
-export type ThreadCapabilities = {
-  web_search_enabled: boolean;
-  dlubal_knowledge_enabled: boolean;
-};
-```
-
-当前行为：
-
-- 前端先写 localStorage，保证草稿线程也能保留能力开关。
-- 一旦 thread id 可用，同步到 `PUT /api/threads/{thread_id}/capabilities`。
-- 切换历史 thread 时，从 auxiliary API 恢复已持久化能力。
-- Dlubal 开关会先检查 `GET /api/admin/knowledge/status`，只有状态可用时才允许启用。
-
-## 5. 工具、任务与审批 UI
-
-Tool timeline 来自 `stream.toolCalls`：
-
-- 展示工具名、call id、参数、结果。
-- 对 `search_dlubal_knowledge` 结果做结构化摘要，展示 query、status、sources、error。
-
-Current Plan 来自 `stream.values.agent_todos`：
-
-- 显示当前 thread 的 `todo_write` 计划。
-- 每项显示 `pending`、`in progress` 或 `completed`。
-- 空列表不显示该区域。
-
-Persistent Task Board 来自 `stream.values.agent_tasks`：
-
-- 位于聊天工作台右侧，可折叠为窄 rail。
-- 只读展示后端 Persistent Task System 的 graph state 快照，不创建前端-only task list。
-- 显示总数、`pending`、`in_progress`、`completed` 与前端推导的 blocked 统计。
-- 显示 `failed` 任务状态，以及后端 `worktree` 绑定名。
-- blocked 推导规则与后端一致：pending task 的 `blocked_by` 依赖缺失或未完成时显示为“阻塞”。
-- 支持按状态筛选和按 subject、id、owner、worktree、dependency 搜索。
-- 第一版不提供创建、认领或完成按钮；这些写操作仍由后端 task tools 驱动。
-
-后台任务状态来自 `stream.values.background_tasks`：
-
-- 在 Run Events Panel 内显示后台任务数量、摘要和状态。
-- 状态由后端后台任务 runtime 提供，前端只读展示 `running`、`completed`、`failed`。
-- 完成通知不会作为用户消息显示；模型通过后端 prompt section 读取 `background_notifications`。
-
-高风险工具审批来自 `stream.interrupt` / `stream.interrupts`：
-
-- 显示 tool name、risk level、参数。
-- 支持批准、拒绝和 JSON 参数编辑。
-- 参数编辑提交 `{ type: "edit", args: ... }`，后端 pre-tool hook 会用修订后的 args 执行原始工具。
-
-## 6. Admin Workbench
-
-入口：[src/features/admin](../../src/features/admin)
-
-API client：
-
-- [src/features/admin/api.ts](../../src/features/admin/api.ts)
-- 默认 base URL：`VITE_OPENDESIGN_ADMIN_API_URL` -> `VITE_LANGGRAPH_API_URL` -> `http://127.0.0.1:2024`
-
-页面：
-
-- `AdminPage`：管理入口和系统状态摘要。
-- `KnowledgeAdminPage`：知识来源扫描、用户提供来源导入、索引任务、索引状态。
-
-## 7. Web 协议
-
-聊天主协议：
-
-- `POST /threads/{thread_id}/commands`
-- `POST /threads/{thread_id}/stream/events`
-
-管理辅助协议：
-
-- `/api/admin/knowledge/*`
-- `/api/threads/{thread_id}/capabilities`
-
-旧协议不再作为主链路：
-
-- `/threads/{thread_id}/runs/stream`
-- `/api/v1/chat/*`
-- `/ws/v1/chat/*`
-- `/api/agent/*`
-
-## 8. 错误与恢复
-
-- stale thread：`stream.error` 出现 404/not found 时清理 localStorage thread id，下次提交创建新 thread。
-- 知识库不可用：Dlubal 开关保持关闭，并在输入区显示“索引不可用”。
-- run cancel：优先调用 Agent Server SDK `runs.cancel(..., "interrupt")`；`stream.stop()` 仅用于切换线程时断开客户端流。
-- auxiliary API 不可用：thread capability 仍保留本地草稿状态，但会显示提交/加载错误。
-
-## 9. 依赖
-
-- `@langchain/react==1.0.4`
-- `@langchain/core`
-- `react-markdown`
-- `remark-gfm`
-- `remark-math`
-- `rehype-katex`
-- `lucide-react`
-- `@testing-library/react`
-- `vitest`
-
-## 10. 测试分工
-
-聊天工作台测试按功能拆分，公共 mock/setup 位于 [src/test/chat-harness.tsx](../../src/test/chat-harness.tsx)：
-
-- `chat-layout.test.tsx`：主布局、能力开关、提交和恢复能力。
-- `thread-sidebar.test.tsx`：历史会话展示和切换。
-- `tool-timeline.test.tsx`：assembled tool calls、AI tool_calls fallback、Dlubal/web summary、raw data。
-- `task-board.test.tsx`：`agent_tasks` 展示、折叠/展开、blocked、搜索和筛选。
-- `run-events.test.tsx`：运行状态、Current Plan、后台任务状态、工具 approval。
-- `admin-ui.test.tsx`：管理页面和知识库操作。

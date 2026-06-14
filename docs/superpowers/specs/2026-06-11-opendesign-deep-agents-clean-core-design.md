@@ -1,5 +1,7 @@
 # OpenDesign Deep Agents Clean Core 架构设计
 
+> Status note (2026-06-14): This plan/spec has been implemented as the current Deep Agents clean core. Current runtime facts live in `docs/architecture/*`, `docs/reference/*`, and `docs/decisions/20260611-022-deep-agents-clean-core.md`.
+
 日期：2026-06-11
 状态：已确认设计，已有实施计划
 

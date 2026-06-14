@@ -1,10 +1,12 @@
 # ADR-009: Subtask Delegation Tool
 
 Owner: OpenDesign Team
-Status: Accepted
-Last Updated: 2026-06-02
+Status: Superseded by ADR-022
+Last Updated: 2026-06-14
 Review Due: 2026-06-30
 Scope: backend
+
+Current note: ADR-022 is the current Deep Agents clean core runtime decision. This ADR is retained as historical context.
 
 ## 背景
 
@@ -17,7 +19,7 @@ Scope: backend
 引入内置 `task` delegation tool：
 
 - `task` 作为 `builtin/delegation` 工具进入 Tool Registry，默认启用。
-- `task` 由 [backend/app/agent/tools/tasks.py](../../backend/app/agent/tools/tasks.py) 实现。
+- `task` 由 `backend/app/agent/tools/tasks.py` 实现。
 - 子任务使用隔离的 messages：`SystemMessage(SUBTASK_SYSTEM_PROMPT)` + `HumanMessage(description)`。
 - 子任务只返回最终摘要文本；父 graph state 不保存子任务中间 messages。
 - 子任务最多运行 `DEFAULT_SUBTASK_MAX_TURNS = 8` 轮，超过后返回可读兜底。
@@ -53,5 +55,5 @@ Scope: backend
 
 1. 从 `build_tool_registry(...)` 移除 `build_task_tool(...)` 注册。
 2. 从系统提示词移除 `task` 委派说明。
-3. 删除 [backend/app/agent/tools/tasks.py](../../backend/app/agent/tools/tasks.py) 和对应测试。
+3. 删除 `backend/app/agent/tools/tasks.py` 和对应测试。
 4. 同步移除本文档、架构文档和 AI 策略中的 `task` 描述。

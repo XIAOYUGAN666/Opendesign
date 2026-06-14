@@ -2,8 +2,8 @@
 
 Owner: OpenDesign Team
 Status: Accepted
-Last Updated: 2026-06-01
-Review Due: 2026-06-15
+Last Updated: 2026-06-14
+Review Due: 2026-06-28
 Scope: cross-cutting
 
 ## 背景
@@ -16,12 +16,15 @@ Scope: cross-cutting
 
 采用 LangGraph Agent Server v2 event streaming 作为唯一前后端运行协议。
 
+ADR-022 在此协议层之上规定当前 agent runtime：后端图节点由 Deep Agents `create_deep_agent` 构建，前端继续通过 `@langchain/react` `useStream` 消费官方事件流。
+
 当前协议栈：
 
-- 前端：`@langchain/react==1.0.4`
-- 后端：`langgraph-api==0.9.0rc1`
+- 前端：`@langchain/react@^1.0.22`
+- 后端：`langgraph-api==0.9.0`
 - CLI：`langgraph-cli==0.4.26`
-- 本地 runtime：`langgraph-runtime-inmem==0.29.0.dev3`
+- 本地 runtime：`langgraph-runtime-inmem==0.29.0`
+- Agent runtime：`deepagents>=0.6.8,<0.7.0`
 - 启动 flag：`FF_V2_EVENT_STREAMING=true`
 - 前端 transport：`transport: "sse"`
 - Auxiliary API：通过 `langgraph.json` `http.app` 挂载，不替代聊天 v2 streaming 协议。
@@ -58,9 +61,9 @@ Scope: cross-cutting
 
 2. 风险
 
-- `langgraph-api==0.9.0rc1` 是 RC 版本。
-- `langgraph-cli[inmem]==0.4.26` 与 `langgraph-api==0.9.0rc1` 存在依赖冲突，因此必须使用 `langgraph-cli==0.4.26` 并显式安装 `langgraph-runtime-inmem==0.29.0.dev3`。
-- Windows 下必须设置 `PYTHONUTF8=1`，否则 RC 包可能因 GBK 解码失败无法启动。
+- 版本必须按 `backend/requirements.txt` 和 `package.json` 同步升级，不能只升级前端或后端其中一侧。
+- Deep Agents 输出依赖官方事件流 projection，前端不得恢复旧的自研 REST/WS streaming 协议。
+- Windows 下仍建议设置 `PYTHONUTF8=1`，避免依赖包元数据或日志输出触发 GBK 解码问题。
 
 3. 迁移影响
 
@@ -90,4 +93,3 @@ Scope: cross-cutting
 4. 移除 v2 endpoint 假设。
 
 禁止只回滚一侧。
-

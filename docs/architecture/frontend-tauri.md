@@ -2,11 +2,11 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-01
-Review Due: 2026-06-15
+Last Updated: 2026-06-14
+Review Due: 2026-06-28
 Scope: tauri
 
-`src-tauri` 负责桌面容器、窗口、权限和 sidecar 生命周期。聊天协议、管理页面、Dlubal/RFEM 业务状态都在 Web 前端和 LangGraph Agent Server 中实现，Rust 层不复制业务逻辑。
+`src-tauri` 负责桌面容器、窗口、权限和 sidecar 生命周期。聊天协议、管理页面、Dlubal/RFEM 业务状态都在 Web 前端和 LangGraph Agent Server / Deep Agents runtime 中实现，Rust 层不复制业务逻辑。
 
 ## 1. 设计目标
 
@@ -73,9 +73,9 @@ sequenceDiagram
 ## 5. 与 Web/后端边界
 
 - `src-tauri` 只负责容器、窗口和 sidecar 进程。
-- `src/components/ChatLayout.tsx` 负责聊天 UI 与 Agent Server 协议。
+- `src/features/chat/ChatLayout.tsx` 负责聊天 UI、`@langchain/react useStream` 和 run context。
 - `src/features/admin/*` 负责本机管理页面。
-- `backend/app/agent/*` 负责 LangGraph graph 与工具治理。
+- `backend/app/agent/deep/*` 负责 Deep Agents graph、subagents、MCP middleware、HITL 和 backend memory routes。
 - `backend/main.py` 负责辅助管理 API。
 
 ## 6. 开发约束
@@ -83,7 +83,7 @@ sequenceDiagram
 1. 不在 Rust 层实现聊天、MCP、RAG 或审批业务逻辑。
 2. sidecar 进程必须在窗口关闭时可回收。
 3. 打包配置变更需同时验证 devUrl 与 frontendDist。
-4. 密钥不写入前端资产；真实模型、MCP、Dlubal 配置通过后端 `.env` / `backend/mcp.json` 管理。
+4. 密钥不写入前端资产；真实模型、MCP、Dlubal 配置通过后端 `.env`、MCP manifest 和 runtime settings 管理。
 
 ## 7. 参考
 

@@ -1,5 +1,7 @@
 # Tool UI And Streaming Redesign Design
 
+> Status note (2026-06-14): This file is a historical Superpowers plan/spec and is not the current implementation reference. Current runtime facts live in `docs/architecture/*`, `docs/reference/*`, and `docs/decisions/20260611-022-deep-agents-clean-core.md`.
+
 ## Goal
 
 Refactor OpenDesign's chat streaming status, tool-call timeline, and approval UI into a local assistant-ui-inspired structure without installing or importing `assistant-ui`.

@@ -1,5 +1,7 @@
 # OpenDesign Deep Agents Clean Core Implementation Plan
 
+> Status note (2026-06-14): This plan/spec has been implemented as the current Deep Agents clean core. Current runtime facts live in `docs/architecture/*`, `docs/reference/*`, and `docs/decisions/20260611-022-deep-agents-clean-core.md`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 将 OpenDesign 主线 agent 从自研 LangGraph harness 迁移为 Deep Agents Clean Core，并让前端消费官方 event streaming/subagents/todos/HITL 投影。

@@ -1,10 +1,12 @@
 # ADR-014: Runtime System Prompt Assembly
 
 Owner: OpenDesign Team
-Status: Accepted
-Last Updated: 2026-06-03
+Status: Superseded by ADR-022
+Last Updated: 2026-06-14
 Review Due: 2026-06-30
 Scope: backend
+
+Current note: ADR-022 is the current Deep Agents clean core runtime decision. This ADR is retained as historical context.
 
 ## 背景
 
@@ -32,7 +34,7 @@ assembly 边界，而不是切换到 `create_agent()`，也不引入 Deep Agents
 - `tools` section 只列出本轮 `relevant_tools` 实际绑定的工具名，避免模型假设未暴露工具。
 - `build_prompt_cache_key(...)` 对输入上下文做稳定 JSON 序列化和哈希，用于后续观测、
   去重或缓存扩展。
-- [backend/app/agent/nodes.py](../../backend/app/agent/nodes.py) 保留现有 LangGraph 节点
+- `backend/app/agent/nodes.py` 保留现有 LangGraph 节点
   结构，只把 prompt 拼装委托给 `prompting.py`。
 
 ## 取舍
@@ -65,7 +67,7 @@ assembly 边界，而不是切换到 `create_agent()`，也不引入 Deep Agents
 
 ## 回滚
 
-1. 将 [backend/app/agent/nodes.py](../../backend/app/agent/nodes.py) 的
+1. 将 `backend/app/agent/nodes.py` 的
    `build_system_messages(...)` 恢复为直接构造固定 `SystemMessage` 列表。
 2. 删除 [backend/app/agent/prompting.py](../../backend/app/agent/prompting.py) 与
    [backend/tests/test_prompting.py](../../backend/tests/test_prompting.py)。

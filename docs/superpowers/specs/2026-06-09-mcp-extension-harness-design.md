@@ -1,5 +1,7 @@
 # MCP 扩展 Harness 设计
 
+> Status note (2026-06-14): This file is a historical Superpowers plan/spec and is not the current implementation reference. Current runtime facts live in `docs/architecture/*`, `docs/reference/*`, and `docs/decisions/20260611-022-deep-agents-clean-core.md`.
+
 日期：2026-06-09
 
 ## 摘要

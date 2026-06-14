@@ -1,10 +1,12 @@
 # ADR-019: Team Protocols
 
 Owner: OpenDesign Team
-Status: Accepted
-Last Updated: 2026-06-03
+Status: Superseded by ADR-022
+Last Updated: 2026-06-14
 Review Due: 2026-06-30
 Scope: backend, frontend
+
+Current note: ADR-022 is the current Deep Agents clean core runtime decision. This ADR is retained as historical context.
 
 ## 背景
 
@@ -15,7 +17,7 @@ OpenDesign 已经有 LangGraph `StateGraph`、SQLite Agent Teams runtime、Tool 
 ## 决策
 
 - 保持现有 LangGraph `StateGraph` 主线。
-- 在 [backend/app/agent/runtime/team.py](../../backend/app/agent/runtime/team.py) 中扩展 `team_messages.metadata_json`，并新增 `team_protocol_requests` 表。
+- 在 `backend/app/agent/runtime/team.py` 中扩展 `team_messages.metadata_json`，并新增 `team_protocol_requests` 表。
 - 新增 `TeamProtocolRequest`，字段包含 `request_id`、`type`、`sender`、`target`、`status`、`payload`、`response_content` 和时间戳。
 - `AgentTeamManager.collect_notifications(...)` 在格式化通知前路由 `*_response` 消息，并通过 `request_id` 更新协议状态。
 - 支持两类协议：
@@ -58,8 +60,8 @@ OpenDesign 已经有 LangGraph `StateGraph`、SQLite Agent Teams runtime、Tool 
 
 ## 回滚
 
-1. 从 [backend/app/agent/runtime/team.py](../../backend/app/agent/runtime/team.py) 移除 `team_protocol_requests` 与消息 metadata 路由。
-2. 从 [backend/app/agent/tools/team.py](../../backend/app/agent/tools/team.py) 移除 `team_request_shutdown`、`team_request_plan`、`team_review_plan`、`team_review_permission`。
-3. 从 [backend/app/agent/state.py](../../backend/app/agent/state.py)、[backend/app/agent/nodes.py](../../backend/app/agent/nodes.py) 和 [backend/app/agent/prompting.py](../../backend/app/agent/prompting.py) 移除 `team_protocols`。
+1. 从 `backend/app/agent/runtime/team.py` 移除 `team_protocol_requests` 与消息 metadata 路由。
+2. 从 `backend/app/agent/tools/team.py` 移除 `team_request_shutdown`、`team_request_plan`、`team_review_plan`、`team_review_permission`。
+3. 从 [backend/app/agent/state.py](../../backend/app/agent/state.py)、`backend/app/agent/nodes.py` 和 [backend/app/agent/prompting.py](../../backend/app/agent/prompting.py) 移除 `team_protocols`。
 4. 从前端移除 `team_protocols` normalizer 与 Run Events Panel 展示。
 5. 删除本文档和对应测试。

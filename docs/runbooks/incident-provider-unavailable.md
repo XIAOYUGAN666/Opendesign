@@ -2,8 +2,8 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-01
-Review Due: 2026-06-15
+Last Updated: 2026-06-14
+Review Due: 2026-06-28
 Scope: backend
 
 ## 1. 触发条件
@@ -18,7 +18,7 @@ Scope: backend
 
 ## 2. 影响范围
 
-- 普通 Agent 回答无法完成。
+- Deep Agents run 无法完成。
 - Dlubal 知识索引或检索失败。
 - Web search 工具不可用。
 - 任务延迟显著上升。
@@ -51,7 +51,8 @@ MODEL_POLICY_JSON={"default_model":"openai:<primary>","fallback_models":["deepse
 ## 5. 验证恢复
 
 - 普通提示词可稳定返回 assistant message。
-- `POST /threads/.../stream/events` 返回 200。
+- 官方 stream 返回 `messages` 与 `values`。
+- `stream.values.mcp_snapshot` 仍能出现。
 - 模型调用超时率恢复到正常区间。
 - Dlubal 状态不是由 provider 错误导致的 `failed`。
 - Web search 关闭时普通聊天不受影响。
@@ -62,7 +63,7 @@ MODEL_POLICY_JSON={"default_model":"openai:<primary>","fallback_models":["deepse
 2. 重启 Agent Server。
 3. 复测普通聊天。
 4. 复测 Dlubal status 和最小 RAG 问题。
-5. 复测 web search intent 问题。
+5. 复测 web search capability 问题。
 
 ## 7. 事后复盘
 

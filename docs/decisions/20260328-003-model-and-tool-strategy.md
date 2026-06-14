@@ -1,9 +1,11 @@
 # ADR-003: 模型与工具路由策略
 
-- 状态：Accepted
+- 状态：Partially Superseded by ADR-022
 - 日期：2026-03-28
 - 决策人：OpenDesign Team
 - 相关文档：`docs/reference/ai-strategy.md`
+
+> 当前说明（2026-06-14）：模型降级、工具风险治理和评测门禁原则保留；具体工具路由现在由 Deep Agents middleware、runtime MCP snapshot、tool groups 和官方 HITL interrupt/resume 承担。
 
 ## 背景
 

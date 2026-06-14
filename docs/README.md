@@ -2,82 +2,75 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-05
-Review Due: 2026-06-15
+Last Updated: 2026-06-14
+Review Due: 2026-06-28
 Scope: cross-cutting
 
-本目录是项目文档单一入口。当前文档以实际代码为准：前端主链路是 React + `@langchain/react` `useStream`，后端主链路是 LangGraph Agent Server + 显式 `StateGraph`，辅助管理接口通过 `langgraph.json` 的 `http.app` 挂载到同一个 Agent Server。
+本目录是 OpenDesign 项目文档入口。当前运行主线是 **Deep Agents clean core**：
+
+- 前端：React/Vite + `@langchain/react` `useStream`，消费官方 LangGraph event stream。
+- 后端：LangGraph Agent Server 加载 `backend/app/agent/graph.py:make_graph`，实际 graph 由 `deepagents.create_deep_agent(...)` 构建。
+- Agent 能力：Deep Agents 内建 todos、filesystem、skills、subagents、memory backend 和官方 HITL interrupt/resume。
+- MCP：`langchain-mcp-adapters` + `MultiServerMCPClient` 动态加载工具，按 run context 和 subagent allowlist fail-closed 暴露。
+- 附件：上传由 auxiliary FastAPI API 管理，agent 通过 Deep Agents backend 的 `/attachments/...` 虚拟路径只读访问。
 
 ## 1. 先读什么
 
 - 新同学上手：`tutorials/local-web-agent-quickstart.md`
 - 当前系统架构：`architecture/overview.md`
-- 后端 graph / 工具 / RAG：`architecture/backend.md`
-- Web 与管理端：`architecture/frontend-web.md`
+- 后端 Deep Agents graph：`architecture/backend.md`
+- Web 工作台：`architecture/frontend-web.md`
 - 桌面壳层：`architecture/frontend-tauri.md`
 - 技术栈：`architecture/tech-stack.md`
 - 项目目录结构：`architecture/project-structure.md`
-- 技术决策历史：`decisions/`
-- 文档治理规则：`DOCS_GOVERNANCE.md`
-- 文档更新清单：`DOCS_UPDATE_PLAYBOOK.md`
-
-高优先级参考：
-
-- API 与辅助管理接口：`reference/api-chat-runtime.md`
+- API 参考：`reference/api-chat-runtime.md`
 - 配置参考：`reference/configuration.md`
 - AI / 模型 / 工具策略：`reference/ai-strategy.md`
-- 评测标准：`reference/evaluation-standard.md`
 - 本地排障：`runbooks/local-runtime-troubleshooting.md`
 - 发布前检查：`runbooks/deploy-local-production-checklist.md`
-- Provider 故障处置：`runbooks/incident-provider-unavailable.md`
 
 ## 2. 当前运行态速览
 
 ```text
 React/Vite Web UI
-  ├─ /                  ChatLayout + useStream(SSE)
-  ├─ /admin             本机管理入口
-  └─ /admin/knowledge   Dlubal 知识来源与索引任务
+  ├─ ChatLayout + @langchain/react useStream
+  ├─ stream.messages / stream.values.todos / stream.subagents
+  ├─ MCP thread settings -> run context
+  └─ attachments upload -> auxiliary FastAPI
         │
         ▼
 LangGraph Agent Server 127.0.0.1:2024
   ├─ graph id: agent -> backend/app/agent/graph.py:make_graph
-  ├─ v2 event streaming -> /threads/{thread_id}/commands + /stream/events
-  └─ auxiliary FastAPI -> backend/main.py:app
+  ├─ official v2 event streaming
+  └─ http.app -> backend/main.py:app
         │
         ▼
-Explicit StateGraph
-  ├─ 普通 agent/tool loop
-  ├─ Dlubal 专用 agentic RAG 分支
-  ├─ Tool Registry + state/intent selector
-  ├─ 通用 MCP 动态工具发现 + 高风险工具 interrupt 审批
-  ├─ SQLite checkpoint / Store 长期记忆
-  └─ Chroma Dlubal 知识索引
+Deep Agents create_deep_agent
+  ├─ opendesign-coordinator
+  ├─ knowledge-researcher
+  ├─ rfem-docs-researcher
+  ├─ rfem-engineer
+  └─ attachment-analyst
+        │
+        ▼
+CompositeBackend
+  ├─ /memories/    -> StoreBackend(namespace=(trusted_user, "memories"))
+  ├─ /project/     -> StoreBackend(namespace=(trusted_user, project_id, "project"))
+  └─ /attachments/ -> read-only attachment blob backend
 ```
 
-## 3. 文档分类（Diataxis）
+## 3. 当前态与历史记录
 
-采用 Diataxis 四分法，减少“文档写了但找不到”的问题：
+`architecture/`、`reference/`、`runbooks/` 和 `tutorials/` 描述当前可运行系统。
 
-- Tutorial（教程）：面向第一次做某件事的人
-- How-to（操作指南）：完成具体任务的步骤
-- Reference（参考）：API、配置、错误码等可查表信息
-- Explanation（解释）：设计原理与取舍
+`decisions/` 保存 ADR 历史。早期关于自研 agent loop、persistent task system、agent teams、manual context compaction、`load_skill` 工具等 ADR 已被 Deep Agents clean core 取代，具体以 `decisions/README.md` 和最新 ADR 为准。
 
-## 4. OpenDesign 目录约定
+`superpowers/plans` 与 `superpowers/specs` 是实施计划和设计过程记录，不是当前运行态唯一事实来源。读取这些历史文档时，应优先对照当前代码和本目录当前态文档。
 
-- `architecture/`：Explanation（架构原理、模块边界）
-- `decisions/`：Explanation（ADR 决策与权衡）
-- `runbooks/`：How-to（运维、排障、发布流程）
-- `reference/`：Reference（接口、配置、模型/工具策略）
-- `tutorials/`：Tutorial（新人学习路径）
-- `templates/`：文档模板
-- `superpowers/`：任务计划与设计记录，保留为过程文档，不作为当前运行态唯一事实来源
+## 4. 维护原则
 
-## 5. 维护原则
-
-- 代码与文档同 PR 提交。
-- 影响行为的改动必须同步更新至少一份当前态文档。
-- 每篇核心文档需包含 Owner、Status、Last Updated、Review Due、Scope。
-- ADR 用于记录“为什么这么做”，不要把历史 ADR 改写成当前实现说明。
-- 当前态以代码为准：`langgraph.json`、`backend/app/agent/*`、`backend/main.py`、`src/components/ChatLayout.tsx` 和 `src/features/admin/*` 是优先校验入口。
+- 代码与文档同提交更新。
+- 行为变化至少同步更新一份当前态文档。
+- 当前态以这些入口校验：`langgraph.json`、`backend/app/agent/deep/*`、`backend/app/agent/graph.py`、`backend/main.py`、`src/features/chat/*`。
+- 不要把旧自研 streaming 协议、旧 StateGraph agent loop、旧 team/task/skill/compact 工具描述为当前主线。
+- 高风险工具审批必须描述为官方 `interrupt_on` / LangGraph interrupt-resume，而不是自研审批协议。

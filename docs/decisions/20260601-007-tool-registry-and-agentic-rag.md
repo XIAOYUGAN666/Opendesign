@@ -1,10 +1,12 @@
 # ADR-007: Tool Registry、Dlubal Agentic RAG 与 RFEM HITL 工具治理
 
 Owner: OpenDesign Team
-Status: Accepted
-Last Updated: 2026-06-01
+Status: Partially Superseded by ADR-022
+Last Updated: 2026-06-14
 Review Due: 2026-06-30
 Scope: backend
+
+Current note: RAG and risk-governance principles remain useful, but the current execution boundary is Deep Agents middleware and official interrupt_on per ADR-022.
 
 ## 背景
 
@@ -28,7 +30,7 @@ Scope: backend
 - Tool Hooks：[backend/app/agent/tools/hooks.py](../../backend/app/agent/tools/hooks.py)
 - Selector 入口：[backend/app/agent/tools/capabilities.py](../../backend/app/agent/tools/capabilities.py)
 - Graph 接入：[backend/app/agent/graph.py](../../backend/app/agent/graph.py)
-- Dlubal RAG：[backend/app/agent/rag/dlubal.py](../../backend/app/agent/rag/dlubal.py)
+- Dlubal RAG：`backend/app/agent/rag/dlubal.py`
 - Permission / RFEM policy：[backend/app/agent/tools/policy.py](../../backend/app/agent/tools/policy.py)
 - Auxiliary API：[backend/main.py](../../backend/main.py) + [backend/app/api/routers](../../backend/app/api/routers)
 - 前端审批与能力开关：[src/components/ChatLayout.tsx](../../src/components/ChatLayout.tsx)

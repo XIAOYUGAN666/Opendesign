@@ -1,10 +1,12 @@
 # ADR-010: Backend Skill Loading
 
 Owner: OpenDesign Team
-Status: Accepted
-Last Updated: 2026-06-02
+Status: Superseded by ADR-022
+Last Updated: 2026-06-14
 Review Due: 2026-06-30
 Scope: backend
+
+Current note: ADR-022 is the current Deep Agents clean core runtime decision. This ADR is retained as historical context.
 
 ## 背景
 
@@ -30,7 +32,7 @@ Scope: backend
   `AppSettings.skills_dir`。
 - 可选环境变量 `OPENDESIGN_SKILLS_DIR` 只允许解析到 `backend/` 内部。
 - 技能加载逻辑和 `load_skill` 工具位于
-  [backend/app/agent/tools/skills.py](../../backend/app/agent/tools/skills.py)。
+  `backend/app/agent/tools/skills.py`。
 - 每个技能一个子目录，必须包含 `SKILL.md`。
 - 启动时扫描 `SKILL.md` 的 `name` 与 `description`，生成轻量 catalog。
 - `build_system_messages(...)` 只注入 catalog，不注入完整正文。
@@ -69,6 +71,6 @@ Scope: backend
 
 1. 从 `build_tool_registry(...)` 移除 `build_load_skill_tool(...)` 注册。
 2. 从 `build_system_messages(...)` 移除 skill catalog system message。
-3. 删除 [backend/app/agent/tools/skills.py](../../backend/app/agent/tools/skills.py) 和对应测试。
+3. 删除 `backend/app/agent/tools/skills.py` 和对应测试。
 4. 删除 `AppSettings.skills_dir` 与 `OPENDESIGN_SKILLS_DIR`。
 5. 同步移除本文档、架构文档和 AI 策略中的 skill loading 描述。

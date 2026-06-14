@@ -1,10 +1,12 @@
 # ADR-020: Autonomous Task Claiming
 
 Owner: OpenDesign Team
-Status: Accepted
-Last Updated: 2026-06-05
+Status: Superseded by ADR-022
+Last Updated: 2026-06-14
 Review Due: 2026-06-30
 Scope: backend, frontend
+
+Current note: ADR-022 is the current Deep Agents clean core runtime decision. This ADR is retained as historical context.
 
 ## 背景
 
@@ -15,13 +17,13 @@ OpenDesign 已经具备 Persistent Task System、Agent Teams、team protocol idl
 ## 决策
 
 - 保持现有显式 LangGraph `StateGraph` 主线。
-- 在 [backend/app/agent/runtime/task_system.py](../../backend/app/agent/runtime/task_system.py) 中新增 `AgentTaskStore.list_claimable_tasks()`，只返回 `pending`、无 owner、所有 `blocked_by` 依赖已完成的任务，并按创建时间稳定排序。
+- 在 `backend/app/agent/runtime/task_system.py` 中新增 `AgentTaskStore.list_claimable_tasks()`，只返回 `pending`、无 owner、所有 `blocked_by` 依赖已完成的任务，并按创建时间稳定排序。
 - `AgentTaskStore.claim_task(...)` 在原子事务内显式拒绝已有 owner 的 pending 任务，避免异常或旧数据被新 owner 覆盖。
 - `AgentTeamManager` 可选持有 `AgentTaskStore`；未传入时团队运行时行为保持不变。
 - `TeamIdleLoopService.process_once(...)` 继续优先消费 `shutdown_request`、plan approval response 和 permission approval response。若本轮未 shutdown 且存在 `task_store`，再尝试认领第一项可开始任务。
 - auto-claim 成功后，任务进入 `in_progress`，owner 为队友名称；队友状态标记为 `active`；Lead inbox 收到 `task_claimed` 消息，作为 `team_notifications` 进入后续 prompt。
 - idle loop 仍不消费普通 `task_assignment` 或 Lead message，避免抢走未来完整 teammate runner 的输入。
-- 在 [backend/app/agent/nodes.py](../../backend/app/agent/nodes.py) 中新增 task snapshot 节点，把 Persistent Task System 当前快照刷新到 `agent_tasks` graph state。
+- 在 `backend/app/agent/nodes.py` 中新增 task snapshot 节点，把 Persistent Task System 当前快照刷新到 `agent_tasks` graph state。
 - [backend/app/agent/graph.py](../../backend/app/agent/graph.py) 在入口和普通工具执行后接入 task snapshot 节点，使后台 auto-claim 能通过现有 v2 state stream 反映到前端任务看板。
 - 运行时 `make_graph(...)` 使用同一个任务数据库路径初始化 task snapshot 与 team idle auto-claim。
 
@@ -50,8 +52,8 @@ OpenDesign 已经具备 Persistent Task System、Agent Teams、team protocol idl
 
 ## 回滚
 
-1. 从 [backend/app/agent/runtime/team.py](../../backend/app/agent/runtime/team.py) 移除 `AgentTeamManager.task_store` 与 idle loop auto-claim 逻辑。
-2. 从 [backend/app/agent/nodes.py](../../backend/app/agent/nodes.py) 移除 task snapshot node。
+1. 从 `backend/app/agent/runtime/team.py` 移除 `AgentTeamManager.task_store` 与 idle loop auto-claim 逻辑。
+2. 从 `backend/app/agent/nodes.py` 移除 task snapshot node。
 3. 从 [backend/app/agent/graph.py](../../backend/app/agent/graph.py) 移除 `task_store` 参数、task snapshot 接线和 `make_graph(...)` 中的 task store 共享。
-4. 从 [backend/app/agent/runtime/task_system.py](../../backend/app/agent/runtime/task_system.py) 移除 `list_claimable_tasks()`；可保留 owner 防覆盖检查作为数据安全修复。
+4. 从 `backend/app/agent/runtime/task_system.py` 移除 `list_claimable_tasks()`；可保留 owner 防覆盖检查作为数据安全修复。
 5. 删除本文档和对应测试。

@@ -1,5 +1,7 @@
 # MCP 扩展 Harness Implementation Plan
 
+> Status note (2026-06-14): This file is a historical Superpowers plan/spec and is not the current implementation reference. Current runtime facts live in `docs/architecture/*`, `docs/reference/*`, and `docs/decisions/20260611-022-deep-agents-clean-core.md`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 构建一个开发者配置、thread 级启用、工具级开关、可审计、可渲染的 MCP Extension Harness，并用 Mock MCP 与 RFEM/Dlubal 跑通 MVP。
