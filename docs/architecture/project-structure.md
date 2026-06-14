@@ -37,29 +37,37 @@ Scope: cross-cutting
 ```text
 backend/app/agent/
 ├── graph.py                 # Agent Server graph factory
-├── deep/
-│   ├── __init__.py          # build_opendesign_deep_agent
+├── coordinator/
+│   ├── __init__.py          # public coordinator exports
+│   ├── factory.py           # build_opendesign_coordinator
 │   ├── backends.py          # CompositeBackend / attachments backend
 │   ├── context.py           # OpenDesignRunContext
 │   ├── hitl.py              # interrupt_on and RuntimeMcpToolPolicy
-│   ├── mcp.py               # run-scoped dynamic MCP middleware
+│   ├── middleware.py        # run-scoped dynamic MCP middleware
 │   ├── modeling.py          # configurable model middleware
-│   ├── state.py             # OpenDesignDeepAgentState
+│   ├── prompts.py           # static coordinator system prompt
+│   ├── state.py             # OpenDesignCoordinatorState
 │   ├── subagents.py         # Deep Agents declarative subagents
 │   └── tools.py             # tool grouping / capability middleware
 ├── rag/
 │   └── knowledge.py
 ├── runtime/
-│   ├── modeling.py
+│   ├── models.py
 │   └── persistence.py
-└── tools/
-    ├── capabilities.py
-    ├── mcp.py
-    ├── registry.py
-    └── web_search.py
+backend/app/capabilities/
+├── catalog.py               # shared LangChain tool catalog / descriptors
+├── factory.py               # capability catalog construction
+├── mcp.py                   # MCP loading and control tools
+├── policy.py                # generic read-only / high-risk helpers
+└── web.py                   # web search tools
 ```
 
-旧的自研 `tasks.py`、`todos.py`、`team.py`、`compact.py` 等文件不再是当前主线源码；若在 `__pycache__` 中看到同名 `.pyc`，不要据此编写文档或实现。
+- `backend/app/agent/coordinator/` - current Deep Agents coordinator mainline.
+- `backend/app/agent/runtime/` - coordinator model construction and LangGraph persistence glue.
+- `backend/app/capabilities/` - shared LangChain tool catalog, MCP loading, web tools, and tool risk policy.
+
+旧的自研 `tasks.py`、`todos.py`、`team.py`、`compact.py`、`prompting.py`、`context.py` 和
+`agent/tools/` 等文件不再是当前主线源码；若在 `__pycache__` 中看到同名 `.pyc`，不要据此编写文档或实现。
 
 ## Auxiliary API
 

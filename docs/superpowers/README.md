@@ -23,7 +23,8 @@ Scope: implementation process
 `plans/2026-06-11-opendesign-deep-agents-clean-core-implementation.md` 和 `specs/2026-06-11-opendesign-deep-agents-clean-core-design.md` 对应的实施已经落地为当前主线：
 
 - 后端通过 `backend/app/agent/graph.py` 暴露 LangGraph graph。
-- graph 由 `backend/app/agent/deep/__init__.py` 中的 `create_deep_agent` 工厂构建。
+- graph 由 `backend/app/agent/coordinator/factory.py` 中的 `create_deep_agent` coordinator 工厂构建。
+- 共享 tool catalog、MCP/web tools 和通用 tool policy 位于 `backend/app/capabilities`。
 - 前端通过 `@langchain/react` `useStream` 接入官方事件流。
 - MCP、attachments、subagents、todos、HITL 和 memory 均通过 Deep Agents / LangChain / LangGraph 官方能力或 middleware 实现。
 

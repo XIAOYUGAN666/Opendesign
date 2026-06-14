@@ -66,6 +66,9 @@ Runtime context fields：
 
 Deep Agents values state：
 
+后端自定义 values schema 是 `OpenDesignCoordinatorState`，它扩展官方 Deep Agents state，
+但不重新定义 `todos`。
+
 | Field | Source | Frontend use |
 | --- | --- | --- |
 | `todos` | Deep Agents built-in todo middleware | `TaskBoard` |

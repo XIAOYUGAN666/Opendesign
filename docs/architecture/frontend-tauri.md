@@ -75,7 +75,8 @@ sequenceDiagram
 - `src-tauri` 只负责容器、窗口和 sidecar 进程。
 - `src/features/chat/ChatLayout.tsx` 负责聊天 UI、`@langchain/react useStream` 和 run context。
 - `src/features/admin/*` 负责本机管理页面。
-- `backend/app/agent/deep/*` 负责 Deep Agents graph、subagents、MCP middleware、HITL 和 backend memory routes。
+- `backend/app/agent/coordinator/*` 负责 Deep Agents coordinator、subagents、MCP middleware、HITL 和 backend memory routes。
+- `backend/app/capabilities/*` 负责共享 LangChain tool catalog、MCP/web tools 和通用 tool policy。
 - `backend/main.py` 负责辅助管理 API。
 
 ## 6. 开发约束

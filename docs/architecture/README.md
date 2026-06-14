@@ -19,6 +19,6 @@ Scope: cross-cutting
 
 维护建议：
 
-1. 改动 `backend/app/agent/deep/*`、`src/features/chat/*` 或 `langgraph.json` 时同步更新本目录。
+1. 改动 `backend/app/agent/coordinator/*`、`backend/app/capabilities/*`、`src/features/chat/*` 或 `langgraph.json` 时同步更新本目录。
 2. 旧 ADR 可保留历史背景，但当前态说明必须以本目录为准。
 3. 不要新增自研 streaming 协议文档；前端事件流以 `@langchain/react useStream` 为准。

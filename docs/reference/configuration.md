@@ -33,6 +33,9 @@ npm run agent:check
 - auxiliary app: `./backend/main.py:app`
 - CORS: `http://localhost:1420`, `http://127.0.0.1:1420`
 
+`make_graph` builds the shared `app.capabilities` catalog, then delegates Deep Agents
+construction to `app.agent.coordinator`.
+
 ## Python packages
 
 Key package constraints in `backend/requirements.txt`:
@@ -136,7 +139,7 @@ Current skills:
 
 The graph opens SQLite checkpointer and Store via `backend/app/agent/runtime/persistence.py`.
 
-Deep Agents backend routes:
+Deep Agents backend routes are configured in `backend/app/agent/coordinator/backends.py`:
 
 - `/memories/`
 - `/project/`

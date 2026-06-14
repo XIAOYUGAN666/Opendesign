@@ -12,7 +12,7 @@ Scope: backend
 
 - Graph 配置：[langgraph.json](../../langgraph.json)
 - Graph factory：[backend/app/agent/graph.py](../../backend/app/agent/graph.py)
-- Deep Agents factory：[backend/app/agent/deep/__init__.py](../../backend/app/agent/deep/__init__.py)
+- Deep Agents coordinator factory：[backend/app/agent/coordinator/factory.py](../../backend/app/agent/coordinator/factory.py)
 - Auxiliary FastAPI：[backend/main.py](../../backend/main.py)
 
 `langgraph.json` 注册：
@@ -34,24 +34,28 @@ Scope: backend
 sequenceDiagram
     participant AS as Agent Server
     participant GF as make_graph
-    participant REG as Tool Registry
+    participant REG as CapabilityCatalog
     participant DA as create_deep_agent
     participant BE as CompositeBackend
 
     AS->>GF: load graph agent
     GF->>GF: open SQLite checkpointer/store
-    GF->>REG: build_runtime_tool_registry(settings)
+    GF->>REG: build_capability_catalog(settings)
     REG-->>GF: builtin status, web, RAG, attachments, static MCP descriptors
-    GF->>DA: build_opendesign_deep_agent(...)
-    DA->>BE: build_deep_agent_backend(...)
+    GF->>DA: build_opendesign_coordinator(...)
+    DA->>BE: build_coordinator_backend(...)
     DA-->>AS: compiled Deep Agent graph
 ```
 
 `make_graph` 从 `ServerRuntime.execution_info.thread_id` 取得 thread id，打开 SQLite checkpointer/store，然后构建 Deep Agent。
 
+`make_graph` does not own tool classification or Deep Agents wiring. It opens
+LangGraph persistence, builds the shared `CapabilityCatalog`, and delegates
+the assistant construction to `app.agent.coordinator.factory`.
+
 ## Deep Agents 配置
 
-`build_opendesign_deep_agent(...)` 配置：
+`build_opendesign_coordinator(...)` 配置：
 
 - `name="opendesign-coordinator"`
 - `model=build_model(settings.default_model, settings)`
@@ -62,12 +66,12 @@ sequenceDiagram
 - `backend=CompositeBackend(...)`
 - `middleware=[configurable_model, CapabilityScopedToolsMiddleware(), RunScopedMcpToolsMiddleware(allowed_tool_names=())]`
 - `interrupt_on=static_high_risk + runtime_mcp_high_risk`
-- `state_schema=OpenDesignDeepAgentState`
+- `state_schema=OpenDesignCoordinatorState`
 - `context_schema=OpenDesignRunContext`
 
 ## State 与 runtime context
 
-`OpenDesignDeepAgentState` 扩展 Deep Agents `DeepAgentState`：
+`OpenDesignCoordinatorState` 扩展 Deep Agents `DeepAgentState`：
 
 - `pending_attachments`
 - `attachment_refs`
@@ -90,7 +94,9 @@ sequenceDiagram
 
 ## Tools 与能力裁剪
 
-`backend/app/agent/tools/registry.py` 仍负责发现和描述工具，但 Deep Agents factory 会过滤旧自研工具：
+`backend/app/capabilities/factory.py` 构建共享 `CapabilityCatalog`，`backend/app/capabilities/catalog.py`
+负责通用 LangChain tool descriptor、MCP/web/RAG/attachment 分类和 metadata 推断。
+`app.agent.coordinator` 只负责 Deep Agents 运行时过滤、subagent 分配和 run-scoped MCP 绑定：
 
 - legacy replaced tools：`todo_write`、`write_todos`、`load_skill`、`compact`、旧 `task`、persistent task system、team tools。
 - static MCP tools：不进入 coordinator/knowledge/rfem/attachment callable lists，只保留 high-risk 信息用于审批策略。
@@ -124,7 +130,7 @@ Fail-closed 规则：
 
 审批使用官方 Deep Agents / LangChain `interrupt_on`：
 
-- 静态 high-risk tools 来自 `group_tools_for_deep_agent(...)`。
+- 静态 high-risk tools 来自 `group_tools_for_coordinator(...)`。
 - 动态 MCP high-risk tools 来自 manifest profiles/tools 和 discovery cache 构建出的 `RuntimeMcpToolPolicy`。
 - root 和 declarative subagents 都显式获得完整 high-risk `interrupt_on`。
 - `rfem-engineer` 能看到 known MCP tools；所有 high-risk RFEM 写工具必须触发 official HITL interrupt/resume。
@@ -133,7 +139,7 @@ Fail-closed 规则：
 
 ## Subagents
 
-[backend/app/agent/deep/subagents.py](../../backend/app/agent/deep/subagents.py) 定义四个 declarative subagents：
+[backend/app/agent/coordinator/subagents.py](../../backend/app/agent/coordinator/subagents.py) 定义四个 declarative subagents：
 
 | Subagent | 工具边界 |
 | --- | --- |
@@ -144,7 +150,7 @@ Fail-closed 规则：
 
 ## Backend filesystem
 
-[backend/app/agent/deep/backends.py](../../backend/app/agent/deep/backends.py) 使用 `CompositeBackend`：
+[backend/app/agent/coordinator/backends.py](../../backend/app/agent/coordinator/backends.py) 使用 `CompositeBackend`：
 
 - `/memories/` -> `StoreBackend(namespace=(trusted_user, "memories"))`
 - `/project/` -> `StoreBackend(namespace=(trusted_user, project_id, "project"))`
