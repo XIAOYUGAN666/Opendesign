@@ -9,12 +9,15 @@ from langchain_core.tools import tool
 
 from app.agent.deep import build_opendesign_deep_agent
 from app.agent.deep.context import OpenDesignRunContext, context_from_submit
+from app.agent.deep.hitl import RuntimeMcpToolPolicy
 from app.agent.deep.modeling import configurable_model, resolve_model_name
+from app.agent.deep.mcp import RunScopedMcpToolsMiddleware
 from app.agent.deep.state import OpenDesignDeepAgentState
 from app.agent.deep.subagents import build_subagents
 from app.agent.deep.tools import (
     CapabilityScopedToolsMiddleware,
     filter_tools_for_run_context,
+    group_tools_for_deep_agent,
 )
 from app.agent.runtime.modeling import build_model
 
@@ -38,6 +41,20 @@ def read_project_status() -> str:
     """Read project status."""
 
     return "ok"
+
+
+@tool
+def builtin_knowledge_lookup() -> str:
+    """Read project knowledge."""
+
+    return "knowledge"
+
+
+@tool
+def rfem_write_model() -> str:
+    """Write the RFEM model."""
+
+    return "written"
 
 
 def test_context_from_submit_uses_runtime_context_before_state() -> None:
@@ -272,6 +289,92 @@ def test_build_subagents_wires_capability_middleware_into_every_spec() -> None:
         ), subagent["name"]
 
 
+def test_build_subagents_wires_run_scoped_mcp_middleware_into_every_spec() -> None:
+    runtime_policy = RuntimeMcpToolPolicy(
+        known_tool_names=frozenset(
+            {"mcp__rfem__health_check", "mcp__rfem__calculate_all"}
+        ),
+        read_only_tool_names=frozenset({"mcp__rfem__health_check"}),
+        high_risk_tool_names=frozenset({"mcp__rfem__calculate_all"}),
+    )
+    subagents = build_subagents(
+        knowledge_tools=[],
+        rfem_tools=[],
+        attachment_tools=[],
+        runtime_mcp_policy=runtime_policy,
+    )
+
+    for subagent in subagents:
+        assert any(
+            isinstance(item, RunScopedMcpToolsMiddleware)
+            for item in subagent.get("middleware", [])
+        ), subagent["name"]
+
+
+def test_build_subagents_assigns_explicit_runtime_mcp_allowlists() -> None:
+    runtime_policy = RuntimeMcpToolPolicy(
+        known_tool_names=frozenset(
+            {"mcp__rfem__health_check", "mcp__rfem__calculate_all"}
+        ),
+        read_only_tool_names=frozenset({"mcp__rfem__health_check"}),
+        high_risk_tool_names=frozenset({"mcp__rfem__calculate_all"}),
+    )
+    static_interrupt_policy = {
+        "rfem_write_model": {"allowed_decisions": ["approve", "edit", "reject"]}
+    }
+    subagents = build_subagents(
+        knowledge_tools=[],
+        rfem_tools=[],
+        attachment_tools=[],
+        runtime_mcp_policy=runtime_policy,
+        interrupt_on=static_interrupt_policy,
+    )
+
+    allowlists = {}
+    interrupt_policies = {}
+    for subagent in subagents:
+        middleware = next(
+            item
+            for item in subagent["middleware"]
+            if isinstance(item, RunScopedMcpToolsMiddleware)
+        )
+        allowlists[subagent["name"]] = middleware.allowed_tool_names
+        interrupt_policies[subagent["name"]] = subagent.get("interrupt_on", {})
+
+    assert allowlists == {
+        "knowledge-researcher": frozenset(),
+        "rfem-docs-researcher": frozenset({"mcp__rfem__health_check"}),
+        "rfem-engineer": frozenset(
+            {"mcp__rfem__health_check", "mcp__rfem__calculate_all"}
+        ),
+        "attachment-analyst": frozenset(),
+    }
+    assert interrupt_policies["rfem-engineer"] == {
+        "rfem_write_model": {"allowed_decisions": ["approve", "edit", "reject"]},
+        "mcp__rfem__calculate_all": {
+            "allowed_decisions": ["approve", "edit", "reject"]
+        },
+    }
+    assert interrupt_policies["rfem-docs-researcher"] == interrupt_policies["rfem-engineer"]
+
+
+def test_group_tools_for_deep_agent_excludes_static_mcp_tools_from_callable_lists() -> None:
+    builtin_knowledge_lookup.metadata = {"tool_group": "knowledge", "risk_level": "read"}
+    rfem_write_model.metadata = {
+        "mcp_server": "rfem",
+        "tool_group": "rfem.write",
+        "risk_level": "high",
+    }
+
+    grouped = group_tools_for_deep_agent([builtin_knowledge_lookup, rfem_write_model])
+
+    assert [tool.name for tool in grouped.coordinator_tools] == []
+    assert [tool.name for tool in grouped.knowledge_tools] == ["builtin_knowledge_lookup"]
+    assert [tool.name for tool in grouped.rfem_tools] == []
+    assert [tool.name for tool in grouped.attachment_tools] == []
+    assert [tool.name for tool in grouped.high_risk_tools] == ["rfem_write_model"]
+
+
 def test_build_opendesign_deep_agent_returns_compiled_graph(tmp_path) -> None:
     settings = SimpleNamespace(
         default_model="mock:assistant",
@@ -319,6 +422,90 @@ def test_build_opendesign_deep_agent_wires_capability_middleware(
 
     middleware = captured["middleware"]
     assert any(isinstance(item, CapabilityScopedToolsMiddleware) for item in middleware)
+    assert any(isinstance(item, RunScopedMcpToolsMiddleware) for item in middleware)
+
+
+def test_build_opendesign_deep_agent_merges_runtime_mcp_interrupt_policy(
+    monkeypatch,
+    tmp_path,
+) -> None:
+    captured: dict[str, object] = {}
+
+    def fake_create_deep_agent(**kwargs):
+        captured.update(kwargs)
+        return SimpleNamespace(invoke=lambda *_args, **_kwargs: None)
+
+    monkeypatch.setattr("app.agent.deep.create_deep_agent", fake_create_deep_agent)
+    settings = SimpleNamespace(
+        default_model="mock:assistant",
+        attachment_db_path=tmp_path / "attachments.sqlite",
+        attachment_storage_root=tmp_path / "attachments",
+        skills_dir=tmp_path / "skills",
+    )
+
+    build_opendesign_deep_agent(
+        settings=settings,
+        checkpointer=None,
+        store=None,
+        thread_id="thread-a",
+        base_tools=[],
+    )
+
+    interrupt_on = captured["interrupt_on"]
+    assert "mcp__rfem__calculate_all" in interrupt_on
+
+    root_mcp_middleware = next(
+        item
+        for item in captured["middleware"]
+        if isinstance(item, RunScopedMcpToolsMiddleware)
+    )
+    assert root_mcp_middleware.allowed_tool_names == frozenset()
+    rfem_engineer = next(
+        subagent
+        for subagent in captured["subagents"]
+        if subagent["name"] == "rfem-engineer"
+    )
+    assert "mcp__rfem__calculate_all" in rfem_engineer["interrupt_on"]
+
+
+def test_build_opendesign_deep_agent_passes_static_high_risk_policy_to_subagents(
+    monkeypatch,
+    tmp_path,
+) -> None:
+    captured: dict[str, object] = {}
+
+    def fake_create_deep_agent(**kwargs):
+        captured.update(kwargs)
+        return SimpleNamespace(invoke=lambda *_args, **_kwargs: None)
+
+    monkeypatch.setattr("app.agent.deep.create_deep_agent", fake_create_deep_agent)
+    rfem_write_model.metadata = {
+        "tool_group": "rfem.write",
+        "risk_level": "high",
+        "read_only": False,
+    }
+    settings = SimpleNamespace(
+        default_model="mock:assistant",
+        attachment_db_path=tmp_path / "attachments.sqlite",
+        attachment_storage_root=tmp_path / "attachments",
+        skills_dir=tmp_path / "skills",
+    )
+
+    build_opendesign_deep_agent(
+        settings=settings,
+        checkpointer=None,
+        store=None,
+        thread_id="thread-a",
+        base_tools=[rfem_write_model],
+    )
+
+    rfem_engineer = next(
+        subagent
+        for subagent in captured["subagents"]
+        if subagent["name"] == "rfem-engineer"
+    )
+    assert "rfem_write_model" in rfem_engineer["interrupt_on"]
+    assert "rfem_write_model" in captured["interrupt_on"]
 
 
 def test_required_deep_agent_skills_exist() -> None:

@@ -4,10 +4,17 @@ import errno
 import os
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
-from app.agent.deep.backends import AttachmentBlobBackend, build_deep_agent_backend
+from app.agent.deep.backends import (
+    AttachmentBlobBackend,
+    build_deep_agent_backend,
+    memories_store_namespace,
+    project_store_namespace,
+)
+from app.agent.deep.context import OpenDesignRunContext
 from app.attachments.models import AttachmentRecord
 from app.attachments.storage import AttachmentStorage
 from app.attachments.store import AttachmentStore
@@ -173,3 +180,45 @@ def test_composite_backend_routes_attachment_reads(tmp_path: Path) -> None:
     assert read.error is None
     assert read.file_data is not None
     assert read.file_data["content"] == "hello attachment"
+
+
+def test_memories_store_namespace_is_user_scoped() -> None:
+    runtime = SimpleNamespace(
+        context=OpenDesignRunContext(user_id="user-a", project_id="project-a"),
+        server_info=SimpleNamespace(user=SimpleNamespace(identity="server-user")),
+    )
+
+    assert memories_store_namespace(runtime) == ("server-user", "memories")
+
+
+def test_project_store_namespace_changes_with_project_for_same_user() -> None:
+    runtime_a = SimpleNamespace(
+        context=OpenDesignRunContext(user_id="user-a", project_id="project-a"),
+        server_info=SimpleNamespace(user=SimpleNamespace(identity="server-user")),
+    )
+    runtime_b = SimpleNamespace(
+        context=OpenDesignRunContext(user_id="user-a", project_id="project-b"),
+        server_info=SimpleNamespace(user=SimpleNamespace(identity="server-user")),
+    )
+
+    assert project_store_namespace(runtime_a) == ("server-user", "project-a", "project")
+    assert project_store_namespace(runtime_b) == ("server-user", "project-b", "project")
+
+
+def test_project_store_namespace_supports_mapping_context_when_server_identity_missing() -> None:
+    runtime = SimpleNamespace(
+        context={"user_id": "user-a"},
+        server_info=None,
+    )
+
+    assert project_store_namespace(runtime) == ("user-a", "local-project", "project")
+
+
+def test_server_identity_local_user_still_blocks_context_user_override() -> None:
+    runtime = SimpleNamespace(
+        context=OpenDesignRunContext(user_id="attacker", project_id="project-a"),
+        server_info=SimpleNamespace(user=SimpleNamespace(identity="local-user")),
+    )
+
+    assert memories_store_namespace(runtime) == ("local-user", "memories")
+    assert project_store_namespace(runtime) == ("local-user", "project-a", "project")

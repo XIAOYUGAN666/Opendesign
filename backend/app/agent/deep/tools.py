@@ -13,6 +13,7 @@ from app.agent.tools.registry import (
     is_compact_tool,
     is_dlubal_knowledge_tool,
     is_load_skill_tool,
+    is_mcp_tool,
     is_task_system_tool,
     is_task_tool,
     is_team_tool,
@@ -198,9 +199,11 @@ def group_tools_for_deep_agent(tools: list[BaseTool]) -> DeepAgentToolGroups:
     for tool in tools:
         if _is_legacy_harness_tool(tool):
             continue
-        group = _group(tool)
         if _risk(tool) == "high":
             high_risk.append(tool)
+        if is_mcp_tool(tool):
+            continue
+        group = _group(tool)
         if group in {"dlubal_knowledge", "knowledge"}:
             knowledge.append(tool)
         elif group.startswith("rfem"):

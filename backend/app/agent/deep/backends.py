@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import fnmatch
-from collections.abc import Callable
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -163,15 +163,39 @@ class AttachmentBlobBackend(BackendProtocol):
         return EditResult(error=f"Attachments backend is read-only: {file_path}")
 
 
-def _runtime_identity(runtime: object) -> str:
+def _trusted_runtime_identity(runtime: object) -> str:
     server_info = getattr(runtime, "server_info", None)
     user = getattr(server_info, "user", None)
     identity = getattr(user, "identity", None)
-    return str(identity or "local-user")
+    return str(identity or "").strip()
 
 
-def _store_namespace(name: str) -> Callable[[Any], tuple[str, str]]:
-    return lambda runtime: (_runtime_identity(runtime), name)
+def _runtime_context_value(runtime: object, name: str) -> str:
+    context = getattr(runtime, "context", None)
+    if isinstance(context, Mapping):
+        value = context.get(name)
+    else:
+        value = getattr(context, name, None)
+    return str(value or "").strip()
+
+
+def _runtime_user_id(runtime: object) -> str:
+    identity = _trusted_runtime_identity(runtime)
+    if identity:
+        return identity
+    return _runtime_context_value(runtime, "user_id") or "local-user"
+
+
+def _runtime_project_id(runtime: object) -> str:
+    return _runtime_context_value(runtime, "project_id") or "local-project"
+
+
+def memories_store_namespace(runtime: object) -> tuple[str, ...]:
+    return (_runtime_user_id(runtime), "memories")
+
+
+def project_store_namespace(runtime: object) -> tuple[str, ...]:
+    return (_runtime_user_id(runtime), _runtime_project_id(runtime), "project")
 
 
 def build_deep_agent_backend(
@@ -183,8 +207,8 @@ def build_deep_agent_backend(
     return CompositeBackend(
         default=StateBackend(),
         routes={
-            "/memories/": StoreBackend(namespace=_store_namespace("memories")),
-            "/project/": StoreBackend(namespace=_store_namespace("project")),
+            "/memories/": StoreBackend(namespace=memories_store_namespace),
+            "/project/": StoreBackend(namespace=project_store_namespace),
             "/attachments/": AttachmentBlobBackend(
                 store=attachment_store,
                 storage_root=attachment_storage_root,

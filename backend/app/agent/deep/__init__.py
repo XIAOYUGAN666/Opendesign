@@ -6,7 +6,11 @@ from deepagents import create_deep_agent
 
 from app.agent.deep.backends import build_deep_agent_backend
 from app.agent.deep.context import OpenDesignRunContext
-from app.agent.deep.hitl import build_interrupt_policy
+from app.agent.deep.hitl import (
+    build_interrupt_policy,
+    build_runtime_mcp_interrupt_policy,
+    build_runtime_mcp_tool_policy,
+)
 from app.agent.deep.mcp import RunScopedMcpToolsMiddleware
 from app.agent.deep.modeling import configurable_model
 from app.agent.deep.state import OpenDesignDeepAgentState
@@ -14,6 +18,7 @@ from app.agent.deep.subagents import build_subagents
 from app.agent.deep.tools import CapabilityScopedToolsMiddleware, group_tools_for_deep_agent
 from app.agent.runtime.modeling import build_model
 from app.attachments.store import AttachmentStore
+from app.mcp_runtime.service import mcp_runtime_service
 
 
 def build_opendesign_deep_agent(
@@ -31,10 +36,18 @@ def build_opendesign_deep_agent(
         thread_id=thread_id,
     )
     all_high_risk_tools = [*grouped.high_risk_tools]
+    runtime_mcp_policy = build_runtime_mcp_tool_policy(mcp_runtime_service())
+    static_interrupt_policy = build_interrupt_policy(all_high_risk_tools)
+    interrupt_on = {
+        **static_interrupt_policy,
+        **build_runtime_mcp_interrupt_policy(runtime_mcp_policy),
+    }
     subagents = build_subagents(
         knowledge_tools=grouped.knowledge_tools,
         rfem_tools=grouped.rfem_tools,
         attachment_tools=grouped.attachment_tools,
+        runtime_mcp_policy=runtime_mcp_policy,
+        interrupt_on=interrupt_on,
     )
     return create_deep_agent(
         name="opendesign-coordinator",
@@ -51,9 +64,9 @@ def build_opendesign_deep_agent(
         middleware=[
             configurable_model,
             CapabilityScopedToolsMiddleware(),
-            RunScopedMcpToolsMiddleware(),
+            RunScopedMcpToolsMiddleware(allowed_tool_names=()),
         ],
-        interrupt_on=build_interrupt_policy(all_high_risk_tools),
+        interrupt_on=interrupt_on,
         state_schema=OpenDesignDeepAgentState,
         context_schema=OpenDesignRunContext,
         checkpointer=checkpointer,

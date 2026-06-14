@@ -47,3 +47,47 @@ def test_compiled_deep_agent_streams_official_messages_and_values(tmp_path) -> N
         return stream_types
 
     assert {"messages", "values"}.issubset(asyncio.run(collect_stream_types()))
+
+
+def test_compiled_deep_agent_stream_values_include_mcp_snapshot(tmp_path) -> None:
+    async def collect_snapshots() -> list[dict[str, object]]:
+        settings = SimpleNamespace(
+            default_model="mock:assistant",
+            attachment_db_path=tmp_path / "attachments.sqlite",
+            attachment_storage_root=tmp_path / "attachments",
+            skills_dir=tmp_path / "skills",
+            model_policy={},
+        )
+        graph = build_opendesign_deep_agent(
+            settings=settings,
+            checkpointer=None,
+            store=InMemoryStore(),
+            thread_id="event-streaming-snapshot-test",
+            base_tools=[],
+        )
+        snapshots: list[dict[str, object]] = []
+        async for chunk in graph.astream(
+            {"messages": [{"role": "user", "content": "event-stream-snapshot"}]},
+            {"configurable": {"thread_id": "event-streaming-snapshot-test"}},
+            context=OpenDesignRunContext(
+                model="mock:assistant",
+                enabled_mcp_servers=("rfem",),
+                enabled_tool_groups=("rfem.read",),
+            ),
+            stream_mode=["values"],
+            version="v2",
+        ):
+            if str(chunk.get("type")) != "values":
+                continue
+            data = chunk.get("data")
+            if not isinstance(data, dict):
+                continue
+            snapshot = data.get("mcp_snapshot")
+            if isinstance(snapshot, dict):
+                snapshots.append(snapshot)
+        return snapshots
+
+    assert {
+        "enabled_mcp_servers": ["rfem"],
+        "enabled_tool_groups": ["rfem.read"],
+    } in asyncio.run(collect_snapshots())

@@ -4,6 +4,11 @@ from collections.abc import Sequence
 
 from langchain_core.tools import BaseTool
 
+from app.agent.deep.hitl import (
+    RuntimeMcpToolPolicy,
+    build_runtime_mcp_interrupt_policy,
+)
+from app.agent.deep.mcp import RunScopedMcpToolsMiddleware
 from app.agent.deep.tools import CapabilityScopedToolsMiddleware
 
 
@@ -12,7 +17,18 @@ def build_subagents(
     knowledge_tools: Sequence[BaseTool],
     rfem_tools: Sequence[BaseTool],
     attachment_tools: Sequence[BaseTool],
+    runtime_mcp_policy: RuntimeMcpToolPolicy | None = None,
+    interrupt_on: dict[str, dict[str, list[str]]] | None = None,
 ) -> list[dict]:
+    runtime_policy = runtime_mcp_policy or RuntimeMcpToolPolicy(
+        known_tool_names=frozenset(),
+        read_only_tool_names=frozenset(),
+        high_risk_tool_names=frozenset(),
+    )
+    subagent_interrupt_policy = {
+        **(interrupt_on or {}),
+        **build_runtime_mcp_interrupt_policy(runtime_policy),
+    }
     return [
         {
             "name": "knowledge-researcher",
@@ -22,7 +38,11 @@ def build_subagents(
                 "来源、置信度和无法确认的内容。不要执行写操作。"
             ),
             "tools": list(knowledge_tools),
-            "middleware": [CapabilityScopedToolsMiddleware()],
+            "middleware": [
+                CapabilityScopedToolsMiddleware(),
+                RunScopedMcpToolsMiddleware(allowed_tool_names=()),
+            ],
+            "interrupt_on": subagent_interrupt_policy,
         },
         {
             "name": "rfem-docs-researcher",
@@ -31,7 +51,13 @@ def build_subagents(
                 "你是 RFEM 文档研究子代理。回答必须说明依据，区分官方文档、项目知识和推断。"
             ),
             "tools": list(knowledge_tools),
-            "middleware": [CapabilityScopedToolsMiddleware()],
+            "middleware": [
+                CapabilityScopedToolsMiddleware(),
+                RunScopedMcpToolsMiddleware(
+                    allowed_tool_names=runtime_policy.read_only_tool_names
+                ),
+            ],
+            "interrupt_on": subagent_interrupt_policy,
         },
         {
             "name": "rfem-engineer",
@@ -41,7 +67,13 @@ def build_subagents(
                 "必须通过工具审批流执行。先解释目标对象、风险级别和预期影响。"
             ),
             "tools": list(rfem_tools),
-            "middleware": [CapabilityScopedToolsMiddleware()],
+            "middleware": [
+                CapabilityScopedToolsMiddleware(),
+                RunScopedMcpToolsMiddleware(
+                    allowed_tool_names=runtime_policy.known_tool_names
+                ),
+            ],
+            "interrupt_on": subagent_interrupt_policy,
         },
         {
             "name": "attachment-analyst",
@@ -50,6 +82,10 @@ def build_subagents(
                 "你是附件分析子代理。通过 /attachments/ 虚拟路径读取附件，避免暴露真实存储路径。"
             ),
             "tools": list(attachment_tools),
-            "middleware": [CapabilityScopedToolsMiddleware()],
+            "middleware": [
+                CapabilityScopedToolsMiddleware(),
+                RunScopedMcpToolsMiddleware(allowed_tool_names=()),
+            ],
+            "interrupt_on": subagent_interrupt_policy,
         },
     ]
