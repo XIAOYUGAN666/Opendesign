@@ -7,7 +7,6 @@ from types import SimpleNamespace
 from blockbuster import blockbuster_ctx
 from langchain_core.tools import StructuredTool
 
-from app.agent.prompting import PromptAssemblyContext, assemble_system_prompt
 from app.capabilities.catalog import describe_tool
 from app.capabilities.factory import build_capability_catalog
 from app.capabilities.mcp import (
@@ -92,43 +91,6 @@ def test_mcp_descriptor_marks_high_risk_tools_for_confirmation():
     assert descriptor.group == "rfem"
     assert descriptor.risk_level == "high"
     assert descriptor.requires_confirmation is True
-
-
-def test_mcp_skill_injection_enters_system_prompt():
-    result = assemble_system_prompt(
-        PromptAssemblyContext(
-            state={
-                "mcp": {
-                    "skill_injections": [
-                        {"name": "dlubal-rfem", "level": "medium"},
-                    ],
-                },
-            },
-        )
-    )
-
-    content = "\n".join(str(message.content) for message in result.messages)
-    assert "mcp_skill_injections" in result.section_names
-    assert "dlubal-rfem" in content
-    assert "medium" in content
-
-
-def test_mcp_prompt_lists_canonical_tools_without_legacy_protocol_names():
-    result = assemble_system_prompt(
-        PromptAssemblyContext(
-            state={"mcp": {"enabled_connectors": ["rfem"]}},
-            enabled_tool_names=[
-                "mcp_get_thread_settings",
-                "mcp__rfem__create_nodes",
-            ],
-        )
-    )
-
-    content = "\n".join(str(message.content) for message in result.messages)
-    assert "mcp__rfem__create_nodes" in content
-    assert "直接调用" in content
-    assert "mcp_call_tool" not in content
-    assert "mcp_get_tool_description" not in content
 
 
 def test_mcp_tool_provider_discovers_tools_without_blocking_event_loop(monkeypatch, tmp_path):

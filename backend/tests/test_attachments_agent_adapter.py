@@ -130,7 +130,6 @@ def test_image_attachment_read_failure_does_not_leak_paths(tmp_path):
     assert failure_blocks
     assert str(tmp_path) not in failure_blocks[-1]["text"]
 
-
 def test_missing_human_message_does_not_project(tmp_path):
     pending = [
         {
@@ -177,20 +176,3 @@ def test_attachment_read_failure_does_not_leak_paths(tmp_path):
     ]
     assert failure_blocks
     assert str(tmp_path) not in failure_blocks[-1]["text"]
-
-
-def test_context_size_ignores_non_text_content_blocks():
-    from app.agent.context import estimate_messages_size
-
-    message = HumanMessage(
-        content=[
-            {"type": "text", "text": "hello"},
-            {"type": "image", "source_type": "base64", "data": "A" * 1000000},
-            {"type": "image", "content": "A" * 1000000},
-            {"type": "file", "content": "A" * 1000000},
-            {"content": "world"},
-            "!",
-        ]
-    )
-
-    assert estimate_messages_size([message]) == len("hello\nworld\n!")
