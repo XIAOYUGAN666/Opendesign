@@ -8,7 +8,7 @@ from langchain.agents.middleware import AgentMiddleware, ModelRequest, ToolCallR
 from langchain_core.messages import ToolMessage
 from langchain_core.tools import BaseTool
 
-from app.agent.deep.context import OpenDesignRunContext
+from app.agent.coordinator.context import OpenDesignRunContext
 from app.agent.tools.registry import (
     is_compact_tool,
     is_dlubal_knowledge_tool,
@@ -23,7 +23,7 @@ from app.agent.tools.registry import (
 
 
 @dataclass(frozen=True, slots=True)
-class DeepAgentToolGroups:
+class CoordinatorToolGroups:
     coordinator_tools: list[BaseTool]
     knowledge_tools: list[BaseTool]
     rfem_tools: list[BaseTool]
@@ -190,7 +190,7 @@ def _is_legacy_harness_tool(tool: BaseTool) -> bool:
     )
 
 
-def group_tools_for_deep_agent(tools: list[BaseTool]) -> DeepAgentToolGroups:
+def group_tools_for_coordinator(tools: list[BaseTool]) -> CoordinatorToolGroups:
     coordinator: list[BaseTool] = []
     knowledge: list[BaseTool] = []
     rfem: list[BaseTool] = []
@@ -212,7 +212,7 @@ def group_tools_for_deep_agent(tools: list[BaseTool]) -> DeepAgentToolGroups:
             attachments.append(tool)
         else:
             coordinator.append(tool)
-    return DeepAgentToolGroups(
+    return CoordinatorToolGroups(
         coordinator_tools=coordinator,
         knowledge_tools=knowledge,
         rfem_tools=rfem,

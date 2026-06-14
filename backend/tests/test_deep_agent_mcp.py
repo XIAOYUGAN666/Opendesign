@@ -7,8 +7,8 @@ import pytest
 from langchain_core.messages import ToolMessage
 from langchain_core.tools import tool
 
-from app.agent.deep.context import OpenDesignRunContext
-from app.agent.deep.mcp import (
+from app.agent.coordinator.context import OpenDesignRunContext
+from app.agent.coordinator.middleware import (
     McpToolBundle,
     RunScopedMcpToolsMiddleware,
     enabled_mcp_snapshot,
@@ -153,7 +153,10 @@ def test_run_scoped_mcp_tools_rejects_disabled_direct_mcp_tool_calls(
         assert connector_ids == ["rfem"]
         return [read_rfem_model, write_rfem_model]
 
-    monkeypatch.setattr("app.agent.deep.mcp.load_tools_for_connectors", fake_load_tools)
+    monkeypatch.setattr(
+        "app.agent.coordinator.middleware.load_tools_for_connectors",
+        fake_load_tools,
+    )
 
     request = SimpleNamespace(
         runtime=SimpleNamespace(
@@ -191,7 +194,10 @@ def test_run_scoped_mcp_tools_uses_bundle_tool_override_for_enabled_calls(
         assert connector_ids == ["rfem"]
         return [read_rfem_model]
 
-    monkeypatch.setattr("app.agent.deep.mcp.load_tools_for_connectors", fake_load_tools)
+    monkeypatch.setattr(
+        "app.agent.coordinator.middleware.load_tools_for_connectors",
+        fake_load_tools,
+    )
 
     original_tool = SimpleNamespace(
         name="read_rfem_model",
@@ -245,7 +251,10 @@ def test_run_scoped_mcp_tools_rejects_unknown_tools_after_graph_build(
         assert connector_ids == ["rfem"]
         return [known_tool, unknown_tool]
 
-    monkeypatch.setattr("app.agent.deep.mcp.load_tools_for_connectors", fake_load_tools)
+    monkeypatch.setattr(
+        "app.agent.coordinator.middleware.load_tools_for_connectors",
+        fake_load_tools,
+    )
     context = OpenDesignRunContext(
         enabled_mcp_servers=("rfem",),
         enabled_tool_groups=("mcp__rfem__health_check",),
@@ -305,7 +314,10 @@ def test_run_scoped_mcp_tools_sync_model_call_uses_bundle_tool_override(
         assert connector_ids == ["rfem"]
         return [tool_instance]
 
-    monkeypatch.setattr("app.agent.deep.mcp.load_tools_for_connectors", fake_load_tools)
+    monkeypatch.setattr(
+        "app.agent.coordinator.middleware.load_tools_for_connectors",
+        fake_load_tools,
+    )
     request = SimpleNamespace(
         runtime=SimpleNamespace(
             context=OpenDesignRunContext(
@@ -343,7 +355,10 @@ def test_run_scoped_mcp_tools_sync_tool_call_rejects_disabled_mcp_tool(
         assert connector_ids == ["rfem"]
         return [unknown_tool]
 
-    monkeypatch.setattr("app.agent.deep.mcp.load_tools_for_connectors", fake_load_tools)
+    monkeypatch.setattr(
+        "app.agent.coordinator.middleware.load_tools_for_connectors",
+        fake_load_tools,
+    )
     request = SimpleNamespace(
         runtime=SimpleNamespace(
             context=OpenDesignRunContext(

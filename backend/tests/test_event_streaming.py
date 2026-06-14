@@ -5,14 +5,14 @@ from types import SimpleNamespace
 
 from langgraph.store.memory import InMemoryStore
 
-from app.agent.deep import build_opendesign_deep_agent
-from app.agent.deep.context import OpenDesignRunContext
+from app.agent.coordinator import build_opendesign_coordinator
+from app.agent.coordinator.context import OpenDesignRunContext
 
 
 def test_event_streaming_uses_official_deep_agent_state_shape() -> None:
-    from app.agent.deep.state import OpenDesignDeepAgentState
+    from app.agent.coordinator.state import OpenDesignCoordinatorState
 
-    annotations = OpenDesignDeepAgentState.__annotations__
+    annotations = OpenDesignCoordinatorState.__annotations__
     assert "todos" not in annotations
     assert "web_search_enabled" not in annotations
     assert "dlubal_knowledge_enabled" not in annotations
@@ -28,7 +28,7 @@ def test_compiled_deep_agent_streams_official_messages_and_values(tmp_path) -> N
             skills_dir=tmp_path / "skills",
             model_policy={},
         )
-        graph = build_opendesign_deep_agent(
+        graph = build_opendesign_coordinator(
             settings=settings,
             checkpointer=None,
             store=InMemoryStore(),
@@ -58,7 +58,7 @@ def test_compiled_deep_agent_stream_values_include_mcp_snapshot(tmp_path) -> Non
             skills_dir=tmp_path / "skills",
             model_policy={},
         )
-        graph = build_opendesign_deep_agent(
+        graph = build_opendesign_coordinator(
             settings=settings,
             checkpointer=None,
             store=InMemoryStore(),

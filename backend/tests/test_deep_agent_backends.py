@@ -8,13 +8,13 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.agent.deep.backends import (
+from app.agent.coordinator.backends import (
     AttachmentBlobBackend,
-    build_deep_agent_backend,
+    build_coordinator_backend,
     memories_store_namespace,
     project_store_namespace,
 )
-from app.agent.deep.context import OpenDesignRunContext
+from app.agent.coordinator.context import OpenDesignRunContext
 from app.attachments.models import AttachmentRecord
 from app.attachments.storage import AttachmentStorage
 from app.attachments.store import AttachmentStore
@@ -151,9 +151,9 @@ def test_attachment_storage_accepts_canonical_paths_through_linked_root(
         storage.safe_relative_path("../outside.txt")
 
 
-def test_build_deep_agent_backend_returns_composite_backend(tmp_path: Path) -> None:
+def test_build_coordinator_backend_returns_composite_backend(tmp_path: Path) -> None:
     store = AttachmentStore(tmp_path / "attachments.sqlite")
-    backend = build_deep_agent_backend(
+    backend = build_coordinator_backend(
         attachment_store=store,
         attachment_storage_root=tmp_path,
         thread_id="thread-a",
@@ -165,7 +165,7 @@ def test_build_deep_agent_backend_returns_composite_backend(tmp_path: Path) -> N
 def test_composite_backend_routes_attachment_reads(tmp_path: Path) -> None:
     store = AttachmentStore(tmp_path / "attachments.sqlite")
     store.upsert(_record(tmp_path))
-    backend = build_deep_agent_backend(
+    backend = build_coordinator_backend(
         attachment_store=store,
         attachment_storage_root=tmp_path,
         thread_id="thread-a",

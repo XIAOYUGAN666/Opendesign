@@ -5,7 +5,7 @@ from typing import Any
 
 from langchain.agents.middleware import AgentMiddleware, ModelRequest, ModelResponse
 
-from app.agent.runtime.modeling import build_model
+from app.agent.runtime.models import build_model
 from app.runtime.config import SETTINGS
 
 

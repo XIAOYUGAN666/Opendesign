@@ -6,7 +6,7 @@ from typing import Any
 
 from langgraph_sdk.runtime import ServerRuntime
 
-from app.agent.deep import build_opendesign_deep_agent
+from app.agent.coordinator import build_opendesign_coordinator
 from app.agent.runtime.persistence import open_sqlite_checkpointer, open_sqlite_store
 from app.agent.tools.registry import build_runtime_tool_registry
 from app.runtime.config import SETTINGS
@@ -25,7 +25,7 @@ async def make_graph(runtime: ServerRuntime) -> AsyncIterator[Any]:
         async with open_sqlite_store(SETTINGS) as store:
             registry = await build_runtime_tool_registry(SETTINGS)
             thread_id = _thread_id_from_runtime(runtime)
-            graph = build_opendesign_deep_agent(
+            graph = build_opendesign_coordinator(
                 settings=SETTINGS,
                 checkpointer=checkpointer,
                 store=store,

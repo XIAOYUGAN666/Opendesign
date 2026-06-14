@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 from langchain_core.tools import tool
 
-from app.agent.deep.hitl import (
+from app.agent.coordinator.hitl import (
     build_interrupt_policy,
     build_runtime_mcp_interrupt_policy,
     build_runtime_mcp_tool_policy,

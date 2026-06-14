@@ -9,9 +9,9 @@ from langchain.agents.middleware import AgentMiddleware, ModelRequest, ToolCallR
 from langchain_core.messages import ToolMessage
 from langchain_core.tools import BaseTool
 
-from app.agent.deep.context import OpenDesignRunContext
-from app.agent.tools.registry import is_mcp_tool
+from app.agent.coordinator.context import OpenDesignRunContext
 from app.agent.tools.mcp import load_tools_for_connectors
+from app.agent.tools.registry import is_mcp_tool
 from app.runtime.config import SETTINGS
 
 

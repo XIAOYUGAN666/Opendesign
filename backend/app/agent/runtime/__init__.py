@@ -1,1 +1,1 @@
-"""Agent runtime adapters for models, memory, and persistence."""
+"""Coordinator runtime support for model construction and LangGraph persistence."""

@@ -4,24 +4,30 @@ from typing import Any
 
 from deepagents import create_deep_agent
 
-from app.agent.deep.backends import build_deep_agent_backend
-from app.agent.deep.context import OpenDesignRunContext
-from app.agent.deep.hitl import (
+from app.agent.coordinator.backends import build_coordinator_backend
+from app.agent.coordinator.context import OpenDesignRunContext
+from app.agent.coordinator.hitl import (
     build_interrupt_policy,
     build_runtime_mcp_interrupt_policy,
     build_runtime_mcp_tool_policy,
 )
-from app.agent.deep.mcp import RunScopedMcpToolsMiddleware
-from app.agent.deep.modeling import configurable_model
-from app.agent.deep.state import OpenDesignDeepAgentState
-from app.agent.deep.subagents import build_subagents
-from app.agent.deep.tools import CapabilityScopedToolsMiddleware, group_tools_for_deep_agent
-from app.agent.runtime.modeling import build_model
+from app.agent.coordinator.middleware import RunScopedMcpToolsMiddleware
+from app.agent.coordinator.modeling import configurable_model
+from app.agent.coordinator.prompts import COORDINATOR_SYSTEM_PROMPT
+from app.agent.coordinator.state import OpenDesignCoordinatorState
+from app.agent.coordinator.subagents import build_subagents
+from app.agent.coordinator.tools import (
+    CapabilityScopedToolsMiddleware,
+    group_tools_for_coordinator,
+)
+from app.agent.runtime.models import build_model
 from app.attachments.store import AttachmentStore
 from app.mcp_runtime.service import mcp_runtime_service
 
+COORDINATOR_NAME = "opendesign-coordinator"
 
-def build_opendesign_deep_agent(
+
+def build_opendesign_coordinator(
     *,
     settings: Any,
     checkpointer: Any,
@@ -29,8 +35,8 @@ def build_opendesign_deep_agent(
     thread_id: str,
     base_tools: list,
 ):
-    grouped = group_tools_for_deep_agent(base_tools)
-    backend = build_deep_agent_backend(
+    grouped = group_tools_for_coordinator(base_tools)
+    backend = build_coordinator_backend(
         attachment_store=AttachmentStore(settings.attachment_db_path),
         attachment_storage_root=settings.attachment_storage_root,
         thread_id=thread_id,
@@ -50,12 +56,9 @@ def build_opendesign_deep_agent(
         interrupt_on=interrupt_on,
     )
     return create_deep_agent(
-        name="opendesign-coordinator",
+        name=COORDINATOR_NAME,
         model=build_model(settings.default_model, settings),
-        system_prompt=(
-            "你是 OpenDesign Coordinator。你使用 Deep Agents 内建 todo、filesystem、skills、"
-            "subagents 和 HITL。优先把知识检索、RFEM 工程和附件分析委派给对应 subagent。"
-        ),
+        system_prompt=COORDINATOR_SYSTEM_PROMPT,
         tools=grouped.coordinator_tools,
         subagents=subagents,
         skills=[str(settings.skills_dir)],
@@ -67,7 +70,7 @@ def build_opendesign_deep_agent(
             RunScopedMcpToolsMiddleware(allowed_tool_names=()),
         ],
         interrupt_on=interrupt_on,
-        state_schema=OpenDesignDeepAgentState,
+        state_schema=OpenDesignCoordinatorState,
         context_schema=OpenDesignRunContext,
         checkpointer=checkpointer,
         store=store,
@@ -75,7 +78,8 @@ def build_opendesign_deep_agent(
 
 
 __all__ = [
-    "OpenDesignDeepAgentState",
+    "COORDINATOR_NAME",
+    "OpenDesignCoordinatorState",
     "OpenDesignRunContext",
-    "build_opendesign_deep_agent",
+    "build_opendesign_coordinator",
 ]

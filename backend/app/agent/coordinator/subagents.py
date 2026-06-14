@@ -4,12 +4,12 @@ from collections.abc import Sequence
 
 from langchain_core.tools import BaseTool
 
-from app.agent.deep.hitl import (
+from app.agent.coordinator.hitl import (
     RuntimeMcpToolPolicy,
     build_runtime_mcp_interrupt_policy,
 )
-from app.agent.deep.mcp import RunScopedMcpToolsMiddleware
-from app.agent.deep.tools import CapabilityScopedToolsMiddleware
+from app.agent.coordinator.middleware import RunScopedMcpToolsMiddleware
+from app.agent.coordinator.tools import CapabilityScopedToolsMiddleware
 
 
 def build_subagents(

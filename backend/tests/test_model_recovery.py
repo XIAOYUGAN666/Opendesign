@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 from langchain_core.messages import AIMessage
 
-from app.agent.runtime.modeling import ainvoke_with_retry
+from app.agent.runtime.models import ainvoke_with_retry
 from app.agent.runtime.recovery import (
     is_output_token_limit_response,
     is_overloaded_error,
@@ -107,7 +107,7 @@ def test_ainvoke_with_retry_uses_retry_after_for_transient_errors(monkeypatch) -
     exc = RuntimeError("429")
     exc.response = SimpleNamespace(headers={"Retry-After": "2.5"})  # type: ignore[attr-defined]
     runnable = _RunnableWithFailures([exc])
-    monkeypatch.setattr("app.agent.runtime.modeling.asyncio.sleep", fake_sleep)
+    monkeypatch.setattr("app.agent.runtime.models.asyncio.sleep", fake_sleep)
 
     result = asyncio.run(ainvoke_with_retry(runnable, [], _settings()))
 

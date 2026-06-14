@@ -7,19 +7,19 @@ from types import SimpleNamespace
 from langchain_core.messages import ToolMessage
 from langchain_core.tools import tool
 
-from app.agent.deep import build_opendesign_deep_agent
-from app.agent.deep.context import OpenDesignRunContext, context_from_submit
-from app.agent.deep.hitl import RuntimeMcpToolPolicy
-from app.agent.deep.modeling import configurable_model, resolve_model_name
-from app.agent.deep.mcp import RunScopedMcpToolsMiddleware
-from app.agent.deep.state import OpenDesignDeepAgentState
-from app.agent.deep.subagents import build_subagents
-from app.agent.deep.tools import (
+from app.agent.coordinator import build_opendesign_coordinator
+from app.agent.coordinator.context import OpenDesignRunContext, context_from_submit
+from app.agent.coordinator.hitl import RuntimeMcpToolPolicy
+from app.agent.coordinator.middleware import RunScopedMcpToolsMiddleware
+from app.agent.coordinator.modeling import configurable_model, resolve_model_name
+from app.agent.coordinator.state import OpenDesignCoordinatorState
+from app.agent.coordinator.subagents import build_subagents
+from app.agent.coordinator.tools import (
     CapabilityScopedToolsMiddleware,
     filter_tools_for_run_context,
-    group_tools_for_deep_agent,
+    group_tools_for_coordinator,
 )
-from app.agent.runtime.modeling import build_model
+from app.agent.runtime.models import build_model
 
 
 @tool
@@ -254,9 +254,9 @@ def test_capability_scoped_tools_block_disabled_direct_tool_calls() -> None:
 
 
 def test_deep_agent_state_extends_deep_agent_state() -> None:
-    assert "__annotations__" in OpenDesignDeepAgentState.__dict__
-    assert "pending_attachments" in OpenDesignDeepAgentState.__annotations__
-    assert "mcp_snapshot" in OpenDesignDeepAgentState.__annotations__
+    assert "__annotations__" in OpenDesignCoordinatorState.__dict__
+    assert "pending_attachments" in OpenDesignCoordinatorState.__annotations__
+    assert "mcp_snapshot" in OpenDesignCoordinatorState.__annotations__
 
 
 def test_build_subagents_contains_required_open_design_agents() -> None:
@@ -358,7 +358,7 @@ def test_build_subagents_assigns_explicit_runtime_mcp_allowlists() -> None:
     assert interrupt_policies["rfem-docs-researcher"] == interrupt_policies["rfem-engineer"]
 
 
-def test_group_tools_for_deep_agent_excludes_static_mcp_tools_from_callable_lists() -> None:
+def test_group_tools_for_coordinator_excludes_static_mcp_tools_from_callable_lists() -> None:
     builtin_knowledge_lookup.metadata = {"tool_group": "knowledge", "risk_level": "read"}
     rfem_write_model.metadata = {
         "mcp_server": "rfem",
@@ -366,7 +366,7 @@ def test_group_tools_for_deep_agent_excludes_static_mcp_tools_from_callable_list
         "risk_level": "high",
     }
 
-    grouped = group_tools_for_deep_agent([builtin_knowledge_lookup, rfem_write_model])
+    grouped = group_tools_for_coordinator([builtin_knowledge_lookup, rfem_write_model])
 
     assert [tool.name for tool in grouped.coordinator_tools] == []
     assert [tool.name for tool in grouped.knowledge_tools] == ["builtin_knowledge_lookup"]
@@ -375,14 +375,14 @@ def test_group_tools_for_deep_agent_excludes_static_mcp_tools_from_callable_list
     assert [tool.name for tool in grouped.high_risk_tools] == ["rfem_write_model"]
 
 
-def test_build_opendesign_deep_agent_returns_compiled_graph(tmp_path) -> None:
+def test_build_opendesign_coordinator_returns_compiled_graph(tmp_path) -> None:
     settings = SimpleNamespace(
         default_model="mock:assistant",
         attachment_db_path=tmp_path / "attachments.sqlite",
         attachment_storage_root=tmp_path / "attachments",
         skills_dir=tmp_path / "skills",
     )
-    agent = build_opendesign_deep_agent(
+    agent = build_opendesign_coordinator(
         settings=settings,
         checkpointer=None,
         store=None,
@@ -394,7 +394,7 @@ def test_build_opendesign_deep_agent_returns_compiled_graph(tmp_path) -> None:
     assert hasattr(agent, "ainvoke")
 
 
-def test_build_opendesign_deep_agent_wires_capability_middleware(
+def test_build_opendesign_coordinator_wires_capability_middleware(
     monkeypatch,
     tmp_path,
 ) -> None:
@@ -404,7 +404,10 @@ def test_build_opendesign_deep_agent_wires_capability_middleware(
         captured.update(kwargs)
         return SimpleNamespace(invoke=lambda *_args, **_kwargs: None)
 
-    monkeypatch.setattr("app.agent.deep.create_deep_agent", fake_create_deep_agent)
+    monkeypatch.setattr(
+        "app.agent.coordinator.factory.create_deep_agent",
+        fake_create_deep_agent,
+    )
     settings = SimpleNamespace(
         default_model="mock:assistant",
         attachment_db_path=tmp_path / "attachments.sqlite",
@@ -412,7 +415,7 @@ def test_build_opendesign_deep_agent_wires_capability_middleware(
         skills_dir=tmp_path / "skills",
     )
 
-    build_opendesign_deep_agent(
+    build_opendesign_coordinator(
         settings=settings,
         checkpointer=None,
         store=None,
@@ -425,7 +428,7 @@ def test_build_opendesign_deep_agent_wires_capability_middleware(
     assert any(isinstance(item, RunScopedMcpToolsMiddleware) for item in middleware)
 
 
-def test_build_opendesign_deep_agent_merges_runtime_mcp_interrupt_policy(
+def test_build_opendesign_coordinator_merges_runtime_mcp_interrupt_policy(
     monkeypatch,
     tmp_path,
 ) -> None:
@@ -435,7 +438,10 @@ def test_build_opendesign_deep_agent_merges_runtime_mcp_interrupt_policy(
         captured.update(kwargs)
         return SimpleNamespace(invoke=lambda *_args, **_kwargs: None)
 
-    monkeypatch.setattr("app.agent.deep.create_deep_agent", fake_create_deep_agent)
+    monkeypatch.setattr(
+        "app.agent.coordinator.factory.create_deep_agent",
+        fake_create_deep_agent,
+    )
     settings = SimpleNamespace(
         default_model="mock:assistant",
         attachment_db_path=tmp_path / "attachments.sqlite",
@@ -443,7 +449,7 @@ def test_build_opendesign_deep_agent_merges_runtime_mcp_interrupt_policy(
         skills_dir=tmp_path / "skills",
     )
 
-    build_opendesign_deep_agent(
+    build_opendesign_coordinator(
         settings=settings,
         checkpointer=None,
         store=None,
@@ -468,7 +474,7 @@ def test_build_opendesign_deep_agent_merges_runtime_mcp_interrupt_policy(
     assert "mcp__rfem__calculate_all" in rfem_engineer["interrupt_on"]
 
 
-def test_build_opendesign_deep_agent_passes_static_high_risk_policy_to_subagents(
+def test_build_opendesign_coordinator_passes_static_high_risk_policy_to_subagents(
     monkeypatch,
     tmp_path,
 ) -> None:
@@ -478,7 +484,10 @@ def test_build_opendesign_deep_agent_passes_static_high_risk_policy_to_subagents
         captured.update(kwargs)
         return SimpleNamespace(invoke=lambda *_args, **_kwargs: None)
 
-    monkeypatch.setattr("app.agent.deep.create_deep_agent", fake_create_deep_agent)
+    monkeypatch.setattr(
+        "app.agent.coordinator.factory.create_deep_agent",
+        fake_create_deep_agent,
+    )
     rfem_write_model.metadata = {
         "tool_group": "rfem.write",
         "risk_level": "high",
@@ -491,7 +500,7 @@ def test_build_opendesign_deep_agent_passes_static_high_risk_policy_to_subagents
         skills_dir=tmp_path / "skills",
     )
 
-    build_opendesign_deep_agent(
+    build_opendesign_coordinator(
         settings=settings,
         checkpointer=None,
         store=None,

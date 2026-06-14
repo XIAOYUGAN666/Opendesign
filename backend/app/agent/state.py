@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from app.agent.deep.state import OpenDesignDeepAgentState
+from app.agent.coordinator.state import OpenDesignCoordinatorState
 
-AgentState = OpenDesignDeepAgentState
+AgentState = OpenDesignCoordinatorState
 
-__all__ = ["AgentState", "OpenDesignDeepAgentState"]
+__all__ = ["AgentState", "OpenDesignCoordinatorState"]

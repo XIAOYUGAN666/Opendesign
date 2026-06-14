@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from app.agent.runtime.modeling import candidate_model_route
+from app.agent.runtime.models import candidate_model_route
 from app.runtime import model_factory
 from app.runtime.model_factory import (
     build_chat_model,

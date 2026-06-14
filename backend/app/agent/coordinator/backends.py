@@ -3,7 +3,6 @@ from __future__ import annotations
 import fnmatch
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
 
 from deepagents.backends import CompositeBackend, StateBackend, StoreBackend
 from deepagents.backends.protocol import (
@@ -198,7 +197,7 @@ def project_store_namespace(runtime: object) -> tuple[str, ...]:
     return (_runtime_user_id(runtime), _runtime_project_id(runtime), "project")
 
 
-def build_deep_agent_backend(
+def build_coordinator_backend(
     *,
     attachment_store: AttachmentStore,
     attachment_storage_root: str | Path,

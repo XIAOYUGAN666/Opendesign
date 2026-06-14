@@ -8,7 +8,7 @@ from app.agent.tools.registry import ToolRegistry
 
 def test_agent_internals_are_grouped_into_subpackages():
     from app.agent.rag.knowledge import route_after_knowledge_selection
-    from app.agent.runtime.modeling import build_model
+    from app.agent.runtime.models import build_model
     from app.agent.tools.registry import ToolRegistry as GroupedToolRegistry
 
     assert route_after_knowledge_selection is not None
