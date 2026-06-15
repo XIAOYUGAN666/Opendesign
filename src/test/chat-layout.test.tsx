@@ -43,7 +43,7 @@ describe("Chat layout", () => {
     expect(values).not.toHaveProperty("pending_attachments");
     expect(values).not.toHaveProperty("model_selection");
     expect(values).not.toHaveProperty("web_search_enabled");
-    expect(values).not.toHaveProperty("dlubal_knowledge_enabled");
+    expect(values).not.toHaveProperty("knowledge_enabled");
 
     expect(options).toEqual(expect.objectContaining({
       multitaskStrategy: "enqueue",
@@ -53,7 +53,7 @@ describe("Chat layout", () => {
         workspace_id: "local-workspace",
         project_id: "local-project",
         web_search_enabled: false,
-        dlubal_knowledge_enabled: false,
+        knowledge_enabled: false,
         ...expectedContext,
       }),
     }));
@@ -74,7 +74,7 @@ describe("Chat layout", () => {
     const menu = screen.getByRole("menu", { name: "工具菜单" });
     expect(toolsButton).toHaveAttribute("aria-expanded", "true");
     expect(within(menu).getByRole("menuitemcheckbox", { name: /联网搜索/ })).toBeInTheDocument();
-    expect(within(menu).getByRole("menuitemcheckbox", { name: /Dlubal 知识库/ })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitemcheckbox", { name: /知识库/ })).toBeInTheDocument();
     expect(within(menu).getByRole("menuitem", { name: /连接器/ })).toHaveAttribute("href", "/connectors");
     expect(within(menu).queryByText("Create an image")).not.toBeInTheDocument();
     expect(within(menu).queryByText("Run deep research")).not.toBeInTheDocument();
@@ -196,7 +196,7 @@ describe("Chat layout", () => {
         return Promise.resolve(jsonResponse({
           thread_id: "thread-a",
           web_search_enabled: false,
-          dlubal_knowledge_enabled: false,
+          knowledge_enabled: false,
         }));
       }
 
@@ -360,7 +360,7 @@ describe("Chat layout", () => {
     await waitFor(() => {
       expectLastSubmitToUseOfficialStreamShape("查一下 LangChain Tavily 最新文档", {
         web_search_enabled: true,
-        dlubal_knowledge_enabled: false,
+        knowledge_enabled: false,
       });
     });
   });
@@ -472,7 +472,7 @@ describe("Chat layout", () => {
       "opendesign.thread.capabilities.draft",
       JSON.stringify({
         web_search_enabled: true,
-        dlubal_knowledge_enabled: false,
+        knowledge_enabled: false,
       }),
     );
     render(<ChatLayout />);
@@ -497,13 +497,13 @@ describe("Chat layout", () => {
   it("restores persisted thread capabilities from the backend before sending a message", async () => {
     const fetchMock = mockAdminFetch(readyKnowledgeStatus, {
       web_search_enabled: false,
-      dlubal_knowledge_enabled: true,
+      knowledge_enabled: true,
     });
 
     render(<ChatLayout />);
 
     const menu = await openToolsMenu();
-    const dlubalToggle = within(menu).getByRole("menuitemcheckbox", { name: /Dlubal 知识库/ });
+    const knowledgeToggle = within(menu).getByRole("menuitemcheckbox", { name: /知识库/ });
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
@@ -512,18 +512,18 @@ describe("Chat layout", () => {
       );
     });
     await waitFor(() => {
-      expect(dlubalToggle).toHaveAttribute("aria-checked", "true");
+      expect(knowledgeToggle).toHaveAttribute("aria-checked", "true");
     });
 
     fireEvent.change(screen.getByTestId("conversation-input"), {
-      target: { value: "用已保存的 Dlubal 能力回答" },
+      target: { value: "用已保存的 knowledge 能力回答" },
     });
     fireEvent.click(screen.getByTestId("conversation-send"));
 
     await waitFor(() => {
-      expectLastSubmitToUseOfficialStreamShape("用已保存的 Dlubal 能力回答", {
+      expectLastSubmitToUseOfficialStreamShape("用已保存的 knowledge 能力回答", {
         web_search_enabled: false,
-        dlubal_knowledge_enabled: true,
+        knowledge_enabled: true,
       });
     });
   });
@@ -571,7 +571,7 @@ describe("Chat layout", () => {
       capabilitiesRequest.resolve(jsonResponse({
         thread_id: "thread-a",
         web_search_enabled: false,
-        dlubal_knowledge_enabled: false,
+        knowledge_enabled: false,
       }));
       await capabilitiesRequest.promise;
     });
@@ -586,12 +586,12 @@ describe("Chat layout", () => {
     await waitFor(() => {
       expectLastSubmitToUseOfficialStreamShape("联网搜索不要被旧快照关掉", {
         web_search_enabled: true,
-        dlubal_knowledge_enabled: false,
+        knowledge_enabled: false,
       });
     });
   });
 
-  it("keeps restored Dlubal capability disabled when the knowledge index is unavailable", async () => {
+  it("keeps restored knowledge capability disabled when the knowledge index is unavailable", async () => {
     const statusRequest = deferred<Response>();
     const capabilitiesRequest = deferred<Response>();
     const noIndexStatus = {
@@ -622,7 +622,7 @@ describe("Chat layout", () => {
     render(<ChatLayout />);
 
     const menu = await openToolsMenu();
-    const dlubalToggle = within(menu).getByRole("menuitemcheckbox", { name: /Dlubal 知识库/ });
+    const knowledgeToggle = within(menu).getByRole("menuitemcheckbox", { name: /知识库/ });
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
@@ -640,44 +640,44 @@ describe("Chat layout", () => {
       await statusRequest.promise;
     });
     await waitFor(() => {
-      expect(dlubalToggle).toHaveTextContent("索引不可用");
+      expect(knowledgeToggle).toHaveTextContent("索引不可用");
     });
 
     await act(async () => {
       capabilitiesRequest.resolve(jsonResponse({
         thread_id: "thread-a",
         web_search_enabled: false,
-        dlubal_knowledge_enabled: true,
+        knowledge_enabled: true,
       }));
       await capabilitiesRequest.promise;
     });
 
     await waitFor(() => {
-      expect(dlubalToggle).toHaveAttribute("aria-checked", "false");
+      expect(knowledgeToggle).toHaveAttribute("aria-checked", "false");
     });
-    expect(dlubalToggle).toHaveTextContent("索引不可用");
+    expect(knowledgeToggle).toHaveTextContent("索引不可用");
 
     fireEvent.change(screen.getByTestId("conversation-input"), {
-      target: { value: "索引不可用时不要恢复 Dlubal" },
+      target: { value: "索引不可用时不要恢复 knowledge" },
     });
     fireEvent.click(screen.getByTestId("conversation-send"));
 
     await waitFor(() => {
-      expectLastSubmitToUseOfficialStreamShape("索引不可用时不要恢复 Dlubal", {
-        dlubal_knowledge_enabled: false,
+      expectLastSubmitToUseOfficialStreamShape("索引不可用时不要恢复 knowledge", {
+        knowledge_enabled: false,
       });
     });
   });
 
-  it("checks knowledge readiness before enabling Dlubal and persists thread capability", async () => {
+  it("checks knowledge readiness before enabling knowledge and persists thread capability", async () => {
     const fetchMock = mockAdminFetch();
     render(<ChatLayout />);
 
     const menu = await openToolsMenu();
-    const dlubalToggle = within(menu).getByRole("menuitemcheckbox", { name: /Dlubal 知识库/ });
-    expect(dlubalToggle).toHaveAttribute("aria-checked", "false");
+    const knowledgeToggle = within(menu).getByRole("menuitemcheckbox", { name: /知识库/ });
+    expect(knowledgeToggle).toHaveAttribute("aria-checked", "false");
 
-    fireEvent.click(dlubalToggle);
+    fireEvent.click(knowledgeToggle);
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
@@ -692,15 +692,15 @@ describe("Chat layout", () => {
           method: "PUT",
           body: JSON.stringify({
             web_search_enabled: false,
-            dlubal_knowledge_enabled: true,
+            knowledge_enabled: true,
           }),
         }),
       );
     });
-    expect(dlubalToggle).toHaveAttribute("aria-checked", "true");
+    expect(knowledgeToggle).toHaveAttribute("aria-checked", "true");
   });
 
-  it("keeps Dlubal enablement from overwriting capability toggles made while readiness is pending", async () => {
+  it("keeps knowledge enablement from overwriting capability toggles made while readiness is pending", async () => {
     const mountStatusRequest = deferred<Response>();
     const enableStatusRequest = deferred<Response>();
     const statusRequests = [mountStatusRequest, enableStatusRequest];
@@ -730,10 +730,10 @@ describe("Chat layout", () => {
     render(<ChatLayout />);
 
     const menu = await openToolsMenu();
-    const dlubalToggle = within(menu).getByRole("menuitemcheckbox", { name: /Dlubal 知识库/ });
+    const knowledgeToggle = within(menu).getByRole("menuitemcheckbox", { name: /知识库/ });
     const webSearchToggle = within(menu).getByRole("menuitemcheckbox", { name: /联网搜索/ });
 
-    fireEvent.click(dlubalToggle);
+    fireEvent.click(knowledgeToggle);
     fireEvent.click(webSearchToggle);
 
     await waitFor(() => {
@@ -750,26 +750,26 @@ describe("Chat layout", () => {
           method: "PUT",
           body: JSON.stringify({
             web_search_enabled: true,
-            dlubal_knowledge_enabled: true,
+            knowledge_enabled: true,
           }),
         }),
       );
     });
 
     fireEvent.change(screen.getByTestId("conversation-input"), {
-      target: { value: "用 Dlubal 知识库并联网查一下" },
+      target: { value: "用 知识库并联网查一下" },
     });
     fireEvent.click(screen.getByTestId("conversation-send"));
 
     await waitFor(() => {
-      expectLastSubmitToUseOfficialStreamShape("用 Dlubal 知识库并联网查一下", {
+      expectLastSubmitToUseOfficialStreamShape("用 知识库并联网查一下", {
         web_search_enabled: true,
-        dlubal_knowledge_enabled: true,
+        knowledge_enabled: true,
       });
     });
   });
 
-  it("does not enable Dlubal when the knowledge index is unavailable", async () => {
+  it("does not enable knowledge when the knowledge index is unavailable", async () => {
     mockAdminFetch({
       status: "no_index",
       enabled_source_count: 1,
@@ -782,19 +782,19 @@ describe("Chat layout", () => {
     render(<ChatLayout />);
 
     const menu = await openToolsMenu();
-    const dlubalToggle = within(menu).getByRole("menuitemcheckbox", { name: /Dlubal 知识库/ });
-    fireEvent.click(dlubalToggle);
+    const knowledgeToggle = within(menu).getByRole("menuitemcheckbox", { name: /知识库/ });
+    fireEvent.click(knowledgeToggle);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("索引不可用");
-    expect(dlubalToggle).toHaveAttribute("aria-checked", "false");
+    expect(knowledgeToggle).toHaveAttribute("aria-checked", "false");
   });
 
-  it("disables persisted Dlubal capability when mount-time knowledge status is unavailable", async () => {
+  it("disables persisted knowledge capability when mount-time knowledge status is unavailable", async () => {
     window.localStorage.setItem(
       "opendesign.thread.capabilities.thread-a",
       JSON.stringify({
         web_search_enabled: false,
-        dlubal_knowledge_enabled: true,
+        knowledge_enabled: true,
       }),
     );
     mockAdminFetch({
@@ -810,11 +810,11 @@ describe("Chat layout", () => {
     render(<ChatLayout />);
 
     const menu = await openToolsMenu();
-    const dlubalToggle = within(menu).getByRole("menuitemcheckbox", { name: /Dlubal 知识库/ });
+    const knowledgeToggle = within(menu).getByRole("menuitemcheckbox", { name: /知识库/ });
     await waitFor(() => {
-      expect(dlubalToggle).toHaveAttribute("aria-checked", "false");
+      expect(knowledgeToggle).toHaveAttribute("aria-checked", "false");
     });
-    expect(dlubalToggle).toHaveTextContent("索引不可用");
+    expect(knowledgeToggle).toHaveTextContent("索引不可用");
 
     fireEvent.change(screen.getByTestId("conversation-input"), {
       target: { value: "检查一下模型" },
@@ -823,7 +823,7 @@ describe("Chat layout", () => {
 
     await waitFor(() => {
       expectLastSubmitToUseOfficialStreamShape("检查一下模型", {
-        dlubal_knowledge_enabled: false,
+        knowledge_enabled: false,
       });
     });
   });

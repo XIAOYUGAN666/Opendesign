@@ -83,7 +83,7 @@ def tool_enabled_for_run_context(
     if _is_web_search_tool(tool):
         return _capability_flag(context, "web_search_enabled")
     if _is_knowledge_tool(tool):
-        return _capability_flag(context, "dlubal_knowledge_enabled")
+        return _capability_flag(context, "knowledge_enabled")
     return True
 
 

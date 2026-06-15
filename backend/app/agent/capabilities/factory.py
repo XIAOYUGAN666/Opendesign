@@ -89,7 +89,7 @@ def build_capability_catalog_from_tools(
         knowledge_tools,
         source="rag",
         group="knowledge",
-        requires_flag="dlubal_knowledge_enabled",
+        requires_flag="knowledge_enabled",
         risk_level="read",
         read_only=True,
     )

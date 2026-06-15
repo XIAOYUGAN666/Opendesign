@@ -241,7 +241,7 @@ function mockAdminFetch(
   knowledgeStatus: Record<string, unknown> | Record<string, unknown>[] = readyKnowledgeStatus,
   threadCapabilities = {
     web_search_enabled: false,
-    dlubal_knowledge_enabled: false,
+    knowledge_enabled: false,
   },
 ) {
   const knowledgeStatusQueue = Array.isArray(knowledgeStatus) ? [...knowledgeStatus] : [knowledgeStatus];
@@ -272,63 +272,53 @@ function mockAdminFetch(
       return jsonResponse({
         thread_id: decodeURIComponent(url.match(/\/api\/threads\/([^/]+)\/capabilities$/)?.[1] ?? "thread-a"),
         web_search_enabled: false,
-        dlubal_knowledge_enabled: true,
+        knowledge_enabled: true,
       });
     }
 
-    if (url.endsWith("/api/admin/knowledge/sources/scan") && method === "POST") {
+    if (url.endsWith("/api/admin/knowledge/files/upload") && method === "POST") {
       return jsonResponse({
-        root: "D:\\AI\\Dlubal\\知识库合集",
-        summary: { pdf: 1, url: 1 },
-        items: [
+        summary: { file: 1, directory: 0, url: 0 },
+        items: [],
+        jobs: [],
+      });
+    }
+
+    if (url.endsWith("/api/admin/knowledge/files/import-paths") && method === "POST") {
+      return jsonResponse({
+        summary: { file: 1, directory: 0, url: 0 },
+        items: [],
+        jobs: [],
+      });
+    }
+
+    if (url.endsWith("/api/admin/knowledge/directories") && method === "POST") {
+      return jsonResponse({
+        summary: { file: 1, directory: 1, url: 0 },
+        items: [],
+        jobs: [],
+      });
+    }
+
+    if (url.endsWith("/api/admin/knowledge/urls") && method === "POST") {
+      return jsonResponse({
+        summary: { file: 0, directory: 0, url: 1 },
+        items: [],
+        jobs: [],
+      });
+    }
+
+    if (url.endsWith("/api/admin/knowledge/retrieval-test") && method === "POST") {
+      return jsonResponse({
+        query: "支架",
+        hits: [
           {
-            id: "pdf-1",
-            type: "pdf",
-            title: "RFEM6用户手册",
-            category: "软件使用手册",
-            path_or_url: "D:\\AI\\Dlubal\\知识库合集\\RFEM6用户手册.pdf",
-            enabled: true,
-            status: "discovered",
+            chunk_id: "chunk-1",
+            content: "柔性光伏支架需要结合索力、位移和边界条件进行复核。",
+            citation: "案例2 柔性光伏支架.pdf p.1",
+            combined_score: 0.88,
           },
         ],
-      });
-    }
-
-    if (url.endsWith("/api/admin/knowledge/sources/import") && method === "POST") {
-      return jsonResponse({
-        summary: { pdf: 1, url: 1 },
-        items: [
-          {
-            id: "provided-pdf-1",
-            type: "pdf",
-            title: "用户提供-RFEM案例",
-            category: "项目资料",
-            path_or_url: "D:\\projects\\用户提供-RFEM案例.pdf",
-            enabled: true,
-            status: "provided",
-          },
-          {
-            id: "provided-url-1",
-            type: "url",
-            title: "docs.dlubal.com/project-note",
-            category: "项目资料",
-            path_or_url: "https://docs.dlubal.com/project-note",
-            enabled: true,
-            status: "provided",
-          },
-        ],
-      });
-    }
-
-    if (url.endsWith("/api/admin/knowledge/index/rebuild") && method === "POST") {
-      return jsonResponse({
-        job: {
-          id: "rebuild-1",
-          mode: "rebuild",
-          status: "queued",
-          progress: 0,
-          started_at: "2026-05-27T00:00:00Z",
-        },
       });
     }
 
@@ -336,39 +326,63 @@ function mockAdminFetch(
       return jsonResponse({
         items: [
           {
-            id: "pdf-1",
-            type: "pdf",
-            title: "RFEM6用户手册",
-            category: "软件使用手册",
-            path_or_url: "D:\\AI\\Dlubal\\知识库合集\\RFEM6用户手册.pdf",
+            id: "file-1",
+            source_type: "file",
+            display_name: "案例2 柔性光伏支架.pdf",
+            uri: "D:\\AI\\知识库合集\\案例2 柔性光伏支架.pdf",
             enabled: true,
-            status: "discovered",
+            status: "indexed",
+            chunk_count: 12,
+            size_bytes: 5452595,
+            updated_at: "2026-05-27T17:12:00Z",
+          },
+          {
+            id: "directory-1",
+            source_type: "directory",
+            display_name: "知识库合集",
+            uri: "D:\\AI\\知识库合集",
+            enabled: true,
+            status: "indexed",
+            chunk_count: 0,
+            updated_at: "2026-05-27T17:34:00Z",
           },
           {
             id: "url-1",
-            type: "url",
-            title: "Dlubal公众号文章 #1",
-            category: "公众号文章等网页链接",
-            path_or_url: "https://mp.weixin.qq.com/s/example-a",
+            source_type: "url",
+            display_name: "https://example.com/project-note",
+            uri: "https://example.com/project-note",
             enabled: true,
-            status: "registered",
+            status: "pending",
+            chunk_count: 0,
+            updated_at: "2026-05-27T17:40:00Z",
           },
         ],
       });
     }
 
-    if (url.endsWith("/api/admin/knowledge/index-jobs")) {
+    if (url.endsWith("/api/admin/knowledge/jobs") || url.endsWith("/api/admin/knowledge/logs")) {
       return jsonResponse({
         items: [
           {
-            id: "rebuild-0",
-            mode: "rebuild",
+            id: "parse-1",
+            source_id: "file-1",
+            job_type: "parse",
             status: "completed",
             progress: 1,
-            started_at: "2026-05-26T12:00:00Z",
-            finished_at: "2026-05-26T12:03:00Z",
+            started_at: "2026-05-27T17:13:00Z",
+            finished_at: "2026-05-27T17:14:00Z",
           },
         ],
+      });
+    }
+
+    if (url.endsWith("/api/admin/knowledge/config")) {
+      return jsonResponse({
+        chunk_size: 1000,
+        chunk_overlap: 150,
+        similarity_threshold: 0.2,
+        vector_weight: 0.3,
+        top_k: 8,
       });
     }
 

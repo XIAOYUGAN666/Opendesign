@@ -26,9 +26,6 @@ class AppSettings:
     knowledge_storage_root: Path
     knowledge_vectorstore_path: Path
     knowledge_embedding_model: str
-    dlubal_knowledge_root: Path
-    dlubal_vectorstore_path: Path
-    embedding_model: str
     mcp_servers: dict[str, dict[str, Any]]
     mcp_config_path: Path
     attachment_capabilities: dict[str, Any]
@@ -201,14 +198,6 @@ def load_settings() -> AppSettings:
         "OPENDESIGN_KNOWLEDGE_EMBEDDING_MODEL",
         "text-embedding-3-large",
     ).strip()
-    dlubal_knowledge_root = Path(os.getenv("DLUBAL_KNOWLEDGE_ROOT", r"D:\AI\Dlubal\知识库合集"))
-    dlubal_vectorstore_path = Path(
-        os.getenv(
-            "DLUBAL_VECTORSTORE_PATH",
-            str(repo_dir / ".langgraph_api" / "knowledge" / "dlubal"),
-        )
-    )
-    embedding_model = os.getenv("DLUBAL_EMBEDDING_MODEL", knowledge_embedding_model).strip()
     skills_dir = _load_backend_scoped_path("OPENDESIGN_SKILLS_DIR", _BACKEND_SKILLS_DIR)
 
     loaded_mcp_config_path = mcp_config_path()
@@ -225,9 +214,6 @@ def load_settings() -> AppSettings:
         knowledge_storage_root=knowledge_storage_root,
         knowledge_vectorstore_path=knowledge_vectorstore_path,
         knowledge_embedding_model=knowledge_embedding_model,
-        dlubal_knowledge_root=dlubal_knowledge_root,
-        dlubal_vectorstore_path=dlubal_vectorstore_path,
-        embedding_model=embedding_model,
         mcp_servers=mcp_servers,
         mcp_config_path=loaded_mcp_config_path,
         attachment_capabilities=attachment_capabilities,

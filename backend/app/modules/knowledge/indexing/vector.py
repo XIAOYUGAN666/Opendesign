@@ -39,6 +39,10 @@ class ChromaVectorIndex:
         ]
         self.store.add_documents(documents, ids=ids)
 
+    def delete_chunks(self, chunk_ids: list[str]) -> None:
+        if chunk_ids:
+            self.store.delete(ids=chunk_ids)
+
     def search(self, query: str, *, k: int) -> list[dict[str, float | str]]:
         results = self.store.similarity_search_with_score(query, k=k)
         hits: list[dict[str, float | str]] = []

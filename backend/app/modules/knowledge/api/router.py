@@ -9,12 +9,19 @@ from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, Uploa
 from app.modules.knowledge.api.schemas import (
     DirectoryCreateRequest,
     ImportPathsRequest,
+    KnowledgeConfigRequest,
     RetrievalTestRequest,
     ToggleSourceRequest,
     UrlCreateRequest,
 )
 from app.modules.knowledge.ingestion.jobs import parse_source_job
-from app.modules.knowledge.models import KnowledgeSourceCreate, SourceType
+from app.modules.knowledge.indexing.vector import ChromaVectorIndex
+from app.modules.knowledge.models import (
+    KnowledgeConfig,
+    KnowledgeSourceCreate,
+    SourceStatus,
+    SourceType,
+)
 from app.modules.knowledge.retrieval import service as retrieval_service
 from app.modules.knowledge.storage.files import KnowledgeFileStorage, StoredKnowledgeFile
 from app.modules.knowledge.storage.repository import KnowledgeRepository
@@ -31,6 +38,13 @@ def file_storage() -> KnowledgeFileStorage:
     return KnowledgeFileStorage(SETTINGS.knowledge_storage_root)
 
 
+def knowledge_vector_index() -> ChromaVectorIndex:
+    return ChromaVectorIndex(
+        SETTINGS.knowledge_vectorstore_path,
+        SETTINGS.knowledge_embedding_model,
+    )
+
+
 def _source_to_dict(source) -> dict[str, object]:
     return source.to_dict()
 
@@ -41,6 +55,16 @@ def _job_to_dict(job) -> dict[str, object]:
 
 def _chunk_to_dict(chunk) -> dict[str, object]:
     return chunk.to_dict()
+
+
+def _config_to_dict(config: KnowledgeConfig) -> dict[str, object]:
+    return {
+        "chunk_size": config.chunk_size,
+        "chunk_overlap": config.chunk_overlap,
+        "similarity_threshold": config.similarity_threshold,
+        "vector_weight": config.vector_weight,
+        "top_k": config.top_k,
+    }
 
 
 def run_retrieval_test(
@@ -76,6 +100,54 @@ def _summary(items: list[dict[str, object]]) -> dict[str, int]:
     }
 
 
+def _knowledge_status(repo: KnowledgeRepository) -> dict[str, object]:
+    sources = repo.list_sources()
+    jobs = repo.list_jobs()
+    enabled_sources = [source for source in sources if source.enabled]
+    indexed_sources = [
+        source for source in enabled_sources if source.status == SourceStatus.INDEXED
+    ]
+    chunk_count = sum(len(repo.list_chunks(source.id)) for source in indexed_sources)
+    latest_job = jobs[0] if jobs else None
+    if latest_job and latest_job.status in {"queued", "running"}:
+        status = "indexing"
+    elif latest_job and latest_job.status == "failed":
+        status = "error"
+    elif any(source.status == SourceStatus.FAILED for source in enabled_sources):
+        status = "error"
+    elif indexed_sources and chunk_count > 0:
+        status = "ready"
+    elif enabled_sources:
+        status = "stale"
+    else:
+        status = "no_index"
+    last_indexed_at = max(
+        (source.updated_at for source in indexed_sources),
+        default=None,
+    )
+    error = (
+        latest_job.error_message
+        if latest_job and latest_job.status == "failed"
+        else next(
+            (
+                source.error_message
+                for source in enabled_sources
+                if source.status == SourceStatus.FAILED and source.error_message
+            ),
+            None,
+        )
+    )
+    return {
+        "status": status,
+        "enabled_source_count": len(enabled_sources),
+        "indexed_source_count": len(indexed_sources),
+        "chunk_count": chunk_count,
+        "last_indexed_at": last_indexed_at,
+        "latest_job": _job_to_dict(latest_job) if latest_job else None,
+        "error": error,
+    }
+
+
 def _create_file_source(
     repo: KnowledgeRepository,
     stored: StoredKnowledgeFile,
@@ -105,7 +177,13 @@ def _queue_parse_jobs(
     for item in items:
         source_id = str(item["id"])
         job = repo.create_job(source_id, "parse")
-        background_tasks.add_task(parse_source_job, repo, source_id, job.id)
+        background_tasks.add_task(
+            parse_source_job,
+            repo,
+            source_id,
+            job.id,
+            knowledge_vector_index,
+        )
         jobs.append(_job_to_dict(job))
     return jobs
 
@@ -115,6 +193,49 @@ async def list_sources():
     repo = knowledge_repository()
     sources = await asyncio.to_thread(repo.list_sources)
     return {"items": [_source_to_dict(source) for source in sources]}
+
+
+@router.get("/api/admin/knowledge/status")
+async def get_status():
+    repo = knowledge_repository()
+    return await asyncio.to_thread(_knowledge_status, repo)
+
+
+@router.get("/api/admin/knowledge/jobs")
+async def list_jobs():
+    repo = knowledge_repository()
+    jobs = await asyncio.to_thread(repo.list_jobs)
+    return {"items": [_job_to_dict(job) for job in jobs]}
+
+
+@router.get("/api/admin/knowledge/logs")
+async def list_logs():
+    repo = knowledge_repository()
+    jobs = await asyncio.to_thread(repo.list_jobs)
+    return {"items": [_job_to_dict(job) for job in jobs]}
+
+
+@router.get("/api/admin/knowledge/config")
+async def get_config():
+    repo = knowledge_repository()
+    config = await asyncio.to_thread(repo.get_config)
+    return _config_to_dict(config)
+
+
+@router.put("/api/admin/knowledge/config")
+async def save_config(request: KnowledgeConfigRequest):
+    repo = knowledge_repository()
+    config = await asyncio.to_thread(
+        repo.save_config,
+        KnowledgeConfig(
+            chunk_size=request.chunk_size,
+            chunk_overlap=request.chunk_overlap,
+            similarity_threshold=request.similarity_threshold,
+            vector_weight=request.vector_weight,
+            top_k=request.top_k,
+        ),
+    )
+    return _config_to_dict(config)
 
 
 @router.post("/api/admin/knowledge/files/upload")
@@ -216,7 +337,13 @@ async def parse_source(source_id: str, background_tasks: BackgroundTasks):
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     job = await asyncio.to_thread(repo.create_job, source_id, "parse")
-    background_tasks.add_task(parse_source_job, repo, source_id, job.id)
+    background_tasks.add_task(
+        parse_source_job,
+        repo,
+        source_id,
+        job.id,
+        knowledge_vector_index,
+    )
     return {"job": _job_to_dict(job)}
 
 
@@ -253,5 +380,10 @@ async def toggle_source(source_id: str, request: ToggleSourceRequest):
 @router.delete("/api/admin/knowledge/sources/{source_id}")
 async def delete_source(source_id: str):
     repo = knowledge_repository()
+    chunks = await asyncio.to_thread(repo.list_chunks, source_id)
+    await asyncio.to_thread(
+        knowledge_vector_index().delete_chunks,
+        [chunk.id for chunk in chunks],
+    )
     await asyncio.to_thread(repo.delete_source, source_id)
     return {"ok": True}

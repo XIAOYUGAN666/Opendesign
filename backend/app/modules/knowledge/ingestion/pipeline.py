@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import hashlib
 import mimetypes
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Protocol
 
 from langchain_core.documents import Document
 
@@ -15,7 +17,7 @@ from app.modules.knowledge.ingestion.parsers import (
     UrlParser,
 )
 from app.modules.knowledge.ingestion.splitters import split_documents
-from app.modules.knowledge.models import SourceStatus, SourceType
+from app.modules.knowledge.models import KnowledgeChunkRecord, SourceStatus, SourceType
 from app.modules.knowledge.storage.repository import KnowledgeRepository
 
 
@@ -26,9 +28,22 @@ class ParseResult:
     chunk_count: int
 
 
+class VectorIndexWriter(Protocol):
+    def upsert_chunks(self, chunks: Sequence[KnowledgeChunkRecord]) -> None:
+        pass
+
+    def delete_chunks(self, chunk_ids: list[str]) -> None:
+        pass
+
+
 class KnowledgeIngestionPipeline:
-    def __init__(self, repo: KnowledgeRepository) -> None:
+    def __init__(
+        self,
+        repo: KnowledgeRepository,
+        vector_index: VectorIndexWriter,
+    ) -> None:
         self.repo = repo
+        self.vector_index = vector_index
 
     def parse_source(self, source_id: str) -> ParseResult:
         source = self.repo.get_source(source_id)
@@ -56,11 +71,14 @@ class KnowledgeIngestionPipeline:
                 metadata={**metadata, "document_id": document.id},
             )
             chunks = split_documents(docs, self.repo.get_config())
+            previous_chunks = self.repo.list_chunks(source.id)
+            self.vector_index.delete_chunks([chunk.id for chunk in previous_chunks])
             stored = self.repo.replace_document_chunks(
                 document_id=document.id,
                 source_id=source.id,
                 chunks=self._chunks_to_rows(chunks),
             )
+            self.vector_index.upsert_chunks(stored)
             self.repo.update_source_status(source.id, status=SourceStatus.INDEXED)
             return ParseResult(
                 source_id=source.id,

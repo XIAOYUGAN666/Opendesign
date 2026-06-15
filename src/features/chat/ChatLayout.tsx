@@ -71,7 +71,7 @@ const AGENT_RESOURCE_METADATA = {
 };
 const DEFAULT_CAPABILITIES: ThreadCapabilities = {
   web_search_enabled: false,
-  dlubal_knowledge_enabled: false,
+  knowledge_enabled: false,
 };
 const DEFAULT_MODEL_SELECTION: ModelSelection = { mode: "auto" };
 const MODEL_CATALOG = DEFAULT_MODEL_CATALOG;
@@ -191,7 +191,7 @@ function loadCapabilities(threadId: string | null): ThreadCapabilities {
     const parsed = JSON.parse(raw) as Partial<ThreadCapabilities>;
     return {
       web_search_enabled: Boolean(parsed.web_search_enabled),
-      dlubal_knowledge_enabled: Boolean(parsed.dlubal_knowledge_enabled),
+      knowledge_enabled: Boolean(parsed.knowledge_enabled),
     };
   } catch {
     return DEFAULT_CAPABILITIES;
@@ -219,7 +219,7 @@ function saveModelSelection(selection: ModelSelection): void {
   window.localStorage.setItem(MODEL_SELECTION_STORAGE_KEY, JSON.stringify(selection));
 }
 
-function canEnableDlubal(status: KnowledgeStatus | null): boolean {
+function canEnableKnowledge(status: KnowledgeStatus | null): boolean {
   return status?.status === "ready";
 }
 
@@ -245,13 +245,13 @@ function sanitizeCapabilitiesForKnowledgeStatus(
   capabilities: ThreadCapabilities,
   status: KnowledgeStatus | null,
 ): ThreadCapabilities {
-  if (status && !canEnableDlubal(status)) {
-    return { ...capabilities, dlubal_knowledge_enabled: false };
+  if (status && !canEnableKnowledge(status)) {
+    return { ...capabilities, knowledge_enabled: false };
   }
   return capabilities;
 }
 
-function dlubalStatusLabel(
+function knowledgeStatusLabel(
   status: KnowledgeStatus | null,
   enabled: boolean,
   loading: boolean,
@@ -262,7 +262,7 @@ function dlubalStatusLabel(
   if (enabled) {
     return "已启用";
   }
-  if (status && !canEnableDlubal(status)) {
+  if (status && !canEnableKnowledge(status)) {
     return "索引不可用";
   }
   return "未启用";
@@ -695,10 +695,10 @@ export function ChatLayout() {
         if (!cancelled) {
           knowledgeStatusRef.current = status;
           setKnowledgeStatus(status);
-          if (!canEnableDlubal(status) && capabilitiesRef.current.dlubal_knowledge_enabled) {
+          if (!canEnableKnowledge(status) && capabilitiesRef.current.knowledge_enabled) {
             void commitCapabilities({
               ...capabilitiesRef.current,
-              dlubal_knowledge_enabled: false,
+              knowledge_enabled: false,
             });
           }
         }
@@ -815,18 +815,18 @@ export function ChatLayout() {
     setSubmitError("");
     setKnowledgeStatusMessage("");
 
-    if (key === "dlubal_knowledge_enabled" && !capabilitiesRef.current.dlubal_knowledge_enabled) {
+    if (key === "knowledge_enabled" && !capabilitiesRef.current.knowledge_enabled) {
       setIsKnowledgeStatusLoading(true);
       try {
         const status = await fetchKnowledgeStatus();
         knowledgeStatusRef.current = status;
         setKnowledgeStatus(status);
-        if (!canEnableDlubal(status)) {
+        if (!canEnableKnowledge(status)) {
           setKnowledgeStatusMessage("索引不可用");
-          if (capabilitiesRef.current.dlubal_knowledge_enabled) {
+          if (capabilitiesRef.current.knowledge_enabled) {
             await commitCapabilities({
               ...capabilitiesRef.current,
-              dlubal_knowledge_enabled: false,
+              knowledge_enabled: false,
             });
           }
           return;
@@ -936,7 +936,7 @@ export function ChatLayout() {
         workspace_id: LANGGRAPH_WORKSPACE_ID,
         project_id: LANGGRAPH_PROJECT_ID,
         web_search_enabled: capabilitiesRef.current.web_search_enabled,
-        dlubal_knowledge_enabled: capabilitiesRef.current.dlubal_knowledge_enabled,
+        knowledge_enabled: capabilitiesRef.current.knowledge_enabled,
         enabled_mcp_servers: enabledMcpServersFromSettings(threadMcpSettingsRef.current),
         enabled_tool_groups: enabledToolGroupsFromSettings(threadMcpSettingsRef.current),
       };
@@ -1270,9 +1270,9 @@ export function ChatLayout() {
       composer={
         <Composer
           capabilities={capabilities}
-          dlubalStatus={dlubalStatusLabel(
+          knowledgeStatus={knowledgeStatusLabel(
             knowledgeStatus,
-            capabilities.dlubal_knowledge_enabled,
+            capabilities.knowledge_enabled,
             isKnowledgeStatusLoading,
           )}
           draft={draft}

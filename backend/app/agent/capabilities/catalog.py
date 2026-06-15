@@ -348,7 +348,7 @@ def describe_tool(
             group=group or "knowledge",
             risk_level=risk_level or "read",
             read_only=True if read_only is None else read_only,
-            requires_flag=requires_flag or "dlubal_knowledge_enabled",
+            requires_flag=requires_flag or "knowledge_enabled",
             requires_confirmation=False if requires_confirmation is None else requires_confirmation,
             enabled_by_default=False if enabled_by_default is None else enabled_by_default,
             description=description,

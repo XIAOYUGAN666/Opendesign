@@ -138,7 +138,7 @@ function expectLastSubmitToUseMcpContext(
       workspace_id: "local-workspace",
       project_id: "local-project",
       web_search_enabled: false,
-      dlubal_knowledge_enabled: false,
+      knowledge_enabled: false,
       ...expectedContext,
     }),
   }));

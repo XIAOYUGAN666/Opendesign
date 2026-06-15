@@ -27,7 +27,7 @@ class ThreadCapabilityStore:
             CREATE TABLE IF NOT EXISTS thread_capabilities (
               thread_id TEXT PRIMARY KEY,
               web_search_enabled INTEGER NOT NULL DEFAULT 0,
-              dlubal_knowledge_enabled INTEGER NOT NULL,
+              knowledge_enabled INTEGER NOT NULL,
               updated_at TEXT NOT NULL
             )
             """
@@ -41,18 +41,29 @@ class ThreadCapabilityStore:
                 "ADD COLUMN web_search_enabled INTEGER NOT NULL DEFAULT 0"
             )
             columns.add("web_search_enabled")
-        if "rfem_mcp_enabled" in columns:
-            self._drop_legacy_rfem_column(conn)
+        if "knowledge_enabled" not in columns:
+            conn.execute(
+                "ALTER TABLE thread_capabilities "
+                "ADD COLUMN knowledge_enabled INTEGER NOT NULL DEFAULT 0"
+            )
+            if "dlubal_knowledge_enabled" in columns:
+                conn.execute(
+                    "UPDATE thread_capabilities "
+                    "SET knowledge_enabled = dlubal_knowledge_enabled"
+                )
+            columns.add("knowledge_enabled")
+        if {"rfem_mcp_enabled", "dlubal_knowledge_enabled"}.intersection(columns):
+            self._drop_legacy_columns(conn)
         conn.commit()
 
-    def _drop_legacy_rfem_column(self, conn: sqlite3.Connection) -> None:
+    def _drop_legacy_columns(self, conn: sqlite3.Connection) -> None:
         conn.execute("DROP TABLE IF EXISTS thread_capabilities_new")
         conn.execute(
             """
             CREATE TABLE thread_capabilities_new (
               thread_id TEXT PRIMARY KEY,
               web_search_enabled INTEGER NOT NULL DEFAULT 0,
-              dlubal_knowledge_enabled INTEGER NOT NULL,
+              knowledge_enabled INTEGER NOT NULL,
               updated_at TEXT NOT NULL
             )
             """
@@ -60,9 +71,9 @@ class ThreadCapabilityStore:
         conn.execute(
             """
             INSERT INTO thread_capabilities_new (
-              thread_id, web_search_enabled, dlubal_knowledge_enabled, updated_at
+              thread_id, web_search_enabled, knowledge_enabled, updated_at
             )
-            SELECT thread_id, web_search_enabled, dlubal_knowledge_enabled, updated_at
+            SELECT thread_id, web_search_enabled, knowledge_enabled, updated_at
             FROM thread_capabilities
             """
         )
@@ -74,23 +85,23 @@ class ThreadCapabilityStore:
         thread_id: str,
         *,
         web_search_enabled: bool,
-        dlubal_knowledge_enabled: bool,
+        knowledge_enabled: bool,
     ) -> dict[str, Any]:
         with self._connect() as conn:
             conn.execute(
                 """
                 INSERT INTO thread_capabilities (
-                  thread_id, web_search_enabled, dlubal_knowledge_enabled, updated_at
+                  thread_id, web_search_enabled, knowledge_enabled, updated_at
                 ) VALUES (?, ?, ?, ?)
                 ON CONFLICT(thread_id) DO UPDATE SET
                   web_search_enabled=excluded.web_search_enabled,
-                  dlubal_knowledge_enabled=excluded.dlubal_knowledge_enabled,
+                  knowledge_enabled=excluded.knowledge_enabled,
                   updated_at=excluded.updated_at
                 """,
                 (
                     thread_id,
                     int(web_search_enabled),
-                    int(dlubal_knowledge_enabled),
+                    int(knowledge_enabled),
                     utc_now(),
                 ),
             )
@@ -107,11 +118,11 @@ class ThreadCapabilityStore:
             return {
                 "thread_id": thread_id,
                 "web_search_enabled": False,
-                "dlubal_knowledge_enabled": False,
+                "knowledge_enabled": False,
             }
         return {
             "thread_id": row["thread_id"],
             "web_search_enabled": bool(row["web_search_enabled"]),
-            "dlubal_knowledge_enabled": bool(row["dlubal_knowledge_enabled"]),
+            "knowledge_enabled": bool(row["knowledge_enabled"]),
             "updated_at": row["updated_at"],
         }

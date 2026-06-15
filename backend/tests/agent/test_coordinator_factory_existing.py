@@ -70,7 +70,7 @@ def test_context_from_submit_uses_runtime_context_before_state() -> None:
             "project_id": "project-a",
             "model": "openai:gpt-5.4-mini",
             "web_search_enabled": True,
-            "dlubal_knowledge_enabled": True,
+            "knowledge_enabled": True,
             "enabled_mcp_servers": ["rfem"],
             "enabled_tool_groups": ["rfem.read"],
         },
@@ -83,7 +83,7 @@ def test_context_from_submit_uses_runtime_context_before_state() -> None:
         project_id="project-a",
         model="openai:gpt-5.4-mini",
         web_search_enabled=True,
-        dlubal_knowledge_enabled=True,
+        knowledge_enabled=True,
         enabled_mcp_servers=("rfem",),
         enabled_tool_groups=("rfem.read",),
     )
@@ -105,14 +105,14 @@ def test_context_from_submit_parses_runtime_capability_flags() -> None:
     context = context_from_submit(
         {
             "web_search_enabled": "false",
-            "dlubal_knowledge_enabled": "true",
+            "knowledge_enabled": "true",
         },
         {},
         settings,
     )
 
     assert context.web_search_enabled is False
-    assert context.dlubal_knowledge_enabled is True
+    assert context.knowledge_enabled is True
 
 
 def test_resolve_model_name_rejects_empty_values() -> None:
@@ -132,19 +132,19 @@ def test_capability_scoped_tools_use_runtime_context() -> None:
 
     disabled = filter_tools_for_run_context(
         tools,
-        OpenDesignRunContext(web_search_enabled=False, dlubal_knowledge_enabled=False),
+        OpenDesignRunContext(web_search_enabled=False, knowledge_enabled=False),
     )
     assert [tool.name for tool in disabled] == ["read_project_status"]
 
     web_only = filter_tools_for_run_context(
         tools,
-        OpenDesignRunContext(web_search_enabled=True, dlubal_knowledge_enabled=False),
+        OpenDesignRunContext(web_search_enabled=True, knowledge_enabled=False),
     )
     assert [tool.name for tool in web_only] == ["tavily_search", "read_project_status"]
 
     all_enabled = filter_tools_for_run_context(
         tools,
-        OpenDesignRunContext(web_search_enabled=True, dlubal_knowledge_enabled=True),
+        OpenDesignRunContext(web_search_enabled=True, knowledge_enabled=True),
     )
     assert [tool.name for tool in all_enabled] == [
         "tavily_search",
@@ -168,7 +168,7 @@ def test_capability_scoped_tools_read_mapping_runtime_context() -> None:
         runtime=SimpleNamespace(
             context={
                 "web_search_enabled": True,
-                "dlubal_knowledge_enabled": False,
+                "knowledge_enabled": False,
             }
         ),
         tools=[tavily_search, search_knowledge, read_project_status],
@@ -192,7 +192,7 @@ def test_capability_scoped_tools_await_async_model_handler() -> None:
         runtime=SimpleNamespace(
             context=OpenDesignRunContext(
                 web_search_enabled=True,
-                dlubal_knowledge_enabled=False,
+                knowledge_enabled=False,
             )
         ),
         tools=[tavily_search, search_knowledge, read_project_status],
@@ -218,7 +218,7 @@ def test_capability_scoped_tools_await_async_model_handler() -> None:
 def test_capability_scoped_tools_block_disabled_direct_tool_calls() -> None:
     middleware = CapabilityScopedToolsMiddleware()
     request = SimpleNamespace(
-        runtime=SimpleNamespace(context=OpenDesignRunContext(dlubal_knowledge_enabled=False)),
+        runtime=SimpleNamespace(context=OpenDesignRunContext(knowledge_enabled=False)),
         tool=search_knowledge,
         tool_call={"id": "call-disabled", "name": "search_knowledge"},
     )

@@ -16,7 +16,7 @@ class OpenDesignRunContext:
     permissions: frozenset[str] = frozenset()
     model: str = ""
     web_search_enabled: bool = False
-    dlubal_knowledge_enabled: bool = False
+    knowledge_enabled: bool = False
     enabled_mcp_servers: Sequence[str] = ()
     enabled_tool_groups: Sequence[str] = ()
 
@@ -71,7 +71,7 @@ def context_from_submit(
         permissions=frozenset(_clean_tuple(raw_context.get("permissions"))),
         model=model,
         web_search_enabled=_clean_bool(raw_context.get("web_search_enabled")),
-        dlubal_knowledge_enabled=_clean_bool(raw_context.get("dlubal_knowledge_enabled")),
+        knowledge_enabled=_clean_bool(raw_context.get("knowledge_enabled")),
         enabled_mcp_servers=_clean_tuple(raw_context.get("enabled_mcp_servers")),
         enabled_tool_groups=_clean_tuple(raw_context.get("enabled_tool_groups")),
     )

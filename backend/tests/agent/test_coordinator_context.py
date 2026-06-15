@@ -13,7 +13,7 @@ def test_context_from_submit_prefers_runtime_context_values() -> None:
             "permissions": ["agents:run", "agents:run", "knowledge:read"],
             "model": "openai:gpt-5.4-mini",
             "web_search_enabled": "true",
-            "dlubal_knowledge_enabled": "1",
+            "knowledge_enabled": "1",
             "enabled_mcp_servers": ["rfem", "rfem", ""],
             "enabled_tool_groups": ["read_only", "model_editing"],
         },
@@ -34,7 +34,7 @@ def test_context_from_submit_prefers_runtime_context_values() -> None:
         permissions=frozenset({"agents:run", "knowledge:read"}),
         model="openai:gpt-5.4-mini",
         web_search_enabled=True,
-        dlubal_knowledge_enabled=True,
+        knowledge_enabled=True,
         enabled_mcp_servers=("rfem",),
         enabled_tool_groups=("read_only", "model_editing"),
     )
@@ -63,7 +63,7 @@ def test_context_from_submit_ignores_legacy_state_model_selection() -> None:
         project_id="local-project",
         model="openai:gpt-5.4-mini",
         web_search_enabled=False,
-        dlubal_knowledge_enabled=False,
+        knowledge_enabled=False,
         enabled_mcp_servers=(),
         enabled_tool_groups=(),
     )

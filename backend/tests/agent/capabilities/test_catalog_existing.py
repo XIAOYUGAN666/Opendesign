@@ -77,7 +77,7 @@ def test_tool_registry_records_source_policy_and_flag_metadata():
 
     assert by_name["search_knowledge"].source == "rag"
     assert by_name["search_knowledge"].group == "knowledge"
-    assert by_name["search_knowledge"].requires_flag == "dlubal_knowledge_enabled"
+    assert by_name["search_knowledge"].requires_flag == "knowledge_enabled"
 
     assert by_name["mcp__docs__search_docs"].source == "mcp"
     assert by_name["mcp__docs__search_docs"].group == "docs"
