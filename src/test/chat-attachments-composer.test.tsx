@@ -254,7 +254,7 @@ describe("chat composer attachments", () => {
     expect(MockXMLHttpRequest.instances).toHaveLength(0);
   });
 
-  it("uploads ready draft attachments before submit and includes pending attachments in the payload", async () => {
+  it("uploads ready drafts and submits Deep Agents attachment paths in the human message", async () => {
     const fetchMock = mockAdminFetch();
     render(<ChatLayout />);
     await waitFor(() => {
@@ -277,18 +277,30 @@ describe("chat composer attachments", () => {
     expect((MockXMLHttpRequest.instances[0].requestBody as FormData).get("model_id")).toBe(
       "openai:gpt-5.4-mini",
     );
-    expect(submitMock.mock.calls[0][0]).toEqual(
-      expect.objectContaining({
-        messages: [{ type: "human", content: "阅读附件" }],
-        pending_attachments: [
-          expect.objectContaining({
-            attachment_id: "att_1",
-            display_name: "notes.md",
-            status: "ready",
-          }),
+    const values = submitMock.mock.calls[0][0] as Record<string, unknown>;
+    expect(values).not.toHaveProperty("pending_attachments");
+    expect(values.messages).toEqual([
+      {
+        type: "human",
+        content: [
+          { type: "text", text: "阅读附件" },
+          {
+            type: "text",
+            text: "Available user attachments in the Deep Agents virtual filesystem:\n- /attachments/att_1",
+            extras: { opendesign_internal: true },
+          },
         ],
-      }),
-    );
+        additional_kwargs: {
+          attachments: [
+            expect.objectContaining({
+              attachment_id: "att_1",
+              display_name: "notes.md",
+              status: "ready",
+            }),
+          ],
+        },
+      },
+    ]);
   });
 
   it("shows rounded XHR upload progress while the attachment is uploading", async () => {
@@ -362,17 +374,21 @@ describe("chat composer attachments", () => {
 
     await waitFor(() => expect(submitMock).toHaveBeenCalledTimes(2));
     expect(MockXMLHttpRequest.instances).toHaveLength(1);
-    expect(submitMock.mock.calls[1][0]).toEqual(
+    const retryValues = submitMock.mock.calls[1][0] as Record<string, unknown>;
+    expect(retryValues).not.toHaveProperty("pending_attachments");
+    expect(retryValues.messages).toEqual([
       expect.objectContaining({
-        pending_attachments: [
-          expect.objectContaining({
-            attachment_id: "att_1",
-            display_name: "notes.md",
-            status: "ready",
-          }),
-        ],
+        additional_kwargs: {
+          attachments: [
+            expect.objectContaining({
+              attachment_id: "att_1",
+              display_name: "notes.md",
+              status: "ready",
+            }),
+          ],
+        },
       }),
-    );
+    ]);
   });
 
   it("creates a thread before uploading attachments when the stream has no thread id yet", async () => {
@@ -396,17 +412,26 @@ describe("chat composer attachments", () => {
     expect(MockXMLHttpRequest.instances[0].url).toBe(
       "http://127.0.0.1:2024/api/threads/thread-created/attachments",
     );
-    expect(submitMock.mock.calls[0][0]).toEqual(
+    const values = submitMock.mock.calls[0][0] as Record<string, unknown>;
+    expect(values).not.toHaveProperty("pending_attachments");
+    expect(values.messages).toEqual([
       expect.objectContaining({
-        messages: [{ type: "human", content: "阅读附件" }],
-        pending_attachments: [
+        content: [
+          { type: "text", text: "阅读附件" },
           expect.objectContaining({
-            attachment_id: "att_1",
-            thread_id: "thread-created",
+            text: expect.stringContaining("/attachments/att_1"),
           }),
         ],
+        additional_kwargs: {
+          attachments: [
+            expect.objectContaining({
+              attachment_id: "att_1",
+              thread_id: "thread-created",
+            }),
+          ],
+        },
       }),
-    );
+    ]);
   });
 
   it("ignores a double submit while attachment upload is in flight", async () => {
@@ -452,15 +477,19 @@ describe("chat composer attachments", () => {
     await waitFor(() => expect(MockXMLHttpRequest.instances).toHaveLength(2));
     MockXMLHttpRequest.instances[1].respond(readyAttachment("att_1", "notes.md"));
     await waitFor(() => expect(submitMock).toHaveBeenCalledTimes(1));
-    expect(submitMock.mock.calls[0][0]).toEqual(
+    const values = submitMock.mock.calls[0][0] as Record<string, unknown>;
+    expect(values).not.toHaveProperty("pending_attachments");
+    expect(values.messages).toEqual([
       expect.objectContaining({
-        pending_attachments: [
-          expect.objectContaining({
-            attachment_id: "att_1",
-          }),
-        ],
+        additional_kwargs: {
+          attachments: [
+            expect.objectContaining({
+              attachment_id: "att_1",
+            }),
+          ],
+        },
       }),
-    );
+    ]);
   });
 
   it("keeps a rejected draft blocking later submits until removed", async () => {

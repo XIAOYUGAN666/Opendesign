@@ -27,7 +27,6 @@ class CoordinatorToolGroups:
     coordinator_tools: list[BaseTool]
     knowledge_tools: list[BaseTool]
     rfem_tools: list[BaseTool]
-    attachment_tools: list[BaseTool]
     high_risk_tools: list[BaseTool]
 
 
@@ -194,7 +193,6 @@ def group_tools_for_coordinator(tools: list[BaseTool]) -> CoordinatorToolGroups:
     coordinator: list[BaseTool] = []
     knowledge: list[BaseTool] = []
     rfem: list[BaseTool] = []
-    attachments: list[BaseTool] = []
     high_risk: list[BaseTool] = []
     for tool in tools:
         if _is_legacy_harness_tool(tool):
@@ -208,14 +206,11 @@ def group_tools_for_coordinator(tools: list[BaseTool]) -> CoordinatorToolGroups:
             knowledge.append(tool)
         elif group.startswith("rfem"):
             rfem.append(tool)
-        elif group == "attachments":
-            attachments.append(tool)
         else:
             coordinator.append(tool)
     return CoordinatorToolGroups(
         coordinator_tools=coordinator,
         knowledge_tools=knowledge,
         rfem_tools=rfem,
-        attachment_tools=attachments,
         high_risk_tools=high_risk,
     )

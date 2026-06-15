@@ -16,7 +16,6 @@ def build_subagents(
     *,
     knowledge_tools: Sequence[BaseTool],
     rfem_tools: Sequence[BaseTool],
-    attachment_tools: Sequence[BaseTool],
     runtime_mcp_policy: RuntimeMcpToolPolicy | None = None,
     interrupt_on: dict[str, dict[str, list[str]]] | None = None,
 ) -> list[dict]:
@@ -79,9 +78,11 @@ def build_subagents(
             "name": "attachment-analyst",
             "description": "读取附件、摘要附件、提取结构化信息并说明引用路径。",
             "system_prompt": (
-                "你是附件分析子代理。通过 /attachments/ 虚拟路径读取附件，避免暴露真实存储路径。"
+                "你是附件分析子代理。使用 Deep Agents 内建 filesystem 工具读取 "
+                "/attachments/ 虚拟路径，先 ls /attachments/，再 read_file 需要的 "
+                "metadata.json、extracted.txt 或原始文件；避免暴露真实存储路径。"
             ),
-            "tools": list(attachment_tools),
+            "tools": [],
             "middleware": [
                 CapabilityScopedToolsMiddleware(),
                 RunScopedMcpToolsMiddleware(allowed_tool_names=()),

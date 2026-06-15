@@ -50,7 +50,6 @@ def build_opendesign_coordinator(
     subagents = build_subagents(
         knowledge_tools=grouped.knowledge_tools,
         rfem_tools=grouped.rfem_tools,
-        attachment_tools=grouped.attachment_tools,
         runtime_mcp_policy=runtime_mcp_policy,
         interrupt_on=interrupt_on,
     )

@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import base64
 import errno
+import json
 import os
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -39,9 +42,10 @@ def _create_directory_link(link: Path, target: Path) -> None:
 
 
 def _record(tmp_path: Path) -> AttachmentRecord:
-    text_path = tmp_path / "thread-a" / "att-1" / "extracted.txt"
-    text_path.parent.mkdir(parents=True)
-    text_path.write_text("hello attachment", encoding="utf-8")
+    attachment_dir = tmp_path / "thread-a" / "att-1"
+    attachment_dir.mkdir(parents=True)
+    (attachment_dir / "original.txt").write_text("original attachment", encoding="utf-8")
+    (attachment_dir / "extracted.txt").write_text("hello attachment", encoding="utf-8")
     return AttachmentRecord(
         thread_id="thread-a",
         attachment_id="att-1",
@@ -75,7 +79,51 @@ def test_attachment_backend_lists_thread_attachments(tmp_path: Path) -> None:
 
     assert result.error is None
     assert result.entries is not None
-    assert any(info["path"] == "/attachments/att-1/notes.txt" for info in result.entries)
+    assert result.entries == [
+        {
+            "path": "/attachments/att-1",
+            "is_dir": True,
+            "size": 16,
+            "modified_at": "2026-06-11T00:00:00+00:00",
+        }
+    ]
+
+
+def test_attachment_backend_lists_attachment_virtual_files(tmp_path: Path) -> None:
+    store = AttachmentStore(tmp_path / "attachments.sqlite")
+    store.upsert(_record(tmp_path))
+    backend = AttachmentBlobBackend(store=store, storage_root=tmp_path, thread_id="thread-a")
+
+    result = backend.ls("/attachments/att-1")
+
+    assert result.error is None
+    assert result.entries is not None
+    assert [entry["path"] for entry in result.entries] == [
+        "/attachments/att-1/metadata.json",
+        "/attachments/att-1/extracted.txt",
+        "/attachments/att-1/original.txt",
+    ]
+    assert all(entry["is_dir"] is False for entry in result.entries)
+
+
+def test_attachment_backend_reads_sanitized_metadata(tmp_path: Path) -> None:
+    store = AttachmentStore(tmp_path / "attachments.sqlite")
+    store.upsert(_record(tmp_path))
+    backend = AttachmentBlobBackend(store=store, storage_root=tmp_path, thread_id="thread-a")
+
+    result = backend.read("/attachments/att-1/metadata.json")
+
+    assert result.error is None
+    assert result.file_data is not None
+    metadata = json.loads(result.file_data["content"])
+    assert metadata["attachment_id"] == "att-1"
+    assert metadata["display_name"] == "notes.txt"
+    assert metadata["files"] == {
+        "extracted_text": "/attachments/att-1/extracted.txt",
+        "original": "/attachments/att-1/original.txt",
+    }
+    assert "storage_path" not in metadata
+    assert "extracted_text_path" not in metadata
 
 
 def test_attachment_backend_reads_extracted_text(tmp_path: Path) -> None:
@@ -83,12 +131,61 @@ def test_attachment_backend_reads_extracted_text(tmp_path: Path) -> None:
     store.upsert(_record(tmp_path))
     backend = AttachmentBlobBackend(store=store, storage_root=tmp_path, thread_id="thread-a")
 
-    result = backend.read("/attachments/att-1/notes.txt")
+    result = backend.read("/attachments/att-1/extracted.txt")
 
     assert result.error is None
     assert result.file_data is not None
     assert result.file_data["content"] == "hello attachment"
     assert result.file_data["encoding"] == "utf-8"
+
+
+def test_attachment_backend_reads_text_original_file(tmp_path: Path) -> None:
+    store = AttachmentStore(tmp_path / "attachments.sqlite")
+    store.upsert(_record(tmp_path))
+    backend = AttachmentBlobBackend(store=store, storage_root=tmp_path, thread_id="thread-a")
+
+    result = backend.read("/attachments/att-1/original.txt")
+
+    assert result.error is None
+    assert result.file_data is not None
+    assert result.file_data["content"] == "original attachment"
+
+
+def test_attachment_backend_reads_pdf_original_as_base64(tmp_path: Path) -> None:
+    store = AttachmentStore(tmp_path / "attachments.sqlite")
+    record = replace(
+        _record(tmp_path),
+        original_name="document.pdf",
+        display_name="document.pdf",
+        kind="pdf",
+        mime_type="application/pdf",
+        storage_path="thread-a/att-1/original.pdf",
+        model_input_mode="pdf",
+    )
+    pdf_bytes = b"%PDF-1.7\n\xff\x00binary"
+    (tmp_path / record.storage_path).write_bytes(pdf_bytes)
+    store.upsert(record)
+    backend = AttachmentBlobBackend(store=store, storage_root=tmp_path, thread_id="thread-a")
+
+    result = backend.read("/attachments/att-1/original.pdf")
+
+    assert result.error is None
+    assert result.file_data is not None
+    assert result.file_data["encoding"] == "base64"
+    assert base64.b64decode(result.file_data["content"]) == pdf_bytes
+
+
+def test_attachment_backend_rejects_write_and_edit(tmp_path: Path) -> None:
+    store = AttachmentStore(tmp_path / "attachments.sqlite")
+    backend = AttachmentBlobBackend(store=store, storage_root=tmp_path, thread_id="thread-a")
+
+    write = backend.write("/attachments/new.txt", "content")
+    edit = backend.edit("/attachments/att-1/extracted.txt", "old", "new")
+
+    assert write.error == "Attachments backend is read-only: /attachments/new.txt"
+    assert edit.error == (
+        "Attachments backend is read-only: /attachments/att-1/extracted.txt"
+    )
 
 
 def test_attachment_backend_init_does_not_resolve_storage_root(
@@ -123,7 +220,7 @@ def test_attachment_storage_normalizes_relative_root_without_weakening_path_safe
         thread_id="thread-a",
     )
 
-    result = backend.read("/attachments/att-1/notes.txt")
+    result = backend.read("/attachments/att-1/extracted.txt")
 
     assert result.error is None
     assert result.file_data is not None
@@ -172,14 +269,19 @@ def test_composite_backend_routes_attachment_reads(tmp_path: Path) -> None:
     )
 
     listed = backend.ls("/attachments/")
-    read = backend.read("/attachments/att-1/notes.txt")
+    read = backend.read("/attachments/att-1/extracted.txt")
+    metadata_read = backend.read("/attachments/att-1/metadata.json")
 
     assert listed.error is None
     assert listed.entries is not None
-    assert listed.entries[0]["path"] == "/attachments/att-1/notes.txt"
+    assert listed.entries[0]["path"] == "/attachments/att-1"
     assert read.error is None
     assert read.file_data is not None
     assert read.file_data["content"] == "hello attachment"
+    assert metadata_read.error is None
+    assert metadata_read.file_data is not None
+    metadata = json.loads(metadata_read.file_data["content"])
+    assert metadata["files"]["extracted_text"] == "/attachments/att-1/extracted.txt"
 
 
 def test_memories_store_namespace_is_user_scoped() -> None:

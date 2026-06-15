@@ -86,7 +86,6 @@ def test_context_from_submit_uses_runtime_context_before_state() -> None:
         dlubal_knowledge_enabled=True,
         enabled_mcp_servers=("rfem",),
         enabled_tool_groups=("rfem.read",),
-        attachment_refs=(),
     )
 
 
@@ -254,7 +253,8 @@ def test_capability_scoped_tools_block_disabled_direct_tool_calls() -> None:
 
 def test_deep_agent_state_extends_deep_agent_state() -> None:
     assert "__annotations__" in OpenDesignCoordinatorState.__dict__
-    assert "pending_attachments" in OpenDesignCoordinatorState.__annotations__
+    assert "pending_attachments" not in OpenDesignCoordinatorState.__annotations__
+    assert "attachment_refs" not in OpenDesignCoordinatorState.__annotations__
     assert "mcp_snapshot" in OpenDesignCoordinatorState.__annotations__
 
 
@@ -262,7 +262,6 @@ def test_build_subagents_contains_required_open_design_agents() -> None:
     subagents = build_subagents(
         knowledge_tools=[],
         rfem_tools=[],
-        attachment_tools=[],
     )
     names = {subagent["name"] for subagent in subagents}
 
@@ -278,7 +277,6 @@ def test_build_subagents_wires_capability_middleware_into_every_spec() -> None:
     subagents = build_subagents(
         knowledge_tools=[],
         rfem_tools=[],
-        attachment_tools=[],
     )
 
     for subagent in subagents:
@@ -299,7 +297,6 @@ def test_build_subagents_wires_run_scoped_mcp_middleware_into_every_spec() -> No
     subagents = build_subagents(
         knowledge_tools=[],
         rfem_tools=[],
-        attachment_tools=[],
         runtime_mcp_policy=runtime_policy,
     )
 
@@ -324,7 +321,6 @@ def test_build_subagents_assigns_explicit_runtime_mcp_allowlists() -> None:
     subagents = build_subagents(
         knowledge_tools=[],
         rfem_tools=[],
-        attachment_tools=[],
         runtime_mcp_policy=runtime_policy,
         interrupt_on=static_interrupt_policy,
     )
@@ -370,7 +366,6 @@ def test_group_tools_for_coordinator_excludes_static_mcp_tools_from_callable_lis
     assert [tool.name for tool in grouped.coordinator_tools] == []
     assert [tool.name for tool in grouped.knowledge_tools] == ["builtin_knowledge_lookup"]
     assert [tool.name for tool in grouped.rfem_tools] == []
-    assert [tool.name for tool in grouped.attachment_tools] == []
     assert [tool.name for tool in grouped.high_risk_tools] == ["rfem_write_model"]
 
 

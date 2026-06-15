@@ -6,15 +6,13 @@ from typing import Any
 
 from langchain_core.tools import BaseTool
 
-from app.attachments.store import AttachmentStore
-from app.attachments.tools import build_attachment_tools
 from app.capabilities.catalog import CapabilityCatalog
 from app.capabilities.mcp import build_mcp_control_tools, load_mcp_tools
 from app.capabilities.web import build_web_search_tools
+from app.core.settings import AppSettings
 from app.knowledge.tools import build_dlubal_knowledge_tool
 from app.mcp_runtime.service import mcp_runtime_service
 from app.mcp_runtime.tools import build_mcp_runtime_status_tools
-from app.core.settings import AppSettings
 
 
 def build_capability_catalog_from_tools(
@@ -78,15 +76,10 @@ async def build_capability_catalog(settings: AppSettings) -> CapabilityCatalog:
     runtime_service = await asyncio.to_thread(mcp_runtime_service)
     web_tools = build_web_search_tools()
     dlubal_tool = build_dlubal_knowledge_tool(settings)
-    attachment_tools = build_attachment_tools(
-        store=AttachmentStore(settings.attachment_db_path),
-        storage_root=settings.attachment_storage_root,
-    )
     return build_capability_catalog_from_tools(
         mcp_tools=mcp_tools,
         web_tools=web_tools,
         dlubal_tools=[dlubal_tool],
-        builtin_tools=attachment_tools,
         settings=settings,
         mcp_runtime_service_instance=runtime_service,
     )

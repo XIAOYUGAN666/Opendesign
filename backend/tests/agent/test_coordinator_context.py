@@ -13,7 +13,6 @@ def test_context_from_submit_prefers_runtime_context_values() -> None:
             "dlubal_knowledge_enabled": "1",
             "enabled_mcp_servers": ["rfem", "rfem", ""],
             "enabled_tool_groups": ["read_only", "model_editing"],
-            "attachment_refs": ["att-1", ""],
         },
         {
             "model_selection": {
@@ -32,7 +31,6 @@ def test_context_from_submit_prefers_runtime_context_values() -> None:
         dlubal_knowledge_enabled=True,
         enabled_mcp_servers=("rfem",),
         enabled_tool_groups=("read_only", "model_editing"),
-        attachment_refs=("att-1",),
     )
 
 
@@ -56,5 +54,4 @@ def test_context_from_submit_ignores_legacy_state_model_selection() -> None:
         dlubal_knowledge_enabled=False,
         enabled_mcp_servers=(),
         enabled_tool_groups=(),
-        attachment_refs=(),
     )

@@ -39,8 +39,8 @@ describe("Chat layout", () => {
 
     expect(values).toEqual(expect.objectContaining({
       messages: [{ type: "human", content }],
-      pending_attachments: [],
     }));
+    expect(values).not.toHaveProperty("pending_attachments");
     expect(values).not.toHaveProperty("model_selection");
     expect(values).not.toHaveProperty("web_search_enabled");
     expect(values).not.toHaveProperty("dlubal_knowledge_enabled");

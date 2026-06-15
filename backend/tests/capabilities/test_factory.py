@@ -47,8 +47,6 @@ async def test_build_capability_catalog_registers_builtin_mcp_groups(
         "app.capabilities.factory.build_dlubal_knowledge_tool",
         lambda settings: search_dlubal_knowledge,
     )
-    monkeypatch.setattr("app.capabilities.factory.build_attachment_tools", lambda **kwargs: [])
-    monkeypatch.setattr("app.capabilities.factory.AttachmentStore", lambda path: object())
     monkeypatch.setattr(
         "app.capabilities.factory.mcp_runtime_service",
         lambda: runtime_service,

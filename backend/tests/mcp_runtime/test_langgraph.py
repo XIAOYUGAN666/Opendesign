@@ -142,8 +142,6 @@ def test_runtime_tool_registry_initializes_mcp_service_without_blocking(
         "build_dlubal_knowledge_tool",
         lambda settings: _tool("search_dlubal_knowledge"),
     )
-    monkeypatch.setattr(capability_factory, "AttachmentStore", lambda *args, **kwargs: object())
-    monkeypatch.setattr(capability_factory, "build_attachment_tools", lambda **kwargs: [])
     settings = SimpleNamespace(
         mcp_servers={},
         attachment_db_path=tmp_path / "attachments.sqlite",

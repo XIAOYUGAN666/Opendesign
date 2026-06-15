@@ -24,7 +24,14 @@ function contentPartText(part: unknown): string {
     return "";
   }
 
-  const raw = part as { content?: unknown; text?: unknown };
+  const raw = part as {
+    content?: unknown;
+    extras?: { opendesign_internal?: unknown };
+    text?: unknown;
+  };
+  if (raw.extras?.opendesign_internal === true) {
+    return "";
+  }
   const text = primitiveText(raw.text);
   if (text !== null) {
     return text;

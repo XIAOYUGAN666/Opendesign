@@ -14,7 +14,6 @@ class OpenDesignRunContext:
     dlubal_knowledge_enabled: bool = False
     enabled_mcp_servers: Sequence[str] = ()
     enabled_tool_groups: Sequence[str] = ()
-    attachment_refs: Sequence[str] = ()
 
 
 def _clean_text(value: Any) -> str:
@@ -56,5 +55,4 @@ def context_from_submit(
         dlubal_knowledge_enabled=_clean_bool(raw_context.get("dlubal_knowledge_enabled")),
         enabled_mcp_servers=_clean_tuple(raw_context.get("enabled_mcp_servers")),
         enabled_tool_groups=_clean_tuple(raw_context.get("enabled_tool_groups")),
-        attachment_refs=_clean_tuple(raw_context.get("attachment_refs")),
     )

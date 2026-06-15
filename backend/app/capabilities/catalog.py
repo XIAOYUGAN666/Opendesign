@@ -231,11 +231,6 @@ def is_web_search_tool(tool: Any) -> bool:
     )
 
 
-def is_attachment_tool(tool: Any) -> bool:
-    metadata = _tool_metadata(tool)
-    return _metadata_bool(metadata, "opendesign_attachment_tool") is True
-
-
 def is_mcp_control_tool(tool: Any) -> bool:
     return str(getattr(tool, "name", "") or "") in {
         MCP_CONNECT_TOOL_NAME,
@@ -358,58 +353,6 @@ def describe_tool(
             requires_flag=requires_flag or "dlubal_knowledge_enabled",
             requires_confirmation=False if requires_confirmation is None else requires_confirmation,
             enabled_by_default=False if enabled_by_default is None else enabled_by_default,
-            description=description,
-        )
-
-    if is_attachment_tool(tool):
-        metadata = _tool_metadata(tool)
-        generic_builtin_metadata = source == "builtin" and group == "builtin"
-        metadata_read_only = _metadata_bool(metadata, "read_only", "readOnlyHint")
-        metadata_confirmation = _metadata_bool(
-            metadata,
-            "requires_confirmation",
-            "requiresConfirmation",
-        )
-        metadata_enabled = _metadata_bool(
-            metadata,
-            "enabled_by_default",
-            "enabledByDefault",
-        )
-        metadata_risk = str(metadata.get("risk_level") or "").strip().lower()
-        inferred_risk: ToolRiskLevel = "high" if metadata_risk == "high" else "read"
-        inferred_read_only = True if metadata_read_only is None else metadata_read_only
-        inferred_enabled = True if metadata_enabled is None else metadata_enabled
-        inferred_confirmation = (
-            False if metadata_confirmation is None else metadata_confirmation
-        )
-        if generic_builtin_metadata:
-            descriptor_group = str(metadata.get("opendesign_tool_group") or "attachments")
-            descriptor_risk = inferred_risk
-            descriptor_read_only = inferred_read_only
-        else:
-            descriptor_group = group or str(
-                metadata.get("opendesign_tool_group") or "attachments"
-            )
-            descriptor_risk = risk_level or inferred_risk
-            descriptor_read_only = read_only if read_only is not None else inferred_read_only
-        return CapabilityDescriptor(
-            tool=tool,
-            name=name,
-            source=source or "builtin",
-            group=descriptor_group,
-            risk_level=descriptor_risk,
-            read_only=descriptor_read_only,
-            requires_flag=requires_flag,
-            requires_confirmation=(
-                requires_confirmation
-                if requires_confirmation is not None
-                else inferred_confirmation
-            ),
-            enabled_by_default=(
-                enabled_by_default
-                if enabled_by_default is not None
-                else inferred_enabled
-            ),
             description=description,
         )
 

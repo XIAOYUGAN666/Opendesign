@@ -11,9 +11,7 @@ def test_coordinator_state_extends_deep_agent_state_without_redefining_todos() -
         OpenDesignCoordinatorState.__annotations__.keys()
         - DeepAgentState.__annotations__.keys()
     )
-    assert {
-        "pending_attachments",
-        "attachment_refs",
-        "mcp_snapshot",
-    }.issubset(coordinator_fields)
+    assert {"mcp_snapshot"}.issubset(coordinator_fields)
+    assert "pending_attachments" not in coordinator_fields
+    assert "attachment_refs" not in coordinator_fields
     assert "todos" not in coordinator_fields

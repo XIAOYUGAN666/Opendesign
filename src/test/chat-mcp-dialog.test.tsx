@@ -124,8 +124,8 @@ function expectLastSubmitToUseMcpContext(
 
   expect(values).toEqual(expect.objectContaining({
     messages: [{ type: "human", content }],
-    pending_attachments: [],
   }));
+  expect(values).not.toHaveProperty("pending_attachments");
   for (const contextOnlyKey of ["mcp", "enabled_mcp_servers", "enabled_tool_groups"]) {
     expect(values).not.toHaveProperty(contextOnlyKey);
   }
@@ -137,7 +137,6 @@ function expectLastSubmitToUseMcpContext(
       project_id: "local-project",
       web_search_enabled: false,
       dlubal_knowledge_enabled: false,
-      attachment_refs: [],
       ...expectedContext,
     }),
   }));

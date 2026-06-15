@@ -12,8 +12,6 @@ export type AgentStateMcpSnapshot = {
 export type AgentState = {
   messages: unknown[];
   todos?: unknown[];
-  pending_attachments?: unknown[];
-  attachment_refs?: unknown[];
   mcp_snapshot?: unknown;
 };
 

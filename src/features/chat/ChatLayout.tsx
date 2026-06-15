@@ -39,7 +39,10 @@ import { buildToolCallGroups } from "./lib/toolCallViews";
 import { isRecord } from "./lib/values";
 import { fetchAttachmentCapabilities } from "./extensions/attachments/api";
 import { useAttachmentDrafts } from "./extensions/attachments/useAttachmentDrafts";
-import type { AttachmentModelCapability } from "./extensions/attachments/types";
+import type {
+  AttachmentModelCapability,
+  AttachmentRecord,
+} from "./extensions/attachments/types";
 import { fetchThreadMcpSettings } from "../connectors/api";
 import type { ThreadMcpSettings } from "../connectors/types";
 import type {
@@ -66,6 +69,30 @@ const DEFAULT_ATTACHMENT_CAPABILITY: AttachmentModelCapability = {
   supportedModels: [],
 };
 const SCROLL_BOTTOM_THRESHOLD = 96;
+
+function humanMessageWithAttachments(content: string, attachments: AttachmentRecord[]) {
+  if (attachments.length === 0) {
+    return { type: "human", content };
+  }
+  const paths = attachments.map(
+    (attachment) => `- /attachments/${attachment.attachment_id}`,
+  );
+  return {
+    type: "human",
+    content: [
+      { type: "text", text: content },
+      {
+        type: "text",
+        text: [
+          "Available user attachments in the Deep Agents virtual filesystem:",
+          ...paths,
+        ].join("\n"),
+        extras: { opendesign_internal: true },
+      },
+    ],
+    additional_kwargs: { attachments },
+  };
+}
 
 function attachmentModelIdForSelection(
   capability: AttachmentModelCapability,
@@ -867,7 +894,7 @@ export function ChatLayout() {
     isSubmittingRef.current = true;
     setIsAttachmentSubmitting(true);
     try {
-      let pendingAttachments: unknown[] = [];
+      let uploadedAttachments: AttachmentRecord[] = [];
       if (attachmentDrafts.drafts.length > 0) {
         const attachmentModelId = attachmentModelIdForSelection(
           attachmentCapabilityRegistry,
@@ -877,7 +904,7 @@ export function ChatLayout() {
           throw new Error("附件模型能力未加载");
         }
         const currentThreadId = await ensureThreadForSubmit();
-        pendingAttachments = await attachmentDrafts.uploadReadyDrafts(
+        uploadedAttachments = await attachmentDrafts.uploadReadyDrafts(
           AGENT_SERVER_URL,
           currentThreadId,
           attachmentModelId,
@@ -899,21 +926,13 @@ export function ChatLayout() {
         dlubal_knowledge_enabled: capabilitiesRef.current.dlubal_knowledge_enabled,
         enabled_mcp_servers: enabledMcpServersFromSettings(threadMcpSettingsRef.current),
         enabled_tool_groups: enabledToolGroupsFromSettings(threadMcpSettingsRef.current),
-        attachment_refs: pendingAttachments
-          .map((attachment) =>
-            attachment && typeof attachment === "object" && "attachment_id" in attachment
-              ? String((attachment as { attachment_id?: unknown }).attachment_id ?? "")
-              : "",
-          )
-          .filter(Boolean),
       };
       if (runtimeModel) {
         runtimeContext.model = runtimeModel;
       }
       await (stream.submit as (values: unknown, options?: unknown) => Promise<void>)(
         {
-          messages: [{ type: "human", content }],
-          pending_attachments: pendingAttachments,
+          messages: [humanMessageWithAttachments(content, uploadedAttachments)],
         },
         {
           multitaskStrategy: "enqueue",

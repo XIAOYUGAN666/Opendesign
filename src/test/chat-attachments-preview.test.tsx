@@ -52,6 +52,30 @@ describe("sent message attachment previews", () => {
     expect(await screen.findByRole("dialog", { name: "notes.pdf" })).toBeInTheDocument();
   });
 
+  it("does not render internal attachment path blocks in the user bubble", async () => {
+    streamMocks.stream.messages = [
+      {
+        id: "human-with-attachment-path",
+        type: "human",
+        content: [
+          { type: "text", text: "请阅读附件" },
+          {
+            type: "text",
+            text: "Available user attachments:\n- /attachments/att_1",
+            extras: { opendesign_internal: true },
+          },
+        ],
+        additional_kwargs: { attachments: [attachment()] },
+      },
+    ] as never;
+
+    render(<ChatLayout />);
+
+    const bubble = await screen.findByTestId("user-message-bubble");
+    expect(bubble).toHaveTextContent("请阅读附件");
+    expect(bubble).not.toHaveTextContent("/attachments/att_1");
+  });
+
   it("renders user-role messages with attachments", async () => {
     streamMocks.stream.messages = [
       {
