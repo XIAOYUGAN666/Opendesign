@@ -10,6 +10,7 @@ from app.agent.coordinator.hitl import (
 )
 from app.agent.coordinator.middleware import RunScopedMcpToolsMiddleware
 from app.agent.coordinator.tools import CapabilityScopedToolsMiddleware
+from app.modules.knowledge.agent.subagent import build_knowledge_subagent
 
 
 def build_subagents(
@@ -28,34 +29,16 @@ def build_subagents(
         **(interrupt_on or {}),
         **build_runtime_mcp_interrupt_policy(runtime_policy),
     }
+    knowledge_middleware = [
+        CapabilityScopedToolsMiddleware(),
+        RunScopedMcpToolsMiddleware(allowed_tool_names=()),
+    ]
     return [
-        {
-            "name": "knowledge-researcher",
-            "description": "检索 OpenDesign 项目知识、历史决策、附件索引和通用文档。",
-            "system_prompt": (
-                "你是 OpenDesign 知识研究子代理。优先使用只读检索工具，返回 evidence summary、"
-                "来源、置信度和无法确认的内容。不要执行写操作。"
-            ),
-            "tools": list(knowledge_tools),
-            "middleware": [
-                CapabilityScopedToolsMiddleware(),
-                RunScopedMcpToolsMiddleware(allowed_tool_names=()),
-            ],
-            "interrupt_on": subagent_interrupt_policy,
-        },
-        {
-            "name": "rfem-docs-researcher",
-            "description": "检索 Dlubal/RFEM 官方文档、API、示例和规范资料。",
-            "system_prompt": (
-                "你是 RFEM 文档研究子代理。回答必须说明依据，区分官方文档、项目知识和推断。"
-            ),
-            "tools": list(knowledge_tools),
-            "middleware": [
-                CapabilityScopedToolsMiddleware(),
-                RunScopedMcpToolsMiddleware(allowed_tool_names=runtime_policy.read_only_tool_names),
-            ],
-            "interrupt_on": subagent_interrupt_policy,
-        },
+        build_knowledge_subagent(
+            knowledge_tools=knowledge_tools,
+            interrupt_on=subagent_interrupt_policy,
+            middleware=knowledge_middleware,
+        ),
         {
             "name": "rfem-engineer",
             "description": "读取、分析和必要时修改 RFEM 模型；写操作必须经过 HITL。",

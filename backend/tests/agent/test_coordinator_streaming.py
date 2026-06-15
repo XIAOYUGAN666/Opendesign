@@ -21,7 +21,7 @@ def test_event_streaming_uses_official_deep_agent_state_shape() -> None:
     annotations = OpenDesignCoordinatorState.__annotations__
     assert "todos" not in annotations
     assert "web_search_enabled" not in annotations
-    assert "dlubal_knowledge_enabled" not in annotations
+    assert "knowledge_enabled" not in annotations
     assert "mcp_snapshot" in annotations
 
 

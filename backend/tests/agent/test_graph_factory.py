@@ -8,9 +8,9 @@ from app.agent.capabilities.catalog import CapabilityCatalog
 
 def test_agent_internals_are_grouped_into_subpackages():
     from app.agent.capabilities.catalog import CapabilityCatalog as GroupedCapabilityCatalog
-    from app.modules.knowledge.rag import route_after_knowledge_selection
+    from app.modules.knowledge.agent.subagent import build_knowledge_subagent
 
-    assert route_after_knowledge_selection is not None
+    assert build_knowledge_subagent is not None
     assert GroupedCapabilityCatalog is CapabilityCatalog
 
 

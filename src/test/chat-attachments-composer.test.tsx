@@ -234,7 +234,7 @@ describe("chat composer attachments", () => {
   it("does not use default attachment capabilities for a manual model missing from the capability registry", async () => {
     mockAdminFetch(readyKnowledgeStatus, {
       web_search_enabled: false,
-      dlubal_knowledge_enabled: false,
+      knowledge_enabled: false,
     });
     render(<ChatLayout />);
 

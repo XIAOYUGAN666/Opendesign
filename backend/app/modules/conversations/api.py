@@ -26,5 +26,5 @@ async def set_thread_capabilities(thread_id: str, request: ThreadCapabilityReque
         capability_store().save,
         thread_id,
         web_search_enabled=request.web_search_enabled,
-        dlubal_knowledge_enabled=request.dlubal_knowledge_enabled,
+        knowledge_enabled=request.knowledge_enabled,
     )

@@ -25,7 +25,7 @@ export type ComposerProps = {
   attachmentDrafts?: DraftAttachment[];
   attachmentError?: string;
   capabilities: ThreadCapabilities;
-  dlubalStatus: string;
+  knowledgeStatus: string;
   draft: string;
   isLoading: boolean;
   isSendDisabled?: boolean;
@@ -45,7 +45,7 @@ export function Composer({
   attachmentDrafts = [],
   attachmentError = "",
   capabilities,
-  dlubalStatus,
+  knowledgeStatus,
   draft,
   isLoading,
   isSendDisabled,
@@ -198,7 +198,7 @@ export function Composer({
                 onClick={() => setIsToolsOpen((open) => !open)}
               >
                 <SlidersHorizontal size={16} />
-                <span>Tools</span>
+                <span>工具</span>
                 <ChevronDown size={14} />
               </button>
               {isToolsOpen ? (
@@ -225,16 +225,16 @@ export function Composer({
                   <button
                     type="button"
                     role="menuitemcheckbox"
-                    aria-checked={capabilities.dlubal_knowledge_enabled}
+                    aria-checked={capabilities.knowledge_enabled}
                     className={`assistant-tool-menu-item ${
-                      capabilities.dlubal_knowledge_enabled ? "is-enabled" : ""
+                      capabilities.knowledge_enabled ? "is-enabled" : ""
                     }`}
-                    onClick={() => void onToggleCapability("dlubal_knowledge_enabled")}
+                    onClick={() => void onToggleCapability("knowledge_enabled")}
                   >
                     <BookOpen size={17} />
-                    <span>Dlubal 知识库</span>
-                    <strong>{dlubalStatus}</strong>
-                    {capabilities.dlubal_knowledge_enabled ? <Check size={16} /> : null}
+                    <span>知识库</span>
+                    <strong>{knowledgeStatus}</strong>
+                    {capabilities.knowledge_enabled ? <Check size={16} /> : null}
                   </button>
                   <a
                     role="menuitem"

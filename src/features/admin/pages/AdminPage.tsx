@@ -4,7 +4,7 @@ const ADMIN_ENTRY_ITEMS = [
   {
     href: "/admin/knowledge",
     title: "知识库",
-    description: "管理用户提供的 PDF、URL、链接清单和索引任务。",
+    description: "管理文件、目录、网址来源，以及解析、检索测试和知识库配置。",
     icon: BookOpen,
   },
 ];
@@ -22,31 +22,31 @@ export default function AdminPage() {
         </div>
       </header>
 
-      <section className="admin-health-strip" aria-label="System health">
+      <section className="admin-health-strip" aria-label="系统状态">
         <header>
           <Activity size={15} />
-          <span>System health</span>
+          <span>系统状态</span>
         </header>
         <div className="admin-health-grid">
           <article>
             <Server size={16} />
             <div>
-              <span>Agent Server</span>
-              <strong>Local / ready</strong>
+              <span>智能体服务</span>
+              <strong>本机 / 就绪</strong>
             </div>
           </article>
           <article>
             <Database size={16} />
             <div>
-              <span>Knowledge Index</span>
-              <strong>RAG managed</strong>
+              <span>知识库索引</span>
+              <strong>RAG 管理</strong>
             </div>
           </article>
           <article>
             <ShieldCheck size={16} />
             <div>
-              <span>Audit</span>
-              <strong>HITL tracked</strong>
+              <span>审计</span>
+              <strong>人工审批已记录</strong>
             </div>
           </article>
         </div>

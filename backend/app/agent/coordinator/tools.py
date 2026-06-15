@@ -10,7 +10,7 @@ from langchain_core.tools import BaseTool
 
 from app.agent.capabilities.catalog import (
     is_compact_tool,
-    is_dlubal_knowledge_tool,
+    is_knowledge_tool,
     is_load_skill_tool,
     is_mcp_tool,
     is_task_system_tool,
@@ -72,8 +72,8 @@ def _is_web_search_tool(tool: BaseTool | dict[str, Any] | None) -> bool:
     )
 
 
-def _is_dlubal_knowledge_tool(tool: BaseTool | dict[str, Any] | None) -> bool:
-    return is_dlubal_knowledge_tool(tool) or _tool_name(tool) == "search_dlubal_knowledge"
+def _is_knowledge_tool(tool: BaseTool | dict[str, Any] | None) -> bool:
+    return is_knowledge_tool(tool) or _tool_name(tool) == "search_knowledge"
 
 
 def tool_enabled_for_run_context(
@@ -82,8 +82,8 @@ def tool_enabled_for_run_context(
 ) -> bool:
     if _is_web_search_tool(tool):
         return _capability_flag(context, "web_search_enabled")
-    if _is_dlubal_knowledge_tool(tool):
-        return _capability_flag(context, "dlubal_knowledge_enabled")
+    if _is_knowledge_tool(tool):
+        return _capability_flag(context, "knowledge_enabled")
     return True
 
 
@@ -198,7 +198,7 @@ def group_tools_for_coordinator(tools: list[BaseTool]) -> CoordinatorToolGroups:
         if is_mcp_tool(tool):
             continue
         group = _group(tool)
-        if group in {"dlubal_knowledge", "knowledge"}:
+        if group == "knowledge":
             knowledge.append(tool)
         elif group.startswith("rfem"):
             rfem.append(tool)

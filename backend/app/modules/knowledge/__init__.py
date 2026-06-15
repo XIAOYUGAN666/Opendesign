@@ -1,3 +1,25 @@
-from app.modules.knowledge.models import IndexJob, KnowledgeChunk, KnowledgeSource
+from app.modules.knowledge.models import (
+    KnowledgeChunkRecord,
+    KnowledgeConfig,
+    KnowledgeDocument,
+    KnowledgeJob,
+    KnowledgeSourceCreate,
+    KnowledgeSourceRecord,
+    RetrievalHit,
+    RetrievalResult,
+    SourceStatus,
+    SourceType,
+)
 
-__all__ = ["IndexJob", "KnowledgeChunk", "KnowledgeSource"]
+__all__ = [
+    "KnowledgeChunkRecord",
+    "KnowledgeConfig",
+    "KnowledgeDocument",
+    "KnowledgeJob",
+    "KnowledgeSourceCreate",
+    "KnowledgeSourceRecord",
+    "RetrievalHit",
+    "RetrievalResult",
+    "SourceStatus",
+    "SourceType",
+]

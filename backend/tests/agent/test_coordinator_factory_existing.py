@@ -30,8 +30,8 @@ def tavily_search(query: str) -> str:
 
 
 @tool
-def search_dlubal_knowledge(query: str) -> str:
-    """Search the local Dlubal knowledge base."""
+def search_knowledge(query: str) -> str:
+    """Search the OpenDesign knowledge base."""
 
     return query
 
@@ -70,7 +70,7 @@ def test_context_from_submit_uses_runtime_context_before_state() -> None:
             "project_id": "project-a",
             "model": "openai:gpt-5.4-mini",
             "web_search_enabled": True,
-            "dlubal_knowledge_enabled": True,
+            "knowledge_enabled": True,
             "enabled_mcp_servers": ["rfem"],
             "enabled_tool_groups": ["rfem.read"],
         },
@@ -83,7 +83,7 @@ def test_context_from_submit_uses_runtime_context_before_state() -> None:
         project_id="project-a",
         model="openai:gpt-5.4-mini",
         web_search_enabled=True,
-        dlubal_knowledge_enabled=True,
+        knowledge_enabled=True,
         enabled_mcp_servers=("rfem",),
         enabled_tool_groups=("rfem.read",),
     )
@@ -105,14 +105,14 @@ def test_context_from_submit_parses_runtime_capability_flags() -> None:
     context = context_from_submit(
         {
             "web_search_enabled": "false",
-            "dlubal_knowledge_enabled": "true",
+            "knowledge_enabled": "true",
         },
         {},
         settings,
     )
 
     assert context.web_search_enabled is False
-    assert context.dlubal_knowledge_enabled is True
+    assert context.knowledge_enabled is True
 
 
 def test_resolve_model_name_rejects_empty_values() -> None:
@@ -128,27 +128,27 @@ def test_configurable_model_supports_async_streaming() -> None:
 
 
 def test_capability_scoped_tools_use_runtime_context() -> None:
-    tools = [tavily_search, search_dlubal_knowledge, read_project_status]
+    tools = [tavily_search, search_knowledge, read_project_status]
 
     disabled = filter_tools_for_run_context(
         tools,
-        OpenDesignRunContext(web_search_enabled=False, dlubal_knowledge_enabled=False),
+        OpenDesignRunContext(web_search_enabled=False, knowledge_enabled=False),
     )
     assert [tool.name for tool in disabled] == ["read_project_status"]
 
     web_only = filter_tools_for_run_context(
         tools,
-        OpenDesignRunContext(web_search_enabled=True, dlubal_knowledge_enabled=False),
+        OpenDesignRunContext(web_search_enabled=True, knowledge_enabled=False),
     )
     assert [tool.name for tool in web_only] == ["tavily_search", "read_project_status"]
 
     all_enabled = filter_tools_for_run_context(
         tools,
-        OpenDesignRunContext(web_search_enabled=True, dlubal_knowledge_enabled=True),
+        OpenDesignRunContext(web_search_enabled=True, knowledge_enabled=True),
     )
     assert [tool.name for tool in all_enabled] == [
         "tavily_search",
-        "search_dlubal_knowledge",
+        "search_knowledge",
         "read_project_status",
     ]
 
@@ -168,10 +168,10 @@ def test_capability_scoped_tools_read_mapping_runtime_context() -> None:
         runtime=SimpleNamespace(
             context={
                 "web_search_enabled": True,
-                "dlubal_knowledge_enabled": False,
+                "knowledge_enabled": False,
             }
         ),
-        tools=[tavily_search, search_dlubal_knowledge, read_project_status],
+        tools=[tavily_search, search_knowledge, read_project_status],
     )
     request.override = lambda **updates: SimpleNamespace(
         runtime=request.runtime,
@@ -192,10 +192,10 @@ def test_capability_scoped_tools_await_async_model_handler() -> None:
         runtime=SimpleNamespace(
             context=OpenDesignRunContext(
                 web_search_enabled=True,
-                dlubal_knowledge_enabled=False,
+                knowledge_enabled=False,
             )
         ),
-        tools=[tavily_search, search_dlubal_knowledge, read_project_status],
+        tools=[tavily_search, search_knowledge, read_project_status],
     )
     request.override = lambda **updates: SimpleNamespace(
         runtime=request.runtime,
@@ -218,9 +218,9 @@ def test_capability_scoped_tools_await_async_model_handler() -> None:
 def test_capability_scoped_tools_block_disabled_direct_tool_calls() -> None:
     middleware = CapabilityScopedToolsMiddleware()
     request = SimpleNamespace(
-        runtime=SimpleNamespace(context=OpenDesignRunContext(dlubal_knowledge_enabled=False)),
-        tool=search_dlubal_knowledge,
-        tool_call={"id": "call-disabled", "name": "search_dlubal_knowledge"},
+        runtime=SimpleNamespace(context=OpenDesignRunContext(knowledge_enabled=False)),
+        tool=search_knowledge,
+        tool_call={"id": "call-disabled", "name": "search_knowledge"},
     )
     sync_handler_called = False
     async_handler_called = False
@@ -265,7 +265,6 @@ def test_build_subagents_contains_required_open_design_agents() -> None:
 
     assert names == {
         "knowledge-researcher",
-        "rfem-docs-researcher",
         "rfem-engineer",
         "attachment-analyst",
     }
@@ -329,7 +328,6 @@ def test_build_subagents_assigns_explicit_runtime_mcp_allowlists() -> None:
 
     assert allowlists == {
         "knowledge-researcher": frozenset(),
-        "rfem-docs-researcher": frozenset({"mcp__rfem__health_check"}),
         "rfem-engineer": frozenset({"mcp__rfem__health_check", "mcp__rfem__calculate_all"}),
         "attachment-analyst": frozenset(),
     }
@@ -337,7 +335,6 @@ def test_build_subagents_assigns_explicit_runtime_mcp_allowlists() -> None:
         "rfem_write_model": {"allowed_decisions": ["approve", "edit", "reject"]},
         "mcp__rfem__calculate_all": {"allowed_decisions": ["approve", "edit", "reject"]},
     }
-    assert interrupt_policies["rfem-docs-researcher"] == interrupt_policies["rfem-engineer"]
 
 
 def test_group_tools_for_coordinator_excludes_static_mcp_tools_from_callable_lists() -> None:
