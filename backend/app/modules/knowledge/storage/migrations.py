@@ -119,4 +119,3 @@ def setup_database(conn: sqlite3.Connection) -> None:
         """
     )
     conn.commit()
-
