@@ -73,8 +73,8 @@ class KnowledgeRepository:
                     1,
                     str(SourceStatus.PENDING),
                     _json_dumps(source.metadata),
-                    None,
-                    None,
+                    source.size_bytes,
+                    source.content_hash,
                     None,
                     None,
                     now,
@@ -478,4 +478,3 @@ class KnowledgeRepository:
             error_message=row["error_message"],
             error_detail=row["error_detail"],
         )
-

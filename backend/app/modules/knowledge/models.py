@@ -88,6 +88,8 @@ class KnowledgeSourceCreate:
     uri: str
     display_name: str
     metadata: dict[str, Any] = field(default_factory=dict)
+    size_bytes: int | None = None
+    content_hash: str | None = None
 
 
 @dataclass(slots=True)
