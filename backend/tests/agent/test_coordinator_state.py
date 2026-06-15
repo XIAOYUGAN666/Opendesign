@@ -15,7 +15,5 @@ def test_coordinator_state_extends_deep_agent_state_without_redefining_todos() -
         "pending_attachments",
         "attachment_refs",
         "mcp_snapshot",
-        "selected_model",
-        "model_trace",
     }.issubset(coordinator_fields)
     assert "todos" not in coordinator_fields

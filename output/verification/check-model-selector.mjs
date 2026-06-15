@@ -25,7 +25,7 @@ const selector = page.getByRole('button', { name: /模型选择/ });
 await selector.waitFor({ timeout: 10000 });
 const triggerBefore = await selector.innerText();
 if (triggerBefore.includes('OpenDesign Agent')) await fail('Model selector still shows OpenDesign Agent.');
-if (!/自动路由|GPT|DeepSeek|未配置模型|模型加载中/.test(triggerBefore)) {
+if (!/默认模型|GPT|DeepSeek|未配置模型|模型加载中/.test(triggerBefore)) {
   await fail(`Unexpected selector trigger text: ${triggerBefore}`);
 }
 await page.screenshot({ path: path.join(outDir, 'model-selector-header.png'), fullPage: true });
@@ -70,10 +70,10 @@ await page.route('http://127.0.0.1:2024/**', async (route) => {
 await page.getByTestId('conversation-input').fill('浏览器验收：不要真实提交');
 await page.getByTestId('conversation-send').click();
 await page.waitForTimeout(1000);
-const modelPayload = capturedPosts.find((req) => req.body.includes('model_selection'));
-if (!modelPayload) await fail(`No POST payload included model_selection. Captured ${capturedPosts.length} POST requests.`);
+const modelPayload = capturedPosts.find((req) => req.body.includes('"model":"deepseek:deepseek-v4-pro"'));
+if (!modelPayload) await fail(`No POST payload included runtime context model. Captured ${capturedPosts.length} POST requests.`);
 if (!modelPayload.body.includes('deepseek:deepseek-v4-pro')) {
-  await fail(`model_selection payload did not include selected DeepSeek model: ${modelPayload.body}`);
+  await fail(`runtime context payload did not include selected DeepSeek model: ${modelPayload.body}`);
 }
 
 await page.setViewportSize({ width: 390, height: 844 });
@@ -87,7 +87,7 @@ const result = {
   triggerAfter,
   providerGroups: ['OpenAI', 'DeepSeek'],
   modelCount,
-  capturedPayloadIncludesModelSelection: true,
+  capturedPayloadIncludesRuntimeContextModel: true,
   screenshotDir: outDir,
   consoleIssues: logs,
 };

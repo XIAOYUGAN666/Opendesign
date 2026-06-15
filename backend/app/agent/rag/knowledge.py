@@ -3,16 +3,16 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any, Literal
 
+from langchain.chat_models import init_chat_model
 from langchain_core.messages import AIMessage, AnyMessage, SystemMessage, ToolMessage
 
 from app.agent.messages import latest_user_text, message_text
-from app.agent.runtime.models import ainvoke_with_retry, build_model
 from app.knowledge.runtime import (
     KnowledgeSourceDescriptor,
     KnowledgeSourceRegistry,
     parse_knowledge_tool_payload,
 )
-from app.runtime.config import AppSettings
+from app.core.settings import AppSettings
 
 KNOWLEDGE_RETRY_LIMIT = 2
 DLUBAL_SOURCE_ID = "dlubal_rfem"
@@ -209,11 +209,7 @@ def build_knowledge_answer_node(
             SystemMessage(content=f"检索证据:\n{evidence}"),
             *list(state.get("messages", [])),
         ]
-        response = await ainvoke_with_retry(
-            build_model(settings.default_model, settings),
-            messages,
-            settings,
-        )
+        response = await init_chat_model(settings.default_model).ainvoke(messages)
         if not message_text(response).strip():
             response = AIMessage(
                 content=f"根据当前知识库证据回答：\n\n{question}\n\n{evidence}"

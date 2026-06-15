@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-14
+Last Updated: 2026-06-15
 Review Due: 2026-06-28
 Scope: backend/frontend
 
@@ -75,8 +75,6 @@ Deep Agents values state：
 | `mcp_snapshot` | `RunScopedMcpToolsMiddleware` | `RunEventsPanel` |
 | `pending_attachments` | submit input | attachment UI |
 | `attachment_refs` | backend state | attachment rendering |
-| `selected_model` | model middleware | model trace/debug |
-| `model_trace` | model middleware | model trace/debug |
 
 Subagents：
 
@@ -93,13 +91,14 @@ Auxiliary routes are mounted through `langgraph.json` `http.app`.
 GET /health
 ```
 
-### Models
+### Attachment model capabilities
 
 ```text
-GET /api/models
 GET /api/models/attachment-capabilities
-POST /api/threads/{thread_id}/model-selection
 ```
+
+This endpoint only tells the attachment UI which configured model ids can accept image/PDF/text
+attachments. It is not a LangChain model catalog or model-selection API.
 
 ### Thread capabilities
 

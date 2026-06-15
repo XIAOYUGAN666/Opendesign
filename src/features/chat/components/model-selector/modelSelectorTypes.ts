@@ -22,18 +22,6 @@ export type ModelCatalogResponse = {
   emptyReason?: string;
 };
 
-export type SelectedModel = {
-  id: string;
-  provider: string | null;
-  model: string;
-  reason: string;
-};
-
-export type ModelTraceItem = SelectedModel & {
-  status: "success" | "error" | string;
-  error?: string;
-};
-
 export function normalizeModelSelection(value: unknown): ModelSelection {
   if (!value || typeof value !== "object") {
     return { mode: "auto" };

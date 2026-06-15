@@ -5,7 +5,6 @@ import { ModelSelectorTrigger } from "./ModelSelectorTrigger";
 import type {
   ModelCatalogResponse,
   ModelSelection,
-  SelectedModel,
 } from "./modelSelectorTypes";
 import "./model-selector.css";
 
@@ -15,7 +14,6 @@ export type ModelSelectorProps = {
   isLoading: boolean;
   onSelect: (selection: ModelSelection) => void;
   selection: ModelSelection;
-  selectedModel?: SelectedModel;
   statusLabel?: string;
 };
 
@@ -25,7 +23,6 @@ export function ModelSelector({
   isLoading,
   onSelect,
   selection,
-  selectedModel,
   statusLabel,
 }: ModelSelectorProps) {
   const [isOpen, setIsOpen] = useState(false);
@@ -51,7 +48,6 @@ export function ModelSelector({
         buttonRef={triggerRef}
         providersCount={providers.length}
         selection={selection}
-        selectedModel={selectedModel}
         statusLabel={statusLabel}
       />
       <ModelSelectorDialog

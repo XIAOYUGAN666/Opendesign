@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-14
+Last Updated: 2026-06-15
 Review Due: 2026-06-28
 Scope: cross-cutting
 
@@ -72,13 +72,35 @@ VITE_LANGGRAPH_ASSISTANT_ID=agent
 VITE_LANGGRAPH_USER_ID=local-user
 ```
 
+The frontend model selector catalog is local code in
+`src/features/chat/components/model-selector/modelCatalog.ts`. It does not fetch backend model
+catalog data.
+
+## Model configuration
+
+Backend model construction uses LangChain official model identifiers:
+
+```text
+DEFAULT_MODEL=openai:gpt-5.4-mini
+```
+
+Manual frontend model selection is passed per run as `context.model`; when omitted, the backend
+uses `DEFAULT_MODEL`. Do not add backend model registry, custom provider adapters, retry/fallback
+policies, or model-selection persistence.
+
+Attachment upload capability metadata is separate from model construction:
+
+```text
+OPENDESIGN_ATTACHMENT_CAPABILITIES_JSON={"models":{"openai:gpt-5.4-mini":{"image":true,"pdf":true,"text":true}}}
+```
+
 ## Run context defaults
 
 If the frontend does not provide values, backend defaults are:
 
 - `user_id`: `local-user`
 - `project_id`: `local-project`
-- `model`: `mock:assistant` or backend default model
+- `model`: backend `DEFAULT_MODEL`
 - `web_search_enabled`: `false`
 - `dlubal_knowledge_enabled`: `false`
 - `enabled_mcp_servers`: `[]`

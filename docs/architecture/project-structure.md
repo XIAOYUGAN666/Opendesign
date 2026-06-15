@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-14
+Last Updated: 2026-06-15
 Review Due: 2026-06-28
 Scope: cross-cutting
 
@@ -17,10 +17,10 @@ Scope: cross-cutting
 │   │   ├── agent/
 │   │   ├── api/
 │   │   ├── attachments/
+│   │   ├── core/
 │   │   ├── integrations/
 │   │   ├── knowledge/
-│   │   ├── mcp_runtime/
-│   │   └── runtime/
+│   │   └── mcp_runtime/
 │   ├── skills/
 │   ├── tests/
 │   └── requirements.txt
@@ -52,8 +52,10 @@ backend/app/agent/
 ├── rag/
 │   └── knowledge.py
 ├── runtime/
-│   ├── models.py
 │   └── persistence.py
+backend/app/core/
+├── __init__.py
+└── settings.py              # AppSettings / env loading
 backend/app/capabilities/
 ├── catalog.py               # shared LangChain tool catalog / descriptors
 ├── factory.py               # capability catalog construction
@@ -63,8 +65,10 @@ backend/app/capabilities/
 ```
 
 - `backend/app/agent/coordinator/` - current Deep Agents coordinator mainline.
-- `backend/app/agent/runtime/` - coordinator model construction and LangGraph persistence glue.
+- `backend/app/agent/runtime/` - LangGraph persistence glue only.
+- `backend/app/core/` - application settings and environment loading.
 - `backend/app/capabilities/` - shared LangChain tool catalog, MCP loading, web tools, and tool risk policy.
+- Model selection uses LangChain runtime context middleware in `coordinator/modeling.py`; there is no backend model registry package.
 
 旧的自研 `tasks.py`、`todos.py`、`team.py`、`compact.py`、`prompting.py`、`context.py` 和
 `agent/tools/` 等文件不再是当前主线源码；若在 `__pycache__` 中看到同名 `.pyc`，不要据此编写文档或实现。
@@ -79,10 +83,8 @@ backend/app/api/
     ├── health.py
     ├── knowledge_admin.py
     ├── mcp_runtime_connectors.py
-    ├── models.py
     ├── thread_capabilities.py
-    ├── thread_mcp.py
-    └── thread_model_selection.py
+    └── thread_mcp.py
 ```
 
 ## MCP Runtime

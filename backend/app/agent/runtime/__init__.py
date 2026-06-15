@@ -1,1 +1,1 @@
-"""Coordinator runtime support for model construction and LangGraph persistence."""
+"""Coordinator runtime support for LangGraph persistence."""

@@ -21,7 +21,7 @@ def test_context_from_submit_prefers_runtime_context_values() -> None:
                 "model_id": "deepseek:deepseek-v4-pro",
             }
         },
-        SimpleNamespace(default_model="mock:assistant"),
+        SimpleNamespace(default_model="openai:gpt-5.4-mini"),
     )
 
     assert context == OpenDesignRunContext(
@@ -36,7 +36,7 @@ def test_context_from_submit_prefers_runtime_context_values() -> None:
     )
 
 
-def test_context_from_submit_falls_back_to_state_and_local_defaults() -> None:
+def test_context_from_submit_ignores_legacy_state_model_selection() -> None:
     context = context_from_submit(
         {},
         {
@@ -45,13 +45,13 @@ def test_context_from_submit_falls_back_to_state_and_local_defaults() -> None:
                 "model_id": "deepseek:deepseek-v4-pro",
             }
         },
-        SimpleNamespace(default_model="mock:assistant"),
+        SimpleNamespace(default_model="openai:gpt-5.4-mini"),
     )
 
     assert context == OpenDesignRunContext(
         user_id="local-user",
         project_id="local-project",
-        model="deepseek:deepseek-v4-pro",
+        model="openai:gpt-5.4-mini",
         web_search_enabled=False,
         dlubal_knowledge_enabled=False,
         enabled_mcp_servers=(),

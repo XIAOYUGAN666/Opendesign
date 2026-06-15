@@ -6,7 +6,7 @@ import pytest
 from langchain_core.tools import tool
 
 from app.capabilities.factory import build_capability_catalog
-from app.runtime.config import AppSettings
+from app.core.settings import AppSettings
 
 
 @tool
@@ -25,7 +25,7 @@ async def test_build_capability_catalog_registers_builtin_mcp_groups(
         return []
 
     settings = AppSettings(
-        default_model="mock:assistant",
+        default_model="openai:gpt-5.4-mini",
         checkpoint_db_path=tmp_path / "checkpoints.sqlite",
         memory_store_db_path=tmp_path / "memory.sqlite",
         admin_db_path=tmp_path / "admin.sqlite",
@@ -36,10 +36,7 @@ async def test_build_capability_catalog_registers_builtin_mcp_groups(
         embedding_model="mock-embedding",
         mcp_servers={},
         mcp_config_path=tmp_path / "mcp.json",
-        model_policy={},
-        model_retry_policy={},
-        model_auto_fallback=False,
-        context_policy={},
+        attachment_capabilities={},
         skills_dir=tmp_path / "skills",
     )
     runtime_service = SimpleNamespace()

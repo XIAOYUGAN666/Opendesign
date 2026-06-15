@@ -5,7 +5,7 @@ import contextlib
 from collections.abc import AsyncIterator
 from typing import Any
 
-from app.runtime.config import AppSettings
+from app.core.settings import AppSettings
 
 
 @contextlib.asynccontextmanager

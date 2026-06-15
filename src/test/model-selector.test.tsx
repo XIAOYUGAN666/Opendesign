@@ -67,7 +67,7 @@ describe("ModelSelector", () => {
     expect(within(dialog).getByRole("searchbox", { name: "搜索模型" })).toBeInTheDocument();
     expect(within(dialog).getByRole("group", { name: "OpenAI" })).toBeInTheDocument();
     expect(within(dialog).getByRole("group", { name: "DeepSeek" })).toBeInTheDocument();
-    expect(within(dialog).getByRole("option", { name: /自动路由/ })).toHaveAttribute(
+    expect(within(dialog).getByRole("option", { name: /默认模型/ })).toHaveAttribute(
       "aria-selected",
       "true",
     );
@@ -105,7 +105,7 @@ describe("ModelSelector", () => {
       "aria-selected",
       "true",
     );
-    expect(screen.getByRole("option", { name: /自动路由/ })).toHaveAttribute(
+    expect(screen.getByRole("option", { name: /默认模型/ })).toHaveAttribute(
       "aria-selected",
       "false",
     );
@@ -122,7 +122,7 @@ describe("ModelSelector", () => {
 
     renderSelector({ disabled: true });
 
-    expect(screen.getByRole("button", { name: /模型选择：自动路由/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /模型选择：默认模型/ })).toBeDisabled();
   });
 
   it("supports keyboard selection and escape close", () => {

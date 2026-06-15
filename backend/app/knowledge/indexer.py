@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from app.knowledge.store import KnowledgeAdminStore
-from app.runtime.config import AppSettings
+from app.core.settings import AppSettings
 
 
 def _missing_dependency_message(exc: Exception) -> str:

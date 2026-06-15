@@ -204,7 +204,7 @@ def test_model_capability_registry_lists_supported_models():
     registry = AttachmentCapabilityRegistry.from_policy(
         {
             "models": {
-                "mock:assistant": {
+                "openai:gpt-5.4-mini": {
                     "image": False,
                     "pdf": False,
                     "text": True,
@@ -218,10 +218,10 @@ def test_model_capability_registry_lists_supported_models():
                 },
             }
         },
-        default_model="mock:assistant",
+        default_model="openai:gpt-5.4-mini",
     )
 
-    assert registry.default_model.name == "mock:assistant"
+    assert registry.default_model.name == "openai:gpt-5.4-mini"
     assert registry.supporting_models("pdf") == ["openai:gpt-4.1"]
 
 
@@ -237,31 +237,31 @@ def test_model_capability_registry_does_not_synthesize_missing_configured_defaul
                 },
             }
         },
-        default_model="mock:assistant",
+        default_model="openai:gpt-5.4-mini",
     )
 
-    assert registry.default_model.name == "mock:assistant"
+    assert registry.default_model.name == "openai:gpt-5.4-mini"
     assert registry.default_model.text is False
-    assert registry.for_model("mock:assistant") is None
+    assert registry.for_model("openai:gpt-5.4-mini") is None
     assert registry.supporting_models("text") == []
     assert {model["name"] for model in registry.to_dict()["models"]} == {"openai:gpt-4.1"}
 
 
 def test_model_capability_registry_keeps_legacy_default_when_policy_is_empty():
-    registry = AttachmentCapabilityRegistry.from_policy({}, default_model="mock:assistant")
+    registry = AttachmentCapabilityRegistry.from_policy({}, default_model="openai:gpt-5.4-mini")
 
-    assert registry.default_model.name == "mock:assistant"
+    assert registry.default_model.name == "openai:gpt-5.4-mini"
     assert registry.default_model.text is True
-    assert registry.supporting_models("text") == ["mock:assistant"]
+    assert registry.supporting_models("text") == ["openai:gpt-5.4-mini"]
 
 
 def test_model_capability_registry_empty_configured_models_fail_closed():
     registry = AttachmentCapabilityRegistry.from_policy(
         {"models": {}},
-        default_model="mock:assistant",
+        default_model="openai:gpt-5.4-mini",
     )
 
-    assert registry.default_model.name == "mock:assistant"
+    assert registry.default_model.name == "openai:gpt-5.4-mini"
     assert registry.default_model.text is False
-    assert registry.for_model("mock:assistant") is None
+    assert registry.for_model("openai:gpt-5.4-mini") is None
     assert registry.to_dict()["models"] == []

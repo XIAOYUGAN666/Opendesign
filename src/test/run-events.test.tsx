@@ -21,7 +21,7 @@ describe("Run events panel", () => {
     expect(screen.queryByText("Tool Timeline")).not.toBeInTheDocument();
     const modelSelector = screen.getByTestId("assistant-selector-pill");
     expect(modelSelector).toHaveAccessibleName(/模型选择/);
-    expect(modelSelector).toHaveTextContent("自动路由");
+    expect(modelSelector).toHaveTextContent("默认模型");
     expect(modelSelector).not.toHaveTextContent("OpenDesign Agent");
     expect(modelSelector).toBeDisabled();
 

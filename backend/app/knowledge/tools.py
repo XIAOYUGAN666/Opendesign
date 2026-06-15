@@ -6,7 +6,7 @@ from typing import Any
 from langchain_core.tools import StructuredTool
 
 from app.knowledge.store import KnowledgeAdminStore
-from app.runtime.config import AppSettings
+from app.core.settings import AppSettings
 
 ANSWER_POLICY = (
     "Use only the returned Dlubal knowledge hits as answer evidence. Cite hit "

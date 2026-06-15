@@ -1,8 +1,4 @@
 import type { AssembledToolCall, ToolCallStatus } from "@langchain/react";
-import type {
-  ModelTraceItem,
-  SelectedModel,
-} from "./components/model-selector/modelSelectorTypes";
 
 export type ToolCallDisplayStatus = ToolCallStatus | "waiting";
 
@@ -19,8 +15,6 @@ export type AgentState = {
   pending_attachments?: unknown[];
   attachment_refs?: unknown[];
   mcp_snapshot?: unknown;
-  selected_model?: SelectedModel;
-  model_trace?: ModelTraceItem[];
 };
 
 export type ThreadSummary = {

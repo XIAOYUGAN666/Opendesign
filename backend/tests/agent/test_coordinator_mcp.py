@@ -32,7 +32,7 @@ def test_enabled_mcp_snapshot_is_stable_and_serializable() -> None:
     context = OpenDesignRunContext(
         user_id="user-a",
         project_id="project-a",
-        model="mock:assistant",
+        model="openai:gpt-5.4-mini",
         enabled_mcp_servers=("rfem", "knowledge"),
         enabled_tool_groups=("rfem.read",),
     )

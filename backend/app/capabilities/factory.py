@@ -14,7 +14,7 @@ from app.capabilities.web import build_web_search_tools
 from app.knowledge.tools import build_dlubal_knowledge_tool
 from app.mcp_runtime.service import mcp_runtime_service
 from app.mcp_runtime.tools import build_mcp_runtime_status_tools
-from app.runtime.config import AppSettings
+from app.core.settings import AppSettings
 
 
 def build_capability_catalog_from_tools(

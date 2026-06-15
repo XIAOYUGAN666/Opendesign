@@ -1,14 +1,13 @@
 import json
-from pathlib import Path
 
 import pytest
 
-from app.runtime import config as runtime_config
-from app.runtime.config import load_settings
+from app.core import settings as settings_module
+from app.core.settings import load_settings
 
 
 def _set_mcp_config_path(monkeypatch, path):
-    monkeypatch.setattr(runtime_config, "_BACKEND_MCP_CONFIG_PATH", path)
+    monkeypatch.setattr(settings_module, "_BACKEND_MCP_CONFIG_PATH", path)
 
 
 def test_load_settings_normalizes_mcp_servers(monkeypatch, tmp_path):
@@ -134,50 +133,25 @@ def test_load_settings_does_not_register_rfem_default(monkeypatch, tmp_path):
     assert not hasattr(settings, "rfem_mcp_url")
 
 
-def test_load_settings_normalizes_model_policy(monkeypatch, tmp_path):
+def test_load_settings_reads_default_model_only(monkeypatch, tmp_path):
     _set_mcp_config_path(monkeypatch, tmp_path / "missing-mcp.json")
     monkeypatch.setenv("DEFAULT_MODEL", "mock:primary")
-    monkeypatch.setenv(
-        "MODEL_POLICY_JSON",
-        json.dumps(
-            {
-                "complex_model": "mock:complex",
-                "fallback_models": ["mock:backup"],
-                "model_params": {
-                    "default": {"temperature": 0},
-                    "deepseek": {"timeout": 20},
-                },
-                "complexity": {
-                    "input_chars_threshold": 80,
-                    "tool_results_threshold": 3,
-                    "tool_calls_threshold": 2,
-                },
-            }
-        ),
-    )
 
     settings = load_settings()
 
-    assert settings.model_policy["default_model"] == "mock:primary"
-    assert settings.model_policy["complex_model"] == "mock:complex"
-    assert "mock:backup" in settings.model_policy["fallback_models"]
-    assert "mock:primary" in settings.model_policy["fallback_models"]
-    assert settings.model_policy["model_params"]["default"]["temperature"] == 0
-    assert settings.model_policy["complexity"]["input_chars_threshold"] == 80
+    assert settings.default_model == "mock:primary"
 
 
 def test_load_settings_preserves_attachment_capabilities(monkeypatch, tmp_path):
     _set_mcp_config_path(monkeypatch, tmp_path / "missing-mcp.json")
-    monkeypatch.setenv("DEFAULT_MODEL", "mock:assistant")
+    monkeypatch.setenv("DEFAULT_MODEL", "openai:gpt-5.4-mini")
     monkeypatch.setenv(
-        "MODEL_POLICY_JSON",
+        "OPENDESIGN_ATTACHMENT_CAPABILITIES_JSON",
         json.dumps(
             {
-                "attachment_capabilities": {
-                    "models": {
-                        "mock:assistant": {"image": False, "pdf": False, "text": True},
-                        "openai:gpt-4.1": {"image": True, "pdf": True, "text": True},
-                    }
+                "models": {
+                    "openai:gpt-5.4-mini": {"image": False, "pdf": False, "text": True},
+                    "openai:gpt-4.1": {"image": True, "pdf": True, "text": True},
                 }
             }
         ),
@@ -185,70 +159,20 @@ def test_load_settings_preserves_attachment_capabilities(monkeypatch, tmp_path):
 
     settings = load_settings()
 
-    assert settings.model_policy["attachment_capabilities"]["models"]["mock:assistant"] == {
+    assert settings.attachment_capabilities["models"]["openai:gpt-5.4-mini"] == {
         "image": False,
         "pdf": False,
         "text": True,
     }
-    assert (
-        settings.model_policy["attachment_capabilities"]["models"]["openai:gpt-4.1"]["pdf"]
-        is True
-    )
+    assert settings.attachment_capabilities["models"]["openai:gpt-4.1"]["pdf"] is True
 
 
-def test_load_settings_reads_model_retry_policy(monkeypatch, tmp_path):
+def test_load_settings_rejects_empty_default_model(monkeypatch, tmp_path):
     _set_mcp_config_path(monkeypatch, tmp_path / "missing-mcp.json")
-    monkeypatch.setenv("MODEL_RETRY_MAX_RETRIES", "3")
-    monkeypatch.setenv("MODEL_RETRY_INITIAL_DELAY_SECONDS", "0.5")
-    monkeypatch.setenv("MODEL_RETRY_BACKOFF_FACTOR", "1.5")
-    monkeypatch.setenv("MODEL_RETRY_MAX_DELAY_SECONDS", "10")
+    monkeypatch.setenv("DEFAULT_MODEL", "  ")
 
-    settings = load_settings()
-
-    assert settings.model_retry_policy == {
-        "max_retries": 3,
-        "initial_delay": 0.5,
-        "backoff_factor": 1.5,
-        "max_delay": 10.0,
-    }
-
-
-def test_load_settings_reads_context_policy(monkeypatch, tmp_path):
-    _set_mcp_config_path(monkeypatch, tmp_path / "missing-mcp.json")
-    monkeypatch.setenv(
-        "CONTEXT_POLICY_JSON",
-        json.dumps(
-            {
-                "max_messages": 12,
-                "keep_head_messages": 2,
-                "tool_result_budget_chars": 1000,
-                "large_tool_result_threshold_chars": 400,
-                "persisted_preview_chars": 80,
-                "keep_recent_tool_results": 1,
-                "compact_tool_result_min_chars": 30,
-                "reactive_tail_messages": 2,
-                "max_reactive_compactions": 1,
-                "auto_compact_chars": 5000,
-                "transcript_dir": ".langgraph_api/context/transcripts",
-            }
-        ),
-    )
-
-    settings = load_settings()
-
-    assert settings.context_policy["max_messages"] == 12
-    assert settings.context_policy["keep_head_messages"] == 2
-    assert settings.context_policy["tool_result_budget_chars"] == 1000
-    assert settings.context_policy["large_tool_result_threshold_chars"] == 400
-    assert settings.context_policy["persisted_preview_chars"] == 80
-    assert settings.context_policy["keep_recent_tool_results"] == 1
-    assert settings.context_policy["compact_tool_result_min_chars"] == 30
-    assert settings.context_policy["reactive_tail_messages"] == 2
-    assert settings.context_policy["max_reactive_compactions"] == 1
-    assert settings.context_policy["auto_compact_chars"] == 5000
-    assert Path(settings.context_policy["transcript_dir"]) == (
-        runtime_config._REPO_DIR / ".langgraph_api" / "context" / "transcripts"
-    )
+    with pytest.raises(RuntimeError, match="DEFAULT_MODEL"):
+        load_settings()
 
 
 def test_load_settings_reads_checkpoint_db_path(monkeypatch, tmp_path):
@@ -265,14 +189,12 @@ def test_load_settings_reads_checkpoint_db_path(monkeypatch, tmp_path):
 
 
 def test_runtime_config_exposes_attachment_paths(monkeypatch, tmp_path):
-    from app.runtime import config as runtime_config
-
     db_path = tmp_path / "attachments.sqlite"
     storage_root = tmp_path / "attachment-files"
     monkeypatch.setenv("OPENDESIGN_ATTACHMENT_DB", str(db_path))
     monkeypatch.setenv("OPENDESIGN_ATTACHMENT_STORAGE_ROOT", str(storage_root))
 
-    settings = runtime_config.load_settings()
+    settings = settings_module.load_settings()
 
     assert settings.attachment_db_path == db_path
     assert settings.attachment_storage_root == storage_root
@@ -286,10 +208,10 @@ def test_runtime_config_defaults_attachment_paths(monkeypatch, tmp_path):
     settings = load_settings()
 
     assert settings.attachment_db_path == (
-        runtime_config._REPO_DIR / ".langgraph_api" / "opendesign-attachments.sqlite"
+        settings_module._REPO_DIR / ".langgraph_api" / "opendesign-attachments.sqlite"
     )
     assert settings.attachment_storage_root == (
-        runtime_config._REPO_DIR / ".langgraph_api" / "attachments"
+        settings_module._REPO_DIR / ".langgraph_api" / "attachments"
     )
 
 
@@ -298,7 +220,7 @@ def test_load_settings_defaults_skills_dir_to_backend_skills(monkeypatch, tmp_pa
 
     settings = load_settings()
 
-    assert settings.skills_dir == runtime_config._BACKEND_SKILLS_DIR
+    assert settings.skills_dir == settings_module._BACKEND_SKILLS_DIR
 
 
 def test_load_settings_rejects_skills_dir_outside_backend(monkeypatch, tmp_path):

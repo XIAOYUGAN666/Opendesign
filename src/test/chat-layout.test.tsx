@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   deferred,
-  defaultModelCatalog,
   jsonResponse,
   mockAttachmentCapabilityModels,
   mockAttachmentCapabilities,
@@ -14,47 +13,10 @@ import {
 } from "./chat-harness";
 
 import { ChatLayout } from "../components/ChatLayout";
-import { fetchModelCatalog, saveThreadModelSelection } from "../features/admin/api";
 
 describe("Chat layout", () => {
   beforeEach(() => {
     mockAdminFetch();
-  });
-
-  it("fetches the available model catalog from the admin API", async () => {
-    const fetchMock = mockAdminFetch();
-
-    const catalog = await fetchModelCatalog();
-
-    expect(catalog.providers.map((provider) => provider.id)).toEqual(["openai", "deepseek"]);
-    expect(fetchMock).toHaveBeenCalledWith(
-      "http://127.0.0.1:2024/api/models",
-      expect.objectContaining({ method: "GET" }),
-    );
-  });
-
-  it("saves thread model selection through the admin API", async () => {
-    const fetchMock = mockAdminFetch();
-
-    const selection = await saveThreadModelSelection("thread-a", {
-      mode: "manual",
-      model_id: "deepseek:deepseek-v4-pro",
-    });
-
-    expect(selection).toEqual({
-      mode: "manual",
-      model_id: "deepseek:deepseek-v4-pro",
-    });
-    expect(fetchMock).toHaveBeenCalledWith(
-      "http://127.0.0.1:2024/api/threads/thread-a/model-selection",
-      expect.objectContaining({
-        method: "POST",
-        body: JSON.stringify({
-          mode: "manual",
-          model_id: "deepseek:deepseek-v4-pro",
-        }),
-      }),
-    );
   });
 
   async function openToolsMenu() {
@@ -156,7 +118,7 @@ describe("Chat layout", () => {
     render(<ChatLayout />);
 
     const selector = await screen.findByRole("button", { name: /模型选择/ });
-    expect(selector).toHaveTextContent("自动路由");
+    expect(selector).toHaveTextContent("默认模型");
 
     fireEvent.click(selector);
 
@@ -190,7 +152,7 @@ describe("Chat layout", () => {
     });
   });
 
-  it("persists model selection immediately for the active thread", async () => {
+  it("stores model selection locally without calling backend model APIs", async () => {
     const fetchMock = mockAdminFetch();
     render(<ChatLayout />);
 
@@ -199,21 +161,25 @@ describe("Chat layout", () => {
     fireEvent.click(within(dialog).getByRole("option", { name: /DeepSeek V4 Pro/ }));
 
     await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith(
-        expect.stringContaining("/api/threads/thread-a/model-selection"),
-        expect.objectContaining({
-          method: "POST",
-          body: JSON.stringify({
-            mode: "manual",
-            model_id: "deepseek:deepseek-v4-pro",
-          }),
-        }),
-      );
+      expect(screen.getByRole("button", { name: /模型选择/ })).toHaveTextContent("DeepSeek V4 Pro");
     });
+    expect(window.localStorage.getItem("opendesign.chat.model_selection")).toBe(
+      JSON.stringify({
+        mode: "manual",
+        model_id: "deepseek:deepseek-v4-pro",
+      }),
+    );
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      expect.stringContaining("/api/threads/thread-a/model-selection"),
+      expect.anything(),
+    );
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      "http://127.0.0.1:2024/api/models",
+      expect.anything(),
+    );
   });
 
-  it("does not let a stale model selection save overwrite the latest selection", async () => {
-    const staleSave = deferred<Response>();
+  it("uses the latest local model selection when submitting", async () => {
     const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       const method = init?.method ?? "GET";
@@ -222,26 +188,11 @@ describe("Chat layout", () => {
         return Promise.resolve(jsonResponse(readyKnowledgeStatus));
       }
 
-      if (url.endsWith("/api/models") && method === "GET") {
-        return Promise.resolve(jsonResponse(defaultModelCatalog));
-      }
-
       if (url.endsWith("/api/threads/thread-a/capabilities") && method === "GET") {
         return Promise.resolve(jsonResponse({
           thread_id: "thread-a",
           web_search_enabled: false,
           dlubal_knowledge_enabled: false,
-        }));
-      }
-
-      if (url.endsWith("/api/threads/thread-a/model-selection") && method === "POST") {
-        const selection = JSON.parse(String(init?.body ?? "{}"));
-        if (selection.model_id === "deepseek:deepseek-v4-pro") {
-          return staleSave.promise;
-        }
-        return Promise.resolve(jsonResponse({
-          thread_id: "thread-a",
-          model_selection: selection,
         }));
       }
 
@@ -267,17 +218,6 @@ describe("Chat layout", () => {
       expect(screen.getByRole("button", { name: /模型选择/ })).toHaveTextContent("GPT-5.5");
     });
 
-    await act(async () => {
-      staleSave.resolve(jsonResponse({
-        thread_id: "thread-a",
-        model_selection: {
-          mode: "manual",
-          model_id: "deepseek:deepseek-v4-pro",
-        },
-      }));
-      await staleSave.promise;
-    });
-
     expect(screen.getByRole("button", { name: /模型选择/ })).toHaveTextContent("GPT-5.5");
 
     fireEvent.change(screen.getByTestId("conversation-input"), {
@@ -290,6 +230,10 @@ describe("Chat layout", () => {
         model: "openai:gpt-5.5",
       });
     });
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      expect.stringContaining("/api/threads/thread-a/model-selection"),
+      expect.anything(),
+    );
   });
 
   it("disables model selector while streaming", async () => {
@@ -298,33 +242,6 @@ describe("Chat layout", () => {
     render(<ChatLayout />);
 
     expect(await screen.findByRole("button", { name: /模型选择/ })).toBeDisabled();
-  });
-
-  it("disables sending when no provider model is available", async () => {
-    mockAdminFetch(
-      readyKnowledgeStatus,
-      {
-        web_search_enabled: false,
-        dlubal_knowledge_enabled: false,
-      },
-      {
-        defaultSelection: null,
-        providers: [],
-        emptyReason: "missing_provider_credentials",
-      },
-    );
-
-    render(<ChatLayout />);
-
-    expect(await screen.findByRole("button", { name: /模型选择/ })).toHaveTextContent("未配置模型");
-    fireEvent.change(screen.getByTestId("conversation-input"), {
-      target: { value: "这条消息不应该发送" },
-    });
-
-    const sendButton = screen.getByTestId("conversation-send");
-    expect(sendButton).toBeDisabled();
-    expect(sendButton).toHaveAttribute("aria-label", "未配置模型");
-    expect(submitMock).not.toHaveBeenCalled();
   });
 
   it("renders a minimal empty-state greeting without quick tasks", async () => {
@@ -600,10 +517,6 @@ describe("Chat layout", () => {
         }));
       }
 
-      if (url.endsWith("/api/models") && method === "GET") {
-        return Promise.resolve(jsonResponse(defaultModelCatalog));
-      }
-
       throw new Error(`Unexpected request: ${method} ${url}`);
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -668,10 +581,6 @@ describe("Chat layout", () => {
 
       if (url.endsWith("/api/threads/thread-a/capabilities") && method === "GET") {
         return capabilitiesRequest.promise;
-      }
-
-      if (url.endsWith("/api/models") && method === "GET") {
-        return Promise.resolve(jsonResponse(defaultModelCatalog));
       }
 
       throw new Error(`Unexpected request: ${method} ${url}`);
@@ -780,10 +689,6 @@ describe("Chat layout", () => {
           thread_id: "thread-a",
           ...JSON.parse(String(init?.body ?? "{}")),
         }));
-      }
-
-      if (url.endsWith("/api/models") && method === "GET") {
-        return Promise.resolve(jsonResponse(defaultModelCatalog));
       }
 
       throw new Error(`Unexpected request: ${method} ${url}`);
@@ -936,7 +841,7 @@ describe("Chat layout", () => {
   it("accepts attachments when the selected manual model supports them", async () => {
     const fetchMock = mockAdminFetch();
     mockAttachmentCapabilityModels([
-      { name: "mock:assistant", image: true, pdf: false, text: true },
+      { name: "openai:gpt-5.4-mini", image: true, pdf: false, text: true },
       { name: "openai:gpt-5.5", image: true, pdf: true, text: true },
     ]);
 
@@ -964,7 +869,7 @@ describe("Chat layout", () => {
   it("rejects attachments when the selected manual model does not support them", async () => {
     const fetchMock = mockAdminFetch();
     mockAttachmentCapabilityModels([
-      { name: "mock:assistant", image: true, pdf: true, text: true },
+      { name: "openai:gpt-5.4-mini", image: true, pdf: true, text: true },
       { name: "openai:gpt-5.5", image: true, pdf: true, text: true },
       { name: "deepseek:deepseek-v4-pro", image: true, pdf: false, text: true },
     ]);

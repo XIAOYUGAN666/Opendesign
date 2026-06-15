@@ -23,24 +23,22 @@ def attachment_settings(tmp_path: Path, *, model_capability: dict | None = None)
     return SimpleNamespace(
         attachment_db_path=tmp_path / "attachments.sqlite",
         attachment_storage_root=tmp_path / "files",
-        default_model="mock:assistant",
-        model_policy={
-            "attachment_capabilities": {
-                "models": {
-                    "mock:assistant": model_capability
-                    or {
-                        "image": False,
-                        "pdf": False,
-                        "text": True,
-                        "max_text_chars": 1000,
-                    }
+        default_model="openai:gpt-5.4-mini",
+        attachment_capabilities={
+            "models": {
+                "openai:gpt-5.4-mini": model_capability
+                or {
+                    "image": False,
+                    "pdf": False,
+                    "text": True,
+                    "max_text_chars": 1000,
                 }
             }
         },
     )
 
 
-def model_form(model_id: str = "mock:assistant") -> dict[str, str]:
+def model_form(model_id: str = "openai:gpt-5.4-mini") -> dict[str, str]:
     return {"model_id": model_id}
 
 
@@ -52,7 +50,7 @@ def test_attachment_capabilities_empty_policy_falls_back_to_configured_default(
         "SETTINGS",
         SimpleNamespace(
             default_model="openai:gpt-4.1-mini",
-            model_policy={},
+            attachment_capabilities={},
         ),
     )
     client = TestClient(app)
@@ -76,20 +74,17 @@ def test_attachment_capabilities_empty_policy_falls_back_to_configured_default(
     ]
 
 
-def test_attachment_capabilities_uses_model_policy_default_model(monkeypatch):
+def test_attachment_capabilities_uses_configured_default_model(monkeypatch):
     monkeypatch.setattr(
         api_deps,
         "SETTINGS",
         SimpleNamespace(
-            default_model="mock:assistant",
-            model_policy={
-                "default_model": "openai:gpt-4.1",
-                "attachment_capabilities": {
-                    "models": {
-                        "mock:assistant": {"image": False, "pdf": False, "text": True},
-                        "openai:gpt-4.1": {"image": True, "pdf": True, "text": True},
-                    }
-                },
+            default_model="openai:gpt-4.1",
+            attachment_capabilities={
+                "models": {
+                    "openai:gpt-5.4-mini": {"image": False, "pdf": False, "text": True},
+                    "openai:gpt-4.1": {"image": True, "pdf": True, "text": True},
+                }
             },
         ),
     )
@@ -112,13 +107,11 @@ def test_attachment_capabilities_fail_closed_when_text_flag_is_missing(monkeypat
         SimpleNamespace(
             attachment_db_path=tmp_path / "attachments.sqlite",
             attachment_storage_root=tmp_path / "files",
-            default_model="mock:assistant",
-            model_policy={
-                "attachment_capabilities": {
-                    "models": {
-                        "mock:assistant": {"image": False, "pdf": False},
-                    }
-                },
+            default_model="openai:gpt-5.4-mini",
+            attachment_capabilities={
+                "models": {
+                    "openai:gpt-5.4-mini": {"image": False, "pdf": False},
+                }
             },
         ),
     )
@@ -135,10 +128,10 @@ def test_attachment_capabilities_fail_closed_when_text_flag_is_missing(monkeypat
     assert upload.status_code == 200
     rejected = upload.json()
     assert rejected["status"] == "rejected"
-    assert "model mock:assistant does not support text" in rejected["error_message"]
+    assert "model openai:gpt-5.4-mini does not support text" in rejected["error_message"]
 
 
-def test_attachment_capabilities_do_not_synthesize_missing_policy_default(
+def test_attachment_capabilities_do_not_synthesize_missing_configured_default(
     monkeypatch,
     tmp_path: Path,
 ):
@@ -148,14 +141,11 @@ def test_attachment_capabilities_do_not_synthesize_missing_policy_default(
         SimpleNamespace(
             attachment_db_path=tmp_path / "attachments.sqlite",
             attachment_storage_root=tmp_path / "files",
-            default_model="mock:assistant",
-            model_policy={
-                "default_model": "missing:model",
-                "attachment_capabilities": {
-                    "models": {
-                        "openai:gpt-4.1": {"image": True, "pdf": True, "text": True},
-                    }
-                },
+            default_model="missing:model",
+            attachment_capabilities={
+                "models": {
+                    "openai:gpt-4.1": {"image": True, "pdf": True, "text": True},
+                }
             },
         ),
     )
@@ -180,7 +170,7 @@ def test_attachment_capabilities_requires_configured_default_model(monkeypatch):
         "SETTINGS",
         SimpleNamespace(
             default_model="",
-            model_policy={},
+            attachment_capabilities={},
         ),
     )
 
@@ -292,21 +282,19 @@ def test_attachment_upload_uses_requested_model_capability(monkeypatch, tmp_path
         SimpleNamespace(
             attachment_db_path=tmp_path / "attachments.sqlite",
             attachment_storage_root=tmp_path / "files",
-            default_model="mock:assistant",
-            model_policy={
-                "attachment_capabilities": {
-                    "models": {
-                        "mock:assistant": {
-                            "image": False,
-                            "pdf": False,
-                            "text": False,
-                        },
-                        "openai:gpt-4.1": {
-                            "image": True,
-                            "pdf": False,
-                            "text": True,
-                        },
-                    }
+            default_model="openai:gpt-5.4-mini",
+            attachment_capabilities={
+                "models": {
+                    "openai:gpt-5.4-mini": {
+                        "image": False,
+                        "pdf": False,
+                        "text": False,
+                    },
+                    "openai:gpt-4.1": {
+                        "image": True,
+                        "pdf": False,
+                        "text": True,
+                    },
                 }
             },
         ),
@@ -325,7 +313,7 @@ def test_attachment_upload_uses_requested_model_capability(monkeypatch, tmp_path
     ).json()
 
     assert rejected["status"] == "rejected"
-    assert "model mock:assistant does not support text" in rejected["error_message"]
+    assert "model openai:gpt-5.4-mini does not support text" in rejected["error_message"]
     assert accepted["status"] == "ready"
     assert accepted["model_input_mode"] == "text"
 

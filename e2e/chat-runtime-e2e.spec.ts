@@ -26,7 +26,7 @@ async def main():
         context={
             "user_id": "smoke-user",
             "project_id": "smoke-project",
-            "model": "mock:assistant",
+            "model": "openai:gpt-5.4-mini",
             "web_search_enabled": False,
             "dlubal_knowledge_enabled": False,
             "enabled_mcp_servers": [],

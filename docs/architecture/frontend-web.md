@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-14
+Last Updated: 2026-06-15
 Review Due: 2026-06-28
 Scope: frontend
 
@@ -76,7 +76,10 @@ UI 面板：
 
 ## Models
 
-模型选择 UI 位于 `src/features/chat/components/model-selector`。选择结果保存到 `/api/threads/{thread_id}/model-selection`，submit 时写入 run context `model`。后端 `configurable_model` middleware 解析并记录 `selected_model` / `model_trace`。
+模型选择 UI 位于 `src/features/chat/components/model-selector`。模型列表由前端本地
+`modelCatalog.ts` 提供，选择结果保存在浏览器 localStorage。submit 时只有手动选择会写入
+run context `model`；默认模型模式不发送 `model`，由后端 `DEFAULT_MODEL` 决定。前端不调用
+`/api/models` 或 `/api/threads/{thread_id}/model-selection`。
 
 ## MCP connectors
 

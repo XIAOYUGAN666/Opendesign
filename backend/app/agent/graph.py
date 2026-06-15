@@ -9,7 +9,7 @@ from langgraph_sdk.runtime import ServerRuntime
 from app.agent.coordinator import build_opendesign_coordinator
 from app.agent.runtime.persistence import open_sqlite_checkpointer, open_sqlite_store
 from app.capabilities.factory import build_capability_catalog
-from app.runtime.config import SETTINGS
+from app.core.settings import SETTINGS
 
 
 def _thread_id_from_runtime(runtime: ServerRuntime) -> str:

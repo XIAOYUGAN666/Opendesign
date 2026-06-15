@@ -95,8 +95,8 @@ export function ModelSelectorDialog({
     const autoOption: AutoOption = {
       id: "auto",
       kind: "auto",
-      label: "自动路由",
-      tags: ["推荐", "按任务选择"],
+      label: "默认模型",
+      tags: ["使用 DEFAULT_MODEL"],
     };
     const modelOptions = providers.flatMap((provider) => {
       const name = providerLabel(provider);
@@ -262,7 +262,7 @@ export function ModelSelectorDialog({
         </div>
         {providers.length === 0 ? (
           <div className="model-selector-empty" role="status">
-            未检测到可用模型，请配置 OPENAI_API_KEY 或 DEEPSEEK_API_KEY。
+            未配置前端模型列表。
             {emptyReason ? <span>{emptyReason}</span> : null}
           </div>
         ) : options.length === 0 ? (

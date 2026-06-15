@@ -14,7 +14,7 @@ from langgraph.prebuilt import InjectedState, ToolRuntime
 from langgraph.types import Command
 from typing_extensions import Annotated
 
-from app.runtime.config import AppSettings, load_mcp_servers_config
+from app.core.settings import AppSettings, load_mcp_servers_config
 
 MCP_CONNECT_TOOL_NAME = "mcp_connect"
 MCP_LIST_SERVERS_TOOL_NAME = "mcp_list_servers"

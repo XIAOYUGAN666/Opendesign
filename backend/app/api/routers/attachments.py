@@ -31,18 +31,11 @@ CONVERSION_FAILURE_EXCEPTIONS = (
 
 def _registry() -> AttachmentCapabilityRegistry:
     settings = deps.SETTINGS
-    model_policy = getattr(settings, "model_policy", {}) or {}
-    policy_default_model = ""
-    if isinstance(model_policy, dict):
-        policy_default_model = str(model_policy.get("default_model") or "").strip()
-    default_model = policy_default_model or str(settings.default_model).strip()
+    default_model = str(settings.default_model).strip()
     if not default_model:
         raise RuntimeError("attachment capabilities require default_model")
-    capability_policy = {"models": {}}
-    if isinstance(model_policy, dict):
-        raw_capabilities = model_policy.get("attachment_capabilities", {})
-        if isinstance(raw_capabilities, dict):
-            capability_policy = raw_capabilities
+    raw_capabilities = getattr(settings, "attachment_capabilities", {}) or {}
+    capability_policy = raw_capabilities if isinstance(raw_capabilities, dict) else {}
     return AttachmentCapabilityRegistry.from_policy(
         capability_policy,
         default_model=default_model,

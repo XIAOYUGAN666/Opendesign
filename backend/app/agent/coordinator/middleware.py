@@ -12,7 +12,7 @@ from langchain_core.tools import BaseTool
 from app.agent.coordinator.context import OpenDesignRunContext
 from app.capabilities.catalog import is_mcp_tool
 from app.capabilities.mcp import load_tools_for_connectors
-from app.runtime.config import SETTINGS
+from app.core.settings import SETTINGS
 
 
 @dataclass(frozen=True, slots=True)

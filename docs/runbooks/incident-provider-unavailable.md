@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-14
+Last Updated: 2026-06-15
 Review Due: 2026-06-28
 Scope: backend
 
@@ -28,7 +28,7 @@ Scope: backend
 1. 检查 Agent Server 健康状态：`GET /health`。
 2. 检查 `/docs` 是否可访问。
 3. 检查 `backend/.env` 中的模型供应商 key。
-4. 检查 `DEFAULT_MODEL` 与 `MODEL_POLICY_JSON` 是否有效。
+4. 检查 `DEFAULT_MODEL` 是否是 LangChain 支持的 `provider:model` 标识。
 5. 若是 Dlubal 问题，检查 `/api/admin/knowledge/status`。
 6. 若是 web search，检查 `TAVILY_API_KEY`。
 
@@ -36,17 +36,12 @@ Scope: backend
 
 1. 确认 API key 与网络可达性。
 2. 临时切换 `DEFAULT_MODEL` 到已知可用模型。
-3. 如需启用 fallback，显式设置：
+3. 如果 embedding provider 不可用，暂停 Dlubal 重建索引，不要误删知识来源。
+4. 如果 Tavily 不可用，临时关闭前端“联网搜索”开关，普通聊天路径仍可用。
+5. 观察错误率是否恢复到阈值内。
 
-```env
-MODEL_AUTO_FALLBACK=true
-MODEL_POLICY_JSON={"default_model":"openai:<primary>","fallback_models":["deepseek:<fallback>"]}
-```
-
-4. 根据错误类型调整 `MODEL_RETRY_*`，避免无限重试。
-5. 如果 embedding provider 不可用，暂停 Dlubal 重建索引，不要误删知识来源。
-6. 如果 Tavily 不可用，临时关闭前端“联网搜索”开关，普通聊天路径仍可用。
-7. 观察错误率是否恢复到阈值内。
+当前后端不提供自研模型 fallback/retry 策略。若未来确需 fallback，只能通过 LangChain
+官方 middleware 设计，不增加本项目自定义模型层。
 
 ## 5. 验证恢复
 
@@ -59,7 +54,7 @@ MODEL_POLICY_JSON={"default_model":"openai:<primary>","fallback_models":["deepse
 
 ## 6. 回滚步骤
 
-1. 回滚最近模型策略或配置变更。
+1. 回滚最近模型配置变更。
 2. 重启 Agent Server。
 3. 复测普通聊天。
 4. 复测 Dlubal status 和最小 RAG 问题。

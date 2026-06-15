@@ -4,6 +4,7 @@ import asyncio
 from pathlib import Path
 from types import SimpleNamespace
 
+from langchain_core.language_models.fake_chat_models import FakeListChatModel
 from langchain_core.messages import ToolMessage
 from langchain_core.tools import tool
 
@@ -19,7 +20,6 @@ from app.agent.coordinator.tools import (
     filter_tools_for_run_context,
     group_tools_for_coordinator,
 )
-from app.agent.runtime.models import build_model
 
 
 @tool
@@ -57,8 +57,13 @@ def rfem_write_model() -> str:
     return "written"
 
 
+class BindableFakeChatModel(FakeListChatModel):
+    def bind_tools(self, tools, **kwargs):  # noqa: ANN001 - LangChain test double signature.
+        return self
+
+
 def test_context_from_submit_uses_runtime_context_before_state() -> None:
-    settings = SimpleNamespace(default_model="mock:assistant")
+    settings = SimpleNamespace(default_model="openai:gpt-5.4-mini")
     context = context_from_submit(
         {
             "user_id": "user-a",
@@ -85,19 +90,19 @@ def test_context_from_submit_uses_runtime_context_before_state() -> None:
     )
 
 
-def test_context_from_submit_falls_back_to_state_model_selection() -> None:
-    settings = SimpleNamespace(default_model="mock:assistant")
+def test_context_from_submit_ignores_state_model_selection() -> None:
+    settings = SimpleNamespace(default_model="openai:gpt-5.4-mini")
     context = context_from_submit(
         {},
         {"model_selection": {"mode": "manual", "model_id": "deepseek:deepseek-v4-pro"}},
         settings,
     )
 
-    assert context.model == "deepseek:deepseek-v4-pro"
+    assert context.model == "openai:gpt-5.4-mini"
 
 
 def test_context_from_submit_parses_runtime_capability_flags() -> None:
-    settings = SimpleNamespace(default_model="mock:assistant")
+    settings = SimpleNamespace(default_model="openai:gpt-5.4-mini")
     context = context_from_submit(
         {
             "web_search_enabled": "false",
@@ -112,21 +117,15 @@ def test_context_from_submit_parses_runtime_capability_flags() -> None:
 
 
 def test_resolve_model_name_rejects_empty_values() -> None:
-    settings = SimpleNamespace(default_model="mock:assistant")
-    assert resolve_model_name("", settings) == "mock:assistant"
-    assert resolve_model_name(None, settings) == "mock:assistant"
+    settings = SimpleNamespace(default_model="openai:gpt-5.4-mini")
+    assert resolve_model_name("", settings) == "openai:gpt-5.4-mini"
+    assert resolve_model_name(None, settings) == "openai:gpt-5.4-mini"
     assert resolve_model_name(" openai:gpt-5.4-mini ", settings) == "openai:gpt-5.4-mini"
 
 
 def test_configurable_model_supports_async_streaming() -> None:
     assert "ConfigurableModelMiddleware" in type(configurable_model).__name__
     assert "awrap_model_call" in type(configurable_model).__dict__
-
-
-def test_mock_model_supports_tool_binding_for_deep_agents() -> None:
-    model = build_model("mock:assistant", SimpleNamespace(model_policy={}))
-
-    assert model.bind_tools([read_project_status]) is model
 
 
 def test_capability_scoped_tools_use_runtime_context() -> None:
@@ -377,7 +376,7 @@ def test_group_tools_for_coordinator_excludes_static_mcp_tools_from_callable_lis
 
 def test_build_opendesign_coordinator_returns_compiled_graph(tmp_path) -> None:
     settings = SimpleNamespace(
-        default_model="mock:assistant",
+        default_model=BindableFakeChatModel(responses=["ok"]),
         attachment_db_path=tmp_path / "attachments.sqlite",
         attachment_storage_root=tmp_path / "attachments",
         skills_dir=tmp_path / "skills",
@@ -409,7 +408,7 @@ def test_build_opendesign_coordinator_wires_capability_middleware(
         fake_create_deep_agent,
     )
     settings = SimpleNamespace(
-        default_model="mock:assistant",
+        default_model="openai:gpt-5.4-mini",
         attachment_db_path=tmp_path / "attachments.sqlite",
         attachment_storage_root=tmp_path / "attachments",
         skills_dir=tmp_path / "skills",
@@ -443,7 +442,7 @@ def test_build_opendesign_coordinator_merges_runtime_mcp_interrupt_policy(
         fake_create_deep_agent,
     )
     settings = SimpleNamespace(
-        default_model="mock:assistant",
+        default_model="openai:gpt-5.4-mini",
         attachment_db_path=tmp_path / "attachments.sqlite",
         attachment_storage_root=tmp_path / "attachments",
         skills_dir=tmp_path / "skills",
@@ -494,7 +493,7 @@ def test_build_opendesign_coordinator_passes_static_high_risk_policy_to_subagent
         "read_only": False,
     }
     settings = SimpleNamespace(
-        default_model="mock:assistant",
+        default_model="openai:gpt-5.4-mini",
         attachment_db_path=tmp_path / "attachments.sqlite",
         attachment_storage_root=tmp_path / "attachments",
         skills_dir=tmp_path / "skills",

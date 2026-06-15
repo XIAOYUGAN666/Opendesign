@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-14
+Last Updated: 2026-06-15
 Review Due: 2026-06-28
 Scope: backend
 
@@ -58,7 +58,7 @@ the assistant construction to `app.agent.coordinator.factory`.
 `build_opendesign_coordinator(...)` 配置：
 
 - `name="opendesign-coordinator"`
-- `model=build_model(settings.default_model, settings)`
+- `model=settings.default_model`
 - `tools=grouped.coordinator_tools`
 - `subagents=build_subagents(...)`
 - `skills=[settings.skills_dir]`
@@ -76,8 +76,6 @@ the assistant construction to `app.agent.coordinator.factory`.
 - `pending_attachments`
 - `attachment_refs`
 - `mcp_snapshot`
-- `selected_model`
-- `model_trace`
 
 `OpenDesignRunContext` 由前端 submit context 传入：
 
@@ -91,6 +89,11 @@ the assistant construction to `app.agent.coordinator.factory`.
 - `attachment_refs`
 
 `mcp_snapshot` 由 `RunScopedMcpToolsMiddleware.before_agent/before_model` 写入 values state，供前端 run events 面板显示。
+
+`model` 是 run-scoped runtime context，不写入 LangGraph state。`configurable_model`
+middleware 按 LangChain 官方 `wrap_model_call` 模式读取 `runtime.context.model`，
+使用 `init_chat_model(model_name)` 构造模型并通过 `request.override(model=model)` 注入本次调用。
+当前后端不维护自研模型 registry、模型路由、retry/fallback 或模型选择持久化 API。
 
 ## Tools 与能力裁剪
 
@@ -163,10 +166,8 @@ Fail-closed 规则：
 `backend/main.py:app` 挂载这些本机 API：
 
 - `/health`
-- `/api/models`
 - `/api/models/attachment-capabilities`
 - `/api/threads/{thread_id}/capabilities`
-- `/api/threads/{thread_id}/model-selection`
 - `/api/threads/{thread_id}/mcp`
 - `/api/threads/{thread_id}/attachments...`
 - `/api/mcp/connectors...`

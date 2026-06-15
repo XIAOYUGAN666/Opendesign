@@ -51,25 +51,19 @@ def test_attachment_router_smoke_returns_capabilities_and_empty_thread(
         SimpleNamespace(
             attachment_db_path=tmp_path / "attachments.sqlite",
             attachment_storage_root=tmp_path / "attachments",
-            default_model="mock:assistant",
-            model_policy={
-                "attachment_capabilities": {
-                    "models": {
-                        "mock:assistant": {
-                            "image": False,
-                            "pdf": False,
-                            "text": True,
-                        }
+            default_model="openai:gpt-5.4-mini",
+            attachment_capabilities={
+                "models": {
+                    "openai:gpt-5.4-mini": {
+                        "image": False,
+                        "pdf": False,
+                        "text": True,
                     }
                 }
             },
         ),
     )
-    routes = {route.path for route in app.routes}
     client = TestClient(app)
-
-    assert "/api/threads/{thread_id}/attachments" in routes
-    assert "/api/models/attachment-capabilities" in routes
 
     capabilities_response = client.get("/api/models/attachment-capabilities")
     attachments_response = client.get("/api/threads/thread-a/attachments")
@@ -81,16 +75,12 @@ def test_attachment_router_smoke_returns_capabilities_and_empty_thread(
     assert attachments_response.json() == {"thread_id": "thread-a", "items": []}
 
 
-def test_models_router_returns_only_available_models(monkeypatch):
-    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
-    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+def test_models_router_is_not_exposed(monkeypatch):
     client = TestClient(app)
 
     response = client.get("/api/models")
 
-    assert response.status_code == 200
-    assert response.json()["providers"][0]["id"] == "openai"
-    assert response.json()["providers"][0]["models"][0]["id"] == "openai:gpt-5.5"
+    assert response.status_code == 404
 
 
 def test_admin_knowledge_status_reports_no_sources_and_ready(monkeypatch, tmp_path: Path):

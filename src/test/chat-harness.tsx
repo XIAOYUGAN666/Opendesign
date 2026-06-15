@@ -1,12 +1,6 @@
 import { cleanup } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
 
-import type {
-  ModelCatalogResponse,
-  ModelSelection,
-  SelectedModel,
-} from "../features/chat/components/model-selector/modelSelectorTypes";
-
 type MockToolCall = {
   name: string;
   callId: string;
@@ -38,9 +32,6 @@ type MockStreamValues = {
     enabled_mcp_servers?: string[];
     enabled_tool_groups?: string[];
   };
-  model_selection?: ModelSelection;
-  selected_model?: SelectedModel;
-  model_trace?: unknown[];
   agent_tasks?: Array<{
     id: string;
     subject: string;
@@ -65,8 +56,6 @@ Object.defineProperty(HTMLElement.prototype, "scrollTo", {
 function defaultStreamValues(): MockStreamValues {
   return {
     messages: [],
-    model_selection: { mode: "auto" },
-    model_trace: [],
   };
 }
 
@@ -192,45 +181,11 @@ const readyKnowledgeStatus = {
   error: null,
 };
 
-const defaultModelCatalog: ModelCatalogResponse = {
-  defaultSelection: { mode: "auto" },
-  providers: [
-    {
-      id: "openai",
-      displayName: "OpenAI",
-      models: [
-        {
-          id: "openai:gpt-5.5",
-          provider: "openai",
-          model: "gpt-5.5",
-          displayName: "GPT-5.5",
-          tags: ["默认", "推理"],
-          defaultFor: ["auto-complex"],
-        },
-      ],
-    },
-    {
-      id: "deepseek",
-      displayName: "DeepSeek",
-      models: [
-        {
-          id: "deepseek:deepseek-v4-pro",
-          provider: "deepseek",
-          model: "deepseek-v4-pro",
-          displayName: "DeepSeek V4 Pro",
-          tags: ["推理", "编码"],
-          defaultFor: ["auto-complex"],
-        },
-      ],
-    },
-  ],
-};
-
 const defaultAttachmentCapabilities = {
-  default_model: "mock:assistant",
+  default_model: "openai:gpt-5.4-mini",
   models: [
     {
-      name: "mock:assistant",
+      name: "openai:gpt-5.4-mini",
       image: true,
       pdf: true,
       text: true,
@@ -253,7 +208,7 @@ type MockAttachmentCapabilityModel = {
 
 function mockAttachmentCapabilityModels(
   models: MockAttachmentCapabilityModel[],
-  defaultModel = "mock:assistant",
+  defaultModel = "openai:gpt-5.4-mini",
 ) {
   attachmentCapabilitiesResponse = {
     default_model: defaultModel,
@@ -271,7 +226,7 @@ function mockAttachmentCapabilities(capability: {
   supports: { image: boolean; pdf: boolean; text: boolean };
   supportedModels: string[];
 }) {
-  const configuredNames = ["mock:assistant", ...capability.supportedModels];
+  const configuredNames = ["openai:gpt-5.4-mini", ...capability.supportedModels];
   mockAttachmentCapabilityModels(
     configuredNames.map((name, index) => ({
       name,
@@ -288,7 +243,6 @@ function mockAdminFetch(
     web_search_enabled: false,
     dlubal_knowledge_enabled: false,
   },
-  modelCatalog = defaultModelCatalog,
 ) {
   const knowledgeStatusQueue = Array.isArray(knowledgeStatus) ? [...knowledgeStatus] : [knowledgeStatus];
   let knowledgeStatusIndex = 0;
@@ -301,10 +255,6 @@ function mockAdminFetch(
         knowledgeStatusQueue[Math.min(knowledgeStatusIndex, knowledgeStatusQueue.length - 1)];
       knowledgeStatusIndex += 1;
       return jsonResponse(nextStatus);
-    }
-
-    if (url.endsWith("/api/models") && method === "GET") {
-      return jsonResponse(modelCatalog);
     }
 
     if (url.endsWith("/api/models/attachment-capabilities") && method === "GET") {
@@ -323,13 +273,6 @@ function mockAdminFetch(
         thread_id: decodeURIComponent(url.match(/\/api\/threads\/([^/]+)\/capabilities$/)?.[1] ?? "thread-a"),
         web_search_enabled: false,
         dlubal_knowledge_enabled: true,
-      });
-    }
-
-    if (/\/api\/threads\/[^/]+\/model-selection$/.test(url) && method === "POST") {
-      return jsonResponse({
-        thread_id: decodeURIComponent(url.match(/\/api\/threads\/([^/]+)\/model-selection$/)?.[1] ?? "thread-a"),
-        model_selection: JSON.parse(String(init?.body ?? '{"mode":"auto"}')),
       });
     }
 
@@ -437,7 +380,6 @@ function mockAdminFetch(
 }
 export {
   assembledToolCall,
-  defaultModelCatalog,
   deferred,
   jsonResponse,
   mockAttachmentCapabilityModels,

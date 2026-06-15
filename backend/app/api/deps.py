@@ -10,7 +10,7 @@ from langgraph_sdk import get_client
 from app.attachments.storage import AttachmentStorage
 from app.attachments.store import AttachmentStore
 from app.knowledge.store import KnowledgeAdminStore
-from app.runtime.config import SETTINGS
+from app.core.settings import SETTINGS
 
 
 def admin_store() -> KnowledgeAdminStore:

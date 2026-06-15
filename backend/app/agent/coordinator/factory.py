@@ -20,7 +20,6 @@ from app.agent.coordinator.tools import (
     CapabilityScopedToolsMiddleware,
     group_tools_for_coordinator,
 )
-from app.agent.runtime.models import build_model
 from app.attachments.store import AttachmentStore
 from app.mcp_runtime.service import mcp_runtime_service
 
@@ -57,7 +56,7 @@ def build_opendesign_coordinator(
     )
     return create_deep_agent(
         name=COORDINATOR_NAME,
-        model=build_model(settings.default_model, settings),
+        model=settings.default_model,
         system_prompt=COORDINATOR_SYSTEM_PROMPT,
         tools=grouped.coordinator_tools,
         subagents=subagents,

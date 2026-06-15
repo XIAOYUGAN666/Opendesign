@@ -119,11 +119,11 @@ function submitComposer() {
 function DraftCapabilityHarness() {
   const [capability, setCapability] = useState<AttachmentModelCapability>({
     supports: { image: true, pdf: true, text: true },
-    supportedModels: ["mock:assistant"],
+    supportedModels: ["openai:gpt-5.4-mini"],
     supportedModelsByKind: {
-      image: ["mock:assistant"],
-      pdf: ["mock:assistant"],
-      text: ["mock:assistant"],
+      image: ["openai:gpt-5.4-mini"],
+      pdf: ["openai:gpt-5.4-mini"],
+      text: ["openai:gpt-5.4-mini"],
     },
   });
   const attachmentDrafts = useAttachmentDrafts(capability);
@@ -138,11 +138,11 @@ function DraftCapabilityHarness() {
         onClick={() =>
           setCapability({
             supports: { image: true, pdf: false, text: true },
-            supportedModels: ["mock:pdf"],
+            supportedModels: ["openai:gpt-5.5"],
             supportedModelsByKind: {
-              image: ["mock:assistant"],
-              pdf: ["mock:pdf"],
-              text: ["mock:assistant"],
+              image: ["openai:gpt-5.4-mini"],
+              pdf: ["openai:gpt-5.5"],
+              text: ["openai:gpt-5.4-mini"],
             },
           })
         }
@@ -226,52 +226,30 @@ describe("chat composer attachments", () => {
     fireEvent.click(screen.getByRole("button", { name: "upload" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "report.pdf: The selected model does not support this attachment type. 支持模型：mock:pdf",
+      "report.pdf: The selected model does not support this attachment type. 支持模型：openai:gpt-5.5",
     );
     expect(MockXMLHttpRequest.instances).toHaveLength(0);
   });
 
   it("does not use default attachment capabilities for a manual model missing from the capability registry", async () => {
-    mockAdminFetch(
-      readyKnowledgeStatus,
-      {
-        web_search_enabled: false,
-        dlubal_knowledge_enabled: false,
-      },
-      {
-        defaultSelection: { mode: "auto" },
-        providers: [
-          {
-            id: "openai",
-            displayName: "OpenAI",
-            models: [
-              {
-                id: "openai:gpt-4.1",
-                provider: "openai",
-                model: "gpt-4.1",
-                displayName: "GPT-4.1",
-                tags: [],
-                defaultFor: [],
-              },
-            ],
-          },
-        ],
-      },
-    );
+    mockAdminFetch(readyKnowledgeStatus, {
+      web_search_enabled: false,
+      dlubal_knowledge_enabled: false,
+    });
     render(<ChatLayout />);
 
     fireEvent.click(await screen.findByRole("button", { name: /模型选择/ }));
     const dialog = await screen.findByRole("dialog", { name: "选择模型" });
-    fireEvent.click(within(dialog).getByRole("option", { name: /GPT-4\.1/ }));
+    fireEvent.click(within(dialog).getByRole("option", { name: /GPT-5\.5/ }));
 
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: /模型选择/ })).toHaveTextContent("GPT-4.1");
+      expect(screen.getByRole("button", { name: /模型选择/ })).toHaveTextContent("GPT-5.5");
     });
     const input = await screen.findByLabelText("添加附件", { selector: "input" });
     fireEvent.change(input, { target: { files: [markdownFile("manual.md")] } });
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "manual.md: The selected model does not support this attachment type. 支持模型：mock:assistant",
+      "manual.md: The selected model does not support this attachment type. 支持模型：openai:gpt-5.4-mini",
     );
     expect(MockXMLHttpRequest.instances).toHaveLength(0);
   });
@@ -296,7 +274,9 @@ describe("chat composer attachments", () => {
       "http://127.0.0.1:2024/api/threads/thread-a/attachments",
     );
     expect((MockXMLHttpRequest.instances[0].requestBody as FormData).get("file")).toBeInstanceOf(File);
-    expect((MockXMLHttpRequest.instances[0].requestBody as FormData).get("model_id")).toBe("mock:assistant");
+    expect((MockXMLHttpRequest.instances[0].requestBody as FormData).get("model_id")).toBe(
+      "openai:gpt-5.4-mini",
+    );
     expect(submitMock.mock.calls[0][0]).toEqual(
       expect.objectContaining({
         messages: [{ type: "human", content: "阅读附件" }],

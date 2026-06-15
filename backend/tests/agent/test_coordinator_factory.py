@@ -36,21 +36,16 @@ def test_build_opendesign_coordinator_wires_schemas(
         captured.update(kwargs)
         return SimpleNamespace(name=kwargs["name"])
 
-    built_model = object()
     monkeypatch.setattr(
         "app.agent.coordinator.factory.create_deep_agent",
         fake_create_deep_agent,
-    )
-    monkeypatch.setattr(
-        "app.agent.coordinator.factory.build_model",
-        lambda *_args, **_kwargs: built_model,
     )
     monkeypatch.setattr(
         "app.agent.coordinator.factory.mcp_runtime_service",
         lambda: SimpleNamespace(manifests={}),
     )
     settings = SimpleNamespace(
-        default_model="mock:assistant",
+        default_model="openai:gpt-5.4-mini",
         skills_dir=tmp_path / "skills",
         attachment_db_path=tmp_path / "attachments.sqlite",
         attachment_storage_root=tmp_path / "attachments",
@@ -66,6 +61,6 @@ def test_build_opendesign_coordinator_wires_schemas(
 
     assert coordinator.name == COORDINATOR_NAME
     assert captured["name"] == COORDINATOR_NAME
-    assert captured["model"] is built_model
+    assert captured["model"] == "openai:gpt-5.4-mini"
     assert captured["state_schema"] is OpenDesignCoordinatorState
     assert captured["context_schema"] is OpenDesignRunContext

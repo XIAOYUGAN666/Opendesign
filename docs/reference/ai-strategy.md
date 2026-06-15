@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-14
+Last Updated: 2026-06-15
 Review Due: 2026-06-28
 Scope: backend
 
@@ -42,10 +42,12 @@ All declarative subagents receive `CapabilityScopedToolsMiddleware`, `RunScopedM
 ## Model strategy
 
 - Default model is read from backend settings.
-- Frontend model selector persists thread selection through `/api/threads/{thread_id}/model-selection`.
-- Submit context may include `model`.
-- `configurable_model` middleware resolves the model and updates `selected_model` / `model_trace`.
-- If no valid model is selected, backend falls back to configured default.
+- Frontend model selector is a UI preference backed by a local catalog and localStorage.
+- Submit context may include `model` for manual selection; default mode omits it.
+- `configurable_model` middleware uses LangChain `wrap_model_call`, `init_chat_model(...)`,
+  and `request.override(model=...)`.
+- Backend does not maintain self-built model catalog, provider adapter, routing, retry/fallback,
+  model-selection state, or model trace.
 
 ## Tool grouping
 

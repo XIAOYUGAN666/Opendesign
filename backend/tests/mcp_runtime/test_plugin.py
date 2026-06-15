@@ -27,22 +27,9 @@ class McpTestState(TypedDict, total=False):
 
 def _settings(**overrides):
     defaults = {
-        "default_model": "mock:assistant",
+        "default_model": "openai:gpt-5.4-mini",
         "mcp_servers": {},
-        "model_policy": {
-            "default_model": "mock:assistant",
-            "complex_model": "mock:assistant",
-            "fallback_models": ["mock:assistant"],
-            "complexity": {"input_chars_threshold": 120},
-        },
-        "model_retry_policy": {
-            "max_retries": 0,
-            "initial_delay": 0,
-            "backoff_factor": 1,
-            "max_delay": 0,
-        },
-        "model_auto_fallback": False,
-        "context_policy": {},
+        "attachment_capabilities": {},
     }
     defaults.update(overrides)
     return SimpleNamespace(**defaults)

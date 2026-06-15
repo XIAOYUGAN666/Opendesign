@@ -9,7 +9,7 @@ from typing import Any
 class OpenDesignRunContext:
     user_id: str = "local-user"
     project_id: str = "local-project"
-    model: str = "mock:assistant"
+    model: str = ""
     web_search_enabled: bool = False
     dlubal_knowledge_enabled: bool = False
     enabled_mcp_servers: Sequence[str] = ()
@@ -40,25 +40,14 @@ def _clean_bool(value: Any) -> bool:
     return bool(value)
 
 
-def _model_from_state(state: dict[str, Any], default_model: str) -> str:
-    selection = state.get("model_selection")
-    if not isinstance(selection, dict):
-        return default_model
-    if selection.get("mode") != "manual":
-        return default_model
-    model_id = _clean_text(selection.get("model_id"))
-    return model_id or default_model
-
-
 def context_from_submit(
     runtime_context: dict[str, Any] | None,
     state: dict[str, Any] | None,
     settings: Any,
 ) -> OpenDesignRunContext:
     raw_context = runtime_context or {}
-    raw_state = state or {}
-    default_model = _clean_text(getattr(settings, "default_model", "")) or "mock:assistant"
-    model = _clean_text(raw_context.get("model")) or _model_from_state(raw_state, default_model)
+    default_model = _clean_text(getattr(settings, "default_model", "")) or "openai:gpt-5.4-mini"
+    model = _clean_text(raw_context.get("model")) or default_model
     return OpenDesignRunContext(
         user_id=_clean_text(raw_context.get("user_id")) or "local-user",
         project_id=_clean_text(raw_context.get("project_id")) or "local-project",

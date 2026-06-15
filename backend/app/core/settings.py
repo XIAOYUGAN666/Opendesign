@@ -1,0 +1,216 @@
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+_MCP_CONTROL_KEYS = {"enabled", "retries", "timeout_seconds", "backoff_seconds"}
+_BACKEND_DIR = Path(__file__).resolve().parents[2]
+_REPO_DIR = _BACKEND_DIR.parent
+_BACKEND_MCP_CONFIG_PATH = _BACKEND_DIR / "mcp.json"
+_BACKEND_SKILLS_DIR = _BACKEND_DIR / "skills"
+
+
+@dataclass(slots=True)
+class AppSettings:
+    default_model: str
+    checkpoint_db_path: Path
+    memory_store_db_path: Path
+    admin_db_path: Path
+    attachment_db_path: Path
+    attachment_storage_root: Path
+    dlubal_knowledge_root: Path
+    dlubal_vectorstore_path: Path
+    embedding_model: str
+    mcp_servers: dict[str, dict[str, Any]]
+    mcp_config_path: Path
+    attachment_capabilities: dict[str, Any]
+    skills_dir: Path
+
+
+def _load_json_env(var_name: str) -> dict[str, Any]:
+    raw = os.getenv(var_name, "").strip()
+    if not raw:
+        return {}
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError(f"{var_name} 不是合法 JSON: {exc}") from exc
+    if not isinstance(parsed, dict):
+        raise RuntimeError(f"{var_name} 必须是 JSON 对象")
+    return parsed
+
+
+def _load_backend_scoped_path(var_name: str, default: Path) -> Path:
+    raw = os.getenv(var_name, "").strip()
+    path = Path(raw) if raw else default
+    if not path.is_absolute():
+        if path.parts and path.parts[0].lower() == "backend":
+            path = _REPO_DIR / path
+        else:
+            path = _BACKEND_DIR / path
+    resolved = path.resolve()
+    backend_root = _BACKEND_DIR.resolve()
+    try:
+        resolved.relative_to(backend_root)
+    except ValueError as exc:
+        raise RuntimeError(f"{var_name} 必须位于 backend 目录内") from exc
+    return resolved
+
+
+def mcp_config_path() -> Path:
+    raw = os.getenv("OPENDESIGN_MCP_CONFIG_PATH", "").strip()
+    if not raw:
+        return _BACKEND_MCP_CONFIG_PATH
+    path = Path(raw)
+    if not path.is_absolute():
+        path = _REPO_DIR / path
+    return path.resolve()
+
+
+def _load_mcp_servers_from_file(path: Path | None = None) -> dict[str, Any]:
+    path = path or mcp_config_path()
+    if not path.exists():
+        return {}
+    try:
+        parsed = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise RuntimeError(f"{path} 不是合法 MCP JSON: {exc}") from exc
+    if not isinstance(parsed, dict):
+        raise RuntimeError(f"{path} 必须是 JSON 对象")
+
+    raw_servers = parsed.get("mcpServers", parsed.get("servers", parsed))
+    if not isinstance(raw_servers, dict):
+        raise RuntimeError(f"{path} 的 mcpServers 必须是 JSON 对象")
+    return raw_servers
+
+
+def load_mcp_servers_config(path: Path | None = None) -> dict[str, dict[str, Any]]:
+    return _normalize_mcp_servers(_load_mcp_servers_from_file(path))
+
+
+def _normalize_mcp_servers(raw_servers: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    normalized: dict[str, dict[str, Any]] = {}
+
+    for server_name, raw_config in raw_servers.items():
+        name = str(server_name).strip()
+        if not name:
+            raise RuntimeError("MCP 配置包含空 server 名称")
+        if not isinstance(raw_config, dict):
+            raise RuntimeError(f"MCP server={name} 配置必须是 JSON 对象")
+
+        config = dict(raw_config)
+        if "transport" not in config:
+            if "command" in config:
+                config["transport"] = "stdio"
+            elif "url" in config:
+                config["transport"] = "http"
+        enabled = bool(config.get("enabled", True))
+
+        retries_raw = config.get("retries", 2)
+        timeout_raw = config.get("timeout_seconds", 20.0)
+        backoff_raw = config.get("backoff_seconds", 0.2)
+
+        try:
+            retries = int(retries_raw)
+            timeout_seconds = float(timeout_raw)
+            backoff_seconds = float(backoff_raw)
+        except (TypeError, ValueError) as exc:
+            raise RuntimeError(f"MCP server={name} 的重试或超时参数不合法") from exc
+
+        if retries < 0:
+            raise RuntimeError(f"MCP server={name} retries 不能小于 0")
+        if timeout_seconds <= 0:
+            raise RuntimeError(f"MCP server={name} timeout_seconds 必须大于 0")
+        if backoff_seconds < 0:
+            raise RuntimeError(f"MCP server={name} backoff_seconds 不能小于 0")
+
+        # 标准化控制参数，便于网关读取；其他字段保持原样用于 MCP client。
+        config["enabled"] = enabled
+        config["retries"] = retries
+        config["timeout_seconds"] = timeout_seconds
+        config["backoff_seconds"] = backoff_seconds
+
+        # 避免控制参数与外部 client 字段冲突时形态不一致。
+        for key in list(config.keys()):
+            if key in _MCP_CONTROL_KEYS:
+                continue
+            if config[key] is None:
+                del config[key]
+
+        normalized[name] = config
+
+    return normalized
+
+
+def load_settings() -> AppSettings:
+    default_model = os.getenv("DEFAULT_MODEL", "openai:gpt-5.4-mini").strip()
+    if not default_model:
+        raise RuntimeError("DEFAULT_MODEL 不能为空，必须是 LangChain provider:model 标识")
+    repo_dir = Path(__file__).resolve().parents[3]
+    checkpoint_db_path = Path(
+        os.getenv(
+            "LANGGRAPH_CHECKPOINT_DB",
+            str(repo_dir / ".langgraph_api" / "opendesign-checkpoints.sqlite"),
+        )
+    )
+    memory_store_db_path = Path(
+        os.getenv(
+            "LANGGRAPH_MEMORY_STORE_DB",
+            str(repo_dir / ".langgraph_api" / "opendesign-memory.sqlite"),
+        )
+    )
+    admin_db_path = Path(
+        os.getenv(
+            "OPENDESIGN_ADMIN_DB",
+            str(repo_dir / ".langgraph_api" / "opendesign-admin.sqlite"),
+        )
+    )
+    attachment_db_path = Path(
+        os.getenv(
+            "OPENDESIGN_ATTACHMENT_DB",
+            str(repo_dir / ".langgraph_api" / "opendesign-attachments.sqlite"),
+        )
+    )
+    attachment_storage_root = Path(
+        os.getenv(
+            "OPENDESIGN_ATTACHMENT_STORAGE_ROOT",
+            str(repo_dir / ".langgraph_api" / "attachments"),
+        )
+    )
+    dlubal_knowledge_root = Path(
+        os.getenv("DLUBAL_KNOWLEDGE_ROOT", r"D:\AI\Dlubal\知识库合集")
+    )
+    dlubal_vectorstore_path = Path(
+        os.getenv(
+            "DLUBAL_VECTORSTORE_PATH",
+            str(repo_dir / ".langgraph_api" / "knowledge" / "dlubal"),
+        )
+    )
+    embedding_model = os.getenv("DLUBAL_EMBEDDING_MODEL", "text-embedding-3-large").strip()
+    skills_dir = _load_backend_scoped_path("OPENDESIGN_SKILLS_DIR", _BACKEND_SKILLS_DIR)
+
+    loaded_mcp_config_path = mcp_config_path()
+    mcp_servers = load_mcp_servers_config(loaded_mcp_config_path)
+    attachment_capabilities = _load_json_env("OPENDESIGN_ATTACHMENT_CAPABILITIES_JSON")
+
+    return AppSettings(
+        default_model=default_model,
+        checkpoint_db_path=checkpoint_db_path,
+        memory_store_db_path=memory_store_db_path,
+        admin_db_path=admin_db_path,
+        attachment_db_path=attachment_db_path,
+        attachment_storage_root=attachment_storage_root,
+        dlubal_knowledge_root=dlubal_knowledge_root,
+        dlubal_vectorstore_path=dlubal_vectorstore_path,
+        embedding_model=embedding_model,
+        mcp_servers=mcp_servers,
+        mcp_config_path=loaded_mcp_config_path,
+        attachment_capabilities=attachment_capabilities,
+        skills_dir=skills_dir,
+    )
+
+
+SETTINGS = load_settings()
