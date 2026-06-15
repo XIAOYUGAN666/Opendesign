@@ -1,0 +1,81 @@
+<h2>OpenDesign 知识库重构范围</h2>
+<p class="subtitle">这页先把“管理员知识库产品”和“智能体运行时 RAG”拆开看。请先选第一阶段范围，不是最终完整形态。</p>
+
+<div class="section">
+  <div class="mockup">
+    <div class="mockup-header">建议的主线架构</div>
+    <div class="mockup-body">
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;align-items:stretch">
+        <div class="placeholder" style="min-height:150px">
+          <strong>管理员知识库产品</strong><br>
+          数据集<br>
+          文档列表<br>
+          解析配置<br>
+          分块预览<br>
+          索引任务<br>
+          检索测试
+        </div>
+        <div class="placeholder" style="min-height:150px">
+          <strong>知识库核心</strong><br>
+          来源适配器<br>
+          解析块<br>
+          分块器<br>
+          SQL 元数据<br>
+          文件存储<br>
+          向量 + 关键词索引
+        </div>
+        <div class="placeholder" style="min-height:150px">
+          <strong>运行时 RAG</strong><br>
+          查询增强<br>
+          混合检索<br>
+          重排序<br>
+          证据充分性判断<br>
+          答案校验<br>
+          Deep Agents 子代理
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<h3>第一阶段范围</h3>
+<div class="options">
+  <div class="option" data-choice="a" onclick="toggleSelect(this)">
+    <div class="letter">A</div>
+    <div class="content">
+      <h3>完整闭环薄切片</h3>
+      <p>删除旧知识库代码后，先打通 PDF/URL 的完整路径：数据集、上传/导入、解析、分块、Chroma/全文索引、检索测试，以及一个 Deep Agents 知识子代理。</p>
+    </div>
+  </div>
+  <div class="option" data-choice="b" onclick="toggleSelect(this)">
+    <div class="letter">B</div>
+    <div class="content">
+      <h3>先做 RAG 平台底座</h3>
+      <p>先把数据集、文档、任务、解析配置、分块管理和管理 UI 做扎实；运行时先保留简单检索，等索引质量稳定后再做高级编排。</p>
+    </div>
+  </div>
+  <div class="option" data-choice="c" onclick="toggleSelect(this)">
+    <div class="letter">C</div>
+    <div class="content">
+      <h3>先做高级 Hybrid RAG</h3>
+      <p>优先重构运行时：查询改写、多路检索、证据充分性判断、答案校验和重试。管理员页面初期保持最小可用。</p>
+    </div>
+  </div>
+</div>
+
+<div class="pros-cons">
+  <div class="pros">
+    <h4>我的建议</h4>
+    <ul>
+      <li>推荐 A：第一阶段先证明从“管理员导入”到“智能体引用回答”的完整链路。</li>
+      <li>RAGFlow 借鉴管理端和索引产品形态；LangChain Hybrid RAG 借鉴运行时控制流。</li>
+    </ul>
+  </div>
+  <div class="cons">
+    <h4>主要风险</h4>
+    <ul>
+      <li>B 容易在 schema 和 UI 上投入过深，但用户暂时还问不出好答案。</li>
+      <li>C 容易在弱分块、弱索引上做复杂运行时，效果不稳定。</li>
+    </ul>
+  </div>
+</div>

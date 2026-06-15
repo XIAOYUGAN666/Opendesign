@@ -1,0 +1,47 @@
+<h2>第二个选择：解析与分块策略</h2>
+<p class="subtitle">依据 LangChain 官方 RAG/分块文档 + RAGFlow 官方知识库/解析流水线文档。目标是 PDF 和 URL 先可靠可用，txt、md、docx 顺手纳入。</p>
+
+<div class="options">
+  <div class="option" data-choice="a" onclick="toggleSelect(this)">
+    <div class="letter">A</div>
+    <div class="content">
+      <h3>极简通用分块</h3>
+      <p>所有文件先提取纯文本，再统一用 RecursiveCharacterTextSplitter 切块。开发最快，但 PDF 章节、页码、表格、引用体验会弱。</p>
+    </div>
+  </div>
+
+  <div class="option" data-choice="b" onclick="toggleSelect(this)">
+    <div class="letter">B</div>
+    <div class="content">
+      <h3>文件类型解析器 + 通用分块配置</h3>
+      <p>PDF、URL、txt、md、docx 各有 parser adapter，统一输出 Document；再用可配置 chunk_size、overlap、页码/来源元数据切块。推荐第一阶段。</p>
+    </div>
+  </div>
+
+  <div class="option" data-choice="c" onclick="toggleSelect(this)">
+    <div class="letter">C</div>
+    <div class="content">
+      <h3>RAGFlow 风格高级流水线</h3>
+      <p>加入布局识别、OCR、表格识别、父子 chunk、摘要/关键词增强、复杂可视化干预。效果潜力最大，但第一阶段成本明显更高。</p>
+    </div>
+  </div>
+</div>
+
+<div class="pros-cons">
+  <div class="pros">
+    <h4>建议</h4>
+    <ul>
+      <li>第一阶段选 B：比 A 稳，比 C 轻。</li>
+      <li>保留 OCR、Docling/MinerU、父子 chunk 的接口，不先实现复杂模型。</li>
+      <li>后台页面先做文件列表、解析状态、chunk 预览、检索测试。</li>
+    </ul>
+  </div>
+  <div class="cons">
+    <h4>白话理解</h4>
+    <ul>
+      <li>解析器：把 PDF、网页、Word 读成统一的 Document。</li>
+      <li>分块器：把长文切成适合检索的小段。</li>
+      <li>元数据：保存来源、页码、标题、URL，方便答案引用。</li>
+    </ul>
+  </div>
+</div>

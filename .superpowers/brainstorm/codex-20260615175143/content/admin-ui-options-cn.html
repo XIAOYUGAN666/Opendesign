@@ -1,0 +1,47 @@
+<h2>第四个选择：知识库后台页面重构方式</h2>
+<p class="subtitle">依据 RAGFlow 的 Dataset、Files、Chunk、Retrieval Test、Citation 思路，并结合当前项目只有一个轻量 KnowledgeAdminPage 的现实。</p>
+
+<div class="options">
+  <div class="option" data-choice="a" onclick="toggleSelect(this)">
+    <div class="letter">A</div>
+    <div class="content">
+      <h3>只重做当前轻量页</h3>
+      <p>保留“来源列表 + 索引任务 + 重建索引”。开发最快，但无法直观看 chunk、调检索、看引用，和 RAGFlow 的价值差距大。</p>
+    </div>
+  </div>
+
+  <div class="option" data-choice="b" onclick="toggleSelect(this)">
+    <div class="letter">B</div>
+    <div class="content">
+      <h3>RAGFlow 风格单知识库工作台</h3>
+      <p>第一阶段只做一个主知识库，但页面拆成：文件、解析任务、Chunk 预览、检索测试、配置、日志。推荐。</p>
+    </div>
+  </div>
+
+  <div class="option" data-choice="c" onclick="toggleSelect(this)">
+    <div class="letter">C</div>
+    <div class="content">
+      <h3>完整多数据集平台</h3>
+      <p>做文件系统、数据集、多知识库链接、目录、权限、批量管理、复杂 pipeline。最像 RAGFlow，但第一阶段范围太大。</p>
+    </div>
+  </div>
+</div>
+
+<div class="pros-cons">
+  <div class="pros">
+    <h4>建议</h4>
+    <ul>
+      <li>选 B：旧页面删除重构，但先只支持一个“主知识库”。</li>
+      <li>左侧是知识库概览；中间是文件/Chunk/检索测试；右侧是详情或配置抽屉。</li>
+      <li>先实现用户真正需要判断质量的功能：解析状态、Chunk 预览、检索测试、引用来源。</li>
+    </ul>
+  </div>
+  <div class="cons">
+    <h4>第一阶段不做</h4>
+    <ul>
+      <li>不做完整文件系统和多数据集链接。</li>
+      <li>不做 OCR 配置界面，只显示“扫描件 OCR 暂未启用”。</li>
+      <li>不做知识图谱、RAPTOR、跨语言搜索等重功能。</li>
+    </ul>
+  </div>
+</div>

@@ -1,0 +1,81 @@
+<h2>OpenDesign Knowledge Rebuild Scope</h2>
+<p class="subtitle">This screen separates the admin/indexing product from the runtime RAG agent. Pick the first implementation scope, not the final ambition.</p>
+
+<div class="section">
+  <div class="mockup">
+    <div class="mockup-header">Proposed Mainline Architecture</div>
+    <div class="mockup-body">
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;align-items:stretch">
+        <div class="placeholder" style="min-height:150px">
+          <strong>Admin Knowledge Product</strong><br>
+          Dataset<br>
+          Documents<br>
+          Parser profiles<br>
+          Chunk preview<br>
+          Index jobs<br>
+          Retrieval test
+        </div>
+        <div class="placeholder" style="min-height:150px">
+          <strong>Knowledge Core</strong><br>
+          Source adapters<br>
+          Parsed blocks<br>
+          Chunkers<br>
+          SQL metadata<br>
+          Blob storage<br>
+          Vector + keyword indexes
+        </div>
+        <div class="placeholder" style="min-height:150px">
+          <strong>Runtime RAG</strong><br>
+          Query rewrite<br>
+          Hybrid retrieval<br>
+          Rerank<br>
+          Evidence grading<br>
+          Answer validation<br>
+          Deep Agents subagent
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<h3>First Build Scope</h3>
+<div class="options">
+  <div class="option" data-choice="a" onclick="toggleSelect(this)">
+    <div class="letter">A</div>
+    <div class="content">
+      <h3>Thin Vertical Slice</h3>
+      <p>Delete old knowledge code and rebuild the full path for PDF/URL: dataset, upload/import, parse, chunk, Chroma/FTS, retrieval test, and one Deep Agents knowledge subagent.</p>
+    </div>
+  </div>
+  <div class="option" data-choice="b" onclick="toggleSelect(this)">
+    <div class="letter">B</div>
+    <div class="content">
+      <h3>RAG Platform Foundation</h3>
+      <p>First build richer dataset/document/job/schema boundaries and UI, but keep runtime retrieval simple until indexing and chunk management are solid.</p>
+    </div>
+  </div>
+  <div class="option" data-choice="c" onclick="toggleSelect(this)">
+    <div class="letter">C</div>
+    <div class="content">
+      <h3>Advanced Hybrid RAG First</h3>
+      <p>Prioritize LangGraph runtime: rewrite, multi-query retrieval, sufficiency grading, answer validation, retries. Admin UI remains minimal initially.</p>
+    </div>
+  </div>
+</div>
+
+<div class="pros-cons">
+  <div class="pros">
+    <h4>Recommendation</h4>
+    <ul>
+      <li>A is the best first milestone: it proves the whole product path without overbuilding.</li>
+      <li>RAGFlow inspires admin/indexing UX; LangChain Hybrid RAG inspires runtime control flow.</li>
+    </ul>
+  </div>
+  <div class="cons">
+    <h4>Risk</h4>
+    <ul>
+      <li>B can spend too long on schemas before users can ask questions.</li>
+      <li>C can create clever runtime logic over weak chunks, which usually fails in practice.</li>
+    </ul>
+  </div>
+</div>

@@ -1,0 +1,43 @@
+<h2>第一阶段索引底座选择</h2>
+<p class="subtitle">依据 LangChain 官方检索组件说明 + RAGFlow 官方架构。目标是先做完整闭环，后续可迁移。</p>
+
+<div class="options">
+  <div class="option" data-choice="a" onclick="toggleSelect(this)">
+    <div class="letter">A</div>
+    <div class="content">
+      <h3>SQLite 元数据 + SQLite FTS5 + Chroma</h3>
+      <p>本地最轻方案。SQLite 管数据集、文档、分块、任务；FTS5 做关键词检索；Chroma 做向量检索。适合第一阶段。</p>
+    </div>
+  </div>
+  <div class="option" data-choice="b" onclick="toggleSelect(this)">
+    <div class="letter">B</div>
+    <div class="content">
+      <h3>Postgres + pgvector + 全文检索</h3>
+      <p>更接近长期生产。一个数据库里统一元数据、全文和向量，迁移和事务更稳，但需要数据库部署和运维。</p>
+    </div>
+  </div>
+  <div class="option" data-choice="c" onclick="toggleSelect(this)">
+    <div class="letter">C</div>
+    <div class="content">
+      <h3>Elasticsearch / OpenSearch / Infinity 级别底座</h3>
+      <p>最接近 RAGFlow。适合大规模全文 + 向量 + 多路召回，但第一阶段部署复杂度高。</p>
+    </div>
+  </div>
+</div>
+
+<div class="pros-cons">
+  <div class="pros">
+    <h4>建议</h4>
+    <ul>
+      <li>第一阶段选 A：能快速闭环，也能做 Hybrid RAG。</li>
+      <li>代码上预留 Repository / Index Adapter，后续可换成 B 或 C。</li>
+    </ul>
+  </div>
+  <div class="cons">
+    <h4>不要一开始选 C 的原因</h4>
+    <ul>
+      <li>RAGFlow 自托管要求 MySQL、MinIO、Redis、Elasticsearch/Infinity，推荐资源也更高。</li>
+      <li>你当前是本地桌面 + Deep Agents 主线，第一阶段最缺的是可靠闭环，不是大集群。</li>
+    </ul>
+  </div>
+</div>
