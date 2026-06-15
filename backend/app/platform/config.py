@@ -23,6 +23,9 @@ class AppSettings:
     admin_db_path: Path
     attachment_db_path: Path
     attachment_storage_root: Path
+    knowledge_storage_root: Path
+    knowledge_vectorstore_path: Path
+    knowledge_embedding_model: str
     dlubal_knowledge_root: Path
     dlubal_vectorstore_path: Path
     embedding_model: str
@@ -182,6 +185,22 @@ def load_settings() -> AppSettings:
             str(repo_dir / ".langgraph_api" / "attachments"),
         )
     )
+    knowledge_storage_root = Path(
+        os.getenv(
+            "OPENDESIGN_KNOWLEDGE_STORAGE_ROOT",
+            str(repo_dir / ".langgraph_api" / "knowledge" / "files"),
+        )
+    )
+    knowledge_vectorstore_path = Path(
+        os.getenv(
+            "OPENDESIGN_KNOWLEDGE_VECTORSTORE_PATH",
+            str(repo_dir / ".langgraph_api" / "knowledge" / "chroma"),
+        )
+    )
+    knowledge_embedding_model = os.getenv(
+        "OPENDESIGN_KNOWLEDGE_EMBEDDING_MODEL",
+        "text-embedding-3-large",
+    ).strip()
     dlubal_knowledge_root = Path(os.getenv("DLUBAL_KNOWLEDGE_ROOT", r"D:\AI\Dlubal\知识库合集"))
     dlubal_vectorstore_path = Path(
         os.getenv(
@@ -189,7 +208,7 @@ def load_settings() -> AppSettings:
             str(repo_dir / ".langgraph_api" / "knowledge" / "dlubal"),
         )
     )
-    embedding_model = os.getenv("DLUBAL_EMBEDDING_MODEL", "text-embedding-3-large").strip()
+    embedding_model = os.getenv("DLUBAL_EMBEDDING_MODEL", knowledge_embedding_model).strip()
     skills_dir = _load_backend_scoped_path("OPENDESIGN_SKILLS_DIR", _BACKEND_SKILLS_DIR)
 
     loaded_mcp_config_path = mcp_config_path()
@@ -203,6 +222,9 @@ def load_settings() -> AppSettings:
         admin_db_path=admin_db_path,
         attachment_db_path=attachment_db_path,
         attachment_storage_root=attachment_storage_root,
+        knowledge_storage_root=knowledge_storage_root,
+        knowledge_vectorstore_path=knowledge_vectorstore_path,
+        knowledge_embedding_model=knowledge_embedding_model,
         dlubal_knowledge_root=dlubal_knowledge_root,
         dlubal_vectorstore_path=dlubal_vectorstore_path,
         embedding_model=embedding_model,

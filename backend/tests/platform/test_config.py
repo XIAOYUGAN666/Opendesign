@@ -215,6 +215,19 @@ def test_runtime_config_defaults_attachment_paths(monkeypatch, tmp_path):
     )
 
 
+def test_settings_exposes_generic_knowledge_paths(monkeypatch, tmp_path):
+    _set_mcp_config_path(monkeypatch, tmp_path / "missing-mcp.json")
+    monkeypatch.setenv("OPENDESIGN_KNOWLEDGE_STORAGE_ROOT", str(tmp_path / "knowledge-files"))
+    monkeypatch.setenv("OPENDESIGN_KNOWLEDGE_VECTORSTORE_PATH", str(tmp_path / "knowledge-vector"))
+    monkeypatch.setenv("OPENDESIGN_KNOWLEDGE_EMBEDDING_MODEL", "text-embedding-3-small")
+
+    settings = load_settings()
+
+    assert settings.knowledge_storage_root == tmp_path / "knowledge-files"
+    assert settings.knowledge_vectorstore_path == tmp_path / "knowledge-vector"
+    assert settings.knowledge_embedding_model == "text-embedding-3-small"
+
+
 def test_load_settings_defaults_skills_dir_to_backend_skills(monkeypatch, tmp_path):
     _set_mcp_config_path(monkeypatch, tmp_path / "missing-mcp.json")
 
