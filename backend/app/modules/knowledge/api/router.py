@@ -9,11 +9,13 @@ from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, Uploa
 from app.modules.knowledge.api.schemas import (
     DirectoryCreateRequest,
     ImportPathsRequest,
+    RetrievalTestRequest,
     ToggleSourceRequest,
     UrlCreateRequest,
 )
 from app.modules.knowledge.ingestion.jobs import parse_source_job
 from app.modules.knowledge.models import KnowledgeSourceCreate, SourceType
+from app.modules.knowledge.retrieval import service as retrieval_service
 from app.modules.knowledge.storage.files import KnowledgeFileStorage, StoredKnowledgeFile
 from app.modules.knowledge.storage.repository import KnowledgeRepository
 from app.platform.config import SETTINGS
@@ -35,6 +37,34 @@ def _source_to_dict(source) -> dict[str, object]:
 
 def _job_to_dict(job) -> dict[str, object]:
     return job.to_dict()
+
+
+def _chunk_to_dict(chunk) -> dict[str, object]:
+    return chunk.to_dict()
+
+
+def run_retrieval_test(
+    query: str,
+    *,
+    top_k: int | None,
+    vector_weight: float | None,
+    similarity_threshold: float | None,
+    source_ids: list[str] | None = None,
+):
+    return retrieval_service.run_retrieval_test(
+        query,
+        top_k=top_k,
+        vector_weight=vector_weight,
+        similarity_threshold=similarity_threshold,
+        source_ids=source_ids,
+        settings=SETTINGS,
+    )
+
+
+def _retrieval_to_dict(result) -> dict[str, object]:
+    if isinstance(result, dict):
+        return result
+    return retrieval_service.retrieval_result_to_dict(result)
 
 
 def _summary(items: list[dict[str, object]]) -> dict[str, int]:
@@ -188,6 +218,26 @@ async def parse_source(source_id: str, background_tasks: BackgroundTasks):
     job = await asyncio.to_thread(repo.create_job, source_id, "parse")
     background_tasks.add_task(parse_source_job, repo, source_id, job.id)
     return {"job": _job_to_dict(job)}
+
+
+@router.post("/api/admin/knowledge/retrieval-test")
+async def retrieval_test(request: RetrievalTestRequest):
+    result = await asyncio.to_thread(
+        run_retrieval_test,
+        request.query,
+        top_k=request.top_k,
+        vector_weight=request.vector_weight,
+        similarity_threshold=request.similarity_threshold,
+        source_ids=request.source_ids,
+    )
+    return _retrieval_to_dict(result)
+
+
+@router.get("/api/admin/knowledge/sources/{source_id}/chunks")
+async def list_source_chunks(source_id: str):
+    repo = knowledge_repository()
+    chunks = await asyncio.to_thread(repo.list_chunks, source_id)
+    return {"items": [_chunk_to_dict(chunk) for chunk in chunks]}
 
 
 @router.post("/api/admin/knowledge/sources/{source_id}/toggle")

@@ -21,3 +21,10 @@ class UrlCreateRequest(BaseModel):
 class ToggleSourceRequest(BaseModel):
     enabled: bool
 
+
+class RetrievalTestRequest(BaseModel):
+    query: str
+    similarity_threshold: float | None = None
+    vector_weight: float | None = None
+    top_k: int | None = None
+    source_ids: list[str] | None = None

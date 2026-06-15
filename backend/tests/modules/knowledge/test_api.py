@@ -105,3 +105,35 @@ def test_parse_source_endpoint_creates_job(monkeypatch, tmp_path):
 
     assert response.status_code == 200
     assert response.json()["job"]["job_type"] == "parse"
+
+
+def test_retrieval_test_endpoint_returns_hits(monkeypatch, tmp_path):
+    router_module = importlib.import_module("app.modules.knowledge.api.router")
+
+    monkeypatch.setattr(router_module, "SETTINGS", settings_for(tmp_path))
+    client = TestClient(app)
+    client.post(
+        "/api/admin/knowledge/urls",
+        json={"urls": ["https://example.com"], "parse_now": False},
+    )
+
+    def fake_search(query, *, top_k, vector_weight, similarity_threshold, source_ids=None):
+        return {
+            "query": query,
+            "hits": [
+                {
+                    "chunk_id": "chunk-1",
+                    "content": "命中的内容",
+                    "citation": "https://example.com",
+                    "keyword_score": 0.8,
+                    "vector_score": 0.4,
+                    "combined_score": 0.68,
+                }
+            ],
+        }
+
+    monkeypatch.setattr(router_module, "run_retrieval_test", fake_search)
+    response = client.post("/api/admin/knowledge/retrieval-test", json={"query": "内容"})
+
+    assert response.status_code == 200
+    assert response.json()["hits"][0]["citation"] == "https://example.com"
