@@ -4,7 +4,7 @@ import asyncio
 from collections import Counter
 from pathlib import Path
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, UploadFile
 
 from app.modules.knowledge.api.schemas import (
     DirectoryCreateRequest,
@@ -12,6 +12,7 @@ from app.modules.knowledge.api.schemas import (
     ToggleSourceRequest,
     UrlCreateRequest,
 )
+from app.modules.knowledge.ingestion.jobs import parse_source_job
 from app.modules.knowledge.models import KnowledgeSourceCreate, SourceType
 from app.modules.knowledge.storage.files import KnowledgeFileStorage, StoredKnowledgeFile
 from app.modules.knowledge.storage.repository import KnowledgeRepository
@@ -30,6 +31,10 @@ def file_storage() -> KnowledgeFileStorage:
 
 def _source_to_dict(source) -> dict[str, object]:
     return source.to_dict()
+
+
+def _job_to_dict(job) -> dict[str, object]:
+    return job.to_dict()
 
 
 def _summary(items: list[dict[str, object]]) -> dict[str, int]:
@@ -61,6 +66,20 @@ def _create_file_source(
     return _source_to_dict(source)
 
 
+def _queue_parse_jobs(
+    background_tasks: BackgroundTasks,
+    repo: KnowledgeRepository,
+    items: list[dict[str, object]],
+) -> list[dict[str, object]]:
+    jobs: list[dict[str, object]] = []
+    for item in items:
+        source_id = str(item["id"])
+        job = repo.create_job(source_id, "parse")
+        background_tasks.add_task(parse_source_job, repo, source_id, job.id)
+        jobs.append(_job_to_dict(job))
+    return jobs
+
+
 @router.get("/api/admin/knowledge/sources")
 async def list_sources():
     repo = knowledge_repository()
@@ -70,10 +89,10 @@ async def list_sources():
 
 @router.post("/api/admin/knowledge/files/upload")
 async def upload_files(
+    background_tasks: BackgroundTasks,
     files: list[UploadFile] = File(...),
     parse_now: bool = Form(False),
 ):
-    del parse_now
     repo = knowledge_repository()
     storage = file_storage()
     items: list[dict[str, object]] = []
@@ -83,11 +102,12 @@ async def upload_files(
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         items.append(await asyncio.to_thread(_create_file_source, repo, stored))
-    return {"summary": _summary(items), "items": items}
+    jobs = _queue_parse_jobs(background_tasks, repo, items) if parse_now else []
+    return {"summary": _summary(items), "items": items, "jobs": jobs}
 
 
 @router.post("/api/admin/knowledge/files/import-paths")
-async def import_file_paths(request: ImportPathsRequest):
+async def import_file_paths(request: ImportPathsRequest, background_tasks: BackgroundTasks):
     repo = knowledge_repository()
     storage = file_storage()
     items: list[dict[str, object]] = []
@@ -101,12 +121,12 @@ async def import_file_paths(request: ImportPathsRequest):
         items.append(await asyncio.to_thread(_create_file_source, repo, stored))
     if not items:
         raise HTTPException(status_code=400, detail="未选择可导入的文件")
-    return {"summary": _summary(items), "items": items}
+    jobs = _queue_parse_jobs(background_tasks, repo, items) if request.parse_now else []
+    return {"summary": _summary(items), "items": items, "jobs": jobs}
 
 
 @router.post("/api/admin/knowledge/directories")
-async def add_directory(request: DirectoryCreateRequest):
-    del request.parse_now
+async def add_directory(request: DirectoryCreateRequest, background_tasks: BackgroundTasks):
     repo = knowledge_repository()
     storage = file_storage()
     directory = Path(request.path)
@@ -125,12 +145,13 @@ async def add_directory(request: DirectoryCreateRequest):
     for file_path in await asyncio.to_thread(storage.scan_directory, directory):
         stored = await asyncio.to_thread(storage.copy_local_file, file_path)
         items.append(await asyncio.to_thread(_create_file_source, repo, stored))
-    return {"summary": _summary(items), "items": items}
+    file_items = [item for item in items if item.get("source_type") == SourceType.FILE.value]
+    jobs = _queue_parse_jobs(background_tasks, repo, file_items) if request.parse_now else []
+    return {"summary": _summary(items), "items": items, "jobs": jobs}
 
 
 @router.post("/api/admin/knowledge/urls")
-async def add_urls(request: UrlCreateRequest):
-    del request.parse_now
+async def add_urls(request: UrlCreateRequest, background_tasks: BackgroundTasks):
     repo = knowledge_repository()
     items: list[dict[str, object]] = []
     seen: set[str] = set()
@@ -153,7 +174,20 @@ async def add_urls(request: UrlCreateRequest):
         items.append(_source_to_dict(source))
     if not items:
         raise HTTPException(status_code=400, detail="未提供可导入的网址")
-    return {"summary": _summary(items), "items": items}
+    jobs = _queue_parse_jobs(background_tasks, repo, items) if request.parse_now else []
+    return {"summary": _summary(items), "items": items, "jobs": jobs}
+
+
+@router.post("/api/admin/knowledge/sources/{source_id}/parse")
+async def parse_source(source_id: str, background_tasks: BackgroundTasks):
+    repo = knowledge_repository()
+    try:
+        await asyncio.to_thread(repo.get_source, source_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    job = await asyncio.to_thread(repo.create_job, source_id, "parse")
+    background_tasks.add_task(parse_source_job, repo, source_id, job.id)
+    return {"job": _job_to_dict(job)}
 
 
 @router.post("/api/admin/knowledge/sources/{source_id}/toggle")

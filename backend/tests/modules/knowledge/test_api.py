@@ -87,3 +87,21 @@ def test_admin_api_accepts_multipart_file_upload(monkeypatch, tmp_path):
 
     assert response.status_code == 200
     assert response.json()["summary"]["file"] == 1
+
+
+def test_parse_source_endpoint_creates_job(monkeypatch, tmp_path):
+    router_module = importlib.import_module("app.modules.knowledge.api.router")
+
+    monkeypatch.setattr(router_module, "SETTINGS", settings_for(tmp_path))
+    client = TestClient(app)
+    file_path = tmp_path / "guide.md"
+    file_path.write_text("hello", encoding="utf-8")
+    created = client.post(
+        "/api/admin/knowledge/files/import-paths",
+        json={"paths": [str(file_path)], "parse_now": False},
+    ).json()["items"][0]
+
+    response = client.post(f"/api/admin/knowledge/sources/{created['id']}/parse")
+
+    assert response.status_code == 200
+    assert response.json()["job"]["job_type"] == "parse"
