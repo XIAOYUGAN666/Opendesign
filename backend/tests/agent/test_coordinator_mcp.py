@@ -243,9 +243,7 @@ def test_run_scoped_mcp_tools_rejects_unknown_tools_after_graph_build(
             "metadata": {"mcp_server": "rfem", "risk_level": "high"},
         }
     )
-    middleware = RunScopedMcpToolsMiddleware(
-        allowed_tool_names={"mcp__rfem__health_check"}
-    )
+    middleware = RunScopedMcpToolsMiddleware(allowed_tool_names={"mcp__rfem__health_check"})
 
     async def fake_load_tools(_settings, connector_ids: list[str]):
         assert connector_ids == ["rfem"]
@@ -306,9 +304,7 @@ def test_run_scoped_mcp_tools_sync_model_call_uses_bundle_tool_override(
             },
         }
     )
-    middleware = RunScopedMcpToolsMiddleware(
-        allowed_tool_names={"mcp__rfem__health_check"}
-    )
+    middleware = RunScopedMcpToolsMiddleware(allowed_tool_names={"mcp__rfem__health_check"})
 
     async def fake_load_tools(_settings, connector_ids: list[str]):
         assert connector_ids == ["rfem"]
@@ -347,9 +343,7 @@ def test_run_scoped_mcp_tools_sync_tool_call_rejects_disabled_mcp_tool(
             "metadata": {"mcp_server": "rfem", "risk_level": "high"},
         }
     )
-    middleware = RunScopedMcpToolsMiddleware(
-        allowed_tool_names={"mcp__rfem__health_check"}
-    )
+    middleware = RunScopedMcpToolsMiddleware(allowed_tool_names={"mcp__rfem__health_check"})
 
     async def fake_load_tools(_settings, connector_ids: list[str]):
         assert connector_ids == ["rfem"]

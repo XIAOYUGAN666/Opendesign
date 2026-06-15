@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-14
+Last Updated: 2026-06-15
 Review Due: 2026-06-28
 Scope: cross-cutting
 
@@ -14,16 +14,12 @@ Scope: cross-cutting
 
 - `langgraph.json`：Agent Server graph 与 auxiliary FastAPI 挂载。
 - `backend/app/agent/graph.py`：Agent Server graph factory。
-- `backend/app/agent/deep/__init__.py`：`create_deep_agent` 配置。
-- `backend/app/agent/deep/context.py`：run context schema。
-- `backend/app/agent/deep/state.py`：Deep Agent state extension。
-- `backend/app/agent/deep/subagents.py`：declarative subagents。
-- `backend/app/agent/deep/mcp.py`：run-scoped dynamic MCP middleware。
-- `backend/app/agent/deep/hitl.py`：high-risk `interrupt_on` policy。
-- `backend/app/agent/deep/backends.py`：memory/project/attachments backend。
-- `backend/app/agent/tools/registry.py`：runtime tool registry and legacy filtering.
-- `backend/app/mcp_runtime/`：connector manifests、profiles、thread settings、discovery。
-- `backend/main.py` 与 `backend/app/api/routers/`：auxiliary API。
+- `backend/app/agent/coordinator/`：Deep Agents context、state、subagents、middleware、HITL 和 backends。
+- `backend/app/agent/capabilities/`：tool catalog、MCP/web tools 和 risk policy。
+- `backend/app/modules/`：附件、知识、连接器、会话及其他产品模块。
+- `backend/app/integrations/`：外部 API、SDK 和协议适配。
+- `backend/app/platform/`：配置、数据库、存储、安全和可观测性基础设施。
+- `backend/main.py` 与 `backend/app/api/`：auxiliary API 外壳。
 - `src/features/chat/ChatLayout.tsx`：chat submit、run context、`useStream`。
 - `src/features/chat/lib/deepAgentStream.ts`：todos、subagents、MCP snapshot normalization。
 - `src/features/admin/` 与 `src/features/connectors/`：本机管理页面。

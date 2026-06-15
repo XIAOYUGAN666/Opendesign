@@ -4,16 +4,32 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from app.platform.context import RequestContext
+
 
 @dataclass(frozen=True, slots=True)
 class OpenDesignRunContext:
     user_id: str = "local-user"
+    organization_id: str = "local-organization"
+    workspace_id: str = "local-workspace"
     project_id: str = "local-project"
+    permissions: frozenset[str] = frozenset()
     model: str = ""
     web_search_enabled: bool = False
     dlubal_knowledge_enabled: bool = False
     enabled_mcp_servers: Sequence[str] = ()
     enabled_tool_groups: Sequence[str] = ()
+
+    def request_context(self) -> RequestContext:
+        return RequestContext(
+            user_id=self.user_id,
+            organization_id=self.organization_id,
+            workspace_id=self.workspace_id,
+            permissions=self.permissions,
+        )
+
+    def agent_server_metadata(self) -> dict[str, str]:
+        return self.request_context().agent_server_metadata(project_id=self.project_id)
 
 
 def _clean_text(value: Any) -> str:
@@ -49,7 +65,10 @@ def context_from_submit(
     model = _clean_text(raw_context.get("model")) or default_model
     return OpenDesignRunContext(
         user_id=_clean_text(raw_context.get("user_id")) or "local-user",
+        organization_id=(_clean_text(raw_context.get("organization_id")) or "local-organization"),
+        workspace_id=_clean_text(raw_context.get("workspace_id")) or "local-workspace",
         project_id=_clean_text(raw_context.get("project_id")) or "local-project",
+        permissions=frozenset(_clean_tuple(raw_context.get("permissions"))),
         model=model,
         web_search_enabled=_clean_bool(raw_context.get("web_search_enabled")),
         dlubal_knowledge_enabled=_clean_bool(raw_context.get("dlubal_knowledge_enabled")),

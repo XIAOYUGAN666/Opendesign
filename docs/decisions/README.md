@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-14
+Last Updated: 2026-06-15
 Review Due: 2026-06-28
 Scope: cross-cutting
 
@@ -12,6 +12,7 @@ Scope: cross-cutting
 
 - `20260519-006-langgraph-agent-server-v2-streaming.md`：Accepted；继续采用 LangGraph Agent Server v2 event streaming。
 - `20260611-022-deep-agents-clean-core.md`：Accepted；当前 agent runtime 主线，采用 Deep Agents clean core。
+- `20260615-024-backend-modular-monolith.md`：Accepted；当前后端目录、模块依赖和 Agent Server 资源边界。
 
 ## 仍然部分适用的历史 ADR
 
@@ -22,7 +23,7 @@ Scope: cross-cutting
 
 ## 已取代的历史 ADR
 
-这些 ADR 保留为历史记录，其“当前主线”描述已被 ADR-022 取代：
+这些 ADR 保留为历史记录；其中 ADR-004 至 ADR-021 的运行主线已被 ADR-022 取代，ADR-023 的目录决策已被 ADR-024 取代：
 
 - `20260330-004-chat-v1-runtime-layer.md`
 - `20260515-005-chat-runtime-mainline.md`
@@ -40,6 +41,7 @@ Scope: cross-cutting
 - `20260603-019-team-protocols.md`
 - `20260605-020-autonomous-task-claiming.md`
 - `20260605-021-worktree-isolated-teammate-runner.md`
+- `20260614-023-agent-coordinator-package-layout.md`：目录决策已被 ADR-024 取代。
 
 ## 新增 ADR 建议
 

@@ -80,7 +80,10 @@ the assistant construction to `app.agent.coordinator.factory`.
 `OpenDesignRunContext` 由前端 submit context 传入：
 
 - `user_id`
+- `organization_id`
+- `workspace_id`
 - `project_id`
+- `permissions`
 - `model`
 - `web_search_enabled`
 - `dlubal_knowledge_enabled`
@@ -97,7 +100,7 @@ middleware 按 LangChain 官方 `wrap_model_call` 模式读取 `runtime.context.
 
 ## Tools 与能力裁剪
 
-`backend/app/capabilities/factory.py` 构建共享 `CapabilityCatalog`，`backend/app/capabilities/catalog.py`
+`backend/app/agent/capabilities/factory.py` 构建共享 `CapabilityCatalog`，`backend/app/agent/capabilities/catalog.py`
 负责通用 LangChain tool descriptor、MCP/web/RAG/attachment 分类和 metadata 推断。
 `app.agent.coordinator` 只负责 Deep Agents 运行时过滤、subagent 分配和 run-scoped MCP 绑定：
 
@@ -109,7 +112,7 @@ middleware 按 LangChain 官方 `wrap_model_call` 模式读取 `runtime.context.
 
 ## MCP Runtime
 
-MCP Runtime 位于 [backend/app/mcp_runtime](../../backend/app/mcp_runtime)。当前默认 manifest 是 RFEM：
+MCP 产品配置位于 [backend/app/modules/connectors](../../backend/app/modules/connectors)，外部协议或 SDK 适配属于 `app.integrations`。当前默认 manifest 是 RFEM：
 
 - `read_only` profile：只读 schema、对象和结果表。
 - `model_editing` profile：建模、修改、检查、网格和计算。
@@ -172,6 +175,16 @@ Fail-closed 规则：
 - `/api/threads/{thread_id}/attachments...`
 - `/api/mcp/connectors...`
 - `/api/admin/knowledge...`
+
+HTTP 层只挂载各产品模块的 router，不保存业务实现。附件、知识、连接器和会话接口分别由 `app.modules.attachments`、`app.modules.knowledge`、`app.modules.connectors` 和 `app.modules.conversations` 提供。
+
+## 平台资源边界
+
+Agent Server 拥有 assistants、threads、runs、checkpoints、crons、streaming、interrupts，以及 Deep Agents todos、subagents、skills 和文件系统运行态。OpenDesign 数据库只保存产品配置、租户归属和外部资源映射，例如 `assistant_id`、`thread_id`、`run_id` 与 `cron_id`。
+
+`RequestContext` 统一提供用户、组织、工作区和权限信息，并生成 Agent Server metadata。生产环境通过官方 resource authorization 在创建时写入 metadata，并在读取、搜索和修改时按 metadata 过滤。
+
+不要新增自研 `threads`、`runs`、`crons`、`agent_teams` 或 `task_runtime` 包。
 
 ## 验证
 

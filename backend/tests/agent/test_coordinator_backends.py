@@ -18,9 +18,9 @@ from app.agent.coordinator.backends import (
     project_store_namespace,
 )
 from app.agent.coordinator.context import OpenDesignRunContext
-from app.attachments.models import AttachmentRecord
-from app.attachments.storage import AttachmentStorage
-from app.attachments.store import AttachmentStore
+from app.modules.attachments.models import AttachmentRecord
+from app.modules.attachments.storage import AttachmentStorage
+from app.modules.attachments.store import AttachmentStore
 
 
 def _create_directory_link(link: Path, target: Path) -> None:
@@ -183,9 +183,7 @@ def test_attachment_backend_rejects_write_and_edit(tmp_path: Path) -> None:
     edit = backend.edit("/attachments/att-1/extracted.txt", "old", "new")
 
     assert write.error == "Attachments backend is read-only: /attachments/new.txt"
-    assert edit.error == (
-        "Attachments backend is read-only: /attachments/att-1/extracted.txt"
-    )
+    assert edit.error == ("Attachments backend is read-only: /attachments/att-1/extracted.txt")
 
 
 def test_attachment_backend_init_does_not_resolve_storage_root(

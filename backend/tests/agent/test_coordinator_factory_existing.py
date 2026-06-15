@@ -218,9 +218,7 @@ def test_capability_scoped_tools_await_async_model_handler() -> None:
 def test_capability_scoped_tools_block_disabled_direct_tool_calls() -> None:
     middleware = CapabilityScopedToolsMiddleware()
     request = SimpleNamespace(
-        runtime=SimpleNamespace(
-            context=OpenDesignRunContext(dlubal_knowledge_enabled=False)
-        ),
+        runtime=SimpleNamespace(context=OpenDesignRunContext(dlubal_knowledge_enabled=False)),
         tool=search_dlubal_knowledge,
         tool_call={"id": "call-disabled", "name": "search_dlubal_knowledge"},
     )
@@ -288,9 +286,7 @@ def test_build_subagents_wires_capability_middleware_into_every_spec() -> None:
 
 def test_build_subagents_wires_run_scoped_mcp_middleware_into_every_spec() -> None:
     runtime_policy = RuntimeMcpToolPolicy(
-        known_tool_names=frozenset(
-            {"mcp__rfem__health_check", "mcp__rfem__calculate_all"}
-        ),
+        known_tool_names=frozenset({"mcp__rfem__health_check", "mcp__rfem__calculate_all"}),
         read_only_tool_names=frozenset({"mcp__rfem__health_check"}),
         high_risk_tool_names=frozenset({"mcp__rfem__calculate_all"}),
     )
@@ -302,16 +298,13 @@ def test_build_subagents_wires_run_scoped_mcp_middleware_into_every_spec() -> No
 
     for subagent in subagents:
         assert any(
-            isinstance(item, RunScopedMcpToolsMiddleware)
-            for item in subagent.get("middleware", [])
+            isinstance(item, RunScopedMcpToolsMiddleware) for item in subagent.get("middleware", [])
         ), subagent["name"]
 
 
 def test_build_subagents_assigns_explicit_runtime_mcp_allowlists() -> None:
     runtime_policy = RuntimeMcpToolPolicy(
-        known_tool_names=frozenset(
-            {"mcp__rfem__health_check", "mcp__rfem__calculate_all"}
-        ),
+        known_tool_names=frozenset({"mcp__rfem__health_check", "mcp__rfem__calculate_all"}),
         read_only_tool_names=frozenset({"mcp__rfem__health_check"}),
         high_risk_tool_names=frozenset({"mcp__rfem__calculate_all"}),
     )
@@ -329,9 +322,7 @@ def test_build_subagents_assigns_explicit_runtime_mcp_allowlists() -> None:
     interrupt_policies = {}
     for subagent in subagents:
         middleware = next(
-            item
-            for item in subagent["middleware"]
-            if isinstance(item, RunScopedMcpToolsMiddleware)
+            item for item in subagent["middleware"] if isinstance(item, RunScopedMcpToolsMiddleware)
         )
         allowlists[subagent["name"]] = middleware.allowed_tool_names
         interrupt_policies[subagent["name"]] = subagent.get("interrupt_on", {})
@@ -339,16 +330,12 @@ def test_build_subagents_assigns_explicit_runtime_mcp_allowlists() -> None:
     assert allowlists == {
         "knowledge-researcher": frozenset(),
         "rfem-docs-researcher": frozenset({"mcp__rfem__health_check"}),
-        "rfem-engineer": frozenset(
-            {"mcp__rfem__health_check", "mcp__rfem__calculate_all"}
-        ),
+        "rfem-engineer": frozenset({"mcp__rfem__health_check", "mcp__rfem__calculate_all"}),
         "attachment-analyst": frozenset(),
     }
     assert interrupt_policies["rfem-engineer"] == {
         "rfem_write_model": {"allowed_decisions": ["approve", "edit", "reject"]},
-        "mcp__rfem__calculate_all": {
-            "allowed_decisions": ["approve", "edit", "reject"]
-        },
+        "mcp__rfem__calculate_all": {"allowed_decisions": ["approve", "edit", "reject"]},
     }
     assert interrupt_policies["rfem-docs-researcher"] == interrupt_policies["rfem-engineer"]
 
@@ -455,15 +442,11 @@ def test_build_opendesign_coordinator_merges_runtime_mcp_interrupt_policy(
     assert "mcp__rfem__calculate_all" in interrupt_on
 
     root_mcp_middleware = next(
-        item
-        for item in captured["middleware"]
-        if isinstance(item, RunScopedMcpToolsMiddleware)
+        item for item in captured["middleware"] if isinstance(item, RunScopedMcpToolsMiddleware)
     )
     assert root_mcp_middleware.allowed_tool_names == frozenset()
     rfem_engineer = next(
-        subagent
-        for subagent in captured["subagents"]
-        if subagent["name"] == "rfem-engineer"
+        subagent for subagent in captured["subagents"] if subagent["name"] == "rfem-engineer"
     )
     assert "mcp__rfem__calculate_all" in rfem_engineer["interrupt_on"]
 
@@ -503,9 +486,7 @@ def test_build_opendesign_coordinator_passes_static_high_risk_policy_to_subagent
     )
 
     rfem_engineer = next(
-        subagent
-        for subagent in captured["subagents"]
-        if subagent["name"] == "rfem-engineer"
+        subagent for subagent in captured["subagents"] if subagent["name"] == "rfem-engineer"
     )
     assert "rfem_write_model" in rfem_engineer["interrupt_on"]
     assert "rfem_write_model" in captured["interrupt_on"]

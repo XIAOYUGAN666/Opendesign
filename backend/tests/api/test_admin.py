@@ -12,10 +12,14 @@ import pytest
 from backend.main import app
 from fastapi.testclient import TestClient
 
-import app.api.deps as api_deps
-from app.knowledge.indexer import _rebuild_dlubal_index_sync
-from app.knowledge.models import KnowledgeSource
-from app.knowledge.store import KnowledgeAdminStore
+import app.modules.attachments.api as attachments_api
+import app.modules.conversations.api as conversations_api
+import app.modules.knowledge.api as knowledge_api
+from app.modules.audit.repository import AuditLogRepository
+from app.modules.conversations.repository import ThreadCapabilityStore
+from app.modules.knowledge.indexer import _rebuild_dlubal_index_sync
+from app.modules.knowledge.models import KnowledgeSource
+from app.modules.knowledge.store import KnowledgeAdminStore
 
 
 def _project_root() -> Path:
@@ -46,7 +50,7 @@ def test_attachment_router_smoke_returns_capabilities_and_empty_thread(
     tmp_path: Path,
 ):
     monkeypatch.setattr(
-        api_deps,
+        attachments_api,
         "SETTINGS",
         SimpleNamespace(
             attachment_db_path=tmp_path / "attachments.sqlite",
@@ -85,7 +89,7 @@ def test_models_router_is_not_exposed(monkeypatch):
 
 def test_admin_knowledge_status_reports_no_sources_and_ready(monkeypatch, tmp_path: Path):
     db_path = tmp_path / "admin.db"
-    monkeypatch.setattr(api_deps, "SETTINGS", SETTINGS_WITH_ADMIN_DB(db_path))
+    monkeypatch.setattr(knowledge_api, "SETTINGS", SETTINGS_WITH_ADMIN_DB(db_path))
     store = KnowledgeAdminStore(db_path)
     client = TestClient(app)
 
@@ -277,10 +281,7 @@ def test_admin_store_replace_sources_marks_existing_index_stale_when_source_adde
     status = store.get_knowledge_status()
     assert stored_sources["rfem-manual"]["status"] == "stale"
     assert stored_sources["rfem-manual"]["chunk_count"] == 5
-    assert (
-        stored_sources["rfem-manual"]["last_indexed_at"]
-        == "2026-05-28T08:30:00+00:00"
-    )
+    assert stored_sources["rfem-manual"]["last_indexed_at"] == "2026-05-28T08:30:00+00:00"
     assert stored_sources["rfem-guide"]["status"] == "registered"
     assert stored_sources["rfem-guide"]["chunk_count"] == 0
     assert status["status"] == "stale"
@@ -516,7 +517,7 @@ def test_admin_api_imports_user_provided_knowledge_sources(tmp_path: Path):
 
 def test_thread_capabilities_are_persisted(monkeypatch, tmp_path: Path):
     monkeypatch.setattr(
-        api_deps, "SETTINGS", SETTINGS_WITH_ADMIN_DB(tmp_path / "admin.db")
+        conversations_api, "SETTINGS", SETTINGS_WITH_ADMIN_DB(tmp_path / "admin.db")
     )
     client = TestClient(app)
     thread_id = f"thread-capability-{tmp_path.name}"
@@ -541,9 +542,9 @@ def test_thread_capabilities_are_persisted(monkeypatch, tmp_path: Path):
 
 def test_thread_capabilities_schema_uses_current_fields_only(tmp_path: Path):
     db_path = tmp_path / "admin.db"
-    store = KnowledgeAdminStore(db_path)
+    store = ThreadCapabilityStore(db_path)
 
-    saved = store.save_thread_capabilities(
+    saved = store.save(
         "thread-current-schema",
         web_search_enabled=True,
         dlubal_knowledge_enabled=True,
@@ -551,8 +552,7 @@ def test_thread_capabilities_schema_uses_current_fields_only(tmp_path: Path):
 
     with sqlite3.connect(db_path) as conn:
         columns = {
-            row[1]
-            for row in conn.execute("PRAGMA table_info(thread_capabilities)").fetchall()
+            row[1] for row in conn.execute("PRAGMA table_info(thread_capabilities)").fetchall()
         }
     assert saved["web_search_enabled"] is True
     assert saved["dlubal_knowledge_enabled"] is True
@@ -590,9 +590,9 @@ def test_thread_capabilities_setup_drops_legacy_rfem_column(tmp_path: Path):
             ("existing-thread", 1, 1, 0, "2026-06-05T00:00:00+00:00"),
         )
 
-    store = KnowledgeAdminStore(db_path)
+    store = ThreadCapabilityStore(db_path)
 
-    saved = store.save_thread_capabilities(
+    saved = store.save(
         "thread-legacy-schema",
         web_search_enabled=True,
         dlubal_knowledge_enabled=True,
@@ -600,8 +600,7 @@ def test_thread_capabilities_setup_drops_legacy_rfem_column(tmp_path: Path):
 
     with sqlite3.connect(db_path) as conn:
         columns = {
-            row[1]
-            for row in conn.execute("PRAGMA table_info(thread_capabilities)").fetchall()
+            row[1] for row in conn.execute("PRAGMA table_info(thread_capabilities)").fetchall()
         }
         existing = conn.execute(
             """
@@ -619,9 +618,9 @@ def test_thread_capabilities_setup_drops_legacy_rfem_column(tmp_path: Path):
 
 
 def test_tool_audit_logs_include_thread_and_run_dimensions(tmp_path: Path):
-    store = KnowledgeAdminStore(tmp_path / "admin.db")
+    store = AuditLogRepository(tmp_path / "admin.db")
 
-    store.record_tool_audit_log(
+    store.record_tool_event(
         server="design",
         tool_name="mcp__design__create_member_load",
         decision="edit",
@@ -630,7 +629,7 @@ def test_tool_audit_logs_include_thread_and_run_dimensions(tmp_path: Path):
         run_id="run-123",
     )
 
-    audit_log = store.list_tool_audit_logs()[0]
+    audit_log = store.list_tool_events()[0]
     assert audit_log["thread_id"] == "thread-a"
     assert audit_log["run_id"] == "run-123"
     assert audit_log["server"] == "design"

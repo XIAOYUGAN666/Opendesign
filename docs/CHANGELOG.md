@@ -26,12 +26,16 @@
 ## [未发布]
 
 ### 新增
+- 新增简化模块化单体目录：`app.agent`、`app.modules`、`app.integrations`、`app.platform` 与薄 `app.api`，并添加架构依赖测试和 ADR-024。
+- 新增统一 `RequestContext`，为 Agent Server metadata 提供用户、组织、工作区和项目租户字段。
+- 新增前端 thread 创建租户 metadata，普通消息和附件消息提交前统一显式创建 LangGraph thread。
 - 新增 Deep Agents clean core 当前主线：后端 graph 由 `deepagents.create_deep_agent` 构建，使用 Deep Agents 内建 todos、filesystem、skills、subagents、memory backend 和官方 HITL。
 - 新增 ADR-022，记录 Deep Agents clean core 取代旧显式 StateGraph agent loop、旧 task/team/compact/load_skill 工具链和旧自研 streaming 协议。
 - 新增运行隔离修复：动态 MCP 工具按 run context、graph-build policy 和 subagent allowlist fail-closed 暴露；未知或未启用 MCP tool call 返回 error `ToolMessage`。
 - 新增 `mcp_snapshot` values state，前端 Run Events Panel 可显示本次 run 的 enabled MCP servers/tools。
 
 ### 修改
+- 附件、知识、MCP 连接器、会话设置和审计迁入对应产品模块；配置与 LangGraph 本地持久化迁入 platform，现有 HTTP 路径和 graph id 保持不变。
 - 全面更新 `docs/architecture`、`docs/reference`、`docs/runbooks` 与 `docs/tutorials` 当前态文档，改为 Deep Agents + `@langchain/react useStream` + run-scoped MCP + official HITL 口径。
 - 更新 MCP 使用说明：当前启用路径是 connector/thread settings -> run context，不再通过聊天内 `mcp_connect` 作为主流程。
 - 更新 memory/filesystem 说明：`/memories/` 按 trusted user scoped，`/project/` 按 trusted user + project scoped，`/attachments/` 为只读虚拟路径。

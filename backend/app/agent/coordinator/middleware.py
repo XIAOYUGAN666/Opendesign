@@ -9,10 +9,10 @@ from langchain.agents.middleware import AgentMiddleware, ModelRequest, ToolCallR
 from langchain_core.messages import ToolMessage
 from langchain_core.tools import BaseTool
 
+from app.agent.capabilities.catalog import is_mcp_tool
+from app.agent.capabilities.mcp import load_tools_for_connectors
 from app.agent.coordinator.context import OpenDesignRunContext
-from app.capabilities.catalog import is_mcp_tool
-from app.capabilities.mcp import load_tools_for_connectors
-from app.core.settings import SETTINGS
+from app.platform.config import SETTINGS
 
 
 @dataclass(frozen=True, slots=True)

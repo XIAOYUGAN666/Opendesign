@@ -3,12 +3,12 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from app.agent import graph as agent_graph
-from app.capabilities.catalog import CapabilityCatalog
+from app.agent.capabilities.catalog import CapabilityCatalog
 
 
 def test_agent_internals_are_grouped_into_subpackages():
-    from app.agent.rag.knowledge import route_after_knowledge_selection
-    from app.capabilities.catalog import CapabilityCatalog as GroupedCapabilityCatalog
+    from app.agent.capabilities.catalog import CapabilityCatalog as GroupedCapabilityCatalog
+    from app.modules.knowledge.rag import route_after_knowledge_selection
 
     assert route_after_knowledge_selection is not None
     assert GroupedCapabilityCatalog is CapabilityCatalog

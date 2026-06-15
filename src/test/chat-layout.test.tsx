@@ -48,6 +48,10 @@ describe("Chat layout", () => {
     expect(options).toEqual(expect.objectContaining({
       multitaskStrategy: "enqueue",
       context: expect.objectContaining({
+        user_id: "local-user",
+        organization_id: "local-organization",
+        workspace_id: "local-workspace",
+        project_id: "local-project",
         web_search_enabled: false,
         dlubal_knowledge_enabled: false,
         ...expectedContext,
@@ -433,6 +437,34 @@ describe("Chat layout", () => {
       expectLastSubmitToUseOfficialStreamShape("补充：先检查当前 RFEM 模型状态");
     });
     expect(streamMocks.stop).not.toHaveBeenCalled();
+  });
+
+  it("creates LangGraph threads with tenant metadata", async () => {
+    streamMocks.stream.threadId = null as never;
+    streamMocks.threadsCreate.mockResolvedValueOnce({ thread_id: "thread-created" });
+
+    render(<ChatLayout />);
+
+    fireEvent.change(screen.getByTestId("conversation-input"), {
+      target: { value: "创建带租户元数据的会话" },
+    });
+    await waitFor(() => expect(screen.getByTestId("conversation-send")).not.toBeDisabled());
+    fireEvent.click(screen.getByTestId("conversation-send"));
+
+    await waitFor(() => {
+      expect(streamMocks.threadsCreate).toHaveBeenCalledWith({
+        metadata: {
+          owner_id: "local-user",
+          user_id: "local-user",
+          organization_id: "local-organization",
+          workspace_id: "local-workspace",
+          project_id: "local-project",
+        },
+      });
+    });
+    await waitFor(() => {
+      expectLastSubmitToUseOfficialStreamShape("创建带租户元数据的会话");
+    });
   });
 
   it("uses the visible draft capabilities when submitting immediately after starting a new thread", async () => {

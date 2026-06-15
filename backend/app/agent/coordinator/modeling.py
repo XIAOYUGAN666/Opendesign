@@ -6,7 +6,7 @@ from typing import Any
 from langchain.agents.middleware import AgentMiddleware, ModelRequest, ModelResponse
 from langchain.chat_models import init_chat_model
 
-from app.core.settings import SETTINGS
+from app.platform.config import SETTINGS
 
 
 def resolve_model_name(value: Any, settings: Any = SETTINGS) -> str:

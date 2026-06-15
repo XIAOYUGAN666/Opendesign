@@ -6,9 +6,9 @@ from typing import Any
 
 from langchain_core.tools import BaseTool
 
-from app.capabilities.policy import is_high_risk_tool
-from app.mcp_runtime.manifest import canonical_capability_name
-from app.mcp_runtime.profiles import resolve_profile_tool_names
+from app.agent.capabilities.policy import is_high_risk_tool
+from app.modules.connectors.manifest import canonical_capability_name
+from app.modules.connectors.profiles import resolve_profile_tool_names
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,9 +61,7 @@ def build_runtime_mcp_tool_policy(service: Any) -> RuntimeMcpToolPolicy:
         universe = _manifest_tool_universe(manifest, discovered_tool_names)
         known_tool_names.update(universe)
         if "read_only" in getattr(manifest, "profiles", {}):
-            read_only_tool_names.update(
-                resolve_profile_tool_names(manifest, "read_only", universe)
-            )
+            read_only_tool_names.update(resolve_profile_tool_names(manifest, "read_only", universe))
 
         for profile_name in getattr(manifest, "profiles", {}):
             if profile_name == "read_only":

@@ -134,6 +134,8 @@ function expectLastSubmitToUseMcpContext(
     multitaskStrategy: "enqueue",
     context: expect.objectContaining({
       user_id: "local-user",
+      organization_id: "local-organization",
+      workspace_id: "local-workspace",
       project_id: "local-project",
       web_search_enabled: false,
       dlubal_knowledge_enabled: false,

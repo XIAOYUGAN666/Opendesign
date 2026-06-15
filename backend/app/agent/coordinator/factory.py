@@ -20,8 +20,8 @@ from app.agent.coordinator.tools import (
     CapabilityScopedToolsMiddleware,
     group_tools_for_coordinator,
 )
-from app.attachments.store import AttachmentStore
-from app.mcp_runtime.service import mcp_runtime_service
+from app.modules.attachments.store import AttachmentStore
+from app.modules.connectors.service import mcp_runtime_service
 
 COORDINATOR_NAME = "opendesign-coordinator"
 

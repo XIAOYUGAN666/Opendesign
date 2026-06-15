@@ -33,7 +33,7 @@ npm run agent:check
 - auxiliary app: `./backend/main.py:app`
 - CORS: `http://localhost:1420`, `http://127.0.0.1:1420`
 
-`make_graph` builds the shared `app.capabilities` catalog, then delegates Deep Agents
+`make_graph` builds the shared `app.agent.capabilities` catalog, then delegates Deep Agents
 construction to `app.agent.coordinator`.
 
 ## Python packages
@@ -70,6 +70,9 @@ Common environment variables:
 VITE_LANGGRAPH_API_URL=http://127.0.0.1:2024
 VITE_LANGGRAPH_ASSISTANT_ID=agent
 VITE_LANGGRAPH_USER_ID=local-user
+VITE_LANGGRAPH_ORGANIZATION_ID=local-organization
+VITE_LANGGRAPH_WORKSPACE_ID=local-workspace
+VITE_LANGGRAPH_PROJECT_ID=local-project
 ```
 
 The frontend model selector catalog is local code in
@@ -99,7 +102,10 @@ OPENDESIGN_ATTACHMENT_CAPABILITIES_JSON={"models":{"openai:gpt-5.4-mini":{"image
 If the frontend does not provide values, backend defaults are:
 
 - `user_id`: `local-user`
+- `organization_id`: `local-organization`
+- `workspace_id`: `local-workspace`
 - `project_id`: `local-project`
+- `permissions`: `[]`
 - `model`: backend `DEFAULT_MODEL`
 - `web_search_enabled`: `false`
 - `dlubal_knowledge_enabled`: `false`
@@ -112,7 +118,7 @@ If the frontend does not provide values, backend defaults are:
 Manifest directory:
 
 ```text
-backend/app/mcp_runtime/manifests
+backend/app/modules/connectors/manifests
 ```
 
 Runtime root:

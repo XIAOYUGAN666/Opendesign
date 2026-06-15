@@ -19,9 +19,9 @@ from deepagents.backends.protocol import (
     WriteResult,
 )
 
-from app.attachments.models import AttachmentRecord
-from app.attachments.storage import AttachmentStorage
-from app.attachments.store import AttachmentStore
+from app.modules.attachments.models import AttachmentRecord
+from app.modules.attachments.storage import AttachmentStorage
+from app.modules.attachments.store import AttachmentStore
 
 
 class AttachmentBlobBackend(BackendProtocol):

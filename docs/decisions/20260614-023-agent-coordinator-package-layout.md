@@ -1,8 +1,8 @@
 # ADR-023: Agent Coordinator Package Layout
 
 Owner: OpenDesign Team
-Status: Accepted
-Last Updated: 2026-06-14
+Status: Superseded by ADR-024
+Last Updated: 2026-06-15
 Review Due: 2026-06-28
 Scope: backend
 

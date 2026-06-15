@@ -8,8 +8,7 @@ def test_coordinator_state_extends_deep_agent_state_without_redefining_todos() -
     assert DeepAgentState in get_original_bases(OpenDesignCoordinatorState)
 
     coordinator_fields = (
-        OpenDesignCoordinatorState.__annotations__.keys()
-        - DeepAgentState.__annotations__.keys()
+        OpenDesignCoordinatorState.__annotations__.keys() - DeepAgentState.__annotations__.keys()
     )
     assert {"mcp_snapshot"}.issubset(coordinator_fields)
     assert "pending_attachments" not in coordinator_fields

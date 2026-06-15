@@ -58,6 +58,17 @@ const MODEL_SELECTION_STORAGE_KEY = "opendesign.chat.model_selection";
 const ASSISTANT_ID = import.meta.env.VITE_LANGGRAPH_ASSISTANT_ID || "agent";
 const AGENT_SERVER_URL = import.meta.env.VITE_LANGGRAPH_API_URL || "http://127.0.0.1:2024";
 const LANGGRAPH_USER_ID = import.meta.env.VITE_LANGGRAPH_USER_ID || "local-user";
+const LANGGRAPH_ORGANIZATION_ID =
+  import.meta.env.VITE_LANGGRAPH_ORGANIZATION_ID || "local-organization";
+const LANGGRAPH_WORKSPACE_ID = import.meta.env.VITE_LANGGRAPH_WORKSPACE_ID || "local-workspace";
+const LANGGRAPH_PROJECT_ID = import.meta.env.VITE_LANGGRAPH_PROJECT_ID || "local-project";
+const AGENT_RESOURCE_METADATA = {
+  owner_id: LANGGRAPH_USER_ID,
+  user_id: LANGGRAPH_USER_ID,
+  organization_id: LANGGRAPH_ORGANIZATION_ID,
+  workspace_id: LANGGRAPH_WORKSPACE_ID,
+  project_id: LANGGRAPH_PROJECT_ID,
+};
 const DEFAULT_CAPABILITIES: ThreadCapabilities = {
   web_search_enabled: false,
   dlubal_knowledge_enabled: false,
@@ -835,7 +846,7 @@ export function ChatLayout() {
   }
 
   async function ensureThreadForSubmit(): Promise<string> {
-    const currentThreadId = activeThreadIdRef.current ?? stream.threadId ?? threadId;
+    const currentThreadId = activeThreadIdRef.current ?? activeThreadId ?? threadId;
     if (currentThreadId) {
       return currentThreadId;
     }
@@ -847,7 +858,7 @@ export function ChatLayout() {
       }>;
     };
     const createdThread = await threadsClient.create({
-      metadata: { user_id: LANGGRAPH_USER_ID },
+      metadata: AGENT_RESOURCE_METADATA,
     });
     const createdThreadShape = createdThread as { thread_id?: string; threadId?: string };
     const nextThreadId = createdThreadShape.thread_id ?? createdThreadShape.threadId;
@@ -894,6 +905,7 @@ export function ChatLayout() {
     isSubmittingRef.current = true;
     setIsAttachmentSubmitting(true);
     try {
+      const currentThreadId = await ensureThreadForSubmit();
       let uploadedAttachments: AttachmentRecord[] = [];
       if (attachmentDrafts.drafts.length > 0) {
         const attachmentModelId = attachmentModelIdForSelection(
@@ -903,7 +915,6 @@ export function ChatLayout() {
         if (!attachmentModelId) {
           throw new Error("附件模型能力未加载");
         }
-        const currentThreadId = await ensureThreadForSubmit();
         uploadedAttachments = await attachmentDrafts.uploadReadyDrafts(
           AGENT_SERVER_URL,
           currentThreadId,
@@ -921,7 +932,9 @@ export function ChatLayout() {
       const runtimeModel = modelIdForContext(modelSelectionRef.current);
       const runtimeContext: Record<string, unknown> = {
         user_id: LANGGRAPH_USER_ID,
-        project_id: "local-project",
+        organization_id: LANGGRAPH_ORGANIZATION_ID,
+        workspace_id: LANGGRAPH_WORKSPACE_ID,
+        project_id: LANGGRAPH_PROJECT_ID,
         web_search_enabled: capabilitiesRef.current.web_search_enabled,
         dlubal_knowledge_enabled: capabilitiesRef.current.dlubal_knowledge_enabled,
         enabled_mcp_servers: enabledMcpServersFromSettings(threadMcpSettingsRef.current),
@@ -936,6 +949,7 @@ export function ChatLayout() {
         },
         {
           multitaskStrategy: "enqueue",
+          threadId: currentThreadId,
           context: runtimeContext,
         },
       );
@@ -974,6 +988,7 @@ export function ChatLayout() {
     const nextCapabilities = loadCapabilities(null);
     capabilitiesRef.current = nextCapabilities;
     resetThreadMcpSettings(false);
+    activeThreadIdRef.current = null;
     setThreadId(null);
     setCapabilities(nextCapabilities);
     setDraft("");

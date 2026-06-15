@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Historical records
-Last Updated: 2026-06-14
+Last Updated: 2026-06-15
 Review Due: 2026-06-28
 Scope: implementation process
 
@@ -17,6 +17,7 @@ Scope: implementation process
 - `../reference/ai-strategy.md`
 - `../reference/configuration.md`
 - `../decisions/20260611-022-deep-agents-clean-core.md`
+- `../decisions/20260615-024-backend-modular-monolith.md`
 
 ## 当前已落地主线
 
@@ -24,7 +25,8 @@ Scope: implementation process
 
 - 后端通过 `backend/app/agent/graph.py` 暴露 LangGraph graph。
 - graph 由 `backend/app/agent/coordinator/factory.py` 中的 `create_deep_agent` coordinator 工厂构建。
-- 共享 tool catalog、MCP/web tools 和通用 tool policy 位于 `backend/app/capabilities`。
+- 共享 tool catalog、MCP/web tools 和通用 tool policy 位于 `backend/app/agent/capabilities`。
+- 产品功能位于 `backend/app/modules`，历史 plan/spec 中的旧包路径不代表当前目录。
 - 前端通过 `@langchain/react` `useStream` 接入官方事件流。
 - MCP、attachments、subagents、todos、HITL 和 memory 均通过 Deep Agents / LangChain / LangGraph 官方能力或 middleware 实现。
 

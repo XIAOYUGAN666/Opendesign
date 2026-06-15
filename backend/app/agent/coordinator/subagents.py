@@ -52,9 +52,7 @@ def build_subagents(
             "tools": list(knowledge_tools),
             "middleware": [
                 CapabilityScopedToolsMiddleware(),
-                RunScopedMcpToolsMiddleware(
-                    allowed_tool_names=runtime_policy.read_only_tool_names
-                ),
+                RunScopedMcpToolsMiddleware(allowed_tool_names=runtime_policy.read_only_tool_names),
             ],
             "interrupt_on": subagent_interrupt_policy,
         },
@@ -68,9 +66,7 @@ def build_subagents(
             "tools": list(rfem_tools),
             "middleware": [
                 CapabilityScopedToolsMiddleware(),
-                RunScopedMcpToolsMiddleware(
-                    allowed_tool_names=runtime_policy.known_tool_names
-                ),
+                RunScopedMcpToolsMiddleware(allowed_tool_names=runtime_policy.known_tool_names),
             ],
             "interrupt_on": subagent_interrupt_policy,
         },

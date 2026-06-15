@@ -8,8 +8,7 @@ from langchain.agents.middleware import AgentMiddleware, ModelRequest, ToolCallR
 from langchain_core.messages import ToolMessage
 from langchain_core.tools import BaseTool
 
-from app.agent.coordinator.context import OpenDesignRunContext
-from app.capabilities.catalog import (
+from app.agent.capabilities.catalog import (
     is_compact_tool,
     is_dlubal_knowledge_tool,
     is_load_skill_tool,
@@ -20,6 +19,7 @@ from app.capabilities.catalog import (
     is_todo_write_tool,
     is_web_search_tool,
 )
+from app.agent.coordinator.context import OpenDesignRunContext
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,9 +68,7 @@ def _is_web_search_tool(tool: BaseTool | dict[str, Any] | None) -> bool:
     name = _tool_name(tool).lower()
     description = _tool_description(tool).lower()
     return (
-        name.startswith("tavily")
-        or "web search" in description
-        or "search the web" in description
+        name.startswith("tavily") or "web search" in description or "search the web" in description
     )
 
 
@@ -132,9 +130,7 @@ class CapabilityScopedToolsMiddleware(AgentMiddleware):
         context = request.runtime.context
         if not isinstance(context, (OpenDesignRunContext, Mapping)):
             return handler(request)
-        return handler(
-            request.override(tools=filter_tools_for_run_context(request.tools, context))
-        )
+        return handler(request.override(tools=filter_tools_for_run_context(request.tools, context)))
 
     async def awrap_model_call(
         self,
