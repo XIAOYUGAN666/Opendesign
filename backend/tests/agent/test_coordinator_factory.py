@@ -64,3 +64,6 @@ def test_build_opendesign_coordinator_wires_schemas(
     assert captured["model"] == "openai:gpt-5.4-mini"
     assert captured["state_schema"] is OpenDesignCoordinatorState
     assert captured["context_schema"] is OpenDesignRunContext
+    subagent_names = {subagent["name"] for subagent in captured["subagents"]}
+    assert "knowledge-researcher" in subagent_names
+    assert "rfem-docs-researcher" not in subagent_names

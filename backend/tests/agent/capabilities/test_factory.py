@@ -10,8 +10,8 @@ from app.platform.config import AppSettings
 
 
 @tool
-def search_dlubal_knowledge(query: str) -> str:
-    """Search the Dlubal knowledge base."""
+def search_knowledge(query: str) -> str:
+    """Search the OpenDesign knowledge base."""
 
     return query
 
@@ -31,6 +31,9 @@ async def test_build_capability_catalog_registers_builtin_mcp_groups(
         admin_db_path=tmp_path / "admin.sqlite",
         attachment_db_path=tmp_path / "attachments.sqlite",
         attachment_storage_root=tmp_path / "attachments",
+        knowledge_storage_root=tmp_path / "knowledge-files",
+        knowledge_vectorstore_path=tmp_path / "knowledge-vector",
+        knowledge_embedding_model="mock-embedding",
         dlubal_knowledge_root=tmp_path / "knowledge",
         dlubal_vectorstore_path=tmp_path / "vectorstore",
         embedding_model="mock-embedding",
@@ -44,8 +47,8 @@ async def test_build_capability_catalog_registers_builtin_mcp_groups(
     monkeypatch.setattr("app.agent.capabilities.factory.load_mcp_tools", fake_load_mcp_tools)
     monkeypatch.setattr("app.agent.capabilities.factory.build_web_search_tools", lambda: [])
     monkeypatch.setattr(
-        "app.agent.capabilities.factory.build_dlubal_knowledge_tool",
-        lambda settings: search_dlubal_knowledge,
+        "app.agent.capabilities.factory.build_knowledge_search_tool",
+        lambda service: search_knowledge,
     )
     monkeypatch.setattr(
         "app.agent.capabilities.factory.mcp_runtime_service",

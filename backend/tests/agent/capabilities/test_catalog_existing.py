@@ -47,7 +47,7 @@ def _mcp_tool(
 
 def test_tool_registry_records_source_policy_and_flag_metadata():
     web_tool = _tool("tavily_search", "Search the web for current information")
-    dlubal_tool = _tool("search_dlubal_knowledge", "Search the Dlubal knowledge base")
+    knowledge_tool = _tool("search_knowledge", "Search the OpenDesign knowledge base")
     mcp_read_tool = _mcp_tool(
         "mcp__docs__search_docs",
         server="docs",
@@ -63,7 +63,7 @@ def test_tool_registry_records_source_policy_and_flag_metadata():
 
     registry = build_capability_catalog_from_tools(
         web_tools=[web_tool],
-        dlubal_tools=[dlubal_tool],
+        knowledge_tools=[knowledge_tool],
         mcp_tools=[mcp_read_tool, mcp_write_tool],
     )
 
@@ -75,9 +75,9 @@ def test_tool_registry_records_source_policy_and_flag_metadata():
     assert by_name["tavily_search"].requires_flag == "web_search_enabled"
     assert by_name["tavily_search"].read_only is True
 
-    assert by_name["search_dlubal_knowledge"].source == "rag"
-    assert by_name["search_dlubal_knowledge"].group == "dlubal_knowledge"
-    assert by_name["search_dlubal_knowledge"].requires_flag == "dlubal_knowledge_enabled"
+    assert by_name["search_knowledge"].source == "rag"
+    assert by_name["search_knowledge"].group == "knowledge"
+    assert by_name["search_knowledge"].requires_flag == "dlubal_knowledge_enabled"
 
     assert by_name["mcp__docs__search_docs"].source == "mcp"
     assert by_name["mcp__docs__search_docs"].group == "docs"

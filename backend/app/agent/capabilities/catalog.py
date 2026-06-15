@@ -16,7 +16,7 @@ from app.agent.capabilities.mcp import (
 ToolSource = Literal["builtin", "mcp", "rag", "web", "unknown"]
 ToolRiskLevel = Literal["read", "high"]
 
-DLUBAL_KNOWLEDGE_TOOL_NAME = "search_dlubal_knowledge"
+KNOWLEDGE_TOOL_NAME = "search_knowledge"
 TODO_WRITE_TOOL_NAME = "todo_write"
 DEEP_AGENT_TODO_TOOL_NAME = "write_todos"
 TASK_TOOL_NAME = "task"
@@ -189,8 +189,8 @@ def _tool_name(tool: Any) -> str:
     return str(getattr(tool, "name", "") or "")
 
 
-def is_dlubal_knowledge_tool(tool: Any) -> bool:
-    return _tool_name(tool) == DLUBAL_KNOWLEDGE_TOOL_NAME
+def is_knowledge_tool(tool: Any) -> bool:
+    return _tool_name(tool) == KNOWLEDGE_TOOL_NAME
 
 
 def is_todo_write_tool(tool: Any) -> bool:
@@ -340,12 +340,12 @@ def describe_tool(
             description=description,
         )
 
-    if is_dlubal_knowledge_tool(tool):
+    if is_knowledge_tool(tool):
         return CapabilityDescriptor(
             tool=tool,
             name=name,
             source=source or "rag",
-            group=group or "dlubal_knowledge",
+            group=group or "knowledge",
             risk_level=risk_level or "read",
             read_only=True if read_only is None else read_only,
             requires_flag=requires_flag or "dlubal_knowledge_enabled",
