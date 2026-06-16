@@ -1,3 +1,11 @@
+"""
+运行时上下文（Runtime Context）模块。
+
+定义了 `OpenDesignRunContext` 数据类，用于在 Agent 执行周期内传递上下文信息，
+例如当前用户 ID、工作空间、权限、选定的模型以及启用的功能标识，
+确保 Agent 在正确的租户和权限边界内运行。
+"""
+
 from __future__ import annotations
 
 from collections.abc import Sequence
@@ -9,6 +17,13 @@ from app.platform.context import RequestContext
 
 @dataclass(frozen=True, slots=True)
 class OpenDesignRunContext:
+    """
+    OpenDesign 执行期运行时上下文。
+
+    此数据类是只读的（frozen），确保在整个 Agent 执行链条中，
+    租户边界（user_id, organization_id）和权限配置不可被篡改。
+    它负责将上游的认证和环境信息透传给底层的工具与模型调度层。
+    """
     user_id: str = "local-user"
     organization_id: str = "local-organization"
     workspace_id: str = "local-workspace"

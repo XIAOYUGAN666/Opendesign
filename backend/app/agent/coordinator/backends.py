@@ -1,3 +1,11 @@
+"""
+协调器后端存储与状态管理模块。
+
+实现了 Agent 运行时的存储后端接口（如 `AttachmentBlobBackend`），
+负责将 Agent 的文件读写、附件访问等操作映射到系统的真实存储或数据库中，
+是 Agent 与持久化层交互的桥梁。
+"""
+
 from __future__ import annotations
 
 import base64

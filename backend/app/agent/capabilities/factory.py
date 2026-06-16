@@ -1,3 +1,11 @@
+"""
+能力目录工厂模块（Capability Catalog Factory）。
+
+负责从多种工具来源组装 `CapabilityCatalog`（能力目录）。
+它将系统内置工具、MCP（Model Context Protocol）工具、网络搜索工具
+以及知识检索工具聚合到一个统一的目录中，供 Agent 使用。
+"""
+
 from __future__ import annotations
 
 import asyncio
@@ -17,6 +25,12 @@ from app.platform.config import AppSettings
 
 
 class KnowledgeRetrievalService:
+    """
+    知识库检索服务的封装类。
+    
+    作为 Agent 工具与底层 RAG（检索增强生成）引擎之间的适配器，
+    将标准的检索参数映射到底层的数据结构，并执行检索流程。
+    """
     def __init__(self, settings: AppSettings) -> None:
         self.settings = settings
 
@@ -97,6 +111,15 @@ def build_capability_catalog_from_tools(
 
 
 async def build_capability_catalog(settings: AppSettings) -> CapabilityCatalog:
+    """
+    系统启动时构建全局 CapabilityCatalog 的核心异步工厂函数。
+
+    负责并发加载和初始化所有可用来源的工具（MCP 服务、网络搜索、知识库检索等），
+    并将它们聚合成一个统一的目录，供 Agent 在其生命周期中使用。
+
+    :param settings: 全局应用配置对象
+    :return: 组装完成的 CapabilityCatalog 实例
+    """
     mcp_tools = await load_mcp_tools(settings)
     runtime_service = await asyncio.to_thread(mcp_runtime_service)
     web_tools = build_web_search_tools()

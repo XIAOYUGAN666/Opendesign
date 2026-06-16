@@ -1,3 +1,11 @@
+"""
+协调器构建工厂模块。
+
+负责将状态管理（Backends）、人类干预策略（HITL）、子代理（Subagents）、
+中间件（Middleware）和工具组装成一个功能完整的 `opendesign-coordinator` 实例，
+是整个主控 Agent 初始化的入口。
+"""
+
 from __future__ import annotations
 
 from typing import Any
@@ -34,6 +42,13 @@ def build_opendesign_coordinator(
     thread_id: str,
     base_tools: list,
 ):
+    """
+    构建并初始化 OpenDesign 核心协调器（Coordinator）。
+
+    作为整个多智能体系统的装配车间，负责将底层存储后端、HITL 审批策略、
+    各类专业子代理（如知识库、RFEM 工程代理）以及可配的模型中间件
+    统一组装成一个符合 LangGraph 规范的 Agent 实例。
+    """
     grouped = group_tools_for_coordinator(base_tools)
     backend = build_coordinator_backend(
         attachment_store=AttachmentStore(settings.attachment_db_path),

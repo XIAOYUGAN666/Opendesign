@@ -1,3 +1,11 @@
+"""
+能力目录（Capability Catalog）核心模块。
+
+本模块定义了 Agent 工具的中央注册表。提供了 `CapabilityDescriptor` 类
+用于封装带有元数据（如来源、风险等级、访问控制）的工具，并提供了 `CapabilityCatalog` 类
+用于根据当前的执行状态和上下文来管理、过滤和提供可用的工具。
+"""
+
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
@@ -60,6 +68,12 @@ LEGACY_DEEP_AGENT_REPLACED_TOOL_NAMES = frozenset(
 
 @dataclass(frozen=True, slots=True)
 class CapabilityDescriptor:
+    """
+    工具能力描述符（Capability Descriptor）。
+    
+    作为原生 `BaseTool` 的包装器，附加了针对 Agent 运行时的安全与上下文元数据。
+    它使得系统能够在不修改底层工具代码的情况下，实现诸如风险拦截、条件开启等高级控制逻辑。
+    """
     tool: BaseTool
     name: str
     source: ToolSource
@@ -73,6 +87,9 @@ class CapabilityDescriptor:
     description: str = ""
 
     def is_enabled_for_state(self, state: dict[str, Any]) -> bool:
+        # 兼容性处理：由于 MCP 连接器的数据结构经历了多次重构，
+        # state.get("mcp") 可能是新的字典结构，也可能是基于旧版 MCP_ENABLED_SERVERS_STATE_KEY 的简单列表。
+        # 这里必须同时兼容两种取值路径，以保证旧会话数据平滑过渡。
         if self.source == "mcp":
             snapshot = state.get("mcp")
             if isinstance(snapshot, dict):
@@ -93,6 +110,12 @@ class CapabilityDescriptor:
 
 
 class CapabilityCatalog:
+    """
+    系统全局的 Agent 能力（工具）中央注册表。
+    
+    维护所有可用工具及其对应的描述符，并提供基于当前上下文（如启用的插件、MCP 状态）
+    动态过滤出可用工具列表的能力。它是连接底层工具实现与高层 Agent 调用的枢纽。
+    """
     def __init__(
         self,
         descriptors: Iterable[CapabilityDescriptor] = (),
@@ -148,6 +171,13 @@ class CapabilityCatalog:
         state: dict[str, Any],
         intent_tools: Sequence[BaseTool] = (),
     ) -> list[BaseTool]:
+        """
+        根据当前执行状态和上下文，动态筛选出本轮允许使用的工具集。
+
+        :param state: 当前的 Agent 状态快照，用于判断条件控制标识（如知识库是否开启）
+        :param intent_tools: 当前意图明确需要的特殊工具（用于放行受限工具，如 web 搜索）
+        :return: 经过安全与策略过滤后的最终可用工具列表
+        """
         intent_tool_ids = {id(tool) for tool in intent_tools}
         selected: list[BaseTool] = []
         for descriptor in self._descriptors:

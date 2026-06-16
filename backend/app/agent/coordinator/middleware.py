@@ -1,3 +1,11 @@
+"""
+Agent 中间件（Middleware）模块。
+
+包含拦截和修改 Agent 请求的中间件（如 `RunScopedMcpToolsMiddleware`），
+用于在运行时动态注入、过滤或修改可用的工具集，
+从而实现细粒度的运行时能力控制。
+"""
+
 from __future__ import annotations
 
 import asyncio

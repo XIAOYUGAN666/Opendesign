@@ -950,7 +950,7 @@ export function ChatLayout() {
         {
           multitaskStrategy: "enqueue",
           threadId: currentThreadId,
-          context: runtimeContext,
+          config: { configurable: runtimeContext },
         },
       );
       attachmentDrafts.clearDrafts();

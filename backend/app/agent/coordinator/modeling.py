@@ -1,3 +1,11 @@
+"""
+模型配置与路由中间件。
+
+提供了 `ConfigurableModelMiddleware`，允许在 Agent 运行过程中
+根据上下文（Context）或系统设置动态解析和切换底层大语言模型（LLM），
+实现灵活的模型路由能力。
+"""
+
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -17,6 +25,12 @@ def resolve_model_name(value: Any, settings: Any = SETTINGS) -> str:
 
 
 class ConfigurableModelMiddleware(AgentMiddleware):
+    """
+    动态模型路由中间件。
+
+    允许在 Agent 执行的每个流转步骤中，根据当前的上下文 `context.model` 或系统默认配置，
+    动态覆盖底层的大语言模型（LLM）实例。这使得系统具备根据任务难度动态切换模型的能力。
+    """
     def _with_runtime_model(self, request: ModelRequest) -> ModelRequest:
         context = getattr(request.runtime, "context", None)
         if isinstance(context, dict):

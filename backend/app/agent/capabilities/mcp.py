@@ -1,3 +1,11 @@
+"""
+模型上下文协议（MCP）集成模块。
+
+管理 MCP 服务器的生命周期、配置和状态。提供解析工具名称、
+从外部 MCP 服务器加载工具的功能，并包含了内置的控制工具（如 `mcp_connect`、`mcp_list_servers`），
+允许 Agent 动态地与这些服务器进行交互和连接。
+"""
+
 from __future__ import annotations
 
 import asyncio
@@ -62,6 +70,12 @@ def is_mcp_tool_name(name: str) -> bool:
 
 
 def canonicalize_mcp_tool(tool: BaseTool, server_name: str) -> BaseTool:
+    """
+    标准化 MCP 工具的名称与元数据。
+
+    为防止不同 MCP 服务器提供同名工具导致命名冲突，将原始工具名称加上服务器前缀
+    （例如将 `search` 转换为 `mcp__github__search`），并将相关追踪信息注入到 metadata 中。
+    """
     raw_tool_name = str(getattr(tool, "name", "") or "")
     metadata = dict(getattr(tool, "metadata", None) or {})
     metadata["mcp_server"] = server_name
@@ -126,6 +140,8 @@ def connected_mcp_server_names(
 
 
 def _state_mcp_snapshot(state: dict[str, Any] | None) -> dict[str, Any]:
+    # 兼容性处理：提取当前线程中已启用的 MCP 连接器列表。
+    # 必须兼容旧版本的 `mcp_enabled_servers` 状态键值，防止破坏旧的会话。
     raw = (state or {}).get("mcp")
     if isinstance(raw, dict):
         return raw
@@ -252,6 +268,13 @@ async def _load_tools_for_connectors_off_loop(
 
 
 class McpToolProvider:
+    """
+    基于运行时状态动态提供 MCP 工具的提供者。
+
+    内部维护了连接器的缓存机制。它会根据当前 `state` 中启用的服务器列表，
+    从底层的 MCP Client 动态拉取工具。如果服务器配置发生变更（通过文件时间戳比对），
+    会自动失效缓存并重新拉取。
+    """
     def __init__(self, settings: AppSettings) -> None:
         self.settings = settings
         self._cache: dict[tuple[tuple[str, ...], str], list[BaseTool]] = {}

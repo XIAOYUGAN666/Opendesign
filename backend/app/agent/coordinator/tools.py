@@ -1,3 +1,11 @@
+"""
+协调器工具分组与过滤中间件模块。
+
+负责对原始工具列表进行分类（如划分为协调器专属工具、高风险工具、知识工具等），
+并提供 `CapabilityScopedToolsMiddleware` 中间件，
+用于在运行时根据上下文限制 Agent 只能使用当前上下文中允许的工具。
+"""
+
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping

@@ -1,3 +1,11 @@
+"""
+子代理（Subagents）注册与配置模块。
+
+定义了主控 Agent 可以调用的子代理（如知识检索子代理、RFEM 工程子代理）。
+负责配置这些子代理的特定工具集、系统提示词以及中断（HITL）策略，
+实现复杂任务的分发与委派。
+"""
+
 from __future__ import annotations
 
 from collections.abc import Sequence
@@ -20,6 +28,13 @@ def build_subagents(
     runtime_mcp_policy: RuntimeMcpToolPolicy | None = None,
     interrupt_on: dict[str, dict[str, list[str]]] | None = None,
 ) -> list[dict]:
+    """
+    组装并配置协调器允许调用的子代理（Subagents）清单。
+
+    本函数负责封装具体的领域子代理（如基于 RAG 的知识检索代理，以及具有独立权限边界的 RFEM 工程代理）。
+    每个子代理被分配了专有的中间件、工具集和独立的安全中断策略（HITL），
+    从而实现“主控调度-专业执行”的分层架构。
+    """
     runtime_policy = runtime_mcp_policy or RuntimeMcpToolPolicy(
         known_tool_names=frozenset(),
         read_only_tool_names=frozenset(),

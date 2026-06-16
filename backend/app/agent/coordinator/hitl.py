@@ -1,3 +1,11 @@
+"""
+人类在环（Human-In-The-Loop, HITL）与中断策略模块。
+
+定义了拦截高风险工具调用的策略规则。通过 `RuntimeMcpToolPolicy` 和静态中断策略，
+决定哪些工具在执行前需要暂停并等待人类用户的审批（Approve/Reject/Edit），
+是系统安全执行的关键防线。
+"""
+
 from __future__ import annotations
 
 from collections.abc import Sequence
@@ -19,6 +27,13 @@ class RuntimeMcpToolPolicy:
 
 
 def build_interrupt_policy(tools: Sequence[BaseTool]) -> dict[str, dict[str, list[str]]]:
+    """
+    基于给定的工具列表静态构建中断（HITL）策略。
+
+    遍历传入的工具集，识别出所有被标记为“高风险”的工具，
+    并为它们强制附加审批卡点（必须通过 approve/edit/reject 决策流），
+    防止 Agent 自主执行具有破坏性的操作。
+    """
     policy: dict[str, dict[str, list[str]]] = {}
     for tool in tools:
         if is_high_risk_tool(tool):
