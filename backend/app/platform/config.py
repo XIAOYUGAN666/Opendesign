@@ -21,28 +21,12 @@ class AppSettings:
     checkpoint_db_path: Path
     memory_store_db_path: Path
     admin_db_path: Path
-    attachment_db_path: Path
-    attachment_storage_root: Path
     knowledge_storage_root: Path
     knowledge_vectorstore_path: Path
     knowledge_embedding_model: str
     mcp_servers: dict[str, dict[str, Any]]
     mcp_config_path: Path
-    attachment_capabilities: dict[str, Any]
     skills_dir: Path
-
-
-def _load_json_env(var_name: str) -> dict[str, Any]:
-    raw = os.getenv(var_name, "").strip()
-    if not raw:
-        return {}
-    try:
-        parsed = json.loads(raw)
-    except json.JSONDecodeError as exc:
-        raise RuntimeError(f"{var_name} 不是合法 JSON: {exc}") from exc
-    if not isinstance(parsed, dict):
-        raise RuntimeError(f"{var_name} 必须是 JSON 对象")
-    return parsed
 
 
 def _load_backend_scoped_path(var_name: str, default: Path) -> Path:
@@ -170,18 +154,6 @@ def load_settings() -> AppSettings:
             str(repo_dir / ".langgraph_api" / "opendesign-admin.sqlite"),
         )
     )
-    attachment_db_path = Path(
-        os.getenv(
-            "OPENDESIGN_ATTACHMENT_DB",
-            str(repo_dir / ".langgraph_api" / "opendesign-attachments.sqlite"),
-        )
-    )
-    attachment_storage_root = Path(
-        os.getenv(
-            "OPENDESIGN_ATTACHMENT_STORAGE_ROOT",
-            str(repo_dir / ".langgraph_api" / "attachments"),
-        )
-    )
     knowledge_storage_root = Path(
         os.getenv(
             "OPENDESIGN_KNOWLEDGE_STORAGE_ROOT",
@@ -202,21 +174,17 @@ def load_settings() -> AppSettings:
 
     loaded_mcp_config_path = mcp_config_path()
     mcp_servers = load_mcp_servers_config(loaded_mcp_config_path)
-    attachment_capabilities = _load_json_env("OPENDESIGN_ATTACHMENT_CAPABILITIES_JSON")
 
     return AppSettings(
         default_model=default_model,
         checkpoint_db_path=checkpoint_db_path,
         memory_store_db_path=memory_store_db_path,
         admin_db_path=admin_db_path,
-        attachment_db_path=attachment_db_path,
-        attachment_storage_root=attachment_storage_root,
         knowledge_storage_root=knowledge_storage_root,
         knowledge_vectorstore_path=knowledge_vectorstore_path,
         knowledge_embedding_model=knowledge_embedding_model,
         mcp_servers=mcp_servers,
         mcp_config_path=loaded_mcp_config_path,
-        attachment_capabilities=attachment_capabilities,
         skills_dir=skills_dir,
     )
 

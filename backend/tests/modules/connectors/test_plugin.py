@@ -29,7 +29,6 @@ def _settings(**overrides):
     defaults = {
         "default_model": "openai:gpt-5.4-mini",
         "mcp_servers": {},
-        "attachment_capabilities": {},
     }
     defaults.update(overrides)
     return SimpleNamespace(**defaults)

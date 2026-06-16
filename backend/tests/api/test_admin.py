@@ -12,7 +12,6 @@ import pytest
 from backend.main import app
 from fastapi.testclient import TestClient
 
-import app.modules.attachments.api as attachments_api
 import app.modules.conversations.api as conversations_api
 from app.modules.audit.repository import AuditLogRepository
 from app.modules.conversations.repository import ThreadCapabilityStore
@@ -40,40 +39,6 @@ def test_auxiliary_api_app_is_exposed_from_api_package():
 
     assert backend.main.app is api_app
     assert app is api_app
-
-
-def test_attachment_router_smoke_returns_capabilities_and_empty_thread(
-    monkeypatch,
-    tmp_path: Path,
-):
-    monkeypatch.setattr(
-        attachments_api,
-        "SETTINGS",
-        SimpleNamespace(
-            attachment_db_path=tmp_path / "attachments.sqlite",
-            attachment_storage_root=tmp_path / "attachments",
-            default_model="openai:gpt-5.4-mini",
-            attachment_capabilities={
-                "models": {
-                    "openai:gpt-5.4-mini": {
-                        "image": False,
-                        "pdf": False,
-                        "text": True,
-                    }
-                }
-            },
-        ),
-    )
-    client = TestClient(app)
-
-    capabilities_response = client.get("/api/models/attachment-capabilities")
-    attachments_response = client.get("/api/threads/thread-a/attachments")
-
-    assert capabilities_response.status_code == 200
-    assert isinstance(capabilities_response.json()["models"], list)
-    assert capabilities_response.json()["models"]
-    assert attachments_response.status_code == 200
-    assert attachments_response.json() == {"thread_id": "thread-a", "items": []}
 
 
 def test_models_router_is_not_exposed():
@@ -185,8 +150,7 @@ def test_admin_api_imports_user_provided_knowledge_sources(monkeypatch, tmp_path
     items = client.get("/api/admin/knowledge/sources").json()["items"]
     assert {item["source_type"] for item in items} == {"file", "url"}
     assert any(
-        item["source_type"] == "file"
-        and item["metadata"]["original_path"] == str(pdf_path)
+        item["source_type"] == "file" and item["metadata"]["original_path"] == str(pdf_path)
         for item in items
     )
     assert any(item["uri"] == "https://example.com/project-note" for item in items)

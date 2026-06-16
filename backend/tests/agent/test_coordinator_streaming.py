@@ -34,8 +34,6 @@ def test_compiled_deep_agent_streams_official_messages_and_values(monkeypatch, t
     async def collect_stream_types() -> set[str]:
         settings = SimpleNamespace(
             default_model=BindableFakeChatModel(responses=["ok"]),
-            attachment_db_path=tmp_path / "attachments.sqlite",
-            attachment_storage_root=tmp_path / "attachments",
             skills_dir=tmp_path / "skills",
         )
         graph = build_opendesign_coordinator(
@@ -68,8 +66,6 @@ def test_compiled_deep_agent_stream_values_include_mcp_snapshot(monkeypatch, tmp
     async def collect_snapshots() -> list[dict[str, object]]:
         settings = SimpleNamespace(
             default_model=BindableFakeChatModel(responses=["ok"]),
-            attachment_db_path=tmp_path / "attachments.sqlite",
-            attachment_storage_root=tmp_path / "attachments",
             skills_dir=tmp_path / "skills",
         )
         graph = build_opendesign_coordinator(

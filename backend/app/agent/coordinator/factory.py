@@ -28,7 +28,6 @@ from app.agent.coordinator.tools import (
     CapabilityScopedToolsMiddleware,
     group_tools_for_coordinator,
 )
-from app.modules.attachments.store import AttachmentStore
 from app.modules.connectors.service import mcp_runtime_service
 
 COORDINATOR_NAME = "opendesign-coordinator"
@@ -50,11 +49,8 @@ def build_opendesign_coordinator(
     统一组装成一个符合 LangGraph 规范的 Agent 实例。
     """
     grouped = group_tools_for_coordinator(base_tools)
-    backend = build_coordinator_backend(
-        attachment_store=AttachmentStore(settings.attachment_db_path),
-        attachment_storage_root=settings.attachment_storage_root,
-        thread_id=thread_id,
-    )
+    _ = thread_id
+    backend = build_coordinator_backend()
     all_high_risk_tools = [*grouped.high_risk_tools]
     runtime_mcp_policy = build_runtime_mcp_tool_policy(mcp_runtime_service())
     static_interrupt_policy = build_interrupt_policy(all_high_risk_tools)

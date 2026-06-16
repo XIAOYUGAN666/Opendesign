@@ -10,7 +10,6 @@
 | `conversations` | 会话元数据、`thread_id` 映射和会话能力配置 |
 | `memory` | 记忆范围、保留、查询、删除和导出策略 |
 | `knowledge` | 知识源、索引、检索和 RAG tools |
-| `attachments` | 用户上传的输入附件 |
 | `artifacts` | 智能体生成的报告、模型和文件 |
 | `connectors` | MCP 连接器目录、配置、profiles 和运行状态 |
 | `workflows` | 自动化、触发器、定时运行和后台工作映射 |

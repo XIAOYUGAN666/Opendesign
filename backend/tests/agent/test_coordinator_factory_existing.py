@@ -251,8 +251,6 @@ def test_capability_scoped_tools_block_disabled_direct_tool_calls() -> None:
 
 def test_deep_agent_state_extends_deep_agent_state() -> None:
     assert "__annotations__" in OpenDesignCoordinatorState.__dict__
-    assert "pending_attachments" not in OpenDesignCoordinatorState.__annotations__
-    assert "attachment_refs" not in OpenDesignCoordinatorState.__annotations__
     assert "mcp_snapshot" in OpenDesignCoordinatorState.__annotations__
 
 
@@ -266,7 +264,6 @@ def test_build_subagents_contains_required_open_design_agents() -> None:
     assert names == {
         "knowledge-researcher",
         "rfem-engineer",
-        "attachment-analyst",
     }
 
 
@@ -329,7 +326,6 @@ def test_build_subagents_assigns_explicit_runtime_mcp_allowlists() -> None:
     assert allowlists == {
         "knowledge-researcher": frozenset(),
         "rfem-engineer": frozenset({"mcp__rfem__health_check", "mcp__rfem__calculate_all"}),
-        "attachment-analyst": frozenset(),
     }
     assert interrupt_policies["rfem-engineer"] == {
         "rfem_write_model": {"allowed_decisions": ["approve", "edit", "reject"]},
@@ -356,8 +352,6 @@ def test_group_tools_for_coordinator_excludes_static_mcp_tools_from_callable_lis
 def test_build_opendesign_coordinator_returns_compiled_graph(tmp_path) -> None:
     settings = SimpleNamespace(
         default_model=BindableFakeChatModel(responses=["ok"]),
-        attachment_db_path=tmp_path / "attachments.sqlite",
-        attachment_storage_root=tmp_path / "attachments",
         skills_dir=tmp_path / "skills",
     )
     agent = build_opendesign_coordinator(
@@ -388,8 +382,6 @@ def test_build_opendesign_coordinator_wires_capability_middleware(
     )
     settings = SimpleNamespace(
         default_model="openai:gpt-5.4-mini",
-        attachment_db_path=tmp_path / "attachments.sqlite",
-        attachment_storage_root=tmp_path / "attachments",
         skills_dir=tmp_path / "skills",
     )
 
@@ -422,8 +414,6 @@ def test_build_opendesign_coordinator_merges_runtime_mcp_interrupt_policy(
     )
     settings = SimpleNamespace(
         default_model="openai:gpt-5.4-mini",
-        attachment_db_path=tmp_path / "attachments.sqlite",
-        attachment_storage_root=tmp_path / "attachments",
         skills_dir=tmp_path / "skills",
     )
 
@@ -469,8 +459,6 @@ def test_build_opendesign_coordinator_passes_static_high_risk_policy_to_subagent
     }
     settings = SimpleNamespace(
         default_model="openai:gpt-5.4-mini",
-        attachment_db_path=tmp_path / "attachments.sqlite",
-        attachment_storage_root=tmp_path / "attachments",
         skills_dir=tmp_path / "skills",
     )
 
@@ -495,7 +483,6 @@ def test_required_deep_agent_skills_exist() -> None:
         "rfem-modeling",
         "rfem-approval-safety",
         "knowledge-citation",
-        "attachment-analysis",
         "engineering-reporting",
     }
     actual = {path.parent.name for path in skills_dir.glob("*/SKILL.md")}

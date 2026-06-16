@@ -31,7 +31,8 @@ def build_subagents(
     """
     组装并配置协调器允许调用的子代理（Subagents）清单。
 
-    本函数负责封装具体的领域子代理（如基于 RAG 的知识检索代理，以及具有独立权限边界的 RFEM 工程代理）。
+    本函数负责封装具体的领域子代理
+    （如基于 RAG 的知识检索代理，以及具有独立权限边界的 RFEM 工程代理）。
     每个子代理被分配了专有的中间件、工具集和独立的安全中断策略（HITL），
     从而实现“主控调度-专业执行”的分层架构。
     """
@@ -65,21 +66,6 @@ def build_subagents(
             "middleware": [
                 CapabilityScopedToolsMiddleware(),
                 RunScopedMcpToolsMiddleware(allowed_tool_names=runtime_policy.known_tool_names),
-            ],
-            "interrupt_on": subagent_interrupt_policy,
-        },
-        {
-            "name": "attachment-analyst",
-            "description": "读取附件、摘要附件、提取结构化信息并说明引用路径。",
-            "system_prompt": (
-                "你是附件分析子代理。使用 Deep Agents 内建 filesystem 工具读取 "
-                "/attachments/ 虚拟路径，先 ls /attachments/，再 read_file 需要的 "
-                "metadata.json、extracted.txt 或原始文件；避免暴露真实存储路径。"
-            ),
-            "tools": [],
-            "middleware": [
-                CapabilityScopedToolsMiddleware(),
-                RunScopedMcpToolsMiddleware(allowed_tool_names=()),
             ],
             "interrupt_on": subagent_interrupt_policy,
         },

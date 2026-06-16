@@ -15,7 +15,7 @@ from typing import Any
 from langchain_core.tools import BaseTool
 
 from app.agent.capabilities.catalog import CapabilityCatalog
-from app.agent.capabilities.mcp import build_mcp_control_tools, load_mcp_tools
+from app.agent.capabilities.mcp import build_mcp_control_tools
 from app.agent.capabilities.web import build_web_search_tools
 from app.modules.connectors.service import mcp_runtime_service
 from app.modules.connectors.tools import build_mcp_runtime_status_tools
@@ -27,10 +27,11 @@ from app.platform.config import AppSettings
 class KnowledgeRetrievalService:
     """
     知识库检索服务的封装类。
-    
+
     作为 Agent 工具与底层 RAG（检索增强生成）引擎之间的适配器，
     将标准的检索参数映射到底层的数据结构，并执行检索流程。
     """
+
     def __init__(self, settings: AppSettings) -> None:
         self.settings = settings
 
@@ -120,12 +121,10 @@ async def build_capability_catalog(settings: AppSettings) -> CapabilityCatalog:
     :param settings: 全局应用配置对象
     :return: 组装完成的 CapabilityCatalog 实例
     """
-    mcp_tools = await load_mcp_tools(settings)
     runtime_service = await asyncio.to_thread(mcp_runtime_service)
     web_tools = build_web_search_tools()
     knowledge_tool = build_knowledge_search_tool(KnowledgeRetrievalService(settings))
     return build_capability_catalog_from_tools(
-        mcp_tools=mcp_tools,
         web_tools=web_tools,
         knowledge_tools=[knowledge_tool],
         settings=settings,

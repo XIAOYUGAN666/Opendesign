@@ -3,7 +3,6 @@ from pathlib import Path
 
 APP_ROOT = Path(__file__).resolve().parents[2] / "app"
 LEGACY_IMPORT_PREFIXES = (
-    "app.attachments",
     "app.capabilities",
     "app.core",
     "app.knowledge",
@@ -18,7 +17,6 @@ def test_modular_monolith_package_layout_exists() -> None:
         "modules/agents",
         "modules/approvals",
         "modules/artifacts",
-        "modules/attachments",
         "modules/audit",
         "modules/connectors",
         "modules/conversations",
@@ -43,7 +41,7 @@ def test_modular_monolith_package_layout_exists() -> None:
 
 
 def test_legacy_top_level_packages_are_removed() -> None:
-    legacy_packages = ["attachments", "capabilities", "core", "knowledge", "mcp_runtime"]
+    legacy_packages = ["capabilities", "core", "knowledge", "mcp_runtime"]
 
     remaining = sorted(path for path in legacy_packages if (APP_ROOT / path).exists())
     assert remaining == []

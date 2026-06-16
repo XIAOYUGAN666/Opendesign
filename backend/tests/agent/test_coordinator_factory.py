@@ -47,8 +47,6 @@ def test_build_opendesign_coordinator_wires_schemas(
     settings = SimpleNamespace(
         default_model="openai:gpt-5.4-mini",
         skills_dir=tmp_path / "skills",
-        attachment_db_path=tmp_path / "attachments.sqlite",
-        attachment_storage_root=tmp_path / "attachments",
     )
 
     coordinator = build_opendesign_coordinator(

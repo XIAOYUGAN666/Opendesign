@@ -142,31 +142,6 @@ def test_load_settings_reads_default_model_only(monkeypatch, tmp_path):
     assert settings.default_model == "mock:primary"
 
 
-def test_load_settings_preserves_attachment_capabilities(monkeypatch, tmp_path):
-    _set_mcp_config_path(monkeypatch, tmp_path / "missing-mcp.json")
-    monkeypatch.setenv("DEFAULT_MODEL", "openai:gpt-5.4-mini")
-    monkeypatch.setenv(
-        "OPENDESIGN_ATTACHMENT_CAPABILITIES_JSON",
-        json.dumps(
-            {
-                "models": {
-                    "openai:gpt-5.4-mini": {"image": False, "pdf": False, "text": True},
-                    "openai:gpt-4.1": {"image": True, "pdf": True, "text": True},
-                }
-            }
-        ),
-    )
-
-    settings = load_settings()
-
-    assert settings.attachment_capabilities["models"]["openai:gpt-5.4-mini"] == {
-        "image": False,
-        "pdf": False,
-        "text": True,
-    }
-    assert settings.attachment_capabilities["models"]["openai:gpt-4.1"]["pdf"] is True
-
-
 def test_load_settings_rejects_empty_default_model(monkeypatch, tmp_path):
     _set_mcp_config_path(monkeypatch, tmp_path / "missing-mcp.json")
     monkeypatch.setenv("DEFAULT_MODEL", "  ")
@@ -186,33 +161,6 @@ def test_load_settings_reads_checkpoint_db_path(monkeypatch, tmp_path):
 
     assert settings.checkpoint_db_path == checkpoint_path
     assert settings.memory_store_db_path == memory_store_path
-
-
-def test_runtime_config_exposes_attachment_paths(monkeypatch, tmp_path):
-    db_path = tmp_path / "attachments.sqlite"
-    storage_root = tmp_path / "attachment-files"
-    monkeypatch.setenv("OPENDESIGN_ATTACHMENT_DB", str(db_path))
-    monkeypatch.setenv("OPENDESIGN_ATTACHMENT_STORAGE_ROOT", str(storage_root))
-
-    settings = settings_module.load_settings()
-
-    assert settings.attachment_db_path == db_path
-    assert settings.attachment_storage_root == storage_root
-
-
-def test_runtime_config_defaults_attachment_paths(monkeypatch, tmp_path):
-    _set_mcp_config_path(monkeypatch, tmp_path / "missing-mcp.json")
-    monkeypatch.delenv("OPENDESIGN_ATTACHMENT_DB", raising=False)
-    monkeypatch.delenv("OPENDESIGN_ATTACHMENT_STORAGE_ROOT", raising=False)
-
-    settings = load_settings()
-
-    assert settings.attachment_db_path == (
-        settings_module._REPO_DIR / ".langgraph_api" / "opendesign-attachments.sqlite"
-    )
-    assert settings.attachment_storage_root == (
-        settings_module._REPO_DIR / ".langgraph_api" / "attachments"
-    )
 
 
 def test_settings_exposes_generic_knowledge_paths(monkeypatch, tmp_path):

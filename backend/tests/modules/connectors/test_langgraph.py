@@ -135,17 +135,15 @@ def test_runtime_tool_registry_initializes_mcp_service_without_blocking(
         return []
 
     mcp_runtime_service.cache_clear()
-    monkeypatch.setattr(capability_factory, "load_mcp_tools", fake_load_mcp_tools)
+    monkeypatch.setattr(capability_factory, "load_mcp_tools", fake_load_mcp_tools, raising=False)
     monkeypatch.setattr(capability_factory, "build_web_search_tools", lambda: [])
     monkeypatch.setattr(
         capability_factory,
-        "build_dlubal_knowledge_tool",
-        lambda settings: _tool("search_dlubal_knowledge"),
+        "build_knowledge_search_tool",
+        lambda service: _tool("search_knowledge"),
     )
     settings = SimpleNamespace(
         mcp_servers={},
-        attachment_db_path=tmp_path / "attachments.sqlite",
-        attachment_storage_root=tmp_path / "attachments",
         skills_dir=tmp_path / "skills",
     )
 

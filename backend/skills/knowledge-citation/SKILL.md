@@ -1,6 +1,6 @@
 ---
 name: knowledge-citation
-description: Use when answering from project knowledge, Dlubal/RFEM docs, standards, attachments, or retrieved documents.
+description: Use when answering from project knowledge, Dlubal/RFEM docs, standards, or retrieved documents.
 ---
 
 # Knowledge Citation
