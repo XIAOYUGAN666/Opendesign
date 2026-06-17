@@ -1,10 +1,11 @@
+import { resumeInterrupt } from "../../lib/commands";
+import { buildApprovalDecision, buildRejectDecision } from "./interruptPayload";
+
 type ApprovalCardProps = {
   toolName: string;
   provider: string;
   risk: string;
   description: string;
-  onApprove: () => void;
-  onReject: () => void;
 };
 
 export function ApprovalCard(props: ApprovalCardProps) {
@@ -14,8 +15,12 @@ export function ApprovalCard(props: ApprovalCardProps) {
       <strong>{props.toolName}</strong>
       <div>{props.risk}</div>
       <p>{props.description}</p>
-      <button type="button" onClick={props.onApprove}>批准</button>
-      <button type="button" onClick={props.onReject}>拒绝</button>
+      <button type="button" onClick={() => resumeInterrupt(buildApprovalDecision(props.toolName))}>
+        批准
+      </button>
+      <button type="button" onClick={() => resumeInterrupt(buildRejectDecision(props.toolName))}>
+        拒绝
+      </button>
     </section>
   );
 }
