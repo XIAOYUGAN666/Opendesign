@@ -1,0 +1,57 @@
+import type { ReactNode } from "react";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@assistant-ui/react", () => ({
+  ThreadPrimitive: {
+    Root: ({ children }: { children: ReactNode }) => <main aria-label="聊天线程">{children}</main>,
+    Viewport: ({ children }: { children: ReactNode }) => <section>{children}</section>,
+    Messages: () => <div aria-label="消息列表" />,
+    Empty: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+    ScrollToBottom: () => <button type="button">滚到底部</button>,
+  },
+  ComposerPrimitive: {
+    Root: ({ children }: { children: ReactNode }) => <form aria-label="消息输入区">{children}</form>,
+    Input: (props: Record<string, unknown>) => <textarea aria-label="发送消息" {...props} />,
+    Send: ({ children }: { children: ReactNode }) => <button type="submit">{children}</button>,
+    Cancel: ({ children }: { children: ReactNode }) => <button type="button">{children}</button>,
+    AddAttachment: ({ children }: { children: ReactNode }) => <button type="button">{children}</button>,
+    Attachments: ({
+      children,
+    }: {
+      children?: (value: { attachment: { name: string } }) => ReactNode;
+    }) => <>{children?.({ attachment: { name: "beam.png" } })}</>,
+  },
+  MessagePrimitive: {
+    Root: ({ children }: { children: ReactNode }) => <article>{children}</article>,
+    Parts: () => <div>message parts</div>,
+    Error: () => null,
+  },
+  ActionBarPrimitive: {
+    Copy: ({ children }: { children: ReactNode }) => <button type="button">{children}</button>,
+  },
+}));
+
+import { OpenDesignChat } from "../features/chat/ui/OpenDesignChat";
+
+afterEach(() => cleanup());
+
+describe("assistant-ui chat layout", () => {
+  it("renders base demo layout without a right agent state panel", () => {
+    render(<OpenDesignChat threadId="thread-a" />);
+
+    expect(screen.getByLabelText("会话侧边栏")).toBeInTheDocument();
+    expect(screen.getByLabelText("聊天线程")).toBeInTheDocument();
+    expect(screen.getByText("今天我能帮你什么？")).toBeInTheDocument();
+    expect(screen.getByLabelText("消息输入区")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Agent State")).not.toBeInTheDocument();
+  });
+
+  it("places MCP and attachments controls inside the composer area", () => {
+    render(<OpenDesignChat threadId="thread-a" />);
+    const composer = screen.getByLabelText("消息输入区");
+
+    expect(within(composer).getByLabelText("配置 MCP")).toBeInTheDocument();
+    expect(within(composer).getByLabelText("附件列表")).toBeInTheDocument();
+  });
+});
