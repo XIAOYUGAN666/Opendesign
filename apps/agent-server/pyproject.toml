@@ -1,0 +1,18 @@
+[project]
+name = "opendesign-agent-server"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+  "deepagents",
+  "langchain",
+  "langchain-openai",
+  "langchain-mcp-adapters",
+  "langgraph-cli[inmem]",
+  "pydantic>=2.8.0",
+  "pytest>=8.2.0"
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
