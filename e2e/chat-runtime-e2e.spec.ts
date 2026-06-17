@@ -49,6 +49,19 @@ async def main():
 asyncio.run(main())
 `;
 
+test.describe("assistant-ui chat shell", () => {
+  test("renders the base chat layout without the legacy Agent State panel", async ({ page }) => {
+    await page.goto("/");
+
+    await expect(page.getByLabel("OpenDesign chat")).toBeVisible();
+    await expect(page.getByLabel("会话侧边栏")).toBeVisible();
+    await expect(page.getByText("今天我能帮你什么？")).toBeVisible();
+    await expect(page.getByLabel("Agent State")).toHaveCount(0);
+    await expect(page.getByLabel("配置 MCP")).toBeVisible();
+    await expect(page.getByLabel("消息输入区")).toBeVisible();
+  });
+});
+
 test.describe("Agent Server stream smoke", () => {
   test.skip(!runAgentSmoke, "Set OPENDESIGN_AGENT_E2E=1 with npm run agent:dev already running.");
 

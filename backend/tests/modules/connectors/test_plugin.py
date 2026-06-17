@@ -1,15 +1,8 @@
 from __future__ import annotations
 
-import asyncio
 from types import SimpleNamespace
-from typing import Annotated
 
-from langchain_core.messages import AIMessage
 from langchain_core.tools import StructuredTool
-from langgraph.graph import START, StateGraph
-from langgraph.graph.message import add_messages
-from langgraph.prebuilt import ToolNode
-from typing_extensions import TypedDict
 
 from app.agent.capabilities.mcp import (
     MCP_CONNECT_TOOL_NAME,
@@ -20,11 +13,6 @@ from app.agent.capabilities.mcp import (
 )
 
 
-class McpTestState(TypedDict, total=False):
-    messages: Annotated[list, add_messages]
-    mcp_enabled_servers: list[str]
-
-
 def _settings(**overrides):
     defaults = {
         "default_model": "openai:gpt-5.4-mini",
@@ -32,19 +20,6 @@ def _settings(**overrides):
     }
     defaults.update(overrides)
     return SimpleNamespace(**defaults)
-
-
-def _invoke_tool(tool, state: dict):
-    builder = StateGraph(McpTestState)
-    builder.add_node("tools", ToolNode([tool]))
-    builder.add_edge(START, "tools")
-    graph = builder.compile()
-    return asyncio.run(
-        graph.ainvoke(
-            state,
-            {"configurable": {"thread_id": "mcp-tool-test"}},
-        )
-    )
 
 
 def test_canonicalizes_mcp_tools_with_server_scoped_names_and_metadata():
@@ -71,7 +46,13 @@ def test_canonicalizes_mcp_tools_with_server_scoped_names_and_metadata():
     assert calls == ["beam"]
 
 
+async def _load_test_mcp_tools(settings):
+    return await load_mcp_tools(settings, force_enabled_names={"docs"})
+
+
 def test_load_mcp_tools_discovers_each_enabled_server_with_canonical_names(monkeypatch):
+    import asyncio
+
     calls: list[str | None] = []
 
     docs_tool = StructuredTool.from_function(
@@ -114,7 +95,7 @@ def test_load_mcp_tools_discovers_each_enabled_server_with_canonical_names(monke
         }
     )
 
-    tools = asyncio.run(load_mcp_tools(settings, force_enabled_names={"docs"}))
+    tools = asyncio.run(_load_test_mcp_tools(settings))
 
     assert [tool.name for tool in tools] == [
         "mcp__docs__search_docs",
@@ -125,7 +106,7 @@ def test_load_mcp_tools_discovers_each_enabled_server_with_canonical_names(monke
     assert tools[1].metadata["mcp_server"] == "design"
 
 
-def test_mcp_connect_tool_updates_connected_server_state():
+def test_mcp_control_tools_are_not_exposed_to_the_model():
     settings = _settings(
         mcp_servers={
             "docs": {
@@ -136,47 +117,8 @@ def test_mcp_connect_tool_updates_connected_server_state():
         }
     )
     tools = build_mcp_control_tools(settings)
-    by_name = {tool.name: tool for tool in tools}
-    assert set(by_name) == {MCP_CONNECT_TOOL_NAME, MCP_LIST_SERVERS_TOOL_NAME}
+    names = {tool.name for tool in tools}
 
-    ai_message = AIMessage(
-        content="",
-        tool_calls=[
-            {
-                "name": MCP_CONNECT_TOOL_NAME,
-                "args": {"server": "docs"},
-                "id": "mcp-connect-1",
-            }
-        ],
-    )
-
-    result = _invoke_tool(
-        by_name[MCP_CONNECT_TOOL_NAME],
-        {"messages": [ai_message], "mcp_enabled_servers": ["existing"]},
-    )
-
-    assert result["mcp_enabled_servers"] == ["existing", "docs"]
-    assert result["messages"][-1].name == MCP_CONNECT_TOOL_NAME
-    assert "docs" in result["messages"][-1].content
-
-
-def test_mcp_connect_rejects_unknown_servers_without_state_update():
-    settings = _settings(mcp_servers={"docs": {"transport": "http", "url": "http://x/mcp"}})
-    connect_tool = next(
-        tool for tool in build_mcp_control_tools(settings) if tool.name == MCP_CONNECT_TOOL_NAME
-    )
-    ai_message = AIMessage(
-        content="",
-        tool_calls=[
-            {
-                "name": MCP_CONNECT_TOOL_NAME,
-                "args": {"server": "missing"},
-                "id": "mcp-connect-1",
-            }
-        ],
-    )
-
-    result = _invoke_tool(connect_tool, {"messages": [ai_message], "mcp_enabled_servers": []})
-
-    assert result["mcp_enabled_servers"] == []
-    assert "未配置" in result["messages"][-1].content
+    assert MCP_CONNECT_TOOL_NAME not in names
+    assert MCP_LIST_SERVERS_TOOL_NAME not in names
+    assert tools == []

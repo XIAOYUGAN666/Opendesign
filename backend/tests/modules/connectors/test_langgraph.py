@@ -69,8 +69,8 @@ def test_mcp_control_tools_do_not_register_legacy_protocol_helpers():
     tools = build_mcp_control_tools(SimpleNamespace(mcp_servers={}))
     names = [tool.name for tool in tools]
 
-    assert "mcp_connect" in names
-    assert "mcp_list_servers" in names
+    assert "mcp_connect" not in names
+    assert "mcp_list_servers" not in names
     assert "mcp_call_tool" not in names
     assert "mcp_get_tool_description" not in names
 

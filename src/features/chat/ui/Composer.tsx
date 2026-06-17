@@ -9,10 +9,14 @@ type ComposerProps = {
 
 export function Composer({ threadId }: ComposerProps) {
   return (
-    <ComposerPrimitive.Root>
-      <ComposerPrimitive.Input placeholder="发个消息......（@ to ment，/ 用于命令）" />
+    <ComposerPrimitive.Root aria-label="消息输入区">
+      <ComposerPrimitive.Input
+        aria-label="发送消息"
+        className="opendesign-composer__input"
+        placeholder="发个消息......（@ 提及，/ 用于命令）"
+      />
       <div className="opendesign-composer__toolbar">
-        <ComposerPrimitive.AddAttachment>
+        <ComposerPrimitive.AddAttachment aria-label="添加附件" className="chat-icon-button">
           <Paperclip aria-hidden="true" size={16} />
         </ComposerPrimitive.AddAttachment>
         <McpConfig threadId={threadId} />
@@ -21,10 +25,10 @@ export function Composer({ threadId }: ComposerProps) {
             {({ attachment }) => <span>{attachment.name}</span>}
           </ComposerPrimitive.Attachments>
         </div>
-        <ComposerPrimitive.Cancel>
+        <ComposerPrimitive.Cancel aria-label="停止生成" className="chat-icon-button">
           <Square aria-hidden="true" size={16} />
         </ComposerPrimitive.Cancel>
-        <ComposerPrimitive.Send>
+        <ComposerPrimitive.Send aria-label="发送消息" className="chat-icon-button">
           <ArrowUp aria-hidden="true" size={16} />
         </ComposerPrimitive.Send>
       </div>

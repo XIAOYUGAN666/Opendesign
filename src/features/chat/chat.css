@@ -1,6 +1,7 @@
 .opendesign-chat {
   display: grid;
   grid-template-columns: 258px minmax(0, 1fr);
+  width: 100%;
   min-height: 100vh;
   background: #ffffff;
   color: #0b0b0f;
@@ -57,7 +58,8 @@
   box-shadow: 0 8px 28px rgba(15, 23, 42, 0.08);
 }
 
-[aria-label="发送消息"] {
+.opendesign-composer__input {
+  display: block;
   width: 100%;
   min-height: 42px;
   border: 0;
