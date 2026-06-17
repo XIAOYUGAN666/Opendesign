@@ -127,3 +127,33 @@ def test_loopback_mcp_http_client_ignores_proxy_environment(monkeypatch):
         assert client._trust_env is False
     finally:
         asyncio.run(client.aclose())
+
+
+def test_assistant_ui_mcp_storage_round_trip(monkeypatch, tmp_path: Path):
+    service = McpRuntimeService(runtime_root=tmp_path)
+    monkeypatch.setattr("app.modules.connectors.api.mcp_runtime_service", lambda: service)
+    client = TestClient(app)
+
+    saved = client.put(
+        "/api/threads/thread-a/mcp/storage",
+        json={
+            "servers": [
+                {
+                    "id": "rfem",
+                    "name": "RFEM",
+                    "transport": "http",
+                    "url": "http://127.0.0.1:8100/mcp",
+                    "auth": {"type": "bearer", "token_ref": "rfem.internal_token"},
+                    "profile": "read_only",
+                    "connected": True,
+                }
+            ]
+        },
+    )
+    loaded = client.get("/api/threads/thread-a/mcp/storage")
+
+    assert saved.status_code == 200
+    assert loaded.status_code == 200
+    assert loaded.json()["servers"][0]["id"] == "rfem"
+    assert loaded.json()["servers"][0]["connected"] is True
+    assert loaded.json()["servers"][0]["profile"] == "read_only"

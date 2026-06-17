@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from dataclasses import asdict
 from functools import lru_cache
 from pathlib import Path
@@ -88,6 +89,53 @@ class McpRuntimeService:
     def thread_settings(self, thread_id: str):
         return self.thread_store.get(thread_id)
 
+    def save_mcp_storage(self, *, thread_id: str, servers: list[dict[str, Any]]) -> dict[str, Any]:
+        cleaned = []
+        for server in servers:
+            cleaned.append(
+                {
+                    "id": str(server["id"]),
+                    "name": str(server.get("name") or server["id"]),
+                    "transport": str(server.get("transport") or "http"),
+                    "url": str(server["url"]),
+                    "auth": dict(server.get("auth") or {"type": "none"}),
+                    "profile": str(server.get("profile") or "read_only"),
+                    "connected": bool(server.get("connected", False)),
+                }
+            )
+        path = self._mcp_storage_path(thread_id)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            json.dumps({"servers": cleaned}, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        return {"servers": cleaned}
+
+    def load_mcp_storage(self, thread_id: str) -> dict[str, Any]:
+        path = self._mcp_storage_path(thread_id)
+        if not path.exists():
+            return {"servers": []}
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    def langchain_mcp_client_config(self, thread_id: str) -> dict[str, dict[str, Any]]:
+        storage = self.load_mcp_storage(thread_id)
+        config: dict[str, dict[str, Any]] = {}
+        for server in storage["servers"]:
+            if not server.get("connected"):
+                continue
+            transport = server.get("transport")
+            if transport in {"http", "streamable_http", "streamable-http"}:
+                config[str(server["id"])] = {
+                    "transport": "streamable_http",
+                    "url": str(server["url"]),
+                }
+            elif transport == "sse":
+                config[str(server["id"])] = {
+                    "transport": "sse",
+                    "url": str(server["url"]),
+                }
+        return config
+
     def skill_injections(self, settings: ThreadMcpSettings) -> list[dict[str, str]]:
         injections: list[dict[str, str]] = []
         for connector_id, connector_settings in settings.connectors.items():
@@ -155,6 +203,13 @@ class McpRuntimeService:
         if manifest.runtime.adapter == "rfem":
             return self.adapters["rfem"]
         return self.adapters["remote_http"]
+
+    def _mcp_storage_path(self, thread_id: str) -> Path:
+        safe_thread_id = "".join(
+            character if character.isalnum() or character in {"-", "_", "."} else "_"
+            for character in str(thread_id)
+        ).strip(".")
+        return self.runtime_root / "mcp-storage" / f"{safe_thread_id or 'thread'}.json"
 
 
 @lru_cache(maxsize=1)

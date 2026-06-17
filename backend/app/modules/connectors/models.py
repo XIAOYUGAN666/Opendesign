@@ -113,3 +113,19 @@ class ThreadMcpSettings:
     catalog_revision: str = ""
     connectors: dict[str, ThreadConnectorSettings] = field(default_factory=dict)
     updated_at: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class McpStoredServer:
+    id: str
+    name: str
+    transport: str
+    url: str
+    auth: dict[str, Any] = field(default_factory=lambda: {"type": "none"})
+    profile: str = "read_only"
+    connected: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class McpStorageDocument:
+    servers: list[McpStoredServer] = field(default_factory=list)

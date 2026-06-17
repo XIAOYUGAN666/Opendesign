@@ -29,6 +29,10 @@ class ThreadMcpSettingsRequest(BaseModel):
     connectors: dict[str, ThreadConnectorSettingsRequest] = Field(default_factory=dict)
 
 
+class AssistantUiMcpStorageRequest(BaseModel):
+    servers: list[dict[str, Any]] = Field(default_factory=list)
+
+
 def _model_dump(model: BaseModel) -> dict[str, Any]:
     if hasattr(model, "model_dump"):
         return model.model_dump()
@@ -139,3 +143,19 @@ def put_thread_mcp_settings(
         },
     )
     return _settings_response(service, saved)
+
+
+@router.get("/api/threads/{thread_id}/mcp/storage")
+def get_assistant_ui_mcp_storage(thread_id: str) -> dict[str, Any]:
+    return mcp_runtime_service().load_mcp_storage(thread_id)
+
+
+@router.put("/api/threads/{thread_id}/mcp/storage")
+def put_assistant_ui_mcp_storage(
+    thread_id: str,
+    request: AssistantUiMcpStorageRequest,
+) -> dict[str, Any]:
+    return mcp_runtime_service().save_mcp_storage(
+        thread_id=thread_id,
+        servers=request.servers,
+    )
