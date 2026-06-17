@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://opendesign.local/schemas/tool-registry.schema.json",
+  "title": "OpenDesign Tool Registry Snapshot",
+  "type": "object",
+  "required": ["revision", "updatedAt", "providers", "tools"],
+  "additionalProperties": false,
+  "properties": {
+    "revision": { "type": "integer", "minimum": 0 },
+    "updatedAt": { "type": "string", "format": "date-time" },
+    "providers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "status"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "kind": { "enum": ["mcp", "native", "frontend"] },
+          "status": { "enum": ["installed", "running", "stopped", "error"] },
+          "endpoint": { "type": "string" },
+          "error": { "type": "string" }
+        }
+      }
+    },
+    "tools": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "provider", "kind", "risk", "enabled", "interrupt"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "provider": { "type": "string", "minLength": 1 },
+          "kind": { "enum": ["mcp", "native", "frontend"] },
+          "risk": {
+            "enum": ["read", "write", "execute", "export", "external_effect", "destructive"]
+          },
+          "enabled": { "type": "boolean" },
+          "description": { "type": "string" },
+          "interrupt": {
+            "type": "object",
+            "required": ["required", "allowedDecisions", "description"],
+            "additionalProperties": false,
+            "properties": {
+              "required": { "type": "boolean" },
+              "allowedDecisions": {
+                "type": "array",
+                "items": { "enum": ["approve", "reject", "edit", "respond"] },
+                "uniqueItems": true
+              },
+              "description": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

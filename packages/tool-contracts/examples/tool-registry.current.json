@@ -1,0 +1,40 @@
+{
+  "revision": 1,
+  "updatedAt": "2026-06-17T00:00:00Z",
+  "providers": [
+    {
+      "id": "dlubal-rfem",
+      "kind": "mcp",
+      "status": "running",
+      "endpoint": "http://127.0.0.1:8765/mcp"
+    }
+  ],
+  "tools": [
+    {
+      "name": "dlubal_rfem.get_active_model_info",
+      "provider": "dlubal-rfem",
+      "kind": "mcp",
+      "risk": "read",
+      "enabled": true,
+      "description": "Read active RFEM model metadata.",
+      "interrupt": {
+        "required": false,
+        "allowedDecisions": [],
+        "description": "Read-only RFEM model inspection."
+      }
+    },
+    {
+      "name": "dlubal_rfem.run_calculation",
+      "provider": "dlubal-rfem",
+      "kind": "mcp",
+      "risk": "execute",
+      "enabled": true,
+      "description": "Run calculation on the active RFEM model.",
+      "interrupt": {
+        "required": true,
+        "allowedDecisions": ["approve", "reject"],
+        "description": "Run RFEM calculation on the active RFEM model."
+      }
+    }
+  ]
+}

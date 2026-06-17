@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://opendesign.local/schemas/permission-policy.schema.json",
+  "title": "OpenDesign Tool Permission Policy",
+  "type": "object",
+  "required": ["tool", "provider", "risk", "interrupt"],
+  "additionalProperties": false,
+  "properties": {
+    "tool": { "type": "string", "minLength": 1 },
+    "provider": { "type": "string", "minLength": 1 },
+    "risk": {
+      "enum": ["read", "write", "execute", "export", "external_effect", "destructive"]
+    },
+    "interrupt": {
+      "type": "object",
+      "required": ["required", "allowedDecisions", "description"],
+      "additionalProperties": false,
+      "properties": {
+        "required": { "type": "boolean" },
+        "allowedDecisions": {
+          "type": "array",
+          "items": { "enum": ["approve", "reject", "edit", "respond"] },
+          "uniqueItems": true
+        },
+        "description": { "type": "string" }
+      }
+    }
+  }
+}
