@@ -28,6 +28,16 @@ def write_rfem_model() -> str:
     return "written"
 
 
+def make_fake_mcp_tool(name: str, metadata: dict[str, str]):
+    @tool(name)
+    def _inner() -> str:
+        """Fake MCP tool."""
+        return "ok"
+
+    _inner.metadata = metadata
+    return _inner
+
+
 def test_enabled_mcp_snapshot_is_stable_and_serializable() -> None:
     context = OpenDesignRunContext(
         user_id="user-a",
@@ -39,7 +49,6 @@ def test_enabled_mcp_snapshot_is_stable_and_serializable() -> None:
 
     assert enabled_mcp_snapshot(context) == {
         "enabled_mcp_servers": ["rfem", "knowledge"],
-        "enabled_tool_groups": ["rfem.read"],
     }
 
 
@@ -102,7 +111,7 @@ def test_filter_tools_for_context_returns_zero_tools_when_no_servers_enabled() -
     assert selected == []
 
 
-def test_filter_tools_for_context_returns_zero_tools_when_group_filter_empty() -> None:
+def test_filter_tools_for_context_keeps_server_tools_when_group_filter_empty() -> None:
     read_rfem_model.metadata = {"mcp_server": "rfem", "tool_group": "rfem.read"}
     write_rfem_model.metadata = {"mcp_server": "rfem", "tool_group": "rfem.write"}
 
@@ -111,7 +120,26 @@ def test_filter_tools_for_context_returns_zero_tools_when_group_filter_empty() -
         OpenDesignRunContext(enabled_mcp_servers=("rfem",), enabled_tool_groups=()),
     )
 
-    assert selected == []
+    assert selected == [read_rfem_model, write_rfem_model]
+
+
+def test_mcp_snapshot_no_longer_requires_enabled_tool_groups():
+    context = {
+        "enabled_mcp_servers": ["rfem"],
+        "thread_id": "thread-a",
+    }
+
+    snapshot = enabled_mcp_snapshot(context)
+
+    assert snapshot == {"enabled_mcp_servers": ["rfem"]}
+
+
+def test_filter_tools_selects_server_tools_without_frontend_tool_groups():
+    fake_tool = make_fake_mcp_tool(name="create_nodes", metadata={"mcp_server": "rfem"})
+
+    selected = filter_tools_for_context([fake_tool], {"enabled_mcp_servers": ["rfem"]})
+
+    assert selected == [fake_tool]
 
 
 @pytest.mark.asyncio
@@ -137,7 +165,6 @@ def test_run_scoped_mcp_tools_before_agent_populates_snapshot_from_mapping_conte
     assert updates == {
         "mcp_snapshot": {
             "enabled_mcp_servers": ["rfem"],
-            "enabled_tool_groups": ["rfem.read"],
         }
     }
 

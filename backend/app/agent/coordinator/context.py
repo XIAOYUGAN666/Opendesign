@@ -28,6 +28,7 @@ class OpenDesignRunContext:
     organization_id: str = "local-organization"
     workspace_id: str = "local-workspace"
     project_id: str = "local-project"
+    thread_id: str = ""
     permissions: frozenset[str] = frozenset()
     model: str = ""
     web_search_enabled: bool = False
@@ -83,6 +84,7 @@ def context_from_submit(
         organization_id=(_clean_text(raw_context.get("organization_id")) or "local-organization"),
         workspace_id=_clean_text(raw_context.get("workspace_id")) or "local-workspace",
         project_id=_clean_text(raw_context.get("project_id")) or "local-project",
+        thread_id=_clean_text(raw_context.get("thread_id")),
         permissions=frozenset(_clean_tuple(raw_context.get("permissions"))),
         model=model,
         web_search_enabled=_clean_bool(raw_context.get("web_search_enabled")),

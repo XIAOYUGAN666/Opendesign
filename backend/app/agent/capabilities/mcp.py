@@ -1,26 +1,20 @@
 """
 模型上下文协议（MCP）集成模块。
 
-管理 MCP 服务器的生命周期、配置和状态。提供解析工具名称、
-从外部 MCP 服务器加载工具的功能，并包含了内置的控制工具（如 `mcp_connect`、`mcp_list_servers`），
-允许 Agent 动态地与这些服务器进行交互和连接。
+管理 MCP 服务器的配置解析与工具加载。聊天运行时的 MCP 连接状态由后端线程 storage
+和 assistant-ui MCP 前端入口维护，不再向模型暴露连接控制工具。
 """
 
 from __future__ import annotations
 
 import asyncio
-import json
 import re
 from collections.abc import Awaitable, Iterable
 from pathlib import Path
 from typing import Any
 
-from langchain_core.messages import ToolMessage
 from langchain_core.tools import BaseTool
 from langchain_mcp_adapters.client import MultiServerMCPClient
-from langgraph.prebuilt import InjectedState, ToolRuntime
-from langgraph.types import Command
-from typing_extensions import Annotated
 
 from app.platform.config import AppSettings, load_mcp_servers_config
 
@@ -229,6 +223,25 @@ async def load_tools_for_connectors(
     return tools
 
 
+async def load_tools_for_thread(settings: AppSettings, thread_id: str) -> list[BaseTool]:
+    _ = settings
+    from app.modules.connectors.service import mcp_runtime_service
+
+    client_servers = mcp_runtime_service().langchain_mcp_client_config(thread_id)
+    if not client_servers:
+        return []
+    client = MultiServerMCPClient(client_servers)
+    tools: list[BaseTool] = []
+    for server_name in client_servers:
+        server_tools = await client.get_tools(server_name=server_name)
+        tools.extend(
+            canonicalize_mcp_tool(tool, server_name)
+            for tool in server_tools
+            if isinstance(tool, BaseTool)
+        )
+    return tools
+
+
 def _run_coroutine_with_blockbuster_skip(awaitable: Awaitable[Any]) -> Any:
     skip_var = None
     skip_token = None
@@ -339,90 +352,5 @@ class McpToolProvider:
         self._mcp_config_signature = signature
 
 
-def build_mcp_control_tools(settings: AppSettings) -> list[BaseTool]:
-    def mcp_list_servers(
-        state: Annotated[dict[str, Any], InjectedState],
-    ) -> str:
-        """List configured MCP servers and the servers connected in this thread."""
-
-        connected = set(connected_mcp_server_names(settings, state))
-        payload = {
-            "servers": [
-                {
-                    "name": name,
-                    "enabled_by_default": bool(raw.get("enabled", True))
-                    if isinstance(raw, dict)
-                    else False,
-                    "connected": name in connected,
-                    "transport": raw.get("transport") if isinstance(raw, dict) else None,
-                }
-                for name, raw in settings.mcp_servers.items()
-            ]
-        }
-        return json.dumps(payload, ensure_ascii=False)
-
-    def mcp_connect(
-        server: str,
-        state: Annotated[dict[str, Any], InjectedState],
-        runtime: ToolRuntime,
-    ) -> Command | str:
-        """Connect a configured MCP server for this thread."""
-
-        resolved = resolve_mcp_server_name(settings, server)
-        if resolved is None:
-            available = ", ".join(configured_mcp_server_names(settings)) or "无"
-            return f"MCP server 未配置: {server}. 可用 server: {available}"
-
-        snapshot = _state_mcp_snapshot(state)
-        snapshot_exists = isinstance((state or {}).get("mcp"), dict)
-        existing: list[str] = []
-        for name in snapshot.get("enabled_connectors") or []:
-            text = str(name).strip()
-            if text and text not in existing:
-                existing.append(text)
-        next_servers = [*existing]
-        if resolved not in next_servers:
-            next_servers.append(resolved)
-        content = f"已连接 MCP server: {resolved}"
-        update: dict[str, Any] = {
-            MCP_ENABLED_SERVERS_STATE_KEY: next_servers,
-            "messages": [
-                ToolMessage(
-                    content=content,
-                    name=MCP_CONNECT_TOOL_NAME,
-                    tool_call_id=runtime.tool_call_id or "",
-                )
-            ],
-        }
-        if snapshot_exists:
-            next_snapshot = dict(snapshot)
-            next_snapshot["enabled_connectors"] = next_servers
-            update["mcp"] = next_snapshot
-        return Command(update=update)
-
-    from langchain_core.tools import StructuredTool
-
-    list_tool = StructuredTool.from_function(
-        func=mcp_list_servers,
-        name=MCP_LIST_SERVERS_TOOL_NAME,
-        description=("List configured MCP servers and whether they are connected in this thread."),
-    )
-    list_tool.metadata = {
-        "source": "mcp_control",
-        "readOnlyHint": True,
-    }
-
-    connect_tool = StructuredTool.from_function(
-        func=mcp_connect,
-        name=MCP_CONNECT_TOOL_NAME,
-        description=(
-            "Connect a configured MCP server by name for this thread before using "
-            "that server's dynamically discovered tools."
-        ),
-    )
-    connect_tool.metadata = {
-        "source": "mcp_control",
-        "readOnlyHint": True,
-    }
-
-    return [connect_tool, list_tool]
+def build_mcp_control_tools(*args: Any, **kwargs: Any) -> list[BaseTool]:
+    return []

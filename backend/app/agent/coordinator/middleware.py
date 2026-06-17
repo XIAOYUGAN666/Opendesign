@@ -18,7 +18,7 @@ from langchain_core.messages import ToolMessage
 from langchain_core.tools import BaseTool
 
 from app.agent.capabilities.catalog import is_mcp_tool
-from app.agent.capabilities.mcp import load_tools_for_connectors
+from app.agent.capabilities.mcp import load_tools_for_connectors, load_tools_for_thread
 from app.agent.coordinator.context import OpenDesignRunContext
 from app.platform.config import SETTINGS
 
@@ -56,12 +56,22 @@ def _context_list(
     return tuple(cleaned)
 
 
+def _context_text(
+    context: OpenDesignRunContext | Mapping[str, Any],
+    name: str,
+) -> str:
+    if isinstance(context, Mapping):
+        value = context.get(name)
+    else:
+        value = getattr(context, name, "")
+    return str(value or "").strip()
+
+
 def enabled_mcp_snapshot(
     context: OpenDesignRunContext | Mapping[str, Any],
 ) -> dict[str, list[str]]:
     return {
         "enabled_mcp_servers": list(_context_list(context, "enabled_mcp_servers")),
-        "enabled_tool_groups": list(_context_list(context, "enabled_tool_groups")),
     }
 
 
@@ -104,14 +114,12 @@ def filter_tools_for_context(
     if not enabled_servers:
         return []
     enabled_groups = set(_context_list(context, "enabled_tool_groups"))
-    if not enabled_groups:
-        return []
     selected: list[BaseTool] = []
     for tool in tools:
         server = _tool_server(tool)
         if server not in enabled_servers:
             continue
-        if enabled_groups.isdisjoint(_tool_filter_keys(tool)):
+        if enabled_groups and enabled_groups.isdisjoint(_tool_filter_keys(tool)):
             continue
         selected.append(tool)
     return selected
@@ -143,10 +151,12 @@ class RunScopedMcpToolsMiddleware(AgentMiddleware):
         self,
         context: OpenDesignRunContext | Mapping[str, Any],
     ) -> McpToolBundle:
+        thread_id = _context_text(context, "thread_id")
         enabled_servers = _context_list(context, "enabled_mcp_servers")
         enabled_groups = _context_list(context, "enabled_tool_groups")
         key = "\n".join(
             (
+                thread_id,
                 "\x1f".join(enabled_servers),
                 "\x1f".join(enabled_groups),
             )
@@ -154,11 +164,15 @@ class RunScopedMcpToolsMiddleware(AgentMiddleware):
         cached = self._cache.get(key)
         if cached is not None:
             return cached
-        if not self.allowed_tool_names or not enabled_groups:
+        if not self.allowed_tool_names or not enabled_servers:
             bundle = McpToolBundle(())
             self._cache[key] = bundle
             return bundle
-        tools = await load_tools_for_connectors(SETTINGS, list(enabled_servers))
+        tools = (
+            await load_tools_for_thread(SETTINGS, thread_id)
+            if thread_id
+            else await load_tools_for_connectors(SETTINGS, list(enabled_servers))
+        )
         selected = [
             tool
             for tool in filter_tools_for_context(tools, context)
@@ -172,10 +186,12 @@ class RunScopedMcpToolsMiddleware(AgentMiddleware):
         self,
         context: OpenDesignRunContext | Mapping[str, Any],
     ) -> McpToolBundle:
+        thread_id = _context_text(context, "thread_id")
         enabled_servers = _context_list(context, "enabled_mcp_servers")
         enabled_groups = _context_list(context, "enabled_tool_groups")
         key = "\n".join(
             (
+                thread_id,
                 "\x1f".join(enabled_servers),
                 "\x1f".join(enabled_groups),
             )
@@ -183,11 +199,15 @@ class RunScopedMcpToolsMiddleware(AgentMiddleware):
         cached = self._cache.get(key)
         if cached is not None:
             return cached
-        if not self.allowed_tool_names or not enabled_groups:
+        if not self.allowed_tool_names or not enabled_servers:
             bundle = McpToolBundle(())
             self._cache[key] = bundle
             return bundle
-        tools = _run_async(load_tools_for_connectors(SETTINGS, list(enabled_servers)))
+        tools = (
+            _run_async(load_tools_for_thread(SETTINGS, thread_id))
+            if thread_id
+            else _run_async(load_tools_for_connectors(SETTINGS, list(enabled_servers)))
+        )
         selected = [
             tool
             for tool in filter_tools_for_context(tools, context)
