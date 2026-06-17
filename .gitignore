@@ -11,20 +11,20 @@ vite.config.d.ts
 
 # Local runtime data
 .worktrees/
-backend/*.sqlite
-backend/**/*.sqlite
 .langgraph_api/
 .run/
+output/
 mcp.json
-backend/mcp.json
 .env*
 !.env.example
-!backend/.env.example
+!**/.env.example
 coverage/
 
 # Python
 __pycache__/
 *.pyc
+.pytest_cache/
+.ruff_cache/
 .venv/
 venv/
 *.egg-info/
