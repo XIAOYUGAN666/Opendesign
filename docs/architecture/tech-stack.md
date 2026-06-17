@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-14
+Last Updated: 2026-06-17
 Review Due: 2026-06-28
 Scope: cross-cutting
 
@@ -11,7 +11,13 @@ Scope: cross-cutting
 - React 18
 - Vite 5
 - TypeScript 5.5
+- `@assistant-ui/react` 0.14.x
+- `@assistant-ui/react-langchain` 0.0.x
+- `@assistant-ui/react-markdown` 0.14.x
+- `@assistant-ui/react-mcp` 0.0.x
+- `@assistant-ui/store` 0.2.x
 - `@langchain/react` 1.0.x
+- `@langchain/langgraph-sdk` 1.9.x
 - `@langchain/core` 1.1.x
 - Vitest
 - Playwright
@@ -44,7 +50,8 @@ Scope: cross-cutting
 | --- | --- |
 | Agent framework | Deep Agents via `create_deep_agent` |
 | Graph hosting | LangGraph Agent Server |
-| Frontend streaming | `@langchain/react useStream` official stream |
+| Frontend chat UI | assistant-ui runtime/primitives |
+| Frontend streaming | `@assistant-ui/react-langchain useStreamRuntime` over `@langchain/react useStream` |
 | Planning state | Deep Agents built-in `todos` |
 | Subtasks | Deep Agents declarative subagents |
 | HITL | LangChain/Deep Agents `interrupt_on` |
@@ -57,4 +64,4 @@ Scope: cross-cutting
 - Do not install `langgraph-cli[inmem]`; use project scripts and `backend/requirements.txt`.
 - Run `npm run agent:check` after dependency changes.
 - Keep `FF_V2_EVENT_STREAMING=true` in `npm run agent:dev`.
-- Keep frontend on `@langchain/react useStream`; do not reintroduce custom stream protocol code.
+- Keep frontend on assistant-ui primitives and the LangChain `useStream` adapter; do not reintroduce custom stream protocol code or legacy right-side Agent State panels.

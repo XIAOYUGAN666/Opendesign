@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-14
+Last Updated: 2026-06-17
 Review Due: 2026-06-28
 Scope: operations
 
@@ -48,7 +48,7 @@ npm run agent:check
 检查：
 
 - 浏览器请求是否连到 `VITE_LANGGRAPH_API_URL`。
-- 前端是否使用 `@langchain/react useStream`。
+- 前端是否通过 `@assistant-ui/react-langchain useStreamRuntime` 连接到 `@langchain/react useStream`。
 - 后端 stream 是否包含 `messages` 和 `values`。
 - 模型 provider 是否支持 token streaming。
 
@@ -70,7 +70,7 @@ stream.values.todos
 排查：
 
 - 后端是否仍使用 `create_deep_agent`。
-- 前端 `normalizeDeepAgentTodos(...)` 是否收到数组。
+- 前端 assistant-ui data part `todos` 是否收到数组。
 - 不要排查旧 `agent_todos` / `todo_write` 协议；那不是当前主线。
 
 ## 5. Subagents 不显示
@@ -83,7 +83,7 @@ stream.subagents
 
 排查：
 
-- 前端 `subagentListFromStream(stream)` 是否读取到 Map。
+- 前端 assistant-ui data part `subagents` 是否收到 subagent state。
 - 后端 `build_subagents(...)` 是否仍传给 `create_deep_agent`。
 - 不要查旧 team runtime 或 teammate runner 状态。
 
@@ -95,13 +95,13 @@ stream.subagents
 
 1. `/api/mcp/connectors` 是否返回 connector。
 2. `/api/mcp/connectors/{connector_id}/discover` 是否成功。
-3. `/api/threads/{thread_id}/mcp` 是否保存 enabled connector 和 enabled tools。
-4. 下一次 chat submit 的 context 是否包含：
-   - `enabled_mcp_servers`
-   - `enabled_tool_groups`
-5. `enabled_tool_groups` 是否非空。
+3. `/api/threads/{thread_id}/mcp/storage` 是否保存 assistant-ui storage。
+4. storage 中目标 server 是否为 `connected: true`。
+5. 下一次 run context 是否包含对应 `enabled_mcp_servers`。
+6. 后端 `McpRuntimeService.langchain_mcp_client_config(thread_id)` 是否能生成 `MultiServerMCPClient` config。
+7. 如本次 run 传了 `enabled_tool_groups`，确认 canonical tool name/group 命中。
 
-注意：enabled connector 但 enabled tools 为空时，后端按 fail-closed 处理，不暴露任何动态 MCP 工具。
+注意：没有 connected server 或没有启用 server id 时，后端按 fail-closed 处理，不暴露任何动态 MCP 工具。
 
 ## 7. MCP 工具被拒绝
 
@@ -135,10 +135,10 @@ stream.subagents
 
 检查：
 
-1. 上传是否成功：`POST /api/threads/{thread_id}/attachments`
-2. submit input 是否包含 `pending_attachments`
-3. run context 是否包含 `attachment_refs`
-4. agent 是否读取 `/attachments/...`，而不是真实磁盘路径
+1. 上传是否成功：`POST /api/attachments`
+2. assistant-ui `AttachmentAdapter.add()` 是否返回 pending attachment。
+3. assistant-ui `AttachmentAdapter.send()` 是否生成 `image` / `file` message parts。
+4. agent 是否读取 `/attachments/...`，而不是真实磁盘路径。
 
 `/attachments/` backend 是只读；写入或 edit 返回错误是预期行为。
 

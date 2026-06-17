@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-14
+Last Updated: 2026-06-17
 Review Due: 2026-06-28
 Scope: tutorial
 
@@ -59,37 +59,35 @@ http://127.0.0.1:1420
 
 1. 打开 Web UI。
 2. 输入消息并提交。
-3. 前端通过 `@langchain/react useStream` 创建/复用 thread 并提交 run。
+3. 前端通过 assistant-ui composer 提交消息，`@assistant-ui/react-langchain useStreamRuntime` 创建/复用 thread 并连接 LangGraph run stream。
 4. 后端通过 `create_deep_agent` 返回官方 stream。
 
 你应能看到：
 
 - assistant message；
-- Deep Agents todos；
-- subagent activity；
-- run events 面板中的 MCP snapshot。
+- Deep Agents todos data part；
+- subagent activity data part；
+- MCP snapshot data part；
+- 后端 tool call fallback 卡片。
 
 ## 6. 附件
 
 1. 在 composer 中选择文件。
-2. 发送消息前，前端会上传附件到 auxiliary API。
-3. 上传结果进入 run input `pending_attachments`。
-4. attachment ids 进入 run context `attachment_refs`。
-5. Agent 只能通过 `/attachments/...` 虚拟路径读取附件。
+2. assistant-ui `AttachmentAdapter` 会上传附件到 `/api/attachments`。
+3. 上传结果会被 adapter 转为 assistant-ui `image` / `file` message parts。
+4. Agent 只能通过 `/attachments/...` 虚拟路径读取附件。
 
 ## 7. MCP / RFEM
 
-当前 MCP 不通过对话内 `mcp_connect` 启用。使用 UI 或 API 设置 thread MCP：
+当前 MCP 不通过对话内 `mcp_connect` 启用。聊天 composer 中的 MCP 入口使用 assistant-ui storage bridge：
 
 1. 打开 connector 管理 UI，或调用 `/api/mcp/connectors`。
 2. 启动并 discover connector。
-3. 在当前 thread 的 MCP 设置中启用 connector 和具体 tools。
-4. 下一次消息提交时，前端会传：
-   - `enabled_mcp_servers`
-   - `enabled_tool_groups`
-5. 后端按 run context 和 subagent allowlist 暴露动态 MCP tools。
+3. 在当前 thread 的 assistant-ui MCP storage 中把 server 标记为 `connected: true`。
+4. 下一次 run context 仍需包含对应 `enabled_mcp_servers`。
+5. 后端按 thread storage、run context 和 subagent allowlist 暴露动态 MCP tools。
 
-空 enabled tools 表示本次 run 不暴露任何动态 MCP 工具。
+没有 connected server 或没有启用 server id 表示本次 run 不暴露任何动态 MCP 工具。
 
 ## 8. HITL
 

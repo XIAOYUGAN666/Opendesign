@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-15
+Last Updated: 2026-06-17
 Review Due: 2026-06-28
 Scope: backend
 
@@ -42,8 +42,8 @@ All declarative subagents receive `CapabilityScopedToolsMiddleware`, `RunScopedM
 ## Model strategy
 
 - Default model is read from backend settings.
-- Frontend model selector is a UI preference backed by a local catalog and localStorage.
-- Submit context may include `model` for manual selection; default mode omits it.
+- Current assistant-ui composer does not include the old model selector.
+- Submit context may include `model` if a future assistant-ui runtime extension reintroduces manual selection.
 - `configurable_model` middleware uses LangChain `wrap_model_call`, `init_chat_model(...)`,
   and `request.override(model=...)`.
 - Backend does not maintain self-built model catalog, provider adapter, routing, retry/fallback,
@@ -78,7 +78,8 @@ Security rules:
 
 - tool exposure is per run, based on `OpenDesignRunContext`;
 - empty `enabled_mcp_servers` means no tools;
-- empty `enabled_tool_groups` means no tools;
+- assistant-ui MCP storage must contain a matching `connected: true` server for thread-scoped config;
+- non-empty `enabled_tool_groups` narrows exposure to matching canonical tool names/groups;
 - unknown tools that appear after graph build are rejected;
 - direct calls to disabled MCP tools return an error `ToolMessage`;
 - high-risk known tools are included in `interrupt_on`.
@@ -118,13 +119,13 @@ Store namespaces:
 
 ## Knowledge strategy
 
-Dlubal knowledge remains available as a RAG tool gated by `dlubal_knowledge_enabled`. The current Deep Agents graph does not hand-roll a query rewrite / rerank / verify LangGraph subgraph; if retrieval quality needs deterministic workflow later, that should be designed separately.
+Dlubal knowledge remains available as a RAG tool gated by `knowledge_enabled`. The current Deep Agents graph does not hand-roll a query rewrite / rerank / verify LangGraph subgraph; if retrieval quality needs deterministic workflow later, that should be designed separately.
 
 ## Evaluation expectations
 
 - Agent Server stream emits `messages` and `values`.
-- `values.todos` renders in `TaskBoard`.
-- `stream.subagents` renders in `SubagentActivityPanel`.
-- `values.mcp_snapshot` reflects run context.
+- `values.todos` renders as an assistant-ui data part.
+- `stream.subagents` renders as an assistant-ui data part.
+- `values.mcp_snapshot` reflects run context and renders as an assistant-ui data part.
 - RFEM high-risk tools interrupt before execution.
 - Attachments are visible only through `/attachments/...`.

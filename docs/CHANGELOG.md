@@ -26,6 +26,7 @@
 ## [未发布]
 
 ### 新增
+- 新增 ADR-025，记录聊天前端切换为 assistant-ui runtime/primitives，并保留 Deep Agents + LangGraph + LangChain 后端框架边界。
 - 新增简化模块化单体目录：`app.agent`、`app.modules`、`app.integrations`、`app.platform` 与薄 `app.api`，并添加架构依赖测试和 ADR-024。
 - 新增统一 `RequestContext`，为 Agent Server metadata 提供用户、组织、工作区和项目租户字段。
 - 新增前端 thread 创建租户 metadata，普通消息和附件消息提交前统一显式创建 LangGraph thread。
@@ -35,13 +36,15 @@
 - 新增 `mcp_snapshot` values state，前端 Run Events Panel 可显示本次 run 的 enabled MCP servers/tools。
 
 ### 修改
+- 全面更新当前态文档为 assistant-ui 聊天主线：`useStreamRuntime` 包装 LangChain `useStream`，Agent State 改为 message-local data parts，MCP 改为 assistant-ui storage bridge，附件改为 assistant-ui `AttachmentAdapter` + `/api/attachments`。
 - 附件、知识、MCP 连接器、会话设置和审计迁入对应产品模块；配置与 LangGraph 本地持久化迁入 platform，现有 HTTP 路径和 graph id 保持不变。
-- 全面更新 `docs/architecture`、`docs/reference`、`docs/runbooks` 与 `docs/tutorials` 当前态文档，改为 Deep Agents + `@langchain/react useStream` + run-scoped MCP + official HITL 口径。
+- 全面更新 `docs/architecture`、`docs/reference`、`docs/runbooks` 与 `docs/tutorials` 当前态文档，改为 Deep Agents + assistant-ui `useStreamRuntime` over LangChain `useStream` + MCP storage/run-scoped filtering + official HITL 口径。
 - 更新 MCP 使用说明：当前启用路径是 connector/thread settings -> run context，不再通过聊天内 `mcp_connect` 作为主流程。
 - 更新 memory/filesystem 说明：`/memories/` 按 trusted user scoped，`/project/` 按 trusted user + project scoped，`/attachments/` 为只读虚拟路径。
 - 更新 decisions 索引：旧 TodoWrite、subtask delegation、skill loading、context compaction、persistent task system、background tasks、agent teams 和 teammate runner ADR 被 ADR-022 取代为历史记录。
 
 ### 删除
+- 从当前态文档中移除旧右侧 Agent State panels、`McpThreadDialog`、`AttachmentStrip`、`deepAgentStream` 和 `additional_kwargs.attachments` 作为当前主线的描述。
 - 从当前态文档中移除旧自研 StateGraph agent loop、ToolNode 主链路、旧 persistent task board/team runtime 和旧 custom streaming 协议作为当前主线的描述。
 
 ### 历史记录

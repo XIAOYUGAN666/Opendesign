@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-15
+Last Updated: 2026-06-17
 Review Due: 2026-06-28
 Scope: cross-cutting
 
@@ -13,6 +13,7 @@ Scope: cross-cutting
 - `20260519-006-langgraph-agent-server-v2-streaming.md`：Accepted；继续采用 LangGraph Agent Server v2 event streaming。
 - `20260611-022-deep-agents-clean-core.md`：Accepted；当前 agent runtime 主线，采用 Deep Agents clean core。
 - `20260615-024-backend-modular-monolith.md`：Accepted；当前后端目录、模块依赖和 Agent Server 资源边界。
+- `20260617-025-assistant-ui-chat-runtime.md`：Accepted；当前聊天前端 runtime/primitives 主线，采用 assistant-ui + LangChain `useStream` adapter。
 
 ## 仍然部分适用的历史 ADR
 

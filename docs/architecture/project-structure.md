@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-15
+Last Updated: 2026-06-17
 Review Due: 2026-06-28
 Scope: cross-cutting
 
@@ -104,7 +104,21 @@ src/
 └── test/
 ```
 
-`src/features/chat/lib/deepAgentStream.ts` 是前端读取 Deep Agents state 的关键文件。
+`src/features/chat` 当前采用 assistant-ui 推荐的 runtime/primitives 分层：
+
+```text
+src/features/chat/
+├── ChatLayout.tsx
+├── assistant-ui/       # markdown、tool fallback、data parts、MCP 配置入口
+├── features/
+│   ├── attachments/    # assistant-ui AttachmentAdapter + /api/attachments
+│   ├── data-parts/     # todos、subagents、mcp_snapshot 渲染
+│   └── mcp/            # assistant-ui MCP connector/storage bridge
+├── runtime/            # OpenDesignRuntimeProvider + run context helpers
+└── ui/                 # Thread、Message、Composer、ThreadSidebar
+```
+
+旧 `src/features/chat/components`、`extensions`、`lib` 和 `tools` 目录已从当前聊天 UI 主线移除。
 
 ## Tests
 

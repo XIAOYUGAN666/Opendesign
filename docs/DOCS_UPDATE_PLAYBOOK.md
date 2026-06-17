@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-15
+Last Updated: 2026-06-17
 Review Due: 2026-06-28
 Scope: cross-cutting
 
@@ -20,15 +20,19 @@ Scope: cross-cutting
 - `backend/app/integrations/`：外部 API、SDK 和协议适配。
 - `backend/app/platform/`：配置、数据库、存储、安全和可观测性基础设施。
 - `backend/main.py` 与 `backend/app/api/`：auxiliary API 外壳。
-- `src/features/chat/ChatLayout.tsx`：chat submit、run context、`useStream`。
-- `src/features/chat/lib/deepAgentStream.ts`：todos、subagents、MCP snapshot normalization。
+- `src/features/chat/ChatLayout.tsx`：thread id 持久化和 assistant-ui runtime 挂载。
+- `src/features/chat/runtime/`：`useStreamRuntime`、run context helper 和 adapters。
+- `src/features/chat/ui/`：assistant-ui Thread、Message、Composer、ThreadSidebar。
+- `src/features/chat/assistant-ui/`：markdown、tool fallback、data parts、MCP 配置入口。
+- `src/features/chat/features/attachments/`：assistant-ui AttachmentAdapter 与 `/api/attachments` client。
+- `src/features/chat/features/mcp/`：assistant-ui MCP connector/storage bridge。
 - `src/features/admin/` 与 `src/features/connectors/`：本机管理页面。
 
 ## 2. 最小更新范围
 
 - 架构或流程变化：更新 `docs/architecture/overview.md` 与相关专题文档。
 - Deep Agents graph、subagents、MCP、HITL、memory 变化：更新 `docs/architecture/backend.md` 与 `docs/reference/ai-strategy.md`。
-- 前端 stream、run context、panel 或 API client 变化：更新 `docs/architecture/frontend-web.md`。
+- 前端 assistant-ui runtime、run context、data parts、composer 或 API client 变化：更新 `docs/architecture/frontend-web.md`。
 - 配置变化：更新 `docs/reference/configuration.md` 与本地排障 runbook。
 - API 变化：更新 `docs/reference/api-chat-runtime.md`。
 - 发布或运维变化：更新 `docs/runbooks/`。
@@ -43,8 +47,10 @@ Scope: cross-cutting
 - 当前态文档不再把旧显式 StateGraph agent loop 描述为主线。
 - 当前态文档不再把 `todo_write`、`load_skill`、`compact`、旧 `task`、persistent task system、agent teams 当作当前主线工具。
 - 当前态文档不再指导用户通过聊天内 `mcp_connect` 启用 MCP。
-- 当前态文档明确前端使用 `@langchain/react useStream`。
+- 当前态文档明确前端使用 assistant-ui primitives，并通过 `@assistant-ui/react-langchain useStreamRuntime` 包装 `@langchain/react useStream`。
 - MCP 说明包含 run context、empty tools fail-closed、subagent allowlist 和 unknown tool rejection。
+- 附件说明包含 assistant-ui `AttachmentAdapter`、`/api/attachments` 和 `/attachments/...` 虚拟路径。
+- 当前态文档不再引用旧右侧 Agent State panels、`McpThreadDialog`、`AttachmentStrip` 或 `src/features/chat/lib/deepAgentStream.ts` 作为当前主线。
 - HITL 说明包含 official `interrupt_on` / interrupt-resume。
 - Memory 说明包含 `/memories/`、`/project/`、`/attachments/` route。
 - 历史 ADR 不改写正文；通过 status、索引或新 ADR 说明 superseded 关系。

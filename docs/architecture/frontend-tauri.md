@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-14
+Last Updated: 2026-06-17
 Review Due: 2026-06-28
 Scope: tauri
 
@@ -73,7 +73,7 @@ sequenceDiagram
 ## 5. 与 Web/后端边界
 
 - `src-tauri` 只负责容器、窗口和 sidecar 进程。
-- `src/features/chat/ChatLayout.tsx` 负责聊天 UI、`@langchain/react useStream` 和 run context。
+- `src/features/chat/ChatLayout.tsx` 只负责 thread id 持久化并挂载 assistant-ui runtime；聊天 UI 位于 `src/features/chat/ui/*`，底层 LangGraph 流由 `@assistant-ui/react-langchain` 适配。
 - `src/features/admin/*` 负责本机管理页面。
 - `backend/app/agent/coordinator/*` 负责 Deep Agents coordinator、subagents、MCP middleware、HITL 和 backend memory routes。
 - `backend/app/agent/capabilities/*` 负责共享 LangChain tool catalog、MCP/web tools 和通用 tool policy。

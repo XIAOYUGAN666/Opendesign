@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-14
+Last Updated: 2026-06-17
 Review Due: 2026-06-28
 Scope: operations
 
@@ -62,17 +62,19 @@ npx playwright test e2e/chat-runtime-e2e.spec.ts
 ## 5. MCP / HITL
 
 - [ ] `/api/mcp/connectors` 可返回 RFEM connector。
-- [ ] thread MCP settings 可保存 enabled connector 和 tool names。
-- [ ] 下一次 run context 包含 `enabled_mcp_servers` 和 `enabled_tool_groups`。
-- [ ] 空 enabled tools 不暴露动态 MCP。
+- [ ] assistant-ui MCP storage 可保存 connected server。
+- [ ] `/api/threads/{thread_id}/mcp/storage` 可被聊天 composer 读取。
+- [ ] 下一次 run context 包含对应 `enabled_mcp_servers`。
+- [ ] 没有 connected server 或没有启用 server id 时不暴露动态 MCP。
+- [ ] 可选 `enabled_tool_groups` allowlist 生效。
 - [ ] high-risk MCP tool 触发 official HITL interrupt。
-- [ ] 前端 interrupt/resume 使用官方 `@langchain/react` 行为。
+- [ ] 前端 interrupt/resume 使用 assistant-ui LangChain runtime 的官方 interrupt 行为。
 
 ## 6. Attachments
 
-- [ ] 文件可上传到 `/api/threads/{thread_id}/attachments`。
-- [ ] submit input 包含 `pending_attachments`。
-- [ ] run context 包含 `attachment_refs`。
+- [ ] 文件可通过 assistant-ui `AttachmentAdapter` 上传到 `/api/attachments`。
+- [ ] adapter 发送时生成 assistant-ui `image` / `file` message parts。
+- [ ] 新消息不使用 `additional_kwargs.attachments`。
 - [ ] Agent 只能通过 `/attachments/...` 虚拟路径读取附件。
 - [ ] `/attachments/...` backend 只读。
 

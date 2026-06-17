@@ -1,6 +1,6 @@
 # OpenDesign 文档治理规范
 
-更新时间：2026-06-01
+更新时间：2026-06-17
 
 执行入口（给任务代理）：`docs/DOCS_UPDATE_PLAYBOOK.md`
 
@@ -119,7 +119,11 @@ Scope: backend|frontend|tauri|cross-cutting
 - `backend/app/platform/`
 - `backend/main.py` 与 `backend/app/api/`
 - `src/features/chat/ChatLayout.tsx`
-- `src/features/chat/lib/deepAgentStream.ts`
+- `src/features/chat/runtime/`
+- `src/features/chat/ui/`
+- `src/features/chat/assistant-ui/`
+- `src/features/chat/features/attachments/`
+- `src/features/chat/features/mcp/`
 - `src/features/admin/`
 
 历史 ADR、旧 specs、`docs/superpowers/` 过程记录不能覆盖当前代码事实。

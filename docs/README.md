@@ -2,13 +2,13 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-14
+Last Updated: 2026-06-17
 Review Due: 2026-06-28
 Scope: cross-cutting
 
 本目录是 OpenDesign 项目文档入口。当前运行主线是 **Deep Agents clean core**：
 
-- 前端：React/Vite + `@langchain/react` `useStream`，消费官方 LangGraph event stream。
+- 前端：React/Vite + assistant-ui primitives，`@assistant-ui/react-langchain` `useStreamRuntime` 包装 `@langchain/react` `useStream` 消费官方 LangGraph event stream。
 - 后端：LangGraph Agent Server 加载 `backend/app/agent/graph.py:make_graph`，实际 graph 由 `deepagents.create_deep_agent(...)` 构建。
 - Agent 能力：Deep Agents 内建 todos、filesystem、skills、subagents、memory backend 和官方 HITL interrupt/resume。
 - MCP：`langchain-mcp-adapters` + `MultiServerMCPClient` 动态加载工具，按 run context 和 subagent allowlist fail-closed 暴露。
@@ -33,10 +33,11 @@ Scope: cross-cutting
 
 ```text
 React/Vite Web UI
-  ├─ ChatLayout + @langchain/react useStream
-  ├─ stream.messages / stream.values.todos / stream.subagents
-  ├─ MCP thread settings -> run context
-  └─ attachments upload -> auxiliary FastAPI
+  ├─ ChatLayout -> OpenDesignRuntimeProvider -> AssistantRuntimeProvider
+  ├─ Thread / Message / Composer primitives
+  ├─ Agent State -> assistant-ui message-local data parts
+  ├─ MCP config -> assistant-ui storage bridge
+  └─ attachments -> assistant-ui AttachmentAdapter -> auxiliary FastAPI
         │
         ▼
 LangGraph Agent Server 127.0.0.1:2024
@@ -71,6 +72,7 @@ CompositeBackend
 
 - 代码与文档同提交更新。
 - 行为变化至少同步更新一份当前态文档。
-- 当前态以这些入口校验：`langgraph.json`、`backend/app/agent/deep/*`、`backend/app/agent/graph.py`、`backend/main.py`、`src/features/chat/*`。
+- 当前态以这些入口校验：`langgraph.json`、`backend/app/agent/coordinator/*`、`backend/app/agent/capabilities/*`、`backend/app/agent/graph.py`、`backend/main.py`、`src/features/chat/*`。
 - 不要把旧自研 streaming 协议、旧 StateGraph agent loop、旧 team/task/skill/compact 工具描述为当前主线。
+- 不要把旧右侧 Agent State panels、`McpThreadDialog`、`AttachmentStrip` 或 `src/features/chat/lib/deepAgentStream.ts` 描述为当前前端主线。
 - 高风险工具审批必须描述为官方 `interrupt_on` / LangGraph interrupt-resume，而不是自研审批协议。

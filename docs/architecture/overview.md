@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-14
+Last Updated: 2026-06-17
 Review Due: 2026-06-28
 Scope: cross-cutting
 
@@ -12,7 +12,8 @@ OpenDesign 是本地优先的工程设计 Agent 工作台。当前架构围绕 L
 
 ```mermaid
 flowchart TD
-  UI["React/Vite Chat UI"]
+  UI["React/Vite assistant-ui Chat UI"]
+  RUNTIME["useStreamRuntime (@assistant-ui/react-langchain)"]
   USE["useStream (@langchain/react)"]
   AS["LangGraph Agent Server"]
   GRAPH["backend/app/agent/graph.py:make_graph"]
@@ -23,7 +24,8 @@ flowchart TD
   ATT["Attachment store/blob backend"]
   RAG["Dlubal knowledge / Chroma"]
 
-  UI --> USE
+  UI --> RUNTIME
+  RUNTIME --> USE
   USE --> AS
   AS --> GRAPH
   GRAPH --> DEEP
@@ -39,7 +41,7 @@ flowchart TD
 - `langgraph.json` 注册 graph id `agent`，入口是 `backend/app/agent/graph.py:make_graph`。
 - `make_graph` 打开 SQLite checkpointer/store，构建 runtime tool registry，并调用 `build_opendesign_deep_agent(...)`。
 - `build_opendesign_deep_agent(...)` 调用 `deepagents.create_deep_agent(...)`，配置 coordinator、subagents、skills、memory、backend、middleware 和 `interrupt_on`。
-- `backend/main.py:app` 作为 Agent Server 的 `http.app` 挂载，提供 health、models、thread capabilities、MCP settings、attachments 和 admin knowledge API。
+- `backend/main.py:app` 作为 Agent Server 的 `http.app` 挂载，提供 health、thread capabilities、MCP settings/storage、attachments 和 admin knowledge API。
 
 ## Agent 角色
 
@@ -51,19 +53,20 @@ flowchart TD
 
 ## Stream 状态
 
-前端从 `useStream` 读取：
+前端通过 `@assistant-ui/react-langchain` 的 `useStreamRuntime` 接入 LangChain `useStream`，再用 assistant-ui primitives 渲染：
 
-- `stream.messages`：官方消息流。
-- `stream.values.todos`：Deep Agents 内建 todo state。
-- `stream.subagents`：Deep Agents subagent activity。
-- `stream.values.mcp_snapshot`：本次 run 的 `enabled_mcp_servers` 与 `enabled_tool_groups` 快照。
+- `ThreadPrimitive` / `MessagePrimitive`：官方消息流。
+- `ComposerPrimitive`：发送、取消、附件选择和 MCP 配置入口。
+- assistant-ui data parts：`todos`、`subagents`、`mcp_snapshot`。
+- assistant-ui tool fallback：后端 tool call 的通用渲染。
 
 ## MCP 策略
 
-MCP 工具按 run context 动态加载，并按 subagent allowlist fail-closed：
+MCP 工具按 assistant-ui MCP storage 与 run context 动态加载，并按 subagent allowlist fail-closed：
 
 - 没有启用 server：不暴露工具。
-- 没有启用 tool/group：不暴露工具。
+- assistant-ui storage 中 server 未 connected：不暴露工具。
+- run context 未提供 tool/group allowlist 时，只受 server 与 graph-build policy 约束；提供 allowlist 时按 canonical tool name/group 继续过滤。
 - 工具不在 graph build 时的 known policy：不暴露，也不能通过直接 tool call 执行。
 - root、knowledge、attachment subagents 不暴露动态 MCP。
 - `rfem-docs-researcher` 只暴露 read-only known tools。
@@ -85,3 +88,4 @@ Deep Agents backend 使用 `CompositeBackend`：
 - `todo_write`、`load_skill`、`compact`、旧 `task` 子任务工具作为 OpenDesign 自研内置工具。
 - persistent task system、agent teams、teammate runner 作为当前 chat runtime 主线。
 - 前端自研 streaming 协议或旧 `/stream` 状态解析。
+- 前端旧右侧 Agent State panels、`McpThreadDialog`、`AttachmentStrip` 和 `deepAgentStream` normalization 层。

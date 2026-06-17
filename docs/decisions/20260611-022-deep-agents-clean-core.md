@@ -2,9 +2,11 @@
 
 Owner: OpenDesign Team
 Status: Accepted
-Last Updated: 2026-06-14
+Last Updated: 2026-06-17
 Review Due: 2026-06-28
 Scope: backend/frontend
+
+> 状态更新（2026-06-17）：本 ADR 仍是当前后端 agent runtime 主线。前端聊天 UI 已由 ADR-025 细化为 assistant-ui runtime/primitives；底层仍通过 LangChain `useStream` 消费 LangGraph official stream。
 
 ## 背景
 
@@ -37,8 +39,8 @@ OpenDesign 之前在 LangGraph Agent Server 上叠加了自研显式 StateGraph 
 
 前端：
 
-- 保持 `@langchain/react useStream`。
-- 读取官方 `stream.messages`、`stream.values.todos`、`stream.subagents`。
+- 保持 LangChain official stream；当前 UI 由 ADR-025 的 assistant-ui `useStreamRuntime` 包装 `@langchain/react useStream`。
+- 读取官方 messages、`values.todos`、subagents。
 - 不重建旧自研 streaming 协议。
 
 MCP：

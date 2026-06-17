@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-14
+Last Updated: 2026-06-17
 Review Due: 2026-06-28
 Scope: cross-cutting
 
@@ -43,18 +43,20 @@ Expected:
 
 ## Functional criteria
 
-### Deep Agents stream
+### assistant-ui + Deep Agents stream
 
-- User message submits through `@langchain/react useStream`.
+- User message submits through assistant-ui `ComposerPrimitive` and `@assistant-ui/react-langchain useStreamRuntime`.
 - Assistant messages render from official stream.
-- `stream.values.todos` renders in the task board.
-- `stream.subagents` renders in subagent activity panel.
-- `stream.values.mcp_snapshot` renders enabled connector/tool snapshot.
+- `values.todos` renders as an assistant-ui data part.
+- `subagents` renders as an assistant-ui data part.
+- `values.mcp_snapshot` renders enabled MCP snapshot as an assistant-ui data part.
+- Backend tool calls render through assistant-ui tool fallback.
 
 ### MCP
 
 - Empty `enabled_mcp_servers` exposes no dynamic MCP tools.
-- Empty `enabled_tool_groups` exposes no dynamic MCP tools.
+- assistant-ui MCP storage with no `connected: true` server exposes no dynamic MCP tools.
+- Optional `enabled_tool_groups` filters canonical tool names/groups when present.
 - Enabled server/tool names expose only matching tools.
 - Unknown tools discovered after graph build are rejected.
 - Disabled direct MCP tool calls return error `ToolMessage`.
@@ -75,8 +77,9 @@ Expected:
 ### Frontend regressions
 
 - No custom stream protocol is reintroduced.
-- No UI path expects old `agent_tasks`, `team_messages`, or custom todo protocol as current runtime state.
-- Attachment upload still occurs before stream submit.
+- No UI path expects old `agent_tasks`, `team_messages`, right-side Agent State panels, or custom todo protocol as current runtime state.
+- Attachment upload occurs through assistant-ui `AttachmentAdapter`.
+- New user messages do not use `additional_kwargs.attachments`.
 
 ## Metrics to track
 

@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-15
+Last Updated: 2026-06-17
 Review Due: 2026-06-28
 Scope: cross-cutting
 
@@ -55,7 +55,13 @@ Do not install `langgraph-cli[inmem]`.
 
 Key packages in `package.json`:
 
+- `@assistant-ui/react`
+- `@assistant-ui/react-langchain`
+- `@assistant-ui/react-markdown`
+- `@assistant-ui/react-mcp`
+- `@assistant-ui/store`
 - `@langchain/react`
+- `@langchain/langgraph-sdk`
 - `@langchain/core`
 - `react`
 - `vite`
@@ -64,20 +70,22 @@ Key packages in `package.json`:
 
 ## Frontend environment
 
-Common environment variables:
+Admin/connectors API clients read:
 
 ```text
+VITE_OPENDESIGN_ADMIN_API_URL=http://127.0.0.1:2024
 VITE_LANGGRAPH_API_URL=http://127.0.0.1:2024
-VITE_LANGGRAPH_ASSISTANT_ID=agent
-VITE_LANGGRAPH_USER_ID=local-user
-VITE_LANGGRAPH_ORGANIZATION_ID=local-organization
-VITE_LANGGRAPH_WORKSPACE_ID=local-workspace
-VITE_LANGGRAPH_PROJECT_ID=local-project
 ```
 
-The frontend model selector catalog is local code in
-`src/features/chat/components/model-selector/modelCatalog.ts`. It does not fetch backend model
-catalog data.
+Current chat runtime options are defined in `src/features/chat/runtime/OpenDesignRuntimeProvider.tsx`:
+
+- `apiUrl`: `http://127.0.0.1:2024`
+- `assistantId`: `agent`
+- `messagesKey`: `messages`
+
+The current chat composer does not include the old local model selector. If a model selector is
+added again, implement it as an assistant-ui runtime/context extension and keep backend model
+construction owned by `DEFAULT_MODEL` plus optional per-run `context.model`.
 
 ## Model configuration
 
@@ -87,15 +95,9 @@ Backend model construction uses LangChain official model identifiers:
 DEFAULT_MODEL=openai:gpt-5.4-mini
 ```
 
-Manual frontend model selection is passed per run as `context.model`; when omitted, the backend
-uses `DEFAULT_MODEL`. Do not add backend model registry, custom provider adapters, retry/fallback
-policies, or model-selection persistence.
-
-Attachment upload capability metadata is separate from model construction:
-
-```text
-OPENDESIGN_ATTACHMENT_CAPABILITIES_JSON={"models":{"openai:gpt-5.4-mini":{"image":true,"pdf":true,"text":true}}}
-```
+Manual frontend model selection, if reintroduced, should be passed per run as `context.model`; when
+omitted, the backend uses `DEFAULT_MODEL`. Do not add backend model registry, custom provider
+adapters, retry/fallback policies, or model-selection persistence.
 
 ## Run context defaults
 
@@ -105,13 +107,13 @@ If the frontend does not provide values, backend defaults are:
 - `organization_id`: `local-organization`
 - `workspace_id`: `local-workspace`
 - `project_id`: `local-project`
+- `thread_id`: `""`
 - `permissions`: `[]`
 - `model`: backend `DEFAULT_MODEL`
 - `web_search_enabled`: `false`
-- `dlubal_knowledge_enabled`: `false`
+- `knowledge_enabled`: `false`
 - `enabled_mcp_servers`: `[]`
 - `enabled_tool_groups`: `[]`
-- `attachment_refs`: `[]`
 
 ## MCP Runtime
 
@@ -138,10 +140,17 @@ GET /api/threads/{thread_id}/mcp
 PUT /api/threads/{thread_id}/mcp
 ```
 
+The current assistant-ui composer uses a separate storage bridge:
+
+```text
+GET /api/threads/{thread_id}/mcp/storage
+PUT /api/threads/{thread_id}/mcp/storage
+```
+
 Important semantics:
 
-- connector enabled but zero enabled tools means no dynamic tools in the next run;
-- enabled tools are passed as `enabled_tool_groups` in run context;
+- assistant-ui storage only loads servers with `connected: true`;
+- run context `enabled_mcp_servers` and optional `enabled_tool_groups` remain supported for run-scoped filtering;
 - unknown dynamic MCP tools are rejected until manifest/discovery policy includes them.
 
 ## Skills

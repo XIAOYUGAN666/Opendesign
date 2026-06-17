@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-15
+Last Updated: 2026-06-17
 Review Due: 2026-06-28
 Scope: backend
 
@@ -73,25 +73,23 @@ the assistant construction to `app.agent.coordinator.factory`.
 
 `OpenDesignCoordinatorState` 扩展 Deep Agents `DeepAgentState`：
 
-- `pending_attachments`
-- `attachment_refs`
 - `mcp_snapshot`
 
-`OpenDesignRunContext` 由前端 submit context 传入：
+`OpenDesignRunContext` 是 Deep Agents `context_schema`，支持这些字段：
 
 - `user_id`
 - `organization_id`
 - `workspace_id`
 - `project_id`
+- `thread_id`
 - `permissions`
 - `model`
 - `web_search_enabled`
-- `dlubal_knowledge_enabled`
+- `knowledge_enabled`
 - `enabled_mcp_servers`
 - `enabled_tool_groups`
-- `attachment_refs`
 
-`mcp_snapshot` 由 `RunScopedMcpToolsMiddleware.before_agent/before_model` 写入 values state，供前端 run events 面板显示。
+`mcp_snapshot` 由 `RunScopedMcpToolsMiddleware.before_agent/before_model` 写入 values state，供前端 assistant-ui data part 显示。
 
 `model` 是 run-scoped runtime context，不写入 LangGraph state。`configurable_model`
 middleware 按 LangChain 官方 `wrap_model_call` 模式读取 `runtime.context.model`，
@@ -107,7 +105,7 @@ middleware 按 LangChain 官方 `wrap_model_call` 模式读取 `runtime.context.
 - legacy replaced tools：`todo_write`、`write_todos`、`load_skill`、`compact`、旧 `task`、persistent task system、team tools。
 - static MCP tools：不进入 coordinator/knowledge/rfem/attachment callable lists，只保留 high-risk 信息用于审批策略。
 - web search：由 `CapabilityScopedToolsMiddleware` 按 `web_search_enabled` 裁剪。
-- Dlubal knowledge：按 `dlubal_knowledge_enabled` 裁剪。
+- Dlubal knowledge：按 `knowledge_enabled` 裁剪。
 - attachments：进入 attachment subagent，并通过 backend 虚拟路径读取内容。
 
 ## MCP Runtime
@@ -127,9 +125,9 @@ MCP 产品配置位于 [backend/app/modules/connectors](../../backend/app/module
 Fail-closed 规则：
 
 - `enabled_mcp_servers` 为空：不加载工具。
-- `enabled_tool_groups` 为空：不暴露工具。
+- assistant-ui MCP storage 中 server 未 `connected: true`：不生成 LangChain MCP client config。
+- `enabled_tool_groups` 为空：不额外按 tool/group 裁剪；非空时必须匹配 canonical tool name、metadata canonical name 或 tool group。
 - 工具必须属于启用 server。
-- 工具必须匹配启用的 canonical tool name、metadata canonical name 或 tool group。
 - 工具必须在 graph build 时的 `RuntimeMcpToolPolicy.known_tool_names` allowlist 中。
 
 ## HITL
@@ -169,10 +167,10 @@ Fail-closed 规则：
 `backend/main.py:app` 挂载这些本机 API：
 
 - `/health`
-- `/api/models/attachment-capabilities`
 - `/api/threads/{thread_id}/capabilities`
 - `/api/threads/{thread_id}/mcp`
-- `/api/threads/{thread_id}/attachments...`
+- `/api/threads/{thread_id}/mcp/storage`
+- `/api/attachments...`
 - `/api/mcp/connectors...`
 - `/api/admin/knowledge...`
 
