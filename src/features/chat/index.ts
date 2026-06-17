@@ -11,3 +11,5 @@ export function getChatFeatureMeta(): ChatFeatureMeta {
     enabled: true,
   };
 }
+
+export { ChatLayout } from "./ChatLayout";
