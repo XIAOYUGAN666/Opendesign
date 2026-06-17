@@ -20,7 +20,7 @@ def test_build_web_search_tools_uses_langchain_tavily(monkeypatch):
         SimpleNamespace(TavilySearch=FakeTavilySearch),
     )
 
-    from app.agent.capabilities.web import build_web_search_tools
+    from app.integrations.web_search import build_web_search_tools
 
     tools = build_web_search_tools()
 
@@ -40,6 +40,6 @@ def test_build_web_search_tools_uses_langchain_tavily(monkeypatch):
 def test_build_web_search_tools_ignores_placeholder_key(monkeypatch):
     monkeypatch.setenv("TAVILY_API_KEY", "YOUR_TAVILY_API_KEY")
 
-    from app.agent.capabilities.web import build_web_search_tools
+    from app.integrations.web_search import build_web_search_tools
 
     assert build_web_search_tools() == []

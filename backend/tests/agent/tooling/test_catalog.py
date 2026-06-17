@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from langchain_core.tools import tool
 
-from app.agent.capabilities.catalog import (
-    CapabilityCatalog,
+from app.agent.tooling.catalog import (
+    AgentToolCatalog,
     describe_tool,
     is_legacy_deep_agent_replaced_tool,
     is_mcp_tool,
@@ -25,7 +25,7 @@ def write_todos() -> str:
 
 
 def test_catalog_records_descriptors_and_infers_mcp_metadata(monkeypatch):
-    catalog = CapabilityCatalog()
+    catalog = AgentToolCatalog()
     descriptor = catalog.register(
         public_status,
         source="builtin",

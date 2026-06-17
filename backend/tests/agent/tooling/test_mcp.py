@@ -1,4 +1,5 @@
-from app.agent.capabilities.mcp import build_mcp_control_tools, parse_mcp_tool_name
+from app.integrations.mcp import parse_mcp_tool_name
+from app.modules.connectors.agent_tools import build_mcp_control_tools
 from app.platform.config import SETTINGS
 
 

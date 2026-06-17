@@ -32,7 +32,7 @@ describe("Admin UI", () => {
     expect(screen.getByText("检索测试")).toBeInTheDocument();
     expect(screen.getByText("配置")).toBeInTheDocument();
     expect(screen.getByText("日志")).toBeInTheDocument();
-    expect(screen.getByText("案例2 柔性光伏支架.pdf")).toBeInTheDocument();
+    expect(await screen.findByText("案例2 柔性光伏支架.pdf")).toBeInTheDocument();
     expect(screen.getByText("解析")).toBeInTheDocument();
     expect(screen.getByText("已完成")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "RFEM MCP" })).toBeNull();

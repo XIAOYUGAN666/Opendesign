@@ -14,7 +14,7 @@ from typing import Any
 
 from langchain_core.tools import BaseTool
 
-from app.agent.capabilities.policy import is_high_risk_tool
+from app.agent.tooling.policy import is_high_risk_tool
 from app.modules.connectors.manifest import canonical_capability_name
 from app.modules.connectors.profiles import resolve_profile_tool_names
 

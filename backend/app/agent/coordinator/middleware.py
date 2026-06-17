@@ -17,9 +17,9 @@ from langchain.agents.middleware import AgentMiddleware, ModelRequest, ToolCallR
 from langchain_core.messages import ToolMessage
 from langchain_core.tools import BaseTool
 
-from app.agent.capabilities.catalog import is_mcp_tool
-from app.agent.capabilities.mcp import load_tools_for_connectors, load_tools_for_thread
 from app.agent.coordinator.context import OpenDesignRunContext
+from app.agent.tooling.catalog import is_mcp_tool
+from app.modules.connectors.agent_tools import load_tools_for_connectors, load_tools_for_thread
 from app.platform.config import SETTINGS
 
 
@@ -72,6 +72,7 @@ def enabled_mcp_snapshot(
 ) -> dict[str, list[str]]:
     return {
         "enabled_mcp_servers": list(_context_list(context, "enabled_mcp_servers")),
+        "enabled_tool_groups": list(_context_list(context, "enabled_tool_groups")),
     }
 
 

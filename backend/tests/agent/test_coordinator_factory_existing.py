@@ -16,7 +16,7 @@ from app.agent.coordinator.modeling import configurable_model, resolve_model_nam
 from app.agent.coordinator.state import OpenDesignCoordinatorState
 from app.agent.coordinator.subagents import build_subagents
 from app.agent.coordinator.tools import (
-    CapabilityScopedToolsMiddleware,
+    RunContextToolFilterMiddleware,
     filter_tools_for_run_context,
     group_tools_for_coordinator,
 )
@@ -154,7 +154,7 @@ def test_capability_scoped_tools_use_runtime_context() -> None:
 
 
 def test_capability_scoped_tools_support_sync_and_async_hooks() -> None:
-    middleware = CapabilityScopedToolsMiddleware()
+    middleware = RunContextToolFilterMiddleware()
 
     assert "wrap_model_call" in type(middleware).__dict__
     assert "awrap_model_call" in type(middleware).__dict__
@@ -163,7 +163,7 @@ def test_capability_scoped_tools_support_sync_and_async_hooks() -> None:
 
 
 def test_capability_scoped_tools_read_mapping_runtime_context() -> None:
-    middleware = CapabilityScopedToolsMiddleware()
+    middleware = RunContextToolFilterMiddleware()
     request = SimpleNamespace(
         runtime=SimpleNamespace(
             context={
@@ -187,7 +187,7 @@ def test_capability_scoped_tools_read_mapping_runtime_context() -> None:
 
 
 def test_capability_scoped_tools_await_async_model_handler() -> None:
-    middleware = CapabilityScopedToolsMiddleware()
+    middleware = RunContextToolFilterMiddleware()
     request = SimpleNamespace(
         runtime=SimpleNamespace(
             context=OpenDesignRunContext(
@@ -216,7 +216,7 @@ def test_capability_scoped_tools_await_async_model_handler() -> None:
 
 
 def test_capability_scoped_tools_block_disabled_direct_tool_calls() -> None:
-    middleware = CapabilityScopedToolsMiddleware()
+    middleware = RunContextToolFilterMiddleware()
     request = SimpleNamespace(
         runtime=SimpleNamespace(context=OpenDesignRunContext(knowledge_enabled=False)),
         tool=search_knowledge,
@@ -275,7 +275,7 @@ def test_build_subagents_wires_capability_middleware_into_every_spec() -> None:
 
     for subagent in subagents:
         assert any(
-            isinstance(item, CapabilityScopedToolsMiddleware)
+            isinstance(item, RunContextToolFilterMiddleware)
             for item in subagent.get("middleware", [])
         ), subagent["name"]
 
@@ -394,7 +394,7 @@ def test_build_opendesign_coordinator_wires_capability_middleware(
     )
 
     middleware = captured["middleware"]
-    assert any(isinstance(item, CapabilityScopedToolsMiddleware) for item in middleware)
+    assert any(isinstance(item, RunContextToolFilterMiddleware) for item in middleware)
     assert any(isinstance(item, RunScopedMcpToolsMiddleware) for item in middleware)
 
 

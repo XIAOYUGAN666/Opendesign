@@ -25,7 +25,7 @@ from app.agent.coordinator.prompts import COORDINATOR_SYSTEM_PROMPT
 from app.agent.coordinator.state import OpenDesignCoordinatorState
 from app.agent.coordinator.subagents import build_subagents
 from app.agent.coordinator.tools import (
-    CapabilityScopedToolsMiddleware,
+    RunContextToolFilterMiddleware,
     group_tools_for_coordinator,
 )
 from app.modules.connectors.service import mcp_runtime_service
@@ -75,7 +75,7 @@ def build_opendesign_coordinator(
         backend=backend,
         middleware=[
             configurable_model,
-            CapabilityScopedToolsMiddleware(),
+            RunContextToolFilterMiddleware(),
             RunScopedMcpToolsMiddleware(allowed_tool_names=()),
         ],
         interrupt_on=interrupt_on,

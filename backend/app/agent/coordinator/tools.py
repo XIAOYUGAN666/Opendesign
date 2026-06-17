@@ -2,7 +2,7 @@
 协调器工具分组与过滤中间件模块。
 
 负责对原始工具列表进行分类（如划分为协调器专属工具、高风险工具、知识工具等），
-并提供 `CapabilityScopedToolsMiddleware` 中间件，
+并提供 `RunContextToolFilterMiddleware` 中间件，
 用于在运行时根据上下文限制 Agent 只能使用当前上下文中允许的工具。
 """
 
@@ -16,7 +16,8 @@ from langchain.agents.middleware import AgentMiddleware, ModelRequest, ToolCallR
 from langchain_core.messages import ToolMessage
 from langchain_core.tools import BaseTool
 
-from app.agent.capabilities.catalog import (
+from app.agent.coordinator.context import OpenDesignRunContext
+from app.agent.tooling.catalog import (
     is_compact_tool,
     is_knowledge_tool,
     is_load_skill_tool,
@@ -27,7 +28,6 @@ from app.agent.capabilities.catalog import (
     is_todo_write_tool,
     is_web_search_tool,
 )
-from app.agent.coordinator.context import OpenDesignRunContext
 
 
 @dataclass(frozen=True, slots=True)
@@ -129,7 +129,7 @@ def _disabled_tool_message(
     )
 
 
-class CapabilityScopedToolsMiddleware(AgentMiddleware):
+class RunContextToolFilterMiddleware(AgentMiddleware):
     def wrap_model_call(
         self,
         request: ModelRequest,

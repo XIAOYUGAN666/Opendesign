@@ -3,6 +3,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@assistant-ui/react", () => ({
+  AuiIf: ({ children }: { children: ReactNode }) => <>{children}</>,
   ThreadPrimitive: {
     Root: ({ children }: { children: ReactNode }) => <main aria-label="聊天线程">{children}</main>,
     Viewport: ({ children }: { children: ReactNode }) => <section>{children}</section>,
@@ -16,11 +17,21 @@ vi.mock("@assistant-ui/react", () => ({
     Send: ({ children }: { children: ReactNode }) => <button type="submit">{children}</button>,
     Cancel: ({ children }: { children: ReactNode }) => <button type="button">{children}</button>,
     AddAttachment: ({ children }: { children: ReactNode }) => <button type="button">{children}</button>,
+    Dictate: ({ children }: { children: ReactNode }) => <button type="button">{children}</button>,
+    AttachmentDropzone: ({ children }: { children: ReactNode }) => <div>{children}</div>,
     Attachments: ({
       children,
+      ...props
     }: {
       children?: (value: { attachment: { name: string } }) => ReactNode;
-    }) => <>{children?.({ attachment: { name: "beam.png" } })}</>,
+    } & React.HTMLAttributes<HTMLDivElement>) => (
+      <div {...props}>{children?.({ attachment: { name: "beam.png" } })}</div>
+    ),
+  },
+  AttachmentPrimitive: {
+    Root: ({ children }: { children: ReactNode }) => <span>{children}</span>,
+    Name: () => <span>beam.png</span>,
+    Remove: ({ children }: { children: ReactNode }) => <button type="button">{children}</button>,
   },
   MessagePrimitive: {
     Root: ({ children }: { children: ReactNode }) => <article>{children}</article>,
@@ -28,7 +39,23 @@ vi.mock("@assistant-ui/react", () => ({
     Error: () => null,
   },
   ActionBarPrimitive: {
+    Root: ({ children }: { children: ReactNode }) => <div>{children}</div>,
     Copy: ({ children }: { children: ReactNode }) => <button type="button">{children}</button>,
+    Edit: ({ children }: { children: ReactNode }) => <button type="button">{children}</button>,
+    Reload: ({ children }: { children: ReactNode }) => <button type="button">{children}</button>,
+    ExportMarkdown: ({ children }: { children: ReactNode }) => <button type="button">{children}</button>,
+  },
+  ThreadListPrimitive: {
+    Root: ({ children }: { children: ReactNode }) => <aside aria-label="会话侧边栏">{children}</aside>,
+    New: ({ children }: { children: ReactNode }) => <button type="button">{children}</button>,
+    Items: ({ children }: { children: () => ReactNode }) => <>{children()}</>,
+  },
+  ThreadListItemPrimitive: {
+    Root: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+    Trigger: ({ children }: { children: ReactNode }) => <button type="button">{children}</button>,
+    Title: () => <span>新聊天</span>,
+    Archive: ({ children }: { children: ReactNode }) => <button type="button">{children}</button>,
+    Delete: ({ children }: { children: ReactNode }) => <button type="button">{children}</button>,
   },
 }));
 

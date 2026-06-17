@@ -4,13 +4,13 @@ from types import SimpleNamespace
 
 from langchain_core.tools import StructuredTool
 
-from app.agent.capabilities.mcp import (
+from app.integrations.mcp import (
     MCP_CONNECT_TOOL_NAME,
     MCP_LIST_SERVERS_TOOL_NAME,
-    build_mcp_control_tools,
     canonicalize_mcp_tool,
     load_mcp_tools,
 )
+from app.modules.connectors.agent_tools import build_mcp_control_tools
 
 
 def _settings(**overrides):
@@ -79,7 +79,7 @@ def test_load_mcp_tools_discovers_each_enabled_server_with_canonical_names(monke
                 "design": [design_tool],
             }.get(server_name, [])
 
-    monkeypatch.setattr("app.agent.capabilities.mcp.MultiServerMCPClient", FakeClient)
+    monkeypatch.setattr("app.integrations.mcp.client.MultiServerMCPClient", FakeClient)
     settings = _settings(
         mcp_servers={
             "docs": {

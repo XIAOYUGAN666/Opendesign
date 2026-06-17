@@ -49,6 +49,7 @@ def test_enabled_mcp_snapshot_is_stable_and_serializable() -> None:
 
     assert enabled_mcp_snapshot(context) == {
         "enabled_mcp_servers": ["rfem", "knowledge"],
+        "enabled_tool_groups": ["rfem.read"],
     }
 
 
@@ -123,7 +124,7 @@ def test_filter_tools_for_context_keeps_server_tools_when_group_filter_empty() -
     assert selected == [read_rfem_model, write_rfem_model]
 
 
-def test_mcp_snapshot_no_longer_requires_enabled_tool_groups():
+def test_mcp_snapshot_defaults_missing_enabled_tool_groups_to_empty_list():
     context = {
         "enabled_mcp_servers": ["rfem"],
         "thread_id": "thread-a",
@@ -131,7 +132,7 @@ def test_mcp_snapshot_no_longer_requires_enabled_tool_groups():
 
     snapshot = enabled_mcp_snapshot(context)
 
-    assert snapshot == {"enabled_mcp_servers": ["rfem"]}
+    assert snapshot == {"enabled_mcp_servers": ["rfem"], "enabled_tool_groups": []}
 
 
 def test_filter_tools_selects_server_tools_without_frontend_tool_groups():
@@ -165,6 +166,7 @@ def test_run_scoped_mcp_tools_before_agent_populates_snapshot_from_mapping_conte
     assert updates == {
         "mcp_snapshot": {
             "enabled_mcp_servers": ["rfem"],
+            "enabled_tool_groups": ["rfem.read"],
         }
     }
 

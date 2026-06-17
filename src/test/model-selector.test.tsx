@@ -3,6 +3,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@assistant-ui/react", () => ({
+  AuiIf: ({ children }: { children: ReactNode }) => <>{children}</>,
   ComposerPrimitive: {
     Root: ({ children }: { children: ReactNode }) => (
       <form aria-label="消息输入区">{children}</form>
@@ -15,9 +16,18 @@ vi.mock("@assistant-ui/react", () => ({
     Cancel: ({ children }: { children: ReactNode }) => (
       <button type="button" aria-label="停止生成">{children}</button>
     ),
+    Dictate: ({ children }: { children: ReactNode }) => (
+      <button type="button" aria-label="语音输入">{children}</button>
+    ),
+    AttachmentDropzone: ({ children }: { children: ReactNode }) => <div>{children}</div>,
     Send: ({ children }: { children: ReactNode }) => (
       <button type="submit" aria-label="发送消息">{children}</button>
     ),
+  },
+  AttachmentPrimitive: {
+    Root: ({ children }: { children: ReactNode }) => <span>{children}</span>,
+    Name: () => <span>beam.png</span>,
+    Remove: ({ children }: { children: ReactNode }) => <button type="button">{children}</button>,
   },
 }));
 

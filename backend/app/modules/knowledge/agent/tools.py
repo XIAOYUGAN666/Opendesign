@@ -4,11 +4,37 @@ import json
 from dataclasses import asdict
 from typing import Any
 
-from langchain_core.tools import StructuredTool
+from langchain_core.tools import BaseTool, StructuredTool
 
 from app.modules.knowledge.models import RetrievalResult
+from app.modules.knowledge.retrieval import service as retrieval_service
+from app.platform.config import AppSettings
 
 ANSWER_POLICY = "只使用检索返回的知识库证据回答；必须保留 citation；证据不足时说明缺少信息。"
+
+
+class KnowledgeRetrievalService:
+    def __init__(self, settings: AppSettings) -> None:
+        self.settings = settings
+
+    def search(
+        self,
+        query: str,
+        *,
+        top_k: int,
+        vector_weight: float,
+        similarity_threshold: float,
+        source_ids: list[str] | None = None,
+    ) -> dict[str, Any]:
+        result = retrieval_service.run_retrieval_test(
+            query,
+            top_k=top_k,
+            vector_weight=vector_weight,
+            similarity_threshold=similarity_threshold,
+            source_ids=source_ids,
+            settings=self.settings,
+        )
+        return retrieval_service.retrieval_result_to_dict(result)
 
 
 def _result_to_dict(result: Any) -> dict[str, Any]:
@@ -53,3 +79,7 @@ def build_knowledge_search_tool(service):
     )
     tool.metadata = {"opendesign_tool_group": "knowledge", "risk_level": "read"}
     return tool
+
+
+def build_knowledge_agent_tools(settings: AppSettings) -> list[BaseTool]:
+    return [build_knowledge_search_tool(KnowledgeRetrievalService(settings))]

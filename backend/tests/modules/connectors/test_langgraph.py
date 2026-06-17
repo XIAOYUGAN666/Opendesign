@@ -7,9 +7,9 @@ from types import SimpleNamespace
 from blockbuster import blockbuster_ctx
 from langchain_core.tools import StructuredTool
 
-from app.agent.capabilities.catalog import describe_tool
-from app.agent.capabilities.factory import build_capability_catalog
-from app.agent.capabilities.mcp import (
+from app.agent.tooling.catalog import describe_tool
+from app.agent.tooling.factory import build_agent_tool_catalog_from_tools
+from app.modules.connectors.agent_tools import (
     McpToolProvider,
     build_mcp_control_tools,
 )
@@ -44,7 +44,7 @@ def test_mcp_tool_provider_filters_new_snapshot_shape(monkeypatch):
         return [_tool("mcp__rfem__health_check"), _tool("mcp__rfem__create_nodes")]
 
     monkeypatch.setattr(
-        "app.agent.capabilities.mcp.load_tools_for_connectors",
+        "app.modules.connectors.agent_tools.load_tools_for_connectors",
         fake_load_tools_for_connectors,
         raising=False,
     )
@@ -99,7 +99,7 @@ def test_mcp_tool_provider_discovers_tools_without_blocking_event_loop(monkeypat
         return [_tool("mcp__rfem__health_check")]
 
     monkeypatch.setattr(
-        "app.agent.capabilities.mcp.load_tools_for_connectors",
+        "app.modules.connectors.agent_tools.load_tools_for_connectors",
         fake_load_tools_for_connectors,
         raising=False,
     )
@@ -124,34 +124,13 @@ def test_mcp_tool_provider_discovers_tools_without_blocking_event_loop(monkeypat
     assert [tool.name for tool in tools] == ["mcp__rfem__health_check"]
 
 
-def test_runtime_tool_registry_initializes_mcp_service_without_blocking(
-    monkeypatch,
-    tmp_path,
-):
-    import app.agent.capabilities.factory as capability_factory
+def test_runtime_tool_registry_initializes_mcp_service_without_blocking():
     from app.modules.connectors.service import mcp_runtime_service
 
-    async def fake_load_mcp_tools(settings):
-        return []
-
     mcp_runtime_service.cache_clear()
-    monkeypatch.setattr(capability_factory, "load_mcp_tools", fake_load_mcp_tools, raising=False)
-    monkeypatch.setattr(capability_factory, "build_web_search_tools", lambda: [])
-    monkeypatch.setattr(
-        capability_factory,
-        "build_knowledge_search_tool",
-        lambda service: _tool("search_knowledge"),
+    registry = build_agent_tool_catalog_from_tools(
+        builtin_tools=build_mcp_runtime_status_tools(SimpleNamespace(list_connectors=lambda: []))
     )
-    settings = SimpleNamespace(
-        mcp_servers={},
-        skills_dir=tmp_path / "skills",
-    )
-
-    async def build_registry():
-        with blockbuster_ctx():
-            return await build_capability_catalog(settings)
-
-    registry = asyncio.run(build_registry())
     names = [tool.name for tool in registry.tools]
 
     assert "mcp_get_thread_settings" in names

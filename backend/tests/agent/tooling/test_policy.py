@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from langchain_core.tools import tool
 
-from app.agent.capabilities.policy import is_high_risk_tool, is_read_only_tool
+from app.agent.tooling.policy import is_high_risk_tool, is_read_only_tool
 
 
 @tool

@@ -1,5 +1,21 @@
+import type { ReactNode } from "react";
 import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("@assistant-ui/react", () => ({
+  ThreadListPrimitive: {
+    Root: ({ children }: { children: ReactNode }) => <aside aria-label="会话侧边栏">{children}</aside>,
+    New: ({ children }: { children: ReactNode }) => <button type="button">{children}</button>,
+    Items: ({ children }: { children: () => ReactNode }) => <>{children()}</>,
+  },
+  ThreadListItemPrimitive: {
+    Root: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+    Trigger: ({ children }: { children: ReactNode }) => <button type="button">{children}</button>,
+    Title: () => <span>新聊天</span>,
+    Archive: ({ children }: { children: ReactNode }) => <button type="button">{children}</button>,
+    Delete: ({ children }: { children: ReactNode }) => <button type="button">{children}</button>,
+  },
+}));
 
 import { ThreadSidebar } from "../features/chat/ui/ThreadSidebar";
 

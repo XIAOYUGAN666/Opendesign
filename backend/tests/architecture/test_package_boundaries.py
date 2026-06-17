@@ -12,7 +12,8 @@ LEGACY_IMPORT_PREFIXES = (
 
 def test_modular_monolith_package_layout_exists() -> None:
     expected_packages = {
-        "agent/capabilities",
+        "agent/tooling",
+        "integrations/mcp",
         "modules/accounts",
         "modules/agents",
         "modules/approvals",
@@ -136,3 +137,14 @@ def test_global_technical_layer_packages_are_not_created() -> None:
     forbidden = ["models", "repositories", "services"]
     existing = sorted(name for name in forbidden if (APP_ROOT / name).exists())
     assert existing == []
+
+
+def test_agent_tooling_does_not_depend_on_product_modules() -> None:
+    tooling_root = APP_ROOT / "agent" / "tooling"
+    violations: list[str] = []
+    for path in tooling_root.rglob("*.py"):
+        source_module = _source_module(path)
+        for target_module in _imports(path):
+            if target_module.startswith("app.modules"):
+                violations.append(f"{source_module} -> {target_module}")
+    assert violations == []

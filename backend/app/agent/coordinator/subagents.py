@@ -17,7 +17,7 @@ from app.agent.coordinator.hitl import (
     build_runtime_mcp_interrupt_policy,
 )
 from app.agent.coordinator.middleware import RunScopedMcpToolsMiddleware
-from app.agent.coordinator.tools import CapabilityScopedToolsMiddleware
+from app.agent.coordinator.tools import RunContextToolFilterMiddleware
 from app.modules.knowledge.agent.subagent import build_knowledge_subagent
 
 
@@ -46,7 +46,7 @@ def build_subagents(
         **build_runtime_mcp_interrupt_policy(runtime_policy),
     }
     knowledge_middleware = [
-        CapabilityScopedToolsMiddleware(),
+        RunContextToolFilterMiddleware(),
         RunScopedMcpToolsMiddleware(allowed_tool_names=()),
     ]
     return [
@@ -64,7 +64,7 @@ def build_subagents(
             ),
             "tools": list(rfem_tools),
             "middleware": [
-                CapabilityScopedToolsMiddleware(),
+                RunContextToolFilterMiddleware(),
                 RunScopedMcpToolsMiddleware(allowed_tool_names=runtime_policy.known_tool_names),
             ],
             "interrupt_on": subagent_interrupt_policy,

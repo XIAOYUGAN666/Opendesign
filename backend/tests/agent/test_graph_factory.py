@@ -3,15 +3,15 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from app.agent import graph as agent_graph
-from app.agent.capabilities.catalog import CapabilityCatalog
+from app.agent.tooling.catalog import AgentToolCatalog
 
 
 def test_agent_internals_are_grouped_into_subpackages():
-    from app.agent.capabilities.catalog import CapabilityCatalog as GroupedCapabilityCatalog
+    from app.agent.tooling.catalog import AgentToolCatalog as GroupedAgentToolCatalog
     from app.modules.knowledge.agent.subagent import build_knowledge_subagent
 
     assert build_knowledge_subagent is not None
-    assert GroupedCapabilityCatalog is CapabilityCatalog
+    assert GroupedAgentToolCatalog is AgentToolCatalog
 
 
 def test_graph_module_exports_langgraph_server_factory() -> None:

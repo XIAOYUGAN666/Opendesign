@@ -3,7 +3,7 @@ from __future__ import annotations
 import sys
 from types import SimpleNamespace
 
-from app.agent.capabilities.web import build_web_search_tools
+from app.integrations.web_search import build_web_search_tools
 
 
 def test_build_web_search_tools_returns_named_tools(monkeypatch):
