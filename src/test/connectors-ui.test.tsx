@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import AppNav from "../features/chat/components/AppNav";
+import AppNav from "../components/AppNav";
 import type { McpCapabilityCatalog, McpConnector } from "../features/connectors/types";
 import ConnectorsPage from "../features/connectors/pages/ConnectorsPage";
 import { jsonResponse } from "./chat-harness";

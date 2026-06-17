@@ -1,6 +1,6 @@
 import { BookOpen, MessageSquare, PlugZap, Shield } from "lucide-react";
 
-import openDesignAgentIcon from "../../../assets/opendesign-agent-icon.png";
+import openDesignAgentIcon from "../assets/opendesign-agent-icon.png";
 
 export type AppRole = "user" | "admin";
 

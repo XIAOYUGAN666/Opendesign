@@ -21,6 +21,7 @@ vi.mock("@assistant-ui/react", () => ({
 
 import { OpenDesignRuntimeProvider } from "../features/chat/runtime/OpenDesignRuntimeProvider";
 import { buildSubmitOptions } from "../features/chat/runtime/run-context";
+import { useStreamRuntime } from "@assistant-ui/react-langchain";
 
 describe("OpenDesignRuntimeProvider", () => {
   it("creates the assistant-ui LangChain runtime with the local LangGraph server options", () => {
@@ -38,6 +39,10 @@ describe("OpenDesignRuntimeProvider", () => {
     expect(runtimeJson).toContain("thread-a");
     expect(runtimeJson).toContain("agent");
     expect(runtimeJson).toContain("messages");
+    const options = vi.mocked(useStreamRuntime).mock.calls[0]?.[0] as {
+      adapters?: { attachments?: { accept?: string } };
+    };
+    expect(options.adapters?.attachments?.accept).toContain("image/png");
   });
 
   it("builds default submit options for queued LangGraph runs", () => {

@@ -1,10 +1,16 @@
+import type { DataMessagePartProps } from "@assistant-ui/react";
+
 import { McpSnapshotDataPart } from "../features/data-parts/mcp-snapshot";
 import { SubagentsDataPart } from "../features/data-parts/subagents";
 import { TodosDataPart } from "../features/data-parts/todos";
 
-export function DataParts({ part }: { part: { type: string; data: unknown } }) {
-  if (part.type === "todos") return <TodosDataPart data={part.data} />;
-  if (part.type === "mcp_snapshot") return <McpSnapshotDataPart data={part.data} />;
-  if (part.type === "subagents") return <SubagentsDataPart data={part.data} />;
-  return null;
+export function DataParts({ name, data }: DataMessagePartProps) {
+  if (name === "todos") return <TodosDataPart data={data} />;
+  if (name === "mcp_snapshot") return <McpSnapshotDataPart data={data} />;
+  if (name === "subagents") return <SubagentsDataPart data={data} />;
+  return (
+    <section className="opendesign-data-part" aria-label="运行数据">
+      {JSON.stringify(data)}
+    </section>
+  );
 }

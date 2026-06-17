@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import AppNav from "../features/chat/components/AppNav";
+import AppNav from "../components/AppNav";
 
 afterEach(() => {
   cleanup();

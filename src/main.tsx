@@ -1,6 +1,6 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import AppNav, { AppRole } from './features/chat/components/AppNav';
+import AppNav, { AppRole } from "./components/AppNav";
 import { ChatLayout } from './components/ChatLayout';
 import AdminPage from './features/admin/pages/AdminPage';
 import KnowledgeAdminPage from './features/admin/pages/KnowledgeAdminPage';
