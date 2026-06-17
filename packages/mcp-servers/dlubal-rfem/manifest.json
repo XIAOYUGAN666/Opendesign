@@ -1,0 +1,29 @@
+{
+  "id": "dlubal-rfem",
+  "name": "Dlubal RFEM",
+  "version": "0.1.0",
+  "description": "First-party MCP server for controlling RFEM on the local Windows desktop.",
+  "transport": {
+    "type": "http",
+    "host": "127.0.0.1",
+    "portEnv": "OPENDESIGN_RFEM_MCP_PORT",
+    "path": "/mcp"
+  },
+  "command": {
+    "program": "python",
+    "args": ["server.py"],
+    "cwd": "packages/mcp-servers/dlubal-rfem"
+  },
+  "tools": [
+    {
+      "name": "dlubal_rfem.get_active_model_info",
+      "risk": "read",
+      "description": "Read active RFEM model metadata."
+    },
+    {
+      "name": "dlubal_rfem.run_calculation",
+      "risk": "execute",
+      "description": "Run calculation on the active RFEM model."
+    }
+  ]
+}

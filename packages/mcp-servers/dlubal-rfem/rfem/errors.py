@@ -1,0 +1,2 @@
+class RfemUnavailableError(RuntimeError):
+    pass
