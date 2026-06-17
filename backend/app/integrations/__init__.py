@@ -1,1 +1,0 @@
-"""External software integration adapters."""

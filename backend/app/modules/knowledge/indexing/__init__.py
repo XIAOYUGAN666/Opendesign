@@ -1,1 +1,0 @@
-"""Knowledge indexing adapters."""
