@@ -1,6 +1,6 @@
 # Windows 桌面智能体核心闭环
 
-本文档描述当前第一版可运行闭环，以及后续添加新能力时应该遵守的目录边界。当前实现不沿用旧 `backend/` 产品结构；桌面智能体以 Tauri Desktop Host、LangGraph Agent Server、Deep Agents、LangChain tools / middleware、MCP server 和 assistant-ui 为核心。
+本文档描述当前第一版可运行闭环，以及后续添加新能力时应该遵守的目录边界。桌面智能体以 Tauri Desktop Host、LangGraph Agent Server、Deep Agents、LangChain tools / middleware、MCP server 和 assistant-ui 为核心。
 
 ## 设计依据
 
@@ -40,8 +40,6 @@ packages/tool-contracts
   跨层契约
   负责 MCP manifest、Tool Registry snapshot、permission policy 的 schema
 ```
-
-旧的 `backend/app/agent/capabilities`、`backend/app/integrations`、`backend/app/modules/connectors` 不再作为目标架构的一部分。后续不要把智能体工具、MCP 管理或桌面软件控制能力重新塞回这些旧边界。
 
 ## 核心流程
 
@@ -267,4 +265,4 @@ middleware 只处理 agent runtime 行为，不应该启动桌面进程或读写
 - RAG、长期记忆、OCR、截图、语音输入。
 - 完整安装包、自动更新和插件市场。
 
-这些能力都可以在现有边界下继续添加，不需要恢复旧 `backend/` 架构。
+这些能力都可以在现有边界下继续添加。

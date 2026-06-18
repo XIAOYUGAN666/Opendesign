@@ -2,12 +2,15 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-17
+Last Updated: 2026-06-18
 Scope: Windows desktop agent mainline
 
 当前架构事实来源：
 
 - `windows-desktop-agent-core-loop.md`
+- `agent-server-architecture.md`
+- `desktop-host-frontend-architecture.md`
+- `desktop-host-tauri-architecture.md`
 
 该文档描述新的主线边界：
 
@@ -16,4 +19,4 @@ Scope: Windows desktop agent mainline
 - 第一方 MCP server 位于 `packages/mcp-servers/<provider>`。
 - 跨层 schema 位于 `packages/tool-contracts`。
 
-旧的根目录 React app、根目录 Tauri app 和 `backend/` 架构文档已删除。新增架构文档时必须基于上述新边界。
+新增架构文档时必须基于上述新边界。

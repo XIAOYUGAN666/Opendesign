@@ -16,16 +16,7 @@ Scope: Windows desktop agent mainline
 
 - 架构说明：`architecture/windows-desktop-agent-core-loop.md`
 - implementation plan：`superpowers/plans/2026-06-17-windows-desktop-agent-core-loop-implementation.md`
+- 开发测试说明：`DEVELOPMENT_TESTING.md`
 - smoke 验证：`../scripts/smoke-core-loop.ps1`
 
-## 已废弃的旧主线
-
-以下旧路径已从当前主线删除，不再作为实现或文档入口：
-
-- 根目录 `src/`
-- 根目录 `src-tauri/`
-- 根目录 `package.json` / `package-lock.json`
-- 根目录 `langgraph.json`
-- `backend/`
-
-如果后续新增能力，先判断能力属于 Desktop Host、Agent Server、MCP server 还是 Tool Contracts，再落到对应目录；不要恢复旧的前端、后端或根 Tauri 结构。
+如果后续新增能力，先判断能力属于 Desktop Host、Agent Server、MCP server 还是 Tool Contracts，再落到对应目录。

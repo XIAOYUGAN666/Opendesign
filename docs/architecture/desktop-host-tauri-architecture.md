@@ -1,0 +1,446 @@
+# Desktop Host Tauri 架构说明
+
+Owner: OpenDesign Team
+Status: Active
+Last Updated: 2026-06-18
+Scope: `apps/desktop-host/src-tauri`
+
+本文档描述 `apps/desktop-host` 的 Tauri / Rust 桌面宿主架构。该层是本地设备能力边界，负责进程启动、路径选择、Tool Registry 写入和 Tauri command 暴露。
+
+相关文档：
+
+- `windows-desktop-agent-core-loop.md`：主线闭环和跨层边界。
+- `desktop-host-frontend-architecture.md`：React / assistant-ui 前端边界。
+- `agent-server-architecture.md`：LangGraph Agent Server 边界。
+
+## 架构定位
+
+Tauri 层是 Desktop Host 的本地控制面。它运行在用户机器上，连接 WebView 前端和本地进程。
+
+它负责：
+
+- 注册 Tauri command。
+- 启动本地 LangGraph Agent Server。
+- 启动第一方 MCP server。
+- 维护 Tool Registry snapshot 文件。
+- 分配本地端口和本地路径。
+- 对本地进程做最小健康检查。
+
+它不负责：
+
+- 渲染聊天 UI。
+- 直接调用大模型。
+- 在 Rust 中实现 Agent 推理逻辑。
+- 在 Rust 中实现 MCP tool 业务逻辑。
+- 在前端可处理的 UI 状态里保存本地进程句柄。
+
+## 目录结构
+
+```txt
+apps/desktop-host/src-tauri/
+  tauri.conf.json
+  capabilities/default.json
+  src/
+    main.rs
+    lib.rs
+    commands/
+      agent_server.rs
+      mcp_servers.rs
+      permissions.rs
+      tool_registry.rs
+    domain/
+      mcp_server.rs
+      permission_policy.rs
+      tool_manifest.rs
+    services/
+      config_store.rs
+      health_check.rs
+      port_allocator.rs
+      process_supervisor.rs
+      secret_store.rs
+      tool_registry_store.rs
+  tests/
+    agent_server_supervisor_tests.rs
+    tool_registry_store_tests.rs
+```
+
+## 应用启动
+
+`src/main.rs` 只调用：
+
+```rust
+opendesign_desktop_host::run();
+```
+
+`src/lib.rs` 创建 Tauri app，并注册当前 command：
+
+```txt
+start_agent_server
+start_mcp_server
+stop_mcp_server
+get_tool_registry
+resume_interrupt
+```
+
+`tauri.conf.json` 当前配置：
+
+- productName：`OpenDesign Agent Host`
+- identifier：`ai.opendesign.agenthost`
+- devUrl：`http://localhost:1420`
+- frontendDist：`../dist`
+- 主窗口：`1280 x 840`
+- bundle：`active: false`
+
+`capabilities/default.json` 当前只启用 `core:default`。
+
+## Command 层
+
+Command 层是前端唯一可调用的 Rust API。它应该保持薄封装，把业务逻辑交给 services。
+
+### `commands/agent_server.rs`
+
+`start_agent_server()`：
+
+1. 计算默认 Tool Registry 路径。
+2. 将路径转为字符串。
+3. 调用 `spawn_agent_server(registry_path)`。
+4. 将 Rust error 转换为前端可接收的 `String`。
+
+### `commands/mcp_servers.rs`
+
+`start_mcp_server(server_id)` 当前只支持：
+
+```txt
+dlubal-rfem
+```
+
+流程：
+
+1. 校验 server id。
+2. 读取 RFEM MCP 默认端口 `8765`。
+3. 通过 `spawn_python_process(...)` 启动 `packages/mcp-servers/dlubal-rfem/server.py`。
+4. 生成 endpoint：`http://127.0.0.1:8765/mcp`。
+5. 调用 `ToolRegistryStore::register_rfem_running(endpoint)`。
+6. 返回新的 `ToolRegistrySnapshot`。
+
+`stop_mcp_server(server_id)` 当前也是最小占位：只校验 id 并返回当前 snapshot，没有停止实际进程，也没有更新 provider status。
+
+### `commands/tool_registry.rs`
+
+`get_tool_registry()`：
+
+1. 使用默认路径创建 `ToolRegistryStore`。
+2. 调用 `read_or_default()`。
+3. 返回 snapshot。
+
+如果文件不存在，service 会返回空 snapshot。
+
+### `commands/permissions.rs`
+
+`resume_interrupt(decision)` 当前是占位实现，接收 `serde_json::Value` 并直接返回 `Ok(())`。
+
+后续如果 Tauri 参与审批恢复，应在这里完成：
+
+- payload 校验。
+- 本地审计记录。
+- 与 LangGraph resume API 或前端 runtime 的边界对齐。
+
+如果最终由前端 LangGraph runtime 直接 resume，这个 command 可以只承担审计或被移除。
+
+## Domain 层
+
+Domain 层放跨 command / service 的数据结构和常量。
+
+### `domain/tool_manifest.rs`
+
+定义 Rust 版 Tool Registry snapshot：
+
+- `ToolRegistrySnapshot`
+- `ToolProviderSnapshot`
+- `ToolSnapshot`
+- `InterruptPolicy`
+
+`serde(rename_all = "camelCase")` 用于保证 Rust 的 `updated_at`、`allowed_decisions` 序列化为 registry 契约中的 `updatedAt`、`allowedDecisions`。
+
+这些结构必须与以下文件同步：
+
+- `packages/tool-contracts/schemas/tool-registry.schema.json`
+- `apps/agent-server/app/tool_registry/schema.py`
+- `apps/desktop-host/src/lib/toolRegistry.ts`
+
+### `domain/mcp_server.rs`
+
+当前只有 `McpServerProcess`：
+
+```txt
+id
+endpoint
+```
+
+后续如果需要跟踪 child process、健康状态、日志路径或 provider manifest，可扩展这里或新增更明确的 domain model。
+
+### `domain/permission_policy.rs`
+
+当前只定义 `READ` 和 `EXECUTE` 常量。风险等级的完整枚举目前主要存在于 Tool Registry schema 和前端 / Python 类型中。
+
+后续建议把风险等级和 decision 类型统一为 Rust enum，减少字符串拼写错误。
+
+## Service 层
+
+### `services/config_store.rs`
+
+负责选择本地 Tool Registry 默认路径：
+
+```txt
+%APPDATA%/OpenDesign/tool-registry/current.json
+```
+
+如果没有 `APPDATA`，回退到相对路径：
+
+```txt
+.opendesign/OpenDesign/tool-registry/current.json
+```
+
+路径选择应集中在这里，不应散落到 command 或前端。
+
+### `services/port_allocator.rs`
+
+当前固定 RFEM MCP 端口：
+
+```txt
+8765
+```
+
+后续多 provider 或多实例运行时，应从固定端口演进为端口分配和冲突检测服务。
+
+### `services/process_supervisor.rs`
+
+本地进程管理核心。当前包含两类启动：
+
+#### Agent Server
+
+`spawn_agent_server(registry_path)` 的防重复逻辑：
+
+1. 如果已有被当前进程追踪的 child 且仍在运行，直接返回。
+2. 如果 `127.0.0.1:2024/ok` 已返回 `{"ok":true}`，认为已有 LangGraph server 运行，直接返回。
+3. 再次检查 child slot。
+4. 启动：
+
+```txt
+langgraph dev --host 127.0.0.1 --port 2024
+cwd: ../../../apps/agent-server
+env: OPENDESIGN_TOOL_REGISTRY_PATH=<registry_path>
+```
+
+进程句柄存储在：
+
+```txt
+OnceLock<Mutex<Option<Child>>>
+```
+
+#### MCP Server
+
+`spawn_python_process(cwd, script, port_env)` 当前是通用 Python 进程启动函数：
+
+```txt
+python <script>
+cwd: <cwd>
+env: <port_env>
+```
+
+RFEM MCP server 由 `commands/mcp_servers.rs` 调用该函数启动。
+
+当前 MCP child 没有被追踪，也没有 stop 实现。
+
+### `services/tool_registry_store.rs`
+
+Tool Registry 文件读写服务。
+
+当前行为：
+
+- `read_or_default()`：文件不存在时返回空 snapshot。
+- `write(snapshot)`：创建父目录并写入 pretty JSON。
+- `register_rfem_running(endpoint)`：
+  - 读取现有 snapshot 或空 snapshot。
+  - revision 加 1。
+  - 更新 `updatedAt`。
+  - 写入一个 running provider：`dlubal-rfem`。
+  - 写入两个工具：
+    - `dlubal_rfem.get_active_model_info`，risk `read`，无需审批。
+    - `dlubal_rfem.run_calculation`，risk `execute`，需要 `approve` / `reject`。
+  - 写回文件并返回 snapshot。
+
+这里是当前 Desktop Host 写入 Tool Registry 的事实来源。
+
+### `services/health_check.rs`
+
+当前 `wait_for_http_endpoint(...)` 是占位实现，直接返回 `true`。
+
+真实健康检查已经部分存在于 `process_supervisor.rs` 的 Agent Server `/ok` 探测中。后续可以把 HTTP 健康检查统一收敛到 `health_check.rs`。
+
+### `services/secret_store.rs`
+
+当前 `local_mcp_token()` 返回固定 `local-dev-token`。
+
+这只是开发占位。后续本地 MCP 鉴权、token 轮换、系统 keychain 集成应从这里演进，不应把 token 写在前端或 registry 中。
+
+## Tool Registry 写入流程
+
+```mermaid
+sequenceDiagram
+    participant UI as "React"
+    participant Cmd as "Tauri command"
+    participant Proc as "process_supervisor"
+    participant Store as "ToolRegistryStore"
+    participant File as "current.json"
+    participant Agent as "Agent Server"
+
+    UI->>Cmd: start_mcp_server("dlubal-rfem")
+    Cmd->>Proc: spawn_python_process(...)
+    Cmd->>Store: register_rfem_running(endpoint)
+    Store->>File: write snapshot
+    Cmd-->>UI: ToolRegistrySnapshot
+    Agent->>File: read_tool_registry()
+```
+
+关键点：
+
+- Tauri 是 registry 写入方。
+- Agent Server 是 registry 读取方。
+- React 前端只接收 snapshot 并渲染。
+- MCP server 不直接修改 registry。
+
+## Agent Server 启动流程
+
+```mermaid
+sequenceDiagram
+    participant UI as "React App"
+    participant Cmd as "start_agent_server"
+    participant Config as "config_store"
+    participant Proc as "process_supervisor"
+    participant LG as "langgraph dev"
+
+    UI->>Cmd: startAgentServer()
+    Cmd->>Config: default_tool_registry_path()
+    Cmd->>Proc: spawn_agent_server(path)
+    Proc->>Proc: check tracked child
+    Proc->>Proc: GET 127.0.0.1:2024/ok
+    Proc->>LG: spawn langgraph dev
+    Proc-->>Cmd: Result
+    Cmd-->>UI: Result
+```
+
+`spawn_agent_server` 的设计目标是避免重复启动多个 `langgraph dev` 进程，并允许用户已经手动启动 Agent Server 时直接复用。
+
+## 错误处理
+
+当前 command 统一返回：
+
+```rust
+Result<T, String>
+```
+
+service 内部多用 `anyhow::Result`，command 边界再 `.map_err(|error| error.to_string())`。
+
+短期这足够支持 MVP。后续建议引入结构化错误：
+
+- code：稳定错误码。
+- message：用户可见摘要。
+- detail：开发诊断信息。
+- source：agent_server、mcp_server、registry、permission 等。
+
+这样前端可以展示明确修复动作，而不是只打印 `console.error`。
+
+## 测试入口
+
+当前 Tauri/Rust 测试：
+
+```txt
+src-tauri/tests/
+  agent_server_supervisor_tests.rs
+  tool_registry_store_tests.rs
+```
+
+常用命令：
+
+```powershell
+cd D:\AI\Opendesign\apps\desktop-host\src-tauri
+cargo test
+cargo check
+```
+
+针对当前核心服务：
+
+```powershell
+cargo test --test agent_server_supervisor_tests
+cargo test --test tool_registry_store_tests
+```
+
+跨层闭环使用：
+
+```powershell
+cd D:\AI\Opendesign
+.\scripts\smoke-core-loop.ps1
+```
+
+## 扩展规则
+
+### 新增 MCP provider
+
+短期步骤：
+
+1. 在 `packages/mcp-servers/<provider>` 放置 server 和 manifest。
+2. 在 Tauri service 中读取 manifest 或补充 provider catalog。
+3. 在 command 层支持 `start_mcp_server(provider_id)`。
+4. 启动进程后写入 Tool Registry snapshot。
+5. 返回 snapshot 给前端。
+
+不要让前端硬编码 provider 的 `cwd`、端口、环境变量或工具清单。
+
+### 新增 stop / restart
+
+当前 `stop_mcp_server` 没有停止进程。补齐时需要：
+
+- 追踪 MCP child process。
+- 处理用户手动启动的外部进程。
+- 更新 provider status 为 `stopped` 或 `error`。
+- 保留或清理 tools 的 enabled 状态。
+- 返回新的 snapshot。
+
+### 新增健康检查
+
+建议把健康检查集中在 `services/health_check.rs`：
+
+- Agent Server：`GET /ok`。
+- MCP server：HTTP endpoint 探测或 MCP initialize。
+- 外部桌面软件：通过 MCP tool 或 provider 自己的 health endpoint 暴露。
+
+### 新增密钥或本地鉴权
+
+不要把 token 放进前端 bundle 或 Tool Registry snapshot。Tauri 层应负责：
+
+- 生成或读取本地 token。
+- 注入 MCP server 环境变量。
+- 给 Agent Server 提供连接所需的本地凭据。
+- 后续接入 OS keychain。
+
+### 新增配置
+
+配置入口应优先在 Tauri service 层落地，再通过 command 给前端。典型配置：
+
+- Agent Server 端口。
+- MCP provider 启用状态。
+- provider 安装路径。
+- Tool Registry 路径。
+- 日志目录。
+
+## 当前已知缺口
+
+- MCP server child process 没有被追踪。
+- `stop_mcp_server` 尚未停止真实进程。
+- `health_check.rs` 是占位实现。
+- `secret_store.rs` 使用固定开发 token。
+- `resume_interrupt` 是占位实现。
+- provider catalog / manifest 读取尚未通用化，RFEM 逻辑仍硬编码。
+- command 错误仍是字符串，缺少结构化错误码。
+- Agent Server 与 MCP server 日志路径尚未暴露给前端。

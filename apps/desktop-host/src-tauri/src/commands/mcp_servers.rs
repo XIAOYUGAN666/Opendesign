@@ -1,10 +1,8 @@
 use crate::{
     domain::tool_manifest::ToolRegistrySnapshot,
     services::{
-        config_store::default_tool_registry_path,
-        port_allocator::default_rfem_mcp_port,
-        process_supervisor::spawn_python_process,
-        tool_registry_store::ToolRegistryStore,
+        config_store::default_tool_registry_path, port_allocator::default_rfem_mcp_port,
+        process_supervisor::spawn_python_process, tool_registry_store::ToolRegistryStore,
     },
 };
 

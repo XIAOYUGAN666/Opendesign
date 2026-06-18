@@ -1,6 +1,5 @@
 use crate::services::{
-    config_store::default_tool_registry_path,
-    process_supervisor::spawn_agent_server,
+    config_store::default_tool_registry_path, process_supervisor::spawn_agent_server,
 };
 
 #[tauri::command]

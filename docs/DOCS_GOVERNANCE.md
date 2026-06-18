@@ -28,18 +28,6 @@ Scope: Windows desktop agent mainline
 
 如果历史文档和当前代码冲突，以当前代码和 `docs/architecture/windows-desktop-agent-core-loop.md` 为准。
 
-## 禁止恢复的旧入口
-
-当前态文档不得把以下路径描述为主线：
-
-- 根目录 `src/`
-- 根目录 `src-tauri/`
-- 根目录 `package.json`
-- 根目录 `langgraph.json`
-- `backend/`
-
-新增能力必须先归类到 Desktop Host、Agent Server、MCP server 或 Tool Contracts，再进入对应目录。
-
 ## 提交要求
 
 - 改动架构边界时同步更新架构文档。

@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "vite --port 1420 --strictPort",
     "build": "tsc && vite build",
     "test": "vitest run",
     "tauri": "tauri"
@@ -13,6 +13,7 @@
     "@assistant-ui/react": "latest",
     "@assistant-ui/react-langgraph": "latest",
     "@assistant-ui/react-mcp": "latest",
+    "@langchain/langgraph-sdk": "^1.9.23",
     "@tauri-apps/api": "latest",
     "react": "latest",
     "react-dom": "latest"
