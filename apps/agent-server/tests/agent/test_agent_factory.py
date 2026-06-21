@@ -1,40 +1,62 @@
 from __future__ import annotations
 
-import json
-from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 
 from app.agent.agent import make_agent
+from app.agent.models import AgentRuntimeContext, DEFAULT_MODEL_ID
 
 
 @pytest.mark.asyncio
-async def test_make_agent_reads_registry_and_returns_graph(monkeypatch, tmp_path: Path) -> None:
-    registry_path = tmp_path / "current.json"
-    registry_path.write_text(
-        json.dumps(
-            {
-                "revision": 1,
-                "updatedAt": "2026-06-17T00:00:00Z",
-                "providers": [],
-                "tools": [],
-            }
-        ),
-        encoding="utf-8",
+async def test_make_agent_builds_deep_agent_with_native_models(monkeypatch: pytest.MonkeyPatch) -> None:
+    call_order: list[str] = []
+    settings = object()
+    default_model = object()
+    models = {DEFAULT_MODEL_ID: default_model}
+    tools = [object()]
+    registry = MagicMock()
+    registry.enabled_tools.return_value = [object()]
+    interrupt_policy = {"dangerous.tool": {"allowed_decisions": ["approve", "reject"]}}
+    router = object()
+    graph = object()
+
+    def fake_load_settings() -> object:
+        call_order.append("load_settings")
+        return settings
+
+    def fake_create_model_catalog(received_settings: object) -> dict[str, object]:
+        call_order.append("create_model_catalog")
+        assert received_settings is settings
+        return models
+
+    async def fake_load_enabled_tools(received_registry: object) -> list[object]:
+        call_order.append("load_enabled_tools")
+        assert received_registry is registry
+        return tools
+
+    create_deep_agent = MagicMock(return_value=graph)
+
+    monkeypatch.setattr("app.agent.agent.load_settings", fake_load_settings)
+    monkeypatch.setattr("app.agent.agent.configure_tracing", lambda: call_order.append("configure_tracing"))
+    monkeypatch.setattr("app.agent.agent.create_model_catalog", fake_create_model_catalog)
+    monkeypatch.setattr("app.agent.agent.read_tool_registry", lambda: registry)
+    monkeypatch.setattr("app.agent.agent.load_enabled_tools", fake_load_enabled_tools)
+    monkeypatch.setattr("app.agent.agent.build_interrupt_policy", lambda tools: interrupt_policy)
+    monkeypatch.setattr("app.agent.agent.create_model_router", lambda received_models, logger: router)
+    monkeypatch.setattr("app.agent.agent.load_system_prompt", lambda: "system prompt")
+    monkeypatch.setattr("app.agent.agent.create_deep_agent", create_deep_agent)
+
+    result = await make_agent({})
+
+    assert result is graph
+    assert call_order[:3] == ["load_settings", "configure_tracing", "create_model_catalog"]
+    assert call_order.index("load_settings") < call_order.index("load_enabled_tools")
+    create_deep_agent.assert_called_once_with(
+        model=models[DEFAULT_MODEL_ID],
+        tools=tools,
+        system_prompt="system prompt",
+        middleware=[router],
+        context_schema=AgentRuntimeContext,
+        interrupt_on=interrupt_policy,
     )
-    monkeypatch.setenv("OPENDESIGN_TOOL_REGISTRY_PATH", str(registry_path))
-    monkeypatch.setenv("OPENDESIGN_MODEL", "openai:gpt-5.4-mini")
-
-    created = {}
-
-    def fake_create_deep_agent(**kwargs):
-        created.update(kwargs)
-        return {"graph": "fake"}
-
-    monkeypatch.setattr("app.agent.agent.create_deep_agent", fake_create_deep_agent)
-
-    graph = await make_agent({})
-
-    assert graph == {"graph": "fake"}
-    assert created["model"] == "openai:gpt-5.4-mini"
-    assert created["tools"] == []

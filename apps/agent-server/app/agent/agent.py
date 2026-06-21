@@ -1,14 +1,17 @@
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import Any
 
 from deepagents import create_deep_agent
 
-from app.agent.model import get_model_name
+from app.agent.model_routing import create_model_router
+from app.agent.models import AgentRuntimeContext, DEFAULT_MODEL_ID, create_model_catalog
 from app.agent.permissions import build_interrupt_policy
 from app.agent.tool_loader import load_enabled_tools
 from app.observability.tracing import configure_tracing
+from app.settings import load_settings
 from app.tool_registry.reader import read_tool_registry
 
 
@@ -20,14 +23,19 @@ def load_system_prompt() -> str:
 
 
 async def make_agent(config: dict[str, Any] | None = None) -> Any:
+    settings = load_settings()
     configure_tracing()
+    models = create_model_catalog(settings)
     registry = read_tool_registry()
     tools = await load_enabled_tools(registry)
     interrupt_on = build_interrupt_policy(registry.enabled_tools())
+    router = create_model_router(models, logging.getLogger("agent.model_routing"))
 
     return create_deep_agent(
-        model=get_model_name(),
+        model=models[DEFAULT_MODEL_ID],
         tools=tools,
-        instructions=load_system_prompt(),
+        system_prompt=load_system_prompt(),
+        middleware=[router],
+        context_schema=AgentRuntimeContext,
         interrupt_on=interrupt_on,
     )
