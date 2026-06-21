@@ -4,8 +4,9 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from langchain.agents.middleware import ModelRequest, wrap_model_call
+from langchain.agents.middleware import AgentMiddleware, ModelRequest
 from langchain_core.messages import BaseMessage, HumanMessage
+from langgraph.config import get_config
 
 from app.agent.models import AgentRuntimeContext, ConcreteModelId
 
@@ -50,15 +51,28 @@ def route_dynamic_model(score: RouteScore) -> ConcreteModelId:
     return "deepseek:deepseek-v4-pro" if score.total >= ADVANCED_SCORE else "deepseek:deepseek-v4-flash"
 
 
-def create_model_router(models: dict[ConcreteModelId, Any], logger: Any):
-    @wrap_model_call
-    def route_model(request: ModelRequest, handler: Any):
+def record_resolved_model(resolved: ConcreteModelId) -> None:
+    try:
+        config = get_config()
+    except RuntimeError:
+        return
+    config.setdefault("metadata", {})["resolved_model"] = resolved
+
+
+class ModelRouterMiddleware(AgentMiddleware):
+    tools = ()
+
+    def __init__(self, models: dict[ConcreteModelId, Any], logger: Any) -> None:
+        self.models = models
+        self.logger = logger
+
+    def _override_request(self, request: ModelRequest) -> ModelRequest:
         context = request.runtime.context
         requested = context.modelName if isinstance(context, AgentRuntimeContext) else "dynamic"
         score = score_conversation(list(request.messages))
         resolved = route_dynamic_model(score) if requested == "dynamic" else requested
-        request.runtime.config.setdefault("metadata", {})["resolved_model"] = resolved
-        logger.info(
+        record_resolved_model(resolved)
+        self.logger.info(
             "model_routed",
             extra={
                 "requested_model": requested,
@@ -67,6 +81,14 @@ def create_model_router(models: dict[ConcreteModelId, Any], logger: Any):
                 "reasons": score.reasons,
             },
         )
-        return handler(request.override(model=models[resolved]))
+        return request.override(model=self.models[resolved])
 
-    return route_model
+    def wrap_model_call(self, request: ModelRequest, handler: Any) -> Any:
+        return handler(self._override_request(request))
+
+    async def awrap_model_call(self, request: ModelRequest, handler: Any) -> Any:
+        return await handler(self._override_request(request))
+
+
+def create_model_router(models: dict[ConcreteModelId, Any], logger: Any):
+    return ModelRouterMiddleware(models, logger)

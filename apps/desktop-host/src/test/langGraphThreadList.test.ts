@@ -86,20 +86,22 @@ describe("LangGraph thread list adapter", () => {
   });
 
   it("creates LangGraph threads with assistant metadata", async () => {
-    const create = vi.fn(async () => langGraphThread({ thread_id: "local-1" }));
+    const remoteThreadId = "11111111-1111-4111-8111-111111111111";
+    const create = vi.fn(async () => langGraphThread({ thread_id: remoteThreadId }));
     const adapter = createLangGraphThreadListAdapter({
       assistantId: "agent",
       client: { threads: { create } },
+      createRemoteThreadId: () => remoteThreadId,
     });
 
     await expect(adapter.initialize("local-1")).resolves.toEqual({
-      externalId: "local-1",
-      remoteId: "local-1",
+      externalId: remoteThreadId,
+      remoteId: remoteThreadId,
     });
     expect(create).toHaveBeenCalledWith({
       ifExists: "do_nothing",
       metadata: { archived: false, opendesign_assistant: "agent" },
-      threadId: "local-1",
+      threadId: remoteThreadId,
     });
   });
 

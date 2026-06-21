@@ -12,15 +12,9 @@ class FakeMcpClient:
     def __init__(self, config: dict[str, dict[str, Any]]) -> None:
         self.provider_id = next(iter(config))
 
-    async def __aenter__(self) -> "FakeMcpClient":
+    async def get_tools(self) -> list[str]:
         if self.provider_id == "bad":
             raise RuntimeError("provider unavailable")
-        return self
-
-    async def __aexit__(self, exc_type: object, exc: object, traceback: object) -> None:
-        return None
-
-    async def get_tools(self) -> list[str]:
         return [f"{self.provider_id}.tool"]
 
 

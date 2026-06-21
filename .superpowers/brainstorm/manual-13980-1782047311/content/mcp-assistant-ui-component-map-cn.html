@@ -1,0 +1,64 @@
+<h2>assistant-ui 组件映射：输入框下方 MCP 工具栏</h2>
+<p class="subtitle">结论：没有一个现成的 Search and tools 成品组件可直接套用，但可以用 assistant-ui primitives 搭出正确边界。</p>
+
+<div class="mockup">
+  <div class="mockup-header">组件职责</div>
+  <div class="mockup-body">
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">
+      <div style="border:1px solid #ddd; border-radius:8px; padding:12px;">
+        <strong>输入框外壳</strong><br><br>
+        ComposerPrimitive.Root<br>
+        ComposerPrimitive.Input<br>
+        ComposerPrimitive.Send / Cancel<br>
+        ComposerPrimitive.Attachments<br><br>
+        <em>工具栏作为 Root 内部的自定义 footer。</em>
+      </div>
+
+      <div style="border:1px solid #ddd; border-radius:8px; padding:12px;">
+        <strong>工具状态菜单</strong><br><br>
+        shadcn Popover<br>
+        shadcn Command<br>
+        assistant-ui useAuiState / AuiIf<br>
+        本地 registry snapshot<br><br>
+        <em>没有现成 assistant-ui MCP 状态菜单适合后端固定 provider。</em>
+      </div>
+
+      <div style="border:1px solid #ddd; border-radius:8px; padding:12px;">
+        <strong>工具调用渲染</strong><br><br>
+        ToolGroup<br>
+        ToolFallback<br>
+        Toolkit render / externalTool<br>
+        useToolArgsStatus / useToolCallElapsed<br><br>
+        <em>真正调用工具时，结果和状态在消息流里渲染。</em>
+      </div>
+
+      <div style="border:1px solid #ddd; border-radius:8px; padding:12px;">
+        <strong>审批</strong><br><br>
+        Tool UI approval renderer<br>
+        respondToApproval / resume<br>
+        LangGraph interrupt resume<br><br>
+        <em>run_rfem_script 等高风险调用仍在聊天中确认。</em>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="pros-cons">
+  <div class="pros">
+    <h4>推荐使用</h4>
+    <ul>
+      <li>ComposerPrimitive：承载输入框和工具栏</li>
+      <li>ToolFallback / ToolGroup：默认工具调用展示</li>
+      <li>Toolkit render：给 RFEM 关键工具做定制卡片</li>
+      <li>AuiIf / useAuiState：读取运行、发送、取消状态</li>
+    </ul>
+  </div>
+  <div class="cons">
+    <h4>不直接使用</h4>
+    <ul>
+      <li>@assistant-ui/react-mcp：它是浏览器用户管理 MCP</li>
+      <li>McpConfigDialog：会引入添加自定义 server 的产品语义</li>
+      <li>TriggerPopover：适合 @工具 或 /命令，不适合点击工具状态菜单</li>
+    </ul>
+  </div>
+</div>

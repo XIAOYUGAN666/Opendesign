@@ -1,0 +1,79 @@
+<h2>Where should the RFEM MCP plugin live in the UI?</h2>
+<p class="subtitle">Pick the first-version placement for install/start/status/tool visibility. This is a product shell decision, not final visual polish.</p>
+
+<div class="cards">
+  <div class="card" data-choice="topbar-drawer" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div class="mockup">
+        <div class="mockup-header">Option A: Top Bar Entry + Drawer</div>
+        <div class="mockup-body">
+          <div class="mock-nav">OpenDesign | Chat | Models | <strong>Plugins: RFEM connected</strong></div>
+          <div style="display:flex; gap:16px; margin-top:14px;">
+            <div class="mock-content" style="flex:1; min-height:160px;">Chat thread</div>
+            <div class="mock-sidebar" style="width:220px;">
+              <strong>Dlubal RFEM</strong><br>
+              Installed<br>
+              Running<br>
+              Start / Stop<br>
+              Tools: 14
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>A. Top Bar + Drawer</h3>
+      <p>Fast access from the chat, minimal navigation cost. Best if plugin state is something users check often.</p>
+    </div>
+  </div>
+
+  <div class="card" data-choice="right-panel" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div class="mockup">
+        <div class="mockup-header">Option B: Persistent Right Plugin Panel</div>
+        <div class="mockup-body">
+          <div style="display:flex; gap:16px;">
+            <div class="mock-content" style="flex:1; min-height:190px;">
+              Chat thread<br><br>
+              Pending approval cards appear inline.
+            </div>
+            <div class="mock-sidebar" style="width:245px;">
+              <strong>Plugins</strong><br><br>
+              Dlubal RFEM<br>
+              Status: stopped<br>
+              <button class="mock-button">Start plugin</button><br><br>
+              Tools<br>
+              health_check<br>
+              run_rfem_script: approval
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>B. Right Plugin Panel</h3>
+      <p>Most visible and operational. Best if users need to watch RFEM state while chatting and approving actions.</p>
+    </div>
+  </div>
+
+  <div class="card" data-choice="settings-page" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div class="mockup">
+        <div class="mockup-header">Option C: Settings / Plugins Page</div>
+        <div class="mockup-body">
+          <div class="mock-nav">OpenDesign | Chat | Settings</div>
+          <div class="mock-content" style="margin-top:14px; min-height:160px;">
+            <strong>Installed plugins</strong><br><br>
+            Dlubal RFEM MCP Server<br>
+            Endpoint: 127.0.0.1:8765/mcp<br>
+            Start / Stop / Diagnostics / Tools
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>C. Dedicated Plugins Page</h3>
+      <p>Clean and scalable for many plugins. Less convenient during active RFEM modeling sessions.</p>
+    </div>
+  </div>
+</div>

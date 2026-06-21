@@ -23,8 +23,8 @@ async def load_mcp_tools(
     failures: list[McpProviderFailure] = []
     for provider_id, config in server_config.items():
         try:
-            async with MultiServerMCPClient({provider_id: dict(config)}) as client:
-                tools.extend(await client.get_tools())
+            client = MultiServerMCPClient({provider_id: dict(config)})
+            tools.extend(await client.get_tools())
         except Exception as exc:
             failures.append(McpProviderFailure(provider_id, str(exc)))
     return tools, failures

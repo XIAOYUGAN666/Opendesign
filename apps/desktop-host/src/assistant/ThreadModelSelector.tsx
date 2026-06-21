@@ -112,11 +112,9 @@ export function ThreadModelSelectorView({
 
 export function ThreadModelSelector() {
   const api = useAui();
-  const { threadCustom, threadId, threadStatus } = useAuiState((state) => ({
-    threadCustom: state.threadListItem.custom,
-    threadId: state.threads.mainThreadId,
-    threadStatus: state.threadListItem.status,
-  }));
+  const threadCustom = useAuiState((state) => state.threadListItem.custom);
+  const threadId = useAuiState((state) => state.threads.mainThreadId);
+  const threadStatus = useAuiState((state) => state.threadListItem.status);
 
   return (
     <ThreadModelSelectorView

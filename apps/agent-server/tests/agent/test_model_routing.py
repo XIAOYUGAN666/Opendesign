@@ -1,6 +1,10 @@
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
+import pytest
+from langchain.agents.middleware import ModelRequest
+from langchain_core.runnables.config import var_child_runnable_config
 from langchain_core.messages import HumanMessage
+from langgraph.runtime import Runtime
 
 from app.agent.model_routing import create_model_router, route_dynamic_model, score_conversation
 from app.agent.models import AgentRuntimeContext
@@ -33,24 +37,115 @@ def test_eight_user_turns_and_complex_keyword_use_pro() -> None:
 
 def test_explicit_model_context_overrides_dynamic_routing() -> None:
     selected = object()
+    fallback = object()
     models = {
         "openai:gpt-5.4-mini-2026-03-17": selected,
-        "deepseek:deepseek-v4-flash": object(),
+        "deepseek:deepseek-v4-flash": fallback,
         "deepseek:deepseek-v4-pro": object(),
     }
     logger = MagicMock()
-    request = MagicMock()
-    request.messages = [HumanMessage(content="```python\nprint('x')\n```")]
-    request.runtime.context = AgentRuntimeContext(modelName="openai:gpt-5.4-mini-2026-03-17")
-    request.runtime.config = {}
-    overridden = object()
-    request.override.return_value = overridden
+    request = ModelRequest(
+        model=fallback,
+        messages=[HumanMessage(content="```python\nprint('x')\n```")],
+        runtime=Runtime(context=AgentRuntimeContext(modelName="openai:gpt-5.4-mini-2026-03-17")),
+    )
     handler = MagicMock(return_value="response")
+    config = {"metadata": {}}
+    token = var_child_runnable_config.set(config)
 
-    router = create_model_router(models, logger)
-    result = router.wrap_model_call(request, handler)
+    try:
+        router = create_model_router(models, logger)
+        result = router.wrap_model_call(request, handler)
+    finally:
+        var_child_runnable_config.reset(token)
 
     assert result == "response"
-    request.override.assert_called_once_with(model=selected)
-    handler.assert_called_once_with(overridden)
-    assert request.runtime.config["metadata"]["resolved_model"] == "openai:gpt-5.4-mini-2026-03-17"
+    handler.assert_called_once()
+    routed_request = handler.call_args.args[0]
+    assert routed_request.model is selected
+    assert config["metadata"]["resolved_model"] == "openai:gpt-5.4-mini-2026-03-17"
+
+
+@pytest.mark.asyncio
+async def test_model_router_supports_async_model_calls() -> None:
+    selected = object()
+    fallback = object()
+    models = {
+        "deepseek:deepseek-v4-flash": fallback,
+        "deepseek:deepseek-v4-pro": selected,
+    }
+    logger = MagicMock()
+    request = ModelRequest(
+        model=fallback,
+        messages=[HumanMessage(content="```python\nprint('x')\n```")],
+        runtime=Runtime(context=AgentRuntimeContext(modelName="dynamic")),
+    )
+    handler = AsyncMock(return_value="response")
+    config = {"metadata": {}}
+    token = var_child_runnable_config.set(config)
+
+    try:
+        router = create_model_router(models, logger)
+        result = await router.awrap_model_call(request, handler)
+    finally:
+        var_child_runnable_config.reset(token)
+
+    assert result == "response"
+    handler.assert_awaited_once()
+    routed_request = handler.await_args.args[0]
+    assert routed_request.model is selected
+    assert config["metadata"]["resolved_model"] == "deepseek:deepseek-v4-pro"
+
+
+@pytest.mark.asyncio
+async def test_model_router_supports_langgraph_runtime_without_config() -> None:
+    selected = object()
+    fallback = object()
+    models = {
+        "deepseek:deepseek-v4-flash": fallback,
+        "deepseek:deepseek-v4-pro": selected,
+    }
+    logger = MagicMock()
+    request = ModelRequest(
+        model=fallback,
+        messages=[HumanMessage(content="```python\nprint('x')\n```")],
+        runtime=Runtime(context=AgentRuntimeContext(modelName="dynamic")),
+    )
+    handler = AsyncMock(return_value="response")
+
+    router = create_model_router(models, logger)
+    result = await router.awrap_model_call(request, handler)
+
+    assert result == "response"
+    assert not hasattr(request.runtime, "config")
+    handler.assert_awaited_once()
+    routed_request = handler.await_args.args[0]
+    assert routed_request.model is selected
+
+
+@pytest.mark.asyncio
+async def test_model_router_records_resolved_model_in_current_runnable_config() -> None:
+    selected = object()
+    fallback = object()
+    models = {
+        "deepseek:deepseek-v4-flash": fallback,
+        "deepseek:deepseek-v4-pro": selected,
+    }
+    logger = MagicMock()
+    request = ModelRequest(
+        model=fallback,
+        messages=[HumanMessage(content="```python\nprint('x')\n```")],
+        runtime=Runtime(context=AgentRuntimeContext(modelName="dynamic")),
+    )
+    handler = AsyncMock(return_value="response")
+    config = {"metadata": {}}
+    token = var_child_runnable_config.set(config)
+
+    try:
+        router = create_model_router(models, logger)
+        result = await router.awrap_model_call(request, handler)
+    finally:
+        var_child_runnable_config.reset(token)
+
+    assert result == "response"
+    assert config["metadata"]["resolved_model"] == "deepseek:deepseek-v4-pro"

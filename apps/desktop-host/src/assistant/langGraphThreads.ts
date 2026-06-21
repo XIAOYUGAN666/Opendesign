@@ -10,6 +10,7 @@ const OWNERSHIP_METADATA_KEY = "opendesign_assistant";
 const TITLE_FALLBACK_LIMIT = 40;
 
 type RemoteThreadMetadata = Awaited<ReturnType<RemoteThreadListAdapter["fetch"]>>;
+type RemoteThreadIdFactory = () => string;
 
 type LangGraphThread = {
   created_at?: string;
@@ -179,10 +180,12 @@ async function updateThreadMetadata(
 export function createLangGraphThreadListAdapter({
   assistantId,
   client,
+  createRemoteThreadId = () => crypto.randomUUID(),
   titleAssistantId = "title",
 }: {
   assistantId: string;
   client: LangGraphThreadListClient;
+  createRemoteThreadId?: RemoteThreadIdFactory;
   titleAssistantId?: string;
 }): RemoteThreadListAdapter {
   return {
@@ -210,18 +213,19 @@ export function createLangGraphThreadListAdapter({
       };
     },
 
-    async initialize(threadId) {
+    async initialize() {
       if (!client.threads.create) {
         throw new Error("LangGraph thread client does not support creation.");
       }
 
+      const remoteThreadId = createRemoteThreadId();
       const thread = await client.threads.create({
         ifExists: "do_nothing",
         metadata: {
           archived: false,
           [OWNERSHIP_METADATA_KEY]: assistantId,
         },
-        threadId,
+        threadId: remoteThreadId,
       });
       return {
         externalId: thread.thread_id,
