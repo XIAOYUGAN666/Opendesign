@@ -1,29 +1,44 @@
 {
-  "id": "dlubal-rfem",
+  "id": "dlubal-rfem-mcp_server",
   "name": "Dlubal RFEM",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "First-party MCP server for controlling RFEM on the local Windows desktop.",
   "transport": {
-    "type": "http",
+    "type": "streamable-http",
     "host": "127.0.0.1",
     "portEnv": "OPENDESIGN_RFEM_MCP_PORT",
     "path": "/mcp"
   },
   "command": {
     "program": "python",
-    "args": ["server.py"],
-    "cwd": "packages/mcp-servers/dlubal-rfem"
+    "args": ["server.py", "--transport", "streamable-http"],
+    "cwd": "packages/mcp-servers/dlubal-rfem",
+    "envFileEnv": "OPENDESIGN_ENV_FILE"
   },
   "tools": [
     {
-      "name": "dlubal_rfem.get_active_model_info",
-      "risk": "read",
-      "description": "Read active RFEM model metadata."
+      "name": "dlubal_rfem.start_rfem",
+      "displayName": "启动 RFEM",
+      "category": "lifecycle",
+      "risk": "external_effect",
+      "enabledByDefault": true,
+      "description": "Start RFEM 6 and wait for its local API.",
+      "interrupt": {
+        "required": false
+      }
     },
     {
       "name": "dlubal_rfem.run_calculation",
+      "displayName": "运行计算",
+      "category": "execute",
       "risk": "execute",
-      "description": "Run calculation on the active RFEM model."
+      "enabledByDefault": true,
+      "description": "Run calculation on the active RFEM model.",
+      "interrupt": {
+        "required": true,
+        "allowedDecisions": ["approve", "reject"],
+        "description": "确认运行 RFEM 计算"
+      }
     }
   ]
 }

@@ -1,10 +1,18 @@
 [project]
 name = "opendesign-dlubal-rfem-mcp"
-version = "0.1.0"
-requires-python = ">=3.11"
+version = "0.2.0"
+requires-python = ">=3.12"
 dependencies = [
-  "mcp",
-  "pytest>=8.2.0"
+  "fastmcp>=2.13,<3",
+  "pydantic>=2.8,<3",
+  "pydantic-settings>=2,<3",
+  "protobuf>=5,<7"
+]
+
+[project.optional-dependencies]
+test = [
+  "pytest>=8.2",
+  "pytest-asyncio>=0.23"
 ]
 
 [tool.pytest.ini_options]

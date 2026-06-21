@@ -2,10 +2,12 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-18
+Last Updated: 2026-06-22
 Scope: `apps/desktop-host/src`
 
 本文档描述 `apps/desktop-host` 的 React 前端架构。前端负责界面、assistant-ui runtime、用户输入和 Tauri command 调用，不直接管理本地进程，也不直接读写 Tool Registry 文件。
+
+> 2026-06-22 更新：RFEM MCP 入口已从左侧临时列表迁移到 assistant-ui Composer 下方工具栏。前端用户只能查看、启动、停止和禁用固定 provider 的单个工具，不能添加自定义 MCP server。Deep Agents 审批通过 `useLangGraphInterruptState` 和 `useLangGraphSendCommand` 直接 resume，不再使用 Tauri `resume_interrupt`。RFEM MCP 当前实现细节以 `../current-architecture.md` 为准。
 
 相关文档：
 
@@ -50,17 +52,23 @@ apps/desktop-host/src/
     RuntimeProvider.tsx
     ThreadView.tsx
     interrupts/
-      ApprovalCard.tsx
-      interruptPayload.ts
+      DeepAgentApprovalPanel.tsx
   lib/
     commands.ts
     toolRegistry.ts
   mcp/
-    McpServerList.tsx
+    ToolRegistryProvider.tsx
+    ComposerMcpToolbar.tsx
+    McpProviderSheet.tsx
+    McpToolList.tsx
+    McpStatusBadge.tsx
   settings/
     SettingsView.tsx
   test/
-    approvalPayload.test.ts
+    DeepAgentApproval.test.tsx
+    ComposerMcpToolbar.test.tsx
+    McpProviderSheet.test.tsx
+    ToolRegistryProvider.test.tsx
     toolRegistry.test.ts
 ```
 
@@ -74,13 +82,12 @@ ReactDOM.createRoot(...).render(<App />)
 
 `App.tsx` 是当前前端编排层：
 
-1. 初始化 `registry` state。
-2. 首次渲染后调用 `startAgentServer()`。
-3. Agent Server 启动请求完成后调用 `getToolRegistry()`。
-4. 渲染 `McpServerList` 和 `ThreadView`。
-5. 点击“启动 RFEM MCP”时调用 `startMcpServer("dlubal-rfem")` 并用返回 snapshot 更新页面。
+1. 创建 assistant-ui LangGraph runtime。
+2. 挂载 `ToolRegistryProvider`，由它启动 Agent Server、读取 Tool Registry 和最近调用历史。
+3. 将 `ComposerMcpToolbar` 注入 assistant-ui `Thread` 的 Composer 下方。
+4. 挂载 `McpProviderSheet`，用于显示固定 RFEM provider 详情、工具清单和历史。
 
-当前 `App` 将所有视图放在一个 `main` 中，尚未引入路由、布局系统或全局状态管理。
+当前 `App` 不提供 MCP marketplace、任意 URL、OAuth 或删除固定 provider 的入口。
 
 ## Runtime Provider
 
@@ -123,7 +130,7 @@ flowchart LR
 - `ComposerPrimitive.Input`
 - `ComposerPrimitive.Send`
 
-当前实现是最小 UI：消息列表只显示 `message.role`，composer 提供输入框和发送按钮。
+当前实现复用项目本地 assistant-ui registry 组件，支持 Markdown、reasoning、tool group、tool fallback、Composer 附件区和 RFEM MCP 工具栏。
 
 后续完善消息渲染时建议保持这些边界：
 
@@ -141,8 +148,10 @@ flowchart LR
 startAgentServer() -> start_agent_server
 startMcpServer(serverId) -> start_mcp_server
 stopMcpServer(serverId) -> stop_mcp_server
+refreshMcpHealth(serverId) -> refresh_mcp_health
 getToolRegistry() -> get_tool_registry
-resumeInterrupt(decision) -> resume_interrupt
+setMcpToolEnabled(providerId, toolName, enabled) -> set_mcp_tool_enabled
+listRecentToolCalls(limit) -> list_recent_tool_calls
 ```
 
 约束：
@@ -174,54 +183,42 @@ resumeInterrupt(decision) -> resume_interrupt
 
 后续如果新增 registry 字段，不要只改前端类型。必须先改契约，再同步 Python / Rust / TypeScript。
 
-## MCP Server List
+## Composer MCP Toolbar
 
-`mcp/McpServerList.tsx` 当前是 MCP provider 管理入口的最小形态：
+`mcp/ComposerMcpToolbar.tsx` 是固定 RFEM MCP provider 的主入口，位置在 assistant-ui Composer 输入区域下方。
 
-- 显示启动 RFEM MCP 的按钮。
-- 显示 registry revision。
-- 显示 provider id 和 status。
+它显示：
 
-当前只支持 `dlubal-rfem`。后续扩展为多个 MCP provider 时，推荐让 Tauri 后端返回 provider catalog 或 manifest 列表，前端按数据渲染，而不是在组件中硬编码每个 provider 的按钮和端口。
+- RFEM 状态：未运行、启动中、运行中、连接错误。
+- 已启用工具数和需确认工具数。
+- 启动、停止、重新检查和进入详情动作。
+- 搜索工具和单工具开关。
+
+`McpProviderSheet.tsx` 是详情视图，显示 provider endpoint、version、安全错误摘要、完整工具列表和最近调用记录。
 
 ## Human-in-the-loop UI
 
-`assistant/interrupts/interruptPayload.ts` 负责构造审批决策 payload：
+`assistant/interrupts/DeepAgentApprovalPanel.tsx` 负责读取 Deep Agents HITL interrupt，并构造恢复 payload：
 
 ```json
 {
   "decisions": [
-    { "type": "approve", "tool": "dlubal_rfem.run_calculation" }
+    { "type": "approve" },
+    { "type": "reject", "message": "用户拒绝执行 dlubal_rfem.run_rfem_script" }
   ]
 }
 ```
 
-`ApprovalCard.tsx` 当前提供批准和拒绝按钮，并调用 `resumeInterrupt(...)`。
-
-当前状态：
-
-- payload builder 有 Vitest 覆盖。
-- `ApprovalCard` 组件已存在。
-- `ApprovalCard` 尚未接入 `ThreadView` 的消息 part / interrupt 渲染流程。
-- Tauri 侧 `resume_interrupt` 当前是占位实现。
-
-后续实现完整 interrupt 流程时，前端职责应是：
-
-1. 从 LangGraph runtime / message part 识别 pending interrupt。
-2. 渲染审批卡片。
-3. 将用户决策传给 runtime 或 Tauri command。
-4. 显示恢复后的 run 状态。
-
-是否需要 Tauri 参与 resume 取决于最终 runtime 设计。如果 LangGraph SDK 已能直接 resume，前端应优先通过 runtime 恢复；如果需要本地审计、签名或策略校验，再通过 Tauri command 中转。
+审批面板使用 `useLangGraphInterruptState` 读取 `action_requests`，用 `useLangGraphSendCommand` 发送 `{ resume: { decisions } }`。`start_rfem` 不进入审批面板。
 
 ## 状态管理
 
 当前前端状态很少：
 
-- `App` 内部维护 `registry`。
+- `ToolRegistryProvider` 维护 registry、provider、tools、history、loading、mutation 和 error 状态。
 - assistant-ui runtime 维护线程和消息状态。
 
-短期不需要引入全局 store。后续出现以下情况时再考虑抽象状态层：
+短期不需要引入额外全局 store。后续出现以下情况时再考虑抽象状态层：
 
 - 多页面共享 registry、settings、provider catalog。
 - 需要轮询或订阅 provider health。
@@ -252,10 +249,13 @@ npm run build
 npm test
 ```
 
-当前测试：
+当前相关测试：
 
 - `src/test/toolRegistry.test.ts`
-- `src/test/approvalPayload.test.ts`
+- `src/test/ToolRegistryProvider.test.tsx`
+- `src/test/ComposerMcpToolbar.test.tsx`
+- `src/test/McpProviderSheet.test.tsx`
+- `src/test/DeepAgentApproval.test.tsx`
 
 涉及完整桌面闭环时，使用仓库根目录的 smoke 脚本：
 
@@ -287,10 +287,6 @@ cd D:\AI\Opendesign
 
 ## 当前已知缺口
 
-- 缺少应用级布局和样式。
-- 消息内容渲染还是占位，只显示 role。
-- `ApprovalCard` 尚未接入 assistant-ui runtime。
-- `resumeInterrupt` 的真实恢复语义尚未完成。
 - Agent Server URL 和 assistant id 仍硬编码。
-- MCP provider 管理只支持 RFEM 的最小按钮。
-- 启动失败、连接失败和 registry 读取失败缺少用户可见错误态。
+- 目前只有 RFEM 固定 provider，没有 provider marketplace。
+- UI 错误模型仍是字符串摘要，尚未引入结构化错误码。

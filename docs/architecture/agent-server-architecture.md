@@ -2,10 +2,12 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-18
+Last Updated: 2026-06-22
 Scope: `apps/agent-server`
 
 本文档描述 `apps/agent-server` 的开发边界、模块职责和运行流程。它是本地 LangGraph Agent Server 应用，不负责启动桌面进程，也不保存用户桌面软件状态。
+
+> 2026-06-22 更新：RFEM MCP 第一版已接入真实固定 provider `dlubal-rfem-mcp_server`。Agent Server 现在会按运行中的 MCP provider 和单工具 `enabled` 状态双重过滤工具，并把 registry interrupt policy 转换为 Deep Agents `interrupt_on`。RFEM MCP 当前实现细节以 `../current-architecture.md` 为准。
 
 相关文档：
 
@@ -125,7 +127,7 @@ Agent Server 内部的 Tool Registry Pydantic 模型。当前核心结构：
 字段与 `packages/tool-contracts/schemas/tool-registry.schema.json` 保持同构：
 
 - provider kind：`mcp`、`native`、`frontend`
-- provider status：`installed`、`running`、`stopped`、`error`
+- provider status：`installed`、`starting`、`running`、`stopped`、`error`
 - risk：`read`、`write`、`execute`、`export`、`external_effect`、`destructive`
 - decision：`approve`、`reject`、`edit`、`respond`
 
@@ -157,7 +159,7 @@ provider.endpoint -> url
 transport         -> http
 ```
 
-注意：当前实现按 provider 连接 MCP server，但不会在 Agent Server 侧再次筛选单个 tool 是否 enabled。单 tool 可见性应继续由 Desktop Host 写入 registry 和后续 MCP adapter 策略共同完善。
+注意：Agent Server 在 MCP tools 加载后会按 registry 中运行 provider 的启用工具名再次过滤，禁用的单个 MCP tool 不会进入 Deep Agents。
 
 ### `app/mcp/client.py`
 
@@ -214,19 +216,24 @@ Agent Server 把 Tool Registry 当作唯一能力入口。当前默认 snapshot 
   "updatedAt": "2026-06-17T00:00:00Z",
   "providers": [
     {
-      "id": "dlubal-rfem",
+      "id": "dlubal-rfem-mcp_server",
+      "name": "Dlubal RFEM",
       "kind": "mcp",
       "status": "running",
-      "endpoint": "http://127.0.0.1:8765/mcp"
+      "endpoint": "http://127.0.0.1:8765/mcp",
+      "version": "0.2.0"
     }
   ],
   "tools": [
     {
       "name": "dlubal_rfem.run_calculation",
-      "provider": "dlubal-rfem",
+      "displayName": "运行计算",
+      "provider": "dlubal-rfem-mcp_server",
       "kind": "mcp",
+      "category": "execute",
       "risk": "execute",
       "enabled": true,
+      "source": "manifest",
       "interrupt": {
         "required": true,
         "allowedDecisions": ["approve", "reject"],
@@ -308,7 +315,6 @@ cd D:\AI\Opendesign
 ## 当前已知缺口
 
 - `observability/tracing.py` 仍为空实现。
-- MCP tool loading 当前按 provider 连接，单个 tool 的 enabled 过滤还需要进一步落到 adapter 或 MCP 暴露策略。
 - Tool Registry 读取失败时缺少产品化错误消息。
 - Agent Server 尚未实现持久化、长期记忆、RAG、错误恢复 middleware。
-- interrupt resume 的前端到 LangGraph 恢复链路仍需要和 Desktop Host 的 `resume_interrupt` 实现对齐。
+- interrupt resume 当前由 assistant-ui LangGraph runtime 直接发送 Deep Agents decisions，Tauri 不再提供 `resume_interrupt` command。

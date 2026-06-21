@@ -1,4 +1,5 @@
 use std::{
+    collections::HashMap,
     io::{Read, Write},
     net::{SocketAddr, TcpStream},
     sync::{Mutex, OnceLock},
@@ -6,9 +7,12 @@ use std::{
 };
 
 use anyhow::Result;
-use tokio::{process::Child, process::Command, task};
+use tokio::{process::Child, process::Command, sync::Mutex as AsyncMutex, task};
+
+use super::rfem_runtime::RfemRuntime;
 
 static AGENT_SERVER_CHILD: OnceLock<Mutex<Option<Child>>> = OnceLock::new();
+static MCP_SERVER_CHILDREN: OnceLock<AsyncMutex<HashMap<String, Child>>> = OnceLock::new();
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AgentServerSpawnDecision {
@@ -62,6 +66,51 @@ pub async fn spawn_agent_server(registry_path: String) -> Result<()> {
 
     *child_slot = Some(child);
     Ok(())
+}
+
+pub async fn spawn_mcp_server(provider_id: &str, runtime: &RfemRuntime, port: u16) -> Result<()> {
+    let children = mcp_server_children();
+    let mut children = children.lock().await;
+    if let Some(child) = children.get_mut(provider_id) {
+        if child_is_still_running(child) {
+            return Ok(());
+        }
+        children.remove(provider_id);
+    }
+
+    runtime.preflight().await?;
+    let spec = runtime.launch_spec(port);
+    let child = Command::new(&spec.program)
+        .args(&spec.args)
+        .current_dir(&spec.cwd)
+        .envs(&spec.env)
+        .spawn()?;
+    children.insert(provider_id.to_string(), child);
+    Ok(())
+}
+
+pub async fn stop_mcp_server_process(provider_id: &str) -> Result<()> {
+    let child = mcp_server_children().lock().await.remove(provider_id);
+    if let Some(mut child) = child {
+        child.kill().await?;
+        let _ = child.wait().await?;
+    }
+    Ok(())
+}
+
+pub async fn mcp_server_is_tracked(provider_id: &str) -> bool {
+    let mut children = mcp_server_children().lock().await;
+    let running = children
+        .get_mut(provider_id)
+        .is_some_and(child_is_still_running);
+    if !running {
+        children.remove(provider_id);
+    }
+    running
+}
+
+fn mcp_server_children() -> &'static AsyncMutex<HashMap<String, Child>> {
+    MCP_SERVER_CHILDREN.get_or_init(|| AsyncMutex::new(HashMap::new()))
 }
 
 pub async fn agent_server_spawn_decision() -> AgentServerSpawnDecision {

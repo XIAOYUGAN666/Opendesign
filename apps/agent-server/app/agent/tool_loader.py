@@ -22,6 +22,12 @@ def build_mcp_server_config(registry: ToolRegistrySnapshot) -> dict[str, dict[st
 async def load_enabled_tools(registry: ToolRegistrySnapshot) -> list[Any]:
     mcp_config = build_mcp_server_config(registry)
     mcp_tools, failures = await load_mcp_tools(mcp_config)
+    enabled_mcp_tool_names = registry.enabled_mcp_tool_names()
+    mcp_tools = [
+        tool
+        for tool in mcp_tools
+        if getattr(tool, "name", None) in enabled_mcp_tool_names
+    ]
     logger = logging.getLogger("agent.tools")
     for failure in failures:
         logger.warning(

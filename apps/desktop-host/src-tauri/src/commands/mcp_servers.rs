@@ -1,37 +1,144 @@
+use std::time::Duration;
+
+use anyhow::{anyhow, Result};
+
 use crate::{
-    domain::tool_manifest::ToolRegistrySnapshot,
+    domain::{mcp_manifest::McpManifest, tool_manifest::ToolRegistrySnapshot},
     services::{
-        config_store::default_tool_registry_path, port_allocator::default_rfem_mcp_port,
-        process_supervisor::spawn_python_process, tool_registry_store::ToolRegistryStore,
+        config_store::default_tool_registry_path,
+        health_check::wait_for_tcp_port,
+        port_allocator::default_rfem_mcp_port,
+        process_supervisor::{mcp_server_is_tracked, spawn_mcp_server, stop_mcp_server_process},
+        rfem_runtime::{default_rfem_package_dir, resolve_rfem_runtime, RfemRuntime},
+        tool_registry_store::ToolRegistryStore,
     },
 };
 
-#[tauri::command]
-pub async fn start_mcp_server(server_id: String) -> Result<ToolRegistrySnapshot, String> {
-    if server_id != "dlubal-rfem" {
-        return Err(format!("Unsupported MCP server: {server_id}"));
-    }
-    let port = default_rfem_mcp_port();
-    spawn_python_process(
-        "../../../packages/mcp-servers/dlubal-rfem",
-        "server.py",
-        ("OPENDESIGN_RFEM_MCP_PORT", port.to_string()),
-    )
-    .await
-    .map_err(|error| error.to_string())?;
+pub const RFEM_PROVIDER_ID: &str = "dlubal-rfem-mcp_server";
 
-    let endpoint = format!("http://127.0.0.1:{port}/mcp");
+#[tauri::command]
+pub async fn list_mcp_servers() -> Result<ToolRegistrySnapshot, String> {
     ToolRegistryStore::new(default_tool_registry_path())
-        .register_rfem_running(endpoint)
+        .read_or_default()
         .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
-pub async fn stop_mcp_server(server_id: String) -> Result<ToolRegistrySnapshot, String> {
-    if server_id != "dlubal-rfem" {
-        return Err(format!("Unsupported MCP server: {server_id}"));
+pub async fn start_mcp_server(server_id: String) -> Result<ToolRegistrySnapshot, String> {
+    let store = ToolRegistryStore::new(default_tool_registry_path());
+    let runtime = match resolve_rfem_runtime() {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            return register_resolution_error(&server_id, &store, error)
+                .map_err(|error| error.to_string())
+        }
+    };
+    start_mcp_server_with_runtime(
+        &server_id,
+        &runtime,
+        &store,
+        default_rfem_mcp_port(),
+        Duration::from_secs(15),
+    )
+    .await
+    .map_err(|error| error.to_string())
+}
+
+pub async fn start_mcp_server_with_runtime(
+    server_id: &str,
+    runtime: &RfemRuntime,
+    store: &ToolRegistryStore,
+    port: u16,
+    readiness_timeout: Duration,
+) -> Result<ToolRegistrySnapshot> {
+    validate_provider_id(server_id)?;
+    let manifest = McpManifest::from_path(&runtime.manifest_path())?;
+    if manifest.id != server_id {
+        return Err(anyhow!(
+            "MCP manifest provider ID does not match {server_id}"
+        ));
     }
-    ToolRegistryStore::new(default_tool_registry_path())
-        .read_or_default()
+
+    store.register_manifest(&manifest, None, "starting")?;
+    if let Err(error) = runtime.validate_configuration() {
+        return store.set_provider_status(server_id, "error", None, Some(error.to_string()));
+    }
+    if let Err(error) = spawn_mcp_server(server_id, runtime, port).await {
+        return store.set_provider_status(server_id, "error", None, Some(error.to_string()));
+    }
+
+    let endpoint = format!("http://127.0.0.1:{port}/mcp");
+    if !wait_for_tcp_port(port, readiness_timeout).await {
+        let _ = stop_mcp_server_process(server_id).await;
+        return store.set_provider_status(
+            server_id,
+            "error",
+            None,
+            Some("RFEM MCP server did not become ready before timeout".to_string()),
+        );
+    }
+    store.set_provider_status(server_id, "running", Some(endpoint), None)
+}
+
+#[tauri::command]
+pub async fn stop_mcp_server(server_id: String) -> Result<ToolRegistrySnapshot, String> {
+    validate_provider_id(&server_id).map_err(|error| error.to_string())?;
+    stop_mcp_server_process(&server_id)
+        .await
+        .map_err(|error| error.to_string())?;
+    let store = ToolRegistryStore::new(default_tool_registry_path());
+    ensure_registered(&store, "stopped").map_err(|error| error.to_string())?;
+    store
+        .set_provider_status(&server_id, "stopped", None, None)
         .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn refresh_mcp_health(server_id: String) -> Result<ToolRegistrySnapshot, String> {
+    validate_provider_id(&server_id).map_err(|error| error.to_string())?;
+    let store = ToolRegistryStore::new(default_tool_registry_path());
+    ensure_registered(&store, "stopped").map_err(|error| error.to_string())?;
+    let port = default_rfem_mcp_port();
+    let running = mcp_server_is_tracked(&server_id).await
+        && wait_for_tcp_port(port, Duration::from_millis(300)).await;
+    let (status, endpoint) = if running {
+        ("running", Some(format!("http://127.0.0.1:{port}/mcp")))
+    } else {
+        ("stopped", None)
+    };
+    store
+        .set_provider_status(&server_id, status, endpoint, None)
+        .map_err(|error| error.to_string())
+}
+
+fn register_resolution_error(
+    server_id: &str,
+    store: &ToolRegistryStore,
+    error: anyhow::Error,
+) -> Result<ToolRegistrySnapshot> {
+    validate_provider_id(server_id)?;
+    let manifest = McpManifest::from_path(&default_rfem_package_dir().join("manifest.json"))?;
+    store.register_manifest(&manifest, None, "error")?;
+    store.set_provider_status(server_id, "error", None, Some(error.to_string()))
+}
+
+fn ensure_registered(store: &ToolRegistryStore, status: &str) -> Result<()> {
+    let snapshot = store.read_or_default()?;
+    if snapshot
+        .providers
+        .iter()
+        .any(|provider| provider.id == RFEM_PROVIDER_ID)
+    {
+        return Ok(());
+    }
+    let manifest = McpManifest::from_path(&default_rfem_package_dir().join("manifest.json"))?;
+    store.register_manifest(&manifest, None, status)?;
+    Ok(())
+}
+
+fn validate_provider_id(server_id: &str) -> Result<()> {
+    if server_id != RFEM_PROVIDER_ID {
+        return Err(anyhow!("Unsupported MCP server: {server_id}"));
+    }
+    Ok(())
 }

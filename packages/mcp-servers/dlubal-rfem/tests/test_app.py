@@ -1,0 +1,119 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import ANY, MagicMock
+
+import pytest
+from pydantic import SecretStr
+
+from dlubal_rfem_mcp_server.app import TOOL_NAMES, create_app
+from dlubal_rfem_mcp_server.config import Settings
+from dlubal_rfem_mcp_server.history import ToolHistoryStore
+from server import parse_args
+
+
+def make_settings(tmp_path: Path) -> Settings:
+    return Settings(
+        api_key=SecretStr("secret"),
+        history_path=tmp_path / "recent.json",
+        history_limit=20,
+    )
+
+
+def make_objects() -> MagicMock:
+    objects = MagicMock()
+    objects.get_active_model_info.return_value = {"activeModel": "demo.rf6"}
+    objects.run_calculation.return_value = {"status": "complete"}
+    objects.close_all_models.return_value = {"status": "closed"}
+    objects.create_model.return_value = {"status": "created"}
+    objects.get_object_list.return_value = []
+    objects.get_object_id_list.return_value = [1]
+    objects.get_object.return_value = {"no": 1}
+    objects.update_object_list.return_value = {"status": "complete"}
+    objects.update_object.return_value = {"status": "complete"}
+    objects.delete_object_list.return_value = {"status": "complete"}
+    objects.delete_object.return_value = {"status": "complete"}
+    objects.create_object_list.return_value = {"status": "complete"}
+    objects.create_object.return_value = {"status": "complete"}
+    return objects
+
+
+@pytest.mark.asyncio
+async def test_create_app_registers_all_manifest_tools(tmp_path: Path) -> None:
+    app = create_app(
+        make_settings(tmp_path),
+        session=SimpleNamespace(is_connected=True),
+        history=ToolHistoryStore(tmp_path / "recent.json"),
+        catalog=MagicMock(),
+        objects=make_objects(),
+    )
+
+    tools = await app.get_tools()
+    assert set(tools) == set(TOOL_NAMES)
+    assert len(tools) == 18
+
+
+@pytest.mark.asyncio
+async def test_tool_call_delegates_and_records_redacted_history(tmp_path: Path) -> None:
+    objects = make_objects()
+    history_path = tmp_path / "recent.json"
+    app = create_app(
+        make_settings(tmp_path),
+        session=SimpleNamespace(is_connected=True),
+        history=ToolHistoryStore(history_path),
+        catalog=MagicMock(),
+        objects=objects,
+    )
+
+    tools = await app.get_tools()
+    await tools["dlubal_rfem.create_model"].run(
+        {"model_name": "sensitive-model-name"}
+    )
+
+    objects.create_model.assert_called_once_with("sensitive-model-name")
+    payload = history_path.read_text(encoding="utf-8")
+    records = json.loads(payload)
+    assert records[0]["toolName"] == "dlubal_rfem.create_model"
+    assert records[0]["risk"] == "write"
+    assert records[0]["status"] == "complete"
+    assert "sensitive-model-name" not in payload
+
+
+@pytest.mark.asyncio
+async def test_run_script_uses_session_and_script_executor(tmp_path: Path) -> None:
+    active_app = object()
+    session = SimpleNamespace(is_connected=True, get_active_app=lambda: active_app)
+    script_executor = MagicMock(return_value="Output:\nok\n")
+    app = create_app(
+        make_settings(tmp_path),
+        session=session,
+        history=ToolHistoryStore(tmp_path / "recent.json"),
+        catalog=MagicMock(),
+        objects=make_objects(),
+        script_executor=script_executor,
+        rfem_module=object(),
+    )
+
+    tools = await app.get_tools()
+    await tools["dlubal_rfem.run_rfem_script"].run(
+        {"code": "print('secret-script')"}
+    )
+
+    script_executor.assert_called_once_with(
+        "print('secret-script')", app=active_app, rfem_module=ANY
+    )
+    assert "secret-script" not in (tmp_path / "recent.json").read_text(
+        encoding="utf-8"
+    )
+
+
+def test_cli_parses_transport_without_loading_settings() -> None:
+    args = parse_args(
+        ["--host", "127.0.0.1", "--port", "9876", "--transport", "streamable-http"]
+    )
+
+    assert args.host == "127.0.0.1"
+    assert args.port == 9876
+    assert args.transport == "streamable-http"

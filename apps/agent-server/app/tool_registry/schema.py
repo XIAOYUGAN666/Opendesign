@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field, HttpUrl
 
 RiskLevel = Literal["read", "write", "execute", "export", "external_effect", "destructive"]
 ProviderKind = Literal["mcp", "native", "frontend"]
-ProviderStatus = Literal["installed", "running", "stopped", "error"]
+ProviderStatus = Literal["installed", "starting", "running", "stopped", "error"]
 DecisionType = Literal["approve", "reject", "edit", "respond"]
 
 
@@ -19,19 +19,25 @@ class InterruptPolicy(BaseModel):
 
 class ToolProviderSnapshot(BaseModel):
     id: str
+    name: str = ""
     kind: ProviderKind
     status: ProviderStatus
     endpoint: HttpUrl | None = None
+    version: str | None = None
+    description: str = ""
     error: str | None = None
 
 
 class ToolSnapshot(BaseModel):
     name: str
+    displayName: str = ""
     provider: str
     kind: ProviderKind
+    category: str = ""
     risk: RiskLevel
     enabled: bool
     description: str = ""
+    source: str = ""
     interrupt: InterruptPolicy
 
 
@@ -50,3 +56,13 @@ class ToolRegistrySnapshot(BaseModel):
 
     def enabled_tools(self) -> list[ToolSnapshot]:
         return [tool for tool in self.tools if tool.enabled]
+
+    def enabled_mcp_tool_names(self) -> set[str]:
+        running_mcp_provider_ids = {provider.id for provider in self.enabled_mcp_providers()}
+        return {
+            tool.name
+            for tool in self.tools
+            if tool.kind == "mcp"
+            and tool.enabled
+            and tool.provider in running_mcp_provider_ids
+        }

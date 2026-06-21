@@ -1,29 +1,182 @@
 {
-  "id": "dlubal-rfem",
+  "id": "dlubal-rfem-mcp_server",
   "name": "Dlubal RFEM",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "First-party MCP server for controlling RFEM on the local Windows desktop.",
   "transport": {
-    "type": "http",
+    "type": "streamable-http",
     "host": "127.0.0.1",
     "portEnv": "OPENDESIGN_RFEM_MCP_PORT",
     "path": "/mcp"
   },
   "command": {
     "program": "python",
-    "args": ["server.py"],
-    "cwd": "packages/mcp-servers/dlubal-rfem"
+    "args": ["server.py", "--transport", "streamable-http"],
+    "cwd": "packages/mcp-servers/dlubal-rfem",
+    "envFileEnv": "OPENDESIGN_ENV_FILE"
   },
   "tools": [
     {
-      "name": "dlubal_rfem.get_active_model_info",
+      "name": "dlubal_rfem.start_rfem",
+      "displayName": "启动 RFEM",
+      "category": "lifecycle",
+      "risk": "external_effect",
+      "enabledByDefault": true,
+      "description": "Start RFEM 6 and wait for its local API.",
+      "interrupt": {"required": false}
+    },
+    {
+      "name": "dlubal_rfem.health_check",
+      "displayName": "检查 RFEM 状态",
+      "category": "read",
       "risk": "read",
-      "description": "Read active RFEM model metadata."
+      "enabledByDefault": true,
+      "description": "Read MCP server and RFEM connection health.",
+      "interrupt": {"required": false}
+    },
+    {
+      "name": "dlubal_rfem.get_active_model_info",
+      "displayName": "读取当前模型",
+      "category": "read",
+      "risk": "read",
+      "enabledByDefault": true,
+      "description": "Read active RFEM model metadata.",
+      "interrupt": {"required": false}
     },
     {
       "name": "dlubal_rfem.run_calculation",
+      "displayName": "运行计算",
+      "category": "execute",
       "risk": "execute",
-      "description": "Run calculation on the active RFEM model."
+      "enabledByDefault": true,
+      "description": "Run calculation on the active RFEM model.",
+      "interrupt": {"required": true, "allowedDecisions": ["approve", "reject"], "description": "确认运行 RFEM 计算"}
+    },
+    {
+      "name": "dlubal_rfem.run_rfem_script",
+      "displayName": "执行 RFEM 脚本",
+      "category": "execute",
+      "risk": "execute",
+      "enabledByDefault": true,
+      "description": "Execute validated Python code with a connected RFEM application.",
+      "interrupt": {"required": true, "allowedDecisions": ["approve", "reject"], "description": "确认执行 RFEM 脚本"}
+    },
+    {
+      "name": "dlubal_rfem.close_all_models",
+      "displayName": "关闭全部模型",
+      "category": "destructive",
+      "risk": "destructive",
+      "enabledByDefault": true,
+      "description": "Close all open RFEM models without saving changes.",
+      "interrupt": {"required": true, "allowedDecisions": ["approve", "reject"], "description": "确认关闭全部 RFEM 模型"}
+    },
+    {
+      "name": "dlubal_rfem.create_model",
+      "displayName": "创建模型",
+      "category": "write",
+      "risk": "write",
+      "enabledByDefault": true,
+      "description": "Create a new RFEM model.",
+      "interrupt": {"required": true, "allowedDecisions": ["approve", "reject"], "description": "确认创建 RFEM 模型"}
+    },
+    {
+      "name": "dlubal_rfem.get_object_list",
+      "displayName": "批量读取对象",
+      "category": "read",
+      "risk": "read",
+      "enabledByDefault": true,
+      "description": "Read multiple RFEM objects.",
+      "interrupt": {"required": false}
+    },
+    {
+      "name": "dlubal_rfem.get_object_id_list",
+      "displayName": "读取对象编号",
+      "category": "read",
+      "risk": "read",
+      "enabledByDefault": true,
+      "description": "Read RFEM object identifiers by type.",
+      "interrupt": {"required": false}
+    },
+    {
+      "name": "dlubal_rfem.get_object",
+      "displayName": "读取对象",
+      "category": "read",
+      "risk": "read",
+      "enabledByDefault": true,
+      "description": "Read one RFEM object.",
+      "interrupt": {"required": false}
+    },
+    {
+      "name": "dlubal_rfem.update_object_list",
+      "displayName": "批量更新对象",
+      "category": "write",
+      "risk": "write",
+      "enabledByDefault": true,
+      "description": "Update multiple RFEM objects from validated schemas.",
+      "interrupt": {"required": true, "allowedDecisions": ["approve", "reject"], "description": "确认批量更新 RFEM 对象"}
+    },
+    {
+      "name": "dlubal_rfem.update_object",
+      "displayName": "更新对象",
+      "category": "write",
+      "risk": "write",
+      "enabledByDefault": true,
+      "description": "Update one RFEM object from a validated schema.",
+      "interrupt": {"required": true, "allowedDecisions": ["approve", "reject"], "description": "确认更新 RFEM 对象"}
+    },
+    {
+      "name": "dlubal_rfem.delete_object_list",
+      "displayName": "批量删除对象",
+      "category": "destructive",
+      "risk": "destructive",
+      "enabledByDefault": true,
+      "description": "Delete multiple RFEM objects.",
+      "interrupt": {"required": true, "allowedDecisions": ["approve", "reject"], "description": "确认批量删除 RFEM 对象"}
+    },
+    {
+      "name": "dlubal_rfem.delete_object",
+      "displayName": "删除对象",
+      "category": "destructive",
+      "risk": "destructive",
+      "enabledByDefault": true,
+      "description": "Delete one RFEM object.",
+      "interrupt": {"required": true, "allowedDecisions": ["approve", "reject"], "description": "确认删除 RFEM 对象"}
+    },
+    {
+      "name": "dlubal_rfem.create_object_list",
+      "displayName": "批量创建对象",
+      "category": "write",
+      "risk": "write",
+      "enabledByDefault": true,
+      "description": "Create multiple RFEM objects from validated schemas.",
+      "interrupt": {"required": true, "allowedDecisions": ["approve", "reject"], "description": "确认批量创建 RFEM 对象"}
+    },
+    {
+      "name": "dlubal_rfem.create_object",
+      "displayName": "创建对象",
+      "category": "write",
+      "risk": "write",
+      "enabledByDefault": true,
+      "description": "Create one RFEM object from a validated schema.",
+      "interrupt": {"required": true, "allowedDecisions": ["approve", "reject"], "description": "确认创建 RFEM 对象"}
+    },
+    {
+      "name": "dlubal_rfem.list_dlubal_api_files",
+      "displayName": "列出 Dlubal API",
+      "category": "read",
+      "risk": "read",
+      "enabledByDefault": true,
+      "description": "List available Dlubal Pydantic schema modules.",
+      "interrupt": {"required": false}
+    },
+    {
+      "name": "dlubal_rfem.get_pydantic_schema",
+      "displayName": "读取对象 Schema",
+      "category": "read",
+      "risk": "read",
+      "enabledByDefault": true,
+      "description": "Read Pydantic JSON schemas for Dlubal object types.",
+      "interrupt": {"required": false}
     }
   ]
 }

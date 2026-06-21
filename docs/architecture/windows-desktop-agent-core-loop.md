@@ -58,7 +58,7 @@ sequenceDiagram
     Host->>Agent: langgraph dev --host 127.0.0.1 --port 2024
 
     User->>UI: 点击启动 RFEM MCP server
-    UI->>Host: start_mcp_server("dlubal-rfem")
+    UI->>Host: start_mcp_server("dlubal-rfem-mcp_server")
     Host->>MCP: 启动本地 Streamable HTTP MCP server
     Host->>Registry: 写入 provider、endpoint、tools、permission policy
 
@@ -105,12 +105,10 @@ Agent Server 是 LangGraph 应用边界。当前 graph id 是 `agent`，由 `app
 
 ```txt
 packages/mcp-servers/
-  dlubal-rfem/
-    server.py
-    manifest.json
-    rfem/
-      client.py
-      tools.py
+      dlubal-rfem/
+        server.py
+        manifest.json
+        dlubal_rfem_mcp_server/
 ```
 
 规则：
@@ -252,14 +250,18 @@ middleware 只处理 agent runtime 行为，不应该启动桌面进程或读写
 - 本地 LangGraph Agent Server。
 - Deep Agents graph factory。
 - Tool Registry snapshot 契约和读写。
-- 第一方 RFEM HTTP MCP server mock。
+- 第一方 `dlubal-rfem-mcp_server` HTTP MCP server。
+- RFEM MCP server 由 Tauri 子进程管理。
+- Manifest 驱动的 18 个 RFEM 工具注册。
+- 单工具禁用和 Agent Server 二次过滤。
+- Composer 下方固定 MCP 工具栏和详情 Sheet。
+- 最近工具调用脱敏历史。
 - 基于 registry 的危险工具 interrupt policy。
-- 前端 approve / reject payload。
+- 前端通过 assistant-ui LangGraph runtime 发送 Deep Agents decisions。
 - smoke script 验证核心链路。
 
 当前闭环尚未覆盖：
 
-- 真实 RFEM SDK / COM / API。
 - Agent Server 生产级持久化。
 - MCP server 鉴权、Origin 校验和完整健康检查。
 - RAG、长期记忆、OCR、截图、语音输入。

@@ -2,11 +2,12 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-18
+Last Updated: 2026-06-22
 Scope: Windows desktop agent mainline
 
 当前架构事实来源：
 
+- `../current-architecture.md`
 - `windows-desktop-agent-core-loop.md`
 - `agent-server-architecture.md`
 - `desktop-host-frontend-architecture.md`
@@ -20,3 +21,5 @@ Scope: Windows desktop agent mainline
 - 跨层 schema 位于 `packages/tool-contracts`。
 
 新增架构文档时必须基于上述新边界。
+
+涉及 Dlubal RFEM MCP、共享 `.env`、Tauri MCP 子进程、Tool Registry 单工具过滤、Deep Agents 审批和 Composer MCP UI 的当前实现细节，以 `../current-architecture.md` 为准。

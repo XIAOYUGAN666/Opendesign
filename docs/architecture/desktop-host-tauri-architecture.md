@@ -2,10 +2,12 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-18
+Last Updated: 2026-06-22
 Scope: `apps/desktop-host/src-tauri`
 
 本文档描述 `apps/desktop-host` 的 Tauri / Rust 桌面宿主架构。该层是本地设备能力边界，负责进程启动、路径选择、Tool Registry 写入和 Tauri command 暴露。
+
+> 2026-06-22 更新：Tauri 已接入真实固定 provider `dlubal-rfem-mcp_server`，从 MCP manifest 注册 18 个 RFEM 工具，负责启动/停止 MCP 子进程、健康检查、单工具开关和最近调用历史读取。`resume_interrupt` 占位 command 已移除。RFEM MCP 当前实现细节以 `../current-architecture.md` 为准。
 
 相关文档：
 
@@ -46,21 +48,24 @@ apps/desktop-host/src-tauri/
     commands/
       agent_server.rs
       mcp_servers.rs
-      permissions.rs
       tool_registry.rs
     domain/
-      mcp_server.rs
-      permission_policy.rs
+      mcp_manifest.rs
       tool_manifest.rs
     services/
       config_store.rs
       health_check.rs
       port_allocator.rs
       process_supervisor.rs
+      rfem_runtime.rs
       secret_store.rs
+      tool_history_store.rs
       tool_registry_store.rs
   tests/
     agent_server_supervisor_tests.rs
+    mcp_command_tests.rs
+    rfem_runtime_tests.rs
+    tool_history_store_tests.rs
     tool_registry_store_tests.rs
 ```
 
@@ -78,8 +83,11 @@ opendesign_desktop_host::run();
 start_agent_server
 start_mcp_server
 stop_mcp_server
+list_mcp_servers
+refresh_mcp_health
 get_tool_registry
-resume_interrupt
+set_mcp_tool_enabled
+list_recent_tool_calls
 ```
 
 `tauri.conf.json` 当前配置：
@@ -111,19 +119,22 @@ Command 层是前端唯一可调用的 Rust API。它应该保持薄封装，把
 `start_mcp_server(server_id)` 当前只支持：
 
 ```txt
-dlubal-rfem
+dlubal-rfem-mcp_server
 ```
 
 流程：
 
 1. 校验 server id。
-2. 读取 RFEM MCP 默认端口 `8765`。
-3. 通过 `spawn_python_process(...)` 启动 `packages/mcp-servers/dlubal-rfem/server.py`。
-4. 生成 endpoint：`http://127.0.0.1:8765/mcp`。
-5. 调用 `ToolRegistryStore::register_rfem_running(endpoint)`。
-6. 返回新的 `ToolRegistrySnapshot`。
+2. 解析 OpenDesign Python、RFEM 6.14 `site-packages`、MCP package 和 `apps/agent-server/.env`。
+3. 读取 `manifest.json` 并注册 provider/tools，状态先写为 `starting`。
+4. 校验 `DLUBAL_RFEM_API_KEY` 是否可由真实环境或 `OPENDESIGN_ENV_FILE` 读取。
+5. 启动 `server.py --host 127.0.0.1 --port <port> --transport streamable-http`。
+6. 使用 TCP readiness 检查 endpoint。
+7. 成功后写入 `running` 和 endpoint，失败后写入 `error` 与可操作错误摘要。
 
-`stop_mcp_server(server_id)` 当前也是最小占位：只校验 id 并返回当前 snapshot，没有停止实际进程，也没有更新 provider status。
+`stop_mcp_server(server_id)` 会停止当前追踪的 MCP 子进程并把 provider 状态更新为 `stopped`。
+
+`refresh_mcp_health(server_id)` 会检查追踪中的 MCP 子进程和 TCP 端口，并刷新 provider 状态。
 
 ### `commands/tool_registry.rs`
 
@@ -135,17 +146,9 @@ dlubal-rfem
 
 如果文件不存在，service 会返回空 snapshot。
 
-### `commands/permissions.rs`
+`set_mcp_tool_enabled(provider_id, tool_name, enabled)` 更新 registry 中单工具开关，并保留后续 manifest 重新注册时的用户选择。
 
-`resume_interrupt(decision)` 当前是占位实现，接收 `serde_json::Value` 并直接返回 `Ok(())`。
-
-后续如果 Tauri 参与审批恢复，应在这里完成：
-
-- payload 校验。
-- 本地审计记录。
-- 与 LangGraph resume API 或前端 runtime 的边界对齐。
-
-如果最终由前端 LangGraph runtime 直接 resume，这个 command 可以只承担审计或被移除。
+`list_recent_tool_calls(limit)` 从 OpenDesign 工具历史文件读取最近调用，损坏或缺失文件返回空列表。
 
 ## Domain 层
 
@@ -168,22 +171,9 @@ Domain 层放跨 command / service 的数据结构和常量。
 - `apps/agent-server/app/tool_registry/schema.py`
 - `apps/desktop-host/src/lib/toolRegistry.ts`
 
-### `domain/mcp_server.rs`
+### `domain/mcp_manifest.rs`
 
-当前只有 `McpServerProcess`：
-
-```txt
-id
-endpoint
-```
-
-后续如果需要跟踪 child process、健康状态、日志路径或 provider manifest，可扩展这里或新增更明确的 domain model。
-
-### `domain/permission_policy.rs`
-
-当前只定义 `READ` 和 `EXECUTE` 常量。风险等级的完整枚举目前主要存在于 Tool Registry schema 和前端 / Python 类型中。
-
-后续建议把风险等级和 decision 类型统一为 Rust enum，减少字符串拼写错误。
+定义 MCP manifest 的 Rust 结构，用于读取 `packages/mcp-servers/dlubal-rfem/manifest.json`。Manifest 是 RFEM 工具静态元数据来源。
 
 ## Service 层
 
@@ -202,6 +192,12 @@ endpoint
 ```
 
 路径选择应集中在这里，不应散落到 command 或前端。
+
+同一模块也集中选择工具历史路径：
+
+```txt
+%APPDATA%/OpenDesign/tool-history/recent.json
+```
 
 ### `services/port_allocator.rs`
 
@@ -240,17 +236,37 @@ OnceLock<Mutex<Option<Child>>>
 
 #### MCP Server
 
-`spawn_python_process(cwd, script, port_env)` 当前是通用 Python 进程启动函数：
+`spawn_mcp_server(provider_id, runtime, port)` 启动并追踪固定 RFEM MCP 子进程。启动前会执行 Python import preflight，启动时只传递非命令行 secret：
 
 ```txt
-python <script>
-cwd: <cwd>
-env: <port_env>
+PYTHONPATH=<RFEM 6.14 site-packages>
+OPENDESIGN_ENV_FILE=<Agent Server .env absolute path>
+OPENDESIGN_TOOL_HISTORY_PATH=<OpenDesign history path>
+OPENDESIGN_RFEM_MCP_PORT=<port>
 ```
 
-RFEM MCP server 由 `commands/mcp_servers.rs` 调用该函数启动。
+进程以 provider id 存入 MCP child map。`stop_mcp_server_process(provider_id)` 负责 kill 并 wait。
 
-当前 MCP child 没有被追踪，也没有 stop 实现。
+### `services/rfem_runtime.rs`
+
+负责解析 RFEM MCP 运行时路径和安全配置：
+
+- OpenDesign Python。
+- RFEM 6.14 `site-packages`。
+- MCP package 目录。
+- Agent Server `.env`。
+- OpenDesign 工具历史路径。
+
+支持环境变量覆盖：
+
+```txt
+OPENDESIGN_PYTHON
+OPENDESIGN_RFEM_SITE_PACKAGES
+OPENDESIGN_RFEM_PACKAGE_DIR
+OPENDESIGN_ENV_FILE
+```
+
+`validate_configuration()` 只检查 key 是否存在，不把 key 展开到 registry、日志或 command payload。
 
 ### `services/tool_registry_store.rs`
 
@@ -259,24 +275,19 @@ Tool Registry 文件读写服务。
 当前行为：
 
 - `read_or_default()`：文件不存在时返回空 snapshot。
-- `write(snapshot)`：创建父目录并写入 pretty JSON。
-- `register_rfem_running(endpoint)`：
-  - 读取现有 snapshot 或空 snapshot。
-  - revision 加 1。
-  - 更新 `updatedAt`。
-  - 写入一个 running provider：`dlubal-rfem`。
-  - 写入两个工具：
-    - `dlubal_rfem.get_active_model_info`，risk `read`，无需审批。
-    - `dlubal_rfem.run_calculation`，risk `execute`，需要 `approve` / `reject`。
-  - 写回文件并返回 snapshot。
+- 写入使用临时文件原子替换。
+- `register_manifest(...)` 从 manifest 注册 provider 和 18 个工具。
+- 重新注册时保留用户对单个工具的 enabled 选择。
+- 启动时迁移旧 `dlubal-rfem` provider alias，并写入最终 provider id `dlubal-rfem-mcp_server`。
+- `set_tool_enabled(...)` 拒绝未知 provider 或 tool。
 
 这里是当前 Desktop Host 写入 Tool Registry 的事实来源。
 
 ### `services/health_check.rs`
 
-当前 `wait_for_http_endpoint(...)` 是占位实现，直接返回 `true`。
+当前提供 TCP readiness 检查，并支持从 endpoint 解析端口后等待本地端口可连接。
 
-真实健康检查已经部分存在于 `process_supervisor.rs` 的 Agent Server `/ok` 探测中。后续可以把 HTTP 健康检查统一收敛到 `health_check.rs`。
+真实 MCP protocol-level initialize 健康检查后续可以在此模块扩展。
 
 ### `services/secret_store.rs`
 
@@ -295,9 +306,10 @@ sequenceDiagram
     participant File as "current.json"
     participant Agent as "Agent Server"
 
-    UI->>Cmd: start_mcp_server("dlubal-rfem")
-    Cmd->>Proc: spawn_python_process(...)
-    Cmd->>Store: register_rfem_running(endpoint)
+    UI->>Cmd: start_mcp_server("dlubal-rfem-mcp_server")
+    Cmd->>Store: register_manifest(status="starting")
+    Cmd->>Proc: spawn_mcp_server(...)
+    Cmd->>Store: set_provider_status("running", endpoint)
     Store->>File: write snapshot
     Cmd-->>UI: ToolRegistrySnapshot
     Agent->>File: read_tool_registry()
@@ -436,11 +448,7 @@ cd D:\AI\Opendesign
 
 ## 当前已知缺口
 
-- MCP server child process 没有被追踪。
-- `stop_mcp_server` 尚未停止真实进程。
-- `health_check.rs` 是占位实现。
 - `secret_store.rs` 使用固定开发 token。
-- `resume_interrupt` 是占位实现。
-- provider catalog / manifest 读取尚未通用化，RFEM 逻辑仍硬编码。
+- provider catalog 尚未通用化，第一版只支持固定 RFEM provider。
 - command 错误仍是字符串，缺少结构化错误码。
 - Agent Server 与 MCP server 日志路径尚未暴露给前端。

@@ -4,9 +4,8 @@ pub mod services;
 
 use commands::{
     agent_server::start_agent_server,
-    mcp_servers::{start_mcp_server, stop_mcp_server},
-    permissions::resume_interrupt,
-    tool_registry::get_tool_registry,
+    mcp_servers::{list_mcp_servers, refresh_mcp_health, start_mcp_server, stop_mcp_server},
+    tool_registry::{get_tool_registry, list_recent_tool_calls, set_mcp_tool_enabled},
 };
 
 pub fn run() {
@@ -15,8 +14,11 @@ pub fn run() {
             start_agent_server,
             start_mcp_server,
             stop_mcp_server,
+            list_mcp_servers,
+            refresh_mcp_health,
             get_tool_registry,
-            resume_interrupt
+            set_mcp_tool_enabled,
+            list_recent_tool_calls
         ])
         .run(tauri::generate_context!())
         .expect("failed to run OpenDesign Agent Host");

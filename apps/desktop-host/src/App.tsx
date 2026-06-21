@@ -1,27 +1,32 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { AssistantShell } from "./assistant/AssistantShell";
 import { RuntimeProvider } from "./assistant/RuntimeProvider";
-import { getToolRegistry, startAgentServer, startMcpServer } from "./lib/commands";
-import type { ToolRegistrySnapshot } from "./lib/toolRegistry";
-import { McpServerList } from "./mcp/McpServerList";
+import { ComposerMcpToolbar } from "./mcp/ComposerMcpToolbar";
+import { McpProviderSheet } from "./mcp/McpProviderSheet";
+import {
+  RFEM_PROVIDER_ID,
+  ToolRegistryProvider,
+} from "./mcp/ToolRegistryProvider";
 
 export function App() {
-  const [registry, setRegistry] = useState<ToolRegistrySnapshot | null>(null);
-
-  useEffect(() => {
-    startAgentServer().then(() => getToolRegistry().then(setRegistry)).catch(console.error);
-  }, []);
+  const [detailsProviderId, setDetailsProviderId] = useState<string | null>(null);
 
   return (
     <RuntimeProvider>
-      <AssistantShell
-        toolsPanel={
-          <McpServerList
-            registry={registry}
-            onStartRfem={() => startMcpServer("dlubal-rfem").then(setRegistry)}
-          />
-        }
-      />
+      <ToolRegistryProvider>
+        <AssistantShell
+          composerToolbar={
+            <ComposerMcpToolbar onOpenDetails={setDetailsProviderId} />
+          }
+        />
+        <McpProviderSheet
+          open={detailsProviderId !== null}
+          providerId={detailsProviderId ?? RFEM_PROVIDER_ID}
+          onOpenChange={(open) => {
+            if (!open) setDetailsProviderId(null);
+          }}
+        />
+      </ToolRegistryProvider>
     </RuntimeProvider>
   );
 }

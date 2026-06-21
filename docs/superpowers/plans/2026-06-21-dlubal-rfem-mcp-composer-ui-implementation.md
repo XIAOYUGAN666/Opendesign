@@ -8,6 +8,8 @@
 
 **技术栈：** Python 3.12、FastMCP 2.x、Dlubal RFEM 6.14 Python API、pytest、Rust/Tauri 2、Tokio、serde、React、TypeScript、assistant-ui 0.14、shadcn/Base UI、Vitest、Testing Library。
 
+**执行状态（2026-06-22）：** 任务 1-14 已实现并通过自动化测试；任务 15 的自动化验证已执行。真实 RFEM 桌面流程需要本机填写 `apps/agent-server/.env` 中的 `DLUBAL_RFEM_API_KEY` 后再人工确认启动、审批和工具调用行为。
+
 ---
 
 ## 已确认基线
@@ -81,7 +83,7 @@ DLUBAL_RFEM_HISTORY_LIMIT=100
 - 修改 `packages/mcp-servers/dlubal-rfem/pyproject.toml`
 - 修改 `apps/agent-server/.env.example`
 
-- [ ] **步骤 1：先写失败测试**
+- [x] **步骤 1：先写失败测试**
 
 覆盖以下行为：
 
@@ -91,7 +93,7 @@ DLUBAL_RFEM_HISTORY_LIMIT=100
 - `repr(settings)` 和序列化结果不出现 API key 明文。
 - manifest ID 为 `dlubal-rfem-mcp_server`，`command.envFileEnv` 为 `OPENDESIGN_ENV_FILE`，工具数为 18。
 
-- [ ] **步骤 2：运行失败测试**
+- [x] **步骤 2：运行失败测试**
 
 ```powershell
 cd D:\AI\Opendesign\packages\mcp-servers\dlubal-rfem
@@ -100,7 +102,7 @@ D:\AI\Opendesign\.venv\Scripts\python.exe -m pytest tests\test_config.py -v
 
 预期：因新包和配置类尚不存在而失败。
 
-- [ ] **步骤 3：实现最小配置层**
+- [x] **步骤 3：实现最小配置层**
 
 使用 `pydantic-settings`：
 
@@ -114,7 +116,7 @@ D:\AI\Opendesign\.venv\Scripts\python.exe -m pytest tests\test_config.py -v
 
 更新 `pyproject.toml`，声明 `fastmcp`、`pydantic`、`pydantic-settings`、`protobuf` 和测试依赖。manifest 中每个工具必须包含 `name`、`displayName`、`category`、`risk`、`enabledByDefault`、`description` 和 `interrupt`。
 
-- [ ] **步骤 4：验证通过**
+- [x] **步骤 4：验证通过**
 
 ```powershell
 D:\AI\Opendesign\.venv\Scripts\python.exe -m pytest tests\test_config.py -v
@@ -129,15 +131,15 @@ D:\AI\Opendesign\.venv\Scripts\python.exe -m pytest tests\test_config.py -v
 - 新建 `packages/mcp-servers/dlubal-rfem/dlubal_rfem_mcp_server/history.py`
 - 新建 `packages/mcp-servers/dlubal-rfem/tests/test_history.py`
 
-- [ ] **步骤 1：写失败测试**
+- [x] **步骤 1：写失败测试**
 
 验证记录字段仅包括 `id`、`providerId`、`toolName`、`status`、`startedAt`、`durationMs`、`risk` 和脱敏错误摘要；验证数量截断、并发写入、临时文件原子替换和损坏 JSON 恢复。
 
-- [ ] **步骤 2：实现 `ToolHistoryStore`**
+- [x] **步骤 2：实现 `ToolHistoryStore`**
 
 使用进程内锁保护读改写；写入同目录临时文件后原子替换。统一通过 `track(...)` 上下文管理器记录 `running`、`complete`、`error`，禁止接收或保存 args/result/script/API key。
 
-- [ ] **步骤 3：验证**
+- [x] **步骤 3：验证**
 
 ```powershell
 D:\AI\Opendesign\.venv\Scripts\python.exe -m pytest tests\test_history.py -v
@@ -151,15 +153,15 @@ D:\AI\Opendesign\.venv\Scripts\python.exe -m pytest tests\test_history.py -v
 - 新建 `packages/mcp-servers/dlubal-rfem/dlubal_rfem_mcp_server/lifecycle.py`
 - 新建 `packages/mcp-servers/dlubal-rfem/tests/test_session.py`
 
-- [ ] **步骤 1：写失败测试**
+- [x] **步骤 1：写失败测试**
 
 覆盖懒连接、复用活动连接、失效后重连、连接锁、`start_rfem` 幂等、启动超时和 RFEM 可执行文件不存在。
 
-- [ ] **步骤 2：实现**
+- [x] **步骤 2：实现**
 
 `RfemSession` 持有单一 `Application`，调用前做轻量健康检查，失效后只重试连接一次。`start_rfem` 使用无 shell 参数启动 RFEM，轮询 API 就绪；不得记录 API key。
 
-- [ ] **步骤 3：验证**
+- [x] **步骤 3：验证**
 
 ```powershell
 D:\AI\Opendesign\.venv\Scripts\python.exe -m pytest tests\test_session.py -v
@@ -172,15 +174,15 @@ D:\AI\Opendesign\.venv\Scripts\python.exe -m pytest tests\test_session.py -v
 - 新建 `packages/mcp-servers/dlubal-rfem/dlubal_rfem_mcp_server/script_runner.py`
 - 新建 `packages/mcp-servers/dlubal-rfem/tests/test_script_runner.py`
 
-- [ ] **步骤 1：写失败测试**
+- [x] **步骤 1：写失败测试**
 
 覆盖允许的 `app`、`rfem`、`math` 使用；拒绝 import、文件、网络、子进程、动态属性逃逸和危险内建；验证超时、stdout 截断和异常脱敏。
 
-- [ ] **步骤 2：实现**
+- [x] **步骤 2：实现**
 
 用 AST 白名单验证脚本，并在独立受控执行单元中运行。限制执行时间和输出大小。脚本文本只存在于当前调用内存，不进入历史和普通日志。
 
-- [ ] **步骤 3：验证**
+- [x] **步骤 3：验证**
 
 ```powershell
 D:\AI\Opendesign\.venv\Scripts\python.exe -m pytest tests\test_script_runner.py -v
@@ -194,15 +196,15 @@ D:\AI\Opendesign\.venv\Scripts\python.exe -m pytest tests\test_script_runner.py 
 - 新建 `packages/mcp-servers/dlubal-rfem/dlubal_rfem_mcp_server/object_service.py`
 - 新建 `packages/mcp-servers/dlubal-rfem/tests/test_object_service.py`
 
-- [ ] **步骤 1：写失败测试**
+- [x] **步骤 1：写失败测试**
 
 覆盖 schema 文件列举、路径限制、Pydantic schema 加载，以及模型创建、查询、创建、更新、删除、计算和关闭模型的参数转换。
 
-- [ ] **步骤 2：实现**
+- [x] **步骤 2：实现**
 
 优先复用 RFEM 6.14 官方包的 schema/protobuf 解析，吸收 6.13 中包装工具的稳定操作接口。所有用户路径必须限制在 Dlubal API schema 根目录；结构化数据通过 Pydantic/protobuf 转换，不做字符串拼接。
 
-- [ ] **步骤 3：验证**
+- [x] **步骤 3：验证**
 
 ```powershell
 D:\AI\Opendesign\.venv\Scripts\python.exe -m pytest tests\test_object_service.py -v
@@ -217,15 +219,15 @@ D:\AI\Opendesign\.venv\Scripts\python.exe -m pytest tests\test_object_service.py
 - 新建 `packages/mcp-servers/dlubal-rfem/tests/test_app.py`
 - 删除旧 mock 包及其过期测试
 
-- [ ] **步骤 1：写失败测试**
+- [x] **步骤 1：写失败测试**
 
 断言 18 个工具名称完整且唯一；每个工具委托到正确 service；每次调用产生脱敏历史；配置缺失时 server 启动失败并给出可操作错误。
 
-- [ ] **步骤 2：实现 `create_app()`**
+- [x] **步骤 2：实现 `create_app()`**
 
 显式使用 `@mcp.tool(name="dlubal_rfem.<name>")` 注册工具。`server.py` 只负责解析 host、port、transport，加载 `Settings` 并启动 FastMCP，不包含业务逻辑。
 
-- [ ] **步骤 3：验证包和 RFEM API 导入**
+- [x] **步骤 3：验证包和 RFEM API 导入**
 
 ```powershell
 cd D:\AI\Opendesign\packages\mcp-servers\dlubal-rfem
@@ -243,15 +245,15 @@ D:\AI\Opendesign\.venv\Scripts\python.exe -c "from fastmcp import FastMCP; from 
 - 修改 `apps/desktop-host/src-tauri/src/services/tool_registry_store.rs`
 - 扩展 `apps/desktop-host/src-tauri/tests/tool_registry_store_tests.rs`
 
-- [ ] **步骤 1：写失败测试**
+- [x] **步骤 1：写失败测试**
 
 覆盖 manifest 注册、Provider ID 迁移、默认开关、禁用单个工具后的持久化、重启保持和未知工具拒绝。
 
-- [ ] **步骤 2：实现**
+- [x] **步骤 2：实现**
 
 manifest 是工具静态元数据唯一来源；注册表只保存运行状态、健康信息、错误和用户开关。写入 `%APPDATA%/OpenDesign/tool-registry/current.json` 时原子替换，绝不写入环境变量值。
 
-- [ ] **步骤 3：验证**
+- [x] **步骤 3：验证**
 
 ```powershell
 cd D:\AI\Opendesign\apps\desktop-host\src-tauri
@@ -268,11 +270,11 @@ cargo test --test tool_registry_store_tests -- --nocapture
 - 修改 `apps/desktop-host/src-tauri/src/services/health_check.rs`
 - 新建 `apps/desktop-host/src-tauri/tests/rfem_runtime_tests.rs`
 
-- [ ] **步骤 1：写失败测试**
+- [x] **步骤 1：写失败测试**
 
 覆盖 Python、RFEM `site-packages`、MCP 包目录和 Agent Server `.env` 发现；缺失路径的错误；重复启动；停止并等待子进程；TCP 就绪超时。
 
-- [ ] **步骤 2：实现路径解析**
+- [x] **步骤 2：实现路径解析**
 
 优先读取以下覆盖：
 
@@ -292,7 +294,7 @@ D:/AI/Opendesign/packages/mcp-servers/dlubal-rfem
 D:/AI/Opendesign/apps/agent-server/.env
 ```
 
-- [ ] **步骤 3：实现子进程管理**
+- [x] **步骤 3：实现子进程管理**
 
 启动前执行 Python import preflight。启动 `server.py --host 127.0.0.1 --port <port> --transport streamable-http` 时只传递：
 
@@ -305,7 +307,7 @@ OPENDESIGN_RFEM_MCP_PORT=<port>
 
 不得把 `DLUBAL_RFEM_API_KEY` 展开为命令行参数。以 Provider ID 跟踪 child，停止时 kill 后 wait，启动后执行有界 TCP readiness 检查。
 
-- [ ] **步骤 4：验证**
+- [x] **步骤 4：验证**
 
 ```powershell
 cd D:\AI\Opendesign\apps\desktop-host\src-tauri
@@ -322,15 +324,15 @@ cargo test --test rfem_runtime_tests -- --nocapture
 - 修改 `apps/desktop-host/src-tauri/src/lib.rs`
 - 新建相应 Rust 测试
 
-- [ ] **步骤 1：写失败测试**
+- [x] **步骤 1：写失败测试**
 
 覆盖 `list_mcp_servers`、`start_mcp_server`、`stop_mcp_server`、`refresh_mcp_health`、`set_mcp_tool_enabled` 和 `list_recent_tool_calls`。
 
-- [ ] **步骤 2：实现命令**
+- [x] **步骤 2：实现命令**
 
 命令统一返回最新 provider snapshot。配置错误要映射为 `status="error"` 和用户可操作的 `lastError`，不将错误中的 secret 或环境快照返回 UI。历史读取限制最大数量并容忍损坏文件。
 
-- [ ] **步骤 3：验证**
+- [x] **步骤 3：验证**
 
 ```powershell
 cd D:\AI\Opendesign\apps\desktop-host\src-tauri
@@ -347,15 +349,15 @@ cargo test --all-targets -- --nocapture
 - 修改 `apps/agent-server/tests/agent/test_permissions.py`
 - 修改 `apps/agent-server/tests/tool_registry/test_reader.py`
 
-- [ ] **步骤 1：写失败测试**
+- [x] **步骤 1：写失败测试**
 
 覆盖只连接 `running/healthy` provider，只加载 `enabled=true` 工具；`run_rfem_script` 被禁用后不出现在下一次工具加载；完整审批矩阵与上表一致。
 
-- [ ] **步骤 2：实现**
+- [x] **步骤 2：实现**
 
 Agent Server 从 `OPENDESIGN_TOOL_REGISTRY_PATH` 读取 snapshot。先按 provider 状态过滤，再按工具开关过滤，然后构造 MCP client。Deep Agents HITL 只针对需要审批的工具生成 interrupt。
 
-- [ ] **步骤 3：验证**
+- [x] **步骤 3：验证**
 
 ```powershell
 cd D:\AI\Opendesign\apps\agent-server
@@ -372,15 +374,15 @@ D:\AI\Opendesign\.venv\Scripts\python.exe -m pytest tests\agent\test_tool_loader
 - 新建 `apps/desktop-host/src/test/ToolRegistryProvider.test.tsx`
 - 修改 `apps/desktop-host/src/App.tsx`
 
-- [ ] **步骤 1：写失败测试**
+- [x] **步骤 1：写失败测试**
 
 覆盖初始加载、启动、停止、健康刷新、单工具开关、最近历史刷新、命令失败和竞态请求处理。
 
-- [ ] **步骤 2：实现**
+- [x] **步骤 2：实现**
 
 `ToolRegistryProvider` 是固定 MCP UI 的唯一状态入口，提供 provider、tools、history、loading 和 actions。开关使用乐观更新，但失败必须回滚并展示错误。
 
-- [ ] **步骤 3：验证**
+- [x] **步骤 3：验证**
 
 ```powershell
 cd D:\AI\Opendesign\apps\desktop-host
@@ -396,17 +398,17 @@ npm test -- ToolRegistryProvider
 - 新建 `apps/desktop-host/src/mcp/ComposerMcpToolbar.tsx`
 - 新建 `apps/desktop-host/src/test/ComposerMcpToolbar.test.tsx`
 
-- [ ] **步骤 1：写失败测试**
+- [x] **步骤 1：写失败测试**
 
 覆盖输入框下方入口、`未运行/启动中/运行中/错误` 状态、启用工具数量、启动/停止动作、工具搜索、单工具开关和键盘导航。
 
-- [ ] **步骤 2：实现 UI**
+- [x] **步骤 2：实现 UI**
 
 入口放在 `ComposerPrimitive.Root` 内、输入区域下方的工具栏。触发器使用插件/插头图标、`MCP` 标签、状态点和 `已启用/总数`。Popover 顶部显示固定 `Dlubal RFEM`，中部显示搜索和工具开关，底部提供“进入详情”。
 
 使用 assistant-ui 的 Composer 状态禁用不适用动作，并复用项目 `Popover`、`Command`、`Switch`、`Tooltip`。不提供“添加服务器”、URL、OAuth 或删除 provider。
 
-- [ ] **步骤 3：验证**
+- [x] **步骤 3：验证**
 
 ```powershell
 cd D:\AI\Opendesign\apps\desktop-host
@@ -424,15 +426,15 @@ npm test -- ComposerMcpToolbar
 - 新建 `apps/desktop-host/src/test/McpProviderSheet.test.tsx`
 - 修改 `apps/desktop-host/src/test/AssistantShell.test.tsx`
 
-- [ ] **步骤 1：写失败测试**
+- [x] **步骤 1：写失败测试**
 
 覆盖详情 Sheet 的连接信息、版本、endpoint、工具分类、开关、最近调用状态和可操作错误；验证左侧旧 MCP 面板已移除，Composer 工具栏可打开详情。
 
-- [ ] **步骤 2：实现**
+- [x] **步骤 2：实现**
 
 Sheet 使用紧凑分区，不嵌套卡片：顶部 provider 状态和动作；中部完整工具列表；底部最近 N 次调用。错误区只显示安全摘要，例如“在 `apps/agent-server/.env` 设置 `DLUBAL_RFEM_API_KEY` 后重试”。
 
-- [ ] **步骤 3：验证**
+- [x] **步骤 3：验证**
 
 ```powershell
 cd D:\AI\Opendesign\apps\desktop-host
@@ -449,15 +451,15 @@ npm run build
 - 删除旧 `ApprovalCard.tsx` 和 `interruptPayload.ts`
 - 修改 tool-call 渲染注册位置
 
-- [ ] **步骤 1：写失败测试**
+- [x] **步骤 1：写失败测试**
 
 覆盖单个和多个 action request；批准和拒绝顺序保持一致；发送 `{ decisions: [...] }`；处理中按钮禁用；`start_rfem` 不出现审批卡；工具结果继续由 `ToolFallback` 渲染。
 
-- [ ] **步骤 2：实现适配器**
+- [x] **步骤 2：实现适配器**
 
 用 `useLangGraphInterruptState` 读取 interrupt，以 `allowed_decisions` 约束按钮；用 `useLangGraphSend` 恢复线程。批准映射为 `{ type: "approve" }`，拒绝映射为 `{ type: "reject", message }`，最终发送 Deep Agents 要求的 decisions 数组。
 
-- [ ] **步骤 3：验证**
+- [x] **步骤 3：验证**
 
 ```powershell
 cd D:\AI\Opendesign\apps\desktop-host
@@ -471,7 +473,7 @@ npm test -- DeepAgentApproval
 - 修改 `docs/current-architecture.md`
 - 修改本实施计划执行状态
 
-- [ ] **步骤 1：运行完整自动化验证**
+- [x] **步骤 1：运行完整自动化验证**
 
 ```powershell
 cd D:\AI\Opendesign\packages\mcp-servers\dlubal-rfem
@@ -520,7 +522,7 @@ npm run tauri dev
 7. 最近调用最多保留配置数量，重启桌面端后仍存在。
 8. 停止 provider 后进程退出，Agent Server 不再加载其工具。
 
-- [ ] **步骤 4：更新文档**
+- [x] **步骤 4：更新文档**
 
 `docs/current-architecture.md` 必须说明：固定 provider、共享 `.env`、Tauri 子进程边界、注册表过滤、Deep Agents 审批协议和 Composer MCP UI。删除所有将 `config.ini`、`CONFIG_INI_PATH` 或 `OPENDESIGN_RFEM_CONFIG_PATH` 作为现行方案的描述。
 

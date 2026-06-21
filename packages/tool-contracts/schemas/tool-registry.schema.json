@@ -17,8 +17,11 @@
         "properties": {
           "id": { "type": "string", "minLength": 1 },
           "kind": { "enum": ["mcp", "native", "frontend"] },
-          "status": { "enum": ["installed", "running", "stopped", "error"] },
+          "name": { "type": "string" },
+          "status": { "enum": ["installed", "starting", "running", "stopped", "error"] },
           "endpoint": { "type": "string" },
+          "version": { "type": "string" },
+          "description": { "type": "string" },
           "error": { "type": "string" }
         }
       }
@@ -31,13 +34,16 @@
         "additionalProperties": false,
         "properties": {
           "name": { "type": "string", "minLength": 1 },
+          "displayName": { "type": "string" },
           "provider": { "type": "string", "minLength": 1 },
           "kind": { "enum": ["mcp", "native", "frontend"] },
+          "category": { "type": "string" },
           "risk": {
             "enum": ["read", "write", "execute", "export", "external_effect", "destructive"]
           },
           "enabled": { "type": "boolean" },
           "description": { "type": "string" },
+          "source": { "type": "string" },
           "interrupt": {
             "type": "object",
             "required": ["required", "allowedDecisions", "description"],
