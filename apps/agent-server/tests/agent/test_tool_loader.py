@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+from unittest.mock import AsyncMock, patch
+
 import pytest
+from langchain_tavily import TavilySearch
 
 from app.agent.tool_loader import build_mcp_server_config, load_enabled_tools
 from app.tool_registry.schema import ToolRegistrySnapshot
 
 
-def make_registry() -> ToolRegistrySnapshot:
+@pytest.fixture
+def registry() -> ToolRegistrySnapshot:
     return ToolRegistrySnapshot.model_validate(
         {
             "revision": 3,
@@ -43,8 +47,8 @@ def make_registry() -> ToolRegistrySnapshot:
     )
 
 
-def test_build_mcp_server_config_uses_running_mcp_providers() -> None:
-    config = build_mcp_server_config(make_registry())
+def test_build_mcp_server_config_uses_running_mcp_providers(registry: ToolRegistrySnapshot) -> None:
+    config = build_mcp_server_config(registry)
 
     assert config == {
         "dlubal-rfem": {
@@ -55,16 +59,19 @@ def test_build_mcp_server_config_uses_running_mcp_providers() -> None:
 
 
 @pytest.mark.asyncio
-async def test_load_enabled_tools_returns_empty_when_no_mcp_providers() -> None:
-    registry = ToolRegistrySnapshot.model_validate(
-        {
-            "revision": 4,
-            "updatedAt": "2026-06-17T00:00:00Z",
-            "providers": [],
-            "tools": [],
-        }
-    )
+async def test_tool_loader_constructs_official_tavily_without_options(registry: ToolRegistrySnapshot) -> None:
+    with patch("app.agent.tool_loader.TavilySearch", autospec=True) as tavily_type:
+        tavily = tavily_type.return_value
+        with patch("app.agent.tool_loader.load_mcp_tools", new=AsyncMock(return_value=([], []))):
+            tools = await load_enabled_tools(registry)
 
-    tools = await load_enabled_tools(registry)
+    tavily_type.assert_called_once_with()
+    assert tools == [tavily]
 
-    assert tools == []
+
+def test_real_tavily_schema_exposes_official_dynamic_search_options(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TAVILY_API_KEY", "test-key")
+    schema = TavilySearch().args_schema.model_json_schema()["properties"]
+    assert {"query", "topic", "search_depth", "include_domains", "exclude_domains"} <= schema.keys()
+    assert "max_results" not in schema
+    assert "include_answer" not in schema

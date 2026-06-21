@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import logging
 from typing import Any
+
+from langchain_tavily import TavilySearch
 
 from app.mcp.client import load_mcp_tools
 from app.tool_registry.schema import ToolRegistrySnapshot
@@ -18,4 +21,11 @@ def build_mcp_server_config(registry: ToolRegistrySnapshot) -> dict[str, dict[st
 
 async def load_enabled_tools(registry: ToolRegistrySnapshot) -> list[Any]:
     mcp_config = build_mcp_server_config(registry)
-    return await load_mcp_tools(mcp_config)
+    mcp_tools, failures = await load_mcp_tools(mcp_config)
+    logger = logging.getLogger("agent.tools")
+    for failure in failures:
+        logger.warning(
+            "mcp_provider_failed",
+            extra={"provider_id": failure.provider_id, "error": failure.error},
+        )
+    return [TavilySearch(), *mcp_tools]
