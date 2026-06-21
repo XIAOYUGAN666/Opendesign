@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
+import { AssistantShell } from "./assistant/AssistantShell";
 import { RuntimeProvider } from "./assistant/RuntimeProvider";
-import { ThreadView } from "./assistant/ThreadView";
 import { getToolRegistry, startAgentServer, startMcpServer } from "./lib/commands";
 import type { ToolRegistrySnapshot } from "./lib/toolRegistry";
 import { McpServerList } from "./mcp/McpServerList";
@@ -14,13 +14,14 @@ export function App() {
 
   return (
     <RuntimeProvider>
-      <main>
-        <McpServerList
-          registry={registry}
-          onStartRfem={() => startMcpServer("dlubal-rfem").then(setRegistry)}
-        />
-        <ThreadView />
-      </main>
+      <AssistantShell
+        toolsPanel={
+          <McpServerList
+            registry={registry}
+            onStartRfem={() => startMcpServer("dlubal-rfem").then(setRegistry)}
+          />
+        }
+      />
     </RuntimeProvider>
   );
 }
