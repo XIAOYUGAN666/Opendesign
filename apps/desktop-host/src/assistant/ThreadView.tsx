@@ -1,8 +1,12 @@
 import { ComposerPrimitive, ThreadPrimitive } from "@assistant-ui/react";
+import { ThreadModelSelector } from "./ThreadModelSelector";
 
 export function ThreadView() {
   return (
     <ThreadPrimitive.Root>
+      <header>
+        <ThreadModelSelector />
+      </header>
       <ThreadPrimitive.Viewport>
         <ThreadPrimitive.Messages>
           {({ message }) => (
