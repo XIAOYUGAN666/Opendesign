@@ -19,6 +19,7 @@ async def test_make_agent_builds_deep_agent_with_native_models(monkeypatch: pyte
     registry.enabled_tools.return_value = [object()]
     interrupt_policy = {"dangerous.tool": {"allowed_decisions": ["approve", "reject"]}}
     router = object()
+    tool_observability = object()
     graph = object()
 
     def fake_load_settings() -> object:
@@ -38,25 +39,29 @@ async def test_make_agent_builds_deep_agent_with_native_models(monkeypatch: pyte
     create_deep_agent = MagicMock(return_value=graph)
 
     monkeypatch.setattr("app.agent.agent.load_settings", fake_load_settings)
-    monkeypatch.setattr("app.agent.agent.configure_tracing", lambda: call_order.append("configure_tracing"))
+    monkeypatch.setattr(
+        "app.agent.agent.configure_observability",
+        lambda received_settings: call_order.append("configure_observability"),
+    )
     monkeypatch.setattr("app.agent.agent.create_model_catalog", fake_create_model_catalog)
     monkeypatch.setattr("app.agent.agent.read_tool_registry", lambda: registry)
     monkeypatch.setattr("app.agent.agent.load_enabled_tools", fake_load_enabled_tools)
     monkeypatch.setattr("app.agent.agent.build_interrupt_policy", lambda tools: interrupt_policy)
     monkeypatch.setattr("app.agent.agent.create_model_router", lambda received_models, logger: router)
+    monkeypatch.setattr("app.agent.agent.create_tool_observability", lambda logger: tool_observability)
     monkeypatch.setattr("app.agent.agent.load_system_prompt", lambda: "system prompt")
     monkeypatch.setattr("app.agent.agent.create_deep_agent", create_deep_agent)
 
     result = await make_agent({})
 
     assert result is graph
-    assert call_order[:3] == ["load_settings", "configure_tracing", "create_model_catalog"]
+    assert call_order[:3] == ["load_settings", "configure_observability", "create_model_catalog"]
     assert call_order.index("load_settings") < call_order.index("load_enabled_tools")
     create_deep_agent.assert_called_once_with(
         model=models[DEFAULT_MODEL_ID],
         tools=tools,
         system_prompt="system prompt",
-        middleware=[router],
+        middleware=[router, tool_observability],
         context_schema=AgentRuntimeContext,
         interrupt_on=interrupt_policy,
     )
