@@ -239,13 +239,13 @@ type ToolRegistrySnapshot = {
 
 用户已确认：不采用左侧 RFEM 简短状态卡作为主入口。
 
-第一版采用 Composer 下方工具栏：
+第一版采用 Composer 内部的单行操作栏。附件、RFEM、模型选择器和发送按钮必须位于同一个 flex 容器中，不再为 RFEM 单独创建下一行：
 
 ```txt
 +--------------------------------------------------+
 | Composer input                                   |
 |                                                  |
-| [attachment] [RFEM: running | 16 tools]      [send]|
+| [attachment] [RFEM: running | 16 tools]  [model] [send]|
 +--------------------------------------------------+
                  |
                  v
@@ -262,6 +262,7 @@ type ToolRegistrySnapshot = {
 | UI 需求 | 优先使用的 assistant-ui 组件 | 结论 |
 | --- | --- | --- |
 | 输入框和底部工具栏容器 | `ComposerPrimitive.Root`、`ComposerPrimitive.Input`、`ComposerPrimitive.Send`、`ComposerPrimitive.Cancel`、`ComposerPrimitive.Attachments`、`ComposerPrimitive.AddAttachment` | 适配。当前项目已经使用这些 primitive，应在现有 Composer 内插入工具栏。 |
+| 模型选择器 | 项目已有 `ThreadModelSelector` / `ModelSelector` | 移入 Composer 操作栏，位于发送/取消按钮左侧；不再放在 thread 顶部 Header。 |
 | 按 thread/composer 运行状态切换按钮 | `AuiIf`、`useAuiState` | 适配。可用于运行中禁用启动、显示工具调用状态。 |
 | 工具调用消息展示 | `ToolGroup`、`ToolFallback`、toolkit `render` | 适配。普通工具先走 fallback，RFEM 关键工具再做 custom renderer。 |
 | MCP server 管理弹层 | 无直接现成组件 | 使用项目已有 shadcn `Popover`、`Command`、`Button`、`Badge`、`ScrollArea` 实现。 |
@@ -297,6 +298,17 @@ apps/desktop-host/src/components/assistant-ui/thread.tsx
 - `ComposerAttachments`
 - `ComposerPrimitive.Input`
 - `ComposerAction`
+
+操作栏布局固定为：
+
+```txt
+[ComposerAddAttachment] [ComposerMcpToolbar]  [flex spacer]  [ThreadModelSelector] [Send/Cancel]
+```
+
+- `ComposerAction` 负责承载整行，并接收 RFEM toolbar 与模型选择器节点。
+- 左侧组中，RFEM 紧跟附件加号；右侧组中，模型选择器紧邻发送/取消按钮左侧。
+- `ThreadView` 顶部 Header 中的 `ThreadModelSelector` 移除，避免出现两个模型入口。
+- 窄宽度下允许 RFEM 和模型按钮文本截断，但附件和发送/取消按钮保持可点击尺寸。
 
 应新增：
 
