@@ -7,7 +7,7 @@ Scope: `apps/desktop-host/src`
 
 本文档描述 `apps/desktop-host` 的 React 前端架构。前端负责界面、assistant-ui runtime、用户输入和 Tauri command 调用，不直接管理本地进程，也不直接读写 Tool Registry 文件。
 
-> 2026-06-22 更新：RFEM MCP 入口已从左侧临时列表迁移到 assistant-ui Composer 下方工具栏。前端用户只能查看、启动、停止和禁用固定 provider 的单个工具，不能添加自定义 MCP server。Deep Agents 审批通过 `useLangGraphInterruptState` 和 `useLangGraphSendCommand` 直接 resume，不再使用 Tauri `resume_interrupt`。RFEM MCP 当前实现细节以 `../current-architecture.md` 为准。
+> 2026-06-22 更新：桌面端已采用 Claude 风格 App Shell：自定义窗口顶栏、可折叠主侧栏、插件目录侧栏和内容区。RFEM MCP 主入口迁移到插件工作区，Composer 下方工具栏保留为快捷状态入口并可跳转详情。Deep Agents 审批通过 `useLangGraphInterruptState` 和 `useLangGraphSendCommand` 直接 resume，不再使用 Tauri `resume_interrupt`。RFEM MCP 当前实现细节以 `../current-architecture.md` 为准。
 
 相关文档：
 
@@ -53,8 +53,17 @@ apps/desktop-host/src/
     ThreadView.tsx
     interrupts/
       DeepAgentApprovalPanel.tsx
+  navigation/
+    AppNavigation.tsx
+  plugins/
+    PluginCatalogSidebar.tsx
+    PluginDetailsView.tsx
+  shell/
+    PrimarySidebar.tsx
+    WindowTitleBar.tsx
   lib/
     commands.ts
+    pluginCatalog.ts
     toolRegistry.ts
   mcp/
     ToolRegistryProvider.tsx
@@ -83,11 +92,12 @@ ReactDOM.createRoot(...).render(<App />)
 `App.tsx` 是当前前端编排层：
 
 1. 创建 assistant-ui LangGraph runtime。
-2. 挂载 `ToolRegistryProvider`，由它启动 Agent Server、读取 Tool Registry 和最近调用历史。
-3. 将 `ComposerMcpToolbar` 注入 assistant-ui `Thread` 的 Composer 下方。
-4. 挂载 `McpProviderSheet`，用于显示固定 RFEM provider 详情、工具清单和历史。
+2. 挂载 `ToolRegistryProvider`，由它启动 Agent Server、读取 Tool Registry、插件目录和最近调用历史。
+3. 挂载 `AppNavigationProvider`，管理聊天页、插件页、主侧栏折叠和前进/后退。
+4. 将 `ComposerMcpToolbar` 注入 assistant-ui `Thread` 的 Composer 下方，并把“进入详情”连接到插件工作区。
+5. 通过 `AssistantShell` 渲染窗口顶栏、主侧栏、插件目录侧栏和聊天/插件内容区。
 
-当前 `App` 不提供 MCP marketplace、任意 URL、OAuth 或删除固定 provider 的入口。
+当前插件目录只包含第一方 Dlubal RFEM MCP，不提供远程 marketplace、任意 URL、OAuth 或删除固定 provider 的入口。
 
 ## Runtime Provider
 
@@ -146,6 +156,8 @@ flowchart LR
 
 ```txt
 startAgentServer() -> start_agent_server
+listPlugins() -> list_plugins
+installPlugin(pluginId) -> install_plugin
 startMcpServer(serverId) -> start_mcp_server
 stopMcpServer(serverId) -> stop_mcp_server
 refreshMcpHealth(serverId) -> refresh_mcp_health
@@ -183,7 +195,18 @@ listRecentToolCalls(limit) -> list_recent_tool_calls
 
 后续如果新增 registry 字段，不要只改前端类型。必须先改契约，再同步 Python / Rust / TypeScript。
 
-## Composer MCP Toolbar
+## Plugin Workspace 与 Composer MCP Toolbar
+
+`plugins/PluginCatalogSidebar.tsx` 渲染可安装插件目录。首版目录只有 Dlubal RFEM MCP，但条目来自 Tauri `list_plugins` command 返回的 catalog，而不是硬编码工具清单。
+
+`plugins/PluginDetailsView.tsx` 是 RFEM MCP 的主详情页面，显示：
+
+- 插件名称、版本、Provider ID 和运行状态。
+- 安装、启动、停止和重新检查动作。
+- Endpoint、工具数量和运行错误。
+- 完整工具列表和最近调用记录。
+
+安装动作调用 Tauri `install_plugin`。启动、停止、健康检查和工具开关继续复用现有 Tool Registry command。
 
 `mcp/ComposerMcpToolbar.tsx` 是固定 RFEM MCP provider 的主入口，位置在 assistant-ui Composer 输入区域下方。
 
@@ -215,7 +238,8 @@ listRecentToolCalls(limit) -> list_recent_tool_calls
 
 当前前端状态很少：
 
-- `ToolRegistryProvider` 维护 registry、provider、tools、history、loading、mutation 和 error 状态。
+- `AppNavigationProvider` 维护当前表面、选中插件、前进/后退和主侧栏折叠状态。
+- `ToolRegistryProvider` 维护 registry、plugin catalog、provider、tools、history、loading、mutation、installingProviderId 和 error 状态。
 - assistant-ui runtime 维护线程和消息状态。
 
 短期不需要引入额外全局 store。后续出现以下情况时再考虑抽象状态层：
@@ -255,6 +279,9 @@ npm test
 - `src/test/ToolRegistryProvider.test.tsx`
 - `src/test/ComposerMcpToolbar.test.tsx`
 - `src/test/McpProviderSheet.test.tsx`
+- `src/test/AppNavigation.test.tsx`
+- `src/test/AssistantShell.test.tsx`
+- `src/test/PluginWorkspace.test.tsx`
 - `src/test/DeepAgentApproval.test.tsx`
 
 涉及完整桌面闭环时，使用仓库根目录的 smoke 脚本：
@@ -288,5 +315,5 @@ cd D:\AI\Opendesign
 ## 当前已知缺口
 
 - Agent Server URL 和 assistant id 仍硬编码。
-- 目前只有 RFEM 固定 provider，没有 provider marketplace。
+- 目前插件目录只有 RFEM 固定 provider，没有远程 provider marketplace。
 - UI 错误模型仍是字符串摘要，尚未引入结构化错误码。

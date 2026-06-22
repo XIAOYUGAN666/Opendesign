@@ -51,12 +51,14 @@ apps/desktop-host/src-tauri/
       tool_registry.rs
     domain/
       mcp_manifest.rs
+      plugin_catalog.rs
       tool_manifest.rs
     services/
       config_store.rs
       health_check.rs
       port_allocator.rs
       process_supervisor.rs
+      plugin_catalog.rs
       rfem_runtime.rs
       secret_store.rs
       tool_history_store.rs
@@ -81,6 +83,8 @@ opendesign_desktop_host::run();
 
 ```txt
 start_agent_server
+list_plugins
+install_plugin
 start_mcp_server
 stop_mcp_server
 list_mcp_servers
@@ -96,10 +100,11 @@ list_recent_tool_calls
 - identifier：`ai.opendesign.agenthost`
 - devUrl：`http://localhost:1420`
 - frontendDist：`../dist`
-- 主窗口：`1280 x 840`
+- 主窗口：`1280 x 840`，最小尺寸 `820 x 620`
+- 系统窗口装饰关闭，由前端 `WindowTitleBar` 调用 Tauri window API 控制最小化、最大化、关闭和拖动。
 - bundle：`active: false`
 
-`capabilities/default.json` 当前只启用 `core:default`。
+`capabilities/default.json` 启用 `core:default`，并显式允许最小化、最大化/还原、关闭和窗口拖动 command。
 
 ## Command 层
 
@@ -116,17 +121,35 @@ Command 层是前端唯一可调用的 Rust API。它应该保持薄封装，把
 
 ### `commands/mcp_servers.rs`
 
+`list_plugins()` 返回本地可安装插件目录。首版目录从 RFEM MCP `manifest.json` 读取名称、版本和说明，并通过 Tool Registry 判断 `installState`。
+
+`install_plugin(plugin_id)` 当前只支持：
+
+```txt
+dlubal-rfem-mcp_server
+```
+
+安装流程：
+
+1. 解析 RFEM MCP Python 和 package 目录。
+2. 校验 `server.py` 和 `manifest.json` 存在。
+3. 执行 Python import preflight，确认关键依赖可加载。
+4. 从 manifest 注册 provider 和工具，状态写为 `stopped`。
+5. 返回新的 Tool Registry snapshot。
+
+安装不启动 MCP 子进程，也不要求 `DLUBAL_RFEM_API_KEY` 已配置。重复安装是幂等的，并保留用户对单个工具的 enabled 选择。
+
 `start_mcp_server(server_id)` 当前只支持：
 
 ```txt
 dlubal-rfem-mcp_server
 ```
 
-流程：
+启动前要求 provider 已通过 `install_plugin` 注册到 Tool Registry。流程：
 
 1. 校验 server id。
 2. 解析 RFEM MCP 专用 Python、MCP package 和 `apps/agent-server/.env`。
-3. 读取 `manifest.json` 并注册 provider/tools，状态先写为 `starting`。
+3. 读取 `manifest.json` 并刷新 provider 状态为 `starting`。
 4. 校验 `DLUBAL_RFEM_API_KEY` 是否可由真实环境或 `OPENDESIGN_ENV_FILE` 读取。
 5. 启动 `server.py --host 127.0.0.1 --port <port> --transport streamable-http`。
 6. 使用 TCP readiness 检查 endpoint。
@@ -305,8 +328,11 @@ sequenceDiagram
     participant File as "current.json"
     participant Agent as "Agent Server"
 
+    UI->>Cmd: install_plugin("dlubal-rfem-mcp_server")
+    Cmd->>Store: register_manifest(status="stopped")
+    Cmd-->>UI: ToolRegistrySnapshot
     UI->>Cmd: start_mcp_server("dlubal-rfem-mcp_server")
-    Cmd->>Store: register_manifest(status="starting")
+    Cmd->>Store: set_provider_status("starting")
     Cmd->>Proc: spawn_mcp_server(...)
     Cmd->>Store: set_provider_status("running", endpoint)
     Store->>File: write snapshot
@@ -401,9 +427,9 @@ cd D:\AI\Opendesign
 短期步骤：
 
 1. 在 `packages/mcp-servers/<provider>` 放置 server 和 manifest。
-2. 在 Tauri service 中读取 manifest 或补充 provider catalog。
-3. 在 command 层支持 `start_mcp_server(provider_id)`。
-4. 启动进程后写入 Tool Registry snapshot。
+2. 在 Tauri service 中补充 provider catalog 条目和 runtime adapter。
+3. 在 command 层支持 `install_plugin(provider_id)` 和 `start_mcp_server(provider_id)`。
+4. 安装时注册 manifest，启动时更新运行状态。
 5. 返回 snapshot 给前端。
 
 不要让前端硬编码 provider 的 `cwd`、端口、环境变量或工具清单。
@@ -448,6 +474,6 @@ cd D:\AI\Opendesign
 ## 当前已知缺口
 
 - `secret_store.rs` 使用固定开发 token。
-- provider catalog 尚未通用化，第一版只支持固定 RFEM provider。
+- provider catalog 只有第一版固定 RFEM provider，尚未支持远程插件市场。
 - command 错误仍是字符串，缺少结构化错误码。
 - Agent Server 与 MCP server 日志路径尚未暴露给前端。
