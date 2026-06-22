@@ -14,7 +14,10 @@
       {
         "title": "OpenDesign Agent Host",
         "width": 1280,
-        "height": 840
+        "height": 840,
+        "minWidth": 820,
+        "minHeight": 620,
+        "decorations": false
       }
     ]
   },

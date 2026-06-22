@@ -1,0 +1,100 @@
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { useAppNavigation } from "@/navigation/AppNavigation";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  MinusIcon,
+  PanelLeftCloseIcon,
+  PanelLeftOpenIcon,
+  SquareIcon,
+  XIcon,
+} from "lucide-react";
+
+export function WindowTitleBar() {
+  const navigation = useAppNavigation();
+  const appWindow = getCurrentWindow();
+  const sidebarLabel = navigation.sidebarOpen ? "折叠侧栏" : "展开侧栏";
+  const SidebarIcon = navigation.sidebarOpen
+    ? PanelLeftCloseIcon
+    : PanelLeftOpenIcon;
+
+  return (
+    <header
+      aria-label="窗口控制栏"
+      data-tauri-drag-region
+      className="app-titlebar flex h-10 shrink-0 items-center justify-between bg-background text-foreground"
+    >
+      <div className="flex h-full items-center px-2">
+        <TitleBarButton aria-label={sidebarLabel} onClick={navigation.toggleSidebar}>
+          <SidebarIcon className="size-4" />
+        </TitleBarButton>
+        <TitleBarButton
+          aria-label="后退"
+          onClick={navigation.goBack}
+          disabled={!navigation.canGoBack}
+        >
+          <ArrowLeftIcon className="size-4" />
+        </TitleBarButton>
+        <TitleBarButton
+          aria-label="前进"
+          onClick={navigation.goForward}
+          disabled={!navigation.canGoForward}
+        >
+          <ArrowRightIcon className="size-4" />
+        </TitleBarButton>
+      </div>
+
+      <div className="flex h-full items-center">
+        <WindowButton aria-label="最小化" onClick={() => void appWindow.minimize()}>
+          <MinusIcon className="size-4" />
+        </WindowButton>
+        <WindowButton
+          aria-label="最大化或还原"
+          onClick={() => void appWindow.toggleMaximize()}
+        >
+          <SquareIcon className="size-3.5" />
+        </WindowButton>
+        <WindowButton
+          aria-label="关闭"
+          className="hover:bg-red-500 hover:text-white"
+          onClick={() => void appWindow.close()}
+        >
+          <XIcon className="size-4" />
+        </WindowButton>
+      </div>
+    </header>
+  );
+}
+
+function TitleBarButton({
+  className,
+  ...props
+}: React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      className={cn("size-8 rounded-md text-muted-foreground", className)}
+      {...props}
+    />
+  );
+}
+
+function WindowButton({
+  className,
+  ...props
+}: React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button
+      type="button"
+      className={cn(
+        "flex h-10 w-12 items-center justify-center text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
