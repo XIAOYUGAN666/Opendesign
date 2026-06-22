@@ -3,9 +3,9 @@
 Owner: OpenDesign Team  
 Status: Active  
 Last Updated: 2026-06-22  
-Scope: Desktop Host、Agent Server、Dlubal RFEM MCP 第一版
+Scope: Desktop Host、Agent Server、MCP、Native Tools、Frontend Headless Tools、Deep Agents Skills
 
-本文档记录当前已经落地的主线架构事实。历史分层文档仍可用于理解基础边界；涉及 RFEM MCP、工具注册表、审批和 Composer UI 的细节以本文为准。
+本文档记录当前已经落地的主线架构事实。旧 RFEM 专用工具接口不再保留兼容；RFEM 现在只是 Tool Registry 下的一个第一方 MCP provider。
 
 ## 总体边界
 
@@ -19,23 +19,71 @@ flowchart LR
     Tauri --> Supervisor["MCP process supervisor"]
     Supervisor --> RFEMMCP["dlubal-rfem-mcp_server"]
     Agent --> Registry
-    Agent --> MCPClient["MultiServerMCPClient"]
+    Agent --> Native["Native tools"]
+    Agent --> MCPClient["MCP session manager"]
+    Agent --> FrontendTools["Frontend headless tools"]
+    Agent --> Skills["app/agent/skills"]
     MCPClient --> RFEMMCP
-    Agent --> DeepAgents["Deep Agents"]
-    DeepAgents --> HITL["HumanInTheLoopMiddleware"]
-    HITL --> Runtime
 ```
 
-- Deep Agents 是顶层 agent harness。
-- LangGraph Agent Server 是 runs、threads、streaming、interrupt/resume 协议层。
-- LangChain 提供模型、工具、middleware 和 MCP adapter 基础层。
-- Tauri Desktop Host 是本机进程、路径、registry 和工具历史的控制面。
-- React 前端继续使用 `useLangGraphRuntime` 直连 `http://127.0.0.1:2024`。
-- MCP provider 固定由 OpenDesign 管理，前端用户不能添加任意 MCP server。
+- Desktop Host 是本地控制面，负责进程、路径、registry 写入和插件安装/启动。
+- Agent Server 是工具加载、模型路由、MCP 会话、审批和 Deep Agents harness 的运行面。
+- React 前端只通过 Tauri command 表达本地控制意图，通过 LangGraph runtime 连接 Agent Server。
+- Tool Registry 是 OpenDesign 产品层的工具策略来源：是否启用、风险等级、审批策略、UI 位置、provider 类型和执行位置都从 registry snapshot 读取。
+- MCP provider 固定由 OpenDesign 管理，当前不提供用户自定义 MCP server 入口。
 
-## 固定 RFEM Provider
+## Tool Registry
 
-第一版 RFEM provider 全链路 ID 固定为：
+Registry 路径：
+
+```txt
+%APPDATA%/OpenDesign/tool-registry/current.json
+```
+
+Registry 中保存：
+
+- provider：`id`、`kind`、`status`、`endpoint`、`sessionMode`、`reloadPolicy`、`ui`、错误摘要等。
+- tool：`name`、`displayName`、`domain`、`capability`、`origin`、`execution`、`risk`、`enabled`、`interrupt`、`requirements`、`ui` 等。
+
+当前 provider 类型：
+
+- `native`：Agent Server 本地工具，例如 `web_search`。
+- `mcp`：通过 MCP provider 暴露的工具，例如 RFEM。
+- `frontend`：由浏览器执行的 headless tool，例如读取当前选择。
+
+当前 tool 执行位置：
+
+- `server`：Agent Server 执行。
+- `mcp`：MCP provider 执行。
+- `client`：前端浏览器执行。
+
+安全约束：
+
+- API key、工具参数、RFEM 脚本、模型输出和工具结果不写入 registry。
+- Desktop Host 是 registry 主要写入方；Agent Server 是读取方。
+- Agent Server 在 graph 构造和工具调用前都会根据最新 registry 过滤工具，禁用工具不会继续执行。
+
+## 当前内置工具
+
+### Native provider
+
+固定 provider：
+
+```txt
+opendesign-agent-native
+```
+
+当前工具：
+
+```txt
+web_search
+```
+
+`web_search` 默认禁用。前端 Composer 输入框右侧工具栏提供“搜索”按钮，可单独开关该工具。执行时由 Agent Server 读取 `TAVILY_API_KEY`，未配置时不会在启动阶段阻塞 Agent Server。
+
+### MCP provider
+
+当前第一方 MCP provider：
 
 ```txt
 dlubal-rfem-mcp_server
@@ -47,89 +95,129 @@ dlubal-rfem-mcp_server
 packages/mcp-servers/dlubal-rfem
 ```
 
-Python package：
+该 provider 从 manifest 注册 RFEM 工具。运行状态、endpoint、工具开关和审批策略写入 Tool Registry。RFEM provider 使用 stateful MCP session，由 Agent Server 的 session manager 维护生命周期。
+
+### Frontend headless tools
+
+前端 headless tools 是 Agent 请求、浏览器执行、再把结果 resume 给 Agent 的工具协议模板。当前白名单在前端维护，后端只暴露受控工具名。
+
+当前模板工具：
 
 ```txt
-dlubal_rfem_mcp_server
+frontend_get_selection
 ```
 
-该 provider 同时提供脚本执行工具和结构化 RFEM 操作工具，共 18 个工具。`start_rfem` 不需要审批；计算、脚本执行、创建、更新、删除和关闭模型需要 Deep Agents 审批。
+它用于后续读取用户当前选择、画布上下文等浏览器态信息。当前实现是协议骨架，实际业务工具应继续通过白名单扩展，不允许 Agent 任意调用浏览器能力。
 
 ## 环境与密钥
 
-RFEM API key 不使用 RFEM 安装目录、当前工作目录或独立 `config.ini`。开发环境统一复用 Git 忽略的 Agent Server 环境文件：
+开发环境统一复用 Agent Server 环境文件：
 
 ```txt
 apps/agent-server/.env
 ```
 
-预留变量：
+常用变量：
 
 ```dotenv
+DEEPSEEK_API_KEY=
+OPENAI_API_KEY=
+TAVILY_API_KEY=
 DLUBAL_RFEM_API_KEY=
 DLUBAL_RFEM_API_KEY_NAME=default
 DLUBAL_RFEM_API_URL=localhost
 DLUBAL_RFEM_HISTORY_LIMIT=100
 ```
 
-配置优先级：
-
-1. MCP 子进程真实环境变量。
-2. `OPENDESIGN_ENV_FILE` 指向的 `.env`。
-3. 代码中的非敏感默认值。
-
-Tauri 启动 MCP server 时只传递：
-
-```txt
-OPENDESIGN_ENV_FILE=<apps/agent-server/.env absolute path>
-OPENDESIGN_TOOL_HISTORY_PATH=<OpenDesign history path>
-OPENDESIGN_RFEM_MCP_PORT=<port>
-```
-
-`DLUBAL_RFEM_API_KEY` 不写入命令行、Tool Registry、工具历史、普通日志或 UI payload。缺失或为空时 provider 进入 `error` 状态，并向 UI 返回可操作错误，例如提示在 `apps/agent-server/.env` 设置 `DLUBAL_RFEM_API_KEY` 后重试。
+`TAVILY_API_KEY` 是搜索工具运行时依赖；`DLUBAL_RFEM_API_KEY` 是 RFEM MCP provider 启动前依赖。密钥不写入命令行、Tool Registry、工具历史、普通日志或 UI payload。
 
 ## Tauri 控制面
 
 Tauri 负责：
 
-- 发现 RFEM MCP 专用 Python、RFEM MCP 包目录和共享 `.env`。
-- RFEM MCP 专用 venv 内安装 `dlubal.api`，并从本机 RFEM 6.14 随附包复制 `dlubal.pydantic_schema` 支持 schema 工具。
-- 从 `packages/mcp-servers/dlubal-rfem/manifest.json` 注册 provider 和工具元数据。
-- 启动、停止和健康检查 `dlubal-rfem-mcp_server` 子进程。
-- 写入 `%APPDATA%/OpenDesign/tool-registry/current.json`。
-- 读取 `%APPDATA%/OpenDesign/tool-history/recent.json`。
-- 持久化单工具启用/禁用状态。
+- 启动本地 Agent Server。
+- 从 manifest 安装第一方 MCP provider。
+- 启动、停止和健康检查 MCP 子进程。
+- 写入 Tool Registry snapshot。
+- 读取工具历史。
+- 持久化任意 provider/tool 的启用状态。
 
-前端可调用的 MCP/registry 命令包括：
+当前前端可调用命令包括：
 
 ```txt
+start_agent_server
+list_plugins
+install_plugin
 list_mcp_servers
 start_mcp_server
 stop_mcp_server
 refresh_mcp_health
 get_tool_registry
-set_mcp_tool_enabled
+set_tool_enabled
 list_recent_tool_calls
 ```
 
-`resume_interrupt` 已从 Tauri command 链路移除。Deep Agents interrupt 由 assistant-ui LangGraph runtime 直接 resume。
+旧 `set_mcp_tool_enabled` 已删除。
 
-## Tool Registry
+## Agent Server
 
-Tool Registry 是 Agent 可见工具的唯一入口：
+Agent Server 位于：
 
 ```txt
-%APPDATA%/OpenDesign/tool-registry/current.json
+apps/agent-server
 ```
 
-Registry 中保存：
+当前 graph factory：
 
-- provider id、name、kind、status、endpoint、version、description、error。
-- tool name、displayName、provider、kind、category、risk、enabled、description、source、interrupt。
+```txt
+app/agent/agent.py:make_agent
+```
 
-Manifest 是 RFEM 工具静态元数据来源；registry 保存运行状态和用户开关。API key、工具参数、脚本文本和工具结果都不进入 registry。
+它负责：
 
-Agent Server 每次构造 graph 时读取 registry，先筛选 `status == "running"` 的 MCP provider，再按 `enabled == true` 筛选单个 MCP tool。禁用 `dlubal_rfem_run_rfem_script` 后，下一次 Agent 工具加载不会包含该工具。
+- 读取 Tool Registry snapshot。
+- 加载 enabled native tools。
+- 通过 MCP session manager 加载 enabled/running MCP provider 的工具。
+- 加载 frontend headless tools 模板。
+- 将 registry interrupt policy 转换为 Deep Agents `interrupt_on`。
+- 装配模型路由、动态工具过滤、工具观测 middleware 和 Deep Agents harness。
+- 加载 `app/agent/skills` 下的 OpenDesign 封闭 skills。
+
+它不负责启动 MCP server、停止本地进程、写 registry 或管理桌面插件安装。
+
+## Deep Agents Skills
+
+OpenDesign 的 Deep Agents skills 只从包内目录读取：
+
+```txt
+apps/agent-server/app/agent/skills
+```
+
+Deep Agents virtual filesystem 挂载为：
+
+```txt
+/skills/
+```
+
+不会读取工作区或用户目录下的 `.agents/skills`。当前模板：
+
+```txt
+rfem_modeling/SKILL.md
+```
+
+后续新增封闭 skill 时，直接在 `app/agent/skills/<skill_name>/SKILL.md` 添加，并保证 frontmatter 包含 `name` 和 `description`。
+
+## 前端工具入口
+
+Composer 输入框右侧工具栏顺序：
+
+```txt
++  搜索  MCP 工具
+```
+
+- “搜索”按钮控制 `opendesign-agent-native/web_search`。
+- “MCP 工具”菜单按 provider 分组展示 MCP tools，并允许逐个启用/禁用。
+- 插件详情页继续展示 provider 状态、启动/停止、endpoint、工具列表和最近调用历史。
 
 ## 工具历史
 
@@ -152,98 +240,34 @@ Agent Server 每次构造 graph 时读取 registry，先筛选 `status == "runni
 
 历史中不保存工具参数、RFEM 脚本、返回结果或 API key。
 
-## Agent Server
+## 长期扩展规则
 
-Agent Server 位于：
+新增工具时按 provider 类型和执行位置归类：
 
-```txt
-apps/agent-server
-```
+1. OpenDesign 自己实现且在 Agent Server 执行的能力放到 native tools。
+2. 外部服务或本地软件协议放到 MCP provider。
+3. 需要浏览器/画布上下文的能力放到 frontend headless tools。
+4. 长期行为知识、工作流和领域约束放到 `app/agent/skills`，不要塞进工具注册表。
 
-当前 graph factory：
+新增字段时必须同步：
 
-```txt
-app/agent/agent.py:make_agent
-```
-
-它负责：
-
-- 读取 Tool Registry snapshot。
-- 通过 `MultiServerMCPClient` 加载运行中且启用的 MCP tools。
-- 将 registry interrupt policy 转换为 Deep Agents `interrupt_on`。
-- 装配模型路由、工具观测 middleware 和 Deep Agents harness。
-
-它不负责启动 MCP server、停止本地进程、写 registry 或管理 RFEM 密钥。
-
-## Composer MCP UI
-
-前端 MCP 入口放在 assistant-ui Composer 输入区域下方，不放在左侧状态卡。
-
-主要组件：
-
-```txt
-src/mcp/ToolRegistryProvider.tsx
-src/mcp/ComposerMcpToolbar.tsx
-src/mcp/McpProviderSheet.tsx
-src/mcp/McpToolList.tsx
-src/mcp/McpStatusBadge.tsx
-```
-
-UI 能力：
-
-- 显示 RFEM 未运行、启动中、运行中、连接错误。
-- 显示启用工具数和需确认工具数。
-- 启动、停止、重新检查固定 provider。
-- 搜索工具。
-- 禁用或重新启用单个工具。
-- 打开详情 Sheet 查看 endpoint、版本、错误、完整工具清单和最近调用。
-
-不提供：
-
-- 添加自定义 MCP server。
-- 输入 MCP URL。
-- OAuth 配置。
-- 删除固定 provider。
-
-`@assistant-ui/react-mcp` 只作为 user-managed MCP 的参考，不作为第一版主数据流。
-
-## Deep Agents 审批
-
-高风险工具由 LangChain `HumanInTheLoopMiddleware` 通过 Deep Agents `interrupt_on` 暂停 run。前端使用：
-
-```txt
-useLangGraphInterruptState
-useLangGraphSendCommand
-```
-
-将用户决定恢复为 Deep Agents 期望的 payload：
-
-```json
-{
-  "decisions": [
-    { "type": "approve" },
-    { "type": "reject", "message": "用户拒绝执行 ..." }
-  ]
-}
-```
-
-审批顺序与 `action_requests` 顺序保持一致。`dlubal_rfem_start_rfem` 不进入审批面板。
+- `packages/tool-contracts/schemas/tool-registry.schema.json`
+- `apps/agent-server/app/tool_registry/schema.py`
+- `apps/desktop-host/src/lib/toolRegistry.ts`
+- `apps/desktop-host/src-tauri/src/domain/tool_manifest.rs`
 
 ## 验证入口
 
 常用自动化验证：
 
 ```powershell
-cd D:\AI\Opendesign\packages\mcp-servers\dlubal-rfem
-D:\AI\Opendesign\.venvs\dlubal-rfem-mcp\Scripts\python.exe -m pytest -v
-
 cd D:\AI\Opendesign\apps\agent-server
-D:\AI\Opendesign\.venvs\agent-server\Scripts\python.exe -m pytest -v
+uv run python -m pytest -q
 
 cd D:\AI\Opendesign\apps\desktop-host
 npm test
 npm run build
 
 cd D:\AI\Opendesign\apps\desktop-host\src-tauri
-cargo test --all-targets -- --nocapture
+cargo test --lib
 ```

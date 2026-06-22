@@ -56,7 +56,7 @@ def write_tool_registry(path: Path, registry: ToolRegistrySnapshot) -> None:
             delete=False,
         ) as temp:
             temp_path = temp.name
-            temp.write(registry.model_dump_json(indent=2))
+            temp.write(registry.model_dump_json(indent=2, by_alias=True))
             temp.write("\n")
             temp.flush()
             os.fsync(temp.fileno())

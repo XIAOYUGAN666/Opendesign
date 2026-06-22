@@ -1,10 +1,9 @@
 import { AssistantShell } from "./assistant/AssistantShell";
 import { RuntimeProvider } from "./assistant/RuntimeProvider";
-import { ComposerMcpToolbar } from "./mcp/ComposerMcpToolbar";
-import { ToolRegistryProvider } from "./mcp/ToolRegistryProvider";
+import { ComposerToolBar } from "./tools/ComposerToolBar";
+import { ToolRegistryProvider } from "./tools/ToolRegistryProvider";
 import {
   AppNavigationProvider,
-  useAppNavigation,
 } from "./navigation/AppNavigation";
 
 export function App() {
@@ -20,12 +19,5 @@ export function App() {
 }
 
 function DesktopApp() {
-  const navigation = useAppNavigation();
-  return (
-    <AssistantShell
-      composerToolbar={
-        <ComposerMcpToolbar onOpenDetails={navigation.openPlugin} />
-      }
-    />
-  );
+  return <AssistantShell composerToolbar={<ComposerToolBar />} />;
 }

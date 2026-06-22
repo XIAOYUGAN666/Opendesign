@@ -45,13 +45,13 @@ export function McpToolList({
         <CommandInput
           value={query}
           onValueChange={setQuery}
-          placeholder="搜索 RFEM 工具"
-          aria-label="搜索 RFEM 工具"
+          placeholder="搜索 MCP 工具"
+          aria-label="搜索 MCP 工具"
         />
       </Command>
       <ul
         role="list"
-        aria-label="RFEM 工具列表"
+        aria-label="MCP 工具列表"
         className="flex max-h-72 flex-col gap-1 overflow-y-auto pr-1"
       >
         {visibleTools.map((tool) => {

@@ -30,12 +30,12 @@ export function refreshMcpHealth(serverId: string): Promise<ToolRegistrySnapshot
   return invoke("refresh_mcp_health", { serverId });
 }
 
-export function setMcpToolEnabled(
+export function setToolEnabled(
   providerId: string,
   toolName: string,
   enabled: boolean,
 ): Promise<ToolRegistrySnapshot> {
-  return invoke("set_mcp_tool_enabled", { providerId, toolName, enabled });
+  return invoke("set_tool_enabled", { providerId, toolName, enabled });
 }
 
 export function listRecentToolCalls(

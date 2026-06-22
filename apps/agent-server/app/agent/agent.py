@@ -9,6 +9,8 @@ from deepagents import create_deep_agent
 from app.agent.model_routing import create_model_router
 from app.agent.models import AgentRuntimeContext, DEFAULT_MODEL_ID, create_model_catalog
 from app.agent.permissions import build_interrupt_policy
+from app.agent.skill_loader import create_skills_backend
+from app.agent.tool_filtering import create_tool_filtering
 from app.agent.tool_observability import create_tool_observability
 from app.agent.tool_loader import load_enabled_tools
 from app.observability.tracing import configure_observability
@@ -32,13 +34,17 @@ async def make_agent(config: dict[str, Any] | None = None) -> Any:
     tools = await load_enabled_tools(registry, registry_path=registry_path)
     interrupt_on = build_interrupt_policy(registry.enabled_tools())
     router = create_model_router(models, logging.getLogger("agent.model_routing"))
+    tool_filtering = create_tool_filtering(registry_path, logging.getLogger("agent.tools"))
     tool_observability = create_tool_observability(logging.getLogger("agent.tools"))
+    skills_backend, skills = create_skills_backend()
 
     return create_deep_agent(
         model=models[DEFAULT_MODEL_ID],
         tools=tools,
         system_prompt=load_system_prompt(),
-        middleware=[router, tool_observability],
+        middleware=[router, tool_filtering, tool_observability],
+        backend=skills_backend,
+        skills=skills,
         context_schema=AgentRuntimeContext,
         interrupt_on=interrupt_on,
     )

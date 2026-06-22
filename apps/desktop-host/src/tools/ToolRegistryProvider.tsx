@@ -14,28 +14,25 @@ import {
   listPlugins,
   listRecentToolCalls,
   refreshMcpHealth,
-  setMcpToolEnabled,
+  setToolEnabled as setToolEnabledCommand,
   startAgentServer,
   startMcpServer,
   stopMcpServer,
 } from "@/lib/commands";
 import type { PluginCatalogEntry } from "@/lib/pluginCatalog";
-import {
-  findProvider,
-  toolsForProvider,
-  type ToolCallHistoryRecord,
-  type ToolProviderSnapshot,
-  type ToolRegistrySnapshot,
-  type ToolSnapshot,
+import type {
+  ToolCallHistoryRecord,
+  ToolProviderSnapshot,
+  ToolRegistrySnapshot,
+  ToolSnapshot,
 } from "@/lib/toolRegistry";
 
-export const RFEM_PROVIDER_ID = "dlubal-rfem-mcp_server";
 const DEFAULT_HISTORY_LIMIT = 100;
 
 type ToolRegistryContextValue = {
   registry: ToolRegistrySnapshot | null;
   catalog: PluginCatalogEntry[];
-  provider: ToolProviderSnapshot | null;
+  providers: ToolProviderSnapshot[];
   tools: ToolSnapshot[];
   history: ToolCallHistoryRecord[];
   isLoading: boolean;
@@ -46,11 +43,13 @@ type ToolRegistryContextValue = {
   approvalToolsCount: number;
   reload: () => Promise<void>;
   installProvider: (pluginId: string) => Promise<void>;
-  startProvider: () => Promise<void>;
-  stopProvider: () => Promise<void>;
-  refreshHealth: () => Promise<void>;
+  startProvider: (providerId: string) => Promise<void>;
+  stopProvider: (providerId: string) => Promise<void>;
+  refreshHealth: (providerId: string) => Promise<void>;
   refreshHistory: () => Promise<void>;
-  setToolEnabled: (toolName: string, enabled: boolean) => Promise<void>;
+  setToolEnabled: (providerId: string, toolName: string, enabled: boolean) => Promise<void>;
+  providerById: (providerId: string) => ToolProviderSnapshot | null;
+  toolsByProvider: (providerId: string) => ToolSnapshot[];
 };
 
 const ToolRegistryContext = createContext<ToolRegistryContextValue | null>(null);
@@ -152,33 +151,42 @@ export function ToolRegistryProvider({ children }: PropsWithChildren) {
     [applyRegistryRequest, refreshCatalog],
   );
 
-  const startProvider = useCallback(async () => {
-    setIsMutating(true);
-    await applyRegistryRequest(() => startMcpServer(RFEM_PROVIDER_ID));
-    setIsMutating(false);
-  }, [applyRegistryRequest]);
+  const startProvider = useCallback(
+    async (providerId: string) => {
+      setIsMutating(true);
+      await applyRegistryRequest(() => startMcpServer(providerId));
+      setIsMutating(false);
+    },
+    [applyRegistryRequest],
+  );
 
-  const stopProvider = useCallback(async () => {
-    setIsMutating(true);
-    await applyRegistryRequest(() => stopMcpServer(RFEM_PROVIDER_ID));
-    setIsMutating(false);
-  }, [applyRegistryRequest]);
+  const stopProvider = useCallback(
+    async (providerId: string) => {
+      setIsMutating(true);
+      await applyRegistryRequest(() => stopMcpServer(providerId));
+      setIsMutating(false);
+    },
+    [applyRegistryRequest],
+  );
 
-  const refreshHealth = useCallback(async () => {
-    setIsMutating(true);
-    await applyRegistryRequest(() => refreshMcpHealth(RFEM_PROVIDER_ID));
-    setIsMutating(false);
-  }, [applyRegistryRequest]);
+  const refreshHealth = useCallback(
+    async (providerId: string) => {
+      setIsMutating(true);
+      await applyRegistryRequest(() => refreshMcpHealth(providerId));
+      setIsMutating(false);
+    },
+    [applyRegistryRequest],
+  );
 
   const setToolEnabled = useCallback(
-    async (toolName: string, enabled: boolean) => {
+    async (providerId: string, toolName: string, enabled: boolean) => {
       if (!registry) return;
       const previous = registry;
       setIsMutating(true);
       setError(null);
-      setRegistry(toggleTool(previous, toolName, enabled));
+      setRegistry(toggleTool(previous, providerId, toolName, enabled));
       try {
-        const next = await setMcpToolEnabled(RFEM_PROVIDER_ID, toolName, enabled);
+        const next = await setToolEnabledCommand(providerId, toolName, enabled);
         setRegistry(next);
       } catch (toggleError) {
         setRegistry(previous);
@@ -190,18 +198,30 @@ export function ToolRegistryProvider({ children }: PropsWithChildren) {
     [registry],
   );
 
-  const provider = findProvider(registry, RFEM_PROVIDER_ID);
-  const tools = toolsForProvider(registry, RFEM_PROVIDER_ID);
+  const providers = registry?.providers ?? [];
+  const tools = registry?.tools ?? [];
   const enabledToolsCount = tools.filter((tool) => tool.enabled).length;
   const approvalToolsCount = tools.filter(
     (tool) => tool.enabled && tool.interrupt.required,
   ).length;
 
+  const providerById = useCallback(
+    (providerId: string) =>
+      registry?.providers.find((provider) => provider.id === providerId) ?? null,
+    [registry],
+  );
+
+  const toolsByProvider = useCallback(
+    (providerId: string) =>
+      registry?.tools.filter((tool) => tool.provider === providerId) ?? [],
+    [registry],
+  );
+
   const value = useMemo<ToolRegistryContextValue>(
     () => ({
       registry,
       catalog,
-      provider,
+      providers,
       tools,
       history,
       isLoading,
@@ -217,11 +237,13 @@ export function ToolRegistryProvider({ children }: PropsWithChildren) {
       refreshHealth,
       refreshHistory,
       setToolEnabled,
+      providerById,
+      toolsByProvider,
     }),
     [
       registry,
       catalog,
-      provider,
+      providers,
       tools,
       history,
       isLoading,
@@ -237,6 +259,8 @@ export function ToolRegistryProvider({ children }: PropsWithChildren) {
       refreshHealth,
       refreshHistory,
       setToolEnabled,
+      providerById,
+      toolsByProvider,
     ],
   );
 
@@ -257,13 +281,14 @@ export function useToolRegistry() {
 
 function toggleTool(
   snapshot: ToolRegistrySnapshot,
+  providerId: string,
   toolName: string,
   enabled: boolean,
 ): ToolRegistrySnapshot {
   return {
     ...snapshot,
     tools: snapshot.tools.map((tool) =>
-      tool.provider === RFEM_PROVIDER_ID && tool.name === toolName
+      tool.provider === providerId && tool.name === toolName
         ? { ...tool, enabled }
         : tool,
     ),

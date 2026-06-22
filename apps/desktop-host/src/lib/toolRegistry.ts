@@ -8,6 +8,43 @@ export type ProviderStatus =
 export type RiskLevel = "read" | "write" | "execute" | "export" | "external_effect" | "destructive";
 export type DecisionType = "approve" | "reject" | "edit" | "respond";
 export type ToolCallStatus = "complete" | "error" | "running";
+export type ProviderSessionMode = "stateless" | "stateful";
+export type ProviderReloadPolicy = "graph_rebuild" | "dynamic_filter";
+export type ToolDomain =
+  | "web"
+  | "rfem"
+  | "knowledge"
+  | "workspace"
+  | "frontend"
+  | "system";
+export type ToolCapability =
+  | "search"
+  | "read"
+  | "create"
+  | "update"
+  | "delete"
+  | "execute"
+  | "export";
+export type ToolOrigin = "framework" | "builtin" | "plugin" | "manifest";
+export type ToolExecution = "server" | "mcp" | "client";
+export type ToolUiPlacement = "composer" | "tool_menu" | "mcp_menu" | "hidden";
+
+export type ProviderUi = {
+  icon?: string;
+  order?: number;
+  group?: string;
+};
+
+export type ToolRequirements = {
+  env?: string[];
+};
+
+export type ToolUi = {
+  icon?: string;
+  order?: number;
+  placement?: ToolUiPlacement;
+  group?: string;
+};
 
 export type ToolProviderSnapshot = {
   id: string;
@@ -18,6 +55,9 @@ export type ToolProviderSnapshot = {
   version?: string;
   description?: string;
   error?: string;
+  sessionMode?: ProviderSessionMode;
+  reloadPolicy?: ProviderReloadPolicy;
+  ui?: ProviderUi;
 };
 
 export type InterruptPolicy = {
@@ -37,6 +77,12 @@ export type ToolSnapshot = {
   description?: string;
   source?: string;
   interrupt: InterruptPolicy;
+  domain?: ToolDomain;
+  capability?: ToolCapability;
+  origin?: ToolOrigin;
+  execution?: ToolExecution;
+  requirements?: ToolRequirements;
+  ui?: ToolUi;
 };
 
 export type ToolRegistrySnapshot = {

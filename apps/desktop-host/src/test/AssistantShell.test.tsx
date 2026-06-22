@@ -42,8 +42,7 @@ vi.mock("@/assistant/ThreadView", () => ({
   ),
 }));
 
-vi.mock("@/mcp/ToolRegistryProvider", () => ({
-  RFEM_PROVIDER_ID: "dlubal-rfem-mcp_server",
+vi.mock("@/tools/ToolRegistryProvider", () => ({
   useToolRegistry: () => ({
     catalog: [
       {
@@ -55,7 +54,7 @@ vi.mock("@/mcp/ToolRegistryProvider", () => ({
         installState: "not_installed",
       },
     ],
-    provider: null,
+    providers: [],
     tools: [],
     history: [],
     isLoading: false,
@@ -71,6 +70,8 @@ vi.mock("@/mcp/ToolRegistryProvider", () => ({
     setToolEnabled: vi.fn(),
     refreshHistory: vi.fn(),
     reload: vi.fn(),
+    providerById: () => null,
+    toolsByProvider: () => [],
   }),
 }));
 

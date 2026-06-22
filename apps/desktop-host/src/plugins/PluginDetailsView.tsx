@@ -6,7 +6,7 @@ import {
   riskLabel,
 } from "@/mcp/McpStatusBadge";
 import { McpToolList } from "@/mcp/McpToolList";
-import { useToolRegistry } from "@/mcp/ToolRegistryProvider";
+import { useToolRegistry } from "@/tools/ToolRegistryProvider";
 import {
   DownloadIcon,
   PowerIcon,
@@ -35,7 +35,9 @@ export function PluginDetailsView({ pluginId }: PluginDetailsViewProps) {
     );
   }
 
-  const provider = registry.provider?.id === plugin.id ? registry.provider : null;
+  const provider = registry.providerById(plugin.id);
+  const providerTools = registry.toolsByProvider(plugin.id);
+  const enabledProviderToolsCount = providerTools.filter((tool) => tool.enabled).length;
   const isInstalled = plugin.installState === "installed";
   const isInstalling = registry.installingProviderId === plugin.id;
   const isRunning =
@@ -82,7 +84,7 @@ export function PluginDetailsView({ pluginId }: PluginDetailsViewProps) {
             <Button
               type="button"
               variant="outline"
-              onClick={() => void registry.stopProvider()}
+              onClick={() => void registry.stopProvider(plugin.id)}
               disabled={primaryDisabled}
             >
               <SquareIcon className="size-4" />
@@ -91,7 +93,7 @@ export function PluginDetailsView({ pluginId }: PluginDetailsViewProps) {
           ) : (
             <Button
               type="button"
-              onClick={() => void registry.startProvider()}
+              onClick={() => void registry.startProvider(plugin.id)}
               disabled={primaryDisabled}
             >
               <PowerIcon className="size-4" />
@@ -102,7 +104,7 @@ export function PluginDetailsView({ pluginId }: PluginDetailsViewProps) {
             <Button
               type="button"
               variant="outline"
-              onClick={() => void registry.refreshHealth()}
+              onClick={() => void registry.refreshHealth(plugin.id)}
               disabled={primaryDisabled}
             >
               <RefreshCwIcon className="size-4" />
@@ -123,7 +125,7 @@ export function PluginDetailsView({ pluginId }: PluginDetailsViewProps) {
           <Detail label="安装状态" value={isInstalled ? "已安装" : "未安装"} />
           <Detail label="运行状态" value={providerStatusLabel(provider?.status)} />
           <Detail label="Endpoint" value={provider?.endpoint ?? "未连接"} mono />
-          <Detail label="工具数量" value={String(registry.tools.length)} />
+          <Detail label="工具数量" value={String(providerTools.length)} />
         </section>
 
         {isInstalled ? (
@@ -132,14 +134,14 @@ export function PluginDetailsView({ pluginId }: PluginDetailsViewProps) {
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-medium">工具</h2>
                 <span className="text-xs text-muted-foreground">
-                  {registry.enabledToolsCount}/{registry.tools.length} 已启用
+                  {enabledProviderToolsCount}/{providerTools.length} 已启用
                 </span>
               </div>
               <McpToolList
-                tools={registry.tools}
+                tools={providerTools}
                 isMutating={registry.isMutating}
                 onToggleTool={(toolName, enabled) =>
-                  void registry.setToolEnabled(toolName, enabled)
+                  void registry.setToolEnabled(plugin.id, toolName, enabled)
                 }
               />
             </section>

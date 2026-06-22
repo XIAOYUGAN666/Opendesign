@@ -20,7 +20,10 @@ async def test_make_agent_builds_deep_agent_with_native_models(monkeypatch: pyte
     registry.enabled_tools.return_value = [object()]
     interrupt_policy = {"dangerous.tool": {"allowed_decisions": ["approve", "reject"]}}
     router = object()
+    tool_filtering = object()
     tool_observability = object()
+    skills_backend = object()
+    skills = ["/skills/"]
     graph = object()
 
     def fake_load_settings() -> object:
@@ -59,7 +62,15 @@ async def test_make_agent_builds_deep_agent_with_native_models(monkeypatch: pyte
     monkeypatch.setattr("app.agent.agent.load_enabled_tools", fake_load_enabled_tools)
     monkeypatch.setattr("app.agent.agent.build_interrupt_policy", lambda tools: interrupt_policy)
     monkeypatch.setattr("app.agent.agent.create_model_router", lambda received_models, logger: router)
+    monkeypatch.setattr(
+        "app.agent.agent.create_tool_filtering",
+        lambda received_registry_path, logger: tool_filtering,
+    )
     monkeypatch.setattr("app.agent.agent.create_tool_observability", lambda logger: tool_observability)
+    monkeypatch.setattr(
+        "app.agent.agent.create_skills_backend",
+        lambda: (skills_backend, skills),
+    )
     monkeypatch.setattr("app.agent.agent.load_system_prompt", lambda: "system prompt")
     monkeypatch.setattr("app.agent.agent.create_deep_agent", create_deep_agent)
 
@@ -72,7 +83,9 @@ async def test_make_agent_builds_deep_agent_with_native_models(monkeypatch: pyte
         model=models[DEFAULT_MODEL_ID],
         tools=tools,
         system_prompt="system prompt",
-        middleware=[router, tool_observability],
+        middleware=[router, tool_filtering, tool_observability],
+        backend=skills_backend,
+        skills=skills,
         context_schema=AgentRuntimeContext,
         interrupt_on=interrupt_policy,
     )

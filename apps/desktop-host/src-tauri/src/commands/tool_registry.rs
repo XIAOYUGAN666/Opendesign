@@ -15,7 +15,7 @@ pub async fn get_tool_registry() -> Result<ToolRegistrySnapshot, String> {
 }
 
 #[tauri::command]
-pub async fn set_mcp_tool_enabled(
+pub async fn set_tool_enabled(
     provider_id: String,
     tool_name: String,
     enabled: bool,

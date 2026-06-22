@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { providerStatusLabel } from "@/mcp/McpStatusBadge";
-import { useToolRegistry } from "@/mcp/ToolRegistryProvider";
+import { useToolRegistry } from "@/tools/ToolRegistryProvider";
 import { BoxesIcon } from "lucide-react";
 
 type PluginCatalogSidebarProps = {
@@ -27,8 +27,7 @@ export function PluginCatalogSidebar({
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
         {registry.catalog.map((plugin) => {
           const selected = plugin.id === selectedPluginId;
-          const provider =
-            registry.provider?.id === plugin.id ? registry.provider : null;
+          const provider = registry.providerById(plugin.id);
           const status =
             registry.installingProviderId === plugin.id
               ? "安装中"

@@ -4,11 +4,10 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from langchain_tavily import TavilySearch
-
-from app.mcp.client import load_mcp_tools
+from app.mcp.client import load_mcp_tools_for_providers as load_mcp_tools
 from app.tool_registry.reader import mark_mcp_provider_failed
 from app.tool_registry.schema import ToolRegistrySnapshot
+from app.tools.catalog import load_frontend_tools, load_native_tools
 
 
 def build_mcp_server_config(registry: ToolRegistrySnapshot) -> dict[str, dict[str, str]]:
@@ -25,8 +24,9 @@ async def load_enabled_tools(
     registry: ToolRegistrySnapshot,
     registry_path: str | Path | None = None,
 ) -> list[Any]:
-    mcp_config = build_mcp_server_config(registry)
-    mcp_tools, failures = await load_mcp_tools(mcp_config)
+    native_tools = load_native_tools(registry)
+    frontend_tools = load_frontend_tools(registry)
+    mcp_tools, failures = await load_mcp_tools(registry.enabled_mcp_providers())
     enabled_mcp_tool_names = registry.enabled_mcp_tool_names()
     mcp_tools = [
         tool
@@ -54,4 +54,4 @@ async def load_enabled_tools(
                         "error": str(exc),
                     },
                 )
-    return [TavilySearch(), *mcp_tools]
+    return [*native_tools, *mcp_tools, *frontend_tools]

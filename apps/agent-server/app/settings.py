@@ -4,7 +4,7 @@ import os
 from dataclasses import dataclass
 
 
-REQUIRED_API_KEYS = ("DEEPSEEK_API_KEY", "OPENAI_API_KEY", "TAVILY_API_KEY")
+REQUIRED_API_KEYS = ("DEEPSEEK_API_KEY", "OPENAI_API_KEY")
 
 
 class MissingSettingsError(RuntimeError):
@@ -17,7 +17,7 @@ class MissingSettingsError(RuntimeError):
 class Settings:
     deepseek_api_key: str
     openai_api_key: str
-    tavily_api_key: str
+    tavily_api_key: str | None
     langsmith_api_key: str | None
     model_timeout_seconds: float = 60.0
     model_max_retries: int = 2
@@ -31,6 +31,6 @@ def load_settings() -> Settings:
     return Settings(
         deepseek_api_key=os.environ["DEEPSEEK_API_KEY"],
         openai_api_key=os.environ["OPENAI_API_KEY"],
-        tavily_api_key=os.environ["TAVILY_API_KEY"],
+        tavily_api_key=os.getenv("TAVILY_API_KEY") or None,
         langsmith_api_key=os.getenv("LANGSMITH_API_KEY") or None,
     )

@@ -25,10 +25,23 @@ fn register_manifest_writes_final_provider_and_all_tools() {
         .expect("snapshot");
 
     assert_eq!(snapshot.revision, 1);
-    assert_eq!(snapshot.providers[0].id, "dlubal-rfem-mcp_server");
-    assert_eq!(snapshot.providers[0].name, "Dlubal RFEM");
-    assert_eq!(snapshot.tools.len(), 18);
-    assert!(snapshot.tools.iter().all(|tool| tool.enabled));
+    let provider = snapshot
+        .providers
+        .iter()
+        .find(|provider| provider.id == "dlubal-rfem-mcp_server")
+        .expect("rfem provider");
+    assert_eq!(provider.name, "Dlubal RFEM");
+    assert!(snapshot
+        .providers
+        .iter()
+        .any(|provider| provider.id == "opendesign-agent-native"));
+    let rfem_tools: Vec<_> = snapshot
+        .tools
+        .iter()
+        .filter(|tool| tool.provider == "dlubal-rfem-mcp_server")
+        .collect();
+    assert_eq!(rfem_tools.len(), 18);
+    assert!(rfem_tools.iter().all(|tool| tool.enabled));
     assert!(registry_path.exists());
 }
 
@@ -73,7 +86,7 @@ fn tool_toggle_persists_across_manifest_registration() {
 }
 
 #[test]
-fn registration_removes_legacy_provider_alias() {
+fn registration_drops_legacy_provider_alias_without_migrating_state() {
     let temp_dir = tempfile::tempdir().expect("temp dir");
     let registry_path = temp_dir.path().join("current.json");
     fs::write(
@@ -96,7 +109,7 @@ fn registration_removes_legacy_provider_alias() {
 
     let snapshot = ToolRegistryStore::new(registry_path)
         .register_manifest(&manifest(), None, "stopped")
-        .expect("migration");
+        .expect("registration");
 
     assert!(snapshot
         .providers
@@ -106,14 +119,12 @@ fn registration_removes_legacy_provider_alias() {
         .tools
         .iter()
         .all(|item| item.provider != "dlubal-rfem"));
-    assert!(
-        !snapshot
-            .tools
-            .iter()
-            .find(|tool| tool.name == "dlubal_rfem_run_rfem_script")
-            .expect("script tool")
-            .enabled
-    );
+    assert!(snapshot
+        .tools
+        .iter()
+        .find(|tool| tool.name == "dlubal_rfem_run_rfem_script")
+        .expect("script tool")
+        .enabled);
 }
 
 #[test]
@@ -128,7 +139,7 @@ fn toggle_rejects_unknown_provider_or_tool() {
         .set_tool_enabled("dlubal-rfem-mcp_server", "unknown.tool", false)
         .expect_err("unknown tool must fail");
 
-    assert!(error.to_string().contains("Unknown MCP tool"));
+    assert!(error.to_string().contains("Unknown tool"));
 }
 
 #[test]

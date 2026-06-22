@@ -1,5 +1,13 @@
 use serde::{Deserialize, Serialize};
 
+fn default_session_mode() -> String {
+    "stateless".to_string()
+}
+
+fn default_reload_policy() -> String {
+    "graph_rebuild".to_string()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InterruptPolicy {
@@ -8,6 +16,37 @@ pub struct InterruptPolicy {
     pub allowed_decisions: Vec<String>,
     #[serde(default)]
     pub description: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderUi {
+    #[serde(default)]
+    pub icon: Option<String>,
+    #[serde(default)]
+    pub order: Option<i64>,
+    #[serde(default)]
+    pub group: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolRequirements {
+    #[serde(default)]
+    pub env: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolUi {
+    #[serde(default)]
+    pub icon: Option<String>,
+    #[serde(default)]
+    pub order: Option<i64>,
+    #[serde(default)]
+    pub placement: Option<String>,
+    #[serde(default)]
+    pub group: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -27,6 +66,18 @@ pub struct ToolSnapshot {
     #[serde(default)]
     pub source: String,
     pub interrupt: InterruptPolicy,
+    #[serde(default)]
+    pub domain: Option<String>,
+    #[serde(default)]
+    pub capability: Option<String>,
+    #[serde(default)]
+    pub origin: Option<String>,
+    #[serde(default)]
+    pub execution: Option<String>,
+    #[serde(default)]
+    pub requirements: ToolRequirements,
+    #[serde(default)]
+    pub ui: ToolUi,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -45,6 +96,12 @@ pub struct ToolProviderSnapshot {
     pub description: Option<String>,
     #[serde(default)]
     pub error: Option<String>,
+    #[serde(default = "default_session_mode")]
+    pub session_mode: String,
+    #[serde(default = "default_reload_policy")]
+    pub reload_policy: String,
+    #[serde(default)]
+    pub ui: ProviderUi,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

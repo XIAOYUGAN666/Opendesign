@@ -11,7 +11,6 @@ import type {
 } from "../lib/toolRegistry";
 
 const mocks = vi.hoisted(() => ({
-  RFEM_PROVIDER_ID: "dlubal-rfem-mcp_server",
   installProvider: vi.fn(),
   startProvider: vi.fn(),
   stopProvider: vi.fn(),
@@ -24,13 +23,12 @@ const mocks = vi.hoisted(() => ({
   installingProviderId: null as string | null,
 }));
 
-const RFEM_PROVIDER_ID = mocks.RFEM_PROVIDER_ID;
+const RFEM_PROVIDER_ID = "dlubal-rfem-mcp_server";
 
-vi.mock("@/mcp/ToolRegistryProvider", () => ({
-  RFEM_PROVIDER_ID: mocks.RFEM_PROVIDER_ID,
+vi.mock("@/tools/ToolRegistryProvider", () => ({
   useToolRegistry: () => ({
     catalog: mocks.catalog,
-    provider: mocks.provider,
+    providers: mocks.provider ? [mocks.provider] : [],
     tools: mocks.tools,
     history: mocks.history,
     isLoading: false,
@@ -46,6 +44,10 @@ vi.mock("@/mcp/ToolRegistryProvider", () => ({
     setToolEnabled: mocks.setToolEnabled,
     refreshHistory: vi.fn(),
     reload: vi.fn(),
+    providerById: (providerId: string) =>
+      mocks.provider?.id === providerId ? mocks.provider : null,
+    toolsByProvider: (providerId: string) =>
+      mocks.tools.filter((tool) => tool.provider === providerId),
   }),
 }));
 
@@ -133,6 +135,10 @@ describe("plugin workspace", () => {
     expect(screen.getAllByText("dlubal_rfem_health_check").length).toBeGreaterThan(0);
 
     await user.click(screen.getByRole("button", { name: "禁用 检查 RFEM 状态" }));
-    expect(mocks.setToolEnabled).toHaveBeenCalledWith("dlubal_rfem_health_check", false);
+    expect(mocks.setToolEnabled).toHaveBeenCalledWith(
+      RFEM_PROVIDER_ID,
+      "dlubal_rfem_health_check",
+      false,
+    );
   });
 });

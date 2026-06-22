@@ -1,320 +1,334 @@
 # Agent Server 架构说明
 
-Owner: OpenDesign Team
-Status: Active
-Last Updated: 2026-06-22
+Owner: OpenDesign Team  
+Status: Active  
+Last Updated: 2026-06-22  
 Scope: `apps/agent-server`
 
-本文档描述 `apps/agent-server` 的开发边界、模块职责和运行流程。它是本地 LangGraph Agent Server 应用，不负责启动桌面进程，也不保存用户桌面软件状态。
-
-> 2026-06-22 更新：RFEM MCP 第一版已接入真实固定 provider `dlubal-rfem-mcp_server`。Agent Server 现在会按运行中的 MCP provider 和单工具 `enabled` 状态双重过滤工具，并把 registry interrupt policy 转换为 Deep Agents `interrupt_on`。RFEM MCP 当前实现细节以 `../current-architecture.md` 为准。
-
-相关文档：
-
-- `windows-desktop-agent-core-loop.md`：主线闭环和跨层边界。
-- `desktop-host-frontend-architecture.md`：React / assistant-ui 前端边界。
-- `desktop-host-tauri-architecture.md`：Tauri / Rust 本地宿主边界。
+本文档描述 OpenDesign Agent Server 的工具架构、Registry 边界、MCP 会话、frontend headless tools 和内置 Deep Agents skills。Agent Server 是 LangGraph / Deep Agents runtime 层，不负责启动桌面进程，也不保存用户桌面软件运行状态。
 
 ## 架构定位
 
-`apps/agent-server` 是 Agent runtime 层。当前 graph id 为 `agent`，由 `langgraph.json` 指向 `app/agent/agent.py:make_agent`。
+`apps/agent-server` 的 graph id 为 `agent`，由 `langgraph.json` 指向：
+
+```txt
+app/agent/agent.py:make_agent
+```
 
 它负责：
 
-- 作为 `.venvs/agent-server/Scripts/langgraph.exe dev --host 127.0.0.1 --port 2024` 的应用目录。
-- 在每次 graph factory 构造时读取 Tool Registry snapshot。
-- 将运行中的 MCP provider 转换为 LangChain MCP tools。
-- 将 Tool Registry 中的 interrupt policy 转换为 Deep Agents 的 `interrupt_on`。
-- 装配模型、系统提示词、工具列表和 Deep Agents harness。
+- 读取 Tool Registry snapshot；
+- 将 native / MCP / frontend 工具转换为 LangChain tools；
+- 将 Registry interrupt policy 转换为 Deep Agents `interrupt_on`；
+- 使用 LangChain middleware 做工具动态过滤和执行前 guard；
+- 使用官方 MCP adapter 连接 MCP provider；
+- 加载 OpenDesign 封闭内置 Deep Agents skills；
+- 装配模型、系统提示词、工具列表和 Deep Agents graph。
 
 它不负责：
 
-- 启动或停止 Tauri、MCP server、RFEM 或其它本地软件进程。
-- 写入 Tool Registry。
-- 维护桌面端安装状态、用户设置或密钥。
-- 绕过 Tool Registry 直接暴露工具。
+- 启动或停止 Tauri、MCP server、RFEM 或其它本地软件进程；
+- 写入 Tool Registry；
+- 读取用户本地 `.agents/skills`；
+- 自研工具执行框架；
+- 执行任意前端 JS 或任意 Tauri command。
 
-## 运行入口
+## 当前模块结构
 
 ```txt
-apps/agent-server/
-  langgraph.json
-  pyproject.toml
-  app/
-    agent/
-      agent.py
-      model.py
-      permissions.py
-      tool_loader.py
-      prompts/system.md
-    mcp/client.py
-    observability/tracing.py
-    tool_registry/
-      reader.py
-      schema.py
-  tests/
+apps/agent-server/app/
+  agent/
+    agent.py                 # graph factory
+    model_routing.py          # 动态模型路由 middleware
+    permissions.py            # Registry interrupt -> Deep Agents interrupt_on
+    skill_loader.py           # 包内 skills loader
+    tool_filtering.py         # wrap_model_call / wrap_tool_call guard
+    tool_loader.py            # native + MCP + frontend tools 装配门面
+    tool_observability.py     # tool call logging middleware
+    prompts/system.md
+    skills/
+      rfem_modeling/SKILL.md
+  tools/
+    catalog.py
+    native/web_search.py
+    frontend/registry.py
+  mcp/
+    client.py
+    session_manager.py
+  tool_registry/
+    reader.py
+    schema.py
 ```
 
-`langgraph.json` 声明：
+## Tool Registry 边界
+
+Tool Registry 是 OpenDesign 产品层工具策略快照。它记录：
+
+- provider 状态；
+- endpoint；
+- 工具 enabled 状态；
+- 风险等级；
+- 审批策略；
+- UI 展示元数据；
+- MCP session mode。
+
+它不记录：
+
+- 工具 handler；
+- MCP session 对象；
+- API key / token；
+- 任意执行命令；
+- 前端函数实现；
+- Deep Agents skills 内容。
+
+执行边界：
+
+```txt
+Tool Registry
+  -> Agent Server adapter
+  -> LangChain tools / Deep Agents interrupt_on / middleware
+  -> LangChain / Deep Agents 官方运行机制
+```
+
+## 工具分类
+
+### Native tools
+
+位置：
+
+```txt
+app/tools/native/
+```
+
+当前工具：
+
+```txt
+provider id: opendesign-agent-native
+tool name:   web_search
+execution:   server
+```
+
+`web_search` 使用 Tavily 实现，但 Tavily 是实现细节。Registry 中展示的工具名统一为 `web_search`。
+
+规则：
+
+- Registry 未启用 `web_search` 时不构造 Tavily；
+- `TAVILY_API_KEY` 不再是 Agent Server 启动必填；
+- 只有启用 `web_search` 时才懒校验 `TAVILY_API_KEY`。
+
+### MCP tools
+
+位置：
+
+```txt
+app/mcp/
+```
+
+MCP provider 由 Desktop Host 启动和写入 Registry。Agent Server 只读取 running provider 并加载 LangChain MCP tools。
+
+默认：
+
+- RFEM MCP provider 使用 `sessionMode: "stateful"`；
+- 其他 MCP provider 使用 `sessionMode: "stateless"`。
+
+### Frontend headless tools
+
+位置：
+
+```txt
+app/tools/frontend/
+```
+
+这类工具由 Agent Server 注册 schema，实际执行交给前端。当前模板工具：
+
+```txt
+frontend_get_selection
+```
+
+调用流程：
+
+```txt
+model calls frontend_get_selection
+  -> backend tool interrupt(payload)
+  -> frontend HeadlessToolRunner 执行白名单工具
+  -> frontend resume graph
+```
+
+payload 形态：
 
 ```json
 {
-  "dependencies": ["."],
-  "graphs": {
-    "agent": "./app/agent/agent.py:make_agent"
-  },
-  "env": ".env"
+  "type": "tool",
+  "tool_call": {
+    "id": "call_123",
+    "name": "frontend_get_selection",
+    "args": {}
+  }
 }
 ```
 
-桌面端前端当前通过 LangGraph SDK 连接：
+## MCP session manager
+
+`app/mcp/session_manager.py` 负责区分 stateless 和 stateful MCP provider。
+
+stateless provider：
 
 ```txt
-http://127.0.0.1:2024
-assistantId: agent
+MultiServerMCPClient(...).get_tools()
 ```
 
-## 模块职责
-
-### `app/agent/agent.py`
-
-Agent graph factory。`make_agent()` 是 LangGraph 入口，顺序为：
-
-1. 调用 `configure_tracing()`。
-2. 读取 Tool Registry。
-3. 加载当前启用的工具。
-4. 根据启用工具生成 interrupt policy。
-5. 调用 `create_deep_agent(...)` 返回 graph。
-
-当前装配参数：
-
-- `model`：来自 `get_model_name()`。
-- `tools`：来自 `load_enabled_tools(registry)`。
-- `instructions`：来自 `app/agent/prompts/system.md`。
-- `interrupt_on`：来自 `build_interrupt_policy(registry.enabled_tools())`。
-
-### `app/agent/model.py`
-
-模型名称选择层。当前只读取环境变量：
+stateful provider：
 
 ```txt
-OPENDESIGN_MODEL
+client.session(provider_id)
+load_mcp_tools(session)
 ```
 
-未配置时默认：
+stateful session 生命周期由 `AsyncExitStack` 持有，避免工具加载后 session 被提前关闭。
+
+关闭条件：
+
+- provider 不再 active；
+- endpoint 改变；
+- graph rebuild；
+- session manager close；
+- session 调用失败。
+
+Registry 不保存 session 对象。Desktop Host 不打开 MCP session。
+
+## 动态工具过滤
+
+`app/agent/tool_filtering.py` 使用 LangChain middleware：
+
+- `wrap_model_call`：模型调用前读取 Registry，隐藏 disabled 或 provider 非 running 的工具；
+- `wrap_tool_call`：工具执行前再次读取 Registry，如果工具已经被关闭则拒绝执行。
+
+这保证前端工具开关在下一次模型调用生效，并且 pending tool call 在执行前仍受 Registry 约束。
+
+结构性变化仍需要 graph rebuild：
+
+- 新增/删除 provider；
+- endpoint 改变；
+- MCP tool schema 改变；
+- `sessionMode` 改变；
+- interrupt 策略改变；
+- skills 改变。
+
+## Deep Agents skills
+
+OpenDesign 产品内置 skills 只从以下位置读取：
 
 ```txt
-openai:gpt-5.4-mini
+apps/agent-server/app/agent/skills/
 ```
 
-后续模型选择、provider 切换、按 workspace 配置模型等逻辑应先收敛在这里，再进入 `agent.py`。
-
-### `app/agent/prompts/system.md`
-
-系统提示词约束 Agent 只能使用当前 Tool Registry 暴露的工具，并要求对高风险工具遵守 human-in-the-loop 审批。
-
-这里适合放 Agent 的稳定行为约束，不适合放桌面端 UI 文案、进程启动路径或某个 MCP server 的实现细节。
-
-### `app/tool_registry/schema.py`
-
-Agent Server 内部的 Tool Registry Pydantic 模型。当前核心结构：
-
-- `ToolRegistrySnapshot`
-- `ToolProviderSnapshot`
-- `ToolSnapshot`
-- `InterruptPolicy`
-
-字段与 `packages/tool-contracts/schemas/tool-registry.schema.json` 保持同构：
-
-- provider kind：`mcp`、`native`、`frontend`
-- provider status：`installed`、`starting`、`running`、`stopped`、`error`
-- risk：`read`、`write`、`execute`、`export`、`external_effect`、`destructive`
-- decision：`approve`、`reject`、`edit`、`respond`
-
-### `app/tool_registry/reader.py`
-
-Tool Registry 只读入口。默认读取路径：
+当前模板：
 
 ```txt
-%APPDATA%/OpenDesign/tool-registry/current.json
+app/agent/skills/rfem_modeling/SKILL.md
 ```
 
-如果设置了 `OPENDESIGN_TOOL_REGISTRY_PATH`，则优先使用该路径。Tauri Desktop Host 启动 Agent Server 时会把 registry path 注入到这个环境变量。
-
-该模块只读取并校验 snapshot，不创建默认 snapshot，也不修改文件。Tool Registry 的创建和写入归 `apps/desktop-host/src-tauri` 负责。
-
-### `app/agent/tool_loader.py`
-
-工具加载适配层。当前只支持运行中的 MCP provider：
-
-1. 遍历 `registry.enabled_mcp_providers()`。
-2. 为每个 provider 生成 `MultiServerMCPClient` 配置。
-3. 调用 `load_mcp_tools(...)` 返回 LangChain tool 列表。
-
-当前转换规则：
+明确禁止读取：
 
 ```txt
-provider.id       -> server config key
-provider.endpoint -> url
-transport         -> http
+.agents/skills
+%USERPROFILE%/.codex/skills
+%USERPROFILE%/.agents/skills
+用户自定义 skills 路径
 ```
 
-注意：Agent Server 在 MCP tools 加载后会按 registry 中运行 provider 的启用工具名再次过滤，禁用的单个 MCP tool 不会进入 Deep Agents。
+`skill_loader.py` 校验每个 skill 必须包含 `SKILL.md`，并且 frontmatter 必须包含 `name` 和 `description`。Agent 创建时通过：
 
-### `app/mcp/client.py`
-
-MCP client 边界。它延迟导入 `langchain_mcp_adapters.client.MultiServerMCPClient`，并把 MCP server config 转换为 LangChain tools。
-
-如果没有 MCP provider，返回空工具列表。
-
-后续添加 native tools、frontend tools 或 RAG tools 时，不应把它们塞进 `mcp/client.py`；应新增对应 adapter，再由 `tool_loader.py` 统一编排。
-
-### `app/agent/permissions.py`
-
-Human-in-the-loop 策略转换层。当前规则：
-
-- 只处理 `enabled == true` 且 `interrupt.required == true` 的工具。
-- 输出 Deep Agents `interrupt_on` 可消费的结构。
-- `allowedDecisions` 被转换为 `allowed_decisions`。
-
-风险等级本身不是最终判断条件，最终是否审批以 registry 的 `interrupt.required` 为准。
-
-### `app/observability/tracing.py`
-
-可观测性占位模块。当前 `configure_tracing()` 为空实现。
-
-后续 LangSmith、OpenTelemetry、Langfuse 或本地日志配置应从这里进入，避免把追踪初始化散落到 graph factory 或工具 adapter 中。
-
-## 核心数据流
-
-```mermaid
-sequenceDiagram
-    participant Host as "Tauri Desktop Host"
-    participant File as "Tool Registry current.json"
-    participant LG as "LangGraph Agent Server"
-    participant Factory as "make_agent"
-    participant MCP as "MCP Provider"
-    participant Deep as "Deep Agents"
-
-    Host->>File: 写入 provider / endpoint / tools / interrupt
-    Host->>LG: langgraph dev + OPENDESIGN_TOOL_REGISTRY_PATH
-    LG->>Factory: 构造 graph agent
-    Factory->>File: read_tool_registry()
-    Factory->>MCP: MultiServerMCPClient(endpoint)
-    MCP-->>Factory: LangChain tools
-    Factory->>Factory: build_interrupt_policy(enabled tools)
-    Factory->>Deep: create_deep_agent(model, tools, instructions, interrupt_on)
+```python
+create_deep_agent(
+    backend=...,
+    skills=["/skills/"],
+)
 ```
 
-## Tool Registry 契约
+让 Deep Agents 使用 progressive disclosure 加载内置技能。
 
-Agent Server 把 Tool Registry 当作唯一能力入口。当前默认 snapshot 形态：
+## Graph factory 流程
 
-```json
-{
-  "revision": 1,
-  "updatedAt": "2026-06-17T00:00:00Z",
-  "providers": [
-    {
-      "id": "dlubal-rfem-mcp_server",
-      "name": "Dlubal RFEM",
-      "kind": "mcp",
-      "status": "running",
-      "endpoint": "http://127.0.0.1:8765/mcp",
-      "version": "0.2.0"
-    }
-  ],
-  "tools": [
-    {
-      "name": "dlubal_rfem_run_calculation",
-      "displayName": "运行计算",
-      "provider": "dlubal-rfem-mcp_server",
-      "kind": "mcp",
-      "category": "execute",
-      "risk": "execute",
-      "enabled": true,
-      "source": "manifest",
-      "interrupt": {
-        "required": true,
-        "allowedDecisions": ["approve", "reject"],
-        "description": "Run RFEM calculation on the active RFEM model."
-      }
-    }
-  ]
-}
+```txt
+make_agent()
+  -> load_settings()
+  -> configure_observability()
+  -> create_model_catalog()
+  -> read_tool_registry()
+  -> load_enabled_tools()
+       -> load_native_tools()
+       -> load_mcp_tools_for_providers()
+       -> load_frontend_tools()
+  -> build_interrupt_policy()
+  -> create_model_router()
+  -> create_tool_filtering()
+  -> create_tool_observability()
+  -> create_skills_backend()
+  -> create_deep_agent(...)
 ```
 
-新增字段要先进入 `packages/tool-contracts/schemas/tool-registry.schema.json`，再同步到：
+## Desktop Host 协作
 
-- `apps/agent-server/app/tool_registry/schema.py`
-- `apps/desktop-host/src/lib/toolRegistry.ts`
-- `apps/desktop-host/src-tauri/src/domain/tool_manifest.rs`
+Desktop Host 负责写 Tool Registry：
 
-## 错误与边界处理
+- `opendesign-agent-native / web_search` 内置 provider/tool；
+- MCP manifest 注册；
+- provider status；
+- endpoint；
+- tool enabled。
 
-当前实现会让以下错误直接向上冒泡：
+工具启用命令是通用接口：
 
-- registry 文件不存在或 JSON 无效。
-- registry 与 Pydantic schema 不匹配。
-- MCP endpoint 不可达或 MCP client 初始化失败。
-- 模型 provider 缺少 API key。
+```txt
+set_tool_enabled(provider_id, tool_name, enabled)
+```
 
-后续生产化错误处理建议：
-
-- registry 不存在时返回清晰的“请先启动 Desktop Host 或 MCP provider”错误。
-- MCP provider 不可达时保留 graph 可用，但禁用对应工具并向用户解释 provider 状态。
-- schema 校验失败时记录 revision、路径和具体字段。
-- tracing 中记录 graph factory、tool loading、interrupt policy 的关键事件。
-
-## 扩展规则
-
-### 新增 MCP provider
-
-1. 在 `packages/mcp-servers/<provider>` 实现 server 和 manifest。
-2. 由 Desktop Host 启动进程并写入 registry。
-3. Agent Server 不新增 provider 专用代码，除非该 provider 需要通用 adapter 能力升级。
-
-### 新增 native tool
-
-如果工具需要由 Agent 主动调用桌面原生能力，应先设计 native tool contract，并进入 Tool Registry。Agent Server 侧新增 native adapter，不要把 Tauri command 当成模型可直接调用的任意后门。
-
-### 新增 RAG / knowledge tool
-
-如果检索能力只服务 Agent runtime，可在 `app/agent` 或后续 `app/tools` 下新增 LangChain retriever tool adapter。如果检索服务需要被多个客户端复用，可以做成 MCP provider。两种方式都应进入 Tool Registry。
-
-### 新增审批类型
-
-先扩展 `packages/tool-contracts` 中的 decision schema，再同步 Python、TypeScript、Rust 三套模型。Agent Server 只负责把 registry policy 转换成 Deep Agents policy，不负责决定某类风险是否必须审批。
+旧接口 `set_mcp_tool_enabled` 已删除。
 
 ## 测试入口
 
-Agent Server 当前测试集中在：
-
-```txt
-apps/agent-server/tests/
-  agent/test_agent_factory.py
-  agent/test_permissions.py
-  agent/test_tool_loader.py
-  tool_registry/test_reader.py
-```
-
-常用命令：
+Agent Server：
 
 ```powershell
 cd D:\AI\Opendesign\apps\agent-server
-python -m pytest
+uv run python -m pytest -q
 ```
 
-涉及跨层闭环时使用：
+Desktop Host 前端：
 
 ```powershell
-cd D:\AI\Opendesign
-.\scripts\smoke-core-loop.ps1
+cd D:\AI\Opendesign\apps\desktop-host
+npm test
+npm run build
 ```
 
-## 当前已知缺口
+Desktop Host Rust：
 
-- `observability/tracing.py` 仍为空实现。
-- Tool Registry 读取失败时缺少产品化错误消息。
-- Agent Server 尚未实现持久化、长期记忆、RAG、错误恢复 middleware。
-- interrupt resume 当前由 assistant-ui LangGraph runtime 直接发送 Deep Agents decisions，Tauri 不再提供 `resume_interrupt` command。
+```powershell
+cd D:\AI\Opendesign\apps\desktop-host\src-tauri
+cargo test --lib
+```
+
+## 扩展规则
+
+新增工具必须明确：
+
+1. provider id；
+2. `kind`；
+3. `execution`；
+4. `domain`；
+5. `capability`；
+6. 默认 enabled；
+7. risk；
+8. interrupt；
+9. UI placement；
+10. reload 策略。
+
+默认策略：
+
+- 外部网络工具默认 disabled；
+- 写入/执行/导出/破坏性工具默认需要审批；
+- MCP provider 默认 stateless；
+- RFEM MCP 默认 stateful；
+- frontend tools 必须白名单实现，不允许任意代码执行。

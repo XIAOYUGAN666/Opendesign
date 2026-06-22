@@ -5,7 +5,7 @@ import { PluginCatalogSidebar } from "@/plugins/PluginCatalogSidebar";
 import { PluginDetailsView } from "@/plugins/PluginDetailsView";
 import { PrimarySidebar } from "@/shell/PrimarySidebar";
 import { WindowTitleBar } from "@/shell/WindowTitleBar";
-import { useToolRegistry } from "@/mcp/ToolRegistryProvider";
+import { useToolRegistry } from "@/tools/ToolRegistryProvider";
 import { useAppNavigation } from "@/navigation/AppNavigation";
 
 export function AssistantShell({

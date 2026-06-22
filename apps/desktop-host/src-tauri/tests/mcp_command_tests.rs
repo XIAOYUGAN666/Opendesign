@@ -54,7 +54,11 @@ async fn missing_api_key_returns_actionable_provider_error_snapshot() {
     .await
     .expect("error snapshot");
 
-    let provider = &snapshot.providers[0];
+    let provider = snapshot
+        .providers
+        .iter()
+        .find(|provider| provider.id == RFEM_PROVIDER_ID)
+        .expect("rfem provider");
     assert_eq!(provider.status, "error");
     let error = provider.error.as_deref().expect("provider error");
     assert!(error.contains("DLUBAL_RFEM_API_KEY"));
