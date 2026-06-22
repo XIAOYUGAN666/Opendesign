@@ -1,6 +1,36 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { AssistantShell } from "../assistant/AssistantShell";
+import { AppNavigationProvider } from "../navigation/AppNavigation";
+
+const mocks = vi.hoisted(() => ({
+  window: {
+    minimize: vi.fn(),
+    toggleMaximize: vi.fn(),
+    close: vi.fn(),
+  },
+  switchToNewThread: vi.fn(),
+}));
+
+vi.mock("@tauri-apps/api/window", () => ({
+  getCurrentWindow: () => mocks.window,
+}));
+
+vi.mock("@assistant-ui/react", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@assistant-ui/react")>();
+  return {
+    ...actual,
+    useAui: () => ({
+      threads: () => ({
+        switchToNewThread: mocks.switchToNewThread,
+        switchToThread: vi.fn(),
+      }),
+    }),
+    useAuiState: (selector: (state: unknown) => unknown) =>
+      selector({ threads: { mainThreadId: "thread-main" } }),
+  };
+});
 
 vi.mock("@/components/assistant-ui/thread-list", () => ({
   ThreadList: () => <nav aria-label="会话列表" />,
@@ -12,15 +42,61 @@ vi.mock("@/assistant/ThreadView", () => ({
   ),
 }));
 
-describe("AssistantShell", () => {
-  it("keeps MCP controls out of the sidebar and passes the toolbar to the thread", () => {
-    render(<AssistantShell composerToolbar={<div>MCP 工具</div>} />);
+vi.mock("@/mcp/ToolRegistryProvider", () => ({
+  RFEM_PROVIDER_ID: "dlubal-rfem-mcp_server",
+  useToolRegistry: () => ({
+    catalog: [
+      {
+        id: "dlubal-rfem-mcp_server",
+        name: "Dlubal RFEM",
+        version: "0.2.0",
+        description: "RFEM plugin",
+        kind: "mcp",
+        installState: "not_installed",
+      },
+    ],
+    provider: null,
+    tools: [],
+    history: [],
+    isLoading: false,
+    isMutating: false,
+    installingProviderId: null,
+    error: null,
+    enabledToolsCount: 0,
+    approvalToolsCount: 0,
+    installProvider: vi.fn(),
+    startProvider: vi.fn(),
+    stopProvider: vi.fn(),
+    refreshHealth: vi.fn(),
+    setToolEnabled: vi.fn(),
+    refreshHistory: vi.fn(),
+    reload: vi.fn(),
+  }),
+}));
 
-    const sidebar = screen.getByLabelText("历史会话");
-    expect(sidebar).toBeInTheDocument();
-    expect(screen.getByLabelText("会话列表")).toBeInTheDocument();
+describe("AssistantShell", () => {
+  it("switches between chat and plugin workspace while preserving shell controls", async () => {
+    const user = userEvent.setup();
+    render(
+      <AppNavigationProvider>
+        <AssistantShell composerToolbar={<div>MCP 工具</div>} />
+      </AppNavigationProvider>,
+    );
+
+    expect(screen.getByRole("banner", { name: "窗口控制栏" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "主导航" })).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "插件目录" })).not.toBeInTheDocument();
     expect(screen.getByLabelText("智能体线程")).toBeInTheDocument();
     expect(screen.getByText("MCP 工具")).toBeInTheDocument();
-    expect(within(sidebar).queryByText("MCP 工具")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "插件" }));
+
+    expect(screen.getByRole("navigation", { name: "插件目录" })).toBeInTheDocument();
+    expect(screen.getByRole("main", { name: "插件详情" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "折叠侧栏" }));
+
+    expect(screen.queryByRole("navigation", { name: "主导航" })).not.toBeInTheDocument();
+    expect(screen.getByRole("main", { name: "插件详情" })).toBeInTheDocument();
   });
 });
