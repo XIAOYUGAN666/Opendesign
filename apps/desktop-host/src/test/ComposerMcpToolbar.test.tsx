@@ -94,10 +94,13 @@ describe("ComposerMcpToolbar", () => {
   });
 
   it("renders the composer toolbar entry with RFEM status and enabled tool count", async () => {
-    renderToolbar();
+    const { container } = renderToolbar();
 
     const trigger = await screen.findByRole("button", { name: /MCP 工具状态/ });
+    const toolbar = container.querySelector('[data-slot="composer-mcp-toolbar"]');
 
+    expect(toolbar).toBeInTheDocument();
+    expect(toolbar).not.toHaveClass("border-t");
     expect(trigger).toHaveTextContent("RFEM");
     expect(trigger).toHaveTextContent("未运行");
     expect(trigger).toHaveTextContent("2/2");

@@ -40,8 +40,9 @@ export function ComposerMcpToolbar({
   return (
     <Popover>
       <div
+        data-slot="composer-mcp-toolbar"
         className={cn(
-          "flex min-h-7 items-center justify-between gap-2 border-t border-border/50 px-1 pt-2",
+          "flex min-h-7 min-w-0 items-center gap-2",
           className,
         )}
       >

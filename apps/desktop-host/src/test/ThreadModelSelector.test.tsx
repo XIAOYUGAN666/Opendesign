@@ -8,16 +8,22 @@ vi.mock("@/components/assistant-ui/model-selector", () => ({
   ModelSelector: ({
     models,
     onValueChange,
+    className,
+    size,
     value,
     variant,
   }: {
+    className?: string;
     models: readonly { id: string; name: string }[];
     onValueChange: (value: string) => void;
+    size?: string;
     value: string;
     variant?: string;
   }) => (
     <select
       aria-label="Model"
+      data-class-name={className}
+      data-size={size ?? "default"}
       data-variant={variant ?? "outline"}
       onChange={(event) => onValueChange(event.currentTarget.value)}
       value={value}
@@ -69,7 +75,12 @@ describe("ThreadModelSelector", () => {
     );
 
     expect(screen.getByLabelText("Model")).toHaveValue("dynamic");
-    expect(screen.getByLabelText("Model")).toHaveAttribute("data-variant", "outline");
+    expect(screen.getByLabelText("Model")).toHaveAttribute("data-variant", "ghost");
+    expect(screen.getByLabelText("Model")).toHaveAttribute("data-size", "sm");
+    expect(screen.getByLabelText("Model")).toHaveAttribute(
+      "data-class-name",
+      expect.stringContaining("max-w-"),
+    );
     await waitFor(() => {
       expect(setRunConfig).toHaveBeenCalledWith(modelRunConfig("dynamic"));
     });

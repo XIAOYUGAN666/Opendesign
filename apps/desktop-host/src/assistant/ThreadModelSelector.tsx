@@ -105,7 +105,9 @@ export function ThreadModelSelectorView({
       models={MODEL_OPTIONS}
       onValueChange={applyModel}
       value={modelId}
-      variant="outline"
+      variant="ghost"
+      size="sm"
+      className="min-w-0 max-w-48"
     />
   );
 }

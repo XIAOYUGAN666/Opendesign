@@ -1,9 +1,14 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { ThreadView } from "../assistant/ThreadView";
 
 vi.mock("@/components/assistant-ui/thread", () => ({
-  Thread: () => <div aria-label="assistant-ui thread" />,
+  Thread: ({
+    composerModelSelector,
+  }: {
+    composerModelSelector?: ReactNode;
+  }) => <div aria-label="assistant-ui thread">{composerModelSelector}</div>,
 }));
 
 vi.mock("../assistant/ThreadModelSelector", () => ({
@@ -15,11 +20,13 @@ vi.mock("../assistant/interrupts/DeepAgentApprovalPanel", () => ({
 }));
 
 describe("ThreadView", () => {
-  it("uses the assistant-ui registry Thread with a model selector header", () => {
+  it("renders the model selector inside the assistant-ui thread composer", () => {
     render(<ThreadView />);
 
-    expect(screen.getByLabelText("模型选择")).toBeInTheDocument();
+    const thread = screen.getByLabelText("assistant-ui thread");
+
+    expect(within(thread).getByLabelText("模型选择")).toBeInTheDocument();
     expect(screen.getByLabelText("Deep Agents 审批")).toBeInTheDocument();
-    expect(screen.getByLabelText("assistant-ui thread")).toBeInTheDocument();
+    expect(document.querySelector("header")).not.toBeInTheDocument();
   });
 });
