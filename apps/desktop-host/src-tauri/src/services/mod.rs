@@ -1,5 +1,6 @@
 pub mod config_store;
 pub mod health_check;
+pub mod plugin_catalog;
 pub mod port_allocator;
 pub mod process_supervisor;
 pub mod rfem_runtime;

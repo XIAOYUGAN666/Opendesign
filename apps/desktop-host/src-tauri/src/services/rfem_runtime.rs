@@ -18,6 +18,36 @@ pub struct McpLaunchSpec {
 }
 
 #[derive(Debug, Clone)]
+pub struct RfemInstallRuntime {
+    pub python: PathBuf,
+    pub package_dir: PathBuf,
+}
+
+impl RfemInstallRuntime {
+    pub fn manifest_path(&self) -> PathBuf {
+        self.package_dir.join("manifest.json")
+    }
+
+    pub async fn preflight(&self) -> Result<()> {
+        let status = Command::new(&self.python)
+            .arg("-c")
+            .arg(
+                "from fastmcp import FastMCP; ".to_string()
+                    + "from dlubal.api.rfem.application import Application; "
+                    + "from dlubal_rfem_mcp_server.app import create_app",
+            )
+            .current_dir(&self.package_dir)
+            .status()
+            .await
+            .context("Failed to execute RFEM MCP install preflight")?;
+        if !status.success() {
+            return Err(anyhow!("RFEM MCP Python import preflight failed"));
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone)]
 pub struct RfemRuntime {
     pub python: PathBuf,
     pub package_dir: PathBuf,
@@ -132,6 +162,17 @@ pub fn resolve_rfem_runtime() -> Result<RfemRuntime> {
     )
 }
 
+pub fn resolve_rfem_install_runtime() -> Result<RfemInstallRuntime> {
+    let workspace_root = workspace_root();
+    resolve_rfem_install_runtime_from(
+        configured_or_default(
+            "OPENDESIGN_RFEM_PYTHON",
+            workspace_root.join(".venvs/dlubal-rfem-mcp/Scripts/python.exe"),
+        ),
+        configured_path("OPENDESIGN_RFEM_PACKAGE_DIR").unwrap_or_else(default_rfem_package_dir),
+    )
+}
+
 pub fn default_rfem_package_dir() -> PathBuf {
     workspace_root().join("packages/mcp-servers/dlubal-rfem")
 }
@@ -162,6 +203,21 @@ pub fn resolve_rfem_runtime_from(
         package_dir,
         env_file,
         history_path,
+    })
+}
+
+pub fn resolve_rfem_install_runtime_from(
+    python_candidates: Vec<PathBuf>,
+    package_dir: PathBuf,
+) -> Result<RfemInstallRuntime> {
+    let python = first_matching(python_candidates, Path::is_file)
+        .ok_or_else(|| anyhow!("RFEM MCP runtime Python executable was not found"))?;
+    if !package_dir.join("server.py").is_file() || !package_dir.join("manifest.json").is_file() {
+        return Err(anyhow!("RFEM MCP runtime package directory is incomplete"));
+    }
+    Ok(RfemInstallRuntime {
+        python,
+        package_dir,
     })
 }
 
