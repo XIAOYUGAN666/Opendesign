@@ -33,6 +33,18 @@ function userThreadMessage(text: string): ThreadMessage {
   } as unknown as ThreadMessage;
 }
 
+function assistantThreadMessage(text: string): ThreadMessage {
+  return {
+    content: [{ type: "text", text }],
+    createdAt: new Date("2026-06-21T08:00:05.000Z"),
+    id: "message-2",
+    metadata: { custom: {} },
+    parentId: "message-1",
+    role: "assistant",
+    sourceId: null,
+  } as unknown as ThreadMessage;
+}
+
 async function readAssistantText(stream: ReadableStream) {
   let text = "";
   for await (const message of AssistantMessageStream.fromAssistantStream(stream)) {
@@ -144,11 +156,15 @@ describe("LangGraph thread list adapter", () => {
 
     const stream = await adapter.generateTitle("thread-1", [
       userThreadMessage("分析 RFEM 截面"),
+      assistantThreadMessage("该截面的应力集中在翼缘连接处。"),
     ]);
 
     expect(wait).toHaveBeenCalledWith(null, "title", {
       input: {
-        messages: [{ content: "分析 RFEM 截面", type: "human" }],
+        messages: [
+          { content: "分析 RFEM 截面", type: "human" },
+          { content: "该截面的应力集中在翼缘连接处。", type: "ai" },
+        ],
       },
     });
     expect(update).toHaveBeenCalledWith("thread-1", {
