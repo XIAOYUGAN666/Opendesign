@@ -1,9 +1,24 @@
 use std::{fs, path::PathBuf, time::Duration};
 
 use opendesign_desktop_host::{
-    commands::mcp_servers::start_mcp_server_with_runtime,
+    commands::mcp_servers::{require_installed_provider, start_mcp_server_with_runtime},
     services::{rfem_runtime::RfemRuntime, tool_registry_store::ToolRegistryStore},
 };
+
+const RFEM_PROVIDER_ID: &str = "dlubal-rfem-mcp_server";
+
+#[tokio::test]
+async fn start_rejects_provider_missing_from_registry() {
+    let temp = tempfile::tempdir().expect("temp");
+    let store = ToolRegistryStore::new(temp.path().join("current.json"));
+
+    let error = require_installed_provider(&store, RFEM_PROVIDER_ID)
+        .expect_err("not installed")
+        .to_string();
+
+    assert!(error.contains("not installed"));
+    assert!(error.contains(RFEM_PROVIDER_ID));
+}
 
 #[tokio::test]
 async fn missing_api_key_returns_actionable_provider_error_snapshot() {
@@ -30,7 +45,7 @@ async fn missing_api_key_returns_actionable_provider_error_snapshot() {
     let store = ToolRegistryStore::new(temp.path().join("current.json"));
 
     let snapshot = start_mcp_server_with_runtime(
-        "dlubal-rfem-mcp_server",
+        RFEM_PROVIDER_ID,
         &runtime,
         &store,
         8765,

@@ -4,7 +4,10 @@ pub mod services;
 
 use commands::{
     agent_server::start_agent_server,
-    mcp_servers::{list_mcp_servers, refresh_mcp_health, start_mcp_server, stop_mcp_server},
+    mcp_servers::{
+        install_plugin, list_mcp_servers, list_plugins, refresh_mcp_health, start_mcp_server,
+        stop_mcp_server,
+    },
     tool_registry::{get_tool_registry, list_recent_tool_calls, set_mcp_tool_enabled},
 };
 
@@ -12,6 +15,8 @@ pub fn run() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             start_agent_server,
+            install_plugin,
+            list_plugins,
             start_mcp_server,
             stop_mcp_server,
             list_mcp_servers,
