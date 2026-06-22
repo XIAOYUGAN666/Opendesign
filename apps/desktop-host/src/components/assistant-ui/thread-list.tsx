@@ -10,20 +10,20 @@ import {
 import {
   ArchiveIcon,
   MoreHorizontalIcon,
-  PlusIcon,
   TrashIcon,
 } from "lucide-react";
 import { Fragment, useMemo, type FC } from "react";
 
-export const ThreadList: FC = () => {
+export const ThreadList: FC<{ onSelectThread?: (threadId: string) => void }> = ({
+  onSelectThread,
+}) => {
   return (
     <ThreadListPrimitive.Root className="aui-root aui-thread-list-root flex flex-col gap-0.5">
-      <ThreadListNew />
       <AuiIf condition={(s) => s.threads.isLoading}>
         <ThreadListSkeleton />
       </AuiIf>
       <AuiIf condition={(s) => !s.threads.isLoading}>
-        <ThreadListItems />
+        <ThreadListItems onSelectThread={onSelectThread} />
       </AuiIf>
     </ThreadListPrimitive.Root>
   );
@@ -42,7 +42,9 @@ const dateGroupLabel = (
 
 type ThreadListGroup = { label: string; indices: number[] };
 
-const ThreadListItems: FC = () => {
+const ThreadListItems: FC<{ onSelectThread?: (threadId: string) => void }> = ({
+  onSelectThread,
+}) => {
   const threadIds = useAuiState((s) => s.threads.threadIds);
   const threadItems = useAuiState((s) => s.threads.threadItems);
 
@@ -79,7 +81,7 @@ const ThreadListItems: FC = () => {
   if (!groups) {
     return (
       <ThreadListPrimitive.Items>
-        {() => <ThreadListItem />}
+        {() => <ThreadListItem onSelectThread={onSelectThread} />}
       </ThreadListPrimitive.Items>
     );
   }
@@ -93,18 +95,15 @@ const ThreadListItems: FC = () => {
         <ThreadListPrimitive.ItemByIndex
           key={threadIds[index]}
           index={index}
-          components={{ ThreadListItem }}
+          components={{
+            ThreadListItem: () => (
+              <ThreadListItem onSelectThread={onSelectThread} />
+            ),
+          }}
         />
       ))}
     </Fragment>
   ));
-};
-
-const ThreadListNew: FC = () => {
-  return (
-    <ThreadListPrimitive.New render={<Button variant="ghost" className="aui-thread-list-new hover:bg-muted data-active:bg-muted h-8 justify-start gap-2 rounded-md px-2.5 text-sm font-normal" />}><PlusIcon className="size-4" />New Thread
-            </ThreadListPrimitive.New>
-  );
 };
 
 const ThreadListSkeleton: FC = () => {
@@ -124,10 +123,16 @@ const ThreadListSkeleton: FC = () => {
   );
 };
 
-const ThreadListItem: FC = () => {
+const ThreadListItem: FC<{ onSelectThread?: (threadId: string) => void }> = ({
+  onSelectThread,
+}) => {
+  const threadId = useAuiState((s) => s.threadListItem.id);
   return (
     <ThreadListItemPrimitive.Root className="aui-thread-list-item group hover:bg-muted focus-visible:bg-muted data-active:bg-muted relative flex h-8 items-center rounded-md transition-colors focus-visible:outline-none">
-      <ThreadListItemPrimitive.Trigger className="aui-thread-list-item-trigger flex h-full min-w-0 flex-1 items-center px-2.5 text-start text-sm group-hover:pe-9 group-has-data-[state=open]:pe-9 group-data-active:pe-9">
+      <ThreadListItemPrimitive.Trigger
+        className="aui-thread-list-item-trigger flex h-full min-w-0 flex-1 items-center px-2.5 text-start text-sm group-hover:pe-9 group-has-data-[state=open]:pe-9 group-data-active:pe-9"
+        onClick={() => onSelectThread?.(threadId)}
+      >
         <span className="aui-thread-list-item-title min-w-0 flex-1 truncate">
           <ThreadListItemPrimitive.Title fallback="New Chat" />
         </span>
