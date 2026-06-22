@@ -25,8 +25,14 @@ class SchemaCatalog:
         *,
         module_importer: Callable[[str], ModuleType | Any] = importlib.import_module,
     ) -> None:
-        self.root_path = Path(root_path or default_schema_root()).resolve()
+        self._root_path = Path(root_path).resolve() if root_path is not None else None
         self._import_module = module_importer
+
+    @property
+    def root_path(self) -> Path:
+        if self._root_path is None:
+            self._root_path = default_schema_root()
+        return self._root_path
 
     def list_api_files(self) -> list[str]:
         if not self.root_path.is_dir():
@@ -95,4 +101,3 @@ class SchemaCatalog:
                 f"Dlubal schema '{relative}' does not expose {object_name}"
             )
         return message_type, model
-

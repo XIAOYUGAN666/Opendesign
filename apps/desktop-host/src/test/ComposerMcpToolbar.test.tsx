@@ -36,7 +36,7 @@ const snapshot = (
   ],
   tools: [
     {
-      name: "dlubal_rfem.get_active_model_info",
+      name: "dlubal_rfem_get_active_model_info",
       displayName: "读取当前模型",
       provider: RFEM_PROVIDER_ID,
       kind: "mcp",
@@ -48,7 +48,7 @@ const snapshot = (
       interrupt: { required: false, allowedDecisions: [], description: "" },
     },
     {
-      name: "dlubal_rfem.run_rfem_script",
+      name: "dlubal_rfem_run_rfem_script",
       displayName: "执行 RFEM 脚本",
       provider: RFEM_PROVIDER_ID,
       kind: "mcp",
@@ -132,7 +132,7 @@ describe("ComposerMcpToolbar", () => {
     await user.click(within(scriptTool).getByRole("button", { name: "禁用 执行 RFEM 脚本" }));
     expect(commands.setMcpToolEnabled).toHaveBeenCalledWith(
       RFEM_PROVIDER_ID,
-      "dlubal_rfem.run_rfem_script",
+      "dlubal_rfem_run_rfem_script",
       false,
     );
   });

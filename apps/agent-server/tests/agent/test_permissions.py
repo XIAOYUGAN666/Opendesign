@@ -42,13 +42,13 @@ def test_rfem_manifest_has_complete_approval_matrix() -> None:
     policy = build_interrupt_policy(tools)
 
     assert len(tools) == 18
-    assert "dlubal_rfem.start_rfem" not in policy
-    assert "dlubal_rfem.health_check" not in policy
-    assert "dlubal_rfem.get_active_model_info" not in policy
-    assert "dlubal_rfem.run_rfem_script" in policy
-    assert "dlubal_rfem.run_calculation" in policy
-    assert "dlubal_rfem.create_model" in policy
-    assert "dlubal_rfem.close_all_models" in policy
+    assert "dlubal_rfem_start_rfem" not in policy
+    assert "dlubal_rfem_health_check" not in policy
+    assert "dlubal_rfem_get_active_model_info" not in policy
+    assert "dlubal_rfem_run_rfem_script" in policy
+    assert "dlubal_rfem_run_calculation" in policy
+    assert "dlubal_rfem_create_model" in policy
+    assert "dlubal_rfem_close_all_models" in policy
     assert all(
         item["allowed_decisions"] == ["approve", "reject"]
         for item in policy.values()
@@ -57,7 +57,7 @@ def test_rfem_manifest_has_complete_approval_matrix() -> None:
 
 def test_build_interrupt_policy_excludes_disabled_dangerous_tool() -> None:
     tool = next(
-        item for item in manifest_tools() if item.name == "dlubal_rfem.run_rfem_script"
+        item for item in manifest_tools() if item.name == "dlubal_rfem_run_rfem_script"
     )
     disabled = tool.model_copy(update={"enabled": False})
 

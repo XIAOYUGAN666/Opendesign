@@ -13,7 +13,7 @@ from app.agent.tool_observability import create_tool_observability
 from app.agent.tool_loader import load_enabled_tools
 from app.observability.tracing import configure_observability
 from app.settings import load_settings
-from app.tool_registry.reader import read_tool_registry
+from app.tool_registry.reader import default_registry_path, read_tool_registry
 
 
 PROMPT_PATH = Path(__file__).resolve().parent / "prompts" / "system.md"
@@ -27,8 +27,9 @@ async def make_agent(config: dict[str, Any] | None = None) -> Any:
     settings = load_settings()
     configure_observability(settings)
     models = create_model_catalog(settings)
-    registry = read_tool_registry()
-    tools = await load_enabled_tools(registry)
+    registry_path = default_registry_path()
+    registry = read_tool_registry(registry_path)
+    tools = await load_enabled_tools(registry, registry_path=registry_path)
     interrupt_on = build_interrupt_policy(registry.enabled_tools())
     router = create_model_router(models, logging.getLogger("agent.model_routing"))
     tool_observability = create_tool_observability(logging.getLogger("agent.tools"))

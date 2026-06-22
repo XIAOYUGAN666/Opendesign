@@ -36,7 +36,7 @@ const baseSnapshot = (overrides: Partial<ToolRegistrySnapshot> = {}) => ({
   ],
   tools: [
     {
-      name: "dlubal_rfem.get_active_model_info",
+      name: "dlubal_rfem_get_active_model_info",
       displayName: "读取当前模型",
       provider: RFEM_PROVIDER_ID,
       kind: "mcp",
@@ -48,7 +48,7 @@ const baseSnapshot = (overrides: Partial<ToolRegistrySnapshot> = {}) => ({
       interrupt: { required: false, allowedDecisions: [], description: "" },
     },
     {
-      name: "dlubal_rfem.run_rfem_script",
+      name: "dlubal_rfem_run_rfem_script",
       displayName: "执行 RFEM 脚本",
       provider: RFEM_PROVIDER_ID,
       kind: "mcp",
@@ -71,7 +71,7 @@ const history = [
   {
     id: "call-1",
     providerId: RFEM_PROVIDER_ID,
-    toolName: "dlubal_rfem.get_active_model_info",
+    toolName: "dlubal_rfem_get_active_model_info",
     status: "complete",
     startedAt: "2026-06-21T00:00:00Z",
     durationMs: 14,
@@ -102,7 +102,7 @@ function Harness() {
       </button>
       <button
         type="button"
-        onClick={() => registry.setToolEnabled("dlubal_rfem.run_rfem_script", false)}
+        onClick={() => registry.setToolEnabled("dlubal_rfem_run_rfem_script", false)}
       >
         disable script
       </button>
@@ -142,7 +142,7 @@ describe("ToolRegistryProvider", () => {
       baseSnapshot({
         revision: 5,
         tools: baseSnapshot().tools.map((tool) =>
-          tool.name === "dlubal_rfem.run_rfem_script"
+          tool.name === "dlubal_rfem_run_rfem_script"
             ? { ...tool, enabled: false }
             : tool,
         ),
@@ -210,7 +210,7 @@ describe("ToolRegistryProvider", () => {
     expect(screen.getByText("error:toggle failed")).toBeInTheDocument();
     expect(commands.setMcpToolEnabled).toHaveBeenCalledWith(
       RFEM_PROVIDER_ID,
-      "dlubal_rfem.run_rfem_script",
+      "dlubal_rfem_run_rfem_script",
       false,
     );
   });

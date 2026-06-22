@@ -7,6 +7,7 @@ import pytest
 from langchain_tavily import TavilySearch
 
 from app.agent.tool_loader import build_mcp_server_config, load_enabled_tools
+from app.mcp.client import McpProviderFailure
 from app.tool_registry.schema import ToolRegistrySnapshot
 
 
@@ -33,7 +34,7 @@ def registry() -> ToolRegistrySnapshot:
             ],
             "tools": [
                 {
-                    "name": "dlubal_rfem.get_active_model_info",
+                    "name": "dlubal_rfem_get_active_model_info",
                     "displayName": "读取当前模型",
                     "provider": "dlubal-rfem-mcp_server",
                     "kind": "mcp",
@@ -45,7 +46,7 @@ def registry() -> ToolRegistrySnapshot:
                     "interrupt": {"required": False},
                 },
                 {
-                    "name": "dlubal_rfem.run_rfem_script",
+                    "name": "dlubal_rfem_run_rfem_script",
                     "displayName": "执行 RFEM 脚本",
                     "provider": "dlubal-rfem-mcp_server",
                     "kind": "mcp",
@@ -81,8 +82,8 @@ def test_build_mcp_server_config_uses_running_mcp_providers(
 async def test_tool_loader_filters_individually_disabled_mcp_tools(
     registry: ToolRegistrySnapshot,
 ) -> None:
-    enabled = SimpleNamespace(name="dlubal_rfem.get_active_model_info")
-    disabled = SimpleNamespace(name="dlubal_rfem.run_rfem_script")
+    enabled = SimpleNamespace(name="dlubal_rfem_get_active_model_info")
+    disabled = SimpleNamespace(name="dlubal_rfem_run_rfem_script")
     with patch("app.agent.tool_loader.TavilySearch", autospec=True) as tavily_type:
         tavily = tavily_type.return_value
         with patch(
@@ -108,6 +109,34 @@ async def test_tool_loader_constructs_official_tavily_without_options(
 
     tavily_type.assert_called_once_with()
     assert tools == [tavily]
+
+
+@pytest.mark.asyncio
+async def test_tool_loader_marks_failed_mcp_provider_error(
+    registry: ToolRegistrySnapshot,
+    tmp_path,
+) -> None:
+    registry_path = tmp_path / "current.json"
+    registry_path.write_text(registry.model_dump_json(), encoding="utf-8")
+
+    failure = McpProviderFailure("dlubal-rfem-mcp_server", "connection refused")
+    with patch("app.agent.tool_loader.TavilySearch", autospec=True) as tavily_type:
+        tavily = tavily_type.return_value
+        with patch(
+            "app.agent.tool_loader.load_mcp_tools",
+            new=AsyncMock(return_value=([], [failure])),
+        ):
+            tools = await load_enabled_tools(registry, registry_path=registry_path)
+
+    updated = ToolRegistrySnapshot.model_validate_json(
+        registry_path.read_text(encoding="utf-8")
+    )
+    provider = updated.providers[0]
+    assert tools == [tavily]
+    assert provider.status == "error"
+    assert provider.endpoint is None
+    assert provider.error == "connection refused"
+    assert updated.revision == registry.revision + 1
 
 
 def test_real_tavily_schema_exposes_official_dynamic_search_options(

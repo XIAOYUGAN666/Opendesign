@@ -465,12 +465,12 @@ Create `packages/tool-contracts/examples/dlubal-rfem.manifest.json`:
   },
   "tools": [
     {
-      "name": "dlubal_rfem.get_active_model_info",
+      "name": "dlubal_rfem_get_active_model_info",
       "risk": "read",
       "description": "Read active RFEM model metadata."
     },
     {
-      "name": "dlubal_rfem.run_calculation",
+      "name": "dlubal_rfem_run_calculation",
       "risk": "execute",
       "description": "Run calculation on the active RFEM model."
     }
@@ -494,7 +494,7 @@ Create `packages/tool-contracts/examples/tool-registry.current.json`:
   ],
   "tools": [
     {
-      "name": "dlubal_rfem.get_active_model_info",
+      "name": "dlubal_rfem_get_active_model_info",
       "provider": "dlubal-rfem",
       "kind": "mcp",
       "risk": "read",
@@ -507,7 +507,7 @@ Create `packages/tool-contracts/examples/tool-registry.current.json`:
       }
     },
     {
-      "name": "dlubal_rfem.run_calculation",
+      "name": "dlubal_rfem_run_calculation",
       "provider": "dlubal-rfem",
       "kind": "mcp",
       "risk": "execute",
@@ -583,7 +583,7 @@ def test_read_tool_registry_snapshot(tmp_path: Path) -> None:
         ],
         "tools": [
             {
-                "name": "dlubal_rfem.get_active_model_info",
+                "name": "dlubal_rfem_get_active_model_info",
                 "provider": "dlubal-rfem",
                 "kind": "mcp",
                 "risk": "read",
@@ -604,7 +604,7 @@ def test_read_tool_registry_snapshot(tmp_path: Path) -> None:
 
     assert registry.revision == 7
     assert registry.providers[0].id == "dlubal-rfem"
-    assert registry.tools[0].name == "dlubal_rfem.get_active_model_info"
+    assert registry.tools[0].name == "dlubal_rfem_get_active_model_info"
     assert registry.tools[0].interrupt.required is False
 ```
 
@@ -824,14 +824,14 @@ def make_tool(name: str, risk: str, required: bool) -> ToolSnapshot:
 
 def test_build_interrupt_policy_includes_dangerous_tools() -> None:
     tools = [
-        make_tool("dlubal_rfem.get_active_model_info", "read", False),
-        make_tool("dlubal_rfem.run_calculation", "execute", True),
+        make_tool("dlubal_rfem_get_active_model_info", "read", False),
+        make_tool("dlubal_rfem_run_calculation", "execute", True),
     ]
 
     policy = build_interrupt_policy(tools)
 
-    assert "dlubal_rfem.get_active_model_info" not in policy
-    assert policy["dlubal_rfem.run_calculation"]["allowed_decisions"] == ["approve", "reject"]
+    assert "dlubal_rfem_get_active_model_info" not in policy
+    assert policy["dlubal_rfem_run_calculation"]["allowed_decisions"] == ["approve", "reject"]
 
 
 def test_build_interrupt_policy_respects_registry_interrupt_flag() -> None:
@@ -875,7 +875,7 @@ def make_registry() -> ToolRegistrySnapshot:
             ],
             "tools": [
                 {
-                    "name": "dlubal_rfem.get_active_model_info",
+                    "name": "dlubal_rfem_get_active_model_info",
                     "provider": "dlubal-rfem",
                     "kind": "mcp",
                     "risk": "read",
@@ -1396,13 +1396,13 @@ from rfem.tools import get_active_model_info, run_calculation
 mcp = FastMCP("dlubal-rfem")
 
 
-@mcp.tool(name="dlubal_rfem.get_active_model_info")
+@mcp.tool(name="dlubal_rfem_get_active_model_info")
 def mcp_get_active_model_info() -> dict:
     """Read active RFEM model metadata."""
     return dict(get_active_model_info())
 
 
-@mcp.tool(name="dlubal_rfem.run_calculation")
+@mcp.tool(name="dlubal_rfem_run_calculation")
 def mcp_run_calculation() -> dict:
     """Run calculation on the active RFEM model."""
     return dict(run_calculation())
@@ -1536,7 +1536,7 @@ describe("summarizeToolRegistry", () => {
       ],
       tools: [
         {
-          name: "dlubal_rfem.get_active_model_info",
+          name: "dlubal_rfem_get_active_model_info",
           provider: "dlubal-rfem",
           kind: "mcp",
           risk: "read",
@@ -2029,7 +2029,7 @@ impl ToolRegistryStore {
         }];
         snapshot.tools = vec![
             ToolSnapshot {
-                name: "dlubal_rfem.get_active_model_info".to_string(),
+                name: "dlubal_rfem_get_active_model_info".to_string(),
                 provider: "dlubal-rfem".to_string(),
                 kind: "mcp".to_string(),
                 risk: "read".to_string(),
@@ -2042,7 +2042,7 @@ impl ToolRegistryStore {
                 },
             },
             ToolSnapshot {
-                name: "dlubal_rfem.run_calculation".to_string(),
+                name: "dlubal_rfem_run_calculation".to_string(),
                 provider: "dlubal-rfem".to_string(),
                 kind: "mcp".to_string(),
                 risk: "execute".to_string(),
@@ -2363,7 +2363,7 @@ Run:
 ```powershell
 cd apps/agent-server
 $env:OPENDESIGN_TOOL_REGISTRY_PATH="$env:APPDATA\OpenDesign\tool-registry\current.json"
-langgraph dev --host 127.0.0.1 --port 2024
+D:\AI\Opendesign\.venvs\agent-server\Scripts\langgraph.exe dev --host 127.0.0.1 --port 2024
 ```
 
 Expected: LangGraph Agent Server 在 `http://127.0.0.1:2024` 运行。
@@ -2397,14 +2397,14 @@ import { buildApprovalDecision, buildRejectDecision } from "../assistant/interru
 
 describe("interruptPayload", () => {
   it("builds approve decision payload", () => {
-    expect(buildApprovalDecision("dlubal_rfem.run_calculation")).toEqual({
-      decisions: [{ type: "approve", tool: "dlubal_rfem.run_calculation" }],
+    expect(buildApprovalDecision("dlubal_rfem_run_calculation")).toEqual({
+      decisions: [{ type: "approve", tool: "dlubal_rfem_run_calculation" }],
     });
   });
 
   it("builds reject decision payload", () => {
-    expect(buildRejectDecision("dlubal_rfem.run_calculation")).toEqual({
-      decisions: [{ type: "reject", tool: "dlubal_rfem.run_calculation" }],
+    expect(buildRejectDecision("dlubal_rfem_run_calculation")).toEqual({
+      decisions: [{ type: "reject", tool: "dlubal_rfem_run_calculation" }],
     });
   });
 });
@@ -2569,7 +2569,7 @@ python -c "from app.tool_registry.reader import read_tool_registry; print(read_t
 Expected:
 
 ```txt
-dlubal_rfem.get_active_model_info
+dlubal_rfem_get_active_model_info
 ```
 
 - [ ] **Step 4: 提交 smoke script**

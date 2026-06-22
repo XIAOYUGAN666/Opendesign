@@ -432,7 +432,7 @@ Tool Registry 给工具分配风险级别：
 
 ```json
 {
-  "tool": "dlubal_rfem.run_calculation",
+  "tool": "dlubal_rfem_run_calculation",
   "server": "dlubal-rfem",
   "risk": "execute",
   "interrupt": {

@@ -12,7 +12,7 @@ describe("summarizeToolRegistry", () => {
       ],
       tools: [
         {
-          name: "dlubal_rfem.get_active_model_info",
+          name: "dlubal_rfem_get_active_model_info",
           provider: "dlubal-rfem-mcp_server",
           kind: "mcp",
           risk: "read",

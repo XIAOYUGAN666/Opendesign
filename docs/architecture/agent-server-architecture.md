@@ -21,7 +21,7 @@ Scope: `apps/agent-server`
 
 它负责：
 
-- 作为 `langgraph dev --host 127.0.0.1 --port 2024` 的应用目录。
+- 作为 `.venvs/agent-server/Scripts/langgraph.exe dev --host 127.0.0.1 --port 2024` 的应用目录。
 - 在每次 graph factory 构造时读取 Tool Registry snapshot。
 - 将运行中的 MCP provider 转换为 LangChain MCP tools。
 - 将 Tool Registry 中的 interrupt policy 转换为 Deep Agents 的 `interrupt_on`。
@@ -226,7 +226,7 @@ Agent Server 把 Tool Registry 当作唯一能力入口。当前默认 snapshot 
   ],
   "tools": [
     {
-      "name": "dlubal_rfem.run_calculation",
+      "name": "dlubal_rfem_run_calculation",
       "displayName": "运行计算",
       "provider": "dlubal-rfem-mcp_server",
       "kind": "mcp",

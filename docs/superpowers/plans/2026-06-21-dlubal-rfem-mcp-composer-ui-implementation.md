@@ -24,7 +24,7 @@
 - 历史中不保存工具参数、脚本文本、返回结果或 API key。
 - 开发环境密钥统一放在 Git 忽略的 `apps/agent-server/.env`，不创建 RFEM 专用 `config.ini`。
 - Tauri 通过 `OPENDESIGN_ENV_FILE` 把 `.env` 绝对路径传给 MCP 子进程；真实进程环境中的 `DLUBAL_RFEM_*` 优先于 `.env`。
-- 使用 OpenDesign Python 3.12，并通过 `PYTHONPATH` 加载 RFEM 6.14 `site-packages`；不直接启动 RFEM 内置 Python。
+- 使用 `D:/AI/Opendesign/.venvs/dlubal-rfem-mcp` Python 3.12，`dlubal.api` 等 RFEM MCP 依赖安装在该 venv；不通过 `PYTHONPATH` 加载 Dlubal 本机 `site-packages`，也不直接启动 RFEM 内置 Python。
 - UI 复用 assistant-ui 的 `ComposerPrimitive`、`AuiIf`、`useAuiState`、`ToolFallback`、`useLangGraphInterruptState` 和 `useLangGraphSend`。
 - 固定 provider UI 使用项目已有的 `Popover`、`Command`、`Sheet` 等组件，不使用面向终端用户自定义服务器的 `@assistant-ui/react-mcp` 管理界面。
 
@@ -51,24 +51,24 @@ DLUBAL_RFEM_HISTORY_LIMIT=100
 
 | 工具 | 风险 | 审批 |
 |---|---|---|
-| `dlubal_rfem.start_rfem` | `external_effect` | 否 |
-| `dlubal_rfem.health_check` | `read` | 否 |
-| `dlubal_rfem.get_active_model_info` | `read` | 否 |
-| `dlubal_rfem.get_object_list` | `read` | 否 |
-| `dlubal_rfem.get_object_id_list` | `read` | 否 |
-| `dlubal_rfem.get_object` | `read` | 否 |
-| `dlubal_rfem.list_dlubal_api_files` | `read` | 否 |
-| `dlubal_rfem.get_pydantic_schema` | `read` | 否 |
-| `dlubal_rfem.run_calculation` | `execute` | 是 |
-| `dlubal_rfem.run_rfem_script` | `execute` | 是 |
-| `dlubal_rfem.create_model` | `write` | 是 |
-| `dlubal_rfem.update_object_list` | `write` | 是 |
-| `dlubal_rfem.update_object` | `write` | 是 |
-| `dlubal_rfem.create_object_list` | `write` | 是 |
-| `dlubal_rfem.create_object` | `write` | 是 |
-| `dlubal_rfem.delete_object_list` | `destructive` | 是 |
-| `dlubal_rfem.delete_object` | `destructive` | 是 |
-| `dlubal_rfem.close_all_models` | `destructive` | 是 |
+| `dlubal_rfem_start_rfem` | `external_effect` | 否 |
+| `dlubal_rfem_health_check` | `read` | 否 |
+| `dlubal_rfem_get_active_model_info` | `read` | 否 |
+| `dlubal_rfem_get_object_list` | `read` | 否 |
+| `dlubal_rfem_get_object_id_list` | `read` | 否 |
+| `dlubal_rfem_get_object` | `read` | 否 |
+| `dlubal_rfem_list_dlubal_api_files` | `read` | 否 |
+| `dlubal_rfem_get_pydantic_schema` | `read` | 否 |
+| `dlubal_rfem_run_calculation` | `execute` | 是 |
+| `dlubal_rfem_run_rfem_script` | `execute` | 是 |
+| `dlubal_rfem_create_model` | `write` | 是 |
+| `dlubal_rfem_update_object_list` | `write` | 是 |
+| `dlubal_rfem_update_object` | `write` | 是 |
+| `dlubal_rfem_create_object_list` | `write` | 是 |
+| `dlubal_rfem_create_object` | `write` | 是 |
+| `dlubal_rfem_delete_object_list` | `destructive` | 是 |
+| `dlubal_rfem_delete_object` | `destructive` | 是 |
+| `dlubal_rfem_close_all_models` | `destructive` | 是 |
 
 ---
 
@@ -225,15 +225,14 @@ D:\AI\Opendesign\.venv\Scripts\python.exe -m pytest tests\test_object_service.py
 
 - [x] **步骤 2：实现 `create_app()`**
 
-显式使用 `@mcp.tool(name="dlubal_rfem.<name>")` 注册工具。`server.py` 只负责解析 host、port、transport，加载 `Settings` 并启动 FastMCP，不包含业务逻辑。
+显式使用 `@mcp.tool(name="dlubal_rfem_<name>")` 注册工具。`server.py` 只负责解析 host、port、transport，加载 `Settings` 并启动 FastMCP，不包含业务逻辑。
 
 - [x] **步骤 3：验证包和 RFEM API 导入**
 
 ```powershell
 cd D:\AI\Opendesign\packages\mcp-servers\dlubal-rfem
-$env:PYTHONPATH='D:\APP\Dlubal\Dlubal\RFEM 6.14\bin\Lib\site-packages'
-D:\AI\Opendesign\.venv\Scripts\python.exe -m pytest -v
-D:\AI\Opendesign\.venv\Scripts\python.exe -c "from fastmcp import FastMCP; from dlubal.api.rfem.application import Application; from dlubal_rfem_mcp_server.app import create_app; print('rfem-mcp-runtime-ok')"
+D:\AI\Opendesign\.venvs\dlubal-rfem-mcp\Scripts\python.exe -m pytest -v
+D:\AI\Opendesign\.venvs\dlubal-rfem-mcp\Scripts\python.exe -c "from fastmcp import FastMCP; from dlubal.api.rfem.application import Application; from dlubal_rfem_mcp_server.app import create_app; print('rfem-mcp-runtime-ok')"
 ```
 
 ### 任务 7：让 Tauri 工具注册表由 Manifest 驱动并支持单工具开关
@@ -272,15 +271,14 @@ cargo test --test tool_registry_store_tests -- --nocapture
 
 - [x] **步骤 1：写失败测试**
 
-覆盖 Python、RFEM `site-packages`、MCP 包目录和 Agent Server `.env` 发现；缺失路径的错误；重复启动；停止并等待子进程；TCP 就绪超时。
+覆盖 RFEM MCP Python、MCP 包目录和 Agent Server `.env` 发现；缺失路径的错误；重复启动；停止并等待子进程；TCP 就绪超时。
 
 - [x] **步骤 2：实现路径解析**
 
 优先读取以下覆盖：
 
 ```txt
-OPENDESIGN_PYTHON
-OPENDESIGN_RFEM_SITE_PACKAGES
+OPENDESIGN_RFEM_PYTHON
 OPENDESIGN_RFEM_PACKAGE_DIR
 OPENDESIGN_ENV_FILE
 ```
@@ -288,8 +286,7 @@ OPENDESIGN_ENV_FILE
 开发默认候选：
 
 ```txt
-D:/AI/Opendesign/.venv/Scripts/python.exe
-D:/APP/Dlubal/Dlubal/RFEM 6.14/bin/Lib/site-packages
+D:/AI/Opendesign/.venvs/dlubal-rfem-mcp/Scripts/python.exe
 D:/AI/Opendesign/packages/mcp-servers/dlubal-rfem
 D:/AI/Opendesign/apps/agent-server/.env
 ```
@@ -299,7 +296,6 @@ D:/AI/Opendesign/apps/agent-server/.env
 启动前执行 Python import preflight。启动 `server.py --host 127.0.0.1 --port <port> --transport streamable-http` 时只传递：
 
 ```txt
-PYTHONPATH=<RFEM site-packages>
 OPENDESIGN_ENV_FILE=<Agent Server .env absolute path>
 OPENDESIGN_TOOL_HISTORY_PATH=<OpenDesign history path>
 OPENDESIGN_RFEM_MCP_PORT=<port>
@@ -477,11 +473,10 @@ npm test -- DeepAgentApproval
 
 ```powershell
 cd D:\AI\Opendesign\packages\mcp-servers\dlubal-rfem
-$env:PYTHONPATH='D:\APP\Dlubal\Dlubal\RFEM 6.14\bin\Lib\site-packages'
-D:\AI\Opendesign\.venv\Scripts\python.exe -m pytest -v
+D:\AI\Opendesign\.venvs\dlubal-rfem-mcp\Scripts\python.exe -m pytest -v
 
 cd D:\AI\Opendesign\apps\agent-server
-D:\AI\Opendesign\.venv\Scripts\python.exe -m pytest -v
+D:\AI\Opendesign\.venvs\agent-server\Scripts\python.exe -m pytest -v
 
 cd D:\AI\Opendesign\apps\desktop-host
 npm test
@@ -518,7 +513,7 @@ npm run tauri dev
 3. 配置 key 后点击启动，状态依次变为启动中和运行中。
 4. `start_rfem` 可直接执行，不出现审批。
 5. `run_rfem_script`、计算、写入和删除操作出现 Deep Agents 审批。
-6. 禁用 `dlubal_rfem.run_rfem_script` 后，计数立即更新，下一次 Agent 工具加载不再包含它。
+6. 禁用 `dlubal_rfem_run_rfem_script` 后，计数立即更新，下一次 Agent 工具加载不再包含它。
 7. 最近调用最多保留配置数量，重启桌面端后仍存在。
 8. 停止 provider 后进程退出，Agent Server 不再加载其工具。
 

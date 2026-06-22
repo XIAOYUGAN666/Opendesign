@@ -15,7 +15,7 @@ def test_track_records_only_safe_metadata(tmp_path: Path) -> None:
 
     with store.track(
         "dlubal-rfem-mcp_server",
-        "dlubal_rfem.run_rfem_script",
+        "dlubal_rfem_run_rfem_script",
         "execute",
     ):
         pass

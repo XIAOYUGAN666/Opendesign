@@ -17,7 +17,7 @@
   },
   "tools": [
     {
-      "name": "dlubal_rfem.start_rfem",
+      "name": "dlubal_rfem_start_rfem",
       "displayName": "启动 RFEM",
       "category": "lifecycle",
       "risk": "external_effect",
@@ -28,7 +28,7 @@
       }
     },
     {
-      "name": "dlubal_rfem.run_calculation",
+      "name": "dlubal_rfem_run_calculation",
       "displayName": "运行计算",
       "category": "execute",
       "risk": "execute",

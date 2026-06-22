@@ -81,7 +81,6 @@ DLUBAL_RFEM_HISTORY_LIMIT=100
 Tauri 启动 MCP server 时只传递：
 
 ```txt
-PYTHONPATH=<RFEM 6.14 site-packages>
 OPENDESIGN_ENV_FILE=<apps/agent-server/.env absolute path>
 OPENDESIGN_TOOL_HISTORY_PATH=<OpenDesign history path>
 OPENDESIGN_RFEM_MCP_PORT=<port>
@@ -93,7 +92,8 @@ OPENDESIGN_RFEM_MCP_PORT=<port>
 
 Tauri 负责：
 
-- 发现 OpenDesign Python、RFEM 6.14 `site-packages`、RFEM MCP 包目录和共享 `.env`。
+- 发现 RFEM MCP 专用 Python、RFEM MCP 包目录和共享 `.env`。
+- RFEM MCP 专用 venv 内安装 `dlubal.api`，并从本机 RFEM 6.14 随附包复制 `dlubal.pydantic_schema` 支持 schema 工具。
 - 从 `packages/mcp-servers/dlubal-rfem/manifest.json` 注册 provider 和工具元数据。
 - 启动、停止和健康检查 `dlubal-rfem-mcp_server` 子进程。
 - 写入 `%APPDATA%/OpenDesign/tool-registry/current.json`。
@@ -129,7 +129,7 @@ Registry 中保存：
 
 Manifest 是 RFEM 工具静态元数据来源；registry 保存运行状态和用户开关。API key、工具参数、脚本文本和工具结果都不进入 registry。
 
-Agent Server 每次构造 graph 时读取 registry，先筛选 `status == "running"` 的 MCP provider，再按 `enabled == true` 筛选单个 MCP tool。禁用 `dlubal_rfem.run_rfem_script` 后，下一次 Agent 工具加载不会包含该工具。
+Agent Server 每次构造 graph 时读取 registry，先筛选 `status == "running"` 的 MCP provider，再按 `enabled == true` 筛选单个 MCP tool。禁用 `dlubal_rfem_run_rfem_script` 后，下一次 Agent 工具加载不会包含该工具。
 
 ## 工具历史
 
@@ -227,7 +227,7 @@ useLangGraphSendCommand
 }
 ```
 
-审批顺序与 `action_requests` 顺序保持一致。`dlubal_rfem.start_rfem` 不进入审批面板。
+审批顺序与 `action_requests` 顺序保持一致。`dlubal_rfem_start_rfem` 不进入审批面板。
 
 ## 验证入口
 
@@ -235,11 +235,10 @@ useLangGraphSendCommand
 
 ```powershell
 cd D:\AI\Opendesign\packages\mcp-servers\dlubal-rfem
-$env:PYTHONPATH='D:\APP\Dlubal\Dlubal\RFEM 6.14\bin\Lib\site-packages'
-D:\AI\Opendesign\.venv\Scripts\python.exe -m pytest -v
+D:\AI\Opendesign\.venvs\dlubal-rfem-mcp\Scripts\python.exe -m pytest -v
 
 cd D:\AI\Opendesign\apps\agent-server
-D:\AI\Opendesign\.venv\Scripts\python.exe -m pytest -v
+D:\AI\Opendesign\.venvs\agent-server\Scripts\python.exe -m pytest -v
 
 cd D:\AI\Opendesign\apps\desktop-host
 npm test
@@ -248,4 +247,3 @@ npm run build
 cd D:\AI\Opendesign\apps\desktop-host\src-tauri
 cargo test --all-targets -- --nocapture
 ```
-

@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-18
+Last Updated: 2026-06-22
 Scope: Windows desktop agent mainline
 
 本文档用于本地开发、冒烟测试和手动联调。当前主线只覆盖这些路径：
@@ -19,16 +19,22 @@ Scope: Windows desktop agent mainline
 
 ```powershell
 cd D:\AI\Opendesign
-.\.venv\Scripts\Activate.ps1
 ```
 
-如果是第一次配置 Python 依赖，安装三个当前主线包：
+Python 依赖分两个虚拟环境，避免 Agent Server 的 LangGraph 依赖和 Dlubal API 依赖互相污染：
 
 ```powershell
-python -m pip install -e .\packages\tool-contracts
-python -m pip install -e .\packages\mcp-servers\dlubal-rfem
-python -m pip install -e .\apps\agent-server
+py -3.12 -m venv .\.venvs\agent-server
+py -3.12 -m venv .\.venvs\dlubal-rfem-mcp
+
+.\.venvs\agent-server\Scripts\python.exe -m pip install -e .\apps\agent-server
+.\.venvs\agent-server\Scripts\python.exe -m pip install -e .\packages\tool-contracts
+
+.\.venvs\dlubal-rfem-mcp\Scripts\python.exe -m pip install -e ".\packages\mcp-servers\dlubal-rfem[test]"
+.\scripts\install-dlubal-pydantic-schema.ps1
 ```
+
+`install-dlubal-pydantic-schema.ps1` 从本机 RFEM 6.14 随附 Python 包复制 `dlubal.pydantic_schema` 到 `.venvs\dlubal-rfem-mcp`，用于 `list_dlubal_api_files` 和 `get_pydantic_schema`。运行时不通过 `PYTHONPATH` 引用 RFEM 安装目录。
 
 如果是第一次配置桌面端依赖：
 
@@ -78,13 +84,13 @@ cargo check
 
 ```powershell
 cd D:\AI\Opendesign\packages\tool-contracts
-python -m pytest
+D:\AI\Opendesign\.venvs\agent-server\Scripts\python.exe -m pytest
 
 cd D:\AI\Opendesign\packages\mcp-servers\dlubal-rfem
-python -m pytest
+D:\AI\Opendesign\.venvs\dlubal-rfem-mcp\Scripts\python.exe -m pytest
 
 cd D:\AI\Opendesign\apps\agent-server
-python -m pytest
+D:\AI\Opendesign\.venvs\agent-server\Scripts\python.exe -m pytest
 ```
 
 ## 3. 核心冒烟测试
@@ -185,9 +191,8 @@ http://127.0.0.1:8765/mcp
 
 ```powershell
 cd D:\AI\Opendesign
-.\.venv\Scripts\Activate.ps1
 cd .\apps\agent-server
-langgraph dev --host 127.0.0.1 --port 2024
+D:\AI\Opendesign\.venvs\agent-server\Scripts\langgraph.exe dev --host 127.0.0.1 --port 2024
 ```
 
 `apps\agent-server\.env` 至少应有：

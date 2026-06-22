@@ -177,7 +177,7 @@ function extractActionRequests(interrupt: unknown): DeepAgentActionRequest[] {
       const action = readObject(request);
       if (!action) return null;
       const name = typeof action?.name === "string" ? action.name : null;
-      if (!name || name === "dlubal_rfem.start_rfem") return null;
+      if (!name || name === "dlubal_rfem_start_rfem") return null;
 
       const config = reviewConfigs
         .map(readObject)

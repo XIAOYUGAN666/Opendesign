@@ -55,7 +55,7 @@ sequenceDiagram
 
     User->>UI: 点击启动 Agent Server
     UI->>Host: start_agent_server()
-    Host->>Agent: langgraph dev --host 127.0.0.1 --port 2024
+    Host->>Agent: .venvs/agent-server/Scripts/langgraph.exe dev --host 127.0.0.1 --port 2024
 
     User->>UI: 点击启动 RFEM MCP server
     UI->>Host: start_mcp_server("dlubal-rfem-mcp_server")
@@ -185,7 +185,7 @@ MCP tools 加载
 
 ```json
 {
-  "name": "dlubal_rfem.run_calculation",
+  "name": "dlubal_rfem_run_calculation",
   "risk": "execute",
   "interrupt": {
     "required": true,

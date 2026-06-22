@@ -2,6 +2,7 @@ use std::{
     collections::HashMap,
     io::{Read, Write},
     net::{SocketAddr, TcpStream},
+    path::PathBuf,
     sync::{Mutex, OnceLock},
     time::Duration,
 };
@@ -54,13 +55,13 @@ pub async fn spawn_agent_server(registry_path: String) -> Result<()> {
         return Ok(());
     }
 
-    let child = Command::new("langgraph")
+    let child = Command::new(agent_server_langgraph_path())
         .arg("dev")
         .arg("--host")
         .arg("127.0.0.1")
         .arg("--port")
         .arg("2024")
-        .current_dir("../../../apps/agent-server")
+        .current_dir(default_agent_server_cwd())
         .env("OPENDESIGN_TOOL_REGISTRY_PATH", registry_path)
         .spawn()?;
 
@@ -124,6 +125,19 @@ pub async fn agent_server_spawn_decision_for_addr(addr: SocketAddr) -> AgentServ
     }
 }
 
+pub fn default_agent_server_langgraph_path() -> PathBuf {
+    workspace_root().join(".venvs/agent-server/Scripts/langgraph.exe")
+}
+
+pub fn default_agent_server_cwd() -> PathBuf {
+    workspace_root().join("apps/agent-server")
+}
+
+fn agent_server_langgraph_path() -> PathBuf {
+    configured_path("OPENDESIGN_AGENT_SERVER_LANGGRAPH")
+        .unwrap_or_else(default_agent_server_langgraph_path)
+}
+
 fn agent_server_child() -> &'static Mutex<Option<Child>> {
     AGENT_SERVER_CHILD.get_or_init(|| Mutex::new(None))
 }
@@ -155,6 +169,16 @@ fn child_is_still_running(child: &mut Child) -> bool {
 
 fn agent_server_addr() -> SocketAddr {
     SocketAddr::from(([127, 0, 0, 1], 2024))
+}
+
+fn workspace_root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..")
+}
+
+fn configured_path(name: &str) -> Option<PathBuf> {
+    std::env::var_os(name)
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
 }
 
 fn is_langgraph_server_healthy_blocking(addr: SocketAddr) -> bool {

@@ -125,7 +125,7 @@ dlubal-rfem-mcp_server
 流程：
 
 1. 校验 server id。
-2. 解析 OpenDesign Python、RFEM 6.14 `site-packages`、MCP package 和 `apps/agent-server/.env`。
+2. 解析 RFEM MCP 专用 Python、MCP package 和 `apps/agent-server/.env`。
 3. 读取 `manifest.json` 并注册 provider/tools，状态先写为 `starting`。
 4. 校验 `DLUBAL_RFEM_API_KEY` 是否可由真实环境或 `OPENDESIGN_ENV_FILE` 读取。
 5. 启动 `server.py --host 127.0.0.1 --port <port> --transport streamable-http`。
@@ -223,10 +223,12 @@ Domain 层放跨 command / service 的数据结构和常量。
 4. 启动：
 
 ```txt
-langgraph dev --host 127.0.0.1 --port 2024
-cwd: ../../../apps/agent-server
+D:/AI/Opendesign/.venvs/agent-server/Scripts/langgraph.exe dev --host 127.0.0.1 --port 2024
+cwd: D:/AI/Opendesign/apps/agent-server
 env: OPENDESIGN_TOOL_REGISTRY_PATH=<registry_path>
 ```
+
+可用 `OPENDESIGN_AGENT_SERVER_LANGGRAPH` 覆盖 `langgraph.exe` 路径。
 
 进程句柄存储在：
 
@@ -239,7 +241,6 @@ OnceLock<Mutex<Option<Child>>>
 `spawn_mcp_server(provider_id, runtime, port)` 启动并追踪固定 RFEM MCP 子进程。启动前会执行 Python import preflight，启动时只传递非命令行 secret：
 
 ```txt
-PYTHONPATH=<RFEM 6.14 site-packages>
 OPENDESIGN_ENV_FILE=<Agent Server .env absolute path>
 OPENDESIGN_TOOL_HISTORY_PATH=<OpenDesign history path>
 OPENDESIGN_RFEM_MCP_PORT=<port>
@@ -251,8 +252,7 @@ OPENDESIGN_RFEM_MCP_PORT=<port>
 
 负责解析 RFEM MCP 运行时路径和安全配置：
 
-- OpenDesign Python。
-- RFEM 6.14 `site-packages`。
+- OpenDesign RFEM MCP Python：默认 `D:/AI/Opendesign/.venvs/dlubal-rfem-mcp/Scripts/python.exe`。
 - MCP package 目录。
 - Agent Server `.env`。
 - OpenDesign 工具历史路径。
@@ -260,8 +260,7 @@ OPENDESIGN_RFEM_MCP_PORT=<port>
 支持环境变量覆盖：
 
 ```txt
-OPENDESIGN_PYTHON
-OPENDESIGN_RFEM_SITE_PACKAGES
+OPENDESIGN_RFEM_PYTHON
 OPENDESIGN_RFEM_PACKAGE_DIR
 OPENDESIGN_ENV_FILE
 ```

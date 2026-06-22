@@ -204,7 +204,7 @@ listRecentToolCalls(limit) -> list_recent_tool_calls
 {
   "decisions": [
     { "type": "approve" },
-    { "type": "reject", "message": "用户拒绝执行 dlubal_rfem.run_rfem_script" }
+    { "type": "reject", "message": "用户拒绝执行 dlubal_rfem_run_rfem_script" }
   ]
 }
 ```

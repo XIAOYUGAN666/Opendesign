@@ -16,6 +16,7 @@ async def test_make_agent_builds_deep_agent_with_native_models(monkeypatch: pyte
     models = {DEFAULT_MODEL_ID: default_model}
     tools = [object()]
     registry = MagicMock()
+    registry_path = object()
     registry.enabled_tools.return_value = [object()]
     interrupt_policy = {"dangerous.tool": {"allowed_decisions": ["approve", "reject"]}}
     router = object()
@@ -31,12 +32,18 @@ async def test_make_agent_builds_deep_agent_with_native_models(monkeypatch: pyte
         assert received_settings is settings
         return models
 
-    async def fake_load_enabled_tools(received_registry: object) -> list[object]:
+    async def fake_load_enabled_tools(
+        received_registry: object,
+        *,
+        registry_path: object,
+    ) -> list[object]:
         call_order.append("load_enabled_tools")
         assert received_registry is registry
+        assert registry_path is expected_registry_path
         return tools
 
     create_deep_agent = MagicMock(return_value=graph)
+    expected_registry_path = registry_path
 
     monkeypatch.setattr("app.agent.agent.load_settings", fake_load_settings)
     monkeypatch.setattr(
@@ -44,7 +51,11 @@ async def test_make_agent_builds_deep_agent_with_native_models(monkeypatch: pyte
         lambda received_settings: call_order.append("configure_observability"),
     )
     monkeypatch.setattr("app.agent.agent.create_model_catalog", fake_create_model_catalog)
-    monkeypatch.setattr("app.agent.agent.read_tool_registry", lambda: registry)
+    monkeypatch.setattr("app.agent.agent.default_registry_path", lambda: registry_path)
+    monkeypatch.setattr(
+        "app.agent.agent.read_tool_registry",
+        lambda received_path: registry if received_path is registry_path else None,
+    )
     monkeypatch.setattr("app.agent.agent.load_enabled_tools", fake_load_enabled_tools)
     monkeypatch.setattr("app.agent.agent.build_interrupt_policy", lambda tools: interrupt_policy)
     monkeypatch.setattr("app.agent.agent.create_model_router", lambda received_models, logger: router)

@@ -6,7 +6,7 @@ use crate::{
     domain::{mcp_manifest::McpManifest, tool_manifest::ToolRegistrySnapshot},
     services::{
         config_store::default_tool_registry_path,
-        health_check::wait_for_tcp_port,
+        health_check::wait_for_mcp_tools_endpoint,
         port_allocator::default_rfem_mcp_port,
         process_supervisor::{mcp_server_is_tracked, spawn_mcp_server, stop_mcp_server_process},
         rfem_runtime::{default_rfem_package_dir, resolve_rfem_runtime, RfemRuntime},
@@ -68,13 +68,16 @@ pub async fn start_mcp_server_with_runtime(
     }
 
     let endpoint = format!("http://127.0.0.1:{port}/mcp");
-    if !wait_for_tcp_port(port, readiness_timeout).await {
+    if !wait_for_mcp_tools_endpoint(&endpoint, readiness_timeout, manifest.tools.len()).await {
         let _ = stop_mcp_server_process(server_id).await;
         return store.set_provider_status(
             server_id,
             "error",
             None,
-            Some("RFEM MCP server did not become ready before timeout".to_string()),
+            Some(
+                "RFEM MCP server did not complete MCP initialize/tools/list before timeout"
+                    .to_string(),
+            ),
         );
     }
     store.set_provider_status(server_id, "running", Some(endpoint), None)
@@ -99,15 +102,26 @@ pub async fn refresh_mcp_health(server_id: String) -> Result<ToolRegistrySnapsho
     let store = ToolRegistryStore::new(default_tool_registry_path());
     ensure_registered(&store, "stopped").map_err(|error| error.to_string())?;
     let port = default_rfem_mcp_port();
-    let running = mcp_server_is_tracked(&server_id).await
-        && wait_for_tcp_port(port, Duration::from_millis(300)).await;
-    let (status, endpoint) = if running {
-        ("running", Some(format!("http://127.0.0.1:{port}/mcp")))
+    let endpoint = format!("http://127.0.0.1:{port}/mcp");
+    let tracked = mcp_server_is_tracked(&server_id).await;
+    let manifest = McpManifest::from_path(&default_rfem_package_dir().join("manifest.json"))
+        .map_err(|error| error.to_string())?;
+    let mcp_ready = tracked
+        && wait_for_mcp_tools_endpoint(&endpoint, Duration::from_millis(500), manifest.tools.len())
+            .await;
+    let (status, endpoint, error) = if mcp_ready {
+        ("running", Some(endpoint), None)
+    } else if tracked {
+        (
+            "error",
+            None,
+            Some("RFEM MCP server did not respond to MCP initialize/tools/list".to_string()),
+        )
     } else {
-        ("stopped", None)
+        ("stopped", None, None)
     };
     store
-        .set_provider_status(&server_id, status, endpoint, None)
+        .set_provider_status(&server_id, status, endpoint, error)
         .map_err(|error| error.to_string())
 }
 

@@ -20,7 +20,6 @@ pub struct McpLaunchSpec {
 #[derive(Debug, Clone)]
 pub struct RfemRuntime {
     pub python: PathBuf,
-    pub rfem_site_packages: PathBuf,
     pub package_dir: PathBuf,
     pub env_file: PathBuf,
     pub history_path: PathBuf,
@@ -33,10 +32,6 @@ impl RfemRuntime {
 
     pub fn launch_spec(&self, port: u16) -> McpLaunchSpec {
         let mut env = BTreeMap::new();
-        env.insert(
-            "PYTHONPATH".to_string(),
-            self.rfem_site_packages.clone().into_os_string(),
-        );
         env.insert(
             "OPENDESIGN_ENV_FILE".to_string(),
             self.env_file.clone().into_os_string(),
@@ -74,7 +69,6 @@ impl RfemRuntime {
                     + "from dlubal_rfem_mcp_server.app import create_app",
             )
             .current_dir(&self.package_dir)
-            .env("PYTHONPATH", &self.rfem_site_packages)
             .env("OPENDESIGN_ENV_FILE", &self.env_file)
             .status()
             .await
@@ -123,12 +117,8 @@ impl RfemRuntime {
 pub fn resolve_rfem_runtime() -> Result<RfemRuntime> {
     let workspace_root = workspace_root();
     let python_candidates = configured_or_default(
-        "OPENDESIGN_PYTHON",
-        workspace_root.join(".venv/Scripts/python.exe"),
-    );
-    let site_candidates = configured_or_default(
-        "OPENDESIGN_RFEM_SITE_PACKAGES",
-        PathBuf::from(r"D:\APP\Dlubal\Dlubal\RFEM 6.14\bin\Lib\site-packages"),
+        "OPENDESIGN_RFEM_PYTHON",
+        workspace_root.join(".venvs/dlubal-rfem-mcp/Scripts/python.exe"),
     );
     let package_dir =
         configured_path("OPENDESIGN_RFEM_PACKAGE_DIR").unwrap_or_else(default_rfem_package_dir);
@@ -136,7 +126,6 @@ pub fn resolve_rfem_runtime() -> Result<RfemRuntime> {
         .unwrap_or_else(|| workspace_root.join("apps/agent-server/.env"));
     resolve_rfem_runtime_from(
         python_candidates,
-        site_candidates,
         package_dir,
         env_file,
         default_tool_history_path(),
@@ -153,15 +142,12 @@ fn workspace_root() -> PathBuf {
 
 pub fn resolve_rfem_runtime_from(
     python_candidates: Vec<PathBuf>,
-    site_packages_candidates: Vec<PathBuf>,
     package_dir: PathBuf,
     env_file: PathBuf,
     history_path: PathBuf,
 ) -> Result<RfemRuntime> {
     let python = first_matching(python_candidates, Path::is_file)
         .ok_or_else(|| anyhow!("RFEM MCP runtime Python executable was not found"))?;
-    let rfem_site_packages = first_matching(site_packages_candidates, Path::is_dir)
-        .ok_or_else(|| anyhow!("RFEM MCP runtime site-packages directory was not found"))?;
     if !package_dir.join("server.py").is_file() || !package_dir.join("manifest.json").is_file() {
         return Err(anyhow!("RFEM MCP runtime package directory is incomplete"));
     }
@@ -173,7 +159,6 @@ pub fn resolve_rfem_runtime_from(
     }
     Ok(RfemRuntime {
         python,
-        rfem_site_packages,
         package_dir,
         env_file,
         history_path,

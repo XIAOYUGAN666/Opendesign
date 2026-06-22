@@ -23,7 +23,7 @@ def test_read_richer_tool_registry_snapshot(tmp_path: Path) -> None:
         ],
         "tools": [
             {
-                "name": "dlubal_rfem.get_active_model_info",
+                "name": "dlubal_rfem_get_active_model_info",
                 "displayName": "读取当前模型",
                 "provider": "dlubal-rfem-mcp_server",
                 "kind": "mcp",

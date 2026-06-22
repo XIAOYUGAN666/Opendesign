@@ -45,7 +45,7 @@ fn tool_toggle_persists_across_manifest_registration() {
     let disabled = store
         .set_tool_enabled(
             "dlubal-rfem-mcp_server",
-            "dlubal_rfem.run_rfem_script",
+            "dlubal_rfem_run_rfem_script",
             false,
         )
         .expect("disable tool");
@@ -53,7 +53,7 @@ fn tool_toggle_persists_across_manifest_registration() {
         !disabled
             .tools
             .iter()
-            .find(|tool| tool.name == "dlubal_rfem.run_rfem_script")
+            .find(|tool| tool.name == "dlubal_rfem_run_rfem_script")
             .expect("script tool")
             .enabled
     );
@@ -66,7 +66,7 @@ fn tool_toggle_persists_across_manifest_registration() {
         !registered
             .tools
             .iter()
-            .find(|tool| tool.name == "dlubal_rfem.run_rfem_script")
+            .find(|tool| tool.name == "dlubal_rfem_run_rfem_script")
             .expect("script tool")
             .enabled
     );
@@ -83,7 +83,7 @@ fn registration_removes_legacy_provider_alias() {
           "updatedAt": "2026-06-21T00:00:00Z",
           "providers": [{"id":"dlubal-rfem","kind":"mcp","status":"stopped"}],
           "tools": [{
-            "name":"dlubal_rfem.run_rfem_script",
+            "name":"dlubal_rfem_run_rfem_script",
             "provider":"dlubal-rfem",
             "kind":"mcp",
             "risk":"execute",
@@ -110,7 +110,7 @@ fn registration_removes_legacy_provider_alias() {
         !snapshot
             .tools
             .iter()
-            .find(|tool| tool.name == "dlubal_rfem.run_rfem_script")
+            .find(|tool| tool.name == "dlubal_rfem_run_rfem_script")
             .expect("script tool")
             .enabled
     );

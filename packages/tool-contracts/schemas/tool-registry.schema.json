@@ -33,7 +33,7 @@
         "required": ["name", "provider", "kind", "risk", "enabled", "interrupt"],
         "additionalProperties": false,
         "properties": {
-          "name": { "type": "string", "minLength": 1 },
+          "name": { "type": "string", "pattern": "^[a-zA-Z0-9_-]+$" },
           "displayName": { "type": "string" },
           "provider": { "type": "string", "minLength": 1 },
           "kind": { "enum": ["mcp", "native", "frontend"] },

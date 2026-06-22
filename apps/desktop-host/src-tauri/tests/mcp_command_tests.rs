@@ -23,7 +23,6 @@ async fn missing_api_key_returns_actionable_provider_error_snapshot() {
     .expect("env");
     let runtime = RfemRuntime {
         python: temp.path().join("python.exe"),
-        rfem_site_packages: temp.path().join("site-packages"),
         package_dir,
         env_file: env_file.clone(),
         history_path: temp.path().join("recent.json"),

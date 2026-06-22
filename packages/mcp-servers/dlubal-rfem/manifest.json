@@ -17,7 +17,7 @@
   },
   "tools": [
     {
-      "name": "dlubal_rfem.start_rfem",
+      "name": "dlubal_rfem_start_rfem",
       "displayName": "启动 RFEM",
       "category": "lifecycle",
       "risk": "external_effect",
@@ -26,7 +26,7 @@
       "interrupt": {"required": false}
     },
     {
-      "name": "dlubal_rfem.health_check",
+      "name": "dlubal_rfem_health_check",
       "displayName": "检查 RFEM 状态",
       "category": "read",
       "risk": "read",
@@ -35,7 +35,7 @@
       "interrupt": {"required": false}
     },
     {
-      "name": "dlubal_rfem.get_active_model_info",
+      "name": "dlubal_rfem_get_active_model_info",
       "displayName": "读取当前模型",
       "category": "read",
       "risk": "read",
@@ -44,7 +44,7 @@
       "interrupt": {"required": false}
     },
     {
-      "name": "dlubal_rfem.run_calculation",
+      "name": "dlubal_rfem_run_calculation",
       "displayName": "运行计算",
       "category": "execute",
       "risk": "execute",
@@ -53,7 +53,7 @@
       "interrupt": {"required": true, "allowedDecisions": ["approve", "reject"], "description": "确认运行 RFEM 计算"}
     },
     {
-      "name": "dlubal_rfem.run_rfem_script",
+      "name": "dlubal_rfem_run_rfem_script",
       "displayName": "执行 RFEM 脚本",
       "category": "execute",
       "risk": "execute",
@@ -62,7 +62,7 @@
       "interrupt": {"required": true, "allowedDecisions": ["approve", "reject"], "description": "确认执行 RFEM 脚本"}
     },
     {
-      "name": "dlubal_rfem.close_all_models",
+      "name": "dlubal_rfem_close_all_models",
       "displayName": "关闭全部模型",
       "category": "destructive",
       "risk": "destructive",
@@ -71,7 +71,7 @@
       "interrupt": {"required": true, "allowedDecisions": ["approve", "reject"], "description": "确认关闭全部 RFEM 模型"}
     },
     {
-      "name": "dlubal_rfem.create_model",
+      "name": "dlubal_rfem_create_model",
       "displayName": "创建模型",
       "category": "write",
       "risk": "write",
@@ -80,7 +80,7 @@
       "interrupt": {"required": true, "allowedDecisions": ["approve", "reject"], "description": "确认创建 RFEM 模型"}
     },
     {
-      "name": "dlubal_rfem.get_object_list",
+      "name": "dlubal_rfem_get_object_list",
       "displayName": "批量读取对象",
       "category": "read",
       "risk": "read",
@@ -89,7 +89,7 @@
       "interrupt": {"required": false}
     },
     {
-      "name": "dlubal_rfem.get_object_id_list",
+      "name": "dlubal_rfem_get_object_id_list",
       "displayName": "读取对象编号",
       "category": "read",
       "risk": "read",
@@ -98,7 +98,7 @@
       "interrupt": {"required": false}
     },
     {
-      "name": "dlubal_rfem.get_object",
+      "name": "dlubal_rfem_get_object",
       "displayName": "读取对象",
       "category": "read",
       "risk": "read",
@@ -107,7 +107,7 @@
       "interrupt": {"required": false}
     },
     {
-      "name": "dlubal_rfem.update_object_list",
+      "name": "dlubal_rfem_update_object_list",
       "displayName": "批量更新对象",
       "category": "write",
       "risk": "write",
@@ -116,7 +116,7 @@
       "interrupt": {"required": true, "allowedDecisions": ["approve", "reject"], "description": "确认批量更新 RFEM 对象"}
     },
     {
-      "name": "dlubal_rfem.update_object",
+      "name": "dlubal_rfem_update_object",
       "displayName": "更新对象",
       "category": "write",
       "risk": "write",
@@ -125,7 +125,7 @@
       "interrupt": {"required": true, "allowedDecisions": ["approve", "reject"], "description": "确认更新 RFEM 对象"}
     },
     {
-      "name": "dlubal_rfem.delete_object_list",
+      "name": "dlubal_rfem_delete_object_list",
       "displayName": "批量删除对象",
       "category": "destructive",
       "risk": "destructive",
@@ -134,7 +134,7 @@
       "interrupt": {"required": true, "allowedDecisions": ["approve", "reject"], "description": "确认批量删除 RFEM 对象"}
     },
     {
-      "name": "dlubal_rfem.delete_object",
+      "name": "dlubal_rfem_delete_object",
       "displayName": "删除对象",
       "category": "destructive",
       "risk": "destructive",
@@ -143,7 +143,7 @@
       "interrupt": {"required": true, "allowedDecisions": ["approve", "reject"], "description": "确认删除 RFEM 对象"}
     },
     {
-      "name": "dlubal_rfem.create_object_list",
+      "name": "dlubal_rfem_create_object_list",
       "displayName": "批量创建对象",
       "category": "write",
       "risk": "write",
@@ -152,7 +152,7 @@
       "interrupt": {"required": true, "allowedDecisions": ["approve", "reject"], "description": "确认批量创建 RFEM 对象"}
     },
     {
-      "name": "dlubal_rfem.create_object",
+      "name": "dlubal_rfem_create_object",
       "displayName": "创建对象",
       "category": "write",
       "risk": "write",
@@ -161,7 +161,7 @@
       "interrupt": {"required": true, "allowedDecisions": ["approve", "reject"], "description": "确认创建 RFEM 对象"}
     },
     {
-      "name": "dlubal_rfem.list_dlubal_api_files",
+      "name": "dlubal_rfem_list_dlubal_api_files",
       "displayName": "列出 Dlubal API",
       "category": "read",
       "risk": "read",
@@ -170,7 +170,7 @@
       "interrupt": {"required": false}
     },
     {
-      "name": "dlubal_rfem.get_pydantic_schema",
+      "name": "dlubal_rfem_get_pydantic_schema",
       "displayName": "读取对象 Schema",
       "category": "read",
       "risk": "read",

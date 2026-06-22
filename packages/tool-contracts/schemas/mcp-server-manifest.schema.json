@@ -48,7 +48,7 @@
         ],
         "additionalProperties": false,
         "properties": {
-          "name": { "type": "string", "minLength": 1 },
+          "name": { "type": "string", "pattern": "^[a-zA-Z0-9_-]+$" },
           "displayName": { "type": "string", "minLength": 1 },
           "category": { "type": "string", "minLength": 1 },
           "risk": {

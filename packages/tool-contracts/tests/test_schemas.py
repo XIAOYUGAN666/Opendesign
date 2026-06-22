@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from jsonschema import Draft202012Validator
@@ -10,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SCHEMAS = ROOT / "schemas"
 EXAMPLES = ROOT / "examples"
 WORKSPACE = ROOT.parents[1]
+OPENAI_TOOL_NAME_PATTERN = re.compile(r"^[a-zA-Z0-9_-]+$")
 
 
 def load_json(path: Path) -> dict:
@@ -38,6 +40,17 @@ def test_real_dlubal_rfem_manifest_matches_schema() -> None:
     validate_path(
         "mcp-server-manifest.schema.json",
         WORKSPACE / "packages" / "mcp-servers" / "dlubal-rfem" / "manifest.json",
+    )
+
+
+def test_real_dlubal_rfem_manifest_tool_names_are_openai_function_compatible() -> None:
+    manifest = load_json(
+        WORKSPACE / "packages" / "mcp-servers" / "dlubal-rfem" / "manifest.json"
+    )
+
+    assert all(
+        OPENAI_TOOL_NAME_PATTERN.fullmatch(tool["name"])
+        for tool in manifest["tools"]
     )
 
 

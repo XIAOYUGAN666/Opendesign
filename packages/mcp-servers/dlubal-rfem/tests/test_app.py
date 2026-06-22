@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import importlib.util
 import json
+import re
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import ANY, MagicMock
@@ -12,6 +14,9 @@ from dlubal_rfem_mcp_server.app import TOOL_NAMES, create_app
 from dlubal_rfem_mcp_server.config import Settings
 from dlubal_rfem_mcp_server.history import ToolHistoryStore
 from server import parse_args
+
+
+OPENAI_TOOL_NAME_PATTERN = re.compile(r"^[a-zA-Z0-9_-]+$")
 
 
 def make_settings(tmp_path: Path) -> Settings:
@@ -56,6 +61,59 @@ async def test_create_app_registers_all_manifest_tools(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
+async def test_create_app_defers_dlubal_schema_import_until_schema_tool_use(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail_default_schema_root() -> Path:
+        raise ModuleNotFoundError("dlubal.pydantic_schema")
+
+    monkeypatch.setattr(
+        "dlubal_rfem_mcp_server.schema_catalog.default_schema_root",
+        fail_default_schema_root,
+    )
+
+    app = create_app(
+        make_settings(tmp_path),
+        session=SimpleNamespace(is_connected=True),
+        history=ToolHistoryStore(tmp_path / "recent.json"),
+        objects=make_objects(),
+    )
+
+    tools = await app.get_tools()
+    assert set(tools) == set(TOOL_NAMES)
+
+
+@pytest.mark.asyncio
+async def test_schema_tools_read_installed_dlubal_pydantic_schema(
+    tmp_path: Path,
+) -> None:
+    if importlib.util.find_spec("dlubal.pydantic_schema") is None:
+        pytest.skip("dlubal.pydantic_schema is installed from RFEM 6.14")
+
+    app = create_app(
+        make_settings(tmp_path),
+        session=SimpleNamespace(is_connected=True),
+        history=ToolHistoryStore(tmp_path / "recent.json"),
+        objects=make_objects(),
+    )
+
+    tools = await app.get_tools()
+    files_result = await tools["dlubal_rfem_list_dlubal_api_files"].run({})
+    schema_result = await tools["dlubal_rfem_get_pydantic_schema"].run(
+        {"path_list": ["Node"]}
+    )
+
+    files = files_result.structured_content["result"]
+    schema = schema_result.structured_content["result"]
+    assert "rfem/structure_core/node_p2p.py" in files
+    assert schema["title"] == "Node"
+
+
+def test_server_tool_names_are_openai_function_compatible() -> None:
+    assert all(OPENAI_TOOL_NAME_PATTERN.fullmatch(name) for name in TOOL_NAMES)
+
+
+@pytest.mark.asyncio
 async def test_tool_call_delegates_and_records_redacted_history(tmp_path: Path) -> None:
     objects = make_objects()
     history_path = tmp_path / "recent.json"
@@ -68,14 +126,14 @@ async def test_tool_call_delegates_and_records_redacted_history(tmp_path: Path) 
     )
 
     tools = await app.get_tools()
-    await tools["dlubal_rfem.create_model"].run(
+    await tools["dlubal_rfem_create_model"].run(
         {"model_name": "sensitive-model-name"}
     )
 
     objects.create_model.assert_called_once_with("sensitive-model-name")
     payload = history_path.read_text(encoding="utf-8")
     records = json.loads(payload)
-    assert records[0]["toolName"] == "dlubal_rfem.create_model"
+    assert records[0]["toolName"] == "dlubal_rfem_create_model"
     assert records[0]["risk"] == "write"
     assert records[0]["status"] == "complete"
     assert "sensitive-model-name" not in payload
@@ -97,7 +155,7 @@ async def test_run_script_uses_session_and_script_executor(tmp_path: Path) -> No
     )
 
     tools = await app.get_tools()
-    await tools["dlubal_rfem.run_rfem_script"].run(
+    await tools["dlubal_rfem_run_rfem_script"].run(
         {"code": "print('secret-script')"}
     )
 

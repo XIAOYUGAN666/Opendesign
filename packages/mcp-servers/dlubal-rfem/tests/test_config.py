@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -124,5 +125,21 @@ def test_manifest_uses_final_provider_contract() -> None:
     assert all(required_fields <= tool.keys() for tool in manifest["tools"])
 
     tools = {tool["name"]: tool for tool in manifest["tools"]}
-    assert tools["dlubal_rfem.start_rfem"]["interrupt"]["required"] is False
-    assert tools["dlubal_rfem.run_rfem_script"]["interrupt"]["required"] is True
+    assert tools["dlubal_rfem_start_rfem"]["interrupt"]["required"] is False
+    assert tools["dlubal_rfem_run_rfem_script"]["interrupt"]["required"] is True
+
+
+def test_project_declares_rfem_6_14_0006_dlubal_api_dependency() -> None:
+    pyproject_path = Path(__file__).parents[1] / "pyproject.toml"
+    pyproject = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
+    dependencies = set(pyproject["project"]["dependencies"])
+
+    assert {
+        "dlubal.api==2.14.6",
+        "pydantic==2.11.7",
+        "protobuf_pydantic_gen==0.1.7",
+        "protobuf_to_pydantic==0.3.3.1",
+        "protogen==0.3.1",
+        "starlette>=0.40",
+        "uvicorn[standard]>=0.30",
+    } <= dependencies
