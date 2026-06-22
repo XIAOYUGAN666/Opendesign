@@ -10,6 +10,7 @@ import type {
   ToolCallHistoryRecord,
   ToolRegistrySnapshot,
 } from "../lib/toolRegistry";
+import type { PluginCatalogEntry } from "../lib/pluginCatalog";
 import * as commands from "../lib/commands";
 
 vi.mock("../lib/commands", () => ({
@@ -20,6 +21,8 @@ vi.mock("../lib/commands", () => ({
   refreshMcpHealth: vi.fn(),
   setMcpToolEnabled: vi.fn(),
   listRecentToolCalls: vi.fn(),
+  listPlugins: vi.fn(),
+  installPlugin: vi.fn(),
 }));
 
 const baseSnapshot = (overrides: Partial<ToolRegistrySnapshot> = {}) => ({
@@ -79,6 +82,17 @@ const history = [
   },
 ] satisfies ToolCallHistoryRecord[];
 
+const catalog = [
+  {
+    id: RFEM_PROVIDER_ID,
+    name: "Dlubal RFEM",
+    version: "0.2.0",
+    description: "First-party MCP server for controlling RFEM.",
+    kind: "mcp",
+    installState: "installed",
+  },
+] satisfies PluginCatalogEntry[];
+
 function Harness() {
   const registry = useToolRegistry();
   return (
@@ -87,6 +101,13 @@ function Harness() {
       <div>provider:{registry.provider?.status ?? "-"}</div>
       <div>tools:{registry.enabledToolsCount}/{registry.tools.length}</div>
       <div>history:{registry.history.length}</div>
+      <div>
+        catalog:
+        {registry.catalog
+          .map((plugin) => `${plugin.id}:${plugin.installState}`)
+          .join(",")}
+      </div>
+      <div>installing:{registry.installingProviderId ?? "-"}</div>
       <div>error:{registry.error ?? "-"}</div>
       <button type="button" onClick={() => registry.reload()}>
         reload
@@ -108,6 +129,9 @@ function Harness() {
       </button>
       <button type="button" onClick={() => registry.refreshHistory()}>
         history
+      </button>
+      <button type="button" onClick={() => registry.installProvider(RFEM_PROVIDER_ID)}>
+        install
       </button>
     </div>
   );
@@ -149,9 +173,13 @@ describe("ToolRegistryProvider", () => {
       }),
     );
     vi.mocked(commands.listRecentToolCalls).mockResolvedValue(history);
+    vi.mocked(commands.listPlugins).mockResolvedValue(catalog);
+    vi.mocked(commands.installPlugin).mockResolvedValue(
+      baseSnapshot({ revision: 6 }),
+    );
   });
 
-  it("loads the fixed RFEM provider, tools, and recent history on mount", async () => {
+  it("loads the fixed RFEM provider, plugin catalog, tools, and recent history on mount", async () => {
     render(
       <ToolRegistryProvider>
         <Harness />
@@ -162,9 +190,30 @@ describe("ToolRegistryProvider", () => {
     expect(screen.getByText("provider:stopped")).toBeInTheDocument();
     expect(screen.getByText("tools:2/2")).toBeInTheDocument();
     expect(screen.getByText("history:1")).toBeInTheDocument();
+    expect(
+      screen.getByText(`catalog:${RFEM_PROVIDER_ID}:installed`),
+    ).toBeInTheDocument();
     expect(commands.startAgentServer).toHaveBeenCalledOnce();
     expect(commands.getToolRegistry).toHaveBeenCalledOnce();
+    expect(commands.listPlugins).toHaveBeenCalledOnce();
     expect(commands.listRecentToolCalls).toHaveBeenCalledWith(100);
+  });
+
+  it("installs a catalog plugin and reloads catalog state", async () => {
+    const user = userEvent.setup();
+    render(
+      <ToolRegistryProvider>
+        <Harness />
+      </ToolRegistryProvider>,
+    );
+    await screen.findByText("revision:1");
+
+    await user.click(screen.getByRole("button", { name: "install" }));
+
+    expect(commands.installPlugin).toHaveBeenCalledWith(RFEM_PROVIDER_ID);
+    expect(await screen.findByText("revision:6")).toBeInTheDocument();
+    expect(screen.getByText("installing:-")).toBeInTheDocument();
+    expect(commands.listPlugins).toHaveBeenCalledTimes(2);
   });
 
   it("starts, stops, refreshes health, and refreshes history through Tauri commands", async () => {

@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { PluginCatalogEntry } from "./pluginCatalog";
 import type { ToolCallHistoryRecord, ToolRegistrySnapshot } from "./toolRegistry";
 
 export function startAgentServer(): Promise<void> {
@@ -7,6 +8,14 @@ export function startAgentServer(): Promise<void> {
 
 export function startMcpServer(serverId: string): Promise<ToolRegistrySnapshot> {
   return invoke("start_mcp_server", { serverId });
+}
+
+export function listPlugins(): Promise<PluginCatalogEntry[]> {
+  return invoke("list_plugins");
+}
+
+export function installPlugin(pluginId: string): Promise<ToolRegistrySnapshot> {
+  return invoke("install_plugin", { pluginId });
 }
 
 export function listMcpServers(): Promise<ToolRegistrySnapshot> {

@@ -10,6 +10,8 @@ import {
 } from "react";
 import {
   getToolRegistry,
+  installPlugin,
+  listPlugins,
   listRecentToolCalls,
   refreshMcpHealth,
   setMcpToolEnabled,
@@ -17,6 +19,7 @@ import {
   startMcpServer,
   stopMcpServer,
 } from "@/lib/commands";
+import type { PluginCatalogEntry } from "@/lib/pluginCatalog";
 import {
   findProvider,
   toolsForProvider,
@@ -31,15 +34,18 @@ const DEFAULT_HISTORY_LIMIT = 100;
 
 type ToolRegistryContextValue = {
   registry: ToolRegistrySnapshot | null;
+  catalog: PluginCatalogEntry[];
   provider: ToolProviderSnapshot | null;
   tools: ToolSnapshot[];
   history: ToolCallHistoryRecord[];
   isLoading: boolean;
   isMutating: boolean;
+  installingProviderId: string | null;
   error: string | null;
   enabledToolsCount: number;
   approvalToolsCount: number;
   reload: () => Promise<void>;
+  installProvider: (pluginId: string) => Promise<void>;
   startProvider: () => Promise<void>;
   stopProvider: () => Promise<void>;
   refreshHealth: () => Promise<void>;
@@ -51,9 +57,11 @@ const ToolRegistryContext = createContext<ToolRegistryContextValue | null>(null)
 
 export function ToolRegistryProvider({ children }: PropsWithChildren) {
   const [registry, setRegistry] = useState<ToolRegistrySnapshot | null>(null);
+  const [catalog, setCatalog] = useState<PluginCatalogEntry[]>([]);
   const [history, setHistory] = useState<ToolCallHistoryRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isMutating, setIsMutating] = useState(false);
+  const [installingProviderId, setInstallingProviderId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const registryRequestSeq = useRef(0);
 
@@ -91,6 +99,15 @@ export function ToolRegistryProvider({ children }: PropsWithChildren) {
     }
   }, []);
 
+  const refreshCatalog = useCallback(async () => {
+    try {
+      const plugins = await listPlugins();
+      setCatalog(plugins);
+    } catch (catalogError) {
+      setError(errorMessage(catalogError));
+    }
+  }, []);
+
   const reload = useCallback(async () => {
     await applyRegistryRequest(getToolRegistry);
   }, [applyRegistryRequest]);
@@ -104,15 +121,36 @@ export function ToolRegistryProvider({ children }: PropsWithChildren) {
         if (active) setError(errorMessage(startupError));
       }
       if (!active) return;
-      await applyRegistryRequest(getToolRegistry);
-      if (active) await refreshHistory();
+      await Promise.all([
+        applyRegistryRequest(getToolRegistry),
+        refreshCatalog(),
+        refreshHistory(),
+      ]);
     }
 
     void initialize();
     return () => {
       active = false;
     };
-  }, [applyRegistryRequest, refreshHistory]);
+  }, [applyRegistryRequest, refreshCatalog, refreshHistory]);
+
+  const installProvider = useCallback(
+    async (pluginId: string) => {
+      setIsMutating(true);
+      setInstallingProviderId(pluginId);
+      setError(null);
+      try {
+        await applyRegistryRequest(() => installPlugin(pluginId));
+        await refreshCatalog();
+      } catch (installError) {
+        setError(errorMessage(installError));
+      } finally {
+        setInstallingProviderId(null);
+        setIsMutating(false);
+      }
+    },
+    [applyRegistryRequest, refreshCatalog],
+  );
 
   const startProvider = useCallback(async () => {
     setIsMutating(true);
@@ -162,15 +200,18 @@ export function ToolRegistryProvider({ children }: PropsWithChildren) {
   const value = useMemo<ToolRegistryContextValue>(
     () => ({
       registry,
+      catalog,
       provider,
       tools,
       history,
       isLoading,
       isMutating,
+      installingProviderId,
       error,
       enabledToolsCount,
       approvalToolsCount,
       reload,
+      installProvider,
       startProvider,
       stopProvider,
       refreshHealth,
@@ -179,15 +220,18 @@ export function ToolRegistryProvider({ children }: PropsWithChildren) {
     }),
     [
       registry,
+      catalog,
       provider,
       tools,
       history,
       isLoading,
       isMutating,
+      installingProviderId,
       error,
       enabledToolsCount,
       approvalToolsCount,
       reload,
+      installProvider,
       startProvider,
       stopProvider,
       refreshHealth,
