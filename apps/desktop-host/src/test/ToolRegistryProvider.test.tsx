@@ -10,6 +10,7 @@ import type {
   ToolCallHistoryRecord,
   ToolRegistrySnapshot,
 } from "../lib/toolRegistry";
+import type { ToolRuntimeStateSnapshot } from "../lib/toolRuntimeState";
 import * as commands from "../lib/commands";
 
 vi.mock("../lib/commands", () => ({
@@ -18,7 +19,8 @@ vi.mock("../lib/commands", () => ({
   startMcpServer: vi.fn(),
   stopMcpServer: vi.fn(),
   refreshMcpHealth: vi.fn(),
-  setToolEnabled: vi.fn(),
+  getToolRuntimeState: vi.fn(),
+  setRuntimeToolEnabled: vi.fn(),
   listRecentToolCalls: vi.fn(),
   listPlugins: vi.fn(),
   installPlugin: vi.fn(),
@@ -84,6 +86,33 @@ const history = [
   },
 ] satisfies ToolCallHistoryRecord[];
 
+const runtimeSnapshot = (overrides: Partial<ToolRuntimeStateSnapshot> = {}) =>
+  ({
+    version: 1,
+    revision: 1,
+    providers: [
+      { providerId: "opendesign-agent-native", status: "running" },
+      { providerId: RFEM_PROVIDER_ID, status: "stopped" },
+    ],
+    tools: [
+      {
+        toolName: "web_search",
+        capabilityId: "web_search",
+        providerId: "opendesign-agent-native",
+        enabled: true,
+        execution: "server",
+      },
+      {
+        toolName: "dlubal_rfem_get_active_model_info",
+        capabilityId: "rfem_software",
+        providerId: RFEM_PROVIDER_ID,
+        enabled: true,
+        execution: "mcp",
+      },
+    ],
+    ...overrides,
+  }) satisfies ToolRuntimeStateSnapshot;
+
 const catalog = [
   {
     id: RFEM_PROVIDER_ID,
@@ -133,6 +162,7 @@ describe("ToolRegistryProvider", () => {
     vi.clearAllMocks();
     vi.mocked(commands.startAgentServer).mockResolvedValue(undefined);
     vi.mocked(commands.getToolRegistry).mockResolvedValue(baseSnapshot());
+    vi.mocked(commands.getToolRuntimeState).mockResolvedValue(runtimeSnapshot());
     vi.mocked(commands.listRecentToolCalls).mockResolvedValue(history);
     vi.mocked(commands.listPlugins).mockResolvedValue(catalog);
     vi.mocked(commands.startMcpServer).mockResolvedValue(
@@ -152,13 +182,8 @@ describe("ToolRegistryProvider", () => {
     );
     vi.mocked(commands.stopMcpServer).mockResolvedValue(baseSnapshot({ revision: 3 }));
     vi.mocked(commands.refreshMcpHealth).mockResolvedValue(baseSnapshot({ revision: 4 }));
-    vi.mocked(commands.setToolEnabled).mockResolvedValue(
-      baseSnapshot({
-        revision: 5,
-        tools: baseSnapshot().tools.map((tool) =>
-          tool.name === "web_search" ? { ...tool, enabled: true } : tool,
-        ),
-      }),
+    vi.mocked(commands.setRuntimeToolEnabled).mockResolvedValue(
+      runtimeSnapshot({ revision: 5 }),
     );
     vi.mocked(commands.installPlugin).mockResolvedValue(baseSnapshot({ revision: 6 }));
   });
@@ -173,7 +198,7 @@ describe("ToolRegistryProvider", () => {
     expect(await screen.findByText("revision:1")).toBeInTheDocument();
     expect(screen.getByText("provider:stopped")).toBeInTheDocument();
     expect(screen.getByText("providers:2")).toBeInTheDocument();
-    expect(screen.getByText("tools:1/2")).toBeInTheDocument();
+    expect(screen.getByText("tools:2/2")).toBeInTheDocument();
     expect(screen.getByText("rfem-tools:1")).toBeInTheDocument();
     expect(screen.getByText("history:1")).toBeInTheDocument();
   });
@@ -198,7 +223,7 @@ describe("ToolRegistryProvider", () => {
     expect(commands.refreshMcpHealth).toHaveBeenCalledWith(RFEM_PROVIDER_ID);
 
     await user.click(screen.getByRole("button", { name: "enable search" }));
-    expect(commands.setToolEnabled).toHaveBeenCalledWith(
+    expect(commands.setRuntimeToolEnabled).toHaveBeenCalledWith(
       "opendesign-agent-native",
       "web_search",
       true,
