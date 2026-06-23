@@ -1,0 +1,57 @@
+version: 1
+policies:
+  status_query:
+    allowedDomains: [system]
+    allowedActions: [read]
+    allowedRisks: [read]
+    toolBudget:
+      maxToolCalls: 0
+      maxCallsPerTool: {}
+      allowQueryRewrite: false
+    failurePolicy:
+      networkError: stop
+      providerStopped: stop
+      validationError: return_error
+      unexpectedError: return_error
+    approvalPolicy:
+      requiresApproval: false
+    routePolicy:
+      route: deterministic
+      workflow: provider_status
+  current_lookup:
+    allowedDomains: [web, system]
+    allowedActions: [search, read]
+    allowedRisks: [read, external_effect]
+    toolBudget:
+      maxToolCalls: 1
+      maxCallsPerTool:
+        web_search: 1
+      allowQueryRewrite: false
+    failurePolicy:
+      networkError: stop
+      providerStopped: stop
+      validationError: return_error
+      unexpectedError: return_error
+    approvalPolicy:
+      requiresApproval: false
+    routePolicy:
+      route: deterministic
+      workflow: current_lookup
+  unknown:
+    allowedDomains: []
+    allowedActions: []
+    allowedRisks: []
+    toolBudget:
+      maxToolCalls: 0
+      maxCallsPerTool: {}
+      allowQueryRewrite: false
+    failurePolicy:
+      networkError: stop
+      providerStopped: stop
+      validationError: return_error
+      unexpectedError: return_error
+    approvalPolicy:
+      requiresApproval: false
+    routePolicy:
+      route: ask_user
+      workflow: null
