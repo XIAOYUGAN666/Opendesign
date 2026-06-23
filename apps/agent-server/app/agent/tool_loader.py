@@ -7,7 +7,7 @@ from typing import Any
 from app.mcp.client import load_mcp_tools_for_providers as load_mcp_tools
 from app.tool_registry.reader import mark_mcp_provider_failed
 from app.tool_registry.schema import ToolRegistrySnapshot
-from app.tools.catalog import load_frontend_tools, load_native_tools
+from app.tools.catalog import load_frontend_tool_inventory, load_native_tool_inventory
 
 
 def build_mcp_server_config(registry: ToolRegistrySnapshot) -> dict[str, dict[str, str]]:
@@ -20,18 +20,23 @@ def build_mcp_server_config(registry: ToolRegistrySnapshot) -> dict[str, dict[st
     return config
 
 
-async def load_enabled_tools(
+async def load_tool_inventory(
     registry: ToolRegistrySnapshot,
     registry_path: str | Path | None = None,
 ) -> list[Any]:
-    native_tools = load_native_tools(registry)
-    frontend_tools = load_frontend_tools(registry)
+    native_tools = load_native_tool_inventory(registry)
+    frontend_tools = load_frontend_tool_inventory(registry)
     mcp_tools, failures = await load_mcp_tools(registry.enabled_mcp_providers())
-    enabled_mcp_tool_names = registry.enabled_mcp_tool_names()
+    running_mcp_provider_ids = {provider.id for provider in registry.enabled_mcp_providers()}
+    registered_mcp_tool_names = {
+        tool.name
+        for tool in registry.tools
+        if tool.kind == "mcp" and tool.provider in running_mcp_provider_ids
+    }
     mcp_tools = [
         tool
         for tool in mcp_tools
-        if getattr(tool, "name", None) in enabled_mcp_tool_names
+        if getattr(tool, "name", None) in registered_mcp_tool_names
     ]
     logger = logging.getLogger("agent.tools")
     for failure in failures:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from typing import Any, TypedDict
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
@@ -17,10 +18,11 @@ TITLE_PROMPT = (
     "只返回标题，不要解释，不要加引号。"
     "标题必须保持用户语言，最多 60 个 Unicode 字符。"
 )
+MessageLike = BaseMessage | Mapping[str, Any]
 
 
 class TitleState(TypedDict, total=False):
-    messages: list[BaseMessage]
+    messages: list[MessageLike]
     title: str
     title_generated: bool
 
@@ -33,15 +35,45 @@ def normalize_title(raw: str, limit: int = TITLE_LIMIT) -> str:
     return title[:limit]
 
 
-def extract_first_turn(messages: list[BaseMessage]) -> tuple[str, str]:
+def message_content(message: MessageLike) -> str:
+    content: Any
+    if isinstance(message, BaseMessage):
+        content = message.content
+    else:
+        content = message.get("content")
+        data = message.get("data")
+        if content is None and isinstance(data, Mapping):
+            content = data.get("content")
+    return str(content or "").strip()
+
+
+def message_role(message: MessageLike) -> str:
+    if isinstance(message, HumanMessage):
+        return "human"
+    if isinstance(message, AIMessage):
+        return "ai"
+    if isinstance(message, BaseMessage):
+        return str(message.type).lower()
+
+    role = message.get("type") or message.get("role")
+    data = message.get("data")
+    if role is None and isinstance(data, Mapping):
+        role = data.get("type") or data.get("role")
+
+    normalized = str(role or "").lower()
+    return {"user": "human", "assistant": "ai"}.get(normalized, normalized)
+
+
+def extract_first_turn(messages: list[MessageLike]) -> tuple[str, str]:
     question = ""
     for message in messages:
-        content = str(message.content).strip()
+        content = message_content(message)
+        role = message_role(message)
         if not question:
-            if isinstance(message, HumanMessage) and content:
+            if role == "human" and content:
                 question = content
             continue
-        if isinstance(message, AIMessage) and content:
+        if role == "ai" and content:
             return question, content
     return question or "New Chat", ""
 

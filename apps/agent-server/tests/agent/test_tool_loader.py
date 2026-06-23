@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from langchain_tavily import TavilySearch
 
-from app.agent.tool_loader import build_mcp_server_config, load_enabled_tools
+from app.agent.tool_loader import build_mcp_server_config, load_tool_inventory
 from app.mcp.client import McpProviderFailure
 from app.settings import MissingSettingsError
 from app.tool_registry.schema import ToolRegistrySnapshot
@@ -68,6 +68,21 @@ def registry() -> ToolRegistrySnapshot:
 
 @pytest.fixture
 def registry_with_web_search(registry: ToolRegistrySnapshot) -> ToolRegistrySnapshot:
+    return with_web_search(registry, enabled=True)
+
+
+@pytest.fixture
+def registry_with_disabled_web_search(
+    registry: ToolRegistrySnapshot,
+) -> ToolRegistrySnapshot:
+    return with_web_search(registry, enabled=False)
+
+
+def with_web_search(
+    registry: ToolRegistrySnapshot,
+    *,
+    enabled: bool,
+) -> ToolRegistrySnapshot:
     raw = registry.model_dump(mode="json", by_alias=True)
     raw["providers"].append(
         {
@@ -86,7 +101,7 @@ def registry_with_web_search(registry: ToolRegistrySnapshot) -> ToolRegistrySnap
             "kind": "native",
             "category": "search",
             "risk": "external_effect",
-            "enabled": True,
+            "enabled": enabled,
             "description": "使用 Tavily 进行外部网页搜索",
             "source": "builtin",
             "domain": "web",
@@ -115,7 +130,7 @@ def test_build_mcp_server_config_uses_running_mcp_providers(
 
 
 @pytest.mark.asyncio
-async def test_tool_loader_filters_individually_disabled_mcp_tools(
+async def test_tool_inventory_keeps_disabled_mcp_tools_for_dynamic_filtering(
     registry: ToolRegistrySnapshot,
 ) -> None:
     enabled = SimpleNamespace(name="dlubal_rfem_get_active_model_info")
@@ -124,56 +139,60 @@ async def test_tool_loader_filters_individually_disabled_mcp_tools(
         "app.agent.tool_loader.load_mcp_tools",
         new=AsyncMock(return_value=([enabled, disabled], [])),
     ):
-        tools = await load_enabled_tools(registry)
+        tools = await load_tool_inventory(registry)
 
-    assert tools == [enabled]
+    assert tools == [enabled, disabled]
 
 
 @pytest.mark.asyncio
-async def test_tool_loader_loads_enabled_native_web_search(
+async def test_tool_inventory_registers_disabled_native_web_search_without_tavily_key(
+    registry_with_disabled_web_search: ToolRegistrySnapshot,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("TAVILY_API_KEY", raising=False)
+    with patch("app.tools.native.web_search.TavilySearch", autospec=True) as tavily_type:
+        with patch(
+            "app.agent.tool_loader.load_mcp_tools",
+            new=AsyncMock(return_value=([], [])),
+        ):
+            tools = await load_tool_inventory(registry_with_disabled_web_search)
+
+    tavily_type.assert_not_called()
+    assert [tool.name for tool in tools] == ["web_search"]
+
+
+def test_native_web_search_uses_registry_name_and_lazy_tavily(
     registry_with_web_search: ToolRegistrySnapshot,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("TAVILY_API_KEY", "test-key")
     with patch("app.tools.native.web_search.TavilySearch", autospec=True) as tavily_type:
         tavily = tavily_type.return_value
-        with patch(
-            "app.agent.tool_loader.load_mcp_tools",
-            new=AsyncMock(return_value=([], [])),
-        ):
-            tools = await load_enabled_tools(registry_with_web_search)
+        tavily.invoke.return_value = {"answer": "sunny"}
+        from app.tools.native.web_search import create_web_search_tool
 
+        tool = create_web_search_tool()
+        result = tool.invoke({"query": "南京天气"})
+
+    assert tool.name == "web_search"
     tavily_type.assert_called_once_with()
-    assert tools == [tavily]
+    tavily.invoke.assert_called_once()
+    payload = tavily.invoke.call_args.args[0]
+    assert payload["query"] == "南京天气"
+    assert result == {"answer": "sunny"}
 
 
-@pytest.mark.asyncio
-async def test_tool_loader_skips_web_search_when_not_enabled(
-    registry: ToolRegistrySnapshot,
-) -> None:
-    with patch("app.tools.native.web_search.TavilySearch", autospec=True) as tavily_type:
-        with patch(
-            "app.agent.tool_loader.load_mcp_tools",
-            new=AsyncMock(return_value=([], [])),
-        ):
-            tools = await load_enabled_tools(registry)
-
-    tavily_type.assert_not_called()
-    assert tools == []
-
-
-@pytest.mark.asyncio
-async def test_tool_loader_requires_tavily_key_only_when_web_search_enabled(
+def test_native_web_search_requires_tavily_key_only_when_called(
     registry_with_web_search: ToolRegistrySnapshot,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.delenv("TAVILY_API_KEY", raising=False)
-    with patch(
-        "app.agent.tool_loader.load_mcp_tools",
-        new=AsyncMock(return_value=([], [])),
-    ):
-        with pytest.raises(MissingSettingsError) as exc_info:
-            await load_enabled_tools(registry_with_web_search)
+    from app.tools.native.web_search import create_web_search_tool
+
+    tool = create_web_search_tool()
+
+    with pytest.raises(MissingSettingsError) as exc_info:
+        tool.invoke({"query": "南京天气"})
 
     assert exc_info.value.missing == ("TAVILY_API_KEY",)
 
@@ -191,7 +210,7 @@ async def test_tool_loader_marks_failed_mcp_provider_error(
         "app.agent.tool_loader.load_mcp_tools",
         new=AsyncMock(return_value=([], [failure])),
     ):
-        tools = await load_enabled_tools(registry, registry_path=registry_path)
+        tools = await load_tool_inventory(registry, registry_path=registry_path)
 
     updated = ToolRegistrySnapshot.model_validate_json(
         registry_path.read_text(encoding="utf-8")

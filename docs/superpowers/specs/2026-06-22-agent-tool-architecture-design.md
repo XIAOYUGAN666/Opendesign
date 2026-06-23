@@ -300,8 +300,9 @@ Native 工具放在 `app/tools/native`。首个 native 工具是 `web_search`：
 
 - 工具名统一为 `web_search`，不暴露 `tavily_search`；
 - Tavily 是实现细节；
-- `TAVILY_API_KEY` 从启动必填改为启用时懒校验；
-- Registry 未启用 `web_search` 时，不构造 Tavily。
+- Agent 启动时注册轻量 `web_search` tool schema/handler，确保可被动态过滤重新暴露；
+- `TAVILY_API_KEY` 从启动必填改为调用时懒校验；
+- Registry 未启用 `web_search` 时，`wrap_model_call` 隐藏该工具；Tavily client 只在工具实际执行时构造。
 
 MCP 工具放在 `app/mcp`：
 
@@ -318,6 +319,13 @@ Frontend headless tools 放在 `app/tools/frontend`：
 ## 8. 动态工具热加载
 
 采用官方 middleware 思路，不自研 runtime tool framework。
+
+动态工具分两层：
+
+- Tool Inventory：Agent graph 创建时注册所有结构上已知的工具 schema/handler。
+- Tool Policy：Registry 的 `enabled`、provider `status`、审批策略和 UI 状态在每次调用路径动态读取。
+
+对于 `web_search`、OpenDesign 内置 native tools、frontend headless tools 这类 schema 已知的工具，必须使用 LangChain 官方 “filtering pre-registered tools” 模式：启动时预注册，运行时过滤。对于运行时新发现的 MCP schema 或 provider 结构变化，必须 rebuild graph；只有在真正采用 “runtime tool registration” 时，才同时用 `wrap_model_call` 添加工具并用 `wrap_tool_call` 指派执行 handler。
 
 规则：
 
@@ -569,8 +577,9 @@ Agent Server 将其转换为 Deep Agents 官方 `interrupt_on`。不实现自研
 必须覆盖：
 
 - Registry schema 新字段在 Python/Rust/TypeScript 三端可读写；
-- `web_search` 未启用时不构造 Tavily；
-- `web_search` 启用但缺少 `TAVILY_API_KEY` 时抛出清晰错误；
+- `web_search` 未启用时仍注册轻量 tool schema，但模型调用前被动态过滤隐藏；
+- `web_search` 执行时才构造 Tavily；
+- `web_search` 调用时缺少 `TAVILY_API_KEY` 时抛出清晰错误；
 - `TAVILY_API_KEY` 不再是 Agent Server 启动必填；
 - Desktop Host writer 会写入 native `web_search`；
 - 通用 `setToolEnabled` 支持 native/mcp/frontend；

@@ -41,7 +41,7 @@
 - 修改：`apps/agent-server/app/agent/agent.py`  
   接入 tools、filtering middleware、skills、backend/checkpointer。
 - 修改：`apps/agent-server/app/settings.py`  
-  `TAVILY_API_KEY` 改为工具启用时懒校验。
+  `TAVILY_API_KEY` 改为工具调用时懒校验。
 
 ### Desktop Host / Frontend
 
@@ -267,7 +267,7 @@ npm test -- src/test/ToolRegistryProvider.test.tsx
 
 Expected：通过。
 
-## Task 3：实现 native `web_search`
+## Task 3：实现 native `web_search` inventory tool
 
 **Files:**
 
@@ -284,9 +284,10 @@ Expected：通过。
 
 新增断言：
 
-- Registry 未启用 `web_search` 时不构造 Tavily；
-- 启用 `web_search` 且存在 `TAVILY_API_KEY` 时构造 Tavily；
-- 启用 `web_search` 但缺少 `TAVILY_API_KEY` 时抛出 `MissingSettingsError(("TAVILY_API_KEY",))`；
+- Registry 未启用 `web_search` 时仍注册轻量 tool schema，且装配阶段不会初始化 Tavily client；
+- `web_search` tool name 固定为 `web_search`，不暴露 Tavily 默认的 `tavily_search`；
+- 调用 `web_search` 且存在 `TAVILY_API_KEY` 时构造 Tavily；
+- 调用 `web_search` 但缺少 `TAVILY_API_KEY` 时抛出 `MissingSettingsError(("TAVILY_API_KEY",))`；
 - `load_settings()` 不要求 `TAVILY_API_KEY`。
 
 - [ ] **Step 2：实现 web_search 工厂**
@@ -297,15 +298,22 @@ from __future__ import annotations
 import os
 from typing import Any
 
+from langchain_core.tools import tool
 from langchain_tavily import TavilySearch
+from langchain_tavily.tavily_search import TavilySearchInput
 
 from app.settings import MissingSettingsError
 
 
 def create_web_search_tool() -> Any:
-    if not os.getenv("TAVILY_API_KEY", "").strip():
-        raise MissingSettingsError(("TAVILY_API_KEY",))
-    return TavilySearch()
+    @tool("web_search", args_schema=TavilySearchInput)
+    def web_search(**kwargs: Any) -> Any:
+        """Search the web for current, external information."""
+        if not os.getenv("TAVILY_API_KEY", "").strip():
+            raise MissingSettingsError(("TAVILY_API_KEY",))
+        return TavilySearch().invoke(kwargs)
+
+    return web_search
 ```
 
 - [ ] **Step 3：实现 native catalog**
@@ -318,7 +326,7 @@ NATIVE_TOOL_FACTORIES = {
 
 - [ ] **Step 4：修改 settings**
 
-`REQUIRED_API_KEYS` 删除 `TAVILY_API_KEY`，`Settings.tavily_api_key` 改为可选。
+`REQUIRED_API_KEYS` 删除 `TAVILY_API_KEY`，`Settings.tavily_api_key` 改为可选。`tool_loader.py` 中使用 `load_tool_inventory()` 装配所有已注册工具；`enabled` 可见性只由 `tool_filtering.py` 的 `wrap_model_call` 控制。
 
 - [ ] **Step 5：运行测试**
 

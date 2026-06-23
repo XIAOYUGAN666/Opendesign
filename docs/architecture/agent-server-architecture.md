@@ -112,9 +112,11 @@ execution:   server
 
 规则：
 
-- Registry 未启用 `web_search` 时不构造 Tavily；
+- Agent 启动时注册轻量 `web_search` tool schema/handler；
+- Registry 未启用 `web_search` 时，`wrap_model_call` 在模型调用前隐藏该工具；
+- Tavily client 只在 `web_search` 实际执行时构造；
 - `TAVILY_API_KEY` 不再是 Agent Server 启动必填；
-- 只有启用 `web_search` 时才懒校验 `TAVILY_API_KEY`。
+- 只有调用 `web_search` 时才懒校验 `TAVILY_API_KEY`。
 
 ### MCP tools
 
@@ -256,11 +258,11 @@ make_agent()
   -> configure_observability()
   -> create_model_catalog()
   -> read_tool_registry()
-  -> load_enabled_tools()
-       -> load_native_tools()
+  -> load_tool_inventory()
+       -> load_native_tool_inventory()
        -> load_mcp_tools_for_providers()
-       -> load_frontend_tools()
-  -> build_interrupt_policy()
+       -> load_frontend_tool_inventory()
+  -> build_interrupt_policy(registry.tools)
   -> create_model_router()
   -> create_tool_filtering()
   -> create_tool_observability()

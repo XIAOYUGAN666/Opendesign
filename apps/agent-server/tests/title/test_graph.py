@@ -67,6 +67,17 @@ def test_extract_first_turn_ignores_messages_outside_first_pair() -> None:
     assert title_graph.extract_first_turn(messages) == ("第一问", "第一答")
 
 
+def test_extract_first_turn_accepts_serialized_message_dicts() -> None:
+    messages = [
+        {"type": "ai", "content": "系统前置消息"},
+        {"type": "human", "content": "第一问"},
+        {"type": "human", "content": "第一问补充"},
+        {"type": "ai", "content": "第一答"},
+    ]
+
+    assert title_graph.extract_first_turn(messages) == ("第一问", "第一答")
+
+
 @pytest.mark.asyncio
 async def test_generate_title_retries_then_falls_back(fake_model: FakeTitleModel) -> None:
     fake_model.responses = [RuntimeError("one"), RuntimeError("two")]

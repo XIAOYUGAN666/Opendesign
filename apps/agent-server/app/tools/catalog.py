@@ -15,14 +15,33 @@ NATIVE_TOOL_FACTORIES: dict[str, NativeToolFactory] = {
 }
 
 
-def load_native_tools(registry: ToolRegistrySnapshot) -> list[Any]:
-    enabled_names = registry.enabled_native_tool_names()
+def load_native_tool_inventory(registry: ToolRegistrySnapshot) -> list[Any]:
+    running_provider_ids = {
+        provider.id
+        for provider in registry.providers
+        if provider.kind == "native" and provider.status == "running"
+    }
+    registered_names = {
+        tool.name
+        for tool in registry.tools
+        if tool.kind == "native" and tool.provider in running_provider_ids
+    }
     return [
         factory()
         for name, factory in NATIVE_TOOL_FACTORIES.items()
-        if name in enabled_names
+        if name in registered_names
     ]
 
 
-def load_frontend_tools(registry: ToolRegistrySnapshot) -> list[Any]:
-    return create_frontend_tools(registry.enabled_frontend_tool_names())
+def load_frontend_tool_inventory(registry: ToolRegistrySnapshot) -> list[Any]:
+    running_provider_ids = {
+        provider.id
+        for provider in registry.providers
+        if provider.kind == "frontend" and provider.status == "running"
+    }
+    registered_names = {
+        tool.name
+        for tool in registry.tools
+        if tool.kind == "frontend" and tool.provider in running_provider_ids
+    }
+    return create_frontend_tools(registered_names)
