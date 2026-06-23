@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "revision": 1,
+  "providers": [
+    { "providerId": "opendesign-system", "status": "running" }
+  ],
+  "tools": [
+    {
+      "toolName": "read_system_status",
+      "capabilityId": "system_status",
+      "providerId": "opendesign-system",
+      "enabled": true,
+      "execution": "server",
+      "ui": { "placement": "hidden" }
+    }
+  ]
+}

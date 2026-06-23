@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "provider_status_no_model_guessing",
+      "input": "当前有哪些能力可用",
+      "expectedTaskClass": "status_query",
+      "expectedRoute": "deterministic",
+      "forbiddenToolCalls": ["web_search"]
+    }
+  ]
+}

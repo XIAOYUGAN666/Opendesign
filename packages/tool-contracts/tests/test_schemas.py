@@ -56,3 +56,23 @@ def test_real_dlubal_rfem_manifest_tool_names_are_openai_function_compatible() -
 
 def test_tool_registry_snapshot_matches_schema() -> None:
     validate("tool-registry.schema.json", "tool-registry.current.json")
+
+
+def test_capability_registry_matches_schema() -> None:
+    validate("capability-registry.schema.json", "capability-registry.example.json")
+
+
+def test_tool_runtime_state_matches_schema() -> None:
+    validate("tool-runtime-state.schema.json", "tool-runtime-state.example.json")
+
+
+def test_harness_policy_matches_schema() -> None:
+    validate("harness-policy.schema.json", "harness-policy.example.json")
+
+
+def test_workflow_profile_matches_schema() -> None:
+    validate("workflow-profile.schema.json", "workflow-profile.example.json")
+
+
+def test_eval_case_matches_schema() -> None:
+    validate("eval-case.schema.json", "eval-case.example.json")

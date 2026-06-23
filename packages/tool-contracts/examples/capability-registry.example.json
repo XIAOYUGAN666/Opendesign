@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "capabilities": [
+    {
+      "capabilityId": "system_status",
+      "providerId": "opendesign-system",
+      "domain": "system",
+      "resourceType": "runtime_status",
+      "actions": ["read"],
+      "risks": ["read"],
+      "execution": "server",
+      "profiles": {}
+    }
+  ]
+}

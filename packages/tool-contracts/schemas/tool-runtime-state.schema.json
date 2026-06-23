@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://opendesign.local/schemas/tool-runtime-state.schema.json",
+  "type": "object",
+  "required": ["version", "revision", "providers", "tools"],
+  "properties": {
+    "version": { "type": "integer", "minimum": 1 },
+    "revision": { "type": "integer", "minimum": 0 },
+    "providers": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/providerRuntime" }
+    },
+    "tools": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/toolRuntime" }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "providerRuntime": {
+      "type": "object",
+      "required": ["providerId", "status"],
+      "properties": {
+        "providerId": { "type": "string", "minLength": 1 },
+        "status": { "enum": ["running", "stopped", "error", "unknown"] },
+        "message": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "toolRuntime": {
+      "type": "object",
+      "required": [
+        "toolName",
+        "capabilityId",
+        "providerId",
+        "enabled",
+        "execution"
+      ],
+      "properties": {
+        "toolName": { "type": "string", "minLength": 1 },
+        "capabilityId": { "type": "string", "minLength": 1 },
+        "providerId": { "type": "string", "minLength": 1 },
+        "enabled": { "type": "boolean" },
+        "execution": { "enum": ["server", "mcp", "client"] },
+        "ui": {
+          "type": "object",
+          "properties": {
+            "placement": { "enum": ["hidden", "toolbar", "panel"] }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}
