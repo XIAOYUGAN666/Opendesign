@@ -17,14 +17,23 @@ vi.mock("@/tools/ToolRegistryProvider", () => ({
   }),
 }));
 
+vi.mock("@/capabilities/CapabilityManagerProvider", () => ({
+  useCapabilityManager: () => ({
+    capabilities: [],
+    enabledCount: 0,
+    isMutating: false,
+    setCapabilityEnabled: vi.fn(),
+  }),
+}));
+
 describe("ComposerToolBar", () => {
-  it("does not render a duplicate inert add button", () => {
+  it("renders search and capability manager entries", () => {
     render(<ComposerToolBar />);
 
     expect(screen.queryByRole("button", { name: "添加" })).not.toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "开启网页搜索工具" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "打开 MCP 工具" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "打开能力管理" })).toBeInTheDocument();
   });
 });
