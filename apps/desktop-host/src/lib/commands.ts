@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { PluginCatalogEntry } from "./pluginCatalog";
 import type { ToolCallHistoryRecord, ToolRegistrySnapshot } from "./toolRegistry";
+import type { ToolRuntimeStateSnapshot } from "./toolRuntimeState";
 
 export function startAgentServer(): Promise<void> {
   return invoke("start_agent_server");
@@ -36,6 +37,18 @@ export function setToolEnabled(
   enabled: boolean,
 ): Promise<ToolRegistrySnapshot> {
   return invoke("set_tool_enabled", { providerId, toolName, enabled });
+}
+
+export function getToolRuntimeState(): Promise<ToolRuntimeStateSnapshot> {
+  return invoke("get_tool_runtime_state");
+}
+
+export function setRuntimeToolEnabled(
+  providerId: string,
+  toolName: string,
+  enabled: boolean,
+): Promise<ToolRuntimeStateSnapshot> {
+  return invoke("set_runtime_tool_enabled", { providerId, toolName, enabled });
 }
 
 export function listRecentToolCalls(

@@ -9,6 +9,7 @@ use commands::{
         stop_mcp_server,
     },
     tool_registry::{get_tool_registry, list_recent_tool_calls, set_tool_enabled},
+    tool_runtime_state::{get_tool_runtime_state, set_runtime_tool_enabled},
 };
 
 pub fn run() {
@@ -23,6 +24,8 @@ pub fn run() {
             refresh_mcp_health,
             get_tool_registry,
             set_tool_enabled,
+            get_tool_runtime_state,
+            set_runtime_tool_enabled,
             list_recent_tool_calls
         ])
         .run(tauri::generate_context!())
