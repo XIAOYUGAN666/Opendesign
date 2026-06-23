@@ -31,6 +31,14 @@ DEFAULT_MODEL_ID: ConcreteModelId = "deepseek:deepseek-v4-flash"
 
 class AgentRuntimeContext(BaseModel):
     modelName: ModelId = "dynamic"
+    currentDate: str | None = None
+    timezone: str = "Asia/Shanghai"
+    locale: str = "zh-CN"
+    workspaceId: str | None = None
+    threadId: str | None = None
+    userLocation: str | None = None
+    toolMode: Literal["auto", "off", "search", "all"] = "auto"
+    environment: Literal["development", "production"] = "development"
 
 
 def create_model(model_id: ConcreteModelId, settings: Settings) -> BaseChatModel:
