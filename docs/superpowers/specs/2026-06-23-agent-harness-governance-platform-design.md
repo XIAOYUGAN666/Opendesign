@@ -370,6 +370,25 @@ Governance Graph = 顶层控制和路由
 
 Deep Agent 内部可以使用 planning、skills、filesystem、subagents，但不能看到 policy 未允许的工具。
 
+### 12.1 Subgraph 与 subagent 持久化约束
+
+当 Deep Agent、specialist agent 或 workflow 以 subgraph 形式接入 Governance Graph 时，必须显式声明持久化模式：
+
+```txt
+per-invocation = 每次调用独立状态，适合短任务和纯函数式 workflow
+per-thread     = 同一 thread 复用状态，适合需要记住上下文的专家 agent
+```
+
+per-thread subgraph 必须满足：
+
+- 每个 subgraph 使用稳定唯一的 node name，避免 checkpoint namespace 混淆；
+- 同一 per-thread subgraph 默认禁止并行调用；
+- 如果需要并行专家任务，必须使用不同 subgraph namespace 或显式 fan-out/fan-in state；
+- 对作为 tool 暴露的 per-thread subagent，必须配置 tool call limit，防止同一 subagent 被模型并行调用导致 checkpoint 冲突；
+- 所有支持 HITL 的 subgraph 必须由 checkpointer 持久化，以便 interrupt 后安全 resume。
+
+这遵循 LangGraph subgraph 的命名空间和 checkpoint 约束：subgraph 可以组合，但持久状态必须隔离。
+
 ## 13. Middleware Stack
 
 目标 middleware：
@@ -391,6 +410,58 @@ ObservabilityMiddleware
 - ToolErrorPolicyMiddleware：按 failure policy 处理网络、SSL、provider stopped、validation、missing settings 等错误。
 - FinalInterruptPolicyMiddleware：基于 final interrupt policy 发起 HITL。
 - ObservabilityMiddleware：记录 task class、route、policy version、visible tools、tool call counts、error class。
+
+### 13.1 Dynamic tool 模式
+
+目标架构必须区分两种官方 dynamic tool 模式。
+
+**模式 A：预注册工具 + 运行时过滤**
+
+适用条件：
+
+- 工具 schema 在 graph 创建时已知；
+- 工具 handler 在 Agent Server、MCP session 或 frontend headless registry 中已知；
+- 只需要根据 Tool Runtime State、Harness Policy、Runtime Context 控制可见性。
+
+示例：
+
+```txt
+web_search
+frontend_get_selection
+已加载 MCP manifest 中的稳定工具
+内置 knowledge retriever
+```
+
+实现方式：
+
+```txt
+tool inventory 预注册
+PolicyToolSelectionMiddleware 在模型调用前过滤
+ToolBudgetMiddleware / ToolErrorPolicyMiddleware 在工具调用前后强制策略
+```
+
+**模式 B：运行时注册工具 + 运行时执行绑定**
+
+适用条件：
+
+- 工具 schema 在 graph 创建后才发现；
+- 工具来自动态 provider、用户安装的远程能力、临时生成的 action；
+- agent 需要在本次 run 中看到新增工具。
+
+实现方式：
+
+```txt
+wrap_model_call 添加 runtime tools
+wrap_tool_call 绑定执行 handler
+resolver 必须校验 Capability Registry、Tool Runtime State、Harness Policy
+```
+
+默认策略：
+
+- 第一方 native、frontend、已安装 MCP manifest 工具优先使用模式 A；
+- 真正运行时发现的新能力才使用模式 B；
+- 模式 B 必须带 capability metadata，否则不能暴露给模型；
+- 模式 B 的工具不得绕过 FinalInterruptPolicyResolver 和 tool budget。
 
 ## 14. Final Interrupt Policy Resolver
 
@@ -435,6 +506,21 @@ final:
 ```
 
 resume 前必须重新检查 Tool Runtime State、provider status、enabled、policy 和 budget。
+
+### 14.1 HITL 运行要求
+
+所有 HITL 流程必须满足：
+
+- Governance Graph 必须使用 checkpointer；
+- 每次 run 必须有稳定 `thread_id`；
+- interrupt payload 必须包含 tool name、capability id、action、risk、provider id、policy id、allowed decisions；
+- resume 必须使用 LangGraph `Command(resume=...)` 语义；
+- resume 前重新计算 final interrupt policy，不能信任 interrupt 发生时的旧状态；
+- 用户选择 `approve`、`edit`、`reject`、`respond` 时，后端必须按 allowed decisions 校验；
+- `edit` 后的工具参数必须重新做 schema validation、policy validation 和 budget validation；
+- `reject` 或 `respond` 不得执行原工具调用。
+
+没有 checkpointer 或没有稳定 `thread_id` 时，不允许启用需要 HITL 的工具。
 
 ## 15. Knowledge / RAG Subsystem
 
@@ -524,6 +610,42 @@ Canary 示例：
   route: deterministic
   forbiddenToolCalls: ["web_search"]
 ```
+
+### 17.1 Trace contract
+
+OpenDesign 应优先使用 LangSmith 做 trace/debug/evaluation；如果部署环境暂时不使用 LangSmith，也必须实现等价 trace contract，字段不低于：
+
+```txt
+thread_id
+run_id
+runtime_context
+task_class
+required_capabilities
+policy_id
+policy_version
+route
+workflow_profile
+visible_tools
+hidden_tools_with_reasons
+tool_call_counts
+final_interrupt_policy
+interrupt_decisions
+retrieved_sources
+error_class
+provider_runtime_revision
+```
+
+Trace 必须能回答：
+
+- 为什么选择这个 task class；
+- 为什么选择这个 workflow/route；
+- 为什么某个工具可见或不可见；
+- 为什么某个工具需要或不需要审批；
+- 为什么工具失败后停止、重试或 fallback；
+- RAG 回答引用了哪些 source；
+- composite workflow 中每一步使用了哪些 capability。
+
+Eval runner 应能从 trace 中断言行为，而不是只比对最终文本。
 
 ## 18. 迁移策略
 
