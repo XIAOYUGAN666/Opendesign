@@ -26,7 +26,8 @@ async def test_make_agent_builds_deep_agent_with_native_models(monkeypatch: pyte
     tool_observability = object()
     skills_backend = object()
     skills = ["/skills/"]
-    graph = object()
+    deep_agent = object()
+    governance_graph = object()
 
     def fake_load_settings() -> object:
         call_order.append("load_settings")
@@ -47,7 +48,8 @@ async def test_make_agent_builds_deep_agent_with_native_models(monkeypatch: pyte
         assert registry_path is expected_registry_path
         return tools
 
-    create_deep_agent = MagicMock(return_value=graph)
+    create_deep_agent = MagicMock(return_value=deep_agent)
+    create_governance_graph = MagicMock(return_value=governance_graph)
     expected_registry_path = registry_path
 
     monkeypatch.setattr("app.agent.agent.load_settings", fake_load_settings)
@@ -79,10 +81,11 @@ async def test_make_agent_builds_deep_agent_with_native_models(monkeypatch: pyte
     )
     monkeypatch.setattr("app.agent.agent.load_system_prompt", lambda: "system prompt")
     monkeypatch.setattr("app.agent.agent.create_deep_agent", create_deep_agent)
+    monkeypatch.setattr("app.agent.agent.create_governance_graph", create_governance_graph)
 
     result = await make_agent({})
 
-    assert result is graph
+    assert result is governance_graph
     assert call_order[:3] == ["load_settings", "configure_observability", "create_model_catalog"]
     assert call_order.index("load_settings") < call_order.index("load_tool_inventory")
     create_deep_agent.assert_called_once_with(
@@ -95,6 +98,7 @@ async def test_make_agent_builds_deep_agent_with_native_models(monkeypatch: pyte
         context_schema=AgentRuntimeContext,
         interrupt_on=interrupt_policy,
     )
+    create_governance_graph.assert_called_once_with(deep_agent=deep_agent)
 
 
 @pytest.mark.asyncio
@@ -132,6 +136,7 @@ async def test_make_agent_loads_skills_backend_off_event_loop(monkeypatch: pytes
     monkeypatch.setattr("app.agent.agent.create_skills_backend", fake_create_skills_backend)
     monkeypatch.setattr("app.agent.agent.load_system_prompt", lambda: "system prompt")
     monkeypatch.setattr("app.agent.agent.create_deep_agent", MagicMock(return_value=object()))
+    monkeypatch.setattr("app.agent.agent.create_governance_graph", MagicMock(return_value=object()))
 
     await make_agent({})
 

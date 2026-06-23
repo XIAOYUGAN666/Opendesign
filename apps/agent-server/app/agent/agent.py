@@ -7,6 +7,7 @@ from typing import Any
 
 from deepagents import create_deep_agent
 
+from app.agent.governance.graph import create_governance_graph
 from app.agent.model_routing import create_model_router
 from app.agent.models import AgentRuntimeContext, DEFAULT_MODEL_ID, create_model_catalog
 from app.agent.permissions import build_interrupt_policy
@@ -39,7 +40,7 @@ async def make_agent(config: dict[str, Any] | None = None) -> Any:
     tool_observability = create_tool_observability(logging.getLogger("agent.tools"))
     skills_backend, skills = await asyncio.to_thread(create_skills_backend)
 
-    return create_deep_agent(
+    deep_agent = create_deep_agent(
         model=models[DEFAULT_MODEL_ID],
         tools=tools,
         system_prompt=load_system_prompt(),
@@ -49,3 +50,4 @@ async def make_agent(config: dict[str, Any] | None = None) -> Any:
         context_schema=AgentRuntimeContext,
         interrupt_on=interrupt_on,
     )
+    return create_governance_graph(deep_agent=deep_agent)
