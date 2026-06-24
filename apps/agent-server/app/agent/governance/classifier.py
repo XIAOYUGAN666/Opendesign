@@ -23,6 +23,9 @@ HIGH_RISK_ACTION_TERMS = (
     "更新",
 )
 MODEL_MUTATION_TERMS = ("模型", "rfem", "dluabl")
+ENGINEERING_SOFTWARE_TERMS = ("工程软件", "结构软件")
+READ_ACTION_TERMS = ("读取", "查看", "获取", "检查")
+WRITE_ACTION_TERMS = ("创建", "建造", "生成", "修改", "更新")
 
 
 class TaskClassification(BaseModel):
@@ -53,6 +56,16 @@ def classify_task(
         return TaskClassification(
             taskClass="current_lookup",
             reason="rule: clear current lookup query",
+        )
+    if _is_clear_software_read(text):
+        return TaskClassification(
+            taskClass="software_read",
+            reason="rule: clear engineering software read",
+        )
+    if _is_clear_software_write(text):
+        return TaskClassification(
+            taskClass="software_write",
+            reason="rule: clear engineering software write",
         )
     if fallback_classifier is not None:
         try:
@@ -88,3 +101,15 @@ def _needs_structured_classification(text: str) -> bool:
     if any(term in text for term in HIGH_RISK_ACTION_TERMS):
         return True
     return "设计" in text and any(term in text for term in MODEL_MUTATION_TERMS)
+
+
+def _is_clear_software_read(text: str) -> bool:
+    return any(term in text for term in ENGINEERING_SOFTWARE_TERMS) and any(
+        term in text for term in READ_ACTION_TERMS
+    )
+
+
+def _is_clear_software_write(text: str) -> bool:
+    return any(term in text for term in ENGINEERING_SOFTWARE_TERMS) and any(
+        term in text for term in WRITE_ACTION_TERMS
+    )

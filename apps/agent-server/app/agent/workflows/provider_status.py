@@ -15,7 +15,18 @@ async def provider_status_workflow(state: dict) -> dict:
 
     rows = []
     for tool in runtime.tools:
-        capability = capabilities.by_id(tool.capabilityId)
+        try:
+            capability = capabilities.by_id(tool.capabilityId)
+        except KeyError:
+            rows.append(
+                {
+                    "toolName": tool.toolName,
+                    "capabilityId": tool.capabilityId,
+                    "providerId": tool.providerId,
+                    "status": "missing_capability_metadata",
+                }
+            )
+            continue
         status = _tool_status(tool, capability, provider_status, policy)
         rows.append(
             {

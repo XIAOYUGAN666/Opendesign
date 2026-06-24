@@ -55,6 +55,78 @@ policies:
     routePolicy:
       route: deep_agent
       workflow: null
+  software_read:
+    allowedDomains: [engineering_software]
+    allowedActions: [read]
+    allowedRisks: [read]
+    toolBudget:
+      maxToolCalls: 1
+      maxCallsPerTool: {}
+      allowQueryRewrite: false
+    failurePolicy:
+      networkError: stop
+      providerStopped: stop
+      validationError: return_error
+      unexpectedError: return_error
+    approvalPolicy:
+      requiresApproval: false
+    routePolicy:
+      route: deterministic
+      workflow: software_read
+  software_write:
+    allowedDomains: [engineering_software]
+    allowedActions: [create, update]
+    allowedRisks: [read, write, external_effect, expensive]
+    toolBudget:
+      maxToolCalls: 1
+      maxCallsPerTool: {}
+      allowQueryRewrite: false
+    failurePolicy:
+      networkError: stop
+      providerStopped: stop
+      validationError: return_error
+      unexpectedError: return_error
+    approvalPolicy:
+      requiresApproval: true
+    routePolicy:
+      route: deterministic
+      workflow: software_write
+  software_execute:
+    allowedDomains: [engineering_software]
+    allowedActions: [execute]
+    allowedRisks: [read, external_effect, expensive]
+    toolBudget:
+      maxToolCalls: 1
+      maxCallsPerTool: {}
+      allowQueryRewrite: false
+    failurePolicy:
+      networkError: stop
+      providerStopped: stop
+      validationError: return_error
+      unexpectedError: return_error
+    approvalPolicy:
+      requiresApproval: true
+    routePolicy:
+      route: deterministic
+      workflow: software_execute
+  software_export:
+    allowedDomains: [engineering_software]
+    allowedActions: [export]
+    allowedRisks: [read, external_effect]
+    toolBudget:
+      maxToolCalls: 1
+      maxCallsPerTool: {}
+      allowQueryRewrite: false
+    failurePolicy:
+      networkError: stop
+      providerStopped: stop
+      validationError: return_error
+      unexpectedError: return_error
+    approvalPolicy:
+      requiresApproval: true
+    routePolicy:
+      route: deterministic
+      workflow: software_export
   unknown:
     allowedDomains: []
     allowedActions: []

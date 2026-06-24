@@ -32,3 +32,12 @@ class GovernanceState(TypedDict, total=False):
     workflowSelectionReason: str
     nodeOrder: list[str]
     queryRewriteCount: int
+    executor: Any
+    inventory: Any
+    toolEvents: list[dict[str, Any]]
+    finalInterruptPolicy: dict[str, Any] | None
+    interruptDecisions: list[dict[str, Any]]
+    approvalEvents: list[dict[str, Any]]
+    retrievedSources: list[dict[str, Any]]
+    policyId: str
+    policyVersion: int | str

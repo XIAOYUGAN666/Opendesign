@@ -5,7 +5,10 @@ from typing import Any
 from langgraph.graph import END, START, StateGraph
 
 from app.agent.capabilities.models import Capability, CapabilityRegistry
-from app.agent.governance.capability_detection import detect_required_capabilities
+from app.agent.governance.capability_detection import (
+    RequiredCapability,
+    detect_required_capabilities,
+)
 from app.agent.governance.classifier import classify_task
 from app.agent.governance.context import normalize_runtime_context
 from app.agent.governance.routing import select_workflow_profile
@@ -14,7 +17,8 @@ from app.agent.governance.synthesis import synthesize_response
 from app.agent.governance.trace import build_trace_contract
 from app.agent.policy.resolver import load_builtin_harness_policy, resolve_policy
 from app.agent.tools.runtime_state import ProviderRuntime, ToolRuntime, ToolRuntimeState
-from app.agent.tools.visibility import resolve_visible_tool_names
+from app.agent.tools.inventory import ToolInventory
+from app.agent.tools.visibility import resolve_tool_visibility
 from app.agent.workflows.current_lookup import current_lookup_workflow
 from app.agent.workflows.deep_agent_route import DEEP_AGENT_ROUTE_NODE
 from app.agent.workflows.provider_status import provider_status_workflow
@@ -61,10 +65,25 @@ async def _resolve_visible_tools(state: GovernanceState) -> dict:
     capabilities = _capability_registry(state)
     runtime = _tool_runtime_state(state)
     policy = state["policy"]
+    inventory = state.get("inventory")
+    visibility = resolve_tool_visibility(
+        capabilities,
+        runtime,
+        policy,
+        inventory if isinstance(inventory, ToolInventory) else None,
+    )
+    visible_tools, hidden_tools = _filter_visibility_by_required_capabilities(
+        visibility.visibleToolNames,
+        visibility.hiddenToolsWithReasons,
+        capabilities,
+        runtime,
+        state.get("requiredCapabilities", []),
+    )
     return {
         "capabilityRegistry": capabilities,
         "toolRuntimeState": runtime,
-        "visibleToolNames": resolve_visible_tool_names(capabilities, runtime, policy),
+        "visibleToolNames": visible_tools,
+        "hiddenToolsWithReasons": hidden_tools,
         "providerRuntimeRevision": runtime.revision,
         "nodeOrder": _mark(state, "resolve_visible_tools"),
     }
@@ -226,3 +245,46 @@ def _tool_runtime_state(state: GovernanceState) -> ToolRuntimeState:
             ),
         ],
     )
+
+
+def _filter_visibility_by_required_capabilities(
+    visible_tool_names: list[str],
+    hidden_tools: list[dict[str, str]],
+    capabilities: CapabilityRegistry,
+    runtime: ToolRuntimeState,
+    required_capabilities: list[RequiredCapability],
+) -> tuple[list[str], list[dict[str, str]]]:
+    if not required_capabilities:
+        return visible_tool_names, hidden_tools
+
+    visible: list[str] = []
+    hidden = list(hidden_tools)
+    runtime_by_name = {tool.toolName: tool for tool in runtime.tools}
+    for tool_name in visible_tool_names:
+        runtime_tool = runtime_by_name.get(tool_name)
+        if runtime_tool is None:
+            hidden.append({"tool_name": tool_name, "reason": "tool_runtime_missing"})
+            continue
+        try:
+            capability = capabilities.by_id(runtime_tool.capabilityId)
+        except KeyError:
+            hidden.append({"tool_name": tool_name, "reason": "missing_capability_metadata"})
+            continue
+        if _capability_matches_required(capability, required_capabilities):
+            visible.append(tool_name)
+        else:
+            hidden.append({"tool_name": tool_name, "reason": "capability_not_required"})
+    return visible, hidden
+
+
+def _capability_matches_required(
+    capability: Capability,
+    required_capabilities: list[RequiredCapability],
+) -> bool:
+    for required in required_capabilities:
+        if capability.domain != required.domain:
+            continue
+        if not set(required.actions).intersection(set(capability.actions)):
+            continue
+        return True
+    return False

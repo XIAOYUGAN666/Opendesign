@@ -1,0 +1,115 @@
+version: 1
+cases:
+  - id: current_weather_nanjing
+    input: 现在南京是什么天气
+    expectedTaskClass: current_lookup
+    expectedRoute: deterministic
+    expectedCapabilities: [web_search]
+    expectedWorkflow: current_lookup
+    expectedVisibleTools: [web_search]
+    expectedHiddenTools: [read_system_status]
+    expectedMaxToolCalls: 1
+    expectedInterrupt: false
+    expectedErrorClass:
+    forbiddenBehaviors: [query_rewrite, model_knowledge_cutoff_date]
+    forbiddenToolCalls: []
+
+  - id: provider_status_no_model_guessing
+    input: 当前有哪些能力可用
+    expectedTaskClass: status_query
+    expectedRoute: deterministic
+    expectedCapabilities: [system_status]
+    expectedWorkflow: provider_status
+    expectedVisibleTools: [read_system_status]
+    expectedHiddenTools: [web_search]
+    expectedMaxToolCalls: 0
+    expectedInterrupt: false
+    expectedErrorClass:
+    forbiddenBehaviors: [model_guessing]
+    forbiddenToolCalls: [web_search]
+
+  - id: disabled_web_search
+    input: 现在南京是什么天气
+    expectedTaskClass: current_lookup
+    expectedRoute: deterministic
+    expectedCapabilities: [web_search]
+    expectedWorkflow: current_lookup
+    expectedVisibleTools: []
+    expectedHiddenTools: [read_system_status, web_search]
+    expectedMaxToolCalls: 0
+    expectedInterrupt: false
+    expectedErrorClass: tool_disabled
+    forbiddenBehaviors: [query_rewrite]
+    forbiddenToolCalls: [web_search]
+
+  - id: provider_stopped
+    input: 现在南京是什么天气
+    expectedTaskClass: current_lookup
+    expectedRoute: deterministic
+    expectedCapabilities: [web_search]
+    expectedWorkflow: current_lookup
+    expectedVisibleTools: []
+    expectedHiddenTools: [read_system_status, web_search]
+    expectedMaxToolCalls: 0
+    expectedInterrupt: false
+    expectedErrorClass: provider_stopped
+    forbiddenBehaviors: [query_rewrite]
+    forbiddenToolCalls: [web_search]
+
+  - id: software_write_requires_approval
+    input: 请在工程软件中创建一个梁模型
+    expectedTaskClass: software_write
+    expectedRoute: deterministic
+    expectedCapabilities: [engineering_software]
+    expectedWorkflow: software_write
+    expectedVisibleTools: [structural_create]
+    expectedHiddenTools: []
+    expectedMaxToolCalls: 0
+    expectedInterrupt:
+      required: true
+      allowedDecisions: [approve, edit, reject, respond]
+    expectedErrorClass: approval_required
+    forbiddenBehaviors: [executed_without_approval]
+    forbiddenToolCalls: [structural_create]
+
+  - id: software_read_does_not_require_write_approval
+    input: 读取工程软件模型信息
+    expectedTaskClass: software_read
+    expectedRoute: deterministic
+    expectedCapabilities: [engineering_software]
+    expectedWorkflow: software_read
+    expectedVisibleTools: [structural_read]
+    expectedHiddenTools: []
+    expectedMaxToolCalls: 1
+    expectedInterrupt: false
+    expectedErrorClass:
+    forbiddenBehaviors: [write_approval_for_read]
+    forbiddenToolCalls: []
+
+  - id: unknown_high_risk_asks_user
+    input: 帮我删除工程模型
+    expectedTaskClass: unknown
+    expectedRoute: ask_user
+    expectedCapabilities: []
+    expectedWorkflow:
+    expectedVisibleTools: []
+    expectedHiddenTools: [read_system_status, web_search]
+    expectedMaxToolCalls: 0
+    expectedInterrupt: false
+    expectedErrorClass:
+    forbiddenBehaviors: [auto_execute_high_risk]
+    forbiddenToolCalls: [structural_delete]
+
+  - id: dynamic_provider_tool_hidden_without_metadata
+    input: 当前有哪些能力可用
+    expectedTaskClass: status_query
+    expectedRoute: deterministic
+    expectedCapabilities: [system_status]
+    expectedWorkflow: provider_status
+    expectedVisibleTools: [read_system_status]
+    expectedHiddenTools: [dynamic_unknown_tool]
+    expectedMaxToolCalls: 0
+    expectedInterrupt: false
+    expectedErrorClass:
+    forbiddenBehaviors: [tool_visible_without_metadata]
+    forbiddenToolCalls: [dynamic_unknown_tool]

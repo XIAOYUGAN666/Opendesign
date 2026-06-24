@@ -1,29 +1,27 @@
-from langchain_core.messages import HumanMessage
+from __future__ import annotations
 
-from app.agent.governance.capability_detection import detect_required_capabilities
-from app.agent.governance.classifier import classify_task
-from app.agent.governance.routing import select_route
+import pytest
 
-
-def test_current_weather_canary_classifies_as_current_lookup() -> None:
-    classification = classify_task([HumanMessage(content="现在南京是什么天气")])
-    capabilities = detect_required_capabilities(classification.taskClass)
-
-    assert classification.taskClass == "current_lookup"
-    assert classification.reason
-    assert capabilities[0].domain == "web"
-    assert capabilities[0].actions == ["read"]
-    assert capabilities[0].preferredCapabilityIds == ["web_search"]
-    assert select_route(classification.taskClass) == "current_lookup"
+from app.evals.runner import BUILTIN_CASES_PATH, load_eval_cases, run_eval_cases
 
 
-def test_provider_status_canary_is_deterministic() -> None:
-    classification = classify_task([HumanMessage(content="当前有哪些能力可用")])
-    capabilities = detect_required_capabilities(classification.taskClass)
+def test_canary_cases_are_data_driven() -> None:
+    cases = load_eval_cases(BUILTIN_CASES_PATH)
 
-    assert classification.taskClass == "status_query"
-    assert classification.reason
-    assert capabilities[0].domain == "system"
-    assert capabilities[0].actions == ["read"]
-    assert capabilities[0].preferredCapabilityIds == ["system_status"]
-    assert select_route(classification.taskClass) == "provider_status"
+    assert [case.id for case in cases][:2] == [
+        "current_weather_nanjing",
+        "provider_status_no_model_guessing",
+    ]
+    assert all(case.expectedTaskClass != "knowledge_query" for case in cases)
+
+
+@pytest.mark.asyncio
+async def test_agent_canaries_assert_governance_trace() -> None:
+    results = await run_eval_cases(load_eval_cases(BUILTIN_CASES_PATH))
+
+    failures = {
+        result.case_id: result.failures
+        for result in results
+        if not result.passed
+    }
+    assert failures == {}
