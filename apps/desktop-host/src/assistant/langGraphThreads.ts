@@ -2,7 +2,10 @@ import type {
   RemoteThreadListAdapter,
   ThreadMessage,
 } from "@assistant-ui/react";
-import type { LangChainMessage } from "@assistant-ui/react-langgraph";
+import type {
+  LangChainMessage,
+  LangGraphInterruptState,
+} from "@assistant-ui/react-langgraph";
 import { createAssistantStream } from "assistant-stream";
 
 const THREAD_PAGE_SIZE = 50;
@@ -120,6 +123,17 @@ export function messagesFromThreadState(state: unknown): LangChainMessage[] {
   const messages = state.values.messages;
   if (!Array.isArray(messages)) return [];
   return messages.filter(isLangChainMessage);
+}
+
+export function interruptsFromThreadState(state: unknown): LangGraphInterruptState[] {
+  if (!isRecord(state)) return [];
+  const tasks = state.tasks;
+  if (!Array.isArray(tasks)) return [];
+  const interrupts = tasks.flatMap((task) => {
+    if (!isRecord(task) || !Array.isArray(task.interrupts)) return [];
+    return task.interrupts.filter(isRecord);
+  });
+  return interrupts;
 }
 
 function textFromMessage(message: ThreadMessage) {

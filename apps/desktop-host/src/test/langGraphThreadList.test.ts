@@ -3,6 +3,7 @@ import type { ThreadMessage } from "@assistant-ui/react";
 import { describe, expect, it, vi } from "vitest";
 import {
   createLangGraphThreadListAdapter,
+  interruptsFromThreadState,
   messagesFromThreadState,
   toRemoteThreadMetadata,
 } from "../assistant/langGraphThreads";
@@ -188,5 +189,15 @@ describe("LangGraph thread list adapter", () => {
       { content: "hello", type: "human" },
       { content: "world", type: "ai" },
     ]);
+  });
+
+  it("extracts persisted LangGraph interrupts from thread state", () => {
+    const interrupts = [{ value: { interruptId: "interrupt-1" } }];
+
+    expect(
+      interruptsFromThreadState({
+        tasks: [{ interrupts }],
+      }),
+    ).toEqual(interrupts);
   });
 });

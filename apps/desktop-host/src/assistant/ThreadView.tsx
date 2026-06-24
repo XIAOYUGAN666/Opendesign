@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Thread } from "@/components/assistant-ui/thread";
-import { DeepAgentApprovalPanel } from "./interrupts/DeepAgentApprovalPanel";
+import { GovernanceApprovalPanel } from "./interrupts/GovernanceApprovalPanel";
 import { ThreadModelSelector } from "./ThreadModelSelector";
 
 export function ThreadView({
@@ -10,7 +10,7 @@ export function ThreadView({
 }) {
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <DeepAgentApprovalPanel />
+      <GovernanceApprovalPanel />
       <div className="min-h-0 flex-1">
         <Thread
           composerToolbar={composerToolbar}

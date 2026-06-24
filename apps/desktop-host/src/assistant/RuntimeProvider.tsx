@@ -5,6 +5,7 @@ import type { PropsWithChildren } from "react";
 import { createAgentLangGraphStream } from "./langGraphStream";
 import {
   createLangGraphThreadListAdapter,
+  interruptsFromThreadState,
   messagesFromThreadState,
 } from "./langGraphThreads";
 
@@ -25,7 +26,10 @@ async function loadThread(externalId: string, config?: { signal: AbortSignal }) 
     undefined,
     config ? { signal: config.signal } : undefined,
   );
-  return { messages: messagesFromThreadState(state) };
+  return {
+    messages: messagesFromThreadState(state),
+    interrupts: interruptsFromThreadState(state),
+  };
 }
 
 export function RuntimeProvider({ children }: PropsWithChildren) {
