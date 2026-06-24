@@ -21,6 +21,25 @@ pub enum AgentServerSpawnDecision {
     Spawn,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentServerRuntimePaths {
+    pub capability_registry_path: PathBuf,
+    pub tool_runtime_state_path: PathBuf,
+}
+
+pub fn agent_server_environment(paths: &AgentServerRuntimePaths) -> HashMap<String, String> {
+    HashMap::from([
+        (
+            "OPENDESIGN_CAPABILITY_REGISTRY_PATH".to_string(),
+            paths.capability_registry_path.to_string_lossy().to_string(),
+        ),
+        (
+            "OPENDESIGN_TOOL_RUNTIME_STATE_PATH".to_string(),
+            paths.tool_runtime_state_path.to_string_lossy().to_string(),
+        ),
+    ])
+}
+
 pub async fn spawn_python_process(cwd: &str, script: &str, port_env: (&str, String)) -> Result<()> {
     Command::new("python")
         .arg(script)
@@ -30,7 +49,7 @@ pub async fn spawn_python_process(cwd: &str, script: &str, port_env: (&str, Stri
     Ok(())
 }
 
-pub async fn spawn_agent_server(registry_path: String) -> Result<()> {
+pub async fn spawn_agent_server(runtime_paths: AgentServerRuntimePaths) -> Result<()> {
     if tracked_agent_server_is_running() {
         return Ok(());
     }
@@ -62,7 +81,7 @@ pub async fn spawn_agent_server(registry_path: String) -> Result<()> {
         .arg("--port")
         .arg("2024")
         .current_dir(default_agent_server_cwd())
-        .env("OPENDESIGN_TOOL_REGISTRY_PATH", registry_path)
+        .envs(agent_server_environment(&runtime_paths))
         .spawn()?;
 
     *child_slot = Some(child);

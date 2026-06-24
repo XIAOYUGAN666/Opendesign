@@ -1,33 +1,7 @@
-from __future__ import annotations
+from app.tool_runtime.schema import ProviderRuntime, ToolRuntime, ToolRuntimeState
 
-from typing import Literal
-
-from pydantic import BaseModel, Field
-
-
-class ProviderRuntime(BaseModel):
-    providerId: str
-    status: Literal["running", "stopped", "error", "unknown"]
-
-
-class ToolRuntime(BaseModel):
-    toolName: str
-    capabilityId: str
-    providerId: str
-    enabled: bool
-    execution: Literal["server", "mcp", "client"]
-    ui: dict[str, object] = Field(default_factory=dict)
-
-
-class ToolRuntimeState(BaseModel):
-    version: int = 1
-    revision: int = 1
-    providers: list[ProviderRuntime]
-    tools: list[ToolRuntime]
-
-    def running_provider_ids(self) -> set[str]:
-        return {
-            provider.providerId
-            for provider in self.providers
-            if provider.status == "running"
-        }
+__all__ = [
+    "ProviderRuntime",
+    "ToolRuntime",
+    "ToolRuntimeState",
+]

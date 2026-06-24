@@ -24,6 +24,7 @@ coverage/
 __pycache__/
 *.pyc
 .pytest_cache/
+.pytest-tmp/
 .ruff_cache/
 .venv/
 .venvs/
