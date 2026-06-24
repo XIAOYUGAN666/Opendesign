@@ -1,6 +1,14 @@
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getToolRuntimeState, setRuntimeToolEnabled } from "../lib/commands";
+import {
+  getCapabilityRegistry,
+  getToolRuntimeState,
+  installProvider,
+  refreshProviderHealth,
+  setRuntimeToolEnabled,
+  startProvider,
+  stopProvider,
+} from "../lib/commands";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
@@ -20,6 +28,15 @@ describe("commands", () => {
     expect(invoke).toHaveBeenCalledWith("get_tool_runtime_state");
   });
 
+  it("gets capability registry through the Tauri command", async () => {
+    const snapshot = { version: 1, capabilities: [] };
+    vi.mocked(invoke).mockResolvedValueOnce(snapshot);
+
+    await expect(getCapabilityRegistry()).resolves.toBe(snapshot);
+
+    expect(invoke).toHaveBeenCalledWith("get_capability_registry");
+  });
+
   it("sets runtime tool enabled through the Tauri command", async () => {
     const snapshot = { version: 1, revision: 2, providers: [], tools: [] };
     vi.mocked(invoke).mockResolvedValueOnce(snapshot);
@@ -32,6 +49,28 @@ describe("commands", () => {
       providerId: "opendesign-agent-native",
       toolName: "web_search",
       enabled: true,
+    });
+  });
+
+  it("uses generic provider runtime commands", async () => {
+    vi.mocked(invoke).mockResolvedValue(undefined);
+
+    await installProvider("provider-a");
+    await startProvider("provider-a");
+    await stopProvider("provider-a");
+    await refreshProviderHealth("provider-a");
+
+    expect(invoke).toHaveBeenNthCalledWith(1, "install_provider", {
+      providerId: "provider-a",
+    });
+    expect(invoke).toHaveBeenNthCalledWith(2, "start_provider", {
+      providerId: "provider-a",
+    });
+    expect(invoke).toHaveBeenNthCalledWith(3, "stop_provider", {
+      providerId: "provider-a",
+    });
+    expect(invoke).toHaveBeenNthCalledWith(4, "refresh_provider_health", {
+      providerId: "provider-a",
     });
   });
 });

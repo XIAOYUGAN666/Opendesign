@@ -14,6 +14,7 @@ use opendesign_desktop_host::{
         start_provider_with_registry, stop_provider_with_registry,
     },
     services::{
+        capability_registry_store::CapabilityRegistryStore,
         provider_runtime::{
             ProviderHealthSpec, ProviderInstallResult, ProviderLaunchSpec, ProviderProcessSpec,
             ProviderRuntimeAdapter,
@@ -80,6 +81,7 @@ async fn generic_install_supports_two_registered_provider_adapters() {
     let temp = tempfile::tempdir().expect("temp");
     let registry_path = temp.path().join("tool-registry.json");
     let store = ToolRegistryStore::new(registry_path);
+    let capability_store = CapabilityRegistryStore::new(temp.path().join("capabilities.json"));
     let mut registry = ProviderRuntimeRegistry::new();
 
     for provider_id in ["provider-a", "provider-b"] {
@@ -90,9 +92,15 @@ async fn generic_install_supports_two_registered_provider_adapters() {
                 manifest_path,
             }))
             .expect("register provider");
-        install_provider_with_registry(provider_id, &registry, &store, false)
-            .await
-            .expect("install provider");
+        install_provider_with_registry(
+            provider_id,
+            &registry,
+            &store,
+            Some(&capability_store),
+            false,
+        )
+        .await
+        .expect("install provider");
     }
 
     let snapshot = store.read_or_default().expect("registry snapshot");
@@ -116,6 +124,15 @@ async fn generic_install_supports_two_registered_provider_adapters() {
             .expected_tool_count,
         1
     );
+
+    let capabilities = capability_store
+        .read_existing()
+        .expect("capability registry snapshot");
+    assert!(capabilities
+        .capabilities
+        .iter()
+        .any(|capability| capability.provider_id == "provider-b"
+            && capability.capability_id == "provider-b_software"));
 }
 
 #[tokio::test]
@@ -130,7 +147,7 @@ async fn generic_start_stop_and_health_dispatch_without_provider_id_branches() {
             manifest_path,
         }))
         .expect("register provider");
-    install_provider_with_registry("provider-b", &registry, &store, false)
+    install_provider_with_registry("provider-b", &registry, &store, None, false)
         .await
         .expect("install provider");
 
@@ -219,8 +236,13 @@ fn write_manifest(root: &Path, provider_id: &str) -> PathBuf {
             "name": provider_id,
             "version": "0.1.0",
             "description": "Fake provider.",
+            "kind": "mcp",
+            "execution": "mcp",
+            "sessionMode": "stateful",
+            "discoveryMode": "manifest",
             "transport": {
                 "type": "streamable-http",
+                "endpointMode": "managed-local",
                 "host": "127.0.0.1",
                 "portEnv": "FAKE_PROVIDER_PORT",
                 "path": "/mcp"
@@ -231,9 +253,23 @@ fn write_manifest(root: &Path, provider_id: &str) -> PathBuf {
                 "cwd": ".",
                 "envFileEnv": "FAKE_ENV_FILE"
             },
+            "capabilities": [
+                {
+                    "capabilityId": format!("{provider_id}_software"),
+                    "domain": "engineering_software",
+                    "resourceType": "desktop_software",
+                    "actions": ["read"],
+                    "risks": ["read"],
+                    "profiles": {
+                        "software": provider_id
+                    }
+                }
+            ],
             "tools": [
                 {
                     "name": format!("{provider_id}_read"),
+                    "capabilityId": format!("{provider_id}_software"),
+                    "action": "read",
                     "displayName": "Read",
                     "category": "read",
                     "risk": "read",

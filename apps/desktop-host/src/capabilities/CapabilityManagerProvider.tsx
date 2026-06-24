@@ -8,21 +8,23 @@ import {
   type PropsWithChildren,
 } from "react";
 import {
-  getToolRegistry,
+  getCapabilityRegistry,
   getToolRuntimeState,
-  installPlugin,
+  installProvider as installProviderCommand,
   listPlugins,
   listRecentToolCalls,
-  refreshMcpHealth,
+  refreshProviderHealth as refreshProviderHealthCommand,
   setRuntimeToolEnabled,
   startAgentServer,
-  startMcpServer,
-  stopMcpServer,
+  startProvider as startProviderCommand,
+  stopProvider as stopProviderCommand,
 } from "@/lib/commands";
 import {
   buildCapabilityItems,
+  buildLegacyToolRegistrySnapshot,
   type CapabilityItem,
 } from "@/lib/capabilityManager";
+import type { CapabilityRegistrySnapshot } from "@/lib/capabilityRegistry";
 import type { PluginCatalogEntry } from "@/lib/pluginCatalog";
 import type {
   ToolCallHistoryRecord,
@@ -31,10 +33,12 @@ import type {
   ToolSnapshot,
 } from "@/lib/toolRegistry";
 import type { ToolRuntimeStateSnapshot } from "@/lib/toolRuntimeState";
+import type { ProviderConnectionRequest } from "./ProviderConnectionDialog";
 
 const DEFAULT_HISTORY_LIMIT = 100;
 
 type CapabilityManagerContextValue = {
+  capabilityRegistry: CapabilityRegistrySnapshot | null;
   registry: ToolRegistrySnapshot | null;
   runtimeState: ToolRuntimeStateSnapshot | null;
   catalog: PluginCatalogEntry[];
@@ -47,7 +51,8 @@ type CapabilityManagerContextValue = {
   installingProviderId: string | null;
   error: string | null;
   reload: () => Promise<void>;
-  installProvider: (pluginId: string) => Promise<void>;
+  connectProvider: (request: ProviderConnectionRequest) => Promise<void>;
+  installProvider: (providerId: string) => Promise<void>;
   startProvider: (providerId: string) => Promise<void>;
   stopProvider: (providerId: string) => Promise<void>;
   refreshHealth: (providerId: string) => Promise<void>;
@@ -65,7 +70,8 @@ const CapabilityManagerContext =
   createContext<CapabilityManagerContextValue | null>(null);
 
 export function CapabilityManagerProvider({ children }: PropsWithChildren) {
-  const [registry, setRegistry] = useState<ToolRegistrySnapshot | null>(null);
+  const [capabilityRegistry, setCapabilityRegistry] =
+    useState<CapabilityRegistrySnapshot | null>(null);
   const [runtimeState, setRuntimeState] =
     useState<ToolRuntimeStateSnapshot | null>(null);
   const [catalog, setCatalog] = useState<PluginCatalogEntry[]>([]);
@@ -95,18 +101,28 @@ export function CapabilityManagerProvider({ children }: PropsWithChildren) {
     }
   }, []);
 
+  const refreshGovernanceState = useCallback(async () => {
+    const [nextCapabilities, nextRuntime] = await Promise.all([
+      getCapabilityRegistry(),
+      getToolRuntimeState(),
+    ]);
+    setCapabilityRegistry(nextCapabilities);
+    setRuntimeState(nextRuntime);
+    return { nextCapabilities, nextRuntime };
+  }, []);
+
   const reload = useCallback(async () => {
     setIsLoading(true);
     setError(null);
     try {
-      const [nextRegistry, nextRuntime, nextCatalog, nextHistory] =
+      const [nextCapabilities, nextRuntime, nextCatalog, nextHistory] =
         await Promise.all([
-          getToolRegistry(),
+          getCapabilityRegistry(),
           getToolRuntimeState(),
           listPlugins(),
           listRecentToolCalls(DEFAULT_HISTORY_LIMIT),
         ]);
-      setRegistry(nextRegistry);
+      setCapabilityRegistry(nextCapabilities);
       setRuntimeState(nextRuntime);
       setCatalog(nextCatalog);
       setHistory(nextHistory);
@@ -135,61 +151,67 @@ export function CapabilityManagerProvider({ children }: PropsWithChildren) {
     };
   }, [reload]);
 
-  const refreshRuntimeState = useCallback(async () => {
-    const nextRuntime = await getToolRuntimeState();
-    setRuntimeState(nextRuntime);
-    return nextRuntime;
-  }, []);
-
-  const applyRegistryMutation = useCallback(
-    async (request: () => Promise<ToolRegistrySnapshot>) => {
+  const applyProviderMutation = useCallback(
+    async (request: () => Promise<void>) => {
       setIsMutating(true);
       setError(null);
       try {
-        const nextRegistry = await request();
-        setRegistry(nextRegistry);
-        await refreshRuntimeState();
+        await request();
+        await refreshGovernanceState();
       } catch (mutationError) {
         setError(errorMessage(mutationError));
       } finally {
         setIsMutating(false);
       }
     },
-    [refreshRuntimeState],
+    [refreshGovernanceState],
   );
 
   const installProvider = useCallback(
-    async (pluginId: string) => {
-      setInstallingProviderId(pluginId);
+    async (providerId: string) => {
+      setInstallingProviderId(providerId);
       try {
-        await applyRegistryMutation(() => installPlugin(pluginId));
+        await applyProviderMutation(() => installProviderCommand(providerId));
         await refreshCatalog();
       } finally {
         setInstallingProviderId(null);
       }
     },
-    [applyRegistryMutation, refreshCatalog],
+    [applyProviderMutation, refreshCatalog],
+  );
+
+  const connectProvider = useCallback(
+    async (request: ProviderConnectionRequest) => {
+      if (request.mode === "managed-local") {
+        await installProvider(request.providerId);
+        return;
+      }
+      setError(
+        "Remote MCP provider connections require a provider manifest and secret reference registered through Tauri.",
+      );
+    },
+    [installProvider],
   );
 
   const startProvider = useCallback(
     async (providerId: string) => {
-      await applyRegistryMutation(() => startMcpServer(providerId));
+      await applyProviderMutation(() => startProviderCommand(providerId));
     },
-    [applyRegistryMutation],
+    [applyProviderMutation],
   );
 
   const stopProvider = useCallback(
     async (providerId: string) => {
-      await applyRegistryMutation(() => stopMcpServer(providerId));
+      await applyProviderMutation(() => stopProviderCommand(providerId));
     },
-    [applyRegistryMutation],
+    [applyProviderMutation],
   );
 
   const refreshHealth = useCallback(
     async (providerId: string) => {
-      await applyRegistryMutation(() => refreshMcpHealth(providerId));
+      await applyProviderMutation(() => refreshProviderHealthCommand(providerId));
     },
-    [applyRegistryMutation],
+    [applyProviderMutation],
   );
 
   const setCapabilityEnabled = useCallback(
@@ -213,14 +235,15 @@ export function CapabilityManagerProvider({ children }: PropsWithChildren) {
     [runtimeState],
   );
 
-  const tools = useMemo(
-    () => mergeRuntimeEnabledTools(registry, runtimeState),
-    [registry, runtimeState],
-  );
   const capabilities = useMemo(
-    () => buildCapabilityItems(registry, runtimeState),
-    [registry, runtimeState],
+    () => buildCapabilityItems(capabilityRegistry, runtimeState),
+    [capabilityRegistry, runtimeState],
   );
+  const registry = useMemo(
+    () => buildLegacyToolRegistrySnapshot(capabilityRegistry, runtimeState),
+    [capabilityRegistry, runtimeState],
+  );
+  const tools = registry?.tools ?? [];
   const enabledCount = capabilities.filter((item) => item.enabled).length;
 
   const providerById = useCallback(
@@ -236,6 +259,7 @@ export function CapabilityManagerProvider({ children }: PropsWithChildren) {
 
   const value = useMemo<CapabilityManagerContextValue>(
     () => ({
+      capabilityRegistry,
       registry,
       runtimeState,
       catalog,
@@ -248,6 +272,7 @@ export function CapabilityManagerProvider({ children }: PropsWithChildren) {
       installingProviderId,
       error,
       reload,
+      connectProvider,
       installProvider,
       startProvider,
       stopProvider,
@@ -258,6 +283,7 @@ export function CapabilityManagerProvider({ children }: PropsWithChildren) {
       toolsByProvider,
     }),
     [
+      capabilityRegistry,
       registry,
       runtimeState,
       catalog,
@@ -270,6 +296,7 @@ export function CapabilityManagerProvider({ children }: PropsWithChildren) {
       installingProviderId,
       error,
       reload,
+      connectProvider,
       installProvider,
       startProvider,
       stopProvider,
@@ -296,20 +323,6 @@ export function useCapabilityManager() {
     );
   }
   return context;
-}
-
-function mergeRuntimeEnabledTools(
-  registry: ToolRegistrySnapshot | null,
-  runtimeState: ToolRuntimeStateSnapshot | null,
-): ToolSnapshot[] {
-  if (!registry) return [];
-  return registry.tools.map((tool) => {
-    const runtimeTool = runtimeState?.tools.find(
-      (candidate) =>
-        candidate.providerId === tool.provider && candidate.toolName === tool.name,
-    );
-    return runtimeTool ? { ...tool, enabled: runtimeTool.enabled } : tool;
-  });
 }
 
 function toggleRuntimeTool(

@@ -38,10 +38,12 @@ export function CapabilityManagerButton() {
         <div className="mt-3">
           <CapabilityManagerPanel
             capabilities={manager.capabilities}
+            catalog={manager.catalog}
             isMutating={manager.isMutating}
             onToggle={(providerId, toolName, enabled) =>
               void manager.setCapabilityEnabled(providerId, toolName, enabled)
             }
+            onConnectProvider={(request) => void manager.connectProvider(request)}
           />
         </div>
       </PopoverContent>

@@ -3,9 +3,16 @@ use std::time::Duration;
 use anyhow::{anyhow, Result};
 
 use crate::{
-    domain::{mcp_manifest::McpManifest, tool_manifest::ToolRegistrySnapshot},
+    domain::{
+        mcp_manifest::McpManifest, provider_manifest::ProviderManifest,
+        tool_manifest::ToolRegistrySnapshot,
+    },
     services::{
-        config_store::{default_tool_registry_path, default_tool_runtime_state_path},
+        capability_registry_store::CapabilityRegistryStore,
+        config_store::{
+            default_capability_registry_path, default_tool_registry_path,
+            default_tool_runtime_state_path,
+        },
         health_check::wait_for_mcp_tools_endpoint,
         process_supervisor::{
             mcp_server_is_tracked, run_provider_process_check, spawn_mcp_server,
@@ -24,6 +31,9 @@ pub async fn install_provider(provider_id: String) -> Result<ToolRegistrySnapsho
         &provider_id,
         &registry,
         &ToolRegistryStore::new(default_tool_registry_path()),
+        Some(&CapabilityRegistryStore::new(
+            default_capability_registry_path(),
+        )),
         true,
     )
     .await
@@ -82,15 +92,20 @@ pub async fn install_provider_with_registry(
     provider_id: &str,
     registry: &ProviderRuntimeRegistry,
     store: &ToolRegistryStore,
+    capability_store: Option<&CapabilityRegistryStore>,
     run_preflight: bool,
 ) -> Result<ToolRegistrySnapshot> {
     let adapter = registry.get(provider_id)?;
     let install = adapter.install()?;
     let manifest = read_matching_manifest(provider_id, &install.manifest_path)?;
+    let provider_manifest = read_matching_provider_manifest(provider_id, &install.manifest_path)?;
     if run_preflight {
         if let Some(preflight) = install.preflight.as_ref() {
             run_provider_process_check(preflight).await?;
         }
+    }
+    if let Some(capability_store) = capability_store {
+        capability_store.register_manifest(&provider_manifest)?;
     }
     store.register_manifest(&manifest, None, "stopped")
 }
@@ -246,6 +261,19 @@ fn read_matching_manifest(
     manifest_path: &std::path::Path,
 ) -> Result<McpManifest> {
     let manifest = McpManifest::from_path(manifest_path)?;
+    if manifest.id != provider_id {
+        return Err(anyhow!(
+            "Provider manifest ID does not match requested provider: {provider_id}"
+        ));
+    }
+    Ok(manifest)
+}
+
+fn read_matching_provider_manifest(
+    provider_id: &str,
+    manifest_path: &std::path::Path,
+) -> Result<ProviderManifest> {
+    let manifest = ProviderManifest::from_path(manifest_path)?;
     if manifest.id != provider_id {
         return Err(anyhow!(
             "Provider manifest ID does not match requested provider: {provider_id}"

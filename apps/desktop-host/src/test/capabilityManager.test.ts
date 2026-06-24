@@ -1,61 +1,43 @@
 import { describe, expect, it } from "vitest";
 import { buildCapabilityItems } from "../lib/capabilityManager";
-import type { ToolRegistrySnapshot } from "../lib/toolRegistry";
+import type { CapabilityRegistrySnapshot } from "../lib/capabilityRegistry";
 import type { ToolRuntimeStateSnapshot } from "../lib/toolRuntimeState";
 
-const registry = {
-  revision: 1,
-  updatedAt: "2026-06-23T00:00:00Z",
-  providers: [
+const capabilityRegistry = {
+  version: 1,
+  capabilities: [
     {
-      id: "opendesign-agent-native",
-      name: "OpenDesign 内置工具",
-      kind: "native",
-      status: "running",
-    },
-    {
-      id: "dlubal-rfem-mcp_server",
-      name: "Dlubal RFEM",
-      kind: "mcp",
-      status: "running",
-      error: "stale registry error",
-    },
-  ],
-  tools: [
-    {
-      name: "web_search",
-      displayName: "网页搜索",
-      provider: "opendesign-agent-native",
-      kind: "native",
-      category: "search",
-      risk: "external_effect",
-      enabled: false,
-      interrupt: { required: false, allowedDecisions: [], description: "" },
+      capabilityId: "web_search",
+      providerId: "opendesign-system",
       domain: "web",
-      capability: "search",
+      resourceType: "external_web",
+      actions: ["read"],
+      risks: ["read"],
       execution: "server",
+      displayName: "OpenDesign System",
+      description: "Current web lookup capability.",
+      profiles: {},
     },
     {
-      name: "dlubal_rfem_get_active_model_info",
-      displayName: "读取当前模型",
-      provider: "dlubal-rfem-mcp_server",
-      kind: "mcp",
-      category: "read",
-      risk: "read",
-      enabled: true,
-      interrupt: { required: true, allowedDecisions: ["approve"], description: "" },
-      domain: "rfem",
-      capability: "read",
+      capabilityId: "rfem_software",
+      providerId: "dlubal-rfem-mcp_server",
+      domain: "engineering_software",
+      resourceType: "desktop_software",
+      actions: ["read", "update"],
+      risks: ["read", "write"],
       execution: "mcp",
+      displayName: "Dlubal RFEM",
+      description: "RFEM software capability.",
+      profiles: { interrupt: { required: true } },
     },
   ],
-} satisfies ToolRegistrySnapshot;
+} satisfies CapabilityRegistrySnapshot;
 
 const runtime = {
   version: 1,
   revision: 2,
   providers: [
-    { providerId: "opendesign-agent-native", status: "running" },
+    { providerId: "opendesign-system", status: "running" },
     {
       providerId: "dlubal-rfem-mcp_server",
       status: "stopped",
@@ -66,7 +48,7 @@ const runtime = {
     {
       toolName: "web_search",
       capabilityId: "web_search",
-      providerId: "opendesign-agent-native",
+      providerId: "opendesign-system",
       enabled: true,
       execution: "server",
       ui: { placement: "toolbar" },
@@ -83,19 +65,19 @@ const runtime = {
 } satisfies ToolRuntimeStateSnapshot;
 
 describe("capabilityManager", () => {
-  it("builds capability items from registry metadata and runtime state", () => {
-    const items = buildCapabilityItems(registry, runtime);
+  it("builds capability items from capability registry metadata and runtime state", () => {
+    const items = buildCapabilityItems(capabilityRegistry, runtime);
 
     expect(items).toHaveLength(2);
     expect(items[0]).toMatchObject({
       toolName: "web_search",
-      displayName: "网页搜索",
-      providerId: "opendesign-agent-native",
-      providerName: "OpenDesign 内置工具",
+      displayName: "web_search",
+      providerId: "opendesign-system",
+      providerName: "OpenDesign System",
       providerStatus: "running",
       domain: "web",
-      action: "search",
-      risk: "external_effect",
+      action: "read",
+      risk: "read",
       enabled: true,
       execution: "server",
       approvalRequired: false,
@@ -104,10 +86,11 @@ describe("capabilityManager", () => {
     expect(items[1]).toMatchObject({
       toolName: "dlubal_rfem_get_active_model_info",
       providerId: "dlubal-rfem-mcp_server",
+      providerName: "Dlubal RFEM",
       providerStatus: "stopped",
       domain: "engineering_software",
-      action: "read",
-      risk: "read",
+      action: "read, update",
+      risk: "read, write",
       enabled: true,
       execution: "mcp",
       approvalRequired: true,
@@ -115,12 +98,9 @@ describe("capabilityManager", () => {
     });
   });
 
-  it("falls back to registry state while runtime state is loading", () => {
-    const items = buildCapabilityItems(registry, null);
+  it("does not infer tool rows from metadata without runtime state", () => {
+    const items = buildCapabilityItems(capabilityRegistry, null);
 
-    expect(items.map((item) => [item.toolName, item.enabled])).toEqual([
-      ["web_search", false],
-      ["dlubal_rfem_get_active_model_info", true],
-    ]);
+    expect(items).toEqual([]);
   });
 });

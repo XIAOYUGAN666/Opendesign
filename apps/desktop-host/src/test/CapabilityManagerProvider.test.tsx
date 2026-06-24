@@ -5,88 +5,69 @@ import {
   CapabilityManagerProvider,
   useCapabilityManager,
 } from "../capabilities/CapabilityManagerProvider";
+import type { CapabilityRegistrySnapshot } from "../lib/capabilityRegistry";
 import type { PluginCatalogEntry } from "../lib/pluginCatalog";
-import type {
-  ToolCallHistoryRecord,
-  ToolRegistrySnapshot,
-} from "../lib/toolRegistry";
+import type { ToolCallHistoryRecord } from "../lib/toolRegistry";
 import type { ToolRuntimeStateSnapshot } from "../lib/toolRuntimeState";
 import * as commands from "../lib/commands";
 
 vi.mock("../lib/commands", () => ({
   startAgentServer: vi.fn(),
-  getToolRegistry: vi.fn(),
+  getCapabilityRegistry: vi.fn(),
   getToolRuntimeState: vi.fn(),
   setRuntimeToolEnabled: vi.fn(),
-  startMcpServer: vi.fn(),
-  stopMcpServer: vi.fn(),
-  refreshMcpHealth: vi.fn(),
+  installProvider: vi.fn(),
+  startProvider: vi.fn(),
+  stopProvider: vi.fn(),
+  refreshProviderHealth: vi.fn(),
   listRecentToolCalls: vi.fn(),
   listPlugins: vi.fn(),
-  installPlugin: vi.fn(),
 }));
 
 const RFEM_PROVIDER_ID = "dlubal-rfem-mcp_server";
 
-const registry = {
-  revision: 1,
-  updatedAt: "2026-06-23T00:00:00Z",
-  providers: [
+const capabilityRegistry = {
+  version: 1,
+  capabilities: [
     {
-      id: "opendesign-agent-native",
-      name: "OpenDesign 内置工具",
-      kind: "native",
-      status: "running",
-    },
-    {
-      id: RFEM_PROVIDER_ID,
-      name: "Dlubal RFEM",
-      kind: "mcp",
-      status: "stopped",
-    },
-  ],
-  tools: [
-    {
-      name: "web_search",
-      displayName: "网页搜索",
-      provider: "opendesign-agent-native",
-      kind: "native",
-      category: "search",
-      risk: "external_effect",
-      enabled: false,
-      interrupt: { required: false, allowedDecisions: [], description: "" },
+      capabilityId: "web_search",
+      providerId: "opendesign-system",
       domain: "web",
-      capability: "search",
+      resourceType: "external_web",
+      actions: ["read"],
+      risks: ["read"],
       execution: "server",
+      displayName: "OpenDesign System",
+      description: "Current web lookup capability.",
+      profiles: {},
     },
     {
-      name: "dlubal_rfem_get_active_model_info",
-      displayName: "读取当前模型",
-      provider: RFEM_PROVIDER_ID,
-      kind: "mcp",
-      category: "read",
-      risk: "read",
-      enabled: true,
-      interrupt: { required: false, allowedDecisions: [], description: "" },
-      domain: "rfem",
-      capability: "read",
+      capabilityId: "rfem_software",
+      providerId: RFEM_PROVIDER_ID,
+      domain: "engineering_software",
+      resourceType: "desktop_software",
+      actions: ["read", "update"],
+      risks: ["read", "write"],
       execution: "mcp",
+      displayName: "Dlubal RFEM",
+      description: "RFEM software capability.",
+      profiles: {},
     },
   ],
-} satisfies ToolRegistrySnapshot;
+} satisfies CapabilityRegistrySnapshot;
 
 const runtime = {
   version: 1,
   revision: 1,
   providers: [
-    { providerId: "opendesign-agent-native", status: "running" },
+    { providerId: "opendesign-system", status: "running" },
     { providerId: RFEM_PROVIDER_ID, status: "stopped" },
   ],
   tools: [
     {
       toolName: "web_search",
       capabilityId: "web_search",
-      providerId: "opendesign-agent-native",
+      providerId: "opendesign-system",
       enabled: false,
       execution: "server",
     },
@@ -134,26 +115,29 @@ const catalog = [
 function Harness() {
   const manager = useCapabilityManager();
   const provider = manager.providerById(RFEM_PROVIDER_ID);
-  const tools = manager.toolsByProvider("opendesign-agent-native");
+  const tools = manager.toolsByProvider("opendesign-system");
   return (
     <div>
+      <div>registry-version:{manager.capabilityRegistry?.version ?? "-"}</div>
       <div>revision:{manager.runtimeState?.revision ?? "-"}</div>
       <div>enabled:{manager.enabledCount}</div>
       <div>history:{manager.history.length}</div>
       <div>catalog:{manager.catalog.length}</div>
       <div>provider:{provider?.status ?? "-"}</div>
-      <div>native-tools:{tools.length}</div>
+      <div>system-tools:{tools.length}</div>
       <button
         type="button"
         onClick={() =>
-          manager.setCapabilityEnabled(
-            "opendesign-agent-native",
-            "web_search",
-            true,
-          )
+          manager.setCapabilityEnabled("opendesign-system", "web_search", true)
         }
       >
         enable search
+      </button>
+      <button
+        type="button"
+        onClick={() => manager.installProvider(RFEM_PROVIDER_ID)}
+      >
+        install rfem
       </button>
     </div>
   );
@@ -163,30 +147,31 @@ describe("CapabilityManagerProvider", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(commands.startAgentServer).mockResolvedValue(undefined);
-    vi.mocked(commands.getToolRegistry).mockResolvedValue(registry);
+    vi.mocked(commands.getCapabilityRegistry).mockResolvedValue(capabilityRegistry);
     vi.mocked(commands.getToolRuntimeState).mockResolvedValue(runtime);
     vi.mocked(commands.listRecentToolCalls).mockResolvedValue(history);
     vi.mocked(commands.listPlugins).mockResolvedValue(catalog);
     vi.mocked(commands.setRuntimeToolEnabled).mockResolvedValue(enabledRuntime);
-    vi.mocked(commands.startMcpServer).mockResolvedValue(registry);
-    vi.mocked(commands.stopMcpServer).mockResolvedValue(registry);
-    vi.mocked(commands.refreshMcpHealth).mockResolvedValue(registry);
-    vi.mocked(commands.installPlugin).mockResolvedValue(registry);
+    vi.mocked(commands.installProvider).mockResolvedValue(undefined);
+    vi.mocked(commands.startProvider).mockResolvedValue(undefined);
+    vi.mocked(commands.stopProvider).mockResolvedValue(undefined);
+    vi.mocked(commands.refreshProviderHealth).mockResolvedValue(undefined);
   });
 
-  it("loads registry, runtime state, catalog, and history", async () => {
+  it("loads capability registry, runtime state, catalog, and history", async () => {
     render(
       <CapabilityManagerProvider>
         <Harness />
       </CapabilityManagerProvider>,
     );
 
-    expect(await screen.findByText("revision:1")).toBeInTheDocument();
+    expect(await screen.findByText("registry-version:1")).toBeInTheDocument();
+    expect(screen.getByText("revision:1")).toBeInTheDocument();
     expect(screen.getByText("enabled:1")).toBeInTheDocument();
     expect(screen.getByText("history:1")).toBeInTheDocument();
     expect(screen.getByText("catalog:1")).toBeInTheDocument();
     expect(screen.getByText("provider:stopped")).toBeInTheDocument();
-    expect(screen.getByText("native-tools:1")).toBeInTheDocument();
+    expect(screen.getByText("system-tools:1")).toBeInTheDocument();
   });
 
   it("toggles capabilities through runtime state", async () => {
@@ -201,11 +186,27 @@ describe("CapabilityManagerProvider", () => {
     await user.click(screen.getByRole("button", { name: "enable search" }));
 
     expect(commands.setRuntimeToolEnabled).toHaveBeenCalledWith(
-      "opendesign-agent-native",
+      "opendesign-system",
       "web_search",
       true,
     );
     expect(await screen.findByText("revision:2")).toBeInTheDocument();
     expect(screen.getByText("enabled:2")).toBeInTheDocument();
+  });
+
+  it("uses generic provider commands and refreshes governance state", async () => {
+    const user = userEvent.setup();
+    render(
+      <CapabilityManagerProvider>
+        <Harness />
+      </CapabilityManagerProvider>,
+    );
+    await screen.findByText("registry-version:1");
+
+    await user.click(screen.getByRole("button", { name: "install rfem" }));
+
+    expect(commands.installProvider).toHaveBeenCalledWith(RFEM_PROVIDER_ID);
+    expect(commands.getCapabilityRegistry).toHaveBeenCalledTimes(2);
+    expect(commands.getToolRuntimeState).toHaveBeenCalledTimes(2);
   });
 });

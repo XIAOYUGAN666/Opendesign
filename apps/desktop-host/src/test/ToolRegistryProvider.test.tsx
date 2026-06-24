@@ -10,15 +10,21 @@ import type {
   ToolCallHistoryRecord,
   ToolRegistrySnapshot,
 } from "../lib/toolRegistry";
+import type { CapabilityRegistrySnapshot } from "../lib/capabilityRegistry";
 import type { ToolRuntimeStateSnapshot } from "../lib/toolRuntimeState";
 import * as commands from "../lib/commands";
 
 vi.mock("../lib/commands", () => ({
   startAgentServer: vi.fn(),
+  getCapabilityRegistry: vi.fn(),
   getToolRegistry: vi.fn(),
   startMcpServer: vi.fn(),
   stopMcpServer: vi.fn(),
   refreshMcpHealth: vi.fn(),
+  installProvider: vi.fn(),
+  startProvider: vi.fn(),
+  stopProvider: vi.fn(),
+  refreshProviderHealth: vi.fn(),
   getToolRuntimeState: vi.fn(),
   setRuntimeToolEnabled: vi.fn(),
   listRecentToolCalls: vi.fn(),
@@ -27,6 +33,34 @@ vi.mock("../lib/commands", () => ({
 }));
 
 const RFEM_PROVIDER_ID = "dlubal-rfem-mcp_server";
+
+const capabilityRegistry = {
+  version: 1,
+  capabilities: [
+    {
+      capabilityId: "web_search",
+      providerId: "opendesign-agent-native",
+      domain: "web",
+      resourceType: "external_web",
+      actions: ["read"],
+      risks: ["external_effect"],
+      execution: "server",
+      displayName: "OpenDesign 内置工具",
+      profiles: {},
+    },
+    {
+      capabilityId: "rfem_software",
+      providerId: RFEM_PROVIDER_ID,
+      domain: "engineering_software",
+      resourceType: "desktop_software",
+      actions: ["read"],
+      risks: ["read"],
+      execution: "mcp",
+      displayName: "Dlubal RFEM",
+      profiles: {},
+    },
+  ],
+} satisfies CapabilityRegistrySnapshot;
 
 const baseSnapshot = (overrides: Partial<ToolRegistrySnapshot> = {}) =>
   ({
@@ -161,10 +195,15 @@ describe("ToolRegistryProvider", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(commands.startAgentServer).mockResolvedValue(undefined);
+    vi.mocked(commands.getCapabilityRegistry).mockResolvedValue(capabilityRegistry);
     vi.mocked(commands.getToolRegistry).mockResolvedValue(baseSnapshot());
     vi.mocked(commands.getToolRuntimeState).mockResolvedValue(runtimeSnapshot());
     vi.mocked(commands.listRecentToolCalls).mockResolvedValue(history);
     vi.mocked(commands.listPlugins).mockResolvedValue(catalog);
+    vi.mocked(commands.installProvider).mockResolvedValue(undefined);
+    vi.mocked(commands.startProvider).mockResolvedValue(undefined);
+    vi.mocked(commands.stopProvider).mockResolvedValue(undefined);
+    vi.mocked(commands.refreshProviderHealth).mockResolvedValue(undefined);
     vi.mocked(commands.startMcpServer).mockResolvedValue(
       baseSnapshot({
         revision: 2,
@@ -205,6 +244,19 @@ describe("ToolRegistryProvider", () => {
 
   it("starts, stops, refreshes, and toggles tools by provider id", async () => {
     const user = userEvent.setup();
+    vi.mocked(commands.getToolRuntimeState)
+      .mockResolvedValueOnce(runtimeSnapshot())
+      .mockResolvedValueOnce(
+        runtimeSnapshot({
+          revision: 2,
+          providers: [
+            { providerId: "opendesign-agent-native", status: "running" },
+            { providerId: RFEM_PROVIDER_ID, status: "running" },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(runtimeSnapshot({ revision: 3 }))
+      .mockResolvedValueOnce(runtimeSnapshot({ revision: 4 }));
     render(
       <ToolRegistryProvider>
         <Harness />
@@ -213,14 +265,14 @@ describe("ToolRegistryProvider", () => {
     await screen.findByText("revision:1");
 
     await user.click(screen.getByRole("button", { name: "start" }));
-    expect(commands.startMcpServer).toHaveBeenCalledWith(RFEM_PROVIDER_ID);
+    expect(commands.startProvider).toHaveBeenCalledWith(RFEM_PROVIDER_ID);
     expect(await screen.findByText("revision:2")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "stop" }));
-    expect(commands.stopMcpServer).toHaveBeenCalledWith(RFEM_PROVIDER_ID);
+    expect(commands.stopProvider).toHaveBeenCalledWith(RFEM_PROVIDER_ID);
 
     await user.click(screen.getByRole("button", { name: "refresh" }));
-    expect(commands.refreshMcpHealth).toHaveBeenCalledWith(RFEM_PROVIDER_ID);
+    expect(commands.refreshProviderHealth).toHaveBeenCalledWith(RFEM_PROVIDER_ID);
 
     await user.click(screen.getByRole("button", { name: "enable search" }));
     expect(commands.setRuntimeToolEnabled).toHaveBeenCalledWith(

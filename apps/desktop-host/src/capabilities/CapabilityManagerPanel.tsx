@@ -1,18 +1,27 @@
 import { ShieldCheckIcon, ToggleLeftIcon, ToggleRightIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { CapabilityItem } from "@/lib/capabilityManager";
+import type { PluginCatalogEntry } from "@/lib/pluginCatalog";
 import { groupCapabilitiesByDomain, statusLabel } from "./capabilityDisplay";
+import {
+  ProviderConnectionDialog,
+  type ProviderConnectionRequest,
+} from "./ProviderConnectionDialog";
 
 type CapabilityManagerPanelProps = {
   capabilities: CapabilityItem[];
+  catalog?: PluginCatalogEntry[];
   isMutating: boolean;
   onToggle: (providerId: string, toolName: string, enabled: boolean) => void;
+  onConnectProvider?: (request: ProviderConnectionRequest) => void;
 };
 
 export function CapabilityManagerPanel({
   capabilities,
+  catalog = [],
   isMutating,
   onToggle,
+  onConnectProvider,
 }: CapabilityManagerPanelProps) {
   const groups = groupCapabilitiesByDomain(capabilities);
   const domains = Object.keys(groups).sort();
@@ -20,6 +29,13 @@ export function CapabilityManagerPanel({
   return (
     <div className="max-h-[min(70vh,36rem)] overflow-y-auto">
       <div className="grid gap-3">
+        {onConnectProvider ? (
+          <ProviderConnectionDialog
+            catalog={catalog}
+            disabled={isMutating}
+            onConnect={onConnectProvider}
+          />
+        ) : null}
         {domains.map((domain) => (
           <section key={domain} className="space-y-2">
             <div className="flex items-center justify-between gap-3">

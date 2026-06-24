@@ -13,6 +13,7 @@ export type ProviderReloadPolicy = "graph_rebuild" | "dynamic_filter";
 export type ToolDomain =
   | "web"
   | "rfem"
+  | "engineering_software"
   | "knowledge"
   | "workspace"
   | "frontend"

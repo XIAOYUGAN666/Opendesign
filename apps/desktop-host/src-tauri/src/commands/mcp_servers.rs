@@ -107,7 +107,7 @@ async fn start_mcp_server_with_optional_runtime_state(
         runtime.clone(),
         port,
     )))?;
-    install_provider_with_registry(server_id, &registry, store, false).await?;
+    install_provider_with_registry(server_id, &registry, store, None, false).await?;
     start_provider_with_registry(
         server_id,
         &registry,
