@@ -11,6 +11,7 @@ from app.agent.governance.context import normalize_runtime_context
 from app.agent.governance.routing import select_workflow_profile
 from app.agent.governance.state import GovernanceState
 from app.agent.governance.synthesis import synthesize_response
+from app.agent.governance.trace import build_trace_contract
 from app.agent.policy.resolver import load_builtin_harness_policy, resolve_policy
 from app.agent.tools.runtime_state import ProviderRuntime, ToolRuntime, ToolRuntimeState
 from app.agent.tools.visibility import resolve_visible_tool_names
@@ -122,17 +123,7 @@ async def _synthesize(state: GovernanceState) -> dict:
 
 async def _finalize_trace(state: GovernanceState) -> dict:
     return {
-        "trace": {
-            "task_class": state.get("taskClass"),
-            "classification_reason": state.get("classificationReason"),
-            "route": state.get("route"),
-            "workflow_profile": state.get("workflowProfile"),
-            "workflow_selection_reason": state.get("workflowSelectionReason"),
-            "visible_tools": state.get("visibleToolNames", []),
-            "tool_call_counts": state.get("toolCallCounts", {}),
-            "error_class": state.get("errorClass"),
-            "provider_runtime_revision": state.get("providerRuntimeRevision", 0),
-        },
+        "trace": build_trace_contract(state),
         "nodeOrder": _mark(state, "finalize_trace"),
     }
 

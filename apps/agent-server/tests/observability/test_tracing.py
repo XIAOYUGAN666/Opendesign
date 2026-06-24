@@ -4,7 +4,7 @@ import json
 import logging
 from io import StringIO
 
-from app.observability.tracing import configure_observability
+from app.observability.tracing import configure_observability, langsmith_trace_context
 from app.settings import Settings
 
 
@@ -57,3 +57,30 @@ def test_configure_observability_enables_langsmith_when_key_exists(monkeypatch) 
     assert __import__("os").environ["LANGSMITH_TRACING"] == "true"
     assert __import__("os").environ["LANGSMITH_API_KEY"] == "ls-test-key"
     assert __import__("os").environ["LANGSMITH_PROJECT"] == "opendesign-agent-server"
+
+
+def test_langsmith_trace_context_exposes_stable_index_fields() -> None:
+    context = langsmith_trace_context(
+        {
+            "task_class": "current_lookup",
+            "route": "deterministic",
+            "workflow_profile": "current_lookup",
+            "policy_id": "harness:current_lookup",
+            "policy_version": 1,
+            "provider_runtime_revision": 3,
+            "error_class": None,
+        }
+    )
+
+    assert context["metadata"] == {
+        "task_class": "current_lookup",
+        "route": "deterministic",
+        "workflow_profile": "current_lookup",
+        "policy_id": "harness:current_lookup",
+        "policy_version": 1,
+        "provider_runtime_revision": 3,
+        "error_class": None,
+    }
+    assert "task_class:current_lookup" in context["tags"]
+    assert "route:deterministic" in context["tags"]
+    assert "workflow:current_lookup" in context["tags"]

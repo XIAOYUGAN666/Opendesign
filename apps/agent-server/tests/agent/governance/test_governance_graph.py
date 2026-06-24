@@ -31,7 +31,8 @@ async def test_governance_graph_routes_status_query_without_tool_calls() -> None
         "finalize_trace",
     ]
     assert result["trace"]["task_class"] == "status_query"
-    assert result["trace"]["route"] == "provider_status"
+    assert result["trace"]["route"] == "deterministic"
+    assert result["trace"]["workflow_profile"] == "provider_status"
 
 
 @pytest.mark.asyncio
