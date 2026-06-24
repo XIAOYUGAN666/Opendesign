@@ -38,6 +38,7 @@ def test_deep_agent_factory_receives_resolved_run_contract(monkeypatch) -> None:
     hidden_tool.name = "blocked_tool"
     router = object()
     observability = object()
+    final_interrupt = object()
     contract = DeepAgentRunContract(
         model=object(),
         visible_tools=[visible_tool],
@@ -50,6 +51,7 @@ def test_deep_agent_factory_receives_resolved_run_contract(monkeypatch) -> None:
         context_schema=object,
         router=router,
         observability=observability,
+        final_interrupt=final_interrupt,
     )
 
     result = create_governed_deep_agent(contract)
@@ -63,6 +65,7 @@ def test_deep_agent_factory_receives_resolved_run_contract(monkeypatch) -> None:
     assert any(isinstance(item, DynamicPromptMiddleware) for item in middleware)
     assert any(isinstance(item, ToolBudgetMiddleware) for item in middleware)
     assert any(isinstance(item, ToolErrorPolicyMiddleware) for item in middleware)
+    assert any(item is final_interrupt for item in middleware)
     assert any(item is observability for item in middleware)
     assert kwargs["state_schema"].__name__ == "GovernedDeepAgentState"
     assert "interrupt_on" not in kwargs
