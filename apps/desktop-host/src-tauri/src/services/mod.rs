@@ -5,6 +5,8 @@ pub mod plugin_catalog;
 pub mod port_allocator;
 pub mod process_supervisor;
 pub mod provider_catalog;
+pub mod provider_runtime;
+pub mod provider_runtime_registry;
 pub mod rfem_runtime;
 pub mod secret_store;
 pub mod tool_history_store;

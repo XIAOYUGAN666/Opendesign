@@ -10,7 +10,7 @@ use std::{
 use anyhow::Result;
 use tokio::{process::Child, process::Command, sync::Mutex as AsyncMutex, task};
 
-use super::rfem_runtime::RfemRuntime;
+use super::provider_runtime::{ProviderLaunchSpec, ProviderProcessSpec};
 
 static AGENT_SERVER_CHILD: OnceLock<Mutex<Option<Child>>> = OnceLock::new();
 static MCP_SERVER_CHILDREN: OnceLock<AsyncMutex<HashMap<String, Child>>> = OnceLock::new();
@@ -88,7 +88,7 @@ pub async fn spawn_agent_server(runtime_paths: AgentServerRuntimePaths) -> Resul
     Ok(())
 }
 
-pub async fn spawn_mcp_server(provider_id: &str, runtime: &RfemRuntime, port: u16) -> Result<()> {
+pub async fn spawn_mcp_server(provider_id: &str, spec: &ProviderLaunchSpec) -> Result<()> {
     let children = mcp_server_children();
     let mut children = children.lock().await;
     if let Some(child) = children.get_mut(provider_id) {
@@ -98,15 +98,30 @@ pub async fn spawn_mcp_server(provider_id: &str, runtime: &RfemRuntime, port: u1
         children.remove(provider_id);
     }
 
-    runtime.preflight().await?;
-    let spec = runtime.launch_spec(port);
-    let child = Command::new(&spec.program)
-        .args(&spec.args)
-        .current_dir(&spec.cwd)
-        .envs(&spec.env)
+    if let Some(preflight) = spec.preflight.as_ref() {
+        run_provider_process_check(preflight).await?;
+    }
+    let child = Command::new(&spec.process.program)
+        .args(&spec.process.args)
+        .current_dir(&spec.process.cwd)
+        .envs(&spec.process.env)
         .spawn()?;
     children.insert(provider_id.to_string(), child);
     Ok(())
+}
+
+pub async fn run_provider_process_check(spec: &ProviderProcessSpec) -> Result<()> {
+    let status = Command::new(&spec.program)
+        .args(&spec.args)
+        .current_dir(&spec.cwd)
+        .envs(&spec.env)
+        .status()
+        .await?;
+    if status.success() {
+        Ok(())
+    } else {
+        anyhow::bail!("Provider process check failed with status: {status}");
+    }
 }
 
 pub async fn stop_mcp_server_process(provider_id: &str) -> Result<()> {

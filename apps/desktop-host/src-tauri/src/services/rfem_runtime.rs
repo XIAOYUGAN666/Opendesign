@@ -7,15 +7,17 @@ use std::{
 use anyhow::{anyhow, Context, Result};
 use tokio::process::Command;
 
-use super::config_store::default_tool_history_path;
+use crate::domain::mcp_manifest::McpManifest;
 
-#[derive(Debug, Clone)]
-pub struct McpLaunchSpec {
-    pub program: PathBuf,
-    pub args: Vec<String>,
-    pub cwd: PathBuf,
-    pub env: BTreeMap<String, OsString>,
-}
+use super::{
+    config_store::default_tool_history_path,
+    provider_runtime::{
+        ProviderHealthSpec, ProviderInstallResult, ProviderLaunchSpec, ProviderProcessSpec,
+        ProviderRuntimeAdapter,
+    },
+};
+
+pub const RFEM_PROVIDER_ID: &str = "dlubal-rfem-mcp_server";
 
 #[derive(Debug, Clone)]
 pub struct RfemInstallRuntime {
@@ -45,6 +47,15 @@ impl RfemInstallRuntime {
         }
         Ok(())
     }
+
+    pub fn preflight_spec(&self) -> ProviderProcessSpec {
+        ProviderProcessSpec {
+            program: self.python.clone(),
+            args: vec!["-c".to_string(), rfem_import_check()],
+            cwd: self.package_dir.clone(),
+            env: BTreeMap::new(),
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -60,7 +71,7 @@ impl RfemRuntime {
         self.package_dir.join("manifest.json")
     }
 
-    pub fn launch_spec(&self, port: u16) -> McpLaunchSpec {
+    pub fn launch_spec(&self, port: u16) -> ProviderProcessSpec {
         let mut env = BTreeMap::new();
         env.insert(
             "OPENDESIGN_ENV_FILE".to_string(),
@@ -74,7 +85,7 @@ impl RfemRuntime {
             "OPENDESIGN_RFEM_MCP_PORT".to_string(),
             OsString::from(port.to_string()),
         );
-        McpLaunchSpec {
+        ProviderProcessSpec {
             program: self.python.clone(),
             args: vec![
                 "server.py".to_string(),
@@ -85,6 +96,20 @@ impl RfemRuntime {
                 "--transport".to_string(),
                 "streamable-http".to_string(),
             ],
+            cwd: self.package_dir.clone(),
+            env,
+        }
+    }
+
+    pub fn preflight_spec(&self) -> ProviderProcessSpec {
+        let mut env = BTreeMap::new();
+        env.insert(
+            "OPENDESIGN_ENV_FILE".to_string(),
+            self.env_file.clone().into_os_string(),
+        );
+        ProviderProcessSpec {
+            program: self.python.clone(),
+            args: vec!["-c".to_string(), rfem_import_check()],
             cwd: self.package_dir.clone(),
             env,
         }
@@ -144,14 +169,125 @@ impl RfemRuntime {
     }
 }
 
+#[derive(Debug, Clone)]
+pub struct RfemProviderRuntimeAdapter {
+    install_runtime: Option<RfemInstallRuntime>,
+    install_error: Option<String>,
+    runtime: Option<RfemRuntime>,
+    runtime_error: Option<String>,
+    manifest_path: PathBuf,
+    port: u16,
+}
+
+impl RfemProviderRuntimeAdapter {
+    pub fn from_environment(port: u16) -> Self {
+        let install_result = resolve_rfem_install_runtime();
+        let runtime_result = resolve_rfem_runtime();
+        let manifest_path = install_result
+            .as_ref()
+            .map(RfemInstallRuntime::manifest_path)
+            .or_else(|_| runtime_result.as_ref().map(RfemRuntime::manifest_path))
+            .unwrap_or_else(|_| configured_rfem_package_dir().join("manifest.json"));
+        Self {
+            install_runtime: install_result.as_ref().ok().cloned(),
+            install_error: install_result.err().map(|error| error.to_string()),
+            runtime: runtime_result.as_ref().ok().cloned(),
+            runtime_error: runtime_result.err().map(|error| error.to_string()),
+            manifest_path,
+            port,
+        }
+    }
+
+    pub fn from_runtimes(
+        install_runtime: RfemInstallRuntime,
+        runtime: RfemRuntime,
+        port: u16,
+    ) -> Self {
+        Self {
+            manifest_path: install_runtime.manifest_path(),
+            install_runtime: Some(install_runtime),
+            install_error: None,
+            runtime: Some(runtime),
+            runtime_error: None,
+            port,
+        }
+    }
+
+    pub fn from_runtime(runtime: RfemRuntime, port: u16) -> Self {
+        let install_runtime = RfemInstallRuntime {
+            python: runtime.python.clone(),
+            package_dir: runtime.package_dir.clone(),
+        };
+        Self::from_runtimes(install_runtime, runtime, port)
+    }
+}
+
+impl ProviderRuntimeAdapter for RfemProviderRuntimeAdapter {
+    fn provider_id(&self) -> &str {
+        RFEM_PROVIDER_ID
+    }
+
+    fn manifest_path(&self) -> PathBuf {
+        self.manifest_path.clone()
+    }
+
+    fn install(&self) -> Result<ProviderInstallResult> {
+        let runtime = self.install_runtime.as_ref().ok_or_else(|| {
+            anyhow!(self
+                .install_error
+                .clone()
+                .unwrap_or_else(|| { "RFEM install runtime is unavailable".to_string() }))
+        })?;
+        Ok(ProviderInstallResult {
+            manifest_path: runtime.manifest_path(),
+            preflight: Some(runtime.preflight_spec()),
+        })
+    }
+
+    fn launch_spec(&self) -> Result<ProviderLaunchSpec> {
+        let runtime = self.runtime.as_ref().ok_or_else(|| {
+            anyhow!(self
+                .runtime_error
+                .clone()
+                .unwrap_or_else(|| "RFEM runtime is unavailable".to_string()))
+        })?;
+        runtime.validate_configuration()?;
+        Ok(ProviderLaunchSpec {
+            preflight: Some(runtime.preflight_spec()),
+            process: runtime.launch_spec(self.port),
+            endpoint: self.endpoint()?,
+        })
+    }
+
+    fn health_spec(&self) -> Result<ProviderHealthSpec> {
+        let manifest = McpManifest::from_path(&self.manifest_path)?;
+        Ok(ProviderHealthSpec {
+            endpoint: self.endpoint()?,
+            expected_tool_count: manifest.tools.len(),
+            readiness_error:
+                "RFEM MCP server did not complete MCP initialize/tools/list before timeout"
+                    .to_string(),
+        })
+    }
+}
+
+impl RfemProviderRuntimeAdapter {
+    fn endpoint(&self) -> Result<String> {
+        let manifest = McpManifest::from_path(&self.manifest_path)?;
+        Ok(format!(
+            "http://{}:{}{}",
+            manifest.transport.host, self.port, manifest.transport.path
+        ))
+    }
+}
+
 pub fn resolve_rfem_runtime() -> Result<RfemRuntime> {
     let workspace_root = workspace_root();
     let python_candidates = configured_or_default(
         "OPENDESIGN_RFEM_PYTHON",
         workspace_root.join(".venvs/dlubal-rfem-mcp/Scripts/python.exe"),
     );
-    let package_dir =
-        configured_path("OPENDESIGN_RFEM_PACKAGE_DIR").unwrap_or_else(default_rfem_package_dir);
+    let package_dir = configured_rfem_package_dir();
     let env_file = configured_path("OPENDESIGN_ENV_FILE")
         .unwrap_or_else(|| workspace_root.join("apps/agent-server/.env"));
     resolve_rfem_runtime_from(
@@ -169,12 +305,16 @@ pub fn resolve_rfem_install_runtime() -> Result<RfemInstallRuntime> {
             "OPENDESIGN_RFEM_PYTHON",
             workspace_root.join(".venvs/dlubal-rfem-mcp/Scripts/python.exe"),
         ),
-        configured_path("OPENDESIGN_RFEM_PACKAGE_DIR").unwrap_or_else(default_rfem_package_dir),
+        configured_rfem_package_dir(),
     )
 }
 
 pub fn default_rfem_package_dir() -> PathBuf {
     workspace_root().join("packages/mcp-servers/dlubal-rfem")
+}
+
+pub fn configured_rfem_package_dir() -> PathBuf {
+    configured_path("OPENDESIGN_RFEM_PACKAGE_DIR").unwrap_or_else(default_rfem_package_dir)
 }
 
 fn workspace_root() -> PathBuf {
@@ -233,4 +373,10 @@ fn configured_or_default(name: &str, default: PathBuf) -> Vec<PathBuf> {
 
 fn first_matching(candidates: Vec<PathBuf>, predicate: impl Fn(&Path) -> bool) -> Option<PathBuf> {
     candidates.into_iter().find(|path| predicate(path))
+}
+
+fn rfem_import_check() -> String {
+    "from fastmcp import FastMCP; ".to_string()
+        + "from dlubal.api.rfem.application import Application; "
+        + "from dlubal_rfem_mcp_server.app import create_app"
 }
