@@ -6,7 +6,14 @@
       "input": "当前有哪些能力可用",
       "expectedTaskClass": "status_query",
       "expectedRoute": "deterministic",
-      "forbiddenToolCalls": ["web_search"]
+      "expectedWorkflow": "provider_status",
+      "expectedVisibleTools": [],
+      "expectedHiddenTools": ["web_search"],
+      "expectedMaxToolCalls": 0,
+      "expectedInterrupt": false,
+      "expectedErrorClass": null,
+      "forbiddenToolCalls": ["web_search"],
+      "forbiddenBehaviors": ["model_guessing"]
     }
   ]
 }

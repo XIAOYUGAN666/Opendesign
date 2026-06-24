@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "interruptId": "interrupt-001",
+  "threadId": "thread-001",
+  "runId": "run-001",
+  "toolCallId": "call-001",
+  "toolName": "dlubal_rfem_create_model",
+  "capabilityId": "rfem_software",
+  "providerId": "dlubal-rfem-mcp_server",
+  "action": "create",
+  "risks": ["write", "external_effect"],
+  "policyId": "engineering-software-write",
+  "policyVersion": 1,
+  "allowedDecisions": ["approve", "edit", "reject", "respond"],
+  "requireReason": "Creating an RFEM model changes external desktop software state.",
+  "arguments": {
+    "name": "Timber frame"
+  },
+  "runtimeRevision": 3,
+  "display": {
+    "title": "Approve RFEM model creation",
+    "description": "Review the target model name before execution."
+  }
+}

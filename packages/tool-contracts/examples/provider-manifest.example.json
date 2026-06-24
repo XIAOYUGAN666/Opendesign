@@ -1,0 +1,34 @@
+{
+  "id": "dlubal-rfem-mcp_server",
+  "name": "Dlubal RFEM",
+  "version": "0.2.0",
+  "kind": "mcp",
+  "execution": "mcp",
+  "sessionMode": "stateful",
+  "discoveryMode": "manifest",
+  "transport": {
+    "type": "streamable-http",
+    "endpointMode": "managed-local"
+  },
+  "capabilities": [
+    {
+      "capabilityId": "rfem_software",
+      "domain": "engineering_software",
+      "resourceType": "desktop_software",
+      "actions": ["read", "create", "update", "execute", "export"],
+      "risks": ["read", "write", "external_effect", "expensive"],
+      "profiles": {
+        "software": "rfem"
+      }
+    }
+  ],
+  "tools": [
+    {
+      "name": "dlubal_rfem_get_active_model_info",
+      "capabilityId": "rfem_software",
+      "action": "read",
+      "risk": "read",
+      "description": "Read active model metadata."
+    }
+  ]
+}
