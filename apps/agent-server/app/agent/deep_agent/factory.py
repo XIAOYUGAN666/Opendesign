@@ -37,6 +37,7 @@ class DeepAgentRunContract:
     router: Any
     observability: Any
     final_interrupt: Any | None = None
+    dynamic_capability_tools: Any | None = None
     state_schema: Any | None = None
 
 
@@ -53,11 +54,15 @@ def create_governed_deep_agent(contract: DeepAgentRunContract) -> Any:
 
     middleware = [
         contract.router,
+    ]
+    if contract.dynamic_capability_tools is not None:
+        middleware.append(contract.dynamic_capability_tools)
+    middleware.extend([
         PolicyToolSelectionMiddleware(visible_names),
         DynamicPromptMiddleware(contract.system_prompt),
         ToolErrorPolicyMiddleware(contract.policy.failurePolicy),
         ToolBudgetMiddleware(contract.policy.toolBudget),
-    ]
+    ])
     if contract.final_interrupt is not None:
         middleware.append(contract.final_interrupt)
     middleware.append(contract.observability)

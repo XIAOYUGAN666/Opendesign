@@ -39,6 +39,7 @@ def test_deep_agent_factory_receives_resolved_run_contract(monkeypatch) -> None:
     router = object()
     observability = object()
     final_interrupt = object()
+    dynamic_capability_tools = object()
     contract = DeepAgentRunContract(
         model=object(),
         visible_tools=[visible_tool],
@@ -52,6 +53,7 @@ def test_deep_agent_factory_receives_resolved_run_contract(monkeypatch) -> None:
         router=router,
         observability=observability,
         final_interrupt=final_interrupt,
+        dynamic_capability_tools=dynamic_capability_tools,
     )
 
     result = create_governed_deep_agent(contract)
@@ -61,6 +63,11 @@ def test_deep_agent_factory_receives_resolved_run_contract(monkeypatch) -> None:
     assert kwargs["tools"] == [visible_tool]
     middleware = kwargs["middleware"]
     assert any(item is router for item in middleware)
+    assert middleware.index(dynamic_capability_tools) < next(
+        index
+        for index, item in enumerate(middleware)
+        if isinstance(item, PolicyToolSelectionMiddleware)
+    )
     assert any(isinstance(item, PolicyToolSelectionMiddleware) for item in middleware)
     assert any(isinstance(item, DynamicPromptMiddleware) for item in middleware)
     assert any(isinstance(item, ToolBudgetMiddleware) for item in middleware)

@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 
-from app.mcp.session_manager import McpSessionManager
+from app.mcp.session_manager import McpRuntimeProviderSpec, McpSessionManager
 from app.tool_registry.schema import ToolProviderSnapshot
 
 
@@ -49,6 +49,15 @@ def provider(provider_id: str, *, session_mode: str) -> ToolProviderSnapshot:
     )
 
 
+def runtime_provider(provider_id: str, *, revision: int) -> McpRuntimeProviderSpec:
+    return McpRuntimeProviderSpec(
+        providerId=provider_id,
+        endpoint=f"http://127.0.0.1:8765/{provider_id}/mcp",
+        sessionMode="stateful",
+        runtimeRevision=revision,
+    )
+
+
 @pytest.mark.asyncio
 async def test_stateless_provider_uses_get_tools(monkeypatch: pytest.MonkeyPatch) -> None:
     FakeMcpClient.events = []
@@ -88,3 +97,28 @@ async def test_stateful_provider_uses_persistent_session(
     await manager.aclose()
 
     assert FakeMcpClient.events[-1] == "exit:dlubal-rfem-mcp_server.session"
+
+
+@pytest.mark.asyncio
+async def test_stateful_runtime_provider_reopens_when_revision_changes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    FakeMcpClient.events = []
+    monkeypatch.setattr("app.mcp.session_manager.MultiServerMCPClient", FakeMcpClient)
+    monkeypatch.setattr(
+        "app.mcp.session_manager.load_mcp_tools",
+        lambda session: [f"{session}.stateful_tool"],
+    )
+    manager = McpSessionManager()
+
+    await manager.load_runtime_tools([runtime_provider("provider-a", revision=1)])
+    await manager.load_runtime_tools([runtime_provider("provider-a", revision=1)])
+    await manager.load_runtime_tools([runtime_provider("provider-a", revision=2)])
+
+    assert FakeMcpClient.events == [
+        "session:provider-a",
+        "enter:provider-a.session",
+        "exit:provider-a.session",
+        "session:provider-a",
+        "enter:provider-a.session",
+    ]

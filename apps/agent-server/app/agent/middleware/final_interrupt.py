@@ -80,7 +80,7 @@ class FinalInterruptPolicyMiddleware(AgentMiddleware):
         request: ToolCallRequest,
     ) -> tuple[ToolInventoryItem, Capability, ToolRuntimeState, Any] | ToolMessage:
         try:
-            item = self.inventory.by_name(request.tool_call["name"])
+            item = self._inventory(request.state).by_name(request.tool_call["name"])
             capabilities = self.read_capabilities()
             runtime = self.read_runtime()
             capability = capabilities.by_id(item.capabilityId)
@@ -344,6 +344,10 @@ class FinalInterruptPolicyMiddleware(AgentMiddleware):
         if not isinstance(policy, HarnessPolicy):
             raise ToolExecutionRejected("policy_missing", "Harness policy is missing.")
         return policy
+
+    def _inventory(self, state: dict[str, Any]) -> ToolInventory:
+        inventory = state.get("inventory")
+        return inventory if isinstance(inventory, ToolInventory) else self.inventory
 
     def _error_message(
         self,
