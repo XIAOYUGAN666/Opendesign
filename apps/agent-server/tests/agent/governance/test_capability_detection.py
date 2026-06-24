@@ -2,8 +2,24 @@ from app.agent.governance.capability_detection import detect_required_capabiliti
 
 
 def test_current_lookup_requires_web_search() -> None:
-    assert detect_required_capabilities("current_lookup") == ["web_search"]
+    assert detect_required_capabilities("current_lookup")[0].model_dump() == {
+        "domain": "web",
+        "actions": ["read"],
+        "preferredCapabilityIds": ["web_search"],
+    }
 
 
 def test_status_query_requires_system_status() -> None:
-    assert detect_required_capabilities("status_query") == ["system_status"]
+    assert detect_required_capabilities("status_query")[0].model_dump() == {
+        "domain": "system",
+        "actions": ["read"],
+        "preferredCapabilityIds": ["system_status"],
+    }
+
+
+def test_software_write_requires_engineering_create_update_actions() -> None:
+    assert detect_required_capabilities("software_write")[0].model_dump() == {
+        "domain": "engineering_software",
+        "actions": ["create", "update"],
+        "preferredCapabilityIds": [],
+    }

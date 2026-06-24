@@ -6,16 +6,24 @@ from app.agent.governance.routing import select_route
 
 
 def test_current_weather_canary_classifies_as_current_lookup() -> None:
-    task_class = classify_task([HumanMessage(content="现在南京是什么天气")])
+    classification = classify_task([HumanMessage(content="现在南京是什么天气")])
+    capabilities = detect_required_capabilities(classification.taskClass)
 
-    assert task_class == "current_lookup"
-    assert detect_required_capabilities(task_class) == ["web_search"]
-    assert select_route(task_class) == "current_lookup"
+    assert classification.taskClass == "current_lookup"
+    assert classification.reason
+    assert capabilities[0].domain == "web"
+    assert capabilities[0].actions == ["read"]
+    assert capabilities[0].preferredCapabilityIds == ["web_search"]
+    assert select_route(classification.taskClass) == "current_lookup"
 
 
 def test_provider_status_canary_is_deterministic() -> None:
-    task_class = classify_task([HumanMessage(content="当前有哪些能力可用")])
+    classification = classify_task([HumanMessage(content="当前有哪些能力可用")])
+    capabilities = detect_required_capabilities(classification.taskClass)
 
-    assert task_class == "status_query"
-    assert detect_required_capabilities(task_class) == ["system_status"]
-    assert select_route(task_class) == "provider_status"
+    assert classification.taskClass == "status_query"
+    assert classification.reason
+    assert capabilities[0].domain == "system"
+    assert capabilities[0].actions == ["read"]
+    assert capabilities[0].preferredCapabilityIds == ["system_status"]
+    assert select_route(classification.taskClass) == "provider_status"

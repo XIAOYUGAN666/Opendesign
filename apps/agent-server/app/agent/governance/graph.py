@@ -20,10 +20,11 @@ async def _normalize(state: GovernanceState, runtime: Any) -> dict:
 
 
 async def _classify(state: GovernanceState) -> dict:
-    task_class = classify_task(state["messages"])
+    classification = classify_task(state["messages"])
     return {
-        "taskClass": task_class,
-        "requiredCapabilities": detect_required_capabilities(task_class),
+        "taskClass": classification.taskClass,
+        "classificationReason": classification.reason,
+        "requiredCapabilities": detect_required_capabilities(classification.taskClass),
     }
 
 

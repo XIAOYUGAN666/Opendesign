@@ -13,4 +13,6 @@ async def test_governance_graph_routes_status_query_without_tool_calls() -> None
     )
 
     assert result["taskClass"] == "status_query"
+    assert result["classificationReason"]
+    assert result["requiredCapabilities"][0].domain == "system"
     assert result["route"] == "provider_status"
