@@ -28,10 +28,11 @@ try {
   Push-Location (Join-Path $root "apps\agent-server")
   $env:OPENDESIGN_TOOL_REGISTRY_PATH = $registryPath
   & $python -c "from app.tool_registry.reader import read_tool_registry; r=read_tool_registry(); print(r.revision, len(r.tools))"
+  uv run python -m pytest tests/integration/test_hitl_resume.py -q
   Pop-Location
 
   Push-Location (Join-Path $root "apps\desktop-host")
-  npm test -- src/test/toolRegistry.test.ts src/test/approvalPayload.test.ts
+  npm test -- src/test/toolRegistry.test.ts src/test/GovernanceApprovalPanel.test.tsx src/test/hitlReconnect.test.tsx src/test/langGraphThreadList.test.ts
   npm run build
   Pop-Location
 

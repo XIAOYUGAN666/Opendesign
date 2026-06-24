@@ -113,8 +113,13 @@ class FinalInterruptPolicyMiddleware(AgentMiddleware):
         decision_type = decision.get("type")
         if decision_type not in allowed_decisions:
             return self._error_message(request, "invalid_resume", "Unsupported decision.")
+        expected_runtime_revision = _expected_runtime_revision(decision)
         if decision_type == "approve":
-            revalidated = self._revalidate_latest(request, item)
+            revalidated = self._revalidate_latest(
+                request,
+                item,
+                expected_runtime_revision=expected_runtime_revision,
+            )
             if revalidated is not None:
                 return revalidated
             return handler(request)
@@ -122,7 +127,11 @@ class FinalInterruptPolicyMiddleware(AgentMiddleware):
             edited = self._edited_request(request, decision)
             if isinstance(edited, ToolMessage):
                 return edited
-            revalidated = self._revalidate_latest(edited, item)
+            revalidated = self._revalidate_latest(
+                edited,
+                item,
+                expected_runtime_revision=expected_runtime_revision,
+            )
             if revalidated is not None:
                 return revalidated
             return handler(edited)
@@ -157,8 +166,13 @@ class FinalInterruptPolicyMiddleware(AgentMiddleware):
         decision_type = decision.get("type")
         if decision_type not in allowed_decisions:
             return self._error_message(request, "invalid_resume", "Unsupported decision.")
+        expected_runtime_revision = _expected_runtime_revision(decision)
         if decision_type == "approve":
-            revalidated = self._revalidate_latest(request, item)
+            revalidated = self._revalidate_latest(
+                request,
+                item,
+                expected_runtime_revision=expected_runtime_revision,
+            )
             if revalidated is not None:
                 return revalidated
             return await handler(request)
@@ -166,7 +180,11 @@ class FinalInterruptPolicyMiddleware(AgentMiddleware):
             edited = self._edited_request(request, decision)
             if isinstance(edited, ToolMessage):
                 return edited
-            revalidated = self._revalidate_latest(edited, item)
+            revalidated = self._revalidate_latest(
+                edited,
+                item,
+                expected_runtime_revision=expected_runtime_revision,
+            )
             if revalidated is not None:
                 return revalidated
             return await handler(edited)
@@ -182,10 +200,21 @@ class FinalInterruptPolicyMiddleware(AgentMiddleware):
         self,
         request: ToolCallRequest,
         item: ToolInventoryItem,
+        *,
+        expected_runtime_revision: int | None = None,
     ) -> ToolMessage | None:
         try:
             capability = self.read_capabilities().by_id(item.capabilityId)
             runtime = self.read_runtime()
+            if (
+                expected_runtime_revision is not None
+                and runtime.revision != expected_runtime_revision
+            ):
+                return self._error_message(
+                    request,
+                    "runtime_revision_changed",
+                    "Tool runtime state changed after approval was requested.",
+                )
             self._revalidate(request, item, capability, runtime)
         except (KeyError, ToolExecutionRejected) as error:
             return self._error_message(request, _error_class(error), str(error))
@@ -268,7 +297,10 @@ class FinalInterruptPolicyMiddleware(AgentMiddleware):
 
     def _decision(self, resume: Any) -> dict[str, Any]:
         if isinstance(resume, dict) and isinstance(resume.get("decisions"), list):
-            return dict(resume["decisions"][0]) if resume["decisions"] else {}
+            decision = dict(resume["decisions"][0]) if resume["decisions"] else {}
+            if isinstance(resume.get("runtimeRevision"), int):
+                decision["_runtimeRevision"] = resume["runtimeRevision"]
+            return decision
         return dict(resume) if isinstance(resume, dict) else {}
 
     def _edited_request(
@@ -357,3 +389,8 @@ def _error_class(error: BaseException) -> str:
 
 def _profile(value: object) -> dict[str, object]:
     return value if isinstance(value, dict) else {}
+
+
+def _expected_runtime_revision(decision: dict[str, Any]) -> int | None:
+    revision = decision.get("_runtimeRevision")
+    return revision if isinstance(revision, int) else None
