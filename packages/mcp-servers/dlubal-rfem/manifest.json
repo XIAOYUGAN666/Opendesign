@@ -3,8 +3,13 @@
   "name": "Dlubal RFEM",
   "version": "0.2.0",
   "description": "First-party MCP server for controlling RFEM on the local Windows desktop.",
+  "kind": "mcp",
+  "execution": "mcp",
+  "sessionMode": "stateful",
+  "discoveryMode": "manifest",
   "transport": {
     "type": "streamable-http",
+    "endpointMode": "managed-local",
     "host": "127.0.0.1",
     "portEnv": "OPENDESIGN_RFEM_MCP_PORT",
     "path": "/mcp"
@@ -15,9 +20,23 @@
     "cwd": "packages/mcp-servers/dlubal-rfem",
     "envFileEnv": "OPENDESIGN_ENV_FILE"
   },
+  "capabilities": [
+    {
+      "capabilityId": "rfem_software",
+      "domain": "engineering_software",
+      "resourceType": "desktop_software",
+      "actions": ["read", "create", "update", "execute", "export"],
+      "risks": ["read", "write", "external_effect", "expensive", "destructive"],
+      "profiles": {
+        "software": "rfem"
+      }
+    }
+  ],
   "tools": [
     {
       "name": "dlubal_rfem_start_rfem",
+      "capabilityId": "rfem_software",
+      "action": "execute",
       "displayName": "启动 RFEM",
       "category": "lifecycle",
       "risk": "external_effect",
@@ -27,6 +46,8 @@
     },
     {
       "name": "dlubal_rfem_health_check",
+      "capabilityId": "rfem_software",
+      "action": "read",
       "displayName": "检查 RFEM 状态",
       "category": "read",
       "risk": "read",
@@ -36,6 +57,8 @@
     },
     {
       "name": "dlubal_rfem_get_active_model_info",
+      "capabilityId": "rfem_software",
+      "action": "read",
       "displayName": "读取当前模型",
       "category": "read",
       "risk": "read",
@@ -45,6 +68,8 @@
     },
     {
       "name": "dlubal_rfem_run_calculation",
+      "capabilityId": "rfem_software",
+      "action": "execute",
       "displayName": "运行计算",
       "category": "execute",
       "risk": "execute",
@@ -54,6 +79,8 @@
     },
     {
       "name": "dlubal_rfem_run_rfem_script",
+      "capabilityId": "rfem_software",
+      "action": "execute",
       "displayName": "执行 RFEM 脚本",
       "category": "execute",
       "risk": "execute",
@@ -63,6 +90,8 @@
     },
     {
       "name": "dlubal_rfem_close_all_models",
+      "capabilityId": "rfem_software",
+      "action": "update",
       "displayName": "关闭全部模型",
       "category": "destructive",
       "risk": "destructive",
@@ -72,6 +101,8 @@
     },
     {
       "name": "dlubal_rfem_create_model",
+      "capabilityId": "rfem_software",
+      "action": "create",
       "displayName": "创建模型",
       "category": "write",
       "risk": "write",
@@ -81,6 +112,8 @@
     },
     {
       "name": "dlubal_rfem_get_object_list",
+      "capabilityId": "rfem_software",
+      "action": "read",
       "displayName": "批量读取对象",
       "category": "read",
       "risk": "read",
@@ -90,6 +123,8 @@
     },
     {
       "name": "dlubal_rfem_get_object_id_list",
+      "capabilityId": "rfem_software",
+      "action": "read",
       "displayName": "读取对象编号",
       "category": "read",
       "risk": "read",
@@ -99,6 +134,8 @@
     },
     {
       "name": "dlubal_rfem_get_object",
+      "capabilityId": "rfem_software",
+      "action": "read",
       "displayName": "读取对象",
       "category": "read",
       "risk": "read",
@@ -108,6 +145,8 @@
     },
     {
       "name": "dlubal_rfem_update_object_list",
+      "capabilityId": "rfem_software",
+      "action": "update",
       "displayName": "批量更新对象",
       "category": "write",
       "risk": "write",
@@ -117,6 +156,8 @@
     },
     {
       "name": "dlubal_rfem_update_object",
+      "capabilityId": "rfem_software",
+      "action": "update",
       "displayName": "更新对象",
       "category": "write",
       "risk": "write",
@@ -126,6 +167,8 @@
     },
     {
       "name": "dlubal_rfem_delete_object_list",
+      "capabilityId": "rfem_software",
+      "action": "update",
       "displayName": "批量删除对象",
       "category": "destructive",
       "risk": "destructive",
@@ -135,6 +178,8 @@
     },
     {
       "name": "dlubal_rfem_delete_object",
+      "capabilityId": "rfem_software",
+      "action": "update",
       "displayName": "删除对象",
       "category": "destructive",
       "risk": "destructive",
@@ -144,6 +189,8 @@
     },
     {
       "name": "dlubal_rfem_create_object_list",
+      "capabilityId": "rfem_software",
+      "action": "create",
       "displayName": "批量创建对象",
       "category": "write",
       "risk": "write",
@@ -153,6 +200,8 @@
     },
     {
       "name": "dlubal_rfem_create_object",
+      "capabilityId": "rfem_software",
+      "action": "create",
       "displayName": "创建对象",
       "category": "write",
       "risk": "write",
@@ -162,6 +211,8 @@
     },
     {
       "name": "dlubal_rfem_list_dlubal_api_files",
+      "capabilityId": "rfem_software",
+      "action": "read",
       "displayName": "列出 Dlubal API",
       "category": "read",
       "risk": "read",
@@ -171,6 +222,8 @@
     },
     {
       "name": "dlubal_rfem_get_pydantic_schema",
+      "capabilityId": "rfem_software",
+      "action": "read",
       "displayName": "读取对象 Schema",
       "category": "read",
       "risk": "read",

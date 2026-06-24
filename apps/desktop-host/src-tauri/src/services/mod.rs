@@ -1,8 +1,10 @@
+pub mod capability_registry_store;
 pub mod config_store;
 pub mod health_check;
 pub mod plugin_catalog;
 pub mod port_allocator;
 pub mod process_supervisor;
+pub mod provider_catalog;
 pub mod rfem_runtime;
 pub mod secret_store;
 pub mod tool_history_store;

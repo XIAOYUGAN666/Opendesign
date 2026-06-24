@@ -24,3 +24,9 @@ pub fn default_tool_runtime_state_path() -> PathBuf {
         .join("tool-runtime-state")
         .join("current.json")
 }
+
+pub fn default_capability_registry_path() -> PathBuf {
+    opendesign_data_dir()
+        .join("capability-registry")
+        .join("current.json")
+}
