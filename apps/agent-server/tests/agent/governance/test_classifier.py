@@ -21,6 +21,13 @@ def test_current_lookup_rule_requires_clear_live_data_intent() -> None:
     assert "fallback unavailable" in result.reason
 
 
+def test_low_risk_open_task_defaults_to_general_chat() -> None:
+    result = classify_task([HumanMessage(content="请解释一下木结构设计原则")])
+
+    assert result.taskClass == "general_chat"
+    assert "low risk" in result.reason
+
+
 def test_structured_fallback_classifier_is_used_for_non_rule_tasks() -> None:
     def fallback(text: str) -> TaskClassification:
         assert text == "读取当前 RFEM 模型信息"

@@ -10,6 +10,19 @@ from app.agent.policy.models import TaskClass
 CURRENT_LOOKUP_DATA_TERMS = ("天气", "汇率", "股价", "价格", "新闻")
 CURRENT_LOOKUP_TIME_TERMS = ("现在", "当前", "今天", "实时", "最新")
 STATUS_TERMS = ("能力", "工具", "provider", "mcp", "状态", "可用", "启用")
+HIGH_RISK_ACTION_TERMS = (
+    "删除",
+    "修改",
+    "创建",
+    "建造",
+    "生成",
+    "执行",
+    "导出",
+    "写入",
+    "保存",
+    "更新",
+)
+MODEL_MUTATION_TERMS = ("模型", "rfem", "dluabl")
 
 
 class TaskClassification(BaseModel):
@@ -41,21 +54,26 @@ def classify_task(
             taskClass="current_lookup",
             reason="rule: clear current lookup query",
         )
-    if fallback_classifier is None:
+    if fallback_classifier is not None:
+        try:
+            result = fallback_classifier(original_text)
+        except Exception as exc:
+            return TaskClassification(
+                taskClass="unknown",
+                reason=f"classification failed: {exc}",
+            )
+        if isinstance(result, TaskClassification):
+            return result
+        return TaskClassification(taskClass=result, reason="structured fallback")
+    if _needs_structured_classification(text):
         return TaskClassification(
             taskClass="unknown",
             reason="fallback unavailable",
         )
-    try:
-        result = fallback_classifier(original_text)
-    except Exception as exc:
-        return TaskClassification(
-            taskClass="unknown",
-            reason=f"classification failed: {exc}",
-        )
-    if isinstance(result, TaskClassification):
-        return result
-    return TaskClassification(taskClass=result, reason="structured fallback")
+    return TaskClassification(
+        taskClass="general_chat",
+        reason="rule: low risk open task",
+    )
 
 
 def _is_clear_current_lookup(text: str) -> bool:
@@ -64,3 +82,9 @@ def _is_clear_current_lookup(text: str) -> bool:
     return any(term in text for term in CURRENT_LOOKUP_TIME_TERMS) and any(
         term in text for term in ("多少", "什么", "查询", "搜索", "发生")
     )
+
+
+def _needs_structured_classification(text: str) -> bool:
+    if any(term in text for term in HIGH_RISK_ACTION_TERMS):
+        return True
+    return "设计" in text and any(term in text for term in MODEL_MUTATION_TERMS)

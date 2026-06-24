@@ -18,3 +18,10 @@ class PolicyToolSelectionMiddleware(AgentMiddleware):
             tool for tool in request.tools if getattr(tool, "name", None) in allowed
         ]
         return handler(request.override(tools=filtered))
+
+    async def awrap_model_call(self, request: ModelRequest, handler: Any) -> Any:
+        allowed = self.visible_names(request.state)
+        filtered = [
+            tool for tool in request.tools if getattr(tool, "name", None) in allowed
+        ]
+        return await handler(request.override(tools=filtered))

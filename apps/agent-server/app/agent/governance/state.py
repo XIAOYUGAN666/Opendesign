@@ -6,6 +6,8 @@ from langgraph.graph.message import add_messages
 
 from app.agent.governance.capability_detection import RequiredCapability
 from app.agent.policy.models import HarnessPolicy
+from app.agent.capabilities.models import CapabilityRegistry
+from app.agent.tools.runtime_state import ToolRuntimeState
 
 
 class GovernanceState(TypedDict, total=False):
@@ -15,6 +17,8 @@ class GovernanceState(TypedDict, total=False):
     classificationReason: str
     requiredCapabilities: list[RequiredCapability]
     policy: HarnessPolicy
+    capabilityRegistry: CapabilityRegistry
+    toolRuntimeState: ToolRuntimeState
     visibleToolNames: list[str]
     hiddenToolsWithReasons: list[dict[str, str]]
     workflowProfile: str | None
@@ -25,3 +29,6 @@ class GovernanceState(TypedDict, total=False):
     providerRuntimeRevision: int
     trace: dict[str, Any]
     finalResponse: str
+    workflowSelectionReason: str
+    nodeOrder: list[str]
+    queryRewriteCount: int

@@ -37,6 +37,24 @@ policies:
     routePolicy:
       route: deterministic
       workflow: current_lookup
+  general_chat:
+    allowedDomains: []
+    allowedActions: []
+    allowedRisks: []
+    toolBudget:
+      maxToolCalls: 0
+      maxCallsPerTool: {}
+      allowQueryRewrite: false
+    failurePolicy:
+      networkError: stop
+      providerStopped: stop
+      validationError: return_error
+      unexpectedError: return_error
+    approvalPolicy:
+      requiresApproval: false
+    routePolicy:
+      route: deep_agent
+      workflow: null
   unknown:
     allowedDomains: []
     allowedActions: []

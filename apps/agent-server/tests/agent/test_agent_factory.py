@@ -20,9 +20,7 @@ async def test_make_agent_builds_deep_agent_with_native_models(monkeypatch: pyte
     registered_tool_snapshots = [object()]
     registry.tools = registered_tool_snapshots
     registry_path = object()
-    interrupt_policy = {"dangerous.tool": {"allowed_decisions": ["approve", "reject"]}}
     router = object()
-    tool_filtering = object()
     tool_observability = object()
     skills_backend = object()
     skills = ["/skills/"]
@@ -48,7 +46,7 @@ async def test_make_agent_builds_deep_agent_with_native_models(monkeypatch: pyte
         assert registry_path is expected_registry_path
         return tools
 
-    create_deep_agent = MagicMock(return_value=deep_agent)
+    create_governed_deep_agent = MagicMock(return_value=deep_agent)
     create_governance_graph = MagicMock(return_value=governance_graph)
     expected_registry_path = registry_path
 
@@ -64,23 +62,17 @@ async def test_make_agent_builds_deep_agent_with_native_models(monkeypatch: pyte
         lambda received_path: registry if received_path is registry_path else None,
     )
     monkeypatch.setattr("app.agent.agent.load_tool_inventory", fake_load_tool_inventory)
-    def fake_build_interrupt_policy(received_tools: list[object]):
-        assert received_tools is registered_tool_snapshots
-        return interrupt_policy
-
-    monkeypatch.setattr("app.agent.agent.build_interrupt_policy", fake_build_interrupt_policy)
     monkeypatch.setattr("app.agent.agent.create_model_router", lambda received_models, logger: router)
-    monkeypatch.setattr(
-        "app.agent.agent.create_tool_filtering",
-        lambda received_registry_path, logger: tool_filtering,
-    )
     monkeypatch.setattr("app.agent.agent.create_tool_observability", lambda logger: tool_observability)
     monkeypatch.setattr(
         "app.agent.agent.create_skills_backend",
         lambda: (skills_backend, skills),
     )
     monkeypatch.setattr("app.agent.agent.load_system_prompt", lambda: "system prompt")
-    monkeypatch.setattr("app.agent.agent.create_deep_agent", create_deep_agent)
+    monkeypatch.setattr(
+        "app.agent.agent.create_governed_deep_agent",
+        create_governed_deep_agent,
+    )
     monkeypatch.setattr("app.agent.agent.create_governance_graph", create_governance_graph)
 
     result = await make_agent({})
@@ -88,16 +80,17 @@ async def test_make_agent_builds_deep_agent_with_native_models(monkeypatch: pyte
     assert result is governance_graph
     assert call_order[:3] == ["load_settings", "configure_observability", "create_model_catalog"]
     assert call_order.index("load_settings") < call_order.index("load_tool_inventory")
-    create_deep_agent.assert_called_once_with(
-        model=models[DEFAULT_MODEL_ID],
-        tools=tools,
-        system_prompt="system prompt",
-        middleware=[router, tool_filtering, tool_observability],
-        backend=skills_backend,
-        skills=skills,
-        context_schema=AgentRuntimeContext,
-        interrupt_on=interrupt_policy,
-    )
+    create_governed_deep_agent.assert_called_once()
+    contract = create_governed_deep_agent.call_args.args[0]
+    assert contract.model is models[DEFAULT_MODEL_ID]
+    assert contract.visible_tools == tools
+    assert contract.all_tools == tools
+    assert contract.system_prompt == "system prompt"
+    assert contract.backend is skills_backend
+    assert contract.skills == skills
+    assert contract.context_schema is AgentRuntimeContext
+    assert contract.router is router
+    assert contract.observability is tool_observability
     create_governance_graph.assert_called_once_with(deep_agent=deep_agent)
 
 
@@ -129,13 +122,14 @@ async def test_make_agent_loads_skills_backend_off_event_loop(monkeypatch: pytes
     monkeypatch.setattr("app.agent.agent.default_registry_path", lambda: registry_path)
     monkeypatch.setattr("app.agent.agent.read_tool_registry", lambda received_path: registry)
     monkeypatch.setattr("app.agent.agent.load_tool_inventory", AsyncMock(return_value=[]))
-    monkeypatch.setattr("app.agent.agent.build_interrupt_policy", lambda tools: {})
     monkeypatch.setattr("app.agent.agent.create_model_router", lambda received_models, logger: object())
-    monkeypatch.setattr("app.agent.agent.create_tool_filtering", lambda received_path, logger: object())
     monkeypatch.setattr("app.agent.agent.create_tool_observability", lambda logger: object())
     monkeypatch.setattr("app.agent.agent.create_skills_backend", fake_create_skills_backend)
     monkeypatch.setattr("app.agent.agent.load_system_prompt", lambda: "system prompt")
-    monkeypatch.setattr("app.agent.agent.create_deep_agent", MagicMock(return_value=object()))
+    monkeypatch.setattr(
+        "app.agent.agent.create_governed_deep_agent",
+        MagicMock(return_value=object()),
+    )
     monkeypatch.setattr("app.agent.agent.create_governance_graph", MagicMock(return_value=object()))
 
     await make_agent({})
