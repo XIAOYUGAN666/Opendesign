@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import pickle
 from typing import Any
 
 from langchain.agents.middleware import ModelRequest
@@ -214,6 +215,30 @@ def test_new_runtime_tool_appears_without_graph_rebuild() -> None:
         "action": "read",
         "risks": ["read"],
     }
+
+
+def test_dynamic_tool_inventory_in_state_is_checkpoint_safe() -> None:
+    dynamic_tool = FakeDynamicTool(
+        "dynamic_lookup",
+        metadata=tool_metadata(),
+    )
+    middleware, _ = middleware_for({1: [dynamic_tool]})
+    request = ModelRequest(
+        model=object(),
+        messages=[],
+        tools=[],
+        state=state(),
+    )
+    captured: dict[str, Any] = {}
+
+    def handler(next_request: ModelRequest) -> str:
+        captured["state"] = next_request.state
+        return "ok"
+
+    assert middleware.wrap_model_call(request, handler) == "ok"
+    inventory = captured["state"]["inventory"]
+    assert inventory.by_name("dynamic_lookup").handler is None
+    pickle.dumps(inventory)
 
 
 def test_dynamic_tool_missing_capability_metadata_is_hidden() -> None:

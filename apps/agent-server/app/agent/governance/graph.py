@@ -90,7 +90,9 @@ async def _resolve_visible_tools(
     return {
         "capabilityRegistry": capabilities,
         "toolRuntimeState": runtime,
-        "inventory": inventory,
+        "inventory": inventory.without_handlers()
+        if isinstance(inventory, ToolInventory)
+        else inventory,
         "visibleToolNames": visible_tools,
         "hiddenToolsWithReasons": hidden_tools,
         "providerRuntimeRevision": runtime.revision,

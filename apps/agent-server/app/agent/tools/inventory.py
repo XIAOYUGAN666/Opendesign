@@ -23,11 +23,19 @@ class ToolInventoryItem(BaseModel):
     schemaKnownAtStartup: bool
     handler: Any | None = None
 
+    def without_handler(self) -> ToolInventoryItem:
+        if self.handler is None:
+            return self
+        return self.model_copy(update={"handler": None})
+
 
 class ToolInventory(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
     items: list[ToolInventoryItem]
+
+    def without_handlers(self) -> ToolInventory:
+        return ToolInventory(items=[item.without_handler() for item in self.items])
 
     @classmethod
     def from_metadata(

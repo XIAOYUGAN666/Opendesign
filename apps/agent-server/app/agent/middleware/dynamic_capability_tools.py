@@ -111,7 +111,7 @@ def _merge_inventory(
     by_name: dict[str, ToolInventoryItem] = {item.name: item for item in existing_items}
     for item in dynamic_inventory.items:
         by_name[item.name] = item
-    return ToolInventory(items=list(by_name.values()))
+    return ToolInventory(items=list(by_name.values())).without_handlers()
 
 
 def _merge_tool_metadata(

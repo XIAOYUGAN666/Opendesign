@@ -27,7 +27,7 @@ foreach ($path in @($schemaSource, $distInfoSource, $googleSource)) {
     }
 }
 
-& $python -m pip install `
+& uv pip install --python $python `
     pydantic==2.11.7 `
     protobuf_to_pydantic==0.3.3.1 `
     protobuf_pydantic_gen==0.1.7 `
@@ -43,5 +43,5 @@ Copy-Item -LiteralPath (Join-Path $googleSource "any_p2p.py") -Destination $targ
 Copy-Item -LiteralPath (Join-Path $googleSource "empty_p2p.py") -Destination $targetGoogleProtobuf -Force
 Copy-Item -LiteralPath (Join-Path $googleSource "wrappers_p2p.py") -Destination $targetGoogleProtobuf -Force
 
-& $python -m pip check
+& uv pip check --python $python
 & $python -c "import dlubal.pydantic_schema, google.protobuf.any_p2p; print('dlubal.pydantic_schema installed')"

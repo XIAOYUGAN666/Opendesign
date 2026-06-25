@@ -60,6 +60,10 @@ async def test_make_agent_builds_deep_agent_with_native_models(monkeypatch: pyte
     )
     monkeypatch.setattr("app.agent.agent.create_model_catalog", fake_create_model_catalog)
     monkeypatch.setattr("app.agent.agent.read_capability_registry", lambda: capability_registry)
+    monkeypatch.setattr(
+        "app.agent.agent.merge_builtin_capabilities",
+        lambda received_registry: received_registry,
+    )
     monkeypatch.setattr("app.agent.agent.read_tool_runtime_state", lambda: runtime_state)
     monkeypatch.setattr("app.agent.agent.load_tool_inventory", fake_load_tool_inventory)
     monkeypatch.setattr("app.agent.agent.create_model_router", lambda received_models, logger: router)
@@ -123,6 +127,10 @@ async def test_make_agent_loads_skills_backend_off_event_loop(monkeypatch: pytes
     monkeypatch.setattr("app.agent.agent.configure_observability", lambda received_settings: None)
     monkeypatch.setattr("app.agent.agent.create_model_catalog", lambda received_settings: models)
     monkeypatch.setattr("app.agent.agent.read_capability_registry", lambda: object())
+    monkeypatch.setattr(
+        "app.agent.agent.merge_builtin_capabilities",
+        lambda received_registry: received_registry,
+    )
     monkeypatch.setattr("app.agent.agent.read_tool_runtime_state", lambda: object())
     monkeypatch.setattr(
         "app.agent.agent.load_tool_inventory",

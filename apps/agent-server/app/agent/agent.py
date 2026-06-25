@@ -5,6 +5,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from app.agent.capabilities.registry import merge_builtin_capabilities
 from app.agent.deep_agent.factory import DeepAgentRunContract, create_governed_deep_agent
 from app.agent.governance.graph import create_governance_graph
 from app.agent.middleware.dynamic_capability_tools import DynamicCapabilityToolsMiddleware
@@ -33,7 +34,7 @@ async def make_agent(config: dict[str, Any] | None = None) -> Any:
     settings = load_settings()
     configure_observability(settings)
     models = create_model_catalog(settings)
-    capability_registry = read_capability_registry()
+    capability_registry = merge_builtin_capabilities(read_capability_registry())
     runtime_state = read_tool_runtime_state()
     session_manager = McpSessionManager()
     loaded_tools = await load_tool_inventory(

@@ -1,9 +1,15 @@
+import pickle
+
 import pytest
 from langchain_core.messages import HumanMessage
 from langgraph.graph import END, START, StateGraph
 
+from app.agent.capabilities.models import Capability, CapabilityRegistry
 from app.agent.governance.graph import create_governance_graph
 from app.agent.governance.state import GovernanceState
+from app.agent.tools.inventory import ToolInventory
+from app.agent.tools.metadata import ToolMetadata
+from app.agent.tools.runtime_state import ProviderRuntime, ToolRuntime, ToolRuntimeState
 
 
 @pytest.mark.asyncio
@@ -73,3 +79,117 @@ async def test_governance_graph_mounts_deep_agent_as_subgraph_route() -> None:
     assert result["taskClass"] == "general_chat"
     assert result["route"] == "deep_agent"
     assert result["finalResponse"] == "deep agent handled open task"
+
+
+@pytest.mark.asyncio
+async def test_current_lookup_disabled_search_returns_visible_ai_error() -> None:
+    graph = create_governance_graph(
+        deep_agent=None,
+        default_capability_registry=CapabilityRegistry(
+            capabilities=[
+                Capability(
+                    capabilityId="web_search",
+                    providerId="opendesign-system",
+                    domain="web",
+                    resourceType="external_web",
+                    actions=["search"],
+                    risks=["external_effect"],
+                    execution="server",
+                )
+            ]
+        ),
+        default_tool_runtime_state=ToolRuntimeState(
+            revision=24,
+            providers=[
+                ProviderRuntime(providerId="opendesign-system", status="running")
+            ],
+            tools=[
+                ToolRuntime(
+                    toolName="web_search",
+                    capabilityId="web_search",
+                    providerId="opendesign-system",
+                    action="search",
+                    risks=["external_effect"],
+                    enabled=False,
+                    execution="server",
+                )
+            ],
+        ),
+    )
+
+    result = await graph.ainvoke(
+        {"messages": [HumanMessage(content="现在南京是什么天气")]},
+        context={"modelName": "dynamic", "currentDate": "2026-06-25"},
+    )
+
+    assert result["taskClass"] == "current_lookup"
+    assert result["route"] == "current_lookup"
+    assert result["errorClass"] == "tool_disabled"
+    assert {"tool_name": "web_search", "reason": "disabled"} in result[
+        "hiddenToolsWithReasons"
+    ]
+    assert result["messages"][-1].type == "ai"
+    assert result["messages"][-1].content == result["finalResponse"]
+
+
+@pytest.mark.asyncio
+async def test_governance_graph_stores_checkpoint_safe_inventory() -> None:
+    def local_handler(arguments: dict[str, object]) -> dict[str, object]:
+        return arguments
+
+    graph = create_governance_graph(
+        deep_agent=None,
+        default_capability_registry=CapabilityRegistry(
+            capabilities=[
+                Capability(
+                    capabilityId="web_search",
+                    providerId="opendesign-system",
+                    domain="web",
+                    resourceType="external_web",
+                    actions=["search"],
+                    risks=["external_effect"],
+                    execution="server",
+                )
+            ]
+        ),
+        default_tool_runtime_state=ToolRuntimeState(
+            revision=24,
+            providers=[
+                ProviderRuntime(providerId="opendesign-system", status="running")
+            ],
+            tools=[
+                ToolRuntime(
+                    toolName="web_search",
+                    capabilityId="web_search",
+                    providerId="opendesign-system",
+                    action="search",
+                    risks=["external_effect"],
+                    enabled=True,
+                    execution="server",
+                )
+            ],
+        ),
+        default_inventory=ToolInventory.from_metadata(
+            [
+                ToolMetadata(
+                    name="web_search",
+                    capabilityId="web_search",
+                    providerId="opendesign-system",
+                    action="search",
+                    risks=["external_effect"],
+                    execution="server",
+                    schemaKnownAtStartup=True,
+                )
+            ],
+            handlers={"web_search": local_handler},
+        ),
+    )
+
+    result = await graph.ainvoke(
+        {"messages": [HumanMessage(content="当前有哪些能力可用")]},
+        context={"modelName": "dynamic", "currentDate": "2026-06-25"},
+    )
+
+    inventory = result["inventory"]
+    assert inventory.by_name("web_search").handler is None
+    pickle.dumps(inventory)

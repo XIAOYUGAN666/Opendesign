@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-17
+Last Updated: 2026-06-25
 Scope: Windows desktop agent mainline
 
 当代码改动影响运行方式、架构边界、配置、工具策略、模型策略或用户可见行为时，按本清单更新文档。
@@ -11,18 +11,19 @@ Scope: Windows desktop agent mainline
 
 优先读取这些入口：
 
-- `apps/desktop-host`：Tauri 桌面宿主、assistant-ui 前端、Tool Registry commands、MCP server 启停入口。
+- `apps/desktop-host`：Tauri 桌面宿主、assistant-ui 前端、Capability Registry / Tool Runtime State commands、MCP server 启停入口。
 - `apps/agent-server/langgraph.json`：本地 LangGraph Agent Server graph 配置。
 - `apps/agent-server/app/agent`：Deep Agents graph factory、model、tool loader、permission policy。
 - `apps/agent-server/app/mcp`：Agent Server 侧 MCP client adapter。
 - `packages/mcp-servers/<provider>`：第一方 MCP server。
-- `packages/tool-contracts`：Tool Registry、MCP manifest、permission policy schema。
-- `scripts/smoke-core-loop.ps1`：当前核心闭环 smoke 验证。
+- `packages/tool-contracts`：Capability Registry、Tool Runtime State、MCP manifest、policy、trace 和 eval contracts。
+- `scripts/smoke-governance-platform.ps1`：当前治理平台完整 smoke 验证。
+- `scripts/smoke-core-loop.ps1`：核心闭环 smoke 验证。
 
 ## 2. 最小更新范围
 
 - 架构或目录边界变化：更新 `docs/architecture/windows-desktop-agent-core-loop.md`。
-- Tool Registry、MCP manifest 或 permission policy 变化：更新 `packages/tool-contracts` 示例和架构说明。
+- Capability Registry、Tool Runtime State、MCP manifest 或 policy 变化：更新 `packages/tool-contracts` 示例和架构说明。
 - Desktop Host 进程、权限、UI 或 Tauri command 变化：更新桌面宿主相关说明。
 - Agent Server、Deep Agents、LangChain tools / middleware 变化：更新 Agent Server 相关说明。
 - MCP server 新增或协议变化：更新对应 `packages/mcp-servers/<provider>/README.md` 和架构说明。
@@ -34,22 +35,34 @@ Scope: Windows desktop agent mainline
 
 - 文档中的路径仍存在。
 - 当前态文档不再把根目录 `src/`、根目录 `src-tauri/`、根目录 `langgraph.json` 或 `backend/` 描述为当前主线。
-- 当前态文档明确 Desktop Host 管本地进程和 Tool Registry，Agent Server 只消费 Tool Registry。
+- 当前态文档明确 Desktop Host 管本地进程和运行状态写入，Agent Server 消费 Capability Registry、Tool Runtime State 和 Harness Policy。
 - MCP server 说明明确第一方 server 位于 `packages/mcp-servers`。
 - 高风险工具审批必须经过 registry policy 和 LangGraph / Deep Agents interrupt-resume。
 
 ## 4. 推荐验证命令
 
 ```powershell
-.venv\Scripts\python.exe -m pytest packages\tool-contracts\tests\test_schemas.py -q
-cd apps\agent-server
-..\..\.venv\Scripts\python.exe -m pytest tests -q
-cd ..\desktop-host
+cd D:\AI\Opendesign\apps\agent-server
+uv run python -m pytest -q
+
+cd D:\AI\Opendesign\packages\tool-contracts
+uv run python -m pytest -q
+
+cd D:\AI\Opendesign\packages\mcp-servers\dlubal-rfem
+uv run --extra test python -m pytest -q
+```
+
+桌面端完整检查：
+
+```powershell
+cd D:\AI\Opendesign\apps\desktop-host
 npm test
 npm run build
+
 cd src-tauri
 cargo test --test tool_registry_store_tests
 cargo check
-cd ..\..\..
-powershell -ExecutionPolicy Bypass -File scripts\smoke-core-loop.ps1
+
+cd D:\AI\Opendesign
+powershell -ExecutionPolicy Bypass -File scripts\smoke-governance-platform.ps1
 ```
