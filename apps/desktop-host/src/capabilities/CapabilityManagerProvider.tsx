@@ -20,18 +20,16 @@ import {
   stopProvider as stopProviderCommand,
 } from "@/lib/commands";
 import {
+  buildCapabilityProviders,
   buildCapabilityItems,
-  buildLegacyToolRegistrySnapshot,
+  buildCapabilityTools,
   type CapabilityItem,
+  type CapabilityProviderItem,
+  type CapabilityToolItem,
 } from "@/lib/capabilityManager";
 import type { CapabilityRegistrySnapshot } from "@/lib/capabilityRegistry";
 import type { PluginCatalogEntry } from "@/lib/pluginCatalog";
-import type {
-  ToolCallHistoryRecord,
-  ToolProviderSnapshot,
-  ToolRegistrySnapshot,
-  ToolSnapshot,
-} from "@/lib/toolRegistry";
+import type { ToolCallHistoryRecord } from "@/lib/toolHistory";
 import type { ToolRuntimeStateSnapshot } from "@/lib/toolRuntimeState";
 import type { ProviderConnectionRequest } from "./ProviderConnectionDialog";
 
@@ -39,12 +37,12 @@ const DEFAULT_HISTORY_LIMIT = 100;
 
 type CapabilityManagerContextValue = {
   capabilityRegistry: CapabilityRegistrySnapshot | null;
-  registry: ToolRegistrySnapshot | null;
   runtimeState: ToolRuntimeStateSnapshot | null;
   catalog: PluginCatalogEntry[];
   history: ToolCallHistoryRecord[];
   capabilities: CapabilityItem[];
-  tools: ToolSnapshot[];
+  providers: CapabilityProviderItem[];
+  tools: CapabilityToolItem[];
   enabledCount: number;
   isLoading: boolean;
   isMutating: boolean;
@@ -62,8 +60,8 @@ type CapabilityManagerContextValue = {
     toolName: string,
     enabled: boolean,
   ) => Promise<void>;
-  providerById: (providerId: string) => ToolProviderSnapshot | null;
-  toolsByProvider: (providerId: string) => ToolSnapshot[];
+  providerById: (providerId: string) => CapabilityProviderItem | null;
+  toolsByProvider: (providerId: string) => CapabilityToolItem[];
 };
 
 const CapabilityManagerContext =
@@ -239,17 +237,20 @@ export function CapabilityManagerProvider({ children }: PropsWithChildren) {
     () => buildCapabilityItems(capabilityRegistry, runtimeState),
     [capabilityRegistry, runtimeState],
   );
-  const registry = useMemo(
-    () => buildLegacyToolRegistrySnapshot(capabilityRegistry, runtimeState),
+  const providers = useMemo(
+    () => buildCapabilityProviders(capabilityRegistry, runtimeState),
     [capabilityRegistry, runtimeState],
   );
-  const tools = registry?.tools ?? [];
+  const tools = useMemo(
+    () => buildCapabilityTools(capabilityRegistry, runtimeState),
+    [capabilityRegistry, runtimeState],
+  );
   const enabledCount = capabilities.filter((item) => item.enabled).length;
 
   const providerById = useCallback(
     (providerId: string) =>
-      registry?.providers.find((provider) => provider.id === providerId) ?? null,
-    [registry],
+      providers.find((provider) => provider.id === providerId) ?? null,
+    [providers],
   );
 
   const toolsByProvider = useCallback(
@@ -260,11 +261,11 @@ export function CapabilityManagerProvider({ children }: PropsWithChildren) {
   const value = useMemo<CapabilityManagerContextValue>(
     () => ({
       capabilityRegistry,
-      registry,
       runtimeState,
       catalog,
       history,
       capabilities,
+      providers,
       tools,
       enabledCount,
       isLoading,
@@ -284,11 +285,11 @@ export function CapabilityManagerProvider({ children }: PropsWithChildren) {
     }),
     [
       capabilityRegistry,
-      registry,
       runtimeState,
       catalog,
       history,
       capabilities,
+      providers,
       tools,
       enabledCount,
       isLoading,

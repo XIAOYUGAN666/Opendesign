@@ -42,11 +42,11 @@ describe("commands", () => {
     vi.mocked(invoke).mockResolvedValueOnce(snapshot);
 
     await expect(
-      setRuntimeToolEnabled("opendesign-agent-native", "web_search", true),
+      setRuntimeToolEnabled("opendesign-system", "web_search", true),
     ).resolves.toBe(snapshot);
 
     expect(invoke).toHaveBeenCalledWith("set_runtime_tool_enabled", {
-      providerId: "opendesign-agent-native",
+      providerId: "opendesign-system",
       toolName: "web_search",
       enabled: true,
     });

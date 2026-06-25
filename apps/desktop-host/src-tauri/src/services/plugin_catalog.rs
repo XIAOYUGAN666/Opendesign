@@ -1,34 +1,31 @@
 use std::path::Path;
 
-use anyhow::{anyhow, Result};
+use anyhow::Result;
 
 use crate::{
-    domain::{
-        mcp_manifest::McpManifest, plugin_catalog::PluginCatalogEntry,
-        tool_manifest::ToolRegistrySnapshot,
-    },
-    services::{rfem_runtime::RfemInstallRuntime, tool_registry_store::ToolRegistryStore},
+    domain::{plugin_catalog::PluginCatalogEntry, provider_manifest::ProviderManifest},
+    services::capability_registry_store::CapabilityRegistryStore,
 };
 
 pub const RFEM_PROVIDER_ID: &str = "dlubal-rfem-mcp_server";
 
 pub fn list_plugins_from(
-    store: &ToolRegistryStore,
+    capability_store: &CapabilityRegistryStore,
     package_dir: &Path,
 ) -> Result<Vec<PluginCatalogEntry>> {
-    let manifest = McpManifest::from_path(&package_dir.join("manifest.json"))?;
-    let registry = store.read_or_default()?;
+    let manifest = ProviderManifest::from_path(&package_dir.join("manifest.json"))?;
+    let registry = capability_store.read_or_default()?;
     let installed = registry
-        .providers
+        .capabilities
         .iter()
-        .any(|provider| provider.id == manifest.id);
+        .any(|capability| capability.provider_id == manifest.id);
 
     Ok(vec![PluginCatalogEntry {
         id: manifest.id,
         name: manifest.name,
         version: manifest.version,
-        description: manifest.description,
-        kind: "mcp".to_string(),
+        description: manifest.description.unwrap_or_default(),
+        kind: manifest.kind,
         install_state: if installed {
             "installed"
         } else {
@@ -36,20 +33,4 @@ pub fn list_plugins_from(
         }
         .to_string(),
     }])
-}
-
-pub async fn install_plugin_with_runtime(
-    plugin_id: &str,
-    runtime: &RfemInstallRuntime,
-    store: &ToolRegistryStore,
-    run_preflight: bool,
-) -> Result<ToolRegistrySnapshot> {
-    if plugin_id != RFEM_PROVIDER_ID {
-        return Err(anyhow!("Unsupported plugin: {plugin_id}"));
-    }
-    if run_preflight {
-        runtime.preflight().await?;
-    }
-    let manifest = McpManifest::from_path(&runtime.manifest_path())?;
-    store.register_manifest(&manifest, None, "stopped")
 }

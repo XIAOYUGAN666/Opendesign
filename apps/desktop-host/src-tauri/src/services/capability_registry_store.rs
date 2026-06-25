@@ -70,6 +70,14 @@ impl CapabilityRegistryStore {
             .with_context(|| format!("Invalid capability registry: {}", self.path.display()))
     }
 
+    pub fn read_or_default(&self) -> Result<CapabilityRegistrySnapshot> {
+        if self.path.exists() {
+            self.read_existing()
+        } else {
+            Ok(default_capability_registry())
+        }
+    }
+
     pub fn write(&self, snapshot: &CapabilityRegistrySnapshot) -> Result<()> {
         let parent = self
             .path
@@ -90,10 +98,7 @@ impl CapabilityRegistryStore {
         if self.path.exists() {
             self.read_existing()
         } else {
-            Ok(CapabilityRegistrySnapshot {
-                version: 1,
-                capabilities: vec![],
-            })
+            Ok(default_capability_registry())
         }
     }
 }
@@ -115,4 +120,40 @@ fn reject_capability_conflicts(
         }
     }
     Ok(())
+}
+
+fn default_capability_registry() -> CapabilityRegistrySnapshot {
+    CapabilityRegistrySnapshot {
+        version: 1,
+        capabilities: vec![
+            CapabilitySnapshot {
+                capability_id: "system_status".to_string(),
+                provider_id: "opendesign-system".to_string(),
+                domain: "system".to_string(),
+                resource_type: "runtime_status".to_string(),
+                actions: vec!["read".to_string()],
+                risks: vec!["read".to_string()],
+                execution: "server".to_string(),
+                display_name: Some("OpenDesign System".to_string()),
+                description: Some("Read OpenDesign runtime status.".to_string()),
+                source_manifest_id: None,
+                source_manifest_version: None,
+                profiles: serde_json::json!({}),
+            },
+            CapabilitySnapshot {
+                capability_id: "web_search".to_string(),
+                provider_id: "opendesign-system".to_string(),
+                domain: "web".to_string(),
+                resource_type: "external_web".to_string(),
+                actions: vec!["read".to_string(), "search".to_string()],
+                risks: vec!["read".to_string(), "external_effect".to_string()],
+                execution: "server".to_string(),
+                display_name: Some("OpenDesign System".to_string()),
+                description: Some("Search current web information.".to_string()),
+                source_manifest_id: None,
+                source_manifest_version: None,
+                profiles: serde_json::json!({}),
+            },
+        ],
+    }
 }

@@ -7,7 +7,7 @@ import {
 } from "../capabilities/CapabilityManagerProvider";
 import type { CapabilityRegistrySnapshot } from "../lib/capabilityRegistry";
 import type { PluginCatalogEntry } from "../lib/pluginCatalog";
-import type { ToolCallHistoryRecord } from "../lib/toolRegistry";
+import type { ToolCallHistoryRecord } from "../lib/toolHistory";
 import type { ToolRuntimeStateSnapshot } from "../lib/toolRuntimeState";
 import * as commands from "../lib/commands";
 

@@ -20,7 +20,7 @@ use opendesign_desktop_host::{
             ProviderRuntimeAdapter,
         },
         provider_runtime_registry::ProviderRuntimeRegistry,
-        tool_registry_store::ToolRegistryStore,
+        tool_runtime_state_store::ToolRuntimeStateStore,
     },
 };
 
@@ -79,9 +79,8 @@ impl ProviderRuntimeAdapter for FakeProviderAdapter {
 #[tokio::test]
 async fn generic_install_supports_two_registered_provider_adapters() {
     let temp = tempfile::tempdir().expect("temp");
-    let registry_path = temp.path().join("tool-registry.json");
-    let store = ToolRegistryStore::new(registry_path);
     let capability_store = CapabilityRegistryStore::new(temp.path().join("capabilities.json"));
+    let runtime_store = ToolRuntimeStateStore::new(temp.path().join("runtime.json"));
     let mut registry = ProviderRuntimeRegistry::new();
 
     for provider_id in ["provider-a", "provider-b"] {
@@ -95,19 +94,19 @@ async fn generic_install_supports_two_registered_provider_adapters() {
         install_provider_with_registry(
             provider_id,
             &registry,
-            &store,
-            Some(&capability_store),
+            &capability_store,
+            &runtime_store,
             false,
         )
         .await
         .expect("install provider");
     }
 
-    let snapshot = store.read_or_default().expect("registry snapshot");
+    let snapshot = runtime_store.read_or_default().expect("runtime snapshot");
     let provider_ids = snapshot
         .providers
         .iter()
-        .map(|provider| provider.id.as_str())
+        .map(|provider| provider.provider_id.as_str())
         .collect::<Vec<_>>();
     assert!(provider_ids.contains(&"provider-a"));
     assert!(provider_ids.contains(&"provider-b"));
@@ -138,7 +137,8 @@ async fn generic_install_supports_two_registered_provider_adapters() {
 #[tokio::test]
 async fn generic_start_stop_and_health_dispatch_without_provider_id_branches() {
     let temp = tempfile::tempdir().expect("temp");
-    let store = ToolRegistryStore::new(temp.path().join("tool-registry.json"));
+    let capability_store = CapabilityRegistryStore::new(temp.path().join("capabilities.json"));
+    let runtime_store = ToolRuntimeStateStore::new(temp.path().join("runtime.json"));
     let manifest_path = write_manifest(temp.path(), "provider-b");
     let mut registry = ProviderRuntimeRegistry::new();
     registry
@@ -147,15 +147,20 @@ async fn generic_start_stop_and_health_dispatch_without_provider_id_branches() {
             manifest_path,
         }))
         .expect("register provider");
-    install_provider_with_registry("provider-b", &registry, &store, None, false)
+    install_provider_with_registry(
+        "provider-b",
+        &registry,
+        &capability_store,
+        &runtime_store,
+        false,
+    )
         .await
         .expect("install provider");
 
     let start_snapshot = start_provider_with_registry(
         "provider-b",
         &registry,
-        &store,
-        None,
+        &runtime_store,
         Duration::from_millis(10),
     )
     .await
@@ -163,19 +168,19 @@ async fn generic_start_stop_and_health_dispatch_without_provider_id_branches() {
     let start_provider = start_snapshot
         .providers
         .iter()
-        .find(|provider| provider.id == "provider-b")
+        .find(|provider| provider.provider_id == "provider-b")
         .expect("provider-b");
     assert_eq!(start_provider.status, "error");
-    assert!(start_provider.error.is_some());
+    assert!(start_provider.message.is_some());
 
-    let stop_snapshot = stop_provider_with_registry("provider-b", &registry, &store, None)
+    let stop_snapshot = stop_provider_with_registry("provider-b", &registry, &runtime_store)
         .await
         .expect("stop provider");
     assert_eq!(
         stop_snapshot
             .providers
             .iter()
-            .find(|provider| provider.id == "provider-b")
+            .find(|provider| provider.provider_id == "provider-b")
             .expect("provider-b")
             .status,
         "stopped"
@@ -184,8 +189,7 @@ async fn generic_start_stop_and_health_dispatch_without_provider_id_branches() {
     let health_snapshot = refresh_provider_health_with_registry(
         "provider-b",
         &registry,
-        &store,
-        None,
+        &runtime_store,
         Duration::from_millis(10),
     )
     .await
@@ -194,7 +198,7 @@ async fn generic_start_stop_and_health_dispatch_without_provider_id_branches() {
         health_snapshot
             .providers
             .iter()
-            .find(|provider| provider.id == "provider-b")
+            .find(|provider| provider.provider_id == "provider-b")
             .expect("provider-b")
             .status,
         "stopped"

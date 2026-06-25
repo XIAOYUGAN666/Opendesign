@@ -11,6 +11,8 @@ export type RuntimeUnavailableReason =
 export type ProviderRuntimeSnapshot = {
   providerId: string;
   status: RuntimeProviderStatus;
+  endpoint?: string;
+  sessionMode?: "stateful" | "stateless";
   message?: string;
 };
 
@@ -22,6 +24,8 @@ export type ToolRuntimeSnapshot = {
   toolName: string;
   capabilityId: string;
   providerId: string;
+  action: string;
+  risks: string[];
   enabled: boolean;
   execution: RuntimeExecution;
   ui?: ToolRuntimeUi;

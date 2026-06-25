@@ -15,10 +15,11 @@ from app.agent.skill_loader import create_skills_backend
 from app.agent.tools.dynamic_runtime import DynamicToolRuntime
 from app.agent.tool_observability import create_tool_observability
 from app.agent.tool_loader import load_tool_inventory
+from app.capability_runtime.reader import read_capability_registry
 from app.mcp.session_manager import McpSessionManager
 from app.observability.tracing import configure_observability
 from app.settings import load_settings
-from app.tool_registry.reader import default_registry_path, read_tool_registry
+from app.tool_runtime.reader import read_tool_runtime_state
 
 
 PROMPT_PATH = Path(__file__).resolve().parent / "prompts" / "system.md"
@@ -32,13 +33,18 @@ async def make_agent(config: dict[str, Any] | None = None) -> Any:
     settings = load_settings()
     configure_observability(settings)
     models = create_model_catalog(settings)
-    registry_path = default_registry_path()
-    registry = read_tool_registry(registry_path)
-    tools = await load_tool_inventory(registry, registry_path=registry_path)
+    capability_registry = read_capability_registry()
+    runtime_state = read_tool_runtime_state()
+    session_manager = McpSessionManager()
+    loaded_tools = await load_tool_inventory(
+        capability_registry,
+        runtime_state,
+        session_manager=session_manager,
+    )
     router = create_model_router(models, logging.getLogger("agent.model_routing"))
     tool_observability = create_tool_observability(logging.getLogger("agent.tools"))
     dynamic_capability_tools = DynamicCapabilityToolsMiddleware(
-        DynamicToolRuntime(session_manager=McpSessionManager())
+        DynamicToolRuntime(session_manager=session_manager)
     )
     skills_backend, skills = await asyncio.to_thread(create_skills_backend)
 
@@ -46,8 +52,8 @@ async def make_agent(config: dict[str, Any] | None = None) -> Any:
     deep_agent = create_governed_deep_agent(
         DeepAgentRunContract(
             model=models[DEFAULT_MODEL_ID],
-            visible_tools=tools,
-            all_tools=tools,
+            visible_tools=loaded_tools.tools,
+            all_tools=loaded_tools.tools,
             system_prompt=load_system_prompt(),
             policy=policy,
             workflow_profile=None,
@@ -59,4 +65,9 @@ async def make_agent(config: dict[str, Any] | None = None) -> Any:
             dynamic_capability_tools=dynamic_capability_tools,
         )
     )
-    return create_governance_graph(deep_agent=deep_agent)
+    return create_governance_graph(
+        deep_agent=deep_agent,
+        default_capability_registry=capability_registry,
+        default_tool_runtime_state=runtime_state,
+        default_inventory=loaded_tools.inventory,
+    )

@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { providerStatusLabel } from "@/mcp/McpStatusBadge";
-import { useToolRegistry } from "@/tools/ToolRegistryProvider";
+import { useCapabilityManager } from "@/capabilities/CapabilityManagerProvider";
 import { BoxesIcon } from "lucide-react";
 
 type PluginCatalogSidebarProps = {
@@ -13,7 +13,7 @@ export function PluginCatalogSidebar({
   selectedPluginId,
   onSelectPlugin,
 }: PluginCatalogSidebarProps) {
-  const registry = useToolRegistry();
+  const manager = useCapabilityManager();
 
   return (
     <nav
@@ -25,11 +25,11 @@ export function PluginCatalogSidebar({
         <p className="mt-1 text-xs text-muted-foreground">本地可安装能力</p>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
-        {registry.catalog.map((plugin) => {
+        {manager.catalog.map((plugin) => {
           const selected = plugin.id === selectedPluginId;
-          const provider = registry.providerById(plugin.id);
+          const provider = manager.providerById(plugin.id);
           const status =
-            registry.installingProviderId === plugin.id
+            manager.installingProviderId === plugin.id
               ? "安装中"
               : plugin.installState === "not_installed"
                 ? "未安装"

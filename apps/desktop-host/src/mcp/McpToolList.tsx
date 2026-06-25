@@ -2,11 +2,11 @@ import { useMemo, useState } from "react";
 import { Command, CommandInput } from "@/components/ui/command";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import type { ToolSnapshot } from "@/lib/toolRegistry";
+import type { CapabilityToolItem } from "@/lib/capabilityManager";
 import { riskLabel, toolDisplayName } from "./McpStatusBadge";
 
 type McpToolListProps = {
-  tools: ToolSnapshot[];
+  tools: CapabilityToolItem[];
   isMutating?: boolean;
   onToggleTool?: (toolName: string, enabled: boolean) => void;
   className?: string;

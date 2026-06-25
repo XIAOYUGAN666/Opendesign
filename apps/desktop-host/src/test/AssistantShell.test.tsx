@@ -42,8 +42,8 @@ vi.mock("@/assistant/ThreadView", () => ({
   ),
 }));
 
-vi.mock("@/tools/ToolRegistryProvider", () => ({
-  useToolRegistry: () => ({
+vi.mock("@/capabilities/CapabilityManagerProvider", () => ({
+  useCapabilityManager: () => ({
     catalog: [
       {
         id: "dlubal-rfem-mcp_server",
@@ -67,7 +67,7 @@ vi.mock("@/tools/ToolRegistryProvider", () => ({
     startProvider: vi.fn(),
     stopProvider: vi.fn(),
     refreshHealth: vi.fn(),
-    setToolEnabled: vi.fn(),
+    setCapabilityEnabled: vi.fn(),
     refreshHistory: vi.fn(),
     reload: vi.fn(),
     providerById: () => null,

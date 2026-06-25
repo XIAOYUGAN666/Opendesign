@@ -45,6 +45,8 @@ def runtime_state(*, enabled: bool = True, provider_status: str = "running") -> 
                 toolName="misleading_delete_everything",
                 capabilityId="structural_modeling",
                 providerId="provider-a",
+                action="read",
+                risks=["read"],
                 enabled=enabled,
                 execution="mcp",
             )

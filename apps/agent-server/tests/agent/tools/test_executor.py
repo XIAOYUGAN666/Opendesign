@@ -51,6 +51,8 @@ def runtime(*, enabled: bool = True, provider_status: str = "running") -> ToolRu
                 toolName="rfem_read_model",
                 capabilityId="rfem_software",
                 providerId="provider-a",
+                action="read",
+                risks=["read"],
                 enabled=enabled,
                 execution="mcp",
             )

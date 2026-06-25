@@ -31,6 +31,8 @@ def test_visibility_requires_capability_runtime_and_policy() -> None:
                 toolName="web_search",
                 capabilityId="web_search",
                 providerId="native",
+                action="search",
+                risks=["external_effect"],
                 enabled=True,
                 execution="server",
             )

@@ -1,62 +1,111 @@
 from __future__ import annotations
 
 import logging
-from pathlib import Path
+from dataclasses import dataclass
 from typing import Any
 
-from app.mcp.client import load_mcp_tools_for_providers as load_mcp_tools
-from app.tool_registry.reader import mark_mcp_provider_failed
-from app.tool_registry.schema import ToolRegistrySnapshot
+from app.agent.capabilities.models import CapabilityRegistry
+from app.agent.tools.inventory import ToolInventory, build_tool_inventory
+from app.agent.tools.metadata import ToolMetadata
+from app.agent.tools.runtime_state import ProviderRuntime, ToolRuntimeState
+from app.mcp.session_manager import McpRuntimeProviderSpec
 from app.tools.catalog import load_frontend_tool_inventory, load_native_tool_inventory
 
 
-def build_mcp_server_config(registry: ToolRegistrySnapshot) -> dict[str, dict[str, str]]:
-    config: dict[str, dict[str, str]] = {}
-    for provider in registry.enabled_mcp_providers():
-        config[provider.id] = {
-            "transport": "http",
-            "url": str(provider.endpoint),
-        }
-    return config
+@dataclass(frozen=True)
+class LoadedToolInventory:
+    tools: list[Any]
+    inventory: ToolInventory
 
 
 async def load_tool_inventory(
-    registry: ToolRegistrySnapshot,
-    registry_path: str | Path | None = None,
-) -> list[Any]:
-    native_tools = load_native_tool_inventory(registry)
-    frontend_tools = load_frontend_tool_inventory(registry)
-    mcp_tools, failures = await load_mcp_tools(registry.enabled_mcp_providers())
-    running_mcp_provider_ids = {provider.id for provider in registry.enabled_mcp_providers()}
-    registered_mcp_tool_names = {
-        tool.name
-        for tool in registry.tools
-        if tool.kind == "mcp" and tool.provider in running_mcp_provider_ids
-    }
-    mcp_tools = [
-        tool
-        for tool in mcp_tools
-        if getattr(tool, "name", None) in registered_mcp_tool_names
-    ]
+    capabilities: CapabilityRegistry,
+    runtime: ToolRuntimeState,
+    *,
+    session_manager: Any,
+) -> LoadedToolInventory:
+    native_tools = load_native_tool_inventory(runtime)
+    frontend_tools = load_frontend_tool_inventory(runtime)
+    mcp_tools, failures = await session_manager.load_runtime_tools(
+        mcp_runtime_provider_specs(runtime)
+    )
     logger = logging.getLogger("agent.tools")
     for failure in failures:
         logger.warning(
             "mcp_provider_failed",
             extra={"provider_id": failure.provider_id, "error": failure.error},
         )
-        if registry_path is not None:
-            try:
-                mark_mcp_provider_failed(
-                    registry_path,
-                    failure.provider_id,
-                    failure.error,
-                )
-            except Exception as exc:
-                logger.warning(
-                    "mcp_provider_status_update_failed",
-                    extra={
-                        "provider_id": failure.provider_id,
-                        "error": str(exc),
-                    },
-                )
-    return [*native_tools, *mcp_tools, *frontend_tools]
+
+    all_tools = [*native_tools, *mcp_tools, *frontend_tools]
+    metadata = static_tool_metadata(capabilities, runtime)
+    handlers = {
+        getattr(tool, "name", ""): tool
+        for tool in all_tools
+        if getattr(tool, "name", None)
+    }
+    inventory = build_tool_inventory(
+        capabilities=capabilities,
+        runtime=runtime,
+        metadata=metadata,
+        handlers=handlers,
+    )
+    allowed_tool_names = {item.name for item in inventory.items}
+    return LoadedToolInventory(
+        tools=[
+            tool
+            for tool in all_tools
+            if getattr(tool, "name", None) in allowed_tool_names
+        ],
+        inventory=inventory,
+    )
+
+
+def mcp_runtime_provider_specs(runtime: ToolRuntimeState) -> list[McpRuntimeProviderSpec]:
+    specs: list[McpRuntimeProviderSpec] = []
+    for provider in runtime.providers:
+        if provider.status != "running" or not provider.endpoint:
+            continue
+        specs.append(
+            McpRuntimeProviderSpec(
+                providerId=provider.providerId,
+                endpoint=provider.endpoint,
+                sessionMode=provider.sessionMode or "stateful",
+                runtimeRevision=runtime.revision,
+            )
+        )
+    return specs
+
+
+def static_tool_metadata(
+    capabilities: CapabilityRegistry,
+    runtime: ToolRuntimeState,
+) -> list[ToolMetadata]:
+    metadata: list[ToolMetadata] = []
+    for tool in runtime.tools:
+        try:
+            capability = capabilities.by_id(tool.capabilityId)
+        except KeyError:
+            continue
+        if capability.providerId != tool.providerId:
+            continue
+        metadata.append(
+            ToolMetadata(
+                name=tool.toolName,
+                capabilityId=tool.capabilityId,
+                providerId=tool.providerId,
+                action=tool.action,
+                risks=tool.risks,
+                execution=tool.execution,
+                schemaKnownAtStartup=True,
+            )
+        )
+    return metadata
+
+
+def running_mcp_provider_ids(runtime: ToolRuntimeState) -> set[str]:
+    return {
+        provider.providerId
+        for provider in runtime.providers
+        if provider.status == "running" and provider.endpoint
+    }
+

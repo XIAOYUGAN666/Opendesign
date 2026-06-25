@@ -23,6 +23,8 @@
       "properties": {
         "providerId": { "type": "string", "minLength": 1 },
         "status": { "enum": ["running", "stopped", "error", "unknown"] },
+        "endpoint": { "type": "string", "minLength": 1 },
+        "sessionMode": { "enum": ["stateful", "stateless"] },
         "message": { "type": "string" }
       },
       "additionalProperties": false
@@ -33,6 +35,8 @@
         "toolName",
         "capabilityId",
         "providerId",
+        "action",
+        "risks",
         "enabled",
         "execution"
       ],
@@ -40,6 +44,12 @@
         "toolName": { "type": "string", "minLength": 1 },
         "capabilityId": { "type": "string", "minLength": 1 },
         "providerId": { "type": "string", "minLength": 1 },
+        "action": { "type": "string", "minLength": 1 },
+        "risks": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        },
         "enabled": { "type": "boolean" },
         "execution": { "enum": ["server", "mcp", "client"] },
         "ui": {

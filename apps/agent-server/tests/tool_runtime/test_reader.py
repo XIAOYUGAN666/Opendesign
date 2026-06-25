@@ -28,6 +28,8 @@ def valid_runtime_state() -> dict[str, object]:
                 "toolName": "dlubal_rfem_get_active_model_info",
                 "capabilityId": "rfem_software",
                 "providerId": "dlubal-rfem-mcp_server",
+                "action": "read",
+                "risks": ["read"],
                 "enabled": True,
                 "execution": "mcp",
                 "ui": {"placement": "panel"},

@@ -61,11 +61,19 @@ async def _resolve_harness_policy(state: GovernanceState) -> dict:
     }
 
 
-async def _resolve_visible_tools(state: GovernanceState) -> dict:
-    capabilities = _capability_registry(state)
-    runtime = _tool_runtime_state(state)
+async def _resolve_visible_tools(
+    state: GovernanceState,
+    *,
+    default_capability_registry: CapabilityRegistry | None = None,
+    default_tool_runtime_state: ToolRuntimeState | None = None,
+    default_inventory: ToolInventory | None = None,
+) -> dict:
+    capabilities = _capability_registry(state, default_capability_registry)
+    runtime = _tool_runtime_state(state, default_tool_runtime_state)
     policy = state["policy"]
     inventory = state.get("inventory")
+    if not isinstance(inventory, ToolInventory):
+        inventory = default_inventory
     visibility = resolve_tool_visibility(
         capabilities,
         runtime,
@@ -82,6 +90,7 @@ async def _resolve_visible_tools(state: GovernanceState) -> dict:
     return {
         "capabilityRegistry": capabilities,
         "toolRuntimeState": runtime,
+        "inventory": inventory,
         "visibleToolNames": visible_tools,
         "hiddenToolsWithReasons": hidden_tools,
         "providerRuntimeRevision": runtime.revision,
@@ -147,7 +156,21 @@ async def _finalize_trace(state: GovernanceState) -> dict:
     }
 
 
-def create_governance_graph(deep_agent: object | None) -> Any:
+def create_governance_graph(
+    deep_agent: object | None,
+    *,
+    default_capability_registry: CapabilityRegistry | None = None,
+    default_tool_runtime_state: ToolRuntimeState | None = None,
+    default_inventory: ToolInventory | None = None,
+) -> Any:
+    async def resolve_visible_tools(state: GovernanceState) -> dict:
+        return await _resolve_visible_tools(
+            state,
+            default_capability_registry=default_capability_registry,
+            default_tool_runtime_state=default_tool_runtime_state,
+            default_inventory=default_inventory,
+        )
+
     async def run_selected_route(state: GovernanceState) -> dict:
         return await _run_selected_route(state, deep_agent)
 
@@ -161,7 +184,7 @@ def create_governance_graph(deep_agent: object | None) -> Any:
     graph.add_node("classify_task", _classify)
     graph.add_node("detect_required_capabilities", _detect_required_capabilities)
     graph.add_node("resolve_harness_policy", _resolve_harness_policy)
-    graph.add_node("resolve_visible_tools", _resolve_visible_tools)
+    graph.add_node("resolve_visible_tools", resolve_visible_tools)
     graph.add_node("select_workflow", _select_workflow)
     graph.add_node("run_selected_route", run_selected_route)
     if deep_agent is not None:
@@ -193,10 +216,15 @@ def _mark(state: GovernanceState, node_name: str) -> list[str]:
     return [*state.get("nodeOrder", []), node_name]
 
 
-def _capability_registry(state: GovernanceState) -> CapabilityRegistry:
+def _capability_registry(
+    state: GovernanceState,
+    default_capability_registry: CapabilityRegistry | None = None,
+) -> CapabilityRegistry:
     registry = state.get("capabilityRegistry")
     if isinstance(registry, CapabilityRegistry):
         return registry
+    if default_capability_registry is not None:
+        return default_capability_registry
     return CapabilityRegistry(
         capabilities=[
             Capability(
@@ -213,18 +241,23 @@ def _capability_registry(state: GovernanceState) -> CapabilityRegistry:
                 providerId="opendesign-system",
                 domain="web",
                 resourceType="external_web",
-                actions=["read"],
-                risks=["read"],
+                actions=["search"],
+                risks=["external_effect"],
                 execution="server",
             ),
         ]
     )
 
 
-def _tool_runtime_state(state: GovernanceState) -> ToolRuntimeState:
+def _tool_runtime_state(
+    state: GovernanceState,
+    default_tool_runtime_state: ToolRuntimeState | None = None,
+) -> ToolRuntimeState:
     runtime = state.get("toolRuntimeState")
     if isinstance(runtime, ToolRuntimeState):
         return runtime
+    if default_tool_runtime_state is not None:
+        return default_tool_runtime_state
     return ToolRuntimeState(
         revision=1,
         providers=[ProviderRuntime(providerId="opendesign-system", status="running")],
@@ -233,6 +266,8 @@ def _tool_runtime_state(state: GovernanceState) -> ToolRuntimeState:
                 toolName="read_system_status",
                 capabilityId="system_status",
                 providerId="opendesign-system",
+                action="read",
+                risks=["read"],
                 enabled=True,
                 execution="server",
             ),
@@ -240,6 +275,8 @@ def _tool_runtime_state(state: GovernanceState) -> ToolRuntimeState:
                 toolName="web_search",
                 capabilityId="web_search",
                 providerId="opendesign-system",
+                action="search",
+                risks=["external_effect"],
                 enabled=True,
                 execution="server",
             ),

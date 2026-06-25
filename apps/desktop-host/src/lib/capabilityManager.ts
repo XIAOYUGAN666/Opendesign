@@ -3,24 +3,17 @@ import {
   type CapabilityRegistrySnapshot,
   type CapabilitySnapshot,
 } from "./capabilityRegistry";
-import type {
-  ProviderKind,
-  ProviderStatus,
-  RiskLevel,
-  ToolCapability,
-  ToolDomain,
-  ToolExecution,
-  ToolProviderSnapshot,
-  ToolRegistrySnapshot,
-  ToolSnapshot,
-} from "./toolRegistry";
 import {
   findRuntimeProvider,
   unavailableReason,
+  type RuntimeExecution,
   type RuntimeProviderStatus,
   type RuntimeUnavailableReason,
   type ToolRuntimeStateSnapshot,
 } from "./toolRuntimeState";
+
+export type ProviderKind = "mcp" | "native" | "frontend";
+export type DecisionType = "approve" | "reject" | "edit" | "respond";
 
 export type CapabilityItem = {
   toolName: string;
@@ -32,9 +25,39 @@ export type CapabilityItem = {
   action: string;
   risk: string;
   enabled: boolean;
-  execution: ToolExecution;
+  execution: RuntimeExecution;
   approvalRequired: boolean;
   unavailableReason: RuntimeUnavailableReason;
+};
+
+export type CapabilityProviderItem = {
+  id: string;
+  name: string;
+  kind: ProviderKind;
+  status: RuntimeProviderStatus;
+  endpoint?: string;
+  description?: string;
+  error?: string;
+  sessionMode?: "stateful" | "stateless";
+};
+
+export type CapabilityToolItem = {
+  name: string;
+  displayName: string;
+  provider: string;
+  kind: ProviderKind;
+  category: string;
+  risk: string;
+  enabled: boolean;
+  description?: string;
+  interrupt: {
+    required: boolean;
+    allowedDecisions: DecisionType[];
+    description: string;
+  };
+  domain: string;
+  capability?: string;
+  execution: RuntimeExecution;
 };
 
 export function buildCapabilityItems(
@@ -55,8 +78,8 @@ export function buildCapabilityItems(
       providerName: capability?.displayName || tool.providerId,
       providerStatus,
       domain: capability?.domain || "unknown",
-      action: joinMetadata(capability?.actions, "unknown"),
-      risk: joinMetadata(capability?.risks, "unknown"),
+      action: tool.action || joinMetadata(capability?.actions, "unknown"),
+      risk: joinMetadata(tool.risks, joinMetadata(capability?.risks, "unknown")),
       enabled: tool.enabled,
       execution: tool.execution,
       approvalRequired: capabilityRequiresApproval(capability),
@@ -65,27 +88,11 @@ export function buildCapabilityItems(
   });
 }
 
-export function buildLegacyToolRegistrySnapshot(
+export function buildCapabilityProviders(
   registry: CapabilityRegistrySnapshot | null,
   runtimeState: ToolRuntimeStateSnapshot | null,
-): ToolRegistrySnapshot | null {
-  if (!registry || !runtimeState) return null;
-  const providers = buildLegacyProviders(registry, runtimeState);
-  const tools = buildCapabilityItems(registry, runtimeState).map((item) =>
-    legacyToolSnapshot(item),
-  );
-  return {
-    revision: runtimeState.revision,
-    updatedAt: new Date(0).toISOString(),
-    providers,
-    tools,
-  };
-}
-
-function buildLegacyProviders(
-  registry: CapabilityRegistrySnapshot,
-  runtimeState: ToolRuntimeStateSnapshot,
-): ToolProviderSnapshot[] {
+): CapabilityProviderItem[] {
+  if (!registry || !runtimeState) return [];
   return runtimeState.providers.map((provider) => {
     const capability = registry.capabilities.find(
       (candidate) => candidate.providerId === provider.providerId,
@@ -94,16 +101,25 @@ function buildLegacyProviders(
       id: provider.providerId,
       name: capability?.displayName || provider.providerId,
       kind: providerKind(capability),
-      status: legacyProviderStatus(provider.status),
+      status: provider.status,
+      endpoint: provider.endpoint,
       description: capability?.description,
       error: provider.status === "error" ? provider.message : undefined,
-      sessionMode: capability?.execution === "mcp" ? "stateful" : "stateless",
-      reloadPolicy: "dynamic_filter",
+      sessionMode: provider.sessionMode,
     };
   });
 }
 
-function legacyToolSnapshot(item: CapabilityItem): ToolSnapshot {
+export function buildCapabilityTools(
+  registry: CapabilityRegistrySnapshot | null,
+  runtimeState: ToolRuntimeStateSnapshot | null,
+): CapabilityToolItem[] {
+  return buildCapabilityItems(registry, runtimeState).map((item) =>
+    capabilityToolItem(item),
+  );
+}
+
+function capabilityToolItem(item: CapabilityItem): CapabilityToolItem {
   const firstRisk = firstToken(item.risk);
   const firstAction = firstToken(item.action);
   return {
@@ -112,7 +128,7 @@ function legacyToolSnapshot(item: CapabilityItem): ToolSnapshot {
     provider: item.providerId,
     kind: executionKind(item.execution),
     category: firstAction,
-    risk: riskLevel(firstRisk),
+    risk: firstRisk,
     enabled: item.enabled,
     interrupt: {
       required: item.approvalRequired,
@@ -121,8 +137,8 @@ function legacyToolSnapshot(item: CapabilityItem): ToolSnapshot {
         : [],
       description: item.approvalRequired ? "Capability requires approval." : "",
     },
-    domain: item.domain as ToolDomain,
-    capability: toolCapability(firstAction),
+    domain: item.domain,
+    capability: firstAction,
     execution: item.execution,
   };
 }
@@ -148,7 +164,7 @@ function joinMetadata(values: string[] | undefined, fallback: string) {
 
 function normalizeProviderStatus(status?: string): RuntimeProviderStatus {
   if (status === "running") return "running";
-  if (status === "stopped" || status === "installed") return "stopped";
+  if (status === "stopped") return "stopped";
   if (status === "error") return "error";
   return "unknown";
 }
@@ -159,50 +175,10 @@ function providerKind(capability: CapabilitySnapshot | undefined): ProviderKind 
   return "native";
 }
 
-function legacyProviderStatus(status: RuntimeProviderStatus): ProviderStatus {
-  if (
-    status === "running" ||
-    status === "stopped" ||
-    status === "error"
-  ) {
-    return status;
-  }
-  return "stopped";
-}
-
-function executionKind(execution: ToolExecution): ProviderKind {
+function executionKind(execution: RuntimeExecution): ProviderKind {
   if (execution === "mcp") return "mcp";
   if (execution === "client") return "frontend";
   return "native";
-}
-
-function riskLevel(risk: string): RiskLevel {
-  if (
-    risk === "read" ||
-    risk === "write" ||
-    risk === "execute" ||
-    risk === "export" ||
-    risk === "external_effect" ||
-    risk === "destructive"
-  ) {
-    return risk;
-  }
-  return "read";
-}
-
-function toolCapability(action: string): ToolCapability | undefined {
-  if (
-    action === "search" ||
-    action === "read" ||
-    action === "create" ||
-    action === "update" ||
-    action === "delete" ||
-    action === "execute" ||
-    action === "export"
-  ) {
-    return action;
-  }
-  return undefined;
 }
 
 function firstToken(value: string) {

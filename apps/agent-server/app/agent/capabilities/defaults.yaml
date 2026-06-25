@@ -9,7 +9,7 @@ capabilities:
     execution: server
     profiles: {}
   - capabilityId: web_search
-    providerId: opendesign-agent-native
+    providerId: opendesign-system
     domain: web
     resourceType: external_web
     actions: [search]

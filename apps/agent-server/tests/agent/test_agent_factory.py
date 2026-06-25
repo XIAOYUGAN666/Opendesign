@@ -7,6 +7,8 @@ import pytest
 
 from app.agent.agent import make_agent
 from app.agent.models import AgentRuntimeContext, DEFAULT_MODEL_ID
+from app.agent.tool_loader import LoadedToolInventory
+from app.agent.tools.inventory import ToolInventory
 
 
 @pytest.mark.asyncio
@@ -16,10 +18,10 @@ async def test_make_agent_builds_deep_agent_with_native_models(monkeypatch: pyte
     default_model = object()
     models = {DEFAULT_MODEL_ID: default_model}
     tools = [object()]
-    registry = MagicMock()
-    registered_tool_snapshots = [object()]
-    registry.tools = registered_tool_snapshots
-    registry_path = object()
+    inventory = ToolInventory(items=[])
+    loaded_tools = LoadedToolInventory(tools=tools, inventory=inventory)
+    capability_registry = object()
+    runtime_state = object()
     router = object()
     tool_observability = object()
     skills_backend = object()
@@ -37,18 +39,19 @@ async def test_make_agent_builds_deep_agent_with_native_models(monkeypatch: pyte
         return models
 
     async def fake_load_tool_inventory(
-        received_registry: object,
+        received_capabilities: object,
+        received_runtime: object,
         *,
-        registry_path: object,
-    ) -> list[object]:
+        session_manager: object,
+    ) -> LoadedToolInventory:
         call_order.append("load_tool_inventory")
-        assert received_registry is registry
-        assert registry_path is expected_registry_path
-        return tools
+        assert received_capabilities is capability_registry
+        assert received_runtime is runtime_state
+        assert session_manager is not None
+        return loaded_tools
 
     create_governed_deep_agent = MagicMock(return_value=deep_agent)
     create_governance_graph = MagicMock(return_value=governance_graph)
-    expected_registry_path = registry_path
 
     monkeypatch.setattr("app.agent.agent.load_settings", fake_load_settings)
     monkeypatch.setattr(
@@ -56,11 +59,8 @@ async def test_make_agent_builds_deep_agent_with_native_models(monkeypatch: pyte
         lambda received_settings: call_order.append("configure_observability"),
     )
     monkeypatch.setattr("app.agent.agent.create_model_catalog", fake_create_model_catalog)
-    monkeypatch.setattr("app.agent.agent.default_registry_path", lambda: registry_path)
-    monkeypatch.setattr(
-        "app.agent.agent.read_tool_registry",
-        lambda received_path: registry if received_path is registry_path else None,
-    )
+    monkeypatch.setattr("app.agent.agent.read_capability_registry", lambda: capability_registry)
+    monkeypatch.setattr("app.agent.agent.read_tool_runtime_state", lambda: runtime_state)
     monkeypatch.setattr("app.agent.agent.load_tool_inventory", fake_load_tool_inventory)
     monkeypatch.setattr("app.agent.agent.create_model_router", lambda received_models, logger: router)
     monkeypatch.setattr("app.agent.agent.create_tool_observability", lambda logger: tool_observability)
@@ -91,7 +91,12 @@ async def test_make_agent_builds_deep_agent_with_native_models(monkeypatch: pyte
     assert contract.context_schema is AgentRuntimeContext
     assert contract.router is router
     assert contract.observability is tool_observability
-    create_governance_graph.assert_called_once_with(deep_agent=deep_agent)
+    create_governance_graph.assert_called_once_with(
+        deep_agent=deep_agent,
+        default_capability_registry=capability_registry,
+        default_tool_runtime_state=runtime_state,
+        default_inventory=inventory,
+    )
 
 
 @pytest.mark.asyncio
@@ -99,9 +104,7 @@ async def test_make_agent_loads_skills_backend_off_event_loop(monkeypatch: pytes
     settings = object()
     default_model = object()
     models = {DEFAULT_MODEL_ID: default_model}
-    registry = MagicMock()
-    registry.tools = []
-    registry_path = object()
+    inventory = ToolInventory(items=[])
     skills_backend = object()
     skills = ["/skills/"]
     ran_on_event_loop: bool | None = None
@@ -119,9 +122,12 @@ async def test_make_agent_loads_skills_backend_off_event_loop(monkeypatch: pytes
     monkeypatch.setattr("app.agent.agent.load_settings", lambda: settings)
     monkeypatch.setattr("app.agent.agent.configure_observability", lambda received_settings: None)
     monkeypatch.setattr("app.agent.agent.create_model_catalog", lambda received_settings: models)
-    monkeypatch.setattr("app.agent.agent.default_registry_path", lambda: registry_path)
-    monkeypatch.setattr("app.agent.agent.read_tool_registry", lambda received_path: registry)
-    monkeypatch.setattr("app.agent.agent.load_tool_inventory", AsyncMock(return_value=[]))
+    monkeypatch.setattr("app.agent.agent.read_capability_registry", lambda: object())
+    monkeypatch.setattr("app.agent.agent.read_tool_runtime_state", lambda: object())
+    monkeypatch.setattr(
+        "app.agent.agent.load_tool_inventory",
+        AsyncMock(return_value=LoadedToolInventory(tools=[], inventory=inventory)),
+    )
     monkeypatch.setattr("app.agent.agent.create_model_router", lambda received_models, logger: object())
     monkeypatch.setattr("app.agent.agent.create_tool_observability", lambda logger: object())
     monkeypatch.setattr("app.agent.agent.create_skills_backend", fake_create_skills_backend)

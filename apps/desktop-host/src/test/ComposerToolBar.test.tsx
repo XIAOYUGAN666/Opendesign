@@ -2,24 +2,15 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ComposerToolBar } from "@/tools/ComposerToolBar";
 
-vi.mock("@/tools/ToolRegistryProvider", () => ({
-  useToolRegistry: () => ({
-    tools: [
+vi.mock("@/capabilities/CapabilityManagerProvider", () => ({
+  useCapabilityManager: () => ({
+    capabilities: [
       {
-        provider: "opendesign-agent-native",
-        name: "web_search",
+        providerId: "opendesign-system",
+        toolName: "web_search",
         enabled: false,
       },
     ],
-    providers: [],
-    isMutating: false,
-    setToolEnabled: vi.fn(),
-  }),
-}));
-
-vi.mock("@/capabilities/CapabilityManagerProvider", () => ({
-  useCapabilityManager: () => ({
-    capabilities: [],
     enabledCount: 0,
     isMutating: false,
     setCapabilityEnabled: vi.fn(),

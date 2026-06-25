@@ -7,12 +7,6 @@ pub fn opendesign_data_dir() -> PathBuf {
         .join("OpenDesign")
 }
 
-pub fn default_tool_registry_path() -> PathBuf {
-    opendesign_data_dir()
-        .join("tool-registry")
-        .join("current.json")
-}
-
 pub fn default_tool_history_path() -> PathBuf {
     opendesign_data_dir()
         .join("tool-history")

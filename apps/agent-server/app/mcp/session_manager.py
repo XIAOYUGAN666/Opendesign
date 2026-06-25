@@ -9,7 +9,6 @@ from langchain_mcp_adapters.client import MultiServerMCPClient
 from langchain_mcp_adapters.tools import load_mcp_tools
 
 from app.mcp.client import McpProviderFailure
-from app.tool_registry.schema import ToolProviderSnapshot
 
 
 @dataclass
@@ -33,22 +32,6 @@ class McpRuntimeProviderSpec:
 class McpSessionManager:
     def __init__(self) -> None:
         self._stateful_sessions: dict[str, _StatefulProviderSession] = {}
-
-    async def load_tools(
-        self,
-        providers: list[ToolProviderSnapshot],
-    ) -> tuple[list[Any], list[McpProviderFailure]]:
-        specs = [
-            McpRuntimeProviderSpec(
-                providerId=provider.id,
-                endpoint=str(provider.endpoint),
-                sessionMode=provider.session_mode,
-                runtimeRevision=0,
-            )
-            for provider in providers
-            if provider.endpoint is not None
-        ]
-        return await self.load_runtime_tools(specs)
 
     async def load_runtime_tools(
         self,

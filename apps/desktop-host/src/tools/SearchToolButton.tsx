@@ -1,16 +1,16 @@
 import { Button } from "@/components/ui/button";
+import { useCapabilityManager } from "@/capabilities/CapabilityManagerProvider";
 import { SearchIcon } from "lucide-react";
-import { useToolRegistry } from "./ToolRegistryProvider";
 
-const NATIVE_PROVIDER_ID = "opendesign-agent-native";
+const SYSTEM_PROVIDER_ID = "opendesign-system";
 const WEB_SEARCH_TOOL_NAME = "web_search";
 
 export function SearchToolButton() {
-  const registry = useToolRegistry();
-  const tool = registry.tools.find(
+  const manager = useCapabilityManager();
+  const tool = manager.capabilities.find(
     (candidate) =>
-      candidate.provider === NATIVE_PROVIDER_ID &&
-      candidate.name === WEB_SEARCH_TOOL_NAME,
+      candidate.providerId === SYSTEM_PROVIDER_ID &&
+      candidate.toolName === WEB_SEARCH_TOOL_NAME,
   );
   const enabled = Boolean(tool?.enabled);
 
@@ -21,10 +21,10 @@ export function SearchToolButton() {
       variant={enabled ? "secondary" : "ghost"}
       aria-pressed={enabled}
       aria-label={enabled ? "关闭网页搜索工具" : "开启网页搜索工具"}
-      disabled={!tool || registry.isMutating}
+      disabled={!tool || manager.isMutating}
       onClick={() =>
-        void registry.setToolEnabled(
-          NATIVE_PROVIDER_ID,
+        void manager.setCapabilityEnabled(
+          SYSTEM_PROVIDER_ID,
           WEB_SEARCH_TOOL_NAME,
           !enabled,
         )

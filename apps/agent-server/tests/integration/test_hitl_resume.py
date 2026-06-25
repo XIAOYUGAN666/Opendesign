@@ -64,6 +64,8 @@ def runtime(
                 toolName="software_update",
                 capabilityId="software_write",
                 providerId="software",
+                action="update",
+                risks=["write"],
                 enabled=enabled,
                 execution="mcp",
             )

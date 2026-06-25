@@ -11,6 +11,6 @@ use crate::{
 #[tauri::command]
 pub async fn get_capability_registry() -> Result<CapabilityRegistrySnapshot, String> {
     CapabilityRegistryStore::new(default_capability_registry_path())
-        .read_existing()
+        .read_or_default()
         .map_err(|error| error.to_string())
 }

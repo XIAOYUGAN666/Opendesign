@@ -115,6 +115,8 @@ def runtime_state(
                 toolName=tool_name,
                 capabilityId=capability_id,
                 providerId="provider-a",
+                action="read",
+                risks=["read"],
                 enabled=enabled,
                 execution="mcp",
             )

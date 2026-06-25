@@ -4,7 +4,7 @@ from app.agent.governance.capability_detection import detect_required_capabiliti
 def test_current_lookup_requires_web_search() -> None:
     assert detect_required_capabilities("current_lookup")[0].model_dump() == {
         "domain": "web",
-        "actions": ["read"],
+        "actions": ["search"],
         "preferredCapabilityIds": ["web_search"],
     }
 

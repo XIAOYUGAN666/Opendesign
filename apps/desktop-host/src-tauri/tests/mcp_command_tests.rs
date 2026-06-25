@@ -3,10 +3,10 @@ use std::{fs, path::PathBuf, time::Duration};
 use opendesign_desktop_host::{
     commands::mcp_servers::{
         require_installed_provider, start_mcp_server_with_runtime,
-        start_mcp_server_with_runtime_state,
     },
     services::{
-        rfem_runtime::RfemRuntime, tool_registry_store::ToolRegistryStore,
+        capability_registry_store::CapabilityRegistryStore,
+        rfem_runtime::RfemRuntime,
         tool_runtime_state_store::ToolRuntimeStateStore,
     },
 };
@@ -16,7 +16,7 @@ const RFEM_PROVIDER_ID: &str = "dlubal-rfem-mcp_server";
 #[tokio::test]
 async fn start_rejects_provider_missing_from_registry() {
     let temp = tempfile::tempdir().expect("temp");
-    let store = ToolRegistryStore::new(temp.path().join("current.json"));
+    let store = ToolRuntimeStateStore::new(temp.path().join("runtime.json"));
 
     let error = require_installed_provider(&store, RFEM_PROVIDER_ID)
         .expect_err("not installed")
@@ -48,12 +48,14 @@ async fn missing_api_key_returns_actionable_provider_error_snapshot() {
         env_file: env_file.clone(),
         history_path: temp.path().join("recent.json"),
     };
-    let store = ToolRegistryStore::new(temp.path().join("current.json"));
+    let capability_store = CapabilityRegistryStore::new(temp.path().join("capabilities.json"));
+    let runtime_store = ToolRuntimeStateStore::new(temp.path().join("runtime.json"));
 
     let snapshot = start_mcp_server_with_runtime(
         RFEM_PROVIDER_ID,
         &runtime,
-        &store,
+        &capability_store,
+        &runtime_store,
         8765,
         Duration::from_millis(10),
     )
@@ -63,10 +65,10 @@ async fn missing_api_key_returns_actionable_provider_error_snapshot() {
     let provider = snapshot
         .providers
         .iter()
-        .find(|provider| provider.id == RFEM_PROVIDER_ID)
+        .find(|provider| provider.provider_id == RFEM_PROVIDER_ID)
         .expect("rfem provider");
     assert_eq!(provider.status, "error");
-    let error = provider.error.as_deref().expect("provider error");
+    let error = provider.message.as_deref().expect("provider error");
     assert!(error.contains("DLUBAL_RFEM_API_KEY"));
     assert!(error.contains(&env_file.display().to_string()));
     assert!(!error.contains("must-not-leak"));
@@ -90,13 +92,13 @@ async fn start_error_syncs_runtime_state() {
         env_file,
         history_path: temp.path().join("recent.json"),
     };
-    let store = ToolRegistryStore::new(temp.path().join("current.json"));
+    let capability_store = CapabilityRegistryStore::new(temp.path().join("capabilities.json"));
     let runtime_store = ToolRuntimeStateStore::new(temp.path().join("runtime.json"));
 
-    start_mcp_server_with_runtime_state(
+    start_mcp_server_with_runtime(
         RFEM_PROVIDER_ID,
         &runtime,
-        &store,
+        &capability_store,
         &runtime_store,
         8765,
         Duration::from_millis(10),

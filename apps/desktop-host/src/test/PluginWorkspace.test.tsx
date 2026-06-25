@@ -5,28 +5,28 @@ import { PluginCatalogSidebar } from "../plugins/PluginCatalogSidebar";
 import { PluginDetailsView } from "../plugins/PluginDetailsView";
 import type { PluginCatalogEntry } from "../lib/pluginCatalog";
 import type {
-  ToolCallHistoryRecord,
-  ToolProviderSnapshot,
-  ToolSnapshot,
-} from "../lib/toolRegistry";
+  CapabilityProviderItem,
+  CapabilityToolItem,
+} from "../lib/capabilityManager";
+import type { ToolCallHistoryRecord } from "../lib/toolHistory";
 
 const mocks = vi.hoisted(() => ({
   installProvider: vi.fn(),
   startProvider: vi.fn(),
   stopProvider: vi.fn(),
   refreshHealth: vi.fn(),
-  setToolEnabled: vi.fn(),
+  setCapabilityEnabled: vi.fn(),
   catalog: [] as PluginCatalogEntry[],
-  provider: null as ToolProviderSnapshot | null,
-  tools: [] as ToolSnapshot[],
+  provider: null as CapabilityProviderItem | null,
+  tools: [] as CapabilityToolItem[],
   history: [] as ToolCallHistoryRecord[],
   installingProviderId: null as string | null,
 }));
 
 const RFEM_PROVIDER_ID = "dlubal-rfem-mcp_server";
 
-vi.mock("@/tools/ToolRegistryProvider", () => ({
-  useToolRegistry: () => ({
+vi.mock("@/capabilities/CapabilityManagerProvider", () => ({
+  useCapabilityManager: () => ({
     catalog: mocks.catalog,
     providers: mocks.provider ? [mocks.provider] : [],
     tools: mocks.tools,
@@ -41,7 +41,7 @@ vi.mock("@/tools/ToolRegistryProvider", () => ({
     startProvider: mocks.startProvider,
     stopProvider: mocks.stopProvider,
     refreshHealth: mocks.refreshHealth,
-    setToolEnabled: mocks.setToolEnabled,
+    setCapabilityEnabled: mocks.setCapabilityEnabled,
     refreshHistory: vi.fn(),
     reload: vi.fn(),
     providerById: (providerId: string) =>
@@ -135,7 +135,7 @@ describe("plugin workspace", () => {
     expect(screen.getAllByText("dlubal_rfem_health_check").length).toBeGreaterThan(0);
 
     await user.click(screen.getByRole("button", { name: "禁用 检查 RFEM 状态" }));
-    expect(mocks.setToolEnabled).toHaveBeenCalledWith(
+    expect(mocks.setCapabilityEnabled).toHaveBeenCalledWith(
       RFEM_PROVIDER_ID,
       "dlubal_rfem_health_check",
       false,

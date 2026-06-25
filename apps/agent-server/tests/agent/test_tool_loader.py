@@ -1,174 +1,185 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import Mock
 
 import pytest
 from langchain_tavily import TavilySearch
 
-from app.agent.tool_loader import build_mcp_server_config, load_tool_inventory
+from app.agent.capabilities.models import Capability, CapabilityRegistry
+from app.agent.tool_loader import (
+    load_tool_inventory,
+    mcp_runtime_provider_specs,
+    static_tool_metadata,
+)
 from app.mcp.client import McpProviderFailure
 from app.settings import MissingSettingsError
-from app.tool_registry.schema import ToolRegistrySnapshot
+from app.tool_runtime.schema import ProviderRuntime, ToolRuntime, ToolRuntimeState
+
+
+class FakeSessionManager:
+    def __init__(
+        self,
+        *,
+        tools: list[object] | None = None,
+        failures: list[McpProviderFailure] | None = None,
+    ) -> None:
+        self.tools = tools or []
+        self.failures = failures or []
+        self.providers: list[object] = []
+
+    async def load_runtime_tools(
+        self,
+        providers: list[object],
+    ) -> tuple[list[object], list[McpProviderFailure]]:
+        self.providers = providers
+        return self.tools, self.failures
 
 
 @pytest.fixture
-def registry() -> ToolRegistrySnapshot:
-    return ToolRegistrySnapshot.model_validate(
-        {
-            "revision": 3,
-            "updatedAt": "2026-06-21T00:00:00Z",
-            "providers": [
-                {
-                    "id": "dlubal-rfem-mcp_server",
-                    "name": "Dlubal RFEM",
-                    "kind": "mcp",
-                    "status": "running",
-                    "endpoint": "http://127.0.0.1:8765/mcp",
-                    "version": "0.2.0",
-                },
-                {
-                    "id": "stopped-provider",
-                    "kind": "mcp",
-                    "status": "stopped",
-                },
-            ],
-            "tools": [
-                {
-                    "name": "dlubal_rfem_get_active_model_info",
-                    "displayName": "读取当前模型",
-                    "provider": "dlubal-rfem-mcp_server",
-                    "kind": "mcp",
-                    "category": "read",
-                    "risk": "read",
-                    "enabled": True,
-                    "description": "Read active RFEM model metadata.",
-                    "source": "manifest",
-                    "interrupt": {"required": False},
-                },
-                {
-                    "name": "dlubal_rfem_run_rfem_script",
-                    "displayName": "执行 RFEM 脚本",
-                    "provider": "dlubal-rfem-mcp_server",
-                    "kind": "mcp",
-                    "category": "execute",
-                    "risk": "execute",
-                    "enabled": False,
-                    "description": "Execute RFEM script.",
-                    "source": "manifest",
-                    "interrupt": {
-                        "required": True,
-                        "allowedDecisions": ["approve", "reject"],
-                    },
-                },
-            ],
-        }
+def capabilities() -> CapabilityRegistry:
+    return CapabilityRegistry(
+        capabilities=[
+            Capability(
+                capabilityId="rfem_software",
+                providerId="dlubal-rfem-mcp_server",
+                domain="engineering_software",
+                resourceType="desktop_software",
+                actions=["read", "execute"],
+                risks=["read", "execute"],
+                execution="mcp",
+            ),
+            Capability(
+                capabilityId="web_search",
+                providerId="opendesign-system",
+                domain="web",
+                resourceType="external_web",
+                actions=["search"],
+                risks=["external_effect"],
+                execution="server",
+            ),
+        ]
     )
 
 
-@pytest.fixture
-def registry_with_web_search(registry: ToolRegistrySnapshot) -> ToolRegistrySnapshot:
-    return with_web_search(registry, enabled=True)
-
-
-@pytest.fixture
-def registry_with_disabled_web_search(
-    registry: ToolRegistrySnapshot,
-) -> ToolRegistrySnapshot:
-    return with_web_search(registry, enabled=False)
-
-
-def with_web_search(
-    registry: ToolRegistrySnapshot,
-    *,
-    enabled: bool,
-) -> ToolRegistrySnapshot:
-    raw = registry.model_dump(mode="json", by_alias=True)
-    raw["providers"].append(
-        {
-            "id": "opendesign-agent-native",
-            "name": "OpenDesign 内置工具",
-            "kind": "native",
-            "status": "running",
-            "reloadPolicy": "dynamic_filter",
-        }
+def runtime_state(*, web_search_enabled: bool = True) -> ToolRuntimeState:
+    return ToolRuntimeState(
+        revision=3,
+        providers=[
+            ProviderRuntime(
+                providerId="dlubal-rfem-mcp_server",
+                status="running",
+                endpoint="http://127.0.0.1:8765/mcp",
+                sessionMode="stateful",
+            ),
+            ProviderRuntime(providerId="stopped-provider", status="stopped"),
+            ProviderRuntime(providerId="opendesign-system", status="running"),
+        ],
+        tools=[
+            ToolRuntime(
+                toolName="dlubal_rfem_get_active_model_info",
+                capabilityId="rfem_software",
+                providerId="dlubal-rfem-mcp_server",
+                action="read",
+                risks=["read"],
+                enabled=True,
+                execution="mcp",
+            ),
+            ToolRuntime(
+                toolName="dlubal_rfem_run_rfem_script",
+                capabilityId="rfem_software",
+                providerId="dlubal-rfem-mcp_server",
+                action="execute",
+                risks=["execute"],
+                enabled=False,
+                execution="mcp",
+            ),
+            ToolRuntime(
+                toolName="web_search",
+                capabilityId="web_search",
+                providerId="opendesign-system",
+                action="search",
+                risks=["external_effect"],
+                enabled=web_search_enabled,
+                execution="server",
+            ),
+        ],
     )
-    raw["tools"].append(
-        {
-            "name": "web_search",
-            "displayName": "网页搜索",
-            "provider": "opendesign-agent-native",
-            "kind": "native",
-            "category": "search",
-            "risk": "external_effect",
-            "enabled": enabled,
-            "description": "使用 Tavily 进行外部网页搜索",
-            "source": "builtin",
-            "domain": "web",
-            "capability": "search",
-            "origin": "builtin",
-            "execution": "server",
-            "requirements": {"env": ["TAVILY_API_KEY"]},
-            "ui": {"placement": "composer"},
-            "interrupt": {"required": False},
-        }
-    )
-    return ToolRegistrySnapshot.model_validate(raw)
 
 
-def test_build_mcp_server_config_uses_running_mcp_providers(
-    registry: ToolRegistrySnapshot,
+def test_mcp_runtime_provider_specs_use_running_runtime_providers() -> None:
+    specs = mcp_runtime_provider_specs(runtime_state())
+
+    assert len(specs) == 1
+    spec = specs[0]
+    assert spec.providerId == "dlubal-rfem-mcp_server"
+    assert spec.endpoint == "http://127.0.0.1:8765/mcp"
+    assert spec.sessionMode == "stateful"
+    assert spec.runtimeRevision == 3
+
+
+def test_static_tool_metadata_uses_tool_runtime_action_and_risks(
+    capabilities: CapabilityRegistry,
 ) -> None:
-    config = build_mcp_server_config(registry)
+    metadata = static_tool_metadata(capabilities, runtime_state())
+    script = next(item for item in metadata if item.name == "dlubal_rfem_run_rfem_script")
 
-    assert config == {
-        "dlubal-rfem-mcp_server": {
-            "transport": "http",
-            "url": "http://127.0.0.1:8765/mcp",
-        }
-    }
+    assert script.action == "execute"
+    assert script.risks == ["execute"]
 
 
 @pytest.mark.asyncio
 async def test_tool_inventory_keeps_disabled_mcp_tools_for_dynamic_filtering(
-    registry: ToolRegistrySnapshot,
+    capabilities: CapabilityRegistry,
 ) -> None:
     enabled = SimpleNamespace(name="dlubal_rfem_get_active_model_info")
     disabled = SimpleNamespace(name="dlubal_rfem_run_rfem_script")
-    with patch(
-        "app.agent.tool_loader.load_mcp_tools",
-        new=AsyncMock(return_value=([enabled, disabled], [])),
-    ):
-        tools = await load_tool_inventory(registry)
+    session_manager = FakeSessionManager(tools=[enabled, disabled])
 
-    assert tools == [enabled, disabled]
+    loaded = await load_tool_inventory(
+        capabilities,
+        runtime_state(),
+        session_manager=session_manager,
+    )
+
+    assert [tool.name for tool in loaded.tools] == [
+        "web_search",
+        "dlubal_rfem_get_active_model_info",
+        "dlubal_rfem_run_rfem_script",
+    ]
+    assert {item.name for item in loaded.inventory.items} == {
+        "dlubal_rfem_get_active_model_info",
+        "dlubal_rfem_run_rfem_script",
+        "web_search",
+    }
 
 
 @pytest.mark.asyncio
 async def test_tool_inventory_registers_disabled_native_web_search_without_tavily_key(
-    registry_with_disabled_web_search: ToolRegistrySnapshot,
+    capabilities: CapabilityRegistry,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.delenv("TAVILY_API_KEY", raising=False)
-    with patch("app.tools.native.web_search.TavilySearch", autospec=True) as tavily_type:
-        with patch(
-            "app.agent.tool_loader.load_mcp_tools",
-            new=AsyncMock(return_value=([], [])),
-        ):
-            tools = await load_tool_inventory(registry_with_disabled_web_search)
+    with pytest.MonkeyPatch.context() as context:
+        context.setattr("app.tools.native.web_search.TavilySearch", None)
+        loaded = await load_tool_inventory(
+            capabilities,
+            runtime_state(web_search_enabled=False),
+            session_manager=FakeSessionManager(),
+        )
 
-    tavily_type.assert_not_called()
-    assert [tool.name for tool in tools] == ["web_search"]
+    assert [tool.name for tool in loaded.tools] == ["web_search"]
 
 
 def test_native_web_search_uses_registry_name_and_lazy_tavily(
-    registry_with_web_search: ToolRegistrySnapshot,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("TAVILY_API_KEY", "test-key")
-    with patch("app.tools.native.web_search.TavilySearch", autospec=True) as tavily_type:
+    with pytest.MonkeyPatch.context() as context:
+        tavily_type = Mock()
         tavily = tavily_type.return_value
         tavily.invoke.return_value = {"answer": "sunny"}
+        context.setattr("app.tools.native.web_search.TavilySearch", tavily_type)
         from app.tools.native.web_search import create_web_search_tool
 
         tool = create_web_search_tool()
@@ -183,7 +194,6 @@ def test_native_web_search_uses_registry_name_and_lazy_tavily(
 
 
 def test_native_web_search_requires_tavily_key_only_when_called(
-    registry_with_web_search: ToolRegistrySnapshot,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.delenv("TAVILY_API_KEY", raising=False)
@@ -198,29 +208,21 @@ def test_native_web_search_requires_tavily_key_only_when_called(
 
 
 @pytest.mark.asyncio
-async def test_tool_loader_marks_failed_mcp_provider_error(
-    registry: ToolRegistrySnapshot,
-    tmp_path,
+async def test_tool_loader_reports_failed_mcp_provider_without_registry_writeback(
+    capabilities: CapabilityRegistry,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
-    registry_path = tmp_path / "current.json"
-    registry_path.write_text(registry.model_dump_json(), encoding="utf-8")
-
     failure = McpProviderFailure("dlubal-rfem-mcp_server", "connection refused")
-    with patch(
-        "app.agent.tool_loader.load_mcp_tools",
-        new=AsyncMock(return_value=([], [failure])),
-    ):
-        tools = await load_tool_inventory(registry, registry_path=registry_path)
-
-    updated = ToolRegistrySnapshot.model_validate_json(
-        registry_path.read_text(encoding="utf-8")
+    loaded = await load_tool_inventory(
+        capabilities,
+        runtime_state(),
+        session_manager=FakeSessionManager(failures=[failure]),
     )
-    provider = updated.providers[0]
-    assert tools == []
-    assert provider.status == "error"
-    assert provider.endpoint is None
-    assert provider.error == "connection refused"
-    assert updated.revision == registry.revision + 1
+
+    assert [tool.name for tool in loaded.tools] == ["web_search"]
+    assert "mcp_provider_failed" in caplog.text
+    assert caplog.records[0].provider_id == "dlubal-rfem-mcp_server"
+    assert caplog.records[0].error == "connection refused"
 
 
 def test_real_tavily_schema_exposes_official_dynamic_search_options(

@@ -63,6 +63,12 @@ pub struct ProviderManifestTool {
     pub capability_id: String,
     pub action: String,
     pub risk: String,
+    #[serde(default)]
+    pub display_name: Option<String>,
+    #[serde(default)]
+    pub category: Option<String>,
+    #[serde(default)]
+    pub enabled_by_default: Option<bool>,
     pub description: String,
     #[serde(default)]
     pub interrupt: Option<ProviderManifestInterrupt>,

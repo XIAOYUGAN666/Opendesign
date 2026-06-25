@@ -62,6 +62,8 @@ def running_runtime(*, revision: int = 3) -> ToolRuntimeState:
                 toolName="software_update",
                 capabilityId="software_write",
                 providerId="software",
+                action="update",
+                risks=["write"],
                 enabled=True,
                 execution="mcp",
             )
@@ -78,6 +80,8 @@ def stopped_runtime() -> ToolRuntimeState:
                 toolName="software_update",
                 capabilityId="software_write",
                 providerId="software",
+                action="update",
+                risks=["write"],
                 enabled=True,
                 execution="mcp",
             )

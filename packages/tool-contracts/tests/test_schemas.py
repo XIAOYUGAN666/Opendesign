@@ -65,10 +65,6 @@ def test_real_dlubal_rfem_manifest_tool_names_are_openai_function_compatible() -
     )
 
 
-def test_tool_registry_snapshot_matches_schema() -> None:
-    validate("tool-registry.schema.json", "tool-registry.current.json")
-
-
 def test_capability_registry_matches_schema() -> None:
     validate("capability-registry.schema.json", "capability-registry.example.json")
 

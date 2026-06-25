@@ -5,7 +5,6 @@ from typing import Any
 import pytest
 
 from app.mcp.session_manager import McpRuntimeProviderSpec, McpSessionManager
-from app.tool_registry.schema import ToolProviderSnapshot
 
 
 class FakeSessionContext:
@@ -36,24 +35,16 @@ class FakeMcpClient:
         return FakeSessionContext(f"{provider_id}.session", FakeMcpClient.events)
 
 
-def provider(provider_id: str, *, session_mode: str) -> ToolProviderSnapshot:
-    return ToolProviderSnapshot.model_validate(
-        {
-            "id": provider_id,
-            "name": provider_id,
-            "kind": "mcp",
-            "status": "running",
-            "endpoint": f"http://127.0.0.1:8765/{provider_id}/mcp",
-            "sessionMode": session_mode,
-        }
-    )
-
-
-def runtime_provider(provider_id: str, *, revision: int) -> McpRuntimeProviderSpec:
+def runtime_provider(
+    provider_id: str,
+    *,
+    revision: int = 0,
+    session_mode: str = "stateful",
+) -> McpRuntimeProviderSpec:
     return McpRuntimeProviderSpec(
         providerId=provider_id,
         endpoint=f"http://127.0.0.1:8765/{provider_id}/mcp",
-        sessionMode="stateful",
+        sessionMode=session_mode,
         runtimeRevision=revision,
     )
 
@@ -64,7 +55,9 @@ async def test_stateless_provider_uses_get_tools(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setattr("app.mcp.session_manager.MultiServerMCPClient", FakeMcpClient)
     manager = McpSessionManager()
 
-    tools, failures = await manager.load_tools([provider("docs", session_mode="stateless")])
+    tools, failures = await manager.load_runtime_tools(
+        [runtime_provider("docs", session_mode="stateless")]
+    )
 
     assert tools == ["docs.stateless_tool"]
     assert failures == []
@@ -83,8 +76,8 @@ async def test_stateful_provider_uses_persistent_session(
     )
     manager = McpSessionManager()
 
-    tools, failures = await manager.load_tools(
-        [provider("dlubal-rfem-mcp_server", session_mode="stateful")]
+    tools, failures = await manager.load_runtime_tools(
+        [runtime_provider("dlubal-rfem-mcp_server", session_mode="stateful")]
     )
 
     assert tools == ["dlubal-rfem-mcp_server.session.stateful_tool"]

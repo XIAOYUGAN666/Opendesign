@@ -6,6 +6,10 @@ pub struct ProviderRuntimeSnapshot {
     pub provider_id: String,
     pub status: String,
     #[serde(default)]
+    pub endpoint: Option<String>,
+    #[serde(default)]
+    pub session_mode: Option<String>,
+    #[serde(default)]
     pub message: Option<String>,
 }
 
@@ -22,6 +26,8 @@ pub struct ToolRuntimeSnapshot {
     pub tool_name: String,
     pub capability_id: String,
     pub provider_id: String,
+    pub action: String,
+    pub risks: Vec<String>,
     pub enabled: bool,
     pub execution: String,
     #[serde(default)]

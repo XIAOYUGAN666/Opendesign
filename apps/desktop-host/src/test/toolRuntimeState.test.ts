@@ -11,7 +11,11 @@ const snapshot = {
   version: 1,
   revision: 3,
   providers: [
-    { providerId: "opendesign-agent-native", status: "running" },
+    {
+      providerId: "opendesign-system",
+      status: "running",
+      sessionMode: "stateless",
+    },
     {
       providerId: "dlubal-rfem-mcp_server",
       status: "stopped",
@@ -22,7 +26,9 @@ const snapshot = {
     {
       toolName: "web_search",
       capabilityId: "web_search",
-      providerId: "opendesign-agent-native",
+      providerId: "opendesign-system",
+      action: "search",
+      risks: ["external_effect"],
       enabled: true,
       execution: "server",
       ui: { placement: "toolbar" },
@@ -31,6 +37,8 @@ const snapshot = {
       toolName: "dlubal_rfem_get_active_model_info",
       capabilityId: "rfem_software",
       providerId: "dlubal-rfem-mcp_server",
+      action: "read",
+      risks: ["read"],
       enabled: true,
       execution: "mcp",
       ui: { placement: "panel" },
@@ -48,7 +56,7 @@ describe("toolRuntimeState", () => {
   });
 
   it("finds providers and provider tools", () => {
-    expect(findRuntimeProvider(snapshot, "opendesign-agent-native")?.status).toBe(
+    expect(findRuntimeProvider(snapshot, "opendesign-system")?.status).toBe(
       "running",
     );
     expect(toolsForRuntimeProvider(snapshot, "dlubal-rfem-mcp_server")).toHaveLength(

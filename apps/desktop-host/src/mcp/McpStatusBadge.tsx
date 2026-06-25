@@ -1,19 +1,15 @@
 import { cn } from "@/lib/utils";
 import type {
-  ProviderStatus,
-  RiskLevel,
-  ToolProviderSnapshot,
-} from "@/lib/toolRegistry";
+  CapabilityProviderItem,
+} from "@/lib/capabilityManager";
+import type { RuntimeProviderStatus } from "@/lib/toolRuntimeState";
 
-export function providerStatusLabel(status: ProviderStatus | undefined) {
+export function providerStatusLabel(status: RuntimeProviderStatus | undefined) {
   switch (status) {
     case "running":
       return "运行中";
-    case "starting":
-      return "启动中";
     case "error":
       return "连接错误";
-    case "installed":
     case "stopped":
       return "未运行";
     default:
@@ -21,7 +17,7 @@ export function providerStatusLabel(status: ProviderStatus | undefined) {
   }
 }
 
-export function riskLabel(risk: RiskLevel) {
+export function riskLabel(risk: string) {
   switch (risk) {
     case "read":
       return "读取";
@@ -51,7 +47,7 @@ export function McpStatusBadge({
   provider,
   className,
 }: {
-  provider: ToolProviderSnapshot | null;
+  provider: CapabilityProviderItem | null;
   className?: string;
 }) {
   const status = provider?.status;
@@ -60,9 +56,8 @@ export function McpStatusBadge({
       className={cn(
         "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium",
         status === "running" && "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-        status === "starting" && "bg-sky-500/10 text-sky-700 dark:text-sky-300",
         status === "error" && "bg-destructive/10 text-destructive",
-        (!status || status === "installed" || status === "stopped") &&
+        (!status || status === "stopped" || status === "unknown") &&
           "bg-muted text-muted-foreground",
         className,
       )}
@@ -71,9 +66,8 @@ export function McpStatusBadge({
         className={cn(
           "size-1.5 rounded-full",
           status === "running" && "bg-emerald-500",
-          status === "starting" && "bg-sky-500",
           status === "error" && "bg-destructive",
-          (!status || status === "installed" || status === "stopped") &&
+          (!status || status === "stopped" || status === "unknown") &&
             "bg-muted-foreground/60",
         )}
       />

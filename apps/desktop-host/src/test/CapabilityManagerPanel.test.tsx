@@ -8,7 +8,7 @@ const capabilities = [
   {
     toolName: "web_search",
     displayName: "网页搜索",
-    providerId: "opendesign-agent-native",
+    providerId: "opendesign-system",
     providerName: "OpenDesign 内置工具",
     providerStatus: "running",
     domain: "web",
@@ -65,7 +65,7 @@ describe("CapabilityManagerPanel", () => {
     await user.click(screen.getByRole("button", { name: "禁用 网页搜索" }));
 
     expect(onToggle).toHaveBeenCalledWith(
-      "opendesign-agent-native",
+      "opendesign-system",
       "web_search",
       false,
     );

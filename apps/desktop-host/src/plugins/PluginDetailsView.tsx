@@ -6,7 +6,7 @@ import {
   riskLabel,
 } from "@/mcp/McpStatusBadge";
 import { McpToolList } from "@/mcp/McpToolList";
-import { useToolRegistry } from "@/tools/ToolRegistryProvider";
+import { useCapabilityManager } from "@/capabilities/CapabilityManagerProvider";
 import {
   DownloadIcon,
   PowerIcon,
@@ -19,10 +19,10 @@ type PluginDetailsViewProps = {
 };
 
 export function PluginDetailsView({ pluginId }: PluginDetailsViewProps) {
-  const registry = useToolRegistry();
+  const manager = useCapabilityManager();
   const plugin =
-    registry.catalog.find((candidate) => candidate.id === pluginId) ??
-    registry.catalog[0];
+    manager.catalog.find((candidate) => candidate.id === pluginId) ??
+    manager.catalog[0];
 
   if (!plugin) {
     return (
@@ -35,17 +35,16 @@ export function PluginDetailsView({ pluginId }: PluginDetailsViewProps) {
     );
   }
 
-  const provider = registry.providerById(plugin.id);
-  const providerTools = registry.toolsByProvider(plugin.id);
+  const provider = manager.providerById(plugin.id);
+  const providerTools = manager.toolsByProvider(plugin.id);
   const enabledProviderToolsCount = providerTools.filter((tool) => tool.enabled).length;
   const isInstalled = plugin.installState === "installed";
-  const isInstalling = registry.installingProviderId === plugin.id;
-  const isRunning =
-    provider?.status === "running" || provider?.status === "starting";
-  const history = registry.history.filter(
+  const isInstalling = manager.installingProviderId === plugin.id;
+  const isRunning = provider?.status === "running";
+  const history = manager.history.filter(
     (record) => record.providerId === plugin.id,
   );
-  const primaryDisabled = registry.isMutating || isInstalling;
+  const primaryDisabled = manager.isMutating || isInstalling;
 
   return (
     <main
@@ -73,7 +72,7 @@ export function PluginDetailsView({ pluginId }: PluginDetailsViewProps) {
           {!isInstalled ? (
             <Button
               type="button"
-              onClick={() => void registry.installProvider(plugin.id)}
+              onClick={() => void manager.installProvider(plugin.id)}
               disabled={primaryDisabled}
               aria-label={"安装 " + plugin.name}
             >
@@ -84,7 +83,7 @@ export function PluginDetailsView({ pluginId }: PluginDetailsViewProps) {
             <Button
               type="button"
               variant="outline"
-              onClick={() => void registry.stopProvider(plugin.id)}
+              onClick={() => void manager.stopProvider(plugin.id)}
               disabled={primaryDisabled}
             >
               <SquareIcon className="size-4" />
@@ -93,7 +92,7 @@ export function PluginDetailsView({ pluginId }: PluginDetailsViewProps) {
           ) : (
             <Button
               type="button"
-              onClick={() => void registry.startProvider(plugin.id)}
+              onClick={() => void manager.startProvider(plugin.id)}
               disabled={primaryDisabled}
             >
               <PowerIcon className="size-4" />
@@ -104,7 +103,7 @@ export function PluginDetailsView({ pluginId }: PluginDetailsViewProps) {
             <Button
               type="button"
               variant="outline"
-              onClick={() => void registry.refreshHealth(plugin.id)}
+              onClick={() => void manager.refreshHealth(plugin.id)}
               disabled={primaryDisabled}
             >
               <RefreshCwIcon className="size-4" />
@@ -113,9 +112,9 @@ export function PluginDetailsView({ pluginId }: PluginDetailsViewProps) {
           ) : null}
         </div>
 
-        {registry.error || provider?.error ? (
+        {manager.error || provider?.error ? (
           <p className="mt-4 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
-            {registry.error || provider?.error}
+            {manager.error || provider?.error}
           </p>
         ) : null}
       </div>
@@ -139,9 +138,9 @@ export function PluginDetailsView({ pluginId }: PluginDetailsViewProps) {
               </div>
               <McpToolList
                 tools={providerTools}
-                isMutating={registry.isMutating}
+                isMutating={manager.isMutating}
                 onToggleTool={(toolName, enabled) =>
-                  void registry.setToolEnabled(plugin.id, toolName, enabled)
+                  void manager.setCapabilityEnabled(plugin.id, toolName, enabled)
                 }
               />
             </section>

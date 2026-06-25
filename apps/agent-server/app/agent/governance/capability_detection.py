@@ -16,7 +16,7 @@ def detect_required_capabilities(task_class: TaskClass) -> list[RequiredCapabili
         return [
             RequiredCapability(
                 domain="web",
-                actions=["read"],
+                actions=["search"],
                 preferredCapabilityIds=["web_search"],
             )
         ]

@@ -3,11 +3,13 @@ use std::{collections::HashMap, fs, io::Write, path::PathBuf};
 use anyhow::{anyhow, Context, Result};
 
 use crate::domain::{
-    tool_manifest::ToolRegistrySnapshot,
+    provider_manifest::ProviderManifest,
     tool_runtime_state::{
         ProviderRuntimeSnapshot, ToolRuntimeSnapshot, ToolRuntimeStateSnapshot, ToolRuntimeUi,
     },
 };
+
+const OPENDESIGN_SYSTEM_PROVIDER_ID: &str = "opendesign-system";
 
 #[derive(Debug, Clone)]
 pub struct ToolRuntimeStateStore {
@@ -19,26 +21,17 @@ impl ToolRuntimeStateStore {
         Self { path }
     }
 
-    pub fn read_or_project_from_registry(
-        &self,
-        registry: &ToolRegistrySnapshot,
-    ) -> Result<ToolRuntimeStateSnapshot> {
-        let previous = if self.path.exists() {
-            Some(self.read_existing()?)
+    pub fn read_or_default(&self) -> Result<ToolRuntimeStateSnapshot> {
+        if self.path.exists() {
+            self.read_existing()
         } else {
-            None
-        };
-        let mut snapshot = project_runtime_state(registry, previous.as_ref());
-
-        if previous.as_ref() != Some(&snapshot) {
-            if let Some(previous) = previous.as_ref() {
-                snapshot.revision = previous.revision + 1;
-            }
-            self.write(&snapshot)
-                .context("Failed to persist projected tool runtime state")?;
+            Ok(default_runtime_state())
         }
+    }
 
-        Ok(snapshot)
+    pub fn read_existing(&self) -> Result<ToolRuntimeStateSnapshot> {
+        let raw = fs::read_to_string(&self.path)?;
+        Ok(serde_json::from_str(&raw)?)
     }
 
     pub fn write(&self, snapshot: &ToolRuntimeStateSnapshot) -> Result<()> {
@@ -57,7 +50,86 @@ impl ToolRuntimeStateStore {
         Ok(())
     }
 
-    pub fn set_tool_enabled(
+    pub fn register_manifest(
+        &self,
+        manifest: &ProviderManifest,
+        status: &str,
+        endpoint: Option<String>,
+    ) -> Result<ToolRuntimeStateSnapshot> {
+        let previous = self.read_or_default()?;
+        let previous_enabled: HashMap<(String, String), bool> = previous
+            .tools
+            .iter()
+            .map(|tool| {
+                (
+                    (tool.provider_id.clone(), tool.tool_name.clone()),
+                    tool.enabled,
+                )
+            })
+            .collect();
+        let mut snapshot = previous;
+
+        snapshot
+            .providers
+            .retain(|provider| provider.provider_id != manifest.id);
+        snapshot
+            .tools
+            .retain(|tool| tool.provider_id != manifest.id);
+
+        snapshot.providers.push(ProviderRuntimeSnapshot {
+            provider_id: manifest.id.clone(),
+            status: normalize_provider_status(status),
+            endpoint,
+            session_mode: Some(manifest.session_mode.clone()),
+            message: None,
+        });
+        snapshot.tools.extend(manifest.tools.iter().map(|tool| {
+            let enabled = previous_enabled
+                .get(&(manifest.id.clone(), tool.name.clone()))
+                .copied()
+                .unwrap_or(tool.enabled_by_default.unwrap_or(true));
+            ToolRuntimeSnapshot {
+                tool_name: tool.name.clone(),
+                capability_id: tool.capability_id.clone(),
+                provider_id: manifest.id.clone(),
+                action: tool.action.clone(),
+                risks: vec![tool.risk.clone()],
+                enabled,
+                execution: manifest.execution.clone(),
+                ui: ToolRuntimeUi {
+                    placement: normalize_runtime_placement(tool.category.as_deref()),
+                },
+            }
+        }));
+        snapshot.revision += 1;
+        self.write(&snapshot)
+            .context("Failed to persist tool runtime state")?;
+        Ok(snapshot)
+    }
+
+    pub fn set_provider_status(
+        &self,
+        provider_id: &str,
+        status: &str,
+        endpoint: Option<String>,
+        message: Option<String>,
+    ) -> Result<ToolRuntimeStateSnapshot> {
+        let mut snapshot = self.read_or_default()?;
+        let provider = snapshot
+            .providers
+            .iter_mut()
+            .find(|provider| provider.provider_id == provider_id)
+            .ok_or_else(|| anyhow!("Unknown runtime provider: {provider_id}"))?;
+        provider.status = normalize_provider_status(status);
+        provider.endpoint = endpoint;
+        provider.message = message;
+        snapshot.revision += 1;
+        self.write(&snapshot)
+            .context("Failed to persist tool runtime state")?;
+        Ok(snapshot)
+    }
+
+    pub fn set_runtime_tool_enabled(
         &self,
         provider_id: &str,
         tool_name: &str,
@@ -75,79 +147,45 @@ impl ToolRuntimeStateStore {
             .context("Failed to persist tool runtime state")?;
         Ok(snapshot)
     }
-
-    pub fn read_existing(&self) -> Result<ToolRuntimeStateSnapshot> {
-        let raw = fs::read_to_string(&self.path)?;
-        Ok(serde_json::from_str(&raw)?)
-    }
 }
 
-fn project_runtime_state(
-    registry: &ToolRegistrySnapshot,
-    previous: Option<&ToolRuntimeStateSnapshot>,
-) -> ToolRuntimeStateSnapshot {
-    let previous_enabled: HashMap<(String, String), bool> = previous
-        .map(|state| {
-            state
-                .tools
-                .iter()
-                .map(|tool| {
-                    (
-                        (tool.provider_id.clone(), tool.tool_name.clone()),
-                        tool.enabled,
-                    )
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-
+fn default_runtime_state() -> ToolRuntimeStateSnapshot {
     ToolRuntimeStateSnapshot {
         version: 1,
-        revision: previous.map(|state| state.revision).unwrap_or(1),
-        providers: registry
-            .providers
-            .iter()
-            .map(|provider| ProviderRuntimeSnapshot {
-                provider_id: provider.id.clone(),
-                status: normalize_provider_status(&provider.status),
-                message: provider.error.clone(),
-            })
-            .collect(),
-        tools: registry
-            .tools
-            .iter()
-            .map(|tool| {
-                let enabled = previous_enabled
-                    .get(&(tool.provider.clone(), tool.name.clone()))
-                    .copied()
-                    .unwrap_or(tool.enabled);
-                ToolRuntimeSnapshot {
-                    tool_name: tool.name.clone(),
-                    capability_id: capability_id_for_tool(tool),
-                    provider_id: tool.provider.clone(),
-                    enabled,
-                    execution: tool
-                        .execution
-                        .clone()
-                        .unwrap_or_else(|| match tool.kind.as_str() {
-                            "mcp" => "mcp".to_string(),
-                            "frontend" => "client".to_string(),
-                            _ => "server".to_string(),
-                        }),
-                    ui: ToolRuntimeUi {
-                        placement: normalize_runtime_placement(tool.ui.placement.as_deref()),
-                    },
-                }
-            })
-            .collect(),
-    }
-}
-
-fn capability_id_for_tool(tool: &crate::domain::tool_manifest::ToolSnapshot) -> String {
-    match tool.domain.as_deref() {
-        Some("web") => "web_search".to_string(),
-        Some(domain) => format!("{domain}_software"),
-        None => tool.name.clone(),
+        revision: 1,
+        providers: vec![ProviderRuntimeSnapshot {
+            provider_id: OPENDESIGN_SYSTEM_PROVIDER_ID.to_string(),
+            status: "running".to_string(),
+            endpoint: None,
+            session_mode: Some("stateless".to_string()),
+            message: None,
+        }],
+        tools: vec![
+            ToolRuntimeSnapshot {
+                tool_name: "read_system_status".to_string(),
+                capability_id: "system_status".to_string(),
+                provider_id: OPENDESIGN_SYSTEM_PROVIDER_ID.to_string(),
+                action: "read".to_string(),
+                risks: vec!["read".to_string()],
+                enabled: true,
+                execution: "server".to_string(),
+                ui: ToolRuntimeUi {
+                    placement: Some("hidden".to_string()),
+                },
+            },
+            ToolRuntimeSnapshot {
+                tool_name: "web_search".to_string(),
+                capability_id: "web_search".to_string(),
+                provider_id: OPENDESIGN_SYSTEM_PROVIDER_ID.to_string(),
+                action: "search".to_string(),
+                risks: vec!["external_effect".to_string()],
+                enabled: true,
+                execution: "server".to_string(),
+                ui: ToolRuntimeUi {
+                    placement: Some("toolbar".to_string()),
+                },
+            },
+        ],
     }
 }
 
@@ -161,11 +199,13 @@ fn normalize_provider_status(status: &str) -> String {
     .to_string()
 }
 
-fn normalize_runtime_placement(placement: Option<&str>) -> Option<String> {
-    match placement {
+fn normalize_runtime_placement(category: Option<&str>) -> Option<String> {
+    match category {
+        Some("lifecycle") | Some("read") | Some("write") | Some("execute") => {
+            Some("panel".to_string())
+        }
         Some("hidden") => Some("hidden".to_string()),
-        Some("composer") | Some("toolbar") => Some("toolbar".to_string()),
-        Some("tool_menu") | Some("mcp_menu") | Some("panel") => Some("panel".to_string()),
-        _ => None,
+        Some("toolbar") | Some("search") => Some("toolbar".to_string()),
+        _ => Some("panel".to_string()),
     }
 }

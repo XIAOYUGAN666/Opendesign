@@ -8,16 +8,18 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { McpStatusBadge, toolDisplayName } from "@/mcp/McpStatusBadge";
+import { useCapabilityManager } from "@/capabilities/CapabilityManagerProvider";
 import { PlugZapIcon } from "lucide-react";
-import { useToolRegistry } from "./ToolRegistryProvider";
 
 export function ToolMenu() {
-  const registry = useToolRegistry();
-  const mcpProviders = registry.providers.filter((provider) => provider.kind === "mcp");
-  const enabledMcpTools = registry.tools.filter(
+  const manager = useCapabilityManager();
+  const mcpProviders = manager.providers.filter(
+    (provider) => provider.kind === "mcp",
+  );
+  const enabledMcpTools = manager.tools.filter(
     (tool) => tool.kind === "mcp" && tool.enabled,
   ).length;
-  const totalMcpTools = registry.tools.filter((tool) => tool.kind === "mcp").length;
+  const totalMcpTools = manager.tools.filter((tool) => tool.kind === "mcp").length;
 
   return (
     <Popover>
@@ -43,7 +45,7 @@ export function ToolMenu() {
 
         <div className="mt-3 space-y-3">
           {mcpProviders.map((provider) => {
-            const tools = registry.toolsByProvider(provider.id);
+            const tools = manager.toolsByProvider(provider.id);
             return (
               <section key={provider.id} className="rounded-lg border border-border/60 p-2.5">
                 <div className="flex items-start justify-between gap-3">
@@ -68,10 +70,10 @@ export function ToolMenu() {
                         type="button"
                         size="xs"
                         variant={tool.enabled ? "outline" : "secondary"}
-                        disabled={registry.isMutating}
+                        disabled={manager.isMutating}
                         aria-pressed={tool.enabled}
                         onClick={() =>
-                          void registry.setToolEnabled(provider.id, tool.name, !tool.enabled)
+                          void manager.setCapabilityEnabled(provider.id, tool.name, !tool.enabled)
                         }
                       >
                         {tool.enabled ? "已启用" : "已禁用"}

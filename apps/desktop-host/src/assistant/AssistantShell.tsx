@@ -5,7 +5,7 @@ import { PluginCatalogSidebar } from "@/plugins/PluginCatalogSidebar";
 import { PluginDetailsView } from "@/plugins/PluginDetailsView";
 import { PrimarySidebar } from "@/shell/PrimarySidebar";
 import { WindowTitleBar } from "@/shell/WindowTitleBar";
-import { useToolRegistry } from "@/tools/ToolRegistryProvider";
+import { useCapabilityManager } from "@/capabilities/CapabilityManagerProvider";
 import { useAppNavigation } from "@/navigation/AppNavigation";
 
 export function AssistantShell({
@@ -14,13 +14,13 @@ export function AssistantShell({
   composerToolbar?: ReactNode;
 }) {
   const navigation = useAppNavigation();
-  const registry = useToolRegistry();
+  const manager = useCapabilityManager();
   const aui = useAui();
   const mainThreadId = useAuiState((s) => s.threads.mainThreadId);
   const location = navigation.location;
   const selectedPluginId =
     location.surface === "plugins"
-      ? (location.pluginId ?? registry.catalog[0]?.id)
+      ? (location.pluginId ?? manager.catalog[0]?.id)
       : undefined;
 
   useEffect(() => {
