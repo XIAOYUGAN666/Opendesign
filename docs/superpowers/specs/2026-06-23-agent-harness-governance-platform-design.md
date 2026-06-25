@@ -387,6 +387,8 @@ per-thread subgraph 必须满足：
 - 对作为 tool 暴露的 per-thread subagent，必须配置 tool call limit，防止同一 subagent 被模型并行调用导致 checkpoint 冲突；
 - 所有支持 HITL 的 subgraph 必须由 checkpointer 持久化，以便 interrupt 后安全 resume。
 
+在 LangGraph Agent Server 部署中，server 负责提供 thread/run checkpoint persistence，graph factory 不手动绑定 `InMemorySaver`。直接 Python invoke 的单元测试可以注入 `InMemorySaver`。只有脱离 Agent Server 自托管 runtime 时，才需要显式配置生产 checkpointer。
+
 这遵循 LangGraph subgraph 的命名空间和 checkpoint 约束：subgraph 可以组合，但持久状态必须隔离。
 
 ## 13. Middleware Stack
@@ -524,7 +526,7 @@ resume 前必须重新检查 Tool Runtime State、provider status、enabled、po
 
 ## 15. Knowledge / RAG Subsystem
 
-知识库是一等 domain。
+知识库是一等 domain，但本节是目标设计，不属于 2026-06-24 target architecture completion 主计划的已实现范围。当前代码只保留 `knowledge` domain 和 contract 位置，不实现 retriever、vector store、knowledge workflow、citation enforcement 或 RAG grounding eval。
 
 需要模块：
 
@@ -664,7 +666,7 @@ Eval runner 应能从 trace 中断言行为，而不是只比对最终文本。
 4. 实现 Governance Graph。
 5. 实现 middleware stack。
 6. 实现 FinalInterruptPolicyResolver。
-7. 接入第一批参考能力：system/status、web/search、knowledge/demo、engineering_software/rfem。
+7. 接入第一批参考能力：system/status、web/search、engineering_software/rfem。Knowledge / RAG 作为独立后续计划接入。
 8. 改造前端 capability manager。
 9. 增加 eval/canary。
 10. 删除旧的 Tool Registry 最高控制面语义和旧 interrupt resolver。
