@@ -317,6 +317,54 @@ async def test_software_write_rfem_beam_uses_mvp_workflow_when_approved() -> Non
 
 
 @pytest.mark.asyncio
+async def test_rfem_beam_request_approval_returns_frontend_payload() -> None:
+    workflow_state = state()
+    workflow_state["normalizedIntent"] = {
+        "operation": "create",
+        "targetSystem": "rfem",
+        "targetObject": "steel_i_beam",
+        "parameters": {"lengthMeters": 1.0},
+    }
+    workflow_state["visibleToolNames"] = [
+        "dlubal_rfem_create_model",
+        "dlubal_rfem_create_object_list",
+        "dlubal_rfem_get_object",
+    ]
+
+    result = await software_write_workflow(workflow_state)
+
+    request = result["approvalRequest"]
+    assert request["actionRequests"][0]["title"] == "在 RFEM 中创建 1 m 工字钢梁"
+    assert request["actionRequests"][0]["argsSummary"] == "创建两个节点和一根 1 m 工字钢梁。"
+    assert request["actionRequests"][0]["riskTags"] == ["write", "external_effect"]
+    assert request["actionRequests"][0]["riskLevel"] == "medium"
+    assert result["finalInterruptPolicy"]["allowedDecisions"] == ["approve", "edit", "reject"]
+
+
+@pytest.mark.asyncio
+async def test_rfem_beam_reject_resume_does_not_execute() -> None:
+    workflow_state = state()
+    workflow_state["normalizedIntent"] = {
+        "operation": "create",
+        "targetSystem": "rfem",
+        "targetObject": "steel_i_beam",
+        "parameters": {"lengthMeters": 1.0},
+    }
+    workflow_state["visibleToolNames"] = [
+        "dlubal_rfem_create_model",
+        "dlubal_rfem_create_object_list",
+        "dlubal_rfem_get_object",
+    ]
+    workflow_state["interruptDecisions"] = [{"type": "reject", "message": "用户取消"}]
+
+    result = await software_write_workflow(workflow_state)
+
+    assert result["errorClass"] == "approval_rejected"
+    assert result["toolCallCounts"] == {}
+    assert "已取消" in result["finalResponse"]
+
+
+@pytest.mark.asyncio
 async def test_software_execute_and_export_use_matching_provider_actions() -> None:
     execute_result = await software_execute_workflow(state(approval="approved"))
     export_result = await software_export_workflow(state(approval="approved"))

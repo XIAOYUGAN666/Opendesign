@@ -48,7 +48,24 @@ async def run_software_workflow(
                 "toolCallCounts": {},
                 "toolEvents": [],
             }
-        if policy_decision["status"] == "interrupt" and state.get("approvalDecision") != "approved":
+        approval_decision = _approval_decision(state)
+        if approval_decision["type"] == "reject":
+            return {
+                "candidateActions": [candidate],
+                "selectedAction": candidate,
+                "preflightResult": preflight,
+                "policyDecision": policy_decision,
+                "approvalDecision": approval_decision,
+                "approvalRequired": False,
+                "errorClass": "approval_rejected",
+                "results": [],
+                "toolCallCounts": {},
+                "toolEvents": [],
+                "finalInterruptPolicy": {"required": False},
+                "finalResponse": "已取消本次 RFEM 建模，没有执行工具调用。",
+            }
+        approved_for_execution = approval_decision["type"] in {"approve", "edit"}
+        if policy_decision["status"] == "interrupt" and not approved_for_execution:
             return _rfem_approval_required_update(candidate, preflight, policy_decision)
 
         execution = await run_rfem_beam_execution(state["executor"], candidate, preflight)
@@ -183,6 +200,17 @@ def _approval_mode(state: dict[str, Any]) -> str:
     if value in {"request_approval", "auto_approve", "full_access"}:
         return str(value)
     return "request_approval"
+
+
+def _approval_decision(state: dict[str, Any]) -> dict[str, Any]:
+    if state.get("approvalDecision") == "approved":
+        return {"type": "approve"}
+    decisions = state.get("interruptDecisions") or []
+    if isinstance(decisions, list) and decisions:
+        decision = decisions[0]
+        if isinstance(decision, dict):
+            return decision
+    return {"type": "pending"}
 
 
 def _rfem_approval_required_update(
