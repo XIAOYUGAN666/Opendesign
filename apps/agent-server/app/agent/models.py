@@ -38,6 +38,11 @@ class AgentRuntimeContext(BaseModel):
     threadId: str | None = None
     userLocation: str | None = None
     toolMode: Literal["auto", "off", "search", "all"] = "auto"
+    approvalModeSnapshot: Literal[
+        "request_approval",
+        "auto_approve",
+        "full_access",
+    ] = "request_approval"
     environment: Literal["development", "production"] = "development"
 
 

@@ -15,6 +15,18 @@ class GovernanceState(TypedDict, total=False):
     runtimeContext: object
     taskClass: str
     classificationReason: str
+    normalizedIntent: dict[str, Any]
+    taskDepth: str
+    contextInventory: dict[str, Any]
+    missingInformation: dict[str, Any]
+    assumptions: list[str]
+    candidateActions: list[dict[str, Any]]
+    selectedAction: dict[str, Any]
+    preflightResult: dict[str, Any]
+    riskAssessment: dict[str, Any]
+    policyDecision: dict[str, Any]
+    approvalRequest: dict[str, Any]
+    approvalDecision: dict[str, Any]
     requiredCapabilities: list[RequiredCapability]
     policy: HarnessPolicy
     capabilityRegistry: CapabilityRegistry
