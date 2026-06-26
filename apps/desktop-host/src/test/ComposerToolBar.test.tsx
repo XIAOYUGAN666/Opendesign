@@ -25,6 +25,9 @@ describe("ComposerToolBar", () => {
     expect(
       screen.getByRole("button", { name: "开启网页搜索工具" }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "审批模式：请求批准" }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "打开能力管理" })).toBeInTheDocument();
   });
 });

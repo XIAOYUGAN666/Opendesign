@@ -19,6 +19,7 @@ describe("LangGraph stream payload", () => {
     });
     expect(payload.context).toEqual({
       modelName: "openai:gpt-5.4-mini-2026-03-17",
+      approvalModeSnapshot: "request_approval",
     });
     expect(payload.config).toBeUndefined();
     expect(payload.signal).toBe(signal);

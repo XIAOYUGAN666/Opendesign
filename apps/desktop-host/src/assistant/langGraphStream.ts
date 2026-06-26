@@ -4,6 +4,7 @@ import type {
   LangGraphStreamCallback,
 } from "@assistant-ui/react-langgraph";
 import type { Checkpoint, Client, Config, StreamMode } from "@langchain/langgraph-sdk";
+import { getApprovalModeSnapshot } from "./approvalMode";
 
 const DEFAULT_STREAM_MODE = ["messages", "updates", "custom"] as const;
 const DEFAULT_ON_DISCONNECT = "cancel";
@@ -64,7 +65,11 @@ export function buildLangGraphRunPayload(
     onDisconnect?: typeof DEFAULT_ON_DISCONNECT;
   } = {},
 ): LangGraphRunPayload {
-  const context = extractContext(config.runConfig);
+  const extractedContext = extractContext(config.runConfig);
+  const context = {
+    ...(isRecord(extractedContext) ? extractedContext : {}),
+    approvalModeSnapshot: getApprovalModeSnapshot(),
+  };
   const runConfig = stripContextFromConfig(config.runConfig);
 
   return {
@@ -83,7 +88,7 @@ export function buildLangGraphRunPayload(
         }
       : {}),
     ...(runConfig !== undefined ? { config: runConfig } : {}),
-    ...(context !== undefined ? { context } : {}),
+    context,
   };
 }
 
