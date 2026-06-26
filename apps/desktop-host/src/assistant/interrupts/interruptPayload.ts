@@ -9,7 +9,7 @@ export type GovernanceDecision =
         args: Record<string, unknown>;
       };
     }
-  | { type: "reject"; feedback?: string }
+  | { type: "reject"; feedback?: string; message?: string }
   | { type: "respond"; response: string };
 
 export type GovernanceInterruptPayload = {
@@ -28,6 +28,9 @@ export type GovernanceInterruptPayload = {
   allowedDecisions: GovernanceDecisionType[];
   requireReason: string;
   arguments: Record<string, unknown>;
+  argsSummary?: string;
+  assumptions?: string[];
+  riskLevel?: "low" | "medium" | "high" | "forbidden";
   runtimeRevision: number;
   display?: {
     title: string;
@@ -103,6 +106,18 @@ export function parseGovernanceInterruptPayload(
     allowedDecisions,
     requireReason: payload.requireReason,
     arguments: args,
+    ...(typeof payload.argsSummary === "string"
+      ? { argsSummary: payload.argsSummary }
+      : {}),
+    ...(Array.isArray(payload.assumptions)
+      ? { assumptions: payload.assumptions.filter(isNonEmptyString) }
+      : {}),
+    ...(payload.riskLevel === "low" ||
+    payload.riskLevel === "medium" ||
+    payload.riskLevel === "high" ||
+    payload.riskLevel === "forbidden"
+      ? { riskLevel: payload.riskLevel }
+      : {}),
     runtimeRevision: payload.runtimeRevision,
     ...(display ? { display } : {}),
   };

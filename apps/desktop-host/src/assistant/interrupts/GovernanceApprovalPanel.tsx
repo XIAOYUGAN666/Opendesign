@@ -92,6 +92,31 @@ export function GovernanceApprovalPanel() {
                 ) : null}
               </div>
               <p className="text-xs text-muted-foreground">{payload.requireReason}</p>
+              {payload.argsSummary ? (
+                <p className="text-xs">{payload.argsSummary}</p>
+              ) : null}
+              <div className="flex flex-wrap gap-1">
+                {payload.risks.map((risk) => (
+                  <span
+                    key={risk}
+                    className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground"
+                  >
+                    {risk}
+                  </span>
+                ))}
+                {payload.riskLevel ? (
+                  <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                    {payload.riskLevel}
+                  </span>
+                ) : null}
+              </div>
+              {payload.assumptions?.length ? (
+                <ul className="list-disc space-y-1 ps-4 text-xs text-muted-foreground">
+                  {payload.assumptions.map((assumption) => (
+                    <li key={assumption}>{assumption}</li>
+                  ))}
+                </ul>
+              ) : null}
               <ToolFallback.Args argsText={safeArgsText(payload.arguments)} />
               <DecisionButtons
                 allowed={payload.allowedDecisions}
@@ -204,7 +229,11 @@ function buildDecision(
   }
   if (decisionType === "approve") return { type: "approve" };
   if (decisionType === "reject") {
-    return { type: "reject", feedback: details.feedback.trim() };
+    return {
+      type: "reject",
+      feedback: details.feedback.trim(),
+      message: details.feedback.trim(),
+    };
   }
   if (decisionType === "respond") {
     return { type: "respond", response: details.response.trim() };

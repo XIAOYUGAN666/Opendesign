@@ -32,6 +32,9 @@ const payload = {
   allowedDecisions: ["approve", "edit", "reject", "respond"],
   requireReason: "Review before changing external software state.",
   arguments: { value: 1 },
+  argsSummary: "创建两个节点和一根 1 m 工字钢梁。",
+  assumptions: ["未添加荷载", "未执行计算"],
+  riskLevel: "medium",
   runtimeRevision: 3,
   display: {
     title: "Approve software update",
@@ -70,6 +73,9 @@ describe("GovernanceApprovalPanel", () => {
     render(<GovernanceApprovalPanel />);
 
     expect(screen.getByText("Approve software update")).toBeInTheDocument();
+    expect(screen.getByText("创建两个节点和一根 1 m 工字钢梁。")).toBeInTheDocument();
+    expect(screen.getByText("未添加荷载")).toBeInTheDocument();
+    expect(screen.getByText("write")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "批准" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "编辑参数" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "拒绝" })).toBeInTheDocument();
