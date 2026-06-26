@@ -1,274 +1,374 @@
-# Four-Layer Agent Mainline Design
+# LangChain OSS Agent Mainline Design
 
 日期：2026-06-26  
 状态：待用户审查确认  
 范围：`apps/agent-server`、`apps/desktop-host`、`packages/tool-contracts`、`docs/architecture`
 
-## 1. 背景
+## 1. 结论
 
-当前 Agent Server 已有 Capability Registry、Tool Runtime State、Harness Policy、Workflow Profile、Governance Graph、Deep Agent factory 和若干 deterministic workflow，但职责边界已经混在一起：
+主线不再定义为“Prompt 层、Context 层、Harness 层、Loop 层”四个物理模块，也不再定义为 `software_*`、`workspace_file`、RFEM、木结构或任何单一业务 workflow。
 
-- `software_read/write/execute/export` 过早把主线绑定到“软件操作”业务分类。
-- `workspace_file` 出现在 registry/schema/test 中，但没有可执行主路径。
-- Deep Agent 被作为 fallback route 使用，容易变成绕过主线治理的黑洞。
-- RFEM MVP 设计和历史残留把业务流程混进通用执行架构。
-
-目标不是把某个业务 workflow 跑通，而是建立一条领域无关、可生产化的智能体主线。RFEM、web、workspace、CAD、分析软件、文件导出等都只能作为 capability/tool provider 接入，不能定义顶层架构。
-
-## 2. 目标架构
-
-主线由四层工程协同组成：
+正确方向是：
 
 ```txt
-User Intent
-  -> Prompt Contract
-  -> Context Assembly
-  -> Harness Plan / Execute
-  -> Loop Controller
-  -> Final Response / Artifact
+通用生产 Agent 主线
+  = Deep Agents agent harness
+  + LangGraph production runtime
+  + LangChain primitives
+  + 可插拔 Domain Pack
 ```
 
-四层职责：
+四个 AI 工程支柱仍然必须满足，但它们是生产主线的工程关注点和验收维度，不是必须硬拆出来的四个目录：
 
-1. Prompt Engineering：确保任务被准确表达。核心对象是指令、约束、示例、输出协议和任务契约。
-2. Context Engineering：确保模型看到正确的信息。核心对象是检索、上下文窗口、记忆、引用、runtime state 和信息质量。
-3. Harness Engineering：确保模型可以安全可靠地行动。核心对象是工具接口、权限沙箱、状态管理、审批、验证和日志。
-4. Loop Engineering：确保系统能在反馈中收敛。核心对象是观察、评估、重试、终止条件、人类介入和循环治理。
+- Prompt Engineering：任务是否被准确表达。
+- Context Engineering：模型是否看到正确信息。
+- Harness Engineering：模型是否能安全可靠地行动。
+- Loop Engineering：系统是否能在反馈中收敛。
 
-这些层不是平行模块，也不是互相替代的抽象。Prompt 定义任务目标，Context 根据目标装配信息，Harness 在信息环境内安全执行，Loop 根据观察结果决定继续、重试、升级给人或终止。
+LangChain 开源栈已经提供这些能力的主体构建块。Opendesign 应该组合、配置和扩展这些构建块，而不是重新实现一套 agent loop、subagent 调度、HITL、checkpoint、memory、filesystem 或工具调用循环。
 
-## 3. LangChain 开源栈分层
+## 2. 官方构建块定位
 
-采用组合式架构，而不是单选一个框架：
+基于 LangChain 官方文档，主线采用以下分工：
 
-- LangChain：底层模型、prompt、tools、retrievers、output parser、structured output。
-- LangGraph：顶层状态机，负责主线节点、条件边、循环、HITL、checkpoint 和 traceable state。
-- Deep Agents：可选开放式执行 lane，只能在主线授权后作为子图/子 agent 使用，不能绕过 Prompt/Context/Harness/Loop。
+| 需求 | LangChain 开源栈构建块 | 在 Opendesign 中的职责 |
+| --- | --- | --- |
+| 可运行 agent harness | `deepagents.create_deep_agent` | 顶层生产 agent 主线，承接长任务、规划、工具、子智能体、文件系统、记忆和 HITL。 |
+| 模型、prompt、tools、middleware | LangChain `create_agent` / tools / middleware / structured output | 提供模型调用、工具定义、结构化输出、动态提示词和中间件能力。 |
+| 长任务运行时 | LangGraph | 提供 durable execution、streaming、checkpoint、thread state、HITL interrupt/resume、persistence。 |
+| 澄清问题和人工介入 | LangGraph `interrupt()` / Deep Agents HITL | 主动向用户提问、等待审批、恢复执行；依赖 checkpointer 和同一个 `thread_id`。 |
+| 上下文和领域知识 | Deep Agents skills、runtime context、filesystem backend、memory；LangChain retrieval | 通过渐进披露、检索、虚拟文件系统和长期记忆管理上下文。 |
+| MCP 工具接入 | `langchain-mcp-adapters` + Deep Agents tools | 从 MCP server 加载工具后传入 `create_deep_agent`，不为每个工具重写接入层。 |
+| 观察、评估、追踪 | LangGraph event stream；可选 LangSmith | 主线先保留开源运行事件和日志接口；LangSmith 可作为可选观测/eval 平台。 |
 
-推荐主线：
+因此，本项目的职责不是发明“新四层框架”，而是定义：
+
+- 如何选择和装配 Domain Pack；
+- 如何把 Domain Pack 暴露为 skills、retrievers、tools、subagents、artifact schemas、eval cases；
+- 如何设置权限、审批、运行预算、输出协议和日志；
+- 如何让 UI/Agent Server 驱动 LangGraph interrupt/resume。
+
+## 3. 不变的四个工程支柱
+
+四个支柱必须覆盖，但不等于四个固定层级。
+
+### 3.1 Prompt Engineering
+
+Prompt Engineering 在主线中的对象是：
+
+- system prompt；
+- domain pack prompt fragments；
+- skill `SKILL.md` 描述和完整指令；
+- subagent instructions；
+- output protocol / artifact schema；
+- 约束、示例、风险声明、拒绝条件。
+
+实现原则：
+
+- 主线 prompt 必须领域无关，只描述 agent 的生产行为、澄清策略、权限边界和输出纪律。
+- 领域知识不写死进主线 prompt，而由 Domain Pack 的 skills/prompts 提供。
+- 输出要求优先使用 LangChain structured output 或明确的 artifact schema，而不是靠自然语言约定。
+
+### 3.2 Context Engineering
+
+Context Engineering 在主线中的对象是：
+
+- Deep Agents input context：system prompt、skills、memory；
+- Deep Agents runtime context：当前用户、项目、连接、工具配置、domain pack id；
+- Deep Agents context compression：长任务自动摘要和上下文卸载；
+- Deep Agents context isolation：通过 subagents 隔离重上下文工作；
+- Deep Agents virtual filesystem / backend：保存中间产物、计划、草稿、引用；
+- LangChain retrieval：document loaders、splitters、embeddings、vector stores、retrievers；
+- LangGraph store：跨 thread 的长期记忆和用户/项目偏好。
+
+实现原则：
+
+- 不把所有业务资料一次性塞进 prompt。
+- Domain Pack 提供 retriever 和 skill source，主线只按任务加载。
+- 检索结果必须带来源、时间、适用范围和质量标记。
+- 长任务中间产物进入虚拟文件系统或 store，而不是无限堆进消息历史。
+
+### 3.3 Harness Engineering
+
+Harness Engineering 在主线中的对象是：
+
+- Deep Agents harness：工具调用循环、计划、子智能体、文件系统、HITL；
+- LangChain tools：普通函数、LangChain Tool、MCP adapter tools；
+- middleware：动态 prompt、工具可见性、错误处理、结构化输出、人类审批；
+- permissions：`interrupt_on`、工具风险等级、文件系统权限、MCP tool allowlist；
+- state：LangGraph checkpoint、thread state、runtime config；
+- logs：tool events、stream events、interrupt payload、artifact metadata。
+
+实现原则：
+
+- 工具必须作为 LangChain/Deep Agents tools 进入 harness。
+- MCP 是工具来源，不是主线架构。
+- 业务系统、CAD、分析软件、文件、浏览器、数据库都只是 ToolProvider。
+- side-effect 工具必须可被审批、拒绝或编辑。
+- Opendesign 可以保留 capability registry / policy，但它们是工具元数据和权限配置，不是替代 Deep Agents 的自研 harness。
+
+### 3.4 Loop Engineering
+
+Loop Engineering 在主线中的对象是：
+
+- Deep Agents task planning；
+- 任务清单 / plan state；
+- subagent delegation；
+- LangGraph checkpoint 和 resume；
+- interrupt-driven clarification / approval；
+- retry budget；
+- stop condition；
+- verification tool / evaluator；
+- final artifact synthesis。
+
+实现原则：
+
+- 主线不写自研无限 while loop。
+- 长任务收敛依赖 Deep Agents 的计划、子智能体、上下文隔离和 LangGraph 的持久状态。
+- 每次重试必须有原因、预算和终止条件。
+- 模型不确定、上下文不足、工具风险过高时，优先 interrupt 询问用户，而不是继续猜。
+
+## 4. 生产主线形态
+
+主线是一条领域无关的 agent run，而不是固定业务 workflow。
 
 ```txt
-LangGraph Governance Mainline
-  prompt_contract
-  context_assembly
-  action_planning
-  permission_and_preflight
-  governed_execution
-  observation_and_verification
-  loop_decision
-  synthesize_response
+User request
+  -> select/load Domain Pack
+  -> build Deep Agent config
+  -> create_deep_agent(...)
+  -> invoke/stream with thread_id
+  -> plan / retrieve / use skills / delegate / call tools
+  -> interrupt for clarification or approval when needed
+  -> resume with Command(resume=...)
+  -> verify / revise / stop
+  -> return artifact + assumptions + citations + next actions
 ```
 
-LangChain primitives 在每个节点内部使用。Deep Agents 只在 `action_planning` 或 `governed_execution` 明确选择开放式执行时进入，并且必须继承同一套 capability visibility、approval、runtime revision、checkpoint、interrupt 和 trace。
+这里的“主线”由 LangChain 开源栈承担：
 
-## 4. 主线节点边界
+- Deep Agents 是主 harness。
+- LangGraph 是主 runtime。
+- LangChain primitives 是模型、工具、检索、middleware 和结构化输出的基础。
+- Domain Pack 是业务扩展单元。
 
-### 4.1 `prompt_contract`
+Opendesign 不再维护一堆顶层 workflow 分流来模拟 agent 行为。
 
-输入用户消息和 runtime context，输出结构化任务契约：
+## 5. Domain Pack 边界
 
-- user goal；
-- explicit constraints；
-- missing assumptions；
-- required output protocol；
-- risk class；
--是否允许行动，还是只能回答/澄清。
+主线必须可以换领域而不报废。木结构只是第一个 Domain Pack，不是主线本身。
 
-它不选择具体业务 workflow，不读 provider，不执行工具。
+Domain Pack 的抽象对象：
 
-### 4.2 `context_assembly`
+```txt
+DomainPack
+  id
+  name
+  description
+  skills[]
+  retrievers[]
+  tools[]
+  mcp_servers[]
+  subagents[]
+  permission_policy
+  artifact_schemas[]
+  eval_cases[]
+  prompt_fragments[]
+```
 
-根据任务契约收集上下文：
+示例：
 
-- conversation state；
-- runtime date/time/user/workspace；
-- capability registry；
-- tool runtime state；
-- relevant docs/retrieval/memory；
-- provider manifests；
-- prior observations。
+```txt
+domains/
+  wood_structure/
+    skills/
+    retrievers/
+    tools/
+    prompts/
+    evals/
+    artifacts/
 
-它不执行 side-effect 工具，只返回带引用和质量标记的 context bundle。
+  steel_structure/
+    skills/
+    retrievers/
+    tools/
+    prompts/
+    evals/
+    artifacts/
 
-### 4.3 `action_planning`
+  architectural_design/
+    skills/
+    retrievers/
+    tools/
+    prompts/
+    evals/
+    artifacts/
+```
 
-基于任务契约和 context bundle 生成候选行动：
+主线只认识 `DomainPack`，不认识“木结构主线”。将来换成钢结构、建筑方案、幕墙、室内、施工组织或其他设计任务，只换 Domain Pack，不换 agent mainline。
 
-- answer only；
-- ask user；
-- retrieve more；
-- call read tool；
-- request side-effect approval；
-- delegate to Deep Agent lane；
-- terminate。
+## 6. 澄清问题不是自研架构
 
-计划必须是领域无关的 action model，不能是 `software_write`、`rfem_beam_create` 这类顶层 workflow 名。
+允许 agent 主动向用户澄清问题后再继续，是 LangChain 开源栈的运行时能力：
 
-### 4.4 `permission_and_preflight`
+- LangGraph `interrupt()` 可以在任意节点动态暂停；
+- checkpointer 保存当前 graph state；
+- `thread_id` 指向同一个可恢复线程；
+- `Command(resume=...)` 把用户答案传回暂停点；
+- Deep Agents HITL/approval 可以在工具调用或关键决策前暂停。
 
-把候选行动映射到 capability/tool，并做执行前验证：
+在 Opendesign 中，澄清问题应作为一种 interrupt payload：
 
-- domain/action/risk 是否被 policy 允许；
-- provider 是否 running；
-- tool 是否 enabled；
-- runtime revision 是否匹配；
-- 参数是否通过 schema；
-- side-effect 是否需要 approve/edit/reject/respond。
+```txt
+{
+  "type": "clarification",
+  "question": "...",
+  "why_needed": "...",
+  "options": [...],
+  "free_text_allowed": true,
+  "resume_contract": "answer updates runtime context and continues same thread"
+}
+```
 
-它可以中断等待用户，但不能自行调用危险工具。
+UI/Agent Server 的职责是展示这个 payload、收集用户输入、用同一个 `thread_id` resume。不要为澄清问题另写独立 workflow。
 
-### 4.5 `governed_execution`
+## 7. 与现有代码的关系
 
-唯一允许执行工具的主线节点。要求：
+### 7.1 保留但降级
 
-- 所有工具调用经过 governed executor；
-- 执行前重新读取可变状态；
-- 写入结构化 tool events；
-- 捕获错误并分类；
-- 不允许裸调用 MCP/desktop/script side-effect 工具。
+现有这些模块可保留，但身份要调整：
 
-### 4.6 `observation_and_verification`
+- Capability Registry：工具/能力元数据，不是主线 workflow 选择器。
+- Tool Runtime State：工具可用性和连接状态，不是 agent state 的替代品。
+- Harness Policy：权限配置，不是自研 harness。
+- Workflow Profile schema：如果继续存在，只能作为 legacy compatibility 或 Domain Pack manifest 的过渡格式。
+- Deep Agent factory：应升级为生产主线入口，而不是 fallback route。
 
-把执行结果变成 observation：
+### 7.2 迁移为 legacy
 
-- result artifact；
-- provider state read-back；
-- expected vs actual；
-- error class；
-- confidence；
-- citations/log references。
-
-这一步决定 Harness 的行动是否真的完成，而不是只看工具返回是否成功。
-
-### 4.7 `loop_decision`
-
-根据 observation 决定：
-
-- finish；
-- retry with bounded budget；
-- ask user；
-- revise plan；
-- retrieve more context；
-- escalate to Deep Agent lane；
-- stop with visible error。
-
-Loop 必须有预算、终止条件和 trace，不允许无限自循环。
-
-### 4.8 `synthesize_response`
-
-只负责生成最终用户可见结果：
-
-- 成功结果；
-- 阻断原因；
-- 审批等待；
-- 需要用户补充的信息；
-- 引用和日志摘要。
-
-它不再补做工具调用，不改变执行结果。
-
-## 5. 当前代码归类
-
-### 保留为主线基础设施
-
-- `app/agent/governance/graph.py`：继续作为 LangGraph 顶层入口，但节点需要重命名和重分层。
-- `app/agent/capabilities/*`：Capability Registry。
-- `app/agent/tools/runtime_state.py`：Tool Runtime State。
-- `app/agent/tools/inventory.py`、`visibility.py`、`executor.py`：Harness 执行基础。
-- `app/agent/policy/*`：Harness Policy 和审批策略。
-- `app/agent/deep_agent/factory.py`：保留，但只能作为受治理 lane。
-
-### 降级为旧兼容或待迁移
+这些旧分流不再代表目标主线：
 
 - `workflows/software_read.py`
 - `workflows/software_write.py`
 - `workflows/software_execute.py`
 - `workflows/software_export.py`
 - `workflows/software_common.py`
+- `workspace_file` profile
+- RFEM MVP workflow / pyc 残留
 
-这些文件代表旧的业务分类 workflow，不应继续作为目标主线。第一阶段可以先让测试通过，但新的主线不再新增 `software_*` 分支。
+处理原则：
 
-### 删除或移出主线
+- 不再新增 `software_*` 分支。
+- 不再把 `workspace_file` 宣称为默认可执行 workflow，除非它被实现为 Domain Pack/tool 能力。
+- RFEM、CAD、结构分析、文件导出等全部通过 tools/MCP/domain pack 接入。
+- 可先保留旧代码以免测试大面积断裂，但文档和新实现不再以它们为主线。
 
-- RFEM MVP workflow 和 business workflow hooks：不进入主线。
-- `workspace_file` workflow profile：当前不可执行，应从默认 registry/schema/test 移除，除非同时实现为通用 capability action。
-- `__pycache__` 和历史 `.pyc` 残留：直接清理。
-- 任何按 provider 或业务对象命名的顶层 workflow：不进入主线。
+## 8. 目标目录意图
 
-## 6. 删除原则
-
-删除不是为了减少文件数量，而是为了消除错误抽象：
-
-1. 顶层 workflow 名不得绑定具体业务域。
-2. 未实现的 profile 不得出现在默认 registry 中。
-3. Deep Agent 不得作为 bypass route 跳过 Harness。
-4. Side-effect 工具不得绕过 `governed_execution`。
-5. RFEM、CAD、文件、web、RAG 都应通过 capability/context/action model 接入。
-
-## 7. 第一阶段实现目标
-
-第一阶段只建立可运行骨架，不接业务固定流程：
-
-1. 新增或重构 Governance Graph 为四层主线节点。
-2. 定义 `PromptContract`、`ContextBundle`、`ActionPlan`、`Observation`、`LoopDecision` 状态对象。
-3. 将现有 tool visibility / executor / approval 接到 `permission_and_preflight` 与 `governed_execution`。
-4. 删除 `workspace_file` 默认 workflow profile 和相关“已支持”断言。
-5. 清理 `workflows/__pycache__` 和 RFEM MVP 残留。
-6. 将 `software_*` 标记为 legacy，或在计划中迁移到通用 `ActionPlan`。
-7. 更新测试：验证一条领域无关主线能完成 answer-only、read-tool、side-effect approval、blocked-provider 四类路径。
-
-不在第一阶段做：
-
-- RFEM 专用 workflow；
-- 木网壳专业设计；
-- 长期记忆；
-- 完整 RAG；
-- 多 agent 自动协作；
-- 自定义复杂 UI。
-
-## 8. 验收标准
-
-主线跑通必须满足：
-
-1. 用户输入先生成任务契约，而不是直接进入业务 workflow。
-2. Context assembly 能输出带来源的上下文包。
-3. Harness 只通过 governed executor 调工具。
-4. Side-effect 行动能稳定 interrupt，并在 resume 后重新验证 runtime revision。
-5. Loop 有明确预算和终止条件。
-6. Deep Agent lane 只能在主线授权后进入。
-7. trace 能显示四层状态，而不是只显示 route/workflowProfile。
-8. `software_*`、`workspace_file`、RFEM MVP 都不是主线成立的前提。
-
-## 9. 迁移后目录意图
-
-目标结构：
+这不是一次性强制重排目录，而是目标边界：
 
 ```txt
-app/agent/
-  graph/
-    mainline.py              # LangGraph four-layer mainline
-    state.py                 # PromptContract / ContextBundle / ActionPlan / Observation
-  prompt/
-    contract.py              # Prompt Engineering layer
-  context/
-    assembly.py              # Context Engineering layer
-  harness/
-    permissions.py
-    executor.py
-    verification.py
-  loop/
-    decision.py
-    budgets.py
-  deep_agent/
-    factory.py               # governed lane only
+apps/agent-server/app/agent/
+  mainline/
+    agent.py              # create_deep_agent assembly
+    runtime.py            # LangGraph config, thread_id, checkpointer, store
+    domain_pack.py        # DomainPack loading and validation
+    tools.py              # LangChain tools and MCP adapter tools
+    permissions.py        # interrupt_on, allowlist, side-effect policy
+    subagents.py          # subagent profiles from domain packs
+    schemas.py            # artifact and structured output schemas
+
+  domains/
+    wood_structure/
+      skills/
+      retrievers/
+      tools/
+      prompts/
+      evals/
+      artifacts/
+
   workflows/
-    legacy_software_*.py     # temporary, if kept during migration
+    legacy_software_*.py  # temporary compatibility only
 ```
 
-实际迁移可以分步完成，不要求一次性移动所有文件。关键是主线命名和状态边界先明确。
+更重要的是运行边界，而不是目录名字：
 
-## 10. 风险
+- `mainline/` 装配 LangChain 开源栈；
+- `domains/` 提供可替换业务能力；
+- `workflows/` 不再承载新主线。
 
-- 直接删除 `software_*` 会导致现有测试大面积失败。应先引入四层主线测试，再迁移旧测试。
-- 如果 Deep Agent fallback 不收紧，复杂任务会继续绕过 Harness。
-- 如果只改文档不改 trace，后续仍看不出每次运行经过了哪一层。
-- 如果把 RFEM 继续做成 workflow，主线会再次被业务对象污染。
+## 9. 第一阶段 MVP
+
+第一阶段只做“通用生产主线 + 一个木结构 Domain Pack”，不把木结构写死进主线。
+
+必须完成：
+
+1. 一个 `DomainPack` loader，可以加载 `wood_structure` pack。
+2. 一个 `create_deep_agent` 主入口，传入模型、tools、skills、backend、checkpointer、system prompt。
+3. 一个 LangGraph/Deep Agents 可恢复运行配置，支持 `thread_id`。
+4. 一个澄清问题 interrupt 路径。
+5. 一个 side-effect approval interrupt 路径。
+6. 一个 retrieval/skill 路径，能按任务加载领域知识。
+7. 一个 artifact schema，输出设计假设、依据、方案、风险、待确认项和下一步。
+8. 一个简单 eval case，验证主线会澄清、检索、计划、输出，而不是直接臆造。
+
+MVP 示例任务可以是：
+
+```txt
+帮我做一个小跨度木结构空间结构的初步概念方案。
+```
+
+合格行为：
+
+- 先识别缺失条件，例如跨度、荷载、场地、规范、材料等级、输出深度；
+- 必要时 interrupt 询问用户；
+- 使用 `wood_structure` 的 skills/retrievers；
+- 如需外部 CAD/RFEM/文件写入，先走审批；
+- 输出 2-3 个概念方案、假设、引用、风险和下一步；
+- 不把木结构逻辑泄漏回主线。
+
+## 10. 明确不做
+
+第一阶段不做：
+
+- 自研 agent loop；
+- 自研 subagent framework；
+- 自研 memory/filesystem/checkpoint；
+- 自研 HITL resume 协议；
+- 按业务域硬编码主线；
+- 把 `software_*` 继续扩展成生产架构；
+- 把 RFEM 或木结构做成唯一主入口；
+- 在主线里内置所有工具和 MCP server。
+
+如果 LangChain 开源栈已有能力，优先使用官方构建块。只有 Domain Pack adapter、工具参数 schema、权限清单、领域 skill、检索索引、artifact schema 和 eval case 属于本项目需要写的薄层代码。
+
+## 11. 验收标准
+
+主线成立需要满足：
+
+1. 同一条 mainline 能加载不同 Domain Pack。
+2. 木结构 pack 被卸载后，mainline 仍然成立。
+3. Agent 主入口是 `create_deep_agent` 或等价 Deep Agents 组合，不是自研 workflow dispatcher。
+4. 长任务状态由 LangGraph checkpoint/thread 管理。
+5. 主动澄清和审批使用 interrupt/resume。
+6. 工具通过 LangChain tools 或 MCP adapter tools 接入。
+7. skills/retrievers/memory/filesystem 用于上下文管理，而不是大 prompt 堆料。
+8. subagents 用于上下文隔离和专业分工，不是业务分流文件。
+9. loop 有预算、终止条件和可观察事件。
+10. 输出 artifact 有结构化 schema 和引用/假设/风险。
+11. `software_*`、`workspace_file`、RFEM MVP 都不是主线跑通的前提。
+
+## 12. 参考来源
+
+- LangChain overview: https://docs.langchain.com/oss/python/langchain/overview
+- LangChain agents: https://docs.langchain.com/oss/python/langchain/agents
+- LangGraph overview: https://docs.langchain.com/oss/python/langgraph/overview
+- LangGraph persistence: https://docs.langchain.com/oss/python/langgraph/persistence
+- LangGraph interrupts: https://docs.langchain.com/oss/python/langgraph/interrupts
+- Deep Agents overview: https://docs.langchain.com/oss/python/deepagents/overview
+- Deep Agents context engineering: https://docs.langchain.com/oss/python/deepagents/context-engineering
+- Deep Agents skills: https://docs.langchain.com/oss/python/deepagents/skills
+- Deep Agents tools / MCP tools: https://docs.langchain.com/oss/python/deepagents/tools
+- LangChain MCP: https://docs.langchain.com/oss/python/langchain/mcp
+- LangChain retrieval: https://docs.langchain.com/oss/python/langchain/retrieval
+- 本地参考 PDF：`D:\我爱小鱼干\桌面\智能设计-木结构\Prompt · Context · Harness · Loop 四大AI工程支柱（模智空间）.pdf`
