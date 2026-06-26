@@ -11,6 +11,7 @@ from app.agent.governance.capability_detection import (
 )
 from app.agent.governance.classifier import classify_task
 from app.agent.governance.context import normalize_runtime_context
+from app.agent.governance.intent import normalize_intent
 from app.agent.governance.routing import select_workflow_profile
 from app.agent.governance.state import GovernanceState
 from app.agent.governance.synthesis import synthesize_response
@@ -43,6 +44,15 @@ async def _classify(state: GovernanceState) -> dict:
         "taskClass": classification.taskClass,
         "classificationReason": classification.reason,
         "nodeOrder": _mark(state, "classify_task"),
+    }
+
+
+async def _normalize_intent(state: GovernanceState) -> dict:
+    intent = normalize_intent(state["messages"])
+    return {
+        "normalizedIntent": intent,
+        "taskDepth": str(intent.get("taskDepth") or ""),
+        "nodeOrder": _mark(state, "normalize_intent"),
     }
 
 
@@ -183,6 +193,7 @@ def create_governance_graph(
 
     graph = StateGraph(GovernanceState)
     graph.add_node("normalize_runtime_context", _normalize)
+    graph.add_node("normalize_intent", _normalize_intent)
     graph.add_node("classify_task", _classify)
     graph.add_node("detect_required_capabilities", _detect_required_capabilities)
     graph.add_node("resolve_harness_policy", _resolve_harness_policy)
@@ -194,7 +205,8 @@ def create_governance_graph(
     graph.add_node("synthesize_response", _synthesize)
     graph.add_node("finalize_trace", _finalize_trace)
     graph.add_edge(START, "normalize_runtime_context")
-    graph.add_edge("normalize_runtime_context", "classify_task")
+    graph.add_edge("normalize_runtime_context", "normalize_intent")
+    graph.add_edge("normalize_intent", "classify_task")
     graph.add_edge("classify_task", "detect_required_capabilities")
     graph.add_edge("detect_required_capabilities", "resolve_harness_policy")
     graph.add_edge("resolve_harness_policy", "resolve_visible_tools")

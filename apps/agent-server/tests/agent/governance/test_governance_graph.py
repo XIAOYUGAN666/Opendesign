@@ -27,6 +27,7 @@ async def test_governance_graph_routes_status_query_without_tool_calls() -> None
     assert result["workflowProfile"] == "provider_status"
     assert result["nodeOrder"] == [
         "normalize_runtime_context",
+        "normalize_intent",
         "classify_task",
         "detect_required_capabilities",
         "resolve_harness_policy",

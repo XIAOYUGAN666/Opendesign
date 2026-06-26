@@ -22,10 +22,10 @@ HIGH_RISK_ACTION_TERMS = (
     "保存",
     "更新",
 )
-MODEL_MUTATION_TERMS = ("模型", "rfem", "dluabl")
-ENGINEERING_SOFTWARE_TERMS = ("工程软件", "结构软件")
+MODEL_MUTATION_TERMS = ("模型", "rfem", "dlubal")
+ENGINEERING_SOFTWARE_TERMS = ("工程软件", "结构软件", "rfem", "dlubal")
 READ_ACTION_TERMS = ("读取", "查看", "获取", "检查")
-WRITE_ACTION_TERMS = ("创建", "建造", "生成", "修改", "更新")
+WRITE_ACTION_TERMS = ("新建", "创建", "建造", "生成", "修改", "更新", "建立")
 
 
 class TaskClassification(BaseModel):
@@ -65,7 +65,7 @@ def classify_task(
     if _is_clear_software_write(text):
         return TaskClassification(
             taskClass="software_write",
-            reason="rule: clear engineering software write",
+            reason=_software_write_reason(text),
         )
     if fallback_classifier is not None:
         try:
@@ -113,3 +113,9 @@ def _is_clear_software_write(text: str) -> bool:
     return any(term in text for term in ENGINEERING_SOFTWARE_TERMS) and any(
         term in text for term in WRITE_ACTION_TERMS
     )
+
+
+def _software_write_reason(text: str) -> str:
+    if "rfem" in text or "dlubal" in text:
+        return "rule: clear rfem engineering software write"
+    return "rule: clear engineering software write"

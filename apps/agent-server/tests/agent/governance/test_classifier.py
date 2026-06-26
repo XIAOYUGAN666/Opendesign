@@ -21,6 +21,13 @@ def test_current_lookup_rule_requires_clear_live_data_intent() -> None:
     assert "fallback unavailable" in result.reason
 
 
+def test_rfem_create_i_beam_is_software_write() -> None:
+    result = classify_task([HumanMessage(content="在 RFEM 中新建一个 1 米长的工字钢梁")])
+
+    assert result.taskClass == "software_write"
+    assert "rfem" in result.reason.lower()
+
+
 def test_low_risk_open_task_defaults_to_general_chat() -> None:
     result = classify_task([HumanMessage(content="请解释一下木结构设计原则")])
 
@@ -30,11 +37,11 @@ def test_low_risk_open_task_defaults_to_general_chat() -> None:
 
 def test_structured_fallback_classifier_is_used_for_non_rule_tasks() -> None:
     def fallback(text: str) -> TaskClassification:
-        assert text == "读取当前 RFEM 模型信息"
+        assert text == "请判断这项工程操作"
         return TaskClassification(taskClass="software_read", reason="structured fallback")
 
     result = classify_task(
-        [HumanMessage(content="读取当前 RFEM 模型信息")],
+        [HumanMessage(content="请判断这项工程操作")],
         fallback_classifier=fallback,
     )
 
