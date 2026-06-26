@@ -33,7 +33,6 @@ export function ApprovalModeSelector() {
         type="button"
         aria-label={`审批模式：${APPROVAL_MODE_LABELS[mode]}`}
         className={cn(buttonVariants({ variant: "ghost", size: "xs" }))}
-        onClick={() => setOpen((current) => !current)}
       >
         <ShieldCheckIcon className="size-3.5" />
         {APPROVAL_MODE_LABELS[mode]}

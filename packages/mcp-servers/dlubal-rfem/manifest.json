@@ -84,7 +84,7 @@
       "displayName": "执行 RFEM 脚本",
       "category": "execute",
       "risk": "execute",
-      "enabledByDefault": true,
+      "enabledByDefault": false,
       "description": "Execute validated Python code with a connected RFEM application.",
       "interrupt": {"required": true, "allowedDecisions": ["approve", "reject"], "description": "确认执行 RFEM 脚本"}
     },

@@ -63,9 +63,11 @@ def test_capability_registry_appdata_fallback(
     assert registry.capabilities[0].providerId == "dlubal-rfem-mcp_server"
 
 
-def test_missing_capability_registry_fails_startup(tmp_path: Path) -> None:
-    with pytest.raises(CapabilityRegistryReadError, match="does not exist"):
-        read_capability_registry(tmp_path / "missing.json")
+def test_missing_capability_registry_uses_safe_default(tmp_path: Path) -> None:
+    registry = read_capability_registry(tmp_path / "missing.json")
+
+    assert registry.by_id("system_status").providerId == "opendesign-system"
+    assert registry.by_id("web_search").domain == "web"
 
 
 def test_invalid_capability_registry_json_fails_startup(tmp_path: Path) -> None:

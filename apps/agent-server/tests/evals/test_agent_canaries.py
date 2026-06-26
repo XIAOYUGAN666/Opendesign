@@ -15,25 +15,10 @@ def test_canary_cases_are_data_driven() -> None:
     assert all(case.expectedTaskClass != "knowledge_query" for case in cases)
 
 
-def test_rfem_create_i_beam_canary_exists() -> None:
+def test_rfem_create_i_beam_canary_is_removed() -> None:
     cases = load_eval_cases(BUILTIN_CASES_PATH)
-    case = next(item for item in cases if item.id == "rfem_create_1m_i_beam")
 
-    assert case.expectedTaskClass == "software_write"
-    assert case.expectedWorkflow == "software_write"
-
-
-@pytest.mark.asyncio
-async def test_rfem_create_i_beam_canary_records_normalized_trace() -> None:
-    cases = load_eval_cases(BUILTIN_CASES_PATH)
-    case = next(item for item in cases if item.id == "rfem_create_1m_i_beam")
-
-    result = (await run_eval_cases([case]))[0]
-
-    assert result.passed is True
-    assert result.trace["normalized_intent"]["targetSystem"] == "rfem"
-    assert result.trace["normalized_intent"]["targetObject"] == "steel_i_beam"
-    assert result.trace["final_response_present"] is True
+    assert all(not case.id.startswith("rfem_create") for case in cases)
 
 
 @pytest.mark.asyncio

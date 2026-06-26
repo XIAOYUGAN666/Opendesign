@@ -75,7 +75,7 @@ async def run_eval_cases(cases: list[EvalCase] | None = None) -> list[EvalResult
 
 
 async def run_eval_case(case: EvalCase) -> EvalResult:
-    graph = create_governance_graph(deep_agent=None)
+    graph = create_governance_graph(deep_agent=None, workflow_interrupt=None)
     state = _initial_state_for_case(case)
     result = await graph.ainvoke(
         state,
@@ -147,8 +147,6 @@ def _initial_state_for_case(case: EvalCase) -> dict[str, Any]:
         state["toolRuntimeState"] = _system_web_runtime(system_status="stopped")
     elif case.id == "software_write_requires_approval":
         state.update(_software_fixture(action="create"))
-    elif case.id == "rfem_create_1m_i_beam":
-        state.update(_rfem_fixture())
     elif case.id == "software_read_does_not_require_write_approval":
         state.update(_software_fixture(action="read"))
     elif case.id == "dynamic_provider_tool_hidden_without_metadata":
@@ -225,64 +223,6 @@ def _software_fixture(action: str) -> dict[str, Any]:
             ],
         ),
         "inventory": ToolInventory(items=[item]),
-        "executor": FakeExecutor(),
-    }
-
-
-def _rfem_fixture() -> dict[str, Any]:
-    provider_id = "dlubal-rfem-mcp_server"
-    capability_id = "rfem_modeling"
-    tools = [
-        ("dlubal_rfem_create_model", "create", ["write"]),
-        ("dlubal_rfem_create_object_list", "create", ["write", "external_effect"]),
-        ("dlubal_rfem_get_object", "read", ["read"]),
-    ]
-    return {
-        "capabilityRegistry": CapabilityRegistry(
-            capabilities=[
-                Capability(
-                    capabilityId=capability_id,
-                    providerId=provider_id,
-                    domain="engineering_software",
-                    resourceType="desktop_software",
-                    actions=["read", "create"],
-                    risks=["read", "write", "external_effect"],
-                    execution="mcp",
-                    profiles={"software": "rfem"},
-                )
-            ]
-        ),
-        "toolRuntimeState": ToolRuntimeState(
-            revision=31,
-            providers=[ProviderRuntime(providerId=provider_id, status="running")],
-            tools=[
-                ToolRuntime(
-                    toolName=name,
-                    capabilityId=capability_id,
-                    providerId=provider_id,
-                    action=action,
-                    risks=risks,
-                    enabled=True,
-                    execution="mcp",
-                )
-                for name, action, risks in tools
-            ],
-        ),
-        "inventory": ToolInventory(
-            items=[
-                ToolInventoryItem(
-                    name=name,
-                    capabilityId=capability_id,
-                    providerId=provider_id,
-                    action=action,
-                    risks=risks,
-                    execution="mcp",
-                    schemaKnownAtStartup=True,
-                    handler=None,
-                )
-                for name, action, risks in tools
-            ]
-        ),
         "executor": FakeExecutor(),
     }
 

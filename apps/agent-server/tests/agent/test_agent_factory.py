@@ -95,6 +95,7 @@ async def test_make_agent_builds_deep_agent_with_native_models(monkeypatch: pyte
     assert contract.context_schema is AgentRuntimeContext
     assert contract.router is router
     assert contract.observability is tool_observability
+    assert contract.dynamic_capability_tools is None
     create_governance_graph.assert_called_once_with(
         deep_agent=deep_agent,
         default_capability_registry=capability_registry,

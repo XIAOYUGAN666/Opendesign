@@ -30,9 +30,7 @@ def default_capability_registry_path() -> Path:
 def read_capability_registry(path: str | Path | None = None) -> CapabilityRegistry:
     registry_path = _resolve_path(path, default_capability_registry_path)
     if not registry_path.exists():
-        raise CapabilityRegistryReadError(
-            f"Capability registry file does not exist: {registry_path}"
-        )
+        return _default_capability_registry()
 
     try:
         raw: Any = json.loads(registry_path.read_text(encoding="utf-8"))
@@ -51,6 +49,40 @@ def read_capability_registry(path: str | Path | None = None) -> CapabilityRegist
         raise CapabilityRegistryReadError(
             f"Invalid capability registry schema: {registry_path}"
         ) from error
+
+
+def _default_capability_registry() -> CapabilityRegistry:
+    return CapabilityRegistry.model_validate(
+        {
+            "version": 1,
+            "capabilities": [
+                {
+                    "capabilityId": "system_status",
+                    "providerId": "opendesign-system",
+                    "domain": "system",
+                    "resourceType": "runtime_status",
+                    "actions": ["read"],
+                    "risks": ["read"],
+                    "execution": "server",
+                    "displayName": "OpenDesign System",
+                    "description": "Read OpenDesign runtime status.",
+                    "profiles": {},
+                },
+                {
+                    "capabilityId": "web_search",
+                    "providerId": "opendesign-system",
+                    "domain": "web",
+                    "resourceType": "external_web",
+                    "actions": ["read", "search"],
+                    "risks": ["read", "external_effect"],
+                    "execution": "server",
+                    "displayName": "OpenDesign System",
+                    "description": "Search current web information.",
+                    "profiles": {},
+                },
+            ],
+        }
+    )
 
 
 def _resolve_path(

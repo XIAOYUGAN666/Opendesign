@@ -12,6 +12,18 @@ from app.agent.tools.metadata import ToolMetadata
 from app.agent.tools.runtime_state import ProviderRuntime, ToolRuntime, ToolRuntimeState
 
 
+class RecordingHandler:
+    def __init__(self, name: str) -> None:
+        self.name = name
+        self.calls: list[dict[str, object]] = []
+
+    def __call__(self, arguments: dict[str, object]) -> dict[str, object]:
+        self.calls.append(arguments)
+        if self.name == "dlubal_rfem_get_object":
+            return {"no": 1, "length": 1.0, "material": "S235", "section": "IPE 100"}
+        return {"status": "complete", "tool": self.name}
+
+
 @pytest.mark.asyncio
 async def test_governance_graph_routes_status_query_without_tool_calls() -> None:
     graph = create_governance_graph(deep_agent=None)
@@ -40,6 +52,131 @@ async def test_governance_graph_routes_status_query_without_tool_calls() -> None
     assert result["trace"]["task_class"] == "status_query"
     assert result["trace"]["route"] == "deterministic"
     assert result["trace"]["workflow_profile"] == "provider_status"
+
+
+@pytest.mark.asyncio
+async def test_governance_graph_interrupts_rfem_write_without_mvp_business_workflow() -> None:
+    handlers = {
+        "dlubal_rfem_create_model": RecordingHandler("dlubal_rfem_create_model"),
+        "dlubal_rfem_create_object_list": RecordingHandler(
+            "dlubal_rfem_create_object_list"
+        ),
+        "dlubal_rfem_get_object": RecordingHandler("dlubal_rfem_get_object"),
+    }
+    payloads: list[dict] = []
+
+    def approve(payload: dict) -> dict:
+        payloads.append(payload)
+        return {
+            "decisions": [{"type": "approve"}],
+            "runtimeRevision": payload["runtimeRevision"],
+        }
+
+    graph = create_governance_graph(
+        deep_agent=None,
+        default_capability_registry=CapabilityRegistry(
+            capabilities=[
+                Capability(
+                    capabilityId="rfem_modeling",
+                    providerId="dlubal-rfem-mcp_server",
+                    domain="engineering_software",
+                    resourceType="desktop_software",
+                    actions=["read", "create"],
+                    risks=["read", "write", "external_effect"],
+                    execution="mcp",
+                    profiles={"software": "rfem"},
+                )
+            ]
+        ),
+        default_tool_runtime_state=ToolRuntimeState(
+            revision=7,
+            providers=[
+                ProviderRuntime(
+                    providerId="dlubal-rfem-mcp_server",
+                    status="running",
+                )
+            ],
+            tools=[
+                ToolRuntime(
+                    toolName="dlubal_rfem_create_model",
+                    capabilityId="rfem_modeling",
+                    providerId="dlubal-rfem-mcp_server",
+                    action="create",
+                    risks=["write"],
+                    enabled=True,
+                    execution="mcp",
+                ),
+                ToolRuntime(
+                    toolName="dlubal_rfem_create_object_list",
+                    capabilityId="rfem_modeling",
+                    providerId="dlubal-rfem-mcp_server",
+                    action="create",
+                    risks=["write", "external_effect"],
+                    enabled=True,
+                    execution="mcp",
+                ),
+                ToolRuntime(
+                    toolName="dlubal_rfem_get_object",
+                    capabilityId="rfem_modeling",
+                    providerId="dlubal-rfem-mcp_server",
+                    action="read",
+                    risks=["read"],
+                    enabled=True,
+                    execution="mcp",
+                ),
+            ],
+        ),
+        default_inventory=ToolInventory.from_metadata(
+            [
+                ToolMetadata(
+                    name="dlubal_rfem_create_model",
+                    capabilityId="rfem_modeling",
+                    providerId="dlubal-rfem-mcp_server",
+                    action="create",
+                    risks=["write"],
+                    execution="mcp",
+                    schemaKnownAtStartup=True,
+                ),
+                ToolMetadata(
+                    name="dlubal_rfem_create_object_list",
+                    capabilityId="rfem_modeling",
+                    providerId="dlubal-rfem-mcp_server",
+                    action="create",
+                    risks=["write", "external_effect"],
+                    execution="mcp",
+                    schemaKnownAtStartup=True,
+                ),
+                ToolMetadata(
+                    name="dlubal_rfem_get_object",
+                    capabilityId="rfem_modeling",
+                    providerId="dlubal-rfem-mcp_server",
+                    action="read",
+                    risks=["read"],
+                    execution="mcp",
+                    schemaKnownAtStartup=True,
+                ),
+            ],
+            handlers=handlers,
+        ),
+        workflow_interrupt=approve,
+    )
+
+    result = await graph.ainvoke(
+        {"messages": [HumanMessage(content="在 dlubal rfem 中新建一个工字钢梁")]},
+        context={
+            "modelName": "dynamic",
+            "currentDate": "2026-06-26",
+            "approvalModeSnapshot": "request_approval",
+        },
+    )
+
+    assert payloads
+    assert payloads[0]["toolName"] == "dlubal_rfem_create_model"
+    assert result["errorClass"] is None
+    assert result["approvalRequired"] is False
+    assert handlers["dlubal_rfem_create_model"].calls
+    assert not handlers["dlubal_rfem_create_object_list"].calls
+    assert result["finalResponse"] == "软件工作流执行完成。"
 
 
 @pytest.mark.asyncio

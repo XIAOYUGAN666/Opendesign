@@ -12,7 +12,6 @@ from app.agent.capabilities.models import Capability, CapabilityRegistry
 from app.agent.middleware.dynamic_capability_tools import (
     DynamicCapabilityToolsMiddleware,
 )
-from app.agent.middleware.final_interrupt import FinalInterruptPolicyMiddleware
 from app.agent.middleware.tool_budget import ToolBudgetMiddleware
 from app.agent.middleware.tool_error_policy import ToolErrorPolicyMiddleware
 from app.agent.policy.models import (
@@ -26,7 +25,6 @@ from app.agent.tools.dynamic_runtime import (
     DynamicRuntimeProvider,
     DynamicToolRuntime,
 )
-from app.agent.tools.inventory import ToolInventory
 from app.agent.tools.runtime_state import ProviderRuntime, ToolRuntime, ToolRuntimeState
 
 
@@ -375,50 +373,6 @@ def test_dynamic_tool_preserves_shared_state_for_budget_counts() -> None:
 
     assert result.status == "success"
     assert request.state["toolCallCounts"] == {"dynamic_lookup": 1}
-
-
-def test_dynamic_tool_still_obeys_final_interrupt_policy() -> None:
-    dynamic_tool = FakeDynamicTool(
-        "dynamic_update",
-        metadata=tool_metadata(action="update", risks=["write"]),
-    )
-    middleware, _ = middleware_for({1: [dynamic_tool]})
-    current_state = state(
-        tool_name="dynamic_update",
-        tool_action="update",
-        tool_risks=["write"],
-        requires_approval=True,
-    )
-    final_interrupt = FinalInterruptPolicyMiddleware(
-        inventory=ToolInventory(items=[]),
-        read_capabilities=lambda: current_state["capabilityRegistry"],
-        read_runtime=lambda: current_state["toolRuntimeState"],
-        environment="development",
-        interrupt_func=lambda payload: {"type": "reject", "feedback": "not now"},
-    )
-    request = ToolCallRequest(
-        tool_call={"id": "call_1", "name": "dynamic_update", "args": {"value": 1}},
-        tool=None,
-        state=current_state,
-        runtime=None,
-    )
-
-    result = middleware.wrap_tool_call(
-        request,
-        lambda bound_request: final_interrupt.wrap_tool_call(
-            bound_request,
-            lambda next_request: ToolMessage(
-                content=next_request.tool.invoke(next_request.tool_call["args"]),
-                tool_call_id=next_request.tool_call["id"],
-                name=next_request.tool_call["name"],
-                status="success",
-            ),
-        ),
-    )
-
-    assert result.status == "error"
-    assert json.loads(result.content)["decision"] == "reject"
-    assert dynamic_tool.calls == []
 
 
 def test_dynamic_tool_still_obeys_error_policy() -> None:

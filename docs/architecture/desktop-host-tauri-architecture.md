@@ -95,6 +95,12 @@ Tool Runtime State 回答“当前能否执行”。它保存：
 
 重新注册 manifest 时保留用户对单个工具的 enabled 选择，但 action/risk 仍来自 manifest 或内置工具定义。
 
+默认 runtime state 必须是安全默认值：
+
+- `read_system_status` 默认启用；
+- `web_search` 默认存在但禁用；
+- 首次切换内置工具时，即使 state 文件尚未落盘，也必须基于默认 state 写入新文件。
+
 ## Provider Runtime Adapter
 
 provider 生命周期通过 adapter trait 泛化：

@@ -135,7 +135,7 @@ impl ToolRuntimeStateStore {
         tool_name: &str,
         enabled: bool,
     ) -> Result<ToolRuntimeStateSnapshot> {
-        let mut snapshot = self.read_existing()?;
+        let mut snapshot = self.read_or_default()?;
         let tool = snapshot
             .tools
             .iter_mut()
@@ -179,7 +179,7 @@ fn default_runtime_state() -> ToolRuntimeStateSnapshot {
                 provider_id: OPENDESIGN_SYSTEM_PROVIDER_ID.to_string(),
                 action: "search".to_string(),
                 risks: vec!["external_effect".to_string()],
-                enabled: true,
+                enabled: false,
                 execution: "server".to_string(),
                 ui: ToolRuntimeUi {
                     placement: Some("toolbar".to_string()),
@@ -207,5 +207,40 @@ fn normalize_runtime_placement(category: Option<&str>) -> Option<String> {
         Some("hidden") => Some("hidden".to_string()),
         Some("toolbar") | Some("search") => Some("toolbar".to_string()),
         _ => Some("panel".to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_runtime_state_disables_web_search() {
+        let snapshot = default_runtime_state();
+        let web_search = snapshot
+            .tools
+            .iter()
+            .find(|tool| tool.tool_name == "web_search")
+            .expect("default web_search tool");
+
+        assert!(!web_search.enabled);
+    }
+
+    #[test]
+    fn set_runtime_tool_enabled_can_update_default_state_before_file_exists() {
+        let temp_dir = tempfile::tempdir().expect("tempdir");
+        let path = temp_dir.path().join("tool-runtime-state").join("current.json");
+        let store = ToolRuntimeStateStore::new(path.clone());
+
+        let snapshot = store
+            .set_runtime_tool_enabled(OPENDESIGN_SYSTEM_PROVIDER_ID, "web_search", true)
+            .expect("toggle default tool");
+
+        assert!(path.exists());
+        assert_eq!(snapshot.revision, 2);
+        assert!(snapshot
+            .tools
+            .iter()
+            .any(|tool| tool.tool_name == "web_search" && tool.enabled));
     }
 }

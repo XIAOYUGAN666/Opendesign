@@ -30,9 +30,7 @@ def default_tool_runtime_state_path() -> Path:
 def read_tool_runtime_state(path: str | Path | None = None) -> ToolRuntimeState:
     state_path = _resolve_path(path, default_tool_runtime_state_path)
     if not state_path.exists():
-        raise ToolRuntimeStateReadError(
-            f"Tool runtime state file does not exist: {state_path}"
-        )
+        return _default_tool_runtime_state()
 
     try:
         raw: Any = json.loads(state_path.read_text(encoding="utf-8"))
@@ -51,6 +49,44 @@ def read_tool_runtime_state(path: str | Path | None = None) -> ToolRuntimeState:
         raise ToolRuntimeStateReadError(
             f"Invalid tool runtime state schema: {state_path}"
         ) from error
+
+
+def _default_tool_runtime_state() -> ToolRuntimeState:
+    return ToolRuntimeState.model_validate(
+        {
+            "version": 1,
+            "revision": 1,
+            "providers": [
+                {
+                    "providerId": "opendesign-system",
+                    "status": "running",
+                    "sessionMode": "stateless",
+                }
+            ],
+            "tools": [
+                {
+                    "toolName": "read_system_status",
+                    "capabilityId": "system_status",
+                    "providerId": "opendesign-system",
+                    "action": "read",
+                    "risks": ["read"],
+                    "enabled": True,
+                    "execution": "server",
+                    "ui": {"placement": "hidden"},
+                },
+                {
+                    "toolName": "web_search",
+                    "capabilityId": "web_search",
+                    "providerId": "opendesign-system",
+                    "action": "search",
+                    "risks": ["external_effect"],
+                    "enabled": False,
+                    "execution": "server",
+                    "ui": {"placement": "toolbar"},
+                },
+            ],
+        }
+    )
 
 
 def _resolve_path(

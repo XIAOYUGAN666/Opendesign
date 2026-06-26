@@ -15,7 +15,7 @@ Agent Server 负责：
 - 读取 `OPENDESIGN_TOOL_RUNTIME_STATE_PATH` 指向的 Tool Runtime State。
 - 构建统一 Tool Inventory，把 metadata、runtime 状态和 handler 分离。
 - 用 Governance Graph 执行 normalize、classify、capability detection、policy resolution、tool visibility、workflow route、HITL、trace。
-- 用 LangChain middleware 执行动态 prompt、工具选择、动态能力工具、预算、错误策略、final interrupt。
+- 用 LangChain middleware 执行动态 prompt、工具选择、预算、错误策略和工具观测。
 - 通过 MCP session manager 加载 running provider 的 MCP tools。
 - 加载产品内置 Deep Agents skills。
 
@@ -35,7 +35,7 @@ apps/agent-server/app/
     agent.py                         # graph factory
     governance/                      # 顶层 Governance Graph
     policy/                          # Harness Policy 与 interrupt resolver
-    tools/                           # inventory / visibility / executor / dynamic runtime
+    tools/                           # inventory / visibility / executor
     workflows/                       # deterministic workflows
     middleware/                      # LangChain middleware stack
     deep_agent/factory.py            # Deep Agent run contract
@@ -89,8 +89,8 @@ LangGraph Agent Server 运行环境提供 thread/run/stream/checkpoint persisten
 
 工具加载分两类：
 
-- Mode A：schema 在 graph 创建时已知。native、frontend 和 manifest 工具进入初始 Tool Inventory，模型调用前由 visibility/policy 过滤。
-- Mode B：工具在运行时才发现。`DynamicCapabilityToolsMiddleware` 使用 `wrap_model_call` 注入工具 schema，并用 `wrap_tool_call` 绑定 handler。动态工具缺少 capability metadata 时不可见。
+- Mode A：schema 在 graph 创建时已知。native 和 manifest 工具进入初始 Tool Inventory，模型调用前由 visibility/policy 过滤。
+- Mode B：运行时发现工具暂不进入主路径。后续如果恢复，必须由 Governance Graph 明确注入 request/run scoped provider state，并继续通过 Capability Registry、Tool Runtime State 和 policy 过滤。
 
 所有工具执行前都必须重新校验：
 
@@ -116,7 +116,7 @@ stateless provider 使用 `MultiServerMCPClient(...).get_tools()`；stateful pro
 
 ## HITL
 
-Final interrupt 不复用旧 `interrupt_on` map。运行时合成：
+当前主路径使用 LangGraph interrupt 和 assistant-ui resume。运行时合成：
 
 ```txt
 Capability Registry metadata

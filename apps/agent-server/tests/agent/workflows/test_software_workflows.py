@@ -295,29 +295,7 @@ async def test_software_write_executes_approved_actions_sequentially() -> None:
 
 
 @pytest.mark.asyncio
-async def test_software_write_rfem_beam_uses_mvp_workflow_when_approved() -> None:
-    workflow_state = state(approval="approved")
-    workflow_state["normalizedIntent"] = {
-        "operation": "create",
-        "targetSystem": "rfem",
-        "targetObject": "steel_i_beam",
-        "parameters": {"lengthMeters": 1.0},
-    }
-    workflow_state["visibleToolNames"] = [
-        "dlubal_rfem_create_model",
-        "dlubal_rfem_create_object_list",
-        "dlubal_rfem_get_object",
-    ]
-
-    result = await software_write_workflow(workflow_state)
-
-    assert result["selectedAction"]["id"] == "rfem-create-1m-steel-i-beam"
-    assert result["verification"]["memberExists"] is True
-    assert "1 m 长的工字钢梁" in result["finalResponse"]
-
-
-@pytest.mark.asyncio
-async def test_rfem_beam_request_approval_returns_frontend_payload() -> None:
+async def test_software_write_rfem_intent_does_not_use_mvp_business_workflow() -> None:
     workflow_state = state()
     workflow_state["normalizedIntent"] = {
         "operation": "create",
@@ -333,16 +311,22 @@ async def test_rfem_beam_request_approval_returns_frontend_payload() -> None:
 
     result = await software_write_workflow(workflow_state)
 
-    request = result["approvalRequest"]
-    assert request["actionRequests"][0]["title"] == "在 RFEM 中创建 1 m 工字钢梁"
-    assert request["actionRequests"][0]["argsSummary"] == "创建两个节点和一根 1 m 工字钢梁。"
-    assert request["actionRequests"][0]["riskTags"] == ["write", "external_effect"]
-    assert request["actionRequests"][0]["riskLevel"] == "medium"
-    assert result["finalInterruptPolicy"]["allowedDecisions"] == ["approve", "edit", "reject"]
+    assert "candidateActions" not in result
+    assert "selectedAction" not in result
+    assert "preflightResult" not in result
+    assert "policyDecision" not in result
+    assert result["actionPlan"][0]["toolName"] == "dlubal_rfem_create_model"
+    assert result["finalInterruptPolicy"]["allowedDecisions"] == [
+        "approve",
+        "edit",
+        "reject",
+        "respond",
+    ]
+    assert "工字钢梁" not in json.dumps(result, ensure_ascii=False)
 
 
 @pytest.mark.asyncio
-async def test_rfem_beam_reject_resume_does_not_execute() -> None:
+async def test_software_write_rfem_generic_approval_can_resume_without_mvp_payload() -> None:
     workflow_state = state()
     workflow_state["normalizedIntent"] = {
         "operation": "create",
@@ -355,13 +339,28 @@ async def test_rfem_beam_reject_resume_does_not_execute() -> None:
         "dlubal_rfem_create_object_list",
         "dlubal_rfem_get_object",
     ]
-    workflow_state["interruptDecisions"] = [{"type": "reject", "message": "用户取消"}]
+    payloads: list[dict] = []
 
-    result = await software_write_workflow(workflow_state)
+    def approve(payload: dict) -> dict:
+        payloads.append(payload)
+        return {
+            "decisions": [{"type": "approve"}],
+            "runtimeRevision": payload["runtimeRevision"],
+        }
 
-    assert result["errorClass"] == "approval_rejected"
-    assert result["toolCallCounts"] == {}
-    assert "已取消" in result["finalResponse"]
+    result = await software_write_workflow(workflow_state, interrupt_func=approve)
+
+    assert payloads
+    payload = payloads[0]
+    assert payload["toolName"] == "dlubal_rfem_create_model"
+    assert payload["allowedDecisions"] == ["approve", "edit", "reject", "respond"]
+    assert "argsSummary" not in payload
+    assert "assumptions" not in payload
+    assert "工字钢梁" not in json.dumps(payload, ensure_ascii=False)
+    assert result["errorClass"] is None
+    assert result["approvalRequired"] is False
+    assert result["toolCallCounts"]["dlubal_rfem_create_model"] == 1
+    assert workflow_state["_handlers"]["dlubal_rfem_create_model"].max_active == 1
 
 
 @pytest.mark.asyncio

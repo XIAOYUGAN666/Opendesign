@@ -71,9 +71,12 @@ def test_tool_runtime_state_appdata_fallback(
     assert state.running_provider_ids() == {"dlubal-rfem-mcp_server"}
 
 
-def test_missing_tool_runtime_state_fails_startup(tmp_path: Path) -> None:
-    with pytest.raises(ToolRuntimeStateReadError, match="does not exist"):
-        read_tool_runtime_state(tmp_path / "missing.json")
+def test_missing_tool_runtime_state_uses_safe_default(tmp_path: Path) -> None:
+    state = read_tool_runtime_state(tmp_path / "missing.json")
+
+    web_search = next(tool for tool in state.tools if tool.toolName == "web_search")
+    assert state.running_provider_ids() == {"opendesign-system"}
+    assert web_search.enabled is False
 
 
 def test_invalid_tool_runtime_json_fails_startup(tmp_path: Path) -> None:

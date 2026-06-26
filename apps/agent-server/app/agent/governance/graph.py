@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from langgraph.graph import END, START, StateGraph
+from langgraph.types import interrupt
 
 from app.agent.capabilities.models import Capability, CapabilityRegistry
 from app.agent.governance.capability_detection import (
@@ -17,7 +19,9 @@ from app.agent.governance.state import GovernanceState
 from app.agent.governance.synthesis import synthesize_response
 from app.agent.governance.trace import build_trace_contract
 from app.agent.policy.resolver import load_builtin_harness_policy, resolve_policy
+from app.agent.policy.models import HarnessPolicy
 from app.agent.tools.runtime_state import ProviderRuntime, ToolRuntime, ToolRuntimeState
+from app.agent.tools.executor import GovernedToolExecutor
 from app.agent.tools.inventory import ToolInventory
 from app.agent.tools.visibility import resolve_tool_visibility
 from app.agent.workflows.current_lookup import current_lookup_workflow
@@ -130,20 +134,43 @@ async def _select_workflow(state: GovernanceState) -> dict:
     }
 
 
-async def _run_selected_route(state: GovernanceState, deep_agent: object | None) -> dict:
+async def _run_selected_route(
+    state: GovernanceState,
+    deep_agent: object | None,
+    *,
+    default_capability_registry: CapabilityRegistry | None = None,
+    default_tool_runtime_state: ToolRuntimeState | None = None,
+    default_inventory: ToolInventory | None = None,
+    workflow_interrupt: Callable[[dict[str, Any]], Any] | None = interrupt,
+) -> dict:
     route = state["route"]
+    workflow_state = _workflow_state(
+        state,
+        default_capability_registry=default_capability_registry,
+        default_tool_runtime_state=default_tool_runtime_state,
+        default_inventory=default_inventory,
+    )
     if route == "provider_status":
-        result = await provider_status_workflow(state)
+        result = await provider_status_workflow(workflow_state)
     elif route == "current_lookup":
-        result = await current_lookup_workflow(state)
+        result = await current_lookup_workflow(workflow_state)
     elif route == "software_read":
-        result = await software_read_workflow(state)
+        result = await software_read_workflow(workflow_state)
     elif route == "software_write":
-        result = await software_write_workflow(state)
+        result = await software_write_workflow(
+            workflow_state,
+            interrupt_func=workflow_interrupt,
+        )
     elif route == "software_execute":
-        result = await software_execute_workflow(state)
+        result = await software_execute_workflow(
+            workflow_state,
+            interrupt_func=workflow_interrupt,
+        )
     elif route == "software_export":
-        result = await software_export_workflow(state)
+        result = await software_export_workflow(
+            workflow_state,
+            interrupt_func=workflow_interrupt,
+        )
     elif route == "deep_agent":
         result = (
             {}
@@ -177,6 +204,7 @@ def create_governance_graph(
     default_capability_registry: CapabilityRegistry | None = None,
     default_tool_runtime_state: ToolRuntimeState | None = None,
     default_inventory: ToolInventory | None = None,
+    workflow_interrupt: Callable[[dict[str, Any]], Any] | None = interrupt,
 ) -> Any:
     async def resolve_visible_tools(state: GovernanceState) -> dict:
         return await _resolve_visible_tools(
@@ -187,7 +215,14 @@ def create_governance_graph(
         )
 
     async def run_selected_route(state: GovernanceState) -> dict:
-        return await _run_selected_route(state, deep_agent)
+        return await _run_selected_route(
+            state,
+            deep_agent,
+            default_capability_registry=default_capability_registry,
+            default_tool_runtime_state=default_tool_runtime_state,
+            default_inventory=default_inventory,
+            workflow_interrupt=workflow_interrupt,
+        )
 
     def route_after_selected_route(state: GovernanceState) -> str:
         if state.get("route") == "deep_agent" and deep_agent is not None:
@@ -231,6 +266,56 @@ def create_governance_graph(
 
 def _mark(state: GovernanceState, node_name: str) -> list[str]:
     return [*state.get("nodeOrder", []), node_name]
+
+
+def _workflow_state(
+    state: GovernanceState,
+    *,
+    default_capability_registry: CapabilityRegistry | None = None,
+    default_tool_runtime_state: ToolRuntimeState | None = None,
+    default_inventory: ToolInventory | None = None,
+) -> dict[str, Any]:
+    workflow_state = dict(state)
+    executor = _workflow_executor(
+        state,
+        default_capability_registry=default_capability_registry,
+        default_tool_runtime_state=default_tool_runtime_state,
+        default_inventory=default_inventory,
+    )
+    if executor is not None:
+        workflow_state["executor"] = executor
+    return workflow_state
+
+
+def _workflow_executor(
+    state: GovernanceState,
+    *,
+    default_capability_registry: CapabilityRegistry | None = None,
+    default_tool_runtime_state: ToolRuntimeState | None = None,
+    default_inventory: ToolInventory | None = None,
+) -> GovernedToolExecutor | None:
+    if state.get("executor") is not None:
+        return None
+    policy = state.get("policy")
+    if not isinstance(policy, HarnessPolicy):
+        return None
+    inventory = default_inventory if isinstance(default_inventory, ToolInventory) else None
+    if inventory is None:
+        state_inventory = state.get("inventory")
+        inventory = state_inventory if isinstance(state_inventory, ToolInventory) else None
+    if inventory is None:
+        return None
+
+    return GovernedToolExecutor(
+        inventory=inventory,
+        read_capabilities=lambda: _capability_registry(
+            state,
+            default_capability_registry,
+        ),
+        read_runtime=lambda: _tool_runtime_state(state, default_tool_runtime_state),
+        policy=policy,
+        tool_call_counts=state.get("toolCallCounts", {}),
+    )
 
 
 def _capability_registry(

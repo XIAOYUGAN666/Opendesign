@@ -8,12 +8,10 @@ from typing import Any
 from app.agent.capabilities.registry import merge_builtin_capabilities
 from app.agent.deep_agent.factory import DeepAgentRunContract, create_governed_deep_agent
 from app.agent.governance.graph import create_governance_graph
-from app.agent.middleware.dynamic_capability_tools import DynamicCapabilityToolsMiddleware
 from app.agent.model_routing import create_model_router
 from app.agent.models import AgentRuntimeContext, DEFAULT_MODEL_ID, create_model_catalog
 from app.agent.policy.resolver import load_builtin_harness_policy, resolve_policy
 from app.agent.skill_loader import create_skills_backend
-from app.agent.tools.dynamic_runtime import DynamicToolRuntime
 from app.agent.tool_observability import create_tool_observability
 from app.agent.tool_loader import load_tool_inventory
 from app.capability_runtime.reader import read_capability_registry
@@ -44,9 +42,6 @@ async def make_agent(config: dict[str, Any] | None = None) -> Any:
     )
     router = create_model_router(models, logging.getLogger("agent.model_routing"))
     tool_observability = create_tool_observability(logging.getLogger("agent.tools"))
-    dynamic_capability_tools = DynamicCapabilityToolsMiddleware(
-        DynamicToolRuntime(session_manager=session_manager)
-    )
     skills_backend, skills = await asyncio.to_thread(create_skills_backend)
 
     policy = resolve_policy("unknown", load_builtin_harness_policy())
@@ -63,7 +58,6 @@ async def make_agent(config: dict[str, Any] | None = None) -> Any:
             context_schema=AgentRuntimeContext,
             router=router,
             observability=tool_observability,
-            dynamic_capability_tools=dynamic_capability_tools,
         )
     )
     return create_governance_graph(

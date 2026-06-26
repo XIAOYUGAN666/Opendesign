@@ -127,6 +127,7 @@ def test_manifest_uses_final_provider_contract() -> None:
     tools = {tool["name"]: tool for tool in manifest["tools"]}
     assert tools["dlubal_rfem_start_rfem"]["interrupt"]["required"] is False
     assert tools["dlubal_rfem_run_rfem_script"]["interrupt"]["required"] is True
+    assert tools["dlubal_rfem_run_rfem_script"]["enabledByDefault"] is False
 
 
 def test_project_declares_rfem_6_14_0006_dlubal_api_dependency() -> None:

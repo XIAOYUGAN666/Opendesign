@@ -50,7 +50,6 @@ apps/desktop-host/src/
     ComposerToolBar.tsx
     SearchToolButton.tsx
     ToolMenu.tsx
-    HeadlessToolRunner.tsx
 ```
 
 ## Runtime
@@ -139,9 +138,9 @@ sendCommand({
 
 前端不得默认允许后端未声明的 decision，也不得在本地认为 approve 后直接执行工具。
 
-## Headless Tools
+## Frontend Headless Tools
 
-浏览器能力必须白名单化，并作为 frontend capability 进入后端治理。禁止使用 `@assistant-ui/react-mcp` 或其他前端 connector 让用户连接的工具直接进入 frontend model context；所有工具都必须经过 Agent Server governance。
+Phase 1 不考虑 Frontend headless tools。前端不挂载浏览器侧工具 runner，也不允许前端 connector 让用户连接的工具直接进入 model context。
 
 ## 验证
 

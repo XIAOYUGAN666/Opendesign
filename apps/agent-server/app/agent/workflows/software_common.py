@@ -1,15 +1,9 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from app.agent.tools.inventory import ToolInventory, ToolInventoryItem
-from app.agent.workflows.rfem_mvp import (
-    build_rfem_beam_candidate_action,
-    evaluate_rfem_policy,
-    is_rfem_beam_create_intent,
-    preflight_rfem_beam_action,
-    run_rfem_beam_execution,
-)
 
 SOFTWARE_STAGES = [
     "resolve_provider",
@@ -27,79 +21,10 @@ async def run_software_workflow(
     *,
     action: str,
     requires_approval: bool,
+    interrupt_func: Callable[[dict[str, Any]], Any] | None = None,
 ) -> dict[str, Any]:
-    intent = state.get("normalizedIntent")
-    if action == "create" and is_rfem_beam_create_intent(intent):
-        candidate = build_rfem_beam_candidate_action(intent)
-        preflight = preflight_rfem_beam_action(state, candidate)
-        policy_decision = evaluate_rfem_policy(
-            approval_mode=_approval_mode(state),
-            preflight_result=preflight,
-            action=candidate,
-        )
-        if policy_decision["status"] == "deny":
-            return {
-                "candidateActions": [candidate],
-                "selectedAction": candidate,
-                "preflightResult": preflight,
-                "policyDecision": policy_decision,
-                "errorClass": "preflight_failed",
-                "finalResponse": "请求未执行：RFEM preflight 未通过。",
-                "toolCallCounts": {},
-                "toolEvents": [],
-            }
-        approval_decision = _approval_decision(state)
-        if approval_decision["type"] == "reject":
-            return {
-                "candidateActions": [candidate],
-                "selectedAction": candidate,
-                "preflightResult": preflight,
-                "policyDecision": policy_decision,
-                "approvalDecision": approval_decision,
-                "approvalRequired": False,
-                "errorClass": "approval_rejected",
-                "results": [],
-                "toolCallCounts": {},
-                "toolEvents": [],
-                "finalInterruptPolicy": {"required": False},
-                "finalResponse": "已取消本次 RFEM 建模，没有执行工具调用。",
-            }
-        approved_for_execution = approval_decision["type"] in {"approve", "edit"}
-        if policy_decision["status"] == "interrupt" and not approved_for_execution:
-            return _rfem_approval_required_update(candidate, preflight, policy_decision)
-
-        execution = await run_rfem_beam_execution(state["executor"], candidate, preflight)
-        return {
-            "candidateActions": [candidate],
-            "selectedAction": candidate,
-            "preflightResult": preflight,
-            "policyDecision": policy_decision,
-            "results": execution["results"],
-            "verification": execution["verification"],
-            "approvalRequired": False,
-            "errorClass": None,
-            "toolCallCounts": {
-                "dlubal_rfem_create_model": 1,
-                "dlubal_rfem_create_object_list": 1,
-                "dlubal_rfem_get_object": 1,
-            },
-            "toolEvents": [
-                {
-                    "tool_name": "dlubal_rfem_create_object_list",
-                    "provider_id": "dlubal-rfem-mcp_server",
-                    "action": "create",
-                    "risks": ["write", "external_effect"],
-                    "outcome": "success",
-                    "reason": "rfem beam created",
-                    "error_class": None,
-                }
-            ],
-            "finalInterruptPolicy": {"required": False},
-            "finalResponse": _rfem_success_response(candidate, execution["verification"]),
-        }
-
     inventory: ToolInventory = state["inventory"]
-    item = _select_item(inventory, action)
+    item = _select_item(inventory, action, state.get("visibleToolNames"))
     if item is None:
         return {
             "stages": SOFTWARE_STAGES,
@@ -113,7 +38,7 @@ async def run_software_workflow(
 
     action_plan = [_action_plan_item(item, state.get("softwareArguments", {}))]
     if requires_approval and state.get("approvalDecision") != "approved":
-        return {
+        approval_update = {
             "stages": SOFTWARE_STAGES,
             "actionPlan": action_plan,
             "results": [],
@@ -148,8 +73,31 @@ async def run_software_workflow(
             ],
             "finalResponse": "请求需要审批：approval_required",
         }
+        if interrupt_func is None:
+            return approval_update
+        approval_decision = _decision_from_resume(
+            interrupt_func(_generic_interrupt_payload(state, action_plan[0], item))
+        )
+        if approval_decision["type"] not in {"approve", "edit", "reject", "respond"}:
+            return _invalid_resume_update()
+        if approval_decision["type"] == "reject":
+            return _generic_rejected_update(action_plan, item, approval_decision)
+        if approval_decision["type"] == "respond":
+            return _generic_responded_update(action_plan, item, approval_decision)
+        if approval_decision["type"] == "edit":
+            edited_action = approval_decision.get("edited_action") or approval_decision.get(
+                "editedAction"
+            )
+            if not isinstance(edited_action, dict) or edited_action.get("name") != item.name:
+                return _invalid_resume_update("Edited tool name changed.")
+            edited_args = edited_action.get("args")
+            if not isinstance(edited_args, dict):
+                return _invalid_resume_update("Edited args must be an object.")
+            action_plan = [{**action_plan[0], "arguments": edited_args}]
 
-    executor = state["executor"]
+    executor = state.get("executor")
+    if executor is None:
+        return _missing_executor_update()
     results = []
     tool_call_counts: dict[str, int] = {}
     tool_events: list[dict[str, Any]] = []
@@ -182,7 +130,7 @@ async def run_software_workflow(
         "stages": SOFTWARE_STAGES,
         "actionPlan": action_plan,
         "results": results,
-        "approvalRequired": requires_approval,
+        "approvalRequired": False,
         "errorClass": None,
         "toolCallCounts": tool_call_counts,
         "toolEvents": tool_events,
@@ -191,102 +139,137 @@ async def run_software_workflow(
     }
 
 
-def _approval_mode(state: dict[str, Any]) -> str:
-    runtime_context = state.get("runtimeContext")
-    if isinstance(runtime_context, dict):
-        value = runtime_context.get("approvalModeSnapshot")
-    else:
-        value = getattr(runtime_context, "approvalModeSnapshot", None)
-    if value in {"request_approval", "auto_approve", "full_access"}:
-        return str(value)
-    return "request_approval"
-
-
-def _approval_decision(state: dict[str, Any]) -> dict[str, Any]:
-    if state.get("approvalDecision") == "approved":
-        return {"type": "approve"}
-    decisions = state.get("interruptDecisions") or []
-    if isinstance(decisions, list) and decisions:
-        decision = decisions[0]
-        if isinstance(decision, dict):
-            return decision
-    return {"type": "pending"}
-
-
-def _rfem_approval_required_update(
-    candidate: dict[str, Any],
-    preflight: dict[str, Any],
-    policy_decision: dict[str, Any],
+def _generic_interrupt_payload(
+    state: dict[str, Any],
+    planned: dict[str, Any],
+    item: ToolInventoryItem,
 ) -> dict[str, Any]:
     return {
-        "candidateActions": [candidate],
-        "selectedAction": candidate,
-        "preflightResult": preflight,
-        "policyDecision": policy_decision,
-        "approvalRequired": True,
-        "errorClass": "approval_required",
-        "approvalRequest": {
-            "interruptId": "pending",
-            "actionRequests": [
-                {
-                    "id": candidate["id"],
-                    "title": candidate["title"],
-                    "toolName": "dlubal_rfem_create_object_list",
-                    "argsSummary": "创建两个节点和一根 1 m 工字钢梁。",
-                    "args": preflight["normalizedArgs"],
-                    "assumptions": candidate["assumptions"],
-                    "riskTags": candidate["riskTags"],
-                    "riskLevel": candidate["riskLevel"],
-                    "allowedDecisions": policy_decision["allowedDecisions"],
-                }
-            ],
+        "version": 1,
+        "interruptId": f"approval-{item.name}",
+        "threadId": str(state.get("threadId") or "unknown-thread"),
+        "runId": str(state.get("runId") or "unknown-run"),
+        "toolCallId": item.name,
+        "toolName": item.name,
+        "capabilityId": item.capabilityId,
+        "providerId": item.providerId,
+        "action": item.action,
+        "risks": item.risks,
+        "policyId": str(state.get("policyId") or item.capabilityId),
+        "policyVersion": state.get("policyVersion") or 1,
+        "allowedDecisions": ["approve", "edit", "reject", "respond"],
+        "requireReason": "Harness policy requires approval for software write action.",
+        "arguments": planned["arguments"],
+        "runtimeRevision": _runtime_revision(state),
+        "display": {
+            "title": f"Approve {item.name}",
+            "description": "Review tool arguments before execution.",
         },
-        "approvalEvents": [
-            {
-                "interrupt_id": "pending",
-                "tool_name": "dlubal_rfem_create_object_list",
-                "required": True,
-                "reason": policy_decision["riskReasons"][0],
-                "decision": None,
-            }
-        ],
-        "finalInterruptPolicy": {
-            "required": True,
-            "allowedDecisions": policy_decision["allowedDecisions"],
-            "reason": policy_decision["riskReasons"][0],
-        },
-        "toolCallCounts": {},
-        "toolEvents": [
-            {
-                "tool_name": "dlubal_rfem_create_object_list",
-                "provider_id": "dlubal-rfem-mcp_server",
-                "action": "create",
-                "risks": ["write", "external_effect"],
-                "outcome": "interrupted",
-                "reason": "approval_required",
-                "error_class": "approval_required",
-            }
-        ],
-        "finalResponse": "请求需要审批：approval_required",
     }
 
 
-def _rfem_success_response(
-    candidate: dict[str, Any],
-    verification: dict[str, Any],
-) -> str:
-    assumptions = "；".join(candidate.get("assumptions", []))
-    length = verification.get("lengthMeters", 1.0)
-    return (
-        f"已在 RFEM 中创建一个 {length:g} m 长的工字钢梁初始模型。"
-        f"采用默认假设：{assumptions}。"
-        "本次未添加荷载、支座、计算工况或导出报告。"
-    )
+def _decision_from_resume(resume: Any) -> dict[str, Any]:
+    if isinstance(resume, dict) and isinstance(resume.get("decisions"), list):
+        decision = dict(resume["decisions"][0]) if resume["decisions"] else {}
+        if isinstance(resume.get("runtimeRevision"), int):
+            decision["_runtimeRevision"] = resume["runtimeRevision"]
+        return decision
+    return dict(resume) if isinstance(resume, dict) else {}
 
 
-def _select_item(inventory: ToolInventory, action: str) -> ToolInventoryItem | None:
+def _runtime_revision(state: dict[str, Any]) -> int:
+    revision = state.get("providerRuntimeRevision")
+    if isinstance(revision, int) and revision >= 0:
+        return revision
+    runtime = state.get("toolRuntimeState")
+    runtime_revision = getattr(runtime, "revision", None)
+    if isinstance(runtime_revision, int) and runtime_revision >= 0:
+        return runtime_revision
+    if isinstance(runtime, dict) and isinstance(runtime.get("revision"), int):
+        return int(runtime["revision"])
+    return 0
+
+
+def _generic_rejected_update(
+    action_plan: list[dict[str, Any]],
+    item: ToolInventoryItem,
+    decision: dict[str, Any],
+) -> dict[str, Any]:
+    return {
+        "stages": SOFTWARE_STAGES,
+        "actionPlan": action_plan,
+        "approvalDecision": decision,
+        "approvalRequired": False,
+        "errorClass": "approval_rejected",
+        "results": [],
+        "toolCallCounts": {},
+        "toolEvents": [
+            _tool_event(
+                action_plan[0],
+                "interrupted",
+                "approval_rejected",
+                "approval_rejected",
+            )
+        ],
+        "finalInterruptPolicy": {"required": False},
+        "finalResponse": f"已取消工具调用：{item.name}",
+    }
+
+
+def _generic_responded_update(
+    action_plan: list[dict[str, Any]],
+    item: ToolInventoryItem,
+    decision: dict[str, Any],
+) -> dict[str, Any]:
+    response = str(decision.get("response") or "")
+    return {
+        "stages": SOFTWARE_STAGES,
+        "actionPlan": action_plan,
+        "approvalDecision": decision,
+        "approvalRequired": False,
+        "errorClass": None,
+        "results": [],
+        "toolCallCounts": {},
+        "toolEvents": [
+            _tool_event(action_plan[0], "interrupted", "human_response", None)
+        ],
+        "finalInterruptPolicy": {"required": False},
+        "finalResponse": response or f"已跳过工具调用：{item.name}",
+    }
+
+
+def _invalid_resume_update(message: str = "Unsupported decision.") -> dict[str, Any]:
+    return {
+        "approvalRequired": False,
+        "errorClass": "invalid_resume",
+        "results": [],
+        "toolCallCounts": {},
+        "toolEvents": [],
+        "finalInterruptPolicy": {"required": False},
+        "finalResponse": f"审批决定无效：{message}",
+    }
+
+
+def _missing_executor_update() -> dict[str, Any]:
+    return {
+        "approvalRequired": False,
+        "errorClass": "missing_executor",
+        "results": [],
+        "toolCallCounts": {},
+        "toolEvents": [],
+        "finalInterruptPolicy": {"required": False},
+        "finalResponse": "请求未执行：missing_executor",
+    }
+
+
+def _select_item(
+    inventory: ToolInventory,
+    action: str,
+    visible_tool_names: object = None,
+) -> ToolInventoryItem | None:
+    visible = set(visible_tool_names) if isinstance(visible_tool_names, list) else None
     for item in inventory.items:
-        if item.action == action:
+        if item.action == action and (visible is None or item.name in visible):
             return item
     return None
 

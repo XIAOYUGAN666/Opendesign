@@ -22,9 +22,9 @@ const payload = {
   threadId: "thread-001",
   runId: "run-001",
   toolCallId: "call-001",
-  toolName: "dlubal_rfem_start_rfem",
-  capabilityId: "rfem_software",
-  providerId: "dlubal-rfem",
+  toolName: "structural_create",
+  capabilityId: "structural_modeling",
+  providerId: "generic-structural-provider",
   action: "update",
   risks: ["write"],
   policyId: "engineering-software-write",
@@ -32,8 +32,8 @@ const payload = {
   allowedDecisions: ["approve", "edit", "reject", "respond"],
   requireReason: "Review before changing external software state.",
   arguments: { value: 1 },
-  argsSummary: "创建两个节点和一根 1 m 工字钢梁。",
-  assumptions: ["未添加荷载", "未执行计算"],
+  argsSummary: "Create a structural model object.",
+  assumptions: ["No calculation will be run."],
   riskLevel: "medium",
   runtimeRevision: 3,
   display: {
@@ -51,7 +51,7 @@ describe("GovernanceApprovalPanel", () => {
 
   it("parses standard governance interrupt payloads", () => {
     expect(parseGovernanceInterruptPayload(payload)?.toolName).toBe(
-      "dlubal_rfem_start_rfem",
+      "structural_create",
     );
     expect(parseGovernanceInterruptPayload({ ...payload, allowedDecisions: ["approve"] }))
       .toMatchObject({ allowedDecisions: ["approve"] });
@@ -73,8 +73,8 @@ describe("GovernanceApprovalPanel", () => {
     render(<GovernanceApprovalPanel />);
 
     expect(screen.getByText("Approve software update")).toBeInTheDocument();
-    expect(screen.getByText("创建两个节点和一根 1 m 工字钢梁。")).toBeInTheDocument();
-    expect(screen.getByText("未添加荷载")).toBeInTheDocument();
+    expect(screen.getByText("Create a structural model object.")).toBeInTheDocument();
+    expect(screen.getByText("No calculation will be run.")).toBeInTheDocument();
     expect(screen.getByText("write")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "批准" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "编辑参数" })).toBeInTheDocument();
@@ -119,7 +119,7 @@ describe("GovernanceApprovalPanel", () => {
           {
             type: "edit",
             edited_action: {
-              name: "dlubal_rfem_start_rfem",
+              name: "structural_create",
               args: { value: 2 },
             },
           },

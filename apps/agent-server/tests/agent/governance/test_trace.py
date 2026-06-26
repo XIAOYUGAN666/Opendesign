@@ -52,20 +52,20 @@ def test_trace_contract_contains_stable_index_fields_and_reasons() -> None:
     json.dumps(trace)
 
 
-def test_trace_includes_rfem_governed_workflow_fields() -> None:
+def test_trace_includes_governed_workflow_fields() -> None:
     trace = build_trace_contract(
         {
-            "normalizedIntent": {"operation": "create", "targetSystem": "rfem"},
-            "candidateActions": [{"id": "rfem-create-1m-steel-i-beam"}],
-            "selectedAction": {"id": "rfem-create-1m-steel-i-beam"},
+            "normalizedIntent": {"operation": "create", "targetSystem": "software"},
+            "candidateActions": [{"id": "create-model"}],
+            "selectedAction": {"id": "create-model"},
             "preflightResult": {"status": "pass"},
             "policyDecision": {"status": "allow", "decisionSource": "full_access"},
             "finalResponse": "done",
         }
     )
 
-    assert trace["normalized_intent"]["targetSystem"] == "rfem"
-    assert trace["selected_action"]["id"] == "rfem-create-1m-steel-i-beam"
+    assert trace["normalized_intent"]["targetSystem"] == "software"
+    assert trace["selected_action"]["id"] == "create-model"
     assert trace["preflight_result"]["status"] == "pass"
     assert trace["policy_decision"]["status"] == "allow"
     assert trace["final_response_present"] is True

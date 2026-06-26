@@ -4,7 +4,6 @@ from collections.abc import Callable
 from typing import Any
 
 from app.agent.tools.runtime_state import ToolRuntimeState
-from app.tools.frontend.registry import create_frontend_tools
 from app.tools.native.web_search import create_web_search_tool
 
 
@@ -29,9 +28,4 @@ def load_native_tool_inventory(runtime: ToolRuntimeState) -> list[Any]:
 
 
 def load_frontend_tool_inventory(runtime: ToolRuntimeState) -> list[Any]:
-    registered_names = {
-        tool.toolName
-        for tool in runtime.tools
-        if tool.execution == "client"
-    }
-    return create_frontend_tools(registered_names)
+    return []

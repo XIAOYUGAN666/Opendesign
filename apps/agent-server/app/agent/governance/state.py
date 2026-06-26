@@ -27,6 +27,7 @@ class GovernanceState(TypedDict, total=False):
     policyDecision: dict[str, Any]
     approvalRequest: dict[str, Any]
     approvalDecision: dict[str, Any]
+    approvalRequired: bool
     requiredCapabilities: list[RequiredCapability]
     policy: HarnessPolicy
     capabilityRegistry: CapabilityRegistry
