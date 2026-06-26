@@ -23,3 +23,14 @@ def test_software_write_requires_engineering_create_update_actions() -> None:
         "actions": ["create", "update"],
         "preferredCapabilityIds": [],
     }
+
+
+def test_rfem_software_write_requires_create_and_read_actions() -> None:
+    assert detect_required_capabilities(
+        "software_write",
+        normalized_intent={"targetSystem": "rfem", "targetObject": "steel_i_beam"},
+    )[0].model_dump() == {
+        "domain": "engineering_software",
+        "actions": ["read", "create"],
+        "preferredCapabilityIds": ["rfem_modeling"],
+    }

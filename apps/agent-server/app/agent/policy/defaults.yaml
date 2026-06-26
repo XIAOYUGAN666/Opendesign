@@ -75,10 +75,10 @@ policies:
       workflow: software_read
   software_write:
     allowedDomains: [engineering_software]
-    allowedActions: [create, update]
+    allowedActions: [read, create, update]
     allowedRisks: [read, write, external_effect, expensive]
     toolBudget:
-      maxToolCalls: 1
+      maxToolCalls: 3
       maxCallsPerTool: {}
       allowQueryRewrite: false
     failurePolicy:

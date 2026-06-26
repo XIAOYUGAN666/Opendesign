@@ -58,7 +58,10 @@ async def _normalize_intent(state: GovernanceState) -> dict:
 
 async def _detect_required_capabilities(state: GovernanceState) -> dict:
     return {
-        "requiredCapabilities": detect_required_capabilities(state["taskClass"]),
+        "requiredCapabilities": detect_required_capabilities(
+            state["taskClass"],
+            normalized_intent=state.get("normalizedIntent"),
+        ),
         "nodeOrder": _mark(state, "detect_required_capabilities"),
     }
 

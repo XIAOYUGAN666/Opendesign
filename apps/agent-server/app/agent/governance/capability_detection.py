@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import BaseModel, Field
 
 from app.agent.policy.models import TaskClass
@@ -11,7 +13,11 @@ class RequiredCapability(BaseModel):
     preferredCapabilityIds: list[str] = Field(default_factory=list)
 
 
-def detect_required_capabilities(task_class: TaskClass) -> list[RequiredCapability]:
+def detect_required_capabilities(
+    task_class: TaskClass,
+    *,
+    normalized_intent: dict[str, Any] | None = None,
+) -> list[RequiredCapability]:
     if task_class == "current_lookup":
         return [
             RequiredCapability(
@@ -36,6 +42,14 @@ def detect_required_capabilities(task_class: TaskClass) -> list[RequiredCapabili
             )
         ]
     if task_class == "software_write":
+        if _is_rfem_intent(normalized_intent):
+            return [
+                RequiredCapability(
+                    domain="engineering_software",
+                    actions=["read", "create"],
+                    preferredCapabilityIds=["rfem_modeling"],
+                )
+            ]
         return [
             RequiredCapability(
                 domain="engineering_software",
@@ -64,3 +78,9 @@ def detect_required_capabilities(task_class: TaskClass) -> list[RequiredCapabili
             )
         ]
     return []
+
+
+def _is_rfem_intent(normalized_intent: dict[str, Any] | None) -> bool:
+    return isinstance(normalized_intent, dict) and normalized_intent.get(
+        "targetSystem"
+    ) == "rfem"

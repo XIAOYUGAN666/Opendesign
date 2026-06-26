@@ -24,6 +24,7 @@ def test_loads_builtin_trace_eval_cases() -> None:
         "disabled_web_search",
         "provider_stopped",
         "software_write_requires_approval",
+        "rfem_create_1m_i_beam",
         "software_read_does_not_require_write_approval",
         "unknown_high_risk_asks_user",
         "dynamic_provider_tool_hidden_without_metadata",
@@ -59,9 +60,10 @@ def test_trace_assertion_reports_behavior_field_failure() -> None:
 
 @pytest.mark.asyncio
 async def test_builtin_eval_runner_asserts_traces_not_final_text_only() -> None:
-    results = await run_eval_cases(load_eval_cases(BUILTIN_CASES_PATH))
+    cases = load_eval_cases(BUILTIN_CASES_PATH)
+    results = await run_eval_cases(cases)
 
-    assert len(results) == 8
+    assert len(results) == len(cases)
     assert all(result.passed for result in results), [
         (result.case_id, result.failures) for result in results
     ]
