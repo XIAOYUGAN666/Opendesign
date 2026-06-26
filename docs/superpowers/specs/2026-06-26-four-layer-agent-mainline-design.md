@@ -234,34 +234,39 @@ UI/Agent Server 的职责是展示这个 payload、收集用户输入、用同�
 
 ## 7. 与现有代码的关系
 
-### 7.1 保留但降级
+### 7.1 保留的通用基础设施
 
-现有这些模块可保留，但身份要调整：
+现有这些模块可以保留，但只能服务于 LangChain 开源栈主线：
 
 - Capability Registry：工具/能力元数据，不是主线 workflow 选择器。
 - Tool Runtime State：工具可用性和连接状态，不是 agent state 的替代品。
 - Harness Policy：权限配置，不是自研 harness。
-- Workflow Profile schema：如果继续存在，只能作为 legacy compatibility 或 Domain Pack manifest 的过渡格式。
-- Deep Agent factory：应升级为生产主线入口，而不是 fallback route。
+- Deep Agent factory：应升级为 `create_deep_agent` 主线装配入口，而不是 fallback route。
 
-### 7.2 迁移为 legacy
+`Workflow Profile` 这套旧抽象不应作为兼容层继续存在。若未来需要描述领域能力，应新建 `DomainPack` manifest/schema，不能复用旧 workflow profile 语义。
 
-这些旧分流不再代表目标主线：
+### 7.2 必须直接删除的旧分流
+
+这些内容不做降级、不做 legacy、不作为 tool/domain pack 暂存，直接从主线清掉：
 
 - `workflows/software_read.py`
 - `workflows/software_write.py`
 - `workflows/software_execute.py`
 - `workflows/software_export.py`
 - `workflows/software_common.py`
-- `workspace_file` profile
-- RFEM MVP workflow / pyc 残留
+- `workflows/defaults.yaml` 中的 `software_*` 和 `workspace_file` 条目
+- policy、schema、eval、test 中的 `software_*` task class
+- policy、schema、eval、test 中的 `workspace_file` profile/task class
+- RFEM MVP workflow、RFEM 专用 intent/classifier/capability detection、RFEM skill、RFEM MCP package、desktop RFEM runtime、RFEM examples/specs/plans/tests
+- `__pycache__` 和 `.pyc` 残留
 
 处理原则：
 
-- 不再新增 `software_*` 分支。
-- 不再把 `workspace_file` 宣称为默认可执行 workflow，除非它被实现为 Domain Pack/tool 能力。
-- RFEM、CAD、结构分析、文件导出等全部通过 tools/MCP/domain pack 接入。
-- 可先保留旧代码以免测试大面积断裂，但文档和新实现不再以它们为主线。
+- 不允许把这些旧分流标记为 deprecated 后继续留在主线。
+- 不允许把 `workspace_file` 改名后继续当默认能力。
+- 不允许把 RFEM 作为内置工具、内置 MCP、内置 skill 或内置 domain pack 保留。
+- 不允许用“兼容旧测试”为理由保留旧入口；测试必须改成验证旧入口已不存在。
+- 将来如果需要类似能力，必须按 `DomainPack + LangChain tools/MCP adapter + permission policy` 重新设计，并由用户显式安装或加载，不从旧分流迁移。
 
 ## 8. 目标目录意图
 
@@ -286,16 +291,13 @@ apps/agent-server/app/agent/
       prompts/
       evals/
       artifacts/
-
-  workflows/
-    legacy_software_*.py  # temporary compatibility only
 ```
 
 更重要的是运行边界，而不是目录名字：
 
 - `mainline/` 装配 LangChain 开源栈；
 - `domains/` 提供可替换业务能力；
-- `workflows/` 不再承载新主线。
+- `workflows/` 不再承载生产主线；旧 `software_*`、`workspace_file`、RFEM 分流应从该目录删除。
 
 ## 9. 第一阶段 MVP
 
@@ -323,7 +325,7 @@ MVP 示例任务可以是：
 - 先识别缺失条件，例如跨度、荷载、场地、规范、材料等级、输出深度；
 - 必要时 interrupt 询问用户；
 - 使用 `wood_structure` 的 skills/retrievers；
-- 如需外部 CAD/RFEM/文件写入，先走审批；
+- 如需外部软件或文件写入，只能通过当前 Domain Pack 显式暴露的 LangChain/MCP tool，并先走审批；
 - 输出 2-3 个概念方案、假设、引用、风险和下一步；
 - 不把木结构逻辑泄漏回主线。
 
@@ -336,8 +338,10 @@ MVP 示例任务可以是：
 - 自研 memory/filesystem/checkpoint；
 - 自研 HITL resume 协议；
 - 按业务域硬编码主线；
-- 把 `software_*` 继续扩展成生产架构；
-- 把 RFEM 或木结构做成唯一主入口；
+- 保留或扩展 `software_*`；
+- 保留或改名 `workspace_file`；
+- 保留 RFEM 内置实现、RFEM MCP 包、RFEM skill、RFEM desktop runtime；
+- 把木结构做成唯一主入口；
 - 在主线里内置所有工具和 MCP server。
 
 如果 LangChain 开源栈已有能力，优先使用官方构建块。只有 Domain Pack adapter、工具参数 schema、权限清单、领域 skill、检索索引、artifact schema 和 eval case 属于本项目需要写的薄层代码。
@@ -356,7 +360,7 @@ MVP 示例任务可以是：
 8. subagents 用于上下文隔离和专业分工，不是业务分流文件。
 9. loop 有预算、终止条件和可观察事件。
 10. 输出 artifact 有结构化 schema 和引用/假设/风险。
-11. `software_*`、`workspace_file`、RFEM MVP 都不是主线跑通的前提。
+11. `software_*`、`workspace_file`、RFEM 相关入口和实现已从主线删除，且 schema/eval/test 不再把它们列为合法默认路径。
 
 ## 12. 参考来源
 
