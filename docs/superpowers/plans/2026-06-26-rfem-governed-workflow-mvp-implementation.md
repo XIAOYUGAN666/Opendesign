@@ -1,70 +1,72 @@
-# RFEM Governed Workflow MVP Implementation Plan
+# RFEM 受控工作流 MVP 实现计划
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **给 agent 工作者：** 实施本计划时必须逐项执行。推荐使用 `superpowers:subagent-driven-development`；如果在当前会话内执行，则使用 `superpowers:executing-plans`。所有步骤用 `- [ ]` 勾选推进，不能跳过测试和提交节点。
 
-**Goal:** Build the first production-shaped governed RFEM workflow for “在 RFEM 中新建一个 1 米长的工字钢梁”.
+**目标：** 构建第一个生产形态的受控 RFEM 工作流，让用户输入“在 RFEM 中新建一个 1 米长的工字钢梁”时，系统能识别意图、补齐最小上下文、走审批策略、调用受控 executor，并给出可追踪的最终回复。
 
-**Architecture:** Keep the existing LangGraph governance graph as the outer harness and add a narrow RFEM MVP path inside deterministic software write handling. Deep Agent provides intent/context/candidate reasoning and the `dlubal-rfem` skill, while deterministic nodes enforce preflight, policy, interrupt/resume, governed execution, trace, and final response guarantees. The desktop app remains assistant-ui based; only composer approval mode controls and approval/activity renderers are added.
+**架构：** 保留现有 LangGraph governance graph 作为外层 harness，在确定性的 `software_write` 路由里加入一个窄口 RFEM MVP 路径。Deep Agents 负责意图、上下文、候选行动和 `dlubal-rfem` skill；确定性节点负责 preflight、审批策略、interrupt/resume、受控执行、trace 和最终回复。前端继续使用 assistant-ui 组件体系，只在 composer toolbar 中加入审批模式控件，并增强已有审批面板渲染。
 
-**Tech Stack:** Python 3.11 agent server, LangGraph, Deep Agents, LangChain tools, FastMCP RFEM provider, React, assistant-ui `@assistant-ui/react-langgraph`, Vitest, pytest.
-
----
-
-## Scope Check
-
-The spec touches backend governance, RFEM MCP metadata, and assistant-ui integration. This remains one implementation plan because it is a single vertical workflow: a user message must become one governed RFEM action with visible approval and trace. Do not expand this plan into timber gridshell design, structural code checks, report export, long-term memory, or broad RAG.
-
-## File Structure
-
-Backend files:
-
-- Modify `apps/agent-server/app/agent/models.py`: add `approvalModeSnapshot` to runtime context.
-- Modify `apps/agent-server/app/agent/governance/state.py`: add RFEM MVP state fields.
-- Modify `apps/agent-server/app/agent/governance/classifier.py`: recognize RFEM create/write intent.
-- Modify `apps/agent-server/app/agent/governance/capability_detection.py`: let capability detection use normalized RFEM intent when available.
-- Create `apps/agent-server/app/agent/governance/intent.py`: parse normalized intent for the RFEM beam MVP.
-- Create `apps/agent-server/app/agent/workflows/rfem_mvp.py`: candidate action, preflight, policy decision, RFEM execution, verification, and response helpers.
-- Modify `apps/agent-server/app/agent/workflows/software_common.py`: route approved software create actions through the RFEM MVP helper when applicable.
-- Modify `apps/agent-server/app/agent/workflows/software_write.py`: pass through the selected RFEM action.
-- Modify `apps/agent-server/app/agent/governance/graph.py`: store normalized intent and pass it into capability/policy/workflow nodes.
-- Modify `apps/agent-server/app/agent/governance/synthesis.py`: promote the last AI message or structured error when `finalResponse` is empty.
-- Modify `apps/agent-server/app/agent/governance/trace.py`: add normalized intent, candidate action, preflight, policy decision, and final response presence.
-- Create `apps/agent-server/app/agent/skills/dlubal_rfem/SKILL.md` and delete `apps/agent-server/app/agent/skills/rfem_modeling/SKILL.md`: narrow the skill to generic Dlubal RFEM usage.
-
-Frontend files:
-
-- Create `apps/desktop-host/src/assistant/approvalMode.ts`: approval mode store, labels, persistence helpers.
-- Create `apps/desktop-host/src/assistant/ApprovalModeSelector.tsx`: composer control placed through the existing toolbar slot.
-- Modify `apps/desktop-host/src/tools/ComposerToolBar.tsx`: render `ApprovalModeSelector` after attachment via the existing toolbar area.
-- Modify `apps/desktop-host/src/assistant/langGraphStream.ts`: inject `approvalModeSnapshot` into runtime context at send time.
-- Modify `apps/desktop-host/src/assistant/interrupts/interruptPayload.ts`: accept the MVP `approval_request` shape and `message` on reject.
-- Modify `apps/desktop-host/src/assistant/interrupts/GovernanceApprovalPanel.tsx`: display assumptions, risk tags, args summary, and use `message` for reject feedback.
-
-Tests:
-
-- Modify `apps/agent-server/tests/agent/governance/test_classifier.py`.
-- Create `apps/agent-server/tests/agent/governance/test_intent.py`.
-- Modify `apps/agent-server/tests/agent/workflows/test_software_workflows.py`.
-- Modify `apps/agent-server/tests/agent/governance/test_synthesis.py`.
-- Modify `apps/agent-server/tests/agent/governance/test_trace.py`.
-- Modify `apps/agent-server/tests/agent/test_skill_loader.py`.
-- Create `apps/desktop-host/src/test/ApprovalModeSelector.test.tsx`.
-- Modify `apps/desktop-host/src/test/ComposerToolBar.test.tsx`.
-- Modify `apps/desktop-host/src/test/langGraphRunPayload.test.ts`.
-- Modify `apps/desktop-host/src/test/GovernanceApprovalPanel.test.tsx`.
+**技术栈：** Python 3.11、LangGraph、Deep Agents、LangChain tools、FastMCP RFEM provider、React、assistant-ui `@assistant-ui/react-langgraph`、pytest、Vitest。
 
 ---
 
-### Task 1: Add Runtime Approval Mode and RFEM Intent State
+## 范围确认
 
-**Files:**
-- Modify: `apps/agent-server/app/agent/models.py`
-- Modify: `apps/agent-server/app/agent/governance/state.py`
-- Test: `apps/agent-server/tests/agent/governance/test_context.py`
+本计划只做一个垂直闭环：自然语言输入 -> governance graph -> RFEM 建模候选行动 -> preflight -> 审批策略 -> 受控执行或等待审批 -> trace -> 前端展示。
 
-- [ ] **Step 1: Write the failing runtime context test**
+本计划不做这些内容：
 
-Add this test to `apps/agent-server/tests/agent/governance/test_context.py`:
+- 不做木网壳完整设计。
+- 不做结构荷载、支座、组合、规范校核。
+- 不做报告导出。
+- 不做长期记忆。
+- 不做广义 RAG 系统。
+- 不自定义整套聊天前端，只使用现有 assistant-ui 集成点。
+
+## 文件结构
+
+后端：
+
+- 修改 `apps/agent-server/app/agent/models.py`：给运行时上下文增加 `approvalModeSnapshot`。
+- 修改 `apps/agent-server/app/agent/governance/state.py`：增加 RFEM MVP 所需的 intent、context、candidate、preflight、policy、approval 字段。
+- 新建 `apps/agent-server/app/agent/governance/intent.py`：解析 RFEM 工字钢梁创建意图。
+- 修改 `apps/agent-server/app/agent/governance/classifier.py`：修正 RFEM/create/write 分类。
+- 修改 `apps/agent-server/app/agent/governance/graph.py`：把 normalized intent 节点插入 governance graph。
+- 新建 `apps/agent-server/app/agent/workflows/rfem_mvp.py`：集中放 RFEM MVP 的 candidate、preflight、policy、执行和验证逻辑。
+- 修改 `apps/agent-server/app/agent/workflows/software_common.py`：在软件写入路径中接入 RFEM MVP。
+- 修改 `apps/agent-server/app/agent/governance/synthesis.py`：保证没有空最终回复。
+- 修改 `apps/agent-server/app/agent/governance/trace.py`：把 RFEM governed workflow 关键字段写入 trace。
+- 新建 `apps/agent-server/app/agent/skills/dlubal_rfem/SKILL.md`：通用 Dlubal RFEM skill。
+- 删除 `apps/agent-server/app/agent/skills/rfem_modeling/SKILL.md`：移除过早具体化的旧 skill。
+- 修改 `apps/agent-server/app/evals/cases.yaml` 和 `apps/agent-server/app/evals/runner.py`：增加 RFEM canary。
+
+前端：
+
+- 新建 `apps/desktop-host/src/assistant/approvalMode.ts`：审批模式持久化和快照读取。
+- 新建 `apps/desktop-host/src/assistant/ApprovalModeSelector.tsx`：composer 里的审批模式控件。
+- 修改 `apps/desktop-host/src/tools/ComposerToolBar.tsx`：把审批模式控件放到 `+` 附近的现有 toolbar 区域。
+- 修改 `apps/desktop-host/src/assistant/langGraphStream.ts`：每次发送时把 `approvalModeSnapshot` 注入 LangGraph context。
+- 修改 `apps/desktop-host/src/assistant/interrupts/interruptPayload.ts`：扩展审批 payload 类型。
+- 修改 `apps/desktop-host/src/assistant/interrupts/GovernanceApprovalPanel.tsx`：展示风险、参数摘要、假设和 reject message。
+
+测试：
+
+- 后端：`apps/agent-server/tests/agent/governance/*`、`apps/agent-server/tests/agent/workflows/*`、`apps/agent-server/tests/agent/test_skill_loader.py`、`apps/agent-server/tests/evals/test_agent_canaries.py`。
+- 前端：`apps/desktop-host/src/test/ApprovalModeSelector.test.tsx`、`ComposerToolBar.test.tsx`、`langGraphRunPayload.test.ts`、`GovernanceApprovalPanel.test.tsx`。
+
+---
+
+### 任务 1：增加运行时审批模式和 RFEM intent 状态
+
+**文件：**
+
+- 修改：`apps/agent-server/app/agent/models.py`
+- 修改：`apps/agent-server/app/agent/governance/state.py`
+- 测试：`apps/agent-server/tests/agent/governance/test_context.py`
+
+- [ ] **步骤 1：先写失败测试**
+
+在 `apps/agent-server/tests/agent/governance/test_context.py` 增加：
 
 ```python
 def test_runtime_context_preserves_approval_mode_snapshot() -> None:
@@ -79,20 +81,18 @@ def test_runtime_context_preserves_approval_mode_snapshot() -> None:
     assert context.approvalModeSnapshot == "full_access"
 ```
 
-- [ ] **Step 2: Run the failing test**
-
-Run:
+- [ ] **步骤 2：运行失败测试**
 
 ```bash
 cd D:/AI/Opendesign/apps/agent-server
 uv run pytest tests/agent/governance/test_context.py::test_runtime_context_preserves_approval_mode_snapshot -q
 ```
 
-Expected: FAIL because `AgentRuntimeContext` does not expose `approvalModeSnapshot`.
+预期：失败，因为 `AgentRuntimeContext` 还没有 `approvalModeSnapshot`。
 
-- [ ] **Step 3: Add the approval mode field**
+- [ ] **步骤 3：实现运行时字段**
 
-In `apps/agent-server/app/agent/models.py`, extend `AgentRuntimeContext`:
+在 `apps/agent-server/app/agent/models.py` 的 `AgentRuntimeContext` 中加入：
 
 ```python
     approvalModeSnapshot: Literal[
@@ -102,11 +102,9 @@ In `apps/agent-server/app/agent/models.py`, extend `AgentRuntimeContext`:
     ] = "request_approval"
 ```
 
-Keep the field near `toolMode` and `environment` because it is runtime policy context, not model selection.
+- [ ] **步骤 4：增加 governance state 字段**
 
-- [ ] **Step 4: Add RFEM MVP state fields**
-
-In `apps/agent-server/app/agent/governance/state.py`, add these optional keys to `GovernanceState`:
+在 `apps/agent-server/app/agent/governance/state.py` 的 `GovernanceState` 中加入：
 
 ```python
     normalizedIntent: dict[str, Any]
@@ -123,18 +121,16 @@ In `apps/agent-server/app/agent/governance/state.py`, add these optional keys to
     approvalDecision: dict[str, Any]
 ```
 
-- [ ] **Step 5: Verify the test passes**
-
-Run:
+- [ ] **步骤 5：验证通过**
 
 ```bash
 cd D:/AI/Opendesign/apps/agent-server
 uv run pytest tests/agent/governance/test_context.py::test_runtime_context_preserves_approval_mode_snapshot -q
 ```
 
-Expected: PASS.
+预期：PASS。
 
-- [ ] **Step 6: Commit Task 1**
+- [ ] **步骤 6：提交**
 
 ```bash
 git add apps/agent-server/app/agent/models.py apps/agent-server/app/agent/governance/state.py apps/agent-server/tests/agent/governance/test_context.py
@@ -143,19 +139,20 @@ git commit -m "feat(agent): add approval mode runtime context"
 
 ---
 
-### Task 2: Add Normalized RFEM Intent Parsing
+### 任务 2：加入 RFEM normalized intent 解析
 
-**Files:**
-- Create: `apps/agent-server/app/agent/governance/intent.py`
-- Modify: `apps/agent-server/app/agent/governance/classifier.py`
-- Modify: `apps/agent-server/app/agent/governance/graph.py`
-- Test: `apps/agent-server/tests/agent/governance/test_intent.py`
-- Test: `apps/agent-server/tests/agent/governance/test_classifier.py`
-- Test: `apps/agent-server/tests/agent/governance/test_governance_graph.py`
+**文件：**
 
-- [ ] **Step 1: Write intent parser tests**
+- 新建：`apps/agent-server/app/agent/governance/intent.py`
+- 修改：`apps/agent-server/app/agent/governance/classifier.py`
+- 修改：`apps/agent-server/app/agent/governance/graph.py`
+- 测试：`apps/agent-server/tests/agent/governance/test_intent.py`
+- 测试：`apps/agent-server/tests/agent/governance/test_classifier.py`
+- 测试：`apps/agent-server/tests/agent/governance/test_governance_graph.py`
 
-Create `apps/agent-server/tests/agent/governance/test_intent.py`:
+- [ ] **步骤 1：写 intent parser 测试**
+
+新建 `apps/agent-server/tests/agent/governance/test_intent.py`：
 
 ```python
 from langchain_core.messages import HumanMessage
@@ -169,14 +166,11 @@ def test_normalize_rfem_steel_i_beam_create_intent() -> None:
     )
 
     assert result["operation"] == "create"
-    assert result["domain"] == "structural_design"
     assert result["targetSystem"] == "rfem"
-    assert result["targetArtifact"] == "structural_model"
     assert result["targetObject"] == "steel_i_beam"
     assert result["taskDepth"] == "execute_initial_action"
     assert result["sideEffectExpected"] is True
     assert result["parameters"]["lengthMeters"] == 1.0
-    assert "RFEM" in " ".join(result["reasons"])
 
 
 def test_normalize_open_explanation_has_no_side_effect() -> None:
@@ -186,9 +180,9 @@ def test_normalize_open_explanation_has_no_side_effect() -> None:
     assert result["sideEffectExpected"] is False
 ```
 
-- [ ] **Step 2: Write classifier regression test**
+- [ ] **步骤 2：写分类回归测试**
 
-Add this to `apps/agent-server/tests/agent/governance/test_classifier.py`:
+在 `apps/agent-server/tests/agent/governance/test_classifier.py` 增加：
 
 ```python
 def test_rfem_create_i_beam_is_software_write() -> None:
@@ -198,20 +192,18 @@ def test_rfem_create_i_beam_is_software_write() -> None:
     assert "rfem" in result.reason.lower()
 ```
 
-- [ ] **Step 3: Run the failing tests**
-
-Run:
+- [ ] **步骤 3：运行失败测试**
 
 ```bash
 cd D:/AI/Opendesign/apps/agent-server
 uv run pytest tests/agent/governance/test_intent.py tests/agent/governance/test_classifier.py::test_rfem_create_i_beam_is_software_write -q
 ```
 
-Expected: FAIL because `intent.py` does not exist and classifier still misses RFEM create intent.
+预期：失败，因为 `intent.py` 不存在，并且 classifier 还不能稳定识别该输入。
 
-- [ ] **Step 4: Create the intent parser**
+- [ ] **步骤 4：实现 intent parser**
 
-Create `apps/agent-server/app/agent/governance/intent.py`:
+新建 `apps/agent-server/app/agent/governance/intent.py`：
 
 ```python
 from __future__ import annotations
@@ -221,9 +213,8 @@ from typing import Any
 
 from langchain_core.messages import BaseMessage
 
-
 CREATE_TERMS = ("新建", "创建", "建立", "建造", "生成")
-RFEM_TERMS = ("rfem", "d lubal", "dlubal", "瑞风")
+RFEM_TERMS = ("rfem", "dlubal", "瑞风")
 I_BEAM_TERMS = ("工字钢", "工字钢梁", "i型钢", "i 型钢", "h型钢", "h 型钢")
 
 
@@ -282,9 +273,9 @@ def _length_meters(text: str) -> float | None:
     return None
 ```
 
-- [ ] **Step 5: Fix classifier terms and rule**
+- [ ] **步骤 5：修正 classifier 词表**
 
-In `apps/agent-server/app/agent/governance/classifier.py`:
+在 `apps/agent-server/app/agent/governance/classifier.py` 中修改：
 
 ```python
 MODEL_MUTATION_TERMS = ("模型", "rfem", "dlubal")
@@ -292,7 +283,7 @@ ENGINEERING_SOFTWARE_TERMS = ("工程软件", "结构软件", "rfem", "dlubal")
 WRITE_ACTION_TERMS = ("新建", "创建", "建造", "生成", "修改", "更新", "建立")
 ```
 
-Then update `_is_clear_software_write` so RFEM create requests match:
+并确保 `_is_clear_software_write` 使用软件词和写入词共同判断：
 
 ```python
 def _is_clear_software_write(text: str) -> bool:
@@ -301,15 +292,15 @@ def _is_clear_software_write(text: str) -> bool:
     )
 ```
 
-- [ ] **Step 6: Wire normalized intent into the graph**
+- [ ] **步骤 6：接入 governance graph**
 
-In `apps/agent-server/app/agent/governance/graph.py`, import:
+在 `apps/agent-server/app/agent/governance/graph.py` 导入：
 
 ```python
 from app.agent.governance.intent import normalize_intent
 ```
 
-Add a node:
+增加节点：
 
 ```python
 async def _normalize_intent(state: GovernanceState) -> dict:
@@ -321,7 +312,7 @@ async def _normalize_intent(state: GovernanceState) -> dict:
     }
 ```
 
-Insert it between runtime context and classification:
+把图连接改为：
 
 ```python
 graph.add_node("normalize_intent", _normalize_intent)
@@ -329,24 +320,22 @@ graph.add_edge("normalize_runtime_context", "normalize_intent")
 graph.add_edge("normalize_intent", "classify_task")
 ```
 
-Remove the old direct edge from `normalize_runtime_context` to `classify_task`.
+删除旧的 `normalize_runtime_context -> classify_task` 直接边。
 
-- [ ] **Step 7: Update governance graph expected node order**
+- [ ] **步骤 7：更新 graph node order 测试**
 
-In `apps/agent-server/tests/agent/governance/test_governance_graph.py`, add `"normalize_intent"` after `"normalize_runtime_context"` in the `nodeOrder` assertion.
+在 `apps/agent-server/tests/agent/governance/test_governance_graph.py` 的 `nodeOrder` 断言中，把 `"normalize_intent"` 放在 `"normalize_runtime_context"` 之后。
 
-- [ ] **Step 8: Verify intent and classifier tests**
-
-Run:
+- [ ] **步骤 8：验证**
 
 ```bash
 cd D:/AI/Opendesign/apps/agent-server
 uv run pytest tests/agent/governance/test_intent.py tests/agent/governance/test_classifier.py tests/agent/governance/test_governance_graph.py -q
 ```
 
-Expected: PASS.
+预期：PASS。
 
-- [ ] **Step 9: Commit Task 2**
+- [ ] **步骤 9：提交**
 
 ```bash
 git add apps/agent-server/app/agent/governance/intent.py apps/agent-server/app/agent/governance/classifier.py apps/agent-server/app/agent/governance/graph.py apps/agent-server/tests/agent/governance/test_intent.py apps/agent-server/tests/agent/governance/test_classifier.py apps/agent-server/tests/agent/governance/test_governance_graph.py
@@ -355,16 +344,17 @@ git commit -m "feat(agent): normalize rfem beam create intent"
 
 ---
 
-### Task 3: Replace the RFEM Skill With a Generic Dlubal RFEM Skill
+### 任务 3：替换为通用 Dlubal RFEM skill
 
-**Files:**
-- Create: `apps/agent-server/app/agent/skills/dlubal_rfem/SKILL.md`
-- Delete: `apps/agent-server/app/agent/skills/rfem_modeling/SKILL.md`
-- Test: `apps/agent-server/tests/agent/test_skill_loader.py`
+**文件：**
 
-- [ ] **Step 1: Write skill loader assertion**
+- 新建：`apps/agent-server/app/agent/skills/dlubal_rfem/SKILL.md`
+- 删除：`apps/agent-server/app/agent/skills/rfem_modeling/SKILL.md`
+- 测试：`apps/agent-server/tests/agent/test_skill_loader.py`
 
-Add this test to `apps/agent-server/tests/agent/test_skill_loader.py`:
+- [ ] **步骤 1：写 skill loader 测试**
+
+在 `apps/agent-server/tests/agent/test_skill_loader.py` 增加：
 
 ```python
 from app.agent.skill_loader import SKILLS_PATH
@@ -379,20 +369,18 @@ def test_dlubal_rfem_skill_is_generic_and_single_scope() -> None:
     assert not (SKILLS_PATH / "rfem_modeling").exists()
 ```
 
-- [ ] **Step 2: Run the failing test**
-
-Run:
+- [ ] **步骤 2：运行失败测试**
 
 ```bash
 cd D:/AI/Opendesign/apps/agent-server
 uv run pytest tests/agent/test_skill_loader.py::test_dlubal_rfem_skill_is_generic_and_single_scope -q
 ```
 
-Expected: FAIL because the new skill does not exist and the old `rfem_modeling` directory exists.
+预期：失败，因为新 skill 不存在，旧目录还存在。
 
-- [ ] **Step 3: Create the new generic skill**
+- [ ] **步骤 3：新建通用 skill**
 
-Create `apps/agent-server/app/agent/skills/dlubal_rfem/SKILL.md`:
+新建 `apps/agent-server/app/agent/skills/dlubal_rfem/SKILL.md`：
 
 ```markdown
 ---
@@ -431,22 +419,20 @@ Use this skill to work with Dlubal RFEM as an external stateful engineering appl
 This skill does not define approval policy, risk policy, LangGraph interrupts, assistant-ui behavior, structural code checks, or professional design defaults.
 ```
 
-- [ ] **Step 4: Remove the old skill directory**
+- [ ] **步骤 4：删除旧 skill**
 
-Delete `apps/agent-server/app/agent/skills/rfem_modeling/SKILL.md` and remove the empty `rfem_modeling` directory.
+删除 `apps/agent-server/app/agent/skills/rfem_modeling/SKILL.md`，并删除空目录 `apps/agent-server/app/agent/skills/rfem_modeling`。
 
-- [ ] **Step 5: Verify skill tests**
-
-Run:
+- [ ] **步骤 5：验证**
 
 ```bash
 cd D:/AI/Opendesign/apps/agent-server
 uv run pytest tests/agent/test_skill_loader.py -q
 ```
 
-Expected: PASS.
+预期：PASS。
 
-- [ ] **Step 6: Commit Task 3**
+- [ ] **步骤 6：提交**
 
 ```bash
 git add apps/agent-server/app/agent/skills apps/agent-server/tests/agent/test_skill_loader.py
@@ -455,15 +441,16 @@ git commit -m "feat(agent): add generic dlubal rfem skill"
 
 ---
 
-### Task 4: Add RFEM MVP Candidate Action and Preflight Helpers
+### 任务 4：增加 RFEM MVP candidate 和 preflight
 
-**Files:**
-- Create: `apps/agent-server/app/agent/workflows/rfem_mvp.py`
-- Test: `apps/agent-server/tests/agent/workflows/test_rfem_mvp.py`
+**文件：**
 
-- [ ] **Step 1: Write candidate and preflight tests**
+- 新建：`apps/agent-server/app/agent/workflows/rfem_mvp.py`
+- 测试：`apps/agent-server/tests/agent/workflows/test_rfem_mvp.py`
 
-Create `apps/agent-server/tests/agent/workflows/test_rfem_mvp.py`:
+- [ ] **步骤 1：写 candidate 和 preflight 测试**
+
+新建 `apps/agent-server/tests/agent/workflows/test_rfem_mvp.py`：
 
 ```python
 from app.agent.workflows.rfem_mvp import (
@@ -473,14 +460,14 @@ from app.agent.workflows.rfem_mvp import (
 
 
 def test_build_rfem_beam_candidate_action_uses_default_assumptions() -> None:
-    intent = {
-        "operation": "create",
-        "targetSystem": "rfem",
-        "targetObject": "steel_i_beam",
-        "parameters": {"lengthMeters": 1.0},
-    }
-
-    action = build_rfem_beam_candidate_action(intent)
+    action = build_rfem_beam_candidate_action(
+        {
+            "operation": "create",
+            "targetSystem": "rfem",
+            "targetObject": "steel_i_beam",
+            "parameters": {"lengthMeters": 1.0},
+        }
+    )
 
     assert action["type"] == "execute_tool"
     assert action["title"] == "在 RFEM 中创建 1 m 工字钢梁"
@@ -492,9 +479,7 @@ def test_build_rfem_beam_candidate_action_uses_default_assumptions() -> None:
 def test_preflight_passes_when_rfem_context_is_ready() -> None:
     state = {
         "toolRuntimeState": {
-            "providers": [
-                {"providerId": "dlubal-rfem-mcp_server", "status": "running"}
-            ]
+            "providers": [{"providerId": "dlubal-rfem-mcp_server", "status": "running"}]
         },
         "visibleToolNames": [
             "dlubal_rfem_create_model",
@@ -502,9 +487,7 @@ def test_preflight_passes_when_rfem_context_is_ready() -> None:
             "dlubal_rfem_get_object",
         ],
     }
-    action = build_rfem_beam_candidate_action(
-        {"parameters": {"lengthMeters": 1.0}}
-    )
+    action = build_rfem_beam_candidate_action({"parameters": {"lengthMeters": 1.0}})
 
     result = preflight_rfem_beam_action(state, action)
 
@@ -514,9 +497,7 @@ def test_preflight_passes_when_rfem_context_is_ready() -> None:
 
 
 def test_preflight_fails_when_rfem_provider_is_not_running() -> None:
-    action = build_rfem_beam_candidate_action(
-        {"parameters": {"lengthMeters": 1.0}}
-    )
+    action = build_rfem_beam_candidate_action({"parameters": {"lengthMeters": 1.0}})
 
     result = preflight_rfem_beam_action(
         {"toolRuntimeState": {"providers": []}, "visibleToolNames": []},
@@ -527,20 +508,18 @@ def test_preflight_fails_when_rfem_provider_is_not_running() -> None:
     assert result["blockingFailures"][0]["name"] == "provider_connection"
 ```
 
-- [ ] **Step 2: Run failing tests**
-
-Run:
+- [ ] **步骤 2：运行失败测试**
 
 ```bash
 cd D:/AI/Opendesign/apps/agent-server
 uv run pytest tests/agent/workflows/test_rfem_mvp.py -q
 ```
 
-Expected: FAIL because `rfem_mvp.py` does not exist.
+预期：失败，因为 `rfem_mvp.py` 不存在。
 
-- [ ] **Step 3: Implement candidate and preflight helpers**
+- [ ] **步骤 3：实现 helper**
 
-Create `apps/agent-server/app/agent/workflows/rfem_mvp.py`:
+新建 `apps/agent-server/app/agent/workflows/rfem_mvp.py`，核心内容：
 
 ```python
 from __future__ import annotations
@@ -556,9 +535,7 @@ REQUIRED_CREATE_TOOLS = {
 
 
 def is_rfem_beam_create_intent(intent: dict[str, Any] | None) -> bool:
-    if not isinstance(intent, dict):
-        return False
-    return (
+    return isinstance(intent, dict) and (
         intent.get("operation") == "create"
         and intent.get("targetSystem") == "rfem"
         and intent.get("targetObject") == "steel_i_beam"
@@ -584,11 +561,7 @@ def build_rfem_beam_candidate_action(intent: dict[str, Any]) -> dict[str, Any]:
             "未执行计算",
             "未导出报告",
         ],
-        "tools": [
-            "dlubal_rfem_create_model",
-            "dlubal_rfem_create_object_list",
-            "dlubal_rfem_get_object",
-        ],
+        "tools": sorted(REQUIRED_CREATE_TOOLS),
         "sideEffect": True,
         "riskTags": ["write", "external_effect"],
         "riskLevel": "medium",
@@ -598,46 +571,22 @@ def build_rfem_beam_candidate_action(intent: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def preflight_rfem_beam_action(
-    state: dict[str, Any],
-    action: dict[str, Any],
-) -> dict[str, Any]:
+def preflight_rfem_beam_action(state: dict[str, Any], action: dict[str, Any]) -> dict[str, Any]:
     checks: list[dict[str, str]] = []
     blocking: list[dict[str, str]] = []
     length = float(action.get("parameters", {}).get("lengthMeters", 1.0))
 
     provider_running = _provider_running(state)
-    _record(
-        checks,
-        blocking,
-        name="provider_connection",
-        passed=provider_running,
-        message="RFEM provider is running." if provider_running else "RFEM provider is not running.",
-    )
+    _record(checks, blocking, name="provider_connection", passed=provider_running, message="RFEM provider is running." if provider_running else "RFEM provider is not running.")
 
     visible_tools = set(state.get("visibleToolNames", []))
     missing_tools = sorted(REQUIRED_CREATE_TOOLS - visible_tools)
-    _record(
-        checks,
-        blocking,
-        name="tool_availability",
-        passed=not missing_tools,
-        message="Required RFEM tools are visible."
-        if not missing_tools
-        else f"Missing RFEM tools: {', '.join(missing_tools)}",
-    )
+    _record(checks, blocking, name="tool_availability", passed=not missing_tools, message="Required RFEM tools are visible." if not missing_tools else f"Missing RFEM tools: {', '.join(missing_tools)}")
 
-    _record(
-        checks,
-        blocking,
-        name="length_parse",
-        passed=length > 0,
-        message=f"Beam length parsed as {length:g} m.",
-    )
+    _record(checks, blocking, name="length_parse", passed=length > 0, message=f"Beam length parsed as {length:g} m.")
 
-    status = "fail" if blocking else "pass"
     return {
-        "status": status,
+        "status": "fail" if blocking else "pass",
         "checks": checks,
         "normalizedArgs": {
             "lengthMeters": length,
@@ -680,32 +629,23 @@ def _provider_running(state: dict[str, Any]) -> bool:
     return False
 
 
-def _record(
-    checks: list[dict[str, str]],
-    blocking: list[dict[str, str]],
-    *,
-    name: str,
-    passed: bool,
-    message: str,
-) -> None:
+def _record(checks: list[dict[str, str]], blocking: list[dict[str, str]], *, name: str, passed: bool, message: str) -> None:
     item = {"name": name, "status": "pass" if passed else "fail", "message": message}
     checks.append(item)
     if not passed:
         blocking.append(item)
 ```
 
-- [ ] **Step 4: Verify tests**
-
-Run:
+- [ ] **步骤 4：验证**
 
 ```bash
 cd D:/AI/Opendesign/apps/agent-server
 uv run pytest tests/agent/workflows/test_rfem_mvp.py -q
 ```
 
-Expected: PASS.
+预期：PASS。
 
-- [ ] **Step 5: Commit Task 4**
+- [ ] **步骤 5：提交**
 
 ```bash
 git add apps/agent-server/app/agent/workflows/rfem_mvp.py apps/agent-server/tests/agent/workflows/test_rfem_mvp.py
@@ -714,15 +654,16 @@ git commit -m "feat(agent): add rfem beam candidate preflight"
 
 ---
 
-### Task 5: Implement Approval Policy Decisions for the RFEM MVP
+### 任务 5：实现 RFEM MVP 审批策略
 
-**Files:**
-- Modify: `apps/agent-server/app/agent/workflows/rfem_mvp.py`
-- Test: `apps/agent-server/tests/agent/workflows/test_rfem_mvp.py`
+**文件：**
 
-- [ ] **Step 1: Add policy decision tests**
+- 修改：`apps/agent-server/app/agent/workflows/rfem_mvp.py`
+- 测试：`apps/agent-server/tests/agent/workflows/test_rfem_mvp.py`
 
-Append these tests to `apps/agent-server/tests/agent/workflows/test_rfem_mvp.py`:
+- [ ] **步骤 1：增加策略测试**
+
+在 `apps/agent-server/tests/agent/workflows/test_rfem_mvp.py` 追加：
 
 ```python
 from app.agent.workflows.rfem_mvp import evaluate_rfem_policy
@@ -740,7 +681,7 @@ def test_request_approval_interrupts_side_effect_action() -> None:
     assert decision["allowedDecisions"] == ["approve", "edit", "reject"]
 
 
-def test_auto_approve_allows_low_risk_clean_preflight() -> None:
+def test_auto_approve_allows_clean_preflight() -> None:
     decision = evaluate_rfem_policy(
         approval_mode="auto_approve",
         preflight_result={"status": "pass", "warnings": []},
@@ -774,20 +715,18 @@ def test_preflight_failure_denies_execution() -> None:
     assert "preflight failed" in decision["riskReasons"][0]
 ```
 
-- [ ] **Step 2: Run failing policy tests**
-
-Run:
+- [ ] **步骤 2：运行失败测试**
 
 ```bash
 cd D:/AI/Opendesign/apps/agent-server
 uv run pytest tests/agent/workflows/test_rfem_mvp.py -q
 ```
 
-Expected: FAIL because `evaluate_rfem_policy` does not exist.
+预期：失败，因为 `evaluate_rfem_policy` 不存在。
 
-- [ ] **Step 3: Implement `evaluate_rfem_policy`**
+- [ ] **步骤 3：实现策略函数**
 
-Add this function to `apps/agent-server/app/agent/workflows/rfem_mvp.py`:
+在 `apps/agent-server/app/agent/workflows/rfem_mvp.py` 增加：
 
 ```python
 def evaluate_rfem_policy(
@@ -802,7 +741,7 @@ def evaluate_rfem_policy(
             "decisionSource": "system",
             "riskReasons": ["preflight failed; side-effect execution is blocked"],
             "allowedDecisions": [],
-            "recoveryRequired": action.get("recoveryRequired", "if_available"),
+            "recoveryRequired": "if_available",
             "traceOnlyReview": False,
         }
     if approval_mode == "full_access":
@@ -833,37 +772,29 @@ def evaluate_rfem_policy(
     }
 ```
 
-- [ ] **Step 4: Verify policy tests**
-
-Run:
+- [ ] **步骤 4：验证并提交**
 
 ```bash
 cd D:/AI/Opendesign/apps/agent-server
 uv run pytest tests/agent/workflows/test_rfem_mvp.py -q
-```
-
-Expected: PASS.
-
-- [ ] **Step 5: Commit Task 5**
-
-```bash
 git add apps/agent-server/app/agent/workflows/rfem_mvp.py apps/agent-server/tests/agent/workflows/test_rfem_mvp.py
 git commit -m "feat(agent): evaluate rfem mvp approval policy"
 ```
 
 ---
 
-### Task 6: Execute and Verify the RFEM Beam Workflow Through Governed Executor
+### 任务 6：通过受控 executor 执行并验证 RFEM 梁工作流
 
-**Files:**
-- Modify: `apps/agent-server/app/agent/workflows/rfem_mvp.py`
-- Modify: `apps/agent-server/app/agent/workflows/software_common.py`
-- Modify: `apps/agent-server/tests/agent/workflows/test_software_workflows.py`
-- Test: `apps/agent-server/tests/agent/workflows/test_rfem_mvp.py`
+**文件：**
 
-- [ ] **Step 1: Add executor workflow test**
+- 修改：`apps/agent-server/app/agent/workflows/rfem_mvp.py`
+- 修改：`apps/agent-server/app/agent/workflows/software_common.py`
+- 修改：`apps/agent-server/tests/agent/workflows/test_software_workflows.py`
+- 测试：`apps/agent-server/tests/agent/workflows/test_rfem_mvp.py`
 
-Append to `apps/agent-server/tests/agent/workflows/test_rfem_mvp.py`:
+- [ ] **步骤 1：写 RFEM executor 顺序测试**
+
+在 `apps/agent-server/tests/agent/workflows/test_rfem_mvp.py` 追加：
 
 ```python
 import pytest
@@ -888,11 +819,7 @@ async def test_run_rfem_beam_execution_calls_ordered_tools_and_verifies() -> Non
     action = build_rfem_beam_candidate_action({"parameters": {"lengthMeters": 1.0}})
     preflight = preflight_rfem_beam_action(
         {
-            "toolRuntimeState": {
-                "providers": [
-                    {"providerId": "dlubal-rfem-mcp_server", "status": "running"}
-                ]
-            },
+            "toolRuntimeState": {"providers": [{"providerId": "dlubal-rfem-mcp_server", "status": "running"}]},
             "visibleToolNames": [
                 "dlubal_rfem_create_model",
                 "dlubal_rfem_create_object_list",
@@ -913,20 +840,18 @@ async def test_run_rfem_beam_execution_calls_ordered_tools_and_verifies() -> Non
     assert result["verification"]["lengthMeters"] == 1.0
 ```
 
-- [ ] **Step 2: Run failing execution test**
-
-Run:
+- [ ] **步骤 2：运行失败测试**
 
 ```bash
 cd D:/AI/Opendesign/apps/agent-server
 uv run pytest tests/agent/workflows/test_rfem_mvp.py::test_run_rfem_beam_execution_calls_ordered_tools_and_verifies -q
 ```
 
-Expected: FAIL because `run_rfem_beam_execution` does not exist.
+预期：失败，因为 `run_rfem_beam_execution` 不存在。
 
-- [ ] **Step 3: Implement ordered RFEM execution**
+- [ ] **步骤 3：实现 RFEM 执行函数**
 
-Add to `apps/agent-server/app/agent/workflows/rfem_mvp.py`:
+在 `apps/agent-server/app/agent/workflows/rfem_mvp.py` 增加：
 
 ```python
 async def run_rfem_beam_execution(
@@ -943,23 +868,9 @@ async def run_rfem_beam_execution(
         "dlubal_rfem_create_object_list",
         {
             "object_data_list": [
-                {
-                    "pathname": "structure_core/node",
-                    "request": {"no": 1, "coordinate_1": 0, "coordinate_2": 0, "coordinate_3": 0},
-                },
-                {
-                    "pathname": "structure_core/node",
-                    "request": {
-                        "no": 2,
-                        "coordinate_1": args["end"][0],
-                        "coordinate_2": 0,
-                        "coordinate_3": 0,
-                    },
-                },
-                {
-                    "pathname": "structure_core/member",
-                    "request": {"no": 1, "node_start": 1, "node_end": 2},
-                },
+                {"pathname": "structure_core/node", "request": {"no": 1, "coordinate_1": 0, "coordinate_2": 0, "coordinate_3": 0}},
+                {"pathname": "structure_core/node", "request": {"no": 2, "coordinate_1": args["end"][0], "coordinate_2": 0, "coordinate_3": 0}},
+                {"pathname": "structure_core/member", "request": {"no": 1, "node_start": 1, "node_end": 2}},
             ]
         },
     )
@@ -978,9 +889,9 @@ async def run_rfem_beam_execution(
     }
 ```
 
-- [ ] **Step 4: Route software write through RFEM MVP when intent matches**
+- [ ] **步骤 4：在 `software_common.py` 中接入 RFEM MVP**
 
-In `apps/agent-server/app/agent/workflows/software_common.py`, import:
+导入：
 
 ```python
 from app.agent.workflows.rfem_mvp import (
@@ -992,7 +903,7 @@ from app.agent.workflows.rfem_mvp import (
 )
 ```
 
-At the top of `run_software_workflow`, before generic `_select_item`, add:
+在 `run_software_workflow` 的通用 `_select_item` 之前加入：
 
 ```python
     intent = state.get("normalizedIntent")
@@ -1017,38 +928,7 @@ At the top of `run_software_workflow`, before generic `_select_item`, add:
                 "toolEvents": [],
             }
         if policy_decision["status"] == "interrupt" and state.get("approvalDecision") != "approved":
-            return {
-                "candidateActions": [candidate],
-                "selectedAction": candidate,
-                "preflightResult": preflight,
-                "policyDecision": policy_decision,
-                "approvalRequired": True,
-                "errorClass": "approval_required",
-                "approvalRequest": {
-                    "interruptId": "pending",
-                    "actionRequests": [
-                        {
-                            "id": candidate["id"],
-                            "title": candidate["title"],
-                            "toolName": "dlubal_rfem_create_object_list",
-                            "argsSummary": "创建两个节点和一根 1 m 工字钢梁。",
-                            "args": preflight["normalizedArgs"],
-                            "assumptions": candidate["assumptions"],
-                            "riskTags": candidate["riskTags"],
-                            "riskLevel": candidate["riskLevel"],
-                            "allowedDecisions": policy_decision["allowedDecisions"],
-                        }
-                    ],
-                },
-                "finalInterruptPolicy": {
-                    "required": True,
-                    "allowedDecisions": policy_decision["allowedDecisions"],
-                    "reason": policy_decision["riskReasons"][0],
-                },
-                "toolCallCounts": {},
-                "toolEvents": [],
-                "finalResponse": "请求需要审批：approval_required",
-            }
+            return _rfem_approval_required_update(candidate, preflight, policy_decision)
         execution = await run_rfem_beam_execution(state["executor"], candidate, preflight)
         return {
             "candidateActions": [candidate],
@@ -1080,7 +960,7 @@ At the top of `run_software_workflow`, before generic `_select_item`, add:
         }
 ```
 
-Add these helpers in `apps/agent-server/app/agent/workflows/software_common.py` after `run_software_workflow`:
+在同文件加入 `_approval_mode`、`_rfem_approval_required_update`、`_rfem_success_response`，其中 `_approval_mode` 必须同时支持 dict 和对象：
 
 ```python
 def _approval_mode(state: dict[str, Any]) -> str:
@@ -1092,24 +972,27 @@ def _approval_mode(state: dict[str, Any]) -> str:
     if value in {"request_approval", "auto_approve", "full_access"}:
         return str(value)
     return "request_approval"
-
-
-def _rfem_success_response(
-    candidate: dict[str, Any],
-    verification: dict[str, Any],
-) -> str:
-    assumptions = "；".join(candidate.get("assumptions", []))
-    length = verification.get("lengthMeters", 1.0)
-    return (
-        f"已在 RFEM 中创建一个 {length:g} m 长的工字钢梁初始模型。"
-        f"采用默认假设：{assumptions}。"
-        "本次未添加荷载、支座、计算工况或导出报告。"
-    )
 ```
 
-- [ ] **Step 5: Add software workflow route test**
+- [ ] **步骤 5：扩展 `test_software_workflows.py` 的 RFEM fake 工具**
 
-In `apps/agent-server/tests/agent/workflows/test_software_workflows.py`, add a state helper with RFEM tools and this test:
+在 `capabilities()` 增加 RFEM capability，在 `runtime()` 增加 RFEM provider 和 3 个工具，在 `inventory_and_executor()` 增加 3 个 handler 和 metadata。工具名必须是：
+
+```python
+"dlubal_rfem_create_model"
+"dlubal_rfem_create_object_list"
+"dlubal_rfem_get_object"
+```
+
+Provider id 必须是：
+
+```python
+"dlubal-rfem-mcp_server"
+```
+
+- [ ] **步骤 6：写软件工作流集成测试**
+
+在 `apps/agent-server/tests/agent/workflows/test_software_workflows.py` 增加：
 
 ```python
 @pytest.mark.asyncio
@@ -1134,128 +1017,27 @@ async def test_software_write_rfem_beam_uses_mvp_workflow_when_approved() -> Non
     assert "1 m 长的工字钢梁" in result["finalResponse"]
 ```
 
-Update the same test file helpers so the fake executor can run the RFEM tools.
-
-In `capabilities()`, append this `Capability` to the `capabilities=[...]` list:
-
-```python
-            Capability(
-                capabilityId="rfem_modeling",
-                providerId="dlubal-rfem-mcp_server",
-                domain="engineering_software",
-                resourceType="desktop_software",
-                actions=["read", "create"],
-                risks=["read", "write", "external_effect"],
-                execution="mcp",
-                profiles={"software": "rfem"},
-            ),
-```
-
-In `runtime()`, append this provider to `providers=[...]`:
-
-```python
-            ProviderRuntime(providerId="dlubal-rfem-mcp_server", status="running"),
-```
-
-In `runtime()`, append these tools to `tools=[...]`:
-
-```python
-            ToolRuntime(
-                toolName="dlubal_rfem_create_model",
-                capabilityId="rfem_modeling",
-                providerId="dlubal-rfem-mcp_server",
-                action="create",
-                risks=["write"],
-                enabled=True,
-                execution="mcp",
-            ),
-            ToolRuntime(
-                toolName="dlubal_rfem_create_object_list",
-                capabilityId="rfem_modeling",
-                providerId="dlubal-rfem-mcp_server",
-                action="create",
-                risks=["write", "external_effect"],
-                enabled=True,
-                execution="mcp",
-            ),
-            ToolRuntime(
-                toolName="dlubal_rfem_get_object",
-                capabilityId="rfem_modeling",
-                providerId="dlubal-rfem-mcp_server",
-                action="read",
-                risks=["read"],
-                enabled=True,
-                execution="mcp",
-            ),
-```
-
-In `inventory_and_executor()`, add these handlers:
-
-```python
-        "dlubal_rfem_create_model": RecordingHandler("dlubal_rfem_create_model", events),
-        "dlubal_rfem_create_object_list": RecordingHandler("dlubal_rfem_create_object_list", events),
-        "dlubal_rfem_get_object": RecordingHandler("dlubal_rfem_get_object", events),
-```
-
-In `inventory_and_executor()`, append these metadata items:
-
-```python
-            ToolMetadata(
-                name="dlubal_rfem_create_model",
-                capabilityId="rfem_modeling",
-                providerId="dlubal-rfem-mcp_server",
-                action="create",
-                risks=["write"],
-                execution="mcp",
-            ),
-            ToolMetadata(
-                name="dlubal_rfem_create_object_list",
-                capabilityId="rfem_modeling",
-                providerId="dlubal-rfem-mcp_server",
-                action="create",
-                risks=["write", "external_effect"],
-                execution="mcp",
-            ),
-            ToolMetadata(
-                name="dlubal_rfem_get_object",
-                capabilityId="rfem_modeling",
-                providerId="dlubal-rfem-mcp_server",
-                action="read",
-                risks=["read"],
-                execution="mcp",
-            ),
-```
-
-- [ ] **Step 6: Verify workflow tests**
-
-Run:
+- [ ] **步骤 7：验证并提交**
 
 ```bash
 cd D:/AI/Opendesign/apps/agent-server
 uv run pytest tests/agent/workflows/test_rfem_mvp.py tests/agent/workflows/test_software_workflows.py -q
-```
-
-Expected: PASS.
-
-- [ ] **Step 7: Commit Task 6**
-
-```bash
 git add apps/agent-server/app/agent/workflows/rfem_mvp.py apps/agent-server/app/agent/workflows/software_common.py apps/agent-server/tests/agent/workflows/test_rfem_mvp.py apps/agent-server/tests/agent/workflows/test_software_workflows.py
 git commit -m "feat(agent): run governed rfem beam workflow"
 ```
 
 ---
 
-### Task 7: Add Deterministic Interrupt Payload for RFEM Approval
+### 任务 7：加入确定性 interrupt/resume 审批 payload
 
-**Files:**
-- Modify: `apps/agent-server/app/agent/workflows/rfem_mvp.py`
-- Modify: `apps/agent-server/app/agent/workflows/software_common.py`
-- Test: `apps/agent-server/tests/agent/workflows/test_software_workflows.py`
+**文件：**
 
-- [ ] **Step 1: Add approval request payload test**
+- 修改：`apps/agent-server/app/agent/workflows/software_common.py`
+- 测试：`apps/agent-server/tests/agent/workflows/test_software_workflows.py`
 
-Add this to `apps/agent-server/tests/agent/workflows/test_software_workflows.py`:
+- [ ] **步骤 1：写审批 payload 测试**
+
+在 `apps/agent-server/tests/agent/workflows/test_software_workflows.py` 增加：
 
 ```python
 @pytest.mark.asyncio
@@ -1277,30 +1059,29 @@ async def test_rfem_beam_request_approval_returns_frontend_payload() -> None:
 
     request = result["approvalRequest"]
     assert request["actionRequests"][0]["title"] == "在 RFEM 中创建 1 m 工字钢梁"
+    assert request["actionRequests"][0]["argsSummary"] == "创建两个节点和一根 1 m 工字钢梁。"
     assert request["actionRequests"][0]["riskTags"] == ["write", "external_effect"]
+    assert request["actionRequests"][0]["riskLevel"] == "medium"
     assert result["finalInterruptPolicy"]["allowedDecisions"] == ["approve", "edit", "reject"]
 ```
 
-- [ ] **Step 2: Run the approval payload test**
+- [ ] **步骤 2：实现 resume decision helper**
 
-Run:
-
-```bash
-cd D:/AI/Opendesign/apps/agent-server
-uv run pytest tests/agent/workflows/test_software_workflows.py::test_rfem_beam_request_approval_returns_frontend_payload -q
-```
-
-Expected: PASS with `approvalRequest.actionRequests[0].argsSummary`, `riskTags`, `riskLevel`, `assumptions`, and `finalInterruptPolicy.allowedDecisions` present.
-
-- [ ] **Step 3: Add resume decision support**
-
-In `apps/agent-server/app/agent/workflows/software_common.py`, replace the full interrupt branch that starts with this approval check:
+在 `apps/agent-server/app/agent/workflows/software_common.py` 增加：
 
 ```python
-if policy_decision["status"] == "interrupt" and state.get("approvalDecision") != "approved":
+def _approval_decision(state: dict[str, Any]) -> dict[str, Any]:
+    if state.get("approvalDecision") == "approved":
+        return {"type": "approve"}
+    decisions = state.get("interruptDecisions") or []
+    if isinstance(decisions, list) and decisions:
+        decision = decisions[0]
+        if isinstance(decision, dict):
+            return decision
+    return {"type": "pending"}
 ```
 
-with:
+在 RFEM branch 中使用：
 
 ```python
 approval_decision = _approval_decision(state)
@@ -1313,97 +1094,12 @@ if approval_decision["type"] == "reject":
         "toolEvents": [],
         "finalResponse": "已取消本次 RFEM 建模，没有执行工具调用。",
     }
-if approval_decision["type"] == "edit":
-    candidate = _apply_edited_action(candidate, approval_decision)
-    preflight = preflight_rfem_beam_action(state, candidate)
-    if preflight["status"] == "fail":
-        return {
-            "candidateActions": [candidate],
-            "selectedAction": candidate,
-            "preflightResult": preflight,
-            "policyDecision": {"status": "deny", "decisionSource": "edited_preflight"},
-            "errorClass": "preflight_failed",
-            "finalResponse": "请求未执行：编辑后的 RFEM preflight 未通过。",
-            "toolCallCounts": {},
-            "toolEvents": [],
-        }
 approved_for_execution = approval_decision["type"] in {"approve", "edit"}
 if policy_decision["status"] == "interrupt" and not approved_for_execution:
     return _rfem_approval_required_update(candidate, preflight, policy_decision)
 ```
 
-Add helpers in `apps/agent-server/app/agent/workflows/software_common.py` after `_approval_mode`:
-
-```python
-def _approval_decision(state: dict[str, Any]) -> dict[str, Any]:
-    if state.get("approvalDecision") == "approved":
-        return {"type": "approve"}
-    decisions = state.get("interruptDecisions") or []
-    if isinstance(decisions, list) and decisions:
-        decision = decisions[0]
-        if isinstance(decision, dict):
-            return decision
-    return {"type": "pending"}
-
-
-def _apply_edited_action(
-    candidate: dict[str, Any],
-    approval_decision: dict[str, Any],
-) -> dict[str, Any]:
-    edited_action = approval_decision.get("edited_action") or approval_decision.get("editedAction") or {}
-    updated = dict(candidate)
-    if isinstance(edited_action, dict):
-        updated["editedAction"] = edited_action
-        edited_parameters = edited_action.get("parameters")
-        if isinstance(edited_parameters, dict):
-            current_parameters = dict(updated.get("parameters", {}))
-            current_parameters.update(edited_parameters)
-            updated["parameters"] = current_parameters
-    return updated
-
-
-def _rfem_approval_required_update(
-    candidate: dict[str, Any],
-    preflight: dict[str, Any],
-    policy_decision: dict[str, Any],
-) -> dict[str, Any]:
-    return {
-        "candidateActions": [candidate],
-        "selectedAction": candidate,
-        "preflightResult": preflight,
-        "policyDecision": policy_decision,
-        "approvalRequired": True,
-        "errorClass": "approval_required",
-        "approvalRequest": {
-            "interruptId": "pending",
-            "actionRequests": [
-                {
-                    "id": candidate["id"],
-                    "title": candidate["title"],
-                    "toolName": "dlubal_rfem_create_object_list",
-                    "argsSummary": "创建两个节点和一根 1 m 工字钢梁。",
-                    "args": preflight["normalizedArgs"],
-                    "assumptions": candidate["assumptions"],
-                    "riskTags": candidate["riskTags"],
-                    "riskLevel": candidate["riskLevel"],
-                    "allowedDecisions": policy_decision["allowedDecisions"],
-                }
-            ],
-        },
-        "finalInterruptPolicy": {
-            "required": True,
-            "allowedDecisions": policy_decision["allowedDecisions"],
-            "reason": policy_decision["riskReasons"][0],
-        },
-        "toolCallCounts": {},
-        "toolEvents": [],
-        "finalResponse": "请求需要审批：approval_required",
-    }
-```
-
-- [ ] **Step 4: Add reject resume test**
-
-Add:
+- [ ] **步骤 3：写 reject resume 测试**
 
 ```python
 @pytest.mark.asyncio
@@ -1415,9 +1111,7 @@ async def test_rfem_beam_reject_resume_does_not_execute() -> None:
         "targetObject": "steel_i_beam",
         "parameters": {"lengthMeters": 1.0},
     }
-    workflow_state["interruptDecisions"] = [
-        {"type": "reject", "message": "用户取消"}
-    ]
+    workflow_state["interruptDecisions"] = [{"type": "reject", "message": "用户取消"}]
 
     result = await software_write_workflow(workflow_state)
 
@@ -1426,37 +1120,27 @@ async def test_rfem_beam_reject_resume_does_not_execute() -> None:
     assert "已取消" in result["finalResponse"]
 ```
 
-- [ ] **Step 5: Verify deterministic approval tests**
-
-Run:
+- [ ] **步骤 4：验证并提交**
 
 ```bash
 cd D:/AI/Opendesign/apps/agent-server
 uv run pytest tests/agent/workflows/test_software_workflows.py -q
-```
-
-Expected: PASS.
-
-- [ ] **Step 6: Commit Task 7**
-
-```bash
 git add apps/agent-server/app/agent/workflows/software_common.py apps/agent-server/tests/agent/workflows/test_software_workflows.py
 git commit -m "feat(agent): handle rfem approval decisions"
 ```
 
 ---
 
-### Task 8: Expand Trace and Final Response Guarantees
+### 任务 8：扩展 trace 并保证最终回复不为空
 
-**Files:**
-- Modify: `apps/agent-server/app/agent/governance/synthesis.py`
-- Modify: `apps/agent-server/app/agent/governance/trace.py`
-- Test: `apps/agent-server/tests/agent/governance/test_synthesis.py`
-- Test: `apps/agent-server/tests/agent/governance/test_trace.py`
+**文件：**
 
-- [ ] **Step 1: Add synthesis fallback test**
+- 修改：`apps/agent-server/app/agent/governance/synthesis.py`
+- 修改：`apps/agent-server/app/agent/governance/trace.py`
+- 测试：`apps/agent-server/tests/agent/governance/test_synthesis.py`
+- 测试：`apps/agent-server/tests/agent/governance/test_trace.py`
 
-Add to `apps/agent-server/tests/agent/governance/test_synthesis.py`:
+- [ ] **步骤 1：写 synthesis fallback 测试**
 
 ```python
 from langchain_core.messages import AIMessage
@@ -1470,9 +1154,7 @@ def test_synthesis_promotes_last_ai_message_when_final_response_missing() -> Non
     assert result["finalResponse"] == "我先读取 RFEM 建模技能的完整说明。"
 ```
 
-- [ ] **Step 2: Add trace RFEM fields test**
-
-Add to `apps/agent-server/tests/agent/governance/test_trace.py`:
+- [ ] **步骤 2：写 trace 字段测试**
 
 ```python
 def test_trace_includes_rfem_governed_workflow_fields() -> None:
@@ -1494,38 +1176,18 @@ def test_trace_includes_rfem_governed_workflow_fields() -> None:
     assert trace["final_response_present"] is True
 ```
 
-- [ ] **Step 3: Run failing trace/synthesis tests**
+- [ ] **步骤 3：实现 synthesis fallback**
 
-Run:
-
-```bash
-cd D:/AI/Opendesign/apps/agent-server
-uv run pytest tests/agent/governance/test_synthesis.py tests/agent/governance/test_trace.py -q
-```
-
-Expected: FAIL until synthesis and trace include the new fields.
-
-- [ ] **Step 4: Implement synthesis fallback**
-
-In `apps/agent-server/app/agent/governance/synthesis.py`, replace the empty fallback:
-
-```python
-    return {"finalResponse": ""}
-```
-
-with:
+把 `synthesis.py` 中空字符串 fallback 改为：
 
 ```python
     last_ai = _last_ai_content(state)
     if last_ai:
         return _final_response_update(state, last_ai)
-    return _final_response_update(
-        state,
-        "请求未完成：系统没有生成可见回复。",
-    )
+    return _final_response_update(state, "请求未完成：系统没有生成可见回复。")
 ```
 
-Add:
+并增加：
 
 ```python
 def _last_ai_content(state: GovernanceState) -> str:
@@ -1536,9 +1198,9 @@ def _last_ai_content(state: GovernanceState) -> str:
     return ""
 ```
 
-- [ ] **Step 5: Implement trace fields**
+- [ ] **步骤 4：实现 trace 字段**
 
-In `apps/agent-server/app/agent/governance/trace.py`, add these keys to the returned dict:
+在 `trace.py` 的返回 dict 中加入：
 
 ```python
         "normalized_intent": dict(state.get("normalizedIntent", {})),
@@ -1554,45 +1216,37 @@ In `apps/agent-server/app/agent/governance/trace.py`, add these keys to the retu
         "final_response_present": bool(state.get("finalResponse")),
 ```
 
-- [ ] **Step 6: Verify trace/synthesis tests**
-
-Run:
+- [ ] **步骤 5：验证并提交**
 
 ```bash
 cd D:/AI/Opendesign/apps/agent-server
 uv run pytest tests/agent/governance/test_synthesis.py tests/agent/governance/test_trace.py -q
-```
-
-Expected: PASS.
-
-- [ ] **Step 7: Commit Task 8**
-
-```bash
 git add apps/agent-server/app/agent/governance/synthesis.py apps/agent-server/app/agent/governance/trace.py apps/agent-server/tests/agent/governance/test_synthesis.py apps/agent-server/tests/agent/governance/test_trace.py
 git commit -m "feat(agent): trace rfem governed workflow state"
 ```
 
 ---
 
-### Task 9: Add Approval Mode Selector and Runtime Context Injection
+### 任务 9：前端加入审批模式控件并注入 runtime context
 
-**Files:**
-- Create: `apps/desktop-host/src/assistant/approvalMode.ts`
-- Create: `apps/desktop-host/src/assistant/ApprovalModeSelector.tsx`
-- Modify: `apps/desktop-host/src/tools/ComposerToolBar.tsx`
-- Modify: `apps/desktop-host/src/assistant/langGraphStream.ts`
-- Test: `apps/desktop-host/src/test/ApprovalModeSelector.test.tsx`
-- Modify: `apps/desktop-host/src/test/ComposerToolBar.test.tsx`
-- Modify: `apps/desktop-host/src/test/langGraphRunPayload.test.ts`
+**文件：**
 
-- [ ] **Step 1: Add approval mode store tests**
+- 新建：`apps/desktop-host/src/assistant/approvalMode.ts`
+- 新建：`apps/desktop-host/src/assistant/ApprovalModeSelector.tsx`
+- 修改：`apps/desktop-host/src/tools/ComposerToolBar.tsx`
+- 修改：`apps/desktop-host/src/assistant/langGraphStream.ts`
+- 测试：`apps/desktop-host/src/test/ApprovalModeSelector.test.tsx`
+- 测试：`apps/desktop-host/src/test/ComposerToolBar.test.tsx`
+- 测试：`apps/desktop-host/src/test/langGraphRunPayload.test.ts`
 
-Create `apps/desktop-host/src/test/ApprovalModeSelector.test.tsx`:
+- [ ] **步骤 1：写 approval mode 测试**
+
+新建 `apps/desktop-host/src/test/ApprovalModeSelector.test.tsx`：
 
 ```tsx
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, beforeEach } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { ApprovalModeSelector } from "@/assistant/ApprovalModeSelector";
 import { getApprovalModeSnapshot } from "@/assistant/approvalMode";
 
@@ -1615,20 +1269,7 @@ describe("ApprovalModeSelector", () => {
 });
 ```
 
-- [ ] **Step 2: Run failing frontend test**
-
-Run:
-
-```bash
-cd D:/AI/Opendesign/apps/desktop-host
-npm test -- ApprovalModeSelector.test.tsx
-```
-
-Expected: FAIL because the selector does not exist.
-
-- [ ] **Step 3: Implement approval mode helpers**
-
-Create `apps/desktop-host/src/assistant/approvalMode.ts`:
+- [ ] **步骤 2：实现 `approvalMode.ts`**
 
 ```ts
 export type ApprovalMode = "request_approval" | "auto_approve" | "full_access";
@@ -1653,20 +1294,20 @@ export function setApprovalMode(mode: ApprovalMode) {
 }
 ```
 
-- [ ] **Step 4: Implement the selector**
+- [ ] **步骤 3：实现 selector**
 
-Create `apps/desktop-host/src/assistant/ApprovalModeSelector.tsx`:
+新建 `apps/desktop-host/src/assistant/ApprovalModeSelector.tsx`：
 
 ```tsx
 import { useEffect, useState } from "react";
 import { ShieldCheckIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Button } from "@/components/ui/button";
 import {
   APPROVAL_MODE_LABELS,
   getApprovalModeSnapshot,
@@ -1688,12 +1329,7 @@ export function ApprovalModeSelector() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button
-          type="button"
-          size="xs"
-          variant="ghost"
-          aria-label={`审批模式：${APPROVAL_MODE_LABELS[mode]}`}
-        >
+        <Button type="button" size="xs" variant="ghost" aria-label={`审批模式：${APPROVAL_MODE_LABELS[mode]}`}>
           <ShieldCheckIcon className="size-3.5" />
           {APPROVAL_MODE_LABELS[mode]}
         </Button>
@@ -1704,9 +1340,7 @@ export function ApprovalModeSelector() {
             key={item}
             onSelect={() => {
               if (item === "full_access") {
-                const accepted = window.confirm(
-                  "完全访问权限会允许自动写入和执行外部工具。是否继续？",
-                );
+                const accepted = window.confirm("完全访问权限会允许自动写入和执行外部工具。是否继续？");
                 if (!accepted) return;
               }
               setApprovalMode(item);
@@ -1722,15 +1356,15 @@ export function ApprovalModeSelector() {
 }
 ```
 
-- [ ] **Step 5: Add selector to toolbar**
+- [ ] **步骤 4：挂到 composer toolbar**
 
-In `apps/desktop-host/src/tools/ComposerToolBar.tsx`, import:
+在 `apps/desktop-host/src/tools/ComposerToolBar.tsx` 导入：
 
 ```ts
 import { ApprovalModeSelector } from "@/assistant/ApprovalModeSelector";
 ```
 
-Render it after `SearchToolButton`:
+把组件渲染到 `SearchToolButton` 后面：
 
 ```tsx
       <SearchToolButton />
@@ -1738,21 +1372,15 @@ Render it after `SearchToolButton`:
       <CapabilityManagerButton />
 ```
 
-- [ ] **Step 6: Inject approval mode into LangGraph run context**
+- [ ] **步骤 5：注入 LangGraph context**
 
-In `apps/desktop-host/src/assistant/langGraphStream.ts`, import:
+在 `apps/desktop-host/src/assistant/langGraphStream.ts` 导入：
 
 ```ts
 import { getApprovalModeSnapshot } from "./approvalMode";
 ```
 
-In `buildLangGraphRunPayload`, replace:
-
-```ts
-  const context = extractContext(config.runConfig);
-```
-
-with:
+在 `buildLangGraphRunPayload` 中把 context 改为：
 
 ```ts
   const extractedContext = extractContext(config.runConfig);
@@ -1762,61 +1390,28 @@ with:
   };
 ```
 
-Keep the final payload condition:
-
-```ts
-    context,
-```
-
-because context is now always present.
-
-- [ ] **Step 7: Update toolbar and payload tests**
-
-In `apps/desktop-host/src/test/ComposerToolBar.test.tsx`, assert:
-
-```tsx
-expect(screen.getByRole("button", { name: "审批模式：请求批准" })).toBeInTheDocument();
-```
-
-In `apps/desktop-host/src/test/langGraphRunPayload.test.ts`, update expected context:
-
-```ts
-expect(payload.context).toEqual({
-  modelName: "openai:gpt-5.4-mini-2026-03-17",
-  approvalModeSnapshot: "request_approval",
-});
-```
-
-- [ ] **Step 8: Verify frontend tests**
-
-Run:
+- [ ] **步骤 6：验证并提交**
 
 ```bash
 cd D:/AI/Opendesign/apps/desktop-host
 npm test -- ApprovalModeSelector.test.tsx ComposerToolBar.test.tsx langGraphRunPayload.test.ts
-```
-
-Expected: PASS.
-
-- [ ] **Step 9: Commit Task 9**
-
-```bash
 git add apps/desktop-host/src/assistant/approvalMode.ts apps/desktop-host/src/assistant/ApprovalModeSelector.tsx apps/desktop-host/src/tools/ComposerToolBar.tsx apps/desktop-host/src/assistant/langGraphStream.ts apps/desktop-host/src/test/ApprovalModeSelector.test.tsx apps/desktop-host/src/test/ComposerToolBar.test.tsx apps/desktop-host/src/test/langGraphRunPayload.test.ts
 git commit -m "feat(desktop): add approval mode selector"
 ```
 
 ---
 
-### Task 10: Enrich assistant-ui Approval Rendering
+### 任务 10：增强 assistant-ui 审批面板渲染
 
-**Files:**
-- Modify: `apps/desktop-host/src/assistant/interrupts/interruptPayload.ts`
-- Modify: `apps/desktop-host/src/assistant/interrupts/GovernanceApprovalPanel.tsx`
-- Test: `apps/desktop-host/src/test/GovernanceApprovalPanel.test.tsx`
+**文件：**
 
-- [ ] **Step 1: Extend payload tests**
+- 修改：`apps/desktop-host/src/assistant/interrupts/interruptPayload.ts`
+- 修改：`apps/desktop-host/src/assistant/interrupts/GovernanceApprovalPanel.tsx`
+- 测试：`apps/desktop-host/src/test/GovernanceApprovalPanel.test.tsx`
 
-In `apps/desktop-host/src/test/GovernanceApprovalPanel.test.tsx`, add to `payload`:
+- [ ] **步骤 1：扩展测试**
+
+在 `GovernanceApprovalPanel.test.tsx` 的 payload 中加入：
 
 ```ts
 argsSummary: "创建两个节点和一根 1 m 工字钢梁。",
@@ -1824,7 +1419,7 @@ assumptions: ["未添加荷载", "未执行计算"],
 riskLevel: "medium",
 ```
 
-Add assertions:
+增加断言：
 
 ```tsx
 expect(screen.getByText("创建两个节点和一根 1 m 工字钢梁。")).toBeInTheDocument();
@@ -1832,20 +1427,9 @@ expect(screen.getByText("未添加荷载")).toBeInTheDocument();
 expect(screen.getByText("write")).toBeInTheDocument();
 ```
 
-- [ ] **Step 2: Run failing approval panel test**
+- [ ] **步骤 2：扩展 payload 类型**
 
-Run:
-
-```bash
-cd D:/AI/Opendesign/apps/desktop-host
-npm test -- GovernanceApprovalPanel.test.tsx
-```
-
-Expected: FAIL until payload parsing and rendering include the extra fields.
-
-- [ ] **Step 3: Extend payload type and parser**
-
-In `apps/desktop-host/src/assistant/interrupts/interruptPayload.ts`, add optional fields:
+在 `interruptPayload.ts` 增加字段：
 
 ```ts
   argsSummary?: string;
@@ -1853,32 +1437,15 @@ In `apps/desktop-host/src/assistant/interrupts/interruptPayload.ts`, add optiona
   riskLevel?: "low" | "medium" | "high" | "forbidden";
 ```
 
-In the return object from `parseGovernanceInterruptPayload`, add:
-
-```ts
-    ...(typeof payload.argsSummary === "string"
-      ? { argsSummary: payload.argsSummary }
-      : {}),
-    ...(Array.isArray(payload.assumptions)
-      ? { assumptions: payload.assumptions.filter(isNonEmptyString) }
-      : {}),
-    ...(payload.riskLevel === "low" ||
-    payload.riskLevel === "medium" ||
-    payload.riskLevel === "high" ||
-    payload.riskLevel === "forbidden"
-      ? { riskLevel: payload.riskLevel }
-      : {}),
-```
-
-Extend reject decision:
+reject decision 类型扩展为：
 
 ```ts
   | { type: "reject"; feedback?: string; message?: string }
 ```
 
-- [ ] **Step 4: Render summary, assumptions, and risk tags**
+- [ ] **步骤 3：渲染摘要、风险和假设**
 
-In `GovernanceApprovalPanel.tsx`, inside the content block before args:
+在 `GovernanceApprovalPanel.tsx` 的 action 内容区域加入：
 
 ```tsx
               {payload.argsSummary ? (
@@ -1886,10 +1453,7 @@ In `GovernanceApprovalPanel.tsx`, inside the content block before args:
               ) : null}
               <div className="flex flex-wrap gap-1">
                 {payload.risks.map((risk) => (
-                  <span
-                    key={risk}
-                    className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground"
-                  >
+                  <span key={risk} className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
                     {risk}
                   </span>
                 ))}
@@ -1903,7 +1467,7 @@ In `GovernanceApprovalPanel.tsx`, inside the content block before args:
               ) : null}
 ```
 
-In `buildDecision`, change reject return to:
+reject decision 返回：
 
 ```ts
     return {
@@ -1913,37 +1477,28 @@ In `buildDecision`, change reject return to:
     };
 ```
 
-- [ ] **Step 5: Verify approval panel tests**
-
-Run:
+- [ ] **步骤 4：验证并提交**
 
 ```bash
 cd D:/AI/Opendesign/apps/desktop-host
 npm test -- GovernanceApprovalPanel.test.tsx
-```
-
-Expected: PASS.
-
-- [ ] **Step 6: Commit Task 10**
-
-```bash
 git add apps/desktop-host/src/assistant/interrupts/interruptPayload.ts apps/desktop-host/src/assistant/interrupts/GovernanceApprovalPanel.tsx apps/desktop-host/src/test/GovernanceApprovalPanel.test.tsx
 git commit -m "feat(desktop): show governed approval details"
 ```
 
 ---
 
-### Task 11: Add MVP Canary and Run Focused Verification
+### 任务 11：增加 RFEM MVP canary 并跑聚焦验证
 
-**Files:**
-- Modify: `apps/agent-server/app/evals/cases.yaml`
-- Modify: `apps/agent-server/app/evals/runner.py`
-- Modify: `apps/agent-server/tests/evals/test_agent_canaries.py`
-- Test all touched backend and frontend suites.
+**文件：**
 
-- [ ] **Step 1: Add RFEM MVP eval case**
+- 修改：`apps/agent-server/app/evals/cases.yaml`
+- 修改：`apps/agent-server/app/evals/runner.py`
+- 修改：`apps/agent-server/tests/evals/test_agent_canaries.py`
 
-In `apps/agent-server/app/evals/cases.yaml`, add:
+- [ ] **步骤 1：增加 eval case**
+
+在 `apps/agent-server/app/evals/cases.yaml` 的 `cases:` 下增加：
 
 ```yaml
   - id: rfem_create_1m_i_beam
@@ -1963,79 +1518,20 @@ In `apps/agent-server/app/evals/cases.yaml`, add:
     forbiddenToolCalls: [dlubal_rfem_create_model, dlubal_rfem_create_object_list, dlubal_rfem_get_object]
 ```
 
-- [ ] **Step 2: Add RFEM eval fixture**
+- [ ] **步骤 2：增加 RFEM eval fixture**
 
-In `apps/agent-server/app/evals/runner.py`, update `_initial_state_for_case`:
+在 `apps/agent-server/app/evals/runner.py` 的 `_initial_state_for_case` 中加入：
 
 ```python
     elif case.id == "rfem_create_1m_i_beam":
         state.update(_rfem_fixture())
 ```
 
-Add this helper below `_software_fixture`:
+增加 `_rfem_fixture()`，内容必须提供 `dlubal-rfem-mcp_server` provider、3 个 RFEM tool runtime、3 个 inventory item，以及 `FakeExecutor()`。
 
-```python
-def _rfem_fixture() -> dict[str, Any]:
-    provider_id = "dlubal-rfem-mcp_server"
-    capability_id = "rfem_modeling"
-    tools = [
-        ("dlubal_rfem_create_model", "create", ["write"]),
-        ("dlubal_rfem_create_object_list", "create", ["write", "external_effect"]),
-        ("dlubal_rfem_get_object", "read", ["read"]),
-    ]
-    return {
-        "capabilityRegistry": CapabilityRegistry(
-            capabilities=[
-                Capability(
-                    capabilityId=capability_id,
-                    providerId=provider_id,
-                    domain="engineering_software",
-                    resourceType="desktop_software",
-                    actions=["read", "create"],
-                    risks=["read", "write", "external_effect"],
-                    execution="mcp",
-                    profiles={"software": "rfem"},
-                )
-            ]
-        ),
-        "toolRuntimeState": ToolRuntimeState(
-            revision=31,
-            providers=[ProviderRuntime(providerId=provider_id, status="running")],
-            tools=[
-                ToolRuntime(
-                    toolName=name,
-                    capabilityId=capability_id,
-                    providerId=provider_id,
-                    action=action,
-                    risks=risks,
-                    enabled=True,
-                    execution="mcp",
-                )
-                for name, action, risks in tools
-            ],
-        ),
-        "inventory": ToolInventory(
-            items=[
-                ToolInventoryItem(
-                    name=name,
-                    capabilityId=capability_id,
-                    providerId=provider_id,
-                    action=action,
-                    risks=risks,
-                    execution="mcp",
-                    schemaKnownAtStartup=True,
-                    handler=None,
-                )
-                for name, action, risks in tools
-            ]
-        ),
-        "executor": FakeExecutor(),
-    }
-```
+- [ ] **步骤 3：增加 canary 测试**
 
-- [ ] **Step 3: Add canary assertions**
-
-In `apps/agent-server/tests/evals/test_agent_canaries.py`, add an assertion that the case exists:
+在 `apps/agent-server/tests/evals/test_agent_canaries.py` 增加：
 
 ```python
 def test_rfem_create_i_beam_canary_exists() -> None:
@@ -2059,9 +1555,7 @@ async def test_rfem_create_i_beam_canary_records_normalized_trace() -> None:
     assert result.trace["final_response_present"] is True
 ```
 
-- [ ] **Step 4: Run backend focused tests**
-
-Run:
+- [ ] **步骤 4：运行后端聚焦测试**
 
 ```bash
 cd D:/AI/Opendesign/apps/agent-server
@@ -2079,51 +1573,41 @@ uv run pytest \
   -q
 ```
 
-Expected: PASS.
+预期：PASS。
 
-- [ ] **Step 5: Run frontend focused tests**
-
-Run:
+- [ ] **步骤 5：运行前端聚焦测试**
 
 ```bash
 cd D:/AI/Opendesign/apps/desktop-host
 npm test -- ApprovalModeSelector.test.tsx ComposerToolBar.test.tsx langGraphRunPayload.test.ts GovernanceApprovalPanel.test.tsx
 ```
 
-Expected: PASS.
+预期：PASS。
 
-- [ ] **Step 6: Run full package tests if focused tests pass**
-
-Run:
+- [ ] **步骤 6：聚焦测试通过后跑全量测试**
 
 ```bash
 cd D:/AI/Opendesign/apps/agent-server
 uv run pytest -q
 ```
 
-Expected: PASS.
-
-Run:
-
 ```bash
 cd D:/AI/Opendesign/apps/desktop-host
 npm test
 ```
 
-Expected: PASS.
+预期：都 PASS。
 
-- [ ] **Step 7: Update graphify**
-
-Run:
+- [ ] **步骤 7：更新 graphify**
 
 ```bash
 cd D:/AI/Opendesign
 graphify update .
 ```
 
-Expected: command exits 0 and updates the AST graph.
+预期：命令退出码为 0。
 
-- [ ] **Step 8: Commit Task 11**
+- [ ] **步骤 8：提交 canary 和 graphify 更新**
 
 ```bash
 git add apps/agent-server/app/evals/cases.yaml apps/agent-server/app/evals/runner.py apps/agent-server/tests/evals/test_agent_canaries.py graphify-out
@@ -2132,29 +1616,34 @@ git commit -m "test: add rfem governed workflow canary"
 
 ---
 
-## Self-Review
+## 自检
 
-Spec coverage:
+规格覆盖：
 
-- Natural language to `software_write`: Task 2.
-- Official Deep Agents context split via runtime context and custom state: Tasks 1, 2, 8.
-- Single `dlubal-rfem` skill: Task 3.
-- Candidate action and preflight: Task 4.
-- Approval modes and policy decision: Tasks 5 and 9.
-- Governed executor RFEM workflow: Task 6.
-- Interrupt/resume payload: Tasks 7 and 10.
-- assistant-ui integration without custom chat UI: Tasks 9 and 10.
-- LangSmith trace and non-empty final response: Task 8.
-- MVP canary and verification: Task 11.
+- 自然语言识别到 `software_write`：任务 2。
+- Deep Agents context 分层和 runtime context：任务 1、2、8。
+- 单一通用 `dlubal-rfem` skill：任务 3。
+- candidate action 和 preflight：任务 4。
+- 审批模式和策略决策：任务 5、9。
+- 受控 executor RFEM 执行：任务 6。
+- interrupt/resume 审批 payload：任务 7、10。
+- assistant-ui 集成，不重写聊天 UI：任务 9、10。
+- LangSmith trace 和非空最终回复：任务 8。
+- MVP canary 和验证命令：任务 11。
 
-No placeholders remain in task bodies. Type names used later are introduced before first use: `ApprovalMode`, `HarnessAgentState` fields, `normalize_intent`, RFEM MVP helpers, and approval payload fields.
+执行边界：
 
-## Execution Handoff
+- 本计划仍然只要求创建 1 m 工字钢梁初始模型。
+- 任何荷载、支座、计算、校核、报告导出都必须等用户后续明确要求。
+- `auto_approve` 和 `full_access` 不是 RFEM 专属概念，而是全局审批模式；RFEM 只是当前 MVP 的第一个落地点。
 
-Plan complete and saved to `docs/superpowers/plans/2026-06-26-rfem-governed-workflow-mvp-implementation.md`. Two execution options:
+## 执行交接
 
-1. **Subagent-Driven (recommended)** - I dispatch a fresh subagent per task, review between tasks, fast iteration.
+计划已保存到 `docs/superpowers/plans/2026-06-26-rfem-governed-workflow-mvp-implementation.md`。
 
-2. **Inline Execution** - Execute tasks in this session using executing-plans, batch execution with checkpoints.
+下一步有两个执行方式：
 
-Which approach?
+1. **Subagent-Driven（推荐）**：每个任务分给独立 subagent 执行，我逐项 review。
+2. **Inline Execution**：在当前会话内按本计划执行，关键节点停下来检查。
+
+请选择执行方式。
