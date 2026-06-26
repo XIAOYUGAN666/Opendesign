@@ -1,5 +1,6 @@
 from app.agent.workflows.rfem_mvp import (
     build_rfem_beam_candidate_action,
+    evaluate_rfem_policy,
     preflight_rfem_beam_action,
 )
 
@@ -53,3 +54,52 @@ def test_preflight_fails_when_rfem_provider_is_not_running() -> None:
 
     assert result["status"] == "fail"
     assert result["blockingFailures"][0]["name"] == "provider_connection"
+
+
+def test_request_approval_interrupts_side_effect_action() -> None:
+    decision = evaluate_rfem_policy(
+        approval_mode="request_approval",
+        preflight_result={"status": "pass", "warnings": []},
+        action={"riskTags": ["write", "external_effect"], "riskLevel": "medium"},
+    )
+
+    assert decision["status"] == "interrupt"
+    assert decision["decisionSource"] == "human_required"
+    assert decision["allowedDecisions"] == ["approve", "edit", "reject"]
+
+
+def test_auto_approve_allows_clean_preflight() -> None:
+    decision = evaluate_rfem_policy(
+        approval_mode="auto_approve",
+        preflight_result={"status": "pass", "warnings": []},
+        action={"riskTags": ["write", "external_effect"], "riskLevel": "medium"},
+    )
+
+    assert decision["status"] == "allow"
+    assert decision["decisionSource"] == "auto_reviewer"
+
+
+def test_full_access_allows_with_trace_only_review() -> None:
+    decision = evaluate_rfem_policy(
+        approval_mode="full_access",
+        preflight_result={"status": "pass", "warnings": []},
+        action={"riskTags": ["write", "external_effect"], "riskLevel": "medium"},
+    )
+
+    assert decision["status"] == "allow"
+    assert decision["decisionSource"] == "full_access"
+    assert decision["traceOnlyReview"] is True
+
+
+def test_preflight_failure_denies_execution() -> None:
+    decision = evaluate_rfem_policy(
+        approval_mode="full_access",
+        preflight_result={
+            "status": "fail",
+            "blockingFailures": [{"name": "provider_connection"}],
+        },
+        action={"riskTags": ["write"], "riskLevel": "medium"},
+    )
+
+    assert decision["status"] == "deny"
+    assert "preflight failed" in decision["riskReasons"][0]

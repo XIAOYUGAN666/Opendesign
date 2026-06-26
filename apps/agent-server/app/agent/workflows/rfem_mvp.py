@@ -111,6 +111,49 @@ def preflight_rfem_beam_action(
     }
 
 
+def evaluate_rfem_policy(
+    *,
+    approval_mode: str,
+    preflight_result: dict[str, Any],
+    action: dict[str, Any],
+) -> dict[str, Any]:
+    if preflight_result.get("status") == "fail":
+        return {
+            "status": "deny",
+            "decisionSource": "system",
+            "riskReasons": ["preflight failed; side-effect execution is blocked"],
+            "allowedDecisions": [],
+            "recoveryRequired": "if_available",
+            "traceOnlyReview": False,
+        }
+    if approval_mode == "full_access":
+        return {
+            "status": "allow",
+            "decisionSource": "full_access",
+            "riskReasons": ["full_access allows side-effect execution after preflight"],
+            "allowedDecisions": [],
+            "recoveryRequired": "if_available",
+            "traceOnlyReview": True,
+        }
+    if approval_mode == "auto_approve":
+        return {
+            "status": "allow",
+            "decisionSource": "auto_reviewer",
+            "riskReasons": ["auto_approve allowed clean RFEM create action"],
+            "allowedDecisions": [],
+            "recoveryRequired": "if_available",
+            "traceOnlyReview": False,
+        }
+    return {
+        "status": "interrupt",
+        "decisionSource": "human_required",
+        "riskReasons": ["request_approval requires approval for RFEM write action"],
+        "allowedDecisions": ["approve", "edit", "reject"],
+        "recoveryRequired": "if_available",
+        "traceOnlyReview": False,
+    }
+
+
 def _length(intent: dict[str, Any]) -> float:
     parameters = intent.get("parameters")
     if isinstance(parameters, dict):
