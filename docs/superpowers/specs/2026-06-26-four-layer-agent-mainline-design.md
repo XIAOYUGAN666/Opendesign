@@ -15,7 +15,7 @@
   = Deep Agents agent harness
   + LangGraph production runtime
   + LangChain primitives
-  + 可插拔 Domain Pack
+  + create_deep_agent 官方参数配置
 ```
 
 四个 AI 工程支柱仍然必须满足，但它们是生产主线的工程关注点和验收维度，不是必须硬拆出来的四个目录：
@@ -39,12 +39,14 @@ LangChain 开源栈已经提供这些能力的主体构建块。Opendesign 应�
 | 澄清问题和人工介入 | LangGraph `interrupt()` / Deep Agents HITL | 主动向用户提问、等待审批、恢复执行；依赖 checkpointer 和同一个 `thread_id`。 |
 | 上下文和领域知识 | Deep Agents skills、runtime context、filesystem backend、memory；LangChain retrieval | 通过渐进披露、检索、虚拟文件系统和长期记忆管理上下文。 |
 | MCP 工具接入 | `langchain-mcp-adapters` + Deep Agents tools | 从 MCP server 加载工具后传入 `create_deep_agent`，不为每个工具重写接入层。 |
+| 运行上下文驱动配置 | Deep Agents dynamic skill lists、namespaced skills、`context_schema`、`CompositeBackend` | 根据显式 user role、tenant、project、request type 构造官方参数，不做自研选择器。 |
 | 观察、评估、追踪 | LangGraph event stream；可选 LangSmith | 主线先保留开源运行事件和日志接口；LangSmith 可作为可选观测/eval 平台。 |
 
 因此，本项目的职责不是发明“新四层框架”，而是定义：
 
-- 如何选择和装配 Domain Pack；
-- 如何把 Domain Pack 暴露为 skills、retrievers、tools、subagents、artifact schemas、eval cases；
+- 如何把用户、项目、租户、请求类型这些显式运行上下文映射为 `create_deep_agent` 官方参数；
+- 如何用 Deep Agents dynamic skill lists、namespaced skills、`CompositeBackend`、`context_schema` 控制 skills/tools/subagents/backend/store 的可见性；
+- 如何把 LangChain retrievers、LangChain tools、MCP adapter tools、subagents、artifact schemas、eval cases 接入这些官方参数；
 - 如何设置权限、审批、运行预算、输出协议和日志；
 - 如何让 UI/Agent Server 驱动 LangGraph interrupt/resume。
 
@@ -57,7 +59,7 @@ LangChain 开源栈已经提供这些能力的主体构建块。Opendesign 应�
 Prompt Engineering 在主线中的对象是：
 
 - system prompt；
-- domain pack prompt fragments；
+- `system_prompt` / skills / tool descriptions / response schema；
 - skill `SKILL.md` 描述和完整指令；
 - subagent instructions；
 - output protocol / artifact schema；
@@ -66,7 +68,7 @@ Prompt Engineering 在主线中的对象是：
 实现原则：
 
 - 主线 prompt 必须领域无关，只描述 agent 的生产行为、澄清策略、权限边界和输出纪律。
-- 领域知识不写死进主线 prompt，而由 Domain Pack 的 skills/prompts 提供。
+- 领域知识不写死进主线 prompt，而由 Deep Agents skills、memory、tool descriptions、retriever tools 或 `response_format` 提供。
 - 输出要求优先使用 LangChain structured output 或明确的 artifact schema，而不是靠自然语言约定。
 
 ### 3.2 Context Engineering
@@ -74,7 +76,7 @@ Prompt Engineering 在主线中的对象是：
 Context Engineering 在主线中的对象是：
 
 - Deep Agents input context：system prompt、skills、memory；
-- Deep Agents runtime context：当前用户、项目、连接、工具配置、domain pack id；
+- Deep Agents runtime context：当前用户、项目、租户、角色、连接、工具配置、feature flags；
 - Deep Agents context compression：长任务自动摘要和上下文卸载；
 - Deep Agents context isolation：通过 subagents 隔离重上下文工作；
 - Deep Agents virtual filesystem / backend：保存中间产物、计划、草稿、引用；
@@ -84,7 +86,7 @@ Context Engineering 在主线中的对象是：
 实现原则：
 
 - 不把所有业务资料一次性塞进 prompt。
-- Domain Pack 提供 retriever 和 skill source，主线只按任务加载。
+- skills、retrievers、tools 只通过 `create_deep_agent` 官方参数、`context_schema` 和 backend namespace 暴露，主线不另建领域加载器。
 - 检索结果必须带来源、时间、适用范围和质量标记。
 - 长任务中间产物进入虚拟文件系统或 store，而不是无限堆进消息历史。
 
@@ -134,15 +136,15 @@ Loop Engineering 在主线中的对象是：
 
 ```txt
 User request
-  -> select/load Domain Pack
-  -> build Deep Agent config
+  -> read explicit runtime context (user/project/tenant/request type)
+  -> assemble create_deep_agent official parameters
   -> create_deep_agent(...)
-  -> invoke/stream with thread_id
-  -> plan / retrieve / use skills / delegate / call tools
-  -> interrupt for clarification or approval when needed
+  -> invoke/stream with config.thread_id and context
+  -> Deep Agents middleware plans / loads skills on demand / delegates / calls tools
+  -> interrupt_on or LangGraph interrupt for clarification or approval
   -> resume with Command(resume=...)
-  -> verify / revise / stop
-  -> return artifact + assumptions + citations + next actions
+  -> verify / revise / stop through tools, subagents, and response_format
+  -> return structured artifact + assumptions + citations + next actions
 ```
 
 这里的“主线”由 LangChain 开源栈承担：
@@ -150,62 +152,59 @@ User request
 - Deep Agents 是主 harness。
 - LangGraph 是主 runtime。
 - LangChain primitives 是模型、工具、检索、middleware 和结构化输出的基础。
-- Domain Pack 是业务扩展单元。
+- 领域差异只允许体现在 `create_deep_agent` 的官方参数上：`skills`、`tools`、`subagents`、`backend`、`store`、`memory`、`interrupt_on`、`response_format`、`context_schema`。
 
-Opendesign 不再维护一堆顶层 workflow 分流来模拟 agent 行为。
+Opendesign 不再维护一堆顶层 workflow 分流来模拟 agent 行为，也不再新增“领域选择器”。如果运行上下文不能确定要暴露哪些 skills/tools/subagents，主线必须通过 LangGraph/Deep Agents interrupt 向用户澄清，而不是模型暗中猜测。
 
-## 5. Domain Pack 边界
+## 5. 官方配置边界
 
-主线必须可以换领域而不报废。木结构只是第一个 Domain Pack，不是主线本身。
+LangChain/Deep Agents 没有官方的“领域包”运行时概念。为了避免重新发明架构，主线不得引入自研领域包、领域选择器、领域加载器或类似运行时抽象。
 
-Domain Pack 的抽象对象：
-
-```txt
-DomainPack
-  id
-  name
-  description
-  skills[]
-  retrievers[]
-  tools[]
-  mcp_servers[]
-  subagents[]
-  permission_policy
-  artifact_schemas[]
-  eval_cases[]
-  prompt_fragments[]
-```
-
-示例：
+如果产品需要按领域暴露不同能力，只能把它表达为 `create_deep_agent` 参数配置：
 
 ```txt
-domains/
-  wood_structure/
-    skills/
-    retrievers/
-    tools/
-    prompts/
-    evals/
-    artifacts/
-
-  steel_structure/
-    skills/
-    retrievers/
-    tools/
-    prompts/
-    evals/
-    artifacts/
-
-  architectural_design/
-    skills/
-    retrievers/
-    tools/
-    prompts/
-    evals/
-    artifacts/
+create_deep_agent(
+  model=...
+  system_prompt=...
+  tools=...
+  subagents=...
+  skills=...
+  memory=...
+  backend=...
+  store=...
+  interrupt_on=...
+  response_format=...
+  context_schema=...
+  checkpointer=...
+)
 ```
 
-主线只认识 `DomainPack`，不认识“木结构主线”。将来换成钢结构、建筑方案、幕墙、室内、施工组织或其他设计任务，只换 Domain Pack，不换 agent mainline。
+配置来源可以是文件、数据库或项目设置，但它只是应用层保存官方参数的地方，不是新的 agent 运行时。官方对应机制如下：
+
+| 需要变化的能力 | 官方做法 |
+| --- | --- |
+| 不同领域看到不同 skills | 构造不同 `skills=[...]`，使用 Deep Agents dynamic skill lists。 |
+| 不同用户/项目隔离 skills | 用 `StoreBackend` / `CompositeBackend` 做 namespaced skills。 |
+| 不同领域工具 | 传入不同 `tools=[...]`，MCP 工具用 `langchain-mcp-adapters` 加载后传入。 |
+| 不同专业子智能体 | 传入不同 `subagents=[...]`，自定义 subagent 显式配置自己的 skills/tools。 |
+| 不同文件/记忆策略 | 配置 `backend=`、`store=`、`memory=`，需要混合存储时用 `CompositeBackend`。 |
+| 不同审批策略 | 配置 `interrupt_on=` 或 filesystem permissions。 |
+| 不同输出协议 | 配置 `response_format=`。 |
+| 工具需要用户/项目/租户信息 | 定义 `context_schema=`，在 `invoke(..., context=...)` 传入。 |
+
+选择规则必须跟官方文档一致：根据显式运行上下文构造参数，而不是靠模型分类器或自研路由器决定。
+
+```txt
+project settings / user role / tenant / explicit request type
+  -> skills list
+  -> tools list
+  -> subagents list
+  -> backend/store namespace
+  -> interrupt_on / response_format / context_schema
+  -> create_deep_agent(...)
+```
+
+木结构只是第一组 `create_deep_agent` 参数配置，不是主线本身。将来换成钢结构、建筑方案、幕墙、室内、施工组织或其他设计任务，只换这些官方参数，不换 agent mainline。
 
 ## 6. 澄清问题不是自研架构
 
@@ -243,11 +242,11 @@ UI/Agent Server 的职责是展示这个 payload、收集用户输入、用同�
 - Harness Policy：权限配置，不是自研 harness。
 - Deep Agent factory：应升级为 `create_deep_agent` 主线装配入口，而不是 fallback route。
 
-`Workflow Profile` 这套旧抽象不应作为兼容层继续存在。若未来需要描述领域能力，应新建 `DomainPack` manifest/schema，不能复用旧 workflow profile 语义。
+`Workflow Profile` 这套旧抽象不应作为兼容层继续存在。若未来需要描述领域能力，应直接配置 `create_deep_agent` 官方参数，不能复用旧 workflow profile 语义。
 
 ### 7.2 必须直接删除的旧分流
 
-这些内容不做降级、不做 legacy、不作为 tool/domain pack 暂存，直接从主线清掉：
+这些内容不做降级、不做 legacy、不作为 skills/tools/subagents/backend 配置暂存，直接从主线清掉：
 
 - `workflows/software_read.py`
 - `workflows/software_write.py`
@@ -264,9 +263,9 @@ UI/Agent Server 的职责是展示这个 payload、收集用户输入、用同�
 
 - 不允许把这些旧分流标记为 deprecated 后继续留在主线。
 - 不允许把 `workspace_file` 改名后继续当默认能力。
-- 不允许把 RFEM 作为内置工具、内置 MCP、内置 skill 或内置 domain pack 保留。
+- 不允许把 RFEM 作为内置工具、内置 MCP、内置 skill 或内置领域配置保留。
 - 不允许用“兼容旧测试”为理由保留旧入口；测试必须改成验证旧入口已不存在。
-- 将来如果需要类似能力，必须按 `DomainPack + LangChain tools/MCP adapter + permission policy` 重新设计，并由用户显式安装或加载，不从旧分流迁移。
+- 将来如果需要类似能力，必须按 `create_deep_agent` 官方参数重新设计：`skills`、`tools`、MCP adapter tools、`subagents`、`backend`、`store`、`interrupt_on`、`response_format`、`context_schema`，并由用户显式安装或启用，不从旧分流迁移。
 
 ## 8. 目标目录意图
 
@@ -277,13 +276,13 @@ apps/agent-server/app/agent/
   mainline/
     agent.py              # create_deep_agent assembly
     runtime.py            # LangGraph config, thread_id, checkpointer, store
-    domain_pack.py        # DomainPack loading and validation
+    agent_config.py       # assemble official create_deep_agent parameters
     tools.py              # LangChain tools and MCP adapter tools
     permissions.py        # interrupt_on, allowlist, side-effect policy
-    subagents.py          # subagent profiles from domain packs
+    subagents.py          # subagent definitions passed to create_deep_agent
     schemas.py            # artifact and structured output schemas
 
-  domains/
+  agent_configs/
     wood_structure/
       skills/
       retrievers/
@@ -301,18 +300,17 @@ apps/agent-server/app/agent/
 
 ## 9. 第一阶段 MVP
 
-第一阶段只做“通用生产主线 + 一个木结构 Domain Pack”，不把木结构写死进主线。
+第一阶段只做“通用生产主线 + 一组木结构 `create_deep_agent` 参数配置”，不把木结构写死进主线。
 
 必须完成：
 
-1. 一个 `DomainPack` loader，可以加载 `wood_structure` pack。
-2. 一个 `create_deep_agent` 主入口，传入模型、tools、skills、backend、checkpointer、system prompt。
-3. 一个 LangGraph/Deep Agents 可恢复运行配置，支持 `thread_id`。
-4. 一个澄清问题 interrupt 路径。
-5. 一个 side-effect approval interrupt 路径。
-6. 一个 retrieval/skill 路径，能按任务加载领域知识。
-7. 一个 artifact schema，输出设计假设、依据、方案、风险、待确认项和下一步。
-8. 一个简单 eval case，验证主线会澄清、检索、计划、输出，而不是直接臆造。
+1. 一个 `create_deep_agent` 主入口，显式传入模型、`tools`、`skills`、`subagents`、`backend`、`store`、`checkpointer`、`system_prompt`、`interrupt_on`、`response_format`、`context_schema`。
+2. 一个 LangGraph/Deep Agents 可恢复运行配置，支持 `thread_id`。
+3. 一个澄清问题 interrupt 路径。
+4. 一个 side-effect approval interrupt 路径。
+5. 一个 retrieval/skill 路径，能通过 LangChain retriever tools 和 Deep Agents skills 按需加载领域知识。
+6. 一个 structured output / artifact schema，输出设计假设、依据、方案、风险、待确认项和下一步。
+7. 一个简单 eval case，验证主线会澄清、检索、计划、输出，而不是直接臆造。
 
 MVP 示例任务可以是：
 
@@ -325,7 +323,7 @@ MVP 示例任务可以是：
 - 先识别缺失条件，例如跨度、荷载、场地、规范、材料等级、输出深度；
 - 必要时 interrupt 询问用户；
 - 使用 `wood_structure` 的 skills/retrievers；
-- 如需外部软件或文件写入，只能通过当前 Domain Pack 显式暴露的 LangChain/MCP tool，并先走审批；
+- 如需外部软件或文件写入，只能通过当前 `create_deep_agent(tools=...)` 显式传入的 LangChain/MCP tool，并先走审批；
 - 输出 2-3 个概念方案、假设、引用、风险和下一步；
 - 不把木结构逻辑泄漏回主线。
 
@@ -344,14 +342,14 @@ MVP 示例任务可以是：
 - 把木结构做成唯一主入口；
 - 在主线里内置所有工具和 MCP server。
 
-如果 LangChain 开源栈已有能力，优先使用官方构建块。只有 Domain Pack adapter、工具参数 schema、权限清单、领域 skill、检索索引、artifact schema 和 eval case 属于本项目需要写的薄层代码。
+如果 LangChain 开源栈已有能力，优先使用官方构建块。本项目只允许写薄层连接代码：工具参数 schema、权限清单、领域 skill、retriever tool、检索索引、structured output schema 和 eval case。
 
 ## 11. 验收标准
 
 主线成立需要满足：
 
-1. 同一条 mainline 能加载不同 Domain Pack。
-2. 木结构 pack 被卸载后，mainline 仍然成立。
+1. 同一条 mainline 能使用不同的 `create_deep_agent` 官方参数配置。
+2. 木结构配置被移除后，mainline 仍然成立。
 3. Agent 主入口是 `create_deep_agent` 或等价 Deep Agents 组合，不是自研 workflow dispatcher。
 4. 长任务状态由 LangGraph checkpoint/thread 管理。
 5. 主动澄清和审批使用 interrupt/resume。
