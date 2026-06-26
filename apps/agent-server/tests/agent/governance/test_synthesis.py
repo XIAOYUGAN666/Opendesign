@@ -41,3 +41,11 @@ def test_synthesis_does_not_duplicate_existing_final_ai_message() -> None:
     }
 
     assert synthesize_response(state) == {"finalResponse": "当前 RFEM provider 已停止。"}
+
+
+def test_synthesis_promotes_last_ai_message_when_final_response_missing() -> None:
+    result = synthesize_response(
+        {"messages": [AIMessage(content="我先读取 RFEM 建模技能的完整说明。")]}
+    )
+
+    assert result["finalResponse"] == "我先读取 RFEM 建模技能的完整说明。"

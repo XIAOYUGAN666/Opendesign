@@ -49,6 +49,17 @@ def build_trace_contract(state: GovernanceState | dict[str, Any]) -> dict[str, A
         "retrieved_sources": list(state.get("retrievedSources", [])),
         "error_class": state.get("errorClass"),
         "provider_runtime_revision": int(state.get("providerRuntimeRevision", 0)),
+        "normalized_intent": _dict_value(state.get("normalizedIntent")),
+        "task_depth": state.get("taskDepth"),
+        "context_inventory": _dict_value(state.get("contextInventory")),
+        "candidate_actions": list(state.get("candidateActions", [])),
+        "selected_action": _dict_value(state.get("selectedAction")),
+        "preflight_result": _dict_value(state.get("preflightResult")),
+        "risk_assessment": _dict_value(state.get("riskAssessment")),
+        "policy_decision": _dict_value(state.get("policyDecision")),
+        "approval_request": _dict_value(state.get("approvalRequest")),
+        "approval_decision": _dict_value(state.get("approvalDecision")),
+        "final_response_present": bool(state.get("finalResponse")),
     }
 
 
@@ -66,6 +77,14 @@ def _dump_model(value: object) -> dict[str, Any]:
     if isinstance(value, dict):
         return dict(value)
     return {"value": str(value)}
+
+
+def _dict_value(value: object) -> dict[str, Any]:
+    if isinstance(value, BaseModel):
+        return value.model_dump(mode="json")
+    if isinstance(value, dict):
+        return dict(value)
+    return {}
 
 
 def _policy_route(policy: object, selected_route: object) -> str:

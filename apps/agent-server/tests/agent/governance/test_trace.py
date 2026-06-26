@@ -52,6 +52,25 @@ def test_trace_contract_contains_stable_index_fields_and_reasons() -> None:
     json.dumps(trace)
 
 
+def test_trace_includes_rfem_governed_workflow_fields() -> None:
+    trace = build_trace_contract(
+        {
+            "normalizedIntent": {"operation": "create", "targetSystem": "rfem"},
+            "candidateActions": [{"id": "rfem-create-1m-steel-i-beam"}],
+            "selectedAction": {"id": "rfem-create-1m-steel-i-beam"},
+            "preflightResult": {"status": "pass"},
+            "policyDecision": {"status": "allow", "decisionSource": "full_access"},
+            "finalResponse": "done",
+        }
+    )
+
+    assert trace["normalized_intent"]["targetSystem"] == "rfem"
+    assert trace["selected_action"]["id"] == "rfem-create-1m-steel-i-beam"
+    assert trace["preflight_result"]["status"] == "pass"
+    assert trace["policy_decision"]["status"] == "allow"
+    assert trace["final_response_present"] is True
+
+
 @pytest.mark.asyncio
 async def test_governance_graph_finalizes_trace_contract() -> None:
     graph = create_governance_graph(deep_agent=None)
