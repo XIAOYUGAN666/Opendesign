@@ -14,7 +14,10 @@ def test_skills_config_uses_packaged_agent_skills() -> None:
     assert ".agents" not in str(config.skills_dir)
 
 
-def test_skills_include_rfem_modeling_template() -> None:
-    config = create_skills_config()
+def test_dlubal_rfem_skill_is_generic_and_single_scope() -> None:
+    content = (SKILLS_PATH / "dlubal_rfem" / "SKILL.md").read_text(encoding="utf-8")
 
-    assert (Path(config.skills_dir) / "rfem_modeling" / "SKILL.md").exists()
+    assert "name: dlubal-rfem" in content
+    assert "side-effect tools must go through the governed executor" in content
+    assert "timber gridshell" not in content.lower()
+    assert not (SKILLS_PATH / "rfem_modeling").exists()
