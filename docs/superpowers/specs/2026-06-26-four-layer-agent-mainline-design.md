@@ -160,6 +160,8 @@ Opendesign 不再维护一堆顶层 workflow 分流来模拟 agent 行为，也�
 
 LangChain/Deep Agents 没有官方的“领域包”运行时概念。为了避免重新发明架构，主线不得引入自研领域包、领域选择器、领域加载器或类似运行时抽象。
 
+这里删除的是“领域包作为运行时抽象”，不是删除业务能力的物理组织。业务能力当然需要有地方放，但它只能作为 `create_deep_agent` 官方参数会引用的资产和声明存在，不能拥有自己的 `run()`、`route()`、`select()`、`load()` 或 workflow 协议。
+
 如果产品需要按领域暴露不同能力，只能把它表达为 `create_deep_agent` 参数配置：
 
 ```txt
@@ -179,32 +181,63 @@ create_deep_agent(
 )
 ```
 
-配置来源可以是文件、数据库或项目设置，但它只是应用层保存官方参数的地方，不是新的 agent 运行时。官方对应机制如下：
+官方参数配置的来源可以是文件、数据库或项目设置，但它只是应用层保存 `create_deep_agent` kwargs 的地方，不是新的 agent 运行时。
+
+推荐拆成两类目录：
+
+```txt
+agent_configs/
+  wood_structure_design.py
+    # 只声明/返回 create_deep_agent 官方参数：
+    # model, system_prompt, tools, subagents, skills,
+    # backend, store, memory, interrupt_on,
+    # response_format, context_schema, checkpointer
+
+capabilities/
+  wood_structure/
+    skills/
+      wood-structure/
+        SKILL.md
+        references/
+    tools.py
+    retrievers.py
+    subagents.py
+    schemas.py
+    evals.yaml
+```
+
+`agent_configs/*` 是“官方参数声明”，`capabilities/*` 是这些参数引用的业务资产。二者都不是主线运行时；主线只拿到一个明确的 `agent_config_id`，读取对应声明，装配 `create_deep_agent(...)`。
+
+官方对应机制如下：
 
 | 需要变化的能力 | 官方做法 |
 | --- | --- |
-| 不同领域看到不同 skills | 构造不同 `skills=[...]`，使用 Deep Agents dynamic skill lists。 |
+| 不同业务能力看到不同 skills | 构造不同 `skills=[...]`，使用 Deep Agents dynamic skill lists。 |
 | 不同用户/项目隔离 skills | 用 `StoreBackend` / `CompositeBackend` 做 namespaced skills。 |
-| 不同领域工具 | 传入不同 `tools=[...]`，MCP 工具用 `langchain-mcp-adapters` 加载后传入。 |
+| 不同业务工具 | 传入不同 `tools=[...]`，MCP 工具用 `langchain-mcp-adapters` 加载后传入。 |
 | 不同专业子智能体 | 传入不同 `subagents=[...]`，自定义 subagent 显式配置自己的 skills/tools。 |
 | 不同文件/记忆策略 | 配置 `backend=`、`store=`、`memory=`，需要混合存储时用 `CompositeBackend`。 |
 | 不同审批策略 | 配置 `interrupt_on=` 或 filesystem permissions。 |
 | 不同输出协议 | 配置 `response_format=`。 |
 | 工具需要用户/项目/租户信息 | 定义 `context_schema=`，在 `invoke(..., context=...)` 传入。 |
 
-选择规则必须跟官方文档一致：根据显式运行上下文构造参数，而不是靠模型分类器或自研路由器决定。
+配置读取规则必须跟官方文档一致：根据显式运行上下文构造参数，而不是靠模型分类器或自研路由器决定。
 
 ```txt
-project settings / user role / tenant / explicit request type
-  -> skills list
-  -> tools list
-  -> subagents list
-  -> backend/store namespace
-  -> interrupt_on / response_format / context_schema
+explicit agent_config_id
+  + project settings / user role / tenant / explicit request type
+  -> create_deep_agent kwargs
+     - skills list
+     - tools list
+     - subagents list
+     - backend/store namespace
+     - interrupt_on / response_format / context_schema
   -> create_deep_agent(...)
 ```
 
-木结构只是第一组 `create_deep_agent` 参数配置，不是主线本身。将来换成钢结构、建筑方案、幕墙、室内、施工组织或其他设计任务，只换这些官方参数，不换 agent mainline。
+`agent_config_id` 只能来自用户显式选择、项目设置、API 入参或 interrupt 澄清结果。没有明确配置时，主线必须暂停询问用户，不能自动猜一个业务配置。
+
+木结构只是第一组 `create_deep_agent` 参数配置和 `capabilities/wood_structure` 业务资产，不是主线本身。将来换成钢结构、建筑方案、幕墙、室内、施工组织或其他设计任务，只换这些官方参数和业务资产，不换 agent mainline。
 
 ## 6. 澄清问题不是自研架构
 
@@ -269,7 +302,7 @@ UI/Agent Server 的职责是展示这个 payload、收集用户输入、用同�
 
 ## 8. 目标目录意图
 
-这不是一次性强制重排目录，而是目标边界：
+这不是一次性强制重排目录，而是目标边界。目录只服务于 `create_deep_agent` 官方参数来源，不形成新的运行时配置框架：
 
 ```txt
 apps/agent-server/app/agent/
@@ -283,19 +316,28 @@ apps/agent-server/app/agent/
     schemas.py            # artifact and structured output schemas
 
   agent_configs/
+    wood_structure_design.py
+      # official create_deep_agent kwargs declaration only; no selector
+
+  capabilities/
     wood_structure/
       skills/
-      retrievers/
-      tools/
-      prompts/
-      evals/
-      artifacts/
+        wood-structure/
+          SKILL.md        # Deep Agents skill loaded through skills=[...]
+          references/
+      tools.py            # LangChain tools / MCP adapter tool references
+      retrievers.py       # LangChain retriever tools
+      subagents.py        # subagent definitions for this capability
+      schemas.py          # structured output schemas
+      evals.yaml          # eval cases for configured skills/tools/output schema
 ```
 
 更重要的是运行边界，而不是目录名字：
 
 - `mainline/` 装配 LangChain 开源栈；
-- `domains/` 提供可替换业务能力；
+- `agent_configs/` 只保存 `create_deep_agent` 官方参数声明，由明确的 `agent_config_id` 读取，不做选择器；
+- `capabilities/` 只保存业务能力资产，供 `skills`、`tools`、`subagents`、`response_format` 等官方参数引用；
+- LangChain tools、MCP adapter tools、subagents、response schemas 只通过 `create_deep_agent` 官方参数进入主线；
 - `workflows/` 不再承载生产主线；旧 `software_*`、`workspace_file`、RFEM 分流应从该目录删除。
 
 ## 9. 第一阶段 MVP
@@ -322,7 +364,7 @@ MVP 示例任务可以是：
 
 - 先识别缺失条件，例如跨度、荷载、场地、规范、材料等级、输出深度；
 - 必要时 interrupt 询问用户；
-- 使用 `wood_structure` 的 skills/retrievers；
+- 使用 `create_deep_agent(skills=[...])` 传入的 Deep Agents skills，以及 `tools=[...]` 传入的 LangChain retriever tools；
 - 如需外部软件或文件写入，只能通过当前 `create_deep_agent(tools=...)` 显式传入的 LangChain/MCP tool，并先走审批；
 - 输出 2-3 个概念方案、假设、引用、风险和下一步；
 - 不把木结构逻辑泄漏回主线。
@@ -342,7 +384,7 @@ MVP 示例任务可以是：
 - 把木结构做成唯一主入口；
 - 在主线里内置所有工具和 MCP server。
 
-如果 LangChain 开源栈已有能力，优先使用官方构建块。本项目只允许写薄层连接代码：工具参数 schema、权限清单、领域 skill、retriever tool、检索索引、structured output schema 和 eval case。
+如果 LangChain 开源栈已有能力，优先使用官方构建块。本项目只允许写薄层连接代码：工具参数 schema、权限清单、Deep Agents skill、LangChain retriever tool、检索索引、structured output schema 和 eval case。
 
 ## 11. 验收标准
 
