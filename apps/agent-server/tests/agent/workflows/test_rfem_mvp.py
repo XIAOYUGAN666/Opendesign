@@ -1,7 +1,10 @@
+import pytest
+
 from app.agent.workflows.rfem_mvp import (
     build_rfem_beam_candidate_action,
     evaluate_rfem_policy,
     preflight_rfem_beam_action,
+    run_rfem_beam_execution,
 )
 
 
@@ -103,3 +106,49 @@ def test_preflight_failure_denies_execution() -> None:
 
     assert decision["status"] == "deny"
     assert "preflight failed" in decision["riskReasons"][0]
+
+
+class FakeExecutor:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, dict[str, object]]] = []
+
+    async def execute(
+        self,
+        tool_name: str,
+        arguments: dict[str, object],
+    ) -> dict[str, object]:
+        self.calls.append((tool_name, arguments))
+        if tool_name == "dlubal_rfem_get_object":
+            return {"no": 1, "length": 1.0, "material": "S235", "section": "IPE 100"}
+        return {"status": "complete", "tool": tool_name}
+
+
+@pytest.mark.asyncio
+async def test_run_rfem_beam_execution_calls_ordered_tools_and_verifies() -> None:
+    executor = FakeExecutor()
+    action = build_rfem_beam_candidate_action({"parameters": {"lengthMeters": 1.0}})
+    preflight = preflight_rfem_beam_action(
+        {
+            "toolRuntimeState": {
+                "providers": [
+                    {"providerId": "dlubal-rfem-mcp_server", "status": "running"}
+                ]
+            },
+            "visibleToolNames": [
+                "dlubal_rfem_create_model",
+                "dlubal_rfem_create_object_list",
+                "dlubal_rfem_get_object",
+            ],
+        },
+        action,
+    )
+
+    result = await run_rfem_beam_execution(executor, action, preflight)
+
+    assert [name for name, _ in executor.calls] == [
+        "dlubal_rfem_create_model",
+        "dlubal_rfem_create_object_list",
+        "dlubal_rfem_get_object",
+    ]
+    assert result["verification"]["memberExists"] is True
+    assert result["verification"]["lengthMeters"] == 1.0

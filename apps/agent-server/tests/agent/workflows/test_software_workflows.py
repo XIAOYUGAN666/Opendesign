@@ -63,6 +63,16 @@ def capabilities() -> CapabilityRegistry:
                 execution="mcp",
                 profiles={"software": "fake-analysis"},
             ),
+            Capability(
+                capabilityId="rfem_modeling",
+                providerId="dlubal-rfem-mcp_server",
+                domain="engineering_software",
+                resourceType="desktop_software",
+                actions=["read", "create"],
+                risks=["read", "write", "external_effect"],
+                execution="mcp",
+                profiles={"software": "rfem"},
+            ),
         ]
     )
 
@@ -73,6 +83,7 @@ def runtime() -> ToolRuntimeState:
         providers=[
             ProviderRuntime(providerId="fake-cad", status="running"),
             ProviderRuntime(providerId="fake-analysis", status="running"),
+            ProviderRuntime(providerId="dlubal-rfem-mcp_server", status="running"),
         ],
         tools=[
             ToolRuntime(
@@ -111,6 +122,33 @@ def runtime() -> ToolRuntimeState:
                 enabled=True,
                 execution="mcp",
             ),
+            ToolRuntime(
+                toolName="dlubal_rfem_create_model",
+                capabilityId="rfem_modeling",
+                providerId="dlubal-rfem-mcp_server",
+                action="create",
+                risks=["write"],
+                enabled=True,
+                execution="mcp",
+            ),
+            ToolRuntime(
+                toolName="dlubal_rfem_create_object_list",
+                capabilityId="rfem_modeling",
+                providerId="dlubal-rfem-mcp_server",
+                action="create",
+                risks=["write", "external_effect"],
+                enabled=True,
+                execution="mcp",
+            ),
+            ToolRuntime(
+                toolName="dlubal_rfem_get_object",
+                capabilityId="rfem_modeling",
+                providerId="dlubal-rfem-mcp_server",
+                action="read",
+                risks=["read"],
+                enabled=True,
+                execution="mcp",
+            ),
         ],
     )
 
@@ -134,6 +172,12 @@ def inventory_and_executor() -> tuple[ToolInventory, GovernedToolExecutor, dict[
         "fake_cad_create": RecordingHandler("fake_cad_create", events),
         "fake_analysis_execute": RecordingHandler("fake_analysis_execute", events),
         "fake_cad_export": RecordingHandler("fake_cad_export", events),
+        "dlubal_rfem_create_model": RecordingHandler("dlubal_rfem_create_model", events),
+        "dlubal_rfem_create_object_list": RecordingHandler(
+            "dlubal_rfem_create_object_list",
+            events,
+        ),
+        "dlubal_rfem_get_object": RecordingHandler("dlubal_rfem_get_object", events),
     }
     inventory = ToolInventory.from_metadata(
         [
@@ -166,6 +210,30 @@ def inventory_and_executor() -> tuple[ToolInventory, GovernedToolExecutor, dict[
                 capabilityId="cad_modeling",
                 providerId="fake-cad",
                 action="export",
+                risks=["read"],
+                execution="mcp",
+            ),
+            ToolMetadata(
+                name="dlubal_rfem_create_model",
+                capabilityId="rfem_modeling",
+                providerId="dlubal-rfem-mcp_server",
+                action="create",
+                risks=["write"],
+                execution="mcp",
+            ),
+            ToolMetadata(
+                name="dlubal_rfem_create_object_list",
+                capabilityId="rfem_modeling",
+                providerId="dlubal-rfem-mcp_server",
+                action="create",
+                risks=["write", "external_effect"],
+                execution="mcp",
+            ),
+            ToolMetadata(
+                name="dlubal_rfem_get_object",
+                capabilityId="rfem_modeling",
+                providerId="dlubal-rfem-mcp_server",
+                action="read",
                 risks=["read"],
                 execution="mcp",
             ),
@@ -224,6 +292,28 @@ async def test_software_write_executes_approved_actions_sequentially() -> None:
     assert result["actionPlan"][0]["action"] == "create"
     assert result["results"][0]["tool"] == "fake_cad_create"
     assert workflow_state["_handlers"]["fake_cad_create"].max_active == 1
+
+
+@pytest.mark.asyncio
+async def test_software_write_rfem_beam_uses_mvp_workflow_when_approved() -> None:
+    workflow_state = state(approval="approved")
+    workflow_state["normalizedIntent"] = {
+        "operation": "create",
+        "targetSystem": "rfem",
+        "targetObject": "steel_i_beam",
+        "parameters": {"lengthMeters": 1.0},
+    }
+    workflow_state["visibleToolNames"] = [
+        "dlubal_rfem_create_model",
+        "dlubal_rfem_create_object_list",
+        "dlubal_rfem_get_object",
+    ]
+
+    result = await software_write_workflow(workflow_state)
+
+    assert result["selectedAction"]["id"] == "rfem-create-1m-steel-i-beam"
+    assert result["verification"]["memberExists"] is True
+    assert "1 m 长的工字钢梁" in result["finalResponse"]
 
 
 @pytest.mark.asyncio

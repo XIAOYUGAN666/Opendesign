@@ -154,6 +154,64 @@ def evaluate_rfem_policy(
     }
 
 
+async def run_rfem_beam_execution(
+    executor: Any,
+    action: dict[str, Any],
+    preflight_result: dict[str, Any],
+) -> dict[str, Any]:
+    args = preflight_result["normalizedArgs"]
+    model_result = await executor.execute(
+        "dlubal_rfem_create_model",
+        {"model_name": "opendesign_1m_i_beam"},
+    )
+    create_result = await executor.execute(
+        "dlubal_rfem_create_object_list",
+        {
+            "object_data_list": [
+                {
+                    "pathname": "structure_core/node",
+                    "request": {
+                        "no": 1,
+                        "coordinate_1": 0,
+                        "coordinate_2": 0,
+                        "coordinate_3": 0,
+                    },
+                },
+                {
+                    "pathname": "structure_core/node",
+                    "request": {
+                        "no": 2,
+                        "coordinate_1": args["end"][0],
+                        "coordinate_2": 0,
+                        "coordinate_3": 0,
+                    },
+                },
+                {
+                    "pathname": "structure_core/member",
+                    "request": {"no": 1, "node_start": 1, "node_end": 2},
+                },
+            ]
+        },
+    )
+    member = await executor.execute(
+        "dlubal_rfem_get_object",
+        {"no": 1, "pathname": "structure_core/member"},
+    )
+    return {
+        "results": [model_result, create_result, member],
+        "verification": {
+            "memberExists": bool(member),
+            "lengthMeters": args["lengthMeters"],
+            "materialAssigned": bool(member.get("material"))
+            if isinstance(member, dict)
+            else False,
+            "sectionAssigned": bool(member.get("section"))
+            if isinstance(member, dict)
+            else False,
+        },
+    }
+
+
 def _length(intent: dict[str, Any]) -> float:
     parameters = intent.get("parameters")
     if isinstance(parameters, dict):
