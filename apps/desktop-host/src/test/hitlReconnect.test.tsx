@@ -1,74 +1,47 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { GovernanceApprovalPanel } from "../assistant/interrupts/GovernanceApprovalPanel";
-import {
-  useLangGraphInterruptState,
-  useLangGraphSendCommand,
-} from "@assistant-ui/react-langgraph";
+import { LangChainInterruptPanel } from "../assistant/interrupts/LangChainInterruptPanel";
 
-vi.mock("@assistant-ui/react-langgraph", () => ({
-  useLangGraphInterruptState: vi.fn(),
-  useLangGraphSendCommand: vi.fn(),
+const mocks = vi.hoisted(() => ({
+  interruptState: undefined as { value: unknown } | undefined,
+  submit: vi.fn(),
 }));
 
-const pendingInterrupt = {
-  value: {
-    version: 1,
-    interruptId: "interrupt-001",
-    threadId: "thread-001",
-    runId: "run-001",
-    toolCallId: "call-001",
-    toolName: "software_update",
-    capabilityId: "software_write",
-    providerId: "software",
-    action: "update",
-    risks: ["write"],
-    policyId: "engineering-software-write",
-    policyVersion: 1,
-    allowedDecisions: ["approve", "reject"],
-    requireReason: "Review before changing external software state.",
-    arguments: { value: 1 },
-    runtimeRevision: 3,
-    display: {
-      title: "Approve software update",
-      description: "Review update arguments.",
-    },
-  },
-};
+vi.mock("@assistant-ui/react-langchain", () => ({
+  useLangChainInterruptState: () => mocks.interruptState,
+  useLangChainSubmit: () => mocks.submit,
+}));
 
-describe("governed HITL reconnect", () => {
+describe("LangChain HITL reconnect", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
-    vi.mocked(useLangGraphSendCommand).mockReturnValue(vi.fn().mockResolvedValue(undefined));
+    mocks.interruptState = undefined;
+    mocks.submit.mockReset();
   });
 
   it("redisplays pending interrupts after reconnect and hides them after resume", async () => {
     const user = userEvent.setup();
-    const sendCommand = vi.fn().mockResolvedValue(undefined);
-    vi.mocked(useLangGraphSendCommand).mockReturnValue(sendCommand);
-    vi.mocked(useLangGraphInterruptState).mockReturnValue(pendingInterrupt);
+    mocks.interruptState = {
+      value: { reason: "missing_mcp_server", server: "dlubal-rfem" },
+    };
 
-    const { rerender } = render(<GovernanceApprovalPanel />);
+    const { rerender } = render(<LangChainInterruptPanel />);
 
-    expect(screen.getByText("Approve software update")).toBeInTheDocument();
+    expect(screen.getByText("需要确认")).toBeInTheDocument();
+    expect(screen.getByText(/missing_mcp_server/)).toBeInTheDocument();
 
-    rerender(<GovernanceApprovalPanel />);
-    expect(screen.getByText("Approve software update")).toBeInTheDocument();
+    rerender(<LangChainInterruptPanel />);
+    expect(screen.getByText("需要确认")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "批准" }));
-    await user.click(screen.getByRole("button", { name: "提交决定" }));
+    await user.click(screen.getByRole("button", { name: "继续" }));
 
-    expect(sendCommand).toHaveBeenCalledWith({
-      resume: {
-        decisions: [{ type: "approve" }],
-        runtimeRevision: 3,
-      },
+    expect(mocks.submit).toHaveBeenCalledWith(null, {
+      command: { resume: { decision: "approve" } },
     });
 
-    vi.mocked(useLangGraphInterruptState).mockReturnValue(undefined);
-    rerender(<GovernanceApprovalPanel />);
+    mocks.interruptState = undefined;
+    rerender(<LangChainInterruptPanel />);
 
-    expect(screen.queryByText("Approve software update")).not.toBeInTheDocument();
+    expect(screen.queryByText("需要确认")).not.toBeInTheDocument();
   });
 });

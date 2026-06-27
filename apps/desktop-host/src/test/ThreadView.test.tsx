@@ -15,8 +15,8 @@ vi.mock("../assistant/ThreadModelSelector", () => ({
   ThreadModelSelector: () => <div aria-label="模型选择" />,
 }));
 
-vi.mock("../assistant/interrupts/GovernanceApprovalPanel", () => ({
-  GovernanceApprovalPanel: () => <div aria-label="治理审批" />,
+vi.mock("../assistant/interrupts/LangChainInterruptPanel", () => ({
+  LangChainInterruptPanel: () => <div aria-label="LangChain 中断确认" />,
 }));
 
 describe("ThreadView", () => {
@@ -26,7 +26,7 @@ describe("ThreadView", () => {
     const thread = screen.getByLabelText("assistant-ui thread");
 
     expect(within(thread).getByLabelText("模型选择")).toBeInTheDocument();
-    expect(screen.getByLabelText("治理审批")).toBeInTheDocument();
+    expect(screen.getByLabelText("LangChain 中断确认")).toBeInTheDocument();
     expect(document.querySelector("header")).not.toBeInTheDocument();
   });
 });

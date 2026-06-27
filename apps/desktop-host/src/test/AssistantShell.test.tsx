@@ -42,6 +42,10 @@ vi.mock("@/assistant/ThreadView", () => ({
   ),
 }));
 
+vi.mock("@/assistant/todoList/DeepAgentTodoList", () => ({
+  DeepAgentTodoList: () => <aside aria-label="任务进度" />,
+}));
+
 vi.mock("@/capabilities/CapabilityManagerProvider", () => ({
   useCapabilityManager: () => ({
     catalog: [
