@@ -1,6 +1,7 @@
 use std::{collections::BTreeMap, ffi::OsString, path::PathBuf};
 
 use anyhow::Result;
+use serde_json::json;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProviderProcessSpec {
@@ -28,6 +29,18 @@ pub struct ProviderHealthSpec {
     pub endpoint: String,
     pub expected_tool_count: usize,
     pub readiness_error: String,
+}
+
+pub fn official_mcp_config(host: &str, port: u16, path: &str) -> serde_json::Value {
+    let normalized_path = if path.starts_with('/') {
+        path.to_string()
+    } else {
+        format!("/{path}")
+    };
+    json!({
+        "transport": "http",
+        "url": format!("http://{host}:{port}{normalized_path}")
+    })
 }
 
 pub trait ProviderRuntimeAdapter: Send + Sync {

@@ -3,7 +3,7 @@ use std::{collections::HashMap, sync::Arc};
 use anyhow::{anyhow, Result};
 
 use super::{
-    port_allocator::default_rfem_mcp_port, provider_runtime::ProviderRuntimeAdapter,
+    mcp_server_runtime::ProviderRuntimeAdapter, port_allocator::default_rfem_mcp_port,
     rfem_runtime::RfemProviderRuntimeAdapter,
 };
 
@@ -36,7 +36,7 @@ impl ProviderRuntimeRegistry {
     }
 }
 
-pub fn default_provider_runtime_registry() -> ProviderRuntimeRegistry {
+pub fn default_mcp_server_runtime_registry() -> ProviderRuntimeRegistry {
     let mut registry = ProviderRuntimeRegistry::new();
     registry
         .register(Arc::new(RfemProviderRuntimeAdapter::from_environment(

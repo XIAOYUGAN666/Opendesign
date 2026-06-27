@@ -16,14 +16,16 @@ use crate::{
             mcp_server_is_tracked, run_provider_process_check, spawn_mcp_server,
             stop_mcp_server_process,
         },
-        provider_runtime_registry::{default_provider_runtime_registry, ProviderRuntimeRegistry},
+        mcp_server_runtime_registry::{
+            default_mcp_server_runtime_registry, ProviderRuntimeRegistry,
+        },
         tool_runtime_state_store::ToolRuntimeStateStore,
     },
 };
 
 #[tauri::command]
 pub async fn install_provider(provider_id: String) -> Result<ToolRuntimeStateSnapshot, String> {
-    let registry = default_provider_runtime_registry();
+    let registry = default_mcp_server_runtime_registry();
     install_provider_with_registry(
         &provider_id,
         &registry,
@@ -37,7 +39,7 @@ pub async fn install_provider(provider_id: String) -> Result<ToolRuntimeStateSna
 
 #[tauri::command]
 pub async fn start_provider(provider_id: String) -> Result<ToolRuntimeStateSnapshot, String> {
-    let registry = default_provider_runtime_registry();
+    let registry = default_mcp_server_runtime_registry();
     start_provider_with_registry(
         &provider_id,
         &registry,
@@ -50,7 +52,7 @@ pub async fn start_provider(provider_id: String) -> Result<ToolRuntimeStateSnaps
 
 #[tauri::command]
 pub async fn stop_provider(provider_id: String) -> Result<ToolRuntimeStateSnapshot, String> {
-    let registry = default_provider_runtime_registry();
+    let registry = default_mcp_server_runtime_registry();
     stop_provider_with_registry(
         &provider_id,
         &registry,
@@ -64,7 +66,7 @@ pub async fn stop_provider(provider_id: String) -> Result<ToolRuntimeStateSnapsh
 pub async fn refresh_provider_health(
     provider_id: String,
 ) -> Result<ToolRuntimeStateSnapshot, String> {
-    let registry = default_provider_runtime_registry();
+    let registry = default_mcp_server_runtime_registry();
     refresh_provider_health_with_registry(
         &provider_id,
         &registry,

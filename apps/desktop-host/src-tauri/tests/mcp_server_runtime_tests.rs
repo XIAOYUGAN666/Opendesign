@@ -15,14 +15,30 @@ use opendesign_desktop_host::{
     },
     services::{
         capability_registry_store::CapabilityRegistryStore,
-        provider_runtime::{
+        mcp_server_runtime::{
             ProviderHealthSpec, ProviderInstallResult, ProviderLaunchSpec, ProviderProcessSpec,
             ProviderRuntimeAdapter,
         },
-        provider_runtime_registry::ProviderRuntimeRegistry,
+        mcp_server_runtime_registry::ProviderRuntimeRegistry,
         tool_runtime_state_store::ToolRuntimeStateStore,
     },
 };
+
+#[test]
+fn running_mcp_server_exports_only_official_mcp_config() {
+    let config = opendesign_desktop_host::services::mcp_server_runtime::official_mcp_config(
+        "127.0.0.1",
+        8765,
+        "/mcp",
+    );
+
+    assert_eq!(config["transport"], "http");
+    assert_eq!(config["url"], "http://127.0.0.1:8765/mcp");
+    assert!(config.get("command").is_none());
+    assert!(config.get("cwd").is_none());
+    assert!(config.get("env").is_none());
+    assert!(config.get("port").is_none());
+}
 
 #[derive(Debug)]
 struct FakeProviderAdapter {

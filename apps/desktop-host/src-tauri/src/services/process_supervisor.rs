@@ -10,7 +10,7 @@ use std::{
 use anyhow::Result;
 use tokio::{process::Child, process::Command, sync::Mutex as AsyncMutex, task};
 
-use super::provider_runtime::{ProviderLaunchSpec, ProviderProcessSpec};
+use super::mcp_server_runtime::{ProviderLaunchSpec, ProviderProcessSpec};
 
 static AGENT_SERVER_CHILD: OnceLock<Mutex<Option<Child>>> = OnceLock::new();
 static MCP_SERVER_CHILDREN: OnceLock<AsyncMutex<HashMap<String, Child>>> = OnceLock::new();

@@ -11,7 +11,7 @@ use crate::domain::mcp_manifest::McpManifest;
 
 use super::{
     config_store::default_tool_history_path,
-    provider_runtime::{
+    mcp_server_runtime::{
         ProviderHealthSpec, ProviderInstallResult, ProviderLaunchSpec, ProviderProcessSpec,
         ProviderRuntimeAdapter,
     },

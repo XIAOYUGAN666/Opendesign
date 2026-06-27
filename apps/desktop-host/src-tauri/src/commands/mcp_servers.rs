@@ -8,7 +8,7 @@ use crate::{
         capability_registry_store::CapabilityRegistryStore,
         config_store::default_capability_registry_path,
         plugin_catalog::list_plugins_from,
-        provider_runtime_registry::ProviderRuntimeRegistry,
+        mcp_server_runtime_registry::ProviderRuntimeRegistry,
         rfem_runtime::{default_rfem_package_dir, RfemProviderRuntimeAdapter, RfemRuntime},
         tool_runtime_state_store::ToolRuntimeStateStore,
     },
