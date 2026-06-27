@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from "react";
 import { useAui, useAuiState } from "@assistant-ui/react";
+import { DeepAgentTodoList } from "@/assistant/todoList/DeepAgentTodoList";
 import { ThreadView } from "@/assistant/ThreadView";
 import { PluginCatalogSidebar } from "@/plugins/PluginCatalogSidebar";
 import { PluginDetailsView } from "@/plugins/PluginDetailsView";
@@ -48,7 +49,10 @@ export function AssistantShell({
           {location.surface === "plugins" ? (
             <PluginDetailsView pluginId={selectedPluginId} />
           ) : (
-            <ThreadView composerToolbar={composerToolbar} />
+            <div className="flex h-full min-h-0">
+              <ThreadView composerToolbar={composerToolbar} />
+              <DeepAgentTodoList />
+            </div>
           )}
         </section>
       </div>
