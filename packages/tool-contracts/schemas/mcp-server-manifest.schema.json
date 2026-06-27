@@ -3,7 +3,7 @@
   "$id": "https://opendesign.local/schemas/mcp-server-manifest.schema.json",
   "title": "OpenDesign MCP Server Manifest",
   "type": "object",
-  "required": ["id", "name", "version", "transport", "command", "tools"],
+  "required": ["id", "name", "version", "transport", "tools"],
   "additionalProperties": false,
   "properties": {
     "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$" },
@@ -16,25 +16,14 @@
     "discoveryMode": { "enum": ["manifest", "runtime", "hybrid"] },
     "transport": {
       "type": "object",
-      "required": ["type", "host", "portEnv", "path"],
+      "required": ["type", "endpointMode", "host", "portEnv", "path"],
       "additionalProperties": false,
       "properties": {
         "type": { "enum": ["http", "streamable-http"] },
-        "endpointMode": { "enum": ["managed-local", "user-local", "remote"] },
+        "endpointMode": { "enum": ["streamable_http"] },
         "host": { "const": "127.0.0.1" },
         "portEnv": { "type": "string", "minLength": 1 },
         "path": { "type": "string", "pattern": "^/" }
-      }
-    },
-    "command": {
-      "type": "object",
-      "required": ["program", "args", "cwd", "envFileEnv"],
-      "additionalProperties": false,
-      "properties": {
-        "program": { "type": "string", "minLength": 1 },
-        "args": { "type": "array", "items": { "type": "string" } },
-        "cwd": { "type": "string", "minLength": 1 },
-        "envFileEnv": { "type": "string", "minLength": 1 }
       }
     },
     "capabilities": {

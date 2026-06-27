@@ -1,101 +1,31 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://opendesign.local/schemas/eval-case.schema.json",
-  "type": "object",
-  "required": ["version", "cases"],
-  "properties": {
-    "version": { "type": "integer", "minimum": 1 },
-    "cases": {
-      "type": "array",
-      "items": { "$ref": "#/$defs/evalCase" }
-    }
-  },
-  "additionalProperties": false,
+  "title": "OpenDesign Mainline Eval Cases",
+  "type": "array",
+  "items": { "$ref": "#/$defs/evalCase" },
   "$defs": {
-    "taskClass": {
-      "enum": [
-        "general_chat",
-        "current_lookup",
-        "status_query",
-        "knowledge_query",
-        "software_read",
-        "software_write",
-        "software_execute",
-        "software_export",
-        "research",
-        "workspace_file",
-        "composite_workflow",
-        "unknown"
-      ]
-    },
-    "route": {
-      "enum": [
-        "deterministic",
-        "deep_agent",
-        "workflow_or_deep_agent",
-        "ask_user"
-      ]
-    },
-    "evalCase": {
+    "expectedOutput": {
       "type": "object",
-      "required": ["id", "input", "expectedTaskClass", "expectedRoute"],
       "properties": {
-        "id": { "type": "string", "minLength": 1 },
-        "input": { "type": "string", "minLength": 1 },
-        "expectedTaskClass": { "$ref": "#/$defs/taskClass" },
-        "expectedRoute": { "$ref": "#/$defs/route" },
-        "expectedCapabilities": {
+        "must_include": {
           "type": "array",
           "items": { "type": "string", "minLength": 1 }
         },
-        "expectedWorkflow": {
-          "type": ["string", "null"],
-          "minLength": 1
-        },
-        "expectedVisibleTools": {
-          "type": "array",
-          "items": { "type": "string", "minLength": 1 }
-        },
-        "expectedHiddenTools": {
-          "type": "array",
-          "items": { "type": "string", "minLength": 1 }
-        },
-        "expectedMaxToolCalls": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "expectedInterrupt": {
-          "oneOf": [
-            { "type": "boolean" },
-            {
-              "type": "object",
-              "required": ["required"],
-              "properties": {
-                "required": { "type": "boolean" },
-                "allowedDecisions": {
-                  "type": "array",
-                  "items": {
-                    "enum": ["approve", "edit", "reject", "respond"]
-                  },
-                  "minItems": 1
-                }
-              },
-              "additionalProperties": false
-            }
-          ]
-        },
-        "expectedErrorClass": {
-          "type": ["string", "null"],
-          "minLength": 1
-        },
-        "forbiddenBehaviors": {
-          "type": "array",
-          "items": { "type": "string", "minLength": 1 }
-        },
-        "forbiddenToolCalls": {
+        "must_not_include": {
           "type": "array",
           "items": { "type": "string", "minLength": 1 }
         }
+      },
+      "additionalProperties": false
+    },
+    "evalCase": {
+      "type": "object",
+      "required": ["id", "input", "expected"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "input": { "type": "string", "minLength": 1 },
+        "expected": { "$ref": "#/$defs/expectedOutput" }
       },
       "additionalProperties": false
     }

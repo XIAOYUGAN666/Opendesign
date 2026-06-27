@@ -17,14 +17,27 @@ function Invoke-Step {
   & $Script
 }
 
-function Assert-NoLegacyControlPlane {
+function Assert-NoLegacyMainline {
   $patterns = @(
-    "Tool Registry as highest control",
-    "build_interrupt_policy",
-    "ToolRegistryFilteringMiddleware",
-    "get_tool_registry",
-    "set_tool_enabled",
-    "opendesign-agent-native"
+    ("capability-" + "registry"),
+    ("tool-" + "runtime-state"),
+    ("workflow-" + "profile"),
+    ("harness-" + "policy"),
+    ("software" + "_read"),
+    ("software" + "_write"),
+    ("software" + "_execute"),
+    ("software" + "_export"),
+    ("workspace" + "_file"),
+    "create_governance_graph",
+    "get_capability_registry",
+    "get_tool_runtime_state",
+    "set_runtime_tool_enabled",
+    "install_provider",
+    "start_provider",
+    "stop_provider",
+    "refresh_provider_health",
+    "ProviderRuntimeAdapter",
+    "provider_runtime"
   )
   $paths = @(
     "apps\agent-server",
@@ -48,7 +61,7 @@ function Assert-NoLegacyControlPlane {
     $matches | ForEach-Object {
       Write-Host "$($_.Path):$($_.LineNumber): $($_.Line)"
     }
-    throw "Legacy Tool Registry control plane references remain in source."
+    throw "Legacy mainline references remain in source."
   }
 }
 
@@ -101,9 +114,9 @@ Invoke-Step "tauri" {
   }
 }
 
-Invoke-Step "legacy control plane scan" {
-  Assert-NoLegacyControlPlane
+Invoke-Step "legacy mainline scan" {
+  Assert-NoLegacyMainline
 }
 
 Write-Host ""
-Write-Host "Governance platform smoke checks completed."
+Write-Host "Mainline local smoke checks completed."

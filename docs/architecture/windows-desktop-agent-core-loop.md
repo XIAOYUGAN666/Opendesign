@@ -39,7 +39,7 @@ Deep Agents
 - `apps/agent-server/langgraph.json` 是本地 LangGraph Agent Server graph 配置，`agent` 指向 `./app/agent/mainline/agent.py:make_agent`。
 - `apps/agent-server/app/agent/mainline/` 是 LangChain OSS 主线的薄组装层，负责把 model allowlist、runtime context、LangChain tools、MCP adapter tools、Deep Agents skills、subagents、backend、`interrupt_on` 和 structured artifact schema 传给 `create_deep_agent(...)`。
 - Agent Server 只消费官方 MCP server config，不安装、启动、停止或管理本地 MCP server 进程。
-- 旧 `create_governance_graph`、`software_*`、`workspace_file` 和 RFEM 默认入口不是当前主线事实来源。
+- 已删除的旧控制面和 RFEM 默认入口不是当前主线事实来源。
 
 ## Source Of Truth
 

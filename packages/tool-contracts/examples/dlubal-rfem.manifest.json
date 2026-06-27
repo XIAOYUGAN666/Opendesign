@@ -3,21 +3,34 @@
   "name": "Dlubal RFEM",
   "version": "0.2.0",
   "description": "First-party MCP server for controlling RFEM on the local Windows desktop.",
+  "kind": "mcp",
+  "execution": "mcp",
+  "sessionMode": "stateful",
+  "discoveryMode": "manifest",
   "transport": {
-    "type": "streamable-http",
+    "type": "http",
+    "endpointMode": "streamable_http",
     "host": "127.0.0.1",
-    "portEnv": "OPENDESIGN_RFEM_MCP_PORT",
+    "portEnv": "PORT",
     "path": "/mcp"
   },
-  "command": {
-    "program": "python",
-    "args": ["server.py", "--transport", "streamable-http"],
-    "cwd": "packages/mcp-servers/dlubal-rfem",
-    "envFileEnv": "OPENDESIGN_ENV_FILE"
-  },
+  "capabilities": [
+    {
+      "capabilityId": "rfem_software",
+      "domain": "engineering_software",
+      "resourceType": "desktop_software",
+      "actions": ["read", "create", "update", "execute", "export"],
+      "risks": ["read", "write", "external_effect", "expensive", "destructive"],
+      "profiles": {
+        "software": "rfem"
+      }
+    }
+  ],
   "tools": [
     {
       "name": "dlubal_rfem_start_rfem",
+      "capabilityId": "rfem_software",
+      "action": "execute",
       "displayName": "启动 RFEM",
       "category": "lifecycle",
       "risk": "external_effect",
@@ -29,6 +42,8 @@
     },
     {
       "name": "dlubal_rfem_run_calculation",
+      "capabilityId": "rfem_software",
+      "action": "execute",
       "displayName": "运行计算",
       "category": "execute",
       "risk": "execute",

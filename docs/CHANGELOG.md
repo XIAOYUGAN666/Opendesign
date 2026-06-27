@@ -34,8 +34,11 @@
 - assistant 文本渲染迁到 Streamdown，reasoning、tool-call、todo list、interrupt resume 和 Model Selector 使用官方 assistant-ui / LangChain hooks。
 - Desktop-host 成为本地 MCP server process manager，Agent Server 只消费 official HTTP `/mcp` config。
 - `dlubal-rfem` 被限定为显式启用的外部 MCP provider，并新增真实 RFEM E2E 证据模板。
+- Tool contracts 的 MCP manifest 和 eval schema 对齐新主线；完整 smoke 脚本改名为 `scripts/smoke-mainline-local.ps1`。
 
 ### 删除
+
+- 删除旧治理 schema/examples，并从当前态 docs 和 smoke 中移除旧控制面初始化步骤。
 
 ### 历史记录
 

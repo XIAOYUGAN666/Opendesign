@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-25
+Last Updated: 2026-06-28
 Scope: Windows desktop agent mainline
 
 ## 当前态文档
@@ -13,7 +13,7 @@ Scope: Windows desktop agent mainline
 - `apps/agent-server`
 - `packages/mcp-servers`
 - `packages/tool-contracts`
-- `scripts/smoke-governance-platform.ps1`
+- `scripts/smoke-mainline-local.ps1`
 - `scripts/smoke-core-loop.ps1`
 
 架构事实来源是 `docs/architecture/windows-desktop-agent-core-loop.md`。
@@ -33,5 +33,5 @@ Scope: Windows desktop agent mainline
 
 - 改动架构边界时同步更新架构文档。
 - 改动验证方式时同步更新 `docs/DOCS_UPDATE_PLAYBOOK.md`。
-- 改动 Capability Registry、Tool Runtime State、MCP manifest 或 Harness Policy 时同步更新 schema 示例。
+- 改动 MCP manifest、plugin manifest、permission policy、interrupt payload 或 eval schema 时同步更新 `packages/tool-contracts` 示例。
 - 不要在当前态文档中引用已经删除的旧路径。

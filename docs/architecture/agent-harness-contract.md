@@ -2,203 +2,59 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-25
-Scope: Desktop Host, Agent Server, tool contracts, evals
+Last Updated: 2026-06-28
+Scope: Agent Server, Desktop Host, MCP servers, evals
 
-本文档是 OpenDesign Agent Harness 的维护契约。任何新能力、provider、workflow、middleware 或 UI 控制项都必须能落到这里的字段和优先级里。
+本文档记录当前主线的维护契约。任何新能力、MCP server、tool、middleware 或 UI 控制项，都必须保持在 LangChain OSS mainline 边界内。
 
 ## Runtime Context
 
 每次 run 至少维护：
 
 ```txt
-threadId
-runId
-modelName
-currentDate
+thread_id
+model
+reasoning_effort
+current_date
 timezone
 environment
 ```
 
-相对日期、实时查询、审批 resume 和 trace 都必须使用 runtime context，不得使用模型知识库截止日期替代当前日期。
+相对日期、实时查询、HITL resume 和 trace 都必须使用 runtime context，不得使用模型知识库截止日期替代当前日期。
 
-## Task Classes
+## Mainline Assembly
 
-第一版 task class：
-
-```txt
-current_lookup
-status_query
-software_read
-software_write
-software_execute
-software_export
-workspace_file
-general_chat
-unknown
-```
-
-明确低歧义任务可 rule-first 分类；其他任务使用受约束 structured output。高风险不明确任务必须归入 `unknown` 或 ask_user，不自动执行。
-
-## Capability Domain / Action / Risk
-
-domain：
+Agent Server 的 `make_agent` 只负责把这些官方参数交给 `create_deep_agent(...)`：
 
 ```txt
-web
-knowledge
-engineering_software
-workspace
-frontend
-system
-compute
-communication
-database
+model
+tools
+instructions
+subagents
+backend
+interrupt_on
+state_schema
+context_schema
 ```
 
-常用 action：
+工具来源包括 native LangChain tools、MCP adapter tools 和明确加载的 product skills。Desktop Host 的本地进程信息不进入这些参数。
 
-```txt
-read
-search
-retrieve
-create
-update
-delete
-execute
-export
-write
+## MCP Boundary
+
+Agent Server 只读取 official MCP client config。Desktop Host 负责本地 lifecycle，并在 server 就绪后写入：
+
+```json
+{
+  "transport": "http",
+  "url": "http://127.0.0.1:<port>/mcp"
+}
 ```
 
-常用 risk：
+启动命令、工作目录、环境变量、端口分配和进程 id 属于 Desktop Host 私有 runtime state。
 
-```txt
-read
-external_effect
-write
-destructive
-expensive
-privacy_sensitive
-credential_sensitive
-```
+## HITL
 
-工具级 action/risk 来自 provider manifest 或内置工具定义，并写入 Tool Runtime State。Capability 可以声明能力全集，但单个工具执行使用工具级 action/risk。
-
-## Policy Resolution
-
-优先级：
-
-```txt
-runtime environment
-  > explicit run/session policy
-  > task class policy
-  > provider/capability profiles
-  > defaults.yaml
-```
-
-最终 policy 包含：
-
-```txt
-allowedDomains
-allowedActions
-allowedRisks
-toolBudget
-failurePolicy
-approvalPolicy
-routePolicy
-```
-
-## Workflow Selection
-
-route precedence：
-
-```txt
-deterministic status/current routes
-  -> workflow profile for known software/workspace tasks
-  -> Deep Agent route for complex open tasks
-  -> ask_user for unknown/high-risk ambiguous tasks
-```
-
-Deep Agent 不是最高 harness。它只能在 Governance Graph 决定进入 deep_agent route 后使用，并且只能看到 policy-visible tools。
-
-## Visible Tool Formula
-
-```txt
-visible_tools =
-  Capability Registry
-  ∩ Tool Runtime State
-  ∩ Tool Inventory
-  ∩ Harness Policy
-  ∩ Required Capabilities
-  ∩ Runtime Context
-```
-
-隐藏原因必须稳定记录：
-
-```txt
-disabled
-provider_stopped
-provider_error
-provider_unknown
-missing_capability_metadata
-missing_tool_metadata
-capability_provider_mismatch
-tool_metadata_mismatch
-policy_blocked
-capability_not_required
-```
-
-## Budget Semantics
-
-`maxToolCalls` 限制单次 run 总调用数。`maxCallsPerTool` 限制单工具调用数。成功、失败和被 middleware 捕获的调用都应计入预算。`allowQueryRewrite=false` 时，实时查询不得用多次搜索重写 query。
-
-## Error Classes
-
-稳定 error class：
-
-```txt
-tool_disabled
-provider_stopped
-provider_error
-provider_unknown
-missing_capability_metadata
-missing_tool_metadata
-policy_blocked
-budget_exhausted
-approval_required
-invalid_resume
-runtime_revision_changed
-validation_error
-network_error
-unexpected_error
-capability_unavailable
-```
-
-用户可见文本可以本地化，但 trace 和 eval 必须使用稳定 error class。
-
-## Interrupt Payload
-
-payload 至少包含：
-
-```txt
-interruptId
-threadId
-runId
-toolCallId
-toolName
-capabilityId
-providerId
-action
-risks
-policyId
-policyVersion
-allowedDecisions
-requireReason
-arguments
-runtimeRevision
-```
-
-allowed decisions：
+高风险 tool call 必须通过 Deep Agents / LangGraph interrupt-resume。允许的用户决定：
 
 ```txt
 approve
@@ -207,36 +63,24 @@ reject
 respond
 ```
 
-resume 必须使用 LangGraph `Command(resume=...)` 语义，并在同一 thread 上恢复。resume 前后都要重新校验 runtime/policy/budget。
+前端只提交 resume payload；后端根据当前 run 上下文和 tool call 决定是否继续。
 
-## Trace Fields
+## Eval Contract
 
-每次 run trace 至少包含：
+当前 canary case 使用结构化 expected output：
 
 ```txt
-task_class
-classification_reason
-required_capabilities
-capability_resolution_reason
-policy_id
-policy_version
-route
-workflow_profile
-workflow_selection_reason
-visible_tools
-hidden_tools_with_reasons
-provider_runtime_revision
-tool_events
-approval_events
-error_class
-final_response
+id
+input
+expected.must_include
+expected.must_not_include
 ```
 
-trace-based eval 必须从这些字段断言行为，不只断言最终文本。
+Eval 断言主线输出结构、禁止项和 LangSmith dataset 导出，不再依赖旧路由分类。
 
 ## Versioning Rules
 
-- schema 变更必须同步 `packages/tool-contracts`、Python、Rust、TypeScript。
-- 新 domain/action/risk 必须更新本文件、schema example 和 eval。
+- schema 变更必须同步 `packages/tool-contracts`、Python、Rust、TypeScript 和当前态文档。
+- 新 MCP server 必须提供 manifest、tests 和 Desktop Host lifecycle adapter。
 - 删除旧字段必须删除 reader/writer/facade/test，不保留静默兼容层。
-- Knowledge/RAG 字段可以保留为目标 contract，但实现必须由单独计划落地。
+- Knowledge/RAG、长期记忆和 user-managed MCP 必须由单独计划落地。
