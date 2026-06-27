@@ -28,6 +28,9 @@
 
 ### 修改
 
+- Agent Server 主入口迁到 LangGraph Agent Server + Deep Agents 主线，`langgraph.json` 的 `agent` 指向 `app/agent/mainline/agent.py:make_agent`。
+- Agent Server 模型选择、runtime context、MCP tools、HITL policy 和 structured artifact 通过 `create_deep_agent(...)` 官方参数组装。
+
 ### 删除
 
 ### 历史记录

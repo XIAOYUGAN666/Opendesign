@@ -2,9 +2,9 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-25
+Last Updated: 2026-06-28
 
-本文档描述当前 Windows 桌面智能体主线闭环。目标架构是显式治理的 Agent Harness：Desktop Host / assistant-ui 表达用户意图和展示状态，Tauri 管理本地 provider 与运行态，LangGraph Governance Graph 是顶层入口，Deep Agent 只处理复杂开放式任务。
+本文档描述当前 Windows 桌面智能体主线闭环。后端主线已经迁到 LangGraph Agent Server + Deep Agents：Desktop Host / assistant-ui 表达用户意图和展示状态，Tauri 管理本地 provider 与运行态，Agent Server 导出的 `agent` 是通过 `create_deep_agent(...)` 组装的 LangChain OSS mainline。
 
 ## 分层
 
@@ -19,31 +19,33 @@ Tauri Desktop Host
   -> Agent Server process env
 
 LangGraph Agent Server
-  -> Governance Graph
-      -> normalize runtime context
-      -> classify task
-      -> detect required capabilities
-      -> resolve harness policy
-      -> resolve visible tools
-      -> route deterministic workflow or Deep Agent
-      -> middleware enforcement
+  -> Deep Agents mainline
+      -> assemble create_deep_agent official parameters
+      -> validate allowlisted runtime model context
+      -> load LangChain tools and MCP adapter tools
+      -> configure HITL interrupt_on policy
+      -> expose structured artifact schema
       -> trace/eval
 
-Deep Agent
-  -> 复杂开放式任务执行器
+Deep Agents
+  -> task planning / todos
+  -> context acquisition through skills, files, memory, tools and MCP read tools
+  -> subagent context isolation
+  -> HITL approval for side-effect tools
 ```
+
+## Agent Server 主线
+
+- `apps/agent-server/langgraph.json` 是本地 LangGraph Agent Server graph 配置，`agent` 指向 `./app/agent/mainline/agent.py:make_agent`。
+- `apps/agent-server/app/agent/mainline/` 是 LangChain OSS 主线的薄组装层，负责把 model allowlist、runtime context、LangChain tools、MCP adapter tools、Deep Agents skills、subagents、backend、`interrupt_on` 和 structured artifact schema 传给 `create_deep_agent(...)`。
+- Agent Server 只消费官方 MCP server config，不安装、启动、停止或管理本地 MCP server 进程。
+- 旧 `create_governance_graph`、`software_*`、`workspace_file` 和 RFEM 默认入口不是当前主线事实来源。
 
 ## Source Of Truth
 
-```txt
-Capability Registry = 能力资产目录
-Tool Runtime State  = provider/tool 运行态
-Harness Policy      = 当前 run 行为控制
-Workflow Profile    = 确定性组合 workflow
-Trace Contract      = 可验证的治理行为记录
-```
+后端主线的事实来源是 `apps/agent-server/langgraph.json` 和 `apps/agent-server/app/agent/mainline/`。模型选择、runtime context、MCP tools、HITL policy 和 artifact schema 都通过 `create_deep_agent(...)` 官方参数组装。
 
-旧 Tool Registry 已删除，不再作为最高控制面。
+Desktop Host 侧的 Capability Registry、Tool Runtime State 和 provider runtime adapter 仍属于桌面壳本地控制面迁移范围；它们不得替代 Agent Server 的 Deep Agents mainline，也不得作为当前后端主线入口。
 
 ## 主流程
 
@@ -53,16 +55,16 @@ sequenceDiagram
     participant UI as "assistant-ui"
     participant Tauri as "Tauri"
     participant Agent as "LangGraph Agent Server"
-    participant Graph as "Governance Graph"
+    participant Mainline as "Deep Agents Mainline"
     participant Provider as "Provider / MCP"
 
     User->>UI: 发送任务
     UI->>Agent: LangGraph stream run
-    Agent->>Graph: normalize/classify/policy/visibility
-    Graph->>Graph: route deterministic workflow or Deep Agent
-    Graph->>Provider: governed tool call
-    Provider-->>Graph: tool result
-    Graph-->>UI: streamed messages / trace state
+    Agent->>Mainline: create_deep_agent official params
+    Mainline->>Mainline: context acquisition / todos / subagents / HITL
+    Mainline->>Provider: LangChain or MCP adapter tool call
+    Provider-->>Mainline: tool result
+    Mainline-->>UI: streamed messages / todos / artifact state
 ```
 
 provider 管理流程：
@@ -81,24 +83,9 @@ sequenceDiagram
     Tauri->>Proc: launch or stop provider process
 ```
 
-## 实时查询示例
-
-“现在南京是什么天气”必须走：
-
-```txt
-taskClass=current_lookup
-requiredCapability=web/search
-policy=current_lookup
-visibleTools=[web_search]
-workflow=current_lookup
-maxToolCalls=1
-```
-
-如果 web_search disabled 或 provider stopped，后端返回稳定 error class，不回退到模型知识截止日期，也不进行多次 query rewrite。
-
 ## HITL
 
-软件写入、执行、导出等高风险操作必须在工具执行前进入 final interrupt policy。resume 前必须重新读取 runtime/policy/budget，并验证 runtime revision。前端只提交 approve/edit/reject/respond，后端最终决定是否执行。
+软件写入、执行、导出等高风险操作必须作为 LangChain/Deep Agents side-effect tool 进入 `interrupt_on`。前端只提交 approve/edit/reject/respond，后端通过官方 HITL / interrupt-resume 语义决定是否执行。
 
 ## Persistence
 
@@ -106,7 +93,7 @@ maxToolCalls=1
 
 ## Knowledge / RAG
 
-Knowledge/RAG 是后续独立计划。当前主线保留 `knowledge` domain 设计，但不实现 retriever、vector store、knowledge workflow 或 grounding eval。未来接入内部知识库时，必须作为能力进入同一套 Capability Registry、Tool Runtime State、Harness Policy、Workflow Profile、HITL 和 trace/eval。
+Knowledge/RAG 是后续独立计划。当前主线保留 LangChain retriever tool 入口，但不实现 vector store、knowledge workflow 或 grounding eval。未来接入内部知识库时，必须作为 LangChain retriever tool、Deep Agents skill 或 MCP read tool 进入同一条 mainline。
 
 ## 验证入口
 
