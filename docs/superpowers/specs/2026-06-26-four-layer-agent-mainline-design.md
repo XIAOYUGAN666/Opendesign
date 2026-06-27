@@ -319,7 +319,8 @@ agent-server
 - 保留 `packages/mcp-servers/*` 作为可安装、可启用的外部 MCP server 包；
 - 保留 desktop-host 的 MCP server process manager 作为桌面部署细节；
 - 在保存 `create_deep_agent` 官方参数的应用配置中显式引用 MCP server 名称和 tool allowlist；
-- 将官方 MCP server config 交给 `MultiServerMCPClient`，再把 MCP tools 作为 LangChain tools 传入 `create_deep_agent(tools=...)`。
+- 将官方 MCP server config 交给 `MultiServerMCPClient`，再把 MCP tools 作为 LangChain tools 传入 `create_deep_agent(tools=...)`；
+- 将 `packages/mcp-servers/dlubal-rfem` 作为第一轮真实 MCP provider E2E 验收对象，但它仍然只是显式启用的外部 MCP server，不是主线内置工具、默认 provider 或业务 workflow。
 
 ## 7. 三端职责边界
 
@@ -630,7 +631,7 @@ UI/Agent Server 的职责是展示官方 interrupt/HITL 状态、收集用户输
 - `workflows/defaults.yaml` 中的 `software_*` 和 `workspace_file` 条目
 - policy、schema、eval、test 中的 `software_*` task class
 - policy、schema、eval、test 中的 `workspace_file` profile/task class
-- RFEM MVP workflow、RFEM 专用 intent/classifier/capability detection、RFEM skill、RFEM 作为 mainline 内置工具/默认 provider 的入口、RFEM examples/specs/plans/tests
+- RFEM MVP workflow、RFEM 专用 intent/classifier/capability detection、RFEM skill、RFEM 作为 mainline 内置工具/默认 provider 的入口，以及任何把 RFEM 固定成默认主线路径的 examples/specs/plans/tests
 - `__pycache__` 和 `.pyc` 残留
 
 处理原则：
@@ -639,6 +640,7 @@ UI/Agent Server 的职责是展示官方 interrupt/HITL 状态、收集用户输
 - 不允许把 `workspace_file` 改名后继续当默认能力。
 - 不允许把 RFEM 作为内置工具、内置 skill、内置领域配置或默认 mainline MCP server 保留。
 - `packages/mcp-servers/dlubal-rfem` 这类 MCP server 包如果保留，只能作为 desktop-host 显式安装/启动的外部 MCP server；它不能进入主线默认路径。
+- 允许 `packages/mcp-servers/dlubal-rfem` 作为第一轮真实 MCP provider E2E 验收对象；该验收只证明官方 MCP/Deep Agents/assistant-ui 链路可用，不恢复旧 RFEM workflow。
 - 不允许用“兼容旧测试”为理由保留旧入口；测试必须改成验证旧入口已不存在。
 - 将来如果需要类似能力，必须按 `create_deep_agent` 官方参数重新设计：`skills`、`tools`、MCP adapter tools、`subagents`、`backend`、`store`、`interrupt_on`、`response_format`、`context_schema`，并由用户显式安装或启用，不从旧分流迁移。
 
@@ -708,6 +710,40 @@ apps/agent-server/
 - 桌面壳本地只负责启动/停止/health 本地 MCP server；agent-server 仍只读取官方 MCP server config；
 - 本地 `.env` 只保存开发所需 secrets；不得把生产 `LANGCHAIN_API_KEY`、provider secret 或 Agent Server API key 放进 frontend bundle、公开 env 或用户可读配置。
 
+真实 MCP provider E2E 要求：
+
+- 第一轮真实 MCP provider 是 `packages/mcp-servers/dlubal-rfem`；
+- desktop-host 启动该 provider 的 FastMCP server，默认命令来自 manifest：`python server.py --transport streamable-http`，默认端口来自 `OPENDESIGN_RFEM_MCP_PORT` 或 `8765`；
+- FastMCP server 暴露的 MCP endpoint 是 `http://127.0.0.1:<port>/mcp`；
+- agent-server 只消费 LangChain 官方 MCP config：`{"transport": "http", "url": "http://127.0.0.1:<port>/mcp"}`；
+- agent-server 通过 `MultiServerMCPClient` 加载 tools，再传入 `create_deep_agent(tools=tools)`；
+- 自动化测试可以 mock RFEM，用于验证 tool 注册、schema、LangChain MCP adapter 加载、tool allowlist、history 脱敏和 `interrupt_on` 配置；
+- MVP 完成不能只看 mock；必须由用户手动完成真实 RFEM 端到端验收；
+- 真实手动验收覆盖 `dlubal_rfem_mcp_server.app.TOOL_NAMES` 当前存在的全部工具，不限制真实 RFEM 执行对象、执行顺序或使用场景，由用户手动控制。
+
+当前 `dlubal_rfem_mcp_server.app.TOOL_NAMES` 全量工具为：
+
+```txt
+dlubal_rfem_start_rfem
+dlubal_rfem_health_check
+dlubal_rfem_get_active_model_info
+dlubal_rfem_run_calculation
+dlubal_rfem_run_rfem_script
+dlubal_rfem_close_all_models
+dlubal_rfem_create_model
+dlubal_rfem_get_object_list
+dlubal_rfem_get_object_id_list
+dlubal_rfem_get_object
+dlubal_rfem_update_object_list
+dlubal_rfem_update_object
+dlubal_rfem_delete_object_list
+dlubal_rfem_delete_object
+dlubal_rfem_create_object_list
+dlubal_rfem_create_object
+dlubal_rfem_list_dlubal_api_files
+dlubal_rfem_get_pydantic_schema
+```
+
 本地验收顺序：
 
 1. `langgraph dev` 能从 `apps/agent-server` 启动，并输出 API、docs、Studio URL。
@@ -718,8 +754,10 @@ apps/agent-server/
 6. Event streaming 投影能驱动前端展示 `messages`、tool call 状态、custom state，例如 `todos`。
 7. LangGraph `interrupt()` / Deep Agents HITL 的暂停、展示和 `Command(resume=...)` 能在同一 thread 中恢复。
 8. 如果请求依赖 MCP server，本地 desktop-host 能启动/health 对应 FastMCP server，agent-server 只通过官方 MCP config 加载 tools。
-9. 本地 canary 任务能输出结构化 artifact、assumptions、source、confidence、risk 和 next actions。
-10. 本地闭环不得出现自研 `/chat`、`/resume`、session store、endpoint registry 或业务 workflow selector。
+9. `dlubal-rfem` provider 在真实 RFEM 环境中完成全部 18 个 MCP tools 的手动 E2E 验收；mock 只能作为自动化测试证据，不能替代真实 E2E。
+10. 所有 write/execute/destructive RFEM tools 的审批只使用 Deep Agents/LangChain 官方 `interrupt_on`，并由用户通过官方 decision types 继续或拒绝。
+11. 本地 canary 任务能输出结构化 artifact、assumptions、source、confidence、risk 和 next actions。
+12. 本地闭环不得出现自研 `/chat`、`/resume`、session store、endpoint registry 或业务 workflow selector。
 
 本地闭环通过后，才允许讨论生产阶段：
 
@@ -731,7 +769,7 @@ apps/agent-server/
 
 ## 15. 第一阶段 MVP
 
-第一阶段只做“通用生产主线 + 领域无关的生产能力 canary”。canary 只验证官方 Deep Agents/LangGraph/LangChain/assistant-ui 主线是否成立，不引入木结构、RFEM 或任何具体业务默认入口。
+第一阶段只做“通用生产主线 + 领域无关的生产能力 canary + 一个显式启用的真实 MCP provider E2E”。canary 只验证官方 Deep Agents/LangGraph/LangChain/assistant-ui 主线是否成立，不引入木结构、RFEM 或任何具体业务默认入口。`dlubal-rfem` 只作为外部 MCP provider E2E 验收对象，不成为主线内置业务入口。
 
 必须完成：
 
@@ -748,8 +786,9 @@ apps/agent-server/
 11. 一个 LangGraph `interrupt()` 流程，在缺少可用 MCP server config 时暂停，等待 desktop-host 安装/启动/授权 MCP server 后用 `Command(resume=...)` 继续。
 12. 一个 LangChain retriever tools + Deep Agents skills 流程，按需加载领域知识。
 13. 一个官方 MCP tools loading 流程，只从可信官方 MCP server config 加载 MCP tools，例如 `{"transport": "http", "url": ".../mcp"}`。
-14. 一个 structured output / artifact schema，输出设计假设、依据、方案、风险、待确认项和下一步。
-15. 一个简单 eval case，验证主线会先做上下文获取、形成可审计假设、按需澄清、计划和输出，而不是直接臆造或默认问用户填资料。
+14. 一个真实 `dlubal-rfem` MCP provider E2E，覆盖 `dlubal_rfem_mcp_server.app.TOOL_NAMES` 的全部 18 个 tools；自动化测试可 mock RFEM，但 MVP 完成必须由用户手动完成真实 RFEM E2E。
+15. 一个 structured output / artifact schema，输出设计假设、依据、方案、风险、待确认项和下一步。
+16. 一个简单 eval case，验证主线会先做上下文获取、形成可审计假设、按需澄清、计划和输出，而不是直接臆造或默认问用户填资料。
 
 MVP 示例任务可以是：
 
@@ -825,18 +864,21 @@ MVP 示例任务可以是：
 17. 桌面部署下，本地 MCP server 的安装、启动、停止、端口、进程和 health 由 desktop-host 管理；agent-server 只消费官方 MCP server config。
 18. 主动澄清和审批使用 interrupt/resume。
 19. 工具通过 LangChain tools 或 MCP adapter tools 接入。
-20. skills/retrievers/memory/filesystem 用于上下文管理，而不是大 prompt 堆料。
-21. subagents 用于上下文隔离和专业分工，不是业务分流文件。
-22. loop 有预算、终止条件和可观察事件。
-23. 后端 agent 逻辑优先使用 Event streaming v3 typed projections；前端通过 LangChain `useStream` / assistant-ui official runtime 消费，不定义自研 streaming 协议。
-24. 输出 artifact 有结构化 schema 和引用/假设/风险。
-25. 保存 `create_deep_agent` 参数的应用配置只引用 MCP server 名称和 tool allowlist，不保存 MCP command/cwd/env/port，也不定义 endpoint registry。
-26. `software_*`、`workspace_file`、RFEM 相关默认入口和 mainline 内置实现已从主线删除，且 schema/eval/test 不再把它们列为合法默认路径。
-27. 业务事实缺失时，主线先使用 Deep Agents/LangGraph/LangChain 官方上下文能力，不默认 interrupt 用户。
-28. 输出 artifact 必须列出 assumptions、source、confidence、risk 和 needs_verification。
-29. 用户目标取舍或偏好只能通过 LangGraph `interrupt()` 暂停，并用 `Command(resume=...)` 继续同一 thread。
-30. 缺少可用 MCP server config 时，只能通过 LangGraph `interrupt()` 暂停；desktop-host 完成 server install/start/health 后必须 resume 同一 thread。
-31. side-effect 工具审批必须使用 Deep Agents/LangChain HITL `interrupt_on`，并展示官方 tool action request 与 `approve`/`reject`/`edit`/`respond` decision types。
+20. 第一轮真实 MCP provider E2E 使用 `packages/mcp-servers/dlubal-rfem`，覆盖 `dlubal_rfem_mcp_server.app.TOOL_NAMES` 当前全部 18 个 tools。
+21. RFEM 自动化测试可以 mock，但 MVP 完成必须有用户手动完成的真实 RFEM E2E 证据；mock 不能替代真实 E2E。
+22. `dlubal-rfem` 只能作为显式启用的外部 MCP provider 验收对象，不能成为主线内置工具、默认 provider、内置 skill 或业务 workflow。
+23. skills/retrievers/memory/filesystem 用于上下文管理，而不是大 prompt 堆料。
+24. subagents 用于上下文隔离和专业分工，不是业务分流文件。
+25. loop 有预算、终止条件和可观察事件。
+26. 后端 agent 逻辑优先使用 Event streaming v3 typed projections；前端通过 LangChain `useStream` / assistant-ui official runtime 消费，不定义自研 streaming 协议。
+27. 输出 artifact 有结构化 schema 和引用/假设/风险。
+28. 保存 `create_deep_agent` 参数的应用配置只引用 MCP server 名称和 tool allowlist，不保存 MCP command/cwd/env/port，也不定义 endpoint registry。
+29. `software_*`、`workspace_file`、RFEM 相关默认入口和 mainline 内置实现已从主线删除，且 schema/eval/test 不再把它们列为合法默认路径。
+30. 业务事实缺失时，主线先使用 Deep Agents/LangGraph/LangChain 官方上下文能力，不默认 interrupt 用户。
+31. 输出 artifact 必须列出 assumptions、source、confidence、risk 和 needs_verification。
+32. 用户目标取舍或偏好只能通过 LangGraph `interrupt()` 暂停，并用 `Command(resume=...)` 继续同一 thread。
+33. 缺少可用 MCP server config 时，只能通过 LangGraph `interrupt()` 暂停；desktop-host 完成 server install/start/health 后必须 resume 同一 thread。
+34. side-effect 工具审批必须使用 Deep Agents/LangChain HITL `interrupt_on`，并展示官方 tool action request 与 `approve`/`reject`/`edit`/`respond` decision types。
 
 ## 18. 参考来源
 
@@ -855,7 +897,9 @@ MVP 示例任务可以是：
 - LangGraph persistence: https://docs.langchain.com/oss/python/langgraph/persistence
 - LangGraph interrupts: https://docs.langchain.com/oss/python/langgraph/interrupts
 - Deep Agents overview: https://docs.langchain.com/oss/python/deepagents/overview
+- Deep Agents customization: https://docs.langchain.com/oss/python/deepagents/customization
 - Deep Agents going to production: https://docs.langchain.com/oss/python/deepagents/going-to-production
+- Deep Agents human-in-the-loop: https://docs.langchain.com/oss/python/deepagents/human-in-the-loop
 - Deep Agents context engineering: https://docs.langchain.com/oss/python/deepagents/context-engineering
 - Deep Agents Event streaming: https://docs.langchain.com/oss/python/deepagents/event-streaming
 - Deep Agents frontend overview: https://docs.langchain.com/oss/python/deepagents/frontend/overview
