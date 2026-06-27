@@ -1,0 +1,83 @@
+<h2>修正后的主线验收：不绑定业务</h2>
+<p class="subtitle">第一阶段只验收官方 LangChain / LangGraph / Deep Agents / assistant-ui 的生产能力闭环，不把木结构、RFEM 或任何领域逻辑写进主线。</p>
+
+<div class="section">
+  <div class="mockup">
+    <div class="mockup-header">主线只围绕官方参数和生产关注点</div>
+    <div class="mockup-body">
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px">
+        <div style="border:1px solid #0969da;border-radius:8px;padding:14px;background:#f0f6ff">
+          <div class="label">Deep Agents 官方装配</div>
+          <h3>create_deep_agent 参数</h3>
+          <p>model、system_prompt、tools、memory、skills、backend、permissions、subagents、middleware、interrupt_on、response_format、state_schema、context_schema、checkpointer、store。</p>
+        </div>
+        <div style="border:1px solid #8250df;border-radius:8px;padding:14px;background:#f8f5ff">
+          <div class="label">Going to Production</div>
+          <h3>生产关注点</h3>
+          <p>thread_id + context、多租户、认证、凭据、异步、durability、memory scope、execution environment、guardrails、frontend。</p>
+        </div>
+        <div style="border:1px solid #1f883d;border-radius:8px;padding:14px;background:#f0fff4">
+          <div class="label">assistant-ui 官方前端</div>
+          <h3>LangGraph Runtime UI</h3>
+          <p>thread、stream、message、tool/status、interrupt、resume、artifact 渲染。前端不做业务路由，不选择 agent_config。</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <div class="mockup">
+    <div class="mockup-header">Opendesign 允许做什么</div>
+    <div class="mockup-body">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+        <div style="border:1px solid #1f883d;border-radius:8px;padding:14px;background:#f0fff4">
+          <div class="label">允许</div>
+          <p>读取项目/用户/租户/桌面状态，解析成官方 context_schema 和 create_deep_agent kwargs。</p>
+          <p>从 desktop-host 运行态读取 MCP endpoint，用官方 langchain-mcp-adapters 加载 tools。</p>
+          <p>把权限、审批、输出 schema、eval、artifact 渲染定义成薄适配。</p>
+        </div>
+        <div style="border:1px solid #cf222e;border-radius:8px;padding:14px;background:#fff5f5">
+          <div class="label">禁止</div>
+          <p>禁止自研 workflow router、领域包运行时、agent loop、HITL 协议、memory/checkpoint 框架、前端对话 runtime。</p>
+          <p>禁止把木结构、RFEM、文件操作、软件执行等业务逻辑写成主线默认路径。</p>
+          <p>禁止让 agent-server 管理本地 MCP 进程或猜测 Provider endpoint。</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>第一阶段验收应写成领域无关 canary</h3>
+  <div class="options" data-multiselect>
+    <div class="option" data-choice="thread_context" onclick="toggleSelect(this)">
+      <div class="letter">1</div>
+      <div class="content">
+        <h3>Thread + Context</h3>
+        <p>同一 thread_id 可恢复；context_schema 传入 user、tenant、workspace、enabled providers 等运行态。</p>
+      </div>
+    </div>
+    <div class="option" data-choice="memory_backend" onclick="toggleSelect(this)">
+      <div class="letter">2</div>
+      <div class="content">
+        <h3>Memory + Backend</h3>
+        <p>thread-scoped scratch 与跨 thread memory scope 按官方 StateBackend / StoreBackend / CompositeBackend 选择。</p>
+      </div>
+    </div>
+    <div class="option" data-choice="hitl_guardrails" onclick="toggleSelect(this)">
+      <div class="letter">3</div>
+      <div class="content">
+        <h3>HITL + Guardrails</h3>
+        <p>interrupt_on 只保护敏感工具；使用 checkpointer 和同一个 thread_id resume，决策结构遵循官方 approve/edit/reject。</p>
+      </div>
+    </div>
+    <div class="option" data-choice="provider_frontend" onclick="toggleSelect(this)">
+      <div class="letter">4</div>
+      <div class="content">
+        <h3>Provider + Frontend</h3>
+        <p>desktop-host 负责 Provider 控制面；assistant-ui 渲染 provider_required、approval、tool/status 和 artifact。</p>
+      </div>
+    </div>
+  </div>
+</div>

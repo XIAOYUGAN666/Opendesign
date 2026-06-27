@@ -2363,5 +2363,40 @@
     "mtime": 1782474273.5067985,
     "ast_hash": "771da53dae73337af3ad8eb0ef7bee1a",
     "semantic_hash": ""
+  },
+  ".superpowers/brainstorm/codex-141276-1782537835/content/mainline-boundary-zh.html": {
+    "mtime": 1782537945.1396613,
+    "ast_hash": "3bb4f1f1c9283de0418e4ec891baffda",
+    "semantic_hash": ""
+  },
+  ".superpowers/brainstorm/codex-141276-1782537835/content/mainline-boundary.html": {
+    "mtime": 1782537863.105371,
+    "ast_hash": "af150c9030d4cc01ff11ddc44675fd1f",
+    "semantic_hash": ""
+  },
+  ".superpowers/brainstorm/codex-141276-1782537835/content/mainline-official-canary-zh.html": {
+    "mtime": 1782538875.3256564,
+    "ast_hash": "355af16352775f93513dd19b52a57e20",
+    "semantic_hash": ""
+  },
+  ".superpowers/brainstorm/codex-141276-1782537835/content/spec-structure-zh.html": {
+    "mtime": 1782539209.2178607,
+    "ast_hash": "ba7e5cb06b94713f95d88fed1de9d075",
+    "semantic_hash": ""
+  },
+  ".superpowers/brainstorm/codex-141276-1782537835/content/waiting-zh-1.html": {
+    "mtime": 1782538477.2053514,
+    "ast_hash": "0c6d90d0709f8084d7c5eef772dddd80",
+    "semantic_hash": ""
+  },
+  ".superpowers/brainstorm/codex-141276-1782537835/content/waiting-zh-2.html": {
+    "mtime": 1782539305.9142883,
+    "ast_hash": "2b2690652fa81df90917f1115a796677",
+    "semantic_hash": ""
+  },
+  "docs/superpowers/specs/2026-06-26-four-layer-agent-mainline-design.md": {
+    "mtime": 1782567844.879336,
+    "ast_hash": "527d2fc559631163a95183d6c16ed7f8",
+    "semantic_hash": ""
   }
 }

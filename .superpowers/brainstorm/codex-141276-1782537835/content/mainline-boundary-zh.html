@@ -1,0 +1,73 @@
+<h2>生产主线边界</h2>
+<p class="subtitle">官方栈负责架构。Opendesign 只适配官方参数、运行上下文、工具 Provider、权限策略和 UI 渲染。</p>
+
+<div class="section">
+  <div class="mockup">
+    <div class="mockup-header">不可突破的架构边界</div>
+    <div class="mockup-body">
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;align-items:stretch">
+        <div style="border:1px solid #d0d7de;border-radius:8px;padding:14px;background:#f6f8fa">
+          <div class="label">前端</div>
+          <h3>assistant-ui</h3>
+          <p>@assistant-ui/react + @assistant-ui/react-langgraph</p>
+          <p>负责 thread、stream、消息片段、工具 UI、interrupt UI、resume UI。</p>
+        </div>
+        <div style="border:1px solid #d0d7de;border-radius:8px;padding:14px;background:#f6f8fa">
+          <div class="label">后端主线</div>
+          <h3>Deep Agents + LangGraph + LangChain</h3>
+          <p>负责 create_deep_agent、官方 tools、skills、subagents、backend、store、interrupt、结构化输出。</p>
+        </div>
+        <div style="border:1px solid #d0d7de;border-radius:8px;padding:14px;background:#f6f8fa">
+          <div class="label">桌面壳</div>
+          <h3>Tauri Provider 控制面</h3>
+          <p>负责 MCP Provider 的安装、启动、停止、健康检查、本地进程和运行态文件。</p>
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px">
+        <div style="border:1px solid #1f883d;border-radius:8px;padding:14px;background:#f0fff4">
+          <div class="label">允许的 Opendesign 薄适配层</div>
+          <p>agent_config 参数解析、context_schema 映射、provider/tool allowlist、策略元数据、artifact schema、eval case、桌面 provider 状态桥接。</p>
+        </div>
+        <div style="border:1px solid #cf222e;border-radius:8px;padding:14px;background:#fff5f5">
+          <div class="label">禁止自研的架构</div>
+          <p>不自研 agent loop、workflow router、领域包运行时、前端聊天 runtime、HITL 协议、memory/checkpoint 框架，也不让 agent-server 管理 MCP 本地进程。</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>需求文档还需要补齐的区域</h3>
+  <div class="options" data-multiselect>
+    <div class="option" data-choice="backend_mvp" onclick="toggleSelect(this)">
+      <div class="letter">A</div>
+      <div class="content">
+        <h3>后端主线 MVP</h3>
+        <p>明确 create_deep_agent 参数、LangGraph thread/checkpoint 行为、上下文获取、interrupt 契约、结构化 artifact。</p>
+      </div>
+    </div>
+    <div class="option" data-choice="frontend_contract" onclick="toggleSelect(this)">
+      <div class="letter">B</div>
+      <div class="content">
+        <h3>assistant-ui 运行契约</h3>
+        <p>明确 thread 列表、stream 事件、interrupt、工具状态渲染、artifact、assumptions、citations、provider_required 面板。</p>
+      </div>
+    </div>
+    <div class="option" data-choice="desktop_provider" onclick="toggleSelect(this)">
+      <div class="letter">C</div>
+      <div class="content">
+        <h3>桌面 Provider 控制面</h3>
+        <p>明确 provider 安装、启动、停止、健康检查、运行态写入、MCP endpoint 生命周期、重连和失败处理。</p>
+      </div>
+    </div>
+    <div class="option" data-choice="migration_acceptance" onclick="toggleSelect(this)">
+      <div class="letter">D</div>
+      <div class="content">
+        <h3>迁移与验收</h3>
+        <p>删除旧 workflow 路径，替换旧 schema/test/eval，定义生产 canary 和不可回退验收门槛。</p>
+      </div>
+    </div>
+  </div>
+</div>

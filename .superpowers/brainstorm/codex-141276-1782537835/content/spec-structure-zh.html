@@ -1,0 +1,69 @@
+<h2>需求文档建议结构</h2>
+<p class="subtitle">主线先定义官方 Deep Agents 生产能力闭环；业务能力后置为配置示例，不参与第一阶段主线验收。</p>
+
+<div class="section">
+  <div class="mockup">
+    <div class="mockup-header">一级结构：从官方主线到业务配置示例</div>
+    <div class="mockup-body">
+      <div style="display:grid;grid-template-columns:1fr;gap:10px">
+        <div style="border:1px solid #0969da;border-radius:8px;padding:12px;background:#f0f6ff">
+          <div class="label">第 1 部分</div>
+          <h3>不可变原则</h3>
+          <p>不自研 agent 架构。后端只采用 LangChain / LangGraph / Deep Agents 官方栈；前端对话 UI 只采用 assistant-ui；Opendesign 只做薄适配。</p>
+        </div>
+        <div style="border:1px solid #8250df;border-radius:8px;padding:12px;background:#f8f5ff">
+          <div class="label">第 2 部分</div>
+          <h3>官方 Deep Agents 主线装配</h3>
+          <p>围绕 create_deep_agent 官方参数写清 model、system_prompt、tools、memory、skills、backend、permissions、subagents、middleware、interrupt_on、response_format、state_schema、context_schema、checkpointer、store。</p>
+        </div>
+        <div style="border:1px solid #1f883d;border-radius:8px;padding:12px;background:#f0fff4">
+          <div class="label">第 3 部分</div>
+          <h3>生产化运行要求</h3>
+          <p>thread_id、context、durability、memory scope、execution environment、guardrails、多租户、认证、凭据、异步、观测和 eval。</p>
+        </div>
+        <div style="border:1px solid #bf8700;border-radius:8px;padding:12px;background:#fff8c5">
+          <div class="label">第 4 部分</div>
+          <h3>三端契约</h3>
+          <p>agent-server 只装配官方主线；desktop-host 只做 Provider 控制面；assistant-ui 只做 LangGraph runtime UI、interrupt/resume 和 artifact 渲染。</p>
+        </div>
+        <div style="border:1px solid #cf222e;border-radius:8px;padding:12px;background:#fff5f5">
+          <div class="label">第 5 部分</div>
+          <h3>第一阶段领域无关 canary</h3>
+          <p>只验收官方能力：thread/context、memory/backend、HITL/guardrails、MCP provider consumption、assistant-ui rendering、desktop provider_required。</p>
+        </div>
+        <div style="border:1px solid #57606a;border-radius:8px;padding:12px;background:#f6f8fa">
+          <div class="label">第 6 部分</div>
+          <h3>业务能力配置示例，不属于主线验收</h3>
+          <p>木结构、RFEM、未来钢结构/建筑/幕墙等只能作为 agent_configs、skills、tools、MCP Provider、response_format、eval 的示例配置出现。</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>需要你确认的结构取舍</h3>
+  <div class="options">
+    <div class="option" data-choice="strict_mainline_first" onclick="toggleSelect(this)">
+      <div class="letter">A</div>
+      <div class="content">
+        <h3>严格主线优先</h3>
+        <p>前 80% 文档只写官方生产主线和三端契约；业务配置示例放最后，且标注“不参与主线验收”。</p>
+      </div>
+    </div>
+    <div class="option" data-choice="examples_near_contract" onclick="toggleSelect(this)">
+      <div class="letter">B</div>
+      <div class="content">
+        <h3>每个契约后跟示例</h3>
+        <p>每讲一个官方参数或三端契约，就附一个业务配置示例；可读性强，但更容易让业务示例污染主线定义。</p>
+      </div>
+    </div>
+    <div class="option" data-choice="two_documents" onclick="toggleSelect(this)">
+      <div class="letter">C</div>
+      <div class="content">
+        <h3>拆成两份文档</h3>
+        <p>主线需求文档完全不放业务示例；另开一份“业务能力配置示例”文档承载木结构、RFEM 等能力接入方式。</p>
+      </div>
+    </div>
+  </div>
+</div>

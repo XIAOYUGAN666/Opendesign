@@ -232,14 +232,26 @@ create_deep_agent(
 MVP 模型 allowlist 固定为：
 
 ```txt
-openai:gpt-5.4
-openai:gpt-5.4-mini
-openai:gpt-5.4-nano
+openai:gpt-5.4-2026-03-05
+openai:gpt-5.4-mini-2026-03-17
+openai:gpt-5.4-nano-2026-03-17
 deepseek:deepseek-v4-flash
 deepseek:deepseek-v4-pro
 ```
 
-这些 id 是前端可展示和可提交的全部模型选项。后端必须做精确 allowlist 校验；未选择模型时使用服务端默认模型，MVP 默认建议为 `openai:gpt-5.4-mini`。DeepSeek 只通过 `langchain-deepseek` 的 `deepseek` provider 接入；MVP 不通过 OpenRouter、LiteLLM 或 OpenAI-compatible gateway 间接访问 DeepSeek。
+这些 id 是前端可展示和可提交的全部模型选项。OpenAI 选项使用官方 snapshot id 以锁定具体模型版本；DeepSeek 选项使用 DeepSeek 官方 API model 参数。后端必须做精确 allowlist 校验；未选择模型时使用服务端默认模型，MVP 默认建议为 `openai:gpt-5.4-mini-2026-03-17`。DeepSeek 只作为 `langchain-deepseek` 的可选 provider 集成接入；MVP 不通过 OpenRouter、LiteLLM 或 OpenAI-compatible gateway 间接访问 DeepSeek。如果当前官方集成不能稳定满足主线 agent 能力，直接从 MVP allowlist 禁用或移除对应 DeepSeek 模型，不为它增加 Opendesign 自定义兼容层。
+
+MVP reasoning 能力矩阵固定为：
+
+| Model id | Reasoning output | 允许的 UI effort | 后端官方参数映射 | 默认 effort | MVP canary |
+| --- | --- | --- | --- | --- | --- |
+| `openai:gpt-5.4-2026-03-05` | 支持 | `none`、`low`、`medium`、`high`、`xhigh` | 使用当前 `langchain-openai` 官方支持的 reasoning 参数形态，例如 `reasoning` 或 `reasoning_effort`；以实际安装版本、LangChain reference 和 OpenAI 模型页为准 | OpenAI 官方默认 `none` | 非默认 canary；最小模型调用证明模型选择和 reasoning 参数生效 |
+| `openai:gpt-5.4-mini-2026-03-17` | 支持 | `none`、`low`、`medium`、`high`、`xhigh` | 使用当前 `langchain-openai` 官方支持的 reasoning 参数形态，例如 `reasoning` 或 `reasoning_effort`；以实际安装版本、LangChain reference 和 OpenAI 模型页为准 | OpenAI 官方默认 `none` | 默认本地 canary；验证模型选择、reasoning 展示和 LangSmith metadata |
+| `openai:gpt-5.4-nano-2026-03-17` | 支持，但 `xhigh` 必须由 OpenAI 官方页面或最小调用证明后才能暴露 | `none`、`low`、`medium`、`high`；`xhigh` 待官方证明后启用 | 使用当前 `langchain-openai` 官方支持的 reasoning 参数形态，例如 `reasoning` 或 `reasoning_effort`；以实际安装版本、LangChain reference 和 OpenAI 模型页为准 | OpenAI 官方默认 `none` | 低成本 smoke canary；证明允许的 effort 不报错且 trace 可见 |
+| `deepseek:deepseek-v4-flash` | 可选 | `high`、`max`，仅在 `langchain-deepseek` 当前官方集成支持并通过 smoke canary 后展示 | 使用 `langchain-deepseek` / `ChatDeepSeek` 当前官方参数；不添加 Opendesign 自定义 reasoning、tool-call 或消息协议兼容层 | DeepSeek 官方默认 | provider 选择和 trace smoke canary |
+| `deepseek:deepseek-v4-pro` | 可选 | `high`、`max`，仅在 `langchain-deepseek` 当前官方集成支持并通过 smoke canary 后展示 | 使用 `langchain-deepseek` / `ChatDeepSeek` 当前官方参数；不添加 Opendesign 自定义 reasoning、tool-call 或消息协议兼容层 | DeepSeek 官方默认 | 非默认 canary；用于手动高能力验证 |
+
+前端 Model Selector 只能展示这张矩阵允许的 model/effort 组合。未在矩阵中的 model id、provider、effort 或 provider-specific 参数一律不能从前端提交。OpenAI reasoning effort 必须由 OpenAI 官方模型页和当前 `langchain-openai` 最小调用共同证明后启用；没有证明的 effort 不暴露。DeepSeek 只使用官方 `langchain-deepseek` 集成包已经支持的能力；MVP 不为 DeepSeek 增加自定义 reasoning、tool-call、多轮消息历史或消息协议兼容层，也不设置单独的 DeepSeek thinking+tool 特殊验收闸门。如果后续真实运行中某个 provider/model 不满足需求，只能禁用该模型、切换 allowlist 模型、升级/更换官方 provider 包，或另开需求讨论，不能在主线中补自研消息协议。
 
 ```txt
 project settings / workspace state / user role / tenant / app state / allowlisted model selection
@@ -262,7 +274,7 @@ project settings / workspace state / user role / tenant / app state / allowliste
   -> Agent Server injects checkpointer/store in production
 ```
 
-聊天 UI 不暴露业务路线、provider、任意模型 id、任意模型参数或其他技术配置选择。唯一允许的模型选择 UI 是 assistant-ui 官方 Model Selector，并且只能展示后端 allowlist 中的 5 个模型；这个选择只是用户显式运行偏好，不是业务路由、领域选择器或 agent 架构层。没有明确业务配置时，服务端使用领域无关的 Deep Agents 官方参数和安全默认上下文继续；只有需要用户目标取舍、授权或高风险动作审批时才使用官方 interrupt/HITL。
+聊天 UI 不暴露业务路线、provider、任意模型 id、任意模型参数或其他技术配置选择。唯一允许的模型选择 UI 是 assistant-ui 官方 Model Selector，并且只能展示后端当前启用的 allowlist 模型；这个选择只是用户显式运行偏好，不是业务路由、领域选择器或 agent 架构层。没有明确业务配置时，服务端使用领域无关的 Deep Agents 官方参数和安全默认上下文继续；只有需要用户目标取舍、授权或高风险动作审批时才使用官方 interrupt/HITL。
 
 本主线文档不定义任何业务 canary。木结构、钢结构、建筑方案、幕墙、室内、施工组织或其他设计任务都只能进入单独的业务能力配置示例文档；主线只规定这些能力如何通过官方参数进入 `create_deep_agent`。
 
@@ -378,7 +390,7 @@ agent-server 是唯一 agent 执行端，但不能自研 agent runtime。它只�
 
 - 装配 `create_deep_agent(...)` 官方参数：`model`、`system_prompt`、`tools`、`skills`、`subagents`、`backend`、`store`、`interrupt_on`、`response_format`、`context_schema`；
 - 每次运行传入官方 `config={"configurable": {"thread_id": ...}}` 和 `context`；
-- 校验前端提交的模型选择，只允许 MVP allowlist 中的 5 个模型 id，并把它映射到 `context_schema` 的 `model` 字段；
+- 校验前端提交的模型选择，只允许后端当前启用的 MVP allowlist model id，并把它映射到 `context_schema` 的 `model` 字段；
 - 用 LangChain `wrap_model_call` middleware 和 `init_chat_model(...)` 在每次模型调用时选择模型；不为模型选择重建 agent、不自研模型路由器；
 - 依赖 LangGraph checkpoint/thread 保存和恢复状态；生产 Agent Server 注入 checkpointer/store，agent-server 不自研持久化层；
 - 通过 LangGraph `interrupt()` 和 Deep Agents/LangChain HITL 处理用户输入与审批；
@@ -390,7 +402,7 @@ agent-server 是唯一 agent 执行端，但不能自研 agent runtime。它只�
 frontend 只做 assistant-ui 官方运行时壳。它只负责：
 
 - 使用 `AssistantRuntimeProvider` 和 `@assistant-ui/react-langchain` 的 `useStreamRuntime`；
-- 使用 assistant-ui 官方 Model Selector 展示 5 个后端 allowlist 模型，并把选择作为 runtime context/config 提交给后端；
+- 使用 assistant-ui 官方 Model Selector 展示后端当前启用的 allowlist 模型，并把选择作为 runtime context/config 提交给后端；
 - 以 LangGraph `thread_id` 作为真实会话来源；
 - 渲染官方 stream/runtime 暴露的 `messages`；
 - 通过官方 runtime 展示 interrupt state：使用 `useLangChainInterruptState` 和 `useLangChainSubmit`；
@@ -409,6 +421,7 @@ desktop-host 是桌面壳和本地能力承载端，不是 agent runtime。它�
 - 安装、启动、停止和健康检查本地 MCP server；
 - 本地 MCP server 启动成功后，只提供官方 MCP config：`{"transport": "http", "url": ".../mcp"}`；
 - 向前端展示本地 MCP server install/start/stop/health 状态；
+- 可以提供本地开发便利启动，例如调用官方 `uv run langgraph dev --no-browser` 或等价 LangGraph CLI 命令；这只是 desktop-host 的开发辅助能力，不是生产 Agent Server、不是自研 agent runtime，也不是新的 API 协议；
 - 不推进 agent 状态，不直接写 LangGraph thread，不执行 `Command(resume=...)`；
 - 不选择 agent 参数，不把本地进程管理抽象成 Agent 架构层。
 
@@ -459,13 +472,13 @@ assistant-ui
   -> LangGraph Agent Server / Deep Agents graph endpoint
 ```
 
-`@assistant-ui/react-langchain` 是 assistant-ui 对 `@langchain/react` `useStream` 的官方包装，适合 Deep Agents 的前端主线：`messages`、interrupt state、thread state、`stream.values`、`todos`、plans、files 和其他自定义 graph state key 都走官方 runtime/hook。
+`@assistant-ui/react-langchain` 是 assistant-ui 对 `@langchain/react` `useStream` 的官方包装，正好对齐 Deep Agents frontend patterns 推荐的 `useStream` 路线。MVP 通过它消费 Deep Agents / LangGraph Agent Server 的官方投影：`messages`、interrupt state、thread state、`stream.values`、`todos`、plans、files 和其他自定义 graph state key 都走官方 runtime/hook。
 
 第一版 MVP 必须包含官方 Deep Agents todo list 前后端闭环。后端不新增任务系统，只保留 Deep Agents 默认 stack 中的 `TodoListMiddleware` / `write_todos` / `todos` state；前端不做本地 todo store，只按官方 Deep Agents frontend todo list pattern 从 `stream.values.todos` 渲染待办事项。
 
-第一版 MVP 必须包含 assistant-ui 官方 Model Selector，但只作为受控模型选择 UI。前端展示的 `models` 数组必须来自后端 MVP allowlist 的同一份声明，id 固定为 `openai:gpt-5.4`、`openai:gpt-5.4-mini`、`openai:gpt-5.4-nano`、`deepseek:deepseek-v4-flash`、`deepseek:deepseek-v4-pro`。Model Selector 输出的 `modelName` / 可选 `reasoningEffort` 必须映射到 LangGraph/Deep Agents runtime context，由后端 allowlist 校验并用 LangChain `wrap_model_call` middleware 执行模型替换；前端不能直接实例化 provider model，也不能提交任意模型参数。
+第一版 MVP 必须包含 assistant-ui 官方 Model Selector，但只作为受控模型选择 UI。前端展示的 `models` 数组必须来自后端 MVP allowlist 的同一份声明；默认候选为 `openai:gpt-5.4-2026-03-05`、`openai:gpt-5.4-mini-2026-03-17`、`openai:gpt-5.4-nano-2026-03-17`、`deepseek:deepseek-v4-flash`、`deepseek:deepseek-v4-pro`，但只展示后端当前启用且通过 smoke 的模型。assistant-ui 官方 Model Selector 默认通过 ModelContext 注册 `config.modelName` 和可选 `config.reasoningEffort`；在本 MVP 的 `@assistant-ui/react-langchain` 路线中，前端只能使用 assistant-ui 官方 model context / run config API，以及 `@langchain/react` `useStream` / `useStreamRuntime` 的官方 submit/options 路径，把受控的 `modelName` / `reasoningEffort` 映射到 LangGraph run `context`。这个映射必须用当前依赖版本的官方 options/submit 能力实现并通过 canary 证明，不能假设自动转发。agent-server 将其落到 `context_schema.model` / `context_schema.reasoning_effort`，按 MVP reasoning 能力矩阵校验后，再用 LangChain `wrap_model_call` middleware 和 `init_chat_model(...)` 选择模型。前端不能直接实例化 provider model，不能提交任意模型参数，不能新增 custom adapter、custom stream protocol 或 custom thread protocol；如果当前依赖版本没有自动转发 Model Selector config，只允许写一层薄的官方 config/submit 映射，不能发明新的消息协议。
 
-MVP 不保留第二套 assistant-ui adapter，不使用 `@assistant-ui/react-langgraph`。如果将来需要 subagent 独立卡片、子代理分流可视化或更细的 stream projection，必须继续沿用官方 `@langchain/react` `useStream` / Deep Agents frontend pattern 扩展，不能新增 Opendesign 自定义 stream adapter。
+MVP 不保留第二套 assistant-ui adapter，不使用 `@assistant-ui/react-langgraph`。这只是第一阶段取舍，不表示 `@assistant-ui/react-langgraph` 被官方废弃或不适用。如果将来明确需要 subgraph/namespaced events、message metadata、generative UI、更底层 cancellation，或 Deep Agents subagent 独立卡片和子代理分流可视化，可以单独评估切换到 `@assistant-ui/react-langgraph`，或在同一页面中按 Deep Agents 官方 frontend pattern 直接使用 `@langchain/react` `useStream` / selector helpers 读取 `stream.subagents`。无论哪种后续路线，都不能新增 Opendesign 自定义 stream adapter。
 
 ### 8.1 Event streaming 边界
 
@@ -476,7 +489,7 @@ MVP 不保留第二套 assistant-ui adapter，不使用 `@assistant-ui/react-lan
 前端职责：
 
 - 用 `AssistantRuntimeProvider` 和 `@assistant-ui/react-langchain` 的 `useStreamRuntime` 接入 Deep Agents / LangGraph thread；
-- 用 assistant-ui 官方 Model Selector 展示后端 allowlist 模型；选择变化只影响 runtime context 中的 `model`，不影响 tools、skills、subagents、backend 或 MCP server；
+- 用 assistant-ui 官方 Model Selector 展示后端当前启用的 allowlist 模型；选择变化只影响 runtime context 中的 `model`，不影响 tools、skills、subagents、backend 或 MCP server；
 - 发送用户消息到后端 LangGraph/Deep Agents 主线；
 - 按 `thread_id` 恢复同一条 thread；
 - 渲染 runtime 暴露的 `messages`；
@@ -498,6 +511,64 @@ MVP 不保留第二套 assistant-ui adapter，不使用 `@assistant-ui/react-lan
 - 不让 agent-server 或前端绕过 desktop-host 直接启动本地 MCP 进程。
 
 assistant-ui 的 model/app context 只能传递 UI 已经知道的状态。它不能替代后端的上下文获取逻辑：后端仍然必须通过 thread state、skills、workspace files、memory/store、read-only tools、MCP read tools 和 retrievers 解决业务资料缺口。
+
+### 8.2 assistant-ui 组件选择
+
+前端 chat UI 只能使用 assistant-ui 官方 Runtime、Components、Primitives、Tools 和官方集成包。MVP 不自研 markdown renderer、reasoning panel、tool-call 协议、message part 协议、stream adapter 或前端工具状态协议。
+
+MVP 文本渲染固定为 assistant-ui 官方 Streamdown 集成：
+
+- 使用 `@assistant-ui/react-streamdown` 的 `StreamdownTextPrimitive` 渲染 assistant text parts；
+- 替换当前 `@assistant-ui/react-markdown` 路径，不保留两套 markdown renderer；
+- 安装并启用官方 Streamdown 插件：`@streamdown/code`、`@streamdown/math`、`@streamdown/mermaid`、`@streamdown/cjk`；
+- 在 Tailwind 全局样式中按官方要求加入 `streamdown` 和已安装插件的 `@source`，确保代码块 copy/download、Mermaid fullscreen、streaming caret 等控件正常显示；
+- 引入 `katex/dist/katex.min.css` 支持数学渲染；
+- 外部链接、图片和 HTML 渲染只能使用 `StreamdownTextPrimitive` 提供的 `linkSafety`、`security`、`allowedTags` 等官方配置项控制，不新增自研 markdown sanitizer。
+
+MVP reasoning 展示固定为 assistant-ui 官方 Reasoning 组件体系：
+
+- 使用 `MessagePrimitive.GroupedParts` 和 `groupPartByType({ reasoning: ["group-reasoning"] })` 分组 reasoning parts；
+- group 节点只组合 `ReasoningRoot`、`ReasoningTrigger`、`ReasoningContent`、`ReasoningText`；
+- reasoning leaf 仍渲染官方 `Reasoning`；
+- 当 `part.status.type === "running"` 时传入 `streaming`，使 reasoning 在流式生成期间按官方组件行为自动展开和展示最新 token；
+- 生成完成后默认折叠，用户可手动展开；不得把 reasoning 文本混进最终答案正文；
+- 不使用 deprecated 的 `components.Reasoning` / `components.ReasoningGroup` 路径。
+
+后端 reasoning 只按 LangChain 官方模型能力暴露：
+
+- 模型 stream / invoke 返回的 `content_blocks` 中存在 `{"type": "reasoning", ...}` 时，前端才展示 reasoning；
+- 不支持 reasoning output 的模型只显示 text parts，不伪造 reasoning；
+- reasoning 开关或强度只能作为受控模型参数，例如 provider/model 支持的 `reasoning_effort`、`reasoning` 或 reasoning token budget；
+- 前端最多提交 allowlist 内的 reasoning mode/effort 到 runtime context，后端必须校验后再映射到 LangChain chat model 或 Deep Agents ProviderProfile；
+- 前端不得直接拼 provider-specific 参数、开放任意 JSON、保存 provider secret 或绕过后端 allowlist。
+
+MVP tool call UI 固定使用 assistant-ui 官方工具组件：
+
+- 连续 tool-call parts 使用 `MessagePrimitive.GroupedParts` + `ToolGroupRoot` / `ToolGroupTrigger` / `ToolGroupContent` 分组；
+- 单个 tool-call 默认使用官方 `ToolFallback` 展示 tool name、status、args、result、error 和 requires-action approval；
+- MVP 不做领域专用 tool UI；以后如需专用 tool UI，也只能走 assistant-ui 官方 tool rendering / toolkit 机制；
+- 工具调用状态的真源仍然来自 LangChain/LangGraph/Deep Agents Event streaming 和 official message parts，不在前端维护自研 tool runtime state。
+
+### 8.3 当前 frontend 代码资产整合口径
+
+当前 `apps/desktop-host` 已经有一批可复用 UI 资产，但不能把当前实现照搬成主线。整合时按“保留 UI 资产、迁移 runtime、删除自研协议”的原则处理：
+
+| 当前代码资产 | 主线处理 |
+| --- | --- |
+| assistant-ui Thread、Composer、附件、reasoning、tool fallback、消息操作、thread list | 保留为 `@assistant-ui/react` primitives UI 资产；只做中文化和与官方 `@assistant-ui/react-langchain` runtime 的适配。 |
+| 当前 `@assistant-ui/react-markdown` Markdown 渲染 | 标为迁移对象；MVP 固定迁到 `@assistant-ui/react-streamdown` / `StreamdownTextPrimitive`。 |
+| `RuntimeProvider.tsx` 中的 `@assistant-ui/react-langgraph` / `useLangGraphRuntime` | 标为迁移对象；MVP 固定迁到 `@assistant-ui/react-langchain` / `useStreamRuntime`。 |
+| `langGraphStream.ts`、`langGraphThreads.ts`、custom run payload、custom thread adapter | 不进入主线架构；除非官方 runtime 明确需要少量配置映射，否则删除或降级为迁移临时代码，不保留第二套 stream/thread 协议。 |
+| 当前 reasoning UI | 标为迁移对象；必须使用 assistant-ui 官方 `MessagePrimitive.GroupedParts` + Reasoning 组件体系，不保留 deprecated reasoning group 路径。 |
+| 当前 tool fallback UI | 保留方向是官方 ToolFallback/ToolGroup；如当前实现偏离官方组件，应迁回官方组件结构。 |
+| `GovernanceApprovalPanel` / HITL UI | UI 可以保留；hooks 必须迁到官方 `useLangChainInterruptState` / `useLangChainSubmit`，恢复仍走同一 `thread_id` 和官方 `Command(resume=...)`。 |
+| 当前 Model Selector UI | 保留为 assistant-ui 官方 Model Selector UI；删除 `dynamic` / `Auto`，只展示后端当前启用的 allowlist 模型 id。 |
+| Deep Agents todo list | 当前缺失；MVP 必须新增前后端闭环，后端使用官方 `TodoListMiddleware` / `todos` state，前端使用 `stream.values.todos` 或 `useLangChainState("todos")`。 |
+| Capability / MCP / plugin 管理界面 | 保留为 desktop-host 的“本地 MCP provider 管理界面”；产品文案可以叫“插件”，但文档和代码边界必须说明它不是 agent plugin 架构、不是 tools 选择器、不是 runtime state 真源。 |
+| Rust MCP install/start/stop/health/check 工具 | 保留为 desktop-host 本地部署控制面；唯一输出是官方 MCP server config：`{"transport": "http", "url": ".../mcp"}`。 |
+| Rust `start_agent_server` / 进程 supervisor | 只作为本地开发便利启动，底层调用官方 LangGraph CLI；第一验收路径仍是手动 `uv run langgraph dev --no-browser`，生产部署不依赖它。 |
+| `dlubal-rfem` provider 适配 | 只作为显式启用的真实 FastMCP provider E2E 验收对象；不是默认 provider、不是内置业务能力、不是主线 workflow。 |
+| 英文 UI 文案 | MVP 必须中文化；前端页面不保留 `New chat`、`How can I help you today?`、`Copy`、`Cancel` 等英文默认文案。 |
 
 ## 9. 生产部署与持久化边界
 
@@ -734,7 +805,7 @@ apps/agent-server/
 - `packages/mcp-servers/*` 只保存 MCP server 包和 manifest，并使用独立 `uv` 环境、独立 lockfile 和 `Python 3.12.10`；
 - `desktop-host` 只在桌面部署下承担 MCP server process manager；
 - `desktop-host/src/assistant` 只承担 assistant-ui official runtime shell；MVP 固定 `@assistant-ui/react-langchain`，不承担业务路由或 agent 参数选择；
-- `desktop-host/src/assistant/modelSelector` 只承担 assistant-ui 官方 Model Selector UI，选项来自后端模型 allowlist；它不保存 provider secret，不暴露任意模型参数；
+- `desktop-host/src/assistant/modelSelector` 只承担 assistant-ui 官方 Model Selector UI，选项来自后端当前启用的模型 allowlist；它不保存 provider secret，不暴露任意模型参数；
 - `mainline/models.py` 只承担官方模型 allowlist、服务端默认模型、provider-specific 参数配置和 LangChain `wrap_model_call` middleware；
 - `mainline/mcp.py` 只承担 LangChain MCP client adapter；
 - LangChain tools、MCP adapter tools、subagents、response schemas 只通过 `create_deep_agent` 官方参数进入主线；
@@ -769,16 +840,16 @@ MVP 模型 provider 和模型 id 固定为：
 
 ```txt
 langchain-openai:
-  openai:gpt-5.4
-  openai:gpt-5.4-mini
-  openai:gpt-5.4-nano
+  openai:gpt-5.4-2026-03-05
+  openai:gpt-5.4-mini-2026-03-17
+  openai:gpt-5.4-nano-2026-03-17
 
 langchain-deepseek:
   deepseek:deepseek-v4-flash
   deepseek:deepseek-v4-pro
 ```
 
-服务端 `mainline/models.py` 必须把这 5 个 id 作为精确 allowlist，使用 `init_chat_model(...)` 或 provider model class 配置参数，并通过 `wrap_model_call` middleware 在运行时根据 `context.model` 替换本次调用模型。前端传入不存在于 allowlist 的 model id 时，必须拒绝请求或回退到服务端默认模型并记录 LangSmith trace metadata；不能静默加载任意 provider。
+服务端 `mainline/models.py` 必须把 MVP 模型声明作为精确 allowlist，并能按 smoke 结果启用或禁用其中的可选模型；运行时使用 `init_chat_model(...)` 或 provider model class 配置参数，并通过 `wrap_model_call` middleware 根据 `context.model` 替换本次调用模型。前端传入不存在于当前启用 allowlist 的 model id 时，必须拒绝请求或回退到服务端默认模型并记录 LangSmith trace metadata；不能静默加载任意 provider。
 
 `packages/mcp-servers/dlubal-rfem` 是独立 uv project，保留该包自己的依赖和 lockfile，例如 `fastmcp>=2.13,<3`、`dlubal.api==2.14.6`、`pydantic==2.11.7`、`uvicorn[standard]>=0.30`。它不安装 Deep Agents/LangGraph agent-server 依赖。
 
@@ -787,11 +858,18 @@ langchain-deepseek:
 ```txt
 @assistant-ui/react
 @assistant-ui/react-langchain
+@assistant-ui/react-streamdown
 @langchain/react
 @langchain/langgraph-sdk
+streamdown
+@streamdown/code
+@streamdown/math
+@streamdown/mermaid
+@streamdown/cjk
+katex
 ```
 
-MVP 不安装或引用 `@assistant-ui/react-langgraph`，不写 custom stream adapter，不引入 assistant-stream 自定义协议层。模型选择器使用 assistant-ui 官方 Model Selector 组件；它不引入额外 agent runtime，也不替代 `@assistant-ui/react-langchain`。
+MVP 不安装或引用 `@assistant-ui/react-langgraph`，不保留 `@assistant-ui/react-markdown` 并行渲染路径，不写 custom stream adapter，不引入 assistant-stream 自定义协议层。模型选择器使用 assistant-ui 官方 Model Selector 组件；它不引入额外 agent runtime，也不替代 `@assistant-ui/react-langchain`。
 
 本地开发必须满足：
 
@@ -800,7 +878,7 @@ MVP 不安装或引用 `@assistant-ui/react-langgraph`，不写 custom stream ad
 - 本地命令从 `apps/agent-server` 执行 `uv run langgraph dev --no-browser`，默认 API 为 `http://localhost:2024`，默认 docs 为 `http://localhost:2024/docs`；
 - `langgraph dev` 只用于 development/testing；即使它能持久化本地 state，也不能被描述为生产持久化或生产部署；
 - frontend 本地连接 `http://localhost:2024`，assistant id 使用 `agent`；Deep Agents 通过 `@assistant-ui/react-langchain` `useStreamRuntime` / LangChain `useStream` 消费；
-- frontend 本地必须展示 assistant-ui 官方 Model Selector，且只展示 5 个 allowlisted model id；每次发送消息时，所选模型必须进入后端 `context.model`，由 agent-server 校验后通过 `wrap_model_call` 选择模型；
+- frontend 本地必须展示 assistant-ui 官方 Model Selector，且只展示后端当前启用的 allowlisted model id；每次发送消息时，所选模型必须进入后端 `context.model`，由 agent-server 校验后通过 `wrap_model_call` 选择模型；
 - `apps/agent-server` 必须保留 Deep Agents 默认 todo list 能力，MVP canary 要触发 `write_todos` 并通过 Event streaming `values.todos` 暴露 `pending`、`in_progress`、`completed` 状态；
 - frontend 必须渲染官方 Deep Agents todo list，从 `stream.values.todos` 或 `useLangChainState("todos")` 读取同一份后端 state；
 - 本地可用 Studio、Agent Server API docs、LangGraph SDK 或官方 `/runs/stream` API 验证 graph；
@@ -851,16 +929,19 @@ dlubal_rfem_get_pydantic_schema
 3. 使用 LangGraph SDK 或官方 `/runs/stream` 对 `assistant_id="agent"` 发起一次 threadless run，能收到 stream 事件。
 4. 使用同一个 `thread_id` 进行两轮对话，能恢复上下文。
 5. assistant-ui 本地页面通过 `useStreamRuntime({ apiUrl: "http://localhost:2024", assistantId: "agent" })` 或等价官方配置收发消息。
-6. assistant-ui 官方 Model Selector 只展示 5 个 allowlisted model id；分别选择 `openai:gpt-5.4-mini` 和 `deepseek:deepseek-v4-flash` 发起 canary 时，后端 LangSmith trace metadata 能看到所选 `context.model`，且 agent-server 通过官方 `wrap_model_call` 选择模型。
+6. assistant-ui 官方 Model Selector 只展示后端当前启用的 allowlisted model id；选择默认 OpenAI 模型发起 canary 时，后端 LangSmith trace metadata 能看到所选 `context.model`，且 agent-server 通过官方 `wrap_model_call` 选择模型。如启用 DeepSeek 模型，只做 provider 选择和 trace smoke canary；不增加 DeepSeek thinking/tool 多轮特殊验收。
 7. Deep Agents todo list canary 能触发官方 `write_todos`，后端 `todos` state 至少覆盖 `pending`、`in_progress`、`completed`，前端 TodoList 通过 `stream.values.todos` / `useLangChainState("todos")` 实时更新。
 8. Event streaming 投影能驱动前端展示 `messages`、tool call 状态和其他 custom state。
-9. LangGraph `interrupt()` / Deep Agents HITL 的暂停、展示和 `Command(resume=...)` 能在同一 thread 中恢复。
-10. 如果请求依赖 MCP server，本地 desktop-host 能启动/health 对应 FastMCP server，agent-server 只通过官方 MCP config 加载 tools。
-11. `dlubal-rfem` provider 在真实 RFEM 环境中完成全部 18 个 MCP tools 的手动 E2E 验收；mock 只能作为自动化测试证据，不能替代真实 E2E。
-12. 所有 write/execute/destructive RFEM tools 的审批只使用 Deep Agents/LangChain 官方 `interrupt_on`，并由用户通过官方 decision types 继续或拒绝。
-13. 本地 canary 任务能输出结构化 artifact、assumptions、source、confidence、risk 和 next actions。
-14. LangSmith 项目中能看到每个 canary 和真实 MCP E2E 的 root run / trace URL，并能用 `thread_id` 或 metadata 关联同一会话。
-15. 本地闭环不得出现自研 `/chat`、`/resume`、session store、endpoint registry、共享 Python 虚拟环境、任意模型 provider 加载或业务 workflow selector。
+9. assistant-ui 文本渲染使用 `@assistant-ui/react-streamdown` / `StreamdownTextPrimitive`；canary 消息至少覆盖代码块、数学、Mermaid 和中文长文本，验证官方 Streamdown 插件和 Tailwind `@source` 配置生效。
+10. reasoning canary 在支持 reasoning output 的模型上能收到 `content_blocks` / message parts 中的 reasoning block，前端用 assistant-ui 官方 Reasoning 组件折叠展示；不支持 reasoning 的模型只显示 text，不伪造 reasoning。
+11. tool-call canary 使用 assistant-ui 官方 ToolGroup / ToolFallback 展示 running、complete、error 和 requires-action approval 状态，不维护前端自研 tool runtime state。
+12. LangGraph `interrupt()` / Deep Agents HITL 的暂停、展示和 `Command(resume=...)` 能在同一 thread 中恢复。
+13. 如果请求依赖 MCP server，本地 desktop-host 能启动/health 对应 FastMCP server，agent-server 只通过官方 MCP config 加载 tools。
+14. `dlubal-rfem` provider 在真实 RFEM 环境中完成全部 18 个 MCP tools 的手动 E2E 验收；mock 只能作为自动化测试证据，不能替代真实 E2E。
+15. 所有 write/execute/destructive RFEM tools 的审批只使用 Deep Agents/LangChain 官方 `interrupt_on`，并由用户通过官方 decision types 继续或拒绝。
+16. 本地 canary 任务能输出结构化 artifact、assumptions、source、confidence、risk 和 next actions。
+17. LangSmith 项目中能看到每个 canary 和真实 MCP E2E 的 root run / trace URL，并能用 `thread_id` 或 metadata 关联同一会话。
+18. 本地闭环不得出现自研 `/chat`、`/resume`、session store、endpoint registry、共享 Python 虚拟环境、任意模型 provider 加载或业务 workflow selector。
 
 本地 `langgraph dev` 闭环通过后，才允许另开生产阶段需求讨论。生产阶段可以再讨论官方 `langgraph build`、`langgraph deploy`、LangSmith Deployment、Standalone Agent Server、Self-hosted Agent Server、production auth、transparent proxy、CORS、secrets、observability 和 persistence backend；这些都不是第一阶段本地 MVP 实现目标。
 
@@ -876,21 +957,24 @@ dlubal_rfem_get_pydantic_schema
 4. 一个 Agent Server-compatible 运行方式，本地只用 `uv run langgraph dev --no-browser` 验证；生产配置只面向官方 Agent Server runtime，生产 graph code 不显式配置 checkpointer/store/session。
 5. 一个 LangGraph/Deep Agents 可恢复运行配置，支持 `thread_id` 和 per-run `context`。
 6. 一个 assistant-ui official runtime shell，固定使用 `@assistant-ui/react-langchain` + `useStreamRuntime`，支持 thread、messages、custom state、interrupt restore、resume 和 artifact/tool UI。
-7. 一个 assistant-ui 官方 Model Selector 前后端闭环：前端只展示 5 个 allowlisted model id，后端通过 runtime context + `wrap_model_call` + `init_chat_model(...)` 在运行时选择模型。
-8. 一个三端职责边界 canary，验证 frontend 只用 assistant-ui LangChain runtime，agent-server 只运行官方 graph application，desktop-host 只管理本地 MCP server。
-9. 一个官方 Event streaming canary，验证 `@assistant-ui/react-langchain` / `@langchain/react` `useStream` 消费并暴露 `messages`、`values.todos`、tool call state、`interrupts` 等官方投影，不实现自定义 streaming 协议；`stream.subagents` 属于 Deep Agents 官方扩展能力，但子代理分流 UI 不作为 MVP 必测项。
-10. 一个官方 Deep Agents todo list 前后端闭环：后端保留默认 `TodoListMiddleware` / `write_todos` / `todos` state，前端 TodoList 从 `stream.values.todos` / `useLangChainState("todos")` 渲染实时进度。
-11. 一个基于官方构建块的上下文获取流程，能在事实缺失时先查 thread state、skills、workspace files、memory/store、read-only tools 和 MCP read tools。
-12. 一个 LangGraph `interrupt()` 流程，只用于用户拥有的目标取舍或偏好。
-13. 一个 Deep Agents/LangChain HITL 流程，通过 `interrupt_on` 审批 side-effect 工具调用。
-14. 一个 LangGraph `interrupt()` 流程，在缺少可用 MCP server config 时暂停，等待 desktop-host 安装/启动/授权 MCP server 后用 `Command(resume=...)` 继续。
-15. 一个 LangChain retriever tools + Deep Agents skills 流程，按需加载领域知识。
-16. 一个官方 MCP tools loading 流程，只从可信官方 MCP server config 加载 MCP tools，例如 `{"transport": "http", "url": ".../mcp"}`。
-17. 一个独立 `packages/mcp-servers/dlubal-rfem` uv 环境，固定 `Python 3.12.10`，作为第一轮真实 FastMCP server E2E 对象。
-18. 一个真实 `dlubal-rfem` MCP provider E2E，覆盖 `dlubal_rfem_mcp_server.app.TOOL_NAMES` 的全部 18 个 tools；自动化测试可 mock RFEM，但 MVP 完成必须由用户手动完成真实 RFEM E2E。
-19. 一个 LangSmith tracing 验收证据链：每个 canary、interrupt/HITL、MCP mock 和真实 RFEM E2E 都记录 root run id / trace URL、`thread_id`、`assistant_id`、`context.model`。
-20. 一个 structured output / artifact schema，输出设计假设、依据、方案、风险、待确认项和下一步。
-21. 一个简单 eval case，验证主线会先做上下文获取、形成可审计假设、按需澄清、计划和输出，而不是直接臆造或默认问用户填资料。
+7. 一个 assistant-ui 官方 Model Selector 前后端闭环：前端只展示后端当前启用的 allowlisted model id，后端通过 runtime context + `wrap_model_call` + `init_chat_model(...)` 在运行时选择模型。
+8. 一个 assistant-ui Streamdown 文本渲染闭环，固定使用 `@assistant-ui/react-streamdown`、`StreamdownTextPrimitive` 和官方 Streamdown 插件，不保留 `@assistant-ui/react-markdown` 并行路径。
+9. 一个 assistant-ui Reasoning 展示闭环，固定使用 `MessagePrimitive.GroupedParts`、`groupPartByType` 和官方 Reasoning 组件体系，并由 LangChain reasoning `content_blocks` 驱动。
+10. 一个 assistant-ui ToolGroup / ToolFallback 工具展示闭环，覆盖 running、complete、error 和 requires-action approval。
+11. 一个三端职责边界 canary，验证 frontend 只用 assistant-ui LangChain runtime，agent-server 只运行官方 graph application，desktop-host 只管理本地 MCP server。
+12. 一个官方 Event streaming canary，验证 `@assistant-ui/react-langchain` / `@langchain/react` `useStream` 消费并暴露 `messages`、`values.todos`、tool call state、`interrupts` 等官方投影，不实现自定义 streaming 协议；`stream.subagents` 属于 Deep Agents 官方扩展能力，但子代理分流 UI 不作为 MVP 必测项。
+13. 一个官方 Deep Agents todo list 前后端闭环：后端保留默认 `TodoListMiddleware` / `write_todos` / `todos` state，前端 TodoList 从 `stream.values.todos` / `useLangChainState("todos")` 渲染实时进度。
+14. 一个基于官方构建块的上下文获取流程，能在事实缺失时先查 thread state、skills、workspace files、memory/store、read-only tools 和 MCP read tools。
+15. 一个 LangGraph `interrupt()` 流程，只用于用户拥有的目标取舍或偏好。
+16. 一个 Deep Agents/LangChain HITL 流程，通过 `interrupt_on` 审批 side-effect 工具调用。
+17. 一个 LangGraph `interrupt()` 流程，在缺少可用 MCP server config 时暂停，等待 desktop-host 安装/启动/授权 MCP server 后用 `Command(resume=...)` 继续。
+18. 一个 LangChain retriever tools + Deep Agents skills 流程，按需加载领域知识。
+19. 一个官方 MCP tools loading 流程，只从可信官方 MCP server config 加载 MCP tools，例如 `{"transport": "http", "url": ".../mcp"}`。
+20. 一个独立 `packages/mcp-servers/dlubal-rfem` uv 环境，固定 `Python 3.12.10`，作为第一轮真实 FastMCP server E2E 对象。
+21. 一个真实 `dlubal-rfem` MCP provider E2E，覆盖 `dlubal_rfem_mcp_server.app.TOOL_NAMES` 的全部 18 个 tools；自动化测试可 mock RFEM，但 MVP 完成必须由用户手动完成真实 RFEM E2E。
+22. 一个 LangSmith tracing 验收证据链：每个 canary、interrupt/HITL、MCP mock 和真实 RFEM E2E 都记录 root run id / trace URL、`thread_id`、`assistant_id`、`context.model`。
+23. 一个 structured output / artifact schema，输出设计假设、依据、方案、风险、待确认项和下一步。
+24. 一个简单 eval case，验证主线会先做上下文获取、形成可审计假设、按需澄清、计划和输出，而不是直接臆造或默认问用户填资料。
 
 MVP 示例任务可以是：
 
@@ -901,7 +985,7 @@ MVP 示例任务可以是：
 合格行为：
 
 - 先识别当前请求的目标、可用上下文、缺失事实和风险；
-- 前端可通过 assistant-ui 官方 Model Selector 在 5 个 allowlisted model id 中选择模型；后端记录并校验 `context.model`，再用官方 middleware 选择模型；
+- 前端可通过 assistant-ui 官方 Model Selector 在后端当前启用的 allowlisted model id 中选择模型；后端记录并校验 `context.model`，再用官方 middleware 选择模型；
 - 执行上下文获取：读 thread state、加载 Deep Agents skills、检查项目/工作区文件、读 memory/store、调用只读 tools 或 MCP read tools；
 - 后端通过官方 `write_todos` 维护 `todos` state，前端使用 assistant-ui `useStreamRuntime` 渲染 `messages`，并通过 `stream.values.todos` / `useLangChainState("todos")` 展示 Deep Agents todo list；
 - 知识库未接入时，使用 skills、项目文件、工具只读状态和通用安全默认假设推进，不退化成让用户填参数表；
@@ -961,39 +1045,42 @@ MVP 示例任务可以是：
 3. Agent 主入口是 `create_deep_agent` 或等价 Deep Agents 组合，不是自研 workflow dispatcher。
 4. `apps/agent-server` 是官方 LangGraph graph application：有 `langgraph.json`、依赖文件和导出的 graph/runnable。
 5. `apps/agent-server` 和 `packages/mcp-servers/*` 使用独立 uv 环境、独立 `.python-version`、独立 `uv.lock` 和独立 `.venv`，Python 固定为 `3.12.10`。
-6. agent-server 依赖中只包含官方 LangChain/Deep Agents/LangGraph/LangSmith 栈和 `langchain-deepseek`、`langchain-openai`；MVP 模型 allowlist 仅包含 `openai:gpt-5.4`、`openai:gpt-5.4-mini`、`openai:gpt-5.4-nano`、`deepseek:deepseek-v4-flash`、`deepseek:deepseek-v4-pro`；不安装 RFEM/Dlubal/FastMCP server 本机依赖。
+6. agent-server 依赖中只包含官方 LangChain/Deep Agents/LangGraph/LangSmith 栈和 `langchain-deepseek`、`langchain-openai`；MVP 模型 allowlist 仅包含 `openai:gpt-5.4-2026-03-05`、`openai:gpt-5.4-mini-2026-03-17`、`openai:gpt-5.4-nano-2026-03-17`、`deepseek:deepseek-v4-flash`、`deepseek:deepseek-v4-pro`；不安装 RFEM/Dlubal/FastMCP server 本机依赖。
 7. 本地开发用 `uv run langgraph dev --no-browser`，生产面向官方 Agent Server-compatible runtime；不自研 Agent Server。
 8. 第一开发目标是本地 `langgraph dev` 闭环；未完成前不进入生产部署实现，不使用 Docker 本地服务作为 MVP 验收路径。
 9. `langgraph dev` 能启动本地 Agent Server，默认 `http://localhost:2024`，并能通过 docs、Studio、SDK 或 `/runs/stream` 验证。
 10. frontend 本地通过 `@assistant-ui/react-langchain` official runtime 连接 `http://localhost:2024` 和 `assistantId="agent"`，不安装或引用 `@assistant-ui/react-langgraph`。
 11. agent-server 每次运行都使用官方 `thread_id` 和 `context`，不维护自研会话状态。
 12. 长任务状态由 LangGraph checkpoint/thread 管理；生产 Agent Server 注入和管理 checkpointer/store，graph code 不实现自研持久化。
-13. frontend 使用 assistant-ui official LangChain runtime shell；Deep Agents 使用 `@assistant-ui/react-langchain` + `useStreamRuntime`；模型选择使用 assistant-ui 官方 Model Selector，但只能展示和提交后端 allowlist 中的 5 个 model id。
-14. 第一版 MVP 必须有官方 Deep Agents todo list 前后端闭环：后端通过 `TodoListMiddleware` / `write_todos` 更新 `todos` state，前端通过 `stream.values.todos` / `useLangChainState("todos")` 实时渲染，状态覆盖 `pending`、`in_progress`、`completed`。
-15. frontend 不包含 Agent Server API key、LangSmith API key 或 provider secret；生产密钥只存在服务端环境变量或部署 secrets。
-16. 如使用生产透明代理，它只转发官方 Agent Server API，并保持 endpoint、payload、status、headers、streaming response 和 thread/run 语义不变。
-17. 用户身份和权限只通过官方 `auth` handler、authorization handlers、`context_schema` 或 `http.configurable_headers` 进入 runtime；不维护自研 session state。
-18. frontend 能恢复并渲染官方 interrupt state，并通过同一个 `thread_id` 继续执行。
-19. desktop-host 不推进 agent 状态，不直接写 LangGraph thread，不执行 `Command(resume=...)`。
-20. 桌面部署下，本地 MCP server 的安装、启动、停止、端口、进程和 health 由 desktop-host 管理；agent-server 只消费官方 MCP server config。
-21. 主动澄清和审批使用 interrupt/resume。
-22. 工具通过 LangChain tools 或 MCP adapter tools 接入。
-23. 第一轮真实 MCP provider E2E 使用 `packages/mcp-servers/dlubal-rfem`，覆盖 `dlubal_rfem_mcp_server.app.TOOL_NAMES` 当前全部 18 个 tools。
-24. RFEM 自动化测试可以 mock，但 MVP 完成必须有用户手动完成的真实 RFEM E2E 证据；mock 不能替代真实 E2E。
-25. `dlubal-rfem` 只能作为显式启用的外部 MCP provider 验收对象，不能成为主线内置工具、默认 provider、内置 skill 或业务 workflow。
-26. 每个 canary、interrupt/HITL 验证、MCP mock 和真实 RFEM E2E 都有 LangSmith root run id / trace URL、`thread_id`、`assistant_id`、`context.model` 证据。
-27. skills/retrievers/memory/filesystem 用于上下文管理，而不是大 prompt 堆料。
-28. subagents 用于上下文隔离和专业分工，不是业务分流文件；subagent 独立卡片或子代理分流可视化不属于 MVP。
-29. loop 有预算、终止条件和可观察事件。
-30. 后端 agent 逻辑使用官方 Event streaming；前端通过 LangChain `useStream` / `@assistant-ui/react-langchain` 消费 Event streaming 投影，不定义自研 streaming 协议；运行时模型选择只使用 Deep Agents/LangChain 官方 runtime context、`context_schema`、`wrap_model_call` middleware 和 `init_chat_model(...)`；无效 model id 必须被拒绝或回退到服务端默认模型并记录 trace metadata。
-31. 输出 artifact 有结构化 schema 和引用/假设/风险。
-32. 保存 `create_deep_agent` 参数的应用配置只引用 MCP server 名称和 tool allowlist，不保存 MCP command/cwd/env/port，也不定义 endpoint registry。
-33. `software_*`、`workspace_file`、RFEM 相关默认入口和 mainline 内置实现已从主线删除，且 schema/eval/test 不再把它们列为合法默认路径。
-34. 业务事实缺失时，主线先使用 Deep Agents/LangGraph/LangChain 官方上下文能力，不默认 interrupt 用户。
-35. 输出 artifact 必须列出 assumptions、source、confidence、risk 和 needs_verification。
-36. 用户目标取舍或偏好只能通过 LangGraph `interrupt()` 暂停，并用 `Command(resume=...)` 继续同一 thread。
-37. 缺少可用 MCP server config 时，只能通过 LangGraph `interrupt()` 暂停；desktop-host 完成 server install/start/health 后必须 resume 同一 thread。
-38. side-effect 工具审批必须使用 Deep Agents/LangChain HITL `interrupt_on`，并展示官方 tool action request 与 `approve`/`reject`/`edit`/`respond` decision types。
+13. frontend 使用 assistant-ui official LangChain runtime shell；Deep Agents 使用 `@assistant-ui/react-langchain` + `useStreamRuntime`；模型选择使用 assistant-ui 官方 Model Selector，但只能展示和提交后端当前启用的 allowlist model id 及模型能力矩阵允许的 effort。
+14. assistant 文本渲染固定使用 `@assistant-ui/react-streamdown` / `StreamdownTextPrimitive` 和官方 Streamdown 插件；不保留 `@assistant-ui/react-markdown` 并行路径；验收覆盖代码块、数学、Mermaid、CJK 长文本和 Tailwind `@source` 配置。
+15. reasoning 展示固定使用 `MessagePrimitive.GroupedParts`、`groupPartByType` 和 assistant-ui 官方 Reasoning 组件；后端只根据 LangChain reasoning `content_blocks` 暴露真实 reasoning，不伪造 reasoning，不把 reasoning 文本混入最终答案正文。
+16. tool-call 展示固定使用 assistant-ui 官方 ToolGroup / ToolFallback，覆盖 running、complete、error 和 requires-action approval；工具状态真源只能来自 LangChain/LangGraph/Deep Agents Event streaming 和 official message parts，不维护前端自研 tool runtime state。
+17. 第一版 MVP 必须有官方 Deep Agents todo list 前后端闭环：后端通过 `TodoListMiddleware` / `write_todos` 更新 `todos` state，前端通过 `stream.values.todos` / `useLangChainState("todos")` 实时渲染，状态覆盖 `pending`、`in_progress`、`completed`。
+18. frontend 不包含 Agent Server API key、LangSmith API key 或 provider secret；生产密钥只存在服务端环境变量或部署 secrets。
+19. 如使用生产透明代理，它只转发官方 Agent Server API，并保持 endpoint、payload、status、headers、streaming response 和 thread/run 语义不变。
+20. 用户身份和权限只通过官方 `auth` handler、authorization handlers、`context_schema` 或 `http.configurable_headers` 进入 runtime；不维护自研 session state。
+21. frontend 能恢复并渲染官方 interrupt state，并通过同一个 `thread_id` 继续执行。
+22. desktop-host 不推进 agent 状态，不直接写 LangGraph thread，不执行 `Command(resume=...)`。
+23. 桌面部署下，本地 MCP server 的安装、启动、停止、端口、进程和 health 由 desktop-host 管理；agent-server 只消费官方 MCP server config。
+24. 主动澄清和审批使用 interrupt/resume。
+25. 工具通过 LangChain tools 或 MCP adapter tools 接入。
+26. 第一轮真实 MCP provider E2E 使用 `packages/mcp-servers/dlubal-rfem`，覆盖 `dlubal_rfem_mcp_server.app.TOOL_NAMES` 当前全部 18 个 tools。
+27. RFEM 自动化测试可以 mock，但 MVP 完成必须有用户手动完成的真实 RFEM E2E 证据；mock 不能替代真实 E2E。
+28. `dlubal-rfem` 只能作为显式启用的外部 MCP provider 验收对象，不能成为主线内置工具、默认 provider、内置 skill 或业务 workflow。
+29. 每个 canary、interrupt/HITL 验证、MCP mock 和真实 RFEM E2E 都有 LangSmith root run id / trace URL、`thread_id`、`assistant_id`、`context.model` 证据。
+30. skills/retrievers/memory/filesystem 用于上下文管理，而不是大 prompt 堆料。
+31. subagents 用于上下文隔离和专业分工，不是业务分流文件；subagent 独立卡片或子代理分流可视化不属于 MVP。
+32. loop 有预算、终止条件和可观察事件。
+33. 后端 agent 逻辑使用官方 Event streaming；前端通过 LangChain `useStream` / `@assistant-ui/react-langchain` 消费 Event streaming 投影，不定义自研 streaming 协议；运行时模型选择只使用 Deep Agents/LangChain 官方 runtime context、`context_schema`、`wrap_model_call` middleware 和 `init_chat_model(...)`；无效 model id 必须被拒绝或回退到服务端默认模型并记录 trace metadata。
+34. 输出 artifact 有结构化 schema 和引用/假设/风险。
+35. 保存 `create_deep_agent` 参数的应用配置只引用 MCP server 名称和 tool allowlist，不保存 MCP command/cwd/env/port，也不定义 endpoint registry。
+36. `software_*`、`workspace_file`、RFEM 相关默认入口和 mainline 内置实现已从主线删除，且 schema/eval/test 不再把它们列为合法默认路径。
+37. 业务事实缺失时，主线先使用 Deep Agents/LangGraph/LangChain 官方上下文能力，不默认 interrupt 用户。
+38. 输出 artifact 必须列出 assumptions、source、confidence、risk 和 needs_verification。
+39. 用户目标取舍或偏好只能通过 LangGraph `interrupt()` 暂停，并用 `Command(resume=...)` 继续同一 thread。
+40. 缺少可用 MCP server config 时，只能通过 LangGraph `interrupt()` 暂停；desktop-host 完成 server install/start/health 后必须 resume 同一 thread。
+41. side-effect 工具审批必须使用 Deep Agents/LangChain HITL `interrupt_on`，并展示官方 tool action request 与 `approve`/`reject`/`edit`/`respond` decision types。
 
 ## 18. 参考来源
 
@@ -1001,6 +1088,8 @@ MVP 示例任务可以是：
 - LangChain agents: https://docs.langchain.com/oss/python/langchain/agents
 - LangChain models: https://docs.langchain.com/oss/python/langchain/models
 - LangChain dynamic model selection: https://docs.langchain.com/oss/python/langchain/models#dynamic-model-selection
+- LangChain models reasoning: https://docs.langchain.com/oss/python/langchain/models#reasoning
+- LangChain frontend reasoning tokens: https://docs.langchain.com/oss/python/langchain/frontend/reasoning-tokens
 - LangChain Event streaming: https://docs.langchain.com/oss/python/langchain/event-streaming
 - LangChain built-in middleware todo list: https://docs.langchain.com/oss/python/langchain/middleware/built-in#to-do-list
 - LangChain OpenAI chat integration: https://docs.langchain.com/oss/python/integrations/chat/openai
@@ -1042,8 +1131,16 @@ MVP 示例任务可以是：
 - assistant-ui LangChain runtime: https://www.assistant-ui.com/docs/runtimes/langchain
 - assistant-ui Model Selector: https://www.assistant-ui.com/docs/ui/model-selector
 - assistant-ui model context: https://www.assistant-ui.com/docs/copilots/model-context
+- assistant-ui Streamdown: https://www.assistant-ui.com/docs/ui/streamdown
+- assistant-ui Reasoning: https://www.assistant-ui.com/docs/ui/reasoning
+- assistant-ui ToolFallback: https://www.assistant-ui.com/docs/ui/tool-fallback
+- assistant-ui ToolGroup: https://www.assistant-ui.com/docs/ui/tool-group
 - OpenAI models: https://platform.openai.com/docs/models
+- OpenAI GPT-5.4 model snapshots: https://developers.openai.com/api/docs/models/gpt-5.4
+- OpenAI GPT-5.4 mini model snapshots: https://developers.openai.com/api/docs/models/gpt-5.4-mini
+- OpenAI GPT-5.4 nano model snapshots: https://developers.openai.com/api/docs/models/gpt-5.4-nano
 - DeepSeek models and pricing: https://api-docs.deepseek.com/quick_start/pricing
+- DeepSeek V4 model changelog: https://api-docs.deepseek.com/updates
 - Deep Agents skills: https://docs.langchain.com/oss/python/deepagents/skills
 - Deep Agents tools / MCP tools: https://docs.langchain.com/oss/python/deepagents/tools
 - LangChain MCP: https://docs.langchain.com/oss/python/langchain/mcp

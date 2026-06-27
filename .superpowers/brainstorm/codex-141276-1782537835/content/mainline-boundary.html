@@ -1,0 +1,73 @@
+<h2>Production Mainline Boundary</h2>
+<p class="subtitle">Official stack owns the architecture. Opendesign only adapts official parameters, runtime context, providers, policies, and UI rendering.</p>
+
+<div class="section">
+  <div class="mockup">
+    <div class="mockup-header">Non-negotiable architecture boundary</div>
+    <div class="mockup-body">
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;align-items:stretch">
+        <div style="border:1px solid #d0d7de;border-radius:8px;padding:14px;background:#f6f8fa">
+          <div class="label">Frontend</div>
+          <h3>assistant-ui</h3>
+          <p>@assistant-ui/react + @assistant-ui/react-langgraph</p>
+          <p>Thread, stream, message parts, tool UI, interrupt UI, resume UI.</p>
+        </div>
+        <div style="border:1px solid #d0d7de;border-radius:8px;padding:14px;background:#f6f8fa">
+          <div class="label">Backend Mainline</div>
+          <h3>Deep Agents + LangGraph + LangChain</h3>
+          <p>create_deep_agent, official tools, skills, subagents, backend, store, interrupt, structured output.</p>
+        </div>
+        <div style="border:1px solid #d0d7de;border-radius:8px;padding:14px;background:#f6f8fa">
+          <div class="label">Desktop Shell</div>
+          <h3>Tauri Provider Control Plane</h3>
+          <p>Install, start, stop, health check, local process and runtime state for MCP providers.</p>
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px">
+        <div style="border:1px solid #1f883d;border-radius:8px;padding:14px;background:#f0fff4">
+          <div class="label">Allowed Opendesign thin layers</div>
+          <p>agent_config kwargs resolver, context schema mapping, provider/tool allowlists, policy metadata, artifact schemas, eval cases, desktop provider state bridge.</p>
+        </div>
+        <div style="border:1px solid #cf222e;border-radius:8px;padding:14px;background:#fff5f5">
+          <div class="label">Forbidden self-built architecture</div>
+          <p>No custom agent loop, workflow router, domain-pack runtime, frontend chat runtime, HITL protocol, memory/checkpoint framework, or MCP process control inside agent-server.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>Requirement Gaps To Close</h3>
+  <div class="options" data-multiselect>
+    <div class="option" data-choice="backend_mvp" onclick="toggleSelect(this)">
+      <div class="letter">A</div>
+      <div class="content">
+        <h3>Backend mainline MVP</h3>
+        <p>Exact create_deep_agent parameters, LangGraph thread/checkpoint behavior, context acquisition, interrupt contracts, structured artifact.</p>
+      </div>
+    </div>
+    <div class="option" data-choice="frontend_contract" onclick="toggleSelect(this)">
+      <div class="letter">B</div>
+      <div class="content">
+        <h3>assistant-ui runtime contract</h3>
+        <p>Thread list, stream events, interrupts, tool/status rendering, artifacts, assumptions, citations, provider_required panels.</p>
+      </div>
+    </div>
+    <div class="option" data-choice="desktop_provider" onclick="toggleSelect(this)">
+      <div class="letter">C</div>
+      <div class="content">
+        <h3>Desktop provider control plane</h3>
+        <p>Provider install/start/stop/health, runtime-state writes, MCP endpoint lifecycle, reconnect and failure handling.</p>
+      </div>
+    </div>
+    <div class="option" data-choice="migration_acceptance" onclick="toggleSelect(this)">
+      <div class="letter">D</div>
+      <div class="content">
+        <h3>Migration and acceptance</h3>
+        <p>Delete legacy workflow paths, replace old schemas/tests/evals, define production canaries and no-regression gates.</p>
+      </div>
+    </div>
+  </div>
+</div>
