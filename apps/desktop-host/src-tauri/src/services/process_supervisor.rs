@@ -10,7 +10,7 @@ use std::{
 use anyhow::Result;
 use tokio::{process::Child, process::Command, sync::Mutex as AsyncMutex, task};
 
-use super::mcp_server_runtime::{ProviderLaunchSpec, ProviderProcessSpec};
+use super::mcp_server_runtime::{McpServerLaunchSpec, McpServerProcessSpec};
 
 static AGENT_SERVER_CHILD: OnceLock<Mutex<Option<Child>>> = OnceLock::new();
 static MCP_SERVER_CHILDREN: OnceLock<AsyncMutex<HashMap<String, Child>>> = OnceLock::new();
@@ -23,21 +23,14 @@ pub enum AgentServerSpawnDecision {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgentServerRuntimePaths {
-    pub capability_registry_path: PathBuf,
-    pub tool_runtime_state_path: PathBuf,
+    pub mcp_server_config_path: PathBuf,
 }
 
 pub fn agent_server_environment(paths: &AgentServerRuntimePaths) -> HashMap<String, String> {
-    HashMap::from([
-        (
-            "OPENDESIGN_CAPABILITY_REGISTRY_PATH".to_string(),
-            paths.capability_registry_path.to_string_lossy().to_string(),
-        ),
-        (
-            "OPENDESIGN_TOOL_RUNTIME_STATE_PATH".to_string(),
-            paths.tool_runtime_state_path.to_string_lossy().to_string(),
-        ),
-    ])
+    HashMap::from([(
+        "OPENDESIGN_MCP_SERVER_CONFIG_PATH".to_string(),
+        paths.mcp_server_config_path.to_string_lossy().to_string(),
+    )])
 }
 
 pub async fn spawn_python_process(cwd: &str, script: &str, port_env: (&str, String)) -> Result<()> {
@@ -88,29 +81,29 @@ pub async fn spawn_agent_server(runtime_paths: AgentServerRuntimePaths) -> Resul
     Ok(())
 }
 
-pub async fn spawn_mcp_server(provider_id: &str, spec: &ProviderLaunchSpec) -> Result<()> {
+pub async fn spawn_mcp_server(server_id: &str, spec: &McpServerLaunchSpec) -> Result<()> {
     let children = mcp_server_children();
     let mut children = children.lock().await;
-    if let Some(child) = children.get_mut(provider_id) {
+    if let Some(child) = children.get_mut(server_id) {
         if child_is_still_running(child) {
             return Ok(());
         }
-        children.remove(provider_id);
+        children.remove(server_id);
     }
 
     if let Some(preflight) = spec.preflight.as_ref() {
-        run_provider_process_check(preflight).await?;
+        run_mcp_server_process_check(preflight).await?;
     }
     let child = Command::new(&spec.process.program)
         .args(&spec.process.args)
         .current_dir(&spec.process.cwd)
         .envs(&spec.process.env)
         .spawn()?;
-    children.insert(provider_id.to_string(), child);
+    children.insert(server_id.to_string(), child);
     Ok(())
 }
 
-pub async fn run_provider_process_check(spec: &ProviderProcessSpec) -> Result<()> {
+pub async fn run_mcp_server_process_check(spec: &McpServerProcessSpec) -> Result<()> {
     let status = Command::new(&spec.program)
         .args(&spec.args)
         .current_dir(&spec.cwd)
@@ -120,12 +113,12 @@ pub async fn run_provider_process_check(spec: &ProviderProcessSpec) -> Result<()
     if status.success() {
         Ok(())
     } else {
-        anyhow::bail!("Provider process check failed with status: {status}");
+        anyhow::bail!("MCP server process check failed with status: {status}");
     }
 }
 
-pub async fn stop_mcp_server_process(provider_id: &str) -> Result<()> {
-    let child = mcp_server_children().lock().await.remove(provider_id);
+pub async fn stop_mcp_server_process(server_id: &str) -> Result<()> {
+    let child = mcp_server_children().lock().await.remove(server_id);
     if let Some(mut child) = child {
         child.kill().await?;
         let _ = child.wait().await?;
@@ -133,13 +126,13 @@ pub async fn stop_mcp_server_process(provider_id: &str) -> Result<()> {
     Ok(())
 }
 
-pub async fn mcp_server_is_tracked(provider_id: &str) -> bool {
+pub async fn mcp_server_is_tracked(server_id: &str) -> bool {
     let mut children = mcp_server_children().lock().await;
     let running = children
-        .get_mut(provider_id)
+        .get_mut(server_id)
         .is_some_and(child_is_still_running);
     if !running {
-        children.remove(provider_id);
+        children.remove(server_id);
     }
     running
 }

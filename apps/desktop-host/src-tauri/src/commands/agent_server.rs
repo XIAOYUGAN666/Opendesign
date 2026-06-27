@@ -1,13 +1,12 @@
 use crate::services::{
-    config_store::{default_capability_registry_path, default_tool_runtime_state_path},
+    config_store::default_mcp_server_config_path,
     process_supervisor::{spawn_agent_server, AgentServerRuntimePaths},
 };
 
 #[tauri::command]
 pub async fn start_agent_server() -> Result<(), String> {
     let runtime_paths = AgentServerRuntimePaths {
-        capability_registry_path: default_capability_registry_path(),
-        tool_runtime_state_path: default_tool_runtime_state_path(),
+        mcp_server_config_path: default_mcp_server_config_path(),
     };
     spawn_agent_server(runtime_paths)
         .await

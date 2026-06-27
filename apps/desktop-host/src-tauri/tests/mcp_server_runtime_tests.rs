@@ -8,19 +8,14 @@ use std::{
 };
 
 use anyhow::Result;
-use opendesign_desktop_host::{
-    commands::providers::{
-        install_provider_with_registry, refresh_provider_health_with_registry,
-        start_provider_with_registry, stop_provider_with_registry,
+use opendesign_desktop_host::services::{
+    mcp_server_runtime::{
+        McpServerHealthSpec, McpServerInstallResult, McpServerLaunchSpec, McpServerProcessSpec,
+        McpServerRuntimeAdapter,
     },
-    services::{
-        capability_registry_store::CapabilityRegistryStore,
-        mcp_server_runtime::{
-            ProviderHealthSpec, ProviderInstallResult, ProviderLaunchSpec, ProviderProcessSpec,
-            ProviderRuntimeAdapter,
-        },
-        mcp_server_runtime_registry::ProviderRuntimeRegistry,
-        tool_runtime_state_store::ToolRuntimeStateStore,
+    mcp_server_runtime_registry::{
+        install_mcp_server_with_registry, refresh_mcp_server_health_with_registry,
+        start_mcp_server_with_registry, stop_mcp_server_with_registry, McpServerRuntimeRegistry,
     },
 };
 
@@ -41,260 +36,162 @@ fn running_mcp_server_exports_only_official_mcp_config() {
 }
 
 #[derive(Debug)]
-struct FakeProviderAdapter {
-    provider_id: String,
+struct FakeMcpServerAdapter {
+    server_id: String,
     manifest_path: PathBuf,
 }
 
-impl ProviderRuntimeAdapter for FakeProviderAdapter {
-    fn provider_id(&self) -> &str {
-        &self.provider_id
+impl McpServerRuntimeAdapter for FakeMcpServerAdapter {
+    fn server_id(&self) -> &str {
+        &self.server_id
     }
 
     fn manifest_path(&self) -> PathBuf {
         self.manifest_path.clone()
     }
 
-    fn install(&self) -> Result<ProviderInstallResult> {
-        Ok(ProviderInstallResult {
+    fn install(&self) -> Result<McpServerInstallResult> {
+        Ok(McpServerInstallResult {
             manifest_path: self.manifest_path.clone(),
             preflight: None,
         })
     }
 
-    fn launch_spec(&self) -> Result<ProviderLaunchSpec> {
-        Ok(ProviderLaunchSpec {
+    fn launch_spec(&self) -> Result<McpServerLaunchSpec> {
+        Ok(McpServerLaunchSpec {
             preflight: None,
-            process: ProviderProcessSpec {
+            process: McpServerProcessSpec {
                 program: self
                     .manifest_path
                     .parent()
-                    .expect("provider dir")
-                    .join("missing-provider-executable"),
-                args: vec![self.provider_id.clone()],
+                    .expect("server dir")
+                    .join("missing-mcp-server-executable"),
+                args: vec![self.server_id.clone()],
                 cwd: self
                     .manifest_path
                     .parent()
-                    .expect("provider dir")
+                    .expect("server dir")
                     .to_path_buf(),
                 env: BTreeMap::<String, OsString>::new(),
             },
-            endpoint: format!("http://127.0.0.1/{}/mcp", self.provider_id),
+            endpoint: format!("http://127.0.0.1/{}/mcp", self.server_id),
         })
     }
 
-    fn health_spec(&self) -> Result<ProviderHealthSpec> {
-        Ok(ProviderHealthSpec {
-            endpoint: format!("http://127.0.0.1/{}/mcp", self.provider_id),
+    fn health_spec(&self) -> Result<McpServerHealthSpec> {
+        Ok(McpServerHealthSpec {
+            endpoint: format!("http://127.0.0.1/{}/mcp", self.server_id),
             expected_tool_count: 1,
-            readiness_error: format!("{} is not ready", self.provider_id),
+            readiness_error: format!("{} is not ready", self.server_id),
         })
     }
 }
 
 #[tokio::test]
-async fn generic_install_supports_two_registered_provider_adapters() {
+async fn install_supports_registered_mcp_servers() {
     let temp = tempfile::tempdir().expect("temp");
-    let capability_store = CapabilityRegistryStore::new(temp.path().join("capabilities.json"));
-    let runtime_store = ToolRuntimeStateStore::new(temp.path().join("runtime.json"));
-    let mut registry = ProviderRuntimeRegistry::new();
+    let mut registry = McpServerRuntimeRegistry::new();
 
-    for provider_id in ["provider-a", "provider-b"] {
-        let manifest_path = write_manifest(temp.path(), provider_id);
+    for server_id in ["server-a", "server-b"] {
+        let manifest_path = write_manifest(temp.path(), server_id);
         registry
-            .register(Arc::new(FakeProviderAdapter {
-                provider_id: provider_id.to_string(),
+            .register(Arc::new(FakeMcpServerAdapter {
+                server_id: server_id.to_string(),
                 manifest_path,
             }))
-            .expect("register provider");
-        install_provider_with_registry(
-            provider_id,
-            &registry,
-            &capability_store,
-            &runtime_store,
-            false,
-        )
-        .await
-        .expect("install provider");
+            .expect("register server");
+        let snapshot = install_mcp_server_with_registry(server_id, &registry, false)
+            .await
+            .expect("install server");
+
+        assert_eq!(snapshot.server_id, server_id);
+        assert_eq!(snapshot.status, "stopped");
+        assert!(snapshot.url.is_none());
     }
-
-    let snapshot = runtime_store.read_or_default().expect("runtime snapshot");
-    let provider_ids = snapshot
-        .providers
-        .iter()
-        .map(|provider| provider.provider_id.as_str())
-        .collect::<Vec<_>>();
-    assert!(provider_ids.contains(&"provider-a"));
-    assert!(provider_ids.contains(&"provider-b"));
-
-    let provider_b = registry.get("provider-b").expect("provider-b adapter");
-    assert_eq!(
-        provider_b.launch_spec().expect("launch spec").process.args,
-        ["provider-b"]
-    );
-    assert_eq!(
-        provider_b
-            .health_spec()
-            .expect("health spec")
-            .expected_tool_count,
-        1
-    );
-
-    let capabilities = capability_store
-        .read_existing()
-        .expect("capability registry snapshot");
-    assert!(capabilities
-        .capabilities
-        .iter()
-        .any(|capability| capability.provider_id == "provider-b"
-            && capability.capability_id == "provider-b_software"));
 }
 
 #[tokio::test]
-async fn generic_start_stop_and_health_dispatch_without_provider_id_branches() {
+async fn start_stop_and_health_return_lifecycle_snapshots() {
     let temp = tempfile::tempdir().expect("temp");
-    let capability_store = CapabilityRegistryStore::new(temp.path().join("capabilities.json"));
-    let runtime_store = ToolRuntimeStateStore::new(temp.path().join("runtime.json"));
-    let manifest_path = write_manifest(temp.path(), "provider-b");
-    let mut registry = ProviderRuntimeRegistry::new();
+    let manifest_path = write_manifest(temp.path(), "server-b");
+    let mut registry = McpServerRuntimeRegistry::new();
     registry
-        .register(Arc::new(FakeProviderAdapter {
-            provider_id: "provider-b".to_string(),
+        .register(Arc::new(FakeMcpServerAdapter {
+            server_id: "server-b".to_string(),
             manifest_path,
         }))
-        .expect("register provider");
-    install_provider_with_registry(
-        "provider-b",
-        &registry,
-        &capability_store,
-        &runtime_store,
-        false,
-    )
+        .expect("register server");
+
+    let start_snapshot =
+        start_mcp_server_with_registry("server-b", &registry, Duration::from_millis(10))
+            .await
+            .expect("start snapshot");
+    assert_eq!(start_snapshot.server_id, "server-b");
+    assert_eq!(start_snapshot.status, "error");
+    assert!(start_snapshot.error.is_some());
+
+    let stop_snapshot = stop_mcp_server_with_registry("server-b", &registry)
         .await
-        .expect("install provider");
+        .expect("stop server");
+    assert_eq!(stop_snapshot.status, "stopped");
 
-    let start_snapshot = start_provider_with_registry(
-        "provider-b",
-        &registry,
-        &runtime_store,
-        Duration::from_millis(10),
-    )
-    .await
-    .expect("start error snapshot");
-    let start_provider = start_snapshot
-        .providers
-        .iter()
-        .find(|provider| provider.provider_id == "provider-b")
-        .expect("provider-b");
-    assert_eq!(start_provider.status, "error");
-    assert!(start_provider.message.is_some());
-
-    let stop_snapshot = stop_provider_with_registry("provider-b", &registry, &runtime_store)
-        .await
-        .expect("stop provider");
-    assert_eq!(
-        stop_snapshot
-            .providers
-            .iter()
-            .find(|provider| provider.provider_id == "provider-b")
-            .expect("provider-b")
-            .status,
-        "stopped"
-    );
-
-    let health_snapshot = refresh_provider_health_with_registry(
-        "provider-b",
-        &registry,
-        &runtime_store,
-        Duration::from_millis(10),
-    )
-    .await
-    .expect("refresh provider health");
-    assert_eq!(
-        health_snapshot
-            .providers
-            .iter()
-            .find(|provider| provider.provider_id == "provider-b")
-            .expect("provider-b")
-            .status,
-        "stopped"
-    );
+    let health_snapshot =
+        refresh_mcp_server_health_with_registry("server-b", &registry, Duration::from_millis(10))
+            .await
+            .expect("refresh health");
+    assert_eq!(health_snapshot.status, "stopped");
 }
 
 #[test]
-fn registry_rejects_duplicate_provider_adapter_registration() {
+fn registry_rejects_duplicate_mcp_server_adapter_registration() {
     let temp = tempfile::tempdir().expect("temp");
-    let manifest_path = write_manifest(temp.path(), "provider-a");
-    let mut registry = ProviderRuntimeRegistry::new();
+    let manifest_path = write_manifest(temp.path(), "server-a");
+    let mut registry = McpServerRuntimeRegistry::new();
 
     registry
-        .register(Arc::new(FakeProviderAdapter {
-            provider_id: "provider-a".to_string(),
+        .register(Arc::new(FakeMcpServerAdapter {
+            server_id: "server-a".to_string(),
             manifest_path: manifest_path.clone(),
         }))
         .expect("first registration");
     let error = registry
-        .register(Arc::new(FakeProviderAdapter {
-            provider_id: "provider-a".to_string(),
+        .register(Arc::new(FakeMcpServerAdapter {
+            server_id: "server-a".to_string(),
             manifest_path,
         }))
         .expect_err("duplicate registration must fail")
         .to_string();
 
-    assert!(error.contains("provider-a"));
+    assert!(error.contains("server-a"));
     assert!(error.contains("already registered"));
 }
 
-fn write_manifest(root: &Path, provider_id: &str) -> PathBuf {
-    let provider_dir = root.join(provider_id);
-    fs::create_dir_all(&provider_dir).expect("provider dir");
-    let manifest_path = provider_dir.join("manifest.json");
+fn write_manifest(root: &Path, server_id: &str) -> PathBuf {
+    let server_dir = root.join(server_id);
+    fs::create_dir_all(&server_dir).expect("server dir");
+    let manifest_path = server_dir.join("manifest.json");
     fs::write(
         &manifest_path,
         serde_json::to_string_pretty(&serde_json::json!({
-            "id": provider_id,
-            "name": provider_id,
+            "id": server_id,
+            "name": server_id,
             "version": "0.1.0",
-            "description": "Fake provider.",
-            "kind": "mcp",
-            "execution": "mcp",
-            "sessionMode": "stateful",
-            "discoveryMode": "manifest",
+            "description": "Fake MCP server.",
             "transport": {
-                "type": "streamable-http",
-                "endpointMode": "managed-local",
+                "type": "http",
+                "endpointMode": "streamable_http",
                 "host": "127.0.0.1",
-                "portEnv": "FAKE_PROVIDER_PORT",
+                "portEnv": "PORT",
                 "path": "/mcp"
             },
-            "command": {
-                "program": "fake-provider",
-                "args": [],
-                "cwd": ".",
-                "envFileEnv": "FAKE_ENV_FILE"
-            },
-            "capabilities": [
-                {
-                    "capabilityId": format!("{provider_id}_software"),
-                    "domain": "engineering_software",
-                    "resourceType": "desktop_software",
-                    "actions": ["read"],
-                    "risks": ["read"],
-                    "profiles": {
-                        "software": provider_id
-                    }
-                }
-            ],
             "tools": [
                 {
-                    "name": format!("{provider_id}_read"),
-                    "capabilityId": format!("{provider_id}_software"),
-                    "action": "read",
+                    "name": format!("{server_id}_read"),
                     "displayName": "Read",
                     "category": "read",
                     "risk": "read",
                     "enabledByDefault": true,
-                    "description": "Read provider state.",
+                    "description": "Read server state.",
                     "interrupt": {
                         "required": false
                     }

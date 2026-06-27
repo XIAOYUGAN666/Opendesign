@@ -13,14 +13,8 @@ pub fn default_tool_history_path() -> PathBuf {
         .join("recent.json")
 }
 
-pub fn default_tool_runtime_state_path() -> PathBuf {
+pub fn default_mcp_server_config_path() -> PathBuf {
     opendesign_data_dir()
-        .join("tool-runtime-state")
-        .join("current.json")
-}
-
-pub fn default_capability_registry_path() -> PathBuf {
-    opendesign_data_dir()
-        .join("capability-registry")
+        .join("mcp-server-config")
         .join("current.json")
 }
