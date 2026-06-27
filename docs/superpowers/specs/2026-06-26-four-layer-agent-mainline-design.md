@@ -474,7 +474,23 @@ assistant-ui 的 model/app context 只能传递 UI 已经知道的状态。它�
 - 如果生产环境需要代理隐藏 API key 或做认证，代理只能透明转发官方 Agent Server API，不定义新的 agent 协议、stream 协议或 thread/run 语义；
 - Agent Server 的官方概念是 assistants、threads、runs、store/checkpoints、stream 和 task queue；Opendesign 只能配置和消费这些概念，不能替换它们。
 
-持久化边界：
+### 9.1 认证与透明代理边界
+
+认证与透明代理只解决安全、密钥和网络边界，不是新的 agent 架构层。生产环境如果不能让 frontend 直接携带 Agent Server 密钥，就使用同源透明代理转发官方 Agent Server API。
+
+必须满足：
+
+- LangSmith Deployment 默认使用 `X-Api-Key` / `x-api-key` 访问 Agent Server；该密钥只能放在服务端环境变量或部署 secrets 中，不能进入 frontend bundle、桌面 renderer 或用户可读配置；
+- frontend 仍然使用 assistant-ui 官方 runtime，例如 `useStreamRuntime({ apiUrl, assistantId })`；生产 `apiUrl` 可以指向同源 `/api`，但它语义上仍是官方 Agent Server API；
+- 透明代理只能做认证检查、CORS、网络边界、endpoint allowlist、服务端注入 `X-Api-Key`、删除 hop-by-hop headers，并原样转发官方 request body、status、headers 和 streaming response；
+- 透明代理不能定义 `/chat`、`/resume`、`/run-workflow`、`/agent/*` 等新主线 API，不能改写 official `/assistants`、`/threads`、`/runs`、`/store`、`/stream` 的 payload 或语义；
+- 用户身份、租户、角色和权限必须使用官方 LangGraph/LangSmith auth、authorization handlers、`context_schema` 或 `http.configurable_headers` 进入运行时；不能通过自研 session state 进入 agent；
+- `http.configurable_headers` 必须显式 include/exclude，默认不把 `authorization`、`x-api-key` 等敏感 header 传入 graph runtime config；
+- `langgraph.json` 中的 `auth`、`http.cors`、`http.configurable_headers`、`http.enable_custom_route_auth`、route disable flags 都是官方配置项，可以用于生产边界；
+- Agent Server `http.app` custom routes 是官方能力，但主线只允许用于 login、health、webhook、静态辅助接口或部署辅助；禁止用 custom routes shadow 官方 Agent Server endpoints 来实现主线 agent API；
+- Self-hosted 如果没有默认认证，只能部署在受保护网络后，或配置官方 custom auth。
+
+### 9.2 持久化边界
 
 - `thread_id` 是会话和 checkpoint cursor，用于同一条 thread 的恢复、interrupt/resume、历史和长任务连续性；
 - `context` 是 per-run runtime context，必须通过 `context_schema` 定义；不要把 `context` 默认写入 thread state 或当作自研 session；
@@ -483,21 +499,26 @@ assistant-ui 的 model/app context 只能传递 UI 已经知道的状态。它�
 - Deep Agents `backend` 是官方 agent 文件系统/沙箱/StoreBackend 选择，不等同于 Opendesign 自研文件系统或数据库层；
 - Deep Agents `store` 参数只在官方文档允许的本地开发/测试场景显式配置；生产 Agent Server 下优先使用运行时提供的 store。
 
-明确禁止：
+### 9.3 明确禁止
 
 - 围绕 `create_deep_agent` 自研 FastAPI/HTTP agent runtime；
 - 自研 `/chat`、`/resume`、`/runs`、`/stream` 或同类 agent endpoint；
 - 自研 run queue、session store、thread store、checkpoint store、endpoint registry；
+- 把 `LANGCHAIN_API_KEY`、`LANGSMITH_API_KEY`、`X-Api-Key` 或同类 Agent Server 密钥暴露到 frontend、桌面 renderer 或用户可读配置；
+- 让透明代理改写官方 Agent Server endpoint、request payload、streaming response、thread/run 语义；
+- 用 custom routes shadow 官方 `/assistants`、`/threads`、`/runs`、`/store`、`/stream` endpoint 来承载主线；
 - 用 desktop-host 或 frontend 推进 LangGraph state、写 thread 或执行 `Command(resume=...)`；
 - 把业务配置写成 assistant registry、domain router、workflow selector 或持久化 state；
 - 用 Agent Server custom routes 建立主线 agent API。
 
-明确允许：
+### 9.4 明确允许
 
 - `langgraph.json`、依赖文件、`.env.example` 和 `agent.py`；
 - 官方 `create_deep_agent(...)` 参数装配；
 - 官方部署环境的 secrets/auth/CORS/observability 配置；
-- 透明生产代理，仅用于认证、API key 隐藏、CORS 或网络边界，并保持官方 Agent Server API 不变；
+- `langgraph.json` 官方 `auth`、`http.cors`、`http.configurable_headers`、`http.enable_custom_route_auth`、route disable flags；
+- 服务端环境变量中的 `LANGCHAIN_API_KEY` / `LANGGRAPH_API_URL` 或部署平台等价 secrets；
+- 透明生产代理，仅用于认证、API key 隐藏、CORS、endpoint allowlist 或网络边界，并保持官方 Agent Server API 不变；
 - app-level config 最终只落到 `create_deep_agent` 官方参数、LangGraph config、MCP server config 或 assistant-ui runtime config。
 
 ## 10. Context Engineering 只用官方构建块
@@ -725,6 +746,9 @@ MVP 示例任务可以是：
 - 自研 Agent Server、agent HTTP runtime、run queue、session store、thread store、checkpoint store；
 - 自研 `/chat`、`/resume`、`/runs`、`/stream` 或把官方 Agent Server API 包装成自定义协议；
 - 用 Agent Server custom routes 建立主线 agent API；
+- 把 Agent Server API key、LangSmith API key 或 provider secret 暴露到 frontend、桌面 renderer、公开 env 或用户可读配置；
+- 让透明代理改写官方 Agent Server request/response/stream、维护 session/thread/run state 或做业务路由；
+- 用 custom routes shadow 官方 `/assistants`、`/threads`、`/runs`、`/store`、`/stream` endpoint；
 - 按业务域硬编码主线；
 - 保留或扩展 `software_*`；
 - 保留或改名 `workspace_file`；
@@ -753,23 +777,26 @@ MVP 示例任务可以是：
 6. agent-server 每次运行都使用官方 `thread_id` 和 `context`，不维护自研会话状态。
 7. 长任务状态由 LangGraph checkpoint/thread 管理；生产 Agent Server 注入和管理 checkpointer/store，graph code 不实现自研持久化。
 8. frontend 使用 assistant-ui official runtime shell；Deep Agents 默认 `@assistant-ui/react-langchain` + `useStreamRuntime`，需要 LangGraph generative UI、metadata、subgraph event handlers 或 cancellation 时才使用官方 `@assistant-ui/react-langgraph`。
-9. frontend 能恢复并渲染官方 interrupt state，并通过同一个 `thread_id` 继续执行。
-10. desktop-host 不推进 agent 状态，不直接写 LangGraph thread，不执行 `Command(resume=...)`。
-11. 桌面部署下，本地 MCP server 的安装、启动、停止、端口、进程和 health 由 desktop-host 管理；agent-server 只消费官方 MCP server config。
-12. 主动澄清和审批使用 interrupt/resume。
-13. 工具通过 LangChain tools 或 MCP adapter tools 接入。
-14. skills/retrievers/memory/filesystem 用于上下文管理，而不是大 prompt 堆料。
-15. subagents 用于上下文隔离和专业分工，不是业务分流文件。
-16. loop 有预算、终止条件和可观察事件。
-17. 后端 agent 逻辑优先使用 Event streaming v3 typed projections；前端通过 LangChain `useStream` / assistant-ui official runtime 消费，不定义自研 streaming 协议。
-18. 输出 artifact 有结构化 schema 和引用/假设/风险。
-19. 保存 `create_deep_agent` 参数的应用配置只引用 MCP server 名称和 tool allowlist，不保存 MCP command/cwd/env/port，也不定义 endpoint registry。
-20. `software_*`、`workspace_file`、RFEM 相关默认入口和 mainline 内置实现已从主线删除，且 schema/eval/test 不再把它们列为合法默认路径。
-21. 业务事实缺失时，主线先使用 Deep Agents/LangGraph/LangChain 官方上下文能力，不默认 interrupt 用户。
-22. 输出 artifact 必须列出 assumptions、source、confidence、risk 和 needs_verification。
-23. 用户目标取舍或偏好只能通过 LangGraph `interrupt()` 暂停，并用 `Command(resume=...)` 继续同一 thread。
-24. 缺少可用 MCP server config 时，只能通过 LangGraph `interrupt()` 暂停；desktop-host 完成 server install/start/health 后必须 resume 同一 thread。
-25. side-effect 工具审批必须使用 Deep Agents/LangChain HITL `interrupt_on`，并展示官方 tool action request 与 `approve`/`reject`/`edit`/`respond` decision types。
+9. frontend 不包含 Agent Server API key、LangSmith API key 或 provider secret；生产密钥只存在服务端环境变量或部署 secrets。
+10. 如使用生产透明代理，它只转发官方 Agent Server API，并保持 endpoint、payload、status、headers、streaming response 和 thread/run 语义不变。
+11. 用户身份和权限只通过官方 `auth` handler、authorization handlers、`context_schema` 或 `http.configurable_headers` 进入 runtime；不维护自研 session state。
+12. frontend 能恢复并渲染官方 interrupt state，并通过同一个 `thread_id` 继续执行。
+13. desktop-host 不推进 agent 状态，不直接写 LangGraph thread，不执行 `Command(resume=...)`。
+14. 桌面部署下，本地 MCP server 的安装、启动、停止、端口、进程和 health 由 desktop-host 管理；agent-server 只消费官方 MCP server config。
+15. 主动澄清和审批使用 interrupt/resume。
+16. 工具通过 LangChain tools 或 MCP adapter tools 接入。
+17. skills/retrievers/memory/filesystem 用于上下文管理，而不是大 prompt 堆料。
+18. subagents 用于上下文隔离和专业分工，不是业务分流文件。
+19. loop 有预算、终止条件和可观察事件。
+20. 后端 agent 逻辑优先使用 Event streaming v3 typed projections；前端通过 LangChain `useStream` / assistant-ui official runtime 消费，不定义自研 streaming 协议。
+21. 输出 artifact 有结构化 schema 和引用/假设/风险。
+22. 保存 `create_deep_agent` 参数的应用配置只引用 MCP server 名称和 tool allowlist，不保存 MCP command/cwd/env/port，也不定义 endpoint registry。
+23. `software_*`、`workspace_file`、RFEM 相关默认入口和 mainline 内置实现已从主线删除，且 schema/eval/test 不再把它们列为合法默认路径。
+24. 业务事实缺失时，主线先使用 Deep Agents/LangGraph/LangChain 官方上下文能力，不默认 interrupt 用户。
+25. 输出 artifact 必须列出 assumptions、source、confidence、risk 和 needs_verification。
+26. 用户目标取舍或偏好只能通过 LangGraph `interrupt()` 暂停，并用 `Command(resume=...)` 继续同一 thread。
+27. 缺少可用 MCP server config 时，只能通过 LangGraph `interrupt()` 暂停；desktop-host 完成 server install/start/health 后必须 resume 同一 thread。
+28. side-effect 工具审批必须使用 Deep Agents/LangChain HITL `interrupt_on`，并展示官方 tool action request 与 `approve`/`reject`/`edit`/`respond` decision types。
 
 ## 17. 参考来源
 
@@ -790,8 +817,15 @@ MVP 示例任务可以是：
 - Deep Agents frontend todo list: https://docs.langchain.com/oss/python/deepagents/frontend/todo-list
 - Deep Agents backends: https://docs.langchain.com/oss/python/deepagents/backends
 - LangSmith Agent Server: https://docs.langchain.com/langsmith/agent-server
+- LangSmith Agent Server API authentication: https://docs.langchain.com/langsmith/server-api-ref#authentication
+- LangSmith auth: https://docs.langchain.com/langsmith/auth
+- LangSmith custom auth: https://docs.langchain.com/langsmith/custom-auth
+- LangSmith configurable headers: https://docs.langchain.com/langsmith/configurable-headers
+- LangSmith custom routes: https://docs.langchain.com/langsmith/custom-routes
+- LangSmith CLI / `langgraph.json` configuration: https://docs.langchain.com/langsmith/cli
 - LangSmith Deployment: https://docs.langchain.com/langsmith/deployment
 - assistant-ui LangChain runtime: https://www.assistant-ui.com/docs/runtimes/langchain
+- assistant-ui LangGraph quickstart / production proxy: https://www.assistant-ui.com/docs/runtimes/langgraph/quickstart
 - assistant-ui LangGraph runtime: https://www.assistant-ui.com/docs/runtimes/langgraph/overview
 - assistant-ui LangGraph generative UI: https://www.assistant-ui.com/docs/runtimes/langgraph/generative-ui
 - assistant-ui LangGraph threads: https://www.assistant-ui.com/docs/runtimes/langgraph/threads
