@@ -47,6 +47,15 @@ Deep Agents
 
 Desktop Host 侧的 Capability Registry、Tool Runtime State 和 provider runtime adapter 仍属于桌面壳本地控制面迁移范围；它们不得替代 Agent Server 的 Deep Agents mainline，也不得作为当前后端主线入口。
 
+### assistant-ui LangChain Runtime
+
+- Desktop renderer 使用 `@assistant-ui/react-langchain` 的 `useStreamRuntime` 连接 `http://127.0.0.1:2024`，`assistantId` 固定为 `agent`。
+- 前端不再依赖 `@assistant-ui/react-langgraph`、`@assistant-ui/react-markdown`、`assistant-stream` 或自定义 LangGraph stream/thread adapter。
+- Model Selector 只展示后端当前启用的 allowlist model id，并把选择写入 LangGraph `context.model` / `context.reasoning_effort`。
+- assistant 文本使用 `@assistant-ui/react-streamdown` 和 Streamdown 插件渲染；reasoning 与 tool-call UI 使用 assistant-ui 官方 `MessagePrimitive.GroupedParts`、Reasoning、ToolGroup 和 ToolFallback。
+- Deep Agents todo list 来自 LangChain stream state 的 `todos`，frontend 不维护自研 todo store。
+- interrupt resume 使用 `@assistant-ui/react-langchain` 的 interrupt hooks 和 LangGraph SDK `Command` payload 的 `resume` 语义。
+
 ## 主流程
 
 ```mermaid
