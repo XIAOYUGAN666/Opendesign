@@ -18,7 +18,7 @@ import {
   type ReasoningMessagePartComponent,
   type ReasoningGroupComponent,
 } from "@assistant-ui/react";
-import { MarkdownText } from "@/components/assistant-ui/markdown-text";
+import { StreamdownText } from "@/components/assistant-ui/streamdown-text";
 import {
   Collapsible,
   CollapsibleContent,
@@ -299,7 +299,7 @@ function ReasoningText({
   );
 }
 
-const ReasoningImpl: ReasoningMessagePartComponent = () => <MarkdownText />;
+const ReasoningImpl: ReasoningMessagePartComponent = () => <StreamdownText />;
 
 const ReasoningGroupImpl: ReasoningGroupComponent = ({
   children,
