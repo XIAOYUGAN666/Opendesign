@@ -31,6 +31,7 @@ def test_mainline_settings_defaults_and_model_env(monkeypatch: pytest.MonkeyPatc
     monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
     monkeypatch.delenv("OPENDESIGN_ENABLE_DEEPSEEK", raising=False)
     monkeypatch.delenv("LANGSMITH_API_KEY", raising=False)
+    monkeypatch.delenv("LANGSMITH_PROJECT", raising=False)
     monkeypatch.delenv("LANGSMITH_ENDPOINT", raising=False)
     monkeypatch.delenv("LANGSMITH_WORKSPACE_ID", raising=False)
     monkeypatch.setenv(
