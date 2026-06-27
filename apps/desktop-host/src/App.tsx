@@ -1,7 +1,7 @@
 import { AssistantShell } from "./assistant/AssistantShell";
 import { RuntimeProvider } from "./assistant/RuntimeProvider";
 import { ComposerToolBar } from "./tools/ComposerToolBar";
-import { CapabilityManagerProvider } from "./capabilities/CapabilityManagerProvider";
+import { McpServerManagerProvider } from "./mcp/McpServerManagerProvider";
 import {
   AppNavigationProvider,
 } from "./navigation/AppNavigation";
@@ -9,11 +9,11 @@ import {
 export function App() {
   return (
     <RuntimeProvider>
-      <CapabilityManagerProvider>
+      <McpServerManagerProvider>
         <AppNavigationProvider>
           <DesktopApp />
         </AppNavigationProvider>
-      </CapabilityManagerProvider>
+      </McpServerManagerProvider>
     </RuntimeProvider>
   );
 }

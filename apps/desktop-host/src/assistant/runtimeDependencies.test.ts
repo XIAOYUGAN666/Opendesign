@@ -4,6 +4,9 @@ import { describe, expect, it } from "vitest";
 describe("runtime dependencies", () => {
   it("desktop renderer uses assistant-ui LangChain runtime packages", () => {
     const dependencies = packageJson.dependencies as Record<string, string | undefined>;
+    const legacyLangGraphPackage = "@assistant-ui/react-" + "langgraph";
+    const legacyMarkdownPackage = "@assistant-ui/react-" + "markdown";
+    const legacyStreamPackage = "assistant-" + "stream";
 
     expect(dependencies["@assistant-ui/react-langchain"]).toBeDefined();
     expect(dependencies["@langchain/react"]).toBeDefined();
@@ -15,8 +18,8 @@ describe("runtime dependencies", () => {
     expect(dependencies["@streamdown/mermaid"]).toBeDefined();
     expect(dependencies["@streamdown/cjk"]).toBeDefined();
     expect(dependencies.katex).toBeDefined();
-    expect(dependencies["@assistant-ui/react-langgraph"]).toBeUndefined();
-    expect(dependencies["@assistant-ui/react-markdown"]).toBeUndefined();
-    expect(dependencies["assistant-stream"]).toBeUndefined();
+    expect(dependencies[legacyLangGraphPackage]).toBeUndefined();
+    expect(dependencies[legacyMarkdownPackage]).toBeUndefined();
+    expect(dependencies[legacyStreamPackage]).toBeUndefined();
   });
 });

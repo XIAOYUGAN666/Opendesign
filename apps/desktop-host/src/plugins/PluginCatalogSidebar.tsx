@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { providerStatusLabel } from "@/mcp/McpStatusBadge";
-import { useCapabilityManager } from "@/capabilities/CapabilityManagerProvider";
+import { mcpStatusLabel } from "@/mcp/McpStatusBadge";
+import { useMcpServerManager } from "@/mcp/McpServerManagerProvider";
 import { BoxesIcon } from "lucide-react";
 
 type PluginCatalogSidebarProps = {
@@ -13,7 +13,7 @@ export function PluginCatalogSidebar({
   selectedPluginId,
   onSelectPlugin,
 }: PluginCatalogSidebarProps) {
-  const manager = useCapabilityManager();
+  const manager = useMcpServerManager();
 
   return (
     <nav
@@ -27,13 +27,12 @@ export function PluginCatalogSidebar({
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
         {manager.catalog.map((plugin) => {
           const selected = plugin.id === selectedPluginId;
-          const provider = manager.providerById(plugin.id);
           const status =
-            manager.installingProviderId === plugin.id
+            manager.mutatingServerId === plugin.id
               ? "安装中"
               : plugin.installState === "not_installed"
                 ? "未安装"
-                : providerStatusLabel(provider?.status);
+                : mcpStatusLabel(manager.statusForPlugin(plugin));
 
           return (
             <Button

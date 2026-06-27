@@ -1,13 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  getCapabilityRegistry,
-  getToolRuntimeState,
-  installProvider,
-  refreshProviderHealth,
-  setRuntimeToolEnabled,
-  startProvider,
-  stopProvider,
+  installMcpServer,
+  listPlugins,
+  listRecentToolCalls,
+  refreshMcpHealth,
+  startAgentServer,
+  startMcpServer,
+  stopMcpServer,
 } from "../lib/commands";
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -19,58 +19,51 @@ describe("commands", () => {
     vi.clearAllMocks();
   });
 
-  it("gets tool runtime state through the Tauri command", async () => {
-    const snapshot = { version: 1, revision: 1, providers: [], tools: [] };
-    vi.mocked(invoke).mockResolvedValueOnce(snapshot);
+  it("starts the agent server", async () => {
+    vi.mocked(invoke).mockResolvedValueOnce(undefined);
 
-    await expect(getToolRuntimeState()).resolves.toBe(snapshot);
+    await startAgentServer();
 
-    expect(invoke).toHaveBeenCalledWith("get_tool_runtime_state");
+    expect(invoke).toHaveBeenCalledWith("start_agent_server");
   });
 
-  it("gets capability registry through the Tauri command", async () => {
-    const snapshot = { version: 1, capabilities: [] };
-    vi.mocked(invoke).mockResolvedValueOnce(snapshot);
+  it("lists MCP plugins", async () => {
+    const plugins = [{ id: "server-a" }];
+    vi.mocked(invoke).mockResolvedValueOnce(plugins);
 
-    await expect(getCapabilityRegistry()).resolves.toBe(snapshot);
+    await expect(listPlugins()).resolves.toBe(plugins);
 
-    expect(invoke).toHaveBeenCalledWith("get_capability_registry");
+    expect(invoke).toHaveBeenCalledWith("list_plugins");
   });
 
-  it("sets runtime tool enabled through the Tauri command", async () => {
-    const snapshot = { version: 1, revision: 2, providers: [], tools: [] };
-    vi.mocked(invoke).mockResolvedValueOnce(snapshot);
-
-    await expect(
-      setRuntimeToolEnabled("opendesign-system", "web_search", true),
-    ).resolves.toBe(snapshot);
-
-    expect(invoke).toHaveBeenCalledWith("set_runtime_tool_enabled", {
-      providerId: "opendesign-system",
-      toolName: "web_search",
-      enabled: true,
-    });
-  });
-
-  it("uses generic provider runtime commands", async () => {
+  it("uses MCP server lifecycle commands", async () => {
     vi.mocked(invoke).mockResolvedValue(undefined);
 
-    await installProvider("provider-a");
-    await startProvider("provider-a");
-    await stopProvider("provider-a");
-    await refreshProviderHealth("provider-a");
+    await installMcpServer("server-a");
+    await startMcpServer("server-a");
+    await stopMcpServer("server-a");
+    await refreshMcpHealth("server-a");
 
-    expect(invoke).toHaveBeenNthCalledWith(1, "install_provider", {
-      providerId: "provider-a",
+    expect(invoke).toHaveBeenNthCalledWith(1, "install_plugin", {
+      pluginId: "server-a",
     });
-    expect(invoke).toHaveBeenNthCalledWith(2, "start_provider", {
-      providerId: "provider-a",
+    expect(invoke).toHaveBeenNthCalledWith(2, "start_mcp_server", {
+      serverId: "server-a",
     });
-    expect(invoke).toHaveBeenNthCalledWith(3, "stop_provider", {
-      providerId: "provider-a",
+    expect(invoke).toHaveBeenNthCalledWith(3, "stop_mcp_server", {
+      serverId: "server-a",
     });
-    expect(invoke).toHaveBeenNthCalledWith(4, "refresh_provider_health", {
-      providerId: "provider-a",
+    expect(invoke).toHaveBeenNthCalledWith(4, "refresh_mcp_health", {
+      serverId: "server-a",
     });
+  });
+
+  it("lists recent tool calls", async () => {
+    const calls = [{ id: "call-1" }];
+    vi.mocked(invoke).mockResolvedValueOnce(calls);
+
+    await expect(listRecentToolCalls(25)).resolves.toBe(calls);
+
+    expect(invoke).toHaveBeenCalledWith("list_recent_tool_calls", { limit: 25 });
   });
 });

@@ -1,10 +1,7 @@
 import { cn } from "@/lib/utils";
-import type {
-  CapabilityProviderItem,
-} from "@/lib/capabilityManager";
-import type { RuntimeProviderStatus } from "@/lib/toolRuntimeState";
+import type { McpServerStatus } from "./McpServerManagerProvider";
 
-export function providerStatusLabel(status: RuntimeProviderStatus | undefined) {
+export function mcpStatusLabel(status: McpServerStatus | undefined) {
   switch (status) {
     case "running":
       return "运行中";
@@ -44,20 +41,19 @@ export function toolDisplayName(tool: {
 }
 
 export function McpStatusBadge({
-  provider,
+  status,
   className,
 }: {
-  provider: CapabilityProviderItem | null;
+  status: McpServerStatus | undefined;
   className?: string;
 }) {
-  const status = provider?.status;
   return (
     <span
       className={cn(
         "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium",
         status === "running" && "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
         status === "error" && "bg-destructive/10 text-destructive",
-        (!status || status === "stopped" || status === "unknown") &&
+        (!status || status === "stopped" || status === "not_installed") &&
           "bg-muted text-muted-foreground",
         className,
       )}
@@ -67,11 +63,11 @@ export function McpStatusBadge({
           "size-1.5 rounded-full",
           status === "running" && "bg-emerald-500",
           status === "error" && "bg-destructive",
-          (!status || status === "stopped" || status === "unknown") &&
+          (!status || status === "stopped" || status === "not_installed") &&
             "bg-muted-foreground/60",
         )}
       />
-      {providerStatusLabel(status)}
+      {mcpStatusLabel(status)}
     </span>
   );
 }

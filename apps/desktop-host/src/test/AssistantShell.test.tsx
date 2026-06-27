@@ -46,8 +46,8 @@ vi.mock("@/assistant/todoList/DeepAgentTodoList", () => ({
   DeepAgentTodoList: () => <aside aria-label="任务进度" />,
 }));
 
-vi.mock("@/capabilities/CapabilityManagerProvider", () => ({
-  useCapabilityManager: () => ({
+vi.mock("@/mcp/McpServerManagerProvider", () => ({
+  useMcpServerManager: () => ({
     catalog: [
       {
         id: "dlubal-rfem-mcp_server",
@@ -58,24 +58,18 @@ vi.mock("@/capabilities/CapabilityManagerProvider", () => ({
         installState: "not_installed",
       },
     ],
-    providers: [],
-    tools: [],
     history: [],
     isLoading: false,
     isMutating: false,
-    installingProviderId: null,
+    mutatingServerId: null,
     error: null,
-    enabledToolsCount: 0,
-    approvalToolsCount: 0,
-    installProvider: vi.fn(),
-    startProvider: vi.fn(),
-    stopProvider: vi.fn(),
+    installServer: vi.fn(),
+    startServer: vi.fn(),
+    stopServer: vi.fn(),
     refreshHealth: vi.fn(),
-    setCapabilityEnabled: vi.fn(),
-    refreshHistory: vi.fn(),
     reload: vi.fn(),
-    providerById: () => null,
-    toolsByProvider: () => [],
+    serverById: () => null,
+    statusForPlugin: () => "not_installed",
   }),
 }));
 

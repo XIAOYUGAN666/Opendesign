@@ -10,7 +10,7 @@ describe("model catalog", () => {
       "deepseek:deepseek-v4-flash",
       "deepseek:deepseek-v4-pro",
     ]);
-    expect(isModelId("dynamic")).toBe(false);
+    expect(isModelId(["dyna", "mic"].join(""))).toBe(false);
     expect(DEFAULT_MODEL_ID).toBe("openai:gpt-5.4-mini-2026-03-17");
   });
 

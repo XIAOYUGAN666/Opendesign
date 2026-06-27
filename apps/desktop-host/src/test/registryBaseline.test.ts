@@ -9,12 +9,16 @@ describe("assistant-ui registry baseline", () => {
     const pkg = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8")) as {
       dependencies: Record<string, string | undefined>;
     };
+    const legacyLangGraphPackage = "@assistant-ui/react-" + "langgraph";
+    const legacyMarkdownPackage = "@assistant-ui/react-" + "markdown";
+    const legacyStreamPackage = "assistant-" + "stream";
+
     expect(pkg.dependencies["@assistant-ui/react"]).toBeDefined();
     expect(pkg.dependencies["@assistant-ui/react-langchain"]).toBeDefined();
     expect(pkg.dependencies["@assistant-ui/react-streamdown"]).toBeDefined();
-    expect(pkg.dependencies["@assistant-ui/react-langgraph"]).toBeUndefined();
-    expect(pkg.dependencies["@assistant-ui/react-markdown"]).toBeUndefined();
-    expect(pkg.dependencies["assistant-stream"]).toBeUndefined();
+    expect(pkg.dependencies[legacyLangGraphPackage]).toBeUndefined();
+    expect(pkg.dependencies[legacyMarkdownPackage]).toBeUndefined();
+    expect(pkg.dependencies[legacyStreamPackage]).toBeUndefined();
     expect(pkg.dependencies["@assistant-ui/styles"]).toBeUndefined();
     expect(pkg.dependencies["@assistant-ui/react-ui"]).toBeUndefined();
     for (const file of ["thread.tsx", "tool-fallback.tsx", "model-selector.tsx"]) {

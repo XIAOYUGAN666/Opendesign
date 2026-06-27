@@ -1,12 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import {
-  McpStatusBadge,
-  providerStatusLabel,
-  riskLabel,
-} from "@/mcp/McpStatusBadge";
-import { McpToolList } from "@/mcp/McpToolList";
-import { useCapabilityManager } from "@/capabilities/CapabilityManagerProvider";
+import { McpStatusBadge, mcpStatusLabel, riskLabel } from "@/mcp/McpStatusBadge";
+import { useMcpServerManager } from "@/mcp/McpServerManagerProvider";
 import {
   DownloadIcon,
   PowerIcon,
@@ -19,7 +14,7 @@ type PluginDetailsViewProps = {
 };
 
 export function PluginDetailsView({ pluginId }: PluginDetailsViewProps) {
-  const manager = useCapabilityManager();
+  const manager = useMcpServerManager();
   const plugin =
     manager.catalog.find((candidate) => candidate.id === pluginId) ??
     manager.catalog[0];
@@ -35,16 +30,14 @@ export function PluginDetailsView({ pluginId }: PluginDetailsViewProps) {
     );
   }
 
-  const provider = manager.providerById(plugin.id);
-  const providerTools = manager.toolsByProvider(plugin.id);
-  const enabledProviderToolsCount = providerTools.filter((tool) => tool.enabled).length;
-  const isInstalled = plugin.installState === "installed";
-  const isInstalling = manager.installingProviderId === plugin.id;
-  const isRunning = provider?.status === "running";
+  const server = manager.serverById(plugin.id);
+  const status = manager.statusForPlugin(plugin);
+  const isInstalled = plugin.installState === "installed" || status !== "not_installed";
+  const isRunning = status === "running";
+  const isMutating = manager.mutatingServerId === plugin.id || manager.isMutating;
   const history = manager.history.filter(
     (record) => record.providerId === plugin.id,
   );
-  const primaryDisabled = manager.isMutating || isInstalling;
 
   return (
     <main
@@ -62,29 +55,29 @@ export function PluginDetailsView({ pluginId }: PluginDetailsViewProps) {
             </p>
             <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               <span>Version {plugin.version}</span>
-              <span>Provider ID: {plugin.id}</span>
+              <span>MCP Server ID: {plugin.id}</span>
             </div>
           </div>
-          <McpStatusBadge provider={provider} />
+          <McpStatusBadge status={status} />
         </div>
 
         <div className="mt-5 flex flex-wrap items-center gap-2">
           {!isInstalled ? (
             <Button
               type="button"
-              onClick={() => void manager.installProvider(plugin.id)}
-              disabled={primaryDisabled}
+              onClick={() => void manager.installServer(plugin.id)}
+              disabled={isMutating}
               aria-label={"安装 " + plugin.name}
             >
               <DownloadIcon className="size-4" />
-              {isInstalling ? "安装中" : "安装"}
+              {manager.mutatingServerId === plugin.id ? "安装中" : "安装"}
             </Button>
           ) : isRunning ? (
             <Button
               type="button"
               variant="outline"
-              onClick={() => void manager.stopProvider(plugin.id)}
-              disabled={primaryDisabled}
+              onClick={() => void manager.stopServer(plugin.id)}
+              disabled={isMutating}
             >
               <SquareIcon className="size-4" />
               停止
@@ -92,11 +85,11 @@ export function PluginDetailsView({ pluginId }: PluginDetailsViewProps) {
           ) : (
             <Button
               type="button"
-              onClick={() => void manager.startProvider(plugin.id)}
-              disabled={primaryDisabled}
+              onClick={() => void manager.startServer(plugin.id)}
+              disabled={isMutating}
             >
               <PowerIcon className="size-4" />
-              {provider?.status === "error" ? "重试启动" : "启动"}
+              {status === "error" ? "重试启动" : "启动"}
             </Button>
           )}
           {isInstalled ? (
@@ -104,7 +97,7 @@ export function PluginDetailsView({ pluginId }: PluginDetailsViewProps) {
               type="button"
               variant="outline"
               onClick={() => void manager.refreshHealth(plugin.id)}
-              disabled={primaryDisabled}
+              disabled={isMutating}
             >
               <RefreshCwIcon className="size-4" />
               重新检查
@@ -112,9 +105,9 @@ export function PluginDetailsView({ pluginId }: PluginDetailsViewProps) {
           ) : null}
         </div>
 
-        {manager.error || provider?.error ? (
+        {manager.error || server?.error ? (
           <p className="mt-4 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
-            {manager.error || provider?.error}
+            {manager.error || server?.error}
           </p>
         ) : null}
       </div>
@@ -122,65 +115,47 @@ export function PluginDetailsView({ pluginId }: PluginDetailsViewProps) {
       <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-6 py-5">
         <section className="grid gap-3 text-sm sm:grid-cols-2 xl:grid-cols-4">
           <Detail label="安装状态" value={isInstalled ? "已安装" : "未安装"} />
-          <Detail label="运行状态" value={providerStatusLabel(provider?.status)} />
-          <Detail label="Endpoint" value={provider?.endpoint ?? "未连接"} mono />
-          <Detail label="工具数量" value={String(providerTools.length)} />
+          <Detail label="运行状态" value={mcpStatusLabel(status)} />
+          <Detail label="Endpoint" value={server?.url ?? "未连接"} mono />
+          <Detail label="最近调用" value={String(history.length)} />
         </section>
 
         {isInstalled ? (
-          <>
-            <section className="space-y-2">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-medium">工具</h2>
-                <span className="text-xs text-muted-foreground">
-                  {enabledProviderToolsCount}/{providerTools.length} 已启用
-                </span>
-              </div>
-              <McpToolList
-                tools={providerTools}
-                isMutating={manager.isMutating}
-                onToggleTool={(toolName, enabled) =>
-                  void manager.setCapabilityEnabled(plugin.id, toolName, enabled)
-                }
-              />
-            </section>
-
-            <section className="space-y-2">
-              <h2 className="text-sm font-medium">最近调用</h2>
-              <ul className="space-y-1.5" aria-label="最近调用">
-                {history.map((record) => (
-                  <li
-                    key={record.id}
-                    className="rounded-lg border border-border/60 px-3 py-2 text-xs"
-                  >
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="truncate font-mono">{record.toolName}</span>
-                      <span
-                        className={cn(
-                          "rounded-full px-1.5 py-0.5",
-                          record.status === "complete"
-                            ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                            : "bg-destructive/10 text-destructive",
-                        )}
-                      >
-                        {record.status === "complete" ? "完成" : "错误"}
-                      </span>
-                    </div>
-                    <div className="mt-1 flex flex-wrap gap-2 text-muted-foreground">
-                      <span>{riskLabel(record.risk)}</span>
-                      <span>{record.durationMs} ms</span>
-                      <span>{record.startedAt}</span>
-                    </div>
-                  </li>
-                ))}
-                {history.length === 0 ? (
-                  <li className="rounded-lg border border-dashed px-3 py-6 text-center text-sm text-muted-foreground">
-                    暂无调用记录
-                  </li>
-                ) : null}
-              </ul>
-            </section>
-          </>
+          <section className="space-y-2">
+            <h2 className="text-sm font-medium">最近调用</h2>
+            <ul className="space-y-1.5" aria-label="最近调用">
+              {history.map((record) => (
+                <li
+                  key={record.id}
+                  className="rounded-lg border border-border/60 px-3 py-2 text-xs"
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="truncate font-mono">{record.toolName}</span>
+                    <span
+                      className={cn(
+                        "rounded-full px-1.5 py-0.5",
+                        record.status === "complete"
+                          ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                          : "bg-destructive/10 text-destructive",
+                      )}
+                    >
+                      {record.status === "complete" ? "完成" : "错误"}
+                    </span>
+                  </div>
+                  <div className="mt-1 flex flex-wrap gap-2 text-muted-foreground">
+                    <span>{riskLabel(record.risk)}</span>
+                    <span>{record.durationMs} ms</span>
+                    <span>{record.startedAt}</span>
+                  </div>
+                </li>
+              ))}
+              {history.length === 0 ? (
+                <li className="rounded-lg border border-dashed px-3 py-6 text-center text-sm text-muted-foreground">
+                  暂无调用记录
+                </li>
+              ) : null}
+            </ul>
+          </section>
         ) : null}
       </div>
     </main>

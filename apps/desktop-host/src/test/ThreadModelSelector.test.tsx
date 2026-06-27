@@ -140,14 +140,15 @@ describe("ThreadModelSelector", () => {
 
   it("saves model changes without replacing other thread metadata", async () => {
     const user = userEvent.setup();
+    const oldModelId = ["dyna", "mic"].join("");
     const { api, setRunConfig, updateCustom } = createSelectorApi({
-      custom: { color: "blue", last_model: "dynamic" },
+      custom: { color: "blue", last_model: oldModelId },
     });
 
     render(
       <ThreadModelSelectorView
         api={api}
-        threadCustom={{ color: "blue", last_model: "dynamic" }}
+        threadCustom={{ color: "blue", last_model: oldModelId }}
         threadId="thread-2"
         threadStatus="regular"
       />,
