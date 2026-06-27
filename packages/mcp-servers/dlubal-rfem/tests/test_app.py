@@ -10,10 +10,10 @@ from unittest.mock import ANY, MagicMock
 import pytest
 from pydantic import SecretStr
 
-from dlubal_rfem_mcp_server.app import TOOL_NAMES, create_app
+import server
+from dlubal_rfem_mcp_server.app import TOOL_NAMES, create_app, mcp
 from dlubal_rfem_mcp_server.config import Settings
 from dlubal_rfem_mcp_server.history import ToolHistoryStore
-from server import parse_args
 
 
 OPENAI_TOOL_NAME_PATTERN = re.compile(r"^[a-zA-Z0-9_-]+$")
@@ -43,6 +43,33 @@ def make_objects() -> MagicMock:
     objects.create_object_list.return_value = {"status": "complete"}
     objects.create_object.return_value = {"status": "complete"}
     return objects
+
+
+def test_tool_names_cover_manifest_e2e_contract() -> None:
+    assert TOOL_NAMES == (
+        "dlubal_rfem_start_rfem",
+        "dlubal_rfem_health_check",
+        "dlubal_rfem_get_active_model_info",
+        "dlubal_rfem_run_calculation",
+        "dlubal_rfem_run_rfem_script",
+        "dlubal_rfem_close_all_models",
+        "dlubal_rfem_create_model",
+        "dlubal_rfem_get_object_list",
+        "dlubal_rfem_get_object_id_list",
+        "dlubal_rfem_get_object",
+        "dlubal_rfem_update_object_list",
+        "dlubal_rfem_update_object",
+        "dlubal_rfem_delete_object_list",
+        "dlubal_rfem_delete_object",
+        "dlubal_rfem_create_object_list",
+        "dlubal_rfem_create_object",
+        "dlubal_rfem_list_dlubal_api_files",
+        "dlubal_rfem_get_pydantic_schema",
+    )
+
+
+def test_fastmcp_app_is_named_for_desktop_provider() -> None:
+    assert mcp.name == "dlubal-rfem"
 
 
 @pytest.mark.asyncio
@@ -167,11 +194,25 @@ async def test_run_script_uses_session_and_script_executor(tmp_path: Path) -> No
     )
 
 
-def test_cli_parses_transport_without_loading_settings() -> None:
-    args = parse_args(
-        ["--host", "127.0.0.1", "--port", "9876", "--transport", "streamable-http"]
+def test_server_main_runs_package_mcp_without_loading_settings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[dict[str, object]] = []
+    monkeypatch.setenv("PORT", "9876")
+    monkeypatch.setattr(
+        server,
+        "mcp",
+        SimpleNamespace(run=lambda **kwargs: calls.append(kwargs)),
     )
 
-    assert args.host == "127.0.0.1"
-    assert args.port == 9876
-    assert args.transport == "streamable-http"
+    server.main()
+
+    assert calls == [
+        {
+            "transport": "http",
+            "host": "127.0.0.1",
+            "port": 9876,
+            "path": "/mcp",
+            "show_banner": False,
+        }
+    ]

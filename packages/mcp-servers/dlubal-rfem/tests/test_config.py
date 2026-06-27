@@ -109,8 +109,14 @@ def test_manifest_uses_final_provider_contract() -> None:
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
 
     assert manifest["id"] == "dlubal-rfem-mcp_server"
-    assert manifest["command"]["envFileEnv"] == "OPENDESIGN_ENV_FILE"
-    assert manifest["transport"]["type"] == "streamable-http"
+    assert manifest.get("command") is None
+    assert manifest["transport"] == {
+        "type": "http",
+        "endpointMode": "streamable_http",
+        "host": "127.0.0.1",
+        "portEnv": "PORT",
+        "path": "/mcp",
+    }
     assert len(manifest["tools"]) == 18
 
     required_fields = {

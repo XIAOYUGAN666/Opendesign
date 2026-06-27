@@ -82,20 +82,12 @@ impl RfemRuntime {
             self.history_path.clone().into_os_string(),
         );
         env.insert(
-            "OPENDESIGN_RFEM_MCP_PORT".to_string(),
+            "PORT".to_string(),
             OsString::from(port.to_string()),
         );
         ProviderProcessSpec {
             program: self.python.clone(),
-            args: vec![
-                "server.py".to_string(),
-                "--host".to_string(),
-                "127.0.0.1".to_string(),
-                "--port".to_string(),
-                port.to_string(),
-                "--transport".to_string(),
-                "streamable-http".to_string(),
-            ],
+            args: vec!["server.py".to_string()],
             cwd: self.package_dir.clone(),
             env,
         }

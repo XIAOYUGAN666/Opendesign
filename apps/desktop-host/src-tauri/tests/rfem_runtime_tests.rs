@@ -84,9 +84,11 @@ fn launch_spec_passes_env_file_path_without_expanding_secret() {
         spec.env.get("OPENDESIGN_ENV_FILE"),
         Some(&env_file.into_os_string())
     );
+    assert_eq!(spec.env.get("PORT"), Some(&"8765".into()));
     assert!(!spec.env.contains_key("DLUBAL_RFEM_API_KEY"));
+    assert!(!spec.env.contains_key("OPENDESIGN_RFEM_MCP_PORT"));
     assert!(!spec.env.contains_key("PYTHONPATH"));
-    assert!(spec.args.windows(2).any(|args| args == ["--port", "8765"]));
+    assert_eq!(spec.args, vec!["server.py".to_string()]);
 }
 
 #[test]
