@@ -3,29 +3,53 @@ import pytest
 from app.settings import MissingSettingsError, load_settings
 
 
-REQUIRED = ("DEEPSEEK_API_KEY", "OPENAI_API_KEY")
-
-
-def test_load_settings_requires_all_provider_keys(monkeypatch: pytest.MonkeyPatch) -> None:
-    for key in REQUIRED:
-        monkeypatch.delenv(key, raising=False)
+def test_load_settings_requires_openai_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+    monkeypatch.delenv("OPENDESIGN_ENABLE_DEEPSEEK", raising=False)
 
     with pytest.raises(MissingSettingsError) as exc_info:
         load_settings()
 
-    assert exc_info.value.missing == REQUIRED
-    assert "DEEPSEEK_API_KEY" in str(exc_info.value)
+    assert exc_info.value.missing == ("OPENAI_API_KEY",)
+    assert "OPENAI_API_KEY" in str(exc_info.value)
 
 
-def test_langsmith_key_is_optional(monkeypatch: pytest.MonkeyPatch) -> None:
-    for key in REQUIRED:
-        monkeypatch.setenv(key, f"test-{key.lower()}")
-    monkeypatch.delenv("TAVILY_API_KEY", raising=False)
+def test_load_settings_requires_deepseek_key_only_when_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "test-openai")
+    monkeypatch.setenv("OPENDESIGN_ENABLE_DEEPSEEK", "true")
+    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+
+    with pytest.raises(MissingSettingsError) as exc_info:
+        load_settings()
+
+    assert exc_info.value.missing == ("DEEPSEEK_API_KEY",)
+
+
+def test_mainline_settings_defaults_and_model_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "test-openai")
+    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+    monkeypatch.delenv("OPENDESIGN_ENABLE_DEEPSEEK", raising=False)
     monkeypatch.delenv("LANGSMITH_API_KEY", raising=False)
+    monkeypatch.delenv("LANGSMITH_ENDPOINT", raising=False)
+    monkeypatch.delenv("LANGSMITH_WORKSPACE_ID", raising=False)
+    monkeypatch.setenv(
+        "OPENDESIGN_ENABLED_MODEL_IDS",
+        "openai:gpt-5.4-mini-2026-03-17, openai:gpt-5.4-nano-2026-03-17",
+    )
+    monkeypatch.setenv("OPENDESIGN_DEFAULT_MODEL_ID", "openai:gpt-5.4-nano-2026-03-17")
 
     settings = load_settings()
 
     assert settings.tavily_api_key is None
     assert settings.langsmith_api_key is None
+    assert settings.langsmith_project == "opendesign-mainline-local"
+    assert settings.langsmith_endpoint is None
+    assert settings.langsmith_workspace_id is None
+    assert settings.enabled_model_ids == (
+        "openai:gpt-5.4-mini-2026-03-17",
+        "openai:gpt-5.4-nano-2026-03-17",
+    )
+    assert settings.default_model_id == "openai:gpt-5.4-nano-2026-03-17"
     assert settings.model_timeout_seconds == 60.0
     assert settings.model_max_retries == 2
