@@ -60,7 +60,7 @@ hr { border: none; border-top: 1px solid var(--border); margin: 40px 0; }
 <div class="container">
 
 <h1>Opendesign — Complete Call Flow &amp; Architecture Documentation</h1>
-<p class="subtitle">Generated from graphify knowledge graph: 5298 nodes, 7894 edges, 431 communities. Commit: 09efa35</p>
+<p class="subtitle">Generated from graphify knowledge graph: 5364 nodes, 7955 edges, 440 communities. Commit: 526a5b2</p>
 
 <div class="nav">
     <a href="#overview">Architecture Overview</a>
@@ -74,7 +74,7 @@ hr { border: none; border-top: 1px solid var(--border); margin: 40px 0; }
     <a href="#tests-fixtures">Tests &amp; Fixtures</a>
     <a href="#swarm-scripts-ts">Swarm Scripts TS</a>
     <a href="#model-selector-tsx">Model Selector TSX</a>
-    <a href="#tool-fallback-tsx">Tool Fallback TSX</a>
+    <a href="#runtime-provider-tsx">Runtime Provider TSX</a>
     <a href="#tool-contracts-schemas-mcp-server">Tool Contracts Schemas MCP Server</a>
     <a href="#hidden-tool">Hidden Tool</a>
     <a href="#community-271">Community 271</a>
@@ -88,48 +88,48 @@ hr { border: none; border-top: 1px solid var(--border); margin: 40px 0; }
 
 %%{init: {"theme": "dark", "themeVariables": {"fontSize": "15.0px", "fontFamily": "Segoe UI, system-ui, sans-serif", "primaryColor": "#1e293b", "primaryTextColor": "#e2e8f0", "primaryBorderColor": "#38bdf8", "secondaryColor": "#0f172a", "tertiaryColor": "#334155", "lineColor": "#64748b", "textColor": "#e2e8f0"}, "flowchart": {"htmlLabels": true, "curve": "basis", "nodeSpacing": 48, "rankSpacing": 64, "padding": 14, "diagramPadding": 10, "useMaxWidth": true}}}%%
 flowchart LR
-    EXTRACT_PIPELINE_5F350230("Extraction Pipeline<br/><small>64 nodes</small>")
+    EXTRACT_PIPELINE_5F350230("Extraction Pipeline<br/><small>54 nodes</small>")
     class EXTRACT_PIPELINE_5F350230 module;
-    BUILD_GRAPH_321CBB04("Graph Build<br/><small>1156 nodes</small>")
+    BUILD_GRAPH_321CBB04("Graph Build<br/><small>1158 nodes</small>")
     class BUILD_GRAPH_321CBB04 module;
     ANALYSIS_CLUSTERING_C79796DA("Analysis &amp; Clustering<br/><small>50 nodes</small>")
     class ANALYSIS_CLUSTERING_C79796DA module;
     OUTPUTS_DOCS_ED82387C("Outputs &amp; Docs<br/><small>17 nodes</small>")
     class OUTPUTS_DOCS_ED82387C module;
-    CLI_SKILLS_9964CBB8("CLI &amp; Skill Installers<br/><small>1892 nodes</small>")
+    CLI_SKILLS_9964CBB8("CLI &amp; Skill Installers<br/><small>1923 nodes</small>")
     class CLI_SKILLS_9964CBB8 module;
-    INGEST_CACHE_UPDATE_FF457338("Ingestion &amp; Updates<br/><small>365 nodes</small>")
+    INGEST_CACHE_UPDATE_FF457338("Ingestion &amp; Updates<br/><small>396 nodes</small>")
     class INGEST_CACHE_UPDATE_FF457338 module;
     SERVE_API_35EC8E86("Serving API<br/><small>128 nodes</small>")
     class SERVE_API_35EC8E86 module;
-    TESTS_FIXTURES_B84B1DCC("Tests &amp; Fixtures<br/><small>680 nodes</small>")
+    TESTS_FIXTURES_B84B1DCC("Tests &amp; Fixtures<br/><small>629 nodes</small>")
     class TESTS_FIXTURES_B84B1DCC module;
     SWARM_SCRIPTS_TS_23FF9C30("Swarm Scripts TS<br/><small>68 nodes</small>")
     class SWARM_SCRIPTS_TS_23FF9C30 module;
     MODEL_SELECTOR_TSX_E34F497A("Model Selector TSX<br/><small>40 nodes</small>")
     class MODEL_SELECTOR_TSX_E34F497A module;
-    TOOL_FALLBACK_TSX_B0C217BF("Tool Fallback TSX<br/><small>31 nodes</small>")
-    class TOOL_FALLBACK_TSX_B0C217BF module;
+    RUNTIME_PROVIDER_TSX_10A415A5("Runtime Provider TSX<br/><small>27 nodes</small>")
+    class RUNTIME_PROVIDER_TSX_10A415A5 module;
     TOOL_CONTRACTS_SCHEMAS_MCP_SERVER_29A8F450("Tool Contracts Schemas MCP Server<br/><small>23 nodes</small>")
     class TOOL_CONTRACTS_SCHEMAS_MCP_SERVER_29A8F450 module;
     HIDDEN_TOOL_E0307A8E("Hidden Tool<br/><small>22 nodes</small>")
     class HIDDEN_TOOL_E0307A8E module;
     COMMUNITY_271_D6B026BF("Community 271<br/><small>17 nodes</small>")
     class COMMUNITY_271_D6B026BF module;
-    OTHER_D0941E68("Other<br/><small>745 nodes</small>")
+    OTHER_D0941E68("Other<br/><small>812 nodes</small>")
     class OTHER_D0941E68 module;
     CLI_SKILLS_9964CBB8 -->|references x84| TESTS_FIXTURES_B84B1DCC
-    TESTS_FIXTURES_B84B1DCC -->|calls x60| CLI_SKILLS_9964CBB8
-    CLI_SKILLS_9964CBB8 -->|contains x58| OTHER_D0941E68
-    INGEST_CACHE_UPDATE_FF457338 -->|references x54| TESTS_FIXTURES_B84B1DCC
-    INGEST_CACHE_UPDATE_FF457338 -->|imports x24| CLI_SKILLS_9964CBB8
+    CLI_SKILLS_9964CBB8 -->|contains x59| OTHER_D0941E68
+    TESTS_FIXTURES_B84B1DCC -->|calls x55| CLI_SKILLS_9964CBB8
+    INGEST_CACHE_UPDATE_FF457338 -->|references x44| TESTS_FIXTURES_B84B1DCC
+    TESTS_FIXTURES_B84B1DCC -->|references x25| OTHER_D0941E68
+    INGEST_CACHE_UPDATE_FF457338 -->|calls x25| CLI_SKILLS_9964CBB8
     TESTS_FIXTURES_B84B1DCC -->|references x22| ANALYSIS_CLUSTERING_C79796DA
-    TESTS_FIXTURES_B84B1DCC -->|references x19| OTHER_D0941E68
+    OTHER_D0941E68 -->|calls x22| CLI_SKILLS_9964CBB8
+    RUNTIME_PROVIDER_TSX_10A415A5 -->|imports x21| CLI_SKILLS_9964CBB8
     TESTS_FIXTURES_B84B1DCC -->|imports x17| INGEST_CACHE_UPDATE_FF457338
-    OTHER_D0941E68 -->|contains x16| CLI_SKILLS_9964CBB8
-    TESTS_FIXTURES_B84B1DCC -->|imports x15| TOOL_FALLBACK_TSX_B0C217BF
+    MODEL_SELECTOR_TSX_E34F497A -->|imports x16| CLI_SKILLS_9964CBB8
     ANALYSIS_CLUSTERING_C79796DA -->|references x14| TESTS_FIXTURES_B84B1DCC
-    TOOL_FALLBACK_TSX_B0C217BF -->|calls x14| CLI_SKILLS_9964CBB8
     classDef entry fill:#422006,stroke:#fbbf24,color:#fde68a,stroke-width:1px;
     classDef api fill:#450a0a,stroke:#f87171,color:#fee2e2,stroke-width:1px;
     classDef async fill:#2e1065,stroke:#a78bfa,color:#ede9fe,stroke-width:1px;
@@ -146,19 +146,19 @@ flowchart LR
     <h4>Architecture Layers</h4>
     <table style="width:100%;font-size:0.85rem;">
       <tr><th>Layer</th><th>Nodes</th><th>Communities</th></tr>
-      <tr><td>Extraction Pipeline</td><td>64</td><td><code>182, 290, 130, 149, 373</code></td></tr><tr><td>Graph Build</td><td>1156</td><td><code>6, 13, 31, 30, 162, 37, 38, 40, 41, 45, 52, 53, 79, 61, 62, 63, 64, 65, 66, 72, 73, 74, 75, 80, 81, 82, 83, 93, 99, 87, 59, 94, 95, 96, 97, 98, 104, 105, 109, 110, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 133, 134, 135, 136, 143, 144, 145, 146, 147, 148, 173, 150, 151, 152, 186, 157, 160, 166, 167, 168, 169, 225, 178, 179, 180, 106, 187, 188, 190, 192, 193, 426, 111, 138, 197, 204, 205, 206, 207, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 221, 222, 223, 227, 385, 394, 396, 402, 411, 420, 432, 434, 240, 244, 262</code></td></tr><tr><td>Analysis &amp; Clustering</td><td>50</td><td><code>12, 389, 203</code></td></tr><tr><td>Outputs &amp; Docs</td><td>17</td><td><code>349, 364</code></td></tr><tr><td>CLI &amp; Skill Installers</td><td>1892</td><td><code>2, 43, 117, 11, 390, 27, 55, 139, 20, 22, 25, 36, 3, 100, 113, 92, 34, 14, 156, 46, 172, 174, 181, 60, 7, 89, 10, 44, 208, 68, 71, 132, 47, 49, 103, 112, 226, 307, 35, 76, 270, 273, 69, 116, 276, 336, 70, 282, 284, 5, 176, 209, 21, 289, 291, 154, 297, 302, 306, 91, 23, 308, 310, 317, 48, 108, 153, 159, 358, 115, 140, 328, 330, 340, 342, 393, 131, 161, 29, 355, 137, 141, 171, 357, 359, 360, 368, 369, 372, 375, 158, 163, 170, 362, 379, 380, 381, 384, 391, 175, 184, 229, 392, 397, 398, 183, 185, 195, 377, 405, 410, 414, 196, 199, 201, 417, 419, 230, 231, 232, 233, 234, 235, 236, 237, 238, 239, 428, 249, 252, 254, 258, 267, 268, 269, 430</code></td></tr><tr><td>Ingestion &amp; Updates</td><td>365</td><td><code>24, 90, 77, 224, 274, 17, 278, 281, 287, 295, 299, 312, 319, 320, 331, 333, 346, 361, 366, 164, 382, 387, 101, 399, 400, 401, 403, 406, 407, 408, 412, 421</code></td></tr><tr><td>Serving API</td><td>128</td><td><code>26, 50, 283, 261, 88, 313, 341, 388, 200</code></td></tr><tr><td>Tests &amp; Fixtures</td><td>680</td><td><code>0, 32, 9, 8, 177, 4, 19, 39, 28, 165, 67, 84, 18, 42, 51, 54, 78, 16, 220, 85, 86, 58, 155, 194, 371, 415, 374, 437, 245, 246, 436</code></td></tr><tr><td>Swarm Scripts TS</td><td>68</td><td><code>1</code></td></tr><tr><td>Model Selector TSX</td><td>40</td><td><code>15</code></td></tr><tr><td>Tool Fallback TSX</td><td>31</td><td><code>57</code></td></tr><tr><td>Tool Contracts Schemas MCP Server</td><td>23</td><td><code>189</code></td></tr><tr><td>Hidden Tool</td><td>22</td><td><code>191</code></td></tr><tr><td>Community 271</td><td>17</td><td><code>271</code></td></tr><tr><td>Other</td><td>745</td><td><code>272, 275, 277, 279, 280, 285, 286, 292, 293, 294, 300, 301, 303, 304, 305, 102, 107, 309, 311, 314, 315, 321, 33, 367, 56, 316, 318, 322, 323, 324, 202, 298, 325, 326, 327, 329, 332, 334, 335, 337, 338, 339, 343, 296, 345, 347, 348, 350, 351, 352, 353, 354, 356, 142, 288, 363, 365, 370, 376, 114, 378, 383, 386, 198, 344, 395, 404, 409, 413, 228, 416, 418, 241, 242, 243, 427, 429, 247, 248, 250, 251, 253, 255, 256, 257, 259, 260, 263, 264, 265, 266</code></td></tr>
+      <tr><td>Extraction Pipeline</td><td>54</td><td><code>182, 290, 130, 373</code></td></tr><tr><td>Graph Build</td><td>1158</td><td><code>6, 13, 31, 30, 162, 37, 38, 40, 41, 45, 52, 53, 61, 62, 63, 64, 65, 66, 72, 73, 74, 75, 59, 79, 80, 81, 82, 83, 87, 93, 94, 95, 96, 97, 98, 99, 104, 105, 109, 110, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 133, 134, 135, 136, 143, 144, 145, 146, 147, 148, 390, 150, 151, 152, 186, 157, 160, 166, 167, 168, 169, 225, 173, 178, 179, 180, 411, 106, 187, 188, 190, 192, 193, 209, 423, 111, 197, 204, 205, 206, 207, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 221, 222, 223, 227, 402, 420, 432, 434, 435, 438, 439, 240, 244, 262</code></td></tr><tr><td>Analysis &amp; Clustering</td><td>50</td><td><code>12, 389, 203</code></td></tr><tr><td>Outputs &amp; Docs</td><td>17</td><td><code>349, 364</code></td></tr><tr><td>CLI &amp; Skill Installers</td><td>1923</td><td><code>2, 3, 16, 11, 21, 43, 27, 55, 139, 20, 22, 25, 34, 100, 113, 92, 115, 69, 14, 156, 172, 174, 181, 46, 132, 153, 89, 208, 44, 71, 47, 49, 60, 36, 7, 226, 307, 35, 116, 270, 273, 78, 10, 276, 70, 282, 284, 33, 5, 176, 177, 289, 291, 154, 297, 298, 302, 306, 91, 117, 159, 308, 310, 317, 108, 161, 329, 358, 371, 68, 103, 328, 330, 340, 342, 142, 29, 355, 385, 137, 141, 357, 359, 360, 368, 369, 149, 372, 375, 158, 163, 170, 229, 379, 380, 381, 384, 391, 175, 362, 392, 393, 397, 398, 415, 183, 185, 195, 377, 405, 410, 414, 196, 199, 201, 417, 419, 230, 231, 232, 233, 234, 235, 236, 237, 238, 239, 428, 249, 252, 254, 258, 267, 268, 269, 430</code></td></tr><tr><td>Ingestion &amp; Updates</td><td>396</td><td><code>4, 24, 90, 224, 17, 274, 278, 281, 287, 295, 299, 312, 319, 320, 331, 333, 346, 361, 366, 164, 382, 387, 399, 400, 401, 403, 425, 406, 407, 408, 412, 421</code></td></tr><tr><td>Serving API</td><td>128</td><td><code>26, 50, 283, 261, 88, 313, 341, 388, 200</code></td></tr><tr><td>Tests &amp; Fixtures</td><td>629</td><td><code>0, 9, 8, 19, 32, 39, 165, 67, 23, 28, 84, 58, 42, 18, 51, 54, 131, 112, 76, 220, 85, 374, 155, 194, 171, 394, 396, 424, 431, 433, 437, 245, 246, 436</code></td></tr><tr><td>Swarm Scripts TS</td><td>68</td><td><code>1</code></td></tr><tr><td>Model Selector TSX</td><td>40</td><td><code>15</code></td></tr><tr><td>Runtime Provider TSX</td><td>27</td><td><code>77</code></td></tr><tr><td>Tool Contracts Schemas MCP Server</td><td>23</td><td><code>189</code></td></tr><tr><td>Hidden Tool</td><td>22</td><td><code>191</code></td></tr><tr><td>Community 271</td><td>17</td><td><code>271</code></td></tr><tr><td>Other</td><td>812</td><td><code>272, 275, 57, 277, 279, 280, 285, 286, 292, 293, 294, 48, 296, 300, 301, 303, 304, 305, 56, 101, 102, 107, 184, 309, 311, 314, 315, 316, 318, 321, 322, 323, 324, 86, 140, 202, 325, 326, 327, 332, 334, 335, 336, 337, 338, 339, 343, 345, 347, 348, 350, 351, 352, 353, 354, 356, 138, 288, 363, 365, 367, 370, 376, 422, 114, 378, 383, 386, 198, 344, 395, 404, 426, 409, 413, 228, 416, 418, 241, 242, 243, 427, 429, 247, 248, 250, 251, 253, 255, 256, 257, 259, 260, 263, 264, 265, 266</code></td></tr>
     </table>
   </div>
   <div class="card">
     <h4>Core Flow</h4>
-    <div class="arrow-chain">Swarm Scripts TS -&gt; Extraction Pipeline -&gt; Graph Build -&gt; Tests &amp; Fixtures -&gt; CLI &amp; Skill Installers -&gt; Other -&gt; Analysis &amp; Clustering</div>
+    <div class="arrow-chain">Extraction Pipeline -&gt; Graph Build -&gt; Tests &amp; Fixtures -&gt; CLI &amp; Skill Installers -&gt; Other -&gt; Ingestion &amp; Updates -&gt; Analysis &amp; Clustering</div>
   </div>
 </div>
 <div class="grid">
   <div class="card">
     <h4>Graph Report Highlights</h4>
     <ul>
-      <li>5298 nodes · 7894 edges · 431 communities (401 shown, 30 thin omitted)</li>
+      <li>5364 nodes · 7955 edges · 440 communities (408 shown, 32 thin omitted)</li>
       <li>Extraction: 94% EXTRACTED · 6% INFERRED · 0% AMBIGUOUS · INFERRED: 482 edges (avg confidence: 0.74)</li>
       <li>Token cost: 0 input · 0 output</li>
       <li>1. `cn()` - 132 edges</li>
@@ -170,12 +170,12 @@ flowchart LR
 <hr>
 <!-- ====== 2. Extraction Pipeline ====== -->
 <h2 id="extract-pipeline">2. Extraction Pipeline</h2>
-<p>Extraction Pipeline groups implementation around docs, development, testingmd, python, mostly in docs/DEVELOPMENT_TESTING.md, superpowers/plans/2026-06-23-desktop-capability-manager-runtime-state-implementation.md, scripts/sync-python-environments.ps1. This section covers 64 nodes and 67 internal edges; the diagram shows only representative relationships to stay readable.</p>
+<p>Extraction Pipeline groups implementation around docs, development, testingmd, python, mostly in docs/DEVELOPMENT_TESTING.md, superpowers/plans/2026-06-23-desktop-capability-manager-runtime-state-implementation.md, scripts/sync-python-environments.ps1. This section covers 54 nodes and 58 internal edges; the diagram shows only representative relationships to stay readable.</p>
 
 <div class="mermaid">
 %%{init: {"theme": "dark", "themeVariables": {"fontSize": "15.0px", "fontFamily": "Segoe UI, system-ui, sans-serif", "primaryColor": "#1e293b", "primaryTextColor": "#e2e8f0", "primaryBorderColor": "#38bdf8", "secondaryColor": "#0f172a", "tertiaryColor": "#334155", "lineColor": "#64748b", "textColor": "#e2e8f0"}, "flowchart": {"htmlLabels": true, "curve": "basis", "nodeSpacing": 48, "rankSpacing": 64, "padding": 14, "diagramPadding": 10, "useMaxWidth": true}}}%%
 flowchart LR
-    %% Section: Extraction Pipeline (64 nodes, 67 edges)
+    %% Section: Extraction Pipeline (54 nodes, 58 edges)
     subgraph extract_pipeline_scripts_sync_python_environment_ebce3058["scripts/sync-python-environments.ps1"]
         scripts_sync_python_environments_invoke_indirect_c3374a32("Invoke-InDirectory()<br/><small>scripts/sync-python-environments.ps1</small>")
         scripts_sync_python_environments_resolve_allowed_122e955e("Resolve-AllowedVenvPath()<br/><small>scripts/sync-python-environments.ps1</small>")
@@ -196,8 +196,8 @@ flowchart LR
         docs_development_testing_3_d6e95e90("3. 首次初始化桌面端依赖<br/><small>docs/DEVELOPMENT_TESTING.md</small>")
         docs_development_testing_4_a9c48868("4. 日常最小检查<br/><small>docs/DEVELOPMENT_TESTING.md</small>")
         docs_development_testing_5_6161331a("5. 冒烟测试<br/><small>docs/DEVELOPMENT_TESTING.md</small>")
+        docs_development_testing_6_9a728dd3("6. 启动桌面端开发模式<br/><small>docs/DEVELOPMENT_TESTING.md</small>")
     end
-    references_ui_mcp_headless_primitives_1e89b1e7("MCP Headless Primitives<br/><small>react-mcp/references/ui.md</small>")
     scripts_sync_python_environments_resolve_allowed_122e955e -->|calls| scripts_sync_python_environments_new_uvvenv_8c57deea
     scripts_sync_python_environments_resolve_allowed_122e955e -->|calls| scripts_sync_python_environments_sync_projectint_daf821d6
     scripts_sync_python_environments_test_uvmanagedv_db1c18cb -->|calls| scripts_sync_python_environments_new_uvvenv_8c57deea
@@ -206,7 +206,7 @@ flowchart LR
     scripts_sync_python_environments_sync_projectint_daf821d6 -->|calls| scripts_sync_python_environments_install_runtime_080d7d19
     scripts_sync_python_environments_sync_projectint_daf821d6 -->|calls| scripts_sync_python_environments_install_runtime_9c5df906
     scripts_sync_python_environments_sync_uvproject_12ea3e6c -->|calls| scripts_sync_python_environments_install_rfemdev_b6dbdb7e
-    %% Omitted for readability: 46 nodes, 0 edges
+    %% Omitted for readability: 36 nodes, 0 edges
     class scripts_sync_python_environments_invoke_indirect_c3374a32 function;
     class scripts_sync_python_environments_resolve_allowed_122e955e function;
     class scripts_sync_python_environments_test_uvmanagedv_db1c18cb function;
@@ -224,7 +224,7 @@ flowchart LR
     class docs_development_testing_3_d6e95e90 concept;
     class docs_development_testing_4_a9c48868 concept;
     class docs_development_testing_5_6161331a concept;
-    class references_ui_mcp_headless_primitives_1e89b1e7 klass;
+    class docs_development_testing_6_9a728dd3 concept;
     classDef entry fill:#422006,stroke:#fbbf24,color:#fde68a,stroke-width:1px;
     classDef api fill:#450a0a,stroke:#f87171,color:#fee2e2,stroke-width:1px;
     classDef async fill:#2e1065,stroke:#a78bfa,color:#ede9fe,stroke-width:1px;
@@ -495,50 +495,49 @@ flowchart LR
       <tr><th>File</th><th>Coverage</th></tr>
       <tr><td><code>docs/DEVELOPMENT_TESTING.md</code></td><td>23 nodes</td></tr>
 <tr><td><code>superpowers/plans/2026-06-23-desktop-capability-manager-runtime-state-implementation.md</code></td><td>14 nodes</td></tr>
-<tr><td><code>react-mcp/references/ui.md</code></td><td>10 nodes</td></tr>
 <tr><td><code>scripts/sync-python-environments.ps1</code></td><td>10 nodes</td></tr>
 <tr><td><code>docs/development/python-environments.md</code></td><td>7 nodes</td></tr>
     </table>
   </div>
   <div class="card">
     <h4>Design Notes</h4>
-    <p>This section comes from graphify community clustering. Relationship summary: contains x58, calls x8, implements x1. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
+    <p>This section comes from graphify community clustering. Relationship summary: contains x50, calls x8. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
   </div>
 </div>
 <hr>
 
 <!-- ====== 3. Graph Build ====== -->
 <h2 id="build-graph">3. Graph Build</h2>
-<p>Graph Build groups implementation around schemas, tool, packages, contracts, mostly in tool-contracts/schemas/trace-contract.schema.json, tool-contracts/schemas/mcp-server-manifest.schema.json, tool-contracts/schemas/provider-manifest.schema.json. This section covers 1156 nodes and 1199 internal edges; the diagram shows only representative relationships to stay readable.</p>
+<p>Graph Build groups implementation around schemas, tool, packages, contracts, mostly in tool-contracts/schemas/trace-contract.schema.json, tool-contracts/schemas/mcp-server-manifest.schema.json, tool-contracts/schemas/provider-manifest.schema.json. This section covers 1158 nodes and 1202 internal edges; the diagram shows only representative relationships to stay readable.</p>
 
 <div class="mermaid">
 %%{init: {"theme": "dark", "themeVariables": {"fontSize": "15.0px", "fontFamily": "Segoe UI, system-ui, sans-serif", "primaryColor": "#1e293b", "primaryTextColor": "#e2e8f0", "primaryBorderColor": "#38bdf8", "secondaryColor": "#0f172a", "tertiaryColor": "#334155", "lineColor": "#64748b", "textColor": "#e2e8f0"}, "flowchart": {"htmlLabels": true, "curve": "basis", "nodeSpacing": 48, "rankSpacing": 64, "padding": 14, "diagramPadding": 10, "useMaxWidth": true}}}%%
 flowchart LR
-    %% Section: Graph Build (1156 nodes, 1199 edges)
+    %% Section: Graph Build (1158 nodes, 1202 edges)
     subgraph build_graph_dlubal_rfem_dlubal_rfem_mcp_server_s_3aac4940["dlubal-rfem/dlubal_rfem_mcp_server/schema_catalog.py"]
         dlubal_rfem_mcp_server_schema_catalog_schemacata_0d28331f("SchemaCatalog<br/><small>dlubal-rfem/dlubal_rfem_mcp_server/schema_catalog.py</small>")
         dlubal_rfem_mcp_server_schema_catalog_default_sc_096095b4("default_schema_root()<br/><small>dlubal-rfem/dlubal_rfem_mcp_server/schema_catalog.py</small>")
         dlubal_rfem_mcp_server_schema_catalog_snake_to_p_7802e47b("snake_to_pascal()<br/><small>dlubal-rfem/dlubal_rfem_mcp_server/schema_catalog.py</small>")
-        dlubal_rfem_mcp_server_schema_catalog_schemacata_b8efec6a("list_api_files()<br/><small>dlubal-rfem/dlubal_rfem_mcp_server/schema_catalog.py</small>")
         dlubal_rfem_mcp_server_schema_catalog_schemacata_80511360("dependencies()<br/><small>dlubal-rfem/dlubal_rfem_mcp_server/schema_catalog.py</small>")
         dlubal_rfem_mcp_server_schema_catalog_schemacata_efc16fae("root_path()<br/><small>dlubal-rfem/dlubal_rfem_mcp_server/schema_catalog.py</small>")
         dlubal_rfem_mcp_server_schema_catalog_schemacata_088e3450("__init__()<br/><small>dlubal-rfem/dlubal_rfem_mcp_server/schema_catalog.py</small>")
+        dlubal_rfem_mcp_server_schema_catalog_schemacata_b8efec6a("list_api_files()<br/><small>dlubal-rfem/dlubal_rfem_mcp_server/schema_catalog.py</small>")
         dlubal_rfem_mcp_server_schema_catalog_schemacata_178192c1("load_schema()<br/><small>dlubal-rfem/dlubal_rfem_mcp_server/schema_catalog.py</small>")
         dlubal_rfem_mcp_server_schema_catalog_schemacata_6b7fabad("new_message()<br/><small>dlubal-rfem/dlubal_rfem_mcp_server/schema_catalog.py</small>")
         dlubal_rfem_mcp_server_schema_catalog_schemacata_c9abcb33("resolve_module_path()<br/><small>dlubal-rfem/dlubal_rfem_mcp_server/schema_catalog.py</small>")
+        dlubal_rfem_mcp_server_schema_catalog_7a83fb92("schema_catalog.py")
     end
     subgraph build_graph_External_generated_653891f5["External / generated"]
         messagelike_b95ee350("MessageLike")
         moduletype_841a5ffa("ModuleType")
         typeddict_d514840f("TypedDict")
-        valueerror_d4bd5d2b("ValueError")
     end
     subgraph build_graph_app_title_graph_py_4146a131["app/title/graph.py"]
         title_graph_message_content_24adb15e("message_content()<br/><small>app/title/graph.py</small>")
         title_graph_message_role_d4a29aa9("message_role()<br/><small>app/title/graph.py</small>")
         title_graph_extract_first_turn_f1f4222a("extract_first_turn()<br/><small>app/title/graph.py</small>")
     end
-    agents_incremental_graph_update_bc483251("Incremental Graph Update<br/><small>AGENTS.md</small>")
+    dlubal_rfem_mcp_server_object_service_f64081b4("object_service.py")
     title_graph_message_content_24adb15e -->|calls| title_graph_extract_first_turn_f1f4222a
     title_graph_message_role_d4a29aa9 -->|calls| title_graph_extract_first_turn_f1f4222a
     dlubal_rfem_mcp_server_schema_catalog_snake_to_p_7802e47b -->|calls| dlubal_rfem_mcp_server_schema_catalog_schemacata_80511360
@@ -554,25 +553,27 @@ flowchart LR
     dlubal_rfem_mcp_server_schema_catalog_schemacata_c9abcb33 -->|calls| dlubal_rfem_mcp_server_schema_catalog_schemacata_80511360
     dlubal_rfem_mcp_server_schema_catalog_schemacata_178192c1 -->|calls| dlubal_rfem_mcp_server_schema_catalog_schemacata_80511360
     dlubal_rfem_mcp_server_schema_catalog_schemacata_6b7fabad -->|calls| dlubal_rfem_mcp_server_schema_catalog_schemacata_80511360
-    %% Omitted for readability: 1138 nodes, 0 edges
+    dlubal_rfem_mcp_server_object_service_f64081b4 -->|imports| dlubal_rfem_mcp_server_schema_catalog_7a83fb92
+    dlubal_rfem_mcp_server_object_service_f64081b4 -->|imports| dlubal_rfem_mcp_server_schema_catalog_schemacata_0d28331f
+    %% Omitted for readability: 1140 nodes, 0 edges
     class dlubal_rfem_mcp_server_schema_catalog_schemacata_0d28331f klass;
     class dlubal_rfem_mcp_server_schema_catalog_default_sc_096095b4 function;
     class dlubal_rfem_mcp_server_schema_catalog_snake_to_p_7802e47b function;
-    class dlubal_rfem_mcp_server_schema_catalog_schemacata_b8efec6a api;
     class dlubal_rfem_mcp_server_schema_catalog_schemacata_80511360 function;
     class dlubal_rfem_mcp_server_schema_catalog_schemacata_efc16fae function;
     class dlubal_rfem_mcp_server_schema_catalog_schemacata_088e3450 function;
+    class dlubal_rfem_mcp_server_schema_catalog_schemacata_b8efec6a api;
     class dlubal_rfem_mcp_server_schema_catalog_schemacata_178192c1 function;
     class dlubal_rfem_mcp_server_schema_catalog_schemacata_6b7fabad function;
     class dlubal_rfem_mcp_server_schema_catalog_schemacata_c9abcb33 function;
+    class dlubal_rfem_mcp_server_schema_catalog_7a83fb92 module;
     class messagelike_b95ee350 klass;
     class moduletype_841a5ffa klass;
     class typeddict_d514840f klass;
-    class valueerror_d4bd5d2b klass;
     class title_graph_message_content_24adb15e function;
     class title_graph_message_role_d4a29aa9 function;
     class title_graph_extract_first_turn_f1f4222a function;
-    class agents_incremental_graph_update_bc483251 klass;
+    class dlubal_rfem_mcp_server_object_service_f64081b4 module;
     classDef entry fill:#422006,stroke:#fbbf24,color:#fde68a,stroke-width:1px;
     classDef api fill:#450a0a,stroke:#f87171,color:#fee2e2,stroke-width:1px;
     classDef async fill:#2e1065,stroke:#a78bfa,color:#ede9fe,stroke-width:1px;
@@ -1444,12 +1445,12 @@ flowchart LR
 
 <!-- ====== 6. CLI & Skill Installers ====== -->
 <h2 id="cli-skills">6. CLI &amp; Skill Installers</h2>
-<p>CLI &amp; Skill Installers groups implementation around agent, skills, server, apps, mostly in superpowers/plans/2026-06-24-agent-harness-governance-platform-target-architecture-completion.md, superpowers/specs/2026-06-21-agent-server-mvp-design.md, superpowers/specs/2026-06-26-four-layer-agent-mainline-design.md. This section covers 1892 nodes and 2915 internal edges; the diagram shows only representative relationships to stay readable.</p>
+<p>CLI &amp; Skill Installers groups implementation around agent, skills, server, apps, mostly in superpowers/plans/2026-06-24-agent-harness-governance-platform-target-architecture-completion.md, superpowers/specs/2026-06-21-agent-server-mvp-design.md, superpowers/specs/2026-06-26-four-layer-agent-mainline-design.md. This section covers 1923 nodes and 2961 internal edges; the diagram shows only representative relationships to stay readable.</p>
 
 <div class="mermaid">
 %%{init: {"theme": "dark", "themeVariables": {"fontSize": "15.0px", "fontFamily": "Segoe UI, system-ui, sans-serif", "primaryColor": "#1e293b", "primaryTextColor": "#e2e8f0", "primaryBorderColor": "#38bdf8", "secondaryColor": "#0f172a", "tertiaryColor": "#334155", "lineColor": "#64748b", "textColor": "#e2e8f0"}, "flowchart": {"htmlLabels": true, "curve": "basis", "nodeSpacing": 48, "rankSpacing": 64, "padding": 14, "diagramPadding": 10, "useMaxWidth": true}}}%%
 flowchart LR
-    %% Section: CLI &amp; Skill Installers (1892 nodes, 2915 edges)
+    %% Section: CLI &amp; Skill Installers (1923 nodes, 2961 edges)
     subgraph cli_skills_ui_ux_pro_max_scripts_core_py_d2cbbff3["ui-ux-pro-max/scripts/core.py"]
         agent_skills_ui_ux_pro_max_scripts_core_py_scrip_a9b71578("BM25<br/><small>ui-ux-pro-max/scripts/core.py</small>")
         agent_skills_ui_ux_pro_max_scripts_core_py_scrip_895f3b35("fit()<br/><small>ui-ux-pro-max/scripts/core.py</small>")
@@ -1473,7 +1474,7 @@ flowchart LR
         dlubal_rfem_mcp_server_object_service_rfemobject_ef009535("_app()<br/><small>dlubal-rfem/dlubal_rfem_mcp_server/object_service.py</small>")
     end
     workflows_software_common_run_software_workflow_0ea4358d("run_software_workflow()<br/><small>agent/workflows/software_common.py</small>")
-    ui_command_ee42ff19("command.tsx")
+    evals_assertions_trace_failures_81bae3f9("trace_failures()<br/><small>app/evals/assertions.py</small>")
     agent_skills_ui_ux_pro_max_scripts_core_py_scrip_a9b71578 -->|method| agent_skills_ui_ux_pro_max_scripts_core_py_scrip_895f3b35
     agent_skills_ui_ux_pro_max_scripts_core_py_scrip_a9b71578 -->|method| agent_skills_ui_ux_pro_max_scripts_core_py_scrip_8ec9ee8f
     agent_skills_ui_ux_pro_max_scripts_core_py_scrip_a9b71578 -->|method| agent_skills_ui_ux_pro_max_scripts_core_py_scrip_94d3b2f6
@@ -1490,7 +1491,7 @@ flowchart LR
     agent_skills_ui_ux_pro_max_scripts_design_system_7cc107a2 -->|method| agent_skills_ui_ux_pro_max_scripts_design_system_ae698ed8
     agent_skills_ui_ux_pro_max_scripts_design_system_7cc107a2 -->|method| agent_skills_ui_ux_pro_max_scripts_design_system_f63a590f
     dlubal_rfem_mcp_server_object_service_rfemobject_2819046b -->|method| dlubal_rfem_mcp_server_object_service_rfemobject_ef009535
-    %% Omitted for readability: 1874 nodes, 0 edges
+    %% Omitted for readability: 1905 nodes, 0 edges
     class agent_skills_ui_ux_pro_max_scripts_core_py_scrip_a9b71578 klass;
     class agent_skills_ui_ux_pro_max_scripts_core_py_scrip_895f3b35 function;
     class agent_skills_ui_ux_pro_max_scripts_core_py_scrip_8ec9ee8f function;
@@ -1508,7 +1509,7 @@ flowchart LR
     class dlubal_rfem_mcp_server_object_service_rfemobject_2819046b klass;
     class dlubal_rfem_mcp_server_object_service_rfemobject_ef009535 function;
     class workflows_software_common_run_software_workflow_0ea4358d function;
-    class ui_command_ee42ff19 entry;
+    class evals_assertions_trace_failures_81bae3f9 function;
     classDef entry fill:#422006,stroke:#fbbf24,color:#fde68a,stroke-width:1px;
     classDef api fill:#450a0a,stroke:#f87171,color:#fee2e2,stroke-width:1px;
     classDef async fill:#2e1065,stroke:#a78bfa,color:#ede9fe,stroke-width:1px;
@@ -1535,7 +1536,7 @@ flowchart LR
   <td><code>alert-dialog.tsx</code><br><small style="color:var(--muted)">components/ui/alert-dialog.tsx</small></td>
   <td><span class="tag tag-hook">UI</span></td>
   <td>External entry / no inbound edge</td>
-  <td><code>cn()</code><br><small style="color:var(--muted)">src/lib/utils.ts</small></td>
+  <td><code>cn()</code><br><small style="color:var(--muted)">src/lib/utils.ts</small><br><code>utils.ts</code><br><small style="color:var(--muted)">src/lib/utils.ts</small></td>
   <td>Module file in components/ui/alert-dialog.tsx.</td>
 </tr>
 <tr>
@@ -1639,7 +1640,7 @@ flowchart LR
   <td><code>avatar.tsx</code><br><small style="color:var(--muted)">components/ui/avatar.tsx</small></td>
   <td><span class="tag tag-hook">UI</span></td>
   <td>External entry / no inbound edge</td>
-  <td><code>cn()</code><br><small style="color:var(--muted)">src/lib/utils.ts</small></td>
+  <td><code>cn()</code><br><small style="color:var(--muted)">src/lib/utils.ts</small><br><code>utils.ts</code><br><small style="color:var(--muted)">src/lib/utils.ts</small></td>
   <td>Module file in components/ui/avatar.tsx.</td>
 </tr>
 <tr>
@@ -1695,11 +1696,19 @@ flowchart LR
   <td><code>command.tsx</code><br><small style="color:var(--muted)">components/ui/command.tsx</small></td>
   <td><span class="tag tag-cmd">Entry</span></td>
   <td>External entry / no inbound edge</td>
-  <td><code>cn()</code><br><small style="color:var(--muted)">src/lib/utils.ts</small><br><code>Dialog()</code><br><small style="color:var(--muted)">components/ui/dialog.tsx</small><br><code>dialog.tsx</code><br><small style="color:var(--muted)">components/ui/dialog.tsx</small><br>+7 more</td>
+  <td><code>cn()</code><br><small style="color:var(--muted)">src/lib/utils.ts</small><br><code>DialogDescription()</code><br><small style="color:var(--muted)">components/ui/dialog.tsx</small><br><code>DialogHeader()</code><br><small style="color:var(--muted)">components/ui/dialog.tsx</small><br>+4 more</td>
   <td>Module file in components/ui/command.tsx.</td>
 </tr>
 <tr>
   <td>22</td>
+  <td><code>Command()</code><br><small style="color:var(--muted)">components/ui/command.tsx</small></td>
+  <td><span class="tag tag-cmd">Entry</span></td>
+  <td>External entry / no inbound edge</td>
+  <td><code>cn()</code><br><small style="color:var(--muted)">src/lib/utils.ts</small></td>
+  <td>Command() node in components/ui/command.tsx.</td>
+</tr>
+<tr>
+  <td>23</td>
   <td><code>CommandDialog()</code><br><small style="color:var(--muted)">components/ui/command.tsx</small></td>
   <td><span class="tag tag-cmd">Entry</span></td>
   <td>External entry / no inbound edge</td>
@@ -1707,7 +1716,15 @@ flowchart LR
   <td>CommandDialog() node in components/ui/command.tsx.</td>
 </tr>
 <tr>
-  <td>23</td>
+  <td>24</td>
+  <td><code>CommandInput()</code><br><small style="color:var(--muted)">components/ui/command.tsx</small></td>
+  <td><span class="tag tag-cmd">Entry</span></td>
+  <td>External entry / no inbound edge</td>
+  <td><code>cn()</code><br><small style="color:var(--muted)">src/lib/utils.ts</small></td>
+  <td>CommandInput() node in components/ui/command.tsx.</td>
+</tr>
+<tr>
+  <td>25</td>
   <td><code>CommandList()</code><br><small style="color:var(--muted)">components/ui/command.tsx</small></td>
   <td><span class="tag tag-cmd">Entry</span></td>
   <td>External entry / no inbound edge</td>
@@ -1715,7 +1732,7 @@ flowchart LR
   <td>CommandList() node in components/ui/command.tsx.</td>
 </tr>
 <tr>
-  <td>24</td>
+  <td>26</td>
   <td><code>CommandEmpty()</code><br><small style="color:var(--muted)">components/ui/command.tsx</small></td>
   <td><span class="tag tag-cmd">Entry</span></td>
   <td>External entry / no inbound edge</td>
@@ -1723,7 +1740,7 @@ flowchart LR
   <td>CommandEmpty() node in components/ui/command.tsx.</td>
 </tr>
 <tr>
-  <td>25</td>
+  <td>27</td>
   <td><code>CommandGroup()</code><br><small style="color:var(--muted)">components/ui/command.tsx</small></td>
   <td><span class="tag tag-cmd">Entry</span></td>
   <td>External entry / no inbound edge</td>
@@ -1731,7 +1748,7 @@ flowchart LR
   <td>CommandGroup() node in components/ui/command.tsx.</td>
 </tr>
 <tr>
-  <td>26</td>
+  <td>28</td>
   <td><code>CommandSeparator()</code><br><small style="color:var(--muted)">components/ui/command.tsx</small></td>
   <td><span class="tag tag-cmd">Entry</span></td>
   <td>External entry / no inbound edge</td>
@@ -1739,7 +1756,7 @@ flowchart LR
   <td>CommandSeparator() node in components/ui/command.tsx.</td>
 </tr>
 <tr>
-  <td>27</td>
+  <td>29</td>
   <td><code>CommandItem()</code><br><small style="color:var(--muted)">components/ui/command.tsx</small></td>
   <td><span class="tag tag-cmd">Entry</span></td>
   <td>External entry / no inbound edge</td>
@@ -1747,28 +1764,12 @@ flowchart LR
   <td>CommandItem() node in components/ui/command.tsx.</td>
 </tr>
 <tr>
-  <td>28</td>
+  <td>30</td>
   <td><code>CommandShortcut()</code><br><small style="color:var(--muted)">components/ui/command.tsx</small></td>
   <td><span class="tag tag-cmd">Entry</span></td>
   <td>External entry / no inbound edge</td>
   <td><code>cn()</code><br><small style="color:var(--muted)">src/lib/utils.ts</small></td>
   <td>CommandShortcut() node in components/ui/command.tsx.</td>
-</tr>
-<tr>
-  <td>29</td>
-  <td><code>dialog.tsx</code><br><small style="color:var(--muted)">components/ui/dialog.tsx</small></td>
-  <td><span class="tag tag-hook">UI</span></td>
-  <td><code>command.tsx</code><br><small style="color:var(--muted)">components/ui/command.tsx</small></td>
-  <td><code>cn()</code><br><small style="color:var(--muted)">src/lib/utils.ts</small></td>
-  <td>Module file in components/ui/dialog.tsx.</td>
-</tr>
-<tr>
-  <td>30</td>
-  <td><code>Dialog()</code><br><small style="color:var(--muted)">components/ui/dialog.tsx</small></td>
-  <td><span class="tag tag-hook">UI</span></td>
-  <td><code>command.tsx</code><br><small style="color:var(--muted)">components/ui/command.tsx</small></td>
-  <td>No direct outbound edge</td>
-  <td>Dialog() node in components/ui/dialog.tsx.</td>
 </tr>
 </table>
 
@@ -1779,8 +1780,8 @@ flowchart LR
       <tr><th>File</th><th>Coverage</th></tr>
       <tr><td><code>superpowers/plans/2026-06-24-agent-harness-governance-platform-target-architecture-completion.md</code></td><td>51 nodes</td></tr>
 <tr><td><code>superpowers/specs/2026-06-21-agent-server-mvp-design.md</code></td><td>44 nodes</td></tr>
+<tr><td><code>superpowers/specs/2026-06-26-four-layer-agent-mainline-design.md</code></td><td>41 nodes</td></tr>
 <tr><td><code>superpowers/specs/2026-06-17-windows-desktop-agent-architecture-design.md</code></td><td>40 nodes</td></tr>
-<tr><td><code>superpowers/specs/2026-06-26-four-layer-agent-mainline-design.md</code></td><td>40 nodes</td></tr>
 <tr><td><code>superpowers/specs/2026-06-23-agent-harness-governance-platform-design.md</code></td><td>36 nodes</td></tr>
 <tr><td><code>skills/ui-ux-pro-max/SKILL.md</code></td><td>34 nodes</td></tr>
 <tr><td><code>ui-ux-pro-max/scripts/design_system.py</code></td><td>34 nodes</td></tr>
@@ -1789,86 +1790,85 @@ flowchart LR
   </div>
   <div class="card">
     <h4>Design Notes</h4>
-    <p>This section comes from graphify community clustering. Relationship summary: contains x1221, references x532, calls x409, implements x125. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
+    <p>This section comes from graphify community clustering. Relationship summary: contains x1246, references x535, calls x424, implements x123. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
   </div>
 </div>
 <hr>
 
 <!-- ====== 7. Ingestion & Updates ====== -->
 <h2 id="ingest-cache-update">7. Ingestion &amp; Updates</h2>
-<p>Ingestion &amp; Updates groups implementation around skills, agents, references, update, mostly in update/references/ai-sdk-v6.md, update/references/assistant-ui.md, setup/references/google-adk.md. This section covers 365 nodes and 428 internal edges; the diagram shows only representative relationships to stay readable.</p>
+<p>Ingestion &amp; Updates groups implementation around skills, agents, references, update, mostly in update/references/ai-sdk-v6.md, update/references/assistant-ui.md, components/assistant-ui/thread.tsx. This section covers 396 nodes and 468 internal edges; the diagram shows only representative relationships to stay readable.</p>
 
 <div class="mermaid">
 %%{init: {"theme": "dark", "themeVariables": {"fontSize": "15.0px", "fontFamily": "Segoe UI, system-ui, sans-serif", "primaryColor": "#1e293b", "primaryTextColor": "#e2e8f0", "primaryBorderColor": "#38bdf8", "secondaryColor": "#0f172a", "tertiaryColor": "#334155", "lineColor": "#64748b", "textColor": "#e2e8f0"}, "flowchart": {"htmlLabels": true, "curve": "basis", "nodeSpacing": 48, "rankSpacing": 64, "padding": 14, "diagramPadding": 10, "useMaxWidth": true}}}%%
 flowchart LR
-    %% Section: Ingestion &amp; Updates (365 nodes, 428 edges)
-    subgraph ingest_cache_update_components_assistant_ui_atta_0ca33bc3["components/assistant-ui/attachment.tsx"]
-        assistant_ui_attachment_5291c7c9("attachment.tsx")
-        assistant_ui_attachment_useattachmentsrc_9134c203("useAttachmentSrc()<br/><small>components/assistant-ui/attachment.tsx</small>")
-        assistant_ui_attachment_usefilesrc_36f1726c("useFileSrc()<br/><small>components/assistant-ui/attachment.tsx</small>")
-        assistant_ui_attachment_attachmentpreviewdialog_fd49d280("AttachmentPreviewDialog()<br/><small>components/assistant-ui/attachment.tsx</small>")
-        assistant_ui_attachment_attachmentthumb_e3ac3cff("AttachmentThumb()<br/><small>components/assistant-ui/attachment.tsx</small>")
-    end
-    subgraph ingest_cache_update_components_ui_tooltip_tsx_18287c36["components/ui/tooltip.tsx"]
-        ui_tooltip_c5c26f86("tooltip.tsx")
-        ui_tooltip_tooltip_9b6166e9("Tooltip()<br/><small>components/ui/tooltip.tsx</small>")
-        ui_tooltip_tooltipcontent_c14c0b92("TooltipContent()<br/><small>components/ui/tooltip.tsx</small>")
-        ui_tooltip_tooltiptrigger_c5913c38("TooltipTrigger()<br/><small>components/ui/tooltip.tsx</small>")
-        ui_tooltip_tooltipprovider_4bf5b95c("TooltipProvider()<br/><small>components/ui/tooltip.tsx</small>")
-    end
+    %% Section: Ingestion &amp; Updates (396 nodes, 468 edges)
     subgraph ingest_cache_update_components_assistant_ui_mark_6075b8e7["components/assistant-ui/markdown-text.tsx"]
         assistant_ui_markdown_text_3010d02a("markdown-text.tsx")
+        assistant_ui_markdown_text_markdowntext_1b4010c2("MarkdownText<br/><small>components/assistant-ui/markdown-text.tsx</small>")
         assistant_ui_markdown_text_codeheader_5920aacb("CodeHeader()<br/><small>components/assistant-ui/markdown-text.tsx</small>")
         assistant_ui_markdown_text_usecopytoclipboard_34a26e7b("useCopyToClipboard()<br/><small>components/assistant-ui/markdown-text.tsx</small>")
     end
-    subgraph ingest_cache_update_components_assistant_ui_tool_a5087a8f["components/assistant-ui/tooltip-icon-button.tsx"]
-        assistant_ui_tooltip_icon_button_972a1c13("tooltip-icon-button.tsx")
-        assistant_ui_tooltip_icon_button_tooltipiconbutt_1fcdc246("TooltipIconButton<br/><small>components/assistant-ui/tooltip-icon-button.tsx</small>")
+    subgraph ingest_cache_update_components_assistant_ui_reas_dd2c1b4b["components/assistant-ui/reasoning.tsx"]
+        assistant_ui_reasoning_224c222f("reasoning.tsx")
+        assistant_ui_reasoning_reasoningvariants_0316df0c("reasoningVariants<br/><small>components/assistant-ui/reasoning.tsx</small>")
+        assistant_ui_reasoning_reasoningroot_ef7d7594("ReasoningRoot()<br/><small>components/assistant-ui/reasoning.tsx</small>")
     end
+    subgraph ingest_cache_update_components_assistant_ui_tool_f1d087d2["components/assistant-ui/tool-group.tsx"]
+        assistant_ui_tool_group_088a2e44("tool-group.tsx")
+        assistant_ui_tool_group_toolgroupvariants_9a0294ce("toolGroupVariants<br/><small>components/assistant-ui/tool-group.tsx</small>")
+        assistant_ui_tool_group_toolgrouproot_9c3c8eb9("ToolGroupRoot()<br/><small>components/assistant-ui/tool-group.tsx</small>")
+    end
+    subgraph ingest_cache_update_components_ui_collapsible_ts_86b6ad86["components/ui/collapsible.tsx"]
+        ui_collapsible_7814e23a("collapsible.tsx")
+        ui_collapsible_collapsible_8deaff8c("Collapsible()<br/><small>components/ui/collapsible.tsx</small>")
+        ui_collapsible_collapsiblecontent_05b5ee44("CollapsibleContent()<br/><small>components/ui/collapsible.tsx</small>")
+    end
+    assistant_ui_attachment_usermessageattachments_b8434868("UserMessageAttachments()<br/><small>components/assistant-ui/attachment.tsx</small>")
+    assistant_ui_thread_4faa9c3d("thread.tsx")
+    assistant_ui_tooltip_icon_button_tooltipiconbutt_1fcdc246("TooltipIconButton<br/><small>components/assistant-ui/tooltip-icon-button.tsx</small>")
     domain_mcp_manifest_1a64818f("mcp_manifest.rs")
     domain_tool_manifest_interruptpolicy_b04f0e0a("InterruptPolicy<br/><small>src/domain/tool_manifest.rs</small>")
-    lib_utils_ee1a3a1b("utils.ts")
-    assistant_ui_attachment_usefilesrc_36f1726c -->|calls| assistant_ui_attachment_useattachmentsrc_9134c203
-    assistant_ui_attachment_useattachmentsrc_9134c203 -->|calls| assistant_ui_attachment_attachmentpreviewdialog_fd49d280
-    assistant_ui_attachment_useattachmentsrc_9134c203 -->|calls| assistant_ui_attachment_attachmentthumb_e3ac3cff
     assistant_ui_markdown_text_codeheader_5920aacb -->|calls| assistant_ui_markdown_text_usecopytoclipboard_34a26e7b
+    assistant_ui_reasoning_reasoningvariants_0316df0c -->|calls| assistant_ui_reasoning_reasoningroot_ef7d7594
+    assistant_ui_tool_group_toolgroupvariants_9a0294ce -->|calls| assistant_ui_tool_group_toolgrouproot_9c3c8eb9
     domain_mcp_manifest_1a64818f -->|imports| domain_tool_manifest_interruptpolicy_b04f0e0a
-    assistant_ui_attachment_5291c7c9 -->|imports| assistant_ui_tooltip_icon_button_972a1c13
-    assistant_ui_attachment_5291c7c9 -->|imports| assistant_ui_tooltip_icon_button_tooltipiconbutt_1fcdc246
-    assistant_ui_attachment_5291c7c9 -->|imports| lib_utils_ee1a3a1b
-    assistant_ui_attachment_5291c7c9 -->|imports| ui_tooltip_c5c26f86
-    assistant_ui_attachment_5291c7c9 -->|imports| ui_tooltip_tooltip_9b6166e9
-    assistant_ui_attachment_5291c7c9 -->|imports| ui_tooltip_tooltipcontent_c14c0b92
-    assistant_ui_attachment_5291c7c9 -->|imports| ui_tooltip_tooltiptrigger_c5913c38
-    assistant_ui_markdown_text_3010d02a -->|imports| assistant_ui_tooltip_icon_button_972a1c13
+    assistant_ui_attachment_usermessageattachments_b8434868 -->|imports| assistant_ui_thread_4faa9c3d
     assistant_ui_markdown_text_3010d02a -->|imports| assistant_ui_tooltip_icon_button_tooltipiconbutt_1fcdc246
-    assistant_ui_markdown_text_3010d02a -->|imports| lib_utils_ee1a3a1b
-    assistant_ui_tooltip_icon_button_972a1c13 -->|imports| lib_utils_ee1a3a1b
-    assistant_ui_tooltip_icon_button_972a1c13 -->|imports| ui_tooltip_c5c26f86
-    assistant_ui_tooltip_icon_button_972a1c13 -->|imports| ui_tooltip_tooltip_9b6166e9
-    assistant_ui_tooltip_icon_button_972a1c13 -->|imports| ui_tooltip_tooltipcontent_c14c0b92
-    assistant_ui_tooltip_icon_button_972a1c13 -->|imports| ui_tooltip_tooltipprovider_4bf5b95c
-    assistant_ui_tooltip_icon_button_972a1c13 -->|imports| ui_tooltip_tooltiptrigger_c5913c38
-    ui_tooltip_c5c26f86 -->|imports| lib_utils_ee1a3a1b
-    %% Omitted for readability: 347 nodes, 0 edges
-    class assistant_ui_attachment_5291c7c9 ui;
-    class assistant_ui_attachment_useattachmentsrc_9134c203 ui;
-    class assistant_ui_attachment_usefilesrc_36f1726c ui;
-    class assistant_ui_attachment_attachmentpreviewdialog_fd49d280 ui;
-    class assistant_ui_attachment_attachmentthumb_e3ac3cff ui;
-    class ui_tooltip_c5c26f86 ui;
-    class ui_tooltip_tooltip_9b6166e9 ui;
-    class ui_tooltip_tooltipcontent_c14c0b92 ui;
-    class ui_tooltip_tooltiptrigger_c5913c38 ui;
-    class ui_tooltip_tooltipprovider_4bf5b95c ui;
+    assistant_ui_markdown_text_3010d02a -->|imports| assistant_ui_reasoning_224c222f
+    assistant_ui_markdown_text_3010d02a -->|imports| assistant_ui_thread_4faa9c3d
+    assistant_ui_markdown_text_markdowntext_1b4010c2 -->|imports| assistant_ui_reasoning_224c222f
+    assistant_ui_markdown_text_markdowntext_1b4010c2 -->|imports| assistant_ui_thread_4faa9c3d
+    assistant_ui_reasoning_224c222f -->|imports| ui_collapsible_7814e23a
+    assistant_ui_reasoning_224c222f -->|imports| ui_collapsible_collapsible_8deaff8c
+    assistant_ui_reasoning_224c222f -->|imports| ui_collapsible_collapsiblecontent_05b5ee44
+    assistant_ui_reasoning_224c222f -->|imports| assistant_ui_thread_4faa9c3d
+    assistant_ui_reasoning_reasoningroot_ef7d7594 -->|imports| assistant_ui_thread_4faa9c3d
+    assistant_ui_thread_4faa9c3d -->|imports| assistant_ui_tool_group_088a2e44
+    assistant_ui_thread_4faa9c3d -->|imports| assistant_ui_tool_group_toolgrouproot_9c3c8eb9
+    assistant_ui_thread_4faa9c3d -->|imports| assistant_ui_tooltip_icon_button_tooltipiconbutt_1fcdc246
+    assistant_ui_tool_group_088a2e44 -->|imports| ui_collapsible_7814e23a
+    assistant_ui_tool_group_088a2e44 -->|imports| ui_collapsible_collapsible_8deaff8c
+    assistant_ui_tool_group_088a2e44 -->|imports| ui_collapsible_collapsiblecontent_05b5ee44
+    %% Omitted for readability: 378 nodes, 0 edges
     class assistant_ui_markdown_text_3010d02a ui;
+    class assistant_ui_markdown_text_markdowntext_1b4010c2 ui;
     class assistant_ui_markdown_text_codeheader_5920aacb ui;
     class assistant_ui_markdown_text_usecopytoclipboard_34a26e7b entry;
-    class assistant_ui_tooltip_icon_button_972a1c13 ui;
+    class assistant_ui_reasoning_224c222f ui;
+    class assistant_ui_reasoning_reasoningvariants_0316df0c ui;
+    class assistant_ui_reasoning_reasoningroot_ef7d7594 ui;
+    class assistant_ui_tool_group_088a2e44 ui;
+    class assistant_ui_tool_group_toolgroupvariants_9a0294ce ui;
+    class assistant_ui_tool_group_toolgrouproot_9c3c8eb9 ui;
+    class ui_collapsible_7814e23a ui;
+    class ui_collapsible_collapsible_8deaff8c ui;
+    class ui_collapsible_collapsiblecontent_05b5ee44 ui;
+    class assistant_ui_attachment_usermessageattachments_b8434868 ui;
+    class assistant_ui_thread_4faa9c3d ui;
     class assistant_ui_tooltip_icon_button_tooltipiconbutt_1fcdc246 ui;
     class domain_mcp_manifest_1a64818f module;
     class domain_tool_manifest_interruptpolicy_b04f0e0a klass;
-    class lib_utils_ee1a3a1b module;
     classDef entry fill:#422006,stroke:#fbbf24,color:#fde68a,stroke-width:1px;
     classDef api fill:#450a0a,stroke:#f87171,color:#fee2e2,stroke-width:1px;
     classDef async fill:#2e1065,stroke:#a78bfa,color:#ede9fe,stroke-width:1px;
@@ -1892,243 +1892,243 @@ flowchart LR
 </tr>
 <tr>
   <td>1</td>
-  <td><code>String</code><br><small style="color:var(--muted)"></small></td>
-  <td><span class="tag tag-class">Class</span></td>
+  <td><code>UserMessageAttachments()</code><br><small style="color:var(--muted)">components/assistant-ui/attachment.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
   <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>String node in project.</td>
+  <td><code>thread.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/thread.tsx</small></td>
+  <td>UserMessageAttachments() node in components/assistant-ui/attachment.tsx.</td>
 </tr>
 <tr>
   <td>2</td>
-  <td><code>list_plugins()</code><br><small style="color:var(--muted)">src/commands/mcp_servers.rs</small></td>
-  <td><span class="tag tag-func">Function</span></td>
+  <td><code>markdown-text.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/markdown-text.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
   <td>External entry / no inbound edge</td>
-  <td><code>list_plugins_from()</code><br><small style="color:var(--muted)">src/services/plugin_catalog.rs</small></td>
-  <td>list_plugins() node in src/commands/mcp_servers.rs.</td>
+  <td><code>reasoning.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/reasoning.tsx</small><br><code>thread.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/thread.tsx</small><br><code>TooltipIconButton</code><br><small style="color:var(--muted)">components/assistant-ui/tooltip-icon-button.tsx</small></td>
+  <td>Module file in components/assistant-ui/markdown-text.tsx.</td>
 </tr>
 <tr>
   <td>3</td>
-  <td><code>Vec</code><br><small style="color:var(--muted)"></small></td>
-  <td><span class="tag tag-class">Class</span></td>
+  <td><code>MarkdownTextImpl()</code><br><small style="color:var(--muted)">components/assistant-ui/markdown-text.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>Vec node in project.</td>
+  <td>Exports documentation data to a target format.</td>
 </tr>
 <tr>
   <td>4</td>
-  <td><code>PluginCatalogEntry</code><br><small style="color:var(--muted)"></small></td>
-  <td><span class="tag tag-class">Class</span></td>
+  <td><code>MarkdownText</code><br><small style="color:var(--muted)">components/assistant-ui/markdown-text.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
   <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>PluginCatalogEntry node in project.</td>
+  <td><code>reasoning.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/reasoning.tsx</small><br><code>thread.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/thread.tsx</small></td>
+  <td>Exports documentation data to a target format.</td>
 </tr>
 <tr>
   <td>5</td>
-  <td><code>tool_history.rs</code><br><small style="color:var(--muted)">src/commands/tool_history.rs</small></td>
-  <td><span class="tag tag-class">Module</span></td>
+  <td><code>CodeHeader()</code><br><small style="color:var(--muted)">components/assistant-ui/markdown-text.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
   <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>tool_history.rs node in src/commands/tool_history.rs.</td>
+  <td><code>useCopyToClipboard()</code><br><small style="color:var(--muted)">components/assistant-ui/markdown-text.tsx</small></td>
+  <td>CodeHeader() node in components/assistant-ui/markdown-text.tsx.</td>
 </tr>
 <tr>
   <td>6</td>
-  <td><code>list_recent_tool_calls()</code><br><small style="color:var(--muted)">src/commands/tool_history.rs</small></td>
-  <td><span class="tag tag-func">Function</span></td>
-  <td>External entry / no inbound edge</td>
+  <td><code>useCopyToClipboard()</code><br><small style="color:var(--muted)">components/assistant-ui/markdown-text.tsx</small></td>
+  <td><span class="tag tag-cmd">Entry</span></td>
+  <td><code>CodeHeader()</code><br><small style="color:var(--muted)">components/assistant-ui/markdown-text.tsx</small></td>
   <td>No direct outbound edge</td>
-  <td>list_recent_tool_calls() node in src/commands/tool_history.rs.</td>
+  <td>useCopyToClipboard() node in components/assistant-ui/markdown-text.tsx.</td>
 </tr>
 <tr>
   <td>7</td>
-  <td><code>capability_registry.rs</code><br><small style="color:var(--muted)">src/domain/capability_registry.rs</small></td>
-  <td><span class="tag tag-class">Module</span></td>
+  <td><code>defaultComponents</code><br><small style="color:var(--muted)">components/assistant-ui/markdown-text.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>capability_registry.rs node in src/domain/capability_registry.rs.</td>
+  <td>defaultComponents node in components/assistant-ui/markdown-text.tsx.</td>
 </tr>
 <tr>
   <td>8</td>
-  <td><code>CapabilityRegistrySnapshot</code><br><small style="color:var(--muted)">src/domain/capability_registry.rs</small></td>
-  <td><span class="tag tag-class">Class</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>CapabilityRegistrySnapshot node in src/domain/capability_registry.rs.</td>
+  <td><code>reasoning.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/reasoning.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
+  <td><code>markdown-text.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/markdown-text.tsx</small><br><code>MarkdownText</code><br><small style="color:var(--muted)">components/assistant-ui/markdown-text.tsx</small></td>
+  <td><code>Collapsible()</code><br><small style="color:var(--muted)">components/ui/collapsible.tsx</small><br><code>collapsible.tsx</code><br><small style="color:var(--muted)">components/ui/collapsible.tsx</small><br><code>CollapsibleContent()</code><br><small style="color:var(--muted)">components/ui/collapsible.tsx</small><br>+2 more</td>
+  <td>Module file in components/assistant-ui/reasoning.tsx.</td>
 </tr>
 <tr>
   <td>9</td>
-  <td><code>CapabilitySnapshot</code><br><small style="color:var(--muted)"></small></td>
-  <td><span class="tag tag-class">Class</span></td>
+  <td><code>ReasoningPreviewContext</code><br><small style="color:var(--muted)">components/assistant-ui/reasoning.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>CapabilitySnapshot node in project.</td>
+  <td>ReasoningPreviewContext node in components/assistant-ui/reasoning.tsx.</td>
 </tr>
 <tr>
   <td>10</td>
-  <td><code>CapabilitySnapshot</code><br><small style="color:var(--muted)">src/domain/capability_registry.rs</small></td>
-  <td><span class="tag tag-class">Class</span></td>
+  <td><code>reasoningVariants</code><br><small style="color:var(--muted)">components/assistant-ui/reasoning.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
   <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>CapabilitySnapshot node in src/domain/capability_registry.rs.</td>
+  <td><code>ReasoningRoot()</code><br><small style="color:var(--muted)">components/assistant-ui/reasoning.tsx</small></td>
+  <td>reasoningVariants node in components/assistant-ui/reasoning.tsx.</td>
 </tr>
 <tr>
   <td>11</td>
-  <td><code>Option</code><br><small style="color:var(--muted)"></small></td>
-  <td><span class="tag tag-class">Class</span></td>
+  <td><code>ReasoningRootProps</code><br><small style="color:var(--muted)">components/assistant-ui/reasoning.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>Option node in project.</td>
+  <td>ReasoningRootProps node in components/assistant-ui/reasoning.tsx.</td>
 </tr>
 <tr>
   <td>12</td>
-  <td><code>mcp_manifest.rs</code><br><small style="color:var(--muted)">src/domain/mcp_manifest.rs</small></td>
-  <td><span class="tag tag-class">Module</span></td>
-  <td>External entry / no inbound edge</td>
-  <td><code>InterruptPolicy</code><br><small style="color:var(--muted)">src/domain/tool_manifest.rs</small></td>
-  <td>mcp_manifest.rs node in src/domain/mcp_manifest.rs.</td>
+  <td><code>ReasoningRoot()</code><br><small style="color:var(--muted)">components/assistant-ui/reasoning.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
+  <td><code>reasoningVariants</code><br><small style="color:var(--muted)">components/assistant-ui/reasoning.tsx</small></td>
+  <td><code>thread.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/thread.tsx</small></td>
+  <td>ReasoningRoot() node in components/assistant-ui/reasoning.tsx.</td>
 </tr>
 <tr>
   <td>13</td>
-  <td><code>McpManifest</code><br><small style="color:var(--muted)">src/domain/mcp_manifest.rs</small></td>
-  <td><span class="tag tag-class">Class</span></td>
+  <td><code>ReasoningFade()</code><br><small style="color:var(--muted)">components/assistant-ui/reasoning.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>McpManifest node in src/domain/mcp_manifest.rs.</td>
+  <td>ReasoningFade() node in components/assistant-ui/reasoning.tsx.</td>
 </tr>
 <tr>
   <td>14</td>
-  <td><code>McpTransportManifest</code><br><small style="color:var(--muted)">src/domain/mcp_manifest.rs</small></td>
-  <td><span class="tag tag-class">Class</span></td>
+  <td><code>ReasoningTrigger()</code><br><small style="color:var(--muted)">components/assistant-ui/reasoning.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
   <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>McpTransportManifest node in src/domain/mcp_manifest.rs.</td>
+  <td><code>thread.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/thread.tsx</small></td>
+  <td>ReasoningTrigger() node in components/assistant-ui/reasoning.tsx.</td>
 </tr>
 <tr>
   <td>15</td>
-  <td><code>McpCommandManifest</code><br><small style="color:var(--muted)">src/domain/mcp_manifest.rs</small></td>
-  <td><span class="tag tag-cmd">Entry</span></td>
+  <td><code>ReasoningContent()</code><br><small style="color:var(--muted)">components/assistant-ui/reasoning.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
   <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>McpCommandManifest node in src/domain/mcp_manifest.rs.</td>
+  <td><code>thread.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/thread.tsx</small></td>
+  <td>ReasoningContent() node in components/assistant-ui/reasoning.tsx.</td>
 </tr>
 <tr>
   <td>16</td>
-  <td><code>McpToolManifest</code><br><small style="color:var(--muted)">src/domain/mcp_manifest.rs</small></td>
-  <td><span class="tag tag-class">Class</span></td>
+  <td><code>ReasoningText()</code><br><small style="color:var(--muted)">components/assistant-ui/reasoning.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
   <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>McpToolManifest node in src/domain/mcp_manifest.rs.</td>
+  <td><code>thread.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/thread.tsx</small></td>
+  <td>ReasoningText() node in components/assistant-ui/reasoning.tsx.</td>
 </tr>
 <tr>
   <td>17</td>
-  <td><code>mcp_server.rs</code><br><small style="color:var(--muted)">src/domain/mcp_server.rs</small></td>
-  <td><span class="tag tag-class">Module</span></td>
+  <td><code>ReasoningImpl()</code><br><small style="color:var(--muted)">components/assistant-ui/reasoning.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>mcp_server.rs node in src/domain/mcp_server.rs.</td>
+  <td>ReasoningImpl() node in components/assistant-ui/reasoning.tsx.</td>
 </tr>
 <tr>
   <td>18</td>
-  <td><code>McpServerProcess</code><br><small style="color:var(--muted)">src/domain/mcp_server.rs</small></td>
-  <td><span class="tag tag-class">Class</span></td>
+  <td><code>ReasoningGroupImpl()</code><br><small style="color:var(--muted)">components/assistant-ui/reasoning.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>McpServerProcess node in src/domain/mcp_server.rs.</td>
+  <td>ReasoningGroupImpl() node in components/assistant-ui/reasoning.tsx.</td>
 </tr>
 <tr>
   <td>19</td>
-  <td><code>plugin_catalog.rs</code><br><small style="color:var(--muted)">src/domain/plugin_catalog.rs</small></td>
-  <td><span class="tag tag-class">Module</span></td>
+  <td><code>Reasoning</code><br><small style="color:var(--muted)">components/assistant-ui/reasoning.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
   <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>plugin_catalog.rs node in src/domain/plugin_catalog.rs.</td>
+  <td><code>thread.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/thread.tsx</small></td>
+  <td>Reasoning node in components/assistant-ui/reasoning.tsx.</td>
 </tr>
 <tr>
   <td>20</td>
-  <td><code>PluginCatalogEntry</code><br><small style="color:var(--muted)">src/domain/plugin_catalog.rs</small></td>
-  <td><span class="tag tag-class">Class</span></td>
+  <td><code>ReasoningGroup</code><br><small style="color:var(--muted)">components/assistant-ui/reasoning.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>PluginCatalogEntry node in src/domain/plugin_catalog.rs.</td>
+  <td>ReasoningGroup node in components/assistant-ui/reasoning.tsx.</td>
 </tr>
 <tr>
   <td>21</td>
-  <td><code>provider_manifest.rs</code><br><small style="color:var(--muted)">src/domain/provider_manifest.rs</small></td>
-  <td><span class="tag tag-class">Module</span></td>
+  <td><code>ThreadList()</code><br><small style="color:var(--muted)">components/assistant-ui/thread-list.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
   <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>provider_manifest.rs node in src/domain/provider_manifest.rs.</td>
+  <td><code>PrimarySidebar.tsx</code><br><small style="color:var(--muted)">src/shell/PrimarySidebar.tsx</small></td>
+  <td>ThreadList() node in components/assistant-ui/thread-list.tsx.</td>
 </tr>
 <tr>
   <td>22</td>
-  <td><code>ProviderManifest</code><br><small style="color:var(--muted)">src/domain/provider_manifest.rs</small></td>
-  <td><span class="tag tag-class">Class</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>ProviderManifest node in src/domain/provider_manifest.rs.</td>
+  <td><code>thread.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/thread.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
+  <td><code>markdown-text.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/markdown-text.tsx</small><br><code>MarkdownText</code><br><small style="color:var(--muted)">components/assistant-ui/markdown-text.tsx</small><br><code>Reasoning</code><br><small style="color:var(--muted)">components/assistant-ui/reasoning.tsx</small><br>+6 more</td>
+  <td><code>ComposerActionRow.test.tsx</code><br><small style="color:var(--muted)">src/test/ComposerActionRow.test.tsx</small><br><code>tool-group.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/tool-group.tsx</small><br><code>ToolGroupContent()</code><br><small style="color:var(--muted)">components/assistant-ui/tool-group.tsx</small><br>+3 more</td>
+  <td>Module file in components/assistant-ui/thread.tsx.</td>
 </tr>
 <tr>
   <td>23</td>
-  <td><code>ProviderTransportManifest</code><br><small style="color:var(--muted)">src/domain/provider_manifest.rs</small></td>
-  <td><span class="tag tag-class">Class</span></td>
+  <td><code>ThreadGroupPart</code><br><small style="color:var(--muted)">components/assistant-ui/thread.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>ProviderTransportManifest node in src/domain/provider_manifest.rs.</td>
+  <td>ThreadGroupPart node in components/assistant-ui/thread.tsx.</td>
 </tr>
 <tr>
   <td>24</td>
-  <td><code>ProviderManifestCapability</code><br><small style="color:var(--muted)">src/domain/provider_manifest.rs</small></td>
-  <td><span class="tag tag-class">Class</span></td>
+  <td><code>ThreadComponents</code><br><small style="color:var(--muted)">components/assistant-ui/thread.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>ProviderManifestCapability node in src/domain/provider_manifest.rs.</td>
+  <td>ThreadComponents node in components/assistant-ui/thread.tsx.</td>
 </tr>
 <tr>
   <td>25</td>
-  <td><code>ProviderManifestTool</code><br><small style="color:var(--muted)">src/domain/provider_manifest.rs</small></td>
-  <td><span class="tag tag-class">Class</span></td>
+  <td><code>ThreadProps</code><br><small style="color:var(--muted)">components/assistant-ui/thread.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>ProviderManifestTool node in src/domain/provider_manifest.rs.</td>
+  <td>ThreadProps node in components/assistant-ui/thread.tsx.</td>
 </tr>
 <tr>
   <td>26</td>
-  <td><code>ProviderManifestInterrupt</code><br><small style="color:var(--muted)">src/domain/provider_manifest.rs</small></td>
-  <td><span class="tag tag-class">Class</span></td>
+  <td><code>EMPTY_COMPONENTS</code><br><small style="color:var(--muted)">components/assistant-ui/thread.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>ProviderManifestInterrupt node in src/domain/provider_manifest.rs.</td>
+  <td>EMPTY_COMPONENTS node in components/assistant-ui/thread.tsx.</td>
 </tr>
 <tr>
   <td>27</td>
-  <td><code>tool_manifest.rs</code><br><small style="color:var(--muted)">src/domain/tool_manifest.rs</small></td>
-  <td><span class="tag tag-class">Module</span></td>
+  <td><code>ThreadComponentsContext</code><br><small style="color:var(--muted)">components/assistant-ui/thread.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>tool_manifest.rs node in src/domain/tool_manifest.rs.</td>
+  <td>ThreadComponentsContext node in components/assistant-ui/thread.tsx.</td>
 </tr>
 <tr>
   <td>28</td>
-  <td><code>InterruptPolicy</code><br><small style="color:var(--muted)">src/domain/tool_manifest.rs</small></td>
-  <td><span class="tag tag-class">Class</span></td>
-  <td><code>mcp_manifest.rs</code><br><small style="color:var(--muted)">src/domain/mcp_manifest.rs</small></td>
+  <td><code>isNewChatView()</code><br><small style="color:var(--muted)">components/assistant-ui/thread.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
+  <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>InterruptPolicy node in src/domain/tool_manifest.rs.</td>
+  <td>Supports retrieval-augmented Q&amp;A or streaming chat.</td>
 </tr>
 <tr>
   <td>29</td>
-  <td><code>ToolCallHistoryRecord</code><br><small style="color:var(--muted)">src/domain/tool_manifest.rs</small></td>
-  <td><span class="tag tag-class">Class</span></td>
+  <td><code>ThreadRoot()</code><br><small style="color:var(--muted)">components/assistant-ui/thread.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>ToolCallHistoryRecord node in src/domain/tool_manifest.rs.</td>
+  <td>ThreadRoot() node in components/assistant-ui/thread.tsx.</td>
 </tr>
 <tr>
   <td>30</td>
-  <td><code>tool_runtime_state.rs</code><br><small style="color:var(--muted)">src/domain/tool_runtime_state.rs</small></td>
-  <td><span class="tag tag-class">Module</span></td>
+  <td><code>ThreadMessage()</code><br><small style="color:var(--muted)">components/assistant-ui/thread.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>tool_runtime_state.rs node in src/domain/tool_runtime_state.rs.</td>
+  <td>ThreadMessage() node in components/assistant-ui/thread.tsx.</td>
 </tr>
 </table>
 
@@ -2139,17 +2139,17 @@ flowchart LR
       <tr><th>File</th><th>Coverage</th></tr>
       <tr><td><code>update/references/ai-sdk-v6.md</code></td><td>138 nodes</td></tr>
 <tr><td><code>update/references/assistant-ui.md</code></td><td>35 nodes</td></tr>
+<tr><td><code>components/assistant-ui/thread.tsx</code></td><td>23 nodes</td></tr>
 <tr><td><code>setup/references/google-adk.md</code></td><td>17 nodes</td></tr>
 <tr><td><code>markdown/references/streamdown.md</code></td><td>16 nodes</td></tr>
 <tr><td><code>skills/update/SKILL.md</code></td><td>15 nodes</td></tr>
-<tr><td><code>components/assistant-ui/attachment.tsx</code></td><td>12 nodes</td></tr>
+<tr><td><code>components/assistant-ui/reasoning.tsx</code></td><td>13 nodes</td></tr>
 <tr><td><code>markdown/references/markdown-text.md</code></td><td>11 nodes</td></tr>
-<tr><td><code>markdown/references/syntax-highlighting.md</code></td><td>11 nodes</td></tr>
     </table>
   </div>
   <div class="card">
     <h4>Design Notes</h4>
-    <p>This section comes from graphify community clustering. Relationship summary: contains x284, references x75, implements x34, imports x9. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
+    <p>This section comes from graphify community clustering. Relationship summary: contains x312, references x75, implements x34, imports x24. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
   </div>
 </div>
 <hr>
@@ -2513,25 +2513,25 @@ flowchart LR
 
 <!-- ====== 9. Tests & Fixtures ====== -->
 <h2 id="tests-fixtures">9. Tests &amp; Fixtures</h2>
-<p>Tests &amp; Fixtures groups implementation around apps, desktop, host, test, mostly in dlubal-rfem/tests/test_object_service.py, components/assistant-ui/thread.tsx, src/assistant/langGraphThreads.ts. This section covers 680 nodes and 1423 internal edges; the diagram shows only representative relationships to stay readable.</p>
+<p>Tests &amp; Fixtures groups implementation around apps, desktop, host, test, mostly in dlubal-rfem/tests/test_object_service.py, src/assistant/langGraphThreads.ts, agent/middleware/test_dynamic_capability_tools.py. This section covers 629 nodes and 1335 internal edges; the diagram shows only representative relationships to stay readable.</p>
 
 <div class="mermaid">
 %%{init: {"theme": "dark", "themeVariables": {"fontSize": "15.0px", "fontFamily": "Segoe UI, system-ui, sans-serif", "primaryColor": "#1e293b", "primaryTextColor": "#e2e8f0", "primaryBorderColor": "#38bdf8", "secondaryColor": "#0f172a", "tertiaryColor": "#334155", "lineColor": "#64748b", "textColor": "#e2e8f0"}, "flowchart": {"htmlLabels": true, "curve": "basis", "nodeSpacing": 48, "rankSpacing": 64, "padding": 14, "diagramPadding": 10, "useMaxWidth": true}}}%%
 flowchart LR
-    %% Section: Tests &amp; Fixtures (680 nodes, 1423 edges)
+    %% Section: Tests &amp; Fixtures (629 nodes, 1335 edges)
+    subgraph tests_fixtures_agent_governance_synthesis_py_bff030df["agent/governance/synthesis.py"]
+        governance_synthesis_synthesize_response_2117d873("synthesize_response()<br/><small>agent/governance/synthesis.py</small>")
+        governance_synthesis_final_response_update_da868c7e("_final_response_update()<br/><small>agent/governance/synthesis.py</small>")
+        governance_synthesis_last_ai_content_c590119e("_last_ai_content()<br/><small>agent/governance/synthesis.py</small>")
+        governance_synthesis_should_append_ai_message_706971aa("_should_append_ai_message()<br/><small>agent/governance/synthesis.py</small>")
+    end
+    subgraph tests_fixtures_app_agent_models_py_493b99f6["app/agent/models.py"]
+        agent_models_create_model_ef20e2a7("create_model()<br/><small>app/agent/models.py</small>")
+        agent_models_create_model_catalog_b98fe169("create_model_catalog()<br/><small>app/agent/models.py</small>")
+    end
     subgraph tests_fixtures_app_capability_runtime_reader_py_1f70f96d["app/capability_runtime/reader.py"]
         capability_runtime_reader_capabilityregistryread_4ab42ec9("CapabilityRegistryReadError<br/><small>app/capability_runtime/reader.py</small>")
         capability_runtime_reader_read_capability_regist_408449c8("read_capability_registry()<br/><small>app/capability_runtime/reader.py</small>")
-        capability_runtime_reader_default_capability_reg_5d4d6d1e("default capability registry()<br/><small>app/capability_runtime/reader.py</small>")
-        capability_runtime_reader_resolve_path_68b30477("_resolve_path()<br/><small>app/capability_runtime/reader.py</small>")
-    end
-    subgraph tests_fixtures_agent_workflows_registry_py_30447e43["agent/workflows/registry.py"]
-        workflows_registry_load_default_workflow_registr_bb9b4331("default workflow registry()<br/><small>agent/workflows/registry.py</small>")
-        workflows_registry_load_workflow_registry_4cb78b49("load_workflow_registry()<br/><small>agent/workflows/registry.py</small>")
-    end
-    subgraph tests_fixtures_app_mcp_session_manager_py_89a3a56f["app/mcp/session_manager.py"]
-        mcp_session_manager_statefulprovidersession_99c11f21("_StatefulProviderSession<br/><small>app/mcp/session_manager.py</small>")
-        mcp_session_manager_mcpsessionmanager_load_state_d110cc09("_load_stateful_provider_tools()<br/><small>app/mcp/session_manager.py</small>")
     end
     subgraph tests_fixtures_dlubal_rfem_dlubal_rfem_mcp_serve_0f8040cb["dlubal-rfem/dlubal_rfem_mcp_server/history.py"]
         dlubal_rfem_mcp_server_history_toolhistorystore_d7252b4a("ToolHistoryStore<br/><small>dlubal-rfem/dlubal_rfem_mcp_server/history.py</small>")
@@ -2542,7 +2542,7 @@ flowchart LR
         tests_test_config_test_project_declares_rfem_6_1_17befeb1("dlubal api dependency()<br/><small>dlubal-rfem/tests/test_config.py</small>")
     end
     path_3150ecd5("Path")
-    dlubal_rfem_mcp_server_app_356d275e("app.py")
+    tests_test_object_service_fakeapplication_53f00c32("FakeApplication<br/><small>dlubal-rfem/tests/test_object_service.py</small>")
     assistant_approvalmodeselector_17acad0b("ApprovalModeSelector.tsx")
     assistant_assistantshell_8290e748("AssistantShell.tsx")
     capabilities_capabilitymanagerprovider_d773bde9("CapabilityManagerProvider.tsx")
@@ -2550,30 +2550,29 @@ flowchart LR
     path_3150ecd5 -->|calls| dlubal_rfem_mcp_server_history_toolhistorystore_8d289d5a
     path_3150ecd5 -->|calls| tests_test_config_test_manifest_uses_final_provi_3d3f9ae0
     path_3150ecd5 -->|calls| tests_test_config_test_project_declares_rfem_6_1_17befeb1
-    workflows_registry_load_default_workflow_registr_bb9b4331 -->|calls| workflows_registry_load_workflow_registry_4cb78b49
+    governance_synthesis_synthesize_response_2117d873 -->|calls| governance_synthesis_final_response_update_da868c7e
+    governance_synthesis_synthesize_response_2117d873 -->|calls| governance_synthesis_last_ai_content_c590119e
+    governance_synthesis_final_response_update_da868c7e -->|calls| governance_synthesis_should_append_ai_message_706971aa
+    agent_models_create_model_ef20e2a7 -->|calls| agent_models_create_model_catalog_b98fe169
     capability_runtime_reader_capabilityregistryread_4ab42ec9 -->|calls| capability_runtime_reader_read_capability_regist_408449c8
-    capability_runtime_reader_read_capability_regist_408449c8 -->|calls| capability_runtime_reader_default_capability_reg_5d4d6d1e
-    capability_runtime_reader_read_capability_regist_408449c8 -->|calls| capability_runtime_reader_resolve_path_68b30477
-    mcp_session_manager_statefulprovidersession_99c11f21 -->|calls| mcp_session_manager_mcpsessionmanager_load_state_d110cc09
     dlubal_rfem_mcp_server_history_toolhistorystore_d7252b4a -->|method| dlubal_rfem_mcp_server_history_toolhistorystore_8d289d5a
     assistant_assistantshell_8290e748 -->|imports| capabilities_capabilitymanagerprovider_d773bde9
     capabilities_capabilitymanagerprovider_d773bde9 -->|imports| lib_capabilitymanager_de84e927
-    dlubal_rfem_mcp_server_app_356d275e -->|imports| dlubal_rfem_mcp_server_history_toolhistorystore_d7252b4a
-    %% Omitted for readability: 662 nodes, 0 edges
+    %% Omitted for readability: 611 nodes, 0 edges
+    class governance_synthesis_synthesize_response_2117d873 function;
+    class governance_synthesis_final_response_update_da868c7e function;
+    class governance_synthesis_last_ai_content_c590119e function;
+    class governance_synthesis_should_append_ai_message_706971aa function;
+    class agent_models_create_model_ef20e2a7 function;
+    class agent_models_create_model_catalog_b98fe169 function;
     class capability_runtime_reader_capabilityregistryread_4ab42ec9 klass;
     class capability_runtime_reader_read_capability_regist_408449c8 function;
-    class capability_runtime_reader_default_capability_reg_5d4d6d1e function;
-    class capability_runtime_reader_resolve_path_68b30477 function;
-    class workflows_registry_load_default_workflow_registr_bb9b4331 function;
-    class workflows_registry_load_workflow_registry_4cb78b49 function;
-    class mcp_session_manager_statefulprovidersession_99c11f21 function;
-    class mcp_session_manager_mcpsessionmanager_load_state_d110cc09 function;
     class dlubal_rfem_mcp_server_history_toolhistorystore_d7252b4a ui;
     class dlubal_rfem_mcp_server_history_toolhistorystore_8d289d5a function;
     class tests_test_config_test_manifest_uses_final_provi_3d3f9ae0 test;
     class tests_test_config_test_project_declares_rfem_6_1_17befeb1 test;
     class path_3150ecd5 klass;
-    class dlubal_rfem_mcp_server_app_356d275e module;
+    class tests_test_object_service_fakeapplication_53f00c32 test;
     class assistant_approvalmodeselector_17acad0b ui;
     class assistant_assistantshell_8290e748 ui;
     class capabilities_capabilitymanagerprovider_d773bde9 ui;
@@ -2761,6 +2760,14 @@ flowchart LR
 </tr>
 <tr>
   <td>21</td>
+  <td><code>CapabilityProviderItem</code><br><small style="color:var(--muted)">src/lib/capabilityManager.ts</small></td>
+  <td><span class="tag tag-class">Class</span></td>
+  <td><code>CapabilityManagerProvider.tsx</code><br><small style="color:var(--muted)">src/capabilities/CapabilityManagerProvider.tsx</small></td>
+  <td><code>McpStatusBadge.tsx</code><br><small style="color:var(--muted)">src/mcp/McpStatusBadge.tsx</small><br><code>PluginWorkspace.test.tsx</code><br><small style="color:var(--muted)">src/test/PluginWorkspace.test.tsx</small></td>
+  <td>CapabilityProviderItem node in src/lib/capabilityManager.ts.</td>
+</tr>
+<tr>
+  <td>22</td>
   <td><code>CapabilityToolItem</code><br><small style="color:var(--muted)">src/lib/capabilityManager.ts</small></td>
   <td><span class="tag tag-class">Class</span></td>
   <td><code>CapabilityManagerProvider.tsx</code><br><small style="color:var(--muted)">src/capabilities/CapabilityManagerProvider.tsx</small></td>
@@ -2768,7 +2775,7 @@ flowchart LR
   <td>CapabilityToolItem node in src/lib/capabilityManager.ts.</td>
 </tr>
 <tr>
-  <td>22</td>
+  <td>23</td>
   <td><code>buildCapabilityItems()</code><br><small style="color:var(--muted)">src/lib/capabilityManager.ts</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td><code>CapabilityManagerProvider.tsx</code><br><small style="color:var(--muted)">src/capabilities/CapabilityManagerProvider.tsx</small></td>
@@ -2776,7 +2783,7 @@ flowchart LR
   <td>buildCapabilityItems() node in src/lib/capabilityManager.ts.</td>
 </tr>
 <tr>
-  <td>23</td>
+  <td>24</td>
   <td><code>buildCapabilityProviders()</code><br><small style="color:var(--muted)">src/lib/capabilityManager.ts</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td><code>CapabilityManagerProvider.tsx</code><br><small style="color:var(--muted)">src/capabilities/CapabilityManagerProvider.tsx</small></td>
@@ -2784,7 +2791,7 @@ flowchart LR
   <td>buildCapabilityProviders() node in src/lib/capabilityManager.ts.</td>
 </tr>
 <tr>
-  <td>24</td>
+  <td>25</td>
   <td><code>buildCapabilityTools()</code><br><small style="color:var(--muted)">src/lib/capabilityManager.ts</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td><code>buildCapabilityItems()</code><br><small style="color:var(--muted)">src/lib/capabilityManager.ts</small><br><code>CapabilityManagerProvider.tsx</code><br><small style="color:var(--muted)">src/capabilities/CapabilityManagerProvider.tsx</small></td>
@@ -2792,7 +2799,7 @@ flowchart LR
   <td>buildCapabilityTools() node in src/lib/capabilityManager.ts.</td>
 </tr>
 <tr>
-  <td>25</td>
+  <td>26</td>
   <td><code>capabilityRequiresApproval()</code><br><small style="color:var(--muted)">src/lib/capabilityManager.ts</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td>External entry / no inbound edge</td>
@@ -2800,7 +2807,7 @@ flowchart LR
   <td>capabilityRequiresApproval() node in src/lib/capabilityManager.ts.</td>
 </tr>
 <tr>
-  <td>26</td>
+  <td>27</td>
   <td><code>profileRecord()</code><br><small style="color:var(--muted)">src/lib/capabilityManager.ts</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td><code>capabilityRequiresApproval()</code><br><small style="color:var(--muted)">src/lib/capabilityManager.ts</small></td>
@@ -2808,7 +2815,7 @@ flowchart LR
   <td>profileRecord() node in src/lib/capabilityManager.ts.</td>
 </tr>
 <tr>
-  <td>27</td>
+  <td>28</td>
   <td><code>joinMetadata()</code><br><small style="color:var(--muted)">src/lib/capabilityManager.ts</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td>External entry / no inbound edge</td>
@@ -2816,7 +2823,7 @@ flowchart LR
   <td>joinMetadata() node in src/lib/capabilityManager.ts.</td>
 </tr>
 <tr>
-  <td>28</td>
+  <td>29</td>
   <td><code>normalizeProviderStatus()</code><br><small style="color:var(--muted)">src/lib/capabilityManager.ts</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td>External entry / no inbound edge</td>
@@ -2824,20 +2831,12 @@ flowchart LR
   <td>normalizeProviderStatus() node in src/lib/capabilityManager.ts.</td>
 </tr>
 <tr>
-  <td>29</td>
+  <td>30</td>
   <td><code>executionKind()</code><br><small style="color:var(--muted)">src/lib/capabilityManager.ts</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td><code>CapabilityToolItem</code><br><small style="color:var(--muted)">src/lib/capabilityManager.ts</small></td>
   <td>No direct outbound edge</td>
   <td>executionKind() node in src/lib/capabilityManager.ts.</td>
-</tr>
-<tr>
-  <td>30</td>
-  <td><code>firstToken()</code><br><small style="color:var(--muted)">src/lib/capabilityManager.ts</small></td>
-  <td><span class="tag tag-func">Function</span></td>
-  <td><code>CapabilityToolItem</code><br><small style="color:var(--muted)">src/lib/capabilityManager.ts</small></td>
-  <td>No direct outbound edge</td>
-  <td>firstToken() node in src/lib/capabilityManager.ts.</td>
 </tr>
 </table>
 
@@ -2847,18 +2846,18 @@ flowchart LR
     <table style="width:100%;font-size:0.85rem;">
       <tr><th>File</th><th>Coverage</th></tr>
       <tr><td><code>dlubal-rfem/tests/test_object_service.py</code></td><td>26 nodes</td></tr>
-<tr><td><code>components/assistant-ui/thread.tsx</code></td><td>24 nodes</td></tr>
 <tr><td><code>src/assistant/langGraphThreads.ts</code></td><td>23 nodes</td></tr>
-<tr><td><code>agent/middleware/test_dynamic_capability_tools.py</code></td><td>21 nodes</td></tr>
+<tr><td><code>agent/middleware/test_dynamic_capability_tools.py</code></td><td>19 nodes</td></tr>
 <tr><td><code>tool-contracts/tests/test_schemas.py</code></td><td>19 nodes</td></tr>
 <tr><td><code>components/ui/dropdown-menu.tsx</code></td><td>16 nodes</td></tr>
-<tr><td><code>app/mcp/session_manager.py</code></td><td>15 nodes</td></tr>
 <tr><td><code>src/lib/capabilityManager.ts</code></td><td>15 nodes</td></tr>
+<tr><td><code>src/services/tool_runtime_state_store.rs</code></td><td>14 nodes</td></tr>
+<tr><td><code>src-tauri/tests/rfem_runtime_tests.rs</code></td><td>14 nodes</td></tr>
     </table>
   </div>
   <div class="card">
     <h4>Design Notes</h4>
-    <p>This section comes from graphify community clustering. Relationship summary: contains x480, calls x293, imports x203, references x178. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
+    <p>This section comes from graphify community clustering. Relationship summary: contains x442, calls x270, imports x190, references x180. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
   </div>
 </div>
 <hr>
@@ -3557,72 +3556,75 @@ flowchart LR
 </div>
 <hr>
 
-<!-- ====== 12. Tool Fallback TSX ====== -->
-<h2 id="tool-fallback-tsx">12. Tool Fallback TSX</h2>
-<p>Tool Fallback TSX groups implementation around apps, desktop, host, components, mostly in components/assistant-ui/tool-fallback.tsx, components/assistant-ui/tool-group.tsx, components/ui/collapsible.tsx. This section covers 31 nodes and 42 internal edges; the diagram shows only representative relationships to stay readable.</p>
+<!-- ====== 12. Runtime Provider TSX ====== -->
+<h2 id="runtime-provider-tsx">12. Runtime Provider TSX</h2>
+<p>Runtime Provider TSX groups implementation around apps, desktop, host, components, mostly in components/assistant-ui/attachment.tsx, components/ui/dialog.tsx, components/ui/tooltip.tsx. This section covers 27 nodes and 41 internal edges; the diagram shows only representative relationships to stay readable.</p>
 
 <div class="mermaid">
 %%{init: {"theme": "dark", "themeVariables": {"fontSize": "15.0px", "fontFamily": "Segoe UI, system-ui, sans-serif", "primaryColor": "#1e293b", "primaryTextColor": "#e2e8f0", "primaryBorderColor": "#38bdf8", "secondaryColor": "#0f172a", "tertiaryColor": "#334155", "lineColor": "#64748b", "textColor": "#e2e8f0"}, "flowchart": {"htmlLabels": true, "curve": "basis", "nodeSpacing": 48, "rankSpacing": 64, "padding": 14, "diagramPadding": 10, "useMaxWidth": true}}}%%
 flowchart LR
-    %% Section: Tool Fallback TSX (31 nodes, 42 edges)
-    subgraph tool_fallback_tsx_components_assistant_ui_tool_f_12844dc7["components/assistant-ui/tool-fallback.tsx"]
-        assistant_ui_tool_fallback_04f61c6a("tool-fallback.tsx")
-        assistant_ui_tool_fallback_approvaloptionlabel_c455e459("approvalOptionLabel()<br/><small>components/assistant-ui/tool-fallback.tsx</small>")
-        assistant_ui_tool_fallback_formattoolduration_87b49a16("formatToolDuration()<br/><small>components/assistant-ui/tool-fallback.tsx</small>")
-        assistant_ui_tool_fallback_toolfallbackduration_e020a0fa("ToolFallbackDuration()<br/><small>components/assistant-ui/tool-fallback.tsx</small>")
-        assistant_ui_tool_fallback_toolfallbackapproval_05684f92("ToolFallbackApproval()<br/><small>components/assistant-ui/tool-fallback.tsx</small>")
-        assistant_ui_tool_fallback_approval_option_defau_49cac081("OPTION DEFAULT LABELS<br/><small>components/assistant-ui/tool-fallback.tsx</small>")
-        assistant_ui_tool_fallback_toolfallbackargs_233a719f("ToolFallbackArgs()<br/><small>components/assistant-ui/tool-fallback.tsx</small>")
-        assistant_ui_tool_fallback_toolfallbackcontent_ef8fbc77("ToolFallbackContent()<br/><small>components/assistant-ui/tool-fallback.tsx</small>")
-        assistant_ui_tool_fallback_toolfallbackerror_74f4a7f8("ToolFallbackError()<br/><small>components/assistant-ui/tool-fallback.tsx</small>")
-        assistant_ui_tool_fallback_toolfallbackimpl_30a66a5d("ToolFallbackImpl()<br/><small>components/assistant-ui/tool-fallback.tsx</small>")
+    %% Section: Runtime Provider TSX (27 nodes, 41 edges)
+    subgraph runtime_provider_tsx_components_assistant_ui_att_1e9e836a["components/assistant-ui/attachment.tsx"]
+        assistant_ui_attachment_5291c7c9("attachment.tsx")
+        assistant_ui_attachment_useattachmentsrc_9134c203("useAttachmentSrc()<br/><small>components/assistant-ui/attachment.tsx</small>")
+        assistant_ui_attachment_usefilesrc_36f1726c("useFileSrc()<br/><small>components/assistant-ui/attachment.tsx</small>")
+        assistant_ui_attachment_attachmentpreviewdialog_fd49d280("AttachmentPreviewDialog()<br/><small>components/assistant-ui/attachment.tsx</small>")
+        assistant_ui_attachment_attachmentthumb_e3ac3cff("AttachmentThumb()<br/><small>components/assistant-ui/attachment.tsx</small>")
+        assistant_ui_attachment_attachmentpreview_2ab5c308("AttachmentPreview()<br/><small>components/assistant-ui/attachment.tsx</small>")
+        assistant_ui_attachment_attachmentpreviewprops_c7ec3edd("AttachmentPreviewProps<br/><small>components/assistant-ui/attachment.tsx</small>")
     end
-    subgraph tool_fallback_tsx_components_ui_collapsible_tsx_c8c8a282["components/ui/collapsible.tsx"]
-        ui_collapsible_7814e23a("collapsible.tsx")
-        ui_collapsible_collapsible_8deaff8c("Collapsible()<br/><small>components/ui/collapsible.tsx</small>")
-        ui_collapsible_collapsiblecontent_05b5ee44("CollapsibleContent()<br/><small>components/ui/collapsible.tsx</small>")
-        ui_collapsible_collapsibletrigger_4c5e4a83("CollapsibleTrigger()<br/><small>components/ui/collapsible.tsx</small>")
+    subgraph runtime_provider_tsx_components_ui_dialog_tsx_0834ae44["components/ui/dialog.tsx"]
+        ui_dialog_5dc8954d("dialog.tsx")
+        ui_dialog_dialog_4f958d03("Dialog()<br/><small>components/ui/dialog.tsx</small>")
+        ui_dialog_dialogcontent_20ecf58e("DialogContent()<br/><small>components/ui/dialog.tsx</small>")
+        ui_dialog_dialogtitle_cdb61bdd("DialogTitle()<br/><small>components/ui/dialog.tsx</small>")
+        ui_dialog_dialogtrigger_6621e39f("DialogTrigger()<br/><small>components/ui/dialog.tsx</small>")
     end
-    subgraph tool_fallback_tsx_components_assistant_ui_tool_g_9409c978["components/assistant-ui/tool-group.tsx"]
-        assistant_ui_tool_group_088a2e44("tool-group.tsx")
-        assistant_ui_tool_group_toolgroupvariants_9a0294ce("toolGroupVariants<br/><small>components/assistant-ui/tool-group.tsx</small>")
-        assistant_ui_tool_group_toolgrouproot_9c3c8eb9("ToolGroupRoot()<br/><small>components/assistant-ui/tool-group.tsx</small>")
+    subgraph runtime_provider_tsx_components_ui_tooltip_tsx_712d9f6c["components/ui/tooltip.tsx"]
+        ui_tooltip_c5c26f86("tooltip.tsx")
+        ui_tooltip_tooltip_9b6166e9("Tooltip()<br/><small>components/ui/tooltip.tsx</small>")
+        ui_tooltip_tooltipcontent_c14c0b92("TooltipContent()<br/><small>components/ui/tooltip.tsx</small>")
+        ui_tooltip_tooltiptrigger_c5913c38("TooltipTrigger()<br/><small>components/ui/tooltip.tsx</small>")
+        ui_tooltip_tooltipprovider_4bf5b95c("TooltipProvider()<br/><small>components/ui/tooltip.tsx</small>")
     end
-    shell_primarysidebar_6accfdfb("PrimarySidebar.tsx")
-    assistant_ui_tool_fallback_formattoolduration_87b49a16 -->|calls| assistant_ui_tool_fallback_toolfallbackduration_e020a0fa
-    assistant_ui_tool_fallback_approvaloptionlabel_c455e459 -->|calls| assistant_ui_tool_fallback_toolfallbackapproval_05684f92
-    assistant_ui_tool_group_toolgroupvariants_9a0294ce -->|calls| assistant_ui_tool_group_toolgrouproot_9c3c8eb9
-    assistant_ui_tool_fallback_04f61c6a -->|imports| ui_collapsible_7814e23a
-    assistant_ui_tool_fallback_04f61c6a -->|imports| ui_collapsible_collapsible_8deaff8c
-    assistant_ui_tool_fallback_04f61c6a -->|imports| ui_collapsible_collapsiblecontent_05b5ee44
-    assistant_ui_tool_fallback_04f61c6a -->|imports| ui_collapsible_collapsibletrigger_4c5e4a83
-    assistant_ui_tool_group_088a2e44 -->|imports| ui_collapsible_7814e23a
-    assistant_ui_tool_group_088a2e44 -->|imports| ui_collapsible_collapsible_8deaff8c
-    assistant_ui_tool_group_088a2e44 -->|imports| ui_collapsible_collapsiblecontent_05b5ee44
-    assistant_ui_tool_group_088a2e44 -->|imports| ui_collapsible_collapsibletrigger_4c5e4a83
-    ui_collapsible_7814e23a -->|imports| shell_primarysidebar_6accfdfb
-    ui_collapsible_collapsible_8deaff8c -->|imports| shell_primarysidebar_6accfdfb
-    ui_collapsible_collapsibletrigger_4c5e4a83 -->|imports| shell_primarysidebar_6accfdfb
-    ui_collapsible_collapsiblecontent_05b5ee44 -->|imports| shell_primarysidebar_6accfdfb
-    %% Omitted for readability: 13 nodes, 0 edges
-    class assistant_ui_tool_fallback_04f61c6a ui;
-    class assistant_ui_tool_fallback_approvaloptionlabel_c455e459 ui;
-    class assistant_ui_tool_fallback_formattoolduration_87b49a16 ui;
-    class assistant_ui_tool_fallback_toolfallbackduration_e020a0fa ui;
-    class assistant_ui_tool_fallback_toolfallbackapproval_05684f92 ui;
-    class assistant_ui_tool_fallback_approval_option_defau_49cac081 ui;
-    class assistant_ui_tool_fallback_toolfallbackargs_233a719f ui;
-    class assistant_ui_tool_fallback_toolfallbackcontent_ef8fbc77 ui;
-    class assistant_ui_tool_fallback_toolfallbackerror_74f4a7f8 ui;
-    class assistant_ui_tool_fallback_toolfallbackimpl_30a66a5d ui;
-    class ui_collapsible_7814e23a ui;
-    class ui_collapsible_collapsible_8deaff8c ui;
-    class ui_collapsible_collapsiblecontent_05b5ee44 ui;
-    class ui_collapsible_collapsibletrigger_4c5e4a83 ui;
-    class assistant_ui_tool_group_088a2e44 ui;
-    class assistant_ui_tool_group_toolgroupvariants_9a0294ce ui;
-    class assistant_ui_tool_group_toolgrouproot_9c3c8eb9 ui;
-    class shell_primarysidebar_6accfdfb ui;
+    assistant_ui_tooltip_icon_button_972a1c13("tooltip-icon-button.tsx")
+    assistant_ui_attachment_usefilesrc_36f1726c -->|calls| assistant_ui_attachment_useattachmentsrc_9134c203
+    assistant_ui_attachment_useattachmentsrc_9134c203 -->|calls| assistant_ui_attachment_attachmentpreviewdialog_fd49d280
+    assistant_ui_attachment_useattachmentsrc_9134c203 -->|calls| assistant_ui_attachment_attachmentthumb_e3ac3cff
+    assistant_ui_attachment_5291c7c9 -->|imports| assistant_ui_tooltip_icon_button_972a1c13
+    assistant_ui_attachment_5291c7c9 -->|imports| ui_dialog_5dc8954d
+    assistant_ui_attachment_5291c7c9 -->|imports| ui_dialog_dialog_4f958d03
+    assistant_ui_attachment_5291c7c9 -->|imports| ui_dialog_dialogcontent_20ecf58e
+    assistant_ui_attachment_5291c7c9 -->|imports| ui_dialog_dialogtitle_cdb61bdd
+    assistant_ui_attachment_5291c7c9 -->|imports| ui_dialog_dialogtrigger_6621e39f
+    assistant_ui_attachment_5291c7c9 -->|imports| ui_tooltip_c5c26f86
+    assistant_ui_attachment_5291c7c9 -->|imports| ui_tooltip_tooltip_9b6166e9
+    assistant_ui_attachment_5291c7c9 -->|imports| ui_tooltip_tooltipcontent_c14c0b92
+    assistant_ui_attachment_5291c7c9 -->|imports| ui_tooltip_tooltiptrigger_c5913c38
+    assistant_ui_tooltip_icon_button_972a1c13 -->|imports| ui_tooltip_c5c26f86
+    assistant_ui_tooltip_icon_button_972a1c13 -->|imports| ui_tooltip_tooltip_9b6166e9
+    assistant_ui_tooltip_icon_button_972a1c13 -->|imports| ui_tooltip_tooltipcontent_c14c0b92
+    assistant_ui_tooltip_icon_button_972a1c13 -->|imports| ui_tooltip_tooltipprovider_4bf5b95c
+    assistant_ui_tooltip_icon_button_972a1c13 -->|imports| ui_tooltip_tooltiptrigger_c5913c38
+    %% Omitted for readability: 9 nodes, 0 edges
+    class assistant_ui_attachment_5291c7c9 ui;
+    class assistant_ui_attachment_useattachmentsrc_9134c203 ui;
+    class assistant_ui_attachment_usefilesrc_36f1726c ui;
+    class assistant_ui_attachment_attachmentpreviewdialog_fd49d280 ui;
+    class assistant_ui_attachment_attachmentthumb_e3ac3cff ui;
+    class assistant_ui_attachment_attachmentpreview_2ab5c308 ui;
+    class assistant_ui_attachment_attachmentpreviewprops_c7ec3edd ui;
+    class ui_dialog_5dc8954d ui;
+    class ui_dialog_dialog_4f958d03 ui;
+    class ui_dialog_dialogcontent_20ecf58e ui;
+    class ui_dialog_dialogtitle_cdb61bdd ui;
+    class ui_dialog_dialogtrigger_6621e39f ui;
+    class ui_tooltip_c5c26f86 ui;
+    class ui_tooltip_tooltip_9b6166e9 ui;
+    class ui_tooltip_tooltipcontent_c14c0b92 ui;
+    class ui_tooltip_tooltiptrigger_c5913c38 ui;
+    class ui_tooltip_tooltipprovider_4bf5b95c ui;
+    class assistant_ui_tooltip_icon_button_972a1c13 ui;
     classDef entry fill:#422006,stroke:#fbbf24,color:#fde68a,stroke-width:1px;
     classDef api fill:#450a0a,stroke:#f87171,color:#fee2e2,stroke-width:1px;
     classDef async fill:#2e1065,stroke:#a78bfa,color:#ede9fe,stroke-width:1px;
@@ -3646,243 +3648,219 @@ flowchart LR
 </tr>
 <tr>
   <td>1</td>
-  <td><code>tool-fallback.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/tool-fallback.tsx</small></td>
+  <td><code>attachment.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/attachment.tsx</small></td>
   <td><span class="tag tag-hook">UI</span></td>
   <td>External entry / no inbound edge</td>
-  <td><code>Collapsible()</code><br><small style="color:var(--muted)">components/ui/collapsible.tsx</small><br><code>collapsible.tsx</code><br><small style="color:var(--muted)">components/ui/collapsible.tsx</small><br><code>CollapsibleContent()</code><br><small style="color:var(--muted)">components/ui/collapsible.tsx</small><br>+1 more</td>
-  <td>Module file in components/assistant-ui/tool-fallback.tsx.</td>
+  <td><code>Dialog()</code><br><small style="color:var(--muted)">components/ui/dialog.tsx</small><br><code>dialog.tsx</code><br><small style="color:var(--muted)">components/ui/dialog.tsx</small><br><code>DialogContent()</code><br><small style="color:var(--muted)">components/ui/dialog.tsx</small><br>+7 more</td>
+  <td>Module file in components/assistant-ui/attachment.tsx.</td>
 </tr>
 <tr>
   <td>2</td>
-  <td><code>ToolFallbackRootProps</code><br><small style="color:var(--muted)">components/assistant-ui/tool-fallback.tsx</small></td>
+  <td><code>useFileSrc()</code><br><small style="color:var(--muted)">components/assistant-ui/attachment.tsx</small></td>
   <td><span class="tag tag-hook">UI</span></td>
   <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>ToolFallbackRootProps node in components/assistant-ui/tool-fallback.tsx.</td>
+  <td><code>useAttachmentSrc()</code><br><small style="color:var(--muted)">components/assistant-ui/attachment.tsx</small></td>
+  <td>useFileSrc() node in components/assistant-ui/attachment.tsx.</td>
 </tr>
 <tr>
   <td>3</td>
-  <td><code>ToolFallbackRoot()</code><br><small style="color:var(--muted)">components/assistant-ui/tool-fallback.tsx</small></td>
+  <td><code>useAttachmentSrc()</code><br><small style="color:var(--muted)">components/assistant-ui/attachment.tsx</small></td>
   <td><span class="tag tag-hook">UI</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>ToolFallbackRoot() node in components/assistant-ui/tool-fallback.tsx.</td>
+  <td><code>useFileSrc()</code><br><small style="color:var(--muted)">components/assistant-ui/attachment.tsx</small></td>
+  <td><code>AttachmentPreviewDialog()</code><br><small style="color:var(--muted)">components/assistant-ui/attachment.tsx</small><br><code>AttachmentThumb()</code><br><small style="color:var(--muted)">components/assistant-ui/attachment.tsx</small></td>
+  <td>useAttachmentSrc() node in components/assistant-ui/attachment.tsx.</td>
 </tr>
 <tr>
   <td>4</td>
-  <td><code>ToolStatus</code><br><small style="color:var(--muted)">components/assistant-ui/tool-fallback.tsx</small></td>
+  <td><code>AttachmentPreviewProps</code><br><small style="color:var(--muted)">components/assistant-ui/attachment.tsx</small></td>
   <td><span class="tag tag-hook">UI</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>ToolStatus node in components/assistant-ui/tool-fallback.tsx.</td>
+  <td>AttachmentPreviewProps node in components/assistant-ui/attachment.tsx.</td>
 </tr>
 <tr>
   <td>5</td>
-  <td><code>statusIconMap</code><br><small style="color:var(--muted)">components/assistant-ui/tool-fallback.tsx</small></td>
+  <td><code>AttachmentPreview()</code><br><small style="color:var(--muted)">components/assistant-ui/attachment.tsx</small></td>
   <td><span class="tag tag-hook">UI</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>statusIconMap node in components/assistant-ui/tool-fallback.tsx.</td>
+  <td>AttachmentPreview() node in components/assistant-ui/attachment.tsx.</td>
 </tr>
 <tr>
   <td>6</td>
-  <td><code>formatToolDuration()</code><br><small style="color:var(--muted)">components/assistant-ui/tool-fallback.tsx</small></td>
+  <td><code>AttachmentPreviewDialog()</code><br><small style="color:var(--muted)">components/assistant-ui/attachment.tsx</small></td>
   <td><span class="tag tag-hook">UI</span></td>
-  <td>External entry / no inbound edge</td>
-  <td><code>ToolFallbackDuration()</code><br><small style="color:var(--muted)">components/assistant-ui/tool-fallback.tsx</small></td>
-  <td>formatToolDuration() node in components/assistant-ui/tool-fallback.tsx.</td>
+  <td><code>useAttachmentSrc()</code><br><small style="color:var(--muted)">components/assistant-ui/attachment.tsx</small></td>
+  <td>No direct outbound edge</td>
+  <td>AttachmentPreviewDialog() node in components/assistant-ui/attachment.tsx.</td>
 </tr>
 <tr>
   <td>7</td>
-  <td><code>ToolFallbackDuration()</code><br><small style="color:var(--muted)">components/assistant-ui/tool-fallback.tsx</small></td>
+  <td><code>AttachmentThumb()</code><br><small style="color:var(--muted)">components/assistant-ui/attachment.tsx</small></td>
   <td><span class="tag tag-hook">UI</span></td>
-  <td><code>formatToolDuration()</code><br><small style="color:var(--muted)">components/assistant-ui/tool-fallback.tsx</small></td>
+  <td><code>useAttachmentSrc()</code><br><small style="color:var(--muted)">components/assistant-ui/attachment.tsx</small></td>
   <td>No direct outbound edge</td>
-  <td>ToolFallbackDuration() node in components/assistant-ui/tool-fallback.tsx.</td>
+  <td>AttachmentThumb() node in components/assistant-ui/attachment.tsx.</td>
 </tr>
 <tr>
   <td>8</td>
-  <td><code>ToolFallbackTrigger()</code><br><small style="color:var(--muted)">components/assistant-ui/tool-fallback.tsx</small></td>
+  <td><code>AttachmentUI()</code><br><small style="color:var(--muted)">components/assistant-ui/attachment.tsx</small></td>
   <td><span class="tag tag-hook">UI</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>ToolFallbackTrigger() node in components/assistant-ui/tool-fallback.tsx.</td>
+  <td>AttachmentUI() node in components/assistant-ui/attachment.tsx.</td>
 </tr>
 <tr>
   <td>9</td>
-  <td><code>ToolFallbackContent()</code><br><small style="color:var(--muted)">components/assistant-ui/tool-fallback.tsx</small></td>
+  <td><code>AttachmentRemove()</code><br><small style="color:var(--muted)">components/assistant-ui/attachment.tsx</small></td>
   <td><span class="tag tag-hook">UI</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>ToolFallbackContent() node in components/assistant-ui/tool-fallback.tsx.</td>
+  <td>AttachmentRemove() node in components/assistant-ui/attachment.tsx.</td>
 </tr>
 <tr>
   <td>10</td>
-  <td><code>ToolFallbackArgs()</code><br><small style="color:var(--muted)">components/assistant-ui/tool-fallback.tsx</small></td>
+  <td><code>ComposerAttachments()</code><br><small style="color:var(--muted)">components/assistant-ui/attachment.tsx</small></td>
   <td><span class="tag tag-hook">UI</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>ToolFallbackArgs() node in components/assistant-ui/tool-fallback.tsx.</td>
+  <td>ComposerAttachments() node in components/assistant-ui/attachment.tsx.</td>
 </tr>
 <tr>
   <td>11</td>
-  <td><code>ToolFallbackResult()</code><br><small style="color:var(--muted)">components/assistant-ui/tool-fallback.tsx</small></td>
+  <td><code>ComposerAddAttachment()</code><br><small style="color:var(--muted)">components/assistant-ui/attachment.tsx</small></td>
   <td><span class="tag tag-hook">UI</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>ToolFallbackResult() node in components/assistant-ui/tool-fallback.tsx.</td>
+  <td>ComposerAddAttachment() node in components/assistant-ui/attachment.tsx.</td>
 </tr>
 <tr>
   <td>12</td>
-  <td><code>ToolFallbackError()</code><br><small style="color:var(--muted)">components/assistant-ui/tool-fallback.tsx</small></td>
+  <td><code>tooltip-icon-button.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/tooltip-icon-button.tsx</small></td>
   <td><span class="tag tag-hook">UI</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>ToolFallbackError() node in components/assistant-ui/tool-fallback.tsx.</td>
+  <td><code>attachment.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/attachment.tsx</small></td>
+  <td><code>Tooltip()</code><br><small style="color:var(--muted)">components/ui/tooltip.tsx</small><br><code>tooltip.tsx</code><br><small style="color:var(--muted)">components/ui/tooltip.tsx</small><br><code>TooltipContent()</code><br><small style="color:var(--muted)">components/ui/tooltip.tsx</small><br>+2 more</td>
+  <td>Module file in components/assistant-ui/tooltip-icon-button.tsx.</td>
 </tr>
 <tr>
   <td>13</td>
-  <td><code>APPROVAL_OPTION_DEFAULT_LABELS</code><br><small style="color:var(--muted)">components/assistant-ui/tool-fallback.tsx</small></td>
+  <td><code>TooltipIconButtonProps</code><br><small style="color:var(--muted)">components/assistant-ui/tooltip-icon-button.tsx</small></td>
   <td><span class="tag tag-hook">UI</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>APPROVAL_OPTION_DEFAULT_LABELS node in components/assistant-ui/tool-fallback.tsx.</td>
+  <td>TooltipIconButtonProps node in components/assistant-ui/tooltip-icon-button.tsx.</td>
 </tr>
 <tr>
   <td>14</td>
-  <td><code>isAllowKind()</code><br><small style="color:var(--muted)">components/assistant-ui/tool-fallback.tsx</small></td>
+  <td><code>dialog.tsx</code><br><small style="color:var(--muted)">components/ui/dialog.tsx</small></td>
   <td><span class="tag tag-hook">UI</span></td>
-  <td>External entry / no inbound edge</td>
+  <td><code>attachment.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/attachment.tsx</small></td>
   <td>No direct outbound edge</td>
-  <td>isAllowKind() node in components/assistant-ui/tool-fallback.tsx.</td>
+  <td>Module file in components/ui/dialog.tsx.</td>
 </tr>
 <tr>
   <td>15</td>
-  <td><code>approvalOptionLabel()</code><br><small style="color:var(--muted)">components/assistant-ui/tool-fallback.tsx</small></td>
+  <td><code>Dialog()</code><br><small style="color:var(--muted)">components/ui/dialog.tsx</small></td>
   <td><span class="tag tag-hook">UI</span></td>
-  <td>External entry / no inbound edge</td>
-  <td><code>ToolFallbackApproval()</code><br><small style="color:var(--muted)">components/assistant-ui/tool-fallback.tsx</small></td>
-  <td>approvalOptionLabel() node in components/assistant-ui/tool-fallback.tsx.</td>
+  <td><code>attachment.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/attachment.tsx</small></td>
+  <td>No direct outbound edge</td>
+  <td>Dialog() node in components/ui/dialog.tsx.</td>
 </tr>
 <tr>
   <td>16</td>
-  <td><code>ToolFallbackApproval()</code><br><small style="color:var(--muted)">components/assistant-ui/tool-fallback.tsx</small></td>
+  <td><code>DialogTrigger()</code><br><small style="color:var(--muted)">components/ui/dialog.tsx</small></td>
   <td><span class="tag tag-hook">UI</span></td>
-  <td><code>approvalOptionLabel()</code><br><small style="color:var(--muted)">components/assistant-ui/tool-fallback.tsx</small></td>
+  <td><code>attachment.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/attachment.tsx</small></td>
   <td>No direct outbound edge</td>
-  <td>ToolFallbackApproval() node in components/assistant-ui/tool-fallback.tsx.</td>
+  <td>DialogTrigger() node in components/ui/dialog.tsx.</td>
 </tr>
 <tr>
   <td>17</td>
-  <td><code>ToolFallbackImpl()</code><br><small style="color:var(--muted)">components/assistant-ui/tool-fallback.tsx</small></td>
+  <td><code>DialogPortal()</code><br><small style="color:var(--muted)">components/ui/dialog.tsx</small></td>
   <td><span class="tag tag-hook">UI</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>ToolFallbackImpl() node in components/assistant-ui/tool-fallback.tsx.</td>
+  <td>DialogPortal() node in components/ui/dialog.tsx.</td>
 </tr>
 <tr>
   <td>18</td>
-  <td><code>tool-group.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/tool-group.tsx</small></td>
+  <td><code>DialogClose()</code><br><small style="color:var(--muted)">components/ui/dialog.tsx</small></td>
   <td><span class="tag tag-hook">UI</span></td>
   <td>External entry / no inbound edge</td>
-  <td><code>Collapsible()</code><br><small style="color:var(--muted)">components/ui/collapsible.tsx</small><br><code>collapsible.tsx</code><br><small style="color:var(--muted)">components/ui/collapsible.tsx</small><br><code>CollapsibleContent()</code><br><small style="color:var(--muted)">components/ui/collapsible.tsx</small><br>+1 more</td>
-  <td>Module file in components/assistant-ui/tool-group.tsx.</td>
+  <td>No direct outbound edge</td>
+  <td>DialogClose() node in components/ui/dialog.tsx.</td>
 </tr>
 <tr>
   <td>19</td>
-  <td><code>toolGroupVariants</code><br><small style="color:var(--muted)">components/assistant-ui/tool-group.tsx</small></td>
+  <td><code>DialogOverlay()</code><br><small style="color:var(--muted)">components/ui/dialog.tsx</small></td>
   <td><span class="tag tag-hook">UI</span></td>
   <td>External entry / no inbound edge</td>
-  <td><code>ToolGroupRoot()</code><br><small style="color:var(--muted)">components/assistant-ui/tool-group.tsx</small></td>
-  <td>toolGroupVariants node in components/assistant-ui/tool-group.tsx.</td>
+  <td>No direct outbound edge</td>
+  <td>DialogOverlay() node in components/ui/dialog.tsx.</td>
 </tr>
 <tr>
   <td>20</td>
-  <td><code>ToolGroupRootProps</code><br><small style="color:var(--muted)">components/assistant-ui/tool-group.tsx</small></td>
+  <td><code>DialogContent()</code><br><small style="color:var(--muted)">components/ui/dialog.tsx</small></td>
   <td><span class="tag tag-hook">UI</span></td>
-  <td>External entry / no inbound edge</td>
+  <td><code>attachment.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/attachment.tsx</small></td>
   <td>No direct outbound edge</td>
-  <td>ToolGroupRootProps node in components/assistant-ui/tool-group.tsx.</td>
+  <td>DialogContent() node in components/ui/dialog.tsx.</td>
 </tr>
 <tr>
   <td>21</td>
-  <td><code>ToolGroupRoot()</code><br><small style="color:var(--muted)">components/assistant-ui/tool-group.tsx</small></td>
+  <td><code>DialogFooter()</code><br><small style="color:var(--muted)">components/ui/dialog.tsx</small></td>
   <td><span class="tag tag-hook">UI</span></td>
-  <td><code>toolGroupVariants</code><br><small style="color:var(--muted)">components/assistant-ui/tool-group.tsx</small></td>
+  <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>ToolGroupRoot() node in components/assistant-ui/tool-group.tsx.</td>
+  <td>DialogFooter() node in components/ui/dialog.tsx.</td>
 </tr>
 <tr>
   <td>22</td>
-  <td><code>ToolGroupTrigger()</code><br><small style="color:var(--muted)">components/assistant-ui/tool-group.tsx</small></td>
+  <td><code>DialogTitle()</code><br><small style="color:var(--muted)">components/ui/dialog.tsx</small></td>
   <td><span class="tag tag-hook">UI</span></td>
-  <td>External entry / no inbound edge</td>
+  <td><code>attachment.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/attachment.tsx</small></td>
   <td>No direct outbound edge</td>
-  <td>ToolGroupTrigger() node in components/assistant-ui/tool-group.tsx.</td>
+  <td>DialogTitle() node in components/ui/dialog.tsx.</td>
 </tr>
 <tr>
   <td>23</td>
-  <td><code>ToolGroupContent()</code><br><small style="color:var(--muted)">components/assistant-ui/tool-group.tsx</small></td>
+  <td><code>tooltip.tsx</code><br><small style="color:var(--muted)">components/ui/tooltip.tsx</small></td>
   <td><span class="tag tag-hook">UI</span></td>
-  <td>External entry / no inbound edge</td>
+  <td><code>attachment.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/attachment.tsx</small><br><code>tooltip-icon-button.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/tooltip-icon-button.tsx</small></td>
   <td>No direct outbound edge</td>
-  <td>ToolGroupContent() node in components/assistant-ui/tool-group.tsx.</td>
+  <td>Module file in components/ui/tooltip.tsx.</td>
 </tr>
 <tr>
   <td>24</td>
-  <td><code>ToolGroupComponent</code><br><small style="color:var(--muted)">components/assistant-ui/tool-group.tsx</small></td>
+  <td><code>TooltipProvider()</code><br><small style="color:var(--muted)">components/ui/tooltip.tsx</small></td>
   <td><span class="tag tag-hook">UI</span></td>
-  <td>External entry / no inbound edge</td>
+  <td><code>tooltip-icon-button.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/tooltip-icon-button.tsx</small></td>
   <td>No direct outbound edge</td>
-  <td>ToolGroupComponent node in components/assistant-ui/tool-group.tsx.</td>
+  <td>TooltipProvider() node in components/ui/tooltip.tsx.</td>
 </tr>
 <tr>
   <td>25</td>
-  <td><code>ToolGroupImpl()</code><br><small style="color:var(--muted)">components/assistant-ui/tool-group.tsx</small></td>
+  <td><code>Tooltip()</code><br><small style="color:var(--muted)">components/ui/tooltip.tsx</small></td>
   <td><span class="tag tag-hook">UI</span></td>
-  <td>External entry / no inbound edge</td>
+  <td><code>attachment.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/attachment.tsx</small><br><code>tooltip-icon-button.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/tooltip-icon-button.tsx</small></td>
   <td>No direct outbound edge</td>
-  <td>ToolGroupImpl() node in components/assistant-ui/tool-group.tsx.</td>
+  <td>Tooltip() node in components/ui/tooltip.tsx.</td>
 </tr>
 <tr>
   <td>26</td>
-  <td><code>ToolGroup</code><br><small style="color:var(--muted)">components/assistant-ui/tool-group.tsx</small></td>
+  <td><code>TooltipTrigger()</code><br><small style="color:var(--muted)">components/ui/tooltip.tsx</small></td>
   <td><span class="tag tag-hook">UI</span></td>
-  <td>External entry / no inbound edge</td>
+  <td><code>attachment.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/attachment.tsx</small><br><code>tooltip-icon-button.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/tooltip-icon-button.tsx</small></td>
   <td>No direct outbound edge</td>
-  <td>ToolGroup node in components/assistant-ui/tool-group.tsx.</td>
+  <td>TooltipTrigger() node in components/ui/tooltip.tsx.</td>
 </tr>
 <tr>
   <td>27</td>
-  <td><code>collapsible.tsx</code><br><small style="color:var(--muted)">components/ui/collapsible.tsx</small></td>
+  <td><code>TooltipContent()</code><br><small style="color:var(--muted)">components/ui/tooltip.tsx</small></td>
   <td><span class="tag tag-hook">UI</span></td>
-  <td><code>tool-fallback.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/tool-fallback.tsx</small><br><code>tool-group.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/tool-group.tsx</small></td>
-  <td><code>PrimarySidebar.tsx</code><br><small style="color:var(--muted)">src/shell/PrimarySidebar.tsx</small></td>
-  <td>Module file in components/ui/collapsible.tsx.</td>
-</tr>
-<tr>
-  <td>28</td>
-  <td><code>Collapsible()</code><br><small style="color:var(--muted)">components/ui/collapsible.tsx</small></td>
-  <td><span class="tag tag-hook">UI</span></td>
-  <td><code>tool-fallback.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/tool-fallback.tsx</small><br><code>tool-group.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/tool-group.tsx</small></td>
-  <td><code>PrimarySidebar.tsx</code><br><small style="color:var(--muted)">src/shell/PrimarySidebar.tsx</small></td>
-  <td>Collapsible() node in components/ui/collapsible.tsx.</td>
-</tr>
-<tr>
-  <td>29</td>
-  <td><code>CollapsibleTrigger()</code><br><small style="color:var(--muted)">components/ui/collapsible.tsx</small></td>
-  <td><span class="tag tag-hook">UI</span></td>
-  <td><code>tool-fallback.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/tool-fallback.tsx</small><br><code>tool-group.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/tool-group.tsx</small></td>
-  <td><code>PrimarySidebar.tsx</code><br><small style="color:var(--muted)">src/shell/PrimarySidebar.tsx</small></td>
-  <td>CollapsibleTrigger() node in components/ui/collapsible.tsx.</td>
-</tr>
-<tr>
-  <td>30</td>
-  <td><code>CollapsibleContent()</code><br><small style="color:var(--muted)">components/ui/collapsible.tsx</small></td>
-  <td><span class="tag tag-hook">UI</span></td>
-  <td><code>tool-fallback.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/tool-fallback.tsx</small><br><code>tool-group.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/tool-group.tsx</small></td>
-  <td><code>PrimarySidebar.tsx</code><br><small style="color:var(--muted)">src/shell/PrimarySidebar.tsx</small></td>
-  <td>CollapsibleContent() node in components/ui/collapsible.tsx.</td>
+  <td><code>attachment.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/attachment.tsx</small><br><code>tooltip-icon-button.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/tooltip-icon-button.tsx</small></td>
+  <td>No direct outbound edge</td>
+  <td>TooltipContent() node in components/ui/tooltip.tsx.</td>
 </tr>
 </table>
 
@@ -3891,15 +3869,15 @@ flowchart LR
     <h4>Key Files</h4>
     <table style="width:100%;font-size:0.85rem;">
       <tr><th>File</th><th>Coverage</th></tr>
-      <tr><td><code>components/assistant-ui/tool-fallback.tsx</code></td><td>17 nodes</td></tr>
-<tr><td><code>components/assistant-ui/tool-group.tsx</code></td><td>9 nodes</td></tr>
-<tr><td><code>components/ui/collapsible.tsx</code></td><td>4 nodes</td></tr>
-<tr><td><code>src/shell/PrimarySidebar.tsx</code></td><td>1 nodes</td></tr>
+      <tr><td><code>components/assistant-ui/attachment.tsx</code></td><td>11 nodes</td></tr>
+<tr><td><code>components/ui/dialog.tsx</code></td><td>9 nodes</td></tr>
+<tr><td><code>components/ui/tooltip.tsx</code></td><td>5 nodes</td></tr>
+<tr><td><code>components/assistant-ui/tooltip-icon-button.tsx</code></td><td>2 nodes</td></tr>
     </table>
   </div>
   <div class="card">
     <h4>Design Notes</h4>
-    <p>This section comes from graphify community clustering. Relationship summary: contains x27, imports x9, imports x3, calls x3. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
+    <p>This section comes from graphify community clustering. Relationship summary: contains x23, imports x11, imports x4, calls x3. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
   </div>
 </div>
 <hr>
@@ -4698,12 +4676,12 @@ flowchart LR
 
 <!-- ====== 16. Other ====== -->
 <h2 id="other">16. Other</h2>
-<p>Other groups implementation around agents, skills, references, setup, mostly in primitives/references/composer.md, primitives/references/mentions.md, thread-list/references/management.md. This section covers 745 nodes and 684 internal edges; the diagram shows only representative relationships to stay readable.</p>
+<p>Other groups implementation around agents, skills, references, docs, mostly in primitives/references/composer.md, primitives/references/mentions.md, thread-list/references/management.md. This section covers 812 nodes and 754 internal edges; the diagram shows only representative relationships to stay readable.</p>
 
 <div class="mermaid">
 %%{init: {"theme": "dark", "themeVariables": {"fontSize": "15.0px", "fontFamily": "Segoe UI, system-ui, sans-serif", "primaryColor": "#1e293b", "primaryTextColor": "#e2e8f0", "primaryBorderColor": "#38bdf8", "secondaryColor": "#0f172a", "tertiaryColor": "#334155", "lineColor": "#64748b", "textColor": "#e2e8f0"}, "flowchart": {"htmlLabels": true, "curve": "basis", "nodeSpacing": 48, "rankSpacing": 64, "padding": 14, "diagramPadding": 10, "useMaxWidth": true}}}%%
 flowchart LR
-    %% Section: Other (745 nodes, 684 edges)
+    %% Section: Other (812 nodes, 754 edges)
     subgraph other_src_services_capability_registry_store_rs_465a4591["src/services/capability_registry_store.rs"]
         services_capability_registry_store_capabilityreg_935f8a47("CapabilityRegistryStore<br/><small>src/services/capability_registry_store.rs</small>")
         services_capability_registry_store_capabilityreg_a688e75b("register_manifest()<br/><small>src/services/capability_registry_store.rs</small>")
@@ -4726,8 +4704,10 @@ flowchart LR
         services_tool_history_store_toolhistorystore_new_e98e5c23("new()<br/><small>src/services/tool_history_store.rs</small>")
         services_tool_history_store_toolhistorystore_rea_5c5d5f28("read_recent()<br/><small>src/services/tool_history_store.rs</small>")
     end
-    toolcallhistoryrecord_9f41902d("ToolCallHistoryRecord")
-    assistant_ui_thread_list_25eb85fd("thread-list.tsx")
+    subgraph other_src_assistant_langGraphStream_ts_7672d68c["src/assistant/langGraphStream.ts"]
+        assistant_langgraphstream_isrecord_a9ad6f5e("isRecord()<br/><small>src/assistant/langGraphStream.ts</small>")
+        assistant_langgraphstream_buildlanggraphrunpaylo_135194b0("buildLangGraphRunPayload()<br/><small>src/assistant/langGraphStream.ts</small>")
+    end
     services_capability_registry_store_capabilityreg_935f8a47 -->|method| services_capability_registry_store_capabilityreg_f5899b3c
     services_capability_registry_store_capabilityreg_935f8a47 -->|method| services_capability_registry_store_capabilityreg_8645909e
     services_capability_registry_store_capabilityreg_935f8a47 -->|method| services_capability_registry_store_capabilityreg_5a1432b3
@@ -4747,7 +4727,8 @@ flowchart LR
     services_provider_runtime_registry_providerrunti_98a3c9ea -->|calls| services_provider_runtime_registry_default_provi_946c50a4
     services_tool_history_store_toolhistorystore_1dd751a3 -->|method| services_tool_history_store_toolhistorystore_new_e98e5c23
     services_tool_history_store_toolhistorystore_1dd751a3 -->|method| services_tool_history_store_toolhistorystore_rea_5c5d5f28
-    %% Omitted for readability: 727 nodes, 0 edges
+    assistant_langgraphstream_isrecord_a9ad6f5e -->|calls| assistant_langgraphstream_buildlanggraphrunpaylo_135194b0
+    %% Omitted for readability: 794 nodes, 0 edges
     class services_capability_registry_store_capabilityreg_935f8a47 ui;
     class services_capability_registry_store_capabilityreg_a688e75b function;
     class services_capability_registry_store_capabilityreg_f5899b3c function;
@@ -4764,8 +4745,8 @@ flowchart LR
     class services_tool_history_store_toolhistorystore_1dd751a3 ui;
     class services_tool_history_store_toolhistorystore_new_e98e5c23 function;
     class services_tool_history_store_toolhistorystore_rea_5c5d5f28 function;
-    class toolcallhistoryrecord_9f41902d klass;
-    class assistant_ui_thread_list_25eb85fd ui;
+    class assistant_langgraphstream_isrecord_a9ad6f5e function;
+    class assistant_langgraphstream_buildlanggraphrunpaylo_135194b0 function;
     classDef entry fill:#422006,stroke:#fbbf24,color:#fde68a,stroke-width:1px;
     classDef api fill:#450a0a,stroke:#f87171,color:#fee2e2,stroke-width:1px;
     classDef async fill:#2e1065,stroke:#a78bfa,color:#ede9fe,stroke-width:1px;
@@ -5039,14 +5020,14 @@ flowchart LR
 <tr><td><code>thread-list/references/management.md</code></td><td>19 nodes</td></tr>
 <tr><td><code>cloud/references/auth-integrations.md</code></td><td>17 nodes</td></tr>
 <tr><td><code>setup/references/cloudflare-agents.md</code></td><td>17 nodes</td></tr>
+<tr><td><code>components/assistant-ui/tool-fallback.tsx</code></td><td>17 nodes</td></tr>
 <tr><td><code>streaming/references/resumable.md</code></td><td>16 nodes</td></tr>
 <tr><td><code>runtime/references/adapters.md</code></td><td>15 nodes</td></tr>
-<tr><td><code>runtime/references/voice.md</code></td><td>15 nodes</td></tr>
     </table>
   </div>
   <div class="card">
     <h4>Design Notes</h4>
-    <p>This section comes from graphify community clustering. Relationship summary: contains x588, implements x30, references x22, method x10. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
+    <p>This section comes from graphify community clustering. Relationship summary: contains x644, implements x33, references x22, calls x16. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
   </div>
 </div>
 <hr>
@@ -5154,17 +5135,17 @@ flowchart LR
   <div class="card">
     <h4>Graph</h4>
     <table style="width:100%;font-size:0.85rem;">
-      <tr><td>Nodes</td><td>5298</td></tr>
-      <tr><td>Edges</td><td>7894</td></tr>
+      <tr><td>Nodes</td><td>5364</td></tr>
+      <tr><td>Edges</td><td>7955</td></tr>
       <tr><td>Hyperedges</td><td>21</td></tr>
-      <tr><td>Communities</td><td>431</td></tr>
+      <tr><td>Communities</td><td>440</td></tr>
       <tr><td>Documented Sections</td><td>15</td></tr>
     </table>
   </div>
   <div class="card">
     <h4>Edge Confidence</h4>
     <table style="width:100%;font-size:0.85rem;">
-      <tr><td>EXTRACTED</td><td>7412</td></tr>
+      <tr><td>EXTRACTED</td><td>7473</td></tr>
       <tr><td>INFERRED</td><td>482</td></tr>
       <tr><td>AMBIGUOUS</td><td>0</td></tr>
     </table>
@@ -5173,7 +5154,7 @@ flowchart LR
 
 <div style="text-align:center; padding:40px 0; color: var(--muted); font-size:0.9rem;">
   <p>Opendesign — Architecture Documentation</p>
-  <p>Generated: 2026-06-27 13:43 UTC · graphify callflow-html</p>
+  <p>Generated: 2026-06-27 16:09 UTC · graphify callflow-html</p>
 </div>
 
 </div><!-- .container -->

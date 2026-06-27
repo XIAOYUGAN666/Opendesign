@@ -2395,8 +2395,33 @@
     "semantic_hash": ""
   },
   "docs/superpowers/specs/2026-06-26-four-layer-agent-mainline-design.md": {
-    "mtime": 1782553866.6295247,
-    "ast_hash": "edd48f05bc4526015194b9b55f112c8c",
+    "mtime": 1782567844.879336,
+    "ast_hash": "527d2fc559631163a95183d6c16ed7f8",
+    "semantic_hash": ""
+  },
+  "docs/superpowers/plans/2026-06-27-agent-server-mainline-foundation.md": {
+    "mtime": 1782569455.2921748,
+    "ast_hash": "7c3c27c40b7b99213d3ff670d134d348",
+    "semantic_hash": ""
+  },
+  "docs/superpowers/plans/2026-06-27-assistant-ui-langchain-runtime.md": {
+    "mtime": 1782569590.7429852,
+    "ast_hash": "ade764d08d7b5059a98fef98dfff32a8",
+    "semantic_hash": ""
+  },
+  "docs/superpowers/plans/2026-06-27-langchain-oss-mainline-plan-index.md": {
+    "mtime": 1782569245.959505,
+    "ast_hash": "18971682190327514d66239c46859db4",
+    "semantic_hash": ""
+  },
+  "docs/superpowers/plans/2026-06-27-mainline-cleanup-eval-acceptance.md": {
+    "mtime": 1782569858.0853646,
+    "ast_hash": "8cf8fa4ae619662dbe38c9711018a9d3",
+    "semantic_hash": ""
+  },
+  "docs/superpowers/plans/2026-06-27-mcp-desktop-control-plane-e2e.md": {
+    "mtime": 1782569710.3929791,
+    "ast_hash": "9b7d3116265ee6fbe7727f690126bcc3",
     "semantic_hash": ""
   }
 }

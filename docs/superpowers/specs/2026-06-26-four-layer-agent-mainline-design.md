@@ -558,13 +558,13 @@ MVP tool call UI 固定使用 assistant-ui 官方工具组件：
 | assistant-ui Thread、Composer、附件、reasoning、tool fallback、消息操作、thread list | 保留为 `@assistant-ui/react` primitives UI 资产；只做中文化和与官方 `@assistant-ui/react-langchain` runtime 的适配。 |
 | 当前 `@assistant-ui/react-markdown` Markdown 渲染 | 标为迁移对象；MVP 固定迁到 `@assistant-ui/react-streamdown` / `StreamdownTextPrimitive`。 |
 | `RuntimeProvider.tsx` 中的 `@assistant-ui/react-langgraph` / `useLangGraphRuntime` | 标为迁移对象；MVP 固定迁到 `@assistant-ui/react-langchain` / `useStreamRuntime`。 |
-| `langGraphStream.ts`、`langGraphThreads.ts`、custom run payload、custom thread adapter | 不进入主线架构；除非官方 runtime 明确需要少量配置映射，否则删除或降级为迁移临时代码，不保留第二套 stream/thread 协议。 |
+| `langGraphStream.ts`、`langGraphThreads.ts`、custom run payload、custom thread adapter | 不进入主线架构；新主线完成时必须删除，不保留第二套 stream/thread 协议，也不降级成长期迁移层。 |
 | 当前 reasoning UI | 标为迁移对象；必须使用 assistant-ui 官方 `MessagePrimitive.GroupedParts` + Reasoning 组件体系，不保留 deprecated reasoning group 路径。 |
 | 当前 tool fallback UI | 保留方向是官方 ToolFallback/ToolGroup；如当前实现偏离官方组件，应迁回官方组件结构。 |
-| `GovernanceApprovalPanel` / HITL UI | UI 可以保留；hooks 必须迁到官方 `useLangChainInterruptState` / `useLangChainSubmit`，恢复仍走同一 `thread_id` 和官方 `Command(resume=...)`。 |
+| `GovernanceApprovalPanel` / HITL UI | 旧 governance panel 和旧 interrupt payload 必须删除；如需要审批 UI，重新实现领域无关的 LangChain interrupt panel，hooks 使用官方 `useLangChainInterruptState` / `useLangChainSubmit`，恢复仍走同一 `thread_id` 和官方 `Command(resume=...)`。 |
 | 当前 Model Selector UI | 保留为 assistant-ui 官方 Model Selector UI；删除 `dynamic` / `Auto`，只展示后端当前启用的 allowlist 模型 id。 |
 | Deep Agents todo list | 当前缺失；MVP 必须新增前后端闭环，后端使用官方 `TodoListMiddleware` / `todos` state，前端使用 `stream.values.todos` 或 `useLangChainState("todos")`。 |
-| Capability / MCP / plugin 管理界面 | 保留为 desktop-host 的“本地 MCP provider 管理界面”；产品文案可以叫“插件”，但文档和代码边界必须说明它不是 agent plugin 架构、不是 tools 选择器、不是 runtime state 真源。 |
+| Capability / MCP / plugin 管理界面 | 删除旧 Capability Manager；保留或重建为 desktop-host 的“本地 MCP server 管理界面”。产品文案可以叫“插件”，但文档和代码边界必须说明它不是 agent plugin 架构、不是 tools 选择器、不是 runtime state 真源。 |
 | Rust MCP install/start/stop/health/check 工具 | 保留为 desktop-host 本地部署控制面；唯一输出是官方 MCP server config：`{"transport": "http", "url": ".../mcp"}`。 |
 | Rust `start_agent_server` / 进程 supervisor | 只作为本地开发便利启动，底层调用官方 LangGraph CLI；第一验收路径仍是手动 `uv run langgraph dev --no-browser`，生产部署不依赖它。 |
 | `dlubal-rfem` provider 适配 | 只作为显式启用的真实 FastMCP provider E2E 验收对象；不是默认 provider、不是内置业务能力、不是主线 workflow。 |
@@ -733,6 +733,8 @@ UI/Agent Server 的职责是展示官方 interrupt/HITL 状态、收集用户输
 
 这些内容不做降级、不做 legacy、不作为 skills/tools/subagents/backend 配置暂存，直接从主线清掉：
 
+- 后端旧主线入口：`app/agent/agent.py` 中装配 `create_governance_graph`、旧 `create_governed_deep_agent`、旧 `create_model_router`、Capability Registry、Tool Runtime State、workflow routing 的路径
+- 后端旧治理平台：`app/agent/governance/`、旧 `app/agent/deep_agent/` wrapper、旧 `app/agent/model_routing.py`、旧 `app/agent/models.py`、旧 `app/agent/policy/`、旧 `app/agent/capabilities/`、旧 `app/agent/tools/`、旧 `app/agent/tool_loader.py`、旧 `app/capability_runtime/`、旧 `app/tool_runtime/`
 - `workflows/software_read.py`
 - `workflows/software_write.py`
 - `workflows/software_execute.py`
@@ -741,18 +743,31 @@ UI/Agent Server 的职责是展示官方 interrupt/HITL 状态、收集用户输
 - `workflows/defaults.yaml` 中的 `software_*` 和 `workspace_file` 条目
 - policy、schema、eval、test 中的 `software_*` task class
 - policy、schema、eval、test 中的 `workspace_file` profile/task class
+- 前端旧主线 runtime：`@assistant-ui/react-langgraph`、`@assistant-ui/react-markdown`、`assistant-stream`、`langGraphStream.ts`、`langGraphThreads.ts`、旧 `dynamic` / `Auto` model selector、旧 approval mode、本地 tool runtime state 开关、`GovernanceApprovalPanel` 和旧 governance interrupt payload
+- 桌面壳旧治理平台：Capability Registry / Tool Runtime State / Harness Policy / Workflow Profile / Provider Runtime 作为 agent 主线控制面的命令、store、schema、example、UI 和测试
+- docs、smoke 脚本、当前态架构文档中把 Capability Registry / Tool Runtime State / Workflow Profile / `software_*` / `workspace_file` 描述为当前主线事实的内容
 - RFEM MVP workflow、RFEM 专用 intent/classifier/capability detection、RFEM skill、RFEM 作为 mainline 内置工具/默认 provider 的入口，以及任何把 RFEM 固定成默认主线路径的 examples/specs/plans/tests
 - `__pycache__` 和 `.pyc` 残留
 
 处理原则：
 
 - 不允许把这些旧分流标记为 deprecated 后继续留在主线。
+- 不允许保留 fail-closed stub、compat adapter、legacy facade 或“为了旧测试存在”的空实现；旧主线必须从当前运行代码、当前态测试、当前态 schema/example 和当前态文档中删除。
 - 不允许把 `workspace_file` 改名后继续当默认能力。
 - 不允许把 RFEM 作为内置工具、内置 skill、内置领域配置或默认 mainline MCP server 保留。
 - `packages/mcp-servers/dlubal-rfem` 这类 MCP server 包如果保留，只能作为 desktop-host 显式安装/启动的外部 MCP server；它不能进入主线默认路径。
 - 允许 `packages/mcp-servers/dlubal-rfem` 作为第一轮真实 MCP provider E2E 验收对象；该验收只证明官方 MCP/Deep Agents/assistant-ui 链路可用，不恢复旧 RFEM workflow。
 - 不允许用“兼容旧测试”为理由保留旧入口；测试必须改成验证旧入口已不存在。
 - 将来如果需要类似能力，必须按 `create_deep_agent` 官方参数重新设计：`skills`、`tools`、MCP adapter tools、`subagents`、`backend`、`store`、`interrupt_on`、`response_format`、`context_schema`，并由用户显式安装或启用，不从旧分流迁移。
+
+### 12.3 桌面壳保留边界
+
+桌面壳不是整体删除对象，但它只能服务新主线：
+
+- 保留：本地 MCP server install/start/stop/health/port/process、MCP manifest 解析、进程监督、端口分配、外部 MCP provider 显式启用、官方 MCP config 输出。
+- 删除旧命名或重命名为 MCP 控制面：把 Capability Registry、Tool Runtime State、Provider Runtime、Harness Policy、Workflow Profile 当作 agent 主线控制面的命令、store、UI、schema 和测试必须移除；保留代码的文件名、类型名和测试名应表达 MCP server lifecycle，而不是 generic provider runtime。
+- `start_agent_server` 不再向 agent-server 注入 capability registry path 或 tool runtime state path；agent-server 只能读取自身 env、LangGraph context 和 official MCP server config。
+- 保留的 desktop-host 代码必须能用 grep 说明它服务 MCP control plane，而不是旧 governance platform。
 
 ## 13. 代码组织不定义主线架构
 
@@ -1022,6 +1037,8 @@ MVP 示例任务可以是：
 - 保留或扩展 `software_*`；
 - 保留或改名 `workspace_file`；
 - 保留 RFEM 内置实现、RFEM 内置 skill、RFEM 默认 mainline MCP server；
+- 保留旧 backend governance graph、旧 frontend LangGraph adapter、旧 desktop Capability Registry / Tool Runtime State / Provider Runtime 控制面作为当前主线代码；
+- 把旧主线代码改名、包一层、fail-closed、deprecated 或隐藏在 tests/docs/smoke 脚本里继续存在；
 - 把任何单一业务能力做成唯一主入口；
 - 在主线里内置所有工具和 MCP server；
 - 让 agent-server 安装、启动、停止或管理本地 MCP 进程；
@@ -1081,9 +1098,13 @@ MVP 示例任务可以是：
 39. 用户目标取舍或偏好只能通过 LangGraph `interrupt()` 暂停，并用 `Command(resume=...)` 继续同一 thread。
 40. 缺少可用 MCP server config 时，只能通过 LangGraph `interrupt()` 暂停；desktop-host 完成 server install/start/health 后必须 resume 同一 thread。
 41. side-effect 工具审批必须使用 Deep Agents/LangChain HITL `interrupt_on`，并展示官方 tool action request 与 `approve`/`reject`/`edit`/`respond` decision types。
+42. 新主线完成后必须硬删除旧主线后端、前端和桌面壳治理平台残留；当前态代码、当前态 schema/examples、当前态 eval/tests、当前态 docs/smoke 中不得再出现旧主线入口。允许保留的 desktop-host 代码只能服务 MCP control plane，并且不得向 agent-server 暴露旧 Capability Registry / Tool Runtime State / Workflow Profile 控制面。
+43. 每个实施阶段完成后，必须按 `docs/DOCS_UPDATE_PLAYBOOK.md` 和 `docs/DOCS_GOVERNANCE.md` 更新当前态文档；至少检查 `docs/architecture/windows-desktop-agent-core-loop.md`、相关 package README、`packages/tool-contracts` schema/examples、`docs/CHANGELOG.md` 的 `[未发布]` 区，以及对应 evidence 文档。最终验收证据必须列出实际更新的 docs 文件；如果某项无需更新，必须写明原因。`docs/superpowers/specs` 和 `docs/superpowers/plans` 只能作为历史/执行记录，不能替代当前态文档。
 
 ## 18. 参考来源
 
+- 本仓库文档治理：`docs/DOCS_GOVERNANCE.md`
+- 本仓库文档更新清单：`docs/DOCS_UPDATE_PLAYBOOK.md`
 - LangChain overview: https://docs.langchain.com/oss/python/langchain/overview
 - LangChain agents: https://docs.langchain.com/oss/python/langchain/agents
 - LangChain models: https://docs.langchain.com/oss/python/langchain/models
