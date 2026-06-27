@@ -67,7 +67,7 @@ def test_langsmith_trace_context_exposes_stable_index_fields() -> None:
             "workflow_profile": "current_lookup",
             "policy_id": "harness:current_lookup",
             "policy_version": 1,
-            "provider_runtime_revision": 3,
+            "mcp_runtime_revision": 3,
             "error_class": None,
         }
     )
@@ -78,7 +78,7 @@ def test_langsmith_trace_context_exposes_stable_index_fields() -> None:
         "workflow_profile": "current_lookup",
         "policy_id": "harness:current_lookup",
         "policy_version": 1,
-        "provider_runtime_revision": 3,
+        "mcp_runtime_revision": 3,
         "error_class": None,
     }
     assert "task_class:current_lookup" in context["tags"]

@@ -28,16 +28,16 @@ function Assert-NoLegacyMainline {
     ("software" + "_execute"),
     ("software" + "_export"),
     ("workspace" + "_file"),
-    "create_governance_graph",
-    "get_capability_registry",
-    "get_tool_runtime_state",
-    "set_runtime_tool_enabled",
-    "install_provider",
-    "start_provider",
-    "stop_provider",
-    "refresh_provider_health",
-    "ProviderRuntimeAdapter",
-    "provider_runtime"
+    ("create_" + "governance_graph"),
+    ("get_capability_" + "registry"),
+    ("get_tool_" + "runtime_state"),
+    ("set_runtime_" + "tool_enabled"),
+    ("install_" + "provider"),
+    ("start_" + "provider"),
+    ("stop_" + "provider"),
+    ("refresh_" + "provider_health"),
+    ("Provider" + "RuntimeAdapter"),
+    ("provider" + "_runtime")
   )
   $paths = @(
     "apps\agent-server",

@@ -9,10 +9,16 @@
 | 区域 | 命令 | 结果 |
 | --- | --- | --- |
 | Agent Server eval | `cd D:\AI\Opendesign\apps\agent-server; uv run pytest tests/evals/test_agent_canaries.py -q` | 1 passed |
+| Agent Server full | `cd D:\AI\Opendesign\apps\agent-server; uv run pytest -q` | 45 passed |
 | Tool contracts | `cd D:\AI\Opendesign\packages\tool-contracts; uv run pytest tests/test_schemas.py -q` | 6 passed |
+| Desktop renderer | `cd D:\AI\Opendesign\apps\desktop-host; npm test -- --run; npm run build` | 20 files / 32 tests passed; build passed with Vite chunk-size warning |
+| Desktop Host Rust | `cd D:\AI\Opendesign\apps\desktop-host\src-tauri; cargo test` | full cargo test passed |
+| RFEM MCP package | `cd D:\AI\Opendesign\packages\mcp-servers\dlubal-rfem; uv run pytest -q` | 58 passed, 5 dependency warnings |
+| LangGraph dev startup | `cd D:\AI\Opendesign\apps\agent-server; uv run langgraph dev --no-browser --host 127.0.0.1 --port 2024` | `/docs` returned 200; assistants search exposed `graph_id=agent` |
 | Core loop smoke | `cd D:\AI\Opendesign; powershell -NoProfile -ExecutionPolicy Bypass -File scripts\smoke-core-loop.ps1` | contracts 6 passed, agent mainline 22 passed, frontend 7 passed, Rust smoke tests 10 passed |
 | Smoke parser | PowerShell parser on `scripts\smoke-mainline-local.ps1` | no parse errors |
 | Current-state grep | legacy-token grep over docs/scripts/contracts/desktop-host/agent-server excluding historical plans/specs | no current-state matches |
+| Lockfile dependency check | desktop dependency tree inspection | stream helper package appears only through official assistant-ui packages, not direct app dependencies |
 | Graphify | `graphify update .` | graph rebuilt |
 
 ## Agent Server
@@ -27,10 +33,10 @@ uv run langgraph dev --no-browser
 
 结果：
 
-- pytest：Task 6 执行完整套件后填写。
-- Agent Server API URL：真实服务启动后填写。
-- Docs URL：真实服务启动后填写。
-- Studio URL：真实服务启动后填写。
+- pytest：45 passed。
+- Agent Server API URL：`http://127.0.0.1:2024`。
+- Docs URL：`http://127.0.0.1:2024/docs`。
+- Studio URL：`https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024`。
 
 ## Desktop Renderer
 
@@ -44,8 +50,8 @@ npm run build
 
 结果：
 
-- Vitest：Task 6 执行完整套件后填写。
-- Build：Task 6 执行完整套件后填写。
+- Vitest：20 files / 32 tests passed。
+- Build：passed；Vite emitted chunk-size warning only。
 
 ## Desktop Host Rust
 
@@ -58,7 +64,7 @@ cargo test
 
 结果：
 
-- Cargo tests：Task 6 执行完整套件后填写。
+- Cargo tests：passed。
 
 ## RFEM MCP Package
 
@@ -71,7 +77,7 @@ uv run --extra test pytest -q
 
 结果：
 
-- pytest：Task 6 执行完整套件后填写。
+- pytest：58 passed, 5 dependency warnings。
 
 ## Canary Runs
 

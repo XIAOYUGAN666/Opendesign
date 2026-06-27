@@ -12,7 +12,7 @@ TRACE_INDEX_FIELDS = (
     "workflow_profile",
     "policy_id",
     "policy_version",
-    "provider_runtime_revision",
+    "mcp_runtime_revision",
     "error_class",
 )
 
