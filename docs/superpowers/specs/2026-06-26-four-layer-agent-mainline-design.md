@@ -117,7 +117,7 @@ Harness Engineering 在主线中的对象是：
 Loop Engineering 在主线中的对象是：
 
 - Deep Agents task planning；
-- 任务清单 / plan state；
+- Deep Agents/LangChain `TodoListMiddleware`、`write_todos` tool 和 `todos` state；
 - subagent delegation；
 - LangGraph checkpoint 和 resume；
 - LangGraph interrupt 和 Deep Agents/LangChain HITL；
@@ -130,6 +130,7 @@ Loop Engineering 在主线中的对象是：
 
 - 主线不写自研无限 while loop。
 - 长任务收敛依赖 Deep Agents 的计划、子智能体、上下文隔离和 LangGraph 的持久状态。
+- 第一版 MVP 必须保留官方 todo list 能力：后端通过 Deep Agents 默认 `TodoListMiddleware` / `write_todos` 更新 `todos` state，前端通过官方 LangChain stream state 展示同一份 `todos`。
 - 每次重试必须有原因、预算和终止条件。
 - 模型不确定或上下文不足时，优先做上下文获取、加载 skills、调用只读工具和形成可审计假设；只有用户目标取舍、授权、MCP server 启动或高风险动作审批等必须由用户决策的场景才 interrupt。
 
@@ -369,7 +370,8 @@ frontend 只做 assistant-ui 官方运行时壳。它只负责：
 - 以 LangGraph `thread_id` 作为真实会话来源；
 - 渲染官方 stream/runtime 暴露的 `messages`；
 - 通过官方 runtime 展示 interrupt state：使用 `useLangChainInterruptState` 和 `useLangChainSubmit`；
-- 读取 Deep Agents 前端状态时使用官方 `useStream`/`useLangChainState` 投影，例如 `todos`、plans、files 或其他 graph state key；
+- 第一版 MVP 必须渲染 Deep Agents todo list：通过官方 `useStream` 读取 `stream.values.todos`，或通过 `@assistant-ui/react-langchain` 暴露的 `useLangChainState("todos")` 读取同一 state key；
+- 读取其他 Deep Agents 前端状态时继续使用官方 `useStream`/`useLangChainState` 投影，例如 plans、files 或其他 graph state key；
 - 对同一个 `thread_id` 提交消息、取消、恢复和继续执行；
 - 不暴露业务路由、自定义 workflow 或技术配置选择；
 - 不决定 `skills`、`tools`、`subagents`、`backend`、`store` 或 MCP server；
@@ -395,7 +397,7 @@ assistant-ui official runtime sends message
   -> LangGraph thread_id
   -> agent-server invokes create_deep_agent(..., context=...)
   -> LangGraph checkpoint persists state
-  -> LangChain/LangGraph/Deep Agents Event streaming projections expose messages, values, tool_calls, subagents, interrupts
+  -> LangChain/LangGraph/Deep Agents Event streaming projections expose messages, values.todos, tool_calls, subagents, interrupts
   -> LangChain tools / MCP tools execute
   -> LangGraph interrupt() or Deep Agents/LangChain HITL if needed
   -> assistant-ui renders official interrupt state
@@ -434,6 +436,8 @@ assistant-ui
 
 `@assistant-ui/react-langchain` 是 assistant-ui 对 `@langchain/react` `useStream` 的官方包装，适合 Deep Agents 的前端主线：`messages`、interrupt state、thread state、`stream.values`、`todos`、plans、files 和其他自定义 graph state key 都走官方 runtime/hook。
 
+第一版 MVP 必须包含官方 Deep Agents todo list 前后端闭环。后端不新增任务系统，只保留 Deep Agents 默认 stack 中的 `TodoListMiddleware` / `write_todos` / `todos` state；前端不做本地 todo store，只按官方 Deep Agents frontend todo list pattern 从 `stream.values.todos` 渲染待办事项。
+
 MVP 不保留第二套 assistant-ui adapter，不使用 `@assistant-ui/react-langgraph`。如果将来需要 subagent 独立卡片、子代理分流可视化或更细的 stream projection，必须继续沿用官方 `@langchain/react` `useStream` / Deep Agents frontend pattern 扩展，不能新增 Opendesign 自定义 stream adapter。
 
 ### 8.1 Event streaming 边界
@@ -448,7 +452,8 @@ MVP 不保留第二套 assistant-ui adapter，不使用 `@assistant-ui/react-lan
 - 发送用户消息到后端 LangGraph/Deep Agents 主线；
 - 按 `thread_id` 恢复同一条 thread；
 - 渲染 runtime 暴露的 `messages`；
-- 用 `useLangChainState<T>(key)` 读取 Deep Agents custom state，例如 `todos`、plans、files；
+- 第一版 MVP 用官方 `stream.values.todos` / `useLangChainState("todos")` 渲染 Deep Agents todo list；
+- 用 `useLangChainState<T>(key)` 读取其他 Deep Agents custom state，例如 plans、files；
 - 用 `useLangChainInterruptState` 和 `useLangChainSubmit` 展示和恢复 interrupt；
 - 对 LangGraph interrupt 和 Deep Agents/LangChain HITL 状态走同一条 thread resume；
 - 展示 Event streaming 投影映射出的 text、tool call 状态、subagent/task progress、artifact、citations、assumptions、risk 和 next actions；
@@ -667,7 +672,8 @@ apps/desktop-host/src/assistant/
   RuntimeProvider.tsx     # AssistantRuntimeProvider + @assistant-ui/react-langchain useStreamRuntime
   streamRuntime.ts        # assistant-ui official LangChain runtime wiring only
   threads.ts              # thread list/load/switch, same thread_id
-  statePanels/            # useLangChainState for todos/plans/files/custom state
+  todoList/               # MVP required TodoList UI from stream.values.todos / useLangChainState("todos")
+  statePanels/            # useLangChainState for plans/files/other custom state
   interrupts/             # assistant-ui rendering for LangGraph interrupts / HITL
   artifacts/              # artifact/citations/assumptions rendering
 
@@ -747,6 +753,8 @@ MVP 不安装或引用 `@assistant-ui/react-langgraph`，不写 custom stream ad
 - 本地命令从 `apps/agent-server` 执行 `uv run langgraph dev --no-browser`，默认 API 为 `http://localhost:2024`，默认 docs 为 `http://localhost:2024/docs`；
 - `langgraph dev` 只用于 development/testing；即使它能持久化本地 state，也不能被描述为生产持久化或生产部署；
 - frontend 本地连接 `http://localhost:2024`，assistant id 使用 `agent`；Deep Agents 通过 `@assistant-ui/react-langchain` `useStreamRuntime` / LangChain `useStream` 消费；
+- `apps/agent-server` 必须保留 Deep Agents 默认 todo list 能力，MVP canary 要触发 `write_todos` 并通过 Event streaming `values.todos` 暴露 `pending`、`in_progress`、`completed` 状态；
+- frontend 必须渲染官方 Deep Agents todo list，从 `stream.values.todos` 或 `useLangChainState("todos")` 读取同一份后端 state；
 - 本地可用 Studio、Agent Server API docs、LangGraph SDK 或官方 `/runs/stream` API 验证 graph；
 - 桌面壳本地只负责启动/停止/health 本地 MCP server；agent-server 仍只读取官方 MCP server config；
 - 本地 `.env` 只保存开发所需 secrets；不得把生产 `LANGCHAIN_API_KEY`、LangSmith API key、provider secret 或 Agent Server API key 放进 frontend bundle、公开 env 或用户可读配置；
@@ -795,14 +803,15 @@ dlubal_rfem_get_pydantic_schema
 3. 使用 LangGraph SDK 或官方 `/runs/stream` 对 `assistant_id="agent"` 发起一次 threadless run，能收到 stream 事件。
 4. 使用同一个 `thread_id` 进行两轮对话，能恢复上下文。
 5. assistant-ui 本地页面通过 `useStreamRuntime({ apiUrl: "http://localhost:2024", assistantId: "agent" })` 或等价官方配置收发消息。
-6. Event streaming 投影能驱动前端展示 `messages`、tool call 状态、custom state，例如 `todos`。
-7. LangGraph `interrupt()` / Deep Agents HITL 的暂停、展示和 `Command(resume=...)` 能在同一 thread 中恢复。
-8. 如果请求依赖 MCP server，本地 desktop-host 能启动/health 对应 FastMCP server，agent-server 只通过官方 MCP config 加载 tools。
-9. `dlubal-rfem` provider 在真实 RFEM 环境中完成全部 18 个 MCP tools 的手动 E2E 验收；mock 只能作为自动化测试证据，不能替代真实 E2E。
-10. 所有 write/execute/destructive RFEM tools 的审批只使用 Deep Agents/LangChain 官方 `interrupt_on`，并由用户通过官方 decision types 继续或拒绝。
-11. 本地 canary 任务能输出结构化 artifact、assumptions、source、confidence、risk 和 next actions。
-12. LangSmith 项目中能看到每个 canary 和真实 MCP E2E 的 root run / trace URL，并能用 `thread_id` 或 metadata 关联同一会话。
-13. 本地闭环不得出现自研 `/chat`、`/resume`、session store、endpoint registry、共享 Python 虚拟环境或业务 workflow selector。
+6. Deep Agents todo list canary 能触发官方 `write_todos`，后端 `todos` state 至少覆盖 `pending`、`in_progress`、`completed`，前端 TodoList 通过 `stream.values.todos` / `useLangChainState("todos")` 实时更新。
+7. Event streaming 投影能驱动前端展示 `messages`、tool call 状态和其他 custom state。
+8. LangGraph `interrupt()` / Deep Agents HITL 的暂停、展示和 `Command(resume=...)` 能在同一 thread 中恢复。
+9. 如果请求依赖 MCP server，本地 desktop-host 能启动/health 对应 FastMCP server，agent-server 只通过官方 MCP config 加载 tools。
+10. `dlubal-rfem` provider 在真实 RFEM 环境中完成全部 18 个 MCP tools 的手动 E2E 验收；mock 只能作为自动化测试证据，不能替代真实 E2E。
+11. 所有 write/execute/destructive RFEM tools 的审批只使用 Deep Agents/LangChain 官方 `interrupt_on`，并由用户通过官方 decision types 继续或拒绝。
+12. 本地 canary 任务能输出结构化 artifact、assumptions、source、confidence、risk 和 next actions。
+13. LangSmith 项目中能看到每个 canary 和真实 MCP E2E 的 root run / trace URL，并能用 `thread_id` 或 metadata 关联同一会话。
+14. 本地闭环不得出现自研 `/chat`、`/resume`、session store、endpoint registry、共享 Python 虚拟环境或业务 workflow selector。
 
 本地 `langgraph dev` 闭环通过后，才允许另开生产阶段需求讨论。生产阶段可以再讨论官方 `langgraph build`、`langgraph deploy`、LangSmith Deployment、Standalone Agent Server、Self-hosted Agent Server、production auth、transparent proxy、CORS、secrets、observability 和 persistence backend；这些都不是第一阶段本地 MVP 实现目标。
 
@@ -820,17 +829,18 @@ dlubal_rfem_get_pydantic_schema
 6. 一个 assistant-ui official runtime shell，固定使用 `@assistant-ui/react-langchain` + `useStreamRuntime`，支持 thread、messages、custom state、interrupt restore、resume 和 artifact/tool UI。
 7. 一个三端职责边界 canary，验证 frontend 只用 assistant-ui LangChain runtime，agent-server 只运行官方 graph application，desktop-host 只管理本地 MCP server。
 8. 一个官方 Event streaming canary，验证 `@assistant-ui/react-langchain` / `@langchain/react` `useStream` 消费并暴露 `messages`、`values.todos`、tool call state、`interrupts` 等官方投影，不实现自定义 streaming 协议；`stream.subagents` 属于 Deep Agents 官方扩展能力，但子代理分流 UI 不作为 MVP 必测项。
-9. 一个基于官方构建块的上下文获取流程，能在事实缺失时先查 thread state、skills、workspace files、memory/store、read-only tools 和 MCP read tools。
-10. 一个 LangGraph `interrupt()` 流程，只用于用户拥有的目标取舍或偏好。
-11. 一个 Deep Agents/LangChain HITL 流程，通过 `interrupt_on` 审批 side-effect 工具调用。
-12. 一个 LangGraph `interrupt()` 流程，在缺少可用 MCP server config 时暂停，等待 desktop-host 安装/启动/授权 MCP server 后用 `Command(resume=...)` 继续。
-13. 一个 LangChain retriever tools + Deep Agents skills 流程，按需加载领域知识。
-14. 一个官方 MCP tools loading 流程，只从可信官方 MCP server config 加载 MCP tools，例如 `{"transport": "http", "url": ".../mcp"}`。
-15. 一个独立 `packages/mcp-servers/dlubal-rfem` uv 环境，固定 `Python 3.12.10`，作为第一轮真实 FastMCP server E2E 对象。
-16. 一个真实 `dlubal-rfem` MCP provider E2E，覆盖 `dlubal_rfem_mcp_server.app.TOOL_NAMES` 的全部 18 个 tools；自动化测试可 mock RFEM，但 MVP 完成必须由用户手动完成真实 RFEM E2E。
-17. 一个 LangSmith tracing 验收证据链：每个 canary、interrupt/HITL、MCP mock 和真实 RFEM E2E 都记录 root run id / trace URL、`thread_id`、`assistant_id`。
-18. 一个 structured output / artifact schema，输出设计假设、依据、方案、风险、待确认项和下一步。
-19. 一个简单 eval case，验证主线会先做上下文获取、形成可审计假设、按需澄清、计划和输出，而不是直接臆造或默认问用户填资料。
+9. 一个官方 Deep Agents todo list 前后端闭环：后端保留默认 `TodoListMiddleware` / `write_todos` / `todos` state，前端 TodoList 从 `stream.values.todos` / `useLangChainState("todos")` 渲染实时进度。
+10. 一个基于官方构建块的上下文获取流程，能在事实缺失时先查 thread state、skills、workspace files、memory/store、read-only tools 和 MCP read tools。
+11. 一个 LangGraph `interrupt()` 流程，只用于用户拥有的目标取舍或偏好。
+12. 一个 Deep Agents/LangChain HITL 流程，通过 `interrupt_on` 审批 side-effect 工具调用。
+13. 一个 LangGraph `interrupt()` 流程，在缺少可用 MCP server config 时暂停，等待 desktop-host 安装/启动/授权 MCP server 后用 `Command(resume=...)` 继续。
+14. 一个 LangChain retriever tools + Deep Agents skills 流程，按需加载领域知识。
+15. 一个官方 MCP tools loading 流程，只从可信官方 MCP server config 加载 MCP tools，例如 `{"transport": "http", "url": ".../mcp"}`。
+16. 一个独立 `packages/mcp-servers/dlubal-rfem` uv 环境，固定 `Python 3.12.10`，作为第一轮真实 FastMCP server E2E 对象。
+17. 一个真实 `dlubal-rfem` MCP provider E2E，覆盖 `dlubal_rfem_mcp_server.app.TOOL_NAMES` 的全部 18 个 tools；自动化测试可 mock RFEM，但 MVP 完成必须由用户手动完成真实 RFEM E2E。
+18. 一个 LangSmith tracing 验收证据链：每个 canary、interrupt/HITL、MCP mock 和真实 RFEM E2E 都记录 root run id / trace URL、`thread_id`、`assistant_id`。
+19. 一个 structured output / artifact schema，输出设计假设、依据、方案、风险、待确认项和下一步。
+20. 一个简单 eval case，验证主线会先做上下文获取、形成可审计假设、按需澄清、计划和输出，而不是直接臆造或默认问用户填资料。
 
 MVP 示例任务可以是：
 
@@ -842,7 +852,7 @@ MVP 示例任务可以是：
 
 - 先识别当前请求的目标、可用上下文、缺失事实和风险；
 - 执行上下文获取：读 thread state、加载 Deep Agents skills、检查项目/工作区文件、读 memory/store、调用只读 tools 或 MCP read tools；
-- 前端使用 assistant-ui `useStreamRuntime` 渲染 `messages`，并通过 `useLangChainState("todos")` 或同类官方 hook 展示 Deep Agents task progress；
+- 后端通过官方 `write_todos` 维护 `todos` state，前端使用 assistant-ui `useStreamRuntime` 渲染 `messages`，并通过 `stream.values.todos` / `useLangChainState("todos")` 展示 Deep Agents todo list；
 - 知识库未接入时，使用 skills、项目文件、工具只读状态和通用安全默认假设推进，不退化成让用户填参数表；
 - 对仍缺失但可安全推进的事实输出 assumptions、confidence、risk 和 needs_verification；
 - 只有当剩余问题属于用户目标取舍、MCP server 可用性或 side-effect HITL approval 时才 interrupt；
@@ -866,6 +876,7 @@ MVP 示例任务可以是：
 - 用 `@assistant-ui/react-langgraph` 作为 MVP 并行 adapter；
 - 为 subagent 独立卡片、子代理分流可视化、generative UI 或 message editing 做第一阶段 UI；
 - 自研 assistant-stream、custom stream adapter、message protocol、interrupt protocol 或 Deep Agents state projection；
+- 自研 todo/task state、任务协议、前端本地 todo store，或用 UI-only 待办列表替代 Deep Agents `TodoListMiddleware` / `write_todos` / `todos` state；
 - 在本地 `langgraph dev` 闭环完成前进入生产部署实现；
 - 在第一阶段使用 Docker 本地服务或把 `langgraph up` 当作 MVP 验收路径；
 - 把 Agent Server API key、LangSmith API key 或 provider secret 暴露到 frontend、桌面 renderer、公开 env 或用户可读配置；
@@ -906,36 +917,38 @@ MVP 示例任务可以是：
 11. agent-server 每次运行都使用官方 `thread_id` 和 `context`，不维护自研会话状态。
 12. 长任务状态由 LangGraph checkpoint/thread 管理；生产 Agent Server 注入和管理 checkpointer/store，graph code 不实现自研持久化。
 13. frontend 使用 assistant-ui official LangChain runtime shell；Deep Agents 使用 `@assistant-ui/react-langchain` + `useStreamRuntime`。
-14. frontend 不包含 Agent Server API key、LangSmith API key 或 provider secret；生产密钥只存在服务端环境变量或部署 secrets。
-15. 如使用生产透明代理，它只转发官方 Agent Server API，并保持 endpoint、payload、status、headers、streaming response 和 thread/run 语义不变。
-16. 用户身份和权限只通过官方 `auth` handler、authorization handlers、`context_schema` 或 `http.configurable_headers` 进入 runtime；不维护自研 session state。
-17. frontend 能恢复并渲染官方 interrupt state，并通过同一个 `thread_id` 继续执行。
-18. desktop-host 不推进 agent 状态，不直接写 LangGraph thread，不执行 `Command(resume=...)`。
-19. 桌面部署下，本地 MCP server 的安装、启动、停止、端口、进程和 health 由 desktop-host 管理；agent-server 只消费官方 MCP server config。
-20. 主动澄清和审批使用 interrupt/resume。
-21. 工具通过 LangChain tools 或 MCP adapter tools 接入。
-22. 第一轮真实 MCP provider E2E 使用 `packages/mcp-servers/dlubal-rfem`，覆盖 `dlubal_rfem_mcp_server.app.TOOL_NAMES` 当前全部 18 个 tools。
-23. RFEM 自动化测试可以 mock，但 MVP 完成必须有用户手动完成的真实 RFEM E2E 证据；mock 不能替代真实 E2E。
-24. `dlubal-rfem` 只能作为显式启用的外部 MCP provider 验收对象，不能成为主线内置工具、默认 provider、内置 skill 或业务 workflow。
-25. 每个 canary、interrupt/HITL 验证、MCP mock 和真实 RFEM E2E 都有 LangSmith root run id / trace URL、`thread_id`、`assistant_id` 证据。
-26. skills/retrievers/memory/filesystem 用于上下文管理，而不是大 prompt 堆料。
-27. subagents 用于上下文隔离和专业分工，不是业务分流文件；subagent 独立卡片或子代理分流可视化不属于 MVP。
-28. loop 有预算、终止条件和可观察事件。
-29. 后端 agent 逻辑使用官方 Event streaming；前端通过 LangChain `useStream` / `@assistant-ui/react-langchain` 消费 Event streaming 投影，不定义自研 streaming 协议。
-30. 输出 artifact 有结构化 schema 和引用/假设/风险。
-31. 保存 `create_deep_agent` 参数的应用配置只引用 MCP server 名称和 tool allowlist，不保存 MCP command/cwd/env/port，也不定义 endpoint registry。
-32. `software_*`、`workspace_file`、RFEM 相关默认入口和 mainline 内置实现已从主线删除，且 schema/eval/test 不再把它们列为合法默认路径。
-33. 业务事实缺失时，主线先使用 Deep Agents/LangGraph/LangChain 官方上下文能力，不默认 interrupt 用户。
-34. 输出 artifact 必须列出 assumptions、source、confidence、risk 和 needs_verification。
-35. 用户目标取舍或偏好只能通过 LangGraph `interrupt()` 暂停，并用 `Command(resume=...)` 继续同一 thread。
-36. 缺少可用 MCP server config 时，只能通过 LangGraph `interrupt()` 暂停；desktop-host 完成 server install/start/health 后必须 resume 同一 thread。
-37. side-effect 工具审批必须使用 Deep Agents/LangChain HITL `interrupt_on`，并展示官方 tool action request 与 `approve`/`reject`/`edit`/`respond` decision types。
+14. 第一版 MVP 必须有官方 Deep Agents todo list 前后端闭环：后端通过 `TodoListMiddleware` / `write_todos` 更新 `todos` state，前端通过 `stream.values.todos` / `useLangChainState("todos")` 实时渲染，状态覆盖 `pending`、`in_progress`、`completed`。
+15. frontend 不包含 Agent Server API key、LangSmith API key 或 provider secret；生产密钥只存在服务端环境变量或部署 secrets。
+16. 如使用生产透明代理，它只转发官方 Agent Server API，并保持 endpoint、payload、status、headers、streaming response 和 thread/run 语义不变。
+17. 用户身份和权限只通过官方 `auth` handler、authorization handlers、`context_schema` 或 `http.configurable_headers` 进入 runtime；不维护自研 session state。
+18. frontend 能恢复并渲染官方 interrupt state，并通过同一个 `thread_id` 继续执行。
+19. desktop-host 不推进 agent 状态，不直接写 LangGraph thread，不执行 `Command(resume=...)`。
+20. 桌面部署下，本地 MCP server 的安装、启动、停止、端口、进程和 health 由 desktop-host 管理；agent-server 只消费官方 MCP server config。
+21. 主动澄清和审批使用 interrupt/resume。
+22. 工具通过 LangChain tools 或 MCP adapter tools 接入。
+23. 第一轮真实 MCP provider E2E 使用 `packages/mcp-servers/dlubal-rfem`，覆盖 `dlubal_rfem_mcp_server.app.TOOL_NAMES` 当前全部 18 个 tools。
+24. RFEM 自动化测试可以 mock，但 MVP 完成必须有用户手动完成的真实 RFEM E2E 证据；mock 不能替代真实 E2E。
+25. `dlubal-rfem` 只能作为显式启用的外部 MCP provider 验收对象，不能成为主线内置工具、默认 provider、内置 skill 或业务 workflow。
+26. 每个 canary、interrupt/HITL 验证、MCP mock 和真实 RFEM E2E 都有 LangSmith root run id / trace URL、`thread_id`、`assistant_id` 证据。
+27. skills/retrievers/memory/filesystem 用于上下文管理，而不是大 prompt 堆料。
+28. subagents 用于上下文隔离和专业分工，不是业务分流文件；subagent 独立卡片或子代理分流可视化不属于 MVP。
+29. loop 有预算、终止条件和可观察事件。
+30. 后端 agent 逻辑使用官方 Event streaming；前端通过 LangChain `useStream` / `@assistant-ui/react-langchain` 消费 Event streaming 投影，不定义自研 streaming 协议。
+31. 输出 artifact 有结构化 schema 和引用/假设/风险。
+32. 保存 `create_deep_agent` 参数的应用配置只引用 MCP server 名称和 tool allowlist，不保存 MCP command/cwd/env/port，也不定义 endpoint registry。
+33. `software_*`、`workspace_file`、RFEM 相关默认入口和 mainline 内置实现已从主线删除，且 schema/eval/test 不再把它们列为合法默认路径。
+34. 业务事实缺失时，主线先使用 Deep Agents/LangGraph/LangChain 官方上下文能力，不默认 interrupt 用户。
+35. 输出 artifact 必须列出 assumptions、source、confidence、risk 和 needs_verification。
+36. 用户目标取舍或偏好只能通过 LangGraph `interrupt()` 暂停，并用 `Command(resume=...)` 继续同一 thread。
+37. 缺少可用 MCP server config 时，只能通过 LangGraph `interrupt()` 暂停；desktop-host 完成 server install/start/health 后必须 resume 同一 thread。
+38. side-effect 工具审批必须使用 Deep Agents/LangChain HITL `interrupt_on`，并展示官方 tool action request 与 `approve`/`reject`/`edit`/`respond` decision types。
 
 ## 18. 参考来源
 
 - LangChain overview: https://docs.langchain.com/oss/python/langchain/overview
 - LangChain agents: https://docs.langchain.com/oss/python/langchain/agents
 - LangChain Event streaming: https://docs.langchain.com/oss/python/langchain/event-streaming
+- LangChain built-in middleware todo list: https://docs.langchain.com/oss/python/langchain/middleware/built-in#to-do-list
 - LangGraph overview: https://docs.langchain.com/oss/python/langgraph/overview
 - LangGraph Event streaming: https://docs.langchain.com/oss/python/langgraph/event-streaming
 - LangGraph application structure: https://docs.langchain.com/oss/python/langgraph/application-structure
