@@ -1,0 +1,122 @@
+# LangChain OSS 主线本地 MVP 证据
+
+日期：2026-06-28
+分支：005-desktop-agent-product
+基线提交：2c59eb50
+
+## 本轮本地验证
+
+| 区域 | 命令 | 结果 |
+| --- | --- | --- |
+| Agent Server eval | `cd D:\AI\Opendesign\apps\agent-server; uv run pytest tests/evals/test_agent_canaries.py -q` | 1 passed |
+| Tool contracts | `cd D:\AI\Opendesign\packages\tool-contracts; uv run pytest tests/test_schemas.py -q` | 6 passed |
+| Core loop smoke | `cd D:\AI\Opendesign; powershell -NoProfile -ExecutionPolicy Bypass -File scripts\smoke-core-loop.ps1` | contracts 6 passed, agent mainline 22 passed, frontend 7 passed, Rust smoke tests 10 passed |
+| Smoke parser | PowerShell parser on `scripts\smoke-mainline-local.ps1` | no parse errors |
+| Current-state grep | legacy-token grep over docs/scripts/contracts/desktop-host/agent-server excluding historical plans/specs | no current-state matches |
+| Graphify | `graphify update .` | graph rebuilt |
+
+## Agent Server
+
+命令：
+
+```powershell
+cd D:\AI\Opendesign\apps\agent-server
+uv run pytest -q
+uv run langgraph dev --no-browser
+```
+
+结果：
+
+- pytest：Task 6 执行完整套件后填写。
+- Agent Server API URL：真实服务启动后填写。
+- Docs URL：真实服务启动后填写。
+- Studio URL：真实服务启动后填写。
+
+## Desktop Renderer
+
+命令：
+
+```powershell
+cd D:\AI\Opendesign\apps\desktop-host
+npm test
+npm run build
+```
+
+结果：
+
+- Vitest：Task 6 执行完整套件后填写。
+- Build：Task 6 执行完整套件后填写。
+
+## Desktop Host Rust
+
+命令：
+
+```powershell
+cd D:\AI\Opendesign\apps\desktop-host\src-tauri
+cargo test
+```
+
+结果：
+
+- Cargo tests：Task 6 执行完整套件后填写。
+
+## RFEM MCP Package
+
+命令：
+
+```powershell
+cd D:\AI\Opendesign\packages\mcp-servers\dlubal-rfem
+uv run --extra test pytest -q
+```
+
+结果：
+
+- pytest：Task 6 执行完整套件后填写。
+
+## Canary Runs
+
+| Canary | thread_id | assistant_id | context.model | LangSmith root run id / trace URL | 结果 |
+| --- | --- | --- | --- | --- | --- |
+| model selector default OpenAI | | agent | openai:gpt-5.4-mini-2026-03-17 | | 待真实 run |
+| todo list write_todos | | agent | | | 待真实 run |
+| Streamdown code/math/Mermaid/CJK | | agent | | | 待真实 run |
+| reasoning output supported model | | agent | | | 待真实 run |
+| tool running/complete/error/requires-action | | agent | | | 待真实 run |
+| LangGraph interrupt resume | | agent | | | 待真实 run |
+| Deep Agents HITL interrupt_on | | agent | | | 待真实 run |
+| missing MCP server config interrupt | | agent | | | 待真实 run |
+| context-first artifact eval | | agent | | | local eval gate passed |
+
+## 旧主线硬删除记录
+
+| 区域 | 状态 | 证据 |
+| --- | --- | --- |
+| 后端旧 graph/routing/model/control-plane | 已删除 | `test_legacy_backend_removed.py` |
+| 前端旧 adapter、approval 和 manager surface | 已删除 | `legacyFrontendRemoved.test.ts` |
+| 桌面壳旧本地 agent 控制面 | 已删除 | `legacy_desktop_surface_removed_tests.rs` |
+| Tool contracts 旧 schema/examples | 已删除 | `test_legacy_governance_contracts_are_removed` |
+| 当前态 docs/smoke 旧主线引用 | 已清理 | grep gate |
+
+## 验收清单
+
+- `apps/agent-server/langgraph.json` 使用 mainline agent export。
+- Frontend 使用 `@assistant-ui/react-langchain`。
+- Frontend 从 LangChain state 渲染 `todos`。
+- Model Selector 只暴露 backend allowlist models。
+- Agent Server 只消费 official MCP config。
+- Desktop Host 只管理本地 MCP process lifecycle，不向 Agent Server 暴露旧控制面。
+- LangSmith trace metadata 需要在真实 canary run 后补充 `thread_id`、`assistant_id` 和 `context.model`。
+
+## 文档更新记录
+
+| 文档 | 是否更新 | 摘要或无需更新原因 |
+| --- | --- | --- |
+| `docs/architecture/windows-desktop-agent-core-loop.md` | 是 | 收口到 LangChain OSS mainline 和 MCP lifecycle 边界。 |
+| `docs/architecture/desktop-host-tauri-architecture.md` | 是 | 改为本地 MCP server lifecycle 控制面。 |
+| `docs/current-architecture.md` | 是 | 重写为四层新主线摘要。 |
+| `docs/DEVELOPMENT_TESTING.md` | 是 | 替换手动联调和 smoke 步骤。 |
+| `docs/CHANGELOG.md` | 是 | 记录 contracts/docs/smoke cleanup。 |
+| `docs/DOCS_UPDATE_PLAYBOOK.md` | 是 | 更新事实入口和推荐验证命令。 |
+| `packages/mcp-servers/dlubal-rfem/README.md` | 否 | 已在前序 MCP E2E 任务中描述 official MCP config 边界。 |
+| `packages/tool-contracts` schema/examples | 是 | 删除旧 schema/examples，更新 MCP manifest 和 eval schema。 |
+| 其他当前态文档 | 是 | 总览、架构索引、Agent Server、frontend 和 contract 文档已同步。 |
