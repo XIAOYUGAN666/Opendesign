@@ -438,7 +438,7 @@ MVP 不保留第二套 assistant-ui adapter，不使用 `@assistant-ui/react-lan
 
 ### 8.1 Event streaming 边界
 
-后端 agent 逻辑只使用 LangChain/LangGraph/Deep Agents 官方 streaming 机制和 Agent Server API。前端通过 `@assistant-ui/react-langchain` 暴露的 `useStreamRuntime`，以及其官方封装的 `@langchain/react` `useStream`，消费 `messages`、`values`、tool call state、interrupt state 和自定义 graph state。
+后端 agent 逻辑统一使用 LangChain/LangGraph/Deep Agents 官方 Event streaming 和 Agent Server API。LangGraph 提供底层 streaming primitives；LangChain agent 基于同一套 streaming stack 暴露 `messages`、tool calls、state、custom updates 等 typed projections；Deep Agents 在其上增加 `stream.subagents` 等 Deep Agents 专项投影。前端通过 `@assistant-ui/react-langchain` 暴露的 `useStreamRuntime`，以及其官方封装的 `@langchain/react` `useStream`，消费这些 Event streaming 投影。
 
 前端不自研 Event streaming transport，也不定义 assistant-stream 或 Opendesign 自定义消息协议。`stream_mode` / `streamMode`、typed projections、custom state key 等细节只按官方 adapter 和 Agent Server API 的要求配置。
 
@@ -819,7 +819,7 @@ dlubal_rfem_get_pydantic_schema
 5. 一个 LangGraph/Deep Agents 可恢复运行配置，支持 `thread_id` 和 per-run `context`。
 6. 一个 assistant-ui official runtime shell，固定使用 `@assistant-ui/react-langchain` + `useStreamRuntime`，支持 thread、messages、custom state、interrupt restore、resume 和 artifact/tool UI。
 7. 一个三端职责边界 canary，验证 frontend 只用 assistant-ui LangChain runtime，agent-server 只运行官方 graph application，desktop-host 只管理本地 MCP server。
-8. 一个官方 streaming canary，验证 `@assistant-ui/react-langchain` / `@langchain/react` `useStream` 暴露 `messages`、`values.todos`、tool call state、`interrupts` 等官方投影，不实现自定义 streaming 协议。
+8. 一个官方 Event streaming canary，验证 `@assistant-ui/react-langchain` / `@langchain/react` `useStream` 消费并暴露 `messages`、`values.todos`、tool call state、`interrupts` 等官方投影，不实现自定义 streaming 协议；`stream.subagents` 属于 Deep Agents 官方扩展能力，但子代理分流 UI 不作为 MVP 必测项。
 9. 一个基于官方构建块的上下文获取流程，能在事实缺失时先查 thread state、skills、workspace files、memory/store、read-only tools 和 MCP read tools。
 10. 一个 LangGraph `interrupt()` 流程，只用于用户拥有的目标取舍或偏好。
 11. 一个 Deep Agents/LangChain HITL 流程，通过 `interrupt_on` 审批 side-effect 工具调用。
@@ -921,7 +921,7 @@ MVP 示例任务可以是：
 26. skills/retrievers/memory/filesystem 用于上下文管理，而不是大 prompt 堆料。
 27. subagents 用于上下文隔离和专业分工，不是业务分流文件；subagent 独立卡片或子代理分流可视化不属于 MVP。
 28. loop 有预算、终止条件和可观察事件。
-29. 后端 agent 逻辑使用官方 streaming；前端通过 LangChain `useStream` / `@assistant-ui/react-langchain` 消费，不定义自研 streaming 协议。
+29. 后端 agent 逻辑使用官方 Event streaming；前端通过 LangChain `useStream` / `@assistant-ui/react-langchain` 消费 Event streaming 投影，不定义自研 streaming 协议。
 30. 输出 artifact 有结构化 schema 和引用/假设/风险。
 31. 保存 `create_deep_agent` 参数的应用配置只引用 MCP server 名称和 tool allowlist，不保存 MCP command/cwd/env/port，也不定义 endpoint registry。
 32. `software_*`、`workspace_file`、RFEM 相关默认入口和 mainline 内置实现已从主线删除，且 schema/eval/test 不再把它们列为合法默认路径。
