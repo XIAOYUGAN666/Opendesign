@@ -49,7 +49,7 @@ LangChain 开源栈已经提供这些能力的主体构建块。Opendesign 应�
 - 如何用 Deep Agents dynamic skill lists、namespaced skills、`CompositeBackend`、`context_schema` 控制 skills/tools/subagents/backend/store 的可见性；
 - 如何把 LangChain retrievers、LangChain tools、MCP adapter tools、subagents、artifact schemas、eval cases 接入这些官方参数；
 - 如何设置权限、审批、运行预算、输出协议和日志；
-- 如何让 UI/Agent Server 驱动 LangGraph interrupt/resume。
+- 如何让 frontend 通过 assistant-ui 官方 runtime 展示 interrupt，让 Agent Server 通过官方 thread/run 继续执行。
 
 ## 3. 不变的四个工程支柱
 
@@ -185,11 +185,10 @@ create_deep_agent(
   interrupt_on=...
   response_format=...
   context_schema=...
-  checkpointer=...
 )
 ```
 
-官方参数配置的来源可以是文件、数据库或项目设置，但它只是应用层保存 `create_deep_agent` kwargs 的地方，不是新的 agent 运行时、选择器或配置框架。
+官方参数配置的来源可以是文件、数据库或项目设置，但它只是应用层保存 `create_deep_agent` kwargs 的地方，不是新的 agent 运行时、选择器、持久化层或配置框架。生产持久化由 Agent Server 注入和管理；本地单元测试如需 checkpointer/store，只能使用 LangGraph 官方实现。
 
 物理保存位置不属于主线架构。可以按项目需要保存为文件、数据库记录或后端代码，但内容只能声明官方参数：
 
@@ -206,7 +205,6 @@ create_deep_agent(
   interrupt_on=...
   response_format=...
   context_schema=...
-  checkpointer=...
 )
 ```
 
@@ -237,8 +235,9 @@ project settings / workspace state / user role / tenant / app state
      - interrupt_on
      - response_format
      - context_schema
-     - checkpointer
   -> create_deep_agent(...)
+  -> LangGraph graph application
+  -> Agent Server injects checkpointer/store in production
 ```
 
 聊天 UI 不暴露技术配置选择，也不让模型通过语义分类临时选择业务路线。没有明确业务配置时，服务端使用领域无关的 Deep Agents 官方参数和安全默认上下文继续；只有需要用户目标取舍、授权或高风险动作审批时才使用官方 interrupt/HITL。
@@ -340,9 +339,9 @@ assistant-ui official runtime shell
 
 agent-server 是唯一 agent 执行端，但不能自研 agent runtime。它只负责：
 
-- 装配 `create_deep_agent(...)` 官方参数：`model`、`system_prompt`、`tools`、`skills`、`subagents`、`backend`、`store`、`checkpointer`、`interrupt_on`、`response_format`、`context_schema`；
+- 装配 `create_deep_agent(...)` 官方参数：`model`、`system_prompt`、`tools`、`skills`、`subagents`、`backend`、`store`、`interrupt_on`、`response_format`、`context_schema`；
 - 每次运行传入官方 `config={"configurable": {"thread_id": ...}}` 和 `context`；
-- 依赖 LangGraph checkpoint/thread 保存和恢复状态；
+- 依赖 LangGraph checkpoint/thread 保存和恢复状态；生产 Agent Server 注入 checkpointer/store，agent-server 不自研持久化层；
 - 通过 LangGraph `interrupt()` 和 Deep Agents/LangChain HITL 处理用户输入与审批；
 - 通过 `langchain-mcp-adapters` / `MultiServerMCPClient` 从官方 MCP server config 加载 tools；
 - 不启动本地 MCP 进程，不猜端口，不维护桌面状态机，不决定前端 UI 形态。
@@ -460,7 +459,48 @@ assistant-ui
 
 assistant-ui 的 model/app context 只能传递 UI 已经知道的状态。它不能替代后端的上下文获取逻辑：后端仍然必须通过 thread state、skills、workspace files、memory/store、read-only tools、MCP read tools 和 retrievers 解决业务资料缺口。
 
-## 9. Context Engineering 只用官方构建块
+## 9. 生产部署与持久化边界
+
+`apps/agent-server` 是官方 LangGraph graph application 本身，不是 Opendesign 自研 agent HTTP server、薄代理、workflow service 或 runtime state service。
+
+必须满足：
+
+- 用 `langgraph.json` 声明 LangGraph application：`dependencies`、`graphs`、`env` 等官方字段；
+- `graphs` 中的 graph id 直接对应 Agent Server assistant id，例如 `"agent": "./app/agent/mainline/agent.py:agent"`；
+- `agent.py` 导出由 `create_deep_agent(...)` 组装出的 compiled graph/runnable 或官方允许的轻量 factory；
+- 本地开发和测试使用 `langgraph dev`；它是 in-memory development/testing server，不能被描述为生产部署；
+- 生产部署只采用官方 Agent Server-compatible runtime：LangSmith Deployment、Standalone Agent Server 或 Self-hosted Agent Server 等官方部署形态；是否使用 LangSmith Cloud 是部署选择，不是主线架构依赖；
+- 前端通过 assistant-ui 官方 runtime 连接官方 Agent Server API，例如 `useStreamRuntime({ apiUrl, assistantId })`；
+- 如果生产环境需要代理隐藏 API key 或做认证，代理只能透明转发官方 Agent Server API，不定义新的 agent 协议、stream 协议或 thread/run 语义；
+- Agent Server 的官方概念是 assistants、threads、runs、store/checkpoints、stream 和 task queue；Opendesign 只能配置和消费这些概念，不能替换它们。
+
+持久化边界：
+
+- `thread_id` 是会话和 checkpoint cursor，用于同一条 thread 的恢复、interrupt/resume、历史和长任务连续性；
+- `context` 是 per-run runtime context，必须通过 `context_schema` 定义；不要把 `context` 默认写入 thread state 或当作自研 session；
+- LangGraph checkpointer 是 thread-scoped short-term state；LangGraph store 是 cross-thread long-term memory；
+- 部署在 Agent Server 下时，不在 graph code 中配置或实现 checkpointer/store，因为 Agent Server 会在运行时注入并管理；
+- Deep Agents `backend` 是官方 agent 文件系统/沙箱/StoreBackend 选择，不等同于 Opendesign 自研文件系统或数据库层；
+- Deep Agents `store` 参数只在官方文档允许的本地开发/测试场景显式配置；生产 Agent Server 下优先使用运行时提供的 store。
+
+明确禁止：
+
+- 围绕 `create_deep_agent` 自研 FastAPI/HTTP agent runtime；
+- 自研 `/chat`、`/resume`、`/runs`、`/stream` 或同类 agent endpoint；
+- 自研 run queue、session store、thread store、checkpoint store、endpoint registry；
+- 用 desktop-host 或 frontend 推进 LangGraph state、写 thread 或执行 `Command(resume=...)`；
+- 把业务配置写成 assistant registry、domain router、workflow selector 或持久化 state；
+- 用 Agent Server custom routes 建立主线 agent API。
+
+明确允许：
+
+- `langgraph.json`、依赖文件、`.env.example` 和 `agent.py`；
+- 官方 `create_deep_agent(...)` 参数装配；
+- 官方部署环境的 secrets/auth/CORS/observability 配置；
+- 透明生产代理，仅用于认证、API key 隐藏、CORS 或网络边界，并保持官方 Agent Server API 不变；
+- app-level config 最终只落到 `create_deep_agent` 官方参数、LangGraph config、MCP server config 或 assistant-ui runtime config。
+
+## 10. Context Engineering 只用官方构建块
 
 主线采用 **Context-first, interrupt-last**。这不是 Opendesign 自定义策略层，而是对 Deep Agents skills/runtime context/backend/memory、LangGraph thread/store、LangChain retrievers/tools 的使用约束：业务事实缺失时先获取上下文，不默认问用户。
 
@@ -514,7 +554,7 @@ assumptions: [
 - 当前动作存在安全、成本、合规或不可逆风险；
 - 上下文获取已经穷尽，且继续会导致明显错误或误导性输出。
 
-## 10. Interrupt / HITL 只采用官方机制
+## 11. Interrupt / HITL 只采用官方机制
 
 允许 agent 主动暂停、请求用户输入或审批后继续，是 LangChain 开源栈的运行时能力，不是 Opendesign 自定义协议：
 
@@ -542,9 +582,9 @@ side-effect、高风险或不可逆工具调用使用 Deep Agents/LangChain HITL
 
 UI/Agent Server 的职责是展示官方 interrupt/HITL 状态、收集用户输入或外部动作结果、用同一个 `thread_id` resume。禁止为澄清、审批或 MCP server 启动另写独立 workflow、独立 resume API 或自研状态机。
 
-## 11. 与现有代码的关系
+## 12. 与现有代码的关系
 
-### 11.1 保留的通用基础设施
+### 12.1 保留的通用基础设施
 
 现有应用层代码可以保留，但只能作为官方构建块的薄层输入或适配：
 
@@ -557,7 +597,7 @@ UI/Agent Server 的职责是展示官方 interrupt/HITL 状态、收集用户输
 
 `Workflow Profile` 这套旧抽象不应作为兼容层继续存在。若未来需要描述领域能力，应直接配置 `create_deep_agent` 官方参数，不能复用旧 workflow profile 语义。
 
-### 11.2 必须直接删除的旧分流
+### 12.2 必须直接删除的旧分流
 
 这些内容不做降级、不做 legacy、不作为 skills/tools/subagents/backend 配置暂存，直接从主线清掉：
 
@@ -581,7 +621,7 @@ UI/Agent Server 的职责是展示官方 interrupt/HITL 状态、收集用户输
 - 不允许用“兼容旧测试”为理由保留旧入口；测试必须改成验证旧入口已不存在。
 - 将来如果需要类似能力，必须按 `create_deep_agent` 官方参数重新设计：`skills`、`tools`、MCP adapter tools、`subagents`、`backend`、`store`、`interrupt_on`、`response_format`、`context_schema`，并由用户显式安装或启用，不从旧分流迁移。
 
-## 12. 代码组织不定义主线架构
+## 13. 代码组织不定义主线架构
 
 目录不是主线架构，也不是运行时协议。代码可以按现有工程习惯组织，但每个文件只能服务于官方构建块：
 
@@ -605,10 +645,12 @@ apps/desktop-host/src/assistant/
 apps/desktop-host/src/capabilities/
   # optional desktop UI for MCP server install/start/health status
 
-apps/agent-server/app/agent/
-  mainline/
-    agent.py              # create_deep_agent assembly
-    runtime.py            # LangGraph config, thread_id, checkpointer, store
+apps/agent-server/
+  langgraph.json          # official LangGraph application config
+  pyproject.toml          # or requirements.txt, official dependency file
+  .env.example            # documented env vars only; production secrets live in deployment env
+  app/agent/mainline/
+    agent.py              # exported create_deep_agent graph/runnable for langgraph.json
     params.py             # assemble official create_deep_agent parameters
     tools.py              # LangChain tools and MCP adapter tools
     mcp.py                # read official MCP server configs and load MCP tools; no process control
@@ -620,33 +662,37 @@ apps/agent-server/app/agent/
 运行边界只看是否落回官方机制，而不是目录名字：
 
 - `mainline/` 装配 LangChain 开源栈；
+- `apps/agent-server` 是官方 LangGraph graph application；`langgraph.json` 是部署入口；
 - 业务能力资产只能被 `skills`、`tools`、`subagents`、`response_format` 等官方参数引用；
 - `packages/mcp-servers/*` 只保存 MCP server 包和 manifest；
 - `desktop-host` 只在桌面部署下承担 MCP server process manager；
 - `desktop-host/src/assistant` 只承担 assistant-ui official runtime shell；Deep Agents 默认 `@assistant-ui/react-langchain`，需要 LangGraph 专项 UI 能力时才启用 `@assistant-ui/react-langgraph`，不承担业务路由或 agent 参数选择；
-- `agent-server/app/mcp` 只承担 LangChain MCP client adapter；
+- `mainline/mcp.py` 只承担 LangChain MCP client adapter；
 - LangChain tools、MCP adapter tools、subagents、response schemas 只通过 `create_deep_agent` 官方参数进入主线；
+- `agent-server` 不定义自研 `/chat`、`/resume`、`/runs`、`/stream`，也不维护自研 session/checkpoint/store；
 - `workflows/` 不再承载生产主线；旧 `software_*`、`workspace_file`、RFEM 分流应从该目录删除。
 
-## 13. 第一阶段 MVP
+## 14. 第一阶段 MVP
 
 第一阶段只做“通用生产主线 + 领域无关的生产能力 canary”。canary 只验证官方 Deep Agents/LangGraph/LangChain/assistant-ui 主线是否成立，不引入木结构、RFEM 或任何具体业务默认入口。
 
 必须完成：
 
-1. 一个 `create_deep_agent` 主入口，显式传入模型、`tools`、`skills`、`subagents`、`backend`、`store`、`checkpointer`、`system_prompt`、`interrupt_on`、`response_format`、`context_schema`。
-2. 一个 LangGraph/Deep Agents 可恢复运行配置，支持 `thread_id`。
-3. 一个 assistant-ui official runtime shell，Deep Agents 默认使用 `@assistant-ui/react-langchain` + `useStreamRuntime`，支持 thread、messages、custom state、interrupt restore、resume 和 artifact/tool UI。
-4. 一个三端职责边界 canary，验证 frontend 只用 assistant-ui，agent-server 只运行官方 agent 主线，desktop-host 只管理本地 MCP server。
-5. 一个 Event streaming v3 canary，验证后端使用 `stream_events(..., version="v3")` / LangChain frontend `useStream` 暴露 `messages`、`values.todos`、`tool_calls`、`interrupts` 等官方投影，不实现自定义 streaming 协议。
-6. 一个基于官方构建块的上下文获取流程，能在事实缺失时先查 thread state、skills、workspace files、memory/store、read-only tools 和 MCP read tools。
-7. 一个 LangGraph `interrupt()` 流程，只用于用户拥有的目标取舍或偏好。
-8. 一个 Deep Agents/LangChain HITL 流程，通过 `interrupt_on` 审批 side-effect 工具调用。
-9. 一个 LangGraph `interrupt()` 流程，在缺少可用 MCP server config 时暂停，等待 desktop-host 安装/启动/授权 MCP server 后用 `Command(resume=...)` 继续。
-10. 一个 LangChain retriever tools + Deep Agents skills 流程，按需加载领域知识。
-11. 一个官方 MCP tools loading 流程，只从可信官方 MCP server config 加载 MCP tools，例如 `{"transport": "http", "url": ".../mcp"}`。
-12. 一个 structured output / artifact schema，输出设计假设、依据、方案、风险、待确认项和下一步。
-13. 一个简单 eval case，验证主线会先做上下文获取、形成可审计假设、按需澄清、计划和输出，而不是直接臆造或默认问用户填资料。
+1. 一个官方 LangGraph graph application：`langgraph.json` 指向由 `create_deep_agent(...)` 导出的 `agent`。
+2. 一个 `create_deep_agent` 主入口，显式传入模型、`tools`、`skills`、`subagents`、`backend`、`system_prompt`、`interrupt_on`、`response_format`、`context_schema` 等官方参数。
+3. 一个 Agent Server-compatible 运行方式，本地用 `langgraph dev` 验证，生产配置只面向官方 Agent Server runtime；生产 graph code 不显式配置 checkpointer/store/session。
+4. 一个 LangGraph/Deep Agents 可恢复运行配置，支持 `thread_id` 和 per-run `context`。
+5. 一个 assistant-ui official runtime shell，Deep Agents 默认使用 `@assistant-ui/react-langchain` + `useStreamRuntime`，支持 thread、messages、custom state、interrupt restore、resume 和 artifact/tool UI。
+6. 一个三端职责边界 canary，验证 frontend 只用 assistant-ui，agent-server 只运行官方 graph application，desktop-host 只管理本地 MCP server。
+7. 一个 Event streaming v3 canary，验证后端使用 `stream_events(..., version="v3")` / LangChain frontend `useStream` 暴露 `messages`、`values.todos`、`tool_calls`、`interrupts` 等官方投影，不实现自定义 streaming 协议。
+8. 一个基于官方构建块的上下文获取流程，能在事实缺失时先查 thread state、skills、workspace files、memory/store、read-only tools 和 MCP read tools。
+9. 一个 LangGraph `interrupt()` 流程，只用于用户拥有的目标取舍或偏好。
+10. 一个 Deep Agents/LangChain HITL 流程，通过 `interrupt_on` 审批 side-effect 工具调用。
+11. 一个 LangGraph `interrupt()` 流程，在缺少可用 MCP server config 时暂停，等待 desktop-host 安装/启动/授权 MCP server 后用 `Command(resume=...)` 继续。
+12. 一个 LangChain retriever tools + Deep Agents skills 流程，按需加载领域知识。
+13. 一个官方 MCP tools loading 流程，只从可信官方 MCP server config 加载 MCP tools，例如 `{"transport": "http", "url": ".../mcp"}`。
+14. 一个 structured output / artifact schema，输出设计假设、依据、方案、风险、待确认项和下一步。
+15. 一个简单 eval case，验证主线会先做上下文获取、形成可审计假设、按需澄清、计划和输出，而不是直接臆造或默认问用户填资料。
 
 MVP 示例任务可以是：
 
@@ -668,7 +714,7 @@ MVP 示例任务可以是：
 - 输出结构化 artifact、假设、引用、风险和下一步；
 - 不把任何业务领域逻辑泄漏回主线。
 
-## 14. 明确不做
+## 15. 明确不做
 
 第一阶段不做：
 
@@ -676,13 +722,17 @@ MVP 示例任务可以是：
 - 自研 subagent framework；
 - 自研 memory/filesystem/checkpoint；
 - 自研 HITL resume 协议；
+- 自研 Agent Server、agent HTTP runtime、run queue、session store、thread store、checkpoint store；
+- 自研 `/chat`、`/resume`、`/runs`、`/stream` 或把官方 Agent Server API 包装成自定义协议；
+- 用 Agent Server custom routes 建立主线 agent API；
 - 按业务域硬编码主线；
 - 保留或扩展 `software_*`；
 - 保留或改名 `workspace_file`；
 - 保留 RFEM 内置实现、RFEM 内置 skill、RFEM 默认 mainline MCP server；
 - 把任何单一业务能力做成唯一主入口；
 - 在主线里内置所有工具和 MCP server；
-- 让 agent-server 安装、启动、停止或管理本地 MCP 进程。
+- 让 agent-server 安装、启动、停止或管理本地 MCP 进程；
+- 让 agent-server 在生产 graph code 里显式配置 checkpointer/store/session；
 - 让前端暴露或选择业务路由、自定义 workflow 或技术配置；
 - 让前端决定 skills、tools、subagents、backend、store 或 MCP server；
 - 为前端自研 streaming transport、message protocol、interrupt protocol 或 Deep Agents state projection；
@@ -691,41 +741,45 @@ MVP 示例任务可以是：
 
 如果 LangChain 开源栈已有能力，优先使用官方构建块。本项目只允许写薄层连接代码：工具参数 schema、权限清单、Deep Agents skill、LangChain retriever tool、检索索引、structured output schema 和 eval case。
 
-## 15. 验收标准
+## 16. 验收标准
 
 主线成立需要满足：
 
 1. 同一条 mainline 能使用不同的 `create_deep_agent` 官方参数配置。
 2. 移除全部业务能力配置后，mainline 仍然成立，并能用领域无关的 `create_deep_agent` 官方参数完成 canary。
 3. Agent 主入口是 `create_deep_agent` 或等价 Deep Agents 组合，不是自研 workflow dispatcher。
-4. agent-server 每次运行都使用官方 `thread_id` 和 `context`，不维护自研会话状态。
-5. 长任务状态由 LangGraph checkpoint/thread 管理。
-6. frontend 使用 assistant-ui official runtime shell；Deep Agents 默认 `@assistant-ui/react-langchain` + `useStreamRuntime`，需要 LangGraph generative UI、metadata、subgraph event handlers 或 cancellation 时才使用官方 `@assistant-ui/react-langgraph`。
-7. frontend 能恢复并渲染官方 interrupt state，并通过同一个 `thread_id` 继续执行。
-8. desktop-host 不推进 agent 状态，不直接写 LangGraph thread，不执行 `Command(resume=...)`。
-9. 桌面部署下，本地 MCP server 的安装、启动、停止、端口、进程和 health 由 desktop-host 管理；agent-server 只消费官方 MCP server config。
-10. 主动澄清和审批使用 interrupt/resume。
-11. 工具通过 LangChain tools 或 MCP adapter tools 接入。
-12. skills/retrievers/memory/filesystem 用于上下文管理，而不是大 prompt 堆料。
-13. subagents 用于上下文隔离和专业分工，不是业务分流文件。
-14. loop 有预算、终止条件和可观察事件。
-15. 后端 agent 逻辑优先使用 Event streaming v3 typed projections；前端通过 LangChain `useStream` / assistant-ui official runtime 消费，不定义自研 streaming 协议。
-16. 输出 artifact 有结构化 schema 和引用/假设/风险。
-17. 保存 `create_deep_agent` 参数的应用配置只引用 MCP server 名称和 tool allowlist，不保存 MCP command/cwd/env/port，也不定义 endpoint registry。
-18. `software_*`、`workspace_file`、RFEM 相关默认入口和 mainline 内置实现已从主线删除，且 schema/eval/test 不再把它们列为合法默认路径。
-19. 业务事实缺失时，主线先使用 Deep Agents/LangGraph/LangChain 官方上下文能力，不默认 interrupt 用户。
-20. 输出 artifact 必须列出 assumptions、source、confidence、risk 和 needs_verification。
-21. 用户目标取舍或偏好只能通过 LangGraph `interrupt()` 暂停，并用 `Command(resume=...)` 继续同一 thread。
-22. 缺少可用 MCP server config 时，只能通过 LangGraph `interrupt()` 暂停；desktop-host 完成 server install/start/health 后必须 resume 同一 thread。
-23. side-effect 工具审批必须使用 Deep Agents/LangChain HITL `interrupt_on`，并展示官方 tool action request 与 `approve`/`reject`/`edit`/`respond` decision types。
+4. `apps/agent-server` 是官方 LangGraph graph application：有 `langgraph.json`、依赖文件和导出的 graph/runnable。
+5. 本地开发用 `langgraph dev`，生产面向官方 Agent Server-compatible runtime；不自研 Agent Server。
+6. agent-server 每次运行都使用官方 `thread_id` 和 `context`，不维护自研会话状态。
+7. 长任务状态由 LangGraph checkpoint/thread 管理；生产 Agent Server 注入和管理 checkpointer/store，graph code 不实现自研持久化。
+8. frontend 使用 assistant-ui official runtime shell；Deep Agents 默认 `@assistant-ui/react-langchain` + `useStreamRuntime`，需要 LangGraph generative UI、metadata、subgraph event handlers 或 cancellation 时才使用官方 `@assistant-ui/react-langgraph`。
+9. frontend 能恢复并渲染官方 interrupt state，并通过同一个 `thread_id` 继续执行。
+10. desktop-host 不推进 agent 状态，不直接写 LangGraph thread，不执行 `Command(resume=...)`。
+11. 桌面部署下，本地 MCP server 的安装、启动、停止、端口、进程和 health 由 desktop-host 管理；agent-server 只消费官方 MCP server config。
+12. 主动澄清和审批使用 interrupt/resume。
+13. 工具通过 LangChain tools 或 MCP adapter tools 接入。
+14. skills/retrievers/memory/filesystem 用于上下文管理，而不是大 prompt 堆料。
+15. subagents 用于上下文隔离和专业分工，不是业务分流文件。
+16. loop 有预算、终止条件和可观察事件。
+17. 后端 agent 逻辑优先使用 Event streaming v3 typed projections；前端通过 LangChain `useStream` / assistant-ui official runtime 消费，不定义自研 streaming 协议。
+18. 输出 artifact 有结构化 schema 和引用/假设/风险。
+19. 保存 `create_deep_agent` 参数的应用配置只引用 MCP server 名称和 tool allowlist，不保存 MCP command/cwd/env/port，也不定义 endpoint registry。
+20. `software_*`、`workspace_file`、RFEM 相关默认入口和 mainline 内置实现已从主线删除，且 schema/eval/test 不再把它们列为合法默认路径。
+21. 业务事实缺失时，主线先使用 Deep Agents/LangGraph/LangChain 官方上下文能力，不默认 interrupt 用户。
+22. 输出 artifact 必须列出 assumptions、source、confidence、risk 和 needs_verification。
+23. 用户目标取舍或偏好只能通过 LangGraph `interrupt()` 暂停，并用 `Command(resume=...)` 继续同一 thread。
+24. 缺少可用 MCP server config 时，只能通过 LangGraph `interrupt()` 暂停；desktop-host 完成 server install/start/health 后必须 resume 同一 thread。
+25. side-effect 工具审批必须使用 Deep Agents/LangChain HITL `interrupt_on`，并展示官方 tool action request 与 `approve`/`reject`/`edit`/`respond` decision types。
 
-## 16. 参考来源
+## 17. 参考来源
 
 - LangChain overview: https://docs.langchain.com/oss/python/langchain/overview
 - LangChain agents: https://docs.langchain.com/oss/python/langchain/agents
 - LangChain Event streaming: https://docs.langchain.com/oss/python/langchain/event-streaming
 - LangGraph overview: https://docs.langchain.com/oss/python/langgraph/overview
 - LangGraph Event streaming: https://docs.langchain.com/oss/python/langgraph/event-streaming
+- LangGraph application structure: https://docs.langchain.com/oss/python/langgraph/application-structure
+- LangGraph local server: https://docs.langchain.com/oss/python/langgraph/local-server
 - LangGraph persistence: https://docs.langchain.com/oss/python/langgraph/persistence
 - LangGraph interrupts: https://docs.langchain.com/oss/python/langgraph/interrupts
 - Deep Agents overview: https://docs.langchain.com/oss/python/deepagents/overview
@@ -734,6 +788,9 @@ MVP 示例任务可以是：
 - Deep Agents Event streaming: https://docs.langchain.com/oss/python/deepagents/event-streaming
 - Deep Agents frontend overview: https://docs.langchain.com/oss/python/deepagents/frontend/overview
 - Deep Agents frontend todo list: https://docs.langchain.com/oss/python/deepagents/frontend/todo-list
+- Deep Agents backends: https://docs.langchain.com/oss/python/deepagents/backends
+- LangSmith Agent Server: https://docs.langchain.com/langsmith/agent-server
+- LangSmith Deployment: https://docs.langchain.com/langsmith/deployment
 - assistant-ui LangChain runtime: https://www.assistant-ui.com/docs/runtimes/langchain
 - assistant-ui LangGraph runtime: https://www.assistant-ui.com/docs/runtimes/langgraph/overview
 - assistant-ui LangGraph generative UI: https://www.assistant-ui.com/docs/runtimes/langgraph/generative-ui
