@@ -13,7 +13,6 @@ pub struct McpManifest {
     pub version: String,
     pub description: String,
     pub transport: McpTransportManifest,
-    pub command: McpCommandManifest,
     pub tools: Vec<McpToolManifest>,
 }
 
@@ -27,21 +26,15 @@ impl McpManifest {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[serde(rename_all = "camelCase")]
 pub struct McpTransportManifest {
-    pub r#type: String,
+    #[serde(rename = "type")]
+    pub transport_type: String,
+    pub endpoint_mode: String,
     pub host: String,
     pub port_env: String,
     pub path: String,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct McpCommandManifest {
-    pub program: String,
-    pub args: Vec<String>,
-    pub cwd: String,
-    pub env_file_env: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]

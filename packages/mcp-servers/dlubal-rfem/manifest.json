@@ -8,17 +8,11 @@
   "sessionMode": "stateful",
   "discoveryMode": "manifest",
   "transport": {
-    "type": "streamable-http",
-    "endpointMode": "managed-local",
+    "type": "http",
+    "endpointMode": "streamable_http",
     "host": "127.0.0.1",
-    "portEnv": "OPENDESIGN_RFEM_MCP_PORT",
+    "portEnv": "PORT",
     "path": "/mcp"
-  },
-  "command": {
-    "program": "python",
-    "args": ["server.py", "--transport", "streamable-http"],
-    "cwd": "packages/mcp-servers/dlubal-rfem",
-    "envFileEnv": "OPENDESIGN_ENV_FILE"
   },
   "capabilities": [
     {

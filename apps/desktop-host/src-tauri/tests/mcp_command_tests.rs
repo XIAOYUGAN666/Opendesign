@@ -4,6 +4,7 @@ use opendesign_desktop_host::{
     commands::mcp_servers::{
         require_installed_provider, start_mcp_server_with_runtime,
     },
+    domain::mcp_manifest::McpManifest,
     services::{
         capability_registry_store::CapabilityRegistryStore,
         rfem_runtime::RfemRuntime,
@@ -12,6 +13,54 @@ use opendesign_desktop_host::{
 };
 
 const RFEM_PROVIDER_ID: &str = "dlubal-rfem-mcp_server";
+
+#[test]
+fn dlubal_manifest_uses_streamable_http_mcp_path() {
+    let manifest_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../packages/mcp-servers/dlubal-rfem/manifest.json");
+    let manifest = std::fs::read_to_string(manifest_path).expect("manifest should be readable");
+    let json: serde_json::Value = serde_json::from_str(&manifest).expect("valid manifest json");
+
+    assert_eq!(json["transport"]["type"], "http");
+    assert_eq!(json["transport"]["endpointMode"], "streamable_http");
+    assert_eq!(json["transport"]["path"], "/mcp");
+    assert!(json["transport"].get("command").is_none());
+    assert!(json["transport"].get("cwd").is_none());
+    assert!(json["transport"].get("env").is_none());
+    assert!(json.get("command").is_none());
+    assert!(json.get("cwd").is_none());
+    assert!(json.get("env").is_none());
+}
+
+#[test]
+fn mcp_manifest_transport_rejects_process_fields() {
+    let manifest = serde_json::json!({
+        "id": "test-mcp",
+        "name": "Test MCP",
+        "version": "0.1.0",
+        "description": "Test MCP manifest",
+        "transport": {
+            "type": "http",
+            "endpointMode": "streamable_http",
+            "host": "127.0.0.1",
+            "portEnv": "PORT",
+            "path": "/mcp",
+            "command": "python"
+        },
+        "command": {
+            "program": "python",
+            "args": ["server.py"],
+            "cwd": ".",
+            "envFileEnv": "OPENDESIGN_ENV_FILE"
+        },
+        "tools": []
+    });
+
+    let error = serde_json::from_value::<McpManifest>(manifest)
+        .expect_err("transport process fields should be rejected");
+
+    assert!(error.to_string().contains("command"));
+}
 
 #[tokio::test]
 async fn start_rejects_provider_missing_from_registry() {
