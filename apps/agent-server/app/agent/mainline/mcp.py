@@ -14,6 +14,18 @@ class McpServerConfigError(ValueError):
     pass
 
 
+def missing_mcp_interrupt_value(server_name: str) -> dict[str, object]:
+    return {
+        "type": "missing_mcp_server_config",
+        "server": server_name,
+        "required_action": "install_start_or_authorize_mcp_server",
+        "resume_payload": {
+            "transport": "http",
+            "url": "http://127.0.0.1:<port>/mcp",
+        },
+    }
+
+
 def read_mcp_server_config(path: Path) -> dict[str, dict[str, str]]:
     if not path.exists():
         return {}
