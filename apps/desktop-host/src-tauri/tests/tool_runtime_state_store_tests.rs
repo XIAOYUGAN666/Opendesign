@@ -55,7 +55,7 @@ fn runtime_state_defaults_include_system_tools() {
         tool.tool_name == "web_search"
             && tool.capability_id == "web_search"
             && tool.provider_id == "opendesign-system"
-            && tool.enabled
+            && !tool.enabled
             && tool.ui.placement.as_deref() == Some("toolbar")
     }));
 }
