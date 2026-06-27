@@ -4,7 +4,7 @@ from app.agent.mainline.permissions import SIDE_EFFECT_TOOL_PREFIXES, create_int
 def test_side_effect_tools_require_official_decisions() -> None:
     interrupt_on = create_interrupt_on(
         [
-            "read_workspace_file",
+            "read_file",
             "dlubal_rfem_get_active_model_info",
             "dlubal_rfem_update_object",
             "dlubal_rfem_delete_object",
@@ -12,7 +12,7 @@ def test_side_effect_tools_require_official_decisions() -> None:
         ]
     )
 
-    assert "read_workspace_file" not in interrupt_on
+    assert "read_file" not in interrupt_on
     assert "dlubal_rfem_get_active_model_info" not in interrupt_on
     assert interrupt_on["dlubal_rfem_update_object"]["allowed_decisions"] == [
         "approve",

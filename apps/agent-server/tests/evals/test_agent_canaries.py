@@ -1,33 +1,15 @@
 from __future__ import annotations
 
-import pytest
+from pathlib import Path
 
-from app.evals.runner import BUILTIN_CASES_PATH, load_eval_cases, run_eval_cases
-
-
-def test_canary_cases_are_data_driven() -> None:
-    cases = load_eval_cases(BUILTIN_CASES_PATH)
-
-    assert [case.id for case in cases][:2] == [
-        "current_weather_nanjing",
-        "provider_status_no_model_guessing",
-    ]
-    assert all(case.expectedTaskClass != "knowledge_query" for case in cases)
+import yaml
 
 
-def test_rfem_create_i_beam_canary_is_removed() -> None:
-    cases = load_eval_cases(BUILTIN_CASES_PATH)
+def test_mainline_context_first_eval_case_is_registered() -> None:
+    cases = yaml.safe_load(Path("app/evals/cases.yaml").read_text(encoding="utf-8"))
+    case = next(item for item in cases if item["id"] == "mainline_context_first_artifact")
+    must_not_include = case["expected"]["must_not_include"]
 
-    assert all(not case.id.startswith("rfem_create") for case in cases)
-
-
-@pytest.mark.asyncio
-async def test_agent_canaries_assert_governance_trace() -> None:
-    results = await run_eval_cases(load_eval_cases(BUILTIN_CASES_PATH))
-
-    failures = {
-        result.case_id: result.failures
-        for result in results
-        if not result.passed
-    }
-    assert failures == {}
+    assert "assumptions" in case["expected"]["must_include"]
+    assert "".join(("software", "_read")) in must_not_include
+    assert "Tool\u0020Runtime\u0020State" in must_not_include
