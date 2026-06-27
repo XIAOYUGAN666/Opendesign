@@ -1,17 +1,27 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAui, useAuiState } from "@assistant-ui/react";
-import { ModelSelector } from "@/components/assistant-ui/model-selector";
+import {
+  ModelSelector,
+  resolveModelEffort,
+} from "@/components/assistant-ui/model-selector";
+import type { AssistantClient } from "@assistant-ui/react";
 import {
   DEFAULT_MODEL_ID,
   MODEL_OPTIONS,
   isModelId,
   modelRunConfig,
   type ModelId,
+  type ReasoningEffort,
 } from "./modelCatalog";
 
 const THREAD_MODEL_KEY = "last_model";
+const DEFAULT_REASONING_EFFORT: ReasoningEffort = "medium";
+const REASONING_EFFORTS = ["none", "low", "medium", "high", "xhigh", "max"] as const;
 
 type ThreadStatus = "new" | "regular" | "archived" | "deleted" | string;
+type AssistantRunConfig = Parameters<
+  ReturnType<ReturnType<AssistantClient["thread"]>["composer"]>["setRunConfig"]
+>[0];
 
 type ThreadModelItemState = {
   custom?: Record<string, unknown>;
@@ -21,7 +31,7 @@ type ThreadModelItemState = {
 export type ThreadModelSelectorApi = {
   thread(): {
     composer(): {
-      setRunConfig(config: ReturnType<typeof modelRunConfig>): void;
+      setRunConfig(config: AssistantRunConfig): void;
     };
   };
   threads(): {
@@ -35,6 +45,21 @@ export type ThreadModelSelectorApi = {
 function modelFromThreadCustom(custom: Record<string, unknown> | undefined): ModelId {
   const value = custom?.[THREAD_MODEL_KEY];
   return isModelId(value) ? value : DEFAULT_MODEL_ID;
+}
+
+function isReasoningEffort(value: string): value is ReasoningEffort {
+  return REASONING_EFFORTS.some((effort) => effort === value);
+}
+
+function supportedReasoningEffort(
+  modelId: ModelId,
+  effort: ReasoningEffort,
+): ReasoningEffort | undefined {
+  return resolveModelEffort(MODEL_OPTIONS, modelId, effort) as ReasoningEffort | undefined;
+}
+
+function toAssistantRunConfig(config: ReturnType<typeof modelRunConfig>): AssistantRunConfig {
+  return config as unknown as AssistantRunConfig;
 }
 
 function persistThreadModel(
@@ -69,13 +94,26 @@ export function ThreadModelSelectorView({
     [threadCustom],
   );
   const [modelId, setModelId] = useState<ModelId>(persistedModel);
+  const [reasoningEffort, setReasoningEffort] = useState<ReasoningEffort>(
+    DEFAULT_REASONING_EFFORT,
+  );
   const previousThreadId = useRef(threadId);
   const previousStatus = useRef(threadStatus);
 
   useEffect(() => {
     setModelId(persistedModel);
-    api.thread().composer().setRunConfig(modelRunConfig(persistedModel));
-  }, [api, persistedModel, threadId]);
+    api
+      .thread()
+      .composer()
+      .setRunConfig(
+        toAssistantRunConfig(
+          modelRunConfig(
+            persistedModel,
+            supportedReasoningEffort(persistedModel, reasoningEffort),
+          ),
+        ),
+      );
+  }, [api, persistedModel, reasoningEffort, threadId]);
 
   useEffect(() => {
     if (previousThreadId.current !== threadId) {
@@ -94,15 +132,40 @@ export function ThreadModelSelectorView({
     (next: string) => {
       if (!isModelId(next)) return;
       setModelId(next);
-      api.thread().composer().setRunConfig(modelRunConfig(next));
+      api
+        .thread()
+        .composer()
+        .setRunConfig(
+          toAssistantRunConfig(
+            modelRunConfig(next, supportedReasoningEffort(next, reasoningEffort)),
+          ),
+        );
       persistThreadModel(api, threadId, next);
     },
-    [api, threadId],
+    [api, reasoningEffort, threadId],
+  );
+
+  const applyReasoningEffort = useCallback(
+    (next: string) => {
+      if (!isReasoningEffort(next)) return;
+      setReasoningEffort(next);
+      api
+        .thread()
+        .composer()
+        .setRunConfig(
+          toAssistantRunConfig(
+            modelRunConfig(modelId, supportedReasoningEffort(modelId, next)),
+          ),
+        );
+    },
+    [api, modelId],
   );
 
   return (
     <ModelSelector
+      effort={reasoningEffort}
       models={MODEL_OPTIONS}
+      onEffortChange={applyReasoningEffort}
       onValueChange={applyModel}
       value={modelId}
       variant="ghost"

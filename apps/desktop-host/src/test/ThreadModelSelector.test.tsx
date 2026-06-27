@@ -6,7 +6,9 @@ import { ThreadModelSelectorView } from "../assistant/ThreadModelSelector";
 
 vi.mock("@/components/assistant-ui/model-selector", () => ({
   ModelSelector: ({
+    effort,
     models,
+    onEffortChange,
     onValueChange,
     className,
     size,
@@ -14,27 +16,50 @@ vi.mock("@/components/assistant-ui/model-selector", () => ({
     variant,
   }: {
     className?: string;
+    effort?: string;
     models: readonly { id: string; name: string }[];
+    onEffortChange?: (effort: string) => void;
     onValueChange: (value: string) => void;
     size?: string;
     value: string;
     variant?: string;
   }) => (
-    <select
-      aria-label="Model"
-      data-class-name={className}
-      data-size={size ?? "default"}
-      data-variant={variant ?? "outline"}
-      onChange={(event) => onValueChange(event.currentTarget.value)}
-      value={value}
-    >
-      {models.map((model) => (
-        <option key={model.id} value={model.id}>
-          {model.name}
-        </option>
-      ))}
-    </select>
+    <>
+      <select
+        aria-label="Model"
+        data-class-name={className}
+        data-size={size ?? "default"}
+        data-variant={variant ?? "outline"}
+        onChange={(event) => onValueChange(event.currentTarget.value)}
+        value={value}
+      >
+        {models.map((model) => (
+          <option key={model.id} value={model.id}>
+            {model.name}
+          </option>
+        ))}
+      </select>
+      <select
+        aria-label="Reasoning effort"
+        onChange={(event) => onEffortChange?.(event.currentTarget.value)}
+        value={effort}
+      >
+        <option value="none">None</option>
+        <option value="low">Low</option>
+        <option value="medium">Medium</option>
+        <option value="high">High</option>
+        <option value="xhigh">XHigh</option>
+      </select>
+    </>
   ),
+  resolveModelEffort: (
+    models: readonly { id: string; efforts?: readonly { id: string }[] }[],
+    modelId: string,
+    effort: string,
+  ) => {
+    const model = models.find((item) => item.id === modelId);
+    return model?.efforts?.some((option) => option.id === effort) ? effort : undefined;
+  },
 }));
 
 function createSelectorApi({
@@ -60,7 +85,7 @@ function createSelectorApi({
 }
 
 describe("ThreadModelSelector", () => {
-  it("defaults a new thread to Auto and configures the composer", async () => {
+  it("defaults a new thread to the backend default model and configures the composer", async () => {
     const { api, setRunConfig, updateCustom } = createSelectorApi({
       status: "new",
     });
@@ -74,7 +99,8 @@ describe("ThreadModelSelector", () => {
       />,
     );
 
-    expect(screen.getByLabelText("Model")).toHaveValue("dynamic");
+    expect(screen.getByLabelText("Model")).toHaveValue("openai:gpt-5.4-mini-2026-03-17");
+    expect(screen.getByLabelText("Reasoning effort")).toHaveValue("medium");
     expect(screen.getByLabelText("Model")).toHaveAttribute("data-variant", "ghost");
     expect(screen.getByLabelText("Model")).toHaveAttribute("data-size", "sm");
     expect(screen.getByLabelText("Model")).toHaveAttribute(
@@ -82,7 +108,9 @@ describe("ThreadModelSelector", () => {
       expect.stringContaining("max-w-"),
     );
     await waitFor(() => {
-      expect(setRunConfig).toHaveBeenCalledWith(modelRunConfig("dynamic"));
+      expect(setRunConfig).toHaveBeenCalledWith(
+        modelRunConfig("openai:gpt-5.4-mini-2026-03-17", "medium"),
+      );
     });
     expect(updateCustom).not.toHaveBeenCalled();
   });
@@ -127,15 +155,37 @@ describe("ThreadModelSelector", () => {
 
     await user.selectOptions(
       screen.getByLabelText("Model"),
-      "openai:gpt-5.4-mini-2026-03-17",
+      "openai:gpt-5.4-2026-03-05",
     );
 
     expect(setRunConfig).toHaveBeenLastCalledWith(
-      modelRunConfig("openai:gpt-5.4-mini-2026-03-17"),
+      modelRunConfig("openai:gpt-5.4-2026-03-05", "medium"),
     );
     expect(updateCustom).toHaveBeenCalledWith({
       color: "blue",
-      last_model: "openai:gpt-5.4-mini-2026-03-17",
+      last_model: "openai:gpt-5.4-2026-03-05",
     });
+  });
+
+  it("updates run config when reasoning effort changes", async () => {
+    const user = userEvent.setup();
+    const { api, setRunConfig } = createSelectorApi({
+      custom: { last_model: "openai:gpt-5.4-mini-2026-03-17" },
+    });
+
+    render(
+      <ThreadModelSelectorView
+        api={api}
+        threadCustom={{ last_model: "openai:gpt-5.4-mini-2026-03-17" }}
+        threadId="thread-3"
+        threadStatus="regular"
+      />,
+    );
+
+    await user.selectOptions(screen.getByLabelText("Reasoning effort"), "high");
+
+    expect(setRunConfig).toHaveBeenLastCalledWith(
+      modelRunConfig("openai:gpt-5.4-mini-2026-03-17", "high"),
+    );
   });
 });
