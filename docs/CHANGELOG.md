@@ -32,6 +32,8 @@
 - Agent Server 模型选择、runtime context、MCP tools、HITL policy 和 structured artifact 通过 `create_deep_agent(...)` 官方参数组装。
 - Desktop renderer 迁到 assistant-ui 官方 LangChain runtime，使用 `@assistant-ui/react-langchain` 和 `useStreamRuntime` 连接本地 Agent Server。
 - assistant 文本渲染迁到 Streamdown，reasoning、tool-call、todo list、interrupt resume 和 Model Selector 使用官方 assistant-ui / LangChain hooks。
+- Desktop-host 成为本地 MCP server process manager，Agent Server 只消费 official HTTP `/mcp` config。
+- `dlubal-rfem` 被限定为显式启用的外部 MCP provider，并新增真实 RFEM E2E 证据模板。
 
 ### 删除
 

@@ -4,7 +4,7 @@ Owner: OpenDesign Team
 Status: Active
 Last Updated: 2026-06-28
 
-本文档描述当前 Windows 桌面智能体主线闭环。后端主线已经迁到 LangGraph Agent Server + Deep Agents：Desktop Host / assistant-ui 表达用户意图和展示状态，Tauri 管理本地 provider 与运行态，Agent Server 导出的 `agent` 是通过 `create_deep_agent(...)` 组装的 LangChain OSS mainline。
+本文档描述当前 Windows 桌面智能体主线闭环。后端主线已经迁到 LangGraph Agent Server + Deep Agents：Desktop Host / assistant-ui 表达用户意图和展示状态，Tauri 管理本地 MCP server 生命周期，Agent Server 导出的 `agent` 是通过 `create_deep_agent(...)` 组装的 LangChain OSS mainline。
 
 ## 分层
 
@@ -13,10 +13,10 @@ Desktop / assistant-ui
   -> 发送用户消息、展示能力状态、提交 HITL resume
 
 Tauri Desktop Host
-  -> Capability Registry
-  -> Tool Runtime State
-  -> provider runtime adapter
-  -> Agent Server process env
+  -> MCP server lifecycle: install / start / stop / health / port / process
+  -> MCP manifest
+  -> process supervisor
+  -> official MCP config
 
 LangGraph Agent Server
   -> Deep Agents mainline
@@ -45,7 +45,7 @@ Deep Agents
 
 后端主线的事实来源是 `apps/agent-server/langgraph.json` 和 `apps/agent-server/app/agent/mainline/`。模型选择、runtime context、MCP tools、HITL policy 和 artifact schema 都通过 `create_deep_agent(...)` 官方参数组装。
 
-Desktop Host 侧的 Capability Registry、Tool Runtime State 和 provider runtime adapter 仍属于桌面壳本地控制面迁移范围；它们不得替代 Agent Server 的 Deep Agents mainline，也不得作为当前后端主线入口。
+Desktop Host 侧的本地 MCP server 生命周期管理不得替代 Agent Server 的 Deep Agents mainline，也不得作为当前后端主线入口。
 
 ### assistant-ui LangChain Runtime
 
@@ -55,6 +55,13 @@ Desktop Host 侧的 Capability Registry、Tool Runtime State 和 provider runtim
 - assistant 文本使用 `@assistant-ui/react-streamdown` 和 Streamdown 插件渲染；reasoning 与 tool-call UI 使用 assistant-ui 官方 `MessagePrimitive.GroupedParts`、Reasoning、ToolGroup 和 ToolFallback。
 - Deep Agents todo list 来自 LangChain stream state 的 `todos`，frontend 不维护自研 todo store。
 - interrupt resume 使用 `@assistant-ui/react-langchain` 的 interrupt hooks 和 LangGraph SDK `Command` payload 的 `resume` 语义。
+
+### MCP Server 控制面边界
+
+- Desktop-host 是本地 MCP server 的唯一 process manager，负责 install/start/stop/health/port/process。
+- Agent Server 不安装、启动、停止或管理本地 MCP 进程，只读取 official MCP server config：`{"transport":"http","url":"http://127.0.0.1:<port>/mcp"}`。
+- 本地 MCP server 的 command、cwd、env、port 和 process id 只存在 desktop-host 私有 runtime state 中，不写入 Agent Server 消费的 config。
+- `dlubal-rfem` 只作为显式启用的外部 MCP provider 和 E2E 验收对象，不是主线内置工具、默认 provider、内置 skill 或业务 workflow。
 
 ## 主流程
 
@@ -76,20 +83,20 @@ sequenceDiagram
     Mainline-->>UI: streamed messages / todos / artifact state
 ```
 
-provider 管理流程：
+MCP server 管理流程：
 
 ```mermaid
 sequenceDiagram
-    participant UI as "Capability Manager"
-    participant Tauri as "Tauri command"
-    participant Cap as "Capability Registry"
-    participant Runtime as "Tool Runtime State"
-    participant Proc as "Provider Runtime"
+    participant UI as "Desktop plugin UI"
+    participant Tauri as "Tauri MCP commands"
+    participant Runtime as "MCP server runtime supervisor"
+    participant Proc as "Local MCP server process"
+    participant Agent as "Agent Server MCP client"
 
-    UI->>Tauri: install/start/stop/toggle
-    Tauri->>Cap: register manifest capabilities
-    Tauri->>Runtime: update provider/tool runtime
-    Tauri->>Proc: launch or stop provider process
+    UI->>Tauri: install/start/stop/health
+    Tauri->>Runtime: allocate port and supervise process
+    Runtime->>Proc: start server.py with PORT
+    Runtime-->>Agent: official MCP config {"transport":"http","url":".../mcp"}
 ```
 
 ## HITL
