@@ -12,6 +12,7 @@
 | Agent Server full | `cd D:\AI\Opendesign\apps\agent-server; uv run pytest -q` | 47 passed |
 | Tool contracts | `cd D:\AI\Opendesign\packages\tool-contracts; uv run pytest tests/test_schemas.py -q` | 6 passed |
 | Desktop renderer | `cd D:\AI\Opendesign\apps\desktop-host; npm test -- --run; npm run build` | 20 files / 32 tests passed; build passed with Vite chunk-size warning |
+| Desktop Streamdown renderer | `cd D:\AI\Opendesign\apps\desktop-host; npm test -- --run src/components/assistant-ui/streamdown-text.test.tsx` | 1 file / 2 tests passed; verifies code/math/Mermaid/CJK plugins and safe defaults are passed to `StreamdownTextPrimitive` |
 | Desktop Host Rust | `cd D:\AI\Opendesign\apps\desktop-host\src-tauri; cargo test` | full cargo test passed |
 | RFEM MCP package | `cd D:\AI\Opendesign\packages\mcp-servers\dlubal-rfem; uv run pytest -q` | 58 passed, 5 dependency warnings |
 | LangGraph dev startup | `cd D:\AI\Opendesign\apps\agent-server; uv run langgraph dev --no-browser --host 127.0.0.1 --port 2024` | `/docs` returned 200; assistants search exposed `graph_id=agent` |
@@ -88,7 +89,7 @@ uv run --extra test pytest -q
 | --- | --- | --- | --- | --- | --- |
 | model selector default OpenAI | 019f0bae-7b3c-7f91-b06f-f0631ee11003 | agent | openai:gpt-5.4-mini-2026-03-17 | https://smith.langchain.com/o/0b9ff7bf-49a4-4765-bab5-56358e76b7e9/projects/p/af65adea-0f3d-491e-8157-5459f477bf40/r/019f0bae-7b3e-77c3-8b48-753cee048203?trace_id=019f0bae-7b3e-77c3-8b48-753cee048203&start_time=2026-06-28T00:43:34.133098 | Agent Server runtime model selection and trace metadata verified |
 | todo list write_todos | 019f0bb2-273c-7341-80c8-c095516ab7fe | agent | openai:gpt-5.4-mini-2026-03-17 | https://smith.langchain.com/o/0b9ff7bf-49a4-4765-bab5-56358e76b7e9/projects/p/af65adea-0f3d-491e-8157-5459f477bf40/r/019f0bb2-273e-7ba0-8621-468bda0c0bb9?trace_id=019f0bb2-273e-7ba0-8621-468bda0c0bb9&start_time=2026-06-28T00:47:34.954297 | real SDK run passed; `write_todos` observed; `todos` state has 3 items |
-| Streamdown code/math/Mermaid/CJK | | agent | | | 待真实 run |
+| Streamdown code/math/Mermaid/CJK | 019f0bf6-436b-72c0-91db-5e220644dcfe | fe096781-5601-53d2-b2f6-0d3403f7e9ca | openai:gpt-5.4-mini-2026-03-17 | https://smith.langchain.com/o/0b9ff7bf-49a4-4765-bab5-56358e76b7e9/projects/p/af65adea-0f3d-491e-8157-5459f477bf40/r/019f0bf6-436e-7bb2-a5ea-2ee038e0b161?trace_id=019f0bf6-436e-7bb2-a5ea-2ee038e0b161&start_time=2026-06-28T02:01:57.307257 | real SDK run passed; `structured_response.known_facts` contained TypeScript code fence, LaTeX display math, Mermaid fence, and CJK text; frontend plugin test passed |
 | reasoning output supported model | 019f0bef-20f4-7220-96b9-c584558ef24d | fe096781-5601-53d2-b2f6-0d3403f7e9ca | openai:gpt-5.4-mini-2026-03-17 / low | https://smith.langchain.com/o/0b9ff7bf-49a4-4765-bab5-56358e76b7e9/projects/p/af65adea-0f3d-491e-8157-5459f477bf40/r/019f0bef-20f7-7190-a71e-537ab2ef065c?trace_id=019f0bef-20f7-7190-a71e-537ab2ef065c&start_time=2026-06-28T01:54:11.202240 | real SDK run passed; 12 stream events; root and ChatOpenAI child runs recorded `reasoning_effort=low` |
 | tool running/complete/error/requires-action | | agent | | | 待真实 run |
 | LangGraph interrupt resume | | agent | | | 待真实 run |
