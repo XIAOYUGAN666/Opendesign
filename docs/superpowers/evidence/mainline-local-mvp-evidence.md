@@ -18,6 +18,7 @@
 | Desktop interrupt resume panel | `cd D:\AI\Opendesign\apps\desktop-host; npm test -- --run src/assistant/interrupts/LangChainInterruptPanel.test.tsx` | 1 file / 1 test passed; verifies `Command({ resume })` submission through `useLangChainSubmit` |
 | Desktop Host Rust | `cd D:\AI\Opendesign\apps\desktop-host\src-tauri; cargo test` | full cargo test passed |
 | RFEM MCP package | `cd D:\AI\Opendesign\packages\mcp-servers\dlubal-rfem; uv run pytest -q` | 58 passed, 5 dependency warnings |
+| RFEM MCP local readiness | `fastmcp.Client(mcp)` against package app with `OPENDESIGN_ENV_FILE=apps/agent-server/.env` | 18 tools enumerated; `dlubal_rfem_health_check` reported `rfemProcessRunning=false` / `rfemApiConnected=false`; `dlubal_rfem_start_rfem` blocked because `RFEM6.exe` was not found |
 | LangGraph dev startup | `cd D:\AI\Opendesign\apps\agent-server; uv run langgraph dev --no-browser --host 127.0.0.1 --port 2024` | `/docs` returned 200; assistants search exposed `graph_id=agent` |
 | LangGraph context-first canary | SDK `threads.create` + `runs.stream` against `http://127.0.0.1:2024`, assistant graph `agent` | 18 stream events; `state_keys` included `structured_response`; no stream errors |
 | LangGraph todo canary | SDK `threads.create` + `runs.stream` against `http://127.0.0.1:2024`, assistant graph `agent` | 12 stream events; `write_todos` tool call observed; `state_keys` included `todos` |
@@ -85,6 +86,7 @@ uv run --extra test pytest -q
 结果：
 
 - pytest：58 passed, 5 dependency warnings。
+- Local RFEM readiness：MCP app enumerated 18 tools, but true RFEM E2E is blocked on this machine because no RFEM/Dlubal process is running and `RFEM6.exe` was not found. See `docs/superpowers/evidence/dlubal-rfem-mcp-e2e-local-attempt-2026-06-28.md`.
 
 ## Canary Runs
 
@@ -118,7 +120,7 @@ uv run --extra test pytest -q
 - Model Selector 只暴露 backend allowlist models。
 - Agent Server 只消费 official MCP config。
 - Desktop Host 只管理本地 MCP process lifecycle，不向 Agent Server 暴露旧控制面。
-- LangSmith trace metadata 已通过 context-first canary 记录 `thread_id`、`assistant_id` 和 `context.model`；HITL resume 和 missing MCP config interrupt 已完成真实 SDK canary；RFEM 手动 canary 仍需真实 run 后补齐。
+- LangSmith trace metadata 已通过 context-first canary 记录 `thread_id`、`assistant_id` 和 `context.model`；HITL resume 和 missing MCP config interrupt 已完成真实 SDK canary；RFEM 手动 canary 受本机缺少 RFEM6.exe 阻塞，需安装/配置 RFEM 后按模板补齐。
 
 ## 文档更新记录
 
