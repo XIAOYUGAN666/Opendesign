@@ -2796,7 +2796,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "mainline_mcp",
-      "community": 209,
+      "community": 60,
       "norm_label": "mcp.py"
     },
     {
@@ -2806,7 +2806,7 @@
       "source_location": "L13",
       "_origin": "ast",
       "id": "mainline_mcp_mcpserverconfigerror",
-      "community": 209,
+      "community": 60,
       "norm_label": "mcpserverconfigerror"
     },
     {
@@ -2826,7 +2826,7 @@
       "source_location": "L17",
       "_origin": "ast",
       "id": "mainline_mcp_missing_mcp_interrupt_value",
-      "community": 209,
+      "community": 60,
       "norm_label": "missing_mcp_interrupt_value()"
     },
     {
@@ -2836,7 +2836,7 @@
       "source_location": "L29",
       "_origin": "ast",
       "id": "mainline_mcp_read_mcp_server_config",
-      "community": 52,
+      "community": 60,
       "norm_label": "read_mcp_server_config()"
     },
     {
@@ -2856,7 +2856,7 @@
       "source_location": "L54",
       "_origin": "ast",
       "id": "mainline_mcp_load_mcp_tools",
-      "community": 209,
+      "community": 60,
       "norm_label": "load_mcp_tools()"
     },
     {
@@ -3006,7 +3006,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "mainline_params",
-      "community": 76,
+      "community": 437,
       "norm_label": "params.py"
     },
     {
@@ -3026,7 +3026,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "mainline_permissions",
-      "community": 60,
+      "community": 437,
       "norm_label": "permissions.py"
     },
     {
@@ -3036,7 +3036,7 @@
       "source_location": "L22",
       "_origin": "ast",
       "id": "mainline_permissions_create_interrupt_on",
-      "community": 60,
+      "community": 437,
       "norm_label": "create_interrupt_on()"
     },
     {
@@ -3046,7 +3046,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "mainline_schemas",
-      "community": 14,
+      "community": 42,
       "norm_label": "schemas.py"
     },
     {
@@ -3066,7 +3066,7 @@
       "source_location": "",
       "_origin": "ast",
       "id": "basemodel",
-      "community": 14,
+      "community": 42,
       "norm_label": "basemodel"
     },
     {
@@ -3076,7 +3076,7 @@
       "source_location": "L39",
       "_origin": "ast",
       "id": "mainline_schemas_assumption",
-      "community": 14,
+      "community": 42,
       "norm_label": "assumption"
     },
     {
@@ -3086,7 +3086,7 @@
       "source_location": "L58",
       "_origin": "ast",
       "id": "mainline_schemas_citation",
-      "community": 14,
+      "community": 42,
       "norm_label": "citation"
     },
     {
@@ -3096,7 +3096,7 @@
       "source_location": "L67",
       "_origin": "ast",
       "id": "mainline_schemas_mainlineartifact",
-      "community": 14,
+      "community": 42,
       "norm_label": "mainlineartifact"
     },
     {
@@ -3226,7 +3226,7 @@
       "source_location": "",
       "_origin": "ast",
       "id": "assertionerror",
-      "community": 14,
+      "community": 28,
       "norm_label": "assertionerror"
     },
     {
@@ -3266,7 +3266,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "evals_runner",
-      "community": 30,
+      "community": 42,
       "norm_label": "runner.py"
     },
     {
@@ -3276,7 +3276,7 @@
       "source_location": "L16",
       "_origin": "ast",
       "id": "evals_runner_expectedoutput",
-      "community": 14,
+      "community": 42,
       "norm_label": "expectedoutput"
     },
     {
@@ -3286,7 +3286,7 @@
       "source_location": "L23",
       "_origin": "ast",
       "id": "evals_runner_evalcase",
-      "community": 30,
+      "community": 42,
       "norm_label": "evalcase"
     },
     {
@@ -3296,7 +3296,7 @@
       "source_location": "L31",
       "_origin": "ast",
       "id": "evals_runner_evalresult",
-      "community": 30,
+      "community": 42,
       "norm_label": "evalresult"
     },
     {
@@ -3306,7 +3306,7 @@
       "source_location": "L37",
       "_origin": "ast",
       "id": "evals_runner_load_eval_cases",
-      "community": 30,
+      "community": 42,
       "norm_label": "load_eval_cases()"
     },
     {
@@ -3316,7 +3316,7 @@
       "source_location": "L44",
       "_origin": "ast",
       "id": "evals_runner_evaluate_outputs",
-      "community": 30,
+      "community": 42,
       "norm_label": "evaluate_outputs()"
     },
     {
@@ -3326,7 +3326,7 @@
       "source_location": "L62",
       "_origin": "ast",
       "id": "evals_runner_export_cases_to_langsmith_dataset",
-      "community": 30,
+      "community": 42,
       "norm_label": "export_cases_to_langsmith_dataset()"
     },
     {
@@ -3336,7 +3336,7 @@
       "source_location": "L91",
       "_origin": "ast",
       "id": "evals_runner_assert_eval_output",
-      "community": 30,
+      "community": 42,
       "norm_label": "assert_eval_output()"
     },
     {
@@ -3346,7 +3346,7 @@
       "source_location": "L95",
       "_origin": "ast",
       "id": "evals_runner_get_or_create_dataset",
-      "community": 30,
+      "community": 42,
       "norm_label": "_get_or_create_dataset()"
     },
     {
@@ -3756,7 +3756,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "title_graph",
-      "community": 112,
+      "community": 74,
       "norm_label": "graph.py"
     },
     {
@@ -3766,7 +3766,7 @@
       "source_location": "L24",
       "_origin": "ast",
       "id": "title_graph_titlestate",
-      "community": 112,
+      "community": 74,
       "norm_label": "titlestate"
     },
     {
@@ -3776,7 +3776,7 @@
       "source_location": "",
       "_origin": "ast",
       "id": "typeddict",
-      "community": 112,
+      "community": 74,
       "norm_label": "typeddict"
     },
     {
@@ -3796,7 +3796,7 @@
       "source_location": "L38",
       "_origin": "ast",
       "id": "title_graph_message_content",
-      "community": 112,
+      "community": 74,
       "norm_label": "message_content()"
     },
     {
@@ -3806,7 +3806,7 @@
       "source_location": "",
       "_origin": "ast",
       "id": "messagelike",
-      "community": 112,
+      "community": 74,
       "norm_label": "messagelike"
     },
     {
@@ -3816,7 +3816,7 @@
       "source_location": "L50",
       "_origin": "ast",
       "id": "title_graph_message_role",
-      "community": 112,
+      "community": 74,
       "norm_label": "message_role()"
     },
     {
@@ -3826,7 +3826,7 @@
       "source_location": "L67",
       "_origin": "ast",
       "id": "title_graph_extract_first_turn",
-      "community": 112,
+      "community": 74,
       "norm_label": "extract_first_turn()"
     },
     {
@@ -3846,7 +3846,7 @@
       "source_location": "L100",
       "_origin": "ast",
       "id": "title_graph_make_title_graph",
-      "community": 112,
+      "community": 74,
       "norm_label": "make_title_graph()"
     },
     {
@@ -4199,7 +4199,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "mainline_test_mainline_canary",
-      "community": 57,
+      "community": 76,
       "norm_label": "test_mainline_canary.py"
     },
     {
@@ -4209,7 +4209,7 @@
       "source_location": "L12",
       "_origin": "ast",
       "id": "mainline_test_mainline_canary_read_workspace_summary",
-      "community": 57,
+      "community": 76,
       "norm_label": "read_workspace_summary()"
     },
     {
@@ -4219,7 +4219,7 @@
       "source_location": "L18",
       "_origin": "ast",
       "id": "mainline_test_mainline_canary_test_canary_params_preserve_context_first_contract",
-      "community": 57,
+      "community": 76,
       "norm_label": "test_canary_params_preserve_context_first_contract()"
     },
     {
@@ -4229,7 +4229,7 @@
       "source_location": "L13",
       "_origin": "ast",
       "id": "mainline_test_mainline_canary_rationale_13",
-      "community": 57,
+      "community": 76,
       "norm_label": "read a deterministic workspace summary for canary tests."
     },
     {
@@ -4239,7 +4239,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "mainline_test_mcp",
-      "community": 52,
+      "community": 60,
       "norm_label": "test_mcp.py"
     },
     {
@@ -4249,7 +4249,7 @@
       "source_location": "L9",
       "_origin": "ast",
       "id": "mainline_test_mcp_test_reads_only_official_http_config",
-      "community": 52,
+      "community": 60,
       "norm_label": "test_reads_only_official_http_config()"
     },
     {
@@ -4259,7 +4259,7 @@
       "source_location": "L37",
       "_origin": "ast",
       "id": "mainline_test_mcp_test_rejects_process_fields",
-      "community": 52,
+      "community": 60,
       "norm_label": "test_rejects_process_fields()"
     },
     {
@@ -4269,7 +4269,7 @@
       "source_location": "L58",
       "_origin": "ast",
       "id": "mainline_test_mcp_test_missing_config_returns_empty_mapping",
-      "community": 52,
+      "community": 60,
       "norm_label": "test_missing_config_returns_empty_mapping()"
     },
     {
@@ -4279,7 +4279,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "mainline_test_mcp_missing_interrupt_contract",
-      "community": 209,
+      "community": 60,
       "norm_label": "test_mcp_missing_interrupt_contract.py"
     },
     {
@@ -4289,7 +4289,7 @@
       "source_location": "L4",
       "_origin": "ast",
       "id": "mainline_test_mcp_missing_interrupt_contract_test_missing_mcp_interrupt_value_is_json_serializable",
-      "community": 209,
+      "community": 60,
       "norm_label": "test_missing_mcp_interrupt_value_is_json_serializable()"
     },
     {
@@ -4419,7 +4419,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "mainline_test_permissions",
-      "community": 60,
+      "community": 437,
       "norm_label": "test_permissions.py"
     },
     {
@@ -4429,7 +4429,7 @@
       "source_location": "L4",
       "_origin": "ast",
       "id": "mainline_test_permissions_test_side_effect_tools_require_official_decisions",
-      "community": 60,
+      "community": 437,
       "norm_label": "test_side_effect_tools_require_official_decisions()"
     },
     {
@@ -4439,7 +4439,7 @@
       "source_location": "L29",
       "_origin": "ast",
       "id": "mainline_test_permissions_test_side_effect_prefixes_are_explicit",
-      "community": 60,
+      "community": 437,
       "norm_label": "test_side_effect_prefixes_are_explicit()"
     },
     {
@@ -4449,7 +4449,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "mainline_test_schemas",
-      "community": 14,
+      "community": 28,
       "norm_label": "test_schemas.py"
     },
     {
@@ -4459,7 +4459,7 @@
       "source_location": "L10",
       "_origin": "ast",
       "id": "mainline_test_schemas_test_runtime_context_uses_server_default_model_when_missing",
-      "community": 14,
+      "community": 28,
       "norm_label": "test_runtime_context_uses_server_default_model_when_missing()"
     },
     {
@@ -4469,7 +4469,7 @@
       "source_location": "L17",
       "_origin": "ast",
       "id": "mainline_test_schemas_test_runtime_context_rejects_frontend_tool_decisions",
-      "community": 14,
+      "community": 28,
       "norm_label": "test_runtime_context_rejects_frontend_tool_decisions()"
     },
     {
@@ -4479,7 +4479,7 @@
       "source_location": "L26",
       "_origin": "ast",
       "id": "mainline_test_schemas_test_artifact_requires_auditable_assumptions",
-      "community": 14,
+      "community": 42,
       "norm_label": "test_artifact_requires_auditable_assumptions()"
     },
     {
@@ -4509,7 +4509,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "evals_test_eval_runner",
-      "community": 30,
+      "community": 42,
       "norm_label": "test_eval_runner.py"
     },
     {
@@ -4519,7 +4519,7 @@
       "source_location": "L18",
       "_origin": "ast",
       "id": "evals_test_eval_runner_test_loads_builtin_mainline_eval_cases",
-      "community": 30,
+      "community": 42,
       "norm_label": "test_loads_builtin_mainline_eval_cases()"
     },
     {
@@ -4529,7 +4529,7 @@
       "source_location": "L26",
       "_origin": "ast",
       "id": "evals_test_eval_runner_test_mainline_output_assertion_reports_missing_required_field",
-      "community": 30,
+      "community": 42,
       "norm_label": "test_mainline_output_assertion_reports_missing_required_field()"
     },
     {
@@ -4539,7 +4539,7 @@
       "source_location": "L37",
       "_origin": "ast",
       "id": "evals_test_eval_runner_test_mainline_output_assertion_rejects_forbidden_text",
-      "community": 30,
+      "community": 42,
       "norm_label": "test_mainline_output_assertion_rejects_forbidden_text()"
     },
     {
@@ -4549,7 +4549,7 @@
       "source_location": "L49",
       "_origin": "ast",
       "id": "evals_test_eval_runner_test_evaluate_outputs_returns_case_results",
-      "community": 30,
+      "community": 42,
       "norm_label": "test_evaluate_outputs_returns_case_results()"
     },
     {
@@ -4559,7 +4559,7 @@
       "source_location": "L62",
       "_origin": "ast",
       "id": "evals_test_eval_runner_test_langsmith_dataset_export_is_optional_without_environment",
-      "community": 30,
+      "community": 42,
       "norm_label": "test_langsmith_dataset_export_is_optional_without_environment()"
     },
     {
@@ -4569,7 +4569,7 @@
       "source_location": "L69",
       "_origin": "ast",
       "id": "evals_test_eval_runner_test_langsmith_dataset_export_uses_mainline_expectations",
-      "community": 30,
+      "community": 42,
       "norm_label": "test_langsmith_dataset_export_uses_mainline_expectations()"
     },
     {
@@ -4629,7 +4629,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "mcp_test_session_manager",
-      "community": 177,
+      "community": 57,
       "norm_label": "test_session_manager.py"
     },
     {
@@ -4719,7 +4719,7 @@
       "source_location": "L38",
       "_origin": "ast",
       "id": "mcp_test_session_manager_runtime_provider",
-      "community": 177,
+      "community": 57,
       "norm_label": "runtime_provider()"
     },
     {
@@ -4729,7 +4729,7 @@
       "source_location": "L53",
       "_origin": "ast",
       "id": "mcp_test_session_manager_test_stateless_provider_uses_get_tools",
-      "community": 177,
+      "community": 57,
       "norm_label": "test_stateless_provider_uses_get_tools()"
     },
     {
@@ -4739,7 +4739,7 @@
       "source_location": "L68",
       "_origin": "ast",
       "id": "mcp_test_session_manager_test_stateful_provider_uses_persistent_session",
-      "community": 177,
+      "community": 57,
       "norm_label": "test_stateful_provider_uses_persistent_session()"
     },
     {
@@ -4749,7 +4749,7 @@
       "source_location": "L96",
       "_origin": "ast",
       "id": "mcp_test_session_manager_test_stateful_runtime_provider_reopens_when_revision_changes",
-      "community": 177,
+      "community": 57,
       "norm_label": "test_stateful_runtime_provider_reopens_when_revision_changes()"
     },
     {
@@ -5819,7 +5819,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "schemas_desktop_schema",
-      "community": 59,
+      "community": 93,
       "norm_label": "desktop-schema.json"
     },
     {
@@ -5829,7 +5829,7 @@
       "source_location": "L2",
       "_origin": "ast",
       "id": "schemas_desktop_schema_schema",
-      "community": 59,
+      "community": 93,
       "norm_label": "$schema"
     },
     {
@@ -5839,7 +5839,7 @@
       "source_location": "L3",
       "_origin": "ast",
       "id": "schemas_desktop_schema_title",
-      "community": 59,
+      "community": 93,
       "norm_label": "title"
     },
     {
@@ -5849,7 +5849,7 @@
       "source_location": "L4",
       "_origin": "ast",
       "id": "schemas_desktop_schema_description",
-      "community": 59,
+      "community": 93,
       "norm_label": "description"
     },
     {
@@ -5859,7 +5859,7 @@
       "source_location": "L5",
       "_origin": "ast",
       "id": "schemas_desktop_schema_anyof",
-      "community": 59,
+      "community": 93,
       "norm_label": "anyof"
     },
     {
@@ -6349,7 +6349,7 @@
       "source_location": "L122",
       "_origin": "ast",
       "id": "schemas_desktop_schema_definitions_permissionentry",
-      "community": 93,
+      "community": 84,
       "norm_label": "permissionentry"
     },
     {
@@ -6359,7 +6359,7 @@
       "source_location": "L123",
       "_origin": "ast",
       "id": "schemas_desktop_schema_permissionentry_description",
-      "community": 93,
+      "community": 84,
       "norm_label": "description"
     },
     {
@@ -6369,7 +6369,7 @@
       "source_location": "L124",
       "_origin": "ast",
       "id": "schemas_desktop_schema_permissionentry_anyof",
-      "community": 93,
+      "community": 84,
       "norm_label": "anyof"
     },
     {
@@ -6489,7 +6489,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "schemas_windows_schema",
-      "community": 99,
+      "community": 81,
       "norm_label": "windows-schema.json"
     },
     {
@@ -6499,7 +6499,7 @@
       "source_location": "L2",
       "_origin": "ast",
       "id": "schemas_windows_schema_schema",
-      "community": 99,
+      "community": 81,
       "norm_label": "$schema"
     },
     {
@@ -6509,7 +6509,7 @@
       "source_location": "L3",
       "_origin": "ast",
       "id": "schemas_windows_schema_title",
-      "community": 99,
+      "community": 81,
       "norm_label": "title"
     },
     {
@@ -6519,7 +6519,7 @@
       "source_location": "L4",
       "_origin": "ast",
       "id": "schemas_windows_schema_description",
-      "community": 99,
+      "community": 81,
       "norm_label": "description"
     },
     {
@@ -6529,7 +6529,7 @@
       "source_location": "L5",
       "_origin": "ast",
       "id": "schemas_windows_schema_anyof",
-      "community": 99,
+      "community": 81,
       "norm_label": "anyof"
     },
     {
@@ -7019,7 +7019,7 @@
       "source_location": "L122",
       "_origin": "ast",
       "id": "schemas_windows_schema_definitions_permissionentry",
-      "community": 73,
+      "community": 99,
       "norm_label": "permissionentry"
     },
     {
@@ -7029,7 +7029,7 @@
       "source_location": "L123",
       "_origin": "ast",
       "id": "schemas_windows_schema_permissionentry_description",
-      "community": 73,
+      "community": 99,
       "norm_label": "description"
     },
     {
@@ -7039,7 +7039,7 @@
       "source_location": "L124",
       "_origin": "ast",
       "id": "schemas_windows_schema_permissionentry_anyof",
-      "community": 73,
+      "community": 99,
       "norm_label": "anyof"
     },
     {
@@ -7209,7 +7209,7 @@
       "source_location": "L14",
       "_origin": "ast",
       "id": "commands_mcp_servers_list_plugins",
-      "community": 51,
+      "community": 225,
       "norm_label": "list_plugins()"
     },
     {
@@ -7229,7 +7229,7 @@
       "source_location": "",
       "_origin": "ast",
       "id": "plugincatalogentry",
-      "community": 51,
+      "community": 225,
       "norm_label": "plugincatalogentry"
     },
     {
@@ -7409,7 +7409,7 @@
       "source_location": "",
       "_origin": "ast",
       "id": "option",
-      "community": 225,
+      "community": 12,
       "norm_label": "option"
     },
     {
@@ -7599,7 +7599,7 @@
       "source_location": "",
       "_origin": "ast",
       "id": "duration",
-      "community": 88,
+      "community": 225,
       "norm_label": "duration"
     },
     {
@@ -7809,7 +7809,7 @@
       "source_location": "L34",
       "_origin": "ast",
       "id": "services_mcp_server_runtime_official_mcp_config",
-      "community": 12,
+      "community": 88,
       "norm_label": "official_mcp_config()"
     },
     {
@@ -8049,7 +8049,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "services_plugin_catalog",
-      "community": 51,
+      "community": 225,
       "norm_label": "plugin_catalog.rs"
     },
     {
@@ -8059,7 +8059,7 @@
       "source_location": "L7",
       "_origin": "ast",
       "id": "services_plugin_catalog_list_plugins_from",
-      "community": 51,
+      "community": 225,
       "norm_label": "list_plugins_from()"
     },
     {
@@ -8989,7 +8989,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "tests_mcp_command_tests",
-      "community": 225,
+      "community": 82,
       "norm_label": "mcp_command_tests.rs"
     },
     {
@@ -8999,7 +8999,7 @@
       "source_location": "L12",
       "_origin": "ast",
       "id": "tests_mcp_command_tests_dlubal_manifest_uses_streamable_http_mcp_path",
-      "community": 225,
+      "community": 82,
       "norm_label": "dlubal_manifest_uses_streamable_http_mcp_path()"
     },
     {
@@ -9009,7 +9009,7 @@
       "source_location": "L30",
       "_origin": "ast",
       "id": "tests_mcp_command_tests_mcp_manifest_transport_rejects_process_fields",
-      "community": 225,
+      "community": 82,
       "norm_label": "mcp_manifest_transport_rejects_process_fields()"
     },
     {
@@ -9019,7 +9019,7 @@
       "source_location": "L60",
       "_origin": "ast",
       "id": "tests_mcp_command_tests_start_rejects_server_missing_from_registry",
-      "community": 225,
+      "community": 82,
       "norm_label": "start_rejects_server_missing_from_registry()"
     },
     {
@@ -9029,7 +9029,7 @@
       "source_location": "L74",
       "_origin": "ast",
       "id": "tests_mcp_command_tests_missing_api_key_returns_actionable_mcp_error_snapshot",
-      "community": 225,
+      "community": 82,
       "norm_label": "missing_api_key_returns_actionable_mcp_error_snapshot()"
     },
     {
@@ -9059,7 +9059,7 @@
       "source_location": "L39",
       "_origin": "ast",
       "id": "tests_mcp_server_runtime_tests_fakemcpserveradapter",
-      "community": 12,
+      "community": 24,
       "norm_label": "fakemcpserveradapter"
     },
     {
@@ -9069,7 +9069,7 @@
       "source_location": "L45",
       "_origin": "ast",
       "id": "tests_mcp_server_runtime_tests_fakemcpserveradapter_server_id",
-      "community": 12,
+      "community": 24,
       "norm_label": ".server_id()"
     },
     {
@@ -9079,7 +9079,7 @@
       "source_location": "L49",
       "_origin": "ast",
       "id": "tests_mcp_server_runtime_tests_fakemcpserveradapter_manifest_path",
-      "community": 12,
+      "community": 24,
       "norm_label": ".manifest_path()"
     },
     {
@@ -9089,7 +9089,7 @@
       "source_location": "L53",
       "_origin": "ast",
       "id": "tests_mcp_server_runtime_tests_fakemcpserveradapter_install",
-      "community": 12,
+      "community": 24,
       "norm_label": ".install()"
     },
     {
@@ -9099,7 +9099,7 @@
       "source_location": "L60",
       "_origin": "ast",
       "id": "tests_mcp_server_runtime_tests_fakemcpserveradapter_launch_spec",
-      "community": 12,
+      "community": 24,
       "norm_label": ".launch_spec()"
     },
     {
@@ -9109,7 +9109,7 @@
       "source_location": "L81",
       "_origin": "ast",
       "id": "tests_mcp_server_runtime_tests_fakemcpserveradapter_health_spec",
-      "community": 12,
+      "community": 24,
       "norm_label": ".health_spec()"
     },
     {
@@ -10479,7 +10479,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "assistant_ui_thread_list",
-      "community": 142,
+      "community": 14,
       "norm_label": "thread-list.tsx"
     },
     {
@@ -10489,7 +10489,7 @@
       "source_location": "L17",
       "_origin": "ast",
       "id": "assistant_ui_thread_list_threadlist",
-      "community": 142,
+      "community": 14,
       "norm_label": "threadlist()"
     },
     {
@@ -10499,7 +10499,7 @@
       "source_location": "L34",
       "_origin": "ast",
       "id": "assistant_ui_thread_list_dategrouplabel",
-      "community": 142,
+      "community": 14,
       "norm_label": "dategrouplabel()"
     },
     {
@@ -10509,7 +10509,7 @@
       "source_location": "L43",
       "_origin": "ast",
       "id": "assistant_ui_thread_list_threadlistgroup",
-      "community": 142,
+      "community": 14,
       "norm_label": "threadlistgroup"
     },
     {
@@ -10519,7 +10519,7 @@
       "source_location": "L45",
       "_origin": "ast",
       "id": "assistant_ui_thread_list_threadlistitems",
-      "community": 142,
+      "community": 14,
       "norm_label": "threadlistitems()"
     },
     {
@@ -10529,7 +10529,7 @@
       "source_location": "L109",
       "_origin": "ast",
       "id": "assistant_ui_thread_list_threadlistskeleton",
-      "community": 142,
+      "community": 14,
       "norm_label": "threadlistskeleton()"
     },
     {
@@ -10539,7 +10539,7 @@
       "source_location": "L126",
       "_origin": "ast",
       "id": "assistant_ui_thread_list_threadlistitem",
-      "community": 142,
+      "community": 14,
       "norm_label": "threadlistitem()"
     },
     {
@@ -10549,7 +10549,7 @@
       "source_location": "L145",
       "_origin": "ast",
       "id": "assistant_ui_thread_list_threadlistitemmore",
-      "community": 142,
+      "community": 14,
       "norm_label": "threadlistitemmore()"
     },
     {
@@ -10813,6 +10813,16 @@
       "norm_label": "escaped()"
     },
     {
+      "label": "tool-fallback.test.tsx",
+      "file_type": "code",
+      "source_file": "apps/desktop-host/src/components/assistant-ui/tool-fallback.test.tsx",
+      "source_location": "L1",
+      "_origin": "ast",
+      "id": "assistant_ui_tool_fallback_test",
+      "community": 3,
+      "norm_label": "tool-fallback.test.tsx"
+    },
+    {
       "label": "tool-fallback.tsx",
       "file_type": "code",
       "source_file": "apps/desktop-host/src/components/assistant-ui/tool-fallback.tsx",
@@ -10999,7 +11009,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "assistant_ui_tool_group",
-      "community": 3,
+      "community": 14,
       "norm_label": "tool-group.tsx"
     },
     {
@@ -11009,7 +11019,7 @@
       "source_location": "L23",
       "_origin": "ast",
       "id": "assistant_ui_tool_group_toolgroupvariants",
-      "community": 3,
+      "community": 14,
       "norm_label": "toolgroupvariants"
     },
     {
@@ -11019,7 +11029,7 @@
       "source_location": "L34",
       "_origin": "ast",
       "id": "assistant_ui_tool_group_toolgrouprootprops",
-      "community": 3,
+      "community": 14,
       "norm_label": "toolgrouprootprops"
     },
     {
@@ -11029,7 +11039,7 @@
       "source_location": "L44",
       "_origin": "ast",
       "id": "assistant_ui_tool_group_toolgrouproot",
-      "community": 3,
+      "community": 14,
       "norm_label": "toolgrouproot()"
     },
     {
@@ -11039,7 +11049,7 @@
       "source_location": "L95",
       "_origin": "ast",
       "id": "assistant_ui_tool_group_toolgrouptrigger",
-      "community": 3,
+      "community": 14,
       "norm_label": "toolgrouptrigger()"
     },
     {
@@ -11049,7 +11059,7 @@
       "source_location": "L157",
       "_origin": "ast",
       "id": "assistant_ui_tool_group_toolgroupcontent",
-      "community": 3,
+      "community": 14,
       "norm_label": "toolgroupcontent()"
     },
     {
@@ -11059,7 +11069,7 @@
       "source_location": "L192",
       "_origin": "ast",
       "id": "assistant_ui_tool_group_toolgroupcomponent",
-      "community": 3,
+      "community": 14,
       "norm_label": "toolgroupcomponent"
     },
     {
@@ -11069,7 +11079,7 @@
       "source_location": "L200",
       "_origin": "ast",
       "id": "assistant_ui_tool_group_toolgroupimpl",
-      "community": 3,
+      "community": 14,
       "norm_label": "toolgroupimpl()"
     },
     {
@@ -11079,7 +11089,7 @@
       "source_location": "L219",
       "_origin": "ast",
       "id": "assistant_ui_tool_group_toolgroup",
-      "community": 3,
+      "community": 14,
       "norm_label": "toolgroup"
     },
     {
@@ -11349,7 +11359,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "ui_collapsible",
-      "community": 3,
+      "community": 14,
       "norm_label": "collapsible.tsx"
     },
     {
@@ -11359,7 +11369,7 @@
       "source_location": "L3",
       "_origin": "ast",
       "id": "ui_collapsible_collapsible",
-      "community": 3,
+      "community": 14,
       "norm_label": "collapsible()"
     },
     {
@@ -11369,7 +11379,7 @@
       "source_location": "L7",
       "_origin": "ast",
       "id": "ui_collapsible_collapsibletrigger",
-      "community": 3,
+      "community": 14,
       "norm_label": "collapsibletrigger()"
     },
     {
@@ -11379,7 +11389,7 @@
       "source_location": "L13",
       "_origin": "ast",
       "id": "ui_collapsible_collapsiblecontent",
-      "community": 3,
+      "community": 14,
       "norm_label": "collapsiblecontent()"
     },
     {
@@ -12099,7 +12109,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "ui_skeleton",
-      "community": 142,
+      "community": 14,
       "norm_label": "skeleton.tsx"
     },
     {
@@ -12109,7 +12119,7 @@
       "source_location": "L3",
       "_origin": "ast",
       "id": "ui_skeleton_skeleton",
-      "community": 142,
+      "community": 14,
       "norm_label": "skeleton()"
     },
     {
@@ -12689,7 +12699,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "shell_primarysidebar",
-      "community": 3,
+      "community": 14,
       "norm_label": "primarysidebar.tsx"
     },
     {
@@ -13289,7 +13299,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_server_init",
-      "community": 165,
+      "community": 19,
       "norm_label": "__init__.py"
     },
     {
@@ -13299,7 +13309,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_server_app",
-      "community": 165,
+      "community": 19,
       "norm_label": "app.py"
     },
     {
@@ -13329,7 +13339,7 @@
       "source_location": "",
       "_origin": "ast",
       "id": "fastmcp",
-      "community": 165,
+      "community": 19,
       "norm_label": "fastmcp"
     },
     {
@@ -13419,7 +13429,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_server_history",
-      "community": 165,
+      "community": 19,
       "norm_label": "history.py"
     },
     {
@@ -13429,7 +13439,7 @@
       "source_location": "L15",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_server_history_toolhistorystore",
-      "community": 165,
+      "community": 30,
       "norm_label": "toolhistorystore"
     },
     {
@@ -13449,7 +13459,7 @@
       "source_location": "L23",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_server_history_toolhistorystore_read",
-      "community": 165,
+      "community": 30,
       "norm_label": ".read()"
     },
     {
@@ -13459,7 +13469,7 @@
       "source_location": "L28",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_server_history_toolhistorystore_track",
-      "community": 165,
+      "community": 30,
       "norm_label": ".track()"
     },
     {
@@ -13469,7 +13479,7 @@
       "source_location": "L65",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_server_history_toolhistorystore_elapsed_ms",
-      "community": 165,
+      "community": 30,
       "norm_label": "._elapsed_ms()"
     },
     {
@@ -13479,7 +13489,7 @@
       "source_location": "L68",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_server_history_toolhistorystore_prepend",
-      "community": 165,
+      "community": 30,
       "norm_label": "._prepend()"
     },
     {
@@ -13489,7 +13499,7 @@
       "source_location": "L74",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_server_history_toolhistorystore_finish",
-      "community": 165,
+      "community": 30,
       "norm_label": "._finish()"
     },
     {
@@ -13499,7 +13509,7 @@
       "source_location": "L94",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_server_history_toolhistorystore_read_unlocked",
-      "community": 165,
+      "community": 30,
       "norm_label": "._read_unlocked()"
     },
     {
@@ -13509,7 +13519,7 @@
       "source_location": "L105",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_server_history_toolhistorystore_write_unlocked",
-      "community": 165,
+      "community": 30,
       "norm_label": "._write_unlocked()"
     },
     {
@@ -14532,7 +14542,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "tests_test_history",
-      "community": 52,
+      "community": 30,
       "norm_label": "test_history.py"
     },
     {
@@ -14542,7 +14552,7 @@
       "source_location": "L12",
       "_origin": "ast",
       "id": "tests_test_history_test_track_records_only_safe_metadata",
-      "community": 52,
+      "community": 30,
       "norm_label": "test_track_records_only_safe_metadata()"
     },
     {
@@ -14552,7 +14562,7 @@
       "source_location": "L39",
       "_origin": "ast",
       "id": "tests_test_history_test_track_redacts_exception_message",
-      "community": 52,
+      "community": 30,
       "norm_label": "test_track_redacts_exception_message()"
     },
     {
@@ -14562,7 +14572,7 @@
       "source_location": "L53",
       "_origin": "ast",
       "id": "tests_test_history_test_history_keeps_only_latest_records",
-      "community": 52,
+      "community": 30,
       "norm_label": "test_history_keeps_only_latest_records()"
     },
     {
@@ -14572,7 +14582,7 @@
       "source_location": "L67",
       "_origin": "ast",
       "id": "tests_test_history_test_history_writes_atomically_without_temp_files",
-      "community": 52,
+      "community": 30,
       "norm_label": "test_history_writes_atomically_without_temp_files()"
     },
     {
@@ -14582,7 +14592,7 @@
       "source_location": "L78",
       "_origin": "ast",
       "id": "tests_test_history_test_history_recovers_from_corrupt_json",
-      "community": 52,
+      "community": 30,
       "norm_label": "test_history_recovers_from_corrupt_json()"
     },
     {
@@ -14592,7 +14602,7 @@
       "source_location": "L90",
       "_origin": "ast",
       "id": "tests_test_history_test_history_serializes_concurrent_writers",
-      "community": 52,
+      "community": 30,
       "norm_label": "test_history_serializes_concurrent_writers()"
     },
     {
@@ -14612,7 +14622,7 @@
       "source_location": "L14",
       "_origin": "ast",
       "id": "tests_test_object_service_nodemodel",
-      "community": 14,
+      "community": 42,
       "norm_label": "nodemodel"
     },
     {
@@ -18195,7 +18205,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "assistant_ui_skill",
-      "community": 159,
+      "community": 298,
       "norm_label": "skill.md"
     },
     {
@@ -18295,7 +18305,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "references_architecture",
-      "community": 159,
+      "community": 298,
       "norm_label": "architecture.md"
     },
     {
@@ -18395,7 +18405,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "references_packages",
-      "community": 159,
+      "community": 298,
       "norm_label": "packages.md"
     },
     {
@@ -19295,7 +19305,7 @@
       "source_location": "L7",
       "_origin": "ast",
       "id": "copilots_skill_assistant_ui_copilots",
-      "community": 329,
+      "community": 80,
       "norm_label": "assistant-ui copilots"
     },
     {
@@ -19305,7 +19315,7 @@
       "source_location": "L13",
       "_origin": "ast",
       "id": "copilots_skill_references",
-      "community": 329,
+      "community": 80,
       "norm_label": "references"
     },
     {
@@ -19315,7 +19325,7 @@
       "source_location": "L20",
       "_origin": "ast",
       "id": "copilots_skill_orientation",
-      "community": 329,
+      "community": 80,
       "norm_label": "orientation"
     },
     {
@@ -19325,7 +19335,7 @@
       "source_location": "L67",
       "_origin": "ast",
       "id": "copilots_skill_common_gotchas",
-      "community": 329,
+      "community": 80,
       "norm_label": "common gotchas"
     },
     {
@@ -19335,7 +19345,7 @@
       "source_location": "L85",
       "_origin": "ast",
       "id": "copilots_skill_related_skills",
-      "community": 329,
+      "community": 80,
       "norm_label": "related skills"
     },
     {
@@ -19665,7 +19675,7 @@
       "source_location": "L125",
       "_origin": "ast",
       "id": "references_model_context_modelcontextregistry",
-      "community": 367,
+      "community": 78,
       "norm_label": "modelcontextregistry"
     },
     {
@@ -19675,7 +19685,7 @@
       "source_location": "L151",
       "_origin": "ast",
       "id": "references_model_context_addtool",
-      "community": 367,
+      "community": 78,
       "norm_label": "addtool"
     },
     {
@@ -19685,7 +19695,7 @@
       "source_location": "L170",
       "_origin": "ast",
       "id": "references_model_context_addinstruction",
-      "community": 367,
+      "community": 78,
       "norm_label": "addinstruction"
     },
     {
@@ -19695,7 +19705,7 @@
       "source_location": "L176",
       "_origin": "ast",
       "id": "references_model_context_addprovider",
-      "community": 367,
+      "community": 78,
       "norm_label": "addprovider"
     },
     {
@@ -20235,7 +20245,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "langchain_fundamentals_skill",
-      "community": 117,
+      "community": 75,
       "norm_label": "skill.md"
     },
     {
@@ -20245,7 +20255,7 @@
       "source_location": "L11",
       "_origin": "ast",
       "id": "langchain_fundamentals_skill_creating_agents_with_create_agent",
-      "community": 117,
+      "community": 75,
       "norm_label": "creating agents with create_agent"
     },
     {
@@ -20255,7 +20265,7 @@
       "source_location": "L15",
       "_origin": "ast",
       "id": "langchain_fundamentals_skill_agent_configuration_options",
-      "community": 117,
+      "community": 75,
       "norm_label": "agent configuration options"
     },
     {
@@ -20265,7 +20275,7 @@
       "source_location": "L130",
       "_origin": "ast",
       "id": "langchain_fundamentals_skill_defining_tools",
-      "community": 117,
+      "community": 75,
       "norm_label": "defining tools"
     },
     {
@@ -20275,7 +20285,7 @@
       "source_location": "L174",
       "_origin": "ast",
       "id": "langchain_fundamentals_skill_middleware_for_agent_control",
-      "community": 117,
+      "community": 75,
       "norm_label": "middleware for agent control"
     },
     {
@@ -20285,7 +20295,7 @@
       "source_location": "L195",
       "_origin": "ast",
       "id": "langchain_fundamentals_skill_structured_output",
-      "community": 117,
+      "community": 75,
       "norm_label": "structured output"
     },
     {
@@ -20295,7 +20305,7 @@
       "source_location": "L245",
       "_origin": "ast",
       "id": "langchain_fundamentals_skill_model_configuration",
-      "community": 117,
+      "community": 75,
       "norm_label": "model configuration"
     },
     {
@@ -20305,7 +20315,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "langchain_middleware_skill",
-      "community": 117,
+      "community": 59,
       "norm_label": "skill.md"
     },
     {
@@ -20315,7 +20325,7 @@
       "source_location": "L18",
       "_origin": "ast",
       "id": "langchain_middleware_skill_human_in_the_loop",
-      "community": 117,
+      "community": 59,
       "norm_label": "human-in-the-loop"
     },
     {
@@ -20325,7 +20335,7 @@
       "source_location": "L227",
       "_origin": "ast",
       "id": "langchain_middleware_skill_what_you_can_configure",
-      "community": 117,
+      "community": 59,
       "norm_label": "what you can configure"
     },
     {
@@ -20335,7 +20345,7 @@
       "source_location": "L237",
       "_origin": "ast",
       "id": "langchain_middleware_skill_custom_middleware_hooks",
-      "community": 117,
+      "community": 59,
       "norm_label": "custom middleware hooks"
     },
     {
@@ -20345,7 +20355,7 @@
       "source_location": "L320",
       "_origin": "ast",
       "id": "langchain_middleware_skill_what_you_cannot_configure",
-      "community": 117,
+      "community": 59,
       "norm_label": "what you cannot configure"
     },
     {
@@ -32302,7 +32312,7 @@
       "label": "Agent Server",
       "file_type": "document",
       "source_file": "docs/superpowers/evidence/mainline-local-mvp-evidence.md",
-      "source_location": "L27",
+      "source_location": "L28",
       "_origin": "ast",
       "id": "evidence_mainline_local_mvp_evidence_agent_server",
       "community": 34,
@@ -32312,7 +32322,7 @@
       "label": "Desktop Renderer",
       "file_type": "document",
       "source_file": "docs/superpowers/evidence/mainline-local-mvp-evidence.md",
-      "source_location": "L45",
+      "source_location": "L46",
       "_origin": "ast",
       "id": "evidence_mainline_local_mvp_evidence_desktop_renderer",
       "community": 34,
@@ -32322,7 +32332,7 @@
       "label": "Desktop Host Rust",
       "file_type": "document",
       "source_file": "docs/superpowers/evidence/mainline-local-mvp-evidence.md",
-      "source_location": "L60",
+      "source_location": "L61",
       "_origin": "ast",
       "id": "evidence_mainline_local_mvp_evidence_desktop_host_rust",
       "community": 34,
@@ -32332,7 +32342,7 @@
       "label": "RFEM MCP Package",
       "file_type": "document",
       "source_file": "docs/superpowers/evidence/mainline-local-mvp-evidence.md",
-      "source_location": "L73",
+      "source_location": "L74",
       "_origin": "ast",
       "id": "evidence_mainline_local_mvp_evidence_rfem_mcp_package",
       "community": 34,
@@ -32342,7 +32352,7 @@
       "label": "Canary Runs",
       "file_type": "document",
       "source_file": "docs/superpowers/evidence/mainline-local-mvp-evidence.md",
-      "source_location": "L86",
+      "source_location": "L87",
       "_origin": "ast",
       "id": "evidence_mainline_local_mvp_evidence_canary_runs",
       "community": 34,
@@ -32352,7 +32362,7 @@
       "label": "\u65e7\u4e3b\u7ebf\u786c\u5220\u9664\u8bb0\u5f55",
       "file_type": "document",
       "source_file": "docs/superpowers/evidence/mainline-local-mvp-evidence.md",
-      "source_location": "L100",
+      "source_location": "L101",
       "_origin": "ast",
       "id": "evidence_mainline_local_mvp_evidence_\u65e7\u4e3b\u7ebf\u786c\u5220\u9664\u8bb0\u5f55",
       "community": 34,
@@ -32362,7 +32372,7 @@
       "label": "\u9a8c\u6536\u6e05\u5355",
       "file_type": "document",
       "source_file": "docs/superpowers/evidence/mainline-local-mvp-evidence.md",
-      "source_location": "L110",
+      "source_location": "L111",
       "_origin": "ast",
       "id": "evidence_mainline_local_mvp_evidence_\u9a8c\u6536\u6e05\u5355",
       "community": 34,
@@ -32372,7 +32382,7 @@
       "label": "\u6587\u6863\u66f4\u65b0\u8bb0\u5f55",
       "file_type": "document",
       "source_file": "docs/superpowers/evidence/mainline-local-mvp-evidence.md",
-      "source_location": "L120",
+      "source_location": "L121",
       "_origin": "ast",
       "id": "evidence_mainline_local_mvp_evidence_\u6587\u6863\u66f4\u65b0\u8bb0\u5f55",
       "community": 34,
@@ -38128,7 +38138,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 117,
+      "community": 159,
       "norm_label": "assistant-ui runtime selection",
       "id": "assistant_ui_skill_runtime_selection"
     },
@@ -38206,7 +38216,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 117,
+      "community": 159,
       "norm_label": "@assistant-ui/react core",
       "id": "references_packages_react_core"
     },
@@ -38219,7 +38229,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 117,
+      "community": 159,
       "norm_label": "ai sdk v6 runtime adapter",
       "id": "references_packages_ai_sdk_adapter"
     },
@@ -38232,7 +38242,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 117,
+      "community": 159,
       "norm_label": "langgraph runtime adapter",
       "id": "references_packages_langgraph_adapter"
     },
@@ -38505,7 +38515,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 53,
+      "community": 78,
       "norm_label": "composable model guidance",
       "id": "references_instructions_composable_model_guidance"
     },
@@ -38583,7 +38593,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 53,
+      "community": 78,
       "norm_label": "imperative model context registration",
       "id": "references_model_context_imperative_registration"
     },
@@ -38596,7 +38606,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 53,
+      "community": 78,
       "norm_label": "model context provider composition",
       "id": "references_model_context_provider_composition"
     },
@@ -38661,7 +38671,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 117,
+      "community": 73,
       "norm_label": "deep agent harness",
       "id": "deep_agents_core_skill_deep_agent_harness"
     },
@@ -38674,7 +38684,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 117,
+      "community": 73,
       "norm_label": "deep agent built-in middleware",
       "id": "deep_agents_core_skill_built_in_middleware"
     },
@@ -38687,7 +38697,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 117,
+      "community": 73,
       "norm_label": "progressive skill loading",
       "id": "deep_agents_core_skill_progressive_skill_loading"
     },
@@ -38700,7 +38710,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 117,
+      "community": 73,
       "norm_label": "deep agent configuration contract",
       "id": "deep_agents_core_skill_deep_agent_configuration_contract"
     },
@@ -38765,7 +38775,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 117,
+      "community": 73,
       "norm_label": "stateless subagent delegation",
       "id": "deep_agents_orchestration_skill_subagent_delegation"
     },
@@ -38778,7 +38788,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 117,
+      "community": 73,
       "norm_label": "todolist task planning",
       "id": "deep_agents_orchestration_skill_todo_planning"
     },
@@ -38791,7 +38801,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 117,
+      "community": 59,
       "norm_label": "deep agent human approval workflow",
       "id": "deep_agents_orchestration_skill_human_approval"
     },
@@ -38804,7 +38814,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 117,
+      "community": 59,
       "norm_label": "interrupt checkpointer and thread requirements",
       "id": "deep_agents_orchestration_skill_interrupt_requirements"
     },
@@ -38817,7 +38827,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 117,
+      "community": 73,
       "norm_label": "layered agent frameworks",
       "id": "framework_selection_skill_layered_agent_frameworks"
     },
@@ -38830,7 +38840,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 117,
+      "community": 73,
       "norm_label": "agent framework decision guide",
       "id": "framework_selection_skill_framework_decision_guide"
     },
@@ -38843,7 +38853,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 117,
+      "community": 73,
       "norm_label": "mixed framework architecture",
       "id": "framework_selection_skill_mixed_framework_architecture"
     },
@@ -38869,7 +38879,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 117,
+      "community": 73,
       "norm_label": "orchestration package choice",
       "id": "langchain_dependencies_skill_orchestration_package_choice"
     },
@@ -38960,7 +38970,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 117,
+      "community": 59,
       "norm_label": "langchain agent middleware",
       "id": "langchain_fundamentals_skill_agent_middleware"
     },
@@ -38986,7 +38996,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 117,
+      "community": 59,
       "norm_label": "langchain human-in-the-loop middleware",
       "id": "langchain_middleware_skill_hitl_middleware"
     },
@@ -38999,7 +39009,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 117,
+      "community": 59,
       "norm_label": "command-based interrupt resume",
       "id": "langchain_middleware_skill_command_resume"
     },
@@ -39012,7 +39022,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 117,
+      "community": 59,
       "norm_label": "hitl state persistence requirements",
       "id": "langchain_middleware_skill_hitl_state_requirements"
     },
@@ -62707,9 +62717,9 @@
       "source_file": "apps/desktop-host/src/components/assistant-ui/streamdown-text.test.tsx",
       "source_location": "L9",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "assistant_ui_streamdown_text_test",
-      "target": "assistant_ui_streamdown_text_test_streamdown",
-      "confidence_score": 1.0
+      "target": "assistant_ui_streamdown_text_test_streamdown"
     },
     {
       "relation": "contains",
@@ -63305,6 +63315,28 @@
       "confidence_score": 1.0,
       "source": "assistant_ui_threadcopy_test",
       "target": "assistant_ui_threadcopy_test_escaped"
+    },
+    {
+      "relation": "imports_from",
+      "context": "import",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src/components/assistant-ui/tool-fallback.test.tsx",
+      "source_location": "L4",
+      "weight": 1.0,
+      "source": "assistant_ui_tool_fallback_test",
+      "target": "assistant_ui_tool_fallback",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "imports",
+      "context": "import",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src/components/assistant-ui/tool-fallback.test.tsx",
+      "source_location": "L4",
+      "weight": 1.0,
+      "source": "assistant_ui_tool_fallback_test",
+      "target": "assistant_ui_tool_fallback_toolfallback",
+      "confidence_score": 1.0
     },
     {
       "relation": "contains",
@@ -98847,5 +98879,5 @@
       "source_file": "docs/superpowers/specs/2026-06-23-agent-harness-governance-platform-design.md"
     }
   ],
-  "built_at_commit": "4250984e430aa6d75c2e6df4ded77ba9586eed5b"
+  "built_at_commit": "0da1020d534867b3fea2f9072b34a34942483537"
 }

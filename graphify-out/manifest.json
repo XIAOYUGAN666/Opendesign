@@ -1450,8 +1450,8 @@
     "semantic_hash": ""
   },
   "docs/architecture/agent-server-architecture.md": {
-    "mtime": 1782611792.00531,
-    "ast_hash": "f623a207d58a0fb863ba30a50fb2419b",
+    "mtime": 1782614280.8012588,
+    "ast_hash": "27195e8cd222124017839467012457f9",
     "semantic_hash": ""
   },
   "docs/architecture/desktop-host-frontend-architecture.md": {
@@ -1715,8 +1715,8 @@
     "semantic_hash": ""
   },
   "apps/agent-server/app/agent/mainline/mcp.py": {
-    "mtime": 1782582022.3162458,
-    "ast_hash": "2c25391ffdb075a2499fd82edda4f322",
+    "mtime": 1782613848.143242,
+    "ast_hash": "a34ba50b5042b06c2f7e6cce27dd4c6a",
     "semantic_hash": ""
   },
   "apps/agent-server/tests/agent/mainline/test_mcp.py": {
@@ -1725,8 +1725,8 @@
     "semantic_hash": ""
   },
   "apps/agent-server/app/agent/mainline/params.py": {
-    "mtime": 1782578248.4586403,
-    "ast_hash": "7f9488fbbb74bc2c26288f15572e74b5",
+    "mtime": 1782613858.0474162,
+    "ast_hash": "5808fb4db456b27e3a3514cb6ed02ff3",
     "semantic_hash": ""
   },
   "apps/agent-server/app/agent/mainline/subagents.py": {
@@ -1740,8 +1740,8 @@
     "semantic_hash": ""
   },
   "apps/agent-server/tests/agent/mainline/test_params.py": {
-    "mtime": 1782578224.4606805,
-    "ast_hash": "90ce3c246f75c79fe8c808ec73d9a443",
+    "mtime": 1782612847.9644458,
+    "ast_hash": "b4ff90f7923915c01e31aaf8f2c5d6ab",
     "semantic_hash": ""
   },
   "apps/agent-server/app/agent/mainline/agent.py": {
@@ -1840,8 +1840,8 @@
     "semantic_hash": ""
   },
   "apps/agent-server/tests/agent/mainline/test_mcp_missing_interrupt_contract.py": {
-    "mtime": 1782582006.580803,
-    "ast_hash": "d8dfcb90c53e473b343765677abb4443",
+    "mtime": 1782612823.6685846,
+    "ast_hash": "cb73807d39c99e563a0d04df3d5195ce",
     "semantic_hash": ""
   },
   "docs/superpowers/evidence/dlubal-rfem-mcp-e2e-template.md": {
@@ -1875,8 +1875,8 @@
     "semantic_hash": ""
   },
   "docs/superpowers/evidence/mainline-local-mvp-evidence.md": {
-    "mtime": 1782612363.787958,
-    "ast_hash": "fc794da4efe86bebc8d7e48f2d4251b3",
+    "mtime": 1782614272.2238123,
+    "ast_hash": "0c45b37d08e95653f08aa887c4613cf8",
     "semantic_hash": ""
   },
   "apps/desktop-host/src/components/assistant-ui/tool-fallback.test.tsx": {

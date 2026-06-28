@@ -1875,8 +1875,13 @@
     "semantic_hash": ""
   },
   "docs/superpowers/evidence/mainline-local-mvp-evidence.md": {
-    "mtime": 1782612198.9582279,
-    "ast_hash": "855b425f8ca50be0e817cc69516e1492",
+    "mtime": 1782612363.787958,
+    "ast_hash": "fc794da4efe86bebc8d7e48f2d4251b3",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/src/components/assistant-ui/tool-fallback.test.tsx": {
+    "mtime": 1782612322.0682404,
+    "ast_hash": "bd5c3fcc2e2b2a0e4ba6f4cd88a60f13",
     "semantic_hash": ""
   }
 }

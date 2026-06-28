@@ -60,7 +60,7 @@ hr { border: none; border-top: 1px solid var(--border); margin: 40px 0; }
 <div class="container">
 
 <h1>Opendesign — Complete Call Flow &amp; Architecture Documentation</h1>
-<p class="subtitle">Generated from graphify knowledge graph: 4133 nodes, 5436 edges, 355 communities. Commit: 0da1020</p>
+<p class="subtitle">Generated from graphify knowledge graph: 4138 nodes, 5452 edges, 355 communities. Commit: 386e63d</p>
 
 <div class="nav">
     <a href="#overview">Architecture Overview</a>
@@ -90,19 +90,19 @@ hr { border: none; border-top: 1px solid var(--border); margin: 40px 0; }
 flowchart LR
     EXTRACT_PIPELINE_5F350230("Extraction Pipeline<br/><small>53 nodes</small>")
     class EXTRACT_PIPELINE_5F350230 module;
-    BUILD_GRAPH_321CBB04("Graph Build<br/><small>606 nodes</small>")
+    BUILD_GRAPH_321CBB04("Graph Build<br/><small>598 nodes</small>")
     class BUILD_GRAPH_321CBB04 module;
-    ANALYSIS_CLUSTERING_C79796DA("Analysis &amp; Clustering<br/><small>63 nodes</small>")
+    ANALYSIS_CLUSTERING_C79796DA("Analysis &amp; Clustering<br/><small>44 nodes</small>")
     class ANALYSIS_CLUSTERING_C79796DA module;
     OUTPUTS_DOCS_ED82387C("Outputs &amp; Docs<br/><small>17 nodes</small>")
     class OUTPUTS_DOCS_ED82387C module;
-    CLI_SKILLS_9964CBB8("CLI &amp; Skill Installers<br/><small>1450 nodes</small>")
+    CLI_SKILLS_9964CBB8("CLI &amp; Skill Installers<br/><small>1398 nodes</small>")
     class CLI_SKILLS_9964CBB8 module;
     INGEST_CACHE_UPDATE_FF457338("Ingestion &amp; Updates<br/><small>300 nodes</small>")
     class INGEST_CACHE_UPDATE_FF457338 module;
     SERVE_API_35EC8E86("Serving API<br/><small>129 nodes</small>")
     class SERVE_API_35EC8E86 module;
-    TESTS_FIXTURES_B84B1DCC("Tests &amp; Fixtures<br/><small>446 nodes</small>")
+    TESTS_FIXTURES_B84B1DCC("Tests &amp; Fixtures<br/><small>531 nodes</small>")
     class TESTS_FIXTURES_B84B1DCC module;
     SWARM_SCRIPTS_TS_23FF9C30("Swarm Scripts TS<br/><small>68 nodes</small>")
     class SWARM_SCRIPTS_TS_23FF9C30 module;
@@ -116,20 +116,20 @@ flowchart LR
     class TOOL_ERROR_POLICY_MIDDLEWARE_8861B1D3 module;
     TOOL_CONTRACTS_SCHEMAS_MCP_SERVER_29A8F450("Tool Contracts Schemas MCP Server<br/><small>23 nodes</small>")
     class TOOL_CONTRACTS_SCHEMAS_MCP_SERVER_29A8F450 module;
-    OTHER_D0941E68("Other<br/><small>832 nodes</small>")
+    OTHER_D0941E68("Other<br/><small>831 nodes</small>")
     class OTHER_D0941E68 module;
-    CLI_SKILLS_9964CBB8 -->|contains x67| OTHER_D0941E68
-    CLI_SKILLS_9964CBB8 -->|references x45| TESTS_FIXTURES_B84B1DCC
-    TESTS_FIXTURES_B84B1DCC -->|references x31| CLI_SKILLS_9964CBB8
+    CLI_SKILLS_9964CBB8 -->|contains x66| OTHER_D0941E68
+    CLI_SKILLS_9964CBB8 -->|references x51| TESTS_FIXTURES_B84B1DCC
+    TESTS_FIXTURES_B84B1DCC -->|references x28| ANALYSIS_CLUSTERING_C79796DA
+    TESTS_FIXTURES_B84B1DCC -->|references x27| CLI_SKILLS_9964CBB8
     TESTS_FIXTURES_B84B1DCC -->|calls x24| CN_B0BC9ABD
-    CLI_SKILLS_9964CBB8 -->|references x18| ANALYSIS_CLUSTERING_C79796DA
+    ANALYSIS_CLUSTERING_C79796DA -->|references x20| TESTS_FIXTURES_B84B1DCC
     TESTS_FIXTURES_B84B1DCC -->|imports x17| TOOL_ERROR_POLICY_MIDDLEWARE_8861B1D3
     CLI_SKILLS_9964CBB8 -->|calls x17| CN_B0BC9ABD
-    ANALYSIS_CLUSTERING_C79796DA -->|references x16| CLI_SKILLS_9964CBB8
-    ANALYSIS_CLUSTERING_C79796DA -->|references x15| TESTS_FIXTURES_B84B1DCC
     RUNTIME_PROVIDER_TSX_10A415A5 -->|calls x14| CN_B0BC9ABD
     CN_B0BC9ABD -->|imports x13| TESTS_FIXTURES_B84B1DCC
-    CLI_SKILLS_9964CBB8 -->|references x12| BUILD_GRAPH_321CBB04
+    TESTS_FIXTURES_B84B1DCC -->|references x12| BUILD_GRAPH_321CBB04
+    MODEL_SELECTOR_TSX_E34F497A -->|calls x12| CN_B0BC9ABD
     classDef entry fill:#422006,stroke:#fbbf24,color:#fde68a,stroke-width:1px;
     classDef api fill:#450a0a,stroke:#f87171,color:#fee2e2,stroke-width:1px;
     classDef async fill:#2e1065,stroke:#a78bfa,color:#ede9fe,stroke-width:1px;
@@ -146,20 +146,20 @@ flowchart LR
     <h4>Architecture Layers</h4>
     <table style="width:100%;font-size:0.85rem;">
       <tr><th>Layer</th><th>Nodes</th><th>Communities</th></tr>
-      <tr><td>Extraction Pipeline</td><td>53</td><td><code>182, 290, 130, 373</code></td></tr><tr><td>Graph Build</td><td>606</td><td><code>110, 31, 162, 37, 6, 38, 40, 45, 41, 63, 137, 209, 79, 83, 93, 13, 99, 104, 120, 121, 122, 125, 126, 127, 128, 129, 133, 134, 144, 148, 426, 74, 152, 186, 157, 160, 166, 167, 447, 81, 187, 23, 415, 451, 62, 197, 213, 214, 215, 216, 217, 218, 219, 221, 223, 227, 36, 420, 65, 68, 72, 84, 240, 244, 262</code></td></tr><tr><td>Analysis &amp; Clustering</td><td>63</td><td><code>51, 12, 389, 203</code></td></tr><tr><td>Outputs &amp; Docs</td><td>17</td><td><code>349, 364</code></td></tr><tr><td>CLI &amp; Skill Installers</td><td>1450</td><td><code>21, 5, 43, 27, 55, 139, 225, 22, 25, 20, 100, 113, 92, 16, 76, 156, 177, 172, 181, 208, 28, 71, 8, 47, 49, 226, 35, 270, 7, 10, 276, 437, 70, 282, 33, 176, 289, 291, 298, 302, 306, 91, 117, 159, 308, 310, 317, 328, 108, 174, 59, 60, 330, 340, 342, 73, 184, 29, 355, 141, 297, 359, 360, 368, 369, 9, 32, 372, 375, 75, 163, 170, 179, 229, 379, 380, 384, 391, 18, 329, 392, 397, 398, 58, 80, 183, 185, 195, 405, 410, 414, 196, 199, 201, 417, 419, 230, 231, 232, 233, 234, 235, 236, 237, 238, 239, 422, 423, 424, 428, 258, 425</code></td></tr><tr><td>Ingestion &amp; Updates</td><td>300</td><td><code>90, 224, 17, 274, 278, 281, 287, 295, 299, 312, 319, 320, 331, 333, 346, 361, 366, 164, 382, 387, 371, 374, 394, 399, 66, 402, 406, 407, 412, 421</code></td></tr><tr><td>Serving API</td><td>129</td><td><code>26, 50, 283, 88, 261, 313, 341, 388, 200</code></td></tr><tr><td>Tests &amp; Fixtures</td><td>446</td><td><code>0, 42, 4, 19, 158, 52, 44, 3, 165, 67, 142, 112, 30, 57, 24, 54, 408, 82, 46, 64, 390, 69, 106, 245, 246, 449</code></td></tr><tr><td>Swarm Scripts TS</td><td>68</td><td><code>1</code></td></tr><tr><td>Model Selector TSX</td><td>48</td><td><code>15</code></td></tr><tr><td>CN</td><td>46</td><td><code>2</code></td></tr><tr><td>Runtime Provider TSX</td><td>28</td><td><code>77</code></td></tr><tr><td>Tool Error Policy Middleware</td><td>24</td><td><code>14</code></td></tr><tr><td>Tool Contracts Schemas MCP Server</td><td>23</td><td><code>189</code></td></tr><tr><td>Other</td><td>832</td><td><code>191, 271, 272, 275, 277, 279, 280, 285, 292, 293, 294, 48, 107, 300, 301, 303, 304, 305, 56, 101, 286, 309, 311, 314, 315, 316, 318, 321, 322, 323, 324, 34, 86, 202, 273, 284, 325, 332, 334, 335, 336, 337, 338, 339, 343, 296, 327, 345, 347, 348, 350, 351, 352, 353, 354, 356, 138, 326, 363, 365, 367, 370, 39, 11, 376, 78, 114, 288, 378, 383, 386, 198, 395, 404, 53, 401, 409, 413, 416, 418, 61, 241, 242, 243, 263, 427, 429, 253, 255, 256, 257, 259, 260, 264, 265, 266, 357</code></td></tr>
+      <tr><td>Extraction Pipeline</td><td>53</td><td><code>182, 290, 130, 373</code></td></tr><tr><td>Graph Build</td><td>598</td><td><code>110, 31, 162, 37, 6, 38, 40, 45, 41, 63, 137, 209, 79, 83, 13, 93, 99, 104, 120, 121, 122, 125, 126, 127, 128, 129, 133, 134, 144, 148, 426, 152, 186, 157, 160, 166, 167, 447, 81, 82, 187, 23, 415, 451, 62, 197, 213, 214, 215, 216, 217, 218, 219, 221, 223, 227, 36, 420, 68, 72, 84, 240, 244, 262</code></td></tr><tr><td>Analysis &amp; Clustering</td><td>44</td><td><code>51, 389, 203</code></td></tr><tr><td>Outputs &amp; Docs</td><td>17</td><td><code>349, 364</code></td></tr><tr><td>CLI &amp; Skill Installers</td><td>1398</td><td><code>21, 5, 43, 27, 55, 139, 22, 25, 20, 177, 100, 113, 92, 16, 156, 172, 181, 76, 208, 71, 8, 47, 49, 226, 35, 7, 270, 10, 276, 70, 282, 33, 176, 289, 291, 298, 302, 306, 91, 117, 159, 308, 310, 317, 328, 437, 108, 174, 59, 330, 340, 342, 73, 184, 29, 355, 60, 141, 297, 359, 360, 368, 369, 9, 32, 372, 375, 75, 163, 170, 179, 229, 379, 380, 384, 391, 18, 329, 392, 397, 398, 58, 65, 74, 80, 183, 185, 195, 405, 410, 414, 196, 199, 201, 417, 419, 230, 231, 232, 233, 234, 235, 236, 237, 238, 239, 422, 423, 424, 428, 258, 425</code></td></tr><tr><td>Ingestion &amp; Updates</td><td>300</td><td><code>90, 224, 17, 274, 278, 281, 287, 295, 299, 312, 319, 320, 331, 333, 346, 361, 366, 164, 382, 387, 371, 374, 394, 399, 66, 402, 406, 407, 412, 421</code></td></tr><tr><td>Serving API</td><td>129</td><td><code>26, 50, 283, 88, 261, 313, 341, 388, 200</code></td></tr><tr><td>Tests &amp; Fixtures</td><td>531</td><td><code>0, 42, 4, 225, 19, 158, 165, 52, 12, 67, 112, 44, 3, 142, 28, 30, 54, 24, 408, 46, 57, 64, 390, 69, 106, 245, 246, 449</code></td></tr><tr><td>Swarm Scripts TS</td><td>68</td><td><code>1</code></td></tr><tr><td>Model Selector TSX</td><td>48</td><td><code>15</code></td></tr><tr><td>CN</td><td>46</td><td><code>2</code></td></tr><tr><td>Runtime Provider TSX</td><td>28</td><td><code>77</code></td></tr><tr><td>Tool Error Policy Middleware</td><td>24</td><td><code>14</code></td></tr><tr><td>Tool Contracts Schemas MCP Server</td><td>23</td><td><code>189</code></td></tr><tr><td>Other</td><td>831</td><td><code>191, 271, 272, 275, 277, 279, 280, 285, 292, 293, 294, 48, 107, 300, 301, 303, 304, 305, 56, 101, 286, 309, 311, 314, 315, 316, 318, 321, 322, 323, 324, 34, 86, 202, 273, 284, 325, 332, 334, 335, 336, 337, 338, 339, 343, 296, 327, 345, 347, 348, 350, 351, 352, 353, 354, 356, 138, 326, 363, 365, 367, 370, 53, 11, 376, 39, 114, 288, 378, 383, 386, 198, 395, 404, 401, 409, 413, 78, 416, 418, 61, 241, 242, 243, 263, 427, 429, 253, 255, 256, 257, 259, 260, 264, 265, 266, 357</code></td></tr>
     </table>
   </div>
   <div class="card">
     <h4>Core Flow</h4>
-    <div class="arrow-chain">Extraction Pipeline -&gt; Graph Build -&gt; CN -&gt; Tests &amp; Fixtures -&gt; CLI &amp; Skill Installers -&gt; Other -&gt; Serving API</div>
+    <div class="arrow-chain">Extraction Pipeline -&gt; Graph Build -&gt; CN -&gt; Tests &amp; Fixtures -&gt; Analysis &amp; Clustering -&gt; CLI &amp; Skill Installers -&gt; Other</div>
   </div>
 </div>
 <div class="grid">
   <div class="card">
     <h4>Graph Report Highlights</h4>
     <ul>
-      <li>4133 nodes · 5436 edges · 355 communities (321 shown, 34 thin omitted)</li>
-      <li>Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 186 edges (avg confidence: 0.78)</li>
+      <li>4138 nodes · 5452 edges · 355 communities (320 shown, 35 thin omitted)</li>
+      <li>Extraction: 96% EXTRACTED · 4% INFERRED · 0% AMBIGUOUS · INFERRED: 192 edges (avg confidence: 0.77)</li>
       <li>Token cost: 0 input · 0 output</li>
       <li>1. `cn()` - 126 edges</li>
       <li>2. `RfemObjectService` - 26 edges</li>
@@ -508,12 +508,12 @@ flowchart LR
 
 <!-- ====== 3. Graph Build ====== -->
 <h2 id="build-graph">3. Graph Build</h2>
-<p>Graph Build groups implementation around schemas, desktop, packages, apps, mostly in tool-contracts/schemas/mcp-server-manifest.schema.json, tool-contracts/schemas/interrupt-payload.schema.json, gen/schemas/desktop-schema.json. This section covers 606 nodes and 619 internal edges; the diagram shows only representative relationships to stay readable.</p>
+<p>Graph Build groups implementation around schemas, desktop, packages, apps, mostly in tool-contracts/schemas/mcp-server-manifest.schema.json, tool-contracts/schemas/interrupt-payload.schema.json, gen/schemas/desktop-schema.json. This section covers 598 nodes and 608 internal edges; the diagram shows only representative relationships to stay readable.</p>
 
 <div class="mermaid">
 %%{init: {"theme": "dark", "themeVariables": {"fontSize": "15.0px", "fontFamily": "Segoe UI, system-ui, sans-serif", "primaryColor": "#1e293b", "primaryTextColor": "#e2e8f0", "primaryBorderColor": "#38bdf8", "secondaryColor": "#0f172a", "tertiaryColor": "#334155", "lineColor": "#64748b", "textColor": "#e2e8f0"}, "flowchart": {"htmlLabels": true, "curve": "basis", "nodeSpacing": 48, "rankSpacing": 64, "padding": 14, "diagramPadding": 10, "useMaxWidth": true}}}%%
 flowchart LR
-    %% Section: Graph Build (606 nodes, 619 edges)
+    %% Section: Graph Build (598 nodes, 608 edges)
     subgraph build_graph_dlubal_rfem_dlubal_rfem_mcp_server_s_3aac4940["dlubal-rfem/dlubal_rfem_mcp_server/schema_catalog.py"]
         dlubal_rfem_mcp_server_schema_catalog_schemacata_0d28331f("SchemaCatalog<br/><small>dlubal-rfem/dlubal_rfem_mcp_server/schema_catalog.py</small>")
         dlubal_rfem_mcp_server_schema_catalog_default_sc_096095b4("default_schema_root()<br/><small>dlubal-rfem/dlubal_rfem_mcp_server/schema_catalog.py</small>")
@@ -523,6 +523,8 @@ flowchart LR
         dlubal_rfem_mcp_server_schema_catalog_schemacata_088e3450("__init__()<br/><small>dlubal-rfem/dlubal_rfem_mcp_server/schema_catalog.py</small>")
         dlubal_rfem_mcp_server_schema_catalog_schemacata_b8efec6a("list_api_files()<br/><small>dlubal-rfem/dlubal_rfem_mcp_server/schema_catalog.py</small>")
         dlubal_rfem_mcp_server_schema_catalog_schemacata_178192c1("load_schema()<br/><small>dlubal-rfem/dlubal_rfem_mcp_server/schema_catalog.py</small>")
+        dlubal_rfem_mcp_server_schema_catalog_schemacata_6b7fabad("new_message()<br/><small>dlubal-rfem/dlubal_rfem_mcp_server/schema_catalog.py</small>")
+        dlubal_rfem_mcp_server_schema_catalog_schemacata_c9abcb33("resolve_module_path()<br/><small>dlubal-rfem/dlubal_rfem_mcp_server/schema_catalog.py</small>")
     end
     subgraph build_graph_components_ui_input_group_tsx_b8eebd9c["components/ui/input-group.tsx"]
         ui_input_group_19c55ef9("input-group.tsx")
@@ -531,15 +533,9 @@ flowchart LR
         ui_input_group_inputgroupbuttonvariants_ab57ea38("inputGroupButtonVariants<br/><small>components/ui/input-group.tsx</small>")
         ui_input_group_inputgroupbutton_a0f8a2e5("InputGroupButton()<br/><small>components/ui/input-group.tsx</small>")
     end
-    subgraph build_graph_app_title_graph_py_4146a131["app/title/graph.py"]
-        title_graph_message_content_24adb15e("message_content()<br/><small>app/title/graph.py</small>")
-        title_graph_extract_first_turn_f1f4222a("extract_first_turn()<br/><small>app/title/graph.py</small>")
-        title_graph_message_role_d4a29aa9("message_role()<br/><small>app/title/graph.py</small>")
-    end
     desktop_host_package_deaf67ea("package.json")
     dlubal_rfem_mcp_server_object_service_f64081b4("object_service.py")
-    title_graph_message_content_24adb15e -->|calls| title_graph_extract_first_turn_f1f4222a
-    title_graph_message_role_d4a29aa9 -->|calls| title_graph_extract_first_turn_f1f4222a
+    assistant_runtimedependencies_test_eab81733("runtimeDependencies.test.ts")
     ui_input_group_inputgroupaddonvariants_4a81e31c -->|calls| ui_input_group_inputgroupaddon_00612403
     ui_input_group_inputgroupbuttonvariants_ab57ea38 -->|calls| ui_input_group_inputgroupbutton_a0f8a2e5
     dlubal_rfem_mcp_server_schema_catalog_snake_to_p_7802e47b -->|calls| dlubal_rfem_mcp_server_schema_catalog_schemacata_80511360
@@ -548,10 +544,16 @@ flowchart LR
     dlubal_rfem_mcp_server_schema_catalog_schemacata_0d28331f -->|method| dlubal_rfem_mcp_server_schema_catalog_schemacata_088e3450
     dlubal_rfem_mcp_server_schema_catalog_schemacata_0d28331f -->|method| dlubal_rfem_mcp_server_schema_catalog_schemacata_b8efec6a
     dlubal_rfem_mcp_server_schema_catalog_schemacata_0d28331f -->|method| dlubal_rfem_mcp_server_schema_catalog_schemacata_178192c1
+    dlubal_rfem_mcp_server_schema_catalog_schemacata_0d28331f -->|method| dlubal_rfem_mcp_server_schema_catalog_schemacata_6b7fabad
+    dlubal_rfem_mcp_server_schema_catalog_schemacata_0d28331f -->|method| dlubal_rfem_mcp_server_schema_catalog_schemacata_c9abcb33
     dlubal_rfem_mcp_server_schema_catalog_schemacata_0d28331f -->|method| dlubal_rfem_mcp_server_schema_catalog_schemacata_efc16fae
+    dlubal_rfem_mcp_server_schema_catalog_schemacata_b8efec6a -->|calls| dlubal_rfem_mcp_server_schema_catalog_schemacata_c9abcb33
+    dlubal_rfem_mcp_server_schema_catalog_schemacata_c9abcb33 -->|calls| dlubal_rfem_mcp_server_schema_catalog_schemacata_80511360
     dlubal_rfem_mcp_server_schema_catalog_schemacata_178192c1 -->|calls| dlubal_rfem_mcp_server_schema_catalog_schemacata_80511360
+    dlubal_rfem_mcp_server_schema_catalog_schemacata_6b7fabad -->|calls| dlubal_rfem_mcp_server_schema_catalog_schemacata_80511360
+    desktop_host_package_deaf67ea -->|imports| assistant_runtimedependencies_test_eab81733
     dlubal_rfem_mcp_server_object_service_f64081b4 -->|imports| dlubal_rfem_mcp_server_schema_catalog_schemacata_0d28331f
-    %% Omitted for readability: 588 nodes, 0 edges
+    %% Omitted for readability: 580 nodes, 0 edges
     class dlubal_rfem_mcp_server_schema_catalog_schemacata_0d28331f klass;
     class dlubal_rfem_mcp_server_schema_catalog_default_sc_096095b4 function;
     class dlubal_rfem_mcp_server_schema_catalog_snake_to_p_7802e47b function;
@@ -560,16 +562,16 @@ flowchart LR
     class dlubal_rfem_mcp_server_schema_catalog_schemacata_088e3450 function;
     class dlubal_rfem_mcp_server_schema_catalog_schemacata_b8efec6a api;
     class dlubal_rfem_mcp_server_schema_catalog_schemacata_178192c1 function;
+    class dlubal_rfem_mcp_server_schema_catalog_schemacata_6b7fabad function;
+    class dlubal_rfem_mcp_server_schema_catalog_schemacata_c9abcb33 function;
     class ui_input_group_19c55ef9 ui;
     class ui_input_group_inputgroupaddonvariants_4a81e31c ui;
     class ui_input_group_inputgroupaddon_00612403 ui;
     class ui_input_group_inputgroupbuttonvariants_ab57ea38 ui;
     class ui_input_group_inputgroupbutton_a0f8a2e5 ui;
-    class title_graph_message_content_24adb15e function;
-    class title_graph_extract_first_turn_f1f4222a function;
-    class title_graph_message_role_d4a29aa9 function;
     class desktop_host_package_deaf67ea function;
     class dlubal_rfem_mcp_server_object_service_f64081b4 module;
+    class assistant_runtimedependencies_test_eab81733 test;
     classDef entry fill:#422006,stroke:#fbbf24,color:#fde68a,stroke-width:1px;
     classDef api fill:#450a0a,stroke:#f87171,color:#fee2e2,stroke-width:1px;
     classDef async fill:#2e1065,stroke:#a78bfa,color:#ede9fe,stroke-width:1px;
@@ -850,22 +852,20 @@ flowchart LR
   </div>
   <div class="card">
     <h4>Design Notes</h4>
-    <p>This section comes from graphify community clustering. Relationship summary: contains x584, calls x10, method x7, references x4. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
+    <p>This section comes from graphify community clustering. Relationship summary: contains x579, calls x8, method x7, imports x4. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
   </div>
 </div>
 <hr>
 
 <!-- ====== 4. Analysis & Clustering ====== -->
 <h2 id="analysis-clustering">4. Analysis &amp; Clustering</h2>
-<p>Analysis &amp; Clustering groups implementation around apps, desktop, host, tauri, mostly in src/services/rfem_runtime.rs, graphify/references/query.md, src/services/mcp_server_runtime.rs. This section covers 63 nodes and 135 internal edges; the diagram shows only representative relationships to stay readable.</p>
+<p>Analysis &amp; Clustering groups implementation around apps, desktop, host, tauri, mostly in src/services/rfem_runtime.rs, graphify/references/query.md, src/services/config_store.rs. This section covers 44 nodes and 81 internal edges; the diagram shows only representative relationships to stay readable.</p>
 
 <div class="mermaid">
 %%{init: {"theme": "dark", "themeVariables": {"fontSize": "15.0px", "fontFamily": "Segoe UI, system-ui, sans-serif", "primaryColor": "#1e293b", "primaryTextColor": "#e2e8f0", "primaryBorderColor": "#38bdf8", "secondaryColor": "#0f172a", "tertiaryColor": "#334155", "lineColor": "#64748b", "textColor": "#e2e8f0"}, "flowchart": {"htmlLabels": true, "curve": "basis", "nodeSpacing": 48, "rankSpacing": 64, "padding": 14, "diagramPadding": 10, "useMaxWidth": true}}}%%
 flowchart LR
-    %% Section: Analysis &amp; Clustering (63 nodes, 135 edges)
+    %% Section: Analysis &amp; Clustering (44 nodes, 81 edges)
     subgraph analysis_clustering_src_services_rfem_runtime_rs_e0678af7["src/services/rfem_runtime.rs"]
-        services_rfem_runtime_rfemmcpserverruntimeadapte_1a925f1e("RfemMcpServerRuntimeAdapter<br/><small>src/services/rfem_runtime.rs</small>")
-        services_rfem_runtime_rfemruntime_551efb75("RfemRuntime<br/><small>src/services/rfem_runtime.rs</small>")
         services_rfem_runtime_resolve_rfem_install_runti_1e4dccfe("rfem install runtime()<br/><small>src/services/rfem_runtime.rs</small>")
         services_rfem_runtime_resolve_rfem_runtime_376267de("resolve_rfem_runtime()<br/><small>src/services/rfem_runtime.rs</small>")
         services_rfem_runtime_rfeminstallruntime_f293cc1c("RfemInstallRuntime<br/><small>src/services/rfem_runtime.rs</small>")
@@ -873,37 +873,41 @@ flowchart LR
         services_rfem_runtime_rfeminstallruntime_manifes_14687af9("manifest_path()<br/><small>src/services/rfem_runtime.rs</small>")
         services_rfem_runtime_rfeminstallruntime_preflig_ba7d4110("preflight()<br/><small>src/services/rfem_runtime.rs</small>")
         services_rfem_runtime_rfeminstallruntime_preflig_2d9ae022("preflight_spec()<br/><small>src/services/rfem_runtime.rs</small>")
-        services_rfem_runtime_rfemruntime_launch_spec_24d30b2c("launch_spec()<br/><small>src/services/rfem_runtime.rs</small>")
-        services_rfem_runtime_rfemruntime_manifest_path_21d5e908("manifest_path()<br/><small>src/services/rfem_runtime.rs</small>")
-        services_rfem_runtime_rfemruntime_preflight_spec_1618801a("preflight_spec()<br/><small>src/services/rfem_runtime.rs</small>")
-        services_rfem_runtime_rfemruntime_validate_confi_dd9886ea("validate_configuration()<br/><small>src/services/rfem_runtime.rs</small>")
-        services_rfem_runtime_rfemruntime_validate_confi_33f291b5("validate_configuration_from()<br/><small>src/services/rfem_runtime.rs</small>")
-        services_rfem_runtime_rfemmcpserverruntimeadapte_7d9ef9a8("install()<br/><small>src/services/rfem_runtime.rs</small>")
+        services_rfem_runtime_configured_rfem_package_di_45f9a2e1("rfem package dir()<br/><small>src/services/rfem_runtime.rs</small>")
+        services_rfem_runtime_configured_or_default_c535d0e2("configured_or_default()<br/><small>src/services/rfem_runtime.rs</small>")
+        services_rfem_runtime_configured_path_c0da6acb("configured_path()<br/><small>src/services/rfem_runtime.rs</small>")
+        services_rfem_runtime_workspace_root_67c66142("workspace_root()<br/><small>src/services/rfem_runtime.rs</small>")
+        services_rfem_runtime_resolve_rfem_install_runti_51669829("install runtime from()<br/><small>src/services/rfem_runtime.rs</small>")
+        services_rfem_runtime_default_rfem_package_dir_e100c704("default_rfem_package_dir()<br/><small>src/services/rfem_runtime.rs</small>")
+        services_rfem_runtime_first_matching_c7c17a1f("first_matching()<br/><small>src/services/rfem_runtime.rs</small>")
     end
     subgraph analysis_clustering_src_services_config_store_rs_3e064345["src/services/config_store.rs"]
         services_config_store_opendesign_data_dir_3ac11909("opendesign_data_dir()<br/><small>src/services/config_store.rs</small>")
         services_config_store_default_mcp_server_config_8911ada2("server config path()<br/><small>src/services/config_store.rs</small>")
         services_config_store_default_tool_history_path_55d49700("default_tool_history_path()<br/><small>src/services/config_store.rs</small>")
     end
+    services_tool_history_store_toolhistorystore_1dd751a3("ToolHistoryStore<br/><small>src/services/tool_history_store.rs</small>")
     services_config_store_opendesign_data_dir_3ac11909 -->|calls| services_config_store_default_mcp_server_config_8911ada2
     services_config_store_opendesign_data_dir_3ac11909 -->|calls| services_config_store_default_tool_history_path_55d49700
     services_rfem_runtime_rfeminstallruntime_f293cc1c -->|method| services_rfem_runtime_rfeminstallruntime_manifes_14687af9
     services_rfem_runtime_rfeminstallruntime_f293cc1c -->|method| services_rfem_runtime_rfeminstallruntime_preflig_ba7d4110
     services_rfem_runtime_rfeminstallruntime_f293cc1c -->|method| services_rfem_runtime_rfeminstallruntime_preflig_2d9ae022
-    services_rfem_runtime_rfemruntime_551efb75 -->|method| services_rfem_runtime_rfemruntime_launch_spec_24d30b2c
-    services_rfem_runtime_rfemruntime_551efb75 -->|method| services_rfem_runtime_rfemruntime_manifest_path_21d5e908
-    services_rfem_runtime_rfemruntime_551efb75 -->|method| services_rfem_runtime_rfemruntime_preflight_spec_1618801a
-    services_rfem_runtime_rfemruntime_551efb75 -->|method| services_rfem_runtime_rfemruntime_validate_confi_dd9886ea
-    services_rfem_runtime_rfemruntime_551efb75 -->|method| services_rfem_runtime_rfemruntime_validate_confi_33f291b5
-    services_rfem_runtime_rfemruntime_preflight_spec_1618801a -->|calls| services_rfem_runtime_rfemmcpserverruntimeadapte_7d9ef9a8
-    services_rfem_runtime_rfemruntime_validate_confi_dd9886ea -->|calls| services_rfem_runtime_rfemruntime_validate_confi_33f291b5
-    services_rfem_runtime_rfemmcpserverruntimeadapte_1a925f1e -->|method| services_rfem_runtime_rfemmcpserverruntimeadapte_ad0a74e4
-    services_rfem_runtime_rfemmcpserverruntimeadapte_1a925f1e -->|method| services_rfem_runtime_rfemmcpserverruntimeadapte_7d9ef9a8
+    services_rfem_runtime_rfemmcpserverruntimeadapte_ad0a74e4 -->|calls| services_rfem_runtime_configured_rfem_package_di_45f9a2e1
     services_rfem_runtime_rfemmcpserverruntimeadapte_ad0a74e4 -->|calls| services_rfem_runtime_resolve_rfem_install_runti_1e4dccfe
     services_rfem_runtime_rfemmcpserverruntimeadapte_ad0a74e4 -->|calls| services_rfem_runtime_resolve_rfem_runtime_376267de
-    %% Omitted for readability: 45 nodes, 0 edges
-    class services_rfem_runtime_rfemmcpserverruntimeadapte_1a925f1e klass;
-    class services_rfem_runtime_rfemruntime_551efb75 klass;
+    services_rfem_runtime_resolve_rfem_runtime_376267de -->|calls| services_rfem_runtime_configured_or_default_c535d0e2
+    services_rfem_runtime_resolve_rfem_runtime_376267de -->|calls| services_rfem_runtime_configured_path_c0da6acb
+    services_rfem_runtime_resolve_rfem_runtime_376267de -->|calls| services_rfem_runtime_configured_rfem_package_di_45f9a2e1
+    services_rfem_runtime_resolve_rfem_runtime_376267de -->|calls| services_rfem_runtime_workspace_root_67c66142
+    services_rfem_runtime_resolve_rfem_install_runti_1e4dccfe -->|calls| services_rfem_runtime_configured_or_default_c535d0e2
+    services_rfem_runtime_resolve_rfem_install_runti_1e4dccfe -->|calls| services_rfem_runtime_configured_rfem_package_di_45f9a2e1
+    services_rfem_runtime_resolve_rfem_install_runti_1e4dccfe -->|calls| services_rfem_runtime_resolve_rfem_install_runti_51669829
+    services_rfem_runtime_resolve_rfem_install_runti_1e4dccfe -->|calls| services_rfem_runtime_workspace_root_67c66142
+    services_rfem_runtime_default_rfem_package_dir_e100c704 -->|calls| services_rfem_runtime_workspace_root_67c66142
+    services_rfem_runtime_configured_rfem_package_di_45f9a2e1 -->|calls| services_rfem_runtime_configured_path_c0da6acb
+    services_rfem_runtime_resolve_rfem_install_runti_51669829 -->|calls| services_rfem_runtime_first_matching_c7c17a1f
+    services_rfem_runtime_configured_path_c0da6acb -->|calls| services_rfem_runtime_configured_or_default_c535d0e2
+    %% Omitted for readability: 26 nodes, 0 edges
     class services_rfem_runtime_resolve_rfem_install_runti_1e4dccfe function;
     class services_rfem_runtime_resolve_rfem_runtime_376267de function;
     class services_rfem_runtime_rfeminstallruntime_f293cc1c klass;
@@ -911,15 +915,17 @@ flowchart LR
     class services_rfem_runtime_rfeminstallruntime_manifes_14687af9 function;
     class services_rfem_runtime_rfeminstallruntime_preflig_ba7d4110 function;
     class services_rfem_runtime_rfeminstallruntime_preflig_2d9ae022 function;
-    class services_rfem_runtime_rfemruntime_launch_spec_24d30b2c function;
-    class services_rfem_runtime_rfemruntime_manifest_path_21d5e908 function;
-    class services_rfem_runtime_rfemruntime_preflight_spec_1618801a function;
-    class services_rfem_runtime_rfemruntime_validate_confi_dd9886ea function;
-    class services_rfem_runtime_rfemruntime_validate_confi_33f291b5 function;
-    class services_rfem_runtime_rfemmcpserverruntimeadapte_7d9ef9a8 function;
+    class services_rfem_runtime_configured_rfem_package_di_45f9a2e1 function;
+    class services_rfem_runtime_configured_or_default_c535d0e2 function;
+    class services_rfem_runtime_configured_path_c0da6acb function;
+    class services_rfem_runtime_workspace_root_67c66142 function;
+    class services_rfem_runtime_resolve_rfem_install_runti_51669829 function;
+    class services_rfem_runtime_default_rfem_package_dir_e100c704 function;
+    class services_rfem_runtime_first_matching_c7c17a1f function;
     class services_config_store_opendesign_data_dir_3ac11909 function;
     class services_config_store_default_mcp_server_config_8911ada2 function;
     class services_config_store_default_tool_history_path_55d49700 function;
+    class services_tool_history_store_toolhistorystore_1dd751a3 ui;
     classDef entry fill:#422006,stroke:#fbbf24,color:#fde68a,stroke-width:1px;
     classDef api fill:#450a0a,stroke:#f87171,color:#fee2e2,stroke-width:1px;
     classDef async fill:#2e1065,stroke:#a78bfa,color:#ede9fe,stroke-width:1px;
@@ -943,6 +949,14 @@ flowchart LR
 </tr>
 <tr>
   <td>1</td>
+  <td><code>list_plugins()</code><br><small style="color:var(--muted)">src/commands/mcp_servers.rs</small></td>
+  <td><span class="tag tag-func">Function</span></td>
+  <td>External entry / no inbound edge</td>
+  <td><code>default_rfem_package_dir()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small><br><code>list_plugins_from()</code><br><small style="color:var(--muted)">src/services/plugin_catalog.rs</small></td>
+  <td>list_plugins() node in src/commands/mcp_servers.rs.</td>
+</tr>
+<tr>
+  <td>2</td>
   <td><code>Vec</code><br><small style="color:var(--muted)"></small></td>
   <td><span class="tag tag-class">Class</span></td>
   <td>External entry / no inbound edge</td>
@@ -950,7 +964,15 @@ flowchart LR
   <td>Vec node in project.</td>
 </tr>
 <tr>
-  <td>2</td>
+  <td>3</td>
+  <td><code>PluginCatalogEntry</code><br><small style="color:var(--muted)"></small></td>
+  <td><span class="tag tag-class">Class</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>PluginCatalogEntry node in project.</td>
+</tr>
+<tr>
+  <td>4</td>
   <td><code>tool_history.rs</code><br><small style="color:var(--muted)">src/commands/tool_history.rs</small></td>
   <td><span class="tag tag-class">Module</span></td>
   <td>External entry / no inbound edge</td>
@@ -958,7 +980,7 @@ flowchart LR
   <td>tool_history.rs node in src/commands/tool_history.rs.</td>
 </tr>
 <tr>
-  <td>3</td>
+  <td>5</td>
   <td><code>list_recent_tool_calls()</code><br><small style="color:var(--muted)">src/commands/tool_history.rs</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td>External entry / no inbound edge</td>
@@ -966,7 +988,7 @@ flowchart LR
   <td>list_recent_tool_calls() node in src/commands/tool_history.rs.</td>
 </tr>
 <tr>
-  <td>4</td>
+  <td>6</td>
   <td><code>ToolCallHistoryRecord</code><br><small style="color:var(--muted)"></small></td>
   <td><span class="tag tag-class">Class</span></td>
   <td>External entry / no inbound edge</td>
@@ -974,7 +996,7 @@ flowchart LR
   <td>ToolCallHistoryRecord node in project.</td>
 </tr>
 <tr>
-  <td>5</td>
+  <td>7</td>
   <td><code>config_store.rs</code><br><small style="color:var(--muted)">src/services/config_store.rs</small></td>
   <td><span class="tag tag-hook">UI</span></td>
   <td>External entry / no inbound edge</td>
@@ -982,7 +1004,7 @@ flowchart LR
   <td>Reads, resolves, or persists project configuration.</td>
 </tr>
 <tr>
-  <td>6</td>
+  <td>8</td>
   <td><code>opendesign_data_dir()</code><br><small style="color:var(--muted)">src/services/config_store.rs</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td>External entry / no inbound edge</td>
@@ -990,7 +1012,7 @@ flowchart LR
   <td>opendesign_data_dir() node in src/services/config_store.rs.</td>
 </tr>
 <tr>
-  <td>7</td>
+  <td>9</td>
   <td><code>PathBuf</code><br><small style="color:var(--muted)"></small></td>
   <td><span class="tag tag-class">Class</span></td>
   <td><code>config_store.rs</code><br><small style="color:var(--muted)">src/services/config_store.rs</small></td>
@@ -998,7 +1020,7 @@ flowchart LR
   <td>PathBuf node in project.</td>
 </tr>
 <tr>
-  <td>8</td>
+  <td>10</td>
   <td><code>default_tool_history_path()</code><br><small style="color:var(--muted)">src/services/config_store.rs</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td><code>list_recent_tool_calls()</code><br><small style="color:var(--muted)">src/commands/tool_history.rs</small><br><code>opendesign_data_dir()</code><br><small style="color:var(--muted)">src/services/config_store.rs</small></td>
@@ -1006,7 +1028,7 @@ flowchart LR
   <td>default_tool_history_path() node in src/services/config_store.rs.</td>
 </tr>
 <tr>
-  <td>9</td>
+  <td>11</td>
   <td><code>default_mcp_server_config_path()</code><br><small style="color:var(--muted)">src/services/config_store.rs</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td><code>opendesign_data_dir()</code><br><small style="color:var(--muted)">src/services/config_store.rs</small></td>
@@ -1014,7 +1036,23 @@ flowchart LR
   <td>Reads, resolves, or persists project configuration.</td>
 </tr>
 <tr>
-  <td>10</td>
+  <td>12</td>
+  <td><code>plugin_catalog.rs</code><br><small style="color:var(--muted)">src/services/plugin_catalog.rs</small></td>
+  <td><span class="tag tag-class">Module</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>plugin_catalog.rs node in src/services/plugin_catalog.rs.</td>
+</tr>
+<tr>
+  <td>13</td>
+  <td><code>list_plugins_from()</code><br><small style="color:var(--muted)">src/services/plugin_catalog.rs</small></td>
+  <td><span class="tag tag-func">Function</span></td>
+  <td><code>list_plugins()</code><br><small style="color:var(--muted)">src/commands/mcp_servers.rs</small></td>
+  <td>No direct outbound edge</td>
+  <td>list_plugins_from() node in src/services/plugin_catalog.rs.</td>
+</tr>
+<tr>
+  <td>14</td>
   <td><code>rfem_runtime.rs</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
   <td><span class="tag tag-class">Module</span></td>
   <td>External entry / no inbound edge</td>
@@ -1022,7 +1060,7 @@ flowchart LR
   <td>rfem_runtime.rs node in src/services/rfem_runtime.rs.</td>
 </tr>
 <tr>
-  <td>11</td>
+  <td>15</td>
   <td><code>RfemInstallRuntime</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
   <td><span class="tag tag-class">Class</span></td>
   <td>External entry / no inbound edge</td>
@@ -1030,7 +1068,7 @@ flowchart LR
   <td>RfemInstallRuntime node in src/services/rfem_runtime.rs.</td>
 </tr>
 <tr>
-  <td>12</td>
+  <td>16</td>
   <td><code>.manifest_path()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td><code>RfemInstallRuntime</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
@@ -1038,7 +1076,7 @@ flowchart LR
   <td>.manifest_path() node in src/services/rfem_runtime.rs.</td>
 </tr>
 <tr>
-  <td>13</td>
+  <td>17</td>
   <td><code>.preflight()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td><code>RfemInstallRuntime</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
@@ -1046,7 +1084,7 @@ flowchart LR
   <td>.preflight() node in src/services/rfem_runtime.rs.</td>
 </tr>
 <tr>
-  <td>14</td>
+  <td>18</td>
   <td><code>.preflight_spec()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td><code>RfemInstallRuntime</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
@@ -1054,23 +1092,23 @@ flowchart LR
   <td>.preflight_spec() node in src/services/rfem_runtime.rs.</td>
 </tr>
 <tr>
-  <td>15</td>
+  <td>19</td>
   <td><code>.manifest_path()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
   <td><span class="tag tag-func">Function</span></td>
-  <td><code>RfemRuntime</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
+  <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
   <td>.manifest_path() node in src/services/rfem_runtime.rs.</td>
 </tr>
 <tr>
-  <td>16</td>
+  <td>20</td>
   <td><code>.from_environment()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
   <td><span class="tag tag-func">Function</span></td>
-  <td><code>RfemMcpServerRuntimeAdapter</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
+  <td>External entry / no inbound edge</td>
   <td><code>resolve_rfem_runtime()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small><br><code>rfem install runtime()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small><br><code>rfem package dir()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
   <td>.from_environment() node in src/services/rfem_runtime.rs.</td>
 </tr>
 <tr>
-  <td>17</td>
+  <td>21</td>
   <td><code>resolve_rfem_runtime()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td><code>default_tool_history_path()</code><br><small style="color:var(--muted)">src/services/config_store.rs</small><br><code>from_environment()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
@@ -1078,7 +1116,7 @@ flowchart LR
   <td>resolve_rfem_runtime() node in src/services/rfem_runtime.rs.</td>
 </tr>
 <tr>
-  <td>18</td>
+  <td>22</td>
   <td><code>resolve_rfem_install_runtime()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td><code>from_environment()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
@@ -1086,15 +1124,15 @@ flowchart LR
   <td>resolve_rfem_install_runtime() node in src/services/rfem_runtime.rs.</td>
 </tr>
 <tr>
-  <td>19</td>
+  <td>23</td>
   <td><code>default_rfem_package_dir()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
   <td><span class="tag tag-func">Function</span></td>
-  <td>External entry / no inbound edge</td>
+  <td><code>list_plugins()</code><br><small style="color:var(--muted)">src/commands/mcp_servers.rs</small></td>
   <td><code>workspace_root()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
   <td>default_rfem_package_dir() node in src/services/rfem_runtime.rs.</td>
 </tr>
 <tr>
-  <td>20</td>
+  <td>24</td>
   <td><code>configured_rfem_package_dir()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td><code>from_environment()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small><br><code>resolve_rfem_runtime()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small><br><code>rfem install runtime()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
@@ -1102,7 +1140,7 @@ flowchart LR
   <td>Reads, resolves, or persists project configuration.</td>
 </tr>
 <tr>
-  <td>21</td>
+  <td>25</td>
   <td><code>workspace_root()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td><code>default_rfem_package_dir()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small><br><code>resolve_rfem_runtime()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small><br><code>rfem install runtime()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
@@ -1110,7 +1148,7 @@ flowchart LR
   <td>workspace_root() node in src/services/rfem_runtime.rs.</td>
 </tr>
 <tr>
-  <td>22</td>
+  <td>26</td>
   <td><code>resolve_rfem_install_runtime_from()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td><code>rfem install runtime()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
@@ -1118,7 +1156,7 @@ flowchart LR
   <td>resolve_rfem_install_runtime_from() node in src/services/rfem_runtime.rs.</td>
 </tr>
 <tr>
-  <td>23</td>
+  <td>27</td>
   <td><code>configured_path()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td><code>resolve_rfem_runtime()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small><br><code>rfem package dir()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
@@ -1126,7 +1164,7 @@ flowchart LR
   <td>Reads, resolves, or persists project configuration.</td>
 </tr>
 <tr>
-  <td>24</td>
+  <td>28</td>
   <td><code>configured_or_default()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td><code>configured_path()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small><br><code>resolve_rfem_runtime()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small><br><code>rfem install runtime()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
@@ -1134,7 +1172,7 @@ flowchart LR
   <td>Reads, resolves, or persists project configuration.</td>
 </tr>
 <tr>
-  <td>25</td>
+  <td>29</td>
   <td><code>first_matching()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td><code>install runtime from()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
@@ -1142,44 +1180,12 @@ flowchart LR
   <td>first_matching() node in src/services/rfem_runtime.rs.</td>
 </tr>
 <tr>
-  <td>26</td>
+  <td>30</td>
   <td><code>Fn</code><br><small style="color:var(--muted)"></small></td>
   <td><span class="tag tag-class">Class</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
   <td>Fn node in project.</td>
-</tr>
-<tr>
-  <td>27</td>
-  <td><code>rfem_import_check()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
-  <td><span class="tag tag-func">Function</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>rfem_import_check() node in src/services/rfem_runtime.rs.</td>
-</tr>
-<tr>
-  <td>28</td>
-  <td><code>tool_history_store.rs</code><br><small style="color:var(--muted)">src/services/tool_history_store.rs</small></td>
-  <td><span class="tag tag-hook">UI</span></td>
-  <td><code>ToolCallHistoryRecord</code></td>
-  <td>No direct outbound edge</td>
-  <td>tool_history_store.rs node in src/services/tool_history_store.rs.</td>
-</tr>
-<tr>
-  <td>29</td>
-  <td><code>ToolHistoryStore</code><br><small style="color:var(--muted)">src/services/tool_history_store.rs</small></td>
-  <td><span class="tag tag-hook">UI</span></td>
-  <td>External entry / no inbound edge</td>
-  <td><code>new()</code><br><small style="color:var(--muted)">src/services/tool_history_store.rs</small><br><code>read_recent()</code><br><small style="color:var(--muted)">src/services/tool_history_store.rs</small></td>
-  <td>ToolHistoryStore node in src/services/tool_history_store.rs.</td>
-</tr>
-<tr>
-  <td>30</td>
-  <td><code>.new()</code><br><small style="color:var(--muted)">src/services/tool_history_store.rs</small></td>
-  <td><span class="tag tag-func">Function</span></td>
-  <td><code>ToolHistoryStore</code><br><small style="color:var(--muted)">src/services/tool_history_store.rs</small></td>
-  <td>No direct outbound edge</td>
-  <td>.new() node in src/services/tool_history_store.rs.</td>
 </tr>
 </table>
 
@@ -1188,17 +1194,18 @@ flowchart LR
     <h4>Key Files</h4>
     <table style="width:100%;font-size:0.85rem;">
       <tr><th>File</th><th>Coverage</th></tr>
-      <tr><td><code>src/services/rfem_runtime.rs</code></td><td>31 nodes</td></tr>
+      <tr><td><code>src/services/rfem_runtime.rs</code></td><td>17 nodes</td></tr>
 <tr><td><code>graphify/references/query.md</code></td><td>9 nodes</td></tr>
-<tr><td><code>src/services/mcp_server_runtime.rs</code></td><td>5 nodes</td></tr>
 <tr><td><code>src/services/config_store.rs</code></td><td>4 nodes</td></tr>
 <tr><td><code>src/services/tool_history_store.rs</code></td><td>4 nodes</td></tr>
 <tr><td><code>src/commands/tool_history.rs</code></td><td>2 nodes</td></tr>
+<tr><td><code>src/services/plugin_catalog.rs</code></td><td>2 nodes</td></tr>
+<tr><td><code>src/commands/mcp_servers.rs</code></td><td>1 nodes</td></tr>
     </table>
   </div>
   <div class="card">
     <h4>Design Notes</h4>
-    <p>This section comes from graphify community clustering. Relationship summary: references x57, contains x27, calls x26, method x19. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
+    <p>This section comes from graphify community clustering. Relationship summary: references x29, contains x22, calls x17, method x5. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
   </div>
 </div>
 <hr>
@@ -1441,12 +1448,12 @@ flowchart LR
 
 <!-- ====== 6. CLI & Skill Installers ====== -->
 <h2 id="cli-skills">6. CLI &amp; Skill Installers</h2>
-<p>CLI &amp; Skill Installers groups implementation around agent, skills, agents, docs, mostly in superpowers/plans/2026-06-24-agent-harness-governance-platform-target-architecture-completion.md, superpowers/specs/2026-06-21-agent-server-mvp-design.md, superpowers/specs/2026-06-26-four-layer-agent-mainline-design.md. This section covers 1450 nodes and 1728 internal edges; the diagram shows only representative relationships to stay readable.</p>
+<p>CLI &amp; Skill Installers groups implementation around agent, skills, agents, docs, mostly in superpowers/plans/2026-06-24-agent-harness-governance-platform-target-architecture-completion.md, superpowers/specs/2026-06-21-agent-server-mvp-design.md, superpowers/specs/2026-06-26-four-layer-agent-mainline-design.md. This section covers 1398 nodes and 1579 internal edges; the diagram shows only representative relationships to stay readable.</p>
 
 <div class="mermaid">
 %%{init: {"theme": "dark", "themeVariables": {"fontSize": "15.0px", "fontFamily": "Segoe UI, system-ui, sans-serif", "primaryColor": "#1e293b", "primaryTextColor": "#e2e8f0", "primaryBorderColor": "#38bdf8", "secondaryColor": "#0f172a", "tertiaryColor": "#334155", "lineColor": "#64748b", "textColor": "#e2e8f0"}, "flowchart": {"htmlLabels": true, "curve": "basis", "nodeSpacing": 48, "rankSpacing": 64, "padding": 14, "diagramPadding": 10, "useMaxWidth": true}}}%%
 flowchart LR
-    %% Section: CLI &amp; Skill Installers (1450 nodes, 1728 edges)
+    %% Section: CLI &amp; Skill Installers (1398 nodes, 1579 edges)
     subgraph cli_skills_ui_ux_pro_max_scripts_core_py_d2cbbff3["ui-ux-pro-max/scripts/core.py"]
         agent_skills_ui_ux_pro_max_scripts_core_py_scrip_a9b71578("BM25<br/><small>ui-ux-pro-max/scripts/core.py</small>")
         agent_skills_ui_ux_pro_max_scripts_core_py_scrip_895f3b35("fit()<br/><small>ui-ux-pro-max/scripts/core.py</small>")
@@ -1487,7 +1494,7 @@ flowchart LR
     agent_skills_ui_ux_pro_max_scripts_design_system_7cc107a2 -->|method| agent_skills_ui_ux_pro_max_scripts_design_system_ae698ed8
     agent_skills_ui_ux_pro_max_scripts_design_system_7cc107a2 -->|method| agent_skills_ui_ux_pro_max_scripts_design_system_f63a590f
     dlubal_rfem_mcp_server_object_service_rfemobject_2819046b -->|method| dlubal_rfem_mcp_server_object_service_rfemobject_ef009535
-    %% Omitted for readability: 1432 nodes, 0 edges
+    %% Omitted for readability: 1380 nodes, 0 edges
     class agent_skills_ui_ux_pro_max_scripts_core_py_scrip_a9b71578 klass;
     class agent_skills_ui_ux_pro_max_scripts_core_py_scrip_895f3b35 function;
     class agent_skills_ui_ux_pro_max_scripts_core_py_scrip_8ec9ee8f function;
@@ -1786,7 +1793,7 @@ flowchart LR
   </div>
   <div class="card">
     <h4>Design Notes</h4>
-    <p>This section comes from graphify community clustering. Relationship summary: contains x910, references x258, calls x153, implements x115. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
+    <p>This section comes from graphify community clustering. Relationship summary: contains x874, references x207, calls x127, implements x116. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
   </div>
 </div>
 <hr>
@@ -2142,12 +2149,12 @@ flowchart LR
 
 <!-- ====== 8. Serving API ====== -->
 <h2 id="serve-api">8. Serving API</h2>
-<p>Serving API groups implementation around skills, gemini, pro, max, mostly in ui-ux-pro-max/scripts/design_system.py, ui-ux-pro-max/scripts/core.py, src/services/health_check.rs. This section covers 129 nodes and 161 internal edges; the diagram shows only representative relationships to stay readable.</p>
+<p>Serving API groups implementation around skills, gemini, pro, max, mostly in ui-ux-pro-max/scripts/design_system.py, ui-ux-pro-max/scripts/core.py, src/services/health_check.rs. This section covers 129 nodes and 162 internal edges; the diagram shows only representative relationships to stay readable.</p>
 
 <div class="mermaid">
 %%{init: {"theme": "dark", "themeVariables": {"fontSize": "15.0px", "fontFamily": "Segoe UI, system-ui, sans-serif", "primaryColor": "#1e293b", "primaryTextColor": "#e2e8f0", "primaryBorderColor": "#38bdf8", "secondaryColor": "#0f172a", "tertiaryColor": "#334155", "lineColor": "#64748b", "textColor": "#e2e8f0"}, "flowchart": {"htmlLabels": true, "curve": "basis", "nodeSpacing": 48, "rankSpacing": 64, "padding": 14, "diagramPadding": 10, "useMaxWidth": true}}}%%
 flowchart LR
-    %% Section: Serving API (129 nodes, 161 edges)
+    %% Section: Serving API (129 nodes, 162 edges)
     subgraph serve_api_ui_ux_pro_max_scripts_core_py_3c5dc460["ui-ux-pro-max/scripts/core.py"]
         gemini_skills_ui_ux_pro_max_scripts_core_py_scri_2fbc2812("BM25<br/><small>ui-ux-pro-max/scripts/core.py</small>")
         gemini_skills_ui_ux_pro_max_scripts_core_py_scri_be0e4de4("tokenize()<br/><small>ui-ux-pro-max/scripts/core.py</small>")
@@ -2499,24 +2506,19 @@ flowchart LR
 
 <!-- ====== 9. Tests & Fixtures ====== -->
 <h2 id="tests-fixtures">9. Tests &amp; Fixtures</h2>
-<p>Tests &amp; Fixtures groups implementation around apps, test, desktop, host, mostly in dlubal-rfem/tests/test_object_service.py, components/assistant-ui/thread.tsx, components/assistant-ui/tool-fallback.tsx. This section covers 446 nodes and 792 internal edges; the diagram shows only representative relationships to stay readable.</p>
+<p>Tests &amp; Fixtures groups implementation around apps, desktop, host, mcp, mostly in dlubal-rfem/tests/test_object_service.py, components/assistant-ui/thread.tsx, src/services/mcp_server_runtime_registry.rs. This section covers 531 nodes and 1027 internal edges; the diagram shows only representative relationships to stay readable.</p>
 
 <div class="mermaid">
 %%{init: {"theme": "dark", "themeVariables": {"fontSize": "15.0px", "fontFamily": "Segoe UI, system-ui, sans-serif", "primaryColor": "#1e293b", "primaryTextColor": "#e2e8f0", "primaryBorderColor": "#38bdf8", "secondaryColor": "#0f172a", "tertiaryColor": "#334155", "lineColor": "#64748b", "textColor": "#e2e8f0"}, "flowchart": {"htmlLabels": true, "curve": "basis", "nodeSpacing": 48, "rankSpacing": 64, "padding": 14, "diagramPadding": 10, "useMaxWidth": true}}}%%
 flowchart LR
-    %% Section: Tests &amp; Fixtures (446 nodes, 792 edges)
-    subgraph tests_fixtures_tests_mcp_test_client_py_38d3a6d6["tests/mcp/test_client.py"]
-        mcp_test_client_fakemcpclient_63da25b0("FakeMcpClient<br/><small>tests/mcp/test_client.py</small>")
-        mcp_test_client_fakemcpclient_get_tools_146ee64f("get_tools()<br/><small>tests/mcp/test_client.py</small>")
-        mcp_test_client_fakemcpclient_init_0369fc3a("__init__()<br/><small>tests/mcp/test_client.py</small>")
+    %% Section: Tests &amp; Fixtures (531 nodes, 1027 edges)
+    subgraph tests_fixtures_agent_mainline_mcp_py_08852eea["agent/mainline/mcp.py"]
+        mainline_mcp_mcpserverconfigerror_c55888be("McpServerConfigError<br/><small>agent/mainline/mcp.py</small>")
+        mainline_mcp_read_mcp_server_config_dff9d9d7("read_mcp_server_config()<br/><small>agent/mainline/mcp.py</small>")
     end
     subgraph tests_fixtures_app_evals_runner_py_237f6acb["app/evals/runner.py"]
         evals_runner_export_cases_to_langsmith_dataset_9a1351cf("to langsmith dataset()<br/><small>app/evals/runner.py</small>")
         evals_runner_get_or_create_dataset_9d55ba31("_get_or_create_dataset()<br/><small>app/evals/runner.py</small>")
-    end
-    subgraph tests_fixtures_app_title_graph_py_06bb3bdd["app/title/graph.py"]
-        title_graph_normalize_title_45f204b4("normalize_title()<br/><small>app/title/graph.py</small>")
-        title_graph_generate_title_773d59f3("generate_title()<br/><small>app/title/graph.py</small>")
     end
     subgraph tests_fixtures_dlubal_rfem_dlubal_rfem_mcp_serve_0f8040cb["dlubal-rfem/dlubal_rfem_mcp_server/history.py"]
         dlubal_rfem_mcp_server_history_toolhistorystore_d7252b4a("ToolHistoryStore<br/><small>dlubal-rfem/dlubal_rfem_mcp_server/history.py</small>")
@@ -2526,42 +2528,48 @@ flowchart LR
         tests_test_config_test_manifest_uses_final_provi_3d3f9ae0("final provider contract()<br/><small>dlubal-rfem/tests/test_config.py</small>")
         tests_test_config_test_project_declares_rfem_6_1_17befeb1("dlubal api dependency()<br/><small>dlubal-rfem/tests/test_config.py</small>")
     end
+    subgraph tests_fixtures_tests_observability_test_tracing_6580eeac["tests/observability/test_tracing.py"]
+        observability_test_tracing_test_configure_observ_0ad9e977("when key exists()<br/><small>tests/observability/test_tracing.py</small>")
+        observability_test_tracing_test_configure_observ_2ff5dbef("and filters secrets()<br/><small>tests/observability/test_tracing.py</small>")
+    end
     path_3150ecd5("Path")
+    app_settings_settings_b543a834("Settings<br/><small>agent-server/app/settings.py</small>")
+    mainline_test_models_test_openai_reasoning_effor_e50507d8("effort is validated()<br/><small>agent/mainline/test_models.py</small>")
     src_app_46efd68e("App.tsx")
     dlubal_rfem_mcp_server_app_356d275e("app.py")
     tests_test_object_service_fakeapplication_53f00c32("FakeApplication<br/><small>dlubal-rfem/tests/test_object_service.py</small>")
     assistant_assistantshell_8290e748("AssistantShell.tsx")
     assistant_threadmodelselector_3e45115e("ThreadModelSelector.tsx")
-    mcp_test_session_manager_runtime_provider_ea6713da("runtime_provider()<br/><small>tests/mcp/test_session_manager.py</small>")
+    mainline_mcp_mcpserverconfigerror_c55888be -->|calls| mainline_mcp_read_mcp_server_config_dff9d9d7
     path_3150ecd5 -->|calls| dlubal_rfem_mcp_server_history_toolhistorystore_8d289d5a
     path_3150ecd5 -->|calls| tests_test_config_test_manifest_uses_final_provi_3d3f9ae0
     path_3150ecd5 -->|calls| tests_test_config_test_project_declares_rfem_6_1_17befeb1
     evals_runner_export_cases_to_langsmith_dataset_9a1351cf -->|calls| evals_runner_get_or_create_dataset_9d55ba31
-    title_graph_normalize_title_45f204b4 -->|calls| title_graph_generate_title_773d59f3
-    mcp_test_client_fakemcpclient_63da25b0 -->|method| mcp_test_client_fakemcpclient_get_tools_146ee64f
-    mcp_test_client_fakemcpclient_63da25b0 -->|method| mcp_test_client_fakemcpclient_init_0369fc3a
+    app_settings_settings_b543a834 -->|calls| mainline_test_models_test_openai_reasoning_effor_e50507d8
+    app_settings_settings_b543a834 -->|calls| observability_test_tracing_test_configure_observ_0ad9e977
+    app_settings_settings_b543a834 -->|calls| observability_test_tracing_test_configure_observ_2ff5dbef
     dlubal_rfem_mcp_server_history_toolhistorystore_d7252b4a -->|method| dlubal_rfem_mcp_server_history_toolhistorystore_8d289d5a
     src_app_46efd68e -->|imports| assistant_assistantshell_8290e748
     dlubal_rfem_mcp_server_app_356d275e -->|imports| dlubal_rfem_mcp_server_history_toolhistorystore_d7252b4a
-    %% Omitted for readability: 428 nodes, 0 edges
-    class mcp_test_client_fakemcpclient_63da25b0 test;
-    class mcp_test_client_fakemcpclient_get_tools_146ee64f test;
-    class mcp_test_client_fakemcpclient_init_0369fc3a test;
+    %% Omitted for readability: 513 nodes, 0 edges
+    class mainline_mcp_mcpserverconfigerror_c55888be klass;
+    class mainline_mcp_read_mcp_server_config_dff9d9d7 function;
     class evals_runner_export_cases_to_langsmith_dataset_9a1351cf function;
     class evals_runner_get_or_create_dataset_9d55ba31 function;
-    class title_graph_normalize_title_45f204b4 function;
-    class title_graph_generate_title_773d59f3 function;
     class dlubal_rfem_mcp_server_history_toolhistorystore_d7252b4a ui;
     class dlubal_rfem_mcp_server_history_toolhistorystore_8d289d5a function;
     class tests_test_config_test_manifest_uses_final_provi_3d3f9ae0 test;
     class tests_test_config_test_project_declares_rfem_6_1_17befeb1 test;
+    class observability_test_tracing_test_configure_observ_0ad9e977 test;
+    class observability_test_tracing_test_configure_observ_2ff5dbef test;
     class path_3150ecd5 klass;
+    class app_settings_settings_b543a834 klass;
+    class mainline_test_models_test_openai_reasoning_effor_e50507d8 test;
     class src_app_46efd68e ui;
     class dlubal_rfem_mcp_server_app_356d275e module;
     class tests_test_object_service_fakeapplication_53f00c32 test;
     class assistant_assistantshell_8290e748 ui;
     class assistant_threadmodelselector_3e45115e ui;
-    class mcp_test_session_manager_runtime_provider_ea6713da test;
     classDef entry fill:#422006,stroke:#fbbf24,color:#fde68a,stroke-width:1px;
     classDef api fill:#450a0a,stroke:#f87171,color:#fee2e2,stroke-width:1px;
     classDef async fill:#2e1065,stroke:#a78bfa,color:#ede9fe,stroke-width:1px;
@@ -2832,17 +2840,17 @@ flowchart LR
       <tr><th>File</th><th>Coverage</th></tr>
       <tr><td><code>dlubal-rfem/tests/test_object_service.py</code></td><td>26 nodes</td></tr>
 <tr><td><code>components/assistant-ui/thread.tsx</code></td><td>24 nodes</td></tr>
+<tr><td><code>src/services/mcp_server_runtime_registry.rs</code></td><td>18 nodes</td></tr>
 <tr><td><code>components/assistant-ui/tool-fallback.tsx</code></td><td>18 nodes</td></tr>
+<tr><td><code>src/services/rfem_runtime.rs</code></td><td>16 nodes</td></tr>
 <tr><td><code>src-tauri/tests/rfem_runtime_tests.rs</code></td><td>14 nodes</td></tr>
 <tr><td><code>components/assistant-ui/reasoning.tsx</code></td><td>13 nodes</td></tr>
 <tr><td><code>dlubal-rfem/tests/test_session.py</code></td><td>13 nodes</td></tr>
-<tr><td><code>src-tauri/tests/mcp_server_runtime_tests.rs</code></td><td>12 nodes</td></tr>
-<tr><td><code>src/assistant/ThreadModelSelector.tsx</code></td><td>12 nodes</td></tr>
     </table>
   </div>
   <div class="card">
     <h4>Design Notes</h4>
-    <p>This section comes from graphify community clustering. Relationship summary: contains x299, calls x127, references x106, imports x98. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
+    <p>This section comes from graphify community clustering. Relationship summary: contains x346, references x200, calls x165, imports x98. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
   </div>
 </div>
 <hr>
@@ -4823,12 +4831,12 @@ flowchart LR
 
 <!-- ====== 16. Other ====== -->
 <h2 id="other">16. Other</h2>
-<p>Other groups implementation around agents, skills, references, docs, mostly in superpowers/plans/2026-06-21-dlubal-rfem-mcp-composer-ui-implementation.md, primitives/references/composer.md, primitives/references/mentions.md. This section covers 832 nodes and 752 internal edges; the diagram shows only representative relationships to stay readable.</p>
+<p>Other groups implementation around agents, skills, references, docs, mostly in superpowers/plans/2026-06-21-dlubal-rfem-mcp-composer-ui-implementation.md, primitives/references/composer.md, primitives/references/mentions.md. This section covers 831 nodes and 751 internal edges; the diagram shows only representative relationships to stay readable.</p>
 
 <div class="mermaid">
 %%{init: {"theme": "dark", "themeVariables": {"fontSize": "15.0px", "fontFamily": "Segoe UI, system-ui, sans-serif", "primaryColor": "#1e293b", "primaryTextColor": "#e2e8f0", "primaryBorderColor": "#38bdf8", "secondaryColor": "#0f172a", "tertiaryColor": "#334155", "lineColor": "#64748b", "textColor": "#e2e8f0"}, "flowchart": {"htmlLabels": true, "curve": "basis", "nodeSpacing": 48, "rankSpacing": 64, "padding": 14, "diagramPadding": 10, "useMaxWidth": true}}}%%
 flowchart LR
-    %% Section: Other (832 nodes, 752 edges)
+    %% Section: Other (831 nodes, 751 edges)
     subgraph other_runtime_references_adapters_md_5f8248f3["runtime/references/adapters.md"]
         references_adapters_runtime_adapters_22dad530("Runtime Adapters<br/><small>runtime/references/adapters.md</small>")
         references_adapters_attachment_lifecycle_17cdf89e("Attachment Adapter Lifecycle<br/><small>runtime/references/adapters.md</small>")
@@ -4858,7 +4866,7 @@ flowchart LR
     references_adapters_runtime_adapters_22dad530 -->|implements| references_adapters_attachment_lifecycle_17cdf89e
     references_adapters_runtime_adapters_22dad530 -->|implements| references_voice_realtime_voice_adapter_973203fd
     references_resumable_resumable_streams_88d3cf7c -->|implements| references_resumable_resumable_stream_context_4d75adb1
-    %% Omitted for readability: 814 nodes, 0 edges
+    %% Omitted for readability: 813 nodes, 0 edges
     class references_adapters_runtime_adapters_22dad530 concept;
     class references_adapters_attachment_lifecycle_17cdf89e klass;
     class references_voice_realtime_voice_adapter_973203fd klass;
@@ -5157,7 +5165,7 @@ flowchart LR
   </div>
   <div class="card">
     <h4>Design Notes</h4>
-    <p>This section comes from graphify community clustering. Relationship summary: contains x676, implements x39, relates x14, shares data with x9. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
+    <p>This section comes from graphify community clustering. Relationship summary: contains x676, implements x39, relates x14, shares data with x8. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
   </div>
 </div>
 <hr>
@@ -5265,8 +5273,8 @@ flowchart LR
   <div class="card">
     <h4>Graph</h4>
     <table style="width:100%;font-size:0.85rem;">
-      <tr><td>Nodes</td><td>4133</td></tr>
-      <tr><td>Edges</td><td>5436</td></tr>
+      <tr><td>Nodes</td><td>4138</td></tr>
+      <tr><td>Edges</td><td>5452</td></tr>
       <tr><td>Hyperedges</td><td>21</td></tr>
       <tr><td>Communities</td><td>355</td></tr>
       <tr><td>Documented Sections</td><td>15</td></tr>
@@ -5275,8 +5283,8 @@ flowchart LR
   <div class="card">
     <h4>Edge Confidence</h4>
     <table style="width:100%;font-size:0.85rem;">
-      <tr><td>EXTRACTED</td><td>5250</td></tr>
-      <tr><td>INFERRED</td><td>186</td></tr>
+      <tr><td>EXTRACTED</td><td>5260</td></tr>
+      <tr><td>INFERRED</td><td>192</td></tr>
       <tr><td>AMBIGUOUS</td><td>0</td></tr>
     </table>
   </div>
@@ -5284,7 +5292,7 @@ flowchart LR
 
 <div style="text-align:center; padding:40px 0; color: var(--muted); font-size:0.9rem;">
   <p>Opendesign — Architecture Documentation</p>
-  <p>Generated: 2026-06-28 02:06 UTC · graphify callflow-html</p>
+  <p>Generated: 2026-06-28 02:38 UTC · graphify callflow-html</p>
 </div>
 
 </div><!-- .container -->
