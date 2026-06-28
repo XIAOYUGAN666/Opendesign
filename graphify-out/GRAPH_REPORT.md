@@ -1,16 +1,16 @@
 # Graph Report - Opendesign  (2026-06-28)
 
 ## Corpus Check
-- 363 files · ~248,742 words
+- 363 files · ~248,803 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 4131 nodes · 5433 edges · 354 communities (321 shown, 33 thin omitted)
+- 4131 nodes · 5433 edges · 354 communities (320 shown, 34 thin omitted)
 - Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 186 edges (avg confidence: 0.78)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `d56accb8`
+- Built from commit: `ceb6fde0`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -391,7 +391,7 @@
 - **RFEM Provider Desktop Integration** — specs_2026_06_21_dlubal_rfem_mcp_composer_ui_design_rfem_mcp_composer_design, plans_2026_06_21_dlubal_rfem_mcp_composer_ui_implementation_rfem_mcp_composer_implementation_plan, plans_2026_06_22_claude_style_navigation_plugin_management_implementation_plugin_catalog_workspace, dlubal_rfem_readme_dlubal_rfem_mcp_server [INFERRED 0.85]
 - **Capability Governance Platform Migration** — specs_2026_06_23_agent_harness_governance_platform_design_governance_platform_design, plans_2026_06_23_agent_harness_governance_platform_foundation_implementation_governance_platform_foundation_plan, plans_2026_06_23_desktop_capability_manager_runtime_state_implementation_desktop_capability_manager_plan, plans_2026_06_24_agent_harness_governance_platform_target_architecture_completion_governance_target_completion_plan [EXTRACTED 1.00]
 
-## Communities (354 total, 33 thin omitted)
+## Communities (354 total, 34 thin omitted)
 
 ### Community 0 - "Capability Manager Provider TSX"
 Cohesion: 0.09
@@ -442,8 +442,8 @@ Cohesion: 0.29
 Nodes (7): Generative UI Component Allowlist, Adapters are required, Attachment UI, Model Selector Runtime Configuration, Setup Registry Components, Shadcn Style Customization, Tailwind Theme Tokens
 
 ### Community 12 - "Path BUF"
-Cohesion: 0.15
-Nodes (10): BTreeMap, Option, OsString, Self, McpServerHealthSpec, McpServerInstallResult, McpServerLaunchSpec, McpServerProcessSpec (+2 more)
+Cohesion: 0.12
+Nodes (13): BTreeMap, Option, OsString, Send, McpServerHealthSpec, McpServerInstallResult, McpServerLaunchSpec, McpServerProcessSpec (+5 more)
 
 ### Community 13 - "Workflow Profile Schema Json"
 Cohesion: 0.24
@@ -475,7 +475,7 @@ Nodes (23): ApplicationFactory, BaseSettings, default_history_path(), opendesign
 
 ### Community 20 - "Process Supervisor RS"
 Cohesion: 0.12
-Nodes (29): AsyncMutex, Child, HashMap, Mutex, agent_server_addr(), agent_server_child(), agent_server_environment(), agent_server_langgraph_path() (+21 more)
+Nodes (28): AsyncMutex, Child, HashMap, Mutex, agent_server_addr(), agent_server_child(), agent_server_environment(), agent_server_langgraph_path() (+20 more)
 
 ### Community 21 - "Tool Inventory"
 Cohesion: 0.04
@@ -490,8 +490,8 @@ Cohesion: 0.50
 Nodes (4): minLength, pattern, type, name
 
 ### Community 24 - "Project Area"
-Cohesion: 0.53
-Nodes (4): install_supports_registered_mcp_servers(), registry_rejects_duplicate_mcp_server_adapter_registration(), start_stop_and_health_return_lifecycle_snapshots(), write_manifest()
+Cohesion: 0.60
+Nodes (3): install_supports_registered_mcp_servers(), registry_rejects_duplicate_mcp_server_adapter_registration(), write_manifest()
 
 ### Community 25 - "Persist Design System Project Folder"
 Cohesion: 0.09
@@ -590,8 +590,8 @@ Cohesion: 0.15
 Nodes (15): BM25, detect_domain(), _load_csv(), Lowercase, split, remove punctuation, filter short words, Build BM25 index from documents, Score all documents against query, Load CSV and return list of dicts, Core search function using BM25 (+7 more)
 
 ### Community 51 - "Provider Process Spec"
-Cohesion: 0.21
-Nodes (16): Fn, PathBuf, default_mcp_server_config_path(), default_tool_history_path(), opendesign_data_dir(), configured_or_default(), configured_path(), configured_rfem_package_dir() (+8 more)
+Cohesion: 0.12
+Nodes (23): list_plugins(), list_recent_tool_calls(), Fn, PathBuf, PluginCatalogEntry, Self, default_mcp_server_config_path(), default_tool_history_path() (+15 more)
 
 ### Community 52 - "Tool Contracts Schemas Trace Contract"
 Cohesion: 0.15
@@ -618,8 +618,8 @@ Cohesion: 0.50
 Nodes (3): Read a deterministic workspace summary for canary tests., read_workspace_summary(), test_canary_params_preserve_context_first_contract()
 
 ### Community 59 - "Dlubal Rfem MCP Server PY"
-Cohesion: 0.14
-Nodes (12): install_plugin(), list_plugins(), refresh_mcp_health(), start_mcp_server(), stop_mcp_server(), list_recent_tool_calls(), PluginCatalogEntry, Result (+4 more)
+Cohesion: 0.40
+Nodes (4): anyOf, description, $schema, title
 
 ### Community 62 - "Community 62"
 Cohesion: 0.50
@@ -629,13 +629,9 @@ Nodes (4): description, required, type, Capability
 Cohesion: 0.12
 Nodes (17): enum, const, pattern, type, minLength, type, endpointMode, host (+9 more)
 
-### Community 64 - "Community 64"
-Cohesion: 0.67
-Nodes (3): Value, anyOf, description
-
 ### Community 65 - "Community 65"
 Cohesion: 0.67
-Nodes (3): threadId, minLength, type
+Nodes (3): runId, minLength, type
 
 ### Community 66 - "Community 66"
 Cohesion: 0.40
@@ -698,8 +694,8 @@ Cohesion: 0.07
 Nodes (29): Accessibility, Available Domains, Available Stacks, Common Rules for Professional UI, Example Workflow, How to Use This Skill, Icons & Visual Elements, Interaction (+21 more)
 
 ### Community 93 - "GEN Schemas Desktop Schema Definitions"
-Cohesion: 0.13
-Nodes (14): anyOf, definitions, Number, PermissionEntry, Target, description, anyOf, description (+6 more)
+Cohesion: 0.15
+Nodes (13): definitions, Number, PermissionEntry, Target, Value, anyOf, description, anyOf (+5 more)
 
 ### Community 99 - "GEN Schemas Windows Schema Definitions"
 Cohesion: 0.15
@@ -783,7 +779,7 @@ Nodes (9): Install-RfemDevDependencies(), Install-RuntimeAgentServer(), Install-
 
 ### Community 133 - "Tool Contracts Schemas Interrupt Payload"
 Cohesion: 0.22
-Nodes (9): minLength, type, oneOf, properties, action, policyVersion, runId, minLength (+1 more)
+Nodes (9): minLength, type, oneOf, properties, action, policyVersion, threadId, minLength (+1 more)
 
 ### Community 134 - "Tool Contracts Schemas Interrupt Payload"
 Cohesion: 0.22
@@ -1014,8 +1010,8 @@ Cohesion: 0.11
 Nodes (19): 5.1 Run Test Suite, 5.2 Fix Failing Tests, 5.3 Full Test Pass, 6.1 Manual Testing Checklist, 6.2 Cleanup, AI SDK v6 Migration, AssistantChatTransport, AI SDK Codemod Upgrade (+11 more)
 
 ### Community 225 - "Community 225"
-Cohesion: 0.16
-Nodes (23): Arc, McpServerSnapshot, Duration, Send, McpServerRuntimeAdapter, default_mcp_server_runtime_registry(), error_snapshot(), install_mcp_server() (+15 more)
+Cohesion: 0.20
+Nodes (25): Arc, install_plugin(), refresh_mcp_health(), start_mcp_server(), stop_mcp_server(), McpServerSnapshot, Duration, Result (+17 more)
 
 ### Community 226 - "Workflow Selection Reason"
 Cohesion: 0.11
@@ -1564,7 +1560,7 @@ Nodes (4): default, description, type, description
 ## Knowledge Gaps
 - **2103 isolated node(s):** `RESERVED_COLUMNS`, `CachedTable`, `cache`, `dependencies`, `agent` (+2098 more)
   These have ≤1 connection - possible missing edges or undocumented components.
-- **33 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **34 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
