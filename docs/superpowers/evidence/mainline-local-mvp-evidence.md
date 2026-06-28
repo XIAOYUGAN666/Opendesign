@@ -12,7 +12,7 @@
 | Agent Server full | `cd D:\AI\Opendesign\apps\agent-server; uv run pytest -q` | 48 passed |
 | Agent Server missing MCP interrupt | `cd D:\AI\Opendesign\apps\agent-server; uv run pytest tests/agent/mainline/test_mcp_missing_interrupt_contract.py tests/agent/mainline/test_params.py -q` | 3 passed; middleware interrupts before agent execution when `context.enabled_mcp_servers` requests a server absent from official MCP config |
 | Tool contracts | `cd D:\AI\Opendesign\packages\tool-contracts; uv run pytest tests/test_schemas.py -q` | 6 passed |
-| Desktop renderer | `cd D:\AI\Opendesign\apps\desktop-host; npm test -- --run; npm run build` | 20 files / 32 tests passed; build passed with Vite chunk-size warning |
+| Desktop renderer | `cd D:\AI\Opendesign\apps\desktop-host; npm test -- --run; npm run build` | 21 files / 37 tests passed; build passed with Vite chunk-size warning |
 | Desktop Streamdown renderer | `cd D:\AI\Opendesign\apps\desktop-host; npm test -- --run src/components/assistant-ui/streamdown-text.test.tsx` | 1 file / 2 tests passed; verifies code/math/Mermaid/CJK plugins and safe defaults are passed to `StreamdownTextPrimitive` |
 | Desktop ToolFallback states | `cd D:\AI\Opendesign\apps\desktop-host; npm test -- --run src/components/assistant-ui/tool-fallback.test.tsx` | 1 file / 4 tests passed; verifies running, complete, incomplete error, and requires-action approval/resume UI |
 | Desktop interrupt resume panel | `cd D:\AI\Opendesign\apps\desktop-host; npm test -- --run src/assistant/interrupts/LangChainInterruptPanel.test.tsx` | 1 file / 1 test passed; verifies `Command({ resume })` submission through `useLangChainSubmit` |
@@ -22,10 +22,10 @@
 | LangGraph dev startup | `cd D:\AI\Opendesign\apps\agent-server; uv run langgraph dev --no-browser --host 127.0.0.1 --port 2024` | `/docs` returned 200; assistants search exposed `graph_id=agent` |
 | LangGraph context-first canary | SDK `threads.create` + `runs.stream` against `http://127.0.0.1:2024`, assistant graph `agent` | 18 stream events; `state_keys` included `structured_response`; no stream errors |
 | LangGraph todo canary | SDK `threads.create` + `runs.stream` against `http://127.0.0.1:2024`, assistant graph `agent` | 12 stream events; `write_todos` tool call observed; `state_keys` included `todos` |
-| Core loop smoke | `cd D:\AI\Opendesign; powershell -NoProfile -ExecutionPolicy Bypass -File scripts\smoke-core-loop.ps1` | contracts 6 passed, agent mainline 22 passed, frontend 7 passed, Rust smoke tests 10 passed |
+| Core loop smoke | `cd D:\AI\Opendesign; powershell -NoProfile -ExecutionPolicy Bypass -File scripts\smoke-core-loop.ps1` | contracts 6 passed, agent mainline 25 passed, frontend 7 passed, Rust smoke tests 10 passed |
 | Smoke parser | PowerShell parser on `scripts\smoke-mainline-local.ps1` | no parse errors |
-| Current-state grep | legacy-token grep over docs/scripts/contracts/desktop-host/agent-server excluding historical plans/specs | no current-state matches |
-| Lockfile dependency check | desktop dependency tree inspection | stream helper package appears only through official assistant-ui packages, not direct app dependencies |
+| Current-state grep | `git grep -n -E` legacy-token scan over `apps packages docs scripts` | 285 total historical matches; 7 non-historical matches limited to official `assistant-stream` transitive lockfile entries and one current-state docs line that explicitly says the old frontend runtime is no longer used |
+| Lockfile dependency check | `node` package dependency inspection + `npm ls assistant-stream --all` | app direct dependencies do not include `assistant-stream`, `@assistant-ui/react-langgraph`, or `@assistant-ui/react-markdown`; `assistant-stream` appears only through official assistant-ui packages |
 | Graphify | `graphify update .` | graph rebuilt |
 
 ## Agent Server
@@ -58,7 +58,7 @@ npm run build
 
 结果：
 
-- Vitest：20 files / 32 tests passed。
+- Vitest：21 files / 37 tests passed。
 - Build：passed；Vite emitted chunk-size warning only。
 
 ## Desktop Host Rust

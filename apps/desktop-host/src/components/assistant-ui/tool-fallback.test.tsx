@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ToolCallMessagePartProps } from "@assistant-ui/react";
 import { describe, expect, it, vi } from "vitest";
 import { ToolFallback } from "./tool-fallback";
 
@@ -8,15 +9,30 @@ vi.mock("@assistant-ui/react", () => ({
   useToolCallElapsed: () => 1500,
 }));
 
+function renderToolFallback(
+  overrides: Partial<ToolCallMessagePartProps> &
+    Pick<ToolCallMessagePartProps, "toolName" | "argsText" | "status">,
+) {
+  const props: ToolCallMessagePartProps = {
+    type: "tool-call",
+    toolCallId: "test-tool-call",
+    args: {},
+    addResult: vi.fn(),
+    resume: vi.fn(),
+    respondToApproval: vi.fn(),
+    ...overrides,
+  };
+
+  return render(<ToolFallback {...props} />);
+}
+
 describe("ToolFallback", () => {
   it("shows running tool state with elapsed time", () => {
-    render(
-      <ToolFallback
-        toolName="read_context_status"
-        argsText="{}"
-        status={{ type: "running" }}
-      />,
-    );
+    renderToolFallback({
+      toolName: "read_context_status",
+      argsText: "{}",
+      status: { type: "running" },
+    });
 
     expect(
       screen.getByRole("button", { name: /Used tool:\s*read_context_status/ }),
@@ -26,14 +42,12 @@ describe("ToolFallback", () => {
 
   it("shows completed tool results after expanding", async () => {
     const user = userEvent.setup();
-    render(
-      <ToolFallback
-        toolName="write_todos"
-        argsText='{"items":[]}'
-        result={{ ok: true }}
-        status={{ type: "complete" }}
-      />,
-    );
+    renderToolFallback({
+      toolName: "write_todos",
+      argsText: '{"items":[]}',
+      result: { ok: true },
+      status: { type: "complete" },
+    });
 
     await user.click(screen.getByRole("button"));
 
@@ -43,13 +57,11 @@ describe("ToolFallback", () => {
 
   it("shows incomplete tool errors after expanding", async () => {
     const user = userEvent.setup();
-    render(
-      <ToolFallback
-        toolName="dlubal_rfem_create_member"
-        argsText='{"id":1}'
-        status={{ type: "incomplete", reason: "error", error: "RFEM failed" }}
-      />,
-    );
+    renderToolFallback({
+      toolName: "dlubal_rfem_create_member",
+      argsText: '{"id":1}',
+      status: { type: "incomplete", reason: "error", error: "RFEM failed" },
+    });
 
     await user.click(screen.getByRole("button"));
 
@@ -60,15 +72,13 @@ describe("ToolFallback", () => {
   it("opens requires-action approvals and resumes with a user decision", async () => {
     const user = userEvent.setup();
     const resume = vi.fn();
-    render(
-      <ToolFallback
-        toolName="dlubal_rfem_mutation"
-        argsText='{"dangerous":true}'
-        status={{ type: "requires-action" }}
-        interrupt={{ value: { reason: "approval_required" } }}
-        resume={resume}
-      />,
-    );
+    renderToolFallback({
+      toolName: "dlubal_rfem_mutation",
+      argsText: '{"dangerous":true}',
+      status: { type: "requires-action", reason: "interrupt" },
+      interrupt: { type: "human", payload: { reason: "approval_required" } },
+      resume,
+    });
 
     expect(screen.getByRole("button", { name: "Allow" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Deny" })).toBeTruthy();
