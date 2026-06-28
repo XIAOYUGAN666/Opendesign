@@ -12,7 +12,7 @@ RFEM version：
 MCP server config：
 
 ```json
-{"transport":"http","url":"http://127.0.0.1:<port>/mcp"}
+{"servers":{"dlubal-rfem-mcp_server":{"transport":"http","url":"http://127.0.0.1:<port>/mcp"}}}
 ```
 
 ## Tool 结果

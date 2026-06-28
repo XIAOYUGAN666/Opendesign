@@ -24,20 +24,10 @@ $env:TEMP = $pytestTmp
 $env:PYTEST_DEBUG_TEMPROOT = $pytestTmp
 $env:PYTEST_ADDOPTS = "-p no:cacheprovider"
 
-Invoke-Step "contracts schema gate" {
-  Push-Location (Join-Path $root "packages\tool-contracts")
-  try {
-    uv run python -m pytest tests/test_schemas.py -q
-  }
-  finally {
-    Pop-Location
-  }
-}
-
-Invoke-Step "agent mainline gate" {
+Invoke-Step "agent gate" {
   Push-Location (Join-Path $root "apps\agent-server")
   try {
-    uv run python -m pytest tests/agent/mainline tests/test_langgraph_config.py -q
+    uv run python -m pytest tests/agent tests/test_langgraph_config.py -q
   }
   finally {
     Pop-Location

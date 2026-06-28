@@ -9,8 +9,7 @@ Scope: Windows desktop agent mainline
 
 - `apps/desktop-host`：Tauri + assistant-ui 桌面宿主。
 - `apps/agent-server`：LangGraph Agent Server + Deep Agents mainline。
-- `packages/mcp-servers/dlubal-rfem`：RFEM MCP server。
-- `packages/tool-contracts`：MCP manifest、plugin manifest、permission policy、interrupt payload 和 eval 契约。
+- `apps/mcp-servers/dlubal-rfem`：RFEM FastMCP server。
 - `scripts/smoke-mainline-local.ps1`：本地主线完整冒烟测试脚本。
 - `scripts/smoke-core-loop.ps1`：核心闭环冒烟测试脚本。
 
@@ -19,17 +18,17 @@ Scope: Windows desktop agent mainline
 本仓库统一使用 Python 3.12.10，并统一用 `uv` 创建和维护 Python 虚拟环境。
 
 ```txt
-.venvs/
-  桌面正式运行环境。只给 Tauri 启动本地服务用。
-
 */.venv
-  子项目开发测试环境。只给 uv run、pytest 和本地开发用。
+  子项目开发、本地运行和测试环境。只给 uv run、pytest、本地 LangGraph dev 和 MCP server 用。
+
+D:\AI\Opendesign\.venvs
+  已废弃，不再使用。
 
 D:\AI\Opendesign\.venv
   已废弃，不再使用。
 ```
 
-不要在 `.venvs` 里跑普通 pytest；普通测试应进入对应子项目目录后使用 `uv run`。
+普通测试和本地运行都应进入对应子项目目录后使用 `uv run`，不要使用根目录 `.venv` 或 `.venvs`。
 
 ## 2. 初始化 Python 环境
 
@@ -45,7 +44,7 @@ cd D:\AI\Opendesign
 .\scripts\sync-python-environments.ps1 -Recreate
 ```
 
-该脚本会同步 Agent Server、tool contracts 和 RFEM MCP server 的开发测试环境，并把 RFEM 6.14 的 Dlubal schema 依赖安装到 RFEM MCP 环境中。
+该脚本会同步 Agent Server 和 RFEM MCP server 的开发测试环境，并把 RFEM 6.14 的 Dlubal schema 依赖安装到 RFEM MCP 环境中。
 
 ## 3. 初始化桌面端依赖
 
@@ -69,17 +68,10 @@ cd D:\AI\Opendesign\apps\agent-server
 uv run python -m pytest -q
 ```
 
-改了 contracts：
-
-```powershell
-cd D:\AI\Opendesign\packages\tool-contracts
-uv run python -m pytest -q
-```
-
 改了 RFEM MCP server：
 
 ```powershell
-cd D:\AI\Opendesign\packages\mcp-servers\dlubal-rfem
+cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem
 uv run --extra test python -m pytest -q
 ```
 
@@ -117,6 +109,12 @@ cd D:\AI\Opendesign
 
 这两个脚本都是验证脚本，不是完整开发环境启动脚本。
 
+当前脚本边界：
+
+- `smoke-mainline-local.ps1` 覆盖 Agent Server、desktop React、Tauri Rust 和旧主线扫描。
+- `smoke-core-loop.ps1` 覆盖 Agent Server mainline gate、desktop frontend gate 和 Tauri MCP gate。
+- RFEM MCP server package pytest 需要单独运行；真实 RFEM E2E 需要安装/配置 RFEM 6，并按 evidence template 记录。
+
 ## 6. 启动桌面端开发模式
 
 只启动 Tauri 桌面宿主：
@@ -146,11 +144,13 @@ http://localhost:1420
 ### 7.1 终端 A：启动 RFEM MCP server
 
 ```powershell
-cd D:\AI\Opendesign\packages\mcp-servers\dlubal-rfem
+cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem
 $env:PORT = "8765"
 $env:DLUBAL_RFEM_API_KEY = "your-local-key"
-D:\AI\Opendesign\.venvs\dlubal-rfem-mcp\Scripts\python.exe .\server.py
+uv run python .\server.py
 ```
+
+`apps\mcp-servers\dlubal-rfem` 当前没有 `.python-version` 文件；统一 Python 3.12.10 由 `scripts\sync-python-environments.ps1` 创建 `.venv` 时保证。
 
 默认地址：
 
@@ -181,7 +181,7 @@ New-Item -ItemType Directory -Force $configDir | Out-Null
 
 ```powershell
 cd D:\AI\Opendesign\apps\agent-server
-D:\AI\Opendesign\.venvs\agent-server\Scripts\langgraph.exe dev --host 127.0.0.1 --port 2024
+uv run langgraph dev --no-browser --host 127.0.0.1 --port 2024
 ```
 
 `apps\agent-server\.env` 至少应有：
@@ -240,9 +240,9 @@ Get-NetTCPConnection -LocalPort 1420 -ErrorAction SilentlyContinue
 原因通常是 RFEM MCP server 没有运行，或者 smoke 脚本结束后 server 已停止。
 
 ```powershell
-cd D:\AI\Opendesign\packages\mcp-servers\dlubal-rfem
+cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem
 $env:PORT = "8765"
-D:\AI\Opendesign\.venvs\dlubal-rfem-mcp\Scripts\python.exe .\server.py
+uv run python .\server.py
 ```
 
 ### Python 环境指向已经删除的解释器
@@ -257,6 +257,8 @@ cd D:\AI\Opendesign
 - `apps\desktop-host\node_modules\`：npm 依赖目录。
 - `apps\desktop-host\dist\`：前端构建产物。
 - `apps\desktop-host\src-tauri\target\`：Cargo 编译缓存。
+- `.run\`：本地 smoke、pytest 临时目录和开发日志产物。
+- `.uv-cache\`：本仓库 smoke 脚本使用的局部 `uv` 缓存目录。
 - `__pycache__\`：Python 字节码缓存。
 - `*.egg-info\`：editable install 或 Python 包元数据。
 - `%APPDATA%\OpenDesign\mcp-server-config\current.json`：Agent Server 消费的 official MCP config。
@@ -271,6 +273,9 @@ cd D:\AI\Opendesign
 Remove-Item -Recurse -Force D:\AI\Opendesign\apps\desktop-host\node_modules
 Remove-Item -Recurse -Force D:\AI\Opendesign\apps\desktop-host\dist -ErrorAction SilentlyContinue
 Remove-Item -Recurse -Force D:\AI\Opendesign\apps\desktop-host\src-tauri\target
+Remove-Item -Recurse -Force D:\AI\Opendesign\.run -ErrorAction SilentlyContinue
+Remove-Item -Recurse -Force D:\AI\Opendesign\.uv-cache -ErrorAction SilentlyContinue
+Remove-Item -Recurse -Force D:\AI\Opendesign\.venvs -ErrorAction SilentlyContinue
 Remove-Item -Force "$env:APPDATA\OpenDesign\mcp-server-config\current.json" -ErrorAction SilentlyContinue
 ```
 

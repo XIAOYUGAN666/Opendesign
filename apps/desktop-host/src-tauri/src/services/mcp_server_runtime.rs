@@ -13,7 +13,6 @@ pub struct McpServerProcessSpec {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct McpServerInstallResult {
-    pub manifest_path: PathBuf,
     pub preflight: Option<McpServerProcessSpec>,
 }
 
@@ -27,7 +26,6 @@ pub struct McpServerLaunchSpec {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct McpServerHealthSpec {
     pub endpoint: String,
-    pub expected_tool_count: usize,
     pub readiness_error: String,
 }
 
@@ -43,9 +41,19 @@ pub fn official_mcp_config(host: &str, port: u16, path: &str) -> serde_json::Val
     })
 }
 
+pub fn official_mcp_config_document(server_id: &str, endpoint: &str) -> serde_json::Value {
+    json!({
+        "servers": {
+            server_id: {
+                "transport": "http",
+                "url": endpoint,
+            }
+        }
+    })
+}
+
 pub trait McpServerRuntimeAdapter: Send + Sync {
     fn server_id(&self) -> &str;
-    fn manifest_path(&self) -> PathBuf;
     fn install(&self) -> Result<McpServerInstallResult>;
     fn launch_spec(&self) -> Result<McpServerLaunchSpec>;
     fn health_spec(&self) -> Result<McpServerHealthSpec>;

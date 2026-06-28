@@ -1,8 +1,21 @@
 # LangChain OSS Agent Mainline Design
 
 日期：2026-06-26  
-状态：待用户审查确认  
-范围：`apps/agent-server`、`apps/desktop-host`、`packages/tool-contracts`、`docs/architecture`
+状态：已确认执行，当前实现持续对账
+范围：`apps/agent-server`、`apps/desktop-host`、`apps/mcp-servers`、`docs/architecture`
+
+## 0. 2026-06-28 实现对账
+
+这份文档仍是主线设计基线，但当前代码已经完成了部分落地和目录调整：
+
+- `apps/agent-server/langgraph.json` 已把 `agent` 指向 `app/agent/agent.py:make_agent`，并通过 `create_deep_agent(**params)` 装配主线。
+- `apps/desktop-host` 已使用 `@assistant-ui/react-langchain` 的 `useStreamRuntime` 连接本地 LangGraph Agent Server，并实现 Streamdown、reasoning、tool fallback、interrupt resume、todo list 和 model selector。
+- 第一方 MCP server 当前位于 `apps/mcp-servers/dlubal-rfem`，不是早期草案里的 `packages/mcp-servers/dlubal-rfem`。
+- `packages/tool-contracts` 已删除；MCP tool schema、工具发现和调用协议由 FastMCP / MCP / LangChain MCP adapter 官方机制负责。
+- Native LangChain tools 的唯一装配入口是 `apps/agent-server/app/agent/tools.py`；旧 `app/tools` 和旧 `app/agent/mainline` 不再使用，MCP tools 继续由外部 MCP server 通过 `app/agent/mcp.py` 加载。
+- Deep Agents 磁盘 skills 入口已调整为 `apps/agent-server/skills/<skill-name>/SKILL.md`，由 `CompositeBackend(default=StateBackend(), routes={"/skills/": FilesystemBackend(...)})` 挂载为 `/skills/`，并通过 filesystem permission 禁止写入 `/skills/**`；`app/agent/skills` 不再使用。
+- 当前只有 `apps/agent-server/skills/mainline/SKILL.md`。更多产品/领域 skills、真实 Knowledge/RAG、长期 memory/store 和真实 RFEM E2E 仍未完成；相关当前态 docs 必须标为预留或阻塞，不能写成已完成事实。
+- `apps/mcp-servers/dlubal-rfem` 当前缺少 package-level `.python-version`；Python 3.12.10 暂由 `scripts/sync-python-environments.ps1` 创建 `.venv` 时保证。
 
 ## 1. 结论
 
@@ -294,14 +307,14 @@ MCP 不是领域包，也不是 agent workflow。对 Opendesign 来说，MCP 只
 智能体运行环境和本机 MCP server 包运行环境必须分开，防止依赖污染和版本不兼容：
 
 - `apps/agent-server` 使用自己的 `pyproject.toml`、`.python-version`、`uv.lock` 和 `.venv`；
-- `packages/mcp-servers/<mcp-server>` 每个 MCP server 包使用自己的 `pyproject.toml`、`.python-version`、`uv.lock` 和 `.venv`；
+- `apps/mcp-servers/<mcp-server>` 每个 MCP server 包使用自己的 `pyproject.toml`、`.python-version`、`uv.lock` 和 `.venv`；
 - 所有 Python 环境统一由 `uv` 管理，项目固定 `Python 3.12.10`；
 - `apps/agent-server` 不安装 RFEM、Dlubal API、FastMCP server 包或其他本机软件 SDK；
-- `packages/mcp-servers/dlubal-rfem` 不安装 Deep Agents/LangGraph agent-server 运行依赖；
+- `apps/mcp-servers/dlubal-rfem` 不安装 Deep Agents/LangGraph agent-server 运行依赖；
 - agent-server 与 MCP server 之间只通过官方 MCP Streamable HTTP endpoint 通信，例如 `http://127.0.0.1:<port>/mcp`；
 - 依赖锁定以各自 `uv.lock` 为准，不允许为了方便把 agent-server 和 MCP server 合并到同一个虚拟环境。
 
-`packages/mcp-servers/dlubal-rfem` 当前是独立 FastMCP 包，保留它自己的 `fastmcp>=2.13,<3`、`dlubal.api==2.14.6`、`pydantic==2.11.7` 等依赖。它是外部 MCP server 包，不是 agent-server 的 Python dependency。
+`apps/mcp-servers/dlubal-rfem` 当前是独立 FastMCP 包，保留它自己的 `fastmcp>=2.13,<3`、`dlubal.api==2.14.6`、`pydantic==2.11.7` 等依赖。它是外部 MCP server 包，不是 agent-server 的 Python dependency。
 
 因此 MCP 只允许分成“部署控制面”和“Agent 消费面”，而不是新增一个自研 Runtime State/Endpoint Registry 架构层：
 
@@ -328,7 +341,7 @@ Agent consumption plane: agent-server
 目录和文件职责：
 
 ```txt
-packages/mcp-servers/<mcp-server>/
+apps/mcp-servers/<mcp-server>/
   manifest.json          # static MCP server package declaration for desktop deployment
   server.py              # FastMCP server entrypoint
   ...
@@ -364,11 +377,11 @@ agent-server
 
 允许：
 
-- 保留 `packages/mcp-servers/*` 作为可安装、可启用的外部 MCP server 包；
+- 保留 `apps/mcp-servers/*` 作为可安装、可启用的外部 MCP server 包；
 - 保留 desktop-host 的 MCP server process manager 作为桌面部署细节；
 - 在保存 `create_deep_agent` 官方参数的应用配置中显式引用 MCP server 名称和 tool allowlist；
 - 将官方 MCP server config 交给 `MultiServerMCPClient`，再把 MCP tools 作为 LangChain tools 传入 `create_deep_agent(tools=...)`；
-- 将 `packages/mcp-servers/dlubal-rfem` 作为第一轮真实 MCP provider E2E 验收对象，但它仍然只是显式启用的外部 MCP server，不是主线内置工具、默认 provider 或业务 workflow。
+- 将 `apps/mcp-servers/dlubal-rfem` 作为第一轮真实 MCP provider E2E 验收对象，但它仍然只是显式启用的外部 MCP server，不是主线内置工具、默认 provider 或业务 workflow。
 
 ## 7. 三端职责边界
 
@@ -577,7 +590,7 @@ MVP tool call UI 固定使用 assistant-ui 官方工具组件：
 必须满足：
 
 - 用 `langgraph.json` 声明 LangGraph application：`dependencies`、`graphs`、`env` 等官方字段；
-- `graphs` 中的 graph id 直接对应 Agent Server assistant id，例如 `"agent": "./app/agent/mainline/agent.py:agent"`；
+- `graphs` 中的 graph id 直接对应 Agent Server assistant id，例如 `"agent": "./app/agent/agent.py:make_agent"`；
 - `agent.py` 导出由 `create_deep_agent(...)` 组装出的 compiled graph/runnable 或官方允许的轻量 factory；
 - 本地开发和测试使用 `langgraph dev`；它是 in-memory development/testing server，不能被描述为生产部署；
 - 生产部署只采用官方 Agent Server-compatible runtime：LangSmith Deployment、Standalone Agent Server 或 Self-hosted Agent Server 等官方部署形态；是否使用 LangSmith Cloud 是部署选择，不是主线架构依赖；
@@ -755,8 +768,8 @@ UI/Agent Server 的职责是展示官方 interrupt/HITL 状态、收集用户输
 - 不允许保留 fail-closed stub、compat adapter、legacy facade 或“为了旧测试存在”的空实现；旧主线必须从当前运行代码、当前态测试、当前态 schema/example 和当前态文档中删除。
 - 不允许把 `workspace_file` 改名后继续当默认能力。
 - 不允许把 RFEM 作为内置工具、内置 skill、内置领域配置或默认 mainline MCP server 保留。
-- `packages/mcp-servers/dlubal-rfem` 这类 MCP server 包如果保留，只能作为 desktop-host 显式安装/启动的外部 MCP server；它不能进入主线默认路径。
-- 允许 `packages/mcp-servers/dlubal-rfem` 作为第一轮真实 MCP provider E2E 验收对象；该验收只证明官方 MCP/Deep Agents/assistant-ui 链路可用，不恢复旧 RFEM workflow。
+- `apps/mcp-servers/dlubal-rfem` 这类 MCP server 包如果保留，只能作为 desktop-host 显式安装/启动的外部 MCP server；它不能进入主线默认路径。
+- 允许 `apps/mcp-servers/dlubal-rfem` 作为第一轮真实 MCP provider E2E 验收对象；该验收只证明官方 MCP/Deep Agents/assistant-ui 链路可用，不恢复旧 RFEM workflow。
 - 不允许用“兼容旧测试”为理由保留旧入口；测试必须改成验证旧入口已不存在。
 - 将来如果需要类似能力，必须按 `create_deep_agent` 官方参数重新设计：`skills`、`tools`、MCP adapter tools、`subagents`、`backend`、`store`、`interrupt_on`、`response_format`、`context_schema`，并由用户显式安装或启用，不从旧分流迁移。
 
@@ -774,7 +787,7 @@ UI/Agent Server 的职责是展示官方 interrupt/HITL 状态、收集用户输
 目录不是主线架构，也不是运行时协议。代码可以按现有工程习惯组织，但每个文件只能服务于官方构建块：
 
 ```txt
-packages/mcp-servers/
+apps/mcp-servers/
   <mcp-server>/
     manifest.json        # static MCP server package metadata for desktop deployment only
     server.py            # FastMCP server entrypoint
@@ -801,11 +814,13 @@ apps/agent-server/
   .python-version         # Python 3.12.10
   uv.lock                 # agent-server lockfile; not shared with MCP server packages
   .env.example            # documented env vars only; production secrets live in deployment env
-  app/agent/mainline/
+  skills/
+    mainline/SKILL.md     # Deep Agents SKILL.md instructions; mounted as /skills/
+  app/agent/
     agent.py              # exported create_deep_agent graph/runnable for langgraph.json
     params.py             # assemble official create_deep_agent parameters
     models.py             # model allowlist, provider profiles, wrap_model_call middleware
-    tools.py              # LangChain tools and MCP adapter tools
+    tools.py              # native LangChain tools assembly only
     mcp.py                # read official MCP server configs and load MCP tools; no process control
     permissions.py        # interrupt_on, allowlist, side-effect policy
     subagents.py          # subagent definitions passed to create_deep_agent
@@ -817,13 +832,13 @@ apps/agent-server/
 - `mainline/` 装配 LangChain 开源栈；
 - `apps/agent-server` 是官方 LangGraph graph application；`langgraph.json` 是部署入口；
 - 业务能力资产只能被 `skills`、`tools`、`subagents`、`response_format` 等官方参数引用；
-- `packages/mcp-servers/*` 只保存 MCP server 包和 manifest，并使用独立 `uv` 环境、独立 lockfile 和 `Python 3.12.10`；
+- `apps/mcp-servers/*` 只保存 FastMCP server 包，不维护自研 manifest，并使用独立 `uv` 环境、独立 lockfile 和 `Python 3.12.10`；
 - `desktop-host` 只在桌面部署下承担 MCP server process manager；
 - `desktop-host/src/assistant` 只承担 assistant-ui official runtime shell；MVP 固定 `@assistant-ui/react-langchain`，不承担业务路由或 agent 参数选择；
 - `desktop-host/src/assistant/modelSelector` 只承担 assistant-ui 官方 Model Selector UI，选项来自后端当前启用的模型 allowlist；它不保存 provider secret，不暴露任意模型参数；
 - `mainline/models.py` 只承担官方模型 allowlist、服务端默认模型、provider-specific 参数配置和 LangChain `wrap_model_call` middleware；
 - `mainline/mcp.py` 只承担 LangChain MCP client adapter；
-- LangChain tools、MCP adapter tools、subagents、response schemas 只通过 `create_deep_agent` 官方参数进入主线；
+- LangChain tools、MCP adapter tools、Deep Agents skills、subagents、response schemas 和 filesystem permissions 只通过 `create_deep_agent` 官方参数进入主线；
 - `agent-server` 不定义自研 `/chat`、`/resume`、`/runs`、`/stream`，也不维护自研 session/checkpoint/store；
 - `workflows/` 不再承载生产主线；旧 `software_*`、`workspace_file`、RFEM 分流应从该目录删除。
 
@@ -866,7 +881,7 @@ langchain-deepseek:
 
 服务端 `mainline/models.py` 必须把 MVP 模型声明作为精确 allowlist，并能按 smoke 结果启用或禁用其中的可选模型；运行时使用 `init_chat_model(...)` 或 provider model class 配置参数，并通过 `wrap_model_call` middleware 根据 `context.model` 替换本次调用模型。前端传入不存在于当前启用 allowlist 的 model id 时，必须拒绝请求或回退到服务端默认模型并记录 LangSmith trace metadata；不能静默加载任意 provider。
 
-`packages/mcp-servers/dlubal-rfem` 是独立 uv project，保留该包自己的依赖和 lockfile，例如 `fastmcp>=2.13,<3`、`dlubal.api==2.14.6`、`pydantic==2.11.7`、`uvicorn[standard]>=0.30`。它不安装 Deep Agents/LangGraph agent-server 依赖。
+`apps/mcp-servers/dlubal-rfem` 是独立 uv project，保留该包自己的依赖和 lockfile，例如 `fastmcp>=2.13,<3`、`dlubal.api==2.14.6`、`pydantic==2.11.7`、`uvicorn[standard]>=0.30`。它不安装 Deep Agents/LangGraph agent-server 依赖。
 
 前端/桌面 renderer 固定使用 assistant-ui LangChain runtime 依赖：
 
@@ -904,8 +919,8 @@ MVP 不安装或引用 `@assistant-ui/react-langgraph`，不保留 `@assistant-u
 
 真实 MCP provider E2E 要求：
 
-- 第一轮真实 MCP provider 是 `packages/mcp-servers/dlubal-rfem`；
-- desktop-host 使用 `packages/mcp-servers/dlubal-rfem` 的独立 uv 环境启动该 FastMCP server；启动命令必须来自该包真实 entrypoint 或 manifest，不能在主线文档中编撰默认命令；
+- 第一轮真实 MCP provider 是 `apps/mcp-servers/dlubal-rfem`；
+- desktop-host 使用 `apps/mcp-servers/dlubal-rfem` 的独立 uv 环境启动该 FastMCP server；启动命令必须来自该包真实 entrypoint 或 manifest，不能在主线文档中编撰默认命令；
 - FastMCP server 暴露的 MCP endpoint 是 `http://127.0.0.1:<port>/mcp`；
 - agent-server 只消费 LangChain 官方 MCP config：`{"transport": "http", "url": "http://127.0.0.1:<port>/mcp"}`；
 - agent-server 通过 `MultiServerMCPClient` 加载 tools，再传入 `create_deep_agent(tools=tools)`；
@@ -985,7 +1000,7 @@ dlubal_rfem_get_pydantic_schema
 17. 一个 LangGraph `interrupt()` 流程，在缺少可用 MCP server config 时暂停，等待 desktop-host 安装/启动/授权 MCP server 后用 `Command(resume=...)` 继续。
 18. 一个 LangChain retriever tools + Deep Agents skills 流程，按需加载领域知识。
 19. 一个官方 MCP tools loading 流程，只从可信官方 MCP server config 加载 MCP tools，例如 `{"transport": "http", "url": ".../mcp"}`。
-20. 一个独立 `packages/mcp-servers/dlubal-rfem` uv 环境，固定 `Python 3.12.10`，作为第一轮真实 FastMCP server E2E 对象。
+20. 一个独立 `apps/mcp-servers/dlubal-rfem` uv 环境，固定 `Python 3.12.10`，作为第一轮真实 FastMCP server E2E 对象。
 21. 一个真实 `dlubal-rfem` MCP provider E2E，覆盖 `dlubal_rfem_mcp_server.app.TOOL_NAMES` 的全部 18 个 tools；自动化测试可 mock RFEM，但 MVP 完成必须由用户手动完成真实 RFEM E2E。
 22. 一个 LangSmith tracing 验收证据链：每个 canary、interrupt/HITL、MCP mock 和真实 RFEM E2E 都记录 root run id / trace URL、`thread_id`、`assistant_id`、`context.model`。
 23. 一个 structured output / artifact schema，输出设计假设、依据、方案、风险、待确认项和下一步。
@@ -1061,7 +1076,7 @@ MVP 示例任务可以是：
 2. 移除全部业务能力配置后，mainline 仍然成立，并能用领域无关的 `create_deep_agent` 官方参数完成 canary。
 3. Agent 主入口是 `create_deep_agent` 或等价 Deep Agents 组合，不是自研 workflow dispatcher。
 4. `apps/agent-server` 是官方 LangGraph graph application：有 `langgraph.json`、依赖文件和导出的 graph/runnable。
-5. `apps/agent-server` 和 `packages/mcp-servers/*` 使用独立 uv 环境、独立 `.python-version`、独立 `uv.lock` 和独立 `.venv`，Python 固定为 `3.12.10`。
+5. `apps/agent-server` 和 `apps/mcp-servers/*` 使用独立 uv 环境、独立 `.python-version`、独立 `uv.lock` 和独立 `.venv`，Python 固定为 `3.12.10`。
 6. agent-server 依赖中只包含官方 LangChain/Deep Agents/LangGraph/LangSmith 栈和 `langchain-deepseek`、`langchain-openai`；MVP 模型 allowlist 仅包含 `openai:gpt-5.4-2026-03-05`、`openai:gpt-5.4-mini-2026-03-17`、`openai:gpt-5.4-nano-2026-03-17`、`deepseek:deepseek-v4-flash`、`deepseek:deepseek-v4-pro`；不安装 RFEM/Dlubal/FastMCP server 本机依赖。
 7. 本地开发用 `uv run langgraph dev --no-browser`，生产面向官方 Agent Server-compatible runtime；不自研 Agent Server。
 8. 第一开发目标是本地 `langgraph dev` 闭环；未完成前不进入生产部署实现，不使用 Docker 本地服务作为 MVP 验收路径。
@@ -1082,7 +1097,7 @@ MVP 示例任务可以是：
 23. 桌面部署下，本地 MCP server 的安装、启动、停止、端口、进程和 health 由 desktop-host 管理；agent-server 只消费官方 MCP server config。
 24. 主动澄清和审批使用 interrupt/resume。
 25. 工具通过 LangChain tools 或 MCP adapter tools 接入。
-26. 第一轮真实 MCP provider E2E 使用 `packages/mcp-servers/dlubal-rfem`，覆盖 `dlubal_rfem_mcp_server.app.TOOL_NAMES` 当前全部 18 个 tools。
+26. 第一轮真实 MCP provider E2E 使用 `apps/mcp-servers/dlubal-rfem`，覆盖 `dlubal_rfem_mcp_server.app.TOOL_NAMES` 当前全部 18 个 tools。
 27. RFEM 自动化测试可以 mock，但 MVP 完成必须有用户手动完成的真实 RFEM E2E 证据；mock 不能替代真实 E2E。
 28. `dlubal-rfem` 只能作为显式启用的外部 MCP provider 验收对象，不能成为主线内置工具、默认 provider、内置 skill 或业务 workflow。
 29. 每个 canary、interrupt/HITL 验证、MCP mock 和真实 RFEM E2E 都有 LangSmith root run id / trace URL、`thread_id`、`assistant_id`、`context.model` 证据。
@@ -1099,7 +1114,7 @@ MVP 示例任务可以是：
 40. 缺少可用 MCP server config 时，只能通过 LangGraph `interrupt()` 暂停；desktop-host 完成 server install/start/health 后必须 resume 同一 thread。
 41. side-effect 工具审批必须使用 Deep Agents/LangChain HITL `interrupt_on`，并展示官方 tool action request 与 `approve`/`reject`/`edit`/`respond` decision types。
 42. 新主线完成后必须硬删除旧主线后端、前端和桌面壳治理平台残留；当前态代码、当前态 schema/examples、当前态 eval/tests、当前态 docs/smoke 中不得再出现旧主线入口。允许保留的 desktop-host 代码只能服务 MCP control plane，并且不得向 agent-server 暴露旧 Capability Registry / Tool Runtime State / Workflow Profile 控制面。
-43. 每个实施阶段完成后，必须按 `docs/DOCS_UPDATE_PLAYBOOK.md` 和 `docs/DOCS_GOVERNANCE.md` 更新当前态文档；至少检查 `docs/architecture/windows-desktop-agent-core-loop.md`、相关 package README、`packages/tool-contracts` schema/examples、`docs/CHANGELOG.md` 的 `[未发布]` 区，以及对应 evidence 文档。最终验收证据必须列出实际更新的 docs 文件；如果某项无需更新，必须写明原因。`docs/superpowers/specs` 和 `docs/superpowers/plans` 只能作为历史/执行记录，不能替代当前态文档。
+43. 每个实施阶段完成后，必须按 `docs/DOCS_UPDATE_PLAYBOOK.md` 和 `docs/DOCS_GOVERNANCE.md` 更新当前态文档；至少检查 `docs/architecture/windows-desktop-agent-core-loop.md`、相关 package README、官方 MCP config / tool schema 说明、`docs/CHANGELOG.md` 的 `[未发布]` 区，以及对应 evidence 文档。最终验收证据必须列出实际更新的 docs 文件；如果某项无需更新，必须写明原因。`docs/superpowers/specs` 和 `docs/superpowers/plans` 只能作为历史/执行记录，不能替代当前态文档。
 
 ## 18. 参考来源
 

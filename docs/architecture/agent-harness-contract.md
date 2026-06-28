@@ -18,6 +18,10 @@ reasoning_effort
 current_date
 timezone
 environment
+locale
+user_id / tenant_id / project_id / workspace_id
+enabled_mcp_servers
+feature_flags
 ```
 
 相对日期、实时查询、HITL resume 和 trace 都必须使用 runtime context，不得使用模型知识库截止日期替代当前日期。
@@ -29,15 +33,18 @@ Agent Server 的 `make_agent` 只负责把这些官方参数交给 `create_deep_
 ```txt
 model
 tools
-instructions
+system_prompt
+middleware
 subagents
 backend
+skills
+permissions
 interrupt_on
-state_schema
+response_format
 context_schema
 ```
 
-工具来源包括 native LangChain tools、MCP adapter tools 和明确加载的 product skills。Desktop Host 的本地进程信息不进入这些参数。
+工具来源只包括 native LangChain tools 和 MCP adapter tools。Deep Agents skills 不是 callable tools；当前内置 skills 位于 `apps/agent-server/skills/<skill-name>/SKILL.md`，由 `CompositeBackend` + `FilesystemBackend` 挂载为 `/skills/`，并通过 filesystem permission 禁止写入 `/skills/**`。Desktop Host 的本地进程信息不进入这些参数。
 
 ## MCP Boundary
 
@@ -45,8 +52,12 @@ Agent Server 只读取 official MCP client config。Desktop Host 负责本地 li
 
 ```json
 {
-  "transport": "http",
-  "url": "http://127.0.0.1:<port>/mcp"
+  "servers": {
+    "dlubal-rfem-mcp_server": {
+      "transport": "http",
+      "url": "http://127.0.0.1:<port>/mcp"
+    }
+  }
 }
 ```
 
@@ -80,7 +91,9 @@ Eval 断言主线输出结构、禁止项和 LangSmith dataset 导出，不再�
 
 ## Versioning Rules
 
-- schema 变更必须同步 `packages/tool-contracts`、Python、Rust、TypeScript 和当前态文档。
-- 新 MCP server 必须提供 manifest、tests 和 Desktop Host lifecycle adapter。
+- MCP tool schema、工具列表和调用协议必须来自 FastMCP / MCP 官方机制，不维护自研 manifest 副本。
+- 新 MCP server 必须位于 `apps/mcp-servers/<provider>`，提供 FastMCP server、`pyproject.toml`、tests 和 Desktop Host lifecycle adapter。
+- Native LangChain tools 的唯一装配入口是 `apps/agent-server/app/agent/tools.py`；MCP tools 继续由外部 MCP server 暴露，并通过 `app/agent/mcp.py` 的 official MCP config loader 加载。
+- Deep Agents skills 的唯一内置磁盘入口是 `apps/agent-server/skills/<skill-name>/SKILL.md`；`app/agent/skills` 不使用，skills 不和 callable tools 混放。
 - 删除旧字段必须删除 reader/writer/facade/test，不保留静默兼容层。
 - Knowledge/RAG、长期记忆和 user-managed MCP 必须由单独计划落地。

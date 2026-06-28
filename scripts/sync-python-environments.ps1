@@ -8,17 +8,11 @@ $ErrorActionPreference = "Stop"
 
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..")).Path
 
-$runtimeAgent = Join-Path $root ".venvs\agent-server"
-$runtimeRfem = Join-Path $root ".venvs\dlubal-rfem-mcp"
 $devAgent = Join-Path $root "apps\agent-server\.venv"
-$devContracts = Join-Path $root "packages\tool-contracts\.venv"
-$devRfem = Join-Path $root "packages\mcp-servers\dlubal-rfem\.venv"
+$devRfem = Join-Path $root "apps\mcp-servers\dlubal-rfem\.venv"
 
 $allowedVenvs = @(
-    $runtimeAgent,
-    $runtimeRfem,
     $devAgent,
-    $devContracts,
     $devRfem
 ) | ForEach-Object {
     [System.IO.Path]::GetFullPath($_).TrimEnd('\')
@@ -100,60 +94,6 @@ function Invoke-InDirectory {
     }
 }
 
-function Sync-ProjectIntoVenv {
-    param(
-        [Parameter(Mandatory = $true)]
-        [string]$ProjectPath,
-        [Parameter(Mandatory = $true)]
-        [string]$VenvPath,
-        [string[]]$SyncArgs = @()
-    )
-
-    $target = Resolve-AllowedVenvPath -Path $VenvPath
-    $previousVenv = $env:VIRTUAL_ENV
-
-    try {
-        $env:VIRTUAL_ENV = $target
-        Invoke-InDirectory -Path $ProjectPath -Script {
-            & uv sync --active @SyncArgs
-        }
-    }
-    finally {
-        $env:VIRTUAL_ENV = $previousVenv
-    }
-}
-
-function Install-RuntimeAgentServer {
-    Write-Host "Syncing runtime Agent Server dependencies"
-    $python = Join-Path $runtimeAgent "Scripts\python.exe"
-    $agentProject = Join-Path $root "apps\agent-server"
-    $contractsProject = Join-Path $root "packages\tool-contracts"
-    Sync-ProjectIntoVenv `
-        -ProjectPath $agentProject `
-        -VenvPath $runtimeAgent `
-        -SyncArgs @("--frozen", "--no-dev")
-    & uv pip install --python $python --no-deps -e $agentProject -e $contractsProject
-    & uv pip check --python $python
-}
-
-function Install-RuntimeRfemMcp {
-    $python = Join-Path $runtimeRfem "Scripts\python.exe"
-    $project = Join-Path $root "packages\mcp-servers\dlubal-rfem"
-    Write-Host "Syncing runtime RFEM MCP dependencies"
-    Sync-ProjectIntoVenv `
-        -ProjectPath $project `
-        -VenvPath $runtimeRfem `
-        -SyncArgs @("--frozen", "--no-dev")
-    & uv pip install --python $python --no-deps -e $project
-
-    if (-not $SkipDlubalSchema) {
-        & (Join-Path $PSScriptRoot "install-dlubal-pydantic-schema.ps1") -VenvPath $runtimeRfem
-    }
-    else {
-        & uv pip check --python $python
-    }
-}
-
 function Sync-UvProject {
     param(
         [Parameter(Mandatory = $true)]
@@ -168,7 +108,7 @@ function Sync-UvProject {
 
 function Install-RfemDevDependencies {
     $python = Join-Path $devRfem "Scripts\python.exe"
-    $project = Join-Path $root "packages\mcp-servers\dlubal-rfem"
+    $project = Join-Path $root "apps\mcp-servers\dlubal-rfem"
     Write-Host "Syncing RFEM MCP development dependencies"
     Sync-UvProject -ProjectPath $project -SyncArgs @("--frozen", "--extra", "test")
     & uv pip install --python $python --no-deps -e $project
@@ -181,17 +121,8 @@ function Install-RfemDevDependencies {
     }
 }
 
-New-UvVenv -Path $runtimeAgent -Prompt "opendesign-agent-runtime"
-Install-RuntimeAgentServer
-
-New-UvVenv -Path $runtimeRfem -Prompt "opendesign-rfem-runtime"
-Install-RuntimeRfemMcp
-
 New-UvVenv -Path $devAgent -Prompt "agent-server"
 Sync-UvProject -ProjectPath (Join-Path $root "apps\agent-server")
-
-New-UvVenv -Path $devContracts -Prompt "tool-contracts"
-Sync-UvProject -ProjectPath (Join-Path $root "packages\tool-contracts")
 
 New-UvVenv -Path $devRfem -Prompt "dlubal-rfem-mcp"
 Install-RfemDevDependencies

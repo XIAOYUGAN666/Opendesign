@@ -49,11 +49,7 @@ struct HttpResponse {
     body: String,
 }
 
-pub async fn wait_for_mcp_tools_endpoint(
-    endpoint: &str,
-    timeout: Duration,
-    expected_min_tools: usize,
-) -> bool {
+pub async fn wait_for_mcp_tools_endpoint(endpoint: &str, timeout: Duration) -> bool {
     let endpoint = match parse_http_endpoint(endpoint) {
         Ok(endpoint) => endpoint,
         Err(_) => return false,
@@ -61,10 +57,9 @@ pub async fn wait_for_mcp_tools_endpoint(
     let deadline = Instant::now() + timeout;
     loop {
         let endpoint = endpoint.clone();
-        let probe = tokio::task::spawn_blocking(move || {
-            mcp_tools_endpoint_healthy_blocking(&endpoint, expected_min_tools)
-        })
-        .await;
+        let probe =
+            tokio::task::spawn_blocking(move || mcp_tools_endpoint_healthy_blocking(&endpoint))
+                .await;
         if matches!(probe, Ok(Ok(()))) {
             return true;
         }
@@ -75,10 +70,7 @@ pub async fn wait_for_mcp_tools_endpoint(
     }
 }
 
-fn mcp_tools_endpoint_healthy_blocking(
-    endpoint: &HttpEndpoint,
-    expected_min_tools: usize,
-) -> Result<()> {
+fn mcp_tools_endpoint_healthy_blocking(endpoint: &HttpEndpoint) -> Result<()> {
     let initialize = serde_json::json!({
         "jsonrpc": "2.0",
         "id": 1,
@@ -124,16 +116,10 @@ fn mcp_tools_endpoint_healthy_blocking(
     let response = send_http_json(endpoint, "POST", Some(&tools_list), session_id.as_deref())?;
     ensure_success(&response)?;
     let tools = parse_json_rpc_response(&response)?;
-    let tools = tools
+    tools
         .pointer("/result/tools")
         .and_then(Value::as_array)
         .ok_or_else(|| anyhow!("MCP tools/list did not return a tools array"))?;
-    if tools.len() < expected_min_tools {
-        return Err(anyhow!(
-            "MCP tools/list returned {} tools, expected at least {expected_min_tools}",
-            tools.len()
-        ));
-    }
 
     if session_id.is_some() {
         let _ = send_http_json(endpoint, "DELETE", None, session_id.as_deref());

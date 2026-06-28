@@ -1,1 +1,0 @@
-"""Frontend headless tool schemas."""

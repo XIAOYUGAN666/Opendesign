@@ -1,14 +1,12 @@
-use std::{collections::HashMap, fs, path::Path, sync::Arc, time::Duration};
+use std::{collections::HashMap, fs, sync::Arc, time::Duration};
 
+use crate::domain::mcp_server::McpServerSnapshot;
 use anyhow::{anyhow, Context, Result};
-use serde_json::json;
-
-use crate::domain::{mcp_manifest::McpManifest, mcp_server::McpServerSnapshot};
 
 use super::{
     config_store::default_mcp_server_config_path,
     health_check::wait_for_mcp_tools_endpoint,
-    mcp_server_runtime::McpServerRuntimeAdapter,
+    mcp_server_runtime::{official_mcp_config_document, McpServerRuntimeAdapter},
     port_allocator::default_rfem_mcp_port,
     process_supervisor::{
         mcp_server_is_tracked, run_mcp_server_process_check, spawn_mcp_server,
@@ -83,7 +81,6 @@ pub async fn install_mcp_server_with_registry(
 ) -> Result<McpServerSnapshot> {
     let adapter = registry.get(server_id)?;
     let install = adapter.install()?;
-    read_matching_mcp_manifest(server_id, &install.manifest_path)?;
     if run_preflight {
         if let Some(preflight) = install.preflight.as_ref() {
             run_mcp_server_process_check(preflight).await?;
@@ -98,7 +95,6 @@ pub async fn start_mcp_server_with_registry(
     readiness_timeout: Duration,
 ) -> Result<McpServerSnapshot> {
     let adapter = registry.get(server_id)?;
-    read_matching_mcp_manifest(server_id, &adapter.manifest_path())?;
 
     let launch = match adapter.launch_spec() {
         Ok(launch) => launch,
@@ -115,18 +111,12 @@ pub async fn start_mcp_server_with_registry(
             return Ok(error_snapshot(server_id, error.to_string()));
         }
     };
-    if !wait_for_mcp_tools_endpoint(
-        &health.endpoint,
-        readiness_timeout,
-        health.expected_tool_count,
-    )
-    .await
-    {
+    if !wait_for_mcp_tools_endpoint(&health.endpoint, readiness_timeout).await {
         let _ = stop_mcp_server_process(server_id).await;
         return Ok(error_snapshot(server_id, health.readiness_error));
     }
 
-    persist_mcp_config(&launch.endpoint)?;
+    persist_mcp_config(server_id, &launch.endpoint)?;
     Ok(snapshot(server_id, "running", Some(launch.endpoint), None))
 }
 
@@ -147,13 +137,7 @@ pub async fn refresh_mcp_server_health_with_registry(
     let adapter = registry.get(server_id)?;
     let health = adapter.health_spec()?;
     let tracked = mcp_server_is_tracked(server_id).await;
-    let ready = tracked
-        && wait_for_mcp_tools_endpoint(
-            &health.endpoint,
-            readiness_timeout,
-            health.expected_tool_count,
-        )
-        .await;
+    let ready = tracked && wait_for_mcp_tools_endpoint(&health.endpoint, readiness_timeout).await;
     if ready {
         Ok(snapshot(server_id, "running", Some(health.endpoint), None))
     } else if tracked {
@@ -163,31 +147,18 @@ pub async fn refresh_mcp_server_health_with_registry(
     }
 }
 
-fn persist_mcp_config(endpoint: &str) -> Result<()> {
+fn persist_mcp_config(server_id: &str, endpoint: &str) -> Result<()> {
     let path = default_mcp_server_config_path();
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    let config = json!({
-        "transport": "http",
-        "url": endpoint,
-    });
+    let config = official_mcp_config_document(server_id, endpoint);
     fs::write(
         &path,
         serde_json::to_string_pretty(&config).context("Failed to serialize MCP server config")?
             + "\n",
     )
     .with_context(|| format!("Failed to write MCP server config: {}", path.display()))
-}
-
-fn read_matching_mcp_manifest(server_id: &str, manifest_path: &Path) -> Result<McpManifest> {
-    let manifest = McpManifest::from_path(manifest_path)?;
-    if manifest.id != server_id {
-        return Err(anyhow!(
-            "MCP manifest ID does not match requested server: {server_id}"
-        ));
-    }
-    Ok(manifest)
 }
 
 fn error_snapshot(server_id: &str, error: String) -> McpServerSnapshot {

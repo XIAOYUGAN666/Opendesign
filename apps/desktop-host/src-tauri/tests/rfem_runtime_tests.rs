@@ -9,16 +9,22 @@ use std::{
 
 use opendesign_desktop_host::services::{
     health_check::{wait_for_mcp_tools_endpoint, wait_for_tcp_port},
-    rfem_runtime::resolve_rfem_runtime_from,
+    rfem_runtime::{default_rfem_python_path, resolve_rfem_runtime_from},
 };
 
 #[test]
-fn chooses_dedicated_rfem_mcp_python_and_shared_env() {
+fn defaults_rfem_mcp_python_to_package_venv() {
+    assert!(default_rfem_python_path()
+        .ends_with("apps/mcp-servers/dlubal-rfem/.venv/Scripts/python.exe"));
+}
+
+#[test]
+fn chooses_rfem_mcp_python_and_shared_env() {
     let temp = tempfile::tempdir().expect("temp");
     let python = temp
         .path()
-        .join(".venvs/dlubal-rfem-mcp/Scripts/python.exe");
-    let package_dir = temp.path().join("packages/mcp-servers/dlubal-rfem");
+        .join("apps/mcp-servers/dlubal-rfem/.venv/Scripts/python.exe");
+    let package_dir = temp.path().join("apps/mcp-servers/dlubal-rfem");
     let env_file = temp.path().join("apps/agent-server/.env");
     let history_path = temp.path().join("OpenDesign/tool-history/recent.json");
     fs::create_dir_all(python.parent().expect("python parent")).expect("python parent");
@@ -26,7 +32,6 @@ fn chooses_dedicated_rfem_mcp_python_and_shared_env() {
     fs::create_dir_all(env_file.parent().expect("env parent")).expect("env parent");
     fs::write(&python, "").expect("python");
     fs::write(package_dir.join("server.py"), "").expect("server");
-    fs::write(package_dir.join("manifest.json"), "{}").expect("manifest");
     fs::write(&env_file, "DLUBAL_RFEM_API_KEY=secret").expect("env");
 
     let runtime = resolve_rfem_runtime_from(
@@ -68,7 +73,6 @@ fn launch_spec_passes_env_file_path_without_expanding_secret() {
     fs::create_dir_all(env_file.parent().expect("env parent")).expect("env parent");
     fs::write(&python, "").expect("python");
     fs::write(package_dir.join("server.py"), "").expect("server");
-    fs::write(package_dir.join("manifest.json"), "{}").expect("manifest");
     fs::write(&env_file, "DLUBAL_RFEM_API_KEY=must-not-expand").expect("env");
     let runtime = resolve_rfem_runtime_from(
         vec![python],
@@ -101,7 +105,6 @@ fn configuration_check_reports_actionable_missing_key_without_file_contents() {
     fs::create_dir_all(env_file.parent().expect("env parent")).expect("env parent");
     fs::write(&python, "").expect("python");
     fs::write(package_dir.join("server.py"), "").expect("server");
-    fs::write(package_dir.join("manifest.json"), "{}").expect("manifest");
     fs::write(
         &env_file,
         "DLUBAL_RFEM_API_KEY=   \nOTHER_SECRET=must-not-leak",
@@ -134,7 +137,6 @@ fn configuration_check_accepts_process_override_or_env_file_key() {
     fs::create_dir_all(&package_dir).expect("package");
     fs::write(&python, "").expect("python");
     fs::write(package_dir.join("server.py"), "").expect("server");
-    fs::write(package_dir.join("manifest.json"), "{}").expect("manifest");
     fs::write(&env_file, "DLUBAL_RFEM_API_KEY=file-key").expect("env");
     let runtime = resolve_rfem_runtime_from(
         vec![python],
@@ -167,10 +169,10 @@ async fn mcp_readiness_requires_successful_tools_list() {
     let (endpoint, handle) = spawn_fake_mcp_server(vec![
         fake_initialize_response(),
         fake_initialized_response(),
-        fake_tools_list_response(2),
+        fake_tools_list_response(0),
     ]);
 
-    assert!(wait_for_mcp_tools_endpoint(&endpoint, Duration::from_secs(1), 2).await);
+    assert!(wait_for_mcp_tools_endpoint(&endpoint, Duration::from_secs(1)).await);
 
     handle.join().expect("fake server");
 }
@@ -181,7 +183,7 @@ async fn mcp_readiness_rejects_open_port_without_tools_list() {
         r#"{"jsonrpc":"2.0","id":1,"result":{}}"#,
     )]);
 
-    assert!(!wait_for_mcp_tools_endpoint(&endpoint, Duration::from_millis(200), 1).await);
+    assert!(!wait_for_mcp_tools_endpoint(&endpoint, Duration::from_millis(200)).await);
 
     handle.join().expect("fake server");
 }

@@ -13,6 +13,7 @@ vite.config.d.ts
 .worktrees/
 .langgraph_api/
 .run/
+.uv-cache/
 output/
 mcp.json
 .env*

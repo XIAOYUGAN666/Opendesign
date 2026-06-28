@@ -5,7 +5,7 @@ Status: Active
 Last Updated: 2026-06-28
 Scope: `apps/desktop-host/src-tauri`
 
-Tauri 层是本地 MCP server 生命周期控制面。它负责安装、启动、停止、健康检查、端口分配、进程监督、MCP manifest 读取和 official MCP config 写入。
+Tauri 层是本地 MCP server 生命周期控制面。它负责安装、启动、停止、健康检查、端口分配、进程监督和 official MCP config 写入。
 
 ## 职责
 
@@ -34,7 +34,6 @@ apps/desktop-host/src-tauri/src/
     mcp_servers.rs
     tool_history.rs
   domain/
-    mcp_manifest.rs
     mcp_server.rs
     permission_policy.rs
     plugin_catalog.rs
@@ -68,14 +67,13 @@ MCP lifecycle 通过 adapter trait 泛化：
 ```rust
 pub trait McpServerRuntimeAdapter {
     fn server_id(&self) -> &str;
-    fn manifest_path(&self) -> PathBuf;
     fn install(&self) -> Result<McpServerInstallResult>;
     fn launch_spec(&self) -> Result<McpServerLaunchSpec>;
     fn health_spec(&self) -> Result<McpServerHealthSpec>;
 }
 ```
 
-RFEM 是第一个 adapter，不是 Agent Server 主线特例。
+RFEM 是第一个 adapter，不是 Agent Server 主线特例。MCP 工具列表来自运行中的 FastMCP server 的 `tools/list`，不从本地 manifest 文件复制。
 
 ## Commands
 

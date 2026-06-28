@@ -11,8 +11,7 @@ Scope: Windows desktop agent mainline
 
 - `apps/desktop-host`
 - `apps/agent-server`
-- `packages/mcp-servers`
-- `packages/tool-contracts`
+- `apps/mcp-servers`
 - `scripts/smoke-mainline-local.ps1`
 - `scripts/smoke-core-loop.ps1`
 
@@ -33,5 +32,5 @@ Scope: Windows desktop agent mainline
 
 - 改动架构边界时同步更新架构文档。
 - 改动验证方式时同步更新 `docs/DOCS_UPDATE_PLAYBOOK.md`。
-- 改动 MCP manifest、plugin manifest、permission policy、interrupt payload 或 eval schema 时同步更新 `packages/tool-contracts` 示例。
+- 改动 MCP server、工具策略、官方 MCP config 或验证方式时同步更新对应 `apps/mcp-servers`、Agent Server、Desktop Host 和当前态文档。
 - 不要在当前态文档中引用已经删除的旧路径。

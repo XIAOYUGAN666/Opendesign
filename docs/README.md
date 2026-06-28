@@ -9,8 +9,7 @@ Scope: Windows desktop agent mainline
 
 - `apps/desktop-host`：Tauri + assistant-ui 桌面宿主，负责 UI、本地 MCP server 生命周期和本地进程状态。
 - `apps/agent-server`：本地 LangGraph Agent Server，导出 Deep Agents mainline `agent`。
-- `packages/mcp-servers`：第一方 MCP server，例如 `dlubal-rfem`。
-- `packages/tool-contracts`：MCP manifest、plugin manifest、permission policy、interrupt payload 和 eval schema。
+- `apps/mcp-servers`：第一方 FastMCP server，例如 `dlubal-rfem`。
 - `scripts/smoke-mainline-local.ps1`：本地主线全量 smoke。
 - `scripts/smoke-core-loop.ps1`：核心闭环 smoke。
 
@@ -22,4 +21,4 @@ Scope: Windows desktop agent mainline
 - 文档治理：`DOCS_GOVERNANCE.md`
 - 文档更新清单：`DOCS_UPDATE_PLAYBOOK.md`
 
-新增能力时，先判断它属于 Desktop Host、Agent Server、MCP server 还是 contracts，再落到对应目录。
+新增能力时，先判断它属于 Desktop Host、Agent Server 还是 MCP server，再落到对应目录。MCP 工具协议、schema 生成和工具发现优先使用 FastMCP、MCP 和 LangChain MCP adapter 的官方机制。

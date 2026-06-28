@@ -9,22 +9,23 @@
 | 区域 | 命令 | 结果 |
 | --- | --- | --- |
 | Agent Server eval | `cd D:\AI\Opendesign\apps\agent-server; uv run pytest tests/evals/test_agent_canaries.py -q` | 1 passed |
-| Agent Server full | `cd D:\AI\Opendesign\apps\agent-server; uv run pytest -q` | 48 passed |
-| Agent Server missing MCP interrupt | `cd D:\AI\Opendesign\apps\agent-server; uv run pytest tests/agent/mainline/test_mcp_missing_interrupt_contract.py tests/agent/mainline/test_params.py -q` | 3 passed; middleware interrupts before agent execution when `context.enabled_mcp_servers` requests a server absent from official MCP config |
-| Tool contracts | `cd D:\AI\Opendesign\packages\tool-contracts; uv run pytest tests/test_schemas.py -q` | 6 passed |
+| Agent Server full | `cd D:\AI\Opendesign\apps\agent-server; uv run python -m pytest -q` | 53 passed |
+| Agent Server missing MCP interrupt | `cd D:\AI\Opendesign\apps\agent-server; uv run python -m pytest tests/agent/test_mcp_missing_interrupt_contract.py tests/agent/test_params.py -q` | 6 passed; middleware interrupts before agent execution when `context.enabled_mcp_servers` requests a server absent from official MCP config |
+| Tool contracts | 无当前命令 | `packages/tool-contracts` 已删除；当前工具 schema、工具发现和调用协议来自 FastMCP / MCP / LangChain MCP adapter |
 | Desktop renderer | `cd D:\AI\Opendesign\apps\desktop-host; npm test -- --run; npm run build` | 21 files / 37 tests passed; build passed with Vite chunk-size warning |
 | Desktop Streamdown renderer | `cd D:\AI\Opendesign\apps\desktop-host; npm test -- --run src/components/assistant-ui/streamdown-text.test.tsx` | 1 file / 2 tests passed; verifies code/math/Mermaid/CJK plugins and safe defaults are passed to `StreamdownTextPrimitive` |
 | Desktop ToolFallback states | `cd D:\AI\Opendesign\apps\desktop-host; npm test -- --run src/components/assistant-ui/tool-fallback.test.tsx` | 1 file / 4 tests passed; verifies running, complete, incomplete error, and requires-action approval/resume UI |
 | Desktop interrupt resume panel | `cd D:\AI\Opendesign\apps\desktop-host; npm test -- --run src/assistant/interrupts/LangChainInterruptPanel.test.tsx` | 1 file / 1 test passed; verifies `Command({ resume })` submission through `useLangChainSubmit` |
 | Desktop Host Rust | `cd D:\AI\Opendesign\apps\desktop-host\src-tauri; cargo test` | full cargo test passed |
-| RFEM MCP package | `cd D:\AI\Opendesign\packages\mcp-servers\dlubal-rfem; uv run pytest -q` | 58 passed, 5 dependency warnings |
+| RFEM MCP package | `cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem; uv run --extra test python -m pytest -q` | 58 passed；真实 RFEM E2E 仍需本机 RFEM 环境 |
 | RFEM MCP local readiness | `fastmcp.Client(mcp)` against package app with `OPENDESIGN_ENV_FILE=apps/agent-server/.env` | 18 tools enumerated; `dlubal_rfem_health_check` reported `rfemProcessRunning=false` / `rfemApiConnected=false`; `dlubal_rfem_start_rfem` blocked because `RFEM6.exe` was not found |
 | LangGraph dev startup | `cd D:\AI\Opendesign\apps\agent-server; uv run langgraph dev --no-browser --host 127.0.0.1 --port 2024` | `/docs` returned 200; assistants search exposed `graph_id=agent` |
 | LangGraph context-first canary | SDK `threads.create` + `runs.stream` against `http://127.0.0.1:2024`, assistant graph `agent` | 18 stream events; `state_keys` included `structured_response`; no stream errors |
 | LangGraph todo canary | SDK `threads.create` + `runs.stream` against `http://127.0.0.1:2024`, assistant graph `agent` | 12 stream events; `write_todos` tool call observed; `state_keys` included `todos` |
-| Core loop smoke | `cd D:\AI\Opendesign; powershell -NoProfile -ExecutionPolicy Bypass -File scripts\smoke-core-loop.ps1` | contracts 6 passed, agent mainline 25 passed, frontend 7 passed, Rust smoke tests 10 passed |
+| Core loop smoke | `cd D:\AI\Opendesign; powershell -NoProfile -ExecutionPolicy Bypass -File scripts\smoke-core-loop.ps1` | agent gate 30 passed、desktop frontend 7 passed、Tauri MCP gate 8 passed；不再运行已删除的 tool-contracts tests |
+| Mainline local smoke | `cd D:\AI\Opendesign; powershell -NoProfile -ExecutionPolicy Bypass -File scripts\smoke-mainline-local.ps1` | passed；Agent Server 48 passed、desktop 21 files / 37 tests passed、build passed with Vite chunk-size warning、cargo test/check passed、legacy scan passed |
 | Smoke parser | PowerShell parser on `scripts\smoke-mainline-local.ps1` | no parse errors |
-| Current-state grep | `git grep -n -E` legacy-token scan over `apps packages docs scripts` | 285 total historical matches; 7 non-historical matches limited to official `assistant-stream` transitive lockfile entries and one current-state docs line that explicitly says the old frontend runtime is no longer used |
+| Current-state grep | legacy-token scan over current source paths | smoke excludes generated `.langgraph_api`, `.venv`, `.run`, `.uv-cache` and `*.egg-info`; current source scan passed |
 | Lockfile dependency check | `node` package dependency inspection + `npm ls assistant-stream --all` | app direct dependencies do not include `assistant-stream`, `@assistant-ui/react-langgraph`, or `@assistant-ui/react-markdown`; `assistant-stream` appears only through official assistant-ui packages |
 | Graphify | `graphify update .` | graph rebuilt |
 
@@ -40,7 +41,7 @@ uv run langgraph dev --no-browser
 
 结果：
 
-- pytest：48 passed。
+- pytest：53 passed。
 - Agent Server API URL：`http://127.0.0.1:2024`。
 - Docs URL：`http://127.0.0.1:2024/docs`。
 - Studio URL：`https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024`。
@@ -73,19 +74,20 @@ cargo test
 结果：
 
 - Cargo tests：passed。
+- `cargo check`：passed。
 
 ## RFEM MCP Package
 
 命令：
 
 ```powershell
-cd D:\AI\Opendesign\packages\mcp-servers\dlubal-rfem
-uv run --extra test pytest -q
+cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem
+uv run --extra test python -m pytest -q
 ```
 
 结果：
 
-- pytest：58 passed, 5 dependency warnings。
+- pytest：58 passed。
 - Local RFEM readiness：MCP app enumerated 18 tools, but true RFEM E2E is blocked on this machine because no RFEM/Dlubal process is running and `RFEM6.exe` was not found. See `docs/superpowers/evidence/dlubal-rfem-mcp-e2e-local-attempt-2026-06-28.md`.
 
 ## Canary Runs
@@ -109,12 +111,12 @@ uv run --extra test pytest -q
 | 后端旧 graph/routing/model/control-plane | 已删除 | `test_legacy_backend_removed.py` |
 | 前端旧 adapter、approval 和 manager surface | 已删除 | `legacyFrontendRemoved.test.ts` |
 | 桌面壳旧本地 agent 控制面 | 已删除 | `legacy_desktop_surface_removed_tests.rs` |
-| Tool contracts 旧 schema/examples | 已删除 | `test_legacy_governance_contracts_are_removed` |
+| Tool contracts 旧 schema/examples | 已删除 | `packages/tool-contracts` 已从当前代码树删除；当前态 docs 不再把它列为事实入口 |
 | 当前态 docs/smoke 旧主线引用 | 已清理 | grep gate |
 
 ## 验收清单
 
-- `apps/agent-server/langgraph.json` 使用 mainline agent export。
+- `apps/agent-server/langgraph.json` 使用 `./app/agent/agent.py:make_agent`。
 - Frontend 使用 `@assistant-ui/react-langchain`。
 - Frontend 从 LangChain state 渲染 `todos`。
 - Model Selector 只暴露 backend allowlist models。
@@ -132,6 +134,6 @@ uv run --extra test pytest -q
 | `docs/DEVELOPMENT_TESTING.md` | 是 | 替换手动联调和 smoke 步骤。 |
 | `docs/CHANGELOG.md` | 是 | 记录 contracts/docs/smoke cleanup。 |
 | `docs/DOCS_UPDATE_PLAYBOOK.md` | 是 | 更新事实入口和推荐验证命令。 |
-| `packages/mcp-servers/dlubal-rfem/README.md` | 否 | 已在前序 MCP E2E 任务中描述 official MCP config 边界。 |
-| `packages/tool-contracts` schema/examples | 是 | 删除旧 schema/examples，更新 MCP manifest 和 eval schema。 |
+| `apps/mcp-servers/dlubal-rfem/README.md` | 是 | 描述 FastMCP server、Desktop Host lifecycle 和 official MCP config 边界。 |
+| `packages/tool-contracts` schema/examples | 是 | 当前已删除；MCP schema/tool list/call contract 改由 FastMCP / MCP / LangChain MCP adapter 负责。 |
 | 其他当前态文档 | 是 | 总览、架构索引、Agent Server、frontend 和 contract 文档已同步。 |

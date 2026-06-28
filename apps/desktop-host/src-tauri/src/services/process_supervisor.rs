@@ -26,6 +26,12 @@ pub struct AgentServerRuntimePaths {
     pub mcp_server_config_path: PathBuf,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentServerCommand {
+    pub program: PathBuf,
+    pub args: Vec<String>,
+}
+
 pub fn agent_server_environment(paths: &AgentServerRuntimePaths) -> HashMap<String, String> {
     HashMap::from([(
         "OPENDESIGN_MCP_SERVER_CONFIG_PATH".to_string(),
@@ -67,8 +73,11 @@ pub async fn spawn_agent_server(runtime_paths: AgentServerRuntimePaths) -> Resul
         return Ok(());
     }
 
-    let child = Command::new(agent_server_langgraph_path())
+    let command = agent_server_command();
+    let child = Command::new(command.program)
+        .args(command.args)
         .arg("dev")
+        .arg("--no-browser")
         .arg("--host")
         .arg("127.0.0.1")
         .arg("--port")
@@ -152,17 +161,25 @@ pub async fn agent_server_spawn_decision_for_addr(addr: SocketAddr) -> AgentServ
     }
 }
 
-pub fn default_agent_server_langgraph_path() -> PathBuf {
-    workspace_root().join(".venvs/agent-server/Scripts/langgraph.exe")
+pub fn default_agent_server_command() -> AgentServerCommand {
+    AgentServerCommand {
+        program: PathBuf::from("uv"),
+        args: vec!["run".to_string(), "langgraph".to_string()],
+    }
 }
 
 pub fn default_agent_server_cwd() -> PathBuf {
     workspace_root().join("apps/agent-server")
 }
 
-fn agent_server_langgraph_path() -> PathBuf {
-    configured_path("OPENDESIGN_AGENT_SERVER_LANGGRAPH")
-        .unwrap_or_else(default_agent_server_langgraph_path)
+fn agent_server_command() -> AgentServerCommand {
+    configured_path("OPENDESIGN_AGENT_SERVER_LANGGRAPH").map_or_else(
+        default_agent_server_command,
+        |program| AgentServerCommand {
+            program,
+            args: Vec::new(),
+        },
+    )
 }
 
 fn agent_server_child() -> &'static Mutex<Option<Child>> {

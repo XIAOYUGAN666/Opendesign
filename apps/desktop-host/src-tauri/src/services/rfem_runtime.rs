@@ -7,8 +7,6 @@ use std::{
 use anyhow::{anyhow, Context, Result};
 use tokio::process::Command;
 
-use crate::domain::mcp_manifest::McpManifest;
-
 use super::{
     config_store::default_tool_history_path,
     mcp_server_runtime::{
@@ -18,6 +16,7 @@ use super::{
 };
 
 pub const RFEM_MCP_SERVER_ID: &str = "dlubal-rfem-mcp_server";
+pub const RFEM_MCP_ENDPOINT_PATH: &str = "/mcp";
 
 #[derive(Debug, Clone)]
 pub struct RfemInstallRuntime {
@@ -26,10 +25,6 @@ pub struct RfemInstallRuntime {
 }
 
 impl RfemInstallRuntime {
-    pub fn manifest_path(&self) -> PathBuf {
-        self.package_dir.join("manifest.json")
-    }
-
     pub async fn preflight(&self) -> Result<()> {
         let status = Command::new(&self.python)
             .arg("-c")
@@ -67,10 +62,6 @@ pub struct RfemRuntime {
 }
 
 impl RfemRuntime {
-    pub fn manifest_path(&self) -> PathBuf {
-        self.package_dir.join("manifest.json")
-    }
-
     pub fn launch_spec(&self, port: u16) -> McpServerProcessSpec {
         let mut env = BTreeMap::new();
         env.insert(
@@ -164,7 +155,6 @@ pub struct RfemMcpServerRuntimeAdapter {
     install_error: Option<String>,
     runtime: Option<RfemRuntime>,
     runtime_error: Option<String>,
-    manifest_path: PathBuf,
     port: u16,
 }
 
@@ -172,17 +162,11 @@ impl RfemMcpServerRuntimeAdapter {
     pub fn from_environment(port: u16) -> Self {
         let install_result = resolve_rfem_install_runtime();
         let runtime_result = resolve_rfem_runtime();
-        let manifest_path = install_result
-            .as_ref()
-            .map(RfemInstallRuntime::manifest_path)
-            .or_else(|_| runtime_result.as_ref().map(RfemRuntime::manifest_path))
-            .unwrap_or_else(|_| configured_rfem_package_dir().join("manifest.json"));
         Self {
             install_runtime: install_result.as_ref().ok().cloned(),
             install_error: install_result.err().map(|error| error.to_string()),
             runtime: runtime_result.as_ref().ok().cloned(),
             runtime_error: runtime_result.err().map(|error| error.to_string()),
-            manifest_path,
             port,
         }
     }
@@ -193,7 +177,6 @@ impl RfemMcpServerRuntimeAdapter {
         port: u16,
     ) -> Self {
         Self {
-            manifest_path: install_runtime.manifest_path(),
             install_runtime: Some(install_runtime),
             install_error: None,
             runtime: Some(runtime),
@@ -216,10 +199,6 @@ impl McpServerRuntimeAdapter for RfemMcpServerRuntimeAdapter {
         RFEM_MCP_SERVER_ID
     }
 
-    fn manifest_path(&self) -> PathBuf {
-        self.manifest_path.clone()
-    }
-
     fn install(&self) -> Result<McpServerInstallResult> {
         let runtime = self.install_runtime.as_ref().ok_or_else(|| {
             anyhow!(self
@@ -228,7 +207,6 @@ impl McpServerRuntimeAdapter for RfemMcpServerRuntimeAdapter {
                 .unwrap_or_else(|| { "RFEM install runtime is unavailable".to_string() }))
         })?;
         Ok(McpServerInstallResult {
-            manifest_path: runtime.manifest_path(),
             preflight: Some(runtime.preflight_spec()),
         })
     }
@@ -249,10 +227,8 @@ impl McpServerRuntimeAdapter for RfemMcpServerRuntimeAdapter {
     }
 
     fn health_spec(&self) -> Result<McpServerHealthSpec> {
-        let manifest = McpManifest::from_path(&self.manifest_path)?;
         Ok(McpServerHealthSpec {
             endpoint: self.endpoint()?,
-            expected_tool_count: manifest.tools.len(),
             readiness_error:
                 "RFEM MCP server did not complete MCP initialize/tools/list before timeout"
                     .to_string(),
@@ -262,10 +238,9 @@ impl McpServerRuntimeAdapter for RfemMcpServerRuntimeAdapter {
 
 impl RfemMcpServerRuntimeAdapter {
     fn endpoint(&self) -> Result<String> {
-        let manifest = McpManifest::from_path(&self.manifest_path)?;
         Ok(format!(
-            "http://{}:{}{}",
-            manifest.transport.host, self.port, manifest.transport.path
+            "http://127.0.0.1:{}{}",
+            self.port, RFEM_MCP_ENDPOINT_PATH
         ))
     }
 }
@@ -274,7 +249,7 @@ pub fn resolve_rfem_runtime() -> Result<RfemRuntime> {
     let workspace_root = workspace_root();
     let python_candidates = configured_or_default(
         "OPENDESIGN_RFEM_PYTHON",
-        workspace_root.join(".venvs/dlubal-rfem-mcp/Scripts/python.exe"),
+        workspace_root.join("apps/mcp-servers/dlubal-rfem/.venv/Scripts/python.exe"),
     );
     let package_dir = configured_rfem_package_dir();
     let env_file = configured_path("OPENDESIGN_ENV_FILE")
@@ -288,18 +263,18 @@ pub fn resolve_rfem_runtime() -> Result<RfemRuntime> {
 }
 
 pub fn resolve_rfem_install_runtime() -> Result<RfemInstallRuntime> {
-    let workspace_root = workspace_root();
     resolve_rfem_install_runtime_from(
-        configured_or_default(
-            "OPENDESIGN_RFEM_PYTHON",
-            workspace_root.join(".venvs/dlubal-rfem-mcp/Scripts/python.exe"),
-        ),
+        configured_or_default("OPENDESIGN_RFEM_PYTHON", default_rfem_python_path()),
         configured_rfem_package_dir(),
     )
 }
 
+pub fn default_rfem_python_path() -> PathBuf {
+    workspace_root().join("apps/mcp-servers/dlubal-rfem/.venv/Scripts/python.exe")
+}
+
 pub fn default_rfem_package_dir() -> PathBuf {
-    workspace_root().join("packages/mcp-servers/dlubal-rfem")
+    workspace_root().join("apps/mcp-servers/dlubal-rfem")
 }
 
 pub fn configured_rfem_package_dir() -> PathBuf {
@@ -318,7 +293,7 @@ pub fn resolve_rfem_runtime_from(
 ) -> Result<RfemRuntime> {
     let python = first_matching(python_candidates, Path::is_file)
         .ok_or_else(|| anyhow!("RFEM MCP runtime Python executable was not found"))?;
-    if !package_dir.join("server.py").is_file() || !package_dir.join("manifest.json").is_file() {
+    if !package_dir.join("server.py").is_file() {
         return Err(anyhow!("RFEM MCP runtime package directory is incomplete"));
     }
     if !env_file.is_file() {
@@ -341,7 +316,7 @@ pub fn resolve_rfem_install_runtime_from(
 ) -> Result<RfemInstallRuntime> {
     let python = first_matching(python_candidates, Path::is_file)
         .ok_or_else(|| anyhow!("RFEM MCP runtime Python executable was not found"))?;
-    if !package_dir.join("server.py").is_file() || !package_dir.join("manifest.json").is_file() {
+    if !package_dir.join("server.py").is_file() {
         return Err(anyhow!("RFEM MCP runtime package directory is incomplete"));
     }
     Ok(RfemInstallRuntime {

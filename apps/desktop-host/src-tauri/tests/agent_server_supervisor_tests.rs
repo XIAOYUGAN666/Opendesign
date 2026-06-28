@@ -1,19 +1,23 @@
 use std::{
     io::{Read, Write},
     net::{SocketAddr, TcpListener},
-    path::Path,
+    path::{Path, PathBuf},
     thread,
 };
 
 use opendesign_desktop_host::services::process_supervisor::{
-    agent_server_spawn_decision_for_addr, default_agent_server_cwd,
-    default_agent_server_langgraph_path, AgentServerSpawnDecision,
+    agent_server_spawn_decision_for_addr, default_agent_server_command, default_agent_server_cwd,
+    AgentServerSpawnDecision,
 };
 
 #[test]
-fn defaults_agent_server_to_dedicated_venv() {
-    assert!(default_agent_server_langgraph_path()
-        .ends_with(Path::new(".venvs/agent-server/Scripts/langgraph.exe")));
+fn defaults_agent_server_to_uv_langgraph_dev_command() {
+    let command = default_agent_server_command();
+    assert_eq!(command.program, PathBuf::from("uv"));
+    assert_eq!(
+        command.args,
+        vec!["run".to_string(), "langgraph".to_string()]
+    );
     assert!(default_agent_server_cwd().ends_with(Path::new("apps/agent-server")));
 }
 

@@ -44,7 +44,6 @@ function Assert-NoLegacyMainline {
     "apps\desktop-host\src",
     "apps\desktop-host\src-tauri\src",
     "apps\desktop-host\src-tauri\tests",
-    "packages\tool-contracts",
     "scripts"
   )
   $files = foreach ($path in $paths) {
@@ -54,7 +53,7 @@ function Assert-NoLegacyMainline {
   $matches = $files |
     Where-Object {
       $_.FullName -ne $scriptPath -and
-      $_.FullName -notmatch "\\(__pycache__|\.pytest_cache|node_modules|dist|target)\\"
+      $_.FullName -notmatch "\\(__pycache__|\.pytest_cache|\.langgraph_api|\.venv|\.run|\.uv-cache|node_modules|dist|target|[^\\]+\.egg-info)\\"
     } |
     Select-String -Pattern $patterns
   if ($matches) {
@@ -71,16 +70,6 @@ $env:TMP = $pytestTmp
 $env:TEMP = $pytestTmp
 $env:PYTEST_DEBUG_TEMPROOT = $pytestTmp
 $env:PYTEST_ADDOPTS = "-p no:cacheprovider"
-
-Invoke-Step "contracts" {
-  Push-Location (Join-Path $root "packages\tool-contracts")
-  try {
-    uv run python -m pytest -q
-  }
-  finally {
-    Pop-Location
-  }
-}
 
 Invoke-Step "agent-server" {
   Push-Location (Join-Path $root "apps\agent-server")

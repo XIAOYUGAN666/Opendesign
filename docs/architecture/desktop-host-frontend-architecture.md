@@ -35,7 +35,18 @@ apps/desktop-host/src/
     AssistantShell.tsx
     RuntimeProvider.tsx
     ThreadView.tsx
-    TodoList.tsx
+    ThreadModelSelector.tsx
+    modelCatalog.ts
+    interrupts/
+      LangChainInterruptPanel.tsx
+    todoList/
+      DeepAgentTodoList.tsx
+  components/assistant-ui/
+    streamdown-text.tsx
+    reasoning.tsx
+    tool-group.tsx
+    tool-fallback.tsx
+    thread.tsx
   mcp/
     McpServerManagerProvider.tsx
   lib/
@@ -75,10 +86,18 @@ UI 不依赖 RFEM 专用分支判断 server 生命周期。
 中断恢复使用 `@assistant-ui/react-langchain` interrupt hooks 与 LangGraph SDK：
 
 ```ts
-submit(null, { command: new Command({ resume }) })
+submit(null, { command: { resume } })
 ```
 
 前端不得在本地认为 approve 后直接执行工具。
+
+## 当前实现状态
+
+- `RuntimeProvider.tsx` 使用 `useStreamRuntime({ apiUrl: "http://127.0.0.1:2024", assistantId: "agent" })`。
+- `ThreadModelSelector.tsx` 把模型和 reasoning effort 写入 composer run config 的 `context`。
+- `DeepAgentTodoList.tsx` 通过 `useLangChainState("todos", [])` 渲染 Deep Agents todo state。
+- `LangChainInterruptPanel.tsx` 目前支持 approve/reject 两类 resume；side-effect tool 的 edit/respond 交互仍需后续 UI 扩展。
+- `thread.tsx` 已使用 `MessagePrimitive.GroupedParts`、`groupPartByType`、Streamdown、Reasoning、ToolGroup 和 ToolFallback。前端不维护自研 tool runtime state。
 
 ## 验证
 
