@@ -1,11 +1,14 @@
 import logging
 
 import pytest
+from langgraph.runtime import Runtime
 
+from app.agent.mainline import models
 from app.agent.mainline.models import (
     DEFAULT_MODEL_ID,
     MODEL_IDS,
     ModelSelection,
+    RuntimeModelMiddleware,
     create_enabled_model_catalog,
     resolve_model_selection,
 )
@@ -73,3 +76,32 @@ def test_openai_reasoning_effort_is_validated() -> None:
         logging.getLogger("test"),
     )
     assert selection.reasoning_effort is None
+
+
+def test_runtime_model_middleware_records_selection_in_runnable_metadata(monkeypatch: pytest.MonkeyPatch) -> None:
+    config = {"metadata": {}}
+    fake_model = object()
+    middleware = RuntimeModelMiddleware(
+        {"openai:gpt-5.4-mini-2026-03-17": fake_model},
+        SETTINGS,
+        logging.getLogger("test"),
+    )
+
+    class FakeRequest:
+        runtime = Runtime(
+            context=MainlineRuntimeContext(
+                model="openai:gpt-5.4-mini-2026-03-17",
+                reasoning_effort="low",
+            )
+        )
+
+        def override(self, **kwargs):
+            return kwargs
+
+    monkeypatch.setattr(models, "get_config", lambda: config)
+
+    result = middleware._override_request(FakeRequest())
+
+    assert result == {"model": fake_model}
+    assert config["metadata"]["context.model"] == "openai:gpt-5.4-mini-2026-03-17"
+    assert config["metadata"]["context.reasoning_effort"] == "low"

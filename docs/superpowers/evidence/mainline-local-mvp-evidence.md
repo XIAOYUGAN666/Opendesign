@@ -9,12 +9,13 @@
 | 区域 | 命令 | 结果 |
 | --- | --- | --- |
 | Agent Server eval | `cd D:\AI\Opendesign\apps\agent-server; uv run pytest tests/evals/test_agent_canaries.py -q` | 1 passed |
-| Agent Server full | `cd D:\AI\Opendesign\apps\agent-server; uv run pytest -q` | 45 passed |
+| Agent Server full | `cd D:\AI\Opendesign\apps\agent-server; uv run pytest -q` | 47 passed |
 | Tool contracts | `cd D:\AI\Opendesign\packages\tool-contracts; uv run pytest tests/test_schemas.py -q` | 6 passed |
 | Desktop renderer | `cd D:\AI\Opendesign\apps\desktop-host; npm test -- --run; npm run build` | 20 files / 32 tests passed; build passed with Vite chunk-size warning |
 | Desktop Host Rust | `cd D:\AI\Opendesign\apps\desktop-host\src-tauri; cargo test` | full cargo test passed |
 | RFEM MCP package | `cd D:\AI\Opendesign\packages\mcp-servers\dlubal-rfem; uv run pytest -q` | 58 passed, 5 dependency warnings |
 | LangGraph dev startup | `cd D:\AI\Opendesign\apps\agent-server; uv run langgraph dev --no-browser --host 127.0.0.1 --port 2024` | `/docs` returned 200; assistants search exposed `graph_id=agent` |
+| LangGraph context-first canary | SDK `threads.create` + `runs.stream` against `http://127.0.0.1:2024`, assistant graph `agent` | 18 stream events; `state_keys` included `structured_response`; no stream errors |
 | Core loop smoke | `cd D:\AI\Opendesign; powershell -NoProfile -ExecutionPolicy Bypass -File scripts\smoke-core-loop.ps1` | contracts 6 passed, agent mainline 22 passed, frontend 7 passed, Rust smoke tests 10 passed |
 | Smoke parser | PowerShell parser on `scripts\smoke-mainline-local.ps1` | no parse errors |
 | Current-state grep | legacy-token grep over docs/scripts/contracts/desktop-host/agent-server excluding historical plans/specs | no current-state matches |
@@ -33,10 +34,11 @@ uv run langgraph dev --no-browser
 
 结果：
 
-- pytest：45 passed。
+- pytest：47 passed。
 - Agent Server API URL：`http://127.0.0.1:2024`。
 - Docs URL：`http://127.0.0.1:2024/docs`。
 - Studio URL：`https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024`。
+- Real run blocker 修复：`make_agent` 不再在 ASGI runtime 中调用 `Path.cwd()`；model middleware 使用 LangGraph `get_config()` 写入 trace metadata。
 
 ## Desktop Renderer
 
@@ -83,7 +85,7 @@ uv run --extra test pytest -q
 
 | Canary | thread_id | assistant_id | context.model | LangSmith root run id / trace URL | 结果 |
 | --- | --- | --- | --- | --- | --- |
-| model selector default OpenAI | | agent | openai:gpt-5.4-mini-2026-03-17 | | 待真实 run |
+| model selector default OpenAI | 019f0bae-7b3c-7f91-b06f-f0631ee11003 | agent | openai:gpt-5.4-mini-2026-03-17 | https://smith.langchain.com/o/0b9ff7bf-49a4-4765-bab5-56358e76b7e9/projects/p/af65adea-0f3d-491e-8157-5459f477bf40/r/019f0bae-7b3e-77c3-8b48-753cee048203?trace_id=019f0bae-7b3e-77c3-8b48-753cee048203&start_time=2026-06-28T00:43:34.133098 | Agent Server runtime model selection and trace metadata verified |
 | todo list write_todos | | agent | | | 待真实 run |
 | Streamdown code/math/Mermaid/CJK | | agent | | | 待真实 run |
 | reasoning output supported model | | agent | | | 待真实 run |
@@ -91,7 +93,7 @@ uv run --extra test pytest -q
 | LangGraph interrupt resume | | agent | | | 待真实 run |
 | Deep Agents HITL interrupt_on | | agent | | | 待真实 run |
 | missing MCP server config interrupt | | agent | | | 待真实 run |
-| context-first artifact eval | | agent | | | local eval gate passed |
+| context-first artifact eval | 019f0bae-7b3c-7f91-b06f-f0631ee11003 | agent | openai:gpt-5.4-mini-2026-03-17 | https://smith.langchain.com/o/0b9ff7bf-49a4-4765-bab5-56358e76b7e9/projects/p/af65adea-0f3d-491e-8157-5459f477bf40/r/019f0bae-7b3e-77c3-8b48-753cee048203?trace_id=019f0bae-7b3e-77c3-8b48-753cee048203&start_time=2026-06-28T00:43:34.133098 | real SDK run passed; 18 stream events; `structured_response` present |
 
 ## 旧主线硬删除记录
 
@@ -111,7 +113,7 @@ uv run --extra test pytest -q
 - Model Selector 只暴露 backend allowlist models。
 - Agent Server 只消费 official MCP config。
 - Desktop Host 只管理本地 MCP process lifecycle，不向 Agent Server 暴露旧控制面。
-- LangSmith trace metadata 需要在真实 canary run 后补充 `thread_id`、`assistant_id` 和 `context.model`。
+- LangSmith trace metadata 已通过 context-first canary 记录 `thread_id`、`assistant_id` 和 `context.model`；UI/HITL/RFEM 手动 canary 仍需真实 run 后补齐。
 
 ## 文档更新记录
 

@@ -6,6 +6,7 @@ from typing import Any
 
 from langchain.agents.middleware import AgentMiddleware, ModelRequest
 from langchain.chat_models import init_chat_model
+from langgraph.config import get_config
 
 from app.agent.mainline.schemas import MainlineRuntimeContext, ModelId, ReasoningEffort
 from app.settings import Settings
@@ -90,11 +91,10 @@ class RuntimeModelMiddleware(AgentMiddleware):
         runtime_context = context if isinstance(context, MainlineRuntimeContext) else MainlineRuntimeContext()
         selection = resolve_model_selection(runtime_context, self.settings, self.logger)
         model = self.models[selection.model]
-        request.runtime.config.setdefault("metadata", {})["context.model"] = selection.model
+        metadata = get_config().setdefault("metadata", {})
+        metadata["context.model"] = selection.model
         if selection.reasoning_effort is not None:
-            request.runtime.config.setdefault("metadata", {})[
-                "context.reasoning_effort"
-            ] = selection.reasoning_effort
+            metadata["context.reasoning_effort"] = selection.reasoning_effort
         return request.override(model=model)
 
     def wrap_model_call(self, request: ModelRequest, handler: Any) -> Any:

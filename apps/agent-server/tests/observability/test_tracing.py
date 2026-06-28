@@ -49,14 +49,26 @@ def test_configure_observability_enables_langsmith_when_key_exists(monkeypatch) 
     monkeypatch.delenv("LANGSMITH_TRACING", raising=False)
     monkeypatch.delenv("LANGSMITH_API_KEY", raising=False)
     monkeypatch.delenv("LANGSMITH_PROJECT", raising=False)
+    monkeypatch.delenv("LANGSMITH_ENDPOINT", raising=False)
+    monkeypatch.delenv("LANGSMITH_WORKSPACE_ID", raising=False)
     stream = StringIO()
-    settings = Settings("deepseek", "openai", "tavily", "ls-test-key")
+    settings = Settings(
+        "deepseek",
+        "openai",
+        "tavily",
+        "ls-test-key",
+        "opendesign-mainline-local",
+        "https://api.smith.langchain.com",
+        "workspace-1",
+    )
 
     configure_observability(settings, stream=stream)
 
     assert __import__("os").environ["LANGSMITH_TRACING"] == "true"
     assert __import__("os").environ["LANGSMITH_API_KEY"] == "ls-test-key"
-    assert __import__("os").environ["LANGSMITH_PROJECT"] == "opendesign-agent-server"
+    assert __import__("os").environ["LANGSMITH_PROJECT"] == "opendesign-mainline-local"
+    assert __import__("os").environ["LANGSMITH_ENDPOINT"] == "https://api.smith.langchain.com"
+    assert __import__("os").environ["LANGSMITH_WORKSPACE_ID"] == "workspace-1"
 
 
 def test_langsmith_trace_context_exposes_stable_index_fields() -> None:
