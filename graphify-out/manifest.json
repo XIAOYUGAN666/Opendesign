@@ -1875,13 +1875,18 @@
     "semantic_hash": ""
   },
   "docs/superpowers/evidence/mainline-local-mvp-evidence.md": {
-    "mtime": 1782614272.2238123,
-    "ast_hash": "0c45b37d08e95653f08aa887c4613cf8",
+    "mtime": 1782614895.1642375,
+    "ast_hash": "1c859396518f7db4ef89d3a72b105b1a",
     "semantic_hash": ""
   },
   "apps/desktop-host/src/components/assistant-ui/tool-fallback.test.tsx": {
-    "mtime": 1782612322.0682404,
-    "ast_hash": "bd5c3fcc2e2b2a0e4ba6f4cd88a60f13",
+    "mtime": 1782614761.8229158,
+    "ast_hash": "d49c1a97267c18eaedb4e0a812d751ed",
+    "semantic_hash": ""
+  },
+  "docs/superpowers/evidence/dlubal-rfem-mcp-e2e-local-attempt-2026-06-28.md": {
+    "mtime": 1782614525.987515,
+    "ast_hash": "0b9aa9fc79c61958af5d73f1d74d0a90",
     "semantic_hash": ""
   }
 }
