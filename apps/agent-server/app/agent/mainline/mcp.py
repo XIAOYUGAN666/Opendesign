@@ -4,7 +4,11 @@ import json
 from pathlib import Path
 from typing import Any
 
+from langchain.agents.middleware import AgentMiddleware
 from langchain_mcp_adapters.client import MultiServerMCPClient
+from langgraph.types import interrupt
+
+from app.agent.mainline.schemas import MainlineRuntimeContext
 
 
 FORBIDDEN_SERVER_FIELDS = {"command", "cwd", "env", "port", "process", "endpointRegistry"}
@@ -24,6 +28,23 @@ def missing_mcp_interrupt_value(server_name: str) -> dict[str, object]:
             "url": "http://127.0.0.1:<port>/mcp",
         },
     }
+
+
+class MissingMcpServerConfigMiddleware(AgentMiddleware):
+    tools = ()
+
+    def __init__(self, configured_servers: set[str] | frozenset[str]) -> None:
+        self.configured_servers = frozenset(configured_servers)
+
+    def before_agent(self, _state: dict[str, Any], runtime: Any) -> None:
+        context = runtime.context
+        runtime_context = context if isinstance(context, MainlineRuntimeContext) else MainlineRuntimeContext()
+        missing_servers = sorted(set(runtime_context.enabled_mcp_servers) - self.configured_servers)
+        if missing_servers:
+            interrupt(missing_mcp_interrupt_value(missing_servers[0]))
+
+    async def abefore_agent(self, state: dict[str, Any], runtime: Any) -> None:
+        self.before_agent(state, runtime)
 
 
 def read_mcp_server_config(path: Path) -> dict[str, dict[str, str]]:

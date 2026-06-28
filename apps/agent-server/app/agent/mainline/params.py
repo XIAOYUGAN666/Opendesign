@@ -5,7 +5,7 @@ from typing import Any
 
 from deepagents.backends import StateBackend
 
-from app.agent.mainline.mcp import load_mcp_tools
+from app.agent.mainline.mcp import MissingMcpServerConfigMiddleware, load_mcp_tools
 from app.agent.mainline.models import RuntimeModelMiddleware, create_enabled_model_catalog
 from app.agent.mainline.permissions import create_interrupt_on
 from app.agent.mainline.schemas import MainlineArtifact, MainlineRuntimeContext
@@ -37,7 +37,10 @@ async def assemble_mainline_params(
         "model": models[settings.default_model_id],
         "tools": tools,
         "system_prompt": SYSTEM_PROMPT,
-        "middleware": [RuntimeModelMiddleware(models, settings, logger)],
+        "middleware": [
+            MissingMcpServerConfigMiddleware(set(mcp_server_config)),
+            RuntimeModelMiddleware(models, settings, logger),
+        ],
         "subagents": create_subagents(),
         "backend": lambda runtime: StateBackend(runtime),
         "skills": ["./app/agent/skills"],

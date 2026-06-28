@@ -15,6 +15,7 @@ Agent Server 负责：
 - 校验 model allowlist，把运行时选择写入 `context.model` / `context.reasoning_effort`，并把非 `none` 的 OpenAI reasoning effort 绑定到 LangChain 模型调用。
 - 通过 `create_deep_agent(...)` 装配 model、tools、MCP adapter tools、skills、subagents、backend、HITL policy 和 structured artifact schema。
 - 读取 official MCP server config，并交给 LangChain MCP client 创建 tools。
+- 读取 `context.enabled_mcp_servers`，当请求的 MCP server 不在 official config 中时，先发出 `missing_mcp_server_config` interrupt，由 Desktop Host 完成本地 lifecycle 或授权后再恢复。
 - 执行 trace/eval canary，验证主线不会回退到旧控制面。
 
 Agent Server 不负责：
@@ -60,6 +61,8 @@ Agent Server 只消费 official MCP config：
 ```
 
 本地 server 的启动命令、工作目录、环境变量、端口分配和进程 id 只存在 Desktop Host 私有 runtime 内。
+
+如果 runtime context 请求启用某个 server，但 official config 没有对应条目，Agent Server 不会猜测端口或启动进程。`MissingMcpServerConfigMiddleware` 会在 agent 执行前中断，interrupt value 包含 server 名称、所需动作和 official MCP HTTP URL 模板，供 Desktop Host 安装、启动、授权或写入 official config 后恢复。
 
 ## HITL
 

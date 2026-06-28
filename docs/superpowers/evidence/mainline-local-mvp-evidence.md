@@ -9,7 +9,8 @@
 | 区域 | 命令 | 结果 |
 | --- | --- | --- |
 | Agent Server eval | `cd D:\AI\Opendesign\apps\agent-server; uv run pytest tests/evals/test_agent_canaries.py -q` | 1 passed |
-| Agent Server full | `cd D:\AI\Opendesign\apps\agent-server; uv run pytest -q` | 47 passed |
+| Agent Server full | `cd D:\AI\Opendesign\apps\agent-server; uv run pytest -q` | 48 passed |
+| Agent Server missing MCP interrupt | `cd D:\AI\Opendesign\apps\agent-server; uv run pytest tests/agent/mainline/test_mcp_missing_interrupt_contract.py tests/agent/mainline/test_params.py -q` | 3 passed; middleware interrupts before agent execution when `context.enabled_mcp_servers` requests a server absent from official MCP config |
 | Tool contracts | `cd D:\AI\Opendesign\packages\tool-contracts; uv run pytest tests/test_schemas.py -q` | 6 passed |
 | Desktop renderer | `cd D:\AI\Opendesign\apps\desktop-host; npm test -- --run; npm run build` | 20 files / 32 tests passed; build passed with Vite chunk-size warning |
 | Desktop Streamdown renderer | `cd D:\AI\Opendesign\apps\desktop-host; npm test -- --run src/components/assistant-ui/streamdown-text.test.tsx` | 1 file / 2 tests passed; verifies code/math/Mermaid/CJK plugins and safe defaults are passed to `StreamdownTextPrimitive` |
@@ -38,7 +39,7 @@ uv run langgraph dev --no-browser
 
 结果：
 
-- pytest：47 passed。
+- pytest：48 passed。
 - Agent Server API URL：`http://127.0.0.1:2024`。
 - Docs URL：`http://127.0.0.1:2024/docs`。
 - Studio URL：`https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024`。
@@ -96,7 +97,7 @@ uv run --extra test pytest -q
 | tool running/complete/error/requires-action | 019f0bb2-273c-7341-80c8-c095516ab7fe | fe096781-5601-53d2-b2f6-0d3403f7e9ca | openai:gpt-5.4-mini-2026-03-17 | https://smith.langchain.com/o/0b9ff7bf-49a4-4765-bab5-56358e76b7e9/projects/p/af65adea-0f3d-491e-8157-5459f477bf40/r/019f0bb2-273e-7ba0-8621-468bda0c0bb9?trace_id=019f0bb2-273e-7ba0-8621-468bda0c0bb9&start_time=2026-06-28T00:47:34.954297 | real SDK run observed `write_todos` tool completion; frontend ToolFallback test covers running, complete result, incomplete error, and requires-action approval/resume states |
 | LangGraph interrupt resume | 019f0bfe-8dec-7822-8ed5-b237b8c6ff7b | fe096781-5601-53d2-b2f6-0d3403f7e9ca | openai:gpt-5.4-mini-2026-03-17 | interrupt: https://smith.langchain.com/o/0b9ff7bf-49a4-4765-bab5-56358e76b7e9/projects/p/af65adea-0f3d-491e-8157-5459f477bf40/r/019f0bfe-8df0-7680-b09f-73dfd6b2eb63?trace_id=019f0bfe-8df0-7680-b09f-73dfd6b2eb63&start_time=2026-06-28T02:11:01.569556; resume: https://smith.langchain.com/o/0b9ff7bf-49a4-4765-bab5-56358e76b7e9/projects/p/af65adea-0f3d-491e-8157-5459f477bf40/r/019f0bfe-9fba-7640-b316-fbd519eb8c5c?trace_id=019f0bfe-9fba-7640-b316-fbd519eb8c5c&start_time=2026-06-28T02:11:05.380122 | real SDK run interrupted on `dlubal_rfem_update_canary`; resume command `{decisions:[{type:"approve"}]}` completed; tool result `updated 42 to approved-by-hitl` observed |
 | Deep Agents HITL interrupt_on | 019f0bfe-8dec-7822-8ed5-b237b8c6ff7b | fe096781-5601-53d2-b2f6-0d3403f7e9ca | openai:gpt-5.4-mini-2026-03-17 + temporary official MCP config | https://smith.langchain.com/o/0b9ff7bf-49a4-4765-bab5-56358e76b7e9/projects/p/af65adea-0f3d-491e-8157-5459f477bf40/r/019f0bfe-8df0-7680-b09f-73dfd6b2eb63?trace_id=019f0bfe-8df0-7680-b09f-73dfd6b2eb63&start_time=2026-06-28T02:11:01.569556 | `create_interrupt_on` applied to MCP tool prefix `dlubal_rfem_update_`; interrupt value contained action request args and review config `allowed_decisions=["approve","edit","reject"]` |
-| missing MCP server config interrupt | | agent | | | 待真实 run |
+| missing MCP server config interrupt | 019f0c13-3697-7531-9214-923dafb8b9b7 | fe096781-5601-53d2-b2f6-0d3403f7e9ca | openai:gpt-5.4-mini-2026-03-17 / `enabled_mcp_servers=["dlubal-rfem"]` with empty official MCP config | https://smith.langchain.com/o/0b9ff7bf-49a4-4765-bab5-56358e76b7e9/projects/p/af65adea-0f3d-491e-8157-5459f477bf40/r/019f0c13-369b-7372-b6f3-1a45225608ce?trace_id=019f0c13-369b-7372-b6f3-1a45225608ce&start_time=2026-06-28T02:33:35.369151 | real SDK run reached `MissingMcpServerConfigMiddleware.before_agent`; thread state contained interrupt value `{type:"missing_mcp_server_config", server:"dlubal-rfem", required_action:"install_start_or_authorize_mcp_server"}` and resume payload template `http://127.0.0.1:<port>/mcp` |
 | context-first artifact eval | 019f0bae-7b3c-7f91-b06f-f0631ee11003 | agent | openai:gpt-5.4-mini-2026-03-17 | https://smith.langchain.com/o/0b9ff7bf-49a4-4765-bab5-56358e76b7e9/projects/p/af65adea-0f3d-491e-8157-5459f477bf40/r/019f0bae-7b3e-77c3-8b48-753cee048203?trace_id=019f0bae-7b3e-77c3-8b48-753cee048203&start_time=2026-06-28T00:43:34.133098 | real SDK run passed; 18 stream events; `structured_response` present |
 
 ## 旧主线硬删除记录
@@ -117,7 +118,7 @@ uv run --extra test pytest -q
 - Model Selector 只暴露 backend allowlist models。
 - Agent Server 只消费 official MCP config。
 - Desktop Host 只管理本地 MCP process lifecycle，不向 Agent Server 暴露旧控制面。
-- LangSmith trace metadata 已通过 context-first canary 记录 `thread_id`、`assistant_id` 和 `context.model`；UI/HITL/RFEM 手动 canary 仍需真实 run 后补齐。
+- LangSmith trace metadata 已通过 context-first canary 记录 `thread_id`、`assistant_id` 和 `context.model`；HITL resume 和 missing MCP config interrupt 已完成真实 SDK canary；RFEM 手动 canary 仍需真实 run 后补齐。
 
 ## 文档更新记录
 

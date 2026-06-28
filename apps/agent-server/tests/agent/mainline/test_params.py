@@ -3,6 +3,7 @@ import logging
 import pytest
 from langchain_core.tools import tool
 
+from app.agent.mainline.mcp import MissingMcpServerConfigMiddleware
 from app.agent.mainline.params import assemble_mainline_params
 from app.settings import Settings
 
@@ -43,5 +44,11 @@ async def test_params_include_official_deep_agent_kwargs(monkeypatch: pytest.Mon
     assert params["context_schema"].__name__ == "MainlineRuntimeContext"
     assert "response_format" in params
     assert "interrupt_on" in params
+    missing_mcp_middleware = next(
+        item
+        for item in params["middleware"]
+        if isinstance(item, MissingMcpServerConfigMiddleware)
+    )
+    assert missing_mcp_middleware.configured_servers == frozenset({"test"})
     assert "skills" in params
     assert "backend" in params
