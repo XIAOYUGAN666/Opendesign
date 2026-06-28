@@ -1800,8 +1800,8 @@
     "semantic_hash": ""
   },
   "apps/desktop-host/src/components/assistant-ui/streamdown-text.test.tsx": {
-    "mtime": 1782580584.9606223,
-    "ast_hash": "d56494e30c51be3832119543b8f74010",
+    "mtime": 1782611933.6787498,
+    "ast_hash": "e95362d8b1fa99d25bb23f1d393a9148",
     "semantic_hash": ""
   },
   "apps/desktop-host/src/components/assistant-ui/streamdown-text.tsx": {
@@ -1875,8 +1875,8 @@
     "semantic_hash": ""
   },
   "docs/superpowers/evidence/mainline-local-mvp-evidence.md": {
-    "mtime": 1782611792.005815,
-    "ast_hash": "165e344c528f0c05fcc65eb67db2740e",
+    "mtime": 1782612198.9582279,
+    "ast_hash": "855b425f8ca50be0e817cc69516e1492",
     "semantic_hash": ""
   }
 }

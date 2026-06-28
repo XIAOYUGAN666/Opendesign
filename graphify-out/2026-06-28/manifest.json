@@ -1450,8 +1450,8 @@
     "semantic_hash": ""
   },
   "docs/architecture/agent-server-architecture.md": {
-    "mtime": 1782585121.0887704,
-    "ast_hash": "6060d1621e478ab7f499100a0566c082",
+    "mtime": 1782611792.00531,
+    "ast_hash": "f623a207d58a0fb863ba30a50fb2419b",
     "semantic_hash": ""
   },
   "docs/architecture/desktop-host-frontend-architecture.md": {
@@ -1695,13 +1695,13 @@
     "semantic_hash": ""
   },
   "apps/agent-server/app/agent/mainline/models.py": {
-    "mtime": 1782607353.1180508,
-    "ast_hash": "4a8db197d1e7965c67251c1ff7cdf297",
+    "mtime": 1782611553.275687,
+    "ast_hash": "a7dae777d12973584e12ad1d28c6f91b",
     "semantic_hash": ""
   },
   "apps/agent-server/tests/agent/mainline/test_models.py": {
-    "mtime": 1782607335.1921816,
-    "ast_hash": "1e47c43d4551b23f8d2b0d0abdd3d36c",
+    "mtime": 1782611532.3282344,
+    "ast_hash": "f7996efefab9f6f1f3046020c84ebd54",
     "semantic_hash": ""
   },
   "apps/agent-server/app/agent/mainline/permissions.py": {
@@ -1875,8 +1875,8 @@
     "semantic_hash": ""
   },
   "docs/superpowers/evidence/mainline-local-mvp-evidence.md": {
-    "mtime": 1782607710.2741833,
-    "ast_hash": "f0ef2c4cc6a8c2bc98a0c60136093233",
+    "mtime": 1782611792.005815,
+    "ast_hash": "165e344c528f0c05fcc65eb67db2740e",
     "semantic_hash": ""
   }
 }

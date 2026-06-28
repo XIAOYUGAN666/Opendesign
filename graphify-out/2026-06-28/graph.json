@@ -2983,7 +2983,7 @@
       "label": ".wrap_model_call()",
       "file_type": "code",
       "source_file": "apps/agent-server/app/agent/mainline/models.py",
-      "source_location": "L100",
+      "source_location": "L102",
       "_origin": "ast",
       "id": "mainline_models_runtimemodelmiddleware_wrap_model_call",
       "community": 14,
@@ -2993,7 +2993,7 @@
       "label": ".awrap_model_call()",
       "file_type": "code",
       "source_file": "apps/agent-server/app/agent/mainline/models.py",
-      "source_location": "L103",
+      "source_location": "L105",
       "_origin": "ast",
       "id": "mainline_models_runtimemodelmiddleware_awrap_model_call",
       "community": 14,
@@ -5819,7 +5819,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "schemas_desktop_schema",
-      "community": 93,
+      "community": 59,
       "norm_label": "desktop-schema.json"
     },
     {
@@ -5829,7 +5829,7 @@
       "source_location": "L2",
       "_origin": "ast",
       "id": "schemas_desktop_schema_schema",
-      "community": 93,
+      "community": 59,
       "norm_label": "$schema"
     },
     {
@@ -5839,7 +5839,7 @@
       "source_location": "L3",
       "_origin": "ast",
       "id": "schemas_desktop_schema_title",
-      "community": 93,
+      "community": 59,
       "norm_label": "title"
     },
     {
@@ -5849,7 +5849,7 @@
       "source_location": "L4",
       "_origin": "ast",
       "id": "schemas_desktop_schema_description",
-      "community": 93,
+      "community": 59,
       "norm_label": "description"
     },
     {
@@ -5859,7 +5859,7 @@
       "source_location": "L5",
       "_origin": "ast",
       "id": "schemas_desktop_schema_anyof",
-      "community": 93,
+      "community": 59,
       "norm_label": "anyof"
     },
     {
@@ -6399,7 +6399,7 @@
       "source_location": "L2197",
       "_origin": "ast",
       "id": "schemas_desktop_schema_definitions_value",
-      "community": 64,
+      "community": 93,
       "norm_label": "value"
     },
     {
@@ -6409,7 +6409,7 @@
       "source_location": "L2198",
       "_origin": "ast",
       "id": "schemas_desktop_schema_value_description",
-      "community": 64,
+      "community": 93,
       "norm_label": "description"
     },
     {
@@ -6419,7 +6419,7 @@
       "source_location": "L2199",
       "_origin": "ast",
       "id": "schemas_desktop_schema_value_anyof",
-      "community": 64,
+      "community": 93,
       "norm_label": "anyof"
     },
     {
@@ -7179,7 +7179,7 @@
       "source_location": "",
       "_origin": "ast",
       "id": "result",
-      "community": 59,
+      "community": 225,
       "norm_label": "result"
     },
     {
@@ -7199,7 +7199,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "commands_mcp_servers",
-      "community": 59,
+      "community": 225,
       "norm_label": "mcp_servers.rs"
     },
     {
@@ -7209,7 +7209,7 @@
       "source_location": "L14",
       "_origin": "ast",
       "id": "commands_mcp_servers_list_plugins",
-      "community": 59,
+      "community": 51,
       "norm_label": "list_plugins()"
     },
     {
@@ -7229,7 +7229,7 @@
       "source_location": "",
       "_origin": "ast",
       "id": "plugincatalogentry",
-      "community": 59,
+      "community": 51,
       "norm_label": "plugincatalogentry"
     },
     {
@@ -7239,7 +7239,7 @@
       "source_location": "L19",
       "_origin": "ast",
       "id": "commands_mcp_servers_install_plugin",
-      "community": 59,
+      "community": 225,
       "norm_label": "install_plugin()"
     },
     {
@@ -7249,7 +7249,7 @@
       "source_location": "L26",
       "_origin": "ast",
       "id": "commands_mcp_servers_start_mcp_server",
-      "community": 59,
+      "community": 225,
       "norm_label": "start_mcp_server()"
     },
     {
@@ -7259,7 +7259,7 @@
       "source_location": "L33",
       "_origin": "ast",
       "id": "commands_mcp_servers_stop_mcp_server",
-      "community": 59,
+      "community": 225,
       "norm_label": "stop_mcp_server()"
     },
     {
@@ -7269,7 +7269,7 @@
       "source_location": "L40",
       "_origin": "ast",
       "id": "commands_mcp_servers_refresh_mcp_health",
-      "community": 59,
+      "community": 225,
       "norm_label": "refresh_mcp_health()"
     },
     {
@@ -7289,7 +7289,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "commands_tool_history",
-      "community": 59,
+      "community": 51,
       "norm_label": "tool_history.rs"
     },
     {
@@ -7299,7 +7299,7 @@
       "source_location": "L9",
       "_origin": "ast",
       "id": "commands_tool_history_list_recent_tool_calls",
-      "community": 59,
+      "community": 51,
       "norm_label": "list_recent_tool_calls()"
     },
     {
@@ -7309,7 +7309,7 @@
       "source_location": "",
       "_origin": "ast",
       "id": "toolcallhistoryrecord",
-      "community": 59,
+      "community": 51,
       "norm_label": "toolcallhistoryrecord"
     },
     {
@@ -7339,7 +7339,7 @@
       "source_location": "L20",
       "_origin": "ast",
       "id": "domain_mcp_manifest_mcpmanifest_from_path",
-      "community": 12,
+      "community": 51,
       "norm_label": ".from_path()"
     },
     {
@@ -7349,7 +7349,7 @@
       "source_location": "",
       "_origin": "ast",
       "id": "self",
-      "community": 12,
+      "community": 51,
       "norm_label": "self"
     },
     {
@@ -7819,7 +7819,7 @@
       "source_location": "L46",
       "_origin": "ast",
       "id": "services_mcp_server_runtime_mcpserverruntimeadapter",
-      "community": 225,
+      "community": 12,
       "norm_label": "mcpserverruntimeadapter"
     },
     {
@@ -7829,7 +7829,7 @@
       "source_location": "",
       "_origin": "ast",
       "id": "send",
-      "community": 225,
+      "community": 12,
       "norm_label": "send"
     },
     {
@@ -7839,7 +7839,7 @@
       "source_location": "",
       "_origin": "ast",
       "id": "sync",
-      "community": 225,
+      "community": 12,
       "norm_label": "sync"
     },
     {
@@ -8049,7 +8049,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "services_plugin_catalog",
-      "community": 59,
+      "community": 51,
       "norm_label": "plugin_catalog.rs"
     },
     {
@@ -8059,7 +8059,7 @@
       "source_location": "L7",
       "_origin": "ast",
       "id": "services_plugin_catalog_list_plugins_from",
-      "community": 59,
+      "community": 51,
       "norm_label": "list_plugins_from()"
     },
     {
@@ -8169,7 +8169,7 @@
       "source_location": "L120",
       "_origin": "ast",
       "id": "services_process_supervisor_stop_mcp_server_process",
-      "community": 20,
+      "community": 225,
       "norm_label": "stop_mcp_server_process()"
     },
     {
@@ -8449,7 +8449,7 @@
       "source_location": "L107",
       "_origin": "ast",
       "id": "services_rfem_runtime_rfemruntime_preflight",
-      "community": 59,
+      "community": 225,
       "norm_label": ".preflight()"
     },
     {
@@ -8699,7 +8699,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "services_tool_history_store",
-      "community": 59,
+      "community": 51,
       "norm_label": "tool_history_store.rs"
     },
     {
@@ -8709,7 +8709,7 @@
       "source_location": "L8",
       "_origin": "ast",
       "id": "services_tool_history_store_toolhistorystore",
-      "community": 59,
+      "community": 51,
       "norm_label": "toolhistorystore"
     },
     {
@@ -8719,7 +8719,7 @@
       "source_location": "L13",
       "_origin": "ast",
       "id": "services_tool_history_store_toolhistorystore_new",
-      "community": 12,
+      "community": 51,
       "norm_label": ".new()"
     },
     {
@@ -8729,7 +8729,7 @@
       "source_location": "L17",
       "_origin": "ast",
       "id": "services_tool_history_store_toolhistorystore_read_recent",
-      "community": 59,
+      "community": 51,
       "norm_label": ".read_recent()"
     },
     {
@@ -8989,7 +8989,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "tests_mcp_command_tests",
-      "community": 225,
+      "community": 64,
       "norm_label": "mcp_command_tests.rs"
     },
     {
@@ -8999,7 +8999,7 @@
       "source_location": "L12",
       "_origin": "ast",
       "id": "tests_mcp_command_tests_dlubal_manifest_uses_streamable_http_mcp_path",
-      "community": 225,
+      "community": 64,
       "norm_label": "dlubal_manifest_uses_streamable_http_mcp_path()"
     },
     {
@@ -9009,7 +9009,7 @@
       "source_location": "L30",
       "_origin": "ast",
       "id": "tests_mcp_command_tests_mcp_manifest_transport_rejects_process_fields",
-      "community": 225,
+      "community": 64,
       "norm_label": "mcp_manifest_transport_rejects_process_fields()"
     },
     {
@@ -9019,7 +9019,7 @@
       "source_location": "L60",
       "_origin": "ast",
       "id": "tests_mcp_command_tests_start_rejects_server_missing_from_registry",
-      "community": 225,
+      "community": 64,
       "norm_label": "start_rejects_server_missing_from_registry()"
     },
     {
@@ -9029,7 +9029,7 @@
       "source_location": "L74",
       "_origin": "ast",
       "id": "tests_mcp_command_tests_missing_api_key_returns_actionable_mcp_error_snapshot",
-      "community": 225,
+      "community": 64,
       "norm_label": "missing_api_key_returns_actionable_mcp_error_snapshot()"
     },
     {
@@ -9059,7 +9059,7 @@
       "source_location": "L39",
       "_origin": "ast",
       "id": "tests_mcp_server_runtime_tests_fakemcpserveradapter",
-      "community": 59,
+      "community": 12,
       "norm_label": "fakemcpserveradapter"
     },
     {
@@ -9069,7 +9069,7 @@
       "source_location": "L45",
       "_origin": "ast",
       "id": "tests_mcp_server_runtime_tests_fakemcpserveradapter_server_id",
-      "community": 59,
+      "community": 12,
       "norm_label": ".server_id()"
     },
     {
@@ -9079,7 +9079,7 @@
       "source_location": "L49",
       "_origin": "ast",
       "id": "tests_mcp_server_runtime_tests_fakemcpserveradapter_manifest_path",
-      "community": 59,
+      "community": 12,
       "norm_label": ".manifest_path()"
     },
     {
@@ -9089,7 +9089,7 @@
       "source_location": "L53",
       "_origin": "ast",
       "id": "tests_mcp_server_runtime_tests_fakemcpserveradapter_install",
-      "community": 59,
+      "community": 12,
       "norm_label": ".install()"
     },
     {
@@ -9099,7 +9099,7 @@
       "source_location": "L60",
       "_origin": "ast",
       "id": "tests_mcp_server_runtime_tests_fakemcpserveradapter_launch_spec",
-      "community": 59,
+      "community": 12,
       "norm_label": ".launch_spec()"
     },
     {
@@ -9109,7 +9109,7 @@
       "source_location": "L81",
       "_origin": "ast",
       "id": "tests_mcp_server_runtime_tests_fakemcpserveradapter_health_spec",
-      "community": 59,
+      "community": 12,
       "norm_label": ".health_spec()"
     },
     {
@@ -9129,7 +9129,7 @@
       "source_location": "L114",
       "_origin": "ast",
       "id": "tests_mcp_server_runtime_tests_start_stop_and_health_return_lifecycle_snapshots",
-      "community": 24,
+      "community": 225,
       "norm_label": "start_stop_and_health_return_lifecycle_snapshots()"
     },
     {
@@ -15535,7 +15535,7 @@
       "source_location": "L26",
       "_origin": "ast",
       "id": "schemas_interrupt_payload_schema_properties_threadid",
-      "community": 65,
+      "community": 133,
       "norm_label": "threadid"
     },
     {
@@ -15545,7 +15545,7 @@
       "source_location": "L26",
       "_origin": "ast",
       "id": "schemas_interrupt_payload_schema_threadid_type",
-      "community": 65,
+      "community": 133,
       "norm_label": "type"
     },
     {
@@ -15555,7 +15555,7 @@
       "source_location": "L26",
       "_origin": "ast",
       "id": "schemas_interrupt_payload_schema_threadid_minlength",
-      "community": 65,
+      "community": 133,
       "norm_label": "minlength"
     },
     {
@@ -15565,7 +15565,7 @@
       "source_location": "L27",
       "_origin": "ast",
       "id": "schemas_interrupt_payload_schema_properties_runid",
-      "community": 133,
+      "community": 65,
       "norm_label": "runid"
     },
     {
@@ -15575,7 +15575,7 @@
       "source_location": "L27",
       "_origin": "ast",
       "id": "schemas_interrupt_payload_schema_runid_type",
-      "community": 133,
+      "community": 65,
       "norm_label": "type"
     },
     {
@@ -15585,7 +15585,7 @@
       "source_location": "L27",
       "_origin": "ast",
       "id": "schemas_interrupt_payload_schema_runid_minlength",
-      "community": 133,
+      "community": 65,
       "norm_label": "minlength"
     },
     {
@@ -98827,5 +98827,5 @@
       "source_file": "docs/superpowers/specs/2026-06-23-agent-harness-governance-platform-design.md"
     }
   ],
-  "built_at_commit": "d56accb865f99c5c6fe35a457f11ad18437532ba"
+  "built_at_commit": "ceb6fde0239e5b948b8069d9af5e39a652743efa"
 }
