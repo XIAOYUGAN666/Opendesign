@@ -16,6 +16,7 @@
 | RFEM MCP package | `cd D:\AI\Opendesign\packages\mcp-servers\dlubal-rfem; uv run pytest -q` | 58 passed, 5 dependency warnings |
 | LangGraph dev startup | `cd D:\AI\Opendesign\apps\agent-server; uv run langgraph dev --no-browser --host 127.0.0.1 --port 2024` | `/docs` returned 200; assistants search exposed `graph_id=agent` |
 | LangGraph context-first canary | SDK `threads.create` + `runs.stream` against `http://127.0.0.1:2024`, assistant graph `agent` | 18 stream events; `state_keys` included `structured_response`; no stream errors |
+| LangGraph todo canary | SDK `threads.create` + `runs.stream` against `http://127.0.0.1:2024`, assistant graph `agent` | 12 stream events; `write_todos` tool call observed; `state_keys` included `todos` |
 | Core loop smoke | `cd D:\AI\Opendesign; powershell -NoProfile -ExecutionPolicy Bypass -File scripts\smoke-core-loop.ps1` | contracts 6 passed, agent mainline 22 passed, frontend 7 passed, Rust smoke tests 10 passed |
 | Smoke parser | PowerShell parser on `scripts\smoke-mainline-local.ps1` | no parse errors |
 | Current-state grep | legacy-token grep over docs/scripts/contracts/desktop-host/agent-server excluding historical plans/specs | no current-state matches |
@@ -86,7 +87,7 @@ uv run --extra test pytest -q
 | Canary | thread_id | assistant_id | context.model | LangSmith root run id / trace URL | 结果 |
 | --- | --- | --- | --- | --- | --- |
 | model selector default OpenAI | 019f0bae-7b3c-7f91-b06f-f0631ee11003 | agent | openai:gpt-5.4-mini-2026-03-17 | https://smith.langchain.com/o/0b9ff7bf-49a4-4765-bab5-56358e76b7e9/projects/p/af65adea-0f3d-491e-8157-5459f477bf40/r/019f0bae-7b3e-77c3-8b48-753cee048203?trace_id=019f0bae-7b3e-77c3-8b48-753cee048203&start_time=2026-06-28T00:43:34.133098 | Agent Server runtime model selection and trace metadata verified |
-| todo list write_todos | | agent | | | 待真实 run |
+| todo list write_todos | 019f0bb2-273c-7341-80c8-c095516ab7fe | agent | openai:gpt-5.4-mini-2026-03-17 | https://smith.langchain.com/o/0b9ff7bf-49a4-4765-bab5-56358e76b7e9/projects/p/af65adea-0f3d-491e-8157-5459f477bf40/r/019f0bb2-273e-7ba0-8621-468bda0c0bb9?trace_id=019f0bb2-273e-7ba0-8621-468bda0c0bb9&start_time=2026-06-28T00:47:34.954297 | real SDK run passed; `write_todos` observed; `todos` state has 3 items |
 | Streamdown code/math/Mermaid/CJK | | agent | | | 待真实 run |
 | reasoning output supported model | | agent | | | 待真实 run |
 | tool running/complete/error/requires-action | | agent | | | 待真实 run |
