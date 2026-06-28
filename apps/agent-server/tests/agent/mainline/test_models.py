@@ -80,7 +80,16 @@ def test_openai_reasoning_effort_is_validated() -> None:
 
 def test_runtime_model_middleware_records_selection_in_runnable_metadata(monkeypatch: pytest.MonkeyPatch) -> None:
     config = {"metadata": {}}
-    fake_model = object()
+
+    class FakeModel:
+        def __init__(self) -> None:
+            self.bound_kwargs: dict[str, str] | None = None
+
+        def bind(self, **kwargs):
+            self.bound_kwargs = kwargs
+            return ("bound-model", kwargs)
+
+    fake_model = FakeModel()
     middleware = RuntimeModelMiddleware(
         {"openai:gpt-5.4-mini-2026-03-17": fake_model},
         SETTINGS,
@@ -102,6 +111,7 @@ def test_runtime_model_middleware_records_selection_in_runnable_metadata(monkeyp
 
     result = middleware._override_request(FakeRequest())
 
-    assert result == {"model": fake_model}
+    assert result == {"model": ("bound-model", {"reasoning_effort": "low"})}
+    assert fake_model.bound_kwargs == {"reasoning_effort": "low"}
     assert config["metadata"]["context.model"] == "openai:gpt-5.4-mini-2026-03-17"
     assert config["metadata"]["context.reasoning_effort"] == "low"

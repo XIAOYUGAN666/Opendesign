@@ -12,7 +12,7 @@ Agent Server 是 OpenDesign 的 LangGraph 应用边界。当前主线只导出 `
 Agent Server 负责：
 
 - 读取 `.env` 中的 model、LangSmith 和 MCP config 路径设置。
-- 校验 model allowlist，并把运行时选择写入 `context.model` / `context.reasoning_effort`。
+- 校验 model allowlist，把运行时选择写入 `context.model` / `context.reasoning_effort`，并把非 `none` 的 OpenAI reasoning effort 绑定到 LangChain 模型调用。
 - 通过 `create_deep_agent(...)` 装配 model、tools、MCP adapter tools、skills、subagents、backend、HITL policy 和 structured artifact schema。
 - 读取 official MCP server config，并交给 LangChain MCP client 创建 tools。
 - 执行 trace/eval canary，验证主线不会回退到旧控制面。

@@ -95,6 +95,8 @@ class RuntimeModelMiddleware(AgentMiddleware):
         metadata["context.model"] = selection.model
         if selection.reasoning_effort is not None:
             metadata["context.reasoning_effort"] = selection.reasoning_effort
+            if selection.reasoning_effort != "none":
+                model = model.bind(reasoning_effort=selection.reasoning_effort)
         return request.override(model=model)
 
     def wrap_model_call(self, request: ModelRequest, handler: Any) -> Any:
