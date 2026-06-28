@@ -1,16 +1,16 @@
 # Graph Report - Opendesign  (2026-06-28)
 
 ## Corpus Check
-- 363 files · ~248,434 words
+- 363 files · ~248,704 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 4129 nodes · 5424 edges · 356 communities (321 shown, 35 thin omitted)
-- Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 183 edges (avg confidence: 0.78)
+- 4131 nodes · 5433 edges · 355 communities (320 shown, 35 thin omitted)
+- Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 186 edges (avg confidence: 0.78)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `a6134a04`
+- Built from commit: `b067f02d`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -392,11 +392,11 @@
 - **RFEM Provider Desktop Integration** — specs_2026_06_21_dlubal_rfem_mcp_composer_ui_design_rfem_mcp_composer_design, plans_2026_06_21_dlubal_rfem_mcp_composer_ui_implementation_rfem_mcp_composer_implementation_plan, plans_2026_06_22_claude_style_navigation_plugin_management_implementation_plugin_catalog_workspace, dlubal_rfem_readme_dlubal_rfem_mcp_server [INFERRED 0.85]
 - **Capability Governance Platform Migration** — specs_2026_06_23_agent_harness_governance_platform_design_governance_platform_design, plans_2026_06_23_agent_harness_governance_platform_foundation_implementation_governance_platform_foundation_plan, plans_2026_06_23_desktop_capability_manager_runtime_state_implementation_desktop_capability_manager_plan, plans_2026_06_24_agent_harness_governance_platform_target_architecture_completion_governance_target_completion_plan [EXTRACTED 1.00]
 
-## Communities (356 total, 35 thin omitted)
+## Communities (355 total, 35 thin omitted)
 
 ### Community 0 - "Capability Manager Provider TSX"
-Cohesion: 0.13
-Nodes (18): AppLocation, AppNavigationContext, AppNavigationContextValue, AppNavigationProvider(), initialState, NavigationAction, navigationReducer(), NavigationState (+10 more)
+Cohesion: 0.09
+Nodes (30): AssistantShell(), useMcpServerManager(), McpStatusBadge(), mcpStatusLabel(), riskLabel(), AppLocation, AppNavigationContext, AppNavigationContextValue (+22 more)
 
 ### Community 1 - "Swarm Scripts TS"
 Cohesion: 0.07
@@ -404,15 +404,15 @@ Nodes (58): buildBatchPrompt(), clampBatchSize(), createBatches(), formatValue()
 
 ### Community 2 - "CN"
 Cohesion: 0.06
-Nodes (48): cn(), AlertDialogAction(), AlertDialogCancel(), AlertDialogContent(), AlertDialogDescription(), AlertDialogFooter(), AlertDialogHeader(), AlertDialogMedia() (+40 more)
+Nodes (38): cn(), AlertDialogAction(), AlertDialogCancel(), AlertDialogContent(), AlertDialogDescription(), AlertDialogFooter(), AlertDialogHeader(), AlertDialogMedia() (+30 more)
 
 ### Community 3 - "Capability Registry"
-Cohesion: 0.12
-Nodes (16): APPROVAL_OPTION_DEFAULT_LABELS, approvalOptionLabel(), formatToolDuration(), statusIconMap, ToolFallback, ToolFallbackApproval(), ToolFallbackArgs(), ToolFallbackContent() (+8 more)
+Cohesion: 0.09
+Nodes (26): APPROVAL_OPTION_DEFAULT_LABELS, approvalOptionLabel(), formatToolDuration(), statusIconMap, ToolFallback, ToolFallbackApproval(), ToolFallbackArgs(), ToolFallbackContent() (+18 more)
 
 ### Community 4 - "Thread TSX"
-Cohesion: 0.05
-Nodes (30): Reasoning, ReasoningContent(), ReasoningFade(), ReasoningGroup, ReasoningPreviewContext, ReasoningRoot(), ReasoningRootProps, ReasoningText() (+22 more)
+Cohesion: 0.06
+Nodes (23): ComposerAddAttachment(), ComposerAttachments(), UserMessageAttachments(), Reasoning, ReasoningContent(), ReasoningFade(), ReasoningGroup, ReasoningPreviewContext (+15 more)
 
 ### Community 5 - "Windows Desktop Agent Core Loop"
 Cohesion: 0.05
@@ -423,16 +423,16 @@ Cohesion: 0.08
 Nodes (25): dependencies, @assistant-ui/react, @assistant-ui/react-langchain, @assistant-ui/react-streamdown, @base-ui/react, class-variance-authority, clsx, cmdk (+17 more)
 
 ### Community 7 - "Assistant UI Tools"
-Cohesion: 0.14
-Nodes (18): Assistant Transport Protocol, Assistant Stream Controller, AI SDK Data Stream, Assistant Stream Event Model, Stream Encoders and Decoders, UI Message Stream Decoder, Mastra AI SDK Bridge, Mastra Deployment Modes (+10 more)
+Cohesion: 0.13
+Nodes (19): Assistant Transport Protocol, Assistant Stream Controller, AI SDK Data Stream, Assistant Stream Event Model, Stream Encoders and Decoders, UI Message Stream Decoder, Mastra AI SDK Bridge, Mastra Deployment Modes (+11 more)
 
 ### Community 8 - "Button TSX"
-Cohesion: 0.22
-Nodes (6): RuntimeProvider(), mocks, McpServerManagerProvider(), App(), ComposerToolBar(), ComposerToolBarProps
+Cohesion: 0.12
+Nodes (17): Command(), CommandDialog(), CommandEmpty(), CommandGroup(), CommandInput(), CommandItem(), CommandList(), CommandSeparator() (+9 more)
 
 ### Community 9 - "Result"
-Cohesion: 0.25
-Nodes (8): API Reference, assistant-ui Tools, Backend Tool with UI, Common Gotchas, Frontend-Only Tool, Human-in-the-Loop, References, Tool Types
+Cohesion: 0.20
+Nodes (11): Tool Fallback Renderer, Tool Call Group Renderer, Tool Registry Renderers, API Reference, assistant-ui Tools, Backend Tool with UI, Common Gotchas, Frontend-Only Tool (+3 more)
 
 ### Community 10 - "Assistant UI Runtime System"
 Cohesion: 0.13
@@ -443,12 +443,12 @@ Cohesion: 0.29
 Nodes (7): Generative UI Component Allowlist, Adapters are required, Attachment UI, Model Selector Runtime Configuration, Setup Registry Components, Shadcn Style Customization, Tailwind Theme Tokens
 
 ### Community 12 - "Path BUF"
-Cohesion: 0.17
-Nodes (10): BTreeMap, Option, OsString, Self, McpServerHealthSpec, McpServerInstallResult, McpServerLaunchSpec, McpServerProcessSpec (+2 more)
+Cohesion: 0.12
+Nodes (13): BTreeMap, Option, OsString, Send, McpServerHealthSpec, McpServerInstallResult, McpServerLaunchSpec, McpServerProcessSpec (+5 more)
 
 ### Community 13 - "Workflow Profile Schema Json"
-Cohesion: 0.38
-Nodes (7): render_gui AI SDK Bridge, Tool Fallback Renderer, Tool Call Group Renderer, Tool Registry Renderers, Custom Tool Call UI, Tool Call Status Model, Tools Component Registration
+Cohesion: 0.24
+Nodes (8): load_mcp_tools(), McpServerConfigError, missing_mcp_interrupt_value(), read_mcp_server_config(), test_missing_mcp_interrupt_value_is_json_serializable(), test_missing_config_returns_empty_mapping(), test_reads_only_official_http_config(), test_rejects_process_fields()
 
 ### Community 14 - "Tool Error Policy Middleware"
 Cohesion: 0.60
@@ -459,8 +459,8 @@ Cohesion: 0.06
 Nodes (40): supportedReasoningEffort(), DEFAULT_EFFORT_OPTIONS, getModelEfforts(), ModelOption, ModelSelectorComponent, ModelSelectorContent(), ModelSelectorContentProps, ModelSelectorContext (+32 more)
 
 ### Community 16 - "Final Interrupt PY"
-Cohesion: 0.17
-Nodes (10): Any, RfemObjectService, _serialize(), assert_output_matches_case(), EvalAssertionError, output_failures(), _output_text(), ToolRuntimeState (+2 more)
+Cohesion: 0.22
+Nodes (6): Any, RfemObjectService, _serialize(), ToolRuntimeState, load_frontend_tool_inventory(), load_native_tool_inventory()
 
 ### Community 17 - "AI SDK V6 Migration"
 Cohesion: 0.12
@@ -472,11 +472,11 @@ Nodes (3): LogRecord, configure_json_logging(), JsonLogFormatter
 
 ### Community 19 - "Rfem Session"
 Cohesion: 0.09
-Nodes (25): ApplicationFactory, BaseSettings, default_history_path(), opendesign_data_dir(), Settings, health_check(), launch_rfem(), start_rfem() (+17 more)
+Nodes (24): ApplicationFactory, BaseSettings, default_history_path(), opendesign_data_dir(), Settings, health_check(), launch_rfem(), start_rfem() (+16 more)
 
 ### Community 20 - "Process Supervisor RS"
 Cohesion: 0.12
-Nodes (29): AsyncMutex, Child, HashMap, Mutex, agent_server_addr(), agent_server_child(), agent_server_environment(), agent_server_langgraph_path() (+21 more)
+Nodes (28): AsyncMutex, Child, HashMap, Mutex, agent_server_addr(), agent_server_child(), agent_server_environment(), agent_server_langgraph_path() (+20 more)
 
 ### Community 21 - "Tool Inventory"
 Cohesion: 0.04
@@ -491,8 +491,8 @@ Cohesion: 0.50
 Nodes (4): minLength, pattern, type, name
 
 ### Community 24 - "Project Area"
-Cohesion: 0.21
-Nodes (5): FakeMcpServerAdapter, install_supports_registered_mcp_servers(), registry_rejects_duplicate_mcp_server_adapter_registration(), start_stop_and_health_return_lifecycle_snapshots(), write_manifest()
+Cohesion: 0.60
+Nodes (3): install_supports_registered_mcp_servers(), registry_rejects_duplicate_mcp_server_adapter_registration(), write_manifest()
 
 ### Community 25 - "Persist Design System Project Folder"
 Cohesion: 0.09
@@ -507,16 +507,16 @@ Cohesion: 0.05
 Nodes (40): 10. Context Engineering 只用官方构建块, 11. Interrupt / HITL 只采用官方机制, 12.1 保留的通用基础设施, 12.2 必须直接删除的旧分流, 12.3 桌面壳保留边界, 12. 与现有代码的关系, 13. 代码组织不定义主线架构, 14.1 环境和依赖基线 (+32 more)
 
 ### Community 28 - "Tool History Store"
-Cohesion: 0.26
-Nodes (10): AssertionError, LogCaptureFixture, ModelSelection, resolve_model_selection(), MainlineRuntimeContext, test_disabled_model_falls_back_to_default_and_records_metadata(), test_missing_selection_uses_server_default(), test_openai_reasoning_effort_is_validated() (+2 more)
+Cohesion: 0.21
+Nodes (12): AssertionError, LogCaptureFixture, ModelSelection, resolve_model_selection(), MainlineRuntimeContext, test_disabled_model_falls_back_to_default_and_records_metadata(), test_enabled_catalog_uses_server_enabled_subset(), test_missing_selection_uses_server_default() (+4 more)
 
 ### Community 29 - "Agent Harness Governance Platform Design"
 Cohesion: 0.22
 Nodes (9): Capability Manager UI, Desktop Capability Manager Plan, Tool Runtime State Writer, MCP Tool Provider, Tool Registry, Capability Registry, Harness Policy, Tool Runtime State (+1 more)
 
 ### Community 30 - "Tool Contracts Schemas Trace Contract"
-Cohesion: 0.26
-Nodes (13): assert_eval_output(), EvalCase, EvalResult, evaluate_outputs(), export_cases_to_langsmith_dataset(), _get_or_create_dataset(), load_eval_cases(), test_evaluate_outputs_returns_case_results() (+5 more)
+Cohesion: 0.13
+Nodes (24): BaseModel, assert_output_matches_case(), EvalAssertionError, output_failures(), _output_text(), assert_eval_output(), EvalCase, EvalResult (+16 more)
 
 ### Community 31 - "Permission Policy Schema Json"
 Cohesion: 0.07
@@ -548,7 +548,7 @@ Nodes (22): minLength, type, minLength, type, minLength, type, enum, type (+14 m
 
 ### Community 39 - "Navigation TSX"
 Cohesion: 0.10
-Nodes (27): AssistantShell(), installMcpServer(), listPlugins(), listRecentToolCalls(), refreshMcpHealth(), startAgentServer(), startMcpServer(), stopMcpServer() (+19 more)
+Nodes (21): RuntimeProvider(), mocks, installMcpServer(), listPlugins(), listRecentToolCalls(), refreshMcpHealth(), startAgentServer(), startMcpServer() (+13 more)
 
 ### Community 40 - "Desktop Host Json"
 Cohesion: 0.09
@@ -591,16 +591,16 @@ Cohesion: 0.15
 Nodes (15): BM25, detect_domain(), _load_csv(), Lowercase, split, remove punctuation, filter short words, Build BM25 index from documents, Score all documents against query, Load CSV and return list of dicts, Core search function using BM25 (+7 more)
 
 ### Community 51 - "Provider Process Spec"
-Cohesion: 0.15
-Nodes (19): list_recent_tool_calls(), Fn, PathBuf, default_mcp_server_config_path(), default_tool_history_path(), opendesign_data_dir(), configured_or_default(), configured_path() (+11 more)
+Cohesion: 0.12
+Nodes (23): list_plugins(), list_recent_tool_calls(), Fn, PathBuf, PluginCatalogEntry, Self, default_mcp_server_config_path(), default_tool_history_path() (+15 more)
 
 ### Community 52 - "Tool Contracts Schemas Trace Contract"
-Cohesion: 0.11
-Nodes (25): load_mcp_tools(), McpServerConfigError, missing_mcp_interrupt_value(), read_mcp_server_config(), test_missing_mcp_interrupt_value_is_json_serializable(), test_missing_config_returns_empty_mapping(), test_reads_only_official_http_config(), test_rejects_process_fields() (+17 more)
+Cohesion: 0.19
+Nodes (19): Path, catalog_reads_mcp_manifest_and_local_package_state(), copy_rfem_package(), clean_rfem_environment(), test_manifest_uses_final_provider_contract(), test_process_environment_overrides_env_file(), test_project_declares_rfem_6_14_0006_dlubal_api_dependency(), test_settings_read_shared_env_file() (+11 more)
 
 ### Community 53 - "Tool Contracts Schemas Trace Contract"
-Cohesion: 0.27
-Nodes (5): ThreadModelSelector(), ThreadView(), Thread(), LangChainInterruptPanel(), mocks
+Cohesion: 0.50
+Nodes (5): assistant-ui Context Hooks, Public Runtime API, RuntimeCore Internal State Layer, Primitive-to-Runtime Data Flow, assistant-ui UI Primitives
 
 ### Community 54 - "Schemas PY"
 Cohesion: 0.38
@@ -615,12 +615,12 @@ Cohesion: 0.15
 Nodes (12): Gate 1：Agent Server 主线, Gate 2：assistant-ui Runtime, Gate 3：MCP 边界, Gate 4：清理与证据, LangChain OSS 主线计划索引实施计划, 任务 1：执行前确认拆分, 执行顺序, 自检 (+4 more)
 
 ### Community 57 - "Tool Fallback TSX"
-Cohesion: 0.67
-Nodes (4): assistant-ui Runtime Selection, AI SDK v6 Runtime Adapter, LangGraph Runtime Adapter, @assistant-ui/react Core
+Cohesion: 0.50
+Nodes (3): Read a deterministic workspace summary for canary tests., read_workspace_summary(), test_canary_params_preserve_context_first_contract()
 
 ### Community 62 - "Community 62"
-Cohesion: 0.36
-Nodes (7): BaseModel, ExpectedOutput, Assumption, Citation, MainlineArtifact, test_artifact_requires_auditable_assumptions(), NodeModel
+Cohesion: 0.50
+Nodes (4): description, required, type, Capability
 
 ### Community 63 - "Tool Contracts Schemas MCP Server"
 Cohesion: 0.12
@@ -635,8 +635,8 @@ Cohesion: 0.40
 Nodes (5): API Route (Full Example), API Route with Frontend Tools, Client Component with Tools, Complete Migration Examples, Custom Stream with Data Parts
 
 ### Community 67 - "Fake Application"
-Cohesion: 0.14
-Nodes (10): FakeApplication, make_catalog(), make_service(), NodeMessage, test_schema_catalog_lists_and_loads_schema(), test_schema_catalog_rejects_paths_outside_schema_root(), test_service_reads_multiple_objects(), test_service_runs_lifecycle_and_read_operations() (+2 more)
+Cohesion: 0.18
+Nodes (3): FakeApplication, NodeMessage, test_service_runs_lifecycle_and_read_operations()
 
 ### Community 68 - "Agent Runtime Context"
 Cohesion: 0.40
@@ -651,20 +651,20 @@ Cohesion: 0.10
 Nodes (20): Agent System Four-Layer Triage Implementation Plan, Cleanup Acceptance Criteria, Current Baseline, Defer, Delete Or Disable First, Execution Order After Approval, Four-Layer Target, Keep (+12 more)
 
 ### Community 72 - "Community 72"
-Cohesion: 0.50
-Nodes (4): default, description, type, local
+Cohesion: 0.67
+Nodes (3): Identifier, description, oneOf
 
 ### Community 73 - "Community 73"
 Cohesion: 0.67
-Nodes (3): threadId, minLength, type
+Nodes (3): runId, minLength, type
 
 ### Community 76 - "Settings PY"
-Cohesion: 0.11
-Nodes (19): _env_flag(), load_settings(), MissingSettingsError, _parse_csv_env(), make_agent(), Read a deterministic workspace summary for canary tests., read_workspace_summary(), test_canary_params_preserve_context_first_contract() (+11 more)
+Cohesion: 0.12
+Nodes (16): _env_flag(), load_settings(), MissingSettingsError, _parse_csv_env(), make_agent(), test_make_agent_default_config_path_does_not_call_cwd(), Read local test status., read_status() (+8 more)
 
 ### Community 77 - "Runtime Provider TSX"
-Cohesion: 0.11
-Nodes (23): AttachmentPreview(), AttachmentPreviewDialog(), AttachmentPreviewProps, AttachmentThumb(), AttachmentUI(), ComposerAddAttachment(), ComposerAttachments(), useAttachmentSrc() (+15 more)
+Cohesion: 0.14
+Nodes (19): AttachmentPreview(), AttachmentPreviewDialog(), AttachmentPreviewProps, AttachmentThumb(), AttachmentUI(), useAttachmentSrc(), useFileSrc(), TooltipIconButton (+11 more)
 
 ### Community 79 - "Tool Contracts Schemas MCP Server"
 Cohesion: 0.13
@@ -695,8 +695,8 @@ Cohesion: 0.07
 Nodes (29): Accessibility, Available Domains, Available Stacks, Common Rules for Professional UI, Example Workflow, How to Use This Skill, Icons & Visual Elements, Interaction (+21 more)
 
 ### Community 93 - "GEN Schemas Desktop Schema Definitions"
-Cohesion: 0.13
-Nodes (15): definitions, Identifier, Number, PermissionEntry, Target, Value, oneOf, anyOf (+7 more)
+Cohesion: 0.15
+Nodes (13): definitions, Number, PermissionEntry, Target, Value, anyOf, description, anyOf (+5 more)
 
 ### Community 99 - "GEN Schemas Windows Schema Definitions"
 Cohesion: 0.15
@@ -743,8 +743,8 @@ Cohesion: 0.17
 Nodes (12): Composite Backend Path Routing, Cross-Session Store Memory, Filesystem Backend Security Boundary, Deep Agent Pluggable Backends, Dedicated Integration Packages, LangChain Package Ecosystem, LangChain Runtime Requirements, LangChain Versioning Policy (+4 more)
 
 ### Community 120 - "GEN Schemas Desktop Schema Properties"
-Cohesion: 0.18
-Nodes (11): description, properties, required, type, Capability, description, type, identifier (+3 more)
+Cohesion: 0.20
+Nodes (10): properties, type, default, description, type, identifier, local, remote (+2 more)
 
 ### Community 121 - "GEN Schemas Desktop Schema Permissions"
 Cohesion: 0.20
@@ -780,7 +780,7 @@ Nodes (9): Install-RfemDevDependencies(), Install-RuntimeAgentServer(), Install-
 
 ### Community 133 - "Tool Contracts Schemas Interrupt Payload"
 Cohesion: 0.22
-Nodes (9): minLength, type, oneOf, properties, action, policyVersion, runId, minLength (+1 more)
+Nodes (9): minLength, type, oneOf, properties, action, policyVersion, threadId, minLength (+1 more)
 
 ### Community 134 - "Tool Contracts Schemas Interrupt Payload"
 Cohesion: 0.22
@@ -803,8 +803,8 @@ Cohesion: 0.25
 Nodes (8): Agent Tool Architecture Refactor Plan, Dynamic Tool Filtering, Registry Driven Tool System, Stateful MCP Session, Agent Tool Architecture Design, Built-in Deep Agent Skills, Frontend Headless Tools, Tool Inventory Projection
 
 ### Community 142 - "Model Context Provider Composition"
-Cohesion: 0.10
-Nodes (11): ThreadList(), ThreadListGroup, Button(), buttonVariants, SheetContent(), SheetDescription(), SheetFooter(), SheetHeader() (+3 more)
+Cohesion: 0.11
+Nodes (10): ThreadModelSelector(), ThreadView(), ThreadList(), ThreadListGroup, Thread(), LangChainInterruptPanel(), mocks, Button() (+2 more)
 
 ### Community 144 - "Capability Remote"
 Cohesion: 0.25
@@ -835,12 +835,12 @@ Cohesion: 0.33
 Nodes (5): dependencies, env, graphs, agent, title
 
 ### Community 158 - "Create Tool Observability"
-Cohesion: 0.09
+Cohesion: 0.10
 Nodes (25): start_agent_server(), McpManifest, McpToolManifest, McpTransportManifest, McpServerProcess, PluginCatalogEntry, InterruptPolicy, ToolCallHistoryRecord (+17 more)
 
 ### Community 159 - "Lang Graph Runtime Adapter"
 Cohesion: 0.18
-Nodes (8): Architecture, assistant-ui, Pick a Runtime, Quick Start, References, Related Skills, State Access, When to Use
+Nodes (12): Architecture, assistant-ui, Pick a Runtime, Quick Start, References, Related Skills, assistant-ui Runtime Selection, State Access (+4 more)
 
 ### Community 160 - "Tauri Capabilities Json"
 Cohesion: 0.33
@@ -859,8 +859,8 @@ Cohesion: 0.33
 Nodes (6): Folder Watcher, URL Ingestion, Post Commit Graph Rebuild Hook, Deleted Source Pruning, Incremental File Detection, Replace on Re-extract Merge
 
 ### Community 165 - "Harness Policy Schema Json"
-Cohesion: 0.18
-Nodes (10): create_app(), ToolHistoryStore, make_objects(), make_settings(), test_create_app_defers_dlubal_schema_import_until_schema_tool_use(), test_create_app_registers_all_manifest_tools(), test_run_script_uses_session_and_script_executor(), test_schema_tools_read_installed_dlubal_pydantic_schema() (+2 more)
+Cohesion: 0.12
+Nodes (17): create_app(), ToolHistoryStore, main(), make_objects(), make_settings(), test_create_app_defers_dlubal_schema_import_until_schema_tool_use(), test_create_app_registers_all_manifest_tools(), test_run_script_uses_session_and_script_executor() (+9 more)
 
 ### Community 166 - "Interrupt Payload Schema Json"
 Cohesion: 0.33
@@ -879,8 +879,8 @@ Cohesion: 0.08
 Nodes (24): For /graphify add and --watch, For /graphify query, For the commit hook and native CLAUDE.md integration, For --update and --cluster-only, /graphify, Honesty Rules, Interpreter guard for subcommands, Part A - Structural extraction for code files (+16 more)
 
 ### Community 174 - "Parse Args"
-Cohesion: 0.18
-Nodes (11): Combine multiple servers, Connect to a server, Contents, How it works, Install, MCP Client Lifecycle, MCP Server Tools, Notes (+3 more)
+Cohesion: 0.15
+Nodes (14): render_gui AI SDK Bridge, Combine multiple servers, Connect to a server, Contents, How it works, Install, MCP Client Lifecycle, MCP Server Tools (+6 more)
 
 ### Community 176 - "Assistant UI Observability"
 Cohesion: 0.16
@@ -907,8 +907,8 @@ Cohesion: 0.50
 Nodes (4): System Status Capability, Web Search Capability, Current Lookup Policy, Status Query Policy
 
 ### Community 184 - "Normalize Runtime Context"
-Cohesion: 0.17
-Nodes (13): assistant-ui Cloud Persistence, assistant-ui Context Hooks, Public Runtime API, RuntimeCore Internal State Layer, Primitive-to-Runtime Data Flow, assistant-ui UI Primitives, Thread List and History Adapter Split, Message Storage Contract (+5 more)
+Cohesion: 0.22
+Nodes (9): Cloud API, assistant-ui Cloud Persistence, Thread List and History Adapter Split, Message Storage Contract, Remote Thread Runtime Provider, withFormat Message Adapter, Auto-Save Behavior, Cloud Thread and Message Persistence (+1 more)
 
 ### Community 185 - "Lang Graph State"
 Cohesion: 0.67
@@ -963,7 +963,7 @@ Cohesion: 0.10
 Nodes (20): 10. Frontend headless tools 协议, 11. MCP stateful session, 12. Deep Agents skills, 13. 审批策略, 14. 长期维护规则, 15. 测试要求, 16. 用户审查点, 1. 背景与目标 (+12 more)
 
 ### Community 209 - "Source Manifest Version"
-Cohesion: 0.22
+Cohesion: 0.21
 Nodes (5): default_schema_root(), SchemaCatalog, snake_to_pascal(), ModuleType, ValueError
 
 ### Community 213 - "Tool Contracts Schemas Interrupt Payload"
@@ -1011,8 +1011,8 @@ Cohesion: 0.11
 Nodes (19): 5.1 Run Test Suite, 5.2 Fix Failing Tests, 5.3 Full Test Pass, 6.1 Manual Testing Checklist, 6.2 Cleanup, AI SDK v6 Migration, AssistantChatTransport, AI SDK Codemod Upgrade (+11 more)
 
 ### Community 225 - "Community 225"
-Cohesion: 0.16
-Nodes (29): Arc, install_plugin(), list_plugins(), refresh_mcp_health(), start_mcp_server(), stop_mcp_server(), McpServerSnapshot, Duration (+21 more)
+Cohesion: 0.20
+Nodes (25): Arc, install_plugin(), refresh_mcp_health(), start_mcp_server(), stop_mcp_server(), McpServerSnapshot, Duration, Result (+17 more)
 
 ### Community 226 - "Workflow Selection Reason"
 Cohesion: 0.11
@@ -1139,7 +1139,7 @@ Cohesion: 0.25
 Nodes (7): Agent Server 架构说明, HITL, MCP Config, Trace And Eval, 关键模块, 职责, 验证
 
 ### Community 298 - "Community 298"
-Cohesion: 0.20
+Cohesion: 0.15
 Nodes (10): assistant-ui Packages, @assistant-ui/react-ai-sdk, @assistant-ui/react-langgraph, @assistant-ui/react-markdown, @assistant-ui/react-syntax-highlighter, Integration Packages, Package Selection Guide, Published Packages (+2 more)
 
 ### Community 299 - "Community 299"
@@ -1415,8 +1415,8 @@ Cohesion: 0.40
 Nodes (5): 3.1 Update Packages, 3.2 Run Codemods, 3.3 Apply Manual Changes, 3.4 Type Check After Each File, Phase 3: Execute Migration
 
 ### Community 372 - "Community 372"
-Cohesion: 0.18
-Nodes (11): assistant-ui Cloud, Authentication Options, Cloud API, Common Gotchas, Environment Variables, Installation, Quick Start, References (+3 more)
+Cohesion: 0.29
+Nodes (7): assistant-ui Cloud, Authentication Options, Common Gotchas, Environment Variables, Installation, Quick Start, References
 
 ### Community 373 - "Community 373"
 Cohesion: 0.29
@@ -1523,8 +1523,8 @@ Cohesion: 0.50
 Nodes (3): For git commit hook, For native CLAUDE.md integration, graphify reference: commit hook and native CLAUDE.md integration
 
 ### Community 411 - "Community 411"
-Cohesion: 0.50
-Nodes (4): addInstruction, addProvider, addTool, ModelContextRegistry
+Cohesion: 0.29
+Nodes (7): Composable Model Guidance, addInstruction, addProvider, addTool, Imperative Model Context Registration, ModelContextRegistry, Model Context Provider Composition
 
 ### Community 412 - "Community 412"
 Cohesion: 0.50
@@ -1547,8 +1547,8 @@ Cohesion: 0.25
 Nodes (6): engines, node, name, private, type, version
 
 ### Community 437 - "Community 437"
-Cohesion: 0.29
-Nodes (8): ModelId, Logger, create_enabled_model_catalog(), create_model(), assemble_mainline_params(), create_subagents(), test_enabled_catalog_uses_server_enabled_subset(), Settings
+Cohesion: 0.36
+Nodes (7): ModelId, Logger, create_enabled_model_catalog(), create_model(), assemble_mainline_params(), create_subagents(), Settings
 
 ### Community 447 - "Community 447"
 Cohesion: 0.40
@@ -1569,14 +1569,14 @@ _Questions this graph is uniquely positioned to answer:_
 - **Why does `ModelId` connect `Community 437` to `Current Lookup Workflow`?**
   _High betweenness centrality (0.023) - this node is a cross-community bridge._
 - **Why does `cn()` connect `CN` to `Capability Manager Provider TSX`, `Capability Registry`, `Thread TSX`, `Navigation TSX`, `Button TSX`, `Runtime Provider TSX`, `Model Context Provider Composition`, `Model Selector TSX`?**
-  _High betweenness centrality (0.010) - this node is a cross-community bridge._
-- **Why does `create_enabled_model_catalog()` connect `Community 437` to `Final Interrupt PY`?**
+  _High betweenness centrality (0.011) - this node is a cross-community bridge._
+- **Why does `create_enabled_model_catalog()` connect `Community 437` to `Final Interrupt PY`, `Tool History Store`?**
   _High betweenness centrality (0.008) - this node is a cross-community bridge._
 - **What connects `BM25 ranking algorithm for text search`, `Lowercase, split, remove punctuation, filter short words`, `Build BM25 index from documents` to the rest of the system?**
   _2222 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `Capability Manager Provider TSX` be split into smaller, more focused modules?**
-  _Cohesion score 0.12681159420289856 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.08527131782945736 - nodes in this community are weakly interconnected._
 - **Should `Swarm Scripts TS` be split into smaller, more focused modules?**
   _Cohesion score 0.07067603160667252 - nodes in this community are weakly interconnected._
 - **Should `CN` be split into smaller, more focused modules?**
-  _Cohesion score 0.0553116769095698 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.05786090005844535 - nodes in this community are weakly interconnected._

@@ -145,8 +145,8 @@
     "semantic_hash": "d7d231c73b120d2c36b242836b7e998d"
   },
   "apps/agent-server/app/observability/tracing.py": {
-    "mtime": 1782586154.2437246,
-    "ast_hash": "7d1fa18b3016b8195e229c97ee113105",
+    "mtime": 1782606928.1132104,
+    "ast_hash": "12e246d9f1e571c66711754f097bad78",
     "semantic_hash": ""
   },
   "apps/agent-server/app/settings.py": {
@@ -220,8 +220,8 @@
     "semantic_hash": "01dc9a8d06a4f427c3226b56fa710f40"
   },
   "apps/agent-server/tests/observability/test_tracing.py": {
-    "mtime": 1782586139.7114701,
-    "ast_hash": "a81ef506427f0341c5b4d3b65a82fe68",
+    "mtime": 1782606916.1672204,
+    "ast_hash": "fd97955561a2cedf1509c80ec6910731",
     "semantic_hash": ""
   },
   "apps/agent-server/tests/settings/test_settings.py": {
@@ -1695,13 +1695,13 @@
     "semantic_hash": ""
   },
   "apps/agent-server/app/agent/mainline/models.py": {
-    "mtime": 1782577961.795745,
-    "ast_hash": "cafe8efa8e4508608d6864f84f0941dd",
+    "mtime": 1782607353.1180508,
+    "ast_hash": "4a8db197d1e7965c67251c1ff7cdf297",
     "semantic_hash": ""
   },
   "apps/agent-server/tests/agent/mainline/test_models.py": {
-    "mtime": 1782577900.2500834,
-    "ast_hash": "a1eb17f34d92c775b07a6ddc46e6da4d",
+    "mtime": 1782607335.1921816,
+    "ast_hash": "1e47c43d4551b23f8d2b0d0abdd3d36c",
     "semantic_hash": ""
   },
   "apps/agent-server/app/agent/mainline/permissions.py": {
@@ -1745,13 +1745,13 @@
     "semantic_hash": ""
   },
   "apps/agent-server/app/agent/mainline/agent.py": {
-    "mtime": 1782578350.5920475,
-    "ast_hash": "91286b72892f43c479979e223d0ea804",
+    "mtime": 1782607207.8143086,
+    "ast_hash": "4eeb175936c7e9a95200c077cb8649e5",
     "semantic_hash": ""
   },
   "apps/agent-server/tests/agent/mainline/test_agent_export.py": {
-    "mtime": 1782578327.6026714,
-    "ast_hash": "3b34651cbe8b9045582fed615a6fe4c9",
+    "mtime": 1782607191.1995516,
+    "ast_hash": "cf1e3b5317a23c7d8cb8b501dc914dc2",
     "semantic_hash": ""
   },
   "apps/agent-server/tests/agent/mainline/test_mainline_canary.py": {
@@ -1875,8 +1875,8 @@
     "semantic_hash": ""
   },
   "docs/superpowers/evidence/mainline-local-mvp-evidence.md": {
-    "mtime": 1782586221.6618106,
-    "ast_hash": "cfb9556fe8f2ba8dc9fd5450f3ecc252",
+    "mtime": 1782607514.6831005,
+    "ast_hash": "fb441bcba0d1aa1c6ac4c77fc2b9d5cc",
     "semantic_hash": ""
   }
 }

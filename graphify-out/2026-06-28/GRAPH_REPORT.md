@@ -1,16 +1,16 @@
 # Graph Report - Opendesign  (2026-06-28)
 
 ## Corpus Check
-- 363 files · ~248,286 words
+- 363 files · ~248,434 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 4129 nodes · 5424 edges · 357 communities (322 shown, 35 thin omitted)
+- 4129 nodes · 5424 edges · 356 communities (321 shown, 35 thin omitted)
 - Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 183 edges (avg confidence: 0.78)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `2c59eb50`
+- Built from commit: `a6134a04`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -84,13 +84,13 @@
 - [[_COMMUNITY_Graphify Pipeline|Graphify Pipeline]]
 - [[_COMMUNITY_Rfem Runtime RS|Rfem Runtime RS]]
 - [[_COMMUNITY_Community 72|Community 72]]
+- [[_COMMUNITY_Community 73|Community 73]]
 - [[_COMMUNITY_Settings PY|Settings PY]]
 - [[_COMMUNITY_Runtime Provider TSX|Runtime Provider TSX]]
 - [[_COMMUNITY_Tool Contracts Schemas MCP Server|Tool Contracts Schemas MCP Server]]
 - [[_COMMUNITY_Tauri Conf Json|Tauri Conf Json]]
 - [[_COMMUNITY_Load Workflow Registry|Load Workflow Registry]]
 - [[_COMMUNITY_Health Check RS|Health Check RS]]
-- [[_COMMUNITY_Tool Error Policy PY|Tool Error Policy PY]]
 - [[_COMMUNITY_Awrap Tool Call|Awrap Tool Call]]
 - [[_COMMUNITY_Assistant Visible Html|Assistant Visible Html]]
 - [[_COMMUNITY_Interrupt Payload TS|Interrupt Payload TS]]
@@ -339,7 +339,6 @@
 - [[_COMMUNITY_Community 428|Community 428]]
 - [[_COMMUNITY_Community 429|Community 429]]
 - [[_COMMUNITY_Community 437|Community 437]]
-- [[_COMMUNITY_Community 438|Community 438]]
 - [[_COMMUNITY_Community 447|Community 447]]
 - [[_COMMUNITY_Community 451|Community 451]]
 
@@ -393,7 +392,7 @@
 - **RFEM Provider Desktop Integration** — specs_2026_06_21_dlubal_rfem_mcp_composer_ui_design_rfem_mcp_composer_design, plans_2026_06_21_dlubal_rfem_mcp_composer_ui_implementation_rfem_mcp_composer_implementation_plan, plans_2026_06_22_claude_style_navigation_plugin_management_implementation_plugin_catalog_workspace, dlubal_rfem_readme_dlubal_rfem_mcp_server [INFERRED 0.85]
 - **Capability Governance Platform Migration** — specs_2026_06_23_agent_harness_governance_platform_design_governance_platform_design, plans_2026_06_23_agent_harness_governance_platform_foundation_implementation_governance_platform_foundation_plan, plans_2026_06_23_desktop_capability_manager_runtime_state_implementation_desktop_capability_manager_plan, plans_2026_06_24_agent_harness_governance_platform_target_architecture_completion_governance_target_completion_plan [EXTRACTED 1.00]
 
-## Communities (357 total, 35 thin omitted)
+## Communities (356 total, 35 thin omitted)
 
 ### Community 0 - "Capability Manager Provider TSX"
 Cohesion: 0.13
@@ -632,8 +631,8 @@ Cohesion: 0.40
 Nodes (4): anyOf, description, $schema, title
 
 ### Community 66 - "Community 66"
-Cohesion: 0.50
-Nodes (4): generateObject and streamObject Deprecated, Output Types, Streaming Structured Output, Structured Output Changes
+Cohesion: 0.40
+Nodes (5): API Route (Full Example), API Route with Frontend Tools, Client Component with Tools, Complete Migration Examples, Custom Stream with Data Parts
 
 ### Community 67 - "Fake Application"
 Cohesion: 0.14
@@ -652,8 +651,12 @@ Cohesion: 0.10
 Nodes (20): Agent System Four-Layer Triage Implementation Plan, Cleanup Acceptance Criteria, Current Baseline, Defer, Delete Or Disable First, Execution Order After Approval, Four-Layer Target, Keep (+12 more)
 
 ### Community 72 - "Community 72"
+Cohesion: 0.50
+Nodes (4): default, description, type, local
+
+### Community 73 - "Community 73"
 Cohesion: 0.67
-Nodes (3): runId, minLength, type
+Nodes (3): threadId, minLength, type
 
 ### Community 76 - "Settings PY"
 Cohesion: 0.11
@@ -679,10 +682,6 @@ Nodes (10): 主线硬清理、Eval 与验收实施计划, 任务 1：硬删除 A
 Cohesion: 0.29
 Nodes (14): decode_chunked_body(), ensure_success(), HttpEndpoint, HttpResponse, mcp_tools_endpoint_healthy_blocking(), parse_http_endpoint(), parse_http_response(), parse_json_rpc_response() (+6 more)
 
-### Community 89 - "Tool Error Policy PY"
-Cohesion: 0.50
-Nodes (4): description, required, type, Capability
-
 ### Community 90 - "Awrap Tool Call"
 Cohesion: 0.06
 Nodes (33): assistant-ui Version Migrations, Automated Search Commands, Children Render Functions, Contents, From 0.10.x, From 0.11.x, From 0.12.x, From 0.13.x (+25 more)
@@ -696,8 +695,8 @@ Cohesion: 0.07
 Nodes (29): Accessibility, Available Domains, Available Stacks, Common Rules for Professional UI, Example Workflow, How to Use This Skill, Icons & Visual Elements, Interaction (+21 more)
 
 ### Community 93 - "GEN Schemas Desktop Schema Definitions"
-Cohesion: 0.15
-Nodes (13): definitions, Number, PermissionEntry, Target, Value, anyOf, description, anyOf (+5 more)
+Cohesion: 0.13
+Nodes (15): definitions, Identifier, Number, PermissionEntry, Target, Value, oneOf, anyOf (+7 more)
 
 ### Community 99 - "GEN Schemas Windows Schema Definitions"
 Cohesion: 0.15
@@ -744,8 +743,8 @@ Cohesion: 0.17
 Nodes (12): Composite Backend Path Routing, Cross-Session Store Memory, Filesystem Backend Security Boundary, Deep Agent Pluggable Backends, Dedicated Integration Packages, LangChain Package Ecosystem, LangChain Runtime Requirements, LangChain Versioning Policy (+4 more)
 
 ### Community 120 - "GEN Schemas Desktop Schema Properties"
-Cohesion: 0.20
-Nodes (10): properties, type, default, description, type, identifier, local, remote (+2 more)
+Cohesion: 0.18
+Nodes (11): description, properties, required, type, Capability, description, type, identifier (+3 more)
 
 ### Community 121 - "GEN Schemas Desktop Schema Permissions"
 Cohesion: 0.20
@@ -781,7 +780,7 @@ Nodes (9): Install-RfemDevDependencies(), Install-RuntimeAgentServer(), Install-
 
 ### Community 133 - "Tool Contracts Schemas Interrupt Payload"
 Cohesion: 0.22
-Nodes (9): minLength, type, oneOf, properties, action, policyVersion, threadId, minLength (+1 more)
+Nodes (9): minLength, type, oneOf, properties, action, policyVersion, runId, minLength (+1 more)
 
 ### Community 134 - "Tool Contracts Schemas Interrupt Payload"
 Cohesion: 0.22
@@ -1192,8 +1191,8 @@ Cohesion: 0.17
 Nodes (12): ActionBarPrimitive, ActionBarPrimitive.Copy, ActionBarPrimitive.Edit, ActionBarPrimitive.FeedbackPositive / FeedbackNegative, ActionBarPrimitive.Reload, ActionBarPrimitive.Root, ActionBarPrimitive.Speak / StopSpeaking, Basic Usage (+4 more)
 
 ### Community 312 - "Community 312"
-Cohesion: 0.15
-Nodes (13): API Route (Full Example), API Route with Frontend Tools, Automated Migration, Available v6 Codemods (v5 → v6), Client Component with Tools, Complete Migration Examples, COMPLETE MIGRATION GUIDE REFERENCE, Custom Stream with Data Parts (+5 more)
+Cohesion: 0.17
+Nodes (12): Automated Migration, Available v6 Codemods (v5 → v6), COMPLETE MIGRATION GUIDE REFERENCE, Disable Warning Logging, Environment Configuration, generateObject and streamObject Deprecated, Key v5 Codemods (v4 → v5, needed for v4 → v6), New Utilities in v6 (+4 more)
 
 ### Community 313 - "Community 313"
 Cohesion: 0.17
@@ -1550,10 +1549,6 @@ Nodes (6): engines, node, name, private, type, version
 ### Community 437 - "Community 437"
 Cohesion: 0.29
 Nodes (8): ModelId, Logger, create_enabled_model_catalog(), create_model(), assemble_mainline_params(), create_subagents(), test_enabled_catalog_uses_server_enabled_subset(), Settings
-
-### Community 438 - "Community 438"
-Cohesion: 0.67
-Nodes (3): Identifier, description, oneOf
 
 ### Community 447 - "Community 447"
 Cohesion: 0.40

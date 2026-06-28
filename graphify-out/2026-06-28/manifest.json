@@ -145,9 +145,9 @@
     "semantic_hash": "d7d231c73b120d2c36b242836b7e998d"
   },
   "apps/agent-server/app/observability/tracing.py": {
-    "mtime": 1782292648.2190497,
-    "ast_hash": "bbf688cee588c594a59f35c29226b7f1",
-    "semantic_hash": "bbf688cee588c594a59f35c29226b7f1"
+    "mtime": 1782586154.2437246,
+    "ast_hash": "7d1fa18b3016b8195e229c97ee113105",
+    "semantic_hash": ""
   },
   "apps/agent-server/app/settings.py": {
     "mtime": 1782577961.7947457,
@@ -220,9 +220,9 @@
     "semantic_hash": "01dc9a8d06a4f427c3226b56fa710f40"
   },
   "apps/agent-server/tests/observability/test_tracing.py": {
-    "mtime": 1782292583.3051217,
-    "ast_hash": "7b7dd9173e2b01ed8033a02688fff0f1",
-    "semantic_hash": "7b7dd9173e2b01ed8033a02688fff0f1"
+    "mtime": 1782586139.7114701,
+    "ast_hash": "a81ef506427f0341c5b4d3b65a82fe68",
+    "semantic_hash": ""
   },
   "apps/agent-server/tests/settings/test_settings.py": {
     "mtime": 1782578857.0619054,
@@ -1870,13 +1870,13 @@
     "semantic_hash": ""
   },
   "scripts/smoke-mainline-local.ps1": {
-    "mtime": 1782585247.4898036,
-    "ast_hash": "ff9d18d78fdaea36e440b8b93af9a1c8",
+    "mtime": 1782586154.2443502,
+    "ast_hash": "6bc0d30ccb4d1c866ecbf34b726eeaa9",
     "semantic_hash": ""
   },
   "docs/superpowers/evidence/mainline-local-mvp-evidence.md": {
-    "mtime": 1782585455.7906265,
-    "ast_hash": "1f4f0492645da5acb9e6ef22a05a73ac",
+    "mtime": 1782586221.6618106,
+    "ast_hash": "cfb9556fe8f2ba8dc9fd5450f3ecc252",
     "semantic_hash": ""
   }
 }
