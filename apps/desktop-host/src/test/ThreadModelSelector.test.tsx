@@ -49,6 +49,7 @@ vi.mock("@/components/assistant-ui/model-selector", () => ({
         <option value="medium">Medium</option>
         <option value="high">High</option>
         <option value="xhigh">XHigh</option>
+        <option value="max">Max</option>
       </select>
     </>
   ),
@@ -187,6 +188,28 @@ describe("ThreadModelSelector", () => {
 
     expect(setRunConfig).toHaveBeenLastCalledWith(
       modelRunConfig("openai:gpt-5.4-mini-2026-03-17", "high"),
+    );
+  });
+
+  it("passes supported DeepSeek reasoning effort changes", async () => {
+    const user = userEvent.setup();
+    const { api, setRunConfig } = createSelectorApi({
+      custom: { last_model: "deepseek:deepseek-v4-pro" },
+    });
+
+    render(
+      <ThreadModelSelectorView
+        api={api}
+        threadCustom={{ last_model: "deepseek:deepseek-v4-pro" }}
+        threadId="thread-4"
+        threadStatus="regular"
+      />,
+    );
+
+    await user.selectOptions(screen.getByLabelText("Reasoning effort"), "max");
+
+    expect(setRunConfig).toHaveBeenLastCalledWith(
+      modelRunConfig("deepseek:deepseek-v4-pro", "max"),
     );
   });
 });

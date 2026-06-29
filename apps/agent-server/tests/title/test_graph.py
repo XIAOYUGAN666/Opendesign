@@ -97,3 +97,44 @@ async def test_generate_title_without_answer_uses_question_fallback(
 
     assert await generate_title(fake_model, source, "") == "请 分析这个结构"
     assert fake_model.call_count == 0
+
+
+@pytest.mark.asyncio
+async def test_make_title_graph_uses_local_deepseek_configuration(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, object] = {}
+
+    class FakeChatDeepSeek:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "deepseek")
+    monkeypatch.setattr(title_graph, "ChatDeepSeek", FakeChatDeepSeek)
+
+    await title_graph.make_title_graph()
+
+    assert captured == {
+        "model": title_graph.TITLE_MODEL_ID,
+        "api_key": "deepseek",
+        "temperature": title_graph.TITLE_MODEL_TEMPERATURE,
+        "timeout": title_graph.TITLE_MODEL_TIMEOUT,
+        "max_retries": title_graph.TITLE_MODEL_MAX_RETRIES,
+    }
+
+
+@pytest.mark.asyncio
+async def test_make_title_graph_requires_local_deepseek_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+
+    with pytest.raises(
+        title_graph.TitleModelConfigError,
+        match="title graph requires DEEPSEEK_API_KEY",
+    ):
+        await title_graph.make_title_graph()
+
+
+def test_title_graph_does_not_import_agent_model_package() -> None:
+    source = title_graph.__loader__.get_source(title_graph.__name__)
+    assert source is not None
+    assert "app.agent.params.model" not in source

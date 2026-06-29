@@ -2746,7 +2746,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "agent_agent",
-      "community": 76,
+      "community": 14,
       "norm_label": "agent.py"
     },
     {
@@ -2756,7 +2756,7 @@
       "source_location": "L16",
       "_origin": "ast",
       "id": "agent_agent_make_agent",
-      "community": 76,
+      "community": 14,
       "norm_label": "make_agent()"
     },
     {
@@ -2798,16 +2798,6 @@
       "id": "params_assembly_assemble_agent_params",
       "community": 0,
       "norm_label": "assemble_agent_params()"
-    },
-    {
-      "label": "Settings",
-      "file_type": "code",
-      "source_file": "",
-      "source_location": "",
-      "_origin": "ast",
-      "id": "settings",
-      "community": 0,
-      "norm_label": "settings"
     },
     {
       "label": "Logger",
@@ -3026,7 +3016,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "middleware_factory",
-      "community": 76,
+      "community": 0,
       "norm_label": "factory.py"
     },
     {
@@ -3120,10 +3110,20 @@
       "norm_label": "runtime_model.py"
     },
     {
-      "label": "_coerce_runtime_context()",
+      "label": "_reasoning_bind_kwargs()",
       "file_type": "code",
       "source_file": "apps/agent-server/app/agent/params/middleware/runtime_model.py",
       "source_location": "L15",
+      "_origin": "ast",
+      "id": "middleware_runtime_model_reasoning_bind_kwargs",
+      "community": 76,
+      "norm_label": "_reasoning_bind_kwargs()"
+    },
+    {
+      "label": "_coerce_runtime_context()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/app/agent/params/middleware/runtime_model.py",
+      "source_location": "L28",
       "_origin": "ast",
       "id": "middleware_runtime_model_coerce_runtime_context",
       "community": 76,
@@ -3133,7 +3133,7 @@
       "label": "create_runtime_model_middleware()",
       "file_type": "code",
       "source_file": "apps/agent-server/app/agent/params/middleware/runtime_model.py",
-      "source_location": "L23",
+      "source_location": "L36",
       "_origin": "ast",
       "id": "middleware_runtime_model_create_runtime_model_middleware",
       "community": 0,
@@ -3160,6 +3160,116 @@
       "norm_label": "catalog.py"
     },
     {
+      "label": "deepseek.py",
+      "file_type": "code",
+      "source_file": "apps/agent-server/app/agent/params/model/deepseek.py",
+      "source_location": "L1",
+      "_origin": "ast",
+      "id": "model_deepseek",
+      "community": 104,
+      "norm_label": "deepseek.py"
+    },
+    {
+      "label": "DeepSeekReasoningChatModel",
+      "file_type": "code",
+      "source_file": "apps/agent-server/app/agent/params/model/deepseek.py",
+      "source_location": "L10",
+      "_origin": "ast",
+      "id": "model_deepseek_deepseekreasoningchatmodel",
+      "community": 104,
+      "norm_label": "deepseekreasoningchatmodel"
+    },
+    {
+      "label": "ChatDeepSeek",
+      "file_type": "code",
+      "source_file": "",
+      "source_location": "",
+      "_origin": "ast",
+      "id": "chatdeepseek",
+      "community": 104,
+      "norm_label": "chatdeepseek"
+    },
+    {
+      "label": "._get_request_payload()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/app/agent/params/model/deepseek.py",
+      "source_location": "L11",
+      "_origin": "ast",
+      "id": "model_deepseek_deepseekreasoningchatmodel_get_request_payload",
+      "community": 104,
+      "norm_label": "._get_request_payload()"
+    },
+    {
+      "label": "LanguageModelInput",
+      "file_type": "code",
+      "source_file": "",
+      "source_location": "",
+      "_origin": "ast",
+      "id": "languagemodelinput",
+      "community": 104,
+      "norm_label": "languagemodelinput"
+    },
+    {
+      "label": "environment.py",
+      "file_type": "code",
+      "source_file": "apps/agent-server/app/agent/params/model/environment.py",
+      "source_location": "L1",
+      "_origin": "ast",
+      "id": "model_environment",
+      "community": 14,
+      "norm_label": "environment.py"
+    },
+    {
+      "label": "ModelEnvironment",
+      "file_type": "code",
+      "source_file": "apps/agent-server/app/agent/params/model/environment.py",
+      "source_location": "L8",
+      "_origin": "ast",
+      "id": "model_environment_modelenvironment",
+      "community": 0,
+      "norm_label": "modelenvironment"
+    },
+    {
+      "label": "MissingModelEnvironmentError",
+      "file_type": "code",
+      "source_file": "apps/agent-server/app/agent/params/model/environment.py",
+      "source_location": "L13",
+      "_origin": "ast",
+      "id": "model_environment_missingmodelenvironmenterror",
+      "community": 14,
+      "norm_label": "missingmodelenvironmenterror"
+    },
+    {
+      "label": "RuntimeError",
+      "file_type": "code",
+      "source_file": "",
+      "source_location": "",
+      "_origin": "ast",
+      "id": "runtimeerror",
+      "community": 104,
+      "norm_label": "runtimeerror"
+    },
+    {
+      "label": ".__init__()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/app/agent/params/model/environment.py",
+      "source_location": "L14",
+      "_origin": "ast",
+      "id": "model_environment_missingmodelenvironmenterror_init",
+      "community": 14,
+      "norm_label": ".__init__()"
+    },
+    {
+      "label": "load_model_environment()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/app/agent/params/model/environment.py",
+      "source_location": "L19",
+      "_origin": "ast",
+      "id": "model_environment_load_model_environment",
+      "community": 14,
+      "norm_label": "load_model_environment()"
+    },
+    {
       "label": "factory.py",
       "file_type": "code",
       "source_file": "apps/agent-server/app/agent/params/model/factory.py",
@@ -3173,7 +3283,7 @@
       "label": "create_model_param()",
       "file_type": "code",
       "source_file": "apps/agent-server/app/agent/params/model/factory.py",
-      "source_location": "L12",
+      "source_location": "L13",
       "_origin": "ast",
       "id": "model_factory_create_model_param",
       "community": 0,
@@ -3183,7 +3293,7 @@
       "label": "create_model()",
       "file_type": "code",
       "source_file": "apps/agent-server/app/agent/params/model/factory.py",
-      "source_location": "L16",
+      "source_location": "L17",
       "_origin": "ast",
       "id": "model_factory_create_model",
       "community": 0,
@@ -3203,7 +3313,7 @@
       "label": "ModelSelection",
       "file_type": "code",
       "source_file": "apps/agent-server/app/agent/params/model/selection.py",
-      "source_location": "L12",
+      "source_location": "L11",
       "_origin": "ast",
       "id": "model_selection_modelselection",
       "community": 437,
@@ -3213,7 +3323,7 @@
       "label": "ModelSelectionError",
       "file_type": "code",
       "source_file": "apps/agent-server/app/agent/params/model/selection.py",
-      "source_location": "L17",
+      "source_location": "L16",
       "_origin": "ast",
       "id": "model_selection_modelselectionerror",
       "community": 437,
@@ -3230,20 +3340,10 @@
       "norm_label": "valueerror"
     },
     {
-      "label": "enabled_model_ids()",
-      "file_type": "code",
-      "source_file": "apps/agent-server/app/agent/params/model/selection.py",
-      "source_location": "L21",
-      "_origin": "ast",
-      "id": "model_selection_enabled_model_ids",
-      "community": 437,
-      "norm_label": "enabled_model_ids()"
-    },
-    {
       "label": "resolve_model_selection()",
       "file_type": "code",
       "source_file": "apps/agent-server/app/agent/params/model/selection.py",
-      "source_location": "L25",
+      "source_location": "L20",
       "_origin": "ast",
       "id": "model_selection_resolve_model_selection",
       "community": 437,
@@ -3506,7 +3606,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "tools_factory",
-      "community": 14,
+      "community": 30,
       "norm_label": "factory.py"
     },
     {
@@ -3516,7 +3616,7 @@
       "source_location": "L7",
       "_origin": "ast",
       "id": "tools_factory_create_tools_param",
-      "community": 14,
+      "community": 30,
       "norm_label": "create_tools_param()"
     },
     {
@@ -3566,7 +3666,7 @@
       "source_location": "L42",
       "_origin": "ast",
       "id": "tools_mcp_load_mcp_tools",
-      "community": 14,
+      "community": 30,
       "norm_label": "load_mcp_tools()"
     },
     {
@@ -3576,7 +3676,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "tools_native",
-      "community": 14,
+      "community": 76,
       "norm_label": "native.py"
     },
     {
@@ -3586,7 +3686,7 @@
       "source_location": "L14",
       "_origin": "ast",
       "id": "tools_native_read_context_status",
-      "community": 14,
+      "community": 76,
       "norm_label": "read_context_status()"
     },
     {
@@ -3596,7 +3696,7 @@
       "source_location": "L23",
       "_origin": "ast",
       "id": "tools_native_search_project_knowledge",
-      "community": 14,
+      "community": 76,
       "norm_label": "search_project_knowledge()"
     },
     {
@@ -3606,7 +3706,7 @@
       "source_location": "L36",
       "_origin": "ast",
       "id": "tools_native_web_search",
-      "community": 14,
+      "community": 76,
       "norm_label": "web_search()"
     },
     {
@@ -3616,7 +3716,7 @@
       "source_location": "L43",
       "_origin": "ast",
       "id": "tools_native_create_native_tools",
-      "community": 14,
+      "community": 30,
       "norm_label": "create_native_tools()"
     },
     {
@@ -3626,7 +3726,7 @@
       "source_location": "L15",
       "_origin": "ast",
       "id": "tools_native_rationale_15",
-      "community": 14,
+      "community": 76,
       "norm_label": "read the current agent context acquisition status."
     },
     {
@@ -3636,7 +3736,7 @@
       "source_location": "L24",
       "_origin": "ast",
       "id": "tools_native_rationale_24",
-      "community": 14,
+      "community": 76,
       "norm_label": "search configured project knowledge sources for relevant context.      args:"
     },
     {
@@ -3646,7 +3746,7 @@
       "source_location": "L37",
       "_origin": "ast",
       "id": "tools_native_rationale_37",
-      "community": 14,
+      "community": 76,
       "norm_label": "search the web for current, external information."
     },
     {
@@ -3663,27 +3763,17 @@
       "label": "MissingSettingsError",
       "file_type": "code",
       "source_file": "apps/agent-server/app/settings.py",
-      "source_location": "L16",
+      "source_location": "L7",
       "_origin": "ast",
       "id": "app_settings_missingsettingserror",
       "community": 76,
       "norm_label": "missingsettingserror"
     },
     {
-      "label": "RuntimeError",
-      "file_type": "code",
-      "source_file": "",
-      "source_location": "",
-      "_origin": "ast",
-      "id": "runtimeerror",
-      "community": 76,
-      "norm_label": "runtimeerror"
-    },
-    {
       "label": ".__init__()",
       "file_type": "code",
       "source_file": "apps/agent-server/app/settings.py",
-      "source_location": "L17",
+      "source_location": "L8",
       "_origin": "ast",
       "id": "app_settings_missingsettingserror_init",
       "community": 76,
@@ -3693,27 +3783,17 @@
       "label": "Settings",
       "file_type": "code",
       "source_file": "apps/agent-server/app/settings.py",
-      "source_location": "L23",
+      "source_location": "L14",
       "_origin": "ast",
       "id": "app_settings_settings",
       "community": 437,
       "norm_label": "settings"
     },
     {
-      "label": "_parse_csv_env()",
-      "file_type": "code",
-      "source_file": "apps/agent-server/app/settings.py",
-      "source_location": "L36",
-      "_origin": "ast",
-      "id": "app_settings_parse_csv_env",
-      "community": 76,
-      "norm_label": "_parse_csv_env()"
-    },
-    {
       "label": "load_settings()",
       "file_type": "code",
       "source_file": "apps/agent-server/app/settings.py",
-      "source_location": "L42",
+      "source_location": "L22",
       "_origin": "ast",
       "id": "app_settings_load_settings",
       "community": 76,
@@ -3740,10 +3820,20 @@
       "norm_label": "graph.py"
     },
     {
+      "label": "TitleModelConfigError",
+      "file_type": "code",
+      "source_file": "apps/agent-server/app/title/graph.py",
+      "source_location": "L27",
+      "_origin": "ast",
+      "id": "title_graph_titlemodelconfigerror",
+      "community": 104,
+      "norm_label": "titlemodelconfigerror"
+    },
+    {
       "label": "TitleState",
       "file_type": "code",
       "source_file": "apps/agent-server/app/title/graph.py",
-      "source_location": "L24",
+      "source_location": "L31",
       "_origin": "ast",
       "id": "title_graph_titlestate",
       "community": 104,
@@ -3763,7 +3853,7 @@
       "label": "normalize_title()",
       "file_type": "code",
       "source_file": "apps/agent-server/app/title/graph.py",
-      "source_location": "L30",
+      "source_location": "L37",
       "_origin": "ast",
       "id": "title_graph_normalize_title",
       "community": 112,
@@ -3773,7 +3863,7 @@
       "label": "message_content()",
       "file_type": "code",
       "source_file": "apps/agent-server/app/title/graph.py",
-      "source_location": "L38",
+      "source_location": "L45",
       "_origin": "ast",
       "id": "title_graph_message_content",
       "community": 104,
@@ -3793,7 +3883,7 @@
       "label": "message_role()",
       "file_type": "code",
       "source_file": "apps/agent-server/app/title/graph.py",
-      "source_location": "L50",
+      "source_location": "L57",
       "_origin": "ast",
       "id": "title_graph_message_role",
       "community": 104,
@@ -3803,7 +3893,7 @@
       "label": "extract_first_turn()",
       "file_type": "code",
       "source_file": "apps/agent-server/app/title/graph.py",
-      "source_location": "L67",
+      "source_location": "L74",
       "_origin": "ast",
       "id": "title_graph_extract_first_turn",
       "community": 104,
@@ -3813,7 +3903,7 @@
       "label": "generate_title()",
       "file_type": "code",
       "source_file": "apps/agent-server/app/title/graph.py",
-      "source_location": "L81",
+      "source_location": "L88",
       "_origin": "ast",
       "id": "title_graph_generate_title",
       "community": 112,
@@ -3823,7 +3913,7 @@
       "label": "make_title_graph()",
       "file_type": "code",
       "source_file": "apps/agent-server/app/title/graph.py",
-      "source_location": "L100",
+      "source_location": "L107",
       "_origin": "ast",
       "id": "title_graph_make_title_graph",
       "community": 104,
@@ -3939,7 +4029,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "agent_test_agent_canary",
-      "community": 32,
+      "community": 76,
       "norm_label": "test_agent_canary.py"
     },
     {
@@ -3949,7 +4039,7 @@
       "source_location": "L12",
       "_origin": "ast",
       "id": "agent_test_agent_canary_read_workspace_summary",
-      "community": 32,
+      "community": 76,
       "norm_label": "read_workspace_summary()"
     },
     {
@@ -3959,7 +4049,7 @@
       "source_location": "L18",
       "_origin": "ast",
       "id": "agent_test_agent_canary_test_canary_params_preserve_context_first_contract",
-      "community": 32,
+      "community": 0,
       "norm_label": "test_canary_params_preserve_context_first_contract()"
     },
     {
@@ -3979,7 +4069,7 @@
       "source_location": "L13",
       "_origin": "ast",
       "id": "agent_test_agent_canary_rationale_13",
-      "community": 32,
+      "community": 76,
       "norm_label": "read a deterministic workspace summary for canary tests."
     },
     {
@@ -3989,7 +4079,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "agent_test_agent_export",
-      "community": 76,
+      "community": 14,
       "norm_label": "test_agent_export.py"
     },
     {
@@ -3999,7 +4089,7 @@
       "source_location": "L11",
       "_origin": "ast",
       "id": "agent_test_agent_export_test_make_agent_is_async_factory",
-      "community": 76,
+      "community": 14,
       "norm_label": "test_make_agent_is_async_factory()"
     },
     {
@@ -4009,7 +4099,7 @@
       "source_location": "L15",
       "_origin": "ast",
       "id": "agent_test_agent_export_test_agent_module_does_not_expose_custom_observability_shim",
-      "community": 76,
+      "community": 14,
       "norm_label": "test_agent_module_does_not_expose_custom_observability_shim()"
     },
     {
@@ -4019,7 +4109,7 @@
       "source_location": "L21",
       "_origin": "ast",
       "id": "agent_test_agent_export_test_make_agent_default_config_path_does_not_call_cwd",
-      "community": 76,
+      "community": 14,
       "norm_label": "test_make_agent_default_config_path_does_not_call_cwd()"
     },
     {
@@ -4166,41 +4256,51 @@
       "label": "test_model_ids_match_spec_order()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_models.py",
-      "source_location": "L39",
+      "source_location": "L26",
       "_origin": "ast",
       "id": "agent_test_models_test_model_ids_match_spec_order",
       "community": 437,
       "norm_label": "test_model_ids_match_spec_order()"
     },
     {
-      "label": "test_enabled_model_ids_uses_server_enabled_subset()",
+      "label": "test_model_environment_requires_both_fixed_agent_provider_keys()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_models.py",
-      "source_location": "L49",
+      "source_location": "L36",
       "_origin": "ast",
-      "id": "agent_test_models_test_enabled_model_ids_uses_server_enabled_subset",
-      "community": 437,
-      "norm_label": "test_enabled_model_ids_uses_server_enabled_subset()"
+      "id": "agent_test_models_test_model_environment_requires_both_fixed_agent_provider_keys",
+      "community": 14,
+      "norm_label": "test_model_environment_requires_both_fixed_agent_provider_keys()"
+    },
+    {
+      "label": "test_model_environment_reads_both_fixed_agent_provider_keys()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/tests/agent/test_models.py",
+      "source_location": "L46",
+      "_origin": "ast",
+      "id": "agent_test_models_test_model_environment_reads_both_fixed_agent_provider_keys",
+      "community": 14,
+      "norm_label": "test_model_environment_reads_both_fixed_agent_provider_keys()"
     },
     {
       "label": "test_missing_selection_is_rejected_without_fallback()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_models.py",
-      "source_location": "L53",
+      "source_location": "L55",
       "_origin": "ast",
       "id": "agent_test_models_test_missing_selection_is_rejected_without_fallback",
       "community": 437,
       "norm_label": "test_missing_selection_is_rejected_without_fallback()"
     },
     {
-      "label": "test_disabled_model_is_rejected_without_fallback()",
+      "label": "test_unknown_model_is_rejected_without_fallback()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_models.py",
-      "source_location": "L58",
+      "source_location": "L60",
       "_origin": "ast",
-      "id": "agent_test_models_test_disabled_model_is_rejected_without_fallback",
+      "id": "agent_test_models_test_unknown_model_is_rejected_without_fallback",
       "community": 437,
-      "norm_label": "test_disabled_model_is_rejected_without_fallback()"
+      "norm_label": "test_unknown_model_is_rejected_without_fallback()"
     },
     {
       "label": "LogCaptureFixture",
@@ -4216,21 +4316,81 @@
       "label": "test_openai_reasoning_effort_is_validated()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_models.py",
-      "source_location": "L69",
+      "source_location": "L72",
       "_origin": "ast",
       "id": "agent_test_models_test_openai_reasoning_effort_is_validated",
       "community": 437,
       "norm_label": "test_openai_reasoning_effort_is_validated()"
     },
     {
+      "label": "test_deepseek_reasoning_effort_is_validated()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/tests/agent/test_models.py",
+      "source_location": "L83",
+      "_origin": "ast",
+      "id": "agent_test_models_test_deepseek_reasoning_effort_is_validated",
+      "community": 437,
+      "norm_label": "test_deepseek_reasoning_effort_is_validated()"
+    },
+    {
+      "label": "test_deepseek_rejects_unsupported_reasoning_effort()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/tests/agent/test_models.py",
+      "source_location": "L94",
+      "_origin": "ast",
+      "id": "agent_test_models_test_deepseek_rejects_unsupported_reasoning_effort",
+      "community": 437,
+      "norm_label": "test_deepseek_rejects_unsupported_reasoning_effort()"
+    },
+    {
+      "label": "test_model_reasoning_efforts_are_provider_specific()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/tests/agent/test_models.py",
+      "source_location": "L105",
+      "_origin": "ast",
+      "id": "agent_test_models_test_model_reasoning_efforts_are_provider_specific",
+      "community": 437,
+      "norm_label": "test_model_reasoning_efforts_are_provider_specific()"
+    },
+    {
+      "label": "test_create_model_uses_fixed_catalog_kwargs_and_provider_key()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/tests/agent/test_models.py",
+      "source_location": "L117",
+      "_origin": "ast",
+      "id": "agent_test_models_test_create_model_uses_fixed_catalog_kwargs_and_provider_key",
+      "community": 437,
+      "norm_label": "test_create_model_uses_fixed_catalog_kwargs_and_provider_key()"
+    },
+    {
+      "label": "test_deepseek_model_payload_preserves_reasoning_content_for_tool_turn()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/tests/agent/test_models.py",
+      "source_location": "L142",
+      "_origin": "ast",
+      "id": "agent_test_models_test_deepseek_model_payload_preserves_reasoning_content_for_tool_turn",
+      "community": 112,
+      "norm_label": "test_deepseek_model_payload_preserves_reasoning_content_for_tool_turn()"
+    },
+    {
       "label": "test_runtime_model_middleware_records_selection_in_runnable_metadata()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_models.py",
-      "source_location": "L86",
+      "source_location": "L162",
       "_origin": "ast",
       "id": "agent_test_models_test_runtime_model_middleware_records_selection_in_runnable_metadata",
-      "community": 437,
+      "community": 0,
       "norm_label": "test_runtime_model_middleware_records_selection_in_runnable_metadata()"
+    },
+    {
+      "label": "test_runtime_model_middleware_binds_deepseek_reasoning_effort()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/tests/agent/test_models.py",
+      "source_location": "L211",
+      "_origin": "ast",
+      "id": "agent_test_models_test_runtime_model_middleware_binds_deepseek_reasoning_effort",
+      "community": 437,
+      "norm_label": "test_runtime_model_middleware_binds_deepseek_reasoning_effort()"
     },
     {
       "label": "test_params.py",
@@ -4256,7 +4416,7 @@
       "label": "_assemble_params()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_params.py",
-      "source_location": "L37",
+      "source_location": "L29",
       "_origin": "ast",
       "id": "agent_test_params_assemble_params",
       "community": 32,
@@ -4266,7 +4426,7 @@
       "label": "test_params_is_create_deep_agent_parameter_adapter_package()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_params.py",
-      "source_location": "L50",
+      "source_location": "L42",
       "_origin": "ast",
       "id": "agent_test_params_test_params_is_create_deep_agent_parameter_adapter_package",
       "community": 32,
@@ -4276,7 +4436,7 @@
       "label": "test_params_root_only_contains_official_parameter_directories()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_params.py",
-      "source_location": "L57",
+      "source_location": "L49",
       "_origin": "ast",
       "id": "agent_test_params_test_params_root_only_contains_official_parameter_directories",
       "community": 32,
@@ -4286,7 +4446,7 @@
       "label": "test_coverage_matches_official_create_deep_agent_signature()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_params.py",
-      "source_location": "L74",
+      "source_location": "L66",
       "_origin": "ast",
       "id": "agent_test_params_test_coverage_matches_official_create_deep_agent_signature",
       "community": 32,
@@ -4296,7 +4456,7 @@
       "label": "test_params_include_official_deep_agent_kwargs()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_params.py",
-      "source_location": "L104",
+      "source_location": "L96",
       "_origin": "ast",
       "id": "agent_test_params_test_params_include_official_deep_agent_kwargs",
       "community": 32,
@@ -4306,7 +4466,7 @@
       "label": "test_params_mount_disk_skills_through_official_backend()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_params.py",
-      "source_location": "L125",
+      "source_location": "L117",
       "_origin": "ast",
       "id": "agent_test_params_test_params_mount_disk_skills_through_official_backend",
       "community": 32,
@@ -4316,7 +4476,7 @@
       "label": "test_params_keep_disk_skills_read_only()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_params.py",
-      "source_location": "L144",
+      "source_location": "L136",
       "_origin": "ast",
       "id": "agent_test_params_test_params_keep_disk_skills_read_only",
       "community": 32,
@@ -4326,7 +4486,7 @@
       "label": "test_agent_skills_directory_uses_skill_md_layout()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_params.py",
-      "source_location": "L157",
+      "source_location": "L149",
       "_origin": "ast",
       "id": "agent_test_params_test_agent_skills_directory_uses_skill_md_layout",
       "community": 32,
@@ -4423,6 +4583,16 @@
       "norm_label": "test_params_public_facades_remain_importable()"
     },
     {
+      "label": "test_model_package_does_not_import_app_settings()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/tests/agent/test_params_package_boundaries.py",
+      "source_location": "L91",
+      "_origin": "ast",
+      "id": "agent_test_params_package_boundaries_test_model_package_does_not_import_app_settings",
+      "community": 42,
+      "norm_label": "test_model_package_does_not_import_app_settings()"
+    },
+    {
       "label": "test_permissions.py",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_permissions.py",
@@ -4509,7 +4679,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "agent_test_tools",
-      "community": 14,
+      "community": 30,
       "norm_label": "test_tools.py"
     },
     {
@@ -4519,7 +4689,7 @@
       "source_location": "L7",
       "_origin": "ast",
       "id": "agent_test_tools_test_native_tools_include_web_search",
-      "community": 14,
+      "community": 30,
       "norm_label": "test_native_tools_include_web_search()"
     },
     {
@@ -4529,7 +4699,7 @@
       "source_location": "L15",
       "_origin": "ast",
       "id": "agent_test_tools_test_web_search_requires_tavily_api_key",
-      "community": 14,
+      "community": 30,
       "norm_label": "test_web_search_requires_tavily_api_key()"
     },
     {
@@ -4573,44 +4743,34 @@
       "norm_label": "test_settings.py"
     },
     {
-      "label": "test_load_settings_requires_openai_key()",
+      "label": "test_load_settings_ignores_model_environment()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/settings/test_settings.py",
       "source_location": "L6",
       "_origin": "ast",
-      "id": "settings_test_settings_test_load_settings_requires_openai_key",
+      "id": "settings_test_settings_test_load_settings_ignores_model_environment",
       "community": 76,
-      "norm_label": "test_load_settings_requires_openai_key()"
+      "norm_label": "test_load_settings_ignores_model_environment()"
     },
     {
-      "label": "test_load_settings_requires_keys_for_enabled_model_providers()",
+      "label": "test_agent_settings_defaults_are_non_model_only()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/settings/test_settings.py",
-      "source_location": "L18",
+      "source_location": "L19",
       "_origin": "ast",
-      "id": "settings_test_settings_test_load_settings_requires_keys_for_enabled_model_providers",
+      "id": "settings_test_settings_test_agent_settings_defaults_are_non_model_only",
       "community": 76,
-      "norm_label": "test_load_settings_requires_keys_for_enabled_model_providers()"
+      "norm_label": "test_agent_settings_defaults_are_non_model_only()"
     },
     {
-      "label": "test_load_settings_requires_only_openai_when_only_openai_models_are_enabled()",
+      "label": "test_settings_module_has_no_model_environment_coupling()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/settings/test_settings.py",
-      "source_location": "L31",
+      "source_location": "L38",
       "_origin": "ast",
-      "id": "settings_test_settings_test_load_settings_requires_only_openai_when_only_openai_models_are_enabled",
+      "id": "settings_test_settings_test_settings_module_has_no_model_environment_coupling",
       "community": 76,
-      "norm_label": "test_load_settings_requires_only_openai_when_only_openai_models_are_enabled()"
-    },
-    {
-      "label": "test_agent_settings_defaults_and_model_env()",
-      "file_type": "code",
-      "source_file": "apps/agent-server/tests/settings/test_settings.py",
-      "source_location": "L44",
-      "_origin": "ast",
-      "id": "settings_test_settings_test_agent_settings_defaults_and_model_env",
-      "community": 76,
-      "norm_label": "test_agent_settings_defaults_and_model_env()"
+      "norm_label": "test_settings_module_has_no_model_environment_coupling()"
     },
     {
       "label": "test_langgraph_config.py",
@@ -4761,6 +4921,36 @@
       "id": "title_test_graph_test_generate_title_without_answer_uses_question_fallback",
       "community": 112,
       "norm_label": "test_generate_title_without_answer_uses_question_fallback()"
+    },
+    {
+      "label": "test_make_title_graph_uses_local_deepseek_configuration()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/tests/title/test_graph.py",
+      "source_location": "L103",
+      "_origin": "ast",
+      "id": "title_test_graph_test_make_title_graph_uses_local_deepseek_configuration",
+      "community": 112,
+      "norm_label": "test_make_title_graph_uses_local_deepseek_configuration()"
+    },
+    {
+      "label": "test_make_title_graph_requires_local_deepseek_key()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/tests/title/test_graph.py",
+      "source_location": "L127",
+      "_origin": "ast",
+      "id": "title_test_graph_test_make_title_graph_requires_local_deepseek_key",
+      "community": 112,
+      "norm_label": "test_make_title_graph_requires_local_deepseek_key()"
+    },
+    {
+      "label": "test_title_graph_does_not_import_agent_model_package()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/tests/title/test_graph.py",
+      "source_location": "L137",
+      "_origin": "ast",
+      "id": "title_test_graph_test_title_graph_does_not_import_agent_model_package",
+      "community": 112,
+      "norm_label": "test_title_graph_does_not_import_agent_model_package()"
     },
     {
       "label": "components.json",
@@ -5589,7 +5779,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "schemas_desktop_schema",
-      "community": 94,
+      "community": 59,
       "norm_label": "desktop-schema.json"
     },
     {
@@ -5599,7 +5789,7 @@
       "source_location": "L2",
       "_origin": "ast",
       "id": "schemas_desktop_schema_schema",
-      "community": 94,
+      "community": 59,
       "norm_label": "$schema"
     },
     {
@@ -5609,7 +5799,7 @@
       "source_location": "L3",
       "_origin": "ast",
       "id": "schemas_desktop_schema_title",
-      "community": 94,
+      "community": 59,
       "norm_label": "title"
     },
     {
@@ -5619,7 +5809,7 @@
       "source_location": "L4",
       "_origin": "ast",
       "id": "schemas_desktop_schema_description",
-      "community": 94,
+      "community": 59,
       "norm_label": "description"
     },
     {
@@ -5629,7 +5819,7 @@
       "source_location": "L5",
       "_origin": "ast",
       "id": "schemas_desktop_schema_anyof",
-      "community": 94,
+      "community": 59,
       "norm_label": "anyof"
     },
     {
@@ -5729,7 +5919,7 @@
       "source_location": "L51",
       "_origin": "ast",
       "id": "schemas_desktop_schema_properties_description",
-      "community": 451,
+      "community": 120,
       "norm_label": "description"
     },
     {
@@ -5739,7 +5929,7 @@
       "source_location": "L52",
       "_origin": "ast",
       "id": "schemas_desktop_schema_description_description",
-      "community": 451,
+      "community": 120,
       "norm_label": "description"
     },
     {
@@ -5749,7 +5939,7 @@
       "source_location": "L53",
       "_origin": "ast",
       "id": "schemas_desktop_schema_description_default",
-      "community": 451,
+      "community": 120,
       "norm_label": "default"
     },
     {
@@ -5759,7 +5949,7 @@
       "source_location": "L54",
       "_origin": "ast",
       "id": "schemas_desktop_schema_description_type",
-      "community": 451,
+      "community": 120,
       "norm_label": "type"
     },
     {
@@ -5799,7 +5989,7 @@
       "source_location": "L67",
       "_origin": "ast",
       "id": "schemas_desktop_schema_properties_local",
-      "community": 120,
+      "community": 116,
       "norm_label": "local"
     },
     {
@@ -5809,7 +5999,7 @@
       "source_location": "L68",
       "_origin": "ast",
       "id": "schemas_desktop_schema_local_description",
-      "community": 120,
+      "community": 116,
       "norm_label": "description"
     },
     {
@@ -5819,7 +6009,7 @@
       "source_location": "L69",
       "_origin": "ast",
       "id": "schemas_desktop_schema_local_default",
-      "community": 120,
+      "community": 116,
       "norm_label": "default"
     },
     {
@@ -5829,7 +6019,7 @@
       "source_location": "L70",
       "_origin": "ast",
       "id": "schemas_desktop_schema_local_type",
-      "community": 120,
+      "community": 116,
       "norm_label": "type"
     },
     {
@@ -6259,7 +6449,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "schemas_windows_schema",
-      "community": 99,
+      "community": 31,
       "norm_label": "windows-schema.json"
     },
     {
@@ -6269,7 +6459,7 @@
       "source_location": "L2",
       "_origin": "ast",
       "id": "schemas_windows_schema_schema",
-      "community": 99,
+      "community": 31,
       "norm_label": "$schema"
     },
     {
@@ -6279,7 +6469,7 @@
       "source_location": "L3",
       "_origin": "ast",
       "id": "schemas_windows_schema_title",
-      "community": 99,
+      "community": 31,
       "norm_label": "title"
     },
     {
@@ -6289,7 +6479,7 @@
       "source_location": "L4",
       "_origin": "ast",
       "id": "schemas_windows_schema_description",
-      "community": 99,
+      "community": 31,
       "norm_label": "description"
     },
     {
@@ -6299,7 +6489,7 @@
       "source_location": "L5",
       "_origin": "ast",
       "id": "schemas_windows_schema_anyof",
-      "community": 99,
+      "community": 31,
       "norm_label": "anyof"
     },
     {
@@ -6319,7 +6509,7 @@
       "source_location": "L39",
       "_origin": "ast",
       "id": "schemas_windows_schema_definitions_capability",
-      "community": 95,
+      "community": 80,
       "norm_label": "capability"
     },
     {
@@ -6329,7 +6519,7 @@
       "source_location": "L40",
       "_origin": "ast",
       "id": "schemas_windows_schema_capability_description",
-      "community": 95,
+      "community": 80,
       "norm_label": "description"
     },
     {
@@ -6339,7 +6529,7 @@
       "source_location": "L41",
       "_origin": "ast",
       "id": "schemas_windows_schema_capability_type",
-      "community": 95,
+      "community": 80,
       "norm_label": "type"
     },
     {
@@ -6349,7 +6539,7 @@
       "source_location": "L42",
       "_origin": "ast",
       "id": "schemas_windows_schema_capability_required",
-      "community": 95,
+      "community": 80,
       "norm_label": "required"
     },
     {
@@ -6789,7 +6979,7 @@
       "source_location": "L122",
       "_origin": "ast",
       "id": "schemas_windows_schema_definitions_permissionentry",
-      "community": 116,
+      "community": 99,
       "norm_label": "permissionentry"
     },
     {
@@ -6799,7 +6989,7 @@
       "source_location": "L123",
       "_origin": "ast",
       "id": "schemas_windows_schema_permissionentry_description",
-      "community": 116,
+      "community": 99,
       "norm_label": "description"
     },
     {
@@ -6809,7 +6999,7 @@
       "source_location": "L124",
       "_origin": "ast",
       "id": "schemas_windows_schema_permissionentry_anyof",
-      "community": 116,
+      "community": 99,
       "norm_label": "anyof"
     },
     {
@@ -9079,7 +9269,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "src_app",
-      "community": 53,
+      "community": 11,
       "norm_label": "app.tsx"
     },
     {
@@ -9089,7 +9279,7 @@
       "source_location": "L9",
       "_origin": "ast",
       "id": "src_app_app",
-      "community": 53,
+      "community": 11,
       "norm_label": "app()"
     },
     {
@@ -9099,7 +9289,7 @@
       "source_location": "L21",
       "_origin": "ast",
       "id": "src_app_desktopapp",
-      "community": 53,
+      "community": 11,
       "norm_label": "desktopapp()"
     },
     {
@@ -9129,7 +9319,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "assistant_runtimeprovider_test",
-      "community": 53,
+      "community": 11,
       "norm_label": "runtimeprovider.test.tsx"
     },
     {
@@ -9139,7 +9329,7 @@
       "source_location": "L6",
       "_origin": "ast",
       "id": "assistant_runtimeprovider_test_mocks",
-      "community": 53,
+      "community": 11,
       "norm_label": "mocks"
     },
     {
@@ -9149,7 +9339,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "assistant_runtimeprovider",
-      "community": 53,
+      "community": 11,
       "norm_label": "runtimeprovider.tsx"
     },
     {
@@ -9159,7 +9349,7 @@
       "source_location": "L8",
       "_origin": "ast",
       "id": "assistant_runtimeprovider_runtimeprovider",
-      "community": 53,
+      "community": 11,
       "norm_label": "runtimeprovider()"
     },
     {
@@ -9289,7 +9479,7 @@
       "source_location": "L178",
       "_origin": "ast",
       "id": "assistant_threadmodelselector_threadmodelselector",
-      "community": 31,
+      "community": 44,
       "norm_label": "threadmodelselector()"
     },
     {
@@ -9299,7 +9489,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "assistant_threadview",
-      "community": 31,
+      "community": 44,
       "norm_label": "threadview.tsx"
     },
     {
@@ -9309,7 +9499,7 @@
       "source_location": "L6",
       "_origin": "ast",
       "id": "assistant_threadview_threadview",
-      "community": 31,
+      "community": 44,
       "norm_label": "threadview()"
     },
     {
@@ -9319,7 +9509,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "interrupts_langchaininterruptpanel_test",
-      "community": 31,
+      "community": 44,
       "norm_label": "langchaininterruptpanel.test.tsx"
     },
     {
@@ -9329,7 +9519,7 @@
       "source_location": "L5",
       "_origin": "ast",
       "id": "interrupts_langchaininterruptpanel_test_mocks",
-      "community": 31,
+      "community": 44,
       "norm_label": "mocks"
     },
     {
@@ -9339,7 +9529,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "interrupts_langchaininterruptpanel",
-      "community": 31,
+      "community": 44,
       "norm_label": "langchaininterruptpanel.tsx"
     },
     {
@@ -9349,7 +9539,7 @@
       "source_location": "L8",
       "_origin": "ast",
       "id": "interrupts_langchaininterruptpanel_resumecommand",
-      "community": 31,
+      "community": 44,
       "norm_label": "resumecommand()"
     },
     {
@@ -9359,7 +9549,7 @@
       "source_location": "L12",
       "_origin": "ast",
       "id": "interrupts_langchaininterruptpanel_langchaininterruptpanel",
-      "community": 31,
+      "community": 44,
       "norm_label": "langchaininterruptpanel()"
     },
     {
@@ -9466,7 +9656,7 @@
       "label": "ModelId",
       "file_type": "code",
       "source_file": "apps/desktop-host/src/assistant/modelCatalog.ts",
-      "source_location": "L49",
+      "source_location": "L58",
       "_origin": "ast",
       "id": "assistant_modelcatalog_modelid",
       "community": 44,
@@ -9476,7 +9666,7 @@
       "label": "ReasoningEffort",
       "file_type": "code",
       "source_file": "apps/desktop-host/src/assistant/modelCatalog.ts",
-      "source_location": "L50",
+      "source_location": "L59",
       "_origin": "ast",
       "id": "assistant_modelcatalog_reasoningeffort",
       "community": 44,
@@ -9486,7 +9676,7 @@
       "label": "isModelId()",
       "file_type": "code",
       "source_file": "apps/desktop-host/src/assistant/modelCatalog.ts",
-      "source_location": "L53",
+      "source_location": "L62",
       "_origin": "ast",
       "id": "assistant_modelcatalog_ismodelid",
       "community": 44,
@@ -9496,7 +9686,7 @@
       "label": "modelRunConfig()",
       "file_type": "code",
       "source_file": "apps/desktop-host/src/assistant/modelCatalog.ts",
-      "source_location": "L57",
+      "source_location": "L66",
       "_origin": "ast",
       "id": "assistant_modelcatalog_modelrunconfig",
       "community": 44,
@@ -10259,7 +10449,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "assistant_ui_thread_list",
-      "community": 8,
+      "community": 9,
       "norm_label": "thread-list.tsx"
     },
     {
@@ -10269,7 +10459,7 @@
       "source_location": "L17",
       "_origin": "ast",
       "id": "assistant_ui_thread_list_threadlist",
-      "community": 8,
+      "community": 9,
       "norm_label": "threadlist()"
     },
     {
@@ -10279,7 +10469,7 @@
       "source_location": "L34",
       "_origin": "ast",
       "id": "assistant_ui_thread_list_dategrouplabel",
-      "community": 8,
+      "community": 9,
       "norm_label": "dategrouplabel()"
     },
     {
@@ -10289,7 +10479,7 @@
       "source_location": "L43",
       "_origin": "ast",
       "id": "assistant_ui_thread_list_threadlistgroup",
-      "community": 8,
+      "community": 9,
       "norm_label": "threadlistgroup"
     },
     {
@@ -10299,7 +10489,7 @@
       "source_location": "L45",
       "_origin": "ast",
       "id": "assistant_ui_thread_list_threadlistitems",
-      "community": 8,
+      "community": 9,
       "norm_label": "threadlistitems()"
     },
     {
@@ -10309,7 +10499,7 @@
       "source_location": "L109",
       "_origin": "ast",
       "id": "assistant_ui_thread_list_threadlistskeleton",
-      "community": 8,
+      "community": 9,
       "norm_label": "threadlistskeleton()"
     },
     {
@@ -10319,7 +10509,7 @@
       "source_location": "L126",
       "_origin": "ast",
       "id": "assistant_ui_thread_list_threadlistitem",
-      "community": 8,
+      "community": 9,
       "norm_label": "threadlistitem()"
     },
     {
@@ -10329,7 +10519,7 @@
       "source_location": "L145",
       "_origin": "ast",
       "id": "assistant_ui_thread_list_threadlistitemmore",
-      "community": 8,
+      "community": 9,
       "norm_label": "threadlistitemmore()"
     },
     {
@@ -10409,7 +10599,7 @@
       "source_location": "L99",
       "_origin": "ast",
       "id": "assistant_ui_thread_thread",
-      "community": 31,
+      "community": 44,
       "norm_label": "thread()"
     },
     {
@@ -10799,7 +10989,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "assistant_ui_tool_group",
-      "community": 4,
+      "community": 3,
       "norm_label": "tool-group.tsx"
     },
     {
@@ -10809,7 +10999,7 @@
       "source_location": "L23",
       "_origin": "ast",
       "id": "assistant_ui_tool_group_toolgroupvariants",
-      "community": 4,
+      "community": 3,
       "norm_label": "toolgroupvariants"
     },
     {
@@ -10819,7 +11009,7 @@
       "source_location": "L34",
       "_origin": "ast",
       "id": "assistant_ui_tool_group_toolgrouprootprops",
-      "community": 4,
+      "community": 3,
       "norm_label": "toolgrouprootprops"
     },
     {
@@ -10829,7 +11019,7 @@
       "source_location": "L44",
       "_origin": "ast",
       "id": "assistant_ui_tool_group_toolgrouproot",
-      "community": 4,
+      "community": 3,
       "norm_label": "toolgrouproot()"
     },
     {
@@ -10839,7 +11029,7 @@
       "source_location": "L95",
       "_origin": "ast",
       "id": "assistant_ui_tool_group_toolgrouptrigger",
-      "community": 4,
+      "community": 3,
       "norm_label": "toolgrouptrigger()"
     },
     {
@@ -10849,7 +11039,7 @@
       "source_location": "L157",
       "_origin": "ast",
       "id": "assistant_ui_tool_group_toolgroupcontent",
-      "community": 4,
+      "community": 3,
       "norm_label": "toolgroupcontent()"
     },
     {
@@ -10859,7 +11049,7 @@
       "source_location": "L192",
       "_origin": "ast",
       "id": "assistant_ui_tool_group_toolgroupcomponent",
-      "community": 4,
+      "community": 3,
       "norm_label": "toolgroupcomponent"
     },
     {
@@ -10869,7 +11059,7 @@
       "source_location": "L200",
       "_origin": "ast",
       "id": "assistant_ui_tool_group_toolgroupimpl",
-      "community": 4,
+      "community": 3,
       "norm_label": "toolgroupimpl()"
     },
     {
@@ -10879,7 +11069,7 @@
       "source_location": "L219",
       "_origin": "ast",
       "id": "assistant_ui_tool_group_toolgroup",
-      "community": 4,
+      "community": 3,
       "norm_label": "toolgroup"
     },
     {
@@ -11119,7 +11309,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "ui_button",
-      "community": 8,
+      "community": 9,
       "norm_label": "button.tsx"
     },
     {
@@ -11129,7 +11319,7 @@
       "source_location": "L6",
       "_origin": "ast",
       "id": "ui_button_buttonvariants",
-      "community": 8,
+      "community": 9,
       "norm_label": "buttonvariants"
     },
     {
@@ -11139,7 +11329,7 @@
       "source_location": "L43",
       "_origin": "ast",
       "id": "ui_button_button",
-      "community": 8,
+      "community": 9,
       "norm_label": "button()"
     },
     {
@@ -11149,7 +11339,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "ui_collapsible",
-      "community": 4,
+      "community": 3,
       "norm_label": "collapsible.tsx"
     },
     {
@@ -11159,7 +11349,7 @@
       "source_location": "L3",
       "_origin": "ast",
       "id": "ui_collapsible_collapsible",
-      "community": 4,
+      "community": 3,
       "norm_label": "collapsible()"
     },
     {
@@ -11169,7 +11359,7 @@
       "source_location": "L7",
       "_origin": "ast",
       "id": "ui_collapsible_collapsibletrigger",
-      "community": 4,
+      "community": 3,
       "norm_label": "collapsibletrigger()"
     },
     {
@@ -11179,7 +11369,7 @@
       "source_location": "L13",
       "_origin": "ast",
       "id": "ui_collapsible_collapsiblecontent",
-      "community": 4,
+      "community": 3,
       "norm_label": "collapsiblecontent()"
     },
     {
@@ -11189,7 +11379,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "ui_command",
-      "community": 13,
+      "community": 24,
       "norm_label": "command.tsx"
     },
     {
@@ -11199,7 +11389,7 @@
       "source_location": "L20",
       "_origin": "ast",
       "id": "ui_command_command",
-      "community": 13,
+      "community": 24,
       "norm_label": "command()"
     },
     {
@@ -11209,7 +11399,7 @@
       "source_location": "L36",
       "_origin": "ast",
       "id": "ui_command_commanddialog",
-      "community": 13,
+      "community": 24,
       "norm_label": "commanddialog()"
     },
     {
@@ -11219,7 +11409,7 @@
       "source_location": "L69",
       "_origin": "ast",
       "id": "ui_command_commandinput",
-      "community": 13,
+      "community": 24,
       "norm_label": "commandinput()"
     },
     {
@@ -11229,7 +11419,7 @@
       "source_location": "L92",
       "_origin": "ast",
       "id": "ui_command_commandlist",
-      "community": 13,
+      "community": 24,
       "norm_label": "commandlist()"
     },
     {
@@ -11239,7 +11429,7 @@
       "source_location": "L108",
       "_origin": "ast",
       "id": "ui_command_commandempty",
-      "community": 13,
+      "community": 24,
       "norm_label": "commandempty()"
     },
     {
@@ -11249,7 +11439,7 @@
       "source_location": "L121",
       "_origin": "ast",
       "id": "ui_command_commandgroup",
-      "community": 13,
+      "community": 24,
       "norm_label": "commandgroup()"
     },
     {
@@ -11259,7 +11449,7 @@
       "source_location": "L137",
       "_origin": "ast",
       "id": "ui_command_commandseparator",
-      "community": 13,
+      "community": 24,
       "norm_label": "commandseparator()"
     },
     {
@@ -11269,7 +11459,7 @@
       "source_location": "L150",
       "_origin": "ast",
       "id": "ui_command_commanditem",
-      "community": 13,
+      "community": 24,
       "norm_label": "commanditem()"
     },
     {
@@ -11279,7 +11469,7 @@
       "source_location": "L170",
       "_origin": "ast",
       "id": "ui_command_commandshortcut",
-      "community": 13,
+      "community": 24,
       "norm_label": "commandshortcut()"
     },
     {
@@ -11289,7 +11479,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "ui_dialog",
-      "community": 13,
+      "community": 24,
       "norm_label": "dialog.tsx"
     },
     {
@@ -11299,7 +11489,7 @@
       "source_location": "L10",
       "_origin": "ast",
       "id": "ui_dialog_dialog",
-      "community": 13,
+      "community": 24,
       "norm_label": "dialog()"
     },
     {
@@ -11309,7 +11499,7 @@
       "source_location": "L14",
       "_origin": "ast",
       "id": "ui_dialog_dialogtrigger",
-      "community": 77,
+      "community": 24,
       "norm_label": "dialogtrigger()"
     },
     {
@@ -11319,7 +11509,7 @@
       "source_location": "L18",
       "_origin": "ast",
       "id": "ui_dialog_dialogportal",
-      "community": 13,
+      "community": 24,
       "norm_label": "dialogportal()"
     },
     {
@@ -11329,7 +11519,7 @@
       "source_location": "L22",
       "_origin": "ast",
       "id": "ui_dialog_dialogclose",
-      "community": 13,
+      "community": 24,
       "norm_label": "dialogclose()"
     },
     {
@@ -11339,7 +11529,7 @@
       "source_location": "L26",
       "_origin": "ast",
       "id": "ui_dialog_dialogoverlay",
-      "community": 13,
+      "community": 24,
       "norm_label": "dialogoverlay()"
     },
     {
@@ -11349,7 +11539,7 @@
       "source_location": "L42",
       "_origin": "ast",
       "id": "ui_dialog_dialogcontent",
-      "community": 13,
+      "community": 24,
       "norm_label": "dialogcontent()"
     },
     {
@@ -11359,7 +11549,7 @@
       "source_location": "L83",
       "_origin": "ast",
       "id": "ui_dialog_dialogheader",
-      "community": 13,
+      "community": 24,
       "norm_label": "dialogheader()"
     },
     {
@@ -11369,7 +11559,7 @@
       "source_location": "L93",
       "_origin": "ast",
       "id": "ui_dialog_dialogfooter",
-      "community": 13,
+      "community": 24,
       "norm_label": "dialogfooter()"
     },
     {
@@ -11379,7 +11569,7 @@
       "source_location": "L120",
       "_origin": "ast",
       "id": "ui_dialog_dialogtitle",
-      "community": 13,
+      "community": 24,
       "norm_label": "dialogtitle()"
     },
     {
@@ -11389,7 +11579,7 @@
       "source_location": "L133",
       "_origin": "ast",
       "id": "ui_dialog_dialogdescription",
-      "community": 13,
+      "community": 24,
       "norm_label": "dialogdescription()"
     },
     {
@@ -11559,7 +11749,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "ui_input_group",
-      "community": 13,
+      "community": 8,
       "norm_label": "input-group.tsx"
     },
     {
@@ -11569,7 +11759,7 @@
       "source_location": "L9",
       "_origin": "ast",
       "id": "ui_input_group_inputgroup",
-      "community": 13,
+      "community": 8,
       "norm_label": "inputgroup()"
     },
     {
@@ -11579,7 +11769,7 @@
       "source_location": "L23",
       "_origin": "ast",
       "id": "ui_input_group_inputgroupaddonvariants",
-      "community": 13,
+      "community": 8,
       "norm_label": "inputgroupaddonvariants"
     },
     {
@@ -11589,7 +11779,7 @@
       "source_location": "L44",
       "_origin": "ast",
       "id": "ui_input_group_inputgroupaddon",
-      "community": 13,
+      "community": 8,
       "norm_label": "inputgroupaddon()"
     },
     {
@@ -11599,7 +11789,7 @@
       "source_location": "L66",
       "_origin": "ast",
       "id": "ui_input_group_inputgroupbuttonvariants",
-      "community": 13,
+      "community": 8,
       "norm_label": "inputgroupbuttonvariants"
     },
     {
@@ -11609,7 +11799,7 @@
       "source_location": "L84",
       "_origin": "ast",
       "id": "ui_input_group_inputgroupbutton",
-      "community": 13,
+      "community": 8,
       "norm_label": "inputgroupbutton()"
     },
     {
@@ -11619,7 +11809,7 @@
       "source_location": "L105",
       "_origin": "ast",
       "id": "ui_input_group_inputgrouptext",
-      "community": 13,
+      "community": 8,
       "norm_label": "inputgrouptext()"
     },
     {
@@ -11629,7 +11819,7 @@
       "source_location": "L117",
       "_origin": "ast",
       "id": "ui_input_group_inputgroupinput",
-      "community": 13,
+      "community": 8,
       "norm_label": "inputgroupinput()"
     },
     {
@@ -11639,7 +11829,7 @@
       "source_location": "L133",
       "_origin": "ast",
       "id": "ui_input_group_inputgrouptextarea",
-      "community": 13,
+      "community": 8,
       "norm_label": "inputgrouptextarea()"
     },
     {
@@ -11649,7 +11839,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "ui_input",
-      "community": 13,
+      "community": 8,
       "norm_label": "input.tsx"
     },
     {
@@ -11659,7 +11849,7 @@
       "source_location": "L6",
       "_origin": "ast",
       "id": "ui_input_input",
-      "community": 13,
+      "community": 8,
       "norm_label": "input()"
     },
     {
@@ -11789,7 +11979,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "ui_sheet",
-      "community": 8,
+      "community": 13,
       "norm_label": "sheet.tsx"
     },
     {
@@ -11799,7 +11989,7 @@
       "source_location": "L10",
       "_origin": "ast",
       "id": "ui_sheet_sheet",
-      "community": 8,
+      "community": 13,
       "norm_label": "sheet()"
     },
     {
@@ -11809,7 +11999,7 @@
       "source_location": "L14",
       "_origin": "ast",
       "id": "ui_sheet_sheettrigger",
-      "community": 8,
+      "community": 13,
       "norm_label": "sheettrigger()"
     },
     {
@@ -11819,7 +12009,7 @@
       "source_location": "L18",
       "_origin": "ast",
       "id": "ui_sheet_sheetclose",
-      "community": 8,
+      "community": 13,
       "norm_label": "sheetclose()"
     },
     {
@@ -11829,7 +12019,7 @@
       "source_location": "L22",
       "_origin": "ast",
       "id": "ui_sheet_sheetportal",
-      "community": 8,
+      "community": 13,
       "norm_label": "sheetportal()"
     },
     {
@@ -11839,7 +12029,7 @@
       "source_location": "L26",
       "_origin": "ast",
       "id": "ui_sheet_sheetoverlay",
-      "community": 8,
+      "community": 13,
       "norm_label": "sheetoverlay()"
     },
     {
@@ -11849,7 +12039,7 @@
       "source_location": "L39",
       "_origin": "ast",
       "id": "ui_sheet_sheetcontent",
-      "community": 8,
+      "community": 13,
       "norm_label": "sheetcontent()"
     },
     {
@@ -11859,7 +12049,7 @@
       "source_location": "L83",
       "_origin": "ast",
       "id": "ui_sheet_sheetheader",
-      "community": 8,
+      "community": 13,
       "norm_label": "sheetheader()"
     },
     {
@@ -11869,7 +12059,7 @@
       "source_location": "L93",
       "_origin": "ast",
       "id": "ui_sheet_sheetfooter",
-      "community": 8,
+      "community": 13,
       "norm_label": "sheetfooter()"
     },
     {
@@ -11879,7 +12069,7 @@
       "source_location": "L103",
       "_origin": "ast",
       "id": "ui_sheet_sheettitle",
-      "community": 8,
+      "community": 13,
       "norm_label": "sheettitle()"
     },
     {
@@ -11889,7 +12079,7 @@
       "source_location": "L116",
       "_origin": "ast",
       "id": "ui_sheet_sheetdescription",
-      "community": 8,
+      "community": 13,
       "norm_label": "sheetdescription()"
     },
     {
@@ -11899,7 +12089,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "ui_skeleton",
-      "community": 8,
+      "community": 9,
       "norm_label": "skeleton.tsx"
     },
     {
@@ -11909,7 +12099,7 @@
       "source_location": "L3",
       "_origin": "ast",
       "id": "ui_skeleton_skeleton",
-      "community": 8,
+      "community": 9,
       "norm_label": "skeleton()"
     },
     {
@@ -11919,7 +12109,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "ui_textarea",
-      "community": 13,
+      "community": 8,
       "norm_label": "textarea.tsx"
     },
     {
@@ -11929,7 +12119,7 @@
       "source_location": "L5",
       "_origin": "ast",
       "id": "ui_textarea_textarea",
-      "community": 13,
+      "community": 8,
       "norm_label": "textarea()"
     },
     {
@@ -12139,7 +12329,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "apps_desktop_host_src_main_tsx_src_main",
-      "community": 53,
+      "community": 11,
       "norm_label": "main.tsx"
     },
     {
@@ -12199,7 +12389,7 @@
       "source_location": "L51",
       "_origin": "ast",
       "id": "mcp_mcpservermanagerprovider_mcpservermanagerprovider",
-      "community": 53,
+      "community": 11,
       "norm_label": "mcpservermanagerprovider()"
     },
     {
@@ -12289,7 +12479,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "navigation_appnavigation",
-      "community": 9,
+      "community": 11,
       "norm_label": "appnavigation.tsx"
     },
     {
@@ -12299,7 +12489,7 @@
       "source_location": "L10",
       "_origin": "ast",
       "id": "navigation_appnavigation_applocation",
-      "community": 9,
+      "community": 11,
       "norm_label": "applocation"
     },
     {
@@ -12309,7 +12499,7 @@
       "source_location": "L14",
       "_origin": "ast",
       "id": "navigation_appnavigation_navigationstate",
-      "community": 9,
+      "community": 11,
       "norm_label": "navigationstate"
     },
     {
@@ -12319,7 +12509,7 @@
       "source_location": "L21",
       "_origin": "ast",
       "id": "navigation_appnavigation_navigationaction",
-      "community": 9,
+      "community": 11,
       "norm_label": "navigationaction"
     },
     {
@@ -12329,7 +12519,7 @@
       "source_location": "L27",
       "_origin": "ast",
       "id": "navigation_appnavigation_appnavigationcontextvalue",
-      "community": 9,
+      "community": 11,
       "norm_label": "appnavigationcontextvalue"
     },
     {
@@ -12339,7 +12529,7 @@
       "source_location": "L39",
       "_origin": "ast",
       "id": "navigation_appnavigation_initialstate",
-      "community": 9,
+      "community": 11,
       "norm_label": "initialstate"
     },
     {
@@ -12349,7 +12539,7 @@
       "source_location": "L46",
       "_origin": "ast",
       "id": "navigation_appnavigation_appnavigationcontext",
-      "community": 9,
+      "community": 11,
       "norm_label": "appnavigationcontext"
     },
     {
@@ -12359,7 +12549,7 @@
       "source_location": "L49",
       "_origin": "ast",
       "id": "navigation_appnavigation_appnavigationprovider",
-      "community": 9,
+      "community": 11,
       "norm_label": "appnavigationprovider()"
     },
     {
@@ -12369,7 +12559,7 @@
       "source_location": "L90",
       "_origin": "ast",
       "id": "navigation_appnavigation_useappnavigation",
-      "community": 9,
+      "community": 11,
       "norm_label": "useappnavigation()"
     },
     {
@@ -12379,7 +12569,7 @@
       "source_location": "L98",
       "_origin": "ast",
       "id": "navigation_appnavigation_navigationreducer",
-      "community": 9,
+      "community": 11,
       "norm_label": "navigationreducer()"
     },
     {
@@ -12389,7 +12579,7 @@
       "source_location": "L138",
       "_origin": "ast",
       "id": "navigation_appnavigation_samelocation",
-      "community": 9,
+      "community": 11,
       "norm_label": "samelocation()"
     },
     {
@@ -12489,7 +12679,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "shell_primarysidebar",
-      "community": 4,
+      "community": 3,
       "norm_label": "primarysidebar.tsx"
     },
     {
@@ -12499,7 +12689,7 @@
       "source_location": "L20",
       "_origin": "ast",
       "id": "shell_primarysidebar_primarysidebar",
-      "community": 4,
+      "community": 11,
       "norm_label": "primarysidebar()"
     },
     {
@@ -12519,7 +12709,7 @@
       "source_location": "L15",
       "_origin": "ast",
       "id": "shell_windowtitlebar_windowtitlebar",
-      "community": 9,
+      "community": 11,
       "norm_label": "windowtitlebar()"
     },
     {
@@ -12549,7 +12739,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "test_appnavigation_test",
-      "community": 9,
+      "community": 11,
       "norm_label": "appnavigation.test.tsx"
     },
     {
@@ -12559,7 +12749,7 @@
       "source_location": "L6",
       "_origin": "ast",
       "id": "test_appnavigation_test_harness",
-      "community": 9,
+      "community": 11,
       "norm_label": "harness()"
     },
     {
@@ -12569,7 +12759,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "test_assistantshell_test",
-      "community": 9,
+      "community": 11,
       "norm_label": "assistantshell.test.tsx"
     },
     {
@@ -12579,7 +12769,7 @@
       "source_location": "L7",
       "_origin": "ast",
       "id": "test_assistantshell_test_mocks",
-      "community": 9,
+      "community": 11,
       "norm_label": "mocks"
     },
     {
@@ -12599,7 +12789,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "test_composertoolbar_test",
-      "community": 53,
+      "community": 140,
       "norm_label": "composertoolbar.test.tsx"
     },
     {
@@ -12639,7 +12829,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "test_primarysidebar_test",
-      "community": 9,
+      "community": 11,
       "norm_label": "primarysidebar.test.tsx"
     },
     {
@@ -12649,7 +12839,7 @@
       "source_location": "L7",
       "_origin": "ast",
       "id": "test_primarysidebar_test_switchtonewthread",
-      "community": 9,
+      "community": 11,
       "norm_label": "switchtonewthread"
     },
     {
@@ -12666,7 +12856,7 @@
       "label": "createSelectorApi()",
       "file_type": "code",
       "source_file": "apps/desktop-host/src/test/ThreadModelSelector.test.tsx",
-      "source_location": "L65",
+      "source_location": "L66",
       "_origin": "ast",
       "id": "test_threadmodelselector_test_createselectorapi",
       "community": 44,
@@ -12679,7 +12869,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "test_threadview_test",
-      "community": 31,
+      "community": 44,
       "norm_label": "threadview.test.tsx"
     },
     {
@@ -12689,7 +12879,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "test_windowtitlebar_test",
-      "community": 9,
+      "community": 11,
       "norm_label": "windowtitlebar.test.tsx"
     },
     {
@@ -12699,7 +12889,7 @@
       "source_location": "L7",
       "_origin": "ast",
       "id": "test_windowtitlebar_test_mockwindow",
-      "community": 9,
+      "community": 11,
       "norm_label": "mockwindow"
     },
     {
@@ -12799,7 +12989,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "tools_composertoolbar",
-      "community": 53,
+      "community": 140,
       "norm_label": "composertoolbar.tsx"
     },
     {
@@ -12809,7 +12999,7 @@
       "source_location": "L3",
       "_origin": "ast",
       "id": "tools_composertoolbar_composertoolbarprops",
-      "community": 53,
+      "community": 140,
       "norm_label": "composertoolbarprops"
     },
     {
@@ -12819,7 +13009,7 @@
       "source_location": "L7",
       "_origin": "ast",
       "id": "tools_composertoolbar_composertoolbar",
-      "community": 53,
+      "community": 140,
       "norm_label": "composertoolbar()"
     },
     {
@@ -13123,6 +13313,16 @@
       "norm_label": "create_app()"
     },
     {
+      "label": "Settings",
+      "file_type": "code",
+      "source_file": "",
+      "source_location": "",
+      "_origin": "ast",
+      "id": "settings",
+      "community": 0,
+      "norm_label": "settings"
+    },
+    {
       "label": "ToolHistoryStore",
       "file_type": "code",
       "source_file": "",
@@ -13239,7 +13439,7 @@
       "source_location": "L15",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_server_history_toolhistorystore",
-      "community": 30,
+      "community": 165,
       "norm_label": "toolhistorystore"
     },
     {
@@ -13259,7 +13459,7 @@
       "source_location": "L23",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_server_history_toolhistorystore_read",
-      "community": 30,
+      "community": 165,
       "norm_label": ".read()"
     },
     {
@@ -13269,7 +13469,7 @@
       "source_location": "L28",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_server_history_toolhistorystore_track",
-      "community": 30,
+      "community": 165,
       "norm_label": ".track()"
     },
     {
@@ -13279,7 +13479,7 @@
       "source_location": "L65",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_server_history_toolhistorystore_elapsed_ms",
-      "community": 30,
+      "community": 165,
       "norm_label": "._elapsed_ms()"
     },
     {
@@ -13289,7 +13489,7 @@
       "source_location": "L68",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_server_history_toolhistorystore_prepend",
-      "community": 30,
+      "community": 165,
       "norm_label": "._prepend()"
     },
     {
@@ -13299,7 +13499,7 @@
       "source_location": "L74",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_server_history_toolhistorystore_finish",
-      "community": 30,
+      "community": 165,
       "norm_label": "._finish()"
     },
     {
@@ -13309,7 +13509,7 @@
       "source_location": "L94",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_server_history_toolhistorystore_read_unlocked",
-      "community": 30,
+      "community": 165,
       "norm_label": "._read_unlocked()"
     },
     {
@@ -13319,7 +13519,7 @@
       "source_location": "L105",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_server_history_toolhistorystore_write_unlocked",
-      "community": 30,
+      "community": 165,
       "norm_label": "._write_unlocked()"
     },
     {
@@ -14182,7 +14382,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "tests_test_history",
-      "community": 30,
+      "community": 52,
       "norm_label": "test_history.py"
     },
     {
@@ -14192,7 +14392,7 @@
       "source_location": "L12",
       "_origin": "ast",
       "id": "tests_test_history_test_track_records_only_safe_metadata",
-      "community": 30,
+      "community": 52,
       "norm_label": "test_track_records_only_safe_metadata()"
     },
     {
@@ -14202,7 +14402,7 @@
       "source_location": "L39",
       "_origin": "ast",
       "id": "tests_test_history_test_track_redacts_exception_message",
-      "community": 30,
+      "community": 52,
       "norm_label": "test_track_redacts_exception_message()"
     },
     {
@@ -14212,7 +14412,7 @@
       "source_location": "L53",
       "_origin": "ast",
       "id": "tests_test_history_test_history_keeps_only_latest_records",
-      "community": 30,
+      "community": 52,
       "norm_label": "test_history_keeps_only_latest_records()"
     },
     {
@@ -14222,7 +14422,7 @@
       "source_location": "L67",
       "_origin": "ast",
       "id": "tests_test_history_test_history_writes_atomically_without_temp_files",
-      "community": 30,
+      "community": 52,
       "norm_label": "test_history_writes_atomically_without_temp_files()"
     },
     {
@@ -14232,7 +14432,7 @@
       "source_location": "L78",
       "_origin": "ast",
       "id": "tests_test_history_test_history_recovers_from_corrupt_json",
-      "community": 30,
+      "community": 52,
       "norm_label": "test_history_recovers_from_corrupt_json()"
     },
     {
@@ -14242,7 +14442,7 @@
       "source_location": "L90",
       "_origin": "ast",
       "id": "tests_test_history_test_history_serializes_concurrent_writers",
-      "community": 30,
+      "community": 52,
       "norm_label": "test_history_serializes_concurrent_writers()"
     },
     {
@@ -14252,7 +14452,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "tests_test_object_service",
-      "community": 52,
+      "community": 67,
       "norm_label": "test_object_service.py"
     },
     {
@@ -14292,7 +14492,7 @@
       "source_location": "L25",
       "_origin": "ast",
       "id": "tests_test_object_service_make_catalog",
-      "community": 52,
+      "community": 67,
       "norm_label": "make_catalog()"
     },
     {
@@ -14302,7 +14502,7 @@
       "source_location": "L39",
       "_origin": "ast",
       "id": "tests_test_object_service_test_schema_catalog_lists_and_loads_schema",
-      "community": 52,
+      "community": 67,
       "norm_label": "test_schema_catalog_lists_and_loads_schema()"
     },
     {
@@ -14312,7 +14512,7 @@
       "source_location": "L52",
       "_origin": "ast",
       "id": "tests_test_object_service_test_schema_catalog_rejects_paths_outside_schema_root",
-      "community": 52,
+      "community": 67,
       "norm_label": "test_schema_catalog_rejects_paths_outside_schema_root()"
     },
     {
@@ -14462,7 +14662,7 @@
       "source_location": "L104",
       "_origin": "ast",
       "id": "tests_test_object_service_make_service",
-      "community": 52,
+      "community": 67,
       "norm_label": "make_service()"
     },
     {
@@ -14482,7 +14682,7 @@
       "source_location": "L143",
       "_origin": "ast",
       "id": "tests_test_object_service_test_service_validates_single_object_mutations",
-      "community": 52,
+      "community": 67,
       "norm_label": "test_service_validates_single_object_mutations()"
     },
     {
@@ -14492,7 +14692,7 @@
       "source_location": "L164",
       "_origin": "ast",
       "id": "tests_test_object_service_test_service_validates_batch_object_mutations",
-      "community": 52,
+      "community": 67,
       "norm_label": "test_service_validates_batch_object_mutations()"
     },
     {
@@ -14502,7 +14702,7 @@
       "source_location": "L179",
       "_origin": "ast",
       "id": "tests_test_object_service_test_service_reads_multiple_objects",
-      "community": 52,
+      "community": 67,
       "norm_label": "test_service_reads_multiple_objects()"
     },
     {
@@ -15162,7 +15362,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "assistant_ui_skill",
-      "community": 159,
+      "community": 298,
       "norm_label": "skill.md"
     },
     {
@@ -15262,7 +15462,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "references_architecture",
-      "community": 159,
+      "community": 298,
       "norm_label": "architecture.md"
     },
     {
@@ -15362,7 +15562,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "references_packages",
-      "community": 159,
+      "community": 298,
       "norm_label": "packages.md"
     },
     {
@@ -15572,7 +15772,7 @@
       "source_location": "L79",
       "_origin": "ast",
       "id": "cloud_skill_cloud_api",
-      "community": 372,
+      "community": 28,
       "norm_label": "cloud api"
     },
     {
@@ -16192,7 +16392,7 @@
       "source_location": "L185",
       "_origin": "ast",
       "id": "references_persistence_auto_save_behavior",
-      "community": 372,
+      "community": 28,
       "norm_label": "auto-save behavior"
     },
     {
@@ -16252,7 +16452,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "copilots_skill",
-      "community": 80,
+      "community": 64,
       "norm_label": "skill.md"
     },
     {
@@ -16262,7 +16462,7 @@
       "source_location": "L7",
       "_origin": "ast",
       "id": "copilots_skill_assistant_ui_copilots",
-      "community": 64,
+      "community": 95,
       "norm_label": "assistant-ui copilots"
     },
     {
@@ -16272,7 +16472,7 @@
       "source_location": "L13",
       "_origin": "ast",
       "id": "copilots_skill_references",
-      "community": 64,
+      "community": 95,
       "norm_label": "references"
     },
     {
@@ -16282,7 +16482,7 @@
       "source_location": "L20",
       "_origin": "ast",
       "id": "copilots_skill_orientation",
-      "community": 64,
+      "community": 95,
       "norm_label": "orientation"
     },
     {
@@ -16292,7 +16492,7 @@
       "source_location": "L67",
       "_origin": "ast",
       "id": "copilots_skill_common_gotchas",
-      "community": 64,
+      "community": 95,
       "norm_label": "common gotchas"
     },
     {
@@ -16302,7 +16502,7 @@
       "source_location": "L85",
       "_origin": "ast",
       "id": "copilots_skill_related_skills",
-      "community": 64,
+      "community": 95,
       "norm_label": "related skills"
     },
     {
@@ -16312,7 +16512,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "references_instructions",
-      "community": 80,
+      "community": 64,
       "norm_label": "instructions.md"
     },
     {
@@ -16422,7 +16622,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "references_interactables",
-      "community": 80,
+      "community": 64,
       "norm_label": "interactables.md"
     },
     {
@@ -16562,7 +16762,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "references_model_context",
-      "community": 80,
+      "community": 64,
       "norm_label": "model-context.md"
     },
     {
@@ -16632,7 +16832,7 @@
       "source_location": "L125",
       "_origin": "ast",
       "id": "references_model_context_modelcontextregistry",
-      "community": 59,
+      "community": 115,
       "norm_label": "modelcontextregistry"
     },
     {
@@ -16642,7 +16842,7 @@
       "source_location": "L151",
       "_origin": "ast",
       "id": "references_model_context_addtool",
-      "community": 59,
+      "community": 115,
       "norm_label": "addtool"
     },
     {
@@ -16652,7 +16852,7 @@
       "source_location": "L170",
       "_origin": "ast",
       "id": "references_model_context_addinstruction",
-      "community": 59,
+      "community": 115,
       "norm_label": "addinstruction"
     },
     {
@@ -16662,7 +16862,7 @@
       "source_location": "L176",
       "_origin": "ast",
       "id": "references_model_context_addprovider",
-      "community": 59,
+      "community": 115,
       "norm_label": "addprovider"
     },
     {
@@ -16692,7 +16892,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "references_visible",
-      "community": 80,
+      "community": 64,
       "norm_label": "visible.md"
     },
     {
@@ -17202,7 +17402,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "langchain_fundamentals_skill",
-      "community": 54,
+      "community": 94,
       "norm_label": "skill.md"
     },
     {
@@ -17212,7 +17412,7 @@
       "source_location": "L11",
       "_origin": "ast",
       "id": "langchain_fundamentals_skill_creating_agents_with_create_agent",
-      "community": 54,
+      "community": 94,
       "norm_label": "creating agents with create_agent"
     },
     {
@@ -17222,7 +17422,7 @@
       "source_location": "L15",
       "_origin": "ast",
       "id": "langchain_fundamentals_skill_agent_configuration_options",
-      "community": 54,
+      "community": 94,
       "norm_label": "agent configuration options"
     },
     {
@@ -17232,7 +17432,7 @@
       "source_location": "L130",
       "_origin": "ast",
       "id": "langchain_fundamentals_skill_defining_tools",
-      "community": 54,
+      "community": 94,
       "norm_label": "defining tools"
     },
     {
@@ -17242,7 +17442,7 @@
       "source_location": "L174",
       "_origin": "ast",
       "id": "langchain_fundamentals_skill_middleware_for_agent_control",
-      "community": 54,
+      "community": 94,
       "norm_label": "middleware for agent control"
     },
     {
@@ -17252,7 +17452,7 @@
       "source_location": "L195",
       "_origin": "ast",
       "id": "langchain_fundamentals_skill_structured_output",
-      "community": 54,
+      "community": 94,
       "norm_label": "structured output"
     },
     {
@@ -17262,7 +17462,7 @@
       "source_location": "L245",
       "_origin": "ast",
       "id": "langchain_fundamentals_skill_model_configuration",
-      "community": 54,
+      "community": 94,
       "norm_label": "model configuration"
     },
     {
@@ -17272,7 +17472,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "langchain_middleware_skill",
-      "community": 24,
+      "community": 53,
       "norm_label": "skill.md"
     },
     {
@@ -17282,7 +17482,7 @@
       "source_location": "L18",
       "_origin": "ast",
       "id": "langchain_middleware_skill_human_in_the_loop",
-      "community": 24,
+      "community": 53,
       "norm_label": "human-in-the-loop"
     },
     {
@@ -17292,7 +17492,7 @@
       "source_location": "L227",
       "_origin": "ast",
       "id": "langchain_middleware_skill_what_you_can_configure",
-      "community": 24,
+      "community": 53,
       "norm_label": "what you can configure"
     },
     {
@@ -17302,7 +17502,7 @@
       "source_location": "L237",
       "_origin": "ast",
       "id": "langchain_middleware_skill_custom_middleware_hooks",
-      "community": 24,
+      "community": 53,
       "norm_label": "custom middleware hooks"
     },
     {
@@ -17312,7 +17512,7 @@
       "source_location": "L320",
       "_origin": "ast",
       "id": "langchain_middleware_skill_what_you_cannot_configure",
-      "community": 24,
+      "community": 53,
       "norm_label": "what you cannot configure"
     },
     {
@@ -20402,7 +20602,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "references_external_store",
-      "community": 336,
+      "community": 36,
       "norm_label": "external-store.md"
     },
     {
@@ -20972,7 +21172,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "references_types",
-      "community": 36,
+      "community": 316,
       "norm_label": "types.md"
     },
     {
@@ -26072,7 +26272,7 @@
       "source_location": "L1510",
       "_origin": "ast",
       "id": "references_ai_sdk_v6_complete_migration_examples",
-      "community": 89,
+      "community": 54,
       "norm_label": "complete migration examples"
     },
     {
@@ -26082,7 +26282,7 @@
       "source_location": "L1512",
       "_origin": "ast",
       "id": "references_ai_sdk_v6_api_route_full_example",
-      "community": 89,
+      "community": 54,
       "norm_label": "api route (full example)"
     },
     {
@@ -26092,7 +26292,7 @@
       "source_location": "L1574",
       "_origin": "ast",
       "id": "references_ai_sdk_v6_api_route_with_frontend_tools",
-      "community": 89,
+      "community": 54,
       "norm_label": "api route with frontend tools"
     },
     {
@@ -26102,7 +26302,7 @@
       "source_location": "L1628",
       "_origin": "ast",
       "id": "references_ai_sdk_v6_custom_stream_with_data_parts",
-      "community": 89,
+      "community": 54,
       "norm_label": "custom stream with data parts"
     },
     {
@@ -26112,7 +26312,7 @@
       "source_location": "L1672",
       "_origin": "ast",
       "id": "references_ai_sdk_v6_client_component_with_tools",
-      "community": 89,
+      "community": 54,
       "norm_label": "client component with tools"
     },
     {
@@ -35875,7 +36075,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 115,
+      "community": 159,
       "norm_label": "assistant-ui runtime selection",
       "id": "assistant_ui_skill_runtime_selection"
     },
@@ -35953,7 +36153,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 115,
+      "community": 159,
       "norm_label": "@assistant-ui/react core",
       "id": "references_packages_react_core"
     },
@@ -35966,7 +36166,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 115,
+      "community": 159,
       "norm_label": "ai sdk v6 runtime adapter",
       "id": "references_packages_ai_sdk_adapter"
     },
@@ -35979,7 +36179,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 115,
+      "community": 159,
       "norm_label": "langgraph runtime adapter",
       "id": "references_packages_langgraph_adapter"
     },
@@ -35992,7 +36192,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 81,
+      "community": 28,
       "norm_label": "assistant-ui cloud persistence",
       "id": "cloud_skill_cloud_persistence"
     },
@@ -36096,7 +36296,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 81,
+      "community": 28,
       "norm_label": "thread list and history adapter split",
       "id": "references_custom_persistence_adapter_split"
     },
@@ -36109,7 +36309,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 81,
+      "community": 28,
       "norm_label": "message storage contract",
       "id": "references_custom_persistence_message_storage_contract"
     },
@@ -36122,7 +36322,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 81,
+      "community": 28,
       "norm_label": "withformat message adapter",
       "id": "references_custom_persistence_with_format"
     },
@@ -36148,7 +36348,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 81,
+      "community": 28,
       "norm_label": "remote thread runtime provider",
       "id": "references_custom_persistence_remote_runtime_provider"
     },
@@ -36161,7 +36361,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 372,
+      "community": 28,
       "norm_label": "cloud thread and message persistence",
       "id": "references_persistence_thread_message_persistence"
     },
@@ -36187,7 +36387,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 372,
+      "community": 28,
       "norm_label": "thread titles external ids and metadata",
       "id": "references_persistence_thread_metadata"
     },
@@ -36408,7 +36608,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 28,
+      "community": 89,
       "norm_label": "deep agent harness",
       "id": "deep_agents_core_skill_deep_agent_harness"
     },
@@ -36421,7 +36621,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 28,
+      "community": 89,
       "norm_label": "deep agent built-in middleware",
       "id": "deep_agents_core_skill_built_in_middleware"
     },
@@ -36434,7 +36634,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 28,
+      "community": 89,
       "norm_label": "progressive skill loading",
       "id": "deep_agents_core_skill_progressive_skill_loading"
     },
@@ -36447,7 +36647,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 28,
+      "community": 89,
       "norm_label": "deep agent configuration contract",
       "id": "deep_agents_core_skill_deep_agent_configuration_contract"
     },
@@ -36512,7 +36712,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 28,
+      "community": 89,
       "norm_label": "stateless subagent delegation",
       "id": "deep_agents_orchestration_skill_subagent_delegation"
     },
@@ -36525,7 +36725,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 28,
+      "community": 89,
       "norm_label": "todolist task planning",
       "id": "deep_agents_orchestration_skill_todo_planning"
     },
@@ -36538,7 +36738,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 24,
+      "community": 53,
       "norm_label": "deep agent human approval workflow",
       "id": "deep_agents_orchestration_skill_human_approval"
     },
@@ -36551,7 +36751,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 24,
+      "community": 53,
       "norm_label": "interrupt checkpointer and thread requirements",
       "id": "deep_agents_orchestration_skill_interrupt_requirements"
     },
@@ -36564,7 +36764,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 28,
+      "community": 89,
       "norm_label": "layered agent frameworks",
       "id": "framework_selection_skill_layered_agent_frameworks"
     },
@@ -36577,7 +36777,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 28,
+      "community": 89,
       "norm_label": "agent framework decision guide",
       "id": "framework_selection_skill_framework_decision_guide"
     },
@@ -36590,7 +36790,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 28,
+      "community": 89,
       "norm_label": "mixed framework architecture",
       "id": "framework_selection_skill_mixed_framework_architecture"
     },
@@ -36616,7 +36816,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 28,
+      "community": 89,
       "norm_label": "orchestration package choice",
       "id": "langchain_dependencies_skill_orchestration_package_choice"
     },
@@ -36707,7 +36907,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 24,
+      "community": 53,
       "norm_label": "langchain agent middleware",
       "id": "langchain_fundamentals_skill_agent_middleware"
     },
@@ -36733,7 +36933,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 24,
+      "community": 53,
       "norm_label": "langchain human-in-the-loop middleware",
       "id": "langchain_middleware_skill_hitl_middleware"
     },
@@ -36746,7 +36946,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 24,
+      "community": 53,
       "norm_label": "command-based interrupt resume",
       "id": "langchain_middleware_skill_command_resume"
     },
@@ -36759,7 +36959,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 24,
+      "community": 53,
       "norm_label": "hitl state persistence requirements",
       "id": "langchain_middleware_skill_hitl_state_requirements"
     },
@@ -44662,6 +44862,17 @@
       "confidence": "INFERRED",
       "confidence_score": 0.8,
       "source_file": "apps/agent-server/app/agent/agent.py",
+      "source_location": "L17",
+      "weight": 1.0,
+      "source": "agent_agent_make_agent",
+      "target": "model_environment_load_model_environment"
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "INFERRED",
+      "confidence_score": 0.8,
+      "source_file": "apps/agent-server/app/agent/agent.py",
       "source_location": "L24",
       "weight": 1.0,
       "source": "agent_agent_make_agent",
@@ -45026,9 +45237,9 @@
       "source_file": "apps/agent-server/app/agent/params/interrupt_on/policy.py",
       "source_location": "L22",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "interrupt_on_policy_create_interrupt_on",
-      "target": "any",
-      "confidence_score": 1.0
+      "target": "any"
     },
     {
       "relation": "references",
@@ -45054,12 +45265,12 @@
     },
     {
       "relation": "references",
-      "context": "return_type",
+      "context": "parameter_type",
       "confidence": "EXTRACTED",
-      "source_file": "apps/agent-server/app/agent/params/model/factory.py",
-      "source_location": "L16",
+      "source_file": "apps/agent-server/app/agent/params/model/deepseek.py",
+      "source_location": "L11",
       "weight": 1.0,
-      "source": "model_factory_create_model",
+      "source": "model_deepseek_deepseekreasoningchatmodel_get_request_payload",
       "target": "any",
       "confidence_score": 1.0
     },
@@ -45068,11 +45279,22 @@
       "context": "return_type",
       "confidence": "EXTRACTED",
       "source_file": "apps/agent-server/app/agent/params/model/factory.py",
+      "source_location": "L16",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "model_factory_create_model",
+      "target": "any"
+    },
+    {
+      "relation": "references",
+      "context": "return_type",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/model/factory.py",
       "source_location": "L12",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "model_factory_create_model_param",
-      "target": "any",
-      "confidence_score": 1.0
+      "target": "any"
     },
     {
       "relation": "references",
@@ -45228,6 +45450,17 @@
       "target": "middleware_factory_create_middleware_param"
     },
     {
+      "relation": "references",
+      "context": "parameter_type",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/assembly.py",
+      "source_location": "L21",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "params_assembly_assemble_agent_params",
+      "target": "model_environment_modelenvironment"
+    },
+    {
       "relation": "calls",
       "context": "call",
       "confidence": "INFERRED",
@@ -45319,34 +45552,12 @@
       "relation": "references",
       "context": "parameter_type",
       "confidence": "EXTRACTED",
-      "source_file": "packages/mcp-servers/dlubal-rfem/dlubal_rfem_mcp_server/app.py",
-      "source_location": "L40",
-      "weight": 1.0,
-      "confidence_score": 1.0,
-      "source": "dlubal_rfem_mcp_server_app_create_app",
-      "target": "settings"
-    },
-    {
-      "relation": "references",
-      "context": "parameter_type",
-      "confidence": "EXTRACTED",
-      "source_file": "packages/mcp-servers/dlubal-rfem/dlubal_rfem_mcp_server/lifecycle.py",
-      "source_location": "L32",
-      "weight": 1.0,
-      "confidence_score": 1.0,
-      "source": "dlubal_rfem_mcp_server_lifecycle_start_rfem",
-      "target": "settings"
-    },
-    {
-      "relation": "references",
-      "context": "parameter_type",
-      "confidence": "EXTRACTED",
       "source_file": "apps/agent-server/app/agent/params/middleware/factory.py",
       "source_location": "L10",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "middleware_factory_create_middleware_param",
-      "target": "settings",
-      "confidence_score": 1.0
+      "target": "logger"
     },
     {
       "relation": "references",
@@ -45355,42 +45566,9 @@
       "source_file": "apps/agent-server/app/agent/params/middleware/runtime_model.py",
       "source_location": "L23",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "middleware_runtime_model_create_runtime_model_middleware",
-      "target": "settings",
-      "confidence_score": 1.0
-    },
-    {
-      "relation": "references",
-      "context": "parameter_type",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/agent-server/app/agent/params/model/factory.py",
-      "source_location": "L16",
-      "weight": 1.0,
-      "source": "model_factory_create_model",
-      "target": "settings",
-      "confidence_score": 1.0
-    },
-    {
-      "relation": "references",
-      "context": "parameter_type",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/agent-server/app/agent/params/model/factory.py",
-      "source_location": "L12",
-      "weight": 1.0,
-      "source": "model_factory_create_model_param",
-      "target": "settings",
-      "confidence_score": 1.0
-    },
-    {
-      "relation": "references",
-      "context": "parameter_type",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/agent-server/app/agent/params/model/selection.py",
-      "source_location": "L21",
-      "weight": 1.0,
-      "source": "model_selection_enabled_model_ids",
-      "target": "settings",
-      "confidence_score": 1.0
+      "target": "logger"
     },
     {
       "relation": "references",
@@ -45399,64 +45577,9 @@
       "source_file": "apps/agent-server/app/agent/params/model/selection.py",
       "source_location": "L25",
       "weight": 1.0,
-      "source": "model_selection_resolve_model_selection",
-      "target": "settings",
-      "confidence_score": 1.0
-    },
-    {
-      "relation": "references",
-      "context": "return_type",
-      "confidence": "EXTRACTED",
-      "source_file": "packages/mcp-servers/dlubal-rfem/tests/test_app.py",
-      "source_location": "L22",
-      "weight": 1.0,
       "confidence_score": 1.0,
-      "source": "tests_test_app_make_settings",
-      "target": "settings"
-    },
-    {
-      "relation": "references",
-      "context": "return_type",
-      "confidence": "EXTRACTED",
-      "source_file": "packages/mcp-servers/dlubal-rfem/tests/test_session.py",
-      "source_location": "L28",
-      "weight": 1.0,
-      "confidence_score": 1.0,
-      "source": "tests_test_session_make_settings",
-      "target": "settings"
-    },
-    {
-      "relation": "references",
-      "context": "parameter_type",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/agent-server/app/agent/params/middleware/factory.py",
-      "source_location": "L10",
-      "weight": 1.0,
-      "source": "middleware_factory_create_middleware_param",
-      "target": "logger",
-      "confidence_score": 1.0
-    },
-    {
-      "relation": "references",
-      "context": "parameter_type",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/agent-server/app/agent/params/middleware/runtime_model.py",
-      "source_location": "L23",
-      "weight": 1.0,
-      "source": "middleware_runtime_model_create_runtime_model_middleware",
-      "target": "logger",
-      "confidence_score": 1.0
-    },
-    {
-      "relation": "references",
-      "context": "parameter_type",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/agent-server/app/agent/params/model/selection.py",
-      "source_location": "L25",
-      "weight": 1.0,
       "source": "model_selection_resolve_model_selection",
-      "target": "logger",
-      "confidence_score": 1.0
+      "target": "logger"
     },
     {
       "relation": "contains",
@@ -45464,9 +45587,9 @@
       "source_file": "apps/agent-server/app/agent/params/backend/factory.py",
       "source_location": "L8",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "backend_factory",
-      "target": "backend_factory_create_backend_param",
-      "confidence_score": 1.0
+      "target": "backend_factory_create_backend_param"
     },
     {
       "relation": "references",
@@ -45475,9 +45598,9 @@
       "source_file": "apps/agent-server/app/agent/params/backend/factory.py",
       "source_location": "L8",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "backend_factory_create_backend_param",
-      "target": "compositebackend",
-      "confidence_score": 1.0
+      "target": "compositebackend"
     },
     {
       "relation": "contains",
@@ -45485,9 +45608,9 @@
       "source_file": "apps/agent-server/app/agent/params/context_schema/schema.py",
       "source_location": "L8",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "context_schema_schema",
-      "target": "context_schema_schema_agentruntimecontext",
-      "confidence_score": 1.0
+      "target": "context_schema_schema_agentruntimecontext"
     },
     {
       "relation": "calls",
@@ -45506,9 +45629,20 @@
       "confidence": "INFERRED",
       "confidence_score": 0.8,
       "source_file": "apps/agent-server/tests/agent/test_models.py",
-      "source_location": "L62",
+      "source_location": "L85",
       "weight": 1.0,
-      "source": "agent_test_models_test_disabled_model_is_rejected_without_fallback",
+      "source": "agent_test_models_test_deepseek_reasoning_effort_is_validated",
+      "target": "context_schema_schema_agentruntimecontext"
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "INFERRED",
+      "confidence_score": 0.8,
+      "source_file": "apps/agent-server/tests/agent/test_models.py",
+      "source_location": "L96",
+      "weight": 1.0,
+      "source": "agent_test_models_test_deepseek_rejects_unsupported_reasoning_effort",
       "target": "context_schema_schema_agentruntimecontext"
     },
     {
@@ -45531,6 +45665,17 @@
       "source_location": "L71",
       "weight": 1.0,
       "source": "agent_test_models_test_openai_reasoning_effort_is_validated",
+      "target": "context_schema_schema_agentruntimecontext"
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "INFERRED",
+      "confidence_score": 0.8,
+      "source_file": "apps/agent-server/tests/agent/test_models.py",
+      "source_location": "L236",
+      "weight": 1.0,
+      "source": "agent_test_models_test_runtime_model_middleware_binds_deepseek_reasoning_effort",
       "target": "context_schema_schema_agentruntimecontext"
     },
     {
@@ -45572,9 +45717,9 @@
       "source_file": "apps/agent-server/app/agent/params/context_schema/schema.py",
       "source_location": "L8",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "context_schema_schema_agentruntimecontext",
-      "target": "basemodel",
-      "confidence_score": 1.0
+      "target": "basemodel"
     },
     {
       "relation": "calls",
@@ -45593,9 +45738,9 @@
       "source_file": "apps/agent-server/app/agent/params/response_format/schema.py",
       "source_location": "L36",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "response_format_schema_agentartifact",
-      "target": "basemodel",
-      "confidence_score": 1.0
+      "target": "basemodel"
     },
     {
       "relation": "inherits",
@@ -45603,9 +45748,9 @@
       "source_file": "apps/agent-server/app/agent/params/response_format/schema.py",
       "source_location": "L8",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "response_format_schema_assumption",
-      "target": "basemodel",
-      "confidence_score": 1.0
+      "target": "basemodel"
     },
     {
       "relation": "inherits",
@@ -45613,9 +45758,9 @@
       "source_file": "apps/agent-server/app/agent/params/response_format/schema.py",
       "source_location": "L27",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "response_format_schema_citation",
-      "target": "basemodel",
-      "confidence_score": 1.0
+      "target": "basemodel"
     },
     {
       "relation": "inherits",
@@ -45696,9 +45841,9 @@
       "source_file": "apps/agent-server/app/agent/params/interrupt_on/policy.py",
       "source_location": "L22",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "interrupt_on_policy",
-      "target": "interrupt_on_policy_create_interrupt_on",
-      "confidence_score": 1.0
+      "target": "interrupt_on_policy_create_interrupt_on"
     },
     {
       "relation": "calls",
@@ -45729,9 +45874,9 @@
       "source_file": "apps/agent-server/app/agent/params/middleware/factory.py",
       "source_location": "L7",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "middleware_factory",
-      "target": "app_settings",
-      "confidence_score": 1.0
+      "target": "app_settings"
     },
     {
       "relation": "contains",
@@ -45739,9 +45884,9 @@
       "source_file": "apps/agent-server/app/agent/params/middleware/factory.py",
       "source_location": "L10",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "middleware_factory",
-      "target": "middleware_factory_create_middleware_param",
-      "confidence_score": 1.0
+      "target": "middleware_factory_create_middleware_param"
     },
     {
       "relation": "calls",
@@ -45764,6 +45909,28 @@
       "weight": 1.0,
       "source": "middleware_factory_create_middleware_param",
       "target": "middleware_runtime_model_create_runtime_model_middleware"
+    },
+    {
+      "relation": "references",
+      "context": "parameter_type",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/middleware/factory.py",
+      "source_location": "L10",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "middleware_factory_create_middleware_param",
+      "target": "model_environment_modelenvironment"
+    },
+    {
+      "relation": "references",
+      "context": "parameter_type",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/middleware/factory.py",
+      "source_location": "L10",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "middleware_factory_create_middleware_param",
+      "target": "settings"
     },
     {
       "relation": "contains",
@@ -45886,9 +46053,9 @@
       "source_file": "apps/agent-server/app/agent/params/middleware/runtime_model.py",
       "source_location": "L15",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "middleware_runtime_model",
-      "target": "middleware_runtime_model_coerce_runtime_context",
-      "confidence_score": 1.0
+      "target": "middleware_runtime_model_coerce_runtime_context"
     },
     {
       "relation": "contains",
@@ -45896,9 +46063,41 @@
       "source_file": "apps/agent-server/app/agent/params/middleware/runtime_model.py",
       "source_location": "L23",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "middleware_runtime_model",
-      "target": "middleware_runtime_model_create_runtime_model_middleware",
+      "target": "middleware_runtime_model_create_runtime_model_middleware"
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/middleware/runtime_model.py",
+      "source_location": "L15",
+      "weight": 1.0,
+      "source": "middleware_runtime_model",
+      "target": "middleware_runtime_model_reasoning_bind_kwargs",
       "confidence_score": 1.0
+    },
+    {
+      "relation": "references",
+      "context": "parameter_type",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/middleware/runtime_model.py",
+      "source_location": "L15",
+      "weight": 1.0,
+      "source": "middleware_runtime_model_reasoning_bind_kwargs",
+      "target": "model_selection_modelselection",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "INFERRED",
+      "confidence_score": 0.8,
+      "source_file": "apps/agent-server/tests/agent/test_models.py",
+      "source_location": "L223",
+      "weight": 1.0,
+      "source": "agent_test_models_test_runtime_model_middleware_binds_deepseek_reasoning_effort",
+      "target": "middleware_runtime_model_create_runtime_model_middleware"
     },
     {
       "relation": "calls",
@@ -45912,6 +46111,28 @@
       "target": "middleware_runtime_model_create_runtime_model_middleware"
     },
     {
+      "relation": "references",
+      "context": "parameter_type",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/middleware/runtime_model.py",
+      "source_location": "L23",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "middleware_runtime_model_create_runtime_model_middleware",
+      "target": "model_environment_modelenvironment"
+    },
+    {
+      "relation": "references",
+      "context": "parameter_type",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/middleware/runtime_model.py",
+      "source_location": "L23",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "middleware_runtime_model_create_runtime_model_middleware",
+      "target": "settings"
+    },
+    {
       "relation": "imports_from",
       "context": "import",
       "confidence": "EXTRACTED",
@@ -45923,46 +46144,141 @@
       "target": "app_settings"
     },
     {
-      "relation": "imports_from",
-      "context": "import",
+      "relation": "contains",
       "confidence": "EXTRACTED",
-      "source_file": "apps/agent-server/app/agent/params/model/factory.py",
-      "source_location": "L9",
+      "source_file": "apps/agent-server/app/agent/params/model/deepseek.py",
+      "source_location": "L10",
       "weight": 1.0,
-      "source": "model_factory",
-      "target": "app_settings",
+      "source": "model_deepseek",
+      "target": "model_deepseek_deepseekreasoningchatmodel",
       "confidence_score": 1.0
     },
     {
-      "relation": "contains",
+      "relation": "inherits",
       "confidence": "EXTRACTED",
-      "source_file": "apps/agent-server/app/agent/params/model/factory.py",
-      "source_location": "L16",
+      "source_file": "apps/agent-server/app/agent/params/model/deepseek.py",
+      "source_location": "L10",
       "weight": 1.0,
-      "source": "model_factory",
-      "target": "model_factory_create_model",
+      "source": "model_deepseek_deepseekreasoningchatmodel",
+      "target": "chatdeepseek",
       "confidence_score": 1.0
     },
     {
-      "relation": "contains",
+      "relation": "method",
       "confidence": "EXTRACTED",
-      "source_file": "apps/agent-server/app/agent/params/model/factory.py",
-      "source_location": "L12",
+      "source_file": "apps/agent-server/app/agent/params/model/deepseek.py",
+      "source_location": "L11",
       "weight": 1.0,
-      "source": "model_factory",
-      "target": "model_factory_create_model_param",
+      "source": "model_deepseek_deepseekreasoningchatmodel",
+      "target": "model_deepseek_deepseekreasoningchatmodel_get_request_payload",
       "confidence_score": 1.0
     },
     {
       "relation": "calls",
       "context": "call",
-      "confidence": "EXTRACTED",
+      "confidence": "INFERRED",
+      "confidence_score": 0.8,
       "source_file": "apps/agent-server/app/agent/params/model/factory.py",
+      "source_location": "L24",
+      "weight": 1.0,
+      "source": "model_factory_create_model",
+      "target": "model_deepseek_deepseekreasoningchatmodel"
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "INFERRED",
+      "confidence_score": 0.8,
+      "source_file": "apps/agent-server/app/title/graph.py",
+      "source_location": "L112",
+      "weight": 1.0,
+      "source": "title_graph_make_title_graph",
+      "target": "chatdeepseek"
+    },
+    {
+      "relation": "references",
+      "context": "parameter_type",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/model/deepseek.py",
+      "source_location": "L11",
+      "weight": 1.0,
+      "source": "model_deepseek_deepseekreasoningchatmodel_get_request_payload",
+      "target": "languagemodelinput",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/model/environment.py",
+      "source_location": "L19",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "model_environment",
+      "target": "model_environment_load_model_environment"
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/model/environment.py",
       "source_location": "L13",
       "weight": 1.0,
-      "source": "model_factory_create_model_param",
-      "target": "model_factory_create_model",
-      "confidence_score": 1.0
+      "confidence_score": 1.0,
+      "source": "model_environment",
+      "target": "model_environment_missingmodelenvironmenterror"
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/model/environment.py",
+      "source_location": "L8",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "model_environment",
+      "target": "model_environment_modelenvironment"
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "INFERRED",
+      "confidence_score": 0.8,
+      "source_file": "apps/agent-server/tests/agent/test_agent_canary.py",
+      "source_location": "L24",
+      "weight": 1.0,
+      "source": "agent_test_agent_canary_test_canary_params_preserve_context_first_contract",
+      "target": "model_environment_modelenvironment"
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "INFERRED",
+      "confidence_score": 0.8,
+      "source_file": "apps/agent-server/tests/agent/test_agent_export.py",
+      "source_location": "L43",
+      "weight": 1.0,
+      "source": "agent_test_agent_export_test_make_agent_default_config_path_does_not_call_cwd",
+      "target": "model_environment_modelenvironment"
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "INFERRED",
+      "confidence_score": 0.8,
+      "source_file": "apps/agent-server/tests/agent/test_params_package_boundaries.py",
+      "source_location": "L96",
+      "weight": 1.0,
+      "source": "agent_test_params_package_boundaries_test_model_package_does_not_import_app_settings",
+      "target": "model_environment_modelenvironment"
+    },
+    {
+      "relation": "references",
+      "context": "return_type",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/model/environment.py",
+      "source_location": "L19",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "model_environment_load_model_environment",
+      "target": "model_environment_modelenvironment"
     },
     {
       "relation": "references",
@@ -45971,9 +46287,178 @@
       "source_file": "apps/agent-server/app/agent/params/model/factory.py",
       "source_location": "L16",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "model_factory_create_model",
-      "target": "assistant_modelcatalog_modelid",
-      "confidence_score": 1.0
+      "target": "model_environment_modelenvironment"
+    },
+    {
+      "relation": "references",
+      "context": "parameter_type",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/model/factory.py",
+      "source_location": "L12",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "model_factory_create_model_param",
+      "target": "model_environment_modelenvironment"
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/model/environment.py",
+      "source_location": "L23",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "model_environment_load_model_environment",
+      "target": "model_environment_missingmodelenvironmenterror"
+    },
+    {
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/model/environment.py",
+      "source_location": "L14",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "model_environment_missingmodelenvironmenterror",
+      "target": "model_environment_missingmodelenvironmenterror_init"
+    },
+    {
+      "relation": "inherits",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/model/environment.py",
+      "source_location": "L13",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "model_environment_missingmodelenvironmenterror",
+      "target": "runtimeerror"
+    },
+    {
+      "relation": "inherits",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/settings.py",
+      "source_location": "L10",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "app_settings_missingsettingserror",
+      "target": "runtimeerror"
+    },
+    {
+      "relation": "inherits",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/mcp-servers/dlubal-rfem/dlubal_rfem_mcp_server/script_runner.py",
+      "source_location": "L17",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "dlubal_rfem_mcp_server_script_runner_scriptexecutionerror",
+      "target": "runtimeerror"
+    },
+    {
+      "relation": "inherits",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/title/graph.py",
+      "source_location": "L27",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "title_graph_titlemodelconfigerror",
+      "target": "runtimeerror"
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "INFERRED",
+      "confidence_score": 0.8,
+      "source_file": "apps/agent-server/tests/agent/test_models.py",
+      "source_location": "L47",
+      "weight": 1.0,
+      "source": "agent_test_models_test_model_environment_reads_both_fixed_agent_provider_keys",
+      "target": "model_environment_load_model_environment"
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "INFERRED",
+      "confidence_score": 0.8,
+      "source_file": "apps/agent-server/tests/agent/test_models.py",
+      "source_location": "L38",
+      "weight": 1.0,
+      "source": "agent_test_models_test_model_environment_requires_both_fixed_agent_provider_keys",
+      "target": "model_environment_load_model_environment"
+    },
+    {
+      "relation": "imports_from",
+      "context": "import",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/model/factory.py",
+      "source_location": "L9",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "model_factory",
+      "target": "app_settings"
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/model/factory.py",
+      "source_location": "L16",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "model_factory",
+      "target": "model_factory_create_model"
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/model/factory.py",
+      "source_location": "L12",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "model_factory",
+      "target": "model_factory_create_model_param"
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/model/factory.py",
+      "source_location": "L13",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "model_factory_create_model_param",
+      "target": "model_factory_create_model"
+    },
+    {
+      "relation": "references",
+      "context": "parameter_type",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/model/factory.py",
+      "source_location": "L12",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "model_factory_create_model_param",
+      "target": "settings"
+    },
+    {
+      "relation": "references",
+      "context": "parameter_type",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/model/factory.py",
+      "source_location": "L16",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "model_factory_create_model",
+      "target": "assistant_modelcatalog_modelid"
+    },
+    {
+      "relation": "references",
+      "context": "parameter_type",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/model/factory.py",
+      "source_location": "L16",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "model_factory_create_model",
+      "target": "settings"
     },
     {
       "relation": "imports_from",
@@ -45982,19 +46467,9 @@
       "source_file": "apps/agent-server/app/agent/params/model/selection.py",
       "source_location": "L8",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "model_selection",
-      "target": "app_settings",
-      "confidence_score": 1.0
-    },
-    {
-      "relation": "contains",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/agent-server/app/agent/params/model/selection.py",
-      "source_location": "L21",
-      "weight": 1.0,
-      "source": "model_selection",
-      "target": "model_selection_enabled_model_ids",
-      "confidence_score": 1.0
+      "target": "app_settings"
     },
     {
       "relation": "contains",
@@ -46002,9 +46477,9 @@
       "source_file": "apps/agent-server/app/agent/params/model/selection.py",
       "source_location": "L12",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "model_selection",
-      "target": "model_selection_modelselection",
-      "confidence_score": 1.0
+      "target": "model_selection_modelselection"
     },
     {
       "relation": "contains",
@@ -46012,9 +46487,9 @@
       "source_file": "apps/agent-server/app/agent/params/model/selection.py",
       "source_location": "L17",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "model_selection",
-      "target": "model_selection_modelselectionerror",
-      "confidence_score": 1.0
+      "target": "model_selection_modelselectionerror"
     },
     {
       "relation": "contains",
@@ -46022,9 +46497,9 @@
       "source_file": "apps/agent-server/app/agent/params/model/selection.py",
       "source_location": "L25",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "model_selection",
-      "target": "model_selection_resolve_model_selection",
-      "confidence_score": 1.0
+      "target": "model_selection_resolve_model_selection"
     },
     {
       "relation": "uses",
@@ -46032,9 +46507,9 @@
       "source_file": "apps/agent-server/app/agent/params/model/selection.py",
       "source_location": "L8",
       "weight": 0.8,
+      "confidence_score": 0.5,
       "source": "model_selection_modelselection",
-      "target": "app_settings_settings",
-      "confidence_score": 0.5
+      "target": "app_settings_settings"
     },
     {
       "relation": "references",
@@ -46043,9 +46518,9 @@
       "source_file": "apps/agent-server/app/agent/params/model/selection.py",
       "source_location": "L25",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "model_selection_resolve_model_selection",
-      "target": "model_selection_modelselection",
-      "confidence_score": 1.0
+      "target": "model_selection_modelselection"
     },
     {
       "relation": "uses",
@@ -46053,9 +46528,9 @@
       "source_file": "apps/agent-server/app/agent/params/model/selection.py",
       "source_location": "L8",
       "weight": 0.8,
+      "confidence_score": 0.5,
       "source": "model_selection_modelselectionerror",
-      "target": "app_settings_settings",
-      "confidence_score": 0.5
+      "target": "app_settings_settings"
     },
     {
       "relation": "inherits",
@@ -46063,9 +46538,9 @@
       "source_file": "apps/agent-server/app/agent/params/model/selection.py",
       "source_location": "L17",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "model_selection_modelselectionerror",
-      "target": "valueerror",
-      "confidence_score": 1.0
+      "target": "valueerror"
     },
     {
       "relation": "calls",
@@ -46074,9 +46549,9 @@
       "source_file": "apps/agent-server/app/agent/params/model/selection.py",
       "source_location": "L32",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "model_selection_resolve_model_selection",
-      "target": "model_selection_modelselectionerror",
-      "confidence_score": 1.0
+      "target": "model_selection_modelselectionerror"
     },
     {
       "relation": "calls",
@@ -46181,32 +46656,10 @@
       "confidence": "INFERRED",
       "confidence_score": 0.8,
       "source_file": "apps/agent-server/tests/agent/test_models.py",
-      "source_location": "L50",
+      "source_location": "L84",
       "weight": 1.0,
-      "source": "agent_test_models_test_enabled_model_ids_uses_server_enabled_subset",
-      "target": "model_selection_enabled_model_ids"
-    },
-    {
-      "relation": "references",
-      "context": "generic_arg",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/agent-server/app/agent/params/model/selection.py",
-      "source_location": "L21",
-      "weight": 1.0,
-      "source": "model_selection_enabled_model_ids",
-      "target": "assistant_modelcatalog_modelid",
-      "confidence_score": 1.0
-    },
-    {
-      "relation": "calls",
-      "context": "call",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/agent-server/app/agent/params/model/selection.py",
-      "source_location": "L34",
-      "weight": 1.0,
-      "source": "model_selection_resolve_model_selection",
-      "target": "model_selection_enabled_model_ids",
-      "confidence_score": 1.0
+      "source": "agent_test_models_test_deepseek_reasoning_effort_is_validated",
+      "target": "model_selection_resolve_model_selection"
     },
     {
       "relation": "calls",
@@ -46214,9 +46667,9 @@
       "confidence": "INFERRED",
       "confidence_score": 0.8,
       "source_file": "apps/agent-server/tests/agent/test_models.py",
-      "source_location": "L61",
+      "source_location": "L95",
       "weight": 1.0,
-      "source": "agent_test_models_test_disabled_model_is_rejected_without_fallback",
+      "source": "agent_test_models_test_deepseek_rejects_unsupported_reasoning_effort",
       "target": "model_selection_resolve_model_selection"
     },
     {
@@ -46242,14 +46695,36 @@
       "target": "model_selection_resolve_model_selection"
     },
     {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "INFERRED",
+      "confidence_score": 0.8,
+      "source_file": "apps/agent-server/tests/agent/test_models.py",
+      "source_location": "L61",
+      "weight": 1.0,
+      "source": "agent_test_models_test_unknown_model_is_rejected_without_fallback",
+      "target": "model_selection_resolve_model_selection"
+    },
+    {
+      "relation": "references",
+      "context": "parameter_type",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/model/selection.py",
+      "source_location": "L25",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "model_selection_resolve_model_selection",
+      "target": "settings"
+    },
+    {
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/agent-server/app/agent/params/permissions/factory.py",
       "source_location": "L8",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "permissions_factory",
-      "target": "permissions_factory_create_permissions_param",
-      "confidence_score": 1.0
+      "target": "permissions_factory_create_permissions_param"
     },
     {
       "relation": "references",
@@ -46258,9 +46733,9 @@
       "source_file": "apps/agent-server/app/agent/params/permissions/factory.py",
       "source_location": "L8",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "permissions_factory_create_permissions_param",
-      "target": "filesystempermission",
-      "confidence_score": 1.0
+      "target": "filesystempermission"
     },
     {
       "relation": "contains",
@@ -46268,9 +46743,9 @@
       "source_file": "apps/agent-server/app/agent/params/response_format/schema.py",
       "source_location": "L36",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "response_format_schema",
-      "target": "response_format_schema_agentartifact",
-      "confidence_score": 1.0
+      "target": "response_format_schema_agentartifact"
     },
     {
       "relation": "contains",
@@ -46278,9 +46753,9 @@
       "source_file": "apps/agent-server/app/agent/params/response_format/schema.py",
       "source_location": "L8",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "response_format_schema",
-      "target": "response_format_schema_assumption",
-      "confidence_score": 1.0
+      "target": "response_format_schema_assumption"
     },
     {
       "relation": "contains",
@@ -46288,9 +46763,9 @@
       "source_file": "apps/agent-server/app/agent/params/response_format/schema.py",
       "source_location": "L27",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "response_format_schema",
-      "target": "response_format_schema_citation",
-      "confidence_score": 1.0
+      "target": "response_format_schema_citation"
     },
     {
       "relation": "calls",
@@ -46320,9 +46795,9 @@
       "source_file": "apps/agent-server/app/agent/params/skills/factory.py",
       "source_location": "L6",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "skills_factory",
-      "target": "skills_factory_create_skills_param",
-      "confidence_score": 1.0
+      "target": "skills_factory_create_skills_param"
     },
     {
       "relation": "contains",
@@ -46330,9 +46805,9 @@
       "source_file": "apps/agent-server/app/agent/params/subagents/factory.py",
       "source_location": "L4",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "subagents_factory",
-      "target": "subagents_factory_create_subagents_param",
-      "confidence_score": 1.0
+      "target": "subagents_factory_create_subagents_param"
     },
     {
       "relation": "contains",
@@ -46340,9 +46815,9 @@
       "source_file": "apps/agent-server/app/agent/params/system_prompt/factory.py",
       "source_location": "L6",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "system_prompt_factory",
-      "target": "system_prompt_factory_create_system_prompt_param",
-      "confidence_score": 1.0
+      "target": "system_prompt_factory_create_system_prompt_param"
     },
     {
       "relation": "contains",
@@ -46350,9 +46825,9 @@
       "source_file": "apps/agent-server/app/agent/params/tools/factory.py",
       "source_location": "L7",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tools_factory",
-      "target": "tools_factory_create_tools_param",
-      "confidence_score": 1.0
+      "target": "tools_factory_create_tools_param"
     },
     {
       "relation": "calls",
@@ -47215,16 +47690,6 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/agent-server/app/settings.py",
-      "source_location": "L36",
-      "weight": 1.0,
-      "confidence_score": 1.0,
-      "source": "app_settings",
-      "target": "app_settings_parse_csv_env"
-    },
-    {
-      "relation": "contains",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/agent-server/app/settings.py",
       "source_location": "L17",
       "weight": 1.0,
       "confidence_score": 1.0,
@@ -47275,26 +47740,6 @@
       "target": "app_settings_missingsettingserror_init"
     },
     {
-      "relation": "inherits",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/agent-server/app/settings.py",
-      "source_location": "L10",
-      "weight": 1.0,
-      "confidence_score": 1.0,
-      "source": "app_settings_missingsettingserror",
-      "target": "runtimeerror"
-    },
-    {
-      "relation": "inherits",
-      "confidence": "EXTRACTED",
-      "source_file": "packages/mcp-servers/dlubal-rfem/dlubal_rfem_mcp_server/script_runner.py",
-      "source_location": "L17",
-      "weight": 1.0,
-      "confidence_score": 1.0,
-      "source": "dlubal_rfem_mcp_server_script_runner_scriptexecutionerror",
-      "target": "runtimeerror"
-    },
-    {
       "relation": "calls",
       "context": "call",
       "confidence": "EXTRACTED",
@@ -47342,33 +47787,11 @@
       "relation": "calls",
       "context": "call",
       "confidence": "EXTRACTED",
-      "source_file": "apps/agent-server/app/settings.py",
-      "source_location": "L59",
-      "weight": 1.0,
-      "confidence_score": 1.0,
-      "source": "app_settings_load_settings",
-      "target": "app_settings_parse_csv_env"
-    },
-    {
-      "relation": "calls",
-      "context": "call",
-      "confidence": "EXTRACTED",
-      "confidence_score": 1.0,
-      "source_file": "apps/agent-server/tests/settings/test_settings.py",
-      "source_location": "L43",
-      "weight": 1.0,
-      "source": "settings_test_settings_test_agent_settings_defaults_and_model_env",
-      "target": "app_settings_load_settings"
-    },
-    {
-      "relation": "calls",
-      "context": "call",
-      "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "apps/agent-server/tests/settings/test_settings.py",
       "source_location": "L27",
       "weight": 1.0,
-      "source": "settings_test_settings_test_load_settings_requires_keys_for_enabled_model_providers",
+      "source": "settings_test_settings_test_agent_settings_defaults_are_non_model_only",
       "target": "app_settings_load_settings"
     },
     {
@@ -47377,20 +47800,9 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "apps/agent-server/tests/settings/test_settings.py",
-      "source_location": "L39",
+      "source_location": "L10",
       "weight": 1.0,
-      "source": "settings_test_settings_test_load_settings_requires_only_openai_when_only_openai_models_are_enabled",
-      "target": "app_settings_load_settings"
-    },
-    {
-      "relation": "calls",
-      "context": "call",
-      "confidence": "EXTRACTED",
-      "confidence_score": 1.0,
-      "source_file": "apps/agent-server/tests/settings/test_settings.py",
-      "source_location": "L12",
-      "weight": 1.0,
-      "source": "settings_test_settings_test_load_settings_requires_openai_key",
+      "source": "settings_test_settings_test_load_settings_ignores_model_environment",
       "target": "app_settings_load_settings"
     },
     {
@@ -47468,11 +47880,32 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/agent-server/app/title/graph.py",
+      "source_location": "L27",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "title_graph",
+      "target": "title_graph_titlemodelconfigerror"
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/title/graph.py",
       "source_location": "L24",
       "weight": 1.0,
       "confidence_score": 1.0,
       "source": "title_graph",
       "target": "title_graph_titlestate"
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/title/graph.py",
+      "source_location": "L110",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "title_graph_make_title_graph",
+      "target": "title_graph_titlemodelconfigerror"
     },
     {
       "relation": "inherits",
@@ -47711,6 +48144,50 @@
       "context": "parameter_type",
       "confidence": "EXTRACTED",
       "source_file": "apps/agent-server/tests/agent/test_models.py",
+      "source_location": "L87",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "agent_test_models_test_create_model_uses_fixed_catalog_kwargs_and_provider_key",
+      "target": "monkeypatch"
+    },
+    {
+      "relation": "references",
+      "context": "parameter_type",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_models.py",
+      "source_location": "L43",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "agent_test_models_test_model_environment_reads_both_fixed_agent_provider_keys",
+      "target": "monkeypatch"
+    },
+    {
+      "relation": "references",
+      "context": "parameter_type",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_models.py",
+      "source_location": "L33",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "agent_test_models_test_model_environment_requires_both_fixed_agent_provider_keys",
+      "target": "monkeypatch"
+    },
+    {
+      "relation": "references",
+      "context": "parameter_type",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_models.py",
+      "source_location": "L211",
+      "weight": 1.0,
+      "source": "agent_test_models_test_runtime_model_middleware_binds_deepseek_reasoning_effort",
+      "target": "monkeypatch",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "references",
+      "context": "parameter_type",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_models.py",
       "source_location": "L81",
       "weight": 1.0,
       "confidence_score": 1.0,
@@ -47777,32 +48254,10 @@
       "context": "parameter_type",
       "confidence": "EXTRACTED",
       "source_file": "apps/agent-server/tests/settings/test_settings.py",
-      "source_location": "L29",
-      "weight": 1.0,
-      "confidence_score": 1.0,
-      "source": "settings_test_settings_test_agent_settings_defaults_and_model_env",
-      "target": "monkeypatch"
-    },
-    {
-      "relation": "references",
-      "context": "parameter_type",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/agent-server/tests/settings/test_settings.py",
       "source_location": "L19",
       "weight": 1.0,
       "confidence_score": 1.0,
-      "source": "settings_test_settings_test_load_settings_requires_keys_for_enabled_model_providers",
-      "target": "monkeypatch"
-    },
-    {
-      "relation": "references",
-      "context": "parameter_type",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/agent-server/tests/settings/test_settings.py",
-      "source_location": "L32",
-      "weight": 1.0,
-      "confidence_score": 1.0,
-      "source": "settings_test_settings_test_load_settings_requires_only_openai_when_only_openai_models_are_enabled",
+      "source": "settings_test_settings_test_agent_settings_defaults_are_non_model_only",
       "target": "monkeypatch"
     },
     {
@@ -47813,7 +48268,7 @@
       "source_location": "L6",
       "weight": 1.0,
       "confidence_score": 1.0,
-      "source": "settings_test_settings_test_load_settings_requires_openai_key",
+      "source": "settings_test_settings_test_load_settings_ignores_model_environment",
       "target": "monkeypatch"
     },
     {
@@ -47858,6 +48313,28 @@
       "weight": 1.0,
       "confidence_score": 1.0,
       "source": "tests_test_config_test_process_environment_overrides_env_file",
+      "target": "monkeypatch"
+    },
+    {
+      "relation": "references",
+      "context": "parameter_type",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/title/test_graph.py",
+      "source_location": "L127",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "title_test_graph_test_make_title_graph_requires_local_deepseek_key",
+      "target": "monkeypatch"
+    },
+    {
+      "relation": "references",
+      "context": "parameter_type",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/title/test_graph.py",
+      "source_location": "L103",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "title_test_graph_test_make_title_graph_uses_local_deepseek_configuration",
       "target": "monkeypatch"
     },
     {
@@ -47984,21 +48461,41 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/agent-server/tests/agent/test_models.py",
-      "source_location": "L58",
+      "source_location": "L87",
       "weight": 1.0,
       "confidence_score": 1.0,
       "source": "agent_test_models",
-      "target": "agent_test_models_test_disabled_model_is_rejected_without_fallback"
+      "target": "agent_test_models_test_create_model_uses_fixed_catalog_kwargs_and_provider_key"
     },
     {
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/agent-server/tests/agent/test_models.py",
-      "source_location": "L49",
+      "source_location": "L142",
       "weight": 1.0,
-      "confidence_score": 1.0,
       "source": "agent_test_models",
-      "target": "agent_test_models_test_enabled_model_ids_uses_server_enabled_subset"
+      "target": "agent_test_models_test_deepseek_model_payload_preserves_reasoning_content_for_tool_turn",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_models.py",
+      "source_location": "L83",
+      "weight": 1.0,
+      "source": "agent_test_models",
+      "target": "agent_test_models_test_deepseek_reasoning_effort_is_validated",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_models.py",
+      "source_location": "L94",
+      "weight": 1.0,
+      "source": "agent_test_models",
+      "target": "agent_test_models_test_deepseek_rejects_unsupported_reasoning_effort",
+      "confidence_score": 1.0
     },
     {
       "relation": "contains",
@@ -48014,11 +48511,41 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/agent-server/tests/agent/test_models.py",
+      "source_location": "L43",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "agent_test_models",
+      "target": "agent_test_models_test_model_environment_reads_both_fixed_agent_provider_keys"
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_models.py",
+      "source_location": "L33",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "agent_test_models",
+      "target": "agent_test_models_test_model_environment_requires_both_fixed_agent_provider_keys"
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_models.py",
       "source_location": "L31",
       "weight": 1.0,
       "confidence_score": 1.0,
       "source": "agent_test_models",
       "target": "agent_test_models_test_model_ids_match_spec_order"
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_models.py",
+      "source_location": "L105",
+      "weight": 1.0,
+      "source": "agent_test_models",
+      "target": "agent_test_models_test_model_reasoning_efforts_are_provider_specific",
+      "confidence_score": 1.0
     },
     {
       "relation": "contains",
@@ -48034,6 +48561,16 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/agent-server/tests/agent/test_models.py",
+      "source_location": "L211",
+      "weight": 1.0,
+      "source": "agent_test_models",
+      "target": "agent_test_models_test_runtime_model_middleware_binds_deepseek_reasoning_effort",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_models.py",
       "source_location": "L81",
       "weight": 1.0,
       "confidence_score": 1.0,
@@ -48041,15 +48578,36 @@
       "target": "agent_test_models_test_runtime_model_middleware_records_selection_in_runnable_metadata"
     },
     {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_models.py",
+      "source_location": "L57",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "agent_test_models",
+      "target": "agent_test_models_test_unknown_model_is_rejected_without_fallback"
+    },
+    {
       "relation": "references",
       "context": "parameter_type",
       "confidence": "EXTRACTED",
       "source_file": "apps/agent-server/tests/agent/test_models.py",
-      "source_location": "L58",
+      "source_location": "L57",
       "weight": 1.0,
       "confidence_score": 1.0,
-      "source": "agent_test_models_test_disabled_model_is_rejected_without_fallback",
+      "source": "agent_test_models_test_unknown_model_is_rejected_without_fallback",
       "target": "logcapturefixture"
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "INFERRED",
+      "confidence_score": 0.8,
+      "source_file": "apps/agent-server/tests/agent/test_models.py",
+      "source_location": "L148",
+      "weight": 1.0,
+      "source": "agent_test_models_test_deepseek_model_payload_preserves_reasoning_content_for_tool_turn",
+      "target": "aimessage"
     },
     {
       "relation": "contains",
@@ -48223,6 +48781,16 @@
       "confidence_score": 1.0,
       "source": "agent_test_params_package_boundaries",
       "target": "agent_test_params_package_boundaries_is_future_annotations"
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_params_package_boundaries.py",
+      "source_location": "L91",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "agent_test_params_package_boundaries",
+      "target": "agent_test_params_package_boundaries_test_model_package_does_not_import_app_settings"
     },
     {
       "relation": "contains",
@@ -48458,31 +49026,11 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/agent-server/tests/settings/test_settings.py",
-      "source_location": "L29",
-      "weight": 1.0,
-      "confidence_score": 1.0,
-      "source": "settings_test_settings",
-      "target": "settings_test_settings_test_agent_settings_defaults_and_model_env"
-    },
-    {
-      "relation": "contains",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/agent-server/tests/settings/test_settings.py",
       "source_location": "L19",
       "weight": 1.0,
       "confidence_score": 1.0,
       "source": "settings_test_settings",
-      "target": "settings_test_settings_test_load_settings_requires_keys_for_enabled_model_providers"
-    },
-    {
-      "relation": "contains",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/agent-server/tests/settings/test_settings.py",
-      "source_location": "L32",
-      "weight": 1.0,
-      "confidence_score": 1.0,
-      "source": "settings_test_settings",
-      "target": "settings_test_settings_test_load_settings_requires_only_openai_when_only_openai_models_are_enabled"
+      "target": "settings_test_settings_test_agent_settings_defaults_are_non_model_only"
     },
     {
       "relation": "contains",
@@ -48492,7 +49040,17 @@
       "weight": 1.0,
       "confidence_score": 1.0,
       "source": "settings_test_settings",
-      "target": "settings_test_settings_test_load_settings_requires_openai_key"
+      "target": "settings_test_settings_test_load_settings_ignores_model_environment"
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/settings/test_settings.py",
+      "source_location": "L38",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "settings_test_settings",
+      "target": "settings_test_settings_test_settings_module_has_no_model_environment_coupling"
     },
     {
       "relation": "contains",
@@ -48578,11 +49136,41 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/agent-server/tests/title/test_graph.py",
+      "source_location": "L127",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "title_test_graph",
+      "target": "title_test_graph_test_make_title_graph_requires_local_deepseek_key"
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/title/test_graph.py",
+      "source_location": "L103",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "title_test_graph",
+      "target": "title_test_graph_test_make_title_graph_uses_local_deepseek_configuration"
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/title/test_graph.py",
       "source_location": "L30",
       "weight": 1.0,
       "confidence_score": 1.0,
       "source": "title_test_graph",
       "target": "title_test_graph_test_normalize_title_removes_quotes_whitespace_and_caps_unicode"
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/title/test_graph.py",
+      "source_location": "L134",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "title_test_graph",
+      "target": "title_test_graph_test_title_graph_does_not_import_agent_model_package"
     },
     {
       "relation": "references",
@@ -57412,9 +58000,9 @@
       "source_file": "apps/desktop-host/src/assistant/langchainReactContextBridge.test.ts",
       "source_location": "L2",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "assistant_langchainreactcontextbridge_test",
-      "target": "assistant_langchainreactcontextbridge",
-      "confidence_score": 1.0
+      "target": "assistant_langchainreactcontextbridge"
     },
     {
       "relation": "imports",
@@ -57423,9 +58011,9 @@
       "source_file": "apps/desktop-host/src/assistant/langchainReactContextBridge.test.ts",
       "source_location": "L2",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "assistant_langchainreactcontextbridge_test",
-      "target": "assistant_langchainreactcontextbridge_promoteruntimecontextsubmitoptions",
-      "confidence_score": 1.0
+      "target": "assistant_langchainreactcontextbridge_promoteruntimecontextsubmitoptions"
     },
     {
       "relation": "contains",
@@ -57433,9 +58021,9 @@
       "source_file": "apps/desktop-host/src/assistant/langchainReactContextBridge.ts",
       "source_location": "L8",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "assistant_langchainreactcontextbridge",
-      "target": "assistant_langchainreactcontextbridge_isrecord",
-      "confidence_score": 1.0
+      "target": "assistant_langchainreactcontextbridge_isrecord"
     },
     {
       "relation": "contains",
@@ -57443,9 +58031,9 @@
       "source_file": "apps/desktop-host/src/assistant/langchainReactContextBridge.ts",
       "source_location": "L31",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "assistant_langchainreactcontextbridge",
-      "target": "assistant_langchainreactcontextbridge_promoteruntimecontextsubmitoptions",
-      "confidence_score": 1.0
+      "target": "assistant_langchainreactcontextbridge_promoteruntimecontextsubmitoptions"
     },
     {
       "relation": "contains",
@@ -57453,9 +58041,9 @@
       "source_file": "apps/desktop-host/src/assistant/langchainReactContextBridge.ts",
       "source_location": "L6",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "assistant_langchainreactcontextbridge",
-      "target": "assistant_langchainreactcontextbridge_submitoptions",
-      "confidence_score": 1.0
+      "target": "assistant_langchainreactcontextbridge_submitoptions"
     },
     {
       "relation": "contains",
@@ -57463,9 +58051,9 @@
       "source_file": "apps/desktop-host/src/assistant/langchainReactContextBridge.ts",
       "source_location": "L51",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "assistant_langchainreactcontextbridge",
-      "target": "assistant_langchainreactcontextbridge_usestream",
-      "confidence_score": 1.0
+      "target": "assistant_langchainreactcontextbridge_usestream"
     },
     {
       "relation": "contains",
@@ -57473,9 +58061,9 @@
       "source_file": "apps/desktop-host/src/assistant/langchainReactContextBridge.ts",
       "source_location": "L12",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "assistant_langchainreactcontextbridge",
-      "target": "assistant_langchainreactcontextbridge_withoutruntimecontextbridge",
-      "confidence_score": 1.0
+      "target": "assistant_langchainreactcontextbridge_withoutruntimecontextbridge"
     },
     {
       "relation": "calls",
@@ -57484,9 +58072,9 @@
       "source_file": "apps/desktop-host/src/assistant/langchainReactContextBridge.ts",
       "source_location": "L32",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "assistant_langchainreactcontextbridge_promoteruntimecontextsubmitoptions",
-      "target": "assistant_langchainreactcontextbridge_isrecord",
-      "confidence_score": 1.0
+      "target": "assistant_langchainreactcontextbridge_isrecord"
     },
     {
       "relation": "calls",
@@ -57495,9 +58083,9 @@
       "source_file": "apps/desktop-host/src/assistant/langchainReactContextBridge.ts",
       "source_location": "L15",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "assistant_langchainreactcontextbridge_withoutruntimecontextbridge",
-      "target": "assistant_langchainreactcontextbridge_isrecord",
-      "confidence_score": 1.0
+      "target": "assistant_langchainreactcontextbridge_isrecord"
     },
     {
       "relation": "calls",
@@ -57506,9 +58094,9 @@
       "source_file": "apps/desktop-host/src/assistant/langchainReactContextBridge.ts",
       "source_location": "L42",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "assistant_langchainreactcontextbridge_promoteruntimecontextsubmitoptions",
-      "target": "assistant_langchainreactcontextbridge_withoutruntimecontextbridge",
-      "confidence_score": 1.0
+      "target": "assistant_langchainreactcontextbridge_withoutruntimecontextbridge"
     },
     {
       "relation": "imports_from",
@@ -64971,6 +65559,17 @@
       "weight": 1.0,
       "confidence_score": 1.0,
       "source": "dlubal_rfem_mcp_server_app_create_app",
+      "target": "settings"
+    },
+    {
+      "relation": "references",
+      "context": "parameter_type",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/mcp-servers/dlubal-rfem/dlubal_rfem_mcp_server/app.py",
+      "source_location": "L40",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "dlubal_rfem_mcp_server_app_create_app",
       "target": "toolhistorystore"
     },
     {
@@ -65038,6 +65637,39 @@
       "weight": 1.0,
       "source": "tests_test_app_test_tool_call_delegates_and_records_redacted_history",
       "target": "dlubal_rfem_mcp_server_app_create_app"
+    },
+    {
+      "relation": "references",
+      "context": "parameter_type",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/mcp-servers/dlubal-rfem/dlubal_rfem_mcp_server/lifecycle.py",
+      "source_location": "L32",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "dlubal_rfem_mcp_server_lifecycle_start_rfem",
+      "target": "settings"
+    },
+    {
+      "relation": "references",
+      "context": "return_type",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/mcp-servers/dlubal-rfem/tests/test_app.py",
+      "source_location": "L22",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "tests_test_app_make_settings",
+      "target": "settings"
+    },
+    {
+      "relation": "references",
+      "context": "return_type",
+      "confidence": "EXTRACTED",
+      "source_file": "packages/mcp-servers/dlubal-rfem/tests/test_session.py",
+      "source_location": "L28",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "tests_test_session_make_settings",
+      "target": "settings"
     },
     {
       "relation": "imports_from",
@@ -82405,9 +83037,9 @@
       "source_file": "apps/agent-server/app/agent/params/README.md",
       "source_location": "L1",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "params_readme",
-      "target": "params_readme_params_directory_maintenance",
-      "confidence_score": 1.0
+      "target": "params_readme_params_directory_maintenance"
     },
     {
       "relation": "contains",
@@ -82415,9 +83047,9 @@
       "source_file": "apps/agent-server/app/agent/params/README.md",
       "source_location": "L20",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "params_readme_params_directory_maintenance",
-      "target": "params_readme_directory_shapes",
-      "confidence_score": 1.0
+      "target": "params_readme_directory_shapes"
     },
     {
       "relation": "contains",
@@ -82425,9 +83057,9 @@
       "source_file": "apps/agent-server/app/agent/params/README.md",
       "source_location": "L58",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "params_readme_params_directory_maintenance",
-      "target": "params_readme_extension_checklist",
-      "confidence_score": 1.0
+      "target": "params_readme_extension_checklist"
     },
     {
       "relation": "contains",
@@ -82435,9 +83067,9 @@
       "source_file": "apps/agent-server/app/agent/params/README.md",
       "source_location": "L31",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "params_readme_params_directory_maintenance",
-      "target": "params_readme_init_py_rules",
-      "confidence_score": 1.0
+      "target": "params_readme_init_py_rules"
     },
     {
       "relation": "contains",
@@ -82445,9 +83077,9 @@
       "source_file": "apps/agent-server/app/agent/params/README.md",
       "source_location": "L8",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "params_readme_params_directory_maintenance",
-      "target": "params_readme_principles",
-      "confidence_score": 1.0
+      "target": "params_readme_principles"
     },
     {
       "relation": "contains",
@@ -93145,5 +93777,5 @@
       "source_file": "docs/superpowers/specs/2026-06-23-agent-harness-governance-platform-design.md"
     }
   ],
-  "built_at_commit": "fc5805cd67309cf1aa94a2f07e4dc1374f2e914f"
+  "built_at_commit": "eb6713201cd6e6828f5711d169adc3939907f49a"
 }

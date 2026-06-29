@@ -4,25 +4,22 @@ from typing import Any
 
 from langchain.chat_models import init_chat_model
 
-from app.agent.params.model.catalog import BOOTSTRAP_MODEL_ID
+from app.agent.params.model.catalog import BOOTSTRAP_MODEL_ID, MODEL_INIT_KWARGS
+from app.agent.params.model.deepseek import DeepSeekReasoningChatModel
+from app.agent.params.model.environment import ModelEnvironment
 from app.agent.params.model.types import ModelId
-from app.settings import Settings
 
 
-def create_model_param(*, settings: Settings) -> Any:
-    return create_model(BOOTSTRAP_MODEL_ID, settings)
+def create_model_param(*, model_environment: ModelEnvironment) -> Any:
+    return create_model(BOOTSTRAP_MODEL_ID, model_environment)
 
 
-def create_model(model_id: ModelId, settings: Settings) -> Any:
-    provider, model_name = model_id.split(":", maxsplit=1)
-    kwargs: dict[str, Any] = {
-        "timeout": settings.model_timeout_seconds,
-        "max_retries": settings.model_max_retries,
-    }
+def create_model(model_id: ModelId, model_environment: ModelEnvironment) -> Any:
+    provider, provider_model_id = model_id.split(":", maxsplit=1)
+    kwargs: dict[str, Any] = dict(MODEL_INIT_KWARGS[model_id])
     if provider == "openai":
-        kwargs["api_key"] = settings.openai_api_key
-        kwargs["temperature"] = 0.2
+        kwargs["api_key"] = model_environment.openai_api_key
     if provider == "deepseek":
-        kwargs["api_key"] = settings.deepseek_api_key
-        kwargs["temperature"] = 0.5
-    return init_chat_model(f"{provider}:{model_name}", **kwargs)
+        kwargs["api_key"] = model_environment.deepseek_api_key
+        return DeepSeekReasoningChatModel(model=provider_model_id, **kwargs)
+    return init_chat_model(model_id, **kwargs)

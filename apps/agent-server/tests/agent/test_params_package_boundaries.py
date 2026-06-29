@@ -5,7 +5,7 @@ from app.agent.params.backend import create_backend_param
 from app.agent.params.context_schema import AgentRuntimeContext
 from app.agent.params.interrupt_on import create_interrupt_on
 from app.agent.params.middleware import create_middleware_param
-from app.agent.params.model import MODEL_IDS, create_model_param
+from app.agent.params.model import MODEL_IDS, ModelEnvironment, create_model_param
 from app.agent.params.permissions import create_permissions_param
 from app.agent.params.response_format import AgentArtifact
 from app.agent.params.skills import SKILLS_DIR, SKILLS_MOUNT, create_skills_param
@@ -86,3 +86,12 @@ def test_params_public_facades_remain_importable() -> None:
     assert callable(create_subagents_param)
     assert callable(create_system_prompt_param)
     assert callable(create_tools_param)
+
+
+def test_model_package_does_not_import_app_settings() -> None:
+    model_dir = PARAMS_DIR / "model"
+    for path in model_dir.rglob("*.py"):
+        source = path.read_text(encoding="utf-8")
+        assert "app.settings" not in source, f"{path} imports app.settings"
+    environment = ModelEnvironment(openai_api_key="openai", deepseek_api_key="deepseek")
+    assert environment.openai_api_key == "openai"

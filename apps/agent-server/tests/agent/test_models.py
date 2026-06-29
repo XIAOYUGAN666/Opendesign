@@ -1,39 +1,26 @@
 import logging
 
 import pytest
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langgraph.runtime import Runtime
 
 from app.agent.params.context_schema import AgentRuntimeContext
 from app.agent.params.middleware import runtime_model
 from app.agent.params.middleware.runtime_model import create_runtime_model_middleware
 from app.agent.params.model import (
+    MODEL_INIT_KWARGS,
     MODEL_IDS,
-    ModelSelection,
+    MODEL_REASONING_EFFORTS,
+    MissingModelEnvironmentError,
+    ModelEnvironment,
     ModelSelectionError,
-    enabled_model_ids,
+    create_model,
+    load_model_environment,
     resolve_model_selection,
 )
-from app.settings import Settings
 
 
-SETTINGS = Settings(
-    deepseek_api_key="deepseek",
-    openai_api_key="openai",
-    langsmith_api_key=None,
-    langsmith_project="opendesign-agent-local",
-    langsmith_endpoint=None,
-    langsmith_workspace_id=None,
-    enabled_model_ids=("openai:gpt-5.4-mini-2026-03-17",),
-)
-SETTINGS_WITH_OPENAI_GPT54 = Settings(
-    deepseek_api_key="deepseek",
-    openai_api_key="openai",
-    langsmith_api_key=None,
-    langsmith_project="opendesign-agent-local",
-    langsmith_endpoint=None,
-    langsmith_workspace_id=None,
-    enabled_model_ids=("openai:gpt-5.4-2026-03-05",),
-)
+MODEL_ENV = ModelEnvironment(openai_api_key="openai", deepseek_api_key="deepseek")
 
 
 def test_model_ids_match_spec_order() -> None:
@@ -46,23 +33,39 @@ def test_model_ids_match_spec_order() -> None:
     )
 
 
-def test_enabled_model_ids_uses_server_enabled_subset() -> None:
-    assert enabled_model_ids(SETTINGS) == ("openai:gpt-5.4-mini-2026-03-17",)
+def test_model_environment_requires_both_fixed_agent_provider_keys(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+
+    with pytest.raises(MissingModelEnvironmentError) as exc_info:
+        load_model_environment()
+
+    assert exc_info.value.missing == ("OPENAI_API_KEY", "DEEPSEEK_API_KEY")
+
+
+def test_model_environment_reads_both_fixed_agent_provider_keys(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "openai")
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "deepseek")
+
+    environment = load_model_environment()
+
+    assert environment == MODEL_ENV
 
 
 def test_missing_selection_is_rejected_without_fallback() -> None:
     with pytest.raises(ModelSelectionError, match="Runtime model selection is required"):
-        resolve_model_selection(AgentRuntimeContext(), SETTINGS, logging.getLogger("test"))
+        resolve_model_selection(AgentRuntimeContext(), logging.getLogger("test"))
 
 
-def test_disabled_model_is_rejected_without_fallback(caplog: pytest.LogCaptureFixture) -> None:
+def test_unknown_model_is_rejected_without_fallback(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.INFO)
-    with pytest.raises(ModelSelectionError, match="disabled runtime model"):
-        resolve_model_selection(
-            AgentRuntimeContext(model="deepseek:deepseek-v4-pro"),
-            SETTINGS,
-            logging.getLogger("test"),
-        )
+    context = type(
+        "RuntimeContext",
+        (),
+        {"model": "provider:unknown", "reasoning_effort": None},
+    )()
+    with pytest.raises(ModelSelectionError, match="Unknown runtime model"):
+        resolve_model_selection(context, logging.getLogger("test"))
     assert "model_selection_fallback" not in caplog.text
 
 
@@ -72,15 +75,88 @@ def test_openai_reasoning_effort_is_validated() -> None:
             model="openai:gpt-5.4-nano-2026-03-17",
             reasoning_effort="xhigh",
         ),
-        Settings(
-            **{
-                **SETTINGS.__dict__,
-                "enabled_model_ids": ("openai:gpt-5.4-nano-2026-03-17",),
-            }
+        logging.getLogger("test"),
+    )
+    assert selection.reasoning_effort == "xhigh"
+
+
+def test_deepseek_reasoning_effort_is_validated() -> None:
+    selection = resolve_model_selection(
+        AgentRuntimeContext(
+            model="deepseek:deepseek-v4-flash",
+            reasoning_effort="high",
+        ),
+        logging.getLogger("test"),
+    )
+    assert selection.reasoning_effort == "high"
+
+
+def test_deepseek_rejects_unsupported_reasoning_effort() -> None:
+    selection = resolve_model_selection(
+        AgentRuntimeContext(
+            model="deepseek:deepseek-v4-pro",
+            reasoning_effort="xhigh",
         ),
         logging.getLogger("test"),
     )
     assert selection.reasoning_effort is None
+
+
+def test_model_reasoning_efforts_are_provider_specific() -> None:
+    assert MODEL_REASONING_EFFORTS["openai:gpt-5.4-nano-2026-03-17"] == {
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+    }
+    assert MODEL_REASONING_EFFORTS["deepseek:deepseek-v4-flash"] == {"high", "max"}
+    assert MODEL_REASONING_EFFORTS["deepseek:deepseek-v4-pro"] == {"high", "max"}
+
+
+def test_create_model_uses_fixed_catalog_kwargs_and_provider_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured: dict[str, object] = {}
+
+    def fake_init_chat_model(model_id: str, **kwargs):
+        captured["model_id"] = model_id
+        captured["kwargs"] = kwargs
+        return ("model", model_id, kwargs)
+
+    monkeypatch.setattr(
+        "app.agent.params.model.factory.init_chat_model",
+        fake_init_chat_model,
+    )
+
+    from app.agent.params.model.factory import create_model
+
+    model = create_model("openai:gpt-5.4-mini-2026-03-17", MODEL_ENV)
+
+    assert model[0] == "model"
+    assert captured["model_id"] == "openai:gpt-5.4-mini-2026-03-17"
+    assert captured["kwargs"] == {
+        **MODEL_INIT_KWARGS["openai:gpt-5.4-mini-2026-03-17"],
+        "api_key": "openai",
+    }
+
+
+def test_deepseek_model_payload_preserves_reasoning_content_for_tool_turn() -> None:
+    model = create_model("deepseek:deepseek-v4-flash", MODEL_ENV)
+
+    payload = model._get_request_payload(
+        [
+            HumanMessage(content="需要查一下"),
+            AIMessage(
+                content="",
+                additional_kwargs={"reasoning_content": "我需要调用工具。"},
+                tool_calls=[{"name": "lookup", "args": {}, "id": "call_1"}],
+            ),
+            ToolMessage(content="工具结果", tool_call_id="call_1"),
+        ]
+    )
+
+    assistant_message = payload["messages"][1]
+    assert assistant_message["role"] == "assistant"
+    assert assistant_message["reasoning_content"] == "我需要调用工具。"
 
 
 def test_runtime_model_middleware_records_selection_in_runnable_metadata(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -96,10 +172,14 @@ def test_runtime_model_middleware_records_selection_in_runnable_metadata(monkeyp
 
     fake_model = FakeModel()
     middleware = create_runtime_model_middleware(
-        SETTINGS_WITH_OPENAI_GPT54,
+        MODEL_ENV,
         logging.getLogger("test"),
     )
-    monkeypatch.setattr(runtime_model, "create_model", lambda model_id, settings: fake_model)
+    monkeypatch.setattr(
+        runtime_model,
+        "create_model",
+        lambda model_id, environment: fake_model,
+    )
     monkeypatch.setattr(runtime_model, "get_config", lambda: config)
 
     class FakeRequest:
@@ -118,7 +198,56 @@ def test_runtime_model_middleware_records_selection_in_runnable_metadata(monkeyp
 
     result = middleware.wrap_model_call(FakeRequest(), handler)
 
-    assert result == {"model": ("bound-model", {"reasoning_effort": "low"})}
-    assert fake_model.bound_kwargs == {"reasoning_effort": "low"}
+    assert result == {
+        "model": ("bound-model", {"reasoning": {"effort": "low", "summary": "auto"}})
+    }
+    assert fake_model.bound_kwargs == {
+        "reasoning": {"effort": "low", "summary": "auto"}
+    }
     assert config["metadata"]["context.model"] == "openai:gpt-5.4-2026-03-05"
     assert config["metadata"]["context.reasoning_effort"] == "low"
+
+
+def test_runtime_model_middleware_binds_deepseek_reasoning_effort(monkeypatch: pytest.MonkeyPatch) -> None:
+    config = {"metadata": {}}
+
+    class FakeModel:
+        def __init__(self) -> None:
+            self.bound_kwargs: dict[str, str] | None = None
+
+        def bind(self, **kwargs):
+            self.bound_kwargs = kwargs
+            return ("bound-model", kwargs)
+
+    fake_model = FakeModel()
+    middleware = create_runtime_model_middleware(
+        MODEL_ENV,
+        logging.getLogger("test"),
+    )
+    monkeypatch.setattr(
+        runtime_model,
+        "create_model",
+        lambda model_id, environment: fake_model,
+    )
+    monkeypatch.setattr(runtime_model, "get_config", lambda: config)
+
+    class FakeRequest:
+        runtime = Runtime(
+            context=AgentRuntimeContext(
+                model="deepseek:deepseek-v4-pro",
+                reasoning_effort="max",
+            )
+        )
+
+        def override(self, **kwargs):
+            return kwargs
+
+    def handler(request):
+        return request
+
+    result = middleware.wrap_model_call(FakeRequest(), handler)
+
+    assert result == {"model": ("bound-model", {"reasoning_effort": "max"})}
+    assert fake_model.bound_kwargs == {"reasoning_effort": "max"}
+    assert config["metadata"]["context.model"] == "deepseek:deepseek-v4-pro"
+    assert config["metadata"]["context.reasoning_effort"] == "max"

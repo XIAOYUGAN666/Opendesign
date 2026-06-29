@@ -32,17 +32,26 @@ export const MODEL_OPTIONS = [
       { id: "low", name: "Low" },
       { id: "medium", name: "Medium" },
       { id: "high", name: "High" },
+      { id: "xhigh", name: "XHigh" },
     ],
   },
   {
     id: "deepseek:deepseek-v4-flash",
     name: "DeepSeek V4 Flash",
     description: "可选 provider smoke",
+    efforts: [
+      { id: "high", name: "High" },
+      { id: "max", name: "Max" },
+    ],
   },
   {
     id: "deepseek:deepseek-v4-pro",
     name: "DeepSeek V4 Pro",
     description: "手动高能力验证",
+    efforts: [
+      { id: "high", name: "High" },
+      { id: "max", name: "Max" },
+    ],
   },
 ] as const;
 

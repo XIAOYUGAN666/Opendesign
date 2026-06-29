@@ -31,4 +31,21 @@ describe("model catalog", () => {
       },
     });
   });
+
+  it("exposes provider-specific reasoning efforts", () => {
+    const effortsFor = (modelId: string) =>
+      MODEL_OPTIONS.find((model) => model.id === modelId)?.efforts?.map(
+        (effort) => effort.id,
+      );
+
+    expect(effortsFor("openai:gpt-5.4-nano-2026-03-17")).toEqual([
+      "none",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+    ]);
+    expect(effortsFor("deepseek:deepseek-v4-flash")).toEqual(["high", "max"]);
+    expect(effortsFor("deepseek:deepseek-v4-pro")).toEqual(["high", "max"]);
+  });
 });

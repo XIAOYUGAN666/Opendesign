@@ -5,7 +5,7 @@ import pytest
 
 from app.agent import agent
 from app.agent.agent import make_agent
-from app.settings import Settings
+from app.agent.params.model import ModelEnvironment
 
 
 def test_make_agent_is_async_factory() -> None:
@@ -37,7 +37,11 @@ async def test_make_agent_default_config_path_does_not_call_cwd(monkeypatch: pyt
         return {"model": "fake"}
 
     monkeypatch.setattr(agent, "Path", ModulePath)
-    monkeypatch.setattr(agent, "load_settings", lambda: Settings("deepseek", "openai"))
+    monkeypatch.setattr(
+        agent,
+        "load_model_environment",
+        lambda: ModelEnvironment(openai_api_key="openai", deepseek_api_key="deepseek"),
+    )
     monkeypatch.setattr(agent, "read_mcp_server_config", fake_read_mcp_server_config)
     monkeypatch.setattr(agent, "assemble_agent_params", fake_assemble_agent_params)
     monkeypatch.setattr(agent, "create_deep_agent", lambda **params: {"params": params})

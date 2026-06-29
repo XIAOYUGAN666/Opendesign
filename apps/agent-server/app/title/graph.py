@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import re
 from collections.abc import Mapping
 from typing import Any, TypedDict
@@ -8,17 +9,23 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, System
 from langchain_deepseek import ChatDeepSeek
 from langgraph.graph import END, START, StateGraph
 
-from app.settings import load_settings
-
 
 TITLE_LIMIT = 60
 FALLBACK_LIMIT = 40
+TITLE_MODEL_ID = "deepseek-v4-flash"
+TITLE_MODEL_TEMPERATURE = 0.5
+TITLE_MODEL_TIMEOUT = 60.0
+TITLE_MODEL_MAX_RETRIES = 2
 TITLE_PROMPT = (
     "根据用户首条问题和助手首条回答生成一个简短会话标题。"
     "只返回标题，不要解释，不要加引号。"
     "标题必须保持用户语言，最多 60 个 Unicode 字符。"
 )
 MessageLike = BaseMessage | Mapping[str, Any]
+
+
+class TitleModelConfigError(RuntimeError):
+    pass
 
 
 class TitleState(TypedDict, total=False):
@@ -98,12 +105,16 @@ async def generate_title(model: Any, question: str, answer: str) -> str:
 
 
 async def make_title_graph(config: dict[str, Any] | None = None):
-    settings = load_settings()
+    api_key = os.getenv("DEEPSEEK_API_KEY", "").strip()
+    if not api_key:
+        raise TitleModelConfigError("title graph requires DEEPSEEK_API_KEY")
+
     model = ChatDeepSeek(
-        model="deepseek-v4-flash",
-        api_key=settings.deepseek_api_key,
-        timeout=settings.model_timeout_seconds,
-        max_retries=settings.model_max_retries,
+        model=TITLE_MODEL_ID,
+        api_key=api_key,
+        temperature=TITLE_MODEL_TEMPERATURE,
+        timeout=TITLE_MODEL_TIMEOUT,
+        max_retries=TITLE_MODEL_MAX_RETRIES,
     )
 
     async def title_node(state: TitleState) -> dict[str, object]:
