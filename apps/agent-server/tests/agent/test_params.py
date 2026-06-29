@@ -99,6 +99,10 @@ async def test_params_include_official_deep_agent_kwargs(monkeypatch: pytest.Mon
     validate_assembled_params(params)
     assert set(params) == ACTIVE_CREATE_DEEP_AGENT_PARAM_NAMES
     assert params["model"] is not None
+    tool_names = [tool.name for tool in params["tools"]]
+    assert tool_names == ["web_search", "read_status"]
+    assert "read_context_status" not in tool_names
+    assert "search_project_knowledge" not in tool_names
     assert read_status in params["tools"]
     assert params["context_schema"].__name__ == "AgentRuntimeContext"
     assert "response_format" in params
@@ -109,6 +113,12 @@ async def test_params_include_official_deep_agent_kwargs(monkeypatch: pytest.Mon
         if isinstance(item, MissingMcpServerConfigMiddleware)
     )
     assert missing_mcp_middleware.configured_servers == frozenset({"test"})
+    middleware_type_names = [type(item).__name__ for item in params["middleware"]]
+    assert middleware_type_names == [
+        "MissingMcpServerConfigMiddleware",
+        "runtime_tool_selector",
+        "dynamic_model_switcher",
+    ]
     assert "skills" in params
     assert "backend" in params
 
