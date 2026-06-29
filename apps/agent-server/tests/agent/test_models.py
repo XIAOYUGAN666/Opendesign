@@ -193,11 +193,16 @@ def test_runtime_model_middleware_records_selection_in_runnable_metadata(monkeyp
         def override(self, **kwargs):
             return kwargs
 
+    handler_called = False
+
     def handler(request):
+        nonlocal handler_called
+        handler_called = True
         return request
 
     result = middleware.wrap_model_call(FakeRequest(), handler)
 
+    assert handler_called is True
     assert result == {
         "model": ("bound-model", {"reasoning": {"effort": "low", "summary": "auto"}})
     }
@@ -242,11 +247,16 @@ def test_runtime_model_middleware_binds_deepseek_reasoning_effort(monkeypatch: p
         def override(self, **kwargs):
             return kwargs
 
+    handler_called = False
+
     def handler(request):
+        nonlocal handler_called
+        handler_called = True
         return request
 
     result = middleware.wrap_model_call(FakeRequest(), handler)
 
+    assert handler_called is True
     assert result == {"model": ("bound-model", {"reasoning_effort": "max"})}
     assert fake_model.bound_kwargs == {"reasoning_effort": "max"}
     assert config["metadata"]["context.model"] == "deepseek:deepseek-v4-pro"

@@ -6,7 +6,7 @@ from typing import Callable
 from langchain.agents.middleware import ModelRequest, ModelResponse, wrap_model_call
 from langgraph.config import get_config
 
-from app.agent.params.context_schema.schema import AgentRuntimeContext
+from app.agent.params.middleware.runtime_context import coerce_runtime_context
 from app.agent.params.model.environment import ModelEnvironment
 from app.agent.params.model.factory import create_model
 from app.agent.params.model.selection import ModelSelection, resolve_model_selection
@@ -25,14 +25,6 @@ def _reasoning_bind_kwargs(selection: ModelSelection) -> dict[str, object]:
     return {}
 
 
-def _coerce_runtime_context(value: object) -> object:
-    if isinstance(value, AgentRuntimeContext):
-        return value
-    if value is None or isinstance(value, dict):
-        return AgentRuntimeContext.model_validate(value or {})
-    return value
-
-
 def create_runtime_model_middleware(
     model_environment: ModelEnvironment,
     logger: logging.Logger,
@@ -42,7 +34,7 @@ def create_runtime_model_middleware(
         request: ModelRequest,
         handler: Callable[[ModelRequest], ModelResponse],
     ) -> ModelResponse:
-        runtime_context = _coerce_runtime_context(request.runtime.context)
+        runtime_context = coerce_runtime_context(request.runtime.context)
         selection = resolve_model_selection(runtime_context, logger)
         model = create_model(selection.model, model_environment)
         metadata = get_config().setdefault("metadata", {})
@@ -53,6 +45,6 @@ def create_runtime_model_middleware(
             bind_kwargs = _reasoning_bind_kwargs(selection)
             if bind_kwargs:
                 model = model.bind(**bind_kwargs)
-        return request.override(model=model)
+        return handler(request.override(model=model))
 
     return dynamic_model_switcher
