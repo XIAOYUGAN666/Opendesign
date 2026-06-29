@@ -20,7 +20,7 @@ class Settings:
     openai_api_key: str
     tavily_api_key: str | None = None
     langsmith_api_key: str | None = None
-    langsmith_project: str = "opendesign-mainline-local"
+    langsmith_project: str = "opendesign-agent-local"
     langsmith_endpoint: str | None = None
     langsmith_workspace_id: str | None = None
     enabled_model_ids: tuple[str, ...] = DEFAULT_ENABLED_MODEL_IDS
@@ -53,7 +53,7 @@ def load_settings() -> Settings:
         openai_api_key=os.environ["OPENAI_API_KEY"],
         tavily_api_key=os.getenv("TAVILY_API_KEY") or None,
         langsmith_api_key=os.getenv("LANGSMITH_API_KEY") or None,
-        langsmith_project=os.getenv("LANGSMITH_PROJECT") or "opendesign-mainline-local",
+        langsmith_project=os.getenv("LANGSMITH_PROJECT") or "opendesign-agent-local",
         langsmith_endpoint=os.getenv("LANGSMITH_ENDPOINT") or None,
         langsmith_workspace_id=os.getenv("LANGSMITH_WORKSPACE_ID") or None,
         enabled_model_ids=_parse_csv_env("OPENDESIGN_ENABLED_MODEL_IDS", DEFAULT_ENABLED_MODEL_IDS),

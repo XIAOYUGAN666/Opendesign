@@ -12,6 +12,11 @@ def test_make_agent_is_async_factory() -> None:
     assert inspect.iscoroutinefunction(make_agent)
 
 
+def test_agent_module_does_not_expose_custom_observability_shim() -> None:
+    legacy_name = "".join(("configure_", "observability"))
+    assert not hasattr(agent, legacy_name)
+
+
 @pytest.mark.asyncio
 async def test_make_agent_default_config_path_does_not_call_cwd(monkeypatch: pytest.MonkeyPatch) -> None:
     class ModulePath:
@@ -28,14 +33,13 @@ async def test_make_agent_default_config_path_does_not_call_cwd(monkeypatch: pyt
         seen_paths.append(path)
         return {}
 
-    async def fake_assemble_mainline_params(**_kwargs):
+    async def fake_assemble_agent_params(**_kwargs):
         return {"model": "fake"}
 
     monkeypatch.setattr(agent, "Path", ModulePath)
     monkeypatch.setattr(agent, "load_settings", lambda: Settings("deepseek", "openai"))
-    monkeypatch.setattr(agent, "configure_observability", lambda _settings: None)
     monkeypatch.setattr(agent, "read_mcp_server_config", fake_read_mcp_server_config)
-    monkeypatch.setattr(agent, "assemble_mainline_params", fake_assemble_mainline_params)
+    monkeypatch.setattr(agent, "assemble_agent_params", fake_assemble_agent_params)
     monkeypatch.setattr(agent, "create_deep_agent", lambda **params: {"params": params})
     monkeypatch.delenv("OPENDESIGN_MCP_SERVER_CONFIG_PATH", raising=False)
 

@@ -14,8 +14,8 @@ Scope: Windows desktop agent mainline
 - `apps/desktop-host`：Tauri 桌面宿主、assistant-ui 前端、本地 MCP server 启停入口。
 - `apps/desktop-host/src-tauri/src/services/mcp_server_runtime_registry.rs`：MCP server lifecycle registry。
 - `apps/agent-server/langgraph.json`：本地 LangGraph Agent Server graph 配置。
-- `apps/agent-server/app/agent`：Deep Agents mainline 装配层。
-- `apps/agent-server/app/mcp`：Agent Server 侧 MCP client adapter。
+- `apps/agent-server/app/agent`：Deep Agents mainline graph factory。
+- `apps/agent-server/app/agent/params`：`create_deep_agent` 参数适配包、官方参数 coverage 和 MCP tools adapter。
 - `apps/mcp-servers/<provider>`：第一方 FastMCP server。
 - `scripts/smoke-mainline-local.ps1`：当前主线完整 smoke 验证。
 - `scripts/smoke-core-loop.ps1`：核心闭环 smoke 验证。

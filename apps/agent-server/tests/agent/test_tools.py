@@ -1,6 +1,6 @@
 import pytest
 
-from app.agent.tools import create_native_tools
+from app.agent.params.tools import create_native_tools
 from app.settings import MissingSettingsError
 
 

@@ -36,9 +36,6 @@ TOOL_NAMES = (
     "dlubal_rfem_get_pydantic_schema",
 )
 
-MCP_APP_NAME = "dlubal-rfem"
-
-
 def create_app(
     settings: Settings | None = None,
     *,
@@ -89,7 +86,7 @@ def create_app(
             )
         return runtime_cache
 
-    app = FastMCP(MCP_APP_NAME)
+    app = FastMCP(PROVIDER_ID)
 
     @app.tool(
         name="dlubal_rfem_start_rfem",

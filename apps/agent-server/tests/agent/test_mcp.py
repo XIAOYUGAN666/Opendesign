@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from app.agent.mcp import McpServerConfigError, read_mcp_server_config
+from app.agent.params.tools.mcp import McpServerConfigError, read_mcp_server_config
 
 
 def test_reads_only_official_http_config(tmp_path: Path) -> None:
@@ -12,7 +12,7 @@ def test_reads_only_official_http_config(tmp_path: Path) -> None:
         json.dumps(
             {
                 "servers": {
-                    "dlubal-rfem": {
+                    "dlubal-rfem-mcp_server": {
                         "transport": "http",
                         "url": "http://127.0.0.1:8765/mcp",
                         "enabled": True,
@@ -27,7 +27,7 @@ def test_reads_only_official_http_config(tmp_path: Path) -> None:
     config = read_mcp_server_config(path)
 
     assert config == {
-        "dlubal-rfem": {
+        "dlubal-rfem-mcp_server": {
             "transport": "http",
             "url": "http://127.0.0.1:8765/mcp",
         }

@@ -25,8 +25,7 @@ async fn missing_api_key_returns_actionable_mcp_error_snapshot() {
     let package_dir = temp.path().join("dlubal-rfem");
     fs::create_dir_all(&package_dir).expect("package");
     fs::write(package_dir.join("server.py"), "").expect("server");
-    let env_file = temp.path().join("agent-server/.env");
-    fs::create_dir_all(env_file.parent().expect("env parent")).expect("env parent");
+    let env_file = package_dir.join(".env");
     fs::write(
         &env_file,
         "DLUBAL_RFEM_API_KEY=\nOTHER_SECRET=must-not-leak",

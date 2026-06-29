@@ -7,7 +7,7 @@ def test_python_version_is_pinned_to_project_baseline() -> None:
     assert Path(".python-version").read_text(encoding="utf-8").strip() == "3.12.10"
 
 
-def test_agent_server_dependencies_are_official_mainline_only() -> None:
+def test_agent_server_dependencies_are_official_agent_stack_only() -> None:
     data = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))
     deps = set(data["project"]["dependencies"])
     joined = "\n".join(sorted(deps))

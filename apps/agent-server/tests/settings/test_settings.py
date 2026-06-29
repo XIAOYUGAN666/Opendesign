@@ -26,7 +26,7 @@ def test_load_settings_requires_deepseek_key_only_when_enabled(monkeypatch: pyte
     assert exc_info.value.missing == ("DEEPSEEK_API_KEY",)
 
 
-def test_mainline_settings_defaults_and_model_env(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_agent_settings_defaults_and_model_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OPENAI_API_KEY", "test-openai")
     monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
     monkeypatch.delenv("OPENDESIGN_ENABLE_DEEPSEEK", raising=False)
@@ -44,7 +44,7 @@ def test_mainline_settings_defaults_and_model_env(monkeypatch: pytest.MonkeyPatc
 
     assert settings.tavily_api_key is None
     assert settings.langsmith_api_key is None
-    assert settings.langsmith_project == "opendesign-mainline-local"
+    assert settings.langsmith_project == "opendesign-agent-local"
     assert settings.langsmith_endpoint is None
     assert settings.langsmith_workspace_id is None
     assert settings.enabled_model_ids == (

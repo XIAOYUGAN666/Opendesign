@@ -1,0 +1,165 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Literal, Mapping
+
+
+ParameterStatus = Literal["active", "omitted_default", "runtime_owned"]
+
+
+@dataclass(frozen=True)
+class ParameterCoverage:
+    name: str
+    status: ParameterStatus
+    owner_module: str
+    passed: bool
+    reason: str
+
+
+CREATE_DEEP_AGENT_PARAM_NAMES = (
+    "model",
+    "tools",
+    "system_prompt",
+    "middleware",
+    "subagents",
+    "skills",
+    "memory",
+    "permissions",
+    "backend",
+    "interrupt_on",
+    "response_format",
+    "state_schema",
+    "context_schema",
+    "checkpointer",
+    "store",
+    "debug",
+    "name",
+    "cache",
+)
+
+
+def _entry(
+    name: str,
+    status: ParameterStatus,
+    owner_module: str,
+    passed: bool,
+    reason: str,
+) -> ParameterCoverage:
+    return ParameterCoverage(
+        name=name,
+        status=status,
+        owner_module=owner_module,
+        passed=passed,
+        reason=reason,
+    )
+
+
+PARAMETER_COVERAGE: dict[str, ParameterCoverage] = {
+    "model": _entry("model", "active", "app.agent.params.model", True, "Server allowlist model object."),
+    "tools": _entry("tools", "active", "app.agent.params.tools", True, "Native and MCP tools."),
+    "system_prompt": _entry(
+        "system_prompt",
+        "active",
+        "app.agent.params.system_prompt",
+        True,
+        "Domain-neutral production behavior prompt.",
+    ),
+    "middleware": _entry(
+        "middleware",
+        "active",
+        "app.agent.params.middleware",
+        True,
+        "Runtime model selection and missing MCP config interrupt middleware.",
+    ),
+    "subagents": _entry(
+        "subagents",
+        "active",
+        "app.agent.params.subagents",
+        True,
+        "Official Deep Agents subagent definitions.",
+    ),
+    "skills": _entry("skills", "active", "app.agent.params.skills", True, "Mounts Deep Agents SKILL.md source paths."),
+    "memory": _entry(
+        "memory",
+        "omitted_default",
+        "app.agent.params.memory",
+        False,
+        "No Deep Agents MemoryMiddleware until long-term memory scope is defined.",
+    ),
+    "permissions": _entry(
+        "permissions",
+        "active",
+        "app.agent.params.permissions",
+        True,
+        "Filesystem write denial for mounted skills.",
+    ),
+    "backend": _entry(
+        "backend",
+        "active",
+        "app.agent.params.backend",
+        True,
+        "CompositeBackend for state files plus read-only skills mount.",
+    ),
+    "interrupt_on": _entry(
+        "interrupt_on",
+        "active",
+        "app.agent.params.interrupt_on",
+        True,
+        "HITL rules for side-effect and destructive tool names.",
+    ),
+    "response_format": _entry(
+        "response_format",
+        "active",
+        "app.agent.params.response_format",
+        True,
+        "Structured artifact schema.",
+    ),
+    "state_schema": _entry(
+        "state_schema",
+        "omitted_default",
+        "app.agent.params.state_schema",
+        False,
+        "Uses official DeepAgentState; no custom state schema is needed.",
+    ),
+    "context_schema": _entry(
+        "context_schema",
+        "active",
+        "app.agent.params.context_schema",
+        True,
+        "Runtime context accepted by official invoke context.",
+    ),
+    "checkpointer": _entry(
+        "checkpointer",
+        "runtime_owned",
+        "app.agent.params.checkpointer",
+        False,
+        "Production checkpointing is owned by LangGraph Agent Server runtime.",
+    ),
+    "store": _entry(
+        "store",
+        "runtime_owned",
+        "app.agent.params.store",
+        False,
+        "No app-defined Store until memory/store scope is introduced through official APIs.",
+    ),
+    "debug": _entry("debug", "omitted_default", "app.agent.params.debug", False, "Uses official default False."),
+    "name": _entry("name", "omitted_default", "app.agent.params.name", False, "Graph identity comes from langgraph.json."),
+    "cache": _entry("cache", "omitted_default", "app.agent.params.cache", False, "No app cache layer is configured."),
+}
+
+ACTIVE_CREATE_DEEP_AGENT_PARAM_NAMES = frozenset(
+    name for name, entry in PARAMETER_COVERAGE.items() if entry.passed
+)
+
+
+def validate_assembled_params(params: Mapping[str, object]) -> None:
+    official = set(CREATE_DEEP_AGENT_PARAM_NAMES)
+    actual = set(params)
+    unknown = actual - official
+    missing = ACTIVE_CREATE_DEEP_AGENT_PARAM_NAMES - actual
+    unexpected = actual - ACTIVE_CREATE_DEEP_AGENT_PARAM_NAMES
+    if unknown or missing or unexpected:
+        raise ValueError(
+            "Invalid create_deep_agent parameter assembly: "
+            f"unknown={sorted(unknown)}, missing={sorted(missing)}, unexpected={sorted(unexpected)}"
+        )

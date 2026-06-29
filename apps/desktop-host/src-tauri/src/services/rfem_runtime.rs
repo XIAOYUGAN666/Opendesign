@@ -253,7 +253,7 @@ pub fn resolve_rfem_runtime() -> Result<RfemRuntime> {
     );
     let package_dir = configured_rfem_package_dir();
     let env_file = configured_path("OPENDESIGN_ENV_FILE")
-        .unwrap_or_else(|| workspace_root.join("apps/agent-server/.env"));
+        .unwrap_or_else(default_rfem_env_file_path);
     resolve_rfem_runtime_from(
         python_candidates,
         package_dir,
@@ -275,6 +275,10 @@ pub fn default_rfem_python_path() -> PathBuf {
 
 pub fn default_rfem_package_dir() -> PathBuf {
     workspace_root().join("apps/mcp-servers/dlubal-rfem")
+}
+
+pub fn default_rfem_env_file_path() -> PathBuf {
+    default_rfem_package_dir().join(".env")
 }
 
 pub fn configured_rfem_package_dir() -> PathBuf {

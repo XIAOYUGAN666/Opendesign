@@ -13,6 +13,7 @@ from fastmcp import Client
 from pydantic import SecretStr
 
 import server
+from dlubal_rfem_mcp_server import PROVIDER_ID
 from dlubal_rfem_mcp_server.app import TOOL_NAMES, create_app, mcp
 from dlubal_rfem_mcp_server.config import Settings
 from dlubal_rfem_mcp_server.history import ToolHistoryStore
@@ -77,7 +78,7 @@ def test_tool_names_define_fastmcp_provider_contract() -> None:
 
 
 def test_fastmcp_app_is_named_for_desktop_provider() -> None:
-    assert mcp.name == "dlubal-rfem"
+    assert mcp.name == PROVIDER_ID
 
 
 @pytest.mark.asyncio

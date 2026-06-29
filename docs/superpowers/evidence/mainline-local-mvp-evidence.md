@@ -1,6 +1,6 @@
 # LangChain OSS 主线本地 MVP 证据
 
-日期：2026-06-28
+日期：2026-06-28；补充验证：2026-06-29
 分支：005-desktop-agent-product
 基线提交：2c59eb50
 
@@ -9,7 +9,8 @@
 | 区域 | 命令 | 结果 |
 | --- | --- | --- |
 | Agent Server eval | `cd D:\AI\Opendesign\apps\agent-server; uv run pytest tests/evals/test_agent_canaries.py -q` | 1 passed |
-| Agent Server full | `cd D:\AI\Opendesign\apps\agent-server; uv run python -m pytest -q` | 53 passed |
+| Agent Server params package | `cd D:\AI\Opendesign\apps\agent-server; uv run pytest tests/agent/test_params.py tests/agent/test_agent_canary.py tests/agent/test_mcp.py tests/agent/test_mcp_missing_interrupt_contract.py tests/agent/test_models.py tests/agent/test_permissions.py tests/agent/test_schemas.py tests/agent/test_tools.py tests/agent/test_legacy_backend_removed.py -q` | 29 passed; verifies `app/agent/params/` is the `create_deep_agent` parameter adapter package, its root only contains `__init__.py` / `assembly.py` / `coverage.py` plus the 18 official parameter directories, and old parameter modules are removed |
+| Agent Server full | `cd D:\AI\Opendesign\apps\agent-server; uv run python -m pytest -q` | 46 passed |
 | Agent Server missing MCP interrupt | `cd D:\AI\Opendesign\apps\agent-server; uv run python -m pytest tests/agent/test_mcp_missing_interrupt_contract.py tests/agent/test_params.py -q` | 6 passed; middleware interrupts before agent execution when `context.enabled_mcp_servers` requests a server absent from official MCP config |
 | Tool contracts | 无当前命令 | `packages/tool-contracts` 已删除；当前工具 schema、工具发现和调用协议来自 FastMCP / MCP / LangChain MCP adapter |
 | Desktop renderer | `cd D:\AI\Opendesign\apps\desktop-host; npm test -- --run; npm run build` | 21 files / 37 tests passed; build passed with Vite chunk-size warning |
@@ -41,7 +42,7 @@ uv run langgraph dev --no-browser
 
 结果：
 
-- pytest：53 passed。
+- pytest：46 passed。
 - Agent Server API URL：`http://127.0.0.1:2024`。
 - Docs URL：`http://127.0.0.1:2024/docs`。
 - Studio URL：`https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024`。

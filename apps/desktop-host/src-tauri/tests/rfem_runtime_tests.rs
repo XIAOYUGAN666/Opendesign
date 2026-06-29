@@ -9,7 +9,9 @@ use std::{
 
 use opendesign_desktop_host::services::{
     health_check::{wait_for_mcp_tools_endpoint, wait_for_tcp_port},
-    rfem_runtime::{default_rfem_python_path, resolve_rfem_runtime_from},
+    rfem_runtime::{
+        default_rfem_env_file_path, default_rfem_python_path, resolve_rfem_runtime_from,
+    },
 };
 
 #[test]
@@ -19,17 +21,21 @@ fn defaults_rfem_mcp_python_to_package_venv() {
 }
 
 #[test]
-fn chooses_rfem_mcp_python_and_shared_env() {
+fn defaults_rfem_mcp_env_to_package_env() {
+    assert!(default_rfem_env_file_path().ends_with("apps/mcp-servers/dlubal-rfem/.env"));
+}
+
+#[test]
+fn chooses_rfem_mcp_python_and_package_env() {
     let temp = tempfile::tempdir().expect("temp");
     let python = temp
         .path()
         .join("apps/mcp-servers/dlubal-rfem/.venv/Scripts/python.exe");
     let package_dir = temp.path().join("apps/mcp-servers/dlubal-rfem");
-    let env_file = temp.path().join("apps/agent-server/.env");
+    let env_file = package_dir.join(".env");
     let history_path = temp.path().join("OpenDesign/tool-history/recent.json");
     fs::create_dir_all(python.parent().expect("python parent")).expect("python parent");
     fs::create_dir_all(&package_dir).expect("package dir");
-    fs::create_dir_all(env_file.parent().expect("env parent")).expect("env parent");
     fs::write(&python, "").expect("python");
     fs::write(package_dir.join("server.py"), "").expect("server");
     fs::write(&env_file, "DLUBAL_RFEM_API_KEY=secret").expect("env");
@@ -68,9 +74,8 @@ fn launch_spec_passes_env_file_path_without_expanding_secret() {
     let temp = tempfile::tempdir().expect("temp");
     let python = temp.path().join("python.exe");
     let package_dir = temp.path().join("dlubal-rfem");
-    let env_file = temp.path().join("agent-server/.env");
+    let env_file = package_dir.join(".env");
     fs::create_dir_all(&package_dir).expect("package");
-    fs::create_dir_all(env_file.parent().expect("env parent")).expect("env parent");
     fs::write(&python, "").expect("python");
     fs::write(package_dir.join("server.py"), "").expect("server");
     fs::write(&env_file, "DLUBAL_RFEM_API_KEY=must-not-expand").expect("env");
@@ -100,9 +105,8 @@ fn configuration_check_reports_actionable_missing_key_without_file_contents() {
     let temp = tempfile::tempdir().expect("temp");
     let python = temp.path().join("python.exe");
     let package_dir = temp.path().join("dlubal-rfem");
-    let env_file = temp.path().join("agent-server/.env");
+    let env_file = package_dir.join(".env");
     fs::create_dir_all(&package_dir).expect("package");
-    fs::create_dir_all(env_file.parent().expect("env parent")).expect("env parent");
     fs::write(&python, "").expect("python");
     fs::write(package_dir.join("server.py"), "").expect("server");
     fs::write(

@@ -12,9 +12,10 @@
 - `apps/desktop-host` 已使用 `@assistant-ui/react-langchain` 的 `useStreamRuntime` 连接本地 LangGraph Agent Server，并实现 Streamdown、reasoning、tool fallback、interrupt resume、todo list 和 model selector。
 - 第一方 MCP server 当前位于 `apps/mcp-servers/dlubal-rfem`，不是早期草案里的 `packages/mcp-servers/dlubal-rfem`。
 - `packages/tool-contracts` 已删除；MCP tool schema、工具发现和调用协议由 FastMCP / MCP / LangChain MCP adapter 官方机制负责。
-- Native LangChain tools 的唯一装配入口是 `apps/agent-server/app/agent/tools.py`；旧 `app/tools` 和旧 `app/agent/mainline` 不再使用，MCP tools 继续由外部 MCP server 通过 `app/agent/mcp.py` 加载。
+- `apps/agent-server/app/agent/params/` 已成为 `create_deep_agent` 参数适配包；`assembly.py` 是唯一 kwargs 汇总点，`coverage.py` 覆盖官方完整参数签名、当前传入项和明确不传项。
+- Native LangChain tools 的 `tools=` 参数 owner 是 `apps/agent-server/app/agent/params/tools/`；旧 `app/tools`、旧 `app/agent/tools.py` 和旧 `app/agent/mainline` 不再使用，MCP tools 继续由外部 MCP server 通过 `app/agent/params/tools/mcp.py` 加载。
 - Deep Agents 磁盘 skills 入口已调整为 `apps/agent-server/skills/<skill-name>/SKILL.md`，由 `CompositeBackend(default=StateBackend(), routes={"/skills/": FilesystemBackend(...)})` 挂载为 `/skills/`，并通过 filesystem permission 禁止写入 `/skills/**`；`app/agent/skills` 不再使用。
-- 当前只有 `apps/agent-server/skills/mainline/SKILL.md`。更多产品/领域 skills、真实 Knowledge/RAG、长期 memory/store 和真实 RFEM E2E 仍未完成；相关当前态 docs 必须标为预留或阻塞，不能写成已完成事实。
+- 当前只有 `apps/agent-server/skills/agent/SKILL.md`。更多产品/领域 skills、真实 Knowledge/RAG、长期 memory/store 和真实 RFEM E2E 仍未完成；相关当前态 docs 必须标为预留或阻塞，不能写成已完成事实。
 - `apps/mcp-servers/dlubal-rfem` 当前缺少 package-level `.python-version`；Python 3.12.10 暂由 `scripts/sync-python-environments.ps1` 创建 `.venv` 时保证。
 
 ## 1. 结论
@@ -815,29 +816,47 @@ apps/agent-server/
   uv.lock                 # agent-server lockfile; not shared with MCP server packages
   .env.example            # documented env vars only; production secrets live in deployment env
   skills/
-    mainline/SKILL.md     # Deep Agents SKILL.md instructions; mounted as /skills/
+    agent/SKILL.md        # Deep Agents SKILL.md instructions; mounted as /skills/
   app/agent/
     agent.py              # exported create_deep_agent graph/runnable for langgraph.json
-    params.py             # assemble official create_deep_agent parameters
-    models.py             # model allowlist, provider profiles, wrap_model_call middleware
-    tools.py              # native LangChain tools assembly only
-    mcp.py                # read official MCP server configs and load MCP tools; no process control
-    permissions.py        # interrupt_on, allowlist, side-effect policy
-    subagents.py          # subagent definitions passed to create_deep_agent
-    schemas.py            # artifact and structured output schemas
+    params/
+      assembly.py         # only create_deep_agent kwargs aggregation point
+      coverage.py         # full official parameter coverage and omission reasons
+      model/              # model= allowlist and provider profiles
+      tools/              # tools= native LangChain tools plus MCP adapter tools
+        native.py         # first-party LangChain tool definitions
+        mcp.py            # official MCP config reader and MCP tool loading; no process control
+      system_prompt/      # system_prompt=
+      middleware/         # middleware=
+        runtime_model.py  # LangChain wrap_model_call middleware for context.model
+      subagents/          # subagents=
+      skills/             # skills=
+      memory/             # memory= omission policy
+      permissions/        # permissions= filesystem rules
+      backend/            # backend=
+      interrupt_on/       # interrupt_on=
+      response_format/    # response_format=
+      state_schema/       # state_schema= omission policy
+      context_schema/     # context_schema=
+      checkpointer/       # checkpointer= runtime-owned policy
+      store/              # store= runtime-owned/future policy
+      debug/              # debug= default policy
+      name/               # name= default policy
+      cache/              # cache= default policy
 ```
 
 运行边界只看是否落回官方机制，而不是目录名字：
 
-- `mainline/` 装配 LangChain 开源栈；
+- `app/agent/params/` 是 `create_deep_agent` 参数适配包，不是自研配置框架；
 - `apps/agent-server` 是官方 LangGraph graph application；`langgraph.json` 是部署入口；
 - 业务能力资产只能被 `skills`、`tools`、`subagents`、`response_format` 等官方参数引用；
 - `apps/mcp-servers/*` 只保存 FastMCP server 包，不维护自研 manifest，并使用独立 `uv` 环境、独立 lockfile 和 `Python 3.12.10`；
 - `desktop-host` 只在桌面部署下承担 MCP server process manager；
 - `desktop-host/src/assistant` 只承担 assistant-ui official runtime shell；MVP 固定 `@assistant-ui/react-langchain`，不承担业务路由或 agent 参数选择；
 - `desktop-host/src/assistant/modelSelector` 只承担 assistant-ui 官方 Model Selector UI，选项来自后端当前启用的模型 allowlist；它不保存 provider secret，不暴露任意模型参数；
-- `mainline/models.py` 只承担官方模型 allowlist、服务端默认模型、provider-specific 参数配置和 LangChain `wrap_model_call` middleware；
-- `mainline/mcp.py` 只承担 LangChain MCP client adapter；
+- `params/model/` 只承担 `model=` 官方参数相关的模型 allowlist、服务端默认模型和 provider-specific 参数配置；
+- `params/middleware/runtime_model.py` 只承担 LangChain `wrap_model_call` middleware，因为它最终归入 `middleware=` 官方参数；
+- `params/tools/mcp.py` 只承担 LangChain MCP client adapter 和 official MCP config 读取，因为它最终归入 `tools=` 官方参数；
 - LangChain tools、MCP adapter tools、Deep Agents skills、subagents、response schemas 和 filesystem permissions 只通过 `create_deep_agent` 官方参数进入主线；
 - `agent-server` 不定义自研 `/chat`、`/resume`、`/runs`、`/stream`，也不维护自研 session/checkpoint/store；
 - `workflows/` 不再承载生产主线；旧 `software_*`、`workspace_file`、RFEM 分流应从该目录删除。
@@ -879,7 +898,7 @@ langchain-deepseek:
   deepseek:deepseek-v4-pro
 ```
 
-服务端 `mainline/models.py` 必须把 MVP 模型声明作为精确 allowlist，并能按 smoke 结果启用或禁用其中的可选模型；运行时使用 `init_chat_model(...)` 或 provider model class 配置参数，并通过 `wrap_model_call` middleware 根据 `context.model` 替换本次调用模型。前端传入不存在于当前启用 allowlist 的 model id 时，必须拒绝请求或回退到服务端默认模型并记录 LangSmith trace metadata；不能静默加载任意 provider。
+服务端 `app/agent/params/model/` 必须把 MVP 模型声明作为精确 allowlist，并能按 smoke 结果启用或禁用其中的可选模型；运行时使用 `init_chat_model(...)` 或 provider model class 配置参数，并通过 `params/middleware/runtime_model.py` 中的 `wrap_model_call` middleware 根据 `context.model` 替换本次调用模型。前端传入不存在于当前启用 allowlist 的 model id 时，必须拒绝请求或回退到服务端默认模型并记录 LangSmith trace metadata；不能静默加载任意 provider。
 
 `apps/mcp-servers/dlubal-rfem` 是独立 uv project，保留该包自己的依赖和 lockfile，例如 `fastmcp>=2.13,<3`、`dlubal.api==2.14.6`、`pydantic==2.11.7`、`uvicorn[standard]>=0.30`。它不安装 Deep Agents/LangGraph agent-server 依赖。
 

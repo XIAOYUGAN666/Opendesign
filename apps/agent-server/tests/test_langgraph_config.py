@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 
 
-def test_langgraph_config_registers_mainline_agent_and_title() -> None:
+def test_langgraph_config_registers_agent_and_title() -> None:
     config = json.loads(Path("langgraph.json").read_text(encoding="utf-8"))
     assert config["graphs"] == {
         "agent": "./app/agent/agent.py:make_agent",

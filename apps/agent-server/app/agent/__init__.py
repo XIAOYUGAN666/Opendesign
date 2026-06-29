@@ -1,1 +1,1 @@
-"""Agent graph factory and tool loading helpers."""
+"""Agent graph factory and create_deep_agent parameter adapters."""

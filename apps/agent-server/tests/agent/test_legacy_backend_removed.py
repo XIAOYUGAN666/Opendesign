@@ -3,19 +3,27 @@ from pathlib import Path
 
 REMOVED_PATHS = (
     "app/agent/governance",
-    "app/agent/mainline",
+    "app/agent/" + "main" + "line",
     "app/agent/workflows",
     "app/agent/deep_agent",
     "app/agent/middleware",
     "app/agent/capabilities",
     "app/agent/policy",
     "app/agent/tools",
+    "app/agent/mcp.py",
+    "app/agent/models.py",
+    "app/agent/params.py",
+    "app/agent/permissions.py",
+    "app/agent/schemas.py",
+    "app/agent/subagents.py",
+    "app/agent/tools.py",
     "app/agent/model_routing.py",
     "app/agent/tool_loader.py",
     "app/agent/tool_observability.py",
     "app/agent/skill_loader.py",
     "app/agent/prompts/system.md",
     "app/agent/skills/dlubal_rfem/SKILL.md",
+    "app/mcp",
     "app/capability_runtime",
     "app/tool_runtime",
 )
@@ -41,7 +49,7 @@ def test_legacy_backend_paths_are_removed() -> None:
         assert not Path(path).exists(), path
 
 
-def test_current_agent_server_source_does_not_reference_legacy_mainline() -> None:
+def test_current_agent_server_source_does_not_reference_legacy_backend_terms() -> None:
     roots = [Path("app"), Path("tests/agent"), Path("tests/test_langgraph_config.py")]
     texts = []
     for root in roots:

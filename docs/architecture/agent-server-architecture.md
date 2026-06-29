@@ -30,24 +30,35 @@ Agent Server 不负责：
 ```txt
 apps/agent-server/
   skills/
-    mainline/SKILL.md
+    agent/SKILL.md
   app/
     settings.py
     agent/
       agent.py
-      params.py
-      mcp.py
-      models.py
-      permissions.py
-      schemas.py
-      subagents.py
-      tools.py
-  mcp/
-    client.py
-    session_manager.py
-  evals/
-    runner.py
-    cases.yaml
+      params/
+        __init__.py
+        assembly.py
+        coverage.py
+        model/
+        tools/
+        system_prompt/
+        middleware/
+        subagents/
+        skills/
+        memory/
+        permissions/
+        backend/
+        interrupt_on/
+        response_format/
+        state_schema/
+        context_schema/
+        checkpointer/
+        store/
+        debug/
+        name/
+        cache/
+    title/
+      graph.py
 ```
 
 `apps/agent-server/langgraph.json` 是本地 Agent Server graph 配置，`agent` 必须保持指向 mainline factory。
@@ -57,18 +68,19 @@ apps/agent-server/
 已实现：
 
 - `agent.py` 只负责加载 settings、配置 observability、读取 official MCP config、组装参数并调用 `create_deep_agent(**params)`。
-- `params.py` 组装 `model`、`tools`、`system_prompt`、`middleware`、`subagents`、`backend`、`skills`、filesystem `permissions`、`interrupt_on`、`response_format` 和 `context_schema`。
-- `models.py` 固定五个主线 model id，并默认只启用 `openai:gpt-5.4-mini-2026-03-17`；DeepSeek 只有设置 `OPENDESIGN_ENABLE_DEEPSEEK` 和 `OPENDESIGN_ENABLED_MODEL_IDS` 后才会进入运行。
-- `mcp.py` 只接受 official HTTP `/mcp` config，并拒绝 `command`、`cwd`、`env`、`port`、`process` 等本地进程字段。
-- `schemas.py` 定义 `MainlineRuntimeContext` 和 `MainlineArtifact`，artifact 覆盖 known facts、missing facts、assumptions、citations、plan、risks、approval-required actions 和 next actions。
-- `tools.py` 是主线 native LangChain tools 的唯一装配入口，当前包含 read-only context status tool、未配置知识库时的 retriever 占位 tool，以及需要 `TAVILY_API_KEY` 的 `web_search` tool。
-- Deep Agents 磁盘 skills 的物理入口是 `apps/agent-server/skills/<skill-name>/SKILL.md`。当前已提供 `skills/mainline/SKILL.md`，并由 `CompositeBackend(default=StateBackend(), routes={"/skills/": FilesystemBackend(...)})` 挂载到 Deep Agents 虚拟路径 `/skills/`。
-- `params.py` 通过 `FilesystemPermission(operations=["write"], paths=["/skills/**"], mode="deny")` 禁止 agent 写入内置 skills。`app/agent/skills` 不再作为入口。
+- `params/` 是 `create_deep_agent` 参数适配包，不是配置框架。`params/assembly.py` 组装 `model`、`tools`、`system_prompt`、`middleware`、`subagents`、`backend`、`skills`、filesystem `permissions`、`interrupt_on`、`response_format` 和 `context_schema`。根目录只保留官方 18 个参数目录；参数目录内部可以拆分服务该参数的实现文件。
+- `params/coverage.py` 固定官方 `create_deep_agent` 完整参数清单，并标记 `memory`、`state_schema`、`debug`、`name`、`cache` 等依赖官方默认，`checkpointer`、`store` 由 LangGraph Agent Server runtime 或后续官方 Store 集成负责。
+- `params/model/` 固定五个主线 model id，并默认只启用 `openai:gpt-5.4-mini-2026-03-17`；DeepSeek 只有设置 `OPENDESIGN_ENABLE_DEEPSEEK` 和 `OPENDESIGN_ENABLED_MODEL_IDS` 后才会进入运行。
+- `params/tools/mcp.py` 只接受 official HTTP `/mcp` config，并拒绝 `command`、`cwd`、`env`、`port`、`process` 等本地进程字段。
+- `params/context_schema/` 定义 `AgentRuntimeContext`；`params/response_format/` 定义 `AgentArtifact`，artifact 覆盖 known facts、missing facts、assumptions、citations、plan、risks、approval-required actions 和 next actions。
+- `params/tools/` 是 `tools=` 参数 owner，当前包含 read-only context status tool、未配置知识库时的 retriever 占位 tool、需要 `TAVILY_API_KEY` 的 `web_search` tool，以及 MCP adapter tools 的加载入口。
+- Deep Agents 磁盘 skills 的物理入口是 `apps/agent-server/skills/<skill-name>/SKILL.md`。当前已提供 `skills/agent/SKILL.md`，并由 `CompositeBackend(default=StateBackend(), routes={"/skills/": FilesystemBackend(...)})` 挂载到 Deep Agents 虚拟路径 `/skills/`。
+- `params/permissions/` 通过 `FilesystemPermission(operations=["write"], paths=["/skills/**"], mode="deny")` 禁止 agent 写入内置 skills。`app/agent/skills` 不再作为入口。
 
 未完成或预留：
 
 - 更多产品/领域 Deep Agents skills 尚未落地；新增时只能使用 `apps/agent-server/skills/<skill-name>/SKILL.md`，不能放回 Python package 内的 `app/agent/skills`。
-- `app/mcp/client.py` 和 `app/mcp/session_manager.py` 是 MCP client/session helper，并非当前 `make_agent` 的唯一加载路径；当前 agent factory 直接使用 `app/agent/mcp.py` 的 official config reader 和 MCP adapter loader。
+- MCP tools 的当前加载路径是 `app/agent/params/tools/mcp.py`，并且只能作为 `tools=` 参数来源；它不拥有本地进程 lifecycle、session store 或 endpoint registry。
 - 长期 memory/store、项目级 skill namespace 和 production auth/authorization 仍待后续计划。
 
 ## MCP Config
