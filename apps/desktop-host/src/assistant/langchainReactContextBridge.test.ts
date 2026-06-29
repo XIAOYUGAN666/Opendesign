@@ -49,4 +49,24 @@ describe("LangChain runtime context bridge", () => {
       },
     });
   });
+
+  it("promotes feature flags for runtime tool selection", () => {
+    expect(
+      promoteRuntimeContextSubmitOptions({
+        config: {
+          configurable: {
+            context: {
+              model: "openai:gpt-5.4-2026-03-05",
+              feature_flags: ["web_search"],
+            },
+          },
+        },
+      }),
+    ).toEqual({
+      context: {
+        model: "openai:gpt-5.4-2026-03-05",
+        feature_flags: ["web_search"],
+      },
+    });
+  });
 });

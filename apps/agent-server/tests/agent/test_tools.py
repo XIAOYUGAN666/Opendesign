@@ -7,9 +7,7 @@ from app.settings import MissingSettingsError
 def test_native_tools_include_web_search() -> None:
     tool_names = {tool.name for tool in create_native_tools()}
 
-    assert "read_context_status" in tool_names
-    assert "search_project_knowledge" in tool_names
-    assert "web_search" in tool_names
+    assert tool_names == {"web_search"}
 
 
 def test_web_search_requires_tavily_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
