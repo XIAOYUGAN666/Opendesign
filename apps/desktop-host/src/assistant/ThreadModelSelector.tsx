@@ -6,15 +6,17 @@ import {
 } from "@/components/assistant-ui/model-selector";
 import type { AssistantClient } from "@assistant-ui/react";
 import {
-  INITIAL_MODEL_ID,
   MODEL_OPTIONS,
+  THREAD_MODEL_KEY,
   isModelId,
+  modelFromThreadCustom,
   modelRunConfig,
+  webSearchEnabledFromRunConfig,
+  webSearchEnabledFromThreadCustom,
   type ModelId,
   type ReasoningEffort,
 } from "./modelCatalog";
 
-const THREAD_MODEL_KEY = "last_model";
 const DEFAULT_REASONING_EFFORT: ReasoningEffort = "medium";
 const REASONING_EFFORTS = ["none", "low", "medium", "high", "xhigh", "max"] as const;
 
@@ -41,11 +43,6 @@ export type ThreadModelSelectorApi = {
     };
   };
 };
-
-function modelFromThreadCustom(custom: Record<string, unknown> | undefined): ModelId {
-  const value = custom?.[THREAD_MODEL_KEY];
-  return isModelId(value) ? value : INITIAL_MODEL_ID;
-}
 
 function isReasoningEffort(value: string): value is ReasoningEffort {
   return REASONING_EFFORTS.some((effort) => effort === value);
@@ -80,11 +77,13 @@ function persistThreadModel(
 
 export function ThreadModelSelectorView({
   api,
+  currentRunConfig,
   threadCustom,
   threadId,
   threadStatus,
 }: {
   api: ThreadModelSelectorApi;
+  currentRunConfig: unknown;
   threadCustom: Record<string, unknown> | undefined;
   threadId: string | undefined;
   threadStatus: ThreadStatus;
@@ -99,6 +98,12 @@ export function ThreadModelSelectorView({
   );
   const previousThreadId = useRef(threadId);
   const previousStatus = useRef(threadStatus);
+  const searchEnabled = useCallback(
+    () =>
+      webSearchEnabledFromRunConfig(currentRunConfig) ||
+      webSearchEnabledFromThreadCustom(threadCustom),
+    [currentRunConfig, threadCustom],
+  );
 
   useEffect(() => {
     setModelId(persistedModel);
@@ -110,10 +115,11 @@ export function ThreadModelSelectorView({
           modelRunConfig(
             persistedModel,
             supportedReasoningEffort(persistedModel, reasoningEffort),
+            searchEnabled(),
           ),
         ),
       );
-  }, [api, persistedModel, reasoningEffort, threadId]);
+  }, [api, persistedModel, reasoningEffort, searchEnabled, threadId]);
 
   useEffect(() => {
     if (previousThreadId.current !== threadId) {
@@ -137,12 +143,16 @@ export function ThreadModelSelectorView({
         .composer()
         .setRunConfig(
           toAssistantRunConfig(
-            modelRunConfig(next, supportedReasoningEffort(next, reasoningEffort)),
+            modelRunConfig(
+              next,
+              supportedReasoningEffort(next, reasoningEffort),
+              searchEnabled(),
+            ),
           ),
         );
       persistThreadModel(api, threadId, next);
     },
-    [api, reasoningEffort, threadId],
+    [api, reasoningEffort, searchEnabled, threadId],
   );
 
   const applyReasoningEffort = useCallback(
@@ -154,11 +164,15 @@ export function ThreadModelSelectorView({
         .composer()
         .setRunConfig(
           toAssistantRunConfig(
-            modelRunConfig(modelId, supportedReasoningEffort(modelId, next)),
+            modelRunConfig(
+              modelId,
+              supportedReasoningEffort(modelId, next),
+              searchEnabled(),
+            ),
           ),
         );
     },
-    [api, modelId],
+    [api, modelId, searchEnabled],
   );
 
   return (
@@ -177,6 +191,7 @@ export function ThreadModelSelectorView({
 
 export function ThreadModelSelector() {
   const api = useAui();
+  const currentRunConfig = useAuiState((state) => state.composer.runConfig);
   const threadCustom = useAuiState((state) => state.threadListItem.custom);
   const threadId = useAuiState((state) => state.threads.mainThreadId);
   const threadStatus = useAuiState((state) => state.threadListItem.status);
@@ -184,6 +199,7 @@ export function ThreadModelSelector() {
   return (
     <ThreadModelSelectorView
       api={api}
+      currentRunConfig={currentRunConfig}
       threadCustom={threadCustom}
       threadId={threadId}
       threadStatus={threadStatus}

@@ -94,6 +94,7 @@ describe("ThreadModelSelector", () => {
     render(
       <ThreadModelSelectorView
         api={api}
+        currentRunConfig={modelRunConfig("deepseek:deepseek-v4-flash")}
         threadCustom={undefined}
         threadId="new-thread"
         threadStatus="new"
@@ -124,6 +125,7 @@ describe("ThreadModelSelector", () => {
     render(
       <ThreadModelSelectorView
         api={api}
+        currentRunConfig={modelRunConfig("deepseek:deepseek-v4-pro")}
         threadCustom={{ last_model: "deepseek:deepseek-v4-pro" }}
         threadId="thread-1"
         threadStatus="regular"
@@ -149,6 +151,7 @@ describe("ThreadModelSelector", () => {
     render(
       <ThreadModelSelectorView
         api={api}
+        currentRunConfig={modelRunConfig("deepseek:deepseek-v4-flash")}
         threadCustom={{ color: "blue", last_model: oldModelId }}
         threadId="thread-2"
         threadStatus="regular"
@@ -178,6 +181,7 @@ describe("ThreadModelSelector", () => {
     render(
       <ThreadModelSelectorView
         api={api}
+        currentRunConfig={modelRunConfig("openai:gpt-5.4-mini-2026-03-17")}
         threadCustom={{ last_model: "openai:gpt-5.4-mini-2026-03-17" }}
         threadId="thread-3"
         threadStatus="regular"
@@ -200,6 +204,7 @@ describe("ThreadModelSelector", () => {
     render(
       <ThreadModelSelectorView
         api={api}
+        currentRunConfig={modelRunConfig("deepseek:deepseek-v4-pro")}
         threadCustom={{ last_model: "deepseek:deepseek-v4-pro" }}
         threadId="thread-4"
         threadStatus="regular"
@@ -210,6 +215,41 @@ describe("ThreadModelSelector", () => {
 
     expect(setRunConfig).toHaveBeenLastCalledWith(
       modelRunConfig("deepseek:deepseek-v4-pro", "max"),
+    );
+  });
+
+  it("preserves enabled web search when model changes", async () => {
+    const user = userEvent.setup();
+    const oldModelId = ["dyna", "mic"].join("");
+    const { api, setRunConfig } = createSelectorApi({
+      custom: { color: "blue", last_model: oldModelId, web_search_enabled: true },
+    });
+
+    render(
+      <ThreadModelSelectorView
+        api={api}
+        currentRunConfig={modelRunConfig(
+          "deepseek:deepseek-v4-flash",
+          undefined,
+          true,
+        )}
+        threadCustom={{
+          color: "blue",
+          last_model: oldModelId,
+          web_search_enabled: true,
+        }}
+        threadId="thread-5"
+        threadStatus="regular"
+      />,
+    );
+
+    await user.selectOptions(
+      screen.getByLabelText("Model"),
+      "openai:gpt-5.4-2026-03-05",
+    );
+
+    expect(setRunConfig).toHaveBeenLastCalledWith(
+      modelRunConfig("openai:gpt-5.4-2026-03-05", "medium", true),
     );
   });
 });
