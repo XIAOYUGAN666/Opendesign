@@ -4,8 +4,13 @@ import os
 from dataclasses import dataclass
 
 
-DEFAULT_ENABLED_MODEL_IDS = ("openai:gpt-5.4-mini-2026-03-17",)
-DEFAULT_MODEL_ID = "openai:gpt-5.4-mini-2026-03-17"
+DEFAULT_ENABLED_MODEL_IDS = (
+    "openai:gpt-5.4-2026-03-05",
+    "openai:gpt-5.4-mini-2026-03-17",
+    "openai:gpt-5.4-nano-2026-03-17",
+    "deepseek:deepseek-v4-flash",
+    "deepseek:deepseek-v4-pro",
+)
 
 
 class MissingSettingsError(RuntimeError):
@@ -24,13 +29,8 @@ class Settings:
     langsmith_endpoint: str | None = None
     langsmith_workspace_id: str | None = None
     enabled_model_ids: tuple[str, ...] = DEFAULT_ENABLED_MODEL_IDS
-    default_model_id: str = DEFAULT_MODEL_ID
     model_timeout_seconds: float = 60.0
     model_max_retries: int = 2
-
-
-def _env_flag(name: str) -> bool:
-    return os.getenv(name, "").strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _parse_csv_env(name: str, default: tuple[str, ...]) -> tuple[str, ...]:
@@ -40,8 +40,11 @@ def _parse_csv_env(name: str, default: tuple[str, ...]) -> tuple[str, ...]:
 
 
 def load_settings() -> Settings:
-    required = ["OPENAI_API_KEY"]
-    if _env_flag("OPENDESIGN_ENABLE_DEEPSEEK"):
+    enabled_model_ids = _parse_csv_env("OPENDESIGN_ENABLED_MODEL_IDS", DEFAULT_ENABLED_MODEL_IDS)
+    required: list[str] = []
+    if any(model_id.startswith("openai:") for model_id in enabled_model_ids):
+        required.append("OPENAI_API_KEY")
+    if any(model_id.startswith("deepseek:") for model_id in enabled_model_ids):
         required.append("DEEPSEEK_API_KEY")
 
     missing = tuple(key for key in required if not os.getenv(key, "").strip())
@@ -50,12 +53,11 @@ def load_settings() -> Settings:
 
     return Settings(
         deepseek_api_key=os.getenv("DEEPSEEK_API_KEY", ""),
-        openai_api_key=os.environ["OPENAI_API_KEY"],
+        openai_api_key=os.getenv("OPENAI_API_KEY", ""),
         tavily_api_key=os.getenv("TAVILY_API_KEY") or None,
         langsmith_api_key=os.getenv("LANGSMITH_API_KEY") or None,
         langsmith_project=os.getenv("LANGSMITH_PROJECT") or "opendesign-agent-local",
         langsmith_endpoint=os.getenv("LANGSMITH_ENDPOINT") or None,
         langsmith_workspace_id=os.getenv("LANGSMITH_WORKSPACE_ID") or None,
-        enabled_model_ids=_parse_csv_env("OPENDESIGN_ENABLED_MODEL_IDS", DEFAULT_ENABLED_MODEL_IDS),
-        default_model_id=os.getenv("OPENDESIGN_DEFAULT_MODEL_ID") or DEFAULT_MODEL_ID,
+        enabled_model_ids=enabled_model_ids,
     )

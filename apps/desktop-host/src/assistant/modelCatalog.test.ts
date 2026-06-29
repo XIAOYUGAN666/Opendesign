@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_MODEL_ID, MODEL_OPTIONS, isModelId, modelRunConfig } from "./modelCatalog";
+import { INITIAL_MODEL_ID, MODEL_OPTIONS, isModelId, modelRunConfig } from "./modelCatalog";
 
 describe("model catalog", () => {
   it("exposes only MVP allowlist models", () => {
@@ -11,11 +11,20 @@ describe("model catalog", () => {
       "deepseek:deepseek-v4-pro",
     ]);
     expect(isModelId(["dyna", "mic"].join(""))).toBe(false);
-    expect(DEFAULT_MODEL_ID).toBe("openai:gpt-5.4-mini-2026-03-17");
+    expect(INITIAL_MODEL_ID).toBe("deepseek:deepseek-v4-flash");
   });
 
   it("maps selector values to LangGraph context", () => {
-    expect(modelRunConfig("openai:gpt-5.4-mini-2026-03-17", "medium")).toEqual({
+    const config = modelRunConfig("openai:gpt-5.4-mini-2026-03-17", "medium");
+
+    expect(config).toEqual({
+      context: {
+        model: "openai:gpt-5.4-mini-2026-03-17",
+        reasoning_effort: "medium",
+      },
+    });
+    expect(Object.keys(config)).toEqual(["context"]);
+    expect((config as { custom?: unknown }).custom).toEqual({
       context: {
         model: "openai:gpt-5.4-mini-2026-03-17",
         reasoning_effort: "medium",

@@ -7,7 +7,7 @@ from app.agent.params.response_format import (
 )
 
 
-def test_runtime_context_uses_server_default_model_when_missing() -> None:
+def test_runtime_context_allows_partial_non_model_context() -> None:
     context = AgentRuntimeContext()
     assert context.model is None
     assert context.reasoning_effort is None

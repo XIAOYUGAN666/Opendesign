@@ -6,7 +6,7 @@ import {
 } from "@/components/assistant-ui/model-selector";
 import type { AssistantClient } from "@assistant-ui/react";
 import {
-  DEFAULT_MODEL_ID,
+  INITIAL_MODEL_ID,
   MODEL_OPTIONS,
   isModelId,
   modelRunConfig,
@@ -44,7 +44,7 @@ export type ThreadModelSelectorApi = {
 
 function modelFromThreadCustom(custom: Record<string, unknown> | undefined): ModelId {
   const value = custom?.[THREAD_MODEL_KEY];
-  return isModelId(value) ? value : DEFAULT_MODEL_ID;
+  return isModelId(value) ? value : INITIAL_MODEL_ID;
 }
 
 function isReasoningEffort(value: string): value is ReasoningEffort {

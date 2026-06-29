@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_MODEL_ID, MODEL_OPTIONS, modelRunConfig } from "../assistant/modelCatalog";
+import { INITIAL_MODEL_ID, MODEL_OPTIONS, modelRunConfig } from "../assistant/modelCatalog";
 
 describe("model catalog", () => {
   it("exposes only MVP allowlist models", () => {
@@ -10,7 +10,7 @@ describe("model catalog", () => {
       "deepseek:deepseek-v4-flash",
       "deepseek:deepseek-v4-pro",
     ]);
-    expect(DEFAULT_MODEL_ID).toBe("openai:gpt-5.4-mini-2026-03-17");
+    expect(INITIAL_MODEL_ID).toBe("deepseek:deepseek-v4-flash");
   });
 
   it("puts model and reasoning effort under LangGraph context", () => {

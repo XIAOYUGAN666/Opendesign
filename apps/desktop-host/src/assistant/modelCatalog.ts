@@ -14,7 +14,7 @@ export const MODEL_OPTIONS = [
   {
     id: "openai:gpt-5.4-mini-2026-03-17",
     name: "GPT-5.4 Mini",
-    description: "默认通用模型",
+    description: "通用快速模型",
     efforts: [
       { id: "none", name: "None" },
       { id: "low", name: "Low" },
@@ -48,17 +48,25 @@ export const MODEL_OPTIONS = [
 
 export type ModelId = (typeof MODEL_OPTIONS)[number]["id"];
 export type ReasoningEffort = "none" | "low" | "medium" | "high" | "xhigh" | "max";
-export const DEFAULT_MODEL_ID: ModelId = "openai:gpt-5.4-mini-2026-03-17";
+export const INITIAL_MODEL_ID: ModelId = "deepseek:deepseek-v4-flash";
 
 export function isModelId(value: unknown): value is ModelId {
   return MODEL_OPTIONS.some((model) => model.id === value);
 }
 
 export function modelRunConfig(model: ModelId, reasoning_effort?: ReasoningEffort) {
-  return {
+  const context = {
+    model,
+    ...(reasoning_effort ? { reasoning_effort } : {}),
+  };
+  const config = {
     context: {
-      model,
-      ...(reasoning_effort ? { reasoning_effort } : {}),
+      ...context,
     },
-  } as const;
+  };
+  Object.defineProperty(config, "custom", {
+    enumerable: false,
+    value: { context },
+  });
+  return config;
 }

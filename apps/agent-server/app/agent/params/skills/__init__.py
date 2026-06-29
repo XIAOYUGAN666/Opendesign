@@ -1,12 +1,6 @@
 from __future__ import annotations
 
-from pathlib import Path
+from app.agent.params.skills.factory import create_skills_param
+from app.agent.params.skills.paths import SKILLS_DIR, SKILLS_MOUNT
 
-
-AGENT_SERVER_ROOT = Path(__file__).resolve().parents[4]
-SKILLS_DIR = AGENT_SERVER_ROOT / "skills"
-SKILLS_MOUNT = "/skills/"
-
-
-def create_skills_param() -> list[str]:
-    return [SKILLS_MOUNT]
+__all__ = ["SKILLS_DIR", "SKILLS_MOUNT", "create_skills_param"]

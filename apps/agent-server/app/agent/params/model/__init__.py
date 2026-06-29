@@ -1,80 +1,25 @@
 from __future__ import annotations
 
-import logging
-from dataclasses import dataclass
-from typing import Any
-
-from langchain.chat_models import init_chat_model
-
-from app.agent.params.context_schema import AgentRuntimeContext, ModelId, ReasoningEffort
-from app.settings import Settings
-
-
-MODEL_IDS: tuple[ModelId, ...] = (
-    "openai:gpt-5.4-2026-03-05",
-    "openai:gpt-5.4-mini-2026-03-17",
-    "openai:gpt-5.4-nano-2026-03-17",
-    "deepseek:deepseek-v4-flash",
-    "deepseek:deepseek-v4-pro",
+from app.agent.params.model.catalog import BOOTSTRAP_MODEL_ID, MODEL_IDS, OPENAI_EFFORTS
+from app.agent.params.model.factory import create_model, create_model_param
+from app.agent.params.model.selection import (
+    ModelSelection,
+    ModelSelectionError,
+    enabled_model_ids,
+    resolve_model_selection,
 )
-DEFAULT_MODEL_ID: ModelId = "openai:gpt-5.4-mini-2026-03-17"
+from app.agent.params.model.types import ModelId, ReasoningEffort
 
-OPENAI_EFFORTS: dict[ModelId, set[ReasoningEffort]] = {
-    "openai:gpt-5.4-2026-03-05": {"none", "low", "medium", "high", "xhigh"},
-    "openai:gpt-5.4-mini-2026-03-17": {"none", "low", "medium", "high", "xhigh"},
-    "openai:gpt-5.4-nano-2026-03-17": {"none", "low", "medium", "high"},
-    "deepseek:deepseek-v4-flash": set(),
-    "deepseek:deepseek-v4-pro": set(),
-}
-
-
-@dataclass(frozen=True)
-class ModelSelection:
-    model: ModelId
-    reasoning_effort: ReasoningEffort | None
-
-
-def create_enabled_model_catalog(settings: Settings) -> dict[ModelId, Any]:
-    return {
-        model_id: create_model(model_id, settings)
-        for model_id in MODEL_IDS
-        if model_id in settings.enabled_model_ids
-    }
-
-
-def create_model_param(*, models: dict[ModelId, Any], settings: Settings) -> Any:
-    return models[settings.default_model_id]
-
-
-def create_model(model_id: ModelId, settings: Settings) -> Any:
-    provider, model_name = model_id.split(":", maxsplit=1)
-    kwargs: dict[str, Any] = {
-        "timeout": settings.model_timeout_seconds,
-        "max_retries": settings.model_max_retries,
-    }
-    if provider == "openai":
-        kwargs["api_key"] = settings.openai_api_key
-    if provider == "deepseek":
-        kwargs["api_key"] = settings.deepseek_api_key
-    return init_chat_model(f"{provider}:{model_name}", **kwargs)
-
-
-def resolve_model_selection(
-    context: AgentRuntimeContext,
-    settings: Settings,
-    logger: logging.Logger,
-) -> ModelSelection:
-    enabled = tuple(model for model in MODEL_IDS if model in settings.enabled_model_ids)
-    default = settings.default_model_id if settings.default_model_id in enabled else DEFAULT_MODEL_ID
-    requested = context.model
-    model = requested if requested in enabled else default
-    if requested is not None and requested != model:
-        logger.info(
-            "model_selection_fallback",
-            extra={"requested_model": requested, "resolved_model": model},
-        )
-    effort = context.reasoning_effort
-    allowed_efforts = OPENAI_EFFORTS.get(model, set())
-    if effort not in allowed_efforts:
-        effort = None
-    return ModelSelection(model=model, reasoning_effort=effort)
+__all__ = [
+    "BOOTSTRAP_MODEL_ID",
+    "MODEL_IDS",
+    "OPENAI_EFFORTS",
+    "ModelId",
+    "ModelSelection",
+    "ModelSelectionError",
+    "ReasoningEffort",
+    "create_model",
+    "create_model_param",
+    "enabled_model_ids",
+    "resolve_model_selection",
+]

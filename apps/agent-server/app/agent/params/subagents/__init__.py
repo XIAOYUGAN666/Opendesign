@@ -1,14 +1,5 @@
 from __future__ import annotations
 
+from app.agent.params.subagents.factory import create_subagents_param
 
-def create_subagents_param() -> list[dict]:
-    return [
-        {
-            "name": "context-researcher",
-            "description": "Inspect available context sources and return a concise evidence summary.",
-            "system_prompt": (
-                "Use only available context sources. Return known facts, missing facts, "
-                "assumptions, citations, and risks."
-            ),
-        }
-    ]
+__all__ = ["create_subagents_param"]

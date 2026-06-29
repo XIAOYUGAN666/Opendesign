@@ -1,15 +1,5 @@
 from __future__ import annotations
 
-from deepagents import FilesystemPermission
+from app.agent.params.permissions.factory import create_permissions_param
 
-from app.agent.params.skills import SKILLS_MOUNT
-
-
-def create_permissions_param() -> list[FilesystemPermission]:
-    return [
-        FilesystemPermission(
-            operations=["write"],
-            paths=[f"{SKILLS_MOUNT}**"],
-            mode="deny",
-        )
-    ]
+__all__ = ["create_permissions_param"]

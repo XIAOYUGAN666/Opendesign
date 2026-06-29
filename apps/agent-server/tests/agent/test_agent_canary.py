@@ -19,7 +19,7 @@ async def test_canary_params_preserve_context_first_contract(monkeypatch: pytest
     async def fake_load_mcp_tools(_config):
         return [read_workspace_summary]
 
-    monkeypatch.setattr("app.agent.params.tools.load_mcp_tools", fake_load_mcp_tools)
+    monkeypatch.setattr("app.agent.params.tools.factory.load_mcp_tools", fake_load_mcp_tools)
     params = await assemble_agent_params(
         settings=Settings(
             deepseek_api_key="deepseek",
@@ -29,7 +29,6 @@ async def test_canary_params_preserve_context_first_contract(monkeypatch: pytest
             langsmith_endpoint=None,
             langsmith_workspace_id=None,
             enabled_model_ids=("openai:gpt-5.4-mini-2026-03-17",),
-            default_model_id="openai:gpt-5.4-mini-2026-03-17",
         ),
         mcp_server_config={},
         logger=logging.getLogger("test"),

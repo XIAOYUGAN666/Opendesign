@@ -1,0 +1,19 @@
+from __future__ import annotations
+
+import logging
+
+from app.agent.params.middleware.missing_mcp_config import MissingMcpServerConfigMiddleware
+from app.agent.params.middleware.runtime_model import create_runtime_model_middleware
+from app.settings import Settings
+
+
+def create_middleware_param(
+    *,
+    configured_mcp_servers: set[str],
+    settings: Settings,
+    logger: logging.Logger,
+) -> list:
+    return [
+        MissingMcpServerConfigMiddleware(configured_mcp_servers),
+        create_runtime_model_middleware(settings, logger),
+    ]

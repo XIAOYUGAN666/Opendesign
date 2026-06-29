@@ -85,7 +85,7 @@ function createSelectorApi({
 }
 
 describe("ThreadModelSelector", () => {
-  it("defaults a new thread to the backend default model and configures the composer", async () => {
+  it("preselects the initial model for a new thread and configures the composer", async () => {
     const { api, setRunConfig, updateCustom } = createSelectorApi({
       status: "new",
     });
@@ -99,7 +99,7 @@ describe("ThreadModelSelector", () => {
       />,
     );
 
-    expect(screen.getByLabelText("Model")).toHaveValue("openai:gpt-5.4-mini-2026-03-17");
+    expect(screen.getByLabelText("Model")).toHaveValue("deepseek:deepseek-v4-flash");
     expect(screen.getByLabelText("Reasoning effort")).toHaveValue("medium");
     expect(screen.getByLabelText("Model")).toHaveAttribute("data-variant", "ghost");
     expect(screen.getByLabelText("Model")).toHaveAttribute("data-size", "sm");
@@ -109,7 +109,7 @@ describe("ThreadModelSelector", () => {
     );
     await waitFor(() => {
       expect(setRunConfig).toHaveBeenCalledWith(
-        modelRunConfig("openai:gpt-5.4-mini-2026-03-17", "medium"),
+        modelRunConfig("deepseek:deepseek-v4-flash"),
       );
     });
     expect(updateCustom).not.toHaveBeenCalled();

@@ -1,4 +1,5 @@
-from app.agent.params.interrupt_on import SIDE_EFFECT_TOOL_PREFIXES, create_interrupt_on
+from app.agent.params.interrupt_on import create_interrupt_on
+from app.agent.params.interrupt_on.policy import SIDE_EFFECT_TOOL_PREFIXES
 
 
 def test_side_effect_tools_require_official_decisions() -> None:
