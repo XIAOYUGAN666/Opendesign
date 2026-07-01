@@ -4,6 +4,7 @@ from collections.abc import Callable
 from typing import Any
 
 from fastmcp import FastMCP
+from mcp.types import ToolAnnotations
 
 from . import PROVIDER_ID, SERVER_VERSION
 from .config import Settings
@@ -35,6 +36,107 @@ TOOL_NAMES = (
     "dlubal_rfem_list_dlubal_api_files",
     "dlubal_rfem_get_pydantic_schema",
 )
+
+
+def read_annotations(title: str) -> ToolAnnotations:
+    return ToolAnnotations(title=title, readOnlyHint=True, openWorldHint=True)
+
+
+def write_annotations(title: str) -> ToolAnnotations:
+    return ToolAnnotations(
+        title=title,
+        readOnlyHint=False,
+        destructiveHint=False,
+        idempotentHint=False,
+        openWorldHint=True,
+    )
+
+
+def destructive_annotations(title: str) -> ToolAnnotations:
+    return ToolAnnotations(
+        title=title,
+        readOnlyHint=False,
+        destructiveHint=True,
+        idempotentHint=False,
+        openWorldHint=True,
+    )
+
+
+TOOL_METADATA = {
+    "dlubal_rfem_start_rfem": (
+        write_annotations("Start RFEM"),
+        {"rfem", "external_effect"},
+    ),
+    "dlubal_rfem_health_check": (
+        read_annotations("Read RFEM health"),
+        {"rfem", "read", "health"},
+    ),
+    "dlubal_rfem_get_active_model_info": (
+        read_annotations("Read active RFEM model"),
+        {"rfem", "read"},
+    ),
+    "dlubal_rfem_run_calculation": (
+        write_annotations("Run RFEM calculation"),
+        {"rfem", "execute", "calculation"},
+    ),
+    "dlubal_rfem_run_rfem_script": (
+        destructive_annotations("Run RFEM script"),
+        {"rfem", "execute", "script", "destructive"},
+    ),
+    "dlubal_rfem_close_all_models": (
+        destructive_annotations("Close all RFEM models"),
+        {"rfem", "destructive"},
+    ),
+    "dlubal_rfem_create_model": (
+        write_annotations("Create RFEM model"),
+        {"rfem", "write", "create"},
+    ),
+    "dlubal_rfem_get_object_list": (
+        read_annotations("Read RFEM objects"),
+        {"rfem", "read"},
+    ),
+    "dlubal_rfem_get_object_id_list": (
+        read_annotations("Read RFEM object ids"),
+        {"rfem", "read"},
+    ),
+    "dlubal_rfem_get_object": (
+        read_annotations("Read RFEM object"),
+        {"rfem", "read"},
+    ),
+    "dlubal_rfem_update_object_list": (
+        write_annotations("Update RFEM objects"),
+        {"rfem", "write", "update"},
+    ),
+    "dlubal_rfem_update_object": (
+        write_annotations("Update RFEM object"),
+        {"rfem", "write", "update"},
+    ),
+    "dlubal_rfem_delete_object_list": (
+        destructive_annotations("Delete RFEM objects"),
+        {"rfem", "destructive", "delete"},
+    ),
+    "dlubal_rfem_delete_object": (
+        destructive_annotations("Delete RFEM object"),
+        {"rfem", "destructive", "delete"},
+    ),
+    "dlubal_rfem_create_object_list": (
+        write_annotations("Create RFEM objects"),
+        {"rfem", "write", "create"},
+    ),
+    "dlubal_rfem_create_object": (
+        write_annotations("Create RFEM object"),
+        {"rfem", "write", "create"},
+    ),
+    "dlubal_rfem_list_dlubal_api_files": (
+        read_annotations("List Dlubal API schema files"),
+        {"rfem", "read", "schema"},
+    ),
+    "dlubal_rfem_get_pydantic_schema": (
+        read_annotations("Read Dlubal Pydantic schema"),
+        {"rfem", "read", "schema"},
+    ),
+}
+
 
 def create_app(
     settings: Settings | None = None,
@@ -91,6 +193,8 @@ def create_app(
     @app.tool(
         name="dlubal_rfem_start_rfem",
         description="Start RFEM 6 and wait for its local API.",
+        annotations=TOOL_METADATA["dlubal_rfem_start_rfem"][0],
+        tags=TOOL_METADATA["dlubal_rfem_start_rfem"][1],
     )
     def tool_start_rfem() -> dict[str, Any]:
         active_settings, active_session, active_history, _, _ = runtime()
@@ -100,6 +204,8 @@ def create_app(
     @app.tool(
         name="dlubal_rfem_health_check",
         description="Read MCP server and RFEM connection health.",
+        annotations=TOOL_METADATA["dlubal_rfem_health_check"][0],
+        tags=TOOL_METADATA["dlubal_rfem_health_check"][1],
     )
     def tool_health_check() -> dict[str, Any]:
         _, active_session, active_history, _, _ = runtime()
@@ -113,6 +219,8 @@ def create_app(
     @app.tool(
         name="dlubal_rfem_get_active_model_info",
         description="Read active RFEM model metadata.",
+        annotations=TOOL_METADATA["dlubal_rfem_get_active_model_info"][0],
+        tags=TOOL_METADATA["dlubal_rfem_get_active_model_info"][1],
     )
     def tool_get_active_model_info() -> dict[str, Any]:
         _, _, active_history, _, active_objects = runtime()
@@ -124,6 +232,8 @@ def create_app(
     @app.tool(
         name="dlubal_rfem_run_calculation",
         description="Run calculation on the active RFEM model.",
+        annotations=TOOL_METADATA["dlubal_rfem_run_calculation"][0],
+        tags=TOOL_METADATA["dlubal_rfem_run_calculation"][1],
     )
     def tool_run_calculation() -> dict[str, Any]:
         _, _, active_history, _, active_objects = runtime()
@@ -135,6 +245,8 @@ def create_app(
     @app.tool(
         name="dlubal_rfem_run_rfem_script",
         description="Execute validated Python with app, rfem, and math.",
+        annotations=TOOL_METADATA["dlubal_rfem_run_rfem_script"][0],
+        tags=TOOL_METADATA["dlubal_rfem_run_rfem_script"][1],
     )
     def tool_run_rfem_script(code: str) -> str:
         _, active_session, active_history, _, _ = runtime()
@@ -153,6 +265,8 @@ def create_app(
     @app.tool(
         name="dlubal_rfem_close_all_models",
         description="Close all open RFEM models without saving changes.",
+        annotations=TOOL_METADATA["dlubal_rfem_close_all_models"][0],
+        tags=TOOL_METADATA["dlubal_rfem_close_all_models"][1],
     )
     def tool_close_all_models() -> dict[str, Any]:
         _, _, active_history, _, active_objects = runtime()
@@ -161,7 +275,12 @@ def create_app(
         ):
             return active_objects.close_all_models()
 
-    @app.tool(name="dlubal_rfem_create_model", description="Create a new RFEM model.")
+    @app.tool(
+        name="dlubal_rfem_create_model",
+        description="Create a new RFEM model.",
+        annotations=TOOL_METADATA["dlubal_rfem_create_model"][0],
+        tags=TOOL_METADATA["dlubal_rfem_create_model"][1],
+    )
     def tool_create_model(model_name: str) -> dict[str, Any]:
         _, _, active_history, _, active_objects = runtime()
         with active_history.track(PROVIDER_ID, "dlubal_rfem_create_model", "write"):
@@ -170,6 +289,8 @@ def create_app(
     @app.tool(
         name="dlubal_rfem_get_object_list",
         description="Read multiple RFEM objects.",
+        annotations=TOOL_METADATA["dlubal_rfem_get_object_list"][0],
+        tags=TOOL_METADATA["dlubal_rfem_get_object_list"][1],
     )
     def tool_get_object_list(
         object_identifiers: list[dict[str, Any]],
@@ -183,6 +304,8 @@ def create_app(
     @app.tool(
         name="dlubal_rfem_get_object_id_list",
         description="Read RFEM object identifiers by type.",
+        annotations=TOOL_METADATA["dlubal_rfem_get_object_id_list"][0],
+        tags=TOOL_METADATA["dlubal_rfem_get_object_id_list"][1],
     )
     def tool_get_object_id_list(object_type_enum: int) -> Any:
         _, _, active_history, _, active_objects = runtime()
@@ -191,7 +314,12 @@ def create_app(
         ):
             return active_objects.get_object_id_list(object_type_enum)
 
-    @app.tool(name="dlubal_rfem_get_object", description="Read one RFEM object.")
+    @app.tool(
+        name="dlubal_rfem_get_object",
+        description="Read one RFEM object.",
+        annotations=TOOL_METADATA["dlubal_rfem_get_object"][0],
+        tags=TOOL_METADATA["dlubal_rfem_get_object"][1],
+    )
     def tool_get_object(no: int, pathname: str) -> Any:
         _, _, active_history, _, active_objects = runtime()
         with active_history.track(PROVIDER_ID, "dlubal_rfem_get_object", "read"):
@@ -200,6 +328,8 @@ def create_app(
     @app.tool(
         name="dlubal_rfem_update_object_list",
         description="Update multiple RFEM objects from validated schemas.",
+        annotations=TOOL_METADATA["dlubal_rfem_update_object_list"][0],
+        tags=TOOL_METADATA["dlubal_rfem_update_object_list"][1],
     )
     def tool_update_object_list(
         object_data_list: list[dict[str, Any]],
@@ -213,6 +343,8 @@ def create_app(
     @app.tool(
         name="dlubal_rfem_update_object",
         description="Update one RFEM object from a validated schema.",
+        annotations=TOOL_METADATA["dlubal_rfem_update_object"][0],
+        tags=TOOL_METADATA["dlubal_rfem_update_object"][1],
     )
     def tool_update_object(request: dict[str, Any], pathname: str) -> dict[str, Any]:
         _, _, active_history, _, active_objects = runtime()
@@ -224,6 +356,8 @@ def create_app(
     @app.tool(
         name="dlubal_rfem_delete_object_list",
         description="Delete multiple RFEM objects.",
+        annotations=TOOL_METADATA["dlubal_rfem_delete_object_list"][0],
+        tags=TOOL_METADATA["dlubal_rfem_delete_object_list"][1],
     )
     def tool_delete_object_list(
         object_data_list: list[dict[str, Any]],
@@ -234,7 +368,12 @@ def create_app(
         ):
             return active_objects.delete_object_list(object_data_list)
 
-    @app.tool(name="dlubal_rfem_delete_object", description="Delete one RFEM object.")
+    @app.tool(
+        name="dlubal_rfem_delete_object",
+        description="Delete one RFEM object.",
+        annotations=TOOL_METADATA["dlubal_rfem_delete_object"][0],
+        tags=TOOL_METADATA["dlubal_rfem_delete_object"][1],
+    )
     def tool_delete_object(request: dict[str, Any], pathname: str) -> dict[str, Any]:
         _, _, active_history, _, active_objects = runtime()
         with active_history.track(
@@ -245,6 +384,8 @@ def create_app(
     @app.tool(
         name="dlubal_rfem_create_object_list",
         description="Create multiple RFEM objects from validated schemas.",
+        annotations=TOOL_METADATA["dlubal_rfem_create_object_list"][0],
+        tags=TOOL_METADATA["dlubal_rfem_create_object_list"][1],
     )
     def tool_create_object_list(
         object_data_list: list[dict[str, Any]],
@@ -258,6 +399,8 @@ def create_app(
     @app.tool(
         name="dlubal_rfem_create_object",
         description="Create one RFEM object from a validated schema.",
+        annotations=TOOL_METADATA["dlubal_rfem_create_object"][0],
+        tags=TOOL_METADATA["dlubal_rfem_create_object"][1],
     )
     def tool_create_object(request: dict[str, Any], pathname: str) -> dict[str, Any]:
         _, _, active_history, _, active_objects = runtime()
@@ -269,6 +412,8 @@ def create_app(
     @app.tool(
         name="dlubal_rfem_list_dlubal_api_files",
         description="List available Dlubal Pydantic schema modules.",
+        annotations=TOOL_METADATA["dlubal_rfem_list_dlubal_api_files"][0],
+        tags=TOOL_METADATA["dlubal_rfem_list_dlubal_api_files"][1],
     )
     def tool_list_dlubal_api_files() -> list[str]:
         _, _, active_history, active_catalog, _ = runtime()
@@ -280,6 +425,8 @@ def create_app(
     @app.tool(
         name="dlubal_rfem_get_pydantic_schema",
         description="Read Pydantic JSON schemas for Dlubal object types.",
+        annotations=TOOL_METADATA["dlubal_rfem_get_pydantic_schema"][0],
+        tags=TOOL_METADATA["dlubal_rfem_get_pydantic_schema"][1],
     )
     def tool_get_pydantic_schema(
         path_list: list[str],

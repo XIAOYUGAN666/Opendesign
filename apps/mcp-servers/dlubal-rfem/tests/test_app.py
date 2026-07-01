@@ -97,6 +97,71 @@ async def test_create_app_registers_all_fastmcp_tools(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
+async def test_rfem_tools_expose_annotations_and_tags(tmp_path: Path) -> None:
+    app = create_app(
+        make_settings(tmp_path),
+        session=SimpleNamespace(is_connected=True),
+        history=ToolHistoryStore(tmp_path / "recent.json"),
+        catalog=MagicMock(),
+        objects=make_objects(),
+    )
+
+    tools = await list_tools_by_name(app)
+
+    for name in TOOL_NAMES:
+        assert tools[name].annotations is not None, name
+        assert tools[name].tags, name
+        assert "rfem" in tools[name].tags
+
+    assert tools["dlubal_rfem_get_active_model_info"].annotations.readOnlyHint is True
+    assert tools["dlubal_rfem_get_object"].annotations.readOnlyHint is True
+    assert tools["dlubal_rfem_get_pydantic_schema"].annotations.readOnlyHint is True
+
+    assert tools["dlubal_rfem_create_object"].annotations.readOnlyHint is False
+    assert tools["dlubal_rfem_create_object"].annotations.destructiveHint is False
+    assert tools["dlubal_rfem_update_object"].annotations.destructiveHint is False
+
+    assert tools["dlubal_rfem_delete_object"].annotations.readOnlyHint is False
+    assert tools["dlubal_rfem_delete_object"].annotations.destructiveHint is True
+    assert tools["dlubal_rfem_close_all_models"].annotations.destructiveHint is True
+
+    assert tools["dlubal_rfem_run_calculation"].annotations.readOnlyHint is False
+    assert tools["dlubal_rfem_run_calculation"].annotations.destructiveHint is False
+    assert tools["dlubal_rfem_run_rfem_script"].annotations.readOnlyHint is False
+    assert tools["dlubal_rfem_run_rfem_script"].annotations.destructiveHint is True
+
+
+@pytest.mark.asyncio
+async def test_rfem_tools_have_visibility_group_tags(tmp_path: Path) -> None:
+    app = create_app(
+        make_settings(tmp_path),
+        session=SimpleNamespace(is_connected=True),
+        history=ToolHistoryStore(tmp_path / "recent.json"),
+        catalog=MagicMock(),
+        objects=make_objects(),
+    )
+
+    tools = await list_tools_by_name(app)
+
+    assert {"rfem", "read"}.issubset(tools["dlubal_rfem_get_object"].tags)
+    assert {"rfem", "write", "create"}.issubset(
+        tools["dlubal_rfem_create_object"].tags
+    )
+    assert {"rfem", "write", "update"}.issubset(
+        tools["dlubal_rfem_update_object"].tags
+    )
+    assert {"rfem", "destructive", "delete"}.issubset(
+        tools["dlubal_rfem_delete_object"].tags
+    )
+    assert {"rfem", "execute", "calculation"}.issubset(
+        tools["dlubal_rfem_run_calculation"].tags
+    )
+    assert {"rfem", "execute", "script", "destructive"}.issubset(
+        tools["dlubal_rfem_run_rfem_script"].tags
+    )
+
+
+@pytest.mark.asyncio
 async def test_create_app_defers_dlubal_schema_import_until_schema_tool_use(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
