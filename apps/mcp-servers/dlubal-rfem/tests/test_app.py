@@ -14,7 +14,12 @@ from pydantic import SecretStr
 
 import server
 from dlubal_rfem_mcp_server import PROVIDER_ID
-from dlubal_rfem_mcp_server.app import TOOL_NAMES, create_app, mcp
+from dlubal_rfem_mcp_server.app import (
+    TOOL_NAMES,
+    app_visibility_snapshot,
+    create_app,
+    mcp,
+)
 from dlubal_rfem_mcp_server.config import Settings
 from dlubal_rfem_mcp_server.history import ToolHistoryStore
 
@@ -159,6 +164,68 @@ async def test_rfem_tools_have_visibility_group_tags(tmp_path: Path) -> None:
     assert {"rfem", "execute", "script", "destructive"}.issubset(
         tools["dlubal_rfem_run_rfem_script"].tags
     )
+
+
+@pytest.mark.asyncio
+async def test_fastmcp_visibility_disable_and_enable_tool(tmp_path: Path) -> None:
+    app = create_app(
+        make_settings(tmp_path),
+        session=SimpleNamespace(is_connected=True),
+        history=ToolHistoryStore(tmp_path / "recent.json"),
+        catalog=MagicMock(),
+        objects=make_objects(),
+    )
+
+    app.disable(names={"dlubal_rfem_run_rfem_script"}, components={"tool"})
+    disabled_tools = await list_tools_by_name(app)
+
+    assert "dlubal_rfem_run_rfem_script" not in disabled_tools
+
+    app.enable(names={"dlubal_rfem_run_rfem_script"}, components={"tool"})
+    enabled_tools = await list_tools_by_name(app)
+
+    assert "dlubal_rfem_run_rfem_script" in enabled_tools
+
+
+@pytest.mark.asyncio
+async def test_disabled_tool_cannot_be_called(tmp_path: Path) -> None:
+    app = create_app(
+        make_settings(tmp_path),
+        session=SimpleNamespace(is_connected=True),
+        history=ToolHistoryStore(tmp_path / "recent.json"),
+        catalog=MagicMock(),
+        objects=make_objects(),
+    )
+    app.disable(names={"dlubal_rfem_run_rfem_script"}, components={"tool"})
+
+    async with Client(app) as client:
+        result = await client.call_tool(
+            "dlubal_rfem_run_rfem_script",
+            {"code": "print('blocked')"},
+            raise_on_error=False,
+        )
+
+    assert result.is_error is True
+
+
+@pytest.mark.asyncio
+async def test_visible_tool_snapshot_marks_visible_tools(tmp_path: Path) -> None:
+    app = create_app(
+        make_settings(tmp_path),
+        session=SimpleNamespace(is_connected=True),
+        history=ToolHistoryStore(tmp_path / "recent.json"),
+        catalog=MagicMock(),
+        objects=make_objects(),
+    )
+    app.disable(names={"dlubal_rfem_run_rfem_script"}, components={"tool"})
+
+    snapshot = await app_visibility_snapshot(app)
+    tool_names = {tool["name"] for tool in snapshot["tools"]}
+
+    assert snapshot["serverId"] == PROVIDER_ID
+    assert "dlubal_rfem_health_check" in tool_names
+    assert "dlubal_rfem_run_rfem_script" not in tool_names
+    assert all(tool["key"] == "tool:" + tool["name"] for tool in snapshot["tools"])
 
 
 @pytest.mark.asyncio

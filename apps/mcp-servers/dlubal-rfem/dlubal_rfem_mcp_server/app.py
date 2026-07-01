@@ -138,6 +138,37 @@ TOOL_METADATA = {
 }
 
 
+def tool_key(tool_name_or_key: str) -> str:
+    value = tool_name_or_key.strip()
+    return value if value.startswith("tool:") else f"tool:{value}"
+
+
+def tool_name_from_key(tool_name_or_key: str) -> str:
+    return tool_key(tool_name_or_key).removeprefix("tool:")
+
+
+async def app_visibility_snapshot(app: FastMCP) -> dict[str, Any]:
+    tools = await app.list_tools()
+    return {
+        "serverId": PROVIDER_ID,
+        "tools": [
+            {
+                "key": tool_key(tool.name),
+                "name": tool.name,
+                "title": getattr(tool.annotations, "title", None)
+                if tool.annotations is not None
+                else tool.name,
+                "description": tool.description,
+                "tags": sorted(tool.tags),
+                "annotations": tool.annotations.model_dump()
+                if tool.annotations is not None
+                else {},
+            }
+            for tool in tools
+        ],
+    }
+
+
 def create_app(
     settings: Settings | None = None,
     *,
@@ -437,6 +468,41 @@ def create_app(
         ):
             schemas = [active_catalog.load_schema(path) for path in path_list]
             return schemas[0] if len(schemas) == 1 else schemas
+
+    @app.custom_route("/opendesign/visibility/tools", methods=["GET", "POST"])
+    async def visibility_tools_route(request):
+        from starlette.responses import JSONResponse
+
+        if request.method == "GET":
+            return JSONResponse(await app_visibility_snapshot(app))
+
+        payload = await request.json()
+        tool_name = str(payload.get("toolName") or payload.get("key") or "")
+        enabled = bool(payload.get("enabled"))
+        key = tool_key(tool_name)
+        name = tool_name_from_key(key)
+        if name not in TOOL_NAMES:
+            return JSONResponse(
+                {
+                    "ok": False,
+                    "error": f"Unknown RFEM MCP tool: {tool_name}",
+                    "snapshot": await app_visibility_snapshot(app),
+                },
+                status_code=400,
+            )
+
+        if enabled:
+            app.enable(names={name}, components={"tool"})
+        else:
+            app.disable(names={name}, components={"tool"})
+        return JSONResponse(
+            {
+                "ok": True,
+                "toolName": name,
+                "enabled": enabled,
+                "snapshot": await app_visibility_snapshot(app),
+            }
+        )
 
     return app
 
