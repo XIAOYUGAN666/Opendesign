@@ -88,10 +88,13 @@
   "86": "Load Workflow Registry",
   "87": "Community 87",
   "88": "Health Check RS",
+  "89": "Community 89",
   "90": "Awrap Tool Call",
   "91": "Assistant Visible Html",
   "92": "Interrupt Payload TS",
   "93": "GEN Schemas Desktop Schema Definitions",
+  "94": "Community 94",
+  "95": "Community 95",
   "96": "Community 96",
   "97": "Community 97",
   "98": "Community 98",
@@ -111,6 +114,8 @@
   "112": "Graph PY",
   "113": "Thread List TSX",
   "114": "Workspace Data Isolation",
+  "115": "Community 115",
+  "116": "Community 116",
   "117": "Lang Chain Create Agent",
   "118": "Community 118",
   "119": "Community 119",
@@ -134,6 +139,7 @@
   "137": "Create Skills",
   "138": "Community 138",
   "139": "Interrupt Resume",
+  "140": "Community 140",
   "141": "Registry Driven Tool System",
   "144": "Capability Remote",
   "148": "Capability Remote",
@@ -337,6 +343,5 @@
   "429": "Community 429",
   "437": "Community 437",
   "447": "Community 447",
-  "449": "Community 449",
-  "451": "Community 451"
+  "449": "Community 449"
 }

@@ -2746,7 +2746,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "agent_agent",
-      "community": 14,
+      "community": 0,
       "norm_label": "agent.py"
     },
     {
@@ -2756,7 +2756,7 @@
       "source_location": "L16",
       "_origin": "ast",
       "id": "agent_agent_make_agent",
-      "community": 14,
+      "community": 0,
       "norm_label": "make_agent()"
     },
     {
@@ -3016,14 +3016,14 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "middleware_factory",
-      "community": 0,
+      "community": 76,
       "norm_label": "factory.py"
     },
     {
       "label": "create_middleware_param()",
       "file_type": "code",
       "source_file": "apps/agent-server/app/agent/params/middleware/factory.py",
-      "source_location": "L10",
+      "source_location": "L13",
       "_origin": "ast",
       "id": "middleware_factory_create_middleware_param",
       "community": 0,
@@ -3100,13 +3100,33 @@
       "norm_label": ".abefore_agent()"
     },
     {
+      "label": "runtime_context.py",
+      "file_type": "code",
+      "source_file": "apps/agent-server/app/agent/params/middleware/runtime_context.py",
+      "source_location": "L1",
+      "_origin": "ast",
+      "id": "middleware_runtime_context",
+      "community": 24,
+      "norm_label": "runtime_context.py"
+    },
+    {
+      "label": "coerce_runtime_context()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/app/agent/params/middleware/runtime_context.py",
+      "source_location": "L6",
+      "_origin": "ast",
+      "id": "middleware_runtime_context_coerce_runtime_context",
+      "community": 24,
+      "norm_label": "coerce_runtime_context()"
+    },
+    {
       "label": "runtime_model.py",
       "file_type": "code",
       "source_file": "apps/agent-server/app/agent/params/middleware/runtime_model.py",
       "source_location": "L1",
       "_origin": "ast",
       "id": "middleware_runtime_model",
-      "community": 76,
+      "community": 437,
       "norm_label": "runtime_model.py"
     },
     {
@@ -3116,28 +3136,78 @@
       "source_location": "L15",
       "_origin": "ast",
       "id": "middleware_runtime_model_reasoning_bind_kwargs",
-      "community": 76,
+      "community": 437,
       "norm_label": "_reasoning_bind_kwargs()"
-    },
-    {
-      "label": "_coerce_runtime_context()",
-      "file_type": "code",
-      "source_file": "apps/agent-server/app/agent/params/middleware/runtime_model.py",
-      "source_location": "L28",
-      "_origin": "ast",
-      "id": "middleware_runtime_model_coerce_runtime_context",
-      "community": 76,
-      "norm_label": "_coerce_runtime_context()"
     },
     {
       "label": "create_runtime_model_middleware()",
       "file_type": "code",
       "source_file": "apps/agent-server/app/agent/params/middleware/runtime_model.py",
-      "source_location": "L36",
+      "source_location": "L28",
       "_origin": "ast",
       "id": "middleware_runtime_model_create_runtime_model_middleware",
-      "community": 0,
+      "community": 437,
       "norm_label": "create_runtime_model_middleware()"
+    },
+    {
+      "label": "runtime_tools.py",
+      "file_type": "code",
+      "source_file": "apps/agent-server/app/agent/params/middleware/runtime_tools.py",
+      "source_location": "L1",
+      "_origin": "ast",
+      "id": "middleware_runtime_tools",
+      "community": 24,
+      "norm_label": "runtime_tools.py"
+    },
+    {
+      "label": "_tool_name()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/app/agent/params/middleware/runtime_tools.py",
+      "source_location": "L16",
+      "_origin": "ast",
+      "id": "middleware_runtime_tools_tool_name",
+      "community": 24,
+      "norm_label": "_tool_name()"
+    },
+    {
+      "label": "_feature_flags()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/app/agent/params/middleware/runtime_tools.py",
+      "source_location": "L20",
+      "_origin": "ast",
+      "id": "middleware_runtime_tools_feature_flags",
+      "community": 24,
+      "norm_label": "_feature_flags()"
+    },
+    {
+      "label": "select_runtime_tools()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/app/agent/params/middleware/runtime_tools.py",
+      "source_location": "L26",
+      "_origin": "ast",
+      "id": "middleware_runtime_tools_select_runtime_tools",
+      "community": 24,
+      "norm_label": "select_runtime_tools()"
+    },
+    {
+      "label": "ToolT",
+      "file_type": "code",
+      "source_file": "",
+      "source_location": "",
+      "_origin": "ast",
+      "id": "toolt",
+      "community": 24,
+      "norm_label": "toolt"
+    },
+    {
+      "label": "create_runtime_tool_selection_middleware()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/app/agent/params/middleware/runtime_tools.py",
+      "source_location": "L39",
+      "_origin": "ast",
+      "id": "middleware_runtime_tools_create_runtime_tool_selection_middleware",
+      "community": 24,
+      "norm_label": "create_runtime_tool_selection_middleware()"
     },
     {
       "label": "__init__.py",
@@ -3216,7 +3286,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "model_environment",
-      "community": 14,
+      "community": 0,
       "norm_label": "environment.py"
     },
     {
@@ -3236,7 +3306,7 @@
       "source_location": "L13",
       "_origin": "ast",
       "id": "model_environment_missingmodelenvironmenterror",
-      "community": 14,
+      "community": 0,
       "norm_label": "missingmodelenvironmenterror"
     },
     {
@@ -3256,7 +3326,7 @@
       "source_location": "L14",
       "_origin": "ast",
       "id": "model_environment_missingmodelenvironmenterror_init",
-      "community": 14,
+      "community": 0,
       "norm_label": ".__init__()"
     },
     {
@@ -3266,7 +3336,7 @@
       "source_location": "L19",
       "_origin": "ast",
       "id": "model_environment_load_model_environment",
-      "community": 14,
+      "community": 0,
       "norm_label": "load_model_environment()"
     },
     {
@@ -3626,7 +3696,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "tools_mcp",
-      "community": 52,
+      "community": 30,
       "norm_label": "mcp.py"
     },
     {
@@ -3636,7 +3706,7 @@
       "source_location": "L13",
       "_origin": "ast",
       "id": "tools_mcp_mcpserverconfigerror",
-      "community": 52,
+      "community": 30,
       "norm_label": "mcpserverconfigerror"
     },
     {
@@ -3646,7 +3716,7 @@
       "source_location": "L17",
       "_origin": "ast",
       "id": "tools_mcp_read_mcp_server_config",
-      "community": 52,
+      "community": 30,
       "norm_label": "read_mcp_server_config()"
     },
     {
@@ -3680,30 +3750,20 @@
       "norm_label": "native.py"
     },
     {
-      "label": "read_context_status()",
+      "label": "WebSearchInput",
       "file_type": "code",
       "source_file": "apps/agent-server/app/agent/params/tools/native.py",
-      "source_location": "L14",
+      "source_location": "L12",
       "_origin": "ast",
-      "id": "tools_native_read_context_status",
+      "id": "tools_native_websearchinput",
       "community": 76,
-      "norm_label": "read_context_status()"
-    },
-    {
-      "label": "search_project_knowledge()",
-      "file_type": "code",
-      "source_file": "apps/agent-server/app/agent/params/tools/native.py",
-      "source_location": "L23",
-      "_origin": "ast",
-      "id": "tools_native_search_project_knowledge",
-      "community": 76,
-      "norm_label": "search_project_knowledge()"
+      "norm_label": "websearchinput"
     },
     {
       "label": "web_search()",
       "file_type": "code",
       "source_file": "apps/agent-server/app/agent/params/tools/native.py",
-      "source_location": "L36",
+      "source_location": "L19",
       "_origin": "ast",
       "id": "tools_native_web_search",
       "community": 76,
@@ -3713,41 +3773,21 @@
       "label": "create_native_tools()",
       "file_type": "code",
       "source_file": "apps/agent-server/app/agent/params/tools/native.py",
-      "source_location": "L43",
+      "source_location": "L34",
       "_origin": "ast",
       "id": "tools_native_create_native_tools",
-      "community": 30,
+      "community": 76,
       "norm_label": "create_native_tools()"
     },
     {
-      "label": "Read the current agent context acquisition status.",
+      "label": "Search the web for current, external information.      Args:         query: Sear",
       "file_type": "rationale",
       "source_file": "apps/agent-server/app/agent/params/tools/native.py",
-      "source_location": "L15",
+      "source_location": "L20",
       "_origin": "ast",
-      "id": "tools_native_rationale_15",
+      "id": "tools_native_rationale_20",
       "community": 76,
-      "norm_label": "read the current agent context acquisition status."
-    },
-    {
-      "label": "Search configured project knowledge sources for relevant context.      Args:",
-      "file_type": "rationale",
-      "source_file": "apps/agent-server/app/agent/params/tools/native.py",
-      "source_location": "L24",
-      "_origin": "ast",
-      "id": "tools_native_rationale_24",
-      "community": 76,
-      "norm_label": "search configured project knowledge sources for relevant context.      args:"
-    },
-    {
-      "label": "Search the web for current, external information.",
-      "file_type": "rationale",
-      "source_file": "apps/agent-server/app/agent/params/tools/native.py",
-      "source_location": "L37",
-      "_origin": "ast",
-      "id": "tools_native_rationale_37",
-      "community": 76,
-      "norm_label": "search the web for current, external information."
+      "norm_label": "search the web for current, external information.      args:         query: sear"
     },
     {
       "label": "settings.py",
@@ -4029,7 +4069,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "agent_test_agent_canary",
-      "community": 76,
+      "community": 0,
       "norm_label": "test_agent_canary.py"
     },
     {
@@ -4039,7 +4079,7 @@
       "source_location": "L12",
       "_origin": "ast",
       "id": "agent_test_agent_canary_read_workspace_summary",
-      "community": 76,
+      "community": 0,
       "norm_label": "read_workspace_summary()"
     },
     {
@@ -4069,7 +4109,7 @@
       "source_location": "L13",
       "_origin": "ast",
       "id": "agent_test_agent_canary_rationale_13",
-      "community": 76,
+      "community": 0,
       "norm_label": "read a deterministic workspace summary for canary tests."
     },
     {
@@ -4079,7 +4119,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "agent_test_agent_export",
-      "community": 14,
+      "community": 0,
       "norm_label": "test_agent_export.py"
     },
     {
@@ -4089,7 +4129,7 @@
       "source_location": "L11",
       "_origin": "ast",
       "id": "agent_test_agent_export_test_make_agent_is_async_factory",
-      "community": 14,
+      "community": 0,
       "norm_label": "test_make_agent_is_async_factory()"
     },
     {
@@ -4099,7 +4139,7 @@
       "source_location": "L15",
       "_origin": "ast",
       "id": "agent_test_agent_export_test_agent_module_does_not_expose_custom_observability_shim",
-      "community": 14,
+      "community": 0,
       "norm_label": "test_agent_module_does_not_expose_custom_observability_shim()"
     },
     {
@@ -4109,7 +4149,7 @@
       "source_location": "L21",
       "_origin": "ast",
       "id": "agent_test_agent_export_test_make_agent_default_config_path_does_not_call_cwd",
-      "community": 14,
+      "community": 0,
       "norm_label": "test_make_agent_default_config_path_does_not_call_cwd()"
     },
     {
@@ -4179,7 +4219,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "agent_test_mcp",
-      "community": 52,
+      "community": 30,
       "norm_label": "test_mcp.py"
     },
     {
@@ -4189,7 +4229,7 @@
       "source_location": "L9",
       "_origin": "ast",
       "id": "agent_test_mcp_test_reads_only_official_http_config",
-      "community": 52,
+      "community": 30,
       "norm_label": "test_reads_only_official_http_config()"
     },
     {
@@ -4199,7 +4239,7 @@
       "source_location": "L37",
       "_origin": "ast",
       "id": "agent_test_mcp_test_rejects_process_fields",
-      "community": 52,
+      "community": 30,
       "norm_label": "test_rejects_process_fields()"
     },
     {
@@ -4209,7 +4249,7 @@
       "source_location": "L58",
       "_origin": "ast",
       "id": "agent_test_mcp_test_missing_config_returns_empty_mapping",
-      "community": 52,
+      "community": 30,
       "norm_label": "test_missing_config_returns_empty_mapping()"
     },
     {
@@ -4269,7 +4309,7 @@
       "source_location": "L36",
       "_origin": "ast",
       "id": "agent_test_models_test_model_environment_requires_both_fixed_agent_provider_keys",
-      "community": 14,
+      "community": 437,
       "norm_label": "test_model_environment_requires_both_fixed_agent_provider_keys()"
     },
     {
@@ -4279,7 +4319,7 @@
       "source_location": "L46",
       "_origin": "ast",
       "id": "agent_test_models_test_model_environment_reads_both_fixed_agent_provider_keys",
-      "community": 14,
+      "community": 437,
       "norm_label": "test_model_environment_reads_both_fixed_agent_provider_keys()"
     },
     {
@@ -4379,18 +4419,88 @@
       "source_location": "L162",
       "_origin": "ast",
       "id": "agent_test_models_test_runtime_model_middleware_records_selection_in_runnable_metadata",
-      "community": 0,
+      "community": 437,
       "norm_label": "test_runtime_model_middleware_records_selection_in_runnable_metadata()"
     },
     {
       "label": "test_runtime_model_middleware_binds_deepseek_reasoning_effort()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_models.py",
-      "source_location": "L211",
+      "source_location": "L216",
       "_origin": "ast",
       "id": "agent_test_models_test_runtime_model_middleware_binds_deepseek_reasoning_effort",
       "community": 437,
       "norm_label": "test_runtime_model_middleware_binds_deepseek_reasoning_effort()"
+    },
+    {
+      "label": "test_native_tools.py",
+      "file_type": "code",
+      "source_file": "apps/agent-server/tests/agent/test_native_tools.py",
+      "source_location": "L1",
+      "_origin": "ast",
+      "id": "agent_test_native_tools",
+      "community": 32,
+      "norm_label": "test_native_tools.py"
+    },
+    {
+      "label": "test_native_tools_only_include_web_search()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/tests/agent/test_native_tools.py",
+      "source_location": "L12",
+      "_origin": "ast",
+      "id": "agent_test_native_tools_test_native_tools_only_include_web_search",
+      "community": 32,
+      "norm_label": "test_native_tools_only_include_web_search()"
+    },
+    {
+      "label": "test_removed_native_tools_are_not_exported()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/tests/agent/test_native_tools.py",
+      "source_location": "L16",
+      "_origin": "ast",
+      "id": "agent_test_native_tools_test_removed_native_tools_are_not_exported",
+      "community": 32,
+      "norm_label": "test_removed_native_tools_are_not_exported()"
+    },
+    {
+      "label": "test_web_search_schema_only_exposes_query()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/tests/agent/test_native_tools.py",
+      "source_location": "L21",
+      "_origin": "ast",
+      "id": "agent_test_native_tools_test_web_search_schema_only_exposes_query",
+      "community": 32,
+      "norm_label": "test_web_search_schema_only_exposes_query()"
+    },
+    {
+      "label": "test_web_search_schema_rejects_model_controlled_tavily_options()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/tests/agent/test_native_tools.py",
+      "source_location": "L25",
+      "_origin": "ast",
+      "id": "agent_test_native_tools_test_web_search_schema_rejects_model_controlled_tavily_options",
+      "community": 32,
+      "norm_label": "test_web_search_schema_rejects_model_controlled_tavily_options()"
+    },
+    {
+      "label": "test_web_search_requires_tavily_api_key()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/tests/agent/test_native_tools.py",
+      "source_location": "L37",
+      "_origin": "ast",
+      "id": "agent_test_native_tools_test_web_search_requires_tavily_api_key",
+      "community": 32,
+      "norm_label": "test_web_search_requires_tavily_api_key()"
+    },
+    {
+      "label": "test_web_search_uses_fixed_tavily_options()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/tests/agent/test_native_tools.py",
+      "source_location": "L46",
+      "_origin": "ast",
+      "id": "agent_test_native_tools_test_web_search_uses_fixed_tavily_options",
+      "community": 32,
+      "norm_label": "test_web_search_uses_fixed_tavily_options()"
     },
     {
       "label": "test_params.py",
@@ -4466,7 +4576,7 @@
       "label": "test_params_mount_disk_skills_through_official_backend()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_params.py",
-      "source_location": "L117",
+      "source_location": "L127",
       "_origin": "ast",
       "id": "agent_test_params_test_params_mount_disk_skills_through_official_backend",
       "community": 32,
@@ -4476,7 +4586,7 @@
       "label": "test_params_keep_disk_skills_read_only()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_params.py",
-      "source_location": "L136",
+      "source_location": "L146",
       "_origin": "ast",
       "id": "agent_test_params_test_params_keep_disk_skills_read_only",
       "community": 32,
@@ -4486,7 +4596,7 @@
       "label": "test_agent_skills_directory_uses_skill_md_layout()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_params.py",
-      "source_location": "L149",
+      "source_location": "L159",
       "_origin": "ast",
       "id": "agent_test_params_test_agent_skills_directory_uses_skill_md_layout",
       "community": 32,
@@ -4623,13 +4733,123 @@
       "norm_label": "test_side_effect_prefixes_are_explicit()"
     },
     {
+      "label": "test_runtime_tool_selection.py",
+      "file_type": "code",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_tool_selection.py",
+      "source_location": "L1",
+      "_origin": "ast",
+      "id": "agent_test_runtime_tool_selection",
+      "community": 24,
+      "norm_label": "test_runtime_tool_selection.py"
+    },
+    {
+      "label": "web_search()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_tool_selection.py",
+      "source_location": "L17",
+      "_origin": "ast",
+      "id": "agent_test_runtime_tool_selection_web_search",
+      "community": 24,
+      "norm_label": "web_search()"
+    },
+    {
+      "label": "read_status()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_tool_selection.py",
+      "source_location": "L23",
+      "_origin": "ast",
+      "id": "agent_test_runtime_tool_selection_read_status",
+      "community": 24,
+      "norm_label": "read_status()"
+    },
+    {
+      "label": "write_todos()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_tool_selection.py",
+      "source_location": "L29",
+      "_origin": "ast",
+      "id": "agent_test_runtime_tool_selection_write_todos",
+      "community": 24,
+      "norm_label": "write_todos()"
+    },
+    {
+      "label": "names()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_tool_selection.py",
+      "source_location": "L34",
+      "_origin": "ast",
+      "id": "agent_test_runtime_tool_selection_names",
+      "community": 24,
+      "norm_label": "names()"
+    },
+    {
+      "label": "test_select_runtime_tools_hides_web_search_by_default()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_tool_selection.py",
+      "source_location": "L38",
+      "_origin": "ast",
+      "id": "agent_test_runtime_tool_selection_test_select_runtime_tools_hides_web_search_by_default",
+      "community": 24,
+      "norm_label": "test_select_runtime_tools_hides_web_search_by_default()"
+    },
+    {
+      "label": "test_select_runtime_tools_keeps_web_search_when_feature_flag_enabled()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_tool_selection.py",
+      "source_location": "L47",
+      "_origin": "ast",
+      "id": "agent_test_runtime_tool_selection_test_select_runtime_tools_keeps_web_search_when_feature_flag_enabled",
+      "community": 24,
+      "norm_label": "test_select_runtime_tools_keeps_web_search_when_feature_flag_enabled()"
+    },
+    {
+      "label": "test_select_runtime_tools_accepts_dict_runtime_context()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_tool_selection.py",
+      "source_location": "L56",
+      "_origin": "ast",
+      "id": "agent_test_runtime_tool_selection_test_select_runtime_tools_accepts_dict_runtime_context",
+      "community": 24,
+      "norm_label": "test_select_runtime_tools_accepts_dict_runtime_context()"
+    },
+    {
+      "label": "test_runtime_tool_selection_middleware_calls_handler_with_filtered_tools()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_tool_selection.py",
+      "source_location": "L65",
+      "_origin": "ast",
+      "id": "agent_test_runtime_tool_selection_test_runtime_tool_selection_middleware_calls_handler_with_filtered_tools",
+      "community": 24,
+      "norm_label": "test_runtime_tool_selection_middleware_calls_handler_with_filtered_tools()"
+    },
+    {
+      "label": "Read test MCP status.",
+      "file_type": "rationale",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_tool_selection.py",
+      "source_location": "L24",
+      "_origin": "ast",
+      "id": "agent_test_runtime_tool_selection_rationale_24",
+      "community": 24,
+      "norm_label": "read test mcp status."
+    },
+    {
+      "label": "Represent a Deep Agents built-in tool name in tests.",
+      "file_type": "rationale",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_tool_selection.py",
+      "source_location": "L30",
+      "_origin": "ast",
+      "id": "agent_test_runtime_tool_selection_rationale_30",
+      "community": 24,
+      "norm_label": "represent a deep agents built-in tool name in tests."
+    },
+    {
       "label": "test_schemas.py",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_schemas.py",
       "source_location": "L1",
       "_origin": "ast",
       "id": "agent_test_schemas",
-      "community": 437,
+      "community": 65,
       "norm_label": "test_schemas.py"
     },
     {
@@ -4639,7 +4859,7 @@
       "source_location": "L10",
       "_origin": "ast",
       "id": "agent_test_schemas_test_runtime_context_allows_partial_non_model_context",
-      "community": 437,
+      "community": 65,
       "norm_label": "test_runtime_context_allows_partial_non_model_context()"
     },
     {
@@ -4649,7 +4869,7 @@
       "source_location": "L17",
       "_origin": "ast",
       "id": "agent_test_schemas_test_runtime_context_rejects_frontend_tool_decisions",
-      "community": 437,
+      "community": 65,
       "norm_label": "test_runtime_context_rejects_frontend_tool_decisions()"
     },
     {
@@ -4669,7 +4889,7 @@
       "source_location": "L46",
       "_origin": "ast",
       "id": "agent_test_schemas_test_legacy_agent_schema_names_are_not_exported",
-      "community": 437,
+      "community": 65,
       "norm_label": "test_legacy_agent_schema_names_are_not_exported()"
     },
     {
@@ -4679,7 +4899,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "agent_test_tools",
-      "community": 30,
+      "community": 76,
       "norm_label": "test_tools.py"
     },
     {
@@ -4689,17 +4909,17 @@
       "source_location": "L7",
       "_origin": "ast",
       "id": "agent_test_tools_test_native_tools_include_web_search",
-      "community": 30,
+      "community": 76,
       "norm_label": "test_native_tools_include_web_search()"
     },
     {
       "label": "test_web_search_requires_tavily_api_key()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_tools.py",
-      "source_location": "L15",
+      "source_location": "L13",
       "_origin": "ast",
       "id": "agent_test_tools_test_web_search_requires_tavily_api_key",
-      "community": 30,
+      "community": 76,
       "norm_label": "test_web_search_requires_tavily_api_key()"
     },
     {
@@ -7619,7 +7839,7 @@
       "source_location": "",
       "_origin": "ast",
       "id": "value",
-      "community": 88,
+      "community": 12,
       "norm_label": "value"
     },
     {
@@ -7719,7 +7939,7 @@
       "source_location": "L44",
       "_origin": "ast",
       "id": "services_mcp_server_runtime_official_mcp_config_document",
-      "community": 225,
+      "community": 12,
       "norm_label": "official_mcp_config_document()"
     },
     {
@@ -8809,7 +9029,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "tests_agent_server_command_tests",
-      "community": 51,
+      "community": 20,
       "norm_label": "agent_server_command_tests.rs"
     },
     {
@@ -8819,7 +9039,7 @@
       "source_location": "L8",
       "_origin": "ast",
       "id": "tests_agent_server_command_tests_agent_server_environment_uses_official_mcp_config_path",
-      "community": 51,
+      "community": 20,
       "norm_label": "agent_server_environment_uses_official_mcp_config_path()"
     },
     {
@@ -8939,7 +9159,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "tests_mcp_server_runtime_tests",
-      "community": 225,
+      "community": 12,
       "norm_label": "mcp_server_runtime_tests.rs"
     },
     {
@@ -8949,7 +9169,7 @@
       "source_location": "L16",
       "_origin": "ast",
       "id": "tests_mcp_server_runtime_tests_running_mcp_server_exports_only_official_mcp_config",
-      "community": 225,
+      "community": 12,
       "norm_label": "running_mcp_server_exports_only_official_mcp_config()"
     },
     {
@@ -9009,7 +9229,7 @@
       "source_location": "L67",
       "_origin": "ast",
       "id": "tests_mcp_server_runtime_tests_install_supports_registered_mcp_servers",
-      "community": 225,
+      "community": 12,
       "norm_label": "install_supports_registered_mcp_servers()"
     },
     {
@@ -9029,7 +9249,7 @@
       "source_location": "L122",
       "_origin": "ast",
       "id": "tests_mcp_server_runtime_tests_registry_rejects_duplicate_mcp_server_adapter_registration",
-      "community": 225,
+      "community": 12,
       "norm_label": "registry_rejects_duplicate_mcp_server_adapter_registration()"
     },
     {
@@ -9366,7 +9586,7 @@
       "label": "REASONING_EFFORTS",
       "file_type": "code",
       "source_file": "apps/desktop-host/src/assistant/ThreadModelSelector.tsx",
-      "source_location": "L19",
+      "source_location": "L21",
       "_origin": "ast",
       "id": "assistant_threadmodelselector_reasoning_efforts",
       "community": 44,
@@ -9376,7 +9596,7 @@
       "label": "ThreadStatus",
       "file_type": "code",
       "source_file": "apps/desktop-host/src/assistant/ThreadModelSelector.tsx",
-      "source_location": "L21",
+      "source_location": "L23",
       "_origin": "ast",
       "id": "assistant_threadmodelselector_threadstatus",
       "community": 44,
@@ -9386,7 +9606,7 @@
       "label": "AssistantRunConfig",
       "file_type": "code",
       "source_file": "apps/desktop-host/src/assistant/ThreadModelSelector.tsx",
-      "source_location": "L22",
+      "source_location": "L24",
       "_origin": "ast",
       "id": "assistant_threadmodelselector_assistantrunconfig",
       "community": 44,
@@ -9396,7 +9616,7 @@
       "label": "ThreadModelItemState",
       "file_type": "code",
       "source_file": "apps/desktop-host/src/assistant/ThreadModelSelector.tsx",
-      "source_location": "L26",
+      "source_location": "L28",
       "_origin": "ast",
       "id": "assistant_threadmodelselector_threadmodelitemstate",
       "community": 44,
@@ -9406,27 +9626,17 @@
       "label": "ThreadModelSelectorApi",
       "file_type": "code",
       "source_file": "apps/desktop-host/src/assistant/ThreadModelSelector.tsx",
-      "source_location": "L31",
+      "source_location": "L33",
       "_origin": "ast",
       "id": "assistant_threadmodelselector_threadmodelselectorapi",
       "community": 44,
       "norm_label": "threadmodelselectorapi"
     },
     {
-      "label": "modelFromThreadCustom()",
-      "file_type": "code",
-      "source_file": "apps/desktop-host/src/assistant/ThreadModelSelector.tsx",
-      "source_location": "L45",
-      "_origin": "ast",
-      "id": "assistant_threadmodelselector_modelfromthreadcustom",
-      "community": 44,
-      "norm_label": "modelfromthreadcustom()"
-    },
-    {
       "label": "isReasoningEffort()",
       "file_type": "code",
       "source_file": "apps/desktop-host/src/assistant/ThreadModelSelector.tsx",
-      "source_location": "L50",
+      "source_location": "L47",
       "_origin": "ast",
       "id": "assistant_threadmodelselector_isreasoningeffort",
       "community": 44,
@@ -9436,7 +9646,7 @@
       "label": "supportedReasoningEffort()",
       "file_type": "code",
       "source_file": "apps/desktop-host/src/assistant/ThreadModelSelector.tsx",
-      "source_location": "L54",
+      "source_location": "L51",
       "_origin": "ast",
       "id": "assistant_threadmodelselector_supportedreasoningeffort",
       "community": 15,
@@ -9446,7 +9656,7 @@
       "label": "toAssistantRunConfig()",
       "file_type": "code",
       "source_file": "apps/desktop-host/src/assistant/ThreadModelSelector.tsx",
-      "source_location": "L61",
+      "source_location": "L58",
       "_origin": "ast",
       "id": "assistant_threadmodelselector_toassistantrunconfig",
       "community": 44,
@@ -9456,7 +9666,7 @@
       "label": "persistThreadModel()",
       "file_type": "code",
       "source_file": "apps/desktop-host/src/assistant/ThreadModelSelector.tsx",
-      "source_location": "L65",
+      "source_location": "L62",
       "_origin": "ast",
       "id": "assistant_threadmodelselector_persistthreadmodel",
       "community": 44,
@@ -9466,7 +9676,7 @@
       "label": "ThreadModelSelectorView()",
       "file_type": "code",
       "source_file": "apps/desktop-host/src/assistant/ThreadModelSelector.tsx",
-      "source_location": "L81",
+      "source_location": "L78",
       "_origin": "ast",
       "id": "assistant_threadmodelselector_threadmodelselectorview",
       "community": 44,
@@ -9476,10 +9686,10 @@
       "label": "ThreadModelSelector()",
       "file_type": "code",
       "source_file": "apps/desktop-host/src/assistant/ThreadModelSelector.tsx",
-      "source_location": "L178",
+      "source_location": "L192",
       "_origin": "ast",
       "id": "assistant_threadmodelselector_threadmodelselector",
-      "community": 44,
+      "community": 142,
       "norm_label": "threadmodelselector()"
     },
     {
@@ -9489,7 +9699,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "assistant_threadview",
-      "community": 44,
+      "community": 142,
       "norm_label": "threadview.tsx"
     },
     {
@@ -9499,7 +9709,7 @@
       "source_location": "L6",
       "_origin": "ast",
       "id": "assistant_threadview_threadview",
-      "community": 44,
+      "community": 142,
       "norm_label": "threadview()"
     },
     {
@@ -9509,7 +9719,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "interrupts_langchaininterruptpanel_test",
-      "community": 44,
+      "community": 142,
       "norm_label": "langchaininterruptpanel.test.tsx"
     },
     {
@@ -9519,7 +9729,7 @@
       "source_location": "L5",
       "_origin": "ast",
       "id": "interrupts_langchaininterruptpanel_test_mocks",
-      "community": 44,
+      "community": 142,
       "norm_label": "mocks"
     },
     {
@@ -9529,7 +9739,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "interrupts_langchaininterruptpanel",
-      "community": 44,
+      "community": 142,
       "norm_label": "langchaininterruptpanel.tsx"
     },
     {
@@ -9539,7 +9749,7 @@
       "source_location": "L8",
       "_origin": "ast",
       "id": "interrupts_langchaininterruptpanel_resumecommand",
-      "community": 44,
+      "community": 142,
       "norm_label": "resumecommand()"
     },
     {
@@ -9549,7 +9759,7 @@
       "source_location": "L12",
       "_origin": "ast",
       "id": "interrupts_langchaininterruptpanel_langchaininterruptpanel",
-      "community": 44,
+      "community": 142,
       "norm_label": "langchaininterruptpanel()"
     },
     {
@@ -9673,24 +9883,124 @@
       "norm_label": "reasoningeffort"
     },
     {
+      "label": "REASONING_EFFORTS",
+      "file_type": "code",
+      "source_file": "apps/desktop-host/src/assistant/modelCatalog.ts",
+      "source_location": "L65",
+      "_origin": "ast",
+      "id": "assistant_modelcatalog_reasoning_efforts",
+      "community": 44,
+      "norm_label": "reasoning_efforts"
+    },
+    {
+      "label": "AgentRunConfigInput",
+      "file_type": "code",
+      "source_file": "apps/desktop-host/src/assistant/modelCatalog.ts",
+      "source_location": "L67",
+      "_origin": "ast",
+      "id": "assistant_modelcatalog_agentrunconfiginput",
+      "community": 44,
+      "norm_label": "agentrunconfiginput"
+    },
+    {
+      "label": "AgentRuntimeContextConfig",
+      "file_type": "code",
+      "source_file": "apps/desktop-host/src/assistant/modelCatalog.ts",
+      "source_location": "L73",
+      "_origin": "ast",
+      "id": "assistant_modelcatalog_agentruntimecontextconfig",
+      "community": 44,
+      "norm_label": "agentruntimecontextconfig"
+    },
+    {
+      "label": "isRecord()",
+      "file_type": "code",
+      "source_file": "apps/desktop-host/src/assistant/modelCatalog.ts",
+      "source_location": "L79",
+      "_origin": "ast",
+      "id": "assistant_modelcatalog_isrecord",
+      "community": 44,
+      "norm_label": "isrecord()"
+    },
+    {
+      "label": "isReasoningEffort()",
+      "file_type": "code",
+      "source_file": "apps/desktop-host/src/assistant/modelCatalog.ts",
+      "source_location": "L83",
+      "_origin": "ast",
+      "id": "assistant_modelcatalog_isreasoningeffort",
+      "community": 44,
+      "norm_label": "isreasoningeffort()"
+    },
+    {
       "label": "isModelId()",
       "file_type": "code",
       "source_file": "apps/desktop-host/src/assistant/modelCatalog.ts",
-      "source_location": "L62",
+      "source_location": "L87",
       "_origin": "ast",
       "id": "assistant_modelcatalog_ismodelid",
       "community": 44,
       "norm_label": "ismodelid()"
     },
     {
+      "label": "modelFromThreadCustom()",
+      "file_type": "code",
+      "source_file": "apps/desktop-host/src/assistant/modelCatalog.ts",
+      "source_location": "L91",
+      "_origin": "ast",
+      "id": "assistant_modelcatalog_modelfromthreadcustom",
+      "community": 44,
+      "norm_label": "modelfromthreadcustom()"
+    },
+    {
+      "label": "webSearchEnabledFromThreadCustom()",
+      "file_type": "code",
+      "source_file": "apps/desktop-host/src/assistant/modelCatalog.ts",
+      "source_location": "L96",
+      "_origin": "ast",
+      "id": "assistant_modelcatalog_websearchenabledfromthreadcustom",
+      "community": 44,
+      "norm_label": "websearchenabledfromthreadcustom()"
+    },
+    {
+      "label": "agentRunConfig()",
+      "file_type": "code",
+      "source_file": "apps/desktop-host/src/assistant/modelCatalog.ts",
+      "source_location": "L102",
+      "_origin": "ast",
+      "id": "assistant_modelcatalog_agentrunconfig",
+      "community": 44,
+      "norm_label": "agentrunconfig()"
+    },
+    {
       "label": "modelRunConfig()",
       "file_type": "code",
       "source_file": "apps/desktop-host/src/assistant/modelCatalog.ts",
-      "source_location": "L66",
+      "source_location": "L124",
       "_origin": "ast",
       "id": "assistant_modelcatalog_modelrunconfig",
       "community": 44,
       "norm_label": "modelrunconfig()"
+    },
+    {
+      "label": "agentRuntimeContextFromRunConfig()",
+      "file_type": "code",
+      "source_file": "apps/desktop-host/src/assistant/modelCatalog.ts",
+      "source_location": "L132",
+      "_origin": "ast",
+      "id": "assistant_modelcatalog_agentruntimecontextfromrunconfig",
+      "community": 44,
+      "norm_label": "agentruntimecontextfromrunconfig()"
+    },
+    {
+      "label": "webSearchEnabledFromRunConfig()",
+      "file_type": "code",
+      "source_file": "apps/desktop-host/src/assistant/modelCatalog.ts",
+      "source_location": "L157",
+      "_origin": "ast",
+      "id": "assistant_modelcatalog_websearchenabledfromrunconfig",
+      "community": 44,
+      "norm_label": "websearchenabledfromrunconfig()"
     },
     {
       "label": "runtimeDependencies.test.ts",
@@ -10599,7 +10909,7 @@
       "source_location": "L99",
       "_origin": "ast",
       "id": "assistant_ui_thread_thread",
-      "community": 44,
+      "community": 142,
       "norm_label": "thread()"
     },
     {
@@ -10789,7 +11099,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "assistant_ui_tool_fallback_test",
-      "community": 3,
+      "community": 13,
       "norm_label": "tool-fallback.test.tsx"
     },
     {
@@ -10799,7 +11109,7 @@
       "source_location": "L12",
       "_origin": "ast",
       "id": "assistant_ui_tool_fallback_test_rendertoolfallback",
-      "community": 3,
+      "community": 13,
       "norm_label": "rendertoolfallback()"
     },
     {
@@ -10809,7 +11119,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "assistant_ui_tool_fallback",
-      "community": 3,
+      "community": 13,
       "norm_label": "tool-fallback.tsx"
     },
     {
@@ -10819,7 +11129,7 @@
       "source_location": "L30",
       "_origin": "ast",
       "id": "assistant_ui_tool_fallback_toolfallbackrootprops",
-      "community": 3,
+      "community": 13,
       "norm_label": "toolfallbackrootprops"
     },
     {
@@ -10829,7 +11139,7 @@
       "source_location": "L39",
       "_origin": "ast",
       "id": "assistant_ui_tool_fallback_toolfallbackroot",
-      "community": 3,
+      "community": 13,
       "norm_label": "toolfallbackroot()"
     },
     {
@@ -10839,7 +11149,7 @@
       "source_location": "L87",
       "_origin": "ast",
       "id": "assistant_ui_tool_fallback_toolstatus",
-      "community": 3,
+      "community": 13,
       "norm_label": "toolstatus"
     },
     {
@@ -10849,7 +11159,7 @@
       "source_location": "L89",
       "_origin": "ast",
       "id": "assistant_ui_tool_fallback_statusiconmap",
-      "community": 3,
+      "community": 13,
       "norm_label": "statusiconmap"
     },
     {
@@ -10859,7 +11169,7 @@
       "source_location": "L96",
       "_origin": "ast",
       "id": "assistant_ui_tool_fallback_formattoolduration",
-      "community": 3,
+      "community": 13,
       "norm_label": "formattoolduration()"
     },
     {
@@ -10869,7 +11179,7 @@
       "source_location": "L104",
       "_origin": "ast",
       "id": "assistant_ui_tool_fallback_toolfallbackduration",
-      "community": 3,
+      "community": 13,
       "norm_label": "toolfallbackduration()"
     },
     {
@@ -10879,7 +11189,7 @@
       "source_location": "L125",
       "_origin": "ast",
       "id": "assistant_ui_tool_fallback_toolfallbacktrigger",
-      "community": 3,
+      "community": 13,
       "norm_label": "toolfallbacktrigger()"
     },
     {
@@ -10889,7 +11199,7 @@
       "source_location": "L193",
       "_origin": "ast",
       "id": "assistant_ui_tool_fallback_toolfallbackcontent",
-      "community": 3,
+      "community": 13,
       "norm_label": "toolfallbackcontent()"
     },
     {
@@ -10899,7 +11209,7 @@
       "source_location": "L219",
       "_origin": "ast",
       "id": "assistant_ui_tool_fallback_toolfallbackargs",
-      "community": 3,
+      "community": 13,
       "norm_label": "toolfallbackargs()"
     },
     {
@@ -10909,7 +11219,7 @@
       "source_location": "L241",
       "_origin": "ast",
       "id": "assistant_ui_tool_fallback_toolfallbackresult",
-      "community": 3,
+      "community": 13,
       "norm_label": "toolfallbackresult()"
     },
     {
@@ -10919,7 +11229,7 @@
       "source_location": "L266",
       "_origin": "ast",
       "id": "assistant_ui_tool_fallback_toolfallbackerror",
-      "community": 3,
+      "community": 13,
       "norm_label": "toolfallbackerror()"
     },
     {
@@ -10929,7 +11239,7 @@
       "source_location": "L306",
       "_origin": "ast",
       "id": "assistant_ui_tool_fallback_approval_option_default_labels",
-      "community": 3,
+      "community": 13,
       "norm_label": "approval_option_default_labels"
     },
     {
@@ -10939,7 +11249,7 @@
       "source_location": "L313",
       "_origin": "ast",
       "id": "assistant_ui_tool_fallback_isallowkind",
-      "community": 3,
+      "community": 13,
       "norm_label": "isallowkind()"
     },
     {
@@ -10949,7 +11259,7 @@
       "source_location": "L316",
       "_origin": "ast",
       "id": "assistant_ui_tool_fallback_approvaloptionlabel",
-      "community": 3,
+      "community": 13,
       "norm_label": "approvaloptionlabel()"
     },
     {
@@ -10959,7 +11269,7 @@
       "source_location": "L323",
       "_origin": "ast",
       "id": "assistant_ui_tool_fallback_toolfallbackapproval",
-      "community": 3,
+      "community": 13,
       "norm_label": "toolfallbackapproval()"
     },
     {
@@ -10969,7 +11279,7 @@
       "source_location": "L507",
       "_origin": "ast",
       "id": "assistant_ui_tool_fallback_toolfallbackimpl",
-      "community": 3,
+      "community": 13,
       "norm_label": "toolfallbackimpl()"
     },
     {
@@ -10979,7 +11289,7 @@
       "source_location": "L554",
       "_origin": "ast",
       "id": "assistant_ui_tool_fallback_toolfallback",
-      "community": 3,
+      "community": 13,
       "norm_label": "toolfallback"
     },
     {
@@ -10989,7 +11299,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "assistant_ui_tool_group",
-      "community": 3,
+      "community": 4,
       "norm_label": "tool-group.tsx"
     },
     {
@@ -10999,7 +11309,7 @@
       "source_location": "L23",
       "_origin": "ast",
       "id": "assistant_ui_tool_group_toolgroupvariants",
-      "community": 3,
+      "community": 4,
       "norm_label": "toolgroupvariants"
     },
     {
@@ -11009,7 +11319,7 @@
       "source_location": "L34",
       "_origin": "ast",
       "id": "assistant_ui_tool_group_toolgrouprootprops",
-      "community": 3,
+      "community": 4,
       "norm_label": "toolgrouprootprops"
     },
     {
@@ -11019,7 +11329,7 @@
       "source_location": "L44",
       "_origin": "ast",
       "id": "assistant_ui_tool_group_toolgrouproot",
-      "community": 3,
+      "community": 4,
       "norm_label": "toolgrouproot()"
     },
     {
@@ -11029,7 +11339,7 @@
       "source_location": "L95",
       "_origin": "ast",
       "id": "assistant_ui_tool_group_toolgrouptrigger",
-      "community": 3,
+      "community": 4,
       "norm_label": "toolgrouptrigger()"
     },
     {
@@ -11039,7 +11349,7 @@
       "source_location": "L157",
       "_origin": "ast",
       "id": "assistant_ui_tool_group_toolgroupcontent",
-      "community": 3,
+      "community": 4,
       "norm_label": "toolgroupcontent()"
     },
     {
@@ -11049,7 +11359,7 @@
       "source_location": "L192",
       "_origin": "ast",
       "id": "assistant_ui_tool_group_toolgroupcomponent",
-      "community": 3,
+      "community": 4,
       "norm_label": "toolgroupcomponent"
     },
     {
@@ -11059,7 +11369,7 @@
       "source_location": "L200",
       "_origin": "ast",
       "id": "assistant_ui_tool_group_toolgroupimpl",
-      "community": 3,
+      "community": 4,
       "norm_label": "toolgroupimpl()"
     },
     {
@@ -11069,7 +11379,7 @@
       "source_location": "L219",
       "_origin": "ast",
       "id": "assistant_ui_tool_group_toolgroup",
-      "community": 3,
+      "community": 4,
       "norm_label": "toolgroup"
     },
     {
@@ -11339,7 +11649,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "ui_collapsible",
-      "community": 3,
+      "community": 4,
       "norm_label": "collapsible.tsx"
     },
     {
@@ -11349,7 +11659,7 @@
       "source_location": "L3",
       "_origin": "ast",
       "id": "ui_collapsible_collapsible",
-      "community": 3,
+      "community": 4,
       "norm_label": "collapsible()"
     },
     {
@@ -11359,7 +11669,7 @@
       "source_location": "L7",
       "_origin": "ast",
       "id": "ui_collapsible_collapsibletrigger",
-      "community": 3,
+      "community": 4,
       "norm_label": "collapsibletrigger()"
     },
     {
@@ -11369,7 +11679,7 @@
       "source_location": "L13",
       "_origin": "ast",
       "id": "ui_collapsible_collapsiblecontent",
-      "community": 3,
+      "community": 4,
       "norm_label": "collapsiblecontent()"
     },
     {
@@ -11379,7 +11689,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "ui_command",
-      "community": 24,
+      "community": 15,
       "norm_label": "command.tsx"
     },
     {
@@ -11389,7 +11699,7 @@
       "source_location": "L20",
       "_origin": "ast",
       "id": "ui_command_command",
-      "community": 24,
+      "community": 15,
       "norm_label": "command()"
     },
     {
@@ -11399,7 +11709,7 @@
       "source_location": "L36",
       "_origin": "ast",
       "id": "ui_command_commanddialog",
-      "community": 24,
+      "community": 15,
       "norm_label": "commanddialog()"
     },
     {
@@ -11409,7 +11719,7 @@
       "source_location": "L69",
       "_origin": "ast",
       "id": "ui_command_commandinput",
-      "community": 24,
+      "community": 15,
       "norm_label": "commandinput()"
     },
     {
@@ -11419,7 +11729,7 @@
       "source_location": "L92",
       "_origin": "ast",
       "id": "ui_command_commandlist",
-      "community": 24,
+      "community": 15,
       "norm_label": "commandlist()"
     },
     {
@@ -11429,7 +11739,7 @@
       "source_location": "L108",
       "_origin": "ast",
       "id": "ui_command_commandempty",
-      "community": 24,
+      "community": 15,
       "norm_label": "commandempty()"
     },
     {
@@ -11439,7 +11749,7 @@
       "source_location": "L121",
       "_origin": "ast",
       "id": "ui_command_commandgroup",
-      "community": 24,
+      "community": 15,
       "norm_label": "commandgroup()"
     },
     {
@@ -11449,7 +11759,7 @@
       "source_location": "L137",
       "_origin": "ast",
       "id": "ui_command_commandseparator",
-      "community": 24,
+      "community": 15,
       "norm_label": "commandseparator()"
     },
     {
@@ -11459,7 +11769,7 @@
       "source_location": "L150",
       "_origin": "ast",
       "id": "ui_command_commanditem",
-      "community": 24,
+      "community": 15,
       "norm_label": "commanditem()"
     },
     {
@@ -11469,7 +11779,7 @@
       "source_location": "L170",
       "_origin": "ast",
       "id": "ui_command_commandshortcut",
-      "community": 24,
+      "community": 15,
       "norm_label": "commandshortcut()"
     },
     {
@@ -11479,7 +11789,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "ui_dialog",
-      "community": 24,
+      "community": 77,
       "norm_label": "dialog.tsx"
     },
     {
@@ -11489,7 +11799,7 @@
       "source_location": "L10",
       "_origin": "ast",
       "id": "ui_dialog_dialog",
-      "community": 24,
+      "community": 77,
       "norm_label": "dialog()"
     },
     {
@@ -11499,7 +11809,7 @@
       "source_location": "L14",
       "_origin": "ast",
       "id": "ui_dialog_dialogtrigger",
-      "community": 24,
+      "community": 77,
       "norm_label": "dialogtrigger()"
     },
     {
@@ -11509,7 +11819,7 @@
       "source_location": "L18",
       "_origin": "ast",
       "id": "ui_dialog_dialogportal",
-      "community": 24,
+      "community": 77,
       "norm_label": "dialogportal()"
     },
     {
@@ -11519,7 +11829,7 @@
       "source_location": "L22",
       "_origin": "ast",
       "id": "ui_dialog_dialogclose",
-      "community": 24,
+      "community": 77,
       "norm_label": "dialogclose()"
     },
     {
@@ -11529,7 +11839,7 @@
       "source_location": "L26",
       "_origin": "ast",
       "id": "ui_dialog_dialogoverlay",
-      "community": 24,
+      "community": 77,
       "norm_label": "dialogoverlay()"
     },
     {
@@ -11539,7 +11849,7 @@
       "source_location": "L42",
       "_origin": "ast",
       "id": "ui_dialog_dialogcontent",
-      "community": 24,
+      "community": 77,
       "norm_label": "dialogcontent()"
     },
     {
@@ -11549,7 +11859,7 @@
       "source_location": "L83",
       "_origin": "ast",
       "id": "ui_dialog_dialogheader",
-      "community": 24,
+      "community": 77,
       "norm_label": "dialogheader()"
     },
     {
@@ -11559,7 +11869,7 @@
       "source_location": "L93",
       "_origin": "ast",
       "id": "ui_dialog_dialogfooter",
-      "community": 24,
+      "community": 77,
       "norm_label": "dialogfooter()"
     },
     {
@@ -11569,7 +11879,7 @@
       "source_location": "L120",
       "_origin": "ast",
       "id": "ui_dialog_dialogtitle",
-      "community": 24,
+      "community": 77,
       "norm_label": "dialogtitle()"
     },
     {
@@ -11579,7 +11889,7 @@
       "source_location": "L133",
       "_origin": "ast",
       "id": "ui_dialog_dialogdescription",
-      "community": 24,
+      "community": 77,
       "norm_label": "dialogdescription()"
     },
     {
@@ -11979,7 +12289,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "ui_sheet",
-      "community": 13,
+      "community": 9,
       "norm_label": "sheet.tsx"
     },
     {
@@ -11989,7 +12299,7 @@
       "source_location": "L10",
       "_origin": "ast",
       "id": "ui_sheet_sheet",
-      "community": 13,
+      "community": 9,
       "norm_label": "sheet()"
     },
     {
@@ -11999,7 +12309,7 @@
       "source_location": "L14",
       "_origin": "ast",
       "id": "ui_sheet_sheettrigger",
-      "community": 13,
+      "community": 9,
       "norm_label": "sheettrigger()"
     },
     {
@@ -12009,7 +12319,7 @@
       "source_location": "L18",
       "_origin": "ast",
       "id": "ui_sheet_sheetclose",
-      "community": 13,
+      "community": 9,
       "norm_label": "sheetclose()"
     },
     {
@@ -12019,7 +12329,7 @@
       "source_location": "L22",
       "_origin": "ast",
       "id": "ui_sheet_sheetportal",
-      "community": 13,
+      "community": 9,
       "norm_label": "sheetportal()"
     },
     {
@@ -12029,7 +12339,7 @@
       "source_location": "L26",
       "_origin": "ast",
       "id": "ui_sheet_sheetoverlay",
-      "community": 13,
+      "community": 9,
       "norm_label": "sheetoverlay()"
     },
     {
@@ -12039,7 +12349,7 @@
       "source_location": "L39",
       "_origin": "ast",
       "id": "ui_sheet_sheetcontent",
-      "community": 13,
+      "community": 9,
       "norm_label": "sheetcontent()"
     },
     {
@@ -12049,7 +12359,7 @@
       "source_location": "L83",
       "_origin": "ast",
       "id": "ui_sheet_sheetheader",
-      "community": 13,
+      "community": 9,
       "norm_label": "sheetheader()"
     },
     {
@@ -12059,7 +12369,7 @@
       "source_location": "L93",
       "_origin": "ast",
       "id": "ui_sheet_sheetfooter",
-      "community": 13,
+      "community": 9,
       "norm_label": "sheetfooter()"
     },
     {
@@ -12069,7 +12379,7 @@
       "source_location": "L103",
       "_origin": "ast",
       "id": "ui_sheet_sheettitle",
-      "community": 13,
+      "community": 9,
       "norm_label": "sheettitle()"
     },
     {
@@ -12079,7 +12389,7 @@
       "source_location": "L116",
       "_origin": "ast",
       "id": "ui_sheet_sheetdescription",
-      "community": 13,
+      "community": 9,
       "norm_label": "sheetdescription()"
     },
     {
@@ -12179,7 +12489,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "lib_commands",
-      "community": 11,
+      "community": 3,
       "norm_label": "commands.ts"
     },
     {
@@ -12189,7 +12499,7 @@
       "source_location": "L5",
       "_origin": "ast",
       "id": "lib_commands_startagentserver",
-      "community": 11,
+      "community": 3,
       "norm_label": "startagentserver()"
     },
     {
@@ -12199,7 +12509,7 @@
       "source_location": "L9",
       "_origin": "ast",
       "id": "lib_commands_listplugins",
-      "community": 11,
+      "community": 3,
       "norm_label": "listplugins()"
     },
     {
@@ -12209,7 +12519,7 @@
       "source_location": "L13",
       "_origin": "ast",
       "id": "lib_commands_installmcpserver",
-      "community": 11,
+      "community": 3,
       "norm_label": "installmcpserver()"
     },
     {
@@ -12219,7 +12529,7 @@
       "source_location": "L17",
       "_origin": "ast",
       "id": "lib_commands_startmcpserver",
-      "community": 11,
+      "community": 3,
       "norm_label": "startmcpserver()"
     },
     {
@@ -12229,7 +12539,7 @@
       "source_location": "L21",
       "_origin": "ast",
       "id": "lib_commands_stopmcpserver",
-      "community": 11,
+      "community": 3,
       "norm_label": "stopmcpserver()"
     },
     {
@@ -12239,7 +12549,7 @@
       "source_location": "L25",
       "_origin": "ast",
       "id": "lib_commands_refreshmcphealth",
-      "community": 11,
+      "community": 3,
       "norm_label": "refreshmcphealth()"
     },
     {
@@ -12249,7 +12559,7 @@
       "source_location": "L29",
       "_origin": "ast",
       "id": "lib_commands_listrecenttoolcalls",
-      "community": 11,
+      "community": 3,
       "norm_label": "listrecenttoolcalls()"
     },
     {
@@ -12259,7 +12569,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "lib_plugincatalog",
-      "community": 11,
+      "community": 3,
       "norm_label": "plugincatalog.ts"
     },
     {
@@ -12269,7 +12579,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "lib_plugincatalog_plugininstallstate",
-      "community": 11,
+      "community": 3,
       "norm_label": "plugininstallstate"
     },
     {
@@ -12279,7 +12589,7 @@
       "source_location": "L3",
       "_origin": "ast",
       "id": "lib_plugincatalog_plugincatalogentry",
-      "community": 11,
+      "community": 3,
       "norm_label": "plugincatalogentry"
     },
     {
@@ -12289,7 +12599,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "lib_toolhistory",
-      "community": 11,
+      "community": 3,
       "norm_label": "toolhistory.ts"
     },
     {
@@ -12299,7 +12609,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "lib_toolhistory_toolcallhistoryrecord",
-      "community": 11,
+      "community": 3,
       "norm_label": "toolcallhistoryrecord"
     },
     {
@@ -12339,7 +12649,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "mcp_mcpservermanagerprovider",
-      "community": 11,
+      "community": 3,
       "norm_label": "mcpservermanagerprovider.tsx"
     },
     {
@@ -12349,7 +12659,7 @@
       "source_location": "L23",
       "_origin": "ast",
       "id": "mcp_mcpservermanagerprovider_mcpserverstatus",
-      "community": 11,
+      "community": 3,
       "norm_label": "mcpserverstatus"
     },
     {
@@ -12359,7 +12669,7 @@
       "source_location": "L25",
       "_origin": "ast",
       "id": "mcp_mcpservermanagerprovider_mcpserveritem",
-      "community": 11,
+      "community": 3,
       "norm_label": "mcpserveritem"
     },
     {
@@ -12369,7 +12679,7 @@
       "source_location": "L32",
       "_origin": "ast",
       "id": "mcp_mcpservermanagerprovider_mcpservermanagercontextvalue",
-      "community": 11,
+      "community": 3,
       "norm_label": "mcpservermanagercontextvalue"
     },
     {
@@ -12379,7 +12689,7 @@
       "source_location": "L48",
       "_origin": "ast",
       "id": "mcp_mcpservermanagerprovider_mcpservermanagercontext",
-      "community": 11,
+      "community": 3,
       "norm_label": "mcpservermanagercontext"
     },
     {
@@ -12409,7 +12719,7 @@
       "source_location": "L207",
       "_origin": "ast",
       "id": "mcp_mcpservermanagerprovider_reconcileserveritems",
-      "community": 11,
+      "community": 3,
       "norm_label": "reconcileserveritems()"
     },
     {
@@ -12419,7 +12729,7 @@
       "source_location": "L223",
       "_origin": "ast",
       "id": "mcp_mcpservermanagerprovider_errormessage",
-      "community": 11,
+      "community": 3,
       "norm_label": "errormessage()"
     },
     {
@@ -12679,7 +12989,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "shell_primarysidebar",
-      "community": 3,
+      "community": 4,
       "norm_label": "primarysidebar.tsx"
     },
     {
@@ -12699,7 +13009,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "shell_windowtitlebar",
-      "community": 9,
+      "community": 11,
       "norm_label": "windowtitlebar.tsx"
     },
     {
@@ -12719,7 +13029,7 @@
       "source_location": "L71",
       "_origin": "ast",
       "id": "shell_windowtitlebar_titlebarbutton",
-      "community": 9,
+      "community": 11,
       "norm_label": "titlebarbutton()"
     },
     {
@@ -12729,7 +13039,7 @@
       "source_location": "L86",
       "_origin": "ast",
       "id": "shell_windowtitlebar_windowbutton",
-      "community": 9,
+      "community": 11,
       "norm_label": "windowbutton()"
     },
     {
@@ -12789,8 +13099,18 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "test_composertoolbar_test",
-      "community": 140,
+      "community": 44,
       "norm_label": "composertoolbar.test.tsx"
+    },
+    {
+      "label": "createToolBarApi()",
+      "file_type": "code",
+      "source_file": "apps/desktop-host/src/test/ComposerToolBar.test.tsx",
+      "source_location": "L7",
+      "_origin": "ast",
+      "id": "test_composertoolbar_test_createtoolbarapi",
+      "community": 44,
+      "norm_label": "createtoolbarapi()"
     },
     {
       "label": "PluginWorkspace.test.tsx",
@@ -12799,7 +13119,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "test_pluginworkspace_test",
-      "community": 11,
+      "community": 3,
       "norm_label": "pluginworkspace.test.tsx"
     },
     {
@@ -12809,7 +13129,7 @@
       "source_location": "L13",
       "_origin": "ast",
       "id": "test_pluginworkspace_test_mocks",
-      "community": 11,
+      "community": 3,
       "norm_label": "mocks"
     },
     {
@@ -12819,7 +13139,7 @@
       "source_location": "L50",
       "_origin": "ast",
       "id": "test_pluginworkspace_test_rfemplugin",
-      "community": 11,
+      "community": 3,
       "norm_label": "rfemplugin()"
     },
     {
@@ -12869,7 +13189,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "test_threadview_test",
-      "community": 44,
+      "community": 142,
       "norm_label": "threadview.test.tsx"
     },
     {
@@ -12899,7 +13219,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "test_commands_test",
-      "community": 11,
+      "community": 3,
       "norm_label": "commands.test.ts"
     },
     {
@@ -12989,27 +13309,97 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "tools_composertoolbar",
-      "community": 140,
+      "community": 44,
       "norm_label": "composertoolbar.tsx"
+    },
+    {
+      "label": "ThreadStatus",
+      "file_type": "code",
+      "source_file": "apps/desktop-host/src/tools/ComposerToolBar.tsx",
+      "source_location": "L16",
+      "_origin": "ast",
+      "id": "tools_composertoolbar_threadstatus",
+      "community": 44,
+      "norm_label": "threadstatus"
+    },
+    {
+      "label": "AssistantRunConfig",
+      "file_type": "code",
+      "source_file": "apps/desktop-host/src/tools/ComposerToolBar.tsx",
+      "source_location": "L17",
+      "_origin": "ast",
+      "id": "tools_composertoolbar_assistantrunconfig",
+      "community": 44,
+      "norm_label": "assistantrunconfig"
+    },
+    {
+      "label": "ThreadToolBarItemState",
+      "file_type": "code",
+      "source_file": "apps/desktop-host/src/tools/ComposerToolBar.tsx",
+      "source_location": "L21",
+      "_origin": "ast",
+      "id": "tools_composertoolbar_threadtoolbaritemstate",
+      "community": 44,
+      "norm_label": "threadtoolbaritemstate"
+    },
+    {
+      "label": "ComposerToolBarApi",
+      "file_type": "code",
+      "source_file": "apps/desktop-host/src/tools/ComposerToolBar.tsx",
+      "source_location": "L26",
+      "_origin": "ast",
+      "id": "tools_composertoolbar_composertoolbarapi",
+      "community": 44,
+      "norm_label": "composertoolbarapi"
     },
     {
       "label": "ComposerToolBarProps",
       "file_type": "code",
       "source_file": "apps/desktop-host/src/tools/ComposerToolBar.tsx",
-      "source_location": "L3",
+      "source_location": "L40",
       "_origin": "ast",
       "id": "tools_composertoolbar_composertoolbarprops",
-      "community": 140,
+      "community": 44,
       "norm_label": "composertoolbarprops"
+    },
+    {
+      "label": "toAssistantRunConfig()",
+      "file_type": "code",
+      "source_file": "apps/desktop-host/src/tools/ComposerToolBar.tsx",
+      "source_location": "L44",
+      "_origin": "ast",
+      "id": "tools_composertoolbar_toassistantrunconfig",
+      "community": 44,
+      "norm_label": "toassistantrunconfig()"
+    },
+    {
+      "label": "persistThreadWebSearch()",
+      "file_type": "code",
+      "source_file": "apps/desktop-host/src/tools/ComposerToolBar.tsx",
+      "source_location": "L48",
+      "_origin": "ast",
+      "id": "tools_composertoolbar_persistthreadwebsearch",
+      "community": 44,
+      "norm_label": "persistthreadwebsearch()"
+    },
+    {
+      "label": "ComposerToolBarView()",
+      "file_type": "code",
+      "source_file": "apps/desktop-host/src/tools/ComposerToolBar.tsx",
+      "source_location": "L64",
+      "_origin": "ast",
+      "id": "tools_composertoolbar_composertoolbarview",
+      "community": 44,
+      "norm_label": "composertoolbarview()"
     },
     {
       "label": "ComposerToolBar()",
       "file_type": "code",
       "source_file": "apps/desktop-host/src/tools/ComposerToolBar.tsx",
-      "source_location": "L7",
+      "source_location": "L130",
       "_origin": "ast",
       "id": "tools_composertoolbar_composertoolbar",
-      "community": 140,
+      "community": 44,
       "norm_label": "composertoolbar()"
     },
     {
@@ -13439,7 +13829,7 @@
       "source_location": "L15",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_server_history_toolhistorystore",
-      "community": 165,
+      "community": 140,
       "norm_label": "toolhistorystore"
     },
     {
@@ -13459,7 +13849,7 @@
       "source_location": "L23",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_server_history_toolhistorystore_read",
-      "community": 165,
+      "community": 140,
       "norm_label": ".read()"
     },
     {
@@ -13469,7 +13859,7 @@
       "source_location": "L28",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_server_history_toolhistorystore_track",
-      "community": 165,
+      "community": 140,
       "norm_label": ".track()"
     },
     {
@@ -13479,7 +13869,7 @@
       "source_location": "L65",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_server_history_toolhistorystore_elapsed_ms",
-      "community": 165,
+      "community": 140,
       "norm_label": "._elapsed_ms()"
     },
     {
@@ -13489,7 +13879,7 @@
       "source_location": "L68",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_server_history_toolhistorystore_prepend",
-      "community": 165,
+      "community": 140,
       "norm_label": "._prepend()"
     },
     {
@@ -13499,7 +13889,7 @@
       "source_location": "L74",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_server_history_toolhistorystore_finish",
-      "community": 165,
+      "community": 140,
       "norm_label": "._finish()"
     },
     {
@@ -13509,7 +13899,7 @@
       "source_location": "L94",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_server_history_toolhistorystore_read_unlocked",
-      "community": 165,
+      "community": 140,
       "norm_label": "._read_unlocked()"
     },
     {
@@ -13519,7 +13909,7 @@
       "source_location": "L105",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_server_history_toolhistorystore_write_unlocked",
-      "community": 165,
+      "community": 140,
       "norm_label": "._write_unlocked()"
     },
     {
@@ -14382,7 +14772,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "tests_test_history",
-      "community": 52,
+      "community": 140,
       "norm_label": "test_history.py"
     },
     {
@@ -14392,7 +14782,7 @@
       "source_location": "L12",
       "_origin": "ast",
       "id": "tests_test_history_test_track_records_only_safe_metadata",
-      "community": 52,
+      "community": 140,
       "norm_label": "test_track_records_only_safe_metadata()"
     },
     {
@@ -14402,7 +14792,7 @@
       "source_location": "L39",
       "_origin": "ast",
       "id": "tests_test_history_test_track_redacts_exception_message",
-      "community": 52,
+      "community": 140,
       "norm_label": "test_track_redacts_exception_message()"
     },
     {
@@ -14412,7 +14802,7 @@
       "source_location": "L53",
       "_origin": "ast",
       "id": "tests_test_history_test_history_keeps_only_latest_records",
-      "community": 52,
+      "community": 140,
       "norm_label": "test_history_keeps_only_latest_records()"
     },
     {
@@ -14422,7 +14812,7 @@
       "source_location": "L67",
       "_origin": "ast",
       "id": "tests_test_history_test_history_writes_atomically_without_temp_files",
-      "community": 52,
+      "community": 140,
       "norm_label": "test_history_writes_atomically_without_temp_files()"
     },
     {
@@ -14432,7 +14822,7 @@
       "source_location": "L78",
       "_origin": "ast",
       "id": "tests_test_history_test_history_recovers_from_corrupt_json",
-      "community": 52,
+      "community": 140,
       "norm_label": "test_history_recovers_from_corrupt_json()"
     },
     {
@@ -14442,7 +14832,7 @@
       "source_location": "L90",
       "_origin": "ast",
       "id": "tests_test_history_test_history_serializes_concurrent_writers",
-      "community": 52,
+      "community": 140,
       "norm_label": "test_history_serializes_concurrent_writers()"
     },
     {
@@ -14452,7 +14842,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "tests_test_object_service",
-      "community": 67,
+      "community": 52,
       "norm_label": "test_object_service.py"
     },
     {
@@ -14492,7 +14882,7 @@
       "source_location": "L25",
       "_origin": "ast",
       "id": "tests_test_object_service_make_catalog",
-      "community": 67,
+      "community": 52,
       "norm_label": "make_catalog()"
     },
     {
@@ -14502,7 +14892,7 @@
       "source_location": "L39",
       "_origin": "ast",
       "id": "tests_test_object_service_test_schema_catalog_lists_and_loads_schema",
-      "community": 67,
+      "community": 52,
       "norm_label": "test_schema_catalog_lists_and_loads_schema()"
     },
     {
@@ -14512,7 +14902,7 @@
       "source_location": "L52",
       "_origin": "ast",
       "id": "tests_test_object_service_test_schema_catalog_rejects_paths_outside_schema_root",
-      "community": 67,
+      "community": 52,
       "norm_label": "test_schema_catalog_rejects_paths_outside_schema_root()"
     },
     {
@@ -14662,7 +15052,7 @@
       "source_location": "L104",
       "_origin": "ast",
       "id": "tests_test_object_service_make_service",
-      "community": 67,
+      "community": 52,
       "norm_label": "make_service()"
     },
     {
@@ -14682,7 +15072,7 @@
       "source_location": "L143",
       "_origin": "ast",
       "id": "tests_test_object_service_test_service_validates_single_object_mutations",
-      "community": 67,
+      "community": 52,
       "norm_label": "test_service_validates_single_object_mutations()"
     },
     {
@@ -14692,7 +15082,7 @@
       "source_location": "L164",
       "_origin": "ast",
       "id": "tests_test_object_service_test_service_validates_batch_object_mutations",
-      "community": 67,
+      "community": 52,
       "norm_label": "test_service_validates_batch_object_mutations()"
     },
     {
@@ -14702,7 +15092,7 @@
       "source_location": "L179",
       "_origin": "ast",
       "id": "tests_test_object_service_test_service_reads_multiple_objects",
-      "community": 67,
+      "community": 52,
       "norm_label": "test_service_reads_multiple_objects()"
     },
     {
@@ -32986,6 +33376,106 @@
       "norm_label": "\u6267\u884c\u4ea4\u63a5"
     },
     {
+      "label": "2026-06-29-tavily-search-tool-implementation.md",
+      "file_type": "document",
+      "source_file": "docs/superpowers/plans/2026-06-29-tavily-search-tool-implementation.md",
+      "source_location": "L1",
+      "_origin": "ast",
+      "id": "plans_2026_06_29_tavily_search_tool_implementation",
+      "community": 143,
+      "norm_label": "2026-06-29-tavily-search-tool-implementation.md"
+    },
+    {
+      "label": "\u6587\u4ef6\u7ed3\u6784",
+      "file_type": "document",
+      "source_file": "docs/superpowers/plans/2026-06-29-tavily-search-tool-implementation.md",
+      "source_location": "L13",
+      "_origin": "ast",
+      "id": "plans_2026_06_29_tavily_search_tool_implementation_\u6587\u4ef6\u7ed3\u6784",
+      "community": 143,
+      "norm_label": "\u6587\u4ef6\u7ed3\u6784"
+    },
+    {
+      "label": "\u4efb\u52a1",
+      "file_type": "document",
+      "source_file": "docs/superpowers/plans/2026-06-29-tavily-search-tool-implementation.md",
+      "source_location": "L33",
+      "_origin": "ast",
+      "id": "plans_2026_06_29_tavily_search_tool_implementation_\u4efb\u52a1",
+      "community": 143,
+      "norm_label": "\u4efb\u52a1"
+    },
+    {
+      "label": "\u4efb\u52a1 1\uff1a\u540e\u7aef\u4f9d\u8d56\u4e0e native tool \u5408\u7ea6",
+      "file_type": "document",
+      "source_file": "docs/superpowers/plans/2026-06-29-tavily-search-tool-implementation.md",
+      "source_location": "L35",
+      "_origin": "ast",
+      "id": "plans_2026_06_29_tavily_search_tool_implementation_\u4efb\u52a1_1_\u540e\u7aef\u4f9d\u8d56\u4e0e_native_tool_\u5408\u7ea6",
+      "community": 143,
+      "norm_label": "\u4efb\u52a1 1:\u540e\u7aef\u4f9d\u8d56\u4e0e native tool \u5408\u7ea6"
+    },
+    {
+      "label": "\u4efb\u52a1 2\uff1aRuntime Tool Selection Middleware",
+      "file_type": "document",
+      "source_file": "docs/superpowers/plans/2026-06-29-tavily-search-tool-implementation.md",
+      "source_location": "L204",
+      "_origin": "ast",
+      "id": "plans_2026_06_29_tavily_search_tool_implementation_\u4efb\u52a1_2_runtime_tool_selection_middleware",
+      "community": 143,
+      "norm_label": "\u4efb\u52a1 2:runtime tool selection middleware"
+    },
+    {
+      "label": "\u4efb\u52a1 3\uff1a\u540e\u7aef\u7ec4\u88c5\u4e0e\u5408\u7ea6\u9a8c\u8bc1",
+      "file_type": "document",
+      "source_file": "docs/superpowers/plans/2026-06-29-tavily-search-tool-implementation.md",
+      "source_location": "L458",
+      "_origin": "ast",
+      "id": "plans_2026_06_29_tavily_search_tool_implementation_\u4efb\u52a1_3_\u540e\u7aef\u7ec4\u88c5\u4e0e\u5408\u7ea6\u9a8c\u8bc1",
+      "community": 143,
+      "norm_label": "\u4efb\u52a1 3:\u540e\u7aef\u7ec4\u88c5\u4e0e\u5408\u7ea6\u9a8c\u8bc1"
+    },
+    {
+      "label": "\u4efb\u52a1 4\uff1a\u524d\u7aef\u5171\u4eab Run Config Helpers",
+      "file_type": "document",
+      "source_file": "docs/superpowers/plans/2026-06-29-tavily-search-tool-implementation.md",
+      "source_location": "L540",
+      "_origin": "ast",
+      "id": "plans_2026_06_29_tavily_search_tool_implementation_\u4efb\u52a1_4_\u524d\u7aef\u5171\u4eab_run_config_helpers",
+      "community": 143,
+      "norm_label": "\u4efb\u52a1 4:\u524d\u7aef\u5171\u4eab run config helpers"
+    },
+    {
+      "label": "\u4efb\u52a1 5\uff1aassistant-ui \u641c\u7d22\u5f00\u5173\u4e0e\u6a21\u578b\u9009\u62e9\u4fdd\u7559",
+      "file_type": "document",
+      "source_file": "docs/superpowers/plans/2026-06-29-tavily-search-tool-implementation.md",
+      "source_location": "L771",
+      "_origin": "ast",
+      "id": "plans_2026_06_29_tavily_search_tool_implementation_\u4efb\u52a1_5_assistant_ui_\u641c\u7d22\u5f00\u5173\u4e0e\u6a21\u578b\u9009\u62e9\u4fdd\u7559",
+      "community": 143,
+      "norm_label": "\u4efb\u52a1 5:assistant-ui \u641c\u7d22\u5f00\u5173\u4e0e\u6a21\u578b\u9009\u62e9\u4fdd\u7559"
+    },
+    {
+      "label": "\u4efb\u52a1 6\uff1aBridge \u8986\u76d6\u4e0e\u5b8c\u6574\u9a8c\u8bc1",
+      "file_type": "document",
+      "source_file": "docs/superpowers/plans/2026-06-29-tavily-search-tool-implementation.md",
+      "source_location": "L1004",
+      "_origin": "ast",
+      "id": "plans_2026_06_29_tavily_search_tool_implementation_\u4efb\u52a1_6_bridge_\u8986\u76d6\u4e0e\u5b8c\u6574\u9a8c\u8bc1",
+      "community": 143,
+      "norm_label": "\u4efb\u52a1 6:bridge \u8986\u76d6\u4e0e\u5b8c\u6574\u9a8c\u8bc1"
+    },
+    {
+      "label": "\u4efb\u52a1 7\uff1a\u6700\u7ec8 Review",
+      "file_type": "document",
+      "source_file": "docs/superpowers/plans/2026-06-29-tavily-search-tool-implementation.md",
+      "source_location": "L1134",
+      "_origin": "ast",
+      "id": "plans_2026_06_29_tavily_search_tool_implementation_\u4efb\u52a1_7_\u6700\u7ec8_review",
+      "community": 143,
+      "norm_label": "\u4efb\u52a1 7:\u6700\u7ec8 review"
+    },
+    {
       "label": "2026-06-17-windows-desktop-agent-architecture-design.md",
       "file_type": "document",
       "source_file": "docs/superpowers/specs/2026-06-17-windows-desktop-agent-architecture-design.md",
@@ -35686,6 +36176,236 @@
       "norm_label": "11. \u8bbe\u8ba1\u81ea\u68c0"
     },
     {
+      "label": "2026-06-29-tavily-search-tool-design.md",
+      "file_type": "document",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L1",
+      "_origin": "ast",
+      "id": "specs_2026_06_29_tavily_search_tool_design",
+      "community": 14,
+      "norm_label": "2026-06-29-tavily-search-tool-design.md"
+    },
+    {
+      "label": "Tavily \u641c\u7d22\u5de5\u5177\u5b98\u65b9\u67b6\u6784\u8bbe\u8ba1",
+      "file_type": "document",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L1",
+      "_origin": "ast",
+      "id": "specs_2026_06_29_tavily_search_tool_design_tavily_\u641c\u7d22\u5de5\u5177\u5b98\u65b9\u67b6\u6784\u8bbe\u8ba1",
+      "community": 14,
+      "norm_label": "tavily \u641c\u7d22\u5de5\u5177\u5b98\u65b9\u67b6\u6784\u8bbe\u8ba1"
+    },
+    {
+      "label": "\u76ee\u6807",
+      "file_type": "document",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L5",
+      "_origin": "ast",
+      "id": "specs_2026_06_29_tavily_search_tool_design_\u76ee\u6807",
+      "community": 14,
+      "norm_label": "\u76ee\u6807"
+    },
+    {
+      "label": "\u975e\u76ee\u6807",
+      "file_type": "document",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L17",
+      "_origin": "ast",
+      "id": "specs_2026_06_29_tavily_search_tool_design_\u975e\u76ee\u6807",
+      "community": 14,
+      "norm_label": "\u975e\u76ee\u6807"
+    },
+    {
+      "label": "\u5b98\u65b9\u67b6\u6784\u4f9d\u636e",
+      "file_type": "document",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L26",
+      "_origin": "ast",
+      "id": "specs_2026_06_29_tavily_search_tool_design_\u5b98\u65b9\u67b6\u6784\u4f9d\u636e",
+      "community": 14,
+      "norm_label": "\u5b98\u65b9\u67b6\u6784\u4f9d\u636e"
+    },
+    {
+      "label": "\u540e\u7aef\u8bbe\u8ba1",
+      "file_type": "document",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L43",
+      "_origin": "ast",
+      "id": "specs_2026_06_29_tavily_search_tool_design_\u540e\u7aef\u8bbe\u8ba1",
+      "community": 14,
+      "norm_label": "\u540e\u7aef\u8bbe\u8ba1"
+    },
+    {
+      "label": "Native tool catalog",
+      "file_type": "document",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L45",
+      "_origin": "ast",
+      "id": "specs_2026_06_29_tavily_search_tool_design_native_tool_catalog",
+      "community": 14,
+      "norm_label": "native tool catalog"
+    },
+    {
+      "label": "Tool assembly",
+      "file_type": "document",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L67",
+      "_origin": "ast",
+      "id": "specs_2026_06_29_tavily_search_tool_design_tool_assembly",
+      "community": 14,
+      "norm_label": "tool assembly"
+    },
+    {
+      "label": "Runtime context",
+      "file_type": "document",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L83",
+      "_origin": "ast",
+      "id": "specs_2026_06_29_tavily_search_tool_design_runtime_context",
+      "community": 14,
+      "norm_label": "runtime context"
+    },
+    {
+      "label": "Dynamic tool selection middleware",
+      "file_type": "document",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L100",
+      "_origin": "ast",
+      "id": "specs_2026_06_29_tavily_search_tool_design_dynamic_tool_selection_middleware",
+      "community": 14,
+      "norm_label": "dynamic tool selection middleware"
+    },
+    {
+      "label": "Middleware assembly",
+      "file_type": "document",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L113",
+      "_origin": "ast",
+      "id": "specs_2026_06_29_tavily_search_tool_design_middleware_assembly",
+      "community": 14,
+      "norm_label": "middleware assembly"
+    },
+    {
+      "label": "Dependencies",
+      "file_type": "document",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L123",
+      "_origin": "ast",
+      "id": "specs_2026_06_29_tavily_search_tool_design_dependencies",
+      "community": 14,
+      "norm_label": "dependencies"
+    },
+    {
+      "label": "\u524d\u7aef\u8bbe\u8ba1",
+      "file_type": "document",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L133",
+      "_origin": "ast",
+      "id": "specs_2026_06_29_tavily_search_tool_design_\u524d\u7aef\u8bbe\u8ba1",
+      "community": 14,
+      "norm_label": "\u524d\u7aef\u8bbe\u8ba1"
+    },
+    {
+      "label": "Composer search toggle",
+      "file_type": "document",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L135",
+      "_origin": "ast",
+      "id": "specs_2026_06_29_tavily_search_tool_design_composer_search_toggle",
+      "community": 14,
+      "norm_label": "composer search toggle"
+    },
+    {
+      "label": "Run config \u5408\u5e76",
+      "file_type": "document",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L147",
+      "_origin": "ast",
+      "id": "specs_2026_06_29_tavily_search_tool_design_run_config_\u5408\u5e76",
+      "community": 14,
+      "norm_label": "run config \u5408\u5e76"
+    },
+    {
+      "label": "Thread state",
+      "file_type": "document",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L171",
+      "_origin": "ast",
+      "id": "specs_2026_06_29_tavily_search_tool_design_thread_state",
+      "community": 14,
+      "norm_label": "thread state"
+    },
+    {
+      "label": "\u6570\u636e\u6d41",
+      "file_type": "document",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L182",
+      "_origin": "ast",
+      "id": "specs_2026_06_29_tavily_search_tool_design_\u6570\u636e\u6d41",
+      "community": 14,
+      "norm_label": "\u6570\u636e\u6d41"
+    },
+    {
+      "label": "\u9519\u8bef\u5904\u7406",
+      "file_type": "document",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L194",
+      "_origin": "ast",
+      "id": "specs_2026_06_29_tavily_search_tool_design_\u9519\u8bef\u5904\u7406",
+      "community": 14,
+      "norm_label": "\u9519\u8bef\u5904\u7406"
+    },
+    {
+      "label": "\u6d4b\u8bd5\u8981\u6c42",
+      "file_type": "document",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L201",
+      "_origin": "ast",
+      "id": "specs_2026_06_29_tavily_search_tool_design_\u6d4b\u8bd5\u8981\u6c42",
+      "community": 14,
+      "norm_label": "\u6d4b\u8bd5\u8981\u6c42"
+    },
+    {
+      "label": "\u540e\u7aef",
+      "file_type": "document",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L203",
+      "_origin": "ast",
+      "id": "specs_2026_06_29_tavily_search_tool_design_\u540e\u7aef",
+      "community": 14,
+      "norm_label": "\u540e\u7aef"
+    },
+    {
+      "label": "\u524d\u7aef",
+      "file_type": "document",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L214",
+      "_origin": "ast",
+      "id": "specs_2026_06_29_tavily_search_tool_design_\u524d\u7aef",
+      "community": 14,
+      "norm_label": "\u524d\u7aef"
+    },
+    {
+      "label": "\u9a8c\u6536\u6807\u51c6",
+      "file_type": "document",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L224",
+      "_origin": "ast",
+      "id": "specs_2026_06_29_tavily_search_tool_design_\u9a8c\u6536\u6807\u51c6",
+      "community": 14,
+      "norm_label": "\u9a8c\u6536\u6807\u51c6"
+    },
+    {
+      "label": "\u5b9e\u65bd\u8fb9\u754c",
+      "file_type": "document",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L234",
+      "_origin": "ast",
+      "id": "specs_2026_06_29_tavily_search_tool_design_\u5b9e\u65bd\u8fb9\u754c",
+      "community": 14,
+      "norm_label": "\u5b9e\u65bd\u8fb9\u754c"
+    },
+    {
       "label": "README.md",
       "file_type": "document",
       "source_file": "docs/templates/README.md",
@@ -38116,7 +38836,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 57,
+      "community": 7,
       "norm_label": "assistant stream event model",
       "id": "references_data_stream_stream_event_model"
     },
@@ -44891,6 +45611,17 @@
     },
     {
       "relation": "references",
+      "context": "generic_arg",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_tool_selection.py",
+      "source_location": "L34",
+      "weight": 1.0,
+      "source": "agent_test_runtime_tool_selection_names",
+      "target": "any",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "references",
       "context": "parameter_type",
       "confidence": "EXTRACTED",
       "source_file": "packages/mcp-servers/dlubal-rfem/dlubal_rfem_mcp_server/app.py",
@@ -45270,9 +46001,9 @@
       "source_file": "apps/agent-server/app/agent/params/model/deepseek.py",
       "source_location": "L11",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "model_deepseek_deepseekreasoningchatmodel_get_request_payload",
-      "target": "any",
-      "confidence_score": 1.0
+      "target": "any"
     },
     {
       "relation": "references",
@@ -45694,6 +46425,39 @@
       "context": "call",
       "confidence": "INFERRED",
       "confidence_score": 0.8,
+      "source_file": "apps/agent-server/tests/agent/test_runtime_tool_selection.py",
+      "source_location": "L79",
+      "weight": 1.0,
+      "source": "agent_test_runtime_tool_selection_test_runtime_tool_selection_middleware_calls_handler_with_filtered_tools",
+      "target": "context_schema_schema_agentruntimecontext"
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "INFERRED",
+      "confidence_score": 0.8,
+      "source_file": "apps/agent-server/tests/agent/test_runtime_tool_selection.py",
+      "source_location": "L41",
+      "weight": 1.0,
+      "source": "agent_test_runtime_tool_selection_test_select_runtime_tools_hides_web_search_by_default",
+      "target": "context_schema_schema_agentruntimecontext"
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "INFERRED",
+      "confidence_score": 0.8,
+      "source_file": "apps/agent-server/tests/agent/test_runtime_tool_selection.py",
+      "source_location": "L50",
+      "weight": 1.0,
+      "source": "agent_test_runtime_tool_selection_test_select_runtime_tools_keeps_web_search_when_feature_flag_enabled",
+      "target": "context_schema_schema_agentruntimecontext"
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "INFERRED",
+      "confidence_score": 0.8,
       "source_file": "apps/agent-server/tests/agent/test_schemas.py",
       "source_location": "L11",
       "weight": 1.0,
@@ -45771,6 +46535,16 @@
       "confidence_score": 1.0,
       "source": "tests_test_object_service_nodemodel",
       "target": "basemodel"
+    },
+    {
+      "relation": "inherits",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/tools/native.py",
+      "source_location": "L12",
+      "weight": 1.0,
+      "source": "tools_native_websearchinput",
+      "target": "basemodel",
+      "confidence_score": 1.0
     },
     {
       "relation": "contains",
@@ -45911,6 +46685,17 @@
       "target": "middleware_runtime_model_create_runtime_model_middleware"
     },
     {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "INFERRED",
+      "confidence_score": 0.8,
+      "source_file": "apps/agent-server/app/agent/params/middleware/factory.py",
+      "source_location": "L21",
+      "weight": 1.0,
+      "source": "middleware_factory_create_middleware_param",
+      "target": "middleware_runtime_tools_create_runtime_tool_selection_middleware"
+    },
+    {
       "relation": "references",
       "context": "parameter_type",
       "confidence": "EXTRACTED",
@@ -46037,6 +46822,27 @@
       "target": "middleware_missing_mcp_config_missingmcpserverconfigmiddleware_before_agent"
     },
     {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/middleware/runtime_context.py",
+      "source_location": "L6",
+      "weight": 1.0,
+      "source": "middleware_runtime_context",
+      "target": "middleware_runtime_context_coerce_runtime_context",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "INFERRED",
+      "confidence_score": 0.8,
+      "source_file": "apps/agent-server/app/agent/params/middleware/runtime_tools.py",
+      "source_location": "L21",
+      "weight": 1.0,
+      "source": "middleware_runtime_tools_feature_flags",
+      "target": "middleware_runtime_context_coerce_runtime_context"
+    },
+    {
       "relation": "imports_from",
       "context": "import",
       "confidence": "EXTRACTED",
@@ -46046,16 +46852,6 @@
       "confidence_score": 1.0,
       "source": "middleware_runtime_model",
       "target": "app_settings"
-    },
-    {
-      "relation": "contains",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/agent-server/app/agent/params/middleware/runtime_model.py",
-      "source_location": "L15",
-      "weight": 1.0,
-      "confidence_score": 1.0,
-      "source": "middleware_runtime_model",
-      "target": "middleware_runtime_model_coerce_runtime_context"
     },
     {
       "relation": "contains",
@@ -46073,9 +46869,9 @@
       "source_file": "apps/agent-server/app/agent/params/middleware/runtime_model.py",
       "source_location": "L15",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "middleware_runtime_model",
-      "target": "middleware_runtime_model_reasoning_bind_kwargs",
-      "confidence_score": 1.0
+      "target": "middleware_runtime_model_reasoning_bind_kwargs"
     },
     {
       "relation": "references",
@@ -46084,9 +46880,9 @@
       "source_file": "apps/agent-server/app/agent/params/middleware/runtime_model.py",
       "source_location": "L15",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "middleware_runtime_model_reasoning_bind_kwargs",
-      "target": "model_selection_modelselection",
-      "confidence_score": 1.0
+      "target": "model_selection_modelselection"
     },
     {
       "relation": "calls",
@@ -46133,6 +46929,123 @@
       "target": "settings"
     },
     {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/middleware/runtime_tools.py",
+      "source_location": "L39",
+      "weight": 1.0,
+      "source": "middleware_runtime_tools",
+      "target": "middleware_runtime_tools_create_runtime_tool_selection_middleware",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/middleware/runtime_tools.py",
+      "source_location": "L20",
+      "weight": 1.0,
+      "source": "middleware_runtime_tools",
+      "target": "middleware_runtime_tools_feature_flags",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/middleware/runtime_tools.py",
+      "source_location": "L26",
+      "weight": 1.0,
+      "source": "middleware_runtime_tools",
+      "target": "middleware_runtime_tools_select_runtime_tools",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/middleware/runtime_tools.py",
+      "source_location": "L16",
+      "weight": 1.0,
+      "source": "middleware_runtime_tools",
+      "target": "middleware_runtime_tools_tool_name",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/middleware/runtime_tools.py",
+      "source_location": "L35",
+      "weight": 1.0,
+      "source": "middleware_runtime_tools_select_runtime_tools",
+      "target": "middleware_runtime_tools_tool_name",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/middleware/runtime_tools.py",
+      "source_location": "L30",
+      "weight": 1.0,
+      "source": "middleware_runtime_tools_select_runtime_tools",
+      "target": "middleware_runtime_tools_feature_flags",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "INFERRED",
+      "confidence_score": 0.8,
+      "source_file": "apps/agent-server/tests/agent/test_runtime_tool_selection.py",
+      "source_location": "L57",
+      "weight": 1.0,
+      "source": "agent_test_runtime_tool_selection_test_select_runtime_tools_accepts_dict_runtime_context",
+      "target": "middleware_runtime_tools_select_runtime_tools"
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "INFERRED",
+      "confidence_score": 0.8,
+      "source_file": "apps/agent-server/tests/agent/test_runtime_tool_selection.py",
+      "source_location": "L39",
+      "weight": 1.0,
+      "source": "agent_test_runtime_tool_selection_test_select_runtime_tools_hides_web_search_by_default",
+      "target": "middleware_runtime_tools_select_runtime_tools"
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "INFERRED",
+      "confidence_score": 0.8,
+      "source_file": "apps/agent-server/tests/agent/test_runtime_tool_selection.py",
+      "source_location": "L48",
+      "weight": 1.0,
+      "source": "agent_test_runtime_tool_selection_test_select_runtime_tools_keeps_web_search_when_feature_flag_enabled",
+      "target": "middleware_runtime_tools_select_runtime_tools"
+    },
+    {
+      "relation": "references",
+      "context": "generic_arg",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/middleware/runtime_tools.py",
+      "source_location": "L26",
+      "weight": 1.0,
+      "source": "middleware_runtime_tools_select_runtime_tools",
+      "target": "toolt",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "INFERRED",
+      "confidence_score": 0.8,
+      "source_file": "apps/agent-server/tests/agent/test_runtime_tool_selection.py",
+      "source_location": "L77",
+      "weight": 1.0,
+      "source": "agent_test_runtime_tool_selection_test_runtime_tool_selection_middleware_calls_handler_with_filtered_tools",
+      "target": "middleware_runtime_tools_create_runtime_tool_selection_middleware"
+    },
+    {
       "relation": "imports_from",
       "context": "import",
       "confidence": "EXTRACTED",
@@ -46149,9 +47062,9 @@
       "source_file": "apps/agent-server/app/agent/params/model/deepseek.py",
       "source_location": "L10",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "model_deepseek",
-      "target": "model_deepseek_deepseekreasoningchatmodel",
-      "confidence_score": 1.0
+      "target": "model_deepseek_deepseekreasoningchatmodel"
     },
     {
       "relation": "inherits",
@@ -46159,9 +47072,9 @@
       "source_file": "apps/agent-server/app/agent/params/model/deepseek.py",
       "source_location": "L10",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "model_deepseek_deepseekreasoningchatmodel",
-      "target": "chatdeepseek",
-      "confidence_score": 1.0
+      "target": "chatdeepseek"
     },
     {
       "relation": "method",
@@ -46169,9 +47082,9 @@
       "source_file": "apps/agent-server/app/agent/params/model/deepseek.py",
       "source_location": "L11",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "model_deepseek_deepseekreasoningchatmodel",
-      "target": "model_deepseek_deepseekreasoningchatmodel_get_request_payload",
-      "confidence_score": 1.0
+      "target": "model_deepseek_deepseekreasoningchatmodel_get_request_payload"
     },
     {
       "relation": "calls",
@@ -46202,9 +47115,9 @@
       "source_file": "apps/agent-server/app/agent/params/model/deepseek.py",
       "source_location": "L11",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "model_deepseek_deepseekreasoningchatmodel_get_request_payload",
-      "target": "languagemodelinput",
-      "confidence_score": 1.0
+      "target": "languagemodelinput"
     },
     {
       "relation": "contains",
@@ -47522,26 +48435,6 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/agent-server/app/agent/params/tools/native.py",
-      "source_location": "L14",
-      "weight": 1.0,
-      "confidence_score": 1.0,
-      "source": "tools_native",
-      "target": "tools_native_read_context_status"
-    },
-    {
-      "relation": "contains",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/agent-server/app/agent/params/tools/native.py",
-      "source_location": "L23",
-      "weight": 1.0,
-      "confidence_score": 1.0,
-      "source": "tools_native",
-      "target": "tools_native_search_project_knowledge"
-    },
-    {
-      "relation": "contains",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/agent-server/app/agent/params/tools/native.py",
       "source_location": "L36",
       "weight": 1.0,
       "confidence_score": 1.0,
@@ -47549,34 +48442,45 @@
       "target": "tools_native_web_search"
     },
     {
-      "relation": "rationale_for",
+      "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/agent-server/app/agent/params/tools/native.py",
-      "source_location": "L15",
+      "source_location": "L12",
       "weight": 1.0,
-      "confidence_score": 1.0,
-      "source": "tools_native_rationale_15",
-      "target": "tools_native_read_context_status"
+      "source": "tools_native",
+      "target": "tools_native_websearchinput",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "uses",
+      "confidence": "INFERRED",
+      "source_file": "apps/agent-server/app/agent/params/tools/native.py",
+      "source_location": "L9",
+      "weight": 0.8,
+      "source": "tools_native_websearchinput",
+      "target": "app_settings_missingsettingserror",
+      "confidence_score": 0.5
     },
     {
       "relation": "rationale_for",
       "confidence": "EXTRACTED",
       "source_file": "apps/agent-server/app/agent/params/tools/native.py",
-      "source_location": "L24",
+      "source_location": "L20",
       "weight": 1.0,
-      "confidence_score": 1.0,
-      "source": "tools_native_rationale_24",
-      "target": "tools_native_search_project_knowledge"
+      "source": "tools_native_rationale_20",
+      "target": "tools_native_web_search",
+      "confidence_score": 1.0
     },
     {
-      "relation": "rationale_for",
+      "relation": "calls",
+      "context": "call",
       "confidence": "EXTRACTED",
-      "source_file": "apps/agent-server/app/agent/params/tools/native.py",
-      "source_location": "L37",
-      "weight": 1.0,
       "confidence_score": 1.0,
-      "source": "tools_native_rationale_37",
-      "target": "tools_native_web_search"
+      "source_file": "apps/agent-server/app/agent/params/tools/native.py",
+      "source_location": "L25",
+      "weight": 1.0,
+      "source": "tools_native_web_search",
+      "target": "app_settings_load_settings"
     },
     {
       "relation": "calls",
@@ -47643,6 +48547,17 @@
       "confidence_score": 1.0,
       "source": "agent_test_models",
       "target": "app_settings"
+    },
+    {
+      "relation": "imports_from",
+      "context": "import",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_native_tools.py",
+      "source_location": "L9",
+      "weight": 1.0,
+      "source": "agent_test_native_tools",
+      "target": "app_settings",
+      "confidence_score": 1.0
     },
     {
       "relation": "imports_from",
@@ -48179,9 +49094,9 @@
       "source_file": "apps/agent-server/tests/agent/test_models.py",
       "source_location": "L211",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "agent_test_models_test_runtime_model_middleware_binds_deepseek_reasoning_effort",
-      "target": "monkeypatch",
-      "confidence_score": 1.0
+      "target": "monkeypatch"
     },
     {
       "relation": "references",
@@ -48193,6 +49108,28 @@
       "confidence_score": 1.0,
       "source": "agent_test_models_test_runtime_model_middleware_records_selection_in_runnable_metadata",
       "target": "monkeypatch"
+    },
+    {
+      "relation": "references",
+      "context": "parameter_type",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_native_tools.py",
+      "source_location": "L37",
+      "weight": 1.0,
+      "source": "agent_test_native_tools_test_web_search_requires_tavily_api_key",
+      "target": "monkeypatch",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "references",
+      "context": "parameter_type",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_native_tools.py",
+      "source_location": "L46",
+      "weight": 1.0,
+      "source": "agent_test_native_tools_test_web_search_uses_fixed_tavily_options",
+      "target": "monkeypatch",
+      "confidence_score": 1.0
     },
     {
       "relation": "references",
@@ -48473,9 +49410,9 @@
       "source_file": "apps/agent-server/tests/agent/test_models.py",
       "source_location": "L142",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "agent_test_models",
-      "target": "agent_test_models_test_deepseek_model_payload_preserves_reasoning_content_for_tool_turn",
-      "confidence_score": 1.0
+      "target": "agent_test_models_test_deepseek_model_payload_preserves_reasoning_content_for_tool_turn"
     },
     {
       "relation": "contains",
@@ -48483,9 +49420,9 @@
       "source_file": "apps/agent-server/tests/agent/test_models.py",
       "source_location": "L83",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "agent_test_models",
-      "target": "agent_test_models_test_deepseek_reasoning_effort_is_validated",
-      "confidence_score": 1.0
+      "target": "agent_test_models_test_deepseek_reasoning_effort_is_validated"
     },
     {
       "relation": "contains",
@@ -48493,9 +49430,9 @@
       "source_file": "apps/agent-server/tests/agent/test_models.py",
       "source_location": "L94",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "agent_test_models",
-      "target": "agent_test_models_test_deepseek_rejects_unsupported_reasoning_effort",
-      "confidence_score": 1.0
+      "target": "agent_test_models_test_deepseek_rejects_unsupported_reasoning_effort"
     },
     {
       "relation": "contains",
@@ -48543,9 +49480,9 @@
       "source_file": "apps/agent-server/tests/agent/test_models.py",
       "source_location": "L105",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "agent_test_models",
-      "target": "agent_test_models_test_model_reasoning_efforts_are_provider_specific",
-      "confidence_score": 1.0
+      "target": "agent_test_models_test_model_reasoning_efforts_are_provider_specific"
     },
     {
       "relation": "contains",
@@ -48563,9 +49500,9 @@
       "source_file": "apps/agent-server/tests/agent/test_models.py",
       "source_location": "L211",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "agent_test_models",
-      "target": "agent_test_models_test_runtime_model_middleware_binds_deepseek_reasoning_effort",
-      "confidence_score": 1.0
+      "target": "agent_test_models_test_runtime_model_middleware_binds_deepseek_reasoning_effort"
     },
     {
       "relation": "contains",
@@ -48608,6 +49545,66 @@
       "weight": 1.0,
       "source": "agent_test_models_test_deepseek_model_payload_preserves_reasoning_content_for_tool_turn",
       "target": "aimessage"
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_native_tools.py",
+      "source_location": "L12",
+      "weight": 1.0,
+      "source": "agent_test_native_tools",
+      "target": "agent_test_native_tools_test_native_tools_only_include_web_search",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_native_tools.py",
+      "source_location": "L16",
+      "weight": 1.0,
+      "source": "agent_test_native_tools",
+      "target": "agent_test_native_tools_test_removed_native_tools_are_not_exported",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_native_tools.py",
+      "source_location": "L37",
+      "weight": 1.0,
+      "source": "agent_test_native_tools",
+      "target": "agent_test_native_tools_test_web_search_requires_tavily_api_key",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_native_tools.py",
+      "source_location": "L21",
+      "weight": 1.0,
+      "source": "agent_test_native_tools",
+      "target": "agent_test_native_tools_test_web_search_schema_only_exposes_query",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_native_tools.py",
+      "source_location": "L25",
+      "weight": 1.0,
+      "source": "agent_test_native_tools",
+      "target": "agent_test_native_tools_test_web_search_schema_rejects_model_controlled_tavily_options",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_native_tools.py",
+      "source_location": "L46",
+      "weight": 1.0,
+      "source": "agent_test_native_tools",
+      "target": "agent_test_native_tools_test_web_search_uses_fixed_tavily_options",
+      "confidence_score": 1.0
     },
     {
       "relation": "contains",
@@ -48941,6 +49938,139 @@
       "confidence_score": 1.0,
       "source": "agent_test_permissions",
       "target": "agent_test_permissions_test_side_effect_tools_require_official_decisions"
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_tool_selection.py",
+      "source_location": "L34",
+      "weight": 1.0,
+      "source": "agent_test_runtime_tool_selection",
+      "target": "agent_test_runtime_tool_selection_names",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_tool_selection.py",
+      "source_location": "L23",
+      "weight": 1.0,
+      "source": "agent_test_runtime_tool_selection",
+      "target": "agent_test_runtime_tool_selection_read_status",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_tool_selection.py",
+      "source_location": "L65",
+      "weight": 1.0,
+      "source": "agent_test_runtime_tool_selection",
+      "target": "agent_test_runtime_tool_selection_test_runtime_tool_selection_middleware_calls_handler_with_filtered_tools",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_tool_selection.py",
+      "source_location": "L56",
+      "weight": 1.0,
+      "source": "agent_test_runtime_tool_selection",
+      "target": "agent_test_runtime_tool_selection_test_select_runtime_tools_accepts_dict_runtime_context",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_tool_selection.py",
+      "source_location": "L38",
+      "weight": 1.0,
+      "source": "agent_test_runtime_tool_selection",
+      "target": "agent_test_runtime_tool_selection_test_select_runtime_tools_hides_web_search_by_default",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_tool_selection.py",
+      "source_location": "L47",
+      "weight": 1.0,
+      "source": "agent_test_runtime_tool_selection",
+      "target": "agent_test_runtime_tool_selection_test_select_runtime_tools_keeps_web_search_when_feature_flag_enabled",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_tool_selection.py",
+      "source_location": "L17",
+      "weight": 1.0,
+      "source": "agent_test_runtime_tool_selection",
+      "target": "agent_test_runtime_tool_selection_web_search",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_tool_selection.py",
+      "source_location": "L29",
+      "weight": 1.0,
+      "source": "agent_test_runtime_tool_selection",
+      "target": "agent_test_runtime_tool_selection_write_todos",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "rationale_for",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_tool_selection.py",
+      "source_location": "L24",
+      "weight": 1.0,
+      "source": "agent_test_runtime_tool_selection_rationale_24",
+      "target": "agent_test_runtime_tool_selection_read_status",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "rationale_for",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_tool_selection.py",
+      "source_location": "L30",
+      "weight": 1.0,
+      "source": "agent_test_runtime_tool_selection_rationale_30",
+      "target": "agent_test_runtime_tool_selection_write_todos",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_tool_selection.py",
+      "source_location": "L62",
+      "weight": 1.0,
+      "source": "agent_test_runtime_tool_selection_test_select_runtime_tools_accepts_dict_runtime_context",
+      "target": "agent_test_runtime_tool_selection_names",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_tool_selection.py",
+      "source_location": "L44",
+      "weight": 1.0,
+      "source": "agent_test_runtime_tool_selection_test_select_runtime_tools_hides_web_search_by_default",
+      "target": "agent_test_runtime_tool_selection_names",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_tool_selection.py",
+      "source_location": "L53",
+      "weight": 1.0,
+      "source": "agent_test_runtime_tool_selection_test_select_runtime_tools_keeps_web_search_when_feature_flag_enabled",
+      "target": "agent_test_runtime_tool_selection_names",
+      "confidence_score": 1.0
     },
     {
       "relation": "contains",
@@ -57596,6 +58726,17 @@
       "context": "import",
       "confidence": "EXTRACTED",
       "source_file": "apps/desktop-host/src/assistant/ThreadModelSelector.tsx",
+      "source_location": "L8",
+      "weight": 1.0,
+      "source": "assistant_threadmodelselector",
+      "target": "assistant_modelcatalog_modelfromthreadcustom",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "imports",
+      "context": "import",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src/assistant/ThreadModelSelector.tsx",
       "source_location": "L4",
       "weight": 1.0,
       "confidence_score": 1.0,
@@ -57625,6 +58766,28 @@
       "target": "assistant_modelcatalog_reasoningeffort"
     },
     {
+      "relation": "imports",
+      "context": "import",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src/assistant/ThreadModelSelector.tsx",
+      "source_location": "L8",
+      "weight": 1.0,
+      "source": "assistant_threadmodelselector",
+      "target": "assistant_modelcatalog_websearchenabledfromrunconfig",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "imports",
+      "context": "import",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src/assistant/ThreadModelSelector.tsx",
+      "source_location": "L8",
+      "weight": 1.0,
+      "source": "assistant_threadmodelselector",
+      "target": "assistant_modelcatalog_websearchenabledfromthreadcustom",
+      "confidence_score": 1.0
+    },
+    {
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/desktop-host/src/assistant/ThreadModelSelector.tsx",
@@ -57643,16 +58806,6 @@
       "confidence_score": 1.0,
       "source": "assistant_threadmodelselector",
       "target": "assistant_threadmodelselector_isreasoningeffort"
-    },
-    {
-      "relation": "contains",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/desktop-host/src/assistant/ThreadModelSelector.tsx",
-      "source_location": "L35",
-      "weight": 1.0,
-      "confidence_score": 1.0,
-      "source": "assistant_threadmodelselector",
-      "target": "assistant_threadmodelselector_modelfromthreadcustom"
     },
     {
       "relation": "contains",
@@ -57798,17 +58951,6 @@
       "confidence_score": 1.0,
       "source": "test_threadmodelselector_test",
       "target": "assistant_threadmodelselector"
-    },
-    {
-      "relation": "calls",
-      "context": "call",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/desktop-host/src/assistant/ThreadModelSelector.tsx",
-      "source_location": "L37",
-      "weight": 1.0,
-      "confidence_score": 1.0,
-      "source": "assistant_threadmodelselector_modelfromthreadcustom",
-      "target": "assistant_modelcatalog_ismodelid"
     },
     {
       "relation": "calls",
@@ -58146,6 +59288,46 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/desktop-host/src/assistant/modelCatalog.ts",
+      "source_location": "L102",
+      "weight": 1.0,
+      "source": "assistant_modelcatalog",
+      "target": "assistant_modelcatalog_agentrunconfig",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src/assistant/modelCatalog.ts",
+      "source_location": "L67",
+      "weight": 1.0,
+      "source": "assistant_modelcatalog",
+      "target": "assistant_modelcatalog_agentrunconfiginput",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src/assistant/modelCatalog.ts",
+      "source_location": "L73",
+      "weight": 1.0,
+      "source": "assistant_modelcatalog",
+      "target": "assistant_modelcatalog_agentruntimecontextconfig",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src/assistant/modelCatalog.ts",
+      "source_location": "L132",
+      "weight": 1.0,
+      "source": "assistant_modelcatalog",
+      "target": "assistant_modelcatalog_agentruntimecontextfromrunconfig",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src/assistant/modelCatalog.ts",
       "source_location": "L13",
       "weight": 1.0,
       "confidence_score": 1.0,
@@ -58156,11 +59338,41 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/desktop-host/src/assistant/modelCatalog.ts",
+      "source_location": "L83",
+      "weight": 1.0,
+      "source": "assistant_modelcatalog",
+      "target": "assistant_modelcatalog_isreasoningeffort",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src/assistant/modelCatalog.ts",
+      "source_location": "L79",
+      "weight": 1.0,
+      "source": "assistant_modelcatalog",
+      "target": "assistant_modelcatalog_isrecord",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src/assistant/modelCatalog.ts",
       "source_location": "L1",
       "weight": 1.0,
       "confidence_score": 1.0,
       "source": "assistant_modelcatalog",
       "target": "assistant_modelcatalog_model_options"
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src/assistant/modelCatalog.ts",
+      "source_location": "L91",
+      "weight": 1.0,
+      "source": "assistant_modelcatalog",
+      "target": "assistant_modelcatalog_modelfromthreadcustom",
+      "confidence_score": 1.0
     },
     {
       "relation": "contains",
@@ -58186,11 +59398,52 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/desktop-host/src/assistant/modelCatalog.ts",
+      "source_location": "L65",
+      "weight": 1.0,
+      "source": "assistant_modelcatalog",
+      "target": "assistant_modelcatalog_reasoning_efforts",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src/assistant/modelCatalog.ts",
       "source_location": "L50",
       "weight": 1.0,
       "confidence_score": 1.0,
       "source": "assistant_modelcatalog",
       "target": "assistant_modelcatalog_reasoningeffort"
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src/assistant/modelCatalog.ts",
+      "source_location": "L157",
+      "weight": 1.0,
+      "source": "assistant_modelcatalog",
+      "target": "assistant_modelcatalog_websearchenabledfromrunconfig",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src/assistant/modelCatalog.ts",
+      "source_location": "L96",
+      "weight": 1.0,
+      "source": "assistant_modelcatalog",
+      "target": "assistant_modelcatalog_websearchenabledfromthreadcustom",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "imports_from",
+      "context": "import",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src/test/ComposerToolBar.test.tsx",
+      "source_location": "L4",
+      "weight": 1.0,
+      "source": "test_composertoolbar_test",
+      "target": "assistant_modelcatalog",
+      "confidence_score": 1.0
     },
     {
       "relation": "imports_from",
@@ -58213,6 +59466,17 @@
       "confidence_score": 1.0,
       "source": "test_threadmodelselector_test",
       "target": "assistant_modelcatalog"
+    },
+    {
+      "relation": "imports_from",
+      "context": "import",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src/tools/ComposerToolBar.tsx",
+      "source_location": "L5",
+      "weight": 1.0,
+      "source": "tools_composertoolbar",
+      "target": "assistant_modelcatalog",
+      "confidence_score": 1.0
     },
     {
       "relation": "imports",
@@ -58226,6 +59490,127 @@
       "target": "assistant_modelcatalog_model_options"
     },
     {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src/assistant/modelCatalog.ts",
+      "source_location": "L135",
+      "weight": 1.0,
+      "source": "assistant_modelcatalog_agentruntimecontextfromrunconfig",
+      "target": "assistant_modelcatalog_isrecord",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src/assistant/modelCatalog.ts",
+      "source_location": "L150",
+      "weight": 1.0,
+      "source": "assistant_modelcatalog_agentruntimecontextfromrunconfig",
+      "target": "assistant_modelcatalog_isreasoningeffort",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src/assistant/modelCatalog.ts",
+      "source_location": "L149",
+      "weight": 1.0,
+      "source": "assistant_modelcatalog_agentruntimecontextfromrunconfig",
+      "target": "assistant_modelcatalog_ismodelid",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src/assistant/modelCatalog.ts",
+      "source_location": "L93",
+      "weight": 1.0,
+      "source": "assistant_modelcatalog_modelfromthreadcustom",
+      "target": "assistant_modelcatalog_ismodelid",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "imports",
+      "context": "import",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src/test/modelSelection.test.ts",
+      "source_location": "L2",
+      "weight": 1.0,
+      "source": "test_modelselection_test",
+      "target": "assistant_modelcatalog_modelfromthreadcustom",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "imports",
+      "context": "import",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src/tools/ComposerToolBar.tsx",
+      "source_location": "L5",
+      "weight": 1.0,
+      "source": "tools_composertoolbar",
+      "target": "assistant_modelcatalog_modelfromthreadcustom",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "imports",
+      "context": "import",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src/test/modelSelection.test.ts",
+      "source_location": "L2",
+      "weight": 1.0,
+      "source": "test_modelselection_test",
+      "target": "assistant_modelcatalog_websearchenabledfromthreadcustom",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "imports",
+      "context": "import",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src/tools/ComposerToolBar.tsx",
+      "source_location": "L5",
+      "weight": 1.0,
+      "source": "tools_composertoolbar",
+      "target": "assistant_modelcatalog_websearchenabledfromthreadcustom",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src/assistant/modelCatalog.ts",
+      "source_location": "L129",
+      "weight": 1.0,
+      "source": "assistant_modelcatalog_modelrunconfig",
+      "target": "assistant_modelcatalog_agentrunconfig",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "imports",
+      "context": "import",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src/test/modelSelection.test.ts",
+      "source_location": "L2",
+      "weight": 1.0,
+      "source": "test_modelselection_test",
+      "target": "assistant_modelcatalog_agentrunconfig",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "imports",
+      "context": "import",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src/test/ComposerToolBar.test.tsx",
+      "source_location": "L4",
+      "weight": 1.0,
+      "source": "test_composertoolbar_test",
+      "target": "assistant_modelcatalog_modelrunconfig",
+      "confidence_score": 1.0
+    },
+    {
       "relation": "imports",
       "context": "import",
       "confidence": "EXTRACTED",
@@ -58246,6 +59631,72 @@
       "confidence_score": 1.0,
       "source": "test_threadmodelselector_test",
       "target": "assistant_modelcatalog_modelrunconfig"
+    },
+    {
+      "relation": "imports",
+      "context": "import",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src/tools/ComposerToolBar.tsx",
+      "source_location": "L5",
+      "weight": 1.0,
+      "source": "tools_composertoolbar",
+      "target": "assistant_modelcatalog_modelrunconfig",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src/assistant/modelCatalog.ts",
+      "source_location": "L159",
+      "weight": 1.0,
+      "source": "assistant_modelcatalog_websearchenabledfromrunconfig",
+      "target": "assistant_modelcatalog_agentruntimecontextfromrunconfig",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "imports",
+      "context": "import",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src/test/modelSelection.test.ts",
+      "source_location": "L2",
+      "weight": 1.0,
+      "source": "test_modelselection_test",
+      "target": "assistant_modelcatalog_agentruntimecontextfromrunconfig",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "imports",
+      "context": "import",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src/tools/ComposerToolBar.tsx",
+      "source_location": "L5",
+      "weight": 1.0,
+      "source": "tools_composertoolbar",
+      "target": "assistant_modelcatalog_agentruntimecontextfromrunconfig",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "imports",
+      "context": "import",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src/test/modelSelection.test.ts",
+      "source_location": "L2",
+      "weight": 1.0,
+      "source": "test_modelselection_test",
+      "target": "assistant_modelcatalog_websearchenabledfromrunconfig",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "imports",
+      "context": "import",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src/tools/ComposerToolBar.tsx",
+      "source_location": "L5",
+      "weight": 1.0,
+      "source": "tools_composertoolbar",
+      "target": "assistant_modelcatalog_websearchenabledfromrunconfig",
+      "confidence_score": 1.0
     },
     {
       "relation": "imports_from",
@@ -64070,6 +65521,17 @@
       "target": "lib_utils_cn"
     },
     {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "apps/desktop-host/src/tools/ComposerToolBar.tsx",
+      "source_location": "L111",
+      "weight": 1.0,
+      "source": "tools_composertoolbar_composertoolbarview",
+      "target": "lib_utils_cn"
+    },
+    {
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/desktop-host/src/mcp/McpServerManagerProvider.tsx",
@@ -64894,6 +66356,16 @@
       "target": "test_assistantshell_test_mocks"
     },
     {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src/test/ComposerToolBar.test.tsx",
+      "source_location": "L7",
+      "weight": 1.0,
+      "source": "test_composertoolbar_test",
+      "target": "test_composertoolbar_test_createtoolbarapi",
+      "confidence_score": 1.0
+    },
+    {
       "relation": "imports_from",
       "context": "import",
       "confidence": "EXTRACTED",
@@ -64914,6 +66386,17 @@
       "confidence_score": 1.0,
       "source": "test_composertoolbar_test",
       "target": "tools_composertoolbar_composertoolbar"
+    },
+    {
+      "relation": "imports",
+      "context": "import",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src/test/ComposerToolBar.test.tsx",
+      "source_location": "L5",
+      "weight": 1.0,
+      "source": "test_composertoolbar_test",
+      "target": "tools_composertoolbar_composertoolbarview",
+      "confidence_score": 1.0
     },
     {
       "relation": "contains",
@@ -65009,6 +66492,16 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/desktop-host/src/tools/ComposerToolBar.tsx",
+      "source_location": "L17",
+      "weight": 1.0,
+      "source": "tools_composertoolbar",
+      "target": "tools_composertoolbar_assistantrunconfig",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src/tools/ComposerToolBar.tsx",
       "source_location": "L9",
       "weight": 1.0,
       "confidence_score": 1.0,
@@ -65019,11 +66512,71 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/desktop-host/src/tools/ComposerToolBar.tsx",
+      "source_location": "L26",
+      "weight": 1.0,
+      "source": "tools_composertoolbar",
+      "target": "tools_composertoolbar_composertoolbarapi",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src/tools/ComposerToolBar.tsx",
       "source_location": "L5",
       "weight": 1.0,
       "confidence_score": 1.0,
       "source": "tools_composertoolbar",
       "target": "tools_composertoolbar_composertoolbarprops"
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src/tools/ComposerToolBar.tsx",
+      "source_location": "L64",
+      "weight": 1.0,
+      "source": "tools_composertoolbar",
+      "target": "tools_composertoolbar_composertoolbarview",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src/tools/ComposerToolBar.tsx",
+      "source_location": "L48",
+      "weight": 1.0,
+      "source": "tools_composertoolbar",
+      "target": "tools_composertoolbar_persistthreadwebsearch",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src/tools/ComposerToolBar.tsx",
+      "source_location": "L16",
+      "weight": 1.0,
+      "source": "tools_composertoolbar",
+      "target": "tools_composertoolbar_threadstatus",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src/tools/ComposerToolBar.tsx",
+      "source_location": "L21",
+      "weight": 1.0,
+      "source": "tools_composertoolbar",
+      "target": "tools_composertoolbar_threadtoolbaritemstate",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src/tools/ComposerToolBar.tsx",
+      "source_location": "L44",
+      "weight": 1.0,
+      "source": "tools_composertoolbar",
+      "target": "tools_composertoolbar_toassistantrunconfig",
+      "confidence_score": 1.0
     },
     {
       "relation": "contains",
@@ -87484,6 +89037,96 @@
     {
       "relation": "contains",
       "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/plans/2026-06-29-tavily-search-tool-implementation.md",
+      "source_location": "L33",
+      "weight": 1.0,
+      "source": "plans_2026_06_29_tavily_search_tool_implementation",
+      "target": "plans_2026_06_29_tavily_search_tool_implementation_\u4efb\u52a1",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/plans/2026-06-29-tavily-search-tool-implementation.md",
+      "source_location": "L13",
+      "weight": 1.0,
+      "source": "plans_2026_06_29_tavily_search_tool_implementation",
+      "target": "plans_2026_06_29_tavily_search_tool_implementation_\u6587\u4ef6\u7ed3\u6784",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/plans/2026-06-29-tavily-search-tool-implementation.md",
+      "source_location": "L35",
+      "weight": 1.0,
+      "source": "plans_2026_06_29_tavily_search_tool_implementation_\u4efb\u52a1",
+      "target": "plans_2026_06_29_tavily_search_tool_implementation_\u4efb\u52a1_1_\u540e\u7aef\u4f9d\u8d56\u4e0e_native_tool_\u5408\u7ea6",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/plans/2026-06-29-tavily-search-tool-implementation.md",
+      "source_location": "L204",
+      "weight": 1.0,
+      "source": "plans_2026_06_29_tavily_search_tool_implementation_\u4efb\u52a1",
+      "target": "plans_2026_06_29_tavily_search_tool_implementation_\u4efb\u52a1_2_runtime_tool_selection_middleware",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/plans/2026-06-29-tavily-search-tool-implementation.md",
+      "source_location": "L458",
+      "weight": 1.0,
+      "source": "plans_2026_06_29_tavily_search_tool_implementation_\u4efb\u52a1",
+      "target": "plans_2026_06_29_tavily_search_tool_implementation_\u4efb\u52a1_3_\u540e\u7aef\u7ec4\u88c5\u4e0e\u5408\u7ea6\u9a8c\u8bc1",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/plans/2026-06-29-tavily-search-tool-implementation.md",
+      "source_location": "L540",
+      "weight": 1.0,
+      "source": "plans_2026_06_29_tavily_search_tool_implementation_\u4efb\u52a1",
+      "target": "plans_2026_06_29_tavily_search_tool_implementation_\u4efb\u52a1_4_\u524d\u7aef\u5171\u4eab_run_config_helpers",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/plans/2026-06-29-tavily-search-tool-implementation.md",
+      "source_location": "L771",
+      "weight": 1.0,
+      "source": "plans_2026_06_29_tavily_search_tool_implementation_\u4efb\u52a1",
+      "target": "plans_2026_06_29_tavily_search_tool_implementation_\u4efb\u52a1_5_assistant_ui_\u641c\u7d22\u5f00\u5173\u4e0e\u6a21\u578b\u9009\u62e9\u4fdd\u7559",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/plans/2026-06-29-tavily-search-tool-implementation.md",
+      "source_location": "L1004",
+      "weight": 1.0,
+      "source": "plans_2026_06_29_tavily_search_tool_implementation_\u4efb\u52a1",
+      "target": "plans_2026_06_29_tavily_search_tool_implementation_\u4efb\u52a1_6_bridge_\u8986\u76d6\u4e0e\u5b8c\u6574\u9a8c\u8bc1",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/plans/2026-06-29-tavily-search-tool-implementation.md",
+      "source_location": "L1134",
+      "weight": 1.0,
+      "source": "plans_2026_06_29_tavily_search_tool_implementation_\u4efb\u52a1",
+      "target": "plans_2026_06_29_tavily_search_tool_implementation_\u4efb\u52a1_7_\u6700\u7ec8_review",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
       "source_file": "docs/superpowers/specs/2026-06-17-windows-desktop-agent-architecture-design.md",
       "source_location": "L1",
       "weight": 1.0,
@@ -90140,6 +91783,226 @@
       "confidence_score": 1.0,
       "source": "specs_2026_06_29_runtime_model_selection_design_9_\u6d4b\u8bd5\u7b56\u7565",
       "target": "specs_2026_06_29_runtime_model_selection_design_9_2_\u524d\u7aef\u6d4b\u8bd5"
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L1",
+      "weight": 1.0,
+      "source": "specs_2026_06_29_tavily_search_tool_design",
+      "target": "specs_2026_06_29_tavily_search_tool_design_tavily_\u641c\u7d22\u5de5\u5177\u5b98\u65b9\u67b6\u6784\u8bbe\u8ba1",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L133",
+      "weight": 1.0,
+      "source": "specs_2026_06_29_tavily_search_tool_design_tavily_\u641c\u7d22\u5de5\u5177\u5b98\u65b9\u67b6\u6784\u8bbe\u8ba1",
+      "target": "specs_2026_06_29_tavily_search_tool_design_\u524d\u7aef\u8bbe\u8ba1",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L43",
+      "weight": 1.0,
+      "source": "specs_2026_06_29_tavily_search_tool_design_tavily_\u641c\u7d22\u5de5\u5177\u5b98\u65b9\u67b6\u6784\u8bbe\u8ba1",
+      "target": "specs_2026_06_29_tavily_search_tool_design_\u540e\u7aef\u8bbe\u8ba1",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L26",
+      "weight": 1.0,
+      "source": "specs_2026_06_29_tavily_search_tool_design_tavily_\u641c\u7d22\u5de5\u5177\u5b98\u65b9\u67b6\u6784\u8bbe\u8ba1",
+      "target": "specs_2026_06_29_tavily_search_tool_design_\u5b98\u65b9\u67b6\u6784\u4f9d\u636e",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L234",
+      "weight": 1.0,
+      "source": "specs_2026_06_29_tavily_search_tool_design_tavily_\u641c\u7d22\u5de5\u5177\u5b98\u65b9\u67b6\u6784\u8bbe\u8ba1",
+      "target": "specs_2026_06_29_tavily_search_tool_design_\u5b9e\u65bd\u8fb9\u754c",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L182",
+      "weight": 1.0,
+      "source": "specs_2026_06_29_tavily_search_tool_design_tavily_\u641c\u7d22\u5de5\u5177\u5b98\u65b9\u67b6\u6784\u8bbe\u8ba1",
+      "target": "specs_2026_06_29_tavily_search_tool_design_\u6570\u636e\u6d41",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L201",
+      "weight": 1.0,
+      "source": "specs_2026_06_29_tavily_search_tool_design_tavily_\u641c\u7d22\u5de5\u5177\u5b98\u65b9\u67b6\u6784\u8bbe\u8ba1",
+      "target": "specs_2026_06_29_tavily_search_tool_design_\u6d4b\u8bd5\u8981\u6c42",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L5",
+      "weight": 1.0,
+      "source": "specs_2026_06_29_tavily_search_tool_design_tavily_\u641c\u7d22\u5de5\u5177\u5b98\u65b9\u67b6\u6784\u8bbe\u8ba1",
+      "target": "specs_2026_06_29_tavily_search_tool_design_\u76ee\u6807",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L194",
+      "weight": 1.0,
+      "source": "specs_2026_06_29_tavily_search_tool_design_tavily_\u641c\u7d22\u5de5\u5177\u5b98\u65b9\u67b6\u6784\u8bbe\u8ba1",
+      "target": "specs_2026_06_29_tavily_search_tool_design_\u9519\u8bef\u5904\u7406",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L17",
+      "weight": 1.0,
+      "source": "specs_2026_06_29_tavily_search_tool_design_tavily_\u641c\u7d22\u5de5\u5177\u5b98\u65b9\u67b6\u6784\u8bbe\u8ba1",
+      "target": "specs_2026_06_29_tavily_search_tool_design_\u975e\u76ee\u6807",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L224",
+      "weight": 1.0,
+      "source": "specs_2026_06_29_tavily_search_tool_design_tavily_\u641c\u7d22\u5de5\u5177\u5b98\u65b9\u67b6\u6784\u8bbe\u8ba1",
+      "target": "specs_2026_06_29_tavily_search_tool_design_\u9a8c\u6536\u6807\u51c6",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L123",
+      "weight": 1.0,
+      "source": "specs_2026_06_29_tavily_search_tool_design_\u540e\u7aef\u8bbe\u8ba1",
+      "target": "specs_2026_06_29_tavily_search_tool_design_dependencies",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L100",
+      "weight": 1.0,
+      "source": "specs_2026_06_29_tavily_search_tool_design_\u540e\u7aef\u8bbe\u8ba1",
+      "target": "specs_2026_06_29_tavily_search_tool_design_dynamic_tool_selection_middleware",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L113",
+      "weight": 1.0,
+      "source": "specs_2026_06_29_tavily_search_tool_design_\u540e\u7aef\u8bbe\u8ba1",
+      "target": "specs_2026_06_29_tavily_search_tool_design_middleware_assembly",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L45",
+      "weight": 1.0,
+      "source": "specs_2026_06_29_tavily_search_tool_design_\u540e\u7aef\u8bbe\u8ba1",
+      "target": "specs_2026_06_29_tavily_search_tool_design_native_tool_catalog",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L83",
+      "weight": 1.0,
+      "source": "specs_2026_06_29_tavily_search_tool_design_\u540e\u7aef\u8bbe\u8ba1",
+      "target": "specs_2026_06_29_tavily_search_tool_design_runtime_context",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L67",
+      "weight": 1.0,
+      "source": "specs_2026_06_29_tavily_search_tool_design_\u540e\u7aef\u8bbe\u8ba1",
+      "target": "specs_2026_06_29_tavily_search_tool_design_tool_assembly",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L135",
+      "weight": 1.0,
+      "source": "specs_2026_06_29_tavily_search_tool_design_\u524d\u7aef\u8bbe\u8ba1",
+      "target": "specs_2026_06_29_tavily_search_tool_design_composer_search_toggle",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L147",
+      "weight": 1.0,
+      "source": "specs_2026_06_29_tavily_search_tool_design_\u524d\u7aef\u8bbe\u8ba1",
+      "target": "specs_2026_06_29_tavily_search_tool_design_run_config_\u5408\u5e76",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L171",
+      "weight": 1.0,
+      "source": "specs_2026_06_29_tavily_search_tool_design_\u524d\u7aef\u8bbe\u8ba1",
+      "target": "specs_2026_06_29_tavily_search_tool_design_thread_state",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L214",
+      "weight": 1.0,
+      "source": "specs_2026_06_29_tavily_search_tool_design_\u6d4b\u8bd5\u8981\u6c42",
+      "target": "specs_2026_06_29_tavily_search_tool_design_\u524d\u7aef",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md",
+      "source_location": "L203",
+      "weight": 1.0,
+      "source": "specs_2026_06_29_tavily_search_tool_design_\u6d4b\u8bd5\u8981\u6c42",
+      "target": "specs_2026_06_29_tavily_search_tool_design_\u540e\u7aef",
+      "confidence_score": 1.0
     },
     {
       "relation": "contains",
@@ -93777,5 +95640,5 @@
       "source_file": "docs/superpowers/specs/2026-06-23-agent-harness-governance-platform-design.md"
     }
   ],
-  "built_at_commit": "eb6713201cd6e6828f5711d169adc3939907f49a"
+  "built_at_commit": "18f428292cf2fe5c195b85e2754e58becbe30d25"
 }

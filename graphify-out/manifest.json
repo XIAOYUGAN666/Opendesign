@@ -125,8 +125,8 @@
     "semantic_hash": ""
   },
   "apps/agent-server/pyproject.toml": {
-    "mtime": 1782645091.8069253,
-    "ast_hash": "49012c71bf38bc304d0fadc7fb4bdebb",
+    "mtime": 1782742913.137206,
+    "ast_hash": "f29fd64b49a9b4c87ae719c76783438a",
     "semantic_hash": ""
   },
   "apps/agent-server/tests/settings/test_settings.py": {
@@ -330,8 +330,8 @@
     "semantic_hash": ""
   },
   "apps/desktop-host/src/assistant/ThreadModelSelector.tsx": {
-    "mtime": 1782725301.7300668,
-    "ast_hash": "00612c48e488d83e5d82a9c8266f922a",
+    "mtime": 1782743351.3171842,
+    "ast_hash": "1069e018adc46746da581236cdb3d039",
     "semantic_hash": ""
   },
   "apps/desktop-host/src/assistant/ThreadView.tsx": {
@@ -340,8 +340,8 @@
     "semantic_hash": ""
   },
   "apps/desktop-host/src/assistant/modelCatalog.ts": {
-    "mtime": 1782737007.2297604,
-    "ast_hash": "0f4fa6b058270729e567ab71d7a9c334",
+    "mtime": 1782743154.8819344,
+    "ast_hash": "0127a71d1559803c331536e3f7bd76f2",
     "semantic_hash": ""
   },
   "apps/desktop-host/src/components/assistant-ui/attachment.tsx": {
@@ -540,8 +540,8 @@
     "semantic_hash": "ade0e67611452b37d73a3f8f45687c61"
   },
   "apps/desktop-host/src/test/ComposerToolBar.test.tsx": {
-    "mtime": 1782583919.0742064,
-    "ast_hash": "49c08079df452f1385579b7fd336ef32",
+    "mtime": 1782743208.774965,
+    "ast_hash": "c9305266277cab2d1e405dee9c6308d4",
     "semantic_hash": ""
   },
   "apps/desktop-host/src/test/PluginWorkspace.test.tsx": {
@@ -555,8 +555,8 @@
     "semantic_hash": "d2680e1bed0bf7a9faca8fb0259b5592"
   },
   "apps/desktop-host/src/test/ThreadModelSelector.test.tsx": {
-    "mtime": 1782736903.3709683,
-    "ast_hash": "12d42412285f49aab434004e8e8bfbe8",
+    "mtime": 1782743260.4813814,
+    "ast_hash": "2a6b8e72e6bea3438893f4f3ae61eb3b",
     "semantic_hash": ""
   },
   "apps/desktop-host/src/test/ThreadView.test.tsx": {
@@ -575,8 +575,8 @@
     "semantic_hash": ""
   },
   "apps/desktop-host/src/test/modelSelection.test.ts": {
-    "mtime": 1782736894.420797,
-    "ast_hash": "d4e1a2c95081df2ca75a2068a5d08e15",
+    "mtime": 1782743125.7407825,
+    "ast_hash": "9aa842d05ba21ac16c5bd38688dca8e6",
     "semantic_hash": ""
   },
   "apps/desktop-host/src/test/registryBaseline.test.ts": {
@@ -590,8 +590,8 @@
     "semantic_hash": "522e3714e0d342c9b24b23367d8a85b2"
   },
   "apps/desktop-host/src/tools/ComposerToolBar.tsx": {
-    "mtime": 1782583863.8552887,
-    "ast_hash": "e0c3d80baf298306f6abbff2d970be77",
+    "mtime": 1782743306.1861775,
+    "ast_hash": "f4ec0c503e4dcc663cc06241e125a60f",
     "semantic_hash": ""
   },
   "apps/desktop-host/tsconfig.json": {
@@ -1665,13 +1665,13 @@
     "semantic_hash": ""
   },
   "apps/agent-server/tests/agent/test_models.py": {
-    "mtime": 1782737115.8326538,
-    "ast_hash": "42bdc198168979067af75c90b723b2f3",
+    "mtime": 1782742963.75633,
+    "ast_hash": "07e32dda5aa8fd76073a168572fbab1d",
     "semantic_hash": ""
   },
   "apps/agent-server/tests/agent/test_params.py": {
-    "mtime": 1782732049.1487124,
-    "ast_hash": "7914be18b6d9e1c43b1964428963e2f7",
+    "mtime": 1782743067.9058225,
+    "ast_hash": "35f3aabfce9b9b3694edfbae0586dae2",
     "semantic_hash": ""
   },
   "apps/agent-server/tests/agent/test_permissions.py": {
@@ -1685,8 +1685,8 @@
     "semantic_hash": ""
   },
   "apps/agent-server/tests/agent/test_tools.py": {
-    "mtime": 1782658769.7174988,
-    "ast_hash": "74242c6117c5abde8978db489627fcad",
+    "mtime": 1782743441.3984816,
+    "ast_hash": "4f82d82c433ebbbbc7702a1cf957d342",
     "semantic_hash": ""
   },
   "apps/agent-server/tests/evals/test_langsmith_official_boundary.py": {
@@ -1760,8 +1760,8 @@
     "semantic_hash": ""
   },
   "apps/agent-server/app/agent/params/middleware/runtime_model.py": {
-    "mtime": 1782737093.95184,
-    "ast_hash": "08b1717d46a62d6ffa4cec3e3fd7ac6f",
+    "mtime": 1782743001.583165,
+    "ast_hash": "188e7908636a5e4c571b358ee8e13b77",
     "semantic_hash": ""
   },
   "apps/agent-server/app/agent/params/model/__init__.py": {
@@ -1820,8 +1820,8 @@
     "semantic_hash": ""
   },
   "apps/agent-server/app/agent/params/tools/native.py": {
-    "mtime": 1782697461.1280718,
-    "ast_hash": "5c177da15a6245f8879691a0f830f001",
+    "mtime": 1782742921.942345,
+    "ast_hash": "7633617757949ca7865b6f627b16d2e4",
     "semantic_hash": ""
   },
   "apps/agent-server/tests/agent/test_params_package_boundaries.py": {
@@ -1855,8 +1855,8 @@
     "semantic_hash": ""
   },
   "apps/agent-server/app/agent/params/middleware/factory.py": {
-    "mtime": 1782732278.508261,
-    "ast_hash": "0eb361ed6942e7a33f97378fd4da145a",
+    "mtime": 1782743084.2940202,
+    "ast_hash": "33588674cdd1c6d6126c80ba7b33c2df",
     "semantic_hash": ""
   },
   "apps/agent-server/app/agent/params/model/catalog.py": {
@@ -1920,8 +1920,8 @@
     "semantic_hash": ""
   },
   "apps/desktop-host/src/assistant/langchainReactContextBridge.test.ts": {
-    "mtime": 1782725295.7107155,
-    "ast_hash": "f3b375253262d2650c640cd98e8147b0",
+    "mtime": 1782743382.54721,
+    "ast_hash": "0a61d815d5e99ee2deb8f2d1ca2fe98e",
     "semantic_hash": ""
   },
   "apps/desktop-host/src/assistant/langchainReactContextBridge.ts": {
@@ -1947,6 +1947,36 @@
   "apps/agent-server/app/agent/params/model/deepseek.py": {
     "mtime": 1782737099.7478478,
     "ast_hash": "29a682eb01f900ef22ce8f3b04d663ec",
+    "semantic_hash": ""
+  },
+  "apps/agent-server/app/agent/params/middleware/runtime_context.py": {
+    "mtime": 1782742981.6862695,
+    "ast_hash": "76aa3396e978b193fded07ded9bd8136",
+    "semantic_hash": ""
+  },
+  "apps/agent-server/app/agent/params/middleware/runtime_tools.py": {
+    "mtime": 1782742991.4825468,
+    "ast_hash": "26fe86160198c7bf985a1a9eb1bb2756",
+    "semantic_hash": ""
+  },
+  "apps/agent-server/tests/agent/test_native_tools.py": {
+    "mtime": 1782742889.1316705,
+    "ast_hash": "f53b1d3aeffc7b6c326519182219de9c",
+    "semantic_hash": ""
+  },
+  "apps/agent-server/tests/agent/test_runtime_tool_selection.py": {
+    "mtime": 1782742956.569482,
+    "ast_hash": "1a2428d8e2048849ac093fde780f9105",
+    "semantic_hash": ""
+  },
+  "docs/superpowers/plans/2026-06-29-tavily-search-tool-implementation.md": {
+    "mtime": 1782742694.6790426,
+    "ast_hash": "ae648213788fd52d73f950f7c79215b7",
+    "semantic_hash": ""
+  },
+  "docs/superpowers/specs/2026-06-29-tavily-search-tool-design.md": {
+    "mtime": 1782741215.5989227,
+    "ast_hash": "463d7ec3d66af4e7039c031bd673215d",
     "semantic_hash": ""
   }
 }
