@@ -13,7 +13,6 @@ from app.agent.params.coverage import (
     PARAMETER_COVERAGE,
     validate_assembled_params,
 )
-from app.agent.params.middleware.missing_mcp_config import MissingMcpServerConfigMiddleware
 from app.agent.params.model import ModelEnvironment
 
 
@@ -27,14 +26,8 @@ MODEL_ENV = ModelEnvironment(openai_api_key="openai", deepseek_api_key="deepseek
 
 
 async def _assemble_params(monkeypatch: pytest.MonkeyPatch):
-    async def fake_load_mcp_tools(_config):
-        return [read_status]
-
-    monkeypatch.setattr("app.agent.params.tools.factory.load_mcp_tools", fake_load_mcp_tools)
-
     return await assemble_agent_params(
         model_environment=MODEL_ENV,
-        mcp_server_config={"test": {"transport": "http", "url": "http://127.0.0.1:8765/mcp"}},
         logger=logging.getLogger("test"),
     )
 
@@ -100,23 +93,16 @@ async def test_params_include_official_deep_agent_kwargs(monkeypatch: pytest.Mon
     assert set(params) == ACTIVE_CREATE_DEEP_AGENT_PARAM_NAMES
     assert params["model"] is not None
     tool_names = [tool.name for tool in params["tools"]]
-    assert tool_names == ["web_search", "read_status"]
+    assert tool_names == ["web_search"]
     assert "read_context_status" not in tool_names
     assert "search_project_knowledge" not in tool_names
-    assert read_status in params["tools"]
     assert params["context_schema"].__name__ == "AgentRuntimeContext"
     assert "response_format" in params
-    assert "interrupt_on" in params
-    missing_mcp_middleware = next(
-        item
-        for item in params["middleware"]
-        if isinstance(item, MissingMcpServerConfigMiddleware)
-    )
-    assert missing_mcp_middleware.configured_servers == frozenset({"test"})
+    assert params["interrupt_on"] == {"write_file": True, "edit_file": True}
     middleware_type_names = [type(item).__name__ for item in params["middleware"]]
     assert middleware_type_names == [
-        "MissingMcpServerConfigMiddleware",
         "runtime_tool_selector",
+        "RuntimeMCPToolsMiddleware",
         "dynamic_model_switcher",
     ]
     assert "skills" in params

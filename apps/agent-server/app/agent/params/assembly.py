@@ -21,18 +21,15 @@ from app.agent.params.tools import create_tools_param
 async def assemble_agent_params(
     *,
     model_environment: ModelEnvironment,
-    mcp_server_config: dict[str, dict[str, str]],
     logger: logging.Logger,
 ) -> dict[str, Any]:
-    tools = await create_tools_param(mcp_server_config)
-    tool_names = [str(getattr(tool, "name", "")) for tool in tools]
+    tools = await create_tools_param()
 
     params: dict[str, Any] = {
         "model": create_model_param(model_environment=model_environment),
         "tools": tools,
         "system_prompt": create_system_prompt_param(),
         "middleware": create_middleware_param(
-            configured_mcp_servers=set(mcp_server_config),
             model_environment=model_environment,
             logger=logger,
         ),
@@ -40,7 +37,7 @@ async def assemble_agent_params(
         "skills": create_skills_param(),
         "permissions": create_permissions_param(),
         "backend": create_backend_param(),
-        "interrupt_on": create_interrupt_on(tool_names),
+        "interrupt_on": create_interrupt_on(),
         "response_format": AgentArtifact,
         "context_schema": AgentRuntimeContext,
     }

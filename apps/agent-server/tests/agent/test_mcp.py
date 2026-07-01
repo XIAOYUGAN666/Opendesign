@@ -1,59 +1,24 @@
-import json
+from __future__ import annotations
+
 from pathlib import Path
 
-import pytest
-
-from app.agent.params.tools.mcp import McpServerConfigError, read_mcp_server_config
-
-
-def test_reads_only_official_http_config(tmp_path: Path) -> None:
-    path = tmp_path / "mcp.json"
-    path.write_text(
-        json.dumps(
-            {
-                "servers": {
-                    "dlubal-rfem-mcp_server": {
-                        "transport": "http",
-                        "url": "http://127.0.0.1:8765/mcp",
-                        "enabled": True,
-                        "tools": ["dlubal_rfem_health_check"],
-                    }
-                }
-            }
-        ),
-        encoding="utf-8",
-    )
-
-    config = read_mcp_server_config(path)
-
-    assert config == {
-        "dlubal-rfem-mcp_server": {
-            "transport": "http",
-            "url": "http://127.0.0.1:8765/mcp",
-        }
-    }
+from app.agent.params.middleware.runtime_mcp import (
+    RFEM_MCP_ENDPOINT,
+    build_rfem_mcp_server_config,
+)
 
 
-def test_rejects_process_fields(tmp_path: Path) -> None:
-    path = tmp_path / "mcp.json"
-    path.write_text(
-        json.dumps(
-            {
-                "servers": {
-                    "bad": {
-                        "transport": "http",
-                        "url": "http://127.0.0.1:8765/mcp",
-                        "command": "uv",
-                    }
-                }
-            }
-        ),
-        encoding="utf-8",
-    )
+def test_rfem_mcp_endpoint_is_fixed(monkeypatch) -> None:
+    monkeypatch.setenv("OPENDESIGN_MCP_SERVER_CONFIG_PATH", "ignored.json")
+    monkeypatch.setenv("RFEM_MCP_ENDPOINT", "http://127.0.0.1:9999/mcp")
 
-    with pytest.raises(McpServerConfigError, match="forbidden"):
-        read_mcp_server_config(path)
+    assert build_rfem_mcp_server_config()["dlubal_rfem"]["url"] == RFEM_MCP_ENDPOINT
+    assert RFEM_MCP_ENDPOINT == "http://127.0.0.1:8765/mcp"
 
 
-def test_missing_config_returns_empty_mapping(tmp_path: Path) -> None:
-    assert read_mcp_server_config(tmp_path / "missing.json") == {}
+def test_agent_server_does_not_read_current_json_for_mcp_tools() -> None:
+    agent_source = Path("app/agent/agent.py").read_text(encoding="utf-8")
+
+    assert "OPENDESIGN_MCP_SERVER_CONFIG_PATH" not in agent_source
+    assert "mcp_server_config_path" not in agent_source
+    assert "read_mcp_server_config" not in agent_source
