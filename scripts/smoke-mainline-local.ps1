@@ -47,13 +47,13 @@ function Assert-NoLegacyMainline {
     "scripts"
   )
   $files = foreach ($path in $paths) {
-    Get-ChildItem -Path (Join-Path $root $path) -Recurse -File
+    Get-ChildItem -Path (Join-Path $root $path) -Recurse -File -ErrorAction SilentlyContinue
   }
   $scriptPath = $PSCommandPath
   $matches = $files |
     Where-Object {
       $_.FullName -ne $scriptPath -and
-      $_.FullName -notmatch "\\(__pycache__|\.pytest_cache|\.langgraph_api|\.venv|\.run|\.uv-cache|node_modules|dist|target|[^\\]+\.egg-info)\\"
+      $_.FullName -notmatch "\\(__pycache__|\.pytest_cache|\.langgraph_api|\.venv|\.tmp|\.run|\.uv-cache|node_modules|dist|target|[^\\]+\.egg-info)\\"
     } |
     Select-String -Pattern $patterns
   if ($matches) {

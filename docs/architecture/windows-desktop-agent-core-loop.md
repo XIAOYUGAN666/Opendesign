@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-28
+Last Updated: 2026-07-01
 
 本文档描述当前 Windows 桌面智能体主线闭环。后端主线已经迁到 LangGraph Agent Server + Deep Agents：Desktop Host / assistant-ui 表达用户意图和展示状态，Tauri 管理本地 MCP server 生命周期，Agent Server 导出的 `agent` 是通过 `create_deep_agent(...)` 组装的 LangChain OSS mainline。
 
@@ -15,14 +15,15 @@ Desktop / assistant-ui
 Tauri Desktop Host
   -> MCP server lifecycle: install / start / stop / health / port / process
   -> process supervisor
-  -> official MCP config
+  -> FastMCP server-level tool visibility control
 
 LangGraph Agent Server
   -> Deep Agents mainline
       -> assemble create_deep_agent official parameters
       -> validate allowlisted runtime model context
-      -> load LangChain tools and MCP adapter tools
-      -> configure HITL interrupt_on policy
+      -> load native LangChain tools
+      -> discover first-party RFEM MCP tools at model/tool-call runtime
+      -> configure static interrupt_on and annotation-driven runtime MCP HITL policy
       -> expose structured artifact schema
       -> trace/eval
 
@@ -36,19 +37,19 @@ Deep Agents
 ## Agent Server 主线
 
 - `apps/agent-server/langgraph.json` 是本地 LangGraph Agent Server graph 配置，`agent` 指向 `./app/agent/agent.py:make_agent`。
-- `apps/agent-server/app/agent/` 是 LangChain OSS 主线的薄组装层，负责把 model allowlist、runtime context、LangChain tools、MCP adapter tools、Deep Agents skills、subagents、backend、`interrupt_on` 和 structured artifact schema 传给 `create_deep_agent(...)`。
+- `apps/agent-server/app/agent/` 是 LangChain OSS 主线的薄组装层，负责把 model allowlist、runtime context、native LangChain tools、runtime MCP discovery/execution middleware、Deep Agents skills、subagents、backend、`interrupt_on` 和 structured artifact schema 传给 `create_deep_agent(...)`。
 - `apps/agent-server/app/agent/params/` 是 `create_deep_agent` 参数适配包：`assembly.py` 唯一汇总 kwargs，`coverage.py` 覆盖官方完整参数签名，根目录只保留官方 18 个参数目录，参数目录内部文件只服务对应参数；它不是自研配置框架、连接器层或 workflow 系统。
-- Agent Server 只消费官方 MCP server config，不安装、启动、停止或管理本地 MCP server 进程。
+- 对第一方 `dlubal-rfem` provider，Agent Server 使用固定本地端点 `http://127.0.0.1:8765/mcp`，并通过 `langchain-mcp-adapters` 在模型调用和工具调用运行时发现/执行工具。Desktop/Tauri 仍是唯一的本地进程管理者，并通过本地 FastMCP custom route 控制 FastMCP server-level visibility。Agent Server 不读取 `%APPDATA%/OpenDesign/mcp-server-config/current.json`，不接受该端点的环境变量覆盖，也不在 `create_deep_agent(..., tools=[...])` 中预注册 RFEM MCP tools。
 - 已删除的旧控制面和 RFEM 默认入口不是当前主线事实来源。
 
 当前实现状态：
 
-- 已落地：`make_agent`、official MCP config reader、missing MCP config interrupt、model allowlist/runtime context、native context tools、MCP adapter tools、structured artifact schema、`CompositeBackend(default=StateBackend(), routes={"/skills/": FilesystemBackend(...)})`、磁盘 `/skills/` 入口、一个 `context-researcher` subagent、mainline eval canary。
-- 预留或未完成：更多产品/领域 Deep Agents skills 尚未创建；Knowledge/RAG 只有占位 tool；长期 memory/store、项目级 skill namespace、生产 auth/authorization 和真实 RFEM E2E 仍需后续补齐。
+- 已落地：`make_agent`、model allowlist/runtime context、native read-only context tools、runtime RFEM MCP discovery/execution middleware、FastMCP annotations-driven RFEM MCP HITL policy、Desktop/Tauri 可见工具展示和 FastMCP server-level visibility 控制、structured artifact schema、`CompositeBackend(default=StateBackend(), routes={"/skills/": FilesystemBackend(...)})`、磁盘 `/skills/` 入口、一个 `context-researcher` subagent、mainline eval canary。
+- 预留或未完成：更多产品/领域 Deep Agents skills 尚未创建；Knowledge/RAG 只有占位 tool；长期 memory/store、项目级 skill namespace、生产 auth/authorization、用户自管理任意 MCP server、remote MCP endpoints、per-session FastMCP visibility 和真实 RFEM E2E 仍需后续补齐。
 
 ## Source Of Truth
 
-后端主线的事实来源是 `apps/agent-server/langgraph.json` 和 `apps/agent-server/app/agent/`。模型选择、runtime context、MCP tools、HITL policy 和 artifact schema 都通过 `create_deep_agent(...)` 官方参数组装。
+后端主线的事实来源是 `apps/agent-server/langgraph.json` 和 `apps/agent-server/app/agent/`。模型选择、runtime context、native tools、runtime MCP discovery middleware、HITL policy 和 artifact schema 都通过 `create_deep_agent(...)` 官方参数组装。
 
 Desktop Host 侧的本地 MCP server 生命周期管理不得替代 Agent Server 的 Deep Agents mainline，也不得作为当前后端主线入口。
 
@@ -64,9 +65,10 @@ Desktop Host 侧的本地 MCP server 生命周期管理不得替代 Agent Server
 ### MCP Server 控制面边界
 
 - Desktop-host 是本地 MCP server 的唯一 process manager，负责 install/start/stop/health/port/process。
-- Agent Server 不安装、启动、停止或管理本地 MCP 进程，只读取 official MCP server config：`{"servers":{"<server-id>":{"transport":"http","url":"http://127.0.0.1:<port>/mcp"}}}`。
+- 对第一方 `dlubal-rfem` provider，Agent Server 固定连接 `http://127.0.0.1:8765/mcp`；它不安装、启动、停止或管理本地 MCP 进程，也不读取 `%APPDATA%/OpenDesign/mcp-server-config/current.json` 作为 RFEM endpoint 来源。
 - 本地 MCP server 的 command、cwd、env、port 和 process id 只存在 desktop-host 私有 runtime state 中，不写入 Agent Server 消费的 config。
-- 本地 MCP server 包由 FastMCP 构建；工具 schema、工具列表和调用协议来自 FastMCP / MCP，不维护自研 manifest 副本。
+- 本地 MCP server 包由 FastMCP 构建；工具 schema、工具列表、annotations、tags 和调用协议来自 FastMCP / MCP，不维护自研 manifest 副本。
+- Desktop/Tauri 只通过 FastMCP custom route 查询/切换 server-level visible tools；当前不是 per-session visibility。
 - `dlubal-rfem` 只作为显式启用的外部 MCP provider 和 E2E 验收对象，不是主线内置工具、默认 provider、内置 skill 或业务 workflow。
 
 ## 主流程
@@ -83,8 +85,9 @@ sequenceDiagram
     User->>UI: 发送任务
     UI->>Agent: LangGraph stream run
     Agent->>Mainline: create_deep_agent official params
+    Mainline->>Provider: runtime discover RFEM MCP tools when needed
     Mainline->>Mainline: context acquisition / todos / subagents / HITL
-    Mainline->>Provider: LangChain or MCP adapter tool call
+    Mainline->>Provider: native LangChain or runtime MCP tool call
     Provider-->>Mainline: tool result
     Mainline-->>UI: streamed messages / todos / artifact state
 ```
@@ -97,17 +100,19 @@ sequenceDiagram
     participant Tauri as "Tauri MCP commands"
     participant Runtime as "MCP server runtime supervisor"
     participant Proc as "Local MCP server process"
-    participant Agent as "Agent Server MCP client"
+    participant Agent as "Agent Server runtime MCP client"
 
-    UI->>Tauri: install/start/stop/health
+    UI->>Tauri: install/start/stop/health/list tools/set visibility
     Tauri->>Runtime: allocate port and supervise process
     Runtime->>Proc: start server.py with PORT
-    Runtime-->>Agent: official MCP config {"servers":{"id":{"transport":"http","url":".../mcp"}}}
+    Tauri->>Proc: GET/POST /opendesign/visibility/tools
+    Agent->>Proc: discover/call tools over fixed http://127.0.0.1:8765/mcp
+    Proc-->>Agent: FastMCP tool metadata/result
 ```
 
 ## HITL
 
-软件写入、执行、导出等高风险操作必须作为 LangChain/Deep Agents side-effect tool 进入 `interrupt_on`。前端只提交 approve/edit/reject/respond，后端通过官方 HITL / interrupt-resume 语义决定是否执行。
+软件写入、执行、导出等高风险操作必须通过 LangChain/Deep Agents 官方 HITL / interrupt-resume 语义。内置文件写入工具仍由静态 `interrupt_on` 覆盖；RFEM MCP tools 由 FastMCP `ToolAnnotations` 推导 runtime review policy：read-only tools 不中断，非破坏性写入允许 approve/edit/reject，破坏性或未知风险工具允许 approve/reject。前端只提交 approve/edit/reject/respond，后端按当前 tool call 和 annotations 决定是否执行。
 
 ## Persistence
 

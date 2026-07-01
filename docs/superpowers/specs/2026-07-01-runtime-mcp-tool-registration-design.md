@@ -48,7 +48,7 @@ assistant-ui
   https://docs.langchain.com/oss/python/langgraph/interrupts#interrupts-in-tools
 - FastMCP MCP Annotations：FastMCP tool 可通过 `ToolAnnotations` 或 dict 暴露 `title`、`readOnlyHint`、`destructiveHint`、`idempotentHint`、`openWorldHint`，这些 metadata 供客户端 UI 和安全控制使用，并且不消耗 LLM prompt token。  
   https://gofastmcp.com/servers/tools#mcp-annotations
-- FastMCP Component Visibility：FastMCP v3 通过 server/provider 层 `enable()` / `disable()` 控制组件可见性；disabled tool 不出现在 `list_tools` 中，也不能被调用。支持 `keys={"tool:<name>"}`、`tags={...}` 和 `only=True` allowlist。  
+- FastMCP Component Visibility：FastMCP v3 通过 server/provider 层 `enable()` / `disable()` 控制组件可见性；disabled tool 不出现在 `list_tools` 中，也不能被调用。当前实现验证的单工具 toggle 使用 `names={"<name>"}, components={"tool"}`；UI/Tauri snapshot 对外暴露稳定 key `tool:<name>`。FastMCP 还支持 `tags={...}` 和 `only=True` allowlist。
   https://gofastmcp.com/servers/tools#component-visibility  
   https://gofastmcp.com/servers/visibility
 - FastMCP v3 breaking changes：组件对象自身 `.enable()` / `.disable()` 已移除，应使用 server/provider 的 visibility API；旧 `include_tags` / `exclude_tags` 迁移为 `server.enable(tags=..., only=True)` / `server.disable(tags=...)`。  
@@ -130,8 +130,8 @@ Tauri 必须把 `dlubal-rfem` FastMCP server 绑定到本机 loopback，并在 h
 assistant-ui toggle
   -> Tauri command
   -> local FastMCP custom route on 127.0.0.1:8765
-  -> running dlubal-rfem process calls mcp.enable(keys={"tool:<name>"})
-     or mcp.disable(keys={"tool:<name>"})
+  -> running dlubal-rfem process calls mcp.enable(names={"<name>"}, components={"tool"})
+     or mcp.disable(names={"<name>"}, components={"tool"})
   -> later tools/list and Agent Server get_tools() only see enabled tools
 ```
 
@@ -207,7 +207,7 @@ sequenceDiagram
     User->>UI: 关闭 dlubal_rfem_run_rfem_script
     UI->>Tauri: set_mcp_tool_visibility(serverId, toolName, enabled=false)
     Tauri->>MCP: POST local custom route with tool key
-    MCP->>MCP: mcp.disable(keys={"tool:dlubal_rfem_run_rfem_script"})
+    MCP->>MCP: mcp.disable(names={"dlubal_rfem_run_rfem_script"}, components={"tool"})
     MCP-->>Tauri: updated visible tools snapshot
     Tauri-->>UI: 展示 run_rfem_script 已禁用
     Agent->>MCP: later MultiServerMCPClient.get_tools()
@@ -460,13 +460,13 @@ RFEM tool 分类要求：
 `dlubal-rfem` FastMCP server 必须使用 FastMCP v3 server-level visibility API：
 
 ```python
-mcp.disable(keys={"tool:dlubal_rfem_run_rfem_script"})
-mcp.enable(keys={"tool:dlubal_rfem_run_rfem_script"})
+mcp.disable(names={"dlubal_rfem_run_rfem_script"}, components={"tool"})
+mcp.enable(names={"dlubal_rfem_run_rfem_script"}, components={"tool"})
 ```
 
 约束：
 
-- 单工具 toggle 使用 `keys={"tool:<tool_name>"}`。
+- 单工具 toggle 在 FastMCP server 内使用 `names={"<tool_name>"}, components={"tool"}`；local route 和 UI snapshot 可以继续使用稳定展示 key `tool:<tool_name>`。
 - 第一版使用 blocklist 模式；默认所有 tools enabled，用户禁用的 tools 被隐藏。
 - 第一版不使用 `only=True` allowlist 作为前端逐项开关机制。
 - disabled tool 必须从 `list_tools` / MCP `tools/list` 消失。
@@ -480,8 +480,8 @@ mcp.enable(keys={"tool:dlubal_rfem_run_rfem_script"})
 
 - 使用 FastMCP 官方 `@mcp.custom_route(...)`。
 - 绑定在同一 `127.0.0.1:8765` HTTP server 上。
-- 只接受 tool component key 或 tool name，并在 server 进程内转换为 `tool:<name>` key。
-- 只调用 `mcp.enable(keys={...})` / `mcp.disable(keys={...})`。
+- 只接受 tool component key 或 tool name，并在 server 进程内归一化为 tool name。
+- 只调用 `mcp.enable(names={...}, components={"tool"})` / `mcp.disable(names={...}, components={"tool"})`。
 - 返回更新后的 visible tools snapshot，供 Tauri/前端刷新 UI。
 - 不是 MCP tool，不进入 `tools/list`，不暴露给 Agent Server tool calling。
 - 不执行 RFEM 业务动作。
@@ -670,9 +670,9 @@ MCP tool 自身返回业务错误时：
 6. `run_rfem_script` 标记 `readOnlyHint=False, destructiveHint=True`。
 7. FastMCP 暴露的 tool metadata 能被 `langchain-mcp-adapters` 转入 LangChain tool metadata。
 8. 每个 RFEM tool 都有 tags。
-9. `mcp.disable(keys={"tool:<name>"})` 后该 tool 不出现在 `list_tools`。
-10. `mcp.disable(keys={"tool:<name>"})` 后该 tool 不能被 `call_tool` 成功调用。
-11. `mcp.enable(keys={"tool:<name>"})` 后该 tool 重新出现在 `list_tools`。
+9. `mcp.disable(names={"<name>"}, components={"tool"})` 后该 tool 不出现在 `list_tools`。
+10. `mcp.disable(names={"<name>"}, components={"tool"})` 后该 tool 不能被 `call_tool` 成功调用。
+11. `mcp.enable(names={"<name>"}, components={"tool"})` 后该 tool 重新出现在 `list_tools`。
 12. 第一版不使用 `only=True` 作为单工具 toggle 默认路径。
 13. Local visibility control route 调用的是同一进程内 `mcp.enable()` / `mcp.disable()`。
 14. Local visibility control route 不进入 MCP `tools/list`。
@@ -759,7 +759,7 @@ cd D:\AI\Opendesign
 - 每次运行时探测，不做持久缓存
 - FastMCP annotations 驱动 RFEM MCP HITL
 - FastMCP server-level visibility 作为 RFEM MCP tool 启用/禁用事实源
-- 前端单工具开关使用 `mcp.enable()` / `mcp.disable()` 与 `keys={"tool:<tool_name>"}`
+- 前端单工具开关通过 local route 传入 tool name 或稳定 UI key `tool:<tool_name>`；FastMCP server 内部调用 `mcp.enable()` / `mcp.disable()` 时使用 `names={"<tool_name>"}, components={"tool"}`
 - Tauri 通过 FastMCP local custom route 请求 visibility 变更
 - Agent Server 不做 enabled/disabled 二次过滤
 - `run_calculation` 为非 read-only、非 destructive

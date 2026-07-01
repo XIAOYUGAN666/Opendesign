@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-28
+Last Updated: 2026-07-01
 Scope: Windows desktop agent mainline
 
 本文档用于本地开发、冒烟测试和手动联调。当前主线覆盖这些路径：
@@ -113,6 +113,7 @@ cd D:\AI\Opendesign
 
 - `smoke-mainline-local.ps1` 覆盖 Agent Server、desktop React、Tauri Rust 和旧主线扫描。
 - `smoke-core-loop.ps1` 覆盖 Agent Server mainline gate、desktop frontend gate 和 Tauri MCP gate。
+- `smoke-mainline-local.ps1` 的旧主线扫描会跳过 `.tmp`、`.run`、`.uv-cache`、`.venv`、`dist`、`target`、`node_modules`、`__pycache__` 和 package metadata 等临时/构建目录；这些目录不属于源码扫描事实源。
 - RFEM MCP server package pytest 需要单独运行；真实 RFEM E2E 需要安装/配置 RFEM 6，并按 evidence template 记录。
 
 ## 6. 启动桌面端开发模式
@@ -158,24 +159,15 @@ uv run python .\server.py
 http://127.0.0.1:8765/mcp
 ```
 
-### 7.2 准备 official MCP config
+### 7.2 RFEM runtime MCP endpoint
 
-Tauri 正常运行时会写入该文件。手动联调 Agent Server 时，可以先创建：
+第一方 RFEM MCP path 固定为：
 
-```powershell
-$configDir = "$env:APPDATA\OpenDesign\mcp-server-config"
-New-Item -ItemType Directory -Force $configDir | Out-Null
-@'
-{
-  "servers": {
-    "dlubal-rfem-mcp_server": {
-      "transport": "http",
-      "url": "http://127.0.0.1:8765/mcp"
-    }
-  }
-}
-'@ | Set-Content -Encoding UTF8 "$configDir\current.json"
+```txt
+http://127.0.0.1:8765/mcp
 ```
+
+Agent Server 在运行时通过 `langchain-mcp-adapters` 连接该 endpoint 发现和执行 RFEM MCP tools。手动联调不需要为 Agent Server 创建 `%APPDATA%\OpenDesign\mcp-server-config\current.json`，也不要设置 `OPENDESIGN_MCP_SERVER_CONFIG_PATH` 或 `RFEM_MCP_ENDPOINT` 来覆盖该 endpoint。Tauri/Desktop 仍可把 official MCP client config 作为本地控制面产物写入，但它不是第一方 RFEM Agent Server 工具来源。
 
 ### 7.3 终端 B：启动 LangGraph Agent Server
 
@@ -188,7 +180,6 @@ uv run langgraph dev --no-browser --host 127.0.0.1 --port 2024
 
 ```text
 OPENAI_API_KEY=
-OPENDESIGN_MCP_SERVER_CONFIG_PATH=%APPDATA%/OpenDesign/mcp-server-config/current.json
 ```
 
 如果没有可用的 `OPENAI_API_KEY`，桌面界面可能能打开，但真实 agent 对话会失败。
@@ -232,7 +223,7 @@ Get-NetTCPConnection -LocalPort 1420 -ErrorAction SilentlyContinue
 优先检查：
 
 1. LangGraph Agent Server 是否在 `127.0.0.1:2024` 运行。
-2. `%APPDATA%\OpenDesign\mcp-server-config\current.json` 是否存在且 URL 指向正在运行的 MCP server。
+2. 如果任务需要 RFEM tools，RFEM MCP server 是否在 `127.0.0.1:8765/mcp` 运行。
 3. `apps\agent-server\.env` 是否有可用的 `OPENAI_API_KEY`。
 
 ### `127.0.0.1:8765` 连接失败
@@ -258,10 +249,11 @@ cd D:\AI\Opendesign
 - `apps\desktop-host\dist\`：前端构建产物。
 - `apps\desktop-host\src-tauri\target\`：Cargo 编译缓存。
 - `.run\`：本地 smoke、pytest 临时目录和开发日志产物。
+- `.tmp\` 或子项目 `.tmp\`：pytest、LangGraph 或临时 runtime 产物，不是源码事实源。
 - `.uv-cache\`：本仓库 smoke 脚本使用的局部 `uv` 缓存目录。
 - `__pycache__\`：Python 字节码缓存。
 - `*.egg-info\`：editable install 或 Python 包元数据。
-- `%APPDATA%\OpenDesign\mcp-server-config\current.json`：Agent Server 消费的 official MCP config。
+- `%APPDATA%\OpenDesign\mcp-server-config\current.json`：Desktop Host 本地控制面或未来外部 MCP client config 产物；Agent Server 不再把它作为第一方 RFEM 工具来源。
 
 这些目录大多已在 `.gitignore` 中忽略。它们不是业务代码改动。
 
@@ -274,6 +266,8 @@ Remove-Item -Recurse -Force D:\AI\Opendesign\apps\desktop-host\node_modules
 Remove-Item -Recurse -Force D:\AI\Opendesign\apps\desktop-host\dist -ErrorAction SilentlyContinue
 Remove-Item -Recurse -Force D:\AI\Opendesign\apps\desktop-host\src-tauri\target
 Remove-Item -Recurse -Force D:\AI\Opendesign\.run -ErrorAction SilentlyContinue
+Remove-Item -Recurse -Force D:\AI\Opendesign\.tmp -ErrorAction SilentlyContinue
+Remove-Item -Recurse -Force D:\AI\Opendesign\apps\agent-server\.tmp -ErrorAction SilentlyContinue
 Remove-Item -Recurse -Force D:\AI\Opendesign\.uv-cache -ErrorAction SilentlyContinue
 Remove-Item -Recurse -Force D:\AI\Opendesign\.venvs -ErrorAction SilentlyContinue
 Remove-Item -Force "$env:APPDATA\OpenDesign\mcp-server-config\current.json" -ErrorAction SilentlyContinue
@@ -294,3 +288,35 @@ git status --short
 cd D:\AI\Opendesign
 .\scripts\smoke-mainline-local.ps1
 ```
+
+## 12. 最近验证记录
+
+2026-07-01 runtime MCP tool registration 变更后实际执行：
+
+```powershell
+cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem
+uv run --extra test python -m pytest -q
+# 63 passed
+
+cd D:\AI\Opendesign\apps\agent-server
+uv run python -m pytest -q
+# 76 passed
+
+cd D:\AI\Opendesign\apps\desktop-host
+npm test
+# 22 test files, 51 tests passed
+npm run build
+# passed; Vite emitted existing large chunk warnings
+
+cd D:\AI\Opendesign\apps\desktop-host\src-tauri
+cargo test
+# passed
+cargo check
+# passed
+
+cd D:\AI\Opendesign
+.\scripts\smoke-mainline-local.ps1
+# passed after legacy scan excluded inaccessible .tmp artifacts
+```
+
+真实 RFEM E2E 未包含在自动 smoke 中；该项仍需要本机 RFEM 6 安装/授权和人工 evidence。
