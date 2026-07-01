@@ -4,15 +4,19 @@ from dataclasses import dataclass
 from typing import Any
 
 import pytest
+from langchain_core.messages import ToolMessage
 from langchain_core.tools import tool
 from langgraph.runtime import Runtime
 
 from app.agent.params.context_schema import AgentRuntimeContext
 from app.agent.params.middleware.runtime_mcp import (
+    HITLDecisionError,
+    McpReviewPolicy,
     RFEM_MCP_ENDPOINT,
     RFEM_MCP_SERVER_NAME,
     RuntimeMCPToolsMiddleware,
     build_rfem_mcp_server_config,
+    policy_from_metadata,
 )
 
 
@@ -97,3 +101,111 @@ async def test_awrap_model_call_ignores_unavailable_endpoint() -> None:
         return tool_names(updated.tools)
 
     assert await middleware.awrap_model_call(request, handler) == ["static_tool"]
+
+
+def test_policy_allows_readonly_without_interrupt() -> None:
+    assert policy_from_metadata({"readOnlyHint": True}) == McpReviewPolicy(
+        should_interrupt=False,
+        allowed_decisions=(),
+    )
+
+
+def test_policy_allows_edit_for_non_destructive_writes() -> None:
+    assert policy_from_metadata(
+        {"readOnlyHint": False, "destructiveHint": False}
+    ) == McpReviewPolicy(
+        should_interrupt=True,
+        allowed_decisions=("approve", "edit", "reject"),
+    )
+
+
+def test_policy_denies_edit_for_destructive_or_missing_metadata() -> None:
+    assert policy_from_metadata(
+        {"readOnlyHint": False, "destructiveHint": True}
+    ) == McpReviewPolicy(
+        should_interrupt=True,
+        allowed_decisions=("approve", "reject"),
+    )
+    assert policy_from_metadata({}) == McpReviewPolicy(
+        should_interrupt=True,
+        allowed_decisions=("approve", "reject"),
+    )
+
+
+def test_reject_decision_returns_tool_message() -> None:
+    middleware = RuntimeMCPToolsMiddleware(
+        client_factory=lambda: FakeClient([dynamic_tool]),
+        interrupt_fn=lambda payload: {"decisions": [{"type": "reject"}]},
+    )
+    result = middleware.apply_human_decision(
+        tool_call={
+            "name": "dynamic_tool",
+            "args": {},
+            "id": "call-1",
+            "type": "tool_call",
+        },
+        policy=McpReviewPolicy(
+            should_interrupt=True,
+            allowed_decisions=("approve", "reject"),
+        ),
+        metadata={"title": "Dynamic Tool"},
+    )
+
+    assert isinstance(result, ToolMessage)
+    assert result.tool_call_id == "call-1"
+    assert result.status == "error"
+    assert "rejected" in str(result.content).lower()
+
+
+def test_respond_decision_is_invalid_for_rfem_tools() -> None:
+    middleware = RuntimeMCPToolsMiddleware(
+        client_factory=lambda: FakeClient([dynamic_tool]),
+        interrupt_fn=lambda payload: {"decisions": [{"type": "respond"}]},
+    )
+
+    with pytest.raises(HITLDecisionError, match="respond"):
+        middleware.apply_human_decision(
+            tool_call={
+                "name": "dynamic_tool",
+                "args": {},
+                "id": "call-1",
+                "type": "tool_call",
+            },
+            policy=McpReviewPolicy(
+                should_interrupt=True,
+                allowed_decisions=("approve", "reject"),
+            ),
+            metadata={"title": "Dynamic Tool"},
+        )
+
+
+def test_edit_cannot_change_tool_name() -> None:
+    middleware = RuntimeMCPToolsMiddleware(
+        client_factory=lambda: FakeClient([dynamic_tool]),
+        interrupt_fn=lambda payload: {
+            "decisions": [
+                {
+                    "type": "edit",
+                    "edited_action": {
+                        "name": "other_tool",
+                        "args": {},
+                    },
+                }
+            ]
+        },
+    )
+
+    with pytest.raises(HITLDecisionError, match="tool name"):
+        middleware.apply_human_decision(
+            tool_call={
+                "name": "dynamic_tool",
+                "args": {"value": 1},
+                "id": "call-1",
+                "type": "tool_call",
+            },
+            policy=McpReviewPolicy(
+                should_interrupt=True,
+                allowed_decisions=("approve", "edit", "reject"),
+            ),
+            metadata={"title": "Dynamic Tool"},
+        )
