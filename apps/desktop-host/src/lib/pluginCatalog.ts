@@ -8,3 +8,16 @@ export type PluginCatalogEntry = {
   kind: "mcp" | "native" | "frontend";
   installState: PluginInstallState;
 };
+
+export type McpVisibleTool = {
+  key: string;
+  name: string;
+  title?: string;
+  description?: string;
+  tags: string[];
+};
+
+export type McpVisibleToolsSnapshot = {
+  serverId: string;
+  tools: McpVisibleTool[];
+};

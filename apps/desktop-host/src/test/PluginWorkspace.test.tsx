@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PluginCatalogSidebar } from "../plugins/PluginCatalogSidebar";
 import { PluginDetailsView } from "../plugins/PluginDetailsView";
-import type { PluginCatalogEntry } from "../lib/pluginCatalog";
+import type { McpVisibleTool, PluginCatalogEntry } from "../lib/pluginCatalog";
 import type { ToolCallHistoryRecord } from "../lib/toolHistory";
 import type {
   McpServerItem,
@@ -18,7 +18,10 @@ const mocks = vi.hoisted(() => ({
   catalog: [] as PluginCatalogEntry[],
   server: null as McpServerItem | null,
   history: [] as ToolCallHistoryRecord[],
+  visibleTools: [] as McpVisibleTool[],
   mutatingServerId: null as string | null,
+  refreshTools: vi.fn(),
+  setToolVisibility: vi.fn(),
 }));
 
 const RFEM_SERVER_ID = "dlubal-rfem-mcp_server";
@@ -35,6 +38,9 @@ vi.mock("@/mcp/McpServerManagerProvider", () => ({
     startServer: mocks.startServer,
     stopServer: mocks.stopServer,
     refreshHealth: mocks.refreshHealth,
+    visibleToolsForServer: () => mocks.visibleTools,
+    refreshTools: mocks.refreshTools,
+    setToolVisibility: mocks.setToolVisibility,
     reload: vi.fn(),
     serverById: (serverId: string) =>
       mocks.server?.serverId === serverId ? mocks.server : null,
@@ -63,6 +69,7 @@ describe("plugin workspace", () => {
     mocks.catalog = [rfemPlugin("not_installed")];
     mocks.server = null;
     mocks.history = [];
+    mocks.visibleTools = [];
     mocks.mutatingServerId = null;
   });
 
@@ -110,5 +117,47 @@ describe("plugin workspace", () => {
     expect(screen.getByRole("button", { name: "重新检查" })).toBeInTheDocument();
     expect(screen.getByText("http://127.0.0.1:8765/mcp")).toBeInTheDocument();
     expect(screen.getByText("dlubal_rfem_health_check")).toBeInTheDocument();
+  });
+
+  it("shows visible MCP tools and disables a selected tool", async () => {
+    const user = userEvent.setup();
+    mocks.catalog = [rfemPlugin("installed")];
+    mocks.server = {
+      serverId: RFEM_SERVER_ID,
+      status: "running",
+      url: "http://127.0.0.1:8765/mcp",
+    };
+    mocks.visibleTools = [
+      {
+        key: "tool:dlubal_rfem_health_check",
+        name: "dlubal_rfem_health_check",
+        title: "Read RFEM health",
+        description: "Read MCP server and RFEM connection health.",
+        tags: ["rfem", "read", "health"],
+      },
+      {
+        key: "tool:dlubal_rfem_run_rfem_script",
+        name: "dlubal_rfem_run_rfem_script",
+        title: "Run RFEM script",
+        description: "Execute validated Python with app, rfem, and math.",
+        tags: ["rfem", "execute", "script", "destructive"],
+      },
+    ];
+
+    render(<PluginDetailsView pluginId={RFEM_SERVER_ID} />);
+
+    expect(screen.getByRole("heading", { name: "MCP 工具" })).toBeInTheDocument();
+    expect(screen.getByText("Read RFEM health")).toBeInTheDocument();
+    expect(screen.getByText("Run RFEM script")).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("switch", { name: "禁用 dlubal_rfem_run_rfem_script" }),
+    );
+
+    expect(mocks.setToolVisibility).toHaveBeenCalledWith(
+      RFEM_SERVER_ID,
+      "dlubal_rfem_run_rfem_script",
+      false,
+    );
   });
 });

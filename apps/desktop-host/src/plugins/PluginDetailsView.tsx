@@ -35,6 +35,7 @@ export function PluginDetailsView({ pluginId }: PluginDetailsViewProps) {
   const isInstalled = plugin.installState === "installed" || status !== "not_installed";
   const isRunning = status === "running";
   const isMutating = manager.mutatingServerId === plugin.id || manager.isMutating;
+  const visibleTools = manager.visibleToolsForServer(plugin.id);
   const history = manager.history.filter(
     (record) => record.providerId === plugin.id,
   );
@@ -122,6 +123,66 @@ export function PluginDetailsView({ pluginId }: PluginDetailsViewProps) {
 
         {isInstalled ? (
           <section className="space-y-2">
+            {isRunning ? (
+              <section className="mb-6 space-y-2">
+                <div className="flex items-center justify-between gap-3">
+                  <h2 className="text-sm font-medium">MCP 工具</h2>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void manager.refreshTools(plugin.id)}
+                    disabled={isMutating}
+                  >
+                    <RefreshCwIcon className="size-4" />
+                    刷新工具
+                  </Button>
+                </div>
+                <ul className="space-y-1.5" aria-label="MCP 工具">
+                  {visibleTools.map((tool) => (
+                    <li
+                      key={tool.key}
+                      className="flex items-center justify-between gap-3 rounded-lg border border-border/60 px-3 py-2 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <div className="truncate font-medium">
+                          {tool.title || tool.name}
+                        </div>
+                        <div className="truncate font-mono text-muted-foreground">
+                          {tool.name}
+                        </div>
+                        <div className="mt-1 flex flex-wrap gap-1 text-muted-foreground">
+                          {tool.tags.map((tag) => (
+                            <span key={tag} className="rounded border px-1 py-0.5">
+                              {tag}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked="true"
+                        aria-label={"禁用 " + tool.name}
+                        disabled={isMutating}
+                        onClick={() =>
+                          void manager.setToolVisibility(plugin.id, tool.name, false)
+                        }
+                        className="inline-flex h-6 w-10 shrink-0 items-center rounded-full bg-emerald-600 px-1 disabled:opacity-50"
+                      >
+                        <span className="size-4 translate-x-4 rounded-full bg-white" />
+                      </button>
+                    </li>
+                  ))}
+                  {visibleTools.length === 0 ? (
+                    <li className="rounded-lg border border-dashed px-3 py-6 text-center text-sm text-muted-foreground">
+                      当前没有可见工具
+                    </li>
+                  ) : null}
+                </ul>
+              </section>
+            ) : null}
+
             <h2 className="text-sm font-medium">最近调用</h2>
             <ul className="space-y-1.5" aria-label="最近调用">
               {history.map((record) => (

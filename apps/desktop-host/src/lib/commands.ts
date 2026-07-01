@@ -1,5 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { PluginCatalogEntry } from "./pluginCatalog";
+import type {
+  McpVisibleToolsSnapshot,
+  PluginCatalogEntry,
+} from "./pluginCatalog";
 import type { ToolCallHistoryRecord } from "./toolHistory";
 
 export function startAgentServer(): Promise<void> {
@@ -24,6 +27,18 @@ export function stopMcpServer(serverId: string): Promise<void> {
 
 export function refreshMcpHealth(serverId: string): Promise<void> {
   return invoke("refresh_mcp_health", { serverId });
+}
+
+export function listMcpTools(serverId: string): Promise<McpVisibleToolsSnapshot> {
+  return invoke("list_mcp_tools", { serverId });
+}
+
+export function setMcpToolVisibility(
+  serverId: string,
+  toolName: string,
+  enabled: boolean,
+): Promise<McpVisibleToolsSnapshot> {
+  return invoke("set_mcp_tool_visibility", { serverId, toolName, enabled });
 }
 
 export function listRecentToolCalls(

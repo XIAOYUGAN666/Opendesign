@@ -9,13 +9,18 @@ import {
 } from "react";
 import {
   installMcpServer,
+  listMcpTools,
   listPlugins,
   listRecentToolCalls,
   refreshMcpHealth,
+  setMcpToolVisibility,
   startMcpServer,
   stopMcpServer,
 } from "@/lib/commands";
-import type { PluginCatalogEntry } from "@/lib/pluginCatalog";
+import type {
+  McpVisibleTool,
+  PluginCatalogEntry,
+} from "@/lib/pluginCatalog";
 import type { ToolCallHistoryRecord } from "@/lib/toolHistory";
 
 const DEFAULT_HISTORY_LIMIT = 100;
@@ -40,6 +45,13 @@ type McpServerManagerContextValue = {
   startServer: (serverId: string) => Promise<void>;
   stopServer: (serverId: string) => Promise<void>;
   refreshHealth: (serverId: string) => Promise<void>;
+  visibleToolsForServer: (serverId: string) => McpVisibleTool[];
+  refreshTools: (serverId: string) => Promise<void>;
+  setToolVisibility: (
+    serverId: string,
+    toolName: string,
+    enabled: boolean,
+  ) => Promise<void>;
   reload: () => Promise<void>;
   serverById: (serverId: string) => McpServerItem | null;
   statusForPlugin: (plugin: PluginCatalogEntry) => McpServerStatus;
@@ -51,6 +63,9 @@ const McpServerManagerContext =
 export function McpServerManagerProvider({ children }: PropsWithChildren) {
   const [catalog, setCatalog] = useState<PluginCatalogEntry[]>([]);
   const [servers, setServers] = useState<Record<string, McpServerItem>>({});
+  const [visibleTools, setVisibleTools] = useState<
+    Record<string, McpVisibleTool[]>
+  >({});
   const [history, setHistory] = useState<ToolCallHistoryRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [mutatingServerId, setMutatingServerId] = useState<string | null>(null);
@@ -78,6 +93,43 @@ export function McpServerManagerProvider({ children }: PropsWithChildren) {
     void reload();
   }, [reload]);
 
+  const refreshTools = useCallback(async (serverId: string) => {
+    try {
+      const snapshot = await listMcpTools(serverId);
+      setVisibleTools((previous) => ({
+        ...previous,
+        [serverId]: snapshot.tools,
+      }));
+      setError(null);
+    } catch (caught) {
+      setError(errorMessage(caught));
+    }
+  }, []);
+
+  const setToolVisibility = useCallback(
+    async (serverId: string, toolName: string, enabled: boolean) => {
+      setMutatingServerId(serverId);
+      setError(null);
+      try {
+        const snapshot = await setMcpToolVisibility(serverId, toolName, enabled);
+        setVisibleTools((previous) => ({
+          ...previous,
+          [serverId]: snapshot.tools,
+        }));
+      } catch (caught) {
+        setError(errorMessage(caught));
+      } finally {
+        setMutatingServerId(null);
+      }
+    },
+    [],
+  );
+
+  const visibleToolsForServer = useCallback(
+    (serverId: string) => visibleTools[serverId] ?? [],
+    [visibleTools],
+  );
+
   const applyServerAction = useCallback(
     async (
       serverId: string,
@@ -102,6 +154,9 @@ export function McpServerManagerProvider({ children }: PropsWithChildren) {
             error: undefined,
           },
         }));
+        if (nextStatus === "running") {
+          void refreshTools(serverId);
+        }
         void reload();
       } catch (caught) {
         const message = errorMessage(caught);
@@ -119,7 +174,7 @@ export function McpServerManagerProvider({ children }: PropsWithChildren) {
         setMutatingServerId(null);
       }
     },
-    [reload],
+    [refreshTools, reload],
   );
 
   const installServer = useCallback(
@@ -169,6 +224,9 @@ export function McpServerManagerProvider({ children }: PropsWithChildren) {
       startServer,
       stopServer,
       refreshHealth,
+      visibleToolsForServer,
+      refreshTools,
+      setToolVisibility,
       reload,
       serverById,
       statusForPlugin,
@@ -181,11 +239,14 @@ export function McpServerManagerProvider({ children }: PropsWithChildren) {
       isLoading,
       mutatingServerId,
       refreshHealth,
+      refreshTools,
       reload,
       serverById,
+      setToolVisibility,
       startServer,
       statusForPlugin,
       stopServer,
+      visibleToolsForServer,
     ],
   );
 
