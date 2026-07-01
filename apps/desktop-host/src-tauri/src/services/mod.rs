@@ -2,6 +2,7 @@ pub mod config_store;
 pub mod health_check;
 pub mod mcp_server_runtime;
 pub mod mcp_server_runtime_registry;
+pub mod mcp_tool_visibility;
 pub mod plugin_catalog;
 pub mod port_allocator;
 pub mod process_supervisor;

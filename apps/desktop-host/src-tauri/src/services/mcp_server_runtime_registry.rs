@@ -1,12 +1,13 @@
 use std::{collections::HashMap, fs, sync::Arc, time::Duration};
 
-use crate::domain::mcp_server::McpServerSnapshot;
+use crate::domain::mcp_server::{McpServerSnapshot, McpVisibleToolsSnapshot};
 use anyhow::{anyhow, Context, Result};
 
 use super::{
     config_store::default_mcp_server_config_path,
     health_check::wait_for_mcp_tools_endpoint,
     mcp_server_runtime::{official_mcp_config_document, McpServerRuntimeAdapter},
+    mcp_tool_visibility::{list_visible_mcp_tools, set_mcp_tool_visibility},
     port_allocator::default_rfem_mcp_port,
     process_supervisor::{
         mcp_server_is_tracked, run_mcp_server_process_check, spawn_mcp_server,
@@ -72,6 +73,22 @@ pub async fn stop_registered_mcp_server(server_id: &str) -> Result<McpServerSnap
 pub async fn refresh_mcp_server_health(server_id: &str) -> Result<McpServerSnapshot> {
     let registry = default_mcp_server_runtime_registry();
     refresh_mcp_server_health_with_registry(server_id, &registry, Duration::from_millis(500)).await
+}
+
+pub async fn list_registered_mcp_tools(server_id: &str) -> Result<McpVisibleToolsSnapshot> {
+    let registry = default_mcp_server_runtime_registry();
+    let endpoint = registry.get(server_id)?.health_spec()?.endpoint;
+    list_visible_mcp_tools(&endpoint).await
+}
+
+pub async fn set_registered_mcp_tool_visibility(
+    server_id: &str,
+    tool_name: &str,
+    enabled: bool,
+) -> Result<McpVisibleToolsSnapshot> {
+    let registry = default_mcp_server_runtime_registry();
+    let endpoint = registry.get(server_id)?.health_spec()?.endpoint;
+    set_mcp_tool_visibility(&endpoint, tool_name, enabled).await
 }
 
 pub async fn install_mcp_server_with_registry(

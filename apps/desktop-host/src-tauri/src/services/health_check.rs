@@ -36,17 +36,17 @@ pub async fn wait_for_http_endpoint(endpoint: &str) -> bool {
 }
 
 #[derive(Debug, Clone)]
-struct HttpEndpoint {
-    host: String,
-    port: u16,
-    path: String,
+pub struct HttpEndpoint {
+    pub host: String,
+    pub port: u16,
+    pub path: String,
 }
 
 #[derive(Debug)]
-struct HttpResponse {
-    status_code: u16,
-    headers: HashMap<String, String>,
-    body: String,
+pub struct HttpResponse {
+    pub status_code: u16,
+    pub headers: HashMap<String, String>,
+    pub body: String,
 }
 
 pub async fn wait_for_mcp_tools_endpoint(endpoint: &str, timeout: Duration) -> bool {
@@ -127,7 +127,7 @@ fn mcp_tools_endpoint_healthy_blocking(endpoint: &HttpEndpoint) -> Result<()> {
     Ok(())
 }
 
-fn send_http_json(
+pub fn send_http_json(
     endpoint: &HttpEndpoint,
     method: &str,
     body: Option<&str>,
@@ -235,7 +235,7 @@ fn parse_json_rpc_response(response: &HttpResponse) -> Result<Value> {
     Ok(serde_json::from_str(&json)?)
 }
 
-fn parse_http_endpoint(endpoint: &str) -> Result<HttpEndpoint> {
+pub fn parse_http_endpoint(endpoint: &str) -> Result<HttpEndpoint> {
     let without_scheme = endpoint
         .strip_prefix("http://")
         .ok_or_else(|| anyhow!("Only local HTTP MCP endpoints are supported"))?;

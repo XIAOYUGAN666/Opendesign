@@ -12,3 +12,20 @@ pub struct McpServerSnapshot {
     pub url: Option<String>,
     pub error: Option<String>,
 }
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct McpVisibleTool {
+    pub key: String,
+    pub name: String,
+    pub title: Option<String>,
+    pub description: Option<String>,
+    pub tags: Vec<String>,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct McpVisibleToolsSnapshot {
+    pub server_id: String,
+    pub tools: Vec<McpVisibleTool>,
+}

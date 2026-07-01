@@ -1,8 +1,12 @@
 use crate::{
-    domain::{mcp_server::McpServerSnapshot, plugin_catalog::PluginCatalogEntry},
+    domain::{
+        mcp_server::{McpServerSnapshot, McpVisibleToolsSnapshot},
+        plugin_catalog::PluginCatalogEntry,
+    },
     services::{
         mcp_server_runtime_registry::{
-            install_mcp_server, refresh_mcp_server_health, start_registered_mcp_server,
+            install_mcp_server, list_registered_mcp_tools, refresh_mcp_server_health,
+            set_registered_mcp_tool_visibility, start_registered_mcp_server,
             stop_registered_mcp_server,
         },
         plugin_catalog::list_plugins_from,
@@ -39,6 +43,24 @@ pub async fn stop_mcp_server(server_id: String) -> Result<McpServerSnapshot, Str
 #[tauri::command]
 pub async fn refresh_mcp_health(server_id: String) -> Result<McpServerSnapshot, String> {
     refresh_mcp_server_health(&server_id)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn list_mcp_tools(server_id: String) -> Result<McpVisibleToolsSnapshot, String> {
+    list_registered_mcp_tools(&server_id)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn set_mcp_tool_visibility(
+    server_id: String,
+    tool_name: String,
+    enabled: bool,
+) -> Result<McpVisibleToolsSnapshot, String> {
+    set_registered_mcp_tool_visibility(&server_id, &tool_name, enabled)
         .await
         .map_err(|error| error.to_string())
 }
