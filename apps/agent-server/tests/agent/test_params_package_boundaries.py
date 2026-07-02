@@ -4,6 +4,12 @@ from pathlib import Path
 from app.agent.params.backend import create_backend_param
 from app.agent.params.context_schema import AgentRuntimeContext
 from app.agent.params.interrupt_on import create_interrupt_on
+from app.agent.params.memory import (
+    DEFAULT_MEMORY_PATH,
+    MEMORIES_MOUNT,
+    MEMORY_STORE_NAMESPACE,
+    create_memory_param,
+)
 from app.agent.params.middleware import create_middleware_param
 from app.agent.params.model import MODEL_IDS, ModelEnvironment, create_model_param
 from app.agent.params.permissions import create_permissions_param
@@ -75,6 +81,10 @@ def test_params_public_facades_remain_importable() -> None:
     assert callable(create_backend_param)
     assert AgentRuntimeContext.__name__ == "AgentRuntimeContext"
     assert callable(create_interrupt_on)
+    assert MEMORIES_MOUNT == "/memories/"
+    assert DEFAULT_MEMORY_PATH == "/memories/AGENTS.md"
+    assert MEMORY_STORE_NAMESPACE == ("opendesign", "personal", "memories")
+    assert create_memory_param() == [DEFAULT_MEMORY_PATH]
     assert callable(create_middleware_param)
     assert MODEL_IDS[0] == "openai:gpt-5.4-2026-03-05"
     assert callable(create_model_param)

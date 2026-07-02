@@ -2916,7 +2916,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "params_coverage",
-      "community": 111,
+      "community": 32,
       "norm_label": "coverage.py"
     },
     {
@@ -2926,7 +2926,7 @@
       "source_location": "L11",
       "_origin": "ast",
       "id": "params_coverage_parametercoverage",
-      "community": 111,
+      "community": 32,
       "norm_label": "parametercoverage"
     },
     {
@@ -2936,7 +2936,7 @@
       "source_location": "L41",
       "_origin": "ast",
       "id": "params_coverage_entry",
-      "community": 111,
+      "community": 32,
       "norm_label": "_entry()"
     },
     {
@@ -2946,7 +2946,7 @@
       "source_location": "",
       "_origin": "ast",
       "id": "parameterstatus",
-      "community": 111,
+      "community": 32,
       "norm_label": "parameterstatus"
     },
     {
@@ -2956,7 +2956,7 @@
       "source_location": "L155",
       "_origin": "ast",
       "id": "params_coverage_validate_assembled_params",
-      "community": 111,
+      "community": 32,
       "norm_label": "validate_assembled_params()"
     },
     {
@@ -3028,76 +3028,6 @@
       "id": "middleware_factory_create_middleware_param",
       "community": 0,
       "norm_label": "create_middleware_param()"
-    },
-    {
-      "label": "missing_mcp_config.py",
-      "file_type": "code",
-      "source_file": "apps/agent-server/app/agent/params/middleware/missing_mcp_config.py",
-      "source_location": "L1",
-      "_origin": "ast",
-      "id": "middleware_missing_mcp_config",
-      "community": 41,
-      "norm_label": "missing_mcp_config.py"
-    },
-    {
-      "label": "missing_mcp_interrupt_value()",
-      "file_type": "code",
-      "source_file": "apps/agent-server/app/agent/params/middleware/missing_mcp_config.py",
-      "source_location": "L11",
-      "_origin": "ast",
-      "id": "middleware_missing_mcp_config_missing_mcp_interrupt_value",
-      "community": 41,
-      "norm_label": "missing_mcp_interrupt_value()"
-    },
-    {
-      "label": "MissingMcpServerConfigMiddleware",
-      "file_type": "code",
-      "source_file": "apps/agent-server/app/agent/params/middleware/missing_mcp_config.py",
-      "source_location": "L23",
-      "_origin": "ast",
-      "id": "middleware_missing_mcp_config_missingmcpserverconfigmiddleware",
-      "community": 41,
-      "norm_label": "missingmcpserverconfigmiddleware"
-    },
-    {
-      "label": "AgentMiddleware",
-      "file_type": "code",
-      "source_file": "",
-      "source_location": "",
-      "_origin": "ast",
-      "id": "agentmiddleware",
-      "community": 41,
-      "norm_label": "agentmiddleware"
-    },
-    {
-      "label": ".__init__()",
-      "file_type": "code",
-      "source_file": "apps/agent-server/app/agent/params/middleware/missing_mcp_config.py",
-      "source_location": "L26",
-      "_origin": "ast",
-      "id": "middleware_missing_mcp_config_missingmcpserverconfigmiddleware_init",
-      "community": 41,
-      "norm_label": ".__init__()"
-    },
-    {
-      "label": ".before_agent()",
-      "file_type": "code",
-      "source_file": "apps/agent-server/app/agent/params/middleware/missing_mcp_config.py",
-      "source_location": "L29",
-      "_origin": "ast",
-      "id": "middleware_missing_mcp_config_missingmcpserverconfigmiddleware_before_agent",
-      "community": 41,
-      "norm_label": ".before_agent()"
-    },
-    {
-      "label": ".abefore_agent()",
-      "file_type": "code",
-      "source_file": "apps/agent-server/app/agent/params/middleware/missing_mcp_config.py",
-      "source_location": "L36",
-      "_origin": "ast",
-      "id": "middleware_missing_mcp_config_missingmcpserverconfigmiddleware_abefore_agent",
-      "community": 41,
-      "norm_label": ".abefore_agent()"
     },
     {
       "label": "runtime_context.py",
@@ -3218,6 +3148,16 @@
       "id": "middleware_runtime_mcp_runtimemcptoolsmiddleware",
       "community": 3,
       "norm_label": "runtimemcptoolsmiddleware"
+    },
+    {
+      "label": "AgentMiddleware",
+      "file_type": "code",
+      "source_file": "",
+      "source_location": "",
+      "_origin": "ast",
+      "id": "agentmiddleware",
+      "community": 3,
+      "norm_label": "agentmiddleware"
     },
     {
       "label": ".__init__()",
@@ -3576,7 +3516,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "model_selection",
-      "community": 76,
+      "community": 437,
       "norm_label": "selection.py"
     },
     {
@@ -3586,7 +3526,7 @@
       "source_location": "L11",
       "_origin": "ast",
       "id": "model_selection_modelselection",
-      "community": 76,
+      "community": 437,
       "norm_label": "modelselection"
     },
     {
@@ -3596,7 +3536,7 @@
       "source_location": "L16",
       "_origin": "ast",
       "id": "model_selection_modelselectionerror",
-      "community": 76,
+      "community": 437,
       "norm_label": "modelselectionerror"
     },
     {
@@ -3966,7 +3906,7 @@
       "source_location": "L14",
       "_origin": "ast",
       "id": "app_settings_settings",
-      "community": 76,
+      "community": 437,
       "norm_label": "settings"
     },
     {
@@ -4361,26 +4301,6 @@
       "id": "agent_test_mcp_test_agent_server_does_not_read_current_json_for_mcp_tools",
       "community": 3,
       "norm_label": "test_agent_server_does_not_read_current_json_for_mcp_tools()"
-    },
-    {
-      "label": "test_mcp_missing_interrupt_contract.py",
-      "file_type": "code",
-      "source_file": "apps/agent-server/tests/agent/test_mcp_missing_interrupt_contract.py",
-      "source_location": "L1",
-      "_origin": "ast",
-      "id": "agent_test_mcp_missing_interrupt_contract",
-      "community": 0,
-      "norm_label": "test_mcp_missing_interrupt_contract.py"
-    },
-    {
-      "label": "test_default_middleware_uses_runtime_mcp_instead_of_missing_config_interrupt()",
-      "file_type": "code",
-      "source_file": "apps/agent-server/tests/agent/test_mcp_missing_interrupt_contract.py",
-      "source_location": "L9",
-      "_origin": "ast",
-      "id": "agent_test_mcp_missing_interrupt_contract_test_default_middleware_uses_runtime_mcp_instead_of_missing_config_interrupt",
-      "community": 0,
-      "norm_label": "test_default_middleware_uses_runtime_mcp_instead_of_missing_config_interrupt()"
     },
     {
       "label": "test_models.py",
@@ -7099,7 +7019,7 @@
       "source_location": "L51",
       "_origin": "ast",
       "id": "schemas_windows_schema_properties_description",
-      "community": 415,
+      "community": 127,
       "norm_label": "description"
     },
     {
@@ -7109,7 +7029,7 @@
       "source_location": "L52",
       "_origin": "ast",
       "id": "schemas_windows_schema_description_description",
-      "community": 415,
+      "community": 127,
       "norm_label": "description"
     },
     {
@@ -7119,7 +7039,7 @@
       "source_location": "L53",
       "_origin": "ast",
       "id": "schemas_windows_schema_description_default",
-      "community": 415,
+      "community": 127,
       "norm_label": "default"
     },
     {
@@ -7129,7 +7049,7 @@
       "source_location": "L54",
       "_origin": "ast",
       "id": "schemas_windows_schema_description_type",
-      "community": 415,
+      "community": 127,
       "norm_label": "type"
     },
     {
@@ -7169,7 +7089,7 @@
       "source_location": "L67",
       "_origin": "ast",
       "id": "schemas_windows_schema_properties_local",
-      "community": 127,
+      "community": 41,
       "norm_label": "local"
     },
     {
@@ -7179,7 +7099,7 @@
       "source_location": "L68",
       "_origin": "ast",
       "id": "schemas_windows_schema_local_description",
-      "community": 127,
+      "community": 41,
       "norm_label": "description"
     },
     {
@@ -7189,7 +7109,7 @@
       "source_location": "L69",
       "_origin": "ast",
       "id": "schemas_windows_schema_local_default",
-      "community": 127,
+      "community": 41,
       "norm_label": "default"
     },
     {
@@ -7199,7 +7119,7 @@
       "source_location": "L70",
       "_origin": "ast",
       "id": "schemas_windows_schema_local_type",
-      "community": 127,
+      "community": 41,
       "norm_label": "type"
     },
     {
@@ -9529,7 +9449,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "tests_legacy_desktop_surface_removed_tests",
-      "community": 73,
+      "community": 52,
       "norm_label": "legacy_desktop_surface_removed_tests.rs"
     },
     {
@@ -9539,7 +9459,7 @@
       "source_location": "L33",
       "_origin": "ast",
       "id": "tests_legacy_desktop_surface_removed_tests_legacy_desktop_control_plane_files_are_removed",
-      "community": 73,
+      "community": 52,
       "norm_label": "legacy_desktop_control_plane_files_are_removed()"
     },
     {
@@ -9549,7 +9469,7 @@
       "source_location": "L41",
       "_origin": "ast",
       "id": "tests_legacy_desktop_surface_removed_tests_current_desktop_shell_does_not_expose_legacy_agent_control_plane",
-      "community": 73,
+      "community": 52,
       "norm_label": "current_desktop_shell_does_not_expose_legacy_agent_control_plane()"
     },
     {
@@ -9559,7 +9479,7 @@
       "source_location": "L50",
       "_origin": "ast",
       "id": "tests_legacy_desktop_surface_removed_tests_collect_rs",
-      "community": 73,
+      "community": 52,
       "norm_label": "collect_rs()"
     },
     {
@@ -14219,7 +14139,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_server_init",
-      "community": 19,
+      "community": 209,
       "norm_label": "__init__.py"
     },
     {
@@ -14229,7 +14149,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_server_app",
-      "community": 19,
+      "community": 209,
       "norm_label": "app.py"
     },
     {
@@ -14239,7 +14159,7 @@
       "source_location": "L41",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_server_app_read_annotations",
-      "community": 19,
+      "community": 209,
       "norm_label": "read_annotations()"
     },
     {
@@ -14249,7 +14169,7 @@
       "source_location": "",
       "_origin": "ast",
       "id": "toolannotations",
-      "community": 19,
+      "community": 209,
       "norm_label": "toolannotations"
     },
     {
@@ -14259,7 +14179,7 @@
       "source_location": "L45",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_server_app_write_annotations",
-      "community": 19,
+      "community": 209,
       "norm_label": "write_annotations()"
     },
     {
@@ -14269,7 +14189,7 @@
       "source_location": "L55",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_server_app_destructive_annotations",
-      "community": 19,
+      "community": 209,
       "norm_label": "destructive_annotations()"
     },
     {
@@ -14279,7 +14199,7 @@
       "source_location": "L141",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_server_app_tool_key",
-      "community": 19,
+      "community": 209,
       "norm_label": "tool_key()"
     },
     {
@@ -14289,7 +14209,7 @@
       "source_location": "L146",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_server_app_tool_name_from_key",
-      "community": 19,
+      "community": 209,
       "norm_label": "tool_name_from_key()"
     },
     {
@@ -14579,7 +14499,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_server_object_service",
-      "community": 16,
+      "community": 209,
       "norm_label": "object_service.py"
     },
     {
@@ -14609,7 +14529,7 @@
       "source_location": "L25",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_server_object_service_rfemobjectservice_init",
-      "community": 16,
+      "community": 19,
       "norm_label": ".__init__()"
     },
     {
@@ -15132,7 +15052,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "dlubal_rfem_server",
-      "community": 19,
+      "community": 209,
       "norm_label": "server.py"
     },
     {
@@ -15142,7 +15062,7 @@
       "source_location": "L8",
       "_origin": "ast",
       "id": "dlubal_rfem_server_main",
-      "community": 19,
+      "community": 209,
       "norm_label": "main()"
     },
     {
@@ -40886,7 +40806,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 7,
+      "community": 57,
       "norm_label": "assistant stream event model",
       "id": "references_data_stream_stream_event_model"
     },
@@ -48079,28 +47999,6 @@
     },
     {
       "relation": "references",
-      "context": "parameter_type",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/agent-server/app/agent/params/middleware/missing_mcp_config.py",
-      "source_location": "L36",
-      "weight": 1.0,
-      "confidence_score": 1.0,
-      "source": "middleware_missing_mcp_config_missingmcpserverconfigmiddleware_abefore_agent",
-      "target": "any"
-    },
-    {
-      "relation": "references",
-      "context": "parameter_type",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/agent-server/app/agent/params/middleware/missing_mcp_config.py",
-      "source_location": "L29",
-      "weight": 1.0,
-      "confidence_score": 1.0,
-      "source": "middleware_missing_mcp_config_missingmcpserverconfigmiddleware_before_agent",
-      "target": "any"
-    },
-    {
-      "relation": "references",
       "context": "generic_arg",
       "confidence": "EXTRACTED",
       "source_file": "apps/agent-server/app/agent/params/middleware/runtime_mcp.py",
@@ -48646,17 +48544,6 @@
       "target": "basemodel"
     },
     {
-      "relation": "calls",
-      "context": "call",
-      "confidence": "INFERRED",
-      "confidence_score": 0.8,
-      "source_file": "apps/agent-server/app/agent/params/middleware/missing_mcp_config.py",
-      "source_location": "L31",
-      "weight": 1.0,
-      "source": "middleware_missing_mcp_config_missingmcpserverconfigmiddleware_before_agent",
-      "target": "context_schema_schema_agentruntimecontext"
-    },
-    {
       "relation": "inherits",
       "confidence": "EXTRACTED",
       "source_file": "apps/agent-server/app/agent/params/response_format/schema.py",
@@ -48827,28 +48714,6 @@
       "context": "call",
       "confidence": "INFERRED",
       "confidence_score": 0.8,
-      "source_file": "apps/agent-server/tests/agent/test_mcp_missing_interrupt_contract.py",
-      "source_location": "L10",
-      "weight": 1.0,
-      "source": "agent_test_mcp_missing_interrupt_contract_test_default_middleware_uses_runtime_mcp_instead_of_missing_config_interrupt",
-      "target": "middleware_factory_create_middleware_param"
-    },
-    {
-      "relation": "calls",
-      "context": "call",
-      "confidence": "INFERRED",
-      "confidence_score": 0.8,
-      "source_file": "apps/agent-server/app/agent/params/middleware/factory.py",
-      "source_location": "L17",
-      "weight": 1.0,
-      "source": "middleware_factory_create_middleware_param",
-      "target": "middleware_missing_mcp_config_missingmcpserverconfigmiddleware"
-    },
-    {
-      "relation": "calls",
-      "context": "call",
-      "confidence": "INFERRED",
-      "confidence_score": 0.8,
       "source_file": "apps/agent-server/app/agent/params/middleware/factory.py",
       "source_location": "L20",
       "weight": 1.0,
@@ -48898,98 +48763,6 @@
       "confidence_score": 1.0,
       "source": "middleware_factory_create_middleware_param",
       "target": "settings"
-    },
-    {
-      "relation": "contains",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/agent-server/app/agent/params/middleware/missing_mcp_config.py",
-      "source_location": "L11",
-      "weight": 1.0,
-      "confidence_score": 1.0,
-      "source": "middleware_missing_mcp_config",
-      "target": "middleware_missing_mcp_config_missing_mcp_interrupt_value"
-    },
-    {
-      "relation": "contains",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/agent-server/app/agent/params/middleware/missing_mcp_config.py",
-      "source_location": "L23",
-      "weight": 1.0,
-      "confidence_score": 1.0,
-      "source": "middleware_missing_mcp_config",
-      "target": "middleware_missing_mcp_config_missingmcpserverconfigmiddleware"
-    },
-    {
-      "relation": "calls",
-      "context": "call",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/agent-server/app/agent/params/middleware/missing_mcp_config.py",
-      "source_location": "L34",
-      "weight": 1.0,
-      "confidence_score": 1.0,
-      "source": "middleware_missing_mcp_config_missingmcpserverconfigmiddleware_before_agent",
-      "target": "middleware_missing_mcp_config_missing_mcp_interrupt_value"
-    },
-    {
-      "relation": "inherits",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/agent-server/app/agent/params/middleware/missing_mcp_config.py",
-      "source_location": "L23",
-      "weight": 1.0,
-      "confidence_score": 1.0,
-      "source": "middleware_missing_mcp_config_missingmcpserverconfigmiddleware",
-      "target": "agentmiddleware"
-    },
-    {
-      "relation": "method",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/agent-server/app/agent/params/middleware/missing_mcp_config.py",
-      "source_location": "L36",
-      "weight": 1.0,
-      "confidence_score": 1.0,
-      "source": "middleware_missing_mcp_config_missingmcpserverconfigmiddleware",
-      "target": "middleware_missing_mcp_config_missingmcpserverconfigmiddleware_abefore_agent"
-    },
-    {
-      "relation": "method",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/agent-server/app/agent/params/middleware/missing_mcp_config.py",
-      "source_location": "L29",
-      "weight": 1.0,
-      "confidence_score": 1.0,
-      "source": "middleware_missing_mcp_config_missingmcpserverconfigmiddleware",
-      "target": "middleware_missing_mcp_config_missingmcpserverconfigmiddleware_before_agent"
-    },
-    {
-      "relation": "method",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/agent-server/app/agent/params/middleware/missing_mcp_config.py",
-      "source_location": "L26",
-      "weight": 1.0,
-      "confidence_score": 1.0,
-      "source": "middleware_missing_mcp_config_missingmcpserverconfigmiddleware",
-      "target": "middleware_missing_mcp_config_missingmcpserverconfigmiddleware_init"
-    },
-    {
-      "relation": "inherits",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/agent-server/app/agent/params/middleware/runtime_mcp.py",
-      "source_location": "L61",
-      "weight": 1.0,
-      "confidence_score": 1.0,
-      "source": "middleware_runtime_mcp_runtimemcptoolsmiddleware",
-      "target": "agentmiddleware"
-    },
-    {
-      "relation": "calls",
-      "context": "call",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/agent-server/app/agent/params/middleware/missing_mcp_config.py",
-      "source_location": "L37",
-      "weight": 1.0,
-      "confidence_score": 1.0,
-      "source": "middleware_missing_mcp_config_missingmcpserverconfigmiddleware_abefore_agent",
-      "target": "middleware_missing_mcp_config_missingmcpserverconfigmiddleware_before_agent"
     },
     {
       "relation": "contains",
@@ -49525,6 +49298,16 @@
       "target": "middleware_runtime_mcp_runtimemcptoolsmiddleware"
     },
     {
+      "relation": "inherits",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/middleware/runtime_mcp.py",
+      "source_location": "L61",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "middleware_runtime_mcp_runtimemcptoolsmiddleware",
+      "target": "agentmiddleware"
+    },
+    {
       "relation": "method",
       "confidence": "EXTRACTED",
       "source_file": "apps/agent-server/app/agent/params/middleware/runtime_mcp.py",
@@ -50021,17 +49804,6 @@
       "source_location": "L30",
       "weight": 1.0,
       "source": "agent_test_agent_export_test_make_agent_assembles_params_without_mcp_config",
-      "target": "model_environment_modelenvironment"
-    },
-    {
-      "relation": "calls",
-      "context": "call",
-      "confidence": "INFERRED",
-      "confidence_score": 0.8,
-      "source_file": "apps/agent-server/tests/agent/test_mcp_missing_interrupt_contract.py",
-      "source_location": "L11",
-      "weight": 1.0,
-      "source": "agent_test_mcp_missing_interrupt_contract_test_default_middleware_uses_runtime_mcp_instead_of_missing_config_interrupt",
       "target": "model_environment_modelenvironment"
     },
     {
@@ -51431,16 +51203,6 @@
       "confidence_score": 1.0,
       "source": "agent_test_mcp",
       "target": "agent_test_mcp_test_rfem_mcp_endpoint_is_fixed"
-    },
-    {
-      "relation": "contains",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/agent-server/tests/agent/test_mcp_missing_interrupt_contract.py",
-      "source_location": "L9",
-      "weight": 1.0,
-      "confidence_score": 1.0,
-      "source": "agent_test_mcp_missing_interrupt_contract",
-      "target": "agent_test_mcp_missing_interrupt_contract_test_default_middleware_uses_runtime_mcp_instead_of_missing_config_interrupt"
     },
     {
       "relation": "contains",
@@ -69865,9 +69627,9 @@
       "source_file": "apps/desktop-host/src/shell/WindowTitleBar.tsx",
       "source_location": "L88",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "shell_windowtitlebar",
-      "target": "shell_windowtitlebar_logwindowactionerror",
-      "confidence_score": 1.0
+      "target": "shell_windowtitlebar_logwindowactionerror"
     },
     {
       "relation": "contains",
@@ -69875,9 +69637,9 @@
       "source_file": "apps/desktop-host/src/shell/WindowTitleBar.tsx",
       "source_location": "L72",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "shell_windowtitlebar",
-      "target": "shell_windowtitlebar_runwindowaction",
-      "confidence_score": 1.0
+      "target": "shell_windowtitlebar_runwindowaction"
     },
     {
       "relation": "contains",
@@ -69895,9 +69657,9 @@
       "source_file": "apps/desktop-host/src/shell/WindowTitleBar.tsx",
       "source_location": "L70",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "shell_windowtitlebar",
-      "target": "shell_windowtitlebar_windowaction",
-      "confidence_score": 1.0
+      "target": "shell_windowtitlebar_windowaction"
     },
     {
       "relation": "contains",
@@ -69948,9 +69710,9 @@
       "source_file": "apps/desktop-host/src/shell/WindowTitleBar.tsx",
       "source_location": "L84",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "shell_windowtitlebar_runwindowaction",
-      "target": "shell_windowtitlebar_logwindowactionerror",
-      "confidence_score": 1.0
+      "target": "shell_windowtitlebar_logwindowactionerror"
     },
     {
       "relation": "contains",
@@ -70061,9 +69823,9 @@
       "source_file": "apps/desktop-host/src/test/WindowTitleBar.test.tsx",
       "source_location": "L7",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "test_windowtitlebar_test",
-      "target": "test_windowtitlebar_test_tauriwindow",
-      "confidence_score": 1.0
+      "target": "test_windowtitlebar_test_tauriwindow"
     },
     {
       "relation": "contains",

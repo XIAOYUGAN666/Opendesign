@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-07-01
+Last Updated: 2026-07-02
 
 本文档描述当前 Windows 桌面智能体主线闭环。后端主线已经迁到 LangGraph Agent Server + Deep Agents：Desktop Host / assistant-ui 表达用户意图和展示状态，Tauri 管理本地 MCP server 生命周期，Agent Server 导出的 `agent` 是通过 `create_deep_agent(...)` 组装的 LangChain OSS mainline。
 
@@ -44,8 +44,8 @@ Deep Agents
 
 当前实现状态：
 
-- 已落地：`make_agent`、model allowlist/runtime context、native read-only context tools、runtime RFEM MCP discovery/execution middleware、FastMCP annotations-driven RFEM MCP HITL policy、Desktop/Tauri 可见工具展示和 FastMCP server-level visibility 控制、structured artifact schema、`CompositeBackend(default=StateBackend(), routes={"/skills/": FilesystemBackend(...)})`、磁盘 `/skills/` 入口、一个 `context-researcher` subagent、mainline eval canary。
-- 预留或未完成：更多产品/领域 Deep Agents skills 尚未创建；Knowledge/RAG 只有占位 tool；长期 memory/store、项目级 skill namespace、生产 auth/authorization、用户自管理任意 MCP server、remote MCP endpoints、per-session FastMCP visibility 和真实 RFEM E2E 仍需后续补齐。
+- 已落地：`make_agent`、model allowlist/runtime context、native read-only context tools、runtime RFEM MCP discovery/execution middleware、FastMCP annotations-driven RFEM MCP HITL policy、Desktop/Tauri 可见工具展示和 FastMCP server-level visibility 控制、structured artifact schema、`CompositeBackend(default=StateBackend(), routes={"/skills/": FilesystemBackend(...), "/memories/": StoreBackend(...)})`、磁盘 `/skills/` 入口、Store-backed `/memories/AGENTS.md` memory 参数入口、一个 `context-researcher` subagent、mainline eval canary。
+- 预留或未完成：更多产品/领域 Deep Agents skills 尚未创建；Knowledge/RAG 只有占位 tool；自动长期记忆总结和写入策略、初始 memory 内容 seed、项目级 skill namespace、生产 auth/authorization、多用户 memory isolation、用户自管理任意 MCP server、remote MCP endpoints、per-session FastMCP visibility 和真实 RFEM E2E 仍需后续补齐。
 
 ## Source Of Truth
 
@@ -117,6 +117,8 @@ sequenceDiagram
 ## Persistence
 
 在 LangGraph Agent Server 环境中，server 提供 checkpoint persistence，用于 thread、interrupt 和 resume。直接 Python invoke 的单元测试使用 `InMemorySaver`。如果未来脱离 Agent Server 自托管 runtime，必须显式配置生产 checkpointer。
+
+长期 memory 在原型期通过 Deep Agents `memory=["/memories/AGENTS.md"]` 启用，并由 `CompositeBackend` 将 `/memories/` 路由到 LangGraph runtime-owned `StoreBackend`。当前只确定 memory 虚拟路径和 Store namespace，不初始化 `/memories/AGENTS.md` 内容，也不实现自动总结或静默写入。缺失 memory 文件在当前原型阶段是可接受状态；后续如果 Agent 通过文件工具写入 `/memories/AGENTS.md`，仍会遵守现有 `interrupt_on` 审批。
 
 ## Knowledge / RAG
 

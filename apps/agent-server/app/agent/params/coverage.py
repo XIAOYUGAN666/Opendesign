@@ -81,10 +81,10 @@ PARAMETER_COVERAGE: dict[str, ParameterCoverage] = {
     "skills": _entry("skills", "active", "app.agent.params.skills", True, "Mounts Deep Agents SKILL.md source paths."),
     "memory": _entry(
         "memory",
-        "omitted_default",
+        "active",
         "app.agent.params.memory",
-        False,
-        "No Deep Agents MemoryMiddleware until long-term memory scope is defined.",
+        True,
+        "Store-backed Deep Agents memory source path. Missing memory content is acceptable in the prototype.",
     ),
     "permissions": _entry(
         "permissions",
@@ -140,7 +140,7 @@ PARAMETER_COVERAGE: dict[str, ParameterCoverage] = {
         "runtime_owned",
         "app.agent.params.store",
         False,
-        "No app-defined Store until memory/store scope is introduced through official APIs.",
+        "LangGraph Agent Server runtime owns BaseStore provisioning; no app-defined store is passed.",
     ),
     "debug": _entry("debug", "omitted_default", "app.agent.params.debug", False, "Uses official default False."),
     "name": _entry("name", "omitted_default", "app.agent.params.name", False, "Graph identity comes from langgraph.json."),

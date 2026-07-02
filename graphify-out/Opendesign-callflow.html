@@ -60,7 +60,7 @@ hr { border: none; border-top: 1px solid var(--border); margin: 40px 0; }
 <div class="container">
 
 <h1>Opendesign — Complete Call Flow &amp; Architecture Documentation</h1>
-<p class="subtitle">Generated from graphify knowledge graph: 4196 nodes, 5551 edges, 354 communities. Commit: 341e16b</p>
+<p class="subtitle">Generated from graphify knowledge graph: 4231 nodes, 5584 edges, 358 communities. Commit: cf542fe</p>
 
 <div class="nav">
     <a href="#overview">Architecture Overview</a>
@@ -96,13 +96,13 @@ flowchart LR
     class ANALYSIS_CLUSTERING_C79796DA module;
     OUTPUTS_DOCS_ED82387C("Outputs &amp; Docs<br/><small>17 nodes</small>")
     class OUTPUTS_DOCS_ED82387C module;
-    CLI_SKILLS_9964CBB8("CLI &amp; Skill Installers<br/><small>1658 nodes</small>")
+    CLI_SKILLS_9964CBB8("CLI &amp; Skill Installers<br/><small>1668 nodes</small>")
     class CLI_SKILLS_9964CBB8 module;
     INGEST_CACHE_UPDATE_FF457338("Ingestion &amp; Updates<br/><small>300 nodes</small>")
     class INGEST_CACHE_UPDATE_FF457338 module;
     SERVE_API_35EC8E86("Serving API<br/><small>173 nodes</small>")
     class SERVE_API_35EC8E86 module;
-    TESTS_FIXTURES_B84B1DCC("Tests &amp; Fixtures<br/><small>533 nodes</small>")
+    TESTS_FIXTURES_B84B1DCC("Tests &amp; Fixtures<br/><small>527 nodes</small>")
     class TESTS_FIXTURES_B84B1DCC module;
     SWARM_SCRIPTS_TS_23FF9C30("Swarm Scripts TS<br/><small>68 nodes</small>")
     class SWARM_SCRIPTS_TS_23FF9C30 module;
@@ -116,12 +116,12 @@ flowchart LR
     class TOOL_CONTRACTS_SCHEMAS_MCP_SERVER_29A8F450 module;
     HIDDEN_TOOL_E0307A8E("Hidden Tool<br/><small>22 nodes</small>")
     class HIDDEN_TOOL_E0307A8E module;
-    OTHER_D0941E68("Other<br/><small>886 nodes</small>")
+    OTHER_D0941E68("Other<br/><small>917 nodes</small>")
     class OTHER_D0941E68 module;
-    CLI_SKILLS_9964CBB8 -->|references x80| TESTS_FIXTURES_B84B1DCC
+    CLI_SKILLS_9964CBB8 -->|references x81| TESTS_FIXTURES_B84B1DCC
     CLI_SKILLS_9964CBB8 -->|contains x73| OTHER_D0941E68
-    TESTS_FIXTURES_B84B1DCC -->|references x41| CLI_SKILLS_9964CBB8
     CLI_SKILLS_9964CBB8 -->|calls x40| BUTTON_TSX_0A73529F
+    TESTS_FIXTURES_B84B1DCC -->|references x38| CLI_SKILLS_9964CBB8
     BUILD_GRAPH_321CBB04 -->|imports x22| TESTS_FIXTURES_B84B1DCC
     TESTS_FIXTURES_B84B1DCC -->|imports x21| COMMUNITY_146_CECF0C11
     TESTS_FIXTURES_B84B1DCC -->|calls x20| BUTTON_TSX_0A73529F
@@ -146,7 +146,7 @@ flowchart LR
     <h4>Architecture Layers</h4>
     <table style="width:100%;font-size:0.85rem;">
       <tr><th>Layer</th><th>Nodes</th><th>Communities</th></tr>
-      <tr><td>Extraction Pipeline</td><td>54</td><td><code>182, 290, 373, 130</code></td></tr><tr><td>Graph Build</td><td>322</td><td><code>162, 37, 6, 209, 40, 137, 83, 93, 99, 120, 121, 122, 127, 128, 129, 144, 148, 426, 157, 160, 31, 447, 59, 153, 41, 62, 80, 197, 227, 420, 72, 240, 244, 262</code></td></tr><tr><td>Analysis &amp; Clustering</td><td>32</td><td><code>51, 389, 203</code></td></tr><tr><td>Outputs &amp; Docs</td><td>17</td><td><code>349, 364</code></td></tr><tr><td>CLI &amp; Skill Installers</td><td>1658</td><td><code>15, 21, 5, 43, 27, 3, 54, 55, 139, 22, 25, 20, 77, 100, 113, 92, 156, 172, 181, 0, 23, 106, 16, 208, 71, 47, 49, 116, 24, 76, 226, 35, 270, 7, 10, 276, 70, 104, 142, 145, 282, 33, 176, 289, 291, 147, 302, 306, 328, 65, 91, 117, 308, 310, 317, 108, 159, 174, 372, 53, 149, 330, 340, 342, 89, 29, 297, 355, 141, 359, 360, 368, 369, 39, 375, 69, 94, 110, 150, 163, 170, 30, 36, 379, 380, 384, 391, 102, 392, 397, 398, 58, 64, 95, 183, 185, 195, 405, 410, 414, 196, 199, 201, 417, 419, 75, 230, 231, 233, 239, 424, 428, 103, 118, 119, 123, 124, 125, 126, 131, 132, 133, 134, 135, 136, 154, 258, 425, 66, 74, 78, 79, 96, 97, 98</code></td></tr><tr><td>Ingestion &amp; Updates</td><td>300</td><td><code>90, 224, 17, 274, 278, 281, 287, 295, 299, 312, 319, 320, 331, 333, 346, 361, 366, 164, 382, 387, 152, 371, 374, 394, 399, 402, 406, 407, 412, 421</code></td></tr><tr><td>Serving API</td><td>173</td><td><code>26, 88, 14, 50, 283, 261, 313, 143, 341, 388, 200</code></td></tr><tr><td>Tests &amp; Fixtures</td><td>533</td><td><code>11, 4, 44, 12, 9, 225, 19, 42, 165, 52, 32, 67, 437, 13, 112, 158, 140, 109, 105, 46, 82, 85, 87, 245, 246, 449</code></td></tr><tr><td>Swarm Scripts TS</td><td>68</td><td><code>1</code></td></tr><tr><td>Button TSX</td><td>53</td><td><code>8</code></td></tr><tr><td>CN</td><td>28</td><td><code>2</code></td></tr><tr><td>Community 146</td><td>27</td><td><code>146</code></td></tr><tr><td>Tool Contracts Schemas MCP Server</td><td>23</td><td><code>189</code></td></tr><tr><td>Hidden Tool</td><td>22</td><td><code>191</code></td></tr><tr><td>Other</td><td>886</td><td><code>271, 272, 275, 277, 279, 280, 60, 285, 107, 292, 293, 294, 48, 28, 300, 301, 303, 304, 305, 56, 81, 101, 286, 309, 311, 314, 315, 316, 318, 321, 322, 323, 324, 34, 86, 202, 273, 284, 298, 325, 332, 334, 335, 336, 337, 338, 339, 343, 296, 326, 327, 345, 347, 348, 350, 351, 352, 354, 356, 45, 18, 363, 365, 367, 370, 38, 416, 57, 288, 376, 84, 114, 378, 383, 386, 68, 151, 395, 404, 63, 115, 155, 401, 409, 413, 418, 61, 241, 242, 243, 263, 427, 429, 138, 253, 255, 256, 257, 259, 264, 265, 266, 357</code></td></tr>
+      <tr><td>Extraction Pipeline</td><td>54</td><td><code>182, 290, 373, 130</code></td></tr><tr><td>Graph Build</td><td>322</td><td><code>162, 37, 6, 209, 40, 137, 83, 93, 99, 120, 121, 122, 127, 128, 129, 144, 148, 426, 157, 160, 31, 447, 59, 153, 161, 62, 80, 197, 227, 420, 72, 240, 244, 262</code></td></tr><tr><td>Analysis &amp; Clustering</td><td>32</td><td><code>51, 389, 203</code></td></tr><tr><td>Outputs &amp; Docs</td><td>17</td><td><code>349, 364</code></td></tr><tr><td>CLI &amp; Skill Installers</td><td>1668</td><td><code>15, 21, 5, 43, 27, 3, 54, 55, 139, 22, 25, 20, 77, 100, 113, 92, 156, 172, 181, 0, 23, 76, 106, 16, 208, 71, 47, 49, 116, 24, 226, 35, 270, 7, 10, 276, 70, 104, 142, 145, 282, 33, 176, 289, 291, 147, 302, 306, 328, 65, 91, 117, 308, 310, 317, 108, 159, 174, 372, 53, 149, 330, 340, 342, 89, 29, 297, 355, 141, 359, 360, 368, 369, 39, 375, 69, 94, 110, 150, 163, 170, 30, 36, 379, 380, 384, 391, 102, 111, 392, 397, 398, 58, 64, 95, 183, 185, 195, 405, 410, 414, 196, 199, 201, 417, 419, 75, 230, 231, 233, 239, 424, 428, 103, 118, 119, 123, 124, 125, 126, 131, 132, 133, 134, 135, 136, 154, 166, 258, 425, 66, 74, 78, 79, 96, 97, 98</code></td></tr><tr><td>Ingestion &amp; Updates</td><td>300</td><td><code>90, 224, 17, 274, 278, 281, 287, 295, 299, 312, 319, 320, 331, 333, 346, 361, 366, 164, 382, 387, 152, 371, 374, 394, 399, 402, 406, 407, 412, 421</code></td></tr><tr><td>Serving API</td><td>173</td><td><code>26, 88, 14, 50, 283, 261, 313, 143, 341, 388, 200</code></td></tr><tr><td>Tests &amp; Fixtures</td><td>527</td><td><code>11, 4, 44, 12, 9, 225, 19, 42, 165, 52, 67, 32, 13, 112, 437, 158, 140, 109, 105, 46, 82, 85, 87, 245, 246, 449</code></td></tr><tr><td>Swarm Scripts TS</td><td>68</td><td><code>1</code></td></tr><tr><td>Button TSX</td><td>53</td><td><code>8</code></td></tr><tr><td>CN</td><td>28</td><td><code>2</code></td></tr><tr><td>Community 146</td><td>27</td><td><code>146</code></td></tr><tr><td>Tool Contracts Schemas MCP Server</td><td>23</td><td><code>189</code></td></tr><tr><td>Hidden Tool</td><td>22</td><td><code>191</code></td></tr><tr><td>Other</td><td>917</td><td><code>41, 271, 272, 275, 277, 279, 280, 60, 285, 107, 292, 293, 294, 48, 28, 300, 301, 303, 304, 305, 56, 81, 101, 286, 309, 311, 314, 315, 316, 318, 321, 322, 323, 324, 34, 86, 202, 273, 284, 298, 325, 332, 334, 335, 336, 337, 338, 339, 343, 73, 296, 326, 327, 345, 347, 348, 350, 351, 352, 354, 356, 45, 18, 363, 365, 367, 370, 38, 416, 57, 288, 376, 84, 114, 378, 383, 386, 68, 151, 395, 404, 63, 115, 155, 401, 409, 413, 418, 61, 241, 242, 243, 263, 427, 429, 138, 253, 255, 256, 257, 259, 264, 265, 266, 357</code></td></tr>
     </table>
   </div>
   <div class="card">
@@ -158,8 +158,8 @@ flowchart LR
   <div class="card">
     <h4>Graph Report Highlights</h4>
     <ul>
-      <li>4196 nodes · 5551 edges · 354 communities (329 shown, 25 thin omitted)</li>
-      <li>Extraction: 96% EXTRACTED · 4% INFERRED · 0% AMBIGUOUS · INFERRED: 218 edges (avg confidence: 0.78)</li>
+      <li>4231 nodes · 5584 edges · 358 communities (333 shown, 25 thin omitted)</li>
+      <li>Extraction: 96% EXTRACTED · 4% INFERRED · 0% AMBIGUOUS · INFERRED: 220 edges (avg confidence: 0.78)</li>
       <li>Token cost: 0 input · 0 output</li>
       <li>1. `cn()` - 127 edges</li>
       <li>2. `ToolHistoryStore` - 27 edges</li>
@@ -1446,12 +1446,12 @@ flowchart LR
 
 <!-- ====== 6. CLI & Skill Installers ====== -->
 <h2 id="cli-skills">6. CLI &amp; Skill Installers</h2>
-<p>CLI &amp; Skill Installers groups implementation around agent, skills, agents, docs, mostly in superpowers/plans/2026-06-24-agent-harness-governance-platform-target-architecture-completion.md, superpowers/specs/2026-06-21-agent-server-mvp-design.md, superpowers/specs/2026-06-26-four-layer-agent-mainline-design.md. This section covers 1658 nodes and 1899 internal edges; the diagram shows only representative relationships to stay readable.</p>
+<p>CLI &amp; Skill Installers groups implementation around agent, skills, agents, docs, mostly in superpowers/plans/2026-06-24-agent-harness-governance-platform-target-architecture-completion.md, superpowers/specs/2026-06-21-agent-server-mvp-design.md, superpowers/specs/2026-06-26-four-layer-agent-mainline-design.md. This section covers 1668 nodes and 1915 internal edges; the diagram shows only representative relationships to stay readable.</p>
 
 <div class="mermaid">
 %%{init: {"theme": "dark", "themeVariables": {"fontSize": "15.0px", "fontFamily": "Segoe UI, system-ui, sans-serif", "primaryColor": "#1e293b", "primaryTextColor": "#e2e8f0", "primaryBorderColor": "#38bdf8", "secondaryColor": "#0f172a", "tertiaryColor": "#334155", "lineColor": "#64748b", "textColor": "#e2e8f0"}, "flowchart": {"htmlLabels": true, "curve": "basis", "nodeSpacing": 48, "rankSpacing": 64, "padding": 14, "diagramPadding": 10, "useMaxWidth": true}}}%%
 flowchart LR
-    %% Section: CLI &amp; Skill Installers (1658 nodes, 1899 edges)
+    %% Section: CLI &amp; Skill Installers (1668 nodes, 1915 edges)
     subgraph cli_skills_ui_ux_pro_max_scripts_core_py_d2cbbff3["ui-ux-pro-max/scripts/core.py"]
         agent_skills_ui_ux_pro_max_scripts_core_py_scrip_a9b71578("BM25<br/><small>ui-ux-pro-max/scripts/core.py</small>")
         agent_skills_ui_ux_pro_max_scripts_core_py_scrip_895f3b35("fit()<br/><small>ui-ux-pro-max/scripts/core.py</small>")
@@ -1492,7 +1492,7 @@ flowchart LR
     agent_skills_ui_ux_pro_max_scripts_design_system_7cc107a2 -->|method| agent_skills_ui_ux_pro_max_scripts_design_system_ae698ed8
     agent_skills_ui_ux_pro_max_scripts_design_system_7cc107a2 -->|method| agent_skills_ui_ux_pro_max_scripts_design_system_f63a590f
     dlubal_rfem_mcp_server_object_service_rfemobject_2819046b -->|method| dlubal_rfem_mcp_server_object_service_rfemobject_ef009535
-    %% Omitted for readability: 1640 nodes, 0 edges
+    %% Omitted for readability: 1650 nodes, 0 edges
     class agent_skills_ui_ux_pro_max_scripts_core_py_scrip_a9b71578 klass;
     class agent_skills_ui_ux_pro_max_scripts_core_py_scrip_895f3b35 function;
     class agent_skills_ui_ux_pro_max_scripts_core_py_scrip_8ec9ee8f function;
@@ -1791,7 +1791,7 @@ flowchart LR
   </div>
   <div class="card">
     <h4>Design Notes</h4>
-    <p>This section comes from graphify community clustering. Relationship summary: contains x1099, references x225, calls x142, implements x110. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
+    <p>This section comes from graphify community clustering. Relationship summary: contains x1105, references x229, calls x143, implements x110. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
   </div>
 </div>
 <hr>
@@ -2504,12 +2504,19 @@ flowchart LR
 
 <!-- ====== 9. Tests & Fixtures ====== -->
 <h2 id="tests-fixtures">9. Tests &amp; Fixtures</h2>
-<p>Tests &amp; Fixtures groups implementation around apps, desktop, host, test, mostly in dlubal-rfem/tests/test_object_service.py, components/assistant-ui/thread.tsx, src/services/mcp_server_runtime_registry.rs. This section covers 533 nodes and 1014 internal edges; the diagram shows only representative relationships to stay readable.</p>
+<p>Tests &amp; Fixtures groups implementation around apps, desktop, host, test, mostly in dlubal-rfem/tests/test_object_service.py, components/assistant-ui/thread.tsx, src/services/mcp_server_runtime_registry.rs. This section covers 527 nodes and 1003 internal edges; the diagram shows only representative relationships to stay readable.</p>
 
 <div class="mermaid">
 %%{init: {"theme": "dark", "themeVariables": {"fontSize": "15.0px", "fontFamily": "Segoe UI, system-ui, sans-serif", "primaryColor": "#1e293b", "primaryTextColor": "#e2e8f0", "primaryBorderColor": "#38bdf8", "secondaryColor": "#0f172a", "tertiaryColor": "#334155", "lineColor": "#64748b", "textColor": "#e2e8f0"}, "flowchart": {"htmlLabels": true, "curve": "basis", "nodeSpacing": 48, "rankSpacing": 64, "padding": 14, "diagramPadding": 10, "useMaxWidth": true}}}%%
 flowchart LR
-    %% Section: Tests &amp; Fixtures (533 nodes, 1014 edges)
+    %% Section: Tests &amp; Fixtures (527 nodes, 1003 edges)
+    subgraph tests_fixtures_tests_agent_test_params_package_b_debe6683["tests/agent/test_params_package_boundaries.py"]
+        agent_test_params_package_boundaries_is_docstrin_a2879755("_is_docstring()<br/><small>tests/agent/test_params_package_boundaries.py</small>")
+        agent_test_params_package_boundaries_test_params_9102e37e("are facades only()<br/><small>tests/agent/test_params_package_boundaries.py</small>")
+        agent_test_params_package_boundaries_is_future_a_ea80e232("_is_future_annotations()<br/><small>tests/agent/test_params_package_boundaries.py</small>")
+        agent_test_params_package_boundaries_is_facade_i_70f8ce16("_is_facade_import()<br/><small>tests/agent/test_params_package_boundaries.py</small>")
+        agent_test_params_package_boundaries_is_all_assi_3ed9f713("_is_all_assignment()<br/><small>tests/agent/test_params_package_boundaries.py</small>")
+    end
     subgraph tests_fixtures_tests_agent_test_params_py_f2da3a43["tests/agent/test_params.py"]
         agent_test_params_assemble_params_0c283fde("_assemble_params()<br/><small>tests/agent/test_params.py</small>")
         agent_test_params_test_params_include_official_d_f9636845("deep agent kwargs()<br/><small>tests/agent/test_params.py</small>")
@@ -2520,50 +2527,42 @@ flowchart LR
         title_graph_normalize_title_45f204b4("normalize_title()<br/><small>app/title/graph.py</small>")
         title_graph_generate_title_773d59f3("generate_title()<br/><small>app/title/graph.py</small>")
     end
-    subgraph tests_fixtures_params_model_selection_py_512e2f5b["params/model/selection.py"]
-        model_selection_modelselectionerror_43ec44e2("ModelSelectionError<br/><small>params/model/selection.py</small>")
-        model_selection_resolve_model_selection_47509d06("resolve_model_selection()<br/><small>params/model/selection.py</small>")
-    end
-    subgraph tests_fixtures_tests_agent_test_params_package_b_debe6683["tests/agent/test_params_package_boundaries.py"]
-        agent_test_params_package_boundaries_is_docstrin_a2879755("_is_docstring()<br/><small>tests/agent/test_params_package_boundaries.py</small>")
-        agent_test_params_package_boundaries_test_params_9102e37e("are facades only()<br/><small>tests/agent/test_params_package_boundaries.py</small>")
-    end
-    app_settings_settings_b543a834("Settings<br/><small>agent-server/app/settings.py</small>")
     src_app_46efd68e("App.tsx")
     dlubal_rfem_mcp_server_app_create_app_13b9616d("create_app()<br/><small>dlubal-rfem/dlubal_rfem_mcp_server/app.py</small>")
     dlubal_rfem_mcp_server_history_toolhistorystore_d7252b4a("ToolHistoryStore<br/><small>dlubal-rfem/dlubal_rfem_mcp_server/history.py</small>")
     tests_test_object_service_fakeapplication_53f00c32("FakeApplication<br/><small>dlubal-rfem/tests/test_object_service.py</small>")
     assistant_assistantshell_8290e748("AssistantShell.tsx")
     assistant_threadmodelselector_3e45115e("ThreadModelSelector.tsx")
-    agent_test_models_test_openai_reasoning_effort_i_f7ea71df("effort is validated()<br/><small>tests/agent/test_models.py</small>")
-    model_selection_modelselectionerror_43ec44e2 -->|calls| model_selection_resolve_model_selection_47509d06
-    app_settings_settings_b543a834 -->|calls| agent_test_models_test_openai_reasoning_effort_i_f7ea71df
+    title_test_graph_faketitlemodel_f8671d0e("FakeTitleModel<br/><small>tests/title/test_graph.py</small>")
     title_graph_normalize_title_45f204b4 -->|calls| title_graph_generate_title_773d59f3
     agent_test_params_assemble_params_0c283fde -->|calls| agent_test_params_test_params_include_official_d_f9636845
     agent_test_params_assemble_params_0c283fde -->|calls| agent_test_params_test_params_keep_disk_skills_r_95620449
     agent_test_params_assemble_params_0c283fde -->|calls| agent_test_params_test_params_mount_disk_skills_33c3c12e
     agent_test_params_package_boundaries_is_docstrin_a2879755 -->|calls| agent_test_params_package_boundaries_test_params_9102e37e
+    agent_test_params_package_boundaries_is_future_a_ea80e232 -->|calls| agent_test_params_package_boundaries_test_params_9102e37e
+    agent_test_params_package_boundaries_is_facade_i_70f8ce16 -->|calls| agent_test_params_package_boundaries_test_params_9102e37e
+    agent_test_params_package_boundaries_is_all_assi_3ed9f713 -->|calls| agent_test_params_package_boundaries_test_params_9102e37e
     dlubal_rfem_mcp_server_app_create_app_13b9616d -->|calls| dlubal_rfem_mcp_server_history_toolhistorystore_d7252b4a
     src_app_46efd68e -->|imports| assistant_assistantshell_8290e748
-    %% Omitted for readability: 515 nodes, 0 edges
+    %% Omitted for readability: 509 nodes, 0 edges
+    class agent_test_params_package_boundaries_is_docstrin_a2879755 test;
+    class agent_test_params_package_boundaries_test_params_9102e37e test;
+    class agent_test_params_package_boundaries_is_future_a_ea80e232 test;
+    class agent_test_params_package_boundaries_is_facade_i_70f8ce16 test;
+    class agent_test_params_package_boundaries_is_all_assi_3ed9f713 test;
     class agent_test_params_assemble_params_0c283fde test;
     class agent_test_params_test_params_include_official_d_f9636845 test;
     class agent_test_params_test_params_keep_disk_skills_r_95620449 test;
     class agent_test_params_test_params_mount_disk_skills_33c3c12e test;
     class title_graph_normalize_title_45f204b4 function;
     class title_graph_generate_title_773d59f3 function;
-    class model_selection_modelselectionerror_43ec44e2 klass;
-    class model_selection_resolve_model_selection_47509d06 function;
-    class agent_test_params_package_boundaries_is_docstrin_a2879755 test;
-    class agent_test_params_package_boundaries_test_params_9102e37e test;
-    class app_settings_settings_b543a834 klass;
     class src_app_46efd68e ui;
     class dlubal_rfem_mcp_server_app_create_app_13b9616d function;
     class dlubal_rfem_mcp_server_history_toolhistorystore_d7252b4a ui;
     class tests_test_object_service_fakeapplication_53f00c32 test;
     class assistant_assistantshell_8290e748 ui;
     class assistant_threadmodelselector_3e45115e ui;
-    class agent_test_models_test_openai_reasoning_effort_i_f7ea71df test;
+    class title_test_graph_faketitlemodel_f8671d0e test;
     classDef entry fill:#422006,stroke:#fbbf24,color:#fde68a,stroke-width:1px;
     classDef api fill:#450a0a,stroke:#f87171,color:#fee2e2,stroke-width:1px;
     classDef async fill:#2e1065,stroke:#a78bfa,color:#ede9fe,stroke-width:1px;
@@ -2844,7 +2843,7 @@ flowchart LR
   </div>
   <div class="card">
     <h4>Design Notes</h4>
-    <p>This section comes from graphify community clustering. Relationship summary: contains x359, calls x185, references x171, imports x115. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
+    <p>This section comes from graphify community clustering. Relationship summary: contains x355, calls x183, references x168, imports x115. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
   </div>
 </div>
 <hr>
@@ -4775,12 +4774,12 @@ flowchart LR
 
 <!-- ====== 16. Other ====== -->
 <h2 id="other">16. Other</h2>
-<p>Other groups implementation around agents, skills, references, docs, mostly in primitives/references/composer.md, primitives/references/mentions.md, thread-list/references/management.md. This section covers 886 nodes and 807 internal edges; the diagram shows only representative relationships to stay readable.</p>
+<p>Other groups implementation around agents, skills, references, docs, mostly in superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md, primitives/references/composer.md, primitives/references/mentions.md. This section covers 917 nodes and 836 internal edges; the diagram shows only representative relationships to stay readable.</p>
 
 <div class="mermaid">
 %%{init: {"theme": "dark", "themeVariables": {"fontSize": "15.0px", "fontFamily": "Segoe UI, system-ui, sans-serif", "primaryColor": "#1e293b", "primaryTextColor": "#e2e8f0", "primaryBorderColor": "#38bdf8", "secondaryColor": "#0f172a", "tertiaryColor": "#334155", "lineColor": "#64748b", "textColor": "#e2e8f0"}, "flowchart": {"htmlLabels": true, "curve": "basis", "nodeSpacing": 48, "rankSpacing": 64, "padding": 14, "diagramPadding": 10, "useMaxWidth": true}}}%%
 flowchart LR
-    %% Section: Other (886 nodes, 807 edges)
+    %% Section: Other (917 nodes, 836 edges)
     subgraph other_components_ui_input_group_tsx_3cb66723["components/ui/input-group.tsx"]
         ui_input_group_19c55ef9("input-group.tsx")
         ui_input_group_inputgroupaddonvariants_4a81e31c("inputGroupAddonVariants<br/><small>components/ui/input-group.tsx</small>")
@@ -4816,7 +4815,7 @@ flowchart LR
     ui_input_group_19c55ef9 -->|imports| ui_input_input_54fb3925
     ui_input_group_19c55ef9 -->|imports| ui_textarea_92e2ed18
     ui_input_group_19c55ef9 -->|imports| ui_textarea_textarea_4d15cea0
-    %% Omitted for readability: 868 nodes, 0 edges
+    %% Omitted for readability: 899 nodes, 0 edges
     class ui_input_group_19c55ef9 ui;
     class ui_input_group_inputgroupaddonvariants_4a81e31c ui;
     class ui_input_group_inputgroupbuttonvariants_ab57ea38 ui;
@@ -4858,6 +4857,174 @@ flowchart LR
 </tr>
 <tr>
   <td>1</td>
+  <td><code>2026-07-02-deep-agents-backend-memory-design.md</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing 2026-07-02-deep-agents-backend-memory-design.md.</td>
+</tr>
+<tr>
+  <td>2</td>
+  <td><code>Deep Agents Backend 与 Memory 设计</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing Deep Agents Backend 与 Memory 设计.</td>
+</tr>
+<tr>
+  <td>3</td>
+  <td><code>背景</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing 背景.</td>
+</tr>
+<tr>
+  <td>4</td>
+  <td><code>目标</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing 目标.</td>
+</tr>
+<tr>
+  <td>5</td>
+  <td><code>非目标</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing 非目标.</td>
+</tr>
+<tr>
+  <td>6</td>
+  <td><code>官方模型</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing 官方模型.</td>
+</tr>
+<tr>
+  <td>7</td>
+  <td><code>决策</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing 决策.</td>
+</tr>
+<tr>
+  <td>8</td>
+  <td><code>Backend 形态</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing Backend 形态.</td>
+</tr>
+<tr>
+  <td>9</td>
+  <td><code>Skills 位置</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing Skills 位置.</td>
+</tr>
+<tr>
+  <td>10</td>
+  <td><code>Memory 位置与 Store Scope</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing Memory 位置与 Store Scope.</td>
+</tr>
+<tr>
+  <td>11</td>
+  <td><code>Store 参数</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing Store 参数.</td>
+</tr>
+<tr>
+  <td>12</td>
+  <td><code>初始 Memory 文件</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing 初始 Memory 文件.</td>
+</tr>
+<tr>
+  <td>13</td>
+  <td><code>备选方案</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing 备选方案.</td>
+</tr>
+<tr>
+  <td>14</td>
+  <td><code>继续省略 Memory</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing 继续省略 Memory.</td>
+</tr>
+<tr>
+  <td>15</td>
+  <td><code>将 Memory 路由到 FilesystemBackend</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing 将 Memory 路由到 FilesystemBackend.</td>
+</tr>
+<tr>
+  <td>16</td>
+  <td><code>将 Skills 移到 StoreBackend</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing 将 Skills 移到 StoreBackend.</td>
+</tr>
+<tr>
+  <td>17</td>
+  <td><code>将 Skills 移到 `.run`</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing 将 Skills 移到 `.run`.</td>
+</tr>
+<tr>
+  <td>18</td>
+  <td><code>实现范围</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing 实现范围.</td>
+</tr>
+<tr>
+  <td>19</td>
+  <td><code>文档影响</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing 文档影响.</td>
+</tr>
+<tr>
+  <td>20</td>
+  <td><code>验证计划</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing 验证计划.</td>
+</tr>
+<tr>
+  <td>21</td>
+  <td><code>待确认问题</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing 待确认问题.</td>
+</tr>
+<tr>
+  <td>22</td>
   <td><code>2026-06-26-rfem-governed-workflow-mvp-implementation.md</code><br><small style="color:var(--muted)">superpowers/plans/2026-06-26-rfem-governed-workflow-mvp-implementation.md</small></td>
   <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
@@ -4865,7 +5032,7 @@ flowchart LR
   <td>Documentation node describing 2026-06-26-rfem-governed-workflow-mvp-implementation.md.</td>
 </tr>
 <tr>
-  <td>2</td>
+  <td>23</td>
   <td><code>RFEM 受控工作流 MVP 实现计划</code><br><small style="color:var(--muted)">superpowers/plans/2026-06-26-rfem-governed-workflow-mvp-implementation.md</small></td>
   <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
@@ -4873,7 +5040,7 @@ flowchart LR
   <td>Documentation node describing RFEM 受控工作流 MVP 实现计划.</td>
 </tr>
 <tr>
-  <td>3</td>
+  <td>24</td>
   <td><code>范围确认</code><br><small style="color:var(--muted)">superpowers/plans/2026-06-26-rfem-governed-workflow-mvp-implementation.md</small></td>
   <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
@@ -4881,7 +5048,7 @@ flowchart LR
   <td>Documentation node describing 范围确认.</td>
 </tr>
 <tr>
-  <td>4</td>
+  <td>25</td>
   <td><code>文件结构</code><br><small style="color:var(--muted)">superpowers/plans/2026-06-26-rfem-governed-workflow-mvp-implementation.md</small></td>
   <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
@@ -4889,7 +5056,7 @@ flowchart LR
   <td>Documentation node describing 文件结构.</td>
 </tr>
 <tr>
-  <td>5</td>
+  <td>26</td>
   <td><code>任务 1：增加运行时审批模式和 RFEM intent 状态</code><br><small style="color:var(--muted)">superpowers/plans/2026-06-26-rfem-governed-workflow-mvp-implementation.md</small></td>
   <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
@@ -4897,7 +5064,7 @@ flowchart LR
   <td>Documentation node describing 任务 1：增加运行时审批模式和 RFEM intent 状态.</td>
 </tr>
 <tr>
-  <td>6</td>
+  <td>27</td>
   <td><code>任务 2：加入 RFEM normalized intent 解析</code><br><small style="color:var(--muted)">superpowers/plans/2026-06-26-rfem-governed-workflow-mvp-implementation.md</small></td>
   <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
@@ -4905,7 +5072,7 @@ flowchart LR
   <td>Documentation node describing 任务 2：加入 RFEM normalized intent 解析.</td>
 </tr>
 <tr>
-  <td>7</td>
+  <td>28</td>
   <td><code>任务 3：替换为通用 Dlubal RFEM skill</code><br><small style="color:var(--muted)">superpowers/plans/2026-06-26-rfem-governed-workflow-mvp-implementation.md</small></td>
   <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
@@ -4913,7 +5080,7 @@ flowchart LR
   <td>Documentation node describing 任务 3：替换为通用 Dlubal RFEM skill.</td>
 </tr>
 <tr>
-  <td>8</td>
+  <td>29</td>
   <td><code>任务 4：增加 RFEM MVP candidate 和 preflight</code><br><small style="color:var(--muted)">superpowers/plans/2026-06-26-rfem-governed-workflow-mvp-implementation.md</small></td>
   <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
@@ -4921,180 +5088,12 @@ flowchart LR
   <td>Documentation node describing 任务 4：增加 RFEM MVP candidate 和 preflight.</td>
 </tr>
 <tr>
-  <td>9</td>
+  <td>30</td>
   <td><code>任务 5：实现 RFEM MVP 审批策略</code><br><small style="color:var(--muted)">superpowers/plans/2026-06-26-rfem-governed-workflow-mvp-implementation.md</small></td>
   <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
   <td>Documentation node describing 任务 5：实现 RFEM MVP 审批策略.</td>
-</tr>
-<tr>
-  <td>10</td>
-  <td><code>任务 6：通过受控 executor 执行并验证 RFEM 梁工作流</code><br><small style="color:var(--muted)">superpowers/plans/2026-06-26-rfem-governed-workflow-mvp-implementation.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing 任务 6：通过受控 executor 执行并验证 RFEM 梁工作流.</td>
-</tr>
-<tr>
-  <td>11</td>
-  <td><code>任务 7：加入确定性 interrupt/resume 审批 payload</code><br><small style="color:var(--muted)">superpowers/plans/2026-06-26-rfem-governed-workflow-mvp-implementation.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing 任务 7：加入确定性 interrupt/resume 审批 payload.</td>
-</tr>
-<tr>
-  <td>12</td>
-  <td><code>任务 8：扩展 trace 并保证最终回复不为空</code><br><small style="color:var(--muted)">superpowers/plans/2026-06-26-rfem-governed-workflow-mvp-implementation.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing 任务 8：扩展 trace 并保证最终回复不为空.</td>
-</tr>
-<tr>
-  <td>13</td>
-  <td><code>任务 9：前端加入审批模式控件并注入 runtime context</code><br><small style="color:var(--muted)">superpowers/plans/2026-06-26-rfem-governed-workflow-mvp-implementation.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing 任务 9：前端加入审批模式控件并注入 runtime context.</td>
-</tr>
-<tr>
-  <td>14</td>
-  <td><code>任务 10：增强 assistant-ui 审批面板渲染</code><br><small style="color:var(--muted)">superpowers/plans/2026-06-26-rfem-governed-workflow-mvp-implementation.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing 任务 10：增强 assistant-ui 审批面板渲染.</td>
-</tr>
-<tr>
-  <td>15</td>
-  <td><code>任务 11：增加 RFEM MVP canary 并跑聚焦验证</code><br><small style="color:var(--muted)">superpowers/plans/2026-06-26-rfem-governed-workflow-mvp-implementation.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing 任务 11：增加 RFEM MVP canary 并跑聚焦验证.</td>
-</tr>
-<tr>
-  <td>16</td>
-  <td><code>自检</code><br><small style="color:var(--muted)">superpowers/plans/2026-06-26-rfem-governed-workflow-mvp-implementation.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing 自检.</td>
-</tr>
-<tr>
-  <td>17</td>
-  <td><code>执行交接</code><br><small style="color:var(--muted)">superpowers/plans/2026-06-26-rfem-governed-workflow-mvp-implementation.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing 执行交接.</td>
-</tr>
-<tr>
-  <td>18</td>
-  <td><code>ComposerPrimitive</code><br><small style="color:var(--muted)">primitives/references/composer.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing ComposerPrimitive.</td>
-</tr>
-<tr>
-  <td>19</td>
-  <td><code>Parts</code><br><small style="color:var(--muted)">primitives/references/composer.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing Parts.</td>
-</tr>
-<tr>
-  <td>20</td>
-  <td><code>Basic Structure</code><br><small style="color:var(--muted)">primitives/references/composer.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing Basic Structure.</td>
-</tr>
-<tr>
-  <td>21</td>
-  <td><code>ComposerPrimitive.Root</code><br><small style="color:var(--muted)">primitives/references/composer.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing ComposerPrimitive.Root.</td>
-</tr>
-<tr>
-  <td>22</td>
-  <td><code>ComposerPrimitive.Input</code><br><small style="color:var(--muted)">primitives/references/composer.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing ComposerPrimitive.Input.</td>
-</tr>
-<tr>
-  <td>23</td>
-  <td><code>Props</code><br><small style="color:var(--muted)">primitives/references/composer.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing Props.</td>
-</tr>
-<tr>
-  <td>24</td>
-  <td><code>ComposerPrimitive.Send</code><br><small style="color:var(--muted)">primitives/references/composer.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing ComposerPrimitive.Send.</td>
-</tr>
-<tr>
-  <td>25</td>
-  <td><code>ComposerPrimitive.Cancel</code><br><small style="color:var(--muted)">primitives/references/composer.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing ComposerPrimitive.Cancel.</td>
-</tr>
-<tr>
-  <td>26</td>
-  <td><code>Conditional rendering with `AuiIf`</code><br><small style="color:var(--muted)">primitives/references/composer.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing Conditional rendering with `AuiIf`.</td>
-</tr>
-<tr>
-  <td>27</td>
-  <td><code>Available Conditions</code><br><small style="color:var(--muted)">primitives/references/composer.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing Available Conditions.</td>
-</tr>
-<tr>
-  <td>28</td>
-  <td><code>Attachments</code><br><small style="color:var(--muted)">primitives/references/composer.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing Attachments.</td>
-</tr>
-<tr>
-  <td>29</td>
-  <td><code>Add Attachment Button</code><br><small style="color:var(--muted)">primitives/references/composer.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing Add Attachment Button.</td>
-</tr>
-<tr>
-  <td>30</td>
-  <td><code>Attachment List</code><br><small style="color:var(--muted)">primitives/references/composer.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing Attachment List.</td>
 </tr>
 </table>
 
@@ -5103,19 +5102,19 @@ flowchart LR
     <h4>Key Files</h4>
     <table style="width:100%;font-size:0.85rem;">
       <tr><th>File</th><th>Coverage</th></tr>
-      <tr><td><code>primitives/references/composer.md</code></td><td>19 nodes</td></tr>
+      <tr><td><code>superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</code></td><td>21 nodes</td></tr>
+<tr><td><code>primitives/references/composer.md</code></td><td>19 nodes</td></tr>
 <tr><td><code>primitives/references/mentions.md</code></td><td>19 nodes</td></tr>
 <tr><td><code>thread-list/references/management.md</code></td><td>19 nodes</td></tr>
 <tr><td><code>assistant-ui/references/packages.md</code></td><td>17 nodes</td></tr>
 <tr><td><code>cloud/references/auth-integrations.md</code></td><td>17 nodes</td></tr>
 <tr><td><code>setup/references/cloudflare-agents.md</code></td><td>17 nodes</td></tr>
 <tr><td><code>superpowers/plans/2026-06-26-rfem-governed-workflow-mvp-implementation.md</code></td><td>17 nodes</td></tr>
-<tr><td><code>streaming/references/resumable.md</code></td><td>16 nodes</td></tr>
     </table>
   </div>
   <div class="card">
     <h4>Design Notes</h4>
-    <p>This section comes from graphify community clustering. Relationship summary: contains x712, implements x45, relates x14, references x10. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
+    <p>This section comes from graphify community clustering. Relationship summary: contains x741, implements x45, relates x14, references x10. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
   </div>
 </div>
 <hr>
@@ -5223,18 +5222,18 @@ flowchart LR
   <div class="card">
     <h4>Graph</h4>
     <table style="width:100%;font-size:0.85rem;">
-      <tr><td>Nodes</td><td>4196</td></tr>
-      <tr><td>Edges</td><td>5551</td></tr>
+      <tr><td>Nodes</td><td>4231</td></tr>
+      <tr><td>Edges</td><td>5584</td></tr>
       <tr><td>Hyperedges</td><td>21</td></tr>
-      <tr><td>Communities</td><td>354</td></tr>
+      <tr><td>Communities</td><td>358</td></tr>
       <tr><td>Documented Sections</td><td>15</td></tr>
     </table>
   </div>
   <div class="card">
     <h4>Edge Confidence</h4>
     <table style="width:100%;font-size:0.85rem;">
-      <tr><td>EXTRACTED</td><td>5333</td></tr>
-      <tr><td>INFERRED</td><td>218</td></tr>
+      <tr><td>EXTRACTED</td><td>5364</td></tr>
+      <tr><td>INFERRED</td><td>220</td></tr>
       <tr><td>AMBIGUOUS</td><td>0</td></tr>
     </table>
   </div>
@@ -5242,7 +5241,7 @@ flowchart LR
 
 <div style="text-align:center; padding:40px 0; color: var(--muted); font-size:0.9rem;">
   <p>Opendesign — Architecture Documentation</p>
-  <p>Generated: 2026-07-02 05:38 UTC · graphify callflow-html</p>
+  <p>Generated: 2026-07-02 09:18 UTC · graphify callflow-html</p>
 </div>
 
 </div><!-- .container -->

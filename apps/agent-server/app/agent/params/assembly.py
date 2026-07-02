@@ -7,6 +7,7 @@ from app.agent.params.backend import create_backend_param
 from app.agent.params.context_schema import AgentRuntimeContext
 from app.agent.params.coverage import validate_assembled_params
 from app.agent.params.interrupt_on import create_interrupt_on
+from app.agent.params.memory import create_memory_param
 from app.agent.params.middleware import create_middleware_param
 from app.agent.params.model import create_model_param
 from app.agent.params.model.environment import ModelEnvironment
@@ -35,6 +36,7 @@ async def assemble_agent_params(
         ),
         "subagents": create_subagents_param(),
         "skills": create_skills_param(),
+        "memory": create_memory_param(),
         "permissions": create_permissions_param(),
         "backend": create_backend_param(),
         "interrupt_on": create_interrupt_on(),

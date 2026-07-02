@@ -1,16 +1,16 @@
 # Graph Report - Opendesign  (2026-07-02)
 
 ## Corpus Check
-- 393 files · ~279,169 words
+- 397 files · ~281,320 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 4196 nodes · 5551 edges · 354 communities (329 shown, 25 thin omitted)
-- Extraction: 96% EXTRACTED · 4% INFERRED · 0% AMBIGUOUS · INFERRED: 218 edges (avg confidence: 0.78)
+- 4231 nodes · 5584 edges · 358 communities (333 shown, 25 thin omitted)
+- Extraction: 96% EXTRACTED · 4% INFERRED · 0% AMBIGUOUS · INFERRED: 220 edges (avg confidence: 0.78)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `341e16b6`
+- Built from commit: `cf542fe9`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -82,6 +82,7 @@
 - [[_COMMUNITY_Graphify Pipeline|Graphify Pipeline]]
 - [[_COMMUNITY_Rfem Runtime RS|Rfem Runtime RS]]
 - [[_COMMUNITY_Community 72|Community 72]]
+- [[_COMMUNITY_Community 73|Community 73]]
 - [[_COMMUNITY_Community 75|Community 75]]
 - [[_COMMUNITY_Settings PY|Settings PY]]
 - [[_COMMUNITY_Runtime Provider TSX|Runtime Provider TSX]]
@@ -109,6 +110,7 @@
 - [[_COMMUNITY_Agent Server Thread UI MVP|Agent Server Thread UI MVP]]
 - [[_COMMUNITY_Community 109|Community 109]]
 - [[_COMMUNITY_Community 110|Community 110]]
+- [[_COMMUNITY_Community 111|Community 111]]
 - [[_COMMUNITY_Graph PY|Graph PY]]
 - [[_COMMUNITY_Thread List TSX|Thread List TSX]]
 - [[_COMMUNITY_Workspace Data Isolation|Workspace Data Isolation]]
@@ -144,6 +146,7 @@
 - [[_COMMUNITY_Create Tool Observability|Create Tool Observability]]
 - [[_COMMUNITY_Lang Graph Runtime Adapter|Lang Graph Runtime Adapter]]
 - [[_COMMUNITY_Tauri Capabilities Json|Tauri Capabilities Json]]
+- [[_COMMUNITY_Community 161|Community 161]]
 - [[_COMMUNITY_Build Trace Contract|Build Trace Contract]]
 - [[_COMMUNITY_Navigation Plugin Management Design|Navigation Plugin Management Design]]
 - [[_COMMUNITY_Incremental Detection|Incremental Detection]]
@@ -329,7 +332,7 @@
 7. `assistant-ui Runtime` - 20 edges
 8. `OpenDesign Agent Harness Governance Platform Design` - 20 edges
 9. `LangChain OSS Agent Mainline Design` - 20 edges
-10. `Google ADK Runtime` - 19 edges
+10. `assemble_agent_params()` - 19 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `Inline Tool Approval` --semantically_similar_to--> `Tool Execution Approval`  [INFERRED] [semantically similar]
@@ -369,7 +372,7 @@
 - **RFEM Provider Desktop Integration** — specs_2026_06_21_dlubal_rfem_mcp_composer_ui_design_rfem_mcp_composer_design, plans_2026_06_21_dlubal_rfem_mcp_composer_ui_implementation_rfem_mcp_composer_implementation_plan, plans_2026_06_22_claude_style_navigation_plugin_management_implementation_plugin_catalog_workspace, dlubal_rfem_readme_dlubal_rfem_mcp_server [INFERRED 0.85]
 - **Capability Governance Platform Migration** — specs_2026_06_23_agent_harness_governance_platform_design_governance_platform_design, plans_2026_06_23_agent_harness_governance_platform_foundation_implementation_governance_platform_foundation_plan, plans_2026_06_23_desktop_capability_manager_runtime_state_implementation_desktop_capability_manager_plan, plans_2026_06_24_agent_harness_governance_platform_target_architecture_completion_governance_target_completion_plan [EXTRACTED 1.00]
 
-## Communities (354 total, 25 thin omitted)
+## Communities (358 total, 25 thin omitted)
 
 ### Community 0 - "Capability Manager Provider TSX"
 Cohesion: 0.13
@@ -500,8 +503,8 @@ Cohesion: 0.40
 Nodes (4): anyOf, description, $schema, title
 
 ### Community 32 - "Lang Graph Threads TS"
-Cohesion: 0.11
-Nodes (14): test_web_search_requires_tavily_api_key(), test_web_search_uses_fixed_tavily_options(), _assemble_params(), Read local test status., read_status(), test_params_include_official_deep_agent_kwargs(), test_params_keep_disk_skills_read_only(), test_params_mount_disk_skills_through_official_backend() (+6 more)
+Cohesion: 0.13
+Nodes (10): test_web_search_requires_tavily_api_key(), test_web_search_uses_fixed_tavily_options(), _assemble_params(), Read local test status., read_status(), test_params_include_official_deep_agent_kwargs(), test_params_keep_disk_skills_read_only(), test_params_mount_disk_skills_through_official_backend() (+2 more)
 
 ### Community 33 - "Tool Inventory Item"
 Cohesion: 0.13
@@ -532,12 +535,12 @@ Cohesion: 0.09
 Nodes (21): aliases, components, hooks, lib, ui, utils, iconLibrary, menuAccent (+13 more)
 
 ### Community 41 - "Community 41"
-Cohesion: 0.50
-Nodes (4): default, description, type, local
+Cohesion: 0.10
+Nodes (20): Backend 形态, Deep Agents Backend 与 Memory 设计, Memory 位置与 Store Scope, Skills 位置, Store 参数, 决策, 初始 Memory 文件, 备选方案 (+12 more)
 
 ### Community 42 - "RUN Script"
-Cohesion: 0.13
-Nodes (22): _is_all_assignment(), _is_docstring(), _is_facade_import(), _is_future_annotations(), test_model_package_does_not_import_app_settings(), test_params_init_files_are_facades_only(), AST, Attribute (+14 more)
+Cohesion: 0.12
+Nodes (24): _is_all_assignment(), _is_docstring(), _is_facade_import(), _is_future_annotations(), test_model_package_does_not_import_app_settings(), test_params_init_files_are_facades_only(), test_params_public_facades_remain_importable(), AST (+16 more)
 
 ### Community 43 - "Path"
 Cohesion: 0.04
@@ -635,9 +638,13 @@ Nodes (20): Agent System Four-Layer Triage Implementation Plan, Cleanup Acceptan
 Cohesion: 0.67
 Nodes (3): Identifier, description, oneOf
 
+### Community 73 - "Community 73"
+Cohesion: 0.20
+Nodes (9): Deep Agents Store Memory 实现计划, Task 1: 增加 Memory 参数常量和 Factory, Task 2: 将 `/memories/` 路由到 StoreBackend, Task 3: 在 Assembly 和 Coverage 中启用 Memory, Task 4: 同步文档事实源, Task 5: 聚焦验证、完整验证和 Graphify 更新, 执行注意事项, 自检结果 (+1 more)
+
 ### Community 76 - "Settings PY"
-Cohesion: 0.13
-Nodes (6): make_agent(), test_make_agent_assembles_params_without_mcp_config(), load_settings(), _reasoning_bind_kwargs(), test_agent_settings_defaults_are_non_model_only(), test_load_settings_ignores_model_environment()
+Cohesion: 0.12
+Nodes (9): make_agent(), test_make_agent_assembles_params_without_mcp_config(), load_settings(), Settings, _reasoning_bind_kwargs(), ModelSelection, ModelSelectionError, test_agent_settings_defaults_are_non_model_only() (+1 more)
 
 ### Community 77 - "Runtime Provider TSX"
 Cohesion: 0.11
@@ -731,6 +738,10 @@ Nodes (4): isRecord(), promoteRuntimeContextSubmitOptions(), SubmitOptions, with
 Cohesion: 0.33
 Nodes (5): Directory Shapes, Extension Checklist, `__init__.py` Rules, params Directory Maintenance, Principles
 
+### Community 111 - "Community 111"
+Cohesion: 0.50
+Nodes (4): ParameterStatus, _entry(), ParameterCoverage, validate_assembled_params()
+
 ### Community 112 - "Graph PY"
 Cohesion: 0.16
 Nodes (14): test_deepseek_model_payload_preserves_reasoning_content_for_tool_turn(), AIMessage, BaseMessage, generate_title(), normalize_title(), fake_model(), FakeTitleModel, test_extract_first_turn_ignores_messages_outside_first_pair() (+6 more)
@@ -769,7 +780,7 @@ Nodes (10): type, webviews, windows, items, description, items, type, descriptio
 
 ### Community 127 - "GEN Schemas Windows Schema Properties"
 Cohesion: 0.20
-Nodes (10): properties, default, description, type, type, description, identifier, remote (+2 more)
+Nodes (10): properties, type, default, description, type, identifier, local, remote (+2 more)
 
 ### Community 128 - "GEN Schemas Windows Schema Permissions"
 Cohesion: 0.20
@@ -866,6 +877,10 @@ Nodes (8): Architecture, assistant-ui, Pick a Runtime, Quick Start, References, 
 ### Community 160 - "Tauri Capabilities Json"
 Cohesion: 0.33
 Nodes (5): description, identifier, permissions, $schema, windows
+
+### Community 161 - "Community 161"
+Cohesion: 0.50
+Nodes (4): default, description, type, description
 
 ### Community 162 - "Build Trace Contract"
 Cohesion: 0.07
@@ -1476,15 +1491,15 @@ Cohesion: 0.25
 Nodes (6): engines, node, name, private, type, version
 
 ### Community 437 - "Community 437"
-Cohesion: 0.14
-Nodes (16): test_create_model_uses_fixed_catalog_kwargs_and_provider_key(), test_deepseek_reasoning_effort_is_validated(), test_deepseek_rejects_unsupported_reasoning_effort(), test_missing_selection_is_rejected_without_fallback(), test_openai_reasoning_effort_is_validated(), test_runtime_model_middleware_binds_deepseek_reasoning_effort(), test_runtime_model_middleware_records_selection_in_runnable_metadata(), test_unknown_model_is_rejected_without_fallback() (+8 more)
+Cohesion: 0.16
+Nodes (13): test_create_model_uses_fixed_catalog_kwargs_and_provider_key(), test_deepseek_reasoning_effort_is_validated(), test_deepseek_rejects_unsupported_reasoning_effort(), test_missing_selection_is_rejected_without_fallback(), test_openai_reasoning_effort_is_validated(), test_runtime_model_middleware_binds_deepseek_reasoning_effort(), test_runtime_model_middleware_records_selection_in_runnable_metadata(), test_unknown_model_is_rejected_without_fallback() (+5 more)
 
 ### Community 447 - "Community 447"
 Cohesion: 0.40
 Nodes (5): scripts, build, dev, tauri, test
 
 ## Knowledge Gaps
-- **2138 isolated node(s):** `RESERVED_COLUMNS`, `CachedTable`, `cache`, `dependencies`, `agent` (+2133 more)
+- **2162 isolated node(s):** `RESERVED_COLUMNS`, `CachedTable`, `cache`, `dependencies`, `agent` (+2157 more)
   These have ≤1 connection - possible missing edges or undocumented components.
 - **25 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
@@ -1496,9 +1511,9 @@ _Questions this graph is uniquely positioned to answer:_
 - **Why does `ModelId` connect `Current Lookup Workflow` to `Capability Manager Provider TSX`?**
   _High betweenness centrality (0.027) - this node is a cross-community bridge._
 - **Why does `cn()` connect `Button TSX` to `Thread TSX`, `ANY`, `Current Lookup Workflow`, `Workflow Profile Schema Json`, `Runtime Provider TSX`, `Model Selector TSX`, `Community 146`, `Tool History Store`?**
-  _High betweenness centrality (0.012) - this node is a cross-community bridge._
+  _High betweenness centrality (0.015) - this node is a cross-community bridge._
 - **What connects `BM25 ranking algorithm for text search`, `Lowercase, split, remove punctuation, filter short words`, `Build BM25 index from documents` to the rest of the system?**
-  _2249 weakly-connected nodes found - possible documentation gaps or missing edges._
+  _2273 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `Capability Manager Provider TSX` be split into smaller, more focused modules?**
   _Cohesion score 0.13438735177865613 - nodes in this community are weakly interconnected._
 - **Should `Swarm Scripts TS` be split into smaller, more focused modules?**

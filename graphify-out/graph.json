@@ -2793,7 +2793,7 @@
       "label": "assemble_agent_params()",
       "file_type": "code",
       "source_file": "apps/agent-server/app/agent/params/assembly.py",
-      "source_location": "L21",
+      "source_location": "L22",
       "_origin": "ast",
       "id": "params_assembly_assemble_agent_params",
       "community": 0,
@@ -2833,7 +2833,7 @@
       "label": "create_backend_param()",
       "file_type": "code",
       "source_file": "apps/agent-server/app/agent/params/backend/factory.py",
-      "source_location": "L8",
+      "source_location": "L9",
       "_origin": "ast",
       "id": "backend_factory_create_backend_param",
       "community": 0,
@@ -2916,7 +2916,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "params_coverage",
-      "community": 32,
+      "community": 111,
       "norm_label": "coverage.py"
     },
     {
@@ -2926,7 +2926,7 @@
       "source_location": "L11",
       "_origin": "ast",
       "id": "params_coverage_parametercoverage",
-      "community": 32,
+      "community": 111,
       "norm_label": "parametercoverage"
     },
     {
@@ -2936,7 +2936,7 @@
       "source_location": "L41",
       "_origin": "ast",
       "id": "params_coverage_entry",
-      "community": 32,
+      "community": 111,
       "norm_label": "_entry()"
     },
     {
@@ -2946,7 +2946,7 @@
       "source_location": "",
       "_origin": "ast",
       "id": "parameterstatus",
-      "community": 32,
+      "community": 111,
       "norm_label": "parameterstatus"
     },
     {
@@ -2956,7 +2956,7 @@
       "source_location": "L155",
       "_origin": "ast",
       "id": "params_coverage_validate_assembled_params",
-      "community": 32,
+      "community": 111,
       "norm_label": "validate_assembled_params()"
     },
     {
@@ -2998,6 +2998,36 @@
       "id": "memory_init",
       "community": 79,
       "norm_label": "__init__.py"
+    },
+    {
+      "label": "constants.py",
+      "file_type": "code",
+      "source_file": "apps/agent-server/app/agent/params/memory/constants.py",
+      "source_location": "L1",
+      "_origin": "ast",
+      "id": "memory_constants",
+      "community": 166,
+      "norm_label": "constants.py"
+    },
+    {
+      "label": "factory.py",
+      "file_type": "code",
+      "source_file": "apps/agent-server/app/agent/params/memory/factory.py",
+      "source_location": "L1",
+      "_origin": "ast",
+      "id": "memory_factory",
+      "community": 42,
+      "norm_label": "factory.py"
+    },
+    {
+      "label": "create_memory_param()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/app/agent/params/memory/factory.py",
+      "source_location": "L6",
+      "_origin": "ast",
+      "id": "memory_factory_create_memory_param",
+      "community": 42,
+      "norm_label": "create_memory_param()"
     },
     {
       "label": "__init__.py",
@@ -3516,7 +3546,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "model_selection",
-      "community": 437,
+      "community": 76,
       "norm_label": "selection.py"
     },
     {
@@ -3526,7 +3556,7 @@
       "source_location": "L11",
       "_origin": "ast",
       "id": "model_selection_modelselection",
-      "community": 437,
+      "community": 76,
       "norm_label": "modelselection"
     },
     {
@@ -3536,7 +3566,7 @@
       "source_location": "L16",
       "_origin": "ast",
       "id": "model_selection_modelselectionerror",
-      "community": 437,
+      "community": 76,
       "norm_label": "modelselectionerror"
     },
     {
@@ -3906,7 +3936,7 @@
       "source_location": "L14",
       "_origin": "ast",
       "id": "app_settings_settings",
-      "community": 437,
+      "community": 76,
       "norm_label": "settings"
     },
     {
@@ -4536,7 +4566,7 @@
       "label": "read_status()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_params.py",
-      "source_location": "L20",
+      "source_location": "L21",
       "_origin": "ast",
       "id": "agent_test_params_read_status",
       "community": 32,
@@ -4546,7 +4576,7 @@
       "label": "_assemble_params()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_params.py",
-      "source_location": "L28",
+      "source_location": "L29",
       "_origin": "ast",
       "id": "agent_test_params_assemble_params",
       "community": 32,
@@ -4556,7 +4586,7 @@
       "label": "test_params_is_create_deep_agent_parameter_adapter_package()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_params.py",
-      "source_location": "L35",
+      "source_location": "L36",
       "_origin": "ast",
       "id": "agent_test_params_test_params_is_create_deep_agent_parameter_adapter_package",
       "community": 32,
@@ -4566,7 +4596,7 @@
       "label": "test_params_root_only_contains_official_parameter_directories()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_params.py",
-      "source_location": "L42",
+      "source_location": "L43",
       "_origin": "ast",
       "id": "agent_test_params_test_params_root_only_contains_official_parameter_directories",
       "community": 32,
@@ -4576,7 +4606,7 @@
       "label": "test_coverage_matches_official_create_deep_agent_signature()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_params.py",
-      "source_location": "L59",
+      "source_location": "L60",
       "_origin": "ast",
       "id": "agent_test_params_test_coverage_matches_official_create_deep_agent_signature",
       "community": 32,
@@ -4586,17 +4616,27 @@
       "label": "test_params_include_official_deep_agent_kwargs()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_params.py",
-      "source_location": "L89",
+      "source_location": "L90",
       "_origin": "ast",
       "id": "agent_test_params_test_params_include_official_deep_agent_kwargs",
       "community": 32,
       "norm_label": "test_params_include_official_deep_agent_kwargs()"
     },
     {
+      "label": "test_memory_param_is_active_and_store_is_runtime_owned()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/tests/agent/test_params.py",
+      "source_location": "L115",
+      "_origin": "ast",
+      "id": "agent_test_params_test_memory_param_is_active_and_store_is_runtime_owned",
+      "community": 32,
+      "norm_label": "test_memory_param_is_active_and_store_is_runtime_owned()"
+    },
+    {
       "label": "test_params_mount_disk_skills_through_official_backend()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_params.py",
-      "source_location": "L113",
+      "source_location": "L123",
       "_origin": "ast",
       "id": "agent_test_params_test_params_mount_disk_skills_through_official_backend",
       "community": 32,
@@ -4606,7 +4646,7 @@
       "label": "test_params_keep_disk_skills_read_only()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_params.py",
-      "source_location": "L132",
+      "source_location": "L147",
       "_origin": "ast",
       "id": "agent_test_params_test_params_keep_disk_skills_read_only",
       "community": 32,
@@ -4616,7 +4656,7 @@
       "label": "test_agent_skills_directory_uses_skill_md_layout()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_params.py",
-      "source_location": "L145",
+      "source_location": "L160",
       "_origin": "ast",
       "id": "agent_test_params_test_agent_skills_directory_uses_skill_md_layout",
       "community": 32,
@@ -4626,9 +4666,9 @@
       "label": "Read local test status.",
       "file_type": "rationale",
       "source_file": "apps/agent-server/tests/agent/test_params.py",
-      "source_location": "L21",
+      "source_location": "L22",
       "_origin": "ast",
-      "id": "agent_test_params_rationale_21",
+      "id": "agent_test_params_rationale_22",
       "community": 32,
       "norm_label": "read local test status."
     },
@@ -4646,7 +4686,7 @@
       "label": "_is_docstring()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_params_package_boundaries.py",
-      "source_location": "L20",
+      "source_location": "L26",
       "_origin": "ast",
       "id": "agent_test_params_package_boundaries_is_docstring",
       "community": 42,
@@ -4666,7 +4706,7 @@
       "label": "_is_future_annotations()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_params_package_boundaries.py",
-      "source_location": "L29",
+      "source_location": "L35",
       "_origin": "ast",
       "id": "agent_test_params_package_boundaries_is_future_annotations",
       "community": 42,
@@ -4676,7 +4716,7 @@
       "label": "_is_facade_import()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_params_package_boundaries.py",
-      "source_location": "L37",
+      "source_location": "L43",
       "_origin": "ast",
       "id": "agent_test_params_package_boundaries_is_facade_import",
       "community": 42,
@@ -4686,7 +4726,7 @@
       "label": "_is_all_assignment()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_params_package_boundaries.py",
-      "source_location": "L46",
+      "source_location": "L52",
       "_origin": "ast",
       "id": "agent_test_params_package_boundaries_is_all_assignment",
       "community": 42,
@@ -4696,7 +4736,7 @@
       "label": "test_params_init_files_are_facades_only()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_params_package_boundaries.py",
-      "source_location": "L59",
+      "source_location": "L65",
       "_origin": "ast",
       "id": "agent_test_params_package_boundaries_test_params_init_files_are_facades_only",
       "community": 42,
@@ -4706,7 +4746,7 @@
       "label": "test_params_public_facades_remain_importable()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_params_package_boundaries.py",
-      "source_location": "L74",
+      "source_location": "L80",
       "_origin": "ast",
       "id": "agent_test_params_package_boundaries_test_params_public_facades_remain_importable",
       "community": 42,
@@ -4716,7 +4756,7 @@
       "label": "test_model_package_does_not_import_app_settings()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_params_package_boundaries.py",
-      "source_location": "L91",
+      "source_location": "L101",
       "_origin": "ast",
       "id": "agent_test_params_package_boundaries_test_model_package_does_not_import_app_settings",
       "community": 42,
@@ -7019,7 +7059,7 @@
       "source_location": "L51",
       "_origin": "ast",
       "id": "schemas_windows_schema_properties_description",
-      "community": 127,
+      "community": 161,
       "norm_label": "description"
     },
     {
@@ -7029,7 +7069,7 @@
       "source_location": "L52",
       "_origin": "ast",
       "id": "schemas_windows_schema_description_description",
-      "community": 127,
+      "community": 161,
       "norm_label": "description"
     },
     {
@@ -7039,7 +7079,7 @@
       "source_location": "L53",
       "_origin": "ast",
       "id": "schemas_windows_schema_description_default",
-      "community": 127,
+      "community": 161,
       "norm_label": "default"
     },
     {
@@ -7049,7 +7089,7 @@
       "source_location": "L54",
       "_origin": "ast",
       "id": "schemas_windows_schema_description_type",
-      "community": 127,
+      "community": 161,
       "norm_label": "type"
     },
     {
@@ -7089,7 +7129,7 @@
       "source_location": "L67",
       "_origin": "ast",
       "id": "schemas_windows_schema_properties_local",
-      "community": 41,
+      "community": 127,
       "norm_label": "local"
     },
     {
@@ -7099,7 +7139,7 @@
       "source_location": "L68",
       "_origin": "ast",
       "id": "schemas_windows_schema_local_description",
-      "community": 41,
+      "community": 127,
       "norm_label": "description"
     },
     {
@@ -7109,7 +7149,7 @@
       "source_location": "L69",
       "_origin": "ast",
       "id": "schemas_windows_schema_local_default",
-      "community": 41,
+      "community": 127,
       "norm_label": "default"
     },
     {
@@ -7119,7 +7159,7 @@
       "source_location": "L70",
       "_origin": "ast",
       "id": "schemas_windows_schema_local_type",
-      "community": 41,
+      "community": 127,
       "norm_label": "type"
     },
     {
@@ -31229,7 +31269,7 @@
       "label": "Knowledge / RAG",
       "file_type": "document",
       "source_file": "docs/architecture/windows-desktop-agent-core-loop.md",
-      "source_location": "L121",
+      "source_location": "L123",
       "_origin": "ast",
       "id": "architecture_windows_desktop_agent_core_loop_knowledge_rag",
       "community": 328,
@@ -31239,7 +31279,7 @@
       "label": "Smoke \u8fb9\u754c",
       "file_type": "document",
       "source_file": "docs/architecture/windows-desktop-agent-core-loop.md",
-      "source_location": "L125",
+      "source_location": "L127",
       "_origin": "ast",
       "id": "architecture_windows_desktop_agent_core_loop_smoke_\u8fb9\u754c",
       "community": 328,
@@ -31249,7 +31289,7 @@
       "label": "\u9a8c\u8bc1\u5165\u53e3",
       "file_type": "document",
       "source_file": "docs/architecture/windows-desktop-agent-core-loop.md",
-      "source_location": "L129",
+      "source_location": "L131",
       "_origin": "ast",
       "id": "architecture_windows_desktop_agent_core_loop_\u9a8c\u8bc1\u5165\u53e3",
       "community": 328,
@@ -35046,6 +35086,106 @@
       "norm_label": "\u81ea\u68c0\u6e05\u5355"
     },
     {
+      "label": "2026-07-02-deep-agents-store-memory.md",
+      "file_type": "document",
+      "source_file": "docs/superpowers/plans/2026-07-02-deep-agents-store-memory.md",
+      "source_location": "L1",
+      "_origin": "ast",
+      "id": "plans_2026_07_02_deep_agents_store_memory",
+      "community": 73,
+      "norm_label": "2026-07-02-deep-agents-store-memory.md"
+    },
+    {
+      "label": "Deep Agents Store Memory \u5b9e\u73b0\u8ba1\u5212",
+      "file_type": "document",
+      "source_file": "docs/superpowers/plans/2026-07-02-deep-agents-store-memory.md",
+      "source_location": "L1",
+      "_origin": "ast",
+      "id": "plans_2026_07_02_deep_agents_store_memory_deep_agents_store_memory_\u5b9e\u73b0\u8ba1\u5212",
+      "community": 73,
+      "norm_label": "deep agents store memory \u5b9e\u73b0\u8ba1\u5212"
+    },
+    {
+      "label": "\u8303\u56f4\u4e0e\u6587\u4ef6\u7ed3\u6784",
+      "file_type": "document",
+      "source_file": "docs/superpowers/plans/2026-07-02-deep-agents-store-memory.md",
+      "source_location": "L13",
+      "_origin": "ast",
+      "id": "plans_2026_07_02_deep_agents_store_memory_\u8303\u56f4\u4e0e\u6587\u4ef6\u7ed3\u6784",
+      "community": 73,
+      "norm_label": "\u8303\u56f4\u4e0e\u6587\u4ef6\u7ed3\u6784"
+    },
+    {
+      "label": "Task 1: \u589e\u52a0 Memory \u53c2\u6570\u5e38\u91cf\u548c Factory",
+      "file_type": "document",
+      "source_file": "docs/superpowers/plans/2026-07-02-deep-agents-store-memory.md",
+      "source_location": "L42",
+      "_origin": "ast",
+      "id": "plans_2026_07_02_deep_agents_store_memory_task_1_\u589e\u52a0_memory_\u53c2\u6570\u5e38\u91cf\u548c_factory",
+      "community": 73,
+      "norm_label": "task 1: \u589e\u52a0 memory \u53c2\u6570\u5e38\u91cf\u548c factory"
+    },
+    {
+      "label": "Task 2: \u5c06 `/memories/` \u8def\u7531\u5230 StoreBackend",
+      "file_type": "document",
+      "source_file": "docs/superpowers/plans/2026-07-02-deep-agents-store-memory.md",
+      "source_location": "L152",
+      "_origin": "ast",
+      "id": "plans_2026_07_02_deep_agents_store_memory_task_2_\u5c06_memories_\u8def\u7531\u5230_storebackend",
+      "community": 73,
+      "norm_label": "task 2: \u5c06 `/memories/` \u8def\u7531\u5230 storebackend"
+    },
+    {
+      "label": "Task 3: \u5728 Assembly \u548c Coverage \u4e2d\u542f\u7528 Memory",
+      "file_type": "document",
+      "source_file": "docs/superpowers/plans/2026-07-02-deep-agents-store-memory.md",
+      "source_location": "L251",
+      "_origin": "ast",
+      "id": "plans_2026_07_02_deep_agents_store_memory_task_3_\u5728_assembly_\u548c_coverage_\u4e2d\u542f\u7528_memory",
+      "community": 73,
+      "norm_label": "task 3: \u5728 assembly \u548c coverage \u4e2d\u542f\u7528 memory"
+    },
+    {
+      "label": "Task 4: \u540c\u6b65\u6587\u6863\u4e8b\u5b9e\u6e90",
+      "file_type": "document",
+      "source_file": "docs/superpowers/plans/2026-07-02-deep-agents-store-memory.md",
+      "source_location": "L350",
+      "_origin": "ast",
+      "id": "plans_2026_07_02_deep_agents_store_memory_task_4_\u540c\u6b65\u6587\u6863\u4e8b\u5b9e\u6e90",
+      "community": 73,
+      "norm_label": "task 4: \u540c\u6b65\u6587\u6863\u4e8b\u5b9e\u6e90"
+    },
+    {
+      "label": "Task 5: \u805a\u7126\u9a8c\u8bc1\u3001\u5b8c\u6574\u9a8c\u8bc1\u548c Graphify \u66f4\u65b0",
+      "file_type": "document",
+      "source_file": "docs/superpowers/plans/2026-07-02-deep-agents-store-memory.md",
+      "source_location": "L416",
+      "_origin": "ast",
+      "id": "plans_2026_07_02_deep_agents_store_memory_task_5_\u805a\u7126\u9a8c\u8bc1_\u5b8c\u6574\u9a8c\u8bc1\u548c_graphify_\u66f4\u65b0",
+      "community": 73,
+      "norm_label": "task 5: \u805a\u7126\u9a8c\u8bc1\u3001\u5b8c\u6574\u9a8c\u8bc1\u548c graphify \u66f4\u65b0"
+    },
+    {
+      "label": "\u6267\u884c\u6ce8\u610f\u4e8b\u9879",
+      "file_type": "document",
+      "source_file": "docs/superpowers/plans/2026-07-02-deep-agents-store-memory.md",
+      "source_location": "L478",
+      "_origin": "ast",
+      "id": "plans_2026_07_02_deep_agents_store_memory_\u6267\u884c\u6ce8\u610f\u4e8b\u9879",
+      "community": 73,
+      "norm_label": "\u6267\u884c\u6ce8\u610f\u4e8b\u9879"
+    },
+    {
+      "label": "\u81ea\u68c0\u7ed3\u679c",
+      "file_type": "document",
+      "source_file": "docs/superpowers/plans/2026-07-02-deep-agents-store-memory.md",
+      "source_location": "L487",
+      "_origin": "ast",
+      "id": "plans_2026_07_02_deep_agents_store_memory_\u81ea\u68c0\u7ed3\u679c",
+      "community": 73,
+      "norm_label": "\u81ea\u68c0\u7ed3\u679c"
+    },
+    {
       "label": "2026-06-17-windows-desktop-agent-architecture-design.md",
       "file_type": "document",
       "source_file": "docs/superpowers/specs/2026-06-17-windows-desktop-agent-architecture-design.md",
@@ -38374,6 +38514,216 @@
       "id": "specs_2026_07_01_runtime_mcp_tool_registration_design_18_\u5f85\u786e\u8ba4\u540e\u7eed\u4e8b\u9879",
       "community": 54,
       "norm_label": "18. \u5f85\u786e\u8ba4\u540e\u7eed\u4e8b\u9879"
+    },
+    {
+      "label": "2026-07-02-deep-agents-backend-memory-design.md",
+      "file_type": "document",
+      "source_file": "docs/superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md",
+      "source_location": "L1",
+      "_origin": "ast",
+      "id": "specs_2026_07_02_deep_agents_backend_memory_design",
+      "community": 41,
+      "norm_label": "2026-07-02-deep-agents-backend-memory-design.md"
+    },
+    {
+      "label": "Deep Agents Backend \u4e0e Memory \u8bbe\u8ba1",
+      "file_type": "document",
+      "source_file": "docs/superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md",
+      "source_location": "L1",
+      "_origin": "ast",
+      "id": "specs_2026_07_02_deep_agents_backend_memory_design_deep_agents_backend_\u4e0e_memory_\u8bbe\u8ba1",
+      "community": 41,
+      "norm_label": "deep agents backend \u4e0e memory \u8bbe\u8ba1"
+    },
+    {
+      "label": "\u80cc\u666f",
+      "file_type": "document",
+      "source_file": "docs/superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md",
+      "source_location": "L7",
+      "_origin": "ast",
+      "id": "specs_2026_07_02_deep_agents_backend_memory_design_\u80cc\u666f",
+      "community": 41,
+      "norm_label": "\u80cc\u666f"
+    },
+    {
+      "label": "\u76ee\u6807",
+      "file_type": "document",
+      "source_file": "docs/superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md",
+      "source_location": "L40",
+      "_origin": "ast",
+      "id": "specs_2026_07_02_deep_agents_backend_memory_design_\u76ee\u6807",
+      "community": 41,
+      "norm_label": "\u76ee\u6807"
+    },
+    {
+      "label": "\u975e\u76ee\u6807",
+      "file_type": "document",
+      "source_file": "docs/superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md",
+      "source_location": "L52",
+      "_origin": "ast",
+      "id": "specs_2026_07_02_deep_agents_backend_memory_design_\u975e\u76ee\u6807",
+      "community": 41,
+      "norm_label": "\u975e\u76ee\u6807"
+    },
+    {
+      "label": "\u5b98\u65b9\u6a21\u578b",
+      "file_type": "document",
+      "source_file": "docs/superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md",
+      "source_location": "L61",
+      "_origin": "ast",
+      "id": "specs_2026_07_02_deep_agents_backend_memory_design_\u5b98\u65b9\u6a21\u578b",
+      "community": 41,
+      "norm_label": "\u5b98\u65b9\u6a21\u578b"
+    },
+    {
+      "label": "\u51b3\u7b56",
+      "file_type": "document",
+      "source_file": "docs/superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md",
+      "source_location": "L76",
+      "_origin": "ast",
+      "id": "specs_2026_07_02_deep_agents_backend_memory_design_\u51b3\u7b56",
+      "community": 41,
+      "norm_label": "\u51b3\u7b56"
+    },
+    {
+      "label": "Backend \u5f62\u6001",
+      "file_type": "document",
+      "source_file": "docs/superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md",
+      "source_location": "L78",
+      "_origin": "ast",
+      "id": "specs_2026_07_02_deep_agents_backend_memory_design_backend_\u5f62\u6001",
+      "community": 41,
+      "norm_label": "backend \u5f62\u6001"
+    },
+    {
+      "label": "Skills \u4f4d\u7f6e",
+      "file_type": "document",
+      "source_file": "docs/superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md",
+      "source_location": "L104",
+      "_origin": "ast",
+      "id": "specs_2026_07_02_deep_agents_backend_memory_design_skills_\u4f4d\u7f6e",
+      "community": 41,
+      "norm_label": "skills \u4f4d\u7f6e"
+    },
+    {
+      "label": "Memory \u4f4d\u7f6e\u4e0e Store Scope",
+      "file_type": "document",
+      "source_file": "docs/superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md",
+      "source_location": "L125",
+      "_origin": "ast",
+      "id": "specs_2026_07_02_deep_agents_backend_memory_design_memory_\u4f4d\u7f6e\u4e0e_store_scope",
+      "community": 41,
+      "norm_label": "memory \u4f4d\u7f6e\u4e0e store scope"
+    },
+    {
+      "label": "Store \u53c2\u6570",
+      "file_type": "document",
+      "source_file": "docs/superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md",
+      "source_location": "L142",
+      "_origin": "ast",
+      "id": "specs_2026_07_02_deep_agents_backend_memory_design_store_\u53c2\u6570",
+      "community": 41,
+      "norm_label": "store \u53c2\u6570"
+    },
+    {
+      "label": "\u521d\u59cb Memory \u6587\u4ef6",
+      "file_type": "document",
+      "source_file": "docs/superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md",
+      "source_location": "L154",
+      "_origin": "ast",
+      "id": "specs_2026_07_02_deep_agents_backend_memory_design_\u521d\u59cb_memory_\u6587\u4ef6",
+      "community": 41,
+      "norm_label": "\u521d\u59cb memory \u6587\u4ef6"
+    },
+    {
+      "label": "\u5907\u9009\u65b9\u6848",
+      "file_type": "document",
+      "source_file": "docs/superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md",
+      "source_location": "L179",
+      "_origin": "ast",
+      "id": "specs_2026_07_02_deep_agents_backend_memory_design_\u5907\u9009\u65b9\u6848",
+      "community": 41,
+      "norm_label": "\u5907\u9009\u65b9\u6848"
+    },
+    {
+      "label": "\u7ee7\u7eed\u7701\u7565 Memory",
+      "file_type": "document",
+      "source_file": "docs/superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md",
+      "source_location": "L181",
+      "_origin": "ast",
+      "id": "specs_2026_07_02_deep_agents_backend_memory_design_\u7ee7\u7eed\u7701\u7565_memory",
+      "community": 41,
+      "norm_label": "\u7ee7\u7eed\u7701\u7565 memory"
+    },
+    {
+      "label": "\u5c06 Memory \u8def\u7531\u5230 FilesystemBackend",
+      "file_type": "document",
+      "source_file": "docs/superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md",
+      "source_location": "L186",
+      "_origin": "ast",
+      "id": "specs_2026_07_02_deep_agents_backend_memory_design_\u5c06_memory_\u8def\u7531\u5230_filesystembackend",
+      "community": 41,
+      "norm_label": "\u5c06 memory \u8def\u7531\u5230 filesystembackend"
+    },
+    {
+      "label": "\u5c06 Skills \u79fb\u5230 StoreBackend",
+      "file_type": "document",
+      "source_file": "docs/superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md",
+      "source_location": "L191",
+      "_origin": "ast",
+      "id": "specs_2026_07_02_deep_agents_backend_memory_design_\u5c06_skills_\u79fb\u5230_storebackend",
+      "community": 41,
+      "norm_label": "\u5c06 skills \u79fb\u5230 storebackend"
+    },
+    {
+      "label": "\u5c06 Skills \u79fb\u5230 `.run`",
+      "file_type": "document",
+      "source_file": "docs/superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md",
+      "source_location": "L197",
+      "_origin": "ast",
+      "id": "specs_2026_07_02_deep_agents_backend_memory_design_\u5c06_skills_\u79fb\u5230_run",
+      "community": 41,
+      "norm_label": "\u5c06 skills \u79fb\u5230 `.run`"
+    },
+    {
+      "label": "\u5b9e\u73b0\u8303\u56f4",
+      "file_type": "document",
+      "source_file": "docs/superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md",
+      "source_location": "L203",
+      "_origin": "ast",
+      "id": "specs_2026_07_02_deep_agents_backend_memory_design_\u5b9e\u73b0\u8303\u56f4",
+      "community": 41,
+      "norm_label": "\u5b9e\u73b0\u8303\u56f4"
+    },
+    {
+      "label": "\u6587\u6863\u5f71\u54cd",
+      "file_type": "document",
+      "source_file": "docs/superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md",
+      "source_location": "L226",
+      "_origin": "ast",
+      "id": "specs_2026_07_02_deep_agents_backend_memory_design_\u6587\u6863\u5f71\u54cd",
+      "community": 41,
+      "norm_label": "\u6587\u6863\u5f71\u54cd"
+    },
+    {
+      "label": "\u9a8c\u8bc1\u8ba1\u5212",
+      "file_type": "document",
+      "source_file": "docs/superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md",
+      "source_location": "L241",
+      "_origin": "ast",
+      "id": "specs_2026_07_02_deep_agents_backend_memory_design_\u9a8c\u8bc1\u8ba1\u5212",
+      "community": 41,
+      "norm_label": "\u9a8c\u8bc1\u8ba1\u5212"
+    },
+    {
+      "label": "\u5f85\u786e\u8ba4\u95ee\u9898",
+      "file_type": "document",
+      "source_file": "docs/superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md",
+      "source_location": "L260",
+      "_origin": "ast",
+      "id": "specs_2026_07_02_deep_agents_backend_memory_design_\u5f85\u786e\u8ba4\u95ee\u9898",
+      "community": 41,
+      "norm_label": "\u5f85\u786e\u8ba4\u95ee\u9898"
     },
     {
       "label": "README.md",
@@ -48211,6 +48561,17 @@
       "confidence": "INFERRED",
       "confidence_score": 0.8,
       "source_file": "apps/agent-server/app/agent/params/assembly.py",
+      "source_location": "L39",
+      "weight": 1.0,
+      "source": "params_assembly_assemble_agent_params",
+      "target": "memory_factory_create_memory_param"
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "INFERRED",
+      "confidence_score": 0.8,
+      "source_file": "apps/agent-server/app/agent/params/assembly.py",
       "source_location": "L34",
       "weight": 1.0,
       "source": "params_assembly_assemble_agent_params",
@@ -48676,6 +49037,27 @@
       "weight": 1.0,
       "source": "agent_test_permissions_test_static_native_tools_require_official_decisions",
       "target": "interrupt_on_policy_create_interrupt_on"
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/memory/factory.py",
+      "source_location": "L6",
+      "weight": 1.0,
+      "source": "memory_factory",
+      "target": "memory_factory_create_memory_param",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "INFERRED",
+      "confidence_score": 0.8,
+      "source_file": "apps/agent-server/tests/agent/test_params_package_boundaries.py",
+      "source_location": "L87",
+      "weight": 1.0,
+      "source": "agent_test_params_package_boundaries_test_params_public_facades_remain_importable",
+      "target": "memory_factory_create_memory_param"
     },
     {
       "relation": "imports_from",
@@ -51460,6 +51842,16 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/agent-server/tests/agent/test_params.py",
+      "source_location": "L115",
+      "weight": 1.0,
+      "source": "agent_test_params",
+      "target": "agent_test_params_test_memory_param_is_active_and_store_is_runtime_owned",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_params.py",
       "source_location": "L46",
       "weight": 1.0,
       "confidence_score": 1.0,
@@ -51510,11 +51902,11 @@
       "relation": "rationale_for",
       "confidence": "EXTRACTED",
       "source_file": "apps/agent-server/tests/agent/test_params.py",
-      "source_location": "L21",
+      "source_location": "L22",
       "weight": 1.0,
-      "confidence_score": 1.0,
-      "source": "agent_test_params_rationale_21",
-      "target": "agent_test_params_read_status"
+      "source": "agent_test_params_rationale_22",
+      "target": "agent_test_params_read_status",
+      "confidence_score": 1.0
     },
     {
       "relation": "calls",
@@ -93866,6 +94258,96 @@
     {
       "relation": "contains",
       "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/plans/2026-07-02-deep-agents-store-memory.md",
+      "source_location": "L1",
+      "weight": 1.0,
+      "source": "plans_2026_07_02_deep_agents_store_memory",
+      "target": "plans_2026_07_02_deep_agents_store_memory_deep_agents_store_memory_\u5b9e\u73b0\u8ba1\u5212",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/plans/2026-07-02-deep-agents-store-memory.md",
+      "source_location": "L478",
+      "weight": 1.0,
+      "source": "plans_2026_07_02_deep_agents_store_memory_deep_agents_store_memory_\u5b9e\u73b0\u8ba1\u5212",
+      "target": "plans_2026_07_02_deep_agents_store_memory_\u6267\u884c\u6ce8\u610f\u4e8b\u9879",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/plans/2026-07-02-deep-agents-store-memory.md",
+      "source_location": "L487",
+      "weight": 1.0,
+      "source": "plans_2026_07_02_deep_agents_store_memory_deep_agents_store_memory_\u5b9e\u73b0\u8ba1\u5212",
+      "target": "plans_2026_07_02_deep_agents_store_memory_\u81ea\u68c0\u7ed3\u679c",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/plans/2026-07-02-deep-agents-store-memory.md",
+      "source_location": "L13",
+      "weight": 1.0,
+      "source": "plans_2026_07_02_deep_agents_store_memory_deep_agents_store_memory_\u5b9e\u73b0\u8ba1\u5212",
+      "target": "plans_2026_07_02_deep_agents_store_memory_\u8303\u56f4\u4e0e\u6587\u4ef6\u7ed3\u6784",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/plans/2026-07-02-deep-agents-store-memory.md",
+      "source_location": "L42",
+      "weight": 1.0,
+      "source": "plans_2026_07_02_deep_agents_store_memory_\u8303\u56f4\u4e0e\u6587\u4ef6\u7ed3\u6784",
+      "target": "plans_2026_07_02_deep_agents_store_memory_task_1_\u589e\u52a0_memory_\u53c2\u6570\u5e38\u91cf\u548c_factory",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/plans/2026-07-02-deep-agents-store-memory.md",
+      "source_location": "L152",
+      "weight": 1.0,
+      "source": "plans_2026_07_02_deep_agents_store_memory_\u8303\u56f4\u4e0e\u6587\u4ef6\u7ed3\u6784",
+      "target": "plans_2026_07_02_deep_agents_store_memory_task_2_\u5c06_memories_\u8def\u7531\u5230_storebackend",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/plans/2026-07-02-deep-agents-store-memory.md",
+      "source_location": "L251",
+      "weight": 1.0,
+      "source": "plans_2026_07_02_deep_agents_store_memory_\u8303\u56f4\u4e0e\u6587\u4ef6\u7ed3\u6784",
+      "target": "plans_2026_07_02_deep_agents_store_memory_task_3_\u5728_assembly_\u548c_coverage_\u4e2d\u542f\u7528_memory",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/plans/2026-07-02-deep-agents-store-memory.md",
+      "source_location": "L350",
+      "weight": 1.0,
+      "source": "plans_2026_07_02_deep_agents_store_memory_\u8303\u56f4\u4e0e\u6587\u4ef6\u7ed3\u6784",
+      "target": "plans_2026_07_02_deep_agents_store_memory_task_4_\u540c\u6b65\u6587\u6863\u4e8b\u5b9e\u6e90",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/plans/2026-07-02-deep-agents-store-memory.md",
+      "source_location": "L416",
+      "weight": 1.0,
+      "source": "plans_2026_07_02_deep_agents_store_memory_\u8303\u56f4\u4e0e\u6587\u4ef6\u7ed3\u6784",
+      "target": "plans_2026_07_02_deep_agents_store_memory_task_5_\u805a\u7126\u9a8c\u8bc1_\u5b8c\u6574\u9a8c\u8bc1\u548c_graphify_\u66f4\u65b0",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
       "source_file": "docs/superpowers/specs/2026-06-17-windows-desktop-agent-architecture-design.md",
       "source_location": "L1",
       "weight": 1.0,
@@ -97132,6 +97614,206 @@
       "confidence_score": 1.0,
       "source": "specs_2026_07_01_runtime_mcp_tool_registration_design_15_\u9a8c\u6536\u6807\u51c6",
       "target": "specs_2026_07_01_runtime_mcp_tool_registration_design_15_3_desktop_tauri_\u6d4b\u8bd5"
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md",
+      "source_location": "L1",
+      "weight": 1.0,
+      "source": "specs_2026_07_02_deep_agents_backend_memory_design",
+      "target": "specs_2026_07_02_deep_agents_backend_memory_design_deep_agents_backend_\u4e0e_memory_\u8bbe\u8ba1",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md",
+      "source_location": "L76",
+      "weight": 1.0,
+      "source": "specs_2026_07_02_deep_agents_backend_memory_design_deep_agents_backend_\u4e0e_memory_\u8bbe\u8ba1",
+      "target": "specs_2026_07_02_deep_agents_backend_memory_design_\u51b3\u7b56",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md",
+      "source_location": "L179",
+      "weight": 1.0,
+      "source": "specs_2026_07_02_deep_agents_backend_memory_design_deep_agents_backend_\u4e0e_memory_\u8bbe\u8ba1",
+      "target": "specs_2026_07_02_deep_agents_backend_memory_design_\u5907\u9009\u65b9\u6848",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md",
+      "source_location": "L61",
+      "weight": 1.0,
+      "source": "specs_2026_07_02_deep_agents_backend_memory_design_deep_agents_backend_\u4e0e_memory_\u8bbe\u8ba1",
+      "target": "specs_2026_07_02_deep_agents_backend_memory_design_\u5b98\u65b9\u6a21\u578b",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md",
+      "source_location": "L203",
+      "weight": 1.0,
+      "source": "specs_2026_07_02_deep_agents_backend_memory_design_deep_agents_backend_\u4e0e_memory_\u8bbe\u8ba1",
+      "target": "specs_2026_07_02_deep_agents_backend_memory_design_\u5b9e\u73b0\u8303\u56f4",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md",
+      "source_location": "L260",
+      "weight": 1.0,
+      "source": "specs_2026_07_02_deep_agents_backend_memory_design_deep_agents_backend_\u4e0e_memory_\u8bbe\u8ba1",
+      "target": "specs_2026_07_02_deep_agents_backend_memory_design_\u5f85\u786e\u8ba4\u95ee\u9898",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md",
+      "source_location": "L226",
+      "weight": 1.0,
+      "source": "specs_2026_07_02_deep_agents_backend_memory_design_deep_agents_backend_\u4e0e_memory_\u8bbe\u8ba1",
+      "target": "specs_2026_07_02_deep_agents_backend_memory_design_\u6587\u6863\u5f71\u54cd",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md",
+      "source_location": "L40",
+      "weight": 1.0,
+      "source": "specs_2026_07_02_deep_agents_backend_memory_design_deep_agents_backend_\u4e0e_memory_\u8bbe\u8ba1",
+      "target": "specs_2026_07_02_deep_agents_backend_memory_design_\u76ee\u6807",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md",
+      "source_location": "L7",
+      "weight": 1.0,
+      "source": "specs_2026_07_02_deep_agents_backend_memory_design_deep_agents_backend_\u4e0e_memory_\u8bbe\u8ba1",
+      "target": "specs_2026_07_02_deep_agents_backend_memory_design_\u80cc\u666f",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md",
+      "source_location": "L52",
+      "weight": 1.0,
+      "source": "specs_2026_07_02_deep_agents_backend_memory_design_deep_agents_backend_\u4e0e_memory_\u8bbe\u8ba1",
+      "target": "specs_2026_07_02_deep_agents_backend_memory_design_\u975e\u76ee\u6807",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md",
+      "source_location": "L241",
+      "weight": 1.0,
+      "source": "specs_2026_07_02_deep_agents_backend_memory_design_deep_agents_backend_\u4e0e_memory_\u8bbe\u8ba1",
+      "target": "specs_2026_07_02_deep_agents_backend_memory_design_\u9a8c\u8bc1\u8ba1\u5212",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md",
+      "source_location": "L78",
+      "weight": 1.0,
+      "source": "specs_2026_07_02_deep_agents_backend_memory_design_\u51b3\u7b56",
+      "target": "specs_2026_07_02_deep_agents_backend_memory_design_backend_\u5f62\u6001",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md",
+      "source_location": "L125",
+      "weight": 1.0,
+      "source": "specs_2026_07_02_deep_agents_backend_memory_design_\u51b3\u7b56",
+      "target": "specs_2026_07_02_deep_agents_backend_memory_design_memory_\u4f4d\u7f6e\u4e0e_store_scope",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md",
+      "source_location": "L104",
+      "weight": 1.0,
+      "source": "specs_2026_07_02_deep_agents_backend_memory_design_\u51b3\u7b56",
+      "target": "specs_2026_07_02_deep_agents_backend_memory_design_skills_\u4f4d\u7f6e",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md",
+      "source_location": "L142",
+      "weight": 1.0,
+      "source": "specs_2026_07_02_deep_agents_backend_memory_design_\u51b3\u7b56",
+      "target": "specs_2026_07_02_deep_agents_backend_memory_design_store_\u53c2\u6570",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md",
+      "source_location": "L154",
+      "weight": 1.0,
+      "source": "specs_2026_07_02_deep_agents_backend_memory_design_\u51b3\u7b56",
+      "target": "specs_2026_07_02_deep_agents_backend_memory_design_\u521d\u59cb_memory_\u6587\u4ef6",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md",
+      "source_location": "L186",
+      "weight": 1.0,
+      "source": "specs_2026_07_02_deep_agents_backend_memory_design_\u5907\u9009\u65b9\u6848",
+      "target": "specs_2026_07_02_deep_agents_backend_memory_design_\u5c06_memory_\u8def\u7531\u5230_filesystembackend",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md",
+      "source_location": "L197",
+      "weight": 1.0,
+      "source": "specs_2026_07_02_deep_agents_backend_memory_design_\u5907\u9009\u65b9\u6848",
+      "target": "specs_2026_07_02_deep_agents_backend_memory_design_\u5c06_skills_\u79fb\u5230_run",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md",
+      "source_location": "L191",
+      "weight": 1.0,
+      "source": "specs_2026_07_02_deep_agents_backend_memory_design_\u5907\u9009\u65b9\u6848",
+      "target": "specs_2026_07_02_deep_agents_backend_memory_design_\u5c06_skills_\u79fb\u5230_storebackend",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "docs/superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md",
+      "source_location": "L181",
+      "weight": 1.0,
+      "source": "specs_2026_07_02_deep_agents_backend_memory_design_\u5907\u9009\u65b9\u6848",
+      "target": "specs_2026_07_02_deep_agents_backend_memory_design_\u7ee7\u7eed\u7701\u7565_memory",
+      "confidence_score": 1.0
     },
     {
       "relation": "contains",
@@ -100769,5 +101451,5 @@
       "source_file": "docs/superpowers/specs/2026-06-23-agent-harness-governance-platform-design.md"
     }
   ],
-  "built_at_commit": "341e16b687f38cda8979c64967d433a298ce1326"
+  "built_at_commit": "cf542fe9d2f780bfc08eef2be01450722e6865b2"
 }

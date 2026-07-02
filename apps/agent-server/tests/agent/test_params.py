@@ -2,7 +2,7 @@ import logging
 from pathlib import Path
 
 from deepagents import FilesystemPermission
-from deepagents.backends import CompositeBackend, FilesystemBackend, StateBackend
+from deepagents.backends import CompositeBackend, FilesystemBackend, StateBackend, StoreBackend
 import pytest
 from langchain_core.tools import tool
 
@@ -13,6 +13,7 @@ from app.agent.params.coverage import (
     PARAMETER_COVERAGE,
     validate_assembled_params,
 )
+from app.agent.params.memory import DEFAULT_MEMORY_PATH, MEMORY_STORE_NAMESPACE
 from app.agent.params.model import ModelEnvironment
 
 
@@ -106,7 +107,16 @@ async def test_params_include_official_deep_agent_kwargs(monkeypatch: pytest.Mon
         "dynamic_model_switcher",
     ]
     assert "skills" in params
+    assert params["memory"] == [DEFAULT_MEMORY_PATH]
+    assert "store" not in params
     assert "backend" in params
+
+
+def test_memory_param_is_active_and_store_is_runtime_owned() -> None:
+    assert PARAMETER_COVERAGE["memory"].status == "active"
+    assert PARAMETER_COVERAGE["memory"].passed is True
+    assert PARAMETER_COVERAGE["store"].status == "runtime_owned"
+    assert PARAMETER_COVERAGE["store"].passed is False
 
 
 @pytest.mark.asyncio
@@ -120,12 +130,17 @@ async def test_params_mount_disk_skills_through_official_backend(
     backend = params["backend"]
     assert isinstance(backend, CompositeBackend)
     assert isinstance(backend.default, StateBackend)
-    assert set(backend.routes) == {"/skills/"}
+    assert set(backend.routes) == {"/skills/", "/memories/"}
 
     skills_backend = backend.routes["/skills/"]
     assert isinstance(skills_backend, FilesystemBackend)
     assert skills_backend.virtual_mode is True
     assert skills_backend.cwd.resolve() == (Path(__file__).resolve().parents[2] / "skills").resolve()
+
+    memory_backend = backend.routes["/memories/"]
+    assert isinstance(memory_backend, StoreBackend)
+    assert memory_backend._store is None
+    assert memory_backend._namespace(None) == MEMORY_STORE_NAMESPACE
 
 
 @pytest.mark.asyncio
