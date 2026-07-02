@@ -125,6 +125,8 @@ cd D:\AI\Opendesign\apps\desktop-host
 npm run tauri dev
 ```
 
+`npm run tauri dev` 会通过 Tauri `beforeDevCommand` 自动启动 `npm run dev`。不要在同一工作区先启动 `npm run dev`，再启动 `npm run tauri dev`；desktop-host 的 Vite dev server 固定使用 strict port `1420`，重复占用会导致 Tauri 等待或 Vite 报错。
+
 只检查前端 dev server：
 
 ```powershell
@@ -180,9 +182,10 @@ uv run langgraph dev --no-browser --host 127.0.0.1 --port 2024
 
 ```text
 OPENAI_API_KEY=
+DEEPSEEK_API_KEY=
 ```
 
-如果没有可用的 `OPENAI_API_KEY`，桌面界面可能能打开，但真实 agent 对话会失败。
+如果没有可用的模型 API key，桌面界面可能能打开，但真实 agent 对话会失败。当前默认模型是 DeepSeek，Agent Server 的模型环境校验也会读取 OpenAI 和 DeepSeek 配置。
 
 ### 7.4 终端 C：启动 Tauri Desktop Host
 
@@ -196,6 +199,8 @@ npm run tauri dev
 ```txt
 http://127.0.0.1:2024
 ```
+
+`npm run tauri dev` 不会启动 LangGraph Agent Server；它只连接已经在 `127.0.0.1:2024` 运行的服务。完整联调时应先保持终端 B 运行，再启动终端 C。
 
 ## 8. 常见错误
 
@@ -217,6 +222,8 @@ npm install
 ```powershell
 Get-NetTCPConnection -LocalPort 1420 -ErrorAction SilentlyContinue
 ```
+
+如果看到已有 `LISTEN` 进程，先关闭旧的 `npm run dev`、`npm run tauri dev` 或残留的 `node.exe` Vite 进程，再重新运行 `npm run tauri dev`。
 
 ### 桌面界面打开，但聊天或工具调用失败
 

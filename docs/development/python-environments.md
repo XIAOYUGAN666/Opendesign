@@ -64,7 +64,7 @@ cd D:\AI\Opendesign\apps\agent-server
 uv run langgraph dev --no-browser --host 127.0.0.1 --port 2024
 ```
 
-desktop-host 的本地便利启动默认执行同一条 `uv run langgraph ...` 路线。如需临时覆盖为显式 `langgraph.exe` 路径，可以设置：
+`npm run tauri dev` 当前只启动 Desktop Host 及其 Vite dev server，不会自动启动 Agent Server。手动联调时必须单独保留上面的 `uv run langgraph dev ...` 进程。Tauri 侧显式 Agent Server 控制命令使用同一条 `uv run langgraph ...` 路线；如需临时覆盖为显式 `langgraph.exe` 路径，可以设置：
 
 ```txt
 OPENDESIGN_AGENT_SERVER_LANGGRAPH

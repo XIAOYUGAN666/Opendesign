@@ -14,7 +14,6 @@ import {
 
 export function WindowTitleBar() {
   const navigation = useAppNavigation();
-  const appWindow = getCurrentWindow();
   const sidebarLabel = navigation.sidebarOpen ? "折叠侧栏" : "展开侧栏";
   const SidebarIcon = navigation.sidebarOpen
     ? PanelLeftCloseIcon
@@ -47,25 +46,49 @@ export function WindowTitleBar() {
       </div>
 
       <div className="flex h-full items-center">
-        <WindowButton aria-label="最小化" onClick={() => void appWindow.minimize()}>
+        <WindowButton aria-label="最小化" onClick={() => runWindowAction("minimize")}>
           <MinusIcon className="size-4" />
         </WindowButton>
         <WindowButton
           aria-label="最大化或还原"
-          onClick={() => void appWindow.toggleMaximize()}
+          onClick={() => runWindowAction("toggleMaximize")}
         >
           <SquareIcon className="size-3.5" />
         </WindowButton>
         <WindowButton
           aria-label="关闭"
           className="hover:bg-red-500 hover:text-white"
-          onClick={() => void appWindow.close()}
+          onClick={() => runWindowAction("close")}
         >
           <XIcon className="size-4" />
         </WindowButton>
       </div>
     </header>
   );
+}
+
+type WindowAction = "minimize" | "toggleMaximize" | "close";
+
+function runWindowAction(action: WindowAction) {
+  try {
+    const appWindow = getCurrentWindow();
+    const task =
+      action === "minimize"
+        ? appWindow.minimize()
+        : action === "toggleMaximize"
+          ? appWindow.toggleMaximize()
+          : appWindow.close();
+
+    void task.catch((error: unknown) => logWindowActionError(action, error));
+  } catch (error) {
+    logWindowActionError(action, error);
+  }
+}
+
+function logWindowActionError(action: WindowAction, error: unknown) {
+  if (import.meta.env.DEV) {
+    console.warn(`Tauri window action "${action}" is unavailable.`, error);
+  }
 }
 
 function TitleBarButton({

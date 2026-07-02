@@ -29,4 +29,14 @@ describe("ThreadView", () => {
     expect(screen.getByLabelText("LangChain 中断确认")).toBeInTheDocument();
     expect(document.querySelector("header")).not.toBeInTheDocument();
   });
+
+  it("fills the available chat workspace width", () => {
+    const { container } = render(<ThreadView />);
+
+    expect(container.firstElementChild).toHaveClass(
+      "flex-1",
+      "min-w-0",
+      "w-full",
+    );
+  });
 });

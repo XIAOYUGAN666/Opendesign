@@ -69,7 +69,7 @@ PARAMETER_COVERAGE: dict[str, ParameterCoverage] = {
         "active",
         "app.agent.params.middleware",
         True,
-        "Runtime model selection and missing MCP config interrupt middleware.",
+        "Runtime tool selection, RFEM MCP discovery/execution, and model selection middleware.",
     ),
     "subagents": _entry(
         "subagents",
