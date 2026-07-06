@@ -3,7 +3,7 @@ use std::fs;
 use opendesign_desktop_host::services::plugin_catalog::list_plugins_from;
 
 fn copy_rfem_package(target: &std::path::Path, include_server: bool) {
-    fs::create_dir_all(target.join("dlubal_rfem_mcp_server")).expect("package");
+    fs::create_dir_all(target.join("dlubal_rfem_mcp")).expect("package");
     fs::write(
         target.join("pyproject.toml"),
         r#"[project]

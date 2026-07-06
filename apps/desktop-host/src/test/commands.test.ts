@@ -2,6 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   installMcpServer,
+  clearMcpServerLogs,
+  getMcpServerLogs,
   listMcpTools,
   listPlugins,
   refreshMcpHealth,
@@ -18,6 +20,29 @@ vi.mock("@tauri-apps/api/core", () => ({
 describe("commands", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("uses MCP server log commands", async () => {
+    const logs = [
+      {
+        serverId: "server-a",
+        timestamp: "2026-07-06T00:00:00Z",
+        sequence: 1,
+        stream: "stdout",
+        message: "ready",
+      },
+    ];
+    vi.mocked(invoke).mockResolvedValueOnce(logs).mockResolvedValueOnce(undefined);
+
+    await expect(getMcpServerLogs("server-a")).resolves.toBe(logs);
+    await expect(clearMcpServerLogs("server-a")).resolves.toBeUndefined();
+
+    expect(invoke).toHaveBeenNthCalledWith(1, "get_mcp_server_logs", {
+      serverId: "server-a",
+    });
+    expect(invoke).toHaveBeenNthCalledWith(2, "clear_mcp_server_logs", {
+      serverId: "server-a",
+    });
   });
 
   it("starts the agent server", async () => {

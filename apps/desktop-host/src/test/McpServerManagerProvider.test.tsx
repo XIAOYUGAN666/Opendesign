@@ -9,6 +9,8 @@ import {
 const SERVER_ID = "server-a";
 
 const mocks = vi.hoisted(() => ({
+  clearMcpServerLogs: vi.fn(),
+  getMcpServerLogs: vi.fn(),
   installMcpServer: vi.fn(),
   listMcpTools: vi.fn(),
   listPlugins: vi.fn(),
@@ -19,6 +21,8 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/commands", () => ({
+  clearMcpServerLogs: mocks.clearMcpServerLogs,
+  getMcpServerLogs: mocks.getMcpServerLogs,
   installMcpServer: mocks.installMcpServer,
   listMcpTools: mocks.listMcpTools,
   listPlugins: mocks.listPlugins,
@@ -26,6 +30,10 @@ vi.mock("@/lib/commands", () => ({
   setMcpToolVisibility: mocks.setMcpToolVisibility,
   startMcpServer: mocks.startMcpServer,
   stopMcpServer: mocks.stopMcpServer,
+}));
+
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: vi.fn(() => Promise.resolve(vi.fn())),
 }));
 
 function Harness() {
@@ -60,6 +68,7 @@ describe("McpServerManagerProvider", () => {
       },
     ]);
     mocks.listMcpTools.mockResolvedValue({ serverId: SERVER_ID, tools: [] });
+    mocks.getMcpServerLogs.mockResolvedValue([]);
   });
 
   it("uses the Tauri lifecycle snapshot instead of inferring the next status", async () => {

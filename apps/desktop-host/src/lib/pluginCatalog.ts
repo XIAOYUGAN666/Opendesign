@@ -28,3 +28,11 @@ export type McpServerSnapshot = {
   url?: string | null;
   error?: string | null;
 };
+
+export type McpServerLogEntry = {
+  serverId: string;
+  timestamp: string;
+  sequence: number;
+  stream: "stdout" | "stderr" | "lifecycle";
+  message: string;
+};

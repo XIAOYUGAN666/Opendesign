@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import os
 
-from dlubal_rfem_mcp_server.app import mcp
+from dlubal_rfem_mcp.server import mcp
 
 
 def main() -> None:

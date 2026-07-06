@@ -1,6 +1,7 @@
 use std::{
     collections::BTreeMap,
     ffi::OsString,
+    fs,
     path::{Path, PathBuf},
 };
 
@@ -28,7 +29,7 @@ impl RfemInstallRuntime {
             .arg(
                 "from fastmcp import FastMCP; ".to_string()
                     + "from dlubal.api.rfem.application import Application; "
-                    + "from dlubal_rfem_mcp_server.app import create_app",
+                    + "from dlubal_rfem_mcp.server import create_app",
             )
             .current_dir(&self.package_dir)
             .status()
@@ -65,6 +66,7 @@ impl RfemRuntime {
             self.env_file.clone().into_os_string(),
         );
         env.insert("PORT".to_string(), OsString::from(port.to_string()));
+        env.insert("PYTHONUNBUFFERED".to_string(), OsString::from("1"));
         McpServerProcessSpec {
             program: self.python.clone(),
             args: vec!["server.py".to_string()],
@@ -93,7 +95,7 @@ impl RfemRuntime {
             .arg(
                 "from fastmcp import FastMCP; ".to_string()
                     + "from dlubal.api.rfem.application import Application; "
-                    + "from dlubal_rfem_mcp_server.app import create_app",
+                    + "from dlubal_rfem_mcp.server import create_app",
             )
             .current_dir(&self.package_dir)
             .env("OPENDESIGN_ENV_FILE", &self.env_file)
@@ -107,38 +109,147 @@ impl RfemRuntime {
     }
 
     pub fn validate_configuration(&self) -> Result<()> {
-        let process_value = std::env::var("DLUBAL_RFEM_API_KEY").ok();
-        self.validate_configuration_from(process_value.as_deref())
+        let process_rfem_value = std::env::var("DLUBAL_RFEM_API_KEY").ok();
+        self.validate_configuration_from_sources(process_rfem_value.as_deref(), None, true)
     }
 
     pub fn validate_configuration_from(&self, process_value: Option<&str>) -> Result<()> {
-        if process_value.is_some_and(|value| !value.trim().is_empty()) {
+        self.validate_configuration_from_sources(process_value, None, false)
+    }
+
+    pub fn validate_configuration_from_sources(
+        &self,
+        process_rfem_value: Option<&str>,
+        _process_official_value: Option<&str>,
+        allow_config_ini: bool,
+    ) -> Result<()> {
+        if process_rfem_value.is_some_and(|value| !value.trim().is_empty()) {
             return Ok(());
         }
 
+        let entries = self.env_entries()?;
+        if entries
+            .iter()
+            .any(|(name, value)| name == "DLUBAL_RFEM_API_KEY" && !value.trim().is_empty())
+        {
+            return Ok(());
+        }
+
+        if allow_config_ini {
+            let api_key_name = entries
+                .iter()
+                .find_map(|(name, value)| {
+                    if name == "DLUBAL_RFEM_API_KEY_NAME" && !value.trim().is_empty() {
+                        Some(value.trim())
+                    } else {
+                        None
+                    }
+                })
+                .unwrap_or("default");
+            if self.official_config_ini_has_api_key(api_key_name, &entries) {
+                return Ok(());
+            }
+        }
+
+        Err(anyhow!(
+            "Set DLUBAL_RFEM_API_KEY or Dlubal config.ini in {} and retry",
+            self.env_file.display()
+        ))
+    }
+
+    fn env_entries(&self) -> Result<Vec<(String, String)>> {
         let entries = dotenvy::from_path_iter(&self.env_file).map_err(|_| {
             anyhow!(
                 "Unable to read OpenDesign environment file: {}",
                 self.env_file.display()
             )
         })?;
-        for entry in entries {
-            let (name, value) = entry.map_err(|_| {
-                anyhow!(
-                    "Unable to read OpenDesign environment file: {}",
-                    self.env_file.display()
-                )
-            })?;
-            if name == "DLUBAL_RFEM_API_KEY" && !value.trim().is_empty() {
-                return Ok(());
+        entries
+            .map(|entry| {
+                entry.map_err(|_| {
+                    anyhow!(
+                        "Unable to read OpenDesign environment file: {}",
+                        self.env_file.display()
+                    )
+                })
+            })
+            .collect()
+    }
+
+    fn official_config_ini_has_api_key(
+        &self,
+        api_key_name: &str,
+        entries: &[(String, String)],
+    ) -> bool {
+        self.official_config_ini_candidates(entries)
+            .iter()
+            .any(|path| {
+                fs::read_to_string(path)
+                    .map(|content| ini_api_keys_section_has_value(&content, api_key_name))
+                    .unwrap_or(false)
+            })
+    }
+
+    fn official_config_ini_candidates(&self, entries: &[(String, String)]) -> Vec<PathBuf> {
+        let mut candidates = Vec::new();
+        if let Some(local_app_data) =
+            std::env::var_os("LOCALAPPDATA").filter(|value| !value.is_empty())
+        {
+            candidates.push(
+                PathBuf::from(local_app_data)
+                    .join("Dlubal")
+                    .join("api")
+                    .join("config.ini"),
+            );
+        }
+        if let Some(rfem_exe_path) = rfem_exe_path_from_entries(entries)
+            .or_else(|| std::env::var_os("DLUBAL_RFEM_EXE_PATH").map(PathBuf::from))
+        {
+            candidates.push(
+                rfem_exe_path
+                    .parent()
+                    .unwrap_or_else(|| Path::new(""))
+                    .join("Lib")
+                    .join("site-packages")
+                    .join("dlubal")
+                    .join("api")
+                    .join("config.ini"),
+            );
+        }
+        candidates
+    }
+}
+
+fn rfem_exe_path_from_entries(entries: &[(String, String)]) -> Option<PathBuf> {
+    entries.iter().find_map(|(name, value)| {
+        if name == "DLUBAL_RFEM_EXE_PATH" && !value.trim().is_empty() {
+            Some(PathBuf::from(value.trim()))
+        } else {
+            None
+        }
+    })
+}
+
+fn ini_api_keys_section_has_value(content: &str, key_name: &str) -> bool {
+    let mut in_api_keys = false;
+    for line in content.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') || line.starts_with(';') {
+            continue;
+        }
+        if line.starts_with('[') && line.ends_with(']') {
+            in_api_keys = line[1..line.len() - 1].trim() == "api_keys";
+            continue;
+        }
+        if in_api_keys {
+            if let Some((name, value)) = line.split_once('=') {
+                if name.trim() == key_name && !value.trim().is_empty() {
+                    return true;
+                }
             }
         }
-
-        Err(anyhow!(
-            "Set DLUBAL_RFEM_API_KEY in {} and retry",
-            self.env_file.display()
-        ))
     }
+    false
 }
 
 #[derive(Debug, Clone)]
@@ -331,5 +442,5 @@ fn first_matching(candidates: Vec<PathBuf>, predicate: impl Fn(&Path) -> bool) -
 fn rfem_import_check() -> String {
     "from fastmcp import FastMCP; ".to_string()
         + "from dlubal.api.rfem.application import Application; "
-        + "from dlubal_rfem_mcp_server.app import create_app"
+        + "from dlubal_rfem_mcp.server import create_app"
 }

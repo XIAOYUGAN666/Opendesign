@@ -2,16 +2,18 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-28
+Last Updated: 2026-07-06
 Scope: `apps/mcp-servers`
 
 `apps/mcp-servers` 存放 OpenDesign 第一方 MCP server 应用。每个子目录都是一个独立 FastMCP package，用自己的 Python runtime、`pyproject.toml`、`uv.lock` 和测试维护工具实现。
 
 当前实现说明：
 
-- `apps/mcp-servers/dlubal-rfem` 已存在，包含 `server.py`、`pyproject.toml`、`uv.lock`、`dlubal_rfem_mcp_server/` 和 tests。
+- `apps/mcp-servers/dlubal-rfem` 已存在，包含 `server.py`、`pyproject.toml`、`uv.lock`、`dlubal_rfem_mcp/` 和 tests。
 - `server.py` 使用 FastMCP HTTP transport，默认 host 为 `127.0.0.1`，endpoint path 为 `/mcp`，端口从 `PORT` 环境变量读取，默认 `8765`。
-- `dlubal_rfem_mcp_server.app.TOOL_NAMES` 当前列出 18 个 RFEM tools。
+- `dlubal_rfem_mcp.tools.TOOL_NAMES` 当前列出 3 个 RFEM tools：`dlubal_rfem_health_check`、`dlubal_rfem_inspect_rfem_api`、`dlubal_rfem_run_rfem_script`。
+- RFEM provider 依赖 `dlubal.api==2.14.13`、`fastmcp>=3.0.0,<4` 和 `pydantic==2.11.7`。本机 RFEM 6.14.0013 bundled 环境可显示完整 build 版本 `2.14.13.249`；项目 lockfile 使用公开可解析的 `2.14.13`。
+- RFEM API key 只支持两类来源：OpenDesign MCP `.env` / `OPENDESIGN_ENV_FILE` 中的 `DLUBAL_RFEM_API_KEY`；以及 Dlubal 官方 `config.ini`。官方 `config.ini` 先查 `%LOCALAPPDATA%\Dlubal\api\config.ini`，再兼容旧版 `<实际 RFEM bin>\Lib\site-packages\dlubal\api\config.ini`。
 - 该 package 当前没有 `.python-version`；本仓库统一 Python 3.12.10 由 `scripts/sync-python-environments.ps1` 在创建 `.venv` 时强制。
 
 ## 当前边界
@@ -22,6 +24,7 @@ MCP server 负责：
 - 通过 MCP HTTP endpoint 暴露 `initialize`、`tools/list` 和 `tools/call`。
 - 管理自己连接外部产品或本地 SDK 所需的 provider 代码。
 - 在包内维护单元测试、配置测试和工具 contract 测试。
+- 对 RFEM，当前只实现官方最小闭环：API health、installed API introspection、受限脚本执行；对象 CRUD / Pydantic schema tools 已移除，不作为已完成能力。
 
 MCP server 不负责：
 
@@ -42,6 +45,21 @@ apps/mcp-servers/
     server.py
     <provider_python_package>/
     tests/
+```
+
+RFEM provider 当前包内结构：
+
+```txt
+apps/mcp-servers/dlubal-rfem/
+  server.py
+  dlubal_rfem_mcp/
+    server.py
+    tools.py
+    sandbox.py
+    settings.py
+    session.py
+    lifecycle.py
+    introspection/
 ```
 
 当前第一方 provider：
@@ -65,7 +83,9 @@ Desktop Host 是本地 MCP server 生命周期控制面。它为每个显式启�
 }
 ```
 
-Agent Server 只读取这个 official MCP config，并通过 LangChain MCP adapter 加载 tools。Agent Server 不读取 MCP server 的本地进程参数，也不从本地文件复制工具 schema。
+Desktop Host 同时维护本地 stdout/stderr/lifecycle 日志环形缓冲，并通过前端插件详情页提供只读运行日志视图。这些日志属于 desktop-host 私有 runtime state，只用于诊断启动、健康检查和工具 server 输出，不写入 Agent Server config，也不成为 MCP tool schema 来源。
+
+Agent 侧 MCP client 只使用 official MCP config 形态；当前第一方 RFEM 主线固定连接 `http://127.0.0.1:8765/mcp` 并通过 LangChain MCP adapter 加载 tools。在任一路径下，Agent Server 都不读取 MCP server 的本地进程参数、运行日志，也不从本地文件复制工具 schema。
 
 ## FastMCP Rules
 

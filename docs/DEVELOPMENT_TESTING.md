@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-07-02
+Last Updated: 2026-07-06
 Scope: Windows desktop agent mainline
 
 本文档用于本地开发、冒烟测试和手动联调。当前主线覆盖这些路径：
@@ -44,7 +44,7 @@ cd D:\AI\Opendesign
 .\scripts\sync-python-environments.ps1 -Recreate
 ```
 
-该脚本会同步 Agent Server 和 RFEM MCP server 的开发测试环境，并把 RFEM 6.14 的 Dlubal schema 依赖安装到 RFEM MCP 环境中。
+该脚本会同步 Agent Server 和 RFEM MCP server 的开发测试环境。RFEM MCP 环境当前锁定 `dlubal.api==2.14.13`，工具面不再依赖 Dlubal Pydantic schema 包。
 
 ## 3. 初始化桌面端依赖
 
@@ -90,6 +90,8 @@ cd D:\AI\Opendesign\apps\desktop-host\src-tauri
 cargo test
 cargo check
 ```
+
+`cargo test` 需要本机 MSVC linker（`link.exe`）可用；如果当前 shell 没有 Visual Studio Build Tools 环境，先用 `cargo check` 验证类型和编译，再在已配置 MSVC 环境中重跑 `cargo test`。
 
 ## 5. 冒烟测试
 
@@ -146,13 +148,31 @@ http://localhost:1420
 
 正常桌面端联调需要 RFEM MCP server 和 Tauri Desktop Host。LangGraph Agent Server 由桌面端启动时自动拉起；如果 `127.0.0.1:2024/ok` 已有健康服务，则复用现有进程。
 
-### 7.1 终端 A：启动 RFEM MCP server
+### 7.1 推荐路径：桌面端启动 RFEM MCP server
+
+在插件详情页安装并启动 RFEM MCP server。Tauri 会负责端口、进程、健康检查和 stdout/stderr/lifecycle 日志采集；同一页面的运行日志区域可以查看启动过程和 server 输出。
+
+RFEM MCP API key 支持两类来源：
+
+- OpenDesign MCP `.env`：`apps\mcp-servers\dlubal-rfem\.env`，或 Tauri 传给子进程的 `OPENDESIGN_ENV_FILE` 指向的 `.env`，读取 `DLUBAL_RFEM_API_KEY`。
+- Dlubal 官方 `config.ini`：优先 `%LOCALAPPDATA%\Dlubal\api\config.ini`，兼容旧版 `<实际 RFEM bin>\Lib\site-packages\dlubal\api\config.ini`。读取的 key name 来自 `DLUBAL_RFEM_API_KEY_NAME`，默认 `default`。
+
+### 7.1.1 可选诊断：终端手动启动 RFEM MCP server
+
+只有需要脱离 Tauri 单独查看 Python server 输出时，才使用这个手动方式：
 
 ```powershell
 cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem
 $env:PORT = "8765"
 $env:DLUBAL_RFEM_API_KEY = "your-local-key"
+$env:DLUBAL_RFEM_API_PORT = "9000"
 uv run python .\server.py
+```
+
+如果使用 Dlubal 官方 `config.ini`，可以不设置 `DLUBAL_RFEM_API_KEY`，只设置或保留 `.env` 中的：
+
+```powershell
+$env:DLUBAL_RFEM_API_KEY_NAME = "default"
 ```
 
 `apps\mcp-servers\dlubal-rfem` 当前没有 `.python-version` 文件；统一 Python 3.12.10 由 `scripts\sync-python-environments.ps1` 创建 `.venv` 时保证。
@@ -255,10 +275,19 @@ Get-NetTCPConnection -LocalPort 1420 -ErrorAction SilentlyContinue
 
 原因通常是 RFEM MCP server 没有运行，或者 smoke 脚本结束后 server 已停止。
 
+正常桌面路径下，先在插件详情页查看 MCP 运行日志和健康状态；日志会显示 Tauri lifecycle、stdout 和 stderr。需要脱离桌面端诊断时，再手动启动：
+
 ```powershell
 cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem
 $env:PORT = "8765"
 uv run python .\server.py
+```
+
+如果启动日志提示缺少 RFEM API key，检查 `apps\mcp-servers\dlubal-rfem\.env` 中的 `DLUBAL_RFEM_API_KEY`，或检查 Dlubal 官方 `config.ini`：
+
+```powershell
+Test-Path "$env:LOCALAPPDATA\Dlubal\api\config.ini"
+notepad "$env:LOCALAPPDATA\Dlubal\api\config.ini"
 ```
 
 ### Python 环境指向已经删除的解释器
@@ -370,3 +399,60 @@ cd D:\AI\Opendesign
 ```
 
 真实 RFEM E2E 未包含在自动 smoke 中；该项仍需要本机 RFEM 6 安装/授权和人工 evidence。
+
+2026-07-06 RFEM MCP server 收敛到官方最小闭环后实际执行：
+
+```powershell
+cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem
+uv sync --extra test
+# updated dlubal-api 2.14.6 -> 2.14.13; removed Dlubal Pydantic schema-only dependencies
+
+uv run --extra test python -m pytest -q
+# 54 passed; pytest reported protobuf descriptor deprecation warnings from introspection
+```
+
+2026-07-06 RFEM MCP package 重命名、官方最小闭环迁到 FastMCP v3、Desktop MCP 运行日志视图后实际执行：
+
+```powershell
+cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem
+uv run --extra test python -m pytest -q
+# 59 passed; pytest reported protobuf descriptor deprecation warnings from introspection
+
+cd D:\AI\Opendesign\apps\desktop-host
+npm test -- src/test/commands.test.ts src/test/McpServerManagerProvider.test.tsx src/test/PluginWorkspace.test.tsx src/test/AssistantShell.test.tsx
+# 4 test files, 11 tests passed
+
+npm test
+# 25 test files, 67 tests passed
+
+npm run build
+# passed; Vite emitted existing large chunk warnings
+
+cd D:\AI\Opendesign\apps\desktop-host\src-tauri
+cargo check
+# passed
+
+cargo test --test mcp_server_logs_tests --test rfem_runtime_tests --test mcp_command_tests --test mcp_server_runtime_tests
+# blocked in this shell: linker `link.exe` not found
+```
+
+2026-07-06 RFEM MCP API key 读取策略收敛为 OpenDesign `.env` / Dlubal 官方 `config.ini` 后实际执行：
+
+```powershell
+cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem
+uv run --extra test python -m pytest tests/test_config.py -q
+# 14 passed
+
+uv run --extra test python -m pytest -q
+# 60 passed; pytest reported protobuf descriptor deprecation warnings from introspection
+
+cd D:\AI\Opendesign\apps\desktop-host\src-tauri
+cargo check --tests
+# passed
+
+cargo check
+# passed
+
+cargo test --test rfem_runtime_tests --test mcp_server_logs_tests --test mcp_command_tests --test mcp_server_runtime_tests
+# blocked in this shell: linker `link.exe` not found
+```

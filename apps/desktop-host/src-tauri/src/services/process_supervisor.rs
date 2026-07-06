@@ -3,14 +3,24 @@ use std::{
     io::{Read, Write},
     net::{SocketAddr, TcpStream},
     path::PathBuf,
+    process::Stdio,
     sync::{Mutex, OnceLock},
     time::Duration,
 };
 
 use anyhow::Result;
-use tokio::{process::Child, process::Command, sync::Mutex as AsyncMutex, task};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncRead, BufReader},
+    process::Child,
+    process::Command,
+    sync::Mutex as AsyncMutex,
+    task,
+};
 
-use super::mcp_server_runtime::{McpServerLaunchSpec, McpServerProcessSpec};
+use super::{
+    mcp_server_logs::append_and_emit_mcp_server_log,
+    mcp_server_runtime::{McpServerLaunchSpec, McpServerProcessSpec},
+};
 
 static AGENT_SERVER_CHILD: OnceLock<Mutex<Option<Child>>> = OnceLock::new();
 static MCP_SERVER_CHILDREN: OnceLock<AsyncMutex<HashMap<String, Child>>> = OnceLock::new();
@@ -82,24 +92,66 @@ pub async fn spawn_agent_server() -> Result<()> {
     Ok(())
 }
 
-pub async fn spawn_mcp_server(server_id: &str, spec: &McpServerLaunchSpec) -> Result<()> {
+pub async fn spawn_mcp_server(
+    server_id: &str,
+    spec: &McpServerLaunchSpec,
+    app_handle: Option<tauri::AppHandle>,
+) -> Result<()> {
     let children = mcp_server_children();
     let mut children = children.lock().await;
     if let Some(child) = children.get_mut(server_id) {
         if child_is_still_running(child) {
+            append_and_emit_mcp_server_log(
+                app_handle.as_ref(),
+                server_id,
+                "lifecycle",
+                "MCP server is already running",
+            );
             return Ok(());
         }
         children.remove(server_id);
     }
 
     if let Some(preflight) = spec.preflight.as_ref() {
+        append_and_emit_mcp_server_log(
+            app_handle.as_ref(),
+            server_id,
+            "lifecycle",
+            "Running MCP server preflight",
+        );
         run_mcp_server_process_check(preflight).await?;
+        append_and_emit_mcp_server_log(
+            app_handle.as_ref(),
+            server_id,
+            "lifecycle",
+            "MCP server preflight succeeded",
+        );
     }
-    let child = Command::new(&spec.process.program)
+    append_and_emit_mcp_server_log(
+        app_handle.as_ref(),
+        server_id,
+        "lifecycle",
+        "Starting MCP server process",
+    );
+    let mut child = Command::new(&spec.process.program)
         .args(&spec.process.args)
         .current_dir(&spec.process.cwd)
         .envs(&spec.process.env)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
         .spawn()?;
+    if let Some(stdout) = child.stdout.take() {
+        spawn_log_reader(server_id.to_string(), "stdout", stdout, app_handle.clone());
+    }
+    if let Some(stderr) = child.stderr.take() {
+        spawn_log_reader(server_id.to_string(), "stderr", stderr, app_handle.clone());
+    }
+    append_and_emit_mcp_server_log(
+        app_handle.as_ref(),
+        server_id,
+        "lifecycle",
+        "MCP server process spawned",
+    );
     children.insert(server_id.to_string(), child);
     Ok(())
 }
@@ -118,11 +170,26 @@ pub async fn run_mcp_server_process_check(spec: &McpServerProcessSpec) -> Result
     }
 }
 
-pub async fn stop_mcp_server_process(server_id: &str) -> Result<()> {
+pub async fn stop_mcp_server_process(
+    server_id: &str,
+    app_handle: Option<tauri::AppHandle>,
+) -> Result<()> {
     let child = mcp_server_children().lock().await.remove(server_id);
     if let Some(mut child) = child {
+        append_and_emit_mcp_server_log(
+            app_handle.as_ref(),
+            server_id,
+            "lifecycle",
+            "Stopping MCP server process",
+        );
         child.kill().await?;
         let _ = child.wait().await?;
+        append_and_emit_mcp_server_log(
+            app_handle.as_ref(),
+            server_id,
+            "lifecycle",
+            "MCP server process stopped",
+        );
     }
     Ok(())
 }
@@ -140,6 +207,36 @@ pub async fn mcp_server_is_tracked(server_id: &str) -> bool {
 
 fn mcp_server_children() -> &'static AsyncMutex<HashMap<String, Child>> {
     MCP_SERVER_CHILDREN.get_or_init(|| AsyncMutex::new(HashMap::new()))
+}
+
+fn spawn_log_reader<R>(
+    server_id: String,
+    stream: &'static str,
+    reader: R,
+    app_handle: Option<tauri::AppHandle>,
+) where
+    R: AsyncRead + Unpin + Send + 'static,
+{
+    task::spawn(async move {
+        let mut lines = BufReader::new(reader).lines();
+        loop {
+            match lines.next_line().await {
+                Ok(Some(line)) => {
+                    append_and_emit_mcp_server_log(app_handle.as_ref(), &server_id, stream, line);
+                }
+                Ok(None) => break,
+                Err(error) => {
+                    append_and_emit_mcp_server_log(
+                        app_handle.as_ref(),
+                        &server_id,
+                        "lifecycle",
+                        format!("Failed reading {stream}: {error}"),
+                    );
+                    break;
+                }
+            }
+        }
+    });
 }
 
 pub async fn agent_server_spawn_decision() -> AgentServerSpawnDecision {

@@ -20,6 +20,15 @@ const mocks = vi.hoisted(() => ({
   mutatingServerId: null as string | null,
   refreshTools: vi.fn(),
   setToolVisibility: vi.fn(),
+  logs: [] as {
+    serverId: string;
+    timestamp: string;
+    sequence: number;
+    stream: "stdout" | "stderr" | "lifecycle";
+    message: string;
+  }[],
+  refreshLogs: vi.fn(),
+  clearLogs: vi.fn(),
 }));
 
 const RFEM_SERVER_ID = "dlubal-rfem-mcp_server";
@@ -36,6 +45,9 @@ vi.mock("@/mcp/McpServerManagerProvider", () => ({
     stopServer: mocks.stopServer,
     refreshHealth: mocks.refreshHealth,
     visibleToolsForServer: () => mocks.visibleTools,
+    logsForServer: () => mocks.logs,
+    refreshLogs: mocks.refreshLogs,
+    clearLogs: mocks.clearLogs,
     refreshTools: mocks.refreshTools,
     setToolVisibility: mocks.setToolVisibility,
     reload: vi.fn(),
@@ -66,6 +78,7 @@ describe("plugin workspace", () => {
     mocks.catalog = [rfemPlugin("not_installed")];
     mocks.server = null;
     mocks.visibleTools = [];
+    mocks.logs = [];
     mocks.mutatingServerId = null;
   });
 
@@ -143,5 +156,41 @@ describe("plugin workspace", () => {
       "dlubal_rfem_run_rfem_script",
       false,
     );
+  });
+
+  it("shows MCP server runtime logs and clears them", async () => {
+    const user = userEvent.setup();
+    mocks.catalog = [rfemPlugin("installed")];
+    mocks.server = {
+      serverId: RFEM_SERVER_ID,
+      status: "running",
+      url: "http://127.0.0.1:8765/mcp",
+    };
+    mocks.logs = [
+      {
+        serverId: RFEM_SERVER_ID,
+        timestamp: "2026-07-06T12:00:00Z",
+        sequence: 1,
+        stream: "lifecycle",
+        message: "starting dlubal-rfem-mcp_server",
+      },
+      {
+        serverId: RFEM_SERVER_ID,
+        timestamp: "2026-07-06T12:00:01Z",
+        sequence: 2,
+        stream: "stdout",
+        message: "FastMCP server ready",
+      },
+    ];
+
+    render(<PluginDetailsView pluginId={RFEM_SERVER_ID} />);
+
+    expect(screen.getByRole("heading", { name: "运行日志" })).toBeInTheDocument();
+    expect(screen.getByText(/starting dlubal-rfem-mcp_server/)).toBeInTheDocument();
+    expect(screen.getByText(/FastMCP server ready/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "清空日志" }));
+
+    expect(mocks.clearLogs).toHaveBeenCalledWith(RFEM_SERVER_ID);
   });
 });

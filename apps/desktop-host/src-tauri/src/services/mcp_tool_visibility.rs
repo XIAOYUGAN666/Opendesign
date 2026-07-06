@@ -24,8 +24,7 @@ pub fn visibility_request_body(tool_name: &str, enabled: bool) -> String {
 pub async fn list_visible_mcp_tools(endpoint: &str) -> Result<McpVisibleToolsSnapshot> {
     let endpoint = visibility_endpoint(endpoint)?;
     let response =
-        tokio::task::spawn_blocking(move || send_http_json(&endpoint, "GET", None, None))
-            .await??;
+        tokio::task::spawn_blocking(move || send_http_json(&endpoint, "GET", None, None)).await??;
     if !(200..300).contains(&response.status_code) {
         return Err(anyhow!(
             "FastMCP visibility route returned HTTP {}",
@@ -42,10 +41,9 @@ pub async fn set_mcp_tool_visibility(
 ) -> Result<McpVisibleToolsSnapshot> {
     let endpoint = visibility_endpoint(endpoint)?;
     let body = visibility_request_body(tool_name, enabled);
-    let response = tokio::task::spawn_blocking(move || {
-        send_http_json(&endpoint, "POST", Some(&body), None)
-    })
-    .await??;
+    let response =
+        tokio::task::spawn_blocking(move || send_http_json(&endpoint, "POST", Some(&body), None))
+            .await??;
     if !(200..300).contains(&response.status_code) {
         return Err(anyhow!(
             "FastMCP visibility route returned HTTP {}",

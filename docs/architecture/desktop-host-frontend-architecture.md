@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-07-04
+Last Updated: 2026-07-06
 Scope: `apps/desktop-host/src`
 
 Desktop Host 前端是用户意图和运行态展示层。它使用 React、assistant-ui LangChain runtime 和 Tauri command，但不直接执行 agent 工具。
@@ -15,7 +15,7 @@ Desktop Host 前端是用户意图和运行态展示层。它使用 React、assi
 - 使用 `@assistant-ui/react-langchain` 连接本地 LangGraph Agent Server。
 - 展示 Model Selector，并把选择写入 LangGraph runtime context。
 - 展示 Deep Agents `todos`。
-- 展示 MCP server catalog、安装状态、启动状态和健康状态。
+- 展示 MCP server catalog、安装状态、启动状态、健康状态和只读运行日志。
 - 通过 Tauri command 表达 install/start/stop/health 意图。
 - 使用 LangGraph SDK `Command` payload 提交 HITL resume。
 
@@ -79,9 +79,13 @@ installPlugin(pluginId)
 startMcpServer(serverId)
 stopMcpServer(serverId)
 refreshMcpHealth(serverId)
+getMcpServerLogs(serverId)
+clearMcpServerLogs(serverId)
 ```
 
 UI 不依赖 RFEM 专用分支判断 server 生命周期。
+
+插件详情页的 MCP 运行日志只展示 Tauri 捕获的 stdout/stderr/lifecycle 文本，并允许刷新、暂停自动滚动和清空本地缓冲。日志视图不提供交互式 shell，不把日志写入模型上下文，也不替代 Agent Server 的工具执行链路。
 
 ## HITL UI
 
@@ -100,6 +104,7 @@ submit(null, { command: { resume } })
 - `DeepAgentTodoList.tsx` 通过 `useLangChainState("todos", [])` 渲染 Deep Agents todo state。
 - `LangChainInterruptPanel.tsx` 目前支持 approve/reject 两类 resume；side-effect tool 的 edit/respond 交互仍需后续 UI 扩展。
 - `thread.tsx` 已使用 `MessagePrimitive.GroupedParts`、`groupPartByType`、Streamdown、Reasoning、ToolGroup 和 ToolFallback。前端不维护自研 tool runtime state。
+- `PluginDetailsView.tsx` 已展示 MCP server 运行日志；`McpServerManagerProvider.tsx` 通过 Tauri command 拉取历史日志，并监听 `mcp-server-log` 事件追加新日志。
 
 ## 验证
 

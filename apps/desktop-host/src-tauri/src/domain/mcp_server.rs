@@ -29,3 +29,13 @@ pub struct McpVisibleToolsSnapshot {
     pub server_id: String,
     pub tools: Vec<McpVisibleTool>,
 }
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct McpServerLogEntry {
+    pub server_id: String,
+    pub timestamp: String,
+    pub sequence: u64,
+    pub stream: String,
+    pub message: String,
+}

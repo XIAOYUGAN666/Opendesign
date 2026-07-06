@@ -1,16 +1,13 @@
 [project]
 name = "opendesign-dlubal-rfem-mcp"
-version = "0.2.0"
+version = "0.3.0"
 requires-python = ">=3.12"
 dependencies = [
-  "dlubal.api==2.14.6",
+  "dlubal.api==2.14.13",
   "fastmcp>=3.0.0,<4",
   "pydantic==2.11.7",
   "pydantic-settings>=2.0,<2.11",
   "protobuf>=5,<7",
-  "protobuf_pydantic_gen==0.1.7",
-  "protobuf_to_pydantic==0.3.3.1",
-  "protogen==0.3.1",
   "starlette>=0.40",
   "uvicorn[standard]>=0.30"
 ]

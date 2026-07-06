@@ -5,13 +5,17 @@ from pathlib import Path
 
 import pytest
 
-from dlubal_rfem_mcp_server.config import Settings
+from dlubal_rfem_mcp.settings import Settings
 
 
 RFEM_ENV_VARS = (
+    "DLUBAL_API_KEY",
     "DLUBAL_RFEM_API_KEY",
     "DLUBAL_RFEM_API_KEY_NAME",
     "DLUBAL_RFEM_API_URL",
+    "DLUBAL_RFEM_API_PORT",
+    "DLUBAL_RFEM_EXE_PATH",
+    "LOCALAPPDATA",
 )
 
 
@@ -26,7 +30,8 @@ def test_settings_read_shared_env_file(tmp_path: Path) -> None:
     env_file.write_text(
         "DLUBAL_RFEM_API_KEY=file-secret\n"
         "DLUBAL_RFEM_API_KEY_NAME=desktop\n"
-        "DLUBAL_RFEM_API_URL=localhost\n",
+        "DLUBAL_RFEM_API_URL=localhost\n"
+        "DLUBAL_RFEM_API_PORT=9000\n",
         encoding="utf-8",
     )
 
@@ -35,10 +40,12 @@ def test_settings_read_shared_env_file(tmp_path: Path) -> None:
     assert settings.api_key.get_secret_value() == "file-secret"
     assert settings.api_key_name == "desktop"
     assert settings.api_url == "localhost"
+    assert settings.api_port == 9000
     assert set(Settings.model_fields) == {
         "api_key",
         "api_key_name",
         "api_url",
+        "api_port",
         "rfem_exe_path",
     }
 
@@ -56,6 +63,7 @@ def test_settings_exposes_only_rfem_runtime_configuration(tmp_path: Path) -> Non
         "api_key",
         "api_key_name",
         "api_url",
+        "api_port",
         "rfem_exe_path",
     }
 
@@ -73,6 +81,67 @@ def test_process_environment_overrides_env_file(
     settings = Settings.load(env_file)
 
     assert settings.api_key.get_secret_value() == "process-secret"
+
+
+def test_settings_ignores_dlubal_api_key_env(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "DLUBAL_RFEM_API_KEY_NAME=desktop\n"
+        f"DLUBAL_RFEM_EXE_PATH={tmp_path / 'missing' / 'RFEM6.exe'}\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("DLUBAL_API_KEY", "official-secret")
+
+    with pytest.raises(ValueError, match="DLUBAL_RFEM_API_KEY"):
+        Settings.load(env_file)
+
+
+def test_settings_falls_back_to_local_app_data_config_ini(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config_dir = tmp_path / "AppData/Local/Dlubal/api"
+    config_dir.mkdir(parents=True)
+    (config_dir / "config.ini").write_text(
+        "[api_keys]\n"
+        "desktop=ini-secret\n",
+        encoding="utf-8",
+    )
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "DLUBAL_RFEM_API_KEY_NAME=desktop\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "AppData/Local"))
+
+    settings = Settings.load(env_file)
+
+    assert settings.api_key.get_secret_value() == "ini-secret"
+
+
+def test_settings_falls_back_to_legacy_install_config_ini_from_rfem_exe_path(
+    tmp_path: Path,
+) -> None:
+    rfem_exe = tmp_path / "RFEM 6.14/bin/RFEM6.exe"
+    config_dir = rfem_exe.parent / "Lib/site-packages/dlubal/api"
+    config_dir.mkdir(parents=True)
+    rfem_exe.write_text("", encoding="utf-8")
+    (config_dir / "config.ini").write_text(
+        "[api_keys]\n"
+        "desktop=legacy-secret\n",
+        encoding="utf-8",
+    )
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "DLUBAL_RFEM_API_KEY_NAME=desktop\n"
+        f"DLUBAL_RFEM_EXE_PATH={rfem_exe}\n",
+        encoding="utf-8",
+    )
+
+    settings = Settings.load(env_file)
+
+    assert settings.api_key.get_secret_value() == "legacy-secret"
 
 
 def test_settings_use_documented_rfem_executable_variable(tmp_path: Path) -> None:
@@ -94,8 +163,11 @@ def test_settings_reject_missing_or_empty_api_key(
     value: str | None, tmp_path: Path
 ) -> None:
     env_file = tmp_path / ".env"
-    line = "" if value is None else f"DLUBAL_RFEM_API_KEY={value}\n"
-    env_file.write_text(line, encoding="utf-8")
+    key_line = "" if value is None else f"DLUBAL_RFEM_API_KEY={value}\n"
+    env_file.write_text(
+        key_line + f"DLUBAL_RFEM_EXE_PATH={tmp_path / 'missing' / 'RFEM6.exe'}\n",
+        encoding="utf-8",
+    )
 
     with pytest.raises(ValueError, match="DLUBAL_RFEM_API_KEY") as exc_info:
         Settings.load(env_file)
@@ -120,20 +192,21 @@ def test_settings_repr_redacts_api_key(tmp_path: Path) -> None:
     assert "top-secret" not in str(settings.model_dump())
 
 
-def test_project_declares_rfem_6_14_0006_dlubal_api_dependency() -> None:
+def test_project_declares_rfem_6_14_0013_dlubal_api_dependency() -> None:
     pyproject_path = Path(__file__).parents[1] / "pyproject.toml"
     pyproject = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
     dependencies = set(pyproject["project"]["dependencies"])
 
     assert {
-        "dlubal.api==2.14.6",
+        "dlubal.api==2.14.13",
         "pydantic==2.11.7",
-        "protobuf_pydantic_gen==0.1.7",
-        "protobuf_to_pydantic==0.3.3.1",
-        "protogen==0.3.1",
+        "protobuf>=5,<7",
         "starlette>=0.40",
         "uvicorn[standard]>=0.30",
     } <= dependencies
+    assert "protobuf_pydantic_gen==0.1.7" not in dependencies
+    assert "protobuf_to_pydantic==0.3.3.1" not in dependencies
+    assert "protogen==0.3.1" not in dependencies
 
 
 def test_project_uses_fastmcp_3_dependency() -> None:

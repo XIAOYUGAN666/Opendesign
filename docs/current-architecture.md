@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-07-04
+Last Updated: 2026-07-06
 Scope: Desktop Host, Agent Server, MCP servers, assistant-ui
 
 本文档记录当前主线事实。系统收敛为四层：assistant-ui 交互层、Tauri 本地 MCP 控制面、LangGraph Agent Server、LangChain / Deep Agents / MCP 执行层。
@@ -17,8 +17,8 @@ Scope: Desktop Host, Agent Server, MCP servers, assistant-ui
 - Agent Server 已实现 model allowlist、runtime context schema、OpenAI reasoning effort 白名单、native read-only context tools、runtime RFEM MCP discovery/execution middleware、FastMCP annotations-driven RFEM MCP HITL policy、静态 `interrupt_on` policy、一个 `context-researcher` subagent，以及通过官方 `CompositeBackend` / `FilesystemBackend` 挂载的磁盘 Deep Agents skills 入口。当前主 Agent 不传 `response_format`，不产出 `structured_response`。
 - Desktop renderer 已使用 `@assistant-ui/react-langchain` / `useStreamRuntime` 连接 `http://127.0.0.1:2024` 的 `agent`，并实现 LangGraph thread list adapter、Model Selector、Streamdown 文本、reasoning、ToolGroup / ToolFallback、interrupt resume panel 和 Deep Agents `todos` 展示。thread list adapter 通过 LangGraph official threads API 持久化 title、archive/delete 和 `thread.custom` metadata；消息历史仍来自 LangGraph checkpoint。
 - Desktop renderer 在新会话首轮提交时采纳 `@langchain/react` 自建的 LangGraph `thread_id`，并将 assistant-ui `remoteId` / `externalId` 绑定到同一个 id；不得在 `LangGraphThreadListAdapter.initialize()` 中为同一 UI 会话额外创建第二个 LangGraph thread。
-- Tauri Desktop Host 已作为本地 MCP server lifecycle 控制面，负责 RFEM MCP adapter 的 install/start/stop/health、端口、进程监督、可见工具展示和 FastMCP server-level visibility 切换。
-- 第一方 RFEM MCP server 已迁到 `apps/mcp-servers/dlubal-rfem`，使用 FastMCP HTTP `/mcp`，并暴露 `dlubal_rfem_mcp_server.app.TOOL_NAMES` 当前 18 个 tools；tools 带有 FastMCP annotations/tags，并提供本地 `/opendesign/visibility/tools` custom route。
+- Tauri Desktop Host 已作为本地 MCP server lifecycle 控制面，负责 RFEM MCP adapter 的 install/start/stop/health、端口、进程监督、stdout/stderr/lifecycle 日志采集、可见工具展示和 FastMCP server-level visibility 切换。
+- 第一方 RFEM MCP server 已迁到 `apps/mcp-servers/dlubal-rfem` 的 `dlubal_rfem_mcp` 包，使用 FastMCP HTTP `/mcp`，并暴露官方最小闭环 3 个 tools：`dlubal_rfem_health_check`、`dlubal_rfem_inspect_rfem_api`、`dlubal_rfem_run_rfem_script`；tools 带有 FastMCP annotations/tags，并提供本地 `/opendesign/visibility/tools` custom route。旧对象 CRUD / Pydantic schema tools 已移除，不是已完成能力。
 
 仍是预留或未完成：
 
@@ -47,7 +47,7 @@ flowchart LR
 ```
 
 - assistant-ui 负责 Thread、Composer、消息渲染、model context、todos 和 HITL resume。
-- Tauri 负责本地 MCP server 的 install/start/stop/health、端口、进程和 FastMCP server-level visible tool 控制。
+- Tauri 负责本地 MCP server 的 install/start/stop/health、端口、进程、运行日志和 FastMCP server-level visible tool 控制。
 - Agent Server 负责 Deep Agents mainline 装配、model allowlist、runtime context、native tools、RFEM runtime MCP discovery/execution、HITL policy、artifact schema、trace 和 eval。
 - MCP server 暴露实际工具；`dlubal-rfem` 是显式启用的外部 MCP provider。
 
@@ -61,15 +61,15 @@ Desktop Host 可以继续把本地 MCP lifecycle 状态和 official MCP client c
 %APPDATA%/OpenDesign/mcp-server-config/current.json
 ```
 
-这些文件不再是第一方 RFEM Agent Server 工具来源。Agent Server 不读取该 `current.json`，不接受 RFEM MCP endpoint 的环境变量覆盖，也不从 Desktop Host 私有 runtime state 读取 command、cwd、env、port 或 process id。第一方 RFEM runtime MCP middleware 固定使用 `http://127.0.0.1:8765/mcp`。
+这些文件不再是第一方 RFEM Agent Server 工具来源。Agent Server 不读取该 `current.json`，不接受 RFEM MCP endpoint 的环境变量覆盖，也不从 Desktop Host 私有 runtime state 读取 command、cwd、env、port、process id 或运行日志。第一方 RFEM runtime MCP middleware 固定使用 `http://127.0.0.1:8765/mcp`。
 
 ## 当前工具来源
 
 - Native LangChain tools：`tools=` 参数 owner 是 `apps/agent-server/app/agent/params/tools/`，当前包含 context status、知识库占位 retriever 和需要 `TAVILY_API_KEY` 的 `web_search`。
-- RFEM MCP tools：`apps/mcp-servers/dlubal-rfem` 暴露的 FastMCP tools 由 `apps/agent-server/app/agent/params/middleware/runtime_mcp.py` 通过 `langchain-mcp-adapters` 在 runtime model call 中注入，并在 runtime tool call 中执行；这些 tools 不作为启动期 `tools=` 参数预注册。
+- RFEM MCP tools：`apps/mcp-servers/dlubal-rfem` 暴露的 FastMCP tools 由 `apps/agent-server/app/agent/params/middleware/runtime_mcp.py` 通过 `langchain-mcp-adapters` 在 runtime model call 中注入，并在 runtime tool call 中执行；这些 tools 不作为启动期 `tools=` 参数预注册。当前 RFEM 工具面只包含 health、installed API introspection 和 script execution。
 - Deep Agents skills：只用于 `SKILL.md` 指令和渐进披露，不是 callable tools；内置磁盘入口是 `apps/agent-server/skills/<skill-name>/SKILL.md`，在 Deep Agents 中挂载为 `/skills/`，并禁止 agent 写入 `/skills/**`。
 
-Frontend 不注册浏览器侧模型工具 runner，也不把本地 UI 状态直接写进模型上下文；可见工具 UI 只调用 Tauri lifecycle/visibility commands。
+Frontend 不注册浏览器侧模型工具 runner，也不把本地 UI 状态直接写进模型上下文；可见工具 UI 和 MCP 运行日志 UI 只调用 Tauri lifecycle/visibility/log commands。
 
 ## 验证入口
 

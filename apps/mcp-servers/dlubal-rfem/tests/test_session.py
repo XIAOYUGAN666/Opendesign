@@ -8,15 +8,16 @@ from typing import Any
 import pytest
 from pydantic import SecretStr
 
-from dlubal_rfem_mcp_server.config import Settings
-from dlubal_rfem_mcp_server.lifecycle import health_check, start_rfem
-from dlubal_rfem_mcp_server.session import RfemSession
+from dlubal_rfem_mcp.lifecycle import health_check, start_rfem
+from dlubal_rfem_mcp.session import RfemSession
+from dlubal_rfem_mcp.settings import Settings
 
 
 class FakeApplication:
     def __init__(self) -> None:
         self.healthy = True
         self.health_calls = 0
+        self.close_calls = 0
 
     def get_application_info(self) -> dict[str, str]:
         self.health_calls += 1
@@ -24,17 +25,21 @@ class FakeApplication:
             raise ConnectionError("disconnected")
         return {"name": "RFEM"}
 
+    def close_connection(self) -> None:
+        self.close_calls += 1
+
 
 def make_settings(exe_path: Path) -> Settings:
     return Settings(
         api_key=SecretStr("secret"),
         api_key_name="default",
         api_url="localhost",
+        api_port=9000,
         rfem_exe_path=exe_path,
     )
 
 
-def test_session_connects_lazily_and_reuses_healthy_application() -> None:
+def test_session_opens_and_closes_a_fresh_connection_per_call() -> None:
     created: list[FakeApplication] = []
 
     def factory(**_: Any) -> FakeApplication:
@@ -42,35 +47,39 @@ def test_session_connects_lazily_and_reuses_healthy_application() -> None:
         created.append(app)
         return app
 
-    session = RfemSession("default", "secret", "localhost", factory)
+    session = RfemSession("default", "secret", "localhost", 9000, factory)
 
-    first = session.get_active_app()
-    second = session.get_active_app()
+    with session.connection() as first:
+        assert first is created[0]
 
-    assert first is second
-    assert len(created) == 1
-    assert first.health_calls == 1
+    with session.connection() as second:
+        assert second is created[1]
 
-
-def test_session_reconnects_once_after_connection_is_lost() -> None:
-    created: list[FakeApplication] = []
-
-    def factory(**_: Any) -> FakeApplication:
-        app = FakeApplication()
-        created.append(app)
-        return app
-
-    session = RfemSession("default", "secret", "localhost", factory)
-    first = session.get_active_app()
-    first.healthy = False
-
-    second = session.get_active_app()
-
-    assert second is not first
+    assert first is not second
     assert len(created) == 2
+    assert first.close_calls == 1
+    assert second.close_calls == 1
 
 
-def test_session_serializes_initial_connection() -> None:
+def test_session_retries_connection_creation_before_failing() -> None:
+    attempts = 0
+
+    def factory(**_: Any) -> FakeApplication:
+        nonlocal attempts
+        attempts += 1
+        if attempts < 3:
+            raise ConnectionError("RFEM loading")
+        return FakeApplication()
+
+    session = RfemSession("default", "secret", "localhost", 9000, factory)
+
+    with session.connection() as app:
+        assert isinstance(app, FakeApplication)
+
+    assert attempts == 3
+
+
+def test_session_is_connected_closes_probe_connection() -> None:
     created: list[FakeApplication] = []
 
     def factory(**_: Any) -> FakeApplication:
@@ -78,13 +87,60 @@ def test_session_serializes_initial_connection() -> None:
         created.append(app)
         return app
 
-    session = RfemSession("default", "secret", "localhost", factory)
+    session = RfemSession("default", "secret", "localhost", 9000, factory)
+
+    assert session.is_connected() is True
+
+    assert len(created) == 1
+    assert created[0].health_calls == 1
+    assert created[0].close_calls == 1
+
+
+def test_session_serializes_rfem_connections() -> None:
+    created: list[FakeApplication] = []
+
+    def factory(**_: Any) -> FakeApplication:
+        app = FakeApplication()
+        created.append(app)
+        return app
+
+    session = RfemSession("default", "secret", "localhost", 9000, factory)
 
     with ThreadPoolExecutor(max_workers=8) as executor:
-        applications = list(executor.map(lambda _: session.get_active_app(), range(20)))
+        applications = list(
+            executor.map(lambda _: use_connection(session), range(20))
+        )
 
-    assert len(created) == 1
-    assert all(app is applications[0] for app in applications)
+    assert len(created) == 20
+    assert applications == created
+    assert all(app.close_calls == 1 for app in applications)
+
+
+def test_session_passes_rfem_endpoint_to_application_factory() -> None:
+    calls: list[dict[str, Any]] = []
+
+    def factory(**kwargs: Any) -> FakeApplication:
+        calls.append(kwargs)
+        return FakeApplication()
+
+    session = RfemSession("desktop", "secret", "127.0.0.1", 9100, factory)
+
+    with session.connection():
+        pass
+
+    assert calls == [
+        {
+            "api_key_name": "desktop",
+            "api_key_value": "secret",
+            "url": "127.0.0.1",
+            "port": 9100,
+        }
+    ]
+
+
+def use_connection(session: RfemSession) -> FakeApplication:
+    with session.connection() as app:
+        return app
 
 
 def test_start_rfem_is_idempotent_when_api_is_connected(tmp_path: Path) -> None:

@@ -7,7 +7,10 @@ import {
   useState,
   type PropsWithChildren,
 } from "react";
+import { listen } from "@tauri-apps/api/event";
 import {
+  clearMcpServerLogs,
+  getMcpServerLogs,
   installMcpServer,
   listMcpTools,
   listPlugins,
@@ -17,6 +20,7 @@ import {
   stopMcpServer,
 } from "@/lib/commands";
 import type {
+  McpServerLogEntry,
   McpServerSnapshot,
   McpVisibleTool,
   PluginCatalogEntry,
@@ -42,7 +46,10 @@ type McpServerManagerContextValue = {
   stopServer: (serverId: string) => Promise<void>;
   refreshHealth: (serverId: string) => Promise<void>;
   visibleToolsForServer: (serverId: string) => McpVisibleTool[];
+  logsForServer: (serverId: string) => McpServerLogEntry[];
   refreshTools: (serverId: string) => Promise<void>;
+  refreshLogs: (serverId: string) => Promise<void>;
+  clearLogs: (serverId: string) => Promise<void>;
   setToolVisibility: (
     serverId: string,
     toolName: string,
@@ -62,6 +69,7 @@ export function McpServerManagerProvider({ children }: PropsWithChildren) {
   const [visibleTools, setVisibleTools] = useState<
     Record<string, McpVisibleTool[]>
   >({});
+  const [logs, setLogs] = useState<Record<string, McpServerLogEntry[]>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [mutatingServerId, setMutatingServerId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -84,12 +92,64 @@ export function McpServerManagerProvider({ children }: PropsWithChildren) {
     void reload();
   }, [reload]);
 
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let disposed = false;
+
+    void listen<McpServerLogEntry>("mcp-server-log", (event) => {
+      const entry = event.payload;
+      setLogs((previous) => ({
+        ...previous,
+        [entry.serverId]: appendLogEntry(previous[entry.serverId] ?? [], entry),
+      }));
+    })
+      .then((nextUnlisten) => {
+        if (disposed) {
+          nextUnlisten();
+        } else {
+          unlisten = nextUnlisten;
+        }
+      })
+      .catch(() => undefined);
+
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, []);
+
   const refreshTools = useCallback(async (serverId: string) => {
     try {
       const snapshot = await listMcpTools(serverId);
       setVisibleTools((previous) => ({
         ...previous,
         [serverId]: snapshot.tools,
+      }));
+      setError(null);
+    } catch (caught) {
+      setError(errorMessage(caught));
+    }
+  }, []);
+
+  const refreshLogs = useCallback(async (serverId: string) => {
+    try {
+      const entries = await getMcpServerLogs(serverId);
+      setLogs((previous) => ({
+        ...previous,
+        [serverId]: entries,
+      }));
+      setError(null);
+    } catch (caught) {
+      setError(errorMessage(caught));
+    }
+  }, []);
+
+  const clearLogs = useCallback(async (serverId: string) => {
+    try {
+      await clearMcpServerLogs(serverId);
+      setLogs((previous) => ({
+        ...previous,
+        [serverId]: [],
       }));
       setError(null);
     } catch (caught) {
@@ -121,6 +181,11 @@ export function McpServerManagerProvider({ children }: PropsWithChildren) {
     [visibleTools],
   );
 
+  const logsForServer = useCallback(
+    (serverId: string) => logs[serverId] ?? [],
+    [logs],
+  );
+
   const applyServerAction = useCallback(
     async (
       serverId: string,
@@ -141,6 +206,7 @@ export function McpServerManagerProvider({ children }: PropsWithChildren) {
         }));
         if (snapshot.status === "running") {
           void refreshTools(serverId);
+          void refreshLogs(serverId);
         }
         void reload();
       } catch (caught) {
@@ -159,7 +225,7 @@ export function McpServerManagerProvider({ children }: PropsWithChildren) {
         setMutatingServerId(null);
       }
     },
-    [refreshTools, reload],
+    [refreshLogs, refreshTools, reload],
   );
 
   const installServer = useCallback(
@@ -205,7 +271,10 @@ export function McpServerManagerProvider({ children }: PropsWithChildren) {
       stopServer,
       refreshHealth,
       visibleToolsForServer,
+      logsForServer,
       refreshTools,
+      refreshLogs,
+      clearLogs,
       setToolVisibility,
       reload,
       serverById,
@@ -213,11 +282,14 @@ export function McpServerManagerProvider({ children }: PropsWithChildren) {
     }),
     [
       catalog,
+      clearLogs,
       error,
       installServer,
       isLoading,
+      logsForServer,
       mutatingServerId,
       refreshHealth,
+      refreshLogs,
       refreshTools,
       reload,
       serverById,
@@ -267,6 +339,18 @@ function serverItemFromSnapshot(snapshot: McpServerSnapshot): McpServerItem {
     url: snapshot.url ?? undefined,
     error: snapshot.error ?? undefined,
   };
+}
+
+function appendLogEntry(
+  previous: McpServerLogEntry[],
+  entry: McpServerLogEntry,
+): McpServerLogEntry[] {
+  const withoutDuplicate = previous.filter(
+    (candidate) => candidate.sequence !== entry.sequence,
+  );
+  return [...withoutDuplicate, entry].sort(
+    (left, right) => left.sequence - right.sequence,
+  );
 }
 
 function errorMessage(error: unknown) {

@@ -4,10 +4,14 @@ import { McpStatusBadge, mcpStatusLabel } from "@/mcp/McpStatusBadge";
 import { useMcpServerManager } from "@/mcp/McpServerManagerProvider";
 import {
   DownloadIcon,
+  PauseIcon,
+  PlayIcon,
   PowerIcon,
   RefreshCwIcon,
   SquareIcon,
+  Trash2Icon,
 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
 type PluginDetailsViewProps = {
   pluginId?: string;
@@ -36,6 +40,25 @@ export function PluginDetailsView({ pluginId }: PluginDetailsViewProps) {
   const isRunning = status === "running";
   const isMutating = manager.mutatingServerId === plugin.id || manager.isMutating;
   const visibleTools = manager.visibleToolsForServer(plugin.id);
+  const logs = manager.logsForServer(plugin.id);
+  const refreshLogs = manager.refreshLogs;
+  const [isLogPaused, setIsLogPaused] = useState(false);
+  const logViewportRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (isInstalled) {
+      void refreshLogs(plugin.id);
+    }
+  }, [isInstalled, plugin.id, refreshLogs]);
+
+  useEffect(() => {
+    if (!isLogPaused) {
+      const viewport = logViewportRef.current;
+      if (viewport) {
+        viewport.scrollTop = viewport.scrollHeight;
+      }
+    }
+  }, [isLogPaused, logs]);
 
   return (
     <main
@@ -176,6 +199,78 @@ export function PluginDetailsView({ pluginId }: PluginDetailsViewProps) {
             </ul>
           </section>
         ) : null}
+
+        {isInstalled ? (
+          <section className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-sm font-medium">运行日志</h2>
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setIsLogPaused((value) => !value)}
+                >
+                  {isLogPaused ? (
+                    <PlayIcon className="size-4" />
+                  ) : (
+                    <PauseIcon className="size-4" />
+                  )}
+                  {isLogPaused ? "自动滚动" : "暂停滚动"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void manager.refreshLogs(plugin.id)}
+                  disabled={isMutating}
+                >
+                  <RefreshCwIcon className="size-4" />
+                  刷新日志
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void manager.clearLogs(plugin.id)}
+                  disabled={isMutating}
+                >
+                  <Trash2Icon className="size-4" />
+                  清空日志
+                </Button>
+              </div>
+            </div>
+            <div
+              ref={logViewportRef}
+              role="log"
+              aria-label="MCP 运行日志"
+              className="h-64 overflow-y-auto rounded-lg border border-border bg-zinc-950 px-3 py-2 font-mono text-xs leading-5 text-zinc-100"
+            >
+              {logs.length > 0 ? (
+                logs.map((entry) => (
+                  <div key={entry.sequence} className="grid grid-cols-[5.5rem_5rem_1fr] gap-2">
+                    <span className="text-zinc-500">{formatLogTime(entry.timestamp)}</span>
+                    <span
+                      className={cn(
+                        "uppercase",
+                        entry.stream === "stderr" && "text-amber-300",
+                        entry.stream === "stdout" && "text-emerald-300",
+                        entry.stream === "lifecycle" && "text-sky-300",
+                      )}
+                    >
+                      {entry.stream}
+                    </span>
+                    <span className="min-w-0 whitespace-pre-wrap break-words">
+                      {entry.message}
+                    </span>
+                  </div>
+                ))
+              ) : (
+                <div className="py-6 text-center text-zinc-500">暂无日志</div>
+              )}
+            </div>
+          </section>
+        ) : null}
       </div>
     </main>
   );
@@ -198,4 +293,17 @@ function Detail({
       </div>
     </div>
   );
+}
+
+function formatLogTime(timestamp: string): string {
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) {
+    return "--:--:--";
+  }
+  return date.toLocaleTimeString("zh-CN", {
+    hour12: false,
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
 }

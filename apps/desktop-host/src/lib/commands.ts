@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  McpServerLogEntry,
   McpServerSnapshot,
   McpVisibleToolsSnapshot,
   PluginCatalogEntry,
@@ -39,4 +40,12 @@ export function setMcpToolVisibility(
   enabled: boolean,
 ): Promise<McpVisibleToolsSnapshot> {
   return invoke("set_mcp_tool_visibility", { serverId, toolName, enabled });
+}
+
+export function getMcpServerLogs(serverId: string): Promise<McpServerLogEntry[]> {
+  return invoke("get_mcp_server_logs", { serverId });
+}
+
+export function clearMcpServerLogs(serverId: string): Promise<void> {
+  return invoke("clear_mcp_server_logs", { serverId });
 }
