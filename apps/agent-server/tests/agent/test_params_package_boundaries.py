@@ -13,7 +13,6 @@ from app.agent.params.memory import (
 from app.agent.params.middleware import create_middleware_param
 from app.agent.params.model import MODEL_IDS, ModelEnvironment, create_model_param
 from app.agent.params.permissions import create_permissions_param
-from app.agent.params.response_format import AgentArtifact
 from app.agent.params.skills import SKILLS_DIR, SKILLS_MOUNT, create_skills_param
 from app.agent.params.subagents import create_subagents_param
 from app.agent.params.system_prompt import create_system_prompt_param
@@ -89,7 +88,6 @@ def test_params_public_facades_remain_importable() -> None:
     assert MODEL_IDS[0] == "openai:gpt-5.4-2026-03-05"
     assert callable(create_model_param)
     assert callable(create_permissions_param)
-    assert AgentArtifact.__name__ == "AgentArtifact"
     assert SKILLS_MOUNT == "/skills/"
     assert SKILLS_DIR.name == "skills"
     assert callable(create_skills_param)

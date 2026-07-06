@@ -185,8 +185,8 @@
     "semantic_hash": "6c3f18b65fe3b826c905b040074ee10d"
   },
   "apps/desktop-host/src-tauri/src/commands/agent_server.rs": {
-    "mtime": 1782584370.631747,
-    "ast_hash": "6e2e572202b54075f7c497c268d4be24",
+    "mtime": 1782993826.791111,
+    "ast_hash": "0f0f185be05103d2e291b53064621ef0",
     "semantic_hash": ""
   },
   "apps/desktop-host/src-tauri/src/commands/mcp_servers.rs": {
@@ -230,7 +230,7 @@
     "semantic_hash": "5212cfd07a6c669149a55bc6bab3f20c"
   },
   "apps/desktop-host/src-tauri/src/lib.rs": {
-    "mtime": 1782898448.1575952,
+    "mtime": 1782994288.323866,
     "ast_hash": "37ab183f7ddd798cad2aba020f2efbae",
     "semantic_hash": ""
   },
@@ -265,12 +265,12 @@
     "semantic_hash": "0aba28965164fc9317124f269453833c"
   },
   "apps/desktop-host/src-tauri/src/services/process_supervisor.rs": {
-    "mtime": 1782632469.6115806,
-    "ast_hash": "c8dc64cf8ea1968c4264fb6a1d18fc1a",
+    "mtime": 1782993841.2675092,
+    "ast_hash": "df656d04708897ddc8ce038c22b34e77",
     "semantic_hash": ""
   },
   "apps/desktop-host/src-tauri/src/services/rfem_runtime.rs": {
-    "mtime": 1782646075.3257525,
+    "mtime": 1782994299.5171807,
     "ast_hash": "b5bdfe39d42909d124dfdc027416cc72",
     "semantic_hash": ""
   },
@@ -285,8 +285,8 @@
     "semantic_hash": "d5e4e2d9f5e072316dc480890cf5d95e"
   },
   "apps/desktop-host/src-tauri/tests/agent_server_command_tests.rs": {
-    "mtime": 1782584511.8990083,
-    "ast_hash": "44d094a60caea2d0cf5e17bd7c4a8e9d",
+    "mtime": 1782993846.616176,
+    "ast_hash": "fd38ca2ade56536365c07105ed949cad",
     "semantic_hash": ""
   },
   "apps/desktop-host/src-tauri/tests/agent_server_supervisor_tests.rs": {
@@ -315,8 +315,8 @@
     "semantic_hash": "f278daeb039e6782059a636ee2e7c7eb"
   },
   "apps/desktop-host/src/App.tsx": {
-    "mtime": 1782583863.8533013,
-    "ast_hash": "f5a1247b67ed2388dadc69539534c597",
+    "mtime": 1782991192.3895278,
+    "ast_hash": "eff90ded4a52769f8d6547a9c803d484",
     "semantic_hash": ""
   },
   "apps/desktop-host/src/assistant/AssistantShell.tsx": {
@@ -330,8 +330,8 @@
     "semantic_hash": ""
   },
   "apps/desktop-host/src/assistant/ThreadModelSelector.tsx": {
-    "mtime": 1782743351.3171842,
-    "ast_hash": "1069e018adc46746da581236cdb3d039",
+    "mtime": 1782991966.1659799,
+    "ast_hash": "6dd73d7007c1dd559f42cb760bc63a28",
     "semantic_hash": ""
   },
   "apps/desktop-host/src/assistant/ThreadView.tsx": {
@@ -465,13 +465,13 @@
     "semantic_hash": "1da205d74f7f9762f1b118d6acaa6818"
   },
   "apps/desktop-host/src/lib/commands.ts": {
-    "mtime": 1782898593.692925,
-    "ast_hash": "6d3cc004729a2ecd501207fc16f1bfd5",
+    "mtime": 1782991192.392527,
+    "ast_hash": "411d2425d66d980860db9a3b480e0938",
     "semantic_hash": ""
   },
   "apps/desktop-host/src/lib/pluginCatalog.ts": {
-    "mtime": 1782898586.7303321,
-    "ast_hash": "a7c09ce4758bbc386fa8f0b879ec31ec",
+    "mtime": 1782991192.3915277,
+    "ast_hash": "f3fcbe0a07d6ade6221f02b8e2e89149",
     "semantic_hash": ""
   },
   "apps/desktop-host/src/lib/toolHistory.ts": {
@@ -555,8 +555,8 @@
     "semantic_hash": "d2680e1bed0bf7a9faca8fb0259b5592"
   },
   "apps/desktop-host/src/test/ThreadModelSelector.test.tsx": {
-    "mtime": 1782743260.4813814,
-    "ast_hash": "2a6b8e72e6bea3438893f4f3ae61eb3b",
+    "mtime": 1782991851.1246054,
+    "ast_hash": "b1cf35cad641cf77eea31a982cd2be90",
     "semantic_hash": ""
   },
   "apps/desktop-host/src/test/ThreadView.test.tsx": {
@@ -570,8 +570,8 @@
     "semantic_hash": ""
   },
   "apps/desktop-host/src/test/commands.test.ts": {
-    "mtime": 1782898562.0284114,
-    "ast_hash": "5cf6206a2d405390da5dffd552ad5a9f",
+    "mtime": 1782991136.8470902,
+    "ast_hash": "4dd8ba77bb8f066abd48fcf0c8c12cd3",
     "semantic_hash": ""
   },
   "apps/desktop-host/src/test/modelSelection.test.ts": {
@@ -1175,8 +1175,8 @@
     "semantic_hash": ""
   },
   "docs/DEVELOPMENT_TESTING.md": {
-    "mtime": 1782917050.7112825,
-    "ast_hash": "8db67efd7d73ebcb7351cccf7b46de81",
+    "mtime": 1782993878.2780778,
+    "ast_hash": "23e781b6f36c3a6c7f29761c2b719483",
     "semantic_hash": ""
   },
   "docs/DOCS_GOVERNANCE.md": {
@@ -1215,13 +1215,13 @@
     "semantic_hash": ""
   },
   "docs/architecture/desktop-host-tauri-architecture.md": {
-    "mtime": 1782635442.3078306,
-    "ast_hash": "9c11f4bcc181c4e96c8210d3e63379df",
+    "mtime": 1782993864.9595678,
+    "ast_hash": "13a53f133065da002325e1fed8a92216",
     "semantic_hash": ""
   },
   "docs/architecture/windows-desktop-agent-core-loop.md": {
-    "mtime": 1782899823.6034863,
-    "ast_hash": "17474a74eb0e6d33cb5e73eb6782da47",
+    "mtime": 1782991331.2316773,
+    "ast_hash": "8316167d789a0d7907a820df20e13443",
     "semantic_hash": ""
   },
   "docs/current-architecture.md": {
@@ -1470,13 +1470,13 @@
     "semantic_hash": ""
   },
   "apps/desktop-host/src/assistant/interrupts/LangChainInterruptPanel.test.tsx": {
-    "mtime": 1782580777.9403274,
-    "ast_hash": "03ead1cc52985dfbfd5408beadee5bfd",
+    "mtime": 1782991192.3885262,
+    "ast_hash": "0b2e00e62750e48fd13b892d9c3d0e76",
     "semantic_hash": ""
   },
   "apps/desktop-host/src/assistant/interrupts/LangChainInterruptPanel.tsx": {
-    "mtime": 1782580771.4531124,
-    "ast_hash": "3cf56aa1c026c8d3d3cd1533c5904863",
+    "mtime": 1782991192.3905342,
+    "ast_hash": "5c62f63acfd8a563aa50c620cbb65015",
     "semantic_hash": ""
   },
   "apps/desktop-host/src/components/assistant-ui/threadCopy.test.ts": {
@@ -1505,8 +1505,8 @@
     "semantic_hash": ""
   },
   "apps/desktop-host/src/mcp/McpServerManagerProvider.tsx": {
-    "mtime": 1782898702.0718834,
-    "ast_hash": "39a4476d5adf672436dfbf6e1fffb5c8",
+    "mtime": 1782991211.8183577,
+    "ast_hash": "1e8faa89c0c122daeb68dcb22f0c7f3a",
     "semantic_hash": ""
   },
   "apps/desktop-host/src/test/legacyFrontendRemoved.test.ts": {
@@ -1665,8 +1665,8 @@
     "semantic_hash": ""
   },
   "apps/agent-server/tests/agent/test_params.py": {
-    "mtime": 1782899345.1907592,
-    "ast_hash": "87d390387a7713c55fe623df8153b004",
+    "mtime": 1782994899.082915,
+    "ast_hash": "27f2ec6f770446f96856d77afe99a441",
     "semantic_hash": ""
   },
   "apps/agent-server/tests/agent/test_permissions.py": {
@@ -1705,13 +1705,13 @@
     "semantic_hash": ""
   },
   "apps/agent-server/app/agent/params/assembly.py": {
-    "mtime": 1782899389.379013,
-    "ast_hash": "799223b9284326cb232e4774f45eb017",
+    "mtime": 1782994921.275588,
+    "ast_hash": "59a41df5f9b3be311ca2de127b3235e2",
     "semantic_hash": ""
   },
   "apps/agent-server/app/agent/params/coverage.py": {
-    "mtime": 1782970657.817196,
-    "ast_hash": "da2970536cad4675a75bb8ac9300e08d",
+    "mtime": 1782983780.4658523,
+    "ast_hash": "9c7c806e86d852622001dad761ba557e",
     "semantic_hash": ""
   },
   "apps/agent-server/app/agent/params/backend/__init__.py": {
@@ -1740,8 +1740,8 @@
     "semantic_hash": ""
   },
   "apps/agent-server/app/agent/params/memory/__init__.py": {
-    "mtime": 1782724984.8850996,
-    "ast_hash": "b88a543f0f7f9f6556bed0c9a0c5bdfa",
+    "mtime": 1782983688.40815,
+    "ast_hash": "c3fb2969211e45dfc21ffdb622988edd",
     "semantic_hash": ""
   },
   "apps/agent-server/app/agent/params/middleware/__init__.py": {
@@ -1810,8 +1810,8 @@
     "semantic_hash": ""
   },
   "apps/agent-server/tests/agent/test_params_package_boundaries.py": {
-    "mtime": 1782732515.4517522,
-    "ast_hash": "d3073ac02c28d962c03859e7d54d8b82",
+    "mtime": 1782983589.8881674,
+    "ast_hash": "a7b66cafe812f3fcbc4878cad8349a30",
     "semantic_hash": ""
   },
   "docs/superpowers/plans/2026-06-29-runtime-model-selection.md": {
@@ -1825,8 +1825,8 @@
     "semantic_hash": ""
   },
   "apps/agent-server/app/agent/params/backend/factory.py": {
-    "mtime": 1782724816.9616284,
-    "ast_hash": "70a95be2dd181f6e69f91b0e4d9ad8ed",
+    "mtime": 1782983735.4149063,
+    "ast_hash": "f829b5fe18ea246a979bee87122e1437",
     "semantic_hash": ""
   },
   "apps/agent-server/app/agent/params/context_schema/schema.py": {
@@ -1975,7 +1975,7 @@
     "semantic_hash": ""
   },
   "apps/desktop-host/src-tauri/src/services/mcp_tool_visibility.rs": {
-    "mtime": 1782898415.0849593,
+    "mtime": 1782994295.5581157,
     "ast_hash": "dbd611c2603a4a5d626c5e96db09ad68",
     "semantic_hash": ""
   },
@@ -2022,6 +2022,41 @@
   "docs/superpowers/specs/2026-07-01-runtime-mcp-tool-registration-design.md": {
     "mtime": 1782900389.5588567,
     "ast_hash": "a17851288ad28dd6dd6780a6772b6c07",
+    "semantic_hash": ""
+  },
+  "apps/agent-server/app/agent/params/memory/constants.py": {
+    "mtime": 1782983688.40712,
+    "ast_hash": "99348220a3bb0889f0b48d5f7e2a7e5d",
+    "semantic_hash": ""
+  },
+  "apps/agent-server/app/agent/params/memory/factory.py": {
+    "mtime": 1782983688.4076455,
+    "ast_hash": "fedfef5d5d8f3b3986c5716b31822d5e",
+    "semantic_hash": ""
+  },
+  "docs/superpowers/plans/2026-07-02-deep-agents-store-memory.md": {
+    "mtime": 1782983453.5349073,
+    "ast_hash": "a60172ec42408638d4acf2d89f9b8ece",
+    "semantic_hash": ""
+  },
+  "docs/superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md": {
+    "mtime": 1782983838.987136,
+    "ast_hash": "a5c619736b088ec8a09fd0cf958e0311",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/src/assistant/AgentServerAutostart.test.tsx": {
+    "mtime": 1782991384.3039498,
+    "ast_hash": "466a0dd96d358b3c514a9583b0f2bb7b",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/src/assistant/AgentServerAutostart.tsx": {
+    "mtime": 1782991286.8614576,
+    "ast_hash": "9e50618347bf957684657209bdbbf9c2",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/src/mcp/McpServerManagerProvider.test.tsx": {
+    "mtime": 1782991384.3039498,
+    "ast_hash": "ea9ef42ec654a15e17cfe9c7c30e2b4e",
     "semantic_hash": ""
   }
 }

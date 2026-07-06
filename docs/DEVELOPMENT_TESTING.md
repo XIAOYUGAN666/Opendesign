@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-07-01
+Last Updated: 2026-07-02
 Scope: Windows desktop agent mainline
 
 本文档用于本地开发、冒烟测试和手动联调。当前主线覆盖这些路径：
@@ -127,6 +127,8 @@ npm run tauri dev
 
 `npm run tauri dev` 会通过 Tauri `beforeDevCommand` 自动启动 `npm run dev`。不要在同一工作区先启动 `npm run dev`，再启动 `npm run tauri dev`；desktop-host 的 Vite dev server 固定使用 strict port `1420`，重复占用会导致 Tauri 等待或 Vite 报错。
 
+桌面端启动后会通过 Tauri `start_agent_server` 静默拉起本地 LangGraph Agent Server；如果 `127.0.0.1:2024/ok` 已经健康，则直接复用现有进程。启动失败不会在 UI 上显示 Agent Server 状态，也不会自动重试。
+
 只检查前端 dev server：
 
 ```powershell
@@ -142,7 +144,7 @@ http://localhost:1420
 
 ## 7. 完整手动联调
 
-完整联调需要三个长期运行的进程：RFEM MCP server、LangGraph Agent Server、Tauri Desktop Host。
+正常桌面端联调需要 RFEM MCP server 和 Tauri Desktop Host。LangGraph Agent Server 由桌面端启动时自动拉起；如果 `127.0.0.1:2024/ok` 已有健康服务，则复用现有进程。
 
 ### 7.1 终端 A：启动 RFEM MCP server
 
@@ -169,9 +171,11 @@ http://127.0.0.1:8765/mcp
 http://127.0.0.1:8765/mcp
 ```
 
-Agent Server 在运行时通过 `langchain-mcp-adapters` 连接该 endpoint 发现和执行 RFEM MCP tools。手动联调不需要为 Agent Server 创建 `%APPDATA%\OpenDesign\mcp-server-config\current.json`，也不要设置 `OPENDESIGN_MCP_SERVER_CONFIG_PATH` 或 `RFEM_MCP_ENDPOINT` 来覆盖该 endpoint。Tauri/Desktop 仍可把 official MCP client config 作为本地控制面产物写入，但它不是第一方 RFEM Agent Server 工具来源。
+Agent Server 在运行时通过 `langchain-mcp-adapters` 连接该 endpoint 发现和执行 RFEM MCP tools。手动联调不需要为 Agent Server 创建 `%APPDATA%\OpenDesign\mcp-server-config\current.json`，也不要设置 `OPENDESIGN_MCP_SERVER_CONFIG_PATH` 或 `RFEM_MCP_ENDPOINT` 来覆盖该 endpoint；Tauri `start_agent_server` 启动 LangGraph dev 时也不会注入该 MCP config path。Tauri/Desktop 仍可把 official MCP client config 作为本地控制面产物写入，但它不是第一方 RFEM Agent Server 工具来源。
 
-### 7.3 终端 B：启动 LangGraph Agent Server
+### 7.3 可选调试：手动启动 LangGraph Agent Server
+
+下面命令仅用于单独调试 Agent Server、查看 LangGraph dev 日志，或在非 Tauri 前端环境中联调。正常桌面端路径不需要先手动运行它。
 
 ```powershell
 cd D:\AI\Opendesign\apps\agent-server
@@ -187,7 +191,7 @@ DEEPSEEK_API_KEY=
 
 如果没有可用的模型 API key，桌面界面可能能打开，但真实 agent 对话会失败。当前默认模型是 DeepSeek，Agent Server 的模型环境校验也会读取 OpenAI 和 DeepSeek 配置。
 
-### 7.4 终端 C：启动 Tauri Desktop Host
+### 7.4 终端 B：启动 Tauri Desktop Host
 
 ```powershell
 cd D:\AI\Opendesign\apps\desktop-host
@@ -200,9 +204,23 @@ npm run tauri dev
 http://127.0.0.1:2024
 ```
 
-`npm run tauri dev` 不会启动 LangGraph Agent Server；它只连接已经在 `127.0.0.1:2024` 运行的服务。完整联调时应先保持终端 B 运行，再启动终端 C。
+`npm run tauri dev` 打开的桌面端会静默请求 Tauri 启动 Agent Server，或复用已有健康的 `127.0.0.1:2024` LangGraph server。只有需要单独查看 Agent Server 日志或调试后端启动过程时，才使用 7.3 的手动命令。
 
 ## 8. 常见错误
+
+### `BlockingError: Blocking call to os.getcwd`
+
+LangGraph dev 默认会拦截 graph factory 或 graph 运行路径里的同步阻塞 I/O。Agent Server 的 Deep Agents backend 装配当前通过 `asyncio.to_thread(create_backend_param)` 构造磁盘 skills `FilesystemBackend`，避免 `Path.resolve()` 在事件循环线程触发 `os.getcwd` 阻塞检测。
+
+如果该错误重新出现，先运行：
+
+```powershell
+cd D:\AI\Opendesign\apps\agent-server
+uv run python -m pytest tests/agent/test_params.py::test_backend_param_is_created_outside_event_loop_thread -q
+uv run python -m pytest -q
+```
+
+2026-07-02 已验证：上述两个 pytest 命令通过；另用 `blockbuster_ctx()` 包裹 `assemble_agent_params(...)` 确认可在事件循环中完成参数装配并返回 `CompositeBackend`。
 
 ### `Failed to resolve import "@langchain/langgraph-sdk"`
 
@@ -229,7 +247,7 @@ Get-NetTCPConnection -LocalPort 1420 -ErrorAction SilentlyContinue
 
 优先检查：
 
-1. LangGraph Agent Server 是否在 `127.0.0.1:2024` 运行。
+1. LangGraph Agent Server 是否在 `127.0.0.1:2024` 运行；正常桌面端会静默启动或复用它，调试时可使用 7.3 的手动命令查看日志。
 2. 如果任务需要 RFEM tools，RFEM MCP server 是否在 `127.0.0.1:8765/mcp` 运行。
 3. `apps\agent-server\.env` 是否有可用的 `OPENAI_API_KEY`。
 
@@ -297,6 +315,31 @@ cd D:\AI\Opendesign
 ```
 
 ## 12. 最近验证记录
+
+2026-07-04 desktop thread list persistence 变更后实际执行：
+
+```powershell
+cd D:\AI\Opendesign\apps\desktop-host
+npm test -- langGraphThreadListAdapter RuntimeProvider
+# 2 test files, 7 tests passed
+
+npm test
+# 24 test files, 63 tests passed
+
+npm run build
+# passed; Vite emitted existing large chunk warnings
+```
+
+2026-07-02 Agent Server runtime model/tool middleware 改为 async-only hooks 后实际执行：
+
+```powershell
+cd D:\AI\Opendesign\apps\agent-server
+uv run python -m pytest tests/agent/test_models.py::test_runtime_model_middleware_records_selection_in_runnable_metadata tests/agent/test_models.py::test_runtime_model_middleware_binds_deepseek_reasoning_effort tests/agent/test_runtime_tool_selection.py::test_runtime_tool_selection_middleware_calls_handler_with_filtered_tools -q
+# 3 passed
+
+uv run python -m pytest -q
+# 77 passed
+```
 
 2026-07-01 runtime MCP tool registration 变更后实际执行：
 

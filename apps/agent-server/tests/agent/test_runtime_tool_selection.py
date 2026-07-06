@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+import pytest
 from langchain_core.tools import tool
 from langgraph.runtime import Runtime
 
@@ -62,7 +63,8 @@ def test_select_runtime_tools_accepts_dict_runtime_context() -> None:
     assert names(selected) == ["web_search", "read_status"]
 
 
-def test_runtime_tool_selection_middleware_calls_handler_with_filtered_tools() -> None:
+@pytest.mark.asyncio
+async def test_runtime_tool_selection_middleware_calls_handler_with_filtered_tools() -> None:
     @dataclass
     class FakeRequest:
         runtime: Runtime
@@ -80,7 +82,10 @@ def test_runtime_tool_selection_middleware_calls_handler_with_filtered_tools() -
         tools=[web_search, read_status],
     )
 
-    def handler(updated_request: FakeRequest) -> list[str]:
+    async def handler(updated_request: FakeRequest) -> list[str]:
         return names(updated_request.tools)
 
-    assert middleware.wrap_model_call(request, handler) == ["read_status"]
+    assert "wrap_model_call" not in type(middleware).__dict__
+    assert "awrap_model_call" in type(middleware).__dict__
+
+    assert await middleware.awrap_model_call(request, handler) == ["read_status"]

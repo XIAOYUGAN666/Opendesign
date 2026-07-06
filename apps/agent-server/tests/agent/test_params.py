@@ -1,11 +1,14 @@
+import asyncio
 import logging
 from pathlib import Path
+import threading
 
 from deepagents import FilesystemPermission
 from deepagents.backends import CompositeBackend, FilesystemBackend, StateBackend, StoreBackend
 import pytest
 from langchain_core.tools import tool
 
+import app.agent.params.assembly as params_assembly
 from app.agent.params import assemble_agent_params
 from app.agent.params.coverage import (
     ACTIVE_CREATE_DEEP_AGENT_PARAM_NAMES,
@@ -98,7 +101,7 @@ async def test_params_include_official_deep_agent_kwargs(monkeypatch: pytest.Mon
     assert "read_context_status" not in tool_names
     assert "search_project_knowledge" not in tool_names
     assert params["context_schema"].__name__ == "AgentRuntimeContext"
-    assert "response_format" in params
+    assert "response_format" not in params
     assert params["interrupt_on"] == {"write_file": True, "edit_file": True}
     middleware_type_names = [type(item).__name__ for item in params["middleware"]]
     assert middleware_type_names == [
@@ -112,9 +115,38 @@ async def test_params_include_official_deep_agent_kwargs(monkeypatch: pytest.Mon
     assert "backend" in params
 
 
+@pytest.mark.asyncio
+async def test_backend_param_is_created_outside_event_loop_thread(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    loop_thread_id = threading.get_ident()
+    backend = object()
+    observed: dict[str, object] = {}
+
+    def create_backend_param() -> object:
+        observed["thread_id"] = threading.get_ident()
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            observed["has_running_loop"] = False
+        else:
+            observed["has_running_loop"] = True
+        return backend
+
+    monkeypatch.setattr(params_assembly, "create_backend_param", create_backend_param)
+
+    params = await _assemble_params(monkeypatch)
+
+    assert params["backend"] is backend
+    assert observed["thread_id"] != loop_thread_id
+    assert observed["has_running_loop"] is False
+
+
 def test_memory_param_is_active_and_store_is_runtime_owned() -> None:
     assert PARAMETER_COVERAGE["memory"].status == "active"
     assert PARAMETER_COVERAGE["memory"].passed is True
+    assert PARAMETER_COVERAGE["response_format"].status == "omitted_default"
+    assert PARAMETER_COVERAGE["response_format"].passed is False
     assert PARAMETER_COVERAGE["store"].status == "runtime_owned"
     assert PARAMETER_COVERAGE["store"].passed is False
 

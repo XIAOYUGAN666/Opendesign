@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from typing import TypeVar
 
 from langchain.agents.middleware import ModelRequest, ModelResponse, wrap_model_call
@@ -38,14 +38,14 @@ def select_runtime_tools(
 
 def create_runtime_tool_selection_middleware():
     @wrap_model_call
-    def runtime_tool_selector(
+    async def runtime_tool_selector(
         request: ModelRequest,
-        handler: Callable[[ModelRequest], ModelResponse],
+        handler: Callable[[ModelRequest], Awaitable[ModelResponse]],
     ) -> ModelResponse:
         filtered_tools = select_runtime_tools(
             request.tools,
             request.runtime.context,
         )
-        return handler(request.override(tools=filtered_tools))
+        return await handler(request.override(tools=filtered_tools))
 
     return runtime_tool_selector

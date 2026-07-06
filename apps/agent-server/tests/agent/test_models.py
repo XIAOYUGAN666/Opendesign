@@ -6,6 +6,7 @@ from langgraph.runtime import Runtime
 
 from app.agent.params.context_schema import AgentRuntimeContext
 from app.agent.params.middleware import runtime_model
+from app.agent.params.middleware.runtime_context import coerce_runtime_context
 from app.agent.params.middleware.runtime_model import create_runtime_model_middleware
 from app.agent.params.model import (
     MODEL_INIT_KWARGS,
@@ -55,6 +56,21 @@ def test_model_environment_reads_both_fixed_agent_provider_keys(monkeypatch: pyt
 def test_missing_selection_is_rejected_without_fallback() -> None:
     with pytest.raises(ModelSelectionError, match="Runtime model selection is required"):
         resolve_model_selection(AgentRuntimeContext(), logging.getLogger("test"))
+
+
+def test_flat_dict_runtime_context_selects_model() -> None:
+    context = coerce_runtime_context(
+        {
+            "model": "openai:gpt-5.4-mini-2026-03-17",
+            "reasoning_effort": "medium",
+        }
+    )
+
+    selection = resolve_model_selection(context, logging.getLogger("test"))
+
+    assert isinstance(context, AgentRuntimeContext)
+    assert selection.model == "openai:gpt-5.4-mini-2026-03-17"
+    assert selection.reasoning_effort == "medium"
 
 
 def test_unknown_model_is_rejected_without_fallback(caplog: pytest.LogCaptureFixture) -> None:
@@ -159,7 +175,34 @@ def test_deepseek_model_payload_preserves_reasoning_content_for_tool_turn() -> N
     assert assistant_message["reasoning_content"] == "我需要调用工具。"
 
 
-def test_runtime_model_middleware_records_selection_in_runnable_metadata(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_deepseek_model_payload_removes_tool_choice_while_preserving_tools() -> None:
+    model = create_model("deepseek:deepseek-v4-flash", MODEL_ENV)
+    tools = [
+        {
+            "type": "function",
+            "function": {
+                "name": "lookup",
+                "description": "Look up external context.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {},
+                },
+            },
+        }
+    ]
+
+    payload = model._get_request_payload(
+        [HumanMessage(content="需要查一下")],
+        tools=tools,
+        tool_choice="auto",
+    )
+
+    assert payload["tools"] == tools
+    assert "tool_choice" not in payload
+
+
+@pytest.mark.asyncio
+async def test_runtime_model_middleware_records_selection_in_runnable_metadata(monkeypatch: pytest.MonkeyPatch) -> None:
     config = {"metadata": {}}
 
     class FakeModel:
@@ -195,12 +238,15 @@ def test_runtime_model_middleware_records_selection_in_runnable_metadata(monkeyp
 
     handler_called = False
 
-    def handler(request):
+    async def handler(request):
         nonlocal handler_called
         handler_called = True
         return request
 
-    result = middleware.wrap_model_call(FakeRequest(), handler)
+    assert "wrap_model_call" not in type(middleware).__dict__
+    assert "awrap_model_call" in type(middleware).__dict__
+
+    result = await middleware.awrap_model_call(FakeRequest(), handler)
 
     assert handler_called is True
     assert result == {
@@ -213,7 +259,8 @@ def test_runtime_model_middleware_records_selection_in_runnable_metadata(monkeyp
     assert config["metadata"]["context.reasoning_effort"] == "low"
 
 
-def test_runtime_model_middleware_binds_deepseek_reasoning_effort(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.asyncio
+async def test_runtime_model_middleware_binds_deepseek_reasoning_effort(monkeypatch: pytest.MonkeyPatch) -> None:
     config = {"metadata": {}}
 
     class FakeModel:
@@ -249,12 +296,15 @@ def test_runtime_model_middleware_binds_deepseek_reasoning_effort(monkeypatch: p
 
     handler_called = False
 
-    def handler(request):
+    async def handler(request):
         nonlocal handler_called
         handler_called = True
         return request
 
-    result = middleware.wrap_model_call(FakeRequest(), handler)
+    assert "wrap_model_call" not in type(middleware).__dict__
+    assert "awrap_model_call" in type(middleware).__dict__
+
+    result = await middleware.awrap_model_call(FakeRequest(), handler)
 
     assert handler_called is True
     assert result == {"model": ("bound-model", {"reasoning_effort": "max"})}

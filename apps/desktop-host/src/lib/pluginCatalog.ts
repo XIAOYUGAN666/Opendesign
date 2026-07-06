@@ -21,3 +21,10 @@ export type McpVisibleToolsSnapshot = {
   serverId: string;
   tools: McpVisibleTool[];
 };
+
+export type McpServerSnapshot = {
+  serverId: string;
+  status: "stopped" | "running" | "error";
+  url?: string | null;
+  error?: string | null;
+};

@@ -104,21 +104,12 @@ export function agentRunConfig({
   reasoning_effort,
   webSearchEnabled = false,
 }: AgentRunConfigInput) {
-  const context = {
+  const custom = {
     model,
     ...(reasoning_effort ? { reasoning_effort } : {}),
     ...(webSearchEnabled ? { feature_flags: [WEB_SEARCH_FEATURE_FLAG] } : {}),
   };
-  const config = {
-    context: {
-      ...context,
-    },
-  };
-  Object.defineProperty(config, "custom", {
-    enumerable: false,
-    value: { context },
-  });
-  return config;
+  return { custom };
 }
 
 export function modelRunConfig(
@@ -134,21 +125,17 @@ export function agentRuntimeContextFromRunConfig(
 ): AgentRuntimeContextConfig {
   if (!isRecord(runConfig)) return {};
 
-  const customContext = isRecord(runConfig.custom) && isRecord(runConfig.custom.context)
-    ? runConfig.custom.context
-    : undefined;
-  const directContext = isRecord(runConfig.context) ? runConfig.context : undefined;
-  const context = customContext ?? directContext;
-  if (!context) return {};
+  const custom = isRecord(runConfig.custom) ? runConfig.custom : undefined;
+  if (!custom) return {};
 
-  const featureFlags = Array.isArray(context.feature_flags)
-    ? context.feature_flags.filter((flag): flag is string => typeof flag === "string")
+  const featureFlags = Array.isArray(custom.feature_flags)
+    ? custom.feature_flags.filter((flag): flag is string => typeof flag === "string")
     : undefined;
 
   return {
-    ...(isModelId(context.model) ? { model: context.model } : {}),
-    ...(isReasoningEffort(context.reasoning_effort)
-      ? { reasoning_effort: context.reasoning_effort }
+    ...(isModelId(custom.model) ? { model: custom.model } : {}),
+    ...(isReasoningEffort(custom.reasoning_effort)
+      ? { reasoning_effort: custom.reasoning_effort }
       : {}),
     ...(featureFlags ? { feature_flags: featureFlags } : {}),
   };

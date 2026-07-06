@@ -6,7 +6,7 @@ import {
 import type { Command } from "@langchain/langgraph-sdk";
 
 function resumeCommand(decision: "approve" | "reject"): Command {
-  return { resume: { decision } };
+  return { resume: { decisions: [{ type: decision }] } };
 }
 
 export function LangChainInterruptPanel() {

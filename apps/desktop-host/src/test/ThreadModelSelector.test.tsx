@@ -172,6 +172,44 @@ describe("ThreadModelSelector", () => {
     });
   });
 
+  it("keeps a local model selection when run config updates before thread custom catches up", async () => {
+    const user = userEvent.setup();
+    const { api } = createSelectorApi({
+      status: "new",
+    });
+
+    const { rerender } = render(
+      <ThreadModelSelectorView
+        api={api}
+        currentRunConfig={modelRunConfig("deepseek:deepseek-v4-flash")}
+        threadCustom={undefined}
+        threadId="new-thread"
+        threadStatus="new"
+      />,
+    );
+
+    await user.selectOptions(
+      screen.getByLabelText("Model"),
+      "openai:gpt-5.4-2026-03-05",
+    );
+
+    rerender(
+      <ThreadModelSelectorView
+        api={api}
+        currentRunConfig={modelRunConfig("openai:gpt-5.4-2026-03-05", "medium")}
+        threadCustom={undefined}
+        threadId="new-thread"
+        threadStatus="new"
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Model")).toHaveValue(
+        "openai:gpt-5.4-2026-03-05",
+      );
+    });
+  });
+
   it("updates run config when reasoning effort changes", async () => {
     const user = userEvent.setup();
     const { api, setRunConfig } = createSelectorApi({
@@ -249,7 +287,13 @@ describe("ThreadModelSelector", () => {
     );
 
     expect(setRunConfig).toHaveBeenLastCalledWith(
-      modelRunConfig("openai:gpt-5.4-2026-03-05", "medium", true),
+      {
+        custom: {
+          model: "openai:gpt-5.4-2026-03-05",
+          reasoning_effort: "medium",
+          feature_flags: ["web_search"],
+        },
+      },
     );
   });
 });

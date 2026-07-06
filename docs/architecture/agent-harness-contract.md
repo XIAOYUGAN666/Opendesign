@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-07-01
+Last Updated: 2026-07-03
 Scope: Agent Server, Desktop Host, MCP servers, evals
 
 本文档记录当前主线的维护契约。任何新能力、MCP server、tool、middleware 或 UI 控制项，都必须保持在 LangChain OSS mainline 边界内。
@@ -40,7 +40,6 @@ backend
 skills
 permissions
 interrupt_on
-response_format
 context_schema
 ```
 

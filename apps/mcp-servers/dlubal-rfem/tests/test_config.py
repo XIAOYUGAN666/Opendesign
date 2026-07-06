@@ -12,7 +12,6 @@ RFEM_ENV_VARS = (
     "DLUBAL_RFEM_API_KEY",
     "DLUBAL_RFEM_API_KEY_NAME",
     "DLUBAL_RFEM_API_URL",
-    "DLUBAL_RFEM_HISTORY_LIMIT",
 )
 
 
@@ -27,8 +26,7 @@ def test_settings_read_shared_env_file(tmp_path: Path) -> None:
     env_file.write_text(
         "DLUBAL_RFEM_API_KEY=file-secret\n"
         "DLUBAL_RFEM_API_KEY_NAME=desktop\n"
-        "DLUBAL_RFEM_API_URL=localhost\n"
-        "DLUBAL_RFEM_HISTORY_LIMIT=25\n",
+        "DLUBAL_RFEM_API_URL=localhost\n",
         encoding="utf-8",
     )
 
@@ -37,7 +35,29 @@ def test_settings_read_shared_env_file(tmp_path: Path) -> None:
     assert settings.api_key.get_secret_value() == "file-secret"
     assert settings.api_key_name == "desktop"
     assert settings.api_url == "localhost"
-    assert settings.history_limit == 25
+    assert set(Settings.model_fields) == {
+        "api_key",
+        "api_key_name",
+        "api_url",
+        "rfem_exe_path",
+    }
+
+
+def test_settings_exposes_only_rfem_runtime_configuration(tmp_path: Path) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "DLUBAL_RFEM_API_KEY=file-secret\n",
+        encoding="utf-8",
+    )
+
+    Settings.load(env_file)
+
+    assert set(Settings.model_fields) == {
+        "api_key",
+        "api_key_name",
+        "api_url",
+        "rfem_exe_path",
+    }
 
 
 def test_process_environment_overrides_env_file(
@@ -45,17 +65,14 @@ def test_process_environment_overrides_env_file(
 ) -> None:
     env_file = tmp_path / ".env"
     env_file.write_text(
-        "DLUBAL_RFEM_API_KEY=file-secret\n"
-        "DLUBAL_RFEM_HISTORY_LIMIT=25\n",
+        "DLUBAL_RFEM_API_KEY=file-secret\n",
         encoding="utf-8",
     )
     monkeypatch.setenv("DLUBAL_RFEM_API_KEY", "process-secret")
-    monkeypatch.setenv("DLUBAL_RFEM_HISTORY_LIMIT", "50")
 
     settings = Settings.load(env_file)
 
     assert settings.api_key.get_secret_value() == "process-secret"
-    assert settings.history_limit == 50
 
 
 def test_settings_use_documented_rfem_executable_variable(tmp_path: Path) -> None:

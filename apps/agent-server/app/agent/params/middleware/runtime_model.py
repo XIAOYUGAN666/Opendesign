@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Callable
+from collections.abc import Awaitable, Callable
 
 from langchain.agents.middleware import ModelRequest, ModelResponse, wrap_model_call
 from langgraph.config import get_config
@@ -30,9 +30,9 @@ def create_runtime_model_middleware(
     logger: logging.Logger,
 ):
     @wrap_model_call
-    def dynamic_model_switcher(
+    async def dynamic_model_switcher(
         request: ModelRequest,
-        handler: Callable[[ModelRequest], ModelResponse],
+        handler: Callable[[ModelRequest], Awaitable[ModelResponse]],
     ) -> ModelResponse:
         runtime_context = coerce_runtime_context(request.runtime.context)
         selection = resolve_model_selection(runtime_context, logger)
@@ -45,6 +45,6 @@ def create_runtime_model_middleware(
             bind_kwargs = _reasoning_bind_kwargs(selection)
             if bind_kwargs:
                 model = model.bind(**bind_kwargs)
-        return handler(request.override(model=model))
+        return await handler(request.override(model=model))
 
     return dynamic_model_switcher

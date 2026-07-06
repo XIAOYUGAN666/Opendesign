@@ -10,6 +10,7 @@ import {
   ReasoningText,
   ReasoningTrigger,
 } from "@/components/assistant-ui/reasoning";
+import { DotMatrix } from "@/components/assistant-ui/dot-matrix";
 import { ToolFallback } from "@/components/assistant-ui/tool-fallback";
 import {
   ToolGroupContent,
@@ -314,6 +315,16 @@ const MessageError: FC = () => {
   );
 };
 
+export const AssistantMessageIndicator: FC = () => {
+  return (
+    <DotMatrix
+      state="connecting"
+      label="助手正在连接"
+      className="aui-assistant-message-indicator text-muted-foreground"
+    />
+  );
+};
+
 const AssistantMessage: FC = () => {
   const {
     ToolFallback: ToolFallbackComponent = ToolFallback,
@@ -387,15 +398,7 @@ const AssistantMessage: FC = () => {
               case "data":
                 return part.dataRendererUI;
               case "indicator":
-                return (
-                  <span
-                    data-slot="aui_assistant-message-indicator"
-                    className="animate-pulse font-sans"
-                    aria-label="助手正在处理"
-                  >
-                    {"●"}
-                  </span>
-                );
+                return <AssistantMessageIndicator />;
               default:
                 return null;
             }

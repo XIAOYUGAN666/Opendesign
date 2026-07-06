@@ -4,7 +4,6 @@ import {
   installMcpServer,
   listMcpTools,
   listPlugins,
-  listRecentToolCalls,
   refreshMcpHealth,
   setMcpToolVisibility,
   startAgentServer,
@@ -39,12 +38,40 @@ describe("commands", () => {
   });
 
   it("uses MCP server lifecycle commands", async () => {
-    vi.mocked(invoke).mockResolvedValue(undefined);
+    const installed = {
+      serverId: "server-a",
+      status: "stopped",
+      url: null,
+      error: null,
+    };
+    const running = {
+      serverId: "server-a",
+      status: "running",
+      url: "http://127.0.0.1:8765/mcp",
+      error: null,
+    };
+    const stopped = {
+      serverId: "server-a",
+      status: "stopped",
+      url: null,
+      error: null,
+    };
+    const error = {
+      serverId: "server-a",
+      status: "error",
+      url: null,
+      error: "MCP server did not become ready",
+    };
+    vi.mocked(invoke)
+      .mockResolvedValueOnce(installed)
+      .mockResolvedValueOnce(running)
+      .mockResolvedValueOnce(stopped)
+      .mockResolvedValueOnce(error);
 
-    await installMcpServer("server-a");
-    await startMcpServer("server-a");
-    await stopMcpServer("server-a");
-    await refreshMcpHealth("server-a");
+    await expect(installMcpServer("server-a")).resolves.toBe(installed);
+    await expect(startMcpServer("server-a")).resolves.toBe(running);
+    await expect(stopMcpServer("server-a")).resolves.toBe(stopped);
+    await expect(refreshMcpHealth("server-a")).resolves.toBe(error);
 
     expect(invoke).toHaveBeenNthCalledWith(1, "install_plugin", {
       pluginId: "server-a",
@@ -77,14 +104,5 @@ describe("commands", () => {
       toolName: "dlubal_rfem_run_rfem_script",
       enabled: false,
     });
-  });
-
-  it("lists recent tool calls", async () => {
-    const calls = [{ id: "call-1" }];
-    vi.mocked(invoke).mockResolvedValueOnce(calls);
-
-    await expect(listRecentToolCalls(25)).resolves.toBe(calls);
-
-    expect(invoke).toHaveBeenCalledWith("list_recent_tool_calls", { limit: 25 });
   });
 });

@@ -16,6 +16,7 @@ class DeepSeekReasoningChatModel(ChatDeepSeek):
         **kwargs: Any,
     ) -> dict:
         payload = super()._get_request_payload(input_, stop=stop, **kwargs)
+        payload.pop("tool_choice", None)
         payload_messages = payload.get("messages")
         if not isinstance(payload_messages, list):
             return payload

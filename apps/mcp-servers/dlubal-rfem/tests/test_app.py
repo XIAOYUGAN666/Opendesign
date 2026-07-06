@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import inspect
 import importlib.util
-import json
 import re
 from pathlib import Path
 from types import SimpleNamespace
@@ -21,18 +20,13 @@ from dlubal_rfem_mcp_server.app import (
     mcp,
 )
 from dlubal_rfem_mcp_server.config import Settings
-from dlubal_rfem_mcp_server.history import ToolHistoryStore
 
 
 OPENAI_TOOL_NAME_PATTERN = re.compile(r"^[a-zA-Z0-9_-]+$")
 
 
 def make_settings(tmp_path: Path) -> Settings:
-    return Settings(
-        api_key=SecretStr("secret"),
-        history_path=tmp_path / "recent.json",
-        history_limit=20,
-    )
+    return Settings(api_key=SecretStr("secret"))
 
 
 def make_objects() -> MagicMock:
@@ -91,7 +85,6 @@ async def test_create_app_registers_all_fastmcp_tools(tmp_path: Path) -> None:
     app = create_app(
         make_settings(tmp_path),
         session=SimpleNamespace(is_connected=True),
-        history=ToolHistoryStore(tmp_path / "recent.json"),
         catalog=MagicMock(),
         objects=make_objects(),
     )
@@ -106,7 +99,6 @@ async def test_rfem_tools_expose_annotations_and_tags(tmp_path: Path) -> None:
     app = create_app(
         make_settings(tmp_path),
         session=SimpleNamespace(is_connected=True),
-        history=ToolHistoryStore(tmp_path / "recent.json"),
         catalog=MagicMock(),
         objects=make_objects(),
     )
@@ -141,7 +133,6 @@ async def test_rfem_tools_have_visibility_group_tags(tmp_path: Path) -> None:
     app = create_app(
         make_settings(tmp_path),
         session=SimpleNamespace(is_connected=True),
-        history=ToolHistoryStore(tmp_path / "recent.json"),
         catalog=MagicMock(),
         objects=make_objects(),
     )
@@ -171,7 +162,6 @@ async def test_fastmcp_visibility_disable_and_enable_tool(tmp_path: Path) -> Non
     app = create_app(
         make_settings(tmp_path),
         session=SimpleNamespace(is_connected=True),
-        history=ToolHistoryStore(tmp_path / "recent.json"),
         catalog=MagicMock(),
         objects=make_objects(),
     )
@@ -192,7 +182,6 @@ async def test_disabled_tool_cannot_be_called(tmp_path: Path) -> None:
     app = create_app(
         make_settings(tmp_path),
         session=SimpleNamespace(is_connected=True),
-        history=ToolHistoryStore(tmp_path / "recent.json"),
         catalog=MagicMock(),
         objects=make_objects(),
     )
@@ -213,7 +202,6 @@ async def test_visible_tool_snapshot_marks_visible_tools(tmp_path: Path) -> None
     app = create_app(
         make_settings(tmp_path),
         session=SimpleNamespace(is_connected=True),
-        history=ToolHistoryStore(tmp_path / "recent.json"),
         catalog=MagicMock(),
         objects=make_objects(),
     )
@@ -243,7 +231,6 @@ async def test_create_app_defers_dlubal_schema_import_until_schema_tool_use(
     app = create_app(
         make_settings(tmp_path),
         session=SimpleNamespace(is_connected=True),
-        history=ToolHistoryStore(tmp_path / "recent.json"),
         objects=make_objects(),
     )
 
@@ -261,7 +248,6 @@ async def test_schema_tools_read_installed_dlubal_pydantic_schema(
     app = create_app(
         make_settings(tmp_path),
         session=SimpleNamespace(is_connected=True),
-        history=ToolHistoryStore(tmp_path / "recent.json"),
         objects=make_objects(),
     )
 
@@ -282,13 +268,14 @@ def test_server_tool_names_are_openai_function_compatible() -> None:
 
 
 @pytest.mark.asyncio
-async def test_tool_call_delegates_and_records_redacted_history(tmp_path: Path) -> None:
+async def test_tool_call_delegates_without_writing_appdata_call_log(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("APPDATA", str(tmp_path))
     objects = make_objects()
-    history_path = tmp_path / "recent.json"
     app = create_app(
-        make_settings(tmp_path),
+        Settings(api_key=SecretStr("secret")),
         session=SimpleNamespace(is_connected=True),
-        history=ToolHistoryStore(history_path),
         catalog=MagicMock(),
         objects=objects,
     )
@@ -299,12 +286,7 @@ async def test_tool_call_delegates_and_records_redacted_history(tmp_path: Path) 
         )
 
     objects.create_model.assert_called_once_with("sensitive-model-name")
-    payload = history_path.read_text(encoding="utf-8")
-    records = json.loads(payload)
-    assert records[0]["toolName"] == "dlubal_rfem_create_model"
-    assert records[0]["risk"] == "write"
-    assert records[0]["status"] == "complete"
-    assert "sensitive-model-name" not in payload
+    assert not (tmp_path / "OpenDesign").exists()
 
 
 @pytest.mark.asyncio
@@ -315,7 +297,6 @@ async def test_run_script_uses_session_and_script_executor(tmp_path: Path) -> No
     app = create_app(
         make_settings(tmp_path),
         session=session,
-        history=ToolHistoryStore(tmp_path / "recent.json"),
         catalog=MagicMock(),
         objects=make_objects(),
         script_executor=script_executor,
@@ -329,9 +310,6 @@ async def test_run_script_uses_session_and_script_executor(tmp_path: Path) -> No
 
     script_executor.assert_called_once_with(
         "print('secret-script')", app=active_app, rfem_module=ANY
-    )
-    assert "secret-script" not in (tmp_path / "recent.json").read_text(
-        encoding="utf-8"
     )
 
 

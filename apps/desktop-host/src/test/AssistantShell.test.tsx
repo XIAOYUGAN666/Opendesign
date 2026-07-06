@@ -58,7 +58,6 @@ vi.mock("@/mcp/McpServerManagerProvider", () => ({
         installState: "not_installed",
       },
     ],
-    history: [],
     isLoading: false,
     isMutating: false,
     mutatingServerId: null,

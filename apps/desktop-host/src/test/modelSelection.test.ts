@@ -25,9 +25,9 @@ describe("model catalog", () => {
     expect(INITIAL_MODEL_ID).toBe("deepseek:deepseek-v4-flash");
   });
 
-  it("puts model and reasoning effort under LangGraph context", () => {
+  it("puts model and reasoning effort under flat assistant-ui custom config", () => {
     expect(modelRunConfig("openai:gpt-5.4-mini-2026-03-17", "medium")).toEqual({
-      context: {
+      custom: {
         model: "openai:gpt-5.4-mini-2026-03-17",
         reasoning_effort: "medium",
       },
@@ -59,7 +59,7 @@ describe("model catalog", () => {
         webSearchEnabled: true,
       }),
     ).toEqual({
-      context: {
+      custom: {
         model: "openai:gpt-5.4-mini-2026-03-17",
         reasoning_effort: "medium",
         feature_flags: [WEB_SEARCH_FEATURE_FLAG],
@@ -73,7 +73,7 @@ describe("model catalog", () => {
         webSearchEnabled: false,
       }),
     ).toEqual({
-      context: {
+      custom: {
         model: "openai:gpt-5.4-mini-2026-03-17",
         reasoning_effort: "medium",
       },
@@ -93,6 +93,39 @@ describe("model catalog", () => {
       feature_flags: [WEB_SEARCH_FEATURE_FLAG],
     });
     expect(webSearchEnabledFromRunConfig(config)).toBe(true);
+  });
+
+  it("does not read legacy nested or top-level context run config", () => {
+    expect(
+      agentRuntimeContextFromRunConfig({
+        custom: {
+          context: {
+            model: "openai:gpt-5.4-2026-03-05",
+            reasoning_effort: "high",
+            feature_flags: [WEB_SEARCH_FEATURE_FLAG],
+          },
+        },
+      }),
+    ).toEqual({});
+
+    expect(
+      agentRuntimeContextFromRunConfig({
+        context: {
+          model: "openai:gpt-5.4-2026-03-05",
+          reasoning_effort: "high",
+          feature_flags: [WEB_SEARCH_FEATURE_FLAG],
+        },
+      }),
+    ).toEqual({});
+    expect(
+      webSearchEnabledFromRunConfig({
+        custom: {
+          context: {
+            feature_flags: [WEB_SEARCH_FEATURE_FLAG],
+          },
+        },
+      }),
+    ).toBe(false);
   });
 
   it("reads thread custom keys for model and search persistence", () => {

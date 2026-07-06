@@ -109,10 +109,10 @@ PARAMETER_COVERAGE: dict[str, ParameterCoverage] = {
     ),
     "response_format": _entry(
         "response_format",
-        "active",
+        "omitted_default",
         "app.agent.params.response_format",
-        True,
-        "Structured artifact schema.",
+        False,
+        "No default structured response is requested; artifact output is disabled until a product consumer exists.",
     ),
     "state_schema": _entry(
         "state_schema",

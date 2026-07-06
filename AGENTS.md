@@ -7,7 +7,7 @@ OpenDesign 当前主线是 Windows 桌面端 AI 工程应用，整体由 assista
 - `apps/mcp-servers`：第一方 MCP 服务目录，每个 provider 都应是独立 FastMCP 包。
 - `docs`：当前架构、开发测试、文档治理和历史设计记录。
 
-处理本项目代码时，应以 `docs/architecture/windows-desktop-agent-core-loop.md` 作为当前架构事实源；`docs/current-architecture.md`、`docs/architecture/*.md`、`docs/DEVELOPMENT_TESTING.md` 和 `docs/development/python-environments.md` 作为补充事实源。`docs/superpowers/specs`、`docs/superpowers/plans`、`docs/decisions` 和历史 changelog 可作为背景，但不得优先于当前代码和当前架构文档。
+处理本项目代码时，应以 `docs/architecture/windows-desktop-agent-core-loop.md` 作为当前架构事实源；`docs/current-architecture.md`、`docs/architecture/*.md`、`docs/DEVELOPMENT_TESTING.md`、`docs/development/python-environments.md` 和 `docs/adr/` 作为补充事实源。`docs/superpowers/specs`、`docs/superpowers/plans` 和历史 changelog 可作为背景，但不得优先于当前代码和当前架构文档。
 
 ### 架构边界
 
@@ -56,7 +56,7 @@ OpenDesign 当前主线是 Windows 桌面端 AI 工程应用，整体由 assista
   - `gofastmcp`：用于 FastMCP 文档。
   - `reference-langchain`：用于 LangChain、LangGraph、Deep Agents 和 LangSmith 的 API 参考。
 - 处理上述框架时，不按记忆、个人偏好或通用经验自研架构；必须先查阅对应本地技能和已连接 MCP 文档服务器，并采用该框架官方推荐的架构、职责边界、组合方式和扩展点。不同框架组合使用时，也以官方集成方式和官方职责分层为准。
-- 如果官方技能或文档无法覆盖需求，先暂停改动和实现代码，说明官方路径的缺口、为什么不适用，以及准备自定义的范围和风险。
+- 如果官方技能或文档无法覆盖需求，先暂停改动和实现代码，说明官方路径的缺口、为什么不适用。
 
 --- 项目文档 ---
 
@@ -74,3 +74,16 @@ Rules:
 - Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
 - After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).
 
+## Agent skills
+
+### Issue tracker
+
+Issues 和 PRD 使用 GitHub Issues 跟踪，仓库为 `XIAOYUGAN666/Opendesign`；外部 PR 不作为 triage 请求入口。详见 `docs/agents/issue-tracker.md`。
+
+### Triage labels
+
+使用默认五类 triage 标签：`needs-triage`、`needs-info`、`ready-for-agent`、`ready-for-human`、`wontfix`。详见 `docs/agents/triage-labels.md`。
+
+### Domain docs
+
+使用 multi-context 布局，由根目录 `CONTEXT-MAP.md` 路由到 `apps/desktop-host`、`apps/agent-server` 和 `apps/mcp-servers` 的上下文文档。详见 `docs/agents/domain.md`。

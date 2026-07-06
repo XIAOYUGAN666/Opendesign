@@ -6,9 +6,6 @@ def create_subagents_param() -> list[dict]:
         {
             "name": "context-researcher",
             "description": "Inspect available context sources and return a concise evidence summary.",
-            "system_prompt": (
-                "Use only available context sources. Return known facts, missing facts, "
-                "assumptions, citations, and risks."
-            ),
+            "system_prompt": "Use only available context sources. Return a concise evidence summary with caveats.",
         }
     ]

@@ -7,15 +7,6 @@ from pydantic import Field, SecretStr, ValidationError, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-def opendesign_data_dir() -> Path:
-    base = Path(os.environ.get("APPDATA", Path.home() / ".opendesign"))
-    return base / "OpenDesign"
-
-
-def default_history_path() -> Path:
-    return opendesign_data_dir() / "tool-history" / "recent.json"
-
-
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="DLUBAL_RFEM_",
@@ -31,11 +22,6 @@ class Settings(BaseSettings):
         default=Path(r"C:\Program Files\Dlubal\RFEM 6\bin\RFEM6.exe"),
         validation_alias="DLUBAL_RFEM_EXE_PATH",
     )
-    history_path: Path = Field(
-        default_factory=default_history_path,
-        validation_alias="OPENDESIGN_TOOL_HISTORY_PATH",
-    )
-    history_limit: int = Field(default=100, ge=1, le=1000)
 
     @field_validator("api_key")
     @classmethod

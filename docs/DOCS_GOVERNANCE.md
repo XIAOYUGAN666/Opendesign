@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-28
+Last Updated: 2026-07-05
 Scope: Windows desktop agent mainline
 
 ## 当前态文档
@@ -17,11 +17,21 @@ Scope: Windows desktop agent mainline
 
 架构事实来源是 `docs/architecture/windows-desktop-agent-core-loop.md`。
 
+## 架构决策记录
+
+系统级 ADR 存放在 `docs/adr/`，文件名使用递增编号：
+
+```txt
+docs/adr/0001-short-title.md
+docs/adr/0002-short-title.md
+```
+
+ADR 记录已经形成的架构决策和取舍；如果 ADR 与当前代码或当前架构文档冲突，应更新 ADR 或重新记录 superseded 决策，而不是继续引用旧路径。
+
 ## 历史文档
 
 以下目录可以保留历史背景，但不能作为当前运行态事实来源：
 
-- `docs/decisions`
 - `docs/superpowers/specs`
 - `docs/superpowers/plans`
 - `docs/CHANGELOG.md`

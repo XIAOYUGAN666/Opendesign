@@ -1,10 +1,6 @@
 from pydantic import ValidationError
 
 from app.agent.params.context_schema import AgentRuntimeContext
-from app.agent.params.response_format import (
-    AgentArtifact,
-    Assumption,
-)
 
 
 def test_runtime_context_allows_partial_non_model_context() -> None:
@@ -23,28 +19,9 @@ def test_runtime_context_rejects_frontend_tool_decisions() -> None:
         raise AssertionError("runtime context accepted forbidden frontend decisions")
 
 
-def test_artifact_requires_auditable_assumptions() -> None:
-    artifact = AgentArtifact(
-        known_facts=["thread contains a user request"],
-        missing_facts=["project file path"],
-        assumptions=[
-            Assumption(
-                claim="Use engineering_default because no project file is visible.",
-                source="engineering_default",
-                why_used="The request can safely proceed as a planning artifact.",
-                confidence="medium",
-                risk="The plan may need adjustment after project files are connected.",
-                needs_verification=True,
-            )
-        ],
-        risks=["Context may be incomplete."],
-        next_actions=["Connect workspace files before executing side-effect tools."],
-    )
-    assert artifact.assumptions[0].source == "engineering_default"
-
-
 def test_legacy_agent_schema_names_are_not_exported() -> None:
     import app.agent.params.response_format as schemas
 
     assert not hasattr(schemas, "Main" + "lineRuntimeContext")
     assert not hasattr(schemas, "Main" + "lineArtifact")
+    assert not hasattr(schemas, "AgentArtifact")

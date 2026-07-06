@@ -33,25 +33,19 @@ fn chooses_rfem_mcp_python_and_package_env() {
         .join("apps/mcp-servers/dlubal-rfem/.venv/Scripts/python.exe");
     let package_dir = temp.path().join("apps/mcp-servers/dlubal-rfem");
     let env_file = package_dir.join(".env");
-    let history_path = temp.path().join("OpenDesign/tool-history/recent.json");
     fs::create_dir_all(python.parent().expect("python parent")).expect("python parent");
     fs::create_dir_all(&package_dir).expect("package dir");
     fs::write(&python, "").expect("python");
     fs::write(package_dir.join("server.py"), "").expect("server");
     fs::write(&env_file, "DLUBAL_RFEM_API_KEY=secret").expect("env");
 
-    let runtime = resolve_rfem_runtime_from(
-        vec![python.clone()],
-        package_dir.clone(),
-        env_file.clone(),
-        history_path.clone(),
-    )
-    .expect("runtime");
+    let runtime =
+        resolve_rfem_runtime_from(vec![python.clone()], package_dir.clone(), env_file.clone())
+            .expect("runtime");
 
     assert_eq!(runtime.python, python);
     assert_eq!(runtime.package_dir, package_dir);
     assert_eq!(runtime.env_file, env_file);
-    assert_eq!(runtime.history_path, history_path);
 }
 
 #[test]
@@ -60,7 +54,6 @@ fn rejects_missing_runtime_paths() {
         vec![PathBuf::from("missing-python")],
         PathBuf::from("missing-package"),
         PathBuf::from("missing.env"),
-        PathBuf::from("history.json"),
     );
 
     assert!(result
@@ -79,13 +72,8 @@ fn launch_spec_passes_env_file_path_without_expanding_secret() {
     fs::write(&python, "").expect("python");
     fs::write(package_dir.join("server.py"), "").expect("server");
     fs::write(&env_file, "DLUBAL_RFEM_API_KEY=must-not-expand").expect("env");
-    let runtime = resolve_rfem_runtime_from(
-        vec![python],
-        package_dir,
-        env_file.clone(),
-        temp.path().join("history.json"),
-    )
-    .expect("runtime");
+    let runtime =
+        resolve_rfem_runtime_from(vec![python], package_dir, env_file.clone()).expect("runtime");
 
     let spec = runtime.launch_spec(8765);
 
@@ -94,6 +82,10 @@ fn launch_spec_passes_env_file_path_without_expanding_secret() {
         Some(&env_file.into_os_string())
     );
     assert_eq!(spec.env.get("PORT"), Some(&"8765".into()));
+    assert_eq!(
+        spec.env.keys().map(String::as_str).collect::<Vec<_>>(),
+        vec!["OPENDESIGN_ENV_FILE", "PORT"]
+    );
     assert!(!spec.env.contains_key("DLUBAL_RFEM_API_KEY"));
     assert!(!spec.env.contains_key("OPENDESIGN_RFEM_MCP_PORT"));
     assert!(!spec.env.contains_key("PYTHONPATH"));
@@ -114,13 +106,8 @@ fn configuration_check_reports_actionable_missing_key_without_file_contents() {
         "DLUBAL_RFEM_API_KEY=   \nOTHER_SECRET=must-not-leak",
     )
     .expect("env");
-    let runtime = resolve_rfem_runtime_from(
-        vec![python],
-        package_dir,
-        env_file.clone(),
-        temp.path().join("history.json"),
-    )
-    .expect("runtime");
+    let runtime =
+        resolve_rfem_runtime_from(vec![python], package_dir, env_file.clone()).expect("runtime");
 
     let error = runtime
         .validate_configuration_from(None)
@@ -142,13 +129,7 @@ fn configuration_check_accepts_process_override_or_env_file_key() {
     fs::write(&python, "").expect("python");
     fs::write(package_dir.join("server.py"), "").expect("server");
     fs::write(&env_file, "DLUBAL_RFEM_API_KEY=file-key").expect("env");
-    let runtime = resolve_rfem_runtime_from(
-        vec![python],
-        package_dir,
-        env_file,
-        temp.path().join("history.json"),
-    )
-    .expect("runtime");
+    let runtime = resolve_rfem_runtime_from(vec![python], package_dir, env_file).expect("runtime");
 
     runtime
         .validate_configuration_from(None)

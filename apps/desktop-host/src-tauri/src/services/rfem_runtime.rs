@@ -7,12 +7,9 @@ use std::{
 use anyhow::{anyhow, Context, Result};
 use tokio::process::Command;
 
-use super::{
-    config_store::default_tool_history_path,
-    mcp_server_runtime::{
-        McpServerHealthSpec, McpServerInstallResult, McpServerLaunchSpec, McpServerProcessSpec,
-        McpServerRuntimeAdapter,
-    },
+use super::mcp_server_runtime::{
+    McpServerHealthSpec, McpServerInstallResult, McpServerLaunchSpec, McpServerProcessSpec,
+    McpServerRuntimeAdapter,
 };
 
 pub const RFEM_MCP_SERVER_ID: &str = "dlubal-rfem-mcp_server";
@@ -58,7 +55,6 @@ pub struct RfemRuntime {
     pub python: PathBuf,
     pub package_dir: PathBuf,
     pub env_file: PathBuf,
-    pub history_path: PathBuf,
 }
 
 impl RfemRuntime {
@@ -67,10 +63,6 @@ impl RfemRuntime {
         env.insert(
             "OPENDESIGN_ENV_FILE".to_string(),
             self.env_file.clone().into_os_string(),
-        );
-        env.insert(
-            "OPENDESIGN_TOOL_HISTORY_PATH".to_string(),
-            self.history_path.clone().into_os_string(),
         );
         env.insert("PORT".to_string(), OsString::from(port.to_string()));
         McpServerProcessSpec {
@@ -252,14 +244,9 @@ pub fn resolve_rfem_runtime() -> Result<RfemRuntime> {
         workspace_root.join("apps/mcp-servers/dlubal-rfem/.venv/Scripts/python.exe"),
     );
     let package_dir = configured_rfem_package_dir();
-    let env_file = configured_path("OPENDESIGN_ENV_FILE")
-        .unwrap_or_else(default_rfem_env_file_path);
-    resolve_rfem_runtime_from(
-        python_candidates,
-        package_dir,
-        env_file,
-        default_tool_history_path(),
-    )
+    let env_file =
+        configured_path("OPENDESIGN_ENV_FILE").unwrap_or_else(default_rfem_env_file_path);
+    resolve_rfem_runtime_from(python_candidates, package_dir, env_file)
 }
 
 pub fn resolve_rfem_install_runtime() -> Result<RfemInstallRuntime> {
@@ -293,7 +280,6 @@ pub fn resolve_rfem_runtime_from(
     python_candidates: Vec<PathBuf>,
     package_dir: PathBuf,
     env_file: PathBuf,
-    history_path: PathBuf,
 ) -> Result<RfemRuntime> {
     let python = first_matching(python_candidates, Path::is_file)
         .ok_or_else(|| anyhow!("RFEM MCP runtime Python executable was not found"))?;
@@ -310,7 +296,6 @@ pub fn resolve_rfem_runtime_from(
         python,
         package_dir,
         env_file,
-        history_path,
     })
 }
 

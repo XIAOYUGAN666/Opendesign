@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-28
+Last Updated: 2026-07-04
 Scope: `apps/desktop-host/src`
 
 Desktop Host 前端是用户意图和运行态展示层。它使用 React、assistant-ui LangChain runtime 和 Tauri command，但不直接执行 agent 工具。
@@ -68,6 +68,8 @@ assistantId: agent
 
 前端只发送用户消息、runtime context 和 resume payload。工具选择、MCP tool loading、HITL policy 和执行都由 Agent Server 主线决定。
 
+新会话首轮提交时，`@langchain/react` 会在第一个 `submit()` 内自建 LangGraph `thread_id`。`RuntimeProvider.tsx` 通过 `onThreadId` 暂存该 id，`LangGraphThreadListAdapter.initialize()` 必须采纳这个既有 thread 并补写 thread catalog metadata，避免第一条消息和后续消息落入两个不同的 LangGraph thread。
+
 ## MCP Server Actions
 
 前端 MCP 操作统一走命令：
@@ -93,7 +95,7 @@ submit(null, { command: { resume } })
 
 ## 当前实现状态
 
-- `RuntimeProvider.tsx` 使用 `useStreamRuntime({ apiUrl: "http://127.0.0.1:2024", assistantId: "agent" })`。
+- `RuntimeProvider.tsx` 使用 `useStreamRuntime({ apiUrl: "http://127.0.0.1:2024", assistantId: "agent" })`，并通过 `onThreadId` 将首轮 stream 自建 `thread_id` 交给 LangGraph thread list adapter。
 - `ThreadModelSelector.tsx` 把模型和 reasoning effort 写入 composer run config 的 `context`。
 - `DeepAgentTodoList.tsx` 通过 `useLangChainState("todos", [])` 渲染 Deep Agents todo state。
 - `LangChainInterruptPanel.tsx` 目前支持 approve/reject 两类 resume；side-effect tool 的 edit/respond 交互仍需后续 UI 扩展。
@@ -103,6 +105,7 @@ submit(null, { command: { resume } })
 
 ```powershell
 cd D:\AI\Opendesign\apps\desktop-host
+npm test -- langGraphThreadListAdapter RuntimeProvider
 npm test
 npm run build
 ```

@@ -22,21 +22,13 @@ pub enum AgentServerSpawnDecision {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AgentServerRuntimePaths {
-    pub mcp_server_config_path: PathBuf,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgentServerCommand {
     pub program: PathBuf,
     pub args: Vec<String>,
 }
 
-pub fn agent_server_environment(paths: &AgentServerRuntimePaths) -> HashMap<String, String> {
-    HashMap::from([(
-        "OPENDESIGN_MCP_SERVER_CONFIG_PATH".to_string(),
-        paths.mcp_server_config_path.to_string_lossy().to_string(),
-    )])
+pub fn agent_server_environment() -> HashMap<String, String> {
+    HashMap::new()
 }
 
 pub async fn spawn_python_process(cwd: &str, script: &str, port_env: (&str, String)) -> Result<()> {
@@ -48,7 +40,7 @@ pub async fn spawn_python_process(cwd: &str, script: &str, port_env: (&str, Stri
     Ok(())
 }
 
-pub async fn spawn_agent_server(runtime_paths: AgentServerRuntimePaths) -> Result<()> {
+pub async fn spawn_agent_server() -> Result<()> {
     if tracked_agent_server_is_running() {
         return Ok(());
     }
@@ -83,7 +75,7 @@ pub async fn spawn_agent_server(runtime_paths: AgentServerRuntimePaths) -> Resul
         .arg("--port")
         .arg("2024")
         .current_dir(default_agent_server_cwd())
-        .envs(agent_server_environment(&runtime_paths))
+        .envs(agent_server_environment())
         .spawn()?;
 
     *child_slot = Some(child);

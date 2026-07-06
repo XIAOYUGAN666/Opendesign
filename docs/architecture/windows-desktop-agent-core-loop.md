@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-07-02
+Last Updated: 2026-07-04
 
 本文档描述当前 Windows 桌面智能体主线闭环。后端主线已经迁到 LangGraph Agent Server + Deep Agents：Desktop Host / assistant-ui 表达用户意图和展示状态，Tauri 管理本地 MCP server 生命周期，Agent Server 导出的 `agent` 是通过 `create_deep_agent(...)` 组装的 LangChain OSS mainline。
 
@@ -24,7 +24,7 @@ LangGraph Agent Server
       -> load native LangChain tools
       -> discover first-party RFEM MCP tools at model/tool-call runtime
       -> configure static interrupt_on and annotation-driven runtime MCP HITL policy
-      -> expose structured artifact schema
+      -> omit structured response until a concrete artifact consumer exists
       -> trace/eval
 
 Deep Agents
@@ -37,27 +37,31 @@ Deep Agents
 ## Agent Server 主线
 
 - `apps/agent-server/langgraph.json` 是本地 LangGraph Agent Server graph 配置，`agent` 指向 `./app/agent/agent.py:make_agent`。
-- `apps/agent-server/app/agent/` 是 LangChain OSS 主线的薄组装层，负责把 model allowlist、runtime context、native LangChain tools、runtime MCP discovery/execution middleware、Deep Agents skills、subagents、backend、`interrupt_on` 和 structured artifact schema 传给 `create_deep_agent(...)`。
+- `apps/agent-server/app/agent/` 是 LangChain OSS 主线的薄组装层，负责把 model allowlist、runtime context、native LangChain tools、runtime MCP discovery/execution middleware、Deep Agents skills、subagents、backend 和 `interrupt_on` 传给 `create_deep_agent(...)`；当前不传 `response_format`。
+- Agent Server 由 LangGraph API 以异步 stream run 执行主线；参与模型调用或工具调用的 runtime middleware 只实现 LangChain async hooks（如 `awrap_model_call` / `awrap_tool_call`），不把同步 `wrap_model_call` 作为当前主线兼容入口。
 - `apps/agent-server/app/agent/params/` 是 `create_deep_agent` 参数适配包：`assembly.py` 唯一汇总 kwargs，`coverage.py` 覆盖官方完整参数签名，根目录只保留官方 18 个参数目录，参数目录内部文件只服务对应参数；它不是自研配置框架、连接器层或 workflow 系统。
 - 对第一方 `dlubal-rfem` provider，Agent Server 使用固定本地端点 `http://127.0.0.1:8765/mcp`，并通过 `langchain-mcp-adapters` 在模型调用和工具调用运行时发现/执行工具。Desktop/Tauri 仍是唯一的本地进程管理者，并通过本地 FastMCP custom route 控制 FastMCP server-level visibility。Agent Server 不读取 `%APPDATA%/OpenDesign/mcp-server-config/current.json`，不接受该端点的环境变量覆盖，也不在 `create_deep_agent(..., tools=[...])` 中预注册 RFEM MCP tools。
 - 已删除的旧控制面和 RFEM 默认入口不是当前主线事实来源。
 
 当前实现状态：
 
-- 已落地：`make_agent`、model allowlist/runtime context、native read-only context tools、runtime RFEM MCP discovery/execution middleware、FastMCP annotations-driven RFEM MCP HITL policy、Desktop/Tauri 可见工具展示和 FastMCP server-level visibility 控制、structured artifact schema、`CompositeBackend(default=StateBackend(), routes={"/skills/": FilesystemBackend(...), "/memories/": StoreBackend(...)})`、磁盘 `/skills/` 入口、Store-backed `/memories/AGENTS.md` memory 参数入口、一个 `context-researcher` subagent、mainline eval canary。
-- 预留或未完成：更多产品/领域 Deep Agents skills 尚未创建；Knowledge/RAG 只有占位 tool；自动长期记忆总结和写入策略、初始 memory 内容 seed、项目级 skill namespace、生产 auth/authorization、多用户 memory isolation、用户自管理任意 MCP server、remote MCP endpoints、per-session FastMCP visibility 和真实 RFEM E2E 仍需后续补齐。
+- 已落地：`make_agent`、model allowlist/runtime context、native read-only context tools、runtime RFEM MCP discovery/execution middleware、FastMCP annotations-driven RFEM MCP HITL policy、Desktop/Tauri 可见工具展示和 FastMCP server-level visibility 控制、`CompositeBackend(default=StateBackend(), routes={"/skills/": FilesystemBackend(...), "/memories/": StoreBackend(...)})`、磁盘 `/skills/` 入口、Store-backed `/memories/AGENTS.md` memory 参数入口、一个 `context-researcher` subagent、mainline eval canary。
+- 预留或未完成：更多产品/领域 Deep Agents skills 尚未创建；结构化 artifact 输出当前未启用；Knowledge/RAG 只有占位 tool；自动长期记忆总结和写入策略、初始 memory 内容 seed、项目级 skill namespace、生产 auth/authorization、多用户 memory isolation、用户自管理任意 MCP server、remote MCP endpoints、per-session FastMCP visibility 和真实 RFEM E2E 仍需后续补齐。
 
 ## Source Of Truth
 
-后端主线的事实来源是 `apps/agent-server/langgraph.json` 和 `apps/agent-server/app/agent/`。模型选择、runtime context、native tools、runtime MCP discovery middleware、HITL policy 和 artifact schema 都通过 `create_deep_agent(...)` 官方参数组装。
+后端主线的事实来源是 `apps/agent-server/langgraph.json` 和 `apps/agent-server/app/agent/`。模型选择、runtime context、native tools、runtime MCP discovery middleware 和 HITL policy 都通过 `create_deep_agent(...)` 官方参数组装。当前主线不传 `response_format`，因此不产出 `structured_response`。
 
 Desktop Host 侧的本地 MCP server 生命周期管理不得替代 Agent Server 的 Deep Agents mainline，也不得作为当前后端主线入口。
 
 ### assistant-ui LangChain Runtime
 
 - Desktop renderer 使用 `@assistant-ui/react-langchain` 的 `useStreamRuntime` 连接 `http://127.0.0.1:2024`，`assistantId` 固定为 `agent`。
+- Desktop renderer 通过 `unstable_threadListAdapter` 接入本地 `LangGraphThreadListAdapter`，使用 `@langchain/langgraph-sdk` 的 official `threads.search/create/get/update/delete` API 持久化线程列表元数据。adapter 只管理 thread catalog、title、archive/delete 和 `custom` metadata，不保存消息正文；`remoteId` 和 `externalId` 都映射到 LangGraph `thread_id`。
+- 新 thread 首轮提交时，`@langchain/react` 可能先自建 LangGraph `thread_id`；Desktop renderer 必须通过 `onThreadId` 捕获该 id，并让 `LangGraphThreadListAdapter.initialize()` 采纳同一个 thread，而不是额外创建第二个 LangGraph thread。后续消息、title/custom metadata、interrupt/resume 都必须继续使用同一个 `thread_id`。
+- Desktop renderer 启动时通过 Tauri `start_agent_server` 静默请求本地 LangGraph Agent Server；如果 `127.0.0.1:2024/ok` 已经健康，则复用现有进程。启动失败不在 UI 展示 Agent Server 状态，也不自动重试。
 - 前端不再依赖 `@assistant-ui/react-langgraph`、`@assistant-ui/react-markdown`、`assistant-stream` 或自定义 LangGraph stream/thread adapter。
-- Model Selector 只展示后端当前启用的 allowlist model id，并把选择写入 LangGraph `context.model` / `context.reasoning_effort`。
+- Model Selector 只展示后端当前启用的 allowlist model id，并把选择写入 assistant-ui `runConfig.custom` 的扁平字段：`model`、`reasoning_effort` 和 `feature_flags`。当前链路是 `ModelSelector -> runConfig.custom -> @assistant-ui/react-langchain -> config.configurable -> LangGraph v1 runtime context -> request.runtime.context`；前端不使用 `config.modelName`，不支持旧的 `runConfig.custom.context` / `runConfig.context`，也不维护自定义 `@langchain/react` context bridge。每个 thread 的 model/search UI 偏好通过 assistant-ui `thread.custom` 写入 LangGraph thread `metadata.custom`，用于刷新或重开后的 UI 恢复。
 - assistant 文本使用 `@assistant-ui/react-streamdown` 和 Streamdown 插件渲染；reasoning 与 tool-call UI 使用 assistant-ui 官方 `MessagePrimitive.GroupedParts`、Reasoning、ToolGroup 和 ToolFallback。
 - Deep Agents todo list 来自 LangChain stream state 的 `todos`，frontend 不维护自研 todo store。
 - interrupt resume 使用 `@assistant-ui/react-langchain` 的 interrupt hooks 和 LangGraph SDK `Command` payload 的 `resume` 语义。
@@ -83,13 +87,15 @@ sequenceDiagram
     participant Provider as "Provider / MCP"
 
     User->>UI: 发送任务
+    UI->>Tauri: 启动时静默 start_agent_server
+    Tauri->>Agent: 复用健康 2024 或启动本地 langgraph dev
     UI->>Agent: LangGraph stream run
     Agent->>Mainline: create_deep_agent official params
     Mainline->>Provider: runtime discover RFEM MCP tools when needed
     Mainline->>Mainline: context acquisition / todos / subagents / HITL
     Mainline->>Provider: native LangChain or runtime MCP tool call
     Provider-->>Mainline: tool result
-    Mainline-->>UI: streamed messages / todos / artifact state
+    Mainline-->>UI: streamed messages / todos / state
 ```
 
 MCP server 管理流程：
@@ -118,6 +124,8 @@ sequenceDiagram
 
 在 LangGraph Agent Server 环境中，server 提供 checkpoint persistence，用于 thread、interrupt 和 resume。直接 Python invoke 的单元测试使用 `InMemorySaver`。如果未来脱离 Agent Server 自托管 runtime，必须显式配置生产 checkpointer。
 
+Desktop thread list persistence 只通过 LangGraph threads API 保存 thread catalog metadata：title、archive 状态和 assistant-ui `custom`。消息历史、对话上下文、checkpoint、interrupt/resume 仍由 LangGraph `thread_id` 对应的 server checkpoint 负责；Desktop/Tauri 不复制消息、不维护自定义 agent 状态机，也不把 thread metadata 写入 Tauri 私有 process lifecycle state。
+
 长期 memory 在原型期通过 Deep Agents `memory=["/memories/AGENTS.md"]` 启用，并由 `CompositeBackend` 将 `/memories/` 路由到 LangGraph runtime-owned `StoreBackend`。当前只确定 memory 虚拟路径和 Store namespace，不初始化 `/memories/AGENTS.md` 内容，也不实现自动总结或静默写入。缺失 memory 文件在当前原型阶段是可接受状态；后续如果 Agent 通过文件工具写入 `/memories/AGENTS.md`，仍会遵守现有 `interrupt_on` 审批。
 
 ## Knowledge / RAG
@@ -129,6 +137,36 @@ Knowledge/RAG 是后续独立计划。当前主线保留 LangChain retriever too
 `scripts/smoke-mainline-local.ps1` 当前覆盖 Agent Server pytest、desktop React tests/build、Tauri cargo test/check 和旧主线扫描。RFEM MCP server package 测试需单独运行 `apps\mcp-servers\dlubal-rfem` 下的 pytest；真实 RFEM E2E 需要有 RFEM 6 本机环境和人工证据。
 
 ## 验证入口
+
+2026-07-04 desktop thread list persistence 变更已执行：
+
+```powershell
+cd D:\AI\Opendesign\apps\desktop-host
+npm test -- langGraphThreadListAdapter RuntimeProvider
+# 2 test files, 7 tests passed
+
+npm test
+# 24 test files, 63 tests passed
+
+npm run build
+# passed; Vite emitted existing large chunk warnings
+```
+
+2026-07-04 desktop first-turn thread adoption 修复已执行：
+
+```powershell
+cd D:\AI\Opendesign\apps\desktop-host
+npm test -- langGraphThreadListAdapter RuntimeProvider
+# 2 test files, 9 tests passed
+
+npm test
+# 24 test files, 65 tests passed
+
+npm run build
+# passed; Vite emitted existing large chunk warnings
+```
+
+常用完整验证入口：
 
 ```powershell
 cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem

@@ -98,12 +98,18 @@ export function ThreadModelSelectorView({
   );
   const previousThreadId = useRef(threadId);
   const previousStatus = useRef(threadStatus);
-  const searchEnabled = useCallback(
+  const searchEnabled = useMemo(
     () =>
       webSearchEnabledFromRunConfig(currentRunConfig) ||
       webSearchEnabledFromThreadCustom(threadCustom),
     [currentRunConfig, threadCustom],
   );
+  // Keep transient run-config inputs fresh without letting runConfig updates
+  // re-run the persisted-model restore effect and overwrite local picks.
+  const latestReasoningEffort = useRef(reasoningEffort);
+  const latestSearchEnabled = useRef(searchEnabled);
+  latestReasoningEffort.current = reasoningEffort;
+  latestSearchEnabled.current = searchEnabled;
 
   useEffect(() => {
     setModelId(persistedModel);
@@ -114,12 +120,15 @@ export function ThreadModelSelectorView({
         toAssistantRunConfig(
           modelRunConfig(
             persistedModel,
-            supportedReasoningEffort(persistedModel, reasoningEffort),
-            searchEnabled(),
+            supportedReasoningEffort(
+              persistedModel,
+              latestReasoningEffort.current,
+            ),
+            latestSearchEnabled.current,
           ),
         ),
       );
-  }, [api, persistedModel, reasoningEffort, searchEnabled, threadId]);
+  }, [api, persistedModel, threadId]);
 
   useEffect(() => {
     if (previousThreadId.current !== threadId) {
@@ -146,7 +155,7 @@ export function ThreadModelSelectorView({
             modelRunConfig(
               next,
               supportedReasoningEffort(next, reasoningEffort),
-              searchEnabled(),
+              searchEnabled,
             ),
           ),
         );
@@ -167,7 +176,7 @@ export function ThreadModelSelectorView({
             modelRunConfig(
               modelId,
               supportedReasoningEffort(modelId, next),
-              searchEnabled(),
+              searchEnabled,
             ),
           ),
         );

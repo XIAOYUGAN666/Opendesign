@@ -11,21 +11,18 @@ import {
   installMcpServer,
   listMcpTools,
   listPlugins,
-  listRecentToolCalls,
   refreshMcpHealth,
   setMcpToolVisibility,
   startMcpServer,
   stopMcpServer,
 } from "@/lib/commands";
 import type {
+  McpServerSnapshot,
   McpVisibleTool,
   PluginCatalogEntry,
 } from "@/lib/pluginCatalog";
-import type { ToolCallHistoryRecord } from "@/lib/toolHistory";
 
-const DEFAULT_HISTORY_LIMIT = 100;
-
-export type McpServerStatus = "not_installed" | "stopped" | "running" | "error";
+export type McpServerStatus = "not_installed" | McpServerSnapshot["status"];
 
 export type McpServerItem = {
   serverId: string;
@@ -36,7 +33,6 @@ export type McpServerItem = {
 
 type McpServerManagerContextValue = {
   catalog: PluginCatalogEntry[];
-  history: ToolCallHistoryRecord[];
   isLoading: boolean;
   isMutating: boolean;
   mutatingServerId: string | null;
@@ -66,7 +62,6 @@ export function McpServerManagerProvider({ children }: PropsWithChildren) {
   const [visibleTools, setVisibleTools] = useState<
     Record<string, McpVisibleTool[]>
   >({});
-  const [history, setHistory] = useState<ToolCallHistoryRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [mutatingServerId, setMutatingServerId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -74,12 +69,8 @@ export function McpServerManagerProvider({ children }: PropsWithChildren) {
   const reload = useCallback(async () => {
     setIsLoading(true);
     try {
-      const [plugins, records] = await Promise.all([
-        listPlugins(),
-        listRecentToolCalls(DEFAULT_HISTORY_LIMIT),
-      ]);
+      const plugins = await listPlugins();
       setCatalog(plugins);
-      setHistory(records);
       setServers((previous) => reconcileServerItems(previous, plugins));
       setError(null);
     } catch (caught) {
@@ -133,13 +124,12 @@ export function McpServerManagerProvider({ children }: PropsWithChildren) {
   const applyServerAction = useCallback(
     async (
       serverId: string,
-      action: () => Promise<void>,
-      nextStatus: Exclude<McpServerStatus, "not_installed">,
+      action: () => Promise<McpServerSnapshot>,
     ) => {
       setMutatingServerId(serverId);
       setError(null);
       try {
-        await action();
+        const snapshot = await action();
         setCatalog((previous) =>
           previous.map((plugin) =>
             plugin.id === serverId ? { ...plugin, installState: "installed" } : plugin,
@@ -147,14 +137,9 @@ export function McpServerManagerProvider({ children }: PropsWithChildren) {
         );
         setServers((previous) => ({
           ...previous,
-          [serverId]: {
-            ...previous[serverId],
-            serverId,
-            status: nextStatus,
-            error: undefined,
-          },
+          [serverId]: serverItemFromSnapshot(snapshot),
         }));
-        if (nextStatus === "running") {
+        if (snapshot.status === "running") {
           void refreshTools(serverId);
         }
         void reload();
@@ -179,27 +164,23 @@ export function McpServerManagerProvider({ children }: PropsWithChildren) {
 
   const installServer = useCallback(
     (serverId: string) =>
-      applyServerAction(serverId, () => installMcpServer(serverId), "stopped"),
+      applyServerAction(serverId, () => installMcpServer(serverId)),
     [applyServerAction],
   );
   const startServer = useCallback(
     (serverId: string) =>
-      applyServerAction(serverId, () => startMcpServer(serverId), "running"),
+      applyServerAction(serverId, () => startMcpServer(serverId)),
     [applyServerAction],
   );
   const stopServer = useCallback(
     (serverId: string) =>
-      applyServerAction(serverId, () => stopMcpServer(serverId), "stopped"),
+      applyServerAction(serverId, () => stopMcpServer(serverId)),
     [applyServerAction],
   );
   const refreshHealth = useCallback(
     (serverId: string) =>
-      applyServerAction(
-        serverId,
-        () => refreshMcpHealth(serverId),
-        servers[serverId]?.status ?? "stopped",
-      ),
-    [applyServerAction, servers],
+      applyServerAction(serverId, () => refreshMcpHealth(serverId)),
+    [applyServerAction],
   );
   const serverById = useCallback(
     (serverId: string) => servers[serverId] ?? null,
@@ -215,7 +196,6 @@ export function McpServerManagerProvider({ children }: PropsWithChildren) {
   const value = useMemo<McpServerManagerContextValue>(
     () => ({
       catalog,
-      history,
       isLoading,
       isMutating: mutatingServerId !== null,
       mutatingServerId,
@@ -234,7 +214,6 @@ export function McpServerManagerProvider({ children }: PropsWithChildren) {
     [
       catalog,
       error,
-      history,
       installServer,
       isLoading,
       mutatingServerId,
@@ -279,6 +258,15 @@ function reconcileServerItems(
     }
   }
   return next;
+}
+
+function serverItemFromSnapshot(snapshot: McpServerSnapshot): McpServerItem {
+  return {
+    serverId: snapshot.serverId,
+    status: snapshot.status,
+    url: snapshot.url ?? undefined,
+    error: snapshot.error ?? undefined,
+  };
 }
 
 function errorMessage(error: unknown) {

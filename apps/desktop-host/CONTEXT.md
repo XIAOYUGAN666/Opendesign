@@ -1,0 +1,48 @@
+# Desktop Host
+
+Desktop Host 是 OpenDesign 的 Windows 桌面宿主。它包含 assistant-ui 会话界面和 Tauri 本地 MCP 生命周期控制面，但 Agent 推理和工具执行归 Agent Server。
+
+## Language
+
+**Desktop Host**:
+Windows 桌面应用边界，由 React assistant-ui renderer 和 Tauri backend 组成。它表达用户意图、展示运行状态，并控制本地 MCP server 生命周期。
+_Avoid_: Web app、后端、Agent runtime
+
+**assistant-ui Conversation Surface**:
+renderer 侧交互界面，负责 threads、messages、composer input、reasoning、tool-call display、todos、model selection 和 HITL resume controls。
+_Avoid_: Tool executor、workflow engine、自定义 Agent UI runtime
+
+**Tauri MCP Control Plane**:
+Tauri 侧本地控制面，负责安装、启动、停止、健康检查、监督本地 MCP server 进程，并向 UI 暴露状态。
+_Avoid_: Agent orchestrator、model backend、MCP tool schema owner
+
+**Thread Catalog**:
+用户可见的 LangGraph-backed conversation thread 列表及其 metadata，例如 title、archive state 和 UI custom metadata。
+_Avoid_: Message store、checkpoint store、chat database
+
+**Run State Display**:
+Agent run 的可见状态，包括 streamed messages、reasoning、tool-call groups、interrupts 和 Deep Agents todos。
+_Avoid_: Agent state machine、本地 planner
+
+**Model Selection**:
+为一次 run 选择后端 allowlist model 及相关 runtime context 字段的 UI 偏好。
+_Avoid_: Provider router、frontend model client
+
+**HITL Resume**:
+interrupt 后提交回 LangGraph 的用户决定 payload，例如 approve、edit、reject 或 respond。
+_Avoid_: 直接工具执行、本地 approval bypass
+
+**MCP Server Lifecycle**:
+第一方或未来配置的 MCP server 的本地进程生命周期，包括 install、start、stop、health、port、process 和 visible-tool state。
+_Avoid_: Agent tool discovery、LangChain tool execution
+
+**Visible Tool State**:
+Desktop Host 通过 provider visibility route 选择展示或隐藏的 server-level MCP tools 集合。
+_Avoid_: Per-session authorization、model policy、tool schema
+
+## Boundary Rules
+
+- React frontend 不执行模型工具，不把浏览器侧工具注册进模型上下文，也不维护自定义 Agent 状态机。
+- Tauri 层不执行推理、不组装 Deep Agents、不调用模型，也不拥有 MCP tool schema。
+- Desktop Host 可以为本地控制面写入 MCP lifecycle/config 产物，但 Agent Server 不得把 Desktop Host 私有进程状态当作 Agent 工具来源。
+- 涉及 model selection、thread metadata、MCP lifecycle state 或 HITL controls 的用户可见改动，必须与当前架构文档保持一致。

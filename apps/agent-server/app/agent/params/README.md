@@ -22,7 +22,7 @@ embedding provider, tool, middleware, or prompt logic.
 | Parameter type | Examples | Shape |
 | --- | --- | --- |
 | Single value | `name`, `debug`, `cache` | `factory.py` when enabled; empty facade otherwise |
-| Schema | `context_schema`, `state_schema`, `response_format` | `schema.py` plus facade re-export |
+| Schema | `context_schema`, `state_schema` | `schema.py` plus facade re-export when enabled |
 | Lists or registries | `middleware`, `tools`, `subagents`, `skills`, `permissions` | `factory.py` plus component files |
 | State resources | `backend`, `checkpointer`, `store`, `cache` | `factory.py` plus official implementation adapters |
 | Policy text | `system_prompt`, `interrupt_on`, `permissions` | `prompt.py` or `policy.py` plus `factory.py` |

@@ -35,7 +35,6 @@ async fn missing_api_key_returns_actionable_mcp_error_snapshot() {
         python: temp.path().join("python.exe"),
         package_dir,
         env_file: env_file.clone(),
-        history_path: temp.path().join("recent.json"),
     };
     let mut registry = McpServerRuntimeRegistry::new();
     registry

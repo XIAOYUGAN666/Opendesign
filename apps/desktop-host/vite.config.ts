@@ -7,14 +7,6 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: [
-      {
-        find: "@langchain/react-real",
-        replacement: fileURLToPath(new URL("./node_modules/@langchain/react/dist/index.js", import.meta.url)),
-      },
-      {
-        find: /^@langchain\/react$/,
-        replacement: fileURLToPath(new URL("./src/assistant/langchainReactContextBridge.ts", import.meta.url)),
-      },
       { find: "@", replacement: fileURLToPath(new URL("./src", import.meta.url)) },
     ],
   },

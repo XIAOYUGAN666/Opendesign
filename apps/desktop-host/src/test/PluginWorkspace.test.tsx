@@ -4,7 +4,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PluginCatalogSidebar } from "../plugins/PluginCatalogSidebar";
 import { PluginDetailsView } from "../plugins/PluginDetailsView";
 import type { McpVisibleTool, PluginCatalogEntry } from "../lib/pluginCatalog";
-import type { ToolCallHistoryRecord } from "../lib/toolHistory";
 import type {
   McpServerItem,
   McpServerStatus,
@@ -17,7 +16,6 @@ const mocks = vi.hoisted(() => ({
   refreshHealth: vi.fn(),
   catalog: [] as PluginCatalogEntry[],
   server: null as McpServerItem | null,
-  history: [] as ToolCallHistoryRecord[],
   visibleTools: [] as McpVisibleTool[],
   mutatingServerId: null as string | null,
   refreshTools: vi.fn(),
@@ -29,7 +27,6 @@ const RFEM_SERVER_ID = "dlubal-rfem-mcp_server";
 vi.mock("@/mcp/McpServerManagerProvider", () => ({
   useMcpServerManager: () => ({
     catalog: mocks.catalog,
-    history: mocks.history,
     isLoading: false,
     isMutating: Boolean(mocks.mutatingServerId),
     mutatingServerId: mocks.mutatingServerId,
@@ -68,7 +65,6 @@ describe("plugin workspace", () => {
     vi.clearAllMocks();
     mocks.catalog = [rfemPlugin("not_installed")];
     mocks.server = null;
-    mocks.history = [];
     mocks.visibleTools = [];
     mocks.mutatingServerId = null;
   });
@@ -92,31 +88,19 @@ describe("plugin workspace", () => {
     expect(mocks.installServer).toHaveBeenCalledWith(RFEM_SERVER_ID);
   });
 
-  it("shows running MCP server operations and recent calls", async () => {
+  it("shows running MCP server operations", async () => {
     mocks.catalog = [rfemPlugin("installed")];
     mocks.server = {
       serverId: RFEM_SERVER_ID,
       status: "running",
       url: "http://127.0.0.1:8765/mcp",
     };
-    mocks.history = [
-      {
-        id: "call-1",
-        providerId: RFEM_SERVER_ID,
-        toolName: "dlubal_rfem_health_check",
-        status: "complete",
-        startedAt: "2026-06-22T00:00:00Z",
-        durationMs: 12,
-        risk: "read",
-      },
-    ];
 
     render(<PluginDetailsView pluginId={RFEM_SERVER_ID} />);
 
     expect(screen.getByRole("button", { name: "停止" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "重新检查" })).toBeInTheDocument();
     expect(screen.getByText("http://127.0.0.1:8765/mcp")).toBeInTheDocument();
-    expect(screen.getByText("dlubal_rfem_health_check")).toBeInTheDocument();
   });
 
   it("shows visible MCP tools and disables a selected tool", async () => {

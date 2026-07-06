@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-06-28
+Last Updated: 2026-07-05
 Scope: `apps/desktop-host/src-tauri`
 
 Tauri 层是本地 MCP server 生命周期控制面。它负责安装、启动、停止、健康检查、端口分配、进程监督和 official MCP config 写入。
@@ -15,7 +15,6 @@ Tauri 负责：
 - 启动和监督本地 MCP server 进程。
 - 将就绪 server 写入 official MCP config。
 - 向 React 暴露 MCP lifecycle command。
-- 维护最近工具调用历史。
 - 保存本地 secret reference，不把 secret 写进前端。
 
 Tauri 不负责：
@@ -32,7 +31,6 @@ apps/desktop-host/src-tauri/src/
   commands/
     agent_server.rs
     mcp_servers.rs
-    tool_history.rs
   domain/
     mcp_server.rs
     permission_policy.rs
@@ -48,17 +46,15 @@ apps/desktop-host/src-tauri/src/
     process_supervisor.rs
     rfem_runtime.rs
     secret_store.rs
-    tool_history_store.rs
 ```
 
 ## Persistent Files
 
 ```txt
 %APPDATA%/OpenDesign/mcp-server-config/current.json
-%APPDATA%/OpenDesign/tool-history/recent.json
 ```
 
-没有 `APPDATA` 时使用 OpenDesign fallback path。MCP config 是 Agent Server 可读的唯一跨进程配置文件。
+没有 `APPDATA` 时使用 OpenDesign fallback path。MCP config 是 Desktop Host 本地控制面或未来外部 MCP client config 产物，不是第一方 RFEM Agent Server 工具来源；Agent Server 不读取该文件，也不从 Tauri 私有 runtime state 推断 command、cwd、env、port 或 process id。
 
 ## MCP Runtime Adapter
 
@@ -86,16 +82,11 @@ install_plugin
 start_mcp_server
 stop_mcp_server
 refresh_mcp_health
-list_recent_tool_calls
 ```
 
-## Agent Server Environment
+## Agent Server 启动环境
 
-启动 Agent Server 时传递：
-
-```txt
-OPENDESIGN_MCP_SERVER_CONFIG_PATH=<absolute path>
-```
+`start_agent_server` 只负责复用健康的 `127.0.0.1:2024` LangGraph server，或启动本地 `uv run langgraph dev --no-browser --host 127.0.0.1 --port 2024`。Tauri 不向 Agent Server 注入 `OPENDESIGN_MCP_SERVER_CONFIG_PATH`。
 
 ## 验证
 
