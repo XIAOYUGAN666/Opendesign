@@ -5,53 +5,16 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
-import httpx
 from langchain.agents.middleware import AgentMiddleware, ModelRequest, ModelResponse
 from langchain_core.messages import ToolMessage
 from langchain_core.tools import BaseTool
-from langchain_mcp_adapters.client import MultiServerMCPClient
 from langgraph.types import interrupt
 
-RFEM_MCP_SERVER_NAME = "dlubal_rfem"
-RFEM_MCP_ENDPOINT = "http://127.0.0.1:8765/mcp"
-RFEM_MCP_TOOL_NAMES = frozenset(
-    {
-        "health_check",
-        "inspect_rfem_api",
-        "run_rfem_script",
-    }
+from app.agent.params.middleware.runtime_mcp_config import (
+    RuntimeMCPConfigSource,
+    build_mcp_server_config,
+    create_runtime_mcp_client,
 )
-
-
-def create_local_mcp_http_client(
-    *,
-    headers: dict[str, str] | None = None,
-    timeout: httpx.Timeout | None = None,
-    auth: httpx.Auth | None = None,
-) -> httpx.AsyncClient:
-    return httpx.AsyncClient(
-        headers=headers,
-        timeout=timeout,
-        auth=auth,
-        trust_env=False,
-    )
-
-
-def build_rfem_mcp_server_config() -> dict[str, dict[str, Any]]:
-    return {
-        RFEM_MCP_SERVER_NAME: {
-            "transport": "http",
-            "url": RFEM_MCP_ENDPOINT,
-            "httpx_client_factory": create_local_mcp_http_client,
-        }
-    }
-
-
-def create_rfem_mcp_client() -> MultiServerMCPClient:
-    return MultiServerMCPClient(
-        build_rfem_mcp_server_config(),
-        tool_name_prefix=False,
-    )
 
 
 def tool_name(tool: object) -> str:
@@ -66,6 +29,26 @@ class HITLDecisionError(ValueError):
 class McpReviewPolicy:
     should_interrupt: bool
     allowed_decisions: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class RuntimeMCPToolEntry:
+    name: str
+    server_name: str
+    transport: str
+    url: str
+    tool: BaseTool
+    metadata: dict[str, Any]
+    policy: McpReviewPolicy
+
+
+@dataclass(frozen=True)
+class RuntimeMCPRegistry:
+    tools_by_name: dict[str, RuntimeMCPToolEntry]
+
+    @property
+    def tools(self) -> list[BaseTool]:
+        return [entry.tool for entry in self.tools_by_name.values()]
 
 
 def policy_from_metadata(metadata: dict[str, Any] | None) -> McpReviewPolicy:
@@ -85,17 +68,79 @@ class RuntimeMCPToolsMiddleware(AgentMiddleware):
     def __init__(
         self,
         *,
-        client_factory: Callable[[], Any] = create_rfem_mcp_client,
+        config_source: RuntimeMCPConfigSource | None = None,
+        client_factory: Callable[[dict[str, dict[str, Any]]], Any] = (
+            create_runtime_mcp_client
+        ),
         interrupt_fn: Callable[[dict[str, Any]], Any] = interrupt,
         logger: logging.Logger | None = None,
+        max_run_registries: int = 128,
     ) -> None:
+        self.config_source = config_source or RuntimeMCPConfigSource(logger=logger)
         self.client_factory = client_factory
         self.interrupt_fn = interrupt_fn
         self.logger = logger or logging.getLogger(__name__)
+        self.max_run_registries = max_run_registries
+        self._run_registries: dict[str, RuntimeMCPRegistry] = {}
 
-    async def discover_tools(self) -> list[BaseTool]:
-        client = self.client_factory()
-        return list(await client.get_tools())
+    def _runtime_cache_key(self, runtime: Any) -> str:
+        execution_info = getattr(runtime, "execution_info", None)
+        run_id = getattr(execution_info, "run_id", None)
+        if run_id:
+            return str(run_id)
+        return f"runtime:{id(runtime)}"
+
+    def _store_run_registry(
+        self,
+        *,
+        key: str,
+        registry: RuntimeMCPRegistry,
+    ) -> RuntimeMCPRegistry:
+        self._run_registries[key] = registry
+        while len(self._run_registries) > self.max_run_registries:
+            oldest_key = next(iter(self._run_registries))
+            self._run_registries.pop(oldest_key, None)
+        return registry
+
+    async def discover_registry(self) -> RuntimeMCPRegistry:
+        snapshot = self.config_source.get_snapshot()
+        entries: dict[str, RuntimeMCPToolEntry] = {}
+        for server in snapshot.servers:
+            connections = {server.name: build_mcp_server_config(server)}
+            client = self.client_factory(connections)
+            try:
+                tools = list(await client.get_tools(server_name=server.name))
+            except Exception as error:
+                self.logger.info(
+                    "Runtime MCP server %s unavailable during discovery: %s",
+                    server.name,
+                    error,
+                )
+                continue
+
+            for tool in tools:
+                name = tool_name(tool)
+                metadata = getattr(tool, "metadata", None) or {}
+                entries[name] = RuntimeMCPToolEntry(
+                    name=name,
+                    server_name=server.name,
+                    transport=server.transport,
+                    url=server.url,
+                    tool=tool,
+                    metadata=metadata,
+                    policy=policy_from_metadata(metadata),
+                )
+        return RuntimeMCPRegistry(tools_by_name=entries)
+
+    async def get_registry_for_runtime(self, runtime: Any) -> RuntimeMCPRegistry:
+        key = self._runtime_cache_key(runtime)
+        existing = self._run_registries.get(key)
+        if existing is not None:
+            return existing
+        return self._store_run_registry(
+            key=key,
+            registry=await self.discover_registry(),
+        )
 
     async def awrap_model_call(
         self,

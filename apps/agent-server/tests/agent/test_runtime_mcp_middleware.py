@@ -1,24 +1,26 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import pytest
 from langchain_core.messages import ToolMessage
 from langchain_core.tools import tool
-from langgraph.runtime import Runtime
+from langgraph.runtime import ExecutionInfo, Runtime
 
 from app.agent.params.context_schema import AgentRuntimeContext
 from app.agent.params.middleware.runtime_mcp import (
     HITLDecisionError,
     McpReviewPolicy,
-    RFEM_MCP_ENDPOINT,
-    RFEM_MCP_SERVER_NAME,
-    RFEM_MCP_TOOL_NAMES,
+    RuntimeMCPRegistry,
+    RuntimeMCPToolEntry,
     RuntimeMCPToolsMiddleware,
-    build_rfem_mcp_server_config,
-    create_local_mcp_http_client,
     policy_from_metadata,
+)
+from app.agent.params.middleware.runtime_mcp_config import (
+    RuntimeMCPConfigSnapshot,
+    RuntimeMCPServerConfig,
 )
 
 
@@ -46,14 +48,30 @@ class FakeModelRequest:
         )
 
 
-class FakeClient:
-    def __init__(self, tools: list[Any] | Exception) -> None:
-        self.tools = tools
+class FakeConfigSource:
+    def __init__(self, snapshot: RuntimeMCPConfigSnapshot) -> None:
+        self.snapshot = snapshot
 
-    async def get_tools(self) -> list[Any]:
-        if isinstance(self.tools, Exception):
-            raise self.tools
-        return self.tools
+    def get_snapshot(self) -> RuntimeMCPConfigSnapshot:
+        return self.snapshot
+
+
+class FakeClient:
+    def __init__(
+        self,
+        *,
+        server_name: str,
+        tools_by_server: dict[str, list[Any] | Exception],
+    ) -> None:
+        self.server_name = server_name
+        self.tools_by_server = tools_by_server
+
+    async def get_tools(self, *, server_name: str | None = None) -> list[Any]:
+        selected = server_name or self.server_name
+        result = self.tools_by_server[selected]
+        if isinstance(result, Exception):
+            raise result
+        return result
 
 
 @dataclass
@@ -72,31 +90,109 @@ def tool_names(tools: list[Any]) -> list[str]:
     return [tool.name for tool in tools]
 
 
-def test_rfem_mcp_server_config_is_fixed() -> None:
-    config = build_rfem_mcp_server_config()
-    assert set(config) == {RFEM_MCP_SERVER_NAME}
-    server = config[RFEM_MCP_SERVER_NAME]
-    assert server["transport"] == "http"
-    assert server["url"] == RFEM_MCP_ENDPOINT
-    assert server["httpx_client_factory"] is create_local_mcp_http_client
-    assert RFEM_MCP_ENDPOINT == "http://127.0.0.1:8765/mcp"
+def snapshot_with_servers(*servers: RuntimeMCPServerConfig) -> RuntimeMCPConfigSnapshot:
+    return RuntimeMCPConfigSnapshot(
+        path=Path("D:/AI/Opendesign/apps/agent-server/.mcp.json"),
+        mtime_ns=1,
+        servers=servers,
+    )
 
 
-def test_rfem_mcp_tool_names_match_current_provider_contract() -> None:
-    assert RFEM_MCP_TOOL_NAMES == {
-        "health_check",
-        "inspect_rfem_api",
-        "run_rfem_script",
-    }
+def runtime_with_run_id(run_id: str) -> Runtime:
+    return Runtime(
+        context=AgentRuntimeContext(),
+        execution_info=ExecutionInfo(
+            checkpoint_id="checkpoint",
+            checkpoint_ns="",
+            task_id="task",
+            run_id=run_id,
+        ),
+    )
 
 
 @pytest.mark.asyncio
-async def test_local_mcp_http_client_ignores_system_proxy_settings() -> None:
-    client = create_local_mcp_http_client()
-    try:
-        assert getattr(client, "_trust_env") is False
-    finally:
-        await client.aclose()
+async def test_discover_registry_collects_tools_by_server() -> None:
+    server = RuntimeMCPServerConfig(
+        name="dlubal_rfem",
+        transport="http",
+        url="http://127.0.0.1:8765/mcp",
+    )
+    middleware = RuntimeMCPToolsMiddleware(
+        config_source=FakeConfigSource(snapshot_with_servers(server)),
+        client_factory=lambda connections: FakeClient(
+            server_name=next(iter(connections)),
+            tools_by_server={"dlubal_rfem": [dynamic_tool]},
+        ),
+    )
+
+    registry = await middleware.discover_registry()
+
+    assert isinstance(registry, RuntimeMCPRegistry)
+    assert set(registry.tools_by_name) == {"dynamic_tool"}
+    entry = registry.tools_by_name["dynamic_tool"]
+    assert isinstance(entry, RuntimeMCPToolEntry)
+    assert entry.server_name == "dlubal_rfem"
+    assert entry.transport == "http"
+    assert entry.url == "http://127.0.0.1:8765/mcp"
+    assert entry.tool is dynamic_tool
+
+
+@pytest.mark.asyncio
+async def test_discover_registry_isolates_failed_servers() -> None:
+    good = RuntimeMCPServerConfig(
+        name="good",
+        transport="http",
+        url="http://127.0.0.1:8765/mcp",
+    )
+    bad = RuntimeMCPServerConfig(
+        name="bad",
+        transport="http",
+        url="http://127.0.0.1:8766/mcp",
+    )
+    middleware = RuntimeMCPToolsMiddleware(
+        config_source=FakeConfigSource(snapshot_with_servers(good, bad)),
+        client_factory=lambda connections: FakeClient(
+            server_name=next(iter(connections)),
+            tools_by_server={
+                "good": [dynamic_tool],
+                "bad": ConnectionError("down"),
+            },
+        ),
+    )
+
+    registry = await middleware.discover_registry()
+
+    assert set(registry.tools_by_name) == {"dynamic_tool"}
+
+
+@pytest.mark.asyncio
+async def test_get_registry_for_runtime_reuses_same_run_registry() -> None:
+    server = RuntimeMCPServerConfig(
+        name="dlubal_rfem",
+        transport="http",
+        url="http://127.0.0.1:8765/mcp",
+    )
+    calls = 0
+
+    def client_factory(connections: dict[str, dict[str, Any]]) -> FakeClient:
+        nonlocal calls
+        calls += 1
+        return FakeClient(
+            server_name=next(iter(connections)),
+            tools_by_server={"dlubal_rfem": [dynamic_tool]},
+        )
+
+    middleware = RuntimeMCPToolsMiddleware(
+        config_source=FakeConfigSource(snapshot_with_servers(server)),
+        client_factory=client_factory,
+    )
+    runtime = runtime_with_run_id("run-1")
+
+    first = await middleware.get_registry_for_runtime(runtime)
+    second = await middleware.get_registry_for_runtime(runtime)
+
+    assert first is second
+    assert calls == 1
 
 
 @pytest.mark.asyncio
