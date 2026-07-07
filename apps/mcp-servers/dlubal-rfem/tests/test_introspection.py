@@ -45,10 +45,23 @@ def test_stress_addon_trap_resolves_to_correct_field() -> None:
     assert "stress_strain_analysis_active" in out
 
 
+def test_concrete_addon_keyword_search() -> None:
+    inspect_rfem_api = load_inspector()
+    out = inspect_rfem_api("concrete addon")
+    assert "concrete_design_active" in out
+
+
 def test_relation_annotation_is_present() -> None:
     inspect_rfem_api = load_inspector()
     out = inspect_rfem_api("Member line")
     assert "(ref -> Line)" in out
+
+
+def test_qualified_enum_path_lookup() -> None:
+    inspect_rfem_api = load_inspector()
+    out = inspect_rfem_api("rfem.loading.LoadCase.ActionCategory office")
+    assert "rfem.loading.LoadCase.ActionCategory" in out
+    assert "OFFICE" in out.upper()
 
 
 def test_app_method_signature_lookup() -> None:
@@ -59,12 +72,37 @@ def test_app_method_signature_lookup() -> None:
     assert "*" in out
 
 
+def test_delete_object_signature_is_obj_not_kwargs() -> None:
+    inspect_rfem_api = load_inspector()
+    out = inspect_rfem_api("delete_object")
+    assert "delete_object(obj" in out
+
+
 def test_common_shared_types_are_indexed() -> None:
     inspect_rfem_api = load_inspector()
     out = inspect_rfem_api("CoordinateSystemRepresentation")
     assert "common.CoordinateSystemRepresentation" in out
     assert "CoordinateSystemType" in out
     assert "common.Vector3d" in inspect_rfem_api("Vector3d")
+
+
+def test_coordinate_system_local_enum_value() -> None:
+    inspect_rfem_api = load_inspector()
+    out = inspect_rfem_api("CoordinateSystemType local")
+    assert "COORDINATE_SYSTEM_TYPE_LOCAL" in out
+
+
+def test_tree_table_helper_functions_are_indexed() -> None:
+    inspect_rfem_api = load_inspector()
+    out = inspect_rfem_api("get_value_by_path")
+    assert "common.tree_table.get_value_by_path" in out
+    assert "path" in out
+
+
+def test_tree_table_helpers_findable_by_topic() -> None:
+    inspect_rfem_api = load_inspector()
+    out = inspect_rfem_api("tree table")
+    assert "get_value_by_path" in out or "get_values_by_key" in out
 
 
 def test_unknown_query_is_helpful_not_empty() -> None:
