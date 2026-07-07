@@ -157,7 +157,9 @@ async def test_disabled_tool_cannot_be_called(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
-async def test_visible_tool_snapshot_marks_visible_tools(tmp_path: Path) -> None:
+async def test_visibility_snapshot_lists_all_tools_with_enabled_state(
+    tmp_path: Path,
+) -> None:
     app = create_app(
         make_settings(tmp_path),
         session=make_session(),
@@ -166,12 +168,13 @@ async def test_visible_tool_snapshot_marks_visible_tools(tmp_path: Path) -> None
     app.disable(names={"dlubal_rfem_run_rfem_script"}, components={"tool"})
 
     snapshot = await app_visibility_snapshot(app)
-    tool_names = {tool["name"] for tool in snapshot["tools"]}
+    tools = {tool["name"]: tool for tool in snapshot["tools"]}
 
     assert snapshot["serverId"] == PROVIDER_ID
-    assert "dlubal_rfem_health_check" in tool_names
-    assert "dlubal_rfem_inspect_rfem_api" in tool_names
-    assert "dlubal_rfem_run_rfem_script" not in tool_names
+    assert set(tools) == set(TOOL_NAMES)
+    assert tools["dlubal_rfem_health_check"]["enabled"] is True
+    assert tools["dlubal_rfem_inspect_rfem_api"]["enabled"] is True
+    assert tools["dlubal_rfem_run_rfem_script"]["enabled"] is False
     assert all(tool["key"] == "tool:" + tool["name"] for tool in snapshot["tools"])
 
 

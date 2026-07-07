@@ -116,7 +116,7 @@ describe("plugin workspace", () => {
     expect(screen.getByText("http://127.0.0.1:8765/mcp")).toBeInTheDocument();
   });
 
-  it("shows visible MCP tools and disables a selected tool", async () => {
+  it("shows all MCP tools and toggles selected tools both ways", async () => {
     const user = userEvent.setup();
     mocks.catalog = [rfemPlugin("installed")];
     mocks.server = {
@@ -131,6 +131,7 @@ describe("plugin workspace", () => {
         title: "Read RFEM health",
         description: "Read MCP server and RFEM connection health.",
         tags: ["rfem", "read", "health"],
+        enabled: true,
       },
       {
         key: "tool:dlubal_rfem_run_rfem_script",
@@ -138,6 +139,7 @@ describe("plugin workspace", () => {
         title: "Run RFEM script",
         description: "Execute validated Python with app, rfem, and math.",
         tags: ["rfem", "execute", "script", "destructive"],
+        enabled: false,
       },
     ];
 
@@ -147,14 +149,20 @@ describe("plugin workspace", () => {
     expect(screen.getByText("Read RFEM health")).toBeInTheDocument();
     expect(screen.getByText("Run RFEM script")).toBeInTheDocument();
 
-    await user.click(
-      screen.getByRole("switch", { name: "禁用 dlubal_rfem_run_rfem_script" }),
+    await user.click(screen.getByRole("switch", { name: "禁用 dlubal_rfem_health_check" }));
+
+    expect(mocks.setToolVisibility).toHaveBeenCalledWith(
+      RFEM_SERVER_ID,
+      "dlubal_rfem_health_check",
+      false,
     );
+
+    await user.click(screen.getByRole("switch", { name: "启用 dlubal_rfem_run_rfem_script" }));
 
     expect(mocks.setToolVisibility).toHaveBeenCalledWith(
       RFEM_SERVER_ID,
       "dlubal_rfem_run_rfem_script",
-      false,
+      true,
     );
   });
 

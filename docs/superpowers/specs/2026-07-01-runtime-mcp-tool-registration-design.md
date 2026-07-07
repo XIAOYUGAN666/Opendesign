@@ -62,7 +62,7 @@ assistant-ui
 
 1. RFEM MCP tools 不在 Agent Server 启动期或 `create_deep_agent(...)` 创建期预注册。
 2. Agent Server 通过 LangChain middleware 在运行时发现、注入、解析和执行 RFEM MCP tools。
-3. Agent Server 固定连接 `http://127.0.0.1:8765/mcp`，不读取 Desktop Host `current.json`，不读取 MCP config，不允许环境变量覆盖默认 endpoint。
+3. Agent Server 固定连接 `http://127.0.0.1:8765/mcp`，不读取 Desktop Host runtime 文件，不读取 MCP config，不允许环境变量覆盖默认 endpoint。
 4. Tauri 继续只负责本地 FastMCP server 生命周期，不把 tool schema、tool policy、tool execution 或 Agent 编排放进 Tauri。
 5. RFEM MCP tool schema 来自 FastMCP/MCP 官方协议：Python 类型标注、Pydantic、docstring 和 MCP tool metadata。
 6. RFEM MCP tool HITL 策略来自 FastMCP MCP annotations，不在 Agent Server 里按 RFEM tool name prefix 硬编码 create/update/delete/run 策略。
@@ -79,7 +79,7 @@ assistant-ui
 - 不实现多 MCP endpoint 配置。
 - 不通过 assistant-ui run context 传递 MCP endpoint。
 - 不通过 Agent Server 环境变量覆盖 RFEM MCP endpoint。
-- 不把 `%APPDATA%/OpenDesign/mcp-server-config/current.json` 或任何 Desktop Host runtime 文件作为 Agent Server MCP tools 来源。
+- 不把任何 Desktop Host runtime 文件作为 Agent Server MCP tools 来源。
 - 不维护自定义 MCP manifest、tool-contracts、重复 schema 系统或私有工具协议。
 - 不在 Tauri 层执行模型工具、维护 Agent 状态机、实现 HITL 策略或复制 MCP tool schema。
 - 不把 RFEM MCP tools 加入 `create_deep_agent(..., tools=[...])` 的静态 tools。
@@ -506,8 +506,8 @@ create_deep_agent(
 - Agent Server 启动期读取 MCP config 后 `load_mcp_tools(...)` 并放入 `tools`。
 - 用 MCP tool names 生成 `interrupt_on`。
 - RFEM side-effect/delete prefix policy。
-- Agent Server 对 `%APPDATA%/OpenDesign/mcp-server-config/current.json` 的依赖。
-- `OPENDESIGN_MCP_SERVER_CONFIG_PATH` 或类似环境变量作为 Agent Server MCP tools 来源。
+- Agent Server 对 Desktop Host runtime 文件的依赖。
+- 环境变量作为 Agent Server RFEM MCP tools 来源。
 
 保留的路径：
 
@@ -654,7 +654,7 @@ MCP tool 自身返回业务错误时：
 11. 静态 tools 仍交给原有 handler。
 12. Agent assembly 不再把 RFEM MCP tools 加入 `create_deep_agent(..., tools=...)`。
 13. Agent assembly 不再用 MCP tool names 生成 `interrupt_on`。
-14. Agent Server 不读取 `current.json` 或 MCP config 作为 RFEM MCP tools 来源。
+14. Agent Server 不读取 Desktop Host runtime 文件或 MCP config 作为 RFEM MCP tools 来源。
 15. Agent Server 不接受环境变量覆盖 RFEM MCP endpoint。
 16. Agent Server 对已被 FastMCP visibility 隐藏的 tool 不做二次恢复或绕过调用。
 
@@ -732,9 +732,8 @@ cd D:\AI\Opendesign
 - `apps/agent-server/app/agent/params/interrupt_on/policy.py`
   - 移除 RFEM prefix hardcode。
   - RFEM dynamic tools 改由 runtime middleware + annotations policy 管理。
-- Desktop/Tauri `current.json` / MCP config 写入路径
-  - 不再作为 Agent Server RFEM MCP tools source。
-  - 若保留，只能作为 Desktop/Tauri 私有状态或未来外部客户端配置能力；本 spec 不依赖它。
+- Desktop/Tauri runtime 文件
+  - 不作为 Agent Server RFEM MCP tools source。
 - `apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp_server/app.py`
   - 每个 tool 增加 `annotations` 和 `tags`。
   - 新增本地 visibility control custom route，route 内部调用 `mcp.enable()` / `mcp.disable()`。
@@ -743,7 +742,7 @@ cd D:\AI\Opendesign
   - command 通过本地 FastMCP custom route 改变 server-level visibility。
   - 不在 Tauri 自建 tool schema 或执行过滤器。
 - 架构文档
-  - 需要同步更新“Agent Server 读取 official MCP config”的旧描述。
+  - 需要同步更新 Agent Server 启动期 MCP config 读取的旧描述。
   - 新事实源应写为：RFEM 第一方 MCP provider 使用固定 local endpoint + runtime discovery + FastMCP server-level visibility。
 
 ## 18. 待确认后续事项
@@ -752,7 +751,7 @@ cd D:\AI\Opendesign
 
 - 固定 endpoint：`http://127.0.0.1:8765/mcp`
 - 无 Agent Server 环境变量覆盖
-- 无 `current.json` / MCP config source
+- 无 Desktop Host runtime file / MCP config source
 - 无 assistant-ui endpoint context
 - 无预注册 RFEM MCP tools
 - `tool_name_prefix=False`

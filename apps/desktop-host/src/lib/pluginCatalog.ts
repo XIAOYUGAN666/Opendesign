@@ -15,6 +15,7 @@ export type McpVisibleTool = {
   title?: string;
   description?: string;
   tags: string[];
+  enabled: boolean;
 };
 
 export type McpVisibleToolsSnapshot = {

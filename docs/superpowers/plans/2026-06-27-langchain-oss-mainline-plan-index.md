@@ -59,8 +59,8 @@
 - `apps/desktop-host` 不推进 LangGraph state，不执行 `Command(resume=...)`，不选择 agent 参数。
 - frontend 不提交任意 provider、任意 model id、任意 provider 参数、业务 workflow 名称、tools/skills/subagents/backend/store 决策。
 - 所有 side-effect tools 通过 Deep Agents/LangChain HITL `interrupt_on` 审批。
-- 缺少可用 MCP server config 时，只能用 LangGraph `interrupt()` 暂停，desktop-host 完成本地动作后回到同一 `thread_id` resume。
-- desktop-host 只保留服务新主线的本地 MCP server lifecycle：install/start/stop/health/port/process、MCP manifest、process supervisor、official MCP config 输出。旧 Capability Registry / Tool Runtime State / Provider Runtime 作为 agent 主线控制面的命令、store、UI、schema、测试和 docs 必须删除。
+- 第一方 MCP endpoint 不可用时，runtime middleware 不注入对应工具；desktop-host 只负责本地 lifecycle 诊断和启动。
+- desktop-host 只保留服务新主线的本地 MCP server lifecycle：install/start/stop/health/port/process、MCP manifest、process supervisor 和 FastMCP visibility。旧 Capability Registry / Tool Runtime State / Provider Runtime 作为 agent 主线控制面的命令、store、UI、schema、测试和 docs 必须删除。
 - 每份计划完成后都必须执行文档更新 gate：按 `docs/DOCS_UPDATE_PLAYBOOK.md` 和 `docs/DOCS_GOVERNANCE.md` 更新当前态 docs，至少检查 `docs/architecture/windows-desktop-agent-core-loop.md`、相关 package README/schema/examples、`docs/CHANGELOG.md` 的 `[未发布]` 区和 evidence 文档。
 
 ## 里程碑门槛

@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-07-06
+Last Updated: 2026-07-07
 
 本文档描述当前 Windows 桌面智能体主线闭环。后端主线已经迁到 LangGraph Agent Server + Deep Agents：Desktop Host / assistant-ui 表达用户意图和展示状态，Tauri 管理本地 MCP server 生命周期，Agent Server 导出的 `agent` 是通过 `create_deep_agent(...)` 组装的 LangChain OSS mainline。
 
@@ -41,7 +41,7 @@ Deep Agents
 - `apps/agent-server/app/agent/` 是 LangChain OSS 主线的薄组装层，负责把 model allowlist、runtime context、native LangChain tools、runtime MCP discovery/execution middleware、Deep Agents skills、subagents、backend 和 `interrupt_on` 传给 `create_deep_agent(...)`；当前不传 `response_format`。
 - Agent Server 由 LangGraph API 以异步 stream run 执行主线；参与模型调用或工具调用的 runtime middleware 只实现 LangChain async hooks（如 `awrap_model_call` / `awrap_tool_call`），不把同步 `wrap_model_call` 作为当前主线兼容入口。
 - `apps/agent-server/app/agent/params/` 是 `create_deep_agent` 参数适配包：`assembly.py` 唯一汇总 kwargs，`coverage.py` 覆盖官方完整参数签名，根目录只保留官方 18 个参数目录，参数目录内部文件只服务对应参数；它不是自研配置框架、连接器层或 workflow 系统。
-- 对第一方 `dlubal-rfem` provider，Agent Server 使用固定本地端点 `http://127.0.0.1:8765/mcp`，并通过 `langchain-mcp-adapters` 在模型调用和工具调用运行时发现/执行工具。Desktop/Tauri 仍是唯一的本地进程管理者，并通过本地 FastMCP custom route 控制 FastMCP server-level visibility。Agent Server 不读取 `%APPDATA%/OpenDesign/mcp-server-config/current.json`，不接受该端点的环境变量覆盖，也不在 `create_deep_agent(..., tools=[...])` 中预注册 RFEM MCP tools。
+- 对第一方 `dlubal-rfem` provider，Agent Server 使用固定本地端点 `http://127.0.0.1:8765/mcp`，并通过 `langchain-mcp-adapters` 在模型调用和工具调用运行时发现/执行工具。Desktop/Tauri 仍是唯一的本地进程管理者，并通过本地 FastMCP custom route 控制 FastMCP server-level visibility。Agent Server 不接受该端点的环境变量覆盖，也不在 `create_deep_agent(..., tools=[...])` 中预注册 RFEM MCP tools。
 - 已删除的旧控制面和 RFEM 默认入口不是当前主线事实来源。
 
 当前实现状态：
@@ -70,11 +70,11 @@ Desktop Host 侧的本地 MCP server 生命周期管理不得替代 Agent Server
 ### MCP Server 控制面边界
 
 - Desktop-host 是本地 MCP server 的唯一 process manager，负责 install/start/stop/health/port/process 和本地 stdout/stderr/lifecycle 日志采集。
-- 对第一方 `dlubal-rfem` provider，Agent Server 固定连接 `http://127.0.0.1:8765/mcp`；它不安装、启动、停止或管理本地 MCP 进程，也不读取 `%APPDATA%/OpenDesign/mcp-server-config/current.json` 作为 RFEM endpoint 来源。
+- 对第一方 `dlubal-rfem` provider，Agent Server 固定连接 `http://127.0.0.1:8765/mcp`；它不安装、启动、停止或管理本地 MCP 进程，也不从 Desktop Host runtime state 推断 RFEM endpoint。
 - 本地 MCP server 的 command、cwd、env、port 和 process id 只存在 desktop-host 私有 runtime state 中，不写入 Agent Server 消费的 config。
 - 本地 MCP server 的运行日志也只存在 desktop-host 私有 runtime state 中；前端插件详情页可以只读查看和清空日志，但这些日志不进入模型上下文、不写入 Agent Server config，也不是 MCP schema 或工具调用协议的一部分。
 - 本地 MCP server 包由 FastMCP 构建；工具 schema、工具列表、annotations、tags 和调用协议来自 FastMCP / MCP，不维护自研 manifest 副本。
-- Desktop/Tauri 只通过 FastMCP custom route 查询/切换 server-level visible tools；当前不是 per-session visibility。
+- Desktop/Tauri 只通过 FastMCP custom route 查询/切换 server-level visible tools；当前不是 per-session visibility。该 custom route 返回 provider 全量工具及 `enabled` 状态，用于插件页双向开关；Agent Server 不消费该控制面快照，仍只通过固定 `/mcp` endpoint 的 MCP `tools/list` 发现当前可见工具。
 - `dlubal-rfem` 只作为显式启用的外部 MCP provider 和 E2E 验收对象，不是主线内置工具、默认 provider、内置 skill 或业务 workflow。
 - `dlubal-rfem` 当前工具面是官方最小闭环：`dlubal_rfem_health_check`、`dlubal_rfem_inspect_rfem_api`、`dlubal_rfem_run_rfem_script`。对象 CRUD / Pydantic schema tools 已移除，后续如恢复必须重新设计并提供真实 RFEM E2E 证据。
 
@@ -187,4 +187,60 @@ npm run build
 cd D:\AI\Opendesign\apps\desktop-host\src-tauri
 cargo test
 cargo check
+```
+
+2026-07-07 RFEM MCP visibility 控制面快照变更已执行：
+
+```powershell
+cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem
+uv run --extra test python -m pytest -q
+# 55 passed, 100 existing introspection deprecation warnings
+
+cd D:\AI\Opendesign\apps\agent-server
+uv run python -m pytest tests/agent/test_mcp.py tests/agent/test_runtime_mcp_middleware.py -q
+# 11 passed
+
+cd D:\AI\Opendesign\apps\desktop-host
+npm test
+# 25 test files, 67 tests passed
+
+npm run build
+# passed; Vite emitted existing large chunk warnings
+
+cd D:\AI\Opendesign\apps\desktop-host\src-tauri
+cargo check
+# passed
+
+cargo test
+# blocked in tests\mcp_command_tests.rs process startup with STATUS_ENTRYPOINT_NOT_FOUND after earlier test binaries passed; no Rust assertion failure was reported.
+```
+
+2026-07-07 legacy Desktop MCP config write path removal 已执行：
+
+```powershell
+cd D:\AI\Opendesign\apps\desktop-host\src-tauri
+cargo check --tests
+# passed
+
+cargo test --test mcp_server_runtime_tests start_does_not_write_desktop_mcp_config_file -- --nocapture
+# blocked at test binary startup with STATUS_ENTRYPOINT_NOT_FOUND after compilation; no Rust assertion failure was reported.
+
+cd D:\AI\Opendesign\apps\agent-server
+uv run python -m pytest tests/agent/test_mcp.py tests/agent/test_agent_export.py tests/agent/test_runtime_mcp_middleware.py -q
+# 13 passed
+
+cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem
+uv run --extra test python -m pytest -q
+# 55 passed, 100 existing deprecation warnings
+
+cd D:\AI\Opendesign\apps\desktop-host
+npm test
+# 25 files / 67 tests passed
+
+npm run build
+# passed with existing Vite chunk-size warnings
+
+cd D:\AI\Opendesign
+graphify update .
+# passed
 ```

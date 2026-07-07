@@ -126,46 +126,20 @@ git add packages/mcp-servers/dlubal-rfem/manifest.json apps/desktop-host/src-tau
 git commit -m "feat(desktop): enforce mcp manifest deployment boundary"
 ```
 
-## 任务 2：让 MCP Server Runtime 输出官方 MCP Config
+## 任务 2：让 MCP Server Runtime 保持生命周期边界
 
 **文件：**
 - 重命名或修改：`apps/desktop-host/src-tauri/src/services/mcp_server_runtime.rs`
 - 重命名或修改：`apps/desktop-host/src-tauri/src/services/mcp_server_runtime_registry.rs`
 - 重命名或修改：`apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs`
 
-- [ ] **步骤 1：写官方 config 测试**
+- [ ] **步骤 1：写 lifecycle 边界测试**
 
-加入 `mcp_server_runtime_tests.rs`：
-
-```rust
-#[test]
-fn running_mcp_server_exports_only_official_mcp_config() {
-    let config = opendesign_desktop_host::services::mcp_server_runtime::official_mcp_config(
-        "127.0.0.1",
-        8765,
-        "/mcp",
-    );
-
-    assert_eq!(config["transport"], "http");
-    assert_eq!(config["url"], "http://127.0.0.1:8765/mcp");
-    assert!(config.get("command").is_none());
-    assert!(config.get("cwd").is_none());
-    assert!(config.get("env").is_none());
-    assert!(config.get("port").is_none());
-}
-```
+加入 `mcp_server_runtime_tests.rs`，覆盖 MCP server 启动成功后只返回 lifecycle snapshot，不把 command、cwd、env、port 或 process id 导出给 Agent Server。
 
 - [ ] **步骤 2：运行测试，确认先失败**
 
-运行：
-
-```powershell
-cargo test --test mcp_server_runtime_tests running_mcp_server_exports_only_official_mcp_config
-```
-
-预期：失败，因为 helper 不存在。
-
-- [ ] **步骤 3：实现 helper**
+- [ ] **步骤 3：保留 runtime adapter 边界**
 
 如果旧文件仍存在，先重命名：
 
@@ -175,34 +149,9 @@ git mv apps/desktop-host/src-tauri/src/services/provider_runtime_registry.rs app
 git mv apps/desktop-host/src-tauri/tests/provider_runtime_tests.rs apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs
 ```
 
-在 `mcp_server_runtime.rs` 中增加：
-
-```rust
-pub fn official_mcp_config(host: &str, port: u16, path: &str) -> serde_json::Value {
-    let normalized_path = if path.starts_with('/') {
-        path.to_string()
-    } else {
-        format!("/{path}")
-    };
-    serde_json::json!({
-        "transport": "http",
-        "url": format!("http://{host}:{port}{normalized_path}")
-    })
-}
-```
-
 - [ ] **步骤 4：接入 runtime registry 输出**
 
-当 MCP server 运行且 health check 通过时，只持久化或返回：
-
-```json
-{
-  "transport": "http",
-  "url": "http://127.0.0.1:<port>/mcp"
-}
-```
-
-process id、port、command、cwd、env 只保存在 desktop-host 私有 runtime state 中。不要写入 agent-server 消费的 config 文件。
+当 MCP server 运行且 health check 通过时，runtime registry 只返回 `McpServerSnapshot`。process id、port、command、cwd、env 只保存在 desktop-host 私有 runtime state 中。
 
 - [ ] **步骤 5：运行 runtime 测试**
 
@@ -226,29 +175,12 @@ git commit -m "feat(desktop): export official mcp server config"
 ## 任务 3：确保 Agent Server 不参与 Process Management
 
 **文件：**
-- 修改：`apps/agent-server/app/agent/mainline/mcp.py`
-- 新建：`apps/agent-server/tests/agent/mainline/test_mcp_missing_interrupt_contract.py`
+- 修改：`apps/agent-server/app/agent/params/middleware/runtime_mcp.py`
+- 新建：`apps/agent-server/tests/agent/test_runtime_mcp_middleware.py`
 
-- [ ] **步骤 1：写缺失 MCP contract 测试**
+- [ ] **步骤 1：写 runtime MCP 边界测试**
 
-新建 `apps/agent-server/tests/agent/mainline/test_mcp_missing_interrupt_contract.py`：
-
-```python
-from app.agent.mainline.mcp import missing_mcp_interrupt_value
-
-
-def test_missing_mcp_interrupt_value_is_json_serializable() -> None:
-    value = missing_mcp_interrupt_value("dlubal-rfem")
-    assert value == {
-        "type": "missing_mcp_server_config",
-        "server": "dlubal-rfem",
-        "required_action": "install_start_or_authorize_mcp_server",
-        "resume_payload": {
-            "transport": "http",
-            "url": "http://127.0.0.1:<port>/mcp",
-        },
-    }
-```
+覆盖 Agent Server 固定连接第一方 RFEM endpoint，并在 endpoint 不可用时跳过 RFEM MCP tool 注入，不安装、启动、停止或管理本地 MCP 进程。
 
 - [ ] **步骤 2：运行测试，确认先失败**
 
@@ -256,47 +188,28 @@ def test_missing_mcp_interrupt_value_is_json_serializable() -> None:
 
 ```powershell
 cd D:\AI\Opendesign\apps\agent-server
-uv run pytest tests/agent/mainline/test_mcp_missing_interrupt_contract.py -q
+uv run pytest tests/agent/test_runtime_mcp_middleware.py -q
 ```
 
-预期：失败，因为 helper 不存在。
+- [ ] **步骤 3：增加 runtime MCP middleware**
 
-- [ ] **步骤 3：增加缺失 MCP interrupt payload helper**
-
-加入 `apps/agent-server/app/agent/mainline/mcp.py`：
-
-```python
-def missing_mcp_interrupt_value(server_name: str) -> dict[str, object]:
-    return {
-        "type": "missing_mcp_server_config",
-        "server": server_name,
-        "required_action": "install_start_or_authorize_mcp_server",
-        "resume_payload": {
-            "transport": "http",
-            "url": "http://127.0.0.1:<port>/mcp",
-        },
-    }
-```
-
-这个 helper 只负责构造 payload。真正的暂停必须由 LangGraph/Deep Agents 在 graph execution 中通过 interrupt handling 完成，不由 desktop-host 执行。
+该 middleware 只通过 LangChain MCP adapter 发现和执行工具；Desktop/Tauri 继续作为唯一 lifecycle 控制面。
 
 - [ ] **步骤 4：运行测试**
 
 运行：
 
 ```powershell
-uv run pytest tests/agent/mainline/test_mcp_missing_interrupt_contract.py -q
+uv run pytest tests/agent/test_runtime_mcp_middleware.py -q
 ```
-
-预期：1 个测试通过。
 
 - [ ] **步骤 5：提交**
 
 运行：
 
 ```powershell
-git add apps/agent-server/app/agent/mainline/mcp.py apps/agent-server/tests/agent/mainline/test_mcp_missing_interrupt_contract.py
-git commit -m "feat(agent-server): define missing mcp interrupt payload"
+git add apps/agent-server/app/agent/params/middleware/runtime_mcp.py apps/agent-server/tests/agent/test_runtime_mcp_middleware.py
+git commit -m "feat(agent-server): discover rfem mcp tools at runtime"
 ```
 
 ## 任务 4：验证 Dlubal RFEM FastMCP Entrypoint
@@ -497,8 +410,8 @@ Get-Content -Raw docs/DOCS_GOVERNANCE.md
 ## Desktop 集成边界
 
 - 该 package 提供 Dlubal RFEM FastMCP server，本地进程生命周期由 `apps/desktop-host` 管理。
-- Agent Server 只消费 desktop-host 输出的 official MCP config：`{"transport":"http","url":"http://127.0.0.1:<port>/mcp"}`。
-- `command`、`cwd`、`env`、`port` 和 process metadata 不写入 Agent Server config。
+- Agent Server runtime 固定连接第一方 RFEM endpoint，并通过 MCP `tools/list` 发现当前可见工具。
+- `command`、`cwd`、`env`、`port` 和 process metadata 不进入 Agent Server。
 - RFEM provider 不是默认主线能力；必须由用户显式启用，并通过 E2E 证据覆盖 `dlubal_rfem_mcp_server.app.TOOL_NAMES` 的全部 tools。
 ```
 

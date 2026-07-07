@@ -23,7 +23,7 @@ Agent Server 不负责：
 - 安装、启动、停止或健康检查本地 MCP server。
 - 保存本地进程、端口、命令、cwd 或 env。
 - 从 desktop-host 的私有 runtime state 推断工具授权。
-- 读取 `%APPDATA%/OpenDesign/mcp-server-config/current.json` 或接受 RFEM endpoint 环境变量覆盖。
+- 接受 RFEM endpoint 环境变量覆盖。
 - 加载用户本机任意 skills 作为产品内置能力。
 
 ## 关键模块
@@ -94,7 +94,7 @@ apps/agent-server/
 http://127.0.0.1:8765/mcp
 ```
 
-该 endpoint 由 `params/middleware/runtime_mcp.py` 内部构造为 LangChain MCP client config，并传给 `MultiServerMCPClient`。Agent Server 不读取 `%APPDATA%/OpenDesign/mcp-server-config/current.json`，不接受 `OPENDESIGN_MCP_SERVER_CONFIG_PATH` 或 `RFEM_MCP_ENDPOINT` 作为运行时覆盖，也不预注册 RFEM MCP tools 到启动期 `tools=`。
+该 endpoint 由 `params/middleware/runtime_mcp.py` 内部构造为 LangChain MCP client config，并传给 `MultiServerMCPClient`。Agent Server 不接受运行时 endpoint 覆盖，也不预注册 RFEM MCP tools 到启动期 `tools=`。
 
 本地 server 的启动命令、工作目录、环境变量、端口分配和进程 id 只存在 Desktop Host 私有 runtime 内。Desktop/Tauri 通过 FastMCP custom route 控制 server-level tool visibility；Agent Server 只消费 MCP 协议暴露出来的当前可见工具。
 

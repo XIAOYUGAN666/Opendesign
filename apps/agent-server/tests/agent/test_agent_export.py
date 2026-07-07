@@ -17,7 +17,7 @@ def test_agent_module_does_not_expose_custom_observability_shim() -> None:
 
 
 @pytest.mark.asyncio
-async def test_make_agent_assembles_params_without_mcp_config(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_make_agent_delegates_to_param_assembly(monkeypatch: pytest.MonkeyPatch) -> None:
     seen_kwargs: list[dict[str, object]] = []
 
     async def fake_assemble_agent_params(**_kwargs):
@@ -31,9 +31,13 @@ async def test_make_agent_assembles_params_without_mcp_config(monkeypatch: pytes
     )
     monkeypatch.setattr(agent, "assemble_agent_params", fake_assemble_agent_params)
     monkeypatch.setattr(agent, "create_deep_agent", lambda **params: {"params": params})
-    monkeypatch.delenv("OPENDESIGN_MCP_SERVER_CONFIG_PATH", raising=False)
 
     result = await make_agent({})
 
     assert result == {"params": {"model": "fake"}}
-    assert "mcp_server_config" not in seen_kwargs[0]
+    assert len(seen_kwargs) == 1
+    assert seen_kwargs[0]["model_environment"] == ModelEnvironment(
+        openai_api_key="openai",
+        deepseek_api_key="deepseek",
+    )
+    assert seen_kwargs[0]["logger"].name == "agent"

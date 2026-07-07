@@ -2,10 +2,10 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-07-05
+Last Updated: 2026-07-07
 Scope: `apps/desktop-host/src-tauri`
 
-Tauri 层是本地 MCP server 生命周期控制面。它负责安装、启动、停止、健康检查、端口分配、进程监督和 official MCP config 写入。
+Tauri 层是本地 MCP server 生命周期控制面。它负责安装、启动、停止、健康检查、端口分配、进程监督和 FastMCP visibility 控制。
 
 ## 职责
 
@@ -13,8 +13,7 @@ Tauri 负责：
 
 - 启动本地 LangGraph Agent Server。
 - 启动和监督本地 MCP server 进程。
-- 将就绪 server 写入 official MCP config。
-- 向 React 暴露 MCP lifecycle command。
+- 向 React 暴露 MCP lifecycle、全量工具可见性快照和 visibility toggle command。
 - 保存本地 secret reference，不把 secret 写进前端。
 
 Tauri 不负责：
@@ -37,7 +36,6 @@ apps/desktop-host/src-tauri/src/
     plugin_catalog.rs
     tool_manifest.rs
   services/
-    config_store.rs
     health_check.rs
     mcp_server_runtime.rs
     mcp_server_runtime_registry.rs
@@ -50,11 +48,7 @@ apps/desktop-host/src-tauri/src/
 
 ## Persistent Files
 
-```txt
-%APPDATA%/OpenDesign/mcp-server-config/current.json
-```
-
-没有 `APPDATA` 时使用 OpenDesign fallback path。MCP config 是 Desktop Host 本地控制面或未来外部 MCP client config 产物，不是第一方 RFEM Agent Server 工具来源；Agent Server 不读取该文件，也不从 Tauri 私有 runtime state 推断 command、cwd、env、port 或 process id。
+Desktop Host 的本地 MCP lifecycle 状态、进程 metadata 和日志只保留在 Tauri 私有 runtime state 中，不导出为 Agent Server 工具来源。Agent Server 不从 Tauri 私有 runtime state 推断 command、cwd、env、port 或 process id。
 
 ## MCP Runtime Adapter
 
@@ -69,7 +63,7 @@ pub trait McpServerRuntimeAdapter {
 }
 ```
 
-RFEM 是第一个 adapter，不是 Agent Server 主线特例。MCP 工具列表来自运行中的 FastMCP server 的 `tools/list`，不从本地 manifest 文件复制。
+RFEM 是第一个 adapter，不是 Agent Server 主线特例。Agent Server 可见的 MCP 工具列表来自运行中的 FastMCP server 的 `tools/list`，不从本地 manifest 文件复制。Desktop/Tauri 的 `/opendesign/visibility/tools` route 是本地控制面：它返回 provider 全量工具和 `enabled` 状态，并通过 FastMCP server-level `enable()` / `disable()` 改变后续 MCP `tools/list` 结果。
 
 ## Commands
 
@@ -82,11 +76,13 @@ install_plugin
 start_mcp_server
 stop_mcp_server
 refresh_mcp_health
+list_mcp_tools
+set_mcp_tool_visibility
 ```
 
 ## Agent Server 启动环境
 
-`start_agent_server` 只负责复用健康的 `127.0.0.1:2024` LangGraph server，或启动本地 `uv run langgraph dev --no-browser --host 127.0.0.1 --port 2024`。Tauri 不向 Agent Server 注入 `OPENDESIGN_MCP_SERVER_CONFIG_PATH`。
+`start_agent_server` 只负责复用健康的 `127.0.0.1:2024` LangGraph server，或启动本地 `uv run langgraph dev --no-browser --host 127.0.0.1 --port 2024`。Tauri 不向 Agent Server 注入 RFEM MCP 工具来源。
 
 ## 验证
 
@@ -94,4 +90,15 @@ refresh_mcp_health
 cd D:\AI\Opendesign\apps\desktop-host\src-tauri
 cargo test
 cargo check
+```
+
+2026-07-07 legacy Desktop MCP config write path removal validation:
+
+```powershell
+cd D:\AI\Opendesign\apps\desktop-host\src-tauri
+cargo check --tests
+# passed
+
+cargo test --test mcp_server_runtime_tests start_does_not_write_desktop_mcp_config_file -- --nocapture
+# blocked at test binary startup with STATUS_ENTRYPOINT_NOT_FOUND after compilation; no Rust assertion failure was reported.
 ```

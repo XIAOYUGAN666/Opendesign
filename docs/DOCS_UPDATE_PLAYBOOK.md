@@ -23,7 +23,7 @@ Scope: Windows desktop agent mainline
 ## 2. 最小更新范围
 
 - 架构或目录边界变化：更新 `docs/architecture/windows-desktop-agent-core-loop.md`。
-- MCP server、工具策略或 official MCP config 变化：更新对应 `apps/mcp-servers/<provider>`、Agent Server、Desktop Host 和架构说明。
+- MCP server、工具策略或 runtime MCP discovery 变化：更新对应 `apps/mcp-servers/<provider>`、Agent Server、Desktop Host 和架构说明。
 - Desktop Host 进程、权限、UI 或 Tauri command 变化：更新桌面宿主相关说明。
 - Agent Server、Deep Agents、LangChain tools / middleware 变化：更新 Agent Server 相关说明。
 - MCP server 新增或协议变化：更新对应 `apps/mcp-servers/<provider>/README.md` 和架构说明。
@@ -36,8 +36,8 @@ Scope: Windows desktop agent mainline
 - 文档中的路径仍存在。
 - 当前态文档如果引用方案验收项，必须标明它在代码中是已完成、预留还是未完成。
 - 当前态文档不再把根目录 `src/`、根目录 `src-tauri/`、根目录 `langgraph.json` 或 `backend/` 描述为当前主线。
-- 当前态文档明确 Desktop Host 管本地 MCP server lifecycle 和 official MCP config。
-- 当前态文档明确 Agent Server 只消费 official MCP config，并通过 Deep Agents mainline 执行。
+- 当前态文档明确 Desktop Host 管本地 MCP server lifecycle 和 FastMCP visibility。
+- 当前态文档明确 Agent Server 通过 runtime MCP middleware 连接第一方 MCP endpoint，并通过 Deep Agents mainline 执行。
 - MCP server 说明明确第一方 server 位于 `apps/mcp-servers`。
 - 高风险工具审批必须经过 LangGraph / Deep Agents interrupt-resume。
 - 对应 evidence 文档要记录本轮实际验证命令；如果某项只剩历史记录或本机条件阻塞，必须写明。

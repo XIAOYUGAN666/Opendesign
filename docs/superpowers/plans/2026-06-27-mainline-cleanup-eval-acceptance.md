@@ -23,7 +23,7 @@
 允许保留的边界：
 
 - `packages/mcp-servers/dlubal-rfem` 作为显式启用的外部 MCP provider。
-- desktop-host 的本地 MCP server install/start/stop/health/port/process、MCP manifest、process supervisor、official MCP config 输出。
+- desktop-host 的本地 MCP server install/start/stop/health/port/process、MCP manifest、process supervisor 和 FastMCP visibility。
 - assistant-ui 官方 Thread、Composer、Reasoning、ToolGroup、ToolFallback、Streamdown、LangChain runtime 和 Deep Agents todo list UI。
 
 必须删除的边界：
@@ -230,8 +230,6 @@ LANGSMITH_WORKSPACE_ID=
 OPENDESIGN_ENABLED_MODEL_IDS=openai:gpt-5.4-mini-2026-03-17,openai:gpt-5.4-nano-2026-03-17
 OPENDESIGN_DEFAULT_MODEL_ID=openai:gpt-5.4-mini-2026-03-17
 OPENDESIGN_ENABLE_DEEPSEEK=false
-
-OPENDESIGN_MCP_SERVER_CONFIG_PATH=%APPDATA%/OpenDesign/mcp-server-config/current.json
 ```
 
 - [ ] **步骤 5：删除旧后端测试**
@@ -690,49 +688,7 @@ pub fn run() {
 
 - [ ] **步骤 5：收窄 Agent Server 启动环境**
 
-更新 `apps/desktop-host/src-tauri/src/services/config_store.rs`：
-
-```rust
-use std::path::PathBuf;
-
-pub fn opendesign_data_dir() -> PathBuf {
-    std::env::var("APPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| PathBuf::from(".opendesign"))
-        .join("OpenDesign")
-}
-
-pub fn default_tool_history_path() -> PathBuf {
-    opendesign_data_dir().join("tool-history").join("recent.json")
-}
-
-pub fn default_mcp_server_config_path() -> PathBuf {
-    opendesign_data_dir()
-        .join("mcp-server-config")
-        .join("current.json")
-}
-```
-
-更新 `apps/desktop-host/src-tauri/src/commands/agent_server.rs`，不再传 capability/tool runtime paths，只传 MCP config path：
-
-```rust
-use crate::services::{
-    config_store::default_mcp_server_config_path,
-    process_supervisor::{spawn_agent_server, AgentServerRuntimePaths},
-};
-
-#[tauri::command]
-pub async fn start_agent_server() -> Result<(), String> {
-    let runtime_paths = AgentServerRuntimePaths {
-        mcp_server_config_path: default_mcp_server_config_path(),
-    };
-    spawn_agent_server(runtime_paths)
-        .await
-        .map_err(|error| error.to_string())
-}
-```
-
-同步更新 `apps/desktop-host/src-tauri/src/services/process_supervisor.rs` 的 `AgentServerRuntimePaths` 和 env 注入，只设置 `OPENDESIGN_MCP_SERVER_CONFIG_PATH`。
+`start_agent_server` 只启动或复用 LangGraph dev server，不向 Agent Server 注入 Desktop Host runtime paths。
 
 - [ ] **步骤 6：让 `mcp_servers.rs` 直接调用 MCP server runtime**
 
@@ -1074,7 +1030,7 @@ uv run pytest -q
 - Model Selector 只暴露 backend allowlist models。
 - `software_*`、`workspace_file` 和 RFEM default mainline paths 不存在。
 - `create_governance_graph`、`@assistant-ui/react-langgraph`、Capability Registry、Tool Runtime State、Provider Runtime 不作为当前主线存在。
-- Agent-server 只消费 official MCP config。
+- Agent-server 通过 runtime MCP middleware 固定连接第一方 MCP endpoint。
 - Desktop-host 只管理本地 MCP process lifecycle，不向 Agent Server 暴露旧治理控制面。
 - LangSmith trace metadata 包含 `thread_id`、`assistant_id` 和 `context.model`。
 

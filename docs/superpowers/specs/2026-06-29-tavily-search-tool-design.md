@@ -114,7 +114,7 @@ web_search
 
 `create_middleware_param()` 应继续返回官方 middleware 列表，并加入 runtime tool selection middleware。推荐顺序：
 
-1. `MissingMcpServerConfigMiddleware`
+1. runtime MCP discovery middleware
 2. runtime tool selection middleware
 3. runtime model selection middleware
 

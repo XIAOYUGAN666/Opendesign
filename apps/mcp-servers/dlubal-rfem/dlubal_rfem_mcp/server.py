@@ -8,7 +8,7 @@ from fastmcp import FastMCP
 from . import PROVIDER_ID
 from .session import RfemSession
 from .settings import Settings
-from .tools import TOOL_NAMES, default_api_inspector, register_tools
+from .tools import TOOL_DEFINITIONS, TOOL_NAMES, default_api_inspector, register_tools
 
 
 def tool_key(tool_name_or_key: str) -> str:
@@ -21,23 +21,20 @@ def tool_name_from_key(tool_name_or_key: str) -> str:
 
 
 async def app_visibility_snapshot(app: FastMCP) -> dict[str, Any]:
-    tools = await app.list_tools()
+    visible_tools = {tool.name: tool for tool in await app.list_tools()}
     return {
         "serverId": PROVIDER_ID,
         "tools": [
             {
-                "key": tool_key(tool.name),
-                "name": tool.name,
-                "title": getattr(tool.annotations, "title", None)
-                if tool.annotations is not None
-                else tool.name,
-                "description": tool.description,
-                "tags": sorted(tool.tags),
-                "annotations": tool.annotations.model_dump()
-                if tool.annotations is not None
-                else {},
+                "key": tool_key(name),
+                "name": name,
+                "title": getattr(definition.annotations, "title", None) or name,
+                "description": definition.description,
+                "tags": sorted(definition.tags),
+                "annotations": definition.annotations.model_dump(),
+                "enabled": name in visible_tools,
             }
-            for tool in tools
+            for name, definition in TOOL_DEFINITIONS.items()
         ],
     }
 

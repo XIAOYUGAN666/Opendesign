@@ -191,7 +191,7 @@ http://127.0.0.1:8765/mcp
 http://127.0.0.1:8765/mcp
 ```
 
-Agent Server 在运行时通过 `langchain-mcp-adapters` 连接该 endpoint 发现和执行 RFEM MCP tools。手动联调不需要为 Agent Server 创建 `%APPDATA%\OpenDesign\mcp-server-config\current.json`，也不要设置 `OPENDESIGN_MCP_SERVER_CONFIG_PATH` 或 `RFEM_MCP_ENDPOINT` 来覆盖该 endpoint；Tauri `start_agent_server` 启动 LangGraph dev 时也不会注入该 MCP config path。Tauri/Desktop 仍可把 official MCP client config 作为本地控制面产物写入，但它不是第一方 RFEM Agent Server 工具来源。
+Agent Server 在运行时通过 `langchain-mcp-adapters` 连接该 endpoint 发现和执行 RFEM MCP tools。手动联调不要设置 `RFEM_MCP_ENDPOINT` 覆盖该 endpoint；Tauri `start_agent_server` 启动 LangGraph dev 时不会注入 RFEM MCP 工具来源。Desktop/Tauri 只管理本地 FastMCP lifecycle 和 visibility，不写出 Agent Server 消费的 MCP 配置文件。
 
 ### 7.3 可选调试：手动启动 LangGraph Agent Server
 
@@ -307,8 +307,6 @@ cd D:\AI\Opendesign
 - `.uv-cache\`：本仓库 smoke 脚本使用的局部 `uv` 缓存目录。
 - `__pycache__\`：Python 字节码缓存。
 - `*.egg-info\`：editable install 或 Python 包元数据。
-- `%APPDATA%\OpenDesign\mcp-server-config\current.json`：Desktop Host 本地控制面或未来外部 MCP client config 产物；Agent Server 不再把它作为第一方 RFEM 工具来源。
-
 这些目录大多已在 `.gitignore` 中忽略。它们不是业务代码改动。
 
 ## 10. 清理缓存
@@ -324,7 +322,6 @@ Remove-Item -Recurse -Force D:\AI\Opendesign\.tmp -ErrorAction SilentlyContinue
 Remove-Item -Recurse -Force D:\AI\Opendesign\apps\agent-server\.tmp -ErrorAction SilentlyContinue
 Remove-Item -Recurse -Force D:\AI\Opendesign\.uv-cache -ErrorAction SilentlyContinue
 Remove-Item -Recurse -Force D:\AI\Opendesign\.venvs -ErrorAction SilentlyContinue
-Remove-Item -Force "$env:APPDATA\OpenDesign\mcp-server-config\current.json" -ErrorAction SilentlyContinue
 ```
 
 ## 11. 提交前建议

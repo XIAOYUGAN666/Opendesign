@@ -60,7 +60,7 @@ hr { border: none; border-top: 1px solid var(--border); margin: 40px 0; }
 <div class="container">
 
 <h1>Opendesign — Complete Call Flow &amp; Architecture Documentation</h1>
-<p class="subtitle">Generated from graphify knowledge graph: 4585 nodes, 5935 edges, 386 communities. Commit: beb96dd</p>
+<p class="subtitle">Generated from graphify knowledge graph: 4590 nodes, 5952 edges, 385 communities. Commit: 60e7a6f</p>
 
 <div class="nav">
     <a href="#overview">Architecture Overview</a>
@@ -90,19 +90,19 @@ hr { border: none; border-top: 1px solid var(--border); margin: 40px 0; }
 flowchart LR
     EXTRACT_PIPELINE_5F350230("Extraction Pipeline<br/><small>56 nodes</small>")
     class EXTRACT_PIPELINE_5F350230 module;
-    BUILD_GRAPH_321CBB04("Graph Build<br/><small>298 nodes</small>")
+    BUILD_GRAPH_321CBB04("Graph Build<br/><small>310 nodes</small>")
     class BUILD_GRAPH_321CBB04 module;
-    ANALYSIS_CLUSTERING_C79796DA("Analysis &amp; Clustering<br/><small>49 nodes</small>")
+    ANALYSIS_CLUSTERING_C79796DA("Analysis &amp; Clustering<br/><small>47 nodes</small>")
     class ANALYSIS_CLUSTERING_C79796DA module;
     OUTPUTS_DOCS_ED82387C("Outputs &amp; Docs<br/><small>46 nodes</small>")
     class OUTPUTS_DOCS_ED82387C module;
-    CLI_SKILLS_9964CBB8("CLI &amp; Skill Installers<br/><small>1927 nodes</small>")
+    CLI_SKILLS_9964CBB8("CLI &amp; Skill Installers<br/><small>1935 nodes</small>")
     class CLI_SKILLS_9964CBB8 module;
     INGEST_CACHE_UPDATE_FF457338("Ingestion &amp; Updates<br/><small>300 nodes</small>")
     class INGEST_CACHE_UPDATE_FF457338 module;
-    SERVE_API_35EC8E86("Serving API<br/><small>182 nodes</small>")
+    SERVE_API_35EC8E86("Serving API<br/><small>193 nodes</small>")
     class SERVE_API_35EC8E86 module;
-    TESTS_FIXTURES_B84B1DCC("Tests &amp; Fixtures<br/><small>565 nodes</small>")
+    TESTS_FIXTURES_B84B1DCC("Tests &amp; Fixtures<br/><small>552 nodes</small>")
     class TESTS_FIXTURES_B84B1DCC module;
     SWARM_SCRIPTS_TS_23FF9C30("Swarm Scripts TS<br/><small>68 nodes</small>")
     class SWARM_SCRIPTS_TS_23FF9C30 module;
@@ -116,20 +116,20 @@ flowchart LR
     class TOOL_CONTRACTS_SCHEMAS_MCP_SERVER_29A8F450 module;
     HIDDEN_TOOL_E0307A8E("Hidden Tool<br/><small>22 nodes</small>")
     class HIDDEN_TOOL_E0307A8E module;
-    OTHER_D0941E68("Other<br/><small>945 nodes</small>")
+    OTHER_D0941E68("Other<br/><small>934 nodes</small>")
     class OTHER_D0941E68 module;
-    TESTS_FIXTURES_B84B1DCC -->|references x67| CLI_SKILLS_9964CBB8
-    CLI_SKILLS_9964CBB8 -->|contains x67| OTHER_D0941E68
-    CLI_SKILLS_9964CBB8 -->|references x38| TESTS_FIXTURES_B84B1DCC
-    TESTS_FIXTURES_B84B1DCC -->|references x38| ANALYSIS_CLUSTERING_C79796DA
-    TESTS_FIXTURES_B84B1DCC -->|references x27| SERVE_API_35EC8E86
+    TESTS_FIXTURES_B84B1DCC -->|calls x64| CLI_SKILLS_9964CBB8
+    CLI_SKILLS_9964CBB8 -->|contains x59| OTHER_D0941E68
+    CLI_SKILLS_9964CBB8 -->|references x42| TESTS_FIXTURES_B84B1DCC
+    TESTS_FIXTURES_B84B1DCC -->|references x34| ANALYSIS_CLUSTERING_C79796DA
+    TESTS_FIXTURES_B84B1DCC -->|references x30| SERVE_API_35EC8E86
+    ANALYSIS_CLUSTERING_C79796DA -->|references x23| TESTS_FIXTURES_B84B1DCC
     MODEL_SELECTOR_TSX_E34F497A -->|calls x20| CLI_SKILLS_9964CBB8
     RUNTIME_PROVIDER_TSX_10A415A5 -->|calls x19| CLI_SKILLS_9964CBB8
-    TESTS_FIXTURES_B84B1DCC -->|imports x13| OTHER_D0941E68
-    OTHER_D0941E68 -->|imports x13| TESTS_FIXTURES_B84B1DCC
+    OTHER_D0941E68 -->|shares data with x13| CLI_SKILLS_9964CBB8
+    CLI_SKILLS_9964CBB8 -->|references x12| SERVE_API_35EC8E86
+    SERVE_API_35EC8E86 -->|references x12| TESTS_FIXTURES_B84B1DCC
     RUNTIME_PROVIDER_TSX_10A415A5 -->|imports x12| TESTS_FIXTURES_B84B1DCC
-    ANALYSIS_CLUSTERING_C79796DA -->|references x10| TESTS_FIXTURES_B84B1DCC
-    OTHER_D0941E68 -->|imports x10| CLI_SKILLS_9964CBB8
     classDef entry fill:#422006,stroke:#fbbf24,color:#fde68a,stroke-width:1px;
     classDef api fill:#450a0a,stroke:#f87171,color:#fee2e2,stroke-width:1px;
     classDef async fill:#2e1065,stroke:#a78bfa,color:#ede9fe,stroke-width:1px;
@@ -146,20 +146,20 @@ flowchart LR
     <h4>Architecture Layers</h4>
     <table style="width:100%;font-size:0.85rem;">
       <tr><th>Layer</th><th>Nodes</th><th>Communities</th></tr>
-      <tr><td>Extraction Pipeline</td><td>56</td><td><code>182, 290, 373, 130</code></td></tr><tr><td>Graph Build</td><td>298</td><td><code>162, 37, 6, 40, 137, 83, 93, 99, 120, 121, 122, 127, 128, 129, 144, 148, 426, 160, 157, 16, 31, 447, 161, 173, 62, 84, 197, 420, 72, 94, 240, 244, 262</code></td></tr><tr><td>Analysis &amp; Clustering</td><td>49</td><td><code>112, 389, 203</code></td></tr><tr><td>Outputs &amp; Docs</td><td>46</td><td><code>115, 349, 63, 364</code></td></tr><tr><td>CLI &amp; Skill Installers</td><td>1927</td><td><code>67, 21, 43, 27, 45, 54, 55, 3, 139, 53, 22, 25, 58, 20, 59, 100, 113, 92, 80, 156, 76, 172, 181, 0, 109, 111, 106, 208, 71, 47, 49, 116, 437, 169, 226, 35, 138, 24, 270, 7, 10, 276, 70, 142, 145, 282, 33, 150, 176, 289, 291, 42, 147, 298, 302, 306, 328, 91, 117, 158, 159, 308, 310, 317, 5, 108, 174, 39, 51, 149, 177, 330, 340, 342, 57, 180, 29, 297, 355, 81, 141, 184, 216, 359, 360, 368, 369, 104, 105, 217, 372, 375, 110, 114, 163, 170, 178, 30, 379, 380, 384, 391, 188, 213, 219, 397, 398, 64, 151, 183, 185, 195, 405, 410, 414, 175, 196, 199, 201, 417, 419, 75, 230, 231, 233, 239, 424, 428, 103, 118, 119, 123, 124, 125, 126, 131, 132, 133, 134, 135, 136, 154, 166, 206, 207, 209, 210, 211, 212, 258, 425, 66, 74, 78, 79, 96, 97, 98</code></td></tr><tr><td>Ingestion &amp; Updates</td><td>300</td><td><code>90, 224, 17, 274, 278, 281, 287, 295, 299, 312, 319, 320, 331, 333, 346, 361, 366, 164, 382, 387, 171, 371, 374, 394, 399, 402, 406, 407, 412, 421</code></td></tr><tr><td>Serving API</td><td>182</td><td><code>26, 88, 14, 50, 283, 261, 313, 143, 341, 89, 388, 200</code></td></tr><tr><td>Tests &amp; Fixtures</td><td>565</td><td><code>65, 4, 44, 225, 13, 168, 8, 12, 28, 9, 32, 23, 165, 69, 19, 36, 52, 155, 95, 198, 46, 204, 222, 82, 85, 87, 152, 153, 245, 246</code></td></tr><tr><td>Swarm Scripts TS</td><td>68</td><td><code>1</code></td></tr><tr><td>Model Selector TSX</td><td>48</td><td><code>15</code></td></tr><tr><td>CN</td><td>28</td><td><code>2</code></td></tr><tr><td>Runtime Provider TSX</td><td>28</td><td><code>77</code></td></tr><tr><td>Tool Contracts Schemas MCP Server</td><td>23</td><td><code>189</code></td></tr><tr><td>Hidden Tool</td><td>22</td><td><code>191</code></td></tr><tr><td>Other</td><td>945</td><td><code>41, 11, 271, 272, 275, 277, 279, 280, 60, 107, 18, 285, 292, 293, 294, 48, 300, 301, 303, 304, 305, 56, 101, 286, 309, 311, 314, 315, 316, 416, 318, 321, 322, 323, 324, 34, 86, 140, 146, 273, 284, 325, 332, 334, 335, 336, 337, 338, 339, 343, 73, 179, 296, 326, 327, 345, 347, 348, 350, 351, 352, 354, 356, 102, 167, 214, 363, 365, 367, 370, 38, 186, 187, 218, 288, 376, 193, 383, 386, 395, 68, 202, 215, 190, 192, 194, 401, 409, 413, 418, 61, 205, 241, 242, 243, 263, 427, 429, 253, 255, 256, 257, 259, 264, 265, 357</code></td></tr>
+      <tr><td>Extraction Pipeline</td><td>56</td><td><code>182, 290, 373, 130</code></td></tr><tr><td>Graph Build</td><td>310</td><td><code>162, 37, 6, 40, 137, 83, 93, 99, 31, 120, 121, 122, 127, 128, 129, 144, 148, 426, 160, 157, 179, 447, 161, 173, 62, 84, 197, 227, 420, 72, 94, 240, 244, 262</code></td></tr><tr><td>Analysis &amp; Clustering</td><td>47</td><td><code>112, 389, 203</code></td></tr><tr><td>Outputs &amp; Docs</td><td>46</td><td><code>115, 349, 63, 364</code></td></tr><tr><td>CLI &amp; Skill Installers</td><td>1935</td><td><code>67, 43, 27, 45, 3, 54, 55, 139, 53, 20, 22, 25, 58, 437, 59, 100, 113, 92, 80, 156, 174, 172, 181, 76, 109, 0, 111, 106, 208, 71, 47, 49, 116, 169, 286, 226, 35, 7, 138, 24, 270, 10, 276, 70, 142, 145, 282, 33, 150, 176, 289, 291, 147, 298, 302, 306, 328, 91, 117, 158, 159, 308, 310, 317, 36, 5, 108, 39, 51, 69, 149, 177, 330, 340, 342, 57, 180, 29, 297, 355, 81, 141, 184, 359, 360, 368, 369, 104, 105, 372, 375, 110, 114, 163, 170, 178, 30, 379, 380, 384, 391, 171, 188, 213, 219, 220, 397, 398, 64, 151, 183, 185, 195, 405, 410, 414, 175, 196, 199, 201, 417, 419, 75, 230, 231, 233, 239, 424, 428, 103, 118, 119, 123, 124, 125, 126, 131, 132, 133, 134, 135, 136, 154, 166, 206, 207, 209, 210, 211, 212, 258, 425, 66, 74, 78, 79, 96, 97, 98</code></td></tr><tr><td>Ingestion &amp; Updates</td><td>300</td><td><code>90, 224, 17, 274, 278, 281, 287, 295, 299, 312, 319, 320, 331, 333, 346, 361, 366, 164, 382, 387, 371, 374, 394, 399, 95, 402, 406, 407, 412, 421</code></td></tr><tr><td>Serving API</td><td>193</td><td><code>26, 88, 14, 50, 18, 283, 261, 313, 143, 341, 388, 200</code></td></tr><tr><td>Tests &amp; Fixtures</td><td>552</td><td><code>65, 4, 44, 225, 13, 8, 28, 168, 32, 9, 19, 23, 12, 165, 52, 155, 16, 89, 198, 46, 204, 222, 82, 85, 87, 152, 153, 245, 246</code></td></tr><tr><td>Swarm Scripts TS</td><td>68</td><td><code>1</code></td></tr><tr><td>Model Selector TSX</td><td>48</td><td><code>15</code></td></tr><tr><td>CN</td><td>28</td><td><code>2</code></td></tr><tr><td>Runtime Provider TSX</td><td>28</td><td><code>77</code></td></tr><tr><td>Tool Contracts Schemas MCP Server</td><td>23</td><td><code>189</code></td></tr><tr><td>Hidden Tool</td><td>22</td><td><code>191</code></td></tr><tr><td>Other</td><td>934</td><td><code>314, 41, 11, 271, 272, 275, 277, 279, 280, 60, 107, 285, 21, 292, 293, 294, 48, 300, 301, 303, 304, 305, 56, 101, 309, 311, 315, 416, 316, 318, 321, 322, 323, 324, 336, 34, 86, 140, 146, 273, 284, 325, 332, 334, 335, 337, 338, 339, 343, 42, 73, 296, 326, 327, 345, 347, 348, 350, 351, 352, 354, 356, 102, 167, 363, 365, 367, 370, 38, 186, 187, 218, 288, 376, 193, 383, 386, 395, 68, 202, 215, 190, 192, 194, 401, 409, 413, 418, 61, 205, 241, 242, 243, 263, 427, 429, 253, 255, 256, 257, 259, 264, 265, 357</code></td></tr>
     </table>
   </div>
   <div class="card">
     <h4>Core Flow</h4>
-    <div class="arrow-chain">Extraction Pipeline -&gt; Graph Build -&gt; Tests &amp; Fixtures -&gt; CLI &amp; Skill Installers -&gt; Other -&gt; Serving API -&gt; Analysis &amp; Clustering</div>
+    <div class="arrow-chain">Extraction Pipeline -&gt; Graph Build -&gt; CLI &amp; Skill Installers -&gt; Other -&gt; Tests &amp; Fixtures -&gt; Analysis &amp; Clustering -&gt; Serving API</div>
   </div>
 </div>
 <div class="grid">
   <div class="card">
     <h4>Graph Report Highlights</h4>
     <ul>
-      <li>4585 nodes · 5935 edges · 386 communities (360 shown, 26 thin omitted)</li>
-      <li>Extraction: 96% EXTRACTED · 4% INFERRED · 0% AMBIGUOUS · INFERRED: 228 edges (avg confidence: 0.79)</li>
+      <li>4590 nodes · 5952 edges · 385 communities (358 shown, 27 thin omitted)</li>
+      <li>Extraction: 96% EXTRACTED · 4% INFERRED · 0% AMBIGUOUS · INFERRED: 227 edges (avg confidence: 0.79)</li>
       <li>Token cost: 0 input · 0 output</li>
       <li>1. `cn()` - 129 edges</li>
       <li>2. `assistant-ui Version Migrations` - 24 edges</li>
@@ -504,12 +504,12 @@ flowchart LR
 
 <!-- ====== 3. Graph Build ====== -->
 <h2 id="build-graph">3. Graph Build</h2>
-<p>Graph Build groups implementation around desktop, apps, host, tauri, mostly in gen/schemas/desktop-schema.json, gen/schemas/windows-schema.json, apps/desktop-host/package.json. This section covers 298 nodes and 292 internal edges; the diagram shows only representative relationships to stay readable.</p>
+<p>Graph Build groups implementation around desktop, apps, host, tauri, mostly in gen/schemas/desktop-schema.json, gen/schemas/windows-schema.json, apps/desktop-host/package.json. This section covers 310 nodes and 305 internal edges; the diagram shows only representative relationships to stay readable.</p>
 
 <div class="mermaid">
 %%{init: {"theme": "dark", "themeVariables": {"fontSize": "15.0px", "fontFamily": "Segoe UI, system-ui, sans-serif", "primaryColor": "#1e293b", "primaryTextColor": "#e2e8f0", "primaryBorderColor": "#38bdf8", "secondaryColor": "#0f172a", "tertiaryColor": "#334155", "lineColor": "#64748b", "textColor": "#e2e8f0"}, "flowchart": {"htmlLabels": true, "curve": "basis", "nodeSpacing": 48, "rankSpacing": 64, "padding": 14, "diagramPadding": 10, "useMaxWidth": true}}}%%
 flowchart LR
-    %% Section: Graph Build (298 nodes, 292 edges)
+    %% Section: Graph Build (310 nodes, 305 edges)
     subgraph build_graph_apps_desktop_host_components_json_90cda609["apps/desktop-host/components.json"]
         desktop_host_components_schema_4d55f47e("$schema<br/><small>apps/desktop-host/components.json</small>")
         desktop_host_components_aliases_295fbefd("aliases<br/><small>apps/desktop-host/components.json</small>")
@@ -535,7 +535,7 @@ flowchart LR
     desktop_host_package_deaf67ea("package.json")
     test_runtimedependencies_test_38a3215e("runtimeDependencies.test.ts")
     desktop_host_package_deaf67ea -->|imports| test_runtimedependencies_test_38a3215e
-    %% Omitted for readability: 280 nodes, 0 edges
+    %% Omitted for readability: 292 nodes, 0 edges
     class desktop_host_components_schema_4d55f47e function;
     class desktop_host_components_aliases_295fbefd function;
     class desktop_host_components_tailwind_basecolor_076465b3 function;
@@ -829,47 +829,42 @@ flowchart LR
 <tr><td><code>apps/desktop-host/tsconfig.json</code></td><td>25 nodes</td></tr>
 <tr><td><code>apps/desktop-host/components.json</code></td><td>22 nodes</td></tr>
 <tr><td><code>desktop-host/src-tauri/tauri.conf.json</code></td><td>15 nodes</td></tr>
-<tr><td><code>src-tauri/capabilities/default.json</code></td><td>6 nodes</td></tr>
+<tr><td><code>react-mcp/references/ui.md</code></td><td>9 nodes</td></tr>
     </table>
   </div>
   <div class="card">
     <h4>Design Notes</h4>
-    <p>This section comes from graphify community clustering. Relationship summary: contains x288, implements x3, imports x1. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
+    <p>This section comes from graphify community clustering. Relationship summary: contains x296, references x5, implements x3, imports x1. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
   </div>
 </div>
 <hr>
 
 <!-- ====== 4. Analysis & Clustering ====== -->
 <h2 id="analysis-clustering">4. Analysis &amp; Clustering</h2>
-<p>Analysis &amp; Clustering groups implementation around rfem, apps, desktop, host, mostly in src/services/rfem_runtime.rs, graphify/references/query.md, src/services/config_store.rs. This section covers 49 nodes and 104 internal edges; the diagram shows only representative relationships to stay readable.</p>
+<p>Analysis &amp; Clustering groups implementation around rfem, runtimers, apps, desktop, mostly in src/services/rfem_runtime.rs, graphify/references/query.md. This section covers 47 nodes and 104 internal edges; the diagram shows only representative relationships to stay readable.</p>
 
 <div class="mermaid">
 %%{init: {"theme": "dark", "themeVariables": {"fontSize": "15.0px", "fontFamily": "Segoe UI, system-ui, sans-serif", "primaryColor": "#1e293b", "primaryTextColor": "#e2e8f0", "primaryBorderColor": "#38bdf8", "secondaryColor": "#0f172a", "tertiaryColor": "#334155", "lineColor": "#64748b", "textColor": "#e2e8f0"}, "flowchart": {"htmlLabels": true, "curve": "basis", "nodeSpacing": 48, "rankSpacing": 64, "padding": 14, "diagramPadding": 10, "useMaxWidth": true}}}%%
 flowchart LR
-    %% Section: Analysis &amp; Clustering (49 nodes, 104 edges)
-    subgraph analysis_clustering_src_services_rfem_runtime_rs_e0678af7["src/services/rfem_runtime.rs"]
-        services_rfem_runtime_rfemmcpserverruntimeadapte_1a925f1e("RfemMcpServerRuntimeAdapter<br/><small>src/services/rfem_runtime.rs</small>")
-        services_rfem_runtime_rfemruntime_551efb75("RfemRuntime<br/><small>src/services/rfem_runtime.rs</small>")
-        services_rfem_runtime_resolve_rfem_install_runti_1e4dccfe("rfem install runtime()<br/><small>src/services/rfem_runtime.rs</small>")
-        services_rfem_runtime_resolve_rfem_runtime_376267de("resolve_rfem_runtime()<br/><small>src/services/rfem_runtime.rs</small>")
-        services_rfem_runtime_rfemmcpserverruntimeadapte_ad0a74e4("from_environment()<br/><small>src/services/rfem_runtime.rs</small>")
-        services_rfem_runtime_rfemruntime_validate_confi_dd9886ea("validate_configuration()<br/><small>src/services/rfem_runtime.rs</small>")
-        services_rfem_runtime_rfeminstallruntime_f293cc1c("RfemInstallRuntime<br/><small>src/services/rfem_runtime.rs</small>")
-        services_rfem_runtime_rfeminstallruntime_preflig_ba7d4110("preflight()<br/><small>src/services/rfem_runtime.rs</small>")
-        services_rfem_runtime_rfemruntime_env_entries_a8ab0338("env_entries()<br/><small>src/services/rfem_runtime.rs</small>")
-        services_rfem_runtime_rfemruntime_official_confi_3acf516a("official_config_ini_candidates()<br/><small>src/services/rfem_runtime.rs</small>")
-        services_rfem_runtime_rfemruntime_official_confi_c8063dd8("official_config_ini_has_api_key()<br/><small>src/services/rfem_runtime.rs</small>")
-        services_rfem_runtime_rfemruntime_preflight_55647c00("preflight()<br/><small>src/services/rfem_runtime.rs</small>")
-        services_rfem_runtime_rfemruntime_preflight_spec_1618801a("preflight_spec()<br/><small>src/services/rfem_runtime.rs</small>")
-        services_rfem_runtime_rfemruntime_validate_confi_33f291b5("validate_configuration_from()<br/><small>src/services/rfem_runtime.rs</small>")
-        services_rfem_runtime_rfemruntime_validate_confi_5de6ec0f("validate_configuration_from_sources()<br/><small>src/services/rfem_runtime.rs</small>")
-        services_rfem_runtime_rfemmcpserverruntimeadapte_7d9ef9a8("install()<br/><small>src/services/rfem_runtime.rs</small>")
-    end
-    subgraph analysis_clustering_src_services_config_store_rs_3e064345["src/services/config_store.rs"]
-        services_config_store_opendesign_data_dir_3ac11909("opendesign_data_dir()<br/><small>src/services/config_store.rs</small>")
-        services_config_store_default_mcp_server_config_8911ada2("server config path()<br/><small>src/services/config_store.rs</small>")
-    end
-    services_config_store_opendesign_data_dir_3ac11909 -->|calls| services_config_store_default_mcp_server_config_8911ada2
+    %% Section: Analysis &amp; Clustering (47 nodes, 104 edges)
+    services_rfem_runtime_rfemmcpserverruntimeadapte_1a925f1e("RfemMcpServerRuntimeAdapter<br/><small>src/services/rfem_runtime.rs</small>")
+    services_rfem_runtime_rfemruntime_551efb75("RfemRuntime<br/><small>src/services/rfem_runtime.rs</small>")
+    services_rfem_runtime_resolve_rfem_install_runti_1e4dccfe("rfem install runtime()<br/><small>src/services/rfem_runtime.rs</small>")
+    services_rfem_runtime_resolve_rfem_runtime_376267de("resolve_rfem_runtime()<br/><small>src/services/rfem_runtime.rs</small>")
+    services_rfem_runtime_rfemmcpserverruntimeadapte_ad0a74e4("from_environment()<br/><small>src/services/rfem_runtime.rs</small>")
+    services_rfem_runtime_rfemruntime_validate_confi_dd9886ea("validate_configuration()<br/><small>src/services/rfem_runtime.rs</small>")
+    services_rfem_runtime_rfeminstallruntime_f293cc1c("RfemInstallRuntime<br/><small>src/services/rfem_runtime.rs</small>")
+    services_rfem_runtime_rfeminstallruntime_preflig_ba7d4110("preflight()<br/><small>src/services/rfem_runtime.rs</small>")
+    services_rfem_runtime_rfemruntime_env_entries_a8ab0338("env_entries()<br/><small>src/services/rfem_runtime.rs</small>")
+    services_rfem_runtime_rfemruntime_official_confi_3acf516a("official_config_ini_candidates()<br/><small>src/services/rfem_runtime.rs</small>")
+    services_rfem_runtime_rfemruntime_official_confi_c8063dd8("official_config_ini_has_api_key()<br/><small>src/services/rfem_runtime.rs</small>")
+    services_rfem_runtime_rfemruntime_preflight_55647c00("preflight()<br/><small>src/services/rfem_runtime.rs</small>")
+    services_rfem_runtime_rfemruntime_preflight_spec_1618801a("preflight_spec()<br/><small>src/services/rfem_runtime.rs</small>")
+    services_rfem_runtime_rfemruntime_validate_confi_33f291b5("validate_configuration_from()<br/><small>src/services/rfem_runtime.rs</small>")
+    services_rfem_runtime_rfemruntime_validate_confi_5de6ec0f("validate_configuration_from_sources()<br/><small>src/services/rfem_runtime.rs</small>")
+    services_rfem_runtime_rfemmcpserverruntimeadapte_7d9ef9a8("install()<br/><small>src/services/rfem_runtime.rs</small>")
+    services_rfem_runtime_rfemmcpserverruntimeadapte_d9599b62("launch_spec()<br/><small>src/services/rfem_runtime.rs</small>")
+    services_rfem_runtime_ini_api_keys_section_has_v_886147e1("section has value()<br/><small>src/services/rfem_runtime.rs</small>")
     services_rfem_runtime_rfeminstallruntime_f293cc1c -->|method| services_rfem_runtime_rfeminstallruntime_preflig_ba7d4110
     services_rfem_runtime_rfemruntime_551efb75 -->|method| services_rfem_runtime_rfemruntime_env_entries_a8ab0338
     services_rfem_runtime_rfemruntime_551efb75 -->|method| services_rfem_runtime_rfemruntime_official_confi_3acf516a
@@ -880,17 +875,21 @@ flowchart LR
     services_rfem_runtime_rfemruntime_551efb75 -->|method| services_rfem_runtime_rfemruntime_validate_confi_33f291b5
     services_rfem_runtime_rfemruntime_551efb75 -->|method| services_rfem_runtime_rfemruntime_validate_confi_5de6ec0f
     services_rfem_runtime_rfemruntime_preflight_spec_1618801a -->|calls| services_rfem_runtime_rfemmcpserverruntimeadapte_7d9ef9a8
+    services_rfem_runtime_rfemruntime_preflight_spec_1618801a -->|calls| services_rfem_runtime_rfemmcpserverruntimeadapte_d9599b62
+    services_rfem_runtime_rfemruntime_validate_confi_dd9886ea -->|calls| services_rfem_runtime_rfemmcpserverruntimeadapte_d9599b62
     services_rfem_runtime_rfemruntime_validate_confi_dd9886ea -->|calls| services_rfem_runtime_rfemruntime_validate_confi_33f291b5
     services_rfem_runtime_rfemruntime_validate_confi_dd9886ea -->|calls| services_rfem_runtime_rfemruntime_validate_confi_5de6ec0f
     services_rfem_runtime_rfemruntime_validate_confi_33f291b5 -->|calls| services_rfem_runtime_rfemruntime_validate_confi_5de6ec0f
     services_rfem_runtime_rfemruntime_validate_confi_5de6ec0f -->|calls| services_rfem_runtime_rfemruntime_env_entries_a8ab0338
     services_rfem_runtime_rfemruntime_validate_confi_5de6ec0f -->|calls| services_rfem_runtime_rfemruntime_official_confi_c8063dd8
+    services_rfem_runtime_rfemruntime_official_confi_c8063dd8 -->|calls| services_rfem_runtime_ini_api_keys_section_has_v_886147e1
     services_rfem_runtime_rfemruntime_official_confi_c8063dd8 -->|calls| services_rfem_runtime_rfemruntime_official_confi_3acf516a
     services_rfem_runtime_rfemmcpserverruntimeadapte_1a925f1e -->|method| services_rfem_runtime_rfemmcpserverruntimeadapte_ad0a74e4
     services_rfem_runtime_rfemmcpserverruntimeadapte_1a925f1e -->|method| services_rfem_runtime_rfemmcpserverruntimeadapte_7d9ef9a8
+    services_rfem_runtime_rfemmcpserverruntimeadapte_1a925f1e -->|method| services_rfem_runtime_rfemmcpserverruntimeadapte_d9599b62
     services_rfem_runtime_rfemmcpserverruntimeadapte_ad0a74e4 -->|calls| services_rfem_runtime_resolve_rfem_install_runti_1e4dccfe
     services_rfem_runtime_rfemmcpserverruntimeadapte_ad0a74e4 -->|calls| services_rfem_runtime_resolve_rfem_runtime_376267de
-    %% Omitted for readability: 31 nodes, 0 edges
+    %% Omitted for readability: 29 nodes, 0 edges
     class services_rfem_runtime_rfemmcpserverruntimeadapte_1a925f1e klass;
     class services_rfem_runtime_rfemruntime_551efb75 klass;
     class services_rfem_runtime_resolve_rfem_install_runti_1e4dccfe function;
@@ -907,8 +906,8 @@ flowchart LR
     class services_rfem_runtime_rfemruntime_validate_confi_33f291b5 function;
     class services_rfem_runtime_rfemruntime_validate_confi_5de6ec0f function;
     class services_rfem_runtime_rfemmcpserverruntimeadapte_7d9ef9a8 function;
-    class services_config_store_opendesign_data_dir_3ac11909 function;
-    class services_config_store_default_mcp_server_config_8911ada2 function;
+    class services_rfem_runtime_rfemmcpserverruntimeadapte_d9599b62 function;
+    class services_rfem_runtime_ini_api_keys_section_has_v_886147e1 api;
     classDef entry fill:#422006,stroke:#fbbf24,color:#fde68a,stroke-width:1px;
     classDef api fill:#450a0a,stroke:#f87171,color:#fee2e2,stroke-width:1px;
     classDef async fill:#2e1065,stroke:#a78bfa,color:#ede9fe,stroke-width:1px;
@@ -932,38 +931,22 @@ flowchart LR
 </tr>
 <tr>
   <td>1</td>
-  <td><code>config_store.rs</code><br><small style="color:var(--muted)">src/services/config_store.rs</small></td>
-  <td><span class="tag tag-hook">UI</span></td>
+  <td><code>Option</code><br><small style="color:var(--muted)"></small></td>
+  <td><span class="tag tag-class">Class</span></td>
   <td>External entry / no inbound edge</td>
-  <td><code>PathBuf</code></td>
-  <td>Reads, resolves, or persists project configuration.</td>
+  <td>No direct outbound edge</td>
+  <td>Option node in project.</td>
 </tr>
 <tr>
   <td>2</td>
-  <td><code>opendesign_data_dir()</code><br><small style="color:var(--muted)">src/services/config_store.rs</small></td>
-  <td><span class="tag tag-func">Function</span></td>
-  <td>External entry / no inbound edge</td>
-  <td><code>server config path()</code><br><small style="color:var(--muted)">src/services/config_store.rs</small></td>
-  <td>opendesign_data_dir() node in src/services/config_store.rs.</td>
-</tr>
-<tr>
-  <td>3</td>
   <td><code>PathBuf</code><br><small style="color:var(--muted)"></small></td>
   <td><span class="tag tag-class">Class</span></td>
-  <td><code>config_store.rs</code><br><small style="color:var(--muted)">src/services/config_store.rs</small></td>
+  <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
   <td>PathBuf node in project.</td>
 </tr>
 <tr>
-  <td>4</td>
-  <td><code>default_mcp_server_config_path()</code><br><small style="color:var(--muted)">src/services/config_store.rs</small></td>
-  <td><span class="tag tag-func">Function</span></td>
-  <td><code>opendesign_data_dir()</code><br><small style="color:var(--muted)">src/services/config_store.rs</small></td>
-  <td>No direct outbound edge</td>
-  <td>Reads, resolves, or persists project configuration.</td>
-</tr>
-<tr>
-  <td>5</td>
+  <td>3</td>
   <td><code>Self</code><br><small style="color:var(--muted)"></small></td>
   <td><span class="tag tag-class">Class</span></td>
   <td>External entry / no inbound edge</td>
@@ -971,7 +954,7 @@ flowchart LR
   <td>Self node in project.</td>
 </tr>
 <tr>
-  <td>6</td>
+  <td>4</td>
   <td><code>rfem_runtime.rs</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
   <td><span class="tag tag-class">Module</span></td>
   <td>External entry / no inbound edge</td>
@@ -979,7 +962,7 @@ flowchart LR
   <td>rfem_runtime.rs node in src/services/rfem_runtime.rs.</td>
 </tr>
 <tr>
-  <td>7</td>
+  <td>5</td>
   <td><code>RfemInstallRuntime</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
   <td><span class="tag tag-class">Class</span></td>
   <td>External entry / no inbound edge</td>
@@ -987,7 +970,7 @@ flowchart LR
   <td>RfemInstallRuntime node in src/services/rfem_runtime.rs.</td>
 </tr>
 <tr>
-  <td>8</td>
+  <td>6</td>
   <td><code>.preflight()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td><code>RfemInstallRuntime</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
@@ -995,7 +978,7 @@ flowchart LR
   <td>.preflight() node in src/services/rfem_runtime.rs.</td>
 </tr>
 <tr>
-  <td>9</td>
+  <td>7</td>
   <td><code>RfemRuntime</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
   <td><span class="tag tag-class">Class</span></td>
   <td>External entry / no inbound edge</td>
@@ -1003,7 +986,7 @@ flowchart LR
   <td>RfemRuntime node in src/services/rfem_runtime.rs.</td>
 </tr>
 <tr>
-  <td>10</td>
+  <td>8</td>
   <td><code>.preflight_spec()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td><code>RfemRuntime</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
@@ -1011,7 +994,7 @@ flowchart LR
   <td>.preflight_spec() node in src/services/rfem_runtime.rs.</td>
 </tr>
 <tr>
-  <td>11</td>
+  <td>9</td>
   <td><code>.preflight()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td><code>RfemRuntime</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
@@ -1019,7 +1002,7 @@ flowchart LR
   <td>.preflight() node in src/services/rfem_runtime.rs.</td>
 </tr>
 <tr>
-  <td>12</td>
+  <td>10</td>
   <td><code>.validate_configuration()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td><code>RfemRuntime</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
@@ -1027,7 +1010,7 @@ flowchart LR
   <td>Reads, resolves, or persists project configuration.</td>
 </tr>
 <tr>
-  <td>13</td>
+  <td>11</td>
   <td><code>.validate_configuration_from()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td><code>RfemRuntime</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small><br><code>validate_configuration()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
@@ -1035,7 +1018,7 @@ flowchart LR
   <td>Reads, resolves, or persists project configuration.</td>
 </tr>
 <tr>
-  <td>14</td>
+  <td>12</td>
   <td><code>.validate_configuration_from_sources()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td><code>RfemRuntime</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small><br><code>validate_configuration()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small><br><code>validate_configuration_from()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
@@ -1043,7 +1026,7 @@ flowchart LR
   <td>Reads, resolves, or persists project configuration.</td>
 </tr>
 <tr>
-  <td>15</td>
+  <td>13</td>
   <td><code>.env_entries()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td><code>RfemRuntime</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small><br><code>validate_configuration_from_sources()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
@@ -1051,7 +1034,7 @@ flowchart LR
   <td>.env_entries() node in src/services/rfem_runtime.rs.</td>
 </tr>
 <tr>
-  <td>16</td>
+  <td>14</td>
   <td><code>.official_config_ini_has_api_key()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
   <td><span class="tag tag-endpoint">API</span></td>
   <td><code>RfemRuntime</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small><br><code>validate_configuration_from_sources()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
@@ -1059,7 +1042,7 @@ flowchart LR
   <td>Reads, resolves, or persists project configuration.</td>
 </tr>
 <tr>
-  <td>17</td>
+  <td>15</td>
   <td><code>.official_config_ini_candidates()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td><code>official_config_ini_has_api_key()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small><br><code>RfemRuntime</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
@@ -1067,7 +1050,7 @@ flowchart LR
   <td>Reads, resolves, or persists project configuration.</td>
 </tr>
 <tr>
-  <td>18</td>
+  <td>16</td>
   <td><code>rfem_exe_path_from_entries()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td><code>official_config_ini_candidates()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
@@ -1075,7 +1058,7 @@ flowchart LR
   <td>rfem_exe_path_from_entries() node in src/services/rfem_runtime.rs.</td>
 </tr>
 <tr>
-  <td>19</td>
+  <td>17</td>
   <td><code>ini_api_keys_section_has_value()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
   <td><span class="tag tag-endpoint">API</span></td>
   <td><code>official_config_ini_has_api_key()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
@@ -1083,7 +1066,7 @@ flowchart LR
   <td>ini_api_keys_section_has_value() node in src/services/rfem_runtime.rs.</td>
 </tr>
 <tr>
-  <td>20</td>
+  <td>18</td>
   <td><code>RfemMcpServerRuntimeAdapter</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
   <td><span class="tag tag-class">Class</span></td>
   <td>External entry / no inbound edge</td>
@@ -1091,7 +1074,7 @@ flowchart LR
   <td>RfemMcpServerRuntimeAdapter node in src/services/rfem_runtime.rs.</td>
 </tr>
 <tr>
-  <td>21</td>
+  <td>19</td>
   <td><code>.from_environment()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td><code>RfemMcpServerRuntimeAdapter</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
@@ -1099,7 +1082,7 @@ flowchart LR
   <td>.from_environment() node in src/services/rfem_runtime.rs.</td>
 </tr>
 <tr>
-  <td>22</td>
+  <td>20</td>
   <td><code>.from_runtimes()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td><code>RfemMcpServerRuntimeAdapter</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
@@ -1107,7 +1090,7 @@ flowchart LR
   <td>.from_runtimes() node in src/services/rfem_runtime.rs.</td>
 </tr>
 <tr>
-  <td>23</td>
+  <td>21</td>
   <td><code>.from_runtime()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td><code>from_runtimes()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small><br><code>RfemMcpServerRuntimeAdapter</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
@@ -1115,7 +1098,7 @@ flowchart LR
   <td>.from_runtime() node in src/services/rfem_runtime.rs.</td>
 </tr>
 <tr>
-  <td>24</td>
+  <td>22</td>
   <td><code>.server_id()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td><code>RfemMcpServerRuntimeAdapter</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
@@ -1123,7 +1106,7 @@ flowchart LR
   <td>.server_id() node in src/services/rfem_runtime.rs.</td>
 </tr>
 <tr>
-  <td>25</td>
+  <td>23</td>
   <td><code>.install()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td><code>preflight_spec()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small><br><code>RfemMcpServerRuntimeAdapter</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
@@ -1131,7 +1114,7 @@ flowchart LR
   <td>.install() node in src/services/rfem_runtime.rs.</td>
 </tr>
 <tr>
-  <td>26</td>
+  <td>24</td>
   <td><code>.launch_spec()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td><code>preflight_spec()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small><br><code>RfemMcpServerRuntimeAdapter</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small><br><code>validate_configuration()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
@@ -1139,7 +1122,7 @@ flowchart LR
   <td>.launch_spec() node in src/services/rfem_runtime.rs.</td>
 </tr>
 <tr>
-  <td>27</td>
+  <td>25</td>
   <td><code>.health_spec()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td><code>RfemMcpServerRuntimeAdapter</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
@@ -1147,7 +1130,7 @@ flowchart LR
   <td>.health_spec() node in src/services/rfem_runtime.rs.</td>
 </tr>
 <tr>
-  <td>28</td>
+  <td>26</td>
   <td><code>.endpoint()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
   <td><span class="tag tag-endpoint">API</span></td>
   <td><code>health_spec()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small><br><code>launch_spec()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small><br><code>RfemMcpServerRuntimeAdapter</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
@@ -1155,7 +1138,7 @@ flowchart LR
   <td>.endpoint() node in src/services/rfem_runtime.rs.</td>
 </tr>
 <tr>
-  <td>29</td>
+  <td>27</td>
   <td><code>resolve_rfem_runtime()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td><code>from_environment()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
@@ -1163,12 +1146,28 @@ flowchart LR
   <td>resolve_rfem_runtime() node in src/services/rfem_runtime.rs.</td>
 </tr>
 <tr>
-  <td>30</td>
+  <td>28</td>
   <td><code>resolve_rfem_install_runtime()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td><code>from_environment()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
   <td><code>configured_or_default()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small><br><code>default_rfem_python_path()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small><br><code>install runtime from()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small><br>+2 more</td>
   <td>resolve_rfem_install_runtime() node in src/services/rfem_runtime.rs.</td>
+</tr>
+<tr>
+  <td>29</td>
+  <td><code>default_rfem_python_path()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
+  <td><span class="tag tag-func">Function</span></td>
+  <td><code>rfem install runtime()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
+  <td><code>workspace_root()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
+  <td>default_rfem_python_path() node in src/services/rfem_runtime.rs.</td>
+</tr>
+<tr>
+  <td>30</td>
+  <td><code>default_rfem_package_dir()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
+  <td><span class="tag tag-func">Function</span></td>
+  <td>External entry / no inbound edge</td>
+  <td><code>default_rfem_env_file_path()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small><br><code>workspace_root()</code><br><small style="color:var(--muted)">src/services/rfem_runtime.rs</small></td>
+  <td>default_rfem_package_dir() node in src/services/rfem_runtime.rs.</td>
 </tr>
 </table>
 
@@ -1179,12 +1178,11 @@ flowchart LR
       <tr><th>File</th><th>Coverage</th></tr>
       <tr><td><code>src/services/rfem_runtime.rs</code></td><td>34 nodes</td></tr>
 <tr><td><code>graphify/references/query.md</code></td><td>9 nodes</td></tr>
-<tr><td><code>src/services/config_store.rs</code></td><td>3 nodes</td></tr>
     </table>
   </div>
   <div class="card">
     <h4>Design Notes</h4>
-    <p>This section comes from graphify community clustering. Relationship summary: calls x33, references x28, contains x23, method x17. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
+    <p>This section comes from graphify community clustering. Relationship summary: references x32, calls x32, contains x21, method x17. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
   </div>
 </div>
 <hr>
@@ -1545,12 +1543,12 @@ flowchart LR
 
 <!-- ====== 6. CLI & Skill Installers ====== -->
 <h2 id="cli-skills">6. CLI &amp; Skill Installers</h2>
-<p>CLI &amp; Skill Installers groups implementation around skills, agent, agents, skillmd, mostly in superpowers/plans/2026-06-24-agent-harness-governance-platform-target-architecture-completion.md, superpowers/specs/2026-06-21-agent-server-mvp-design.md, superpowers/specs/2026-06-26-four-layer-agent-mainline-design.md. This section covers 1927 nodes and 2109 internal edges; the diagram shows only representative relationships to stay readable.</p>
+<p>CLI &amp; Skill Installers groups implementation around skills, agent, agents, skillmd, mostly in superpowers/plans/2026-06-24-agent-harness-governance-platform-target-architecture-completion.md, superpowers/specs/2026-06-21-agent-server-mvp-design.md, superpowers/specs/2026-06-26-four-layer-agent-mainline-design.md. This section covers 1935 nodes and 2148 internal edges; the diagram shows only representative relationships to stay readable.</p>
 
 <div class="mermaid">
 %%{init: {"theme": "dark", "themeVariables": {"fontSize": "15.0px", "fontFamily": "Segoe UI, system-ui, sans-serif", "primaryColor": "#1e293b", "primaryTextColor": "#e2e8f0", "primaryBorderColor": "#38bdf8", "secondaryColor": "#0f172a", "tertiaryColor": "#334155", "lineColor": "#64748b", "textColor": "#e2e8f0"}, "flowchart": {"htmlLabels": true, "curve": "basis", "nodeSpacing": 48, "rankSpacing": 64, "padding": 14, "diagramPadding": 10, "useMaxWidth": true}}}%%
 flowchart LR
-    %% Section: CLI &amp; Skill Installers (1927 nodes, 2109 edges)
+    %% Section: CLI &amp; Skill Installers (1935 nodes, 2148 edges)
     subgraph cli_skills_ui_ux_pro_max_scripts_core_py_d2cbbff3["ui-ux-pro-max/scripts/core.py"]
         agent_skills_ui_ux_pro_max_scripts_core_py_scrip_a9b71578("BM25<br/><small>ui-ux-pro-max/scripts/core.py</small>")
         agent_skills_ui_ux_pro_max_scripts_core_py_scrip_895f3b35("fit()<br/><small>ui-ux-pro-max/scripts/core.py</small>")
@@ -1588,7 +1586,7 @@ flowchart LR
     agent_skills_ui_ux_pro_max_scripts_core_py_scrip_3deeea8d -->|calls| agent_skills_ui_ux_pro_max_scripts_core_py_scrip_6f6490c6
     agent_skills_ui_ux_pro_max_scripts_design_system_7cc107a2 -->|method| agent_skills_ui_ux_pro_max_scripts_design_system_ae698ed8
     agent_skills_ui_ux_pro_max_scripts_design_system_7cc107a2 -->|method| agent_skills_ui_ux_pro_max_scripts_design_system_f63a590f
-    %% Omitted for readability: 1909 nodes, 0 edges
+    %% Omitted for readability: 1917 nodes, 0 edges
     class agent_skills_ui_ux_pro_max_scripts_core_py_scrip_a9b71578 klass;
     class agent_skills_ui_ux_pro_max_scripts_core_py_scrip_895f3b35 function;
     class agent_skills_ui_ux_pro_max_scripts_core_py_scrip_8ec9ee8f function;
@@ -1887,7 +1885,7 @@ flowchart LR
   </div>
   <div class="card">
     <h4>Design Notes</h4>
-    <p>This section comes from graphify community clustering. Relationship summary: contains x1355, references x186, calls x150, implements x113. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
+    <p>This section comes from graphify community clustering. Relationship summary: contains x1351, references x210, calls x161, implements x116. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
   </div>
 </div>
 <hr>
@@ -2243,18 +2241,18 @@ flowchart LR
 
 <!-- ====== 8. Serving API ====== -->
 <h2 id="serve-api">8. Serving API</h2>
-<p>Serving API groups implementation around skills, gemini, pro, max, mostly in ui-ux-pro-max/scripts/design_system.py, superpowers/specs/2026-06-29-tavily-search-tool-design.md, ui-ux-pro-max/scripts/core.py. This section covers 182 nodes and 225 internal edges; the diagram shows only representative relationships to stay readable.</p>
+<p>Serving API groups implementation around skills, gemini, pro, max, mostly in ui-ux-pro-max/scripts/design_system.py, superpowers/specs/2026-06-29-tavily-search-tool-design.md, ui-ux-pro-max/scripts/core.py. This section covers 193 nodes and 244 internal edges; the diagram shows only representative relationships to stay readable.</p>
 
 <div class="mermaid">
 %%{init: {"theme": "dark", "themeVariables": {"fontSize": "15.0px", "fontFamily": "Segoe UI, system-ui, sans-serif", "primaryColor": "#1e293b", "primaryTextColor": "#e2e8f0", "primaryBorderColor": "#38bdf8", "secondaryColor": "#0f172a", "tertiaryColor": "#334155", "lineColor": "#64748b", "textColor": "#e2e8f0"}, "flowchart": {"htmlLabels": true, "curve": "basis", "nodeSpacing": 48, "rankSpacing": 64, "padding": 14, "diagramPadding": 10, "useMaxWidth": true}}}%%
 flowchart LR
-    %% Section: Serving API (182 nodes, 225 edges)
+    %% Section: Serving API (193 nodes, 244 edges)
     subgraph serve_api_ui_ux_pro_max_scripts_core_py_3c5dc460["ui-ux-pro-max/scripts/core.py"]
         gemini_skills_ui_ux_pro_max_scripts_core_py_scri_2fbc2812("BM25<br/><small>ui-ux-pro-max/scripts/core.py</small>")
-        gemini_skills_ui_ux_pro_max_scripts_core_py_scri_be0e4de4("tokenize()<br/><small>ui-ux-pro-max/scripts/core.py</small>")
         gemini_skills_ui_ux_pro_max_scripts_core_py_scri_20946fa5("fit()<br/><small>ui-ux-pro-max/scripts/core.py</small>")
         gemini_skills_ui_ux_pro_max_scripts_core_py_scri_e94f24d3("__init__()<br/><small>ui-ux-pro-max/scripts/core.py</small>")
         gemini_skills_ui_ux_pro_max_scripts_core_py_scri_accf926e("score()<br/><small>ui-ux-pro-max/scripts/core.py</small>")
+        gemini_skills_ui_ux_pro_max_scripts_core_py_scri_be0e4de4("tokenize()<br/><small>ui-ux-pro-max/scripts/core.py</small>")
         gemini_skills_ui_ux_pro_max_scripts_core_py_scri_a87ca12c("_search_csv()<br/><small>ui-ux-pro-max/scripts/core.py</small>")
         gemini_skills_ui_ux_pro_max_scripts_core_py_scri_cdfe7061("_load_csv()<br/><small>ui-ux-pro-max/scripts/core.py</small>")
         gemini_skills_ui_ux_pro_max_scripts_core_py_scri_deb7da87("search()<br/><small>ui-ux-pro-max/scripts/core.py</small>")
@@ -2266,13 +2264,13 @@ flowchart LR
         gemini_skills_ui_ux_pro_max_scripts_design_syste_433ed757("_apply_reasoning()<br/><small>ui-ux-pro-max/scripts/design_system.py</small>")
         gemini_skills_ui_ux_pro_max_scripts_design_syste_31e8df5f("_extract_results()<br/><small>ui-ux-pro-max/scripts/design_system.py</small>")
         gemini_skills_ui_ux_pro_max_scripts_design_syste_acfe205c("_find_reasoning_rule()<br/><small>ui-ux-pro-max/scripts/design_system.py</small>")
-        gemini_skills_ui_ux_pro_max_scripts_design_syste_38a7d7de("generate()<br/><small>ui-ux-pro-max/scripts/design_system.py</small>")
     end
-    subgraph serve_api_src_services_health_check_rs_8ec4e123["src/services/health_check.rs"]
-        services_health_check_mcp_tools_endpoint_healthy_df69d684("endpoint healthy blocking()<br/><small>src/services/health_check.rs</small>")
-        services_health_check_wait_for_mcp_tools_endpoin_90c4090a("mcp tools endpoint()<br/><small>src/services/health_check.rs</small>")
+    subgraph serve_api_dlubal_rfem_dlubal_rfem_mcp_server_py_0b186d47["dlubal-rfem/dlubal_rfem_mcp/server.py"]
+        dlubal_rfem_mcp_server_cfab0cf1("server.py")
+        dlubal_rfem_mcp_server_tool_key_33a2e40b("tool_key()<br/><small>dlubal-rfem/dlubal_rfem_mcp/server.py</small>")
     end
-    dlubal_rfem_mcp_settings_settings_c4e563b6("Settings<br/><small>dlubal-rfem/dlubal_rfem_mcp/settings.py</small>")
+    dlubal_rfem_mcp_init_f8bd39fa("__init__.py")
+    services_health_check_mcp_tools_endpoint_healthy_df69d684("endpoint healthy blocking()<br/><small>src/services/health_check.rs</small>")
     gemini_skills_ui_ux_pro_max_scripts_core_py_scri_2fbc2812 -->|method| gemini_skills_ui_ux_pro_max_scripts_core_py_scri_20946fa5
     gemini_skills_ui_ux_pro_max_scripts_core_py_scri_2fbc2812 -->|method| gemini_skills_ui_ux_pro_max_scripts_core_py_scri_e94f24d3
     gemini_skills_ui_ux_pro_max_scripts_core_py_scri_2fbc2812 -->|method| gemini_skills_ui_ux_pro_max_scripts_core_py_scri_accf926e
@@ -2289,17 +2287,14 @@ flowchart LR
     gemini_skills_ui_ux_pro_max_scripts_design_syste_6f665d12 -->|method| gemini_skills_ui_ux_pro_max_scripts_design_syste_433ed757
     gemini_skills_ui_ux_pro_max_scripts_design_syste_6f665d12 -->|method| gemini_skills_ui_ux_pro_max_scripts_design_syste_31e8df5f
     gemini_skills_ui_ux_pro_max_scripts_design_syste_6f665d12 -->|method| gemini_skills_ui_ux_pro_max_scripts_design_syste_acfe205c
-    gemini_skills_ui_ux_pro_max_scripts_design_syste_6f665d12 -->|method| gemini_skills_ui_ux_pro_max_scripts_design_syste_38a7d7de
     gemini_skills_ui_ux_pro_max_scripts_design_syste_acfe205c -->|calls| gemini_skills_ui_ux_pro_max_scripts_design_syste_433ed757
-    gemini_skills_ui_ux_pro_max_scripts_design_syste_433ed757 -->|calls| gemini_skills_ui_ux_pro_max_scripts_design_syste_38a7d7de
-    gemini_skills_ui_ux_pro_max_scripts_design_syste_31e8df5f -->|calls| gemini_skills_ui_ux_pro_max_scripts_design_syste_38a7d7de
-    services_health_check_wait_for_mcp_tools_endpoin_90c4090a -->|calls| services_health_check_mcp_tools_endpoint_healthy_df69d684
-    %% Omitted for readability: 164 nodes, 0 edges
+    dlubal_rfem_mcp_init_f8bd39fa -->|imports| dlubal_rfem_mcp_server_cfab0cf1
+    %% Omitted for readability: 175 nodes, 0 edges
     class gemini_skills_ui_ux_pro_max_scripts_core_py_scri_2fbc2812 klass;
-    class gemini_skills_ui_ux_pro_max_scripts_core_py_scri_be0e4de4 function;
     class gemini_skills_ui_ux_pro_max_scripts_core_py_scri_20946fa5 function;
     class gemini_skills_ui_ux_pro_max_scripts_core_py_scri_e94f24d3 function;
     class gemini_skills_ui_ux_pro_max_scripts_core_py_scri_accf926e function;
+    class gemini_skills_ui_ux_pro_max_scripts_core_py_scri_be0e4de4 function;
     class gemini_skills_ui_ux_pro_max_scripts_core_py_scri_a87ca12c function;
     class gemini_skills_ui_ux_pro_max_scripts_core_py_scri_cdfe7061 function;
     class gemini_skills_ui_ux_pro_max_scripts_core_py_scri_deb7da87 function;
@@ -2309,10 +2304,10 @@ flowchart LR
     class gemini_skills_ui_ux_pro_max_scripts_design_syste_433ed757 function;
     class gemini_skills_ui_ux_pro_max_scripts_design_syste_31e8df5f function;
     class gemini_skills_ui_ux_pro_max_scripts_design_syste_acfe205c function;
-    class gemini_skills_ui_ux_pro_max_scripts_design_syste_38a7d7de function;
+    class dlubal_rfem_mcp_server_cfab0cf1 module;
+    class dlubal_rfem_mcp_server_tool_key_33a2e40b function;
+    class dlubal_rfem_mcp_init_f8bd39fa module;
     class services_health_check_mcp_tools_endpoint_healthy_df69d684 api;
-    class services_health_check_wait_for_mcp_tools_endpoin_90c4090a api;
-    class dlubal_rfem_mcp_settings_settings_c4e563b6 klass;
     classDef entry fill:#422006,stroke:#fbbf24,color:#fde68a,stroke-width:1px;
     classDef api fill:#450a0a,stroke:#f87171,color:#fee2e2,stroke-width:1px;
     classDef async fill:#2e1065,stroke:#a78bfa,color:#ede9fe,stroke-width:1px;
@@ -2593,19 +2588,19 @@ flowchart LR
   </div>
   <div class="card">
     <h4>Design Notes</h4>
-    <p>This section comes from graphify community clustering. Relationship summary: contains x115, calls x39, explains x27, method x14. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
+    <p>This section comes from graphify community clustering. Relationship summary: contains x120, calls x38, explains x27, references x18. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
   </div>
 </div>
 <hr>
 
 <!-- ====== 9. Tests & Fixtures ====== -->
 <h2 id="tests-fixtures">9. Tests &amp; Fixtures</h2>
-<p>Tests &amp; Fixtures groups implementation around apps, desktop, host, mcp, mostly in components/assistant-ui/thread.tsx, src/services/mcp_server_runtime_registry.rs, src-tauri/tests/rfem_runtime_tests.rs. This section covers 565 nodes and 1182 internal edges; the diagram shows only representative relationships to stay readable.</p>
+<p>Tests &amp; Fixtures groups implementation around apps, desktop, host, mcp, mostly in components/assistant-ui/thread.tsx, src/services/mcp_server_runtime_registry.rs, src-tauri/tests/mcp_server_runtime_tests.rs. This section covers 552 nodes and 1141 internal edges; the diagram shows only representative relationships to stay readable.</p>
 
 <div class="mermaid">
 %%{init: {"theme": "dark", "themeVariables": {"fontSize": "15.0px", "fontFamily": "Segoe UI, system-ui, sans-serif", "primaryColor": "#1e293b", "primaryTextColor": "#e2e8f0", "primaryBorderColor": "#38bdf8", "secondaryColor": "#0f172a", "tertiaryColor": "#334155", "lineColor": "#64748b", "textColor": "#e2e8f0"}, "flowchart": {"htmlLabels": true, "curve": "basis", "nodeSpacing": 48, "rankSpacing": 64, "padding": 14, "diagramPadding": 10, "useMaxWidth": true}}}%%
 flowchart LR
-    %% Section: Tests &amp; Fixtures (565 nodes, 1182 edges)
+    %% Section: Tests &amp; Fixtures (552 nodes, 1141 edges)
     subgraph tests_fixtures_tests_agent_test_params_py_f2da3a43["tests/agent/test_params.py"]
         agent_test_params_assemble_params_0c283fde("_assemble_params()<br/><small>tests/agent/test_params.py</small>")
         agent_test_params_test_backend_param_is_created_1fb0a204("event loop thread()<br/><small>tests/agent/test_params.py</small>")
@@ -2613,16 +2608,16 @@ flowchart LR
         agent_test_params_test_params_keep_disk_skills_r_95620449("skills read only()<br/><small>tests/agent/test_params.py</small>")
         agent_test_params_test_params_mount_disk_skills_33c3c12e("through official backend()<br/><small>tests/agent/test_params.py</small>")
     end
-    subgraph tests_fixtures_tests_agent_test_params_package_b_debe6683["tests/agent/test_params_package_boundaries.py"]
-        agent_test_params_package_boundaries_is_docstrin_a2879755("_is_docstring()<br/><small>tests/agent/test_params_package_boundaries.py</small>")
-        agent_test_params_package_boundaries_test_params_9102e37e("are facades only()<br/><small>tests/agent/test_params_package_boundaries.py</small>")
-        agent_test_params_package_boundaries_is_future_a_ea80e232("_is_future_annotations()<br/><small>tests/agent/test_params_package_boundaries.py</small>")
-        agent_test_params_package_boundaries_is_facade_i_70f8ce16("_is_facade_import()<br/><small>tests/agent/test_params_package_boundaries.py</small>")
-        agent_test_params_package_boundaries_is_all_assi_3ed9f713("_is_all_assignment()<br/><small>tests/agent/test_params_package_boundaries.py</small>")
-    end
     subgraph tests_fixtures_src_services_mcp_server_logs_rs_755ce083["src/services/mcp_server_logs.rs"]
         services_mcp_server_logs_append_mcp_server_log_dc491640("append_mcp_server_log()<br/><small>src/services/mcp_server_logs.rs</small>")
         services_mcp_server_logs_append_and_emit_mcp_ser_6c7f7c26("mcp server log()<br/><small>src/services/mcp_server_logs.rs</small>")
+        services_mcp_server_logs_log_store_d35f00cc("log_store()<br/><small>src/services/mcp_server_logs.rs</small>")
+        services_mcp_server_logs_list_mcp_server_logs_e6466206("list_mcp_server_logs()<br/><small>src/services/mcp_server_logs.rs</small>")
+    end
+    subgraph tests_fixtures_params_model_environment_py_93780133["params/model/environment.py"]
+        model_environment_missingmodelenvironmenterror_90185f32("MissingModelEnvironmentError<br/><small>params/model/environment.py</small>")
+        model_environment_load_model_environment_93e86dca("load_model_environment()<br/><small>params/model/environment.py</small>")
+        model_environment_missingmodelenvironmenterror_i_3eda9f32("__init__()<br/><small>params/model/environment.py</small>")
     end
     src_app_46efd68e("App.tsx")
     dlubal_rfem_mcp_server_create_app_0abf182e("create_app()<br/><small>dlubal-rfem/dlubal_rfem_mcp/server.py</small>")
@@ -2630,29 +2625,29 @@ flowchart LR
     tests_test_app_make_settings_8c335d6f("make_settings()<br/><small>dlubal-rfem/tests/test_app.py</small>")
     assistant_assistantshell_8290e748("AssistantShell.tsx")
     assistant_threadmodelselector_3e45115e("ThreadModelSelector.tsx")
+    model_environment_missingmodelenvironmenterror_90185f32 -->|calls| model_environment_load_model_environment_93e86dca
+    model_environment_missingmodelenvironmenterror_90185f32 -->|method| model_environment_missingmodelenvironmenterror_i_3eda9f32
     agent_test_params_assemble_params_0c283fde -->|calls| agent_test_params_test_backend_param_is_created_1fb0a204
     agent_test_params_assemble_params_0c283fde -->|calls| agent_test_params_test_params_include_official_d_f9636845
     agent_test_params_assemble_params_0c283fde -->|calls| agent_test_params_test_params_keep_disk_skills_r_95620449
     agent_test_params_assemble_params_0c283fde -->|calls| agent_test_params_test_params_mount_disk_skills_33c3c12e
-    agent_test_params_package_boundaries_is_docstrin_a2879755 -->|calls| agent_test_params_package_boundaries_test_params_9102e37e
-    agent_test_params_package_boundaries_is_future_a_ea80e232 -->|calls| agent_test_params_package_boundaries_test_params_9102e37e
-    agent_test_params_package_boundaries_is_facade_i_70f8ce16 -->|calls| agent_test_params_package_boundaries_test_params_9102e37e
-    agent_test_params_package_boundaries_is_all_assi_3ed9f713 -->|calls| agent_test_params_package_boundaries_test_params_9102e37e
     services_mcp_server_logs_append_mcp_server_log_dc491640 -->|calls| services_mcp_server_logs_append_and_emit_mcp_ser_6c7f7c26
+    services_mcp_server_logs_append_mcp_server_log_dc491640 -->|calls| services_mcp_server_logs_log_store_d35f00cc
+    services_mcp_server_logs_list_mcp_server_logs_e6466206 -->|calls| services_mcp_server_logs_log_store_d35f00cc
     src_app_46efd68e -->|imports| assistant_assistantshell_8290e748
-    %% Omitted for readability: 547 nodes, 0 edges
+    %% Omitted for readability: 534 nodes, 0 edges
     class agent_test_params_assemble_params_0c283fde test;
     class agent_test_params_test_backend_param_is_created_1fb0a204 test;
     class agent_test_params_test_params_include_official_d_f9636845 test;
     class agent_test_params_test_params_keep_disk_skills_r_95620449 test;
     class agent_test_params_test_params_mount_disk_skills_33c3c12e test;
-    class agent_test_params_package_boundaries_is_docstrin_a2879755 test;
-    class agent_test_params_package_boundaries_test_params_9102e37e test;
-    class agent_test_params_package_boundaries_is_future_a_ea80e232 test;
-    class agent_test_params_package_boundaries_is_facade_i_70f8ce16 test;
-    class agent_test_params_package_boundaries_is_all_assi_3ed9f713 test;
     class services_mcp_server_logs_append_mcp_server_log_dc491640 function;
     class services_mcp_server_logs_append_and_emit_mcp_ser_6c7f7c26 function;
+    class services_mcp_server_logs_log_store_d35f00cc ui;
+    class services_mcp_server_logs_list_mcp_server_logs_e6466206 function;
+    class model_environment_missingmodelenvironmenterror_90185f32 klass;
+    class model_environment_load_model_environment_93e86dca function;
+    class model_environment_missingmodelenvironmenterror_i_3eda9f32 function;
     class src_app_46efd68e ui;
     class dlubal_rfem_mcp_server_create_app_0abf182e function;
     class dlubal_rfem_mcp_settings_settings_load_4f0d0ed9 function;
@@ -2928,18 +2923,18 @@ flowchart LR
     <table style="width:100%;font-size:0.85rem;">
       <tr><th>File</th><th>Coverage</th></tr>
       <tr><td><code>components/assistant-ui/thread.tsx</code></td><td>25 nodes</td></tr>
-<tr><td><code>src/services/mcp_server_runtime_registry.rs</code></td><td>22 nodes</td></tr>
+<tr><td><code>src/services/mcp_server_runtime_registry.rs</code></td><td>21 nodes</td></tr>
+<tr><td><code>src-tauri/tests/mcp_server_runtime_tests.rs</code></td><td>21 nodes</td></tr>
 <tr><td><code>src-tauri/tests/rfem_runtime_tests.rs</code></td><td>21 nodes</td></tr>
 <tr><td><code>src/assistant/langGraphThreadListAdapter.ts</code></td><td>20 nodes</td></tr>
 <tr><td><code>dlubal-rfem/tests/test_app.py</code></td><td>20 nodes</td></tr>
 <tr><td><code>components/assistant-ui/tool-fallback.tsx</code></td><td>18 nodes</td></tr>
 <tr><td><code>dlubal-rfem/tests/test_session.py</code></td><td>17 nodes</td></tr>
-<tr><td><code>src/assistant/modelCatalog.ts</code></td><td>15 nodes</td></tr>
     </table>
   </div>
   <div class="card">
     <h4>Design Notes</h4>
-    <p>This section comes from graphify community clustering. Relationship summary: contains x411, references x251, calls x193, imports x153. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
+    <p>This section comes from graphify community clustering. Relationship summary: contains x405, references x229, calls x186, imports x150. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
   </div>
 </div>
 <hr>
@@ -4871,73 +4866,63 @@ flowchart LR
 
 <!-- ====== 16. Other ====== -->
 <h2 id="other">16. Other</h2>
-<p>Other groups implementation around agents, skills, references, docs, mostly in superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md, primitives/references/composer.md, primitives/references/mentions.md. This section covers 945 nodes and 868 internal edges; the diagram shows only representative relationships to stay readable.</p>
+<p>Other groups implementation around agents, skills, references, docs, mostly in superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md, primitives/references/composer.md, primitives/references/mentions.md. This section covers 934 nodes and 843 internal edges; the diagram shows only representative relationships to stay readable.</p>
 
 <div class="mermaid">
 %%{init: {"theme": "dark", "themeVariables": {"fontSize": "15.0px", "fontFamily": "Segoe UI, system-ui, sans-serif", "primaryColor": "#1e293b", "primaryTextColor": "#e2e8f0", "primaryBorderColor": "#38bdf8", "secondaryColor": "#0f172a", "tertiaryColor": "#334155", "lineColor": "#64748b", "textColor": "#e2e8f0"}, "flowchart": {"htmlLabels": true, "curve": "basis", "nodeSpacing": 48, "rankSpacing": 64, "padding": 14, "diagramPadding": 10, "useMaxWidth": true}}}%%
 flowchart LR
-    %% Section: Other (945 nodes, 868 edges)
-    subgraph other_dlubal_rfem_dlubal_rfem_mcp_server_py_b984a885["dlubal-rfem/dlubal_rfem_mcp/server.py"]
-        dlubal_rfem_mcp_server_cfab0cf1("server.py")
-        dlubal_rfem_mcp_server_tool_key_33a2e40b("tool_key()<br/><small>dlubal-rfem/dlubal_rfem_mcp/server.py</small>")
-        dlubal_rfem_mcp_server_app_visibility_snapshot_cc238975("app_visibility_snapshot()<br/><small>dlubal-rfem/dlubal_rfem_mcp/server.py</small>")
-        dlubal_rfem_mcp_server_tool_name_from_key_f5c39dfe("tool_name_from_key()<br/><small>dlubal-rfem/dlubal_rfem_mcp/server.py</small>")
-    end
-    subgraph other_External_generated_9e8859fa["External / generated"]
-        fastmcp_d195e1a8("FastMCP")
-        runtimeprovider_90577752("RuntimeProvider")
-        toolannotations_68536a0b("ToolAnnotations")
+    %% Section: Other (934 nodes, 843 edges)
+    subgraph other_assistant_ui_references_architecture_md_79fbbfaf["assistant-ui/references/architecture.md"]
+        references_architecture_public_runtime_api_b5426c69("Public Runtime API<br/><small>assistant-ui/references/architecture.md</small>")
+        references_architecture_runtime_core_f0aeddf1("RuntimeCore Internal State Layer<br/><small>assistant-ui/references/architecture.md</small>")
+        references_architecture_context_hooks_680d2e5b("assistant-ui Context Hooks<br/><small>assistant-ui/references/architecture.md</small>")
+        references_architecture_ui_primitives_3bd12c86("assistant-ui UI Primitives<br/><small>assistant-ui/references/architecture.md</small>")
     end
     subgraph other_diagnosing_bugs_scripts_hitl_loop_template_af26d822["diagnosing-bugs/scripts/hitl-loop.template.sh"]
         d_ai_opendesign_agents_skills_diagnosing_bugs_sc_a1773fca("hitl-loop.template.sh script<br/><small>diagnosing-bugs/scripts/hitl-loop.template.sh</small>")
         scripts_hitl_loop_template_capture_f82a17bf("capture()<br/><small>diagnosing-bugs/scripts/hitl-loop.template.sh</small>")
         scripts_hitl_loop_template_step_a096e762("step()<br/><small>diagnosing-bugs/scripts/hitl-loop.template.sh</small>")
     end
-    subgraph other_dlubal_rfem_dlubal_rfem_mcp_tools_py_7a5df033["dlubal-rfem/dlubal_rfem_mcp/tools.py"]
-        dlubal_rfem_mcp_tools_4cfdfcd0("tools.py")
-        dlubal_rfem_mcp_tools_default_api_inspector_1448f293("default_api_inspector()<br/><small>dlubal-rfem/dlubal_rfem_mcp/tools.py</small>")
-        dlubal_rfem_mcp_tools_register_tools_be6524b9("register_tools()<br/><small>dlubal-rfem/dlubal_rfem_mcp/tools.py</small>")
+    subgraph other_cloud_references_auth_integrations_md_5d1cc2e0["cloud/references/auth-integrations.md"]
+        references_auth_integrations_user_org_scoping_1d4b95b6("Per-User and Per-Organization Thread Sc...<br/><small>cloud/references/auth-integrations.md</small>")
+        references_auth_integrations_reload_on_auth_179d80c0("Thread Reload on Authentication Transition<br/><small>cloud/references/auth-integrations.md</small>")
+    end
+    subgraph other_components_assistant_ui_dot_matrix_tsx_fe9b64a1["components/assistant-ui/dot-matrix.tsx"]
+        assistant_ui_dot_matrix_bang_068ddb9f("BANG<br/><small>components/assistant-ui/dot-matrix.tsx</small>")
+        assistant_ui_dot_matrix_blink_a3f7913a("Blink<br/><small>components/assistant-ui/dot-matrix.tsx</small>")
     end
     subgraph other_components_ui_skeleton_tsx_11963ec8["components/ui/skeleton.tsx"]
         ui_skeleton_af03ce57("skeleton.tsx")
         ui_skeleton_skeleton_534f2370("Skeleton()<br/><small>components/ui/skeleton.tsx</small>")
     end
+    evals_cases_stable_error_behavior_ca25dfdc("Stable Error and Visibility Behavior<br/><small>app/evals/cases.yaml</small>")
+    desktop_host_vite_config_00e404f1("vite.config.ts")
+    references_authorization_jwt_authentication_88daac1c("JWT Cloud Authentication<br/><small>cloud/references/authorization.md</small>")
+    references_persistence_aui_v0_message_format_2ff3f31d("aui/v0 Message Format<br/><small>cloud/references/persistence.md</small>")
     assistant_ui_thread_list_25eb85fd("thread-list.tsx")
-    dlubal_rfem_mcp_init_f8bd39fa("__init__.py")
-    dlubal_rfem_server_a3178018("server.py")
     d_ai_opendesign_agents_skills_diagnosing_bugs_sc_a1773fca -->|calls| scripts_hitl_loop_template_capture_f82a17bf
     d_ai_opendesign_agents_skills_diagnosing_bugs_sc_a1773fca -->|calls| scripts_hitl_loop_template_step_a096e762
-    dlubal_rfem_mcp_server_tool_key_33a2e40b -->|calls| dlubal_rfem_mcp_server_app_visibility_snapshot_cc238975
-    dlubal_rfem_mcp_server_tool_key_33a2e40b -->|calls| dlubal_rfem_mcp_server_tool_name_from_key_f5c39dfe
     assistant_ui_thread_list_25eb85fd -->|imports| ui_skeleton_af03ce57
     assistant_ui_thread_list_25eb85fd -->|imports| ui_skeleton_skeleton_534f2370
-    dlubal_rfem_mcp_init_f8bd39fa -->|imports| dlubal_rfem_mcp_server_cfab0cf1
-    dlubal_rfem_mcp_init_f8bd39fa -->|imports| dlubal_rfem_mcp_tools_4cfdfcd0
-    dlubal_rfem_mcp_server_cfab0cf1 -->|imports| dlubal_rfem_mcp_tools_4cfdfcd0
-    dlubal_rfem_mcp_server_cfab0cf1 -->|imports| dlubal_rfem_mcp_tools_default_api_inspector_1448f293
-    dlubal_rfem_mcp_server_cfab0cf1 -->|imports| dlubal_rfem_mcp_tools_register_tools_be6524b9
-    dlubal_rfem_mcp_server_cfab0cf1 -->|imports| fastmcp_d195e1a8
-    dlubal_rfem_mcp_server_cfab0cf1 -->|imports| dlubal_rfem_server_a3178018
-    fastmcp_d195e1a8 -->|imports| dlubal_rfem_mcp_tools_4cfdfcd0
-    %% Omitted for readability: 927 nodes, 0 edges
-    class dlubal_rfem_mcp_server_cfab0cf1 module;
-    class dlubal_rfem_mcp_server_tool_key_33a2e40b function;
-    class dlubal_rfem_mcp_server_app_visibility_snapshot_cc238975 function;
-    class dlubal_rfem_mcp_server_tool_name_from_key_f5c39dfe function;
-    class fastmcp_d195e1a8 klass;
-    class runtimeprovider_90577752 klass;
-    class toolannotations_68536a0b klass;
+    %% Omitted for readability: 916 nodes, 0 edges
+    class references_architecture_public_runtime_api_b5426c69 api;
+    class references_architecture_runtime_core_f0aeddf1 klass;
+    class references_architecture_context_hooks_680d2e5b ui;
+    class references_architecture_ui_primitives_3bd12c86 function;
     class d_ai_opendesign_agents_skills_diagnosing_bugs_sc_a1773fca function;
     class scripts_hitl_loop_template_capture_f82a17bf function;
     class scripts_hitl_loop_template_step_a096e762 function;
-    class dlubal_rfem_mcp_tools_4cfdfcd0 module;
-    class dlubal_rfem_mcp_tools_default_api_inspector_1448f293 api;
-    class dlubal_rfem_mcp_tools_register_tools_be6524b9 function;
+    class references_auth_integrations_user_org_scoping_1d4b95b6 klass;
+    class references_auth_integrations_reload_on_auth_179d80c0 klass;
+    class assistant_ui_dot_matrix_bang_068ddb9f ui;
+    class assistant_ui_dot_matrix_blink_a3f7913a ui;
     class ui_skeleton_af03ce57 ui;
     class ui_skeleton_skeleton_534f2370 ui;
+    class evals_cases_stable_error_behavior_ca25dfdc klass;
+    class desktop_host_vite_config_00e404f1 module;
+    class references_authorization_jwt_authentication_88daac1c klass;
+    class references_persistence_aui_v0_message_format_2ff3f31d function;
     class assistant_ui_thread_list_25eb85fd ui;
-    class dlubal_rfem_mcp_init_f8bd39fa module;
-    class dlubal_rfem_server_a3178018 module;
     classDef entry fill:#422006,stroke:#fbbf24,color:#fde68a,stroke-width:1px;
     classDef api fill:#450a0a,stroke:#f87171,color:#fee2e2,stroke-width:1px;
     classDef async fill:#2e1065,stroke:#a78bfa,color:#ede9fe,stroke-width:1px;
@@ -4961,6 +4946,174 @@ flowchart LR
 </tr>
 <tr>
   <td>1</td>
+  <td><code>Human-in-the-Loop Tools</code><br><small style="color:var(--muted)">tools/references/human-in-loop.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing Human-in-the-Loop Tools.</td>
+</tr>
+<tr>
+  <td>2</td>
+  <td><code>Contents</code><br><small style="color:var(--muted)">tools/references/human-in-loop.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing Contents.</td>
+</tr>
+<tr>
+  <td>3</td>
+  <td><code>Overview</code><br><small style="color:var(--muted)">tools/references/human-in-loop.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing Overview.</td>
+</tr>
+<tr>
+  <td>4</td>
+  <td><code>Confirmation Pattern</code><br><small style="color:var(--muted)">tools/references/human-in-loop.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing Confirmation Pattern.</td>
+</tr>
+<tr>
+  <td>5</td>
+  <td><code>Selection Pattern</code><br><small style="color:var(--muted)">tools/references/human-in-loop.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing Selection Pattern.</td>
+</tr>
+<tr>
+  <td>6</td>
+  <td><code>Form Input Pattern</code><br><small style="color:var(--muted)">tools/references/human-in-loop.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing Form Input Pattern.</td>
+</tr>
+<tr>
+  <td>7</td>
+  <td><code>Multi-Step Workflow</code><br><small style="color:var(--muted)">tools/references/human-in-loop.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing Multi-Step Workflow.</td>
+</tr>
+<tr>
+  <td>8</td>
+  <td><code>Rating/Feedback Pattern</code><br><small style="color:var(--muted)">tools/references/human-in-loop.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing Rating/Feedback Pattern.</td>
+</tr>
+<tr>
+  <td>9</td>
+  <td><code>Timeout/Auto-Cancel</code><br><small style="color:var(--muted)">tools/references/human-in-loop.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing Timeout/Auto-Cancel.</td>
+</tr>
+<tr>
+  <td>10</td>
+  <td><code>Toolkits</code><br><small style="color:var(--muted)">tools/references/toolkits.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing Toolkits.</td>
+</tr>
+<tr>
+  <td>11</td>
+  <td><code>Contents</code><br><small style="color:var(--muted)">tools/references/toolkits.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing Contents.</td>
+</tr>
+<tr>
+  <td>12</td>
+  <td><code>Toolkit type</code><br><small style="color:var(--muted)">tools/references/toolkits.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing Toolkit type.</td>
+</tr>
+<tr>
+  <td>13</td>
+  <td><code>ToolDefinition fields</code><br><small style="color:var(--muted)">tools/references/toolkits.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing ToolDefinition fields.</td>
+</tr>
+<tr>
+  <td>14</td>
+  <td><code>Mounting with Tools</code><br><small style="color:var(--muted)">tools/references/toolkits.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing Mounting with Tools.</td>
+</tr>
+<tr>
+  <td>15</td>
+  <td><code>Carrying render per tool</code><br><small style="color:var(--muted)">tools/references/toolkits.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing Carrying render per tool.</td>
+</tr>
+<tr>
+  <td>16</td>
+  <td><code>The tool helper</code><br><small style="color:var(--muted)">tools/references/toolkits.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing The tool helper.</td>
+</tr>
+<tr>
+  <td>17</td>
+  <td><code>mcpApp prop</code><br><small style="color:var(--muted)">tools/references/toolkits.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing mcpApp prop.</td>
+</tr>
+<tr>
+  <td>18</td>
+  <td><code>Toolkit vs component tools</code><br><small style="color:var(--muted)">tools/references/toolkits.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing Toolkit vs component tools.</td>
+</tr>
+<tr>
+  <td>19</td>
+  <td><code>Tool Response Channels</code><br><small style="color:var(--muted)">tools/references/human-in-loop.md</small></td>
+  <td><span class="tag tag-class">Class</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Tool Response Channels node in tools/references/human-in-loop.md.</td>
+</tr>
+<tr>
+  <td>20</td>
+  <td><code>Frontend Assistant Tools</code><br><small style="color:var(--muted)">tools/references/make-tool.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing Frontend Assistant Tools.</td>
+</tr>
+<tr>
+  <td>21</td>
+  <td><code>Tool Execution Context</code><br><small style="color:var(--muted)">tools/references/make-tool.md</small></td>
+  <td><span class="tag tag-class">Class</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Tool Execution Context node in tools/references/make-tool.md.</td>
+</tr>
+<tr>
+  <td>22</td>
   <td><code>2026-07-02-deep-agents-backend-memory-design.md</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
   <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
@@ -4968,7 +5121,7 @@ flowchart LR
   <td>Documentation node describing 2026-07-02-deep-agents-backend-memory-design.md.</td>
 </tr>
 <tr>
-  <td>2</td>
+  <td>23</td>
   <td><code>Deep Agents Backend 与 Memory 设计</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
   <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
@@ -4976,7 +5129,7 @@ flowchart LR
   <td>Documentation node describing Deep Agents Backend 与 Memory 设计.</td>
 </tr>
 <tr>
-  <td>3</td>
+  <td>24</td>
   <td><code>背景</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
   <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
@@ -4984,7 +5137,7 @@ flowchart LR
   <td>Documentation node describing 背景.</td>
 </tr>
 <tr>
-  <td>4</td>
+  <td>25</td>
   <td><code>目标</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
   <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
@@ -4992,7 +5145,7 @@ flowchart LR
   <td>Documentation node describing 目标.</td>
 </tr>
 <tr>
-  <td>5</td>
+  <td>26</td>
   <td><code>非目标</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
   <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
@@ -5000,7 +5153,7 @@ flowchart LR
   <td>Documentation node describing 非目标.</td>
 </tr>
 <tr>
-  <td>6</td>
+  <td>27</td>
   <td><code>官方模型</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
   <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
@@ -5008,7 +5161,7 @@ flowchart LR
   <td>Documentation node describing 官方模型.</td>
 </tr>
 <tr>
-  <td>7</td>
+  <td>28</td>
   <td><code>决策</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
   <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
@@ -5016,7 +5169,7 @@ flowchart LR
   <td>Documentation node describing 决策.</td>
 </tr>
 <tr>
-  <td>8</td>
+  <td>29</td>
   <td><code>Backend 形态</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
   <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
@@ -5024,180 +5177,12 @@ flowchart LR
   <td>Documentation node describing Backend 形态.</td>
 </tr>
 <tr>
-  <td>9</td>
+  <td>30</td>
   <td><code>Skills 位置</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
   <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
   <td>Documentation node describing Skills 位置.</td>
-</tr>
-<tr>
-  <td>10</td>
-  <td><code>Memory 位置与 Store Scope</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing Memory 位置与 Store Scope.</td>
-</tr>
-<tr>
-  <td>11</td>
-  <td><code>Store 参数</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing Store 参数.</td>
-</tr>
-<tr>
-  <td>12</td>
-  <td><code>初始 Memory 文件</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing 初始 Memory 文件.</td>
-</tr>
-<tr>
-  <td>13</td>
-  <td><code>备选方案</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing 备选方案.</td>
-</tr>
-<tr>
-  <td>14</td>
-  <td><code>继续省略 Memory</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing 继续省略 Memory.</td>
-</tr>
-<tr>
-  <td>15</td>
-  <td><code>将 Memory 路由到 FilesystemBackend</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing 将 Memory 路由到 FilesystemBackend.</td>
-</tr>
-<tr>
-  <td>16</td>
-  <td><code>将 Skills 移到 StoreBackend</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing 将 Skills 移到 StoreBackend.</td>
-</tr>
-<tr>
-  <td>17</td>
-  <td><code>将 Skills 移到 `.run`</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing 将 Skills 移到 `.run`.</td>
-</tr>
-<tr>
-  <td>18</td>
-  <td><code>实现范围</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing 实现范围.</td>
-</tr>
-<tr>
-  <td>19</td>
-  <td><code>文档影响</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing 文档影响.</td>
-</tr>
-<tr>
-  <td>20</td>
-  <td><code>验证计划</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing 验证计划.</td>
-</tr>
-<tr>
-  <td>21</td>
-  <td><code>待确认问题</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing 待确认问题.</td>
-</tr>
-<tr>
-  <td>22</td>
-  <td><code>dot-matrix.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/dot-matrix.tsx</small></td>
-  <td><span class="tag tag-hook">UI</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Module file in components/assistant-ui/dot-matrix.tsx.</td>
-</tr>
-<tr>
-  <td>23</td>
-  <td><code>DOT_INDEXES</code><br><small style="color:var(--muted)">components/assistant-ui/dot-matrix.tsx</small></td>
-  <td><span class="tag tag-hook">UI</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>DOT_INDEXES node in components/assistant-ui/dot-matrix.tsx.</td>
-</tr>
-<tr>
-  <td>24</td>
-  <td><code>hash()</code><br><small style="color:var(--muted)">components/assistant-ui/dot-matrix.tsx</small></td>
-  <td><span class="tag tag-hook">UI</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Caches analysis results or computes cache keys.</td>
-</tr>
-<tr>
-  <td>25</td>
-  <td><code>glyph()</code><br><small style="color:var(--muted)">components/assistant-ui/dot-matrix.tsx</small></td>
-  <td><span class="tag tag-hook">UI</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>glyph() node in components/assistant-ui/dot-matrix.tsx.</td>
-</tr>
-<tr>
-  <td>26</td>
-  <td><code>CHECK</code><br><small style="color:var(--muted)">components/assistant-ui/dot-matrix.tsx</small></td>
-  <td><span class="tag tag-hook">UI</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>CHECK node in components/assistant-ui/dot-matrix.tsx.</td>
-</tr>
-<tr>
-  <td>27</td>
-  <td><code>CROSS</code><br><small style="color:var(--muted)">components/assistant-ui/dot-matrix.tsx</small></td>
-  <td><span class="tag tag-hook">UI</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>CROSS node in components/assistant-ui/dot-matrix.tsx.</td>
-</tr>
-<tr>
-  <td>28</td>
-  <td><code>BANG</code><br><small style="color:var(--muted)">components/assistant-ui/dot-matrix.tsx</small></td>
-  <td><span class="tag tag-hook">UI</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>BANG node in components/assistant-ui/dot-matrix.tsx.</td>
-</tr>
-<tr>
-  <td>29</td>
-  <td><code>INFO</code><br><small style="color:var(--muted)">components/assistant-ui/dot-matrix.tsx</small></td>
-  <td><span class="tag tag-hook">UI</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>INFO node in components/assistant-ui/dot-matrix.tsx.</td>
-</tr>
-<tr>
-  <td>30</td>
-  <td><code>PAUSE</code><br><small style="color:var(--muted)">components/assistant-ui/dot-matrix.tsx</small></td>
-  <td><span class="tag tag-hook">UI</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>PAUSE node in components/assistant-ui/dot-matrix.tsx.</td>
 </tr>
 </table>
 
@@ -5218,7 +5203,7 @@ flowchart LR
   </div>
   <div class="card">
     <h4>Design Notes</h4>
-    <p>This section comes from graphify community clustering. Relationship summary: contains x771, implements x39, relates x14, references x11. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
+    <p>This section comes from graphify community clustering. Relationship summary: contains x769, implements x35, relates x12, explains x7. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
   </div>
 </div>
 <hr>
@@ -5326,18 +5311,18 @@ flowchart LR
   <div class="card">
     <h4>Graph</h4>
     <table style="width:100%;font-size:0.85rem;">
-      <tr><td>Nodes</td><td>4585</td></tr>
-      <tr><td>Edges</td><td>5935</td></tr>
+      <tr><td>Nodes</td><td>4590</td></tr>
+      <tr><td>Edges</td><td>5952</td></tr>
       <tr><td>Hyperedges</td><td>21</td></tr>
-      <tr><td>Communities</td><td>386</td></tr>
+      <tr><td>Communities</td><td>385</td></tr>
       <tr><td>Documented Sections</td><td>15</td></tr>
     </table>
   </div>
   <div class="card">
     <h4>Edge Confidence</h4>
     <table style="width:100%;font-size:0.85rem;">
-      <tr><td>EXTRACTED</td><td>5707</td></tr>
-      <tr><td>INFERRED</td><td>228</td></tr>
+      <tr><td>EXTRACTED</td><td>5725</td></tr>
+      <tr><td>INFERRED</td><td>227</td></tr>
       <tr><td>AMBIGUOUS</td><td>0</td></tr>
     </table>
   </div>
@@ -5345,7 +5330,7 @@ flowchart LR
 
 <div style="text-align:center; padding:40px 0; color: var(--muted); font-size:0.9rem;">
   <p>Opendesign — Architecture Documentation</p>
-  <p>Generated: 2026-07-06 08:21 UTC · graphify callflow-html</p>
+  <p>Generated: 2026-07-07 05:36 UTC · graphify callflow-html</p>
 </div>
 
 </div><!-- .container -->

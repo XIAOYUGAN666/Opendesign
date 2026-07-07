@@ -1041,7 +1041,7 @@ from app.agent.params.middleware.runtime_model import create_runtime_model_middl
 
 ```python
 return [
-    MissingMcpServerConfigMiddleware(configured_mcp_servers),
+    RuntimeMCPToolsMiddleware(),
     create_runtime_model_middleware(settings, logger),
 ]
 ```

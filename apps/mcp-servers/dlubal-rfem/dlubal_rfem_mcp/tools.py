@@ -6,6 +6,7 @@ import sys
 import threading
 import traceback
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
 from fastmcp import FastMCP
@@ -18,14 +19,15 @@ from .session import RfemSession
 from .settings import Settings
 
 
-TOOL_NAMES = (
-    "dlubal_rfem_health_check",
-    "dlubal_rfem_run_rfem_script",
-    "dlubal_rfem_inspect_rfem_api",
-)
-
-
 RuntimeProvider = Callable[[], tuple[Settings, RfemSession]]
+
+
+@dataclass(frozen=True)
+class RfemToolDefinition:
+    name: str
+    description: str
+    annotations: ToolAnnotations
+    tags: set[str]
 
 
 def read_annotations(title: str) -> ToolAnnotations:
@@ -42,20 +44,37 @@ def destructive_annotations(title: str) -> ToolAnnotations:
     )
 
 
-TOOL_METADATA = {
-    "dlubal_rfem_health_check": (
-        read_annotations("Read RFEM health"),
-        {"rfem", "read", "health"},
+TOOL_DEFINITIONS = {
+    "dlubal_rfem_health_check": RfemToolDefinition(
+        name="dlubal_rfem_health_check",
+        description="Read MCP server and RFEM connection health.",
+        annotations=read_annotations("Read RFEM health"),
+        tags={"rfem", "read", "health"},
     ),
-    "dlubal_rfem_run_rfem_script": (
-        destructive_annotations("Run RFEM script"),
-        {"rfem", "execute", "script", "destructive"},
+    "dlubal_rfem_run_rfem_script": RfemToolDefinition(
+        name="dlubal_rfem_run_rfem_script",
+        description=(
+            "Execute Python against the running RFEM 6 API. "
+            "Available objects are app, rfem, common, and math. Use "
+            "dlubal_rfem_inspect_rfem_api first to confirm exact classes, "
+            "field names, enum values, and app method signatures."
+        ),
+        annotations=destructive_annotations("Run RFEM script"),
+        tags={"rfem", "execute", "script", "destructive"},
     ),
-    "dlubal_rfem_inspect_rfem_api": (
-        read_annotations("Inspect RFEM API"),
-        {"rfem", "read", "schema"},
+    "dlubal_rfem_inspect_rfem_api": RfemToolDefinition(
+        name="dlubal_rfem_inspect_rfem_api",
+        description=(
+            "Look up exact RFEM API field names, enum values, object paths, "
+            "and app method signatures from the installed dlubal.api package. "
+            "This does not connect to RFEM."
+        ),
+        annotations=read_annotations("Inspect RFEM API"),
+        tags={"rfem", "read", "schema"},
     ),
 }
+
+TOOL_NAMES = tuple(TOOL_DEFINITIONS)
 
 
 def default_api_inspector(query: str) -> str:
@@ -72,11 +91,13 @@ def register_tools(
     rfem_module: Any | None = None,
     common_module: Any | None = None,
 ) -> None:
+    health_tool = TOOL_DEFINITIONS["dlubal_rfem_health_check"]
+
     @app.tool(
-        name="dlubal_rfem_health_check",
-        description="Read MCP server and RFEM connection health.",
-        annotations=TOOL_METADATA["dlubal_rfem_health_check"][0],
-        tags=TOOL_METADATA["dlubal_rfem_health_check"][1],
+        name=health_tool.name,
+        description=health_tool.description,
+        annotations=health_tool.annotations,
+        tags=health_tool.tags,
     )
     def tool_health_check() -> dict[str, Any]:
         _, active_session = runtime()
@@ -86,16 +107,13 @@ def register_tools(
             available_tools=TOOL_NAMES,
         )
 
+    script_tool = TOOL_DEFINITIONS["dlubal_rfem_run_rfem_script"]
+
     @app.tool(
-        name="dlubal_rfem_run_rfem_script",
-        description=(
-            "Execute Python against the running RFEM 6 API. "
-            "Available objects are app, rfem, common, and math. Use "
-            "dlubal_rfem_inspect_rfem_api first to confirm exact classes, "
-            "field names, enum values, and app method signatures."
-        ),
-        annotations=TOOL_METADATA["dlubal_rfem_run_rfem_script"][0],
-        tags=TOOL_METADATA["dlubal_rfem_run_rfem_script"][1],
+        name=script_tool.name,
+        description=script_tool.description,
+        annotations=script_tool.annotations,
+        tags=script_tool.tags,
     )
     def tool_run_rfem_script(code: str) -> str:
         _, active_session = runtime()
@@ -163,15 +181,13 @@ def register_tools(
         except Exception as exc:
             return f"CRITICAL: Could not connect to RFEM. Is it running? Error: {exc}"
 
+    inspect_tool = TOOL_DEFINITIONS["dlubal_rfem_inspect_rfem_api"]
+
     @app.tool(
-        name="dlubal_rfem_inspect_rfem_api",
-        description=(
-            "Look up exact RFEM API field names, enum values, object paths, "
-            "and app method signatures from the installed dlubal.api package. "
-            "This does not connect to RFEM."
-        ),
-        annotations=TOOL_METADATA["dlubal_rfem_inspect_rfem_api"][0],
-        tags=TOOL_METADATA["dlubal_rfem_inspect_rfem_api"][1],
+        name=inspect_tool.name,
+        description=inspect_tool.description,
+        annotations=inspect_tool.annotations,
+        tags=inspect_tool.tags,
     )
     def tool_inspect_rfem_api(query: str) -> str:
         return api_inspector(query)

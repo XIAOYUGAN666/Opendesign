@@ -1,13 +1,12 @@
-use std::{collections::HashMap, fs, sync::Arc, time::Duration};
+use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use crate::domain::mcp_server::{McpServerSnapshot, McpVisibleToolsSnapshot};
-use anyhow::{anyhow, Context, Result};
+use anyhow::{anyhow, Result};
 
 use super::{
-    config_store::default_mcp_server_config_path,
     health_check::wait_for_mcp_tools_endpoint,
     mcp_server_logs::append_and_emit_mcp_server_log,
-    mcp_server_runtime::{official_mcp_config_document, McpServerRuntimeAdapter},
+    mcp_server_runtime::McpServerRuntimeAdapter,
     mcp_tool_visibility::{list_visible_mcp_tools, set_mcp_tool_visibility},
     port_allocator::default_rfem_mcp_port,
     process_supervisor::{
@@ -195,7 +194,6 @@ pub async fn start_mcp_server_with_registry_and_logs(
         return Ok(error_snapshot(server_id, health.readiness_error));
     }
 
-    persist_mcp_config(server_id, &launch.endpoint)?;
     append_and_emit_mcp_server_log(
         app_handle.as_ref(),
         server_id,
@@ -238,20 +236,6 @@ pub async fn refresh_mcp_server_health_with_registry(
     } else {
         Ok(snapshot(server_id, "stopped", None, None))
     }
-}
-
-fn persist_mcp_config(server_id: &str, endpoint: &str) -> Result<()> {
-    let path = default_mcp_server_config_path();
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    let config = official_mcp_config_document(server_id, endpoint);
-    fs::write(
-        &path,
-        serde_json::to_string_pretty(&config).context("Failed to serialize MCP server config")?
-            + "\n",
-    )
-    .with_context(|| format!("Failed to write MCP server config: {}", path.display()))
 }
 
 fn error_snapshot(server_id: &str, error: String) -> McpServerSnapshot {

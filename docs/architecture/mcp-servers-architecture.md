@@ -85,7 +85,7 @@ Desktop Host 是本地 MCP server 生命周期控制面。它为每个显式启�
 
 Desktop Host 同时维护本地 stdout/stderr/lifecycle 日志环形缓冲，并通过前端插件详情页提供只读运行日志视图。这些日志属于 desktop-host 私有 runtime state，只用于诊断启动、健康检查和工具 server 输出，不写入 Agent Server config，也不成为 MCP tool schema 来源。
 
-Agent 侧 MCP client 只使用 official MCP config 形态；当前第一方 RFEM 主线固定连接 `http://127.0.0.1:8765/mcp` 并通过 LangChain MCP adapter 加载 tools。在任一路径下，Agent Server 都不读取 MCP server 的本地进程参数、运行日志，也不从本地文件复制工具 schema。
+Agent 侧 MCP client 由 runtime MCP middleware 构造；当前第一方 RFEM 主线固定连接 `http://127.0.0.1:8765/mcp` 并通过 LangChain MCP adapter 加载 tools。在任一路径下，Agent Server 都不读取 MCP server 的本地进程参数、运行日志，也不从本地文件复制工具 schema。
 
 ## FastMCP Rules
 

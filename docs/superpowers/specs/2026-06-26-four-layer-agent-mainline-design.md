@@ -825,7 +825,7 @@ apps/agent-server/
       model/              # model= allowlist and provider profiles
       tools/              # tools= native LangChain tools plus MCP adapter tools
         native.py         # first-party LangChain tool definitions
-        mcp.py            # official MCP config reader and MCP tool loading; no process control
+        mcp.py            # runtime MCP adapter tools; no process control
       system_prompt/      # system_prompt=
       middleware/         # middleware=
         runtime_model.py  # LangChain wrap_model_call middleware for context.model
@@ -856,7 +856,7 @@ apps/agent-server/
 - `desktop-host/src/assistant/modelSelector` 只承担 assistant-ui 官方 Model Selector UI，选项来自后端当前启用的模型 allowlist；它不保存 provider secret，不暴露任意模型参数；
 - `params/model/` 只承担 `model=` 官方参数相关的模型 allowlist、服务端默认模型和 provider-specific 参数配置；
 - `params/middleware/runtime_model.py` 只承担 LangChain `wrap_model_call` middleware，因为它最终归入 `middleware=` 官方参数；
-- `params/tools/mcp.py` 只承担 LangChain MCP client adapter 和 official MCP config 读取，因为它最终归入 `tools=` 官方参数；
+- `params/tools/mcp.py` 只承担 LangChain MCP client adapter，因为它最终归入 `tools=` 官方参数；
 - LangChain tools、MCP adapter tools、Deep Agents skills、subagents、response schemas 和 filesystem permissions 只通过 `create_deep_agent` 官方参数进入主线；
 - `agent-server` 不定义自研 `/chat`、`/resume`、`/runs`、`/stream`，也不维护自研 session/checkpoint/store；
 - `workflows/` 不再承载生产主线；旧 `software_*`、`workspace_file`、RFEM 分流应从该目录删除。

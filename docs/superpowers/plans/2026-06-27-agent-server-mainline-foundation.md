@@ -144,8 +144,6 @@ LANGSMITH_WORKSPACE_ID=
 OPENDESIGN_ENABLED_MODEL_IDS=openai:gpt-5.4-mini-2026-03-17,openai:gpt-5.4-nano-2026-03-17
 OPENDESIGN_DEFAULT_MODEL_ID=openai:gpt-5.4-mini-2026-03-17
 OPENDESIGN_ENABLE_DEEPSEEK=false
-
-OPENDESIGN_MCP_SERVER_CONFIG_PATH=%APPDATA%/OpenDesign/mcp-server-config/current.json
 ```
 
 - [ ] **步骤 5：同步 lock 并运行基线测试**
@@ -706,159 +704,9 @@ git add apps/agent-server/app/agent/mainline/permissions.py apps/agent-server/te
 git commit -m "feat(agent-server): map side effect tools to hitl policy"
 ```
 
-## 任务 5：只从官方 Server Config 加载 MCP Tools
+## 任务 5：固定 Endpoint 的 Runtime MCP Discovery
 
-**文件：**
-- 新建：`apps/agent-server/app/agent/mainline/mcp.py`
-- 新建：`apps/agent-server/tests/agent/mainline/test_mcp.py`
-
-- [ ] **步骤 1：写 MCP 边界测试**
-
-新建 `apps/agent-server/tests/agent/mainline/test_mcp.py`：
-
-```python
-import json
-from pathlib import Path
-
-import pytest
-
-from app.agent.mainline.mcp import McpServerConfigError, read_mcp_server_config
-
-
-def test_reads_only_official_http_config(tmp_path: Path) -> None:
-    path = tmp_path / "mcp.json"
-    path.write_text(
-        json.dumps(
-            {
-                "servers": {
-                    "dlubal-rfem": {
-                        "transport": "http",
-                        "url": "http://127.0.0.1:8765/mcp",
-                        "enabled": True,
-                        "tools": ["dlubal_rfem_health_check"],
-                    }
-                }
-            }
-        ),
-        encoding="utf-8",
-    )
-
-    config = read_mcp_server_config(path)
-
-    assert config == {
-        "dlubal-rfem": {
-            "transport": "http",
-            "url": "http://127.0.0.1:8765/mcp",
-        }
-    }
-
-
-def test_rejects_process_fields(tmp_path: Path) -> None:
-    path = tmp_path / "mcp.json"
-    path.write_text(
-        json.dumps(
-            {
-                "servers": {
-                    "bad": {
-                        "transport": "http",
-                        "url": "http://127.0.0.1:8765/mcp",
-                        "command": "uv",
-                    }
-                }
-            }
-        ),
-        encoding="utf-8",
-    )
-
-    with pytest.raises(McpServerConfigError, match="forbidden"):
-        read_mcp_server_config(path)
-
-
-def test_missing_config_returns_empty_mapping(tmp_path: Path) -> None:
-    assert read_mcp_server_config(tmp_path / "missing.json") == {}
-```
-
-- [ ] **步骤 2：运行测试，确认先失败**
-
-运行：
-
-```powershell
-uv run pytest tests/agent/mainline/test_mcp.py -q
-```
-
-预期：失败，因为 `mainline.mcp` 不存在。
-
-- [ ] **步骤 3：实现官方 config reader**
-
-新建 `apps/agent-server/app/agent/mainline/mcp.py`：
-
-```python
-from __future__ import annotations
-
-import json
-from pathlib import Path
-from typing import Any
-
-from langchain_mcp_adapters.client import MultiServerMCPClient
-
-
-FORBIDDEN_SERVER_FIELDS = {"command", "cwd", "env", "port", "process", "endpointRegistry"}
-
-
-class McpServerConfigError(ValueError):
-    pass
-
-
-def read_mcp_server_config(path: Path) -> dict[str, dict[str, str]]:
-    if not path.exists():
-        return {}
-    data = json.loads(path.read_text(encoding="utf-8"))
-    servers = data.get("servers", {})
-    if not isinstance(servers, dict):
-        raise McpServerConfigError("servers must be an object")
-
-    config: dict[str, dict[str, str]] = {}
-    for name, raw in servers.items():
-        if not isinstance(raw, dict):
-            raise McpServerConfigError(f"{name} config must be an object")
-        forbidden = FORBIDDEN_SERVER_FIELDS.intersection(raw)
-        if forbidden:
-            raise McpServerConfigError(f"{name} contains forbidden process fields: {sorted(forbidden)}")
-        if raw.get("enabled") is False:
-            continue
-        transport = raw.get("transport")
-        url = raw.get("url")
-        if transport != "http" or not isinstance(url, str) or not url.endswith("/mcp"):
-            raise McpServerConfigError(f"{name} must provide official http /mcp config")
-        config[str(name)] = {"transport": "http", "url": url}
-    return config
-
-
-async def load_mcp_tools(server_config: dict[str, dict[str, str]]) -> list[Any]:
-    if not server_config:
-        return []
-    client = MultiServerMCPClient(server_config)
-    return list(await client.get_tools())
-```
-
-- [ ] **步骤 4：运行 MCP 测试**
-
-运行：
-
-```powershell
-uv run pytest tests/agent/mainline/test_mcp.py -q
-```
-
-预期：3 个测试通过。
-
-- [ ] **步骤 5：提交**
-
-运行：
-
-```powershell
-git add apps/agent-server/app/agent/mainline/mcp.py apps/agent-server/tests/agent/mainline/test_mcp.py
-git commit -m "feat(agent-server): load mcp tools from official config"
-```
+历史备注：第一方 RFEM 工具来源已收敛为 Agent Server runtime middleware 固定连接 `http://127.0.0.1:8765/mcp`，通过 `langchain-mcp-adapters` 在模型调用和工具调用运行时发现/执行工具。Desktop/Tauri 只管理本地 FastMCP lifecycle 和 visibility；Agent Server 不从 Desktop Host runtime 文件加载 RFEM tools。
 
 ## 任务 6：组装 Deep Agents 参数
 
@@ -1114,7 +962,6 @@ from typing import Any
 
 from deepagents import create_deep_agent
 
-from app.agent.mainline.mcp import read_mcp_server_config
 from app.agent.mainline.params import assemble_mainline_params
 from app.observability.tracing import configure_observability
 from app.settings import load_settings
@@ -1123,11 +970,8 @@ from app.settings import load_settings
 async def make_agent(config: dict[str, Any] | None = None) -> Any:
     settings = load_settings()
     configure_observability(settings)
-    config_path = Path(config.get("mcp_server_config_path")) if config and config.get("mcp_server_config_path") else Path.cwd() / "mcp-server-config.json"
-    mcp_server_config = read_mcp_server_config(config_path)
     params = await assemble_mainline_params(
         settings=settings,
-        mcp_server_config=mcp_server_config,
         logger=logging.getLogger("agent.mainline"),
     )
     return create_deep_agent(**params)

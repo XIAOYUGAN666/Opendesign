@@ -39,6 +39,6 @@ apps/mcp-servers/dlubal-rfem/
 ## Desktop 集成边界
 
 - 该 package 提供 Dlubal RFEM FastMCP server，本地进程生命周期由 `apps/desktop-host` 管理。
-- Desktop Host 输出的 MCP client config 必须保持 official MCP config 形态：`{"transport":"http","url":"http://127.0.0.1:<port>/mcp"}`。
-- 当前第一方 RFEM Agent Server runtime 固定连接 `http://127.0.0.1:8765/mcp`；`command`、`cwd`、`env`、`port`、process metadata 和运行日志不写入 Agent Server config。
+- `/opendesign/visibility/tools` 是 Desktop/Tauri 本地控制面 route，返回 provider 全量工具及 `enabled` 状态；`enabled=false` 的工具不应出现在 MCP `/mcp` 的 `tools/list` 中，也不应被 Agent Server 调用。
+- 当前第一方 RFEM Agent Server runtime 固定连接 `http://127.0.0.1:8765/mcp`；`command`、`cwd`、`env`、`port`、process metadata 和运行日志不进入 Agent Server。
 - RFEM provider 不是默认主线能力；必须由用户显式启用，并通过 E2E 证据覆盖 `dlubal_rfem_mcp.tools.TOOL_NAMES` 的全部 tools。

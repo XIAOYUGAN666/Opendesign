@@ -55,7 +55,7 @@ context_schema
 http://127.0.0.1:8765/mcp
 ```
 
-Agent Server 不读取 `%APPDATA%/OpenDesign/mcp-server-config/current.json`，不接受 RFEM MCP endpoint 环境变量覆盖，不把 RFEM tools 预注册进启动期 `tools=`，也不从 Desktop Host 私有 runtime state 推断 command、cwd、env、port 或 process id。Desktop Host 负责本地 lifecycle，并通过 FastMCP custom route 查询/切换 server-level visible tools；当前不提供 per-session visibility。
+Agent Server 固定通过 runtime MCP middleware 连接第一方 RFEM endpoint，不接受 RFEM MCP endpoint 环境变量覆盖，不把 RFEM tools 预注册进启动期 `tools=`，也不从 Desktop Host 私有 runtime state 推断 command、cwd、env、port 或 process id。Desktop Host 负责本地 lifecycle，并通过 FastMCP custom route 查询/切换 server-level visible tools；当前不提供 per-session visibility。
 
 已完成：
 

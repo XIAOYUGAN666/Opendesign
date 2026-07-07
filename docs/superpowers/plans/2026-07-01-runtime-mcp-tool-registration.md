@@ -31,7 +31,7 @@
 - 修改 `apps/agent-server/app/agent/params/tools/factory.py`：移除 MCP startup tool loading。
 - 修改 `apps/agent-server/app/agent/params/tools/__init__.py`：停止导出 `load_mcp_tools`。
 - 修改 `apps/agent-server/app/agent/params/assembly.py`：移除 `mcp_server_config` 参数，不再按 MCP tool names 生成 `interrupt_on`。
-- 修改 `apps/agent-server/app/agent/agent.py`：移除 `OPENDESIGN_MCP_SERVER_CONFIG_PATH` / config-file 读取。
+- 修改 `apps/agent-server/app/agent/agent.py`：移除启动期 MCP config 读取。
 - 修改或删除 `apps/agent-server/app/agent/params/tools/mcp.py`：不再作为 RFEM runtime path。
 - 修改 `apps/agent-server/app/agent/params/interrupt_on/policy.py`：删除 RFEM prefix 策略，只保留静态本地工具策略。
 - 新建 `apps/agent-server/tests/agent/test_runtime_mcp_middleware.py`：覆盖 runtime discovery、visibility-hidden tools、annotations policy 和 HITL decisions。
@@ -1513,19 +1513,10 @@ from app.agent.params.middleware.runtime_mcp import (
 
 
 def test_rfem_mcp_endpoint_is_fixed(monkeypatch) -> None:
-    monkeypatch.setenv("OPENDESIGN_MCP_SERVER_CONFIG_PATH", "ignored.json")
     monkeypatch.setenv("RFEM_MCP_ENDPOINT", "http://127.0.0.1:9999/mcp")
 
     assert build_rfem_mcp_server_config()["dlubal_rfem"]["url"] == RFEM_MCP_ENDPOINT
     assert RFEM_MCP_ENDPOINT == "http://127.0.0.1:8765/mcp"
-
-
-def test_agent_server_does_not_read_current_json_for_mcp_tools() -> None:
-    agent_source = Path("app/agent/agent.py").read_text(encoding="utf-8")
-
-    assert "OPENDESIGN_MCP_SERVER_CONFIG_PATH" not in agent_source
-    assert "mcp_server_config_path" not in agent_source
-    assert "read_mcp_server_config" not in agent_source
 ```
 
 - [ ] **步骤 3：运行测试，确认失败**
@@ -1616,7 +1607,7 @@ __all__ = ["create_native_tools", "create_tools_param"]
 
 - [ ] **步骤 6：更新 middleware factory 和 interrupt policy**
 
-在 `middleware/factory.py` 中移除 `MissingMcpServerConfigMiddleware` 和 `configured_mcp_servers` 参数，保留：
+在 `middleware/factory.py` 中移除旧 configured MCP 参数，保留：
 
 ```python
 def create_middleware_param(
@@ -1677,15 +1668,14 @@ git commit -m "refactor: remove startup MCP tool registration"
 
 - [ ] **步骤 1：更新架构事实源**
 
-在 `docs/architecture/windows-desktop-agent-core-loop.md` 中，把“Agent Server 读取 official MCP config / missing MCP config interrupt”的旧描述替换为：
+在 `docs/architecture/windows-desktop-agent-core-loop.md` 中，把旧启动期 MCP config 读取描述替换为：
 
 ```md
 For the first-party `dlubal-rfem` provider, Agent Server uses a fixed local endpoint
 `http://127.0.0.1:8765/mcp` and discovers tools at model/tool-call runtime through
 `langchain-mcp-adapters`. Desktop/Tauri remains the only local process manager and
 controls FastMCP server-level visibility through a local FastMCP custom route.
-Agent Server does not read `%APPDATA%/OpenDesign/mcp-server-config/current.json`,
-does not accept an environment override for this endpoint, and does not pre-register
+Agent Server does not accept an environment override for this endpoint and does not pre-register
 RFEM MCP tools in `create_deep_agent(..., tools=[...])`.
 ```
 

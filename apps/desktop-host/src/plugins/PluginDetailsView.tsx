@@ -179,15 +179,27 @@ export function PluginDetailsView({ pluginId }: PluginDetailsViewProps) {
                   <button
                     type="button"
                     role="switch"
-                    aria-checked="true"
-                    aria-label={"禁用 " + tool.name}
+                    aria-checked={tool.enabled}
+                    aria-label={(tool.enabled ? "禁用 " : "启用 ") + tool.name}
                     disabled={isMutating}
                     onClick={() =>
-                      void manager.setToolVisibility(plugin.id, tool.name, false)
+                      void manager.setToolVisibility(
+                        plugin.id,
+                        tool.name,
+                        !tool.enabled,
+                      )
                     }
-                    className="inline-flex h-6 w-10 shrink-0 items-center rounded-full bg-emerald-600 px-1 disabled:opacity-50"
+                    className={cn(
+                      "inline-flex h-6 w-10 shrink-0 items-center rounded-full px-1 transition-colors disabled:opacity-50",
+                      tool.enabled ? "bg-emerald-600" : "bg-muted-foreground/30",
+                    )}
                   >
-                    <span className="size-4 translate-x-4 rounded-full bg-white" />
+                    <span
+                      className={cn(
+                        "size-4 rounded-full bg-white transition-transform",
+                        tool.enabled && "translate-x-4",
+                      )}
+                    />
                   </button>
                 </li>
               ))}
