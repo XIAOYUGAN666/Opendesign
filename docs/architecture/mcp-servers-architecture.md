@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-07-06
+Last Updated: 2026-07-07
 Scope: `apps/mcp-servers`
 
 `apps/mcp-servers` 存放 OpenDesign 第一方 MCP server 应用。每个子目录都是一个独立 FastMCP package，用自己的 Python runtime、`pyproject.toml`、`uv.lock` 和测试维护工具实现。
@@ -71,22 +71,11 @@ apps/mcp-servers/dlubal-rfem
 
 ## Runtime Contract
 
-Desktop Host 是本地 MCP server 生命周期控制面。它为每个显式启用的 provider 选择端口、工作目录、Python 解释器和环境变量，并在健康检查通过后写入 official MCP client config：
-
-```json
-{
-  "servers": {
-    "dlubal-rfem-mcp_server": {
-      "transport": "http",
-      "url": "http://127.0.0.1:<port>/mcp"
-    }
-  }
-}
-```
+Desktop Host 是本地 MCP server 生命周期控制面。它为每个显式启用的 provider 选择端口、工作目录、Python 解释器和环境变量，并负责启动、停止、健康检查和进程监督。Desktop Host 不写入 Agent Server 消费的 MCP config；Agent Server 只读取自己的 `apps/agent-server/.mcp.json`。
 
 Desktop Host 同时维护本地 stdout/stderr/lifecycle 日志环形缓冲，并通过前端插件详情页提供只读运行日志视图。这些日志属于 desktop-host 私有 runtime state，只用于诊断启动、健康检查和工具 server 输出，不写入 Agent Server config，也不成为 MCP tool schema 来源。
 
-Agent 侧 MCP client 由 runtime MCP middleware 构造；当前第一方 RFEM 主线固定连接 `http://127.0.0.1:8765/mcp` 并通过 LangChain MCP adapter 加载 tools。在任一路径下，Agent Server 都不读取 MCP server 的本地进程参数、运行日志，也不从本地文件复制工具 schema。
+Agent 侧 MCP client 由 runtime MCP middleware 构造；当前只接受 `apps/agent-server/.mcp.json` 中声明的本地 loopback `http` / `sse` endpoint，并通过 LangChain MCP adapter 加载 tools。在任一路径下，Agent Server 都不读取 MCP server 的本地进程参数、运行日志，也不从本地文件复制工具 schema。
 
 ## FastMCP Rules
 

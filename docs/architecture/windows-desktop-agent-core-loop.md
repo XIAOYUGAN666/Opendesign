@@ -23,7 +23,7 @@ LangGraph Agent Server
       -> assemble create_deep_agent official parameters
       -> validate allowlisted runtime model context
       -> load native LangChain tools
-      -> discover first-party RFEM MCP tools at model/tool-call runtime
+      -> discover configured runtime MCP tools at model/tool-call runtime
       -> configure static interrupt_on and annotation-driven runtime MCP HITL policy
       -> omit structured response until a concrete artifact consumer exists
       -> trace/eval
@@ -41,13 +41,13 @@ Deep Agents
 - `apps/agent-server/app/agent/` 是 LangChain OSS 主线的薄组装层，负责把 model allowlist、runtime context、官方 `ModelRetryMiddleware`、仅作用于 `web_search` 的官方 `ToolRetryMiddleware`、native LangChain tools、runtime MCP discovery/execution middleware、Deep Agents skills、subagents、backend 和 `interrupt_on` 传给 `create_deep_agent(...)`；当前不传 `response_format`。
 - Agent Server 由 LangGraph API 以异步 stream run 执行主线；参与模型调用或工具调用的 runtime middleware 只实现 LangChain async hooks（如 `awrap_model_call` / `awrap_tool_call`），不把同步 `wrap_model_call` 作为当前主线兼容入口。
 - `apps/agent-server/app/agent/params/` 是 `create_deep_agent` 参数适配包：`assembly.py` 唯一汇总 kwargs，`coverage.py` 覆盖官方完整参数签名，根目录只保留官方 18 个参数目录，参数目录内部文件只服务对应参数；它不是自研配置框架、连接器层或 workflow 系统。
-- 对第一方 `dlubal-rfem` provider，Agent Server 使用固定本地端点 `http://127.0.0.1:8765/mcp`，并通过 `langchain-mcp-adapters` 在模型调用和工具调用运行时发现/执行工具。Desktop/Tauri 仍是唯一的本地进程管理者，并通过本地 FastMCP custom route 控制 FastMCP server-level visibility。Agent Server 不接受该端点的环境变量覆盖，也不在 `create_deep_agent(..., tools=[...])` 中预注册 RFEM MCP tools。
-- Agent Server 访问固定本地 RFEM MCP endpoint 时使用不读取环境/系统代理的 HTTP client，避免 Windows 系统代理把 `127.0.0.1` MCP Streamable HTTP 请求转发到外部代理并导致 `502 Bad Gateway`。
+- 对第一方本地 MCP provider，Agent Server 从 `apps/agent-server/.mcp.json` 读取官方形态 `mcpServers` 连接配置，只接受 loopback `http` / `sse` endpoint，并通过 `langchain-mcp-adapters` 在模型调用和工具调用运行时发现/执行当前 MCP `tools/list` 可见的工具。Desktop/Tauri 仍是唯一的本地进程管理者，并通过本地 FastMCP custom route 控制 server-side tool visibility。Agent Server 不读取 Desktop Host runtime state，也不通过 `.mcp.json` 管理工具级 enable/disable。
+- Agent Server 访问本地 loopback MCP endpoint 时使用不读取环境/系统代理的 HTTP client，避免 Windows 系统代理把 `127.0.0.1` MCP Streamable HTTP 请求转发到外部代理并导致 `502 Bad Gateway`。
 - 已删除的旧控制面和 RFEM 默认入口不是当前主线事实来源。
 
 当前实现状态：
 
-- 已落地：`make_agent`、model allowlist/runtime context、transient model retry middleware、仅覆盖 `web_search` 的 tool retry middleware、native read-only context tools、runtime RFEM MCP discovery/execution middleware、FastMCP annotations-driven RFEM MCP HITL policy、Desktop/Tauri 可见工具展示、MCP 运行日志查看和 FastMCP server-level visibility 控制、`CompositeBackend(default=StateBackend(), routes={"/skills/": FilesystemBackend(...), "/memories/": StoreBackend(...)})`、磁盘 `/skills/` 入口、Store-backed `/memories/AGENTS.md` memory 参数入口、一个 `context-researcher` subagent、mainline eval canary。
+- 已落地：`make_agent`、model allowlist/runtime context、transient model retry middleware、仅覆盖 `web_search` 的 tool retry middleware、native read-only context tools、runtime MCP config loader 和 discovery/execution registry、FastMCP annotations-driven runtime MCP HITL policy、Desktop/Tauri 可见工具展示、MCP 运行日志查看和 FastMCP server-level visibility 控制、`CompositeBackend(default=StateBackend(), routes={"/skills/": FilesystemBackend(...), "/memories/": StoreBackend(...)})`、磁盘 `/skills/` 入口、Store-backed `/memories/AGENTS.md` memory 参数入口、一个 `context-researcher` subagent、mainline eval canary。
 - 预留或未完成：更多产品/领域 Deep Agents skills 尚未创建；结构化 artifact 输出当前未启用；Knowledge/RAG 只有占位 tool；自动长期记忆总结和写入策略、初始 memory 内容 seed、项目级 skill namespace、生产 auth/authorization、多用户 memory isolation、用户自管理任意 MCP server、remote MCP endpoints、per-session FastMCP visibility 和真实 RFEM E2E 仍需后续补齐。
 
 ## Source Of Truth
@@ -71,11 +71,11 @@ Desktop Host 侧的本地 MCP server 生命周期管理不得替代 Agent Server
 ### MCP Server 控制面边界
 
 - Desktop-host 是本地 MCP server 的唯一 process manager，负责 install/start/stop/health/port/process 和本地 stdout/stderr/lifecycle 日志采集。
-- 对第一方 `dlubal-rfem` provider，Agent Server 固定连接 `http://127.0.0.1:8765/mcp`；它不安装、启动、停止或管理本地 MCP 进程，也不从 Desktop Host runtime state 推断 RFEM endpoint。
+- 对第一方本地 MCP provider，Agent Server 只消费 `apps/agent-server/.mcp.json` 中的 server 连接配置；它不安装、启动、停止或管理本地 MCP 进程，也不从 Desktop Host runtime state 推断 endpoint。
 - 本地 MCP server 的 command、cwd、env、port 和 process id 只存在 desktop-host 私有 runtime state 中，不写入 Agent Server 消费的 config。
 - 本地 MCP server 的运行日志也只存在 desktop-host 私有 runtime state 中；前端插件详情页可以只读查看和清空日志，但这些日志不进入模型上下文、不写入 Agent Server config，也不是 MCP schema 或工具调用协议的一部分。
 - 本地 MCP server 包由 FastMCP 构建；工具 schema、工具列表、annotations、tags 和调用协议来自 FastMCP / MCP，不维护自研 manifest 副本。
-- Desktop/Tauri 只通过 FastMCP custom route 查询/切换 server-level visible tools；当前不是 per-session visibility。该 custom route 返回 provider 全量工具及 `enabled` 状态，用于插件页双向开关；Agent Server 不消费该控制面快照，仍只通过固定 `/mcp` endpoint 的 MCP `tools/list` 发现当前可见工具。
+- Desktop/Tauri 只通过 FastMCP custom route 查询/切换 server-level visible tools；当前不是 per-session visibility。该 custom route 返回 provider 全量工具及 `enabled` 状态，用于插件页双向开关；Agent Server 不消费该控制面快照，仍只通过 `.mcp.json` 中的 MCP endpoint 执行 `tools/list` 发现当前可见工具。
 - `dlubal-rfem` 只作为显式启用的外部 MCP provider 和 E2E 验收对象，不是主线内置工具、默认 provider、内置 skill 或业务 workflow。
 - `dlubal-rfem` 当前工具面是官方最小闭环：`health_check`、`inspect_rfem_api`、`run_rfem_script`。对象 CRUD / Pydantic schema tools 已移除，后续如恢复必须重新设计并提供真实 RFEM E2E 证据。
 
@@ -95,7 +95,7 @@ sequenceDiagram
     Tauri->>Agent: 复用健康 2024 或启动本地 langgraph dev
     UI->>Agent: LangGraph stream run
     Agent->>Mainline: create_deep_agent official params
-    Mainline->>Provider: runtime discover RFEM MCP tools when needed
+    Mainline->>Provider: runtime discover configured MCP tools when needed
     Mainline->>Mainline: context acquisition / todos / subagents / HITL
     Mainline->>Provider: native LangChain or runtime MCP tool call
     Provider-->>Mainline: tool result
@@ -118,13 +118,13 @@ sequenceDiagram
     Proc-->>Runtime: stdout / stderr
     Runtime-->>UI: lifecycle and process log events
     Tauri->>Proc: GET/POST /opendesign/visibility/tools
-    Agent->>Proc: discover/call tools over fixed http://127.0.0.1:8765/mcp
+    Agent->>Proc: discover/call tools over configured loopback MCP endpoint
     Proc-->>Agent: FastMCP tool metadata/result
 ```
 
 ## HITL
 
-软件写入、执行、导出等高风险操作必须通过 LangChain/Deep Agents 官方 HITL / interrupt-resume 语义。内置文件写入工具仍由静态 `interrupt_on` 覆盖；RFEM MCP tools 由 FastMCP `ToolAnnotations` 推导 runtime review policy：read-only tools 不中断，非破坏性写入允许 approve/edit/reject，破坏性或未知风险工具允许 approve/reject。前端只提交 approve/edit/reject/respond，后端按当前 tool call 和 annotations 决定是否执行。
+软件写入、执行、导出等高风险操作必须通过 LangChain/Deep Agents 官方 HITL / interrupt-resume 语义。内置文件写入工具仍由静态 `interrupt_on` 覆盖；Runtime MCP tools 由 FastMCP `ToolAnnotations` 推导 runtime review policy：read-only tools 不中断，非破坏性写入允许 approve/edit/reject，破坏性或未知风险工具允许 approve/reject。前端只提交 approve/edit/reject/respond，后端按当前 tool call 和 annotations 决定是否执行。
 
 ## Persistence
 

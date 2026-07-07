@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-07-06
+Last Updated: 2026-07-07
 Scope: Windows desktop agent mainline
 
 本文档用于本地开发、冒烟测试和手动联调。当前主线覆盖这些路径：
@@ -183,15 +183,15 @@ $env:DLUBAL_RFEM_API_KEY_NAME = "default"
 http://127.0.0.1:8765/mcp
 ```
 
-### 7.2 RFEM runtime MCP endpoint
+### 7.2 Agent Server runtime MCP config
 
-第一方 RFEM MCP path 固定为：
+Agent Server 在运行时读取自己的 MCP 连接配置：
 
 ```txt
-http://127.0.0.1:8765/mcp
+apps/agent-server/.mcp.json
 ```
 
-Agent Server 在运行时通过 `langchain-mcp-adapters` 连接该 endpoint 发现和执行 RFEM MCP tools。手动联调不要设置 `RFEM_MCP_ENDPOINT` 覆盖该 endpoint；Tauri `start_agent_server` 启动 LangGraph dev 时不会注入 RFEM MCP 工具来源。Desktop/Tauri 只管理本地 FastMCP lifecycle 和 visibility，不写出 Agent Server 消费的 MCP 配置文件。
+手动联调时先复制 `apps/agent-server/.mcp.example.json` 为 `.mcp.json`，再确认 Desktop/Tauri 已启动对应 MCP server。示例配置指向第一方 RFEM server 的默认地址 `http://127.0.0.1:8765/mcp`。Agent Server 通过 `langchain-mcp-adapters` 连接 `.mcp.json` 中声明的本地 loopback MCP endpoint 发现和执行 tools。Desktop/Tauri 只管理本地 FastMCP lifecycle 和 visibility，不编辑 Agent Server 的 `.mcp.json`。
 
 ### 7.3 可选调试：手动启动 LangGraph Agent Server
 
@@ -268,12 +268,12 @@ Get-NetTCPConnection -LocalPort 1420 -ErrorAction SilentlyContinue
 优先检查：
 
 1. LangGraph Agent Server 是否在 `127.0.0.1:2024` 运行；正常桌面端会静默启动或复用它，调试时可使用 7.3 的手动命令查看日志。
-2. 如果任务需要 RFEM tools，RFEM MCP server 是否在 `127.0.0.1:8765/mcp` 运行。
+2. 如果任务需要 runtime MCP tools，`apps\agent-server\.mcp.json` 是否存在，且其中声明的 MCP server 是否正在运行。
 3. `apps\agent-server\.env` 是否有可用的 `OPENAI_API_KEY`。
 
-### `127.0.0.1:8765` 连接失败
+### MCP loopback endpoint 连接失败
 
-原因通常是 RFEM MCP server 没有运行，或者 smoke 脚本结束后 server 已停止。
+原因通常是 `.mcp.json` 中声明的 MCP server 没有运行，或者 smoke 脚本结束后 server 已停止。第一方 RFEM 示例默认使用 `127.0.0.1:8765`。
 
 正常桌面路径下，先在插件详情页查看 MCP 运行日志和健康状态；日志会显示 Tauri lifecycle、stdout 和 stderr。需要脱离桌面端诊断时，再手动启动：
 

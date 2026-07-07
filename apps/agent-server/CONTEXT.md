@@ -48,6 +48,6 @@ _Avoid_: 已完成 artifact pipeline、默认 Agent 输出
 
 - Agent Server 不安装、启动、停止、健康检查或监督本地 MCP server 进程。
 - Agent Server 不读取 Desktop Host 私有 lifecycle state，例如 command、cwd、env、process id、port allocation metadata 或 local process supervisor state。
-- 第一方 RFEM MCP tools 通过 MCP adapter 路径在运行时发现和执行，不作为启动期 `tools=` 预注册。
+- Runtime MCP tools 通过 `.mcp.json` 和 MCP adapter 路径在运行时发现和执行，不作为启动期 `tools=` 预注册。
 - `apps/agent-server/app/agent/params/` 必须保持为薄的官方参数适配层，不得演变成自定义框架或产品 workflow router。
 - Knowledge/RAG、自动长期记忆、用户自管理任意 MCP servers、remote MCP endpoints 和 structured artifacts 等预留能力，除非当前代码和架构文档证明已完成，否则不得描述为已完成。
