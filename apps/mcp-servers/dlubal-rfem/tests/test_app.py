@@ -31,9 +31,34 @@ def make_settings(tmp_path: Path) -> Settings:
     return Settings(api_key=SecretStr("secret"))
 
 
+class FakeGeneralSettings:
+    GLOBAL_AXES_ORIENTATION_ZUP = "ZUP"
+
+    def __init__(self, orientation: str) -> None:
+        self.global_axes_orientation = orientation
+
+
+class FakeBaseData:
+    def __init__(self, orientation: str) -> None:
+        self.general_settings = FakeGeneralSettings(orientation)
+
+
+class FakeRfemModule:
+    answer = 7
+
+    class BaseData:
+        GeneralSettings = FakeGeneralSettings
+
+
 class FakeApp:
+    def __init__(self, orientation: str = "DOWN") -> None:
+        self.orientation = orientation
+
     def value(self) -> int:
         return 42
+
+    def get_base_data(self) -> FakeBaseData:
+        return FakeBaseData(self.orientation)
 
 
 def make_session(active_app: object | None = None) -> SimpleNamespace:
@@ -161,6 +186,27 @@ async def test_rfem_tools_have_visibility_group_tags(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
+async def test_run_rfem_script_description_matches_official_guidance(
+    tmp_path: Path,
+) -> None:
+    app = create_app(
+        make_settings(tmp_path),
+        session=make_session(),
+        api_inspector=lambda query: query,
+    )
+
+    tools = await list_tools_by_name(app)
+    description = tools["run_rfem_script"].description
+
+    assert "CRITICAL DATA TYPES (Protobuf gRPC)" in description
+    assert "definition_nodes, nodes, members: ALWAYS int lists" in description
+    assert "Example" in description
+    assert "simply supported beam" in description
+    assert "inspect_rfem_api" in description
+    assert "dlubal_rfem_inspect_rfem_api" not in description
+
+
+@pytest.mark.asyncio
 async def test_fastmcp_visibility_disable_and_enable_tool(tmp_path: Path) -> None:
     app = create_app(
         make_settings(tmp_path),
@@ -266,8 +312,29 @@ async def test_run_rfem_script_executes_in_tools_with_session(tmp_path: Path) ->
             {"code": "print(app.value(), rfem.answer)"},
         )
 
-    assert result.data == "Output:\n42 7\n"
+    assert result.data == "Output:\n[Z-axis: DOWN, gravity_sign=1]\n42 7\n"
     assert connection_count == 1
+
+
+@pytest.mark.asyncio
+async def test_run_rfem_script_exposes_official_orientation_helpers(
+    tmp_path: Path,
+) -> None:
+    app = create_app(
+        make_settings(tmp_path),
+        session=make_session(FakeApp("ZUP")),
+        rfem_module=FakeRfemModule,
+        common_module=SimpleNamespace(),
+        api_inspector=lambda query: query,
+    )
+
+    async with Client(app) as client:
+        result = await client.call_tool(
+            "run_rfem_script",
+            {"code": "print(z_up, gravity_sign, z(3))"},
+        )
+
+    assert result.data == "Output:\n[Z-axis: UP, gravity_sign=-1]\nTrue -1 3\n"
 
 
 @pytest.mark.asyncio
@@ -286,7 +353,7 @@ async def test_run_rfem_script_uses_official_sandbox_surface(tmp_path: Path) -> 
             {"code": "print(getattr(app, 'value')())"},
         )
 
-    assert result.data == "Output:\n42\n"
+    assert result.data == "Output:\n[Z-axis: DOWN, gravity_sign=1]\n42\n"
 
 
 @pytest.mark.asyncio

@@ -46,6 +46,79 @@ def destructive_annotations(title: str) -> ToolAnnotations:
     )
 
 
+RFEM_SCRIPT_TOOL_DESCRIPTION = """Executes Python code against RFEM 6. Use this as the FIRST tool for any RFEM interaction — it connects internally and returns a clear error if RFEM is unreachable.
+
+Available objects: 'app' (RFEM Application), 'rfem' (dlubal.api.rfem module), 'common' (dlubal.api.common module), 'math'.
+No imports or 'with' blocks needed.
+
+CRITICAL DATA TYPES (Protobuf gRPC):
+- definition_nodes, nodes, members: ALWAYS int lists e.g. [1, 2] — NEVER strings!
+- Enum fields: full label string e.g. "ANALYSIS_TYPE_GEOMETRICALLY_LINEAR", "TYPE_BEAM"
+- load_direction: "LOAD_DIRECTION_GLOBAL_Z_OR_USER_DEFINED_W_TRUE_LENGTH"
+
+Example — create a simply supported beam:
+  app.delete_all_objects()
+  app.create_object(rfem.structure_core.Material(no=1, name="S235"))
+  app.create_object(rfem.structure_core.CrossSection(no=1, name="IPE 240", material=1))
+  app.create_object(rfem.structure_core.Node(no=1, coordinate_1=0.0, coordinate_2=0.0, coordinate_3=0.0))
+  app.create_object(rfem.structure_core.Node(no=2, coordinate_1=6.0, coordinate_2=0.0, coordinate_3=0.0))
+  app.create_object(rfem.structure_core.Line(no=1, definition_nodes=[1, 2]))
+  app.create_object(rfem.structure_core.Member(no=1, line=1, cross_section_start=1))
+  app.create_object(rfem.types_for_nodes.NodalSupport(no=1, nodes=[1], spring_x=float('inf'), spring_y=float('inf'), spring_z=float('inf')))
+  app.create_object(rfem.types_for_nodes.NodalSupport(no=2, nodes=[2], spring_y=float('inf'), spring_z=float('inf')))
+  app.create_object(rfem.loading.StaticAnalysisSettings(no=1, analysis_type="ANALYSIS_TYPE_GEOMETRICALLY_LINEAR"))
+  app.create_object(rfem.loading.LoadCase(no=1, name="LC1", static_analysis_settings=1, to_solve=True))
+  app.create_object(rfem.loads.MemberLoad(no=1, load_type="LOAD_TYPE_FORCE", members=[1], load_case=1, load_distribution="LOAD_DISTRIBUTION_UNIFORM", load_direction="LOAD_DIRECTION_GLOBAL_Z_OR_USER_DEFINED_W_TRUE_LENGTH", magnitude=-10000))
+
+Use inspect_rfem_api first to confirm exact installed classes, fields, enum values, relation fields, and app method signatures.
+"""
+
+
+RFEM_INSPECT_TOOL_DESCRIPTION = """Look up the EXACT RFEM API field names, types, enum values, AND app method signatures from the INSTALLED RFEM build — copy them verbatim into run_rfem_script. Deterministic and version-exact; works even when RFEM is NOT running (no connection needed).
+
+Use this to find the precise identifier/signature to type.
+
+Query forms:
+- Object:            inspect_rfem_api("LoadCase")              -> fields with types, enums, relations
+- Object (filtered): inspect_rfem_api("LoadCase weight")       -> only fields matching the term(s)
+- Enum (filtered):   inspect_rfem_api("ActionCategory office") -> matching enum value names (never dumps all 400+)
+- Method:            inspect_rfem_api("set_base_data")         -> the app.* method signature (e.g. keyword-only args)
+- Keyword search:    inspect_rfem_api("concrete addon")        -> ranked matches across classes/fields/enums/methods
+
+Examples that prevent common mistakes:
+- inspect_rfem_api("concrete addon")  -> base_data.addons.concrete_design_active
+- inspect_rfem_api("stress")          -> stress_strain_analysis_active  (NOT stress_analysis_active)
+- inspect_rfem_api("set_base_data")   -> set_base_data(*, base_data=..., ...) — base_data is KEYWORD-only
+- inspect_rfem_api("ActionCategory office") -> the exact enum value to assign to LoadCase.action_category
+"""
+
+
+_ORIENTATION_PREAMBLE = """\
+try:
+    _bd_orient = app.get_base_data()
+    z_up = (_bd_orient.general_settings.global_axes_orientation ==
+            rfem.BaseData.GeneralSettings.GLOBAL_AXES_ORIENTATION_ZUP)
+except Exception:
+    z_up = False
+gravity_sign = -1 if z_up else 1
+z = (lambda h: h) if z_up else (lambda h: -h)
+print("[Z-axis: " + ("UP" if z_up else "DOWN") + ", gravity_sign=" + str(gravity_sign) + "]")
+
+def refresh_orientation():
+    global z_up, gravity_sign, z
+    try:
+        _bd2 = app.get_base_data()
+        z_up = (_bd2.general_settings.global_axes_orientation ==
+                rfem.BaseData.GeneralSettings.GLOBAL_AXES_ORIENTATION_ZUP)
+    except Exception:
+        z_up = False
+    gravity_sign = -1 if z_up else 1
+    z = (lambda h: h) if z_up else (lambda h: -h)
+    print("[Orientation refreshed: Z-" + ("UP" if z_up else "DOWN") + "]")
+
+"""
+
+
 TOOL_DEFINITIONS = {
     "health_check": RfemToolDefinition(
         name="health_check",
@@ -55,22 +128,13 @@ TOOL_DEFINITIONS = {
     ),
     "run_rfem_script": RfemToolDefinition(
         name="run_rfem_script",
-        description=(
-            "Execute Python against the running RFEM 6 API. "
-            "Available objects are app, rfem, common, and math. Use "
-            "inspect_rfem_api first to confirm exact classes, "
-            "field names, enum values, and app method signatures."
-        ),
+        description=RFEM_SCRIPT_TOOL_DESCRIPTION,
         annotations=destructive_annotations("Run RFEM script"),
         tags={"rfem", "execute", "script", "destructive"},
     ),
     "inspect_rfem_api": RfemToolDefinition(
         name="inspect_rfem_api",
-        description=(
-            "Look up exact RFEM API field names, enum values, object paths, "
-            "and app method signatures from the installed dlubal.api package. "
-            "This does not connect to RFEM."
-        ),
+        description=RFEM_INSPECT_TOOL_DESCRIPTION,
         annotations=read_annotations("Inspect RFEM API"),
         tags={"rfem", "read", "schema"},
     ),
@@ -157,7 +221,7 @@ def register_tools(
                     orig = sys.stdout
                     sys.stdout = capture
                     try:
-                        exec(code, safe_globals, safe_globals)
+                        exec(_ORIENTATION_PREAMBLE + code, safe_globals, safe_globals)
                         result_q.put("Success")
                     except Exception:
                         result_q.put(f"RuntimeError: {traceback.format_exc()}")
