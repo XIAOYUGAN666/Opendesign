@@ -4,6 +4,7 @@ import io
 import queue
 import sys
 import threading
+import time
 import traceback
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -14,6 +15,7 @@ from mcp.types import ToolAnnotations
 
 from . import SERVER_VERSION
 from .lifecycle import health_check
+from .logging_config import log_tool_call
 from .sandbox import SAFE_BUILTINS, validate_code_ast
 from .session import RfemSession
 from .settings import Settings
@@ -116,22 +118,29 @@ def register_tools(
         tags=script_tool.tags,
     )
     def tool_run_rfem_script(code: str) -> str:
-        _, active_session = runtime()
-        module = rfem_module
-        common = common_module
-        if module is None:
-            from dlubal.api import rfem as module
-        if common is None:
-            from dlubal.api import common as common
-
-        error = validate_code_ast(
-            code,
-            available_objects="app, rfem, common, math",
-        )
-        if error:
-            return error
+        start = time.monotonic()
 
         try:
+            _, active_session = runtime()
+            module = rfem_module
+            common = common_module
+            if module is None:
+                from dlubal.api import rfem as module
+            if common is None:
+                from dlubal.api import common as common
+
+            error = validate_code_ast(
+                code,
+                available_objects="app, rfem, common, math",
+            )
+            if error:
+                log_tool_call(
+                    "run_rfem_script",
+                    (time.monotonic() - start) * 1000,
+                    False,
+                )
+                return error
+
             with active_session.connection() as active_app:
                 safe_globals = {
                     "__builtins__": SAFE_BUILTINS.copy(),
@@ -159,7 +168,9 @@ def register_tools(
                 t.start()
                 t.join(timeout=120)
 
+                duration_ms = (time.monotonic() - start) * 1000
                 if t.is_alive():
+                    log_tool_call("run_rfem_script", duration_ms, False)
                     return (
                         "TimeoutError: Script exceeded 120s. Calculation may "
                         "still be running in the background."
@@ -169,16 +180,28 @@ def register_tools(
                 output = capture.getvalue()
 
                 if status == "Success":
+                    log_tool_call("run_rfem_script", duration_ms, True)
                     return (
                         f"Output:\n{output}"
                         if output.strip()
                         else "Command executed. (No textual output)"
                     )
 
+                log_tool_call("run_rfem_script", duration_ms, False)
                 return status
         except RuntimeError as exc:
+            log_tool_call(
+                "run_rfem_script",
+                (time.monotonic() - start) * 1000,
+                False,
+            )
             return f"CRITICAL: {exc}"
         except Exception as exc:
+            log_tool_call(
+                "run_rfem_script",
+                (time.monotonic() - start) * 1000,
+                False,
+            )
             return f"CRITICAL: Could not connect to RFEM. Is it running? Error: {exc}"
 
     inspect_tool = TOOL_DEFINITIONS["inspect_rfem_api"]
@@ -190,4 +213,19 @@ def register_tools(
         tags=inspect_tool.tags,
     )
     def tool_inspect_rfem_api(query: str) -> str:
-        return api_inspector(query)
+        start = time.monotonic()
+        try:
+            result = api_inspector(query)
+            log_tool_call(
+                "inspect_rfem_api",
+                (time.monotonic() - start) * 1000,
+                True,
+            )
+            return result
+        except Exception as exc:
+            log_tool_call(
+                "inspect_rfem_api",
+                (time.monotonic() - start) * 1000,
+                False,
+            )
+            return f"inspect_rfem_api error: {exc}"

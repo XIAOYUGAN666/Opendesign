@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import inspect
+import json
+import logging
 import re
 from contextlib import contextmanager
 from pathlib import Path
@@ -46,6 +48,41 @@ async def list_tools_by_name(app) -> dict[str, object]:
     maybe_tools = app.list_tools()
     tools = await maybe_tools if inspect.isawaitable(maybe_tools) else maybe_tools
     return {tool.name: tool for tool in tools}
+
+
+def audit_records(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
+    return [
+        record
+        for record in caplog.records
+        if record.name == "dlubal_rfem_mcp.audit"
+    ]
+
+
+def test_json_formatter_emits_safe_audit_fields() -> None:
+    from dlubal_rfem_mcp.logging_config import JSONFormatter
+
+    record = logging.LogRecord(
+        "dlubal_rfem_mcp.audit",
+        logging.INFO,
+        __file__,
+        1,
+        "Tool call: %s (%.0fms, %s)",
+        ("run_rfem_script", 12.3, "ok"),
+        None,
+    )
+    record.tool_name = "run_rfem_script"
+    record.duration_ms = 12
+    record.success = True
+
+    payload = json.loads(JSONFormatter().format(record))
+
+    assert payload["logger"] == "dlubal_rfem_mcp.audit"
+    assert payload["tool_name"] == "run_rfem_script"
+    assert payload["duration_ms"] == 12
+    assert payload["success"] is True
+    assert "api_key" not in payload
+    assert "client_ip" not in payload
+    assert "error_kind" not in payload
 
 
 def test_tool_names_define_fastmcp_provider_contract() -> None:
@@ -270,6 +307,126 @@ async def test_run_rfem_script_returns_runtime_error_text(tmp_path: Path) -> Non
 
     assert "RuntimeError:" in result.data
     assert "ValueError: visible-details" in result.data
+
+
+@pytest.mark.asyncio
+async def test_run_rfem_script_audits_success_without_script_body(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    app = create_app(
+        make_settings(tmp_path),
+        session=make_session(FakeApp()),
+        rfem_module=SimpleNamespace(),
+        common_module=SimpleNamespace(),
+        api_inspector=lambda query: query,
+    )
+
+    with caplog.at_level(logging.INFO, logger="dlubal_rfem_mcp.audit"):
+        async with Client(app) as client:
+            result = await client.call_tool(
+                "run_rfem_script",
+                {"code": "print('secret-script-body')"},
+            )
+
+    assert "secret-script-body" in result.data
+    records = audit_records(caplog)
+    assert len(records) == 1
+    assert records[0].tool_name == "run_rfem_script"
+    assert records[0].success is True
+    assert isinstance(records[0].duration_ms, int)
+    assert "secret-script-body" not in records[0].getMessage()
+    assert not hasattr(records[0], "api_key")
+    assert not hasattr(records[0], "client_ip")
+    assert not hasattr(records[0], "error_kind")
+
+
+@pytest.mark.asyncio
+async def test_run_rfem_script_audits_sandbox_rejection(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    app = create_app(
+        make_settings(tmp_path),
+        session=make_session(FakeApp()),
+        rfem_module=SimpleNamespace(),
+        common_module=SimpleNamespace(),
+        api_inspector=lambda query: query,
+    )
+
+    with caplog.at_level(logging.INFO, logger="dlubal_rfem_mcp.audit"):
+        async with Client(app) as client:
+            result = await client.call_tool(
+                "run_rfem_script",
+                {"code": "open('secret.txt')"},
+            )
+
+    assert "Access to 'open' is not allowed." in result.data
+    records = audit_records(caplog)
+    assert len(records) == 1
+    assert records[0].tool_name == "run_rfem_script"
+    assert records[0].success is False
+    assert "secret.txt" not in records[0].getMessage()
+
+
+@pytest.mark.asyncio
+async def test_inspect_rfem_api_audits_success_and_failure(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    app = create_app(
+        make_settings(tmp_path),
+        session=make_session(),
+        api_inspector=lambda query: "LoadCase fields",
+    )
+
+    with caplog.at_level(logging.INFO, logger="dlubal_rfem_mcp.audit"):
+        async with Client(app) as client:
+            result = await client.call_tool("inspect_rfem_api", {"query": "LoadCase"})
+
+    assert result.data == "LoadCase fields"
+    records = audit_records(caplog)
+    assert len(records) == 1
+    assert records[0].tool_name == "inspect_rfem_api"
+    assert records[0].success is True
+
+    def failing_inspector(_: str) -> str:
+        raise RuntimeError("inspect boom")
+
+    failing_app = create_app(
+        make_settings(tmp_path),
+        session=make_session(),
+        api_inspector=failing_inspector,
+    )
+    caplog.clear()
+
+    with caplog.at_level(logging.INFO, logger="dlubal_rfem_mcp.audit"):
+        async with Client(failing_app) as client:
+            failed = await client.call_tool("inspect_rfem_api", {"query": "LoadCase"})
+
+    assert "inspect_rfem_api error: inspect boom" == failed.data
+    records = audit_records(caplog)
+    assert len(records) == 1
+    assert records[0].tool_name == "inspect_rfem_api"
+    assert records[0].success is False
+
+
+@pytest.mark.asyncio
+async def test_health_check_does_not_emit_tool_audit_log(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    app = create_app(
+        make_settings(tmp_path),
+        session=make_session(),
+        api_inspector=lambda query: query,
+    )
+
+    with caplog.at_level(logging.INFO, logger="dlubal_rfem_mcp.audit"):
+        async with Client(app) as client:
+            await client.call_tool("health_check", {})
+
+    assert audit_records(caplog) == []
 
 
 def test_server_tool_names_are_openai_function_compatible() -> None:
