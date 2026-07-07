@@ -1,45 +1,45 @@
-# Runtime MCP Config Registry Implementation Plan
+# 运行时 MCP 配置注册表实施计划
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **给智能体执行者：** 必须使用子技能：`superpowers:subagent-driven-development`（推荐）或 `superpowers:executing-plans`，按任务逐项实施本计划。步骤使用复选框（`- [ ]`）语法跟踪。
 
-**Goal:** Build Agent Server runtime MCP discovery from `apps/agent-server/.mcp.json`, remove RFEM-only tool-name logic, and scope MCP execution through a run-scoped registry.
+**目标：** 基于 `apps/agent-server/.mcp.json` 构建 Agent Server 运行时 MCP 工具发现，移除 RFEM-only 工具名逻辑，并通过 run-scoped registry 限定 MCP 工具执行范围。
 
-**Architecture:** Agent Server reads a local `.mcp.json` server-connection config, validates only loopback `http`/`sse` entries, discovers tools through `langchain-mcp-adapters`, and stores discovered MCP tools in an in-memory run registry keyed by LangGraph `run_id`. Desktop/Tauri remains the only tool enable/disable control plane; Agent Server consumes only MCP `tools/list`.
+**架构：** Agent Server 读取本地 `.mcp.json` server 连接配置，只校验 loopback `http`/`sse` entry，通过 `langchain-mcp-adapters` 发现工具，并把已发现 MCP 工具存入以内存维护、以 LangGraph `run_id` 为 key 的 run registry。Desktop/Tauri 仍是唯一的工具启用/禁用控制面；Agent Server 只消费 MCP `tools/list`。
 
-**Tech Stack:** Python 3.12.10, uv, LangChain middleware, LangGraph runtime, `langchain-mcp-adapters`, FastMCP/MCP protocol, pytest.
+**技术栈：** Python 3.12.10、uv、LangChain middleware、LangGraph runtime、`langchain-mcp-adapters`、FastMCP/MCP protocol、pytest。
 
-## Global Constraints
+## 全局约束
 
-- `apps/agent-server/.mcp.json` is local private config and must not be committed.
-- `apps/agent-server/.mcp.example.json` is committed and documents the RFEM local provider.
-- Agent Server reads MCP config only from `apps/agent-server/.mcp.json`.
-- First version supports only `http` and `sse` transports with loopback URLs.
-- First version rejects `stdio`, remote URLs, `headers`, `env`, `command`, `args`, `auth`, `oauth`, `allowedTools`, and `disabledTools`.
-- Agent Server does not set `tool_name_prefix`; keep the official `MultiServerMCPClient` default.
-- Desktop/Tauri visibility is the only tool-level enablement control.
-- Runtime MCP tools use annotations-driven HITL approval.
-- Native tools must pass through when they are not in the runtime MCP registry.
-- Local MCP HTTP/SSE clients must use `trust_env=False`.
+- `apps/agent-server/.mcp.json` 是本地私有配置，不得提交。
+- `apps/agent-server/.mcp.example.json` 提交到仓库，并记录 RFEM 本地 provider 示例。
+- Agent Server 只从 `apps/agent-server/.mcp.json` 读取 MCP 配置。
+- 第一版只支持 loopback URL 的 `http` 和 `sse` transport。
+- 第一版拒绝 `stdio`、remote URLs、`headers`、`env`、`command`、`args`、`auth`、`oauth`、`allowedTools`、`disabledTools`。
+- Agent Server 不设置 `tool_name_prefix`；保留官方 `MultiServerMCPClient` 默认行为。
+- Desktop/Tauri visibility 是唯一工具级启用控制。
+- 运行时 MCP tools 使用 annotations-driven HITL approval。
+- 当工具不在 runtime MCP registry 中时，native tools 必须透传。
+- 本地 MCP HTTP/SSE clients 必须使用 `trust_env=False`。
 
 ---
 
-## File Structure
+## 文件结构
 
-- Create `apps/agent-server/app/agent/params/middleware/runtime_mcp_config.py`
-  - Owns `.mcp.json` path resolution, JSON loading, validation, mtime snapshot caching, no-proxy HTTP client factory, and `MultiServerMCPClient` config creation.
-- Modify `apps/agent-server/app/agent/params/middleware/runtime_mcp.py`
-  - Owns runtime MCP registry, model-call injection, tool-call scoping, and generic annotations-driven HITL.
-- Modify `apps/agent-server/tests/agent/test_runtime_mcp_middleware.py`
-  - Replaces RFEM-only middleware tests with config/registry-aware middleware tests.
-- Modify `apps/agent-server/tests/agent/test_mcp.py`
-  - Replaces fixed endpoint test with `.mcp.example.json` and local config behavior tests.
-- Create `apps/agent-server/tests/agent/test_runtime_mcp_config.py`
-  - Covers config loader validation, unsupported fields, loopback rules, mtime caching, and client config construction.
-- Create `apps/agent-server/.mcp.example.json`
-  - RFEM example config with only `type` and `url`.
-- Modify `.gitignore`
-  - Ignore `.mcp.json` while leaving `.mcp.example.json` trackable.
-- Modify current-state docs:
+- 创建 `apps/agent-server/app/agent/params/middleware/runtime_mcp_config.py`
+  - 负责 `.mcp.json` path resolution、JSON loading、validation、mtime snapshot caching、no-proxy HTTP client factory，以及 `MultiServerMCPClient` config 创建。
+- 修改 `apps/agent-server/app/agent/params/middleware/runtime_mcp.py`
+  - 负责 runtime MCP registry、model-call injection、tool-call scoping，以及通用 annotations-driven HITL。
+- 修改 `apps/agent-server/tests/agent/test_runtime_mcp_middleware.py`
+  - 用 config/registry-aware middleware tests 替换 RFEM-only middleware tests。
+- 修改 `apps/agent-server/tests/agent/test_mcp.py`
+  - 用 `.mcp.example.json` 和本地配置行为测试替换固定 endpoint 测试。
+- 创建 `apps/agent-server/tests/agent/test_runtime_mcp_config.py`
+  - 覆盖 config loader validation、unsupported fields、loopback rules、mtime caching 和 client config construction。
+- 创建 `apps/agent-server/.mcp.example.json`
+  - 只包含 `type` 和 `url` 的 RFEM 示例配置。
+- 修改 `.gitignore`
+  - 忽略 `.mcp.json`，同时保持 `.mcp.example.json` 可追踪。
+- 修改当前态文档：
   - `docs/architecture/windows-desktop-agent-core-loop.md`
   - `docs/architecture/agent-server-architecture.md`
   - `docs/current-architecture.md`
@@ -47,26 +47,26 @@
 
 ---
 
-### Task 1: Add Agent Server MCP Config Loader
+### 任务 1：添加 Agent Server MCP Config Loader
 
-**Files:**
-- Create: `apps/agent-server/app/agent/params/middleware/runtime_mcp_config.py`
-- Create: `apps/agent-server/tests/agent/test_runtime_mcp_config.py`
-- Create: `apps/agent-server/.mcp.example.json`
-- Modify: `.gitignore`
+**文件：**
+- 创建：`apps/agent-server/app/agent/params/middleware/runtime_mcp_config.py`
+- 创建：`apps/agent-server/tests/agent/test_runtime_mcp_config.py`
+- 创建：`apps/agent-server/.mcp.example.json`
+- 修改：`.gitignore`
 
-**Interfaces:**
-- Produces: `RuntimeMCPServerConfig(name: str, transport: str, url: str)`
-- Produces: `RuntimeMCPConfigSnapshot(path: Path, mtime_ns: int | None, servers: tuple[RuntimeMCPServerConfig, ...], errors: tuple[str, ...])`
-- Produces: `RuntimeMCPConfigSource(path: Path | None = None, logger: logging.Logger | None = None).get_snapshot() -> RuntimeMCPConfigSnapshot`
-- Produces: `build_mcp_server_config(server: RuntimeMCPServerConfig) -> dict[str, Any]`
-- Produces: `create_runtime_mcp_client(connections: dict[str, dict[str, Any]]) -> MultiServerMCPClient`
-- Produces: `create_local_mcp_http_client(...) -> httpx.AsyncClient`
-- Consumes: `langchain_mcp_adapters.client.MultiServerMCPClient`
+**接口：**
+- 产出：`RuntimeMCPServerConfig(name: str, transport: str, url: str)`
+- 产出：`RuntimeMCPConfigSnapshot(path: Path, mtime_ns: int | None, servers: tuple[RuntimeMCPServerConfig, ...], errors: tuple[str, ...])`
+- 产出：`RuntimeMCPConfigSource(path: Path | None = None, logger: logging.Logger | None = None).get_snapshot() -> RuntimeMCPConfigSnapshot`
+- 产出：`build_mcp_server_config(server: RuntimeMCPServerConfig) -> dict[str, Any]`
+- 产出：`create_runtime_mcp_client(connections: dict[str, dict[str, Any]]) -> MultiServerMCPClient`
+- 产出：`create_local_mcp_http_client(...) -> httpx.AsyncClient`
+- 消费：`langchain_mcp_adapters.client.MultiServerMCPClient`
 
-- [ ] **Step 1: Write failing config loader tests**
+- [ ] **步骤 1：编写失败的 config loader 测试**
 
-Create `apps/agent-server/tests/agent/test_runtime_mcp_config.py` with these tests:
+创建 `apps/agent-server/tests/agent/test_runtime_mcp_config.py`，内容如下：
 
 ```python
 from __future__ import annotations
@@ -252,20 +252,20 @@ async def test_local_mcp_http_client_ignores_system_proxy_settings() -> None:
         await client.aclose()
 ```
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [ ] **步骤 2：运行测试，确认当前失败**
 
-Run:
+运行：
 
 ```powershell
 cd D:\AI\Opendesign\apps\agent-server
 uv run python -m pytest tests/agent/test_runtime_mcp_config.py -q
 ```
 
-Expected: FAIL with `ModuleNotFoundError: No module named 'app.agent.params.middleware.runtime_mcp_config'`.
+预期：失败，错误包含 `ModuleNotFoundError: No module named 'app.agent.params.middleware.runtime_mcp_config'`。
 
-- [ ] **Step 3: Add `.mcp.example.json` and ignore local `.mcp.json`**
+- [ ] **步骤 3：添加 `.mcp.example.json` 并忽略本地 `.mcp.json`**
 
-Create `apps/agent-server/.mcp.example.json`:
+创建 `apps/agent-server/.mcp.example.json`：
 
 ```json
 {
@@ -278,7 +278,7 @@ Create `apps/agent-server/.mcp.example.json`:
 }
 ```
 
-Modify `.gitignore` under the local runtime data section:
+修改 `.gitignore` 的 local runtime data 区段：
 
 ```gitignore
 # Local runtime data
@@ -295,9 +295,9 @@ mcp.json
 coverage/
 ```
 
-- [ ] **Step 4: Implement config loader**
+- [ ] **步骤 4：实现 config loader**
 
-Create `apps/agent-server/app/agent/params/middleware/runtime_mcp_config.py`:
+创建 `apps/agent-server/app/agent/params/middleware/runtime_mcp_config.py`：
 
 ```python
 from __future__ import annotations
@@ -484,18 +484,18 @@ def create_runtime_mcp_client(
     )
 ```
 
-- [ ] **Step 5: Run config tests to verify they pass**
+- [ ] **步骤 5：运行 config 测试，确认通过**
 
-Run:
+运行：
 
 ```powershell
 cd D:\AI\Opendesign\apps\agent-server
 uv run python -m pytest tests/agent/test_runtime_mcp_config.py -q
 ```
 
-Expected: PASS.
+预期：通过。
 
-- [ ] **Step 6: Commit config loader**
+- [ ] **步骤 6：提交 config loader**
 
 ```powershell
 git add .gitignore apps/agent-server/.mcp.example.json apps/agent-server/app/agent/params/middleware/runtime_mcp_config.py apps/agent-server/tests/agent/test_runtime_mcp_config.py
@@ -504,22 +504,22 @@ git commit -m "feat: add runtime mcp config loader"
 
 ---
 
-### Task 2: Add Run-Scoped Runtime MCP Registry
+### 任务 2：添加 Run-Scoped Runtime MCP Registry
 
-**Files:**
-- Modify: `apps/agent-server/app/agent/params/middleware/runtime_mcp.py`
-- Modify: `apps/agent-server/tests/agent/test_runtime_mcp_middleware.py`
+**文件：**
+- 修改：`apps/agent-server/app/agent/params/middleware/runtime_mcp.py`
+- 修改：`apps/agent-server/tests/agent/test_runtime_mcp_middleware.py`
 
-**Interfaces:**
-- Consumes: `RuntimeMCPConfigSource`, `RuntimeMCPServerConfig`, `build_mcp_server_config`, `create_runtime_mcp_client`
-- Produces: `RuntimeMCPToolEntry(name: str, server_name: str, transport: str, url: str, tool: BaseTool, metadata: dict[str, Any], policy: McpReviewPolicy)`
-- Produces: `RuntimeMCPRegistry(tools_by_name: dict[str, RuntimeMCPToolEntry])`
-- Produces: `RuntimeMCPToolsMiddleware.discover_registry() -> RuntimeMCPRegistry`
-- Produces: `RuntimeMCPToolsMiddleware.get_registry_for_runtime(runtime: Any) -> Awaitable[RuntimeMCPRegistry]`
+**接口：**
+- 消费：`RuntimeMCPConfigSource`、`RuntimeMCPServerConfig`、`build_mcp_server_config`、`create_runtime_mcp_client`
+- 产出：`RuntimeMCPToolEntry(name: str, server_name: str, transport: str, url: str, tool: BaseTool, metadata: dict[str, Any], policy: McpReviewPolicy)`
+- 产出：`RuntimeMCPRegistry(tools_by_name: dict[str, RuntimeMCPToolEntry])`
+- 产出：`RuntimeMCPToolsMiddleware.discover_registry() -> RuntimeMCPRegistry`
+- 产出：`RuntimeMCPToolsMiddleware.get_registry_for_runtime(runtime: Any) -> Awaitable[RuntimeMCPRegistry]`
 
-- [ ] **Step 1: Replace RFEM config imports in middleware tests**
+- [ ] **步骤 1：替换 middleware tests 中的 RFEM config imports**
 
-Update imports in `apps/agent-server/tests/agent/test_runtime_mcp_middleware.py`:
+更新 `apps/agent-server/tests/agent/test_runtime_mcp_middleware.py` 中的 imports：
 
 ```python
 from app.agent.params.middleware.runtime_mcp import (
@@ -536,7 +536,7 @@ from app.agent.params.middleware.runtime_mcp_config import (
 )
 ```
 
-Remove imports for:
+移除以下 imports：
 
 ```python
 RFEM_MCP_ENDPOINT
@@ -546,9 +546,9 @@ build_rfem_mcp_server_config
 create_local_mcp_http_client
 ```
 
-- [ ] **Step 2: Add fake config source and fake client tests**
+- [ ] **步骤 2：添加 fake config source 和 fake client 测试辅助代码**
 
-Add this support code to `test_runtime_mcp_middleware.py`:
+向 `test_runtime_mcp_middleware.py` 添加以下辅助代码：
 
 ```python
 class FakeConfigSource:
@@ -597,16 +597,16 @@ def runtime_with_run_id(run_id: str) -> Runtime:
     )
 ```
 
-Also import:
+同时添加 import：
 
 ```python
 from pathlib import Path
 from langgraph.runtime import ExecutionInfo
 ```
 
-- [ ] **Step 3: Write failing registry discovery tests**
+- [ ] **步骤 3：编写失败的 registry discovery 测试**
 
-Add tests:
+添加测试：
 
 ```python
 @pytest.mark.asyncio
@@ -692,20 +692,20 @@ async def test_get_registry_for_runtime_reuses_same_run_registry() -> None:
     assert calls == 1
 ```
 
-- [ ] **Step 4: Run tests to verify they fail**
+- [ ] **步骤 4：运行测试，确认当前失败**
 
-Run:
+运行：
 
 ```powershell
 cd D:\AI\Opendesign\apps\agent-server
 uv run python -m pytest tests/agent/test_runtime_mcp_middleware.py -q
 ```
 
-Expected: FAIL because `RuntimeMCPRegistry`, `RuntimeMCPToolEntry`, `config_source`, and `discover_registry()` are not implemented.
+预期：失败，因为 `RuntimeMCPRegistry`、`RuntimeMCPToolEntry`、`config_source` 和 `discover_registry()` 尚未实现。
 
-- [ ] **Step 5: Implement registry dataclasses and discovery**
+- [ ] **步骤 5：实现 registry dataclasses 和 discovery**
 
-Update `apps/agent-server/app/agent/params/middleware/runtime_mcp.py`:
+更新 `apps/agent-server/app/agent/params/middleware/runtime_mcp.py`：
 
 ```python
 from app.agent.params.middleware.runtime_mcp_config import (
@@ -715,7 +715,7 @@ from app.agent.params.middleware.runtime_mcp_config import (
 )
 ```
 
-Remove RFEM constants and helper functions:
+移除 RFEM constants 和 helper functions：
 
 ```python
 RFEM_MCP_SERVER_NAME
@@ -726,7 +726,7 @@ create_rfem_mcp_client
 create_local_mcp_http_client
 ```
 
-Add registry types:
+添加 registry 类型：
 
 ```python
 @dataclass(frozen=True)
@@ -749,7 +749,7 @@ class RuntimeMCPRegistry:
         return [entry.tool for entry in self.tools_by_name.values()]
 ```
 
-Update middleware constructor:
+更新 middleware constructor：
 
 ```python
 class RuntimeMCPToolsMiddleware(AgentMiddleware):
@@ -772,7 +772,7 @@ class RuntimeMCPToolsMiddleware(AgentMiddleware):
         self._run_registries: dict[str, RuntimeMCPRegistry] = {}
 ```
 
-Add registry methods:
+添加 registry methods：
 
 ```python
     def _runtime_cache_key(self, runtime: Any) -> str:
@@ -835,18 +835,18 @@ Add registry methods:
         )
 ```
 
-- [ ] **Step 6: Run registry tests to verify they pass**
+- [ ] **步骤 6：运行 registry 测试，确认通过**
 
-Run:
+运行：
 
 ```powershell
 cd D:\AI\Opendesign\apps\agent-server
 uv run python -m pytest tests/agent/test_runtime_mcp_middleware.py::test_discover_registry_collects_tools_by_server tests/agent/test_runtime_mcp_middleware.py::test_discover_registry_isolates_failed_servers tests/agent/test_runtime_mcp_middleware.py::test_get_registry_for_runtime_reuses_same_run_registry -q
 ```
 
-Expected: PASS.
+预期：通过。
 
-- [ ] **Step 7: Commit runtime registry**
+- [ ] **步骤 7：提交 runtime registry**
 
 ```powershell
 git add apps/agent-server/app/agent/params/middleware/runtime_mcp.py apps/agent-server/tests/agent/test_runtime_mcp_middleware.py
@@ -855,20 +855,20 @@ git commit -m "feat: add runtime mcp registry"
 
 ---
 
-### Task 3: Use Registry in Model and Tool Middleware Hooks
+### 任务 3：在 Model 和 Tool Middleware Hooks 中使用 Registry
 
-**Files:**
-- Modify: `apps/agent-server/app/agent/params/middleware/runtime_mcp.py`
-- Modify: `apps/agent-server/tests/agent/test_runtime_mcp_middleware.py`
+**文件：**
+- 修改：`apps/agent-server/app/agent/params/middleware/runtime_mcp.py`
+- 修改：`apps/agent-server/tests/agent/test_runtime_mcp_middleware.py`
 
-**Interfaces:**
-- Consumes: `RuntimeMCPToolsMiddleware.get_registry_for_runtime(runtime: Any)`
-- Produces: `awrap_model_call()` merges registry tools into `request.tools`
-- Produces: `awrap_tool_call()` handles only registry tools and passes through non-registry tools
+**接口：**
+- 消费：`RuntimeMCPToolsMiddleware.get_registry_for_runtime(runtime: Any)`
+- 产出：`awrap_model_call()` 将 registry tools 合并到 `request.tools`
+- 产出：`awrap_tool_call()` 只处理 registry tools，并透传 non-registry tools
 
-- [ ] **Step 1: Update fake request classes**
+- [ ] **步骤 1：更新 fake request classes**
 
-Update fake requests in `test_runtime_mcp_middleware.py`:
+更新 `test_runtime_mcp_middleware.py` 中的 fake requests：
 
 ```python
 @dataclass
@@ -897,9 +897,9 @@ class FakeToolRequest:
         )
 ```
 
-- [ ] **Step 2: Replace old model-call tests**
+- [ ] **步骤 2：替换旧 model-call 测试**
 
-Replace `test_awrap_model_call_injects_runtime_mcp_tools` with:
+将 `test_awrap_model_call_injects_runtime_mcp_tools` 替换为：
 
 ```python
 @pytest.mark.asyncio
@@ -930,7 +930,7 @@ async def test_awrap_model_call_injects_runtime_mcp_registry_tools() -> None:
     ]
 ```
 
-Replace `test_awrap_model_call_ignores_unavailable_endpoint` with:
+将 `test_awrap_model_call_ignores_unavailable_endpoint` 替换为：
 
 ```python
 @pytest.mark.asyncio
@@ -958,11 +958,11 @@ async def test_awrap_model_call_keeps_native_tools_when_mcp_unavailable() -> Non
     assert await middleware.awrap_model_call(request, handler) == ["static_tool"]
 ```
 
-- [ ] **Step 3: Replace old unavailable RFEM tool-call tests**
+- [ ] **步骤 3：替换旧的 unavailable RFEM tool-call 测试**
 
-Remove `test_awrap_tool_call_reports_known_rfem_tool_when_mcp_unavailable`.
+移除 `test_awrap_tool_call_reports_known_rfem_tool_when_mcp_unavailable`。
 
-Update `test_awrap_tool_call_passes_non_rfem_tool_when_mcp_unavailable` to the generic behavior:
+把 `test_awrap_tool_call_passes_non_rfem_tool_when_mcp_unavailable` 更新为通用行为：
 
 ```python
 @pytest.mark.asyncio
@@ -1005,7 +1005,7 @@ async def test_awrap_tool_call_passes_native_tool_when_mcp_unavailable() -> None
     assert result.status == "success"
 ```
 
-Add a registry execution test:
+添加 registry execution 测试：
 
 ```python
 @pytest.mark.asyncio
@@ -1042,20 +1042,20 @@ async def test_awrap_tool_call_executes_registry_tool() -> None:
     assert await middleware.awrap_tool_call(request, handler) == "dynamic_tool"
 ```
 
-- [ ] **Step 4: Run tests to verify they fail before implementation**
+- [ ] **步骤 4：运行测试，确认实现前失败**
 
-Run:
+运行：
 
 ```powershell
 cd D:\AI\Opendesign\apps\agent-server
 uv run python -m pytest tests/agent/test_runtime_mcp_middleware.py -q
 ```
 
-Expected: FAIL because `awrap_model_call()` and `awrap_tool_call()` still call `discover_tools()` and still contain RFEM-specific fallback behavior.
+预期：失败，因为 `awrap_model_call()` 和 `awrap_tool_call()` 仍会调用 `discover_tools()`，并且仍包含 RFEM-specific fallback behavior。
 
-- [ ] **Step 5: Update `awrap_model_call()`**
+- [ ] **步骤 5：更新 `awrap_model_call()`**
 
-Replace `discover_tools()` usage in `awrap_model_call()` with registry lookup:
+把 `awrap_model_call()` 中对 `discover_tools()` 的使用替换为 registry lookup：
 
 ```python
     async def awrap_model_call(
@@ -1071,9 +1071,9 @@ Replace `discover_tools()` usage in `awrap_model_call()` with registry lookup:
         return await handler(request.override(tools=merged))
 ```
 
-- [ ] **Step 6: Update `awrap_tool_call()`**
+- [ ] **步骤 6：更新 `awrap_tool_call()`**
 
-Replace the full method with:
+将整个方法替换为：
 
 ```python
     async def awrap_tool_call(self, request, handler):
@@ -1097,7 +1097,7 @@ Replace the full method with:
         return await handler(request.override(tool_call=tool_call, tool=entry.tool))
 ```
 
-Update RFEM-specific error text:
+更新 RFEM-specific error text：
 
 ```python
 raise HITLDecisionError(
@@ -1113,18 +1113,18 @@ raise HITLDecisionError("Edited runtime MCP tool name must not change")
 raise HITLDecisionError(f"Unsupported runtime MCP decision: {decision_type!r}")
 ```
 
-- [ ] **Step 7: Run middleware tests**
+- [ ] **步骤 7：运行 middleware 测试**
 
-Run:
+运行：
 
 ```powershell
 cd D:\AI\Opendesign\apps\agent-server
 uv run python -m pytest tests/agent/test_runtime_mcp_middleware.py -q
 ```
 
-Expected: PASS.
+预期：通过。
 
-- [ ] **Step 8: Commit middleware behavior**
+- [ ] **步骤 8：提交 middleware behavior**
 
 ```powershell
 git add apps/agent-server/app/agent/params/middleware/runtime_mcp.py apps/agent-server/tests/agent/test_runtime_mcp_middleware.py
@@ -1133,22 +1133,22 @@ git commit -m "feat: scope runtime mcp tools through registry"
 
 ---
 
-### Task 4: Replace Fixed RFEM Endpoint Tests and Refresh Docs
+### 任务 4：替换固定 RFEM Endpoint 测试并刷新文档
 
-**Files:**
-- Modify: `apps/agent-server/tests/agent/test_mcp.py`
-- Modify: `docs/architecture/windows-desktop-agent-core-loop.md`
-- Modify: `docs/architecture/agent-server-architecture.md`
-- Modify: `docs/current-architecture.md`
-- Modify: `docs/DEVELOPMENT_TESTING.md`
+**文件：**
+- 修改：`apps/agent-server/tests/agent/test_mcp.py`
+- 修改：`docs/architecture/windows-desktop-agent-core-loop.md`
+- 修改：`docs/architecture/agent-server-architecture.md`
+- 修改：`docs/current-architecture.md`
+- 修改：`docs/DEVELOPMENT_TESTING.md`
 
-**Interfaces:**
-- Consumes: `RuntimeMCPConfigSource`, `build_mcp_server_config`
-- Produces: current docs that describe `apps/agent-server/.mcp.json` instead of fixed RFEM endpoint constants
+**接口：**
+- 消费：`RuntimeMCPConfigSource`、`build_mcp_server_config`
+- 产出：当前态文档描述 `apps/agent-server/.mcp.json`，而不是固定 RFEM endpoint constants
 
-- [ ] **Step 1: Replace `test_mcp.py`**
+- [ ] **步骤 1：替换 `test_mcp.py`**
 
-Replace `apps/agent-server/tests/agent/test_mcp.py` with:
+将 `apps/agent-server/tests/agent/test_mcp.py` 替换为：
 
 ```python
 from __future__ import annotations
@@ -1200,61 +1200,61 @@ def test_runtime_mcp_client_config_uses_loopback_no_proxy_factory() -> None:
     assert callable(config["httpx_client_factory"])
 ```
 
-- [ ] **Step 2: Run focused tests to verify docs-facing behavior**
+- [ ] **步骤 2：运行 focused tests，验证文档面向的行为**
 
-Run:
+运行：
 
 ```powershell
 cd D:\AI\Opendesign\apps\agent-server
 uv run python -m pytest tests/agent/test_mcp.py tests/agent/test_runtime_mcp_config.py tests/agent/test_runtime_mcp_middleware.py -q
 ```
 
-Expected: PASS.
+预期：通过。
 
-- [ ] **Step 3: Update architecture docs wording**
+- [ ] **步骤 3：更新架构文档表述**
 
-In `docs/architecture/windows-desktop-agent-core-loop.md`, replace the Agent Server fixed RFEM endpoint bullet with:
+在 `docs/architecture/windows-desktop-agent-core-loop.md` 中，把 Agent Server 固定 RFEM endpoint 的 bullet 替换为：
 
 ```markdown
 - 对第一方本地 MCP provider，Agent Server 从 `apps/agent-server/.mcp.json` 读取官方形态 `mcpServers` 连接配置，只接受 loopback `http` / `sse` endpoint，并通过 `langchain-mcp-adapters` 在模型调用和工具调用运行时发现/执行当前 MCP `tools/list` 可见的工具。Desktop/Tauri 仍是唯一的本地进程管理者，并通过本地 FastMCP custom route 控制 server-side tool visibility。Agent Server 不读取 Desktop Host runtime state，也不通过 `.mcp.json` 管理工具级 enable/disable。
 ```
 
-In the same document, replace the MCP server control-plane fixed endpoint bullet with:
+在同一文档中，把 MCP server control-plane fixed endpoint bullet 替换为：
 
 ```markdown
 - 对第一方本地 MCP provider，Agent Server 只消费 `apps/agent-server/.mcp.json` 中的 server 连接配置；它不安装、启动、停止或管理本地 MCP 进程，也不从 Desktop Host runtime state 推断 endpoint。
 ```
 
-In `docs/architecture/agent-server-architecture.md`, replace fixed RFEM endpoint language with:
+在 `docs/architecture/agent-server-architecture.md` 中，把固定 RFEM endpoint 表述替换为：
 
 ```markdown
 `params/middleware/runtime_mcp.py` 通过 `apps/agent-server/.mcp.json` 的 `mcpServers` 连接配置发现本地 MCP tools，并通过 run-scoped registry 限定 runtime MCP tool execution。RFEM 只是示例第一方 provider，不再是 Agent Server middleware 的硬编码 endpoint 或工具名来源。
 ```
 
-In `docs/current-architecture.md`, replace the RFEM MCP tools paragraph with:
+在 `docs/current-architecture.md` 中，把 RFEM MCP tools 段落替换为：
 
 ```markdown
 - Runtime MCP tools：`apps/agent-server/.mcp.json` 声明 Agent Server 可连接的本地 MCP server；`apps/agent-server/app/agent/params/middleware/runtime_mcp.py` 通过 `langchain-mcp-adapters` 在 runtime model call 中注入当前 MCP `tools/list` 可见工具，并在 runtime tool call 中只处理 run-scoped registry 内的 MCP tools。Desktop/Tauri visibility 是唯一工具级启用控制；禁用工具必须通过 FastMCP visibility 从 MCP `tools/list` 中消失。
 ```
 
-In `docs/DEVELOPMENT_TESTING.md`, replace fixed endpoint guidance with:
+在 `docs/DEVELOPMENT_TESTING.md` 中，把 fixed endpoint guidance 替换为：
 
 ```markdown
 Agent Server 在运行时读取 `apps/agent-server/.mcp.json`，并通过 `langchain-mcp-adapters` 连接其中声明的本地 loopback MCP endpoint 发现和执行 tools。手动联调时先复制 `apps/agent-server/.mcp.example.json` 为 `.mcp.json`，再确认 Desktop/Tauri 已启动对应 MCP server。Desktop/Tauri 只管理本地 FastMCP lifecycle 和 visibility，不编辑 Agent Server 的 `.mcp.json`。
 ```
 
-- [ ] **Step 4: Search for stale fixed RFEM config references**
+- [ ] **步骤 4：搜索过时的 fixed RFEM config 引用**
 
-Run:
+运行：
 
 ```powershell
 cd D:\AI\Opendesign
 git grep -n -I -E "RFEM_MCP_ENDPOINT|RFEM_MCP_TOOL_NAMES|build_rfem_mcp_server_config|create_rfem_mcp_client|fixed local endpoint|固定.*RFEM.*endpoint" -- apps/agent-server docs
 ```
 
-Expected: no matches in `apps/agent-server`; docs matches may remain only in historical `docs/superpowers/specs` or `docs/superpowers/plans`.
+预期：`apps/agent-server` 中没有匹配；docs 中的匹配只允许保留在历史 `docs/superpowers/specs` 或 `docs/superpowers/plans` 中。
 
-- [ ] **Step 5: Commit test and docs refresh**
+- [ ] **步骤 5：提交 test 和 docs refresh**
 
 ```powershell
 git add apps/agent-server/tests/agent/test_mcp.py docs/architecture/windows-desktop-agent-core-loop.md docs/architecture/agent-server-architecture.md docs/current-architecture.md docs/DEVELOPMENT_TESTING.md
@@ -1263,51 +1263,51 @@ git commit -m "docs: document runtime mcp config source"
 
 ---
 
-### Task 5: Full Verification and Graph Update
+### 任务 5：完整验证和 Graph Update
 
-**Files:**
-- Modify: `graphify-out/**` through `graphify update .`
+**文件：**
+- 修改：通过 `graphify update .` 更新 `graphify-out/**`
 
-**Interfaces:**
-- Consumes: all implementation tasks
-- Produces: verified implementation and updated code graph
+**接口：**
+- 消费：所有 implementation tasks
+- 产出：已验证实现和更新后的 code graph
 
-- [ ] **Step 1: Run Agent Server focused tests**
+- [ ] **步骤 1：运行 Agent Server focused tests**
 
-Run:
+运行：
 
 ```powershell
 cd D:\AI\Opendesign\apps\agent-server
 uv run python -m pytest tests/agent/test_runtime_mcp_config.py tests/agent/test_runtime_mcp_middleware.py tests/agent/test_mcp.py -q
 ```
 
-Expected: PASS.
+预期：通过。
 
-- [ ] **Step 2: Run full Agent Server tests**
+- [ ] **步骤 2：运行完整 Agent Server tests**
 
-Run:
+运行：
 
 ```powershell
 cd D:\AI\Opendesign\apps\agent-server
 uv run python -m pytest -q
 ```
 
-Expected: PASS.
+预期：通过。
 
-- [ ] **Step 3: Run graph update**
+- [ ] **步骤 3：运行 graph update**
 
-Run:
+运行：
 
 ```powershell
 cd D:\AI\Opendesign
 graphify update .
 ```
 
-Expected: command exits 0 and updates `graphify-out`.
+预期：命令以 0 退出，并更新 `graphify-out`。
 
-- [ ] **Step 4: Inspect final git diff**
+- [ ] **步骤 4：检查最终 git diff**
 
-Run:
+运行：
 
 ```powershell
 cd D:\AI\Opendesign
@@ -1315,21 +1315,21 @@ git status --short
 git diff --stat
 ```
 
-Expected: changes include only the files listed in this plan plus graphify output. Existing unrelated dirty files from before this implementation remain untouched unless they are the same files required by this plan.
+预期：变更只包含本计划列出的文件和 graphify 输出。实施前已存在的无关 dirty files 保持不动，除非它们正好是本计划要求修改的同一批文件。
 
-- [ ] **Step 5: Commit verification graph update**
+- [ ] **步骤 5：提交 verification graph update**
 
 ```powershell
 git add graphify-out
 git commit -m "chore: update graph after runtime mcp config registry"
 ```
 
-If `graphify update .` reports no changes, skip this commit and record that graph output was already current.
+如果 `graphify update .` 报告没有变更，则跳过该提交，并记录图谱输出已经是最新。
 
 ---
 
-## Self-Review Notes
+## 自检记录
 
-- Spec coverage: config source, loopback-only validation, no `allowedTools` / `disabledTools`, no `tool_name_prefix`, Desktop/Tauri as sole visibility control, run-scoped registry, native tool pass-through, annotations-driven HITL, no-proxy HTTP client, docs updates, and verification are all mapped to tasks.
-- Marker scan: this plan contains no unresolved markers or open-ended implementation steps.
-- Type consistency: `RuntimeMCPServerConfig`, `RuntimeMCPConfigSnapshot`, `RuntimeMCPConfigSource`, `RuntimeMCPToolEntry`, and `RuntimeMCPRegistry` are introduced before downstream tasks use them.
+- Spec 覆盖：config source、loopback-only validation、不支持 `allowedTools` / `disabledTools`、不设置 `tool_name_prefix`、Desktop/Tauri 作为唯一 visibility control、run-scoped registry、native tool pass-through、annotations-driven HITL、no-proxy HTTP client、docs updates 和 verification 都已映射到任务。
+- 标记扫描：本计划不包含未解决标记或开放式实施步骤。
+- 类型一致性：`RuntimeMCPServerConfig`、`RuntimeMCPConfigSnapshot`、`RuntimeMCPConfigSource`、`RuntimeMCPToolEntry`、`RuntimeMCPRegistry` 都在下游任务使用前先定义。
