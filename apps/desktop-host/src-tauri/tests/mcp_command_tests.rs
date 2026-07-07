@@ -23,8 +23,8 @@ async fn start_rejects_server_missing_from_registry() {
 async fn missing_api_key_returns_actionable_mcp_error_snapshot() {
     let temp = tempfile::tempdir().expect("temp");
     let package_dir = temp.path().join("dlubal-rfem");
-    fs::create_dir_all(&package_dir).expect("package");
-    fs::write(package_dir.join("server.py"), "").expect("server");
+    fs::create_dir_all(package_dir.join("dlubal_rfem_mcp")).expect("package");
+    fs::write(package_dir.join("dlubal_rfem_mcp").join("__main__.py"), "").expect("entrypoint");
     let env_file = package_dir.join(".env");
     fs::write(
         &env_file,

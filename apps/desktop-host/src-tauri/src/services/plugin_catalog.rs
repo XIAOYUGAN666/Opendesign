@@ -18,7 +18,10 @@ pub fn list_plugins_from(package_dir: &Path) -> Result<Vec<PluginCatalogEntry>> 
     let name = project_field(&pyproject, "name").unwrap_or_else(|| package_slug.to_string());
     let version = project_field(&pyproject, "version").unwrap_or_else(|| "local".to_string());
     let description = project_field(&pyproject, "description").unwrap_or_default();
-    let installed = package_dir.join("server.py").is_file();
+    let installed = package_dir
+        .join("dlubal_rfem_mcp")
+        .join("__main__.py")
+        .is_file();
 
     Ok(vec![PluginCatalogEntry {
         id: format!("{package_slug}-mcp_server"),

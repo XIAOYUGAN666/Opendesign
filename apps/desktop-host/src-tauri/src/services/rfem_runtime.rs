@@ -69,7 +69,7 @@ impl RfemRuntime {
         env.insert("PYTHONUNBUFFERED".to_string(), OsString::from("1"));
         McpServerProcessSpec {
             program: self.python.clone(),
-            args: vec!["server.py".to_string()],
+            args: vec!["-m".to_string(), "dlubal_rfem_mcp".to_string()],
             cwd: self.package_dir.clone(),
             env,
         }
@@ -394,7 +394,7 @@ pub fn resolve_rfem_runtime_from(
 ) -> Result<RfemRuntime> {
     let python = first_matching(python_candidates, Path::is_file)
         .ok_or_else(|| anyhow!("RFEM MCP runtime Python executable was not found"))?;
-    if !package_dir.join("server.py").is_file() {
+    if !rfem_package_entrypoint(&package_dir).is_file() {
         return Err(anyhow!("RFEM MCP runtime package directory is incomplete"));
     }
     if !env_file.is_file() {
@@ -416,7 +416,7 @@ pub fn resolve_rfem_install_runtime_from(
 ) -> Result<RfemInstallRuntime> {
     let python = first_matching(python_candidates, Path::is_file)
         .ok_or_else(|| anyhow!("RFEM MCP runtime Python executable was not found"))?;
-    if !package_dir.join("server.py").is_file() {
+    if !rfem_package_entrypoint(&package_dir).is_file() {
         return Err(anyhow!("RFEM MCP runtime package directory is incomplete"));
     }
     Ok(RfemInstallRuntime {
@@ -433,6 +433,10 @@ fn configured_path(name: &str) -> Option<PathBuf> {
 
 fn configured_or_default(name: &str, default: PathBuf) -> Vec<PathBuf> {
     configured_path(name).map_or_else(|| vec![default], |path| vec![path])
+}
+
+fn rfem_package_entrypoint(package_dir: &Path) -> PathBuf {
+    package_dir.join("dlubal_rfem_mcp").join("__main__.py")
 }
 
 fn first_matching(candidates: Vec<PathBuf>, predicate: impl Fn(&Path) -> bool) -> Option<PathBuf> {

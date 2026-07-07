@@ -14,6 +14,11 @@ use opendesign_desktop_host::services::{
     },
 };
 
+fn write_rfem_package_entry(package_dir: &std::path::Path) {
+    fs::create_dir_all(package_dir.join("dlubal_rfem_mcp")).expect("package module");
+    fs::write(package_dir.join("dlubal_rfem_mcp").join("__main__.py"), "").expect("entrypoint");
+}
+
 #[test]
 fn defaults_rfem_mcp_python_to_package_venv() {
     assert!(default_rfem_python_path()
@@ -34,9 +39,8 @@ fn chooses_rfem_mcp_python_and_package_env() {
     let package_dir = temp.path().join("apps/mcp-servers/dlubal-rfem");
     let env_file = package_dir.join(".env");
     fs::create_dir_all(python.parent().expect("python parent")).expect("python parent");
-    fs::create_dir_all(&package_dir).expect("package dir");
     fs::write(&python, "").expect("python");
-    fs::write(package_dir.join("server.py"), "").expect("server");
+    write_rfem_package_entry(&package_dir);
     fs::write(&env_file, "DLUBAL_RFEM_API_KEY=secret").expect("env");
 
     let runtime =
@@ -68,9 +72,8 @@ fn launch_spec_passes_env_file_path_without_expanding_secret() {
     let python = temp.path().join("python.exe");
     let package_dir = temp.path().join("dlubal-rfem");
     let env_file = package_dir.join(".env");
-    fs::create_dir_all(&package_dir).expect("package");
     fs::write(&python, "").expect("python");
-    fs::write(package_dir.join("server.py"), "").expect("server");
+    write_rfem_package_entry(&package_dir);
     fs::write(&env_file, "DLUBAL_RFEM_API_KEY=must-not-expand").expect("env");
     let runtime =
         resolve_rfem_runtime_from(vec![python], package_dir, env_file.clone()).expect("runtime");
@@ -90,7 +93,10 @@ fn launch_spec_passes_env_file_path_without_expanding_secret() {
     assert!(!spec.env.contains_key("DLUBAL_RFEM_API_KEY"));
     assert!(!spec.env.contains_key("OPENDESIGN_RFEM_MCP_PORT"));
     assert!(!spec.env.contains_key("PYTHONPATH"));
-    assert_eq!(spec.args, vec!["server.py".to_string()]);
+    assert_eq!(
+        spec.args,
+        vec!["-m".to_string(), "dlubal_rfem_mcp".to_string()]
+    );
 }
 
 #[test]
@@ -99,9 +105,8 @@ fn rfem_preflight_import_check_uses_new_package_name() {
     let python = temp.path().join("python.exe");
     let package_dir = temp.path().join("dlubal-rfem");
     let env_file = package_dir.join(".env");
-    fs::create_dir_all(&package_dir).expect("package");
     fs::write(&python, "").expect("python");
-    fs::write(package_dir.join("server.py"), "").expect("server");
+    write_rfem_package_entry(&package_dir);
     fs::write(&env_file, "DLUBAL_RFEM_API_KEY=secret").expect("env");
     let runtime = resolve_rfem_runtime_from(vec![python], package_dir, env_file).expect("runtime");
 
@@ -117,9 +122,8 @@ fn configuration_check_reports_actionable_missing_key_without_file_contents() {
     let python = temp.path().join("python.exe");
     let package_dir = temp.path().join("dlubal-rfem");
     let env_file = package_dir.join(".env");
-    fs::create_dir_all(&package_dir).expect("package");
     fs::write(&python, "").expect("python");
-    fs::write(package_dir.join("server.py"), "").expect("server");
+    write_rfem_package_entry(&package_dir);
     fs::write(
         &env_file,
         "DLUBAL_RFEM_API_KEY=   \nOTHER_SECRET=must-not-leak",
@@ -144,9 +148,8 @@ fn configuration_check_accepts_process_override_or_env_file_key() {
     let python = temp.path().join("python.exe");
     let package_dir = temp.path().join("dlubal-rfem");
     let env_file = temp.path().join(".env");
-    fs::create_dir_all(&package_dir).expect("package");
     fs::write(&python, "").expect("python");
-    fs::write(package_dir.join("server.py"), "").expect("server");
+    write_rfem_package_entry(&package_dir);
     fs::write(&env_file, "DLUBAL_RFEM_API_KEY=file-key").expect("env");
     let runtime = resolve_rfem_runtime_from(vec![python], package_dir, env_file).expect("runtime");
 
@@ -164,9 +167,8 @@ fn configuration_check_ignores_dlubal_api_key_env() {
     let python = temp.path().join("python.exe");
     let package_dir = temp.path().join("dlubal-rfem");
     let env_file = temp.path().join(".env");
-    fs::create_dir_all(&package_dir).expect("package");
     fs::write(&python, "").expect("python");
-    fs::write(package_dir.join("server.py"), "").expect("server");
+    write_rfem_package_entry(&package_dir);
     fs::write(&env_file, "DLUBAL_RFEM_API_KEY=\n").expect("env");
     let runtime = resolve_rfem_runtime_from(vec![python], package_dir, env_file).expect("runtime");
 
@@ -188,7 +190,7 @@ fn configuration_check_accepts_local_app_data_config_ini() {
     let env_file = temp.path().join(".env");
     fs::create_dir_all(&config_dir).expect("config dir");
     fs::write(&python, "").expect("python");
-    fs::write(package_dir.join("server.py"), "").expect("server");
+    write_rfem_package_entry(&package_dir);
     fs::write(&env_file, "DLUBAL_RFEM_API_KEY_NAME=desktop\n").expect("env");
     fs::write(
         config_dir.join("config.ini"),
@@ -218,15 +220,15 @@ fn configuration_check_accepts_legacy_install_config_ini_from_rfem_exe_path() {
         .join("Lib/site-packages/dlubal/api");
     let env_file = temp.path().join(".env");
     fs::create_dir_all(&config_dir).expect("config dir");
-    fs::create_dir_all(&package_dir).expect("package");
     fs::write(&python, "").expect("python");
-    fs::write(package_dir.join("server.py"), "").expect("server");
+    write_rfem_package_entry(&package_dir);
     fs::write(&rfem_exe, "").expect("rfem exe");
+    let rfem_exe_env = rfem_exe.to_string_lossy().replace('\\', "/");
     fs::write(
         &env_file,
         format!(
-            "DLUBAL_RFEM_API_KEY_NAME=desktop\nDLUBAL_RFEM_EXE_PATH={}\n",
-            rfem_exe.display()
+            "DLUBAL_RFEM_API_KEY_NAME=desktop\nDLUBAL_RFEM_EXE_PATH=\"{}\"\n",
+            rfem_exe_env
         ),
     )
     .expect("env");

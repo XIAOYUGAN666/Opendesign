@@ -14,7 +14,7 @@ description = "Dlubal RFEM FastMCP server"
     )
     .expect("pyproject");
     if include_server {
-        fs::write(target.join("server.py"), "").expect("server");
+        fs::write(target.join("dlubal_rfem_mcp").join("__main__.py"), "").expect("entrypoint");
     }
 }
 
@@ -32,7 +32,7 @@ fn catalog_reads_mcp_package_metadata_and_local_package_state() {
     assert_eq!(before[0].kind, "mcp");
     assert_eq!(before[0].install_state, "not_installed");
 
-    fs::write(package.join("server.py"), "").expect("server");
+    fs::write(package.join("dlubal_rfem_mcp").join("__main__.py"), "").expect("entrypoint");
 
     let after = list_plugins_from(&package).expect("catalog");
     assert_eq!(after[0].install_state, "installed");
