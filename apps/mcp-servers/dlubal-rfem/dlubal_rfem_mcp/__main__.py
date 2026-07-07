@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import os
 
-from dlubal_rfem_mcp.server import mcp
+from .logging_config import setup_logging
+from .server import mcp
 
 
 def main() -> None:
+    setup_logging()
     mcp.run(
         transport="http",
         host="127.0.0.1",

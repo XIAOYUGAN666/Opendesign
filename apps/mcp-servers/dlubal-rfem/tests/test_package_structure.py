@@ -17,3 +17,11 @@ def test_rfem_mcp_package_splits_server_tools_and_settings_modules() -> None:
     assert (package_dir / "settings.py").is_file()
     assert not (package_dir / "app.py").exists()
     assert not (package_dir / "config.py").exists()
+
+
+def test_rfem_mcp_package_has_module_entrypoint_and_no_top_level_server() -> None:
+    package_root = Path(__file__).parents[1]
+    package_dir = package_root / "dlubal_rfem_mcp"
+
+    assert (package_dir / "__main__.py").is_file()
+    assert not (package_root / "server.py").exists()

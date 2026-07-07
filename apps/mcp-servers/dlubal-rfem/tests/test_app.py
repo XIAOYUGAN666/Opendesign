@@ -11,7 +11,6 @@ import pytest
 from fastmcp import Client
 from pydantic import SecretStr
 
-import server
 from dlubal_rfem_mcp import PROVIDER_ID
 from dlubal_rfem_mcp.server import (
     TOOL_NAMES,
@@ -271,19 +270,28 @@ def test_server_tool_names_are_openai_function_compatible() -> None:
     assert all(OPENAI_TOOL_NAME_PATTERN.fullmatch(name) for name in TOOL_NAMES)
 
 
-def test_server_main_runs_package_mcp_without_loading_settings(
+def test_package_main_runs_package_mcp_without_loading_settings(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    from dlubal_rfem_mcp import __main__ as package_main
+
     calls: list[dict[str, object]] = []
+    setup_calls: list[object] = []
     monkeypatch.setenv("PORT", "9876")
     monkeypatch.setattr(
-        server,
+        package_main,
         "mcp",
         SimpleNamespace(run=lambda **kwargs: calls.append(kwargs)),
     )
+    monkeypatch.setattr(
+        package_main,
+        "setup_logging",
+        lambda: setup_calls.append(True),
+    )
 
-    server.main()
+    package_main.main()
 
+    assert setup_calls == [True]
     assert calls == [
         {
             "transport": "http",
