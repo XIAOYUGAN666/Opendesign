@@ -77,11 +77,13 @@ class FakeClient:
 @dataclass
 class FakeToolRequest:
     tool_call: dict[str, Any]
+    runtime: Runtime
     tool: Any | None = None
 
     def override(self, **kwargs: Any) -> "FakeToolRequest":
         return FakeToolRequest(
             tool_call=kwargs.get("tool_call", self.tool_call),
+            runtime=kwargs.get("runtime", self.runtime),
             tool=kwargs.get("tool", self.tool),
         )
 
@@ -196,12 +198,21 @@ async def test_get_registry_for_runtime_reuses_same_run_registry() -> None:
 
 
 @pytest.mark.asyncio
-async def test_awrap_model_call_injects_runtime_mcp_tools() -> None:
+async def test_awrap_model_call_injects_runtime_mcp_registry_tools() -> None:
+    server = RuntimeMCPServerConfig(
+        name="dlubal_rfem",
+        transport="http",
+        url="http://127.0.0.1:8765/mcp",
+    )
     middleware = RuntimeMCPToolsMiddleware(
-        client_factory=lambda: FakeClient([dynamic_tool])
+        config_source=FakeConfigSource(snapshot_with_servers(server)),
+        client_factory=lambda connections: FakeClient(
+            server_name=next(iter(connections)),
+            tools_by_server={"dlubal_rfem": [dynamic_tool]},
+        ),
     )
     request = FakeModelRequest(
-        runtime=Runtime(context=AgentRuntimeContext()),
+        runtime=runtime_with_run_id("run-1"),
         tools=[static_tool],
     )
 
@@ -215,12 +226,21 @@ async def test_awrap_model_call_injects_runtime_mcp_tools() -> None:
 
 
 @pytest.mark.asyncio
-async def test_awrap_model_call_ignores_unavailable_endpoint() -> None:
+async def test_awrap_model_call_keeps_native_tools_when_mcp_unavailable() -> None:
+    server = RuntimeMCPServerConfig(
+        name="dlubal_rfem",
+        transport="http",
+        url="http://127.0.0.1:8765/mcp",
+    )
     middleware = RuntimeMCPToolsMiddleware(
-        client_factory=lambda: FakeClient(ConnectionError("down"))
+        config_source=FakeConfigSource(snapshot_with_servers(server)),
+        client_factory=lambda connections: FakeClient(
+            server_name=next(iter(connections)),
+            tools_by_server={"dlubal_rfem": ConnectionError("down")},
+        ),
     )
     request = FakeModelRequest(
-        runtime=Runtime(context=AgentRuntimeContext()),
+        runtime=runtime_with_run_id("run-1"),
         tools=[static_tool],
     )
 
@@ -231,11 +251,21 @@ async def test_awrap_model_call_ignores_unavailable_endpoint() -> None:
 
 
 @pytest.mark.asyncio
-async def test_awrap_tool_call_passes_non_rfem_tool_when_mcp_unavailable() -> None:
+async def test_awrap_tool_call_passes_native_tool_when_mcp_unavailable() -> None:
+    server = RuntimeMCPServerConfig(
+        name="dlubal_rfem",
+        transport="http",
+        url="http://127.0.0.1:8765/mcp",
+    )
     middleware = RuntimeMCPToolsMiddleware(
-        client_factory=lambda: FakeClient(ConnectionError("down"))
+        config_source=FakeConfigSource(snapshot_with_servers(server)),
+        client_factory=lambda connections: FakeClient(
+            server_name=next(iter(connections)),
+            tools_by_server={"dlubal_rfem": ConnectionError("down")},
+        ),
     )
     request = FakeToolRequest(
+        runtime=runtime_with_run_id("run-1"),
         tool_call={
             "name": "static_tool",
             "args": {},
@@ -261,28 +291,37 @@ async def test_awrap_tool_call_passes_non_rfem_tool_when_mcp_unavailable() -> No
 
 
 @pytest.mark.asyncio
-async def test_awrap_tool_call_reports_known_rfem_tool_when_mcp_unavailable() -> None:
-    middleware = RuntimeMCPToolsMiddleware(
-        client_factory=lambda: FakeClient(ConnectionError("down"))
+async def test_awrap_tool_call_executes_registry_tool() -> None:
+    server = RuntimeMCPServerConfig(
+        name="dlubal_rfem",
+        transport="http",
+        url="http://127.0.0.1:8765/mcp",
     )
+    middleware = RuntimeMCPToolsMiddleware(
+        config_source=FakeConfigSource(snapshot_with_servers(server)),
+        client_factory=lambda connections: FakeClient(
+            server_name=next(iter(connections)),
+            tools_by_server={"dlubal_rfem": [dynamic_tool]},
+        ),
+        interrupt_fn=lambda payload: {"decisions": [{"type": "approve"}]},
+    )
+    runtime = runtime_with_run_id("run-1")
+    await middleware.get_registry_for_runtime(runtime)
     request = FakeToolRequest(
+        runtime=runtime,
         tool_call={
-            "name": "health_check",
+            "name": "dynamic_tool",
             "args": {},
             "id": "call-1",
             "type": "tool_call",
-        }
+        },
     )
 
-    async def handler(_: FakeToolRequest) -> ToolMessage:
-        raise AssertionError("RFEM MCP calls should not fall through when unavailable")
+    async def handler(updated: FakeToolRequest) -> str:
+        assert updated.tool is dynamic_tool
+        return str(updated.tool_call["name"])
 
-    result = await middleware.awrap_tool_call(request, handler)
-
-    assert isinstance(result, ToolMessage)
-    assert result.tool_call_id == "call-1"
-    assert result.status == "error"
-    assert "RFEM MCP server is unavailable" in str(result.content)
+    assert await middleware.awrap_tool_call(request, handler) == "dynamic_tool"
 
 
 def test_policy_allows_readonly_without_interrupt() -> None:
@@ -316,7 +355,6 @@ def test_policy_denies_edit_for_destructive_or_missing_metadata() -> None:
 
 def test_reject_decision_returns_tool_message() -> None:
     middleware = RuntimeMCPToolsMiddleware(
-        client_factory=lambda: FakeClient([dynamic_tool]),
         interrupt_fn=lambda payload: {"decisions": [{"type": "reject"}]},
     )
     result = middleware.apply_human_decision(
@@ -339,9 +377,8 @@ def test_reject_decision_returns_tool_message() -> None:
     assert "rejected" in str(result.content).lower()
 
 
-def test_respond_decision_is_invalid_for_rfem_tools() -> None:
+def test_respond_decision_is_invalid_for_runtime_mcp_tools() -> None:
     middleware = RuntimeMCPToolsMiddleware(
-        client_factory=lambda: FakeClient([dynamic_tool]),
         interrupt_fn=lambda payload: {"decisions": [{"type": "respond"}]},
     )
 
@@ -363,7 +400,6 @@ def test_respond_decision_is_invalid_for_rfem_tools() -> None:
 
 def test_edit_cannot_change_tool_name() -> None:
     middleware = RuntimeMCPToolsMiddleware(
-        client_factory=lambda: FakeClient([dynamic_tool]),
         interrupt_fn=lambda payload: {
             "decisions": [
                 {

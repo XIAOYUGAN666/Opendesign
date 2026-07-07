@@ -147,18 +147,10 @@ class RuntimeMCPToolsMiddleware(AgentMiddleware):
         request: ModelRequest,
         handler: Callable[[ModelRequest], Awaitable[ModelResponse]],
     ) -> ModelResponse:
-        try:
-            mcp_tools = await self.discover_tools()
-        except Exception as error:
-            self.logger.info(
-                "RFEM MCP tools unavailable during runtime discovery: %s",
-                error,
-            )
-            return await handler(request)
-
+        registry = await self.get_registry_for_runtime(request.runtime)
         existing = {tool_name(tool) for tool in request.tools}
         merged = list(request.tools) + [
-            tool for tool in mcp_tools if tool_name(tool) not in existing
+            tool for tool in registry.tools if tool_name(tool) not in existing
         ]
         return await handler(request.override(tools=merged))
 
@@ -209,7 +201,7 @@ class RuntimeMCPToolsMiddleware(AgentMiddleware):
 
         if decision_type not in policy.allowed_decisions:
             raise HITLDecisionError(
-                f"Decision {decision_type!r} is not allowed for RFEM MCP tool"
+                f"Decision {decision_type!r} is not allowed for runtime MCP tool"
             )
         if decision_type == "reject":
             return ToolMessage(
@@ -223,46 +215,33 @@ class RuntimeMCPToolsMiddleware(AgentMiddleware):
         if decision_type == "edit":
             edited = decision.get("edited_action") or {}
             if edited.get("name", tool_call["name"]) != tool_call["name"]:
-                raise HITLDecisionError("Edited RFEM MCP tool name must not change")
+                raise HITLDecisionError(
+                    "Edited runtime MCP tool name must not change"
+                )
             return {
                 **tool_call,
                 "args": edited.get("args", tool_call.get("args", {})),
             }
-        raise HITLDecisionError(f"Unsupported RFEM MCP decision: {decision_type!r}")
+        raise HITLDecisionError(
+            f"Unsupported runtime MCP decision: {decision_type!r}"
+        )
 
     async def awrap_tool_call(self, request, handler):
         name = str(request.tool_call["name"])
-        try:
-            mcp_tools = await self.discover_tools()
-        except Exception as error:
-            if name not in RFEM_MCP_TOOL_NAMES:
-                return await handler(request)
-            return ToolMessage(
-                content=(
-                    "RFEM MCP server is unavailable while executing "
-                    f"{name}: {error}"
-                ),
-                tool_call_id=str(request.tool_call["id"]),
-                name=name,
-                status="error",
-            )
-
-        tools_by_name = {tool_name(tool): tool for tool in mcp_tools}
-        tool = tools_by_name.get(name)
-        if tool is None:
+        registry = await self.get_registry_for_runtime(request.runtime)
+        entry = registry.tools_by_name.get(name)
+        if entry is None:
             return await handler(request)
 
-        metadata = getattr(tool, "metadata", None) or {}
-        policy = policy_from_metadata(metadata)
         tool_call = dict(request.tool_call)
-        if policy.should_interrupt:
+        if entry.policy.should_interrupt:
             decision = self.apply_human_decision(
                 tool_call=tool_call,
-                policy=policy,
-                metadata=metadata,
+                policy=entry.policy,
+                metadata=entry.metadata,
             )
             if isinstance(decision, ToolMessage):
                 return decision
             tool_call = decision
 
-        return await handler(request.override(tool_call=tool_call, tool=tool))
+        return await handler(request.override(tool_call=tool_call, tool=entry.tool))
