@@ -105,8 +105,8 @@
     "semantic_hash": ""
   },
   "apps/agent-server/app/settings.py": {
-    "mtime": 1782732264.215622,
-    "ast_hash": "1570882fec337cc4f5dc6775cf17399a",
+    "mtime": 1783421973.0087957,
+    "ast_hash": "b93c7c9b02d96722b4980272961abb75",
     "semantic_hash": ""
   },
   "apps/agent-server/langgraph.json": {
@@ -1180,8 +1180,8 @@
     "semantic_hash": ""
   },
   "docs/architecture/windows-desktop-agent-core-loop.md": {
-    "mtime": 1783417476.5194097,
-    "ast_hash": "8dedb715c2f3a54d61e8e14a9753a2a4",
+    "mtime": 1783425938.8540137,
+    "ast_hash": "a00663cea0cfafadc80a48f883303ad2",
     "semantic_hash": ""
   },
   "docs/current-architecture.md": {
@@ -1795,13 +1795,13 @@
     "semantic_hash": ""
   },
   "apps/agent-server/app/agent/params/middleware/runtime_mcp.py": {
-    "mtime": 1782899270.0987325,
-    "ast_hash": "c4ea835e8f1397043d3be5cd9ae33025",
+    "mtime": 1783425830.3250449,
+    "ast_hash": "7c0a9e3eab2eeda31a09b0b47cbe7540",
     "semantic_hash": ""
   },
   "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py": {
-    "mtime": 1782899210.5564325,
-    "ast_hash": "9874cef9c0be88e4687321f0a7e5185e",
+    "mtime": 1783425854.9077542,
+    "ast_hash": "895b843166e625197650c23b293c8a53",
     "semantic_hash": ""
   },
   "apps/desktop-host/src-tauri/src/services/mcp_tool_visibility.rs": {

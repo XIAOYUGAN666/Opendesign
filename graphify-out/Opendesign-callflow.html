@@ -60,7 +60,7 @@ hr { border: none; border-top: 1px solid var(--border); margin: 40px 0; }
 <div class="container">
 
 <h1>Opendesign — Complete Call Flow &amp; Architecture Documentation</h1>
-<p class="subtitle">Generated from graphify knowledge graph: 4675 nodes, 6142 edges, 394 communities. Commit: c1fc43e</p>
+<p class="subtitle">Generated from graphify knowledge graph: 4744 nodes, 6311 edges, 395 communities. Commit: 950dc88</p>
 
 <div class="nav">
     <a href="#overview">Architecture Overview</a>
@@ -74,10 +74,10 @@ hr { border: none; border-top: 1px solid var(--border); margin: 40px 0; }
     <a href="#tests-fixtures">Tests &amp; Fixtures</a>
     <a href="#swarm-scripts-ts">Swarm Scripts TS</a>
     <a href="#model-selector-tsx">Model Selector TSX</a>
+    <a href="#fake-application">Fake Application</a>
     <a href="#cn">CN</a>
     <a href="#runtime-provider-tsx">Runtime Provider TSX</a>
-    <a href="#community-146">Community 146</a>
-    <a href="#tool-contracts-schemas-mcp-server">Tool Contracts Schemas MCP Server</a>
+    <a href="#community-89">Community 89</a>
     <a href="#other">Other</a>
 </div>
 
@@ -96,40 +96,40 @@ flowchart LR
     class ANALYSIS_CLUSTERING_C79796DA module;
     OUTPUTS_DOCS_ED82387C("Outputs &amp; Docs<br/><small>46 nodes</small>")
     class OUTPUTS_DOCS_ED82387C module;
-    CLI_SKILLS_9964CBB8("CLI &amp; Skill Installers<br/><small>1941 nodes</small>")
+    CLI_SKILLS_9964CBB8("CLI &amp; Skill Installers<br/><small>1975 nodes</small>")
     class CLI_SKILLS_9964CBB8 module;
     INGEST_CACHE_UPDATE_FF457338("Ingestion &amp; Updates<br/><small>300 nodes</small>")
     class INGEST_CACHE_UPDATE_FF457338 module;
     SERVE_API_35EC8E86("Serving API<br/><small>174 nodes</small>")
     class SERVE_API_35EC8E86 module;
-    TESTS_FIXTURES_B84B1DCC("Tests &amp; Fixtures<br/><small>609 nodes</small>")
+    TESTS_FIXTURES_B84B1DCC("Tests &amp; Fixtures<br/><small>573 nodes</small>")
     class TESTS_FIXTURES_B84B1DCC module;
     SWARM_SCRIPTS_TS_23FF9C30("Swarm Scripts TS<br/><small>68 nodes</small>")
     class SWARM_SCRIPTS_TS_23FF9C30 module;
     MODEL_SELECTOR_TSX_E34F497A("Model Selector TSX<br/><small>48 nodes</small>")
     class MODEL_SELECTOR_TSX_E34F497A module;
+    FAKE_APPLICATION_412C07B0("Fake Application<br/><small>46 nodes</small>")
+    class FAKE_APPLICATION_412C07B0 module;
     CN_B0BC9ABD("CN<br/><small>28 nodes</small>")
     class CN_B0BC9ABD module;
-    RUNTIME_PROVIDER_TSX_10A415A5("Runtime Provider TSX<br/><small>28 nodes</small>")
+    RUNTIME_PROVIDER_TSX_10A415A5("Runtime Provider TSX<br/><small>27 nodes</small>")
     class RUNTIME_PROVIDER_TSX_10A415A5 module;
-    COMMUNITY_146_CECF0C11("Community 146<br/><small>24 nodes</small>")
-    class COMMUNITY_146_CECF0C11 module;
-    TOOL_CONTRACTS_SCHEMAS_MCP_SERVER_29A8F450("Tool Contracts Schemas MCP Server<br/><small>23 nodes</small>")
-    class TOOL_CONTRACTS_SCHEMAS_MCP_SERVER_29A8F450 module;
-    OTHER_D0941E68("Other<br/><small>985 nodes</small>")
+    COMMUNITY_89_1BAD06D4("Community 89<br/><small>25 nodes</small>")
+    class COMMUNITY_89_1BAD06D4 module;
+    OTHER_D0941E68("Other<br/><small>1033 nodes</small>")
     class OTHER_D0941E68 module;
-    TESTS_FIXTURES_B84B1DCC -->|references x88| CLI_SKILLS_9964CBB8
-    CLI_SKILLS_9964CBB8 -->|contains x67| OTHER_D0941E68
-    CLI_SKILLS_9964CBB8 -->|imports x59| TESTS_FIXTURES_B84B1DCC
+    CLI_SKILLS_9964CBB8 -->|contains x70| OTHER_D0941E68
+    TESTS_FIXTURES_B84B1DCC -->|references x53| CLI_SKILLS_9964CBB8
+    CLI_SKILLS_9964CBB8 -->|references x49| TESTS_FIXTURES_B84B1DCC
     TESTS_FIXTURES_B84B1DCC -->|references x41| ANALYSIS_CLUSTERING_C79796DA
+    TESTS_FIXTURES_B84B1DCC -->|calls x24| FAKE_APPLICATION_412C07B0
     TESTS_FIXTURES_B84B1DCC -->|references x22| SERVE_API_35EC8E86
-    MODEL_SELECTOR_TSX_E34F497A -->|calls x20| CLI_SKILLS_9964CBB8
-    RUNTIME_PROVIDER_TSX_10A415A5 -->|calls x19| CLI_SKILLS_9964CBB8
-    OTHER_D0941E68 -->|calls x18| CLI_SKILLS_9964CBB8
-    COMMUNITY_146_CECF0C11 -->|calls x15| CLI_SKILLS_9964CBB8
-    ANALYSIS_CLUSTERING_C79796DA -->|references x10| TESTS_FIXTURES_B84B1DCC
-    RUNTIME_PROVIDER_TSX_10A415A5 -->|imports x10| TESTS_FIXTURES_B84B1DCC
-    COMMUNITY_146_CECF0C11 -->|imports x10| TESTS_FIXTURES_B84B1DCC
+    OTHER_D0941E68 -->|calls x19| FAKE_APPLICATION_412C07B0
+    CLI_SKILLS_9964CBB8 -->|calls x18| FAKE_APPLICATION_412C07B0
+    OTHER_D0941E68 -->|imports x17| TESTS_FIXTURES_B84B1DCC
+    TESTS_FIXTURES_B84B1DCC -->|imports x13| OTHER_D0941E68
+    RUNTIME_PROVIDER_TSX_10A415A5 -->|calls x13| FAKE_APPLICATION_412C07B0
+    MODEL_SELECTOR_TSX_E34F497A -->|calls x12| FAKE_APPLICATION_412C07B0
     classDef entry fill:#422006,stroke:#fbbf24,color:#fde68a,stroke-width:1px;
     classDef api fill:#450a0a,stroke:#f87171,color:#fee2e2,stroke-width:1px;
     classDef async fill:#2e1065,stroke:#a78bfa,color:#ede9fe,stroke-width:1px;
@@ -146,24 +146,24 @@ flowchart LR
     <h4>Architecture Layers</h4>
     <table style="width:100%;font-size:0.85rem;">
       <tr><th>Layer</th><th>Nodes</th><th>Communities</th></tr>
-      <tr><td>Extraction Pipeline</td><td>56</td><td><code>182, 290, 373, 130</code></td></tr><tr><td>Graph Build</td><td>298</td><td><code>162, 37, 6, 40, 137, 83, 99, 93, 120, 121, 122, 127, 128, 129, 144, 148, 426, 160, 157, 232, 447, 161, 173, 62, 84, 197, 420, 72, 89, 94, 240, 244, 262</code></td></tr><tr><td>Analysis &amp; Clustering</td><td>47</td><td><code>112, 389, 203</code></td></tr><tr><td>Outputs &amp; Docs</td><td>46</td><td><code>115, 349, 63, 364</code></td></tr><tr><td>CLI &amp; Skill Installers</td><td>1941</td><td><code>3, 36, 21, 43, 27, 45, 54, 55, 139, 53, 22, 25, 58, 20, 59, 100, 113, 92, 80, 156, 76, 172, 181, 109, 0, 111, 18, 106, 208, 71, 47, 49, 116, 226, 35, 138, 24, 270, 7, 10, 276, 70, 142, 145, 282, 33, 150, 176, 289, 291, 147, 298, 302, 306, 328, 91, 117, 158, 159, 308, 310, 317, 5, 108, 174, 39, 51, 69, 149, 177, 330, 340, 342, 57, 180, 29, 297, 355, 81, 141, 184, 223, 359, 360, 368, 369, 104, 105, 216, 227, 372, 375, 110, 114, 163, 170, 178, 214, 220, 379, 380, 384, 391, 169, 171, 188, 213, 219, 221, 397, 398, 64, 151, 183, 185, 195, 405, 410, 414, 175, 196, 199, 201, 417, 419, 75, 230, 231, 233, 239, 424, 428, 103, 118, 119, 123, 124, 125, 126, 131, 132, 133, 134, 135, 136, 154, 166, 206, 207, 209, 210, 211, 212, 258, 425, 66, 74, 78, 79, 96, 97, 98</code></td></tr><tr><td>Ingestion &amp; Updates</td><td>300</td><td><code>90, 224, 17, 274, 278, 281, 287, 295, 299, 312, 319, 320, 331, 333, 346, 361, 366, 164, 382, 387, 30, 371, 374, 394, 399, 402, 406, 407, 412, 421</code></td></tr><tr><td>Serving API</td><td>174</td><td><code>26, 88, 14, 50, 283, 261, 313, 143, 341, 388, 200</code></td></tr><tr><td>Tests &amp; Fixtures</td><td>609</td><td><code>44, 4, 225, 28, 19, 13, 165, 168, 65, 31, 437, 23, 9, 12, 32, 8, 16, 52, 155, 179, 198, 204, 222, 229, 46, 234, 82, 85, 87, 152, 153, 245, 246</code></td></tr><tr><td>Swarm Scripts TS</td><td>68</td><td><code>1</code></td></tr><tr><td>Model Selector TSX</td><td>48</td><td><code>15</code></td></tr><tr><td>CN</td><td>28</td><td><code>2</code></td></tr><tr><td>Runtime Provider TSX</td><td>28</td><td><code>77</code></td></tr><tr><td>Community 146</td><td>24</td><td><code>146</code></td></tr><tr><td>Tool Contracts Schemas MCP Server</td><td>23</td><td><code>189</code></td></tr><tr><td>Other</td><td>985</td><td><code>191, 41, 11, 271, 272, 275, 277, 279, 280, 60, 67, 107, 285, 292, 293, 294, 42, 48, 300, 301, 303, 304, 305, 56, 95, 101, 286, 309, 311, 314, 315, 316, 416, 318, 321, 322, 323, 324, 34, 86, 140, 273, 284, 325, 332, 334, 335, 336, 337, 338, 339, 343, 73, 217, 296, 326, 327, 345, 347, 348, 350, 351, 352, 354, 356, 102, 228, 363, 365, 367, 370, 38, 186, 187, 190, 218, 288, 376, 193, 383, 386, 395, 68, 167, 202, 215, 192, 194, 401, 409, 413, 418, 61, 205, 241, 242, 243, 263, 427, 429, 253, 255, 256, 257, 259, 264, 265, 357</code></td></tr>
+      <tr><td>Extraction Pipeline</td><td>56</td><td><code>182, 290, 373, 130</code></td></tr><tr><td>Graph Build</td><td>298</td><td><code>162, 37, 6, 40, 137, 83, 93, 99, 120, 121, 122, 127, 128, 129, 144, 148, 426, 160, 157, 232, 235, 447, 161, 173, 62, 84, 197, 420, 72, 94, 240, 244, 262</code></td></tr><tr><td>Analysis &amp; Clustering</td><td>47</td><td><code>112, 389, 203</code></td></tr><tr><td>Outputs &amp; Docs</td><td>46</td><td><code>115, 349, 63, 364</code></td></tr><tr><td>CLI &amp; Skill Installers</td><td>1975</td><td><code>3, 21, 43, 27, 45, 54, 55, 139, 53, 22, 25, 20, 58, 59, 100, 113, 92, 80, 156, 76, 0, 172, 181, 437, 109, 111, 18, 36, 106, 208, 71, 47, 49, 116, 226, 35, 7, 138, 24, 270, 10, 276, 70, 142, 145, 169, 282, 33, 150, 176, 289, 291, 147, 298, 302, 306, 328, 91, 117, 158, 159, 308, 310, 317, 5, 108, 174, 39, 51, 69, 149, 177, 330, 340, 342, 57, 180, 29, 297, 355, 81, 141, 184, 223, 359, 360, 368, 369, 104, 105, 216, 227, 372, 375, 110, 114, 163, 170, 178, 214, 220, 379, 380, 384, 391, 188, 213, 219, 221, 397, 398, 64, 151, 183, 185, 195, 405, 410, 414, 175, 196, 199, 201, 417, 419, 75, 230, 231, 233, 239, 424, 428, 103, 118, 119, 123, 124, 125, 126, 131, 132, 133, 134, 135, 136, 154, 166, 206, 207, 209, 210, 211, 212, 258, 425, 66, 74, 78, 79, 96, 97, 98</code></td></tr><tr><td>Ingestion &amp; Updates</td><td>300</td><td><code>90, 224, 17, 274, 278, 281, 287, 295, 299, 312, 319, 320, 331, 333, 346, 361, 366, 164, 382, 387, 30, 371, 374, 394, 399, 402, 406, 407, 412, 421</code></td></tr><tr><td>Serving API</td><td>174</td><td><code>26, 88, 14, 50, 283, 261, 313, 143, 341, 388, 200</code></td></tr><tr><td>Tests &amp; Fixtures</td><td>573</td><td><code>44, 4, 225, 28, 13, 19, 165, 12, 168, 65, 9, 31, 23, 32, 8, 52, 155, 16, 179, 198, 222, 229, 46, 234, 82, 85, 87, 152, 153, 245, 246</code></td></tr><tr><td>Swarm Scripts TS</td><td>68</td><td><code>1</code></td></tr><tr><td>Model Selector TSX</td><td>48</td><td><code>15</code></td></tr><tr><td>Fake Application</td><td>46</td><td><code>67</code></td></tr><tr><td>CN</td><td>28</td><td><code>2</code></td></tr><tr><td>Runtime Provider TSX</td><td>27</td><td><code>77</code></td></tr><tr><td>Community 89</td><td>25</td><td><code>89</code></td></tr><tr><td>Other</td><td>1033</td><td><code>189, 191, 41, 146, 11, 271, 272, 275, 277, 279, 280, 60, 107, 285, 292, 293, 294, 42, 48, 171, 300, 301, 303, 304, 305, 56, 95, 101, 286, 309, 311, 314, 315, 316, 416, 318, 321, 322, 323, 324, 34, 86, 140, 204, 273, 284, 325, 332, 334, 335, 336, 337, 338, 339, 343, 73, 217, 296, 326, 327, 345, 347, 348, 350, 351, 352, 354, 356, 102, 167, 363, 365, 367, 370, 38, 186, 187, 218, 228, 288, 376, 193, 383, 386, 395, 68, 202, 215, 190, 192, 194, 401, 409, 413, 418, 61, 205, 241, 242, 243, 263, 427, 429, 253, 255, 256, 257, 259, 264, 265, 357</code></td></tr>
     </table>
   </div>
   <div class="card">
     <h4>Core Flow</h4>
-    <div class="arrow-chain">Extraction Pipeline -&gt; Graph Build -&gt; Tests &amp; Fixtures -&gt; CLI &amp; Skill Installers -&gt; Other -&gt; Serving API -&gt; Analysis &amp; Clustering</div>
+    <div class="arrow-chain">Extraction Pipeline -&gt; Graph Build -&gt; Tests &amp; Fixtures -&gt; CLI &amp; Skill Installers -&gt; Other -&gt; Fake Application -&gt; Analysis &amp; Clustering</div>
   </div>
 </div>
 <div class="grid">
   <div class="card">
     <h4>Graph Report Highlights</h4>
     <ul>
-      <li>4675 nodes · 6142 edges · 394 communities (367 shown, 27 thin omitted)</li>
-      <li>Extraction: 96% EXTRACTED · 4% INFERRED · 0% AMBIGUOUS · INFERRED: 255 edges (avg confidence: 0.78)</li>
+      <li>4744 nodes · 6311 edges · 395 communities (369 shown, 26 thin omitted)</li>
+      <li>Extraction: 95% EXTRACTED · 5% INFERRED · 0% AMBIGUOUS · INFERRED: 292 edges (avg confidence: 0.76)</li>
       <li>Token cost: 0 input · 0 output</li>
       <li>1. `cn()` - 129 edges</li>
-      <li>2. `inspect_rfem_api()` - 25 edges</li>
-      <li>3. `assistant-ui Version Migrations` - 24 edges</li>
+      <li>2. `RuntimeMCPToolsMiddleware` - 27 edges</li>
+      <li>3. `inspect_rfem_api()` - 25 edges</li>
     </ul>
   </div>
 </div>
@@ -332,11 +332,11 @@ flowchart LR
 </tr>
 <tr>
   <td>12</td>
-  <td><code>7.2 RFEM runtime MCP endpoint</code><br><small style="color:var(--muted)">docs/DEVELOPMENT_TESTING.md</small></td>
+  <td><code>7.2 Agent Server runtime MCP config</code><br><small style="color:var(--muted)">docs/DEVELOPMENT_TESTING.md</small></td>
   <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>Documentation node describing 7.2 RFEM runtime MCP endpoint.</td>
+  <td>Documentation node describing 7.2 Agent Server runtime MCP config.</td>
 </tr>
 <tr>
   <td>13</td>
@@ -396,11 +396,11 @@ flowchart LR
 </tr>
 <tr>
   <td>20</td>
-  <td><code>`127.0.0.1:8765` 连接失败</code><br><small style="color:var(--muted)">docs/DEVELOPMENT_TESTING.md</small></td>
+  <td><code>MCP loopback endpoint 连接失败</code><br><small style="color:var(--muted)">docs/DEVELOPMENT_TESTING.md</small></td>
   <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>Documentation node describing `127.0.0.1:8765` 连接失败.</td>
+  <td>Documentation node describing MCP loopback endpoint 连接失败.</td>
 </tr>
 <tr>
   <td>21</td>
@@ -504,7 +504,7 @@ flowchart LR
 
 <!-- ====== 3. Graph Build ====== -->
 <h2 id="build-graph">3. Graph Build</h2>
-<p>Graph Build groups implementation around desktop, apps, host, tauri, mostly in gen/schemas/windows-schema.json, gen/schemas/desktop-schema.json, apps/desktop-host/package.json. This section covers 298 nodes and 292 internal edges; the diagram shows only representative relationships to stay readable.</p>
+<p>Graph Build groups implementation around desktop, apps, host, tauri, mostly in gen/schemas/desktop-schema.json, gen/schemas/windows-schema.json, apps/desktop-host/package.json. This section covers 298 nodes and 292 internal edges; the diagram shows only representative relationships to stay readable.</p>
 
 <div class="mermaid">
 %%{init: {"theme": "dark", "themeVariables": {"fontSize": "15.0px", "fontFamily": "Segoe UI, system-ui, sans-serif", "primaryColor": "#1e293b", "primaryTextColor": "#e2e8f0", "primaryBorderColor": "#38bdf8", "secondaryColor": "#0f172a", "tertiaryColor": "#334155", "lineColor": "#64748b", "textColor": "#e2e8f0"}, "flowchart": {"htmlLabels": true, "curve": "basis", "nodeSpacing": 48, "rankSpacing": 64, "padding": 14, "diagramPadding": 10, "useMaxWidth": true}}}%%
@@ -1543,12 +1543,12 @@ flowchart LR
 
 <!-- ====== 6. CLI & Skill Installers ====== -->
 <h2 id="cli-skills">6. CLI &amp; Skill Installers</h2>
-<p>CLI &amp; Skill Installers groups implementation around skills, agent, agents, skillmd, mostly in superpowers/plans/2026-06-24-agent-harness-governance-platform-target-architecture-completion.md, superpowers/specs/2026-06-21-agent-server-mvp-design.md, superpowers/specs/2026-06-26-four-layer-agent-mainline-design.md. This section covers 1941 nodes and 2121 internal edges; the diagram shows only representative relationships to stay readable.</p>
+<p>CLI &amp; Skill Installers groups implementation around agent, skills, agents, skillmd, mostly in superpowers/plans/2026-06-24-agent-harness-governance-platform-target-architecture-completion.md, superpowers/specs/2026-06-21-agent-server-mvp-design.md, superpowers/specs/2026-06-26-four-layer-agent-mainline-design.md. This section covers 1975 nodes and 2257 internal edges; the diagram shows only representative relationships to stay readable.</p>
 
 <div class="mermaid">
 %%{init: {"theme": "dark", "themeVariables": {"fontSize": "15.0px", "fontFamily": "Segoe UI, system-ui, sans-serif", "primaryColor": "#1e293b", "primaryTextColor": "#e2e8f0", "primaryBorderColor": "#38bdf8", "secondaryColor": "#0f172a", "tertiaryColor": "#334155", "lineColor": "#64748b", "textColor": "#e2e8f0"}, "flowchart": {"htmlLabels": true, "curve": "basis", "nodeSpacing": 48, "rankSpacing": 64, "padding": 14, "diagramPadding": 10, "useMaxWidth": true}}}%%
 flowchart LR
-    %% Section: CLI &amp; Skill Installers (1941 nodes, 2121 edges)
+    %% Section: CLI &amp; Skill Installers (1975 nodes, 2257 edges)
     subgraph cli_skills_ui_ux_pro_max_scripts_core_py_d2cbbff3["ui-ux-pro-max/scripts/core.py"]
         agent_skills_ui_ux_pro_max_scripts_core_py_scrip_a9b71578("BM25<br/><small>ui-ux-pro-max/scripts/core.py</small>")
         agent_skills_ui_ux_pro_max_scripts_core_py_scrip_895f3b35("fit()<br/><small>ui-ux-pro-max/scripts/core.py</small>")
@@ -1567,10 +1567,12 @@ flowchart LR
         agent_skills_ui_ux_pro_max_scripts_design_system_ae698ed8("_apply_reasoning()<br/><small>ui-ux-pro-max/scripts/design_system.py</small>")
         agent_skills_ui_ux_pro_max_scripts_design_system_f63a590f("_extract_results()<br/><small>ui-ux-pro-max/scripts/design_system.py</small>")
     end
-    ui_command_ee42ff19("command.tsx")
+    subgraph cli_skills_tests_agent_test_runtime_mcp_middlewa_bde990be["tests/agent/test_runtime_mcp_middleware.py"]
+        agent_test_runtime_mcp_middleware_fakeclient_447aa632("FakeClient<br/><small>tests/agent/test_runtime_mcp_middleware.py</small>")
+        agent_test_runtime_mcp_middleware_fakeconfigsour_d0d78514("FakeConfigSource<br/><small>tests/agent/test_runtime_mcp_middleware.py</small>")
+    end
     middleware_runtime_mcp_runtimemcptoolsmiddleware_a78b1d66("RuntimeMCPToolsMiddleware<br/><small>params/middleware/runtime_mcp.py</small>")
     services_process_supervisor_spawn_agent_server_7dd78784("spawn_agent_server()<br/><small>src/services/process_supervisor.rs</small>")
-    agent_test_runtime_mcp_middleware_fakeclient_447aa632("FakeClient<br/><small>tests/agent/test_runtime_mcp_middleware.py</small>")
     agent_skills_ui_ux_pro_max_scripts_core_py_scrip_a9b71578 -->|method| agent_skills_ui_ux_pro_max_scripts_core_py_scrip_895f3b35
     agent_skills_ui_ux_pro_max_scripts_core_py_scrip_a9b71578 -->|method| agent_skills_ui_ux_pro_max_scripts_core_py_scrip_8ec9ee8f
     agent_skills_ui_ux_pro_max_scripts_core_py_scrip_a9b71578 -->|method| agent_skills_ui_ux_pro_max_scripts_core_py_scrip_94d3b2f6
@@ -1586,7 +1588,7 @@ flowchart LR
     agent_skills_ui_ux_pro_max_scripts_core_py_scrip_3deeea8d -->|calls| agent_skills_ui_ux_pro_max_scripts_core_py_scrip_6f6490c6
     agent_skills_ui_ux_pro_max_scripts_design_system_7cc107a2 -->|method| agent_skills_ui_ux_pro_max_scripts_design_system_ae698ed8
     agent_skills_ui_ux_pro_max_scripts_design_system_7cc107a2 -->|method| agent_skills_ui_ux_pro_max_scripts_design_system_f63a590f
-    %% Omitted for readability: 1923 nodes, 0 edges
+    %% Omitted for readability: 1957 nodes, 0 edges
     class agent_skills_ui_ux_pro_max_scripts_core_py_scrip_a9b71578 klass;
     class agent_skills_ui_ux_pro_max_scripts_core_py_scrip_895f3b35 function;
     class agent_skills_ui_ux_pro_max_scripts_core_py_scrip_8ec9ee8f function;
@@ -1601,10 +1603,10 @@ flowchart LR
     class codex_skills_ui_ux_pro_max_scripts_design_system_78e45a53 klass;
     class agent_skills_ui_ux_pro_max_scripts_design_system_ae698ed8 function;
     class agent_skills_ui_ux_pro_max_scripts_design_system_f63a590f function;
-    class ui_command_ee42ff19 entry;
+    class agent_test_runtime_mcp_middleware_fakeclient_447aa632 test;
+    class agent_test_runtime_mcp_middleware_fakeconfigsour_d0d78514 test;
     class middleware_runtime_mcp_runtimemcptoolsmiddleware_a78b1d66 klass;
     class services_process_supervisor_spawn_agent_server_7dd78784 function;
-    class agent_test_runtime_mcp_middleware_fakeclient_447aa632 test;
     classDef entry fill:#422006,stroke:#fbbf24,color:#fde68a,stroke-width:1px;
     classDef api fill:#450a0a,stroke:#f87171,color:#fee2e2,stroke-width:1px;
     classDef async fill:#2e1065,stroke:#a78bfa,color:#ede9fe,stroke-width:1px;
@@ -1628,38 +1630,30 @@ flowchart LR
 </tr>
 <tr>
   <td>1</td>
-  <td><code>retry.py</code><br><small style="color:var(--muted)">params/middleware/retry.py</small></td>
-  <td><span class="tag tag-class">Module</span></td>
+  <td><code>Any</code><br><small style="color:var(--muted)"></small></td>
+  <td><span class="tag tag-class">Class</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>Module file in params/middleware/retry.py.</td>
+  <td>Any node in project.</td>
 </tr>
 <tr>
   <td>2</td>
-  <td><code>_is_retryable_openai_status()</code><br><small style="color:var(--muted)">params/middleware/retry.py</small></td>
-  <td><span class="tag tag-func">Function</span></td>
+  <td><code>policy.py</code><br><small style="color:var(--muted)">params/interrupt_on/policy.py</small></td>
+  <td><span class="tag tag-class">Module</span></td>
   <td>External entry / no inbound edge</td>
-  <td><code>retryable model exception()</code><br><small style="color:var(--muted)">params/middleware/retry.py</small></td>
-  <td>_is_retryable_openai_status() node in params/middleware/retry.py.</td>
+  <td>No direct outbound edge</td>
+  <td>Module file in params/interrupt_on/policy.py.</td>
 </tr>
 <tr>
   <td>3</td>
-  <td><code>APIStatusError</code><br><small style="color:var(--muted)"></small></td>
-  <td><span class="tag tag-endpoint">API</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>APIStatusError node in project.</td>
+  <td><code>create_interrupt_on()</code><br><small style="color:var(--muted)">params/interrupt_on/policy.py</small></td>
+  <td><span class="tag tag-func">Function</span></td>
+  <td><code>assemble_agent_params()</code><br><small style="color:var(--muted)">agent/params/assembly.py</small></td>
+  <td><code>require official decisions()</code><br><small style="color:var(--muted)">tests/agent/test_permissions.py</small></td>
+  <td>create_interrupt_on() node in params/interrupt_on/policy.py.</td>
 </tr>
 <tr>
   <td>4</td>
-  <td><code>_is_retryable_model_exception()</code><br><small style="color:var(--muted)">params/middleware/retry.py</small></td>
-  <td><span class="tag tag-func">Function</span></td>
-  <td><code>retryable openai status()</code><br><small style="color:var(--muted)">params/middleware/retry.py</small></td>
-  <td><code>non transient errors()</code><br><small style="color:var(--muted)">tests/agent/test_retry_middleware.py</small><br><code>openai status codes()</code><br><small style="color:var(--muted)">tests/agent/test_retry_middleware.py</small><br><code>transient network errors()</code><br><small style="color:var(--muted)">tests/agent/test_retry_middleware.py</small></td>
-  <td>_is_retryable_model_exception() node in params/middleware/retry.py.</td>
-</tr>
-<tr>
-  <td>5</td>
   <td><code>Exception</code><br><small style="color:var(--muted)"></small></td>
   <td><span class="tag tag-class">Class</span></td>
   <td>External entry / no inbound edge</td>
@@ -1667,47 +1661,7 @@ flowchart LR
   <td>Exception node in project.</td>
 </tr>
 <tr>
-  <td>6</td>
-  <td><code>_is_retryable_tool_exception()</code><br><small style="color:var(--muted)">params/middleware/retry.py</small></td>
-  <td><span class="tag tag-func">Function</span></td>
-  <td>External entry / no inbound edge</td>
-  <td><code>transient network errors()</code><br><small style="color:var(--muted)">tests/agent/test_retry_middleware.py</small></td>
-  <td>_is_retryable_tool_exception() node in params/middleware/retry.py.</td>
-</tr>
-<tr>
-  <td>7</td>
-  <td><code>create_tool_retry_middleware()</code><br><small style="color:var(--muted)">params/middleware/retry.py</small></td>
-  <td><span class="tag tag-func">Function</span></td>
-  <td><code>create_middleware_param()</code><br><small style="color:var(--muted)">params/middleware/factory.py</small></td>
-  <td>No direct outbound edge</td>
-  <td>create_tool_retry_middleware() node in params/middleware/retry.py.</td>
-</tr>
-<tr>
-  <td>8</td>
-  <td><code>ToolRetryMiddleware</code><br><small style="color:var(--muted)"></small></td>
-  <td><span class="tag tag-class">Class</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>ToolRetryMiddleware node in project.</td>
-</tr>
-<tr>
-  <td>9</td>
-  <td><code>create_model_retry_middleware()</code><br><small style="color:var(--muted)">params/middleware/retry.py</small></td>
-  <td><span class="tag tag-func">Function</span></td>
-  <td><code>create_middleware_param()</code><br><small style="color:var(--muted)">params/middleware/factory.py</small></td>
-  <td>No direct outbound edge</td>
-  <td>create_model_retry_middleware() node in params/middleware/retry.py.</td>
-</tr>
-<tr>
-  <td>10</td>
-  <td><code>ModelRetryMiddleware</code><br><small style="color:var(--muted)"></small></td>
-  <td><span class="tag tag-class">Class</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>ModelRetryMiddleware node in project.</td>
-</tr>
-<tr>
-  <td>11</td>
+  <td>5</td>
   <td><code>runtime_mcp.py</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
   <td><span class="tag tag-class">Module</span></td>
   <td>External entry / no inbound edge</td>
@@ -1715,135 +1669,55 @@ flowchart LR
   <td>Module file in params/middleware/runtime_mcp.py.</td>
 </tr>
 <tr>
-  <td>12</td>
-  <td><code>create_local_mcp_http_client()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
-  <td><span class="tag tag-cmd">Entry</span></td>
-  <td>External entry / no inbound edge</td>
-  <td><code>system proxy settings()</code><br><small style="color:var(--muted)">tests/agent/test_runtime_mcp_middleware.py</small></td>
-  <td>create_local_mcp_http_client() node in params/middleware/runtime_mcp.py.</td>
-</tr>
-<tr>
-  <td>13</td>
-  <td><code>Timeout</code><br><small style="color:var(--muted)"></small></td>
-  <td><span class="tag tag-class">Class</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Timeout node in project.</td>
-</tr>
-<tr>
-  <td>14</td>
-  <td><code>Auth</code><br><small style="color:var(--muted)"></small></td>
-  <td><span class="tag tag-class">Class</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Auth node in project.</td>
-</tr>
-<tr>
-  <td>15</td>
-  <td><code>AsyncClient</code><br><small style="color:var(--muted)"></small></td>
-  <td><span class="tag tag-cmd">Entry</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>AsyncClient node in project.</td>
-</tr>
-<tr>
-  <td>16</td>
-  <td><code>build_rfem_mcp_server_config()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
-  <td><span class="tag tag-func">Function</span></td>
-  <td>External entry / no inbound edge</td>
-  <td><code>config is fixed()</code><br><small style="color:var(--muted)">tests/agent/test_runtime_mcp_middleware.py</small><br><code>create_rfem_mcp_client()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small><br><code>endpoint is fixed()</code><br><small style="color:var(--muted)">tests/agent/test_mcp.py</small></td>
-  <td>Reads, resolves, or persists project configuration.</td>
-</tr>
-<tr>
-  <td>17</td>
-  <td><code>create_rfem_mcp_client()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
-  <td><span class="tag tag-cmd">Entry</span></td>
-  <td><code>mcp server config()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
-  <td>No direct outbound edge</td>
-  <td>create_rfem_mcp_client() node in params/middleware/runtime_mcp.py.</td>
-</tr>
-<tr>
-  <td>18</td>
-  <td><code>MultiServerMCPClient</code><br><small style="color:var(--muted)"></small></td>
-  <td><span class="tag tag-cmd">Entry</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>MultiServerMCPClient node in project.</td>
-</tr>
-<tr>
-  <td>19</td>
+  <td>6</td>
   <td><code>tool_name()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td>External entry / no inbound edge</td>
-  <td><code>awrap_model_call()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small><br><code>awrap_tool_call()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
+  <td><code>awrap_model_call()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small><br><code>awrap_tool_call()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small><br><code>discover_registry()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
   <td>tool_name() node in params/middleware/runtime_mcp.py.</td>
 </tr>
 <tr>
-  <td>20</td>
+  <td>7</td>
   <td><code>HITLDecisionError</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
   <td><span class="tag tag-class">Class</span></td>
   <td>External entry / no inbound edge</td>
-  <td><code>apply_human_decision()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small><br><code>FakeClient</code><br><small style="color:var(--muted)">tests/agent/test_runtime_mcp_middleware.py</small><br><code>FakeModelRequest</code><br><small style="color:var(--muted)">tests/agent/test_runtime_mcp_middleware.py</small><br>+1 more</td>
+  <td><code>apply_human_decision()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small><br><code>FakeClient</code><br><small style="color:var(--muted)">tests/agent/test_runtime_mcp_middleware.py</small><br><code>FakeConfigSource</code><br><small style="color:var(--muted)">tests/agent/test_runtime_mcp_middleware.py</small><br>+3 more</td>
   <td>HITLDecisionError node in params/middleware/runtime_mcp.py.</td>
 </tr>
 <tr>
-  <td>21</td>
-  <td><code>ValueError</code><br><small style="color:var(--muted)"></small></td>
-  <td><span class="tag tag-class">Class</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>ValueError node in project.</td>
-</tr>
-<tr>
-  <td>22</td>
+  <td>8</td>
   <td><code>McpReviewPolicy</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
   <td><span class="tag tag-class">Class</span></td>
   <td>External entry / no inbound edge</td>
-  <td><code>change tool name()</code><br><small style="color:var(--muted)">tests/agent/test_runtime_mcp_middleware.py</small><br><code>FakeClient</code><br><small style="color:var(--muted)">tests/agent/test_runtime_mcp_middleware.py</small><br><code>FakeModelRequest</code><br><small style="color:var(--muted)">tests/agent/test_runtime_mcp_middleware.py</small><br>+6 more</td>
+  <td><code>change tool name()</code><br><small style="color:var(--muted)">tests/agent/test_runtime_mcp_middleware.py</small><br><code>FakeClient</code><br><small style="color:var(--muted)">tests/agent/test_runtime_mcp_middleware.py</small><br><code>FakeConfigSource</code><br><small style="color:var(--muted)">tests/agent/test_runtime_mcp_middleware.py</small><br>+8 more</td>
   <td>McpReviewPolicy node in params/middleware/runtime_mcp.py.</td>
 </tr>
 <tr>
-  <td>23</td>
-  <td><code>policy_from_metadata()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
-  <td><span class="tag tag-func">Function</span></td>
-  <td>External entry / no inbound edge</td>
-  <td><code>awrap_tool_call()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small><br><code>non destructive writes()</code><br><small style="color:var(--muted)">tests/agent/test_runtime_mcp_middleware.py</small><br><code>or missing metadata()</code><br><small style="color:var(--muted)">tests/agent/test_runtime_mcp_middleware.py</small><br>+1 more</td>
-  <td>policy_from_metadata() node in params/middleware/runtime_mcp.py.</td>
-</tr>
-<tr>
-  <td>24</td>
-  <td><code>RuntimeMCPToolsMiddleware</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
-  <td><span class="tag tag-class">Class</span></td>
-  <td><code>create_middleware_param()</code><br><small style="color:var(--muted)">params/middleware/factory.py</small></td>
-  <td><code>__init__()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small><br><code>apply_human_decision()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small><br><code>awrap_model_call()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small><br>+13 more</td>
-  <td>RuntimeMCPToolsMiddleware node in params/middleware/runtime_mcp.py.</td>
-</tr>
-<tr>
-  <td>25</td>
-  <td><code>AgentMiddleware</code><br><small style="color:var(--muted)"></small></td>
+  <td>9</td>
+  <td><code>RuntimeMCPToolEntry</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
   <td><span class="tag tag-class">Class</span></td>
   <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>AgentMiddleware node in project.</td>
+  <td><code>discover_registry()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small><br><code>FakeClient</code><br><small style="color:var(--muted)">tests/agent/test_runtime_mcp_middleware.py</small><br><code>FakeConfigSource</code><br><small style="color:var(--muted)">tests/agent/test_runtime_mcp_middleware.py</small><br>+3 more</td>
+  <td>RuntimeMCPToolEntry node in params/middleware/runtime_mcp.py.</td>
 </tr>
 <tr>
-  <td>26</td>
-  <td><code>.__init__()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
+  <td>10</td>
+  <td><code>RuntimeMCPRegistry</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
+  <td><span class="tag tag-class">Class</span></td>
+  <td>External entry / no inbound edge</td>
+  <td><code>FakeClient</code><br><small style="color:var(--muted)">tests/agent/test_runtime_mcp_middleware.py</small><br><code>FakeConfigSource</code><br><small style="color:var(--muted)">tests/agent/test_runtime_mcp_middleware.py</small><br><code>FakeModelRequest</code><br><small style="color:var(--muted)">tests/agent/test_runtime_mcp_middleware.py</small><br>+3 more</td>
+  <td>RuntimeMCPRegistry node in params/middleware/runtime_mcp.py.</td>
+</tr>
+<tr>
+  <td>11</td>
+  <td><code>.tools()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
   <td><span class="tag tag-func">Function</span></td>
-  <td><code>RuntimeMCPToolsMiddleware</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
+  <td><code>RuntimeMCPRegistry</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
   <td>No direct outbound edge</td>
-  <td>.__init__() node in params/middleware/runtime_mcp.py.</td>
+  <td>.tools() node in params/middleware/runtime_mcp.py.</td>
 </tr>
 <tr>
-  <td>27</td>
-  <td><code>.discover_tools()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
-  <td><span class="tag tag-func">Function</span></td>
-  <td><code>RuntimeMCPToolsMiddleware</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
-  <td><code>awrap_model_call()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small><br><code>awrap_tool_call()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
-  <td>.discover_tools() node in params/middleware/runtime_mcp.py.</td>
-</tr>
-<tr>
-  <td>28</td>
+  <td>12</td>
   <td><code>BaseTool</code><br><small style="color:var(--muted)"></small></td>
   <td><span class="tag tag-class">Class</span></td>
   <td>External entry / no inbound edge</td>
@@ -1851,20 +1725,148 @@ flowchart LR
   <td>BaseTool node in project.</td>
 </tr>
 <tr>
-  <td>29</td>
+  <td>13</td>
+  <td><code>policy_from_metadata()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
+  <td><span class="tag tag-func">Function</span></td>
+  <td>External entry / no inbound edge</td>
+  <td><code>awrap_tool_call()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small><br><code>discover_registry()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small><br><code>non destructive writes()</code><br><small style="color:var(--muted)">tests/agent/test_runtime_mcp_middleware.py</small><br>+2 more</td>
+  <td>policy_from_metadata() node in params/middleware/runtime_mcp.py.</td>
+</tr>
+<tr>
+  <td>14</td>
+  <td><code>RuntimeMCPToolsMiddleware</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
+  <td><span class="tag tag-class">Class</span></td>
+  <td><code>create_middleware_param()</code><br><small style="color:var(--muted)">params/middleware/factory.py</small></td>
+  <td><code>__init__()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small><br><code>_runtime_cache_key()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small><br><code>_store_run_registry()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small><br>+21 more</td>
+  <td>RuntimeMCPToolsMiddleware node in params/middleware/runtime_mcp.py.</td>
+</tr>
+<tr>
+  <td>15</td>
+  <td><code>AgentMiddleware</code><br><small style="color:var(--muted)"></small></td>
+  <td><span class="tag tag-class">Class</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>AgentMiddleware node in project.</td>
+</tr>
+<tr>
+  <td>16</td>
+  <td><code>.__init__()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
+  <td><span class="tag tag-func">Function</span></td>
+  <td><code>RuntimeMCPToolsMiddleware</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
+  <td>No direct outbound edge</td>
+  <td>.__init__() node in params/middleware/runtime_mcp.py.</td>
+</tr>
+<tr>
+  <td>17</td>
+  <td><code>._runtime_cache_key()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
+  <td><span class="tag tag-func">Function</span></td>
+  <td><code>RuntimeMCPToolsMiddleware</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
+  <td><code>get_registry_for_runtime()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
+  <td>Caches analysis results or computes cache keys.</td>
+</tr>
+<tr>
+  <td>18</td>
+  <td><code>._store_run_registry()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
+  <td><code>RuntimeMCPToolsMiddleware</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
+  <td><code>get_registry_for_runtime()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
+  <td>._store_run_registry() node in params/middleware/runtime_mcp.py.</td>
+</tr>
+<tr>
+  <td>19</td>
+  <td><code>.discover_registry()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
+  <td><span class="tag tag-func">Function</span></td>
+  <td><code>policy_from_metadata()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small><br><code>RuntimeMCPToolEntry</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small><br><code>RuntimeMCPToolsMiddleware</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small><br>+1 more</td>
+  <td><code>build_mcp_server_config()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp_config.py</small><br><code>get_registry_for_runtime()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
+  <td>.discover_registry() node in params/middleware/runtime_mcp.py.</td>
+</tr>
+<tr>
+  <td>20</td>
+  <td><code>.get_registry_for_runtime()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
+  <td><span class="tag tag-func">Function</span></td>
+  <td><code>_runtime_cache_key()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small><br><code>_store_run_registry()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small><br><code>discover_registry()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small><br>+1 more</td>
+  <td><code>awrap_model_call()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small><br><code>awrap_tool_call()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
+  <td>.get_registry_for_runtime() node in params/middleware/runtime_mcp.py.</td>
+</tr>
+<tr>
+  <td>21</td>
   <td><code>.awrap_model_call()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
   <td><span class="tag tag-func">Function</span></td>
-  <td><code>discover_tools()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small><br><code>RuntimeMCPToolsMiddleware</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small><br><code>tool_name()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
+  <td><code>get_registry_for_runtime()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small><br><code>RuntimeMCPToolsMiddleware</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small><br><code>tool_name()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
   <td>No direct outbound edge</td>
   <td>.awrap_model_call() node in params/middleware/runtime_mcp.py.</td>
 </tr>
 <tr>
-  <td>30</td>
+  <td>22</td>
   <td><code>ModelRequest</code><br><small style="color:var(--muted)"></small></td>
   <td><span class="tag tag-class">Class</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
   <td>ModelRequest node in project.</td>
+</tr>
+<tr>
+  <td>23</td>
+  <td><code>ModelResponse</code><br><small style="color:var(--muted)"></small></td>
+  <td><span class="tag tag-class">Class</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>ModelResponse node in project.</td>
+</tr>
+<tr>
+  <td>24</td>
+  <td><code>.build_interrupt_payload()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
+  <td><span class="tag tag-func">Function</span></td>
+  <td><code>RuntimeMCPToolsMiddleware</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
+  <td><code>apply_human_decision()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
+  <td>.build_interrupt_payload() node in params/middleware/runtime_mcp.py.</td>
+</tr>
+<tr>
+  <td>25</td>
+  <td><code>.apply_human_decision()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
+  <td><span class="tag tag-func">Function</span></td>
+  <td><code>build_interrupt_payload()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small><br><code>HITLDecisionError</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small><br><code>RuntimeMCPToolsMiddleware</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
+  <td><code>awrap_tool_call()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
+  <td>.apply_human_decision() node in params/middleware/runtime_mcp.py.</td>
+</tr>
+<tr>
+  <td>26</td>
+  <td><code>ToolMessage</code><br><small style="color:var(--muted)"></small></td>
+  <td><span class="tag tag-class">Class</span></td>
+  <td>External entry / no inbound edge</td>
+  <td><code>awrap_tool_call()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small><br><code>for tool turn()</code><br><small style="color:var(--muted)">tests/agent/test_models.py</small></td>
+  <td>ToolMessage node in project.</td>
+</tr>
+<tr>
+  <td>27</td>
+  <td><code>.awrap_tool_call()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small></td>
+  <td><span class="tag tag-func">Function</span></td>
+  <td><code>apply_human_decision()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small><br><code>get_registry_for_runtime()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small><br><code>policy_from_metadata()</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp.py</small><br>+3 more</td>
+  <td>No direct outbound edge</td>
+  <td>.awrap_tool_call() node in params/middleware/runtime_mcp.py.</td>
+</tr>
+<tr>
+  <td>28</td>
+  <td><code>runtime_mcp_config.py</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp_config.py</small></td>
+  <td><span class="tag tag-class">Module</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Module file in params/middleware/runtime_mcp_config.py.</td>
+</tr>
+<tr>
+  <td>29</td>
+  <td><code>RuntimeMCPServerConfig</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp_config.py</small></td>
+  <td><span class="tag tag-class">Class</span></td>
+  <td>External entry / no inbound edge</td>
+  <td><code>executes registry tool()</code><br><small style="color:var(--muted)">tests/agent/test_runtime_mcp_middleware.py</small><br><code>FakeClient</code><br><small style="color:var(--muted)">tests/agent/test_runtime_mcp_middleware.py</small><br><code>FakeConfigSource</code><br><small style="color:var(--muted)">tests/agent/test_runtime_mcp_middleware.py</small><br>+10 more</td>
+  <td>Reads, resolves, or persists project configuration.</td>
+</tr>
+<tr>
+  <td>30</td>
+  <td><code>RuntimeMCPConfigSnapshot</code><br><small style="color:var(--muted)">params/middleware/runtime_mcp_config.py</small></td>
+  <td><span class="tag tag-class">Class</span></td>
+  <td>External entry / no inbound edge</td>
+  <td><code>FakeClient</code><br><small style="color:var(--muted)">tests/agent/test_runtime_mcp_middleware.py</small><br><code>FakeConfigSource</code><br><small style="color:var(--muted)">tests/agent/test_runtime_mcp_middleware.py</small><br><code>FakeModelRequest</code><br><small style="color:var(--muted)">tests/agent/test_runtime_mcp_middleware.py</small><br>+1 more</td>
+  <td>Reads, resolves, or persists project configuration.</td>
 </tr>
 </table>
 
@@ -1885,7 +1887,7 @@ flowchart LR
   </div>
   <div class="card">
     <h4>Design Notes</h4>
-    <p>This section comes from graphify community clustering. Relationship summary: contains x1344, references x204, calls x149, implements x113. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
+    <p>This section comes from graphify community clustering. Relationship summary: contains x1367, references x248, calls x156, implements x114. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
   </div>
 </div>
 <hr>
@@ -2598,19 +2600,12 @@ flowchart LR
 
 <!-- ====== 9. Tests & Fixtures ====== -->
 <h2 id="tests-fixtures">9. Tests &amp; Fixtures</h2>
-<p>Tests &amp; Fixtures groups implementation around apps, desktop, host, mcp, mostly in dlubal-rfem/tests/test_app.py, components/assistant-ui/thread.tsx, src-tauri/tests/rfem_runtime_tests.rs. This section covers 609 nodes and 1302 internal edges; the diagram shows only representative relationships to stay readable.</p>
+<p>Tests &amp; Fixtures groups implementation around apps, desktop, host, mcp, mostly in dlubal-rfem/tests/test_app.py, components/assistant-ui/thread.tsx, src-tauri/tests/rfem_runtime_tests.rs. This section covers 573 nodes and 1233 internal edges; the diagram shows only representative relationships to stay readable.</p>
 
 <div class="mermaid">
 %%{init: {"theme": "dark", "themeVariables": {"fontSize": "15.0px", "fontFamily": "Segoe UI, system-ui, sans-serif", "primaryColor": "#1e293b", "primaryTextColor": "#e2e8f0", "primaryBorderColor": "#38bdf8", "secondaryColor": "#0f172a", "tertiaryColor": "#334155", "lineColor": "#64748b", "textColor": "#e2e8f0"}, "flowchart": {"htmlLabels": true, "curve": "basis", "nodeSpacing": 48, "rankSpacing": 64, "padding": 14, "diagramPadding": 10, "useMaxWidth": true}}}%%
 flowchart LR
-    %% Section: Tests &amp; Fixtures (609 nodes, 1302 edges)
-    subgraph tests_fixtures_src_services_mcp_server_logs_rs_755ce083["src/services/mcp_server_logs.rs"]
-        services_mcp_server_logs_append_mcp_server_log_dc491640("append_mcp_server_log()<br/><small>src/services/mcp_server_logs.rs</small>")
-        services_mcp_server_logs_append_and_emit_mcp_ser_6c7f7c26("mcp server log()<br/><small>src/services/mcp_server_logs.rs</small>")
-        services_mcp_server_logs_log_store_d35f00cc("log_store()<br/><small>src/services/mcp_server_logs.rs</small>")
-        services_mcp_server_logs_list_mcp_server_logs_e6466206("list_mcp_server_logs()<br/><small>src/services/mcp_server_logs.rs</small>")
-        services_mcp_server_logs_clear_mcp_server_logs_b7c58dca("clear_mcp_server_logs()<br/><small>src/services/mcp_server_logs.rs</small>")
-    end
+    %% Section: Tests &amp; Fixtures (573 nodes, 1233 edges)
     subgraph tests_fixtures_tests_agent_test_params_py_f2da3a43["tests/agent/test_params.py"]
         agent_test_params_assemble_params_0c283fde("_assemble_params()<br/><small>tests/agent/test_params.py</small>")
         agent_test_params_test_backend_param_is_created_1fb0a204("event loop thread()<br/><small>tests/agent/test_params.py</small>")
@@ -2618,17 +2613,27 @@ flowchart LR
         agent_test_params_test_params_keep_disk_skills_r_95620449("skills read only()<br/><small>tests/agent/test_params.py</small>")
         agent_test_params_test_params_mount_disk_skills_33c3c12e("through official backend()<br/><small>tests/agent/test_params.py</small>")
     end
+    subgraph tests_fixtures_src_services_mcp_server_logs_rs_755ce083["src/services/mcp_server_logs.rs"]
+        services_mcp_server_logs_append_mcp_server_log_dc491640("append_mcp_server_log()<br/><small>src/services/mcp_server_logs.rs</small>")
+        services_mcp_server_logs_append_and_emit_mcp_ser_6c7f7c26("mcp server log()<br/><small>src/services/mcp_server_logs.rs</small>")
+        services_mcp_server_logs_log_store_d35f00cc("log_store()<br/><small>src/services/mcp_server_logs.rs</small>")
+        services_mcp_server_logs_list_mcp_server_logs_e6466206("list_mcp_server_logs()<br/><small>src/services/mcp_server_logs.rs</small>")
+    end
     subgraph tests_fixtures_dlubal_rfem_tests_test_app_py_7d6e7145["dlubal-rfem/tests/test_app.py"]
         tests_test_app_make_settings_8c335d6f("make_settings()<br/><small>dlubal-rfem/tests/test_app.py</small>")
         tests_test_app_make_session_17909ad1("make_session()<br/><small>dlubal-rfem/tests/test_app.py</small>")
     end
-    app_settings_settings_b543a834("Settings<br/><small>agent-server/app/settings.py</small>")
+    subgraph tests_fixtures_dlubal_rfem_tests_test_config_py_5155dea5["dlubal-rfem/tests/test_config.py"]
+        tests_test_config_test_project_declares_rfem_6_1_96b68544("dlubal api dependency()<br/><small>dlubal-rfem/tests/test_config.py</small>")
+        tests_test_config_test_project_uses_fastmcp_3_de_e06f03a4("fastmcp 3 dependency()<br/><small>dlubal-rfem/tests/test_config.py</small>")
+    end
+    path_3150ecd5("Path")
     dlubal_rfem_mcp_server_create_app_0abf182e("create_app()<br/><small>dlubal-rfem/dlubal_rfem_mcp/server.py</small>")
     tests_test_introspection_load_inspector_c93fb741("load_inspector()<br/><small>dlubal-rfem/tests/test_introspection.py</small>")
     assistant_assistantshell_8290e748("AssistantShell.tsx")
     assistant_threadmodelselector_3e45115e("ThreadModelSelector.tsx")
-    agent_test_models_test_openai_reasoning_effort_i_f7ea71df("effort is validated()<br/><small>tests/agent/test_models.py</small>")
-    app_settings_settings_b543a834 -->|calls| agent_test_models_test_openai_reasoning_effort_i_f7ea71df
+    path_3150ecd5 -->|calls| tests_test_config_test_project_declares_rfem_6_1_96b68544
+    path_3150ecd5 -->|calls| tests_test_config_test_project_uses_fastmcp_3_de_e06f03a4
     agent_test_params_assemble_params_0c283fde -->|calls| agent_test_params_test_backend_param_is_created_1fb0a204
     agent_test_params_assemble_params_0c283fde -->|calls| agent_test_params_test_params_include_official_d_f9636845
     agent_test_params_assemble_params_0c283fde -->|calls| agent_test_params_test_params_keep_disk_skills_r_95620449
@@ -2636,26 +2641,25 @@ flowchart LR
     services_mcp_server_logs_append_mcp_server_log_dc491640 -->|calls| services_mcp_server_logs_append_and_emit_mcp_ser_6c7f7c26
     services_mcp_server_logs_append_mcp_server_log_dc491640 -->|calls| services_mcp_server_logs_log_store_d35f00cc
     services_mcp_server_logs_list_mcp_server_logs_e6466206 -->|calls| services_mcp_server_logs_log_store_d35f00cc
-    services_mcp_server_logs_clear_mcp_server_logs_b7c58dca -->|calls| services_mcp_server_logs_log_store_d35f00cc
-    %% Omitted for readability: 591 nodes, 0 edges
-    class services_mcp_server_logs_append_mcp_server_log_dc491640 function;
-    class services_mcp_server_logs_append_and_emit_mcp_ser_6c7f7c26 function;
-    class services_mcp_server_logs_log_store_d35f00cc ui;
-    class services_mcp_server_logs_list_mcp_server_logs_e6466206 function;
-    class services_mcp_server_logs_clear_mcp_server_logs_b7c58dca function;
+    %% Omitted for readability: 555 nodes, 0 edges
     class agent_test_params_assemble_params_0c283fde test;
     class agent_test_params_test_backend_param_is_created_1fb0a204 test;
     class agent_test_params_test_params_include_official_d_f9636845 test;
     class agent_test_params_test_params_keep_disk_skills_r_95620449 test;
     class agent_test_params_test_params_mount_disk_skills_33c3c12e test;
+    class services_mcp_server_logs_append_mcp_server_log_dc491640 function;
+    class services_mcp_server_logs_append_and_emit_mcp_ser_6c7f7c26 function;
+    class services_mcp_server_logs_log_store_d35f00cc ui;
+    class services_mcp_server_logs_list_mcp_server_logs_e6466206 function;
     class tests_test_app_make_settings_8c335d6f test;
     class tests_test_app_make_session_17909ad1 test;
-    class app_settings_settings_b543a834 klass;
+    class tests_test_config_test_project_declares_rfem_6_1_96b68544 test;
+    class tests_test_config_test_project_uses_fastmcp_3_de_e06f03a4 test;
+    class path_3150ecd5 klass;
     class dlubal_rfem_mcp_server_create_app_0abf182e function;
     class tests_test_introspection_load_inspector_c93fb741 test;
     class assistant_assistantshell_8290e748 ui;
     class assistant_threadmodelselector_3e45115e ui;
-    class agent_test_models_test_openai_reasoning_effort_i_f7ea71df test;
     classDef entry fill:#422006,stroke:#fbbf24,color:#fde68a,stroke-width:1px;
     classDef api fill:#450a0a,stroke:#f87171,color:#fee2e2,stroke-width:1px;
     classDef async fill:#2e1065,stroke:#a78bfa,color:#ede9fe,stroke-width:1px;
@@ -2682,7 +2686,7 @@ flowchart LR
   <td><code>ThreadModelSelector.tsx</code><br><small style="color:var(--muted)">src/assistant/ThreadModelSelector.tsx</small></td>
   <td><span class="tag tag-hook">UI</span></td>
   <td>External entry / no inbound edge</td>
-  <td><code>isModelId()</code><br><small style="color:var(--muted)">src/assistant/modelCatalog.ts</small><br><code>MODEL_OPTIONS</code><br><small style="color:var(--muted)">src/assistant/modelCatalog.ts</small><br><code>modelCatalog.ts</code><br><small style="color:var(--muted)">src/assistant/modelCatalog.ts</small><br>+8 more</td>
+  <td><code>isModelId()</code><br><small style="color:var(--muted)">src/assistant/modelCatalog.ts</small><br><code>MODEL_OPTIONS</code><br><small style="color:var(--muted)">src/assistant/modelCatalog.ts</small><br><code>modelCatalog.ts</code><br><small style="color:var(--muted)">src/assistant/modelCatalog.ts</small><br>+9 more</td>
   <td>Module file in src/assistant/ThreadModelSelector.tsx.</td>
 </tr>
 <tr>
@@ -2823,6 +2827,14 @@ flowchart LR
 </tr>
 <tr>
   <td>19</td>
+  <td><code>ModelId</code><br><small style="color:var(--muted)">src/assistant/modelCatalog.ts</small></td>
+  <td><span class="tag tag-class">Class</span></td>
+  <td><code>ThreadModelSelector.tsx</code><br><small style="color:var(--muted)">src/assistant/ThreadModelSelector.tsx</small></td>
+  <td>No direct outbound edge</td>
+  <td>ModelId node in src/assistant/modelCatalog.ts.</td>
+</tr>
+<tr>
+  <td>20</td>
   <td><code>ReasoningEffort</code><br><small style="color:var(--muted)">src/assistant/modelCatalog.ts</small></td>
   <td><span class="tag tag-class">Class</span></td>
   <td><code>ThreadModelSelector.tsx</code><br><small style="color:var(--muted)">src/assistant/ThreadModelSelector.tsx</small></td>
@@ -2830,7 +2842,7 @@ flowchart LR
   <td>ReasoningEffort node in src/assistant/modelCatalog.ts.</td>
 </tr>
 <tr>
-  <td>20</td>
+  <td>21</td>
   <td><code>REASONING_EFFORTS</code><br><small style="color:var(--muted)">src/assistant/modelCatalog.ts</small></td>
   <td><span class="tag tag-class">Class</span></td>
   <td>External entry / no inbound edge</td>
@@ -2838,7 +2850,7 @@ flowchart LR
   <td>REASONING_EFFORTS node in src/assistant/modelCatalog.ts.</td>
 </tr>
 <tr>
-  <td>21</td>
+  <td>22</td>
   <td><code>AgentRunConfigInput</code><br><small style="color:var(--muted)">src/assistant/modelCatalog.ts</small></td>
   <td><span class="tag tag-class">Class</span></td>
   <td>External entry / no inbound edge</td>
@@ -2846,7 +2858,7 @@ flowchart LR
   <td>Reads, resolves, or persists project configuration.</td>
 </tr>
 <tr>
-  <td>22</td>
+  <td>23</td>
   <td><code>AgentRuntimeContextConfig</code><br><small style="color:var(--muted)">src/assistant/modelCatalog.ts</small></td>
   <td><span class="tag tag-class">Class</span></td>
   <td>External entry / no inbound edge</td>
@@ -2854,7 +2866,7 @@ flowchart LR
   <td>Reads, resolves, or persists project configuration.</td>
 </tr>
 <tr>
-  <td>23</td>
+  <td>24</td>
   <td><code>isRecord()</code><br><small style="color:var(--muted)">src/assistant/modelCatalog.ts</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td>External entry / no inbound edge</td>
@@ -2862,7 +2874,7 @@ flowchart LR
   <td>isRecord() node in src/assistant/modelCatalog.ts.</td>
 </tr>
 <tr>
-  <td>24</td>
+  <td>25</td>
   <td><code>isReasoningEffort()</code><br><small style="color:var(--muted)">src/assistant/modelCatalog.ts</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td>External entry / no inbound edge</td>
@@ -2870,7 +2882,7 @@ flowchart LR
   <td>isReasoningEffort() node in src/assistant/modelCatalog.ts.</td>
 </tr>
 <tr>
-  <td>25</td>
+  <td>26</td>
   <td><code>isModelId()</code><br><small style="color:var(--muted)">src/assistant/modelCatalog.ts</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td><code>ThreadModelSelector.tsx</code><br><small style="color:var(--muted)">src/assistant/ThreadModelSelector.tsx</small></td>
@@ -2878,7 +2890,7 @@ flowchart LR
   <td>isModelId() node in src/assistant/modelCatalog.ts.</td>
 </tr>
 <tr>
-  <td>26</td>
+  <td>27</td>
   <td><code>modelFromThreadCustom()</code><br><small style="color:var(--muted)">src/assistant/modelCatalog.ts</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td><code>isModelId()</code><br><small style="color:var(--muted)">src/assistant/modelCatalog.ts</small><br><code>ThreadModelSelector.tsx</code><br><small style="color:var(--muted)">src/assistant/ThreadModelSelector.tsx</small></td>
@@ -2886,7 +2898,7 @@ flowchart LR
   <td>modelFromThreadCustom() node in src/assistant/modelCatalog.ts.</td>
 </tr>
 <tr>
-  <td>27</td>
+  <td>28</td>
   <td><code>webSearchEnabledFromThreadCustom()</code><br><small style="color:var(--muted)">src/assistant/modelCatalog.ts</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td><code>ThreadModelSelector.tsx</code><br><small style="color:var(--muted)">src/assistant/ThreadModelSelector.tsx</small></td>
@@ -2894,7 +2906,7 @@ flowchart LR
   <td>webSearchEnabledFromThreadCustom() node in src/assistant/modelCatalog.ts.</td>
 </tr>
 <tr>
-  <td>28</td>
+  <td>29</td>
   <td><code>agentRunConfig()</code><br><small style="color:var(--muted)">src/assistant/modelCatalog.ts</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td>External entry / no inbound edge</td>
@@ -2902,19 +2914,11 @@ flowchart LR
   <td>Reads, resolves, or persists project configuration.</td>
 </tr>
 <tr>
-  <td>29</td>
+  <td>30</td>
   <td><code>modelRunConfig()</code><br><small style="color:var(--muted)">src/assistant/modelCatalog.ts</small></td>
   <td><span class="tag tag-func">Function</span></td>
   <td><code>agentRunConfig()</code><br><small style="color:var(--muted)">src/assistant/modelCatalog.ts</small><br><code>ThreadModelSelector.tsx</code><br><small style="color:var(--muted)">src/assistant/ThreadModelSelector.tsx</small></td>
   <td><code>ComposerToolBar.test.tsx</code><br><small style="color:var(--muted)">src/test/ComposerToolBar.test.tsx</small><br><code>ComposerToolBar.tsx</code><br><small style="color:var(--muted)">src/tools/ComposerToolBar.tsx</small><br><code>modelCatalog.test.ts</code><br><small style="color:var(--muted)">src/test/modelCatalog.test.ts</small><br>+2 more</td>
-  <td>Reads, resolves, or persists project configuration.</td>
-</tr>
-<tr>
-  <td>30</td>
-  <td><code>agentRuntimeContextFromRunConfig()</code><br><small style="color:var(--muted)">src/assistant/modelCatalog.ts</small></td>
-  <td><span class="tag tag-func">Function</span></td>
-  <td><code>isModelId()</code><br><small style="color:var(--muted)">src/assistant/modelCatalog.ts</small><br><code>isReasoningEffort()</code><br><small style="color:var(--muted)">src/assistant/modelCatalog.ts</small><br><code>isRecord()</code><br><small style="color:var(--muted)">src/assistant/modelCatalog.ts</small></td>
-  <td><code>ComposerToolBar.tsx</code><br><small style="color:var(--muted)">src/tools/ComposerToolBar.tsx</small><br><code>modelSelection.test.ts</code><br><small style="color:var(--muted)">src/test/modelSelection.test.ts</small><br><code>webSearchEnabledFromRunConfig()</code><br><small style="color:var(--muted)">src/assistant/modelCatalog.ts</small></td>
   <td>Reads, resolves, or persists project configuration.</td>
 </tr>
 </table>
@@ -2936,7 +2940,7 @@ flowchart LR
   </div>
   <div class="card">
     <h4>Design Notes</h4>
-    <p>This section comes from graphify community clustering. Relationship summary: contains x446, references x278, calls x238, imports x135. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
+    <p>This section comes from graphify community clustering. Relationship summary: contains x418, references x262, calls x233, imports x135. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
   </div>
 </div>
 <hr>
@@ -3641,8 +3645,357 @@ flowchart LR
 </div>
 <hr>
 
-<!-- ====== 12. CN ====== -->
-<h2 id="cn">12. CN</h2>
+<!-- ====== 12. Fake Application ====== -->
+<h2 id="fake-application">12. Fake Application</h2>
+<p>Fake Application groups implementation around apps, desktop, host, components, mostly in components/ui/dropdown-menu.tsx, components/ui/alert-dialog.tsx, components/ui/sheet.tsx. This section covers 46 nodes and 72 internal edges; the diagram shows only representative relationships to stay readable.</p>
+
+<div class="mermaid">
+%%{init: {"theme": "dark", "themeVariables": {"fontSize": "15.0px", "fontFamily": "Segoe UI, system-ui, sans-serif", "primaryColor": "#1e293b", "primaryTextColor": "#e2e8f0", "primaryBorderColor": "#38bdf8", "secondaryColor": "#0f172a", "tertiaryColor": "#334155", "lineColor": "#64748b", "textColor": "#e2e8f0"}, "flowchart": {"htmlLabels": true, "curve": "basis", "nodeSpacing": 48, "rankSpacing": 64, "padding": 14, "diagramPadding": 10, "useMaxWidth": true}}}%%
+flowchart LR
+    %% Section: Fake Application (46 nodes, 72 edges)
+    subgraph fake_application_components_ui_alert_dialog_tsx_515d427e["components/ui/alert-dialog.tsx"]
+        ui_alert_dialog_3f267104("alert-dialog.tsx")
+        ui_alert_dialog_alertdialogaction_88a83df3("AlertDialogAction()<br/><small>components/ui/alert-dialog.tsx</small>")
+        ui_alert_dialog_alertdialogcancel_f52d1732("AlertDialogCancel()<br/><small>components/ui/alert-dialog.tsx</small>")
+        ui_alert_dialog_alertdialogcontent_dc27705c("AlertDialogContent()<br/><small>components/ui/alert-dialog.tsx</small>")
+        ui_alert_dialog_alertdialogdescription_874f2f6a("AlertDialogDescription()<br/><small>components/ui/alert-dialog.tsx</small>")
+        ui_alert_dialog_alertdialogfooter_90dad101("AlertDialogFooter()<br/><small>components/ui/alert-dialog.tsx</small>")
+        ui_alert_dialog_alertdialogoverlay_abfb4af3("AlertDialogOverlay()<br/><small>components/ui/alert-dialog.tsx</small>")
+        ui_alert_dialog_alertdialogheader_be5f7b8f("AlertDialogHeader()<br/><small>components/ui/alert-dialog.tsx</small>")
+        ui_alert_dialog_alertdialogmedia_1cdf6599("AlertDialogMedia()<br/><small>components/ui/alert-dialog.tsx</small>")
+        ui_alert_dialog_alertdialogtitle_770e6a0b("AlertDialogTitle()<br/><small>components/ui/alert-dialog.tsx</small>")
+    end
+    subgraph fake_application_components_ui_dropdown_menu_tsx_92825cde["components/ui/dropdown-menu.tsx"]
+        ui_dropdown_menu_dropdownmenucontent_f483624a("DropdownMenuContent()<br/><small>components/ui/dropdown-menu.tsx</small>")
+        ui_dropdown_menu_dropdownmenulabel_071038f8("DropdownMenuLabel()<br/><small>components/ui/dropdown-menu.tsx</small>")
+        ui_dropdown_menu_dropdownmenuitem_f9713239("DropdownMenuItem()<br/><small>components/ui/dropdown-menu.tsx</small>")
+        ui_dropdown_menu_dropdownmenusubtrigger_d51333d7("DropdownMenuSubTrigger()<br/><small>components/ui/dropdown-menu.tsx</small>")
+        ui_dropdown_menu_dropdownmenusubcontent_44080f5a("DropdownMenuSubContent()<br/><small>components/ui/dropdown-menu.tsx</small>")
+        ui_dropdown_menu_dropdownmenucheckboxitem_a5281233("DropdownMenuCheckboxItem()<br/><small>components/ui/dropdown-menu.tsx</small>")
+        ui_dropdown_menu_dropdownmenuradioitem_410f8738("DropdownMenuRadioItem()<br/><small>components/ui/dropdown-menu.tsx</small>")
+    end
+    lib_utils_cn_b8743bb6("cn()<br/><small>src/lib/utils.ts</small>")
+    ui_alert_dialog_alertdialogoverlay_abfb4af3 -->|calls| lib_utils_cn_b8743bb6
+    ui_alert_dialog_alertdialogcontent_dc27705c -->|calls| lib_utils_cn_b8743bb6
+    ui_alert_dialog_alertdialogheader_be5f7b8f -->|calls| lib_utils_cn_b8743bb6
+    ui_alert_dialog_alertdialogfooter_90dad101 -->|calls| lib_utils_cn_b8743bb6
+    ui_alert_dialog_alertdialogmedia_1cdf6599 -->|calls| lib_utils_cn_b8743bb6
+    ui_alert_dialog_alertdialogtitle_770e6a0b -->|calls| lib_utils_cn_b8743bb6
+    ui_alert_dialog_alertdialogdescription_874f2f6a -->|calls| lib_utils_cn_b8743bb6
+    ui_alert_dialog_alertdialogaction_88a83df3 -->|calls| lib_utils_cn_b8743bb6
+    ui_alert_dialog_alertdialogcancel_f52d1732 -->|calls| lib_utils_cn_b8743bb6
+    ui_dropdown_menu_dropdownmenucontent_f483624a -->|calls| lib_utils_cn_b8743bb6
+    ui_dropdown_menu_dropdownmenulabel_071038f8 -->|calls| lib_utils_cn_b8743bb6
+    ui_dropdown_menu_dropdownmenuitem_f9713239 -->|calls| lib_utils_cn_b8743bb6
+    ui_dropdown_menu_dropdownmenusubtrigger_d51333d7 -->|calls| lib_utils_cn_b8743bb6
+    ui_dropdown_menu_dropdownmenusubcontent_44080f5a -->|calls| lib_utils_cn_b8743bb6
+    ui_dropdown_menu_dropdownmenucheckboxitem_a5281233 -->|calls| lib_utils_cn_b8743bb6
+    ui_dropdown_menu_dropdownmenuradioitem_410f8738 -->|calls| lib_utils_cn_b8743bb6
+    ui_alert_dialog_3f267104 -->|imports| lib_utils_cn_b8743bb6
+    %% Omitted for readability: 28 nodes, 0 edges
+    class ui_alert_dialog_3f267104 ui;
+    class ui_alert_dialog_alertdialogaction_88a83df3 ui;
+    class ui_alert_dialog_alertdialogcancel_f52d1732 ui;
+    class ui_alert_dialog_alertdialogcontent_dc27705c ui;
+    class ui_alert_dialog_alertdialogdescription_874f2f6a ui;
+    class ui_alert_dialog_alertdialogfooter_90dad101 ui;
+    class ui_alert_dialog_alertdialogoverlay_abfb4af3 ui;
+    class ui_alert_dialog_alertdialogheader_be5f7b8f ui;
+    class ui_alert_dialog_alertdialogmedia_1cdf6599 ui;
+    class ui_alert_dialog_alertdialogtitle_770e6a0b ui;
+    class ui_dropdown_menu_dropdownmenucontent_f483624a ui;
+    class ui_dropdown_menu_dropdownmenulabel_071038f8 ui;
+    class ui_dropdown_menu_dropdownmenuitem_f9713239 ui;
+    class ui_dropdown_menu_dropdownmenusubtrigger_d51333d7 ui;
+    class ui_dropdown_menu_dropdownmenusubcontent_44080f5a ui;
+    class ui_dropdown_menu_dropdownmenucheckboxitem_a5281233 ui;
+    class ui_dropdown_menu_dropdownmenuradioitem_410f8738 ui;
+    class lib_utils_cn_b8743bb6 function;
+    classDef entry fill:#422006,stroke:#fbbf24,color:#fde68a,stroke-width:1px;
+    classDef api fill:#450a0a,stroke:#f87171,color:#fee2e2,stroke-width:1px;
+    classDef async fill:#2e1065,stroke:#a78bfa,color:#ede9fe,stroke-width:1px;
+    classDef klass fill:#064e3b,stroke:#34d399,color:#d1fae5,stroke-width:1px;
+    classDef ui fill:#831843,stroke:#f472b6,color:#fce7f3,stroke-width:1px;
+    classDef module fill:#172554,stroke:#60a5fa,color:#dbeafe,stroke-width:1px;
+    classDef test fill:#3f3f46,stroke:#a1a1aa,color:#f4f4f5,stroke-width:1px;
+    classDef concept fill:#292524,stroke:#a8a29e,color:#fafaf9,stroke-dasharray:4 3;
+    classDef function fill:#0f172a,stroke:#38bdf8,color:#e0f2fe,stroke-width:1px;
+</div>
+
+<h3>Call Details</h3>
+<table class="call-table">
+<tr>
+  <th style="width:5%">#</th>
+  <th style="width:28%">Node</th>
+  <th style="width:10%">Type</th>
+  <th style="width:17%">Caller</th>
+  <th style="width:20%">Callees</th>
+  <th style="width:20%">Description</th>
+</tr>
+<tr>
+  <td>1</td>
+  <td><code>alert-dialog.tsx</code><br><small style="color:var(--muted)">components/ui/alert-dialog.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
+  <td>External entry / no inbound edge</td>
+  <td><code>cn()</code><br><small style="color:var(--muted)">src/lib/utils.ts</small></td>
+  <td>Module file in components/ui/alert-dialog.tsx.</td>
+</tr>
+<tr>
+  <td>2</td>
+  <td><code>AlertDialog()</code><br><small style="color:var(--muted)">components/ui/alert-dialog.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>AlertDialog() node in components/ui/alert-dialog.tsx.</td>
+</tr>
+<tr>
+  <td>3</td>
+  <td><code>AlertDialogTrigger()</code><br><small style="color:var(--muted)">components/ui/alert-dialog.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>AlertDialogTrigger() node in components/ui/alert-dialog.tsx.</td>
+</tr>
+<tr>
+  <td>4</td>
+  <td><code>AlertDialogPortal()</code><br><small style="color:var(--muted)">components/ui/alert-dialog.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>AlertDialogPortal() node in components/ui/alert-dialog.tsx.</td>
+</tr>
+<tr>
+  <td>5</td>
+  <td><code>AlertDialogOverlay()</code><br><small style="color:var(--muted)">components/ui/alert-dialog.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
+  <td>External entry / no inbound edge</td>
+  <td><code>cn()</code><br><small style="color:var(--muted)">src/lib/utils.ts</small></td>
+  <td>AlertDialogOverlay() node in components/ui/alert-dialog.tsx.</td>
+</tr>
+<tr>
+  <td>6</td>
+  <td><code>AlertDialogContent()</code><br><small style="color:var(--muted)">components/ui/alert-dialog.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
+  <td>External entry / no inbound edge</td>
+  <td><code>cn()</code><br><small style="color:var(--muted)">src/lib/utils.ts</small></td>
+  <td>AlertDialogContent() node in components/ui/alert-dialog.tsx.</td>
+</tr>
+<tr>
+  <td>7</td>
+  <td><code>AlertDialogHeader()</code><br><small style="color:var(--muted)">components/ui/alert-dialog.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
+  <td>External entry / no inbound edge</td>
+  <td><code>cn()</code><br><small style="color:var(--muted)">src/lib/utils.ts</small></td>
+  <td>AlertDialogHeader() node in components/ui/alert-dialog.tsx.</td>
+</tr>
+<tr>
+  <td>8</td>
+  <td><code>AlertDialogFooter()</code><br><small style="color:var(--muted)">components/ui/alert-dialog.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
+  <td>External entry / no inbound edge</td>
+  <td><code>cn()</code><br><small style="color:var(--muted)">src/lib/utils.ts</small></td>
+  <td>AlertDialogFooter() node in components/ui/alert-dialog.tsx.</td>
+</tr>
+<tr>
+  <td>9</td>
+  <td><code>AlertDialogMedia()</code><br><small style="color:var(--muted)">components/ui/alert-dialog.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
+  <td>External entry / no inbound edge</td>
+  <td><code>cn()</code><br><small style="color:var(--muted)">src/lib/utils.ts</small></td>
+  <td>AlertDialogMedia() node in components/ui/alert-dialog.tsx.</td>
+</tr>
+<tr>
+  <td>10</td>
+  <td><code>AlertDialogTitle()</code><br><small style="color:var(--muted)">components/ui/alert-dialog.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
+  <td>External entry / no inbound edge</td>
+  <td><code>cn()</code><br><small style="color:var(--muted)">src/lib/utils.ts</small></td>
+  <td>AlertDialogTitle() node in components/ui/alert-dialog.tsx.</td>
+</tr>
+<tr>
+  <td>11</td>
+  <td><code>AlertDialogDescription()</code><br><small style="color:var(--muted)">components/ui/alert-dialog.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
+  <td>External entry / no inbound edge</td>
+  <td><code>cn()</code><br><small style="color:var(--muted)">src/lib/utils.ts</small></td>
+  <td>AlertDialogDescription() node in components/ui/alert-dialog.tsx.</td>
+</tr>
+<tr>
+  <td>12</td>
+  <td><code>AlertDialogAction()</code><br><small style="color:var(--muted)">components/ui/alert-dialog.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
+  <td>External entry / no inbound edge</td>
+  <td><code>cn()</code><br><small style="color:var(--muted)">src/lib/utils.ts</small></td>
+  <td>AlertDialogAction() node in components/ui/alert-dialog.tsx.</td>
+</tr>
+<tr>
+  <td>13</td>
+  <td><code>AlertDialogCancel()</code><br><small style="color:var(--muted)">components/ui/alert-dialog.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
+  <td>External entry / no inbound edge</td>
+  <td><code>cn()</code><br><small style="color:var(--muted)">src/lib/utils.ts</small></td>
+  <td>AlertDialogCancel() node in components/ui/alert-dialog.tsx.</td>
+</tr>
+<tr>
+  <td>14</td>
+  <td><code>dropdown-menu.tsx</code><br><small style="color:var(--muted)">components/ui/dropdown-menu.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
+  <td>External entry / no inbound edge</td>
+  <td><code>cn()</code><br><small style="color:var(--muted)">src/lib/utils.ts</small></td>
+  <td>Module file in components/ui/dropdown-menu.tsx.</td>
+</tr>
+<tr>
+  <td>15</td>
+  <td><code>DropdownMenu()</code><br><small style="color:var(--muted)">components/ui/dropdown-menu.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>DropdownMenu() node in components/ui/dropdown-menu.tsx.</td>
+</tr>
+<tr>
+  <td>16</td>
+  <td><code>DropdownMenuPortal()</code><br><small style="color:var(--muted)">components/ui/dropdown-menu.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>DropdownMenuPortal() node in components/ui/dropdown-menu.tsx.</td>
+</tr>
+<tr>
+  <td>17</td>
+  <td><code>DropdownMenuTrigger()</code><br><small style="color:var(--muted)">components/ui/dropdown-menu.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>DropdownMenuTrigger() node in components/ui/dropdown-menu.tsx.</td>
+</tr>
+<tr>
+  <td>18</td>
+  <td><code>DropdownMenuContent()</code><br><small style="color:var(--muted)">components/ui/dropdown-menu.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
+  <td>External entry / no inbound edge</td>
+  <td><code>cn()</code><br><small style="color:var(--muted)">src/lib/utils.ts</small></td>
+  <td>DropdownMenuContent() node in components/ui/dropdown-menu.tsx.</td>
+</tr>
+<tr>
+  <td>19</td>
+  <td><code>DropdownMenuGroup()</code><br><small style="color:var(--muted)">components/ui/dropdown-menu.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>DropdownMenuGroup() node in components/ui/dropdown-menu.tsx.</td>
+</tr>
+<tr>
+  <td>20</td>
+  <td><code>DropdownMenuLabel()</code><br><small style="color:var(--muted)">components/ui/dropdown-menu.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
+  <td>External entry / no inbound edge</td>
+  <td><code>cn()</code><br><small style="color:var(--muted)">src/lib/utils.ts</small></td>
+  <td>DropdownMenuLabel() node in components/ui/dropdown-menu.tsx.</td>
+</tr>
+<tr>
+  <td>21</td>
+  <td><code>DropdownMenuItem()</code><br><small style="color:var(--muted)">components/ui/dropdown-menu.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
+  <td>External entry / no inbound edge</td>
+  <td><code>cn()</code><br><small style="color:var(--muted)">src/lib/utils.ts</small></td>
+  <td>DropdownMenuItem() node in components/ui/dropdown-menu.tsx.</td>
+</tr>
+<tr>
+  <td>22</td>
+  <td><code>DropdownMenuSub()</code><br><small style="color:var(--muted)">components/ui/dropdown-menu.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>DropdownMenuSub() node in components/ui/dropdown-menu.tsx.</td>
+</tr>
+<tr>
+  <td>23</td>
+  <td><code>DropdownMenuSubTrigger()</code><br><small style="color:var(--muted)">components/ui/dropdown-menu.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
+  <td>External entry / no inbound edge</td>
+  <td><code>cn()</code><br><small style="color:var(--muted)">src/lib/utils.ts</small></td>
+  <td>DropdownMenuSubTrigger() node in components/ui/dropdown-menu.tsx.</td>
+</tr>
+<tr>
+  <td>24</td>
+  <td><code>DropdownMenuSubContent()</code><br><small style="color:var(--muted)">components/ui/dropdown-menu.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
+  <td>External entry / no inbound edge</td>
+  <td><code>cn()</code><br><small style="color:var(--muted)">src/lib/utils.ts</small></td>
+  <td>DropdownMenuSubContent() node in components/ui/dropdown-menu.tsx.</td>
+</tr>
+<tr>
+  <td>25</td>
+  <td><code>DropdownMenuCheckboxItem()</code><br><small style="color:var(--muted)">components/ui/dropdown-menu.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
+  <td>External entry / no inbound edge</td>
+  <td><code>cn()</code><br><small style="color:var(--muted)">src/lib/utils.ts</small></td>
+  <td>DropdownMenuCheckboxItem() node in components/ui/dropdown-menu.tsx.</td>
+</tr>
+<tr>
+  <td>26</td>
+  <td><code>DropdownMenuRadioGroup()</code><br><small style="color:var(--muted)">components/ui/dropdown-menu.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>DropdownMenuRadioGroup() node in components/ui/dropdown-menu.tsx.</td>
+</tr>
+<tr>
+  <td>27</td>
+  <td><code>DropdownMenuRadioItem()</code><br><small style="color:var(--muted)">components/ui/dropdown-menu.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
+  <td>External entry / no inbound edge</td>
+  <td><code>cn()</code><br><small style="color:var(--muted)">src/lib/utils.ts</small></td>
+  <td>DropdownMenuRadioItem() node in components/ui/dropdown-menu.tsx.</td>
+</tr>
+<tr>
+  <td>28</td>
+  <td><code>DropdownMenuSeparator()</code><br><small style="color:var(--muted)">components/ui/dropdown-menu.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
+  <td>External entry / no inbound edge</td>
+  <td><code>cn()</code><br><small style="color:var(--muted)">src/lib/utils.ts</small></td>
+  <td>DropdownMenuSeparator() node in components/ui/dropdown-menu.tsx.</td>
+</tr>
+<tr>
+  <td>29</td>
+  <td><code>DropdownMenuShortcut()</code><br><small style="color:var(--muted)">components/ui/dropdown-menu.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
+  <td>External entry / no inbound edge</td>
+  <td><code>cn()</code><br><small style="color:var(--muted)">src/lib/utils.ts</small></td>
+  <td>DropdownMenuShortcut() node in components/ui/dropdown-menu.tsx.</td>
+</tr>
+<tr>
+  <td>30</td>
+  <td><code>scroll-area.tsx</code><br><small style="color:var(--muted)">components/ui/scroll-area.tsx</small></td>
+  <td><span class="tag tag-hook">UI</span></td>
+  <td>External entry / no inbound edge</td>
+  <td><code>cn()</code><br><small style="color:var(--muted)">src/lib/utils.ts</small></td>
+  <td>Module file in components/ui/scroll-area.tsx.</td>
+</tr>
+</table>
+
+<div class="grid">
+  <div class="card">
+    <h4>Key Files</h4>
+    <table style="width:100%;font-size:0.85rem;">
+      <tr><th>File</th><th>Coverage</th></tr>
+      <tr><td><code>components/ui/dropdown-menu.tsx</code></td><td>16 nodes</td></tr>
+<tr><td><code>components/ui/alert-dialog.tsx</code></td><td>13 nodes</td></tr>
+<tr><td><code>components/ui/sheet.tsx</code></td><td>11 nodes</td></tr>
+<tr><td><code>components/ui/scroll-area.tsx</code></td><td>3 nodes</td></tr>
+<tr><td><code>components/ui/separator.tsx</code></td><td>2 nodes</td></tr>
+<tr><td><code>src/lib/utils.ts</code></td><td>1 nodes</td></tr>
+    </table>
+  </div>
+  <div class="card">
+    <h4>Design Notes</h4>
+    <p>This section comes from graphify community clustering. Relationship summary: contains x40, calls x27, imports x5. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
+  </div>
+</div>
+<hr>
+
+<!-- ====== 13. CN ====== -->
+<h2 id="cn">13. CN</h2>
 <p>CN groups implementation around model, runtime, 2026, selection, mostly in superpowers/specs/2026-06-29-runtime-model-selection-design.md. This section covers 28 nodes and 27 internal edges; the diagram shows only representative relationships to stay readable.</p>
 
 <div class="mermaid">
@@ -3965,14 +4318,14 @@ flowchart LR
 </div>
 <hr>
 
-<!-- ====== 13. Runtime Provider TSX ====== -->
-<h2 id="runtime-provider-tsx">13. Runtime Provider TSX</h2>
-<p>Runtime Provider TSX groups implementation around apps, desktop, host, components, mostly in components/assistant-ui/attachment.tsx, components/ui/avatar.tsx, components/ui/tooltip.tsx. This section covers 28 nodes and 45 internal edges; the diagram shows only representative relationships to stay readable.</p>
+<!-- ====== 14. Runtime Provider TSX ====== -->
+<h2 id="runtime-provider-tsx">14. Runtime Provider TSX</h2>
+<p>Runtime Provider TSX groups implementation around apps, desktop, host, components, mostly in components/assistant-ui/attachment.tsx, components/ui/avatar.tsx, components/ui/tooltip.tsx. This section covers 27 nodes and 41 internal edges; the diagram shows only representative relationships to stay readable.</p>
 
 <div class="mermaid">
 %%{init: {"theme": "dark", "themeVariables": {"fontSize": "15.0px", "fontFamily": "Segoe UI, system-ui, sans-serif", "primaryColor": "#1e293b", "primaryTextColor": "#e2e8f0", "primaryBorderColor": "#38bdf8", "secondaryColor": "#0f172a", "tertiaryColor": "#334155", "lineColor": "#64748b", "textColor": "#e2e8f0"}, "flowchart": {"htmlLabels": true, "curve": "basis", "nodeSpacing": 48, "rankSpacing": 64, "padding": 14, "diagramPadding": 10, "useMaxWidth": true}}}%%
 flowchart LR
-    %% Section: Runtime Provider TSX (28 nodes, 45 edges)
+    %% Section: Runtime Provider TSX (27 nodes, 41 edges)
     subgraph runtime_provider_tsx_components_assistant_ui_att_1e9e836a["components/assistant-ui/attachment.tsx"]
         assistant_ui_attachment_5291c7c9("attachment.tsx")
         assistant_ui_attachment_useattachmentsrc_9134c203("useAttachmentSrc()<br/><small>components/assistant-ui/attachment.tsx</small>")
@@ -3980,6 +4333,7 @@ flowchart LR
         assistant_ui_attachment_attachmentpreviewdialog_fd49d280("AttachmentPreviewDialog()<br/><small>components/assistant-ui/attachment.tsx</small>")
         assistant_ui_attachment_attachmentthumb_e3ac3cff("AttachmentThumb()<br/><small>components/assistant-ui/attachment.tsx</small>")
         assistant_ui_attachment_attachmentpreview_2ab5c308("AttachmentPreview()<br/><small>components/assistant-ui/attachment.tsx</small>")
+        assistant_ui_attachment_attachmentpreviewprops_c7ec3edd("AttachmentPreviewProps<br/><small>components/assistant-ui/attachment.tsx</small>")
     end
     subgraph runtime_provider_tsx_components_ui_tooltip_tsx_712d9f6c["components/ui/tooltip.tsx"]
         ui_tooltip_c5c26f86("tooltip.tsx")
@@ -3998,13 +4352,11 @@ flowchart LR
         assistant_ui_tooltip_icon_button_972a1c13("tooltip-icon-button.tsx")
         assistant_ui_tooltip_icon_button_tooltipiconbutt_1fcdc246("TooltipIconButton<br/><small>components/assistant-ui/tooltip-icon-button.tsx</small>")
     end
-    lib_utils_ee1a3a1b("utils.ts")
     assistant_ui_attachment_usefilesrc_36f1726c -->|calls| assistant_ui_attachment_useattachmentsrc_9134c203
     assistant_ui_attachment_useattachmentsrc_9134c203 -->|calls| assistant_ui_attachment_attachmentpreviewdialog_fd49d280
     assistant_ui_attachment_useattachmentsrc_9134c203 -->|calls| assistant_ui_attachment_attachmentthumb_e3ac3cff
     assistant_ui_attachment_5291c7c9 -->|imports| assistant_ui_tooltip_icon_button_972a1c13
     assistant_ui_attachment_5291c7c9 -->|imports| assistant_ui_tooltip_icon_button_tooltipiconbutt_1fcdc246
-    assistant_ui_attachment_5291c7c9 -->|imports| lib_utils_ee1a3a1b
     assistant_ui_attachment_5291c7c9 -->|imports| ui_avatar_bc469163
     assistant_ui_attachment_5291c7c9 -->|imports| ui_avatar_avatar_f396152e
     assistant_ui_attachment_5291c7c9 -->|imports| ui_avatar_avatarfallback_97790133
@@ -4013,21 +4365,19 @@ flowchart LR
     assistant_ui_attachment_5291c7c9 -->|imports| ui_tooltip_tooltip_9b6166e9
     assistant_ui_attachment_5291c7c9 -->|imports| ui_tooltip_tooltipcontent_c14c0b92
     assistant_ui_attachment_5291c7c9 -->|imports| ui_tooltip_tooltiptrigger_c5913c38
-    assistant_ui_tooltip_icon_button_972a1c13 -->|imports| lib_utils_ee1a3a1b
     assistant_ui_tooltip_icon_button_972a1c13 -->|imports| ui_tooltip_c5c26f86
     assistant_ui_tooltip_icon_button_972a1c13 -->|imports| ui_tooltip_tooltip_9b6166e9
     assistant_ui_tooltip_icon_button_972a1c13 -->|imports| ui_tooltip_tooltipcontent_c14c0b92
     assistant_ui_tooltip_icon_button_972a1c13 -->|imports| ui_tooltip_tooltipprovider_4bf5b95c
     assistant_ui_tooltip_icon_button_972a1c13 -->|imports| ui_tooltip_tooltiptrigger_c5913c38
-    ui_avatar_bc469163 -->|imports| lib_utils_ee1a3a1b
-    ui_tooltip_c5c26f86 -->|imports| lib_utils_ee1a3a1b
-    %% Omitted for readability: 10 nodes, 0 edges
+    %% Omitted for readability: 9 nodes, 0 edges
     class assistant_ui_attachment_5291c7c9 ui;
     class assistant_ui_attachment_useattachmentsrc_9134c203 ui;
     class assistant_ui_attachment_usefilesrc_36f1726c ui;
     class assistant_ui_attachment_attachmentpreviewdialog_fd49d280 ui;
     class assistant_ui_attachment_attachmentthumb_e3ac3cff ui;
     class assistant_ui_attachment_attachmentpreview_2ab5c308 ui;
+    class assistant_ui_attachment_attachmentpreviewprops_c7ec3edd ui;
     class ui_tooltip_c5c26f86 ui;
     class ui_tooltip_tooltip_9b6166e9 ui;
     class ui_tooltip_tooltipcontent_c14c0b92 ui;
@@ -4039,7 +4389,6 @@ flowchart LR
     class ui_avatar_avatarimage_541ddf4a ui;
     class assistant_ui_tooltip_icon_button_972a1c13 ui;
     class assistant_ui_tooltip_icon_button_tooltipiconbutt_1fcdc246 ui;
-    class lib_utils_ee1a3a1b module;
     classDef entry fill:#422006,stroke:#fbbf24,color:#fde68a,stroke-width:1px;
     classDef api fill:#450a0a,stroke:#f87171,color:#fee2e2,stroke-width:1px;
     classDef async fill:#2e1065,stroke:#a78bfa,color:#ede9fe,stroke-width:1px;
@@ -4066,7 +4415,7 @@ flowchart LR
   <td><code>attachment.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/attachment.tsx</small></td>
   <td><span class="tag tag-hook">UI</span></td>
   <td>External entry / no inbound edge</td>
-  <td><code>Avatar()</code><br><small style="color:var(--muted)">components/ui/avatar.tsx</small><br><code>avatar.tsx</code><br><small style="color:var(--muted)">components/ui/avatar.tsx</small><br><code>AvatarFallback()</code><br><small style="color:var(--muted)">components/ui/avatar.tsx</small><br>+8 more</td>
+  <td><code>Avatar()</code><br><small style="color:var(--muted)">components/ui/avatar.tsx</small><br><code>avatar.tsx</code><br><small style="color:var(--muted)">components/ui/avatar.tsx</small><br><code>AvatarFallback()</code><br><small style="color:var(--muted)">components/ui/avatar.tsx</small><br>+7 more</td>
   <td>Module file in components/assistant-ui/attachment.tsx.</td>
 </tr>
 <tr>
@@ -4162,7 +4511,7 @@ flowchart LR
   <td><code>tooltip-icon-button.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/tooltip-icon-button.tsx</small></td>
   <td><span class="tag tag-hook">UI</span></td>
   <td><code>attachment.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/attachment.tsx</small></td>
-  <td><code>Tooltip()</code><br><small style="color:var(--muted)">components/ui/tooltip.tsx</small><br><code>tooltip.tsx</code><br><small style="color:var(--muted)">components/ui/tooltip.tsx</small><br><code>TooltipContent()</code><br><small style="color:var(--muted)">components/ui/tooltip.tsx</small><br>+3 more</td>
+  <td><code>Tooltip()</code><br><small style="color:var(--muted)">components/ui/tooltip.tsx</small><br><code>tooltip.tsx</code><br><small style="color:var(--muted)">components/ui/tooltip.tsx</small><br><code>TooltipContent()</code><br><small style="color:var(--muted)">components/ui/tooltip.tsx</small><br>+2 more</td>
   <td>Module file in components/assistant-ui/tooltip-icon-button.tsx.</td>
 </tr>
 <tr>
@@ -4186,7 +4535,7 @@ flowchart LR
   <td><code>avatar.tsx</code><br><small style="color:var(--muted)">components/ui/avatar.tsx</small></td>
   <td><span class="tag tag-hook">UI</span></td>
   <td><code>attachment.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/attachment.tsx</small></td>
-  <td><code>utils.ts</code><br><small style="color:var(--muted)">src/lib/utils.ts</small></td>
+  <td>No direct outbound edge</td>
   <td>Module file in components/ui/avatar.tsx.</td>
 </tr>
 <tr>
@@ -4242,7 +4591,7 @@ flowchart LR
   <td><code>tooltip.tsx</code><br><small style="color:var(--muted)">components/ui/tooltip.tsx</small></td>
   <td><span class="tag tag-hook">UI</span></td>
   <td><code>attachment.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/attachment.tsx</small><br><code>tooltip-icon-button.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/tooltip-icon-button.tsx</small></td>
-  <td><code>utils.ts</code><br><small style="color:var(--muted)">src/lib/utils.ts</small></td>
+  <td>No direct outbound edge</td>
   <td>Module file in components/ui/tooltip.tsx.</td>
 </tr>
 <tr>
@@ -4277,14 +4626,6 @@ flowchart LR
   <td>No direct outbound edge</td>
   <td>TooltipContent() node in components/ui/tooltip.tsx.</td>
 </tr>
-<tr>
-  <td>28</td>
-  <td><code>utils.ts</code><br><small style="color:var(--muted)">src/lib/utils.ts</small></td>
-  <td><span class="tag tag-class">Module</span></td>
-  <td><code>attachment.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/attachment.tsx</small><br><code>avatar.tsx</code><br><small style="color:var(--muted)">components/ui/avatar.tsx</small><br><code>tooltip-icon-button.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/tooltip-icon-button.tsx</small><br>+1 more</td>
-  <td>No direct outbound edge</td>
-  <td>Module file in src/lib/utils.ts.</td>
-</tr>
 </table>
 
 <div class="grid">
@@ -4296,76 +4637,77 @@ flowchart LR
 <tr><td><code>components/ui/avatar.tsx</code></td><td>7 nodes</td></tr>
 <tr><td><code>components/ui/tooltip.tsx</code></td><td>5 nodes</td></tr>
 <tr><td><code>components/assistant-ui/tooltip-icon-button.tsx</code></td><td>3 nodes</td></tr>
-<tr><td><code>src/lib/utils.ts</code></td><td>1 nodes</td></tr>
     </table>
   </div>
   <div class="card">
     <h4>Design Notes</h4>
-    <p>This section comes from graphify community clustering. Relationship summary: contains x23, imports x11, imports x8, calls x3. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
+    <p>This section comes from graphify community clustering. Relationship summary: contains x23, imports x11, imports x4, calls x3. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
   </div>
 </div>
 <hr>
 
-<!-- ====== 14. Community 146 ====== -->
-<h2 id="community-146">14. Community 146</h2>
-<p>Community 146 groups implementation around apps, desktop, host, components, mostly in components/ui/sheet.tsx, components/assistant-ui/thread-list.tsx, components/ui/button.tsx. This section covers 24 nodes and 27 internal edges; the diagram shows only representative relationships to stay readable.</p>
+<!-- ====== 15. Community 89 ====== -->
+<h2 id="community-89">15. Community 89</h2>
+<p>Community 89 groups implementation around mcp, 2026, runtime, config, mostly in superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md. This section covers 25 nodes and 24 internal edges; the diagram shows only representative relationships to stay readable.</p>
 
 <div class="mermaid">
 %%{init: {"theme": "dark", "themeVariables": {"fontSize": "15.0px", "fontFamily": "Segoe UI, system-ui, sans-serif", "primaryColor": "#1e293b", "primaryTextColor": "#e2e8f0", "primaryBorderColor": "#38bdf8", "secondaryColor": "#0f172a", "tertiaryColor": "#334155", "lineColor": "#64748b", "textColor": "#e2e8f0"}, "flowchart": {"htmlLabels": true, "curve": "basis", "nodeSpacing": 48, "rankSpacing": 64, "padding": 14, "diagramPadding": 10, "useMaxWidth": true}}}%%
 flowchart LR
-    %% Section: Community 146 (24 nodes, 27 edges)
-    subgraph community_146_components_assistant_ui_thread_lis_5c592dd2["components/assistant-ui/thread-list.tsx"]
-        assistant_ui_thread_list_25eb85fd("thread-list.tsx")
-        assistant_ui_thread_list_threadlist_2754f448("ThreadList()<br/><small>components/assistant-ui/thread-list.tsx</small>")
-        assistant_ui_thread_list_threadlistgroup_6ecfc47d("ThreadListGroup<br/><small>components/assistant-ui/thread-list.tsx</small>")
-        assistant_ui_thread_list_threadlistitem_50179a79("ThreadListItem()<br/><small>components/assistant-ui/thread-list.tsx</small>")
-        assistant_ui_thread_list_threadlistitemmore_d9e3f307("ThreadListItemMore()<br/><small>components/assistant-ui/thread-list.tsx</small>")
-        assistant_ui_thread_list_threadlistitems_ccbdd8ed("ThreadListItems()<br/><small>components/assistant-ui/thread-list.tsx</small>")
-        assistant_ui_thread_list_threadlistskeleton_e3a991f1("ThreadListSkeleton()<br/><small>components/assistant-ui/thread-list.tsx</small>")
-        assistant_ui_thread_list_dategrouplabel_f0005d20("dateGroupLabel()<br/><small>components/assistant-ui/thread-list.tsx</small>")
-    end
-    subgraph community_146_components_ui_sheet_tsx_79bb4915["components/ui/sheet.tsx"]
-        ui_sheet_bb143d16("sheet.tsx")
-        ui_sheet_sheet_2013895e("Sheet()<br/><small>components/ui/sheet.tsx</small>")
-        ui_sheet_sheetclose_d89c3276("SheetClose()<br/><small>components/ui/sheet.tsx</small>")
-        ui_sheet_sheetcontent_136f5088("SheetContent()<br/><small>components/ui/sheet.tsx</small>")
-        ui_sheet_sheetdescription_02be43d5("SheetDescription()<br/><small>components/ui/sheet.tsx</small>")
-    end
-    subgraph community_146_components_ui_button_tsx_1c02c066["components/ui/button.tsx"]
-        ui_button_buttonvariants_a1d3986d("buttonVariants<br/><small>components/ui/button.tsx</small>")
-        ui_button_fad8ac47("button.tsx")
-        ui_button_button_e9ca2d52("Button()<br/><small>components/ui/button.tsx</small>")
-    end
-    subgraph community_146_components_ui_skeleton_tsx_0c744b06["components/ui/skeleton.tsx"]
-        ui_skeleton_af03ce57("skeleton.tsx")
-        ui_skeleton_skeleton_534f2370("Skeleton()<br/><small>components/ui/skeleton.tsx</small>")
-    end
-    ui_button_buttonvariants_a1d3986d -->|calls| ui_button_button_e9ca2d52
-    assistant_ui_thread_list_25eb85fd -->|imports| ui_button_fad8ac47
-    assistant_ui_thread_list_25eb85fd -->|imports| ui_button_button_e9ca2d52
-    assistant_ui_thread_list_25eb85fd -->|imports| ui_skeleton_af03ce57
-    assistant_ui_thread_list_25eb85fd -->|imports| ui_skeleton_skeleton_534f2370
-    ui_button_fad8ac47 -->|imports| ui_sheet_bb143d16
-    ui_button_button_e9ca2d52 -->|imports| ui_sheet_bb143d16
-    %% Omitted for readability: 6 nodes, 0 edges
-    class assistant_ui_thread_list_25eb85fd ui;
-    class assistant_ui_thread_list_threadlist_2754f448 ui;
-    class assistant_ui_thread_list_threadlistgroup_6ecfc47d ui;
-    class assistant_ui_thread_list_threadlistitem_50179a79 ui;
-    class assistant_ui_thread_list_threadlistitemmore_d9e3f307 ui;
-    class assistant_ui_thread_list_threadlistitems_ccbdd8ed ui;
-    class assistant_ui_thread_list_threadlistskeleton_e3a991f1 ui;
-    class assistant_ui_thread_list_dategrouplabel_f0005d20 ui;
-    class ui_sheet_bb143d16 ui;
-    class ui_sheet_sheet_2013895e ui;
-    class ui_sheet_sheetclose_d89c3276 ui;
-    class ui_sheet_sheetcontent_136f5088 ui;
-    class ui_sheet_sheetdescription_02be43d5 ui;
-    class ui_button_buttonvariants_a1d3986d ui;
-    class ui_button_fad8ac47 ui;
-    class ui_button_button_e9ca2d52 ui;
-    class ui_skeleton_af03ce57 ui;
-    class ui_skeleton_skeleton_534f2370 ui;
+    %% Section: Community 89 (25 nodes, 24 edges)
+    specs_2026_07_07_runtime_mcp_config_registry_des_2fea57a8("运行时 MCP 配置与注册表设计<br/><small>superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md</small>")
+    specs_2026_07_07_runtime_mcp_config_registry_des_4aa734c8("中间件行为<br/><small>superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md</small>")
+    specs_2026_07_07_runtime_mcp_config_registry_des_e16d5eb3("2026-07-07-runtime-mcp-config-registry-...<br/><small>superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md</small>")
+    specs_2026_07_07_runtime_mcp_config_registry_des_fb2f492f("配置形态<br/><small>superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md</small>")
+    specs_2026_07_07_runtime_mcp_config_registry_des_7e882a9c("Desktop/Tauri 边界<br/><small>superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md</small>")
+    specs_2026_07_07_runtime_mcp_config_registry_des_4c991bde("HITL 策略<br/><small>superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md</small>")
+    specs_2026_07_07_runtime_mcp_config_registry_des_db09dc00("URL 信任边界<br/><small>superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md</small>")
+    specs_2026_07_07_runtime_mcp_config_registry_des_52b8e3df("awrap_model_call<br/><small>superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md</small>")
+    specs_2026_07_07_runtime_mcp_config_registry_des_c8292571("awrap_tool_call<br/><small>superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md</small>")
+    specs_2026_07_07_runtime_mcp_config_registry_des_35cc9957("从当前 RFEM 路径迁移<br/><small>superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md</small>")
+    specs_2026_07_07_runtime_mcp_config_registry_des_56f81362("单一工具启用模型<br/><small>superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md</small>")
+    specs_2026_07_07_runtime_mcp_config_registry_des_2108bcc8("后续工作<br/><small>superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md</small>")
+    specs_2026_07_07_runtime_mcp_config_registry_des_cf7b6122("官方依据<br/><small>superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md</small>")
+    specs_2026_07_07_runtime_mcp_config_registry_des_6280132b("工具命名<br/><small>superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md</small>")
+    specs_2026_07_07_runtime_mcp_config_registry_des_a03cdab0("摘要<br/><small>superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md</small>")
+    specs_2026_07_07_runtime_mcp_config_registry_des_c43ff4e1("支持的 Server 字段<br/><small>superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md</small>")
+    specs_2026_07_07_runtime_mcp_config_registry_des_300c7bf8("测试要求<br/><small>superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md</small>")
+    specs_2026_07_07_runtime_mcp_config_registry_des_ba0583bb("目标<br/><small>superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md</small>")
+    specs_2026_07_07_runtime_mcp_config_registry_des_e16d5eb3 -->|contains| specs_2026_07_07_runtime_mcp_config_registry_des_2fea57a8
+    specs_2026_07_07_runtime_mcp_config_registry_des_2fea57a8 -->|contains| specs_2026_07_07_runtime_mcp_config_registry_des_7e882a9c
+    specs_2026_07_07_runtime_mcp_config_registry_des_2fea57a8 -->|contains| specs_2026_07_07_runtime_mcp_config_registry_des_4c991bde
+    specs_2026_07_07_runtime_mcp_config_registry_des_2fea57a8 -->|contains| specs_2026_07_07_runtime_mcp_config_registry_des_db09dc00
+    specs_2026_07_07_runtime_mcp_config_registry_des_2fea57a8 -->|contains| specs_2026_07_07_runtime_mcp_config_registry_des_4aa734c8
+    specs_2026_07_07_runtime_mcp_config_registry_des_2fea57a8 -->|contains| specs_2026_07_07_runtime_mcp_config_registry_des_35cc9957
+    specs_2026_07_07_runtime_mcp_config_registry_des_2fea57a8 -->|contains| specs_2026_07_07_runtime_mcp_config_registry_des_56f81362
+    specs_2026_07_07_runtime_mcp_config_registry_des_2fea57a8 -->|contains| specs_2026_07_07_runtime_mcp_config_registry_des_2108bcc8
+    specs_2026_07_07_runtime_mcp_config_registry_des_2fea57a8 -->|contains| specs_2026_07_07_runtime_mcp_config_registry_des_cf7b6122
+    specs_2026_07_07_runtime_mcp_config_registry_des_2fea57a8 -->|contains| specs_2026_07_07_runtime_mcp_config_registry_des_6280132b
+    specs_2026_07_07_runtime_mcp_config_registry_des_2fea57a8 -->|contains| specs_2026_07_07_runtime_mcp_config_registry_des_a03cdab0
+    specs_2026_07_07_runtime_mcp_config_registry_des_2fea57a8 -->|contains| specs_2026_07_07_runtime_mcp_config_registry_des_300c7bf8
+    specs_2026_07_07_runtime_mcp_config_registry_des_2fea57a8 -->|contains| specs_2026_07_07_runtime_mcp_config_registry_des_ba0583bb
+    specs_2026_07_07_runtime_mcp_config_registry_des_2fea57a8 -->|contains| specs_2026_07_07_runtime_mcp_config_registry_des_fb2f492f
+    specs_2026_07_07_runtime_mcp_config_registry_des_fb2f492f -->|contains| specs_2026_07_07_runtime_mcp_config_registry_des_c43ff4e1
+    specs_2026_07_07_runtime_mcp_config_registry_des_4aa734c8 -->|contains| specs_2026_07_07_runtime_mcp_config_registry_des_52b8e3df
+    specs_2026_07_07_runtime_mcp_config_registry_des_4aa734c8 -->|contains| specs_2026_07_07_runtime_mcp_config_registry_des_c8292571
+    %% Omitted for readability: 7 nodes, 0 edges
+    class specs_2026_07_07_runtime_mcp_config_registry_des_2fea57a8 concept;
+    class specs_2026_07_07_runtime_mcp_config_registry_des_4aa734c8 concept;
+    class specs_2026_07_07_runtime_mcp_config_registry_des_e16d5eb3 concept;
+    class specs_2026_07_07_runtime_mcp_config_registry_des_fb2f492f concept;
+    class specs_2026_07_07_runtime_mcp_config_registry_des_7e882a9c concept;
+    class specs_2026_07_07_runtime_mcp_config_registry_des_4c991bde concept;
+    class specs_2026_07_07_runtime_mcp_config_registry_des_db09dc00 concept;
+    class specs_2026_07_07_runtime_mcp_config_registry_des_52b8e3df concept;
+    class specs_2026_07_07_runtime_mcp_config_registry_des_c8292571 concept;
+    class specs_2026_07_07_runtime_mcp_config_registry_des_35cc9957 concept;
+    class specs_2026_07_07_runtime_mcp_config_registry_des_56f81362 concept;
+    class specs_2026_07_07_runtime_mcp_config_registry_des_2108bcc8 concept;
+    class specs_2026_07_07_runtime_mcp_config_registry_des_cf7b6122 concept;
+    class specs_2026_07_07_runtime_mcp_config_registry_des_6280132b concept;
+    class specs_2026_07_07_runtime_mcp_config_registry_des_a03cdab0 concept;
+    class specs_2026_07_07_runtime_mcp_config_registry_des_c43ff4e1 concept;
+    class specs_2026_07_07_runtime_mcp_config_registry_des_300c7bf8 concept;
+    class specs_2026_07_07_runtime_mcp_config_registry_des_ba0583bb concept;
     classDef entry fill:#422006,stroke:#fbbf24,color:#fde68a,stroke-width:1px;
     classDef api fill:#450a0a,stroke:#f87171,color:#fee2e2,stroke-width:1px;
     classDef async fill:#2e1065,stroke:#a78bfa,color:#ede9fe,stroke-width:1px;
@@ -4389,195 +4731,203 @@ flowchart LR
 </tr>
 <tr>
   <td>1</td>
-  <td><code>thread-list.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/thread-list.tsx</small></td>
-  <td><span class="tag tag-hook">UI</span></td>
+  <td><code>2026-07-07-runtime-mcp-config-registry-design.md</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
-  <td><code>Button()</code><br><small style="color:var(--muted)">components/ui/button.tsx</small><br><code>button.tsx</code><br><small style="color:var(--muted)">components/ui/button.tsx</small><br><code>Skeleton()</code><br><small style="color:var(--muted)">components/ui/skeleton.tsx</small><br>+1 more</td>
-  <td>Module file in components/assistant-ui/thread-list.tsx.</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing 2026-07-07-runtime-mcp-config-registry-design.md.</td>
 </tr>
 <tr>
   <td>2</td>
-  <td><code>ThreadList()</code><br><small style="color:var(--muted)">components/assistant-ui/thread-list.tsx</small></td>
-  <td><span class="tag tag-hook">UI</span></td>
+  <td><code>运行时 MCP 配置与注册表设计</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>ThreadList() node in components/assistant-ui/thread-list.tsx.</td>
+  <td>Documentation node describing 运行时 MCP 配置与注册表设计.</td>
 </tr>
 <tr>
   <td>3</td>
-  <td><code>dateGroupLabel()</code><br><small style="color:var(--muted)">components/assistant-ui/thread-list.tsx</small></td>
-  <td><span class="tag tag-hook">UI</span></td>
+  <td><code>摘要</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>dateGroupLabel() node in components/assistant-ui/thread-list.tsx.</td>
+  <td>Documentation node describing 摘要.</td>
 </tr>
 <tr>
   <td>4</td>
-  <td><code>ThreadListGroup</code><br><small style="color:var(--muted)">components/assistant-ui/thread-list.tsx</small></td>
-  <td><span class="tag tag-hook">UI</span></td>
+  <td><code>官方依据</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>ThreadListGroup node in components/assistant-ui/thread-list.tsx.</td>
+  <td>Documentation node describing 官方依据.</td>
 </tr>
 <tr>
   <td>5</td>
-  <td><code>ThreadListItems()</code><br><small style="color:var(--muted)">components/assistant-ui/thread-list.tsx</small></td>
-  <td><span class="tag tag-hook">UI</span></td>
+  <td><code>目标</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>ThreadListItems() node in components/assistant-ui/thread-list.tsx.</td>
+  <td>Documentation node describing 目标.</td>
 </tr>
 <tr>
   <td>6</td>
-  <td><code>ThreadListSkeleton()</code><br><small style="color:var(--muted)">components/assistant-ui/thread-list.tsx</small></td>
-  <td><span class="tag tag-hook">UI</span></td>
+  <td><code>非目标</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>ThreadListSkeleton() node in components/assistant-ui/thread-list.tsx.</td>
+  <td>Documentation node describing 非目标.</td>
 </tr>
 <tr>
   <td>7</td>
-  <td><code>ThreadListItem()</code><br><small style="color:var(--muted)">components/assistant-ui/thread-list.tsx</small></td>
-  <td><span class="tag tag-hook">UI</span></td>
+  <td><code>配置来源</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>ThreadListItem() node in components/assistant-ui/thread-list.tsx.</td>
+  <td>Documentation node describing 配置来源.</td>
 </tr>
 <tr>
   <td>8</td>
-  <td><code>ThreadListItemMore()</code><br><small style="color:var(--muted)">components/assistant-ui/thread-list.tsx</small></td>
-  <td><span class="tag tag-hook">UI</span></td>
+  <td><code>配置形态</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>ThreadListItemMore() node in components/assistant-ui/thread-list.tsx.</td>
+  <td>Documentation node describing 配置形态.</td>
 </tr>
 <tr>
   <td>9</td>
-  <td><code>button.tsx</code><br><small style="color:var(--muted)">components/ui/button.tsx</small></td>
-  <td><span class="tag tag-hook">UI</span></td>
-  <td><code>thread-list.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/thread-list.tsx</small></td>
-  <td><code>sheet.tsx</code><br><small style="color:var(--muted)">components/ui/sheet.tsx</small></td>
-  <td>Module file in components/ui/button.tsx.</td>
+  <td><code>支持的 Server 字段</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing 支持的 Server 字段.</td>
 </tr>
 <tr>
   <td>10</td>
-  <td><code>buttonVariants</code><br><small style="color:var(--muted)">components/ui/button.tsx</small></td>
-  <td><span class="tag tag-hook">UI</span></td>
+  <td><code>URL 信任边界</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
-  <td><code>Button()</code><br><small style="color:var(--muted)">components/ui/button.tsx</small></td>
-  <td>buttonVariants node in components/ui/button.tsx.</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing URL 信任边界.</td>
 </tr>
 <tr>
   <td>11</td>
-  <td><code>Button()</code><br><small style="color:var(--muted)">components/ui/button.tsx</small></td>
-  <td><span class="tag tag-hook">UI</span></td>
-  <td><code>buttonVariants</code><br><small style="color:var(--muted)">components/ui/button.tsx</small><br><code>thread-list.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/thread-list.tsx</small></td>
-  <td><code>sheet.tsx</code><br><small style="color:var(--muted)">components/ui/sheet.tsx</small></td>
-  <td>Button() node in components/ui/button.tsx.</td>
+  <td><code>工具命名</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing 工具命名.</td>
 </tr>
 <tr>
   <td>12</td>
-  <td><code>sheet.tsx</code><br><small style="color:var(--muted)">components/ui/sheet.tsx</small></td>
-  <td><span class="tag tag-hook">UI</span></td>
-  <td><code>Button()</code><br><small style="color:var(--muted)">components/ui/button.tsx</small><br><code>button.tsx</code><br><small style="color:var(--muted)">components/ui/button.tsx</small></td>
+  <td><code>单一工具启用模型</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>Module file in components/ui/sheet.tsx.</td>
+  <td>Documentation node describing 单一工具启用模型.</td>
 </tr>
 <tr>
   <td>13</td>
-  <td><code>Sheet()</code><br><small style="color:var(--muted)">components/ui/sheet.tsx</small></td>
-  <td><span class="tag tag-hook">UI</span></td>
+  <td><code>运行时发现</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>Sheet() node in components/ui/sheet.tsx.</td>
+  <td>Documentation node describing 运行时发现.</td>
 </tr>
 <tr>
   <td>14</td>
-  <td><code>SheetTrigger()</code><br><small style="color:var(--muted)">components/ui/sheet.tsx</small></td>
-  <td><span class="tag tag-hook">UI</span></td>
+  <td><code>运行时注册表</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>SheetTrigger() node in components/ui/sheet.tsx.</td>
+  <td>Documentation node describing 运行时注册表.</td>
 </tr>
 <tr>
   <td>15</td>
-  <td><code>SheetClose()</code><br><small style="color:var(--muted)">components/ui/sheet.tsx</small></td>
-  <td><span class="tag tag-hook">UI</span></td>
+  <td><code>中间件行为</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>SheetClose() node in components/ui/sheet.tsx.</td>
+  <td>Documentation node describing 中间件行为.</td>
 </tr>
 <tr>
   <td>16</td>
-  <td><code>SheetPortal()</code><br><small style="color:var(--muted)">components/ui/sheet.tsx</small></td>
-  <td><span class="tag tag-hook">UI</span></td>
+  <td><code>`awrap_model_call`</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>SheetPortal() node in components/ui/sheet.tsx.</td>
+  <td>Documentation node describing `awrap_model_call`.</td>
 </tr>
 <tr>
   <td>17</td>
-  <td><code>SheetOverlay()</code><br><small style="color:var(--muted)">components/ui/sheet.tsx</small></td>
-  <td><span class="tag tag-hook">UI</span></td>
+  <td><code>`awrap_tool_call`</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>SheetOverlay() node in components/ui/sheet.tsx.</td>
+  <td>Documentation node describing `awrap_tool_call`.</td>
 </tr>
 <tr>
   <td>18</td>
-  <td><code>SheetContent()</code><br><small style="color:var(--muted)">components/ui/sheet.tsx</small></td>
-  <td><span class="tag tag-hook">UI</span></td>
+  <td><code>HITL 策略</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>SheetContent() node in components/ui/sheet.tsx.</td>
+  <td>Documentation node describing HITL 策略.</td>
 </tr>
 <tr>
   <td>19</td>
-  <td><code>SheetHeader()</code><br><small style="color:var(--muted)">components/ui/sheet.tsx</small></td>
-  <td><span class="tag tag-hook">UI</span></td>
+  <td><code>错误处理</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>SheetHeader() node in components/ui/sheet.tsx.</td>
+  <td>Documentation node describing 错误处理.</td>
 </tr>
 <tr>
   <td>20</td>
-  <td><code>SheetFooter()</code><br><small style="color:var(--muted)">components/ui/sheet.tsx</small></td>
-  <td><span class="tag tag-hook">UI</span></td>
+  <td><code>Desktop/Tauri 边界</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>SheetFooter() node in components/ui/sheet.tsx.</td>
+  <td>Documentation node describing Desktop/Tauri 边界.</td>
 </tr>
 <tr>
   <td>21</td>
-  <td><code>SheetTitle()</code><br><small style="color:var(--muted)">components/ui/sheet.tsx</small></td>
-  <td><span class="tag tag-hook">UI</span></td>
+  <td><code>第一方配置示例</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>SheetTitle() node in components/ui/sheet.tsx.</td>
+  <td>Documentation node describing 第一方配置示例.</td>
 </tr>
 <tr>
   <td>22</td>
-  <td><code>SheetDescription()</code><br><small style="color:var(--muted)">components/ui/sheet.tsx</small></td>
-  <td><span class="tag tag-hook">UI</span></td>
+  <td><code>从当前 RFEM 路径迁移</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>SheetDescription() node in components/ui/sheet.tsx.</td>
+  <td>Documentation node describing 从当前 RFEM 路径迁移.</td>
 </tr>
 <tr>
   <td>23</td>
-  <td><code>skeleton.tsx</code><br><small style="color:var(--muted)">components/ui/skeleton.tsx</small></td>
-  <td><span class="tag tag-hook">UI</span></td>
-  <td><code>thread-list.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/thread-list.tsx</small></td>
+  <td><code>测试要求</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>Module file in components/ui/skeleton.tsx.</td>
+  <td>Documentation node describing 测试要求.</td>
 </tr>
 <tr>
   <td>24</td>
-  <td><code>Skeleton()</code><br><small style="color:var(--muted)">components/ui/skeleton.tsx</small></td>
-  <td><span class="tag tag-hook">UI</span></td>
-  <td><code>thread-list.tsx</code><br><small style="color:var(--muted)">components/assistant-ui/thread-list.tsx</small></td>
+  <td><code>验收标准</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
-  <td>Skeleton() node in components/ui/skeleton.tsx.</td>
+  <td>Documentation node describing 验收标准.</td>
+</tr>
+<tr>
+  <td>25</td>
+  <td><code>后续工作</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md</small></td>
+  <td><span class="tag tag-func">Concept</span></td>
+  <td>External entry / no inbound edge</td>
+  <td>No direct outbound edge</td>
+  <td>Documentation node describing 后续工作.</td>
 </tr>
 </table>
 
@@ -4586,81 +4936,87 @@ flowchart LR
     <h4>Key Files</h4>
     <table style="width:100%;font-size:0.85rem;">
       <tr><th>File</th><th>Coverage</th></tr>
-      <tr><td><code>components/ui/sheet.tsx</code></td><td>11 nodes</td></tr>
-<tr><td><code>components/assistant-ui/thread-list.tsx</code></td><td>8 nodes</td></tr>
-<tr><td><code>components/ui/button.tsx</code></td><td>3 nodes</td></tr>
-<tr><td><code>components/ui/skeleton.tsx</code></td><td>2 nodes</td></tr>
+      <tr><td><code>superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md</code></td><td>25 nodes</td></tr>
     </table>
   </div>
   <div class="card">
     <h4>Design Notes</h4>
-    <p>This section comes from graphify community clustering. Relationship summary: contains x20, imports x3, imports x3, calls x1. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
+    <p>This section comes from graphify community clustering. Relationship summary: contains x24. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
   </div>
 </div>
 <hr>
 
-<!-- ====== 15. Tool Contracts Schemas MCP Server ====== -->
-<h2 id="tool-contracts-schemas-mcp-server">15. Tool Contracts Schemas MCP Server</h2>
-<p>Tool Contracts Schemas MCP Server groups implementation around mcp, rfem, composer, dlubal, mostly in superpowers/specs/2026-06-21-dlubal-rfem-mcp-composer-ui-design.md. This section covers 23 nodes and 22 internal edges; the diagram shows only representative relationships to stay readable.</p>
+<!-- ====== 16. Other ====== -->
+<h2 id="other">16. Other</h2>
+<p>Other groups implementation around agents, skills, references, docs, mostly in superpowers/specs/2026-06-21-dlubal-rfem-mcp-composer-ui-design.md, superpowers/plans/2026-06-21-dlubal-rfem-mcp-composer-ui-implementation.md, superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md. This section covers 1033 nodes and 958 internal edges; the diagram shows only representative relationships to stay readable.</p>
 
 <div class="mermaid">
 %%{init: {"theme": "dark", "themeVariables": {"fontSize": "15.0px", "fontFamily": "Segoe UI, system-ui, sans-serif", "primaryColor": "#1e293b", "primaryTextColor": "#e2e8f0", "primaryBorderColor": "#38bdf8", "secondaryColor": "#0f172a", "tertiaryColor": "#334155", "lineColor": "#64748b", "textColor": "#e2e8f0"}, "flowchart": {"htmlLabels": true, "curve": "basis", "nodeSpacing": 48, "rankSpacing": 64, "padding": 14, "diagramPadding": 10, "useMaxWidth": true}}}%%
 flowchart LR
-    %% Section: Tool Contracts Schemas MCP Server (23 nodes, 22 edges)
-    specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_35df9de5("Dlubal RFEM MCP 与 Composer 工具栏 UI 设计<br/><small>superpowers/specs/2026-06-21-dlubal-rfem-mcp-composer-ui-design.md</small>")
-    specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_285d7d82("前端 UI 方案<br/><small>superpowers/specs/2026-06-21-dlubal-rfem-mcp-composer-ui-design.md</small>")
-    specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_06e4760d("后端与运行时边界<br/><small>superpowers/specs/2026-06-21-dlubal-rfem-mcp-composer-ui-design.md</small>")
-    specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_e8589eaa("RFEM MCP Server 目标形态<br/><small>superpowers/specs/2026-06-21-dlubal-rfem-mcp-composer-ui-design.md</small>")
-    specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_2fc7eae6("2026-06-21-dlubal-rfem-mcp-composer-ui-...<br/><small>superpowers/specs/2026-06-21-dlubal-rfem-mcp-composer-ui-design.md</small>")
-    specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_e88a0504("Visual Companion 记录<br/><small>superpowers/specs/2026-06-21-dlubal-rfem-mcp-composer-ui-design.md</small>")
-    specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_93e9c434("Approval<br/><small>superpowers/specs/2026-06-21-dlubal-rfem-mcp-composer-ui-design.md</small>")
-    specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_d4c272a8("Composer 工具栏状态<br/><small>superpowers/specs/2026-06-21-dlubal-rfem-mcp-composer-ui-design.md</small>")
-    specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_8b4abc52("MCP Client<br/><small>superpowers/specs/2026-06-21-dlubal-rfem-mcp-composer-ui-design.md</small>")
-    specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_2a6ef368("OpenDesign 环境配置<br/><small>superpowers/specs/2026-06-21-dlubal-rfem-mcp-composer-ui-design.md</small>")
-    specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_b30d56c5("Tool Registry<br/><small>superpowers/specs/2026-06-21-dlubal-rfem-mcp-composer-ui-design.md</small>")
-    specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_33e1ed96("assistant-ui 组件匹配<br/><small>superpowers/specs/2026-06-21-dlubal-rfem-mcp-composer-ui-design.md</small>")
-    specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_39f33c13("关键决策<br/><small>superpowers/specs/2026-06-21-dlubal-rfem-mcp-composer-ui-design.md</small>")
-    specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_8dc60920("参考来源<br/><small>superpowers/specs/2026-06-21-dlubal-rfem-mcp-composer-ui-design.md</small>")
-    specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_23c013d2("实现顺序<br/><small>superpowers/specs/2026-06-21-dlubal-rfem-mcp-composer-ui-design.md</small>")
-    specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_d88e8ba1("工具分组<br/><small>superpowers/specs/2026-06-21-dlubal-rfem-mcp-composer-ui-design.md</small>")
-    specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_508ca10b("弹层内容<br/><small>superpowers/specs/2026-06-21-dlubal-rfem-mcp-composer-ui-design.md</small>")
-    specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_90b80520("当前代码接入点<br/><small>superpowers/specs/2026-06-21-dlubal-rfem-mcp-composer-ui-design.md</small>")
-    specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_2fc7eae6 -->|contains| specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_35df9de5
-    specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_35df9de5 -->|contains| specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_e8589eaa
-    specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_35df9de5 -->|contains| specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_e88a0504
-    specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_35df9de5 -->|contains| specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_39f33c13
-    specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_35df9de5 -->|contains| specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_285d7d82
-    specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_35df9de5 -->|contains| specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_06e4760d
-    specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_35df9de5 -->|contains| specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_23c013d2
-    specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_e8589eaa -->|contains| specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_2a6ef368
-    specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_e8589eaa -->|contains| specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_8dc60920
-    specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_e8589eaa -->|contains| specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_d88e8ba1
-    specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_06e4760d -->|contains| specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_93e9c434
-    specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_06e4760d -->|contains| specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_8b4abc52
-    specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_06e4760d -->|contains| specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_b30d56c5
-    specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_285d7d82 -->|contains| specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_33e1ed96
-    specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_285d7d82 -->|contains| specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_d4c272a8
-    specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_285d7d82 -->|contains| specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_508ca10b
-    specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_285d7d82 -->|contains| specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_90b80520
-    %% Omitted for readability: 5 nodes, 0 edges
-    class specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_35df9de5 concept;
-    class specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_285d7d82 concept;
-    class specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_06e4760d concept;
-    class specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_e8589eaa concept;
-    class specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_2fc7eae6 concept;
-    class specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_e88a0504 concept;
-    class specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_93e9c434 concept;
-    class specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_d4c272a8 concept;
-    class specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_8b4abc52 concept;
-    class specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_2a6ef368 concept;
-    class specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_b30d56c5 concept;
-    class specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_33e1ed96 concept;
-    class specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_39f33c13 concept;
-    class specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_8dc60920 concept;
-    class specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_23c013d2 concept;
-    class specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_d88e8ba1 concept;
-    class specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_508ca10b concept;
-    class specs_2026_06_21_dlubal_rfem_mcp_composer_ui_des_90b80520 concept;
+    %% Section: Other (1033 nodes, 958 edges)
+    subgraph other_components_ui_input_group_tsx_3cb66723["components/ui/input-group.tsx"]
+        ui_input_group_19c55ef9("input-group.tsx")
+        ui_input_group_inputgroupaddonvariants_4a81e31c("inputGroupAddonVariants<br/><small>components/ui/input-group.tsx</small>")
+        ui_input_group_inputgroupaddon_00612403("InputGroupAddon()<br/><small>components/ui/input-group.tsx</small>")
+        ui_input_group_inputgroupbuttonvariants_ab57ea38("inputGroupButtonVariants<br/><small>components/ui/input-group.tsx</small>")
+        ui_input_group_inputgroupbutton_a0f8a2e5("InputGroupButton()<br/><small>components/ui/input-group.tsx</small>")
+    end
+    subgraph other_components_ui_button_tsx_add6acec["components/ui/button.tsx"]
+        ui_button_fad8ac47("button.tsx")
+        ui_button_buttonvariants_a1d3986d("buttonVariants<br/><small>components/ui/button.tsx</small>")
+        ui_button_button_e9ca2d52("Button()<br/><small>components/ui/button.tsx</small>")
+    end
+    subgraph other_diagnosing_bugs_scripts_hitl_loop_template_af26d822["diagnosing-bugs/scripts/hitl-loop.template.sh"]
+        d_ai_opendesign_agents_skills_diagnosing_bugs_sc_a1773fca("hitl-loop.template.sh script<br/><small>diagnosing-bugs/scripts/hitl-loop.template.sh</small>")
+        scripts_hitl_loop_template_capture_f82a17bf("capture()<br/><small>diagnosing-bugs/scripts/hitl-loop.template.sh</small>")
+        scripts_hitl_loop_template_step_a096e762("step()<br/><small>diagnosing-bugs/scripts/hitl-loop.template.sh</small>")
+    end
+    subgraph other_components_ui_skeleton_tsx_11963ec8["components/ui/skeleton.tsx"]
+        ui_skeleton_af03ce57("skeleton.tsx")
+        ui_skeleton_skeleton_534f2370("Skeleton()<br/><small>components/ui/skeleton.tsx</small>")
+    end
+    subgraph other_src_shell_WindowTitleBar_tsx_3644b013["src/shell/WindowTitleBar.tsx"]
+        shell_windowtitlebar_runwindowaction_7f2671d1("runWindowAction()<br/><small>src/shell/WindowTitleBar.tsx</small>")
+        shell_windowtitlebar_logwindowactionerror_db230942("logWindowActionError()<br/><small>src/shell/WindowTitleBar.tsx</small>")
+    end
+    assistant_ui_dot_matrix_ae2f5ed2("dot-matrix.tsx")
+    assistant_ui_thread_list_25eb85fd("thread-list.tsx")
+    lib_utils_ee1a3a1b("utils.ts")
+    d_ai_opendesign_agents_skills_diagnosing_bugs_sc_a1773fca -->|calls| scripts_hitl_loop_template_capture_f82a17bf
+    d_ai_opendesign_agents_skills_diagnosing_bugs_sc_a1773fca -->|calls| scripts_hitl_loop_template_step_a096e762
+    ui_button_buttonvariants_a1d3986d -->|calls| ui_button_button_e9ca2d52
+    ui_input_group_inputgroupaddonvariants_4a81e31c -->|calls| ui_input_group_inputgroupaddon_00612403
+    ui_input_group_inputgroupbuttonvariants_ab57ea38 -->|calls| ui_input_group_inputgroupbutton_a0f8a2e5
+    shell_windowtitlebar_runwindowaction_7f2671d1 -->|calls| shell_windowtitlebar_logwindowactionerror_db230942
+    assistant_ui_dot_matrix_ae2f5ed2 -->|imports| lib_utils_ee1a3a1b
+    assistant_ui_thread_list_25eb85fd -->|imports| ui_button_fad8ac47
+    assistant_ui_thread_list_25eb85fd -->|imports| ui_button_button_e9ca2d52
+    assistant_ui_thread_list_25eb85fd -->|imports| ui_skeleton_af03ce57
+    assistant_ui_thread_list_25eb85fd -->|imports| ui_skeleton_skeleton_534f2370
+    ui_button_fad8ac47 -->|imports| lib_utils_ee1a3a1b
+    ui_button_fad8ac47 -->|imports| ui_input_group_19c55ef9
+    ui_button_button_e9ca2d52 -->|imports| ui_input_group_19c55ef9
+    ui_input_group_19c55ef9 -->|imports| lib_utils_ee1a3a1b
+    ui_skeleton_af03ce57 -->|imports| lib_utils_ee1a3a1b
+    %% Omitted for readability: 1015 nodes, 0 edges
+    class ui_input_group_19c55ef9 ui;
+    class ui_input_group_inputgroupaddonvariants_4a81e31c ui;
+    class ui_input_group_inputgroupaddon_00612403 ui;
+    class ui_input_group_inputgroupbuttonvariants_ab57ea38 ui;
+    class ui_input_group_inputgroupbutton_a0f8a2e5 ui;
+    class ui_button_fad8ac47 ui;
+    class ui_button_buttonvariants_a1d3986d ui;
+    class ui_button_button_e9ca2d52 ui;
+    class d_ai_opendesign_agents_skills_diagnosing_bugs_sc_a1773fca function;
+    class scripts_hitl_loop_template_capture_f82a17bf function;
+    class scripts_hitl_loop_template_step_a096e762 function;
+    class ui_skeleton_af03ce57 ui;
+    class ui_skeleton_skeleton_534f2370 ui;
+    class shell_windowtitlebar_runwindowaction_7f2671d1 ui;
+    class shell_windowtitlebar_logwindowactionerror_db230942 ui;
+    class assistant_ui_dot_matrix_ae2f5ed2 ui;
+    class assistant_ui_thread_list_25eb85fd ui;
+    class lib_utils_ee1a3a1b module;
     classDef entry fill:#422006,stroke:#fbbf24,color:#fde68a,stroke-width:1px;
     classDef api fill:#450a0a,stroke:#f87171,color:#fee2e2,stroke-width:1px;
     classDef async fill:#2e1065,stroke:#a78bfa,color:#ede9fe,stroke-width:1px;
@@ -4866,101 +5222,8 @@ flowchart LR
   <td>No direct outbound edge</td>
   <td>Documentation node describing 第一版验收标准.</td>
 </tr>
-</table>
-
-<div class="grid">
-  <div class="card">
-    <h4>Key Files</h4>
-    <table style="width:100%;font-size:0.85rem;">
-      <tr><th>File</th><th>Coverage</th></tr>
-      <tr><td><code>superpowers/specs/2026-06-21-dlubal-rfem-mcp-composer-ui-design.md</code></td><td>23 nodes</td></tr>
-    </table>
-  </div>
-  <div class="card">
-    <h4>Design Notes</h4>
-    <p>This section comes from graphify community clustering. Relationship summary: contains x22. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
-  </div>
-</div>
-<hr>
-
-<!-- ====== 16. Other ====== -->
-<h2 id="other">16. Other</h2>
-<p>Other groups implementation around agents, skills, references, docs, mostly in superpowers/plans/2026-06-21-dlubal-rfem-mcp-composer-ui-implementation.md, superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md, primitives/references/composer.md. This section covers 985 nodes and 896 internal edges; the diagram shows only representative relationships to stay readable.</p>
-
-<div class="mermaid">
-%%{init: {"theme": "dark", "themeVariables": {"fontSize": "15.0px", "fontFamily": "Segoe UI, system-ui, sans-serif", "primaryColor": "#1e293b", "primaryTextColor": "#e2e8f0", "primaryBorderColor": "#38bdf8", "secondaryColor": "#0f172a", "tertiaryColor": "#334155", "lineColor": "#64748b", "textColor": "#e2e8f0"}, "flowchart": {"htmlLabels": true, "curve": "basis", "nodeSpacing": 48, "rankSpacing": 64, "padding": 14, "diagramPadding": 10, "useMaxWidth": true}}}%%
-flowchart LR
-    %% Section: Other (985 nodes, 896 edges)
-    subgraph other_components_assistant_ui_dot_matrix_tsx_fe9b64a1["components/assistant-ui/dot-matrix.tsx"]
-        assistant_ui_dot_matrix_bang_068ddb9f("BANG<br/><small>components/assistant-ui/dot-matrix.tsx</small>")
-        assistant_ui_dot_matrix_blink_a3f7913a("Blink<br/><small>components/assistant-ui/dot-matrix.tsx</small>")
-        assistant_ui_dot_matrix_check_f5575ea6("CHECK<br/><small>components/assistant-ui/dot-matrix.tsx</small>")
-        assistant_ui_dot_matrix_cross_064a93f9("CROSS<br/><small>components/assistant-ui/dot-matrix.tsx</small>")
-        assistant_ui_dot_matrix_dot_indexes_d63bc8c9("DOT_INDEXES<br/><small>components/assistant-ui/dot-matrix.tsx</small>")
-    end
-    subgraph other_assistant_ui_references_architecture_md_79fbbfaf["assistant-ui/references/architecture.md"]
-        references_architecture_public_runtime_api_b5426c69("Public Runtime API<br/><small>assistant-ui/references/architecture.md</small>")
-        references_architecture_runtime_core_f0aeddf1("RuntimeCore Internal State Layer<br/><small>assistant-ui/references/architecture.md</small>")
-        references_architecture_context_hooks_680d2e5b("assistant-ui Context Hooks<br/><small>assistant-ui/references/architecture.md</small>")
-        references_architecture_ui_primitives_3bd12c86("assistant-ui UI Primitives<br/><small>assistant-ui/references/architecture.md</small>")
-    end
-    subgraph other_diagnosing_bugs_scripts_hitl_loop_template_af26d822["diagnosing-bugs/scripts/hitl-loop.template.sh"]
-        d_ai_opendesign_agents_skills_diagnosing_bugs_sc_a1773fca("hitl-loop.template.sh script<br/><small>diagnosing-bugs/scripts/hitl-loop.template.sh</small>")
-        scripts_hitl_loop_template_capture_f82a17bf("capture()<br/><small>diagnosing-bugs/scripts/hitl-loop.template.sh</small>")
-        scripts_hitl_loop_template_step_a096e762("step()<br/><small>diagnosing-bugs/scripts/hitl-loop.template.sh</small>")
-    end
-    subgraph other_cloud_references_auth_integrations_md_5d1cc2e0["cloud/references/auth-integrations.md"]
-        references_auth_integrations_user_org_scoping_1d4b95b6("Per-User and Per-Organization Thread Sc...<br/><small>cloud/references/auth-integrations.md</small>")
-        references_auth_integrations_reload_on_auth_179d80c0("Thread Reload on Authentication Transition<br/><small>cloud/references/auth-integrations.md</small>")
-    end
-    evals_cases_stable_error_behavior_ca25dfdc("Stable Error and Visibility Behavior<br/><small>app/evals/cases.yaml</small>")
-    desktop_host_vite_config_00e404f1("vite.config.ts")
-    references_authorization_jwt_authentication_88daac1c("JWT Cloud Authentication<br/><small>cloud/references/authorization.md</small>")
-    references_persistence_aui_v0_message_format_2ff3f31d("aui/v0 Message Format<br/><small>cloud/references/persistence.md</small>")
-    d_ai_opendesign_agents_skills_diagnosing_bugs_sc_a1773fca -->|calls| scripts_hitl_loop_template_capture_f82a17bf
-    d_ai_opendesign_agents_skills_diagnosing_bugs_sc_a1773fca -->|calls| scripts_hitl_loop_template_step_a096e762
-    %% Omitted for readability: 967 nodes, 0 edges
-    class assistant_ui_dot_matrix_bang_068ddb9f ui;
-    class assistant_ui_dot_matrix_blink_a3f7913a ui;
-    class assistant_ui_dot_matrix_check_f5575ea6 ui;
-    class assistant_ui_dot_matrix_cross_064a93f9 ui;
-    class assistant_ui_dot_matrix_dot_indexes_d63bc8c9 ui;
-    class references_architecture_public_runtime_api_b5426c69 api;
-    class references_architecture_runtime_core_f0aeddf1 klass;
-    class references_architecture_context_hooks_680d2e5b ui;
-    class references_architecture_ui_primitives_3bd12c86 function;
-    class d_ai_opendesign_agents_skills_diagnosing_bugs_sc_a1773fca function;
-    class scripts_hitl_loop_template_capture_f82a17bf function;
-    class scripts_hitl_loop_template_step_a096e762 function;
-    class references_auth_integrations_user_org_scoping_1d4b95b6 klass;
-    class references_auth_integrations_reload_on_auth_179d80c0 klass;
-    class evals_cases_stable_error_behavior_ca25dfdc klass;
-    class desktop_host_vite_config_00e404f1 module;
-    class references_authorization_jwt_authentication_88daac1c klass;
-    class references_persistence_aui_v0_message_format_2ff3f31d function;
-    classDef entry fill:#422006,stroke:#fbbf24,color:#fde68a,stroke-width:1px;
-    classDef api fill:#450a0a,stroke:#f87171,color:#fee2e2,stroke-width:1px;
-    classDef async fill:#2e1065,stroke:#a78bfa,color:#ede9fe,stroke-width:1px;
-    classDef klass fill:#064e3b,stroke:#34d399,color:#d1fae5,stroke-width:1px;
-    classDef ui fill:#831843,stroke:#f472b6,color:#fce7f3,stroke-width:1px;
-    classDef module fill:#172554,stroke:#60a5fa,color:#dbeafe,stroke-width:1px;
-    classDef test fill:#3f3f46,stroke:#a1a1aa,color:#f4f4f5,stroke-width:1px;
-    classDef concept fill:#292524,stroke:#a8a29e,color:#fafaf9,stroke-dasharray:4 3;
-    classDef function fill:#0f172a,stroke:#38bdf8,color:#e0f2fe,stroke-width:1px;
-</div>
-
-<h3>Call Details</h3>
-<table class="call-table">
 <tr>
-  <th style="width:5%">#</th>
-  <th style="width:28%">Node</th>
-  <th style="width:10%">Type</th>
-  <th style="width:17%">Caller</th>
-  <th style="width:20%">Callees</th>
-  <th style="width:20%">Description</th>
-</tr>
-<tr>
-  <td>1</td>
+  <td>24</td>
   <td><code>2026-06-21-dlubal-rfem-mcp-composer-ui-implementation.md</code><br><small style="color:var(--muted)">superpowers/plans/2026-06-21-dlubal-rfem-mcp-composer-ui-implementation.md</small></td>
   <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
@@ -4968,7 +5231,7 @@ flowchart LR
   <td>Documentation node describing 2026-06-21-dlubal-rfem-mcp-composer-ui-implementation.md.</td>
 </tr>
 <tr>
-  <td>2</td>
+  <td>25</td>
   <td><code>Dlubal RFEM MCP 与 Composer 工具 UI 实施计划</code><br><small style="color:var(--muted)">superpowers/plans/2026-06-21-dlubal-rfem-mcp-composer-ui-implementation.md</small></td>
   <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
@@ -4976,7 +5239,7 @@ flowchart LR
   <td>Documentation node describing Dlubal RFEM MCP 与 Composer 工具 UI 实施计划.</td>
 </tr>
 <tr>
-  <td>3</td>
+  <td>26</td>
   <td><code>已确认基线</code><br><small style="color:var(--muted)">superpowers/plans/2026-06-21-dlubal-rfem-mcp-composer-ui-implementation.md</small></td>
   <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
@@ -4984,7 +5247,7 @@ flowchart LR
   <td>Documentation node describing 已确认基线.</td>
 </tr>
 <tr>
-  <td>4</td>
+  <td>27</td>
   <td><code>环境变量约定</code><br><small style="color:var(--muted)">superpowers/plans/2026-06-21-dlubal-rfem-mcp-composer-ui-implementation.md</small></td>
   <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
@@ -4992,7 +5255,7 @@ flowchart LR
   <td>Documentation node describing 环境变量约定.</td>
 </tr>
 <tr>
-  <td>5</td>
+  <td>28</td>
   <td><code>工具与审批矩阵</code><br><small style="color:var(--muted)">superpowers/plans/2026-06-21-dlubal-rfem-mcp-composer-ui-implementation.md</small></td>
   <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
@@ -5000,7 +5263,7 @@ flowchart LR
   <td>Documentation node describing 工具与审批矩阵.</td>
 </tr>
 <tr>
-  <td>6</td>
+  <td>29</td>
   <td><code>任务 1：锁定 Provider 契约和环境配置</code><br><small style="color:var(--muted)">superpowers/plans/2026-06-21-dlubal-rfem-mcp-composer-ui-implementation.md</small></td>
   <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
@@ -5008,196 +5271,12 @@ flowchart LR
   <td>Documentation node describing 任务 1：锁定 Provider 契约和环境配置.</td>
 </tr>
 <tr>
-  <td>7</td>
+  <td>30</td>
   <td><code>任务 2：实现有界且脱敏的工具调用历史</code><br><small style="color:var(--muted)">superpowers/plans/2026-06-21-dlubal-rfem-mcp-composer-ui-implementation.md</small></td>
   <td><span class="tag tag-func">Concept</span></td>
   <td>External entry / no inbound edge</td>
   <td>No direct outbound edge</td>
   <td>Documentation node describing 任务 2：实现有界且脱敏的工具调用历史.</td>
-</tr>
-<tr>
-  <td>8</td>
-  <td><code>任务 3：实现可自愈 RFEM Session 和生命周期工具</code><br><small style="color:var(--muted)">superpowers/plans/2026-06-21-dlubal-rfem-mcp-composer-ui-implementation.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing 任务 3：实现可自愈 RFEM Session 和生命周期工具.</td>
-</tr>
-<tr>
-  <td>9</td>
-  <td><code>任务 4：迁移并测试 RFEM 脚本执行器</code><br><small style="color:var(--muted)">superpowers/plans/2026-06-21-dlubal-rfem-mcp-composer-ui-implementation.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing 任务 4：迁移并测试 RFEM 脚本执行器.</td>
-</tr>
-<tr>
-  <td>10</td>
-  <td><code>任务 5：迁移 Schema 解析和结构化 RFEM 操作</code><br><small style="color:var(--muted)">superpowers/plans/2026-06-21-dlubal-rfem-mcp-composer-ui-implementation.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing 任务 5：迁移 Schema 解析和结构化 RFEM 操作.</td>
-</tr>
-<tr>
-  <td>11</td>
-  <td><code>任务 6：注册 18 个 FastMCP 工具并增加 CLI</code><br><small style="color:var(--muted)">superpowers/plans/2026-06-21-dlubal-rfem-mcp-composer-ui-implementation.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing 任务 6：注册 18 个 FastMCP 工具并增加 CLI.</td>
-</tr>
-<tr>
-  <td>12</td>
-  <td><code>任务 7：让 Tauri 工具注册表由 Manifest 驱动并支持单工具开关</code><br><small style="color:var(--muted)">superpowers/plans/2026-06-21-dlubal-rfem-mcp-composer-ui-implementation.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing 任务 7：让 Tauri 工具注册表由 Manifest 驱动并支持单工具开关.</td>
-</tr>
-<tr>
-  <td>13</td>
-  <td><code>任务 8：实现 RFEM Runtime 发现和真实 MCP 进程生命周期</code><br><small style="color:var(--muted)">superpowers/plans/2026-06-21-dlubal-rfem-mcp-composer-ui-implementation.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing 任务 8：实现 RFEM Runtime 发现和真实 MCP 进程生命周期.</td>
-</tr>
-<tr>
-  <td>14</td>
-  <td><code>任务 9：暴露 MCP 生命周期、工具开关、健康和历史命令</code><br><small style="color:var(--muted)">superpowers/plans/2026-06-21-dlubal-rfem-mcp-composer-ui-implementation.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing 任务 9：暴露 MCP 生命周期、工具开关、健康和历史命令.</td>
-</tr>
-<tr>
-  <td>15</td>
-  <td><code>任务 10：过滤禁用工具并完成 RFEM 审批策略</code><br><small style="color:var(--muted)">superpowers/plans/2026-06-21-dlubal-rfem-mcp-composer-ui-implementation.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing 任务 10：过滤禁用工具并完成 RFEM 审批策略.</td>
-</tr>
-<tr>
-  <td>16</td>
-  <td><code>任务 11：增加前端注册表契约和状态 Provider</code><br><small style="color:var(--muted)">superpowers/plans/2026-06-21-dlubal-rfem-mcp-composer-ui-implementation.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing 任务 11：增加前端注册表契约和状态 Provider.</td>
-</tr>
-<tr>
-  <td>17</td>
-  <td><code>任务 12：构建 Composer 下方的 MCP Popover</code><br><small style="color:var(--muted)">superpowers/plans/2026-06-21-dlubal-rfem-mcp-composer-ui-implementation.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing 任务 12：构建 Composer 下方的 MCP Popover.</td>
-</tr>
-<tr>
-  <td>18</td>
-  <td><code>任务 13：增加 Provider 详情、历史和 Composer 集成</code><br><small style="color:var(--muted)">superpowers/plans/2026-06-21-dlubal-rfem-mcp-composer-ui-implementation.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing 任务 13：增加 Provider 详情、历史和 Composer 集成.</td>
-</tr>
-<tr>
-  <td>19</td>
-  <td><code>任务 14：把 assistant-ui LangGraph Interrupt 适配为 Deep Agents Decisions</code><br><small style="color:var(--muted)">superpowers/plans/2026-06-21-dlubal-rfem-mcp-composer-ui-implementation.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing 任务 14：把 assistant-ui LangGraph Interrupt 适配为 Deep Agents Decisions.</td>
-</tr>
-<tr>
-  <td>20</td>
-  <td><code>任务 15：端到端验证并更新架构文档</code><br><small style="color:var(--muted)">superpowers/plans/2026-06-21-dlubal-rfem-mcp-composer-ui-implementation.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing 任务 15：端到端验证并更新架构文档.</td>
-</tr>
-<tr>
-  <td>21</td>
-  <td><code>实施检查点</code><br><small style="color:var(--muted)">superpowers/plans/2026-06-21-dlubal-rfem-mcp-composer-ui-implementation.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing 实施检查点.</td>
-</tr>
-<tr>
-  <td>22</td>
-  <td><code>完成标准</code><br><small style="color:var(--muted)">superpowers/plans/2026-06-21-dlubal-rfem-mcp-composer-ui-implementation.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing 完成标准.</td>
-</tr>
-<tr>
-  <td>23</td>
-  <td><code>2026-07-02-deep-agents-backend-memory-design.md</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing 2026-07-02-deep-agents-backend-memory-design.md.</td>
-</tr>
-<tr>
-  <td>24</td>
-  <td><code>Deep Agents Backend 与 Memory 设计</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing Deep Agents Backend 与 Memory 设计.</td>
-</tr>
-<tr>
-  <td>25</td>
-  <td><code>背景</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing 背景.</td>
-</tr>
-<tr>
-  <td>26</td>
-  <td><code>目标</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing 目标.</td>
-</tr>
-<tr>
-  <td>27</td>
-  <td><code>非目标</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing 非目标.</td>
-</tr>
-<tr>
-  <td>28</td>
-  <td><code>官方模型</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing 官方模型.</td>
-</tr>
-<tr>
-  <td>29</td>
-  <td><code>决策</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing 决策.</td>
-</tr>
-<tr>
-  <td>30</td>
-  <td><code>Backend 形态</code><br><small style="color:var(--muted)">superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</small></td>
-  <td><span class="tag tag-func">Concept</span></td>
-  <td>External entry / no inbound edge</td>
-  <td>No direct outbound edge</td>
-  <td>Documentation node describing Backend 形态.</td>
 </tr>
 </table>
 
@@ -5207,18 +5286,18 @@ flowchart LR
     <table style="width:100%;font-size:0.85rem;">
       <tr><th>File</th><th>Coverage</th></tr>
       <tr><td><code>superpowers/plans/2026-06-21-dlubal-rfem-mcp-composer-ui-implementation.md</code></td><td>26 nodes</td></tr>
+<tr><td><code>superpowers/specs/2026-06-21-dlubal-rfem-mcp-composer-ui-design.md</code></td><td>26 nodes</td></tr>
 <tr><td><code>superpowers/specs/2026-07-02-deep-agents-backend-memory-design.md</code></td><td>21 nodes</td></tr>
 <tr><td><code>primitives/references/composer.md</code></td><td>19 nodes</td></tr>
 <tr><td><code>primitives/references/mentions.md</code></td><td>19 nodes</td></tr>
 <tr><td><code>thread-list/references/management.md</code></td><td>19 nodes</td></tr>
 <tr><td><code>components/assistant-ui/dot-matrix.tsx</code></td><td>18 nodes</td></tr>
 <tr><td><code>cloud/references/auth-integrations.md</code></td><td>17 nodes</td></tr>
-<tr><td><code>setup/references/cloudflare-agents.md</code></td><td>17 nodes</td></tr>
     </table>
   </div>
   <div class="card">
     <h4>Design Notes</h4>
-    <p>This section comes from graphify community clustering. Relationship summary: contains x816, implements x39, relates x14, shares data with x9. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
+    <p>This section comes from graphify community clustering. Relationship summary: contains x856, implements x39, relates x14, imports x13. The diagram prioritizes high-confidence calls or usage relationships; the table keeps the broader node inventory.</p>
   </div>
 </div>
 <hr>
@@ -5326,18 +5405,18 @@ flowchart LR
   <div class="card">
     <h4>Graph</h4>
     <table style="width:100%;font-size:0.85rem;">
-      <tr><td>Nodes</td><td>4675</td></tr>
-      <tr><td>Edges</td><td>6142</td></tr>
+      <tr><td>Nodes</td><td>4744</td></tr>
+      <tr><td>Edges</td><td>6311</td></tr>
       <tr><td>Hyperedges</td><td>21</td></tr>
-      <tr><td>Communities</td><td>394</td></tr>
+      <tr><td>Communities</td><td>395</td></tr>
       <tr><td>Documented Sections</td><td>15</td></tr>
     </table>
   </div>
   <div class="card">
     <h4>Edge Confidence</h4>
     <table style="width:100%;font-size:0.85rem;">
-      <tr><td>EXTRACTED</td><td>5887</td></tr>
-      <tr><td>INFERRED</td><td>255</td></tr>
+      <tr><td>EXTRACTED</td><td>6019</td></tr>
+      <tr><td>INFERRED</td><td>292</td></tr>
       <tr><td>AMBIGUOUS</td><td>0</td></tr>
     </table>
   </div>
@@ -5345,7 +5424,7 @@ flowchart LR
 
 <div style="text-align:center; padding:40px 0; color: var(--muted); font-size:0.9rem;">
   <p>Opendesign — Architecture Documentation</p>
-  <p>Generated: 2026-07-07 12:06 UTC · graphify callflow-html</p>
+  <p>Generated: 2026-07-07 14:26 UTC · graphify callflow-html</p>
 </div>
 
 </div><!-- .container -->
