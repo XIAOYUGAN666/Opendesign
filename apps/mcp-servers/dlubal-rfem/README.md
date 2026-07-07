@@ -4,9 +4,9 @@
 
 当前工具面收敛为官方最小闭环：
 
-- `dlubal_rfem_health_check`：读取 MCP server / RFEM API 连接状态。
-- `dlubal_rfem_inspect_rfem_api`：反射本机已安装 `dlubal.api.rfem` 的对象字段、enum、关系和 `app.*` 方法签名；不连接 RFEM。
-- `dlubal_rfem_run_rfem_script`：在已运行 RFEM API 会话上执行受限 Python 脚本。
+- `health_check`：读取 MCP server / RFEM API 连接状态。
+- `inspect_rfem_api`：反射本机已安装 `dlubal.api.rfem` 的对象字段、enum、关系和 `app.*` 方法签名；不连接 RFEM。
+- `run_rfem_script`：在已运行 RFEM API 会话上执行受限 Python 脚本，使用官方 RFEM 脚本提示和 orientation preamble。
 
 已移除旧的对象 CRUD / Pydantic schema tools；真实对象建模优先通过 `inspect_rfem_api` 查准本机 API，再通过 `run_rfem_script` 调用 Dlubal 官方 Python API。
 
@@ -25,8 +25,10 @@
 
 ```txt
 apps/mcp-servers/dlubal-rfem/
-  server.py                 # thin CLI entrypoint
+  pyproject.toml
   dlubal_rfem_mcp/
+    __main__.py             # python -m dlubal_rfem_mcp entrypoint
+    logging_config.py       # per-tool audit logging
     server.py               # FastMCP app factory and visibility route
     tools.py                # public tool registration, TOOL_NAMES, script execution
     sandbox.py              # AST validator and SAFE_BUILTINS
@@ -35,6 +37,8 @@ apps/mcp-servers/dlubal-rfem/
     lifecycle.py            # health/install helpers
     introspection/          # installed dlubal.api.rfem reflection
 ```
+
+`run_rfem_script` 和 `inspect_rfem_api` 会输出结构化 per-tool 审计日志到 stdout；Desktop/Tauri 通过现有 MCP 子进程日志采集展示这些日志。审计日志不记录脚本内容、API key、prompt、RFEM 对象详情、client IP 或 `error_kind`。`health_check` 不输出 per-tool 审计日志。
 
 ## Desktop 集成边界
 

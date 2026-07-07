@@ -166,7 +166,7 @@ cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem
 $env:PORT = "8765"
 $env:DLUBAL_RFEM_API_KEY = "your-local-key"
 $env:DLUBAL_RFEM_API_PORT = "9000"
-uv run python .\server.py
+uv run python -m dlubal_rfem_mcp
 ```
 
 如果使用 Dlubal 官方 `config.ini`，可以不设置 `DLUBAL_RFEM_API_KEY`，只设置或保留 `.env` 中的：
@@ -280,7 +280,7 @@ Get-NetTCPConnection -LocalPort 1420 -ErrorAction SilentlyContinue
 ```powershell
 cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem
 $env:PORT = "8765"
-uv run python .\server.py
+uv run python -m dlubal_rfem_mcp
 ```
 
 如果启动日志提示缺少 RFEM API key，检查 `apps\mcp-servers\dlubal-rfem\.env` 中的 `DLUBAL_RFEM_API_KEY`，或检查 Dlubal 官方 `config.ini`：

@@ -76,7 +76,7 @@ Desktop Host 侧的本地 MCP server 生命周期管理不得替代 Agent Server
 - 本地 MCP server 包由 FastMCP 构建；工具 schema、工具列表、annotations、tags 和调用协议来自 FastMCP / MCP，不维护自研 manifest 副本。
 - Desktop/Tauri 只通过 FastMCP custom route 查询/切换 server-level visible tools；当前不是 per-session visibility。该 custom route 返回 provider 全量工具及 `enabled` 状态，用于插件页双向开关；Agent Server 不消费该控制面快照，仍只通过固定 `/mcp` endpoint 的 MCP `tools/list` 发现当前可见工具。
 - `dlubal-rfem` 只作为显式启用的外部 MCP provider 和 E2E 验收对象，不是主线内置工具、默认 provider、内置 skill 或业务 workflow。
-- `dlubal-rfem` 当前工具面是官方最小闭环：`dlubal_rfem_health_check`、`dlubal_rfem_inspect_rfem_api`、`dlubal_rfem_run_rfem_script`。对象 CRUD / Pydantic schema tools 已移除，后续如恢复必须重新设计并提供真实 RFEM E2E 证据。
+- `dlubal-rfem` 当前工具面是官方最小闭环：`health_check`、`inspect_rfem_api`、`run_rfem_script`。对象 CRUD / Pydantic schema tools 已移除，后续如恢复必须重新设计并提供真实 RFEM E2E 证据。
 
 ## 主流程
 
@@ -113,7 +113,7 @@ sequenceDiagram
 
     UI->>Tauri: install/start/stop/health/list tools/set visibility
     Tauri->>Runtime: allocate port and supervise process
-    Runtime->>Proc: start server.py with PORT
+    Runtime->>Proc: python -m dlubal_rfem_mcp with PORT
     Proc-->>Runtime: stdout / stderr
     Runtime-->>UI: lifecycle and process log events
     Tauri->>Proc: GET/POST /opendesign/visibility/tools

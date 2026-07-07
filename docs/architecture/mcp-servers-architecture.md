@@ -9,9 +9,9 @@ Scope: `apps/mcp-servers`
 
 当前实现说明：
 
-- `apps/mcp-servers/dlubal-rfem` 已存在，包含 `server.py`、`pyproject.toml`、`uv.lock`、`dlubal_rfem_mcp/` 和 tests。
-- `server.py` 使用 FastMCP HTTP transport，默认 host 为 `127.0.0.1`，endpoint path 为 `/mcp`，端口从 `PORT` 环境变量读取，默认 `8765`。
-- `dlubal_rfem_mcp.tools.TOOL_NAMES` 当前列出 3 个 RFEM tools：`dlubal_rfem_health_check`、`dlubal_rfem_inspect_rfem_api`、`dlubal_rfem_run_rfem_script`。
+- `apps/mcp-servers/dlubal-rfem` 已存在，包含 `pyproject.toml`、`uv.lock`、`dlubal_rfem_mcp/` 和 tests；进程入口是 `python -m dlubal_rfem_mcp`。
+- `dlubal_rfem_mcp.__main__` 使用 FastMCP HTTP transport，默认 host 为 `127.0.0.1`，endpoint path 为 `/mcp`，端口从 `PORT` 环境变量读取，默认 `8765`。
+- `dlubal_rfem_mcp.tools.TOOL_NAMES` 当前列出 3 个 RFEM tools：`health_check`、`inspect_rfem_api`、`run_rfem_script`。
 - RFEM provider 依赖 `dlubal.api==2.14.13`、`fastmcp>=3.0.0,<4` 和 `pydantic==2.11.7`。本机 RFEM 6.14.0013 bundled 环境可显示完整 build 版本 `2.14.13.249`；项目 lockfile 使用公开可解析的 `2.14.13`。
 - RFEM API key 只支持两类来源：OpenDesign MCP `.env` / `OPENDESIGN_ENV_FILE` 中的 `DLUBAL_RFEM_API_KEY`；以及 Dlubal 官方 `config.ini`。官方 `config.ini` 先查 `%LOCALAPPDATA%\Dlubal\api\config.ini`，再兼容旧版 `<实际 RFEM bin>\Lib\site-packages\dlubal\api\config.ini`。
 - 该 package 当前没有 `.python-version`；本仓库统一 Python 3.12.10 由 `scripts/sync-python-environments.ps1` 在创建 `.venv` 时强制。
@@ -42,8 +42,8 @@ apps/mcp-servers/
   <provider>/
     pyproject.toml
     uv.lock
-    server.py
     <provider_python_package>/
+      __main__.py
     tests/
 ```
 
@@ -51,8 +51,9 @@ RFEM provider 当前包内结构：
 
 ```txt
 apps/mcp-servers/dlubal-rfem/
-  server.py
   dlubal_rfem_mcp/
+    __main__.py
+    logging_config.py
     server.py
     tools.py
     sandbox.py
@@ -103,7 +104,7 @@ Agent 侧 MCP client 由 runtime MCP middleware 构造；当前第一方 RFEM �
 1. 在 `apps/mcp-servers/<provider>` 下创建独立 uv project。
 2. 在 `pyproject.toml` 中声明 `fastmcp>=3.0.0,<4` 和 provider SDK 依赖。
 3. 提供 `uv.lock`，并按仓库 Python 版本策略固定或同步 Python runtime。
-4. 在 `server.py` 中启动 FastMCP HTTP server，并使用 `/mcp` path。
+4. 在 provider package 内提供 `__main__.py`，通过 `python -m <provider_python_package>` 启动 FastMCP HTTP server，并使用 `/mcp` path。
 5. 在包内测试 FastMCP app 的 tool list 和关键 tool call。
 6. 在 Desktop Host 中添加 lifecycle adapter，负责 install preflight、launch spec、health spec 和 server id。
 7. 更新本文件、`agent-harness-contract.md`、Desktop Host 架构文档和开发测试文档。
