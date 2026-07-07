@@ -2822,7 +2822,7 @@
       "source_location": "",
       "_origin": "ast",
       "id": "any",
-      "community": 3,
+      "community": 169,
       "norm_label": "any"
     },
     {
@@ -3252,7 +3252,7 @@
       "source_location": "L62",
       "_origin": "ast",
       "id": "middleware_runtime_mcp_runtimemcptoolsmiddleware_init",
-      "community": 3,
+      "community": 0,
       "norm_label": ".__init__()"
     },
     {
@@ -3512,7 +3512,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "model_environment",
-      "community": 42,
+      "community": 32,
       "norm_label": "environment.py"
     },
     {
@@ -3532,7 +3532,7 @@
       "source_location": "L13",
       "_origin": "ast",
       "id": "model_environment_missingmodelenvironmenterror",
-      "community": 42,
+      "community": 32,
       "norm_label": "missingmodelenvironmenterror"
     },
     {
@@ -3552,7 +3552,7 @@
       "source_location": "L14",
       "_origin": "ast",
       "id": "model_environment_missingmodelenvironmenterror_init",
-      "community": 42,
+      "community": 32,
       "norm_label": ".__init__()"
     },
     {
@@ -3562,7 +3562,7 @@
       "source_location": "L19",
       "_origin": "ast",
       "id": "model_environment_load_model_environment",
-      "community": 42,
+      "community": 32,
       "norm_label": "load_model_environment()"
     },
     {
@@ -4109,14 +4109,14 @@
       "norm_label": "test_agent_module_does_not_expose_custom_observability_shim()"
     },
     {
-      "label": "test_make_agent_assembles_params_without_mcp_config()",
+      "label": "test_make_agent_delegates_to_param_assembly()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_agent_export.py",
       "source_location": "L20",
       "_origin": "ast",
-      "id": "agent_test_agent_export_test_make_agent_assembles_params_without_mcp_config",
+      "id": "agent_test_agent_export_test_make_agent_delegates_to_param_assembly",
       "community": 76,
-      "norm_label": "test_make_agent_assembles_params_without_mcp_config()"
+      "norm_label": "test_make_agent_delegates_to_param_assembly()"
     },
     {
       "label": "MonkeyPatch",
@@ -4195,28 +4195,18 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "agent_test_mcp",
-      "community": 223,
+      "community": 3,
       "norm_label": "test_mcp.py"
     },
     {
       "label": "test_rfem_mcp_endpoint_is_fixed()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_mcp.py",
-      "source_location": "L11",
+      "source_location": "L9",
       "_origin": "ast",
       "id": "agent_test_mcp_test_rfem_mcp_endpoint_is_fixed",
-      "community": 223,
+      "community": 3,
       "norm_label": "test_rfem_mcp_endpoint_is_fixed()"
-    },
-    {
-      "label": "test_agent_server_does_not_read_current_json_for_mcp_tools()",
-      "file_type": "code",
-      "source_file": "apps/agent-server/tests/agent/test_mcp.py",
-      "source_location": "L19",
-      "_origin": "ast",
-      "id": "agent_test_mcp_test_agent_server_does_not_read_current_json_for_mcp_tools",
-      "community": 223,
-      "norm_label": "test_agent_server_does_not_read_current_json_for_mcp_tools()"
     },
     {
       "label": "test_models.py",
@@ -4245,7 +4235,7 @@
       "source_location": "L37",
       "_origin": "ast",
       "id": "agent_test_models_test_model_environment_requires_both_fixed_agent_provider_keys",
-      "community": 42,
+      "community": 32,
       "norm_label": "test_model_environment_requires_both_fixed_agent_provider_keys()"
     },
     {
@@ -4255,7 +4245,7 @@
       "source_location": "L47",
       "_origin": "ast",
       "id": "agent_test_models_test_model_environment_reads_both_fixed_agent_provider_keys",
-      "community": 42,
+      "community": 32,
       "norm_label": "test_model_environment_reads_both_fixed_agent_provider_keys()"
     },
     {
@@ -6665,7 +6655,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "schemas_windows_schema",
-      "community": 99,
+      "community": 179,
       "norm_label": "windows-schema.json"
     },
     {
@@ -6675,7 +6665,7 @@
       "source_location": "L2",
       "_origin": "ast",
       "id": "schemas_windows_schema_schema",
-      "community": 99,
+      "community": 179,
       "norm_label": "$schema"
     },
     {
@@ -6685,7 +6675,7 @@
       "source_location": "L3",
       "_origin": "ast",
       "id": "schemas_windows_schema_title",
-      "community": 99,
+      "community": 179,
       "norm_label": "title"
     },
     {
@@ -6695,7 +6685,7 @@
       "source_location": "L4",
       "_origin": "ast",
       "id": "schemas_windows_schema_description",
-      "community": 99,
+      "community": 179,
       "norm_label": "description"
     },
     {
@@ -6705,7 +6695,7 @@
       "source_location": "L5",
       "_origin": "ast",
       "id": "schemas_windows_schema_anyof",
-      "community": 99,
+      "community": 179,
       "norm_label": "anyof"
     },
     {
@@ -7195,7 +7185,7 @@
       "source_location": "L122",
       "_origin": "ast",
       "id": "schemas_windows_schema_definitions_permissionentry",
-      "community": 228,
+      "community": 99,
       "norm_label": "permissionentry"
     },
     {
@@ -7205,7 +7195,7 @@
       "source_location": "L123",
       "_origin": "ast",
       "id": "schemas_windows_schema_permissionentry_description",
-      "community": 228,
+      "community": 99,
       "norm_label": "description"
     },
     {
@@ -7215,7 +7205,7 @@
       "source_location": "L124",
       "_origin": "ast",
       "id": "schemas_windows_schema_permissionentry_anyof",
-      "community": 228,
+      "community": 99,
       "norm_label": "anyof"
     },
     {
@@ -7335,7 +7325,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "commands_agent_server",
-      "community": 20,
+      "community": 168,
       "norm_label": "agent_server.rs"
     },
     {
@@ -7345,7 +7335,7 @@
       "source_location": "L4",
       "_origin": "ast",
       "id": "commands_agent_server_start_agent_server",
-      "community": 20,
+      "community": 168,
       "norm_label": "start_agent_server()"
     },
     {
@@ -7445,7 +7435,7 @@
       "source_location": "",
       "_origin": "ast",
       "id": "apphandle",
-      "community": 12,
+      "community": 225,
       "norm_label": "apphandle"
     },
     {
@@ -7505,7 +7495,7 @@
       "source_location": "L78",
       "_origin": "ast",
       "id": "commands_mcp_servers_get_mcp_server_logs",
-      "community": 168,
+      "community": 16,
       "norm_label": "get_mcp_server_logs()"
     },
     {
@@ -7515,7 +7505,7 @@
       "source_location": "",
       "_origin": "ast",
       "id": "mcpserverlogentry",
-      "community": 168,
+      "community": 16,
       "norm_label": "mcpserverlogentry"
     },
     {
@@ -7575,7 +7565,7 @@
       "source_location": "",
       "_origin": "ast",
       "id": "option",
-      "community": 12,
+      "community": 112,
       "norm_label": "option"
     },
     {
@@ -7707,46 +7697,6 @@
       "id": "src_main_main",
       "community": 233,
       "norm_label": "main()"
-    },
-    {
-      "label": "config_store.rs",
-      "file_type": "code",
-      "source_file": "apps/desktop-host/src-tauri/src/services/config_store.rs",
-      "source_location": "L1",
-      "_origin": "ast",
-      "id": "services_config_store",
-      "community": 112,
-      "norm_label": "config_store.rs"
-    },
-    {
-      "label": "opendesign_data_dir()",
-      "file_type": "code",
-      "source_file": "apps/desktop-host/src-tauri/src/services/config_store.rs",
-      "source_location": "L3",
-      "_origin": "ast",
-      "id": "services_config_store_opendesign_data_dir",
-      "community": 112,
-      "norm_label": "opendesign_data_dir()"
-    },
-    {
-      "label": "PathBuf",
-      "file_type": "code",
-      "source_file": "",
-      "source_location": "",
-      "_origin": "ast",
-      "id": "pathbuf",
-      "community": 112,
-      "norm_label": "pathbuf"
-    },
-    {
-      "label": "default_mcp_server_config_path()",
-      "file_type": "code",
-      "source_file": "apps/desktop-host/src-tauri/src/services/config_store.rs",
-      "source_location": "L10",
-      "_origin": "ast",
-      "id": "services_config_store_default_mcp_server_config_path",
-      "community": 112,
-      "norm_label": "default_mcp_server_config_path()"
     },
     {
       "label": "health_check.rs",
@@ -7915,7 +7865,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "services_mcp_server_logs",
-      "community": 168,
+      "community": 16,
       "norm_label": "mcp_server_logs.rs"
     },
     {
@@ -7925,7 +7875,7 @@
       "source_location": "L15",
       "_origin": "ast",
       "id": "services_mcp_server_logs_serverlogstate",
-      "community": 168,
+      "community": 16,
       "norm_label": "serverlogstate"
     },
     {
@@ -7935,7 +7885,7 @@
       "source_location": "",
       "_origin": "ast",
       "id": "vecdeque",
-      "community": 168,
+      "community": 16,
       "norm_label": "vecdeque"
     },
     {
@@ -7945,7 +7895,7 @@
       "source_location": "L22",
       "_origin": "ast",
       "id": "services_mcp_server_logs_append_mcp_server_log",
-      "community": 168,
+      "community": 16,
       "norm_label": "append_mcp_server_log()"
     },
     {
@@ -7955,7 +7905,7 @@
       "source_location": "",
       "_origin": "ast",
       "id": "into",
-      "community": 168,
+      "community": 16,
       "norm_label": "into"
     },
     {
@@ -7965,7 +7915,7 @@
       "source_location": "L44",
       "_origin": "ast",
       "id": "services_mcp_server_logs_append_and_emit_mcp_server_log",
-      "community": 12,
+      "community": 16,
       "norm_label": "append_and_emit_mcp_server_log()"
     },
     {
@@ -7975,7 +7925,7 @@
       "source_location": "L57",
       "_origin": "ast",
       "id": "services_mcp_server_logs_list_mcp_server_logs",
-      "community": 168,
+      "community": 16,
       "norm_label": "list_mcp_server_logs()"
     },
     {
@@ -7985,7 +7935,7 @@
       "source_location": "L64",
       "_origin": "ast",
       "id": "services_mcp_server_logs_clear_mcp_server_logs",
-      "community": 168,
+      "community": 16,
       "norm_label": "clear_mcp_server_logs()"
     },
     {
@@ -7995,7 +7945,7 @@
       "source_location": "L69",
       "_origin": "ast",
       "id": "services_mcp_server_logs_log_store",
-      "community": 168,
+      "community": 16,
       "norm_label": "log_store()"
     },
     {
@@ -8005,7 +7955,7 @@
       "source_location": "",
       "_origin": "ast",
       "id": "mutex",
-      "community": 168,
+      "community": 20,
       "norm_label": "mutex"
     },
     {
@@ -8022,11 +7972,21 @@
       "label": "McpServerProcessSpec",
       "file_type": "code",
       "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime.rs",
-      "source_location": "L7",
+      "source_location": "L6",
       "_origin": "ast",
       "id": "services_mcp_server_runtime_mcpserverprocessspec",
       "community": 12,
       "norm_label": "mcpserverprocessspec"
+    },
+    {
+      "label": "PathBuf",
+      "file_type": "code",
+      "source_file": "",
+      "source_location": "",
+      "_origin": "ast",
+      "id": "pathbuf",
+      "community": 112,
+      "norm_label": "pathbuf"
     },
     {
       "label": "BTreeMap",
@@ -8045,14 +8005,14 @@
       "source_location": "",
       "_origin": "ast",
       "id": "osstring",
-      "community": 12,
+      "community": 23,
       "norm_label": "osstring"
     },
     {
       "label": "McpServerInstallResult",
       "file_type": "code",
       "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime.rs",
-      "source_location": "L15",
+      "source_location": "L14",
       "_origin": "ast",
       "id": "services_mcp_server_runtime_mcpserverinstallresult",
       "community": 12,
@@ -8062,7 +8022,7 @@
       "label": "McpServerLaunchSpec",
       "file_type": "code",
       "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime.rs",
-      "source_location": "L20",
+      "source_location": "L19",
       "_origin": "ast",
       "id": "services_mcp_server_runtime_mcpserverlaunchspec",
       "community": 12,
@@ -8072,37 +8032,17 @@
       "label": "McpServerHealthSpec",
       "file_type": "code",
       "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime.rs",
-      "source_location": "L27",
+      "source_location": "L26",
       "_origin": "ast",
       "id": "services_mcp_server_runtime_mcpserverhealthspec",
       "community": 12,
       "norm_label": "mcpserverhealthspec"
     },
     {
-      "label": "official_mcp_config()",
-      "file_type": "code",
-      "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime.rs",
-      "source_location": "L32",
-      "_origin": "ast",
-      "id": "services_mcp_server_runtime_official_mcp_config",
-      "community": 12,
-      "norm_label": "official_mcp_config()"
-    },
-    {
-      "label": "official_mcp_config_document()",
-      "file_type": "code",
-      "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime.rs",
-      "source_location": "L44",
-      "_origin": "ast",
-      "id": "services_mcp_server_runtime_official_mcp_config_document",
-      "community": 12,
-      "norm_label": "official_mcp_config_document()"
-    },
-    {
       "label": "McpServerRuntimeAdapter",
       "file_type": "code",
       "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime.rs",
-      "source_location": "L55",
+      "source_location": "L31",
       "_origin": "ast",
       "id": "services_mcp_server_runtime_mcpserverruntimeadapter",
       "community": 12,
@@ -8142,7 +8082,7 @@
       "label": "McpServerRuntimeRegistry",
       "file_type": "code",
       "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime_registry.rs",
-      "source_location": "L21",
+      "source_location": "L20",
       "_origin": "ast",
       "id": "services_mcp_server_runtime_registry_mcpserverruntimeregistry",
       "community": 225,
@@ -8162,7 +8102,7 @@
       "label": ".new()",
       "file_type": "code",
       "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime_registry.rs",
-      "source_location": "L26",
+      "source_location": "L25",
       "_origin": "ast",
       "id": "services_mcp_server_runtime_registry_mcpserverruntimeregistry_new",
       "community": 225,
@@ -8182,7 +8122,7 @@
       "label": ".register()",
       "file_type": "code",
       "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime_registry.rs",
-      "source_location": "L30",
+      "source_location": "L29",
       "_origin": "ast",
       "id": "services_mcp_server_runtime_registry_mcpserverruntimeregistry_register",
       "community": 225,
@@ -8192,7 +8132,7 @@
       "label": ".get()",
       "file_type": "code",
       "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime_registry.rs",
-      "source_location": "L41",
+      "source_location": "L40",
       "_origin": "ast",
       "id": "services_mcp_server_runtime_registry_mcpserverruntimeregistry_get",
       "community": 225,
@@ -8202,7 +8142,7 @@
       "label": "default_mcp_server_runtime_registry()",
       "file_type": "code",
       "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime_registry.rs",
-      "source_location": "L49",
+      "source_location": "L48",
       "_origin": "ast",
       "id": "services_mcp_server_runtime_registry_default_mcp_server_runtime_registry",
       "community": 225,
@@ -8212,7 +8152,7 @@
       "label": "install_mcp_server()",
       "file_type": "code",
       "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime_registry.rs",
-      "source_location": "L59",
+      "source_location": "L58",
       "_origin": "ast",
       "id": "services_mcp_server_runtime_registry_install_mcp_server",
       "community": 225,
@@ -8222,7 +8162,7 @@
       "label": "start_registered_mcp_server()",
       "file_type": "code",
       "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime_registry.rs",
-      "source_location": "L64",
+      "source_location": "L63",
       "_origin": "ast",
       "id": "services_mcp_server_runtime_registry_start_registered_mcp_server",
       "community": 225,
@@ -8232,7 +8172,7 @@
       "label": "start_registered_mcp_server_with_app()",
       "file_type": "code",
       "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime_registry.rs",
-      "source_location": "L68",
+      "source_location": "L67",
       "_origin": "ast",
       "id": "services_mcp_server_runtime_registry_start_registered_mcp_server_with_app",
       "community": 225,
@@ -8242,7 +8182,7 @@
       "label": "stop_registered_mcp_server()",
       "file_type": "code",
       "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime_registry.rs",
-      "source_location": "L82",
+      "source_location": "L81",
       "_origin": "ast",
       "id": "services_mcp_server_runtime_registry_stop_registered_mcp_server",
       "community": 225,
@@ -8252,7 +8192,7 @@
       "label": "stop_registered_mcp_server_with_app()",
       "file_type": "code",
       "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime_registry.rs",
-      "source_location": "L86",
+      "source_location": "L85",
       "_origin": "ast",
       "id": "services_mcp_server_runtime_registry_stop_registered_mcp_server_with_app",
       "community": 225,
@@ -8262,7 +8202,7 @@
       "label": "refresh_mcp_server_health()",
       "file_type": "code",
       "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime_registry.rs",
-      "source_location": "L94",
+      "source_location": "L93",
       "_origin": "ast",
       "id": "services_mcp_server_runtime_registry_refresh_mcp_server_health",
       "community": 225,
@@ -8272,7 +8212,7 @@
       "label": "list_registered_mcp_tools()",
       "file_type": "code",
       "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime_registry.rs",
-      "source_location": "L99",
+      "source_location": "L98",
       "_origin": "ast",
       "id": "services_mcp_server_runtime_registry_list_registered_mcp_tools",
       "community": 88,
@@ -8282,7 +8222,7 @@
       "label": "set_registered_mcp_tool_visibility()",
       "file_type": "code",
       "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime_registry.rs",
-      "source_location": "L105",
+      "source_location": "L104",
       "_origin": "ast",
       "id": "services_mcp_server_runtime_registry_set_registered_mcp_tool_visibility",
       "community": 225,
@@ -8292,7 +8232,7 @@
       "label": "install_mcp_server_with_registry()",
       "file_type": "code",
       "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime_registry.rs",
-      "source_location": "L115",
+      "source_location": "L114",
       "_origin": "ast",
       "id": "services_mcp_server_runtime_registry_install_mcp_server_with_registry",
       "community": 225,
@@ -8302,7 +8242,7 @@
       "label": "start_mcp_server_with_registry()",
       "file_type": "code",
       "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime_registry.rs",
-      "source_location": "L130",
+      "source_location": "L129",
       "_origin": "ast",
       "id": "services_mcp_server_runtime_registry_start_mcp_server_with_registry",
       "community": 225,
@@ -8312,7 +8252,7 @@
       "label": "start_mcp_server_with_registry_and_logs()",
       "file_type": "code",
       "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime_registry.rs",
-      "source_location": "L138",
+      "source_location": "L137",
       "_origin": "ast",
       "id": "services_mcp_server_runtime_registry_start_mcp_server_with_registry_and_logs",
       "community": 225,
@@ -8322,7 +8262,7 @@
       "label": "stop_mcp_server_with_registry()",
       "file_type": "code",
       "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime_registry.rs",
-      "source_location": "L208",
+      "source_location": "L206",
       "_origin": "ast",
       "id": "services_mcp_server_runtime_registry_stop_mcp_server_with_registry",
       "community": 225,
@@ -8332,7 +8272,7 @@
       "label": "stop_mcp_server_with_registry_and_logs()",
       "file_type": "code",
       "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime_registry.rs",
-      "source_location": "L215",
+      "source_location": "L213",
       "_origin": "ast",
       "id": "services_mcp_server_runtime_registry_stop_mcp_server_with_registry_and_logs",
       "community": 225,
@@ -8342,27 +8282,17 @@
       "label": "refresh_mcp_server_health_with_registry()",
       "file_type": "code",
       "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime_registry.rs",
-      "source_location": "L225",
+      "source_location": "L223",
       "_origin": "ast",
       "id": "services_mcp_server_runtime_registry_refresh_mcp_server_health_with_registry",
       "community": 225,
       "norm_label": "refresh_mcp_server_health_with_registry()"
     },
     {
-      "label": "persist_mcp_config()",
-      "file_type": "code",
-      "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime_registry.rs",
-      "source_location": "L243",
-      "_origin": "ast",
-      "id": "services_mcp_server_runtime_registry_persist_mcp_config",
-      "community": 225,
-      "norm_label": "persist_mcp_config()"
-    },
-    {
       "label": "error_snapshot()",
       "file_type": "code",
       "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime_registry.rs",
-      "source_location": "L257",
+      "source_location": "L241",
       "_origin": "ast",
       "id": "services_mcp_server_runtime_registry_error_snapshot",
       "community": 225,
@@ -8372,7 +8302,7 @@
       "label": "snapshot()",
       "file_type": "code",
       "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime_registry.rs",
-      "source_location": "L261",
+      "source_location": "L245",
       "_origin": "ast",
       "id": "services_mcp_server_runtime_registry_snapshot",
       "community": 225,
@@ -8565,7 +8495,7 @@
       "source_location": "L44",
       "_origin": "ast",
       "id": "services_process_supervisor_spawn_python_process",
-      "community": 168,
+      "community": 20,
       "norm_label": "spawn_python_process()"
     },
     {
@@ -8585,7 +8515,7 @@
       "source_location": "L95",
       "_origin": "ast",
       "id": "services_process_supervisor_spawn_mcp_server",
-      "community": 12,
+      "community": 20,
       "norm_label": "spawn_mcp_server()"
     },
     {
@@ -8595,7 +8525,7 @@
       "source_location": "L159",
       "_origin": "ast",
       "id": "services_process_supervisor_run_mcp_server_process_check",
-      "community": 12,
+      "community": 20,
       "norm_label": "run_mcp_server_process_check()"
     },
     {
@@ -8605,7 +8535,7 @@
       "source_location": "L173",
       "_origin": "ast",
       "id": "services_process_supervisor_stop_mcp_server_process",
-      "community": 12,
+      "community": 225,
       "norm_label": "stop_mcp_server_process()"
     },
     {
@@ -8655,7 +8585,7 @@
       "source_location": "L212",
       "_origin": "ast",
       "id": "services_process_supervisor_spawn_log_reader",
-      "community": 12,
+      "community": 20,
       "norm_label": "spawn_log_reader()"
     },
     {
@@ -8665,7 +8595,7 @@
       "source_location": "",
       "_origin": "ast",
       "id": "r",
-      "community": 12,
+      "community": 20,
       "norm_label": "r"
     },
     {
@@ -9349,14 +9279,14 @@
       "norm_label": "agent_server_command_tests.rs"
     },
     {
-      "label": "agent_server_environment_does_not_inject_desktop_mcp_config_path()",
+      "label": "agent_server_environment_does_not_inject_legacy_desktop_state_paths()",
       "file_type": "code",
       "source_file": "apps/desktop-host/src-tauri/tests/agent_server_command_tests.rs",
       "source_location": "L4",
       "_origin": "ast",
-      "id": "tests_agent_server_command_tests_agent_server_environment_does_not_inject_desktop_mcp_config_path",
+      "id": "tests_agent_server_command_tests_agent_server_environment_does_not_inject_legacy_desktop_state_paths",
       "community": 20,
-      "norm_label": "agent_server_environment_does_not_inject_desktop_mcp_config_path()"
+      "norm_label": "agent_server_environment_does_not_inject_legacy_desktop_state_paths()"
     },
     {
       "label": "agent_server_supervisor_tests.rs",
@@ -9475,7 +9405,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "tests_mcp_server_logs_tests",
-      "community": 168,
+      "community": 16,
       "norm_label": "mcp_server_logs_tests.rs"
     },
     {
@@ -9485,7 +9415,7 @@
       "source_location": "L6",
       "_origin": "ast",
       "id": "tests_mcp_server_logs_tests_mcp_server_logs_are_scoped_ordered_and_clearable",
-      "community": 168,
+      "community": 16,
       "norm_label": "mcp_server_logs_are_scoped_ordered_and_clearable()"
     },
     {
@@ -9495,24 +9425,14 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "tests_mcp_server_runtime_tests",
-      "community": 12,
+      "community": 168,
       "norm_label": "mcp_server_runtime_tests.rs"
-    },
-    {
-      "label": "running_mcp_server_exports_only_official_mcp_config()",
-      "file_type": "code",
-      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
-      "source_location": "L16",
-      "_origin": "ast",
-      "id": "tests_mcp_server_runtime_tests_running_mcp_server_exports_only_official_mcp_config",
-      "community": 12,
-      "norm_label": "running_mcp_server_exports_only_official_mcp_config()"
     },
     {
       "label": "FakeMcpServerAdapter",
       "file_type": "code",
       "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
-      "source_location": "L31",
+      "source_location": "L25",
       "_origin": "ast",
       "id": "tests_mcp_server_runtime_tests_fakemcpserveradapter",
       "community": 12,
@@ -9522,7 +9442,7 @@
       "label": ".server_id()",
       "file_type": "code",
       "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
-      "source_location": "L37",
+      "source_location": "L31",
       "_origin": "ast",
       "id": "tests_mcp_server_runtime_tests_fakemcpserveradapter_server_id",
       "community": 12,
@@ -9532,7 +9452,7 @@
       "label": ".install()",
       "file_type": "code",
       "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
-      "source_location": "L41",
+      "source_location": "L35",
       "_origin": "ast",
       "id": "tests_mcp_server_runtime_tests_fakemcpserveradapter_install",
       "community": 12,
@@ -9542,7 +9462,7 @@
       "label": ".launch_spec()",
       "file_type": "code",
       "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
-      "source_location": "L45",
+      "source_location": "L39",
       "_origin": "ast",
       "id": "tests_mcp_server_runtime_tests_fakemcpserveradapter_launch_spec",
       "community": 12,
@@ -9552,27 +9472,87 @@
       "label": ".health_spec()",
       "file_type": "code",
       "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
-      "source_location": "L58",
+      "source_location": "L52",
       "_origin": "ast",
       "id": "tests_mcp_server_runtime_tests_fakemcpserveradapter_health_spec",
       "community": 12,
       "norm_label": ".health_spec()"
     },
     {
+      "label": "ReadyMcpServerAdapter",
+      "file_type": "code",
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L61",
+      "_origin": "ast",
+      "id": "tests_mcp_server_runtime_tests_readymcpserveradapter",
+      "community": 12,
+      "norm_label": "readymcpserveradapter"
+    },
+    {
+      "label": ".server_id()",
+      "file_type": "code",
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L68",
+      "_origin": "ast",
+      "id": "tests_mcp_server_runtime_tests_readymcpserveradapter_server_id",
+      "community": 12,
+      "norm_label": ".server_id()"
+    },
+    {
+      "label": ".install()",
+      "file_type": "code",
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L72",
+      "_origin": "ast",
+      "id": "tests_mcp_server_runtime_tests_readymcpserveradapter_install",
+      "community": 12,
+      "norm_label": ".install()"
+    },
+    {
+      "label": ".launch_spec()",
+      "file_type": "code",
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L76",
+      "_origin": "ast",
+      "id": "tests_mcp_server_runtime_tests_readymcpserveradapter_launch_spec",
+      "community": 12,
+      "norm_label": ".launch_spec()"
+    },
+    {
+      "label": ".health_spec()",
+      "file_type": "code",
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L92",
+      "_origin": "ast",
+      "id": "tests_mcp_server_runtime_tests_readymcpserveradapter_health_spec",
+      "community": 12,
+      "norm_label": ".health_spec()"
+    },
+    {
+      "label": "start_does_not_write_desktop_mcp_config_file()",
+      "file_type": "code",
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L101",
+      "_origin": "ast",
+      "id": "tests_mcp_server_runtime_tests_start_does_not_write_desktop_mcp_config_file",
+      "community": 168,
+      "norm_label": "start_does_not_write_desktop_mcp_config_file()"
+    },
+    {
       "label": "install_supports_registered_mcp_servers()",
       "file_type": "code",
       "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
-      "source_location": "L67",
+      "source_location": "L134",
       "_origin": "ast",
       "id": "tests_mcp_server_runtime_tests_install_supports_registered_mcp_servers",
-      "community": 12,
+      "community": 168,
       "norm_label": "install_supports_registered_mcp_servers()"
     },
     {
       "label": "start_stop_and_health_return_lifecycle_snapshots()",
       "file_type": "code",
       "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
-      "source_location": "L90",
+      "source_location": "L157",
       "_origin": "ast",
       "id": "tests_mcp_server_runtime_tests_start_stop_and_health_return_lifecycle_snapshots",
       "community": 225,
@@ -9582,11 +9562,81 @@
       "label": "registry_rejects_duplicate_mcp_server_adapter_registration()",
       "file_type": "code",
       "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
-      "source_location": "L122",
+      "source_location": "L189",
       "_origin": "ast",
       "id": "tests_mcp_server_runtime_tests_registry_rejects_duplicate_mcp_server_adapter_registration",
-      "community": 12,
+      "community": 168,
       "norm_label": "registry_rejects_duplicate_mcp_server_adapter_registration()"
+    },
+    {
+      "label": "spawn_fake_mcp_server()",
+      "file_type": "code",
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L212",
+      "_origin": "ast",
+      "id": "tests_mcp_server_runtime_tests_spawn_fake_mcp_server",
+      "community": 168,
+      "norm_label": "spawn_fake_mcp_server()"
+    },
+    {
+      "label": "JoinHandle",
+      "file_type": "code",
+      "source_file": "",
+      "source_location": "",
+      "_origin": "ast",
+      "id": "joinhandle",
+      "community": 168,
+      "norm_label": "joinhandle"
+    },
+    {
+      "label": "fake_initialize_response()",
+      "file_type": "code",
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L228",
+      "_origin": "ast",
+      "id": "tests_mcp_server_runtime_tests_fake_initialize_response",
+      "community": 168,
+      "norm_label": "fake_initialize_response()"
+    },
+    {
+      "label": "fake_initialized_response()",
+      "file_type": "code",
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L237",
+      "_origin": "ast",
+      "id": "tests_mcp_server_runtime_tests_fake_initialized_response",
+      "community": 168,
+      "norm_label": "fake_initialized_response()"
+    },
+    {
+      "label": "fake_tools_list_response()",
+      "file_type": "code",
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L241",
+      "_origin": "ast",
+      "id": "tests_mcp_server_runtime_tests_fake_tools_list_response",
+      "community": 168,
+      "norm_label": "fake_tools_list_response()"
+    },
+    {
+      "label": "fake_json_response()",
+      "file_type": "code",
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L255",
+      "_origin": "ast",
+      "id": "tests_mcp_server_runtime_tests_fake_json_response",
+      "community": 168,
+      "norm_label": "fake_json_response()"
+    },
+    {
+      "label": "restore_env()",
+      "file_type": "code",
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L263",
+      "_origin": "ast",
+      "id": "tests_mcp_server_runtime_tests_restore_env",
+      "community": 168,
+      "norm_label": "restore_env()"
     },
     {
       "label": "mcp_tool_visibility_tests.rs",
@@ -9809,23 +9859,13 @@
       "norm_label": "spawn_fake_mcp_server()"
     },
     {
-      "label": "JoinHandle",
-      "file_type": "code",
-      "source_file": "",
-      "source_location": "",
-      "_origin": "ast",
-      "id": "joinhandle",
-      "community": 23,
-      "norm_label": "joinhandle"
-    },
-    {
       "label": "fake_initialize_response()",
       "file_type": "code",
       "source_file": "apps/desktop-host/src-tauri/tests/rfem_runtime_tests.rs",
       "source_location": "L295",
       "_origin": "ast",
       "id": "tests_rfem_runtime_tests_fake_initialize_response",
-      "community": 168,
+      "community": 23,
       "norm_label": "fake_initialize_response()"
     },
     {
@@ -9835,7 +9875,7 @@
       "source_location": "L304",
       "_origin": "ast",
       "id": "tests_rfem_runtime_tests_fake_initialized_response",
-      "community": 168,
+      "community": 23,
       "norm_label": "fake_initialized_response()"
     },
     {
@@ -9875,7 +9915,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "src_app",
-      "community": 95,
+      "community": 65,
       "norm_label": "app.tsx"
     },
     {
@@ -9885,7 +9925,7 @@
       "source_location": "L10",
       "_origin": "ast",
       "id": "src_app_app",
-      "community": 95,
+      "community": 65,
       "norm_label": "app()"
     },
     {
@@ -9895,7 +9935,7 @@
       "source_location": "L23",
       "_origin": "ast",
       "id": "src_app_desktopapp",
-      "community": 95,
+      "community": 65,
       "norm_label": "desktopapp()"
     },
     {
@@ -9905,7 +9945,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "assistant_agentserverautostart",
-      "community": 95,
+      "community": 65,
       "norm_label": "agentserverautostart.tsx"
     },
     {
@@ -9915,7 +9955,7 @@
       "source_location": "L6",
       "_origin": "ast",
       "id": "assistant_agentserverautostart_agentserverautostart",
-      "community": 95,
+      "community": 65,
       "norm_label": "agentserverautostart()"
     },
     {
@@ -9925,7 +9965,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "assistant_assistantshell",
-      "community": 9,
+      "community": 8,
       "norm_label": "assistantshell.tsx"
     },
     {
@@ -9935,7 +9975,7 @@
       "source_location": "L12",
       "_origin": "ast",
       "id": "assistant_assistantshell_assistantshell",
-      "community": 9,
+      "community": 8,
       "norm_label": "assistantshell()"
     },
     {
@@ -10075,7 +10115,7 @@
       "source_location": "L201",
       "_origin": "ast",
       "id": "assistant_threadmodelselector_threadmodelselector",
-      "community": 44,
+      "community": 8,
       "norm_label": "threadmodelselector()"
     },
     {
@@ -10085,7 +10125,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "assistant_threadview",
-      "community": 44,
+      "community": 8,
       "norm_label": "threadview.tsx"
     },
     {
@@ -10095,7 +10135,7 @@
       "source_location": "L6",
       "_origin": "ast",
       "id": "assistant_threadview_threadview",
-      "community": 44,
+      "community": 8,
       "norm_label": "threadview()"
     },
     {
@@ -10105,7 +10145,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "interrupts_langchaininterruptpanel",
-      "community": 44,
+      "community": 8,
       "norm_label": "langchaininterruptpanel.tsx"
     },
     {
@@ -10115,7 +10155,7 @@
       "source_location": "L8",
       "_origin": "ast",
       "id": "interrupts_langchaininterruptpanel_resumecommand",
-      "community": 44,
+      "community": 8,
       "norm_label": "resumecommand()"
     },
     {
@@ -10125,7 +10165,7 @@
       "source_location": "L12",
       "_origin": "ast",
       "id": "interrupts_langchaininterruptpanel_langchaininterruptpanel",
-      "community": 44,
+      "community": 8,
       "norm_label": "langchaininterruptpanel()"
     },
     {
@@ -10355,7 +10395,7 @@
       "source_location": "L58",
       "_origin": "ast",
       "id": "assistant_modelcatalog_modelid",
-      "community": 44,
+      "community": 0,
       "norm_label": "modelid"
     },
     {
@@ -10495,7 +10535,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "todolist_deepagenttodolist",
-      "community": 9,
+      "community": 8,
       "norm_label": "deepagenttodolist.tsx"
     },
     {
@@ -10505,7 +10545,7 @@
       "source_location": "L5",
       "_origin": "ast",
       "id": "todolist_deepagenttodolist_deepagenttodo",
-      "community": 9,
+      "community": 8,
       "norm_label": "deepagenttodo"
     },
     {
@@ -10515,7 +10555,7 @@
       "source_location": "L16",
       "_origin": "ast",
       "id": "todolist_deepagenttodolist_deepagenttodolist",
-      "community": 9,
+      "community": 8,
       "norm_label": "deepagenttodolist()"
     },
     {
@@ -11535,7 +11575,7 @@
       "source_location": "L100",
       "_origin": "ast",
       "id": "assistant_ui_thread_thread",
-      "community": 44,
+      "community": 8,
       "norm_label": "thread()"
     },
     {
@@ -12215,7 +12255,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "ui_button",
-      "community": 146,
+      "community": 8,
       "norm_label": "button.tsx"
     },
     {
@@ -12225,7 +12265,7 @@
       "source_location": "L6",
       "_origin": "ast",
       "id": "ui_button_buttonvariants",
-      "community": 146,
+      "community": 8,
       "norm_label": "buttonvariants"
     },
     {
@@ -12235,7 +12275,7 @@
       "source_location": "L43",
       "_origin": "ast",
       "id": "ui_button_button",
-      "community": 146,
+      "community": 8,
       "norm_label": "button()"
     },
     {
@@ -12285,7 +12325,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "ui_command",
-      "community": 31,
+      "community": 67,
       "norm_label": "command.tsx"
     },
     {
@@ -12295,7 +12335,7 @@
       "source_location": "L20",
       "_origin": "ast",
       "id": "ui_command_command",
-      "community": 31,
+      "community": 67,
       "norm_label": "command()"
     },
     {
@@ -12305,7 +12345,7 @@
       "source_location": "L36",
       "_origin": "ast",
       "id": "ui_command_commanddialog",
-      "community": 31,
+      "community": 67,
       "norm_label": "commanddialog()"
     },
     {
@@ -12315,7 +12355,7 @@
       "source_location": "L69",
       "_origin": "ast",
       "id": "ui_command_commandinput",
-      "community": 31,
+      "community": 67,
       "norm_label": "commandinput()"
     },
     {
@@ -12325,7 +12365,7 @@
       "source_location": "L92",
       "_origin": "ast",
       "id": "ui_command_commandlist",
-      "community": 31,
+      "community": 67,
       "norm_label": "commandlist()"
     },
     {
@@ -12335,7 +12375,7 @@
       "source_location": "L108",
       "_origin": "ast",
       "id": "ui_command_commandempty",
-      "community": 31,
+      "community": 67,
       "norm_label": "commandempty()"
     },
     {
@@ -12345,7 +12385,7 @@
       "source_location": "L121",
       "_origin": "ast",
       "id": "ui_command_commandgroup",
-      "community": 31,
+      "community": 67,
       "norm_label": "commandgroup()"
     },
     {
@@ -12355,7 +12395,7 @@
       "source_location": "L137",
       "_origin": "ast",
       "id": "ui_command_commandseparator",
-      "community": 31,
+      "community": 67,
       "norm_label": "commandseparator()"
     },
     {
@@ -12365,7 +12405,7 @@
       "source_location": "L150",
       "_origin": "ast",
       "id": "ui_command_commanditem",
-      "community": 31,
+      "community": 67,
       "norm_label": "commanditem()"
     },
     {
@@ -12375,7 +12415,7 @@
       "source_location": "L170",
       "_origin": "ast",
       "id": "ui_command_commandshortcut",
-      "community": 31,
+      "community": 67,
       "norm_label": "commandshortcut()"
     },
     {
@@ -12385,7 +12425,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "ui_dialog",
-      "community": 31,
+      "community": 67,
       "norm_label": "dialog.tsx"
     },
     {
@@ -12395,7 +12435,7 @@
       "source_location": "L10",
       "_origin": "ast",
       "id": "ui_dialog_dialog",
-      "community": 31,
+      "community": 67,
       "norm_label": "dialog()"
     },
     {
@@ -12405,7 +12445,7 @@
       "source_location": "L14",
       "_origin": "ast",
       "id": "ui_dialog_dialogtrigger",
-      "community": 31,
+      "community": 67,
       "norm_label": "dialogtrigger()"
     },
     {
@@ -12415,7 +12455,7 @@
       "source_location": "L18",
       "_origin": "ast",
       "id": "ui_dialog_dialogportal",
-      "community": 31,
+      "community": 67,
       "norm_label": "dialogportal()"
     },
     {
@@ -12425,7 +12465,7 @@
       "source_location": "L22",
       "_origin": "ast",
       "id": "ui_dialog_dialogclose",
-      "community": 31,
+      "community": 67,
       "norm_label": "dialogclose()"
     },
     {
@@ -12435,7 +12475,7 @@
       "source_location": "L26",
       "_origin": "ast",
       "id": "ui_dialog_dialogoverlay",
-      "community": 31,
+      "community": 67,
       "norm_label": "dialogoverlay()"
     },
     {
@@ -12445,7 +12485,7 @@
       "source_location": "L42",
       "_origin": "ast",
       "id": "ui_dialog_dialogcontent",
-      "community": 31,
+      "community": 67,
       "norm_label": "dialogcontent()"
     },
     {
@@ -12455,7 +12495,7 @@
       "source_location": "L83",
       "_origin": "ast",
       "id": "ui_dialog_dialogheader",
-      "community": 31,
+      "community": 67,
       "norm_label": "dialogheader()"
     },
     {
@@ -12465,7 +12505,7 @@
       "source_location": "L93",
       "_origin": "ast",
       "id": "ui_dialog_dialogfooter",
-      "community": 31,
+      "community": 67,
       "norm_label": "dialogfooter()"
     },
     {
@@ -12475,7 +12515,7 @@
       "source_location": "L120",
       "_origin": "ast",
       "id": "ui_dialog_dialogtitle",
-      "community": 31,
+      "community": 67,
       "norm_label": "dialogtitle()"
     },
     {
@@ -12485,7 +12525,7 @@
       "source_location": "L133",
       "_origin": "ast",
       "id": "ui_dialog_dialogdescription",
-      "community": 31,
+      "community": 67,
       "norm_label": "dialogdescription()"
     },
     {
@@ -12655,7 +12695,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "ui_input_group",
-      "community": 36,
+      "community": 67,
       "norm_label": "input-group.tsx"
     },
     {
@@ -12665,7 +12705,7 @@
       "source_location": "L9",
       "_origin": "ast",
       "id": "ui_input_group_inputgroup",
-      "community": 31,
+      "community": 67,
       "norm_label": "inputgroup()"
     },
     {
@@ -12675,7 +12715,7 @@
       "source_location": "L23",
       "_origin": "ast",
       "id": "ui_input_group_inputgroupaddonvariants",
-      "community": 36,
+      "community": 67,
       "norm_label": "inputgroupaddonvariants"
     },
     {
@@ -12685,7 +12725,7 @@
       "source_location": "L44",
       "_origin": "ast",
       "id": "ui_input_group_inputgroupaddon",
-      "community": 36,
+      "community": 67,
       "norm_label": "inputgroupaddon()"
     },
     {
@@ -12695,7 +12735,7 @@
       "source_location": "L66",
       "_origin": "ast",
       "id": "ui_input_group_inputgroupbuttonvariants",
-      "community": 36,
+      "community": 67,
       "norm_label": "inputgroupbuttonvariants"
     },
     {
@@ -12705,7 +12745,7 @@
       "source_location": "L84",
       "_origin": "ast",
       "id": "ui_input_group_inputgroupbutton",
-      "community": 36,
+      "community": 67,
       "norm_label": "inputgroupbutton()"
     },
     {
@@ -12715,7 +12755,7 @@
       "source_location": "L105",
       "_origin": "ast",
       "id": "ui_input_group_inputgrouptext",
-      "community": 36,
+      "community": 67,
       "norm_label": "inputgrouptext()"
     },
     {
@@ -12725,7 +12765,7 @@
       "source_location": "L117",
       "_origin": "ast",
       "id": "ui_input_group_inputgroupinput",
-      "community": 36,
+      "community": 67,
       "norm_label": "inputgroupinput()"
     },
     {
@@ -12735,7 +12775,7 @@
       "source_location": "L133",
       "_origin": "ast",
       "id": "ui_input_group_inputgrouptextarea",
-      "community": 36,
+      "community": 67,
       "norm_label": "inputgrouptextarea()"
     },
     {
@@ -12745,7 +12785,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "ui_input",
-      "community": 36,
+      "community": 67,
       "norm_label": "input.tsx"
     },
     {
@@ -12755,7 +12795,7 @@
       "source_location": "L6",
       "_origin": "ast",
       "id": "ui_input_input",
-      "community": 36,
+      "community": 67,
       "norm_label": "input()"
     },
     {
@@ -13015,7 +13055,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "ui_textarea",
-      "community": 36,
+      "community": 67,
       "norm_label": "textarea.tsx"
     },
     {
@@ -13025,7 +13065,7 @@
       "source_location": "L5",
       "_origin": "ast",
       "id": "ui_textarea_textarea",
-      "community": 36,
+      "community": 67,
       "norm_label": "textarea()"
     },
     {
@@ -13085,7 +13125,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "lib_commands",
-      "community": 16,
+      "community": 65,
       "norm_label": "commands.ts"
     },
     {
@@ -13095,7 +13135,7 @@
       "source_location": "L9",
       "_origin": "ast",
       "id": "lib_commands_startagentserver",
-      "community": 16,
+      "community": 65,
       "norm_label": "startagentserver()"
     },
     {
@@ -13105,7 +13145,7 @@
       "source_location": "L13",
       "_origin": "ast",
       "id": "lib_commands_listplugins",
-      "community": 16,
+      "community": 65,
       "norm_label": "listplugins()"
     },
     {
@@ -13115,7 +13155,7 @@
       "source_location": "L17",
       "_origin": "ast",
       "id": "lib_commands_installmcpserver",
-      "community": 16,
+      "community": 65,
       "norm_label": "installmcpserver()"
     },
     {
@@ -13125,7 +13165,7 @@
       "source_location": "L21",
       "_origin": "ast",
       "id": "lib_commands_startmcpserver",
-      "community": 16,
+      "community": 65,
       "norm_label": "startmcpserver()"
     },
     {
@@ -13135,7 +13175,7 @@
       "source_location": "L25",
       "_origin": "ast",
       "id": "lib_commands_stopmcpserver",
-      "community": 16,
+      "community": 65,
       "norm_label": "stopmcpserver()"
     },
     {
@@ -13145,7 +13185,7 @@
       "source_location": "L29",
       "_origin": "ast",
       "id": "lib_commands_refreshmcphealth",
-      "community": 16,
+      "community": 65,
       "norm_label": "refreshmcphealth()"
     },
     {
@@ -13155,7 +13195,7 @@
       "source_location": "L33",
       "_origin": "ast",
       "id": "lib_commands_listmcptools",
-      "community": 16,
+      "community": 65,
       "norm_label": "listmcptools()"
     },
     {
@@ -13165,7 +13205,7 @@
       "source_location": "L37",
       "_origin": "ast",
       "id": "lib_commands_setmcptoolvisibility",
-      "community": 16,
+      "community": 65,
       "norm_label": "setmcptoolvisibility()"
     },
     {
@@ -13175,7 +13215,7 @@
       "source_location": "L45",
       "_origin": "ast",
       "id": "lib_commands_getmcpserverlogs",
-      "community": 16,
+      "community": 65,
       "norm_label": "getmcpserverlogs()"
     },
     {
@@ -13185,7 +13225,7 @@
       "source_location": "L49",
       "_origin": "ast",
       "id": "lib_commands_clearmcpserverlogs",
-      "community": 16,
+      "community": 65,
       "norm_label": "clearmcpserverlogs()"
     },
     {
@@ -13195,7 +13235,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "lib_plugincatalog",
-      "community": 16,
+      "community": 65,
       "norm_label": "plugincatalog.ts"
     },
     {
@@ -13205,7 +13245,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "lib_plugincatalog_plugininstallstate",
-      "community": 16,
+      "community": 65,
       "norm_label": "plugininstallstate"
     },
     {
@@ -13215,7 +13255,7 @@
       "source_location": "L3",
       "_origin": "ast",
       "id": "lib_plugincatalog_plugincatalogentry",
-      "community": 16,
+      "community": 65,
       "norm_label": "plugincatalogentry"
     },
     {
@@ -13225,7 +13265,7 @@
       "source_location": "L12",
       "_origin": "ast",
       "id": "lib_plugincatalog_mcpvisibletool",
-      "community": 16,
+      "community": 65,
       "norm_label": "mcpvisibletool"
     },
     {
@@ -13235,7 +13275,7 @@
       "source_location": "L21",
       "_origin": "ast",
       "id": "lib_plugincatalog_mcpvisibletoolssnapshot",
-      "community": 16,
+      "community": 65,
       "norm_label": "mcpvisibletoolssnapshot"
     },
     {
@@ -13245,7 +13285,7 @@
       "source_location": "L26",
       "_origin": "ast",
       "id": "lib_plugincatalog_mcpserversnapshot",
-      "community": 16,
+      "community": 65,
       "norm_label": "mcpserversnapshot"
     },
     {
@@ -13255,7 +13295,7 @@
       "source_location": "L33",
       "_origin": "ast",
       "id": "lib_plugincatalog_mcpserverlogentry",
-      "community": 16,
+      "community": 65,
       "norm_label": "mcpserverlogentry"
     },
     {
@@ -13265,7 +13305,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "lib_utils",
-      "community": 36,
+      "community": 77,
       "norm_label": "utils.ts"
     },
     {
@@ -13285,7 +13325,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "apps_desktop_host_src_main_tsx_src_main",
-      "community": 95,
+      "community": 65,
       "norm_label": "main.tsx"
     },
     {
@@ -13295,7 +13335,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "mcp_mcpservermanagerprovider",
-      "community": 16,
+      "community": 65,
       "norm_label": "mcpservermanagerprovider.tsx"
     },
     {
@@ -13305,7 +13345,7 @@
       "source_location": "L29",
       "_origin": "ast",
       "id": "mcp_mcpservermanagerprovider_mcpserverstatus",
-      "community": 8,
+      "community": 65,
       "norm_label": "mcpserverstatus"
     },
     {
@@ -13315,7 +13355,7 @@
       "source_location": "L31",
       "_origin": "ast",
       "id": "mcp_mcpservermanagerprovider_mcpserveritem",
-      "community": 8,
+      "community": 65,
       "norm_label": "mcpserveritem"
     },
     {
@@ -13325,7 +13365,7 @@
       "source_location": "L38",
       "_origin": "ast",
       "id": "mcp_mcpservermanagerprovider_mcpservermanagercontextvalue",
-      "community": 16,
+      "community": 65,
       "norm_label": "mcpservermanagercontextvalue"
     },
     {
@@ -13335,7 +13375,7 @@
       "source_location": "L63",
       "_origin": "ast",
       "id": "mcp_mcpservermanagerprovider_mcpservermanagercontext",
-      "community": 16,
+      "community": 65,
       "norm_label": "mcpservermanagercontext"
     },
     {
@@ -13345,7 +13385,7 @@
       "source_location": "L66",
       "_origin": "ast",
       "id": "mcp_mcpservermanagerprovider_mcpservermanagerprovider",
-      "community": 95,
+      "community": 65,
       "norm_label": "mcpservermanagerprovider()"
     },
     {
@@ -13365,7 +13405,7 @@
       "source_location": "L319",
       "_origin": "ast",
       "id": "mcp_mcpservermanagerprovider_reconcileserveritems",
-      "community": 16,
+      "community": 65,
       "norm_label": "reconcileserveritems()"
     },
     {
@@ -13375,7 +13415,7 @@
       "source_location": "L335",
       "_origin": "ast",
       "id": "mcp_mcpservermanagerprovider_serveritemfromsnapshot",
-      "community": 16,
+      "community": 65,
       "norm_label": "serveritemfromsnapshot()"
     },
     {
@@ -13385,7 +13425,7 @@
       "source_location": "L344",
       "_origin": "ast",
       "id": "mcp_mcpservermanagerprovider_appendlogentry",
-      "community": 16,
+      "community": 65,
       "norm_label": "appendlogentry()"
     },
     {
@@ -13395,7 +13435,7 @@
       "source_location": "L356",
       "_origin": "ast",
       "id": "mcp_mcpservermanagerprovider_errormessage",
-      "community": 16,
+      "community": 65,
       "norm_label": "errormessage()"
     },
     {
@@ -13685,7 +13725,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "shell_windowtitlebar",
-      "community": 146,
+      "community": 9,
       "norm_label": "windowtitlebar.tsx"
     },
     {
@@ -13705,7 +13745,7 @@
       "source_location": "L70",
       "_origin": "ast",
       "id": "shell_windowtitlebar_windowaction",
-      "community": 146,
+      "community": 9,
       "norm_label": "windowaction"
     },
     {
@@ -13715,7 +13755,7 @@
       "source_location": "L72",
       "_origin": "ast",
       "id": "shell_windowtitlebar_runwindowaction",
-      "community": 146,
+      "community": 9,
       "norm_label": "runwindowaction()"
     },
     {
@@ -13725,7 +13765,7 @@
       "source_location": "L88",
       "_origin": "ast",
       "id": "shell_windowtitlebar_logwindowactionerror",
-      "community": 146,
+      "community": 9,
       "norm_label": "logwindowactionerror()"
     },
     {
@@ -13735,7 +13775,7 @@
       "source_location": "L94",
       "_origin": "ast",
       "id": "shell_windowtitlebar_titlebarbutton",
-      "community": 146,
+      "community": 9,
       "norm_label": "titlebarbutton()"
     },
     {
@@ -13745,7 +13785,7 @@
       "source_location": "L109",
       "_origin": "ast",
       "id": "shell_windowtitlebar_windowbutton",
-      "community": 146,
+      "community": 9,
       "norm_label": "windowbutton()"
     },
     {
@@ -13855,7 +13895,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "test_deepagenttodolist_test",
-      "community": 9,
+      "community": 8,
       "norm_label": "deepagenttodolist.test.tsx"
     },
     {
@@ -13865,7 +13905,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "test_langchaininterruptpanel_test",
-      "community": 44,
+      "community": 8,
       "norm_label": "langchaininterruptpanel.test.tsx"
     },
     {
@@ -13875,7 +13915,7 @@
       "source_location": "L5",
       "_origin": "ast",
       "id": "test_langchaininterruptpanel_test_mocks",
-      "community": 44,
+      "community": 8,
       "norm_label": "mocks"
     },
     {
@@ -13885,7 +13925,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "test_mcpservermanagerprovider_test",
-      "community": 8,
+      "community": 65,
       "norm_label": "mcpservermanagerprovider.test.tsx"
     },
     {
@@ -13895,7 +13935,7 @@
       "source_location": "L11",
       "_origin": "ast",
       "id": "test_mcpservermanagerprovider_test_mocks",
-      "community": 8,
+      "community": 65,
       "norm_label": "mocks"
     },
     {
@@ -13905,7 +13945,7 @@
       "source_location": "L39",
       "_origin": "ast",
       "id": "test_mcpservermanagerprovider_test_harness",
-      "community": 8,
+      "community": 65,
       "norm_label": "harness()"
     },
     {
@@ -13915,7 +13955,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "test_pluginworkspace_test",
-      "community": 8,
+      "community": 65,
       "norm_label": "pluginworkspace.test.tsx"
     },
     {
@@ -13925,7 +13965,7 @@
       "source_location": "L12",
       "_origin": "ast",
       "id": "test_pluginworkspace_test_mocks",
-      "community": 8,
+      "community": 65,
       "norm_label": "mocks"
     },
     {
@@ -13935,7 +13975,7 @@
       "source_location": "L65",
       "_origin": "ast",
       "id": "test_pluginworkspace_test_rfemplugin",
-      "community": 8,
+      "community": 65,
       "norm_label": "rfemplugin()"
     },
     {
@@ -14005,7 +14045,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "test_threadview_test",
-      "community": 44,
+      "community": 8,
       "norm_label": "threadview.test.tsx"
     },
     {
@@ -14035,7 +14075,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "test_commands_test",
-      "community": 16,
+      "community": 65,
       "norm_label": "commands.test.ts"
     },
     {
@@ -14795,7 +14835,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_lifecycle",
-      "community": 19,
+      "community": 169,
       "norm_label": "lifecycle.py"
     },
     {
@@ -14805,7 +14845,7 @@
       "source_location": "L13",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_lifecycle_is_rfem_running",
-      "community": 19,
+      "community": 169,
       "norm_label": "is_rfem_running()"
     },
     {
@@ -14815,7 +14855,7 @@
       "source_location": "L27",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_lifecycle_launch_rfem",
-      "community": 19,
+      "community": 169,
       "norm_label": "launch_rfem()"
     },
     {
@@ -14835,7 +14875,7 @@
       "source_location": "",
       "_origin": "ast",
       "id": "settings",
-      "community": 0,
+      "community": 19,
       "norm_label": "settings"
     },
     {
@@ -14845,7 +14885,7 @@
       "source_location": "L69",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_lifecycle_health_check",
-      "community": 19,
+      "community": 169,
       "norm_label": "health_check()"
     },
     {
@@ -14855,7 +14895,7 @@
       "source_location": "L84",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_lifecycle_session_is_connected",
-      "community": 19,
+      "community": 169,
       "norm_label": "session_is_connected()"
     },
     {
@@ -14865,7 +14905,7 @@
       "source_location": "L89",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_lifecycle_probe_connection",
-      "community": 19,
+      "community": 169,
       "norm_label": "probe_connection()"
     },
     {
@@ -14975,7 +15015,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_session",
-      "community": 19,
+      "community": 169,
       "norm_label": "session.py"
     },
     {
@@ -14985,7 +15025,7 @@
       "source_location": "L10",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_session_applicationlike",
-      "community": 19,
+      "community": 169,
       "norm_label": "applicationlike"
     },
     {
@@ -14995,7 +15035,7 @@
       "source_location": "",
       "_origin": "ast",
       "id": "protocol",
-      "community": 19,
+      "community": 169,
       "norm_label": "protocol"
     },
     {
@@ -15005,7 +15045,7 @@
       "source_location": "L11",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_session_applicationlike_get_application_info",
-      "community": 19,
+      "community": 169,
       "norm_label": ".get_application_info()"
     },
     {
@@ -15015,7 +15055,7 @@
       "source_location": "L17",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_session_default_application_factory",
-      "community": 19,
+      "community": 169,
       "norm_label": "_default_application_factory()"
     },
     {
@@ -15055,7 +15095,7 @@
       "source_location": "L40",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_session_rfemsession_connection",
-      "community": 19,
+      "community": 169,
       "norm_label": ".connection()"
     },
     {
@@ -15065,7 +15105,7 @@
       "source_location": "L69",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_session_rfemsession_is_connected",
-      "community": 19,
+      "community": 169,
       "norm_label": ".is_connected()"
     },
     {
@@ -23128,7 +23168,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "react_mcp_skill",
-      "community": 21,
+      "community": 31,
       "norm_label": "skill.md"
     },
     {
@@ -23138,7 +23178,7 @@
       "source_location": "L7",
       "_origin": "ast",
       "id": "react_mcp_skill_assistant_ui_react_mcp",
-      "community": 21,
+      "community": 36,
       "norm_label": "assistant-ui react mcp"
     },
     {
@@ -23148,7 +23188,7 @@
       "source_location": "L13",
       "_origin": "ast",
       "id": "react_mcp_skill_contents",
-      "community": 21,
+      "community": 36,
       "norm_label": "contents"
     },
     {
@@ -23158,7 +23198,7 @@
       "source_location": "L17",
       "_origin": "ast",
       "id": "react_mcp_skill_references",
-      "community": 21,
+      "community": 36,
       "norm_label": "references"
     },
     {
@@ -23168,7 +23208,7 @@
       "source_location": "L23",
       "_origin": "ast",
       "id": "react_mcp_skill_routes_vs_tools",
-      "community": 21,
+      "community": 36,
       "norm_label": "routes vs tools"
     },
     {
@@ -23178,7 +23218,7 @@
       "source_location": "L29",
       "_origin": "ast",
       "id": "react_mcp_skill_mount_the_manager",
-      "community": 21,
+      "community": 36,
       "norm_label": "mount the manager"
     },
     {
@@ -23188,7 +23228,7 @@
       "source_location": "L62",
       "_origin": "ast",
       "id": "react_mcp_skill_drop_in_dialog",
-      "community": 21,
+      "community": 36,
       "norm_label": "drop-in dialog"
     },
     {
@@ -23198,7 +23238,7 @@
       "source_location": "L81",
       "_origin": "ast",
       "id": "react_mcp_skill_compose_from_primitives",
-      "community": 21,
+      "community": 36,
       "norm_label": "compose from primitives"
     },
     {
@@ -23208,7 +23248,7 @@
       "source_location": "L117",
       "_origin": "ast",
       "id": "react_mcp_skill_oauth_connect_flow",
-      "community": 21,
+      "community": 36,
       "norm_label": "oauth connect flow"
     },
     {
@@ -23218,7 +23258,7 @@
       "source_location": "L139",
       "_origin": "ast",
       "id": "react_mcp_skill_custom_storage",
-      "community": 21,
+      "community": 36,
       "norm_label": "custom storage"
     },
     {
@@ -23228,7 +23268,7 @@
       "source_location": "L163",
       "_origin": "ast",
       "id": "react_mcp_skill_imperative_api",
-      "community": 21,
+      "community": 36,
       "norm_label": "imperative api"
     },
     {
@@ -23238,7 +23278,7 @@
       "source_location": "L181",
       "_origin": "ast",
       "id": "react_mcp_skill_common_gotchas",
-      "community": 21,
+      "community": 36,
       "norm_label": "common gotchas"
     },
     {
@@ -23248,7 +23288,7 @@
       "source_location": "L200",
       "_origin": "ast",
       "id": "react_mcp_skill_related_skills",
-      "community": 21,
+      "community": 36,
       "norm_label": "related skills"
     },
     {
@@ -23258,7 +23298,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "references_oauth",
-      "community": 21,
+      "community": 31,
       "norm_label": "oauth.md"
     },
     {
@@ -23268,7 +23308,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "references_oauth_mcp_oauth_and_auth_modes",
-      "community": 21,
+      "community": 42,
       "norm_label": "mcp oauth and auth modes"
     },
     {
@@ -23278,7 +23318,7 @@
       "source_location": "L5",
       "_origin": "ast",
       "id": "references_oauth_contents",
-      "community": 21,
+      "community": 42,
       "norm_label": "contents"
     },
     {
@@ -23288,7 +23328,7 @@
       "source_location": "L16",
       "_origin": "ast",
       "id": "references_oauth_auth_modes",
-      "community": 21,
+      "community": 42,
       "norm_label": "auth modes"
     },
     {
@@ -23298,7 +23338,7 @@
       "source_location": "L41",
       "_origin": "ast",
       "id": "references_oauth_connectors_and_the_manager_resource",
-      "community": 21,
+      "community": 42,
       "norm_label": "connectors and the manager resource"
     },
     {
@@ -23308,7 +23348,7 @@
       "source_location": "L45",
       "_origin": "ast",
       "id": "references_oauth_oauth_connect_flow",
-      "community": 21,
+      "community": 42,
       "norm_label": "oauth connect flow"
     },
     {
@@ -23318,7 +23358,7 @@
       "source_location": "L61",
       "_origin": "ast",
       "id": "references_oauth_oauth_callback_route",
-      "community": 21,
+      "community": 42,
       "norm_label": "oauth callback route"
     },
     {
@@ -23328,7 +23368,7 @@
       "source_location": "L84",
       "_origin": "ast",
       "id": "references_oauth_server_connect_ui",
-      "community": 21,
+      "community": 42,
       "norm_label": "server connect ui"
     },
     {
@@ -23338,7 +23378,7 @@
       "source_location": "L127",
       "_origin": "ast",
       "id": "references_oauth_imperative_connect_and_auth",
-      "community": 21,
+      "community": 42,
       "norm_label": "imperative connect and auth"
     },
     {
@@ -23348,7 +23388,7 @@
       "source_location": "L131",
       "_origin": "ast",
       "id": "references_oauth_reading_connection_state",
-      "community": 21,
+      "community": 42,
       "norm_label": "reading connection state"
     },
     {
@@ -23358,7 +23398,7 @@
       "source_location": "L145",
       "_origin": "ast",
       "id": "references_oauth_token_storage",
-      "community": 21,
+      "community": 42,
       "norm_label": "token storage"
     },
     {
@@ -23368,7 +23408,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "references_setup",
-      "community": 21,
+      "community": 31,
       "norm_label": "setup.md"
     },
     {
@@ -23468,7 +23508,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "references_ui",
-      "community": 21,
+      "community": 31,
       "norm_label": "ui.md"
     },
     {
@@ -23478,7 +23518,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "references_ui_mcp_config_ui",
-      "community": 21,
+      "community": 31,
       "norm_label": "mcp config ui"
     },
     {
@@ -23488,7 +23528,7 @@
       "source_location": "L7",
       "_origin": "ast",
       "id": "references_ui_contents",
-      "community": 21,
+      "community": 31,
       "norm_label": "contents"
     },
     {
@@ -23498,7 +23538,7 @@
       "source_location": "L17",
       "_origin": "ast",
       "id": "references_ui_imports",
-      "community": 21,
+      "community": 31,
       "norm_label": "imports"
     },
     {
@@ -23508,7 +23548,7 @@
       "source_location": "L29",
       "_origin": "ast",
       "id": "references_ui_mcpmanagerprimitive",
-      "community": 21,
+      "community": 31,
       "norm_label": "mcpmanagerprimitive"
     },
     {
@@ -23518,7 +23558,7 @@
       "source_location": "L62",
       "_origin": "ast",
       "id": "references_ui_mcpserverprimitive",
-      "community": 21,
+      "community": 31,
       "norm_label": "mcpserverprimitive"
     },
     {
@@ -23528,7 +23568,7 @@
       "source_location": "L100",
       "_origin": "ast",
       "id": "references_ui_mcpaddformprimitive",
-      "community": 21,
+      "community": 31,
       "norm_label": "mcpaddformprimitive"
     },
     {
@@ -23538,7 +23578,7 @@
       "source_location": "L137",
       "_origin": "ast",
       "id": "references_ui_mcpconnectionstate",
-      "community": 21,
+      "community": 31,
       "norm_label": "mcpconnectionstate"
     },
     {
@@ -23548,7 +23588,7 @@
       "source_location": "L151",
       "_origin": "ast",
       "id": "references_ui_reading_server_state",
-      "community": 21,
+      "community": 31,
       "norm_label": "reading server state"
     },
     {
@@ -23838,7 +23878,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "references_external_store",
-      "community": 178,
+      "community": 336,
       "norm_label": "external-store.md"
     },
     {
@@ -24408,7 +24448,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "references_types",
-      "community": 316,
+      "community": 178,
       "norm_label": "types.md"
     },
     {
@@ -28568,7 +28608,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "tools_skill",
-      "community": 217,
+      "community": 286,
       "norm_label": "skill.md"
     },
     {
@@ -28578,7 +28618,7 @@
       "source_location": "L7",
       "_origin": "ast",
       "id": "tools_skill_assistant_ui_tools",
-      "community": 216,
+      "community": 174,
       "norm_label": "assistant-ui tools"
     },
     {
@@ -28588,7 +28628,7 @@
       "source_location": "L13",
       "_origin": "ast",
       "id": "tools_skill_references",
-      "community": 216,
+      "community": 174,
       "norm_label": "references"
     },
     {
@@ -28598,7 +28638,7 @@
       "source_location": "L23",
       "_origin": "ast",
       "id": "tools_skill_tool_types",
-      "community": 216,
+      "community": 174,
       "norm_label": "tool types"
     },
     {
@@ -28608,7 +28648,7 @@
       "source_location": "L33",
       "_origin": "ast",
       "id": "tools_skill_backend_tool_with_ui",
-      "community": 216,
+      "community": 174,
       "norm_label": "backend tool with ui"
     },
     {
@@ -28618,7 +28658,7 @@
       "source_location": "L85",
       "_origin": "ast",
       "id": "tools_skill_frontend_only_tool",
-      "community": 216,
+      "community": 174,
       "norm_label": "frontend-only tool"
     },
     {
@@ -28628,7 +28668,7 @@
       "source_location": "L106",
       "_origin": "ast",
       "id": "tools_skill_api_reference",
-      "community": 216,
+      "community": 174,
       "norm_label": "api reference"
     },
     {
@@ -28638,7 +28678,7 @@
       "source_location": "L135",
       "_origin": "ast",
       "id": "tools_skill_human_in_the_loop",
-      "community": 216,
+      "community": 174,
       "norm_label": "human-in-the-loop"
     },
     {
@@ -28648,7 +28688,7 @@
       "source_location": "L155",
       "_origin": "ast",
       "id": "tools_skill_common_gotchas",
-      "community": 216,
+      "community": 174,
       "norm_label": "common gotchas"
     },
     {
@@ -28658,7 +28698,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "references_generative_ui",
-      "community": 217,
+      "community": 286,
       "norm_label": "generative-ui.md"
     },
     {
@@ -28788,7 +28828,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "references_human_in_loop",
-      "community": 217,
+      "community": 286,
       "norm_label": "human-in-loop.md"
     },
     {
@@ -28888,7 +28928,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "references_make_tool",
-      "community": 217,
+      "community": 286,
       "norm_label": "make-tool.md"
     },
     {
@@ -29008,7 +29048,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "references_mcp_server",
-      "community": 217,
+      "community": 286,
       "norm_label": "mcp-server.md"
     },
     {
@@ -29208,7 +29248,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "references_tool_ui",
-      "community": 217,
+      "community": 286,
       "norm_label": "tool-ui.md"
     },
     {
@@ -29318,7 +29358,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "references_toolkits",
-      "community": 217,
+      "community": 286,
       "norm_label": "toolkits.md"
     },
     {
@@ -29328,7 +29368,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "references_toolkits_toolkits",
-      "community": 179,
+      "community": 314,
       "norm_label": "toolkits"
     },
     {
@@ -29338,7 +29378,7 @@
       "source_location": "L5",
       "_origin": "ast",
       "id": "references_toolkits_contents",
-      "community": 179,
+      "community": 314,
       "norm_label": "contents"
     },
     {
@@ -29348,7 +29388,7 @@
       "source_location": "L15",
       "_origin": "ast",
       "id": "references_toolkits_toolkit_type",
-      "community": 179,
+      "community": 314,
       "norm_label": "toolkit type"
     },
     {
@@ -29358,7 +29398,7 @@
       "source_location": "L41",
       "_origin": "ast",
       "id": "references_toolkits_tooldefinition_fields",
-      "community": 179,
+      "community": 314,
       "norm_label": "tooldefinition fields"
     },
     {
@@ -29368,7 +29408,7 @@
       "source_location": "L62",
       "_origin": "ast",
       "id": "references_toolkits_mounting_with_tools",
-      "community": 179,
+      "community": 314,
       "norm_label": "mounting with tools"
     },
     {
@@ -29378,7 +29418,7 @@
       "source_location": "L84",
       "_origin": "ast",
       "id": "references_toolkits_carrying_render_per_tool",
-      "community": 179,
+      "community": 314,
       "norm_label": "carrying render per tool"
     },
     {
@@ -29388,7 +29428,7 @@
       "source_location": "L131",
       "_origin": "ast",
       "id": "references_toolkits_the_tool_helper",
-      "community": 179,
+      "community": 314,
       "norm_label": "the tool helper"
     },
     {
@@ -29398,7 +29438,7 @@
       "source_location": "L152",
       "_origin": "ast",
       "id": "references_toolkits_mcpapp_prop",
-      "community": 179,
+      "community": 314,
       "norm_label": "mcpapp prop"
     },
     {
@@ -29408,7 +29448,7 @@
       "source_location": "L182",
       "_origin": "ast",
       "id": "references_toolkits_toolkit_vs_component_tools",
-      "community": 179,
+      "community": 314,
       "norm_label": "toolkit vs component tools"
     },
     {
@@ -30708,7 +30748,7 @@
       "source_location": "L1236",
       "_origin": "ast",
       "id": "references_ai_sdk_v6_structured_output_changes",
-      "community": 221,
+      "community": 312,
       "norm_label": "structured output changes"
     },
     {
@@ -30718,7 +30758,7 @@
       "source_location": "L1238",
       "_origin": "ast",
       "id": "references_ai_sdk_v6_generateobject_and_streamobject_deprecated",
-      "community": 221,
+      "community": 312,
       "norm_label": "generateobject and streamobject deprecated"
     },
     {
@@ -30728,7 +30768,7 @@
       "source_location": "L1262",
       "_origin": "ast",
       "id": "references_ai_sdk_v6_output_types",
-      "community": 221,
+      "community": 312,
       "norm_label": "output types"
     },
     {
@@ -30738,7 +30778,7 @@
       "source_location": "L1304",
       "_origin": "ast",
       "id": "references_ai_sdk_v6_streaming_structured_output",
-      "community": 221,
+      "community": 312,
       "norm_label": "streaming structured output"
     },
     {
@@ -30858,7 +30898,7 @@
       "source_location": "L1510",
       "_origin": "ast",
       "id": "references_ai_sdk_v6_complete_migration_examples",
-      "community": 312,
+      "community": 95,
       "norm_label": "complete migration examples"
     },
     {
@@ -30868,7 +30908,7 @@
       "source_location": "L1512",
       "_origin": "ast",
       "id": "references_ai_sdk_v6_api_route_full_example",
-      "community": 312,
+      "community": 95,
       "norm_label": "api route (full example)"
     },
     {
@@ -30878,7 +30918,7 @@
       "source_location": "L1574",
       "_origin": "ast",
       "id": "references_ai_sdk_v6_api_route_with_frontend_tools",
-      "community": 312,
+      "community": 95,
       "norm_label": "api route with frontend tools"
     },
     {
@@ -30888,7 +30928,7 @@
       "source_location": "L1628",
       "_origin": "ast",
       "id": "references_ai_sdk_v6_custom_stream_with_data_parts",
-      "community": 312,
+      "community": 95,
       "norm_label": "custom stream with data parts"
     },
     {
@@ -30898,7 +30938,7 @@
       "source_location": "L1672",
       "_origin": "ast",
       "id": "references_ai_sdk_v6_client_component_with_tools",
-      "community": 312,
+      "community": 95,
       "norm_label": "client component with tools"
     },
     {
@@ -33965,7 +34005,7 @@
       "label": "10. \u6e05\u7406\u7f13\u5b58",
       "file_type": "document",
       "source_file": "docs/DEVELOPMENT_TESTING.md",
-      "source_location": "L314",
+      "source_location": "L312",
       "_origin": "ast",
       "id": "docs_development_testing_10_\u6e05\u7406\u7f13\u5b58",
       "community": 182,
@@ -33975,7 +34015,7 @@
       "label": "11. \u63d0\u4ea4\u524d\u5efa\u8bae",
       "file_type": "document",
       "source_file": "docs/DEVELOPMENT_TESTING.md",
-      "source_location": "L330",
+      "source_location": "L327",
       "_origin": "ast",
       "id": "docs_development_testing_11_\u63d0\u4ea4\u524d\u5efa\u8bae",
       "community": 182,
@@ -33985,7 +34025,7 @@
       "label": "12. \u6700\u8fd1\u9a8c\u8bc1\u8bb0\u5f55",
       "file_type": "document",
       "source_file": "docs/DEVELOPMENT_TESTING.md",
-      "source_location": "L346",
+      "source_location": "L343",
       "_origin": "ast",
       "id": "docs_development_testing_12_\u6700\u8fd1\u9a8c\u8bc1\u8bb0\u5f55",
       "community": 182,
@@ -34665,7 +34705,7 @@
       "label": "\u76ee\u5f55\u7ed3\u6784",
       "file_type": "document",
       "source_file": "docs/architecture/desktop-host-tauri-architecture.md",
-      "source_location": "L27",
+      "source_location": "L26",
       "_origin": "ast",
       "id": "architecture_desktop_host_tauri_architecture_\u76ee\u5f55\u7ed3\u6784",
       "community": 327,
@@ -34675,7 +34715,7 @@
       "label": "Persistent Files",
       "file_type": "document",
       "source_file": "docs/architecture/desktop-host-tauri-architecture.md",
-      "source_location": "L51",
+      "source_location": "L49",
       "_origin": "ast",
       "id": "architecture_desktop_host_tauri_architecture_persistent_files",
       "community": 327,
@@ -34685,7 +34725,7 @@
       "label": "MCP Runtime Adapter",
       "file_type": "document",
       "source_file": "docs/architecture/desktop-host-tauri-architecture.md",
-      "source_location": "L59",
+      "source_location": "L53",
       "_origin": "ast",
       "id": "architecture_desktop_host_tauri_architecture_mcp_runtime_adapter",
       "community": 327,
@@ -34695,7 +34735,7 @@
       "label": "Commands",
       "file_type": "document",
       "source_file": "docs/architecture/desktop-host-tauri-architecture.md",
-      "source_location": "L74",
+      "source_location": "L68",
       "_origin": "ast",
       "id": "architecture_desktop_host_tauri_architecture_commands",
       "community": 327,
@@ -34705,7 +34745,7 @@
       "label": "Agent Server \u542f\u52a8\u73af\u5883",
       "file_type": "document",
       "source_file": "docs/architecture/desktop-host-tauri-architecture.md",
-      "source_location": "L89",
+      "source_location": "L83",
       "_origin": "ast",
       "id": "architecture_desktop_host_tauri_architecture_agent_server_\u542f\u52a8\u73af\u5883",
       "community": 327,
@@ -34715,7 +34755,7 @@
       "label": "\u9a8c\u8bc1",
       "file_type": "document",
       "source_file": "docs/architecture/desktop-host-tauri-architecture.md",
-      "source_location": "L93",
+      "source_location": "L87",
       "_origin": "ast",
       "id": "architecture_desktop_host_tauri_architecture_\u9a8c\u8bc1",
       "community": 327,
@@ -34985,7 +35025,7 @@
       "label": "\u5f53\u524d\u5de5\u5177\u6765\u6e90",
       "file_type": "document",
       "source_file": "docs/current-architecture.md",
-      "source_location": "L66",
+      "source_location": "L60",
       "_origin": "ast",
       "id": "docs_current_architecture_\u5f53\u524d\u5de5\u5177\u6765\u6e90",
       "community": 288,
@@ -34995,7 +35035,7 @@
       "label": "\u9a8c\u8bc1\u5165\u53e3",
       "file_type": "document",
       "source_file": "docs/current-architecture.md",
-      "source_location": "L74",
+      "source_location": "L68",
       "_origin": "ast",
       "id": "docs_current_architecture_\u9a8c\u8bc1\u5165\u53e3",
       "community": 288,
@@ -35325,7 +35365,7 @@
       "label": "\u65e7\u4e3b\u7ebf\u786c\u5220\u9664\u8bb0\u5f55",
       "file_type": "document",
       "source_file": "docs/superpowers/evidence/mainline-local-mvp-evidence.md",
-      "source_location": "L108",
+      "source_location": "L106",
       "_origin": "ast",
       "id": "evidence_mainline_local_mvp_evidence_\u65e7\u4e3b\u7ebf\u786c\u5220\u9664\u8bb0\u5f55",
       "community": 34,
@@ -35335,7 +35375,7 @@
       "label": "\u9a8c\u6536\u6e05\u5355",
       "file_type": "document",
       "source_file": "docs/superpowers/evidence/mainline-local-mvp-evidence.md",
-      "source_location": "L118",
+      "source_location": "L116",
       "_origin": "ast",
       "id": "evidence_mainline_local_mvp_evidence_\u9a8c\u6536\u6e05\u5355",
       "community": 34,
@@ -35345,7 +35385,7 @@
       "label": "\u6587\u6863\u66f4\u65b0\u8bb0\u5f55",
       "file_type": "document",
       "source_file": "docs/superpowers/evidence/mainline-local-mvp-evidence.md",
-      "source_location": "L128",
+      "source_location": "L126",
       "_origin": "ast",
       "id": "evidence_mainline_local_mvp_evidence_\u6587\u6863\u66f4\u65b0\u8bb0\u5f55",
       "community": 34,
@@ -37675,7 +37715,7 @@
       "label": "\u4efb\u52a1 2\uff1a\u5b9a\u4e49 Runtime Context \u548c Artifact Schema",
       "file_type": "document",
       "source_file": "docs/superpowers/plans/2026-06-27-agent-server-mainline-foundation.md",
-      "source_location": "L172",
+      "source_location": "L170",
       "_origin": "ast",
       "id": "plans_2026_06_27_agent_server_mainline_foundation_\u4efb\u52a1_2_\u5b9a\u4e49_runtime_context_\u548c_artifact_schema",
       "community": 33,
@@ -37685,7 +37725,7 @@
       "label": "\u4efb\u52a1 3\uff1a\u5b9e\u73b0\u6a21\u578b allowlist \u548c reasoning \u6821\u9a8c",
       "file_type": "document",
       "source_file": "docs/superpowers/plans/2026-06-27-agent-server-mainline-foundation.md",
-      "source_location": "L344",
+      "source_location": "L342",
       "_origin": "ast",
       "id": "plans_2026_06_27_agent_server_mainline_foundation_\u4efb\u52a1_3_\u5b9e\u73b0\u6a21\u578b_allowlist_\u548c_reasoning_\u6821\u9a8c",
       "community": 33,
@@ -37695,27 +37735,27 @@
       "label": "\u4efb\u52a1 4\uff1a\u5b9a\u4e49\u6743\u9650\u548c HITL \u7b56\u7565",
       "file_type": "document",
       "source_file": "docs/superpowers/plans/2026-06-27-agent-server-mainline-foundation.md",
-      "source_location": "L595",
+      "source_location": "L593",
       "_origin": "ast",
       "id": "plans_2026_06_27_agent_server_mainline_foundation_\u4efb\u52a1_4_\u5b9a\u4e49\u6743\u9650\u548c_hitl_\u7b56\u7565",
       "community": 33,
       "norm_label": "\u4efb\u52a1 4:\u5b9a\u4e49\u6743\u9650\u548c hitl \u7b56\u7565"
     },
     {
-      "label": "\u4efb\u52a1 5\uff1a\u53ea\u4ece\u5b98\u65b9 Server Config \u52a0\u8f7d MCP Tools",
+      "label": "\u4efb\u52a1 5\uff1a\u56fa\u5b9a Endpoint \u7684 Runtime MCP Discovery",
       "file_type": "document",
       "source_file": "docs/superpowers/plans/2026-06-27-agent-server-mainline-foundation.md",
-      "source_location": "L709",
+      "source_location": "L707",
       "_origin": "ast",
-      "id": "plans_2026_06_27_agent_server_mainline_foundation_\u4efb\u52a1_5_\u53ea\u4ece\u5b98\u65b9_server_config_\u52a0\u8f7d_mcp_tools",
+      "id": "plans_2026_06_27_agent_server_mainline_foundation_\u4efb\u52a1_5_\u56fa\u5b9a_endpoint_\u7684_runtime_mcp_discovery",
       "community": 33,
-      "norm_label": "\u4efb\u52a1 5:\u53ea\u4ece\u5b98\u65b9 server config \u52a0\u8f7d mcp tools"
+      "norm_label": "\u4efb\u52a1 5:\u56fa\u5b9a endpoint \u7684 runtime mcp discovery"
     },
     {
       "label": "\u4efb\u52a1 6\uff1a\u7ec4\u88c5 Deep Agents \u53c2\u6570",
       "file_type": "document",
       "source_file": "docs/superpowers/plans/2026-06-27-agent-server-mainline-foundation.md",
-      "source_location": "L863",
+      "source_location": "L711",
       "_origin": "ast",
       "id": "plans_2026_06_27_agent_server_mainline_foundation_\u4efb\u52a1_6_\u7ec4\u88c5_deep_agents_\u53c2\u6570",
       "community": 33,
@@ -37725,7 +37765,7 @@
       "label": "\u4efb\u52a1 7\uff1a\u5bfc\u51fa\u5b98\u65b9 Agent Graph",
       "file_type": "document",
       "source_file": "docs/superpowers/plans/2026-06-27-agent-server-mainline-foundation.md",
-      "source_location": "L1056",
+      "source_location": "L904",
       "_origin": "ast",
       "id": "plans_2026_06_27_agent_server_mainline_foundation_\u4efb\u52a1_7_\u5bfc\u51fa\u5b98\u65b9_agent_graph",
       "community": 33,
@@ -37735,7 +37775,7 @@
       "label": "\u4efb\u52a1 8\uff1aMainline Smoke Canary",
       "file_type": "document",
       "source_file": "docs/superpowers/plans/2026-06-27-agent-server-mainline-foundation.md",
-      "source_location": "L1190",
+      "source_location": "L1034",
       "_origin": "ast",
       "id": "plans_2026_06_27_agent_server_mainline_foundation_\u4efb\u52a1_8_mainline_smoke_canary",
       "community": 33,
@@ -37745,7 +37785,7 @@
       "label": "\u4efb\u52a1 9\uff1a\u66f4\u65b0 Agent Server \u5f53\u524d\u6001\u6587\u6863",
       "file_type": "document",
       "source_file": "docs/superpowers/plans/2026-06-27-agent-server-mainline-foundation.md",
-      "source_location": "L1261",
+      "source_location": "L1105",
       "_origin": "ast",
       "id": "plans_2026_06_27_agent_server_mainline_foundation_\u4efb\u52a1_9_\u66f4\u65b0_agent_server_\u5f53\u524d\u6001\u6587\u6863",
       "community": 33,
@@ -37755,7 +37795,7 @@
       "label": "\u6700\u7ec8\u9a8c\u8bc1",
       "file_type": "document",
       "source_file": "docs/superpowers/plans/2026-06-27-agent-server-mainline-foundation.md",
-      "source_location": "L1328",
+      "source_location": "L1172",
       "_origin": "ast",
       "id": "plans_2026_06_27_agent_server_mainline_foundation_\u6700\u7ec8\u9a8c\u8bc1",
       "community": 33,
@@ -37765,7 +37805,7 @@
       "label": "\u81ea\u68c0",
       "file_type": "document",
       "source_file": "docs/superpowers/plans/2026-06-27-agent-server-mainline-foundation.md",
-      "source_location": "L1343",
+      "source_location": "L1187",
       "_origin": "ast",
       "id": "plans_2026_06_27_agent_server_mainline_foundation_\u81ea\u68c0",
       "community": 33,
@@ -38095,7 +38135,7 @@
       "label": "\u4efb\u52a1 2\uff1a\u786c\u5220\u9664 Frontend \u65e7\u4e3b\u7ebf",
       "file_type": "document",
       "source_file": "docs/superpowers/plans/2026-06-27-mainline-cleanup-eval-acceptance.md",
-      "source_location": "L291",
+      "source_location": "L289",
       "_origin": "ast",
       "id": "plans_2026_06_27_mainline_cleanup_eval_acceptance_\u4efb\u52a1_2_\u786c\u5220\u9664_frontend_\u65e7\u4e3b\u7ebf",
       "community": 86,
@@ -38105,7 +38145,7 @@
       "label": "\u4efb\u52a1 3\uff1a\u786c\u5220\u9664 Desktop Shell \u65e7\u6cbb\u7406\u63a7\u5236\u9762",
       "file_type": "document",
       "source_file": "docs/superpowers/plans/2026-06-27-mainline-cleanup-eval-acceptance.md",
-      "source_location": "L512",
+      "source_location": "L510",
       "_origin": "ast",
       "id": "plans_2026_06_27_mainline_cleanup_eval_acceptance_\u4efb\u52a1_3_\u786c\u5220\u9664_desktop_shell_\u65e7\u6cbb\u7406\u63a7\u5236\u9762",
       "community": 86,
@@ -38115,7 +38155,7 @@
       "label": "\u4efb\u52a1 4\uff1a\u6e05\u7406 Tool Contracts\u3001Docs \u548c Smoke",
       "file_type": "document",
       "source_file": "docs/superpowers/plans/2026-06-27-mainline-cleanup-eval-acceptance.md",
-      "source_location": "L814",
+      "source_location": "L770",
       "_origin": "ast",
       "id": "plans_2026_06_27_mainline_cleanup_eval_acceptance_\u4efb\u52a1_4_\u6e05\u7406_tool_contracts_docs_\u548c_smoke",
       "community": 86,
@@ -38125,7 +38165,7 @@
       "label": "\u4efb\u52a1 5\uff1a\u589e\u52a0 Mainline Eval \u548c\u6700\u7ec8 Evidence",
       "file_type": "document",
       "source_file": "docs/superpowers/plans/2026-06-27-mainline-cleanup-eval-acceptance.md",
-      "source_location": "L926",
+      "source_location": "L882",
       "_origin": "ast",
       "id": "plans_2026_06_27_mainline_cleanup_eval_acceptance_\u4efb\u52a1_5_\u589e\u52a0_mainline_eval_\u548c\u6700\u7ec8_evidence",
       "community": 86,
@@ -38135,7 +38175,7 @@
       "label": "\u4efb\u52a1 6\uff1a\u6700\u7ec8\u672c\u5730\u9a8c\u8bc1\u548c graphify \u66f4\u65b0",
       "file_type": "document",
       "source_file": "docs/superpowers/plans/2026-06-27-mainline-cleanup-eval-acceptance.md",
-      "source_location": "L1116",
+      "source_location": "L1072",
       "_origin": "ast",
       "id": "plans_2026_06_27_mainline_cleanup_eval_acceptance_\u4efb\u52a1_6_\u6700\u7ec8\u672c\u5730\u9a8c\u8bc1\u548c_graphify_\u66f4\u65b0",
       "community": 86,
@@ -38145,7 +38185,7 @@
       "label": "\u81ea\u68c0",
       "file_type": "document",
       "source_file": "docs/superpowers/plans/2026-06-27-mainline-cleanup-eval-acceptance.md",
-      "source_location": "L1228",
+      "source_location": "L1184",
       "_origin": "ast",
       "id": "plans_2026_06_27_mainline_cleanup_eval_acceptance_\u81ea\u68c0",
       "community": 86,
@@ -38202,20 +38242,20 @@
       "norm_label": "\u4efb\u52a1 1:\u628a mcp manifest \u9650\u5b9a\u4e3a desktop \u90e8\u7f72\u5143\u6570\u636e"
     },
     {
-      "label": "\u4efb\u52a1 2\uff1a\u8ba9 MCP Server Runtime \u8f93\u51fa\u5b98\u65b9 MCP Config",
+      "label": "\u4efb\u52a1 2\uff1a\u8ba9 MCP Server Runtime \u4fdd\u6301\u751f\u547d\u5468\u671f\u8fb9\u754c",
       "file_type": "document",
       "source_file": "docs/superpowers/plans/2026-06-27-mcp-desktop-control-plane-e2e.md",
       "source_location": "L129",
       "_origin": "ast",
-      "id": "plans_2026_06_27_mcp_desktop_control_plane_e2e_\u4efb\u52a1_2_\u8ba9_mcp_server_runtime_\u8f93\u51fa\u5b98\u65b9_mcp_config",
+      "id": "plans_2026_06_27_mcp_desktop_control_plane_e2e_\u4efb\u52a1_2_\u8ba9_mcp_server_runtime_\u4fdd\u6301\u751f\u547d\u5468\u671f\u8fb9\u754c",
       "community": 101,
-      "norm_label": "\u4efb\u52a1 2:\u8ba9 mcp server runtime \u8f93\u51fa\u5b98\u65b9 mcp config"
+      "norm_label": "\u4efb\u52a1 2:\u8ba9 mcp server runtime \u4fdd\u6301\u751f\u547d\u5468\u671f\u8fb9\u754c"
     },
     {
       "label": "\u4efb\u52a1 3\uff1a\u786e\u4fdd Agent Server \u4e0d\u53c2\u4e0e Process Management",
       "file_type": "document",
       "source_file": "docs/superpowers/plans/2026-06-27-mcp-desktop-control-plane-e2e.md",
-      "source_location": "L226",
+      "source_location": "L175",
       "_origin": "ast",
       "id": "plans_2026_06_27_mcp_desktop_control_plane_e2e_\u4efb\u52a1_3_\u786e\u4fdd_agent_server_\u4e0d\u53c2\u4e0e_process_management",
       "community": 101,
@@ -38225,7 +38265,7 @@
       "label": "\u4efb\u52a1 4\uff1a\u9a8c\u8bc1 Dlubal RFEM FastMCP Entrypoint",
       "file_type": "document",
       "source_file": "docs/superpowers/plans/2026-06-27-mcp-desktop-control-plane-e2e.md",
-      "source_location": "L302",
+      "source_location": "L215",
       "_origin": "ast",
       "id": "plans_2026_06_27_mcp_desktop_control_plane_e2e_\u4efb\u52a1_4_\u9a8c\u8bc1_dlubal_rfem_fastmcp_entrypoint",
       "community": 101,
@@ -38235,7 +38275,7 @@
       "label": "\u4efb\u52a1 5\uff1a\u589e\u52a0\u624b\u52a8 RFEM E2E \u8bc1\u636e\u6a21\u677f",
       "file_type": "document",
       "source_file": "docs/superpowers/plans/2026-06-27-mcp-desktop-control-plane-e2e.md",
-      "source_location": "L389",
+      "source_location": "L302",
       "_origin": "ast",
       "id": "plans_2026_06_27_mcp_desktop_control_plane_e2e_\u4efb\u52a1_5_\u589e\u52a0\u624b\u52a8_rfem_e2e_\u8bc1\u636e\u6a21\u677f",
       "community": 101,
@@ -38245,7 +38285,7 @@
       "label": "\u4efb\u52a1 6\uff1a\u66f4\u65b0 MCP \u4e0e Desktop \u63a7\u5236\u9762\u5f53\u524d\u6001\u6587\u6863",
       "file_type": "document",
       "source_file": "docs/superpowers/plans/2026-06-27-mcp-desktop-control-plane-e2e.md",
-      "source_location": "L456",
+      "source_location": "L369",
       "_origin": "ast",
       "id": "plans_2026_06_27_mcp_desktop_control_plane_e2e_\u4efb\u52a1_6_\u66f4\u65b0_mcp_\u4e0e_desktop_\u63a7\u5236\u9762\u5f53\u524d\u6001\u6587\u6863",
       "community": 101,
@@ -38255,7 +38295,7 @@
       "label": "\u6700\u7ec8\u9a8c\u8bc1",
       "file_type": "document",
       "source_file": "docs/superpowers/plans/2026-06-27-mcp-desktop-control-plane-e2e.md",
-      "source_location": "L537",
+      "source_location": "L450",
       "_origin": "ast",
       "id": "plans_2026_06_27_mcp_desktop_control_plane_e2e_\u6700\u7ec8\u9a8c\u8bc1",
       "community": 101,
@@ -38265,7 +38305,7 @@
       "label": "\u81ea\u68c0",
       "file_type": "document",
       "source_file": "docs/superpowers/plans/2026-06-27-mcp-desktop-control-plane-e2e.md",
-      "source_location": "L554",
+      "source_location": "L467",
       "_origin": "ast",
       "id": "plans_2026_06_27_mcp_desktop_control_plane_e2e_\u81ea\u68c0",
       "community": 101,
@@ -38645,7 +38685,7 @@
       "label": "\u4efb\u52a1 8\uff1a\u66f4\u65b0\u67b6\u6784\u6587\u6863\u5e76\u5b8c\u6210\u9a8c\u8bc1",
       "file_type": "document",
       "source_file": "docs/superpowers/plans/2026-07-01-runtime-mcp-tool-registration.md",
-      "source_location": "L1669",
+      "source_location": "L1660",
       "_origin": "ast",
       "id": "plans_2026_07_01_runtime_mcp_tool_registration_\u4efb\u52a1_8_\u66f4\u65b0\u67b6\u6784\u6587\u6863\u5e76\u5b8c\u6210\u9a8c\u8bc1",
       "community": 147,
@@ -38655,7 +38695,7 @@
       "label": "\u81ea\u68c0\u6e05\u5355",
       "file_type": "document",
       "source_file": "docs/superpowers/plans/2026-07-01-runtime-mcp-tool-registration.md",
-      "source_location": "L1763",
+      "source_location": "L1753",
       "_origin": "ast",
       "id": "plans_2026_07_01_runtime_mcp_tool_registration_\u81ea\u68c0\u6e05\u5355",
       "community": 147,
@@ -42085,7 +42125,7 @@
       "label": "18. \u5f85\u786e\u8ba4\u540e\u7eed\u4e8b\u9879",
       "file_type": "document",
       "source_file": "docs/superpowers/specs/2026-07-01-runtime-mcp-tool-registration-design.md",
-      "source_location": "L749",
+      "source_location": "L748",
       "_origin": "ast",
       "id": "specs_2026_07_01_runtime_mcp_tool_registration_design_18_\u5f85\u786e\u8ba4\u540e\u7eed\u4e8b\u9879",
       "community": 54,
@@ -43068,7 +43108,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 190,
+      "community": 167,
       "norm_label": "composable model guidance",
       "id": "references_instructions_composable_model_guidance"
     },
@@ -43146,7 +43186,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 190,
+      "community": 167,
       "norm_label": "imperative model context registration",
       "id": "references_model_context_imperative_registration"
     },
@@ -43159,7 +43199,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 190,
+      "community": 167,
       "norm_label": "model context provider composition",
       "id": "references_model_context_provider_composition"
     },
@@ -44732,7 +44772,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 214,
+      "community": 7,
       "norm_label": "assistant stream event model",
       "id": "references_data_stream_stream_event_model"
     },
@@ -44875,7 +44915,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 214,
+      "community": 174,
       "norm_label": "render_gui ai sdk bridge",
       "id": "references_generative_ui_render_gui_bridge"
     },
@@ -44940,7 +44980,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 214,
+      "community": 174,
       "norm_label": "tool registry renderers",
       "id": "references_registry_components_tool_registry_renderers"
     },
@@ -44953,7 +44993,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 214,
+      "community": 174,
       "norm_label": "tool fallback renderer",
       "id": "references_registry_components_tool_fallback"
     },
@@ -44966,7 +45006,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 214,
+      "community": 174,
       "norm_label": "tool call group renderer",
       "id": "references_registry_components_tool_group"
     },
@@ -44979,7 +45019,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 214,
+      "community": 174,
       "norm_label": "custom tool call ui",
       "id": "references_tool_ui_custom_tool_ui"
     },
@@ -44992,7 +45032,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 214,
+      "community": 174,
       "norm_label": "tool call status model",
       "id": "references_tool_ui_tool_call_status"
     },
@@ -45005,7 +45045,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 214,
+      "community": 174,
       "norm_label": "tools component registration",
       "id": "references_toolkits_tools_component"
     },
@@ -51539,9 +51579,9 @@
       "confidence": "INFERRED",
       "confidence_score": 0.8,
       "source_file": "apps/agent-server/tests/agent/test_agent_export.py",
-      "source_location": "L36",
+      "source_location": "L35",
       "weight": 1.0,
-      "source": "agent_test_agent_export_test_make_agent_assembles_params_without_mcp_config",
+      "source": "agent_test_agent_export_test_make_agent_delegates_to_param_assembly",
       "target": "agent_agent_make_agent"
     },
     {
@@ -53387,7 +53427,7 @@
       "source_file": "apps/agent-server/tests/agent/test_agent_export.py",
       "source_location": "L30",
       "weight": 1.0,
-      "source": "agent_test_agent_export_test_make_agent_assembles_params_without_mcp_config",
+      "source": "agent_test_agent_export_test_make_agent_delegates_to_param_assembly",
       "target": "model_environment_modelenvironment"
     },
     {
@@ -54232,9 +54272,9 @@
       "source_file": "apps/agent-server/tests/agent/test_agent_export.py",
       "source_location": "L20",
       "weight": 1.0,
-      "confidence_score": 1.0,
       "source": "agent_test_agent_export",
-      "target": "agent_test_agent_export_test_make_agent_assembles_params_without_mcp_config"
+      "target": "agent_test_agent_export_test_make_agent_delegates_to_param_assembly",
+      "confidence_score": 1.0
     },
     {
       "relation": "contains",
@@ -54253,9 +54293,9 @@
       "source_file": "apps/agent-server/tests/agent/test_agent_export.py",
       "source_location": "L20",
       "weight": 1.0,
-      "confidence_score": 1.0,
-      "source": "agent_test_agent_export_test_make_agent_assembles_params_without_mcp_config",
-      "target": "monkeypatch"
+      "source": "agent_test_agent_export_test_make_agent_delegates_to_param_assembly",
+      "target": "monkeypatch",
+      "confidence_score": 1.0
     },
     {
       "relation": "references",
@@ -54516,16 +54556,6 @@
       "confidence_score": 1.0,
       "source": "agent_test_legacy_backend_removed",
       "target": "agent_test_legacy_backend_removed_test_legacy_backend_paths_are_removed"
-    },
-    {
-      "relation": "contains",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/agent-server/tests/agent/test_mcp.py",
-      "source_location": "L19",
-      "weight": 1.0,
-      "confidence_score": 1.0,
-      "source": "agent_test_mcp",
-      "target": "agent_test_mcp_test_agent_server_does_not_read_current_json_for_mcp_tools"
     },
     {
       "relation": "contains",
@@ -57853,17 +57883,6 @@
       "confidence": "INFERRED",
       "confidence_score": 0.8,
       "source_file": "apps/desktop-host/src-tauri/src/commands/agent_server.rs",
-      "source_location": "L9",
-      "weight": 1.0,
-      "source": "commands_agent_server_start_agent_server",
-      "target": "services_config_store_default_mcp_server_config_path"
-    },
-    {
-      "relation": "calls",
-      "context": "call",
-      "confidence": "INFERRED",
-      "confidence_score": 0.8,
-      "source_file": "apps/desktop-host/src-tauri/src/commands/agent_server.rs",
       "source_location": "L12",
       "weight": 1.0,
       "source": "commands_agent_server_start_agent_server",
@@ -58120,17 +58139,6 @@
       "context": "return_type",
       "confidence_score": 1.0,
       "source": "services_mcp_server_runtime_registry_mcpserverruntimeregistry_register",
-      "target": "result"
-    },
-    {
-      "relation": "references",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime_registry.rs",
-      "source_location": "L166",
-      "weight": 1.0,
-      "context": "return_type",
-      "confidence_score": 1.0,
-      "source": "services_mcp_server_runtime_registry_persist_mcp_config",
       "target": "result"
     },
     {
@@ -58572,6 +58580,39 @@
       "confidence_score": 1.0,
       "source": "tests_mcp_server_runtime_tests_fakemcpserveradapter_launch_spec",
       "target": "result"
+    },
+    {
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L92",
+      "weight": 1.0,
+      "context": "return_type",
+      "source": "tests_mcp_server_runtime_tests_readymcpserveradapter_health_spec",
+      "target": "result",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L72",
+      "weight": 1.0,
+      "context": "return_type",
+      "source": "tests_mcp_server_runtime_tests_readymcpserveradapter_install",
+      "target": "result",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L76",
+      "weight": 1.0,
+      "context": "return_type",
+      "source": "tests_mcp_server_runtime_tests_readymcpserveradapter_launch_spec",
+      "target": "result",
+      "confidence_score": 1.0
     },
     {
       "relation": "references",
@@ -59050,12 +59091,78 @@
       "relation": "references",
       "confidence": "EXTRACTED",
       "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L228",
+      "weight": 1.0,
+      "context": "return_type",
+      "source": "tests_mcp_server_runtime_tests_fake_initialize_response",
+      "target": "string",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L237",
+      "weight": 1.0,
+      "context": "return_type",
+      "source": "tests_mcp_server_runtime_tests_fake_initialized_response",
+      "target": "string",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L255",
+      "weight": 1.0,
+      "context": "return_type",
+      "source": "tests_mcp_server_runtime_tests_fake_json_response",
+      "target": "string",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L241",
+      "weight": 1.0,
+      "context": "return_type",
+      "source": "tests_mcp_server_runtime_tests_fake_tools_list_response",
+      "target": "string",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
       "source_location": "L40",
       "weight": 1.0,
       "context": "field",
       "confidence_score": 1.0,
       "source": "tests_mcp_server_runtime_tests_fakemcpserveradapter",
       "target": "string"
+    },
+    {
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L63",
+      "weight": 1.0,
+      "context": "field",
+      "source": "tests_mcp_server_runtime_tests_readymcpserveradapter",
+      "target": "string",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L212",
+      "weight": 1.0,
+      "context": "return_type",
+      "source": "tests_mcp_server_runtime_tests_spawn_fake_mcp_server",
+      "target": "string",
+      "confidence_score": 1.0
     },
     {
       "relation": "references",
@@ -59399,6 +59506,17 @@
       "confidence_score": 1.0,
       "source": "services_rfem_runtime_rfemruntime_official_config_ini_candidates",
       "target": "vec"
+    },
+    {
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L212",
+      "weight": 1.0,
+      "context": "parameter_type",
+      "source": "tests_mcp_server_runtime_tests_spawn_fake_mcp_server",
+      "target": "vec",
+      "confidence_score": 1.0
     },
     {
       "relation": "references",
@@ -60454,6 +60572,17 @@
     {
       "relation": "references",
       "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L263",
+      "weight": 1.0,
+      "context": "parameter_type",
+      "source": "tests_mcp_server_runtime_tests_restore_env",
+      "target": "option",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "references",
+      "confidence": "EXTRACTED",
       "source_file": "apps/desktop-host/src-tauri/tests/rfem_runtime_tests.rs",
       "source_location": "L326",
       "weight": 1.0,
@@ -60512,334 +60641,6 @@
       "confidence_score": 1.0,
       "source": "apps_desktop_host_src_tauri_src_main_rs_src_main",
       "target": "src_main_main"
-    },
-    {
-      "relation": "imports_from",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/desktop-host/src-tauri/src/services/config_store.rs",
-      "source_location": "L1",
-      "weight": 1.0,
-      "context": "import",
-      "confidence_score": 1.0,
-      "source": "services_config_store",
-      "target": "pathbuf"
-    },
-    {
-      "relation": "contains",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/desktop-host/src-tauri/src/services/config_store.rs",
-      "source_location": "L16",
-      "weight": 1.0,
-      "confidence_score": 1.0,
-      "source": "services_config_store",
-      "target": "services_config_store_default_mcp_server_config_path"
-    },
-    {
-      "relation": "contains",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/desktop-host/src-tauri/src/services/config_store.rs",
-      "source_location": "L3",
-      "weight": 1.0,
-      "confidence_score": 1.0,
-      "source": "services_config_store",
-      "target": "services_config_store_opendesign_data_dir"
-    },
-    {
-      "relation": "calls",
-      "context": "call",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/desktop-host/src-tauri/src/services/config_store.rs",
-      "source_location": "L17",
-      "weight": 1.0,
-      "confidence_score": 1.0,
-      "source": "services_config_store_default_mcp_server_config_path",
-      "target": "services_config_store_opendesign_data_dir"
-    },
-    {
-      "relation": "references",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/desktop-host/src-tauri/src/services/config_store.rs",
-      "source_location": "L3",
-      "weight": 1.0,
-      "context": "return_type",
-      "confidence_score": 1.0,
-      "source": "services_config_store_opendesign_data_dir",
-      "target": "pathbuf"
-    },
-    {
-      "relation": "references",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/desktop-host/src-tauri/src/services/config_store.rs",
-      "source_location": "L16",
-      "weight": 1.0,
-      "context": "return_type",
-      "confidence_score": 1.0,
-      "source": "services_config_store_default_mcp_server_config_path",
-      "target": "pathbuf"
-    },
-    {
-      "relation": "references",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime.rs",
-      "source_location": "L16",
-      "weight": 1.0,
-      "context": "field",
-      "confidence_score": 1.0,
-      "source": "services_mcp_server_runtime_mcpserverinstallresult",
-      "target": "pathbuf"
-    },
-    {
-      "relation": "references",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime.rs",
-      "source_location": "L10",
-      "weight": 1.0,
-      "context": "field",
-      "confidence_score": 1.0,
-      "source": "services_mcp_server_runtime_mcpserverprocessspec",
-      "target": "pathbuf"
-    },
-    {
-      "relation": "references",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/desktop-host/src-tauri/src/services/process_supervisor.rs",
-      "source_location": "L31",
-      "weight": 1.0,
-      "context": "field",
-      "confidence_score": 1.0,
-      "source": "services_process_supervisor_agentservercommand",
-      "target": "pathbuf"
-    },
-    {
-      "relation": "references",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/desktop-host/src-tauri/src/services/process_supervisor.rs",
-      "source_location": "L212",
-      "weight": 1.0,
-      "context": "generic_arg",
-      "confidence_score": 1.0,
-      "source": "services_process_supervisor_configured_path",
-      "target": "pathbuf"
-    },
-    {
-      "relation": "references",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/desktop-host/src-tauri/src/services/process_supervisor.rs",
-      "source_location": "L166",
-      "weight": 1.0,
-      "context": "return_type",
-      "confidence_score": 1.0,
-      "source": "services_process_supervisor_default_agent_server_cwd",
-      "target": "pathbuf"
-    },
-    {
-      "relation": "references",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/desktop-host/src-tauri/src/services/process_supervisor.rs",
-      "source_location": "L208",
-      "weight": 1.0,
-      "context": "return_type",
-      "confidence_score": 1.0,
-      "source": "services_process_supervisor_workspace_root",
-      "target": "pathbuf"
-    },
-    {
-      "relation": "references",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/desktop-host/src-tauri/src/services/rfem_runtime.rs",
-      "source_location": "L370",
-      "weight": 1.0,
-      "context": "generic_arg",
-      "confidence_score": 1.0,
-      "source": "services_rfem_runtime_configured_or_default",
-      "target": "pathbuf"
-    },
-    {
-      "relation": "references",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/desktop-host/src-tauri/src/services/rfem_runtime.rs",
-      "source_location": "L364",
-      "weight": 1.0,
-      "context": "generic_arg",
-      "confidence_score": 1.0,
-      "source": "services_rfem_runtime_configured_path",
-      "target": "pathbuf"
-    },
-    {
-      "relation": "references",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/desktop-host/src-tauri/src/services/rfem_runtime.rs",
-      "source_location": "L316",
-      "weight": 1.0,
-      "context": "return_type",
-      "confidence_score": 1.0,
-      "source": "services_rfem_runtime_configured_rfem_package_dir",
-      "target": "pathbuf"
-    },
-    {
-      "relation": "references",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/desktop-host/src-tauri/src/services/rfem_runtime.rs",
-      "source_location": "L280",
-      "weight": 1.0,
-      "context": "return_type",
-      "confidence_score": 1.0,
-      "source": "services_rfem_runtime_default_rfem_env_file_path",
-      "target": "pathbuf"
-    },
-    {
-      "relation": "references",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/desktop-host/src-tauri/src/services/rfem_runtime.rs",
-      "source_location": "L312",
-      "weight": 1.0,
-      "context": "return_type",
-      "confidence_score": 1.0,
-      "source": "services_rfem_runtime_default_rfem_package_dir",
-      "target": "pathbuf"
-    },
-    {
-      "relation": "references",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/desktop-host/src-tauri/src/services/rfem_runtime.rs",
-      "source_location": "L297",
-      "weight": 1.0,
-      "context": "return_type",
-      "confidence_score": 1.0,
-      "source": "services_rfem_runtime_default_rfem_python_path",
-      "target": "pathbuf"
-    },
-    {
-      "relation": "references",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/desktop-host/src-tauri/src/services/rfem_runtime.rs",
-      "source_location": "L374",
-      "weight": 1.0,
-      "context": "generic_arg",
-      "confidence_score": 1.0,
-      "source": "services_rfem_runtime_first_matching",
-      "target": "pathbuf"
-    },
-    {
-      "relation": "references",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/desktop-host/src-tauri/src/services/rfem_runtime.rs",
-      "source_location": "L349",
-      "weight": 1.0,
-      "context": "parameter_type",
-      "confidence_score": 1.0,
-      "source": "services_rfem_runtime_resolve_rfem_install_runtime_from",
-      "target": "pathbuf"
-    },
-    {
-      "relation": "references",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/desktop-host/src-tauri/src/services/rfem_runtime.rs",
-      "source_location": "L324",
-      "weight": 1.0,
-      "context": "parameter_type",
-      "confidence_score": 1.0,
-      "source": "services_rfem_runtime_resolve_rfem_runtime_from",
-      "target": "pathbuf"
-    },
-    {
-      "relation": "references",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/desktop-host/src-tauri/src/services/rfem_runtime.rs",
-      "source_location": "L223",
-      "weight": 1.0,
-      "context": "generic_arg",
-      "confidence_score": 1.0,
-      "source": "services_rfem_runtime_rfem_exe_path_from_entries",
-      "target": "pathbuf"
-    },
-    {
-      "relation": "references",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/desktop-host/src-tauri/src/services/rfem_runtime.rs",
-      "source_location": "L25",
-      "weight": 1.0,
-      "context": "field",
-      "confidence_score": 1.0,
-      "source": "services_rfem_runtime_rfeminstallruntime",
-      "target": "pathbuf"
-    },
-    {
-      "relation": "references",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/desktop-host/src-tauri/src/services/rfem_runtime.rs",
-      "source_location": "L167",
-      "weight": 1.0,
-      "context": "field",
-      "confidence_score": 1.0,
-      "source": "services_rfem_runtime_rfemmcpserverruntimeadapter",
-      "target": "pathbuf"
-    },
-    {
-      "relation": "references",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/desktop-host/src-tauri/src/services/rfem_runtime.rs",
-      "source_location": "L66",
-      "weight": 1.0,
-      "context": "field",
-      "confidence_score": 1.0,
-      "source": "services_rfem_runtime_rfemruntime",
-      "target": "pathbuf"
-    },
-    {
-      "relation": "references",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/desktop-host/src-tauri/src/services/rfem_runtime.rs",
-      "source_location": "L196",
-      "weight": 1.0,
-      "context": "generic_arg",
-      "confidence_score": 1.0,
-      "source": "services_rfem_runtime_rfemruntime_official_config_ini_candidates",
-      "target": "pathbuf"
-    },
-    {
-      "relation": "references",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/desktop-host/src-tauri/src/services/rfem_runtime.rs",
-      "source_location": "L320",
-      "weight": 1.0,
-      "context": "return_type",
-      "confidence_score": 1.0,
-      "source": "services_rfem_runtime_workspace_root",
-      "target": "pathbuf"
-    },
-    {
-      "relation": "imports_from",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/desktop-host/src-tauri/tests/agent_server_command_tests.rs",
-      "source_location": "L1",
-      "weight": 1.0,
-      "context": "import",
-      "confidence_score": 1.0,
-      "source": "tests_agent_server_command_tests",
-      "target": "pathbuf"
-    },
-    {
-      "relation": "references",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
-      "source_location": "L41",
-      "weight": 1.0,
-      "context": "field",
-      "confidence_score": 1.0,
-      "source": "tests_mcp_server_runtime_tests_fakemcpserveradapter",
-      "target": "pathbuf"
-    },
-    {
-      "relation": "calls",
-      "context": "call",
-      "confidence": "INFERRED",
-      "confidence_score": 0.8,
-      "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime_registry.rs",
-      "source_location": "L167",
-      "weight": 1.0,
-      "source": "services_mcp_server_runtime_registry_persist_mcp_config",
-      "target": "services_config_store_default_mcp_server_config_path"
     },
     {
       "relation": "contains",
@@ -61325,28 +61126,6 @@
       "target": "value"
     },
     {
-      "relation": "references",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime.rs",
-      "source_location": "L34",
-      "weight": 1.0,
-      "context": "return_type",
-      "confidence_score": 1.0,
-      "source": "services_mcp_server_runtime_official_mcp_config",
-      "target": "value"
-    },
-    {
-      "relation": "references",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime.rs",
-      "source_location": "L44",
-      "weight": 1.0,
-      "context": "return_type",
-      "confidence_score": 1.0,
-      "source": "services_mcp_server_runtime_official_mcp_config_document",
-      "target": "value"
-    },
-    {
       "relation": "calls",
       "context": "call",
       "confidence": "INFERRED",
@@ -61644,26 +61423,6 @@
       "target": "services_mcp_server_runtime_mcpserverruntimeadapter"
     },
     {
-      "relation": "contains",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime.rs",
-      "source_location": "L34",
-      "weight": 1.0,
-      "confidence_score": 1.0,
-      "source": "services_mcp_server_runtime",
-      "target": "services_mcp_server_runtime_official_mcp_config"
-    },
-    {
-      "relation": "contains",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime.rs",
-      "source_location": "L44",
-      "weight": 1.0,
-      "confidence_score": 1.0,
-      "source": "services_mcp_server_runtime",
-      "target": "services_mcp_server_runtime_official_mcp_config_document"
-    },
-    {
       "relation": "references",
       "confidence": "EXTRACTED",
       "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime.rs",
@@ -61706,6 +61465,17 @@
       "confidence_score": 1.0,
       "source": "services_mcp_server_runtime_mcpserverprocessspec",
       "target": "osstring"
+    },
+    {
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime.rs",
+      "source_location": "L10",
+      "weight": 1.0,
+      "context": "field",
+      "confidence_score": 1.0,
+      "source": "services_mcp_server_runtime_mcpserverprocessspec",
+      "target": "pathbuf"
     },
     {
       "relation": "references",
@@ -61754,6 +61524,270 @@
     {
       "relation": "references",
       "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime.rs",
+      "source_location": "L16",
+      "weight": 1.0,
+      "context": "field",
+      "confidence_score": 1.0,
+      "source": "services_mcp_server_runtime_mcpserverinstallresult",
+      "target": "pathbuf"
+    },
+    {
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/src/services/process_supervisor.rs",
+      "source_location": "L31",
+      "weight": 1.0,
+      "context": "field",
+      "confidence_score": 1.0,
+      "source": "services_process_supervisor_agentservercommand",
+      "target": "pathbuf"
+    },
+    {
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/src/services/process_supervisor.rs",
+      "source_location": "L212",
+      "weight": 1.0,
+      "context": "generic_arg",
+      "confidence_score": 1.0,
+      "source": "services_process_supervisor_configured_path",
+      "target": "pathbuf"
+    },
+    {
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/src/services/process_supervisor.rs",
+      "source_location": "L166",
+      "weight": 1.0,
+      "context": "return_type",
+      "confidence_score": 1.0,
+      "source": "services_process_supervisor_default_agent_server_cwd",
+      "target": "pathbuf"
+    },
+    {
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/src/services/process_supervisor.rs",
+      "source_location": "L208",
+      "weight": 1.0,
+      "context": "return_type",
+      "confidence_score": 1.0,
+      "source": "services_process_supervisor_workspace_root",
+      "target": "pathbuf"
+    },
+    {
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/src/services/rfem_runtime.rs",
+      "source_location": "L370",
+      "weight": 1.0,
+      "context": "generic_arg",
+      "confidence_score": 1.0,
+      "source": "services_rfem_runtime_configured_or_default",
+      "target": "pathbuf"
+    },
+    {
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/src/services/rfem_runtime.rs",
+      "source_location": "L364",
+      "weight": 1.0,
+      "context": "generic_arg",
+      "confidence_score": 1.0,
+      "source": "services_rfem_runtime_configured_path",
+      "target": "pathbuf"
+    },
+    {
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/src/services/rfem_runtime.rs",
+      "source_location": "L316",
+      "weight": 1.0,
+      "context": "return_type",
+      "confidence_score": 1.0,
+      "source": "services_rfem_runtime_configured_rfem_package_dir",
+      "target": "pathbuf"
+    },
+    {
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/src/services/rfem_runtime.rs",
+      "source_location": "L280",
+      "weight": 1.0,
+      "context": "return_type",
+      "confidence_score": 1.0,
+      "source": "services_rfem_runtime_default_rfem_env_file_path",
+      "target": "pathbuf"
+    },
+    {
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/src/services/rfem_runtime.rs",
+      "source_location": "L312",
+      "weight": 1.0,
+      "context": "return_type",
+      "confidence_score": 1.0,
+      "source": "services_rfem_runtime_default_rfem_package_dir",
+      "target": "pathbuf"
+    },
+    {
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/src/services/rfem_runtime.rs",
+      "source_location": "L297",
+      "weight": 1.0,
+      "context": "return_type",
+      "confidence_score": 1.0,
+      "source": "services_rfem_runtime_default_rfem_python_path",
+      "target": "pathbuf"
+    },
+    {
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/src/services/rfem_runtime.rs",
+      "source_location": "L374",
+      "weight": 1.0,
+      "context": "generic_arg",
+      "confidence_score": 1.0,
+      "source": "services_rfem_runtime_first_matching",
+      "target": "pathbuf"
+    },
+    {
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/src/services/rfem_runtime.rs",
+      "source_location": "L349",
+      "weight": 1.0,
+      "context": "parameter_type",
+      "confidence_score": 1.0,
+      "source": "services_rfem_runtime_resolve_rfem_install_runtime_from",
+      "target": "pathbuf"
+    },
+    {
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/src/services/rfem_runtime.rs",
+      "source_location": "L324",
+      "weight": 1.0,
+      "context": "parameter_type",
+      "confidence_score": 1.0,
+      "source": "services_rfem_runtime_resolve_rfem_runtime_from",
+      "target": "pathbuf"
+    },
+    {
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/src/services/rfem_runtime.rs",
+      "source_location": "L223",
+      "weight": 1.0,
+      "context": "generic_arg",
+      "confidence_score": 1.0,
+      "source": "services_rfem_runtime_rfem_exe_path_from_entries",
+      "target": "pathbuf"
+    },
+    {
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/src/services/rfem_runtime.rs",
+      "source_location": "L25",
+      "weight": 1.0,
+      "context": "field",
+      "confidence_score": 1.0,
+      "source": "services_rfem_runtime_rfeminstallruntime",
+      "target": "pathbuf"
+    },
+    {
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/src/services/rfem_runtime.rs",
+      "source_location": "L167",
+      "weight": 1.0,
+      "context": "field",
+      "confidence_score": 1.0,
+      "source": "services_rfem_runtime_rfemmcpserverruntimeadapter",
+      "target": "pathbuf"
+    },
+    {
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/src/services/rfem_runtime.rs",
+      "source_location": "L66",
+      "weight": 1.0,
+      "context": "field",
+      "confidence_score": 1.0,
+      "source": "services_rfem_runtime_rfemruntime",
+      "target": "pathbuf"
+    },
+    {
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/src/services/rfem_runtime.rs",
+      "source_location": "L196",
+      "weight": 1.0,
+      "context": "generic_arg",
+      "confidence_score": 1.0,
+      "source": "services_rfem_runtime_rfemruntime_official_config_ini_candidates",
+      "target": "pathbuf"
+    },
+    {
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/src/services/rfem_runtime.rs",
+      "source_location": "L320",
+      "weight": 1.0,
+      "context": "return_type",
+      "confidence_score": 1.0,
+      "source": "services_rfem_runtime_workspace_root",
+      "target": "pathbuf"
+    },
+    {
+      "relation": "imports_from",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/tests/agent_server_command_tests.rs",
+      "source_location": "L1",
+      "weight": 1.0,
+      "context": "import",
+      "confidence_score": 1.0,
+      "source": "tests_agent_server_command_tests",
+      "target": "pathbuf"
+    },
+    {
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L41",
+      "weight": 1.0,
+      "context": "field",
+      "confidence_score": 1.0,
+      "source": "tests_mcp_server_runtime_tests_fakemcpserveradapter",
+      "target": "pathbuf"
+    },
+    {
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L64",
+      "weight": 1.0,
+      "context": "field",
+      "source": "tests_mcp_server_runtime_tests_readymcpserveradapter",
+      "target": "pathbuf",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L263",
+      "weight": 1.0,
+      "context": "generic_arg",
+      "source": "tests_mcp_server_runtime_tests_restore_env",
+      "target": "osstring",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "references",
+      "confidence": "EXTRACTED",
       "source_file": "apps/desktop-host/src-tauri/tests/rfem_runtime_tests.rs",
       "source_location": "L326",
       "weight": 1.0,
@@ -61783,6 +61817,17 @@
       "confidence_score": 1.0,
       "source": "tests_mcp_server_runtime_tests_fakemcpserveradapter_install",
       "target": "services_mcp_server_runtime_mcpserverinstallresult"
+    },
+    {
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L72",
+      "weight": 1.0,
+      "context": "generic_arg",
+      "source": "tests_mcp_server_runtime_tests_readymcpserveradapter_install",
+      "target": "services_mcp_server_runtime_mcpserverinstallresult",
+      "confidence_score": 1.0
     },
     {
       "relation": "references",
@@ -61820,6 +61865,17 @@
     {
       "relation": "references",
       "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L76",
+      "weight": 1.0,
+      "context": "generic_arg",
+      "source": "tests_mcp_server_runtime_tests_readymcpserveradapter_launch_spec",
+      "target": "services_mcp_server_runtime_mcpserverlaunchspec",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "references",
+      "confidence": "EXTRACTED",
       "source_file": "apps/desktop-host/src-tauri/src/services/rfem_runtime.rs",
       "source_location": "L251",
       "weight": 1.0,
@@ -61840,26 +61896,15 @@
       "target": "services_mcp_server_runtime_mcpserverhealthspec"
     },
     {
-      "relation": "calls",
-      "context": "call",
-      "confidence": "INFERRED",
-      "confidence_score": 0.8,
-      "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime_registry.rs",
-      "source_location": "L155",
-      "weight": 1.0,
-      "source": "services_mcp_server_runtime_registry_persist_mcp_config",
-      "target": "services_mcp_server_runtime_official_mcp_config_document"
-    },
-    {
-      "relation": "calls",
-      "context": "call",
-      "confidence": "INFERRED",
-      "confidence_score": 0.8,
+      "relation": "references",
+      "confidence": "EXTRACTED",
       "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
-      "source_location": "L17",
+      "source_location": "L92",
       "weight": 1.0,
-      "source": "tests_mcp_server_runtime_tests_running_mcp_server_exports_only_official_mcp_config",
-      "target": "services_mcp_server_runtime_official_mcp_config_document"
+      "context": "generic_arg",
+      "source": "tests_mcp_server_runtime_tests_readymcpserveradapter_health_spec",
+      "target": "services_mcp_server_runtime_mcpserverhealthspec",
+      "confidence_score": 1.0
     },
     {
       "relation": "inherits",
@@ -61935,6 +61980,16 @@
       "target": "services_mcp_server_runtime_mcpserverruntimeadapter"
     },
     {
+      "relation": "implements",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L67",
+      "weight": 1.0,
+      "source": "tests_mcp_server_runtime_tests_readymcpserveradapter",
+      "target": "services_mcp_server_runtime_mcpserverruntimeadapter",
+      "confidence_score": 1.0
+    },
+    {
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime_registry.rs",
@@ -61993,16 +62048,6 @@
       "confidence_score": 1.0,
       "source": "services_mcp_server_runtime_registry",
       "target": "services_mcp_server_runtime_registry_mcpserverruntimeregistry"
-    },
-    {
-      "relation": "contains",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime_registry.rs",
-      "source_location": "L166",
-      "weight": 1.0,
-      "confidence_score": 1.0,
-      "source": "services_mcp_server_runtime_registry",
-      "target": "services_mcp_server_runtime_registry_persist_mcp_config"
     },
     {
       "relation": "contains",
@@ -62665,17 +62710,6 @@
       "context": "call",
       "confidence": "EXTRACTED",
       "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime_registry.rs",
-      "source_location": "L129",
-      "weight": 1.0,
-      "confidence_score": 1.0,
-      "source": "services_mcp_server_runtime_registry_start_mcp_server_with_registry",
-      "target": "services_mcp_server_runtime_registry_persist_mcp_config"
-    },
-    {
-      "relation": "calls",
-      "context": "call",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime_registry.rs",
       "source_location": "L130",
       "weight": 1.0,
       "confidence_score": 1.0,
@@ -62743,6 +62777,17 @@
       "confidence": "INFERRED",
       "confidence_score": 0.8,
       "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L122",
+      "weight": 1.0,
+      "source": "tests_mcp_server_runtime_tests_start_does_not_write_desktop_mcp_config_file",
+      "target": "services_mcp_server_runtime_registry_start_mcp_server_with_registry"
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "INFERRED",
+      "confidence_score": 0.8,
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
       "source_location": "L126",
       "weight": 1.0,
       "source": "tests_mcp_server_runtime_tests_start_stop_and_health_return_lifecycle_snapshots",
@@ -62758,17 +62803,6 @@
       "confidence_score": 1.0,
       "source": "services_mcp_server_runtime_registry_start_mcp_server_with_registry_and_logs",
       "target": "services_mcp_server_runtime_registry_error_snapshot"
-    },
-    {
-      "relation": "calls",
-      "context": "call",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/desktop-host/src-tauri/src/services/mcp_server_runtime_registry.rs",
-      "source_location": "L198",
-      "weight": 1.0,
-      "confidence_score": 1.0,
-      "source": "services_mcp_server_runtime_registry_start_mcp_server_with_registry_and_logs",
-      "target": "services_mcp_server_runtime_registry_persist_mcp_config"
     },
     {
       "relation": "calls",
@@ -63319,9 +63353,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L160",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_test_visibility_snapshot_lists_all_tools_with_enabled_state",
-      "target": "path",
-      "confidence_score": 1.0
+      "target": "path"
     },
     {
       "relation": "references",
@@ -63813,7 +63847,7 @@
       "source_file": "apps/desktop-host/src-tauri/tests/agent_server_command_tests.rs",
       "source_location": "L5",
       "weight": 1.0,
-      "source": "tests_agent_server_command_tests_agent_server_environment_does_not_inject_desktop_mcp_config_path",
+      "source": "tests_agent_server_command_tests_agent_server_environment_does_not_inject_legacy_desktop_state_paths",
       "target": "services_process_supervisor_agent_server_environment"
     },
     {
@@ -65267,9 +65301,9 @@
       "source_file": "apps/desktop-host/src-tauri/tests/agent_server_command_tests.rs",
       "source_location": "L4",
       "weight": 1.0,
-      "confidence_score": 1.0,
       "source": "tests_agent_server_command_tests",
-      "target": "tests_agent_server_command_tests_agent_server_environment_does_not_inject_desktop_mcp_config_path"
+      "target": "tests_agent_server_command_tests_agent_server_environment_does_not_inject_legacy_desktop_state_paths",
+      "confidence_score": 1.0
     },
     {
       "relation": "contains",
@@ -65376,6 +65410,46 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L228",
+      "weight": 1.0,
+      "source": "tests_mcp_server_runtime_tests",
+      "target": "tests_mcp_server_runtime_tests_fake_initialize_response",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L237",
+      "weight": 1.0,
+      "source": "tests_mcp_server_runtime_tests",
+      "target": "tests_mcp_server_runtime_tests_fake_initialized_response",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L255",
+      "weight": 1.0,
+      "source": "tests_mcp_server_runtime_tests",
+      "target": "tests_mcp_server_runtime_tests_fake_json_response",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L241",
+      "weight": 1.0,
+      "source": "tests_mcp_server_runtime_tests",
+      "target": "tests_mcp_server_runtime_tests_fake_tools_list_response",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
       "source_location": "L39",
       "weight": 1.0,
       "confidence_score": 1.0,
@@ -65396,6 +65470,16 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L61",
+      "weight": 1.0,
+      "source": "tests_mcp_server_runtime_tests",
+      "target": "tests_mcp_server_runtime_tests_readymcpserveradapter",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
       "source_location": "L146",
       "weight": 1.0,
       "confidence_score": 1.0,
@@ -65406,11 +65490,31 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
-      "source_location": "L28",
+      "source_location": "L263",
       "weight": 1.0,
-      "confidence_score": 1.0,
       "source": "tests_mcp_server_runtime_tests",
-      "target": "tests_mcp_server_runtime_tests_running_mcp_server_exports_only_official_mcp_config"
+      "target": "tests_mcp_server_runtime_tests_restore_env",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L212",
+      "weight": 1.0,
+      "source": "tests_mcp_server_runtime_tests",
+      "target": "tests_mcp_server_runtime_tests_spawn_fake_mcp_server",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L101",
+      "weight": 1.0,
+      "source": "tests_mcp_server_runtime_tests",
+      "target": "tests_mcp_server_runtime_tests_start_does_not_write_desktop_mcp_config_file",
+      "confidence_score": 1.0
     },
     {
       "relation": "contains",
@@ -65461,6 +65565,101 @@
       "confidence_score": 1.0,
       "source": "tests_mcp_server_runtime_tests_fakemcpserveradapter",
       "target": "tests_mcp_server_runtime_tests_fakemcpserveradapter_server_id"
+    },
+    {
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L92",
+      "weight": 1.0,
+      "source": "tests_mcp_server_runtime_tests_readymcpserveradapter",
+      "target": "tests_mcp_server_runtime_tests_readymcpserveradapter_health_spec",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L72",
+      "weight": 1.0,
+      "source": "tests_mcp_server_runtime_tests_readymcpserveradapter",
+      "target": "tests_mcp_server_runtime_tests_readymcpserveradapter_install",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L76",
+      "weight": 1.0,
+      "source": "tests_mcp_server_runtime_tests_readymcpserveradapter",
+      "target": "tests_mcp_server_runtime_tests_readymcpserveradapter_launch_spec",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L68",
+      "weight": 1.0,
+      "source": "tests_mcp_server_runtime_tests_readymcpserveradapter",
+      "target": "tests_mcp_server_runtime_tests_readymcpserveradapter_server_id",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L126",
+      "weight": 1.0,
+      "source": "tests_mcp_server_runtime_tests_start_does_not_write_desktop_mcp_config_file",
+      "target": "tests_mcp_server_runtime_tests_restore_env",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L106",
+      "weight": 1.0,
+      "source": "tests_mcp_server_runtime_tests_start_does_not_write_desktop_mcp_config_file",
+      "target": "tests_mcp_server_runtime_tests_spawn_fake_mcp_server",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L212",
+      "weight": 1.0,
+      "context": "return_type",
+      "source": "tests_mcp_server_runtime_tests_spawn_fake_mcp_server",
+      "target": "joinhandle",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/tests/rfem_runtime_tests.rs",
+      "source_location": "L187",
+      "weight": 1.0,
+      "context": "return_type",
+      "confidence_score": 1.0,
+      "source": "tests_rfem_runtime_tests_spawn_fake_mcp_server",
+      "target": "joinhandle"
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs",
+      "source_location": "L250",
+      "weight": 1.0,
+      "source": "tests_mcp_server_runtime_tests_fake_tools_list_response",
+      "target": "tests_mcp_server_runtime_tests_fake_json_response",
+      "confidence_score": 1.0
     },
     {
       "relation": "contains",
@@ -65745,17 +65944,6 @@
       "confidence_score": 1.0,
       "source": "tests_rfem_runtime_tests_mcp_readiness_rejects_open_port_without_tools_list",
       "target": "tests_rfem_runtime_tests_spawn_fake_mcp_server"
-    },
-    {
-      "relation": "references",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/desktop-host/src-tauri/tests/rfem_runtime_tests.rs",
-      "source_location": "L187",
-      "weight": 1.0,
-      "context": "return_type",
-      "confidence_score": 1.0,
-      "source": "tests_rfem_runtime_tests_spawn_fake_mcp_server",
-      "target": "joinhandle"
     },
     {
       "relation": "calls",
@@ -76739,9 +76927,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp/tools.py",
       "source_location": "L18",
       "weight": 0.8,
+      "confidence_score": 0.5,
       "source": "dlubal_rfem_mcp_tools_rfemtooldefinition",
-      "target": "dlubal_rfem_mcp_session_rfemsession",
-      "confidence_score": 0.5
+      "target": "dlubal_rfem_mcp_session_rfemsession"
     },
     {
       "relation": "uses",
@@ -77015,9 +77203,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp/tools.py",
       "source_location": "L19",
       "weight": 0.8,
+      "confidence_score": 0.5,
       "source": "dlubal_rfem_mcp_tools_rfemtooldefinition",
-      "target": "dlubal_rfem_mcp_settings_settings",
-      "confidence_score": 0.5
+      "target": "dlubal_rfem_mcp_settings_settings"
     },
     {
       "relation": "calls",
@@ -77175,9 +77363,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp/tools.py",
       "source_location": "L26",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "dlubal_rfem_mcp_tools",
-      "target": "dlubal_rfem_mcp_tools_rfemtooldefinition",
-      "confidence_score": 1.0
+      "target": "dlubal_rfem_mcp_tools_rfemtooldefinition"
     },
     {
       "relation": "references",
@@ -77398,9 +77586,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L160",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app",
-      "target": "tests_test_app_test_visibility_snapshot_lists_all_tools_with_enabled_state",
-      "confidence_score": 1.0
+      "target": "tests_test_app_test_visibility_snapshot_lists_all_tools_with_enabled_state"
     },
     {
       "relation": "calls",
@@ -77508,9 +77696,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L164",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_test_visibility_snapshot_lists_all_tools_with_enabled_state",
-      "target": "tests_test_app_make_settings",
-      "confidence_score": 1.0
+      "target": "tests_test_app_make_settings"
     },
     {
       "relation": "method",
@@ -77661,9 +77849,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L165",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_test_visibility_snapshot_lists_all_tools_with_enabled_state",
-      "target": "tests_test_app_make_session",
-      "confidence_score": 1.0
+      "target": "tests_test_app_make_session"
     },
     {
       "relation": "calls",
@@ -100498,11 +100686,11 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "docs/superpowers/plans/2026-06-27-agent-server-mainline-foundation.md",
-      "source_location": "L709",
+      "source_location": "L707",
       "weight": 1.0,
-      "confidence_score": 1.0,
       "source": "plans_2026_06_27_agent_server_mainline_foundation_agent_server_\u4e3b\u7ebf\u57fa\u7840\u5b9e\u65bd\u8ba1\u5212",
-      "target": "plans_2026_06_27_agent_server_mainline_foundation_\u4efb\u52a1_5_\u53ea\u4ece\u5b98\u65b9_server_config_\u52a0\u8f7d_mcp_tools"
+      "target": "plans_2026_06_27_agent_server_mainline_foundation_\u4efb\u52a1_5_\u56fa\u5b9a_endpoint_\u7684_runtime_mcp_discovery",
+      "confidence_score": 1.0
     },
     {
       "relation": "contains",
@@ -100960,9 +101148,9 @@
       "source_file": "docs/superpowers/plans/2026-06-27-mcp-desktop-control-plane-e2e.md",
       "source_location": "L129",
       "weight": 1.0,
-      "confidence_score": 1.0,
       "source": "plans_2026_06_27_mcp_desktop_control_plane_e2e_mcp_desktop_\u63a7\u5236\u9762_e2e_\u5b9e\u65bd\u8ba1\u5212",
-      "target": "plans_2026_06_27_mcp_desktop_control_plane_e2e_\u4efb\u52a1_2_\u8ba9_mcp_server_runtime_\u8f93\u51fa\u5b98\u65b9_mcp_config"
+      "target": "plans_2026_06_27_mcp_desktop_control_plane_e2e_\u4efb\u52a1_2_\u8ba9_mcp_server_runtime_\u4fdd\u6301\u751f\u547d\u5468\u671f\u8fb9\u754c",
+      "confidence_score": 1.0
     },
     {
       "relation": "contains",
