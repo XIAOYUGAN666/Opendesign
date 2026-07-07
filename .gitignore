@@ -16,6 +16,7 @@ vite.config.d.ts
 .uv-cache/
 output/
 mcp.json
+.mcp.json
 .env*
 !.env.example
 !**/.env.example
