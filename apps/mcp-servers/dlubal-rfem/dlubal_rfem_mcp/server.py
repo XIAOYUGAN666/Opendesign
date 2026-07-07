@@ -65,8 +65,8 @@ def create_app(
     app = FastMCP(
         PROVIDER_ID,
         instructions=(
-            "RFEM 6 MCP server. Use dlubal_rfem_inspect_rfem_api to discover "
-            "exact installed API names, then dlubal_rfem_run_rfem_script to "
+            "RFEM 6 MCP server. Use inspect_rfem_api to discover "
+            "exact installed API names, then run_rfem_script to "
             "execute Python against the running RFEM gRPC API."
         ),
     )

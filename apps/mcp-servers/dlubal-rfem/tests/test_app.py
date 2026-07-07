@@ -50,10 +50,16 @@ async def list_tools_by_name(app) -> dict[str, object]:
 
 def test_tool_names_define_fastmcp_provider_contract() -> None:
     assert TOOL_NAMES == (
-        "dlubal_rfem_health_check",
-        "dlubal_rfem_run_rfem_script",
-        "dlubal_rfem_inspect_rfem_api",
+        "health_check",
+        "run_rfem_script",
+        "inspect_rfem_api",
     )
+
+
+def test_tool_names_do_not_expose_prefixed_aliases() -> None:
+    assert "dlubal_rfem_health_check" not in TOOL_NAMES
+    assert "dlubal_rfem_run_rfem_script" not in TOOL_NAMES
+    assert "dlubal_rfem_inspect_rfem_api" not in TOOL_NAMES
 
 
 def test_fastmcp_app_is_named_for_desktop_provider() -> None:
@@ -88,10 +94,10 @@ async def test_rfem_tools_expose_annotations_and_tags(tmp_path: Path) -> None:
         assert tools[name].tags, name
         assert "rfem" in tools[name].tags
 
-    assert tools["dlubal_rfem_health_check"].annotations.readOnlyHint is True
-    assert tools["dlubal_rfem_inspect_rfem_api"].annotations.readOnlyHint is True
+    assert tools["health_check"].annotations.readOnlyHint is True
+    assert tools["inspect_rfem_api"].annotations.readOnlyHint is True
 
-    script = tools["dlubal_rfem_run_rfem_script"].annotations
+    script = tools["run_rfem_script"].annotations
     assert script.readOnlyHint is False
     assert script.destructiveHint is True
 
@@ -107,13 +113,13 @@ async def test_rfem_tools_have_visibility_group_tags(tmp_path: Path) -> None:
     tools = await list_tools_by_name(app)
 
     assert {"rfem", "read", "health"}.issubset(
-        tools["dlubal_rfem_health_check"].tags
+        tools["health_check"].tags
     )
     assert {"rfem", "read", "schema"}.issubset(
-        tools["dlubal_rfem_inspect_rfem_api"].tags
+        tools["inspect_rfem_api"].tags
     )
     assert {"rfem", "execute", "script", "destructive"}.issubset(
-        tools["dlubal_rfem_run_rfem_script"].tags
+        tools["run_rfem_script"].tags
     )
 
 
@@ -125,15 +131,15 @@ async def test_fastmcp_visibility_disable_and_enable_tool(tmp_path: Path) -> Non
         api_inspector=lambda query: query,
     )
 
-    app.disable(names={"dlubal_rfem_run_rfem_script"}, components={"tool"})
+    app.disable(names={"run_rfem_script"}, components={"tool"})
     disabled_tools = await list_tools_by_name(app)
 
-    assert "dlubal_rfem_run_rfem_script" not in disabled_tools
+    assert "run_rfem_script" not in disabled_tools
 
-    app.enable(names={"dlubal_rfem_run_rfem_script"}, components={"tool"})
+    app.enable(names={"run_rfem_script"}, components={"tool"})
     enabled_tools = await list_tools_by_name(app)
 
-    assert "dlubal_rfem_run_rfem_script" in enabled_tools
+    assert "run_rfem_script" in enabled_tools
 
 
 @pytest.mark.asyncio
@@ -143,11 +149,11 @@ async def test_disabled_tool_cannot_be_called(tmp_path: Path) -> None:
         session=make_session(),
         api_inspector=lambda query: query,
     )
-    app.disable(names={"dlubal_rfem_run_rfem_script"}, components={"tool"})
+    app.disable(names={"run_rfem_script"}, components={"tool"})
 
     async with Client(app) as client:
         result = await client.call_tool(
-            "dlubal_rfem_run_rfem_script",
+            "run_rfem_script",
             {"code": "print('blocked')"},
             raise_on_error=False,
         )
@@ -164,16 +170,16 @@ async def test_visibility_snapshot_lists_all_tools_with_enabled_state(
         session=make_session(),
         api_inspector=lambda query: query,
     )
-    app.disable(names={"dlubal_rfem_run_rfem_script"}, components={"tool"})
+    app.disable(names={"run_rfem_script"}, components={"tool"})
 
     snapshot = await app_visibility_snapshot(app)
     tools = {tool["name"]: tool for tool in snapshot["tools"]}
 
     assert snapshot["serverId"] == PROVIDER_ID
     assert set(tools) == set(TOOL_NAMES)
-    assert tools["dlubal_rfem_health_check"]["enabled"] is True
-    assert tools["dlubal_rfem_inspect_rfem_api"]["enabled"] is True
-    assert tools["dlubal_rfem_run_rfem_script"]["enabled"] is False
+    assert tools["health_check"]["enabled"] is True
+    assert tools["inspect_rfem_api"]["enabled"] is True
+    assert tools["run_rfem_script"]["enabled"] is False
     assert all(tool["key"] == "tool:" + tool["name"] for tool in snapshot["tools"])
 
 
@@ -190,7 +196,7 @@ async def test_inspect_rfem_api_delegates_to_installed_api_inspector(
 
     async with Client(app) as client:
         result = await client.call_tool(
-            "dlubal_rfem_inspect_rfem_api", {"query": "LoadCase"}
+            "inspect_rfem_api", {"query": "LoadCase"}
         )
 
     assert result.data == "LoadCase fields"
@@ -219,7 +225,7 @@ async def test_run_rfem_script_executes_in_tools_with_session(tmp_path: Path) ->
 
     async with Client(app) as client:
         result = await client.call_tool(
-            "dlubal_rfem_run_rfem_script",
+            "run_rfem_script",
             {"code": "print(app.value(), rfem.answer)"},
         )
 
@@ -239,7 +245,7 @@ async def test_run_rfem_script_uses_official_sandbox_surface(tmp_path: Path) -> 
 
     async with Client(app) as client:
         result = await client.call_tool(
-            "dlubal_rfem_run_rfem_script",
+            "run_rfem_script",
             {"code": "print(getattr(app, 'value')())"},
         )
 
@@ -258,7 +264,7 @@ async def test_run_rfem_script_returns_runtime_error_text(tmp_path: Path) -> Non
 
     async with Client(app) as client:
         result = await client.call_tool(
-            "dlubal_rfem_run_rfem_script",
+            "run_rfem_script",
             {"code": "raise ValueError('visible-details')"},
         )
 

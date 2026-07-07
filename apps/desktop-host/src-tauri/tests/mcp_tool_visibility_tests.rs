@@ -12,10 +12,7 @@ fn visibility_control_path_is_local_fastmcp_route() {
 
 #[test]
 fn visibility_request_body_uses_tool_name_and_enabled_flag() {
-    let body = visibility_request_body("dlubal_rfem_run_rfem_script", false);
+    let body = visibility_request_body("run_rfem_script", false);
 
-    assert_eq!(
-        body,
-        r#"{"toolName":"dlubal_rfem_run_rfem_script","enabled":false}"#
-    );
+    assert_eq!(body, r#"{"toolName":"run_rfem_script","enabled":false}"#);
 }

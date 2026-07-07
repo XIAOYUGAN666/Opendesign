@@ -118,7 +118,7 @@ describe("commands", () => {
 
     await expect(listMcpTools("server-a")).resolves.toBe(snapshot);
     await expect(
-      setMcpToolVisibility("server-a", "dlubal_rfem_run_rfem_script", false),
+      setMcpToolVisibility("server-a", "run_rfem_script", false),
     ).resolves.toBe(snapshot);
 
     expect(invoke).toHaveBeenNthCalledWith(1, "list_mcp_tools", {
@@ -126,7 +126,7 @@ describe("commands", () => {
     });
     expect(invoke).toHaveBeenNthCalledWith(2, "set_mcp_tool_visibility", {
       serverId: "server-a",
-      toolName: "dlubal_rfem_run_rfem_script",
+      toolName: "run_rfem_script",
       enabled: false,
     });
   });

@@ -58,7 +58,7 @@ describe("ToolFallback", () => {
   it("shows incomplete tool errors after expanding", async () => {
     const user = userEvent.setup();
     renderToolFallback({
-      toolName: "dlubal_rfem_run_rfem_script",
+      toolName: "run_rfem_script",
       argsText: '{"script":"raise RuntimeError(\\"RFEM failed\\")"}',
       status: { type: "incomplete", reason: "error", error: "RFEM failed" },
     });

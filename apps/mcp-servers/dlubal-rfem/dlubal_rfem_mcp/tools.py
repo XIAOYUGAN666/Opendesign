@@ -45,25 +45,25 @@ def destructive_annotations(title: str) -> ToolAnnotations:
 
 
 TOOL_DEFINITIONS = {
-    "dlubal_rfem_health_check": RfemToolDefinition(
-        name="dlubal_rfem_health_check",
+    "health_check": RfemToolDefinition(
+        name="health_check",
         description="Read MCP server and RFEM connection health.",
         annotations=read_annotations("Read RFEM health"),
         tags={"rfem", "read", "health"},
     ),
-    "dlubal_rfem_run_rfem_script": RfemToolDefinition(
-        name="dlubal_rfem_run_rfem_script",
+    "run_rfem_script": RfemToolDefinition(
+        name="run_rfem_script",
         description=(
             "Execute Python against the running RFEM 6 API. "
             "Available objects are app, rfem, common, and math. Use "
-            "dlubal_rfem_inspect_rfem_api first to confirm exact classes, "
+            "inspect_rfem_api first to confirm exact classes, "
             "field names, enum values, and app method signatures."
         ),
         annotations=destructive_annotations("Run RFEM script"),
         tags={"rfem", "execute", "script", "destructive"},
     ),
-    "dlubal_rfem_inspect_rfem_api": RfemToolDefinition(
-        name="dlubal_rfem_inspect_rfem_api",
+    "inspect_rfem_api": RfemToolDefinition(
+        name="inspect_rfem_api",
         description=(
             "Look up exact RFEM API field names, enum values, object paths, "
             "and app method signatures from the installed dlubal.api package. "
@@ -91,7 +91,7 @@ def register_tools(
     rfem_module: Any | None = None,
     common_module: Any | None = None,
 ) -> None:
-    health_tool = TOOL_DEFINITIONS["dlubal_rfem_health_check"]
+    health_tool = TOOL_DEFINITIONS["health_check"]
 
     @app.tool(
         name=health_tool.name,
@@ -107,7 +107,7 @@ def register_tools(
             available_tools=TOOL_NAMES,
         )
 
-    script_tool = TOOL_DEFINITIONS["dlubal_rfem_run_rfem_script"]
+    script_tool = TOOL_DEFINITIONS["run_rfem_script"]
 
     @app.tool(
         name=script_tool.name,
@@ -181,7 +181,7 @@ def register_tools(
         except Exception as exc:
             return f"CRITICAL: Could not connect to RFEM. Is it running? Error: {exc}"
 
-    inspect_tool = TOOL_DEFINITIONS["dlubal_rfem_inspect_rfem_api"]
+    inspect_tool = TOOL_DEFINITIONS["inspect_rfem_api"]
 
     @app.tool(
         name=inspect_tool.name,

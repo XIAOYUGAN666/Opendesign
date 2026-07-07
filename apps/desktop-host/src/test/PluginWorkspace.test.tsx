@@ -126,16 +126,16 @@ describe("plugin workspace", () => {
     };
     mocks.visibleTools = [
       {
-        key: "tool:dlubal_rfem_health_check",
-        name: "dlubal_rfem_health_check",
+        key: "tool:health_check",
+        name: "health_check",
         title: "Read RFEM health",
         description: "Read MCP server and RFEM connection health.",
         tags: ["rfem", "read", "health"],
         enabled: true,
       },
       {
-        key: "tool:dlubal_rfem_run_rfem_script",
-        name: "dlubal_rfem_run_rfem_script",
+        key: "tool:run_rfem_script",
+        name: "run_rfem_script",
         title: "Run RFEM script",
         description: "Execute validated Python with app, rfem, and math.",
         tags: ["rfem", "execute", "script", "destructive"],
@@ -149,19 +149,19 @@ describe("plugin workspace", () => {
     expect(screen.getByText("Read RFEM health")).toBeInTheDocument();
     expect(screen.getByText("Run RFEM script")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("switch", { name: "禁用 dlubal_rfem_health_check" }));
+    await user.click(screen.getByRole("switch", { name: "禁用 health_check" }));
 
     expect(mocks.setToolVisibility).toHaveBeenCalledWith(
       RFEM_SERVER_ID,
-      "dlubal_rfem_health_check",
+      "health_check",
       false,
     );
 
-    await user.click(screen.getByRole("switch", { name: "启用 dlubal_rfem_run_rfem_script" }));
+    await user.click(screen.getByRole("switch", { name: "启用 run_rfem_script" }));
 
     expect(mocks.setToolVisibility).toHaveBeenCalledWith(
       RFEM_SERVER_ID,
-      "dlubal_rfem_run_rfem_script",
+      "run_rfem_script",
       true,
     );
   });
