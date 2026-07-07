@@ -38,15 +38,16 @@ Deep Agents
 ## Agent Server 主线
 
 - `apps/agent-server/langgraph.json` 是本地 LangGraph Agent Server graph 配置，`agent` 指向 `./app/agent/agent.py:make_agent`。
-- `apps/agent-server/app/agent/` 是 LangChain OSS 主线的薄组装层，负责把 model allowlist、runtime context、native LangChain tools、runtime MCP discovery/execution middleware、Deep Agents skills、subagents、backend 和 `interrupt_on` 传给 `create_deep_agent(...)`；当前不传 `response_format`。
+- `apps/agent-server/app/agent/` 是 LangChain OSS 主线的薄组装层，负责把 model allowlist、runtime context、官方 `ModelRetryMiddleware`、仅作用于 `web_search` 的官方 `ToolRetryMiddleware`、native LangChain tools、runtime MCP discovery/execution middleware、Deep Agents skills、subagents、backend 和 `interrupt_on` 传给 `create_deep_agent(...)`；当前不传 `response_format`。
 - Agent Server 由 LangGraph API 以异步 stream run 执行主线；参与模型调用或工具调用的 runtime middleware 只实现 LangChain async hooks（如 `awrap_model_call` / `awrap_tool_call`），不把同步 `wrap_model_call` 作为当前主线兼容入口。
 - `apps/agent-server/app/agent/params/` 是 `create_deep_agent` 参数适配包：`assembly.py` 唯一汇总 kwargs，`coverage.py` 覆盖官方完整参数签名，根目录只保留官方 18 个参数目录，参数目录内部文件只服务对应参数；它不是自研配置框架、连接器层或 workflow 系统。
 - 对第一方 `dlubal-rfem` provider，Agent Server 使用固定本地端点 `http://127.0.0.1:8765/mcp`，并通过 `langchain-mcp-adapters` 在模型调用和工具调用运行时发现/执行工具。Desktop/Tauri 仍是唯一的本地进程管理者，并通过本地 FastMCP custom route 控制 FastMCP server-level visibility。Agent Server 不接受该端点的环境变量覆盖，也不在 `create_deep_agent(..., tools=[...])` 中预注册 RFEM MCP tools。
+- Agent Server 访问固定本地 RFEM MCP endpoint 时使用不读取环境/系统代理的 HTTP client，避免 Windows 系统代理把 `127.0.0.1` MCP Streamable HTTP 请求转发到外部代理并导致 `502 Bad Gateway`。
 - 已删除的旧控制面和 RFEM 默认入口不是当前主线事实来源。
 
 当前实现状态：
 
-- 已落地：`make_agent`、model allowlist/runtime context、native read-only context tools、runtime RFEM MCP discovery/execution middleware、FastMCP annotations-driven RFEM MCP HITL policy、Desktop/Tauri 可见工具展示、MCP 运行日志查看和 FastMCP server-level visibility 控制、`CompositeBackend(default=StateBackend(), routes={"/skills/": FilesystemBackend(...), "/memories/": StoreBackend(...)})`、磁盘 `/skills/` 入口、Store-backed `/memories/AGENTS.md` memory 参数入口、一个 `context-researcher` subagent、mainline eval canary。
+- 已落地：`make_agent`、model allowlist/runtime context、transient model retry middleware、仅覆盖 `web_search` 的 tool retry middleware、native read-only context tools、runtime RFEM MCP discovery/execution middleware、FastMCP annotations-driven RFEM MCP HITL policy、Desktop/Tauri 可见工具展示、MCP 运行日志查看和 FastMCP server-level visibility 控制、`CompositeBackend(default=StateBackend(), routes={"/skills/": FilesystemBackend(...), "/memories/": StoreBackend(...)})`、磁盘 `/skills/` 入口、Store-backed `/memories/AGENTS.md` memory 参数入口、一个 `context-researcher` subagent、mainline eval canary。
 - 预留或未完成：更多产品/领域 Deep Agents skills 尚未创建；结构化 artifact 输出当前未启用；Knowledge/RAG 只有占位 tool；自动长期记忆总结和写入策略、初始 memory 内容 seed、项目级 skill namespace、生产 auth/authorization、多用户 memory isolation、用户自管理任意 MCP server、remote MCP endpoints、per-session FastMCP visibility 和真实 RFEM E2E 仍需后续补齐。
 
 ## Source Of Truth
@@ -243,4 +244,27 @@ npm run build
 cd D:\AI\Opendesign
 graphify update .
 # passed
+```
+
+2026-07-07 Agent Server retry middleware 变更已执行：
+
+```powershell
+cd D:\AI\Opendesign\apps\agent-server
+uv run python -m pytest tests/agent/test_params.py tests/agent/test_models.py tests/agent/test_runtime_mcp_middleware.py -q
+# 34 passed
+
+uv run python -m pytest -q
+# 73 passed
+```
+
+2026-07-07 RFEM MCP local HTTP proxy bypass 变更已执行：
+
+```powershell
+cd D:\AI\Opendesign\apps\agent-server
+uv run python -m pytest tests/agent/test_runtime_mcp_middleware.py tests/agent/test_mcp.py -q
+# 14 passed
+
+# With a temporary dlubal-rfem MCP server on 127.0.0.1:8766,
+# MultiServerMCPClient + local no-proxy httpx factory returned:
+# health_check, run_rfem_script, inspect_rfem_api
 ```

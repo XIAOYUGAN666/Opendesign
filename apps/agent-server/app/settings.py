@@ -24,6 +24,4 @@ def load_settings() -> Settings:
         tavily_api_key=os.getenv("TAVILY_API_KEY") or None,
         langsmith_api_key=os.getenv("LANGSMITH_API_KEY") or None,
         langsmith_project=os.getenv("LANGSMITH_PROJECT") or "opendesign-agent-local",
-        langsmith_endpoint=os.getenv("LANGSMITH_ENDPOINT") or None,
-        langsmith_workspace_id=os.getenv("LANGSMITH_WORKSPACE_ID") or None,
     )

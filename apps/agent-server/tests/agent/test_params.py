@@ -6,6 +6,7 @@ import threading
 from deepagents import FilesystemPermission
 from deepagents.backends import CompositeBackend, FilesystemBackend, StateBackend, StoreBackend
 import pytest
+from langchain.agents.middleware import ModelRetryMiddleware, ToolRetryMiddleware
 from langchain_core.tools import tool
 
 import app.agent.params.assembly as params_assembly
@@ -107,8 +108,28 @@ async def test_params_include_official_deep_agent_kwargs(monkeypatch: pytest.Mon
     assert middleware_type_names == [
         "runtime_tool_selector",
         "RuntimeMCPToolsMiddleware",
+        "ToolRetryMiddleware",
         "dynamic_model_switcher",
+        "ModelRetryMiddleware",
     ]
+    tool_retry = params["middleware"][2]
+    assert isinstance(tool_retry, ToolRetryMiddleware)
+    assert tool_retry.max_retries == 1
+    assert tool_retry._tool_filter == ["web_search"]
+    assert tool_retry.on_failure == "continue"
+    assert tool_retry.initial_delay == 0.5
+    assert tool_retry.backoff_factor == 2.0
+    assert tool_retry.max_delay == 4.0
+    assert tool_retry.jitter is True
+
+    model_retry = params["middleware"][4]
+    assert isinstance(model_retry, ModelRetryMiddleware)
+    assert model_retry.max_retries == 2
+    assert model_retry.on_failure == "continue"
+    assert model_retry.initial_delay == 1.0
+    assert model_retry.backoff_factor == 2.0
+    assert model_retry.max_delay == 10.0
+    assert model_retry.jitter is True
     assert "skills" in params
     assert params["memory"] == [DEFAULT_MEMORY_PATH]
     assert "store" not in params

@@ -2972,7 +2972,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "params_coverage",
-      "community": 220,
+      "community": 221,
       "norm_label": "coverage.py"
     },
     {
@@ -2982,7 +2982,7 @@
       "source_location": "L11",
       "_origin": "ast",
       "id": "params_coverage_parametercoverage",
-      "community": 220,
+      "community": 221,
       "norm_label": "parametercoverage"
     },
     {
@@ -2992,7 +2992,7 @@
       "source_location": "L41",
       "_origin": "ast",
       "id": "params_coverage_entry",
-      "community": 220,
+      "community": 221,
       "norm_label": "_entry()"
     },
     {
@@ -3002,7 +3002,7 @@
       "source_location": "",
       "_origin": "ast",
       "id": "parameterstatus",
-      "community": 220,
+      "community": 221,
       "norm_label": "parameterstatus"
     },
     {
@@ -3012,7 +3012,7 @@
       "source_location": "L155",
       "_origin": "ast",
       "id": "params_coverage_validate_assembled_params",
-      "community": 220,
+      "community": 221,
       "norm_label": "validate_assembled_params()"
     },
     {
@@ -3109,11 +3109,111 @@
       "label": "create_middleware_param()",
       "file_type": "code",
       "source_file": "apps/agent-server/app/agent/params/middleware/factory.py",
-      "source_location": "L13",
+      "source_location": "L17",
       "_origin": "ast",
       "id": "middleware_factory_create_middleware_param",
       "community": 0,
       "norm_label": "create_middleware_param()"
+    },
+    {
+      "label": "retry.py",
+      "file_type": "code",
+      "source_file": "apps/agent-server/app/agent/params/middleware/retry.py",
+      "source_location": "L1",
+      "_origin": "ast",
+      "id": "middleware_retry",
+      "community": 3,
+      "norm_label": "retry.py"
+    },
+    {
+      "label": "_is_retryable_openai_status()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/app/agent/params/middleware/retry.py",
+      "source_location": "L8",
+      "_origin": "ast",
+      "id": "middleware_retry_is_retryable_openai_status",
+      "community": 3,
+      "norm_label": "_is_retryable_openai_status()"
+    },
+    {
+      "label": "APIStatusError",
+      "file_type": "code",
+      "source_file": "",
+      "source_location": "",
+      "_origin": "ast",
+      "id": "apistatuserror",
+      "community": 3,
+      "norm_label": "apistatuserror"
+    },
+    {
+      "label": "_is_retryable_model_exception()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/app/agent/params/middleware/retry.py",
+      "source_location": "L13",
+      "_origin": "ast",
+      "id": "middleware_retry_is_retryable_model_exception",
+      "community": 3,
+      "norm_label": "_is_retryable_model_exception()"
+    },
+    {
+      "label": "Exception",
+      "file_type": "code",
+      "source_file": "",
+      "source_location": "",
+      "_origin": "ast",
+      "id": "exception",
+      "community": 3,
+      "norm_label": "exception"
+    },
+    {
+      "label": "_is_retryable_tool_exception()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/app/agent/params/middleware/retry.py",
+      "source_location": "L30",
+      "_origin": "ast",
+      "id": "middleware_retry_is_retryable_tool_exception",
+      "community": 3,
+      "norm_label": "_is_retryable_tool_exception()"
+    },
+    {
+      "label": "create_tool_retry_middleware()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/app/agent/params/middleware/retry.py",
+      "source_location": "L41",
+      "_origin": "ast",
+      "id": "middleware_retry_create_tool_retry_middleware",
+      "community": 3,
+      "norm_label": "create_tool_retry_middleware()"
+    },
+    {
+      "label": "ToolRetryMiddleware",
+      "file_type": "code",
+      "source_file": "",
+      "source_location": "",
+      "_origin": "ast",
+      "id": "toolretrymiddleware",
+      "community": 3,
+      "norm_label": "toolretrymiddleware"
+    },
+    {
+      "label": "create_model_retry_middleware()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/app/agent/params/middleware/retry.py",
+      "source_location": "L54",
+      "_origin": "ast",
+      "id": "middleware_retry_create_model_retry_middleware",
+      "community": 3,
+      "norm_label": "create_model_retry_middleware()"
+    },
+    {
+      "label": "ModelRetryMiddleware",
+      "file_type": "code",
+      "source_file": "",
+      "source_location": "",
+      "_origin": "ast",
+      "id": "modelretrymiddleware",
+      "community": 3,
+      "norm_label": "modelretrymiddleware"
     },
     {
       "label": "runtime_context.py",
@@ -3122,7 +3222,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "middleware_runtime_context",
-      "community": 24,
+      "community": 437,
       "norm_label": "runtime_context.py"
     },
     {
@@ -3132,7 +3232,7 @@
       "source_location": "L6",
       "_origin": "ast",
       "id": "middleware_runtime_context_coerce_runtime_context",
-      "community": 24,
+      "community": 437,
       "norm_label": "coerce_runtime_context()"
     },
     {
@@ -3146,10 +3246,50 @@
       "norm_label": "runtime_mcp.py"
     },
     {
+      "label": "create_local_mcp_http_client()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/app/agent/params/middleware/runtime_mcp.py",
+      "source_location": "L26",
+      "_origin": "ast",
+      "id": "middleware_runtime_mcp_create_local_mcp_http_client",
+      "community": 3,
+      "norm_label": "create_local_mcp_http_client()"
+    },
+    {
+      "label": "Timeout",
+      "file_type": "code",
+      "source_file": "",
+      "source_location": "",
+      "_origin": "ast",
+      "id": "timeout",
+      "community": 3,
+      "norm_label": "timeout"
+    },
+    {
+      "label": "Auth",
+      "file_type": "code",
+      "source_file": "",
+      "source_location": "",
+      "_origin": "ast",
+      "id": "auth",
+      "community": 3,
+      "norm_label": "auth"
+    },
+    {
+      "label": "AsyncClient",
+      "file_type": "code",
+      "source_file": "",
+      "source_location": "",
+      "_origin": "ast",
+      "id": "asyncclient",
+      "community": 3,
+      "norm_label": "asyncclient"
+    },
+    {
       "label": "build_rfem_mcp_server_config()",
       "file_type": "code",
       "source_file": "apps/agent-server/app/agent/params/middleware/runtime_mcp.py",
-      "source_location": "L18",
+      "source_location": "L40",
       "_origin": "ast",
       "id": "middleware_runtime_mcp_build_rfem_mcp_server_config",
       "community": 3,
@@ -3159,7 +3299,7 @@
       "label": "create_rfem_mcp_client()",
       "file_type": "code",
       "source_file": "apps/agent-server/app/agent/params/middleware/runtime_mcp.py",
-      "source_location": "L27",
+      "source_location": "L50",
       "_origin": "ast",
       "id": "middleware_runtime_mcp_create_rfem_mcp_client",
       "community": 3,
@@ -3179,7 +3319,7 @@
       "label": "tool_name()",
       "file_type": "code",
       "source_file": "apps/agent-server/app/agent/params/middleware/runtime_mcp.py",
-      "source_location": "L34",
+      "source_location": "L57",
       "_origin": "ast",
       "id": "middleware_runtime_mcp_tool_name",
       "community": 3,
@@ -3189,7 +3329,7 @@
       "label": "HITLDecisionError",
       "file_type": "code",
       "source_file": "apps/agent-server/app/agent/params/middleware/runtime_mcp.py",
-      "source_location": "L38",
+      "source_location": "L61",
       "_origin": "ast",
       "id": "middleware_runtime_mcp_hitldecisionerror",
       "community": 3,
@@ -3209,7 +3349,7 @@
       "label": "McpReviewPolicy",
       "file_type": "code",
       "source_file": "apps/agent-server/app/agent/params/middleware/runtime_mcp.py",
-      "source_location": "L43",
+      "source_location": "L66",
       "_origin": "ast",
       "id": "middleware_runtime_mcp_mcpreviewpolicy",
       "community": 3,
@@ -3219,7 +3359,7 @@
       "label": "policy_from_metadata()",
       "file_type": "code",
       "source_file": "apps/agent-server/app/agent/params/middleware/runtime_mcp.py",
-      "source_location": "L48",
+      "source_location": "L71",
       "_origin": "ast",
       "id": "middleware_runtime_mcp_policy_from_metadata",
       "community": 3,
@@ -3229,7 +3369,7 @@
       "label": "RuntimeMCPToolsMiddleware",
       "file_type": "code",
       "source_file": "apps/agent-server/app/agent/params/middleware/runtime_mcp.py",
-      "source_location": "L61",
+      "source_location": "L84",
       "_origin": "ast",
       "id": "middleware_runtime_mcp_runtimemcptoolsmiddleware",
       "community": 3,
@@ -3249,7 +3389,7 @@
       "label": ".__init__()",
       "file_type": "code",
       "source_file": "apps/agent-server/app/agent/params/middleware/runtime_mcp.py",
-      "source_location": "L62",
+      "source_location": "L85",
       "_origin": "ast",
       "id": "middleware_runtime_mcp_runtimemcptoolsmiddleware_init",
       "community": 3,
@@ -3259,7 +3399,7 @@
       "label": ".discover_tools()",
       "file_type": "code",
       "source_file": "apps/agent-server/app/agent/params/middleware/runtime_mcp.py",
-      "source_location": "L73",
+      "source_location": "L96",
       "_origin": "ast",
       "id": "middleware_runtime_mcp_runtimemcptoolsmiddleware_discover_tools",
       "community": 3,
@@ -3279,7 +3419,7 @@
       "label": ".awrap_model_call()",
       "file_type": "code",
       "source_file": "apps/agent-server/app/agent/params/middleware/runtime_mcp.py",
-      "source_location": "L77",
+      "source_location": "L100",
       "_origin": "ast",
       "id": "middleware_runtime_mcp_runtimemcptoolsmiddleware_awrap_model_call",
       "community": 3,
@@ -3309,7 +3449,7 @@
       "label": ".build_interrupt_payload()",
       "file_type": "code",
       "source_file": "apps/agent-server/app/agent/params/middleware/runtime_mcp.py",
-      "source_location": "L97",
+      "source_location": "L120",
       "_origin": "ast",
       "id": "middleware_runtime_mcp_runtimemcptoolsmiddleware_build_interrupt_payload",
       "community": 3,
@@ -3319,7 +3459,7 @@
       "label": ".apply_human_decision()",
       "file_type": "code",
       "source_file": "apps/agent-server/app/agent/params/middleware/runtime_mcp.py",
-      "source_location": "L125",
+      "source_location": "L148",
       "_origin": "ast",
       "id": "middleware_runtime_mcp_runtimemcptoolsmiddleware_apply_human_decision",
       "community": 3,
@@ -3339,7 +3479,7 @@
       "label": ".awrap_tool_call()",
       "file_type": "code",
       "source_file": "apps/agent-server/app/agent/params/middleware/runtime_mcp.py",
-      "source_location": "L165",
+      "source_location": "L188",
       "_origin": "ast",
       "id": "middleware_runtime_mcp_runtimemcptoolsmiddleware_awrap_tool_call",
       "community": 3,
@@ -3352,7 +3492,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "middleware_runtime_model",
-      "community": 437,
+      "community": 76,
       "norm_label": "runtime_model.py"
     },
     {
@@ -3362,7 +3502,7 @@
       "source_location": "L15",
       "_origin": "ast",
       "id": "middleware_runtime_model_reasoning_bind_kwargs",
-      "community": 437,
+      "community": 76,
       "norm_label": "_reasoning_bind_kwargs()"
     },
     {
@@ -3512,7 +3652,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "model_environment",
-      "community": 229,
+      "community": 214,
       "norm_label": "environment.py"
     },
     {
@@ -3532,7 +3672,7 @@
       "source_location": "L13",
       "_origin": "ast",
       "id": "model_environment_missingmodelenvironmenterror",
-      "community": 229,
+      "community": 214,
       "norm_label": "missingmodelenvironmenterror"
     },
     {
@@ -3552,7 +3692,7 @@
       "source_location": "L14",
       "_origin": "ast",
       "id": "model_environment_missingmodelenvironmenterror_init",
-      "community": 229,
+      "community": 214,
       "norm_label": ".__init__()"
     },
     {
@@ -3562,7 +3702,7 @@
       "source_location": "L19",
       "_origin": "ast",
       "id": "model_environment_load_model_environment",
-      "community": 229,
+      "community": 214,
       "norm_label": "load_model_environment()"
     },
     {
@@ -3622,7 +3762,7 @@
       "source_location": "L16",
       "_origin": "ast",
       "id": "model_selection_modelselectionerror",
-      "community": 437,
+      "community": 3,
       "norm_label": "modelselectionerror"
     },
     {
@@ -3852,7 +3992,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "tools_factory",
-      "community": 30,
+      "community": 220,
       "norm_label": "factory.py"
     },
     {
@@ -3862,7 +4002,7 @@
       "source_location": "L6",
       "_origin": "ast",
       "id": "tools_factory_create_tools_param",
-      "community": 30,
+      "community": 220,
       "norm_label": "create_tools_param()"
     },
     {
@@ -3902,7 +4042,7 @@
       "source_location": "L34",
       "_origin": "ast",
       "id": "tools_native_create_native_tools",
-      "community": 30,
+      "community": 220,
       "norm_label": "create_native_tools()"
     },
     {
@@ -3952,7 +4092,7 @@
       "source_location": "L14",
       "_origin": "ast",
       "id": "app_settings_settings",
-      "community": 214,
+      "community": 179,
       "norm_label": "settings"
     },
     {
@@ -4235,7 +4375,7 @@
       "source_location": "L37",
       "_origin": "ast",
       "id": "agent_test_models_test_model_environment_requires_both_fixed_agent_provider_keys",
-      "community": 229,
+      "community": 214,
       "norm_label": "test_model_environment_requires_both_fixed_agent_provider_keys()"
     },
     {
@@ -4245,7 +4385,7 @@
       "source_location": "L47",
       "_origin": "ast",
       "id": "agent_test_models_test_model_environment_reads_both_fixed_agent_provider_keys",
-      "community": 229,
+      "community": 214,
       "norm_label": "test_model_environment_reads_both_fixed_agent_provider_keys()"
     },
     {
@@ -4329,40 +4469,50 @@
       "norm_label": "test_model_reasoning_efforts_are_provider_specific()"
     },
     {
-      "label": "test_create_model_uses_fixed_catalog_kwargs_and_provider_key()",
+      "label": "test_model_client_retry_is_not_configured_in_catalog()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_models.py",
       "source_location": "L133",
       "_origin": "ast",
+      "id": "agent_test_models_test_model_client_retry_is_not_configured_in_catalog",
+      "community": 437,
+      "norm_label": "test_model_client_retry_is_not_configured_in_catalog()"
+    },
+    {
+      "label": "test_create_model_uses_fixed_catalog_kwargs_and_provider_key()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/tests/agent/test_models.py",
+      "source_location": "L137",
+      "_origin": "ast",
       "id": "agent_test_models_test_create_model_uses_fixed_catalog_kwargs_and_provider_key",
-      "community": 0,
+      "community": 437,
       "norm_label": "test_create_model_uses_fixed_catalog_kwargs_and_provider_key()"
     },
     {
       "label": "test_deepseek_model_payload_preserves_reasoning_content_for_tool_turn()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_models.py",
-      "source_location": "L158",
+      "source_location": "L162",
       "_origin": "ast",
       "id": "agent_test_models_test_deepseek_model_payload_preserves_reasoning_content_for_tool_turn",
-      "community": 0,
+      "community": 3,
       "norm_label": "test_deepseek_model_payload_preserves_reasoning_content_for_tool_turn()"
     },
     {
       "label": "test_deepseek_model_payload_removes_tool_choice_while_preserving_tools()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_models.py",
-      "source_location": "L178",
+      "source_location": "L182",
       "_origin": "ast",
       "id": "agent_test_models_test_deepseek_model_payload_removes_tool_choice_while_preserving_tools",
-      "community": 0,
+      "community": 437,
       "norm_label": "test_deepseek_model_payload_removes_tool_choice_while_preserving_tools()"
     },
     {
       "label": "test_runtime_model_middleware_records_selection_in_runnable_metadata()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_models.py",
-      "source_location": "L205",
+      "source_location": "L209",
       "_origin": "ast",
       "id": "agent_test_models_test_runtime_model_middleware_records_selection_in_runnable_metadata",
       "community": 437,
@@ -4372,7 +4522,7 @@
       "label": "test_runtime_model_middleware_binds_deepseek_reasoning_effort()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_models.py",
-      "source_location": "L263",
+      "source_location": "L267",
       "_origin": "ast",
       "id": "agent_test_models_test_runtime_model_middleware_binds_deepseek_reasoning_effort",
       "community": 437,
@@ -4462,7 +4612,7 @@
       "label": "read_status()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_params.py",
-      "source_location": "L24",
+      "source_location": "L25",
       "_origin": "ast",
       "id": "agent_test_params_read_status",
       "community": 32,
@@ -4472,7 +4622,7 @@
       "label": "_assemble_params()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_params.py",
-      "source_location": "L32",
+      "source_location": "L33",
       "_origin": "ast",
       "id": "agent_test_params_assemble_params",
       "community": 32,
@@ -4482,7 +4632,7 @@
       "label": "test_params_is_create_deep_agent_parameter_adapter_package()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_params.py",
-      "source_location": "L39",
+      "source_location": "L40",
       "_origin": "ast",
       "id": "agent_test_params_test_params_is_create_deep_agent_parameter_adapter_package",
       "community": 32,
@@ -4492,7 +4642,7 @@
       "label": "test_params_root_only_contains_official_parameter_directories()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_params.py",
-      "source_location": "L46",
+      "source_location": "L47",
       "_origin": "ast",
       "id": "agent_test_params_test_params_root_only_contains_official_parameter_directories",
       "community": 32,
@@ -4502,7 +4652,7 @@
       "label": "test_coverage_matches_official_create_deep_agent_signature()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_params.py",
-      "source_location": "L63",
+      "source_location": "L64",
       "_origin": "ast",
       "id": "agent_test_params_test_coverage_matches_official_create_deep_agent_signature",
       "community": 32,
@@ -4512,7 +4662,7 @@
       "label": "test_params_include_official_deep_agent_kwargs()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_params.py",
-      "source_location": "L93",
+      "source_location": "L94",
       "_origin": "ast",
       "id": "agent_test_params_test_params_include_official_deep_agent_kwargs",
       "community": 32,
@@ -4522,7 +4672,7 @@
       "label": "test_backend_param_is_created_outside_event_loop_thread()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_params.py",
-      "source_location": "L119",
+      "source_location": "L140",
       "_origin": "ast",
       "id": "agent_test_params_test_backend_param_is_created_outside_event_loop_thread",
       "community": 32,
@@ -4532,7 +4682,7 @@
       "label": "test_memory_param_is_active_and_store_is_runtime_owned()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_params.py",
-      "source_location": "L145",
+      "source_location": "L166",
       "_origin": "ast",
       "id": "agent_test_params_test_memory_param_is_active_and_store_is_runtime_owned",
       "community": 32,
@@ -4542,7 +4692,7 @@
       "label": "test_params_mount_disk_skills_through_official_backend()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_params.py",
-      "source_location": "L155",
+      "source_location": "L176",
       "_origin": "ast",
       "id": "agent_test_params_test_params_mount_disk_skills_through_official_backend",
       "community": 32,
@@ -4552,7 +4702,7 @@
       "label": "test_params_keep_disk_skills_read_only()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_params.py",
-      "source_location": "L179",
+      "source_location": "L200",
       "_origin": "ast",
       "id": "agent_test_params_test_params_keep_disk_skills_read_only",
       "community": 32,
@@ -4562,7 +4712,7 @@
       "label": "test_agent_skills_directory_uses_skill_md_layout()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_params.py",
-      "source_location": "L192",
+      "source_location": "L213",
       "_origin": "ast",
       "id": "agent_test_params_test_agent_skills_directory_uses_skill_md_layout",
       "community": 32,
@@ -4572,9 +4722,9 @@
       "label": "Read local test status.",
       "file_type": "rationale",
       "source_file": "apps/agent-server/tests/agent/test_params.py",
-      "source_location": "L25",
+      "source_location": "L26",
       "_origin": "ast",
-      "id": "agent_test_params_rationale_25",
+      "id": "agent_test_params_rationale_26",
       "community": 32,
       "norm_label": "read local test status."
     },
@@ -4699,6 +4849,66 @@
       "norm_label": "test_rfem_interrupt_policy_is_not_static_prefix_based()"
     },
     {
+      "label": "test_retry_middleware.py",
+      "file_type": "code",
+      "source_file": "apps/agent-server/tests/agent/test_retry_middleware.py",
+      "source_location": "L1",
+      "_origin": "ast",
+      "id": "agent_test_retry_middleware",
+      "community": 3,
+      "norm_label": "test_retry_middleware.py"
+    },
+    {
+      "label": "api_status_error()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/tests/agent/test_retry_middleware.py",
+      "source_location": "L12",
+      "_origin": "ast",
+      "id": "agent_test_retry_middleware_api_status_error",
+      "community": 3,
+      "norm_label": "api_status_error()"
+    },
+    {
+      "label": "test_model_retry_accepts_transient_network_errors()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/tests/agent/test_retry_middleware.py",
+      "source_location": "L22",
+      "_origin": "ast",
+      "id": "agent_test_retry_middleware_test_model_retry_accepts_transient_network_errors",
+      "community": 3,
+      "norm_label": "test_model_retry_accepts_transient_network_errors()"
+    },
+    {
+      "label": "test_model_retry_accepts_transient_openai_status_codes()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/tests/agent/test_retry_middleware.py",
+      "source_location": "L40",
+      "_origin": "ast",
+      "id": "agent_test_retry_middleware_test_model_retry_accepts_transient_openai_status_codes",
+      "community": 3,
+      "norm_label": "test_model_retry_accepts_transient_openai_status_codes()"
+    },
+    {
+      "label": "test_model_retry_rejects_non_transient_errors()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/tests/agent/test_retry_middleware.py",
+      "source_location": "L45",
+      "_origin": "ast",
+      "id": "agent_test_retry_middleware_test_model_retry_rejects_non_transient_errors",
+      "community": 3,
+      "norm_label": "test_model_retry_rejects_non_transient_errors()"
+    },
+    {
+      "label": "test_tool_retry_is_limited_to_transient_network_errors()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/tests/agent/test_retry_middleware.py",
+      "source_location": "L51",
+      "_origin": "ast",
+      "id": "agent_test_retry_middleware_test_tool_retry_is_limited_to_transient_network_errors",
+      "community": 3,
+      "norm_label": "test_tool_retry_is_limited_to_transient_network_errors()"
+    },
+    {
       "label": "test_runtime_mcp_middleware.py",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
@@ -4712,7 +4922,7 @@
       "label": "static_tool()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
-      "source_location": "L24",
+      "source_location": "L26",
       "_origin": "ast",
       "id": "agent_test_runtime_mcp_middleware_static_tool",
       "community": 3,
@@ -4722,7 +4932,7 @@
       "label": "dynamic_tool()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
-      "source_location": "L30",
+      "source_location": "L32",
       "_origin": "ast",
       "id": "agent_test_runtime_mcp_middleware_dynamic_tool",
       "community": 3,
@@ -4732,7 +4942,7 @@
       "label": "FakeModelRequest",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
-      "source_location": "L36",
+      "source_location": "L38",
       "_origin": "ast",
       "id": "agent_test_runtime_mcp_middleware_fakemodelrequest",
       "community": 3,
@@ -4742,7 +4952,7 @@
       "label": ".override()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
-      "source_location": "L40",
+      "source_location": "L42",
       "_origin": "ast",
       "id": "agent_test_runtime_mcp_middleware_fakemodelrequest_override",
       "community": 3,
@@ -4752,7 +4962,7 @@
       "label": "FakeClient",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
-      "source_location": "L47",
+      "source_location": "L49",
       "_origin": "ast",
       "id": "agent_test_runtime_mcp_middleware_fakeclient",
       "community": 3,
@@ -4762,37 +4972,47 @@
       "label": ".__init__()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
-      "source_location": "L48",
+      "source_location": "L50",
       "_origin": "ast",
       "id": "agent_test_runtime_mcp_middleware_fakeclient_init",
       "community": 3,
       "norm_label": ".__init__()"
     },
     {
-      "label": "Exception",
-      "file_type": "code",
-      "source_file": "",
-      "source_location": "",
-      "_origin": "ast",
-      "id": "exception",
-      "community": 3,
-      "norm_label": "exception"
-    },
-    {
       "label": ".get_tools()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
-      "source_location": "L51",
+      "source_location": "L53",
       "_origin": "ast",
       "id": "agent_test_runtime_mcp_middleware_fakeclient_get_tools",
       "community": 3,
       "norm_label": ".get_tools()"
     },
     {
+      "label": "FakeToolRequest",
+      "file_type": "code",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
+      "source_location": "L60",
+      "_origin": "ast",
+      "id": "agent_test_runtime_mcp_middleware_faketoolrequest",
+      "community": 3,
+      "norm_label": "faketoolrequest"
+    },
+    {
+      "label": ".override()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
+      "source_location": "L64",
+      "_origin": "ast",
+      "id": "agent_test_runtime_mcp_middleware_faketoolrequest_override",
+      "community": 3,
+      "norm_label": ".override()"
+    },
+    {
       "label": "tool_names()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
-      "source_location": "L57",
+      "source_location": "L71",
       "_origin": "ast",
       "id": "agent_test_runtime_mcp_middleware_tool_names",
       "community": 3,
@@ -4802,17 +5022,37 @@
       "label": "test_rfem_mcp_server_config_is_fixed()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
-      "source_location": "L61",
+      "source_location": "L75",
       "_origin": "ast",
       "id": "agent_test_runtime_mcp_middleware_test_rfem_mcp_server_config_is_fixed",
       "community": 3,
       "norm_label": "test_rfem_mcp_server_config_is_fixed()"
     },
     {
+      "label": "test_rfem_mcp_tool_names_match_current_provider_contract()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
+      "source_location": "L85",
+      "_origin": "ast",
+      "id": "agent_test_runtime_mcp_middleware_test_rfem_mcp_tool_names_match_current_provider_contract",
+      "community": 3,
+      "norm_label": "test_rfem_mcp_tool_names_match_current_provider_contract()"
+    },
+    {
+      "label": "test_local_mcp_http_client_ignores_system_proxy_settings()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
+      "source_location": "L94",
+      "_origin": "ast",
+      "id": "agent_test_runtime_mcp_middleware_test_local_mcp_http_client_ignores_system_proxy_settings",
+      "community": 3,
+      "norm_label": "test_local_mcp_http_client_ignores_system_proxy_settings()"
+    },
+    {
       "label": "test_awrap_model_call_injects_runtime_mcp_tools()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
-      "source_location": "L72",
+      "source_location": "L103",
       "_origin": "ast",
       "id": "agent_test_runtime_mcp_middleware_test_awrap_model_call_injects_runtime_mcp_tools",
       "community": 3,
@@ -4822,17 +5062,37 @@
       "label": "test_awrap_model_call_ignores_unavailable_endpoint()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
-      "source_location": "L91",
+      "source_location": "L122",
       "_origin": "ast",
       "id": "agent_test_runtime_mcp_middleware_test_awrap_model_call_ignores_unavailable_endpoint",
       "community": 3,
       "norm_label": "test_awrap_model_call_ignores_unavailable_endpoint()"
     },
     {
+      "label": "test_awrap_tool_call_passes_non_rfem_tool_when_mcp_unavailable()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
+      "source_location": "L138",
+      "_origin": "ast",
+      "id": "agent_test_runtime_mcp_middleware_test_awrap_tool_call_passes_non_rfem_tool_when_mcp_unavailable",
+      "community": 3,
+      "norm_label": "test_awrap_tool_call_passes_non_rfem_tool_when_mcp_unavailable()"
+    },
+    {
+      "label": "test_awrap_tool_call_reports_known_rfem_tool_when_mcp_unavailable()",
+      "file_type": "code",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
+      "source_location": "L168",
+      "_origin": "ast",
+      "id": "agent_test_runtime_mcp_middleware_test_awrap_tool_call_reports_known_rfem_tool_when_mcp_unavailable",
+      "community": 3,
+      "norm_label": "test_awrap_tool_call_reports_known_rfem_tool_when_mcp_unavailable()"
+    },
+    {
       "label": "test_policy_allows_readonly_without_interrupt()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
-      "source_location": "L106",
+      "source_location": "L192",
       "_origin": "ast",
       "id": "agent_test_runtime_mcp_middleware_test_policy_allows_readonly_without_interrupt",
       "community": 3,
@@ -4842,7 +5102,7 @@
       "label": "test_policy_allows_edit_for_non_destructive_writes()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
-      "source_location": "L113",
+      "source_location": "L199",
       "_origin": "ast",
       "id": "agent_test_runtime_mcp_middleware_test_policy_allows_edit_for_non_destructive_writes",
       "community": 3,
@@ -4852,7 +5112,7 @@
       "label": "test_policy_denies_edit_for_destructive_or_missing_metadata()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
-      "source_location": "L122",
+      "source_location": "L208",
       "_origin": "ast",
       "id": "agent_test_runtime_mcp_middleware_test_policy_denies_edit_for_destructive_or_missing_metadata",
       "community": 3,
@@ -4862,7 +5122,7 @@
       "label": "test_reject_decision_returns_tool_message()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
-      "source_location": "L135",
+      "source_location": "L221",
       "_origin": "ast",
       "id": "agent_test_runtime_mcp_middleware_test_reject_decision_returns_tool_message",
       "community": 3,
@@ -4872,7 +5132,7 @@
       "label": "test_respond_decision_is_invalid_for_rfem_tools()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
-      "source_location": "L160",
+      "source_location": "L246",
       "_origin": "ast",
       "id": "agent_test_runtime_mcp_middleware_test_respond_decision_is_invalid_for_rfem_tools",
       "community": 3,
@@ -4882,7 +5142,7 @@
       "label": "test_edit_cannot_change_tool_name()",
       "file_type": "code",
       "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
-      "source_location": "L182",
+      "source_location": "L268",
       "_origin": "ast",
       "id": "agent_test_runtime_mcp_middleware_test_edit_cannot_change_tool_name",
       "community": 3,
@@ -5045,7 +5305,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "agent_test_tools",
-      "community": 30,
+      "community": 220,
       "norm_label": "test_tools.py"
     },
     {
@@ -5055,7 +5315,7 @@
       "source_location": "L7",
       "_origin": "ast",
       "id": "agent_test_tools_test_native_tools_include_web_search",
-      "community": 30,
+      "community": 220,
       "norm_label": "test_native_tools_include_web_search()"
     },
     {
@@ -5065,7 +5325,7 @@
       "source_location": "L13",
       "_origin": "ast",
       "id": "agent_test_tools_test_web_search_requires_tavily_api_key",
-      "community": 30,
+      "community": 220,
       "norm_label": "test_web_search_requires_tavily_api_key()"
     },
     {
@@ -7235,7 +7495,7 @@
       "source_location": "L2197",
       "_origin": "ast",
       "id": "schemas_windows_schema_definitions_value",
-      "community": 236,
+      "community": 89,
       "norm_label": "value"
     },
     {
@@ -7245,7 +7505,7 @@
       "source_location": "L2198",
       "_origin": "ast",
       "id": "schemas_windows_schema_value_description",
-      "community": 236,
+      "community": 89,
       "norm_label": "description"
     },
     {
@@ -7255,7 +7515,7 @@
       "source_location": "L2199",
       "_origin": "ast",
       "id": "schemas_windows_schema_value_anyof",
-      "community": 236,
+      "community": 89,
       "norm_label": "anyof"
     },
     {
@@ -7955,7 +8215,7 @@
       "source_location": "",
       "_origin": "ast",
       "id": "mutex",
-      "community": 20,
+      "community": 16,
       "norm_label": "mutex"
     },
     {
@@ -8495,7 +8755,7 @@
       "source_location": "L44",
       "_origin": "ast",
       "id": "services_process_supervisor_spawn_python_process",
-      "community": 20,
+      "community": 168,
       "norm_label": "spawn_python_process()"
     },
     {
@@ -9345,7 +9605,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "tests_legacy_desktop_surface_removed_tests",
-      "community": 198,
+      "community": 229,
       "norm_label": "legacy_desktop_surface_removed_tests.rs"
     },
     {
@@ -9355,7 +9615,7 @@
       "source_location": "L33",
       "_origin": "ast",
       "id": "tests_legacy_desktop_surface_removed_tests_legacy_desktop_control_plane_files_are_removed",
-      "community": 198,
+      "community": 229,
       "norm_label": "legacy_desktop_control_plane_files_are_removed()"
     },
     {
@@ -9365,7 +9625,7 @@
       "source_location": "L41",
       "_origin": "ast",
       "id": "tests_legacy_desktop_surface_removed_tests_current_desktop_shell_does_not_expose_legacy_agent_control_plane",
-      "community": 198,
+      "community": 229,
       "norm_label": "current_desktop_shell_does_not_expose_legacy_agent_control_plane()"
     },
     {
@@ -9375,7 +9635,7 @@
       "source_location": "L50",
       "_origin": "ast",
       "id": "tests_legacy_desktop_surface_removed_tests_collect_rs",
-      "community": 198,
+      "community": 229,
       "norm_label": "collect_rs()"
     },
     {
@@ -9685,7 +9945,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "tests_plugin_catalog_tests",
-      "community": 204,
+      "community": 234,
       "norm_label": "plugin_catalog_tests.rs"
     },
     {
@@ -9695,7 +9955,7 @@
       "source_location": "L5",
       "_origin": "ast",
       "id": "tests_plugin_catalog_tests_copy_rfem_package",
-      "community": 204,
+      "community": 234,
       "norm_label": "copy_rfem_package()"
     },
     {
@@ -9705,7 +9965,7 @@
       "source_location": "L22",
       "_origin": "ast",
       "id": "tests_plugin_catalog_tests_catalog_reads_mcp_package_metadata_and_local_package_state",
-      "community": 204,
+      "community": 234,
       "norm_label": "catalog_reads_mcp_package_metadata_and_local_package_state()"
     },
     {
@@ -9985,7 +10245,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "assistant_assistantshell",
-      "community": 8,
+      "community": 9,
       "norm_label": "assistantshell.tsx"
     },
     {
@@ -9995,7 +10255,7 @@
       "source_location": "L12",
       "_origin": "ast",
       "id": "assistant_assistantshell_assistantshell",
-      "community": 8,
+      "community": 9,
       "norm_label": "assistantshell()"
     },
     {
@@ -10135,7 +10395,7 @@
       "source_location": "L201",
       "_origin": "ast",
       "id": "assistant_threadmodelselector_threadmodelselector",
-      "community": 146,
+      "community": 44,
       "norm_label": "threadmodelselector()"
     },
     {
@@ -10145,7 +10405,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "assistant_threadview",
-      "community": 146,
+      "community": 44,
       "norm_label": "threadview.tsx"
     },
     {
@@ -10155,7 +10415,7 @@
       "source_location": "L6",
       "_origin": "ast",
       "id": "assistant_threadview_threadview",
-      "community": 146,
+      "community": 44,
       "norm_label": "threadview()"
     },
     {
@@ -10165,7 +10425,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "interrupts_langchaininterruptpanel",
-      "community": 146,
+      "community": 44,
       "norm_label": "langchaininterruptpanel.tsx"
     },
     {
@@ -10175,7 +10435,7 @@
       "source_location": "L8",
       "_origin": "ast",
       "id": "interrupts_langchaininterruptpanel_resumecommand",
-      "community": 146,
+      "community": 44,
       "norm_label": "resumecommand()"
     },
     {
@@ -10185,7 +10445,7 @@
       "source_location": "L12",
       "_origin": "ast",
       "id": "interrupts_langchaininterruptpanel_langchaininterruptpanel",
-      "community": 146,
+      "community": 44,
       "norm_label": "langchaininterruptpanel()"
     },
     {
@@ -10415,7 +10675,7 @@
       "source_location": "L58",
       "_origin": "ast",
       "id": "assistant_modelcatalog_modelid",
-      "community": 44,
+      "community": 0,
       "norm_label": "modelid"
     },
     {
@@ -10555,7 +10815,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "todolist_deepagenttodolist",
-      "community": 235,
+      "community": 9,
       "norm_label": "deepagenttodolist.tsx"
     },
     {
@@ -10565,7 +10825,7 @@
       "source_location": "L5",
       "_origin": "ast",
       "id": "todolist_deepagenttodolist_deepagenttodo",
-      "community": 235,
+      "community": 9,
       "norm_label": "deepagenttodo"
     },
     {
@@ -10575,7 +10835,7 @@
       "source_location": "L16",
       "_origin": "ast",
       "id": "todolist_deepagenttodolist_deepagenttodolist",
-      "community": 235,
+      "community": 9,
       "norm_label": "deepagenttodolist()"
     },
     {
@@ -11595,7 +11855,7 @@
       "source_location": "L100",
       "_origin": "ast",
       "id": "assistant_ui_thread_thread",
-      "community": 146,
+      "community": 44,
       "norm_label": "thread()"
     },
     {
@@ -11955,7 +12215,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "assistant_ui_tool_group",
-      "community": 4,
+      "community": 13,
       "norm_label": "tool-group.tsx"
     },
     {
@@ -11965,7 +12225,7 @@
       "source_location": "L23",
       "_origin": "ast",
       "id": "assistant_ui_tool_group_toolgroupvariants",
-      "community": 4,
+      "community": 13,
       "norm_label": "toolgroupvariants"
     },
     {
@@ -11975,7 +12235,7 @@
       "source_location": "L34",
       "_origin": "ast",
       "id": "assistant_ui_tool_group_toolgrouprootprops",
-      "community": 4,
+      "community": 13,
       "norm_label": "toolgrouprootprops"
     },
     {
@@ -11985,7 +12245,7 @@
       "source_location": "L44",
       "_origin": "ast",
       "id": "assistant_ui_tool_group_toolgrouproot",
-      "community": 4,
+      "community": 13,
       "norm_label": "toolgrouproot()"
     },
     {
@@ -11995,7 +12255,7 @@
       "source_location": "L95",
       "_origin": "ast",
       "id": "assistant_ui_tool_group_toolgrouptrigger",
-      "community": 4,
+      "community": 13,
       "norm_label": "toolgrouptrigger()"
     },
     {
@@ -12005,7 +12265,7 @@
       "source_location": "L157",
       "_origin": "ast",
       "id": "assistant_ui_tool_group_toolgroupcontent",
-      "community": 4,
+      "community": 13,
       "norm_label": "toolgroupcontent()"
     },
     {
@@ -12015,7 +12275,7 @@
       "source_location": "L192",
       "_origin": "ast",
       "id": "assistant_ui_tool_group_toolgroupcomponent",
-      "community": 4,
+      "community": 13,
       "norm_label": "toolgroupcomponent"
     },
     {
@@ -12025,7 +12285,7 @@
       "source_location": "L200",
       "_origin": "ast",
       "id": "assistant_ui_tool_group_toolgroupimpl",
-      "community": 4,
+      "community": 13,
       "norm_label": "toolgroupimpl()"
     },
     {
@@ -12035,7 +12295,7 @@
       "source_location": "L219",
       "_origin": "ast",
       "id": "assistant_ui_tool_group_toolgroup",
-      "community": 4,
+      "community": 13,
       "norm_label": "toolgroup"
     },
     {
@@ -12075,7 +12335,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "ui_alert_dialog",
-      "community": 67,
+      "community": 36,
       "norm_label": "alert-dialog.tsx"
     },
     {
@@ -12085,7 +12345,7 @@
       "source_location": "L7",
       "_origin": "ast",
       "id": "ui_alert_dialog_alertdialog",
-      "community": 67,
+      "community": 36,
       "norm_label": "alertdialog()"
     },
     {
@@ -12095,7 +12355,7 @@
       "source_location": "L11",
       "_origin": "ast",
       "id": "ui_alert_dialog_alertdialogtrigger",
-      "community": 67,
+      "community": 36,
       "norm_label": "alertdialogtrigger()"
     },
     {
@@ -12105,7 +12365,7 @@
       "source_location": "L17",
       "_origin": "ast",
       "id": "ui_alert_dialog_alertdialogportal",
-      "community": 67,
+      "community": 36,
       "norm_label": "alertdialogportal()"
     },
     {
@@ -12115,7 +12375,7 @@
       "source_location": "L23",
       "_origin": "ast",
       "id": "ui_alert_dialog_alertdialogoverlay",
-      "community": 67,
+      "community": 36,
       "norm_label": "alertdialogoverlay()"
     },
     {
@@ -12125,7 +12385,7 @@
       "source_location": "L39",
       "_origin": "ast",
       "id": "ui_alert_dialog_alertdialogcontent",
-      "community": 67,
+      "community": 36,
       "norm_label": "alertdialogcontent()"
     },
     {
@@ -12135,7 +12395,7 @@
       "source_location": "L62",
       "_origin": "ast",
       "id": "ui_alert_dialog_alertdialogheader",
-      "community": 67,
+      "community": 36,
       "norm_label": "alertdialogheader()"
     },
     {
@@ -12145,7 +12405,7 @@
       "source_location": "L78",
       "_origin": "ast",
       "id": "ui_alert_dialog_alertdialogfooter",
-      "community": 67,
+      "community": 36,
       "norm_label": "alertdialogfooter()"
     },
     {
@@ -12155,7 +12415,7 @@
       "source_location": "L94",
       "_origin": "ast",
       "id": "ui_alert_dialog_alertdialogmedia",
-      "community": 67,
+      "community": 36,
       "norm_label": "alertdialogmedia()"
     },
     {
@@ -12165,7 +12425,7 @@
       "source_location": "L110",
       "_origin": "ast",
       "id": "ui_alert_dialog_alertdialogtitle",
-      "community": 67,
+      "community": 36,
       "norm_label": "alertdialogtitle()"
     },
     {
@@ -12175,7 +12435,7 @@
       "source_location": "L126",
       "_origin": "ast",
       "id": "ui_alert_dialog_alertdialogdescription",
-      "community": 67,
+      "community": 36,
       "norm_label": "alertdialogdescription()"
     },
     {
@@ -12185,7 +12445,7 @@
       "source_location": "L142",
       "_origin": "ast",
       "id": "ui_alert_dialog_alertdialogaction",
-      "community": 67,
+      "community": 36,
       "norm_label": "alertdialogaction()"
     },
     {
@@ -12195,7 +12455,7 @@
       "source_location": "L155",
       "_origin": "ast",
       "id": "ui_alert_dialog_alertdialogcancel",
-      "community": 67,
+      "community": 36,
       "norm_label": "alertdialogcancel()"
     },
     {
@@ -12305,7 +12565,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "ui_collapsible",
-      "community": 4,
+      "community": 13,
       "norm_label": "collapsible.tsx"
     },
     {
@@ -12315,7 +12575,7 @@
       "source_location": "L3",
       "_origin": "ast",
       "id": "ui_collapsible_collapsible",
-      "community": 4,
+      "community": 13,
       "norm_label": "collapsible()"
     },
     {
@@ -12325,7 +12585,7 @@
       "source_location": "L7",
       "_origin": "ast",
       "id": "ui_collapsible_collapsibletrigger",
-      "community": 4,
+      "community": 13,
       "norm_label": "collapsibletrigger()"
     },
     {
@@ -12335,7 +12595,7 @@
       "source_location": "L13",
       "_origin": "ast",
       "id": "ui_collapsible_collapsiblecontent",
-      "community": 4,
+      "community": 13,
       "norm_label": "collapsiblecontent()"
     },
     {
@@ -12715,7 +12975,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "ui_input_group",
-      "community": 179,
+      "community": 36,
       "norm_label": "input-group.tsx"
     },
     {
@@ -12725,7 +12985,7 @@
       "source_location": "L9",
       "_origin": "ast",
       "id": "ui_input_group_inputgroup",
-      "community": 179,
+      "community": 36,
       "norm_label": "inputgroup()"
     },
     {
@@ -12735,7 +12995,7 @@
       "source_location": "L23",
       "_origin": "ast",
       "id": "ui_input_group_inputgroupaddonvariants",
-      "community": 179,
+      "community": 36,
       "norm_label": "inputgroupaddonvariants"
     },
     {
@@ -12745,7 +13005,7 @@
       "source_location": "L44",
       "_origin": "ast",
       "id": "ui_input_group_inputgroupaddon",
-      "community": 179,
+      "community": 36,
       "norm_label": "inputgroupaddon()"
     },
     {
@@ -12755,7 +13015,7 @@
       "source_location": "L66",
       "_origin": "ast",
       "id": "ui_input_group_inputgroupbuttonvariants",
-      "community": 179,
+      "community": 36,
       "norm_label": "inputgroupbuttonvariants"
     },
     {
@@ -12765,7 +13025,7 @@
       "source_location": "L84",
       "_origin": "ast",
       "id": "ui_input_group_inputgroupbutton",
-      "community": 179,
+      "community": 36,
       "norm_label": "inputgroupbutton()"
     },
     {
@@ -12775,7 +13035,7 @@
       "source_location": "L105",
       "_origin": "ast",
       "id": "ui_input_group_inputgrouptext",
-      "community": 179,
+      "community": 36,
       "norm_label": "inputgrouptext()"
     },
     {
@@ -12785,7 +13045,7 @@
       "source_location": "L117",
       "_origin": "ast",
       "id": "ui_input_group_inputgroupinput",
-      "community": 179,
+      "community": 36,
       "norm_label": "inputgroupinput()"
     },
     {
@@ -12795,7 +13055,7 @@
       "source_location": "L133",
       "_origin": "ast",
       "id": "ui_input_group_inputgrouptextarea",
-      "community": 179,
+      "community": 36,
       "norm_label": "inputgrouptextarea()"
     },
     {
@@ -12805,7 +13065,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "ui_input",
-      "community": 179,
+      "community": 36,
       "norm_label": "input.tsx"
     },
     {
@@ -12815,7 +13075,7 @@
       "source_location": "L6",
       "_origin": "ast",
       "id": "ui_input_input",
-      "community": 179,
+      "community": 36,
       "norm_label": "input()"
     },
     {
@@ -12895,7 +13155,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "ui_scroll_area",
-      "community": 67,
+      "community": 36,
       "norm_label": "scroll-area.tsx"
     },
     {
@@ -12905,7 +13165,7 @@
       "source_location": "L8",
       "_origin": "ast",
       "id": "ui_scroll_area_scrollarea",
-      "community": 67,
+      "community": 36,
       "norm_label": "scrollarea()"
     },
     {
@@ -12915,7 +13175,7 @@
       "source_location": "L31",
       "_origin": "ast",
       "id": "ui_scroll_area_scrollbar",
-      "community": 67,
+      "community": 36,
       "norm_label": "scrollbar()"
     },
     {
@@ -12925,7 +13185,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "ui_separator",
-      "community": 67,
+      "community": 36,
       "norm_label": "separator.tsx"
     },
     {
@@ -12935,7 +13195,7 @@
       "source_location": "L5",
       "_origin": "ast",
       "id": "ui_separator_separator",
-      "community": 67,
+      "community": 36,
       "norm_label": "separator()"
     },
     {
@@ -12945,7 +13205,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "ui_sheet",
-      "community": 67,
+      "community": 146,
       "norm_label": "sheet.tsx"
     },
     {
@@ -12955,7 +13215,7 @@
       "source_location": "L10",
       "_origin": "ast",
       "id": "ui_sheet_sheet",
-      "community": 67,
+      "community": 146,
       "norm_label": "sheet()"
     },
     {
@@ -12965,7 +13225,7 @@
       "source_location": "L14",
       "_origin": "ast",
       "id": "ui_sheet_sheettrigger",
-      "community": 67,
+      "community": 146,
       "norm_label": "sheettrigger()"
     },
     {
@@ -12975,7 +13235,7 @@
       "source_location": "L18",
       "_origin": "ast",
       "id": "ui_sheet_sheetclose",
-      "community": 67,
+      "community": 146,
       "norm_label": "sheetclose()"
     },
     {
@@ -12985,7 +13245,7 @@
       "source_location": "L22",
       "_origin": "ast",
       "id": "ui_sheet_sheetportal",
-      "community": 67,
+      "community": 146,
       "norm_label": "sheetportal()"
     },
     {
@@ -12995,7 +13255,7 @@
       "source_location": "L26",
       "_origin": "ast",
       "id": "ui_sheet_sheetoverlay",
-      "community": 67,
+      "community": 146,
       "norm_label": "sheetoverlay()"
     },
     {
@@ -13005,7 +13265,7 @@
       "source_location": "L39",
       "_origin": "ast",
       "id": "ui_sheet_sheetcontent",
-      "community": 67,
+      "community": 146,
       "norm_label": "sheetcontent()"
     },
     {
@@ -13015,7 +13275,7 @@
       "source_location": "L83",
       "_origin": "ast",
       "id": "ui_sheet_sheetheader",
-      "community": 67,
+      "community": 146,
       "norm_label": "sheetheader()"
     },
     {
@@ -13025,7 +13285,7 @@
       "source_location": "L93",
       "_origin": "ast",
       "id": "ui_sheet_sheetfooter",
-      "community": 67,
+      "community": 146,
       "norm_label": "sheetfooter()"
     },
     {
@@ -13035,7 +13295,7 @@
       "source_location": "L103",
       "_origin": "ast",
       "id": "ui_sheet_sheettitle",
-      "community": 67,
+      "community": 146,
       "norm_label": "sheettitle()"
     },
     {
@@ -13045,7 +13305,7 @@
       "source_location": "L116",
       "_origin": "ast",
       "id": "ui_sheet_sheetdescription",
-      "community": 67,
+      "community": 146,
       "norm_label": "sheetdescription()"
     },
     {
@@ -13075,7 +13335,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "ui_textarea",
-      "community": 179,
+      "community": 36,
       "norm_label": "textarea.tsx"
     },
     {
@@ -13085,7 +13345,7 @@
       "source_location": "L5",
       "_origin": "ast",
       "id": "ui_textarea_textarea",
-      "community": 179,
+      "community": 36,
       "norm_label": "textarea()"
     },
     {
@@ -13335,7 +13595,7 @@
       "source_location": "L4",
       "_origin": "ast",
       "id": "lib_utils_cn",
-      "community": 67,
+      "community": 36,
       "norm_label": "cn()"
     },
     {
@@ -13725,7 +13985,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "shell_primarysidebar",
-      "community": 9,
+      "community": 13,
       "norm_label": "primarysidebar.tsx"
     },
     {
@@ -13745,7 +14005,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "shell_windowtitlebar",
-      "community": 221,
+      "community": 204,
       "norm_label": "windowtitlebar.tsx"
     },
     {
@@ -13755,7 +14015,7 @@
       "source_location": "L15",
       "_origin": "ast",
       "id": "shell_windowtitlebar_windowtitlebar",
-      "community": 221,
+      "community": 204,
       "norm_label": "windowtitlebar()"
     },
     {
@@ -13765,7 +14025,7 @@
       "source_location": "L70",
       "_origin": "ast",
       "id": "shell_windowtitlebar_windowaction",
-      "community": 221,
+      "community": 204,
       "norm_label": "windowaction"
     },
     {
@@ -13775,7 +14035,7 @@
       "source_location": "L72",
       "_origin": "ast",
       "id": "shell_windowtitlebar_runwindowaction",
-      "community": 221,
+      "community": 204,
       "norm_label": "runwindowaction()"
     },
     {
@@ -13785,7 +14045,7 @@
       "source_location": "L88",
       "_origin": "ast",
       "id": "shell_windowtitlebar_logwindowactionerror",
-      "community": 221,
+      "community": 204,
       "norm_label": "logwindowactionerror()"
     },
     {
@@ -13795,7 +14055,7 @@
       "source_location": "L94",
       "_origin": "ast",
       "id": "shell_windowtitlebar_titlebarbutton",
-      "community": 221,
+      "community": 204,
       "norm_label": "titlebarbutton()"
     },
     {
@@ -13805,7 +14065,7 @@
       "source_location": "L109",
       "_origin": "ast",
       "id": "shell_windowtitlebar_windowbutton",
-      "community": 221,
+      "community": 204,
       "norm_label": "windowbutton()"
     },
     {
@@ -13915,7 +14175,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "test_deepagenttodolist_test",
-      "community": 235,
+      "community": 9,
       "norm_label": "deepagenttodolist.test.tsx"
     },
     {
@@ -13925,7 +14185,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "test_langchaininterruptpanel_test",
-      "community": 146,
+      "community": 44,
       "norm_label": "langchaininterruptpanel.test.tsx"
     },
     {
@@ -13935,7 +14195,7 @@
       "source_location": "L5",
       "_origin": "ast",
       "id": "test_langchaininterruptpanel_test_mocks",
-      "community": 146,
+      "community": 44,
       "norm_label": "mocks"
     },
     {
@@ -13945,7 +14205,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "test_mcpservermanagerprovider_test",
-      "community": 216,
+      "community": 8,
       "norm_label": "mcpservermanagerprovider.test.tsx"
     },
     {
@@ -13955,7 +14215,7 @@
       "source_location": "L11",
       "_origin": "ast",
       "id": "test_mcpservermanagerprovider_test_mocks",
-      "community": 216,
+      "community": 8,
       "norm_label": "mocks"
     },
     {
@@ -13965,7 +14225,7 @@
       "source_location": "L39",
       "_origin": "ast",
       "id": "test_mcpservermanagerprovider_test_harness",
-      "community": 216,
+      "community": 8,
       "norm_label": "harness()"
     },
     {
@@ -14065,7 +14325,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "test_threadview_test",
-      "community": 146,
+      "community": 44,
       "norm_label": "threadview.test.tsx"
     },
     {
@@ -14075,7 +14335,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "test_windowtitlebar_test",
-      "community": 221,
+      "community": 204,
       "norm_label": "windowtitlebar.test.tsx"
     },
     {
@@ -14085,7 +14345,7 @@
       "source_location": "L7",
       "_origin": "ast",
       "id": "test_windowtitlebar_test_tauriwindow",
-      "community": 221,
+      "community": 204,
       "norm_label": "tauriwindow"
     },
     {
@@ -14965,7 +15225,7 @@
       "source_location": "L9",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_logging_config_jsonformatter",
-      "community": 214,
+      "community": 179,
       "norm_label": "jsonformatter"
     },
     {
@@ -14975,7 +15235,7 @@
       "source_location": "L10",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_logging_config_jsonformatter_format",
-      "community": 214,
+      "community": 179,
       "norm_label": ".format()"
     },
     {
@@ -14985,7 +15245,7 @@
       "source_location": "",
       "_origin": "ast",
       "id": "logrecord",
-      "community": 214,
+      "community": 179,
       "norm_label": "logrecord"
     },
     {
@@ -15015,7 +15275,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_sandbox",
-      "community": 89,
+      "community": 198,
       "norm_label": "sandbox.py"
     },
     {
@@ -15025,7 +15285,7 @@
       "source_location": "L69",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_sandbox_validate_code_ast",
-      "community": 89,
+      "community": 198,
       "norm_label": "validate_code_ast()"
     },
     {
@@ -15035,7 +15295,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_sandbox_rationale_1",
-      "community": 89,
+      "community": 198,
       "norm_label": "ast-based sandbox validator and safe builtins for rfem script execution."
     },
     {
@@ -15045,7 +15305,7 @@
       "source_location": "L70",
       "_origin": "ast",
       "id": "dlubal_rfem_mcp_sandbox_rationale_70",
-      "community": 89,
+      "community": 198,
       "norm_label": "parse code and reject forbidden constructs."
     },
     {
@@ -15418,7 +15678,7 @@
       "source_location": "L34",
       "_origin": "ast",
       "id": "tests_test_app_fakegeneralsettings",
-      "community": 214,
+      "community": 179,
       "norm_label": "fakegeneralsettings"
     },
     {
@@ -15428,7 +15688,7 @@
       "source_location": "L37",
       "_origin": "ast",
       "id": "tests_test_app_fakegeneralsettings_init",
-      "community": 214,
+      "community": 179,
       "norm_label": ".__init__()"
     },
     {
@@ -15438,7 +15698,7 @@
       "source_location": "L41",
       "_origin": "ast",
       "id": "tests_test_app_fakebasedata",
-      "community": 214,
+      "community": 179,
       "norm_label": "fakebasedata"
     },
     {
@@ -15448,7 +15708,7 @@
       "source_location": "L42",
       "_origin": "ast",
       "id": "tests_test_app_fakebasedata_init",
-      "community": 214,
+      "community": 179,
       "norm_label": ".__init__()"
     },
     {
@@ -15458,7 +15718,7 @@
       "source_location": "L46",
       "_origin": "ast",
       "id": "tests_test_app_fakerfemmodule",
-      "community": 214,
+      "community": 179,
       "norm_label": "fakerfemmodule"
     },
     {
@@ -15468,7 +15728,7 @@
       "source_location": "L49",
       "_origin": "ast",
       "id": "tests_test_app_basedata",
-      "community": 214,
+      "community": 179,
       "norm_label": "basedata"
     },
     {
@@ -15508,7 +15768,7 @@
       "source_location": "L60",
       "_origin": "ast",
       "id": "tests_test_app_fakeapp_get_base_data",
-      "community": 214,
+      "community": 179,
       "norm_label": ".get_base_data()"
     },
     {
@@ -15558,7 +15818,7 @@
       "source_location": "L86",
       "_origin": "ast",
       "id": "tests_test_app_test_json_formatter_emits_safe_audit_fields",
-      "community": 214,
+      "community": 179,
       "norm_label": "test_json_formatter_emits_safe_audit_fields()"
     },
     {
@@ -16138,7 +16398,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "tests_test_sandbox",
-      "community": 89,
+      "community": 198,
       "norm_label": "test_sandbox.py"
     },
     {
@@ -16148,7 +16408,7 @@
       "source_location": "L7",
       "_origin": "ast",
       "id": "tests_test_sandbox_test_sandbox_exposes_only_validator_and_safe_builtins",
-      "community": 89,
+      "community": 198,
       "norm_label": "test_sandbox_exposes_only_validator_and_safe_builtins()"
     },
     {
@@ -16158,7 +16418,7 @@
       "source_location": "L11",
       "_origin": "ast",
       "id": "tests_test_sandbox_test_validate_code_ast_returns_message_for_imports",
-      "community": 89,
+      "community": 198,
       "norm_label": "test_validate_code_ast_returns_message_for_imports()"
     },
     {
@@ -16168,7 +16428,7 @@
       "source_location": "L18",
       "_origin": "ast",
       "id": "tests_test_sandbox_test_validate_code_ast_returns_none_for_official_allowed_helpers",
-      "community": 89,
+      "community": 198,
       "norm_label": "test_validate_code_ast_returns_none_for_official_allowed_helpers()"
     },
     {
@@ -16178,7 +16438,7 @@
       "source_location": "L28",
       "_origin": "ast",
       "id": "tests_test_sandbox_test_validate_code_ast_rejects_forbidden_names",
-      "community": 89,
+      "community": 198,
       "norm_label": "test_validate_code_ast_rejects_forbidden_names()"
     },
     {
@@ -16188,7 +16448,7 @@
       "source_location": "L32",
       "_origin": "ast",
       "id": "tests_test_sandbox_test_safe_builtins_follow_official_minimal_surface",
-      "community": 89,
+      "community": 198,
       "norm_label": "test_safe_builtins_follow_official_minimal_surface()"
     },
     {
@@ -31068,7 +31328,7 @@
       "source_location": "L1236",
       "_origin": "ast",
       "id": "references_ai_sdk_v6_structured_output_changes",
-      "community": 234,
+      "community": 312,
       "norm_label": "structured output changes"
     },
     {
@@ -31078,7 +31338,7 @@
       "source_location": "L1238",
       "_origin": "ast",
       "id": "references_ai_sdk_v6_generateobject_and_streamobject_deprecated",
-      "community": 234,
+      "community": 312,
       "norm_label": "generateobject and streamobject deprecated"
     },
     {
@@ -31088,7 +31348,7 @@
       "source_location": "L1262",
       "_origin": "ast",
       "id": "references_ai_sdk_v6_output_types",
-      "community": 234,
+      "community": 312,
       "norm_label": "output types"
     },
     {
@@ -31098,7 +31358,7 @@
       "source_location": "L1304",
       "_origin": "ast",
       "id": "references_ai_sdk_v6_streaming_structured_output",
-      "community": 234,
+      "community": 312,
       "norm_label": "streaming structured output"
     },
     {
@@ -31218,7 +31478,7 @@
       "source_location": "L1510",
       "_origin": "ast",
       "id": "references_ai_sdk_v6_complete_migration_examples",
-      "community": 312,
+      "community": 30,
       "norm_label": "complete migration examples"
     },
     {
@@ -31228,7 +31488,7 @@
       "source_location": "L1512",
       "_origin": "ast",
       "id": "references_ai_sdk_v6_api_route_full_example",
-      "community": 312,
+      "community": 30,
       "norm_label": "api route (full example)"
     },
     {
@@ -31238,7 +31498,7 @@
       "source_location": "L1574",
       "_origin": "ast",
       "id": "references_ai_sdk_v6_api_route_with_frontend_tools",
-      "community": 312,
+      "community": 30,
       "norm_label": "api route with frontend tools"
     },
     {
@@ -31248,7 +31508,7 @@
       "source_location": "L1628",
       "_origin": "ast",
       "id": "references_ai_sdk_v6_custom_stream_with_data_parts",
-      "community": 312,
+      "community": 30,
       "norm_label": "custom stream with data parts"
     },
     {
@@ -31258,7 +31518,7 @@
       "source_location": "L1672",
       "_origin": "ast",
       "id": "references_ai_sdk_v6_client_component_with_tools",
-      "community": 312,
+      "community": 30,
       "norm_label": "client component with tools"
     },
     {
@@ -35205,7 +35465,7 @@
       "label": "Source Of Truth",
       "file_type": "document",
       "source_file": "docs/architecture/windows-desktop-agent-core-loop.md",
-      "source_location": "L52",
+      "source_location": "L53",
       "_origin": "ast",
       "id": "architecture_windows_desktop_agent_core_loop_source_of_truth",
       "community": 328,
@@ -35215,7 +35475,7 @@
       "label": "assistant-ui LangChain Runtime",
       "file_type": "document",
       "source_file": "docs/architecture/windows-desktop-agent-core-loop.md",
-      "source_location": "L58",
+      "source_location": "L59",
       "_origin": "ast",
       "id": "architecture_windows_desktop_agent_core_loop_assistant_ui_langchain_runtime",
       "community": 328,
@@ -35225,7 +35485,7 @@
       "label": "MCP Server \u63a7\u5236\u9762\u8fb9\u754c",
       "file_type": "document",
       "source_file": "docs/architecture/windows-desktop-agent-core-loop.md",
-      "source_location": "L70",
+      "source_location": "L71",
       "_origin": "ast",
       "id": "architecture_windows_desktop_agent_core_loop_mcp_server_\u63a7\u5236\u9762\u8fb9\u754c",
       "community": 328,
@@ -35235,7 +35495,7 @@
       "label": "\u4e3b\u6d41\u7a0b",
       "file_type": "document",
       "source_file": "docs/architecture/windows-desktop-agent-core-loop.md",
-      "source_location": "L81",
+      "source_location": "L82",
       "_origin": "ast",
       "id": "architecture_windows_desktop_agent_core_loop_\u4e3b\u6d41\u7a0b",
       "community": 328,
@@ -35245,7 +35505,7 @@
       "label": "HITL",
       "file_type": "document",
       "source_file": "docs/architecture/windows-desktop-agent-core-loop.md",
-      "source_location": "L124",
+      "source_location": "L125",
       "_origin": "ast",
       "id": "architecture_windows_desktop_agent_core_loop_hitl",
       "community": 328,
@@ -35255,7 +35515,7 @@
       "label": "Persistence",
       "file_type": "document",
       "source_file": "docs/architecture/windows-desktop-agent-core-loop.md",
-      "source_location": "L128",
+      "source_location": "L129",
       "_origin": "ast",
       "id": "architecture_windows_desktop_agent_core_loop_persistence",
       "community": 328,
@@ -35265,7 +35525,7 @@
       "label": "Knowledge / RAG",
       "file_type": "document",
       "source_file": "docs/architecture/windows-desktop-agent-core-loop.md",
-      "source_location": "L136",
+      "source_location": "L137",
       "_origin": "ast",
       "id": "architecture_windows_desktop_agent_core_loop_knowledge_rag",
       "community": 328,
@@ -35275,7 +35535,7 @@
       "label": "Smoke \u8fb9\u754c",
       "file_type": "document",
       "source_file": "docs/architecture/windows-desktop-agent-core-loop.md",
-      "source_location": "L140",
+      "source_location": "L141",
       "_origin": "ast",
       "id": "architecture_windows_desktop_agent_core_loop_smoke_\u8fb9\u754c",
       "community": 328,
@@ -35285,7 +35545,7 @@
       "label": "\u9a8c\u8bc1\u5165\u53e3",
       "file_type": "document",
       "source_file": "docs/architecture/windows-desktop-agent-core-loop.md",
-      "source_location": "L144",
+      "source_location": "L145",
       "_origin": "ast",
       "id": "architecture_windows_desktop_agent_core_loop_\u9a8c\u8bc1\u5165\u53e3",
       "community": 328,
@@ -45362,7 +45622,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 7,
+      "community": 228,
       "norm_label": "assistant stream event model",
       "id": "references_data_stream_stream_event_model"
     },
@@ -52209,6 +52469,17 @@
     },
     {
       "relation": "references",
+      "context": "parameter_type",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
+      "source_location": "L64",
+      "weight": 1.0,
+      "source": "agent_test_runtime_mcp_middleware_faketoolrequest_override",
+      "target": "any",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "references",
       "context": "generic_arg",
       "confidence": "EXTRACTED",
       "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
@@ -52338,6 +52609,17 @@
       "confidence_score": 1.0,
       "source": "interrupt_on_policy_create_interrupt_on",
       "target": "any"
+    },
+    {
+      "relation": "references",
+      "context": "generic_arg",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/middleware/runtime_mcp.py",
+      "source_location": "L40",
+      "weight": 1.0,
+      "source": "middleware_runtime_mcp_build_rfem_mcp_server_config",
+      "target": "any",
+      "confidence_score": 1.0
     },
     {
       "relation": "references",
@@ -53016,6 +53298,28 @@
       "confidence": "INFERRED",
       "confidence_score": 0.8,
       "source_file": "apps/agent-server/app/agent/params/middleware/factory.py",
+      "source_location": "L27",
+      "weight": 1.0,
+      "source": "middleware_factory_create_middleware_param",
+      "target": "middleware_retry_create_model_retry_middleware"
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "INFERRED",
+      "confidence_score": 0.8,
+      "source_file": "apps/agent-server/app/agent/params/middleware/factory.py",
+      "source_location": "L25",
+      "weight": 1.0,
+      "source": "middleware_factory_create_middleware_param",
+      "target": "middleware_retry_create_tool_retry_middleware"
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "INFERRED",
+      "confidence_score": 0.8,
+      "source_file": "apps/agent-server/app/agent/params/middleware/factory.py",
       "source_location": "L20",
       "weight": 1.0,
       "source": "middleware_factory_create_middleware_param",
@@ -53068,6 +53372,188 @@
     {
       "relation": "contains",
       "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/middleware/retry.py",
+      "source_location": "L54",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "middleware_retry",
+      "target": "middleware_retry_create_model_retry_middleware"
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/middleware/retry.py",
+      "source_location": "L41",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "middleware_retry",
+      "target": "middleware_retry_create_tool_retry_middleware"
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/middleware/retry.py",
+      "source_location": "L13",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "middleware_retry",
+      "target": "middleware_retry_is_retryable_model_exception"
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/middleware/retry.py",
+      "source_location": "L8",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "middleware_retry",
+      "target": "middleware_retry_is_retryable_openai_status"
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/middleware/retry.py",
+      "source_location": "L30",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "middleware_retry",
+      "target": "middleware_retry_is_retryable_tool_exception"
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/middleware/retry.py",
+      "source_location": "L26",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "middleware_retry_is_retryable_model_exception",
+      "target": "middleware_retry_is_retryable_openai_status"
+    },
+    {
+      "relation": "references",
+      "context": "parameter_type",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/middleware/retry.py",
+      "source_location": "L8",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "middleware_retry_is_retryable_openai_status",
+      "target": "apistatuserror"
+    },
+    {
+      "relation": "references",
+      "context": "return_type",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_retry_middleware.py",
+      "source_location": "L10",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "agent_test_retry_middleware_api_status_error",
+      "target": "apistatuserror"
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "INFERRED",
+      "confidence_score": 0.8,
+      "source_file": "apps/agent-server/tests/agent/test_retry_middleware.py",
+      "source_location": "L21",
+      "weight": 1.0,
+      "source": "agent_test_retry_middleware_test_model_retry_accepts_transient_network_errors",
+      "target": "middleware_retry_is_retryable_model_exception"
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "INFERRED",
+      "confidence_score": 0.8,
+      "source_file": "apps/agent-server/tests/agent/test_retry_middleware.py",
+      "source_location": "L30",
+      "weight": 1.0,
+      "source": "agent_test_retry_middleware_test_model_retry_accepts_transient_openai_status_codes",
+      "target": "middleware_retry_is_retryable_model_exception"
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "INFERRED",
+      "confidence_score": 0.8,
+      "source_file": "apps/agent-server/tests/agent/test_retry_middleware.py",
+      "source_location": "L35",
+      "weight": 1.0,
+      "source": "agent_test_retry_middleware_test_model_retry_rejects_non_transient_errors",
+      "target": "middleware_retry_is_retryable_model_exception"
+    },
+    {
+      "relation": "references",
+      "context": "parameter_type",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/middleware/retry.py",
+      "source_location": "L13",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "middleware_retry_is_retryable_model_exception",
+      "target": "exception"
+    },
+    {
+      "relation": "references",
+      "context": "parameter_type",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
+      "source_location": "L48",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "agent_test_runtime_mcp_middleware_fakeclient_init",
+      "target": "exception"
+    },
+    {
+      "relation": "references",
+      "context": "parameter_type",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/middleware/retry.py",
+      "source_location": "L30",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "middleware_retry_is_retryable_tool_exception",
+      "target": "exception"
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "INFERRED",
+      "confidence_score": 0.8,
+      "source_file": "apps/agent-server/tests/agent/test_retry_middleware.py",
+      "source_location": "L40",
+      "weight": 1.0,
+      "source": "agent_test_retry_middleware_test_tool_retry_is_limited_to_transient_network_errors",
+      "target": "middleware_retry_is_retryable_tool_exception"
+    },
+    {
+      "relation": "references",
+      "context": "return_type",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/middleware/retry.py",
+      "source_location": "L41",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "middleware_retry_create_tool_retry_middleware",
+      "target": "toolretrymiddleware"
+    },
+    {
+      "relation": "references",
+      "context": "return_type",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/middleware/retry.py",
+      "source_location": "L54",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "middleware_retry_create_model_retry_middleware",
+      "target": "modelretrymiddleware"
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
       "source_file": "apps/agent-server/app/agent/params/middleware/runtime_context.py",
       "source_location": "L6",
       "weight": 1.0,
@@ -53106,6 +53592,16 @@
       "confidence_score": 1.0,
       "source": "middleware_runtime_mcp",
       "target": "middleware_runtime_mcp_build_rfem_mcp_server_config"
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/middleware/runtime_mcp.py",
+      "source_location": "L26",
+      "weight": 1.0,
+      "source": "middleware_runtime_mcp",
+      "target": "middleware_runtime_mcp_create_local_mcp_http_client",
+      "confidence_score": 1.0
     },
     {
       "relation": "contains",
@@ -53166,6 +53662,50 @@
       "confidence_score": 1.0,
       "source": "middleware_runtime_mcp",
       "target": "middleware_runtime_mcp_tool_name"
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "INFERRED",
+      "confidence_score": 0.8,
+      "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
+      "source_location": "L95",
+      "weight": 1.0,
+      "source": "agent_test_runtime_mcp_middleware_test_local_mcp_http_client_ignores_system_proxy_settings",
+      "target": "middleware_runtime_mcp_create_local_mcp_http_client"
+    },
+    {
+      "relation": "references",
+      "context": "return_type",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/middleware/runtime_mcp.py",
+      "source_location": "L26",
+      "weight": 1.0,
+      "source": "middleware_runtime_mcp_create_local_mcp_http_client",
+      "target": "asyncclient",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "references",
+      "context": "parameter_type",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/middleware/runtime_mcp.py",
+      "source_location": "L26",
+      "weight": 1.0,
+      "source": "middleware_runtime_mcp_create_local_mcp_http_client",
+      "target": "auth",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "references",
+      "context": "parameter_type",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/app/agent/params/middleware/runtime_mcp.py",
+      "source_location": "L26",
+      "weight": 1.0,
+      "source": "middleware_runtime_mcp_create_local_mcp_http_client",
+      "target": "timeout",
+      "confidence_score": 1.0
     },
     {
       "relation": "calls",
@@ -53254,6 +53794,16 @@
       "target": "middleware_runtime_mcp_hitldecisionerror"
     },
     {
+      "relation": "uses",
+      "confidence": "INFERRED",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
+      "source_location": "L12",
+      "weight": 0.8,
+      "source": "agent_test_runtime_mcp_middleware_faketoolrequest",
+      "target": "middleware_runtime_mcp_hitldecisionerror",
+      "confidence_score": 0.5
+    },
+    {
       "relation": "inherits",
       "confidence": "EXTRACTED",
       "source_file": "apps/agent-server/app/agent/params/middleware/runtime_mcp.py",
@@ -53303,6 +53853,16 @@
       "confidence_score": 0.5,
       "source": "agent_test_runtime_mcp_middleware_fakemodelrequest",
       "target": "middleware_runtime_mcp_mcpreviewpolicy"
+    },
+    {
+      "relation": "uses",
+      "confidence": "INFERRED",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
+      "source_location": "L12",
+      "weight": 0.8,
+      "source": "agent_test_runtime_mcp_middleware_faketoolrequest",
+      "target": "middleware_runtime_mcp_mcpreviewpolicy",
+      "confidence_score": 0.5
     },
     {
       "relation": "calls",
@@ -53468,6 +54028,16 @@
       "target": "middleware_runtime_mcp_runtimemcptoolsmiddleware"
     },
     {
+      "relation": "uses",
+      "confidence": "INFERRED",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
+      "source_location": "L12",
+      "weight": 0.8,
+      "source": "agent_test_runtime_mcp_middleware_faketoolrequest",
+      "target": "middleware_runtime_mcp_runtimemcptoolsmiddleware",
+      "confidence_score": 0.5
+    },
+    {
       "relation": "calls",
       "context": "call",
       "confidence": "INFERRED",
@@ -53487,6 +54057,28 @@
       "source_location": "L73",
       "weight": 1.0,
       "source": "agent_test_runtime_mcp_middleware_test_awrap_model_call_injects_runtime_mcp_tools",
+      "target": "middleware_runtime_mcp_runtimemcptoolsmiddleware"
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "INFERRED",
+      "confidence_score": 0.8,
+      "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
+      "source_location": "L139",
+      "weight": 1.0,
+      "source": "agent_test_runtime_mcp_middleware_test_awrap_tool_call_passes_non_rfem_tool_when_mcp_unavailable",
+      "target": "middleware_runtime_mcp_runtimemcptoolsmiddleware"
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "INFERRED",
+      "confidence_score": 0.8,
+      "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
+      "source_location": "L169",
+      "weight": 1.0,
+      "source": "agent_test_runtime_mcp_middleware_test_awrap_tool_call_reports_known_rfem_tool_when_mcp_unavailable",
       "target": "middleware_runtime_mcp_runtimemcptoolsmiddleware"
     },
     {
@@ -54739,9 +55331,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L23",
       "weight": 0.8,
+      "confidence_score": 0.5,
       "source": "tests_test_app_basedata",
-      "target": "app_settings_settings",
-      "confidence_score": 0.5
+      "target": "app_settings_settings"
     },
     {
       "relation": "uses",
@@ -54759,9 +55351,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L23",
       "weight": 0.8,
+      "confidence_score": 0.5,
       "source": "tests_test_app_fakebasedata",
-      "target": "app_settings_settings",
-      "confidence_score": 0.5
+      "target": "app_settings_settings"
     },
     {
       "relation": "uses",
@@ -54769,9 +55361,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L23",
       "weight": 0.8,
+      "confidence_score": 0.5,
       "source": "tests_test_app_fakegeneralsettings",
-      "target": "app_settings_settings",
-      "confidence_score": 0.5
+      "target": "app_settings_settings"
     },
     {
       "relation": "uses",
@@ -54779,9 +55371,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L23",
       "weight": 0.8,
+      "confidence_score": 0.5,
       "source": "tests_test_app_fakerfemmodule",
-      "target": "app_settings_settings",
-      "confidence_score": 0.5
+      "target": "app_settings_settings"
     },
     {
       "relation": "uses",
@@ -55099,9 +55691,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L503",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_test_package_main_runs_package_mcp_without_loading_settings",
-      "target": "monkeypatch",
-      "confidence_score": 1.0
+      "target": "monkeypatch"
     },
     {
       "relation": "references",
@@ -55271,6 +55863,16 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/agent-server/tests/agent/test_models.py",
+      "source_location": "L133",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "agent_test_models",
+      "target": "agent_test_models_test_model_client_retry_is_not_configured_in_catalog"
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_models.py",
       "source_location": "L43",
       "weight": 1.0,
       "confidence_score": 1.0,
@@ -55365,9 +55967,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L78",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_audit_records",
-      "target": "logcapturefixture",
-      "confidence_score": 1.0
+      "target": "logcapturefixture"
     },
     {
       "relation": "references",
@@ -55376,9 +55978,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L482",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_test_health_check_does_not_emit_tool_audit_log",
-      "target": "logcapturefixture",
-      "confidence_score": 1.0
+      "target": "logcapturefixture"
     },
     {
       "relation": "references",
@@ -55387,9 +55989,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L440",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_test_inspect_rfem_api_audits_success_and_failure",
-      "target": "logcapturefixture",
-      "confidence_score": 1.0
+      "target": "logcapturefixture"
     },
     {
       "relation": "references",
@@ -55398,9 +56000,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L412",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_test_run_rfem_script_audits_sandbox_rejection",
-      "target": "logcapturefixture",
-      "confidence_score": 1.0
+      "target": "logcapturefixture"
     },
     {
       "relation": "references",
@@ -55409,9 +56011,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L380",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_test_run_rfem_script_audits_success_without_script_body",
-      "target": "logcapturefixture",
-      "confidence_score": 1.0
+      "target": "logcapturefixture"
     },
     {
       "relation": "contains",
@@ -55587,10 +56189,10 @@
       "relation": "rationale_for",
       "confidence": "EXTRACTED",
       "source_file": "apps/agent-server/tests/agent/test_params.py",
-      "source_location": "L25",
+      "source_location": "L26",
       "weight": 1.0,
       "confidence_score": 1.0,
-      "source": "agent_test_params_rationale_25",
+      "source": "agent_test_params_rationale_26",
       "target": "agent_test_params_read_status"
     },
     {
@@ -55840,6 +56442,78 @@
     {
       "relation": "contains",
       "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_retry_middleware.py",
+      "source_location": "L10",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "agent_test_retry_middleware",
+      "target": "agent_test_retry_middleware_api_status_error"
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_retry_middleware.py",
+      "source_location": "L20",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "agent_test_retry_middleware",
+      "target": "agent_test_retry_middleware_test_model_retry_accepts_transient_network_errors"
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_retry_middleware.py",
+      "source_location": "L28",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "agent_test_retry_middleware",
+      "target": "agent_test_retry_middleware_test_model_retry_accepts_transient_openai_status_codes"
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_retry_middleware.py",
+      "source_location": "L33",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "agent_test_retry_middleware",
+      "target": "agent_test_retry_middleware_test_model_retry_rejects_non_transient_errors"
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_retry_middleware.py",
+      "source_location": "L39",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "agent_test_retry_middleware",
+      "target": "agent_test_retry_middleware_test_tool_retry_is_limited_to_transient_network_errors"
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_retry_middleware.py",
+      "source_location": "L30",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "agent_test_retry_middleware_test_model_retry_accepts_transient_openai_status_codes",
+      "target": "agent_test_retry_middleware_api_status_error"
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_retry_middleware.py",
+      "source_location": "L35",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "agent_test_retry_middleware_test_model_retry_rejects_non_transient_errors",
+      "target": "agent_test_retry_middleware_api_status_error"
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
       "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
       "source_location": "L30",
       "weight": 1.0,
@@ -55866,6 +56540,16 @@
       "confidence_score": 1.0,
       "source": "agent_test_runtime_mcp_middleware",
       "target": "agent_test_runtime_mcp_middleware_fakemodelrequest"
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
+      "source_location": "L60",
+      "weight": 1.0,
+      "source": "agent_test_runtime_mcp_middleware",
+      "target": "agent_test_runtime_mcp_middleware_faketoolrequest",
+      "confidence_score": 1.0
     },
     {
       "relation": "contains",
@@ -55901,11 +56585,41 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
+      "source_location": "L138",
+      "weight": 1.0,
+      "source": "agent_test_runtime_mcp_middleware",
+      "target": "agent_test_runtime_mcp_middleware_test_awrap_tool_call_passes_non_rfem_tool_when_mcp_unavailable",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
+      "source_location": "L168",
+      "weight": 1.0,
+      "source": "agent_test_runtime_mcp_middleware",
+      "target": "agent_test_runtime_mcp_middleware_test_awrap_tool_call_reports_known_rfem_tool_when_mcp_unavailable",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
       "source_location": "L182",
       "weight": 1.0,
       "confidence_score": 1.0,
       "source": "agent_test_runtime_mcp_middleware",
       "target": "agent_test_runtime_mcp_middleware_test_edit_cannot_change_tool_name"
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
+      "source_location": "L94",
+      "weight": 1.0,
+      "source": "agent_test_runtime_mcp_middleware",
+      "target": "agent_test_runtime_mcp_middleware_test_local_mcp_http_client_ignores_system_proxy_settings",
+      "confidence_score": 1.0
     },
     {
       "relation": "contains",
@@ -55966,6 +56680,16 @@
       "confidence_score": 1.0,
       "source": "agent_test_runtime_mcp_middleware",
       "target": "agent_test_runtime_mcp_middleware_test_rfem_mcp_server_config_is_fixed"
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
+      "source_location": "L85",
+      "weight": 1.0,
+      "source": "agent_test_runtime_mcp_middleware",
+      "target": "agent_test_runtime_mcp_middleware_test_rfem_mcp_tool_names_match_current_provider_contract",
+      "confidence_score": 1.0
     },
     {
       "relation": "contains",
@@ -56057,6 +56781,28 @@
       "context": "call",
       "confidence": "EXTRACTED",
       "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
+      "source_location": "L140",
+      "weight": 1.0,
+      "source": "agent_test_runtime_mcp_middleware_test_awrap_tool_call_passes_non_rfem_tool_when_mcp_unavailable",
+      "target": "agent_test_runtime_mcp_middleware_fakeclient",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
+      "source_location": "L170",
+      "weight": 1.0,
+      "source": "agent_test_runtime_mcp_middleware_test_awrap_tool_call_reports_known_rfem_tool_when_mcp_unavailable",
+      "target": "agent_test_runtime_mcp_middleware_fakeclient",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
       "source_location": "L184",
       "weight": 1.0,
       "confidence_score": 1.0,
@@ -56086,15 +56832,37 @@
       "target": "agent_test_runtime_mcp_middleware_fakeclient"
     },
     {
-      "relation": "references",
-      "context": "parameter_type",
+      "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
-      "source_location": "L48",
+      "source_location": "L65",
       "weight": 1.0,
-      "confidence_score": 1.0,
-      "source": "agent_test_runtime_mcp_middleware_fakeclient_init",
-      "target": "exception"
+      "context": "call",
+      "source": "agent_test_runtime_mcp_middleware_faketoolrequest_override",
+      "target": "agent_test_runtime_mcp_middleware_faketoolrequest",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
+      "source_location": "L142",
+      "weight": 1.0,
+      "source": "agent_test_runtime_mcp_middleware_test_awrap_tool_call_passes_non_rfem_tool_when_mcp_unavailable",
+      "target": "agent_test_runtime_mcp_middleware_faketoolrequest",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py",
+      "source_location": "L172",
+      "weight": 1.0,
+      "source": "agent_test_runtime_mcp_middleware_test_awrap_tool_call_reports_known_rfem_tool_when_mcp_unavailable",
+      "target": "agent_test_runtime_mcp_middleware_faketoolrequest",
+      "confidence_score": 1.0
     },
     {
       "relation": "contains",
@@ -62378,9 +63146,9 @@
       "source_location": "L438",
       "weight": 1.0,
       "context": "return_type",
+      "confidence_score": 1.0,
       "source": "services_rfem_runtime_rfem_package_entrypoint",
-      "target": "pathbuf",
-      "confidence_score": 1.0
+      "target": "pathbuf"
     },
     {
       "relation": "references",
@@ -63917,9 +64685,9 @@
       "source_location": "L438",
       "weight": 1.0,
       "context": "parameter_type",
+      "confidence_score": 1.0,
       "source": "services_rfem_runtime_rfem_package_entrypoint",
-      "target": "path",
-      "confidence_score": 1.0
+      "target": "path"
     },
     {
       "relation": "references",
@@ -63950,9 +64718,9 @@
       "source_location": "L17",
       "weight": 1.0,
       "context": "parameter_type",
+      "confidence_score": 1.0,
       "source": "tests_rfem_runtime_tests_write_rfem_package_entry",
-      "target": "path",
-      "confidence_score": 1.0
+      "target": "path"
     },
     {
       "relation": "references",
@@ -64005,9 +64773,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L482",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_test_health_check_does_not_emit_tool_audit_log",
-      "target": "path",
-      "confidence_score": 1.0
+      "target": "path"
     },
     {
       "relation": "references",
@@ -64016,9 +64784,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L440",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_test_inspect_rfem_api_audits_success_and_failure",
-      "target": "path",
-      "confidence_score": 1.0
+      "target": "path"
     },
     {
       "relation": "references",
@@ -64060,9 +64828,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L412",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_test_run_rfem_script_audits_sandbox_rejection",
-      "target": "path",
-      "confidence_score": 1.0
+      "target": "path"
     },
     {
       "relation": "references",
@@ -64071,9 +64839,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L380",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_test_run_rfem_script_audits_success_without_script_body",
-      "target": "path",
-      "confidence_score": 1.0
+      "target": "path"
     },
     {
       "relation": "references",
@@ -64082,9 +64850,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L189",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_test_run_rfem_script_description_matches_official_guidance",
-      "target": "path",
-      "confidence_score": 1.0
+      "target": "path"
     },
     {
       "relation": "references",
@@ -64104,9 +64872,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L320",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_test_run_rfem_script_exposes_official_orientation_helpers",
-      "target": "path",
-      "confidence_score": 1.0
+      "target": "path"
     },
     {
       "relation": "references",
@@ -65132,9 +65900,9 @@
       "source_file": "apps/desktop-host/src-tauri/src/services/rfem_runtime.rs",
       "source_location": "L438",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "services_rfem_runtime",
-      "target": "services_rfem_runtime_rfem_package_entrypoint",
-      "confidence_score": 1.0
+      "target": "services_rfem_runtime_rfem_package_entrypoint"
     },
     {
       "relation": "contains",
@@ -65824,9 +66592,9 @@
       "source_file": "apps/desktop-host/src-tauri/src/services/rfem_runtime.rs",
       "source_location": "L397",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "services_rfem_runtime_resolve_rfem_runtime_from",
-      "target": "services_rfem_runtime_rfem_package_entrypoint",
-      "confidence_score": 1.0
+      "target": "services_rfem_runtime_rfem_package_entrypoint"
     },
     {
       "relation": "calls",
@@ -65945,9 +66713,9 @@
       "source_file": "apps/desktop-host/src-tauri/src/services/rfem_runtime.rs",
       "source_location": "L419",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "services_rfem_runtime_resolve_rfem_install_runtime_from",
-      "target": "services_rfem_runtime_rfem_package_entrypoint",
-      "confidence_score": 1.0
+      "target": "services_rfem_runtime_rfem_package_entrypoint"
     },
     {
       "relation": "calls",
@@ -66734,9 +67502,9 @@
       "source_file": "apps/desktop-host/src-tauri/tests/rfem_runtime_tests.rs",
       "source_location": "L17",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_rfem_runtime_tests",
-      "target": "tests_rfem_runtime_tests_write_rfem_package_entry",
-      "confidence_score": 1.0
+      "target": "tests_rfem_runtime_tests_write_rfem_package_entry"
     },
     {
       "relation": "calls",
@@ -66745,9 +67513,9 @@
       "source_file": "apps/desktop-host/src-tauri/tests/rfem_runtime_tests.rs",
       "source_location": "L43",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_rfem_runtime_tests_chooses_rfem_mcp_python_and_package_env",
-      "target": "tests_rfem_runtime_tests_write_rfem_package_entry",
-      "confidence_score": 1.0
+      "target": "tests_rfem_runtime_tests_write_rfem_package_entry"
     },
     {
       "relation": "calls",
@@ -66756,9 +67524,9 @@
       "source_file": "apps/desktop-host/src-tauri/tests/rfem_runtime_tests.rs",
       "source_location": "L224",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_rfem_runtime_tests_configuration_check_accepts_legacy_install_config_ini_from_rfem_exe_path",
-      "target": "tests_rfem_runtime_tests_write_rfem_package_entry",
-      "confidence_score": 1.0
+      "target": "tests_rfem_runtime_tests_write_rfem_package_entry"
     },
     {
       "relation": "calls",
@@ -66767,9 +67535,9 @@
       "source_file": "apps/desktop-host/src-tauri/tests/rfem_runtime_tests.rs",
       "source_location": "L193",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_rfem_runtime_tests_configuration_check_accepts_local_app_data_config_ini",
-      "target": "tests_rfem_runtime_tests_write_rfem_package_entry",
-      "confidence_score": 1.0
+      "target": "tests_rfem_runtime_tests_write_rfem_package_entry"
     },
     {
       "relation": "calls",
@@ -66778,9 +67546,9 @@
       "source_file": "apps/desktop-host/src-tauri/tests/rfem_runtime_tests.rs",
       "source_location": "L152",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_rfem_runtime_tests_configuration_check_accepts_process_override_or_env_file_key",
-      "target": "tests_rfem_runtime_tests_write_rfem_package_entry",
-      "confidence_score": 1.0
+      "target": "tests_rfem_runtime_tests_write_rfem_package_entry"
     },
     {
       "relation": "calls",
@@ -66789,9 +67557,9 @@
       "source_file": "apps/desktop-host/src-tauri/tests/rfem_runtime_tests.rs",
       "source_location": "L171",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_rfem_runtime_tests_configuration_check_ignores_dlubal_api_key_env",
-      "target": "tests_rfem_runtime_tests_write_rfem_package_entry",
-      "confidence_score": 1.0
+      "target": "tests_rfem_runtime_tests_write_rfem_package_entry"
     },
     {
       "relation": "calls",
@@ -66800,9 +67568,9 @@
       "source_file": "apps/desktop-host/src-tauri/tests/rfem_runtime_tests.rs",
       "source_location": "L126",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_rfem_runtime_tests_configuration_check_reports_actionable_missing_key_without_file_contents",
-      "target": "tests_rfem_runtime_tests_write_rfem_package_entry",
-      "confidence_score": 1.0
+      "target": "tests_rfem_runtime_tests_write_rfem_package_entry"
     },
     {
       "relation": "calls",
@@ -66811,9 +67579,9 @@
       "source_file": "apps/desktop-host/src-tauri/tests/rfem_runtime_tests.rs",
       "source_location": "L76",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_rfem_runtime_tests_launch_spec_passes_env_file_path_without_expanding_secret",
-      "target": "tests_rfem_runtime_tests_write_rfem_package_entry",
-      "confidence_score": 1.0
+      "target": "tests_rfem_runtime_tests_write_rfem_package_entry"
     },
     {
       "relation": "calls",
@@ -66822,9 +67590,9 @@
       "source_file": "apps/desktop-host/src-tauri/tests/rfem_runtime_tests.rs",
       "source_location": "L109",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_rfem_runtime_tests_rfem_preflight_import_check_uses_new_package_name",
-      "target": "tests_rfem_runtime_tests_write_rfem_package_entry",
-      "confidence_score": 1.0
+      "target": "tests_rfem_runtime_tests_write_rfem_package_entry"
     },
     {
       "relation": "calls",
@@ -76305,9 +77073,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp/__main__.py",
       "source_location": "L5",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "dlubal_rfem_mcp_main",
-      "target": "dlubal_rfem_mcp_logging_config",
-      "confidence_score": 1.0
+      "target": "dlubal_rfem_mcp_logging_config"
     },
     {
       "relation": "imports",
@@ -76316,9 +77084,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp/__main__.py",
       "source_location": "L5",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "dlubal_rfem_mcp_main",
-      "target": "dlubal_rfem_mcp_logging_config_setup_logging",
-      "confidence_score": 1.0
+      "target": "dlubal_rfem_mcp_logging_config_setup_logging"
     },
     {
       "relation": "contains",
@@ -76326,9 +77094,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp/__main__.py",
       "source_location": "L9",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "dlubal_rfem_mcp_main",
-      "target": "dlubal_rfem_mcp_main_main",
-      "confidence_score": 1.0
+      "target": "dlubal_rfem_mcp_main_main"
     },
     {
       "relation": "imports_from",
@@ -76337,9 +77105,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp/__main__.py",
       "source_location": "L6",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "dlubal_rfem_mcp_main",
-      "target": "dlubal_rfem_mcp_server",
-      "confidence_score": 1.0
+      "target": "dlubal_rfem_mcp_server"
     },
     {
       "relation": "calls",
@@ -76348,9 +77116,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp/__main__.py",
       "source_location": "L10",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "dlubal_rfem_mcp_main_main",
-      "target": "dlubal_rfem_mcp_logging_config_setup_logging",
-      "confidence_score": 1.0
+      "target": "dlubal_rfem_mcp_logging_config_setup_logging"
     },
     {
       "relation": "re_exports",
@@ -77349,9 +78117,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp/logging_config.py",
       "source_location": "L9",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "dlubal_rfem_mcp_logging_config",
-      "target": "dlubal_rfem_mcp_logging_config_jsonformatter",
-      "confidence_score": 1.0
+      "target": "dlubal_rfem_mcp_logging_config_jsonformatter"
     },
     {
       "relation": "contains",
@@ -77359,9 +78127,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp/logging_config.py",
       "source_location": "L47",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "dlubal_rfem_mcp_logging_config",
-      "target": "dlubal_rfem_mcp_logging_config_log_tool_call",
-      "confidence_score": 1.0
+      "target": "dlubal_rfem_mcp_logging_config_log_tool_call"
     },
     {
       "relation": "contains",
@@ -77369,9 +78137,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp/logging_config.py",
       "source_location": "L28",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "dlubal_rfem_mcp_logging_config",
-      "target": "dlubal_rfem_mcp_logging_config_setup_logging",
-      "confidence_score": 1.0
+      "target": "dlubal_rfem_mcp_logging_config_setup_logging"
     },
     {
       "relation": "imports_from",
@@ -77380,9 +78148,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp/tools.py",
       "source_location": "L18",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "dlubal_rfem_mcp_tools",
-      "target": "dlubal_rfem_mcp_logging_config",
-      "confidence_score": 1.0
+      "target": "dlubal_rfem_mcp_logging_config"
     },
     {
       "relation": "method",
@@ -77390,9 +78158,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp/logging_config.py",
       "source_location": "L10",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "dlubal_rfem_mcp_logging_config_jsonformatter",
-      "target": "dlubal_rfem_mcp_logging_config_jsonformatter_format",
-      "confidence_score": 1.0
+      "target": "dlubal_rfem_mcp_logging_config_jsonformatter_format"
     },
     {
       "relation": "calls",
@@ -77401,9 +78169,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp/logging_config.py",
       "source_location": "L35",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "dlubal_rfem_mcp_logging_config_setup_logging",
-      "target": "dlubal_rfem_mcp_logging_config_jsonformatter",
-      "confidence_score": 1.0
+      "target": "dlubal_rfem_mcp_logging_config_jsonformatter"
     },
     {
       "relation": "uses",
@@ -77411,9 +78179,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L87",
       "weight": 0.8,
+      "confidence_score": 0.5,
       "source": "tests_test_app_basedata",
-      "target": "dlubal_rfem_mcp_logging_config_jsonformatter",
-      "confidence_score": 0.5
+      "target": "dlubal_rfem_mcp_logging_config_jsonformatter"
     },
     {
       "relation": "uses",
@@ -77421,9 +78189,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L87",
       "weight": 0.8,
+      "confidence_score": 0.5,
       "source": "tests_test_app_fakeapp",
-      "target": "dlubal_rfem_mcp_logging_config_jsonformatter",
-      "confidence_score": 0.5
+      "target": "dlubal_rfem_mcp_logging_config_jsonformatter"
     },
     {
       "relation": "uses",
@@ -77431,9 +78199,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L87",
       "weight": 0.8,
+      "confidence_score": 0.5,
       "source": "tests_test_app_fakebasedata",
-      "target": "dlubal_rfem_mcp_logging_config_jsonformatter",
-      "confidence_score": 0.5
+      "target": "dlubal_rfem_mcp_logging_config_jsonformatter"
     },
     {
       "relation": "uses",
@@ -77441,9 +78209,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L87",
       "weight": 0.8,
+      "confidence_score": 0.5,
       "source": "tests_test_app_fakegeneralsettings",
-      "target": "dlubal_rfem_mcp_logging_config_jsonformatter",
-      "confidence_score": 0.5
+      "target": "dlubal_rfem_mcp_logging_config_jsonformatter"
     },
     {
       "relation": "uses",
@@ -77451,9 +78219,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L87",
       "weight": 0.8,
+      "confidence_score": 0.5,
       "source": "tests_test_app_fakerfemmodule",
-      "target": "dlubal_rfem_mcp_logging_config_jsonformatter",
-      "confidence_score": 0.5
+      "target": "dlubal_rfem_mcp_logging_config_jsonformatter"
     },
     {
       "relation": "calls",
@@ -77473,9 +78241,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp/logging_config.py",
       "source_location": "L10",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "dlubal_rfem_mcp_logging_config_jsonformatter_format",
-      "target": "logrecord",
-      "confidence_score": 1.0
+      "target": "logrecord"
     },
     {
       "relation": "references",
@@ -77484,9 +78252,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L78",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_audit_records",
-      "target": "logrecord",
-      "confidence_score": 1.0
+      "target": "logrecord"
     },
     {
       "relation": "calls",
@@ -77495,9 +78263,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L89",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_test_json_formatter_emits_safe_audit_fields",
-      "target": "logrecord",
-      "confidence_score": 1.0
+      "target": "logrecord"
     },
     {
       "relation": "imports",
@@ -77506,9 +78274,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp/tools.py",
       "source_location": "L18",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "dlubal_rfem_mcp_tools",
-      "target": "dlubal_rfem_mcp_logging_config_log_tool_call",
-      "confidence_score": 1.0
+      "target": "dlubal_rfem_mcp_logging_config_log_tool_call"
     },
     {
       "relation": "calls",
@@ -77517,9 +78285,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp/tools.py",
       "source_location": "L201",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "dlubal_rfem_mcp_tools_register_tools",
-      "target": "dlubal_rfem_mcp_logging_config_log_tool_call",
-      "confidence_score": 1.0
+      "target": "dlubal_rfem_mcp_logging_config_log_tool_call"
     },
     {
       "relation": "contains",
@@ -78673,9 +79441,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L78",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app",
-      "target": "tests_test_app_audit_records",
-      "confidence_score": 1.0
+      "target": "tests_test_app_audit_records"
     },
     {
       "relation": "contains",
@@ -78683,9 +79451,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L49",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app",
-      "target": "tests_test_app_basedata",
-      "confidence_score": 1.0
+      "target": "tests_test_app_basedata"
     },
     {
       "relation": "contains",
@@ -78703,9 +79471,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L41",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app",
-      "target": "tests_test_app_fakebasedata",
-      "confidence_score": 1.0
+      "target": "tests_test_app_fakebasedata"
     },
     {
       "relation": "contains",
@@ -78713,9 +79481,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L34",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app",
-      "target": "tests_test_app_fakegeneralsettings",
-      "confidence_score": 1.0
+      "target": "tests_test_app_fakegeneralsettings"
     },
     {
       "relation": "contains",
@@ -78723,9 +79491,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L46",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app",
-      "target": "tests_test_app_fakerfemmodule",
-      "confidence_score": 1.0
+      "target": "tests_test_app_fakerfemmodule"
     },
     {
       "relation": "contains",
@@ -78803,9 +79571,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L482",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app",
-      "target": "tests_test_app_test_health_check_does_not_emit_tool_audit_log",
-      "confidence_score": 1.0
+      "target": "tests_test_app_test_health_check_does_not_emit_tool_audit_log"
     },
     {
       "relation": "contains",
@@ -78813,9 +79581,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L440",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app",
-      "target": "tests_test_app_test_inspect_rfem_api_audits_success_and_failure",
-      "confidence_score": 1.0
+      "target": "tests_test_app_test_inspect_rfem_api_audits_success_and_failure"
     },
     {
       "relation": "contains",
@@ -78833,9 +79601,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L86",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app",
-      "target": "tests_test_app_test_json_formatter_emits_safe_audit_fields",
-      "confidence_score": 1.0
+      "target": "tests_test_app_test_json_formatter_emits_safe_audit_fields"
     },
     {
       "relation": "contains",
@@ -78843,9 +79611,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L503",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app",
-      "target": "tests_test_app_test_package_main_runs_package_mcp_without_loading_settings",
-      "confidence_score": 1.0
+      "target": "tests_test_app_test_package_main_runs_package_mcp_without_loading_settings"
     },
     {
       "relation": "contains",
@@ -78873,9 +79641,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L412",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app",
-      "target": "tests_test_app_test_run_rfem_script_audits_sandbox_rejection",
-      "confidence_score": 1.0
+      "target": "tests_test_app_test_run_rfem_script_audits_sandbox_rejection"
     },
     {
       "relation": "contains",
@@ -78883,9 +79651,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L380",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app",
-      "target": "tests_test_app_test_run_rfem_script_audits_success_without_script_body",
-      "confidence_score": 1.0
+      "target": "tests_test_app_test_run_rfem_script_audits_success_without_script_body"
     },
     {
       "relation": "contains",
@@ -78893,9 +79661,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L189",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app",
-      "target": "tests_test_app_test_run_rfem_script_description_matches_official_guidance",
-      "confidence_score": 1.0
+      "target": "tests_test_app_test_run_rfem_script_description_matches_official_guidance"
     },
     {
       "relation": "contains",
@@ -78913,9 +79681,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L320",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app",
-      "target": "tests_test_app_test_run_rfem_script_exposes_official_orientation_helpers",
-      "confidence_score": 1.0
+      "target": "tests_test_app_test_run_rfem_script_exposes_official_orientation_helpers"
     },
     {
       "relation": "contains",
@@ -78963,9 +79731,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L121",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app",
-      "target": "tests_test_app_test_tool_names_do_not_expose_prefixed_aliases",
-      "confidence_score": 1.0
+      "target": "tests_test_app_test_tool_names_do_not_expose_prefixed_aliases"
     },
     {
       "relation": "contains",
@@ -79017,9 +79785,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L487",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_test_health_check_does_not_emit_tool_audit_log",
-      "target": "tests_test_app_make_settings",
-      "confidence_score": 1.0
+      "target": "tests_test_app_make_settings"
     },
     {
       "relation": "calls",
@@ -79028,9 +79796,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L445",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_test_inspect_rfem_api_audits_success_and_failure",
-      "target": "tests_test_app_make_settings",
-      "confidence_score": 1.0
+      "target": "tests_test_app_make_settings"
     },
     {
       "relation": "calls",
@@ -79072,9 +79840,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L417",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_test_run_rfem_script_audits_sandbox_rejection",
-      "target": "tests_test_app_make_settings",
-      "confidence_score": 1.0
+      "target": "tests_test_app_make_settings"
     },
     {
       "relation": "calls",
@@ -79083,9 +79851,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L385",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_test_run_rfem_script_audits_success_without_script_body",
-      "target": "tests_test_app_make_settings",
-      "confidence_score": 1.0
+      "target": "tests_test_app_make_settings"
     },
     {
       "relation": "calls",
@@ -79094,9 +79862,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L193",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_test_run_rfem_script_description_matches_official_guidance",
-      "target": "tests_test_app_make_settings",
-      "confidence_score": 1.0
+      "target": "tests_test_app_make_settings"
     },
     {
       "relation": "calls",
@@ -79116,9 +79884,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L324",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_test_run_rfem_script_exposes_official_orientation_helpers",
-      "target": "tests_test_app_make_settings",
-      "confidence_score": 1.0
+      "target": "tests_test_app_make_settings"
     },
     {
       "relation": "calls",
@@ -79160,9 +79928,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L43",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_fakebasedata_init",
-      "target": "tests_test_app_fakegeneralsettings",
-      "confidence_score": 1.0
+      "target": "tests_test_app_fakegeneralsettings"
     },
     {
       "relation": "method",
@@ -79170,9 +79938,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L37",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_fakegeneralsettings",
-      "target": "tests_test_app_fakegeneralsettings_init",
-      "confidence_score": 1.0
+      "target": "tests_test_app_fakegeneralsettings_init"
     },
     {
       "relation": "references",
@@ -79181,9 +79949,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L60",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_fakeapp_get_base_data",
-      "target": "tests_test_app_fakebasedata",
-      "confidence_score": 1.0
+      "target": "tests_test_app_fakebasedata"
     },
     {
       "relation": "method",
@@ -79191,9 +79959,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L42",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_fakebasedata",
-      "target": "tests_test_app_fakebasedata_init",
-      "confidence_score": 1.0
+      "target": "tests_test_app_fakebasedata_init"
     },
     {
       "relation": "method",
@@ -79201,9 +79969,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L60",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_fakeapp",
-      "target": "tests_test_app_fakeapp_get_base_data",
-      "confidence_score": 1.0
+      "target": "tests_test_app_fakeapp_get_base_data"
     },
     {
       "relation": "method",
@@ -79211,9 +79979,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L54",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_fakeapp",
-      "target": "tests_test_app_fakeapp_init",
-      "confidence_score": 1.0
+      "target": "tests_test_app_fakeapp_init"
     },
     {
       "relation": "method",
@@ -79232,9 +80000,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L418",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_test_run_rfem_script_audits_sandbox_rejection",
-      "target": "tests_test_app_fakeapp",
-      "confidence_score": 1.0
+      "target": "tests_test_app_fakeapp"
     },
     {
       "relation": "calls",
@@ -79243,9 +80011,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L386",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_test_run_rfem_script_audits_success_without_script_body",
-      "target": "tests_test_app_fakeapp",
-      "confidence_score": 1.0
+      "target": "tests_test_app_fakeapp"
     },
     {
       "relation": "calls",
@@ -79265,9 +80033,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L325",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_test_run_rfem_script_exposes_official_orientation_helpers",
-      "target": "tests_test_app_fakeapp",
-      "confidence_score": 1.0
+      "target": "tests_test_app_fakeapp"
     },
     {
       "relation": "calls",
@@ -79342,9 +80110,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L488",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_test_health_check_does_not_emit_tool_audit_log",
-      "target": "tests_test_app_make_session",
-      "confidence_score": 1.0
+      "target": "tests_test_app_make_session"
     },
     {
       "relation": "calls",
@@ -79353,9 +80121,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L446",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_test_inspect_rfem_api_audits_success_and_failure",
-      "target": "tests_test_app_make_session",
-      "confidence_score": 1.0
+      "target": "tests_test_app_make_session"
     },
     {
       "relation": "calls",
@@ -79397,9 +80165,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L418",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_test_run_rfem_script_audits_sandbox_rejection",
-      "target": "tests_test_app_make_session",
-      "confidence_score": 1.0
+      "target": "tests_test_app_make_session"
     },
     {
       "relation": "calls",
@@ -79408,9 +80176,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L386",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_test_run_rfem_script_audits_success_without_script_body",
-      "target": "tests_test_app_make_session",
-      "confidence_score": 1.0
+      "target": "tests_test_app_make_session"
     },
     {
       "relation": "calls",
@@ -79419,9 +80187,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L194",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_test_run_rfem_script_description_matches_official_guidance",
-      "target": "tests_test_app_make_session",
-      "confidence_score": 1.0
+      "target": "tests_test_app_make_session"
     },
     {
       "relation": "calls",
@@ -79430,9 +80198,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L325",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_test_run_rfem_script_exposes_official_orientation_helpers",
-      "target": "tests_test_app_make_session",
-      "confidence_score": 1.0
+      "target": "tests_test_app_make_session"
     },
     {
       "relation": "calls",
@@ -79474,9 +80242,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L514",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_test_package_main_runs_package_mcp_without_loading_settings",
-      "target": "simplenamespace",
-      "confidence_score": 1.0
+      "target": "simplenamespace"
     },
     {
       "relation": "calls",
@@ -79485,9 +80253,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L419",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_test_run_rfem_script_audits_sandbox_rejection",
-      "target": "simplenamespace",
-      "confidence_score": 1.0
+      "target": "simplenamespace"
     },
     {
       "relation": "calls",
@@ -79496,9 +80264,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L387",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_test_run_rfem_script_audits_success_without_script_body",
-      "target": "simplenamespace",
-      "confidence_score": 1.0
+      "target": "simplenamespace"
     },
     {
       "relation": "calls",
@@ -79518,9 +80286,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L327",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_test_run_rfem_script_exposes_official_orientation_helpers",
-      "target": "simplenamespace",
-      "confidence_score": 1.0
+      "target": "simplenamespace"
     },
     {
       "relation": "calls",
@@ -79650,9 +80418,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L198",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_test_run_rfem_script_description_matches_official_guidance",
-      "target": "tests_test_app_list_tools_by_name",
-      "confidence_score": 1.0
+      "target": "tests_test_app_list_tools_by_name"
     },
     {
       "relation": "calls",
@@ -79661,9 +80429,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L496",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_test_health_check_does_not_emit_tool_audit_log",
-      "target": "tests_test_app_audit_records",
-      "confidence_score": 1.0
+      "target": "tests_test_app_audit_records"
     },
     {
       "relation": "calls",
@@ -79672,9 +80440,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L455",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_test_inspect_rfem_api_audits_success_and_failure",
-      "target": "tests_test_app_audit_records",
-      "confidence_score": 1.0
+      "target": "tests_test_app_audit_records"
     },
     {
       "relation": "calls",
@@ -79683,9 +80451,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L432",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_test_run_rfem_script_audits_sandbox_rejection",
-      "target": "tests_test_app_audit_records",
-      "confidence_score": 1.0
+      "target": "tests_test_app_audit_records"
     },
     {
       "relation": "calls",
@@ -79694,9 +80462,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_app.py",
       "source_location": "L400",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_app_test_run_rfem_script_audits_success_without_script_body",
-      "target": "tests_test_app_audit_records",
-      "confidence_score": 1.0
+      "target": "tests_test_app_audit_records"
     },
     {
       "relation": "contains",
@@ -79864,9 +80632,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_introspection.py",
       "source_location": "L48",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_introspection",
-      "target": "tests_test_introspection_test_concrete_addon_keyword_search",
-      "confidence_score": 1.0
+      "target": "tests_test_introspection_test_concrete_addon_keyword_search"
     },
     {
       "relation": "contains",
@@ -79874,9 +80642,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_introspection.py",
       "source_location": "L89",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_introspection",
-      "target": "tests_test_introspection_test_coordinate_system_local_enum_value",
-      "confidence_score": 1.0
+      "target": "tests_test_introspection_test_coordinate_system_local_enum_value"
     },
     {
       "relation": "contains",
@@ -79884,9 +80652,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_introspection.py",
       "source_location": "L75",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_introspection",
-      "target": "tests_test_introspection_test_delete_object_signature_is_obj_not_kwargs",
-      "confidence_score": 1.0
+      "target": "tests_test_introspection_test_delete_object_signature_is_obj_not_kwargs"
     },
     {
       "relation": "contains",
@@ -79944,9 +80712,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_introspection.py",
       "source_location": "L60",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_introspection",
-      "target": "tests_test_introspection_test_qualified_enum_path_lookup",
-      "confidence_score": 1.0
+      "target": "tests_test_introspection_test_qualified_enum_path_lookup"
     },
     {
       "relation": "contains",
@@ -79974,9 +80742,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_introspection.py",
       "source_location": "L95",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_introspection",
-      "target": "tests_test_introspection_test_tree_table_helper_functions_are_indexed",
-      "confidence_score": 1.0
+      "target": "tests_test_introspection_test_tree_table_helper_functions_are_indexed"
     },
     {
       "relation": "contains",
@@ -79984,9 +80752,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_introspection.py",
       "source_location": "L102",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_introspection",
-      "target": "tests_test_introspection_test_tree_table_helpers_findable_by_topic",
-      "confidence_score": 1.0
+      "target": "tests_test_introspection_test_tree_table_helpers_findable_by_topic"
     },
     {
       "relation": "contains",
@@ -80027,9 +80795,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_introspection.py",
       "source_location": "L49",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_introspection_test_concrete_addon_keyword_search",
-      "target": "tests_test_introspection_load_inspector",
-      "confidence_score": 1.0
+      "target": "tests_test_introspection_load_inspector"
     },
     {
       "relation": "calls",
@@ -80038,9 +80806,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_introspection.py",
       "source_location": "L90",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_introspection_test_coordinate_system_local_enum_value",
-      "target": "tests_test_introspection_load_inspector",
-      "confidence_score": 1.0
+      "target": "tests_test_introspection_load_inspector"
     },
     {
       "relation": "calls",
@@ -80049,9 +80817,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_introspection.py",
       "source_location": "L76",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_introspection_test_delete_object_signature_is_obj_not_kwargs",
-      "target": "tests_test_introspection_load_inspector",
-      "confidence_score": 1.0
+      "target": "tests_test_introspection_load_inspector"
     },
     {
       "relation": "calls",
@@ -80115,9 +80883,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_introspection.py",
       "source_location": "L61",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_introspection_test_qualified_enum_path_lookup",
-      "target": "tests_test_introspection_load_inspector",
-      "confidence_score": 1.0
+      "target": "tests_test_introspection_load_inspector"
     },
     {
       "relation": "calls",
@@ -80148,9 +80916,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_introspection.py",
       "source_location": "L96",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_introspection_test_tree_table_helper_functions_are_indexed",
-      "target": "tests_test_introspection_load_inspector",
-      "confidence_score": 1.0
+      "target": "tests_test_introspection_load_inspector"
     },
     {
       "relation": "calls",
@@ -80159,9 +80927,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_introspection.py",
       "source_location": "L103",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_introspection_test_tree_table_helpers_findable_by_topic",
-      "target": "tests_test_introspection_load_inspector",
-      "confidence_score": 1.0
+      "target": "tests_test_introspection_load_inspector"
     },
     {
       "relation": "calls",
@@ -80180,9 +80948,9 @@
       "source_file": "apps/mcp-servers/dlubal-rfem/tests/test_package_structure.py",
       "source_location": "L22",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "tests_test_package_structure",
-      "target": "tests_test_package_structure_test_rfem_mcp_package_has_module_entrypoint_and_no_top_level_server",
-      "confidence_score": 1.0
+      "target": "tests_test_package_structure_test_rfem_mcp_package_has_module_entrypoint_and_no_top_level_server"
     },
     {
       "relation": "contains",
@@ -103526,9 +104294,9 @@
       "source_file": "docs/superpowers/plans/2026-07-07-rfem-mcp-official-tooling-alignment.md",
       "source_location": "L1",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "plans_2026_07_07_rfem_mcp_official_tooling_alignment",
-      "target": "plans_2026_07_07_rfem_mcp_official_tooling_alignment_rfem_mcp_official_tooling_alignment_implementation_plan",
-      "confidence_score": 1.0
+      "target": "plans_2026_07_07_rfem_mcp_official_tooling_alignment_rfem_mcp_official_tooling_alignment_implementation_plan"
     },
     {
       "relation": "contains",
@@ -103536,9 +104304,9 @@
       "source_file": "docs/superpowers/plans/2026-07-07-rfem-mcp-official-tooling-alignment.md",
       "source_location": "L11",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "plans_2026_07_07_rfem_mcp_official_tooling_alignment_rfem_mcp_official_tooling_alignment_implementation_plan",
-      "target": "plans_2026_07_07_rfem_mcp_official_tooling_alignment_\u5168\u5c40\u7ea6\u675f",
-      "confidence_score": 1.0
+      "target": "plans_2026_07_07_rfem_mcp_official_tooling_alignment_\u5168\u5c40\u7ea6\u675f"
     },
     {
       "relation": "contains",
@@ -103546,9 +104314,9 @@
       "source_file": "docs/superpowers/plans/2026-07-07-rfem-mcp-official-tooling-alignment.md",
       "source_location": "L27",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "plans_2026_07_07_rfem_mcp_official_tooling_alignment_rfem_mcp_official_tooling_alignment_implementation_plan",
-      "target": "plans_2026_07_07_rfem_mcp_official_tooling_alignment_\u6587\u4ef6\u7ed3\u6784",
-      "confidence_score": 1.0
+      "target": "plans_2026_07_07_rfem_mcp_official_tooling_alignment_\u6587\u4ef6\u7ed3\u6784"
     },
     {
       "relation": "contains",
@@ -103556,9 +104324,9 @@
       "source_file": "docs/superpowers/plans/2026-07-07-rfem-mcp-official-tooling-alignment.md",
       "source_location": "L1433",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "plans_2026_07_07_rfem_mcp_official_tooling_alignment_rfem_mcp_official_tooling_alignment_implementation_plan",
-      "target": "plans_2026_07_07_rfem_mcp_official_tooling_alignment_\u81ea\u68c0\u6e05\u5355",
-      "confidence_score": 1.0
+      "target": "plans_2026_07_07_rfem_mcp_official_tooling_alignment_\u81ea\u68c0\u6e05\u5355"
     },
     {
       "relation": "contains",
@@ -103566,9 +104334,9 @@
       "source_file": "docs/superpowers/plans/2026-07-07-rfem-mcp-official-tooling-alignment.md",
       "source_location": "L61",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "plans_2026_07_07_rfem_mcp_official_tooling_alignment_\u6587\u4ef6\u7ed3\u6784",
-      "target": "plans_2026_07_07_rfem_mcp_official_tooling_alignment_task_1_python_\u5305\u5185\u5165\u53e3\u8fc1\u79fb",
-      "confidence_score": 1.0
+      "target": "plans_2026_07_07_rfem_mcp_official_tooling_alignment_task_1_python_\u5305\u5185\u5165\u53e3\u8fc1\u79fb"
     },
     {
       "relation": "contains",
@@ -103576,9 +104344,9 @@
       "source_file": "docs/superpowers/plans/2026-07-07-rfem-mcp-official-tooling-alignment.md",
       "source_location": "L199",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "plans_2026_07_07_rfem_mcp_official_tooling_alignment_\u6587\u4ef6\u7ed3\u6784",
-      "target": "plans_2026_07_07_rfem_mcp_official_tooling_alignment_task_2_tauri_\u542f\u52a8\u4e0e\u5b89\u88c5\u5224\u5b9a\u8fc1\u79fb",
-      "confidence_score": 1.0
+      "target": "plans_2026_07_07_rfem_mcp_official_tooling_alignment_task_2_tauri_\u542f\u52a8\u4e0e\u5b89\u88c5\u5224\u5b9a\u8fc1\u79fb"
     },
     {
       "relation": "contains",
@@ -103586,9 +104354,9 @@
       "source_file": "docs/superpowers/plans/2026-07-07-rfem-mcp-official-tooling-alignment.md",
       "source_location": "L379",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "plans_2026_07_07_rfem_mcp_official_tooling_alignment_\u6587\u4ef6\u7ed3\u6784",
-      "target": "plans_2026_07_07_rfem_mcp_official_tooling_alignment_task_3_\u5b98\u65b9\u77ed\u5de5\u5177\u540d_contract_\u4e0e\u53ef\u89c1\u6027\u94fe\u8def",
-      "confidence_score": 1.0
+      "target": "plans_2026_07_07_rfem_mcp_official_tooling_alignment_task_3_\u5b98\u65b9\u77ed\u5de5\u5177\u540d_contract_\u4e0e\u53ef\u89c1\u6027\u94fe\u8def"
     },
     {
       "relation": "contains",
@@ -103596,9 +104364,9 @@
       "source_file": "docs/superpowers/plans/2026-07-07-rfem-mcp-official-tooling-alignment.md",
       "source_location": "L601",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "plans_2026_07_07_rfem_mcp_official_tooling_alignment_\u6587\u4ef6\u7ed3\u6784",
-      "target": "plans_2026_07_07_rfem_mcp_official_tooling_alignment_task_4_\u5b98\u65b9\u5f0f_per_tool_\u5ba1\u8ba1\u65e5\u5fd7",
-      "confidence_score": 1.0
+      "target": "plans_2026_07_07_rfem_mcp_official_tooling_alignment_task_4_\u5b98\u65b9\u5f0f_per_tool_\u5ba1\u8ba1\u65e5\u5fd7"
     },
     {
       "relation": "contains",
@@ -103606,9 +104374,9 @@
       "source_file": "docs/superpowers/plans/2026-07-07-rfem-mcp-official-tooling-alignment.md",
       "source_location": "L948",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "plans_2026_07_07_rfem_mcp_official_tooling_alignment_\u6587\u4ef6\u7ed3\u6784",
-      "target": "plans_2026_07_07_rfem_mcp_official_tooling_alignment_task_5_\u5b98\u65b9_rfem_\u63cf\u8ff0\u4e0e_orientation_preamble",
-      "confidence_score": 1.0
+      "target": "plans_2026_07_07_rfem_mcp_official_tooling_alignment_task_5_\u5b98\u65b9_rfem_\u63cf\u8ff0\u4e0e_orientation_preamble"
     },
     {
       "relation": "contains",
@@ -103616,9 +104384,9 @@
       "source_file": "docs/superpowers/plans/2026-07-07-rfem-mcp-official-tooling-alignment.md",
       "source_location": "L1171",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "plans_2026_07_07_rfem_mcp_official_tooling_alignment_\u6587\u4ef6\u7ed3\u6784",
-      "target": "plans_2026_07_07_rfem_mcp_official_tooling_alignment_task_6_introspection_\u5b98\u65b9\u56de\u5f52\u6d4b\u8bd5\u8865\u9f50",
-      "confidence_score": 1.0
+      "target": "plans_2026_07_07_rfem_mcp_official_tooling_alignment_task_6_introspection_\u5b98\u65b9\u56de\u5f52\u6d4b\u8bd5\u8865\u9f50"
     },
     {
       "relation": "contains",
@@ -103626,9 +104394,9 @@
       "source_file": "docs/superpowers/plans/2026-07-07-rfem-mcp-official-tooling-alignment.md",
       "source_location": "L1243",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "plans_2026_07_07_rfem_mcp_official_tooling_alignment_\u6587\u4ef6\u7ed3\u6784",
-      "target": "plans_2026_07_07_rfem_mcp_official_tooling_alignment_task_7_\u6587\u6863\u540c\u6b65",
-      "confidence_score": 1.0
+      "target": "plans_2026_07_07_rfem_mcp_official_tooling_alignment_task_7_\u6587\u6863\u540c\u6b65"
     },
     {
       "relation": "contains",
@@ -103636,9 +104404,9 @@
       "source_file": "docs/superpowers/plans/2026-07-07-rfem-mcp-official-tooling-alignment.md",
       "source_location": "L1352",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "plans_2026_07_07_rfem_mcp_official_tooling_alignment_\u6587\u4ef6\u7ed3\u6784",
-      "target": "plans_2026_07_07_rfem_mcp_official_tooling_alignment_task_8_\u5168\u91cf\u9a8c\u8bc1\u4e0e\u56fe\u8c31\u66f4\u65b0",
-      "confidence_score": 1.0
+      "target": "plans_2026_07_07_rfem_mcp_official_tooling_alignment_task_8_\u5168\u91cf\u9a8c\u8bc1\u4e0e\u56fe\u8c31\u66f4\u65b0"
     },
     {
       "relation": "contains",
@@ -107116,9 +107884,9 @@
       "source_file": "docs/superpowers/specs/2026-07-07-rfem-mcp-official-tooling-alignment-design.md",
       "source_location": "L1",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "specs_2026_07_07_rfem_mcp_official_tooling_alignment_design",
-      "target": "specs_2026_07_07_rfem_mcp_official_tooling_alignment_design_rfem_mcp_official_tooling_alignment_design",
-      "confidence_score": 1.0
+      "target": "specs_2026_07_07_rfem_mcp_official_tooling_alignment_design_rfem_mcp_official_tooling_alignment_design"
     },
     {
       "relation": "contains",
@@ -107126,9 +107894,9 @@
       "source_file": "docs/superpowers/specs/2026-07-07-rfem-mcp-official-tooling-alignment-design.md",
       "source_location": "L195",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "specs_2026_07_07_rfem_mcp_official_tooling_alignment_design_rfem_mcp_official_tooling_alignment_design",
-      "target": "specs_2026_07_07_rfem_mcp_official_tooling_alignment_design_introspection_\u56de\u5f52\u6d4b\u8bd5",
-      "confidence_score": 1.0
+      "target": "specs_2026_07_07_rfem_mcp_official_tooling_alignment_design_introspection_\u56de\u5f52\u6d4b\u8bd5"
     },
     {
       "relation": "contains",
@@ -107136,9 +107904,9 @@
       "source_file": "docs/superpowers/specs/2026-07-07-rfem-mcp-official-tooling-alignment-design.md",
       "source_location": "L108",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "specs_2026_07_07_rfem_mcp_official_tooling_alignment_design_rfem_mcp_official_tooling_alignment_design",
-      "target": "specs_2026_07_07_rfem_mcp_official_tooling_alignment_design_per_tool_\u5ba1\u8ba1\u65e5\u5fd7",
-      "confidence_score": 1.0
+      "target": "specs_2026_07_07_rfem_mcp_official_tooling_alignment_design_per_tool_\u5ba1\u8ba1\u65e5\u5fd7"
     },
     {
       "relation": "contains",
@@ -107146,9 +107914,9 @@
       "source_file": "docs/superpowers/specs/2026-07-07-rfem-mcp-official-tooling-alignment-design.md",
       "source_location": "L154",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "specs_2026_07_07_rfem_mcp_official_tooling_alignment_design_rfem_mcp_official_tooling_alignment_design",
-      "target": "specs_2026_07_07_rfem_mcp_official_tooling_alignment_design_run_rfem_script_\u5de5\u5177\u63cf\u8ff0",
-      "confidence_score": 1.0
+      "target": "specs_2026_07_07_rfem_mcp_official_tooling_alignment_design_run_rfem_script_\u5de5\u5177\u63cf\u8ff0"
     },
     {
       "relation": "contains",
@@ -107156,9 +107924,9 @@
       "source_file": "docs/superpowers/specs/2026-07-07-rfem-mcp-official-tooling-alignment-design.md",
       "source_location": "L38",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "specs_2026_07_07_rfem_mcp_official_tooling_alignment_design_rfem_mcp_official_tooling_alignment_design",
-      "target": "specs_2026_07_07_rfem_mcp_official_tooling_alignment_design_\u5165\u53e3\u8fc1\u79fb",
-      "confidence_score": 1.0
+      "target": "specs_2026_07_07_rfem_mcp_official_tooling_alignment_design_\u5165\u53e3\u8fc1\u79fb"
     },
     {
       "relation": "contains",
@@ -107166,9 +107934,9 @@
       "source_file": "docs/superpowers/specs/2026-07-07-rfem-mcp-official-tooling-alignment-design.md",
       "source_location": "L176",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "specs_2026_07_07_rfem_mcp_official_tooling_alignment_design_rfem_mcp_official_tooling_alignment_design",
-      "target": "specs_2026_07_07_rfem_mcp_official_tooling_alignment_design_\u5750\u6807\u8f74\u65b9\u5411_preamble",
-      "confidence_score": 1.0
+      "target": "specs_2026_07_07_rfem_mcp_official_tooling_alignment_design_\u5750\u6807\u8f74\u65b9\u5411_preamble"
     },
     {
       "relation": "contains",
@@ -107176,9 +107944,9 @@
       "source_file": "docs/superpowers/specs/2026-07-07-rfem-mcp-official-tooling-alignment-design.md",
       "source_location": "L89",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "specs_2026_07_07_rfem_mcp_official_tooling_alignment_design_rfem_mcp_official_tooling_alignment_design",
-      "target": "specs_2026_07_07_rfem_mcp_official_tooling_alignment_design_\u5de5\u5177\u547d\u540d",
-      "confidence_score": 1.0
+      "target": "specs_2026_07_07_rfem_mcp_official_tooling_alignment_design_\u5de5\u5177\u547d\u540d"
     },
     {
       "relation": "contains",
@@ -107186,9 +107954,9 @@
       "source_file": "docs/superpowers/specs/2026-07-07-rfem-mcp-official-tooling-alignment-design.md",
       "source_location": "L258",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "specs_2026_07_07_rfem_mcp_official_tooling_alignment_design_rfem_mcp_official_tooling_alignment_design",
-      "target": "specs_2026_07_07_rfem_mcp_official_tooling_alignment_design_\u6587\u6863\u8ba1\u5212",
-      "confidence_score": 1.0
+      "target": "specs_2026_07_07_rfem_mcp_official_tooling_alignment_design_\u6587\u6863\u8ba1\u5212"
     },
     {
       "relation": "contains",
@@ -107196,9 +107964,9 @@
       "source_file": "docs/superpowers/specs/2026-07-07-rfem-mcp-official-tooling-alignment-design.md",
       "source_location": "L30",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "specs_2026_07_07_rfem_mcp_official_tooling_alignment_design_rfem_mcp_official_tooling_alignment_design",
-      "target": "specs_2026_07_07_rfem_mcp_official_tooling_alignment_design_\u67b6\u6784\u539f\u5219",
-      "confidence_score": 1.0
+      "target": "specs_2026_07_07_rfem_mcp_official_tooling_alignment_design_\u67b6\u6784\u539f\u5219"
     },
     {
       "relation": "contains",
@@ -107206,9 +107974,9 @@
       "source_file": "docs/superpowers/specs/2026-07-07-rfem-mcp-official-tooling-alignment-design.md",
       "source_location": "L210",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "specs_2026_07_07_rfem_mcp_official_tooling_alignment_design_rfem_mcp_official_tooling_alignment_design",
-      "target": "specs_2026_07_07_rfem_mcp_official_tooling_alignment_design_\u6d4b\u8bd5\u8ba1\u5212",
-      "confidence_score": 1.0
+      "target": "specs_2026_07_07_rfem_mcp_official_tooling_alignment_design_\u6d4b\u8bd5\u8ba1\u5212"
     },
     {
       "relation": "contains",
@@ -107216,9 +107984,9 @@
       "source_file": "docs/superpowers/specs/2026-07-07-rfem-mcp-official-tooling-alignment-design.md",
       "source_location": "L7",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "specs_2026_07_07_rfem_mcp_official_tooling_alignment_design_rfem_mcp_official_tooling_alignment_design",
-      "target": "specs_2026_07_07_rfem_mcp_official_tooling_alignment_design_\u76ee\u6807",
-      "confidence_score": 1.0
+      "target": "specs_2026_07_07_rfem_mcp_official_tooling_alignment_design_\u76ee\u6807"
     },
     {
       "relation": "contains",
@@ -107226,9 +107994,9 @@
       "source_file": "docs/superpowers/specs/2026-07-07-rfem-mcp-official-tooling-alignment-design.md",
       "source_location": "L16",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "specs_2026_07_07_rfem_mcp_official_tooling_alignment_design_rfem_mcp_official_tooling_alignment_design",
-      "target": "specs_2026_07_07_rfem_mcp_official_tooling_alignment_design_\u975e\u76ee\u6807",
-      "confidence_score": 1.0
+      "target": "specs_2026_07_07_rfem_mcp_official_tooling_alignment_design_\u975e\u76ee\u6807"
     },
     {
       "relation": "contains",
@@ -107236,9 +108004,9 @@
       "source_file": "docs/superpowers/specs/2026-07-07-rfem-mcp-official-tooling-alignment-design.md",
       "source_location": "L275",
       "weight": 1.0,
+      "confidence_score": 1.0,
       "source": "specs_2026_07_07_rfem_mcp_official_tooling_alignment_design_rfem_mcp_official_tooling_alignment_design",
-      "target": "specs_2026_07_07_rfem_mcp_official_tooling_alignment_design_\u9a8c\u6536\u6807\u51c6",
-      "confidence_score": 1.0
+      "target": "specs_2026_07_07_rfem_mcp_official_tooling_alignment_design_\u9a8c\u6536\u6807\u51c6"
     },
     {
       "relation": "contains",
@@ -110866,5 +111634,5 @@
       "source_file": "docs/superpowers/specs/2026-06-23-agent-harness-governance-platform-design.md"
     }
   ],
-  "built_at_commit": "39cd1166be91da2e9e91ad621c6c4e22fcf53b2b"
+  "built_at_commit": "c1fc43edc7958d2eb3ae9645d81e74c9ef4a7213"
 }

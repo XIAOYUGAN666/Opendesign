@@ -14,8 +14,10 @@ from app.agent.params.middleware.runtime_mcp import (
     McpReviewPolicy,
     RFEM_MCP_ENDPOINT,
     RFEM_MCP_SERVER_NAME,
+    RFEM_MCP_TOOL_NAMES,
     RuntimeMCPToolsMiddleware,
     build_rfem_mcp_server_config,
+    create_local_mcp_http_client,
     policy_from_metadata,
 )
 
@@ -54,18 +56,47 @@ class FakeClient:
         return self.tools
 
 
+@dataclass
+class FakeToolRequest:
+    tool_call: dict[str, Any]
+    tool: Any | None = None
+
+    def override(self, **kwargs: Any) -> "FakeToolRequest":
+        return FakeToolRequest(
+            tool_call=kwargs.get("tool_call", self.tool_call),
+            tool=kwargs.get("tool", self.tool),
+        )
+
+
 def tool_names(tools: list[Any]) -> list[str]:
     return [tool.name for tool in tools]
 
 
 def test_rfem_mcp_server_config_is_fixed() -> None:
-    assert build_rfem_mcp_server_config() == {
-        RFEM_MCP_SERVER_NAME: {
-            "transport": "http",
-            "url": RFEM_MCP_ENDPOINT,
-        }
-    }
+    config = build_rfem_mcp_server_config()
+    assert set(config) == {RFEM_MCP_SERVER_NAME}
+    server = config[RFEM_MCP_SERVER_NAME]
+    assert server["transport"] == "http"
+    assert server["url"] == RFEM_MCP_ENDPOINT
+    assert server["httpx_client_factory"] is create_local_mcp_http_client
     assert RFEM_MCP_ENDPOINT == "http://127.0.0.1:8765/mcp"
+
+
+def test_rfem_mcp_tool_names_match_current_provider_contract() -> None:
+    assert RFEM_MCP_TOOL_NAMES == {
+        "health_check",
+        "inspect_rfem_api",
+        "run_rfem_script",
+    }
+
+
+@pytest.mark.asyncio
+async def test_local_mcp_http_client_ignores_system_proxy_settings() -> None:
+    client = create_local_mcp_http_client()
+    try:
+        assert getattr(client, "_trust_env") is False
+    finally:
+        await client.aclose()
 
 
 @pytest.mark.asyncio
@@ -101,6 +132,61 @@ async def test_awrap_model_call_ignores_unavailable_endpoint() -> None:
         return tool_names(updated.tools)
 
     assert await middleware.awrap_model_call(request, handler) == ["static_tool"]
+
+
+@pytest.mark.asyncio
+async def test_awrap_tool_call_passes_non_rfem_tool_when_mcp_unavailable() -> None:
+    middleware = RuntimeMCPToolsMiddleware(
+        client_factory=lambda: FakeClient(ConnectionError("down"))
+    )
+    request = FakeToolRequest(
+        tool_call={
+            "name": "static_tool",
+            "args": {},
+            "id": "call-1",
+            "type": "tool_call",
+        },
+        tool=static_tool,
+    )
+
+    async def handler(updated: FakeToolRequest) -> ToolMessage:
+        return ToolMessage(
+            content=f"handled {updated.tool_call['name']}",
+            tool_call_id=str(updated.tool_call["id"]),
+            name=str(updated.tool_call["name"]),
+            status="success",
+        )
+
+    result = await middleware.awrap_tool_call(request, handler)
+
+    assert isinstance(result, ToolMessage)
+    assert result.content == "handled static_tool"
+    assert result.status == "success"
+
+
+@pytest.mark.asyncio
+async def test_awrap_tool_call_reports_known_rfem_tool_when_mcp_unavailable() -> None:
+    middleware = RuntimeMCPToolsMiddleware(
+        client_factory=lambda: FakeClient(ConnectionError("down"))
+    )
+    request = FakeToolRequest(
+        tool_call={
+            "name": "health_check",
+            "args": {},
+            "id": "call-1",
+            "type": "tool_call",
+        }
+    )
+
+    async def handler(_: FakeToolRequest) -> ToolMessage:
+        raise AssertionError("RFEM MCP calls should not fall through when unavailable")
+
+    result = await middleware.awrap_tool_call(request, handler)
+
+    assert isinstance(result, ToolMessage)
+    assert result.tool_call_id == "call-1"
+    assert result.status == "error"
+    assert "RFEM MCP server is unavailable" in str(result.content)
 
 
 def test_policy_allows_readonly_without_interrupt() -> None:

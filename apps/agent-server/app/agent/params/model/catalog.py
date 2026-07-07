@@ -18,27 +18,22 @@ MODEL_INIT_KWARGS: dict[ModelId, dict[str, Any]] = {
     "openai:gpt-5.4-2026-03-05": {
         "temperature": 0.2,
         "timeout": 60.0,
-        "max_retries": 2,
     },
     "openai:gpt-5.4-mini-2026-03-17": {
         "temperature": 0.2,
         "timeout": 60.0,
-        "max_retries": 2,
     },
     "openai:gpt-5.4-nano-2026-03-17": {
         "temperature": 0.2,
         "timeout": 60.0,
-        "max_retries": 2,
     },
     "deepseek:deepseek-v4-flash": {
         "temperature": 0.5,
         "timeout": 60.0,
-        "max_retries": 2,
     },
     "deepseek:deepseek-v4-pro": {
         "temperature": 0.5,
         "timeout": 60.0,
-        "max_retries": 2,
     },
 }
 

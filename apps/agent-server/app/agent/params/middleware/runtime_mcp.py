@@ -5,6 +5,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
+import httpx
 from langchain.agents.middleware import AgentMiddleware, ModelRequest, ModelResponse
 from langchain_core.messages import ToolMessage
 from langchain_core.tools import BaseTool
@@ -13,13 +14,35 @@ from langgraph.types import interrupt
 
 RFEM_MCP_SERVER_NAME = "dlubal_rfem"
 RFEM_MCP_ENDPOINT = "http://127.0.0.1:8765/mcp"
+RFEM_MCP_TOOL_NAMES = frozenset(
+    {
+        "health_check",
+        "inspect_rfem_api",
+        "run_rfem_script",
+    }
+)
 
 
-def build_rfem_mcp_server_config() -> dict[str, dict[str, str]]:
+def create_local_mcp_http_client(
+    *,
+    headers: dict[str, str] | None = None,
+    timeout: httpx.Timeout | None = None,
+    auth: httpx.Auth | None = None,
+) -> httpx.AsyncClient:
+    return httpx.AsyncClient(
+        headers=headers,
+        timeout=timeout,
+        auth=auth,
+        trust_env=False,
+    )
+
+
+def build_rfem_mcp_server_config() -> dict[str, dict[str, Any]]:
     return {
         RFEM_MCP_SERVER_NAME: {
             "transport": "http",
             "url": RFEM_MCP_ENDPOINT,
+            "httpx_client_factory": create_local_mcp_http_client,
         }
     }
 
@@ -167,6 +190,8 @@ class RuntimeMCPToolsMiddleware(AgentMiddleware):
         try:
             mcp_tools = await self.discover_tools()
         except Exception as error:
+            if name not in RFEM_MCP_TOOL_NAMES:
+                return await handler(request)
             return ToolMessage(
                 content=(
                     "RFEM MCP server is unavailable while executing "

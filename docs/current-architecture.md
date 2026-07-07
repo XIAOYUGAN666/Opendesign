@@ -14,7 +14,7 @@ Scope: Desktop Host, Agent Server, MCP servers, assistant-ui
 - `apps/agent-server/langgraph.json` 导出 `agent`，入口为 `./app/agent/agent.py:make_agent`。
 - `make_agent` 读取 settings，再调用 `app.agent.params.assemble_agent_params(...)` 后传给 `create_deep_agent(...)`；Agent Server 的 RFEM MCP 工具来源固定在 runtime middleware 中。
 - `apps/agent-server/app/agent/params/` 是 `create_deep_agent` 参数适配包：`assembly.py` 是唯一 kwargs 汇总点，`coverage.py` 记录官方完整参数签名、当前传入项、明确不传项和原因；根目录只保留官方 18 个参数目录，不是新的配置框架、运行时、连接器系统或领域包系统。
-- Agent Server 已实现 model allowlist、runtime context schema、OpenAI reasoning effort 白名单、native read-only context tools、runtime RFEM MCP discovery/execution middleware、FastMCP annotations-driven RFEM MCP HITL policy、静态 `interrupt_on` policy、一个 `context-researcher` subagent，以及通过官方 `CompositeBackend` / `FilesystemBackend` 挂载的磁盘 Deep Agents skills 入口。当前主 Agent 不传 `response_format`，不产出 `structured_response`。
+- Agent Server 已实现 model allowlist、runtime context schema、OpenAI reasoning effort 白名单、官方 `ModelRetryMiddleware` transient model retry、仅覆盖 `web_search` 的官方 `ToolRetryMiddleware`、native read-only context tools、runtime RFEM MCP discovery/execution middleware、FastMCP annotations-driven RFEM MCP HITL policy、静态 `interrupt_on` policy、一个 `context-researcher` subagent，以及通过官方 `CompositeBackend` / `FilesystemBackend` 挂载的磁盘 Deep Agents skills 入口。当前主 Agent 不传 `response_format`，不产出 `structured_response`。
 - Desktop renderer 已使用 `@assistant-ui/react-langchain` / `useStreamRuntime` 连接 `http://127.0.0.1:2024` 的 `agent`，并实现 LangGraph thread list adapter、Model Selector、Streamdown 文本、reasoning、ToolGroup / ToolFallback、interrupt resume panel 和 Deep Agents `todos` 展示。thread list adapter 通过 LangGraph official threads API 持久化 title、archive/delete 和 `thread.custom` metadata；消息历史仍来自 LangGraph checkpoint。
 - Desktop renderer 在新会话首轮提交时采纳 `@langchain/react` 自建的 LangGraph `thread_id`，并将 assistant-ui `remoteId` / `externalId` 绑定到同一个 id；不得在 `LangGraphThreadListAdapter.initialize()` 中为同一 UI 会话额外创建第二个 LangGraph thread。
 - Tauri Desktop Host 已作为本地 MCP server lifecycle 控制面，负责 RFEM MCP adapter 的 install/start/stop/health、端口、进程监督、stdout/stderr/lifecycle 日志采集、全量工具开关展示和 FastMCP server-level visibility 切换。
@@ -84,3 +84,14 @@ cargo check
 ```
 
 2026-07-07 已验证 legacy Desktop MCP config write path removal：`cargo check --tests` 通过；新增 Rust 回归测试已编译，但本机 test binary 启动阶段仍以 `STATUS_ENTRYPOINT_NOT_FOUND` 阻塞，未报告 Rust assertion failure。相关 Agent Server focused pytest、RFEM MCP pytest、desktop Vitest、desktop build 和 `graphify update .` 已通过。
+
+2026-07-07 已验证 Agent Server retry middleware 变更：
+
+```powershell
+cd D:\AI\Opendesign\apps\agent-server
+uv run python -m pytest tests/agent/test_params.py tests/agent/test_models.py tests/agent/test_runtime_mcp_middleware.py -q
+# 34 passed
+
+uv run python -m pytest -q
+# 73 passed
+```

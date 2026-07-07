@@ -130,6 +130,10 @@ def test_model_reasoning_efforts_are_provider_specific() -> None:
     assert MODEL_REASONING_EFFORTS["deepseek:deepseek-v4-pro"] == {"high", "max"}
 
 
+def test_model_client_retry_is_not_configured_in_catalog() -> None:
+    assert all("max_retries" not in kwargs for kwargs in MODEL_INIT_KWARGS.values())
+
+
 def test_create_model_uses_fixed_catalog_kwargs_and_provider_key(monkeypatch: pytest.MonkeyPatch) -> None:
     captured: dict[str, object] = {}
 
