@@ -1,69 +1,69 @@
-# Runtime MCP Config Registry Design
+# 运行时 MCP 配置与注册表设计
 
-Owner: OpenDesign Team  
-Status: Approved design  
-Date: 2026-07-07  
-Supersedes: `docs/superpowers/specs/2026-07-01-runtime-mcp-tool-registration-design.md` for Agent Server runtime MCP configuration and tool ownership.
+Owner: OpenDesign Team
+Status: 已确认设计
+Date: 2026-07-07
+Supersedes: `docs/superpowers/specs/2026-07-01-runtime-mcp-tool-registration-design.md` 中关于 Agent Server 运行时 MCP 配置和工具归属的设计。
 
-## Summary
+## 摘要
 
-Agent Server will stop treating runtime MCP tools as a hard-coded RFEM-only path. Instead, it will read a local, official-shape MCP config from `apps/agent-server/.mcp.json`, discover tools from configured local MCP endpoints at each Agent run boundary, build a run-scoped MCP tool registry, and inject only the discovered and allowed tools into the model request.
+Agent Server 不再把运行时 MCP 工具当成 RFEM 专用的硬编码路径处理。新的设计是：Agent Server 从 `apps/agent-server/.mcp.json` 读取本地、官方形态的 MCP 配置；在每个 Agent run 的边界从配置中的本地 MCP endpoint 发现工具；构建 run 级别的 MCP 工具注册表；最后只把“已发现且被允许”的工具注入到模型请求中。
 
-The registry is the only authority for deciding whether `awrap_tool_call` should handle a tool as an MCP tool. If a tool call name is not in the run-scoped registry, the middleware passes it through to the normal LangChain/Deep Agents tool handler. This removes the current need for hard-coded tool names such as `health_check`, `inspect_rfem_api`, and `run_rfem_script`, and prevents native tools such as `glob`, `grep`, `ls`, and `read_file` from being misclassified as MCP tools.
+运行时注册表是 `awrap_tool_call` 判断某个工具是否属于 MCP 工具的唯一依据。如果某个 tool call 名称不在当前 run 的注册表里，中间件必须直接透传给正常的 LangChain / Deep Agents 工具处理器。这样可以移除当前对 `health_check`、`inspect_rfem_api`、`run_rfem_script` 这类固定工具名的依赖，并避免 `glob`、`grep`、`ls`、`read_file` 等原生工具被误判为 MCP 工具。
 
-This design intentionally remains Agent Server scoped. Desktop/Tauri continues to manage local MCP server lifecycle, health, ports, process state, logs, and the existing plugin tool visibility UI. This spec does not add a Desktop/Tauri `.mcp.json` editor.
+本设计只覆盖 Agent Server。Desktop/Tauri 继续负责本地 MCP server 生命周期、健康检查、端口、进程状态、日志和现有插件页工具可见性 UI。本 spec 不增加 Desktop/Tauri 的 `.mcp.json` 编辑器。
 
-## Official Basis
+## 官方依据
 
-- LangChain MCP adapters expose `MultiServerMCPClient` for loading tools across one or more MCP servers and returning LangChain-compatible tools through `get_tools()`: https://docs.langchain.com/oss/python/langchain/mcp
-- `MultiServerMCPClient` defaults `tool_name_prefix=False`; prefixing is the official adapter option for avoiding duplicate names, but this design keeps the official default and relies on reviewed config.
-- Deep Agents Code documents `.mcp.json` as an official MCP config shape, including `mcpServers`, `allowedTools`, and `disabledTools`: https://docs.langchain.com/oss/python/deepagents/code/mcp-tools
-- Deep Agents Code also documents project-level trust concerns for `.mcp.json`; this design avoids those risks in the first version by disallowing `stdio`, remote hosts, auth headers, and user-level config discovery.
+- LangChain MCP adapters 通过 `MultiServerMCPClient` 从一个或多个 MCP server 加载工具，并通过 `get_tools()` 返回 LangChain 兼容工具：https://docs.langchain.com/oss/python/langchain/mcp
+- `MultiServerMCPClient` 的默认值是 `tool_name_prefix=False`；加前缀是官方 adapter 用来避免重名的选项，但本设计保留官方默认值，并依赖人工审核过的配置。
+- Deep Agents Code 文档把 `.mcp.json` 作为官方 MCP 配置形态，包含 `mcpServers`、`allowedTools`、`disabledTools`：https://docs.langchain.com/oss/python/deepagents/code/mcp-tools
+- Deep Agents Code 也说明了项目级 `.mcp.json` 的 trust 风险；本设计第一版通过禁止 `stdio`、远程 host、auth headers 和用户级配置发现来规避这些风险。
 
-## Goals
+## 目标
 
-1. Replace RFEM-specific runtime MCP configuration with a generic Agent Server `.mcp.json` config source.
-2. Remove hard-coded MCP tool names from middleware logic.
-3. Keep all MCP tool schema, annotations, tags, and tool visibility sourced from the MCP protocol and FastMCP servers.
-4. Preserve Desktop/Tauri as the only local MCP process lifecycle control plane.
-5. Support future first-party local MCP providers by editing `apps/agent-server/.mcp.json`.
-6. Keep native LangChain/Deep Agents tools isolated from MCP discovery failures.
-7. Preserve annotation-driven HITL approval for all runtime MCP tools.
+1. 用通用的 Agent Server `.mcp.json` 配置源替换 RFEM 专用运行时 MCP 配置。
+2. 从中间件逻辑里移除硬编码 MCP 工具名。
+3. MCP 工具 schema、annotations、tags 和工具可见性继续只来自 MCP 协议与 FastMCP server。
+4. 保持 Desktop/Tauri 是唯一的本地 MCP 进程生命周期控制面。
+5. 以后接入新的第一方本地 MCP provider 时，只需要审核并编辑 `apps/agent-server/.mcp.json`。
+6. MCP 发现失败不得影响 LangChain / Deep Agents 原生工具。
+7. 所有运行时 MCP 工具继续使用 annotations-driven HITL 审批。
 
-## Non-Goals
+## 非目标
 
-- No user-level `~/.deepagents/.mcp.json` discovery.
-- No repo-root `.mcp.json` discovery.
-- No Desktop/Tauri UI for editing `.mcp.json`.
-- No `stdio` MCP support in the first version.
-- No remote MCP endpoints in the first version.
-- No OAuth, API key, header interpolation, or secret-bearing MCP config support.
-- No duplicate tool-name conflict handling beyond relying on reviewed config.
-- No `list_runtime_mcp_tools` or other new diagnostic tool in the first version.
-- No long-lived or cross-run MCP tool registry cache.
-- No per-session Desktop/Tauri MCP visibility model.
+- 不发现用户级 `~/.deepagents/.mcp.json`。
+- 不发现仓库根目录 `.mcp.json`。
+- 不增加 Desktop/Tauri 的 `.mcp.json` 编辑 UI。
+- 第一版不支持 `stdio` MCP。
+- 第一版不支持远程 MCP endpoint。
+- 不支持 OAuth、API key、header interpolation 或带 secret 的 MCP 配置。
+- 不处理重复工具名冲突，工具名唯一性依赖审核过的配置。
+- 第一版不新增 `list_runtime_mcp_tools` 或其他诊断工具。
+- 不做长生命周期或跨 run 的 MCP 工具注册表缓存。
+- 不实现 per-session Desktop/Tauri MCP 可见性模型。
 
-## Config Source
+## 配置来源
 
-Agent Server reads MCP configuration only from:
+Agent Server 只从以下位置读取 MCP 配置：
 
 ```text
 D:\AI\Opendesign\apps\agent-server\.mcp.json
 ```
 
-The committed example file will be:
+提交到仓库的示例文件为：
 
 ```text
 D:\AI\Opendesign\apps\agent-server\.mcp.example.json
 ```
 
-`.mcp.example.json` is committed to git. `.mcp.json` is local private configuration and must not be committed.
+`.mcp.example.json` 提交到 git。`.mcp.json` 是本机私有配置，不得提交。
 
-If `.mcp.json` is missing, Agent Server starts normally with no runtime MCP tools and logs an informational message. Missing MCP configuration is not an application startup error.
+如果 `.mcp.json` 不存在，Agent Server 正常启动，运行时没有 MCP 工具，并记录 info 日志。缺少 MCP 配置不是应用启动错误。
 
-## Config Shape
+## 配置形态
 
-The file uses the official MCP config shape under `mcpServers`:
+文件使用官方 MCP config 的 `mcpServers` 形态：
 
 ```json
 {
@@ -81,19 +81,19 @@ The file uses the official MCP config shape under `mcpServers`:
 }
 ```
 
-Implementation may normalize `type` to the `transport` field expected by `langchain-mcp-adapters`. The example should prefer `type` because that is the documented `.mcp.json` field used by Deep Agents Code.
+实现时可以把 `type` 归一化为 `langchain-mcp-adapters` 期望的 `transport` 字段。示例文件优先使用 `type`，因为这是 Deep Agents Code 文档中的 `.mcp.json` 字段。
 
-### Supported Server Fields
+### 支持的 Server 字段
 
-First version supports:
+第一版支持：
 
-- `type`: `"http"` or `"sse"`.
-- `transport`: accepted as an alias for `type` when present.
-- `url`: required loopback URL.
-- `allowedTools`: optional non-empty list of literal names or `fnmatch` patterns.
-- `disabledTools`: optional non-empty list of literal names or `fnmatch` patterns.
+- `type`: `"http"` 或 `"sse"`。
+- `transport`: 当字段存在时，作为 `type` 的别名接受。
+- `url`: 必填，只允许 loopback URL。
+- `allowedTools`: 可选，非空列表，元素可以是字面量工具名或 `fnmatch` pattern。
+- `disabledTools`: 可选，非空列表，元素可以是字面量工具名或 `fnmatch` pattern。
 
-First version rejects or skips entries using unsupported fields that would move lifecycle or trust boundaries into Agent Server:
+第一版拒绝或跳过会把生命周期或 trust 边界带入 Agent Server 的字段：
 
 - `command`
 - `args`
@@ -101,42 +101,42 @@ First version rejects or skips entries using unsupported fields that would move 
 - `headers`
 - `auth`
 - `oauth`
-- remote non-loopback URLs
-- any transport other than `http` or `sse`
+- 非 loopback 远程 URL
+- 除 `http` / `sse` 之外的 transport
 
-`allowedTools` and `disabledTools` are mutually exclusive for a server. Empty arrays are invalid. Invalid server entries are skipped and logged; they do not prevent native tools from working.
+同一个 server 不能同时设置 `allowedTools` 和 `disabledTools`。空数组无效。无效 server entry 会被跳过并记录日志；它不能影响原生工具运行。
 
-## URL Trust Boundary
+## URL 信任边界
 
-First version only allows local loopback MCP endpoints:
+第一版只允许本机 loopback MCP endpoint：
 
 - `http://127.0.0.1:<port>/...`
 - `http://localhost:<port>/...`
 
-Remote MCP servers, arbitrary LAN hosts, `0.0.0.0`, and secret-bearing headers are out of scope. HTTPS is also out of scope for the first version because the accepted scope is local Desktop/Tauri-started MCP providers.
+远程 MCP server、任意局域网 host、`0.0.0.0` 和带 secret 的 headers 都不在第一版范围内。HTTPS 也不在第一版范围内，因为当前已确认的范围是 Desktop/Tauri 启动的本地 MCP provider。
 
-For local HTTP/SSE MCP access, Agent Server must keep using an HTTP client that ignores environment and system proxy settings. This preserves the `trust_env=False` fix that prevents Windows system proxy settings from sending `127.0.0.1` MCP requests through an external proxy.
+访问本地 HTTP/SSE MCP 时，Agent Server 必须继续使用不读取环境变量和系统代理设置的 HTTP client。这保留了 `trust_env=False` 修复，避免 Windows 系统代理把 `127.0.0.1` MCP 请求转发到外部代理并导致失败。
 
-## Tool Naming
+## 工具命名
 
-Agent Server does not set `tool_name_prefix`. It keeps the LangChain adapter default:
+Agent Server 不设置 `tool_name_prefix`，保持 LangChain adapter 官方默认值：
 
 ```python
 tool_name_prefix=False
 ```
 
-The model sees the bare MCP tool names exposed by the MCP server after filtering. Duplicate tool names are not handled in the first version because `.mcp.json` is manually reviewed. The runtime registry records ownership of the discovered tools for middleware scoping only; it does not rename tools or enforce conflict policy.
+模型看到的是 MCP server 在过滤后暴露的裸工具名。第一版不处理重复工具名，因为 `.mcp.json` 由人工审核。运行时注册表只记录已发现工具的归属，用于中间件作用域判断；它不重命名工具，也不强制执行冲突策略。
 
-Reviewed config must avoid both MCP-to-MCP duplicate tool names and MCP-to-native duplicate tool names such as `glob`, `grep`, `ls`, `read_file`, `write_file`, and `edit_file`.
+审核配置时必须同时避免 MCP 工具之间重名，以及 MCP 工具和原生工具重名，例如 `glob`、`grep`、`ls`、`read_file`、`write_file`、`edit_file`。
 
-If future provider growth makes duplicate names likely, a later spec can opt into LangChain's official `tool_name_prefix=True` behavior or add explicit conflict validation. That is not part of this design.
+如果未来 provider 数量增加导致重名风险变高，需要单独 spec 决定是否启用 LangChain 官方的 `tool_name_prefix=True`，或增加显式冲突校验。本设计不包含这部分。
 
-## Intersection Filtering Model
+## 交集过滤模型
 
-Effective tools are the intersection of server-side visibility and Agent Server config filtering:
+最终有效工具是 server 侧可见性和 Agent Server 配置过滤的交集：
 
 ```text
-FastMCP server full tool set
+FastMCP server 全量工具
  -> Desktop/Tauri server-side visibility
  -> MCP tools/list response
  -> Agent Server .mcp.json allowedTools/disabledTools
@@ -144,117 +144,117 @@ FastMCP server full tool set
  -> model injection and MCP tool execution
 ```
 
-This means:
+这意味着：
 
-- Desktop/Tauri disabled tools never reach Agent Server because they are absent from MCP `tools/list`.
-- `.mcp.json` can further narrow tools that the server currently advertises.
-- A tool must pass both layers to be injected into the model.
-- `allowedTools` entries that match no currently advertised tool are logged as warnings or info, not fatal errors.
-- `.mcp.json` never starts, stops, enables, or disables MCP tools at the server. It only controls Agent Server consumption.
+- Desktop/Tauri 禁用的工具不会出现在 Agent Server，因为它们不会出现在 MCP `tools/list` 中。
+- `.mcp.json` 可以进一步收窄 server 当前已经 advertised 的工具。
+- 一个工具必须同时通过两层过滤，才会被注入给模型。
+- `allowedTools` 中没有匹配到当前 advertised tool 的条目只记录 warning 或 info，不作为 fatal error。
+- `.mcp.json` 不负责启动、停止、启用或禁用 MCP server 内部工具；它只控制 Agent Server 消费哪些工具。
 
-## Runtime Discovery
+## 运行时发现
 
-At the start of each Agent run, the middleware checks the modification time of `apps/agent-server/.mcp.json`. If the file changed since the last loaded snapshot, Agent Server reloads and validates the config before discovering tools.
+每个 Agent run 开始时，中间件检查 `apps/agent-server/.mcp.json` 的修改时间。如果文件相对上次加载快照发生变化，Agent Server 会在发现工具前重新加载并校验配置。
 
-Runtime MCP discovery is run-scoped:
+运行时 MCP 发现是 run-scoped：
 
-1. Load the current validated config snapshot.
-2. Discover tools from each configured MCP server.
-3. Apply `allowedTools` or `disabledTools` to that server's discovered tool list.
-4. Build a registry keyed by final bare tool name.
-5. Reuse that registry for model-call injection and subsequent MCP tool-call handling in the same run.
+1. 加载当前已校验的配置快照。
+2. 从每个已配置 MCP server 发现工具。
+3. 对该 server 的已发现工具应用 `allowedTools` 或 `disabledTools`。
+4. 构建以最终裸工具名为 key 的注册表。
+5. 在同一个 run 内，模型调用注入和后续 MCP 工具调用处理复用同一个注册表。
 
-The tool set must not change in the middle of a single Agent run. Changes to `.mcp.json` or Desktop/Tauri visibility become visible on the next user-message run boundary.
+同一个 Agent run 中工具集合不得变化。`.mcp.json` 或 Desktop/Tauri visibility 的变更在下一次用户消息 run 边界生效。
 
-Per-server discovery should be isolated so one unavailable MCP server does not suppress tools from other available configured servers. Discovery failures are logged with server name and endpoint. Failed servers contribute no tools to the current registry.
+每个 server 的发现应相互隔离。某个 MCP server 不可用，不应压制其他已配置且可用 server 的工具。发现失败必须记录 server name 和 endpoint。失败 server 不向当前注册表贡献工具。
 
-## Runtime Registry
+## 运行时注册表
 
-The run-scoped registry records at least:
+run-scoped 注册表至少记录：
 
-- final tool name
-- source MCP server name from `.mcp.json`
+- 最终工具名
+- `.mcp.json` 中的源 MCP server name
 - transport
 - URL
-- LangChain `BaseTool` object returned by the MCP adapter
-- tool metadata and annotations
-- derived HITL review policy
+- MCP adapter 返回的 LangChain `BaseTool` 对象
+- tool metadata 和 annotations
+- 派生出的 HITL review policy
 
-The registry is internal Agent Server state for one run. It is not persisted, not exposed to the model as a diagnostic tool, and not written to Desktop/Tauri runtime state.
+注册表是单个 run 内部的 Agent Server 状态。它不持久化，不作为诊断工具暴露给模型，也不写入 Desktop/Tauri runtime state。
 
-## Middleware Behavior
+## 中间件行为
 
 ### `awrap_model_call`
 
-`awrap_model_call` builds or obtains the run-scoped registry, then merges registry tools into `request.tools`.
+`awrap_model_call` 构建或获取 run-scoped 注册表，然后把注册表中的工具合并到 `request.tools`。
 
-Existing native tools remain unchanged. If an MCP tool has the same name as an existing native tool, the first version relies on reviewed config and does not add special conflict behavior.
+已有原生工具保持不变。如果某个 MCP 工具和已有原生工具同名，第一版依赖审核过的配置，不增加特殊冲突处理。
 
-If config loading or discovery fails, the middleware logs the error and calls the downstream handler with the original native tools.
+如果配置加载或工具发现失败，中间件记录错误，并用原始原生工具调用下游 handler。
 
 ### `awrap_tool_call`
 
-`awrap_tool_call` must not call MCP discovery and then infer RFEM ownership from hard-coded names. Instead:
+`awrap_tool_call` 不得再先调用 MCP discovery，然后用硬编码名称推断 RFEM 工具归属。新的行为是：
 
-1. Read the current run-scoped registry.
-2. Look up `request.tool_call["name"]`.
-3. If the name is absent from the registry, call the downstream handler unchanged.
-4. If the name is present, apply the runtime MCP HITL policy and execute using the registry's MCP `BaseTool`.
+1. 读取当前 run-scoped 注册表。
+2. 查找 `request.tool_call["name"]`。
+3. 如果名称不在注册表中，原样调用下游 handler。
+4. 如果名称在注册表中，应用运行时 MCP HITL policy，并使用注册表中的 MCP `BaseTool` 执行。
 
-This is the key fix for false positives. Native tools such as `glob`, `grep`, `ls`, `read_file`, `write_file`, and `edit_file` are outside the registry and therefore bypass runtime MCP handling entirely.
+这是修复 false positive 的关键。`glob`、`grep`、`ls`、`read_file`、`write_file`、`edit_file` 等原生工具不在注册表中，因此完全绕过运行时 MCP 处理。
 
-## HITL Policy
+## HITL 策略
 
-All runtime MCP tools use the existing annotations-driven review policy, generalized from RFEM to all MCP providers:
+所有运行时 MCP 工具使用现有 annotations-driven review policy，并从 RFEM 专用提升为所有 MCP provider 通用：
 
-| MCP metadata | Behavior | Decisions |
+| MCP metadata | 行为 | Decisions |
 | --- | --- | --- |
-| `readOnlyHint == True` | Execute without interrupt | none |
-| `readOnlyHint != True` and `destructiveHint == False` | Interrupt before execution | `approve`, `edit`, `reject` |
-| `destructiveHint == True` | Interrupt before execution | `approve`, `reject` |
-| Metadata missing or unparsable | Treat as high risk and interrupt | `approve`, `reject` |
+| `readOnlyHint == True` | 不 interrupt，直接执行 | none |
+| `readOnlyHint != True` 且 `destructiveHint == False` | 执行前 interrupt | `approve`, `edit`, `reject` |
+| `destructiveHint == True` | 执行前 interrupt | `approve`, `reject` |
+| metadata 缺失或无法解析 | 按高风险处理并 interrupt | `approve`, `reject` |
 
-`edit` may change tool arguments but must not change the tool name. Unsupported resume decisions remain errors.
+`edit` 可以修改工具参数，但不得修改工具名。不支持的 resume decision 继续作为错误处理。
 
-Static Deep Agents tools such as `write_file` and `edit_file` continue to use the static `interrupt_on` configuration. Runtime MCP tools are not added to static `interrupt_on`.
+`write_file`、`edit_file` 等静态 Deep Agents 工具继续使用静态 `interrupt_on` 配置。运行时 MCP 工具不加入静态 `interrupt_on`。
 
-## Error Handling
+## 错误处理
 
-The first version keeps the model tool surface clean:
+第一版保持模型工具面干净：
 
-- Missing `.mcp.json`: log info, no runtime MCP tools.
-- Invalid JSON: log error, no runtime MCP tools.
-- Invalid server entry: skip that server and log validation details.
-- Unsupported transport or non-loopback URL: skip that server and log validation details.
-- MCP discovery failure for a server: log failure, no tools from that server in the current run.
-- MCP tool execution error returned by the MCP server: rely on `langchain-mcp-adapters` `handle_tool_errors=True` default so execution errors become tool messages the model can react to.
-- Transport/session/content-conversion failures during execution may raise through the normal LangChain path and should be visible in logs/traces.
+- 缺少 `.mcp.json`：记录 info，不提供运行时 MCP 工具。
+- JSON 无效：记录 error，不提供运行时 MCP 工具。
+- server entry 无效：跳过该 server 并记录校验细节。
+- transport 不支持或 URL 不是 loopback：跳过该 server 并记录校验细节。
+- 某个 server 的 MCP discovery 失败：记录失败，该 server 不向当前 run 提供工具。
+- MCP server 返回的工具执行错误：依赖 `langchain-mcp-adapters` 的 `handle_tool_errors=True` 默认行为，把执行错误转换为模型可以读取的 tool message。
+- 执行时的 transport、session、content-conversion failure 可以沿正常 LangChain 路径抛出，并应在日志或 trace 中可见。
 
-The middleware must not return RFEM-specific error messages for non-RFEM or native tools.
+中间件不得再对非 RFEM 或原生工具返回 RFEM 专用错误消息。
 
-## Desktop/Tauri Boundary
+## Desktop/Tauri 边界
 
-Desktop/Tauri remains responsible for:
+Desktop/Tauri 继续负责：
 
-- installing first-party local MCP packages
-- starting and stopping local MCP server processes
+- 安装第一方本地 MCP packages
+- 启动和停止本地 MCP server 进程
 - health checks
 - port/process ownership
 - stdout/stderr/lifecycle logs
-- existing provider tool visibility toggles through FastMCP custom routes
+- 通过 FastMCP custom routes 控制现有 provider tool visibility toggles
 
-Desktop/Tauri does not:
+Desktop/Tauri 不负责：
 
-- execute model tools
-- inject tool schemas into Agent Server
-- edit `apps/agent-server/.mcp.json` in this spec
-- pass process id, command, cwd, env, or private lifecycle state to Agent Server
+- 执行模型工具
+- 向 Agent Server 注入工具 schema
+- 在本 spec 中编辑 `apps/agent-server/.mcp.json`
+- 把 process id、command、cwd、env 或私有 lifecycle state 传给 Agent Server
 
-Agent Server consumes only the local `.mcp.json` config and the official MCP protocol exposed by already-running local MCP servers.
+Agent Server 只消费本地 `.mcp.json` 配置，以及已经运行的本地 MCP server 通过官方 MCP 协议暴露的内容。
 
-## Example First-Party Config
+## 第一方配置示例
 
-`apps/agent-server/.mcp.example.json` should document the RFEM local provider:
+`apps/agent-server/.mcp.example.json` 应记录 RFEM 本地 provider：
 
 ```json
 {
@@ -272,44 +272,44 @@ Agent Server consumes only the local `.mcp.json` config and the official MCP pro
 }
 ```
 
-Users can copy this file to `.mcp.json` and edit it locally. Future local providers can be added as additional `mcpServers` entries after review.
+用户可以把该文件复制为 `.mcp.json` 并在本机编辑。未来的本地 provider 经审核后，可以作为新的 `mcpServers` entry 加入。
 
-## Migration From Current RFEM Path
+## 从当前 RFEM 路径迁移
 
-Implementation should replace the current RFEM-only constants and helpers with generic config-driven equivalents:
+实现时应把当前 RFEM-only 常量和 helper 替换为通用的配置驱动等价实现：
 
-- Remove `RFEM_MCP_ENDPOINT` as the runtime source of truth.
-- Remove `RFEM_MCP_TOOL_NAMES`.
-- Replace `build_rfem_mcp_server_config()` with an Agent Server MCP config loader.
-- Replace `create_rfem_mcp_client()` with a generic `MultiServerMCPClient` factory based on validated `.mcp.json` entries.
-- Keep the local no-proxy HTTP client factory for loopback HTTP/SSE connections.
-- Rename RFEM-specific log messages and HITL errors to generic MCP wording.
-- Update tests that assert RFEM-specific tool names.
+- 移除 `RFEM_MCP_ENDPOINT` 作为运行时事实源。
+- 移除 `RFEM_MCP_TOOL_NAMES`。
+- 用 Agent Server MCP config loader 替换 `build_rfem_mcp_server_config()`。
+- 用基于已校验 `.mcp.json` entries 的通用 `MultiServerMCPClient` factory 替换 `create_rfem_mcp_client()`。
+- 保留 loopback HTTP/SSE 连接使用的 local no-proxy HTTP client factory。
+- 把 RFEM 专用日志和 HITL 错误文案改为通用 MCP 表述。
+- 更新断言 RFEM 专用工具名的测试。
 
-The current RFEM provider remains a first-party MCP server, but it is no longer special-cased in Agent Server middleware.
+当前 RFEM provider 仍然是第一方 MCP server，但 Agent Server middleware 不再为它保留特殊代码路径。
 
-## Testing Requirements
+## 测试要求
 
-Agent Server tests should cover:
+Agent Server 测试应覆盖：
 
-- Missing `.mcp.json` yields no MCP tools and does not fail native tools.
-- Valid `.mcp.json` with RFEM example builds the expected MCP client config.
-- `http` and `sse` loopback URLs are accepted.
-- `stdio`, remote URLs, headers, env, command, and args are rejected or skipped.
-- `allowedTools` filters literal names and `fnmatch` patterns.
-- `disabledTools` filters literal names and `fnmatch` patterns.
-- `allowedTools` and `disabledTools` together are invalid.
-- Empty `allowedTools` or `disabledTools` is invalid.
-- Desktop/Tauri visibility and `.mcp.json` filtering compose as an intersection by filtering only tools returned from MCP discovery.
-- Config mtime changes reload on the next run boundary.
-- The same run uses one registry for model injection and MCP tool execution.
-- A failed MCP server does not cause native tools to be misclassified.
-- A failed MCP server does not suppress successfully discovered tools from other configured servers.
-- `awrap_tool_call` passes through non-registry tools unchanged.
-- Runtime MCP HITL policy still follows annotations for read-only, non-destructive write, destructive, and missing metadata cases.
-- Local MCP HTTP client keeps `trust_env=False`.
+- 缺少 `.mcp.json` 时没有 MCP 工具，且不影响原生工具。
+- 有效 RFEM 示例 `.mcp.json` 能构建预期 MCP client config。
+- 接受 `http` 和 `sse` loopback URL。
+- 拒绝或跳过 `stdio`、远程 URL、headers、env、command、args。
+- `allowedTools` 能过滤字面量工具名和 `fnmatch` pattern。
+- `disabledTools` 能过滤字面量工具名和 `fnmatch` pattern。
+- 同时设置 `allowedTools` 和 `disabledTools` 无效。
+- 空 `allowedTools` 或 `disabledTools` 无效。
+- Desktop/Tauri visibility 和 `.mcp.json` 过滤按交集模型组合，也就是只过滤 MCP discovery 返回的工具。
+- 配置 mtime 变化在下一次 run 边界触发 reload。
+- 同一个 run 使用同一个 registry 完成模型注入和 MCP 工具执行。
+- MCP server 失败不会导致原生工具被误判。
+- 某个 MCP server 失败不会压制其他已成功发现的 server 工具。
+- `awrap_tool_call` 对非 registry 工具原样透传。
+- 运行时 MCP HITL policy 继续按 annotations 区分 read-only、非破坏写入、破坏性和 metadata 缺失场景。
+- Local MCP HTTP client 继续保持 `trust_env=False`。
 
-Focused validation should include:
+重点验证命令：
 
 ```powershell
 cd D:\AI\Opendesign\apps\agent-server
@@ -317,26 +317,26 @@ uv run python -m pytest tests/agent/test_runtime_mcp_middleware.py tests/agent/t
 uv run python -m pytest -q
 ```
 
-If implementation updates architecture docs or code graph metadata, also run the relevant project validation commands documented in `docs/architecture/windows-desktop-agent-core-loop.md`.
+如果实现时更新了架构文档或代码图谱元数据，还应运行 `docs/architecture/windows-desktop-agent-core-loop.md` 中记录的相关项目验证命令。
 
-## Acceptance Criteria
+## 验收标准
 
-1. Adding a reviewed local MCP server to `apps/agent-server/.mcp.json` makes its discovered and allowed tools available to the model on the next run, assuming the server is already running and visible through MCP `tools/list`.
-2. Removing or changing `.mcp.json` takes effect on the next run boundary.
-3. Native tools are never blocked by MCP discovery failures.
-4. Runtime MCP middleware contains no hard-coded RFEM tool-name allowlist.
-5. RFEM remains usable through the example config without special Agent Server code paths.
-6. Desktop/Tauri lifecycle and visibility controls continue to work independently of `.mcp.json`.
-7. All runtime MCP write/destructive tools still use annotation-driven HITL approval.
+1. 将已审核的本地 MCP server 加入 `apps/agent-server/.mcp.json` 后，只要 server 已运行且通过 MCP `tools/list` 可见，它已发现且被允许的工具会在下一次 run 中对模型可用。
+2. 删除或修改 `.mcp.json` 会在下一次 run 边界生效。
+3. 原生工具绝不会因为 MCP discovery 失败而被阻断。
+4. 运行时 MCP middleware 不再包含硬编码 RFEM 工具名 allowlist。
+5. RFEM 通过示例配置继续可用，不需要 Agent Server 特殊代码路径。
+6. Desktop/Tauri lifecycle 和 visibility controls 继续独立于 `.mcp.json` 工作。
+7. 所有运行时 MCP 写入或破坏性工具仍然使用 annotations-driven HITL 审批。
 
-## Future Work
+## 后续工作
 
-These items need separate design before implementation:
+以下事项需要单独设计后再实现：
 
-- User-managed MCP configuration UI.
-- User-level or repo-root `.mcp.json` discovery.
-- `stdio` MCP support and trust prompts.
-- Remote MCP endpoints, auth, headers, OAuth, and secret handling.
-- Duplicate tool-name conflict policy or `tool_name_prefix=True`.
-- Per-session Desktop/Tauri tool visibility.
-- Agent-visible MCP diagnostic tooling.
+- 用户自管理 MCP 配置 UI。
+- 用户级或仓库根目录 `.mcp.json` 发现。
+- `stdio` MCP 支持和 trust prompts。
+- 远程 MCP endpoints、auth、headers、OAuth 和 secret handling。
+- 重复工具名冲突策略或 `tool_name_prefix=True`。
+- Per-session Desktop/Tauri tool visibility。
+- Agent 可见的 MCP 诊断工具。
