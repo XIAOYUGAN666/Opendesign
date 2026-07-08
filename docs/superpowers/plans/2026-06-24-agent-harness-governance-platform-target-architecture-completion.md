@@ -413,7 +413,7 @@ pub fn default_capability_registry_path() -> PathBuf {
 第一方 provider 从：
 
 ```txt
-packages/mcp-servers/*/manifest.json
+packages/mcp-providers/*/manifest.json
 ```
 
 发现。Catalog 只负责列出和解析 manifest；具体进程启动由 provider runtime adapter 负责。

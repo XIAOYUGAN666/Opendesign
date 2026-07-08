@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-07-07
+Last Updated: 2026-07-08
 Scope: Desktop Host, Agent Server, MCP servers, assistant-ui
 
 本文档记录当前主线事实。系统收敛为四层：assistant-ui 交互层、Tauri 本地 MCP 控制面、LangGraph Agent Server、LangChain / Deep Agents / MCP 执行层。
@@ -18,7 +18,7 @@ Scope: Desktop Host, Agent Server, MCP servers, assistant-ui
 - Desktop renderer 已使用 `@assistant-ui/react-langchain` / `useStreamRuntime` 连接 `http://127.0.0.1:2024` 的 `agent`，并实现 LangGraph thread list adapter、Model Selector、Streamdown 文本、reasoning、ToolGroup / ToolFallback、interrupt resume panel 和 Deep Agents `todos` 展示。thread list adapter 通过 LangGraph official threads API 持久化 title、archive/delete 和 `thread.custom` metadata；消息历史仍来自 LangGraph checkpoint。
 - Desktop renderer 在新会话首轮提交时采纳 `@langchain/react` 自建的 LangGraph `thread_id`，并将 assistant-ui `remoteId` / `externalId` 绑定到同一个 id；不得在 `LangGraphThreadListAdapter.initialize()` 中为同一 UI 会话额外创建第二个 LangGraph thread。
 - Tauri Desktop Host 已作为本地 MCP server lifecycle 控制面，负责 RFEM MCP adapter 的 install/start/stop/health、端口、进程监督、stdout/stderr/lifecycle 日志采集、全量工具开关展示和 FastMCP server-level visibility 切换。
-- 第一方 RFEM MCP server 已迁到 `apps/mcp-servers/dlubal-rfem` 的 `dlubal_rfem_mcp` 包，使用包内入口 `python -m dlubal_rfem_mcp` 启动 FastMCP HTTP `/mcp`，并暴露官方最小闭环 3 个 tools：`health_check`、`inspect_rfem_api`、`run_rfem_script`；tools 带有 FastMCP annotations/tags，并提供本地 `/opendesign/visibility/tools` custom route。该 route 是 Desktop/Tauri 控制面快照，返回 provider 全量工具及 `enabled` 状态；实际 Agent 可见工具仍以 MCP `tools/list` 当前返回值为准。旧对象 CRUD / Pydantic schema tools 已移除，不是已完成能力。
+- 第一方 RFEM MCP server 已迁到 `apps/mcp-providers/dlubal-rfem` 的 `dlubal_rfem_mcp` 包，使用包内入口 `python -m dlubal_rfem_mcp` 启动 FastMCP HTTP `/mcp`，并暴露官方最小闭环 3 个 tools：`health_check`、`inspect_rfem_api`、`run_rfem_script`；tools 带有 FastMCP annotations/tags，并提供本地 `/opendesign/visibility/tools` custom route。该 route 是 Desktop/Tauri 控制面快照，返回 provider 全量工具及 `enabled` 状态；实际 Agent 可见工具仍以 MCP `tools/list` 当前返回值为准。旧对象 CRUD / Pydantic schema tools 已移除，不是已完成能力。
 
 仍是预留或未完成：
 
@@ -26,7 +26,7 @@ Scope: Desktop Host, Agent Server, MCP servers, assistant-ui
 - Knowledge/RAG 目前只有 `search_project_knowledge` 占位 tool，没有 vector store、retriever index 或 grounding eval。
 - Desktop/UI 用户自管理任意 MCP server、remote MCP endpoints 和 per-session FastMCP visibility 尚未落地；当前 Agent Server 只支持人工维护的本地 loopback `http` / `sse` MCP 连接配置。
 - 真实 RFEM E2E 仍受本机 RFEM 安装/授权阻塞；自动化测试可覆盖 mock 和 FastMCP app，但不能替代真实 RFEM 工具链验收。
-- `apps/mcp-servers/dlubal-rfem` 当前没有 package-level `.python-version`；Python 3.12.10 由 `scripts/sync-python-environments.ps1` 创建 `.venv` 时强制。
+- `apps/mcp-providers/dlubal-rfem` 当前没有 package-level `.python-version`；Python 3.12.10 由 `scripts/sync-python-environments.ps1` 创建 `.venv` 时强制。
 
 ## 四层边界
 
@@ -68,7 +68,7 @@ Frontend 不注册浏览器侧模型工具 runner，也不把本地 UI 状态直
 ## 验证入口
 
 ```powershell
-cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem
+cd D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem
 uv run --extra test python -m pytest -q
 
 cd D:\AI\Opendesign\apps\agent-server
@@ -94,4 +94,19 @@ uv run python -m pytest tests/agent/test_params.py tests/agent/test_models.py te
 
 uv run python -m pytest -q
 # 73 passed
+```
+
+2026-07-08 已验证 MCP provider 目录迁移到 `apps/mcp-providers`：
+
+```powershell
+cd D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem
+uv run --extra test python -m pytest -q
+# 70 passed, 100 existing introspection deprecation warnings
+
+cd D:\AI\Opendesign\apps\desktop-host\src-tauri
+cargo check
+# passed
+
+cargo test --test rfem_runtime_tests
+# 14 passed
 ```

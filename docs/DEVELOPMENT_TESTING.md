@@ -9,7 +9,7 @@ Scope: Windows desktop agent mainline
 
 - `apps/desktop-host`：Tauri + assistant-ui 桌面宿主。
 - `apps/agent-server`：LangGraph Agent Server + Deep Agents mainline。
-- `apps/mcp-servers/dlubal-rfem`：RFEM FastMCP server。
+- `apps/mcp-providers/dlubal-rfem`：RFEM FastMCP server。
 - `scripts/smoke-mainline-local.ps1`：本地主线完整冒烟测试脚本。
 - `scripts/smoke-core-loop.ps1`：核心闭环冒烟测试脚本。
 
@@ -71,7 +71,7 @@ uv run python -m pytest -q
 改了 RFEM MCP server：
 
 ```powershell
-cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem
+cd D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem
 uv run --extra test python -m pytest -q
 ```
 
@@ -154,7 +154,7 @@ http://localhost:1420
 
 RFEM MCP API key 支持两类来源：
 
-- OpenDesign MCP `.env`：`apps\mcp-servers\dlubal-rfem\.env`，或 Tauri 传给子进程的 `OPENDESIGN_ENV_FILE` 指向的 `.env`，读取 `DLUBAL_RFEM_API_KEY`。
+- OpenDesign MCP `.env`：`apps\mcp-providers\dlubal-rfem\.env`，或 Tauri 传给子进程的 `OPENDESIGN_ENV_FILE` 指向的 `.env`，读取 `DLUBAL_RFEM_API_KEY`。
 - Dlubal 官方 `config.ini`：优先 `%LOCALAPPDATA%\Dlubal\api\config.ini`，兼容旧版 `<实际 RFEM bin>\Lib\site-packages\dlubal\api\config.ini`。读取的 key name 来自 `DLUBAL_RFEM_API_KEY_NAME`，默认 `default`。
 
 ### 7.1.1 可选诊断：终端手动启动 RFEM MCP server
@@ -162,7 +162,7 @@ RFEM MCP API key 支持两类来源：
 只有需要脱离 Tauri 单独查看 Python server 输出时，才使用这个手动方式：
 
 ```powershell
-cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem
+cd D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem
 $env:PORT = "8765"
 $env:DLUBAL_RFEM_API_KEY = "your-local-key"
 $env:DLUBAL_RFEM_API_PORT = "9000"
@@ -175,7 +175,7 @@ uv run python -m dlubal_rfem_mcp
 $env:DLUBAL_RFEM_API_KEY_NAME = "default"
 ```
 
-`apps\mcp-servers\dlubal-rfem` 当前没有 `.python-version` 文件；统一 Python 3.12.10 由 `scripts\sync-python-environments.ps1` 创建 `.venv` 时保证。
+`apps\mcp-providers\dlubal-rfem` 当前没有 `.python-version` 文件；统一 Python 3.12.10 由 `scripts\sync-python-environments.ps1` 创建 `.venv` 时保证。
 
 默认地址：
 
@@ -278,12 +278,12 @@ Get-NetTCPConnection -LocalPort 1420 -ErrorAction SilentlyContinue
 正常桌面路径下，先在插件详情页查看 MCP 运行日志和健康状态；日志会显示 Tauri lifecycle、stdout 和 stderr。需要脱离桌面端诊断时，再手动启动：
 
 ```powershell
-cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem
+cd D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem
 $env:PORT = "8765"
 uv run python -m dlubal_rfem_mcp
 ```
 
-如果启动日志提示缺少 RFEM API key，检查 `apps\mcp-servers\dlubal-rfem\.env` 中的 `DLUBAL_RFEM_API_KEY`，或检查 Dlubal 官方 `config.ini`：
+如果启动日志提示缺少 RFEM API key，检查 `apps\mcp-providers\dlubal-rfem\.env` 中的 `DLUBAL_RFEM_API_KEY`，或检查 Dlubal 官方 `config.ini`：
 
 ```powershell
 Test-Path "$env:LOCALAPPDATA\Dlubal\api\config.ini"
@@ -370,7 +370,7 @@ uv run python -m pytest -q
 2026-07-01 runtime MCP tool registration 变更后实际执行：
 
 ```powershell
-cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem
+cd D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem
 uv run --extra test python -m pytest -q
 # 63 passed
 
@@ -400,7 +400,7 @@ cd D:\AI\Opendesign
 2026-07-06 RFEM MCP server 收敛到官方最小闭环后实际执行：
 
 ```powershell
-cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem
+cd D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem
 uv sync --extra test
 # updated dlubal-api 2.14.6 -> 2.14.13; removed Dlubal Pydantic schema-only dependencies
 
@@ -411,7 +411,7 @@ uv run --extra test python -m pytest -q
 2026-07-06 RFEM MCP package 重命名、官方最小闭环迁到 FastMCP v3、Desktop MCP 运行日志视图后实际执行：
 
 ```powershell
-cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem
+cd D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem
 uv run --extra test python -m pytest -q
 # 59 passed; pytest reported protobuf descriptor deprecation warnings from introspection
 
@@ -436,7 +436,7 @@ cargo test --test mcp_server_logs_tests --test rfem_runtime_tests --test mcp_com
 2026-07-06 RFEM MCP API key 读取策略收敛为 OpenDesign `.env` / Dlubal 官方 `config.ini` 后实际执行：
 
 ```powershell
-cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem
+cd D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem
 uv run --extra test python -m pytest tests/test_config.py -q
 # 14 passed
 

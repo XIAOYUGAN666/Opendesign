@@ -18,7 +18,7 @@
 
 - `apps/agent-server`: `uv run pytest -q` -> 179 passed.
 - `apps/desktop-host`: `npm test` -> 23 test files / 54 tests passed.
-- `packages/mcp-servers/dlubal-rfem`: `uv run pytest -q` -> 56 passed.
+- `packages/mcp-providers/dlubal-rfem`: `uv run pytest -q` -> 56 passed.
 - `apps/desktop-host/src-tauri`: `cargo test --lib` -> 0 tests.
 - `apps/agent-server/app/agent/agent.py:make_agent()` 能构建 `CompiledStateGraph`。
 - 本机 Tool Runtime State 标记 `dlubal-rfem-mcp_server` 为 `running`，但 `127.0.0.1:8765` 当前没有监听；RFEM MCP 执行链路不可用，Agent Server 会降级启动。
@@ -115,7 +115,7 @@
 - `apps/agent-server/app/mcp/session_manager.py`
 - `apps/agent-server/app/agent/tool_loader.py`
 - `apps/agent-server/app/tools/native/*`
-- `packages/mcp-servers/dlubal-rfem/*` typed tools
+- `packages/mcp-providers/dlubal-rfem/*` typed tools
 - `packages/tool-contracts/*`
 
 边界：
@@ -237,7 +237,7 @@
 
 **Files:**
 
-- Modify: `packages/mcp-servers/dlubal-rfem/manifest.json`
+- Modify: `packages/mcp-providers/dlubal-rfem/manifest.json`
 - Modify: `apps/agent-server/app/agent/policy/defaults.yaml`
 - Modify: `apps/agent-server/app/evals/cases.yaml`
 - Test: RFEM MCP manifest and Agent Server tool visibility
@@ -245,7 +245,7 @@
 - [ ] Set `dlubal_rfem_run_rfem_script` to disabled by default or remove it from normal runtime state registration.
 - [ ] Keep typed RFEM create/read/update/export tools available according to risk policy.
 - [ ] Add eval coverage that script execution is hidden in normal modes.
-- [ ] Run: `cd packages/mcp-servers/dlubal-rfem && uv run pytest -q`
+- [ ] Run: `cd packages/mcp-providers/dlubal-rfem && uv run pytest -q`
 - [ ] Run: `cd apps/agent-server && uv run pytest tests/agent/test_tool_loader.py tests/agent/test_tool_visibility.py -q`
 - [ ] Commit: `chore: disable default RFEM script execution`
 

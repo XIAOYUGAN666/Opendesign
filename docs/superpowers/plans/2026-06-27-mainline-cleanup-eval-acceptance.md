@@ -22,7 +22,7 @@
 
 允许保留的边界：
 
-- `packages/mcp-servers/dlubal-rfem` 作为显式启用的外部 MCP provider。
+- `packages/mcp-providers/dlubal-rfem` 作为显式启用的外部 MCP provider。
 - desktop-host 的本地 MCP server install/start/stop/health/port/process、MCP manifest、process supervisor 和 FastMCP visibility。
 - assistant-ui 官方 Thread、Composer、Reasoning、ToolGroup、ToolFallback、Streamdown、LangChain runtime 和 Deep Agents todo list UI。
 
@@ -990,7 +990,7 @@ cargo test
 命令：
 
 ```powershell
-cd D:\AI\Opendesign\packages\mcp-servers\dlubal-rfem
+cd D:\AI\Opendesign\packages\mcp-providers\dlubal-rfem
 uv run pytest -q
 ```
 
@@ -1044,7 +1044,7 @@ uv run pytest -q
 | `docs/DEVELOPMENT_TESTING.md` | | |
 | `docs/CHANGELOG.md` | | |
 | `docs/DOCS_UPDATE_PLAYBOOK.md` | | |
-| `packages/mcp-servers/dlubal-rfem/README.md` | | |
+| `packages/mcp-providers/dlubal-rfem/README.md` | | |
 | `packages/tool-contracts` schema/examples | | |
 | 其他当前态文档 | | |
 ````
@@ -1114,7 +1114,7 @@ cargo test
 运行：
 
 ```powershell
-cd D:\AI\Opendesign\packages\mcp-servers\dlubal-rfem
+cd D:\AI\Opendesign\packages\mcp-providers\dlubal-rfem
 uv run pytest -q
 ```
 

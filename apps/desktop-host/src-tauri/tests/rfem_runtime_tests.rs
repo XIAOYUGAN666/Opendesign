@@ -22,12 +22,12 @@ fn write_rfem_package_entry(package_dir: &std::path::Path) {
 #[test]
 fn defaults_rfem_mcp_python_to_package_venv() {
     assert!(default_rfem_python_path()
-        .ends_with("apps/mcp-servers/dlubal-rfem/.venv/Scripts/python.exe"));
+        .ends_with("apps/mcp-providers/dlubal-rfem/.venv/Scripts/python.exe"));
 }
 
 #[test]
 fn defaults_rfem_mcp_env_to_package_env() {
-    assert!(default_rfem_env_file_path().ends_with("apps/mcp-servers/dlubal-rfem/.env"));
+    assert!(default_rfem_env_file_path().ends_with("apps/mcp-providers/dlubal-rfem/.env"));
 }
 
 #[test]
@@ -35,8 +35,8 @@ fn chooses_rfem_mcp_python_and_package_env() {
     let temp = tempfile::tempdir().expect("temp");
     let python = temp
         .path()
-        .join("apps/mcp-servers/dlubal-rfem/.venv/Scripts/python.exe");
-    let package_dir = temp.path().join("apps/mcp-servers/dlubal-rfem");
+        .join("apps/mcp-providers/dlubal-rfem/.venv/Scripts/python.exe");
+    let package_dir = temp.path().join("apps/mcp-providers/dlubal-rfem");
     let env_file = package_dir.join(".env");
     fs::create_dir_all(python.parent().expect("python parent")).expect("python parent");
     fs::write(&python, "").expect("python");

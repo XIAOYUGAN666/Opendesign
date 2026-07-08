@@ -4,7 +4,7 @@ OpenDesign 当前主线是 Windows 桌面端 AI 工程应用，整体由 assista
 
 - `apps/desktop-host`：Tauri + assistant-ui 桌面宿主，负责用户界面、运行状态展示、本地 MCP 生命周期控制和本地进程状态。
 - `apps/agent-server`：本地 LangGraph Agent Server，只导出 `agent`，通过 Deep Agents / LangChain 官方能力组装主 Agent。
-- `apps/mcp-servers`：第一方 MCP 服务目录，每个 provider 都应是独立 FastMCP 包。
+- `apps/mcp-providers`：第一方 MCP provider 目录，每个 provider 都应是独立 FastMCP 包。
 - `docs`：当前架构、开发测试、文档治理和历史设计记录。
 
 处理本项目代码时，应以 `docs/architecture/windows-desktop-agent-core-loop.md` 作为当前架构事实源；`docs/current-architecture.md`、`docs/architecture/*.md`、`docs/DEVELOPMENT_TESTING.md`、`docs/development/python-environments.md` 和 `docs/adr/` 作为补充事实源。`docs/superpowers/specs`、`docs/superpowers/plans` 和历史 changelog 可作为背景，但不得优先于当前代码和当前架构文档。
@@ -30,7 +30,7 @@ OpenDesign 当前主线是 Windows 桌面端 AI 工程应用，整体由 assista
 - 初始化 Python 环境优先使用 `.\scripts\sync-python-environments.ps1`。
 - 常用验证命令：
   - `cd apps\agent-server; uv run python -m pytest -q`
-  - `cd apps\mcp-servers\dlubal-rfem; uv run --extra test python -m pytest -q`
+  - `cd apps\mcp-providers\dlubal-rfem; uv run --extra test python -m pytest -q`
   - `cd apps\desktop-host; npm test`
   - `cd apps\desktop-host; npm run build`
   - `cd apps\desktop-host\src-tauri; cargo test`
@@ -86,4 +86,4 @@ Issues 和 PRD 使用 GitHub Issues 跟踪，仓库为 `XIAOYUGAN666/Opendesign`
 
 ### Domain docs
 
-使用 multi-context 布局，由根目录 `CONTEXT-MAP.md` 路由到 `apps/desktop-host`、`apps/agent-server` 和 `apps/mcp-servers` 的上下文文档。详见 `docs/agents/domain.md`。
+使用 multi-context 布局，由根目录 `CONTEXT-MAP.md` 路由到 `apps/desktop-host`、`apps/agent-server` 和 `apps/mcp-providers` 的上下文文档。详见 `docs/agents/domain.md`。

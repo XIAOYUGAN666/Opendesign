@@ -2,7 +2,7 @@
 
 日期：2026-06-26  
 状态：待用户审查确认  
-范围：`apps/agent-server`、`apps/desktop-host`、`packages/mcp-servers/dlubal-rfem`、`docs/superpowers/specs`
+范围：`apps/agent-server`、`apps/desktop-host`、`packages/mcp-providers/dlubal-rfem`、`docs/superpowers/specs`
 
 ## 1. 背景
 

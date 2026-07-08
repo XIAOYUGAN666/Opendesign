@@ -12,9 +12,9 @@
 
 ## Configuration
 
-- 本地真实配置放在该 package 自己的 Git 忽略文件：`apps/mcp-servers/dlubal-rfem/.env`。
+- 本地真实配置放在该 package 自己的 Git 忽略文件：`apps/mcp-providers/dlubal-rfem/.env`。
 - 模板见 `.env.example`。真实 `DLUBAL_RFEM_API_KEY` 不应写入 `apps/agent-server/.env`。
-- Desktop runtime 默认读取 `apps/mcp-servers/dlubal-rfem/.env`，也可以用 OpenDesign 私有的 `OPENDESIGN_ENV_FILE` 显式指定该 MCP 子进程的 `.env` 路径。
+- Desktop runtime 默认读取 `apps/mcp-providers/dlubal-rfem/.env`，也可以用 OpenDesign 私有的 `OPENDESIGN_ENV_FILE` 显式指定该 MCP 子进程的 `.env` 路径。
 - 真实进程环境中的 `DLUBAL_RFEM_*` 变量仍优先于 `.env` 文件，便于临时诊断和测试。
 - API key 只有两类来源：OpenDesign `.env` / `OPENDESIGN_ENV_FILE` 中的 `DLUBAL_RFEM_API_KEY`；或 Dlubal 官方 `config.ini`。
 - Dlubal 官方 `config.ini` 优先读取 `%LOCALAPPDATA%\Dlubal\api\config.ini`，兼容旧版 `<实际 RFEM bin>\Lib\site-packages\dlubal\api\config.ini`。
@@ -24,7 +24,7 @@
 ## Package Layout
 
 ```txt
-apps/mcp-servers/dlubal-rfem/
+apps/mcp-providers/dlubal-rfem/
   pyproject.toml
   dlubal_rfem_mcp/
     __main__.py             # python -m dlubal_rfem_mcp entrypoint

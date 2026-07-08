@@ -14,7 +14,7 @@
 
 本计划假设后端主线计划已经引入 `app/agent/mainline/mcp.py`。它负责收紧 desktop 侧边界，并增加 E2E 证据模板。
 
-本计划不把 RFEM 增加为默认 provider。`packages/mcp-servers/dlubal-rfem` 只是一个显式启用的外部 MCP server，用于 E2E。
+本计划不把 RFEM 增加为默认 provider。`packages/mcp-providers/dlubal-rfem` 只是一个显式启用的外部 MCP server，用于 E2E。
 
 本计划不延续旧 `provider_runtime` 命名。如果当前代码中仍存在 `provider_runtime.rs` / `provider_runtime_registry.rs`，执行本计划时必须重命名为 `mcp_server_runtime.rs` / `mcp_server_runtime_registry.rs`，并同步更新 module、tests 和 imports。
 
@@ -27,15 +27,15 @@
 - 修改：`apps/desktop-host/src-tauri/src/commands/mcp_servers.rs`
 - 修改：`apps/desktop-host/src-tauri/tests/mcp_command_tests.rs`
 - 重命名或修改：`apps/desktop-host/src-tauri/tests/mcp_server_runtime_tests.rs`
-- 修改：`packages/mcp-servers/dlubal-rfem/manifest.json`
-- 修改：`packages/mcp-servers/dlubal-rfem/server.py`
+- 修改：`packages/mcp-providers/dlubal-rfem/manifest.json`
+- 修改：`packages/mcp-providers/dlubal-rfem/server.py`
 - 新建：`docs/superpowers/evidence/dlubal-rfem-mcp-e2e-template.md`
 - 新建：`apps/agent-server/tests/agent/mainline/test_mcp_missing_interrupt_contract.py`
 
 ## 任务 1：把 MCP Manifest 限定为 Desktop 部署元数据
 
 **文件：**
-- 修改：`packages/mcp-servers/dlubal-rfem/manifest.json`
+- 修改：`packages/mcp-providers/dlubal-rfem/manifest.json`
 - 修改：`apps/desktop-host/src-tauri/src/domain/mcp_manifest.rs`
 - 修改：`apps/desktop-host/src-tauri/tests/mcp_command_tests.rs`
 
@@ -46,7 +46,7 @@
 ```rust
 #[test]
 fn dlubal_manifest_uses_streamable_http_mcp_path() {
-    let manifest = std::fs::read_to_string("../../packages/mcp-servers/dlubal-rfem/manifest.json")
+    let manifest = std::fs::read_to_string("../../packages/mcp-providers/dlubal-rfem/manifest.json")
         .expect("manifest should be readable");
     let json: serde_json::Value = serde_json::from_str(&manifest).expect("valid manifest json");
 
@@ -72,7 +72,7 @@ cargo test --test mcp_command_tests dlubal_manifest_uses_streamable_http_mcp_pat
 
 - [ ] **步骤 3：规范化 manifest**
 
-确保 `packages/mcp-servers/dlubal-rfem/manifest.json` 使用这个 transport 形状：
+确保 `packages/mcp-providers/dlubal-rfem/manifest.json` 使用这个 transport 形状：
 
 ```json
 {
@@ -122,7 +122,7 @@ cargo test --test mcp_command_tests dlubal_manifest_uses_streamable_http_mcp_pat
 运行：
 
 ```powershell
-git add packages/mcp-servers/dlubal-rfem/manifest.json apps/desktop-host/src-tauri/src/domain/mcp_manifest.rs apps/desktop-host/src-tauri/tests/mcp_command_tests.rs
+git add packages/mcp-providers/dlubal-rfem/manifest.json apps/desktop-host/src-tauri/src/domain/mcp_manifest.rs apps/desktop-host/src-tauri/tests/mcp_command_tests.rs
 git commit -m "feat(desktop): enforce mcp manifest deployment boundary"
 ```
 
@@ -215,12 +215,12 @@ git commit -m "feat(agent-server): discover rfem mcp tools at runtime"
 ## 任务 4：验证 Dlubal RFEM FastMCP Entrypoint
 
 **文件：**
-- 修改：`packages/mcp-servers/dlubal-rfem/server.py`
-- 修改：`packages/mcp-servers/dlubal-rfem/tests/test_app.py`
+- 修改：`packages/mcp-providers/dlubal-rfem/server.py`
+- 修改：`packages/mcp-providers/dlubal-rfem/tests/test_app.py`
 
 - [ ] **步骤 1：写 server entrypoint 测试**
 
-加入 `packages/mcp-servers/dlubal-rfem/tests/test_app.py`：
+加入 `packages/mcp-providers/dlubal-rfem/tests/test_app.py`：
 
 ```python
 from dlubal_rfem_mcp_server.app import TOOL_NAMES, mcp
@@ -258,7 +258,7 @@ def test_fastmcp_app_is_named_for_desktop_provider() -> None:
 运行：
 
 ```powershell
-cd D:\AI\Opendesign\packages\mcp-servers\dlubal-rfem
+cd D:\AI\Opendesign\packages\mcp-providers\dlubal-rfem
 uv run pytest tests/test_app.py -q
 ```
 
@@ -295,7 +295,7 @@ uv run pytest -q
 运行：
 
 ```powershell
-git add packages/mcp-servers/dlubal-rfem/server.py packages/mcp-servers/dlubal-rfem/tests/test_app.py
+git add packages/mcp-providers/dlubal-rfem/server.py packages/mcp-providers/dlubal-rfem/tests/test_app.py
 git commit -m "test(mcp): lock dlubal rfem fastmcp e2e contract"
 ```
 
@@ -372,7 +372,7 @@ git commit -m "docs(mcp): add rfem e2e evidence template"
 - 读取：`docs/DOCS_UPDATE_PLAYBOOK.md`
 - 读取：`docs/DOCS_GOVERNANCE.md`
 - 修改：`docs/architecture/windows-desktop-agent-core-loop.md`
-- 修改：`packages/mcp-servers/dlubal-rfem/README.md`
+- 修改：`packages/mcp-providers/dlubal-rfem/README.md`
 - 修改：`docs/CHANGELOG.md`
 
 - [ ] **步骤 1：确认 MCP 文档更新范围**
@@ -404,7 +404,7 @@ Get-Content -Raw docs/DOCS_GOVERNANCE.md
 
 - [ ] **步骤 3：更新 RFEM MCP README**
 
-在 `packages/mcp-servers/dlubal-rfem/README.md` 中增加或更新“Desktop 集成边界”小节：
+在 `packages/mcp-providers/dlubal-rfem/README.md` 中增加或更新“Desktop 集成边界”小节：
 
 ```markdown
 ## Desktop 集成边界
@@ -433,7 +433,7 @@ Get-Content -Raw docs/DOCS_GOVERNANCE.md
 运行：
 
 ```powershell
-Select-String -Path docs/architecture/windows-desktop-agent-core-loop.md,packages/mcp-servers/dlubal-rfem/README.md -Pattern 'agent-server.*start','agent-server.*启动','endpoint registry','RFEM 默认','内置 RFEM'
+Select-String -Path docs/architecture/windows-desktop-agent-core-loop.md,packages/mcp-providers/dlubal-rfem/README.md -Pattern 'agent-server.*start','agent-server.*启动','endpoint registry','RFEM 默认','内置 RFEM'
 ```
 
 预期：没有把 Agent Server 描述成本地 MCP 进程管理者，也没有把 RFEM 描述为默认主线能力。允许出现明确否定说明。
@@ -443,7 +443,7 @@ Select-String -Path docs/architecture/windows-desktop-agent-core-loop.md,package
 运行：
 
 ```powershell
-git add docs/architecture/windows-desktop-agent-core-loop.md packages/mcp-servers/dlubal-rfem/README.md docs/CHANGELOG.md
+git add docs/architecture/windows-desktop-agent-core-loop.md packages/mcp-providers/dlubal-rfem/README.md docs/CHANGELOG.md
 git commit -m "docs(mcp): document desktop control plane boundary"
 ```
 
@@ -458,7 +458,7 @@ cargo test
 cd D:\AI\Opendesign\apps\agent-server
 uv run pytest tests/agent/mainline/test_mcp.py tests/agent/mainline/test_mcp_missing_interrupt_contract.py -q
 
-cd D:\AI\Opendesign\packages\mcp-servers\dlubal-rfem
+cd D:\AI\Opendesign\packages\mcp-providers\dlubal-rfem
 uv run pytest -q
 ```
 

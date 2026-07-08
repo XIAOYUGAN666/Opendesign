@@ -99,7 +99,7 @@ Eval 断言主线输出结构、禁止项和 LangSmith dataset 导出，不再�
 ## Versioning Rules
 
 - MCP tool schema、工具列表和调用协议必须来自 FastMCP / MCP 官方机制，不维护自研 manifest 副本。
-- 新 MCP server 必须位于 `apps/mcp-servers/<provider>`，提供 FastMCP server、`pyproject.toml`、tests 和 Desktop Host lifecycle adapter。
+- 新 MCP server 必须位于 `apps/mcp-providers/<provider>`，提供 FastMCP server、`pyproject.toml`、tests 和 Desktop Host lifecycle adapter。
 - Native LangChain tools 的 `tools=` 参数 owner 是 `apps/agent-server/app/agent/params/tools/`；runtime MCP tools 由外部 FastMCP server 暴露，并通过 `apps/agent-server/app/agent/params/middleware/runtime_mcp.py` 在 runtime 注入/执行。新增 Desktop/UI 用户自管理 MCP 或 remote MCP endpoint 必须先单独设计，不得恢复启动期 `params/tools/mcp.py` loader。
 - Deep Agents skills 的唯一内置磁盘入口是 `apps/agent-server/skills/<skill-name>/SKILL.md`；`app/agent/skills` 不使用，skills 不和 callable tools 混放。
 - 删除旧字段必须删除 reader/writer/facade/test，不保留静默兼容层。

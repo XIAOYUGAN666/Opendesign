@@ -6,7 +6,7 @@
 
 - 涉及 `apps/desktop-host`：读取 `apps/desktop-host/CONTEXT.md`。该上下文对应 Tauri + assistant-ui 桌面宿主，包括用户界面、线程/消息展示、模型选择、MCP 状态展示、本地 MCP 生命周期控制和本地进程状态。
 - 涉及 `apps/agent-server`：读取 `apps/agent-server/CONTEXT.md`。该上下文对应 LangGraph Agent Server、Deep Agents / LangChain 官方组装、MCP adapter 工具、checkpoint、interrupt/resume 和模型调用边界。
-- 涉及 `apps/mcp-servers`：读取 `apps/mcp-servers/CONTEXT.md`。该上下文对应第一方 MCP servers，每个 provider 应是独立 FastMCP 包，schema 来自类型标注、Pydantic 和 docstring。
+- 涉及 `apps/mcp-providers`：读取 `apps/mcp-providers/CONTEXT.md`。该上下文对应第一方 MCP providers，每个 provider 应是独立 FastMCP 包，schema 来自类型标注、Pydantic 和 docstring。
 - 涉及跨层架构边界：读取所有相关 context，并优先遵守根目录 `AGENTS.md` 指定的当前架构事实源。
 
 ## ADR 路径

@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-07-07
+Last Updated: 2026-07-08
 
 本文档描述当前 Windows 桌面智能体主线闭环。后端主线已经迁到 LangGraph Agent Server + Deep Agents：Desktop Host / assistant-ui 表达用户意图和展示状态，Tauri 管理本地 MCP server 生命周期，Agent Server 导出的 `agent` 是通过 `create_deep_agent(...)` 组装的 LangChain OSS mainline。
 
@@ -140,7 +140,7 @@ Knowledge/RAG 是后续独立计划。当前主线保留 LangChain retriever too
 
 ## Smoke 边界
 
-`scripts/smoke-mainline-local.ps1` 当前覆盖 Agent Server pytest、desktop React tests/build、Tauri cargo test/check 和旧主线扫描。RFEM MCP server package 测试需单独运行 `apps\mcp-servers\dlubal-rfem` 下的 pytest；真实 RFEM E2E 需要有 RFEM 6 本机环境和人工证据。
+`scripts/smoke-mainline-local.ps1` 当前覆盖 Agent Server pytest、desktop React tests/build、Tauri cargo test/check 和旧主线扫描。RFEM MCP server package 测试需单独运行 `apps\mcp-providers\dlubal-rfem` 下的 pytest；真实 RFEM E2E 需要有 RFEM 6 本机环境和人工证据。
 
 ## 验证入口
 
@@ -175,7 +175,7 @@ npm run build
 常用完整验证入口：
 
 ```powershell
-cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem
+cd D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem
 uv run --extra test python -m pytest -q
 
 cd D:\AI\Opendesign\apps\agent-server
@@ -193,7 +193,7 @@ cargo check
 2026-07-07 RFEM MCP visibility 控制面快照变更已执行：
 
 ```powershell
-cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem
+cd D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem
 uv run --extra test python -m pytest -q
 # 55 passed, 100 existing introspection deprecation warnings
 
@@ -230,7 +230,7 @@ cd D:\AI\Opendesign\apps\agent-server
 uv run python -m pytest tests/agent/test_mcp.py tests/agent/test_agent_export.py tests/agent/test_runtime_mcp_middleware.py -q
 # 13 passed
 
-cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem
+cd D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem
 uv run --extra test python -m pytest -q
 # 55 passed, 100 existing deprecation warnings
 
@@ -267,4 +267,19 @@ uv run python -m pytest tests/agent/test_runtime_mcp_middleware.py tests/agent/t
 # With a temporary dlubal-rfem MCP server on 127.0.0.1:8766,
 # MultiServerMCPClient + local no-proxy httpx factory returned:
 # health_check, run_rfem_script, inspect_rfem_api
+```
+
+2026-07-08 MCP provider 目录迁移到 `apps/mcp-providers` 已执行：
+
+```powershell
+cd D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem
+uv run --extra test python -m pytest -q
+# 70 passed, 100 existing introspection deprecation warnings
+
+cd D:\AI\Opendesign\apps\desktop-host\src-tauri
+cargo check
+# passed
+
+cargo test --test rfem_runtime_tests
+# 14 passed
 ```

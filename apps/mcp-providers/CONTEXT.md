@@ -1,6 +1,6 @@
-# MCP Servers
+# MCP Providers
 
-MCP Servers 是 OpenDesign 第一方 provider package 区域。每个 provider 通过 FastMCP / MCP 暴露工具，并在 provider 内拥有 schema、annotations、tags 和协议行为，而不是放到 Desktop Host 或 Agent Server。
+MCP Providers 是 OpenDesign 第一方 provider package 区域。每个 provider 通过 FastMCP / MCP 暴露工具，并在 provider 内拥有 schema、annotations、tags 和协议行为，而不是放到 Desktop Host 或 Agent Server。
 
 ## Language
 
@@ -9,7 +9,7 @@ MCP Servers 是 OpenDesign 第一方 provider package 区域。每个 provider �
 _Avoid_: Agent plugin、frontend tool bundle、private RPC service
 
 **First-Party Provider**:
-本仓库内维护的 MCP server，路径为 `apps/mcp-servers/<provider>`。
+本仓库内维护的 MCP server，路径为 `apps/mcp-providers/<provider>`。
 _Avoid_: Built-in Agent Server tool、Desktop Host feature flag
 
 **FastMCP Package**:
@@ -42,7 +42,7 @@ _Avoid_: Mock pass、smoke-only validation
 
 ## Boundary Rules
 
-- 新第一方 provider 应位于 `apps/mcp-servers/<provider>`，作为独立 FastMCP package，并提供 package tests。
+- 新第一方 provider 应位于 `apps/mcp-providers/<provider>`，作为独立 FastMCP package，并提供 package tests。
 - MCP tool names、schemas、annotations、tags 和 call behavior 必须来自 FastMCP / MCP 机制，不维护私有 manifest 或重复 schema 系统。
 - Desktop Host 可以管理本地 process lifecycle 和 server-level visibility，但不拥有 provider tool schemas。
 - Agent Server 可以通过 MCP adapter 路径发现和调用 provider tools，但不管理 provider process lifecycle。

@@ -172,10 +172,10 @@ Useful CLI commands:
 | `deepagents deploy --dry-run` | Print the agent payload and managed file tree without deploying. |
 | `deepagents agents list` | List Managed Deep Agents in the workspace. |
 | `deepagents agents get <agent_id> --include-files` | Inspect an agent and its managed files. |
-| `deepagents mcp-servers add --url URL --name NAME` | Register a static-header MCP server. |
-| `deepagents mcp-servers add --url URL --auth-type oauth --connect` | Register and connect an OAuth MCP server. |
-| `deepagents mcp-servers tools <id|name|url>` | List tools and print a paste-ready `tools.json` snippet. |
-| `deepagents mcp-servers connect <id|name|url>` | Complete OAuth for a registered OAuth MCP server. |
+| `deepagents mcp-providers add --url URL --name NAME` | Register a static-header MCP server. |
+| `deepagents mcp-providers add --url URL --auth-type oauth --connect` | Register and connect an OAuth MCP server. |
+| `deepagents mcp-providers tools <id|name|url>` | List tools and print a paste-ready `tools.json` snippet. |
+| `deepagents mcp-providers connect <id|name|url>` | Complete OAuth for a registered OAuth MCP server. |
 
 For shared repositories, put the target `agent_id` in `agent.json`; the CLI asks for confirmation before updating that remote agent. Use `--yes` only when the target is intentional.
 
@@ -201,7 +201,7 @@ Tools are configured with a `tools` array and an `interrupt_config` map. The sam
 
 - `tools[].mcp_server_url` must match a registered workspace MCP server URL.
 - `tools[].name` is the tool name exposed by the MCP server, not the workspace MCP-server display name.
-- Use `deepagents mcp-servers tools <server>` or the SDK tool-listing methods to confirm exact tool names.
+- Use `deepagents mcp-providers tools <server>` or the SDK tool-listing methods to confirm exact tool names.
 - `interrupt_config` keys use `{mcp_server_url}::{tool_name}`. Additional `::` parts are accepted for compatibility, but do not rely on them for new configs.
 - Set the interrupt value to `true` to require human approval before the tool runs.
 

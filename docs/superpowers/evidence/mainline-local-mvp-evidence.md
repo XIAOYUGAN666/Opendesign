@@ -18,7 +18,7 @@
 | Desktop ToolFallback states | `cd D:\AI\Opendesign\apps\desktop-host; npm test -- --run src/components/assistant-ui/tool-fallback.test.tsx` | 1 file / 4 tests passed; verifies running, complete, incomplete error, and requires-action approval/resume UI |
 | Desktop interrupt resume panel | `cd D:\AI\Opendesign\apps\desktop-host; npm test -- --run src/assistant/interrupts/LangChainInterruptPanel.test.tsx` | 1 file / 1 test passed; verifies `Command({ resume })` submission through `useLangChainSubmit` |
 | Desktop Host Rust | `cd D:\AI\Opendesign\apps\desktop-host\src-tauri; cargo test` | full cargo test passed |
-| RFEM MCP package | `cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem; uv run --extra test python -m pytest -q` | 58 passed；真实 RFEM E2E 仍需本机 RFEM 环境 |
+| RFEM MCP package | `cd D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem; uv run --extra test python -m pytest -q` | 58 passed；真实 RFEM E2E 仍需本机 RFEM 环境 |
 | RFEM MCP local readiness | `fastmcp.Client(mcp)` against package app with `OPENDESIGN_ENV_FILE=apps/agent-server/.env` | 18 tools enumerated; `dlubal_rfem_health_check` reported `rfemProcessRunning=false` / `rfemApiConnected=false`; `dlubal_rfem_start_rfem` blocked because `RFEM6.exe` was not found |
 | LangGraph dev startup | `cd D:\AI\Opendesign\apps\agent-server; uv run langgraph dev --no-browser --host 127.0.0.1 --port 2024` | `/docs` returned 200; assistants search exposed `graph_id=agent` |
 | LangGraph context-first canary | SDK `threads.create` + `runs.stream` against `http://127.0.0.1:2024`, assistant graph `agent` | 18 stream events; `state_keys` included `structured_response`; no stream errors |
@@ -82,7 +82,7 @@ cargo test
 命令：
 
 ```powershell
-cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem
+cd D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem
 uv run --extra test python -m pytest -q
 ```
 
@@ -133,6 +133,6 @@ uv run --extra test python -m pytest -q
 | `docs/DEVELOPMENT_TESTING.md` | 是 | 替换手动联调和 smoke 步骤。 |
 | `docs/CHANGELOG.md` | 是 | 记录 contracts/docs/smoke cleanup。 |
 | `docs/DOCS_UPDATE_PLAYBOOK.md` | 是 | 更新事实入口和推荐验证命令。 |
-| `apps/mcp-servers/dlubal-rfem/README.md` | 是 | 描述 FastMCP server、Desktop Host lifecycle 和 visibility 边界。 |
+| `apps/mcp-providers/dlubal-rfem/README.md` | 是 | 描述 FastMCP server、Desktop Host lifecycle 和 visibility 边界。 |
 | `packages/tool-contracts` schema/examples | 是 | 当前已删除；MCP schema/tool list/call contract 改由 FastMCP / MCP / LangChain MCP adapter 负责。 |
 | 其他当前态文档 | 是 | 总览、架构索引、Agent Server、frontend 和 contract 文档已同步。 |

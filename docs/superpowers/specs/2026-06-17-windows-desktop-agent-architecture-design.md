@@ -59,7 +59,7 @@ D:/AI/Opendesign/
     agent-server/
 
   packages/
-    mcp-servers/
+    mcp-providers/
     plugins/
     tool-contracts/
 
@@ -256,7 +256,7 @@ LangChain 不是桌面进程管理器，也不是产品壳。
 MCP servers 是工具提供者，不是后端 integrations。第一方 RFEM MCP server 应放在：
 
 ```txt
-packages/mcp-servers/dlubal-rfem/
+packages/mcp-providers/dlubal-rfem/
   manifest.json
   server.py
   pyproject.toml
@@ -355,7 +355,7 @@ integrations/
 ```txt
 tool-registry/
 tool-providers/
-mcp-servers/
+mcp-providers/
 plugins/
 ```
 
@@ -578,7 +578,7 @@ old product state modules
 把 RFEM MCP 逻辑迁移到：
 
 ```txt
-packages/mcp-servers/dlubal-rfem/
+packages/mcp-providers/dlubal-rfem/
 ```
 
 这个包只暴露 HTTP MCP tools，只负责 RFEM 相关逻辑。

@@ -76,11 +76,11 @@ DLUBAL_RFEM_HISTORY_LIMIT=100
 
 **文件：**
 
-- 新建 `packages/mcp-servers/dlubal-rfem/dlubal_rfem_mcp_server/__init__.py`
-- 新建 `packages/mcp-servers/dlubal-rfem/dlubal_rfem_mcp_server/config.py`
-- 新建 `packages/mcp-servers/dlubal-rfem/tests/test_config.py`
-- 修改 `packages/mcp-servers/dlubal-rfem/manifest.json`
-- 修改 `packages/mcp-servers/dlubal-rfem/pyproject.toml`
+- 新建 `packages/mcp-providers/dlubal-rfem/dlubal_rfem_mcp_server/__init__.py`
+- 新建 `packages/mcp-providers/dlubal-rfem/dlubal_rfem_mcp_server/config.py`
+- 新建 `packages/mcp-providers/dlubal-rfem/tests/test_config.py`
+- 修改 `packages/mcp-providers/dlubal-rfem/manifest.json`
+- 修改 `packages/mcp-providers/dlubal-rfem/pyproject.toml`
 - 修改 `apps/agent-server/.env.example`
 
 - [x] **步骤 1：先写失败测试**
@@ -96,7 +96,7 @@ DLUBAL_RFEM_HISTORY_LIMIT=100
 - [x] **步骤 2：运行失败测试**
 
 ```powershell
-cd D:\AI\Opendesign\packages\mcp-servers\dlubal-rfem
+cd D:\AI\Opendesign\packages\mcp-providers\dlubal-rfem
 D:\AI\Opendesign\.venv\Scripts\python.exe -m pytest tests\test_config.py -v
 ```
 
@@ -128,8 +128,8 @@ D:\AI\Opendesign\.venv\Scripts\python.exe -m pytest tests\test_config.py -v
 
 **文件：**
 
-- 新建 `packages/mcp-servers/dlubal-rfem/dlubal_rfem_mcp_server/history.py`
-- 新建 `packages/mcp-servers/dlubal-rfem/tests/test_history.py`
+- 新建 `packages/mcp-providers/dlubal-rfem/dlubal_rfem_mcp_server/history.py`
+- 新建 `packages/mcp-providers/dlubal-rfem/tests/test_history.py`
 
 - [x] **步骤 1：写失败测试**
 
@@ -149,9 +149,9 @@ D:\AI\Opendesign\.venv\Scripts\python.exe -m pytest tests\test_history.py -v
 
 **文件：**
 
-- 新建 `packages/mcp-servers/dlubal-rfem/dlubal_rfem_mcp_server/session.py`
-- 新建 `packages/mcp-servers/dlubal-rfem/dlubal_rfem_mcp_server/lifecycle.py`
-- 新建 `packages/mcp-servers/dlubal-rfem/tests/test_session.py`
+- 新建 `packages/mcp-providers/dlubal-rfem/dlubal_rfem_mcp_server/session.py`
+- 新建 `packages/mcp-providers/dlubal-rfem/dlubal_rfem_mcp_server/lifecycle.py`
+- 新建 `packages/mcp-providers/dlubal-rfem/tests/test_session.py`
 
 - [x] **步骤 1：写失败测试**
 
@@ -171,8 +171,8 @@ D:\AI\Opendesign\.venv\Scripts\python.exe -m pytest tests\test_session.py -v
 
 **文件：**
 
-- 新建 `packages/mcp-servers/dlubal-rfem/dlubal_rfem_mcp_server/script_runner.py`
-- 新建 `packages/mcp-servers/dlubal-rfem/tests/test_script_runner.py`
+- 新建 `packages/mcp-providers/dlubal-rfem/dlubal_rfem_mcp_server/script_runner.py`
+- 新建 `packages/mcp-providers/dlubal-rfem/tests/test_script_runner.py`
 
 - [x] **步骤 1：写失败测试**
 
@@ -192,9 +192,9 @@ D:\AI\Opendesign\.venv\Scripts\python.exe -m pytest tests\test_script_runner.py 
 
 **文件：**
 
-- 新建 `packages/mcp-servers/dlubal-rfem/dlubal_rfem_mcp_server/schema_catalog.py`
-- 新建 `packages/mcp-servers/dlubal-rfem/dlubal_rfem_mcp_server/object_service.py`
-- 新建 `packages/mcp-servers/dlubal-rfem/tests/test_object_service.py`
+- 新建 `packages/mcp-providers/dlubal-rfem/dlubal_rfem_mcp_server/schema_catalog.py`
+- 新建 `packages/mcp-providers/dlubal-rfem/dlubal_rfem_mcp_server/object_service.py`
+- 新建 `packages/mcp-providers/dlubal-rfem/tests/test_object_service.py`
 
 - [x] **步骤 1：写失败测试**
 
@@ -214,9 +214,9 @@ D:\AI\Opendesign\.venv\Scripts\python.exe -m pytest tests\test_object_service.py
 
 **文件：**
 
-- 新建 `packages/mcp-servers/dlubal-rfem/dlubal_rfem_mcp_server/app.py`
-- 修改 `packages/mcp-servers/dlubal-rfem/server.py`
-- 新建 `packages/mcp-servers/dlubal-rfem/tests/test_app.py`
+- 新建 `packages/mcp-providers/dlubal-rfem/dlubal_rfem_mcp_server/app.py`
+- 修改 `packages/mcp-providers/dlubal-rfem/server.py`
+- 新建 `packages/mcp-providers/dlubal-rfem/tests/test_app.py`
 - 删除旧 mock 包及其过期测试
 
 - [x] **步骤 1：写失败测试**
@@ -230,7 +230,7 @@ D:\AI\Opendesign\.venv\Scripts\python.exe -m pytest tests\test_object_service.py
 - [x] **步骤 3：验证包和 RFEM API 导入**
 
 ```powershell
-cd D:\AI\Opendesign\packages\mcp-servers\dlubal-rfem
+cd D:\AI\Opendesign\packages\mcp-providers\dlubal-rfem
 D:\AI\Opendesign\.venvs\dlubal-rfem-mcp\Scripts\python.exe -m pytest -v
 D:\AI\Opendesign\.venvs\dlubal-rfem-mcp\Scripts\python.exe -c "from fastmcp import FastMCP; from dlubal.api.rfem.application import Application; from dlubal_rfem_mcp_server.app import create_app; print('rfem-mcp-runtime-ok')"
 ```
@@ -287,7 +287,7 @@ OPENDESIGN_ENV_FILE
 
 ```txt
 D:/AI/Opendesign/.venvs/dlubal-rfem-mcp/Scripts/python.exe
-D:/AI/Opendesign/packages/mcp-servers/dlubal-rfem
+D:/AI/Opendesign/packages/mcp-providers/dlubal-rfem
 D:/AI/Opendesign/apps/agent-server/.env
 ```
 
@@ -472,7 +472,7 @@ npm test -- DeepAgentApproval
 - [x] **步骤 1：运行完整自动化验证**
 
 ```powershell
-cd D:\AI\Opendesign\packages\mcp-servers\dlubal-rfem
+cd D:\AI\Opendesign\packages\mcp-providers\dlubal-rfem
 D:\AI\Opendesign\.venvs\dlubal-rfem-mcp\Scripts\python.exe -m pytest -v
 
 cd D:\AI\Opendesign\apps\agent-server

@@ -2,7 +2,7 @@
 
 日期：2026-07-07  
 状态：已确认，待实现计划  
-范围：`apps/mcp-servers/dlubal-rfem`、`apps/desktop-host/src-tauri`、相关架构文档
+范围：`apps/mcp-providers/dlubal-rfem`、`apps/desktop-host/src-tauri`、相关架构文档
 
 ## 目标
 
@@ -37,10 +37,10 @@
 
 ## 入口迁移
 
-当前顶层 `apps/mcp-servers/dlubal-rfem/server.py` 只是 thin launcher。第一版改为标准包内入口：
+当前顶层 `apps/mcp-providers/dlubal-rfem/server.py` 只是 thin launcher。第一版改为标准包内入口：
 
 ```txt
-apps/mcp-servers/dlubal-rfem/
+apps/mcp-providers/dlubal-rfem/
   pyproject.toml
   dlubal_rfem_mcp/
     __main__.py
@@ -51,7 +51,7 @@ apps/mcp-servers/dlubal-rfem/
 
 实现要求：
 
-- 删除顶层 `apps/mcp-servers/dlubal-rfem/server.py`，不保留兼容 shim。
+- 删除顶层 `apps/mcp-providers/dlubal-rfem/server.py`，不保留兼容 shim。
 - 新增 `dlubal_rfem_mcp/__main__.py`，作为唯一进程入口。
 - `__main__.py` 读取 `PORT` 环境变量，默认 `8765`。
 - `__main__.py` 启动 FastMCP HTTP transport，保持：
@@ -212,7 +212,7 @@ RFEM MCP provider 的公开工具名改为官方短名：
 Python MCP package：
 
 ```powershell
-cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem
+cd D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem
 uv run --extra test python -m pytest -q
 ```
 
@@ -259,7 +259,7 @@ uv run python -m pytest tests/agent/test_mcp.py tests/agent/test_runtime_mcp_mid
 
 实现时同步更新：
 
-- `apps/mcp-servers/dlubal-rfem/README.md`
+- `apps/mcp-providers/dlubal-rfem/README.md`
   - 工具名改为 `health_check`、`run_rfem_script`、`inspect_rfem_api`。
   - 入口改为 `python -m dlubal_rfem_mcp`。
   - 说明审计日志只覆盖 `run_rfem_script` 和 `inspect_rfem_api`。
@@ -274,7 +274,7 @@ uv run python -m pytest tests/agent/test_mcp.py tests/agent/test_runtime_mcp_mid
 
 ## 验收标准
 
-1. 顶层 `apps/mcp-servers/dlubal-rfem/server.py` 被删除，Desktop/Tauri 不再依赖它。
+1. 顶层 `apps/mcp-providers/dlubal-rfem/server.py` 被删除，Desktop/Tauri 不再依赖它。
 2. `python -m dlubal_rfem_mcp` 能启动同一个本地 FastMCP HTTP endpoint。
 3. MCP `tools/list` 只返回 `health_check`、`run_rfem_script`、`inspect_rfem_api`。
 4. `run_rfem_script` 和 `inspect_rfem_api` 每次调用都输出不含敏感内容的结构化审计日志。

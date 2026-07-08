@@ -1349,92 +1349,92 @@
     "ast_hash": "bed4e554b4cf6e3f2bf6ac05024bfd8c",
     "semantic_hash": "bed4e554b4cf6e3f2bf6ac05024bfd8c"
   },
-  "packages/mcp-servers/dlubal-rfem/dlubal_rfem_mcp_server/__init__.py": {
+  "packages/mcp-providers/dlubal-rfem/dlubal_rfem_mcp_server/__init__.py": {
     "mtime": 1782052930.54211,
     "ast_hash": "c94e39fb09405d165193770ca3b4b918",
     "semantic_hash": "c94e39fb09405d165193770ca3b4b918"
   },
-  "packages/mcp-servers/dlubal-rfem/dlubal_rfem_mcp_server/app.py": {
+  "packages/mcp-providers/dlubal-rfem/dlubal_rfem_mcp_server/app.py": {
     "mtime": 1782107185.0665116,
     "ast_hash": "4878497778bec9fb8fd68c176b7d9894",
     "semantic_hash": "4878497778bec9fb8fd68c176b7d9894"
   },
-  "packages/mcp-servers/dlubal-rfem/dlubal_rfem_mcp_server/config.py": {
+  "packages/mcp-providers/dlubal-rfem/dlubal_rfem_mcp_server/config.py": {
     "mtime": 1782053556.0300045,
     "ast_hash": "7658de1735ed993f7c8e9a1192d18668",
     "semantic_hash": "7658de1735ed993f7c8e9a1192d18668"
   },
-  "packages/mcp-servers/dlubal-rfem/dlubal_rfem_mcp_server/history.py": {
+  "packages/mcp-providers/dlubal-rfem/dlubal_rfem_mcp_server/history.py": {
     "mtime": 1782053003.3019545,
     "ast_hash": "78a1c5a4c19fa49e693cf8168e98f928",
     "semantic_hash": "78a1c5a4c19fa49e693cf8168e98f928"
   },
-  "packages/mcp-servers/dlubal-rfem/dlubal_rfem_mcp_server/lifecycle.py": {
+  "packages/mcp-providers/dlubal-rfem/dlubal_rfem_mcp_server/lifecycle.py": {
     "mtime": 1782053091.6392596,
     "ast_hash": "bd32d0382e4cfbf48f6de56439f10ede",
     "semantic_hash": "bd32d0382e4cfbf48f6de56439f10ede"
   },
-  "packages/mcp-servers/dlubal-rfem/dlubal_rfem_mcp_server/object_service.py": {
+  "packages/mcp-providers/dlubal-rfem/dlubal_rfem_mcp_server/object_service.py": {
     "mtime": 1782053306.4561152,
     "ast_hash": "b1423df0c3f8e019e3a37a335e4b655b",
     "semantic_hash": "b1423df0c3f8e019e3a37a335e4b655b"
   },
-  "packages/mcp-servers/dlubal-rfem/dlubal_rfem_mcp_server/schema_catalog.py": {
+  "packages/mcp-providers/dlubal-rfem/dlubal_rfem_mcp_server/schema_catalog.py": {
     "mtime": 1782108859.586754,
     "ast_hash": "d3a82e7418c93cf769c2855e8ee0b244",
     "semantic_hash": "d3a82e7418c93cf769c2855e8ee0b244"
   },
-  "packages/mcp-servers/dlubal-rfem/dlubal_rfem_mcp_server/script_runner.py": {
+  "packages/mcp-providers/dlubal-rfem/dlubal_rfem_mcp_server/script_runner.py": {
     "mtime": 1782053186.8330238,
     "ast_hash": "bc5eb10d755c9bbc8b2fc943bf9cdf84",
     "semantic_hash": "bc5eb10d755c9bbc8b2fc943bf9cdf84"
   },
-  "packages/mcp-servers/dlubal-rfem/dlubal_rfem_mcp_server/session.py": {
+  "packages/mcp-providers/dlubal-rfem/dlubal_rfem_mcp_server/session.py": {
     "mtime": 1782053091.6382577,
     "ast_hash": "ad2a0cc0d173d8cccd6b452dc4b3951c",
     "semantic_hash": "ad2a0cc0d173d8cccd6b452dc4b3951c"
   },
-  "packages/mcp-servers/dlubal-rfem/manifest.json": {
+  "packages/mcp-providers/dlubal-rfem/manifest.json": {
     "mtime": 1782474909.8881736,
     "ast_hash": "6d21eac917115b9362c229f40e89a618",
     "semantic_hash": ""
   },
-  "packages/mcp-servers/dlubal-rfem/pyproject.toml": {
+  "packages/mcp-providers/dlubal-rfem/pyproject.toml": {
     "mtime": 1782111512.5242982,
     "ast_hash": "0dc643ab9edb037e39c600e938f96d6a",
     "semantic_hash": "0dc643ab9edb037e39c600e938f96d6a"
   },
-  "packages/mcp-servers/dlubal-rfem/server.py": {
+  "packages/mcp-providers/dlubal-rfem/server.py": {
     "mtime": 1782053453.3433323,
     "ast_hash": "726fc069635b874a997318a3897c7351",
     "semantic_hash": "726fc069635b874a997318a3897c7351"
   },
-  "packages/mcp-servers/dlubal-rfem/tests/test_app.py": {
+  "packages/mcp-providers/dlubal-rfem/tests/test_app.py": {
     "mtime": 1782111730.5069652,
     "ast_hash": "0d30552dfc73bc7b7605c24857feb452",
     "semantic_hash": "0d30552dfc73bc7b7605c24857feb452"
   },
-  "packages/mcp-servers/dlubal-rfem/tests/test_config.py": {
+  "packages/mcp-providers/dlubal-rfem/tests/test_config.py": {
     "mtime": 1782474899.445546,
     "ast_hash": "e3303f23a1c0514bf731d4fd3956a30f",
     "semantic_hash": ""
   },
-  "packages/mcp-servers/dlubal-rfem/tests/test_history.py": {
+  "packages/mcp-providers/dlubal-rfem/tests/test_history.py": {
     "mtime": 1782107185.0719497,
     "ast_hash": "10323dee32346fdcdd163f5596de4771",
     "semantic_hash": "10323dee32346fdcdd163f5596de4771"
   },
-  "packages/mcp-servers/dlubal-rfem/tests/test_object_service.py": {
+  "packages/mcp-providers/dlubal-rfem/tests/test_object_service.py": {
     "mtime": 1782053249.230867,
     "ast_hash": "5fba9aefa6d89e044918e641f4bc6c97",
     "semantic_hash": "5fba9aefa6d89e044918e641f4bc6c97"
   },
-  "packages/mcp-servers/dlubal-rfem/tests/test_script_runner.py": {
+  "packages/mcp-providers/dlubal-rfem/tests/test_script_runner.py": {
     "mtime": 1782053129.0342894,
     "ast_hash": "07a8eb31963510e609755af821534b17",
     "semantic_hash": "07a8eb31963510e609755af821534b17"
   },
-  "packages/mcp-servers/dlubal-rfem/tests/test_session.py": {
+  "packages/mcp-providers/dlubal-rfem/tests/test_session.py": {
     "mtime": 1782053056.2491264,
     "ast_hash": "e17edab8f4e713c20c537ddad58abb83",
     "semantic_hash": "e17edab8f4e713c20c537ddad58abb83"
@@ -2324,7 +2324,7 @@
     "ast_hash": "392d0a35b4af816d0453e935252cc9ed",
     "semantic_hash": "392d0a35b4af816d0453e935252cc9ed"
   },
-  "packages/mcp-servers/dlubal-rfem/README.md": {
+  "packages/mcp-providers/dlubal-rfem/README.md": {
     "mtime": 1781704135.0769868,
     "ast_hash": "85854f7c856fb2d42e13657aff67d85c",
     "semantic_hash": "85854f7c856fb2d42e13657aff67d85c"

@@ -12,7 +12,7 @@
 
 ## 范围检查
 
-这份索引不直接修改运行代码。它把一个横跨 `apps/agent-server`、`apps/desktop-host`、`packages/mcp-servers`、`packages/tool-contracts` 和验收文档的 spec 拆成 4 个可执行计划。
+这份索引不直接修改运行代码。它把一个横跨 `apps/agent-server`、`apps/desktop-host`、`packages/mcp-providers`、`packages/tool-contracts` 和验收文档的 spec 拆成 4 个可执行计划。
 
 拆分原则：
 
@@ -54,7 +54,7 @@
 
 ## 跨计划不变量
 
-- `apps/agent-server` 和 `packages/mcp-servers/*` 必须使用独立 uv project、独立 `.python-version`、独立 `uv.lock` 和独立 `.venv`。
+- `apps/agent-server` 和 `packages/mcp-providers/*` 必须使用独立 uv project、独立 `.python-version`、独立 `uv.lock` 和独立 `.venv`。
 - `apps/agent-server` 不安装 RFEM、Dlubal API、FastMCP server 包或 MCP server 本机 SDK。
 - `apps/desktop-host` 不推进 LangGraph state，不执行 `Command(resume=...)`，不选择 agent 参数。
 - frontend 不提交任意 provider、任意 model id、任意 provider 参数、业务 workflow 名称、tools/skills/subagents/backend/store 决策。

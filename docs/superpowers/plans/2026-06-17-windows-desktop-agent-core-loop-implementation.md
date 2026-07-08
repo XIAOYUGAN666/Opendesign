@@ -16,7 +16,7 @@
 
 - `packages/tool-contracts` 跨层契约。
 - `apps/agent-server` 本地 LangGraph Agent Server。
-- `packages/mcp-servers/dlubal-rfem` 第一方 HTTP MCP server 骨架，使用 mock RFEM client 跑通闭环。
+- `packages/mcp-providers/dlubal-rfem` 第一方 HTTP MCP server 骨架，使用 mock RFEM client 跑通闭环。
 - `apps/desktop-host` Tauri + assistant-ui 桌面宿主骨架。
 - Tool Registry snapshot 的写入、读取、权限策略和 revision。
 - 一条端到端 smoke flow。
@@ -79,7 +79,7 @@ packages/
     tests/
       test_schemas.py
 
-  mcp-servers/
+  mcp-providers/
     dlubal-rfem/
       pyproject.toml
       README.md
@@ -461,7 +461,7 @@ Create `packages/tool-contracts/examples/dlubal-rfem.manifest.json`:
   "command": {
     "program": "python",
     "args": ["server.py"],
-    "cwd": "packages/mcp-servers/dlubal-rfem"
+    "cwd": "packages/mcp-providers/dlubal-rfem"
   },
   "tools": [
     {
@@ -1217,20 +1217,20 @@ Expected: commit 成功。
 ## Task 5: 创建第一方 RFEM HTTP MCP Server 骨架
 
 **Files:**
-- Create: `packages/mcp-servers/dlubal-rfem/pyproject.toml`
-- Create: `packages/mcp-servers/dlubal-rfem/README.md`
-- Create: `packages/mcp-servers/dlubal-rfem/manifest.json`
-- Create: `packages/mcp-servers/dlubal-rfem/server.py`
-- Create: `packages/mcp-servers/dlubal-rfem/rfem/__init__.py`
-- Create: `packages/mcp-servers/dlubal-rfem/rfem/client.py`
-- Create: `packages/mcp-servers/dlubal-rfem/rfem/errors.py`
-- Create: `packages/mcp-servers/dlubal-rfem/rfem/schemas.py`
-- Create: `packages/mcp-servers/dlubal-rfem/rfem/tools.py`
-- Test: `packages/mcp-servers/dlubal-rfem/tests/test_rfem_tools.py`
+- Create: `packages/mcp-providers/dlubal-rfem/pyproject.toml`
+- Create: `packages/mcp-providers/dlubal-rfem/README.md`
+- Create: `packages/mcp-providers/dlubal-rfem/manifest.json`
+- Create: `packages/mcp-providers/dlubal-rfem/server.py`
+- Create: `packages/mcp-providers/dlubal-rfem/rfem/__init__.py`
+- Create: `packages/mcp-providers/dlubal-rfem/rfem/client.py`
+- Create: `packages/mcp-providers/dlubal-rfem/rfem/errors.py`
+- Create: `packages/mcp-providers/dlubal-rfem/rfem/schemas.py`
+- Create: `packages/mcp-providers/dlubal-rfem/rfem/tools.py`
+- Test: `packages/mcp-providers/dlubal-rfem/tests/test_rfem_tools.py`
 
 - [ ] **Step 1: 写 RFEM tool 单元测试**
 
-Create `packages/mcp-servers/dlubal-rfem/tests/test_rfem_tools.py`:
+Create `packages/mcp-providers/dlubal-rfem/tests/test_rfem_tools.py`:
 
 ```python
 from rfem.client import MockRfemClient
@@ -1256,7 +1256,7 @@ def test_run_calculation_returns_calculation_summary() -> None:
 Run:
 
 ```powershell
-cd packages/mcp-servers/dlubal-rfem
+cd packages/mcp-providers/dlubal-rfem
 python -m pytest tests/test_rfem_tools.py -q
 ```
 
@@ -1264,7 +1264,7 @@ Expected: FAIL，因为 RFEM package 尚未创建。
 
 - [ ] **Step 3: 创建 RFEM MCP package 配置**
 
-Create `packages/mcp-servers/dlubal-rfem/pyproject.toml`:
+Create `packages/mcp-providers/dlubal-rfem/pyproject.toml`:
 
 ```toml
 [project]
@@ -1281,7 +1281,7 @@ testpaths = ["tests"]
 pythonpath = ["."]
 ```
 
-Create `packages/mcp-servers/dlubal-rfem/README.md`:
+Create `packages/mcp-providers/dlubal-rfem/README.md`:
 
 ```markdown
 # Dlubal RFEM MCP Server
@@ -1289,24 +1289,24 @@ Create `packages/mcp-servers/dlubal-rfem/README.md`:
 第一方本地 HTTP MCP server。第一版使用 `MockRfemClient` 跑通智能体核心闭环；真实 RFEM SDK / COM / API 接入会在独立迁移计划中实现。
 ```
 
-Copy `packages/tool-contracts/examples/dlubal-rfem.manifest.json` to `packages/mcp-servers/dlubal-rfem/manifest.json`.
+Copy `packages/tool-contracts/examples/dlubal-rfem.manifest.json` to `packages/mcp-providers/dlubal-rfem/manifest.json`.
 
 - [ ] **Step 4: 创建 RFEM domain errors 和 schemas**
 
-Create `packages/mcp-servers/dlubal-rfem/rfem/__init__.py`:
+Create `packages/mcp-providers/dlubal-rfem/rfem/__init__.py`:
 
 ```python
 """RFEM MCP server domain package."""
 ```
 
-Create `packages/mcp-servers/dlubal-rfem/rfem/errors.py`:
+Create `packages/mcp-providers/dlubal-rfem/rfem/errors.py`:
 
 ```python
 class RfemUnavailableError(RuntimeError):
     pass
 ```
 
-Create `packages/mcp-servers/dlubal-rfem/rfem/schemas.py`:
+Create `packages/mcp-providers/dlubal-rfem/rfem/schemas.py`:
 
 ```python
 from __future__ import annotations
@@ -1330,7 +1330,7 @@ class CalculationResult(TypedDict):
 
 - [ ] **Step 5: 创建 mock RFEM client**
 
-Create `packages/mcp-servers/dlubal-rfem/rfem/client.py`:
+Create `packages/mcp-providers/dlubal-rfem/rfem/client.py`:
 
 ```python
 from __future__ import annotations
@@ -1360,7 +1360,7 @@ class MockRfemClient:
 
 - [ ] **Step 6: 创建 RFEM tools**
 
-Create `packages/mcp-servers/dlubal-rfem/rfem/tools.py`:
+Create `packages/mcp-providers/dlubal-rfem/rfem/tools.py`:
 
 ```python
 from __future__ import annotations
@@ -1381,7 +1381,7 @@ def run_calculation(client: MockRfemClient | None = None) -> CalculationResult:
 
 - [ ] **Step 7: 创建 MCP server 入口**
 
-Create `packages/mcp-servers/dlubal-rfem/server.py`:
+Create `packages/mcp-providers/dlubal-rfem/server.py`:
 
 ```python
 from __future__ import annotations
@@ -1418,7 +1418,7 @@ if __name__ == "__main__":
 Run:
 
 ```powershell
-cd packages/mcp-servers/dlubal-rfem
+cd packages/mcp-providers/dlubal-rfem
 python -m pytest tests/test_rfem_tools.py -q
 ```
 
@@ -1429,7 +1429,7 @@ Expected: PASS。
 Run:
 
 ```powershell
-cd packages/mcp-servers/dlubal-rfem
+cd packages/mcp-providers/dlubal-rfem
 $env:OPENDESIGN_RFEM_MCP_PORT='8765'
 python server.py
 ```
@@ -1441,7 +1441,7 @@ Expected: 进程绑定 `127.0.0.1:8765`。保持运行用于后续端到端测�
 Run:
 
 ```powershell
-git add packages/mcp-servers/dlubal-rfem
+git add packages/mcp-providers/dlubal-rfem
 git commit -m "feat: add rfem mcp server skeleton"
 ```
 
@@ -2174,7 +2174,7 @@ pub async fn start_mcp_server(server_id: String) -> Result<ToolRegistrySnapshot,
     }
     let port = default_rfem_mcp_port();
     spawn_python_process(
-        "../../packages/mcp-servers/dlubal-rfem",
+        "../../packages/mcp-providers/dlubal-rfem",
         "server.py",
         ("OPENDESIGN_RFEM_MCP_PORT", port.to_string()),
     )
@@ -2520,7 +2520,7 @@ Copy-Item `
 
 Write-Host "Registry snapshot:" $registryPath
 
-Push-Location (Join-Path $root "packages\mcp-servers\dlubal-rfem")
+Push-Location (Join-Path $root "packages\mcp-providers\dlubal-rfem")
 $env:OPENDESIGN_RFEM_MCP_PORT = "8765"
 Start-Process -FilePath "python" -ArgumentList "server.py" -WindowStyle Hidden
 Pop-Location
@@ -2703,7 +2703,7 @@ python -m pytest packages/tool-contracts/tests/test_schemas.py -q
 cd apps/agent-server
 python -m pytest tests -q
 cd ..\..
-cd packages/mcp-servers/dlubal-rfem
+cd packages/mcp-providers/dlubal-rfem
 python -m pytest tests -q
 ```
 

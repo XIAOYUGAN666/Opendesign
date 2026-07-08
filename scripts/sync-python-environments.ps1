@@ -9,7 +9,7 @@ $ErrorActionPreference = "Stop"
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..")).Path
 
 $devAgent = Join-Path $root "apps\agent-server\.venv"
-$devRfem = Join-Path $root "apps\mcp-servers\dlubal-rfem\.venv"
+$devRfem = Join-Path $root "apps\mcp-providers\dlubal-rfem\.venv"
 
 $allowedVenvs = @(
     $devAgent,
@@ -108,7 +108,7 @@ function Sync-UvProject {
 
 function Install-RfemDevDependencies {
     $python = Join-Path $devRfem "Scripts\python.exe"
-    $project = Join-Path $root "apps\mcp-servers\dlubal-rfem"
+    $project = Join-Path $root "apps\mcp-providers\dlubal-rfem"
     Write-Host "Syncing RFEM MCP development dependencies"
     Sync-UvProject -ProjectPath $project -SyncArgs @("--frozen", "--extra", "test")
     & uv pip install --python $python --no-deps -e $project

@@ -6,14 +6,14 @@ OpenDesign 使用 multi-context 布局，因为桌面产品边界拆分为用户
 
 - [Desktop Host](./apps/desktop-host/CONTEXT.md) — Windows 桌面宿主、assistant-ui 会话界面和本地 MCP 生命周期控制面。
 - [Agent Server](./apps/agent-server/CONTEXT.md) — LangGraph 应用边界，以及 Deep Agents / LangChain 主线。
-- [MCP Servers](./apps/mcp-servers/CONTEXT.md) — 第一方 FastMCP provider 包和 MCP 协议工具。
+- [MCP Providers](./apps/mcp-providers/CONTEXT.md) — 第一方 FastMCP provider 包和 MCP 协议工具。
 
 ## Relationships
 
 - **Desktop Host -> Agent Server**：Desktop Host 向 LangGraph `agent` 发送用户消息、runtime context 和 HITL resume payload；它不执行模型工具，也不拥有 Agent 编排。
-- **Desktop Host -> MCP Servers**：Desktop Host 通过 Tauri 安装、启动、停止、健康检查、监督本地 MCP server 进程，并切换 server-level visible tools。
-- **Agent Server -> MCP Servers**：Agent Server 通过官方 MCP / LangChain adapter 路径在运行时发现和调用 MCP tools；它不管理本地 MCP 进程。
-- **MCP Servers -> Agent Server**：MCP Servers 通过 FastMCP / MCP 暴露工具名、schema、annotations、tags 和调用结果，而不是维护私有 manifest 或重复 schema 系统。
+- **Desktop Host -> MCP Providers**：Desktop Host 通过 Tauri 安装、启动、停止、健康检查、监督本地 MCP server 进程，并切换 server-level visible tools。
+- **Agent Server -> MCP Providers**：Agent Server 通过官方 MCP / LangChain adapter 路径在运行时发现和调用 MCP tools；它不管理本地 MCP 进程。
+- **MCP Providers -> Agent Server**：MCP providers 通过 FastMCP / MCP 暴露工具名、schema、annotations、tags 和调用结果，而不是维护私有 manifest 或重复 schema 系统。
 - **All contexts -> Docs**：当前架构事实先看根目录 `AGENTS.md`、`docs/architecture/windows-desktop-agent-core-loop.md`、`docs/current-architecture.md`、相关 `docs/architecture/*.md` 和 `docs/adr/`，再看历史计划或 changelog。
 
 ## Cross-Context Rules

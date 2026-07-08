@@ -352,7 +352,7 @@ pub fn resolve_rfem_runtime() -> Result<RfemRuntime> {
     let workspace_root = workspace_root();
     let python_candidates = configured_or_default(
         "OPENDESIGN_RFEM_PYTHON",
-        workspace_root.join("apps/mcp-servers/dlubal-rfem/.venv/Scripts/python.exe"),
+        workspace_root.join("apps/mcp-providers/dlubal-rfem/.venv/Scripts/python.exe"),
     );
     let package_dir = configured_rfem_package_dir();
     let env_file =
@@ -368,11 +368,11 @@ pub fn resolve_rfem_install_runtime() -> Result<RfemInstallRuntime> {
 }
 
 pub fn default_rfem_python_path() -> PathBuf {
-    workspace_root().join("apps/mcp-servers/dlubal-rfem/.venv/Scripts/python.exe")
+    workspace_root().join("apps/mcp-providers/dlubal-rfem/.venv/Scripts/python.exe")
 }
 
 pub fn default_rfem_package_dir() -> PathBuf {
-    workspace_root().join("apps/mcp-servers/dlubal-rfem")
+    workspace_root().join("apps/mcp-providers/dlubal-rfem")
 }
 
 pub fn default_rfem_env_file_path() -> PathBuf {

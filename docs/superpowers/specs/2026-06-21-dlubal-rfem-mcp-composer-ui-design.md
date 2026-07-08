@@ -2,7 +2,7 @@
 
 日期：2026-06-21  
 状态：已确认，待实现计划  
-范围：`packages/mcp-servers/dlubal-rfem`、`apps/agent-server/app/mcp`、`apps/desktop-host`
+范围：`packages/mcp-providers/dlubal-rfem`、`apps/agent-server/app/mcp`、`apps/desktop-host`
 
 ## 目标
 
@@ -50,7 +50,7 @@
 当前包位于：
 
 ```txt
-D:/AI/Opendesign/packages/mcp-servers/dlubal-rfem
+D:/AI/Opendesign/packages/mcp-providers/dlubal-rfem
 ```
 
 第一版要把它从 mock provider 演进为真实 provider。命名目标：
@@ -455,7 +455,7 @@ mcp-assistant-ui-component-map-cn.html
 ## 实现顺序
 
 1. RFEM MCP package 整理
-   - 保留 workspace 包路径 `packages/mcp-servers/dlubal-rfem`。
+   - 保留 workspace 包路径 `packages/mcp-providers/dlubal-rfem`。
    - 更新 manifest provider ID 为 `dlubal-rfem-mcp_server`。
    - 合并官方 6.14 的启动、健康检查、脚本执行、配置、日志和安全逻辑。
    - 合并 6.13 工具包的结构化对象操作工具。

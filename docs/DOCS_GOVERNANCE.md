@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-07-05
+Last Updated: 2026-07-08
 Scope: Windows desktop agent mainline
 
 ## 当前态文档
@@ -11,7 +11,7 @@ Scope: Windows desktop agent mainline
 
 - `apps/desktop-host`
 - `apps/agent-server`
-- `apps/mcp-servers`
+- `apps/mcp-providers`
 - `scripts/smoke-mainline-local.ps1`
 - `scripts/smoke-core-loop.ps1`
 
@@ -42,5 +42,5 @@ ADR 记录已经形成的架构决策和取舍；如果 ADR 与当前代码或�
 
 - 改动架构边界时同步更新架构文档。
 - 改动验证方式时同步更新 `docs/DOCS_UPDATE_PLAYBOOK.md`。
-- 改动 MCP server、工具策略、官方 MCP config 或验证方式时同步更新对应 `apps/mcp-servers`、Agent Server、Desktop Host 和当前态文档。
+- 改动 MCP server、工具策略、官方 MCP config 或验证方式时同步更新对应 `apps/mcp-providers`、Agent Server、Desktop Host 和当前态文档。
 - 不要在当前态文档中引用已经删除的旧路径。

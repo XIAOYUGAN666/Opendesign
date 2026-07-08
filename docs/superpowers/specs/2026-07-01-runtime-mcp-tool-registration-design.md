@@ -2,7 +2,7 @@
 
 日期：2026-07-01  
 状态：待用户审查确认  
-范围：`apps/agent-server`、`apps/desktop-host`、`apps/mcp-servers/dlubal-rfem`、`docs/architecture`
+范围：`apps/agent-server`、`apps/desktop-host`、`apps/mcp-providers/dlubal-rfem`、`docs/architecture`
 
 ## 1. 背景
 
@@ -148,7 +148,7 @@ Agent Server 是 LangGraph / Deep Agents 应用边界：
 
 ### 5.3 MCP Server
 
-`apps/mcp-servers/dlubal-rfem` 是独立 FastMCP package：
+`apps/mcp-providers/dlubal-rfem` 是独立 FastMCP package：
 
 - Tool name、schema、description 由 FastMCP 暴露。
 - Tool annotations 由 `@mcp.tool(annotations=...)` 声明。
@@ -386,7 +386,7 @@ destructiveHint missing/null on non-readonly tool -> True
 
 ## 9. FastMCP Server Annotation 与 Visibility 要求
 
-`apps/mcp-servers/dlubal-rfem` 每个 tool 必须声明合适 annotations。
+`apps/mcp-providers/dlubal-rfem` 每个 tool 必须声明合适 annotations。
 
 示例形态：
 
@@ -698,7 +698,7 @@ MCP tool 自身返回业务错误时：
 cd D:\AI\Opendesign\apps\agent-server
 uv run python -m pytest -q
 
-cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem
+cd D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem
 uv run --extra test python -m pytest -q
 
 cd D:\AI\Opendesign\apps\desktop-host
@@ -734,7 +734,7 @@ cd D:\AI\Opendesign
   - RFEM dynamic tools 改由 runtime middleware + annotations policy 管理。
 - Desktop/Tauri runtime 文件
   - 不作为 Agent Server RFEM MCP tools source。
-- `apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp_server/app.py`
+- `apps/mcp-providers/dlubal-rfem/dlubal_rfem_mcp_server/app.py`
   - 每个 tool 增加 `annotations` 和 `tags`。
   - 新增本地 visibility control custom route，route 内部调用 `mcp.enable()` / `mcp.disable()`。
 - Desktop/Tauri MCP commands

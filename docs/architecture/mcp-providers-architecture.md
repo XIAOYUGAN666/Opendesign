@@ -1,15 +1,15 @@
-# MCP Servers 架构说明
+# MCP Providers 架构说明
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-07-07
-Scope: `apps/mcp-servers`
+Last Updated: 2026-07-08
+Scope: `apps/mcp-providers`
 
-`apps/mcp-servers` 存放 OpenDesign 第一方 MCP server 应用。每个子目录都是一个独立 FastMCP package，用自己的 Python runtime、`pyproject.toml`、`uv.lock` 和测试维护工具实现。
+`apps/mcp-providers` 存放 OpenDesign 第一方 MCP provider package。每个子目录都是一个独立 FastMCP package，用自己的 Python runtime、`pyproject.toml`、`uv.lock` 和测试维护工具实现。
 
 当前实现说明：
 
-- `apps/mcp-servers/dlubal-rfem` 已存在，包含 `pyproject.toml`、`uv.lock`、`dlubal_rfem_mcp/` 和 tests；进程入口是 `python -m dlubal_rfem_mcp`。
+- `apps/mcp-providers/dlubal-rfem` 已存在，包含 `pyproject.toml`、`uv.lock`、`dlubal_rfem_mcp/` 和 tests；进程入口是 `python -m dlubal_rfem_mcp`。
 - `dlubal_rfem_mcp.__main__` 使用 FastMCP HTTP transport，默认 host 为 `127.0.0.1`，endpoint path 为 `/mcp`，端口从 `PORT` 环境变量读取，默认 `8765`。
 - `dlubal_rfem_mcp.tools.TOOL_NAMES` 当前列出 3 个 RFEM tools：`health_check`、`inspect_rfem_api`、`run_rfem_script`。
 - RFEM provider 依赖 `dlubal.api==2.14.13`、`fastmcp>=3.0.0,<4` 和 `pydantic==2.11.7`。本机 RFEM 6.14.0013 bundled 环境可显示完整 build 版本 `2.14.13.249`；项目 lockfile 使用公开可解析的 `2.14.13`。
@@ -38,7 +38,7 @@ MCP server 不负责：
 ## 目录结构
 
 ```txt
-apps/mcp-servers/
+apps/mcp-providers/
   <provider>/
     pyproject.toml
     uv.lock
@@ -50,7 +50,7 @@ apps/mcp-servers/
 RFEM provider 当前包内结构：
 
 ```txt
-apps/mcp-servers/dlubal-rfem/
+apps/mcp-providers/dlubal-rfem/
   dlubal_rfem_mcp/
     __main__.py
     logging_config.py
@@ -66,7 +66,7 @@ apps/mcp-servers/dlubal-rfem/
 当前第一方 provider：
 
 ```txt
-apps/mcp-servers/dlubal-rfem
+apps/mcp-providers/dlubal-rfem
 ```
 
 ## Runtime Contract
@@ -90,7 +90,7 @@ Agent 侧 MCP client 由 runtime MCP middleware 构造；当前只接受 `apps/a
 
 新增 provider 时：
 
-1. 在 `apps/mcp-servers/<provider>` 下创建独立 uv project。
+1. 在 `apps/mcp-providers/<provider>` 下创建独立 uv project。
 2. 在 `pyproject.toml` 中声明 `fastmcp>=3.0.0,<4` 和 provider SDK 依赖。
 3. 提供 `uv.lock`，并按仓库 Python 版本策略固定或同步 Python runtime。
 4. 在 provider package 内提供 `__main__.py`，通过 `python -m <provider_python_package>` 启动 FastMCP HTTP server，并使用 `/mcp` path。
@@ -101,7 +101,7 @@ Agent 侧 MCP client 由 runtime MCP middleware 构造；当前只接受 `apps/a
 RFEM provider 的本地验证：
 
 ```powershell
-cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem
+cd D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem
 uv run --extra test python -m pytest -q
 ```
 
@@ -114,6 +114,6 @@ cargo test --test rfem_runtime_tests --test mcp_command_tests --test plugin_cata
 
 ## Packaging Policy
 
-`apps/mcp-servers` 虽然位于 `apps`，但每个 provider 仍然是独立 Python package。它不是 `apps/agent-server` 的 dependency，也不共享 Agent Server 的 `.venv`、lockfile 或 LangGraph/Deep Agents 依赖。
+`apps/mcp-providers` 虽然位于 `apps`，但每个 provider 仍然是独立 Python package。它不是 `apps/agent-server` 的 dependency，也不共享 Agent Server 的 `.venv`、lockfile 或 LangGraph/Deep Agents 依赖。
 
-这个布局表达的是产品边界：MCP server 是 OpenDesign 本地应用能力的一部分，由 Desktop Host 管理生命周期，由 Agent Server 通过官方 MCP client config 消费。
+这个布局表达的是产品边界：MCP provider package 是 OpenDesign 本地应用能力的一部分，由 Desktop Host 管理生命周期，由 Agent Server 通过官方 MCP client config 消费。

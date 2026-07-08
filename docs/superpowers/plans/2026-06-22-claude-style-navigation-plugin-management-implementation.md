@@ -76,7 +76,7 @@ const RFEM_ID: &str = "dlubal-rfem-mcp_server";
 fn copy_rfem_package(target: &std::path::Path) {
     fs::create_dir_all(target.join("dlubal_rfem_mcp_server")).expect("package");
     let source = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../packages/mcp-servers/dlubal-rfem/manifest.json");
+        .join("../../../packages/mcp-providers/dlubal-rfem/manifest.json");
     fs::copy(source, target.join("manifest.json")).expect("manifest");
     fs::write(target.join("server.py"), "").expect("server");
 }

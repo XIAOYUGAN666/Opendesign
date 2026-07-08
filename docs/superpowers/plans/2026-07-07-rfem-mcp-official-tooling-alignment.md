@@ -14,7 +14,7 @@
 - Desktop/Tauri 继续采集 MCP 子进程 stdout/stderr 和生命周期日志。
 - Agent Server 仍固定连接 `http://127.0.0.1:8765/mcp`，并通过 MCP `tools/list` runtime discovery 获取当前可见工具。
 - 不引入 HTTP API key middleware、rate limit、诊断 CLI、远程 MCP endpoint 或用户自管理 MCP。
-- 删除顶层 `apps/mcp-servers/dlubal-rfem/server.py`，不保留兼容 shim。
+- 删除顶层 `apps/mcp-providers/dlubal-rfem/server.py`，不保留兼容 shim。
 - 公开工具名只允许 `health_check`、`run_rfem_script`、`inspect_rfem_api`。
 - 不保留旧 `dlubal_rfem_*` 工具名 alias。
 - per-tool 审计日志只覆盖 `run_rfem_script` 和 `inspect_rfem_api`。
@@ -28,20 +28,20 @@
 
 创建：
 
-- `apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp/__main__.py`：包内进程入口，调用 `setup_logging()` 并启动 `mcp.run(transport="http", host="127.0.0.1", port=$PORT, path="/mcp")`。
-- `apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp/logging_config.py`：官方式 JSON logging 和 `log_tool_call()`。
+- `apps/mcp-providers/dlubal-rfem/dlubal_rfem_mcp/__main__.py`：包内进程入口，调用 `setup_logging()` 并启动 `mcp.run(transport="http", host="127.0.0.1", port=$PORT, path="/mcp")`。
+- `apps/mcp-providers/dlubal-rfem/dlubal_rfem_mcp/logging_config.py`：官方式 JSON logging 和 `log_tool_call()`。
 
 删除：
 
-- `apps/mcp-servers/dlubal-rfem/server.py`：旧顶层 launcher，不保留 shim。
+- `apps/mcp-providers/dlubal-rfem/server.py`：旧顶层 launcher，不保留 shim。
 
 修改：
 
-- `apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp/tools.py`：短工具名、官方描述、orientation preamble、工具审计。
-- `apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp/server.py`：FastMCP server instructions 和 visibility snapshot 继续使用 `TOOL_DEFINITIONS`，但内容反映短工具名。
-- `apps/mcp-servers/dlubal-rfem/tests/test_app.py`：工具名、入口、审计、preamble、描述测试。
-- `apps/mcp-servers/dlubal-rfem/tests/test_introspection.py`：补齐 6 个官方回归场景。
-- `apps/mcp-servers/dlubal-rfem/tests/test_package_structure.py`：包内入口和无顶层 `server.py` contract。
+- `apps/mcp-providers/dlubal-rfem/dlubal_rfem_mcp/tools.py`：短工具名、官方描述、orientation preamble、工具审计。
+- `apps/mcp-providers/dlubal-rfem/dlubal_rfem_mcp/server.py`：FastMCP server instructions 和 visibility snapshot 继续使用 `TOOL_DEFINITIONS`，但内容反映短工具名。
+- `apps/mcp-providers/dlubal-rfem/tests/test_app.py`：工具名、入口、审计、preamble、描述测试。
+- `apps/mcp-providers/dlubal-rfem/tests/test_introspection.py`：补齐 6 个官方回归场景。
+- `apps/mcp-providers/dlubal-rfem/tests/test_package_structure.py`：包内入口和无顶层 `server.py` contract。
 - `apps/desktop-host/src-tauri/src/services/rfem_runtime.rs`：launch spec 改为 `python -m dlubal_rfem_mcp`，完整性检查改为包内入口。
 - `apps/desktop-host/src-tauri/src/services/plugin_catalog.rs`：installed 判定改为包内入口。
 - `apps/desktop-host/src-tauri/tests/rfem_runtime_tests.rs`：测试夹具和断言改为包内入口。
@@ -51,8 +51,8 @@
 - `apps/desktop-host/src/test/commands.test.ts`：visibility command 测试使用 `run_rfem_script`。
 - `apps/desktop-host/src/test/PluginWorkspace.test.tsx`：工具快照和 toggle 文案使用短工具名。
 - `apps/desktop-host/src/test/tool-fallback.test.tsx`：示例 tool name 使用短工具名。
-- `apps/mcp-servers/dlubal-rfem/README.md`：入口、工具名和审计说明。
-- `docs/architecture/mcp-servers-architecture.md`：MCP server 目录结构、入口和工具名。
+- `apps/mcp-providers/dlubal-rfem/README.md`：入口、工具名和审计说明。
+- `docs/architecture/mcp-providers-architecture.md`：MCP server 目录结构、入口和工具名。
 - `docs/architecture/windows-desktop-agent-core-loop.md`：RFEM 工具面和 Tauri 启动流程。
 - `docs/current-architecture.md`：当前完成度中的 RFEM 工具面。
 
@@ -61,10 +61,10 @@
 ### Task 1: Python 包内入口迁移
 
 **Files:**
-- Create: `apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp/__main__.py`
-- Delete: `apps/mcp-servers/dlubal-rfem/server.py`
-- Modify: `apps/mcp-servers/dlubal-rfem/tests/test_app.py`
-- Modify: `apps/mcp-servers/dlubal-rfem/tests/test_package_structure.py`
+- Create: `apps/mcp-providers/dlubal-rfem/dlubal_rfem_mcp/__main__.py`
+- Delete: `apps/mcp-providers/dlubal-rfem/server.py`
+- Modify: `apps/mcp-providers/dlubal-rfem/tests/test_app.py`
+- Modify: `apps/mcp-providers/dlubal-rfem/tests/test_package_structure.py`
 
 **Interfaces:**
 - Consumes: `dlubal_rfem_mcp.server.mcp`
@@ -73,7 +73,7 @@
 
 - [ ] **Step 1: 写失败测试，固定包内入口 contract**
 
-在 `apps/mcp-servers/dlubal-rfem/tests/test_package_structure.py` 中追加/替换入口结构断言：
+在 `apps/mcp-providers/dlubal-rfem/tests/test_package_structure.py` 中追加/替换入口结构断言：
 
 ```python
 def test_rfem_mcp_package_has_module_entrypoint_and_no_top_level_server() -> None:
@@ -84,7 +84,7 @@ def test_rfem_mcp_package_has_module_entrypoint_and_no_top_level_server() -> Non
     assert not (package_root / "server.py").exists()
 ```
 
-在 `apps/mcp-servers/dlubal-rfem/tests/test_app.py` 中移除 `import server`，新增包内入口测试：
+在 `apps/mcp-providers/dlubal-rfem/tests/test_app.py` 中移除 `import server`，新增包内入口测试：
 
 ```python
 def test_package_main_runs_package_mcp_without_loading_settings(
@@ -124,7 +124,7 @@ def test_package_main_runs_package_mcp_without_loading_settings(
 Run:
 
 ```powershell
-cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem
+cd D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem
 uv run --extra test python -m pytest tests/test_package_structure.py tests/test_app.py::test_package_main_runs_package_mcp_without_loading_settings -q
 ```
 
@@ -132,7 +132,7 @@ Expected: fails because `dlubal_rfem_mcp/__main__.py` does not exist and top-lev
 
 - [ ] **Step 3: 创建 `dlubal_rfem_mcp/__main__.py`**
 
-Create `apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp/__main__.py`:
+Create `apps/mcp-providers/dlubal-rfem/dlubal_rfem_mcp/__main__.py`:
 
 ```python
 from __future__ import annotations
@@ -161,7 +161,7 @@ This imports `logging_config.py`, which is created in Task 4. Until Task 4 lands
 
 - [ ] **Step 4: 创建临时 `logging_config.py` 让入口测试可导入**
 
-Create `apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp/logging_config.py` with the temporary content below. Task 4 replaces it with the full implementation.
+Create `apps/mcp-providers/dlubal-rfem/dlubal_rfem_mcp/logging_config.py` with the temporary content below. Task 4 replaces it with the full implementation.
 
 ```python
 from __future__ import annotations
@@ -173,14 +173,14 @@ def setup_logging() -> None:
 
 - [ ] **Step 5: 删除顶层 `server.py`**
 
-Delete `apps/mcp-servers/dlubal-rfem/server.py`.
+Delete `apps/mcp-providers/dlubal-rfem/server.py`.
 
 - [ ] **Step 6: 运行入口相关测试确认通过**
 
 Run:
 
 ```powershell
-cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem
+cd D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem
 uv run --extra test python -m pytest tests/test_package_structure.py tests/test_app.py::test_package_main_runs_package_mcp_without_loading_settings -q
 ```
 
@@ -189,8 +189,8 @@ Expected: pass.
 - [ ] **Step 7: 提交入口迁移**
 
 ```powershell
-git add apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp/__main__.py apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp/logging_config.py apps/mcp-servers/dlubal-rfem/tests/test_app.py apps/mcp-servers/dlubal-rfem/tests/test_package_structure.py
-git add -u apps/mcp-servers/dlubal-rfem/server.py
+git add apps/mcp-providers/dlubal-rfem/dlubal_rfem_mcp/__main__.py apps/mcp-providers/dlubal-rfem/dlubal_rfem_mcp/logging_config.py apps/mcp-providers/dlubal-rfem/tests/test_app.py apps/mcp-providers/dlubal-rfem/tests/test_package_structure.py
+git add -u apps/mcp-providers/dlubal-rfem/server.py
 git commit -m "refactor: move rfem mcp entrypoint into package"
 ```
 
@@ -379,9 +379,9 @@ git commit -m "refactor: launch rfem mcp via package module"
 ### Task 3: 官方短工具名 Contract 与可见性链路
 
 **Files:**
-- Modify: `apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp/tools.py`
-- Modify: `apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp/server.py`
-- Modify: `apps/mcp-servers/dlubal-rfem/tests/test_app.py`
+- Modify: `apps/mcp-providers/dlubal-rfem/dlubal_rfem_mcp/tools.py`
+- Modify: `apps/mcp-providers/dlubal-rfem/dlubal_rfem_mcp/server.py`
+- Modify: `apps/mcp-providers/dlubal-rfem/tests/test_app.py`
 - Modify: `apps/desktop-host/src-tauri/tests/mcp_tool_visibility_tests.rs`
 - Modify: `apps/desktop-host/src/test/commands.test.ts`
 - Modify: `apps/desktop-host/src/test/PluginWorkspace.test.tsx`
@@ -394,7 +394,7 @@ git commit -m "refactor: launch rfem mcp via package module"
 
 - [ ] **Step 1: 更新 Python 工具名测试**
 
-In `apps/mcp-servers/dlubal-rfem/tests/test_app.py`, change `test_tool_names_define_fastmcp_provider_contract`:
+In `apps/mcp-providers/dlubal-rfem/tests/test_app.py`, change `test_tool_names_define_fastmcp_provider_contract`:
 
 ```python
 def test_tool_names_define_fastmcp_provider_contract() -> None:
@@ -503,7 +503,7 @@ toolName: "run_rfem_script",
 Run:
 
 ```powershell
-cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem
+cd D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem
 uv run --extra test python -m pytest tests/test_app.py -q
 
 cd D:\AI\Opendesign\apps\desktop-host
@@ -517,7 +517,7 @@ Expected: Python tests fail until `tools.py` and `server.py` are updated. Deskto
 
 - [ ] **Step 4: 修改 `tools.py` 工具定义 keys**
 
-In `apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp/tools.py`, change `TOOL_DEFINITIONS` keys/names:
+In `apps/mcp-providers/dlubal-rfem/dlubal_rfem_mcp/tools.py`, change `TOOL_DEFINITIONS` keys/names:
 
 ```python
 TOOL_DEFINITIONS = {
@@ -552,7 +552,7 @@ inspect_tool = TOOL_DEFINITIONS["inspect_rfem_api"]
 
 - [ ] **Step 5: 修改 `server.py` FastMCP instructions**
 
-In `apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp/server.py`, change instructions:
+In `apps/mcp-providers/dlubal-rfem/dlubal_rfem_mcp/server.py`, change instructions:
 
 ```python
 instructions=(
@@ -567,7 +567,7 @@ instructions=(
 Run:
 
 ```powershell
-cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem
+cd D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem
 uv run --extra test python -m pytest tests/test_app.py -q
 
 cd D:\AI\Opendesign\apps\desktop-host
@@ -592,7 +592,7 @@ Expected: only historical specs/plans may mention old names as migration context
 - [ ] **Step 8: 提交短工具名 contract**
 
 ```powershell
-git add apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp/tools.py apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp/server.py apps/mcp-servers/dlubal-rfem/tests/test_app.py apps/desktop-host/src-tauri/tests/mcp_tool_visibility_tests.rs apps/desktop-host/src/test/commands.test.ts apps/desktop-host/src/test/PluginWorkspace.test.tsx apps/desktop-host/src/test/tool-fallback.test.tsx
+git add apps/mcp-providers/dlubal-rfem/dlubal_rfem_mcp/tools.py apps/mcp-providers/dlubal-rfem/dlubal_rfem_mcp/server.py apps/mcp-providers/dlubal-rfem/tests/test_app.py apps/desktop-host/src-tauri/tests/mcp_tool_visibility_tests.rs apps/desktop-host/src/test/commands.test.ts apps/desktop-host/src/test/PluginWorkspace.test.tsx apps/desktop-host/src/test/tool-fallback.test.tsx
 git commit -m "refactor: use official rfem mcp tool names"
 ```
 
@@ -601,9 +601,9 @@ git commit -m "refactor: use official rfem mcp tool names"
 ### Task 4: 官方式 Per-Tool 审计日志
 
 **Files:**
-- Modify: `apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp/logging_config.py`
-- Modify: `apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp/tools.py`
-- Modify: `apps/mcp-servers/dlubal-rfem/tests/test_app.py`
+- Modify: `apps/mcp-providers/dlubal-rfem/dlubal_rfem_mcp/logging_config.py`
+- Modify: `apps/mcp-providers/dlubal-rfem/dlubal_rfem_mcp/tools.py`
+- Modify: `apps/mcp-providers/dlubal-rfem/tests/test_app.py`
 
 **Interfaces:**
 - Produces: `setup_logging(level: str = "INFO", json_output: bool = True) -> None`
@@ -790,7 +790,7 @@ async def test_health_check_does_not_emit_tool_audit_log(
 Run:
 
 ```powershell
-cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem
+cd D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem
 uv run --extra test python -m pytest tests/test_app.py -q
 ```
 
@@ -798,7 +798,7 @@ Expected: audit tests fail until full `logging_config.py` and tool calls are imp
 
 - [ ] **Step 4: 实现 `logging_config.py`**
 
-Replace `apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp/logging_config.py`:
+Replace `apps/mcp-providers/dlubal-rfem/dlubal_rfem_mcp/logging_config.py`:
 
 ```python
 from __future__ import annotations
@@ -930,7 +930,7 @@ Do not add audit logging to `tool_health_check`.
 Run:
 
 ```powershell
-cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem
+cd D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem
 uv run --extra test python -m pytest tests/test_app.py -q
 ```
 
@@ -939,7 +939,7 @@ Expected: pass.
 - [ ] **Step 7: 提交审计日志**
 
 ```powershell
-git add apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp/logging_config.py apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp/tools.py apps/mcp-servers/dlubal-rfem/tests/test_app.py
+git add apps/mcp-providers/dlubal-rfem/dlubal_rfem_mcp/logging_config.py apps/mcp-providers/dlubal-rfem/dlubal_rfem_mcp/tools.py apps/mcp-providers/dlubal-rfem/tests/test_app.py
 git commit -m "feat: audit rfem mcp tool calls"
 ```
 
@@ -948,8 +948,8 @@ git commit -m "feat: audit rfem mcp tool calls"
 ### Task 5: 官方 RFEM 描述与 Orientation Preamble
 
 **Files:**
-- Modify: `apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp/tools.py`
-- Modify: `apps/mcp-servers/dlubal-rfem/tests/test_app.py`
+- Modify: `apps/mcp-providers/dlubal-rfem/dlubal_rfem_mcp/tools.py`
+- Modify: `apps/mcp-providers/dlubal-rfem/tests/test_app.py`
 
 **Interfaces:**
 - Produces: `RFEM_SCRIPT_TOOL_DESCRIPTION: str`
@@ -1050,7 +1050,7 @@ async def test_run_rfem_script_exposes_official_orientation_helpers(
 Run:
 
 ```powershell
-cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem
+cd D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem
 uv run --extra test python -m pytest tests/test_app.py -q
 ```
 
@@ -1153,7 +1153,7 @@ exec(_ORIENTATION_PREAMBLE + code, safe_globals, safe_globals)
 Run:
 
 ```powershell
-cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem
+cd D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem
 uv run --extra test python -m pytest tests/test_app.py -q
 ```
 
@@ -1162,7 +1162,7 @@ Expected: pass.
 - [ ] **Step 6: 提交官方描述和 preamble**
 
 ```powershell
-git add apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp/tools.py apps/mcp-servers/dlubal-rfem/tests/test_app.py
+git add apps/mcp-providers/dlubal-rfem/dlubal_rfem_mcp/tools.py apps/mcp-providers/dlubal-rfem/tests/test_app.py
 git commit -m "feat: align rfem script tool guidance"
 ```
 
@@ -1171,7 +1171,7 @@ git commit -m "feat: align rfem script tool guidance"
 ### Task 6: Introspection 官方回归测试补齐
 
 **Files:**
-- Modify: `apps/mcp-servers/dlubal-rfem/tests/test_introspection.py`
+- Modify: `apps/mcp-providers/dlubal-rfem/tests/test_introspection.py`
 
 **Interfaces:**
 - Consumes: `load_inspector() -> Callable[[str], str]`
@@ -1179,7 +1179,7 @@ git commit -m "feat: align rfem script tool guidance"
 
 - [ ] **Step 1: 添加 6 个官方回归测试**
 
-Append to `apps/mcp-servers/dlubal-rfem/tests/test_introspection.py`:
+Append to `apps/mcp-providers/dlubal-rfem/tests/test_introspection.py`:
 
 ```python
 def test_concrete_addon_keyword_search() -> None:
@@ -1225,7 +1225,7 @@ def test_tree_table_helpers_findable_by_topic() -> None:
 Run:
 
 ```powershell
-cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem
+cd D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem
 uv run --extra test python -m pytest tests/test_introspection.py -q
 ```
 
@@ -1234,7 +1234,7 @@ Expected: pass on machines with `dlubal.api.rfem`; skip on machines without RFEM
 - [ ] **Step 3: 提交 introspection 回归覆盖**
 
 ```powershell
-git add apps/mcp-servers/dlubal-rfem/tests/test_introspection.py
+git add apps/mcp-providers/dlubal-rfem/tests/test_introspection.py
 git commit -m "test: cover official rfem introspection cases"
 ```
 
@@ -1243,8 +1243,8 @@ git commit -m "test: cover official rfem introspection cases"
 ### Task 7: 文档同步
 
 **Files:**
-- Modify: `apps/mcp-servers/dlubal-rfem/README.md`
-- Modify: `docs/architecture/mcp-servers-architecture.md`
+- Modify: `apps/mcp-providers/dlubal-rfem/README.md`
+- Modify: `docs/architecture/mcp-providers-architecture.md`
 - Modify: `docs/architecture/windows-desktop-agent-core-loop.md`
 - Modify: `docs/current-architecture.md`
 - Inspect and modify when matched: `docs/architecture/desktop-host-tauri-architecture.md`
@@ -1256,7 +1256,7 @@ git commit -m "test: cover official rfem introspection cases"
 
 - [ ] **Step 1: 更新 RFEM README**
 
-In `apps/mcp-servers/dlubal-rfem/README.md`, replace current tools list with:
+In `apps/mcp-providers/dlubal-rfem/README.md`, replace current tools list with:
 
 ```markdown
 当前工具面收敛为官方最小闭环：
@@ -1269,7 +1269,7 @@ In `apps/mcp-servers/dlubal-rfem/README.md`, replace current tools list with:
 Update package layout:
 
 ```markdown
-apps/mcp-servers/dlubal-rfem/
+apps/mcp-providers/dlubal-rfem/
   pyproject.toml
   dlubal_rfem_mcp/
     __main__.py          # python -m dlubal_rfem_mcp entrypoint
@@ -1291,10 +1291,10 @@ Add audit note:
 
 - [ ] **Step 2: 更新 MCP servers architecture**
 
-In `docs/architecture/mcp-servers-architecture.md`, update current implementation bullets:
+In `docs/architecture/mcp-providers-architecture.md`, update current implementation bullets:
 
 ```markdown
-- `apps/mcp-servers/dlubal-rfem` 已存在，包含 `pyproject.toml`、`uv.lock`、`dlubal_rfem_mcp/` 和 tests；进程入口是 `python -m dlubal_rfem_mcp`。
+- `apps/mcp-providers/dlubal-rfem` 已存在，包含 `pyproject.toml`、`uv.lock`、`dlubal_rfem_mcp/` 和 tests；进程入口是 `python -m dlubal_rfem_mcp`。
 - `dlubal_rfem_mcp.__main__` 使用 FastMCP HTTP transport，默认 host 为 `127.0.0.1`，endpoint path 为 `/mcp`，端口从 `PORT` 环境变量读取，默认 `8765`。
 - `dlubal_rfem_mcp.tools.TOOL_NAMES` 当前列出 3 个 RFEM tools：`health_check`、`inspect_rfem_api`、`run_rfem_script`。
 ```
@@ -1324,7 +1324,7 @@ Runtime->>Proc: python -m dlubal_rfem_mcp with PORT
 In `docs/current-architecture.md`, update the RFEM completion bullet:
 
 ```markdown
-- 第一方 RFEM MCP server 已迁到 `apps/mcp-servers/dlubal-rfem` 的 `dlubal_rfem_mcp` 包，使用包内入口 `python -m dlubal_rfem_mcp` 启动 FastMCP HTTP `/mcp`，并暴露官方最小闭环 3 个 tools：`health_check`、`inspect_rfem_api`、`run_rfem_script`；tools 带有 FastMCP annotations/tags，并提供本地 `/opendesign/visibility/tools` custom route。
+- 第一方 RFEM MCP server 已迁到 `apps/mcp-providers/dlubal-rfem` 的 `dlubal_rfem_mcp` 包，使用包内入口 `python -m dlubal_rfem_mcp` 启动 FastMCP HTTP `/mcp`，并暴露官方最小闭环 3 个 tools：`health_check`、`inspect_rfem_api`、`run_rfem_script`；tools 带有 FastMCP annotations/tags，并提供本地 `/opendesign/visibility/tools` custom route。
 ```
 
 - [ ] **Step 4: 搜索并更新其他 active docs**
@@ -1332,7 +1332,7 @@ In `docs/current-architecture.md`, update the RFEM completion bullet:
 Run:
 
 ```powershell
-Select-String -Path 'D:\AI\Opendesign\docs\**\*.md','D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem\README.md' -Pattern 'dlubal_rfem_health_check|dlubal_rfem_run_rfem_script|dlubal_rfem_inspect_rfem_api|start server.py| server.py' -ErrorAction SilentlyContinue
+Select-String -Path 'D:\AI\Opendesign\docs\**\*.md','D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem\README.md' -Pattern 'dlubal_rfem_health_check|dlubal_rfem_run_rfem_script|dlubal_rfem_inspect_rfem_api|start server.py| server.py' -ErrorAction SilentlyContinue
 ```
 
 For active architecture/testing docs, replace old tool names and old entrypoint facts. Leave historical specs/plans untouched unless they claim to be current source of truth.
@@ -1340,7 +1340,7 @@ For active architecture/testing docs, replace old tool names and old entrypoint 
 - [ ] **Step 5: 提交文档同步**
 
 ```powershell
-git add apps/mcp-servers/dlubal-rfem/README.md docs/architecture/mcp-servers-architecture.md docs/architecture/windows-desktop-agent-core-loop.md docs/current-architecture.md
+git add apps/mcp-providers/dlubal-rfem/README.md docs/architecture/mcp-providers-architecture.md docs/architecture/windows-desktop-agent-core-loop.md docs/current-architecture.md
 git add docs/architecture/desktop-host-tauri-architecture.md docs/DEVELOPMENT_TESTING.md
 git commit -m "docs: update rfem mcp entrypoint and tools"
 ```
@@ -1363,7 +1363,7 @@ git commit -m "docs: update rfem mcp entrypoint and tools"
 Run:
 
 ```powershell
-cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem
+cd D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem
 uv run --extra test python -m pytest -q
 ```
 
@@ -1400,7 +1400,7 @@ Expected: pass. If local Rust test binaries block with the known `STATUS_ENTRYPO
 Run:
 
 ```powershell
-Select-String -Path 'D:\AI\Opendesign\apps\agent-server\**\*.py','D:\AI\Opendesign\apps\desktop-host\**\*','D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem\**\*','D:\AI\Opendesign\docs\**\*.md' -Pattern 'dlubal_rfem_health_check|dlubal_rfem_run_rfem_script|dlubal_rfem_inspect_rfem_api|python server.py|start server.py' -ErrorAction SilentlyContinue
+Select-String -Path 'D:\AI\Opendesign\apps\agent-server\**\*.py','D:\AI\Opendesign\apps\desktop-host\**\*','D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem\**\*','D:\AI\Opendesign\docs\**\*.md' -Pattern 'dlubal_rfem_health_check|dlubal_rfem_run_rfem_script|dlubal_rfem_inspect_rfem_api|python server.py|start server.py' -ErrorAction SilentlyContinue
 ```
 
 Expected: old tool names and old entrypoint are absent from runtime code, active tests, README, and active architecture docs. Historical specs/plans may retain old terms as historical context.
@@ -1422,7 +1422,7 @@ If graphify output is tracked and should be included, stage it with the code/doc
 
 ```powershell
 git status --short
-git add apps/mcp-servers/dlubal-rfem apps/desktop-host/src-tauri/src/services/rfem_runtime.rs apps/desktop-host/src-tauri/src/services/plugin_catalog.rs apps/desktop-host/src-tauri/tests apps/desktop-host/src/test docs/architecture docs/current-architecture.md
+git add apps/mcp-providers/dlubal-rfem apps/desktop-host/src-tauri/src/services/rfem_runtime.rs apps/desktop-host/src-tauri/src/services/plugin_catalog.rs apps/desktop-host/src-tauri/tests apps/desktop-host/src/test docs/architecture docs/current-architecture.md
 git commit -m "chore: verify rfem mcp tooling alignment"
 ```
 

@@ -12,8 +12,8 @@
 
 ## 文件结构
 
-- 修改 `apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp_server/app.py`：为每个 RFEM tool 增加 `ToolAnnotations`、tags、visibility snapshot helper 和本地 custom route。
-- 修改 `apps/mcp-servers/dlubal-rfem/tests/test_app.py`：覆盖 annotations、tags、FastMCP server-level visibility 和 local visibility control route。
+- 修改 `apps/mcp-providers/dlubal-rfem/dlubal_rfem_mcp_server/app.py`：为每个 RFEM tool 增加 `ToolAnnotations`、tags、visibility snapshot helper 和本地 custom route。
+- 修改 `apps/mcp-providers/dlubal-rfem/tests/test_app.py`：覆盖 annotations、tags、FastMCP server-level visibility 和 local visibility control route。
 - 修改 `apps/desktop-host/src-tauri/src/domain/mcp_server.rs`：增加可序列化的 visible tool / visibility update 数据结构。
 - 修改 `apps/desktop-host/src-tauri/src/services/health_check.rs`：把 MCP HTTP JSON-RPC helper 抽成可复用函数。
 - 新建 `apps/desktop-host/src-tauri/src/services/mcp_tool_visibility.rs`：调用 FastMCP 本地 visibility route。
@@ -43,12 +43,12 @@
 ### 任务 1：为 RFEM FastMCP Tools 增加 Annotations 和 Tags
 
 **文件：**
-- 修改：`apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp_server/app.py`
-- 修改：`apps/mcp-servers/dlubal-rfem/tests/test_app.py`
+- 修改：`apps/mcp-providers/dlubal-rfem/dlubal_rfem_mcp_server/app.py`
+- 修改：`apps/mcp-providers/dlubal-rfem/tests/test_app.py`
 
 - [ ] **步骤 1：先写失败测试**
 
-在 `apps/mcp-servers/dlubal-rfem/tests/test_app.py` 追加：
+在 `apps/mcp-providers/dlubal-rfem/tests/test_app.py` 追加：
 
 ```python
 @pytest.mark.asyncio
@@ -119,7 +119,7 @@ async def test_rfem_tools_have_visibility_group_tags(tmp_path: Path) -> None:
 - [ ] **步骤 2：运行测试，确认失败**
 
 ```powershell
-cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem
+cd D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem
 uv run --extra test python -m pytest tests/test_app.py -q
 ```
 
@@ -127,7 +127,7 @@ uv run --extra test python -m pytest tests/test_app.py -q
 
 - [ ] **步骤 3：增加 annotations helper**
 
-在 `apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp_server/app.py` 的 import 区增加：
+在 `apps/mcp-providers/dlubal-rfem/dlubal_rfem_mcp_server/app.py` 的 import 区增加：
 
 ```python
 from mcp.types import ToolAnnotations
@@ -200,7 +200,7 @@ TOOL_METADATA = {
 - [ ] **步骤 5：运行 RFEM MCP 测试**
 
 ```powershell
-cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem
+cd D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem
 uv run --extra test python -m pytest tests/test_app.py -q
 ```
 
@@ -209,15 +209,15 @@ uv run --extra test python -m pytest tests/test_app.py -q
 - [ ] **步骤 6：提交**
 
 ```powershell
-git add apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp_server/app.py apps/mcp-servers/dlubal-rfem/tests/test_app.py
+git add apps/mcp-providers/dlubal-rfem/dlubal_rfem_mcp_server/app.py apps/mcp-providers/dlubal-rfem/tests/test_app.py
 git commit -m "feat: annotate RFEM MCP tools"
 ```
 
 ### 任务 2：实现 FastMCP Server-Level Visibility Route
 
 **文件：**
-- 修改：`apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp_server/app.py`
-- 修改：`apps/mcp-servers/dlubal-rfem/tests/test_app.py`
+- 修改：`apps/mcp-providers/dlubal-rfem/dlubal_rfem_mcp_server/app.py`
+- 修改：`apps/mcp-providers/dlubal-rfem/tests/test_app.py`
 
 - [ ] **步骤 1：先写 visibility 失败测试**
 
@@ -288,7 +288,7 @@ async def test_visible_tool_snapshot_marks_visible_tools(tmp_path: Path) -> None
 - [ ] **步骤 2：运行测试，确认失败**
 
 ```powershell
-cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem
+cd D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem
 uv run --extra test python -m pytest tests/test_app.py::test_fastmcp_visibility_disable_and_enable_tool tests/test_app.py::test_visible_tool_snapshot_marks_visible_tools -q
 ```
 
@@ -373,7 +373,7 @@ async def app_visibility_snapshot(app: FastMCP) -> dict[str, Any]:
 - [ ] **步骤 5：运行 RFEM MCP 测试**
 
 ```powershell
-cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem
+cd D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem
 uv run --extra test python -m pytest tests/test_app.py -q
 ```
 
@@ -382,7 +382,7 @@ uv run --extra test python -m pytest tests/test_app.py -q
 - [ ] **步骤 6：提交**
 
 ```powershell
-git add apps/mcp-servers/dlubal-rfem/dlubal_rfem_mcp_server/app.py apps/mcp-servers/dlubal-rfem/tests/test_app.py
+git add apps/mcp-providers/dlubal-rfem/dlubal_rfem_mcp_server/app.py apps/mcp-providers/dlubal-rfem/tests/test_app.py
 git commit -m "feat: add RFEM MCP visibility route"
 ```
 
@@ -1699,7 +1699,7 @@ Not completed:
 - [ ] **步骤 3：运行完整验证**
 
 ```powershell
-cd D:\AI\Opendesign\apps\mcp-servers\dlubal-rfem
+cd D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem
 uv run --extra test python -m pytest -q
 
 cd D:\AI\Opendesign\apps\agent-server
