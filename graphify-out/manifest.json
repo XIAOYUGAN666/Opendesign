@@ -1135,8 +1135,8 @@
     "semantic_hash": ""
   },
   "docs/DEVELOPMENT_TESTING.md": {
-    "mtime": 1783484129.108799,
-    "ast_hash": "486cb6480abeb4a5ab6f3a1533243d35",
+    "mtime": 1783488802.7069466,
+    "ast_hash": "0dd6e0ca2fab246c7bbc9ee3e20c59be",
     "semantic_hash": ""
   },
   "docs/DOCS_GOVERNANCE.md": {
@@ -1165,8 +1165,8 @@
     "semantic_hash": ""
   },
   "docs/architecture/agent-server-architecture.md": {
-    "mtime": 1783434209.881706,
-    "ast_hash": "4d97e88a488792034aebb10a28dc8445",
+    "mtime": 1783488775.405496,
+    "ast_hash": "5809f59e7325a5f2d90e6b8c9b898b68",
     "semantic_hash": ""
   },
   "docs/architecture/desktop-host-frontend-architecture.md": {
@@ -1180,13 +1180,13 @@
     "semantic_hash": ""
   },
   "docs/architecture/windows-desktop-agent-core-loop.md": {
-    "mtime": 1783484572.5422833,
-    "ast_hash": "19214cc8cee463b4da3d062c51fe96ac",
+    "mtime": 1783488759.3896425,
+    "ast_hash": "c2f0294471cba0dbbc0013cae55475e6",
     "semantic_hash": ""
   },
   "docs/current-architecture.md": {
-    "mtime": 1783484572.540742,
-    "ast_hash": "8a2883983d997beabfacfb956e6fe5a6",
+    "mtime": 1783488793.4214926,
+    "ast_hash": "3c89ec6d8e470acf059d742346cf29c6",
     "semantic_hash": ""
   },
   "docs/development/python-environments.md": {
@@ -1515,8 +1515,8 @@
     "semantic_hash": ""
   },
   "apps/agent-server/tests/agent/test_params.py": {
-    "mtime": 1783417325.1193473,
-    "ast_hash": "494f47b45e080c5f46d6a605f0c1fd43",
+    "mtime": 1783488581.9398503,
+    "ast_hash": "ca8c06d93ab764557769c153833d4f95",
     "semantic_hash": ""
   },
   "apps/agent-server/tests/agent/test_permissions.py": {
@@ -1560,8 +1560,8 @@
     "semantic_hash": ""
   },
   "apps/agent-server/app/agent/params/coverage.py": {
-    "mtime": 1783434287.798799,
-    "ast_hash": "3dbd93c09c5e7e306f9831af64ac1f92",
+    "mtime": 1783488684.863265,
+    "ast_hash": "5e4cf7f01f95e940f920110b8ded6062",
     "semantic_hash": ""
   },
   "apps/agent-server/app/agent/params/backend/__init__.py": {
@@ -1590,8 +1590,8 @@
     "semantic_hash": ""
   },
   "apps/agent-server/app/agent/params/memory/__init__.py": {
-    "mtime": 1782983688.40815,
-    "ast_hash": "c3fb2969211e45dfc21ffdb622988edd",
+    "mtime": 1783488667.599293,
+    "ast_hash": "fadf13face03cf172d434882d51a6fd3",
     "semantic_hash": ""
   },
   "apps/agent-server/app/agent/params/middleware/__init__.py": {
@@ -1660,8 +1660,8 @@
     "semantic_hash": ""
   },
   "apps/agent-server/tests/agent/test_params_package_boundaries.py": {
-    "mtime": 1783082930.7917,
-    "ast_hash": "3f0536935bd406f845c35f5efb7fc6cc",
+    "mtime": 1783488607.569086,
+    "ast_hash": "f833067d2a75de5e9791c1e69e746f86",
     "semantic_hash": ""
   },
   "docs/superpowers/plans/2026-06-29-runtime-model-selection.md": {
@@ -1675,8 +1675,8 @@
     "semantic_hash": ""
   },
   "apps/agent-server/app/agent/params/backend/factory.py": {
-    "mtime": 1782983735.4149063,
-    "ast_hash": "f829b5fe18ea246a979bee87122e1437",
+    "mtime": 1783488673.479258,
+    "ast_hash": "5637715183738887acba29c8c609a430",
     "semantic_hash": ""
   },
   "apps/agent-server/app/agent/params/context_schema/schema.py": {
@@ -1715,8 +1715,8 @@
     "semantic_hash": ""
   },
   "apps/agent-server/app/agent/params/permissions/factory.py": {
-    "mtime": 1782724942.353734,
-    "ast_hash": "86ffc9f9439b5d8925229e0558afd850",
+    "mtime": 1783488679.2579293,
+    "ast_hash": "940c0411d8bb75ed34de5dcc8eae1208",
     "semantic_hash": ""
   },
   "apps/agent-server/app/agent/params/skills/factory.py": {
@@ -1855,8 +1855,8 @@
     "semantic_hash": ""
   },
   "apps/agent-server/app/agent/params/memory/constants.py": {
-    "mtime": 1782983688.40712,
-    "ast_hash": "99348220a3bb0889f0b48d5f7e2a7e5d",
+    "mtime": 1783488661.8175745,
+    "ast_hash": "48fb6c6927a335371ddc4fb0cfeb3cc4",
     "semantic_hash": ""
   },
   "apps/agent-server/app/agent/params/memory/factory.py": {
@@ -2332,6 +2332,11 @@
   "docs/superpowers/specs/2026-07-07-runtime-mcp-config-registry-design.md": {
     "mtime": 1783432265.2126632,
     "ast_hash": "f6373af4448d7e9b4da393c4e8eae8c7",
+    "semantic_hash": ""
+  },
+  "apps/agent-server/memories/AGENTS.md": {
+    "mtime": 1783488688.188013,
+    "ast_hash": "03a00a7fa0c5a34f0f7c3fc0910704d4",
     "semantic_hash": ""
   }
 }

@@ -47,8 +47,8 @@ Deep Agents
 
 当前实现状态：
 
-- 已落地：`make_agent`、model allowlist/runtime context、transient model retry middleware、仅覆盖 `web_search` 的 tool retry middleware、native read-only context tools、runtime MCP config loader 和 discovery/execution registry、FastMCP annotations-driven runtime MCP HITL policy、Desktop/Tauri 可见工具展示、MCP 运行日志查看和 FastMCP server-level visibility 控制、`CompositeBackend(default=StateBackend(), routes={"/skills/": FilesystemBackend(...), "/memories/": StoreBackend(...)})`、磁盘 `/skills/` 入口、Store-backed `/memories/AGENTS.md` memory 参数入口、一个 `context-researcher` subagent、mainline eval canary。
-- 预留或未完成：更多产品/领域 Deep Agents skills 尚未创建；结构化 artifact 输出当前未启用；Knowledge/RAG 只有占位 tool；自动长期记忆总结和写入策略、初始 memory 内容 seed、项目级 skill namespace、生产 auth/authorization、多用户 memory isolation、用户自管理任意 MCP server、remote MCP endpoints、per-session FastMCP visibility 和真实 RFEM E2E 仍需后续补齐。
+- 已落地：`make_agent`、model allowlist/runtime context、transient model retry middleware、仅覆盖 `web_search` 的 tool retry middleware、native read-only context tools、runtime MCP config loader 和 discovery/execution registry、FastMCP annotations-driven runtime MCP HITL policy、Desktop/Tauri 可见工具展示、MCP 运行日志查看和 FastMCP server-level visibility 控制、`CompositeBackend(default=StateBackend(), routes={"/skills/": FilesystemBackend(...), "/memories/": FilesystemBackend(...)})`、磁盘 `/skills/` 入口、只读磁盘 `/memories/AGENTS.md` memory 参数入口、一个 `context-researcher` subagent、mainline eval canary。
+- 预留或未完成：更多产品/领域 Deep Agents skills 尚未创建；结构化 artifact 输出当前未启用；Knowledge/RAG 只有占位 tool；项目级 skill namespace、生产 auth/authorization、多用户 memory isolation、用户自管理任意 MCP server、remote MCP endpoints、per-session FastMCP visibility 和真实 RFEM E2E 仍需后续补齐。
 
 ## Source Of Truth
 
@@ -132,7 +132,7 @@ sequenceDiagram
 
 Desktop thread list persistence 只通过 LangGraph threads API 保存 thread catalog metadata：title、archive 状态和 assistant-ui `custom`。消息历史、对话上下文、checkpoint、interrupt/resume 仍由 LangGraph `thread_id` 对应的 server checkpoint 负责；Desktop/Tauri 不复制消息、不维护自定义 agent 状态机，也不把 thread metadata 写入 Tauri 私有 process lifecycle state。
 
-长期 memory 在原型期通过 Deep Agents `memory=["/memories/AGENTS.md"]` 启用，并由 `CompositeBackend` 将 `/memories/` 路由到 LangGraph runtime-owned `StoreBackend`。当前只确定 memory 虚拟路径和 Store namespace，不初始化 `/memories/AGENTS.md` 内容，也不实现自动总结或静默写入。缺失 memory 文件在当前原型阶段是可接受状态；后续如果 Agent 通过文件工具写入 `/memories/AGENTS.md`，仍会遵守现有 `interrupt_on` 审批。
+当前主 Agent 的全局 memory 通过 Deep Agents `memory=["/memories/AGENTS.md"]` 启用，并由 `CompositeBackend` 将 `/memories/` 路由到 `apps/agent-server/memories` 的 `FilesystemBackend(root_dir=..., virtual_mode=True)`。`apps/agent-server/memories/AGENTS.md` 是单用户本地开发期的人工维护文件，所有本地 thread 共享读取同一份内容。`params/permissions` 对 `/memories/**` 配置 `FilesystemPermission(operations=["write"], mode="deny")`，按官方 read-only memory 语义允许读取但禁止 Agent 通过 `write_file` 或 `edit_file` 修改；当前不实现自动总结、静默写入或 Store-backed memory。
 
 ## Knowledge / RAG
 

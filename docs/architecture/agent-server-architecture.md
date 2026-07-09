@@ -70,13 +70,14 @@ apps/agent-server/
 
 - `agent.py` 只负责加载 settings、配置 observability、组装参数并调用 `create_deep_agent(**params)`。
 - `params/` 是 `create_deep_agent` 参数适配包，不是配置框架。`params/assembly.py` 组装 `model`、`tools`、`system_prompt`、`middleware`、`subagents`、`backend`、`skills`、filesystem `permissions`、`interrupt_on` 和 `context_schema`。根目录只保留官方 18 个参数目录；参数目录内部可以拆分服务该参数的实现文件。
-- `params/coverage.py` 固定官方 `create_deep_agent` 完整参数清单，并标记 `memory`、`state_schema`、`debug`、`name`、`cache` 等依赖官方默认，`checkpointer`、`store` 由 LangGraph Agent Server runtime 或后续官方 Store 集成负责。
+- `params/coverage.py` 固定官方 `create_deep_agent` 完整参数清单，并标记当前 active 参数、依赖官方默认的参数和 runtime-owned 参数；`checkpointer`、`store` 由 LangGraph Agent Server runtime 或后续官方 Store 集成负责。
 - `params/model/` 固定五个主线 model id，并默认只启用 `openai:gpt-5.4-mini-2026-03-17`；DeepSeek 只有设置 `OPENDESIGN_ENABLE_DEEPSEEK` 和 `OPENDESIGN_ENABLED_MODEL_IDS` 后才会进入运行。DeepSeek V4 thinking mode 兼容策略在 `DeepSeekReasoningChatModel` 内处理：保留 `tools` 和 assistant `reasoning_content` 回传，但从请求 payload 中移除 DeepSeek API 不支持的 `tool_choice`。
 - `params/middleware/runtime_mcp.py` 通过 `apps/agent-server/.mcp.json` 的 `mcpServers` 连接配置发现本地 MCP tools，并通过 run-scoped registry 限定 runtime MCP tool execution。RFEM 只是示例第一方 provider，不再是 Agent Server middleware 的硬编码 endpoint 或工具名来源。
 - `params/context_schema/` 定义 `AgentRuntimeContext`；`params/response_format/` 当前为空 facade，`response_format` 不传给主 Agent。结构化输出需等存在明确前端或评估消费者后，再按 Deep Agents 官方 `response_format` 路径单独启用。
 - `params/tools/` 是 `tools=` 参数 owner，当前只包含 native LangChain tools：read-only context status tool、未配置知识库时的 retriever 占位 tool，以及需要 `TAVILY_API_KEY` 的 `web_search` tool。
 - Deep Agents 磁盘 skills 的物理入口是 `apps/agent-server/skills/<skill-name>/SKILL.md`。当前已提供 `skills/agent/SKILL.md`，并由 `CompositeBackend(default=StateBackend(), routes={"/skills/": FilesystemBackend(...)})` 挂载到 Deep Agents 虚拟路径 `/skills/`。
-- `params/permissions/` 通过 `FilesystemPermission(operations=["write"], paths=["/skills/**"], mode="deny")` 禁止 agent 写入内置 skills。`app/agent/skills` 不再作为入口。
+- Deep Agents memory 的物理入口是 `apps/agent-server/memories/AGENTS.md`。当前主 Agent 通过 `memory=["/memories/AGENTS.md"]` 读取这份单用户本地全局 memory，并由 `CompositeBackend(default=StateBackend(), routes={"/memories/": FilesystemBackend(...)})` 挂载到 Deep Agents 虚拟路径 `/memories/`。
+- `params/permissions/` 通过 `FilesystemPermission(operations=["write"], paths=["/skills/**", "/memories/**"], mode="deny")` 禁止 agent 写入内置 skills 和人工维护 memory。`app/agent/skills` 不再作为入口。
 
 未完成或预留：
 
@@ -84,7 +85,7 @@ apps/agent-server/
 - 结构化 artifact 输出当前未启用；主 Agent 不产出 `structured_response`，后续如需要证据面板、风险列表或评估字段，应先设计具体消费者和 provider/model 能力策略。
 - Desktop/UI 用户自管理任意 MCP server、remote MCP endpoints 和 per-session FastMCP visibility 尚未落地；当前 Agent Server 只支持人工维护的本地 loopback `http` / `sse` MCP 连接配置。
 - 真实 RFEM E2E 仍需本机 RFEM 安装/授权和人工证据，自动化测试只覆盖 middleware、FastMCP app 和 mock 行为。
-- 长期 memory/store、项目级 skill namespace 和 production auth/authorization 仍待后续计划。
+- 项目级 skill namespace、production auth/authorization 和多用户 memory isolation 仍待后续计划。
 
 ## Runtime MCP
 

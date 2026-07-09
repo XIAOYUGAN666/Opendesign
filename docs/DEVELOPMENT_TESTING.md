@@ -230,7 +230,7 @@ http://127.0.0.1:2024
 
 ### `BlockingError: Blocking call to os.getcwd`
 
-LangGraph dev 默认会拦截 graph factory 或 graph 运行路径里的同步阻塞 I/O。Agent Server 的 Deep Agents backend 装配当前通过 `asyncio.to_thread(create_backend_param)` 构造磁盘 skills `FilesystemBackend`，避免 `Path.resolve()` 在事件循环线程触发 `os.getcwd` 阻塞检测。
+LangGraph dev 默认会拦截 graph factory 或 graph 运行路径里的同步阻塞 I/O。Agent Server 的 Deep Agents backend 装配当前通过 `asyncio.to_thread(create_backend_param)` 构造磁盘 skills 和 memory `FilesystemBackend`，避免 `Path.resolve()` 在事件循环线程触发 `os.getcwd` 阻塞检测。
 
 如果该错误重新出现，先运行：
 

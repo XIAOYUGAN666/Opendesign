@@ -4,7 +4,7 @@ from pathlib import Path
 import threading
 
 from deepagents import FilesystemPermission
-from deepagents.backends import CompositeBackend, FilesystemBackend, StateBackend, StoreBackend
+from deepagents.backends import CompositeBackend, FilesystemBackend, StateBackend
 import pytest
 from langchain.agents.middleware import ModelRetryMiddleware, ToolRetryMiddleware
 from langchain_core.tools import tool
@@ -17,7 +17,7 @@ from app.agent.params.coverage import (
     PARAMETER_COVERAGE,
     validate_assembled_params,
 )
-from app.agent.params.memory import DEFAULT_MEMORY_PATH, MEMORY_STORE_NAMESPACE
+from app.agent.params.memory import DEFAULT_MEMORY_PATH
 from app.agent.params.model import ModelEnvironment
 
 
@@ -163,7 +163,7 @@ async def test_backend_param_is_created_outside_event_loop_thread(
     assert observed["has_running_loop"] is False
 
 
-def test_memory_param_is_active_and_store_is_runtime_owned() -> None:
+def test_memory_param_is_active_and_filesystem_backed() -> None:
     assert PARAMETER_COVERAGE["memory"].status == "active"
     assert PARAMETER_COVERAGE["memory"].passed is True
     assert PARAMETER_COVERAGE["response_format"].status == "omitted_default"
@@ -173,10 +173,11 @@ def test_memory_param_is_active_and_store_is_runtime_owned() -> None:
 
 
 @pytest.mark.asyncio
-async def test_params_mount_disk_skills_through_official_backend(
+async def test_params_mount_disk_skills_and_memory_through_official_backend(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     params = await _assemble_params(monkeypatch)
+    agent_server_root = Path(__file__).resolve().parents[2]
 
     assert params["skills"] == ["/skills/"]
 
@@ -188,26 +189,29 @@ async def test_params_mount_disk_skills_through_official_backend(
     skills_backend = backend.routes["/skills/"]
     assert isinstance(skills_backend, FilesystemBackend)
     assert skills_backend.virtual_mode is True
-    assert skills_backend.cwd.resolve() == (Path(__file__).resolve().parents[2] / "skills").resolve()
+    assert skills_backend.cwd.resolve() == (agent_server_root / "skills").resolve()
 
     memory_backend = backend.routes["/memories/"]
-    assert isinstance(memory_backend, StoreBackend)
-    assert memory_backend._store is None
-    assert memory_backend._namespace(None) == MEMORY_STORE_NAMESPACE
+    assert isinstance(memory_backend, FilesystemBackend)
+    assert memory_backend.virtual_mode is True
+    assert memory_backend.cwd.resolve() == (agent_server_root / "memories").resolve()
+    assert (agent_server_root / "memories" / "AGENTS.md").is_file()
 
 
 @pytest.mark.asyncio
-async def test_params_keep_disk_skills_read_only(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_params_keep_disk_skills_and_memory_read_only(monkeypatch: pytest.MonkeyPatch) -> None:
     params = await _assemble_params(monkeypatch)
 
     permissions = params["permissions"]
-    assert any(
-        isinstance(permission, FilesystemPermission)
-        and permission.operations == ["write"]
-        and permission.paths == ["/skills/**"]
-        and permission.mode == "deny"
+    denied_write_paths = {
+        path
         for permission in permissions
-    )
+        if isinstance(permission, FilesystemPermission)
+        and permission.operations == ["write"]
+        and permission.mode == "deny"
+        for path in permission.paths
+    }
+    assert {"/skills/**", "/memories/**"} <= denied_write_paths
 
 
 def test_agent_skills_directory_uses_skill_md_layout() -> None:

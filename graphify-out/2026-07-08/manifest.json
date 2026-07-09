@@ -245,8 +245,8 @@
     "semantic_hash": ""
   },
   "apps/desktop-host/src-tauri/src/services/rfem_runtime.rs": {
-    "mtime": 1783411103.4989455,
-    "ast_hash": "1ce37fdc252f10280918649cab6b0db6",
+    "mtime": 1783484129.1047826,
+    "ast_hash": "5c141db751fe9b5b6b4187f6edfb7c60",
     "semantic_hash": ""
   },
   "apps/desktop-host/src-tauri/tauri.conf.json": {
@@ -275,8 +275,8 @@
     "semantic_hash": ""
   },
   "apps/desktop-host/src-tauri/tests/rfem_runtime_tests.rs": {
-    "mtime": 1783411239.3380053,
-    "ast_hash": "83db57d0312b4589590e7c1726ab2599",
+    "mtime": 1783484129.105784,
+    "ast_hash": "c6473b90d74da7a6b681bd40e3be9e5a",
     "semantic_hash": ""
   },
   "apps/desktop-host/src/App.tsx": {
@@ -565,8 +565,8 @@
     "semantic_hash": ""
   },
   "scripts/install-dlubal-pydantic-schema.ps1": {
-    "mtime": 1782636075.694406,
-    "ast_hash": "0c1f3a55e4257a1e94c062e675ace5af",
+    "mtime": 1783484132.3965275,
+    "ast_hash": "663ab098371aa3729e012a666b288408",
     "semantic_hash": ""
   },
   "scripts/smoke-core-loop.ps1": {
@@ -575,8 +575,8 @@
     "semantic_hash": ""
   },
   "scripts/sync-python-environments.ps1": {
-    "mtime": 1782636075.6974075,
-    "ast_hash": "1044d37bb6136817fbbccbf154b10019",
+    "mtime": 1783484132.3975282,
+    "ast_hash": "8a47c63bd9b94aa76e30290c7e61db06",
     "semantic_hash": ""
   },
   "skills-lock.json": {
@@ -1120,8 +1120,8 @@
     "semantic_hash": "4354488c717930bba67c51af938aefd0"
   },
   "AGENTS.md": {
-    "mtime": 1783244793.2693186,
-    "ast_hash": "d7f52cbc7993a4f47a8464514586cb2f",
+    "mtime": 1783484392.9345763,
+    "ast_hash": "8affaa733eccbd24ac114dcb1367815f",
     "semantic_hash": ""
   },
   "apps/desktop-host/index.html": {
@@ -1135,33 +1135,33 @@
     "semantic_hash": ""
   },
   "docs/DEVELOPMENT_TESTING.md": {
-    "mtime": 1783434270.0994558,
-    "ast_hash": "33a3d4cf3dec4332e290052577055237",
+    "mtime": 1783484129.108799,
+    "ast_hash": "486cb6480abeb4a5ab6f3a1533243d35",
     "semantic_hash": ""
   },
   "docs/DOCS_GOVERNANCE.md": {
-    "mtime": 1783244793.2718313,
-    "ast_hash": "35da50c993d2678d088ff63855353590",
+    "mtime": 1783484398.9169266,
+    "ast_hash": "be94cf6bd5174de4aea15267252373dd",
     "semantic_hash": ""
   },
   "docs/DOCS_UPDATE_PLAYBOOK.md": {
-    "mtime": 1783402374.9470296,
-    "ast_hash": "f44300b44ef0542bf8b89b579f79e7c0",
+    "mtime": 1783484129.109784,
+    "ast_hash": "a92ef507276dc09d71cf40df85cbb9d8",
     "semantic_hash": ""
   },
   "docs/README.md": {
-    "mtime": 1782636075.6799073,
-    "ast_hash": "a1751c2eef06a1af01ff7f2eec53ce79",
+    "mtime": 1783484392.9356465,
+    "ast_hash": "a72b0e9153c56ced4991e0ecd3f61d7d",
     "semantic_hash": ""
   },
   "docs/architecture/README.md": {
-    "mtime": 1783402374.9480286,
-    "ast_hash": "0f29fabe7b0ee1c2a450125a49611400",
+    "mtime": 1783484129.11178,
+    "ast_hash": "d1d4b1b01848eeb07191ecbf2aecfe0f",
     "semantic_hash": ""
   },
   "docs/architecture/agent-harness-contract.md": {
-    "mtime": 1783434223.273749,
-    "ast_hash": "8f5f090d4f2d013c94b70b2b60825bf9",
+    "mtime": 1783484129.1127813,
+    "ast_hash": "8ce536743c3b91999e59c9699474263d",
     "semantic_hash": ""
   },
   "docs/architecture/agent-server-architecture.md": {
@@ -1180,18 +1180,18 @@
     "semantic_hash": ""
   },
   "docs/architecture/windows-desktop-agent-core-loop.md": {
-    "mtime": 1783434185.6002753,
-    "ast_hash": "801fe82a4cc5e814d0f9d6ef70565df2",
+    "mtime": 1783484572.5422833,
+    "ast_hash": "19214cc8cee463b4da3d062c51fe96ac",
     "semantic_hash": ""
   },
   "docs/current-architecture.md": {
-    "mtime": 1783434257.3775225,
-    "ast_hash": "46392cbb2b8c27c7bd53c3d664cdd41b",
+    "mtime": 1783484572.540742,
+    "ast_hash": "8a2883983d997beabfacfb956e6fe5a6",
     "semantic_hash": ""
   },
   "docs/development/python-environments.md": {
-    "mtime": 1782917038.252297,
-    "ast_hash": "eba335008dda1951b5a6dd755bccc4d3",
+    "mtime": 1783484129.1157823,
+    "ast_hash": "470b952281c54afcb37b873fc83b8949",
     "semantic_hash": ""
   },
   "docs/superpowers/README.md": {
@@ -1200,9 +1200,9 @@
     "semantic_hash": "1fd3d54dc96383652014999848ddf6fd"
   },
   "docs/superpowers/plans/2026-06-17-windows-desktop-agent-core-loop-implementation.md": {
-    "mtime": 1782110655.3964303,
-    "ast_hash": "5cbad98f89f950cde30f8b1b9d24deb3",
-    "semantic_hash": "5cbad98f89f950cde30f8b1b9d24deb3"
+    "mtime": 1783484129.1187847,
+    "ast_hash": "69314b59e77b57d088b61faf0167f4a6",
+    "semantic_hash": ""
   },
   "docs/superpowers/plans/2026-06-21-agent-server-core-implementation.md": {
     "mtime": 1782033743.0827157,
@@ -1220,9 +1220,9 @@
     "semantic_hash": "66abb6b9492ab72bb3aa8eea8fc3310a"
   },
   "docs/superpowers/plans/2026-06-21-dlubal-rfem-mcp-composer-ui-implementation.md": {
-    "mtime": 1782110570.8862002,
-    "ast_hash": "c73745abff6c79064d6d2c2c9568fbaa",
-    "semantic_hash": "c73745abff6c79064d6d2c2c9568fbaa"
+    "mtime": 1783484129.1197848,
+    "ast_hash": "3bd9f4361672f8e9319ebe9d9fbfea2b",
+    "semantic_hash": ""
   },
   "docs/superpowers/plans/2026-06-22-agent-tool-architecture-implementation.md": {
     "mtime": 1782197240.5409005,
@@ -1230,9 +1230,9 @@
     "semantic_hash": "e27230f4d89139f288782a8d31cb10ab"
   },
   "docs/superpowers/plans/2026-06-22-claude-style-navigation-plugin-management-implementation.md": {
-    "mtime": 1782121069.2910824,
-    "ast_hash": "1cd30fefc79b6d48b5dae9b18f862b9c",
-    "semantic_hash": "1cd30fefc79b6d48b5dae9b18f862b9c"
+    "mtime": 1783484129.120797,
+    "ast_hash": "abca08585d75bd0152754493d51b2f63",
+    "semantic_hash": ""
   },
   "docs/superpowers/plans/2026-06-22-composer-single-row-controls-implementation.md": {
     "mtime": 1782119023.9801338,
@@ -1250,14 +1250,14 @@
     "semantic_hash": "51cc768751773cf213aa9c9bc58d173d"
   },
   "docs/superpowers/plans/2026-06-24-agent-harness-governance-platform-target-architecture-completion.md": {
-    "mtime": 1782278026.5724864,
-    "ast_hash": "d19799a500f0d0547171aff0d4766631",
-    "semantic_hash": "d19799a500f0d0547171aff0d4766631"
+    "mtime": 1783484129.1227856,
+    "ast_hash": "d219983fee78d4d23762736433b47c15",
+    "semantic_hash": ""
   },
   "docs/superpowers/specs/2026-06-17-windows-desktop-agent-architecture-design.md": {
-    "mtime": 1782110570.8881938,
-    "ast_hash": "c8bd0e496b1973b0e37510929a5e682b",
-    "semantic_hash": "c8bd0e496b1973b0e37510929a5e682b"
+    "mtime": 1783484129.132447,
+    "ast_hash": "fbc665135d9b7fb616bc0403b316b75d",
+    "semantic_hash": ""
   },
   "docs/superpowers/specs/2026-06-21-agent-server-mvp-design.md": {
     "mtime": 1782030286.5230608,
@@ -1265,9 +1265,9 @@
     "semantic_hash": "5b497fab5b15ec23f0b58b22c050fa6e"
   },
   "docs/superpowers/specs/2026-06-21-dlubal-rfem-mcp-composer-ui-design.md": {
-    "mtime": 1782117606.3777075,
-    "ast_hash": "af6282fd045dd887b333eb4edad0b657",
-    "semantic_hash": "af6282fd045dd887b333eb4edad0b657"
+    "mtime": 1783484129.1340473,
+    "ast_hash": "3f9af0bd66c988993f224e1435d3dc3b",
+    "semantic_hash": ""
   },
   "docs/superpowers/specs/2026-06-22-agent-tool-architecture-design.md": {
     "mtime": 1782197106.2635787,
@@ -1310,13 +1310,13 @@
     "semantic_hash": ""
   },
   "docs/superpowers/specs/2026-06-26-rfem-governed-workflow-mvp-design.md": {
-    "mtime": 1782460678.9707537,
-    "ast_hash": "cfeddea52bd8e205e943e9d05ab33f25",
+    "mtime": 1783484129.137395,
+    "ast_hash": "001c3f2a7a8deb9c27402d622bc4d464",
     "semantic_hash": ""
   },
   "docs/superpowers/plans/2026-06-26-agent-system-four-layer-triage.md": {
-    "mtime": 1782474273.5067985,
-    "ast_hash": "771da53dae73337af3ad8eb0ef7bee1a",
+    "mtime": 1783484129.1237855,
+    "ast_hash": "47ce0e2ae6a4f59af07b1c9dbf7925f5",
     "semantic_hash": ""
   },
   ".superpowers/brainstorm/codex-141276-1782537835/content/mainline-boundary-zh.html": {
@@ -1350,8 +1350,8 @@
     "semantic_hash": ""
   },
   "docs/superpowers/specs/2026-06-26-four-layer-agent-mainline-design.md": {
-    "mtime": 1783402428.1591353,
-    "ast_hash": "6ce05b5fa7fde84a7a22eaa1c24c7a44",
+    "mtime": 1783484129.1360545,
+    "ast_hash": "c89ff30b8d3d762cc795df36fd60090e",
     "semantic_hash": ""
   },
   "docs/superpowers/plans/2026-06-27-agent-server-mainline-foundation.md": {
@@ -1365,18 +1365,18 @@
     "semantic_hash": ""
   },
   "docs/superpowers/plans/2026-06-27-langchain-oss-mainline-plan-index.md": {
-    "mtime": 1783402428.157133,
-    "ast_hash": "f8fc86e502cddc639f3ddcb192b9e312",
+    "mtime": 1783484129.1247852,
+    "ast_hash": "063af6dfdd4d821259f0324103744c3c",
     "semantic_hash": ""
   },
   "docs/superpowers/plans/2026-06-27-mainline-cleanup-eval-acceptance.md": {
-    "mtime": 1783402374.949028,
-    "ast_hash": "cb81aace1863e4386dbb4dfc4ee6b8a9",
+    "mtime": 1783484129.126788,
+    "ast_hash": "c2efc24eaa56a0bb816c0f8f8cf3557c",
     "semantic_hash": ""
   },
   "docs/superpowers/plans/2026-06-27-mcp-desktop-control-plane-e2e.md": {
-    "mtime": 1783402428.1581337,
-    "ast_hash": "6f0c96219de45903c09245ee49c2dd3d",
+    "mtime": 1783484129.1277852,
+    "ast_hash": "8b5bb083cbcecc0fe4dc4b68ca39d248",
     "semantic_hash": ""
   },
   "apps/agent-server/tests/__init__.py": {
@@ -1445,8 +1445,8 @@
     "semantic_hash": ""
   },
   "docs/superpowers/evidence/mainline-local-mvp-evidence.md": {
-    "mtime": 1783402219.8373854,
-    "ast_hash": "3e4f829acc2400820e9b2d3946a0b3a3",
+    "mtime": 1783484129.1167808,
+    "ast_hash": "4244b1fe0827d866be46994b00a41de9",
     "semantic_hash": ""
   },
   "docs/superpowers/evidence/dlubal-rfem-mcp-e2e-local-attempt-2026-06-28.md": {
@@ -1475,13 +1475,13 @@
     "semantic_hash": ""
   },
   "apps/mcp-providers/dlubal-rfem/README.md": {
-    "mtime": 1783411750.462649,
-    "ast_hash": "ae76d5d7915a8f4c08003f2faa8f914c",
+    "mtime": 1783484129.1077874,
+    "ast_hash": "93c1c1b2616fe9bf6d3dd4b23211613e",
     "semantic_hash": ""
   },
   "docs/architecture/mcp-providers-architecture.md": {
-    "mtime": 1783434234.0371757,
-    "ast_hash": "a305dc675722584e621d7ca13f077c2c",
+    "mtime": 1783484392.9326844,
+    "ast_hash": "fc26b8c21fb014ebc3a8d607afd4e547",
     "semantic_hash": ""
   },
   "apps/agent-server/app/agent/agent.py": {
@@ -1840,18 +1840,18 @@
     "semantic_hash": ""
   },
   ".agents/skills/managed-deep-agents/SKILL.md": {
-    "mtime": 1782794690.667377,
-    "ast_hash": "639f6915bde54ac156ea4c57b0957b47",
+    "mtime": 1783484129.1017807,
+    "ast_hash": "1a5d563fe8cee08a98381931b5d758a7",
     "semantic_hash": ""
   },
   "docs/superpowers/plans/2026-07-01-runtime-mcp-tool-registration.md": {
-    "mtime": 1783402428.1601336,
-    "ast_hash": "10e14138332e6acc203d97179fce97dc",
+    "mtime": 1783484129.1297848,
+    "ast_hash": "dcfca113bf10dda4f563ada4005b5908",
     "semantic_hash": ""
   },
   "docs/superpowers/specs/2026-07-01-runtime-mcp-tool-registration-design.md": {
-    "mtime": 1783402428.162138,
-    "ast_hash": "232e48da20e0cd84ad8817feca0a897f",
+    "mtime": 1783484129.1388795,
+    "ast_hash": "7115f73505a74238bba9ffc2c006100a",
     "semantic_hash": ""
   },
   "apps/agent-server/app/agent/params/memory/constants.py": {
@@ -2160,8 +2160,8 @@
     "semantic_hash": ""
   },
   "CONTEXT-MAP.md": {
-    "mtime": 1783244857.5977747,
-    "ast_hash": "1d3d735d84c94219ed66950d28e4a043",
+    "mtime": 1783484392.9332266,
+    "ast_hash": "7ff6b6eccc7ba11645ed75eec14cc146",
     "semantic_hash": ""
   },
   "apps/agent-server/CONTEXT.md": {
@@ -2175,13 +2175,13 @@
     "semantic_hash": ""
   },
   "apps/mcp-providers/CONTEXT.md": {
-    "mtime": 1783244528.3732617,
-    "ast_hash": "dd1f76a80e1bc3f1d2fb3eed6f952f3e",
+    "mtime": 1783484392.9316423,
+    "ast_hash": "406475cf65b71603cbc4b20de540b64f",
     "semantic_hash": ""
   },
   "docs/agents/domain.md": {
-    "mtime": 1783244793.2707334,
-    "ast_hash": "9f8519165fd5c72ee7f3a9d16c71fbf8",
+    "mtime": 1783484392.936172,
+    "ast_hash": "02fa52cfcbe5fc1c25e0ab4892c872b2",
     "semantic_hash": ""
   },
   "docs/agents/issue-tracker.md": {
@@ -2290,13 +2290,13 @@
     "semantic_hash": ""
   },
   "docs/superpowers/plans/2026-07-07-rfem-mcp-official-tooling-alignment.md": {
-    "mtime": 1783410434.0733566,
-    "ast_hash": "f20605d5a8d26e3928fab706eb673b5c",
+    "mtime": 1783484129.1307864,
+    "ast_hash": "707fd0b0e899be8cb884e7cd9d0e7ad9",
     "semantic_hash": ""
   },
   "docs/superpowers/specs/2026-07-07-rfem-mcp-official-tooling-alignment-design.md": {
-    "mtime": 1783409650.2567968,
-    "ast_hash": "d5ceeccee04aa3941e4a85c5d9650fc7",
+    "mtime": 1783484129.1398554,
+    "ast_hash": "5825166f5af5f937d50394ee974f7966",
     "semantic_hash": ""
   },
   "apps/agent-server/app/agent/params/middleware/retry.py": {
