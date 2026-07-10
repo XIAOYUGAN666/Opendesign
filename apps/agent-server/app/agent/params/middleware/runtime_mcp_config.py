@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from dataclasses import dataclass
@@ -41,7 +42,7 @@ class RuntimeMCPConfigSnapshot:
 
 
 def default_mcp_config_path() -> Path:
-    return Path(__file__).resolve().parents[4] / ".mcp.json"
+    return Path(__file__).parents[4] / ".mcp.json"
 
 
 def create_local_mcp_http_client(
@@ -163,6 +164,9 @@ class RuntimeMCPConfigSource:
             self.logger.info("No runtime MCP config found at %s", snapshot.path)
         self._snapshot = snapshot
         return snapshot
+
+    async def aget_snapshot(self) -> RuntimeMCPConfigSnapshot:
+        return await asyncio.to_thread(self.get_snapshot)
 
 
 def build_mcp_server_config(server: RuntimeMCPServerConfig) -> dict[str, Any]:

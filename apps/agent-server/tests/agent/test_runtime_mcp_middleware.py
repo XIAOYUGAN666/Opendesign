@@ -55,6 +55,20 @@ class FakeConfigSource:
     def get_snapshot(self) -> RuntimeMCPConfigSnapshot:
         return self.snapshot
 
+    async def aget_snapshot(self) -> RuntimeMCPConfigSnapshot:
+        return self.snapshot
+
+
+class AsyncOnlyConfigSource:
+    def __init__(self, snapshot: RuntimeMCPConfigSnapshot) -> None:
+        self.snapshot = snapshot
+
+    def get_snapshot(self) -> RuntimeMCPConfigSnapshot:
+        raise AssertionError("discover_registry must use async config loading")
+
+    async def aget_snapshot(self) -> RuntimeMCPConfigSnapshot:
+        return self.snapshot
+
 
 class FakeClient:
     def __init__(
@@ -137,6 +151,26 @@ async def test_discover_registry_collects_tools_by_server() -> None:
     assert entry.transport == "http"
     assert entry.url == "http://127.0.0.1:8765/mcp"
     assert entry.tool is dynamic_tool
+
+
+@pytest.mark.asyncio
+async def test_discover_registry_loads_config_asynchronously() -> None:
+    server = RuntimeMCPServerConfig(
+        name="dlubal_rfem",
+        transport="http",
+        url="http://127.0.0.1:8765/mcp",
+    )
+    middleware = RuntimeMCPToolsMiddleware(
+        config_source=AsyncOnlyConfigSource(snapshot_with_servers(server)),
+        client_factory=lambda connections: FakeClient(
+            server_name=next(iter(connections)),
+            tools_by_server={"dlubal_rfem": []},
+        ),
+    )
+
+    registry = await middleware.discover_registry()
+
+    assert registry.tools_by_name == {}
 
 
 @pytest.mark.asyncio
@@ -377,6 +411,37 @@ def test_reject_decision_returns_tool_message() -> None:
     assert "rejected" in str(result.content).lower()
 
 
+@pytest.mark.parametrize(
+    "resume_payload, match",
+    [
+        ({}, "decisions"),
+        ({"decisions": []}, "decisions"),
+        ("Approved by user", "expected a dict"),
+        ({"decisions": ["approve"]}, "expected a dict"),
+    ],
+)
+def test_invalid_resume_payload_raises_hitl_decision_error(
+    resume_payload: Any,
+    match: str,
+) -> None:
+    middleware = RuntimeMCPToolsMiddleware(interrupt_fn=lambda payload: resume_payload)
+
+    with pytest.raises(HITLDecisionError, match=match):
+        middleware.apply_human_decision(
+            tool_call={
+                "name": "dynamic_tool",
+                "args": {},
+                "id": "call-1",
+                "type": "tool_call",
+            },
+            policy=McpReviewPolicy(
+                should_interrupt=True,
+                allowed_decisions=("approve", "reject"),
+            ),
+            metadata={"title": "Dynamic Tool"},
+        )
+
+
 def test_respond_decision_is_invalid_for_runtime_mcp_tools() -> None:
     middleware = RuntimeMCPToolsMiddleware(
         interrupt_fn=lambda payload: {"decisions": [{"type": "respond"}]},
@@ -396,6 +461,39 @@ def test_respond_decision_is_invalid_for_runtime_mcp_tools() -> None:
             ),
             metadata={"title": "Dynamic Tool"},
         )
+
+
+def test_edit_decision_updates_tool_args() -> None:
+    middleware = RuntimeMCPToolsMiddleware(
+        interrupt_fn=lambda payload: {
+            "decisions": [
+                {
+                    "type": "edit",
+                    "edited_action": {
+                        "name": "dynamic_tool",
+                        "args": {"value": 2},
+                    },
+                }
+            ]
+        },
+    )
+
+    result = middleware.apply_human_decision(
+        tool_call={
+            "name": "dynamic_tool",
+            "args": {"value": 1},
+            "id": "call-1",
+            "type": "tool_call",
+        },
+        policy=McpReviewPolicy(
+            should_interrupt=True,
+            allowed_decisions=("approve", "edit", "reject"),
+        ),
+        metadata={"title": "Dynamic Tool"},
+    )
+
+    assert isinstance(result, dict)
+    assert result["args"] == {"value": 2}
 
 
 def test_edit_cannot_change_tool_name() -> None:

@@ -103,7 +103,7 @@ class RuntimeMCPToolsMiddleware(AgentMiddleware):
         return registry
 
     async def discover_registry(self) -> RuntimeMCPRegistry:
-        snapshot = self.config_source.get_snapshot()
+        snapshot = await self.config_source.aget_snapshot()
         entries: dict[str, RuntimeMCPToolEntry] = {}
         for server in snapshot.servers:
             connections = {server.name: build_mcp_server_config(server)}
@@ -195,8 +195,24 @@ class RuntimeMCPToolsMiddleware(AgentMiddleware):
             metadata=metadata,
         )
         resume = self.interrupt_fn(payload)
-        decisions = resume.get("decisions", []) if isinstance(resume, dict) else []
-        decision = decisions[0] if decisions else {"type": "reject"}
+        if not isinstance(resume, dict):
+            raise HITLDecisionError(
+                "Invalid runtime MCP HITL resume payload: expected a dict "
+                "with non-empty decisions"
+            )
+
+        decisions = resume.get("decisions")
+        if not isinstance(decisions, list) or not decisions:
+            raise HITLDecisionError(
+                "Invalid runtime MCP HITL resume payload: expected non-empty "
+                "decisions"
+            )
+
+        decision = decisions[0]
+        if not isinstance(decision, dict):
+            raise HITLDecisionError(
+                "Invalid runtime MCP HITL decision: expected a dict"
+            )
         decision_type = decision.get("type")
 
         if decision_type not in policy.allowed_decisions:

@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-07-08
+Last Updated: 2026-07-10
 
 本文档描述当前 Windows 桌面智能体主线闭环。后端主线已经迁到 LangGraph Agent Server + Deep Agents：Desktop Host / assistant-ui 表达用户意图和展示状态，Tauri 管理本地 MCP server 生命周期，Agent Server 导出的 `agent` 是通过 `create_deep_agent(...)` 组装的 LangChain OSS mainline。
 
@@ -42,6 +42,7 @@ Deep Agents
 - Agent Server 由 LangGraph API 以异步 stream run 执行主线；参与模型调用或工具调用的 runtime middleware 只实现 LangChain async hooks（如 `awrap_model_call` / `awrap_tool_call`），不把同步 `wrap_model_call` 作为当前主线兼容入口。
 - `apps/agent-server/app/agent/params/` 是 `create_deep_agent` 参数适配包：`assembly.py` 唯一汇总 kwargs，`coverage.py` 覆盖官方完整参数签名，根目录只保留官方 18 个参数目录，参数目录内部文件只服务对应参数；它不是自研配置框架、连接器层或 workflow 系统。
 - 对第一方本地 MCP provider，Agent Server 从 `apps/agent-server/.mcp.json` 读取官方形态 `mcpServers` 连接配置，只接受 loopback `http` / `sse` endpoint，并通过 `langchain-mcp-adapters` 在模型调用和工具调用运行时发现/执行当前 MCP `tools/list` 可见的工具。Desktop/Tauri 仍是唯一的本地进程管理者，并通过本地 FastMCP custom route 控制 server-side tool visibility。Agent Server 不读取 Desktop Host runtime state，也不通过 `.mcp.json` 管理工具级 enable/disable。
+- Runtime MCP discovery 读取 `.mcp.json` 配置快照时必须使用 async 入口，并将本地文件系统 `exists/stat/read_text` 放到线程中执行，避免 LangGraph dev 的 ASGI 事件循环触发 blocking I/O 检测。
 - Agent Server 访问本地 loopback MCP endpoint 时使用不读取环境/系统代理的 HTTP client，避免 Windows 系统代理把 `127.0.0.1` MCP Streamable HTTP 请求转发到外部代理并导致 `502 Bad Gateway`。
 - 已删除的旧控制面和 RFEM 默认入口不是当前主线事实来源。
 
@@ -61,12 +62,13 @@ Desktop Host 侧的本地 MCP server 生命周期管理不得替代 Agent Server
 - Desktop renderer 使用 `@assistant-ui/react-langchain` 的 `useStreamRuntime` 连接 `http://127.0.0.1:2024`，`assistantId` 固定为 `agent`。
 - Desktop renderer 通过 `unstable_threadListAdapter` 接入本地 `LangGraphThreadListAdapter`，使用 `@langchain/langgraph-sdk` 的 official `threads.search/create/get/update/delete` API 持久化线程列表元数据。adapter 只管理 thread catalog、title、archive/delete 和 `custom` metadata，不保存消息正文；`remoteId` 和 `externalId` 都映射到 LangGraph `thread_id`。
 - 新 thread 首轮提交时，`@langchain/react` 可能先自建 LangGraph `thread_id`；Desktop renderer 必须通过 `onThreadId` 捕获该 id，并让 `LangGraphThreadListAdapter.initialize()` 采纳同一个 thread，而不是额外创建第二个 LangGraph thread。后续消息、title/custom metadata、interrupt/resume 都必须继续使用同一个 `thread_id`。
+- Desktop renderer 读取 HITL 时优先使用 `@assistant-ui/react-langchain` 的 live interrupt projection；若当前 thread 已停止且该 projection 为空，则只读查询同一 `thread_id` 的 official `threads.getState()`，从 `tasks[].interrupts` 恢复 checkpoint 中实际 pending 的 interrupt。该恢复路径不写入消息、tool result 或 Agent state。
 - Desktop renderer 启动时通过 Tauri `start_agent_server` 静默请求本地 LangGraph Agent Server；如果 `127.0.0.1:2024/ok` 已经健康，则复用现有进程。启动失败不在 UI 展示 Agent Server 状态，也不自动重试。
 - 前端不再依赖 `@assistant-ui/react-langgraph`、`@assistant-ui/react-markdown`、`assistant-stream` 或自定义 LangGraph stream/thread adapter。
 - Model Selector 只展示后端当前启用的 allowlist model id，并把选择写入 assistant-ui `runConfig.custom` 的扁平字段：`model`、`reasoning_effort` 和 `feature_flags`。当前链路是 `ModelSelector -> runConfig.custom -> @assistant-ui/react-langchain -> config.configurable -> LangGraph v1 runtime context -> request.runtime.context`；前端不使用 `config.modelName`，不支持旧的 `runConfig.custom.context` / `runConfig.context`，也不维护自定义 `@langchain/react` context bridge。每个 thread 的 model/search UI 偏好通过 assistant-ui `thread.custom` 写入 LangGraph thread `metadata.custom`，用于刷新或重开后的 UI 恢复。
 - assistant 文本使用 `@assistant-ui/react-streamdown` 和 Streamdown 插件渲染；reasoning 与 tool-call UI 使用 assistant-ui 官方 `MessagePrimitive.GroupedParts`、Reasoning、ToolGroup 和 ToolFallback。
 - Deep Agents todo list 来自 LangChain stream state 的 `todos`，frontend 不维护自研 todo store。
-- interrupt resume 使用 `@assistant-ui/react-langchain` 的 interrupt hooks 和 LangGraph SDK `Command` payload 的 `resume` 语义。
+- interrupt resume 使用 `@assistant-ui/react-langchain` 的 interrupt hooks 和 LangGraph SDK `Command` payload 的 `resume` 语义。ToolFallback approval 不得用 synthetic `ToolMessage` / `addResult("Approved by user")` 代替 HITL resume；LangGraph HITL 必须通过 `respond` / `respondAll` 提交 `{ decisions: [...] }`，并在 resume options 中继续携带 `runConfig.custom` 对应的 `config.configurable`。Desktop 在 `thread.runStart` 时按 assistant-ui thread 记录该次有效 `runConfig`，HITL resume 优先使用该快照；仅在应用刷新后没有快照时才回退当前 composer 配置。
 
 ### MCP Server 控制面边界
 
@@ -125,6 +127,8 @@ sequenceDiagram
 ## HITL
 
 软件写入、执行、导出等高风险操作必须通过 LangChain/Deep Agents 官方 HITL / interrupt-resume 语义。内置文件写入工具仍由静态 `interrupt_on` 覆盖；Runtime MCP tools 由 FastMCP `ToolAnnotations` 推导 runtime review policy：read-only tools 不中断，非破坏性写入允许 approve/edit/reject，破坏性或未知风险工具允许 approve/reject。前端只提交 approve/edit/reject/respond，后端按当前 tool call 和 annotations 决定是否执行。
+
+Desktop confirmation panel 必须展示每个有效的 pending HITL（包括单个 action），使用户不依赖某一条 tool-call 行的临时状态。ToolFallback 只有在存在 assistant-ui native `interrupt`/`approval` primitive 或能唯一匹配 live LangGraph HITL action 时才展示内联确认；普通 `requires-action: tool-calls` 状态不得渲染 Allow/Deny。协议仍然是 LangGraph HITL resume：单个 interrupt 使用 `respond({ decisions })`，同一 checkpoint 的多个 pending interrupt 使用 `respondAll({ [interruptId]: { decisions } })`。Runtime MCP HITL 收到缺失或非法 `decisions` 的 resume payload 时必须报明确错误，不得静默解释为用户 reject。
 
 ## Persistence
 
@@ -282,4 +286,40 @@ cargo check
 
 cargo test --test rfem_runtime_tests
 # 14 passed
+```
+
+2026-07-09 LangGraph HITL approval 接线修复已执行：
+
+```powershell
+cd D:\AI\Opendesign\apps\desktop-host
+npm test -- tool-fallback.test.tsx LangChainInterruptPanel.test.tsx
+# 2 test files, 12 tests passed
+
+npm test
+# 25 test files, 73 tests passed
+
+npm run build
+# passed; Vite emitted existing large chunk warnings
+
+cd D:\AI\Opendesign\apps\agent-server
+uv run python -m pytest -q tests/agent/test_runtime_mcp_middleware.py
+# 19 passed
+
+uv run python -m pytest -q
+# 97 passed
+```
+
+2026-07-10 LangGraph HITL checkpoint 恢复与确认 UI 修复已执行：
+
+```powershell
+cd D:\AI\Opendesign\apps\desktop-host
+npm test
+# 25 test files, 75 tests passed
+
+npm run build
+# passed; Vite emitted existing chunk-size warnings
+
+cd D:\AI\Opendesign\apps\agent-server
+uv run python -m pytest -q tests/agent/test_runtime_mcp_middleware.py
+# 19 passed
 ```

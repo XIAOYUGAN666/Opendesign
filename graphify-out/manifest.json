@@ -300,8 +300,8 @@
     "semantic_hash": ""
   },
   "apps/desktop-host/src/assistant/ThreadView.tsx": {
-    "mtime": 1782901186.56818,
-    "ast_hash": "66df14e2330efac72b7458f606ff1eb7",
+    "mtime": 1783657346.8805442,
+    "ast_hash": "419c9c7fee5c9a6871c583f355f29dce",
     "semantic_hash": ""
   },
   "apps/desktop-host/src/assistant/modelCatalog.ts": {
@@ -335,9 +335,9 @@
     "semantic_hash": ""
   },
   "apps/desktop-host/src/components/assistant-ui/tool-fallback.tsx": {
-    "mtime": 1782037474.27614,
-    "ast_hash": "0c58ae46d693a0781f6e4e99fe0cd281",
-    "semantic_hash": "0c58ae46d693a0781f6e4e99fe0cd281"
+    "mtime": 1783657346.8825457,
+    "ast_hash": "abbd1a0c8aff69492530c1418c5b4c8d",
+    "semantic_hash": ""
   },
   "apps/desktop-host/src/components/assistant-ui/tool-group.tsx": {
     "mtime": 1782037474.3299558,
@@ -520,8 +520,8 @@
     "semantic_hash": ""
   },
   "apps/desktop-host/src/test/ThreadView.test.tsx": {
-    "mtime": 1782901157.704068,
-    "ast_hash": "3716165486383d3e07d360e8e7eced81",
+    "mtime": 1783657385.090625,
+    "ast_hash": "e8342878ff32c98daee713a4e4009b9e",
     "semantic_hash": ""
   },
   "apps/desktop-host/src/test/WindowTitleBar.test.tsx": {
@@ -1135,8 +1135,8 @@
     "semantic_hash": ""
   },
   "docs/DEVELOPMENT_TESTING.md": {
-    "mtime": 1783488802.7069466,
-    "ast_hash": "0dd6e0ca2fab246c7bbc9ee3e20c59be",
+    "mtime": 1783609777.4543464,
+    "ast_hash": "c898f085a656c8345d889334613c8640",
     "semantic_hash": ""
   },
   "docs/DOCS_GOVERNANCE.md": {
@@ -1180,13 +1180,13 @@
     "semantic_hash": ""
   },
   "docs/architecture/windows-desktop-agent-core-loop.md": {
-    "mtime": 1783488759.3896425,
-    "ast_hash": "c2f0294471cba0dbbc0013cae55475e6",
+    "mtime": 1783657585.4555066,
+    "ast_hash": "27a4e020fc8a2eb214c92c4dcce65df0",
     "semantic_hash": ""
   },
   "docs/current-architecture.md": {
-    "mtime": 1783488793.4214926,
-    "ast_hash": "3c89ec6d8e470acf059d742346cf29c6",
+    "mtime": 1783609718.2354386,
+    "ast_hash": "8e36266d34e329775e62e51c950b470c",
     "semantic_hash": ""
   },
   "docs/development/python-environments.md": {
@@ -1400,8 +1400,8 @@
     "semantic_hash": ""
   },
   "apps/desktop-host/src/assistant/interrupts/LangChainInterruptPanel.tsx": {
-    "mtime": 1782991192.3905342,
-    "ast_hash": "5c62f63acfd8a563aa50c620cbb65015",
+    "mtime": 1783657346.8815491,
+    "ast_hash": "5caa17dbe86af9c66e15e6d76504bf61",
     "semantic_hash": ""
   },
   "apps/desktop-host/src-tauri/src/services/mcp_server_runtime.rs": {
@@ -1725,8 +1725,8 @@
     "semantic_hash": ""
   },
   "apps/agent-server/app/agent/params/skills/paths.py": {
-    "mtime": 1782724952.476259,
-    "ast_hash": "441caf94ac6caaaced400937a2a6ecbe",
+    "mtime": 1783594521.5360513,
+    "ast_hash": "975fb46d9d2911d43c12047e6d16e010",
     "semantic_hash": ""
   },
   "apps/agent-server/app/agent/params/subagents/factory.py": {
@@ -1795,13 +1795,13 @@
     "semantic_hash": ""
   },
   "apps/agent-server/app/agent/params/middleware/runtime_mcp.py": {
-    "mtime": 1783434022.9553459,
-    "ast_hash": "ff0567a3ee03f5a8247d1e30b49bb555",
+    "mtime": 1783609487.2680063,
+    "ast_hash": "3301084e07edc477f950bd8f78978053",
     "semantic_hash": ""
   },
   "apps/agent-server/tests/agent/test_runtime_mcp_middleware.py": {
-    "mtime": 1783433905.109131,
-    "ast_hash": "ebf2a1a2e19259b3ec2874870da24eb4",
+    "mtime": 1783609606.908836,
+    "ast_hash": "6d00b755fe1bd23cfdcab3bd9efbbbf5",
     "semantic_hash": ""
   },
   "apps/desktop-host/src-tauri/src/services/mcp_tool_visibility.rs": {
@@ -1855,8 +1855,8 @@
     "semantic_hash": ""
   },
   "apps/agent-server/app/agent/params/memory/constants.py": {
-    "mtime": 1783488661.8175745,
-    "ast_hash": "48fb6c6927a335371ddc4fb0cfeb3cc4",
+    "mtime": 1783594526.4777303,
+    "ast_hash": "753fe1468f544fe8b93978bb65e4a757",
     "semantic_hash": ""
   },
   "apps/agent-server/app/agent/params/memory/factory.py": {
@@ -1895,8 +1895,8 @@
     "semantic_hash": ""
   },
   "apps/desktop-host/src/test/LangChainInterruptPanel.test.tsx": {
-    "mtime": 1783146431.816079,
-    "ast_hash": "f5e087b01f3f4c3e77bc151da402ae49",
+    "mtime": 1783657295.8695204,
+    "ast_hash": "ec7a0e21c6f0e8dca0eb65c85bf2ee0e",
     "semantic_hash": ""
   },
   "apps/desktop-host/src/test/McpServerManagerProvider.test.tsx": {
@@ -1935,8 +1935,8 @@
     "semantic_hash": ""
   },
   "apps/desktop-host/src/test/tool-fallback.test.tsx": {
-    "mtime": 1783411366.4839637,
-    "ast_hash": "9e313fc06a7dea0bdbc087fb3a47e640",
+    "mtime": 1783657385.0896251,
+    "ast_hash": "1a945b060e83429879e18fc73a163133",
     "semantic_hash": ""
   },
   "apps/desktop-host/src/components/assistant-ui/dot-matrix.tsx": {
@@ -2315,13 +2315,13 @@
     "semantic_hash": ""
   },
   "apps/agent-server/app/agent/params/middleware/runtime_mcp_config.py": {
-    "mtime": 1783433729.041401,
-    "ast_hash": "5d7acce091c10b5ddc999906e186c4da",
+    "mtime": 1783594505.239617,
+    "ast_hash": "7512be2abdadc948562db8199d862744",
     "semantic_hash": ""
   },
   "apps/agent-server/tests/agent/test_runtime_mcp_config.py": {
-    "mtime": 1783433671.469789,
-    "ast_hash": "90cde81a4364dba7ab44c8d3177a0a5e",
+    "mtime": 1783594454.4746988,
+    "ast_hash": "5ceb9130a3068fb03c958fed6efc8ee6",
     "semantic_hash": ""
   },
   "docs/superpowers/plans/2026-07-07-runtime-mcp-config-registry.md": {
@@ -2337,6 +2337,26 @@
   "apps/agent-server/memories/AGENTS.md": {
     "mtime": 1783488688.188013,
     "ast_hash": "03a00a7fa0c5a34f0f7c3fc0910704d4",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-07-09T12-12-46-070Z.yml": {
+    "mtime": 1783599166.072073,
+    "ast_hash": "79bfdd851c820ef52b82219e979c122f",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-07-09T12-14-45-554Z.yml": {
+    "mtime": 1783599285.5560513,
+    "ast_hash": "9425bc1f5ae342244192cbd8a002d2bb",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/src/assistant/interrupts/LangGraphRunConfigProvider.tsx": {
+    "mtime": 1783657346.8805442,
+    "ast_hash": "58830da2e9b251ed91d7b9c5fcdd2b0d",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/src/assistant/interrupts/useResolvedLangGraphInterrupts.ts": {
+    "mtime": 1783656958.9343588,
+    "ast_hash": "170d79dbd4dda498a10e3676364ac17f",
     "semantic_hash": ""
   }
 }

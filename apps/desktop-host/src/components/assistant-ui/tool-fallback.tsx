@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useCallback, useRef, useState } from "react";
+import { memo, useCallback, useMemo, useRef, useState } from "react";
 import {
   AlertCircleIcon,
   CheckIcon,
@@ -16,7 +16,13 @@ import {
   type ToolCallMessagePartProps,
   type ToolCallMessagePartStatus,
   type ToolCallMessagePartComponent,
+  useAuiState,
 } from "@assistant-ui/react";
+import {
+  useLangChainInterrupts,
+  useLangChainInterruptState,
+  useLangChainRespond,
+} from "@assistant-ui/react-langchain";
 import {
   Collapsible,
   CollapsibleContent,
@@ -24,6 +30,8 @@ import {
 } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { agentRuntimeContextFromRunConfig } from "@/assistant/modelCatalog";
+import { useLangGraphResumeRunConfig } from "@/assistant/interrupts/LangGraphRunConfigProvider";
 
 const ANIMATION_DURATION = 200;
 
@@ -300,9 +308,6 @@ function ToolFallbackError({
   );
 }
 
-const APPROVED_RESULT = "Approved by user";
-const DENIED_RESULT = "User denied tool execution";
-
 const APPROVAL_OPTION_DEFAULT_LABELS: Record<string, string> = {
   "allow-once": "Allow",
   "allow-always": "Always allow",
@@ -320,6 +325,249 @@ const approvalOptionLabel = (option: ToolApprovalOption) =>
     : undefined) ??
   option.id;
 
+type LangGraphInterrupt = {
+  id?: string;
+  value?: unknown;
+  namespace?: unknown;
+};
+
+type HitlDecisionType = "approve" | "reject" | "edit" | "respond";
+
+type HitlActionRequest = {
+  name: string;
+  args?: unknown;
+  description?: string;
+};
+
+type HitlReviewConfig = {
+  actionName: string;
+  allowedDecisions: HitlDecisionType[];
+};
+
+type NormalizedHitlInterrupt = LangGraphInterrupt & {
+  actionRequests: HitlActionRequest[];
+  reviewConfigs: HitlReviewConfig[];
+};
+
+type HitlActionMatch =
+  | { type: "none" }
+  | { type: "ambiguous" }
+  | { type: "multi-interrupt" }
+  | { type: "multi-action" }
+  | {
+      type: "match";
+      interrupt: NormalizedHitlInterrupt;
+      action: HitlActionRequest;
+      allowedDecisions: HitlDecisionType[];
+    };
+
+type HitlDecision =
+  | { type: "approve" }
+  | { type: "reject"; message?: string }
+  | { type: "edit"; edited_action: { name: string; args: unknown } }
+  | { type: "respond"; message: string };
+
+const HITL_DECISION_TYPES = new Set<string>([
+  "approve",
+  "reject",
+  "edit",
+  "respond",
+]);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function arrayProperty(
+  record: Record<string, unknown>,
+  snakeName: string,
+  camelName: string,
+): unknown[] {
+  const value = record[snakeName] ?? record[camelName];
+  return Array.isArray(value) ? value : [];
+}
+
+function stringProperty(
+  record: Record<string, unknown>,
+  snakeName: string,
+  camelName: string,
+): string | undefined {
+  const value = record[snakeName] ?? record[camelName];
+  return typeof value === "string" ? value : undefined;
+}
+
+function normalizeDecision(value: unknown): HitlDecisionType | undefined {
+  return typeof value === "string" && HITL_DECISION_TYPES.has(value)
+    ? (value as HitlDecisionType)
+    : undefined;
+}
+
+function normalizePayload(value: unknown): Record<string, unknown> | undefined {
+  if (!isRecord(value)) return undefined;
+  return isRecord(value.payload) ? value.payload : value;
+}
+
+function normalizeHitlInterrupt(
+  interrupt: LangGraphInterrupt,
+): NormalizedHitlInterrupt | undefined {
+  const payload = normalizePayload(interrupt.value);
+  if (!payload) return undefined;
+
+  const actionRequests = arrayProperty(
+    payload,
+    "action_requests",
+    "actionRequests",
+  )
+    .filter(isRecord)
+    .flatMap((request): HitlActionRequest[] => {
+      const name = request.name;
+      if (typeof name !== "string" || name.length === 0) return [];
+      return [
+        {
+          name,
+          args: request.args,
+          description:
+            typeof request.description === "string"
+              ? request.description
+              : undefined,
+        },
+      ];
+    });
+
+  const reviewConfigs = arrayProperty(
+    payload,
+    "review_configs",
+    "reviewConfigs",
+  )
+    .filter(isRecord)
+    .flatMap((config): HitlReviewConfig[] => {
+      const actionName = stringProperty(config, "action_name", "actionName");
+      if (!actionName) return [];
+
+      const allowedDecisions = arrayProperty(
+        config,
+        "allowed_decisions",
+        "allowedDecisions",
+      )
+        .map(normalizeDecision)
+        .filter((decision): decision is HitlDecisionType => decision != null);
+
+      return [{ actionName, allowedDecisions }];
+    });
+
+  if (actionRequests.length === 0 || reviewConfigs.length === 0) {
+    return undefined;
+  }
+
+  return { ...interrupt, actionRequests, reviewConfigs };
+}
+
+function sortForStableJson(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sortForStableJson);
+  if (!isRecord(value)) return value;
+
+  return Object.fromEntries(
+    Object.keys(value)
+      .sort()
+      .map((key) => [key, sortForStableJson(value[key])]),
+  );
+}
+
+function stableJson(value: unknown): string | undefined {
+  try {
+    return JSON.stringify(sortForStableJson(value));
+  } catch {
+    return undefined;
+  }
+}
+
+function parseArgsText(argsText: string | undefined): unknown {
+  if (!argsText) return undefined;
+  try {
+    return JSON.parse(argsText);
+  } catch {
+    return undefined;
+  }
+}
+
+function allowedDecisionsForAction(
+  interrupt: NormalizedHitlInterrupt,
+  actionName: string,
+): HitlDecisionType[] {
+  return (
+    interrupt.reviewConfigs.find((config) => config.actionName === actionName)
+      ?.allowedDecisions ?? []
+  );
+}
+
+function findHitlActionMatch({
+  args,
+  argsText,
+  interrupts,
+  toolName,
+}: {
+  args: unknown;
+  argsText?: string;
+  interrupts: readonly LangGraphInterrupt[];
+  toolName: string;
+}): HitlActionMatch {
+  const normalized = interrupts
+    .map(normalizeHitlInterrupt)
+    .filter(
+      (interrupt): interrupt is NormalizedHitlInterrupt =>
+        interrupt !== undefined,
+    );
+
+  let candidates = normalized.flatMap((interrupt) =>
+    interrupt.actionRequests
+      .filter((action) => action.name === toolName)
+      .map((action) => ({ interrupt, action })),
+  );
+
+  if (candidates.length === 0) return { type: "none" };
+
+  const toolArgsJson = stableJson(args) ?? stableJson(parseArgsText(argsText));
+  if (candidates.length > 1 && toolArgsJson) {
+    const exactMatches = candidates.filter(
+      ({ action }) => stableJson(action.args) === toolArgsJson,
+    );
+    if (exactMatches.length === 1) candidates = exactMatches;
+  }
+
+  if (candidates.length !== 1) return { type: "ambiguous" };
+
+  const [{ action, interrupt }] = candidates;
+  if (normalized.length > 1) return { type: "multi-interrupt" };
+  if (interrupt.actionRequests.length !== 1) return { type: "multi-action" };
+
+  const allowedDecisions = allowedDecisionsForAction(interrupt, action.name);
+  return { type: "match", interrupt, action, allowedDecisions };
+}
+
+function langGraphResumeOptions(
+  runConfig: unknown,
+  interrupt: LangGraphInterrupt,
+) {
+  const configurable = agentRuntimeContextFromRunConfig(runConfig);
+  const options: Record<string, unknown> = {};
+
+  if (Object.keys(configurable).length > 0) {
+    options.config = { configurable };
+  }
+  if (interrupt.id) {
+    options.interruptId = interrupt.id;
+  }
+  if (Array.isArray(interrupt.namespace)) {
+    options.namespace = interrupt.namespace;
+  }
+
+  return options;
+}
+
+function hitlDecisionPayload(decision: HitlDecision) {
+  return { decisions: [decision] };
+}
+
 function ToolFallbackApproval({
   className,
   addResult,
@@ -327,6 +575,9 @@ function ToolFallbackApproval({
   interrupt,
   approval,
   respondToApproval,
+  args,
+  argsText,
+  toolName,
   ...props
 }: React.ComponentProps<"div"> &
   Partial<
@@ -334,9 +585,40 @@ function ToolFallbackApproval({
   > & {
     interrupt?: ToolCallMessagePart["interrupt"];
     approval?: ToolCallMessagePart["approval"];
+    args?: unknown;
+    argsText?: string;
+    toolName: string;
   }) {
   const [submitted, setSubmitted] = useState(false);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [submissionError, setSubmissionError] = useState<string | null>(null);
+  const [editArgsText, setEditArgsText] = useState(argsText ?? "{}");
+  const [respondMessage, setRespondMessage] = useState("");
+  const currentRunConfig = useAuiState((state) => state.composer.runConfig);
+  const resumeRunConfig = useLangGraphResumeRunConfig(currentRunConfig);
+  const langGraphInterrupt = useLangChainInterruptState() as
+    | LangGraphInterrupt
+    | undefined;
+  const langGraphInterrupts = useLangChainInterrupts() as
+    | readonly LangGraphInterrupt[]
+    | undefined;
+  const respondToLangGraphInterrupt = useLangChainRespond();
+  const activeLangGraphInterrupts = useMemo(() => {
+    if (langGraphInterrupts && langGraphInterrupts.length > 0) {
+      return langGraphInterrupts;
+    }
+    return langGraphInterrupt ? [langGraphInterrupt] : [];
+  }, [langGraphInterrupt, langGraphInterrupts]);
+  const hitlMatch = useMemo(
+    () =>
+      findHitlActionMatch({
+        args,
+        argsText,
+        interrupts: activeLangGraphInterrupts,
+        toolName,
+      }),
+    [activeLangGraphInterrupts, args, argsText, toolName],
+  );
 
   if (
     approval != null &&
@@ -353,20 +635,82 @@ function ToolFallbackApproval({
     Object.hasOwn(APPROVAL_OPTION_DEFAULT_LABELS, o.kind),
   );
 
-  const respond = (approved: boolean) => {
+  const submitLangGraphDecision = async (decision: HitlDecision) => {
     if (submitted) return;
+    setSubmissionError(null);
+
+    if (hitlMatch.type !== "match") {
+      setSubmissionError(
+        "Cannot submit approval: no active LangGraph interrupt matched this tool call.",
+      );
+      return;
+    }
+
+    const runtimeContext = agentRuntimeContextFromRunConfig(resumeRunConfig);
+    if (!runtimeContext.model) {
+      setSubmissionError("Cannot submit approval: missing model run config.");
+      return;
+    }
+
+    await respondToLangGraphInterrupt(
+      hitlDecisionPayload(decision),
+      langGraphResumeOptions(resumeRunConfig, hitlMatch.interrupt),
+    );
+    setSubmitted(true);
+  };
+
+  const respond = async (approved: boolean) => {
+    if (submitted) return;
+    setSubmissionError(null);
+
     if (
       approval != null &&
       approval.approved === undefined &&
       respondToApproval
     ) {
       respondToApproval({ approved });
+    } else if (hitlMatch.type === "match") {
+      await submitLangGraphDecision(
+        approved ? { type: "approve" } : { type: "reject" },
+      );
+      return;
     } else if (interrupt) {
       resume?.({ approved });
     } else {
-      addResult?.(approved ? APPROVED_RESULT : DENIED_RESULT);
+      setSubmissionError(
+        "Cannot submit approval: no active LangGraph interrupt matched this tool call.",
+      );
+      return;
     }
     setSubmitted(true);
+  };
+
+  const submitEdit = async () => {
+    if (hitlMatch.type !== "match") return;
+    let editedArgs: unknown;
+    try {
+      editedArgs = JSON.parse(editArgsText);
+    } catch {
+      setSubmissionError("Cannot submit edit: args must be valid JSON.");
+      return;
+    }
+
+    await submitLangGraphDecision({
+      type: "edit",
+      edited_action: {
+        name: hitlMatch.action.name,
+        args: editedArgs,
+      },
+    });
+  };
+
+  const submitRespond = async () => {
+    const message = respondMessage.trim();
+    if (!message) {
+      setSubmissionError("Cannot submit response: message is required.");
+      return;
+    }
+    await submitLangGraphDecision({ type: "respond", message });
   };
 
   const respondWithOption = (option: ToolApprovalOption) => {
@@ -470,7 +814,7 @@ function ToolFallbackApproval({
           <Button
             size="sm"
             variant="outline"
-            onClick={() => respond(false)}
+            onClick={() => void respond(false)}
             disabled={submitted}
           >
             Deny
@@ -480,32 +824,142 @@ function ToolFallbackApproval({
     );
   }
 
+  if (hitlMatch.type === "ambiguous") {
+    return (
+      <div
+        data-slot="tool-fallback-approval-error"
+        className={cn(
+          "aui-tool-fallback-approval-error text-muted-foreground pt-1 text-xs",
+          className,
+        )}
+        {...props}
+      >
+        Cannot submit approval: multiple pending LangGraph interrupts match this
+        tool call.
+      </div>
+    );
+  }
+
+  if (hitlMatch.type === "multi-action") {
+    return (
+      <div
+        data-slot="tool-fallback-approval-error"
+        className={cn(
+          "aui-tool-fallback-approval-error text-muted-foreground pt-1 text-xs",
+          className,
+        )}
+        {...props}
+      >
+        Review this multi-action approval in the confirmation panel.
+      </div>
+    );
+  }
+
+  if (hitlMatch.type === "multi-interrupt") {
+    return (
+      <div
+        data-slot="tool-fallback-approval-error"
+        className={cn(
+          "aui-tool-fallback-approval-error text-muted-foreground pt-1 text-xs",
+          className,
+        )}
+        {...props}
+      >
+        Review these parallel approvals in the confirmation panel.
+      </div>
+    );
+  }
+
+  const canApprove =
+    hitlMatch.type !== "match" ||
+    hitlMatch.allowedDecisions.includes("approve");
+  const canReject =
+    hitlMatch.type !== "match" ||
+    hitlMatch.allowedDecisions.includes("reject");
+  const canEdit =
+    hitlMatch.type === "match" && hitlMatch.allowedDecisions.includes("edit");
+  const canRespond =
+    hitlMatch.type === "match" &&
+    hitlMatch.allowedDecisions.includes("respond");
+
   return (
     <div
       data-slot="tool-fallback-approval"
       className={cn(
-        "aui-tool-fallback-approval flex items-center gap-2 pt-1",
+        "aui-tool-fallback-approval flex flex-col gap-2 pt-1",
         className,
       )}
       {...props}
     >
-      <Button size="sm" onClick={() => respond(true)} disabled={submitted}>
-        Allow
-      </Button>
-      <Button
-        size="sm"
-        variant="outline"
-        onClick={() => respond(false)}
-        disabled={submitted}
-      >
-        Deny
-      </Button>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          size="sm"
+          onClick={() => void respond(true)}
+          disabled={submitted || !canApprove}
+        >
+          Allow
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => void respond(false)}
+          disabled={submitted || !canReject}
+        >
+          Deny
+        </Button>
+      </div>
+      {canEdit && (
+        <div className="flex flex-col gap-2">
+          <textarea
+            aria-label="Edited tool arguments"
+            className="bg-muted/50 text-muted-foreground min-h-24 rounded-md p-2.5 font-mono text-xs"
+            value={editArgsText}
+            onChange={(event) => setEditArgsText(event.target.value)}
+            disabled={submitted}
+          />
+          <Button
+            size="sm"
+            variant="outline"
+            className="w-fit"
+            onClick={() => void submitEdit()}
+            disabled={submitted}
+          >
+            Submit edited args
+          </Button>
+        </div>
+      )}
+      {canRespond && (
+        <div className="flex flex-col gap-2">
+          <textarea
+            aria-label="Tool response message"
+            className="bg-muted/50 text-muted-foreground min-h-20 rounded-md p-2.5 text-xs"
+            value={respondMessage}
+            onChange={(event) => setRespondMessage(event.target.value)}
+            disabled={submitted}
+          />
+          <Button
+            size="sm"
+            variant="outline"
+            className="w-fit"
+            onClick={() => void submitRespond()}
+            disabled={submitted}
+          >
+            Submit response
+          </Button>
+        </div>
+      )}
+      {submissionError && (
+        <p className="text-muted-foreground basis-full text-xs">
+          {submissionError}
+        </p>
+      )}
     </div>
   );
 }
 
 const ToolFallbackImpl: ToolCallMessagePartComponent = ({
   toolName,
+  args,
   argsText,
   result,
   status,
@@ -518,6 +972,31 @@ const ToolFallbackImpl: ToolCallMessagePartComponent = ({
   const isCancelled =
     status?.type === "incomplete" && status.reason === "cancelled";
   const isRequiresAction = status?.type === "requires-action";
+  const langGraphInterrupt = useLangChainInterruptState() as
+    | LangGraphInterrupt
+    | undefined;
+  const langGraphInterrupts = useLangChainInterrupts() as
+    | readonly LangGraphInterrupt[]
+    | undefined;
+  const activeLangGraphInterrupts = useMemo(() => {
+    if (langGraphInterrupts && langGraphInterrupts.length > 0) {
+      return langGraphInterrupts;
+    }
+    return langGraphInterrupt ? [langGraphInterrupt] : [];
+  }, [langGraphInterrupt, langGraphInterrupts]);
+  const hitlMatch = useMemo(
+    () =>
+      findHitlActionMatch({
+        args,
+        argsText,
+        interrupts: activeLangGraphInterrupts,
+        toolName,
+      }),
+    [activeLangGraphInterrupts, args, argsText, toolName],
+  );
+  const hasApprovalPrimitive =
+    approval != null || interrupt != null || hitlMatch.type === "match";
+  const shouldRenderApproval = isRequiresAction && hasApprovalPrimitive;
 
   const [open, setOpen] = useState(isRequiresAction);
   const [prevRequiresAction, setPrevRequiresAction] =
@@ -536,13 +1015,16 @@ const ToolFallbackImpl: ToolCallMessagePartComponent = ({
           argsText={argsText}
           className={cn(isCancelled && "opacity-60")}
         />
-        {isRequiresAction && (
+        {shouldRenderApproval && (
           <ToolFallbackApproval
             addResult={addResult}
+            args={args}
+            argsText={argsText}
             resume={resume}
             interrupt={interrupt}
             approval={approval}
             respondToApproval={respondToApproval}
+            toolName={toolName}
           />
         )}
         {!isCancelled && <ToolFallbackResult result={result} />}

@@ -19,6 +19,12 @@ vi.mock("../assistant/interrupts/LangChainInterruptPanel", () => ({
   LangChainInterruptPanel: () => <div aria-label="LangChain 中断确认" />,
 }));
 
+vi.mock("../assistant/interrupts/LangGraphRunConfigProvider", () => ({
+  LangGraphRunConfigProvider: ({ children }: { children: ReactNode }) => (
+    <>{children}</>
+  ),
+}));
+
 describe("ThreadView", () => {
   it("renders the model selector inside the assistant-ui thread composer", () => {
     render(<ThreadView />);

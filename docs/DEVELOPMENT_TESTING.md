@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-07-07
+Last Updated: 2026-07-09
 Scope: Windows desktop agent mainline
 
 本文档用于本地开发、冒烟测试和手动联调。当前主线覆盖这些路径：
@@ -232,11 +232,14 @@ http://127.0.0.1:2024
 
 LangGraph dev 默认会拦截 graph factory 或 graph 运行路径里的同步阻塞 I/O。Agent Server 的 Deep Agents backend 装配当前通过 `asyncio.to_thread(create_backend_param)` 构造磁盘 skills 和 memory `FilesystemBackend`，避免 `Path.resolve()` 在事件循环线程触发 `os.getcwd` 阻塞检测。
 
+Runtime MCP 配置读取同样不得在事件循环线程直接执行文件系统 I/O。`RuntimeMCPConfigSource.aget_snapshot()` 会把 `apps/agent-server/.mcp.json` 的 `exists/stat/read_text` 快照读取放到 `asyncio.to_thread(...)` 中执行；`RuntimeMCPToolsMiddleware.discover_registry()` 必须使用该 async 入口。
+
 如果该错误重新出现，先运行：
 
 ```powershell
 cd D:\AI\Opendesign\apps\agent-server
 uv run python -m pytest tests/agent/test_params.py::test_backend_param_is_created_outside_event_loop_thread -q
+uv run python -m pytest tests/agent/test_runtime_mcp_config.py::test_async_snapshot_keeps_file_io_off_event_loop tests/agent/test_runtime_mcp_middleware.py::test_discover_registry_loads_config_asynchronously -q
 uv run python -m pytest -q
 ```
 
@@ -341,6 +344,44 @@ cd D:\AI\Opendesign
 ```
 
 ## 12. 最近验证记录
+
+2026-07-09 LangGraph HITL approval 接线修复后实际执行：
+
+```powershell
+cd D:\AI\Opendesign\apps\desktop-host
+npm test -- tool-fallback.test.tsx LangChainInterruptPanel.test.tsx
+# 2 test files, 12 tests passed
+
+npm test
+# 25 test files, 73 tests passed
+
+npm run build
+# passed; Vite emitted existing large chunk warnings
+
+cd D:\AI\Opendesign\apps\agent-server
+uv run python -m pytest -q tests/agent/test_runtime_mcp_middleware.py
+# 19 passed
+
+uv run python -m pytest -q
+# 97 passed
+```
+
+2026-07-09 Agent Server runtime MCP config async 读取修复后实际执行：
+
+```powershell
+cd D:\AI\Opendesign\apps\agent-server
+uv run python -m pytest tests/agent/test_runtime_mcp_config.py::test_async_snapshot_keeps_file_io_off_event_loop tests/agent/test_runtime_mcp_middleware.py::test_discover_registry_loads_config_asynchronously -q
+# 2 passed
+
+uv run python -m pytest tests/agent/test_runtime_mcp_config.py tests/agent/test_runtime_mcp_middleware.py tests/agent/test_params.py -q
+# 35 passed
+
+uv run python -m pytest tests/agent/test_agent_export.py tests/agent/test_agent_canary.py -q
+# 4 passed
+
+uv run python -m pytest -q
+# 92 passed
+```
 
 2026-07-04 desktop thread list persistence 变更后实际执行：
 

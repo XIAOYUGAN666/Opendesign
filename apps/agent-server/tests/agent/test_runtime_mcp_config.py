@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 import pytest
+from blockbuster import blockbuster_ctx
 
 from app.agent.params.middleware.runtime_mcp_config import (
     RuntimeMCPConfigSource,
@@ -20,6 +21,20 @@ def write_config(path: Path, data: dict) -> None:
 def test_missing_config_yields_empty_snapshot(tmp_path: Path) -> None:
     path = tmp_path / ".mcp.json"
     snapshot = RuntimeMCPConfigSource(path=path).get_snapshot()
+
+    assert snapshot.path == path
+    assert snapshot.mtime_ns is None
+    assert snapshot.servers == ()
+    assert snapshot.errors == ()
+
+
+@pytest.mark.asyncio
+async def test_async_snapshot_keeps_file_io_off_event_loop(tmp_path: Path) -> None:
+    path = tmp_path / ".mcp.json"
+    source = RuntimeMCPConfigSource(path=path)
+
+    with blockbuster_ctx():
+        snapshot = await source.aget_snapshot()
 
     assert snapshot.path == path
     assert snapshot.mtime_ns is None
