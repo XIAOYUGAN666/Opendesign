@@ -5,6 +5,7 @@ from dataclasses import asdict, dataclass
 from hashlib import sha256
 import json
 import os
+import re
 import time
 from typing import Literal
 
@@ -15,6 +16,7 @@ from langchain_core.tools import BaseTool, tool
 from langchain_deepseek import ChatDeepSeek
 from langchain_neo4j import Neo4jGraph
 from langchain_openai import OpenAIEmbeddings
+from neo4j import GraphDatabase, Query, READ_ACCESS, RoutingControl
 from pydantic import BaseModel, Field
 
 
@@ -25,6 +27,35 @@ _MODEL_MAX_RETRIES = 2
 _MODEL_MAX_TOKENS = 4096
 _SCHEMA_CACHE_TTL_SECONDS = 300.0
 _NEO4J_TIMEOUT_SECONDS = 30.0
+_MAX_PATH_DEPTH = 6
+_MAX_ROWS = 50
+_WRITE_TOKENS = frozenset(
+    {
+        "ALTER",
+        "CREATE",
+        "DELETE",
+        "DENY",
+        "DETACH",
+        "DROP",
+        "FOREACH",
+        "GRANT",
+        "LOAD",
+        "MERGE",
+        "REMOVE",
+        "RENAME",
+        "REVOKE",
+        "SET",
+        "START",
+        "STOP",
+        "TERMINATE",
+    }
+)
+_READ_PROCEDURES = frozenset(
+    {
+        "db.index.fulltext.querynodes",
+        "db.index.fulltext.queryrelationships",
+    }
+)
 
 _DESCRIPTION = (
     "Actively research domain facts, standards, modeling constraints, and "
@@ -141,6 +172,171 @@ def _capability_fingerprint(
     return sha256(encoded).hexdigest()
 
 
+def _code_only(cypher: str) -> str:
+    output: list[str] = []
+    index = 0
+    state = "code"
+    while index < len(cypher):
+        char = cypher[index]
+        next_char = cypher[index + 1] if index + 1 < len(cypher) else ""
+        if state == "code" and char == "'":
+            state = "single"
+            output.append(" ")
+        elif state == "code" and char == '"':
+            state = "double"
+            output.append(" ")
+        elif state == "code" and char == "`":
+            state = "backtick"
+            output.append(" ")
+        elif state == "code" and char == "/" and next_char == "/":
+            state = "line_comment"
+            output.extend((" ", " "))
+            index += 1
+        elif state == "code" and char == "/" and next_char == "*":
+            state = "block_comment"
+            output.extend((" ", " "))
+            index += 1
+        elif state == "single" and char == "'" and next_char == "'":
+            output.extend((" ", " "))
+            index += 1
+        elif state == "single" and char == "'":
+            state = "code"
+            output.append(" ")
+        elif state == "double" and char == '"':
+            state = "code"
+            output.append(" ")
+        elif state == "backtick" and char == "`":
+            state = "code"
+            output.append(" ")
+        elif state == "line_comment" and char in "\r\n":
+            state = "code"
+            output.append(char)
+        elif state == "block_comment" and char == "*" and next_char == "/":
+            state = "code"
+            output.extend((" ", " "))
+            index += 1
+        elif state == "code":
+            output.append(char)
+        else:
+            output.append(" ")
+        index += 1
+    if state in {"single", "double", "backtick", "block_comment"}:
+        raise ValueError("Unterminated Cypher literal, identifier, or comment")
+    return "".join(output)
+
+
+def _validate_cypher(query: str) -> str:
+    if not query.strip():
+        raise ValueError("Cypher query is empty")
+    code = _code_only(query)
+    if ";" in code:
+        raise ValueError("Only one Cypher statement is allowed")
+    tokens = {token.upper() for token in re.findall(r"[A-Za-z_]+", code)}
+    forbidden = sorted(tokens & _WRITE_TOKENS)
+    if forbidden:
+        raise ValueError(f"Forbidden Cypher clauses: {', '.join(forbidden)}")
+    for match in re.finditer(r"(?i)\bCALL\s+(?!\{)([A-Za-z0-9_.]+)", code):
+        procedure = match.group(1).lower()
+        if procedure not in _READ_PROCEDURES:
+            raise ValueError(f"Procedure is not allowlisted: {procedure}")
+    for relationship in re.findall(r"\[[^\]]*\]", code):
+        if "*" not in relationship:
+            continue
+        match = re.search(r"\*(\d*)\.\.(\d*)", relationship)
+        if match is None or not match.group(2):
+            raise ValueError("Variable-length paths require a bounded upper depth")
+        if int(match.group(2)) > _MAX_PATH_DEPTH:
+            raise ValueError("Path depth exceeds the configured maximum")
+    for match in re.finditer(r"\{\s*(\d+)\s*,\s*(\d*)\s*\}", code):
+        if not match.group(2):
+            raise ValueError("Quantified paths require a bounded upper depth")
+        if int(match.group(2)) > _MAX_PATH_DEPTH:
+            raise ValueError("Quantified path depth exceeds the configured maximum")
+    return query
+
+
+class _ReadOnlyDriver:
+    def __init__(self, driver: object) -> None:
+        self._driver = driver
+
+    def execute_query(self, query: object, **kwargs: object):
+        kwargs["routing_"] = RoutingControl.READ
+        return self._driver.execute_query(query, **kwargs)
+
+    def session(self, **kwargs: object):
+        kwargs["default_access_mode"] = READ_ACCESS
+        return self._driver.session(**kwargs)
+
+    def verify_connectivity(self) -> None:
+        self._driver.verify_connectivity()
+
+    def close(self) -> None:
+        self._driver.close()
+
+
+class _ProtectedNeo4jGraph:
+    def __init__(
+        self,
+        *,
+        graph: Neo4jGraph,
+        driver: _ReadOnlyDriver,
+        database: str,
+    ) -> None:
+        self._graph = graph
+        self._driver = driver
+        self._database = database
+
+    @property
+    def schema(self) -> str:
+        return self._graph.schema
+
+    @property
+    def structured_schema(self) -> dict[str, object]:
+        return dict(self._graph.structured_schema)
+
+    @property
+    def get_schema(self) -> str:
+        return self.schema
+
+    @property
+    def get_structured_schema(self) -> dict[str, object]:
+        return self.structured_schema
+
+    def refresh_schema(self) -> None:
+        self._graph.refresh_schema()
+
+    def add_graph_documents(self, graph_documents: list[object]) -> None:
+        raise PermissionError("Knowledge graph writes are disabled")
+
+    def query(
+        self,
+        query: str,
+        params: dict[str, object] | None = None,
+    ) -> list[dict[str, object]]:
+        validated = _validate_cypher(query).strip()
+        if validated.upper().startswith("SHOW "):
+            bounded = f"{validated}\nLIMIT $__kg_limit"
+        else:
+            bounded = (
+                "CALL {\n"
+                f"{validated}\n"
+                "}\n"
+                "RETURN *\n"
+                "LIMIT $__kg_limit"
+            )
+        bound_params = dict(params or {})
+        bound_params["__kg_limit"] = _MAX_ROWS
+        with self._driver.session(
+            database=self._database,
+            default_access_mode=READ_ACCESS,
+        ) as session:
+            result = session.run(
+                Query(bounded, timeout=_NEO4J_TIMEOUT_SECONDS),
+                bound_params,
+            )
+            return [record.data() for record in result]
+
+
 class _KnowledgeGraphRuntime:
     def __init__(
         self,
@@ -179,6 +375,17 @@ class _KnowledgeGraphRuntime:
                     refresh_schema=False,
                     enhanced_schema=False,
                 )
+                self._driver = _ReadOnlyDriver(
+                    GraphDatabase.driver(
+                        settings.uri,
+                        auth=(settings.username, settings.password),
+                    )
+                )
+                self._protected_graph = _ProtectedNeo4jGraph(
+                    graph=self._graph,
+                    driver=self._driver,
+                    database=settings.database,
+                )
         return self._graph
 
     async def _get_capabilities(self, *, refresh: bool) -> _GraphCapabilities:
@@ -193,7 +400,9 @@ class _KnowledgeGraphRuntime:
 
         def load() -> tuple[dict[str, object], tuple[_IndexCapability, ...]]:
             graph.refresh_schema()
-            records = graph.query(
+            if self._protected_graph is None:
+                raise RuntimeError("Protected graph is unavailable")
+            records = self._protected_graph.query(
                 "SHOW INDEXES YIELD name, type, entityType, labelsOrTypes, "
                 "properties, state, options RETURN name, type, entityType, "
                 "labelsOrTypes, properties, state, options",
@@ -241,6 +450,10 @@ class _KnowledgeGraphRuntime:
         if self._graph is not None:
             await asyncio.to_thread(self._graph.close)
             self._graph = None
+        if self._driver is not None:
+            await asyncio.to_thread(self._driver.close)
+            self._driver = None
+        self._protected_graph = None
 
 
 def _create_tools(runtime: _KnowledgeGraphRuntime) -> list[BaseTool]:
