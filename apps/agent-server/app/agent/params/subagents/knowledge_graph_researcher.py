@@ -16,7 +16,7 @@ from langchain_core.documents import Document
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.tools import BaseTool, tool
 from langchain_deepseek import ChatDeepSeek
-from langchain_neo4j import Neo4jGraph
+from langchain_neo4j import Neo4jGraph, Neo4jVector
 from langchain_openai import OpenAIEmbeddings
 from neo4j import GraphDatabase, Query, READ_ACCESS, RoutingControl
 from pydantic import BaseModel, Field
@@ -34,6 +34,8 @@ _MAX_ROWS = 50
 _MAX_EVIDENCE_DOCUMENTS = 20
 _MAX_DOCUMENT_CHARS = 6000
 _MAX_EVIDENCE_CHARS = 40000
+_MAX_SEARCH_K = 8
+_MAX_FETCH_K = 32
 _WRITE_TOKENS = frozenset(
     {
         "ALTER",
@@ -334,6 +336,33 @@ def _serialize_documents(documents: list[Document]) -> str:
     return "\n".join(parts)
 
 
+def _online_index(capabilities: _GraphCapabilities, *, name: str, expected_type: str) -> _IndexCapability:
+    for index in capabilities.indexes:
+        if index.name == name and index.type == expected_type and index.state == "ONLINE":
+            return index
+    raise ValueError(f"Compatible ONLINE {expected_type} index not found: {name}")
+
+
+def _compatible_hybrid_pair(vector: _IndexCapability, keyword: _IndexCapability) -> bool:
+    return (
+        vector.entity_type == keyword.entity_type
+        and vector.labels_or_types == keyword.labels_or_types
+        and bool(vector.labels_or_types)
+        and bool(keyword.properties)
+    )
+
+
+def _rank_fusion(groups: list[list[Document]]) -> list[Document]:
+    scores: dict[str, float] = {}
+    documents: dict[str, Document] = {}
+    for group in groups:
+        for rank, document in enumerate(group, start=1):
+            key = str(document.metadata.get("id")) or sha256(document.page_content.encode("utf-8")).hexdigest()
+            scores[key] = scores.get(key, 0.0) + 1.0 / (60 + rank)
+            documents[key] = document
+    return [documents[key] for key in sorted(scores, key=scores.get, reverse=True)]
+
+
 class _ReadOnlyDriver:
     def __init__(self, driver: object) -> None:
         self._driver = driver
@@ -519,8 +548,74 @@ class _KnowledgeGraphRuntime:
         }
         return json.dumps(payload, ensure_ascii=False, default=str)[:40000]
 
+    async def _embedding_dimension(self) -> int:
+        return len(await self.embeddings.aembed_query("dimension probe"))
+
+    async def _vector_store(self, *, capabilities: _GraphCapabilities, index: _IndexCapability, retrieval_query: str) -> Neo4jVector:
+        cache_key = (capabilities.fingerprint, index.name, sha256(retrieval_query.encode("utf-8")).hexdigest())
+        cached = self._vector_cache.get(cache_key)
+        if isinstance(cached, Neo4jVector):
+            return cached
+        if self._protected_graph is None:
+            raise RuntimeError("Protected graph is unavailable")
+        kwargs: dict[str, object] = {"graph": self._protected_graph, "index_name": index.name, "retrieval_query": retrieval_query}
+        constructor = Neo4jVector.from_existing_relationship_index if index.entity_type == "RELATIONSHIP" else Neo4jVector.from_existing_index
+        store = await asyncio.to_thread(constructor, self.embeddings, **kwargs)
+        self._vector_cache[cache_key] = store
+        return store
+
+    async def _fulltext_records(self, *, index: _IndexCapability, question: str, limit: int) -> list[dict[str, object]]:
+        if self._protected_graph is None:
+            raise RuntimeError("Protected graph is unavailable")
+        procedure, value_name = (
+            ("db.index.fulltext.queryRelationships", "relationship")
+            if index.entity_type == "RELATIONSHIP"
+            else ("db.index.fulltext.queryNodes", "node")
+        )
+        query = (
+            f"CALL {procedure}($index, $question, {{limit: $limit}}) YIELD {value_name}, score "
+            f"RETURN toString(properties({value_name})) AS text, score, properties({value_name}) AS metadata LIMIT $limit"
+        )
+        return await asyncio.to_thread(self._protected_graph.query, query, {"index": index.name, "question": question, "limit": limit})
+
     async def search(self, payload: _SearchInput) -> str:
-        return "No supplemental knowledge-graph evidence is available."
+        try:
+            if not 1 <= payload.k <= _MAX_SEARCH_K or not payload.k <= payload.fetch_k <= _MAX_FETCH_K:
+                raise ValueError("Search limits are invalid")
+            if not 0.0 <= payload.lambda_mult <= 1.0:
+                raise ValueError("lambda_mult must be between 0 and 1")
+            capabilities = await self._get_capabilities(refresh=False)
+            if payload.index_name is None:
+                raise ValueError("index_name is required")
+            if payload.strategy == "fulltext":
+                index = _online_index(capabilities, name=payload.index_name, expected_type="FULLTEXT")
+                return _serialize_documents(_normalize_documents(await self._fulltext_records(index=index, question=payload.question, limit=payload.k), strategy="fulltext", fingerprint=capabilities.fingerprint))
+            vector_index = _online_index(capabilities, name=payload.index_name, expected_type="VECTOR")
+            if vector_index.dimensions != await self._embedding_dimension():
+                raise ValueError("Embedding dimension does not match vector index")
+            retrieval_query = payload.retrieval_query or ""
+            if retrieval_query:
+                _validate_cypher(retrieval_query)
+            keyword_index = None
+            if payload.strategy in {"hybrid", "hybrid_cypher"}:
+                if payload.keyword_index_name is None:
+                    raise ValueError("keyword_index_name is required")
+                keyword_index = _online_index(capabilities, name=payload.keyword_index_name, expected_type="FULLTEXT")
+                if not _compatible_hybrid_pair(vector_index, keyword_index):
+                    raise ValueError("Vector and full-text indexes are incompatible")
+            store = await self._vector_store(capabilities=capabilities, index=vector_index, retrieval_query=retrieval_query)
+            if payload.strategy == "mmr":
+                records: list[object] = list(await asyncio.to_thread(store.max_marginal_relevance_search, payload.question, k=payload.k, fetch_k=payload.fetch_k, lambda_mult=payload.lambda_mult, filter=payload.metadata_filter))
+            else:
+                scored = await asyncio.to_thread(store.similarity_search_with_score, payload.question, k=payload.k, filter=payload.metadata_filter)
+                records = [{"text": doc.page_content, "score": score, "metadata": doc.metadata} for doc, score in scored]
+            vector_documents = _normalize_documents(records, strategy=payload.strategy, fingerprint=capabilities.fingerprint)
+            if keyword_index is not None:
+                fulltext_documents = _normalize_documents(await self._fulltext_records(index=keyword_index, question=payload.question, limit=payload.k), strategy="fulltext", fingerprint=capabilities.fingerprint)
+                return _serialize_documents(_rank_fusion([vector_documents, fulltext_documents])[:payload.k])
+            return _serialize_documents(vector_documents)
+        except (KeyError, OSError, RuntimeError, ValueError):
+            return "No supplemental knowledge-graph evidence is available."
 
     async def query(self, *, question: str) -> str:
         return "No supplemental structured graph evidence is available."
