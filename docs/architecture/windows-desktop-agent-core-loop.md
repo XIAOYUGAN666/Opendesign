@@ -140,7 +140,11 @@ Desktop thread list persistence 只通过 LangGraph threads API 保存 thread ca
 
 ## Knowledge / RAG
 
-Knowledge/RAG 是后续独立计划。当前主线保留 LangChain retriever tool 入口，但不实现 vector store、knowledge workflow 或 grounding eval。未来接入内部知识库时，必须作为 LangChain retriever tool、Deep Agents skill 或 MCP read tool 进入同一条 mainline。
+Agent Server 已注册同步 Dictionary-based `knowledge-graph-researcher`。主 Agent 在领域事实、规范、建模约束和知识图谱内容相关任务中主动委派；子代理通过 `inspect_knowledge_graph`、`search_knowledge_graph` 和 `query_knowledge_graph` 直接只读访问内部 Neo4j，并返回简洁补充结论。该能力不是 RFEM、HITL 或主任务门禁。
+
+Desktop Host 复用 Agent Server 的标准 LangGraph stream 和 assistant-ui 官方 LangChain 适配层，在主消息流中展示通用 `task` 内联卡片。卡片可查看完整子代理消息、嵌套工具、Cypher、参数、结果、证据、分数、错误和总结；完成状态首次自动折叠，失败或取消保持展开，用户可随时重新打开。前端不执行知识检索、不建立第二连接、不定义私有事件协议。
+
+知识图谱导入、重建、embedding 写入、index 生命周期、独立知识管理界面和质量自动评测仍未实现，需要单独设计。RFEM 等外部软件继续通过 MCP/HITL。
 
 ## Smoke 边界
 

@@ -2,6 +2,11 @@
 
 Desktop Host 是 OpenDesign 的 Windows 桌面宿主。它包含 assistant-ui 会话界面和 Tauri 本地 MCP 生命周期控制面，但 Agent 推理和工具执行归 Agent Server。
 
+## Implemented Assistant Runtime
+
+- Desktop Host 继续只建立一个 `@assistant-ui/react-langchain` `useStreamRuntime` 连接，并以 `defineToolkit` 注册通用后端 `task` Tool UI。该 UI 使用 `useLangChainSubagents`、`useLangChainStream`、`useMessages`、`useToolCalls`、`convertLangChainBaseMessage` 和 `ReadonlyThreadProvider` 呈现内联完整子代理卡片，不增加第二条流、自定义事件协议、全局侧栏或前端 Agent 状态机。
+- 子代理运行时保持展开，完成后首次自动折叠，失败或取消保持展开；嵌套工具成功后首次自动折叠，运行或失败保持展开。自动动作只发生在状态首次转换时，随后尊重用户手动展开或折叠。
+
 ## Language
 
 **Desktop Host**:

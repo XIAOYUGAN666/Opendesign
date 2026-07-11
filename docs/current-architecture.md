@@ -7,6 +7,11 @@ Scope: Desktop Host, Agent Server, MCP servers, assistant-ui
 
 本文档记录当前主线事实。系统收敛为四层：assistant-ui 交互层、Tauri 本地 MCP 控制面、LangGraph Agent Server、LangChain / Deep Agents / MCP 执行层。
 
+## Knowledge-graph researcher
+
+- Agent Server 已实现同步 `knowledge-graph-researcher`：实时发现 Neo4j schema/index，使用已有 index 的 `Neo4jVector` 和受保护的 `GraphCypherQAChain` Text2Cypher。Neo4j 是内部只读资源，不是 MCP provider。
+- Desktop Host 通过现有 `@assistant-ui/react-langchain` runtime 识别标准 `task` tool call 与匹配的 `SubagentDiscoverySnapshot.id`，以内联卡片展示任务、消息、工具、Cypher、参数、结果、证据、分数、错误和总结；它不维护第二连接或私有子代理协议。
+
 ## 当前完成度
 
 已在代码中落地：

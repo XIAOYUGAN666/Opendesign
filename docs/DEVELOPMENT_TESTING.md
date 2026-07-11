@@ -5,6 +5,22 @@ Status: Active
 Last Updated: 2026-07-09
 Scope: Windows desktop agent mainline
 
+## 2026-07-11 Knowledge Graph Researcher and Subagent Streaming UI
+
+Executed verification:
+
+```powershell
+cd apps\agent-server
+uv run python -m pytest -q
+# 137 passed
+
+cd apps\desktop-host
+npm test
+# 28 files / 83 tests passed
+npm run build
+# passed; existing Vite chunk-size warnings
+```
+
 本文档用于本地开发、冒烟测试和手动联调。当前主线覆盖这些路径：
 
 - `apps/desktop-host`：Tauri + assistant-ui 桌面宿主。
