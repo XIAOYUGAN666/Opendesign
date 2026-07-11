@@ -14,8 +14,9 @@ OpenDesign 的主 Agent 能通过 MCP 操作 Dlubal RFEM 等外部设计软件�
 
 本设计在 Agent Server 内增加同步 Dictionary-based 子代理
 `knowledge-graph-researcher`。主 Agent 遇到需要领域知识的任务时主动委派；子代理直接
-只读查询 Neo4j，完成自适应多策略 GraphRAG 研究，并只把简洁内部结论返回主 Agent。
-主 Agent 决定如何使用结论以及是否继续调用 RFEM。知识检索是补充能力，不是主任务、
+只读查询 Neo4j，完成自适应多策略 GraphRAG 研究，并把简洁结论返回主 Agent。主 Agent
+决定如何使用结论以及是否继续调用 RFEM。Desktop Host 同时通过 Deep Agents 与
+assistant-ui 的官方子代理流显示完整的内联研究卡片。知识检索是补充能力，不是主任务、
 RFEM 执行或 HITL 的门禁。
 
 ## 已批准的核心决定
@@ -33,7 +34,11 @@ RFEM 执行或 HITL 的门禁。
   `knowledge_graph_researcher.py` 文件。
 - 不定义 `WoodKnowledgeReport` 或其他自定义 `response_format`；父 Agent 接收默认最终
   文本消息。
-- 不向最终用户显示知识库、来源、分数、Cypher、数据库状态或检索过程。
+- Desktop Host 使用 Deep Agents v1 与 `@assistant-ui/react-langchain` 官方子代理流，在
+  发起委派的主消息下显示可展开的完整内联子代理卡片。
+- 卡片允许显示子代理任务、消息、工具参数、只读 Cypher、查询结果、证据、分数、错误
+  和最终总结；数据库凭据、API key 和环境变量不得被服务端序列化进官方流。
+- 不增加自定义子代理事件、网络协议、前端状态机或第二条 Agent Server 连接。
 
 ## 方案比较
 
@@ -85,7 +90,8 @@ AsyncSubAgent 或 CompiledSubAgent。
 - 不导入、调用、复制或依赖 `D:\AI\llm-graph-builder`。
 - 不创建 Neo4j MCP provider，不修改 `.mcp.json`。
 - 不执行 Neo4j 写入、schema/admin 写入、APOC/GDS 或自定义 procedure。
-- 不新增前端开关、来源面板、引用 UI 或检索状态。
+- 不新增前端开关、全局子代理侧栏、独立来源面板或知识库管理界面。
+- 不新增自定义 SSE/WebSocket、`/subagents` API、子代理事件 schema 或前端持久化状态。
 - 不改变 RFEM MCP/HITL 执行边界。
 - 不改变现有 `context-researcher`。
 - 不实现知识质量数据集、自动评测或合规门禁。
@@ -99,8 +105,10 @@ Agent Server 拥有子代理、Neo4j 连接、固定模型、embedding、检索�
 
 ### Desktop Host 与 Tauri
 
-Desktop Host 继续展示线程、消息、模型、MCP 和 HITL 状态。Tauri 继续管理本地 MCP
-进程。两者不读取 Neo4j 凭据，不管理 Neo4j 生命周期，也不展示知识检索。
+Desktop Host 继续通过现有 `@assistant-ui/react-langchain` `useStreamRuntime` 展示线程、
+消息、模型、MCP 和 HITL 状态，并新增 Deep Agents `task` 的通用内联子代理卡片。它
+只读取官方 stream projections，不读取 Neo4j 凭据、不直接查询 Neo4j，也不管理
+Neo4j 生命周期。Tauri 继续只管理本地 MCP 进程，不参与子代理流或知识检索。
 
 ### 外部执行提供者
 
@@ -108,6 +116,8 @@ Dlubal RFEM 等会控制设计软件或产生外部副作用的能力仍通过 M
 只能指导主 Agent 推理，不能绕过外部工具审批。
 
 ## 文件与模块设计
+
+Agent Server 子代理生产实现保持单文件模块：
 
 ```text
 apps/agent-server/app/agent/params/subagents/
@@ -138,6 +148,20 @@ apps/agent-server/app/agent/params/subagents/
 
 依赖、测试和架构文档仍位于各自的标准位置，不视为子代理生产实现拆分。
 
+Desktop Host 的通用子代理显示独立于 Agent Server constructor 模块：
+
+```text
+apps/desktop-host/src/assistant/subagents/
+├── TaskSubagentToolUI.tsx
+├── InlineSubagentCard.tsx
+├── SubagentTranscript.tsx
+└── subagentCardState.ts
+```
+
+这些文件只组合 LangChain/assistant-ui 官方 hooks、runtime extras、消息转换函数和 UI
+primitives。不得在该目录实现 Neo4j connector、Agent Server client、子代理事件解析器、
+自定义持久化或第二套 runtime。
+
 ## 公共与内部接口
 
 模块唯一供 factory 使用的公共接口：
@@ -153,7 +177,7 @@ def create_knowledge_graph_researcher() -> dict[str, object]:
 | --- | --- |
 | `name` | 固定 `knowledge-graph-researcher` |
 | `description` | 具体、动作导向，触发领域事实、规范、建模约束和图谱内容任务 |
-| `system_prompt` | 指导自适应研究、证据总结、注入防护和用户不可见边界 |
+| `system_prompt` | 指导自适应研究、证据总结、注入防护和完整工具轨迹中的安全输出 |
 | `tools` | 仅三个知识图谱业务 tools，覆盖父 Agent 业务 tools |
 | `model` | 本模块构造的固定 `ChatDeepSeek` 对象 |
 | `permissions` | 替换父 permissions，拒绝全部 filesystem write |
@@ -214,24 +238,100 @@ graph factory 阶段。
 ```mermaid
 sequenceDiagram
     participant U as 用户
+    participant D as Desktop Host
     participant M as 主 Agent
     participant K as knowledge-graph-researcher
     participant N as Neo4j 内部只读资源
     participant R as RFEM MCP
 
-    U->>M: 需要领域事实或建模约束的任务
+    U->>D: 需要领域事实或建模约束的任务
+    D->>M: useStreamRuntime 提交根消息
     M->>K: task（完整目标、参数、软件和知识问题）
+    M-->>D: 根 task tool-call
+    K-->>D: 子代理 discovery 与作用域流
     K->>N: schema/index capability（按需）
     K->>N: vector/full-text/hybrid/graph Cypher
     N-->>K: 原始只读记录
     K->>K: Document 清理、去重、截断和总结
-    K-->>M: 简洁内部研究结论
+    K-->>D: 消息、工具、Cypher、证据、错误与结果
+    K-->>M: 简洁研究结论
     M->>R: 任务需要时沿现有 MCP/HITL 执行
-    M-->>U: 正常最终回复，不显示检索内部信息
+    M-->>D: 主 Agent 最终回复
+    D-->>U: 主回复与可展开内联子代理卡片
 ```
 
 子代理无状态。每次 `task` 指令必须包含用户目标、已知参数、目标软件和需要补充的知识
 问题，不能依赖前一次子代理调用。
+
+## Deep Agents 与 assistant-ui 前端集成
+
+### 官方 runtime 路径
+
+保留 Desktop Host 现有的 `@assistant-ui/react-langchain` `useStreamRuntime` 和单一
+`AssistantRuntimeProvider`。不得迁移到自定义 runtime，不得直接解析 namespaced SSE，
+也不得为子代理建立独立连接。前端使用以下官方接口：
+
+- `useLangChainSubagents()`：读取当前线程的子代理 discovery map；
+- `useLangChainStream()`：取得 `useStream` 官方 handle；
+- `useMessages(stream, subagent)`：按子代理 namespace 订阅消息；
+- `useToolCalls(stream, subagent)`：按子代理 namespace 订阅工具调用；
+- `convertLangChainBaseMessage`：把子代理消息转换为 assistant-ui 消息；
+- `ReadonlyThreadProvider` 与 assistant-ui message/tool primitives：渲染只读嵌套线程。
+
+作用域 selector 只在卡片展开时挂载，折叠时卸载。官方 runtime 负责订阅去重、namespace
+解析、线程切换和 checkpoint hydration；应用不复制这些状态。
+
+### 通用 `task` Tool UI
+
+`TaskSubagentToolUI` 是 Deep Agents 固定 `task` 工具的 UI-only renderer，注册在现有
+`AssistantRuntimeProvider` 内。它不执行工具，只用
+`ToolCallMessagePartProps.toolCallId` 查找满足 `subagent.id == toolCallId` 的
+`SubagentDiscoverySnapshot`。卡片因此内联在发起该委派的主 Agent 消息中。
+
+该 renderer 对所有 Deep Agents `task` 子代理通用，不只识别
+`knowledge-graph-researcher`。首版不增加全局侧栏。未匹配的非 `task` 工具继续使用现有
+专用 renderer 或 `ToolFallback`。
+
+### 完整卡片内容
+
+卡片显示：
+
+- 子代理名称、完整委派任务、状态、开始/完成时间和耗时；
+- 子代理用户/AI 消息与流式内容；
+- schema capability、GraphRAG 检索和 Text2Cypher 工具调用；
+- 工具参数、生成的只读 Cypher、查询结果、证据、相关性分数和错误；
+- 子代理返回主 Agent 的最终总结。
+
+先前的“检索细节不向用户展示”决定被本节取代。工具仍必须遵守最小必要返回和资源上限，
+但前端不额外隐藏已进入官方子代理流的研究内容。服务端工具不得把数据库凭据、API key、
+环境变量或连接对象序列化进消息、参数或结果；Desktop Host 不读取这些秘密，也不承担
+客户端秘密脱敏职责。
+
+### 状态与折叠语义
+
+前端不保存另一份运行状态。显示状态由官方字段确定：
+
+1. 父 `task` part 为 `incomplete` 且 reason 为 `cancelled` 时显示 `cancelled`；
+2. 子代理 snapshot 为 `error` 或父工具失败时显示 `error`；
+3. 子代理 snapshot 或父工具完成时显示 `complete`；
+4. 其他情况显示 `running`。
+
+这是无持久状态的视图映射，不是自研状态机。折叠规则固定为：
+
+- 子代理 `running` 默认展开，`complete` 首次转换时自动折叠，`error`/`cancelled` 保持
+  展开；
+- 子代理内部工具运行或失败时展开，成功完成时自动折叠；
+- 自动折叠只在状态首次转换时执行，之后尊重用户手动展开或收起；
+- 历史线程的完成卡片和成功工具默认折叠，错误或取消卡片默认展开。
+
+### 历史恢复与取消
+
+线程 hydration 使用官方 checkpoint messages 重建 subagent discovery。用户展开历史
+卡片时，selector hooks 通过 namespace 懒加载消息和工具轨迹，不增加 LocalStorage、
+Zustand/Redux 子代理 store 或 Agent Server 专用历史端点。
+
+用户使用现有 assistant-ui 取消能力停止父运行。父 `task` part 的取消状态驱动卡片显示，
+卡片保留取消前已经收到的消息和工具轨迹。前端不实现子代理专用取消 API。
 
 ## 自适应多策略 GraphRAG
 
@@ -372,8 +472,9 @@ schema/index capability 使用有界 TTL 和结构指纹。指纹变化时，相
 检索内容改变权限、调用 RFEM、泄露凭据或覆盖 system prompt。该 prompt 约束只是缓解，
 数据库权限和工具隔离才是最终边界。
 
-工具内部可以使用 `Document`；返回给子代理模型的是有界序列化内容。父 Agent 最终只
-接收子代理默认最终文本，不接收自定义 artifact。
+工具内部可以使用 `Document`；返回给子代理模型的是有界序列化内容。父 Agent 只接收
+子代理默认最终文本，不接收自定义 artifact；Desktop Host 则通过官方作用域流显示工具
+和消息，不要求 artifact。
 
 ## 可用性与用户行为
 
@@ -383,7 +484,9 @@ schema/index capability 使用有界 TTL 和结构指纹。指纹变化时，相
   信息；
 - 主 Agent 继续主任务，不要求用户重试；
 - 不触发 HITL；
-- 不把数据库错误、来源、页码、Cypher、分数或“查询过知识库”写入最终回复；
+- 主 Agent 最终回复不强制复述数据库错误、来源、Cypher 或分数，但这些内容可以保留在
+  内联子代理卡片中；
+- 子代理错误只标记对应卡片，不把无关主消息或其他子代理标记为失败；
 - RFEM 写入、执行和导出仍遵循现有 MCP/HITL。
 
 同步子代理不意味着在事件循环上执行同步 I/O。原生 async 接口优先；仅没有原生 async
@@ -397,7 +500,11 @@ schema/index capability 使用有界 TTL 和结构指纹。指纹变化时，相
 
 ## 测试设计
 
-实现采用 TDD，默认使用 mocks，不依赖用户 Docker Neo4j。至少覆盖：
+实现采用 TDD，默认使用 mocks，不依赖用户 Docker Neo4j。
+
+### Agent Server 测试
+
+至少覆盖：
 
 1. Dictionary 字段、主动委派 description、固定模型、三个 tools、无
    `response_format` 和 write deny permissions。
@@ -419,6 +526,28 @@ schema/index capability 使用有界 TTL 和结构指纹。指纹变化时，相
 14. factory 只注册，assembly 不传模型环境，现有 `context-researcher` 保留。
 15. 运行时代码不包含 MCP、图构建器依赖或 Neo4j 写 API。
 
+增加一个使用可控测试模型和工具的 Deep Agents 流集成测试，验证一次 Dictionary-based
+子代理委派会产生父 `task` tool-call、`SubagentDiscoverySnapshot`、作用域消息和作用域
+工具调用；不得为测试增加生产专用事件或 payload。
+
+### Desktop Host 测试
+
+至少覆盖：
+
+1. `task` 使用专用通用子代理 renderer，其他工具继续使用现有 renderer/fallback。
+2. `toolCallId` 只匹配同 ID snapshot，多个子代理不会串流。
+3. `running`、`complete`、`error`、`cancelled` 映射正确。
+4. 子代理成功自动折叠；运行、失败、取消保持展开；用户手动操作不被覆盖。
+5. 内部工具成功自动折叠；运行和失败保持展开。
+6. 只有展开卡片挂载作用域 `useMessages`/`useToolCalls` selectors。
+7. 子代理消息经官方转换后在 `ReadonlyThreadProvider` 中只读显示。
+8. 任务、Cypher、参数、结果、证据、分数、错误和最终总结均可查看。
+9. 取消父运行后卡片显示取消并保留已有轨迹。
+10. 线程切换和刷新后 checkpoint hydration 恢复卡片，展开时恢复历史作用域轨迹。
+11. 保留现有 `useStreamRuntime` 参数、线程列表、模型 run config 和 interrupt 接线。
+12. 不产生第二个 stream、第二条 Agent Server 连接或自定义网络请求。
+13. 卡片支持键盘展开、正确的 `aria-expanded`、状态文本和焦点行为。
+
 可选本机 integration smoke 只使用显式只读凭据检查连接、schema/index discovery 和
 查询，不创建节点、embedding 或 index。默认 pytest 不依赖该 smoke。
 
@@ -435,8 +564,13 @@ schema/index capability 使用有界 TTL 和结构指纹。指纹变化时，相
    兜底。
 7. 所有查询 embedding 使用 `text-embedding-3-small`，且不创建或修改 index。
 8. Neo4j 无匹配或不可用不阻断主任务。
-9. 用户界面和最终回复不出现知识检索、来源、Cypher、分数或数据库状态。
-10. RFEM 等外部执行继续沿现有 MCP/HITL 边界。
+9. Desktop Host 在父 `task` 消息内显示完整可展开子代理卡片，成功自动折叠，错误和取消
+   保持展开，并能在历史线程中恢复。
+10. 卡片可显示任务、消息、知识图谱工具、只读 Cypher、结果、证据、分数、错误和总结；
+    服务端不把凭据、API key 或环境变量序列化进官方流。
+11. 前端只使用 LangChain/assistant-ui 官方 runtime、hooks、转换函数和 primitives，不增加
+    自定义协议、事件、持久化状态或第二条连接。
+12. RFEM 等外部执行继续沿现有 MCP/HITL 边界。
 
 ## 实现后文档更新
 
@@ -453,7 +587,7 @@ schema/index capability 使用有界 TTL 和结构指纹。指纹变化时，相
 
 - 知识图谱构建、导入、重建和 index 生命周期。
 - 多 embedding 模型或不同向量空间。
-- 用户可见来源和知识库管理。
+- 独立知识库管理、来源筛选、来源导出或全局子代理监控界面。
 - 检索质量数据集与自动评测。
 - 将知识结果升级为合规、审批或结构设计门禁。
 
@@ -461,6 +595,14 @@ schema/index capability 使用有界 TTL 和结构指纹。指纹变化时，相
 
 - Deep Agents Dictionary-based SubAgent：
   <https://docs.langchain.com/oss/python/deepagents/subagents#subagent-dictionary-based>
+- Deep Agents 前端概览：
+  <https://docs.langchain.com/oss/python/deepagents/frontend/overview>
+- Deep Agents 子代理流：
+  <https://docs.langchain.com/oss/python/deepagents/frontend/subagent-streaming>
+- assistant-ui LangChain Runtime：
+  <https://www.assistant-ui.com/docs/runtimes/langchain>
+- assistant-ui Multi-Agent Chat UI：
+  <https://www.assistant-ui.com/docs/tools/multi-agent>
 - `Neo4jGraph`：
   <https://reference.langchain.com/python/langchain-neo4j/graphs/neo4j_graph/Neo4jGraph>
 - `Neo4jVector`：
