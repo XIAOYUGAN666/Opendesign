@@ -17,6 +17,7 @@ dependencies = [
   "pytest-asyncio>=0.23.0",
   "tzdata>=2024.1",
   "langchain-tavily>=0.2.18",
+  "langchain-neo4j",
 ]
 
 [tool.pytest.ini_options]

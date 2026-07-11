@@ -25,7 +25,9 @@ def test_agent_server_dependencies_are_official_agent_stack_only() -> None:
     ):
         assert required in deps
 
+    assert "langchain-neo4j" in deps
     assert "fastmcp" not in joined.lower()
+    assert "llm-graph-builder" not in joined.lower()
     assert "dlubal" not in joined.lower()
     assert "langchain-anthropic" not in joined.lower()
     assert "openrouter" not in joined.lower()
