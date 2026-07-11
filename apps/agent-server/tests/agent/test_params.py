@@ -30,6 +30,12 @@ def read_status() -> str:
 MODEL_ENV = ModelEnvironment(openai_api_key="openai", deepseek_api_key="deepseek")
 
 
+@pytest.fixture(autouse=True)
+def _knowledge_graph_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "deepseek-test")
+    monkeypatch.setenv("OPENAI_API_KEY", "openai-test")
+
+
 async def _assemble_params(monkeypatch: pytest.MonkeyPatch):
     return await assemble_agent_params(
         model_environment=MODEL_ENV,
@@ -220,3 +226,12 @@ def test_agent_skills_directory_uses_skill_md_layout() -> None:
     assert (agent_server_root / "skills" / "agent" / "SKILL.md").is_file()
     assert not (agent_server_root / "skills" / ("main" + "line")).exists()
     assert not (agent_server_root / "app" / "agent" / "skills").exists()
+
+
+@pytest.mark.asyncio
+async def test_params_register_context_and_knowledge_researchers(monkeypatch) -> None:
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "deepseek-test")
+    monkeypatch.setenv("OPENAI_API_KEY", "openai-test")
+    params = await _assemble_params(monkeypatch)
+    names = [subagent["name"] for subagent in params["subagents"]]
+    assert names == ["context-researcher", "knowledge-graph-researcher"]
