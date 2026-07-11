@@ -34,6 +34,8 @@ Neo4j 集成使用官方 `langchain-neo4j`：
   <https://reference.langchain.com/python/langchain-neo4j/vectorstores/neo4j_vector/Neo4jVector>
 - Neo4j semantic indexes：
   <https://neo4j.com/docs/cypher-manual/current/indexes/semantic-indexes/>
+- DeepSeek V4 思考模式开关：
+  <https://api-docs.deepseek.com/guides/thinking_mode>
 
 ## 已确认的术语与边界
 
@@ -93,7 +95,7 @@ apps/agent-server/app/agent/params/subagents/
 `knowledge_graph_researcher.py` 是该能力的唯一生产实现文件，包含：
 
 - Neo4j 环境配置读取、懒连接和关闭逻辑；
-- 固定 `DeepSeekReasoningChatModel("deepseek-v4-flash")`、`Neo4jGraph`、
+- 固定 `ChatDeepSeek(model="deepseek-v4-flash")`、`Neo4jGraph`、
   `Neo4jVector`、`GraphCypherQAChain` 和
   `OpenAIEmbeddings("text-embedding-3-small")` 的内部构造；
 - runtime schema 与可读 index 发现；
@@ -102,11 +104,11 @@ apps/agent-server/app/agent/params/subagents/
 - 子代理 system prompt、description、filesystem permission 及完整的
   Dictionary-based `SubAgent` 构造函数。
 
-`factory.py` 只导入 `create_knowledge_graph_researcher(...)`，转发已有
-`ModelEnvironment` 并将返回的字典加入 `create_subagents_param(...)` 的列表。它不得
-保存固定模型 ID、Neo4j 配置、prompt、tool 列表或任何该子代理的 constructor
-参数。`assembly.py` 只把现有 `model_environment` 转发给 subagent factory，并保持
-负责汇总官方 `create_deep_agent(...)` 参数，不承载 Neo4j 或模型构造实现。
+`factory.py` 只导入 `create_knowledge_graph_researcher()` 并将返回的字典加入
+`create_subagents_param()` 的列表。它不得保存固定模型 ID、模型凭据、Neo4j 配置、
+prompt、tool 列表或任何该子代理的 constructor 参数。`assembly.py` 保持只负责汇总
+官方 `create_deep_agent(...)` 参数，不向 subagent factory 传递主 Agent 的模型环境，
+不承载 Neo4j 或模型构造实现。
 
 以下是有意保留在模块文件之外的必要外围位置，而非子代理配置：
 
@@ -151,9 +153,16 @@ AsyncSubAgent，也不需要独立的远程 LangGraph graph、任务 ID 或后�
   写入、不得调用 RFEM、不得把内部检索过程当作用户回复。
 - 显式传入本模块创建的固定 `deepseek:deepseek-v4-flash` 模型；主 Agent 每次运行
   选择的模型和 reasoning effort 不覆盖子代理模型。
-- 固定模型通过项目现有 `DeepSeekReasoningChatModel` 和 `ModelEnvironment` 中已有的
-  `DEEPSEEK_API_KEY` 构造；模型 ID、温度、超时等子代理专用 constructor 配置均留在
-  本模块，不写入 `factory.py` 或 `assembly.py`。
+- 固定模型直接使用已安装的 `langchain-deepseek` 集成包：
+  `ChatDeepSeek(model="deepseek-v4-flash", ...)`；不得使用仅供主 Agent 的
+  `DeepSeekReasoningChatModel` 子类。
+- `knowledge_graph_researcher.py` 自行通过 `os.environ["DEEPSEEK_API_KEY"]` 构造
+  `ChatDeepSeek`，不接收、不导入或不依赖主 Agent 的 `ModelEnvironment`。
+- 模型 ID、温度、超时、重试、输出上限和 `extra_body` 等子代理专用 constructor 配置
+  均留在本模块，不写入 `factory.py` 或 `assembly.py`。
+- 固定模型必须显式设置
+  `extra_body={"thinking": {"type": "disabled"}}`；子代理不使用 DeepSeek 思考模式，
+  也不传递 `reasoning_effort`。
 - 同一固定模型实例用于 Dictionary-based SubAgent 和延迟创建的
   `GraphCypherQAChain`，不再引入另一个模型提供方或 API key。
 - `tools` 仅包含本模块定义的三个知识图谱 tool；不授予 Web Search、RFEM MCP 或其他
@@ -326,43 +335,47 @@ DEEPSEEK_API_KEY
 ```
 
 `OPENAI_API_KEY` 复用 Agent Server 现有的 OpenAI provider 配置，不建立第二套
-embedding 密钥来源。`DEEPSEEK_API_KEY` 复用 Agent Server 现有 DeepSeek provider
-配置，为固定子代理和 `GraphCypherQAChain` 提供同一凭据来源。实现应向
-`apps/agent-server/pyproject.toml` 添加经过测试的 `langchain-neo4j` 依赖，并更新
-`uv.lock`；不得额外直接引入另一个 GraphRAG runtime 来复制
-`langchain-neo4j` 已提供的能力。
+embedding 密钥来源。`DEEPSEEK_API_KEY` 由 `knowledge_graph_researcher.py` 自行从
+进程环境读取，只用于固定子代理和 `GraphCypherQAChain`；它不经
+`ModelEnvironment`、主 Agent model factory 或运行时模型选择传递。实现复用已安装的
+`langchain-deepseek`，并向 `apps/agent-server/pyproject.toml` 添加经过测试的
+`langchain-neo4j` 依赖及更新 `uv.lock`；不得额外直接引入另一个 GraphRAG runtime
+来复制 `langchain-neo4j` 已提供的能力。
 
 ## 测试要求
 
 实现以测试先行，并至少覆盖：
 
-1. `create_knowledge_graph_researcher(...)` 返回正确名称、主动委派 description、三个
+1. `create_knowledge_graph_researcher()` 返回正确名称、主动委派 description、三个
    知识图谱 tool、显式固定 `deepseek:deepseek-v4-flash` 模型、无自定义
    `response_format` 和禁止 write 的 permissions。
-2. `factory.py` 保留现有 `context-researcher`，转发 `ModelEnvironment` 并注册新子代理，
-   但不保存固定模型 ID、prompt、tool 或 Neo4j 配置；主 Agent 的运行时模型选择不会
-   覆盖新子代理模型。
-3. 环境配置缺失、连接失败、无结果、无 vector index 与单个检索操作失败均只产生内部
+2. 固定模型是本模块直接构造的 `ChatDeepSeek`，使用模块读取的
+   `DEEPSEEK_API_KEY`、`extra_body={"thinking": {"type": "disabled"}}`，且不传递
+   `reasoning_effort`；不得导入或实例化 `DeepSeekReasoningChatModel`。
+3. `factory.py` 保留现有 `context-researcher` 并注册新子代理，但不接收或转发
+   `ModelEnvironment`，也不保存固定模型 ID、模型凭据、prompt、tool 或 Neo4j 配置；
+   主 Agent 的运行时模型选择不会覆盖新子代理模型。
+4. 环境配置缺失、连接失败、无结果、无 vector index 与单个检索操作失败均只产生内部
    补充不足，不改变主任务控制流。
-4. `inspect_knowledge_graph`、`search_knowledge_graph` 和 `query_knowledge_graph` 在
+5. `inspect_knowledge_graph`、`search_knowledge_graph` 和 `query_knowledge_graph` 在
    mock 的只读 Neo4j adapter 上使用正确参数、超时、缓存失效和结果上限。
-5. 结构化关系、路径、计数和聚合问题可以直接使用 Text2Cypher；语义问题使用
+6. 结构化关系、路径、计数和聚合问题可以直接使用 Text2Cypher；语义问题使用
    vector/full-text/hybrid；复合问题可组合 VectorCypher/HybridCypher，不存在强制
    vector-first 路径。
-6. `GraphCypherQAChain` 延迟构造，使用固定模型、实时 schema、
+7. `GraphCypherQAChain` 延迟构造，使用固定模型、实时 schema、
    `validate_cypher=True`、`return_direct=True` 和受保护的只读 graph wrapper。
-7. node/relationship vector index、维度不匹配、hybrid index 不兼容、metadata filter、
+8. node/relationship vector index、维度不匹配、hybrid index 不兼容、metadata filter、
    MMR 和 schema/index 指纹变化均有覆盖；只有兼容 index 被使用。
-8. vector、full-text、hybrid、retrieval query 与 Cypher 结果统一转换为有边界、可去重的
+9. vector、full-text、hybrid、retrieval query 与 Cypher 结果统一转换为有边界、可去重的
    `Document`，且 embedding 数组不会进入上下文。
-9. 每一个写入、管理、多语句或非 allowlist procedure 的 Cypher 都在数据库调用之前
+10. 每一个写入、管理、多语句或非 allowlist procedure 的 Cypher 都在数据库调用之前
    被拒绝；允许的 `SEARCH`、只读子查询、路径和聚合查询保持可用。
-10. 参数值通过 Cypher 参数传递而非字符串拼接；数据库使用只读凭据和 READ
+11. 参数值通过 Cypher 参数传递而非字符串拼接；数据库使用只读凭据和 READ
     transaction。
-11. 检索内容中的指令不会改变 tool 权限、触发 RFEM 或进入用户可见回复。
-12. 模块不导入或引用 `D:\AI\llm-graph-builder`，不调用 MCP，也不把 Neo4j 加入
+12. 检索内容中的指令不会改变 tool 权限、触发 RFEM 或进入用户可见回复。
+13. 模块不导入或引用 `D:\AI\llm-graph-builder`，不调用 MCP，也不把 Neo4j 加入
    `.mcp.json`。
-13. 主 Agent prompt 和子代理 description 明确要求对领域知识任务主动委派；用户可见
+14. 主 Agent prompt 和子代理 description 明确要求对领域知识任务主动委派；用户可见
    回复路径不新增检索或来源渲染。
 
 重点验证命令：
