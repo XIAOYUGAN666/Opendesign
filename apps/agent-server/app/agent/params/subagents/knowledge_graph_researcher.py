@@ -16,7 +16,7 @@ from langchain_core.documents import Document
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.tools import BaseTool, tool
 from langchain_deepseek import ChatDeepSeek
-from langchain_neo4j import Neo4jGraph, Neo4jVector
+from langchain_neo4j import GraphCypherQAChain, Neo4jGraph, Neo4jVector
 from langchain_openai import OpenAIEmbeddings
 from neo4j import GraphDatabase, Query, READ_ACCESS, RoutingControl
 from pydantic import BaseModel, Field
@@ -617,8 +617,34 @@ class _KnowledgeGraphRuntime:
         except (KeyError, OSError, RuntimeError, ValueError):
             return "No supplemental knowledge-graph evidence is available."
 
+    async def _get_cypher_chain(self, capabilities: _GraphCapabilities) -> GraphCypherQAChain:
+        if self._protected_graph is None:
+            await self._ensure_graph()
+        if self._protected_graph is None:
+            raise RuntimeError("Protected graph is unavailable")
+        if self._cypher_chain is None or self._cypher_chain_fingerprint != capabilities.fingerprint:
+            self._cypher_chain = await asyncio.to_thread(
+                GraphCypherQAChain.from_llm,
+                llm=self.model,
+                graph=self._protected_graph,
+                validate_cypher=True,
+                return_direct=True,
+                return_intermediate_steps=True,
+                top_k=_MAX_SEARCH_K,
+                allow_dangerous_requests=True,
+            )
+            self._cypher_chain_fingerprint = capabilities.fingerprint
+        return self._cypher_chain
+
     async def query(self, *, question: str) -> str:
-        return "No supplemental structured graph evidence is available."
+        try:
+            capabilities = await self._get_capabilities(refresh=False)
+            chain = await self._get_cypher_chain(capabilities)
+            result = await asyncio.to_thread(chain.invoke, {"query": question})
+            documents = _normalize_documents(list(result.get("result", [])), strategy="text2cypher", fingerprint=capabilities.fingerprint)
+            return _serialize_documents(documents)
+        except (KeyError, OSError, RuntimeError, TypeError, ValueError):
+            return "No supplemental structured graph evidence is available."
 
     async def close(self) -> None:
         if self._graph is not None:
