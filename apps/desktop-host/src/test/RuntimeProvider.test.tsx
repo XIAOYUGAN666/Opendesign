@@ -8,12 +8,16 @@ const mocks = vi.hoisted(() => ({
     adapter: "langgraph-thread-list",
   })),
   useStreamRuntime: vi.fn((_options: unknown) => ({ runtime: "langchain" })),
+  Tools: vi.fn((_options: unknown) => ({ tools: "subagent-toolkit" })),
+  useAui: vi.fn((_options: unknown) => ({ aui: "configured" })),
 }));
 
 vi.mock("@assistant-ui/react", () => ({
-  AssistantRuntimeProvider: ({ children, runtime }: { children: ReactNode; runtime: unknown }) => (
-    <div data-runtime={runtime ? "present" : "missing"}>{children}</div>
+  AssistantRuntimeProvider: ({ aui, children, runtime }: { aui: unknown; children: ReactNode; runtime: unknown }) => (
+    <div data-aui={aui ? "present" : "missing"} data-runtime={runtime ? "present" : "missing"}>{children}</div>
   ),
+  Tools: (args: unknown) => mocks.Tools(args),
+  useAui: (args: unknown) => mocks.useAui(args),
 }));
 
 vi.mock("@assistant-ui/react-langchain", () => ({
@@ -24,6 +28,8 @@ vi.mock("@/assistant/langGraphThreadListAdapter", () => ({
   createLangGraphThreadListAdapter: (args: unknown) =>
     mocks.createLangGraphThreadListAdapter(args),
 }));
+
+vi.mock("@/assistant/subagents/TaskSubagentToolUI", () => ({ subagentToolkit: { toolkit: "subagents" } }));
 
 describe("RuntimeProvider", () => {
   it("uses assistant-ui LangChain runtime with LangGraph thread persistence", () => {
@@ -44,6 +50,9 @@ describe("RuntimeProvider", () => {
       onThreadId: expect.any(Function),
       unstable_threadListAdapter: { adapter: "langgraph-thread-list" },
     });
+    expect(mocks.Tools).toHaveBeenCalledWith({ toolkit: { toolkit: "subagents" } });
+    expect(mocks.useAui).toHaveBeenCalledWith({ tools: { tools: "subagent-toolkit" } });
+    expect(mocks.useStreamRuntime).toHaveBeenCalledTimes(1);
   });
 
   it("passes stream-created LangGraph thread ids to the thread list adapter", () => {

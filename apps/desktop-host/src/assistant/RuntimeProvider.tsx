@@ -1,7 +1,8 @@
-import { AssistantRuntimeProvider } from "@assistant-ui/react";
+import { AssistantRuntimeProvider, Tools, useAui } from "@assistant-ui/react";
 import { useStreamRuntime } from "@assistant-ui/react-langchain";
 import { useCallback, useMemo, useRef, type PropsWithChildren } from "react";
 import { createLangGraphThreadListAdapter } from "./langGraphThreadListAdapter";
+import { subagentToolkit } from "./subagents/TaskSubagentToolUI";
 
 const DEFAULT_AGENT_API_URL = "http://127.0.0.1:2024";
 const DEFAULT_ASSISTANT_ID = "agent";
@@ -30,6 +31,7 @@ export function RuntimeProvider({ children }: PropsWithChildren) {
     },
     unstable_threadListAdapter: threadListAdapter,
   });
+  const aui = useAui({ tools: Tools({ toolkit: subagentToolkit }) });
 
-  return <AssistantRuntimeProvider runtime={runtime}>{children}</AssistantRuntimeProvider>;
+  return <AssistantRuntimeProvider aui={aui} runtime={runtime}>{children}</AssistantRuntimeProvider>;
 }
