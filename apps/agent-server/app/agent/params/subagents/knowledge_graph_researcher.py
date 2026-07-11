@@ -1,6 +1,11 @@
 from __future__ import annotations
 
+import asyncio
+from dataclasses import asdict, dataclass
+from hashlib import sha256
+import json
 import os
+import time
 from typing import Literal
 
 from deepagents import FilesystemPermission
@@ -8,6 +13,7 @@ from langchain_core.embeddings import Embeddings
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.tools import BaseTool, tool
 from langchain_deepseek import ChatDeepSeek
+from langchain_neo4j import Neo4jGraph
 from langchain_openai import OpenAIEmbeddings
 from pydantic import BaseModel, Field
 
@@ -17,6 +23,8 @@ _EMBEDDING_MODEL_ID = "text-embedding-3-small"
 _MODEL_TIMEOUT_SECONDS = 60.0
 _MODEL_MAX_RETRIES = 2
 _MODEL_MAX_TOKENS = 4096
+_SCHEMA_CACHE_TTL_SECONDS = 300.0
+_NEO4J_TIMEOUT_SECONDS = 30.0
 
 _DESCRIPTION = (
     "Actively research domain facts, standards, modeling constraints, and "
@@ -62,6 +70,77 @@ class _QueryInput(BaseModel):
     question: str
 
 
+@dataclass(frozen=True)
+class _Neo4jSettings:
+    uri: str
+    username: str
+    password: str
+    database: str
+
+
+@dataclass(frozen=True)
+class _IndexCapability:
+    name: str
+    type: str
+    entity_type: str
+    labels_or_types: tuple[str, ...]
+    properties: tuple[str, ...]
+    state: str
+    dimensions: int | None
+    similarity_function: str | None
+
+
+@dataclass(frozen=True)
+class _GraphCapabilities:
+    fingerprint: str
+    schema: dict[str, object]
+    indexes: tuple[_IndexCapability, ...]
+
+
+def _load_neo4j_settings() -> _Neo4jSettings:
+    return _Neo4jSettings(
+        uri=os.environ["NEO4J_URI"],
+        username=os.environ["NEO4J_USERNAME"],
+        password=os.environ["NEO4J_PASSWORD"],
+        database=os.environ["NEO4J_DATABASE"],
+    )
+
+
+def _index_capability(record: dict[str, object]) -> _IndexCapability:
+    options = record.get("options")
+    index_config = options.get("indexConfig", {}) if isinstance(options, dict) else {}
+    return _IndexCapability(
+        name=str(record["name"]),
+        type=str(record["type"]),
+        entity_type=str(record["entityType"]),
+        labels_or_types=tuple(str(item) for item in record.get("labelsOrTypes", [])),
+        properties=tuple(str(item) for item in record.get("properties", [])),
+        state=str(record["state"]),
+        dimensions=(
+            int(index_config["vector.dimensions"])
+            if "vector.dimensions" in index_config
+            else None
+        ),
+        similarity_function=(
+            str(index_config["vector.similarity_function"])
+            if "vector.similarity_function" in index_config
+            else None
+        ),
+    )
+
+
+def _capability_fingerprint(
+    schema: dict[str, object],
+    indexes: tuple[_IndexCapability, ...],
+) -> str:
+    payload = {
+        "schema": schema,
+        "indexes": [asdict(index) for index in indexes],
+    }
+    encoded = json.dumps(payload, sort_keys=True, default=str).encode("utf-8")
+    return sha256(encoded).hexdigest()
+
+
 class _KnowledgeGraphRuntime:
     def __init__(
         self,
@@ -71,15 +150,97 @@ class _KnowledgeGraphRuntime:
     ) -> None:
         self.model = model
         self.embeddings = embeddings
+        self._graph: Neo4jGraph | None = None
+        self._driver: object | None = None
+        self._protected_graph: object | None = None
+        self._settings: _Neo4jSettings | None = None
+        self._capabilities: _GraphCapabilities | None = None
+        self._capabilities_at = 0.0
+        self._lock = asyncio.Lock()
+        self._vector_cache: dict[tuple[str, str, str], object] = {}
+        self._cypher_chain: object | None = None
+        self._cypher_chain_fingerprint: str | None = None
+
+    async def _ensure_graph(self) -> Neo4jGraph:
+        if self._graph is not None:
+            return self._graph
+        async with self._lock:
+            if self._graph is None:
+                self._settings = _load_neo4j_settings()
+                settings = self._settings
+                self._graph = await asyncio.to_thread(
+                    Neo4jGraph,
+                    url=settings.uri,
+                    username=settings.username,
+                    password=settings.password,
+                    database=settings.database,
+                    timeout=_NEO4J_TIMEOUT_SECONDS,
+                    sanitize=True,
+                    refresh_schema=False,
+                    enhanced_schema=False,
+                )
+        return self._graph
+
+    async def _get_capabilities(self, *, refresh: bool) -> _GraphCapabilities:
+        now = time.monotonic()
+        cache_valid = (
+            self._capabilities is not None
+            and now - self._capabilities_at < _SCHEMA_CACHE_TTL_SECONDS
+        )
+        if cache_valid and not refresh:
+            return self._capabilities
+        graph = await self._ensure_graph()
+
+        def load() -> tuple[dict[str, object], tuple[_IndexCapability, ...]]:
+            graph.refresh_schema()
+            records = graph.query(
+                "SHOW INDEXES YIELD name, type, entityType, labelsOrTypes, "
+                "properties, state, options RETURN name, type, entityType, "
+                "labelsOrTypes, properties, state, options",
+                {},
+            )
+            indexes = tuple(_index_capability(record) for record in records)
+            return dict(graph.structured_schema), indexes
+
+        schema, indexes = await asyncio.to_thread(load)
+        capabilities = _GraphCapabilities(
+            fingerprint=_capability_fingerprint(schema, indexes),
+            schema=schema,
+            indexes=indexes,
+        )
+        if (
+            self._capabilities is not None
+            and self._capabilities.fingerprint != capabilities.fingerprint
+        ):
+            self._vector_cache.clear()
+            self._cypher_chain = None
+            self._cypher_chain_fingerprint = None
+        self._capabilities = capabilities
+        self._capabilities_at = now
+        return capabilities
 
     async def inspect(self, *, refresh: bool) -> str:
-        return "No supplemental knowledge-graph capability is available."
+        try:
+            capabilities = await self._get_capabilities(refresh=refresh)
+        except (KeyError, OSError, RuntimeError, ValueError):
+            return "No supplemental knowledge-graph capability is available."
+        payload = {
+            "fingerprint": capabilities.fingerprint,
+            "schema": capabilities.schema,
+            "indexes": [asdict(index) for index in capabilities.indexes],
+        }
+        return json.dumps(payload, ensure_ascii=False, default=str)[:40000]
 
     async def search(self, payload: _SearchInput) -> str:
         return "No supplemental knowledge-graph evidence is available."
 
     async def query(self, *, question: str) -> str:
         return "No supplemental structured graph evidence is available."
+
+    async def close(self) -> None:
+        if self._graph is not None:
+            await asyncio.to_thread(self._graph.close)
+            self._graph = None
 
 
 def _create_tools(runtime: _KnowledgeGraphRuntime) -> list[BaseTool]:
