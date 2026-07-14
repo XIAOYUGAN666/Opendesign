@@ -510,3 +510,23 @@ cargo check
 cargo test --test rfem_runtime_tests --test mcp_server_logs_tests --test mcp_command_tests --test mcp_server_runtime_tests
 # blocked in this shell: linker `link.exe` not found
 ```
+
+## RFEM MCP hardening verification (2026-07-14)
+
+```powershell
+cd D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem
+uv run --extra test python -W error::DeprecationWarning -m pytest tests/test_introspection.py -q
+# 21 passed
+uv run --extra test python -m pytest -q
+# 126 passed, no warnings
+
+cd D:\AI\Opendesign\apps\desktop-host\src-tauri
+cargo test --test mcp_tool_visibility_tests
+# 3 passed
+cargo test --lib control_token_uses_32_bytes_and_is_unique_per_generation -- --nocapture
+# 1 passed
+cargo check
+# passed
+```
+
+`mcp_server_runtime_tests` currently compiles but its test binary exits before assertions with Windows `STATUS_ENTRYPOINT_NOT_FOUND`; process-tree descendant E2E remains blocked rather than passed.

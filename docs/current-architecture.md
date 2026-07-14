@@ -116,3 +116,10 @@ cargo check
 cargo test --test rfem_runtime_tests
 # 14 passed
 ```
+
+## RFEM MCP hardening status (2026-07-14)
+
+- 已完成：provider one-shot worker、bounded output/deadline/reap、structured ToolResult/ToolError、precise health、token-protected visibility route、version-keyed introspection cache。
+- 已完成：Tauri 私有 control token 与 Windows Job Object code path；Agent Server config/HITL boundary regression。
+- 未完成：真实 RFEM 6 E2E、worker CPU/memory quota、RFEM rollback/calculation cancellation。AST validator/worker/Job Object 均不是完整恶意代码 sandbox。
+- 验证限制：当前机器的 `mcp_server_runtime_tests` binary 在测试执行前出现 `STATUS_ENTRYPOINT_NOT_FOUND`；不得把 descendant cleanup E2E 标为已验证。

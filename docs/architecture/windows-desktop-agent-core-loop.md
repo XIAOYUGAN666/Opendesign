@@ -327,3 +327,7 @@ cd D:\AI\Opendesign\apps\agent-server
 uv run python -m pytest -q tests/agent/test_runtime_mcp_middleware.py
 # 19 passed
 ```
+
+## 2026-07 RFEM MCP hardening status
+
+已完成的 RFEM provider 采用 private one-shot worker：provider 主进程只负责 validator gate、single-flight、deadline、bounded pipe collection 和 MCP adapter；用户 Python 不在 provider 主进程执行。AST 是 guardrail，不是完整 sandbox；worker 也不是 OS sandbox。Tauri 只持有 provider 外层 process tree/control token，Agent Server 仍只读官方 loopback MCP config，不读 token、worker PID 或 lifecycle metadata。真实 RFEM E2E 与 Windows descendant cleanup 的运行级证据仍分别需要实际 RFEM 环境和可启动 Rust integration binary。

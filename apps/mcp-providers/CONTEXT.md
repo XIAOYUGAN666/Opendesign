@@ -47,3 +47,10 @@ _Avoid_: Mock pass、smoke-only validation
 - Desktop Host 可以管理本地 process lifecycle 和 server-level visibility，但不拥有 provider tool schemas。
 - Agent Server 可以通过 MCP adapter 路径发现和调用 provider tools，但不管理 provider process lifecycle。
 - 用户自管理任意 MCP servers、remote MCP endpoints、per-session visibility 和真实 RFEM E2E，除非当前代码和架构文档明确显示已完成，否则都不是已完成能力。
+
+## RFEM hardening status
+
+- 已完成：RFEM 脚本在 provider 私有 one-shot worker 中运行；父进程实施单飞、120 秒 deadline、bounded stdout/stderr 和结构化 MCP result/error。
+- 已完成：health 区分 configured、installed、process、API、execution 与 visible tools；它是诊断，不等同于 Tauri readiness。
+- 已完成：visibility custom route 由 Tauri 私有 control token 保护；token、worker PID 与进程树状态不进入 Agent Server 或 MCP config。
+- 未完成：真实 RFEM E2E、worker CPU/memory quotas、RFEM rollback/calculation cancellation。AST validator 与 worker 都不得描述为完整 sandbox。

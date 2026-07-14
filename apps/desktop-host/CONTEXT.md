@@ -51,3 +51,9 @@ _Avoid_: Per-session authorization、model policy、tool schema
 - Tauri 层不执行推理、不组装 Deep Agents、不调用模型，也不拥有 MCP tool schema。
 - Desktop Host 可以为本地控制面写入 MCP lifecycle/config 产物，但 Agent Server 不得把 Desktop Host 私有进程状态当作 Agent 工具来源。
 - 涉及 model selection、thread metadata、MCP lifecycle state 或 HITL controls 的用户可见改动，必须与当前架构文档保持一致。
+
+## RFEM MCP control-plane status
+
+- Tauri 在实际 provider spawn 时生成并私有保存 control token，仅为 visibility custom route 发送 bearer header；token 不写入 UI snapshot、`.mcp.json` 或 Agent Server config。
+- Tauri 持有 provider 外层 process tree 的 Job Object guard；它不管理 provider 内 worker PID、MCP schema 或 tool execution。
+- 已完成代码级验证覆盖 token redaction、Bearer request 和 compile；Windows descendant E2E 仍须在可启动 `mcp_server_runtime_tests` 的环境中补证据。

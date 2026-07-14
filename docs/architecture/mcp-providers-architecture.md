@@ -117,3 +117,7 @@ cargo test --test rfem_runtime_tests --test mcp_command_tests --test plugin_cata
 `apps/mcp-providers` 虽然位于 `apps`，但每个 provider 仍然是独立 Python package。它不是 `apps/agent-server` 的 dependency，也不共享 Agent Server 的 `.venv`、lockfile 或 LangGraph/Deep Agents 依赖。
 
 这个布局表达的是产品边界：MCP provider package 是 OpenDesign 本地应用能力的一部分，由 Desktop Host 管理生命周期，由 Agent Server 通过官方 MCP client config 消费。
+
+## RFEM hardening implementation (2026-07)
+
+RFEM provider 的 `run_rfem_script` 已是一次调用一个 private worker 的深模块：120 秒 parent deadline、262,144-byte user stdout、65,536-byte worker stderr、fresh RFEM session、orientation fail-closed 和 best-effort cleanup warning 均由 provider 内部实现。MCP contract 仍只有 FastMCP 三个工具；success 使用 text + structured result，domain failure 使用 MCP error。health 是只读诊断，不能代替 Tauri readiness。未实现 worker CPU/memory quota、RFEM rollback 或 calculation cancellation。

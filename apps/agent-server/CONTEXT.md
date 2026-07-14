@@ -52,6 +52,11 @@ _Avoid_: 已完成 artifact pipeline、默认 Agent 输出
 - `apps/agent-server/app/agent/params/` 必须保持为薄的官方参数适配层，不得演变成自定义框架或产品 workflow router。
 - Knowledge/RAG、自动长期记忆、用户自管理任意 MCP servers、remote MCP endpoints 和 structured artifacts 等预留能力，除非当前代码和架构文档证明已完成，否则不得描述为已完成。
 
+## RFEM MCP boundary regression
+
+- Agent Server 继续只消费 `.mcp.json` 的 loopback `type` + `url`，拒绝 headers、auth、command、env 与 provider visibility/token state。
+- RFEM destructive behavior仍由发现到的 MCP annotations 转为官方 HITL approve/reject；MCP error 作为正常 error `ToolMessage` 透传，不增加 RFEM 专用 parser。
+
 ## Implemented Knowledge Research
 
 - `knowledge-graph-researcher` 已作为同步 Dictionary-based 子代理注册。它以固定 `deepseek-v4-flash`、`text-embedding-3-small` 和三个只读知识图谱 tools 直接读取内部 Neo4j；结果作为主 Agent 的补充知识。Agent Server 通过既有 LangGraph stream 暴露标准子代理/工具运行数据，但不得序列化凭据、API key、环境变量或数据库连接对象。

@@ -6,7 +6,7 @@
 
 - `health_check`：读取 MCP server / RFEM API 连接状态。
 - `inspect_rfem_api`：反射本机已安装 `dlubal.api.rfem` 的对象字段、enum、关系和 `app.*` 方法签名；不连接 RFEM。
-- `run_rfem_script`：在已运行 RFEM API 会话上执行受限 Python 脚本，使用官方 RFEM 脚本提示和 orientation preamble。
+- `run_rfem_script`：将脚本送入 provider 私有的一次性 worker；worker 使用 fresh RFEM API connection、官方 API modules 与 orientation helpers 执行。
 
 已移除旧的对象 CRUD / Pydantic schema tools；真实对象建模优先通过 `inspect_rfem_api` 查准本机 API，再通过 `run_rfem_script` 调用 Dlubal 官方 Python API。
 
@@ -28,21 +28,31 @@ apps/mcp-providers/dlubal-rfem/
   pyproject.toml
   dlubal_rfem_mcp/
     __main__.py             # python -m dlubal_rfem_mcp entrypoint
-    logging_config.py       # per-tool audit logging
+    logging_config.py       # FastMCP middleware audit logging
     server.py               # FastMCP app factory and visibility route
-    tools.py                # public tool registration, TOOL_NAMES, script execution
-    sandbox.py              # AST validator and SAFE_BUILTINS
+    tools.py                # public tool registration and MCP adapters
+    script_runner.py        # validator gate, single-flight runner and worker launcher
+    worker.py               # one-shot private RFEM execution process
+    sandbox.py              # AST validator/guardrail and SAFE_BUILTINS
     settings.py             # env/config.ini settings
     session.py              # per-call RFEM API connection wrapper
     lifecycle.py            # health/install helpers
     introspection/          # installed dlubal.api.rfem reflection
 ```
 
-`run_rfem_script` 和 `inspect_rfem_api` 会输出结构化 per-tool 审计日志到 stdout；Desktop/Tauri 通过现有 MCP 子进程日志采集展示这些日志。审计日志不记录脚本内容、API key、prompt、RFEM 对象详情、client IP 或 `error_kind`。`health_check` 不输出 per-tool 审计日志。
+`run_rfem_script` 和 `inspect_rfem_api` 经过 FastMCP middleware 生成结构化审计记录；记录仅含 tool name、request ID、参数键 hash、状态、error kind 与时长，不含脚本/query、输出、API key 或 control token。`health_check` 不产生 per-tool audit。成功结果同时有 text 与符合 Pydantic schema 的 structured content；domain failure 使用 MCP error channel。
+
+## Script execution safety and limits
+
+- 用户脚本仅在 provider 私有、短生命周期 worker 中执行；worker IPC 不是 MCP tool contract。
+- 每次执行最多一个 worker；busy 请求立即失败而不排队。父进程 deadline 为 120 秒，并在返回 timeout 前 terminate/kill/reap worker。
+- user stdout 上限为 262,144 UTF-8 bytes；worker stderr 上限为 65,536 bytes。
+- orientation 读取失败会 fail-closed，不执行用户代码；连接创建保持 fresh connection，close 失败只作为 `connectionCleanupFailed` warning，不覆盖成功结果。
+- AST 组件只是 validator/guardrail，不是完整安全 sandbox；worker 也不是完整 OS sandbox。当前未实现 worker CPU/memory quota，也不宣称 RFEM transaction rollback 或 calculation cancellation。
 
 ## Desktop 集成边界
 
 - 该 package 提供 Dlubal RFEM FastMCP server，本地进程生命周期由 `apps/desktop-host` 管理。
-- `/opendesign/visibility/tools` 是 Desktop/Tauri 本地控制面 route，返回 provider 全量工具及 `enabled` 状态；`enabled=false` 的工具不应出现在 MCP `/mcp` 的 `tools/list` 中，也不应被 Agent Server 调用。
+- `/opendesign/visibility/tools` 是 Desktop/Tauri 本地控制面 route，要求 Tauri 在实际 provider spawn 时注入的 `Authorization: Bearer` control token；未配置 token 为 503，错误 token 为 401。它不改变 `/mcp` 的官方 MCP config 或认证语义。`enabled=false` 的工具不应出现在 MCP `/mcp` 的 `tools/list` 中，也不应被 Agent Server 调用。
 - 当前第一方 RFEM Agent Server runtime 固定连接 `http://127.0.0.1:8765/mcp`；`command`、`cwd`、`env`、`port`、process metadata 和运行日志不进入 Agent Server。
 - RFEM provider 不是默认主线能力；必须由用户显式启用，并通过 E2E 证据覆盖 `dlubal_rfem_mcp.tools.TOOL_NAMES` 的全部 tools。

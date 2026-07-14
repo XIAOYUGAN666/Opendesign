@@ -118,3 +118,7 @@ uv run python -m pytest -q
 cd D:\AI\Opendesign
 graphify update .
 ```
+
+## RFEM MCP boundary regression (2026-07)
+
+Agent Server 的 RFEM MCP integration 保持官方 runtime discovery：`.mcp.json` 只允许 loopback HTTP `type` + `url`，拒绝 headers/auth/command/env。provider destructive annotations 继续映射到 approve/reject HITL；MCP error 保持标准 error `ToolMessage`，不增加 RFEM worker、token 或字符串 parser。

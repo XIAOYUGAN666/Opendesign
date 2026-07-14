@@ -102,3 +102,7 @@ cargo check --tests
 cargo test --test mcp_server_runtime_tests start_does_not_write_desktop_mcp_config_file -- --nocapture
 # blocked at test binary startup with STATUS_ENTRYPOINT_NOT_FOUND after compilation; no Rust assertion failure was reported.
 ```
+
+## RFEM visibility token and process tree (2026-07)
+
+Tauri 在每次实际 provider spawn 时生成 32-byte CSPRNG control token，私有保存于 tracked provider state，并仅为 `/opendesign/visibility/tools` 发送 Bearer header。token 不进入 `.mcp.json`、UI snapshots、日志或 Agent Server。tracked provider 同时持有 Windows Job Object kill-on-close guard，provider stop 或 tracked exit 时释放 guard 以回收 descendants；Tauri 不管理 provider 内部 worker PID 或 MCP schema。Bearer request/token unit tests 与 `cargo check` 已通过；process-tree integration binary 仍受上述本机 entrypoint 问题阻塞。
