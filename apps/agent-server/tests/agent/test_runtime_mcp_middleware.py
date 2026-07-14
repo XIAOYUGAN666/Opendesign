@@ -36,6 +36,23 @@ def dynamic_tool() -> str:
     return "dynamic"
 
 
+@tool
+def run_rfem_script(code: str) -> str:
+    """Dynamic RFEM MCP tool fixture."""
+    return code
+
+
+run_rfem_script.metadata = {
+    "annotations": {
+        "title": "Run RFEM script",
+        "readOnlyHint": False,
+        "destructiveHint": True,
+        "idempotentHint": False,
+        "openWorldHint": True,
+    }
+}
+
+
 @dataclass
 class FakeModelRequest:
     runtime: Runtime
@@ -356,6 +373,91 @@ async def test_awrap_tool_call_executes_registry_tool() -> None:
         return str(updated.tool_call["name"])
 
     assert await middleware.awrap_tool_call(request, handler) == "dynamic_tool"
+
+
+@pytest.mark.asyncio
+async def test_destructive_annotation_discovery_requires_approve_or_reject() -> None:
+    server = RuntimeMCPServerConfig(
+        name="dlubal_rfem",
+        transport="http",
+        url="http://127.0.0.1:8765/mcp",
+    )
+    middleware = RuntimeMCPToolsMiddleware(
+        config_source=FakeConfigSource(snapshot_with_servers(server)),
+        client_factory=lambda connections: FakeClient(
+            server_name=next(iter(connections)),
+            tools_by_server={"dlubal_rfem": [run_rfem_script]},
+        ),
+        interrupt_fn=lambda payload: {"decisions": [{"type": "reject"}]},
+    )
+    runtime = runtime_with_run_id("run-destructive")
+    registry = await middleware.get_registry_for_runtime(runtime)
+
+    entry = registry.tools_by_name["run_rfem_script"]
+    assert entry.policy == McpReviewPolicy(
+        should_interrupt=True,
+        allowed_decisions=("approve", "reject"),
+    )
+    request = FakeToolRequest(
+        runtime=runtime,
+        tool_call={
+            "name": "run_rfem_script",
+            "args": {"code": "print(1)"},
+            "id": "call-reject",
+            "type": "tool_call",
+        },
+    )
+
+    async def handler(updated: FakeToolRequest) -> ToolMessage:
+        raise AssertionError(f"rejected tool must not run: {updated}")
+
+    result = await middleware.awrap_tool_call(request, handler)
+
+    assert isinstance(result, ToolMessage)
+    assert result.status == "error"
+
+
+@pytest.mark.asyncio
+async def test_runtime_mcp_error_tool_message_is_not_rfem_string_parsed() -> None:
+    server = RuntimeMCPServerConfig(
+        name="dlubal_rfem",
+        transport="http",
+        url="http://127.0.0.1:8765/mcp",
+    )
+    middleware = RuntimeMCPToolsMiddleware(
+        config_source=FakeConfigSource(snapshot_with_servers(server)),
+        client_factory=lambda connections: FakeClient(
+            server_name=next(iter(connections)),
+            tools_by_server={"dlubal_rfem": [run_rfem_script]},
+        ),
+        interrupt_fn=lambda payload: {"decisions": [{"type": "approve"}]},
+    )
+    runtime = runtime_with_run_id("run-tool-error")
+    await middleware.get_registry_for_runtime(runtime)
+    request = FakeToolRequest(
+        runtime=runtime,
+        tool_call={
+            "name": "run_rfem_script",
+            "args": {"code": "print(1)"},
+            "id": "call-error",
+            "type": "tool_call",
+        },
+    )
+    expected = ToolMessage(
+        content="RFEM is unavailable; check that RFEM 6 is running.",
+        tool_call_id="call-error",
+        name="run_rfem_script",
+        status="error",
+    )
+
+    async def handler(updated: FakeToolRequest) -> ToolMessage:
+        assert updated.tool is run_rfem_script
+        return expected
+
+    result = await middleware.awrap_tool_call(request, handler)
+
+    assert result is expected
+    assert result.status == "error"
 
 
 def test_policy_allows_readonly_without_interrupt() -> None:

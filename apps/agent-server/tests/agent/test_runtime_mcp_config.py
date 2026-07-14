@@ -115,6 +115,21 @@ def test_transport_alias_is_accepted(tmp_path: Path) -> None:
             },
         ),
         (
+            "auth",
+            {
+                "type": "http",
+                "url": "http://127.0.0.1:8765/mcp",
+                "auth": "desktop-only",
+            },
+        ),
+        (
+            "command",
+            {
+                "command": "python",
+                "args": ["-m", "dlubal_rfem_mcp.worker"],
+            },
+        ),
+        (
             "tool_filter",
             {
                 "type": "http",
