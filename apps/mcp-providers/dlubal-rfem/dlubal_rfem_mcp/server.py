@@ -1,14 +1,21 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+import threading
 from typing import Any
 
 from fastmcp import FastMCP
 
 from . import PROVIDER_ID, SERVER_VERSION
-from .session import RfemSession
-from .settings import Settings
-from .tools import TOOL_DEFINITIONS, TOOL_NAMES, default_api_inspector, register_tools
+from .lifecycle import ProviderHealthProbe, build_health_probe
+from .script_runner import RfemScriptRunner
+from .tools import (
+    TOOL_DEFINITIONS,
+    TOOL_NAMES,
+    RuntimeBundle,
+    default_api_inspector,
+    register_tools,
+)
 
 
 def tool_key(tool_name_or_key: str) -> str:
@@ -39,28 +46,41 @@ async def app_visibility_snapshot(app: FastMCP) -> dict[str, Any]:
     }
 
 
-def create_app(
-    settings: Settings | None = None,
-    *,
-    session: RfemSession | None = None,
-    api_inspector: Callable[[str], str] = default_api_inspector,
-    rfem_module: Any | None = None,
-    common_module: Any | None = None,
-) -> FastMCP:
-    runtime_cache: tuple[Settings, RfemSession] | None = None
+def make_lazy_runtime(factory: Callable[[], Any]) -> Callable[[], Any]:
+    """Initialize a provider runtime once, retrying only failed initialization."""
+    sentinel = object()
+    runtime_cache: Any = sentinel
+    lock = threading.Lock()
 
-    def runtime() -> tuple[Settings, RfemSession]:
+    def runtime() -> Any:
         nonlocal runtime_cache
-        if runtime_cache is None:
-            active_settings = settings or Settings.load()
-            active_session = session or RfemSession(
-                active_settings.api_key_name,
-                active_settings.required_api_key,
-                active_settings.api_url,
-                active_settings.api_port,
-            )
-            runtime_cache = (active_settings, active_session)
-        return runtime_cache
+        with lock:
+            if runtime_cache is sentinel:
+                runtime_cache = factory()
+            return runtime_cache
+
+    return runtime
+
+
+def create_app(
+    *,
+    runner: RfemScriptRunner | None = None,
+    health_probe: ProviderHealthProbe | None = None,
+    api_inspector: Callable[[str], str] = default_api_inspector,
+) -> FastMCP:
+    def build_runtime() -> RuntimeBundle:
+        active_runner = runner if runner is not None else RfemScriptRunner()
+        active_health_probe = (
+            health_probe
+            if health_probe is not None
+            else build_health_probe(active_runner.gate)
+        )
+        return RuntimeBundle(
+            runner=active_runner,
+            health_probe=active_health_probe,
+        )
+
+    runtime = make_lazy_runtime(build_runtime)
 
     app = FastMCP(
         PROVIDER_ID,
@@ -77,8 +97,6 @@ def create_app(
         app,
         runtime,
         api_inspector=api_inspector,
-        rfem_module=rfem_module,
-        common_module=common_module,
     )
 
     @app.custom_route("/opendesign/visibility/tools", methods=["GET", "POST"])

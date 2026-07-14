@@ -4,69 +4,57 @@ import inspect
 import json
 import logging
 import re
-from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from fastmcp import Client
-from pydantic import SecretStr
 
 from dlubal_rfem_mcp import PROVIDER_ID
 from dlubal_rfem_mcp.server import (
     TOOL_NAMES,
     app_visibility_snapshot,
     create_app,
+    make_lazy_runtime,
     mcp,
 )
-from dlubal_rfem_mcp.settings import Settings
+from dlubal_rfem_mcp.script_runner import (
+    ExecutionGate,
+    RfemBusy,
+    ScriptExecutionResult,
+    ScriptRejected,
+    UserScriptError,
+)
 
 
 OPENAI_TOOL_NAME_PATTERN = re.compile(r"^[a-zA-Z0-9_-]+$")
 
 
-def make_settings(tmp_path: Path) -> Settings:
-    del tmp_path
-    return Settings(api_key=SecretStr("secret"))
+class StubRunner:
+    def __init__(self, outcome: ScriptExecutionResult | Exception) -> None:
+        self.outcome = outcome
+        self.calls: list[str] = []
+        self.gate = ExecutionGate()
+
+    def execute(self, code: str) -> ScriptExecutionResult:
+        self.calls.append(code)
+        if isinstance(self.outcome, Exception):
+            raise self.outcome
+        return self.outcome
 
 
-class FakeGeneralSettings:
-    GLOBAL_AXES_ORIENTATION_ZUP = "ZUP"
-
-    def __init__(self, orientation: str) -> None:
-        self.global_axes_orientation = orientation
-
-
-class FakeBaseData:
-    def __init__(self, orientation: str) -> None:
-        self.general_settings = FakeGeneralSettings(orientation)
-
-
-class FakeRfemModule:
-    answer = 7
-
-    class BaseData:
-        GeneralSettings = FakeGeneralSettings
-
-
-class FakeApp:
-    def __init__(self, orientation: str = "DOWN") -> None:
-        self.orientation = orientation
-
-    def value(self) -> int:
-        return 42
-
-    def get_base_data(self) -> FakeBaseData:
-        return FakeBaseData(self.orientation)
-
-
-def make_session(active_app: object | None = None) -> SimpleNamespace:
-    @contextmanager
-    def connection():
-        yield active_app or object()
-
-    return SimpleNamespace(is_connected=lambda: True, connection=connection)
+def successful_result(*, truncated: bool = False) -> ScriptExecutionResult:
+    return ScriptExecutionResult(
+        stdout="[Z-axis: UP, gravity_sign=-1]\n42\n",
+        stdoutTruncated=truncated,
+        durationMs=12,
+        orientation="zUp",
+        warnings=[],
+    )
 
 
 async def list_tools_by_name(app) -> dict[str, object]:
@@ -140,11 +128,8 @@ def test_fastmcp_server_exposes_provider_version_and_safe_validation() -> None:
 
 @pytest.mark.asyncio
 async def test_create_app_registers_minimal_official_tools(tmp_path: Path) -> None:
-    app = create_app(
-        make_settings(tmp_path),
-        session=make_session(),
-        api_inspector=lambda query: query,
-    )
+    del tmp_path
+    app = create_app(api_inspector=lambda query: query)
 
     tools = await list_tools_by_name(app)
     assert set(tools) == set(TOOL_NAMES)
@@ -153,11 +138,8 @@ async def test_create_app_registers_minimal_official_tools(tmp_path: Path) -> No
 
 @pytest.mark.asyncio
 async def test_rfem_tools_expose_annotations_and_tags(tmp_path: Path) -> None:
-    app = create_app(
-        make_settings(tmp_path),
-        session=make_session(),
-        api_inspector=lambda query: query,
-    )
+    del tmp_path
+    app = create_app(api_inspector=lambda query: query)
 
     tools = await list_tools_by_name(app)
 
@@ -176,11 +158,8 @@ async def test_rfem_tools_expose_annotations_and_tags(tmp_path: Path) -> None:
 
 @pytest.mark.asyncio
 async def test_rfem_tools_have_visibility_group_tags(tmp_path: Path) -> None:
-    app = create_app(
-        make_settings(tmp_path),
-        session=make_session(),
-        api_inspector=lambda query: query,
-    )
+    del tmp_path
+    app = create_app(api_inspector=lambda query: query)
 
     tools = await list_tools_by_name(app)
 
@@ -199,11 +178,8 @@ async def test_rfem_tools_have_visibility_group_tags(tmp_path: Path) -> None:
 async def test_run_rfem_script_description_matches_official_guidance(
     tmp_path: Path,
 ) -> None:
-    app = create_app(
-        make_settings(tmp_path),
-        session=make_session(),
-        api_inspector=lambda query: query,
-    )
+    del tmp_path
+    app = create_app(api_inspector=lambda query: query)
 
     tools = await list_tools_by_name(app)
     description = tools["run_rfem_script"].description
@@ -218,11 +194,8 @@ async def test_run_rfem_script_description_matches_official_guidance(
 
 @pytest.mark.asyncio
 async def test_fastmcp_visibility_disable_and_enable_tool(tmp_path: Path) -> None:
-    app = create_app(
-        make_settings(tmp_path),
-        session=make_session(),
-        api_inspector=lambda query: query,
-    )
+    del tmp_path
+    app = create_app(api_inspector=lambda query: query)
 
     app.disable(names={"run_rfem_script"}, components={"tool"})
     disabled_tools = await list_tools_by_name(app)
@@ -237,11 +210,8 @@ async def test_fastmcp_visibility_disable_and_enable_tool(tmp_path: Path) -> Non
 
 @pytest.mark.asyncio
 async def test_disabled_tool_cannot_be_called(tmp_path: Path) -> None:
-    app = create_app(
-        make_settings(tmp_path),
-        session=make_session(),
-        api_inspector=lambda query: query,
-    )
+    del tmp_path
+    app = create_app(api_inspector=lambda query: query)
     app.disable(names={"run_rfem_script"}, components={"tool"})
 
     async with Client(app) as client:
@@ -258,11 +228,8 @@ async def test_disabled_tool_cannot_be_called(tmp_path: Path) -> None:
 async def test_visibility_snapshot_lists_all_tools_with_enabled_state(
     tmp_path: Path,
 ) -> None:
-    app = create_app(
-        make_settings(tmp_path),
-        session=make_session(),
-        api_inspector=lambda query: query,
-    )
+    del tmp_path
+    app = create_app(api_inspector=lambda query: query)
     app.disable(names={"run_rfem_script"}, components={"tool"})
 
     snapshot = await app_visibility_snapshot(app)
@@ -281,11 +248,8 @@ async def test_inspect_rfem_api_delegates_to_installed_api_inspector(
     tmp_path: Path,
 ) -> None:
     inspector = MagicMock(return_value="LoadCase fields")
-    app = create_app(
-        make_settings(tmp_path),
-        session=make_session(),
-        api_inspector=inspector,
-    )
+    del tmp_path
+    app = create_app(api_inspector=inspector)
 
     async with Client(app) as client:
         result = await client.call_tool(
@@ -297,93 +261,113 @@ async def test_inspect_rfem_api_delegates_to_installed_api_inspector(
 
 
 @pytest.mark.asyncio
-async def test_run_rfem_script_executes_in_tools_with_session(tmp_path: Path) -> None:
-    active_app = FakeApp()
-    connection_count = 0
-
-    @contextmanager
-    def connection():
-        nonlocal connection_count
-        connection_count += 1
-        yield active_app
-
-    session = SimpleNamespace(is_connected=lambda: True, connection=connection)
-    app = create_app(
-        make_settings(tmp_path),
-        session=session,
-        rfem_module=SimpleNamespace(answer=7),
-        common_module=SimpleNamespace(),
-        api_inspector=lambda query: query,
-    )
+async def test_run_script_returns_text_and_structured_content() -> None:
+    runner = StubRunner(successful_result())
+    app = create_app(runner=runner, api_inspector=lambda query: query)
 
     async with Client(app) as client:
         result = await client.call_tool(
             "run_rfem_script",
-            {"code": "print(app.value(), rfem.answer)"},
+            {"code": "print(42)"},
+            raise_on_error=False,
         )
 
-    assert result.data == "Output:\n[Z-axis: DOWN, gravity_sign=1]\n42 7\n"
-    assert connection_count == 1
+    assert result.is_error is False
+    assert result.content[0].text == "Output:\n[Z-axis: UP, gravity_sign=-1]\n42\n"
+    assert result.structured_content == successful_result().model_dump(by_alias=True)
+    assert runner.calls == ["print(42)"]
 
 
 @pytest.mark.asyncio
-async def test_run_rfem_script_exposes_official_orientation_helpers(
-    tmp_path: Path,
+@pytest.mark.parametrize(
+    "error",
+    [
+        RfemBusy(RfemBusy.client_message),
+        UserScriptError("ValueError: safe message"),
+    ],
+)
+async def test_domain_failure_uses_mcp_error_channel(error: Exception) -> None:
+    app = create_app(runner=StubRunner(error), api_inspector=lambda query: query)
+
+    async with Client(app) as client:
+        result = await client.call_tool(
+            "run_rfem_script",
+            {"code": "print(42)"},
+            raise_on_error=False,
+        )
+
+    assert result.is_error is True
+    assert "Traceback" not in result.content[0].text
+
+
+@pytest.mark.asyncio
+async def test_run_script_declares_business_output_schema() -> None:
+    app = create_app(runner=StubRunner(successful_result()))
+    tools = await list_tools_by_name(app)
+
+    assert tools["run_rfem_script"].output_schema == (
+        ScriptExecutionResult.model_json_schema(by_alias=True)
+    )
+    assert tools["run_rfem_script"].parameters["properties"]["code"]["description"]
+
+
+@pytest.mark.asyncio
+async def test_internal_runner_error_is_masked() -> None:
+    app = create_app(runner=StubRunner(RuntimeError("private failure")))
+
+    async with Client(app) as client:
+        result = await client.call_tool(
+            "run_rfem_script",
+            {"code": "print(42)"},
+            raise_on_error=False,
+        )
+
+    assert result.is_error is True
+    assert "private failure" not in result.content[0].text
+    assert "Traceback" not in result.content[0].text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("result", "expected_text"),
+    [
+        (
+            ScriptExecutionResult(
+                stdout="",
+                stdoutTruncated=False,
+                durationMs=1,
+                orientation="zUp",
+                warnings=[],
+            ),
+            "Command executed. (No textual output)",
+        ),
+        (
+            successful_result(truncated=True),
+            "Output (truncated):\n[Z-axis: UP, gravity_sign=-1]\n42\n",
+        ),
+    ],
+)
+async def test_run_script_text_marks_empty_and_truncated_output(
+    result: ScriptExecutionResult,
+    expected_text: str,
 ) -> None:
-    app = create_app(
-        make_settings(tmp_path),
-        session=make_session(FakeApp("ZUP")),
-        rfem_module=FakeRfemModule,
-        common_module=SimpleNamespace(),
-        api_inspector=lambda query: query,
-    )
+    app = create_app(runner=StubRunner(result))
 
     async with Client(app) as client:
-        result = await client.call_tool(
-            "run_rfem_script",
-            {"code": "print(z_up, gravity_sign, z(3))"},
-        )
+        call = await client.call_tool("run_rfem_script", {"code": "print(42)"})
 
-    assert result.data == "Output:\n[Z-axis: UP, gravity_sign=-1]\nTrue -1 3\n"
+    assert call.content[0].text == expected_text
 
 
 @pytest.mark.asyncio
-async def test_run_rfem_script_uses_official_sandbox_surface(tmp_path: Path) -> None:
-    app = create_app(
-        make_settings(tmp_path),
-        session=make_session(FakeApp()),
-        rfem_module=SimpleNamespace(),
-        common_module=SimpleNamespace(),
-        api_inspector=lambda query: query,
-    )
+async def test_health_check_returns_unconfigured_as_a_successful_diagnostic() -> None:
+    app = create_app(runner=StubRunner(successful_result()))
 
     async with Client(app) as client:
-        result = await client.call_tool(
-            "run_rfem_script",
-            {"code": "print(getattr(app, 'value')())"},
-        )
+        result = await client.call_tool("health_check", {}, raise_on_error=False)
 
-    assert result.data == "Output:\n[Z-axis: DOWN, gravity_sign=1]\n42\n"
-
-
-@pytest.mark.asyncio
-async def test_run_rfem_script_returns_runtime_error_text(tmp_path: Path) -> None:
-    app = create_app(
-        make_settings(tmp_path),
-        session=make_session(FakeApp()),
-        rfem_module=SimpleNamespace(),
-        common_module=SimpleNamespace(),
-        api_inspector=lambda query: query,
-    )
-
-    async with Client(app) as client:
-        result = await client.call_tool(
-            "run_rfem_script",
-            {"code": "raise ValueError('visible-details')"},
-        )
-
-    assert "RuntimeError:" in result.data
-    assert "ValueError: visible-details" in result.data
+    assert result.is_error is False
+    assert result.data["apiStatus"] == "unconfigured"
 
 
 @pytest.mark.asyncio
@@ -392,10 +376,7 @@ async def test_run_rfem_script_audits_success_without_script_body(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     app = create_app(
-        make_settings(tmp_path),
-        session=make_session(FakeApp()),
-        rfem_module=SimpleNamespace(),
-        common_module=SimpleNamespace(),
+        runner=StubRunner(successful_result()),
         api_inspector=lambda query: query,
     )
 
@@ -406,7 +387,7 @@ async def test_run_rfem_script_audits_success_without_script_body(
                 {"code": "print('secret-script-body')"},
             )
 
-    assert "secret-script-body" in result.data
+    assert result.is_error is False
     records = audit_records(caplog)
     assert len(records) == 1
     assert records[0].tool_name == "run_rfem_script"
@@ -424,10 +405,7 @@ async def test_run_rfem_script_audits_sandbox_rejection(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     app = create_app(
-        make_settings(tmp_path),
-        session=make_session(FakeApp()),
-        rfem_module=SimpleNamespace(),
-        common_module=SimpleNamespace(),
+        runner=StubRunner(ScriptRejected("Access to 'open' is not allowed.")),
         api_inspector=lambda query: query,
     )
 
@@ -436,9 +414,11 @@ async def test_run_rfem_script_audits_sandbox_rejection(
             result = await client.call_tool(
                 "run_rfem_script",
                 {"code": "open('secret.txt')"},
+                raise_on_error=False,
             )
 
-    assert "Access to 'open' is not allowed." in result.data
+    assert result.is_error is True
+    assert "Access to 'open' is not allowed." in result.content[0].text
     records = audit_records(caplog)
     assert len(records) == 1
     assert records[0].tool_name == "run_rfem_script"
@@ -451,11 +431,7 @@ async def test_inspect_rfem_api_audits_success_and_failure(
     tmp_path: Path,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    app = create_app(
-        make_settings(tmp_path),
-        session=make_session(),
-        api_inspector=lambda query: "LoadCase fields",
-    )
+    app = create_app(api_inspector=lambda query: "LoadCase fields")
 
     with caplog.at_level(logging.INFO, logger="dlubal_rfem_mcp.audit"):
         async with Client(app) as client:
@@ -470,18 +446,19 @@ async def test_inspect_rfem_api_audits_success_and_failure(
     def failing_inspector(_: str) -> str:
         raise RuntimeError("inspect boom")
 
-    failing_app = create_app(
-        make_settings(tmp_path),
-        session=make_session(),
-        api_inspector=failing_inspector,
-    )
+    failing_app = create_app(api_inspector=failing_inspector)
     caplog.clear()
 
     with caplog.at_level(logging.INFO, logger="dlubal_rfem_mcp.audit"):
         async with Client(failing_app) as client:
-            failed = await client.call_tool("inspect_rfem_api", {"query": "LoadCase"})
+            failed = await client.call_tool(
+                "inspect_rfem_api",
+                {"query": "LoadCase"},
+                raise_on_error=False,
+            )
 
-    assert "inspect_rfem_api error: inspect boom" == failed.data
+    assert failed.is_error is True
+    assert "inspect boom" not in failed.content[0].text
     records = audit_records(caplog)
     assert len(records) == 1
     assert records[0].tool_name == "inspect_rfem_api"
@@ -493,17 +470,59 @@ async def test_health_check_does_not_emit_tool_audit_log(
     tmp_path: Path,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    app = create_app(
-        make_settings(tmp_path),
-        session=make_session(),
-        api_inspector=lambda query: query,
-    )
+    del tmp_path
+    app = create_app(api_inspector=lambda query: query)
 
     with caplog.at_level(logging.INFO, logger="dlubal_rfem_mcp.audit"):
         async with Client(app) as client:
             await client.call_tool("health_check", {})
 
     assert audit_records(caplog) == []
+
+
+def test_lazy_runtime_initializes_exactly_once_under_concurrency() -> None:
+    calls = 0
+    start = threading.Barrier(3)
+    bundle = object()
+
+    def factory():
+        nonlocal calls
+        time.sleep(0.05)
+        calls += 1
+        return bundle
+
+    runtime = make_lazy_runtime(factory)
+
+    def invoke():
+        start.wait()
+        return runtime()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [pool.submit(invoke) for _ in range(2)]
+        start.wait()
+        results = [future.result() for future in futures]
+
+    assert results == [bundle, bundle]
+    assert calls == 1
+
+
+def test_lazy_runtime_does_not_cache_initialization_failure() -> None:
+    calls = 0
+    bundle = object()
+
+    def factory():
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise RuntimeError("temporary")
+        return bundle
+
+    runtime = make_lazy_runtime(factory)
+    with pytest.raises(RuntimeError, match="temporary"):
+        runtime()
+
+    assert runtime() is bundle
+    assert calls == 2
 
 
 def test_server_tool_names_are_openai_function_compatible() -> None:

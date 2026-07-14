@@ -1,27 +1,22 @@
+"""FastMCP adapters for the three public RFEM tools."""
+
 from __future__ import annotations
 
-import io
-import queue
-import sys
-import threading
+import inspect
 import time
-import traceback
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import Annotated, Any
 
 from fastmcp import FastMCP
+from fastmcp.exceptions import ToolError
+from fastmcp.tools.tool import ToolResult
 from mcp.types import ToolAnnotations
+from pydantic import Field
 
-from . import SERVER_VERSION
-from .lifecycle import health_check
+from .lifecycle import ProviderHealthProbe
 from .logging_config import log_tool_call
-from .sandbox import SAFE_BUILTINS, validate_code_ast
-from .session import RfemSession
-from .settings import Settings
-
-
-RuntimeProvider = Callable[[], tuple[Settings, RfemSession]]
+from .script_runner import RfemMcpError, RfemScriptRunner, ScriptExecutionResult
 
 
 @dataclass(frozen=True)
@@ -30,6 +25,17 @@ class RfemToolDefinition:
     description: str
     annotations: ToolAnnotations
     tags: set[str]
+
+
+@dataclass(frozen=True)
+class RuntimeBundle:
+    """The provider-local dependencies shared by the public adapters."""
+
+    runner: RfemScriptRunner
+    health_probe: ProviderHealthProbe
+
+
+RuntimeProvider = Callable[[], RuntimeBundle]
 
 
 def read_annotations(title: str) -> ToolAnnotations:
@@ -48,7 +54,7 @@ def destructive_annotations(title: str) -> ToolAnnotations:
 
 RFEM_SCRIPT_TOOL_DESCRIPTION = """Executes Python code against RFEM 6. Use this as the FIRST tool for any RFEM interaction — it connects internally and returns a clear error if RFEM is unreachable.
 
-Available objects: 'app' (RFEM Application), 'rfem' (dlubal.api.rfem module), 'common' (dlubal.api.common module), 'math'.
+Available objects: 'app' (RFEM Application), 'rfem' (dlubal.api.rfem module), 'common' (dlubal.api.common module), 'math', plus z_up, gravity_sign, z(height), and refresh_orientation().
 No imports or 'with' blocks needed.
 
 CRITICAL DATA TYPES (Protobuf gRPC):
@@ -93,32 +99,6 @@ Examples that prevent common mistakes:
 """
 
 
-_ORIENTATION_PREAMBLE = """\
-try:
-    _bd_orient = app.get_base_data()
-    z_up = (_bd_orient.general_settings.global_axes_orientation ==
-            rfem.BaseData.GeneralSettings.GLOBAL_AXES_ORIENTATION_ZUP)
-except Exception:
-    z_up = False
-gravity_sign = -1 if z_up else 1
-z = (lambda h: h) if z_up else (lambda h: -h)
-print("[Z-axis: " + ("UP" if z_up else "DOWN") + ", gravity_sign=" + str(gravity_sign) + "]")
-
-def refresh_orientation():
-    global z_up, gravity_sign, z
-    try:
-        _bd2 = app.get_base_data()
-        z_up = (_bd2.general_settings.global_axes_orientation ==
-                rfem.BaseData.GeneralSettings.GLOBAL_AXES_ORIENTATION_ZUP)
-    except Exception:
-        z_up = False
-    gravity_sign = -1 if z_up else 1
-    z = (lambda h: h) if z_up else (lambda h: -h)
-    print("[Orientation refreshed: Z-" + ("UP" if z_up else "DOWN") + "]")
-
-"""
-
-
 TOOL_DEFINITIONS = {
     "health_check": RfemToolDefinition(
         name="health_check",
@@ -149,14 +129,26 @@ def default_api_inspector(query: str) -> str:
     return inspect_rfem_api(query)
 
 
+async def _visible_tool_names(app: FastMCP) -> list[str]:
+    maybe_tools = app.list_tools()
+    tools = await maybe_tools if inspect.isawaitable(maybe_tools) else maybe_tools
+    return [tool.name for tool in tools]
+
+
+def _render_script_output(result: ScriptExecutionResult) -> str:
+    if not result.stdout.strip():
+        return "Command executed. (No textual output)"
+    label = "Output (truncated):" if result.stdout_truncated else "Output:"
+    return f"{label}\n{result.stdout}"
+
+
 def register_tools(
     app: FastMCP,
     runtime: RuntimeProvider,
     *,
     api_inspector: Callable[[str], str] = default_api_inspector,
-    rfem_module: Any | None = None,
-    common_module: Any | None = None,
 ) -> None:
+    """Register the provider's fixed public tool surface."""
     health_tool = TOOL_DEFINITIONS["health_check"]
 
     @app.tool(
@@ -165,13 +157,13 @@ def register_tools(
         annotations=health_tool.annotations,
         tags=health_tool.tags,
     )
-    def tool_health_check() -> dict[str, Any]:
-        _, active_session = runtime()
-        return health_check(
-            active_session,
-            server_version=SERVER_VERSION,
-            available_tools=TOOL_NAMES,
+    async def tool_health_check() -> dict[str, Any]:
+        bundle = runtime()
+        health = bundle.health_probe.snapshot(
+            declared_tools=TOOL_NAMES,
+            visible_tools=await _visible_tool_names(app),
         )
+        return health.model_dump(by_alias=True)
 
     script_tool = TOOL_DEFINITIONS["run_rfem_script"]
 
@@ -180,93 +172,33 @@ def register_tools(
         description=script_tool.description,
         annotations=script_tool.annotations,
         tags=script_tool.tags,
+        output_schema=ScriptExecutionResult.model_json_schema(by_alias=True),
     )
-    def tool_run_rfem_script(code: str) -> str:
-        start = time.monotonic()
-
-        try:
-            _, active_session = runtime()
-            module = rfem_module
-            common = common_module
-            if module is None:
-                from dlubal.api import rfem as module
-            if common is None:
-                from dlubal.api import common as common
-
-            error = validate_code_ast(
-                code,
-                available_objects="app, rfem, common, math",
-            )
-            if error:
-                log_tool_call(
-                    "run_rfem_script",
-                    (time.monotonic() - start) * 1000,
-                    False,
+    def tool_run_rfem_script(
+        code: Annotated[
+            str,
+            Field(
+                description=(
+                    "Python code to execute in a short-lived RFEM worker process."
                 )
-                return error
-
-            with active_session.connection() as active_app:
-                safe_globals = {
-                    "__builtins__": SAFE_BUILTINS.copy(),
-                    "rfem": module,
-                    "common": common,
-                    "app": active_app,
-                    "math": __import__("math"),
-                }
-
-                capture = io.StringIO()
-                result_q: queue.Queue[str] = queue.Queue()
-
-                def _run() -> None:
-                    orig = sys.stdout
-                    sys.stdout = capture
-                    try:
-                        exec(_ORIENTATION_PREAMBLE + code, safe_globals, safe_globals)
-                        result_q.put("Success")
-                    except Exception:
-                        result_q.put(f"RuntimeError: {traceback.format_exc()}")
-                    finally:
-                        sys.stdout = orig
-
-                t = threading.Thread(target=_run, daemon=True)
-                t.start()
-                t.join(timeout=120)
-
-                duration_ms = (time.monotonic() - start) * 1000
-                if t.is_alive():
-                    log_tool_call("run_rfem_script", duration_ms, False)
-                    return (
-                        "TimeoutError: Script exceeded 120s. Calculation may "
-                        "still be running in the background."
-                    )
-
-                status = result_q.get()
-                output = capture.getvalue()
-
-                if status == "Success":
-                    log_tool_call("run_rfem_script", duration_ms, True)
-                    return (
-                        f"Output:\n{output}"
-                        if output.strip()
-                        else "Command executed. (No textual output)"
-                    )
-
-                log_tool_call("run_rfem_script", duration_ms, False)
-                return status
-        except RuntimeError as exc:
-            log_tool_call(
-                "run_rfem_script",
-                (time.monotonic() - start) * 1000,
-                False,
-            )
-            return f"CRITICAL: {exc}"
+            ),
+        ],
+    ) -> ToolResult:
+        start = time.monotonic()
+        try:
+            result = runtime().runner.execute(code)
+        except RfemMcpError as exc:
+            log_tool_call("run_rfem_script", (time.monotonic() - start) * 1000, False)
+            raise ToolError(str(exc) or exc.client_message) from exc
         except Exception as exc:
-            log_tool_call(
-                "run_rfem_script",
-                (time.monotonic() - start) * 1000,
-                False,
-            )
-            return f"CRITICAL: Could not connect to RFEM. Is it running? Error: {exc}"
+            log_tool_call("run_rfem_script", (time.monotonic() - start) * 1000, False)
+            raise RuntimeError("RFEM script execution failed.") from exc
+
+        log_tool_call("run_rfem_script", (time.monotonic() - start) * 1000, True)
+        return ToolResult(
+            content=_render_script_output(result),
+            structured_content=result.model_dump(by_alias=True),
+        )
 
     inspect_tool = TOOL_DEFINITIONS["inspect_rfem_api"]
 
@@ -276,20 +208,17 @@ def register_tools(
         annotations=inspect_tool.annotations,
         tags=inspect_tool.tags,
     )
-    def tool_inspect_rfem_api(query: str) -> str:
+    def tool_inspect_rfem_api(
+        query: Annotated[
+            str,
+            Field(description="Installed RFEM API class, method, enum, or keyword query."),
+        ],
+    ) -> str:
         start = time.monotonic()
         try:
             result = api_inspector(query)
-            log_tool_call(
-                "inspect_rfem_api",
-                (time.monotonic() - start) * 1000,
-                True,
-            )
-            return result
         except Exception as exc:
-            log_tool_call(
-                "inspect_rfem_api",
-                (time.monotonic() - start) * 1000,
-                False,
-            )
-            return f"inspect_rfem_api error: {exc}"
+            log_tool_call("inspect_rfem_api", (time.monotonic() - start) * 1000, False)
+            raise ToolError("RFEM API inspection failed.") from exc
+        log_tool_call("inspect_rfem_api", (time.monotonic() - start) * 1000, True)
+        return result
