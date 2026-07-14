@@ -9,6 +9,8 @@ import pytest
 from pydantic import SecretStr
 
 from dlubal_rfem_mcp.lifecycle import health_check, start_rfem
+from dlubal_rfem_mcp.lifecycle import ProviderHealthProbe
+from dlubal_rfem_mcp.script_runner import ExecutionGate
 from dlubal_rfem_mcp.session import RfemSession
 from dlubal_rfem_mcp.settings import Settings
 
@@ -275,3 +277,85 @@ def test_health_check_returns_safe_runtime_metadata() -> None:
         "rfemApiConnected": True,
         "availableTools": ["tool.a", "tool.b"],
     }
+
+
+def failing_settings_loader():
+    raise ValueError("unconfigured")
+
+
+@pytest.mark.parametrize(
+    (
+        "configured",
+        "installed",
+        "running",
+        "connected",
+        "gate_status",
+        "api_status",
+        "execution_status",
+    ),
+    [
+        (False, False, False, False, "idle", "unconfigured", "idle"),
+        (True, True, False, False, "idle", "disconnected", "idle"),
+        (True, True, True, True, "idle", "connected", "idle"),
+        (True, True, True, False, "busy", "busy", "busy"),
+        (True, True, True, False, "faulted", "disconnected", "faulted"),
+    ],
+)
+def test_health_status_matrix(
+    configured: bool,
+    installed: bool,
+    running: bool,
+    connected: bool,
+    gate_status: str,
+    api_status: str,
+    execution_status: str,
+) -> None:
+    gate = ExecutionGate()
+    if gate_status == "busy":
+        assert gate.try_enter() is True
+    elif gate_status == "faulted":
+        gate.mark_faulted()
+
+    probe = ProviderHealthProbe(
+        gate=gate,
+        settings_loader=(lambda: object()) if configured else failing_settings_loader,
+        installation_checker=lambda: installed,
+        process_checker=lambda: running,
+        connection_checker=lambda settings: connected,
+    )
+
+    result = probe.snapshot(
+        declared_tools=("health_check", "run_rfem_script", "inspect_rfem_api"),
+        visible_tools=("health_check", "inspect_rfem_api"),
+    )
+
+    assert result.api_status == api_status
+    assert result.execution_status == execution_status
+    assert result.model_dump(by_alias=True)["configured"] is configured
+    assert result.model_dump(by_alias=True)["rfemInstalled"] is installed
+    assert result.model_dump(by_alias=True)["rfemProcessRunning"] is running
+    assert "apiKey" not in result.model_dump_json(by_alias=True)
+    assert "executable" not in result.model_dump_json(by_alias=True).lower()
+
+
+def test_busy_health_does_not_open_an_additional_probe_connection() -> None:
+    gate = ExecutionGate()
+    assert gate.try_enter() is True
+    connection_calls = 0
+
+    def connection_checker(settings: object) -> bool:
+        nonlocal connection_calls
+        del settings
+        connection_calls += 1
+        return True
+
+    probe = ProviderHealthProbe(
+        gate=gate,
+        settings_loader=object,
+        installation_checker=lambda: True,
+        process_checker=lambda: True,
+        connection_checker=connection_checker,
+    )
+
+    assert probe.snapshot(declared_tools=(), visible_tools=()).api_status == "busy"
+    assert connection_calls == 0
