@@ -6,5 +6,6 @@ pub mod mcp_tool_visibility;
 pub mod plugin_catalog;
 pub mod port_allocator;
 pub mod process_supervisor;
+pub mod process_tree;
 pub mod rfem_runtime;
 pub mod secret_store;

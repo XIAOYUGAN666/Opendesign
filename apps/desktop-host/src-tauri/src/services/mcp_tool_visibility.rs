@@ -3,7 +3,7 @@ use serde::Serialize;
 
 use crate::domain::mcp_server::McpVisibleToolsSnapshot;
 
-use super::health_check::{parse_http_endpoint, send_http_json, HttpEndpoint};
+use super::health_check::{parse_http_endpoint, send_http_json_with_headers, HttpEndpoint};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -21,10 +21,22 @@ pub fn visibility_request_body(tool_name: &str, enabled: bool) -> String {
         .expect("visibility request body must serialize")
 }
 
-pub async fn list_visible_mcp_tools(endpoint: &str) -> Result<McpVisibleToolsSnapshot> {
+pub async fn list_visible_mcp_tools(
+    endpoint: &str,
+    control_token: &str,
+) -> Result<McpVisibleToolsSnapshot> {
     let endpoint = visibility_endpoint(endpoint)?;
-    let response =
-        tokio::task::spawn_blocking(move || send_http_json(&endpoint, "GET", None, None)).await??;
+    let authorization = format!("Bearer {control_token}");
+    let response = tokio::task::spawn_blocking(move || {
+        send_http_json_with_headers(
+            &endpoint,
+            "GET",
+            None,
+            None,
+            &[("Authorization", &authorization)],
+        )
+    })
+    .await??;
     if !(200..300).contains(&response.status_code) {
         return Err(anyhow!(
             "FastMCP visibility route returned HTTP {}",
@@ -36,14 +48,23 @@ pub async fn list_visible_mcp_tools(endpoint: &str) -> Result<McpVisibleToolsSna
 
 pub async fn set_mcp_tool_visibility(
     endpoint: &str,
+    control_token: &str,
     tool_name: &str,
     enabled: bool,
 ) -> Result<McpVisibleToolsSnapshot> {
     let endpoint = visibility_endpoint(endpoint)?;
     let body = visibility_request_body(tool_name, enabled);
-    let response =
-        tokio::task::spawn_blocking(move || send_http_json(&endpoint, "POST", Some(&body), None))
-            .await??;
+    let authorization = format!("Bearer {control_token}");
+    let response = tokio::task::spawn_blocking(move || {
+        send_http_json_with_headers(
+            &endpoint,
+            "POST",
+            Some(&body),
+            None,
+            &[("Authorization", &authorization)],
+        )
+    })
+    .await??;
     if !(200..300).contains(&response.status_code) {
         return Err(anyhow!(
             "FastMCP visibility route returned HTTP {}",

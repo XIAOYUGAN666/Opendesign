@@ -20,10 +20,44 @@ use tokio::{
 use super::{
     mcp_server_logs::append_and_emit_mcp_server_log,
     mcp_server_runtime::{McpServerLaunchSpec, McpServerProcessSpec},
+    process_tree::ProcessTreeGuard,
 };
 
 static AGENT_SERVER_CHILD: OnceLock<Mutex<Option<Child>>> = OnceLock::new();
-static MCP_SERVER_CHILDREN: OnceLock<AsyncMutex<HashMap<String, Child>>> = OnceLock::new();
+const CONTROL_TOKEN_ENV: &str = "OPENDESIGN_MCP_CONTROL_TOKEN";
+
+static MCP_SERVER_CHILDREN: OnceLock<AsyncMutex<HashMap<String, TrackedMcpServer>>> =
+    OnceLock::new();
+
+#[derive(Clone)]
+pub(crate) struct ControlToken(String);
+
+impl ControlToken {
+    pub(crate) fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for ControlToken {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("ControlToken([REDACTED])")
+    }
+}
+
+struct TrackedMcpServer {
+    child: Child,
+    _process_tree: ProcessTreeGuard,
+    control_token: ControlToken,
+}
+
+pub(crate) fn generate_control_token() -> Result<ControlToken> {
+    let mut bytes = [0_u8; 32];
+    getrandom::fill(&mut bytes)
+        .map_err(|error| anyhow::anyhow!("failed to generate MCP control token: {error}"))?;
+    Ok(ControlToken(
+        bytes.iter().map(|byte| format!("{byte:02x}")).collect(),
+    ))
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AgentServerSpawnDecision {
@@ -99,8 +133,8 @@ pub async fn spawn_mcp_server(
 ) -> Result<()> {
     let children = mcp_server_children();
     let mut children = children.lock().await;
-    if let Some(child) = children.get_mut(server_id) {
-        if child_is_still_running(child) {
+    if let Some(tracked) = children.get_mut(server_id) {
+        if child_is_still_running(&mut tracked.child) {
             append_and_emit_mcp_server_log(
                 app_handle.as_ref(),
                 server_id,
@@ -133,10 +167,12 @@ pub async fn spawn_mcp_server(
         "lifecycle",
         "Starting MCP server process",
     );
+    let control_token = generate_control_token()?;
     let mut child = Command::new(&spec.process.program)
         .args(&spec.process.args)
         .current_dir(&spec.process.cwd)
         .envs(&spec.process.env)
+        .env(CONTROL_TOKEN_ENV, control_token.expose())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
@@ -146,13 +182,37 @@ pub async fn spawn_mcp_server(
     if let Some(stderr) = child.stderr.take() {
         spawn_log_reader(server_id.to_string(), "stderr", stderr, app_handle.clone());
     }
+    let pid = match child.id() {
+        Some(pid) => pid,
+        None => {
+            let _ = child.kill().await;
+            let _ = child.wait().await;
+            anyhow::bail!("MCP server process did not provide a process id");
+        }
+    };
+    let process_tree = match ProcessTreeGuard::attach(pid) {
+        Ok(process_tree) => process_tree,
+        Err(error) => {
+            let _ = child.kill().await;
+            let _ = child.wait().await;
+            return Err(error);
+        }
+    };
     append_and_emit_mcp_server_log(
         app_handle.as_ref(),
         server_id,
         "lifecycle",
         "MCP server process spawned",
     );
-    children.insert(server_id.to_string(), child);
+    children.insert(
+        server_id.to_string(),
+        TrackedMcpServer {
+            child,
+            _process_tree: process_tree,
+            control_token,
+        },
+    );
+    spawn_mcp_exit_monitor(server_id.to_string(), app_handle);
     Ok(())
 }
 
@@ -174,16 +234,16 @@ pub async fn stop_mcp_server_process(
     server_id: &str,
     app_handle: Option<tauri::AppHandle>,
 ) -> Result<()> {
-    let child = mcp_server_children().lock().await.remove(server_id);
-    if let Some(mut child) = child {
+    let tracked = mcp_server_children().lock().await.remove(server_id);
+    if let Some(mut tracked) = tracked {
         append_and_emit_mcp_server_log(
             app_handle.as_ref(),
             server_id,
             "lifecycle",
             "Stopping MCP server process",
         );
-        child.kill().await?;
-        let _ = child.wait().await?;
+        tracked.child.kill().await?;
+        let _ = tracked.child.wait().await?;
         append_and_emit_mcp_server_log(
             app_handle.as_ref(),
             server_id,
@@ -195,18 +255,68 @@ pub async fn stop_mcp_server_process(
 }
 
 pub async fn mcp_server_is_tracked(server_id: &str) -> bool {
-    let mut children = mcp_server_children().lock().await;
-    let running = children
-        .get_mut(server_id)
-        .is_some_and(child_is_still_running);
-    if !running {
-        children.remove(server_id);
-    }
+    let (running, exited) = {
+        let mut children = mcp_server_children().lock().await;
+        let running = children
+            .get_mut(server_id)
+            .is_some_and(|tracked| child_is_still_running(&mut tracked.child));
+        let exited = if running {
+            None
+        } else {
+            children.remove(server_id)
+        };
+        (running, exited)
+    };
+    drop(exited);
     running
 }
 
-fn mcp_server_children() -> &'static AsyncMutex<HashMap<String, Child>> {
+fn mcp_server_children() -> &'static AsyncMutex<HashMap<String, TrackedMcpServer>> {
     MCP_SERVER_CHILDREN.get_or_init(|| AsyncMutex::new(HashMap::new()))
+}
+
+pub(crate) async fn mcp_server_control_token(server_id: &str) -> Result<String> {
+    mcp_server_children()
+        .lock()
+        .await
+        .get(server_id)
+        .map(|tracked| tracked.control_token.expose().to_string())
+        .ok_or_else(|| anyhow::anyhow!("MCP server is not running"))
+}
+
+pub async fn mcp_server_has_control_token(server_id: &str) -> bool {
+    mcp_server_children().lock().await.contains_key(server_id)
+}
+
+fn spawn_mcp_exit_monitor(server_id: String, app_handle: Option<tauri::AppHandle>) {
+    task::spawn(async move {
+        loop {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            let exited = {
+                let mut children = mcp_server_children().lock().await;
+                let finished = children
+                    .get_mut(&server_id)
+                    .is_some_and(|tracked| !child_is_still_running(&mut tracked.child));
+                if finished {
+                    children.remove(&server_id)
+                } else {
+                    None
+                }
+            };
+            if exited.is_some() {
+                append_and_emit_mcp_server_log(
+                    app_handle.as_ref(),
+                    &server_id,
+                    "lifecycle",
+                    "MCP server process exited; process tree released",
+                );
+                return;
+            }
+            if !mcp_server_children().lock().await.contains_key(&server_id) {
+                return;
+            }
+        }
+    });
 }
 
 fn spawn_log_reader<R>(
@@ -341,4 +451,20 @@ fn is_langgraph_server_healthy_blocking(addr: SocketAddr) -> bool {
 
     (response.starts_with("HTTP/1.1 200") || response.starts_with("HTTP/1.0 200"))
         && response.contains(r#"{"ok":true}"#)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::generate_control_token;
+
+    #[test]
+    fn control_token_uses_32_bytes_and_is_unique_per_generation() {
+        let first = generate_control_token().expect("first token");
+        let second = generate_control_token().expect("second token");
+
+        assert_eq!(first.expose().len(), 64);
+        assert!(first.expose().bytes().all(|byte| byte.is_ascii_hexdigit()));
+        assert_ne!(first.expose(), second.expose());
+        assert_eq!(format!("{first:?}"), "ControlToken([REDACTED])");
+    }
 }

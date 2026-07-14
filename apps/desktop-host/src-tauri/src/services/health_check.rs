@@ -133,6 +133,24 @@ pub fn send_http_json(
     body: Option<&str>,
     session_id: Option<&str>,
 ) -> Result<HttpResponse> {
+    send_http_json_with_headers(endpoint, method, body, session_id, &[])
+}
+
+pub fn send_http_json_with_headers(
+    endpoint: &HttpEndpoint,
+    method: &str,
+    body: Option<&str>,
+    session_id: Option<&str>,
+    additional_headers: &[(&str, &str)],
+) -> Result<HttpResponse> {
+    if additional_headers.iter().any(|(name, value)| {
+        name.contains('\r')
+            || name.contains('\n')
+            || value.contains('\r')
+            || value.contains('\n')
+    }) {
+        return Err(anyhow!("invalid local HTTP header"));
+    }
     let addr: SocketAddr = format!("{}:{}", endpoint.host, endpoint.port).parse()?;
     let timeout = Duration::from_secs(2);
     let mut stream = TcpStream::connect_timeout(&addr, timeout)?;
@@ -143,8 +161,12 @@ pub fn send_http_json(
     let session_header = session_id
         .map(|session_id| format!("Mcp-Session-Id: {session_id}\r\n"))
         .unwrap_or_default();
+    let extra_headers = additional_headers
+        .iter()
+        .map(|(name, value)| format!("{name}: {value}\r\n"))
+        .collect::<String>();
     let request = format!(
-        "{method} {} HTTP/1.1\r\nHost: {}:{}\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nMCP-Protocol-Version: 2025-03-26\r\n{session_header}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        "{method} {} HTTP/1.1\r\nHost: {}:{}\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nMCP-Protocol-Version: 2025-03-26\r\n{session_header}{extra_headers}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
         endpoint.path,
         endpoint.host,
         endpoint.port,

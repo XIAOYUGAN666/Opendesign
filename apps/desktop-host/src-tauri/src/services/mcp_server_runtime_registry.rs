@@ -10,8 +10,8 @@ use super::{
     mcp_tool_visibility::{list_visible_mcp_tools, set_mcp_tool_visibility},
     port_allocator::default_rfem_mcp_port,
     process_supervisor::{
-        mcp_server_is_tracked, run_mcp_server_process_check, spawn_mcp_server,
-        stop_mcp_server_process,
+        mcp_server_control_token, mcp_server_is_tracked, run_mcp_server_process_check,
+        spawn_mcp_server, stop_mcp_server_process,
     },
     rfem_runtime::RfemMcpServerRuntimeAdapter,
 };
@@ -98,7 +98,8 @@ pub async fn refresh_mcp_server_health(server_id: &str) -> Result<McpServerSnaps
 pub async fn list_registered_mcp_tools(server_id: &str) -> Result<McpVisibleToolsSnapshot> {
     let registry = default_mcp_server_runtime_registry();
     let endpoint = registry.get(server_id)?.health_spec()?.endpoint;
-    list_visible_mcp_tools(&endpoint).await
+    let control_token = mcp_server_control_token(server_id).await?;
+    list_visible_mcp_tools(&endpoint, &control_token).await
 }
 
 pub async fn set_registered_mcp_tool_visibility(
@@ -108,7 +109,8 @@ pub async fn set_registered_mcp_tool_visibility(
 ) -> Result<McpVisibleToolsSnapshot> {
     let registry = default_mcp_server_runtime_registry();
     let endpoint = registry.get(server_id)?.health_spec()?.endpoint;
-    set_mcp_tool_visibility(&endpoint, tool_name, enabled).await
+    let control_token = mcp_server_control_token(server_id).await?;
+    set_mcp_tool_visibility(&endpoint, &control_token, tool_name, enabled).await
 }
 
 pub async fn install_mcp_server_with_registry(

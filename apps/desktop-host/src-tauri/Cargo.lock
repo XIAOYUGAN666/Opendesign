@@ -2070,6 +2070,7 @@ dependencies = [
  "anyhow",
  "chrono",
  "dotenvy",
+ "getrandom 0.3.4",
  "serde",
  "serde_json",
  "tauri",
@@ -2077,6 +2078,7 @@ dependencies = [
  "tempfile",
  "thiserror 1.0.69",
  "tokio",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
