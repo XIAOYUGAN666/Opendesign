@@ -8,6 +8,7 @@ from fastmcp import FastMCP
 
 from . import PROVIDER_ID, SERVER_VERSION
 from .lifecycle import ProviderHealthProbe, build_health_probe
+from .logging_config import ToolAuditMiddleware
 from .script_runner import RfemScriptRunner
 from .tools import (
     TOOL_DEFINITIONS,
@@ -92,6 +93,7 @@ def create_app(
             "signature is uncertain, then use run_rfem_script for actual RFEM operations."
         ),
     )
+    app.add_middleware(ToolAuditMiddleware(excluded_tools={"health_check"}))
 
     register_tools(
         app,

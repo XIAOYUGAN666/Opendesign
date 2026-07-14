@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import inspect
-import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Annotated, Any
@@ -15,7 +14,6 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 
 from .lifecycle import ProviderHealthProbe
-from .logging_config import log_tool_call
 from .script_runner import RfemMcpError, RfemScriptRunner, ScriptExecutionResult
 
 
@@ -184,17 +182,13 @@ def register_tools(
             ),
         ],
     ) -> ToolResult:
-        start = time.monotonic()
         try:
             result = runtime().runner.execute(code)
         except RfemMcpError as exc:
-            log_tool_call("run_rfem_script", (time.monotonic() - start) * 1000, False)
             raise ToolError(str(exc) or exc.client_message) from exc
         except Exception as exc:
-            log_tool_call("run_rfem_script", (time.monotonic() - start) * 1000, False)
             raise RuntimeError("RFEM script execution failed.") from exc
 
-        log_tool_call("run_rfem_script", (time.monotonic() - start) * 1000, True)
         return ToolResult(
             content=_render_script_output(result),
             structured_content=result.model_dump(by_alias=True),
@@ -214,11 +208,8 @@ def register_tools(
             Field(description="Installed RFEM API class, method, enum, or keyword query."),
         ],
     ) -> str:
-        start = time.monotonic()
         try:
             result = api_inspector(query)
         except Exception as exc:
-            log_tool_call("inspect_rfem_api", (time.monotonic() - start) * 1000, False)
             raise ToolError("RFEM API inspection failed.") from exc
-        log_tool_call("inspect_rfem_api", (time.monotonic() - start) * 1000, True)
         return result

@@ -15,6 +15,7 @@ import pytest
 from fastmcp import Client
 
 from dlubal_rfem_mcp import PROVIDER_ID
+from dlubal_rfem_mcp.logging_config import JSONFormatter
 from dlubal_rfem_mcp.server import (
     TOOL_NAMES,
     app_visibility_snapshot,
@@ -79,23 +80,28 @@ def test_json_formatter_emits_safe_audit_fields() -> None:
         logging.INFO,
         __file__,
         1,
-        "Tool call: %s (%.0fms, %s)",
-        ("run_rfem_script", 12.3, "ok"),
+        "MCP tool call",
+        (),
         None,
     )
     record.tool_name = "run_rfem_script"
+    record.request_id = "request-1"
+    record.argument_schema_hash = "0123456789abcdef"
+    record.status = "completed"
+    record.error_kind = None
     record.duration_ms = 12
-    record.success = True
 
     payload = json.loads(JSONFormatter().format(record))
 
     assert payload["logger"] == "dlubal_rfem_mcp.audit"
     assert payload["tool_name"] == "run_rfem_script"
+    assert payload["request_id"] == "request-1"
+    assert payload["argument_schema_hash"] == "0123456789abcdef"
+    assert payload["status"] == "completed"
     assert payload["duration_ms"] == 12
-    assert payload["success"] is True
     assert "api_key" not in payload
     assert "client_ip" not in payload
-    assert "error_kind" not in payload
+    assert "exception" not in payload
 
 
 def test_tool_names_define_fastmcp_provider_contract() -> None:
@@ -371,10 +377,15 @@ async def test_health_check_returns_unconfigured_as_a_successful_diagnostic() ->
 
 
 @pytest.mark.asyncio
-async def test_run_rfem_script_audits_success_without_script_body(
-    tmp_path: Path,
+async def test_audit_middleware_records_shape_without_values_or_output(
     caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    secret_code = "print('secret-script-body')"
+    control_token = "desktop-control-token"
+    api_key = "rfem-api-key"
+    monkeypatch.setenv("OPENDESIGN_MCP_CONTROL_TOKEN", control_token)
+    monkeypatch.setenv("DLUBAL_RFEM_API_KEY", api_key)
     app = create_app(
         runner=StubRunner(successful_result()),
         api_inspector=lambda query: query,
@@ -384,24 +395,24 @@ async def test_run_rfem_script_audits_success_without_script_body(
         async with Client(app) as client:
             result = await client.call_tool(
                 "run_rfem_script",
-                {"code": "print('secret-script-body')"},
+                {"code": secret_code},
             )
 
     assert result.is_error is False
     records = audit_records(caplog)
     assert len(records) == 1
-    assert records[0].tool_name == "run_rfem_script"
-    assert records[0].success is True
-    assert isinstance(records[0].duration_ms, int)
-    assert "secret-script-body" not in records[0].getMessage()
-    assert not hasattr(records[0], "api_key")
-    assert not hasattr(records[0], "client_ip")
-    assert not hasattr(records[0], "error_kind")
+    record = records[0]
+    assert record.tool_name == "run_rfem_script"
+    assert record.status == "completed"
+    assert isinstance(record.duration_ms, int)
+    assert re.fullmatch(r"[0-9a-f]{16}", record.argument_schema_hash)
+    rendered = JSONFormatter().format(record)
+    for forbidden in [secret_code, "secret-script-body", control_token, api_key, "Output:"]:
+        assert forbidden not in rendered
 
 
 @pytest.mark.asyncio
-async def test_run_rfem_script_audits_sandbox_rejection(
-    tmp_path: Path,
+async def test_audit_middleware_records_safe_failure_kind(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     app = create_app(
@@ -421,9 +432,11 @@ async def test_run_rfem_script_audits_sandbox_rejection(
     assert "Access to 'open' is not allowed." in result.content[0].text
     records = audit_records(caplog)
     assert len(records) == 1
-    assert records[0].tool_name == "run_rfem_script"
-    assert records[0].success is False
-    assert "secret.txt" not in records[0].getMessage()
+    record = records[0]
+    assert record.tool_name == "run_rfem_script"
+    assert record.status == "failed"
+    assert record.error_kind == "ToolError"
+    assert "secret.txt" not in JSONFormatter().format(record)
 
 
 @pytest.mark.asyncio
@@ -441,7 +454,7 @@ async def test_inspect_rfem_api_audits_success_and_failure(
     records = audit_records(caplog)
     assert len(records) == 1
     assert records[0].tool_name == "inspect_rfem_api"
-    assert records[0].success is True
+    assert records[0].status == "completed"
 
     def failing_inspector(_: str) -> str:
         raise RuntimeError("inspect boom")
@@ -462,7 +475,8 @@ async def test_inspect_rfem_api_audits_success_and_failure(
     records = audit_records(caplog)
     assert len(records) == 1
     assert records[0].tool_name == "inspect_rfem_api"
-    assert records[0].success is False
+    assert records[0].status == "failed"
+    assert records[0].error_kind == "ToolError"
 
 
 @pytest.mark.asyncio
