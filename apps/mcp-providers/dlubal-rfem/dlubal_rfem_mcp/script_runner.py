@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
+import sys
 import threading
 import time
 from collections.abc import Mapping
@@ -21,6 +23,8 @@ from .sandbox import validate_code_ast
 SCRIPT_TIMEOUT_SECONDS = 120.0
 SCRIPT_STDOUT_LIMIT = 262_144
 WORKER_STDERR_LIMIT = 65_536
+WORKER_PROTOCOL_STDOUT_LIMIT = SCRIPT_STDOUT_LIMIT + 16_384
+TERMINATE_GRACE_SECONDS = 2.0
 
 
 class ScriptExecutionResult(BaseModel):
@@ -127,6 +131,162 @@ class WorkerLauncher(Protocol):
     ) -> WorkerProcessResult:
         """Run one worker request, returning only bounded and reaped output."""
         raise NotImplementedError
+
+
+class BoundedBytesCollector:
+    """Continuously drain a pipe while retaining at most ``limit`` bytes."""
+
+    def __init__(self, limit: int) -> None:
+        self.limit = limit
+        self.data = bytearray()
+        self.truncated = False
+        self.error: OSError | ValueError | None = None
+
+    def drain(self, stream: object) -> None:
+        """Read until EOF, discarding bytes after the bounded retained prefix."""
+        try:
+            while True:
+                chunk = stream.read(8192)  # type: ignore[union-attr]
+                if not chunk:
+                    return
+                remaining = self.limit - len(self.data)
+                if remaining > 0:
+                    self.data.extend(chunk[:remaining])
+                if len(chunk) > remaining:
+                    self.truncated = True
+        except (OSError, ValueError) as exc:
+            self.error = exc
+
+
+class ProductionWorkerLauncher:
+    """Run the private worker with bounded pipes and deterministic cleanup."""
+
+    def __init__(
+        self,
+        *,
+        command: tuple[str, ...] | None = None,
+        popen_factory=subprocess.Popen,
+    ) -> None:
+        self.command = command or (sys.executable, "-m", "dlubal_rfem_mcp.worker")
+        self.popen_factory = popen_factory
+        self.last_pid: int | None = None
+
+    def run(
+        self,
+        request: WorkerRequest,
+        *,
+        deadline_monotonic: float,
+        environment: Mapping[str, str],
+    ) -> WorkerProcessResult:
+        """Launch one worker and return only after it has exited and pipes drained."""
+        worker_environment = dict(environment)
+        worker_environment.pop("OPENDESIGN_MCP_CONTROL_TOKEN", None)
+        try:
+            process = self.popen_factory(
+                self.command,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                env=worker_environment,
+            )
+        except OSError as exc:
+            raise WorkerProtocolError(WorkerProtocolError.client_message) from exc
+
+        self.last_pid = process.pid
+        assert process.stdin is not None
+        assert process.stdout is not None
+        assert process.stderr is not None
+
+        stdout = BoundedBytesCollector(WORKER_PROTOCOL_STDOUT_LIMIT)
+        stderr = BoundedBytesCollector(WORKER_STDERR_LIMIT)
+        stdout_thread = threading.Thread(
+            target=stdout.drain,
+            args=(process.stdout,),
+            daemon=True,
+        )
+        stderr_thread = threading.Thread(
+            target=stderr.drain,
+            args=(process.stderr,),
+            daemon=True,
+        )
+        stdout_thread.start()
+        stderr_thread.start()
+
+        try:
+            process.stdin.write(request.model_dump_json().encode("utf-8"))
+            process.stdin.close()
+        except (BrokenPipeError, OSError, ValueError) as exc:
+            if not self._terminate_and_reap(process):
+                raise WorkerTerminationFailed(
+                    WorkerTerminationFailed.client_message
+                ) from exc
+            self._join_collectors(process, stdout_thread, stderr_thread)
+            raise WorkerProtocolError(WorkerProtocolError.client_message) from exc
+
+        try:
+            process.wait(timeout=max(0.0, deadline_monotonic - time.monotonic()))
+        except subprocess.TimeoutExpired as exc:
+            if not self._terminate_and_reap(process):
+                raise WorkerTerminationFailed(
+                    WorkerTerminationFailed.client_message
+                ) from exc
+            self._join_collectors(process, stdout_thread, stderr_thread)
+            raise ScriptTimedOut(ScriptTimedOut.client_message) from exc
+        except Exception as exc:
+            if process.poll() is None and not self._terminate_and_reap(process):
+                raise WorkerTerminationFailed(
+                    WorkerTerminationFailed.client_message
+                ) from exc
+            self._join_collectors(process, stdout_thread, stderr_thread)
+            raise WorkerProtocolError(WorkerProtocolError.client_message) from exc
+
+        self._join_collectors(process, stdout_thread, stderr_thread)
+        if stdout.error is not None or stderr.error is not None:
+            raise WorkerProtocolError(WorkerProtocolError.client_message)
+        return WorkerProcessResult(
+            returncode=process.returncode,
+            stdout=bytes(stdout.data),
+            stderr=bytes(stderr.data),
+            stdout_truncated=stdout.truncated,
+            stderr_truncated=stderr.truncated,
+        )
+
+    @staticmethod
+    def _terminate_and_reap(process: object) -> bool:
+        try:
+            process.terminate()  # type: ignore[union-attr]
+        except OSError:
+            return process.poll() is not None  # type: ignore[union-attr]
+        try:
+            process.wait(timeout=TERMINATE_GRACE_SECONDS)  # type: ignore[union-attr]
+            return True
+        except subprocess.TimeoutExpired:
+            try:
+                process.kill()  # type: ignore[union-attr]
+            except OSError:
+                return process.poll() is not None  # type: ignore[union-attr]
+            try:
+                process.wait(timeout=TERMINATE_GRACE_SECONDS)  # type: ignore[union-attr]
+                return True
+            except subprocess.TimeoutExpired:
+                return False
+
+    @staticmethod
+    def _join_collectors(process: object, *threads: threading.Thread) -> None:
+        for thread in threads:
+            thread.join(timeout=TERMINATE_GRACE_SECONDS)
+        if any(thread.is_alive() for thread in threads):
+            for stream_name in ("stdout", "stderr"):
+                stream = getattr(process, stream_name, None)
+                if stream is not None:
+                    try:
+                        stream.close()
+                    except OSError:
+                        pass
+            for thread in threads:
+                thread.join(timeout=TERMINATE_GRACE_SECONDS)
+        if any(thread.is_alive() for thread in threads):
+            raise WorkerProtocolError(WorkerProtocolError.client_message)
 
 
 class ExecutionGate:

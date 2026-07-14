@@ -1,9 +1,14 @@
 from __future__ import annotations
 
 import json
+import os
+import subprocess
+import sys
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from io import BytesIO
 
 import pytest
 
@@ -11,12 +16,14 @@ from dlubal_rfem_mcp.script_runner import (
     ExecutionGate,
     RfemBusy,
     RfemScriptRunner,
+    ProductionWorkerLauncher,
     ScriptExecutionResult,
     ScriptRejected,
     ScriptTimedOut,
     UserScriptError,
     WorkerProcessResult,
     WorkerProtocolError,
+    WorkerRequest,
     WorkerTerminationFailed,
 )
 
@@ -216,3 +223,112 @@ def test_timeout_does_not_fault_gate() -> None:
 
     assert runner.gate.status == "idle"
     assert runner.execute("print(2)").status == "completed"
+
+
+def process_exists(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    return True
+
+
+def test_launcher_drains_large_stderr_without_deadlock() -> None:
+    command = (
+        sys.executable,
+        "-c",
+        "import json,sys; sys.stdin.read(); sys.stderr.write('x' * 200000); "
+        "print(json.dumps({'status':'completed','stdout':'ok','stdoutTruncated':False,"
+        "'orientation':'zUp','warnings':[]}))",
+    )
+    launcher = ProductionWorkerLauncher(command=command)
+    parent_stdout = sys.stdout
+
+    result = launcher.run(
+        WorkerRequest(code="print(1)"),
+        deadline_monotonic=time.monotonic() + 5,
+        environment=os.environ.copy(),
+    )
+
+    assert result.returncode == 0
+    assert result.stderr_truncated is True
+    assert len(result.stderr) == 65_536
+    assert sys.stdout is parent_stdout
+
+
+def test_timeout_is_reported_only_after_child_is_reaped() -> None:
+    launcher = ProductionWorkerLauncher(
+        command=(sys.executable, "-c", "import sys,time; sys.stdin.read(); time.sleep(30)")
+    )
+    parent_stdout = sys.stdout
+
+    with pytest.raises(ScriptTimedOut):
+        launcher.run(
+            WorkerRequest(code="print(1)"),
+            deadline_monotonic=time.monotonic() + 0.1,
+            environment=os.environ.copy(),
+        )
+
+    assert launcher.last_pid is not None
+    assert process_exists(launcher.last_pid) is False
+    assert sys.stdout is parent_stdout
+
+
+def test_control_token_is_removed_from_worker_environment() -> None:
+    command = (
+        sys.executable,
+        "-c",
+        "import json,os,sys; sys.stdin.read(); print(json.dumps({"
+        "'status':'completed','stdout':os.getenv('OPENDESIGN_MCP_CONTROL_TOKEN','missing'),"
+        "'stdoutTruncated':False,'orientation':'zUp','warnings':[]}))",
+    )
+    runner = RfemScriptRunner(launcher=ProductionWorkerLauncher(command=command))
+    previous = os.environ.get("OPENDESIGN_MCP_CONTROL_TOKEN")
+    os.environ["OPENDESIGN_MCP_CONTROL_TOKEN"] = "must-not-cross-worker-boundary"
+    try:
+        result = runner.execute("print(1)")
+    finally:
+        if previous is None:
+            os.environ.pop("OPENDESIGN_MCP_CONTROL_TOKEN", None)
+        else:
+            os.environ["OPENDESIGN_MCP_CONTROL_TOKEN"] = previous
+
+    assert result.stdout == "missing"
+
+
+class NeverReapedProcess:
+    def __init__(self) -> None:
+        self.pid = 12345
+        self.stdin = BytesIO()
+        self.stdout = BytesIO()
+        self.stderr = BytesIO()
+        self.returncode = None
+        self.terminate_calls = 0
+        self.kill_calls = 0
+
+    def wait(self, timeout: float | None = None) -> int:
+        raise subprocess.TimeoutExpired("worker", timeout)
+
+    def poll(self) -> None:
+        return None
+
+    def terminate(self) -> None:
+        self.terminate_calls += 1
+
+    def kill(self) -> None:
+        self.kill_calls += 1
+
+
+def test_unreaped_worker_faults_the_gate() -> None:
+    process = NeverReapedProcess()
+    launcher = ProductionWorkerLauncher(popen_factory=lambda *args, **kwargs: process)
+    runner = RfemScriptRunner(launcher=launcher)
+
+    with pytest.raises(WorkerTerminationFailed):
+        runner.execute("print(1)")
+
+    assert process.terminate_calls == 1
+    assert process.kill_calls == 1
+    assert runner.gate.status == "faulted"
+    with pytest.raises(WorkerTerminationFailed):
+        runner.execute("print(2)")
