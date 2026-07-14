@@ -15,6 +15,7 @@ def test_rfem_mcp_package_splits_server_tools_and_settings_modules() -> None:
     assert (package_dir / "server.py").is_file()
     assert (package_dir / "tools.py").is_file()
     assert (package_dir / "settings.py").is_file()
+    assert (package_dir / "script_runner.py").is_file()
     assert not (package_dir / "app.py").exists()
     assert not (package_dir / "config.py").exists()
 
