@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import logging
 import threading
 import time
 from collections.abc import Callable
 from contextlib import contextmanager
 from typing import Any, Protocol
+
+
+logger = logging.getLogger("dlubal_rfem_mcp.worker")
 
 
 class ApplicationLike(Protocol):
@@ -37,7 +41,12 @@ class RfemSession:
         self._lock = threading.Lock()
 
     @contextmanager
-    def connection(self, timeout: float = 600.0):
+    def connection(
+        self,
+        timeout: float = 600.0,
+        *,
+        cleanup_warnings: list[str] | None = None,
+    ):
         acquired = self._lock.acquire(timeout=timeout)
         if not acquired:
             raise RuntimeError("RFEM is busy executing another request. Try again later.")
@@ -63,6 +72,13 @@ class RfemSession:
             try:
                 if app is not None and hasattr(app, "close_connection"):
                     app.close_connection()
+            except Exception as exc:
+                if cleanup_warnings is not None:
+                    cleanup_warnings.append("connectionCleanupFailed")
+                logger.warning(
+                    "RFEM connection cleanup failed",
+                    extra={"error_kind": type(exc).__name__},
+                )
             finally:
                 self._lock.release()
 

@@ -138,6 +138,45 @@ def test_session_passes_rfem_endpoint_to_application_factory() -> None:
     ]
 
 
+def test_close_failure_becomes_warning_without_overwriting_success() -> None:
+    class CloseFails(FakeApplication):
+        def close_connection(self) -> None:
+            self.close_calls += 1
+            raise RuntimeError("close failed")
+
+    app = CloseFails()
+    session = RfemSession(
+        "default",
+        "secret",
+        application_factory=lambda **kwargs: app,
+    )
+    warnings: list[str] = []
+
+    with session.connection(cleanup_warnings=warnings) as active:
+        assert active is app
+
+    assert app.close_calls == 1
+    assert warnings == ["connectionCleanupFailed"]
+
+
+def test_user_code_is_never_retried_by_session() -> None:
+    factory_calls = 0
+
+    def factory(**kwargs: Any) -> FakeApplication:
+        nonlocal factory_calls
+        del kwargs
+        factory_calls += 1
+        return FakeApplication()
+
+    session = RfemSession("default", "secret", application_factory=factory)
+
+    with pytest.raises(ValueError, match="user failure"):
+        with session.connection():
+            raise ValueError("user failure")
+
+    assert factory_calls == 1
+
+
 def use_connection(session: RfemSession) -> FakeApplication:
     with session.connection() as app:
         return app

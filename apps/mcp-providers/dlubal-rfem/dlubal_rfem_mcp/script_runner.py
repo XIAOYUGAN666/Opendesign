@@ -331,11 +331,11 @@ class RfemScriptRunner:
     def __init__(
         self,
         *,
-        launcher: WorkerLauncher,
+        launcher: WorkerLauncher | None = None,
         gate: ExecutionGate | None = None,
         timeout_seconds: float = SCRIPT_TIMEOUT_SECONDS,
     ) -> None:
-        self.launcher = launcher
+        self.launcher = launcher or ProductionWorkerLauncher()
         self.gate = gate or ExecutionGate()
         self.timeout_seconds = timeout_seconds
 

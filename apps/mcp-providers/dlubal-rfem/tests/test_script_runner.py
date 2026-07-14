@@ -9,9 +9,11 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from io import BytesIO
+from pathlib import Path
 
 import pytest
 
+from dlubal_rfem_mcp.sandbox import validate_code_ast
 from dlubal_rfem_mcp.script_runner import (
     ExecutionGate,
     RfemBusy,
@@ -53,6 +55,10 @@ def completed_response() -> dict[str, object]:
         "orientation": "zUp",
         "warnings": [],
     }
+
+
+def test_runner_uses_production_launcher_by_default() -> None:
+    assert isinstance(RfemScriptRunner().launcher, ProductionWorkerLauncher)
 
 
 def test_execute_returns_external_camel_case_result() -> None:
@@ -332,3 +338,37 @@ def test_unreaped_worker_faults_the_gate() -> None:
     assert runner.gate.status == "faulted"
     with pytest.raises(WorkerTerminationFailed):
         runner.execute("print(2)")
+
+
+def test_reflection_payload_is_contained_by_worker_process(monkeypatch) -> None:
+    payload = (
+        "klass = getattr((), '__' + 'class__')\n"
+        "base = getattr(klass, '__' + 'base__')\n"
+        "subclasses = getattr(base, '__' + 'subclasses__')()\n"
+        "app.pollute()\n"
+        "print(len(subclasses))"
+    )
+    assert validate_code_ast(payload) is None
+    monkeypatch.delenv("RFEM_WORKER_POLLUTION", raising=False)
+    fixture = Path(__file__).with_name("worker_subprocess_fixture.py")
+    runner = RfemScriptRunner(
+        launcher=ProductionWorkerLauncher(command=(sys.executable, str(fixture)))
+    )
+
+    result = runner.execute(payload)
+
+    assert result.stdout.splitlines()[-1].isdigit()
+    assert os.environ.get("RFEM_WORKER_POLLUTION") is None
+
+
+def test_infinite_loop_cannot_bypass_parent_deadline() -> None:
+    fixture = Path(__file__).with_name("worker_subprocess_fixture.py")
+    runner = RfemScriptRunner(
+        launcher=ProductionWorkerLauncher(command=(sys.executable, str(fixture))),
+        timeout_seconds=0.1,
+    )
+
+    with pytest.raises(ScriptTimedOut):
+        runner.execute("while True:\n    pass")
+
+    assert runner.gate.status == "idle"
