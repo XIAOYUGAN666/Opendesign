@@ -128,6 +128,16 @@ def test_fastmcp_app_is_named_for_desktop_provider() -> None:
     assert mcp.name == PROVIDER_ID
 
 
+def test_fastmcp_server_exposes_provider_version_and_safe_validation() -> None:
+    from dlubal_rfem_mcp import SERVER_VERSION
+
+    app = create_app()
+
+    assert app.version == SERVER_VERSION
+    assert app.strict_input_validation is True
+    assert app._mask_error_details is True
+
+
 @pytest.mark.asyncio
 async def test_create_app_registers_minimal_official_tools(tmp_path: Path) -> None:
     app = create_app(

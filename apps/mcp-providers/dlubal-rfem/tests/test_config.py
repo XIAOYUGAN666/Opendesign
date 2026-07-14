@@ -209,10 +209,10 @@ def test_project_declares_rfem_6_14_0013_dlubal_api_dependency() -> None:
     assert "protogen==0.3.1" not in dependencies
 
 
-def test_project_uses_fastmcp_3_dependency() -> None:
+def test_project_uses_patched_fastmcp_3_dependency() -> None:
     pyproject_path = Path(__file__).parents[1] / "pyproject.toml"
     pyproject = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
     dependencies = set(pyproject["project"]["dependencies"])
 
-    assert "fastmcp>=3.0.0,<4" in dependencies
+    assert "fastmcp>=3.4.3,<4" in dependencies
     assert "fastmcp>=2.13,<3" not in dependencies

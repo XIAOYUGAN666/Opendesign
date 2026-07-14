@@ -5,7 +5,7 @@ from typing import Any
 
 from fastmcp import FastMCP
 
-from . import PROVIDER_ID
+from . import PROVIDER_ID, SERVER_VERSION
 from .session import RfemSession
 from .settings import Settings
 from .tools import TOOL_DEFINITIONS, TOOL_NAMES, default_api_inspector, register_tools
@@ -64,10 +64,12 @@ def create_app(
 
     app = FastMCP(
         PROVIDER_ID,
+        version=SERVER_VERSION,
+        mask_error_details=True,
+        strict_input_validation=True,
         instructions=(
-            "RFEM 6 MCP server. Use inspect_rfem_api to discover "
-            "exact installed API names, then run_rfem_script to "
-            "execute Python against the running RFEM gRPC API."
+            "RFEM 6 MCP server. Use inspect_rfem_api when an API identifier or "
+            "signature is uncertain, then use run_rfem_script for actual RFEM operations."
         ),
     )
 
