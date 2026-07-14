@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import configparser
 import glob
+import re
 import sys
 from pathlib import Path
 
@@ -11,6 +12,13 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 DEFAULT_RFEM_EXE_PATH = Path(r"C:\Program Files\Dlubal\RFEM 6\bin\RFEM6.exe")
+
+
+def natural_version_key(value: str) -> tuple[tuple[int, object], ...]:
+    return tuple(
+        (1, int(part)) if part.isdigit() else (0, part.casefold())
+        for part in re.split(r"(\d+)", value)
+    )
 
 
 def find_dlubal_exe(dir_prefix: str, exe_name: str, registry_key: str) -> Path | None:
@@ -31,7 +39,7 @@ def find_dlubal_exe(dir_prefix: str, exe_name: str, registry_key: str) -> Path |
 
     for base in (r"C:\Program Files\Dlubal", r"C:\Program Files (x86)\Dlubal"):
         pattern = os.path.join(base, f"{dir_prefix}*", "bin", exe_name)
-        matches = sorted(glob.glob(pattern), reverse=True)
+        matches = sorted(glob.glob(pattern), key=natural_version_key, reverse=True)
         if matches:
             return Path(matches[0])
     return None

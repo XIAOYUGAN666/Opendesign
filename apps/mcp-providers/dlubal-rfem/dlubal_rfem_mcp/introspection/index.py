@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+from importlib.metadata import version as package_version
 import logging
+from threading import Lock
 
 from google.protobuf.descriptor import Descriptor, FieldDescriptor
 
@@ -38,7 +40,7 @@ def field_type(field) -> str:
         base = f"-> {field.message_type.name}"
     else:
         base = _SCALAR.get(field.type, "scalar")
-    if field.label == FieldDescriptor.LABEL_REPEATED:
+    if field.is_repeated:
         base = f"list[{base}]"
     return base
 
@@ -115,14 +117,18 @@ class Index:
             )
 
 
-_INDEX: Index | None = None
+_INDEX_BY_VERSION: dict[str, Index] = {}
+_INDEX_LOCK = Lock()
 
 
-def get_index() -> Index:
-    global _INDEX
-    if _INDEX is not None:
-        return _INDEX
+def reset_index_cache_for_tests() -> None:
+    """Clear the retryable cache for pure unit tests only."""
+    with _INDEX_LOCK:
+        _INDEX_BY_VERSION.clear()
 
+
+def build_index() -> Index:
+    """Build one installed-Dlubal reflection index without caching failures."""
     idx = Index()
     try:
         import importlib
@@ -255,11 +261,32 @@ def get_index() -> Index:
             len(idx.search),
         )
     except Exception as exc:
-        idx.error = (
-            f"Could not import dlubal.api.rfem for introspection: {exc}. "
-            "Is the RFEM 6.14-compatible dlubal.api package installed?"
-        )
-        logger.error("RFEM API index build failed: %s", exc)
+        idx.error = f"Could not build RFEM API index: {type(exc).__name__}"
+        logger.error("RFEM API index build failed: %s", type(exc).__name__)
 
-    _INDEX = idx
     return idx
+
+
+def get_index(*, version_provider=None, builder=None) -> Index:
+    """Return an index cached by installed Dlubal API version after success only."""
+    version_provider = version_provider or (lambda: package_version("dlubal.api"))
+    try:
+        cache_key = version_provider()
+    except Exception as exc:
+        idx = Index()
+        idx.error = f"Could not determine dlubal.api version: {type(exc).__name__}"
+        return idx
+
+    with _INDEX_LOCK:
+        cached = _INDEX_BY_VERSION.get(cache_key)
+        if cached is not None:
+            return cached
+        try:
+            idx = (builder or build_index)()
+        except Exception as exc:
+            idx = Index()
+            idx.error = f"Could not build RFEM API index: {type(exc).__name__}"
+            return idx
+        if idx.error is None and idx.objects:
+            _INDEX_BY_VERSION[cache_key] = idx
+        return idx

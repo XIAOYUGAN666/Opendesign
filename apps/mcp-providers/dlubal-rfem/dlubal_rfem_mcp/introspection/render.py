@@ -9,7 +9,8 @@ _MAX_SEARCH = 25
 
 
 def render_object(descriptors, filters: list[str]) -> str:
-    descriptor = descriptors[0]
+    ordered = sorted(descriptors, key=lambda item: access_path(item.full_name).casefold())
+    descriptor = ordered[0]
     path = access_path(descriptor.full_name)
     fields = list(descriptor.fields)
     if filters:
@@ -35,14 +36,15 @@ def render_object(descriptors, filters: list[str]) -> str:
             f"  ... (+{len(fields) - len(shown)} more fields; add a term to filter, "
             f"e.g. inspect_rfem_api('{descriptor.name} <term>'))"
         )
-    if len(descriptors) > 1:
-        others = ", ".join(access_path(item.full_name) for item in descriptors[1:])
+    if len(ordered) > 1:
+        others = ", ".join(access_path(item.full_name) for item in ordered[1:])
         lines.append(f"(name also matches: {others})")
     return "\n".join(lines)
 
 
 def render_enum(enums, filters: list[str]) -> str:
-    enum = enums[0]
+    ordered = sorted(enums, key=lambda item: access_path(item.full_name).casefold())
+    enum = ordered[0]
     path = access_path(enum.full_name)
     values = [value.name for value in enum.values]
     total = len(values)
@@ -71,8 +73,8 @@ def render_enum(enums, filters: list[str]) -> str:
         ]
         lines += [f"  {value}" for value in values[:head]]
 
-    if len(enums) > 1:
-        others = ", ".join(access_path(item.full_name) for item in enums[1:])
+    if len(ordered) > 1:
+        others = ", ".join(access_path(item.full_name) for item in ordered[1:])
         lines.append(f"(name also matches: {others})")
     return "\n".join(lines)
 
@@ -116,7 +118,15 @@ def render_search(index, tokens: list[str]) -> str:
             "(e.g. 'concrete addon')."
         )
 
-    scored.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    scored.sort(
+        key=lambda item: (
+            -item[0],
+            -item[1],
+            item[2].casefold(),
+            item[3],
+            item[4].casefold(),
+        )
+    )
     lines = [f"Matches for {tokens}:"]
     for _, _, display, kind, drilldown in scored[:_MAX_SEARCH]:
         if kind in {"field", "object", "method", "helper"}:

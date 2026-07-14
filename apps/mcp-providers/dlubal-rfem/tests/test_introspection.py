@@ -1,8 +1,20 @@
 from __future__ import annotations
 
 import importlib
+import warnings
+from types import SimpleNamespace
 
 import pytest
+from google.protobuf.descriptor import FieldDescriptor
+
+from dlubal_rfem_mcp.introspection.index import (
+    Index,
+    field_type,
+    get_index,
+    reset_index_cache_for_tests,
+)
+from dlubal_rfem_mcp.introspection.render import render_search
+from dlubal_rfem_mcp.introspection.resolve import apply_output_budget
 
 
 def load_inspector():
@@ -115,3 +127,79 @@ def test_empty_query_shows_usage() -> None:
     inspect_rfem_api = load_inspector()
     out = inspect_rfem_api("")
     assert "inspect_rfem_api" in out
+
+
+def populated_fake_index() -> Index:
+    index = Index()
+    index.objects["fake"] = []
+    return index
+
+
+def test_field_type_uses_non_deprecated_repeated_api() -> None:
+    field = SimpleNamespace(
+        enum_type=None,
+        message_type=None,
+        type=FieldDescriptor.TYPE_INT32,
+        is_repeated=True,
+    )
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", DeprecationWarning)
+        assert field_type(field) == "list[int]"
+
+
+def test_index_failure_is_not_cached() -> None:
+    reset_index_cache_for_tests()
+    calls = 0
+
+    def builder() -> Index:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise ImportError("temporary")
+        return populated_fake_index()
+
+    first = get_index(version_provider=lambda: "2.14.13", builder=builder)
+    second = get_index(version_provider=lambda: "2.14.13", builder=builder)
+
+    assert first.error is not None
+    assert second.error is None
+    assert calls == 2
+
+
+def test_index_cache_is_scoped_by_dlubal_api_version() -> None:
+    reset_index_cache_for_tests()
+    calls: list[str] = []
+
+    get_index(
+        version_provider=lambda: "2.14.13",
+        builder=lambda: (calls.append("a") or populated_fake_index()),
+    )
+    get_index(
+        version_provider=lambda: "2.15.0",
+        builder=lambda: (calls.append("b") or populated_fake_index()),
+    )
+
+    assert calls == ["a", "b"]
+
+
+def test_introspection_output_has_stable_32768_character_budget() -> None:
+    result = apply_output_budget("x" * 40_000)
+
+    assert len(result) <= 32_768
+    assert "refine" in result.lower() or "drill" in result.lower()
+
+
+def test_search_ties_have_stable_display_kind_and_drilldown_order() -> None:
+    index = Index()
+    index.search = [
+        ("beam", "Zeta", "object", "zeta"),
+        ("beam", "alpha", "object", "alpha"),
+        ("beam", "Alpha", "field", "field_alpha"),
+    ]
+
+    first = render_search(index, ["beam"])
+    second = render_search(index, ["beam"])
+
+    assert first == second
+    assert first.index("alpha") < first.index("Zeta")

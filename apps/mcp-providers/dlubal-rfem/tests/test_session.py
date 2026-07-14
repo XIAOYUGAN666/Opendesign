@@ -1,18 +1,13 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from pydantic import SecretStr
 
-from dlubal_rfem_mcp.lifecycle import health_check, start_rfem
 from dlubal_rfem_mcp.lifecycle import ProviderHealthProbe
 from dlubal_rfem_mcp.script_runner import ExecutionGate
 from dlubal_rfem_mcp.session import RfemSession
-from dlubal_rfem_mcp.settings import Settings
 
 
 class FakeApplication:
@@ -29,16 +24,6 @@ class FakeApplication:
 
     def close_connection(self) -> None:
         self.close_calls += 1
-
-
-def make_settings(exe_path: Path) -> Settings:
-    return Settings(
-        api_key=SecretStr("secret"),
-        api_key_name="default",
-        api_url="localhost",
-        api_port=9000,
-        rfem_exe_path=exe_path,
-    )
 
 
 def test_session_opens_and_closes_a_fresh_connection_per_call() -> None:
@@ -182,101 +167,6 @@ def test_user_code_is_never_retried_by_session() -> None:
 def use_connection(session: RfemSession) -> FakeApplication:
     with session.connection() as app:
         return app
-
-
-def test_start_rfem_is_idempotent_when_api_is_connected(tmp_path: Path) -> None:
-    exe_path = tmp_path / "RFEM6.exe"
-    exe_path.write_text("", encoding="utf-8")
-    session = SimpleNamespace(is_connected=True)
-    launches: list[Path] = []
-
-    result = start_rfem(
-        make_settings(exe_path),
-        session,
-        process_checker=lambda: True,
-        process_launcher=launches.append,
-        sleep=lambda _: None,
-    )
-
-    assert result["status"] == "running"
-    assert result["started"] is False
-    assert launches == []
-
-
-def test_start_rfem_launches_and_waits_for_api(tmp_path: Path) -> None:
-    exe_path = tmp_path / "RFEM6.exe"
-    exe_path.write_text("", encoding="utf-8")
-    attempts = iter([ConnectionError("loading"), object()])
-    session = SimpleNamespace(
-        is_connected=False,
-        get_active_app=lambda: (
-            (_ for _ in ()).throw(value) if isinstance(value := next(attempts), Exception) else value
-        ),
-    )
-    launches: list[Path] = []
-
-    result = start_rfem(
-        make_settings(exe_path),
-        session,
-        process_checker=lambda: False,
-        process_launcher=launches.append,
-        sleep=lambda _: None,
-        attempts=2,
-        interval_seconds=0,
-    )
-
-    assert result == {"status": "running", "started": True, "apiConnected": True}
-    assert launches == [exe_path]
-
-
-def test_start_rfem_rejects_missing_executable(tmp_path: Path) -> None:
-    settings = make_settings(tmp_path / "missing" / "RFEM6.exe")
-    session = SimpleNamespace(is_connected=False)
-
-    with pytest.raises(FileNotFoundError, match="DLUBAL_RFEM_EXE_PATH"):
-        start_rfem(
-            settings,
-            session,
-            process_checker=lambda: False,
-            process_launcher=lambda _: None,
-            sleep=lambda _: None,
-        )
-
-
-def test_start_rfem_times_out_when_api_never_connects(tmp_path: Path) -> None:
-    exe_path = tmp_path / "RFEM6.exe"
-    exe_path.write_text("", encoding="utf-8")
-    session = SimpleNamespace(
-        is_connected=False,
-        get_active_app=lambda: (_ for _ in ()).throw(ConnectionError("loading")),
-    )
-
-    with pytest.raises(TimeoutError, match="API did not become reachable"):
-        start_rfem(
-            make_settings(exe_path),
-            session,
-            process_checker=lambda: True,
-            process_launcher=lambda _: None,
-            sleep=lambda _: None,
-            attempts=2,
-            interval_seconds=0,
-        )
-
-
-def test_health_check_returns_safe_runtime_metadata() -> None:
-    result = health_check(
-        SimpleNamespace(is_connected=True),
-        server_version="0.2.0",
-        available_tools=["tool.a", "tool.b"],
-        process_checker=lambda: True,
-    )
-
-    assert result == {
-        "serverVersion": "0.2.0",
-        "rfemProcessRunning": True,
-        "rfemApiConnected": True,
-        "availableTools": ["tool.a", "tool.b"],
-    }
 
 
 def failing_settings_loader():

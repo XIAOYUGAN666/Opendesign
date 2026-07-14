@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from dlubal_rfem_mcp.settings import Settings
+from dlubal_rfem_mcp.settings import Settings, find_dlubal_exe
 
 
 RFEM_ENV_VARS = (
@@ -216,3 +216,18 @@ def test_project_uses_patched_fastmcp_3_dependency() -> None:
 
     assert "fastmcp>=3.4.3,<4" in dependencies
     assert "fastmcp>=2.13,<3" not in dependencies
+
+
+def test_rfem_install_fallback_uses_numeric_natural_sort(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    candidates = [
+        r"C:\Program Files\Dlubal\RFEM 6.9\bin\RFEM6.exe",
+        r"C:\Program Files\Dlubal\RFEM 6.10\bin\RFEM6.exe",
+    ]
+    monkeypatch.setattr("dlubal_rfem_mcp.settings.glob.glob", lambda pattern: candidates)
+    monkeypatch.setattr(Path, "exists", lambda self: True)
+
+    discovered = find_dlubal_exe("RFEM 6", "RFEM6.exe", "missing-registry")
+
+    assert discovered == Path(candidates[1])
