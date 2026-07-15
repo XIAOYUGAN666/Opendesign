@@ -196,6 +196,17 @@ async def test_params_mount_disk_skills_and_memory_through_official_backend(
     assert isinstance(skills_backend, FilesystemBackend)
     assert skills_backend.virtual_mode is True
     assert skills_backend.cwd.resolve() == (agent_server_root / "skills").resolve()
+    listing = backend.ls("/skills/")
+    assert listing.error is None
+    listed_skill_paths = {
+        entry["path"]
+        for entry in listing.entries
+        if entry["is_dir"]
+    }
+    assert {
+        "/skills/agent/",
+        "/skills/rfem-timber-engineering/",
+    } <= listed_skill_paths
 
     memory_backend = backend.routes["/memories/"]
     assert isinstance(memory_backend, FilesystemBackend)
@@ -224,6 +235,12 @@ def test_agent_skills_directory_uses_skill_md_layout() -> None:
     agent_server_root = Path(__file__).resolve().parents[2]
 
     assert (agent_server_root / "skills" / "agent" / "SKILL.md").is_file()
+    assert (
+        agent_server_root
+        / "skills"
+        / "rfem-timber-engineering"
+        / "SKILL.md"
+    ).is_file()
     assert not (agent_server_root / "skills" / ("main" + "line")).exists()
     assert not (agent_server_root / "app" / "agent" / "skills").exists()
 
