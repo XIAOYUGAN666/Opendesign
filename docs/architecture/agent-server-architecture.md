@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-07-07
+Last Updated: 2026-07-15
 Scope: `apps/agent-server`
 
 Agent Server 是 OpenDesign 的 LangGraph 应用边界。当前主线只导出 `agent`，入口为 `apps/agent-server/app/agent/agent.py:make_agent`，并通过 LangChain OSS / Deep Agents 官方参数组装。
@@ -75,13 +75,13 @@ apps/agent-server/
 - `params/middleware/runtime_mcp.py` 通过 `apps/agent-server/.mcp.json` 的 `mcpServers` 连接配置发现本地 MCP tools，并通过 run-scoped registry 限定 runtime MCP tool execution。RFEM 只是示例第一方 provider，不再是 Agent Server middleware 的硬编码 endpoint 或工具名来源。
 - `params/context_schema/` 定义 `AgentRuntimeContext`；`params/response_format/` 当前为空 facade，`response_format` 不传给主 Agent。结构化输出需等存在明确前端或评估消费者后，再按 Deep Agents 官方 `response_format` 路径单独启用。
 - `params/tools/` 是 `tools=` 参数 owner，当前只包含 native LangChain tools：read-only context status tool、未配置知识库时的 retriever 占位 tool，以及需要 `TAVILY_API_KEY` 的 `web_search` tool。
-- Deep Agents 磁盘 skills 的物理入口是 `apps/agent-server/skills/<skill-name>/SKILL.md`。当前已提供 `skills/agent/SKILL.md`，并由 `CompositeBackend(default=StateBackend(), routes={"/skills/": FilesystemBackend(...)})` 挂载到 Deep Agents 虚拟路径 `/skills/`。
+- Deep Agents 磁盘 skills 的物理入口是 `apps/agent-server/skills/<skill-name>/SKILL.md`，并由 `CompositeBackend` 挂载到 `/skills/`。当前提供主线边界 skill `skills/agent/SKILL.md` 和首个领域 skill `skills/rfem-timber-engineering/SKILL.md`；后者只在 RFEM 与木结构语义同时出现时提供渐进式工程指令，不注册工具。
 - Deep Agents memory 的物理入口是 `apps/agent-server/memories/AGENTS.md`。当前主 Agent 通过 `memory=["/memories/AGENTS.md"]` 读取这份单用户本地全局 memory，并由 `CompositeBackend(default=StateBackend(), routes={"/memories/": FilesystemBackend(...)})` 挂载到 Deep Agents 虚拟路径 `/memories/`。
 - `params/permissions/` 通过 `FilesystemPermission(operations=["write"], paths=["/skills/**", "/memories/**"], mode="deny")` 禁止 agent 写入内置 skills 和人工维护 memory。`app/agent/skills` 不再作为入口。
 
 未完成或预留：
 
-- 更多产品/领域 Deep Agents skills 尚未落地；新增时只能使用 `apps/agent-server/skills/<skill-name>/SKILL.md`，不能放回 Python package 内的 `app/agent/skills`。
+- 除 `rfem-timber-engineering` 外，更多产品/领域 Deep Agents skills 尚未落地；新增时只能使用 `apps/agent-server/skills/<skill-name>/SKILL.md`，不能放回 Python package 内的 `app/agent/skills`。
 - 结构化 artifact 输出当前未启用；主 Agent 不产出 `structured_response`，后续如需要证据面板、风险列表或评估字段，应先设计具体消费者和 provider/model 能力策略。
 - Desktop/UI 用户自管理任意 MCP server、remote MCP endpoints 和 per-session FastMCP visibility 尚未落地；当前 Agent Server 只支持人工维护的本地 loopback `http` / `sse` MCP 连接配置。
 - 真实 RFEM E2E 仍需本机 RFEM 安装/授权和人工证据，自动化测试只覆盖 middleware、FastMCP app 和 mock 行为。

@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-07-10
+Last Updated: 2026-07-15
 
 本文档描述当前 Windows 桌面智能体主线闭环。后端主线已经迁到 LangGraph Agent Server + Deep Agents：Desktop Host / assistant-ui 表达用户意图和展示状态，Tauri 管理本地 MCP server 生命周期，Agent Server 导出的 `agent` 是通过 `create_deep_agent(...)` 组装的 LangChain OSS mainline。
 
@@ -48,8 +48,8 @@ Deep Agents
 
 当前实现状态：
 
-- 已落地：`make_agent`、model allowlist/runtime context、transient model retry middleware、仅覆盖 `web_search` 的 tool retry middleware、native read-only context tools、runtime MCP config loader 和 discovery/execution registry、FastMCP annotations-driven runtime MCP HITL policy、Desktop/Tauri 可见工具展示、MCP 运行日志查看和 FastMCP server-level visibility 控制、`CompositeBackend(default=StateBackend(), routes={"/skills/": FilesystemBackend(...), "/memories/": FilesystemBackend(...)})`、磁盘 `/skills/` 入口、只读磁盘 `/memories/AGENTS.md` memory 参数入口、一个 `context-researcher` subagent、mainline eval canary。
-- 预留或未完成：更多产品/领域 Deep Agents skills 尚未创建；结构化 artifact 输出当前未启用；Knowledge/RAG 只有占位 tool；项目级 skill namespace、生产 auth/authorization、多用户 memory isolation、用户自管理任意 MCP server、remote MCP endpoints、per-session FastMCP visibility 和真实 RFEM E2E 仍需后续补齐。
+- 已落地：`make_agent`、model allowlist/runtime context、transient model retry middleware、仅覆盖 `web_search` 的 tool retry middleware、native read-only context tools、runtime MCP config loader 和 discovery/execution registry、FastMCP annotations-driven runtime MCP HITL policy、Desktop/Tauri 可见工具展示、MCP 运行日志查看和 FastMCP server-level visibility 控制、`CompositeBackend(default=StateBackend(), routes={"/skills/": FilesystemBackend(...), "/memories/": FilesystemBackend(...)})`、磁盘 `/skills/` 入口、只读磁盘 `/memories/AGENTS.md` memory 参数入口、主线边界 skill、只读 `rfem-timber-engineering` 领域 skill、一个 `context-researcher` subagent、现有 `knowledge-graph-researcher` 规范证据角色、mainline eval canary。
+- 预留或未完成：RFEM 木结构工程以外的更多产品/领域 Deep Agents skills 尚未创建；结构化 artifact 输出当前未启用；Knowledge/RAG 只有占位 tool；项目级 skill namespace、生产 auth/authorization、多用户 memory isolation、用户自管理任意 MCP server、remote MCP endpoints、per-session FastMCP visibility 和真实 RFEM E2E 仍需后续补齐。
 
 ## Source Of Truth
 
@@ -78,7 +78,7 @@ Desktop Host 侧的本地 MCP server 生命周期管理不得替代 Agent Server
 - 本地 MCP server 的运行日志也只存在 desktop-host 私有 runtime state 中；前端插件详情页可以只读查看和清空日志，但这些日志不进入模型上下文、不写入 Agent Server config，也不是 MCP schema 或工具调用协议的一部分。
 - 本地 MCP server 包由 FastMCP 构建；工具 schema、工具列表、annotations、tags 和调用协议来自 FastMCP / MCP，不维护自研 manifest 副本。
 - Desktop/Tauri 只通过 FastMCP custom route 查询/切换 server-level visible tools；当前不是 per-session visibility。该 custom route 返回 provider 全量工具及 `enabled` 状态，用于插件页双向开关；Agent Server 不消费该控制面快照，仍只通过 `.mcp.json` 中的 MCP endpoint 执行 `tools/list` 发现当前可见工具。
-- `dlubal-rfem` 只作为显式启用的外部 MCP provider 和 E2E 验收对象，不是主线内置工具、默认 provider、内置 skill 或业务 workflow。
+- `dlubal-rfem` 仍是用户显式启用的外部 MCP provider 和 E2E 验收对象，不是 Agent Server 的静态内置工具或默认 provider。`rfem-timber-engineering` 是按需加载的主 Agent 指令 skill；它不会启动 provider、注册工具或使 RFEM 对其他任务变成必选能力。
 - `dlubal-rfem` 当前工具面是官方最小闭环：`health_check`、`inspect_rfem_api`、`run_rfem_script`。对象 CRUD / Pydantic schema tools 已移除，后续如恢复必须重新设计并提供真实 RFEM E2E 证据。
 
 ## 主流程
@@ -140,7 +140,7 @@ Desktop thread list persistence 只通过 LangGraph threads API 保存 thread ca
 
 ## Knowledge / RAG
 
-Agent Server 已注册同步 Dictionary-based `knowledge-graph-researcher`。主 Agent 在领域事实、规范、建模约束和知识图谱内容相关任务中主动委派；子代理通过 `inspect_knowledge_graph`、`search_knowledge_graph` 和 `query_knowledge_graph` 直接只读访问内部 Neo4j，并返回简洁补充结论。该能力不是 RFEM、HITL 或主任务门禁。
+Agent Server 已注册同步 Dictionary-based `knowledge-graph-researcher`。主 Agent 在领域事实、规范、建模约束和知识图谱内容相关任务中主动委派；子代理通过 `inspect_knowledge_graph`、`search_knowledge_graph` 和 `query_knowledge_graph` 直接只读访问内部 Neo4j，并返回简洁补充结论。`rfem-timber-engineering` 只对自身涉及中国规范的关键决策把可定位条文证据设为行为门槛；子代理本身仍是补充研究能力，不成为全局 runtime、RFEM、HITL 或其他主任务的门禁。
 
 Desktop Host 复用 Agent Server 的标准 LangGraph stream 和 assistant-ui 官方 LangChain 适配层，在主消息流中展示通用 `task` 内联卡片。卡片可查看完整子代理消息、嵌套工具、Cypher、参数、结果、证据、分数、错误和总结；完成状态首次自动折叠，失败或取消保持展开，用户可随时重新打开。前端不执行知识检索、不建立第二连接、不定义私有事件协议。
 

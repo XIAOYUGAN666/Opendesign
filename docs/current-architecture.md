@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-07-08
+Last Updated: 2026-07-15
 Scope: Desktop Host, Agent Server, MCP servers, assistant-ui
 
 本文档记录当前主线事实。系统收敛为四层：assistant-ui 交互层、Tauri 本地 MCP 控制面、LangGraph Agent Server、LangChain / Deep Agents / MCP 执行层。
@@ -20,6 +20,7 @@ Scope: Desktop Host, Agent Server, MCP servers, assistant-ui
 - `make_agent` 读取 settings，再调用 `app.agent.params.assemble_agent_params(...)` 后传给 `create_deep_agent(...)`；Agent Server 的 runtime MCP 工具来源是 `apps/agent-server/.mcp.json` 和 runtime middleware registry。
 - `apps/agent-server/app/agent/params/` 是 `create_deep_agent` 参数适配包：`assembly.py` 是唯一 kwargs 汇总点，`coverage.py` 记录官方完整参数签名、当前传入项、明确不传项和原因；根目录只保留官方 18 个参数目录，不是新的配置框架、运行时、连接器系统或领域包系统。
 - Agent Server 已实现 model allowlist、runtime context schema、OpenAI reasoning effort 白名单、官方 `ModelRetryMiddleware` transient model retry、仅覆盖 `web_search` 的官方 `ToolRetryMiddleware`、native read-only context tools、runtime MCP config loader 和 discovery/execution registry、FastMCP annotations-driven runtime MCP HITL policy、静态 `interrupt_on` policy、一个 `context-researcher` subagent，以及通过官方 `CompositeBackend` / `FilesystemBackend` 挂载的磁盘 Deep Agents skills 入口和只读磁盘 memory 入口。runtime MCP config loader 在 discovery 路径使用 async snapshot，并把本地 `.mcp.json` 文件系统读取放到线程中执行。当前主 Agent 不传 `response_format`，不产出 `structured_response`。
+- Agent Server 已落地首个领域 Deep Agents skill `apps/agent-server/skills/rfem-timber-engineering/SKILL.md`，并通过四个 `references/*.md` 渐进披露任务契约、Neo4j 规范证据门槛、RFEM 分阶段执行和 Timber Design 结果验证。该 skill 不注册工具、不复制 RFEM schema，也不改变现有 MCP/HITL runtime。
 - Desktop renderer 已使用 `@assistant-ui/react-langchain` / `useStreamRuntime` 连接 `http://127.0.0.1:2024` 的 `agent`，并实现 LangGraph thread list adapter、Model Selector、Streamdown 文本、reasoning、ToolGroup / ToolFallback、基于 `respond` / `respondAll` 的 HITL approval resume 和 Deep Agents `todos` 展示。thread list adapter 通过 LangGraph official threads API 持久化 title、archive/delete 和 `thread.custom` metadata；消息历史仍来自 LangGraph checkpoint。
 - Desktop renderer 在新会话首轮提交时采纳 `@langchain/react` 自建的 LangGraph `thread_id`，并将 assistant-ui `remoteId` / `externalId` 绑定到同一个 id；不得在 `LangGraphThreadListAdapter.initialize()` 中为同一 UI 会话额外创建第二个 LangGraph thread。
 - Tauri Desktop Host 已作为本地 MCP server lifecycle 控制面，负责 RFEM MCP adapter 的 install/start/stop/health、端口、进程监督、stdout/stderr/lifecycle 日志采集、全量工具开关展示和 FastMCP server-level visibility 切换。
@@ -27,7 +28,8 @@ Scope: Desktop Host, Agent Server, MCP servers, assistant-ui
 
 仍是预留或未完成：
 
-- 更多产品/领域 Deep Agents skills 尚未落地；当前只有 `apps/agent-server/skills/agent/SKILL.md` 作为主线架构边界 skill。
+- 除 RFEM 木结构工程外，更多产品/领域 Deep Agents skills 尚未落地。
+- 结构化 artifact 输出当前未启用；主 Agent 不产出 `structured_response`。
 - Knowledge/RAG 目前只有 `search_project_knowledge` 占位 tool，没有 vector store、retriever index 或 grounding eval。
 - Desktop/UI 用户自管理任意 MCP server、remote MCP endpoints 和 per-session FastMCP visibility 尚未落地；当前 Agent Server 只支持人工维护的本地 loopback `http` / `sse` MCP 连接配置。
 - 真实 RFEM E2E 仍受本机 RFEM 安装/授权阻塞；自动化测试可覆盖 mock 和 FastMCP app，但不能替代真实 RFEM 工具链验收。

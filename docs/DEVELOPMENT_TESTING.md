@@ -2,8 +2,43 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-07-09
+Last Updated: 2026-07-15
 Scope: Windows desktop agent mainline
+
+## 2026-07-15 RFEM Timber Engineering skill verification
+
+本轮已执行：
+
+```powershell
+cd D:\AI\Opendesign\apps\agent-server
+uv run python "C:\Users\我爱小鱼干\.codex\skills\.system\skill-creator\scripts\quick_validate.py" "D:\AI\Opendesign\apps\agent-server\skills\rfem-timber-engineering"
+# Skill is valid!
+
+uv run python -m pytest tests/agent/test_rfem_timber_skill.py tests/agent/test_params.py -q
+# 16 passed in 20.38s
+
+uv run python -m pytest -q
+# 147 passed in 31.64s
+
+cd D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem
+uv run --extra test python -m pytest tests/test_app.py::test_run_rfem_script_description_matches_official_guidance -q
+# 1 passed in 1.16s
+
+uv run --extra test python -m pytest tests/test_app.py -q
+# 29 passed in 5.14s
+
+uv run --extra test python -m pytest -q
+# 126 passed in 9.82s
+```
+
+技能触发与行为语料保存在 `apps/agent-server/tests/fixtures/rfem_timber_skill_cases.json`：14 个 development、6 个 holdout，共 12 个应触发与 8 个不应触发案例。自动化测试验证了技能布局、frontmatter 边界、四份渐进式 reference、必要安全合同、通用性约束和语料完整性；测试先观察到技能缺失导致的 7 个预期 RED，再在实现后取得 16 个 GREEN。
+
+以下运行级验收未执行：
+
+- 四个 fresh-context 触发控制、六个压力场景和六个 holdout 的真实模型行为评估：本轮执行要求明确禁止使用子智能体，因此未启动计划中的独立评估 agent，也没有用关键词路由器伪造结果。
+- Neo4j 五部规范的实际条文证据检索：同一限制下未调用 `knowledge-graph-researcher`，也未用网页或模型记忆替代。
+- live MCP `tools/list`、`health_check` 与 installed-API introspection：检查时 `127.0.0.1:8765` 未开放，provider 未运行。
+- 真实单榀双坡胶合木门式刚架 E2E：未获得针对空白/专用 RFEM 模型和各变更阶段的显式授权，且 provider 未运行；本轮未调用任何变更型 `run_rfem_script`。
 
 ## 2026-07-11 Knowledge Graph Researcher and Subagent Streaming UI
 
