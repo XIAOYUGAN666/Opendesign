@@ -1135,8 +1135,8 @@
     "semantic_hash": ""
   },
   "docs/DEVELOPMENT_TESTING.md": {
-    "mtime": 1784013842.9506838,
-    "ast_hash": "4627ab1a11c37f8b2df8656cb0baf86c",
+    "mtime": 1784103666.5882654,
+    "ast_hash": "9bcdf3f96483a4695ef98c940b0a7ed8",
     "semantic_hash": ""
   },
   "docs/DOCS_GOVERNANCE.md": {
@@ -1165,8 +1165,8 @@
     "semantic_hash": ""
   },
   "docs/architecture/agent-server-architecture.md": {
-    "mtime": 1784013842.9476738,
-    "ast_hash": "96a005c537bfe68b09bb6aa534de69a5",
+    "mtime": 1784103666.583261,
+    "ast_hash": "e29a3d8bb026acc53bcf6b88b4238520",
     "semantic_hash": ""
   },
   "docs/architecture/desktop-host-frontend-architecture.md": {
@@ -1180,13 +1180,13 @@
     "semantic_hash": ""
   },
   "docs/architecture/windows-desktop-agent-core-loop.md": {
-    "mtime": 1784013842.944109,
-    "ast_hash": "14ae5d97e6df70aa0e1f44b09f9635de",
+    "mtime": 1784103666.5852604,
+    "ast_hash": "7aafefd7f33fab9c69e351f2bd891738",
     "semantic_hash": ""
   },
   "docs/current-architecture.md": {
-    "mtime": 1784013842.9486837,
-    "ast_hash": "5158aaed580cb43055969f83d6830aca",
+    "mtime": 1784103666.5872633,
+    "ast_hash": "b06892035ff98a95166985a20de297a4",
     "semantic_hash": ""
   },
   "docs/development/python-environments.md": {
@@ -1460,8 +1460,8 @@
     "semantic_hash": ""
   },
   "apps/mcp-providers/dlubal-rfem/tests/test_app.py": {
-    "mtime": 1784010479.288702,
-    "ast_hash": "a9917e09b259f4e87d0d2febcf421176",
+    "mtime": 1784103367.6720104,
+    "ast_hash": "6776fb14a02d02940e4078217b6a488e",
     "semantic_hash": ""
   },
   "apps/mcp-providers/dlubal-rfem/tests/test_config.py": {
@@ -1475,8 +1475,8 @@
     "semantic_hash": ""
   },
   "apps/mcp-providers/dlubal-rfem/README.md": {
-    "mtime": 1784013524.192199,
-    "ast_hash": "a0ffb9eb996b69261255012ea330c3f9",
+    "mtime": 1784103405.1078954,
+    "ast_hash": "446374c6d46ba6d7e1857a49a6b56126",
     "semantic_hash": ""
   },
   "docs/architecture/mcp-providers-architecture.md": {
@@ -1515,8 +1515,8 @@
     "semantic_hash": ""
   },
   "apps/agent-server/tests/agent/test_params.py": {
-    "mtime": 1783768214.2524848,
-    "ast_hash": "e70207c2900df11fad861d2ee0b09540",
+    "mtime": 1784102997.9404552,
+    "ast_hash": "98fd3c156968dfec96f739cd665e83f9",
     "semantic_hash": ""
   },
   "apps/agent-server/tests/agent/test_permissions.py": {
@@ -2260,8 +2260,8 @@
     "semantic_hash": ""
   },
   "apps/mcp-providers/dlubal-rfem/dlubal_rfem_mcp/tools.py": {
-    "mtime": 1784010547.4264746,
-    "ast_hash": "3874de1961d5227891266c6fb5ac453f",
+    "mtime": 1784103405.1055784,
+    "ast_hash": "34c618b5dfd624696ca028eb601b0ea3",
     "semantic_hash": ""
   },
   "apps/mcp-providers/dlubal-rfem/tests/test_package_structure.py": {
@@ -2555,8 +2555,8 @@
     "semantic_hash": ""
   },
   "docs/superpowers/evidence/rfem-mcp-hardening-implementation-evidence.md": {
-    "mtime": 1784013883.5489507,
-    "ast_hash": "fe801cd5a89b1ac07344ee89aef12a57",
+    "mtime": 1784014949.117426,
+    "ast_hash": "2f4e40d7e2bac1aa93b409a4bf96d6c2",
     "semantic_hash": ""
   },
   "docs/superpowers/plans/2026-07-13-rfem-mcp-hardening.md": {
@@ -2577,6 +2577,61 @@
   "graphify-out/memory/query_20260713_142916_\u6309\u7167\u4f18\u5148\u6539\u8fdb\u5efa\u8bae\u548c\u4ece_dlubal_\u5b98\u65b9\u6e90\u7801\u9009\u62e9\u6027\u5438\u6536\u7684\u80fd\u529b\u5199_rfem_mcp_hardening.md": {
     "mtime": 1783952956.1667776,
     "ast_hash": "ac2326b03c4fcbe4bd5ff6ed4ab02d3a",
+    "semantic_hash": ""
+  },
+  "apps/agent-server/tests/agent/test_rfem_timber_skill.py": {
+    "mtime": 1784102997.9384878,
+    "ast_hash": "2a9d11a52495a71e4919691a65784b69",
+    "semantic_hash": ""
+  },
+  "apps/agent-server/tests/fixtures/rfem_timber_skill_cases.json": {
+    "mtime": 1784102997.9368968,
+    "ast_hash": "7edaa1d84e520f503227e170bbf8225a",
+    "semantic_hash": ""
+  },
+  "apps/agent-server/skills/rfem-timber-engineering/SKILL.md": {
+    "mtime": 1784103198.8201365,
+    "ast_hash": "b797b523ac65d0489656b4a6c19b874f",
+    "semantic_hash": ""
+  },
+  "apps/agent-server/skills/rfem-timber-engineering/references/rfem-execution.md": {
+    "mtime": 1784103267.1911726,
+    "ast_hash": "d77a1c30315eaaf7576bc097c8877c89",
+    "semantic_hash": ""
+  },
+  "apps/agent-server/skills/rfem-timber-engineering/references/standards-evidence.md": {
+    "mtime": 1784103247.2099426,
+    "ast_hash": "314a3055d1c1818b547f1dbdd600eb73",
+    "semantic_hash": ""
+  },
+  "apps/agent-server/skills/rfem-timber-engineering/references/task-routing.md": {
+    "mtime": 1784103224.1623352,
+    "ast_hash": "69d51058d5a34752b8f9a0f4300f95e1",
+    "semantic_hash": ""
+  },
+  "apps/agent-server/skills/rfem-timber-engineering/references/validation-and-reporting.md": {
+    "mtime": 1784103289.7411125,
+    "ast_hash": "39ffd3d59acfc393db8f289a2f7832f1",
+    "semantic_hash": ""
+  },
+  "docs/research/windows-desktop-application-structure.md": {
+    "mtime": 1784101362.1043935,
+    "ast_hash": "9f1edd47a0c0ad67e6b21c7e37888bb1",
+    "semantic_hash": ""
+  },
+  "docs/superpowers/plans/2026-07-15-rfem-timber-engineering-skill-implementation.md": {
+    "mtime": 1784102521.0163298,
+    "ast_hash": "c4237ac7d0e18f6359ce390db9100480",
+    "semantic_hash": ""
+  },
+  "docs/superpowers/specs/2026-07-15-rfem-timber-engineering-skill-design.md": {
+    "mtime": 1784100794.9982977,
+    "ast_hash": "1d3405ac125cf943f803f0d335f28da9",
+    "semantic_hash": ""
+  },
+  "graphify-out/memory/query_20260715_080323_where_are_deep_agents_skills_loaded_and_tested__th.md": {
+    "mtime": 1784102603.723303,
+    "ast_hash": "90455508c6332a104ac5f7ff9b9bb0c7",
     "semantic_hash": ""
   }
 }
