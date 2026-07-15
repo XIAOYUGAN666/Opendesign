@@ -4,9 +4,9 @@
 
 当前工具面收敛为官方最小闭环：
 
-- `health_check`：读取 MCP server / RFEM API 连接状态。
-- `inspect_rfem_api`：反射本机已安装 `dlubal.api.rfem` 的对象字段、enum、关系和 `app.*` 方法签名；不连接 RFEM。
-- `run_rfem_script`：将脚本送入 provider 私有的一次性 worker；worker 使用 fresh RFEM API connection、官方 API modules 与 orientation helpers 执行。
+- `health_check`：只在需要确认 MCP server / RFEM API 可达性时读取状态。
+- `inspect_rfem_api`：在 API identifier 或 signature 不确定时，反射本机已安装 `dlubal.api.rfem` 的对象字段、enum、关系和 `app.*` 方法签名；不连接 RFEM。
+- `run_rfem_script`：对 RFEM 执行实际读取或写入；脚本送入 provider 私有的一次性 worker，并使用 fresh RFEM API connection、官方 API modules 与 orientation helpers。
 
 已移除旧的对象 CRUD / Pydantic schema tools；真实对象建模优先通过 `inspect_rfem_api` 查准本机 API，再通过 `run_rfem_script` 调用 Dlubal 官方 Python API。
 

@@ -50,7 +50,7 @@ def destructive_annotations(title: str) -> ToolAnnotations:
     )
 
 
-RFEM_SCRIPT_TOOL_DESCRIPTION = """Executes Python code against RFEM 6. Use this as the FIRST tool for any RFEM interaction — it connects internally and returns a clear error if RFEM is unreachable.
+RFEM_SCRIPT_TOOL_DESCRIPTION = """Execute Python code against RFEM 6 for actual RFEM reads and writes. Use health_check when you only need provider or RFEM reachability. When an installed RFEM API identifier or signature is uncertain, use inspect_rfem_api before writing the script.
 
 Available objects: 'app' (RFEM Application), 'rfem' (dlubal.api.rfem module), 'common' (dlubal.api.common module), 'math', plus z_up, gravity_sign, z(height), and refresh_orientation().
 No imports or 'with' blocks needed.
@@ -74,7 +74,7 @@ Example — create a simply supported beam:
   app.create_object(rfem.loading.LoadCase(no=1, name="LC1", static_analysis_settings=1, to_solve=True))
   app.create_object(rfem.loads.MemberLoad(no=1, load_type="LOAD_TYPE_FORCE", members=[1], load_case=1, load_distribution="LOAD_DISTRIBUTION_UNIFORM", load_direction="LOAD_DIRECTION_GLOBAL_Z_OR_USER_DEFINED_W_TRUE_LENGTH", magnitude=-10000))
 
-Use inspect_rfem_api first to confirm exact installed classes, fields, enum values, relation fields, and app method signatures.
+Use only installed classes, fields, enum values, relation fields, and app method signatures confirmed by inspect_rfem_api.
 """
 
 

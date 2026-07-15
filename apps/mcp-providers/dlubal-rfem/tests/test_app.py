@@ -196,6 +196,13 @@ async def test_run_rfem_script_description_matches_official_guidance(
     assert "simply supported beam" in description
     assert "inspect_rfem_api" in description
     assert "dlubal_rfem_inspect_rfem_api" not in description
+    normalized = " ".join(description.split()).lower()
+    assert "first tool for any rfem interaction" not in normalized
+    assert "health_check" in description
+    assert (
+        "When an installed RFEM API identifier or signature is uncertain, "
+        "use inspect_rfem_api before writing the script."
+    ) in description
 
 
 @pytest.mark.asyncio
