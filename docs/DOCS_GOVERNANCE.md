@@ -2,8 +2,16 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-07-08
+Last Updated: 2026-07-16
 Scope: Windows desktop agent mainline
+
+## 产品定位文档
+
+`docs/PRODUCT_POSITIONING.md` 是产品方向事实源，定义 OpenDesign 为什么存在、面向谁、v1 应开发什么以及哪些方向不应擅自引入。
+
+它不声明代码完成状态。当前实现、运行路径和验证结果仍以当前架构文档和实际代码为准。
+
+新增产品能力、改变用户核心对象、引入新的工作区/项目/记忆/连接器概念，或调整跨软件 Cowork 定位时，必须先更新并评审产品定位文档，不能只在实现计划或历史 Spec 中改变方向。
 
 ## 当前态文档
 
@@ -15,7 +23,7 @@ Scope: Windows desktop agent mainline
 - `scripts/smoke-mainline-local.ps1`
 - `scripts/smoke-core-loop.ps1`
 
-架构事实来源是 `docs/architecture/windows-desktop-agent-core-loop.md`。
+产品方向事实来源是 `docs/PRODUCT_POSITIONING.md`；架构事实来源是 `docs/architecture/windows-desktop-agent-core-loop.md`。
 
 ## 架构决策记录
 

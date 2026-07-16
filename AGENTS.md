@@ -7,7 +7,7 @@ OpenDesign 当前主线是 Windows 桌面端 AI 工程应用，整体由 assista
 - `apps/mcp-providers`：第一方 MCP provider 目录，每个 provider 都应是独立 FastMCP 包。
 - `docs`：当前架构、开发测试、文档治理和历史设计记录。
 
-处理本项目代码时，应以 `docs/architecture/windows-desktop-agent-core-loop.md` 作为当前架构事实源；`docs/current-architecture.md`、`docs/architecture/*.md`、`docs/DEVELOPMENT_TESTING.md`、`docs/development/python-environments.md` 和 `docs/adr/` 作为补充事实源。`docs/superpowers/specs`、`docs/superpowers/plans` 和历史 changelog 可作为背景，但不得优先于当前代码和当前架构文档。
+处理本项目代码时，应以 `docs/PRODUCT_POSITIONING.md` 作为产品方向事实源，以 `docs/architecture/windows-desktop-agent-core-loop.md` 作为当前架构事实源；`docs/current-architecture.md`、`docs/architecture/*.md`、`docs/DEVELOPMENT_TESTING.md`、`docs/development/python-environments.md` 和 `docs/adr/` 作为补充事实源。`docs/superpowers/specs`、`docs/superpowers/plans` 和历史 changelog 可作为背景，但不得优先于正式产品定位、当前代码和当前架构文档。
 
 ### 架构边界
 
