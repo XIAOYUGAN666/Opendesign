@@ -9,7 +9,17 @@ from app.agent.params.tools import native
 from app.settings import MissingSettingsError
 
 
-def test_native_tools_only_include_web_search() -> None:
+def test_native_tools_are_empty_without_tavily_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("TAVILY_API_KEY", raising=False)
+
+    assert native.create_native_tools() == []
+
+
+def test_native_tools_only_include_web_search_with_tavily_api_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("TAVILY_API_KEY", "test-key")
+
     assert [tool.name for tool in native.create_native_tools()] == ["web_search"]
 
 

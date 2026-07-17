@@ -7,8 +7,8 @@ from langchain.agents.middleware import ModelRequest, ModelResponse, wrap_model_
 
 from app.agent.params.middleware.runtime_context import coerce_runtime_context
 
-WEB_SEARCH_FEATURE_FLAG = "web_search"
-OPTIONAL_NATIVE_TOOL_NAMES = frozenset({WEB_SEARCH_FEATURE_FLAG})
+WEB_SEARCH_TOOL_NAME = "web_search"
+OPTIONAL_NATIVE_TOOL_NAMES = frozenset({WEB_SEARCH_TOOL_NAME})
 
 ToolT = TypeVar("ToolT")
 
@@ -17,17 +17,11 @@ def _tool_name(tool: object) -> str:
     return str(getattr(tool, "name", ""))
 
 
-def _feature_flags(runtime_context: object) -> set[str]:
-    coerced = coerce_runtime_context(runtime_context)
-    flags = getattr(coerced, "feature_flags", ())
-    return {str(flag) for flag in (flags or ())}
-
-
 def select_runtime_tools(
     tools: Sequence[ToolT],
     runtime_context: object,
 ) -> list[ToolT]:
-    if WEB_SEARCH_FEATURE_FLAG in _feature_flags(runtime_context):
+    if coerce_runtime_context(runtime_context).web_search_enabled:
         return list(tools)
     return [
         tool

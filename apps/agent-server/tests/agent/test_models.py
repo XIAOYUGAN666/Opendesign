@@ -9,11 +9,13 @@ from app.agent.params.middleware import runtime_model
 from app.agent.params.middleware.runtime_context import coerce_runtime_context
 from app.agent.params.middleware.runtime_model import create_runtime_model_middleware
 from app.agent.params.model import (
+    BOOTSTRAP_MODEL_ID,
     MODEL_INIT_KWARGS,
     MODEL_IDS,
     MODEL_REASONING_EFFORTS,
     MissingModelEnvironmentError,
     ModelEnvironment,
+    ModelSelection,
     ModelSelectionError,
     create_model,
     load_model_environment,
@@ -53,9 +55,10 @@ def test_model_environment_reads_both_fixed_agent_provider_keys(monkeypatch: pyt
     assert environment == MODEL_ENV
 
 
-def test_missing_selection_is_rejected_without_fallback() -> None:
-    with pytest.raises(ModelSelectionError, match="Runtime model selection is required"):
-        resolve_model_selection(AgentRuntimeContext(), logging.getLogger("test"))
+def test_missing_selection_falls_back_to_bootstrap_model() -> None:
+    selection = resolve_model_selection(AgentRuntimeContext(), logging.getLogger("test"))
+
+    assert selection == ModelSelection(model=BOOTSTRAP_MODEL_ID, reasoning_effort=None)
 
 
 def test_flat_dict_runtime_context_selects_model() -> None:
@@ -108,14 +111,14 @@ def test_deepseek_reasoning_effort_is_validated() -> None:
 
 
 def test_deepseek_rejects_unsupported_reasoning_effort() -> None:
-    selection = resolve_model_selection(
-        AgentRuntimeContext(
-            model="deepseek:deepseek-v4-pro",
-            reasoning_effort="xhigh",
-        ),
-        logging.getLogger("test"),
-    )
-    assert selection.reasoning_effort is None
+    with pytest.raises(ModelSelectionError, match="does not support reasoning effort"):
+        resolve_model_selection(
+            AgentRuntimeContext(
+                model="deepseek:deepseek-v4-pro",
+                reasoning_effort="xhigh",
+            ),
+            logging.getLogger("test"),
+        )
 
 
 def test_model_reasoning_efforts_are_provider_specific() -> None:

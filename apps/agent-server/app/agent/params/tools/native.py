@@ -32,4 +32,6 @@ def web_search(query: str) -> Any:
 
 
 def create_native_tools() -> list:
+    if not load_settings().tavily_api_key:
+        return []
     return [web_search]

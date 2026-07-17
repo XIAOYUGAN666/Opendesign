@@ -34,6 +34,7 @@ MODEL_ENV = ModelEnvironment(openai_api_key="openai", deepseek_api_key="deepseek
 def _knowledge_graph_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DEEPSEEK_API_KEY", "deepseek-test")
     monkeypatch.setenv("OPENAI_API_KEY", "openai-test")
+    monkeypatch.setenv("TAVILY_API_KEY", "tavily-test")
 
 
 async def _assemble_params(monkeypatch: pytest.MonkeyPatch):
@@ -140,6 +141,17 @@ async def test_params_include_official_deep_agent_kwargs(monkeypatch: pytest.Mon
     assert params["memory"] == [DEFAULT_MEMORY_PATH]
     assert "store" not in params
     assert "backend" in params
+
+
+@pytest.mark.asyncio
+async def test_params_omit_web_search_when_tavily_is_unconfigured(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("TAVILY_API_KEY", raising=False)
+
+    params = await _assemble_params(monkeypatch)
+
+    assert "web_search" not in [tool.name for tool in params["tools"]]
 
 
 @pytest.mark.asyncio

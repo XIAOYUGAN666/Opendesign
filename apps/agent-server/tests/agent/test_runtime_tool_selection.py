@@ -45,10 +45,10 @@ def test_select_runtime_tools_hides_web_search_by_default() -> None:
     assert names(selected) == ["read_status", "write_todos"]
 
 
-def test_select_runtime_tools_keeps_web_search_when_feature_flag_enabled() -> None:
+def test_select_runtime_tools_keeps_web_search_when_enabled() -> None:
     selected = select_runtime_tools(
         [web_search, read_status, write_todos],
-        AgentRuntimeContext(feature_flags=("web_search",)),
+        AgentRuntimeContext(web_search_enabled=True),
     )
 
     assert names(selected) == ["web_search", "read_status", "write_todos"]
@@ -57,7 +57,7 @@ def test_select_runtime_tools_keeps_web_search_when_feature_flag_enabled() -> No
 def test_select_runtime_tools_accepts_dict_runtime_context() -> None:
     selected = select_runtime_tools(
         [web_search, read_status],
-        {"feature_flags": ["web_search"]},
+        {"web_search_enabled": True},
     )
 
     assert names(selected) == ["web_search", "read_status"]
