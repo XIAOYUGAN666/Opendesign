@@ -26,6 +26,7 @@ async def assemble_agent_params(
 ) -> dict[str, Any]:
     tools = await create_tools_param()
     backend = await asyncio.to_thread(create_backend_param)
+    interrupt_on = create_interrupt_on()
 
     params: dict[str, Any] = {
         "model": create_model_param(model_environment=model_environment),
@@ -40,8 +41,9 @@ async def assemble_agent_params(
         "memory": create_memory_param(),
         "permissions": create_permissions_param(),
         "backend": backend,
-        "interrupt_on": create_interrupt_on(),
         "context_schema": AgentRuntimeContext,
     }
+    if interrupt_on is not None:
+        params["interrupt_on"] = interrupt_on
     validate_assembled_params(params)
     return params

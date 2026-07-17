@@ -102,10 +102,10 @@ PARAMETER_COVERAGE: dict[str, ParameterCoverage] = {
     ),
     "interrupt_on": _entry(
         "interrupt_on",
-        "active",
+        "omitted_default",
         "app.agent.params.interrupt_on",
-        True,
-        "HITL rules for side-effect and destructive tool names.",
+        False,
+        "Internal StateBackend writes use the official default; MCP side effects are annotated at runtime.",
     ),
     "response_format": _entry(
         "response_format",

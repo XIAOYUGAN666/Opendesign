@@ -110,7 +110,7 @@ async def test_params_include_official_deep_agent_kwargs(monkeypatch: pytest.Mon
     assert "search_project_knowledge" not in tool_names
     assert params["context_schema"].__name__ == "AgentRuntimeContext"
     assert "response_format" not in params
-    assert params["interrupt_on"] == {"write_file": True, "edit_file": True}
+    assert "interrupt_on" not in params
     middleware_type_names = [type(item).__name__ for item in params["middleware"]]
     assert middleware_type_names == [
         "runtime_tool_selector",
@@ -187,6 +187,8 @@ def test_memory_param_is_active_and_filesystem_backed() -> None:
     assert PARAMETER_COVERAGE["memory"].passed is True
     assert PARAMETER_COVERAGE["response_format"].status == "omitted_default"
     assert PARAMETER_COVERAGE["response_format"].passed is False
+    assert PARAMETER_COVERAGE["interrupt_on"].status == "omitted_default"
+    assert PARAMETER_COVERAGE["interrupt_on"].passed is False
     assert PARAMETER_COVERAGE["store"].status == "runtime_owned"
     assert PARAMETER_COVERAGE["store"].passed is False
 
