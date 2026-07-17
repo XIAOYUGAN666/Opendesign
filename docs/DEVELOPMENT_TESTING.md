@@ -132,6 +132,9 @@ uv run --extra test python -m pytest -q
 cd D:\AI\Opendesign\apps\desktop-host
 npm test
 npm run build
+
+# assistant-ui 消息动作与分支身份回归
+npm test -- useStreamRuntimeBranches.test.tsx threadMessageActions.test.tsx threadCopy.test.ts
 ```
 
 改了 Tauri/Rust 侧逻辑：
@@ -395,6 +398,26 @@ cd D:\AI\Opendesign
 ```
 
 ## 12. 最近验证记录
+
+### 2026-07-17 assistant-ui BranchPicker/ActionBar 官方架构对齐
+
+实际执行：
+
+```powershell
+cd D:\AI\Opendesign\apps\desktop-host
+npm test -- useStreamRuntimeBranches.test.tsx threadMessageActions.test.tsx threadCopy.test.ts
+# passed
+
+npm test
+# 31 test files, 102 tests passed
+
+npm run build
+# passed; Vite emitted existing large-chunk warnings
+```
+
+自动化分支测试使用真实 `useStreamRuntime` 和受控 `@langchain/react/useStream` 测试替身，证明乐观占位与稳定非乐观 message ID 不产生兄弟分支，并证明非乐观 ID 更换会被官方 repository 解释为真实分支。它不是本地 Agent Server E2E。
+
+真实桌面验收未执行：当前会话没有可供自动化检查的 Tauri 图形交互环境；上述结论仅覆盖 mocked runtime、Vitest 和 build，不描述为真实 E2E。
 
 ### 2026-07-17 双轴上下文工程实施
 

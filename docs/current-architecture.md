@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-07-15
+Last Updated: 2026-07-17
 Scope: Desktop Host, Agent Server, MCP servers, assistant-ui
 
 本文档记录当前主线事实。系统收敛为四层：assistant-ui 交互层、Tauri 本地 MCP 控制面、LangGraph Agent Server、LangChain / Deep Agents / MCP 执行层。
@@ -22,6 +22,7 @@ Scope: Desktop Host, Agent Server, MCP servers, assistant-ui
 - Agent Server 已实现严格 Runtime Context schema（`model`、`reasoning_effort`、`web_search_enabled`、可选 IANA `user_time_zone`）、OpenAI reasoning effort 白名单、每次主 Agent model call 刷新的瞬时用户本地时间 middleware、官方 `ModelRetryMiddleware` transient model retry、仅覆盖 `web_search` 的官方 `ToolRetryMiddleware`、native read-only context tools、runtime MCP config loader 和 discovery/execution registry、adapter 生成的 MCP tool prefix 与同名冲突失败、FastMCP annotations-driven runtime MCP HITL policy，以及通过官方 `CompositeBackend` / `FilesystemBackend` 挂载的 Deep Agents skills 与只读 disk memory。没有静态 `interrupt_on` 文件审批策略，也没有 `context-researcher` 或强制知识图谱委派。runtime MCP config loader 在 discovery 路径使用 async snapshot，并把本地 `.mcp.json` 文件系统读取放到线程中执行。当前主 Agent 不传 `response_format`，不产出 `structured_response`。
 - Agent Server 已落地首个领域 Deep Agents skill `apps/agent-server/skills/rfem-timber-engineering/SKILL.md`，并通过四个 `references/*.md` 渐进披露任务契约、Neo4j 规范证据门槛、RFEM 分阶段执行和 Timber Design 结果验证。该 skill 不注册工具、不复制 RFEM schema，也不改变现有 MCP/HITL runtime。
 - Desktop renderer 已使用 `@assistant-ui/react-langchain` / `useStreamRuntime` 连接 `http://127.0.0.1:2024` 的 `agent`，并实现 LangGraph thread list adapter、Model Selector、Streamdown 文本、reasoning、ToolGroup / ToolFallback、基于 `respond` / `respondAll` 的 HITL approval resume 和 Deep Agents `todos` 展示。thread list adapter 通过 LangGraph official threads API 持久化 title、archive/delete 和 `thread.custom` metadata；消息历史仍来自 LangGraph checkpoint。
+- Desktop renderer 的 User/Assistant 消息 Footer 使用 `MessagePrimitive.Root` 内的官方 `ActionBarPrimitive` 与 `BranchPickerPrimitive`：Assistant 直接显示复制、重新生成、导出 Markdown，User 直接显示复制、编辑，ActionBar 位于 BranchPicker 前。动作状态和可用性由 primitive/runtime 管理；`hideWhenSingleBranch` 隐藏单分支 picker，运行中 ActionBar 隐藏而真实多分支 picker 保持显示且切换按钮禁用。Desktop 不维护自定义消息动作或分支状态。
 - Desktop renderer 在新会话首轮提交时采纳 `@langchain/react` 自建的 LangGraph `thread_id`，并将 assistant-ui `remoteId` / `externalId` 绑定到同一个 id；不得在 `LangGraphThreadListAdapter.initialize()` 中为同一 UI 会话额外创建第二个 LangGraph thread。
 - Tauri Desktop Host 已作为本地 MCP server lifecycle 控制面，负责 RFEM MCP adapter 的 install/start/stop/health、端口、进程监督、stdout/stderr/lifecycle 日志采集、全量工具开关展示和 FastMCP server-level visibility 切换。
 - 第一方 RFEM MCP server 已迁到 `apps/mcp-providers/dlubal-rfem` 的 `dlubal_rfem_mcp` 包，使用包内入口 `python -m dlubal_rfem_mcp` 启动 FastMCP HTTP `/mcp`，并暴露官方最小闭环 3 个 tools：`health_check`、`inspect_rfem_api`、`run_rfem_script`；tools 带有 FastMCP annotations/tags，并提供本地 `/opendesign/visibility/tools` custom route。该 route 是 Desktop/Tauri 控制面快照，返回 provider 全量工具及 `enabled` 状态；实际 Agent 可见工具仍以 MCP `tools/list` 当前返回值为准。旧对象 CRUD / Pydantic schema tools 已移除，不是已完成能力。
