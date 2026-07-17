@@ -1209,7 +1209,7 @@ git diff --check
 
 Expected: 命中刚添加的事实与验证记录；`git diff --check` 无 whitespace error。若真实桌面验收受阻，文档必须采用“未执行”段落。
 
-- [ ] **Step 5: 提交正式文档同步**
+- [x] **Step 5: 提交正式文档同步**
 
 ```powershell
 git add docs/current-architecture.md docs/architecture/windows-desktop-agent-core-loop.md docs/DEVELOPMENT_TESTING.md
@@ -1227,7 +1227,7 @@ git commit -m "docs: record message action and branch contracts"
 - Consumes: 已提交的 runtime tests、UI tests、生产组件和正式文档。
 - Produces: 可供 code review 的干净变更集合和最终验证证据。
 
-- [ ] **Step 1: 运行最终验证**
+- [x] **Step 1: 运行最终验证**
 
 Run:
 
@@ -1239,7 +1239,7 @@ npm run build
 
 Expected: 全量 tests 和 build PASS。不得复用 Task 3 的旧输出替代这次最终验证。
 
-- [ ] **Step 2: 审计禁止项和文件范围**
+- [x] **Step 2: 审计禁止项和文件范围**
 
 Run:
 
@@ -1258,7 +1258,7 @@ Expected:
 - 不得包含 `package.json`、`package-lock.json`、Agent Server、Tauri 或 MCP provider 变更；
 - 工作树中原有的无关改动不得被 stage、提交或恢复。
 
-- [ ] **Step 3: 请求代码审查**
+- [x] **Step 3: 请求代码审查**
 
 使用 `superpowers:requesting-code-review` 对照设计 spec 和本计划检查：
 
@@ -1269,7 +1269,9 @@ Expected:
 - 是否存在自定义动作状态、branch store、ID 重写或 CSS 计数掩盖；
 - 文档是否正确区分 automated、mocked 和真实桌面证据。
 
-- [ ] **Step 4: 按审查结果完成最后提交或确认无需修改**
+执行备注：用户明确要求不使用子智能体，因此未派发 reviewer；已按同一清单进行手动代码审查，并以 focused runtime/DOM tests、全量 Vitest、TypeScript/Vite build 和禁止项检索复核。
+
+- [x] **Step 4: 按审查结果完成最后提交或确认无需修改**
 
 如果审查产生修改，重复 Step 1 与 Step 2，然后使用范围明确的提交：
 
