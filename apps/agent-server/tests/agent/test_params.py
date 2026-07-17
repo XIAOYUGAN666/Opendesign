@@ -118,6 +118,7 @@ async def test_params_include_official_deep_agent_kwargs(monkeypatch: pytest.Mon
         "ToolRetryMiddleware",
         "dynamic_model_switcher",
         "ModelRetryMiddleware",
+        "current_user_time",
     ]
     tool_retry = params["middleware"][2]
     assert isinstance(tool_retry, ToolRetryMiddleware)
