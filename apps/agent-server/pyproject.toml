@@ -20,6 +20,11 @@ dependencies = [
   "langchain-neo4j",
 ]
 
+[dependency-groups]
+dev = [
+  "fastmcp>=3.4.3,<4",
+]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
