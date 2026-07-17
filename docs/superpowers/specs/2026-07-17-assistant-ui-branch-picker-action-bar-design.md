@@ -21,6 +21,8 @@
 - 用户消息编辑形成的真实分支；
 - 助手消息重新生成形成的真实分支；
 - 流式运行期间 BranchPicker 与 ActionBar 的可见性和可交互性；
+- 用户与助手消息的复制、助手消息的 Markdown 导出；
+- ActionBar 的自动隐藏、浮动、按钮顺序、可访问性和 Footer 布局；
 - `useStreamRuntime`、消息身份和 assistant-ui `MessageRepository` 之间的协调；
 - 对应的 Desktop Host 测试和文档更新。
 
@@ -35,8 +37,8 @@ OpenDesign 继续采用 assistant-ui 官方消息架构：
   -> @assistant-ui/react-langchain useStreamRuntime
   -> assistant-ui MessageRepository
   -> MessagePrimitive.Root
-       -> BranchPickerPrimitive
        -> ActionBarPrimitive
+       -> BranchPickerPrimitive
 ```
 
 核心决策：
@@ -49,7 +51,15 @@ OpenDesign 继续采用 assistant-ui 官方消息架构：
 6. 普通流式回答不得因为乐观占位消息或消息 ID 协调产生幽灵兄弟分支；
 7. 不使用 CSS、`AuiIf` 或自定义计数掩盖错误的 `branchCount`；
 8. 实施先建立可失败的官方 runtime 集成测试，再依据证据决定修复依赖组合、消息身份来源或
-   上游框架问题。
+   上游框架问题；
+9. Assistant ActionBar 直接显示复制、重新生成、导出 Markdown，User ActionBar 直接显示复制、
+   编辑，不使用 More 菜单；
+10. 两类消息都使用 `hideWhenRunning`、`autohide="not-last"` 和
+    `autohideFloat="always"`；
+11. Footer 固定为 ActionBar 在前、BranchPicker 在后，并保留稳定的 ActionBar 布局插槽，避免
+    真实 BranchPicker 在悬停前后发生位置跳动；
+12. ActionBar 的动作、复制成功状态和可用性全部由 assistant-ui primitive/runtime 管理，本地只
+    负责组合、图标、可访问名称和样式。
 
 ## 3. 当前事实与问题定义
 
@@ -71,9 +81,18 @@ Desktop Host 没有自定义模型流协议或自定义 assistant-ui runtime。
 `apps/desktop-host/src/components/assistant-ui/thread.tsx` 当前已经满足以下结构条件：
 
 - BranchPicker 位于 `MessagePrimitive.Root` 内；
-- 用户消息和助手消息的 footer 都组合了 BranchPicker 与 ActionBar；
 - `BranchPickerPrimitive.Root` 已传入 `hideWhenSingleBranch`；
-- 用户和助手 ActionBar 已使用 `hideWhenRunning` 与 `autohide="not-last"`。
+- 用户和助手 ActionBar 已使用 `hideWhenRunning` 与 `autohide="not-last"`；
+- 复制、重新生成、编辑和导出已采用相应 ActionBar primitive。
+
+当前组合仍有以下待对齐项：
+
+- Assistant Footer 当前把 BranchPicker 放在 ActionBar 前面；
+- Assistant 导出位于 More 菜单中，不是直接按钮；
+- User 编辑 ActionBar 使用气泡左侧绝对定位，不在统一 Footer 中；
+- User ActionBar 缺少复制按钮；
+- 两类 ActionBar 都没有显式采用已批准的 `autohideFloat="always"`；
+- ActionBar 隐藏时没有稳定插槽，真实 BranchPicker 可能随悬停发生横向位移。
 
 因此，单纯再增加一层“分支数大于 1 才显示”的本地条件不会改变事实源：
 `hideWhenSingleBranch` 本身已经按 `message.branchCount >= 2` 判断是否渲染。
@@ -123,7 +142,7 @@ flowchart LR
     C --> D["assistant-ui MessageRepository<br/>唯一分支事实源"]
     D --> E["MessagePrimitive.Root"]
     E --> F["BranchPickerPrimitive<br/>显示、计数与切换"]
-    E --> G["ActionBarPrimitive<br/>复制、编辑与重新生成"]
+    E --> G["ActionBarPrimitive<br/>复制、编辑、重新生成与导出"]
 ```
 
 ### 4.1 Agent Server 与 LangGraph
@@ -145,7 +164,7 @@ flowchart LR
 
 - `MessagePrimitive.Root` 提供当前消息 scope；
 - BranchPicker 只消费官方 `branchNumber`、`branchCount` 和 `switchToBranch`；
-- ActionBar 只消费官方 copy、edit、reload 等 action；
+- ActionBar 只消费官方 copy、edit、reload、export Markdown 等 action；
 - 本地组件只负责 primitive 组合、可访问名称和样式。
 
 ## 5. 消息与分支身份合同
@@ -214,44 +233,145 @@ u1 -> a2
 - 直接调用未公开的 repository API；
 - 在 `MessagePrimitive.Root` 外渲染 BranchPicker。
 
-### 6.2 Assistant ActionBar
+### 6.2 共用 ActionBar 状态合同
 
-助手 ActionBar 使用官方推荐组合：
+Assistant 与 User ActionBar 都使用同一组 Root 属性：
 
 ```tsx
 <ActionBarPrimitive.Root
   hideWhenRunning
   autohide="not-last"
-  autohideFloat="single-branch"
+  autohideFloat="always"
 >
   ...
 </ActionBarPrimitive.Root>
 ```
 
-`autohideFloat="single-branch"` 负责单分支时的 footer 浮动布局，避免 ActionBar 的自动隐藏改变消息
-布局。它不改变分支计数，也不参与幽灵分支修复。
+这些属性完全交由官方 primitive 解释：
 
-### 6.3 User ActionBar
+- 最后一条空闲消息的 ActionBar 保持可见；
+- 历史消息的 ActionBar 在未悬停时隐藏；
+- 历史消息悬停后以官方 `data-floating` 状态显示；
+- Thread 运行期间 ActionBar 整体隐藏；
+- ActionBar 的显隐不修改消息、分支或 Thread 状态。
 
-用户 ActionBar 继续位于同一个用户 `MessagePrimitive.Root` 内，并保留官方 `hideWhenRunning` 与
-`autohide="not-last"`。它与 BranchPicker 相邻，但不维护分支信息。
+`autohideFloat="always"` 是本设计明确选择的官方支持模式。它取代旧设计中的
+`autohideFloat="single-branch"`，使单分支和多分支历史消息都采用一致的浮动反馈。
 
-### 6.4 Footer 组合
+### 6.3 Assistant ActionBar
 
-用户和助手 footer 可以保持各自适合气泡方向的排列顺序，但必须满足：
+Assistant 消息直接显示三个官方动作，顺序固定为：
 
-- BranchPicker 和 ActionBar 都在对应消息 Root 内；
-- 不因 ActionBar 隐藏而卸载真实多分支 BranchPicker；
-- BranchPicker 隐藏后不保留空白占位；
-- footer 的布局职责与 runtime 状态职责分离。
+```text
+[复制] [重新生成] [导出 Markdown]
+```
+
+对应 primitive：
+
+```tsx
+<ActionBarPrimitive.Copy copiedDuration={2000} />
+<ActionBarPrimitive.Reload />
+<ActionBarPrimitive.ExportMarkdown />
+```
+
+- Copy 由官方动作复制当前消息的可复制文本；成功后使用官方 copied 状态将 Clipboard 图标切换为
+  Check，2 秒后恢复；
+- Reload 由官方 runtime 重新生成回答，并在适用时形成真实助手消息分支；
+- ExportMarkdown 直接使用官方默认 Markdown 下载行为和默认文件名；
+- 移除 More 触发器和仅为导出存在的菜单，不为导出编写自定义 `onExport`；
+- 不给 Reload、Copy 或 ExportMarkdown 编写自定义 `onClick`、本地 pending 状态或可用性判断。
+
+允许使用 `AuiIf` 或 primitive 暴露的 `data-copied` 仅切换复制成功图标；该条件是纯展示逻辑，
+不得参与分支、动作可用性或业务状态判断。
+
+### 6.4 User ActionBar
+
+User 消息直接显示两个官方动作，顺序固定为：
+
+```text
+[复制] [编辑]
+```
+
+对应 primitive：
+
+```tsx
+<ActionBarPrimitive.Copy copiedDuration={2000} />
+<ActionBarPrimitive.Edit />
+```
+
+- User Copy 与 Assistant Copy 使用相同的官方复制及 copied 状态合同；
+- Edit 由官方 primitive 进入现有 `EditComposer`，不维护本地编辑状态；
+- User ActionBar 从消息气泡左侧的绝对定位移入统一 Footer；
+- 不给 Copy 或 Edit 编写自定义 `onClick`、本地 pending 状态或可用性判断。
+
+### 6.5 Footer 组合与顺序
+
+两类消息使用相同的两插槽 Footer 结构：
+
+```tsx
+<MessageFooter>
+  <ActionBarSlot>{/* role-specific ActionBar */}</ActionBarSlot>
+  <BranchPickerSlot>
+    <BranchPicker />
+  </BranchPickerSlot>
+</MessageFooter>
+```
+
+最终视觉顺序为：
+
+```text
+Assistant: [复制] [重新生成] [导出 Markdown] [BranchPicker]
+User:      [复制] [编辑]                    [BranchPicker]
+```
+
+布局规则：
+
+- ActionBar 必须在 BranchPicker 前面；
+- Assistant Footer 按消息正文方向左对齐，User Footer 按气泡方向右对齐，但两者内部仍保持上述
+  从左到右顺序；
+- ActionBar 插槽在 primitive 自动隐藏时保留该角色对应的稳定水平锚点，避免真实 BranchPicker 在
+  悬停前后横向跳动；该插槽只是布局结构，不读取或复制 runtime 状态；
+- BranchPicker 插槽不得保留伪造的计数或占位 picker；`hideWhenSingleBranch` 隐藏后不显示任何
+  分支 UI；
+- ActionBar 运行中隐藏时，真实多分支 BranchPicker 仍保持显示，其切换按钮由官方 runtime 禁用；
+- BranchPicker 与 ActionBar 始终位于对应的 `MessagePrimitive.Root` 内。
+
+### 6.6 视觉与可访问性
+
+本地只设计按钮，不接管动作：
+
+- 默认按钮点击区域为 `28 × 28px`，图标为 `16px`；
+- 普通状态使用透明 ghost 按钮，hover/active 使用现有主题 token 的浅色反馈；
+- `data-floating` 状态使用半透明背景、细边框、圆角、轻阴影和 backdrop blur；
+- 浮动出现使用约 `150–200ms` 的淡入与轻微上移动画，并遵守
+  `prefers-reduced-motion`；
+- 复制成功使用 Check 图标表达，不另加永久状态或第二套计时器；
+- 每个按钮继续通过 Tooltip 和屏幕阅读器文本提供可访问名称：`复制`、`重新生成`、
+  `导出 Markdown`、`编辑`；
+- 保留可见的键盘焦点环，不使用视觉样式覆盖 primitive 提供的真实 `disabled` 属性；
+- 布局使用逻辑方向属性，避免把左右方向写成与文本方向绑定的动作语义。
+
+### 6.7 动作可用性与异常边界
+
+动作状态和可用性由官方 primitive/runtime 负责：
+
+- 无可复制文本或 Assistant 仍在运行时，Copy 由 primitive 禁用；
+- Thread 运行或当前消息角色不是 Assistant 时，Reload 由 primitive 禁用；
+- 消息已经处于编辑状态时，Edit 由 primitive 禁用；
+- 无可导出文本或 Assistant 仍在运行时，ExportMarkdown 由 primitive 禁用或不执行；
+- Root 的 `hideWhenRunning` 是运行期间的最终可见性规则，不叠加本地 running 条件。
+
+第一版不新增自定义 toast、动作状态机或失败重试。复制失败时不得显示成功图标，也不得改用自研
+Clipboard 实现；导出继续采用官方浏览器下载路径。如果 Tauri WebView 的实际测试证明官方动作存在
+兼容性问题，应单独记录最小复现并优先采用官方兼容路径，不在本设计中预置替代实现。
 
 ## 7. 行为矩阵
 
 | 真实分支数 | Thread 状态 | BranchPicker | 切换按钮 | ActionBar |
 | --- | --- | --- | --- | --- |
-| 1 | 空闲 | 不渲染 | 不存在 | 按官方悬浮规则显示 |
+| 1 | 空闲 | 不渲染 | 不存在 | 最后一条常显；历史消息悬停时浮动显示 |
 | 1 | 流式运行 | 不渲染 | 不存在 | `hideWhenRunning` 隐藏 |
-| 大于等于 2 | 空闲 | 显示 | 可用；首尾按钮按边界禁用 | 按官方悬浮规则显示 |
+| 大于等于 2 | 空闲 | 显示 | 可用；首尾按钮按边界禁用 | 最后一条常显；历史消息悬停时浮动显示 |
 | 大于等于 2 | 流式运行 | 保持显示 | 全部禁用 | 隐藏 |
 
 该矩阵同时适用于用户消息分支和助手消息分支。Thread 正在运行时，即使当前正在生成的是助手
@@ -342,7 +462,18 @@ u1 -> a2
 4. 多分支 running 继续显示计数，但 Previous/Next 具有真实 `disabled` 语义；
 5. run 完成后可用方向按钮恢复；
 6. 用户消息和助手消息行为一致；
-7. Assistant ActionBar 的 `autohideFloat="single-branch"` 不造成布局跳动或空 footer。
+7. Assistant 直接显示复制、重新生成、导出 Markdown，DOM 中不存在 More 触发器；
+8. User 直接显示复制、编辑，复制排在编辑之前；
+9. 两类 Footer 的 DOM 与视觉顺序都是 ActionBar 在前、BranchPicker 在后；
+10. 最后一条空闲消息的 ActionBar 常显，历史消息未悬停时隐藏；
+11. 历史消息悬停后 ActionBar 重新出现，并具有官方 `data-floating` 状态；
+12. `autohideFloat="always"` 和稳定 ActionBar 插槽不造成真实 BranchPicker 横向跳动；
+13. Copy 写入对应消息文本，成功状态显示 Check，并在 2 秒后恢复；User 与 Assistant 都覆盖；
+14. Reload 调用官方 runtime，并由第 9.1 节的测试证明产生真实助手分支；
+15. Edit 进入现有 EditComposer，并覆盖取消与提交；
+16. ExportMarkdown 通过官方默认行为导出 `text/markdown` 内容；
+17. 没有文本或动作不可用时，primitive 暴露真实 `disabled` 或官方无操作语义；
+18. 实现没有为 Copy、Reload、Edit、ExportMarkdown 添加本地 React 状态或自定义 `onClick`。
 
 测试应优先查询 role、accessible name、`disabled` 和消息 scope，不依赖脆弱的 Tailwind class 全量
 快照。
@@ -366,7 +497,10 @@ npm run build
 5. 在重新生成期间确认 picker 可见且切换按钮禁用；
 6. 完成后确认可切换真实分支；
 7. 编辑一次用户消息并重复相同行为；
-8. 新建另一线程，确认不继承分支计数。
+8. 分别复制一条 User 和 Assistant 消息，确认成功反馈与文本正确；
+9. 导出一条 Assistant 消息，确认下载 Markdown 内容正确；
+10. 悬停历史 User/Assistant 消息，确认 ActionBar 浮动出现且 BranchPicker 不跳动；
+11. 新建另一线程，确认不继承分支计数。
 
 若本地 Agent Server 或模型凭据不可用，必须记录阻塞条件，不能把 mocked tests 描述为真实 E2E。
 
@@ -387,7 +521,11 @@ npm run build
 
 - `apps/desktop-host/src/components/assistant-ui/thread.tsx`
   - 对齐官方 BranchPicker/ActionBar footer 组合；
-  - 为 Assistant ActionBar 增加 `autohideFloat="single-branch"`；
+  - Assistant Footer 调整为 Copy、Reload、ExportMarkdown、BranchPicker；
+  - User Footer 调整为 Copy、Edit、BranchPicker，并移除 Edit 的气泡侧绝对定位；
+  - 移除 Assistant More 菜单和对应的菜单导出结构；
+  - 两类 ActionBar 增加 `autohideFloat="always"`；
+  - 增加稳定的 ActionBar/BranchPicker 两插槽 Footer 布局和已批准的视觉状态；
   - 仅在测试证明存在本地 scope/重复渲染问题时进行对应 primitive 组合修复。
 - assistant-ui / LangChain 前端依赖声明与 lockfile
   - 只有官方版本组合通过回归测试时才更新。
@@ -419,6 +557,8 @@ npm run build
 - 在 Tauri 或 Agent Server 中增加 BranchPicker 专用协议；
 - 自定义 SSE 解析或第二条流连接；
 - patch、复制或 fork assistant-ui `MessageRepository`；
+- 为 Copy、Reload、Edit 或 ExportMarkdown 建立本地动作状态机或替代官方 handler；
+- 使用自研 Clipboard、重新生成、编辑或 Markdown 导出实现替代可用的官方 primitive；
 - 无回归证据的依赖升级。
 
 非目标：
@@ -436,11 +576,15 @@ npm run build
 3. 真实分支在 Thread 运行期间保持可见。
 4. 运行期间所有真实分支切换按钮禁用；运行完成后按首尾位置恢复可用按钮。
 5. 用户消息和助手消息遵守同一分支可见性与禁用合同。
-6. ActionBar 在运行期间隐藏，Assistant ActionBar 使用官方单分支浮动规则。
-7. 取消、错误、interrupt/resume 和新线程切换不产生幽灵分支。
-8. `useStreamRuntime` 和 assistant-ui `MessageRepository` 仍是唯一 runtime 与分支事实源。
-9. 不存在自定义分支状态、私有协议、第二条流连接或 `node_modules` patch。
-10. `npm test` 与 `npm run build` 通过；真实桌面验收已执行，或明确记录不可执行的外部阻塞。
+6. Assistant 直接显示复制、重新生成、导出 Markdown；User 直接显示复制、编辑；不存在 More 菜单。
+7. 两类 Footer 都按 ActionBar、BranchPicker 排序；ActionBar 显隐不导致真实 BranchPicker 横向跳动。
+8. ActionBar 在运行期间隐藏，历史消息悬停时按官方 `autohideFloat="always"` 浮动显示。
+9. User 与 Assistant 复制都使用官方 copied 状态；Reload、Edit 和 ExportMarkdown 都使用官方动作与
+   可用性状态，没有自定义 `onClick` 或本地动作状态机。
+10. 取消、错误、interrupt/resume 和新线程切换不产生幽灵分支。
+11. `useStreamRuntime` 和 assistant-ui `MessageRepository` 仍是唯一 runtime 与分支事实源。
+12. 不存在自定义分支状态、私有协议、第二条流连接或 `node_modules` patch。
+13. `npm test` 与 `npm run build` 通过；真实桌面验收已执行，或明确记录不可执行的外部阻塞。
 
 ## 14. 官方参考
 
