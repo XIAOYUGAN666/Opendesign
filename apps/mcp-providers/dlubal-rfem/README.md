@@ -49,6 +49,8 @@ apps/mcp-providers/dlubal-rfem/
 - user stdout 上限为 262,144 UTF-8 bytes；worker stderr 上限为 65,536 bytes。
 - orientation 读取失败会 fail-closed，不执行用户代码；连接创建保持 fresh connection，close 失败只作为 `connectionCleanupFailed` warning，不覆盖成功结果。
 - AST 组件只是 validator/guardrail，不是完整安全 sandbox；worker 也不是完整 OS sandbox。当前未实现 worker CPU/memory quota，也不宣称 RFEM transaction rollback 或 calculation cancellation。
+- `run_rfem_script` 是通用的 `code: str` 工具，不包含模型/对象 ID 或任务前置条件 schema。调用方必须在变更前查询当前状态，在脚本中验证明确目标和前置条件，并在不匹配时中止；执行成功不等于工程后置条件已经验证。
+- timeout、连接中断或错误后的外部 RFEM 状态可能未知：必须先查询状态，再决定是否继续、修复或报告；不得盲目重跑脚本。当前 Provider **不会**在 HITL Resume 后独立验证目标模型/对象前置条件。完整审计见 [RFEM 恢复前置条件审计](../../../docs/architecture/dlubal-rfem-resume-precondition-audit.md)。
 
 ## Desktop 集成边界
 

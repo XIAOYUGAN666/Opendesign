@@ -52,6 +52,10 @@ def destructive_annotations(title: str) -> ToolAnnotations:
 
 RFEM_SCRIPT_TOOL_DESCRIPTION = """Execute Python code against RFEM 6 for actual RFEM reads and writes. Use health_check when you only need provider or RFEM reachability. When an installed RFEM API identifier or signature is uncertain, use inspect_rfem_api before writing the script.
 
+Before changing RFEM, query the current state. The script must verify its explicit target model/object and required preconditions, then abort when they do not match. This generic code tool does not independently enforce those target or precondition checks.
+
+A timeout, connection loss, or error can leave RFEM external state unknown; query state before retrying and never blindly rerun the script. A successful script result alone does not verify the requested postcondition; query RFEM afterwards.
+
 Available objects: 'app' (RFEM Application), 'rfem' (dlubal.api.rfem module), 'common' (dlubal.api.common module), 'math', plus z_up, gravity_sign, z(height), and refresh_orientation().
 No imports or 'with' blocks needed.
 

@@ -160,6 +160,7 @@ async def test_rfem_tools_expose_annotations_and_tags(tmp_path: Path) -> None:
     script = tools["run_rfem_script"].annotations
     assert script.readOnlyHint is False
     assert script.destructiveHint is True
+    assert script.idempotentHint is False
 
 
 @pytest.mark.asyncio
@@ -202,6 +203,19 @@ async def test_run_rfem_script_description_matches_official_guidance(
     assert (
         "When an installed RFEM API identifier or signature is uncertain, "
         "use inspect_rfem_api before writing the script."
+    ) in description
+    assert (
+        "Before changing RFEM, query the current state. The script must verify "
+        "its explicit target model/object and required preconditions, then abort "
+        "when they do not match."
+    ) in description
+    assert (
+        "A timeout, connection loss, or error can leave RFEM external state "
+        "unknown; query state before retrying and never blindly rerun the script."
+    ) in description
+    assert (
+        "A successful script result alone does not verify the requested "
+        "postcondition; query RFEM afterwards."
     ) in description
 
 

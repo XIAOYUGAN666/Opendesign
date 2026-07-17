@@ -53,4 +53,5 @@ _Avoid_: Mock pass、smoke-only validation
 - 已完成：RFEM 脚本在 provider 私有 one-shot worker 中运行；父进程实施单飞、120 秒 deadline、bounded stdout/stderr 和结构化 MCP result/error。
 - 已完成：health 区分 configured、installed、process、API、execution 与 visible tools；它是诊断，不等同于 Tauri readiness。
 - 已完成：visibility custom route 由 Tauri 私有 control token 保护；token、worker PID 与进程树状态不进入 Agent Server 或 MCP config。
-- 未完成：真实 RFEM E2E、worker CPU/memory quotas、RFEM rollback/calculation cancellation。AST validator 与 worker 都不得描述为完整 sandbox。
+- 已审计：`run_rfem_script(code)` 是受进程边界约束的通用脚本工具；其 destructive/non-idempotent annotations 是准确行为提示，但不等于模型/对象前置条件强制。见 [RFEM 恢复前置条件审计](../../docs/architecture/dlubal-rfem-resume-precondition-audit.md)。
+- 未完成：真实 RFEM E2E、worker CPU/memory quotas、RFEM rollback/calculation cancellation，以及 HITL Resume 后的模型/对象身份、任务前置条件和部分执行分类。AST validator 与 worker 都不得描述为完整 sandbox。
