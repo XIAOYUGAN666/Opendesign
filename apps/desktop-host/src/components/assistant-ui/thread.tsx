@@ -22,7 +22,6 @@ import { TooltipIconButton } from "@/components/assistant-ui/tooltip-icon-button
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
-  ActionBarMorePrimitive,
   ActionBarPrimitive,
   AuiIf,
   type AssistantState,
@@ -45,7 +44,6 @@ import {
   ClipboardIcon,
   DownloadIcon,
   MicIcon,
-  MoreHorizontalIcon,
   PencilIcon,
   RefreshCwIcon,
   SquareIcon,
@@ -325,6 +323,19 @@ export const AssistantMessageIndicator: FC = () => {
   );
 };
 
+const MESSAGE_ACTION_BAR_CLASS =
+  "text-muted-foreground inline-flex items-center gap-1 duration-200 " +
+  "motion-safe:data-[floating]:animate-in motion-safe:data-[floating]:fade-in " +
+  "motion-safe:data-[floating]:slide-in-from-bottom-1 " +
+  "motion-reduce:data-[floating]:animate-none " +
+  "data-[floating]:-ms-0.5 data-[floating]:rounded-lg " +
+  "data-[floating]:border data-[floating]:border-border/60 " +
+  "data-[floating]:bg-background/95 data-[floating]:p-0.5 " +
+  "data-[floating]:shadow-sm data-[floating]:backdrop-blur-sm";
+
+const MESSAGE_ACTION_BUTTON_CLASS = "size-7 p-1.5";
+const MESSAGE_ACTION_ICON_CLASS = "size-4";
+
 const AssistantMessage: FC = () => {
   const {
     ToolFallback: ToolFallbackComponent = ToolFallback,
@@ -411,8 +422,13 @@ const AssistantMessage: FC = () => {
         data-slot="aui_assistant-message-footer"
         className={cn("ms-2 flex items-center", ACTION_BAR_HEIGHT)}
       >
+        <div
+          data-slot="aui_assistant-action-bar-slot"
+          className="w-24 shrink-0"
+        >
+          <AssistantActionBar />
+        </div>
         <BranchPicker />
-        <AssistantActionBar />
       </div>
     </MessagePrimitive.Root>
   );
@@ -423,26 +439,58 @@ const AssistantActionBar: FC = () => {
     <ActionBarPrimitive.Root
       hideWhenRunning
       autohide="not-last"
-      className="aui-assistant-action-bar-root text-muted-foreground animate-in fade-in col-start-3 row-start-2 -ms-1 flex gap-1 duration-200"
+      autohideFloat="always"
+      className={cn(
+        "aui-assistant-action-bar-root",
+        MESSAGE_ACTION_BAR_CLASS,
+      )}
     >
-      <ActionBarPrimitive.Copy render={<TooltipIconButton tooltip="复制" />}><AuiIf condition={(s) => s.message.isCopied}>
-                      <CheckIcon className="animate-in zoom-in-50 fade-in duration-200 ease-out" />
-                    </AuiIf><AuiIf condition={(s) => !s.message.isCopied}>
-                      <ClipboardIcon className="animate-in zoom-in-75 fade-in duration-150" />
-                    </AuiIf></ActionBarPrimitive.Copy>
-      <ActionBarPrimitive.Reload render={<TooltipIconButton tooltip="重新生成" />}><RefreshCwIcon /></ActionBarPrimitive.Reload>
-      <ActionBarMorePrimitive.Root>
-        <ActionBarMorePrimitive.Trigger render={<TooltipIconButton tooltip="更多" className="data-[state=open]:bg-accent" />}><MoreHorizontalIcon /></ActionBarMorePrimitive.Trigger>
-        <ActionBarMorePrimitive.Content
-          side="bottom"
-          align="start"
-          sideOffset={6}
-          className="aui-action-bar-more-content bg-popover/95 text-popover-foreground data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=open]:animate-in data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=closed]:animate-out data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 z-50 min-w-[8rem] overflow-hidden rounded-xl border p-1.5 shadow-lg backdrop-blur-sm"
-        >
-          <ActionBarPrimitive.ExportMarkdown render={<ActionBarMorePrimitive.Item className="aui-action-bar-more-item hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm outline-none select-none" />}><DownloadIcon className="size-4" />导出 Markdown
-                              </ActionBarPrimitive.ExportMarkdown>
-        </ActionBarMorePrimitive.Content>
-      </ActionBarMorePrimitive.Root>
+      <ActionBarPrimitive.Copy
+        copiedDuration={2000}
+        render={
+          <TooltipIconButton
+            tooltip="复制"
+            className={MESSAGE_ACTION_BUTTON_CLASS}
+          />
+        }
+      >
+        <AuiIf condition={(s) => s.message.isCopied}>
+          <CheckIcon
+            className={cn(
+              MESSAGE_ACTION_ICON_CLASS,
+              "animate-in zoom-in-50 fade-in duration-200 ease-out",
+            )}
+          />
+        </AuiIf>
+        <AuiIf condition={(s) => !s.message.isCopied}>
+          <ClipboardIcon
+            className={cn(
+              MESSAGE_ACTION_ICON_CLASS,
+              "animate-in zoom-in-75 fade-in duration-150",
+            )}
+          />
+        </AuiIf>
+      </ActionBarPrimitive.Copy>
+      <ActionBarPrimitive.Reload
+        render={
+          <TooltipIconButton
+            tooltip="重新生成"
+            className={MESSAGE_ACTION_BUTTON_CLASS}
+          />
+        }
+      >
+        <RefreshCwIcon className={MESSAGE_ACTION_ICON_CLASS} />
+      </ActionBarPrimitive.Reload>
+      <ActionBarPrimitive.ExportMarkdown
+        render={
+          <TooltipIconButton
+            tooltip="导出 Markdown"
+            className={MESSAGE_ACTION_BUTTON_CLASS}
+          />
+        }
+      >
+        <DownloadIcon className={MESSAGE_ACTION_ICON_CLASS} />
+      </ActionBarPrimitive.ExportMarkdown>
     </ActionBarPrimitive.Root>
   );
 };
@@ -460,15 +508,23 @@ const UserMessage: FC = () => {
         <div className="aui-user-message-content peer bg-muted text-foreground rounded-xl px-4 py-2 wrap-break-word empty:hidden">
           <MessagePrimitive.Parts />
         </div>
-        <div className="aui-user-action-bar-wrapper absolute start-0 top-1/2 -translate-x-full -translate-y-1/2 pe-2 peer-empty:hidden rtl:translate-x-full">
-          <UserActionBar />
-        </div>
       </div>
 
-      <BranchPicker
-        data-slot="aui_user-branch-picker"
-        className="col-span-full col-start-1 row-start-3 -me-1 justify-end"
-      />
+      <div
+        data-slot="aui_user-message-footer"
+        className="col-span-full col-start-1 row-start-3 -me-1 flex min-h-8 items-center justify-end"
+      >
+        <div
+          data-slot="aui_user-action-bar-slot"
+          className="w-16 shrink-0"
+        >
+          <UserActionBar />
+        </div>
+        <BranchPicker
+          data-slot="aui_user-branch-picker"
+          className="justify-end"
+        />
+      </div>
     </MessagePrimitive.Root>
   );
 };
@@ -478,9 +534,45 @@ const UserActionBar: FC = () => {
     <ActionBarPrimitive.Root
       hideWhenRunning
       autohide="not-last"
-      className="aui-user-action-bar-root flex flex-col items-end"
+      autohideFloat="always"
+      className={cn("aui-user-action-bar-root", MESSAGE_ACTION_BAR_CLASS)}
     >
-      <ActionBarPrimitive.Edit render={<TooltipIconButton tooltip="编辑" className="aui-user-action-edit" />}><PencilIcon /></ActionBarPrimitive.Edit>
+      <ActionBarPrimitive.Copy
+        copiedDuration={2000}
+        render={
+          <TooltipIconButton
+            tooltip="复制"
+            className={MESSAGE_ACTION_BUTTON_CLASS}
+          />
+        }
+      >
+        <AuiIf condition={(s) => s.message.isCopied}>
+          <CheckIcon
+            className={cn(
+              MESSAGE_ACTION_ICON_CLASS,
+              "animate-in zoom-in-50 fade-in duration-200 ease-out",
+            )}
+          />
+        </AuiIf>
+        <AuiIf condition={(s) => !s.message.isCopied}>
+          <ClipboardIcon
+            className={cn(
+              MESSAGE_ACTION_ICON_CLASS,
+              "animate-in zoom-in-75 fade-in duration-150",
+            )}
+          />
+        </AuiIf>
+      </ActionBarPrimitive.Copy>
+      <ActionBarPrimitive.Edit
+        render={
+          <TooltipIconButton
+            tooltip="编辑"
+            className={cn("aui-user-action-edit", MESSAGE_ACTION_BUTTON_CLASS)}
+          />
+        }
+      >
+        <PencilIcon className={MESSAGE_ACTION_ICON_CLASS} />
+      </ActionBarPrimitive.Edit>
     </ActionBarPrimitive.Root>
   );
 };

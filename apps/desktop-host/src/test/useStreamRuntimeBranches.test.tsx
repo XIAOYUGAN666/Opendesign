@@ -158,6 +158,9 @@ describe("useStreamRuntime branch identity", () => {
       const optimistic = lastAssistant(view.aui());
       expect(optimistic?.metadata.isOptimistic).toBe(true);
       expect(optimistic?.branchCount).toBe(1);
+      expect(
+        view.aui().thread().getState().capabilities.switchBranchDuringRun,
+      ).toBe(false);
     });
 
     stream.messages = [user, message("a1", "ai", "H")];
