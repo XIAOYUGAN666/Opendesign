@@ -504,6 +504,125 @@ async def test_awrap_tool_call_executes_registry_tool() -> None:
 
 
 @pytest.mark.asyncio
+async def test_prefixed_destructive_tool_interrupts_before_execution_and_preserves_identity() -> None:
+    server = RuntimeMCPServerConfig(
+        name="dlubal_rfem",
+        transport="http",
+        url="http://127.0.0.1:8765/mcp",
+    )
+    events: list[str] = []
+
+    def approve_after_interrupt(payload: dict[str, Any]) -> dict[str, Any]:
+        assert events == []
+        assert payload["action_requests"][0]["name"] == "dlubal_rfem_run_rfem_script"
+        return {"decisions": [{"type": "approve"}]}
+
+    prefixed_tool = run_rfem_script.model_copy(
+        update={"name": "dlubal_rfem_run_rfem_script"}
+    )
+    middleware = RuntimeMCPToolsMiddleware(
+        config_source=FakeConfigSource(snapshot_with_servers(server)),
+        client_factory=lambda connections: FakeClient(
+            server_name=next(iter(connections)),
+            tools_by_server={"dlubal_rfem": [prefixed_tool]},
+        ),
+        interrupt_fn=approve_after_interrupt,
+    )
+    runtime = runtime_with_run_id("prefixed-approve")
+    await middleware.get_registry_for_runtime(runtime)
+    request = FakeToolRequest(
+        runtime=runtime,
+        tool_call={
+            "name": "dlubal_rfem_run_rfem_script",
+            "args": {"code": "print(1)"},
+            "id": "call-prefixed-approve",
+            "type": "tool_call",
+        },
+    )
+
+    async def handler(updated: FakeToolRequest) -> str:
+        events.append(str(updated.tool_call["name"]))
+        assert updated.tool is prefixed_tool
+        return "executed"
+
+    assert await middleware.awrap_tool_call(request, handler) == "executed"
+    assert events == ["dlubal_rfem_run_rfem_script"]
+
+
+@pytest.mark.asyncio
+async def test_rejected_prefixed_destructive_tool_never_reaches_handler() -> None:
+    server = RuntimeMCPServerConfig(
+        name="dlubal_rfem",
+        transport="http",
+        url="http://127.0.0.1:8765/mcp",
+    )
+    prefixed_tool = run_rfem_script.model_copy(
+        update={"name": "dlubal_rfem_run_rfem_script"}
+    )
+    middleware = RuntimeMCPToolsMiddleware(
+        config_source=FakeConfigSource(snapshot_with_servers(server)),
+        client_factory=lambda connections: FakeClient(
+            server_name=next(iter(connections)),
+            tools_by_server={"dlubal_rfem": [prefixed_tool]},
+        ),
+        interrupt_fn=lambda payload: {"decisions": [{"type": "reject"}]},
+    )
+    runtime = runtime_with_run_id("prefixed-reject")
+    await middleware.get_registry_for_runtime(runtime)
+    request = FakeToolRequest(
+        runtime=runtime,
+        tool_call={
+            "name": "dlubal_rfem_run_rfem_script",
+            "args": {"code": "print(1)"},
+            "id": "call-prefixed-reject",
+            "type": "tool_call",
+        },
+    )
+
+    async def handler(updated: FakeToolRequest) -> str:
+        raise AssertionError(f"rejected tool must not execute: {updated}")
+
+    result = await middleware.awrap_tool_call(request, handler)
+
+    assert isinstance(result, ToolMessage)
+    assert result.name == "dlubal_rfem_run_rfem_script"
+    assert result.tool_call_id == "call-prefixed-reject"
+
+
+def test_edit_keeps_prefixed_destructive_tool_name() -> None:
+    middleware = RuntimeMCPToolsMiddleware(
+        interrupt_fn=lambda payload: {
+            "decisions": [
+                {
+                    "type": "edit",
+                    "edited_action": {
+                        "name": "dlubal_rfem_run_rfem_script",
+                        "args": {"code": "print(2)"},
+                    },
+                }
+            ]
+        }
+    )
+
+    result = middleware.apply_human_decision(
+        tool_call={
+            "name": "dlubal_rfem_run_rfem_script",
+            "args": {"code": "print(1)"},
+            "id": "call-prefixed-edit",
+            "type": "tool_call",
+        },
+        policy=McpReviewPolicy(
+            should_interrupt=True,
+            allowed_decisions=("approve", "edit", "reject"),
+        ),
+        metadata={"title": "Run RFEM script"},
+    )
+
+    assert result["name"] == "dlubal_rfem_run_rfem_script"
+    assert result["args"] == {"code": "print(2)"}
+
+
+@pytest.mark.asyncio
 async def test_destructive_annotation_discovery_requires_approve_or_reject() -> None:
     server = RuntimeMCPServerConfig(
         name="dlubal_rfem",

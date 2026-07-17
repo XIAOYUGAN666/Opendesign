@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
     custom: {
       model: "openai:gpt-5.4-nano-2026-03-17",
       reasoning_effort: "medium",
+      web_search_enabled: true,
+      user_time_zone: "Asia/Shanghai",
     },
   },
 }));
@@ -87,7 +89,7 @@ describe("ToolFallback", () => {
   it("shows incomplete tool errors after expanding", async () => {
     const user = userEvent.setup();
     renderToolFallback({
-      toolName: "run_rfem_script",
+      toolName: "dlubal_rfem_run_rfem_script",
       argsText: '{"script":"raise RuntimeError(\\"RFEM failed\\")"}',
       status: { type: "incomplete", reason: "error", error: "RFEM failed" },
     });
@@ -126,14 +128,14 @@ describe("ToolFallback", () => {
         value: {
           action_requests: [
             {
-              name: "run_rfem_script",
+              name: "dlubal_rfem_run_rfem_script",
               args: { code: "create model" },
               description: "Run RFEM script",
             },
           ],
           review_configs: [
             {
-              action_name: "run_rfem_script",
+              action_name: "dlubal_rfem_run_rfem_script",
               allowed_decisions: ["approve", "reject"],
             },
           ],
@@ -143,7 +145,7 @@ describe("ToolFallback", () => {
 
     renderToolFallback({
       addResult,
-      toolName: "run_rfem_script",
+      toolName: "dlubal_rfem_run_rfem_script",
       args: { code: "create model" },
       argsText: '{"code":"create model"}',
       status: { type: "requires-action", reason: "interrupt" },
@@ -159,6 +161,8 @@ describe("ToolFallback", () => {
           configurable: {
             model: "openai:gpt-5.4-nano-2026-03-17",
             reasoning_effort: "medium",
+            web_search_enabled: true,
+            user_time_zone: "Asia/Shanghai",
           },
         },
       },
@@ -174,13 +178,13 @@ describe("ToolFallback", () => {
         value: {
           action_requests: [
             {
-              name: "run_rfem_script",
+              name: "dlubal_rfem_run_rfem_script",
               args: { code: "original" },
             },
           ],
           review_configs: [
             {
-              action_name: "run_rfem_script",
+              action_name: "dlubal_rfem_run_rfem_script",
               allowed_decisions: ["approve", "edit", "reject"],
             },
           ],
@@ -189,7 +193,7 @@ describe("ToolFallback", () => {
     ];
 
     renderToolFallback({
-      toolName: "run_rfem_script",
+      toolName: "dlubal_rfem_run_rfem_script",
       args: { code: "original" },
       argsText: '{"code":"original"}',
       status: { type: "requires-action", reason: "interrupt" },
@@ -206,7 +210,7 @@ describe("ToolFallback", () => {
           {
             type: "edit",
             edited_action: {
-              name: "run_rfem_script",
+              name: "dlubal_rfem_run_rfem_script",
               args: { code: "edited" },
             },
           },
@@ -253,7 +257,7 @@ describe("ToolFallback", () => {
 
   it("does not show approval controls for a pending tool call without an approval primitive", () => {
     renderToolFallback({
-      toolName: "run_rfem_script",
+      toolName: "dlubal_rfem_run_rfem_script",
       argsText: '{"code":"create model"}',
       status: { type: "requires-action", reason: "tool-calls" },
     });
@@ -269,10 +273,10 @@ describe("ToolFallback", () => {
       {
         id: "interrupt-1",
         value: {
-          action_requests: [{ name: "run_rfem_script", args: { code: "a" } }],
+          action_requests: [{ name: "dlubal_rfem_run_rfem_script", args: { code: "a" } }],
           review_configs: [
             {
-              action_name: "run_rfem_script",
+              action_name: "dlubal_rfem_run_rfem_script",
               allowed_decisions: ["approve", "reject"],
             },
           ],
@@ -281,10 +285,10 @@ describe("ToolFallback", () => {
       {
         id: "interrupt-2",
         value: {
-          action_requests: [{ name: "run_rfem_script", args: { code: "b" } }],
+          action_requests: [{ name: "dlubal_rfem_run_rfem_script", args: { code: "b" } }],
           review_configs: [
             {
-              action_name: "run_rfem_script",
+              action_name: "dlubal_rfem_run_rfem_script",
               allowed_decisions: ["approve", "reject"],
             },
           ],
@@ -294,7 +298,7 @@ describe("ToolFallback", () => {
 
     renderToolFallback({
       addResult,
-      toolName: "run_rfem_script",
+      toolName: "dlubal_rfem_run_rfem_script",
       args: { code: "c" },
       argsText: '{"code":"c"}',
       status: { type: "requires-action", reason: "interrupt" },

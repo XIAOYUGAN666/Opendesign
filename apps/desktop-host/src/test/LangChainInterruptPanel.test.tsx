@@ -74,10 +74,10 @@ describe("LangChainInterruptPanel", () => {
       {
         id: "interrupt-1",
         value: {
-          action_requests: [{ name: "run_rfem_script", args: {} }],
+          action_requests: [{ name: "dlubal_rfem_run_rfem_script", args: {} }],
           review_configs: [
             {
-              action_name: "run_rfem_script",
+              action_name: "dlubal_rfem_run_rfem_script",
               allowed_decisions: ["approve", "reject"],
             },
           ],
@@ -138,10 +138,10 @@ describe("LangChainInterruptPanel", () => {
       {
         id: "interrupt-1",
         value: {
-          action_requests: [{ name: "run_rfem_script", args: {} }],
+          action_requests: [{ name: "dlubal_rfem_run_rfem_script", args: {} }],
           review_configs: [
             {
-              action_name: "run_rfem_script",
+              action_name: "dlubal_rfem_run_rfem_script",
               allowed_decisions: ["approve", "reject"],
             },
           ],
@@ -215,10 +215,10 @@ describe("LangChainInterruptPanel", () => {
       {
         id: "interrupt-search-enabled",
         value: {
-          action_requests: [{ name: "run_rfem_script", args: {} }],
+          action_requests: [{ name: "dlubal_rfem_run_rfem_script", args: {} }],
           review_configs: [
             {
-              action_name: "run_rfem_script",
+              action_name: "dlubal_rfem_run_rfem_script",
               allowed_decisions: ["approve", "reject"],
             },
           ],
@@ -282,10 +282,10 @@ describe("LangChainInterruptPanel", () => {
             {
               id: "interrupt-recovered",
               value: {
-                action_requests: [{ name: "run_rfem_script", args: {} }],
+                action_requests: [{ name: "dlubal_rfem_run_rfem_script", args: {} }],
                 review_configs: [
                   {
-                    action_name: "run_rfem_script",
+                    action_name: "dlubal_rfem_run_rfem_script",
                     allowed_decisions: ["approve", "reject"],
                   },
                 ],

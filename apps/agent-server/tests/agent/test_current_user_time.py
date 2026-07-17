@@ -6,11 +6,16 @@ from typing import Any
 
 import pytest
 from deepagents import create_deep_agent
-from langchain.agents.middleware import ModelRequest, ModelResponse
-from langchain_core.language_models.fake_chat_models import FakeListChatModel
+from langchain.agents.middleware import ModelRequest, ModelResponse, wrap_model_call
+from langchain_core.language_models.fake_chat_models import (
+    FakeListChatModel,
+    FakeMessagesListChatModel,
+)
 from langchain_core.messages import AIMessage, SystemMessage
+from langchain_core.tools import tool
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.runtime import Runtime
+from langgraph.types import Command, interrupt
 
 from app.agent.params.context_schema import AgentRuntimeContext
 from app.agent.params.middleware import current_user_time
@@ -22,6 +27,22 @@ from app.agent.params.middleware.current_user_time import (
 class BindableFakeListChatModel(FakeListChatModel):
     def bind_tools(self, tools: list[Any], **kwargs: Any) -> "BindableFakeListChatModel":
         return self
+
+
+class BindableFakeMessagesListChatModel(FakeMessagesListChatModel):
+    def bind_tools(
+        self,
+        tools: list[Any],
+        **kwargs: Any,
+    ) -> "BindableFakeMessagesListChatModel":
+        return self
+
+
+@tool
+def await_approval() -> str:
+    """Pause a test-only side effect until a human approves it."""
+    decision = interrupt({"action": "approve-test-action"})
+    return str(decision)
 
 
 def _request(context: AgentRuntimeContext) -> ModelRequest:
@@ -201,3 +222,70 @@ async def test_current_user_time_is_not_saved_to_messages_or_checkpoint_values(
     assert all("Current user-local time" not in str(message.content) for message in result["messages"])
     assert "Current user-local time" not in str(checkpoint.values)
     assert "2026-07-17T14:02:50+08:00" not in str(checkpoint.values)
+
+
+@pytest.mark.asyncio
+async def test_resume_reuses_the_run_time_zone_but_generates_a_fresh_time_block(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clock = {"current": datetime(2026, 7, 17, 14, 2, 50)}
+    captured_time_blocks: list[str] = []
+
+    monkeypatch.setattr(
+        current_user_time,
+        "_current_user_local_datetime",
+        lambda zone: clock["current"].replace(tzinfo=zone),
+    )
+
+    @wrap_model_call
+    async def capture_model_request(request: ModelRequest, handler) -> ModelResponse:
+        assert request.system_message is not None
+        captured_time_blocks.append(request.system_message.content_blocks[-1]["text"])
+        return await handler(request)
+
+    checkpointer = InMemorySaver()
+    agent = create_deep_agent(
+        model=BindableFakeMessagesListChatModel(
+            responses=[
+                AIMessage(
+                    content="",
+                    tool_calls=[
+                        {
+                            "id": "call-await-approval",
+                            "name": "await_approval",
+                            "args": {},
+                        }
+                    ],
+                ),
+                AIMessage(content="done"),
+            ]
+        ),
+        tools=[await_approval],
+        middleware=[create_current_user_time_middleware(), capture_model_request],
+        checkpointer=checkpointer,
+        system_prompt="Base instructions.",
+    )
+    config = {"configurable": {"thread_id": "current-user-time-resume"}}
+    context = AgentRuntimeContext(user_time_zone="Asia/Shanghai")
+
+    interrupted = await agent.ainvoke(
+        {"messages": [{"role": "user", "content": "go"}]},
+        config=config,
+        context=context,
+    )
+    assert "__interrupt__" in interrupted
+    assert "2026-07-17T14:02:50+08:00" in captured_time_blocks[-1]
+
+    clock["current"] = datetime(2026, 7, 17, 14, 2, 51)
+    resumed = await agent.ainvoke(
+        Command(resume={"approved": True}),
+        config=config,
+        context=context,
+    )
+    checkpoint = await agent.aget_state(config)
+
+    assert "2026-07-17T14:02:51+08:00" in captured_time_blocks[-1]
+    assert "time_zone: Asia/Shanghai" in captured_time_blocks[-1]
+    assert all("Current user-local time" not in str(message.content) for message in resumed["messages"])
+    assert "2026-07-17T14:02:50+08:00" not in str(checkpoint.values)
+    assert "2026-07-17T14:02:51+08:00" not in str(checkpoint.values)
