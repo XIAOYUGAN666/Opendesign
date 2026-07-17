@@ -34,7 +34,7 @@ Record only fields relevant to the current task:
 | --- | --- | --- |
 | User | site, use, geometry, connection intent, fixed constraints, permitted model changes | Ask a concise question before the affected decision |
 | Standards evidence | applicability, load/design requirements, combinations, limits | Ask `knowledge-graph-researcher` |
-| Installed RFEM API | exact class, field, enum, relation, method signature | Ask `inspect_rfem_api` |
+| Installed RFEM API | exact class, field, enum, relation, method signature | Ask `dlubal_rfem_inspect_rfem_api` |
 | Existing RFEM model | current objects, IDs, axes, units, calculation state | Use the smallest approved inspection script |
 
 Ask only when the missing answer can change the model, loads, combinations, analysis, Timber Design, safety, or authorization. Batch closely related user questions.

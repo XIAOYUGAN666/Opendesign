@@ -13,6 +13,7 @@ from app.agent.params.context_schema import AgentRuntimeContext
 from app.agent.params.middleware.runtime_mcp import (
     HITLDecisionError,
     McpReviewPolicy,
+    RuntimeMCPToolNameConflictError,
     RuntimeMCPRegistry,
     RuntimeMCPToolEntry,
     RuntimeMCPToolsMiddleware,
@@ -34,6 +35,24 @@ def static_tool() -> str:
 def dynamic_tool() -> str:
     """Dynamic MCP tool."""
     return "dynamic"
+
+
+@tool("source_cad_health_check")
+def source_cad_health_check() -> str:
+    """Source CAD health check fixture."""
+    return "source"
+
+
+@tool("target_analysis_health_check")
+def target_analysis_health_check() -> str:
+    """Target analysis health check fixture."""
+    return "target"
+
+
+@tool("duplicate_server_tool")
+def duplicate_server_tool() -> str:
+    """Duplicate adapter tool name fixture."""
+    return "duplicate"
 
 
 @tool
@@ -168,6 +187,115 @@ async def test_discover_registry_collects_tools_by_server() -> None:
     assert entry.transport == "http"
     assert entry.url == "http://127.0.0.1:8765/mcp"
     assert entry.tool is dynamic_tool
+
+
+@pytest.mark.asyncio
+async def test_discover_registry_preserves_two_server_prefixed_tool_identities() -> None:
+    source = RuntimeMCPServerConfig(
+        name="source_cad",
+        transport="http",
+        url="http://127.0.0.1:8765/mcp",
+    )
+    target = RuntimeMCPServerConfig(
+        name="target_analysis",
+        transport="http",
+        url="http://127.0.0.1:8766/mcp",
+    )
+    middleware = RuntimeMCPToolsMiddleware(
+        config_source=FakeConfigSource(snapshot_with_servers(source, target)),
+        client_factory=lambda connections: FakeClient(
+            server_name=next(iter(connections)),
+            tools_by_server={
+                "source_cad": [source_cad_health_check],
+                "target_analysis": [target_analysis_health_check],
+            },
+        ),
+    )
+    request = FakeModelRequest(
+        runtime=runtime_with_run_id("prefixed-identities"),
+        tools=[static_tool],
+    )
+
+    registry = await middleware.discover_registry()
+
+    assert set(registry.tools_by_name) == {
+        "source_cad_health_check",
+        "target_analysis_health_check",
+    }
+    assert registry.tools_by_name["source_cad_health_check"].server_name == "source_cad"
+    assert (
+        registry.tools_by_name["target_analysis_health_check"].server_name
+        == "target_analysis"
+    )
+
+    async def handler(updated: FakeModelRequest) -> list[str]:
+        return tool_names(updated.tools)
+
+    assert await middleware.awrap_model_call(request, handler) == [
+        "static_tool",
+        "source_cad_health_check",
+        "target_analysis_health_check",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_discover_registry_rejects_duplicate_prefixed_mcp_tool_names() -> None:
+    first = RuntimeMCPServerConfig(
+        name="first",
+        transport="http",
+        url="http://127.0.0.1:8765/mcp",
+    )
+    second = RuntimeMCPServerConfig(
+        name="second",
+        transport="http",
+        url="http://127.0.0.1:8766/mcp",
+    )
+    middleware = RuntimeMCPToolsMiddleware(
+        config_source=FakeConfigSource(snapshot_with_servers(first, second)),
+        client_factory=lambda connections: FakeClient(
+            server_name=next(iter(connections)),
+            tools_by_server={
+                "first": [duplicate_server_tool],
+                "second": [duplicate_server_tool],
+            },
+        ),
+    )
+
+    with pytest.raises(RuntimeMCPToolNameConflictError, match="duplicate_server_tool") as exc_info:
+        await middleware.discover_registry()
+
+    assert "first" in str(exc_info.value)
+    assert "second" in str(exc_info.value)
+    assert "127.0.0.1" not in str(exc_info.value)
+
+
+@pytest.mark.asyncio
+async def test_awrap_model_call_rejects_prefixed_mcp_name_collision_with_native_tool() -> None:
+    server = RuntimeMCPServerConfig(
+        name="source_cad",
+        transport="http",
+        url="http://127.0.0.1:8765/mcp",
+    )
+    middleware = RuntimeMCPToolsMiddleware(
+        config_source=FakeConfigSource(snapshot_with_servers(server)),
+        client_factory=lambda connections: FakeClient(
+            server_name=next(iter(connections)),
+            tools_by_server={"source_cad": [static_tool]},
+        ),
+    )
+    request = FakeModelRequest(
+        runtime=runtime_with_run_id("native-name-conflict"),
+        tools=[static_tool],
+    )
+
+    async def handler(updated: FakeModelRequest) -> list[str]:
+        raise AssertionError(f"conflicting tools must not reach the model: {updated}")
+
+    with pytest.raises(RuntimeMCPToolNameConflictError, match="static_tool") as exc_info:
+        await middleware.awrap_model_call(request, handler)
+
+    assert "source_cad" in str(exc_info.value)
+    assert "127.0.0.1" not in str(exc_info.value)
 
 
 @pytest.mark.asyncio

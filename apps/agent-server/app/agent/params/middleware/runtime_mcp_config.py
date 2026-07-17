@@ -182,5 +182,6 @@ def create_runtime_mcp_client(
 ) -> MultiServerMCPClient:
     return MultiServerMCPClient(
         connections,
+        tool_name_prefix=True,
         handle_tool_errors=True,
     )

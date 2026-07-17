@@ -25,6 +25,16 @@ class HITLDecisionError(ValueError):
     pass
 
 
+class RuntimeMCPToolNameConflictError(ValueError):
+    def __init__(self, name: str, owners: tuple[str, ...]) -> None:
+        self.name = name
+        self.owners = owners
+        super().__init__(
+            f"Runtime MCP tool name conflict for {name!r}: "
+            f"{', '.join(owners)}"
+        )
+
+
 @dataclass(frozen=True)
 class McpReviewPolicy:
     should_interrupt: bool
@@ -121,6 +131,15 @@ class RuntimeMCPToolsMiddleware(AgentMiddleware):
             for tool in tools:
                 name = tool_name(tool)
                 metadata = getattr(tool, "metadata", None) or {}
+                existing = entries.get(name)
+                if existing is not None:
+                    raise RuntimeMCPToolNameConflictError(
+                        name,
+                        (
+                            f"MCP server {existing.server_name!r}",
+                            f"MCP server {server.name!r}",
+                        ),
+                    )
                 entries[name] = RuntimeMCPToolEntry(
                     name=name,
                     server_name=server.name,
@@ -149,9 +168,18 @@ class RuntimeMCPToolsMiddleware(AgentMiddleware):
     ) -> ModelResponse:
         registry = await self.get_registry_for_runtime(request.runtime)
         existing = {tool_name(tool) for tool in request.tools}
-        merged = list(request.tools) + [
-            tool for tool in registry.tools if tool_name(tool) not in existing
-        ]
+        conflicts = sorted(existing.intersection(registry.tools_by_name))
+        if conflicts:
+            name = conflicts[0]
+            entry = registry.tools_by_name[name]
+            raise RuntimeMCPToolNameConflictError(
+                name,
+                (
+                    "native or Deep Agents tool",
+                    f"MCP server {entry.server_name!r}",
+                ),
+            )
+        merged = list(request.tools) + registry.tools
         return await handler(request.override(tools=merged))
 
     def build_interrupt_payload(

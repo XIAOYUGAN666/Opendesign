@@ -11,7 +11,9 @@ from app.agent.params.middleware.runtime_mcp_config import (
     RuntimeMCPServerConfig,
     build_mcp_server_config,
     create_local_mcp_http_client,
+    create_runtime_mcp_client,
 )
+import app.agent.params.middleware.runtime_mcp_config as runtime_mcp_config
 
 
 def write_config(path: Path, data: dict) -> None:
@@ -209,3 +211,25 @@ async def test_local_mcp_http_client_ignores_system_proxy_settings() -> None:
         assert getattr(client, "_trust_env") is False
     finally:
         await client.aclose()
+
+
+def test_runtime_mcp_client_uses_official_prefixed_tool_names(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, object] = {}
+    sentinel = object()
+
+    def fake_client(connections, **kwargs):
+        captured["connections"] = connections
+        captured["kwargs"] = kwargs
+        return sentinel
+
+    monkeypatch.setattr(runtime_mcp_config, "MultiServerMCPClient", fake_client)
+
+    result = create_runtime_mcp_client({"source_cad": {"transport": "http"}})
+
+    assert result is sentinel
+    assert captured["kwargs"] == {
+        "tool_name_prefix": True,
+        "handle_tool_errors": True,
+    }

@@ -3,14 +3,14 @@
 ## Preflight
 
 1. Confirm the task contract and evidence-gate status.
-2. Use `health_check` when provider or RFEM reachability must be known.
+2. Use `dlubal_rfem_health_check` when provider or RFEM reachability must be known.
 3. Identify whether the task uses a new/dedicated model, an existing model, or read-only inspection.
 4. If the provider is stopped, ask the user to start it through the existing Desktop/Tauri control plane. The Agent Server does not manage the process.
 5. If RFEM is unavailable, stop RFEM work and report the actual state.
 
 ## Inspect the installed API
 
-Before writing a script, query `inspect_rfem_api` for every uncertain:
+Before writing a script, query `dlubal_rfem_inspect_rfem_api` for every uncertain:
 
 - base-data/add-on activation field;
 - RFEM object class and field;
@@ -37,7 +37,7 @@ Default stages:
 3. calculation and focused result extraction;
 4. read-only postcondition and engineering validation.
 
-Use a separate `run_rfem_script` call for each mutating stage. Combine stages only when the scope is small, postconditions are explicit, and a partial failure is easy to inspect.
+Use a separate `dlubal_rfem_run_rfem_script` call for each mutating stage. Combine stages only when the scope is small, postconditions are explicit, and a partial failure is easy to inspect.
 
 Before every mutating call, state:
 
@@ -47,7 +47,7 @@ Before every mutating call, state:
 - expected object counts, IDs, calculation state, or other postconditions;
 - partial-failure risk.
 
-The existing runtime interrupt permits approve/reject for `run_rfem_script`. If the user wants a change, reject the pending call and propose a new one.
+The existing runtime interrupt permits approve/reject for `dlubal_rfem_run_rfem_script`. If the user wants a change, reject the pending call and propose a new one.
 
 ## Script contract
 
