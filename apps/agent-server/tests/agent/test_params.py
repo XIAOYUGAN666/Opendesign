@@ -217,7 +217,6 @@ async def test_params_mount_disk_skills_and_memory_through_official_backend(
         if entry["is_dir"]
     }
     assert {
-        "/skills/agent/",
         "/skills/rfem-timber-engineering/",
     } <= listed_skill_paths
 
@@ -244,10 +243,9 @@ async def test_params_keep_disk_skills_and_memory_read_only(monkeypatch: pytest.
     assert {"/skills/**", "/memories/**"} <= denied_write_paths
 
 
-def test_agent_skills_directory_uses_skill_md_layout() -> None:
+def test_engineering_skills_directory_uses_skill_md_layout() -> None:
     agent_server_root = Path(__file__).resolve().parents[2]
 
-    assert (agent_server_root / "skills" / "agent" / "SKILL.md").is_file()
     assert (
         agent_server_root
         / "skills"
@@ -263,5 +261,6 @@ async def test_params_register_context_and_knowledge_researchers(monkeypatch) ->
     monkeypatch.setenv("DEEPSEEK_API_KEY", "deepseek-test")
     monkeypatch.setenv("OPENAI_API_KEY", "openai-test")
     params = await _assemble_params(monkeypatch)
-    names = [subagent["name"] for subagent in params["subagents"]]
-    assert names == ["context-researcher", "knowledge-graph-researcher"]
+    assert [subagent["name"] for subagent in params["subagents"]] == [
+        "knowledge-graph-researcher",
+    ]

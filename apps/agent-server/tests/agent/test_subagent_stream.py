@@ -20,7 +20,9 @@ def lookup(query: str) -> str:
 async def test_dictionary_subagent_emits_root_task_and_namespaced_messages(monkeypatch) -> None:
     monkeypatch.setenv("DEEPSEEK_API_KEY", "deepseek-test")
     monkeypatch.setenv("OPENAI_API_KEY", "openai-test")
-    assert any(item["name"] == "knowledge-graph-researcher" for item in create_subagents_param())
+    assert [item["name"] for item in create_subagents_param()] == [
+        "knowledge-graph-researcher",
+    ]
 
     main_model = ToolCallingFakeModel(responses=[
         AIMessage(content="", tool_calls=[{"id": "call-task", "name": "task", "args": {"description": "Research timber constraints", "subagent_type": "researcher"}}]),

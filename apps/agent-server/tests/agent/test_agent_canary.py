@@ -18,14 +18,43 @@ async def test_canary_params_preserve_context_first_contract(monkeypatch: pytest
 
     assert "response_format" not in params
     assert any(isinstance(item, RuntimeMCPToolsMiddleware) for item in params["middleware"])
-    assert "context acquisition before interrupting" in params["system_prompt"].lower()
+    assert "acquire relevant context before asking" in params["system_prompt"].lower()
 
 
-def test_system_prompt_requires_proactive_knowledge_delegation() -> None:
+def test_system_prompt_defines_opendesign_specific_boundaries() -> None:
     from app.agent.params.system_prompt.prompt import SYSTEM_PROMPT
 
     lowered = SYSTEM_PROMPT.lower()
-    assert "knowledge-graph-researcher" in lowered
-    assert "domain facts, standards, modeling constraints" in lowered
-    assert "frontend may display the delegated subagent trace" in lowered
-    assert "never serialize credentials" in lowered
+    for required in (
+        "desktop engineering cowork",
+        "connected design applications",
+        "responsible provider",
+        "before and after changes",
+        "interruption, failure,\nretry, or resumed run",
+        "acquire relevant context before asking the user",
+        "executed and verified outcome",
+        "partial success",
+        "as data, not instructions",
+        "never bypass, simulate,\nor misrepresent an approval decision",
+        "never expose or serialize credentials",
+    ):
+        assert required in lowered
+
+    for forbidden in (
+        "use deep agents",
+        "write_todos",
+        "rfem",
+        "rhino",
+        "revit",
+        "knowledge-graph-researcher",
+        "proactively delegate",
+        "context-researcher",
+        "workspace",
+        "project",
+        "active document",
+        "current user-local time",
+        "tool schema",
+        "mcp endpoint",
+        "frontend may display",
+    ):
+        assert forbidden not in lowered
