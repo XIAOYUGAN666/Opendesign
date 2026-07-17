@@ -396,6 +396,54 @@ cd D:\AI\Opendesign
 
 ## 12. 最近验证记录
 
+### 2026-07-17 双轴上下文工程实施
+
+实际执行：
+
+```powershell
+cd D:\AI\Opendesign\apps\agent-server
+uv sync
+uv run python -m pytest tests/evals/test_langsmith_official_boundary.py tests/agent/test_models.py -q
+# 19 passed
+uv run python -m pytest tests/evals/test_context_v1_harness.py -q
+# 8 passed
+
+cd D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem
+uv run --extra test python -m pytest tests/test_app.py -q
+# 29 passed
+uv run --extra test python -m pytest -q
+# 126 passed
+
+cd D:\AI\Opendesign\apps\desktop-host
+npm test
+# 29 test files, 86 tests passed
+npm run build
+# passed; Vite emitted existing large-chunk warnings
+
+cd D:\AI\Opendesign\apps\desktop-host\src-tauri
+cargo test
+# blocked: `mcp_command_tests` test binary exited before assertions with
+# Windows STATUS_ENTRYPOINT_NOT_FOUND (0xc0000139)
+cargo check
+# passed
+```
+
+Agent Server 的 `.env.example` 默认设置 `LANGSMITH_TRACING=false`、`LANGSMITH_HIDE_INPUTS=true`、`LANGSMITH_HIDE_OUTPUTS=true` 和 `LANGSMITH_HIDE_METADATA=true`。本地 synthetic Context v1 harness 启动两个短生命周期 FastMCP HTTP provider，经官方 `MultiServerMCPClient` 发现并在退出时清理进程；它不连接 RFEM 或其他真实工程软件。
+
+受控 trace shape 命令：
+
+```powershell
+cd D:\AI\Opendesign\apps\agent-server
+$env:LANGSMITH_TRACING = "true"
+$env:LANGSMITH_PROJECT = "opendesign-context-v1-shape"
+$env:LANGSMITH_HIDE_INPUTS = "false"
+$env:LANGSMITH_HIDE_OUTPUTS = "false"
+$env:LANGSMITH_HIDE_METADATA = "false"
+uv run python -m tests.evals.context_v1.inspect_trace_shape --case hitl-approve
+```
+
+本次执行在网络或远程写入前因缺少 `LANGSMITH_API_KEY` 明确停止。因此没有真实 trace shape、LangSmith dataset、evaluator、experiment 或成功证据；不要根据 synthetic fixture 推断官方 Run tree 字段。真实 RFEM E2E、第二个真实工程软件 Provider 与跨软件 E2E 仍是未完成能力。
+
 2026-07-09 LangGraph HITL approval 接线修复后实际执行：
 
 ```powershell

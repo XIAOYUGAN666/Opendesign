@@ -299,9 +299,9 @@ OpenDesign 使用 LangChain 和 Deep Agents 官方上下文机制，不建立统
 
 ### Runtime Context
 
-用于每次 Run 的静态配置和依赖注入，例如模型、推理强度、Locale、Timezone、用户身份、功能开关和连接器允许范围。
+当前 v1 Runtime Context 只有四个字段：`model`、`reasoning_effort`、`web_search_enabled` 和可选 IANA `user_time_zone`。它是每次 Run 的严格、最小配置，不是 Locale、位置、用户身份、工程项目、工作区、活动文档、连接器状态或功能开关的容器。
 
-Runtime Context 不会自动进入模型提示词。只有工具或官方 Middleware 明确消费时才产生作用。
+Desktop 在新消息开始时把 model、reasoning effort、显式 Web Search 开关和操作系统提供的 IANA 时区写入 `runConfig.custom`；同一 Run 及其 HITL Resume 使用冻结的已验证配置。Runtime Context 不会自动进入模型提示词：只有官方 Middleware 明确消费时才产生作用。当前用户本地时间由专用 LangChain Model Middleware 在**每次主 Agent Model Call**时重新计算；它不写入 Message、State、Checkpoint、Memory、Store 或 trace metadata。缺失时区保持未知，绝不由 IP、GPS、国家、城市、语言或 UI Locale 猜测。
 
 ### LangGraph State
 
@@ -321,7 +321,7 @@ RFEM、Rhino、Revit 等真实状态必须按需通过相应 MCP Provider 查询
 
 ### 大上下文
 
-优先使用 Deep Agents 官方 Backend、Tool Result offloading、summarization 和必要的上下文隔离。StateBackend 中的虚拟文件是 Agent 内部上下文，不是用户工作区。
+优先使用 Deep Agents 官方 Backend、Tool Result offloading、summarization 和必要的上下文隔离。StateBackend 中的虚拟文件是 Agent 内部上下文，不是用户工作区；Agent 可在普通 StateBackend 路径写入内部工作记录，但 `/skills/**` 和 `/memories/**` 仍由官方 `FilesystemPermission` 拒绝写入。
 
 ### Memory 与 RAG
 
@@ -460,12 +460,15 @@ v1 必须通过至少一个真实跨软件工程任务。不能以多个互不�
 
 - 尚不存在的 Rhino/Revit Provider；
 - 尚未运行的真实跨软件 E2E；
+- 完整的 RFEM HITL Resume 后模型/对象前置条件验证；
 - StoreBackend 长期记忆；
 - 用户自管理任意 MCP；
 - Engineering Project 或 Workspace；
 - 通用 Computer Use；
 - 完整 Knowledge/RAG；
 - 跨软件自动回滚。
+
+已完成的合成测试不改变上述状态：它使用两个本地 FastMCP test provider，验证官方 MCP adapter 前缀、显式 target/revision 前置条件、HITL approve/reject、未知与部分状态以及进程清理；它不是第二个真实工程软件 Provider，也不是跨软件工程 E2E。LangSmith dataset、evaluator 与实验只会在实际 trace shape 已确认后启用；当前缺少受控 `LANGSMITH_API_KEY`，尚未形成该项真实证据。
 
 ## 16. 新功能决策门
 

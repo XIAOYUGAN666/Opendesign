@@ -24,9 +24,9 @@ LangGraph Agent Server
       -> validate allowlisted runtime model context
       -> load native LangChain tools
       -> discover configured runtime MCP tools at model/tool-call runtime
-      -> configure static interrupt_on and annotation-driven runtime MCP HITL policy
+      -> apply FastMCP annotations-driven runtime MCP HITL policy
       -> omit structured response until a concrete artifact consumer exists
-      -> trace/eval
+      -> optional official LangSmith trace/eval when explicitly enabled
 
 Deep Agents
   -> task planning / todos
@@ -38,7 +38,7 @@ Deep Agents
 ## Agent Server 主线
 
 - `apps/agent-server/langgraph.json` 是本地 LangGraph Agent Server graph 配置，`agent` 指向 `./app/agent/agent.py:make_agent`。
-- `apps/agent-server/app/agent/` 是 LangChain OSS 主线的薄组装层，负责把 model allowlist、runtime context、官方 `ModelRetryMiddleware`、仅作用于 `web_search` 的官方 `ToolRetryMiddleware`、native LangChain tools、runtime MCP discovery/execution middleware、Deep Agents skills、subagents、backend 和 `interrupt_on` 传给 `create_deep_agent(...)`；当前不传 `response_format`。
+- `apps/agent-server/app/agent/` 是 LangChain OSS 主线的薄组装层，负责把严格 Runtime Context、官方 `ModelRetryMiddleware`、仅作用于 `web_search` 的官方 `ToolRetryMiddleware`、native LangChain tools、runtime MCP discovery/execution middleware、Deep Agents skills、subagents 和 backend 传给 `create_deep_agent(...)`；当前不传 `response_format`，也不为内部文件工具配置静态 `interrupt_on`。
 - Agent Server 由 LangGraph API 以异步 stream run 执行主线；参与模型调用或工具调用的 runtime middleware 只实现 LangChain async hooks（如 `awrap_model_call` / `awrap_tool_call`），不把同步 `wrap_model_call` 作为当前主线兼容入口。
 - `apps/agent-server/app/agent/params/` 是 `create_deep_agent` 参数适配包：`assembly.py` 唯一汇总 kwargs，`coverage.py` 覆盖官方完整参数签名，根目录只保留官方 18 个参数目录，参数目录内部文件只服务对应参数；它不是自研配置框架、连接器层或 workflow 系统。
 - 对第一方本地 MCP provider，Agent Server 从 `apps/agent-server/.mcp.json` 读取官方形态 `mcpServers` 连接配置，只接受 loopback `http` / `sse` endpoint，并通过 `langchain-mcp-adapters` 在模型调用和工具调用运行时发现/执行当前 MCP `tools/list` 可见的工具。Desktop/Tauri 仍是唯一的本地进程管理者，并通过本地 FastMCP custom route 控制 server-side tool visibility。Agent Server 不读取 Desktop Host runtime state，也不通过 `.mcp.json` 管理工具级 enable/disable。
@@ -48,7 +48,7 @@ Deep Agents
 
 当前实现状态：
 
-- 已落地：`make_agent`、model allowlist/runtime context、transient model retry middleware、仅覆盖 `web_search` 的 tool retry middleware、native read-only context tools、runtime MCP config loader 和 discovery/execution registry、FastMCP annotations-driven runtime MCP HITL policy、Desktop/Tauri 可见工具展示、MCP 运行日志查看和 FastMCP server-level visibility 控制、`CompositeBackend(default=StateBackend(), routes={"/skills/": FilesystemBackend(...), "/memories/": FilesystemBackend(...)})`、磁盘 `/skills/` 入口、只读磁盘 `/memories/AGENTS.md` memory 参数入口、主线边界 skill、只读 `rfem-timber-engineering` 领域 skill、一个 `context-researcher` subagent、现有 `knowledge-graph-researcher` 规范证据角色、mainline eval canary。
+- 已落地：`make_agent`、严格的四字段 Runtime Context、每次主 Agent model call 刷新的用户本地时间 middleware、transient model retry middleware、仅覆盖 `web_search` 的 tool retry middleware、native read-only context tools、runtime MCP config loader 和 discovery/execution registry、adapter 生成的 MCP tool prefix 与同名冲突失败、FastMCP annotations-driven runtime MCP HITL policy、Desktop/Tauri 可见工具展示、MCP 运行日志查看和 FastMCP server-level visibility 控制、`CompositeBackend(default=StateBackend(), routes={"/skills/": FilesystemBackend(...), "/memories/": FilesystemBackend(...)})`、普通 StateBackend 内部文件、只读磁盘 `/memories/AGENTS.md` memory 入口，以及可选的只读 knowledge-graph researcher 子代理。没有强制知识图谱委派或 `context-researcher` 子代理。
 - 预留或未完成：RFEM 木结构工程以外的更多产品/领域 Deep Agents skills 尚未创建；结构化 artifact 输出当前未启用；Knowledge/RAG 只有占位 tool；项目级 skill namespace、生产 auth/authorization、多用户 memory isolation、用户自管理任意 MCP server、remote MCP endpoints、per-session FastMCP visibility 和真实 RFEM E2E 仍需后续补齐。
 
 ## Source Of Truth
@@ -65,7 +65,7 @@ Desktop Host 侧的本地 MCP server 生命周期管理不得替代 Agent Server
 - Desktop renderer 读取 HITL 时优先使用 `@assistant-ui/react-langchain` 的 live interrupt projection；若当前 thread 已停止且该 projection 为空，则只读查询同一 `thread_id` 的 official `threads.getState()`，从 `tasks[].interrupts` 恢复 checkpoint 中实际 pending 的 interrupt。该恢复路径不写入消息、tool result 或 Agent state。
 - Desktop renderer 启动时通过 Tauri `start_agent_server` 静默请求本地 LangGraph Agent Server；如果 `127.0.0.1:2024/ok` 已经健康，则复用现有进程。启动失败不在 UI 展示 Agent Server 状态，也不自动重试。
 - 前端不再依赖 `@assistant-ui/react-langgraph`、`@assistant-ui/react-markdown`、`assistant-stream` 或自定义 LangGraph stream/thread adapter。
-- Model Selector 只展示后端当前启用的 allowlist model id，并把选择写入 assistant-ui `runConfig.custom` 的扁平字段：`model`、`reasoning_effort` 和 `feature_flags`。当前链路是 `ModelSelector -> runConfig.custom -> @assistant-ui/react-langchain -> config.configurable -> LangGraph v1 runtime context -> request.runtime.context`；前端不使用 `config.modelName`，不支持旧的 `runConfig.custom.context` / `runConfig.context`，也不维护自定义 `@langchain/react` context bridge。每个 thread 的 model/search UI 偏好通过 assistant-ui `thread.custom` 写入 LangGraph thread `metadata.custom`，用于刷新或重开后的 UI 恢复。
+- Model Selector 只展示后端当前 allowlist model id，并把选择写入 assistant-ui `runConfig.custom` 的严格扁平字段：`model`、`reasoning_effort`、`web_search_enabled` 和可选 `user_time_zone`。当前链路是 `ModelSelector -> runConfig.custom -> @assistant-ui/react-langchain -> config.configurable -> LangGraph runtime context -> request.runtime.context`；新消息读取操作系统 IANA 时区，`thread.runStart` 冻结当次 config，Resume 重用该快照。前端不使用 `config.modelName`，不支持旧的 `runConfig.custom.context` / `runConfig.context`，也不维护自定义 context bridge。时区不是 Locale 或位置上下文，缺失时不猜测。
 - assistant 文本使用 `@assistant-ui/react-streamdown` 和 Streamdown 插件渲染；reasoning 与 tool-call UI 使用 assistant-ui 官方 `MessagePrimitive.GroupedParts`、Reasoning、ToolGroup 和 ToolFallback。
 - Deep Agents todo list 来自 LangChain stream state 的 `todos`，frontend 不维护自研 todo store。
 - interrupt resume 使用 `@assistant-ui/react-langchain` 的 interrupt hooks 和 LangGraph SDK `Command` payload 的 `resume` 语义。ToolFallback approval 不得用 synthetic `ToolMessage` / `addResult("Approved by user")` 代替 HITL resume；LangGraph HITL 必须通过 `respond` / `respondAll` 提交 `{ decisions: [...] }`，并在 resume options 中继续携带 `runConfig.custom` 对应的 `config.configurable`。Desktop 在 `thread.runStart` 时按 assistant-ui thread 记录该次有效 `runConfig`，HITL resume 优先使用该快照；仅在应用刷新后没有快照时才回退当前 composer 配置。
@@ -126,9 +126,19 @@ sequenceDiagram
 
 ## HITL
 
-软件写入、执行、导出等高风险操作必须通过 LangChain/Deep Agents 官方 HITL / interrupt-resume 语义。内置文件写入工具仍由静态 `interrupt_on` 覆盖；Runtime MCP tools 由 FastMCP `ToolAnnotations` 推导 runtime review policy：read-only tools 不中断，非破坏性写入允许 approve/edit/reject，破坏性或未知风险工具允许 approve/reject。前端只提交 approve/edit/reject/respond，后端按当前 tool call 和 annotations 决定是否执行。
+软件写入、执行、导出等高风险操作必须通过 LangChain/Deep Agents 官方 HITL / interrupt-resume 语义。内部 StateBackend 文件工具不配置静态审批；`/skills/**` 与 `/memories/**` 写入由官方 permissions 拒绝。Runtime MCP tools 由 FastMCP `ToolAnnotations` 推导 runtime review policy：read-only tools 不中断，非破坏性写入允许 approve/edit/reject，破坏性或未知风险工具允许 approve/reject。前端只提交 approve/edit/reject/respond，后端按当前 tool call 和 annotations 决定是否执行；修改性工具不作盲目自动重试。
 
 Desktop confirmation panel 必须展示每个有效的 pending HITL（包括单个 action），使用户不依赖某一条 tool-call 行的临时状态。ToolFallback 只有在存在 assistant-ui native `interrupt`/`approval` primitive 或能唯一匹配 live LangGraph HITL action 时才展示内联确认；普通 `requires-action: tool-calls` 状态不得渲染 Allow/Deny。协议仍然是 LangGraph HITL resume：单个 interrupt 使用 `respond({ decisions })`，同一 checkpoint 的多个 pending interrupt 使用 `respondAll({ [interruptId]: { decisions } })`。Runtime MCP HITL 收到缺失或非法 `decisions` 的 resume payload 时必须报明确错误，不得静默解释为用户 reject。
+
+## Runtime Context 与瞬时时间
+
+Agent Server 只接受严格的 `model`、`reasoning_effort`、`web_search_enabled` 和可选 IANA `user_time_zone`。未知时区保持缺失；不接受 feature flags、日期、Locale、用户/项目/工作区身份、活动文档、选择摘要或 Provider 生命周期数据。Runtime Context 在 Run 开始时验证并冻结；Desktop 的 HITL Resume 重用同一快照。
+
+`Current User Time` LangChain middleware 仅在主 Agent 的每次 model call 前按服务器时钟和冻结时区附加瞬时系统消息。因此 Resume 后显示新时间但保留原时区；时间文本绝不进入 Messages、State、Checkpoint、Memory、Store 或 trace metadata。Runtime model middleware metadata allowlist 只含 `context.model` 和可选 `context.reasoning_effort`。
+
+## LangSmith 边界
+
+LangChain/LangGraph 继续使用官方自动 tracing，不添加自定义 trace wrapper、匿名化框架或本地 trajectory store。默认 `.env.example` 设置 `LANGSMITH_TRACING=false`，并隐藏 inputs、outputs 与 metadata；操作员必须明确启用 tracing、提供 key 和 project。合成 FastMCP harness 已通过本地测试，但当前没有受控 LangSmith key 运行真实 trace shape 探测，故 dataset、evaluator、experiment 和实验成功证据均未完成。
 
 ## Persistence
 
@@ -140,7 +150,7 @@ Desktop thread list persistence 只通过 LangGraph threads API 保存 thread ca
 
 ## Knowledge / RAG
 
-Agent Server 已注册同步 Dictionary-based `knowledge-graph-researcher`。主 Agent 在领域事实、规范、建模约束和知识图谱内容相关任务中主动委派；子代理通过 `inspect_knowledge_graph`、`search_knowledge_graph` 和 `query_knowledge_graph` 直接只读访问内部 Neo4j，并返回简洁补充结论。`rfem-timber-engineering` 只对自身涉及中国规范的关键决策把可定位条文证据设为行为门槛；子代理本身仍是补充研究能力，不成为全局 runtime、RFEM、HITL 或其他主任务的门禁。
+Agent Server 的 `knowledge-graph-researcher` 是可选的只读上下文隔离能力，只在实际任务需要知识图谱证据时由主 Agent 选择。它不是所有领域事实的强制委派，也不成为全局 runtime、RFEM、HITL 或其他主任务的门禁。Knowledge/RAG 产品化、向量检索和独立质量评测仍需单独设计。
 
 Desktop Host 复用 Agent Server 的标准 LangGraph stream 和 assistant-ui 官方 LangChain 适配层，在主消息流中展示通用 `task` 内联卡片。卡片可查看完整子代理消息、嵌套工具、Cypher、参数、结果、证据、分数、错误和总结；完成状态首次自动折叠，失败或取消保持展开，用户可随时重新打开。前端不执行知识检索、不建立第二连接、不定义私有事件协议。
 

@@ -19,7 +19,7 @@ Scope: Desktop Host, Agent Server, MCP servers, assistant-ui
 - `apps/agent-server/langgraph.json` 导出 `agent`，入口为 `./app/agent/agent.py:make_agent`。
 - `make_agent` 读取 settings，再调用 `app.agent.params.assemble_agent_params(...)` 后传给 `create_deep_agent(...)`；Agent Server 的 runtime MCP 工具来源是 `apps/agent-server/.mcp.json` 和 runtime middleware registry。
 - `apps/agent-server/app/agent/params/` 是 `create_deep_agent` 参数适配包：`assembly.py` 是唯一 kwargs 汇总点，`coverage.py` 记录官方完整参数签名、当前传入项、明确不传项和原因；根目录只保留官方 18 个参数目录，不是新的配置框架、运行时、连接器系统或领域包系统。
-- Agent Server 已实现 model allowlist、runtime context schema、OpenAI reasoning effort 白名单、官方 `ModelRetryMiddleware` transient model retry、仅覆盖 `web_search` 的官方 `ToolRetryMiddleware`、native read-only context tools、runtime MCP config loader 和 discovery/execution registry、FastMCP annotations-driven runtime MCP HITL policy、静态 `interrupt_on` policy、一个 `context-researcher` subagent，以及通过官方 `CompositeBackend` / `FilesystemBackend` 挂载的磁盘 Deep Agents skills 入口和只读磁盘 memory 入口。runtime MCP config loader 在 discovery 路径使用 async snapshot，并把本地 `.mcp.json` 文件系统读取放到线程中执行。当前主 Agent 不传 `response_format`，不产出 `structured_response`。
+- Agent Server 已实现严格 Runtime Context schema（`model`、`reasoning_effort`、`web_search_enabled`、可选 IANA `user_time_zone`）、OpenAI reasoning effort 白名单、每次主 Agent model call 刷新的瞬时用户本地时间 middleware、官方 `ModelRetryMiddleware` transient model retry、仅覆盖 `web_search` 的官方 `ToolRetryMiddleware`、native read-only context tools、runtime MCP config loader 和 discovery/execution registry、adapter 生成的 MCP tool prefix 与同名冲突失败、FastMCP annotations-driven runtime MCP HITL policy，以及通过官方 `CompositeBackend` / `FilesystemBackend` 挂载的 Deep Agents skills 与只读 disk memory。没有静态 `interrupt_on` 文件审批策略，也没有 `context-researcher` 或强制知识图谱委派。runtime MCP config loader 在 discovery 路径使用 async snapshot，并把本地 `.mcp.json` 文件系统读取放到线程中执行。当前主 Agent 不传 `response_format`，不产出 `structured_response`。
 - Agent Server 已落地首个领域 Deep Agents skill `apps/agent-server/skills/rfem-timber-engineering/SKILL.md`，并通过四个 `references/*.md` 渐进披露任务契约、Neo4j 规范证据门槛、RFEM 分阶段执行和 Timber Design 结果验证。该 skill 不注册工具、不复制 RFEM schema，也不改变现有 MCP/HITL runtime。
 - Desktop renderer 已使用 `@assistant-ui/react-langchain` / `useStreamRuntime` 连接 `http://127.0.0.1:2024` 的 `agent`，并实现 LangGraph thread list adapter、Model Selector、Streamdown 文本、reasoning、ToolGroup / ToolFallback、基于 `respond` / `respondAll` 的 HITL approval resume 和 Deep Agents `todos` 展示。thread list adapter 通过 LangGraph official threads API 持久化 title、archive/delete 和 `thread.custom` metadata；消息历史仍来自 LangGraph checkpoint。
 - Desktop renderer 在新会话首轮提交时采纳 `@langchain/react` 自建的 LangGraph `thread_id`，并将 assistant-ui `remoteId` / `externalId` 绑定到同一个 id；不得在 `LangGraphThreadListAdapter.initialize()` 中为同一 UI 会话额外创建第二个 LangGraph thread。
@@ -33,6 +33,9 @@ Scope: Desktop Host, Agent Server, MCP servers, assistant-ui
 - Knowledge/RAG 目前只有 `search_project_knowledge` 占位 tool，没有 vector store、retriever index 或 grounding eval。
 - Desktop/UI 用户自管理任意 MCP server、remote MCP endpoints 和 per-session FastMCP visibility 尚未落地；当前 Agent Server 只支持人工维护的本地 loopback `http` / `sse` MCP 连接配置。
 - 真实 RFEM E2E 仍受本机 RFEM 安装/授权阻塞；自动化测试可覆盖 mock 和 FastMCP app，但不能替代真实 RFEM 工具链验收。
+- 完整的 RFEM HITL Resume 后模型/对象前置条件验证尚未实现；通用 `run_rfem_script(code)` 不能描述为已独立验证目标或前置条件。
+- 第二个真实工程软件 Provider、真实跨软件 E2E、Knowledge/RAG 产品化、StoreBackend/自动长期记忆与用户自管理 MCP 均未完成。双 Provider 合成 FastMCP 测试不是上述产品能力。
+- LangSmith tracing 默认关闭且隐藏 I/O/metadata；受控 trace shape 因缺少 `LANGSMITH_API_KEY` 尚未运行，因此 dataset、evaluator、experiment 仍未完成。
 - `apps/mcp-providers/dlubal-rfem` 当前没有 package-level `.python-version`；Python 3.12.10 由 `scripts/sync-python-environments.ps1` 创建 `.venv` 时强制。
 
 ## 四层边界
@@ -64,10 +67,16 @@ flowchart LR
 
 Desktop Host 的本地 MCP lifecycle 状态、运行日志和进程 metadata 只属于 Tauri 私有 runtime state。它们不作为 Agent Server 工具来源；Agent Server 不接受 MCP endpoint 的环境变量覆盖，也不从 Desktop Host 私有 runtime state 读取 command、cwd、env、port、process id 或运行日志。Agent Server 只读取 `apps/agent-server/.mcp.json` 中声明的本地 loopback MCP 连接配置。
 
+## Context 边界
+
+Desktop 在新 Run 把模型、reasoning effort、显式 web-search 开关和操作系统 IANA 时区写入 `runConfig.custom`；`thread.runStart` 冻结当次配置，HITL Resume 重用它。时区不是 Locale 或位置，缺失时不猜测。专用 middleware 每次主 Agent model call 按服务器时钟计算用户本地时间；该瞬时文本不持久化到 Message、Checkpoint、State、Memory、Store 或 trace metadata。
+
+工程软件的活动模型、对象选择、未保存状态和 Provider 生命周期属于 live external state，只能由对应 MCP Provider 查询。Desktop 不制造 `active_document`、`selection_summary` 或类似假 UI 上下文。StateBackend 普通虚拟路径只保存 Agent 内部工作记录，不等于用户磁盘或工程工作区；`/skills/**` 和 `/memories/**` 继续禁止 Agent 写入。
+
 ## 当前工具来源
 
 - Native LangChain tools：`tools=` 参数 owner 是 `apps/agent-server/app/agent/params/tools/`，当前包含 context status、知识库占位 retriever 和需要 `TAVILY_API_KEY` 的 `web_search`。
-- Runtime MCP tools：`apps/agent-server/.mcp.json` 声明 Agent Server 可连接的本地 MCP server；`apps/agent-server/app/agent/params/middleware/runtime_mcp.py` 通过 `langchain-mcp-adapters` 在 runtime model call 中注入当前 MCP `tools/list` 可见工具，并在 runtime tool call 中只处理 run-scoped registry 内的 MCP tools。Desktop/Tauri visibility 是唯一工具级启用控制；禁用工具必须通过 FastMCP visibility 从 MCP `tools/list` 中消失。
+- Runtime MCP tools：`apps/agent-server/.mcp.json` 声明 Agent Server 可连接的本地 MCP server；`apps/agent-server/app/agent/params/middleware/runtime_mcp.py` 通过 `langchain-mcp-adapters` 在 runtime model call 中注入当前 MCP `tools/list` 可见工具，并在 runtime tool call 中只处理 run-scoped registry 内的 MCP tools。adapter 用 `<provider>_<tool>` 生成身份；任何与 native/Deep Agents tool 或另一 Provider 的同名冲突均明确失败。Desktop/Tauri visibility 是唯一工具级启用控制；禁用工具必须通过 FastMCP visibility 从 MCP `tools/list` 中消失。
 - Deep Agents skills：只用于 `SKILL.md` 指令和渐进披露，不是 callable tools；内置磁盘入口是 `apps/agent-server/skills/<skill-name>/SKILL.md`，在 Deep Agents 中挂载为 `/skills/`，并禁止 agent 写入 `/skills/**`。
 - Deep Agents memory：当前主 Agent 通过 `memory=["/memories/AGENTS.md"]` 读取 `apps/agent-server/memories/AGENTS.md`；该文件由本地用户人工维护，挂载为 `/memories/AGENTS.md`，并通过 filesystem permissions 禁止 agent 写入 `/memories/**`。
 

@@ -49,6 +49,9 @@ _Avoid_: Per-session authorization、model policy、tool schema
 
 - React frontend 不执行模型工具，不把浏览器侧工具注册进模型上下文，也不维护自定义 Agent 状态机。
 - Tauri 层不执行推理、不组装 Deep Agents、不调用模型，也不拥有 MCP tool schema。
+- Desktop 只在新消息开始时向 `runConfig.custom` 传递 `model`、`reasoning_effort`、`web_search_enabled` 和操作系统给出的可选 IANA `user_time_zone`；不传具体当前时间、Locale、位置、活动文档、工程项目、选择摘要、Provider lifecycle 或 feature flags。
+- `thread.runStart` 冻结当次运行配置，HITL Resume 使用同一快照；等待期间改变 UI 选择只影响下一次新消息。Desktop 不自行生成用户本地时间，后端官方 middleware 在每次 model call 生成它。
+- 软件模型、当前选择和未保存状态是 Provider live state；UI 不得制造假 `active_document` 或类似上下文。
 - Desktop Host 可以为本地控制面写入 MCP lifecycle/config 产物，但 Agent Server 不得把 Desktop Host 私有进程状态当作 Agent 工具来源。
 - 涉及 model selection、thread metadata、MCP lifecycle state 或 HITL controls 的用户可见改动，必须与当前架构文档保持一致。
 

@@ -1,7 +1,7 @@
 # OpenDesign 双轴上下文工程设计
 
 日期：2026-07-17
-状态：设计已逐节确认；尚未实施
+状态：核心合同已实施；本地行为测试已验证；真实 E2E 与 LangSmith 行为验收仍有明确缺口
 
 ## 1. 文档权威性与范围
 
@@ -16,11 +16,7 @@
 4. 本文描述设计目标、计划修改和验收边界；
 5. 历史 Spec 和 Plan 只作为背景。
 
-本文不是完成声明。除“当前已存在”一节明确列出的事实外，本文中的修改要求在代码、测试和
-当前架构文档同步更新前都属于“已设计、尚未实施”。
-
-本轮只重规划上下文工程，不实施代码，不引入第二个 Provider，也不把尚未完成的真实 RFEM
-E2E、跨软件 E2E、Knowledge/RAG 或长期记忆描述为现有能力。
+本文不是完整产品验收声明。核心合同已经在代码、测试和当前架构文档中同步；本文件仍保留已批准的目标、验收边界和未完成项。实现不引入第二个真实工程软件 Provider，也不把真实 RFEM E2E、跨软件 E2E、Knowledge/RAG 或长期记忆描述为现有能力。
 
 ## 2. 摘要
 
@@ -1183,14 +1179,14 @@ Memory/Skills、Prompt 和 Middleware 等确定性测试必须 100% 通过。
 | StateBackend、只读 Skills/Memory | 已完成 |
 | Agent Server Thread/Checkpoint/HITL 基础链路 | 已完成 |
 | RFEM Provider 基础连接 | 已完成但非真实 E2E |
-| Runtime Context 收敛和 `web_search_enabled` | 本设计要求修改 |
-| `user_time_zone` 和专用 Current User Time Middleware | 本设计要求修改 |
-| 新静态 System Prompt | 本设计要求修改 |
-| 删除静态 StateBackend File HITL | 本设计要求修改 |
-| MCP Server Tool Prefix 和冲突失败 | 本设计要求修改 |
-| 删除 context-researcher 和全局 KG 委派 | 本设计要求修改 |
-| Provider 前置条件审计 | 后续验收依赖 |
-| LangSmith Dataset/Evaluator/Experiment | 后续验收依赖 |
+| Runtime Context 收敛和 `web_search_enabled` | 已完成，含严格 schema 测试 |
+| `user_time_zone` 和专用 Current User Time Middleware | 已完成，含 Resume 刷新与不持久化测试 |
+| 新静态 System Prompt | 已完成 |
+| 删除静态 StateBackend File HITL | 已完成，内部文件与受保护 mounts 分别测试 |
+| MCP Server Tool Prefix 和冲突失败 | 已完成，含真实本地 FastMCP synthetic discovery |
+| 删除 context-researcher 和全局 KG 委派 | 已完成 |
+| Provider 前置条件审计 | 已完成审计；完整 RFEM 目标前置条件仍未完成 |
+| LangSmith Dataset/Evaluator/Experiment | 已阻塞：缺少受控 trace shape 所需 `LANGSMITH_API_KEY` |
 | 第二个真实 Provider 和跨软件 E2E | 后续验收依赖 |
 | StoreBackend/长期记忆 | 非本设计范围 |
 | Knowledge/RAG 产品化 | 非本设计范围 |
@@ -1264,7 +1260,7 @@ cargo check
 .\scripts\smoke-mainline-local.ps1
 ```
 
-文档阶段不宣称以上代码验证已经运行。
+2026-07-17 已执行 Agent Server focused/全量 pytest、RFEM Provider 全量 pytest、Desktop focused tests/build；具体命令、通过数量与 LangSmith trace gate 阻塞见 `docs/DEVELOPMENT_TESTING.md`。最终仓库级验证仍以该文档的最新记录为准。
 
 LangSmith Experiment 只有在合成 Dataset 建立、Trace Shape 已检查、API Key/Project 明确且
 Evaluator 用正确/错误样例单独验证后才运行并记录结果。

@@ -21,7 +21,7 @@ _Avoid_: Custom agent runtime、workflow router、domain selector
 _Avoid_: 配置框架、connector framework、业务 workflow layer
 
 **Runtime Context**:
-通过 LangGraph runtime configuration 传入的 per-run context，包括 model choice、reasoning effort、日期时间、environment、locale、identity fields、enabled server hints 和 feature flags。
+通过 LangGraph runtime configuration 传入的严格 per-run context：`model`、`reasoning_effort`、`web_search_enabled` 和可选 IANA `user_time_zone`。
 _Avoid_: Frontend local state dump、model memory
 
 **Native LangChain Tool**:
@@ -49,8 +49,13 @@ _Avoid_: 已完成 artifact pipeline、默认 Agent 输出
 - Agent Server 不安装、启动、停止、健康检查或监督本地 MCP server 进程。
 - Agent Server 不读取 Desktop Host 私有 lifecycle state，例如 command、cwd、env、process id、port allocation metadata 或 local process supervisor state。
 - Runtime MCP tools 通过 `.mcp.json` 和 MCP adapter 路径在运行时发现和执行，不作为启动期 `tools=` 预注册。
+- Runtime Context 不包含日期、Locale、身份、项目/工作区、Provider 生命周期、feature flags、活动文档或选择摘要；时区缺失时不猜测。
+- `Current User Time` middleware 每次主 Agent model call 才根据冻结的时区和当前服务器时钟生成瞬时文本；它不进入 Message、State、Checkpoint、Memory、Store 或 trace metadata。
+- Adapter 生成 `<provider>_<tool>` MCP 身份；与 native/Deep Agents tool 或另一 MCP provider 的同名冲突必须失败，不能静默覆盖。
+- 普通 StateBackend 路径可供 Deep Agents 内部文件工具使用；`/skills/**` 与 `/memories/**` 写入仍由官方 `FilesystemPermission` 拒绝，不配置静态 `interrupt_on` 文件审批。
 - `apps/agent-server/app/agent/params/` 必须保持为薄的官方参数适配层，不得演变成自定义框架或产品 workflow router。
 - Knowledge/RAG、自动长期记忆、用户自管理任意 MCP servers、remote MCP endpoints 和 structured artifacts 等预留能力，除非当前代码和架构文档证明已完成，否则不得描述为已完成。
+- LangSmith 仅用官方自动 tracing；默认关闭远程 tracing 并隐藏 I/O/metadata。真实 trace shape 未被受控 key 验证前，不实现或声称已完成 dataset、evaluator、experiment。
 
 ## RFEM MCP boundary regression
 
