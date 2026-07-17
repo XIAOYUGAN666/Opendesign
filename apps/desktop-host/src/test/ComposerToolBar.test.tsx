@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { WEB_SEARCH_FEATURE_FLAG, modelRunConfig } from "@/assistant/modelCatalog";
+import { modelRunConfig } from "@/assistant/modelCatalog";
 import { ComposerToolBarView } from "@/tools/ComposerToolBar";
 
 function createToolBarApi({
@@ -68,13 +68,7 @@ describe("ComposerToolBar", () => {
 
     expect(button).toHaveAttribute("aria-pressed", "true");
     expect(setRunConfig).toHaveBeenLastCalledWith(
-      {
-        custom: {
-          model: "openai:gpt-5.4-mini-2026-03-17",
-          reasoning_effort: "medium",
-          feature_flags: [WEB_SEARCH_FEATURE_FLAG],
-        },
-      },
+      modelRunConfig("openai:gpt-5.4-mini-2026-03-17", "medium", true),
     );
     expect(updateCustom).toHaveBeenCalledWith({
       color: "blue",

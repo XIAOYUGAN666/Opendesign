@@ -287,13 +287,7 @@ describe("ThreadModelSelector", () => {
     );
 
     expect(setRunConfig).toHaveBeenLastCalledWith(
-      {
-        custom: {
-          model: "openai:gpt-5.4-2026-03-05",
-          reasoning_effort: "medium",
-          feature_flags: ["web_search"],
-        },
-      },
+      modelRunConfig("openai:gpt-5.4-2026-03-05", "medium", true),
     );
   });
 });

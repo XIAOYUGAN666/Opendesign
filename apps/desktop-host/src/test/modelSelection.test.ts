@@ -1,10 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   INITIAL_MODEL_ID,
   MODEL_OPTIONS,
   THREAD_MODEL_KEY,
   THREAD_WEB_SEARCH_KEY,
-  WEB_SEARCH_FEATURE_FLAG,
   agentRunConfig,
   agentRuntimeContextFromRunConfig,
   modelFromThreadCustom,
@@ -14,6 +13,10 @@ import {
 } from "../assistant/modelCatalog";
 
 describe("model catalog", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("exposes only MVP allowlist models", () => {
     expect(MODEL_OPTIONS.map((model) => model.id)).toEqual([
       "openai:gpt-5.4-2026-03-05",
@@ -26,11 +29,11 @@ describe("model catalog", () => {
   });
 
   it("puts model and reasoning effort under flat assistant-ui custom config", () => {
-    expect(modelRunConfig("openai:gpt-5.4-mini-2026-03-17", "medium")).toEqual({
-      custom: {
-        model: "openai:gpt-5.4-mini-2026-03-17",
-        reasoning_effort: "medium",
-      },
+    expect(
+      modelRunConfig("openai:gpt-5.4-mini-2026-03-17", "medium").custom,
+    ).toMatchObject({
+      model: "openai:gpt-5.4-mini-2026-03-17",
+      reasoning_effort: "medium",
     });
   });
 
@@ -51,7 +54,11 @@ describe("model catalog", () => {
     expect(effortsFor("deepseek:deepseek-v4-pro")).toEqual(["high", "max"]);
   });
 
-  it("adds web search as a runtime feature flag only when enabled", () => {
+  it("serializes only the strict runtime context fields and reads the operating system time zone", () => {
+    vi.spyOn(Intl, "DateTimeFormat").mockReturnValue({
+      resolvedOptions: () => ({ timeZone: "Asia/Shanghai" }),
+    } as Intl.DateTimeFormat);
+
     expect(
       agentRunConfig({
         model: "openai:gpt-5.4-mini-2026-03-17",
@@ -62,7 +69,8 @@ describe("model catalog", () => {
       custom: {
         model: "openai:gpt-5.4-mini-2026-03-17",
         reasoning_effort: "medium",
-        feature_flags: [WEB_SEARCH_FEATURE_FLAG],
+        web_search_enabled: true,
+        user_time_zone: "Asia/Shanghai",
       },
     });
 
@@ -70,17 +78,23 @@ describe("model catalog", () => {
       agentRunConfig({
         model: "openai:gpt-5.4-mini-2026-03-17",
         reasoning_effort: "medium",
+        user_time_zone: "Asia/Shanghai",
         webSearchEnabled: false,
       }),
     ).toEqual({
       custom: {
         model: "openai:gpt-5.4-mini-2026-03-17",
         reasoning_effort: "medium",
+        user_time_zone: "Asia/Shanghai",
       },
     });
   });
 
-  it("extracts model, reasoning, and search state from assistant-ui run config", () => {
+  it("extracts only model, reasoning, strict web search, and time zone from assistant-ui run config", () => {
+    vi.spyOn(Intl, "DateTimeFormat").mockReturnValue({
+      resolvedOptions: () => ({ timeZone: "Europe/Berlin" }),
+    } as Intl.DateTimeFormat);
+
     const config = modelRunConfig(
       "openai:gpt-5.4-2026-03-05",
       "high",
@@ -90,19 +104,20 @@ describe("model catalog", () => {
     expect(agentRuntimeContextFromRunConfig(config)).toEqual({
       model: "openai:gpt-5.4-2026-03-05",
       reasoning_effort: "high",
-      feature_flags: [WEB_SEARCH_FEATURE_FLAG],
+      web_search_enabled: true,
+      user_time_zone: "Europe/Berlin",
     });
     expect(webSearchEnabledFromRunConfig(config)).toBe(true);
   });
 
-  it("does not read legacy nested or top-level context run config", () => {
+  it("does not read legacy, nested, or UI-only run config fields", () => {
     expect(
       agentRuntimeContextFromRunConfig({
         custom: {
           context: {
             model: "openai:gpt-5.4-2026-03-05",
             reasoning_effort: "high",
-            feature_flags: [WEB_SEARCH_FEATURE_FLAG],
+            web_search_enabled: true,
           },
         },
       }),
@@ -113,7 +128,7 @@ describe("model catalog", () => {
         context: {
           model: "openai:gpt-5.4-2026-03-05",
           reasoning_effort: "high",
-          feature_flags: [WEB_SEARCH_FEATURE_FLAG],
+          web_search_enabled: true,
         },
       }),
     ).toEqual({});
@@ -121,11 +136,25 @@ describe("model catalog", () => {
       webSearchEnabledFromRunConfig({
         custom: {
           context: {
-            feature_flags: [WEB_SEARCH_FEATURE_FLAG],
+            web_search_enabled: true,
           },
         },
       }),
     ).toBe(false);
+
+    expect(
+      agentRuntimeContextFromRunConfig({
+        custom: {
+          active_document_id: "rfem-model-1",
+          current_provider: "rfem",
+          selection_summary: "beam B-12",
+          workspace_id: "workspace-1",
+          feature_flags: ["web_search"],
+          web_search_enabled: "true",
+          user_time_zone: 8,
+        },
+      }),
+    ).toEqual({});
   });
 
   it("reads thread custom keys for model and search persistence", () => {

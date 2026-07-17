@@ -60,7 +60,6 @@ export type ReasoningEffort = "none" | "low" | "medium" | "high" | "xhigh" | "ma
 export const INITIAL_MODEL_ID: ModelId = "deepseek:deepseek-v4-flash";
 export const THREAD_MODEL_KEY = "last_model";
 export const THREAD_WEB_SEARCH_KEY = "web_search_enabled";
-export const WEB_SEARCH_FEATURE_FLAG = "web_search";
 
 const REASONING_EFFORTS = ["none", "low", "medium", "high", "xhigh", "max"] as const;
 
@@ -73,7 +72,8 @@ export type AgentRunConfigInput = {
 export type AgentRuntimeContextConfig = {
   model?: ModelId;
   reasoning_effort?: ReasoningEffort;
-  feature_flags?: string[];
+  web_search_enabled?: boolean;
+  user_time_zone?: string;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -99,15 +99,22 @@ export function webSearchEnabledFromThreadCustom(
   return custom?.[THREAD_WEB_SEARCH_KEY] === true;
 }
 
+export function userTimeZoneFromOperatingSystem(): string | undefined {
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return typeof timeZone === "string" && timeZone.length > 0 ? timeZone : undefined;
+}
+
 export function agentRunConfig({
   model,
   reasoning_effort,
   webSearchEnabled = false,
 }: AgentRunConfigInput) {
+  const userTimeZone = userTimeZoneFromOperatingSystem();
   const custom = {
     model,
     ...(reasoning_effort ? { reasoning_effort } : {}),
-    ...(webSearchEnabled ? { feature_flags: [WEB_SEARCH_FEATURE_FLAG] } : {}),
+    ...(webSearchEnabled ? { web_search_enabled: true } : {}),
+    ...(userTimeZone ? { user_time_zone: userTimeZone } : {}),
   };
   return { custom };
 }
@@ -128,23 +135,20 @@ export function agentRuntimeContextFromRunConfig(
   const custom = isRecord(runConfig.custom) ? runConfig.custom : undefined;
   if (!custom) return {};
 
-  const featureFlags = Array.isArray(custom.feature_flags)
-    ? custom.feature_flags.filter((flag): flag is string => typeof flag === "string")
-    : undefined;
-
   return {
     ...(isModelId(custom.model) ? { model: custom.model } : {}),
     ...(isReasoningEffort(custom.reasoning_effort)
       ? { reasoning_effort: custom.reasoning_effort }
       : {}),
-    ...(featureFlags ? { feature_flags: featureFlags } : {}),
+    ...(typeof custom.web_search_enabled === "boolean"
+      ? { web_search_enabled: custom.web_search_enabled }
+      : {}),
+    ...(typeof custom.user_time_zone === "string"
+      ? { user_time_zone: custom.user_time_zone }
+      : {}),
   };
 }
 
 export function webSearchEnabledFromRunConfig(runConfig: unknown): boolean {
-  return (
-    agentRuntimeContextFromRunConfig(runConfig).feature_flags?.includes(
-      WEB_SEARCH_FEATURE_FLAG,
-    ) ?? false
-  );
+  return agentRuntimeContextFromRunConfig(runConfig).web_search_enabled === true;
 }

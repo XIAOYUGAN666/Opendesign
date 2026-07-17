@@ -5,10 +5,26 @@ import {
   type PropsWithChildren,
 } from "react";
 import { useAuiEvent, useAuiState } from "@assistant-ui/react";
+import {
+  agentRuntimeContextFromRunConfig,
+  userTimeZoneFromOperatingSystem,
+} from "@/assistant/modelCatalog";
 
 const LangGraphRunConfigsContext = createContext<
   ReadonlyMap<string, unknown> | undefined
 >(undefined);
+
+function createRunConfigSnapshot(runConfig: unknown): Readonly<{ custom: object }> {
+  const { user_time_zone: _previousTimeZone, ...context } =
+    agentRuntimeContextFromRunConfig(runConfig);
+  const userTimeZone = userTimeZoneFromOperatingSystem();
+  const custom = Object.freeze({
+    ...context,
+    ...(userTimeZone ? { user_time_zone: userTimeZone } : {}),
+  });
+
+  return Object.freeze({ custom });
+}
 
 export function LangGraphRunConfigProvider({ children }: PropsWithChildren) {
   const threadId = useAuiState((state) => state.threads.mainThreadId);
@@ -21,10 +37,8 @@ export function LangGraphRunConfigProvider({ children }: PropsWithChildren) {
     if (!threadId) return;
 
     setRunConfigs((current) => {
-      if (current.get(threadId) === runConfig) return current;
-
       const next = new Map(current);
-      next.set(threadId, runConfig);
+      next.set(threadId, createRunConfigSnapshot(runConfig));
       return next;
     });
   });

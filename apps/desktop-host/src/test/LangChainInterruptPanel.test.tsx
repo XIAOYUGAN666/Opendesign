@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LangChainInterruptPanel } from "@/assistant/interrupts/LangChainInterruptPanel";
 import { LangGraphRunConfigProvider } from "@/assistant/interrupts/LangGraphRunConfigProvider";
 
@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
       reasoning_effort: "medium",
     },
   },
+  userTimeZone: "Asia/Shanghai" as string | undefined,
 }));
 
 vi.mock("@assistant-ui/react", () => ({
@@ -54,8 +55,18 @@ describe("LangChainInterruptPanel", () => {
       custom: {
         model: "openai:gpt-5.4-nano-2026-03-17",
         reasoning_effort: "medium",
+        user_time_zone: "Asia/Shanghai",
       },
     };
+    mocks.userTimeZone = "Asia/Shanghai";
+    vi.spyOn(Intl, "DateTimeFormat").mockReturnValue({
+      resolvedOptions: () =>
+        mocks.userTimeZone ? { timeZone: mocks.userTimeZone } : {},
+    } as Intl.DateTimeFormat);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it("shows a durable confirmation panel for a single action interrupt", () => {
@@ -114,6 +125,7 @@ describe("LangChainInterruptPanel", () => {
           configurable: {
             model: "openai:gpt-5.4-nano-2026-03-17",
             reasoning_effort: "medium",
+            user_time_zone: "Asia/Shanghai",
           },
         },
       },
@@ -142,13 +154,18 @@ describe("LangChainInterruptPanel", () => {
         <LangChainInterruptPanel />
       </LangGraphRunConfigProvider>,
     );
-    mocks.onRunStart?.();
+    act(() => {
+      mocks.onRunStart?.();
+    });
     mocks.runConfig = {
       custom: {
-        model: "openai:gpt-5.4-mini-2026-03-17",
+        model: "openai:gpt-5.4-2026-03-05",
         reasoning_effort: "high",
+        web_search_enabled: true,
+        user_time_zone: "Europe/Berlin",
       },
     };
+    mocks.userTimeZone = "Europe/Berlin";
     view.rerender(
       <LangGraphRunConfigProvider>
         <LangChainInterruptPanel />
@@ -165,6 +182,92 @@ describe("LangChainInterruptPanel", () => {
           configurable: {
             model: "openai:gpt-5.4-nano-2026-03-17",
             reasoning_effort: "medium",
+            user_time_zone: "Asia/Shanghai",
+          },
+        },
+      },
+    );
+
+    mocks.respond.mockClear();
+    act(() => {
+      mocks.onRunStart?.();
+    });
+    fireEvent.click(screen.getByRole("button", { name: "继续" }));
+
+    expect(mocks.respond).toHaveBeenCalledWith(
+      { decisions: [{ type: "approve" }] },
+      {
+        interruptId: "interrupt-1",
+        config: {
+          configurable: {
+            model: "openai:gpt-5.4-2026-03-05",
+            reasoning_effort: "high",
+            web_search_enabled: true,
+            user_time_zone: "Europe/Berlin",
+          },
+        },
+      },
+    );
+  });
+
+  it("keeps web search enabled for a captured run after the composer is changed", () => {
+    mocks.interrupts = [
+      {
+        id: "interrupt-search-enabled",
+        value: {
+          action_requests: [{ name: "run_rfem_script", args: {} }],
+          review_configs: [
+            {
+              action_name: "run_rfem_script",
+              allowed_decisions: ["approve", "reject"],
+            },
+          ],
+        },
+      },
+    ];
+    mocks.runConfig = {
+      custom: {
+        model: "openai:gpt-5.4-nano-2026-03-17",
+        reasoning_effort: "medium",
+        web_search_enabled: true,
+        user_time_zone: "Asia/Shanghai",
+      },
+    };
+
+    const view = render(
+      <LangGraphRunConfigProvider>
+        <LangChainInterruptPanel />
+      </LangGraphRunConfigProvider>,
+    );
+    act(() => {
+      mocks.onRunStart?.();
+    });
+    mocks.userTimeZone = "Europe/Berlin";
+    mocks.runConfig = {
+      custom: {
+        model: "openai:gpt-5.4-mini-2026-03-17",
+        reasoning_effort: "high",
+        user_time_zone: "Europe/Berlin",
+      },
+    };
+    view.rerender(
+      <LangGraphRunConfigProvider>
+        <LangChainInterruptPanel />
+      </LangGraphRunConfigProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "继续" }));
+
+    expect(mocks.respond).toHaveBeenCalledWith(
+      { decisions: [{ type: "approve" }] },
+      {
+        interruptId: "interrupt-search-enabled",
+        config: {
+          configurable: {
+            model: "openai:gpt-5.4-nano-2026-03-17",
+            reasoning_effort: "medium",
+            web_search_enabled: true,
+            user_time_zone: "Asia/Shanghai",
           },
         },
       },
@@ -213,6 +316,7 @@ describe("LangChainInterruptPanel", () => {
           configurable: {
             model: "openai:gpt-5.4-nano-2026-03-17",
             reasoning_effort: "medium",
+            user_time_zone: "Asia/Shanghai",
           },
         },
       },
@@ -260,6 +364,7 @@ describe("LangChainInterruptPanel", () => {
           configurable: {
             model: "openai:gpt-5.4-nano-2026-03-17",
             reasoning_effort: "medium",
+            user_time_zone: "Asia/Shanghai",
           },
         },
       },
