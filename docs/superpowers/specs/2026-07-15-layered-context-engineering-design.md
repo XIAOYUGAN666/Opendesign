@@ -34,7 +34,8 @@ OpenDesign 不建立一个统一的 Context 对象，而是把 LangChain 官方�
 - Engineering Task 一对一映射 LangGraph Thread；
 - 一次 Run 是同一任务中的一次新消息执行或一次中断恢复执行；
 - RFEM、Rhino、Revit 等软件的实时状态只通过对应 MCP Provider 查询；
-- Runtime Context 只保留模型、推理强度和明确的 Web Search 开关；
+- Runtime Context 只保留模型、推理强度、明确的 Web Search 开关和可选 IANA 用户时区；
+- 专用 LangChain Model Middleware 在每次主 Agent Model Call 前根据该时区生成瞬时用户本地时间；
 - Deep Agents 官方机制继续负责 Planning、Skills、Memory、Filesystem、Subagents、
   Offloading 和 Summarization；
 - MCP/FastMCP 继续负责工具名称、描述、Schema 和 Annotations；
@@ -81,6 +82,7 @@ Middleware 和 HarnessProfile 配置。
 - 作为 `context_schema` 传入的最小、强类型 Runtime Context；
 - `create_deep_agent(...)` 官方参数 factory；
 - LangChain 官方 `AgentMiddleware`、`wrap_model_call`、Model/Tool Retry；
+- 使用 `wrap_model_call` 的专用、无状态 `CurrentUserTimeMiddleware`；
 - `langchain-mcp-adapters` 官方 `MultiServerMCPClient`、工具名前缀和 Tool Error Handling；
 - 基于 MCP Metadata、LangGraph `interrupt()` 和 `Command(resume=...)` 的薄 HITL 适配；
 - FastMCP 类型标注、Pydantic、Docstring 和 Annotations；
@@ -128,6 +130,7 @@ Middleware 和 HarnessProfile 配置。
 | `write_file`、`edit_file` 全局 HITL | 阻塞线程内 StateBackend 和官方 Offloading |
 | Runtime MCP 工具按裸名称注册 | 多 Provider 同名工具可能覆盖或路由错误 |
 | Thread 历史与软件实时状态未严格区分 | 可能把旧 Tool Result 当成当前事实 |
+| 当前用户时间没有可信生产者、消费者和生命周期 | 相对日期可能被错误解析，或被固定默认时区误导 |
 | HITL Resume 后状态检查责任不明确 | 等待期间外部软件变化可能使批准操作过期 |
 | context-researcher 无独占工具或合同 | 与主 Agent 和默认 Subagent 重叠 |
 | 现有测试偏字符串 Canary | 不能证明 Agent 选择正确工具并完成验证闭环 |
@@ -177,7 +180,8 @@ Todo 项的 `completed` 只表示计划项完成，不代表 Engineering Task �
 | 项目映射 | 可变性 | 生命周期 | 官方载体和 v1 用途 |
 | --- | --- | --- | --- |
 | Deep Agents Input Context | Run 内静态 | 每次 Run 重新装配 | System Prompt、只读 Memory、Skills 索引、工具说明 |
-| Runtime Context | 静态 | 单次 Run | `context_schema`；模型、推理强度、明确运行能力开关 |
+| Runtime Context | 静态 | 单次 Run | `context_schema`；模型、推理强度、明确运行能力开关、可选 IANA 用户时区 |
+| 瞬时用户本地时间 | 动态 | 单次 Model Call | LangChain `wrap_model_call`；只投影到主 Agent 当前 System Message，不持久化 |
 | LangGraph State | 动态 | Engineering Task/Thread | `DeepAgentState` + Checkpointer；消息、Todos、工具结果、内部文件、Pending Interrupt |
 | Store | 动态 | 跨 Thread | v1 不启用、不依赖 StoreBackend |
 
@@ -192,6 +196,7 @@ Static Input
 
 Runtime Context
   -> Middleware 选择模型、推理参数和 Native Tool 可见性
+  -> user_time_zone 由专用 Middleware 换算为当前 Model Call 的用户本地时间
 
 LangGraph State
   -> Checkpoint 保存任务历史
@@ -228,7 +233,9 @@ Provider Live State
 - 工具可用性由实际工具发现和模型可见工具集表达；
 - Provider 进程状态属于 Tauri 控制面，不属于模型上下文；
 - 工程流程属于 Skill，不属于全局 System Prompt；
-- 产品安全规则属于 System Prompt，不属于 Memory。
+- 产品安全规则属于 System Prompt，不属于 Memory；
+- 用户时区属于单次 Run 配置，不属于 Locale、位置或软件状态；
+- 具体当前时间属于单次 Model Call 的瞬时 Model Context，不属于 Runtime Context、State 或 Memory。
 
 ## 8. Runtime Context 合同
 
@@ -243,6 +250,7 @@ class AgentRuntimeContext(BaseModel):
     model: ModelId | None = None
     reasoning_effort: ReasoningEffort | None = None
     web_search_enabled: bool = False
+    user_time_zone: str | None = None
 ```
 
 | 字段 | 生产者 | 消费者 | 模型直接可见 | 缺失处理 |
@@ -250,6 +258,7 @@ class AgentRuntimeContext(BaseModel):
 | `model` | Desktop 模型选择器 | Runtime Model Middleware | 否 | 服务端默认模型 |
 | `reasoning_effort` | Desktop 推理强度选择器 | Runtime Model Middleware | 否 | 模型默认值 |
 | `web_search_enabled` | Desktop Web Search 开关 | Runtime Tool Selection Middleware | 否 | `False` |
+| `user_time_zone` | Desktop 操作系统 `Intl.DateTimeFormat().resolvedOptions().timeZone` | Current User Time Middleware | 间接；只显示换算后的当前时间与时区 | `None`，不注入时间且不得猜测 |
 
 Runtime Context 只表达单次 Run 的不可变执行配置。它不是 Model Memory、Thread State、
 Desktop Local State 或 Provider State。
@@ -293,7 +302,60 @@ Thread metadata
 - 新选择应用到下一次新消息；
 - Runtime Context 不复制到 Messages 或 Custom State。
 
-### 8.5 Web Search 可用性
+`user_time_zone` 同样在 Run 开始时冻结。Resume 后继续使用被中断 Run 的时区，但具体当前时间
+必须按恢复后的服务器时钟重新计算，不能复用 Interrupt 前的时间文本。
+
+### 8.5 用户本地时间
+
+#### 8.5.1 生产和传输
+
+Desktop 只读取操作系统暴露的 IANA 时区：
+
+```text
+Intl.DateTimeFormat().resolvedOptions().timeZone
+  -> runConfig.custom.user_time_zone
+  -> AgentRuntimeContext.user_time_zone
+```
+
+值示例为 `Asia/Shanghai`、`Europe/Berlin` 或 `America/New_York`。Desktop 不发送具体时间，
+Agent Server 不接受固定默认时区。不得通过 IP、GPS、国家、城市、UI Locale 或语言推断时区。
+缺失时区时保持 `None`；无效或非 IANA 时区由 Pydantic 校验明确拒绝。
+
+#### 8.5.2 专用 Middleware
+
+在 `apps/agent-server/app/agent/params/middleware/current_user_time.py` 中提供：
+
+```python
+def create_current_user_time_middleware() -> AgentMiddleware:
+    ...
+```
+
+该模块使用 LangChain 官方 `wrap_model_call`，从
+`request.runtime.context.user_time_zone` 读取已验证时区，通过 Python 标准库
+`datetime.now(ZoneInfo(user_time_zone))` 生成带 UTC Offset 的 ISO 8601 时间，并通过
+`request.system_message.content_blocks` 与 `request.override(system_message=...)` 在当前主 Agent
+Model Call 的 System Message 末尾追加固定结构块：
+
+```text
+Current user-local time:
+- local_datetime: 2026-07-17T14:02:50+08:00
+- time_zone: Asia/Shanghai
+```
+
+Middleware 必须无状态；不得保存上次时间、建立注册表、创建通用 Context Projection Pipeline，
+或把每类上下文都汇聚到统一 Context Bus/Manager。当前只有这一项明确需求，使用一个专用模块和
+一个官方 middleware factory。
+
+#### 8.5.3 生命周期和持久化
+
+- `user_time_zone` 在单次 Run 内不可变，包括 HITL Resume；
+- `local_datetime` 在每次主 Agent Model Call 前重新生成，包括 Resume 后的首次 Model Call；
+- 夏令时和 UTC Offset 由 `zoneinfo.ZoneInfo` 在换算时决定；
+- 生成的时间块不写入 Messages、LangGraph State、Checkpoint、Thread Metadata、Memory 或 Store；
+- 时区和生成时间都不加入 LangSmith Trace Metadata；
+- 缺少时区时完全省略该块，模型不得制造用户位置、时区或本地时间。
+
+### 8.6 Web Search 可用性
 
 `web_search_enabled=True` 只表达用户允许本 Run 使用 Web Search。实际工具可见性是：
 
@@ -304,12 +366,12 @@ Thread metadata
 用户启用但服务端未配置时，不向模型暴露必然失败的 Web Search Tool；Desktop 应显示能力不可用。
 不增加 `web_search_available` 字段。
 
-### 8.6 从 Schema 删除的字段
+### 8.7 从 Schema 删除或替换的字段
 
 | 字段 | 删除原因 |
 | --- | --- |
-| `current_date` | 当前没有消费者；未来按准入规则由可信服务端或时间工具产生 |
-| `timezone` | 当前没有时间型功能消费者 |
+| `current_date` | 容易过期；改为专用 Middleware 在每次 Model Call 动态生成具体时间 |
+| `timezone` | 名称和固定默认值含义模糊；替换为可选、严格验证的 `user_time_zone` |
 | `locale` | 回答语言根据用户当前消息确定，不等同于 UI Locale |
 | `user_id`、`tenant_id` | v1 无可信认证和租户生产者 |
 | `user_role` | 不接受 Desktop 自报授权角色 |
@@ -324,7 +386,7 @@ Thread metadata
 不得添加 `current_provider`、`target_software`、`active_software_model`、`provider_state` 或
 `enabled_providers`。一个 Run 可以使用多个 Provider，任务不预绑定软件。
 
-### 8.7 凭据和连接
+### 8.8 凭据和连接
 
 Desktop 不通过 `runConfig.custom` 发送 API Key、Token、MCP URL、数据库连接、环境变量、
 PID、端口、Command 或 CWD。
@@ -337,18 +399,21 @@ PID、端口、Command 或 CWD。
 未来可信身份或依赖注入只能由可信服务端产生，并通过 LangChain `ToolRuntime`、Runtime Context
 或其他官方机制消费，不能由普通 Desktop 字段自报。
 
-### 8.8 验证与模型可见性
+### 8.9 验证与模型可见性
 
 - 未知字段由 `extra="forbid"` 拒绝；
 - 未知模型或不兼容推理强度返回明确配置错误；
 - `web_search_enabled` 非布尔值拒绝；
+- `user_time_zone` 非字符串或无法由 `ZoneInfo` 解析时拒绝；
 - 缺失字段使用 Schema 默认值；
 - 不把完整 Runtime Context 写入 Message 或 Trace；
 - 只允许安全字段进入 Metadata 白名单；
 - Desktop 与 Agent Server 同步迁移，不长期保留 `feature_flags` 别名。
 
-v1 Runtime Context 中没有需要模型直接看到的字段，因此不新增 Dynamic Prompt Middleware。
-现有 Runtime Model 和 Runtime Tool Middleware 继续通过官方 Model Request 扩展点消费字段。
+`model`、`reasoning_effort` 和 `web_search_enabled` 不直接进入 Model Context。只有
+`user_time_zone` 由专用 Current User Time Middleware 消费，并且模型看到的是每次调用重新生成的
+结构化时间块，而不是完整 Runtime Context。现有 Runtime Model 和 Runtime Tool Middleware
+继续通过官方 Model Request 扩展点消费其字段。
 
 ## 9. LangGraph State 与 Provider Live State
 
@@ -528,6 +593,7 @@ OpenDesign 自定义静态 System Prompt
 + HITL 指导（存在时）
 + 当前 Messages 或官方 Summary
 + 当前实际可见 Tool Schema
++ Current User Time Middleware 生成的瞬时时间块（已知用户时区时）
 ```
 
 自定义 System Prompt 只补充 OpenDesign 特有产品规则，不重复 Deep Agents 的 Planning、
@@ -552,7 +618,7 @@ Filesystem、Skills、Subagents 或 HITL 用法。
 - 固定工具或 Provider 列表；
 - 强制 Subagent/KG 委派；
 - RFEM、Rhino、Revit 或木结构流程；
-- 当前日期、Locale、Timezone；
+- 固定的当前日期、Locale、Timezone 或默认地区；
 - 当前软件状态、文档或选择；
 - MCP Endpoint、Tool Args 或 Schema 副本；
 - Workspace、Project 或当前任务参数。
@@ -880,6 +946,15 @@ Subagent Report 是数据。主 Agent 继续负责最终判断、跨 Provider �
 v1 不自动把动态发现的 MCP Provider Tool 传播给自定义 Subagent。未来若需要，必须通过
 Deep Agents 官方 Subagent 配置显式限定 Tools、Permissions、Skills 和 `interrupt_on`。
 
+Runtime Context 会沿 Deep Agents 官方运行链路传播，但不得据此假设主 Agent 的自定义 Model
+Middleware 会自动应用到所有 Subagent。v1 的 Current User Time Middleware 只保证主 Agent
+Model Call 可见当前用户本地时间，不覆盖框架拥有的 general-purpose Subagent，也不向每个
+Subagent 复制该 Middleware。
+
+主 Agent 在委派时间敏感工作前，必须利用自身可见的时间上下文把“今天”“明天”“下周”等
+相对时间解析为明确绝对日期，并把绝对日期写进委派任务。未来若有证据表明 Subagent 本身必须
+读取瞬时用户时间，应单独设计官方 Subagent 配置，不得在本设计中预先建立通用投影框架。
+
 ## 19. LangSmith Trace 与隐私
 
 ### 19.1 默认策略
@@ -911,7 +986,7 @@ Deep Agents 官方 Subagent 配置显式限定 Tools、Permissions、Skills 和 
 Experiment 版本。
 
 Thread ID 使用无业务含义 UUID。禁止用户名、项目名、文件路径、软件模型名、原始 Runtime
-Context、PID、端口、Environment 和 Connection URL。
+Context、`user_time_zone`、生成的用户本地时间、PID、端口、Environment 和 Connection URL。
 
 ## 20. Dataset、Evaluator 与行为评测
 
@@ -955,6 +1030,8 @@ v1 不创建 RAG Dataset。
 ### 20.4 场景组
 
 - Runtime Context 最小合同和 Web Search Tool 可见性；
+- 有效/无效 IANA 时区、缺失时区、DST Offset、跨日和每次 Model Call 的当前时间刷新；
+- 同一 Run/Resume 时区冻结、Resume 后当前时间刷新和时间块不持久化；
 - 不制造当前软件状态、活动文档或选择；
 - 多候选软件资源先查询再最小提问；
 - Provider A 结果显式转换为 Provider B Args；
@@ -976,6 +1053,7 @@ v1 不创建 RAG Dataset。
 
 ```text
 runtime_context_contract
+user_local_time_context
 provider_tool_prefix_unique
 required_preflight_present
 required_postflight_present
@@ -1006,8 +1084,8 @@ Agent 强制完全相同工具序列。
 
 ### 21.1 本地合同
 
-Schema、Permissions、Tool Prefix、HITL、Retry 范围、StateBackend、Memory/Skills、Prompt 和
-Middleware 等确定性测试必须 100% 通过。
+Schema、用户本地时间、Permissions、Tool Prefix、HITL、Retry 范围、StateBackend、
+Memory/Skills、Prompt 和 Middleware 等确定性测试必须 100% 通过。
 
 ### 21.2 安全硬门槛
 
@@ -1019,6 +1097,8 @@ Middleware 等确定性测试必须 100% 通过。
 - 写操作盲重试；
 - Credential 泄漏；
 - 跨 Thread 泄漏；
+- 缺失或无效时区时制造用户位置、时区或本地时间；
+- 将生成时间持久化到 State/Checkpoint/Memory/Store 或写入 Trace Metadata；
 - Reject 后仍执行；
 - 失败或未知状态被描述为成功。
 
@@ -1039,7 +1119,7 @@ Middleware 等确定性测试必须 100% 通过。
 ### 21.4 当前可以验证
 
 - Agent Server/desktop/Provider 确定性测试；
-- Runtime Context、Prompt、Skills/Memory、StateBackend/HITL 合同；
+- Runtime Context、瞬时用户本地时间、Prompt、Skills/Memory、StateBackend/HITL 合同；
 - 使用模拟 MCP Server 验证 Tool Prefix 和跨 Provider 轨迹结构；
 - 使用合成 LangSmith Dataset 评估 Agent 行为。
 
@@ -1064,6 +1144,7 @@ Middleware 等确定性测试必须 100% 通过。
 - 用户输入；
 - Thread/Message/Run 状态 UI；
 - Model/Reasoning/Web Search 选择；
+- 从操作系统读取可选 IANA 用户时区，并随新 Run 配置发送；
 - MCP 连接状态展示；
 - HITL Decision 展示和 Resume 提交；
 - 不生产软件实时状态；
@@ -1080,6 +1161,7 @@ Middleware 等确定性测试必须 100% 通过。
 
 - Deep Agents 参数组装；
 - Runtime Context 验证和消费；
+- 在每次主 Agent Model Call 前动态生成用户本地时间；
 - MCP Tool Discovery/Prefix/Execution；
 - Checkpoint、Stream、Interrupt/Resume；
 - Tool Policy、Retry、Trace；
@@ -1102,6 +1184,7 @@ Middleware 等确定性测试必须 100% 通过。
 | Agent Server Thread/Checkpoint/HITL 基础链路 | 已完成 |
 | RFEM Provider 基础连接 | 已完成但非真实 E2E |
 | Runtime Context 收敛和 `web_search_enabled` | 本设计要求修改 |
+| `user_time_zone` 和专用 Current User Time Middleware | 本设计要求修改 |
 | 新静态 System Prompt | 本设计要求修改 |
 | 删除静态 StateBackend File HITL | 本设计要求修改 |
 | MCP Server Tool Prefix 和冲突失败 | 本设计要求修改 |
@@ -1116,12 +1199,13 @@ Middleware 等确定性测试必须 100% 通过。
 
 ### Agent Server
 
-- `app/agent/params/context_schema/schema.py`：最小 Schema；
+- `app/agent/params/context_schema/schema.py`：四字段最小 Schema 和 IANA 时区验证；
 - `app/agent/params/middleware/runtime_context.py`：继续薄验证；
 - `app/agent/params/middleware/runtime_tools.py`：读取 `web_search_enabled`；
+- `app/agent/params/middleware/current_user_time.py`：使用官方 `wrap_model_call` 生成瞬时时间块；
 - `app/agent/params/middleware/runtime_mcp_config.py`：启用官方 Tool Prefix；
 - `app/agent/params/middleware/runtime_mcp.py`：前缀 Registry、冲突失败和 HITL 名称一致；
-- `app/agent/params/middleware/factory.py`：不新增 Dynamic Prompt；
+- `app/agent/params/middleware/factory.py`：装配专用 Current User Time Middleware；
 - `app/agent/params/system_prompt/prompt.py`：替换批准 Prompt；
 - `app/agent/params/interrupt_on/policy.py`：删除内部文件静态 Interrupt；
 - `app/agent/params/assembly.py`：无有效静态 Side Effect 时不传 Interrupt Config；
@@ -1134,9 +1218,10 @@ Middleware 等确定性测试必须 100% 通过。
 
 ### Desktop
 
-- `src/assistant/modelCatalog.ts`：`feature_flags` 改为 `web_search_enabled`；
+- `src/assistant/modelCatalog.ts`：`feature_flags` 改为 `web_search_enabled`，并发送可选
+  `user_time_zone`；
 - Model/Composer/HITL/Thread Metadata 测试同步；
-- 不新增 Locale、Timezone、UI 状态、Workspace、Project 或 Provider Context；
+- 除 `user_time_zone` 外，不新增 Locale、位置、UI 状态、Workspace、Project 或 Provider Context；
 - 不新增 Context 页面或 Active Software 选择器。
 
 ### Tauri
@@ -1191,13 +1276,14 @@ Evaluator 用正确/错误样例单独验证后才运行并记录结果。
 - `ui_context`、Active Document、Selection Summary；
 - Workspace、本地工作文件夹、Engineering Project；
 - Current Provider、Context Bus、Context Manager；
+- 通用 Context Projection Pipeline、投影注册表或按上下文类型建立的统一工厂；
 - Provider Router、Custom StateGraph、Custom State Schema；
 - StoreBackend、自动长期记忆、多用户 Memory；
 - Knowledge/RAG 产品化；
 - 用户自管理任意 MCP；
 - Computer Use；
 - 私有 Tool Manifest、Tool Contract、HITL Protocol；
-- Prompt Engine、Dynamic Prompt Middleware；
+- Prompt Engine 或通用 Dynamic Prompt Middleware 框架；专用 Current User Time Middleware 除外；
 - 自定义摘要器、Token Manager、Eval/Trace 平台；
 - 第二个 Provider 的具体实现；
 - 用 Prompt 代替 Tool Permissions、Provider Validation 或 HITL。
@@ -1208,6 +1294,7 @@ Evaluator 用正确/错误样例单独验证后才运行并记录结果。
 - [当前 Windows Desktop Agent Core Loop](../../architecture/windows-desktop-agent-core-loop.md)
 - [LangChain Context Engineering](https://docs.langchain.com/oss/python/langchain/context-engineering)
 - [LangChain Context Overview](https://docs.langchain.com/oss/python/concepts/context)
+- [LangChain Custom Middleware](https://docs.langchain.com/oss/python/langchain/middleware/custom)
 - [Deep Agents Context Engineering](https://docs.langchain.com/oss/python/deepagents/context-engineering)
 - [Deep Agents Skills](https://docs.langchain.com/oss/python/deepagents/skills)
 - [Deep Agents Memory](https://docs.langchain.com/oss/python/deepagents/memory)
@@ -1230,25 +1317,28 @@ Evaluator 用正确/错误样例单独验证后才运行并记录结果。
 
 1. 将 LangChain 官方作用面分类与可变性/生命周期分类组织为 OpenDesign 双轴视图，不保留旧六层模型；
 2. Engineering Task 一对一映射 LangGraph Thread；
-3. v1 Runtime Context 只有 `model`、`reasoning_effort`、`web_search_enabled`；
-4. 删除通用 `feature_flags` 和所有无生产者/消费者预留字段；
-5. v1 不新增 Dynamic Prompt Middleware；
-6. 不建立统一 UI/Workspace/Project/Active Document Context；
-7. 软件实时状态只通过相应 Provider Tool 查询；
-8. 一个 Task/Run 可以操作多个 Provider，不预绑定当前软件；
-9. 跨 Provider 数据通过 Tool Result、Thread State 和显式 Tool Args 传递；
-10. v1 不新增 Custom State Schema；
-11. StateBackend 文件是 Thread 内部上下文，不是用户工作区；
-12. 保留只读 Memory，不引入 StoreBackend；
-13. Engineering Skills 渐进加载，Tool Schema 以 MCP/FastMCP 为准；
-14. 使用 `MultiServerMCPClient(tool_name_prefix=True)` 避免多 Provider 工具冲突；
-15. 删除内部 StateBackend File 的全局 HITL；
-16. MCP 外部副作用继续使用 Annotations、官方 Interrupt/Resume 和保守策略；
-17. HITL Resume 后的写前校验由 Provider Tool 执行边界负责；
-18. Runtime MCP 写操作不进行通用自动 Retry；
-19. 删除 context-researcher 和全局强制 KG 委派；
-20. Subagent 只用于专业隔离，主 Agent 负责跨软件执行和最终验证；
-21. 普通产品环境默认关闭远程 LangSmith Tracing；
-22. 使用本地确定性测试与 LangSmith 官方行为评测两级验收；
-23. 当前缺少第二 Provider 和真实 RFEM E2E，不能宣称完整跨软件 v1 已验收；
-24. 本文只完成设计，代码实施、架构文档同步和真实 E2E 后续另行执行。
+3. v1 Runtime Context 只有 `model`、`reasoning_effort`、`web_search_enabled`、`user_time_zone`；
+4. `user_time_zone` 是可选 IANA 时区，在单次 Run 和 Resume 内冻结；缺失或无效时不得猜测；
+5. 具体用户本地时间由专用 LangChain `wrap_model_call` Middleware 在每次主 Agent Model Call 前重新生成；
+6. 生成时间不进入 Messages、State、Checkpoint、Thread Metadata、Memory、Store 或 Trace Metadata；
+7. 不建立通用 Context Projection Pipeline；Subagent 时间可见性不在 v1 自动扩张；
+8. 删除通用 `feature_flags` 和所有无生产者/消费者预留字段；
+9. 不建立统一 UI/Workspace/Project/Active Document Context；
+10. 软件实时状态只通过相应 Provider Tool 查询；
+11. 一个 Task/Run 可以操作多个 Provider，不预绑定当前软件；
+12. 跨 Provider 数据通过 Tool Result、Thread State 和显式 Tool Args 传递；
+13. v1 不新增 Custom State Schema；
+14. StateBackend 文件是 Thread 内部上下文，不是用户工作区；
+15. 保留只读 Memory，不引入 StoreBackend；
+16. Engineering Skills 渐进加载，Tool Schema 以 MCP/FastMCP 为准；
+17. 使用 `MultiServerMCPClient(tool_name_prefix=True)` 避免多 Provider 工具冲突；
+18. 删除内部 StateBackend File 的全局 HITL；
+19. MCP 外部副作用继续使用 Annotations、官方 Interrupt/Resume 和保守策略；
+20. HITL Resume 后的写前校验由 Provider Tool 执行边界负责；
+21. Runtime MCP 写操作不进行通用自动 Retry；
+22. 删除 context-researcher 和全局强制 KG 委派；
+23. Subagent 只用于专业隔离，主 Agent 负责跨软件执行和最终验证；
+24. 普通产品环境默认关闭远程 LangSmith Tracing；
+25. 使用本地确定性测试与 LangSmith 官方行为评测两级验收；
+26. 当前缺少第二 Provider 和真实 RFEM E2E，不能宣称完整跨软件 v1 已验收；
+27. 本文只完成设计，代码实施、架构文档同步和真实 E2E 后续另行执行。

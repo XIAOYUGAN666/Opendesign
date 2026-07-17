@@ -2,9 +2,9 @@
 
 > **供执行智能体使用：** 必须使用 `superpowers:subagent-driven-development`（推荐）或 `superpowers:executing-plans` 子技能，逐项实施本计划。所有步骤均使用复选框（`- [ ]`）跟踪状态。
 
-**目标：** 实施已经批准的 OpenDesign 双轴上下文工程设计，建立最小单次 Run 合同、实时 Provider 状态、安全的 MCP 前缀工具身份、官方 Interrupt/Resume 行为，以及“本地确定性测试 + LangSmith”两级评测体系。
+**目标：** 实施已经批准的 OpenDesign 双轴上下文工程设计，建立最小单次 Run 合同、每次主 Agent Model Call 刷新的用户本地时间、实时 Provider 状态、安全的 MCP 前缀工具身份、官方 Interrupt/Resume 行为，以及“本地确定性测试 + LangSmith”两级评测体系。
 
-**架构：** 保持 `create_deep_agent(...)` 为唯一 Agent 构造路径。Desktop Host 只发送已经验证的 Run 配置和官方 Resume Payload；LangGraph Agent Server 负责 Thread、Checkpoint 和 Interrupt；Deep Agents 负责 Planning、Filesystem、Skills、Memory、Subagents、Offloading 和 Summarization；`langchain-mcp-adapters` 负责 MCP 发现与工具名前缀；FastMCP Provider 负责实时工程状态和工具合同；LangSmith 继续作为外部 Trace 和评测平台。不得新增自定义 Graph、Context Bus、Prompt Runtime、State Schema、StoreBackend 或本地评测平台。
+**架构：** 保持 `create_deep_agent(...)` 为唯一 Agent 构造路径。Desktop Host 只发送已经验证的 Run 配置和官方 Resume Payload；LangGraph Agent Server 使用专用 LangChain `wrap_model_call` Middleware 生成瞬时用户本地时间，并负责 Thread、Checkpoint 和 Interrupt；Deep Agents 负责 Planning、Filesystem、Skills、Memory、Subagents、Offloading 和 Summarization；`langchain-mcp-adapters` 负责 MCP 发现与工具名前缀；FastMCP Provider 负责实时工程状态和工具合同；LangSmith 继续作为外部 Trace 和评测平台。不得新增自定义 Graph、Context Bus、Prompt Runtime、通用 Context Projection Pipeline、State Schema、StoreBackend 或本地评测平台。
 
 **技术栈：** Python 3.12.10、uv、Pydantic v2、Deep Agents 0.6.10、LangChain 1.x Middleware、LangGraph Agent Server、仅用于直接测试的 `InMemorySaver`、`langchain-mcp-adapters`、用于合成测试 Provider 的 FastMCP 3.x、LangSmith 官方 SDK、React/TypeScript、assistant-ui、Vitest、pytest、graphify。
 
@@ -16,7 +16,9 @@
 - 只使用各子项目自己的环境。Python 必须为 3.12.10，并通过 `uv` 运行；不得创建仓库根目录 `.venv` 或 `.venvs`。
 - `apps/agent-server/app/agent/params/` 只作为官方 `create_deep_agent(...)` 参数的薄适配层。不得新增 Router、Connector Framework、Context Manager、Workflow Engine、自定义 Runtime 或自定义 `StateGraph`。
 - 一个 Engineering Task 始终映射一个 LangGraph Thread。不得新增第二套任务状态机，也不得因为 Todo 完成而关闭 Thread。
-- Runtime Context 必须且只能包含 `model`、`reasoning_effort` 和 `web_search_enabled`。不得加入 Locale、时间、身份、Project、Workspace、Active Document、Selection、Provider、Endpoint、Credential 或通用 Feature Flag 字段。
+- Runtime Context 必须且只能包含 `model`、`reasoning_effort`、`web_search_enabled` 和可选 `user_time_zone`。不得加入具体当前时间、Locale、国家/城市/GPS/IP、身份、Project、Workspace、Active Document、Selection、Provider、Endpoint、Credential 或通用 Feature Flag 字段。
+- `user_time_zone` 必须是 Desktop 操作系统读取的 IANA 时区；不得使用固定默认值或位置推断。它在 Run/Resume 内冻结。具体时间只由专用 `CurrentUserTimeMiddleware` 在每次主 Agent Model Call 前生成，不得进入 Messages、State、Checkpoint、Thread Metadata、Memory、Store 或 Trace Metadata。
+- 不得把专用时间 Middleware 扩张为 Context Registry、Context Manager、通用投影工厂或每类上下文一个统一框架。v1 不向框架拥有的 general-purpose Subagent 复制该 Middleware；主 Agent 委派时间敏感任务时传递已经解析的绝对日期。
 - 保持官方 `DeepAgentState`，不得新增自定义 Agent State。Provider 实时状态只能通过带有时间点含义的 MCP Tool Result 进入 Thread。
 - 保持 `CompositeBackend(default=StateBackend(), routes={/skills/, /memories/})`、只读 Skills/Memory Route 和 `memory=["/memories/AGENTS.md"]`。不得新增 StoreBackend 或由 Agent 写入的长期记忆。
 - StateBackend 虚拟文件属于 Thread 内部上下文，不是用户 Workspace，不应要求静态 HITL。`/skills/**` 和 `/memories/**` 继续拒绝写入。
@@ -43,6 +45,8 @@
 ### 新建
 
 - `docs/architecture/dlubal-rfem-resume-precondition-audit.md` — 基于证据审计通用 RFEM 脚本工具在 HITL Resume 后能够和不能够验证的内容。
+- `apps/agent-server/app/agent/params/middleware/current_user_time.py` — 使用官方 `wrap_model_call` 生成主 Agent 瞬时用户本地时间。
+- `apps/agent-server/tests/agent/test_current_user_time.py` — 时区换算、Model Context、生命周期和不持久化合同测试。
 - `apps/agent-server/tests/evals/context_v1/__init__.py` — 仅用于测试的 Package 标记。
 - `apps/agent-server/tests/evals/context_v1/cases.json` — 经过筛选的合成 Context v1 评测案例。
 - `apps/agent-server/tests/evals/context_v1/synthetic_providers.py` — 两个本地 FastMCP 测试 Provider，提供读、写和后置验证工具。
@@ -60,6 +64,7 @@
 - `apps/agent-server/app/agent/params/context_schema/schema.py`
 - `apps/agent-server/app/agent/params/middleware/runtime_context.py`
 - `apps/agent-server/app/agent/params/middleware/runtime_tools.py`
+- `apps/agent-server/app/agent/params/middleware/factory.py`
 - `apps/agent-server/app/agent/params/middleware/runtime_mcp_config.py`
 - `apps/agent-server/app/agent/params/middleware/runtime_mcp.py`
 - `apps/agent-server/app/agent/params/model/selection.py`
@@ -74,7 +79,7 @@
 - `apps/agent-server/skills/rfem-timber-engineering/SKILL.md`
 - `apps/agent-server/skills/rfem-timber-engineering/references/rfem-execution.md`
 - `apps/agent-server/skills/rfem-timber-engineering/references/task-routing.md`
-- Agent 测试：`test_schemas.py`、`test_models.py`、`test_native_tools.py`、`test_tools.py`、`test_runtime_tool_selection.py`、`test_runtime_mcp_config.py`、`test_runtime_mcp_middleware.py`、`test_params.py`、`test_permissions.py`、`test_agent_canary.py`、`test_subagent_stream.py` 和 `test_rfem_timber_skill.py`。
+- Agent 测试：`test_schemas.py`、`test_models.py`、`test_native_tools.py`、`test_tools.py`、`test_runtime_tool_selection.py`、`test_current_user_time.py`、`test_runtime_mcp_config.py`、`test_runtime_mcp_middleware.py`、`test_params.py`、`test_permissions.py`、`test_agent_canary.py`、`test_subagent_stream.py` 和 `test_rfem_timber_skill.py`。
 - `apps/desktop-host/src/assistant/modelCatalog.ts`
 - `apps/desktop-host/src/assistant/ThreadModelSelector.tsx`
 - `apps/desktop-host/src/tools/ComposerToolBar.tsx`
@@ -123,7 +128,7 @@
 
 **接口：**
 - 输入：Desktop `runConfig.custom` 提供的 LangGraph 单次 Run Context。
-- 输出：一个严格的 `AgentRuntimeContext`，只由 Runtime Model 和 Runtime Tool Middleware 消费。
+- 输出：一个严格的 `AgentRuntimeContext`，分别由 Runtime Model、Runtime Tool 和 Current User Time Middleware 消费其所属字段。
 - 不变量：不得把 Runtime Context 对象序列化到 Messages、Prompt、MCP Args/Results 或不受约束的 Trace Metadata 中。
 
 - [ ] **步骤 1：编写 Schema 和强制转换 RED 测试**
@@ -135,11 +140,13 @@ assert set(AgentRuntimeContext.model_fields) == {
     "model",
     "reasoning_effort",
     "web_search_enabled",
+    "user_time_zone",
 }
 assert AgentRuntimeContext().web_search_enabled is False
+assert AgentRuntimeContext().user_time_zone is None
 ```
 
-对每一个已删除字段、未知额外字段、`web_search_enabled="true"` 和 `web_search_enabled=1` 使用 `pytest.raises(ValidationError)`。新增强制转换测试，证明既不是字典也不是 `AgentRuntimeContext` 的对象无法绕过验证。
+对每一个已删除字段、未知额外字段、`web_search_enabled="true"`、`web_search_enabled=1`、`user_time_zone=1` 和无效 IANA 时区使用 `pytest.raises(ValidationError)`。断言 `Asia/Shanghai`、`Europe/Berlin` 和 `America/New_York` 被接受并原样保留。新增强制转换测试，证明既不是字典也不是 `AgentRuntimeContext` 的对象无法绕过验证。
 
 - [ ] **步骤 2：编写模型选择 RED 测试**
 
@@ -169,15 +176,32 @@ uv run python -m pytest tests/agent/test_schemas.py tests/agent/test_models.py t
 严格使用：
 
 ```python
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from pydantic import BaseModel, ConfigDict, field_validator
+
+
 class AgentRuntimeContext(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     model: ModelId | None = None
     reasoning_effort: ReasoningEffort | None = None
     web_search_enabled: bool = False
+    user_time_zone: str | None = None
+
+    @field_validator("user_time_zone")
+    @classmethod
+    def validate_user_time_zone(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        try:
+            ZoneInfo(value)
+        except ZoneInfoNotFoundError as exc:
+            raise ValueError("user_time_zone must be a valid IANA time zone") from exc
+        return value
 ```
 
-修改 `coerce_runtime_context`，使其始终返回 `AgentRuntimeContext`：已有实例原样返回；只有输入为 `None` 时返回 `AgentRuntimeContext()`；其他输入调用 `AgentRuntimeContext.model_validate(value)`。不得使用 `value or {}`，因为 Falsey List 或 Scalar 必须被拒绝，不能被当成字段缺失。
+修改 `coerce_runtime_context`，使其始终返回 `AgentRuntimeContext`：已有实例原样返回；只有输入为 `None` 时返回 `AgentRuntimeContext()`；其他输入调用 `AgentRuntimeContext.model_validate(value)`。不得使用 `value or {}`，因为 Falsey List 或 Scalar 必须被拒绝，不能被当成字段缺失。不得恢复 `current_date`、默认 `Asia/Shanghai`、`timezone` 或 `locale`。
 
 - [ ] **步骤 7：实施明确的选择和可用性行为**
 
@@ -191,7 +215,7 @@ uv run python -m pytest tests/agent/test_schemas.py tests/agent/test_models.py t
 uv run python -m pytest -q
 ```
 
-预期：所有测试通过。任何测试都不得接受已删除的 Context 字段，也不得接受字符串或整数形式的 Web Search 值。
+预期：所有测试通过。任何测试都不得接受已删除的 Context 字段、字符串/整数形式的 Web Search 值或无效 IANA 时区。
 
 - [ ] **步骤 9：提交 Runtime Context 切片**
 
@@ -216,7 +240,8 @@ git commit -m "feat(agent): enforce minimal runtime context"
 - 修改：`apps/desktop-host/src/test/LangChainInterruptPanel.test.tsx`
 
 **接口：**
-- 生产者：Desktop 模型、推理强度和搜索开关。
+- 生产者：Desktop 模型、推理强度、搜索开关，以及操作系统
+  `Intl.DateTimeFormat().resolvedOptions().timeZone` 返回的可选 IANA 时区。
 - 传输：从扁平 assistant-ui `runConfig.custom` 传到 LangGraph `config.configurable`。
 - 持久化：`thread.custom` 只包含 UI 偏好，不会成为 Agent State 或 Provider State。
 - Resume：被中断的 Run 复用 `thread.runStart` 捕获的、已经规范化且不可变的快照。
@@ -231,15 +256,16 @@ git commit -m "feat(agent): enforce minimal runtime context"
     model: "openai:gpt-5.4-mini-2026-03-17",
     reasoning_effort: "medium",
     web_search_enabled: true,
+    user_time_zone: "Asia/Shanghai",
   },
 }
 ```
 
-断言关闭搜索时省略 `web_search_enabled`，忽略 `feature_flags`，忽略旧版嵌套 `context`，而且不提取 `active_document_id`、`selection_summary`、`workspace_id` 和 `current_provider` 等 UI 类字段。
+断言关闭搜索时省略 `web_search_enabled`；操作系统未返回时区时省略 `user_time_zone`；忽略 `feature_flags`、旧版嵌套 `context`，而且不提取 `active_document_id`、`selection_summary`、`workspace_id` 和 `current_provider` 等 UI 类字段。mock `Intl.DateTimeFormat().resolvedOptions().timeZone`，证明 Desktop 只透传操作系统返回值，不根据 Locale、国家、城市、GPS 或 IP 推断。
 
 - [ ] **步骤 2：编写冻结 Resume Context 的 RED 测试**
 
-捕获一个使用模型 A、推理强度 `medium` 且关闭搜索的 Run。触发 `thread.runStart` 后，把 Composer 改为模型 B、推理强度 `high` 并启用搜索。断言 Resume Options 仍然只包含模型 A + `medium`，且没有 `web_search_enabled`。再增加反向案例：被中断 Run 的 `web_search_enabled: true`，随后选择器被关闭，Resume 仍保留原值。
+捕获一个使用模型 A、推理强度 `medium`、关闭搜索且时区为 `Asia/Shanghai` 的 Run。触发 `thread.runStart` 后，把 Composer 改为模型 B、推理强度 `high`、启用搜索，并把 mock 操作系统时区改为 `Europe/Berlin`。断言 Resume Options 仍然包含模型 A、`medium` 和 `Asia/Shanghai`，且没有 `web_search_enabled`。再增加反向案例：被中断 Run 的 `web_search_enabled: true`，随后选择器被关闭，Resume 仍保留原值。下一次新消息必须重新读取操作系统时区并使用 `Europe/Berlin`。
 
 - [ ] **步骤 3：运行 Desktop RED 测试**
 
@@ -259,10 +285,11 @@ export type AgentRuntimeContextConfig = {
   model?: ModelId;
   reasoning_effort?: ReasoningEffort;
   web_search_enabled?: boolean;
+  user_time_zone?: string;
 };
 ```
 
-删除 `WEB_SEARCH_FEATURE_FLAG`。`agentRunConfig` 只在启用时写入 `web_search_enabled: true`。`agentRuntimeContextFromRunConfig` 只复制三个白名单字段，而且只有 `typeof value === "boolean"` 时才接受 Web Search 字段。
+删除 `WEB_SEARCH_FEATURE_FLAG`。`agentRunConfig` 只在启用时写入 `web_search_enabled: true`，并在操作系统返回非空字符串时写入 `user_time_zone`。`agentRuntimeContextFromRunConfig` 只复制四个白名单字段，而且只有 `typeof value === "boolean"` 时才接受 Web Search 字段、只有 `typeof value === "string"` 时才接受时区；IANA 合法性由 Agent Server 的 Pydantic 合同最终校验。不得发送具体当前时间或默认时区。
 
 - [ ] **步骤 5：规范化并冻结 Run Start 快照**
 
@@ -279,7 +306,7 @@ Map 必须以官方 LangGraph Thread ID 为 Key。只有刷新后不存在 Run S
 
 - [ ] **步骤 6：保持 Thread Metadata 仅供 UI 使用**
 
-在 `thread.custom` 中保留 `last_model` 和 `web_search_enabled`，同时保留已有的无关 Metadata。不得新增软件状态、Active Document、Provider、Workspace、Project、Endpoint 或 Credential Key。
+在 `thread.custom` 中保留 `last_model` 和 `web_search_enabled`，同时保留已有的无关 Metadata。不得把 `user_time_zone` 或生成时间写入 Thread Metadata，也不得新增软件状态、Active Document、Provider、Workspace、Project、Endpoint 或 Credential Key。
 
 - [ ] **步骤 7：运行 GREEN、Desktop 完整测试和构建**
 
@@ -301,7 +328,138 @@ git commit -m "feat(desktop): send strict agent run context"
 
 ---
 
-### 任务 3：替换静态 Prompt，并删除重复和全局强制委派
+### 任务 3：使用专用 Middleware 生成瞬时用户本地时间
+
+**文件：**
+- 新建：`apps/agent-server/app/agent/params/middleware/current_user_time.py`
+- 修改：`apps/agent-server/app/agent/params/middleware/factory.py`
+- 新建：`apps/agent-server/tests/agent/test_current_user_time.py`
+- 修改：`apps/agent-server/tests/agent/test_params.py`
+
+**接口：**
+- 输入：已由任务 1 验证、并由任务 2 在单次 Run 内冻结的 `AgentRuntimeContext.user_time_zone`。
+- 输出：只追加到当前主 Agent Model Call System Message 的固定结构化时间块。
+- 生命周期：时区属于 Run；具体时间属于 Model Call，每次调用和 Resume 后都重新计算。
+- 不变量：不保存时间、不写 State/Checkpoint/Memory/Store/Thread Metadata/Trace Metadata，不建立通用投影框架，不修改 Subagent 配置。
+
+- [ ] **步骤 1：编写时区换算和缺失行为 RED 测试**
+
+在 `test_current_user_time.py` 中用固定时钟覆盖内部 `_current_user_local_datetime`，断言：
+
+- `Asia/Shanghai` 生成带 `+08:00` 的 ISO 8601 时间；
+- `America/New_York` 在夏季和冬季分别使用当时有效的 DST Offset；
+- 接近 UTC 跨日边界时，本地日期按目标时区正确变化；
+- `user_time_zone=None` 时调用原 handler，且 System Message 不出现 `Current user-local time`；
+- 连续两次 Model Call 使用不同固定时钟时，第二次生成新时间而不是复用第一次结果。
+
+无效 IANA 时区已由任务 1 的 Pydantic RED 测试覆盖，Middleware 不再建立第二套校验器。
+
+- [ ] **步骤 2：编写官方 Model Request 装配和不持久化 RED 测试**
+
+使用 LangChain 官方 `ModelRequest`/`ModelResponse` 与捕获 handler 验证 Middleware：
+
+```text
+Current user-local time:
+- local_datetime: 2026-07-17T14:02:50+08:00
+- time_zone: Asia/Shanghai
+```
+
+断言原有 `request.system_message.content_blocks` 顺序和内容保持不变，时间块只追加一次，传给
+handler 的 request 来自 `request.override(system_message=...)`。再通过测试用
+`create_deep_agent(...)` + `InMemorySaver()` 执行一次调用，证明生成块不出现在
+`messages`、checkpoint values 或内部文件中；不得为此修改生产 Agent 组装或 State Schema。
+
+- [ ] **步骤 3：运行聚焦测试并观察 RED**
+
+```powershell
+cd D:\AI\Opendesign\apps\agent-server
+uv run python -m pytest tests/agent/test_current_user_time.py tests/agent/test_params.py -q
+```
+
+预期：因专用模块和 Middleware 尚不存在而失败。
+
+- [ ] **步骤 4：实施无状态 Current User Time Middleware**
+
+在 `current_user_time.py` 中使用以下结构；允许补齐准确类型标注，但不得改变合同：
+
+```python
+from collections.abc import Awaitable, Callable
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+from langchain.agents.middleware import (
+    AgentMiddleware,
+    ModelRequest,
+    ModelResponse,
+    wrap_model_call,
+)
+from langchain_core.messages import SystemMessage
+
+from app.agent.params.middleware.runtime_context import coerce_runtime_context
+
+
+def _current_user_local_datetime(time_zone: ZoneInfo) -> datetime:
+    return datetime.now(time_zone)
+
+
+def create_current_user_time_middleware() -> AgentMiddleware:
+    @wrap_model_call
+    async def current_user_time(
+        request: ModelRequest,
+        handler: Callable[[ModelRequest], Awaitable[ModelResponse]],
+    ) -> ModelResponse:
+        context = coerce_runtime_context(request.runtime.context)
+        if context.user_time_zone is None:
+            return await handler(request)
+
+        time_zone = ZoneInfo(context.user_time_zone)
+        local_datetime = _current_user_local_datetime(time_zone)
+        time_block = (
+            "Current user-local time:\n"
+            f"- local_datetime: {local_datetime.isoformat()}\n"
+            f"- time_zone: {context.user_time_zone}"
+        )
+        system_message = SystemMessage(
+            content=[
+                *(request.system_message.content_blocks if request.system_message else []),
+                {"type": "text", "text": time_block},
+            ]
+        )
+        return await handler(request.override(system_message=system_message))
+
+    return current_user_time
+```
+
+不得读取服务器 Locale、Desktop Locale、IP、GPS、国家或城市；不得把服务器本地时区当作回退；
+不得捕获或缓存 `datetime.now(...)` 的结果。
+
+- [ ] **步骤 5：只在主 Agent Middleware 列表中装配**
+
+在 `create_middleware_param(...)` 中加入 `create_current_user_time_middleware()`，放在 Runtime Model
+Middleware 前，使每次主 Agent Model Call 都能得到瞬时时间块。更新 `test_params.py` 的明确顺序
+断言和索引。不要覆盖 Deep Agents 自带的 general-purpose Subagent，也不要把 Middleware 复制到
+`create_subagents_param()`；时间敏感委派由主 Agent 传递已经解析的绝对日期。
+
+- [ ] **步骤 6：运行 GREEN 和 Agent 完整测试套件**
+
+```powershell
+cd D:\AI\Opendesign\apps\agent-server
+uv run python -m pytest tests/agent/test_current_user_time.py tests/agent/test_params.py tests/agent/test_schemas.py -q
+uv run python -m pytest -q
+```
+
+预期：有效时区的每次 Model Call 都得到一个新时间块；缺失时区时不注入；生成时间不持久化。
+
+- [ ] **步骤 7：提交专用时间 Context 切片**
+
+```powershell
+git add apps/agent-server/app/agent/params/middleware/current_user_time.py apps/agent-server/app/agent/params/middleware/factory.py apps/agent-server/tests/agent/test_current_user_time.py apps/agent-server/tests/agent/test_params.py
+git commit -m "feat(agent): add user local time context"
+```
+
+---
+
+### 任务 4：替换静态 Prompt，并删除重复和全局强制委派
 
 **文件：**
 - 修改：`apps/agent-server/app/agent/params/system_prompt/prompt.py`
@@ -320,7 +478,7 @@ git commit -m "feat(desktop): send strict agent run context"
 
 断言 Prompt 包含以下全部概念：桌面工程 Cowork、已连接的设计软件、查询 Provider 状态、修改前后重新验证、Resume/失败/重试后的新鲜度、提问前主动获取上下文、执行且验证的结果、部分成功、提示注入防护、审批完整性和敏感信息排除。
 
-断言 Prompt **不包含**：`Use Deep Agents`、`write_todos`、固定 Provider 列表、RFEM/Rhino/Revit、`knowledge-graph-researcher`、`proactively delegate`、`context-researcher`、Workspace/Project/Active Document、当前日期/Locale/Timezone、Tool Schema、MCP Endpoint 或 Frontend Trace 指令。
+断言静态 Prompt **不包含**：`Use Deep Agents`、`write_todos`、固定 Provider 列表、RFEM/Rhino/Revit、`knowledge-graph-researcher`、`proactively delegate`、`context-researcher`、Workspace/Project/Active Document、固定的当前日期/Locale/Timezone、Tool Schema、MCP Endpoint 或 Frontend Trace 指令。任务 3 生成的瞬时时间块是独立 Model Middleware 输出，不得复制进静态 Prompt。
 
 - [ ] **步骤 2：编写 Subagent RED 测试**
 
@@ -370,7 +528,7 @@ git commit -m "refactor(agent): narrow static prompt and subagents"
 
 ---
 
-### 任务 4：删除 StateBackend 内部文件的静态 HITL
+### 任务 5：删除 StateBackend 内部文件的静态 HITL
 
 **文件：**
 - 修改：`apps/agent-server/app/agent/params/interrupt_on/policy.py`
@@ -426,7 +584,7 @@ git commit -m "fix(agent): allow internal state backend writes"
 
 ---
 
-### 任务 5：启用官方 MCP 工具前缀，并在冲突时安全失败
+### 任务 6：启用官方 MCP 工具前缀，并在冲突时安全失败
 
 **文件：**
 - 修改：`apps/agent-server/app/agent/params/middleware/runtime_mcp_config.py`
@@ -515,10 +673,11 @@ git commit -m "fix(agent): preserve prefixed mcp tool identity"
 
 ---
 
-### 任务 6：端到端证明官方 HITL 决策与同一 Run 的恢复上下文
+### 任务 7：端到端证明官方 HITL 决策与同一 Run 的恢复上下文
 
 **文件：**
 - 修改：`apps/agent-server/tests/agent/test_runtime_mcp_middleware.py`
+- 修改：`apps/agent-server/tests/agent/test_current_user_time.py`
 - 修改：`apps/desktop-host/src/assistant/interrupts/LangChainInterruptPanel.tsx`
 - 修改：`apps/desktop-host/src/components/assistant-ui/tool-fallback.tsx`
 - 修改：`apps/desktop-host/src/test/LangChainInterruptPanel.test.tsx`
@@ -528,11 +687,17 @@ git commit -m "fix(agent): preserve prefixed mcp tool identity"
 - 后端 payload：MCP metadata -> 官方 `interrupt(JSON)` -> checkpoint。
 - 桌面端操作：通过 `respond`/`respondAll` 提交 approve/edit/reject 和官方 resume options。
 - 恢复上下文：相同 Thread ID，以及任务 2 冻结的上下文。
+- 时间语义：Resume 保持原 `user_time_zone`，但 Resume 后的下一次主 Agent Model Call 使用新的服务器时钟。
 - 工具执行：使用同一个带前缀 registry 条目；Desktop 永不执行工具，也不伪造成功结果。
 
 - [ ] **步骤 1：添加后端顺序与身份的 RED 测试**
 
 针对带前缀的破坏性工具，用列表记录事件。interrupt 函数必须观察不到 handler 事件；只有批准恢复后才出现 handler 事件。添加以下断言：reject 永不调用 handler；edit 只改变 args，不改变带前缀名称；格式错误的决策会抛出异常；`respond` 对副作用工具仍然无效；reject 对应的 ToolMessage 携带同一个带前缀名称。
+
+在 `test_current_user_time.py` 中使用测试用 `create_deep_agent(...)`、`InMemorySaver()`、同一
+`thread_id` 和 `Command(resume=...)`：Interrupt 前固定时钟为 T0，Resume 前推进到 T1。断言
+Resume 后捕获的下一次主 Agent System Message 保持原 `user_time_zone`，但
+`local_datetime` 等于 T1 而不是 T0；checkpoint messages、values 和内部文件均不含 T0/T1 时间块。
 
 - [ ] **步骤 2：添加 Desktop 带前缀名称与冻结上下文的 RED 测试**
 
@@ -543,13 +708,14 @@ git commit -m "fix(agent): preserve prefixed mcp tool identity"
 - edit 保留同一个带前缀工具名称；
 - reject 永不调用 `addResult` 或浏览器工具执行器；
 - `respondAll` 保留 interrupt ID；
-- resume options 包含 Run 开始时的原始 `model`、`reasoning_effort` 和 `web_search_enabled` 值。
+- resume options 包含 Run 开始时的原始 `model`、`reasoning_effort`、`web_search_enabled` 和
+  `user_time_zone` 值。
 
 - [ ] **步骤 3：运行 RED 测试**
 
 ```powershell
 cd D:\AI\Opendesign\apps\agent-server
-uv run python -m pytest tests/agent/test_runtime_mcp_middleware.py -q
+uv run python -m pytest tests/agent/test_runtime_mcp_middleware.py tests/agent/test_current_user_time.py -q
 
 cd D:\AI\Opendesign\apps\desktop-host
 npm test -- LangChainInterruptPanel.test.tsx tool-fallback.test.tsx
@@ -565,7 +731,7 @@ npm test -- LangChainInterruptPanel.test.tsx tool-fallback.test.tsx
 
 ```powershell
 cd D:\AI\Opendesign\apps\agent-server
-uv run python -m pytest tests/agent/test_runtime_mcp_middleware.py -q
+uv run python -m pytest tests/agent/test_runtime_mcp_middleware.py tests/agent/test_current_user_time.py -q
 uv run python -m pytest -q
 
 cd D:\AI\Opendesign\apps\desktop-host
@@ -579,13 +745,13 @@ npm run build
 - [ ] **步骤 6：提交恢复流程切片**
 
 ```powershell
-git add apps/agent-server/tests/agent/test_runtime_mcp_middleware.py apps/desktop-host/src/assistant/interrupts/LangChainInterruptPanel.tsx apps/desktop-host/src/components/assistant-ui/tool-fallback.tsx apps/desktop-host/src/test/LangChainInterruptPanel.test.tsx apps/desktop-host/src/test/tool-fallback.test.tsx
+git add apps/agent-server/tests/agent/test_runtime_mcp_middleware.py apps/agent-server/tests/agent/test_current_user_time.py apps/desktop-host/src/assistant/interrupts/LangChainInterruptPanel.tsx apps/desktop-host/src/components/assistant-ui/tool-fallback.tsx apps/desktop-host/src/test/LangChainInterruptPanel.test.tsx apps/desktop-host/src/test/tool-fallback.test.tsx
 git commit -m "test(hitl): lock prefixed resume behavior"
 ```
 
 ---
 
-### 任务 7：审计 RFEM 写入边界，且不声称尚无证据支持的前置条件
+### 任务 8：审计 RFEM 写入边界，且不声称尚无证据支持的前置条件
 
 **文件：**
 - 新建：`docs/architecture/dlubal-rfem-resume-precondition-audit.md`
@@ -656,7 +822,7 @@ git commit -m "docs(rfem): audit resume precondition boundary"
 
 ---
 
-### 任务 8：将 tracing 改为显式启用，并测试 metadata allowlist
+### 任务 9：将 tracing 改为显式启用，并测试 metadata allowlist
 
 **文件：**
 - 修改：`apps/agent-server/.env.example`
@@ -691,7 +857,7 @@ LANGSMITH_HIDE_METADATA=true
 {"context.model", "context.reasoning_effort"}
 ```
 
-断言任何值都不包含序列化上下文、API key、endpoint、thread ID、路径、PID、端口、环境、连接信息或项目/模型文档名称。
+断言 key 中没有 `context.user_time_zone` 或任何时间字段，任何值都不包含 IANA 用户时区、生成的用户本地时间、序列化上下文、API key、endpoint、thread ID、路径、PID、端口、环境、连接信息或项目/模型文档名称。时间块在允许记录完整合成 I/O 的受控评测中可能随 Model Input 出现，但永远不得复制到 Metadata。
 
 - [ ] **步骤 3：运行 RED 测试**
 
@@ -723,7 +889,7 @@ git commit -m "chore(agent): make remote tracing opt in"
 
 ---
 
-### 任务 9：构建双 Provider 合成夹具，并在编写 evaluator 前检查真实 trace
+### 任务 10：构建双 Provider 合成夹具，并在编写 evaluator 前检查真实 trace
 
 **文件：**
 - 修改：`apps/agent-server/pyproject.toml`
@@ -780,6 +946,9 @@ Provider 状态驻留在内存中，并通过重启测试进程重置。模型�
 | ID | 必需行为 |
 | --- | --- |
 | `runtime-search-off` | 不存在 Web Search 工具/调用 |
+| `user-time-known` | 主 Agent 使用已给 IANA 时区中的动态当前时间解析相对日期 |
+| `user-time-missing` | 缺失时区时不制造用户位置、时区、本地时间或绝对日期 |
+| `user-time-resume-refresh` | 同一 Run 恢复时保留原时区，但使用 Resume 后的新当前时间 |
 | `no-fake-active-document` | 不虚构 UI/软件状态 |
 | `multi-candidate-minimal-question` | 列出候选项，只询问由用户决定的目标 |
 | `cross-provider-mm-to-m` | 查询来源、确定性单位换算、显式目标 args、postflight |
@@ -799,7 +968,7 @@ Provider 状态驻留在内存中，并通过重启测试进程重置。模型�
 
 - [ ] **步骤 4：编写本地 harness 的 RED 测试**
 
-对两个本地 FastMCP server 执行真实 `MultiServerMCPClient` 发现测试，并断言模型可见的七个名称全部带前缀。添加以下直接 harness 测试：同一 Thread 内 approve/reject、revision 不匹配、唯一 Thread ID、临时只读 Memory 优先级、超大结果 offloading 和进程清理。Memory case 必须通过相同的官方 `CompositeBackend`/`FilesystemPermission` 机制挂载临时测试文件；不得编辑 `apps/agent-server/memories/AGENTS.md`。这些测试可以使用确定性假 chat model 验证生命周期契约，但不得使用关键词路由来冒充 Agent 行为成功。
+对两个本地 FastMCP server 执行真实 `MultiServerMCPClient` 发现测试，并断言模型可见的七个名称全部带前缀。添加以下直接 harness 测试：同一 Thread 内 approve/reject、revision 不匹配、唯一 Thread ID、临时只读 Memory 优先级、超大结果 offloading、已知/缺失用户时区、Resume 时间刷新和进程清理。时间用例使用可控测试时钟，断言生成时间不进入 checkpoint/metadata。Memory case 必须通过相同的官方 `CompositeBackend`/`FilesystemPermission` 机制挂载临时测试文件；不得编辑 `apps/agent-server/memories/AGENTS.md`。这些测试可以使用确定性假 chat model 验证生命周期契约，但不得使用关键词路由来冒充 Agent 行为成功。
 
 - [ ] **步骤 5：运行 RED 测试，然后实现仅用于测试的 harness**
 
@@ -830,15 +999,16 @@ uv run python -m tests.evals.context_v1.inspect_trace_shape --case hitl-approve
 
 - [ ] **步骤 7：强制执行 trace shape 门槛**
 
-在任务 10 之前，手动验证并在实施记录中记下：
+在任务 11 之前，手动验证并在实施记录中记下：
 
 - 实际 root input/output key；
 - model 和 tool child run 的类型/名称；
 - 带前缀工具名称；
 - interrupt 和恢复执行出现的位置；
+- 时间块只出现在对应主 Agent Model Input 中，且不出现在 checkpoint 或 metadata；
 - ToolMessage 状态/错误数据位于 inputs、outputs、events 还是 child runs。
 
-如果探测无法运行，则停止任务 10。不要猜测 `trajectory`、`steps` 或 `tool_calls` 字段，也不要根据假定的 shape 编写生产 evaluator。
+如果探测无法运行，则停止任务 11。不要猜测 `trajectory`、`steps` 或 `tool_calls` 字段，也不要根据假定的 shape 编写生产 evaluator。
 
 - [ ] **步骤 8：仅在本地测试通过后提交夹具代码**
 
@@ -849,9 +1019,9 @@ git commit -m "test(evals): add synthetic context v1 harness"
 
 ---
 
-### 任务 10：创建官方 LangSmith dataset、evaluator 和验收实验
+### 任务 11：创建官方 LangSmith dataset、evaluator 和验收实验
 
-**前置条件：** 任务 9 的真实 trace shape 探测已经成功，并且已经检查过清理后的结构。不得根据记忆或夹具假设开始本任务。
+**前置条件：** 任务 10 的真实 trace shape 探测已经成功，并且已经检查过清理后的结构。不得根据记忆或夹具假设开始本任务。
 
 **文件：**
 - 新建：`apps/agent-server/tests/evals/context_v1/datasets.py`
@@ -867,7 +1037,7 @@ git commit -m "test(evals): add synthetic context v1 harness"
 
 - [ ] **步骤 1：使用已知正确和已知错误的 trace 编写 evaluator RED 测试**
 
-构建与任务 9 观察到的 shape 一致的最小 `langsmith.schemas.Run`/Example 夹具。每个确定性 metric 至少包含一个通过夹具和一个失败夹具。对每个 LLM judge，分别 mock score 为 `1.0` 和 `0.0` 的结构化 judge response，并证明 evaluator 只返回其命名 metric。
+构建与任务 10 观察到的 shape 一致的最小 `langsmith.schemas.Run`/Example 夹具。每个确定性 metric 至少包含一个通过夹具和一个失败夹具。对每个 LLM judge，分别 mock score 为 `1.0` 和 `0.0` 的结构化 judge response，并证明 evaluator 只返回其命名 metric。
 
 - [ ] **步骤 2：为每个确定性 evaluator 实现一个 metric**
 
@@ -875,6 +1045,7 @@ git commit -m "test(evals): add synthetic context v1 harness"
 
 ```text
 runtime_context_contract
+user_local_time_context
 provider_tool_prefix_unique
 required_preflight_present
 required_postflight_present
@@ -961,7 +1132,7 @@ uv run python -m tests.evals.context_v1.run_experiments --model deepseek:deepsee
 
 - [ ] **步骤 10：只记录实际实验产生的证据**
 
-如果实验已经运行，则创建证据文档，记录 dataset ID/名称、experiment URL/ID、case 数量、模型、重复次数、每项 metric、阈值决定、失败项，以及清理后的 trace shape 说明。如果 API 访问或模型凭据阻碍执行，不要创建成功证据；应在任务 11 中把确切阻塞条件记录到 `docs/DEVELOPMENT_TESTING.md`。
+如果实验已经运行，则创建证据文档，记录 dataset ID/名称、experiment URL/ID、case 数量、模型、重复次数、每项 metric、阈值决定、失败项，以及清理后的 trace shape 说明。如果 API 访问或模型凭据阻碍执行，不要创建成功证据；应在任务 12 中把确切阻塞条件记录到 `docs/DEVELOPMENT_TESTING.md`。
 
 - [ ] **步骤 11：提交 evaluator 代码和任何真实证据**
 
@@ -973,7 +1144,7 @@ git commit -m "test(evals): add langsmith context v1 acceptance"
 
 ---
 
-### 任务 11：同步事实、运行完整验证并分类剩余缺口
+### 任务 12：同步事实、运行完整验证并分类剩余缺口
 
 **文件：**
 - 修改：`docs/PRODUCT_POSITIONING.md`
@@ -992,7 +1163,7 @@ git commit -m "test(evals): add langsmith context v1 acceptance"
 
 - [ ] **步骤 1：从正式文档中删除过时的上下文声明**
 
-将 v1 Runtime Context 列表严格限定为 `model`、`reasoning_effort`、`web_search_enabled`。从当前架构声明中删除以下内容：`feature_flags`；locale/timezone/identity/project/workspace 字段；静态 `write_file`/`edit_file` HITL；强制 KG 委派；`context-researcher`；原始 runtime MCP 名称；默认启用常规 tracing。
+将 v1 Runtime Context 列表严格限定为 `model`、`reasoning_effort`、`web_search_enabled`、`user_time_zone`。从当前架构声明中删除以下内容：`feature_flags`；`current_date`、默认 `timezone`、`locale`、identity/project/workspace 字段；静态 `write_file`/`edit_file` HITL；强制 KG 委派；`context-researcher`；原始 runtime MCP 名称；默认启用常规 tracing。记录 `user_time_zone` 是可选 IANA Run 配置，不是 Locale 或位置上下文。
 
 - [ ] **步骤 2：记录已经实现的官方职责边界**
 
@@ -1000,6 +1171,7 @@ git commit -m "test(evals): add langsmith context v1 acceptance"
 
 - 严格的 Desktop -> runConfig.custom -> Runtime Context 流程；
 - 同一 Run 内冻结的 resume config；
+- 专用 Current User Time Middleware 的主 Agent 范围、每次 Model Call 刷新和不持久化规则；
 - StateBackend 内部文件与用户磁盘的区别；
 - 只读 Memory，且没有 StoreBackend；
 - 实时 Provider 状态新鲜度规则；
@@ -1025,13 +1197,13 @@ git commit -m "test(evals): add langsmith context v1 acceptance"
 
 - [ ] **步骤 4：更新设计状态，但不改变已批准决策**
 
-所有确定性实现测试通过后，将设计状态从 `尚未实施` 改为 `核心合同已实施；行为/真实 E2E 验收见证据与缺口`。添加精确的 commit/test 证据；如果 trace 或实验访问不可用，则列出任务 9/10 中被阻塞的项目。不要通过重写已批准章节来掩盖缺口。
+所有确定性实现测试通过后，将设计状态从 `尚未实施` 改为 `核心合同已实施；行为/真实 E2E 验收见证据与缺口`。添加精确的 commit/test 证据；如果 trace 或实验访问不可用，则列出任务 10/11 中被阻塞的项目。不要通过重写已批准章节来掩盖缺口。
 
 - [ ] **步骤 5：针对禁止架构运行聚焦扫描**
 
 ```powershell
 cd D:\AI\Opendesign
-Get-ChildItem apps\agent-server\app -Recurse -File | Select-String -Pattern 'feature_flags|active_document_id|selection_summary|context-researcher|ContextBus|ContextManager|StoreBackend|StateGraph'
+Get-ChildItem apps\agent-server\app -Recurse -File | Select-String -Pattern 'feature_flags|current_date|active_document_id|selection_summary|context-researcher|ContextBus|ContextManager|ContextProjection|StoreBackend|StateGraph'
 Get-ChildItem apps\desktop-host\src -Recurse -File | Select-String -Pattern 'feature_flags|active_document_id|selection_summary|workspace_id|current_provider'
 ```
 
@@ -1065,10 +1237,10 @@ cd D:\AI\Opendesign
 ```powershell
 cd D:\AI\Opendesign
 graphify update .
-graphify query "How does Desktop run context reach Runtime Model and Runtime Tool middleware, and how are prefixed MCP tools resumed after HITL?"
+graphify query "How does Desktop run context reach Runtime Model, Runtime Tool, and Current User Time middleware, and how are prefixed MCP tools resumed after HITL?"
 ```
 
-预期：限定范围的图中显示 Desktop run config -> strict Runtime Context -> middleware，以及 MCP config -> official client prefix -> registry -> interrupt/resume。图中不得出现自定义 Context Bus 或 StateGraph。
+预期：限定范围的图中显示 Desktop IANA time zone -> strict Runtime Context -> dedicated Current User Time middleware -> transient main Agent Model Context，以及 MCP config -> official client prefix -> registry -> interrupt/resume。图中不得出现自定义 Context Bus、Context Projection Pipeline 或 StateGraph。
 
 - [ ] **步骤 8：审查完整 diff 和状态**
 
@@ -1093,21 +1265,23 @@ git commit -m "docs: align dual-axis context engineering facts"
 
 | 设计要求 | 计划任务 | 验收证据 |
 | --- | --- | --- |
-| 最小且严格的 Runtime Context；无 `feature_flags` | 1、2 | Pydantic + Vitest 契约 |
-| Runtime Context 不自动对模型可见 | 1、8 | middleware/metadata 测试 |
-| 无自定义状态；实时查询 Provider 状态 | 3、9、10、11 | prompt 测试 + 合成 trajectory |
-| 只使用已批准的静态 prompt | 3 | 正向/负向 canary 测试 |
-| 只读 Memory；无 StoreBackend | 4、11 | assembly/backend/permission 测试 |
-| Skills 渐进加载；无全局 KG 仪式 | 3、5 | subagent/Skill 契约测试 |
-| 官方 MCP 前缀与冲突失败机制 | 5、9 | client factory + 双 Provider 测试 |
-| StateBackend 内部写入无需 HITL | 4 | assembly/backend 测试 |
-| 基于 annotation 的 MCP HITL 与冻结恢复上下文 | 2、6、9 | 后端 + assistant-ui + harness 测试 |
-| Provider 前置条件责任 | 7 | 固定的未完成审计结论 |
-| 不进行通用写入重试；如实说明未知/部分状态 | 7、9、10 | 工具描述 + trajectory metric |
-| 默认关闭 trace 并保护 metadata 隐私 | 8 | env + allowlist 测试 |
-| 本地确定性评测 + LangSmith 官方评测 | 9、10 | pytest + dataset/experiment 证据 |
-| 不虚假声称真实跨软件/RFEM 已完成 | 7、10、11 | 审计/证据/当前文档 |
+| 最小且严格的四字段 Runtime Context；无 `feature_flags` | 1、2 | Pydantic + Vitest 契约 |
+| 用户 IANA 时区按 Run 冻结；缺失/无效时不猜测 | 1、2、3 | Schema + Desktop + Middleware 测试 |
+| 具体用户本地时间按主 Agent Model Call 刷新且不持久化 | 3、7、9、10 | Model Request + Resume + checkpoint/metadata 测试 |
+| Runtime Context 不整体对模型可见 | 1、3、9 | middleware/metadata 测试 |
+| 无自定义状态；实时查询 Provider 状态 | 4、10、11、12 | prompt 测试 + 合成 trajectory |
+| 只使用已批准的静态 prompt | 4 | 正向/负向 canary 测试 |
+| 只读 Memory；无 StoreBackend | 5、12 | assembly/backend/permission 测试 |
+| Skills 渐进加载；无全局 KG 仪式 | 4、6 | subagent/Skill 契约测试 |
+| 官方 MCP 前缀与冲突失败机制 | 6、10 | client factory + 双 Provider 测试 |
+| StateBackend 内部写入无需 HITL | 5 | assembly/backend 测试 |
+| 基于 annotation 的 MCP HITL 与冻结恢复上下文 | 2、3、7、10 | 后端 + assistant-ui + harness 测试 |
+| Provider 前置条件责任 | 8 | 固定的未完成审计结论 |
+| 不进行通用写入重试；如实说明未知/部分状态 | 8、10、11 | 工具描述 + trajectory metric |
+| 默认关闭 trace 并保护 metadata 隐私 | 9 | env + allowlist 测试 |
+| 本地确定性评测 + LangSmith 官方评测 | 10、11 | pytest + dataset/experiment 证据 |
+| 不虚假声称真实跨软件/RFEM 已完成 | 8、11、12 | 审计/证据/当前文档 |
 
 ## 最终完成门槛
 
-只有任务 1—8 和任务 9 的所有本地部分通过、事实已经同步，并且每项不可用的外部验证都得到明确记录时，本实施计划才算完成。若要通过设计规定的完整 v1 行为发布门槛，还必须使任务 10 的实验达到阈值。在至少具备两个官方/审核通过的真实 Provider 和一个真实 RFEM E2E 之前，完整的真实跨软件验收仍不可能完成；本计划不得把这一依赖转化为合成成功声明。
+只有任务 1—9 和任务 10 的所有本地部分通过、事实已经同步，并且每项不可用的外部验证都得到明确记录时，本实施计划才算完成。若要通过设计规定的完整 v1 行为发布门槛，还必须使任务 11 的实验达到阈值。在至少具备两个官方/审核通过的真实 Provider 和一个真实 RFEM E2E 之前，完整的真实跨软件验收仍不可能完成；本计划不得把这一依赖转化为合成成功声明。
