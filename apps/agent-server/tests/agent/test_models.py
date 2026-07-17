@@ -267,6 +267,65 @@ async def test_runtime_model_middleware_records_selection_in_runnable_metadata(m
 
 
 @pytest.mark.asyncio
+async def test_runtime_model_middleware_metadata_allowlist_excludes_full_runtime_context(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config: dict[str, object] = {"metadata": {}}
+
+    class FakeModel:
+        def bind(self, **kwargs):
+            del kwargs
+            return self
+
+    middleware = create_runtime_model_middleware(
+        MODEL_ENV,
+        logging.getLogger("test"),
+    )
+    monkeypatch.setattr(runtime_model, "create_model", lambda *_: FakeModel())
+    monkeypatch.setattr(runtime_model, "get_config", lambda: config)
+
+    class FakeRequest:
+        runtime = Runtime(
+            context=AgentRuntimeContext(
+                model="openai:gpt-5.4-2026-03-05",
+                reasoning_effort="low",
+                web_search_enabled=True,
+                user_time_zone="America/New_York",
+            )
+        )
+
+        def override(self, **kwargs):
+            return kwargs
+
+    async def handler(request):
+        return request
+
+    await middleware.awrap_model_call(FakeRequest(), handler)
+
+    metadata = config["metadata"]
+    assert isinstance(metadata, dict)
+    assert set(metadata).issubset(
+        {"context.model", "context.reasoning_effort"}
+    )
+    assert "context.user_time_zone" not in metadata
+    assert all("time" not in key.lower() for key in metadata)
+    rendered = repr(metadata)
+    for forbidden in (
+        "America/New_York",
+        "2026-07-17T14:02:50-04:00",
+        "user_time_zone",
+        "web_search_enabled",
+        "api-key",
+        "http://endpoint.example",
+        "thread-id",
+        "C:\\workspace",
+        "process-id",
+        "localhost:8765",
+    ):
+        assert forbidden not in rendered
+
+
+@pytest.mark.asyncio
 async def test_runtime_model_middleware_binds_deepseek_reasoning_effort(monkeypatch: pytest.MonkeyPatch) -> None:
     config = {"metadata": {}}
 

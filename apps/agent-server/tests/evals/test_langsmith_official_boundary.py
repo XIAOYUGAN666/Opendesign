@@ -21,6 +21,9 @@ def test_agent_server_keeps_langsmith_as_external_official_integration() -> None
     pyproject = (AGENT_SERVER_ROOT / "pyproject.toml").read_text(encoding="utf-8")
 
     assert "langsmith>=0.3.0" in pyproject
-    assert "LANGSMITH_TRACING=true" in env_example
+    assert "LANGSMITH_TRACING=false" in env_example
     assert "LANGSMITH_API_KEY=" in env_example
-    assert "LANGSMITH_PROJECT=" in env_example
+    assert "LANGSMITH_PROJECT=opendesign-agent-local" in env_example
+    assert "LANGSMITH_HIDE_INPUTS=true" in env_example
+    assert "LANGSMITH_HIDE_OUTPUTS=true" in env_example
+    assert "LANGSMITH_HIDE_METADATA=true" in env_example
