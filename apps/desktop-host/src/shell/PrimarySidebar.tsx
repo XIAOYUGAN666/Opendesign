@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type RefObject } from "react";
 import { ThreadList } from "@/components/assistant-ui/thread-list";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,10 +14,19 @@ import {
   PlugIcon,
   PlusIcon,
   SettingsIcon,
-  UserCircleIcon,
 } from "lucide-react";
 
-export function PrimarySidebar() {
+type PrimarySidebarProps = {
+  settingsOpen: boolean;
+  onOpenSettings: () => void;
+  settingsButtonRef: RefObject<HTMLButtonElement | null>;
+};
+
+export function PrimarySidebar({
+  settingsOpen,
+  onOpenSettings,
+  settingsButtonRef,
+}: PrimarySidebarProps) {
   const navigation = useAppNavigation();
   const aui = useAui();
   const [historyOpen, setHistoryOpen] = useState(true);
@@ -85,21 +94,16 @@ export function PrimarySidebar() {
         </Collapsible>
       </div>
 
-      <div className="border-t p-2">
+      <div className="shrink-0 border-t p-2">
         <Button
+          ref={settingsButtonRef}
           type="button"
           variant="ghost"
+          aria-expanded={settingsOpen}
           className="h-8 w-full justify-start gap-2 rounded-md px-2.5 text-sm font-normal"
+          onClick={onOpenSettings}
         >
-          <UserCircleIcon className="size-4" />
-          用户资料
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          className="h-8 w-full justify-start gap-2 rounded-md px-2.5 text-sm font-normal"
-        >
-          <SettingsIcon className="size-4" />
+          <SettingsIcon className="size-4" aria-hidden="true" />
           设置
         </Button>
       </div>

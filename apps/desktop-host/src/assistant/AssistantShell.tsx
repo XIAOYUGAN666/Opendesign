@@ -1,10 +1,11 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useAui, useAuiState } from "@assistant-ui/react";
 import { DeepAgentTodoList } from "@/assistant/todoList/DeepAgentTodoList";
 import { ThreadView } from "@/assistant/ThreadView";
 import { PluginCatalogSidebar } from "@/plugins/PluginCatalogSidebar";
 import { PluginDetailsView } from "@/plugins/PluginDetailsView";
 import { PrimarySidebar } from "@/shell/PrimarySidebar";
+import { SettingsDialog } from "@/settings/SettingsDialog";
 import { WindowTitleBar } from "@/shell/WindowTitleBar";
 import { useMcpServerManager } from "@/mcp/McpServerManagerProvider";
 import { useAppNavigation } from "@/navigation/AppNavigation";
@@ -17,6 +18,8 @@ export function AssistantShell({
   const navigation = useAppNavigation();
   const manager = useMcpServerManager();
   const aui = useAui();
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsButtonRef = useRef<HTMLButtonElement>(null);
   const mainThreadId = useAuiState((s) => s.threads.mainThreadId);
   const location = navigation.location;
   const selectedPluginId =
@@ -38,7 +41,13 @@ export function AssistantShell({
     <div className="app-shell bg-background text-foreground flex h-dvh min-h-0 flex-col overflow-hidden">
       <WindowTitleBar />
       <div className="app-body flex min-h-0 flex-1 overflow-hidden">
-        {navigation.sidebarOpen ? <PrimarySidebar /> : null}
+        {navigation.sidebarOpen ? (
+          <PrimarySidebar
+            settingsOpen={settingsOpen}
+            onOpenSettings={() => setSettingsOpen(true)}
+            settingsButtonRef={settingsButtonRef}
+          />
+        ) : null}
         {location.surface === "plugins" ? (
           <PluginCatalogSidebar
             selectedPluginId={selectedPluginId}
@@ -56,6 +65,11 @@ export function AssistantShell({
           )}
         </section>
       </div>
+      <SettingsDialog
+        open={settingsOpen}
+        onOpenChange={setSettingsOpen}
+        returnFocusRef={settingsButtonRef}
+      />
     </div>
   );
 }

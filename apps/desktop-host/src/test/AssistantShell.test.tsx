@@ -1,8 +1,9 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { AssistantShell } from "../assistant/AssistantShell";
 import { AppNavigationProvider } from "../navigation/AppNavigation";
+import { ThemeProvider } from "../theme/ThemeProvider";
 
 const mocks = vi.hoisted(() => ({
   window: {
@@ -82,9 +83,11 @@ describe("AssistantShell", () => {
   it("switches between chat and plugin workspace while preserving shell controls", async () => {
     const user = userEvent.setup();
     render(
-      <AppNavigationProvider>
-        <AssistantShell composerToolbar={<div>MCP 工具</div>} />
-      </AppNavigationProvider>,
+      <ThemeProvider>
+        <AppNavigationProvider>
+          <AssistantShell composerToolbar={<div>MCP 工具</div>} />
+        </AppNavigationProvider>
+      </ThemeProvider>,
     );
 
     expect(screen.getByRole("banner", { name: "窗口控制栏" })).toBeInTheDocument();
@@ -92,6 +95,18 @@ describe("AssistantShell", () => {
     expect(screen.queryByRole("navigation", { name: "插件目录" })).not.toBeInTheDocument();
     expect(screen.getByLabelText("智能体线程")).toBeInTheDocument();
     expect(screen.getByText("MCP 工具")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "设置" }));
+    expect(screen.getByRole("dialog", { name: "设置" })).toBeInTheDocument();
+    expect(screen.getByLabelText("智能体线程")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "关闭设置" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "设置" })).toHaveFocus(),
+    );
 
     await user.click(screen.getByRole("button", { name: "插件" }));
 
