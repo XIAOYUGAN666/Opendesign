@@ -6,17 +6,20 @@ import { McpServerManagerProvider } from "./mcp/McpServerManagerProvider";
 import {
   AppNavigationProvider,
 } from "./navigation/AppNavigation";
+import { ThemeProvider } from "./theme/ThemeProvider";
 
 export function App() {
   return (
-    <RuntimeProvider>
-      <AgentServerAutostart />
-      <McpServerManagerProvider>
-        <AppNavigationProvider>
-          <DesktopApp />
-        </AppNavigationProvider>
-      </McpServerManagerProvider>
-    </RuntimeProvider>
+    <ThemeProvider>
+      <RuntimeProvider>
+        <AgentServerAutostart />
+        <McpServerManagerProvider>
+          <AppNavigationProvider>
+            <DesktopApp />
+          </AppNavigationProvider>
+        </McpServerManagerProvider>
+      </RuntimeProvider>
+    </ThemeProvider>
   );
 }
 
