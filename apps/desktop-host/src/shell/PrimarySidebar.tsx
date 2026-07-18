@@ -30,7 +30,7 @@ export function PrimarySidebar() {
   return (
     <nav
       aria-label="主导航"
-      className="primary-sidebar flex w-[var(--primary-sidebar-width)] shrink-0 flex-col border-r bg-muted/30"
+      className="primary-sidebar flex w-[var(--primary-sidebar-width)] shrink-0 flex-col border-r bg-chrome text-chrome-foreground"
     >
       <div className="flex min-h-0 flex-1 flex-col gap-1 p-2">
         <Button

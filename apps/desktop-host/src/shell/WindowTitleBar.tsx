@@ -23,7 +23,7 @@ export function WindowTitleBar() {
     <header
       aria-label="窗口控制栏"
       data-tauri-drag-region
-      className="app-titlebar flex h-10 shrink-0 items-center justify-between bg-background text-foreground"
+      className="app-titlebar flex h-10 shrink-0 items-center justify-between bg-chrome text-chrome-foreground"
     >
       <div className="flex h-full items-center px-2">
         <TitleBarButton aria-label={sidebarLabel} onClick={navigation.toggleSidebar}>

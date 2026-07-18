@@ -18,7 +18,7 @@ export function PluginCatalogSidebar({
   return (
     <nav
       aria-label="插件目录"
-      className="plugin-catalog-sidebar flex w-[var(--plugin-sidebar-width)] shrink-0 flex-col border-r bg-background"
+      className="plugin-catalog-sidebar flex w-[var(--plugin-sidebar-width)] shrink-0 flex-col border-r bg-chrome text-chrome-foreground"
     >
       <div className="border-b px-4 py-3">
         <h2 className="text-sm font-medium">插件</h2>
