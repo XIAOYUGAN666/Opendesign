@@ -18,6 +18,11 @@ describe("desktop theme style contract", () => {
     expect(css).not.toContain("@media (prefers-color-scheme: dark)");
   });
 
+  it("keeps the light chrome surfaces near white with a restrained cool tint", () => {
+    expect(css).toContain("--chrome: oklch(0.982 0.005 248)");
+    expect(css).toContain("--chrome-muted: oklch(0.945 0.006 248)");
+  });
+
   it("uses the chrome surface on the title and left navigation areas", () => {
     expect(titleBar).toContain("bg-chrome");
     expect(primarySidebar).toContain("bg-chrome");

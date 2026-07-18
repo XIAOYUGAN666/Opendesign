@@ -7,7 +7,10 @@
   - `C:/Users/我爱小~1/AppData/Local/Temp/codex-clipboard-02ed20be-45c6-4310-b7c0-fe209344ef0a.png` — Codex Desktop light-surface hierarchy reference.
 - Browser-rendered implementation:
   - `D:/AI/Opendesign/apps/desktop-host/output/playwright/theme-light-settings-1440x819.png`
+  - `D:/AI/Opendesign/apps/desktop-host/output/playwright/theme-light-settings-whiter-1440x819.png`
+  - `D:/AI/Opendesign/apps/desktop-host/output/playwright/theme-light-settings-whiter-1440x900.png`
   - `D:/AI/Opendesign/apps/desktop-host/output/playwright/theme-light-workspace-2560x1393.png`
+  - `D:/AI/Opendesign/apps/desktop-host/output/playwright/theme-light-workspace-whiter-2560x1393.png`
   - `D:/AI/Opendesign/apps/desktop-host/output/playwright/theme-dark-settings-1440x900.png`
   - `D:/AI/Opendesign/apps/desktop-host/output/playwright/theme-dark-workspace-1440x900.png`
   - `D:/AI/Opendesign/apps/desktop-host/output/playwright/theme-dark-settings-620x800.png`
@@ -18,8 +21,9 @@
 
 ## Full-view comparison evidence
 
-- The settings comparison used the Claude screenshot and the 1440×819 implementation capture in the same comparison input. The implementation preserves the centered modal, dimmed/blurred workspace, rounded bordered frame, fixed left navigation, right content surface, top-right close control, and compact neutral control density. The implementation intentionally contains only `外观`, as required by the approved scope.
-- The workspace comparison used the Codex screenshot and the 2560×1393 implementation capture in the same comparison input. Both use a white main workspace with cooler white-blue titlebar/sidebar chrome. The implementation preserves its existing OpenDesign navigation and composer rather than cloning unrelated Codex content.
+- The settings comparison used the Claude screenshot and the updated 1440×819 implementation capture in the same comparison input. The implementation preserves the centered modal, dimmed/blurred workspace, rounded bordered frame, fixed left navigation, right content surface, top-right close control, and compact neutral control density. Its left navigation is now nearer white with a restrained cool tint, and the implementation intentionally contains only `外观`, as required by the approved scope.
+- The workspace comparison used the Codex screenshot and the updated 2560×1393 implementation capture in the same comparison input. Both use a white main workspace with restrained near-white titlebar/sidebar chrome. The implementation preserves its existing OpenDesign navigation and composer rather than cloning unrelated Codex content.
+- The previous and updated 2560×1393 implementation captures were also compared in the same input. The updated chrome is visibly brighter and less blue while its boundary against the pure-white workspace remains readable.
 - The 1440×900 dialog measured 960×700 with computed grid columns `220px 738px`; the close button occupied x=1155…1187 inside the right pane. These match the approved component contract.
 - The 620×800 dialog measured 596×776 at x=12/y=12, with a single 594px column and `bodyScrollWidth === htmlScrollWidth === 620`, so no horizontal overflow was present.
 
@@ -31,7 +35,7 @@ Separate crops were not needed because the full-resolution 1440×819 settings im
 
 - Fonts and typography: the implementation uses the product's existing system sans stack, with restrained 12–18px UI hierarchy and weights consistent with the source. No clipping, unwanted wrapping, or truncation appeared at either viewport.
 - Spacing and layout rhythm: dialog centering, 220px navigation proportion, content padding, theme-card spacing, radii, border weight, and close-button placement are internally consistent. The source dialog is slightly taller because it contains many settings; the implementation's 700px height is the approved single-setting contract.
-- Colors and visual tokens: light main content is white, chrome is cool white-blue, and the selected card uses a quiet neutral fill. Dark mode preserves the hierarchy with darker chrome and a slightly lighter main surface; contrast remains clear without glare.
+- Colors and visual tokens: light main content is white; chrome uses `oklch(0.982 0.005 248)` for a near-white surface with only a restrained cool tint, while `chrome-muted` remains distinct at `oklch(0.945 0.006 248)`. Dark mode is unchanged and preserves the hierarchy with darker chrome and a slightly lighter main surface.
 - Image quality and asset fidelity: the target contains no raster content that must be recreated. Visible controls use the project's Lucide icon dependency, with no placeholder graphics, CSS drawings, emoji, or handcrafted SVG assets.
 - Copy and content: `设置`, `外观`, `主题`, `跟随系统`, `浅色`, and `深色` match the approved Chinese scope. Unrequested Claude sections are intentionally absent.
 
@@ -51,6 +55,7 @@ Separate crops were not needed because the full-resolution 1440×819 settings im
 ## Comparison history
 
 - Initial comparison: no actionable P0/P1/P2 issue found, so no corrective visual iteration was required.
+- Whiter chrome iteration: reduced light chrome chroma from `0.012` to `0.005` and raised lightness from `0.972` to `0.982`; the before/after and Codex-reference comparisons found no actionable P0/P1/P2 mismatch.
 
 ## Implementation checklist
 

@@ -61,9 +61,9 @@
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
-  --chrome: oklch(0.972 0.012 248);
+  --chrome: oklch(0.982 0.005 248);
   --chrome-foreground: oklch(0.205 0.012 255);
-  --chrome-muted: oklch(0.93 0.014 248);
+  --chrome-muted: oklch(0.945 0.006 248);
 }
 
 .dark {

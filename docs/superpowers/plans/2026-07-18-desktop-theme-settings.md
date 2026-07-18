@@ -13,7 +13,7 @@
 - The only theme modes are the exact values `system`, `light`, and `dark`; the default is `system`.
 - Persist the selected mode only under `localStorage` key `opendesign.theme`.
 - Apply the resolved theme with `<html class="dark" data-theme="dark">` or `<html data-theme="light">` before React renders.
-- In light mode, the workspace and conversation remain white while the left and top chrome use a slightly darker cool white-blue.
+- In light mode, the workspace and conversation remain white while the left and top chrome use a slightly darker near-white cool gray.
 - In dark mode, every surface becomes neutral dark gray; the main workspace stays slightly lighter than the side and top chrome.
 - The sidebar footer contains one functional `设置` button and no `用户资料` placeholder.
 - Settings is a modal overlay, not a third `AppNavigation` surface, route, thread field, or Tauri command.
@@ -662,9 +662,9 @@ Extend `@theme inline` in `apps/desktop-host/src/index.css` with:
 Add these variables to `:root`, keeping the existing radius and width variables:
 
 ```css
-  --chrome: oklch(0.972 0.012 248);
+  --chrome: oklch(0.982 0.005 248);
   --chrome-foreground: oklch(0.205 0.012 255);
-  --chrome-muted: oklch(0.93 0.014 248);
+  --chrome-muted: oklch(0.945 0.006 248);
 ```
 
 Replace the entire `@media (prefers-color-scheme: dark) { :root { ... } }` block with this top-level class block:
@@ -1454,7 +1454,7 @@ At 620×800 capture the settings dialog and confirm the single-column layout. Ke
 
 - [ ] **Step 4: Run source-to-implementation visual comparison**
 
-Invoke `product-design:image-to-code` for its source-to-implementation comparison loop. If any listed reference path no longer exists, stop and ask the user to reattach that image; do not recreate it from memory. Compare the user-provided Claude settings screenshot against the settings-dialog capture, and the Codex screenshot against the light workspace capture, in matched side-by-side inputs. Check dialog placement, 220px navigation proportion, white/white-blue hierarchy, dark surface ordering, padding, radii, border weight, close-button position, overlay strength, label alignment, and absence of horizontal overflow.
+Invoke `product-design:image-to-code` for its source-to-implementation comparison loop. If any listed reference path no longer exists, stop and ask the user to reattach that image; do not recreate it from memory. Compare the user-provided Claude settings screenshot against the settings-dialog capture, and the Codex screenshot against the light workspace capture, in matched side-by-side inputs. Check dialog placement, 220px navigation proportion, white/near-white chrome hierarchy, dark surface ordering, padding, radii, border weight, close-button position, overlay strength, label alignment, and absence of horizontal overflow.
 
 Expected: the implementation matches the explicit dimensions, token relationships, spacing, and responsive behavior in Tasks 3–5 with no material mismatch. If the comparison fails, record the exact mismatched element and measured/visible delta, stop this plan, and write a focused corrective plan before mutating production code. Do not improvise a redesign of chat, plugins, composer, or messages.
 
@@ -1548,7 +1548,7 @@ git commit -m "docs: record desktop theme settings"
 - [ ] `跟随系统`, `浅色`, and `深色` are visible native radio choices with checked semantics.
 - [ ] Theme changes apply immediately, persist under `opendesign.theme`, and restore before React paints.
 - [ ] System mode tracks Windows changes; explicit modes ignore them.
-- [ ] Light workspace/conversation surfaces are white and chrome surfaces are cool white-blue.
+- [ ] Light workspace/conversation surfaces are white and chrome surfaces are a restrained near-white cool gray.
 - [ ] Dark mode applies to every surface while keeping main content slightly lighter than chrome.
 - [ ] Button, Escape, backdrop, focus trap, and focus return behaviors work.
 - [ ] Settings does not alter navigation history, selected thread/plugin, runtime config, or backend state.
