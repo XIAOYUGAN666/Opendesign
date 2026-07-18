@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-07-15
+Last Updated: 2026-07-18
 
 本文档描述当前 Windows 桌面智能体主线闭环。后端主线已经迁到 LangGraph Agent Server + Deep Agents：Desktop Host / assistant-ui 表达用户意图和展示状态，Tauri 管理本地 MCP server 生命周期，Agent Server 导出的 `agent` 是通过 `create_deep_agent(...)` 组装的 LangChain OSS mainline。
 
@@ -71,6 +71,10 @@ Desktop Host 侧的本地 MCP server 生命周期管理不得替代 Agent Server
 - assistant-ui `MessageRepository` 是分支唯一事实源。普通流式回答从第一份非乐观 Assistant 快照开始必须保持稳定 message ID；乐观占位由官方 runtime 回收，编辑和重新生成才能形成真实兄弟分支。运行期间不隐藏真实 BranchPicker，只禁用切换。
 - Deep Agents todo list 来自 LangChain stream state 的 `todos`，frontend 不维护自研 todo store。
 - interrupt resume 使用 `@assistant-ui/react-langchain` 的 interrupt hooks 和 LangGraph SDK `Command` payload 的 `resume` 语义。ToolFallback approval 不得用 synthetic `ToolMessage` / `addResult("Approved by user")` 代替 HITL resume；LangGraph HITL 必须通过 `respond` / `respondAll` 提交 `{ decisions: [...] }`，并在 resume options 中继续携带 `runConfig.custom` 对应的 `config.configurable`。Desktop 在 `thread.runStart` 时按 assistant-ui thread 记录该次有效 `runConfig`，HITL resume 优先使用该快照；仅在应用刷新后没有快照时才回退当前 composer 配置。
+- Desktop Host 提供 `system | light | dark` 三态本地主题和模态设置浮层。主题偏好只保存在 renderer
+  的 `localStorage`，通过 `<html>` 的 resolved theme class 驱动语义颜色 token；`system` 监听 Windows
+  color-scheme。设置浮层不属于 `AppNavigation` surface，主题不进入 assistant-ui runtime、LangGraph
+  thread/custom metadata、runtime context、Tauri process state、Agent Server config 或 MCP config。
 
 ### MCP Server 控制面边界
 

@@ -636,3 +636,26 @@ cargo check
 ```
 
 `mcp_server_runtime_tests` currently compiles but its test binary exits before assertions with Windows `STATUS_ENTRYPOINT_NOT_FOUND`; process-tree descendant E2E remains blocked rather than passed.
+
+### Desktop 三态主题与设置浮层（2026-07-18）
+
+已执行：
+
+```powershell
+cd apps\desktop-host
+npm test
+# 37 test files, 121 tests passed
+
+npm run build
+# passed; Vite emitted existing large chunk warnings
+```
+
+- `system`、`light`、`dark` 的恢复、持久化、DOM class 与系统媒体查询监听由自动化测试覆盖；
+- 浅色/深色聊天页和设置浮层已按 1440×900 检查，窄屏设置布局已按 620×800 检查；
+- 设置按钮、关闭按钮、Escape、焦点返回、侧栏折叠与聊天/插件 surface 保持行为已通过浏览器交互验证；
+- 浏览器中已用 color-scheme media emulation 验证 `system` 跟随和显式模式不跟随；未通过 shell
+  改动 Windows 系统主题，因此真实 Windows 外观切换仍需用户在系统设置中人工复核；
+- 视觉对比使用用户提供的 Claude Desktop 设置参考和 Codex Desktop 浅色参考，结果记录在根目录
+  `design-qa.md`，最终结果为 `passed`；
+- 浏览器单独预览时控制台存在缺少 favicon 和本地 Agent Server 未运行导致的
+  `127.0.0.1:2024/threads/search` 连接失败；这些既有预览环境问题未影响主题/设置交互与视觉取证。
