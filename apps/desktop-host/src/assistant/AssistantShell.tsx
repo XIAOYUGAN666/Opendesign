@@ -40,7 +40,7 @@ export function AssistantShell({
   return (
     <div className="app-shell bg-background text-foreground flex h-dvh min-h-0 flex-col overflow-hidden">
       <WindowTitleBar />
-      <div className="app-body flex min-h-0 flex-1 overflow-hidden">
+      <div className="app-body bg-chrome flex min-h-0 flex-1 overflow-hidden">
         {navigation.sidebarOpen ? (
           <PrimarySidebar
             settingsOpen={settingsOpen}
@@ -54,7 +54,7 @@ export function AssistantShell({
             onSelectPlugin={navigation.openPlugin}
           />
         ) : null}
-        <section className="min-w-0 flex-1">
+        <section className="min-w-0 flex-1 overflow-hidden rounded-tl-xl bg-background">
           {location.surface === "plugins" ? (
             <PluginDetailsView pluginId={selectedPluginId} />
           ) : (

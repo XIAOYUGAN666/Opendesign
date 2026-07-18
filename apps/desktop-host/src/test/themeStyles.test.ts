@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const css = readFileSync("src/index.css", "utf8");
+const assistantShell = readFileSync("src/assistant/AssistantShell.tsx", "utf8");
 const titleBar = readFileSync("src/shell/WindowTitleBar.tsx", "utf8");
 const primarySidebar = readFileSync("src/shell/PrimarySidebar.tsx", "utf8");
 const pluginSidebar = readFileSync(
@@ -27,5 +28,14 @@ describe("desktop theme style contract", () => {
     expect(titleBar).toContain("bg-chrome");
     expect(primarySidebar).toContain("bg-chrome");
     expect(pluginSidebar).toContain("bg-chrome");
+  });
+
+  it("rounds the workspace top-left corner over the chrome shell", () => {
+    expect(assistantShell).toContain(
+      'className="app-body bg-chrome flex min-h-0 flex-1 overflow-hidden"',
+    );
+    expect(assistantShell).toContain(
+      'className="min-w-0 flex-1 overflow-hidden rounded-tl-xl bg-background"',
+    );
   });
 });
