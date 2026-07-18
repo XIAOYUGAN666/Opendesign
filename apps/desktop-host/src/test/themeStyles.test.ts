@@ -30,12 +30,12 @@ describe("desktop theme style contract", () => {
     expect(pluginSidebar).toContain("bg-chrome");
   });
 
-  it("rounds the workspace top-left corner over the chrome shell", () => {
+  it("draws the workspace separation on its rounded outer edge", () => {
     expect(assistantShell).toContain(
-      'className="app-body bg-chrome flex min-h-0 flex-1 overflow-hidden"',
+      'className="app-body bg-chrome [&_.primary-sidebar]:border-r-0 flex min-h-0 flex-1 overflow-hidden"',
     );
     expect(assistantShell).toContain(
-      'className="min-w-0 flex-1 overflow-hidden rounded-tl-xl bg-background"',
+      'className="min-w-0 flex-1 overflow-hidden rounded-tl-2xl border-border border-l border-t bg-background"',
     );
   });
 });
