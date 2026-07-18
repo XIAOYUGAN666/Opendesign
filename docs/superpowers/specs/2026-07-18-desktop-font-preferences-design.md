@@ -1,8 +1,8 @@
 # Desktop Font Preferences Design
 
-Owner: OpenDesign Team  
-Status: Approved design; pending written review  
-Date: 2026-07-18  
+Owner: OpenDesign Team
+Status: Approved design; pending written review
+Date: 2026-07-18
 Scope: `apps/desktop-host` appearance settings and renderer typography
 
 ## 1. Goal
