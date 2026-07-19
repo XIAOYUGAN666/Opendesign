@@ -48,6 +48,7 @@
   --titlebar-height: 40px;
   --primary-sidebar-width: 260px;
   --plugin-sidebar-width: 280px;
+  --run-status-panel-width: 320px;
   --font-ui:
     ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji",
     "Segoe UI Symbol", "Noto Color Emoji";
