@@ -13,11 +13,13 @@ def test_runtime_context_has_exact_minimal_fields() -> None:
         "reasoning_effort",
         "web_search_enabled",
         "user_time_zone",
+        "approval_mode",
     }
     assert context.model is None
     assert context.reasoning_effort is None
     assert context.web_search_enabled is False
     assert context.user_time_zone is None
+    assert context.approval_mode is None
 
 
 def test_runtime_context_accepts_valid_iana_user_time_zones() -> None:
@@ -31,6 +33,8 @@ def test_runtime_context_rejects_invalid_or_non_strict_values() -> None:
         {"web_search_enabled": 1},
         {"user_time_zone": 1},
         {"user_time_zone": "not/a-real-time-zone"},
+        {"approval_mode": "AUTO"},
+        {"approval_mode": "automatic"},
         {"current_date": "2026-07-17"},
         {"timezone": "Asia/Shanghai"},
         {"locale": "zh-CN"},

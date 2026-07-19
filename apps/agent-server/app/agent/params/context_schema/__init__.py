@@ -1,5 +1,6 @@
 from __future__ import annotations
 
 from app.agent.params.context_schema.schema import AgentRuntimeContext
+from app.agent.params.context_schema.types import ApprovalMode
 
-__all__ = ["AgentRuntimeContext"]
+__all__ = ["AgentRuntimeContext", "ApprovalMode"]

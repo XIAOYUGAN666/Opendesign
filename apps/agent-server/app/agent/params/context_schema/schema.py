@@ -4,6 +4,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, ConfigDict, field_validator
 
+from app.agent.params.context_schema.types import ApprovalMode
 from app.agent.params.model.types import ModelId, ReasoningEffort
 
 
@@ -14,6 +15,7 @@ class AgentRuntimeContext(BaseModel):
     reasoning_effort: ReasoningEffort | None = None
     web_search_enabled: bool = False
     user_time_zone: str | None = None
+    approval_mode: ApprovalMode | None = None
 
     @field_validator("user_time_zone")
     @classmethod
