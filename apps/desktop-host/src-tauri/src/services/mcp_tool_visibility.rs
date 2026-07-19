@@ -88,3 +88,21 @@ fn visibility_endpoint(mcp_endpoint: &str) -> Result<HttpEndpoint> {
     endpoint.path = visibility_control_path(mcp_endpoint).to_string();
     Ok(endpoint)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::visibility_request_body;
+
+    #[test]
+    fn visibility_request_only_carries_native_visibility() {
+        let payload: serde_json::Value =
+            serde_json::from_str(&visibility_request_body("run_rfem_script", false))
+                .expect("visibility payload must be JSON");
+
+        assert_eq!(payload["toolName"], "run_rfem_script");
+        assert_eq!(payload["enabled"], false);
+        assert_eq!(payload.as_object().map(|value| value.len()), Some(2));
+        assert!(payload.get("policy").is_none());
+        assert!(payload.get("approvalMode").is_none());
+    }
+}

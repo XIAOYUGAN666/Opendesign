@@ -11,6 +11,7 @@ import type {
 
 const mocks = vi.hoisted(() => ({
   installServer: vi.fn(),
+  uninstallServer: vi.fn(),
   startServer: vi.fn(),
   stopServer: vi.fn(),
   refreshHealth: vi.fn(),
@@ -19,7 +20,7 @@ const mocks = vi.hoisted(() => ({
   visibleTools: [] as McpVisibleTool[],
   mutatingServerId: null as string | null,
   refreshTools: vi.fn(),
-  setToolVisibility: vi.fn(),
+  setToolPolicy: vi.fn(),
   logs: [] as {
     serverId: string;
     timestamp: string;
@@ -41,6 +42,7 @@ vi.mock("@/mcp/McpServerManagerProvider", () => ({
     mutatingServerId: mocks.mutatingServerId,
     error: null,
     installServer: mocks.installServer,
+    uninstallServer: mocks.uninstallServer,
     startServer: mocks.startServer,
     stopServer: mocks.stopServer,
     refreshHealth: mocks.refreshHealth,
@@ -49,7 +51,10 @@ vi.mock("@/mcp/McpServerManagerProvider", () => ({
     refreshLogs: mocks.refreshLogs,
     clearLogs: mocks.clearLogs,
     refreshTools: mocks.refreshTools,
-    setToolVisibility: mocks.setToolVisibility,
+    toolPolicyAvailable: true,
+    toolPolicyForServer: () => undefined,
+    isToolPolicyChangeDisabled: () => false,
+    setToolPolicy: mocks.setToolPolicy,
     reload: vi.fn(),
     serverById: (serverId: string) =>
       mocks.server?.serverId === serverId ? mocks.server : null,
@@ -116,7 +121,7 @@ describe("connector workspace", () => {
     expect(screen.getByText("http://127.0.0.1:8765/mcp")).toBeInTheDocument();
   });
 
-  it("shows all MCP tools and toggles selected tools both ways", async () => {
+  it("shows all MCP tools with Claude-aligned approval choices", async () => {
     const user = userEvent.setup();
     mocks.catalog = [rfemPlugin("installed")];
     mocks.server = {
@@ -132,6 +137,7 @@ describe("connector workspace", () => {
         description: "Read MCP server and RFEM connection health.",
         tags: ["rfem", "read", "health"],
         enabled: true,
+        annotations: { readOnlyHint: true },
       },
       {
         key: "tool:run_rfem_script",
@@ -140,6 +146,7 @@ describe("connector workspace", () => {
         description: "Execute validated Python with app, rfem, and math.",
         tags: ["rfem", "execute", "script", "destructive"],
         enabled: false,
+        annotations: { readOnlyHint: false, destructiveHint: true },
       },
     ];
 
@@ -149,20 +156,32 @@ describe("connector workspace", () => {
     expect(screen.getByText("Read RFEM health")).toBeInTheDocument();
     expect(screen.getByText("Run RFEM script")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("switch", { name: "禁用 health_check" }));
+    expect(
+      screen.getByRole("radio", { name: "health_check：始终允许" }),
+    ).toHaveAttribute("aria-checked", "true");
+    expect(
+      screen.getByRole("radio", { name: "run_rfem_script：阻止" }),
+    ).toHaveAttribute("aria-checked", "true");
 
-    expect(mocks.setToolVisibility).toHaveBeenCalledWith(
+    await user.click(screen.getByRole("radio", { name: "health_check：询问" }));
+
+    expect(mocks.setToolPolicy).toHaveBeenLastCalledWith(
       RFEM_SERVER_ID,
       "health_check",
-      false,
+      "ask",
     );
 
-    await user.click(screen.getByRole("switch", { name: "启用 run_rfem_script" }));
+    const alwaysAllow = screen.getByRole("radio", {
+      name: "health_check：始终允许",
+    });
+    alwaysAllow.focus();
+    await user.keyboard("{ArrowRight}");
 
-    expect(mocks.setToolVisibility).toHaveBeenCalledWith(
+    expect(mocks.setToolPolicy).toHaveBeenCalledTimes(2);
+    expect(mocks.setToolPolicy).toHaveBeenLastCalledWith(
       RFEM_SERVER_ID,
-      "run_rfem_script",
-      true,
+      "health_check",
+      "ask",
     );
   });
 

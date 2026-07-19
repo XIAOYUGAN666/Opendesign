@@ -1,4 +1,6 @@
-import { Button, buttonInteractionClasses } from "@/components/ui/button";
+import { policyForVisibleTool } from "@/assistant/approval/toolPolicyMigration";
+import type { ToolPolicy } from "@/assistant/approval/types";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { McpStatusBadge, mcpStatusLabel } from "@/mcp/McpStatusBadge";
 import { useMcpServerManager } from "@/mcp/McpServerManagerProvider";
@@ -42,6 +44,7 @@ export function PluginDetailsView({ pluginId }: PluginDetailsViewProps) {
   const visibleTools = manager.visibleToolsForServer(plugin.id);
   const logs = manager.logsForServer(plugin.id);
   const refreshLogs = manager.refreshLogs;
+  const refreshTools = manager.refreshTools;
   const [isLogPaused, setIsLogPaused] = useState(false);
   const logViewportRef = useRef<HTMLDivElement | null>(null);
 
@@ -50,6 +53,12 @@ export function PluginDetailsView({ pluginId }: PluginDetailsViewProps) {
       void refreshLogs(plugin.id);
     }
   }, [isInstalled, plugin.id, refreshLogs]);
+
+  useEffect(() => {
+    if (isRunning) {
+      void refreshTools(plugin.id);
+    }
+  }, [isRunning, plugin.id, refreshTools]);
 
   useEffect(() => {
     if (!isLogPaused) {
@@ -124,12 +133,42 @@ export function PluginDetailsView({ pluginId }: PluginDetailsViewProps) {
               重新检查
             </Button>
           ) : null}
+          {isInstalled ? (
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => {
+                if (
+                  window.confirm(
+                    `确定卸载 ${plugin.name} 吗？这会停止连接器并清理其审批策略。`,
+                  )
+                ) {
+                  void manager.uninstallServer(plugin.id);
+                }
+              }}
+              disabled={isMutating}
+            >
+              <Trash2Icon className="size-4" />
+              卸载
+            </Button>
+          ) : null}
         </div>
 
         {manager.error || server?.error ? (
-          <p className="mt-4 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
-            {manager.error || server?.error}
-          </p>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+            <p>{manager.error || server?.error}</p>
+            {manager.hasPolicyCleanupDebt ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void manager.retryPolicyCleanup()}
+                disabled={isMutating}
+              >
+                重试清理审批策略
+              </Button>
+            ) : null}
+          </div>
         ) : null}
       </div>
 
@@ -140,7 +179,7 @@ export function PluginDetailsView({ pluginId }: PluginDetailsViewProps) {
           <Detail label="Endpoint" value={server?.url ?? "未连接"} mono />
         </section>
 
-        {isInstalled && isRunning ? (
+        {isInstalled ? (
           <section className="space-y-2">
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-sm font-medium">MCP 工具</h2>
@@ -149,7 +188,7 @@ export function PluginDetailsView({ pluginId }: PluginDetailsViewProps) {
                 variant="outline"
                 size="sm"
                 onClick={() => void manager.refreshTools(plugin.id)}
-                disabled={isMutating}
+                disabled={isMutating || !isRunning}
               >
                 <RefreshCwIcon className="size-4" />
                 刷新工具
@@ -159,7 +198,11 @@ export function PluginDetailsView({ pluginId }: PluginDetailsViewProps) {
               {visibleTools.map((tool) => (
                 <li
                   key={tool.key}
-                  className="flex items-center justify-between gap-3 rounded-lg border border-border/60 px-3 py-2 text-xs"
+                  className={cn(
+                    "flex items-center justify-between gap-3 rounded-lg border border-border/60 px-3 py-2 text-xs",
+                    manager.toolPolicyForServer(plugin.id, tool.name) === "block" &&
+                      "bg-muted/30 text-muted-foreground",
+                  )}
                 >
                   <div className="min-w-0">
                     <div className="truncate font-medium">
@@ -168,45 +211,45 @@ export function PluginDetailsView({ pluginId }: PluginDetailsViewProps) {
                     <div className="truncate font-mono text-muted-foreground">
                       {tool.name}
                     </div>
+                    {tool.description ? (
+                      <div className="mt-1 line-clamp-1 text-muted-foreground">
+                        {tool.description}
+                      </div>
+                    ) : null}
                     <div className="mt-1 flex flex-wrap gap-1 text-muted-foreground">
-                      {tool.tags.map((tag) => (
-                        <span key={tag} className="rounded border px-1 py-0.5">
-                          {tag}
-                        </span>
-                      ))}
+                      {tool.annotations.readOnlyHint ? (
+                        <span className="rounded border px-1 py-0.5">只读</span>
+                      ) : (
+                        <span className="rounded border px-1 py-0.5">写入</span>
+                      )}
+                      {tool.annotations.destructiveHint ? (
+                        <span className="rounded border px-1 py-0.5">破坏性</span>
+                      ) : null}
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={tool.enabled}
-                    aria-label={(tool.enabled ? "禁用 " : "启用 ") + tool.name}
-                    disabled={isMutating}
-                    onClick={() =>
-                      void manager.setToolVisibility(
-                        plugin.id,
-                        tool.name,
-                        !tool.enabled,
-                      )
+                  <ToolPolicyControl
+                    toolName={tool.name}
+                    value={
+                      manager.toolPolicyForServer(plugin.id, tool.name) ??
+                      policyForVisibleTool(tool)
                     }
-                    className={cn(
-                      buttonInteractionClasses,
-                      "inline-flex h-6 w-10 shrink-0 items-center rounded-full px-1 hover:ring-4 hover:ring-muted/60 disabled:pointer-events-none disabled:opacity-50",
-                      tool.enabled ? "bg-emerald-600" : "bg-muted-foreground/30",
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        "size-4 rounded-full bg-white transition-transform",
-                        tool.enabled && "translate-x-4",
-                      )}
-                    />
-                  </button>
+                    disabled={
+                      isMutating ||
+                      !isRunning ||
+                      !manager.toolPolicyAvailable ||
+                      manager.isToolPolicyChangeDisabled(plugin.id, tool.name)
+                    }
+                    onValueChange={(policy) =>
+                      void manager.setToolPolicy(plugin.id, tool.name, policy)
+                    }
+                  />
                 </li>
               ))}
               {visibleTools.length === 0 ? (
                 <li className="rounded-lg border border-dashed px-3 py-6 text-center text-sm text-muted-foreground">
-                  当前没有可见工具
+                  {isRunning
+                    ? "当前没有可配置工具"
+                    : "启动连接器后加载工具策略"}
                 </li>
               ) : null}
             </ul>
@@ -286,6 +329,70 @@ export function PluginDetailsView({ pluginId }: PluginDetailsViewProps) {
         ) : null}
       </div>
     </main>
+  );
+}
+
+function ToolPolicyControl({
+  toolName,
+  value,
+  disabled,
+  onValueChange,
+}: {
+  toolName: string;
+  value: ToolPolicy;
+  disabled: boolean;
+  onValueChange: (policy: ToolPolicy) => void;
+}) {
+  const options: readonly { value: ToolPolicy; label: string }[] = [
+    { value: "always_allow", label: "始终允许" },
+    { value: "ask", label: "询问" },
+    { value: "block", label: "阻止" },
+  ];
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  const moveFocus = (index: number, direction: 1 | -1) => {
+    const nextIndex = (index + direction + options.length) % options.length;
+    optionRefs.current[nextIndex]?.focus();
+    onValueChange(options[nextIndex].value);
+  };
+
+  return (
+    <div
+      role="radiogroup"
+      aria-label={`${toolName} 审批策略`}
+      className="flex shrink-0 overflow-hidden rounded-md border border-border/70 bg-background"
+    >
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          role="radio"
+          aria-checked={value === option.value}
+          aria-label={`${toolName}：${option.label}`}
+          disabled={disabled}
+          onClick={() => onValueChange(option.value)}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+              event.preventDefault();
+              moveFocus(options.indexOf(option), 1);
+            }
+            if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+              event.preventDefault();
+              moveFocus(options.indexOf(option), -1);
+            }
+          }}
+          ref={(element) => {
+            optionRefs.current[options.indexOf(option)] = element;
+          }}
+          className={cn(
+            "border-r border-border/70 px-2 py-1 text-xs last:border-r-0 hover:bg-muted disabled:pointer-events-none disabled:opacity-50",
+            value === option.value && "bg-primary text-primary-foreground hover:bg-primary",
+          )}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
   );
 }
 

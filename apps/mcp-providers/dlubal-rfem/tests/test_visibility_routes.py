@@ -69,6 +69,8 @@ INVALID_PAYLOADS = [
     {"toolName": "run_rfem_script", "enabled": None},
     {"toolName": "run_rfem_script", "key": "tool:run_rfem_script", "enabled": False},
     {"toolName": "run_rfem_script", "enabled": False, "unknown": True},
+    {"toolName": "run_rfem_script", "enabled": False, "policy": "block"},
+    {"toolName": "run_rfem_script", "enabled": True, "approvalMode": "auto"},
 ]
 
 

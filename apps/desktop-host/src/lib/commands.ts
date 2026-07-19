@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   McpServerLogEntry,
   McpServerSnapshot,
+  McpServerUninstallResult,
   McpVisibleToolsSnapshot,
   PluginCatalogEntry,
 } from "./pluginCatalog";
@@ -16,6 +17,12 @@ export function listPlugins(): Promise<PluginCatalogEntry[]> {
 
 export function installMcpServer(serverId: string): Promise<McpServerSnapshot> {
   return invoke("install_plugin", { pluginId: serverId });
+}
+
+export function uninstallMcpServer(
+  serverId: string,
+): Promise<McpServerUninstallResult> {
+  return invoke("uninstall_plugin", { serverId });
 }
 
 export function startMcpServer(serverId: string): Promise<McpServerSnapshot> {
