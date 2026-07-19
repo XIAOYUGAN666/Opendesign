@@ -122,7 +122,7 @@ const ThreadRoot: FC<{
 
   return (
     <ThreadPrimitive.Root
-      className="aui-root aui-thread-root bg-background @container flex h-full flex-col"
+      className="aui-root aui-thread-root bg-background @container flex h-full min-w-0 flex-col"
       style={{
         ["--thread-max-width" as string]: "44rem",
         ["--composer-bg" as string]:
@@ -134,7 +134,7 @@ const ThreadRoot: FC<{
       <ThreadPrimitive.Viewport
         turnAnchor="top"
         data-slot="aui_thread-viewport"
-        className="relative flex flex-1 flex-col overflow-x-auto overflow-y-scroll scroll-smooth"
+        className="relative flex min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-scroll scroll-smooth"
       >
         <div
           className={cn(
@@ -246,17 +246,17 @@ export const ComposerActionRow: FC<{
   return (
     <div
       data-slot="aui_composer-action-row"
-      className="aui-composer-action-wrapper relative flex min-w-0 items-center justify-between gap-2"
+      className="aui-composer-action-wrapper relative flex min-w-0 flex-wrap items-center justify-between gap-2"
     >
       <div
         data-slot="aui_composer-action-start"
-        className="flex min-w-0 items-center gap-1.5"
+        className="flex min-w-0 max-w-full items-center gap-1.5"
       >
         {start}
       </div>
       <div
         data-slot="aui_composer-action-end"
-        className="flex min-w-0 items-center gap-1.5"
+        className="flex min-w-0 max-w-full items-center gap-1.5"
       >
         {end}
       </div>

@@ -99,7 +99,10 @@ export function ThreadModelSelectorMenu({
       effort={effort}
       onEffortChange={onEffortChange}
     >
-      <ModelSelector.Trigger size="sm" className="min-w-0 max-w-56" />
+      <ModelSelector.Trigger
+        size="sm"
+        className="min-w-0 max-w-[min(14rem,100%)]"
+      />
       <ModelSelector.Content align="end">
         <ModelSelector.Search placeholder="Search models..." />
         <ToggleGroup

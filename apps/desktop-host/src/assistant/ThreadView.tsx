@@ -13,7 +13,7 @@ export function ThreadView({
     <LangGraphRunConfigProvider>
       <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col">
         <LangChainInterruptPanel />
-        <div className="min-h-0 flex-1">
+        <div className="min-h-0 min-w-0 flex-1">
           <Thread
             composerToolbar={composerToolbar}
             composerModelSelector={<ThreadModelSelector />}

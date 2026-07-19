@@ -37,6 +37,7 @@ describe("ThreadModelSelectorMenu", () => {
     renderMenu();
 
     const trigger = screen.getByRole("combobox");
+    expect(trigger).toHaveClass("max-w-[min(14rem,100%)]");
     expect(trigger).toHaveTextContent("DeepSeek V4 Flash");
     expect(trigger).toHaveTextContent("High");
     expect(

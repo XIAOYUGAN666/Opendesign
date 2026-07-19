@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ComposerActionRow } from "@/components/assistant-ui/thread";
 
 describe("ComposerActionRow", () => {
-  it("keeps attachment and RFEM before model and send on one action row", () => {
+  it("keeps attachment and RFEM before model and send while allowing narrow layouts to wrap", () => {
     render(
       <ComposerActionRow
         start={
@@ -25,6 +25,7 @@ describe("ComposerActionRow", () => {
 
     expect(row).toBeInTheDocument();
     if (!row) throw new Error("Composer action row was not rendered");
+    expect(row).toHaveClass("flex-wrap");
     const labels = within(row)
       .getAllByRole("button")
       .map((button) => button.textContent);
@@ -39,6 +40,6 @@ describe("ComposerActionRow", () => {
       screen
         .getByText("模型")
         .closest('[data-slot="aui_composer-action-end"]'),
-    ).toBeInTheDocument();
+    ).toHaveClass("max-w-full");
   });
 });
