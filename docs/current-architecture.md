@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-07-18
+Last Updated: 2026-07-19
 Scope: Desktop Host, Agent Server, MCP servers, assistant-ui
 
 本文档记录当前主线事实。系统收敛为四层：assistant-ui 交互层、Tauri 本地 MCP 控制面、LangGraph Agent Server、LangChain / Deep Agents / MCP 执行层。
@@ -22,6 +22,7 @@ Scope: Desktop Host, Agent Server, MCP servers, assistant-ui
 - Agent Server 已实现严格 Runtime Context schema（`model`、`reasoning_effort`、`web_search_enabled`、可选 IANA `user_time_zone`）、OpenAI reasoning effort 白名单、每次主 Agent model call 刷新的瞬时用户本地时间 middleware、官方 `ModelRetryMiddleware` transient model retry、仅覆盖 `web_search` 的官方 `ToolRetryMiddleware`、native read-only context tools、runtime MCP config loader 和 discovery/execution registry、adapter 生成的 MCP tool prefix 与同名冲突失败、FastMCP annotations-driven runtime MCP HITL policy，以及通过官方 `CompositeBackend` / `FilesystemBackend` 挂载的 Deep Agents skills 与只读 disk memory。没有静态 `interrupt_on` 文件审批策略，也没有 `context-researcher` 或强制知识图谱委派。runtime MCP config loader 在 discovery 路径使用 async snapshot，并把本地 `.mcp.json` 文件系统读取放到线程中执行。当前主 Agent 不传 `response_format`，不产出 `structured_response`。
 - Agent Server 已落地首个领域 Deep Agents skill `apps/agent-server/skills/rfem-timber-engineering/SKILL.md`，并通过四个 `references/*.md` 渐进披露任务契约、Neo4j 规范证据门槛、RFEM 分阶段执行和 Timber Design 结果验证。该 skill 不注册工具、不复制 RFEM schema，也不改变现有 MCP/HITL runtime。
 - Desktop renderer 已使用 `@assistant-ui/react-langchain` / `useStreamRuntime` 连接 `http://127.0.0.1:2024` 的 `agent`，并实现 LangGraph thread list adapter、Model Selector、Streamdown 文本、reasoning、ToolGroup / ToolFallback、基于 `respond` / `respondAll` 的 HITL approval resume 和 Deep Agents `todos` 展示。thread list adapter 通过 LangGraph official threads API 持久化 title、archive/delete 和 `thread.custom` metadata；消息历史仍来自 LangGraph checkpoint。
+- Deep Agents `todos` 已通过 Cowork 式右侧任务状态栏展示：`Progress` 是首个独立可折叠模块，整栏以 `320px` 推动 Thread、在 chat workspace 进入 `<920px` 时按边沿自动折叠。开关由 `AssistantShell` 放在 chat 主页面 Thread 区域右上角，而非 `WindowTitleBar`，并随 Thread 右边缘移动；该 renderer-only UI 不复制 Todo state，也不改变 Run 或 checkpoint。Working folders、Context、Sources、Usage、Todo 编辑、宽度拖拽、overlay 和跨重启 UI 持久化仍未实现。
 - Desktop 主消息的 reasoning 使用官方 `MessagePrimitive.GroupedParts` 组合，并在 `ReasoningRoot` 显式选择 `ghost` 视觉变体；它继续由 `streaming={running}` 驱动运行时自动展开、结束时自动折叠，且首次用户手动切换优先。该呈现选择不进入 LangGraph runtime、thread metadata、Agent Server 或 MCP 协议。
 - Desktop 历史会话直接按 `state_updated_at` 排序并以 20 条递增展示。`thread.custom.is_unread` 仅用于用户手动未读标记，更新时保留模型/Web Search custom 字段；普通列表和设置内“已归档任务”都复用 assistant-ui Thread Catalog 与 thread item runtime，不建立前端消息/Agent/Tauri 状态。重命名、归档、取消归档和永久删除均作用于同一 LangGraph thread metadata；删除或归档当前 thread 会转到新的会话。
 - Desktop renderer 的 User/Assistant 消息 Footer 使用 `MessagePrimitive.Root` 内的官方 `ActionBarPrimitive` 与 `BranchPickerPrimitive`：Assistant 直接显示复制、重新生成、导出 Markdown，User 直接显示复制、编辑，ActionBar 位于 BranchPicker 前。动作状态和可用性由 primitive/runtime 管理；`hideWhenSingleBranch` 隐藏单分支 picker，运行中 ActionBar 隐藏而真实多分支 picker 保持显示且切换按钮禁用。Desktop 不维护自定义消息动作或分支状态。

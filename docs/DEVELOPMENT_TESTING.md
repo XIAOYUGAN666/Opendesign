@@ -2,8 +2,28 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-07-15
+Last Updated: 2026-07-19
 Scope: Windows desktop agent mainline
+
+## 2026-07-19 Desktop Cowork 式任务状态栏
+
+本轮已执行：
+
+```powershell
+cd D:\AI\Opendesign\apps\desktop-host
+npm test -- src/test/RunStatusPanel.test.tsx src/test/RunStatusSection.test.tsx src/test/DeepAgentProgressSection.test.tsx src/test/AssistantShell.test.tsx src/test/WindowTitleBar.test.tsx src/test/ComposerActionRow.test.tsx src/test/ThreadModelSelectorMenu.test.tsx
+# 7 test files / 18 tests passed
+
+npm test -- --maxWorkers=1
+# 49 test files / 170 tests passed
+
+npm run build
+# tsc and Vite passed; Vite retained its existing chunk-size warning.
+```
+
+浏览器复查使用本地 Desktop Host preview：在 `1280x840` 浅色与深色下，状态栏按钮只位于 chat 主页面 Thread 区域的右上角，不出现在窗口标题栏；打开右栏时，按钮与 Thread 右边缘一起向左推动到分隔线旁。`820x620` 从宽布局进入 compact 时整栏自动收起，Composer 仍可用，且 `document.documentElement.scrollWidth === window.innerWidth === 820`。模拟 `prefers-reduced-motion: reduce` 时，状态栏的 computed `transition-property` 为 `none`。自动化覆盖 Progress 空/加载/运行/Todo 状态、Thread 切换、未知状态降级、整栏/卡片折叠、焦点返回、响应式边沿和 composer 紧凑布局。
+
+当前已完成的范围仅为直接投影 `todos` 的 `Progress` 模块。Working folders、Context、Sources、Usage、Todo 编辑、宽度拖拽、overlay 和跨重启 UI 持久化均未实现。
 
 ## 2026-07-15 RFEM Timber Engineering skill verification
 
