@@ -1,7 +1,7 @@
 # Desktop Cowork 式任务状态栏设计
 
 - Owner: OpenDesign Team
-- Status: Review requested
+- Status: Approved
 - Date: 2026-07-19
 - Scope: `apps/desktop-host`
 
