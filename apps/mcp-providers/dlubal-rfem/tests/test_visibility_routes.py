@@ -110,3 +110,21 @@ async def test_json_false_disables_tool_and_returns_snapshot(monkeypatch) -> Non
         listed = await client.list_tools()
 
     assert "run_rfem_script" not in {tool.name for tool in listed}
+
+
+@pytest.mark.asyncio
+async def test_visibility_snapshot_includes_official_tool_annotations(monkeypatch) -> None:
+    monkeypatch.setenv("OPENDESIGN_MCP_CONTROL_TOKEN", "correct-token")
+    app = create_app()
+
+    async with asgi_client(app) as client:
+        response = await client.get(
+            "/opendesign/visibility/tools",
+            headers={"Authorization": "Bearer correct-token"},
+        )
+
+    assert response.status_code == 200
+    tools = {tool["name"]: tool for tool in response.json()["tools"]}
+    for tool in tools.values():
+        assert isinstance(tool["annotations"]["readOnlyHint"], bool)
+        assert isinstance(tool["annotations"]["destructiveHint"], bool)

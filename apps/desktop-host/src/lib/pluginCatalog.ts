@@ -2,11 +2,20 @@ export type PluginInstallState = "not_installed" | "installed";
 
 export type PluginCatalogEntry = {
   id: string;
+  connectorInstanceId?: string;
   name: string;
   version: string;
   description: string;
   kind: "mcp" | "native" | "frontend";
   installState: PluginInstallState;
+};
+
+export type McpToolAnnotations = {
+  title?: string;
+  readOnlyHint?: boolean;
+  destructiveHint?: boolean;
+  idempotentHint?: boolean;
+  openWorldHint?: boolean;
 };
 
 export type McpVisibleTool = {
@@ -16,6 +25,7 @@ export type McpVisibleTool = {
   description?: string;
   tags: string[];
   enabled: boolean;
+  annotations: McpToolAnnotations;
 };
 
 export type McpVisibleToolsSnapshot = {
@@ -28,6 +38,11 @@ export type McpServerSnapshot = {
   status: "stopped" | "running" | "error";
   url?: string | null;
   error?: string | null;
+};
+
+export type McpServerUninstallResult = {
+  serverId: string;
+  connectorInstanceId: string;
 };
 
 export type McpServerLogEntry = {

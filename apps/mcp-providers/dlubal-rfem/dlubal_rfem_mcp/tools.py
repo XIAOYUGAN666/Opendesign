@@ -37,7 +37,12 @@ RuntimeProvider = Callable[[], RuntimeBundle]
 
 
 def read_annotations(title: str) -> ToolAnnotations:
-    return ToolAnnotations(title=title, readOnlyHint=True, openWorldHint=True)
+    return ToolAnnotations(
+        title=title,
+        readOnlyHint=True,
+        destructiveHint=False,
+        openWorldHint=True,
+    )
 
 
 def destructive_annotations(title: str) -> ToolAnnotations:

@@ -7,6 +7,7 @@ use commands::{
     mcp_servers::{
         clear_mcp_server_logs, get_mcp_server_logs, install_plugin, list_mcp_tools, list_plugins,
         refresh_mcp_health, set_mcp_tool_visibility, start_mcp_server, stop_mcp_server,
+        uninstall_plugin,
     },
 };
 
@@ -15,6 +16,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             start_agent_server,
             install_plugin,
+            uninstall_plugin,
             list_plugins,
             start_mcp_server,
             stop_mcp_server,

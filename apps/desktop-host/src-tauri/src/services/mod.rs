@@ -1,3 +1,5 @@
+pub mod agent_mcp_config;
+pub mod connector_instance_registry;
 pub mod health_check;
 pub mod mcp_server_logs;
 pub mod mcp_server_runtime;

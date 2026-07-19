@@ -2,8 +2,11 @@ use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use crate::domain::mcp_server::{McpServerSnapshot, McpVisibleToolsSnapshot};
 use anyhow::{anyhow, Result};
+use tauri::Manager;
 
 use super::{
+    agent_mcp_config::{remove_legacy_rfem_agent_mcp_connection, write_rfem_agent_mcp_connection},
+    connector_instance_registry::{ensure_connector_instance_id, load_connector_instance_registry},
     health_check::wait_for_mcp_tools_endpoint,
     mcp_server_logs::append_and_emit_mcp_server_log,
     mcp_server_runtime::McpServerRuntimeAdapter,
@@ -13,7 +16,7 @@ use super::{
         mcp_server_control_token, mcp_server_is_tracked, run_mcp_server_process_check,
         spawn_mcp_server, stop_mcp_server_process,
     },
-    rfem_runtime::RfemMcpServerRuntimeAdapter,
+    rfem_runtime::{RfemMcpServerRuntimeAdapter, RFEM_MCP_SERVER_ID},
 };
 
 #[derive(Default)]
@@ -60,6 +63,17 @@ pub async fn install_mcp_server(server_id: &str) -> Result<McpServerSnapshot> {
     install_mcp_server_with_registry(server_id, &registry, true).await
 }
 
+pub async fn install_registered_mcp_server_with_app(
+    server_id: &str,
+    app_handle: tauri::AppHandle,
+) -> Result<McpServerSnapshot> {
+    let snapshot = install_mcp_server(server_id).await?;
+    if server_id == RFEM_MCP_SERVER_ID {
+        ensure_connector_instance_id(&app_data_dir(&app_handle)?, server_id)?;
+    }
+    Ok(snapshot)
+}
+
 pub async fn start_registered_mcp_server(server_id: &str) -> Result<McpServerSnapshot> {
     start_registered_mcp_server_with_app(server_id, None).await
 }
@@ -69,13 +83,24 @@ pub async fn start_registered_mcp_server_with_app(
     app_handle: Option<tauri::AppHandle>,
 ) -> Result<McpServerSnapshot> {
     let registry = default_mcp_server_runtime_registry();
-    start_mcp_server_with_registry_and_logs(
+    let snapshot = start_mcp_server_with_registry_and_logs(
         server_id,
         &registry,
         Duration::from_secs(15),
-        app_handle,
+        app_handle.clone(),
     )
-    .await
+    .await?;
+    if snapshot.status == "running" {
+        if let Some(app_handle) = app_handle.as_ref() {
+            if let Err(error) =
+                sync_running_mcp_connection(app_handle, server_id, snapshot.url.as_deref())
+            {
+                let _ = stop_mcp_server_process(server_id, Some(app_handle.clone())).await;
+                return Err(error);
+            }
+        }
+    }
+    Ok(snapshot)
 }
 
 pub async fn stop_registered_mcp_server(server_id: &str) -> Result<McpServerSnapshot> {
@@ -256,4 +281,37 @@ fn snapshot(
         url,
         error,
     }
+}
+
+pub fn sync_agent_mcp_config_for_app(app_handle: &tauri::AppHandle) -> Result<()> {
+    let registry = default_mcp_server_runtime_registry();
+    let endpoint = registry.get(RFEM_MCP_SERVER_ID)?.health_spec()?.endpoint;
+    sync_running_mcp_connection(app_handle, RFEM_MCP_SERVER_ID, Some(&endpoint))
+}
+
+fn sync_running_mcp_connection(
+    app_handle: &tauri::AppHandle,
+    server_id: &str,
+    endpoint: Option<&str>,
+) -> Result<()> {
+    if server_id != RFEM_MCP_SERVER_ID {
+        return Ok(());
+    }
+    let app_data_dir = app_data_dir(app_handle)?;
+    let config_path = super::process_supervisor::default_agent_server_cwd().join(".mcp.json");
+    let registry = load_connector_instance_registry(&app_data_dir)?;
+    match (registry.instances.get(server_id), endpoint) {
+        (Some(connector_instance_id), Some(endpoint)) => {
+            write_rfem_agent_mcp_connection(&config_path, connector_instance_id, endpoint)
+        }
+        (None, _) => remove_legacy_rfem_agent_mcp_connection(&config_path),
+        (Some(_), None) => Err(anyhow!("Running MCP server did not report an endpoint")),
+    }
+}
+
+fn app_data_dir(app_handle: &tauri::AppHandle) -> Result<std::path::PathBuf> {
+    app_handle
+        .path()
+        .app_data_dir()
+        .map_err(|error| anyhow!("Failed to locate application data directory: {error}"))
 }
