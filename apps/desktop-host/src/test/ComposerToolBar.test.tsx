@@ -4,6 +4,10 @@ import { describe, expect, it, vi } from "vitest";
 import { modelRunConfig } from "@/assistant/modelCatalog";
 import { ComposerToolBarView } from "@/tools/ComposerToolBar";
 
+vi.mock("@/assistant/approval/ApprovalModeSelector", () => ({
+  ApprovalModeSelector: () => <button aria-label="审批模式：Auto" type="button" />,
+}));
+
 function createToolBarApi({
   custom,
   status = "regular",
@@ -42,6 +46,11 @@ describe("ComposerToolBar", () => {
 
     const button = screen.getByRole("button", { name: "搜索" });
     expect(button).toHaveAttribute("aria-pressed", "false");
+    expect(
+      screen
+        .getAllByRole("button")
+        .map((item) => item.getAttribute("aria-label")),
+    ).toEqual(["审批模式：Auto", "搜索"]);
   });
 
   it("enables web search while preserving model and reasoning run config", async () => {
@@ -74,6 +83,49 @@ describe("ComposerToolBar", () => {
       color: "blue",
       web_search_enabled: true,
     });
+  });
+
+  it("preserves approval mode when search changes", async () => {
+    const user = userEvent.setup();
+    const { api, setRunConfig } = createToolBarApi({});
+
+    render(
+      <ComposerToolBarView
+        api={api}
+        currentRunConfig={modelRunConfig(
+          "deepseek:deepseek-v4-flash",
+          undefined,
+          false,
+          "auto",
+        )}
+        threadCustom={undefined}
+        threadId="thread-approval-mode"
+        threadStatus="regular"
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "搜索" }));
+
+    expect(setRunConfig).toHaveBeenLastCalledWith(
+      modelRunConfig("deepseek:deepseek-v4-flash", undefined, true, "auto"),
+    );
+  });
+
+  it("locks Search while an approval interrupt is pending", () => {
+    const { api } = createToolBarApi({});
+
+    render(
+      <ComposerToolBarView
+        api={api}
+        controlsLocked
+        currentRunConfig={modelRunConfig("deepseek:deepseek-v4-flash")}
+        threadCustom={undefined}
+        threadId="pending-approval-thread"
+        threadStatus="regular"
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "搜索" })).toBeDisabled();
   });
 
   it("turns web search off without persisting new threads", async () => {

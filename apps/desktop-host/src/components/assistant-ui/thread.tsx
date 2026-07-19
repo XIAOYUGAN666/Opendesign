@@ -21,6 +21,7 @@ import { StreamdownText } from "@/components/assistant-ui/streamdown-text";
 import { TooltipIconButton } from "@/components/assistant-ui/tooltip-icon-button";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { useApprovalRuntime } from "@/assistant/approval/ApprovalRuntimeProvider";
 import {
   ActionBarPrimitive,
   AuiIf,
@@ -245,10 +246,12 @@ export const ComposerActionRow: FC<{
 }> = ({ start, end }) => {
   return (
     <div
+      data-testid="composer-action-row"
       data-slot="aui_composer-action-row"
       className="aui-composer-action-wrapper relative flex min-w-0 flex-wrap items-center justify-between gap-2"
     >
       <div
+        data-testid="composer-action-start"
         data-slot="aui_composer-action-start"
         className="flex min-w-0 max-w-full items-center gap-1.5"
       >
@@ -268,11 +271,13 @@ const ComposerAction: FC<{
   modelSelector?: ReactNode;
   toolbar?: ReactNode;
 }> = ({ modelSelector, toolbar }) => {
+  const { controlsLocked } = useApprovalRuntime();
+
   return (
     <ComposerActionRow
       start={
         <>
-          <ComposerAddAttachment />
+          <ComposerAddAttachment disabled={controlsLocked} />
           {toolbar ? (
             <div className="min-w-0 overflow-hidden">{toolbar}</div>
           ) : null}
@@ -285,13 +290,13 @@ const ComposerAction: FC<{
           ) : null}
           <AuiIf condition={(s) => s.thread.capabilities.dictation}>
             <AuiIf condition={(s) => s.composer.dictation == null}>
-              <ComposerPrimitive.Dictate render={<TooltipIconButton tooltip="语音输入" side="bottom" type="button" variant="ghost" size="icon" className="aui-composer-dictate size-7 rounded-full" aria-label="开始语音输入" />}><MicIcon className="aui-composer-dictate-icon size-4" /></ComposerPrimitive.Dictate>
+              <ComposerPrimitive.Dictate disabled={controlsLocked} render={<TooltipIconButton tooltip="语音输入" side="bottom" type="button" variant="ghost" size="icon" className="aui-composer-dictate size-7 rounded-full" aria-label="开始语音输入" disabled={controlsLocked} />}><MicIcon className="aui-composer-dictate-icon size-4" /></ComposerPrimitive.Dictate>
             </AuiIf>
             <AuiIf condition={(s) => s.composer.dictation != null}>
               <ComposerPrimitive.StopDictation render={<TooltipIconButton tooltip="停止语音" side="bottom" type="button" variant="ghost" size="icon" className="aui-composer-stop-dictation text-destructive size-7 rounded-full" aria-label="停止语音输入" />}><SquareIcon className="aui-composer-stop-dictation-icon size-3.5 animate-pulse fill-current" /></ComposerPrimitive.StopDictation>
             </AuiIf>
           </AuiIf>
-          <AuiIf condition={(s) => !s.thread.isRunning}>
+          <AuiIf condition={(s) => !s.thread.isRunning && !controlsLocked}>
             <ComposerPrimitive.Send render={<TooltipIconButton tooltip="发送" side="bottom" type="button" variant="default" size="icon" className="aui-composer-send size-7 rounded-full" aria-label="发送" />}><ArrowUpIcon className="aui-composer-send-icon size-4.5" /></ComposerPrimitive.Send>
           </AuiIf>
           <AuiIf condition={(s) => s.thread.isRunning}>

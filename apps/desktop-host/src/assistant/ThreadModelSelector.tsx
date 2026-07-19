@@ -5,6 +5,7 @@ import type { AssistantClient } from "@assistant-ui/react";
 import {
   MODEL_OPTIONS,
   THREAD_MODEL_KEY,
+  agentRuntimeContextFromRunConfig,
   isModelId,
   modelFromThreadCustom,
   modelRunConfig,
@@ -14,6 +15,7 @@ import {
   type ReasoningEffort,
 } from "./modelCatalog";
 import { ThreadModelSelectorMenu } from "./ThreadModelSelectorMenu";
+import { useApprovalRuntime } from "./approval/ApprovalRuntimeProvider";
 
 const DEFAULT_REASONING_EFFORT: ReasoningEffort = "high";
 const REASONING_EFFORTS = ["none", "low", "medium", "high", "xhigh", "max"] as const;
@@ -79,12 +81,14 @@ export function ThreadModelSelectorView({
   threadCustom,
   threadId,
   threadStatus,
+  disabled = false,
 }: {
   api: ThreadModelSelectorApi;
   currentRunConfig: unknown;
   threadCustom: Record<string, unknown> | undefined;
   threadId: string | undefined;
   threadStatus: ThreadStatus;
+  disabled?: boolean;
 }) {
   const persistedModel = useMemo(
     () => modelFromThreadCustom(threadCustom),
@@ -102,14 +106,20 @@ export function ThreadModelSelectorView({
       webSearchEnabledFromThreadCustom(threadCustom),
     [currentRunConfig, threadCustom],
   );
+  const approvalMode = agentRuntimeContextFromRunConfig(
+    currentRunConfig,
+  ).approval_mode;
   // Keep transient run-config inputs fresh without letting runConfig updates
   // re-run the persisted-model restore effect and overwrite local picks.
   const latestReasoningEffort = useRef(reasoningEffort);
   const latestSearchEnabled = useRef(searchEnabled);
+  const latestApprovalMode = useRef(approvalMode);
   latestReasoningEffort.current = reasoningEffort;
   latestSearchEnabled.current = searchEnabled;
+  latestApprovalMode.current = approvalMode;
 
   useEffect(() => {
+    if (disabled) return;
     setModelId(persistedModel);
     api
       .thread()
@@ -123,10 +133,11 @@ export function ThreadModelSelectorView({
               latestReasoningEffort.current,
             ),
             latestSearchEnabled.current,
+            latestApprovalMode.current,
           ),
         ),
       );
-  }, [api, persistedModel, threadId]);
+  }, [api, disabled, persistedModel, threadId]);
 
   useEffect(() => {
     if (previousThreadId.current !== threadId) {
@@ -143,6 +154,7 @@ export function ThreadModelSelectorView({
 
   const applyModel = useCallback(
     (next: string) => {
+      if (disabled) return;
       if (!isModelId(next)) return;
       setModelId(next);
       api
@@ -154,16 +166,18 @@ export function ThreadModelSelectorView({
               next,
               supportedReasoningEffort(next, reasoningEffort),
               searchEnabled,
+              approvalMode,
             ),
           ),
         );
       persistThreadModel(api, threadId, next);
     },
-    [api, reasoningEffort, searchEnabled, threadId],
+    [api, approvalMode, disabled, reasoningEffort, searchEnabled, threadId],
   );
 
   const applyReasoningEffort = useCallback(
     (next: string) => {
+      if (disabled) return;
       if (!isReasoningEffort(next)) return;
       setReasoningEffort(next);
       api
@@ -175,16 +189,18 @@ export function ThreadModelSelectorView({
               modelId,
               supportedReasoningEffort(modelId, next),
               searchEnabled,
+              approvalMode,
             ),
           ),
         );
     },
-    [api, modelId, searchEnabled],
+    [api, approvalMode, disabled, modelId, searchEnabled],
   );
 
   return (
     <ThreadModelSelectorMenu
       effort={reasoningEffort}
+      disabled={disabled}
       onEffortChange={applyReasoningEffort}
       onValueChange={applyModel}
       value={modelId}
@@ -198,6 +214,7 @@ export function ThreadModelSelector() {
   const threadCustom = useAuiState((state) => state.threadListItem.custom);
   const threadId = useAuiState((state) => state.threads.mainThreadId);
   const threadStatus = useAuiState((state) => state.threadListItem.status);
+  const { controlsLocked } = useApprovalRuntime();
 
   return (
     <ThreadModelSelectorView
@@ -206,6 +223,7 @@ export function ThreadModelSelector() {
       threadCustom={threadCustom}
       threadId={threadId}
       threadStatus={threadStatus}
+      disabled={controlsLocked}
     />
   );
 }

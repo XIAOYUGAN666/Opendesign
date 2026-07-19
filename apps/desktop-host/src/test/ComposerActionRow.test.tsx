@@ -21,7 +21,7 @@ describe("ComposerActionRow", () => {
       />,
     );
 
-    const row = document.querySelector('[data-slot="aui_composer-action-row"]');
+    const row = screen.getByTestId("composer-action-row");
 
     expect(row).toBeInTheDocument();
     if (!row) throw new Error("Composer action row was not rendered");

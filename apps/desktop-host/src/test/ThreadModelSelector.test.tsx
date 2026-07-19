@@ -10,15 +10,18 @@ vi.mock("@/assistant/ThreadModelSelectorMenu", () => ({
     onEffortChange,
     onValueChange,
     value,
+    disabled,
   }: {
     effort?: string;
     onEffortChange: (effort: string) => void;
     onValueChange: (value: string) => void;
     value: string;
+    disabled?: boolean;
   }) => (
     <>
       <select
         aria-label="Model"
+        disabled={disabled}
         onChange={(event) => onValueChange(event.currentTarget.value)}
         value={value}
       >
@@ -30,6 +33,7 @@ vi.mock("@/assistant/ThreadModelSelectorMenu", () => ({
       </select>
       <select
         aria-label="Reasoning effort"
+        disabled={disabled}
         onChange={(event) => onEffortChange(event.currentTarget.value)}
         value={effort}
       >
@@ -300,5 +304,29 @@ describe("ThreadModelSelector", () => {
     expect(setRunConfig).toHaveBeenLastCalledWith(
       modelRunConfig("deepseek:deepseek-v4-flash", "max"),
     );
+  });
+
+  it("keeps the selected model visible but rejects changes while approval is pending", async () => {
+    const user = userEvent.setup();
+    const { api, setRunConfig } = createSelectorApi({ status: "new" });
+
+    render(
+      <ThreadModelSelectorView
+        api={api}
+        currentRunConfig={modelRunConfig("deepseek:deepseek-v4-flash")}
+        disabled
+        threadCustom={undefined}
+        threadId="pending-approval-thread"
+        threadStatus="new"
+      />,
+    );
+
+    expect(screen.getByLabelText("Model")).toHaveValue("deepseek:deepseek-v4-flash");
+    expect(screen.getByLabelText("Model")).toBeDisabled();
+    await user.selectOptions(
+      screen.getByLabelText("Model"),
+      "openai:gpt-5.4-2026-03-05",
+    );
+    expect(setRunConfig).not.toHaveBeenCalled();
   });
 });

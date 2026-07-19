@@ -54,8 +54,25 @@ const EMPTY_THREAD_STATE: ApprovalThreadState = {
   taskGrants: [],
 };
 
-const ApprovalRuntimeContext = createContext<ApprovalRuntime | undefined>(
-  undefined,
+const FALLBACK_APPROVAL_RUNTIME: ApprovalRuntime = {
+  mode: "auto",
+  defaultMode: "auto",
+  threadState: EMPTY_THREAD_STATE,
+  autoDegraded: false,
+  hasPendingApprovals: false,
+  controlsLocked: false,
+  storeAvailable: false,
+  isMutating: false,
+  drafts: {},
+  setMode: async () => false,
+  setToolPolicy: async () => undefined,
+  setDraft: () => undefined,
+  clearDrafts: () => undefined,
+  refresh: async () => undefined,
+};
+
+const ApprovalRuntimeContext = createContext<ApprovalRuntime>(
+  FALLBACK_APPROVAL_RUNTIME,
 );
 
 function stateFor(
@@ -231,9 +248,5 @@ export function ApprovalRuntimeProvider({ children }: PropsWithChildren) {
 }
 
 export function useApprovalRuntime(): ApprovalRuntime {
-  const context = useContext(ApprovalRuntimeContext);
-  if (!context) {
-    throw new Error("useApprovalRuntime must be used within ApprovalRuntimeProvider");
-  }
-  return context;
+  return useContext(ApprovalRuntimeContext);
 }

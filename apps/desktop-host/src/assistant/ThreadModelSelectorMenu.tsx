@@ -57,6 +57,7 @@ const MODEL_GROUPS = PROVIDER_ORDER.map((provider) => ({
 export type ThreadModelSelectorMenuProps = {
   value: ModelId;
   effort: ReasoningEffort;
+  disabled?: boolean;
   onValueChange(value: string): void;
   onEffortChange(effort: string): void;
 };
@@ -64,6 +65,7 @@ export type ThreadModelSelectorMenuProps = {
 export function ThreadModelSelectorMenu({
   value,
   effort,
+  disabled = false,
   onValueChange,
   onEffortChange,
 }: ThreadModelSelectorMenuProps) {
@@ -100,6 +102,7 @@ export function ThreadModelSelectorMenu({
       onEffortChange={onEffortChange}
     >
       <ModelSelector.Trigger
+        disabled={disabled}
         size="sm"
         className="min-w-0 max-w-[min(14rem,100%)]"
       />

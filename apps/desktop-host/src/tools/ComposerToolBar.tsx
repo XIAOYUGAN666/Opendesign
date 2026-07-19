@@ -13,6 +13,8 @@ import {
 } from "@/assistant/modelCatalog";
 import { buttonInteractionClasses } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { ApprovalModeSelector } from "@/assistant/approval/ApprovalModeSelector";
+import { useApprovalRuntime } from "@/assistant/approval/ApprovalRuntimeProvider";
 
 type ThreadStatus = "new" | "regular" | "archived" | "deleted" | string;
 type AssistantRunConfig = Parameters<
@@ -69,12 +71,14 @@ export function ComposerToolBarView({
   threadCustom,
   threadId,
   threadStatus,
+  controlsLocked = false,
 }: ComposerToolBarProps & {
   api: ComposerToolBarApi;
   currentRunConfig: unknown;
   threadCustom: Record<string, unknown> | undefined;
   threadId: string | undefined;
   threadStatus: ThreadStatus;
+  controlsLocked?: boolean;
 }) {
   const restoredEnabled = useMemo(
     () =>
@@ -97,7 +101,12 @@ export function ComposerToolBarView({
         .composer()
         .setRunConfig(
           toAssistantRunConfig(
-            modelRunConfig(model, context.reasoning_effort, nextEnabled),
+            modelRunConfig(
+              model,
+              context.reasoning_effort,
+              nextEnabled,
+              context.approval_mode,
+            ),
           ),
         );
       setEnabled(nextEnabled);
@@ -111,11 +120,13 @@ export function ComposerToolBarView({
       data-slot="composer-tool-bar"
       className={cn("flex min-h-7 min-w-0 items-center gap-1.5", className)}
     >
+      <ApprovalModeSelector />
       <button
         aria-label={enabled ? "关闭搜索" : "搜索"}
         aria-pressed={enabled}
         title={enabled ? "关闭搜索" : "搜索"}
         type="button"
+        disabled={controlsLocked}
         onClick={() => applySearch(!enabled)}
         className={cn(
           buttonInteractionClasses,
@@ -135,6 +146,7 @@ export function ComposerToolBar({ className }: ComposerToolBarProps) {
   const threadCustom = useAuiState((state) => state.threadListItem.custom);
   const threadId = useAuiState((state) => state.threads.mainThreadId);
   const threadStatus = useAuiState((state) => state.threadListItem.status);
+  const { controlsLocked } = useApprovalRuntime();
 
   return (
     <ComposerToolBarView
@@ -144,6 +156,7 @@ export function ComposerToolBar({ className }: ComposerToolBarProps) {
       threadCustom={threadCustom}
       threadId={threadId}
       threadStatus={threadStatus}
+      controlsLocked={controlsLocked}
     />
   );
 }
