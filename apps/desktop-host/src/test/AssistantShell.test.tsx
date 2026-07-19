@@ -1,6 +1,6 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AssistantShell } from "../assistant/AssistantShell";
 import { FontProvider } from "../fonts/FontProvider";
 import { AppNavigationProvider } from "../navigation/AppNavigation";
@@ -44,8 +44,8 @@ vi.mock("@/assistant/ThreadView", () => ({
   ),
 }));
 
-vi.mock("@/assistant/todoList/DeepAgentTodoList", () => ({
-  DeepAgentTodoList: () => <aside aria-label="任务进度" />,
+vi.mock("@/assistant/runStatus/DeepAgentProgressSection", () => ({
+  DeepAgentProgressSection: () => <section aria-label="Progress 内容" />,
 }));
 
 vi.mock("@/mcp/McpServerManagerProvider", () => ({
@@ -80,18 +80,61 @@ vi.mock("@/mcp/McpServerManagerProvider", () => ({
   }),
 }));
 
+const originalResizeObserver = globalThis.ResizeObserver;
+let resizeObserverCallback: ResizeObserverCallback | undefined;
+
+class ControlledResizeObserver {
+  constructor(callback: ResizeObserverCallback) {
+    resizeObserverCallback = callback;
+  }
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+
+function emitWorkspaceWidth(width: number) {
+  const workspace = document.querySelector('[data-slot="chat-workspace"]');
+  if (!(workspace instanceof HTMLElement) || !resizeObserverCallback) {
+    throw new Error("Chat workspace observer is not ready");
+  }
+  act(() => {
+    resizeObserverCallback?.(
+      [
+        {
+          target: workspace,
+          contentRect: { width } as DOMRectReadOnly,
+        } as ResizeObserverEntry,
+      ],
+      {} as ResizeObserver,
+    );
+  });
+}
+
+function renderShell() {
+  return render(
+    <ThemeProvider>
+      <FontProvider>
+        <AppNavigationProvider>
+          <AssistantShell composerToolbar={<div>MCP 工具</div>} />
+        </AppNavigationProvider>
+      </FontProvider>
+    </ThemeProvider>,
+  );
+}
+
+beforeEach(() => {
+  resizeObserverCallback = undefined;
+  Object.assign(globalThis, { ResizeObserver: ControlledResizeObserver });
+});
+
+afterEach(() => {
+  Object.assign(globalThis, { ResizeObserver: originalResizeObserver });
+});
+
 describe("AssistantShell", () => {
   it("switches between chat and connector workspace while preserving shell controls", async () => {
     const user = userEvent.setup();
-    render(
-      <ThemeProvider>
-        <FontProvider>
-          <AppNavigationProvider>
-            <AssistantShell composerToolbar={<div>MCP 工具</div>} />
-          </AppNavigationProvider>
-        </FontProvider>
-      </ThemeProvider>,
-    );
+    renderShell();
 
     expect(screen.getByRole("banner", { name: "窗口控制栏" })).toBeInTheDocument();
     expect(screen.getByRole("navigation", { name: "主导航" })).toBeInTheDocument();
@@ -138,5 +181,80 @@ describe("AssistantShell", () => {
       screen.getByRole("navigation", { name: "主导航", hidden: true }),
     ).toBeInTheDocument();
     expect(screen.getByRole("main", { name: "连接器详情" })).toBeInTheDocument();
+  });
+
+  it("pushes the thread when the right panel is toggled", async () => {
+    const user = userEvent.setup();
+    renderShell();
+
+    const shell = document.querySelector('[data-slot="run-status-panel-shell"]');
+    expect(shell).toHaveAttribute("data-state", "closed");
+    expect(shell).toHaveClass("w-0");
+
+    await user.click(screen.getByRole("button", { name: "展开任务状态栏" }));
+    expect(shell).toHaveAttribute("data-state", "open");
+    expect(shell).toHaveClass("w-[var(--run-status-panel-width)]");
+    expect(screen.getByLabelText("智能体线程")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "折叠任务状态栏" }));
+    expect(shell).toHaveAttribute("data-state", "closed");
+  });
+
+  it("hides on plugin surfaces and restores the renderer-session open state", async () => {
+    const user = userEvent.setup();
+    renderShell();
+    await user.click(screen.getByRole("button", { name: "展开任务状态栏" }));
+    await user.click(screen.getByRole("button", { name: "连接器" }));
+
+    expect(screen.queryByRole("button", { name: /任务状态栏/ })).not.toBeInTheDocument();
+    expect(document.querySelector('[data-slot="run-status-panel-shell"]')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "新建任务" }));
+    expect(screen.getByRole("button", { name: "折叠任务状态栏" })).toBeInTheDocument();
+    expect(document.querySelector('[data-slot="run-status-panel-shell"]')).toHaveAttribute(
+      "data-state",
+      "open",
+    );
+  });
+
+  it("auto-closes once on entering compact and never auto-reopens", async () => {
+    const user = userEvent.setup();
+    renderShell();
+    emitWorkspaceWidth(1000);
+    await user.click(screen.getByRole("button", { name: "展开任务状态栏" }));
+
+    emitWorkspaceWidth(919);
+    expect(screen.getByRole("button", { name: "展开任务状态栏" })).toBeInTheDocument();
+    expect(document.querySelector('[data-slot="run-status-panel-shell"]')).toHaveAttribute(
+      "data-state",
+      "closed",
+    );
+
+    emitWorkspaceWidth(1000);
+    expect(document.querySelector('[data-slot="run-status-panel-shell"]')).toHaveAttribute(
+      "data-state",
+      "closed",
+    );
+  });
+
+  it("allows a compact user override and closes when the left panel crosses the boundary", async () => {
+    const user = userEvent.setup();
+    renderShell();
+    emitWorkspaceWidth(919);
+    await user.click(screen.getByRole("button", { name: "展开任务状态栏" }));
+    emitWorkspaceWidth(918);
+    expect(document.querySelector('[data-slot="run-status-panel-shell"]')).toHaveAttribute(
+      "data-state",
+      "open",
+    );
+
+    await user.click(screen.getByRole("button", { name: "折叠侧栏" }));
+    emitWorkspaceWidth(1000);
+    await user.click(screen.getByRole("button", { name: "展开侧栏" }));
+    emitWorkspaceWidth(919);
+    expect(document.querySelector('[data-slot="run-status-panel-shell"]')).toHaveAttribute(
+      "data-state",
+      "closed",
+    );
   });
 });

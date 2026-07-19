@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useAui, useAuiState } from "@assistant-ui/react";
-import { DeepAgentTodoList } from "@/assistant/todoList/DeepAgentTodoList";
+import { DeepAgentProgressSection } from "@/assistant/runStatus/DeepAgentProgressSection";
+import {
+  RUN_STATUS_PANEL_ID,
+  RunStatusPanel,
+} from "@/assistant/runStatus/RunStatusPanel";
 import { ThreadView } from "@/assistant/ThreadView";
 import { PluginCatalogSidebar } from "@/plugins/PluginCatalogSidebar";
 import { PluginDetailsView } from "@/plugins/PluginDetailsView";
@@ -21,6 +25,10 @@ export function AssistantShell({
   const aui = useAui();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const settingsButtonRef = useRef<HTMLButtonElement>(null);
+  const [statusPanelOpen, setStatusPanelOpen] = useState(false);
+  const statusPanelButtonRef = useRef<HTMLButtonElement>(null);
+  const chatWorkspaceRef = useRef<HTMLDivElement>(null);
+  const compactRef = useRef<boolean | undefined>(undefined);
   const mainThreadId = useAuiState((s) => s.threads.mainThreadId);
   const location = navigation.location;
   const selectedPluginId =
@@ -38,9 +46,33 @@ export function AssistantShell({
     }
   }, [aui, location, mainThreadId]);
 
+  useEffect(() => {
+    if (location.surface !== "chat") return;
+    const workspace = chatWorkspaceRef.current;
+    if (!workspace || typeof ResizeObserver === "undefined") return;
+
+    const observer = new ResizeObserver(([entry]) => {
+      if (!entry) return;
+      const compact = entry.contentRect.width < 920;
+      if (compact && compactRef.current !== true) {
+        setStatusPanelOpen(false);
+      }
+      compactRef.current = compact;
+    });
+
+    observer.observe(workspace);
+    return () => observer.disconnect();
+  }, [location.surface]);
+
   return (
     <div className="app-shell bg-background text-foreground flex h-dvh min-h-0 flex-col overflow-hidden">
-      <WindowTitleBar />
+      <WindowTitleBar
+        statusPanelAvailable={location.surface === "chat"}
+        statusPanelOpen={statusPanelOpen}
+        statusPanelId={RUN_STATUS_PANEL_ID}
+        onToggleStatusPanel={() => setStatusPanelOpen((open) => !open)}
+        statusPanelButtonRef={statusPanelButtonRef}
+      />
       <div className="app-body bg-chrome [&_.primary-sidebar]:border-r-0 flex min-h-0 flex-1 overflow-hidden">
         <div
           data-slot="primary-sidebar-shell"
@@ -70,9 +102,18 @@ export function AssistantShell({
           {location.surface === "plugins" ? (
             <PluginDetailsView pluginId={selectedPluginId} />
           ) : (
-            <div className="flex h-full min-h-0">
+            <div
+              ref={chatWorkspaceRef}
+              data-slot="chat-workspace"
+              className="flex h-full min-h-0 min-w-0"
+            >
               <ThreadView composerToolbar={composerToolbar} />
-              <DeepAgentTodoList />
+              <RunStatusPanel
+                open={statusPanelOpen}
+                returnFocusRef={statusPanelButtonRef}
+              >
+                <DeepAgentProgressSection />
+              </RunStatusPanel>
             </div>
           )}
         </section>
