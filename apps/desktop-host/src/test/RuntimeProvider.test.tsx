@@ -31,6 +31,12 @@ vi.mock("@/assistant/langGraphThreadListAdapter", () => ({
 
 vi.mock("@/assistant/subagents/TaskSubagentToolUI", () => ({ subagentToolkit: { toolkit: "subagents" } }));
 
+vi.mock("@/assistant/approval/ApprovalRuntimeProvider", () => ({
+  ApprovalRuntimeProvider: ({ children }: { children: ReactNode }) => (
+    <div data-approval-runtime="present">{children}</div>
+  ),
+}));
+
 describe("RuntimeProvider", () => {
   it("uses assistant-ui LangChain runtime with LangGraph thread persistence", () => {
     render(
@@ -53,6 +59,7 @@ describe("RuntimeProvider", () => {
     expect(mocks.Tools).toHaveBeenCalledWith({ toolkit: { toolkit: "subagents" } });
     expect(mocks.useAui).toHaveBeenCalledWith({ tools: { tools: "subagent-toolkit" } });
     expect(mocks.useStreamRuntime).toHaveBeenCalledTimes(1);
+    expect(document.querySelector("[data-approval-runtime='present']")).toBeInTheDocument();
   });
 
   it("passes stream-created LangGraph thread ids to the thread list adapter", () => {

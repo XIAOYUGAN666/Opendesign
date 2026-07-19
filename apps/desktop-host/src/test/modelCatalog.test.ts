@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   INITIAL_MODEL_ID,
   MODEL_OPTIONS,
+  agentRuntimeContextFromRunConfig,
   isModelId,
   modelRunConfig,
 } from "@/assistant/modelCatalog";
@@ -47,6 +48,27 @@ describe("model catalog", () => {
       reasoning_effort: "medium",
       user_time_zone: "Asia/Shanghai",
     });
+  });
+
+  it("keeps approval mode in the flat Runtime Context allowlist", () => {
+    const config = modelRunConfig(
+      "openai:gpt-5.4-mini-2026-03-17",
+      "medium",
+      true,
+      "skip",
+    );
+
+    expect(config.custom).toMatchObject({
+      model: "openai:gpt-5.4-mini-2026-03-17",
+      reasoning_effort: "medium",
+      web_search_enabled: true,
+      approval_mode: "skip",
+    });
+    expect(
+      agentRuntimeContextFromRunConfig({
+        custom: { model: "deepseek:deepseek-v4-flash", approval_mode: "invalid" },
+      }),
+    ).toEqual({ model: "deepseek:deepseek-v4-flash" });
   });
 
   it("omits the user time zone when the operating system does not provide one", () => {

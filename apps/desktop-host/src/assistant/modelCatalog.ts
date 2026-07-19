@@ -52,6 +52,7 @@ export const MODEL_OPTIONS = [
 
 export type ModelId = (typeof MODEL_OPTIONS)[number]["id"];
 export type ReasoningEffort = "none" | "low" | "medium" | "high" | "xhigh" | "max";
+export type ApprovalMode = "manual" | "auto" | "skip";
 export const INITIAL_MODEL_ID: ModelId = "deepseek:deepseek-v4-flash";
 export const THREAD_MODEL_KEY = "last_model";
 export const THREAD_WEB_SEARCH_KEY = "web_search_enabled";
@@ -62,6 +63,7 @@ export type AgentRunConfigInput = {
   model: ModelId;
   reasoning_effort?: ReasoningEffort;
   webSearchEnabled?: boolean;
+  approvalMode?: ApprovalMode;
 };
 
 export type AgentRuntimeContextConfig = {
@@ -69,6 +71,7 @@ export type AgentRuntimeContextConfig = {
   reasoning_effort?: ReasoningEffort;
   web_search_enabled?: boolean;
   user_time_zone?: string;
+  approval_mode?: ApprovalMode;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -77,6 +80,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isReasoningEffort(value: unknown): value is ReasoningEffort {
   return typeof value === "string" && REASONING_EFFORTS.some((effort) => effort === value);
+}
+
+function isApprovalMode(value: unknown): value is ApprovalMode {
+  return value === "manual" || value === "auto" || value === "skip";
 }
 
 export function isModelId(value: unknown): value is ModelId {
@@ -103,12 +110,14 @@ export function agentRunConfig({
   model,
   reasoning_effort,
   webSearchEnabled = false,
+  approvalMode,
 }: AgentRunConfigInput) {
   const userTimeZone = userTimeZoneFromOperatingSystem();
   const custom = {
     model,
     ...(reasoning_effort ? { reasoning_effort } : {}),
     ...(webSearchEnabled ? { web_search_enabled: true } : {}),
+    ...(approvalMode ? { approval_mode: approvalMode } : {}),
     ...(userTimeZone ? { user_time_zone: userTimeZone } : {}),
   };
   return { custom };
@@ -118,8 +127,9 @@ export function modelRunConfig(
   model: ModelId,
   reasoning_effort?: ReasoningEffort,
   webSearchEnabled = false,
+  approvalMode?: ApprovalMode,
 ) {
-  return agentRunConfig({ model, reasoning_effort, webSearchEnabled });
+  return agentRunConfig({ model, reasoning_effort, webSearchEnabled, approvalMode });
 }
 
 export function agentRuntimeContextFromRunConfig(
@@ -140,6 +150,9 @@ export function agentRuntimeContextFromRunConfig(
       : {}),
     ...(typeof custom.user_time_zone === "string"
       ? { user_time_zone: custom.user_time_zone }
+      : {}),
+    ...(isApprovalMode(custom.approval_mode)
+      ? { approval_mode: custom.approval_mode }
       : {}),
   };
 }
