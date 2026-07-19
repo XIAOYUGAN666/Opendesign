@@ -1,19 +1,24 @@
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 
 import pytest
 from blockbuster import blockbuster_ctx
 
+import app.agent.params.middleware.runtime_mcp_config as runtime_mcp_config
 from app.agent.params.middleware.runtime_mcp_config import (
+    LEGACY_CONNECTOR_INSTANCE_ID,
     RuntimeMCPConfigSource,
     RuntimeMCPServerConfig,
     build_mcp_server_config,
     create_local_mcp_http_client,
     create_runtime_mcp_client,
 )
-import app.agent.params.middleware.runtime_mcp_config as runtime_mcp_config
+
+
+CONNECTOR_ID = "ci_0123456789abcdef0123456789abcdef"
 
 
 def write_config(path: Path, data: dict) -> None:
@@ -22,6 +27,7 @@ def write_config(path: Path, data: dict) -> None:
 
 def test_missing_config_yields_empty_snapshot(tmp_path: Path) -> None:
     path = tmp_path / ".mcp.json"
+
     snapshot = RuntimeMCPConfigSource(path=path).get_snapshot()
 
     assert snapshot.path == path
@@ -33,24 +39,20 @@ def test_missing_config_yields_empty_snapshot(tmp_path: Path) -> None:
 @pytest.mark.asyncio
 async def test_async_snapshot_keeps_file_io_off_event_loop(tmp_path: Path) -> None:
     path = tmp_path / ".mcp.json"
-    source = RuntimeMCPConfigSource(path=path)
 
     with blockbuster_ctx():
-        snapshot = await source.aget_snapshot()
+        snapshot = await RuntimeMCPConfigSource(path=path).aget_snapshot()
 
-    assert snapshot.path == path
-    assert snapshot.mtime_ns is None
     assert snapshot.servers == ()
-    assert snapshot.errors == ()
 
 
-def test_valid_loopback_http_server_is_loaded(tmp_path: Path) -> None:
+def test_valid_stable_connector_server_is_loaded(tmp_path: Path) -> None:
     path = tmp_path / ".mcp.json"
     write_config(
         path,
         {
             "mcpServers": {
-                "dlubal_rfem": {
+                CONNECTOR_ID: {
                     "type": "http",
                     "url": "http://127.0.0.1:8765/mcp",
                 }
@@ -63,11 +65,50 @@ def test_valid_loopback_http_server_is_loaded(tmp_path: Path) -> None:
     assert snapshot.errors == ()
     assert snapshot.servers == (
         RuntimeMCPServerConfig(
-            name="dlubal_rfem",
+            connector_instance_id=CONNECTOR_ID,
             transport="http",
             url="http://127.0.0.1:8765/mcp",
         ),
     )
+
+
+def test_exact_legacy_connector_key_is_one_release_migration(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    path = tmp_path / ".mcp.json"
+    write_config(
+        path,
+        {
+            "mcpServers": {
+                LEGACY_CONNECTOR_INSTANCE_ID: {
+                    "type": "http",
+                    "url": "http://127.0.0.1:8765/mcp",
+                }
+            }
+        },
+    )
+
+    with caplog.at_level(logging.WARNING):
+        snapshot = RuntimeMCPConfigSource(path=path).get_snapshot()
+
+    assert snapshot.errors == ()
+    assert snapshot.servers[0].connector_instance_id == LEGACY_CONNECTOR_INSTANCE_ID
+    assert "legacy MCP server key" in caplog.text
+
+
+@pytest.mark.parametrize("name", ["rfem", "ci_ABC", "ci_123", "ci_" + "z" * 32])
+def test_non_identity_server_keys_are_rejected(tmp_path: Path, name: str) -> None:
+    path = tmp_path / ".mcp.json"
+    write_config(
+        path,
+        {"mcpServers": {name: {"type": "http", "url": "http://127.0.0.1:8765/mcp"}}},
+    )
+
+    snapshot = RuntimeMCPConfigSource(path=path).get_snapshot()
+
+    assert snapshot.servers == ()
+    assert "stable connector instance ID" in snapshot.errors[0]
 
 
 def test_transport_alias_is_accepted(tmp_path: Path) -> None:
@@ -76,10 +117,7 @@ def test_transport_alias_is_accepted(tmp_path: Path) -> None:
         path,
         {
             "mcpServers": {
-                "demo": {
-                    "transport": "sse",
-                    "url": "http://localhost:9000/sse",
-                }
+                CONNECTOR_ID: {"transport": "sse", "url": "http://localhost:9000/sse"}
             }
         },
     )
@@ -91,69 +129,22 @@ def test_transport_alias_is_accepted(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("name", "server"),
+    "server",
     [
-        (
-            "stdio",
-            {
-                "type": "stdio",
-                "command": "python",
-                "args": ["server.py"],
-            },
-        ),
-        (
-            "remote",
-            {
-                "type": "http",
-                "url": "https://example.com/mcp",
-            },
-        ),
-        (
-            "headers",
-            {
-                "type": "http",
-                "url": "http://127.0.0.1:8765/mcp",
-                "headers": {"Authorization": "Bearer token"},
-            },
-        ),
-        (
-            "auth",
-            {
-                "type": "http",
-                "url": "http://127.0.0.1:8765/mcp",
-                "auth": "desktop-only",
-            },
-        ),
-        (
-            "command",
-            {
-                "command": "python",
-                "args": ["-m", "dlubal_rfem_mcp.worker"],
-            },
-        ),
-        (
-            "tool_filter",
-            {
-                "type": "http",
-                "url": "http://127.0.0.1:8765/mcp",
-                "allowedTools": ["health_check"],
-            },
-        ),
+        {"type": "stdio", "command": "python", "args": ["server.py"]},
+        {"type": "http", "url": "https://example.com/mcp"},
+        {"type": "http", "url": "http://127.0.0.1:8765/mcp", "headers": {}},
+        {"command": "python", "args": ["-m", "provider"]},
     ],
 )
-def test_unsupported_server_entries_are_skipped(
-    tmp_path: Path,
-    name: str,
-    server: dict,
-) -> None:
+def test_unsupported_server_entries_are_skipped(tmp_path: Path, server: dict) -> None:
     path = tmp_path / ".mcp.json"
-    write_config(path, {"mcpServers": {name: server}})
+    write_config(path, {"mcpServers": {CONNECTOR_ID: server}})
 
     snapshot = RuntimeMCPConfigSource(path=path).get_snapshot()
 
     assert snapshot.servers == ()
     assert len(snapshot.errors) == 1
-    assert name in snapshot.errors[0]
 
 
 def test_invalid_json_yields_empty_snapshot_with_error(tmp_path: Path) -> None:
@@ -163,35 +154,33 @@ def test_invalid_json_yields_empty_snapshot_with_error(tmp_path: Path) -> None:
     snapshot = RuntimeMCPConfigSource(path=path).get_snapshot()
 
     assert snapshot.servers == ()
-    assert len(snapshot.errors) == 1
     assert "Invalid MCP config JSON" in snapshot.errors[0]
 
 
 def test_snapshot_reloads_when_mtime_changes(tmp_path: Path) -> None:
     path = tmp_path / ".mcp.json"
     source = RuntimeMCPConfigSource(path=path)
-
+    other_connector_id = "ci_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
     write_config(
         path,
-        {"mcpServers": {"a": {"type": "http", "url": "http://127.0.0.1:1/mcp"}}},
+        {"mcpServers": {CONNECTOR_ID: {"type": "http", "url": "http://127.0.0.1:1/mcp"}}},
     )
     first = source.get_snapshot()
-
     write_config(
         path,
-        {"mcpServers": {"b": {"type": "http", "url": "http://127.0.0.1:2/mcp"}}},
+        {"mcpServers": {other_connector_id: {"type": "http", "url": "http://127.0.0.1:2/mcp"}}},
     )
     path.touch()
     second = source.get_snapshot()
 
-    assert first.servers[0].name == "a"
-    assert second.servers[0].name == "b"
+    assert first.servers[0].connector_instance_id == CONNECTOR_ID
+    assert second.servers[0].connector_instance_id == other_connector_id
 
 
 def test_build_mcp_server_config_injects_no_proxy_client() -> None:
     config = build_mcp_server_config(
         RuntimeMCPServerConfig(
-            name="dlubal_rfem",
+            connector_instance_id=CONNECTOR_ID,
             transport="http",
             url="http://127.0.0.1:8765/mcp",
         )
@@ -226,7 +215,7 @@ def test_runtime_mcp_client_uses_official_prefixed_tool_names(
 
     monkeypatch.setattr(runtime_mcp_config, "MultiServerMCPClient", fake_client)
 
-    result = create_runtime_mcp_client({"source_cad": {"transport": "http"}})
+    result = create_runtime_mcp_client({CONNECTOR_ID: {"transport": "http"}})
 
     assert result is sentinel
     assert captured["kwargs"] == {

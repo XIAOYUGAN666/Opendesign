@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -12,6 +13,8 @@ import httpx
 from langchain_mcp_adapters.client import MultiServerMCPClient
 
 SUPPORTED_TRANSPORTS = frozenset({"http", "sse"})
+LEGACY_CONNECTOR_INSTANCE_ID = "dlubal_rfem"
+CONNECTOR_INSTANCE_ID_PATTERN = re.compile(r"^ci_[0-9a-f]{32}$")
 UNSUPPORTED_SERVER_FIELDS = frozenset(
     {
         "command",
@@ -28,7 +31,7 @@ UNSUPPORTED_SERVER_FIELDS = frozenset(
 
 @dataclass(frozen=True)
 class RuntimeMCPServerConfig:
-    name: str
+    connector_instance_id: str
     transport: str
     url: str
 
@@ -71,6 +74,15 @@ def _validate_server(
     name: str,
     raw: Any,
 ) -> tuple[RuntimeMCPServerConfig | None, str | None]:
+    if (
+        name != LEGACY_CONNECTOR_INSTANCE_ID
+        and CONNECTOR_INSTANCE_ID_PATTERN.fullmatch(name) is None
+    ):
+        return None, (
+            f"MCP server {name!r} must use a stable connector instance ID "
+            "matching ci_[0-9a-f]{32}"
+        )
+
     if not isinstance(raw, dict):
         return None, f"MCP server {name!r} must be an object"
 
@@ -96,7 +108,14 @@ def _validate_server(
     if not _is_loopback_http_url(raw_url):
         return None, f"MCP server {name!r} must use a loopback http URL"
 
-    return RuntimeMCPServerConfig(name=name, transport=transport, url=raw_url), None
+    return (
+        RuntimeMCPServerConfig(
+            connector_instance_id=name,
+            transport=transport,
+            url=raw_url,
+        ),
+        None,
+    )
 
 
 def load_runtime_mcp_config(path: Path) -> RuntimeMCPConfigSnapshot:
@@ -160,6 +179,15 @@ class RuntimeMCPConfigSource:
         snapshot = load_runtime_mcp_config(self.path)
         for error in snapshot.errors:
             self.logger.warning("%s", error)
+        if any(
+            server.connector_instance_id == LEGACY_CONNECTOR_INSTANCE_ID
+            for server in snapshot.servers
+        ):
+            self.logger.warning(
+                "Using legacy MCP server key %r; Desktop should migrate it to a "
+                "stable connector instance ID",
+                LEGACY_CONNECTOR_INSTANCE_ID,
+            )
         if snapshot.mtime_ns is None:
             self.logger.info("No runtime MCP config found at %s", snapshot.path)
         self._snapshot = snapshot
