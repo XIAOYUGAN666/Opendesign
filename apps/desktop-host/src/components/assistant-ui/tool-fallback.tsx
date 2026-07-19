@@ -14,12 +14,19 @@ import {
   type ToolCallMessagePartComponent,
   type ToolCallMessagePartStatus,
 } from "@assistant-ui/react";
+import { useLangChainState } from "@assistant-ui/react-langchain";
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
+import { ReadonlyToolArguments } from "@/assistant/approval/ReadonlyToolArguments";
+import { projectApprovalToolStatus } from "@/assistant/approval/approvalToolStatus";
+import type {
+  ApprovalEvaluation,
+  HumanApprovalResolution,
+} from "@/assistant/approval/types";
 
 const ANIMATION_DURATION = 200;
 
@@ -103,11 +110,13 @@ function ToolFallbackDuration({ className, ...props }: React.ComponentProps<"spa
 
 function ToolFallbackTrigger({
   toolName,
+  approvalSummary,
   status,
   className,
   ...props
 }: React.ComponentProps<typeof CollapsibleTrigger> & {
   toolName: string;
+  approvalSummary?: string;
   status?: ToolCallMessagePartStatus;
 }) {
   const statusType = status?.type ?? "complete";
@@ -138,6 +147,14 @@ function ToolFallbackTrigger({
         ) : null}
       </span>
       <ToolFallbackDuration />
+      {approvalSummary ? (
+        <span
+          data-slot="tool-fallback-approval-summary"
+          className="text-muted-foreground text-xs"
+        >
+          {approvalSummary}
+        </span>
+      ) : null}
       <ChevronDownIcon
         data-slot="tool-fallback-trigger-chevron"
         className={cn("aui-tool-fallback-trigger-chevron size-4 shrink-0", "transition-transform duration-(--animation-duration) ease-out", "group-data-[state=closed]/trigger:-rotate-90", "group-data-[state=open]/trigger:rotate-0")}
@@ -196,9 +213,37 @@ function ToolFallbackError({ status, className, ...props }: React.ComponentProps
   );
 }
 
-const ToolFallbackImpl: ToolCallMessagePartComponent = ({ toolName, argsText, result, status }) => {
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+const ToolFallbackImpl: ToolCallMessagePartComponent = ({
+  toolCallId,
+  toolName,
+  args,
+  argsText,
+  result,
+  isError = false,
+  status,
+}) => {
+  const evaluations = useLangChainState<readonly ApprovalEvaluation[]>(
+    "approval_evaluations",
+    [],
+  );
+  const resolutions = useLangChainState<readonly HumanApprovalResolution[]>(
+    "human_approval_resolutions",
+    [],
+  );
   const cancelled = status?.type === "incomplete" && status.reason === "cancelled";
   const requiresAction = status?.type === "requires-action";
+  const approvalStatus = projectApprovalToolStatus({
+    toolCallId,
+    toolName,
+    rawStatus: status ?? { type: "complete" },
+    isError,
+    evaluations,
+    resolutions,
+  });
   const [open, setOpen] = useState(requiresAction);
   const [previousRequiresAction, setPreviousRequiresAction] = useState(requiresAction);
   if (requiresAction !== previousRequiresAction) {
@@ -208,10 +253,33 @@ const ToolFallbackImpl: ToolCallMessagePartComponent = ({ toolName, argsText, re
 
   return (
     <ToolFallbackRoot open={open} onOpenChange={setOpen}>
-      <ToolFallbackTrigger toolName={toolName} status={status} />
+      <ToolFallbackTrigger
+        toolName={approvalStatus.toolName}
+        status={status}
+        approvalSummary={approvalStatus.approvalSummary}
+      />
       <ToolFallbackContent>
+        {approvalStatus.approvalSummary ? (
+          <p
+            data-slot="tool-fallback-approval-status"
+            className="text-muted-foreground text-xs"
+          >
+            {approvalStatus.approvalSummary}
+          </p>
+        ) : null}
+        {approvalStatus.execution !== "succeeded" ? (
+          <p data-slot="tool-fallback-execution-status" className="text-muted-foreground text-xs">
+            {approvalStatus.executionLabel}
+          </p>
+        ) : null}
         <ToolFallbackError status={status} />
-        <ToolFallbackArgs argsText={argsText} className={cn(cancelled && "opacity-60")} />
+        {isRecord(args) ? (
+          <div className={cn(cancelled && "opacity-60")}>
+            <ReadonlyToolArguments args={args} toolName={approvalStatus.toolName} />
+          </div>
+        ) : (
+          <ToolFallbackArgs argsText={argsText} className={cn(cancelled && "opacity-60")} />
+        )}
         {!cancelled ? <ToolFallbackResult result={result} /> : null}
       </ToolFallbackContent>
     </ToolFallbackRoot>
