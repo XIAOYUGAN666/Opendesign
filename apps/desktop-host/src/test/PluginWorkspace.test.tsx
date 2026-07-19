@@ -72,7 +72,7 @@ const rfemPlugin = (installState: "not_installed" | "installed") =>
     installState,
   }) satisfies PluginCatalogEntry;
 
-describe("plugin workspace", () => {
+describe("connector workspace", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.catalog = [rfemPlugin("not_installed")];
@@ -82,7 +82,7 @@ describe("plugin workspace", () => {
     mocks.mutatingServerId = null;
   });
 
-  it("shows installable plugins and installs the selected RFEM MCP server", async () => {
+  it("shows installable connectors and installs the selected RFEM MCP server", async () => {
     const user = userEvent.setup();
     render(
       <div>
@@ -91,7 +91,7 @@ describe("plugin workspace", () => {
       </div>,
     );
 
-    expect(screen.getByRole("navigation", { name: "插件目录" })).toHaveTextContent(
+    expect(screen.getByRole("navigation", { name: "连接器目录" })).toHaveTextContent(
       "Dlubal RFEM",
     );
     expect(screen.getAllByText("未安装").length).toBeGreaterThan(0);

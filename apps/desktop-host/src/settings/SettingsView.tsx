@@ -1,7 +1,13 @@
 import { CheckIcon, MonitorIcon, MoonIcon, SunIcon } from "lucide-react";
+import {
+  CODE_FONT_OPTIONS,
+  UI_FONT_OPTIONS,
+} from "@/fonts/fontPreferences";
 import { cn } from "@/lib/utils";
+import { FontSelectRow } from "@/settings/FontSelectRow";
 import { useTheme } from "@/theme/ThemeProvider";
 import type { ThemeMode } from "@/theme/theme";
+import { useFonts } from "@/fonts/FontProvider";
 
 const themeOptions: Array<{
   mode: ThemeMode;
@@ -31,6 +37,7 @@ const themeOptions: Array<{
 
 export function SettingsView() {
   const { mode, setMode } = useTheme();
+  const { uiFont, codeFont, setUiFont, setCodeFont } = useFonts();
 
   return (
     <section
@@ -100,6 +107,29 @@ export function SettingsView() {
             );
           })}
         </fieldset>
+      </div>
+
+      <div className="mt-4 rounded-xl border bg-card p-5 text-card-foreground">
+        <div>
+          <h3 className="text-sm font-medium">字体</h3>
+          <p className="mt-1 text-xs text-muted-foreground">
+            界面文字和代码文字可分别设置，更改会立即应用并保留。
+          </p>
+        </div>
+        <div className="mt-3 divide-y divide-border">
+          <FontSelectRow
+            label="UI 字体"
+            value={uiFont}
+            options={UI_FONT_OPTIONS}
+            onValueChange={setUiFont}
+          />
+          <FontSelectRow
+            label="代码字体"
+            value={codeFont}
+            options={CODE_FONT_OPTIONS}
+            onValueChange={setCodeFont}
+          />
+        </div>
       </div>
     </section>
   );

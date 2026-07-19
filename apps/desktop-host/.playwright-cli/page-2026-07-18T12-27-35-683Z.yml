@@ -1,0 +1,39 @@
+- generic [ref=f1e3]:
+  - banner "窗口控制栏" [ref=f1e4]:
+    - generic [ref=f1e5]:
+      - button "折叠侧栏" [ref=f1e6]
+      - button "后退" [disabled]
+      - button "前进" [disabled]
+    - generic [ref=f1e7]:
+      - button "最小化" [ref=f1e8]
+      - button "最大化或还原" [ref=f1e10]
+      - button "关闭" [ref=f1e13]
+  - generic [ref=f1e17]:
+    - navigation "主导航" [ref=f1e19]:
+      - generic [ref=f1e20]:
+        - button "新建任务" [ref=f1e21]
+        - button "连接器" [ref=f1e24]
+        - generic [ref=f1e27]:
+          - button "历史记录" [expanded] [ref=f1e28]
+          - generic [ref=f1e33]:
+            - status "Loading threads" [ref=f1e34]
+            - status "Loading threads" [ref=f1e36]
+            - status "Loading threads" [ref=f1e38]
+            - status "Loading threads" [ref=f1e40]
+            - status "Loading threads" [ref=f1e42]
+      - button "设置" [ref=f1e45]
+    - generic [ref=f1e52]:
+      - heading "今天要处理什么？" [level=1] [ref=f1e54]
+      - generic [ref=f1e57]:
+        - textbox "消息输入" [active] [ref=f1e58]:
+          - /placeholder: 输入消息...
+        - generic [ref=f1e59]:
+          - generic [ref=f1e60]:
+            - button "Add Attachment" [ref=f1e61]
+            - button "搜索" [ref=f1e65]
+          - generic [ref=f1e69]:
+            - combobox [ref=f1e71]:
+              - generic [ref=f1e72]:
+                - generic [ref=f1e74]: DeepSeek V4 Flash
+                - generic [ref=f1e75]: High
+            - button "发送" [disabled]

@@ -1,4 +1,4 @@
-import { Button } from "@/components/ui/button";
+import { Button, buttonInteractionClasses } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useAppNavigation } from "@/navigation/AppNavigation";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -6,8 +6,8 @@ import {
   ArrowLeftIcon,
   ArrowRightIcon,
   MinusIcon,
-  PanelLeftCloseIcon,
-  PanelLeftOpenIcon,
+  PanelLeftIcon,
+  PanelRightIcon,
   SquareIcon,
   XIcon,
 } from "lucide-react";
@@ -16,8 +16,8 @@ export function WindowTitleBar() {
   const navigation = useAppNavigation();
   const sidebarLabel = navigation.sidebarOpen ? "折叠侧栏" : "展开侧栏";
   const SidebarIcon = navigation.sidebarOpen
-    ? PanelLeftCloseIcon
-    : PanelLeftOpenIcon;
+    ? PanelLeftIcon
+    : PanelRightIcon;
 
   return (
     <header
@@ -114,7 +114,8 @@ function WindowButton({
     <button
       type="button"
       className={cn(
-        "flex h-10 w-12 items-center justify-center text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40",
+        buttonInteractionClasses,
+        "flex h-10 w-12 items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40",
         className,
       )}
       {...props}

@@ -392,7 +392,7 @@ const AssistantMessage: FC = () => {
                 }
                 const running = part.status.type === "running";
                 return (
-                  <ReasoningRoot streaming={running}>
+                  <ReasoningRoot variant="ghost" streaming={running}>
                     <ReasoningTrigger active={running} />
                     <ReasoningContent aria-busy={running}>
                       <ReasoningText>{children}</ReasoningText>
@@ -512,7 +512,7 @@ const UserMessage: FC = () => {
 
       <div
         data-slot="aui_user-message-footer"
-        className="col-span-full col-start-1 row-start-3 -me-1 flex min-h-8 items-center justify-end"
+        className="col-span-full col-start-1 row-start-3 -me-1 flex min-h-[34px] items-center justify-end"
       >
         <div
           data-slot="aui_user-action-bar-slot"

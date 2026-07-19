@@ -19,6 +19,25 @@ OpenDesign 采用“**Claude 对齐的审批体验，OpenDesign 自有的官方�
 
 实施 UI 前应以当时最新 Claude Desktop / Cowork 版本建立一组只读视觉参考，至少覆盖模式菜单、单张审批卡、多张审批卡、连接器工具权限和 Auto 状态。实现验收时逐屏对照信息层级、按钮顺序、间距、折叠和焦点行为；如果 Claude 后续改版，以本文已经确认的产品语义为准，视觉细节再单独评估，不能静默改变本文策略。
 
+### 1.1 替代关系与保留边界
+
+本文及配套的 `docs/superpowers/plans/2026-07-19-claude-aligned-tool-approval-implementation.md` 是工具审批功能唯一有效的设计与实施依据。历史文档继续保留为演进记录，但其中与本文冲突的审批入口、按钮、策略和恢复方式均被替代，尤其包括：
+
+- `2026-06-21-assistant-ui-thread-runtime-implementation.md` 中由消息内 `ToolFallback` 直接调用 `respondToApproval` 的审批方式；
+- `2026-06-21-desktop-agent-mvp-integration-implementation.md` 中由 LangGraph runtime 的 `respondToApproval` 直接恢复单个工具审批的旧约定；
+- `2026-06-21-dlubal-rfem-mcp-composer-ui-implementation.md` 中旧的 Composer 审批卡行为；
+- `2026-06-27-assistant-ui-langchain-runtime.md` 中页面顶部 `LangChainInterruptPanel` 的审批布局；
+- `2026-07-17-dual-axis-context-engineering-implementation.md` 中为旧 panel / fallback 延续的审批匹配与展示规则。
+
+替代只针对冲突的工具审批语义，不删除或废弃以下官方基础设施：
+
+- LangGraph checkpoint、interrupt、`Command(resume=...)` 和 assistant-ui `respondAll`；
+- assistant-ui `MessagePrimitive.GroupedParts` 与 `ToolGroup` 的连续工具调用分组；
+- 本地可定制的 `ToolFallback` 对工具名、参数、执行中、成功、失败、取消和结果的展示；
+- 既有 LangGraph runtime、消息仓库和 Tool UI 注册机制。
+
+新旧审批入口不得并存：同一个 LangGraph tool call 只能由 Composer 上方的 Approval Dock 收集人工决定并 Resume。`ToolFallback` 不再提交审批。
+
 ## 2. 背景与问题
 
 当前主线已经具备基于 MCP `ToolAnnotations` 的 LangChain / Deep Agents HITL，并能通过 LangGraph interrupt/resume 暂停和恢复工具调用。但当前体验仍有四个缺口：
@@ -62,6 +81,7 @@ OpenDesign 采用“**Claude 对齐的审批体验，OpenDesign 自有的官方�
 - LangGraph checkpoint 保存任务状态和 interrupt；恢复继续使用 `Command(resume=...)` 的官方语义。
 - LangChain middleware 的异步 model/tool 包装器用于审查和最终执行门禁；自定义 Deep Agent state 承载任务内状态，LangGraph Store 承载跨任务策略。
 - assistant-ui Composer、Tool UI 和 LangGraph interrupt runtime 用于组合模式选择器、状态记录、审批展示和恢复，不建立第二套前端消息仓库。
+- assistant-ui 的 `ToolFallback` 是复制到项目后可定制的本地 registry 组件；本设计删除其默认 Approval 子组件，但保留参数、结果与执行状态展示。`ToolGroup` 只负责对连续 tool-call parts 分组，不负责审批决策。
 - DeepSeek V4 thinking + JSON Output 用于结构化审查。由于 thinking 模式不支持 `tool_choice`，审查模型必须使用 `json_mode`，不得使用会强制 `tool_choice` 的 function-calling structured output。
 
 ## 5. 产品术语
@@ -204,6 +224,34 @@ Skip allowed · run_rfem_script
 - 不展示 reasoning、审查 prompt、原始模型错误或凭据。
 - 可使用 assistant-ui Tool UI 的自动审批标识表达自动状态，但后端状态是事实源。
 
+### 6.8 ToolGroup、ToolFallback 与 Approval Dock 的职责
+
+审批状态和工具执行状态是两条正交的状态轴，不得把“允许执行”渲染成“执行成功”，也不得仅凭 assistant-ui 的消息级 `requires-action` 推断某个具体调用正在等待人工。
+
+| 前端组件 | 唯一职责 | 明确禁止 |
+|---|---|---|
+| `ApprovalDock` | 读取 pending LangGraph interrupts，逐项收集四种产品动作，一次提交完整 Resume | 展示已完成工具结果、复制 Tool UI 状态机 |
+| `ToolFallback` | 展示工具名、只读参数、审批摘要、执行状态、结果或错误 | 显示审批按钮、调用 `respond` / `respondAll` / `respondToApproval` |
+| `ToolGroup` | 使用 `GroupedParts` 折叠连续 tool calls | 判定审批、保存授权、提交 Resume |
+
+锁定的 assistant-ui 版本会让尚无 result 的 tool-call part 继承整条 assistant message 的状态。因此 mixed batch 中只要一个调用进入 interrupt，其他尚未执行的自动允许或自动阻止调用也可能暂时得到 `requires-action`。前端必须按 `toolCallId` 联合读取后端 `ApprovalEvaluation` 和 `HumanApprovalResolution`，不能把所有 `requires-action` parts 都渲染成待审批卡或消息内 Allow/Deny。
+
+统一展示映射如下：
+
+| assistant-ui 工具事实 | 后端审批事实 | Tool UI 展示 |
+|---|---|---|
+| `running` | 任意允许结果 | 执行中；审批摘要另行显示 |
+| `requires-action` | `human_required` 且尚无人工 resolution | Approval Dock 等待决定；ToolFallback 只显示“等待审批”，无按钮 |
+| `requires-action` | `auto_allow` | 已自动放行、等待批次恢复后执行，不显示等待人工 |
+| `requires-action` | `auto_deny` / `blocked` | 已阻止、未执行，不显示等待人工 |
+| `complete` 且 `isError=false` | 任意允许结果 | 执行成功；Auto/User approved 仍只是独立摘要 |
+| `complete` 且 `isError=true` | 人工 `reject` | `Denied · Not executed` |
+| `complete` 且 `isError=true` | `auto_deny` / `blocked` | `Blocked · Not executed` |
+| `complete` 且 `isError=true` | 人工 `approve` 或 `auto_allow` | 工具执行失败 |
+| `incomplete` | `cancelled` / `error` 等 reason | 已取消或已中断，保留真实 reason |
+
+该映射只是对 assistant-ui 与后端事实的纯 UI 投影，不是新的前端 Agent 状态机。`ToolGroup` 继续包裹每个调用的 `part.toolUI ?? ToolFallback`，专用 Tool UI 也必须遵守同一审批/执行分离原则。
+
 ## 7. 连接器设置页
 
 ### 7.1 每工具三态策略
@@ -307,6 +355,7 @@ Always allow | Ask | Block
 | 当前任务 grants | 扩展的 `DeepAgentState` / checkpoint | 当前任务 |
 | 当前 Run 模式快照 | 扩展的 `DeepAgentState` / checkpoint | 当前 Run 及其 Resume |
 | Auto 连续失败计数与 degraded | 扩展的 `DeepAgentState` / checkpoint | 当前 Run |
+| 最终人工 approve/reject resolution | middleware State / checkpoint | 当前任务，按 tool call ID 可追踪 |
 | pending interrupt | LangGraph checkpoint | 直到合法 Resume |
 | 未提交的卡片本地选择 | Desktop 内存 | 当前应用进程 |
 
@@ -353,9 +402,15 @@ class ApprovalEvaluation(TypedDict):
     ]
     risk_codes: list[str]
     reason: str
+
+class HumanApprovalResolution(TypedDict):
+    tool_call_id: str
+    decision: Literal["approve", "reject"]
 ```
 
-状态中只保存可执行判定和脱敏原因，不保存审查模型的 reasoning、完整 prompt、凭据或重复工具 schema。
+`ApprovalEvaluation.outcome="human_required"` 只表示该调用需要人工决定，不代表最终是批准还是拒绝。`HumanApprovalResolution` 由后端在官方 HITL Resume 返回后生成：锁定版本只允许 `approve/reject`，官方 delegate 对 reject 返回带相同 `tool_call_id` 的人工 `ToolMessage(status="error")`，而 approve 不产生该人工 ToolMessage。审批 middleware 只按返回对象类型、`tool_call_id` 和 `status` 生成 resolution，不解析英文拒绝文案，也不让前端通过 `isError` 猜测。
+
+状态中只保存可执行判定、最终人工 decision 和脱敏原因，不保存审查模型的 reasoning、完整 prompt、凭据或重复工具 schema。同一个 `tool_call_id` 的 evaluation/resolution 采用替换语义，防止恢复或重放时重复追加。
 
 ### 10.3 模式传输与冻结
 
@@ -373,7 +428,7 @@ Desktop 继续使用 assistant-ui / LangGraph 官方运行配置和 Thread state
 
 ### 11.1 组件职责
 
-新增一个薄的 `ApprovalPolicyMiddleware`，它属于 Agent Server 的 LangChain middleware 组合，不属于 `params/` 自研框架。`apps/agent-server/app/agent/params/` 仍只负责把官方参数传给 `create_deep_agent(...)`。
+新增一个薄的 `ApprovalPolicyMiddleware`，它属于 Agent Server 的 LangChain middleware 组合，并作为 `create_deep_agent(middleware=...)` 官方参数适配的内部深模块落在 `apps/agent-server/app/agent/params/middleware/approval/`。不得创建顶层 `app.agent.approval` 或 `params/approval` 包；`params/` 顶层仍只组织官方 `create_deep_agent(...)` 参数，审批深模块不能演变成独立 runtime、业务 connector 或 workflow router。
 
 职责分配：
 
@@ -396,12 +451,15 @@ Desktop 继续使用 assistant-ui / LangGraph 官方运行配置和 Thread state
 5. 为每个 tool call 产生一条 `ApprovalEvaluation`；
 6. 使用官方 `ExtendedModelResponse` 携带 `Command(update=...)`，把模型输出和审批判定原子地写入 Agent state。
 
-`HumanInTheLoopMiddleware` 继续由 `create_deep_agent(interrupt_on=...)` 配置。每个外部工具的 `interrupt_on.when(ToolCallRequest)` 只读取已经写入 State 的对应 evaluation：
+当前锁定版本的 `HumanInTheLoopMiddleware` 会在初始化时复制精确工具名映射，不能安全承载每个 Run 才动态发现的 MCP 工具。审批 middleware 因此在 `aafter_model` 中验证完整调用批次，只为本批 `human_required` 工具构造一个新的、不可变的官方 `HumanInTheLoopMiddleware(exact_configs)`，并只调用其公开 `aafter_model` hook 一次：
 
-- `human_required` 返回 `True`；
-- `auto_allow`、`auto_deny` 和 `blocked` 返回 `False`。
+- 每个外部调用必须先有且只有一条匹配 `tool_call_id` 和稳定身份的 evaluation；
+- `exact_configs` 只包含本批 `human_required` 的精确 adapter 工具名；
+- `auto_allow`、`auto_deny` 和 `blocked` 不进入 interrupt map，分别交给执行 handler 或最终门禁处理。
 
-`allowed_decisions` 仅配置 `approve` 和 `reject`。四个 UI 动作中的三个 Allow 由 Desktop 先完成对应 scope persistence，再统一映射为官方 `approve`。
+`allowed_decisions` 仅配置 `approve` 和 `reject`。四个 UI 动作中的三个 Allow 由 Desktop 先完成对应 scope persistence，再统一映射为官方 `approve`。不调用自定义 `interrupt()`，不在初始化后修改共享 middleware 实例属性；若官方未来提供动态工具映射，再删除这一按批 delegate 兼容层。
+
+官方 delegate 在首次调用时抛出 interrupt，在合法 Resume 后返回修订后的 `AIMessage` 和 reject 对应的人工错误 `ToolMessage`。外层审批 middleware 将该返回 update 与当前批 `human_required` IDs 合并，原子写入 `HumanApprovalResolution`：存在匹配的人工错误 `ToolMessage` 记为 `reject`，其余记为 `approve`。这一步发生在实际工具执行前，因此不会把真实 MCP 执行错误误判为人工拒绝。
 
 ### 11.3 工具调用阶段与最终门禁
 
@@ -412,7 +470,7 @@ Desktop 继续使用 assistant-ui / LangGraph 官方运行配置和 Thread state
 3. 校验 tool call id 对应当前冻结 Run 中的 evaluation；
 4. `auto_deny` / `blocked` 返回一个经过脱敏的错误 `ToolMessage`，不调用 MCP；
 5. `auto_allow` 调用 handler；
-6. `human_required` 只有在官方 HITL 已批准并继续到 handler 时才执行；非法或缺失 Resume 由官方 HITL/现有验证逻辑明确报错。
+6. `human_required` 只有在官方 HITL 已批准、对应 `HumanApprovalResolution` 为 `approve` 并继续到 handler 时才执行；`reject` 永不进入 handler，非法或缺失 Resume 由官方 HITL/现有验证逻辑明确报错。
 
 最终门禁不是第二套审批系统：它只防止审批后连接器/策略发生变化，或状态与调用不匹配时仍执行。
 
@@ -611,7 +669,8 @@ class ReviewDecision(BaseModel):
 - Composer 模式选择器及顺序调整；
 - Approval Dock 和卡片状态；
 - 多 interrupt 完整 decision 收集与官方 respond/respondAll；
-- Tool UI 的 Auto/Skip 简洁记录；
+- 删除顶部 raw interrupt panel 与 `ToolFallback` 消息内审批动作，确保 Dock 是唯一 LangGraph 审批入口；
+- 保留 `GroupedParts` / `ToolGroup` 分组和 `ToolFallback` 执行展示，并增加 Auto/Skip/Blocked/Denied 简洁记录；
 - RFEM 连接器每工具三态设置；
 - Store/Thread state 的官方 API 适配与错误恢复。
 
@@ -627,8 +686,8 @@ class ReviewDecision(BaseModel):
 ### Agent Server
 
 - 扩展 `DeepAgentState`、Runtime Context allowlist 和 Store 访问；
-- 新增薄的 approval policy/reviewer middleware；
-- 在现有 runtime MCP discovery/execution 和 `interrupt_on` 参数适配中接入状态判定；
+- 在 `params/middleware/approval/` 新增薄的 approval policy/reviewer 深模块、middleware State 与人工 resolution 投影；
+- 在现有 runtime MCP discovery/execution 中接入稳定身份和最终门禁，并按当前批次构造官方 HITL delegate；顶层 `interrupt_on=` 保持省略；
 - 保持 `create_deep_agent(...)` 为唯一主 Agent 组装入口。
 
 优先复用现有入口：
@@ -656,6 +715,7 @@ class ReviewDecision(BaseModel):
 - [ ] 多卡堆叠但逐项选择，最后一项后自动提交，无 Continue、无批量动作。
 - [ ] 系统保留动作禁用 task/all scopes，并显示原因。
 - [ ] Auto/Skip 只在时间线显示简洁记录，不弹出无意义审批卡。
+- [ ] `ToolFallback` 没有审批按钮、reason/edit 输入或任何 Resume 调用；`ToolGroup` 只做分组。
 - [ ] 连接器页每个工具只用 Always allow / Ask / Block 表达策略。
 - [ ] 所有界面使用 OpenDesign token 和品牌，无 Anthropic 私有资产。
 - [ ] 桌面窄窗口、长参数、多卡、深浅主题和键盘操作均可用。
@@ -673,6 +733,8 @@ class ReviewDecision(BaseModel):
 - [ ] Auto reviewer 不复用任务模型，故障不回退。
 - [ ] Auto 连续三次 deny/review failure 后只对当前 Run 降级。
 - [ ] Auto approved 与工具执行成功是两个不同状态。
+- [ ] mixed batch 不会因消息级 `requires-action` 把 auto allow/deny 调用误显示为等待人工。
+- [ ] 人工拒绝显示为 `Denied · Not executed`，与批准后真实 MCP 执行失败明确区分。
 - [ ] 应用重启能从 checkpoint 恢复 pending interrupt。
 - [ ] 所有拥有外部工具的子代理都受同一策略约束。
 
@@ -688,6 +750,7 @@ class ReviewDecision(BaseModel):
 - 审查并发最大为 4、结果保持原调用顺序；
 - 连续失败计数、allow 重置和 run-scoped degraded；
 - `awrap_tool_call` 在 Block/deny/state mismatch 时不调用 MCP handler；
+- 官方 HITL delegate 返回后按结构化 `ToolMessage.tool_call_id/status` 生成 approve/reject resolution，不解析拒绝文案；
 - Store 不可用、grant 写失败、连接器状态未知的失败语义；
 - 子代理外部工具的策略覆盖。
 
@@ -698,6 +761,7 @@ class ReviewDecision(BaseModel):
 - mixed A allow / B human / C deny 在 Resume 前零外部调用，Resume 后只执行允许项；
 - 单 interrupt 与多 interrupt ID 的完整 `decisions` payload；
 - reject 继续 Run 但不执行被拒工具；
+- approve/reject mixed Resume 原子写入对应 `HumanApprovalResolution`，重复恢复不重复追加；
 - checkpoint 恢复、非法 Resume 和并发 Run 冲突；
 - `Allow for this task/all tasks` 的“先持久化，后 Resume”。
 
@@ -711,6 +775,9 @@ class ReviewDecision(BaseModel):
 - 应用重启从 checkpoint 恢复、任务切换保留进程内草稿选择；
 - 输入框等待审批时可编辑但不能发送或改变运行配置；
 - Auto/Skip 状态与实际 Tool success/error 分离；
+- mixed batch 中按 `toolCallId + evaluation` 覆盖消息级 `requires-action` 误差；
+- `status/isError + evaluation + human resolution` 能区分 success、execution failure、denied、blocked、cancelled；
+- ToolFallback 与页面顶部不存在任何旧审批按钮或第二次 Resume 入口；
 - 连接器三态即时保存、失败回滚、总开关闭合和 Block 弱化样式；
 - 键盘、accessible name、焦点管理、深浅主题和窄窗口视觉回归。
 
@@ -778,6 +845,8 @@ cd D:\AI\Opendesign
 - LangChain Custom middleware：<https://docs.langchain.com/oss/python/langchain/middleware/custom>
 - LangGraph Store：<https://docs.langchain.com/oss/python/langgraph/persistence#store>
 - assistant-ui Tool UI：<https://www.assistant-ui.com/docs/tools/tool-ui>
+- assistant-ui ToolFallback：<https://www.assistant-ui.com/docs/ui/tool-fallback>
+- assistant-ui ToolGroup：<https://www.assistant-ui.com/docs/ui/tool-group>
 - assistant-ui Composer primitives：<https://www.assistant-ui.com/docs/api-reference/primitives/composer>
 - assistant-ui LangGraph interrupts：<https://www.assistant-ui.com/docs/runtimes/langgraph/interrupts>
 - DeepSeek V4 发布与兼容性：<https://api-docs.deepseek.com/news/news260424/>

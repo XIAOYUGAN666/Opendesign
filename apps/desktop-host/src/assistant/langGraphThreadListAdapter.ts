@@ -1,11 +1,11 @@
 import type { RemoteThreadListAdapter } from "@assistant-ui/react";
 import { Client } from "@langchain/langgraph-sdk";
 import type { Metadata } from "@langchain/langgraph-sdk";
+import { THREAD_TITLE_MAX_LENGTH } from "@/assistant/threadCatalogMetadata";
 
 export const OPENDESIGN_THREAD_METADATA_KEY = "opendesign_thread_list";
 
 const DEFAULT_PAGE_SIZE = 50;
-const TITLE_MAX_LENGTH = 64;
 const THREAD_SELECT_FIELDS = [
   "thread_id",
   "created_at",
@@ -27,7 +27,7 @@ type LangGraphThreadSearchQuery = {
   metadata?: Metadata;
   offset?: number;
   select?: readonly (typeof THREAD_SELECT_FIELDS)[number][];
-  sortBy?: "updated_at";
+  sortBy?: "state_updated_at";
   sortOrder?: "desc";
 };
 
@@ -166,8 +166,8 @@ function titleFromMessages(messages: readonly unknown[]): string | undefined {
     if (!isRecord(message)) continue;
     const text = textFromContent(message.content).replace(/\s+/g, " ").trim();
     if (!text) continue;
-    return text.length > TITLE_MAX_LENGTH
-      ? `${text.slice(0, TITLE_MAX_LENGTH - 3).trimEnd()}...`
+    return text.length > THREAD_TITLE_MAX_LENGTH
+      ? `${text.slice(0, THREAD_TITLE_MAX_LENGTH - 3).trimEnd()}...`
       : text;
   }
   return undefined;
@@ -215,7 +215,7 @@ export function createLangGraphThreadListAdapter({
         metadata: { graph_id: assistantId },
         offset,
         select: THREAD_SELECT_FIELDS,
-        sortBy: "updated_at",
+        sortBy: "state_updated_at",
         sortOrder: "desc",
       });
 

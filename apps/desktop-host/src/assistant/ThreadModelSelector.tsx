@@ -1,9 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAui, useAuiState } from "@assistant-ui/react";
-import {
-  ModelSelector,
-  resolveModelEffort,
-} from "@/components/assistant-ui/model-selector";
+import { resolveModelEffort } from "@/components/assistant-ui/model-selector";
 import type { AssistantClient } from "@assistant-ui/react";
 import {
   MODEL_OPTIONS,
@@ -16,8 +13,9 @@ import {
   type ModelId,
   type ReasoningEffort,
 } from "./modelCatalog";
+import { ThreadModelSelectorMenu } from "./ThreadModelSelectorMenu";
 
-const DEFAULT_REASONING_EFFORT: ReasoningEffort = "medium";
+const DEFAULT_REASONING_EFFORT: ReasoningEffort = "high";
 const REASONING_EFFORTS = ["none", "low", "medium", "high", "xhigh", "max"] as const;
 
 type ThreadStatus = "new" | "regular" | "archived" | "deleted" | string;
@@ -185,15 +183,11 @@ export function ThreadModelSelectorView({
   );
 
   return (
-    <ModelSelector
+    <ThreadModelSelectorMenu
       effort={reasoningEffort}
-      models={MODEL_OPTIONS}
       onEffortChange={applyReasoningEffort}
       onValueChange={applyModel}
       value={modelId}
-      variant="ghost"
-      size="sm"
-      className="min-w-0 max-w-48"
     />
   );
 }

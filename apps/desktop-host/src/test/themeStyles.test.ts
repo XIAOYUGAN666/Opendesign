@@ -38,4 +38,21 @@ describe("desktop theme style contract", () => {
       'className="min-w-0 flex-1 overflow-hidden rounded-tl-2xl border-border border-l border-t bg-background"',
     );
   });
+
+  it("wires independent UI and code font tokens", () => {
+    expect(css).toContain('@import "@fontsource-variable/noto-sans-sc/index.css"');
+    expect(css).toContain(
+      '@import "@fontsource-variable/jetbrains-mono/index.css"',
+    );
+    expect(css).toContain("--font-sans: var(--font-ui)");
+    expect(css).toContain("--font-mono: var(--font-code)");
+    expect(css).toContain('html[data-ui-font="noto-sans-sc"]');
+    expect(css).toContain('html[data-ui-font="microsoft-yahei-ui"]');
+    expect(css).toContain('html[data-ui-font="dengxian"]');
+    expect(css).toContain('html[data-code-font="cascadia-mono"]');
+    expect(css).toContain('html[data-code-font="consolas"]');
+    expect(css).toContain('html[data-code-font="jetbrains-mono"]');
+    expect(css).toMatch(/code,\s*kbd,\s*samp,\s*pre\s*\{/);
+    expect(css).toContain("font-family: var(--font-code)");
+  });
 });

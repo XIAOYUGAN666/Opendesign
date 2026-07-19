@@ -399,6 +399,24 @@ cd D:\AI\Opendesign
 
 ## 12. 最近验证记录
 
+### 2026-07-18 用户消息操作栏悬停布局
+
+实际执行：
+
+```powershell
+cd D:\AI\Opendesign\apps\desktop-host
+npm test -- threadMessageActions.test.tsx
+# 9 tests passed
+
+npm test
+# 47 test files, 161 tests passed
+
+npm run build
+# passed
+```
+
+`threadMessageActions.test.tsx` 覆盖用户操作栏在悬停前保持隐藏、悬停后使用 assistant-ui floating 状态，以及用户消息 footer 始终预留完整 34px 操作栏外框高度，避免 Copy/Edit 出现时推动后续 assistant 消息。
+
 ### 2026-07-17 assistant-ui BranchPicker/ActionBar 官方架构对齐
 
 实际执行：
@@ -659,3 +677,122 @@ npm run build
   `design-qa.md`，最终结果为 `passed`；
 - 浏览器单独预览时控制台存在缺少 favicon 和本地 Agent Server 未运行导致的
   `127.0.0.1:2024/threads/search` 连接失败；这些既有预览环境问题未影响主题/设置交互与视觉取证。
+
+### Desktop 历史会话管理（2026-07-18）
+
+```powershell
+cd D:\AI\Opendesign\apps\desktop-host
+npm test
+# 42 test files, 135 tests passed
+
+npm run build
+# passed; Vite emitted existing large chunk warnings
+```
+
+- Vitest 覆盖未读 metadata 合并、`state_updated_at desc`、20 条分页、重命名/删除确认、当前会话归档/删除后的导航同步、设置内归档任务和本地日期；
+- Playwright 在 1440×900 浅色/深色及 620×800 深色下确认设置与归档空状态；临时的本地只读 catalog fixture 用于确认未读点、菜单、重命名浮窗和“展开显示”。它不连接或修改真实 LangGraph 数据；
+- 历史区曾因固定设置区遮挡“展开显示”；修正为弹性可滚动列后，浏览器确认首批 20 条后的按钮可点击并显示第 21–25 条。
+
+### Desktop 侧栏与全局按钮 Hover（2026-07-18）
+
+```powershell
+cd D:\AI\Opendesign\apps\desktop-host
+npm test -- src/test/Button.test.ts src/test/PrimarySidebar.test.tsx src/test/WindowTitleBar.test.tsx src/test/AssistantShell.test.tsx src/test/PluginWorkspace.test.tsx
+# 5 test files, 12 tests passed
+
+npm test -- src/test/AssistantShell.test.tsx src/test/PrimarySidebar.test.tsx src/test/WindowTitleBar.test.tsx
+# 3 test files, 5 tests passed after the sidebar motion refinement
+
+npm test
+# 42 test files, 139 tests passed
+
+npm run build
+# passed; Vite emitted existing large chunk warnings
+```
+
+- 自动化覆盖共享按钮无位移/缩放、150ms 颜色过渡、各 variant 的语义 hover，主侧栏三项顺序/图标/统一布局与新建任务行为，以及标题栏侧栏图标和“连接器”可访问文案；侧栏动效补充覆盖保持 DOM、220ms 宽度过渡、收起后的不可交互状态和浅色阴影加号；
+- 生产源码静态审计未发现残留的 `transition-all`、按钮 active 缩放/位移或用户可见“插件”文案；
+- 浅色/深色展开、收起和 hover 的浏览器视觉验收需使用用户选定的 Edge 或 Chrome；在浏览器选择确认前未执行，也未记录为通过。
+
+### Desktop 主侧栏固定设置入口（2026-07-18）
+
+```powershell
+cd D:\AI\Opendesign\apps\desktop-host
+npm test -- src/test/PrimarySidebar.test.tsx
+# 1 test file, 1 test passed
+
+npm test -- --maxWorkers=1
+# 46 test files, 157 tests passed
+
+npm run build
+# passed; Vite emitted existing large chunk warnings
+```
+
+- Vitest 断言主侧栏具有满高和溢出边界，历史面板保持 `flex-1 min-h-0 overflow-y-auto`，设置 footer
+  是导航根节点的不可收缩同级元素；
+- 浏览器在 620×800 浅色与深色下使用 19 条真实历史记录验收：历史面板从 591px 可视高度滚动到
+  678px 内容高度的底部后，设置按钮仍位于 `y=760–792`，可见、可点击且不与历史区重叠；
+- 验收期间未更改 LangGraph thread catalog、Tauri 或 Agent Server；Vite 预览关闭前浏览器控制台无错误。
+
+### Desktop Model Selector 官方组合（2026-07-18）
+
+实际执行：
+
+```powershell
+cd D:\AI\Opendesign\apps\desktop-host
+npm test -- src/test/model-selector.test.tsx src/test/modelCatalog.test.ts src/test/ThreadModelSelectorMenu.test.tsx src/test/ThreadModelSelector.test.tsx
+# 4 test files, 21 tests passed
+
+npm test -- --maxWorkers=1
+# 46 test files, 156 tests passed
+
+npm run build
+# passed; Vite emitted existing large-chunk warnings
+```
+
+- 真实 Vite composer 在浅色/深色的 1440×900 与 620×800 均检查了新任务触发器：DeepSeek Logo、`DeepSeek V4 Flash` 与 `High` 同时完整可见；菜单在右侧对齐，不遮挡发送按钮。
+- 浅色 1440×900 已检查搜索 `Flash` 只保留 `DeepSeek V4 Flash`，OpenAI 单选筛选只保留 3 个 OpenAI 模型，叠加 DeepSeek 后显示两个厂商分组；五个条目均只显示 Logo 与名称。
+- 深色 620×800 已检查搜索、厂商筛选、分组和 Thinking 行；自动化测试确认模型条目使用全局一致的 `hover:bg-muted` 与颜色过渡，且 cmdk 的 `data-selected="false"` 不会再错误渲染为选中背景；Thinking 的每个可点击强度使用 `cursor-pointer`；Tab、上下方向键、Home、End、Enter、Escape 的焦点、筛选开关与关闭路径均可用。
+- `ThreadModelSelector.test.tsx` 使用实际 `resolveModelEffort` 验证 Sticky Selection：`Max` 切到 OpenAI 时从 `reasoning_effort` 省略，切回 DeepSeek V4 Flash 后恢复；新任务首次运行配置包含 `reasoning_effort: "high"`。
+- 浏览器预览未启动本地 Agent Server，控制台仅出现既有的 `127.0.0.1:2024/threads/search` 拒绝连接；没有新增 Model Selector、Base UI 或 cmdk 错误。上述预览不作为真实 Agent 对话 E2E 证据。
+- 完整串行测试已通过；生产构建仅输出既有的大 chunk 提示。
+
+### Desktop 字体偏好（2026-07-18）
+
+实际执行：
+
+```powershell
+cd D:\AI\Opendesign\apps\desktop-host
+npm test -- src/test/fontPreferences.test.ts src/test/FontProvider.test.tsx src/test/themeStyles.test.ts src/test/SettingsView.test.tsx
+# 4 test files, 14 tests passed
+
+npm test -- --maxWorkers=1
+# 46 test files, 155 tests passed
+
+npm run build
+# passed; Vite emitted existing large-chunk warnings
+```
+
+- “外观”页的 UI 字体和代码字体各提供四项原生下拉选择；自动化覆盖默认值、完整选项、分别持久化、即时写入 HTML data attribute，以及 storage 缺失/非法/不可写时回退到“跟随系统”。
+- 生产构建确认 Noto Sans SC 与 JetBrains Mono 的 WOFF2 字体资源进入 `dist/assets`；微软雅黑 UI、等线、Cascadia Mono 和 Consolas 仍为系统字体 fallback。
+- 该项未进行浏览器视觉验收，因为尚未获得使用用户选定浏览器的授权；上面的组件交互测试和生产构建不作为视觉验收证据。
+
+### Desktop Reasoning Ghost（2026-07-18）
+
+实际执行：
+
+```powershell
+cd D:\AI\Opendesign\apps\desktop-host
+npm test -- src/test/reasoning.test.tsx src/test/threadMessageActions.test.tsx
+# 2 test files, 11 tests passed
+
+npm test -- --maxWorkers=1
+# 47 test files, 160 tests passed
+
+npm run build
+# passed; Vite emitted existing large chunk warnings
+```
+
+- `reasoning.test.tsx` 使用真实 assistant-ui `Thread` 断言完成的 reasoning 组显式呈现为 `ghost`，没有默认 outline 的边框与圆角；
+- 同一测试覆盖 `streaming` 的运行时自动展开、结束自动折叠，以及首次用户手动折叠后状态转换不再覆盖用户选择；
+- 未执行 Desktop 图形 E2E；上述自动化组件测试与生产构建不作为真实 Agent 对话视觉验收证据。

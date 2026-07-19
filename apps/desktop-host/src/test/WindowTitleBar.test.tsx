@@ -64,4 +64,22 @@ describe("WindowTitleBar", () => {
 
     expect(screen.getByRole("button", { name: "最小化" })).toBeInTheDocument();
   });
+
+  it("uses Codex-style panel icons for the sidebar state", async () => {
+    const user = userEvent.setup();
+    render(
+      <AppNavigationProvider>
+        <WindowTitleBar />
+      </AppNavigationProvider>,
+    );
+
+    const collapseButton = screen.getByRole("button", { name: "折叠侧栏" });
+    expect(collapseButton.querySelector(".lucide-panel-left")).toBeInTheDocument();
+    expect(collapseButton).toHaveClass("duration-150", "ease-out");
+
+    await user.click(collapseButton);
+
+    const expandButton = screen.getByRole("button", { name: "展开侧栏" });
+    expect(expandButton.querySelector(".lucide-panel-right")).toBeInTheDocument();
+  });
 });

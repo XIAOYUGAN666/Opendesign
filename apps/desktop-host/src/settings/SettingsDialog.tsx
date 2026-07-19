@@ -1,5 +1,5 @@
-import type { RefObject } from "react";
-import { PaletteIcon, SettingsIcon, XIcon } from "lucide-react";
+import { useState, type RefObject } from "react";
+import { ArchiveIcon, PaletteIcon, SettingsIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -9,6 +9,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { SettingsView } from "./SettingsView";
+import { ArchivedThreadsView } from "./ArchivedThreadsView";
+
+type SettingsPage = "appearance" | "archived";
 
 type SettingsDialogProps = {
   open: boolean;
@@ -21,6 +24,7 @@ export function SettingsDialog({
   onOpenChange,
   returnFocusRef,
 }: SettingsDialogProps) {
+  const [page, setPage] = useState<SettingsPage>("appearance");
   const handleOpenChange = (nextOpen: boolean) => {
     onOpenChange(nextOpen);
     if (!nextOpen) {
@@ -48,11 +52,22 @@ export function SettingsDialog({
             <Button
               type="button"
               variant="ghost"
-              aria-current="page"
-              className="h-9 w-full justify-start gap-2 bg-chrome-muted px-3 font-normal"
+              aria-current={page === "appearance" ? "page" : undefined}
+              onClick={() => setPage("appearance")}
+              className="h-9 w-full justify-start gap-2 px-3 font-normal aria-[current=page]:bg-chrome-muted"
             >
               <PaletteIcon className="size-4" aria-hidden="true" />
               外观
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              aria-current={page === "archived" ? "page" : undefined}
+              onClick={() => setPage("archived")}
+              className="mt-1 h-9 w-full justify-start gap-2 px-3 font-normal aria-[current=page]:bg-chrome-muted"
+            >
+              <ArchiveIcon className="size-4" aria-hidden="true" />
+              已归档任务
             </Button>
           </nav>
         </aside>
@@ -71,7 +86,7 @@ export function SettingsDialog({
           >
             <XIcon className="size-4" aria-hidden="true" />
           </DialogClose>
-          <SettingsView />
+          {page === "appearance" ? <SettingsView /> : <ArchivedThreadsView />}
         </div>
       </DialogContent>
     </Dialog>

@@ -89,7 +89,7 @@ describe("createLangGraphThreadListAdapter", () => {
         "state_updated_at",
         "metadata",
       ],
-      sortBy: "updated_at",
+      sortBy: "state_updated_at",
       sortOrder: "desc",
     });
     expect(result).toEqual({

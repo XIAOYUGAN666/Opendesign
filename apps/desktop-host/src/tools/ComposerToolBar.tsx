@@ -11,6 +11,7 @@ import {
   webSearchEnabledFromRunConfig,
   webSearchEnabledFromThreadCustom,
 } from "@/assistant/modelCatalog";
+import { buttonInteractionClasses } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 type ThreadStatus = "new" | "regular" | "archived" | "deleted" | string;
@@ -117,7 +118,8 @@ export function ComposerToolBarView({
         type="button"
         onClick={() => applySearch(!enabled)}
         className={cn(
-          "inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          buttonInteractionClasses,
+          "inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           enabled && "bg-accent text-accent-foreground",
         )}
       >

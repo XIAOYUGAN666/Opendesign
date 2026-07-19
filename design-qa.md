@@ -79,3 +79,38 @@ The supplied crop and 1440×900 implementation image keep the relevant corner cl
 - P3: add a project favicon separately if the browser-preview 404 should be removed; this is unrelated to the desktop settings feature.
 
 final result: passed
+
+---
+
+# Desktop sidebar motion refinement design QA
+
+## Evidence
+
+- Source visual truth:
+  - `C:/Users/我爱小~1/AppData/Local/Temp/codex-clipboard-26553d33-7126-4c96-aad3-82eca72b90b4.png` — light circular plus reference.
+  - `C:/Users/我爱小~1/AppData/Local/Temp/codex-clipboard-3285c439-88c8-4b83-ba13-c6e59ba1fd0e.png` — expanded-sidebar panel icon reference.
+  - `C:/Users/我爱小~1/AppData/Local/Temp/codex-clipboard-af8faa0d-fa66-46e9-8608-563caa48b860.png` — collapsed-sidebar panel icon reference.
+- Browser-rendered implementation: not captured; browser choice is not yet confirmed.
+- Intended viewport and states: 1440×900 light/dark, sidebar expanded/collapsed, and toggle transition.
+
+## Full-view comparison evidence
+
+- Blocked because no browser-rendered implementation screenshot exists for the current sidebar motion refinement.
+
+## Focused region comparison evidence
+
+- Source icon references were inspected at original resolution. A matched implementation crop is still required for the toggle icons and new-task plus.
+
+## Findings
+
+- [P1] Current motion and icon styling cannot be visually accepted without a rendered implementation capture.
+  - Location: Desktop title bar, primary sidebar, and workspace boundary.
+  - Evidence: source references are available, but there is no same-state implementation screenshot.
+  - Impact: automated tests prove DOM state and CSS contracts, but not perceived motion smoothness, optical alignment, or rendered shadow weight.
+  - Fix: capture the approved states in the user's selected browser, inspect the transition, and compare source and implementation in one combined input.
+
+## Comparison history
+
+- Initial implementation pass: automated tests and build passed; browser comparison remains blocked pending browser selection.
+
+final result: blocked

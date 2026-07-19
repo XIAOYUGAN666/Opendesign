@@ -17,12 +17,12 @@ export function PluginCatalogSidebar({
 
   return (
     <nav
-      aria-label="插件目录"
+      aria-label="连接器目录"
       className="plugin-catalog-sidebar flex w-[var(--plugin-sidebar-width)] shrink-0 flex-col border-r bg-chrome text-chrome-foreground"
     >
       <div className="border-b px-4 py-3">
-        <h2 className="text-sm font-medium">插件</h2>
-        <p className="mt-1 text-xs text-muted-foreground">本地可安装能力</p>
+        <h2 className="text-sm font-medium">连接器</h2>
+        <p className="mt-1 text-xs text-muted-foreground">本地可安装连接器</p>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
         {manager.catalog.map((plugin) => {

@@ -25,6 +25,18 @@
 - 每个代码任务遵循红—绿—重构：先写失败测试并确认失败原因，再实现最小改动，再运行相邻测试与静态构建，最后单独提交。
 - 每个任务完成后运行 `git diff --check`；全部代码完成后运行 `graphify update .`，但只提交本功能产生的 graphify 变更。
 
+## 旧审批计划替代关系
+
+本计划是工具审批功能唯一有效的实施计划。历史计划继续保留为演进记录，但以下冲突内容不得继续执行：
+
+- `2026-06-21-assistant-ui-thread-runtime-implementation.md` 中 `ToolFallback.requires-action -> respondToApproval` 的消息内审批；
+- `2026-06-21-desktop-agent-mvp-integration-implementation.md` 中用 `respondToApproval` 直接恢复单个工具审批的旧约定；
+- `2026-06-21-dlubal-rfem-mcp-composer-ui-implementation.md` 中旧 Composer 审批卡和旧 decision 展示；
+- `2026-06-27-assistant-ui-langchain-runtime.md` 中页面顶部 `LangChainInterruptPanel` 的 Reject/Continue 布局；
+- `2026-07-17-dual-axis-context-engineering-implementation.md` 中针对旧 panel/fallback 的审批匹配与状态延续。
+
+仍然保留并继续复用：LangGraph checkpoint/interrupt/resume、`useLangChainRespondAll`、assistant-ui `MessagePrimitive.GroupedParts`、`ToolGroup`、本地 `ToolFallback` 的参数/执行状态/结果展示，以及现有 LangGraph runtime。Task 10 必须一次性移除顶部和消息内两个旧审批入口；Task 11 只负责新增无动作的审批摘要与执行状态投影。
+
 ## 官方兼容性说明
 
 锁定版本的 `HumanInTheLoopMiddleware(interrupt_on=...)` 会在初始化时把输入映射复制成自己的精确工具名 `dict`；未配置的工具默认自动批准，且没有 `*` 通配符。OpenDesign 的 MCP 工具又由 `RuntimeMCPToolsMiddleware` 在每个 Run 内动态发现，因此不能把未知名称预先交给 `create_deep_agent(interrupt_on=...)` 便捷参数。官方 custom middleware 文档同时明确警告不要在初始化后修改 middleware 实例属性，因为同一实例会服务并发 Run。
@@ -34,11 +46,11 @@
 1. `params/middleware/approval/` 作为 `middleware=` 参数的内部深模块，公开接口只负责创建审批 middleware；不创建 `app.agent.approval` 或 `params/approval` 顶层包；
 2. 审批 middleware 通过公开 `state_schema` 属性贡献 `ApprovalMiddlewareState(AgentState)`，不启用顶层 `state_schema=` 参数，也不把审批字段传播给无关子代理；
 3. runtime MCP discovery 把当前 Run 的稳定身份、精确 adapter 工具名和 annotations 写入 run-scoped registry，不修改任何共享 middleware 实例属性；
-4. 审批 middleware 的 `aafter_model` 先验证每个外部 tool call 都有唯一 evaluation，再只为本批次 `human_required` 调用构造一个不可变的官方 `HumanInTheLoopMiddleware(exact_configs)`，并委托它的公开 `aafter_model` hook；实际 interrupt、完整 decision 数量校验、reject ToolMessage 和 Resume 继续由官方实现完成；
+4. 审批 middleware 的 `aafter_model` 先验证每个外部 tool call 都有唯一 evaluation，再只为本批次 `human_required` 调用构造一个不可变的官方 `HumanInTheLoopMiddleware(exact_configs)`，并委托它的公开 `aafter_model` hook；实际 interrupt、完整 decision 数量校验、reject ToolMessage 和 Resume 继续由官方实现完成，外层只从公开返回 update 生成 exact-ID `HumanApprovalResolution`；
 5. `create_deep_agent(interrupt_on=...)` 便捷参数保持省略，`params/interrupt_on/` 仍为空参数 facade；`params/store/` 仍由 Agent Server runtime 持有，审批 Store adapter 只是 middleware 的内部依赖；
 6. 删除 `RuntimeMCPToolsMiddleware` 当前手写的 `interrupt()`、`apply_human_decision()` 和 `edit` 路径。
 
-这是对已批准 spec 中“由 `create_deep_agent(interrupt_on=...)` 配置”这一句的锁定版本实现注记，不改变产品语义或框架边界。若未来官方增加动态工具配置或通配接口，应删除按批次委托层并恢复便捷参数，不保留双路径。
+这是已批准 spec 的锁定版本实现方式，不改变产品语义或框架边界。若未来官方增加动态工具配置或通配接口，应删除按批次委托层并恢复便捷参数，不保留双路径。
 
 ## Locked Official References
 
@@ -53,6 +65,8 @@
 - Agent Server Store item API: <https://docs.langchain.com/langsmith/agent-server-api/store/store-or-update-an-item>
 - Agent Server thread state API: <https://docs.langchain.com/langsmith/agent-server-api/threads/update-thread-state>
 - assistant-ui Tool UI: <https://www.assistant-ui.com/docs/tools/tool-ui>
+- assistant-ui ToolFallback: <https://www.assistant-ui.com/docs/ui/tool-fallback>
+- assistant-ui ToolGroup: <https://www.assistant-ui.com/docs/ui/tool-group>
 - assistant-ui Composer primitives: <https://www.assistant-ui.com/docs/api-reference/primitives/composer>
 - assistant-ui LangGraph interrupts: <https://www.assistant-ui.com/docs/runtimes/langgraph/interrupts>
 - DeepSeek V4 compatibility: <https://api-docs.deepseek.com/news/news260424/>
@@ -67,7 +81,7 @@ Before implementing a task, re-open the corresponding official page and inspect 
 
 - Create: `apps/agent-server/app/agent/params/context_schema/types.py` — 只定义第五个 Run 字段使用的 `ApprovalMode`。
 - Modify: `apps/agent-server/app/agent/params/context_schema/schema.py`、`__init__.py` — 接入严格可选 `approval_mode`。
-- Create: `apps/agent-server/app/agent/params/middleware/approval/types.py`、`state.py` — 工具策略、身份、风险、evaluation、reviewer schema 与 middleware 私有 State 扩展。
+- Create: `apps/agent-server/app/agent/params/middleware/approval/types.py`、`state.py` — 工具策略、身份、风险、evaluation、最终人工 resolution、reviewer schema 与 middleware 私有 State 扩展。
 - Create: `apps/agent-server/app/agent/params/middleware/approval/store_repository.py` — runtime LangGraph Store namespace、默认值和读取失败语义；不提供 `store=` 参数。
 - Create: `apps/agent-server/app/agent/params/middleware/approval/redaction.py`、`reviewer.py`、`policy.py` — 脱敏、独立 DeepSeek reviewer 与纯确定性策略矩阵。
 - Create: `apps/agent-server/app/agent/params/middleware/approval/hitl.py`、`middleware.py`、`factory.py`、`__init__.py` — 按批次委托官方 HITL、Run 初始化、model-call evaluation 和 tool-call 最终门禁；`__init__.py` 保持无 import，稳定 seam 是具体 `factory.py`，避免与 sibling `runtime_mcp.py` 形成包初始化环。
@@ -82,6 +96,7 @@ Before implementing a task, re-open the corresponding official page and inspect 
 - Create: `apps/desktop-host/src/assistant/approval/ApprovalModeSelector.tsx` — Claude 对齐三模式菜单。
 - Create: `apps/desktop-host/src/assistant/approval/approvalInterrupts.ts` — interrupt/action/config/evaluation 归一化与完整 resume 构造。
 - Create: `apps/desktop-host/src/assistant/approval/ReadonlyToolArguments.tsx` — 脱敏、只读、统一阈值折叠。
+- Create: `apps/desktop-host/src/assistant/approval/approvalToolStatus.ts` — 将 assistant-ui status/isError 与后端 evaluation/resolution 投影为无动作展示状态。
 - Create: `apps/desktop-host/src/assistant/approval/ApprovalCard.tsx`、`ApprovalDock.tsx` — 四动作、逐项决定、持久化优先、Retry。
 - Modify: `apps/desktop-host/src/assistant/RuntimeProvider.tsx`、`modelCatalog.ts`、`interrupts/LangGraphRunConfigProvider.tsx`、`ThreadView.tsx`、`tools/ComposerToolBar.tsx`、`components/assistant-ui/thread.tsx`、`attachment.tsx`、`tool-fallback.tsx`、`ThreadModelSelector.tsx` — Provider、模式快照、Dock 位置、控件禁用和自动状态。
 - Modify: `apps/desktop-host/src/mcp/McpServerManagerProvider.tsx`、`plugins/PluginDetailsView.tsx`、`lib/commands.ts`、`lib/pluginCatalog.ts` — 三态策略、迁移和双控制面补偿。
@@ -111,7 +126,7 @@ Before implementing a task, re-open the corresponding official page and inspect 
 
 **Interfaces:**
 - Consumes: LangChain `AgentState` middleware extension、Pydantic strict validation、Desktop `runConfig.custom.approval_mode`。
-- Produces: `ApprovalMode`、`ToolPolicy`、`ToolIdentity`、`ApprovalEvaluation`、`ReviewDecision`、`ApprovalMiddlewareState` 和严格五字段 `AgentRuntimeContext`；不启用顶层 `state_schema=`。
+- Produces: `ApprovalMode`、`ToolPolicy`、`ToolIdentity`、`ApprovalEvaluation`、`HumanApprovalResolution`、`ReviewDecision`、`ApprovalMiddlewareState` 和严格五字段 `AgentRuntimeContext`；不启用顶层 `state_schema=`。
 
 - [ ] **Step 1: 审查现有 schema diff，避免覆盖用户改动**
 
@@ -171,6 +186,7 @@ def test_middleware_state_declares_only_approval_extensions() -> None:
         "active_run_approval_mode",
         "task_approval_grants",
         "approval_evaluations",
+        "human_approval_resolutions",
         "auto_review_failure_streak",
         "auto_degraded",
     }
@@ -266,6 +282,11 @@ class ApprovalEvaluation(TypedDict):
     reserved_action: bool
 
 
+class HumanApprovalResolution(TypedDict):
+    tool_call_id: str
+    decision: Literal["approve", "reject"]
+
+
 class ReviewDecision(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -299,7 +320,11 @@ from typing import NotRequired
 from langchain.agents.middleware import AgentState
 
 from app.agent.params.context_schema.types import ApprovalMode
-from app.agent.params.middleware.approval.types import ApprovalEvaluation, TaskGrant
+from app.agent.params.middleware.approval.types import (
+    ApprovalEvaluation,
+    HumanApprovalResolution,
+    TaskGrant,
+)
 
 
 class ApprovalMiddlewareState(AgentState):
@@ -307,6 +332,7 @@ class ApprovalMiddlewareState(AgentState):
     active_run_approval_mode: NotRequired[ApprovalMode]
     task_approval_grants: NotRequired[list[TaskGrant]]
     approval_evaluations: NotRequired[list[ApprovalEvaluation]]
+    human_approval_resolutions: NotRequired[list[HumanApprovalResolution]]
     auto_review_failure_streak: NotRequired[int]
     auto_degraded: NotRequired[bool]
 ```
@@ -1105,7 +1131,7 @@ Expected: full matrix and degradation tests PASS.
 
 **Interfaces:**
 - Consumes: shared runtime MCP registry、reviewer、runtime Store、`AgentRuntimeContext.approval_mode`、`ApprovalMiddlewareState` 和 Task 4 batch config builder。
-- Produces: `create_approval_middleware(...) -> ApprovalPolicyMiddleware` 窄接口、`abefore_agent` run snapshot、`ExtendedModelResponse + Command(update=...)` evaluations、每模型批次一个不可变官方 HITL delegate、执行前 fail-closed gate；`create_deep_agent` remains唯一 graph assembly。
+- Produces: `create_approval_middleware(...) -> ApprovalPolicyMiddleware` 窄接口、`abefore_agent` run snapshot、`ExtendedModelResponse + Command(update=...)` evaluations、每模型批次一个不可变官方 HITL delegate、结构化 `HumanApprovalResolution`、执行前 fail-closed gate；`create_deep_agent` remains唯一 graph assembly。
 
 - [ ] **Step 1: 写 middleware 单元失败测试**
 
@@ -1117,10 +1143,11 @@ Test these cases with fake handlers and fake runtime/store:
 - model response without external MCP tool calls does not call reviewer；
 - evaluations are written with the AI message in one `ExtendedModelResponse.command.update`；
 - `aafter_model` validates the whole external-call batch, constructs fresh exact configs, and delegates once to a fresh official `HumanInTheLoopMiddleware`；
+- official delegate Resume 返回后，只按返回的 `ToolMessage.tool_call_id/status` 和当前批 human IDs 生成 approve/reject resolutions，不解析 rejection content；
 - two interleaved model batches with different tool sets never share or accumulate HITL config；
 - Store failure never creates an allow grant；
 - tool gate does not call handler for unavailable connector、current Block、auto_deny、blocked、missing/duplicate/mismatched evaluation；
-- tool gate calls handler for auto_allow and for human_required only when execution reaches it after HITL；
+- tool gate calls handler for auto_allow and for human_required only when execution reaches it after HITL 且存在同 ID 的 `decision="approve"` resolution；
 - final gate re-reads current Store policy so an approval followed by Block cannot execute。
 
 - [ ] **Step 2: 写官方链集成失败测试**
@@ -1141,7 +1168,16 @@ assert external_calls == ["allow", "human"]
 assert tool_message_for("ci_test_deny_tool", resumed).status == "error"
 ```
 
-Add a reject case proving the rejected tool is absent from external calls, plus invalid/short decision list cases proving official middleware raises rather than guessing. Verify checkpoint recovery returns the same pending action.
+Add a two-action human batch with one approve and one reject. Prove the rejected tool is absent from external calls and the resumed state contains exactly:
+
+```python
+[
+    {"tool_call_id": "call-human-approve", "decision": "approve"},
+    {"tool_call_id": "call-human-reject", "decision": "reject"},
+]
+```
+
+Also cover invalid/short decision lists proving official middleware raises rather than guessing, repeated recovery does not duplicate resolutions, and checkpoint recovery returns the same pending action.
 
 - [ ] **Step 3: 运行 tests 并确认 integration 当前失败**
 
@@ -1201,7 +1237,7 @@ For runtime MCP calls and trusted native reserved calls, `awrap_tool_call`:
 3. validates exactly one evaluation matching ID + adapter name + stable identity；
 4. returns sanitized error `ToolMessage(status="error")` for unavailable/Block/auto_deny/blocked；
 5. calls handler for auto_allow；
-6. calls handler for human_required because reaching this hook after `after_model` Resume is proof that official HITL approved it。
+6. calls handler for human_required only when exactly one matching `HumanApprovalResolution(decision="approve")` exists；reject/missing/duplicate resolution fails closed and never calls handler。
 
 Do not call reviewer at tool time and do not invoke `interrupt()` here.
 
@@ -1214,10 +1250,12 @@ Represent native reserved evaluations with `connector_instance_id="opendesign_co
 1. read the last `AIMessage` and current `approval_evaluations`；
 2. derive `reserved_tool_names` only from Agent-owned metadata and call `build_batch_hitl_configs(...)`, which validates every runtime MCP/reserved call before filtering `human_required`；
 3. return `None` when the exact config map is empty；
-4. otherwise construct `HumanInTheLoopMiddleware(interrupt_on=configs)` locally and `return await official.aafter_model(state, runtime)` exactly once；
-5. never assign to `official.interrupt_on`、never cache the official instance on `self`、never call `interrupt()` directly。
+4. otherwise construct `HumanInTheLoopMiddleware(interrupt_on=configs)` locally and call `official_update = await official.aafter_model(state, runtime)` exactly once；
+5. when Resume returns an update, collect only returned `ToolMessage(status="error")` IDs that belong to the current `human_required` batch；because allowed decisions are exactly approve/reject and this hook runs before ToolNode, matching IDs are `reject` and the remaining human IDs are `approve`；
+6. merge the derived `HumanApprovalResolution` list by `tool_call_id` into `official_update` and return one state update containing both official messages and resolutions；
+7. never parse ToolMessage content、never infer from frontend `isError`、never assign to `official.interrupt_on`、never cache the official instance on `self`、never call `interrupt()` directly。
 
-On Resume the middleware hook re-runs, deterministically reconstructs the same config from checkpointed evaluations, and lets the official `interrupt()` receive the complete decision list. Add a concurrency test that pauses two threads with disjoint tool names and proves neither interrupt contains the other thread's action.
+On Resume the middleware hook re-runs, deterministically reconstructs the same config from checkpointed evaluations, and lets the official `interrupt()` receive the complete decision list. The implementation may inspect the official hook's public returned update, but must not call its private `_process_decision`. Add a concurrency test that pauses two threads with disjoint tool names and proves neither interrupt contains the other thread's action.
 
 - [ ] **Step 8: 按可重试门禁顺序组装 middleware**
 
@@ -1283,7 +1321,7 @@ git commit -m "feat(agent): enforce approval policy around mcp tools"
 
 **Interfaces:**
 - Consumes: `useLangChainStream().client.store.getItem/putItem/searchItems/deleteItem`、`client.threads.getState/updateState`、assistant-ui `thread.runStart`、backend state fields。
-- Produces: one React provider for default/task/active mode、tool policies、task grants、Auto degraded、pending approval lock and per-thread unsent draft decisions；no localStorage/private HTTP。
+- Produces: one React provider for default/task/active mode、tool policies、task grants、Auto degraded、pending approval lock、human resolutions and per-thread unsent draft decisions；no localStorage/private HTTP。
 
 - [ ] **Step 1: 写 API adapter 与 provider 失败测试**
 
@@ -1339,9 +1377,14 @@ export type ApprovalEvaluation = {
   reason: string;
   reserved_action: boolean;
 };
+
+export type HumanApprovalResolution = {
+  tool_call_id: string;
+  decision: "approve" | "reject";
+};
 ```
 
-Reject malformed Store/state data and fall back to safe UI states; never coerce arbitrary strings into policies.
+Reject malformed Store/state data and fall back to safe UI states; never coerce arbitrary strings into policies or infer human rejection by parsing a ToolMessage string. `readApprovalThreadState` validates and returns both `approval_evaluations` and `human_approval_resolutions` keyed by exact `tool_call_id` for UI projection.
 
 - [ ] **Step 4: 实现薄 official client adapter**
 
@@ -1505,14 +1548,16 @@ Expected: tests/build PASS；DOM order exactly matches the spec.
 - Modify: `apps/desktop-host/src/assistant/interrupts/useResolvedLangGraphInterrupts.ts`
 - Replace behavior in: `apps/desktop-host/src/assistant/interrupts/LangChainInterruptPanel.tsx`
 - Modify: `apps/desktop-host/src/assistant/ThreadView.tsx`
+- Modify: `apps/desktop-host/src/components/assistant-ui/tool-fallback.tsx`
 - Create: `apps/desktop-host/src/test/approvalInterrupts.test.ts`
 - Create: `apps/desktop-host/src/test/ReadonlyToolArguments.test.tsx`
 - Modify: `apps/desktop-host/src/test/LangChainInterruptPanel.test.tsx`
 - Modify: `apps/desktop-host/src/test/ThreadView.test.tsx`
+- Modify: `apps/desktop-host/src/test/tool-fallback.test.tsx`
 
 **Interfaces:**
 - Consumes: official HITL `action_requests/review_configs`、`useLangChainToolCalls`、`useLangChainState("approval_evaluations")`、`useLangChainRespond/respondAll`、approval API persistence methods。
-- Produces: Composer 上方单列 Dock、四个 scope actions、read-only redacted args、per-action draft、one-shot full resume、transport Retry。
+- Produces: Composer 上方唯一 LangGraph 审批入口、四个 scope actions、read-only redacted args、per-action draft、one-shot full resume、transport Retry；`ToolFallback` 只保留工具展示职责。
 
 - [ ] **Step 1: 写 interrupt normalization 与完整 decision 失败测试**
 
@@ -1566,6 +1611,8 @@ Required cases:
 - resume failure preserves all decisions and shows `Retry`；Retry resends the same payload and is not a fifth decision；
 - reserved action enables Deny/Once and disables task/all with readable tooltip；
 - no Continue、Allow all、Deny all、reason input or args textarea exists。
+- message timeline 的 `ToolFallback` 不存在 Allow/Deny/Edit/Respond、reason/edit 输入或任何 `respondToApproval/useLangChainRespond` 调用；
+- `MessagePrimitive.GroupedParts`、`ToolGroup` 和 `part.toolUI ?? ToolFallback` 仍正常渲染连续工具调用。
 
 The task-grant test must also simulate `threads.updateState` returning a new checkpoint, then prove the Dock re-reads pending interrupts and resumes the refreshed interrupt identity rather than the stale one.
 
@@ -1573,10 +1620,10 @@ The task-grant test must also simulate `threads.updateState` returning a new che
 
 ```powershell
 cd D:\AI\Opendesign\apps\desktop-host
-npm test -- src/test/approvalInterrupts.test.ts src/test/ReadonlyToolArguments.test.tsx src/test/LangChainInterruptPanel.test.tsx src/test/ThreadView.test.tsx
+npm test -- src/test/approvalInterrupts.test.ts src/test/ReadonlyToolArguments.test.tsx src/test/LangChainInterruptPanel.test.tsx src/test/ThreadView.test.tsx src/test/tool-fallback.test.tsx
 ```
 
-Expected: FAIL；current panel is top-level raw JSON with Reject/Continue and cannot collect per-action scopes。
+Expected: FAIL；current panel is top-level raw JSON with Reject/Continue，且 current fallback 仍包含消息内 Allow/Deny/Edit/Respond；两个旧入口都不满足唯一 Dock 合同。
 
 - [ ] **Step 5: 实现严格 interrupt projection**
 
@@ -1613,11 +1660,13 @@ export type ApprovalDraftDecision = {
 
 Scope persistence completes before the draft becomes `saved`. After a task-grant write, reconcile drafts against the refreshed checkpoint/pending interrupt returned by the API and rebuild the immutable Resume submission from that server state. If the pending actions changed, do not carry the approve forward silently; return the card to undecided with a refresh notice. Single-action interrupt submits immediately after selection; multi-action interrupt submits automatically only when every item is `saved` or requires no persistence. Disable only the card currently saving/submitting, while preserving ability to change prior unsent cards.
 
-- [ ] **Step 8: 把 Dock 放到 Composer 正上方**
+- [ ] **Step 8: 把 Dock 放到 Composer 正上方并一次性删除两个旧审批入口**
 
 Pass an `approvalDock` React node through `Thread` into `ThreadPrimitive.ViewportFooter`, immediately before `<Composer />`. Remove the current `<LangChainInterruptPanel />` from the top of `ThreadView`; keep its filename as a compatibility export to `ApprovalDock` for one migration commit, then update imports/tests.
 
-The Dock shares Composer width/visual column, uses low-weight borders/background, leaves final message unobscured, and stacks cards in action order. Focus moves to the first card only when a new pending checkpoint appears; user-driven focus is not repeatedly stolen on rerender.
+In the same step, remove `ToolFallbackApproval`、`useLangChainInterruptState/useLangChainInterrupts/useLangChainRespond`、interrupt/tool matching、edited args textarea、respond message and approval button plumbing from the local `tool-fallback.tsx`. Do not keep its generic `Approval` branch wired into the default fallback: current OpenDesign backend approval is LangGraph HITL and is exclusively owned by Dock. Future frontend-only tools that need `context.human()` must register a dedicated tool UI instead of reopening this fallback path.
+
+Preserve `ToolFallback.Root/Trigger/Content/Error/Args/Result` and all `ToolGroup` / `GroupedParts` integration. The Dock shares Composer width/visual column, uses low-weight borders/background, leaves final message unobscured, and stacks cards in action order. Focus moves to the first card only when a new pending checkpoint appears; user-driven focus is not repeatedly stolen on rerender.
 
 - [ ] **Step 9: 实现 official respond/respondAll 与 Retry**
 
@@ -1627,33 +1676,34 @@ For one interrupt ID call `respond(response, resumeOptions(snapshot, interrupt))
 
 ```powershell
 cd D:\AI\Opendesign\apps\desktop-host
-npm test -- src/test/approvalInterrupts.test.ts src/test/ReadonlyToolArguments.test.tsx src/test/LangChainInterruptPanel.test.tsx src/test/ThreadView.test.tsx
+npm test -- src/test/approvalInterrupts.test.ts src/test/ReadonlyToolArguments.test.tsx src/test/LangChainInterruptPanel.test.tsx src/test/ThreadView.test.tsx src/test/tool-fallback.test.tsx
 npm run build
 
 cd D:\AI\Opendesign
-git add -- apps/desktop-host/src/assistant/approval apps/desktop-host/src/assistant/interrupts apps/desktop-host/src/assistant/ThreadView.tsx apps/desktop-host/src/components/assistant-ui/thread.tsx apps/desktop-host/src/test/approvalInterrupts.test.ts apps/desktop-host/src/test/ReadonlyToolArguments.test.tsx apps/desktop-host/src/test/LangChainInterruptPanel.test.tsx apps/desktop-host/src/test/ThreadView.test.tsx
+git add -- apps/desktop-host/src/assistant/approval apps/desktop-host/src/assistant/interrupts apps/desktop-host/src/assistant/ThreadView.tsx apps/desktop-host/src/components/assistant-ui/thread.tsx apps/desktop-host/src/components/assistant-ui/tool-fallback.tsx apps/desktop-host/src/test/approvalInterrupts.test.ts apps/desktop-host/src/test/ReadonlyToolArguments.test.tsx apps/desktop-host/src/test/LangChainInterruptPanel.test.tsx apps/desktop-host/src/test/ThreadView.test.tsx apps/desktop-host/src/test/tool-fallback.test.tsx
 git diff --cached --check
 git commit -m "feat(desktop): add Claude-aligned approval dock"
 ```
 
-Expected: tests/build PASS；approval controls exist only in Dock.
+Expected: tests/build PASS；approval controls and Resume calls exist only in Dock，ToolGroup/ToolFallback continue rendering tool history without actions。
 
 ---
 
-### Task 11: 将 Auto/Skip 决策作为 Tool UI 简洁状态展示
+### Task 11: 统一投影 Auto/Skip/人工决议与工具执行状态
 
 **Files:**
+- Create: `apps/desktop-host/src/assistant/approval/approvalToolStatus.ts`
 - Modify: `apps/desktop-host/src/components/assistant-ui/tool-fallback.tsx`
 - Modify: `apps/desktop-host/src/test/tool-fallback.test.tsx`
 - Create: `apps/desktop-host/src/test/approvalToolStatus.test.tsx`
 
 **Interfaces:**
-- Consumes: tool part `toolCallId/toolName/status/result`、`useLangChainState<ApprovalEvaluation[]>("approval_evaluations")`。
-- Produces: `Auto approved`、`Auto blocked`、`Skip allowed` 状态，reason/args disclosure；真实 execution status/result remains separate。
+- Consumes: tool part `toolCallId/toolName/status/result/isError`、`ApprovalEvaluation[]`、`HumanApprovalResolution[]`。
+- Produces: 纯 UI 投影 `queued/waiting_approval/running/succeeded/failed/blocked/denied/cancelled/interrupted`，以及 `Auto approved`、`Auto blocked`、`Skip allowed` 审批摘要；真实 execution status/result remains separate，且不包含任何审批动作。
 
 - [ ] **Step 1: 写失败的状态分离测试**
 
-Assert exact examples:
+First assert exact summary examples:
 
 ```tsx
 expect(screen.getByText("Auto approved · run_rfem_script")).toBeInTheDocument();
@@ -1662,34 +1712,48 @@ expect(screen.getByText("Auto blocked · scope mismatch")).toBeInTheDocument();
 expect(screen.getByText("Skip allowed · run_rfem_script")).toBeInTheDocument();
 ```
 
-An `auto_allow` evaluation plus failed MCP result must show both “Auto approved” and tool failure；it must never show execution success merely because approval allowed it. `human_required` belongs in Dock and adds no automatic badge.
+Then cover the full cross-product that prevents approval/execution confusion:
 
-- [ ] **Step 2: 运行 tests 并确认 current fallback still renders approval controls**
+- `auto_allow + running` → “Auto approved” + running；
+- `auto_allow + complete + isError=false` → “Auto approved” + success；
+- `auto_allow + complete + isError=true` → “Auto approved” + execution failed，never success；
+- raw `requires-action + auto_allow` in a mixed batch → queued/awaiting batch，never waiting for user；
+- raw `requires-action + auto_deny|blocked` → blocked/not executed，never waiting for user；
+- raw `requires-action + human_required` without resolution → waiting approval，but no inline buttons；
+- `complete + isError=true + human decision=reject` → `Denied · Not executed`；
+- `complete + isError=true + human decision=approve` → execution failed，not denied；
+- `complete + isError=true + auto_deny|blocked` → `Blocked · Not executed`；
+- `incomplete/cancelled` and `incomplete/error` retain cancelled/interrupted meaning；
+- two calls in the same assistant message may share raw `requires-action`, but only the exact `toolCallId` with `human_required` is waiting approval。
+
+`human_required` pending adds no automatic Auto/Skip badge. An approved human call may show a concise `User approved` summary, but that summary never determines success.
+
+- [ ] **Step 2: 运行 tests 并确认缺少审批/执行联合投影**
 
 ```powershell
 cd D:\AI\Opendesign\apps\desktop-host
 npm test -- src/test/tool-fallback.test.tsx src/test/approvalToolStatus.test.tsx
 ```
 
-Expected: FAIL；old fallback still contains Allow/Deny/Edit/Respond paths and lacks evaluation status。
+Expected: FAIL；Task 10 已移除旧动作，但 fallback 尚未按 `toolCallId + status + isError + evaluation + resolution` 区分 mixed batch、拒绝和真实执行失败。
 
-- [ ] **Step 3: 删除消息内 LangGraph approval path**
+- [ ] **Step 3: 实现纯展示 projection 与简洁状态行**
 
-Remove `useLangChainInterruptState/useLangChainInterrupts/useLangChainRespond`、all HITL matching、edited args textarea、respond message and approval buttons from `tool-fallback.tsx`. Preserve assistant-ui generic `approval` rendering only for unrelated non-LangGraph frontend/server tool mechanisms if existing tests prove another consumer; otherwise route all current backend LangGraph approval exclusively to Dock.
+Create `approvalToolStatus.ts` as a pure function; it receives immutable assistant-ui part facts plus exact-ID backend facts and returns presentation labels/icons only. It must not store transitions、subscribe to interrupts、persist decisions or call Resume, so it is not a second Agent state machine.
 
-- [ ] **Step 4: 添加 evaluation status row**
-
-Match by exact `toolCallId`. Label mapping:
+Match evaluation and resolution by exact `toolCallId`; missing or duplicate backend facts produce a neutral recoverable status and must never invent approval. Approval summary mapping:
 
 - `outcome=auto_allow, mode=auto` → `Auto approved · {native tool}`；
 - `outcome=auto_allow, mode=skip` → `Skip allowed · {native tool}`；
 - `outcome=auto_deny` or `outcome=blocked, mode=auto` → `Auto blocked · {sanitized short reason}`；
 - `outcome=blocked, mode=manual|skip` → `Blocked · {sanitized short reason}`，避免把绝对 Block 伪装成 Auto reviewer 决定；
-- `human_required` → no automatic row。
+- `human_required + no resolution` → no automatic row，execution projection is waiting approval；
+- `human_required + reject` → `Denied · Not executed`；
+- `human_required + approve` → optional `User approved · {native tool}`，execution projection still comes from `status/isError`。
 
-Disclosure uses the shared `ReadonlyToolArguments` and sanitized reason. Do not show risk score、review prompt、reasoning or raw provider error.
+Use the projection to customize the local `ToolFallback` trigger/status without changing `MessagePrimitive.GroupedParts` or `ToolGroup`. Disclosure uses the shared `ReadonlyToolArguments` and sanitized reason. Do not show risk score、review prompt、reasoning or raw provider error. Keep the Task 10 test proving no Approval component or Resume callback returns.
 
-- [ ] **Step 5: 运行 tests/build 与提交**
+- [ ] **Step 4: 运行 tests/build 与提交**
 
 ```powershell
 cd D:\AI\Opendesign\apps\desktop-host
@@ -1697,12 +1761,12 @@ npm test -- src/test/tool-fallback.test.tsx src/test/approvalToolStatus.test.tsx
 npm run build
 
 cd D:\AI\Opendesign
-git add -- apps/desktop-host/src/components/assistant-ui/tool-fallback.tsx apps/desktop-host/src/test/tool-fallback.test.tsx apps/desktop-host/src/test/approvalToolStatus.test.tsx
+git add -- apps/desktop-host/src/assistant/approval/approvalToolStatus.ts apps/desktop-host/src/components/assistant-ui/tool-fallback.tsx apps/desktop-host/src/test/tool-fallback.test.tsx apps/desktop-host/src/test/approvalToolStatus.test.tsx
 git diff --cached --check
 git commit -m "feat(desktop): show automatic approval status"
 ```
 
-Expected: status and execution result remain two independent rows/contracts.
+Expected: status and execution result remain two independent rows/contracts；mixed batches do not create false waiting cards，human reject and approved execution failure are visually distinct。
 
 ---
 
@@ -1987,8 +2051,12 @@ Before commit, inspect `git diff --cached --name-only` and unstage every unrelat
 - [ ] Block and connector unavailability fail closed at discovery and final execution gate.
 - [ ] Multiple actions/interrupt IDs produce one complete official Resume.
 - [ ] Approval Dock is directly above Composer and is the only LangGraph approval UI.
+- [ ] `ToolFallback` contains no approval controls or Resume callbacks；`ToolGroup` remains the official consecutive-call grouping layer.
 - [ ] Awaiting approval leaves text input editable but locks every control that can start/change a Run.
 - [ ] Auto/Skip status is distinct from actual tool success/failure.
+- [ ] Backend checkpoints exact-ID `HumanApprovalResolution` from the official HITL returned update without parsing rejection text.
+- [ ] Mixed-batch message-level `requires-action` never mislabels auto allow/deny calls as awaiting human action.
+- [ ] Tool UI distinguishes human reject、policy block and approved MCP execution failure by `status/isError + evaluation + resolution`.
 - [ ] Connector settings show only Always allow / Ask / Block per tool and implement safe compensation.
 - [ ] Tauri contains no approval-mode/grant/reviewer decision logic.
 - [ ] All automated commands pass and real RFEM E2E evidence is recorded before docs claim completion.

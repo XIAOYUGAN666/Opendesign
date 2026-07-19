@@ -61,13 +61,16 @@ Desktop Host 侧的本地 MCP server 生命周期管理不得替代 Agent Server
 
 - Desktop renderer 使用 `@assistant-ui/react-langchain` 的 `useStreamRuntime` 连接 `http://127.0.0.1:2024`，`assistantId` 固定为 `agent`。
 - Desktop renderer 通过 `unstable_threadListAdapter` 接入本地 `LangGraphThreadListAdapter`，使用 `@langchain/langgraph-sdk` 的 official `threads.search/create/get/update/delete` API 持久化线程列表元数据。adapter 只管理 thread catalog、title、archive/delete 和 `custom` metadata，不保存消息正文；`remoteId` 和 `externalId` 都映射到 LangGraph `thread_id`。
+- Thread catalog 的历史顺序固定为 LangGraph `state_updated_at desc`，不会因为标题、未读或归档 metadata 的更新而改变。`thread.custom.is_unread === true` 是唯一的未读持久化字段；写入或清除它都保留同一 `custom` 内的模型和 Web Search 偏好。
+- 普通历史不再按日期分组：按最近消息时间直接列出，首显 20 条，“展开显示”每次增加 20 条；若当前 catalog page 不足，renderer 使用 assistant-ui `threads.loadMore()` 继续读取官方 adapter 的 cursor。未读条目以语义蓝点和较强标题字重显示，重新打开该条目会清除未读。
+- 历史操作仍通过 assistant-ui 的官方 thread item runtime 完成：菜单支持标为未读/已读、重命名、归档和删除。重命名与永久删除使用 Desktop renderer 的共享对话框；归档或删除当前 thread 后先切到新的 assistant-ui thread，再清除 `AppNavigation` 的失效 thread 位置。
 - 新 thread 首轮提交时，`@langchain/react` 可能先自建 LangGraph `thread_id`；Desktop renderer 必须通过 `onThreadId` 捕获该 id，并让 `LangGraphThreadListAdapter.initialize()` 采纳同一个 thread，而不是额外创建第二个 LangGraph thread。后续消息、title/custom metadata、interrupt/resume 都必须继续使用同一个 `thread_id`。
 - Desktop renderer 读取 HITL 时优先使用 `@assistant-ui/react-langchain` 的 live interrupt projection；若当前 thread 已停止且该 projection 为空，则只读查询同一 `thread_id` 的 official `threads.getState()`，从 `tasks[].interrupts` 恢复 checkpoint 中实际 pending 的 interrupt。该恢复路径不写入消息、tool result 或 Agent state。
 - Desktop renderer 启动时通过 Tauri `start_agent_server` 静默请求本地 LangGraph Agent Server；如果 `127.0.0.1:2024/ok` 已经健康，则复用现有进程。启动失败不在 UI 展示 Agent Server 状态，也不自动重试。
 - 前端不再依赖 `@assistant-ui/react-langgraph`、`@assistant-ui/react-markdown`、`assistant-stream` 或自定义 LangGraph stream/thread adapter。
-- Model Selector 只展示后端当前 allowlist model id，并把选择写入 assistant-ui `runConfig.custom` 的严格扁平字段：`model`、`reasoning_effort`、`web_search_enabled` 和可选 `user_time_zone`。当前链路是 `ModelSelector -> runConfig.custom -> @assistant-ui/react-langchain -> config.configurable -> LangGraph runtime context -> request.runtime.context`；新消息读取操作系统 IANA 时区，`thread.runStart` 冻结当次 config，Resume 重用该快照。前端不使用 `config.modelName`，不支持旧的 `runConfig.custom.context` / `runConfig.context`，也不维护自定义 context bridge。时区不是 Locale 或位置上下文，缺失时不猜测。
-- assistant 文本使用 `@assistant-ui/react-streamdown` 和 Streamdown 插件渲染；reasoning 与 tool-call UI 使用 assistant-ui 官方 `MessagePrimitive.GroupedParts`、Reasoning、ToolGroup 和 ToolFallback。
-- 消息 Footer 继续组合 assistant-ui 官方 primitive：Assistant ActionBar 为 Copy/Reload/ExportMarkdown，User ActionBar 为 Copy/Edit，二者均使用 `hideWhenRunning`、`autohide="not-last"`、`autohideFloat="always"`，并排在 `hideWhenSingleBranch` BranchPicker 前。Copy/Reload/Edit/ExportMarkdown 的执行、禁用和 copied 状态来自 runtime；前端只定义按钮、可访问名称和布局。
+- Model Selector 只展示后端当前 allowlist model id，并把选择写入 assistant-ui `runConfig.custom` 的严格扁平字段：`model`、`reasoning_effort`、`web_search_enabled` 和可选 `user_time_zone`。当前链路是 `ModelSelector -> runConfig.custom -> @assistant-ui/react-langchain -> config.configurable -> LangGraph runtime context -> request.runtime.context`；新消息读取操作系统 IANA 时区，`thread.runStart` 冻结当次 config，Resume 重用该快照。前端不使用 `config.modelName`，不支持旧的 `runConfig.custom.context` / `runConfig.context`，也不维护自定义 context bridge。时区不是 Locale 或位置上下文，缺失时不猜测。选择器界面采用 assistant-ui 官方 “With search, provider filters + groups” 组合，只显示 OpenAI/DeepSeek 两个厂商、五个允许模型的 Logo 与名称；新任务默认 `DeepSeek V4 Flash + High`。思考强度遵循官方 Sticky Selection：不兼容值暂不写入 `reasoning_effort`，切回支持模型后恢复。厂商筛选仅为 renderer 展示状态，不进入线程 metadata、Runtime Context 或 Agent Server。
+- assistant 文本使用 `@assistant-ui/react-streamdown` 和 Streamdown 插件渲染；reasoning 与 tool-call UI 使用 assistant-ui 官方 `MessagePrimitive.GroupedParts`、Reasoning、ToolGroup 和 ToolFallback。主消息 reasoning 在 `ReasoningRoot` 显式使用 `ghost` 视觉变体，同时保留 `streaming={running}` 的运行时自动展开、结束自动折叠和首次手动切换优先语义；它不改变 runtime、消息协议或 Agent 状态。
+- 消息 Footer 继续组合 assistant-ui 官方 primitive：Assistant ActionBar 为 Copy/Reload/ExportMarkdown，User ActionBar 为 Copy/Edit，二者均使用 `hideWhenRunning`、`autohide="not-last"`、`autohideFloat="always"`，并排在 `hideWhenSingleBranch` BranchPicker 前。User ActionBar 虽然只在悬停时挂载，页脚仍须固定预留其完整 34px 外框高度，避免后续 assistant 消息在显示按钮时产生垂直位移。Copy/Reload/Edit/ExportMarkdown 的执行、禁用和 copied 状态来自 runtime；前端只定义按钮、可访问名称和布局。
 - assistant-ui `MessageRepository` 是分支唯一事实源。普通流式回答从第一份非乐观 Assistant 快照开始必须保持稳定 message ID；乐观占位由官方 runtime 回收，编辑和重新生成才能形成真实兄弟分支。运行期间不隐藏真实 BranchPicker，只禁用切换。
 - Deep Agents todo list 来自 LangChain stream state 的 `todos`，frontend 不维护自研 todo store。
 - interrupt resume 使用 `@assistant-ui/react-langchain` 的 interrupt hooks 和 LangGraph SDK `Command` payload 的 `resume` 语义。ToolFallback approval 不得用 synthetic `ToolMessage` / `addResult("Approved by user")` 代替 HITL resume；LangGraph HITL 必须通过 `respond` / `respondAll` 提交 `{ decisions: [...] }`，并在 resume options 中继续携带 `runConfig.custom` 对应的 `config.configurable`。Desktop 在 `thread.runStart` 时按 assistant-ui thread 记录该次有效 `runConfig`，HITL resume 优先使用该快照；仅在应用刷新后没有快照时才回退当前 composer 配置。
@@ -75,15 +78,27 @@ Desktop Host 侧的本地 MCP server 生命周期管理不得替代 Agent Server
   的 `localStorage`，通过 `<html>` 的 resolved theme class 驱动语义颜色 token；`system` 监听 Windows
   color-scheme。设置浮层不属于 `AppNavigation` surface，主题不进入 assistant-ui runtime、LangGraph
   thread/custom metadata、runtime context、Tauri process state、Agent Server config 或 MCP config。
+- “外观”页还提供独立的 UI 与代码字体偏好。两项分别保存到 renderer `localStorage`，启动前写入
+  `<html data-ui-font>` / `<html data-code-font>`，只改变 renderer 的 CSS 字体 token；它们不进入
+  assistant-ui runtime、LangGraph thread/custom metadata、runtime context、Tauri process state、Agent
+  Server config 或 MCP config。Noto Sans SC 和 JetBrains Mono 作为 Desktop Host 的 Vite 本地资源打包，
+  其余“跟随系统”、微软雅黑 UI、等线、Cascadia Mono 与 Consolas 依赖系统已安装字体及 CSS fallback。
+- 主侧栏对用户使用“新建任务、连接器、历史记录”语言，其中“连接器”内部继续映射现有 `plugins`
+  surface。Desktop renderer 的共享 Button 统一使用只改变颜色的短 hover 过渡；窗口关闭、危险操作、
+  主操作、禁用和开关状态继续保留各自语义。主侧栏收起时保留 renderer DOM，通过 220ms 宽度过渡
+  让右侧工作区随 flex 布局平滑补位；展开状态采用顶部操作、中部可滚动历史和底部不可收缩设置
+  footer 的三段 flex 列，历史内容不得遮挡设置入口；收起内容使用 `aria-hidden`、`inert` 和禁用
+  pointer events，不引入新的导航或 runtime 状态。
+- 设置浮层内部提供“外观”和“已归档任务”两页，后者仅显示 assistant-ui archived thread items。归档列表独立使用每页 20 条的显示计数，可取消归档或永久删除；恢复会立即回到普通历史列表，设置浮层不关闭。该页不引入新的 `AppNavigation` surface、前端消息仓库、Tauri 状态或 Agent 状态。
 
 ### MCP Server 控制面边界
 
 - Desktop-host 是本地 MCP server 的唯一 process manager，负责 install/start/stop/health/port/process 和本地 stdout/stderr/lifecycle 日志采集。
 - 对第一方本地 MCP provider，Agent Server 只消费 `apps/agent-server/.mcp.json` 中的 server 连接配置；它不安装、启动、停止或管理本地 MCP 进程，也不从 Desktop Host runtime state 推断 endpoint。
 - 本地 MCP server 的 command、cwd、env、port 和 process id 只存在 desktop-host 私有 runtime state 中，不写入 Agent Server 消费的 config。
-- 本地 MCP server 的运行日志也只存在 desktop-host 私有 runtime state 中；前端插件详情页可以只读查看和清空日志，但这些日志不进入模型上下文、不写入 Agent Server config，也不是 MCP schema 或工具调用协议的一部分。
+- 本地 MCP server 的运行日志也只存在 desktop-host 私有 runtime state 中；前端“连接器”详情页（内部仍为 `plugins` surface）可以只读查看和清空日志，但这些日志不进入模型上下文、不写入 Agent Server config，也不是 MCP schema 或工具调用协议的一部分。
 - 本地 MCP server 包由 FastMCP 构建；工具 schema、工具列表、annotations、tags 和调用协议来自 FastMCP / MCP，不维护自研 manifest 副本。
-- Desktop/Tauri 只通过 FastMCP custom route 查询/切换 server-level visible tools；当前不是 per-session visibility。该 custom route 返回 provider 全量工具及 `enabled` 状态，用于插件页双向开关；Agent Server 不消费该控制面快照，仍只通过 `.mcp.json` 中的 MCP endpoint 执行 `tools/list` 发现当前可见工具。
+- Desktop/Tauri 只通过 FastMCP custom route 查询/切换 server-level visible tools；当前不是 per-session visibility。该 custom route 返回 provider 全量工具及 `enabled` 状态，用于用户可见的连接器页双向开关；Agent Server 不消费该控制面快照，仍只通过 `.mcp.json` 中的 MCP endpoint 执行 `tools/list` 发现当前可见工具。
 - `dlubal-rfem` 仍是用户显式启用的外部 MCP provider 和 E2E 验收对象，不是 Agent Server 的静态内置工具或默认 provider。`rfem-timber-engineering` 是按需加载的主 Agent 指令 skill；它不会启动 provider、注册工具或使 RFEM 对其他任务变成必选能力。
 - `dlubal-rfem` 当前工具面是官方最小闭环：`health_check`、`inspect_rfem_api`、`run_rfem_script`。对象 CRUD / Pydantic schema tools 已移除，后续如恢复必须重新设计并提供真实 RFEM E2E 证据。
 
@@ -195,6 +210,24 @@ npm test
 npm run build
 # passed; Vite emitted existing large chunk warnings
 ```
+
+### Desktop 历史会话管理（2026-07-18）
+
+已执行：
+
+```powershell
+cd D:\AI\Opendesign\apps\desktop-host
+npm test
+# 42 test files, 135 tests passed
+
+npm run build
+# passed; Vite emitted existing large chunk warnings
+```
+
+- 自动化覆盖 `state_updated_at` 排序、未读 metadata 合并与清除、20 条分页、重命名/删除对话框、当前项移除后的新会话导航、设置内归档页与本地时间；
+- Playwright 在 1440×900 浅色、1440×900 深色和 620×800 深色下检查了设置与归档空状态。使用临时本地 thread catalog fixture 检查了 20 条首显、“展开显示”、未读蓝点/悬停菜单、菜单项目和重命名浮窗；该 fixture 不写入 LangGraph、Tauri 或 Agent Server；
+- 视觉检查中发现“展开显示”会被固定设置区遮挡，已将历史区域改为弹性可滚动列后复验可点击并展示第 21–25 条；
+- 本地真实 Agent Server 未启动时浏览器对 `127.0.0.1:2024/threads/search` 的拒绝连接是预览环境限制，不影响上述 fixture 或自动化验证。
 
 常用完整验证入口：
 

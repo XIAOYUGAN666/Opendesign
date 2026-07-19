@@ -157,6 +157,23 @@ describe("message action bars", () => {
     });
   });
 
+  it("reserves the full user action bar frame before hover", async () => {
+    const { container } = await renderThread();
+    const user = messageRoot(container, "user");
+    const footer = user.querySelector<HTMLElement>(
+      '[data-slot="aui_user-message-footer"]',
+    );
+
+    expect(footer).toHaveClass("min-h-[34px]");
+    expect(user.querySelector(".aui-user-action-bar-root")).toBeNull();
+
+    await hoverUserMessage(container);
+
+    expect(
+      user.querySelector(".aui-user-action-bar-root"),
+    ).toHaveAttribute("data-floating", "true");
+  });
+
   it("copies both user and assistant text and clears copied state after two seconds", async () => {
     const { container } = await renderThread();
     const user = await hoverUserMessage(container);

@@ -2,6 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { AssistantShell } from "../assistant/AssistantShell";
+import { FontProvider } from "../fonts/FontProvider";
 import { AppNavigationProvider } from "../navigation/AppNavigation";
 import { ThemeProvider } from "../theme/ThemeProvider";
 
@@ -80,19 +81,23 @@ vi.mock("@/mcp/McpServerManagerProvider", () => ({
 }));
 
 describe("AssistantShell", () => {
-  it("switches between chat and plugin workspace while preserving shell controls", async () => {
+  it("switches between chat and connector workspace while preserving shell controls", async () => {
     const user = userEvent.setup();
     render(
       <ThemeProvider>
-        <AppNavigationProvider>
-          <AssistantShell composerToolbar={<div>MCP 工具</div>} />
-        </AppNavigationProvider>
+        <FontProvider>
+          <AppNavigationProvider>
+            <AssistantShell composerToolbar={<div>MCP 工具</div>} />
+          </AppNavigationProvider>
+        </FontProvider>
       </ThemeProvider>,
     );
 
     expect(screen.getByRole("banner", { name: "窗口控制栏" })).toBeInTheDocument();
     expect(screen.getByRole("navigation", { name: "主导航" })).toBeInTheDocument();
-    expect(screen.queryByRole("navigation", { name: "插件目录" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("navigation", { name: "连接器目录" }),
+    ).not.toBeInTheDocument();
     expect(screen.getByLabelText("智能体线程")).toBeInTheDocument();
     expect(screen.getByText("MCP 工具")).toBeInTheDocument();
 
@@ -108,14 +113,30 @@ describe("AssistantShell", () => {
       expect(screen.getByRole("button", { name: "设置" })).toHaveFocus(),
     );
 
-    await user.click(screen.getByRole("button", { name: "插件" }));
+    await user.click(screen.getByRole("button", { name: "连接器" }));
 
-    expect(screen.getByRole("navigation", { name: "插件目录" })).toBeInTheDocument();
-    expect(screen.getByRole("main", { name: "插件详情" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "连接器目录" })).toBeInTheDocument();
+    expect(screen.getByRole("main", { name: "连接器详情" })).toBeInTheDocument();
+
+    const sidebarShell = document.querySelector(
+      '[data-slot="primary-sidebar-shell"]',
+    );
+    expect(sidebarShell).toHaveAttribute("data-state", "open");
+    expect(sidebarShell).toHaveClass(
+      "w-[var(--primary-sidebar-width)]",
+      "transition-[width]",
+      "duration-[220ms]",
+      "ease-[cubic-bezier(0.22,1,0.36,1)]",
+    );
 
     await user.click(screen.getByRole("button", { name: "折叠侧栏" }));
 
-    expect(screen.queryByRole("navigation", { name: "主导航" })).not.toBeInTheDocument();
-    expect(screen.getByRole("main", { name: "插件详情" })).toBeInTheDocument();
+    expect(sidebarShell).toHaveAttribute("data-state", "closed");
+    expect(sidebarShell).toHaveAttribute("aria-hidden", "true");
+    expect(sidebarShell).toHaveClass("w-0", "pointer-events-none");
+    expect(
+      screen.getByRole("navigation", { name: "主导航", hidden: true }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("main", { name: "连接器详情" })).toBeInTheDocument();
   });
 });

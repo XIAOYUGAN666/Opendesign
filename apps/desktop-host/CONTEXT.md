@@ -22,7 +22,7 @@ Tauri 侧本地控制面，负责安装、启动、停止、健康检查、监�
 _Avoid_: Agent orchestrator、model backend、MCP tool schema owner
 
 **Thread Catalog**:
-用户可见的 LangGraph-backed conversation thread 列表及其 metadata，例如 title、archive state 和 UI custom metadata。
+用户可见的 LangGraph-backed conversation thread 列表及其 metadata，例如 title、archive state、`custom.is_unread` 和 UI custom metadata。普通/归档列表只使用 assistant-ui Thread Catalog；各自首显 20 条并按需调用 catalog 分页，不复制消息或 checkpoint。
 _Avoid_: Message store、checkpoint store、chat database
 
 **Run State Display**:
@@ -54,6 +54,7 @@ _Avoid_: Per-session authorization、model policy、tool schema
 - 软件模型、当前选择和未保存状态是 Provider live state；UI 不得制造假 `active_document` 或类似上下文。
 - Desktop Host 可以为本地控制面写入 MCP lifecycle/config 产物，但 Agent Server 不得把 Desktop Host 私有进程状态当作 Agent 工具来源。
 - 涉及 model selection、thread metadata、MCP lifecycle state 或 HITL controls 的用户可见改动，必须与当前架构文档保持一致。
+- 线程菜单与设置内归档页只能调用 assistant-ui thread item runtime；`custom.is_unread` 的更新必须合并已有模型/Web Search 字段。归档或删除当前 thread 后，renderer 切换到新会话并清除 `AppNavigation` 中的旧 id。
 
 ## RFEM MCP control-plane status
 

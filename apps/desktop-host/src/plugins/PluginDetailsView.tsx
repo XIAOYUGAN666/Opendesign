@@ -1,4 +1,4 @@
-import { Button } from "@/components/ui/button";
+import { Button, buttonInteractionClasses } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { McpStatusBadge, mcpStatusLabel } from "@/mcp/McpStatusBadge";
 import { useMcpServerManager } from "@/mcp/McpServerManagerProvider";
@@ -26,10 +26,10 @@ export function PluginDetailsView({ pluginId }: PluginDetailsViewProps) {
   if (!plugin) {
     return (
       <main
-        aria-label="插件详情"
+        aria-label="连接器详情"
         className="flex h-full items-center justify-center text-sm text-muted-foreground"
       >
-        暂无可安装插件
+        暂无可安装连接器
       </main>
     );
   }
@@ -62,7 +62,7 @@ export function PluginDetailsView({ pluginId }: PluginDetailsViewProps) {
 
   return (
     <main
-      aria-label="插件详情"
+      aria-label="连接器详情"
       className="plugin-details flex h-full min-h-0 flex-col bg-background"
     >
       <div className="border-b px-6 py-5">
@@ -190,7 +190,8 @@ export function PluginDetailsView({ pluginId }: PluginDetailsViewProps) {
                       )
                     }
                     className={cn(
-                      "inline-flex h-6 w-10 shrink-0 items-center rounded-full px-1 transition-colors disabled:opacity-50",
+                      buttonInteractionClasses,
+                      "inline-flex h-6 w-10 shrink-0 items-center rounded-full px-1 hover:ring-4 hover:ring-muted/60 disabled:pointer-events-none disabled:opacity-50",
                       tool.enabled ? "bg-emerald-600" : "bg-muted-foreground/30",
                     )}
                   >

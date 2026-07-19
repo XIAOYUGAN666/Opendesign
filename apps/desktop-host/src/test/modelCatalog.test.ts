@@ -23,6 +23,10 @@ describe("model catalog", () => {
     expect(INITIAL_MODEL_ID).toBe("deepseek:deepseek-v4-flash");
   });
 
+  it("keeps model catalog entries free of selector subtitles", () => {
+    expect(MODEL_OPTIONS.every((model) => !("description" in model))).toBe(true);
+  });
+
   it("maps selector values and the operating system IANA time zone to flat assistant-ui custom config", () => {
     vi.spyOn(Intl, "DateTimeFormat").mockReturnValue({
       resolvedOptions: () => ({ timeZone: "Asia/Shanghai" }),

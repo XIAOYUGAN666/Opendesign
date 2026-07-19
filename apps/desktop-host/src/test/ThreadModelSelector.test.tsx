@@ -4,44 +4,33 @@ import { describe, expect, it, vi } from "vitest";
 import { modelRunConfig } from "../assistant/modelCatalog";
 import { ThreadModelSelectorView } from "../assistant/ThreadModelSelector";
 
-vi.mock("@/components/assistant-ui/model-selector", () => ({
-  ModelSelector: ({
+vi.mock("@/assistant/ThreadModelSelectorMenu", () => ({
+  ThreadModelSelectorMenu: ({
     effort,
-    models,
     onEffortChange,
     onValueChange,
-    className,
-    size,
     value,
-    variant,
   }: {
-    className?: string;
     effort?: string;
-    models: readonly { id: string; name: string }[];
-    onEffortChange?: (effort: string) => void;
+    onEffortChange: (effort: string) => void;
     onValueChange: (value: string) => void;
-    size?: string;
     value: string;
-    variant?: string;
   }) => (
     <>
       <select
         aria-label="Model"
-        data-class-name={className}
-        data-size={size ?? "default"}
-        data-variant={variant ?? "outline"}
         onChange={(event) => onValueChange(event.currentTarget.value)}
         value={value}
       >
-        {models.map((model) => (
-          <option key={model.id} value={model.id}>
-            {model.name}
-          </option>
-        ))}
+        <option value="openai:gpt-5.4-2026-03-05">GPT-5.4</option>
+        <option value="openai:gpt-5.4-mini-2026-03-17">GPT-5.4 Mini</option>
+        <option value="openai:gpt-5.4-nano-2026-03-17">GPT-5.4 Nano</option>
+        <option value="deepseek:deepseek-v4-flash">DeepSeek V4 Flash</option>
+        <option value="deepseek:deepseek-v4-pro">DeepSeek V4 Pro</option>
       </select>
       <select
         aria-label="Reasoning effort"
-        onChange={(event) => onEffortChange?.(event.currentTarget.value)}
+        onChange={(event) => onEffortChange(event.currentTarget.value)}
         value={effort}
       >
         <option value="none">None</option>
@@ -53,14 +42,6 @@ vi.mock("@/components/assistant-ui/model-selector", () => ({
       </select>
     </>
   ),
-  resolveModelEffort: (
-    models: readonly { id: string; efforts?: readonly { id: string }[] }[],
-    modelId: string,
-    effort: string,
-  ) => {
-    const model = models.find((item) => item.id === modelId);
-    return model?.efforts?.some((option) => option.id === effort) ? effort : undefined;
-  },
 }));
 
 function createSelectorApi({
@@ -102,16 +83,10 @@ describe("ThreadModelSelector", () => {
     );
 
     expect(screen.getByLabelText("Model")).toHaveValue("deepseek:deepseek-v4-flash");
-    expect(screen.getByLabelText("Reasoning effort")).toHaveValue("medium");
-    expect(screen.getByLabelText("Model")).toHaveAttribute("data-variant", "ghost");
-    expect(screen.getByLabelText("Model")).toHaveAttribute("data-size", "sm");
-    expect(screen.getByLabelText("Model")).toHaveAttribute(
-      "data-class-name",
-      expect.stringContaining("max-w-"),
-    );
+    expect(screen.getByLabelText("Reasoning effort")).toHaveValue("high");
     await waitFor(() => {
       expect(setRunConfig).toHaveBeenCalledWith(
-        modelRunConfig("deepseek:deepseek-v4-flash"),
+        modelRunConfig("deepseek:deepseek-v4-flash", "high"),
       );
     });
     expect(updateCustom).not.toHaveBeenCalled();
@@ -135,7 +110,7 @@ describe("ThreadModelSelector", () => {
     expect(screen.getByLabelText("Model")).toHaveValue("deepseek:deepseek-v4-pro");
     await waitFor(() => {
       expect(setRunConfig).toHaveBeenCalledWith(
-        modelRunConfig("deepseek:deepseek-v4-pro"),
+        modelRunConfig("deepseek:deepseek-v4-pro", "high"),
       );
     });
     expect(updateCustom).not.toHaveBeenCalled();
@@ -164,7 +139,7 @@ describe("ThreadModelSelector", () => {
     );
 
     expect(setRunConfig).toHaveBeenLastCalledWith(
-      modelRunConfig("openai:gpt-5.4-2026-03-05", "medium"),
+      modelRunConfig("openai:gpt-5.4-2026-03-05", "high"),
     );
     expect(updateCustom).toHaveBeenCalledWith({
       color: "blue",
@@ -196,7 +171,7 @@ describe("ThreadModelSelector", () => {
     rerender(
       <ThreadModelSelectorView
         api={api}
-        currentRunConfig={modelRunConfig("openai:gpt-5.4-2026-03-05", "medium")}
+        currentRunConfig={modelRunConfig("openai:gpt-5.4-2026-03-05", "high")}
         threadCustom={undefined}
         threadId="new-thread"
         threadStatus="new"
@@ -226,10 +201,10 @@ describe("ThreadModelSelector", () => {
       />,
     );
 
-    await user.selectOptions(screen.getByLabelText("Reasoning effort"), "high");
+    await user.selectOptions(screen.getByLabelText("Reasoning effort"), "xhigh");
 
     expect(setRunConfig).toHaveBeenLastCalledWith(
-      modelRunConfig("openai:gpt-5.4-mini-2026-03-17", "high"),
+      modelRunConfig("openai:gpt-5.4-mini-2026-03-17", "xhigh"),
     );
   });
 
@@ -287,7 +262,43 @@ describe("ThreadModelSelector", () => {
     );
 
     expect(setRunConfig).toHaveBeenLastCalledWith(
-      modelRunConfig("openai:gpt-5.4-2026-03-05", "medium", true),
+      modelRunConfig("openai:gpt-5.4-2026-03-05", "high", true),
+    );
+  });
+
+  it("keeps unsupported effort sticky and omits it until the model supports it again", async () => {
+    const user = userEvent.setup();
+    const { api, setRunConfig } = createSelectorApi({ status: "new" });
+
+    render(
+      <ThreadModelSelectorView
+        api={api}
+        currentRunConfig={modelRunConfig("deepseek:deepseek-v4-flash", "high")}
+        threadCustom={undefined}
+        threadId="sticky-thread"
+        threadStatus="new"
+      />,
+    );
+
+    await user.selectOptions(screen.getByLabelText("Reasoning effort"), "max");
+    expect(setRunConfig).toHaveBeenLastCalledWith(
+      modelRunConfig("deepseek:deepseek-v4-flash", "max"),
+    );
+
+    await user.selectOptions(
+      screen.getByLabelText("Model"),
+      "openai:gpt-5.4-2026-03-05",
+    );
+    expect(setRunConfig).toHaveBeenLastCalledWith(
+      modelRunConfig("openai:gpt-5.4-2026-03-05"),
+    );
+
+    await user.selectOptions(
+      screen.getByLabelText("Model"),
+      "deepseek:deepseek-v4-flash",
+    );
+    expect(setRunConfig).toHaveBeenLastCalledWith(
+      modelRunConfig("deepseek:deepseek-v4-flash", "max"),
     );
   });
 });

@@ -9,6 +9,7 @@ import { SettingsDialog } from "@/settings/SettingsDialog";
 import { WindowTitleBar } from "@/shell/WindowTitleBar";
 import { useMcpServerManager } from "@/mcp/McpServerManagerProvider";
 import { useAppNavigation } from "@/navigation/AppNavigation";
+import { cn } from "@/lib/utils";
 
 export function AssistantShell({
   composerToolbar,
@@ -41,13 +42,24 @@ export function AssistantShell({
     <div className="app-shell bg-background text-foreground flex h-dvh min-h-0 flex-col overflow-hidden">
       <WindowTitleBar />
       <div className="app-body bg-chrome [&_.primary-sidebar]:border-r-0 flex min-h-0 flex-1 overflow-hidden">
-        {navigation.sidebarOpen ? (
+        <div
+          data-slot="primary-sidebar-shell"
+          data-state={navigation.sidebarOpen ? "open" : "closed"}
+          aria-hidden={!navigation.sidebarOpen}
+          inert={!navigation.sidebarOpen}
+          className={cn(
+            "shrink-0 overflow-hidden transition-[width] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+            navigation.sidebarOpen
+              ? "w-[var(--primary-sidebar-width)]"
+              : "pointer-events-none w-0",
+          )}
+        >
           <PrimarySidebar
             settingsOpen={settingsOpen}
             onOpenSettings={() => setSettingsOpen(true)}
             settingsButtonRef={settingsButtonRef}
           />
-        ) : null}
+        </div>
         {location.surface === "plugins" ? (
           <PluginCatalogSidebar
             selectedPluginId={selectedPluginId}
