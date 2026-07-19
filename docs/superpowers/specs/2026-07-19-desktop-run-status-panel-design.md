@@ -17,18 +17,12 @@ OpenDesign Desktop Host 在聊天工作区右侧增加一个可折叠的任务�
 
 当前实现位于：
 
-- `apps/desktop-host/src/assistant/AssistantShell.tsx`：在聊天工作区中并排渲染 `ThreadView` 和 `DeepAgentTodoList`。
-- `apps/desktop-host/src/assistant/todoList/DeepAgentTodoList.tsx`：使用 `useLangChainState<DeepAgentTodo[]>("todos", [])` 读取 Deep Agents Todo，并以固定 `w-72` 右栏直接展示。
-- `apps/desktop-host/src/shell/WindowTitleBar.tsx`：已有左侧栏开关和 Windows 窗口控制，尚无右侧状态栏开关。
-- `apps/desktop-host/src/components/ui/collapsible.tsx`：已有基于 Base UI 的 Collapsible 模块，可复用其官方展开/折叠语义。
+- `apps/desktop-host/src/assistant/AssistantShell.tsx`：在聊天工作区中组合 `ThreadView`、右上角开关和 `RunStatusPanel`，并协调推动式布局与响应式自动收起。
+- `apps/desktop-host/src/assistant/runStatus/DeepAgentProgressSection.tsx`：使用 `useLangChainState<DeepAgentTodo[]>("todos", [])` 直接读取 Deep Agents Todo。
+- `apps/desktop-host/src/assistant/runStatus/RunStatusPanel.tsx` 和 `RunStatusSection.tsx`：分别封装整栏的宽度/焦点语义与基于 Base UI 的卡片折叠语义。
+- `apps/desktop-host/src/shell/WindowTitleBar.tsx`：只保留左侧栏、导航和 Windows 窗口控制；右侧状态栏开关不属于窗口标题栏。
 
-当前 Todo 数据接线符合官方方向，但界面存在以下问题：
-
-1. Todo 一旦存在就永久占用固定右侧宽度，用户不能关闭。
-2. 没有 Cowork 式状态栏外壳，未来增加第二个状态模块时会继续堆叠布局职责。
-3. Todo 列表没有模块级折叠、空状态、计划生成状态或响应式自动收起。
-4. 在应用最小宽度 `820px` 下，左侧栏和固定 Todo 右栏可能严重挤压 Thread、工具卡片和 Composer。
-5. 现有测试只验证 Todo 文字出现，没有覆盖整栏切换、状态模块折叠、响应式、焦点或动画契约。
+这条数据和界面路径继续遵循官方方向：LangGraph state 是 Todo 事实源，右栏与卡片折叠均为 renderer UI 状态。
 
 ## 3. 设计依据
 
@@ -59,7 +53,7 @@ OpenDesign 使用的 `@assistant-ui/react-langchain` 基于 External Store Runti
 ### 4.1 目标
 
 - 增加一个 Claude Cowork 式、可扩展的右侧任务状态栏。
-- 让用户通过标题栏按钮平滑展开或折叠整条右栏。
+- 让用户通过 chat 主页面右上角按钮平滑展开或折叠整条右栏。
 - 在宽度不足时自动平滑折叠右栏，保证主线程可用。
 - 将现有 Deep Agents Todo 展示升级为状态栏顶部的 Progress 模块。
 - 保持 LangGraph `todos` 为唯一计划事实源。
@@ -83,9 +77,10 @@ OpenDesign 使用的 `@assistant-ui/react-langchain` 基于 External Store Runti
 ```text
 AssistantShell
 ├── WindowTitleBar
-│   └── Run status panel toggle
 └── Chat Workspace
-    ├── ThreadView
+    ├── Thread area
+    │   ├── ThreadView
+    │   └── Run status panel toggle (top right)
     └── RunStatusPanel
         └── DeepAgentProgressSection
             └── RunStatusSection
@@ -103,30 +98,20 @@ AssistantShell
 
 - 保存当前 renderer 会话内的 `statusPanelOpen: boolean`。
 - 组合 `ThreadView` 和 `RunStatusPanel`。
-- 向 `WindowTitleBar` 提供开关状态和 toggle 回调。
+- 在相对定位的 Thread 容器右上角渲染受控开关，并持有该按钮 ref。
 - 提供用于测量“聊天工作区总可用宽度”的容器 ref。
 
 它不读取或保存 Todo，不知道 Progress 的渲染细节，也不把开关写入 navigation surface、Thread metadata 或 runtime context。
 
-### 6.2 `WindowTitleBar`
+### 6.2 Chat workspace 状态栏开关
 
 职责：
 
-- 在右侧、Windows 最小化按钮之前呈现状态栏开关。
-- 只表达用户意图，不管理面板宽度、动画、响应式或 Todo。
+- 位于 chat 主页面的右上角，不位于最上方的 `WindowTitleBar` 或 Windows 窗口控制区。
+- 只表达用户的展开/折叠意图，不管理面板宽度、动画、响应式或 Todo。
+- 由 `AssistantShell` 渲染在相对定位的 Thread 区域内；右栏推动 Thread 缩小时，按钮随 Thread 的右边缘向左平滑移动到分隔线旁。
 
-建议界面：
-
-```ts
-type WindowTitleBarProps = {
-  statusPanelAvailable: boolean;
-  statusPanelOpen: boolean;
-  onToggleStatusPanel: () => void;
-  statusPanelButtonRef: Ref<HTMLButtonElement>;
-};
-```
-
-具体 prop 形态可以在实施时按现有风格调整，但调用方不应暴露 Progress 或 Todo 细节。
+`WindowTitleBar` 继续只负责左侧栏、导航和 Windows 窗口控制，不接收状态栏 props，也不接触 Progress 或 Todo 细节。
 
 ### 6.3 `RunStatusPanel`
 
@@ -146,7 +131,7 @@ type RunStatusPanelProps = {
 };
 ```
 
-响应式“何时关闭”由 `AssistantShell` 的工作区协调逻辑决定，面板本身只忠实呈现 `open`。`AssistantShell` 持有标题栏按钮 ref，并同时传给 `WindowTitleBar` 和 `RunStatusPanel`；面板从打开变为关闭时，若 `document.activeElement` 位于面板内，则通过该 ref 把焦点送回开关。这样焦点修复不会泄漏到 Progress 模块，也不会要求用全局 DOM 查询耦合标题栏和状态栏。
+响应式“何时关闭”由 `AssistantShell` 的工作区协调逻辑决定，面板本身只忠实呈现 `open`。`AssistantShell` 持有 chat 主页面状态栏开关 ref，并传给 `RunStatusPanel`；面板从打开变为关闭时，若 `document.activeElement` 位于面板内，则通过该 ref 把焦点送回开关。这样焦点修复不会泄漏到 Progress 模块，也不会要求用全局 DOM 查询耦合聊天区和状态栏。
 
 ### 6.4 `RunStatusSection`
 
@@ -213,10 +198,11 @@ property: width
 - 设置 `aria-hidden="true"` 和 `inert`。
 - 内部卡片状态保留，不因整栏折叠卸载。
 
-### 7.3 标题栏开关
+### 7.3 主页面右上角开关
 
 - 使用 Lucide `PanelRight` 系列图标，与现有左栏开关属于同一视觉语言。
-- 位于 Windows 最小化按钮之前，并与窗口控制保持可辨识的间距或分组。
+- 位于 chat 主页面 Thread 区域的右上角，不位于 `WindowTitleBar` 或 Windows 窗口控制之前。
+- 通过相对定位的 Thread 容器配合 `top-3 right-3` 放置；右栏展开时，flex 推动 Thread，按钮随其右边缘平滑左移而不闪切。
 - 关闭时 accessible name 为“展开任务状态栏”。
 - 打开时 accessible name 为“折叠任务状态栏”。
 - 暴露 `aria-controls` 和 `aria-expanded` 或语义等价状态。
@@ -359,7 +345,7 @@ LangGraph state.todos + Checkpointer
 - 整栏是 `<aside aria-label="任务状态">` 或语义等价区域。
 - 每张状态卡使用原生 button 作为折叠 trigger。
 - trigger 暴露准确的 `aria-expanded`，视觉顺序与 Tab 顺序一致。
-- 若整栏关闭时焦点位于栏内，将焦点移回标题栏状态开关，避免焦点留在 inert subtree。
+- 若整栏关闭时焦点位于栏内，将焦点移回 chat 主页面状态栏开关，避免焦点留在 inert subtree。
 - 自动响应式关闭同样执行上述焦点修复。
 - 整栏不是 modal，不使用遮罩、焦点陷阱、`aria-modal` 或 Escape-to-close 契约。
 - 状态栏内容独立纵向滚动，标题栏和 Composer 不被其内容顶出视口。
@@ -376,7 +362,7 @@ LangGraph state.todos + Checkpointer
 | Stream / Agent Server 错误 | 继续由现有 Thread/runtime 错误界面负责 |
 | 状态栏关闭 | 不取消 Run、不暂停订阅、不改变 checkpoint |
 | ResizeObserver 不可用 | 保留手动开关；不伪造 compact 状态 |
-| 自动关闭时焦点在栏内 | 焦点返回标题栏开关 |
+| 自动关闭时焦点在栏内 | 焦点返回 chat 主页面状态栏开关 |
 
 Progress 不建立第二套 toast、重试按钮或连接状态系统。用户恢复 Agent Server 后，现有 runtime 更新会自然重新投影 Todo。
 
@@ -427,6 +413,7 @@ apps/desktop-host/src/
 ### 14.3 `AssistantShell` 与 `WindowTitleBar` 测试
 
 - 开关只在 chat surface 可用。
+- 开关位于 chat 主页面 Thread 区域右上角，而非 `WindowTitleBar`。
 - accessible name、`aria-expanded` 和 toggle 行为正确。
 - 手动开关推动 Thread 与右栏，不条件闪切。
 - chat workspace 从 wide 跨入 compact 时自动关闭一次。
@@ -460,7 +447,7 @@ npm run build
 ## 15. 验收标准
 
 - [ ] 初始状态不占用右侧宽度。
-- [ ] 点击右上角开关后，右栏和主线程在 220ms 内同步移动。
+- [ ] 点击 chat 主页面右上角开关后，右栏和主线程在 220ms 内同步移动，开关随 Thread 右边缘移动。
 - [ ] 关闭时平滑回收宽度，不闪切、不覆盖聊天内容。
 - [ ] 左右两栏使用同一缓动节奏，没有抖动或中间空白。
 - [ ] chat workspace 从宽布局进入 `<920px` 时，右栏自动平滑关闭。

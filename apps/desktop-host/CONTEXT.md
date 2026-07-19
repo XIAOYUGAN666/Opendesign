@@ -30,7 +30,7 @@ Agent run 的可见状态，包括 streamed messages、reasoning、tool-call gro
 _Avoid_: Agent state machine、本地 planner
 
 **Run Status Panel**:
-chat surface 右侧的 renderer-only 状态栏。当前只包含直接投影 Deep Agents `todos` 的 `Progress` 模块；整栏和模块折叠状态不属于 Agent state、thread metadata、runtime context、Tauri process state 或 MCP config。Working folders、Context、Sources 和 Usage 仍未实现。
+chat surface 右侧的 renderer-only 状态栏。开关由 `AssistantShell` 放在 chat 主页面 Thread 区域右上角，而非 `WindowTitleBar`；打开时按钮随 Thread 的右边缘移动。当前只包含直接投影 Deep Agents `todos` 的 `Progress` 模块；整栏和模块折叠状态不属于 Agent state、thread metadata、runtime context、Tauri process state 或 MCP config。Working folders、Context、Sources 和 Usage 仍未实现。
 
 **Model Selection**:
 为一次 run 选择后端 allowlist model 及相关 runtime context 字段的 UI 偏好。

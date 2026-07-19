@@ -4,9 +4,11 @@
 
 **Goal:** Add a Claude Cowork-style, push-layout right run-status panel whose first collapsible module renders the official Deep Agents `todos` state as Progress.
 
-**Architecture:** `AssistantShell` owns renderer-only panel visibility and the `ResizeObserver` edge transition; `WindowTitleBar` emits toggle intent; `RunStatusPanel` owns width animation, focus return, scroll, and hidden semantics; `RunStatusSection` owns the Base UI collapsible card; `DeepAgentProgressSection` directly projects `useLangChainState("todos", [])` plus assistant-ui thread/run state. LangGraph remains the sole Todo fact source, and no Agent Server, Tauri, MCP, runtime protocol, or custom frontend Agent store is added.
+**Architecture:** `AssistantShell` owns renderer-only panel visibility, the `ResizeObserver` edge transition, and the chat main-page toggle; `RunStatusPanel` owns width animation, focus return, scroll, and hidden semantics; `RunStatusSection` owns the Base UI collapsible card; `DeepAgentProgressSection` directly projects `useLangChainState("todos", [])` plus assistant-ui thread/run state. `WindowTitleBar` remains responsible only for navigation, the left sidebar, and Windows controls. LangGraph remains the sole Todo fact source, and no Agent Server, Tauri, MCP, runtime protocol, or custom frontend Agent store is added.
 
 **Tech Stack:** React 19, TypeScript, Tailwind CSS 4, assistant-ui `0.14.x`, `@assistant-ui/react-langchain`, Base UI Collapsible `1.6.x`, Lucide React, Vitest, Testing Library.
+
+> **2026-07-19 implementation amendment (approved):** The status-panel toggle is rendered at the upper-right of the chat main page's Thread area, not in `WindowTitleBar`. It stays owned by `AssistantShell` and moves with the Thread's right edge as the push-layout panel opens and closes. This amendment overrides every provisional titlebar-toggle instruction below.
 
 ## Global Constraints
 
@@ -34,13 +36,13 @@
 | `apps/desktop-host/src/assistant/runStatus/RunStatusSection.tsx` | Create | Reusable Cowork-style controlled collapsible card. |
 | `apps/desktop-host/src/assistant/runStatus/DeepAgentProgressSection.tsx` | Create | Official Todo state projection, display states, Todo rows, and per-thread card state. |
 | `apps/desktop-host/src/assistant/AssistantShell.tsx` | Modify | Own panel state, stable workspace measurement, responsive edge logic, and composition. |
-| `apps/desktop-host/src/shell/WindowTitleBar.tsx` | Modify | Render the right-panel toggle before Windows controls. |
+| `apps/desktop-host/src/shell/WindowTitleBar.tsx` | Modify | Keep only navigation, left sidebar, and Windows controls; remove any provisional right-panel toggle props. |
 | `apps/desktop-host/src/assistant/todoList/DeepAgentTodoList.tsx` | Delete | Remove the superseded fixed Todo sidebar. |
 | `apps/desktop-host/src/test/RunStatusPanel.test.tsx` | Create | Panel shell, focus, DOM retention, and motion contract. |
 | `apps/desktop-host/src/test/RunStatusSection.test.tsx` | Create | Collapsible card semantics and content transition contract. |
 | `apps/desktop-host/src/test/DeepAgentProgressSection.test.tsx` | Create | Empty/loading/running/Todo statuses, order, animation, fallback, and thread reset. |
 | `apps/desktop-host/src/test/AssistantShell.test.tsx` | Modify | Full-panel integration, surface retention, compact edge logic, and left/right interaction. |
-| `apps/desktop-host/src/test/WindowTitleBar.test.tsx` | Modify | Toggle order, availability, accessible state, ref, and callback. |
+| `apps/desktop-host/src/test/WindowTitleBar.test.tsx` | Modify | Confirm the titlebar remains independent of the chat-owned toggle. |
 | `apps/desktop-host/src/test/DeepAgentTodoList.test.tsx` | Delete | Remove the superseded component test. |
 | `docs/architecture/desktop-host-frontend-architecture.md` | Modify | Document the new renderer module boundary and file tree. |
 | `docs/architecture/windows-desktop-agent-core-loop.md` | Modify | Document Run State Display behavior and UI-only state. |
@@ -127,7 +129,7 @@ describe("RunStatusPanel", () => {
     expect(mounted).toHaveBeenCalledOnce();
   });
 
-  it("returns focus to the titlebar toggle when closing from inside", async () => {
+  it("returns focus to the chat-workspace toggle when closing from inside", async () => {
     const returnFocusRef = createRef<HTMLButtonElement>();
     const { rerender } = render(
       <>
@@ -697,7 +699,9 @@ Expected staged paths: exactly the two files listed above.
 
 ---
 
-### Task 3: Add the Titlebar Run-Status Toggle
+### Task 3: Superseded Titlebar Run-Status Toggle (historical)
+
+> This provisional task was superseded by the approved chat-workspace placement amendment above. Its preserved draft steps are historical only; the implemented toggle belongs in `AssistantShell` at the Thread area's upper-right, and `WindowTitleBar` must not receive its props.
 
 **Files:**
 - Modify: `apps/desktop-host/src/shell/WindowTitleBar.tsx:1-68,94-107`
@@ -708,7 +712,7 @@ Expected staged paths: exactly the two files listed above.
 - Consumes later: `RUN_STATUS_PANEL_ID` and renderer-only panel state supplied by `AssistantShell` in Task 4.
 - Keeps: existing navigation and Windows window-action behavior unchanged.
 
-- [ ] **Step 1: Update titlebar tests first**
+- [ ] **Historical draft only: update titlebar tests first**
 
 Add `createRef` to the React imports and introduce this render helper in `WindowTitleBar.test.tsx`:
 
@@ -1355,7 +1359,7 @@ Verify all of the following in the running app before closing it:
 5. Crossing the chat-workspace boundary from `920px` to `919px` closes the full panel; widening does not reopen it; reopening at `919px` remains allowed.
 6. At `820x620`, the Thread and Composer remain usable and no horizontal scrollbar appears.
 7. Switching to Connectors hides the panel and toggle; returning to chat restores the renderer-session full-panel state.
-8. Closing from keyboard focus inside the panel returns focus to the titlebar toggle.
+8. Closing from keyboard focus inside the panel returns focus to the chat main-page toggle.
 9. Light, dark, and system themes use semantic colors without Claude-specific assets.
 10. With Windows reduced-motion enabled, width, section, spinner, and skeleton animations stop while state remains understandable.
 
@@ -1366,7 +1370,7 @@ If a check fails, reproduce it in a focused Vitest test where practical, fix it 
 Extend the Desktop renderer completed-capability bullet in `docs/current-architecture.md` with this exact sentence:
 
 ```markdown
-Deep Agents `todos` 已通过 Cowork 式右侧任务状态栏展示：`Progress` 是首个独立可折叠模块，整栏使用推动式宽度动画、标题栏开关和 `<920px` 边沿自动折叠；该 UI 不复制 Todo state，也不改变 Run 或 checkpoint。
+Deep Agents `todos` 已通过 Cowork 式右侧任务状态栏展示：`Progress` 是首个独立可折叠模块，整栏使用推动式宽度动画、chat 主页面右上角开关和 `<920px` 边沿自动折叠；该 UI 不复制 Todo state，也不改变 Run 或 checkpoint。
 ```
 
 Do not mention Working folders, Context, Sources, Usage, Todo editing, panel resizing, overlays, or cross-restart persistence as completed.

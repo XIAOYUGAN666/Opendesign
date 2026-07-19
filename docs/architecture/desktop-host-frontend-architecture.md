@@ -104,7 +104,7 @@ submit(null, { command: { resume } })
 - `RuntimeProvider.tsx` 使用 `useStreamRuntime({ apiUrl: "http://127.0.0.1:2024", assistantId: "agent" })`，并通过 `onThreadId` 将首轮 stream 自建 `thread_id` 交给 LangGraph thread list adapter。
 - `ThreadModelSelector.tsx` 把模型和 reasoning effort 写入 composer run config 的 `context`。
 - `runStatus/DeepAgentProgressSection.tsx` 通过 `useLangChainState("todos", [])` 直接投影 Deep Agents todo state；`RunStatusPanel.tsx` 和 `RunStatusSection.tsx` 只保存 renderer UI 折叠状态、布局动画与可访问性语义。Todo 内容、状态与顺序仍以 LangGraph state 为唯一事实源。
-- 右侧任务状态栏属于 chat surface 的 Run State Display。它以 `320px` 推动式布局展开，在 chat workspace 进入 `<920px` 时按边沿自动收起；不使用 overlay，也不把开关或模块折叠状态写入 thread metadata、runtime context、Tauri 或 Agent Server。
+- 右侧任务状态栏属于 chat surface 的 Run State Display。`AssistantShell` 将开关渲染在 chat 主页面 Thread 区域右上角（不属于 `WindowTitleBar`）；右栏以 `320px` 推动式布局展开时，该开关随 Thread 右边缘移动。在 chat workspace 进入 `<920px` 时右栏按边沿自动收起；不使用 overlay，也不把开关或模块折叠状态写入 thread metadata、runtime context、Tauri 或 Agent Server。
 - `LangChainInterruptPanel.tsx` 目前支持 approve/reject 两类 resume；side-effect tool 的 edit/respond 交互仍需后续 UI 扩展。
 - `thread.tsx` 已使用 `MessagePrimitive.GroupedParts`、`groupPartByType`、Streamdown、Reasoning、ToolGroup 和 ToolFallback。前端不维护自研 tool runtime state。
 - `PluginDetailsView.tsx` 已展示 MCP server 运行日志；`McpServerManagerProvider.tsx` 通过 Tauri command 拉取历史日志，并监听 `mcp-server-log` 事件追加新日志。
