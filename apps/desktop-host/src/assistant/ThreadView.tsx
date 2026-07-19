@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Thread } from "@/components/assistant-ui/thread";
-import { LangChainInterruptPanel } from "./interrupts/LangChainInterruptPanel";
+import { ApprovalDock } from "./approval/ApprovalDock";
 import { LangGraphRunConfigProvider } from "./interrupts/LangGraphRunConfigProvider";
 import { ThreadModelSelector } from "./ThreadModelSelector";
 
@@ -12,9 +12,9 @@ export function ThreadView({
   return (
     <LangGraphRunConfigProvider>
       <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col">
-        <LangChainInterruptPanel />
         <div className="min-h-0 min-w-0 flex-1">
           <Thread
+            approvalDock={<ApprovalDock />}
             composerToolbar={composerToolbar}
             composerModelSelector={<ThreadModelSelector />}
           />

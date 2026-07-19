@@ -5,18 +5,20 @@ import { ThreadView } from "../assistant/ThreadView";
 
 vi.mock("@/components/assistant-ui/thread", () => ({
   Thread: ({
+    approvalDock,
     composerModelSelector,
   }: {
+    approvalDock?: ReactNode;
     composerModelSelector?: ReactNode;
-  }) => <div aria-label="assistant-ui thread">{composerModelSelector}</div>,
+  }) => <div aria-label="assistant-ui thread">{approvalDock}{composerModelSelector}</div>,
 }));
 
 vi.mock("../assistant/ThreadModelSelector", () => ({
   ThreadModelSelector: () => <div aria-label="模型选择" />,
 }));
 
-vi.mock("../assistant/interrupts/LangChainInterruptPanel", () => ({
-  LangChainInterruptPanel: () => <div aria-label="LangChain 中断确认" />,
+vi.mock("../assistant/approval/ApprovalDock", () => ({
+  ApprovalDock: () => <div aria-label="工具审批 Dock" />,
 }));
 
 vi.mock("../assistant/interrupts/LangGraphRunConfigProvider", () => ({
@@ -32,7 +34,7 @@ describe("ThreadView", () => {
     const thread = screen.getByLabelText("assistant-ui thread");
 
     expect(within(thread).getByLabelText("模型选择")).toBeInTheDocument();
-    expect(screen.getByLabelText("LangChain 中断确认")).toBeInTheDocument();
+    expect(within(thread).getByLabelText("工具审批 Dock")).toBeInTheDocument();
     expect(document.querySelector("header")).not.toBeInTheDocument();
   });
 

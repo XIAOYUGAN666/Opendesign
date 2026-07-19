@@ -8,15 +8,31 @@ import {
 export type LangGraphInterrupt = {
   id?: string;
   value?: unknown;
-  namespace?: unknown;
+  namespace?: readonly string[];
+  checkpointId?: string;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function stringArray(value: unknown): readonly string[] | undefined {
+  return Array.isArray(value) && value.every((item) => typeof item === "string")
+    ? value
+    : undefined;
+}
+
+function checkpointIdFromState(state: Record<string, unknown>): string | undefined {
+  const checkpoint = state.checkpoint;
+  if (!isRecord(checkpoint)) return undefined;
+  const checkpointId = checkpoint.checkpoint_id ?? checkpoint.checkpointId;
+  return typeof checkpointId === "string" ? checkpointId : undefined;
+}
+
 function interruptsFromThreadState(state: unknown): LangGraphInterrupt[] {
   if (!isRecord(state) || !Array.isArray(state.tasks)) return [];
+
+  const checkpointId = checkpointIdFromState(state);
 
   return state.tasks.flatMap((task) => {
     if (!isRecord(task) || !Array.isArray(task.interrupts)) return [];
@@ -29,6 +45,10 @@ function interruptsFromThreadState(state: unknown): LangGraphInterrupt[] {
           ...(Object.hasOwn(interrupt, "value")
             ? { value: interrupt.value }
             : {}),
+          ...(stringArray(interrupt.ns ?? interrupt.namespace)
+            ? { namespace: stringArray(interrupt.ns ?? interrupt.namespace) }
+            : {}),
+          ...(checkpointId ? { checkpointId } : {}),
         },
       ];
     });

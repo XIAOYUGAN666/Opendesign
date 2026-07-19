@@ -81,6 +81,7 @@ export type ThreadComponents = {
 
 export type ThreadProps = {
   components?: ThreadComponents | undefined;
+  approvalDock?: ReactNode;
   composerModelSelector?: ReactNode;
   composerToolbar?: ReactNode;
 };
@@ -98,6 +99,7 @@ const isNewChatView = (s: AssistantState) =>
 
 export const Thread: FC<ThreadProps> = ({
   components = EMPTY_COMPONENTS,
+  approvalDock,
   composerModelSelector,
   composerToolbar,
 }) => {
@@ -107,6 +109,7 @@ export const Thread: FC<ThreadProps> = ({
     <ThreadComponentsContext.Provider value={components}>
       <ThreadRoot
         isEmpty={isEmpty}
+        approvalDock={approvalDock}
         composerModelSelector={composerModelSelector}
         composerToolbar={composerToolbar}
       />
@@ -116,9 +119,10 @@ export const Thread: FC<ThreadProps> = ({
 
 const ThreadRoot: FC<{
   isEmpty: boolean;
+  approvalDock?: ReactNode;
   composerModelSelector?: ReactNode;
   composerToolbar?: ReactNode;
-}> = ({ isEmpty, composerModelSelector, composerToolbar }) => {
+}> = ({ isEmpty, approvalDock, composerModelSelector, composerToolbar }) => {
   const { Welcome = ThreadWelcome } = useContext(ThreadComponentsContext);
 
   return (
@@ -164,6 +168,7 @@ const ThreadRoot: FC<{
             )}
           >
             <ThreadScrollToBottom />
+            {approvalDock}
             <Composer
               modelSelector={composerModelSelector}
               toolbar={composerToolbar}

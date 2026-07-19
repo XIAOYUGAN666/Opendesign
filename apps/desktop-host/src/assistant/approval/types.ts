@@ -50,6 +50,19 @@ export type TaskApprovalGrant = {
   granted_at?: string;
 };
 
+export type ApprovalScopeAction =
+  | "deny"
+  | "allow_once"
+  | "allow_task"
+  | "allow_all";
+
+export type ApprovalDraftDecision = {
+  action: ApprovalScopeAction;
+  decision: { type: "approve" } | { type: "reject" };
+  scopeWrite: "none" | "saving_store" | "store_saved" | "error";
+  error?: string;
+};
+
 export type ApprovalThreadState = {
   taskMode?: ApprovalMode;
   activeRunMode?: ApprovalMode;

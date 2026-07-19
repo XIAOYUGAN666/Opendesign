@@ -18,16 +18,12 @@ import {
   type ApprovalApiClient,
 } from "./approvalApi";
 import type {
+  ApprovalDraftDecision,
   ApprovalMode,
   ApprovalThreadState,
   ToolIdentity,
   ToolPolicy,
 } from "./types";
-
-type ApprovalDraft = {
-  decision: "approve" | "reject";
-  scope: "once" | "task" | "all" | "deny";
-};
 
 type ApprovalRuntime = {
   mode: ApprovalMode;
@@ -39,10 +35,10 @@ type ApprovalRuntime = {
   storeAvailable: boolean;
   isMutating: boolean;
   error?: string;
-  drafts: Readonly<Record<string, ApprovalDraft>>;
+  drafts: Readonly<Record<string, ApprovalDraftDecision>>;
   setMode(mode: ApprovalMode): Promise<boolean>;
   setToolPolicy(identity: ToolIdentity, policy: ToolPolicy): Promise<void>;
-  setDraft(key: string, draft: ApprovalDraft): void;
+  setDraft(key: string, draft: ApprovalDraftDecision): void;
   clearDrafts(keys: readonly string[]): void;
   refresh(): Promise<void>;
 };
@@ -99,7 +95,7 @@ export function ApprovalRuntimeProvider({ children }: PropsWithChildren) {
   const [storeAvailable, setStoreAvailable] = useState(true);
   const [isMutating, setIsMutating] = useState(false);
   const [error, setError] = useState<string | undefined>();
-  const [drafts, setDrafts] = useState<Record<string, ApprovalDraft>>({});
+  const [drafts, setDrafts] = useState<Record<string, ApprovalDraftDecision>>({});
   const refreshVersion = useRef(0);
   const bootstrappedClients = useRef(new WeakSet<object>());
 
@@ -192,7 +188,7 @@ export function ApprovalRuntimeProvider({ children }: PropsWithChildren) {
     [api],
   );
 
-  const setDraft = useCallback((key: string, draft: ApprovalDraft) => {
+  const setDraft = useCallback((key: string, draft: ApprovalDraftDecision) => {
     setDrafts((current) => ({ ...current, [key]: draft }));
   }, []);
 
