@@ -1,4 +1,3 @@
-import { createRef } from "react";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -23,34 +22,17 @@ vi.mock("@tauri-apps/api/window", () => ({
   getCurrentWindow: tauriWindow.getCurrentWindow,
 }));
 
-const toggleStatusPanel = vi.fn();
-
-function renderTitleBar({
-  available = true,
-  open = false,
-}: {
-  available?: boolean;
-  open?: boolean;
-} = {}) {
-  const buttonRef = createRef<HTMLButtonElement>();
-  const view = render(
+function renderTitleBar() {
+  return render(
     <AppNavigationProvider>
-      <WindowTitleBar
-        statusPanelAvailable={available}
-        statusPanelOpen={open}
-        statusPanelId="run-status-panel"
-        onToggleStatusPanel={toggleStatusPanel}
-        statusPanelButtonRef={buttonRef}
-      />
+      <WindowTitleBar />
     </AppNavigationProvider>,
   );
-  return { ...view, buttonRef };
 }
 
 describe("WindowTitleBar", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    toggleStatusPanel.mockClear();
     tauriWindow.getCurrentWindow.mockReturnValue(tauriWindow.mockWindow);
   });
 
@@ -64,7 +46,6 @@ describe("WindowTitleBar", () => {
       "折叠侧栏",
       "后退",
       "前进",
-      "展开任务状态栏",
       "最小化",
       "最大化或还原",
       "关闭",
@@ -103,46 +84,5 @@ describe("WindowTitleBar", () => {
 
     const expandButton = screen.getByRole("button", { name: "展开侧栏" });
     expect(expandButton.querySelector(".lucide-panel-right")).toBeInTheDocument();
-  });
-
-  it("exposes controlled status-panel semantics only when available", async () => {
-    const user = userEvent.setup();
-    const { rerender, buttonRef } = renderTitleBar();
-    const expand = screen.getByRole("button", { name: "展开任务状态栏" });
-    expect(expand).toHaveAttribute("aria-controls", "run-status-panel");
-    expect(expand).toHaveAttribute("aria-expanded", "false");
-    expect(buttonRef.current).toBe(expand);
-
-    await user.click(expand);
-    expect(toggleStatusPanel).toHaveBeenCalledOnce();
-
-    rerender(
-      <AppNavigationProvider>
-        <WindowTitleBar
-          statusPanelAvailable
-          statusPanelOpen
-          statusPanelId="run-status-panel"
-          onToggleStatusPanel={toggleStatusPanel}
-          statusPanelButtonRef={buttonRef}
-        />
-      </AppNavigationProvider>,
-    );
-    expect(screen.getByRole("button", { name: "折叠任务状态栏" })).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    );
-
-    rerender(
-      <AppNavigationProvider>
-        <WindowTitleBar
-          statusPanelAvailable={false}
-          statusPanelOpen
-          statusPanelId="run-status-panel"
-          onToggleStatusPanel={toggleStatusPanel}
-          statusPanelButtonRef={buttonRef}
-        />
-      </AppNavigationProvider>,
-    );
-    expect(screen.queryByRole("button", { name: /任务状态栏/ })).not.toBeInTheDocument();
   });
 });

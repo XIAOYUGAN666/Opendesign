@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useAui, useAuiState } from "@assistant-ui/react";
+import { PanelRightIcon } from "lucide-react";
 import { DeepAgentProgressSection } from "@/assistant/runStatus/DeepAgentProgressSection";
 import {
   RUN_STATUS_PANEL_ID,
   RunStatusPanel,
 } from "@/assistant/runStatus/RunStatusPanel";
 import { ThreadView } from "@/assistant/ThreadView";
+import { Button } from "@/components/ui/button";
 import { PluginCatalogSidebar } from "@/plugins/PluginCatalogSidebar";
 import { PluginDetailsView } from "@/plugins/PluginDetailsView";
 import { PrimarySidebar } from "@/shell/PrimarySidebar";
@@ -66,13 +68,7 @@ export function AssistantShell({
 
   return (
     <div className="app-shell bg-background text-foreground flex h-dvh min-h-0 flex-col overflow-hidden">
-      <WindowTitleBar
-        statusPanelAvailable={location.surface === "chat"}
-        statusPanelOpen={statusPanelOpen}
-        statusPanelId={RUN_STATUS_PANEL_ID}
-        onToggleStatusPanel={() => setStatusPanelOpen((open) => !open)}
-        statusPanelButtonRef={statusPanelButtonRef}
-      />
+      <WindowTitleBar />
       <div className="app-body bg-chrome [&_.primary-sidebar]:border-r-0 flex min-h-0 flex-1 overflow-hidden">
         <div
           data-slot="primary-sidebar-shell"
@@ -107,7 +103,23 @@ export function AssistantShell({
               data-slot="chat-workspace"
               className="flex h-full min-h-0 min-w-0"
             >
-              <ThreadView composerToolbar={composerToolbar} />
+              <div className="relative flex h-full min-h-0 min-w-0 flex-1">
+                <ThreadView composerToolbar={composerToolbar} />
+                <Button
+                  ref={statusPanelButtonRef}
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  data-slot="run-status-panel-toggle"
+                  aria-label={statusPanelOpen ? "折叠任务状态栏" : "展开任务状态栏"}
+                  aria-controls={RUN_STATUS_PANEL_ID}
+                  aria-expanded={statusPanelOpen}
+                  onClick={() => setStatusPanelOpen((open) => !open)}
+                  className="absolute top-3 right-3 z-10 size-8 rounded-md bg-background/90 shadow-sm backdrop-blur-sm"
+                >
+                  <PanelRightIcon aria-hidden="true" className="size-4" />
+                </Button>
+              </div>
               <RunStatusPanel
                 open={statusPanelOpen}
                 returnFocusRef={statusPanelButtonRef}

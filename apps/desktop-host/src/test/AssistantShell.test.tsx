@@ -187,11 +187,18 @@ describe("AssistantShell", () => {
     const user = userEvent.setup();
     renderShell();
 
+    const toggle = screen.getByRole("button", { name: "展开任务状态栏" });
+    expect(toggle.closest('[data-slot="chat-workspace"]')).toBeInTheDocument();
+    expect(toggle.closest("header")).not.toBeInTheDocument();
+    expect(toggle).toHaveAttribute("aria-controls", "run-status-panel");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(toggle).toHaveClass("absolute", "right-3", "top-3");
+
     const shell = document.querySelector('[data-slot="run-status-panel-shell"]');
     expect(shell).toHaveAttribute("data-state", "closed");
     expect(shell).toHaveClass("w-0");
 
-    await user.click(screen.getByRole("button", { name: "展开任务状态栏" }));
+    await user.click(toggle);
     expect(shell).toHaveAttribute("data-state", "open");
     expect(shell).toHaveClass("w-[var(--run-status-panel-width)]");
     expect(screen.getByLabelText("智能体线程")).toBeInTheDocument();
