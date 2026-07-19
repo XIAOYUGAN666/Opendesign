@@ -1,3 +1,4 @@
+import type { ComponentPropsWithRef, Ref } from "react";
 import { Button, buttonInteractionClasses } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useAppNavigation } from "@/navigation/AppNavigation";
@@ -12,9 +13,26 @@ import {
   XIcon,
 } from "lucide-react";
 
-export function WindowTitleBar() {
+export type WindowTitleBarProps = {
+  statusPanelAvailable: boolean;
+  statusPanelOpen: boolean;
+  statusPanelId: string;
+  onToggleStatusPanel: () => void;
+  statusPanelButtonRef: Ref<HTMLButtonElement>;
+};
+
+export function WindowTitleBar({
+  statusPanelAvailable,
+  statusPanelOpen,
+  statusPanelId,
+  onToggleStatusPanel,
+  statusPanelButtonRef,
+}: WindowTitleBarProps) {
   const navigation = useAppNavigation();
   const sidebarLabel = navigation.sidebarOpen ? "折叠侧栏" : "展开侧栏";
+  const statusPanelLabel = statusPanelOpen
+    ? "折叠任务状态栏"
+    : "展开任务状态栏";
   const SidebarIcon = navigation.sidebarOpen
     ? PanelLeftIcon
     : PanelRightIcon;
@@ -46,6 +64,17 @@ export function WindowTitleBar() {
       </div>
 
       <div className="flex h-full items-center">
+        {statusPanelAvailable ? (
+          <TitleBarButton
+            ref={statusPanelButtonRef}
+            aria-label={statusPanelLabel}
+            aria-controls={statusPanelId}
+            aria-expanded={statusPanelOpen}
+            onClick={onToggleStatusPanel}
+          >
+            <PanelRightIcon aria-hidden="true" className="size-4" />
+          </TitleBarButton>
+        ) : null}
         <WindowButton aria-label="最小化" onClick={() => runWindowAction("minimize")}>
           <MinusIcon className="size-4" />
         </WindowButton>
@@ -94,7 +123,7 @@ function logWindowActionError(action: WindowAction, error: unknown) {
 function TitleBarButton({
   className,
   ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement>) {
+}: ComponentPropsWithRef<typeof Button>) {
   return (
     <Button
       type="button"
@@ -109,7 +138,7 @@ function TitleBarButton({
 function WindowButton({
   className,
   ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement>) {
+}: ComponentPropsWithRef<"button">) {
   return (
     <button
       type="button"
