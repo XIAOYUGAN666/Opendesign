@@ -69,7 +69,7 @@ PARAMETER_COVERAGE: dict[str, ParameterCoverage] = {
         "active",
         "app.agent.params.middleware",
         True,
-        "Runtime tool selection, MCP discovery/execution registry, retry, and model selection middleware.",
+        "Runtime tool selection, MCP discovery/execution registry, approval policy with per-batch official HITL, retry, and model selection middleware.",
     ),
     "subagents": _entry(
         "subagents",
@@ -105,7 +105,7 @@ PARAMETER_COVERAGE: dict[str, ParameterCoverage] = {
         "omitted_default",
         "app.agent.params.interrupt_on",
         False,
-        "Internal StateBackend writes use the official default; MCP side effects are annotated at runtime.",
+        "Per-batch HITL names are discovered at runtime by approval middleware; no static interrupt_on map is safe.",
     ),
     "response_format": _entry(
         "response_format",
@@ -119,7 +119,7 @@ PARAMETER_COVERAGE: dict[str, ParameterCoverage] = {
         "omitted_default",
         "app.agent.params.state_schema",
         False,
-        "Uses official DeepAgentState; no custom state schema is needed.",
+        "Approval middleware contributes its state schema; top-level assembly stays a pure official parameter collector.",
     ),
     "context_schema": _entry(
         "context_schema",

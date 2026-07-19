@@ -164,6 +164,13 @@ class RuntimeMCPToolsMiddleware(AgentMiddleware):
             registry=await self.discover_registry(),
         )
 
+    async def refresh_registry_for_runtime(self, runtime: Any) -> RuntimeMCPRegistry:
+        """Refresh a run registry before executing an external tool call."""
+        return self._store_run_registry(
+            key=self._runtime_cache_key(runtime),
+            registry=await self.discover_registry(),
+        )
+
     async def awrap_model_call(
         self,
         request: ModelRequest,

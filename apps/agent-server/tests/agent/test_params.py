@@ -116,6 +116,7 @@ async def test_params_include_official_deep_agent_kwargs(monkeypatch: pytest.Mon
         "runtime_tool_selector",
         "RuntimeMCPToolsMiddleware",
         "ToolRetryMiddleware",
+        "ApprovalPolicyMiddleware",
         "dynamic_model_switcher",
         "ModelRetryMiddleware",
         "current_user_time",
@@ -123,14 +124,14 @@ async def test_params_include_official_deep_agent_kwargs(monkeypatch: pytest.Mon
     tool_retry = params["middleware"][2]
     assert isinstance(tool_retry, ToolRetryMiddleware)
     assert tool_retry.max_retries == 1
-    assert tool_retry._tool_filter == ["web_search"]
+    assert tool_retry._tool_filter is None
     assert tool_retry.on_failure == "continue"
     assert tool_retry.initial_delay == 0.5
     assert tool_retry.backoff_factor == 2.0
     assert tool_retry.max_delay == 4.0
     assert tool_retry.jitter is True
 
-    model_retry = params["middleware"][4]
+    model_retry = params["middleware"][5]
     assert isinstance(model_retry, ModelRetryMiddleware)
     assert model_retry.max_retries == 2
     assert model_retry.on_failure == "continue"
@@ -141,6 +142,8 @@ async def test_params_include_official_deep_agent_kwargs(monkeypatch: pytest.Mon
     assert "skills" in params
     assert params["memory"] == [DEFAULT_MEMORY_PATH]
     assert "store" not in params
+    assert "state_schema" not in params
+    assert "checkpointer" not in params
     assert "backend" in params
 
 

@@ -23,6 +23,12 @@ async def test_dictionary_subagent_emits_root_task_and_namespaced_messages(monke
     assert [item["name"] for item in create_subagents_param()] == [
         "knowledge-graph-researcher",
     ]
+    assert all(
+        "middleware" not in item
+        and "state_schema" not in item
+        and "interrupt_on" not in item
+        for item in create_subagents_param()
+    )
 
     main_model = ToolCallingFakeModel(responses=[
         AIMessage(content="", tool_calls=[{"id": "call-task", "name": "task", "args": {"description": "Research timber constraints", "subagent_type": "researcher"}}]),

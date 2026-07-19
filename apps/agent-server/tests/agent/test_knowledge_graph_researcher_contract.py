@@ -47,6 +47,9 @@ def test_dictionary_subagent_uses_fixed_models_and_three_tools(monkeypatch) -> N
         "api_key": "openai-test",
     }
     assert "response_format" not in result
+    assert "middleware" not in result
+    assert "state_schema" not in result
+    assert "interrupt_on" not in result
     permissions = result["permissions"]
     assert permissions == [
         FilesystemPermission(
