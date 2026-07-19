@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => {
     toolCalls: [] as unknown[],
     evaluations: [] as unknown[],
     taskGrants: [] as unknown[],
+    recoveryError: undefined as string | undefined,
     catalog: [
       {
         id: "dlubal-rfem",
@@ -57,7 +58,10 @@ vi.mock("@/assistant/interrupts/LangGraphRunConfigProvider", () => ({
 }));
 
 vi.mock("@/assistant/interrupts/useResolvedLangGraphInterrupts", () => ({
-  useResolvedLangGraphInterrupts: () => mocks.interrupts,
+  useResolvedLangGraphInterruptState: () => ({
+    interrupts: mocks.interrupts,
+    ...(mocks.recoveryError ? { recoveryError: mocks.recoveryError } : {}),
+  }),
 }));
 
 function humanEvaluation(toolCallId: string, adapterToolName: string, reserved = false) {
@@ -103,6 +107,7 @@ describe("ApprovalDock", () => {
     mocks.toolCalls = [{ id: "call-1", name: "adapter_run", args: { model: "A" } }];
     mocks.evaluations = [humanEvaluation("call-1", "adapter_run")];
     mocks.taskGrants = [];
+    mocks.recoveryError = undefined;
     mocks.catalog = [
       {
         id: "dlubal-rfem",
@@ -223,5 +228,30 @@ describe("ApprovalDock", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("连接器不可用");
     expect(screen.queryByRole("button", { name: "Allow once" })).toBeNull();
     expect(mocks.submit).not.toHaveBeenCalled();
+  });
+
+  it("shows a checkpoint recovery failure without fabricating a card", () => {
+    mocks.interrupts = [];
+    mocks.toolCalls = [];
+    mocks.evaluations = [];
+    mocks.recoveryError = "无法恢复待审批状态。请刷新任务后重试。";
+
+    render(<ApprovalDock />);
+
+    expect(screen.getByRole("alert")).toHaveTextContent("无法恢复待审批状态");
+    expect(screen.queryByRole("button", { name: "Allow once" })).toBeNull();
+  });
+
+  it("refreshes after a resolved-interrupt conflict without offering a blind retry", async () => {
+    mocks.submit.mockRejectedValueOnce(new Error("409 already resolved interrupt"));
+    render(<ApprovalDock />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Allow once" }));
+
+    expect(
+      await screen.findByText("审批状态已变化。已刷新任务；如仍待审批，请明确重试。"),
+    ).toBeInTheDocument();
+    expect(mocks.runtime.refresh).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
   });
 });

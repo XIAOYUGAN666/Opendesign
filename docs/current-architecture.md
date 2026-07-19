@@ -19,15 +19,15 @@ Scope: Desktop Host, Agent Server, MCP servers, assistant-ui
 - `apps/agent-server/langgraph.json` 导出 `agent`，入口为 `./app/agent/agent.py:make_agent`。
 - `make_agent` 读取 settings，再调用 `app.agent.params.assemble_agent_params(...)` 后传给 `create_deep_agent(...)`；Agent Server 的 runtime MCP 工具来源是 `apps/agent-server/.mcp.json` 和 runtime middleware registry。
 - `apps/agent-server/app/agent/params/` 是 `create_deep_agent` 参数适配包：`assembly.py` 是唯一 kwargs 汇总点，`coverage.py` 记录官方完整参数签名、当前传入项、明确不传项和原因；根目录只保留官方 18 个参数目录，不是新的配置框架、运行时、连接器系统或领域包系统。
-- Agent Server 已实现严格 Runtime Context schema（`model`、`reasoning_effort`、`web_search_enabled`、可选 IANA `user_time_zone`）、OpenAI reasoning effort 白名单、每次主 Agent model call 刷新的瞬时用户本地时间 middleware、官方 `ModelRetryMiddleware` transient model retry、仅覆盖 `web_search` 的官方 `ToolRetryMiddleware`、native read-only context tools、runtime MCP config loader 和 discovery/execution registry、adapter 生成的 MCP tool prefix 与同名冲突失败、FastMCP annotations-driven runtime MCP HITL policy，以及通过官方 `CompositeBackend` / `FilesystemBackend` 挂载的 Deep Agents skills 与只读 disk memory。没有静态 `interrupt_on` 文件审批策略，也没有 `context-researcher` 或强制知识图谱委派。runtime MCP config loader 在 discovery 路径使用 async snapshot，并把本地 `.mcp.json` 文件系统读取放到线程中执行。当前主 Agent 不传 `response_format`，不产出 `structured_response`。
+- Agent Server 已实现严格 Runtime Context schema（`model`、`reasoning_effort`、`web_search_enabled`、可选 IANA `user_time_zone`、可选 `approval_mode`）、OpenAI reasoning effort 白名单、每次主 Agent model call 刷新的瞬时用户本地时间 middleware、官方 `ModelRetryMiddleware` transient model retry、仅覆盖 `web_search` 的官方 `ToolRetryMiddleware`、native read-only context tools、runtime MCP config loader 和 discovery/execution registry、adapter 生成的 MCP tool prefix 与同名冲突失败，以及 `params/middleware/approval/` 内部深模块的 Claude 对齐审批策略。审批 middleware 贡献自己的 State，使用 Agent Server runtime Store 保存默认模式和每连接器工具策略，以独立 `deepseek-v4-flash` reviewer 归并 Auto 判断，并为每批 `human_required` 调用创建新的官方 `HumanInTheLoopMiddleware`；最终 tool-call gate 再次核验 policy、identity 和 human resolution。没有静态 `interrupt_on` 文件审批策略，也没有 `context-researcher` 或强制知识图谱委派。runtime MCP config loader 在 discovery 路径使用 async snapshot，并把本地 `.mcp.json` 文件系统读取放到线程中执行。当前主 Agent 不传 `response_format`，不产出 `structured_response`。
 - Agent Server 已落地首个领域 Deep Agents skill `apps/agent-server/skills/rfem-timber-engineering/SKILL.md`，并通过四个 `references/*.md` 渐进披露任务契约、Neo4j 规范证据门槛、RFEM 分阶段执行和 Timber Design 结果验证。该 skill 不注册工具、不复制 RFEM schema，也不改变现有 MCP/HITL runtime。
-- Desktop renderer 已使用 `@assistant-ui/react-langchain` / `useStreamRuntime` 连接 `http://127.0.0.1:2024` 的 `agent`，并实现 LangGraph thread list adapter、Model Selector、Streamdown 文本、reasoning、ToolGroup / ToolFallback、基于 `respond` / `respondAll` 的 HITL approval resume 和 Deep Agents `todos` 展示。thread list adapter 通过 LangGraph official threads API 持久化 title、archive/delete 和 `thread.custom` metadata；消息历史仍来自 LangGraph checkpoint。
+- Desktop renderer 已使用 `@assistant-ui/react-langchain` / `useStreamRuntime` 连接 `http://127.0.0.1:2024` 的 `agent`，并实现 LangGraph thread list adapter、Model Selector、`Manual / Auto / Skip` Composer 模式、Streamdown 文本、reasoning、ToolGroup / 无动作 ToolFallback、Approval Dock 和 Deep Agents `todos` 展示。Dock 在 Composer 上方逐项呈现 `Deny / Allow once / Allow for this task / Allow for all tasks`；最后一项决定后一次提交完整 `Command.resume`，任务授权与 resume 在同一 Command update 中，且使用 `multitaskStrategy: "reject"`。thread list adapter 通过 LangGraph official threads API 持久化 title、archive/delete 和 `thread.custom` metadata；消息历史、pending interrupt 和审批 State 仍来自 LangGraph checkpoint。
 - Deep Agents `todos` 已通过 Cowork 式右侧任务状态栏展示：`Progress` 是首个独立可折叠模块，整栏以 `320px` 推动 Thread、在 chat workspace 进入 `<920px` 时按边沿自动折叠。开关由 `AssistantShell` 放在 chat 主页面 Thread 区域右上角，而非 `WindowTitleBar`，并随 Thread 右边缘移动；该 renderer-only UI 不复制 Todo state，也不改变 Run 或 checkpoint。Working folders、Context、Sources、Usage、Todo 编辑、宽度拖拽、overlay 和跨重启 UI 持久化仍未实现。
 - Desktop 主消息的 reasoning 使用官方 `MessagePrimitive.GroupedParts` 组合，并在 `ReasoningRoot` 显式选择 `ghost` 视觉变体；它继续由 `streaming={running}` 驱动运行时自动展开、结束时自动折叠，且首次用户手动切换优先。该呈现选择不进入 LangGraph runtime、thread metadata、Agent Server 或 MCP 协议。
 - Desktop 历史会话直接按 `state_updated_at` 排序并以 20 条递增展示。`thread.custom.is_unread` 仅用于用户手动未读标记，更新时保留模型/Web Search custom 字段；普通列表和设置内“已归档任务”都复用 assistant-ui Thread Catalog 与 thread item runtime，不建立前端消息/Agent/Tauri 状态。重命名、归档、取消归档和永久删除均作用于同一 LangGraph thread metadata；删除或归档当前 thread 会转到新的会话。
 - Desktop renderer 的 User/Assistant 消息 Footer 使用 `MessagePrimitive.Root` 内的官方 `ActionBarPrimitive` 与 `BranchPickerPrimitive`：Assistant 直接显示复制、重新生成、导出 Markdown，User 直接显示复制、编辑，ActionBar 位于 BranchPicker 前。动作状态和可用性由 primitive/runtime 管理；`hideWhenSingleBranch` 隐藏单分支 picker，运行中 ActionBar 隐藏而真实多分支 picker 保持显示且切换按钮禁用。Desktop 不维护自定义消息动作或分支状态。
 - Desktop renderer 在新会话首轮提交时采纳 `@langchain/react` 自建的 LangGraph `thread_id`，并将 assistant-ui `remoteId` / `externalId` 绑定到同一个 id；不得在 `LangGraphThreadListAdapter.initialize()` 中为同一 UI 会话额外创建第二个 LangGraph thread。
-- Tauri Desktop Host 已作为本地 MCP server lifecycle 控制面，负责 RFEM MCP adapter 的 install/start/stop/health、端口、进程监督、stdout/stderr/lifecycle 日志采集、全量工具开关展示和 FastMCP server-level visibility 切换。
+- Tauri Desktop Host 已作为本地 MCP server lifecycle 控制面，负责 RFEM MCP adapter 的 install/start/stop/health、端口、进程监督、stdout/stderr/lifecycle 日志采集和 FastMCP server-level visibility 切换。连接器页把每个原生工具显示为 `始终允许 / 询问 / 阻止`：策略保存在 Agent Server Store，Tauri 只执行由 Desktop 编排的 boolean visibility（`block -> false`，其余 -> `true`），不保存审批 mode、grant、reviewer 结果或 decision。
 - 第一方 RFEM MCP server 已迁到 `apps/mcp-providers/dlubal-rfem` 的 `dlubal_rfem_mcp` 包，使用包内入口 `python -m dlubal_rfem_mcp` 启动 FastMCP HTTP `/mcp`，并暴露官方最小闭环 3 个 tools：`health_check`、`inspect_rfem_api`、`run_rfem_script`；tools 带有 FastMCP annotations/tags，并提供本地 `/opendesign/visibility/tools` custom route。该 route 是 Desktop/Tauri 控制面快照，返回 provider 全量工具及 `enabled` 状态；实际 Agent 可见工具仍以 MCP `tools/list` 当前返回值为准。旧对象 CRUD / Pydantic schema tools 已移除，不是已完成能力。
 
 仍是预留或未完成：
@@ -36,7 +36,7 @@ Scope: Desktop Host, Agent Server, MCP servers, assistant-ui
 - 结构化 artifact 输出当前未启用；主 Agent 不产出 `structured_response`。
 - Knowledge/RAG 目前只有 `search_project_knowledge` 占位 tool，没有 vector store、retriever index 或 grounding eval。
 - Desktop/UI 用户自管理任意 MCP server、remote MCP endpoints 和 per-session FastMCP visibility 尚未落地；当前 Agent Server 只支持人工维护的本地 loopback `http` / `sse` MCP 连接配置。
-- 真实 RFEM E2E 仍受本机 RFEM 安装/授权阻塞；自动化测试可覆盖 mock 和 FastMCP app，但不能替代真实 RFEM 工具链验收。
+- 真实 RFEM E2E 尚未在本工作区完成；自动化测试可覆盖 mock 和 FastMCP app，但不能替代真实 RFEM 工具链验收。
 - 完整的 RFEM HITL Resume 后模型/对象前置条件验证尚未实现；通用 `run_rfem_script(code)` 不能描述为已独立验证目标或前置条件。
 - 第二个真实工程软件 Provider、真实跨软件 E2E、Knowledge/RAG 产品化、StoreBackend/自动长期记忆与用户自管理 MCP 均未完成。双 Provider 合成 FastMCP 测试不是上述产品能力。
 - LangSmith tracing 默认关闭且隐藏 I/O/metadata；受控 trace shape 因缺少 `LANGSMITH_API_KEY` 尚未运行，因此 dataset、evaluator、experiment 仍未完成。
@@ -60,9 +60,9 @@ flowchart LR
     Deep -->|"native LangChain tools / runtime MCP discovery"| MCP
 ```
 
-- assistant-ui 负责 Thread、Composer、消息渲染、model context、todos 和 HITL resume。
+- assistant-ui 负责 Thread、Composer、消息渲染、model context、todos、Approval Dock 和 HITL resume；它不执行工具或判定最终 policy。
 - Tauri 负责本地 MCP server 的 install/start/stop/health、端口、进程、运行日志和 FastMCP server-level visible tool 控制。
-- Agent Server 负责 Deep Agents mainline 装配、model allowlist、runtime context、native tools、runtime MCP config/registry、HITL policy、artifact schema、trace 和 eval。
+- Agent Server 负责 Deep Agents mainline 装配、model allowlist、runtime context、native tools、runtime MCP config/registry、Store-backed HITL policy、最终 tool gate、artifact schema、trace 和 eval。
 - MCP server 暴露实际工具；`dlubal-rfem` 是显式启用的外部 MCP provider。
 
 ## 持久状态
@@ -73,18 +73,18 @@ Desktop Host 的本地 MCP lifecycle 状态、运行日志和进程 metadata 只
 
 ## Context 边界
 
-Desktop 在新 Run 把模型、reasoning effort、显式 web-search 开关和操作系统 IANA 时区写入 `runConfig.custom`；`thread.runStart` 冻结当次配置，HITL Resume 重用它。时区不是 Locale 或位置，缺失时不猜测。专用 middleware 每次主 Agent model call 按服务器时钟计算用户本地时间；该瞬时文本不持久化到 Message、Checkpoint、State、Memory、Store 或 trace metadata。
+Desktop 在新 Run 把模型、reasoning effort、显式 web-search 开关、操作系统 IANA 时区和可选 `approval_mode` 写入 `runConfig.custom`；`thread.runStart` 冻结当次配置，HITL Resume 重用它。时区不是 Locale 或位置，缺失时不猜测。专用 middleware 每次主 Agent model call 按服务器时钟计算用户本地时间；该瞬时文本不持久化到 Message、Checkpoint、State、Memory、Store 或 trace metadata。
 
 工程软件的活动模型、对象选择、未保存状态和 Provider 生命周期属于 live external state，只能由对应 MCP Provider 查询。Desktop 不制造 `active_document`、`selection_summary` 或类似假 UI 上下文。StateBackend 普通虚拟路径只保存 Agent 内部工作记录，不等于用户磁盘或工程工作区；`/skills/**` 和 `/memories/**` 继续禁止 Agent 写入。
 
 ## 当前工具来源
 
 - Native LangChain tools：`tools=` 参数 owner 是 `apps/agent-server/app/agent/params/tools/`，当前包含 context status、知识库占位 retriever 和需要 `TAVILY_API_KEY` 的 `web_search`。
-- Runtime MCP tools：`apps/agent-server/.mcp.json` 声明 Agent Server 可连接的本地 MCP server；`apps/agent-server/app/agent/params/middleware/runtime_mcp.py` 通过 `langchain-mcp-adapters` 在 runtime model call 中注入当前 MCP `tools/list` 可见工具，并在 runtime tool call 中只处理 run-scoped registry 内的 MCP tools。adapter 用 `<provider>_<tool>` 生成身份；任何与 native/Deep Agents tool 或另一 Provider 的同名冲突均明确失败。Desktop/Tauri visibility 是唯一工具级启用控制；禁用工具必须通过 FastMCP visibility 从 MCP `tools/list` 中消失。
+- Runtime MCP tools：`apps/agent-server/.mcp.json` 声明 Agent Server 可连接的本地 MCP server；`apps/agent-server/app/agent/params/middleware/runtime_mcp.py` 通过 `langchain-mcp-adapters` 在 runtime model call 中注入当前 MCP `tools/list` 可见工具，并在 runtime tool call 中只处理 run-scoped registry 内的 MCP tools。adapter 用 `<provider>_<tool>` 生成身份；任何与 native/Deep Agents tool 或另一 Provider 的同名冲突均明确失败。FastMCP visibility 是阻止策略的过程级暴露面；Agent Server Store policy 和最终 gate 才是工具级安全事实源。
 - Deep Agents skills：只用于 `SKILL.md` 指令和渐进披露，不是 callable tools；内置磁盘入口是 `apps/agent-server/skills/<skill-name>/SKILL.md`，在 Deep Agents 中挂载为 `/skills/`，并禁止 agent 写入 `/skills/**`。
 - Deep Agents memory：当前主 Agent 通过 `memory=["/memories/AGENTS.md"]` 读取 `apps/agent-server/memories/AGENTS.md`；该文件由本地用户人工维护，挂载为 `/memories/AGENTS.md`，并通过 filesystem permissions 禁止 agent 写入 `/memories/**`。
 
-Frontend 不注册浏览器侧模型工具 runner，也不把本地 UI 状态直接写进模型上下文；工具开关 UI 和 MCP 运行日志 UI 只调用 Tauri lifecycle/visibility/log commands。工具开关 UI 展示的是 FastMCP provider 全量控制面快照和 `enabled` 状态，不是 Agent Server 的独立工具注册表。
+Frontend 不注册浏览器侧模型工具 runner，也不把本地 UI 状态直接写进模型上下文；工具策略 UI 通过 LangGraph Store API 读写 approval policy，再请求 Tauri 执行生命周期/visibility/log commands。FastMCP provider 全量控制面快照和 `enabled` 状态用于同步策略到新进程，不是独立的工具注册表或审批事实源。
 
 ## 验证入口
 

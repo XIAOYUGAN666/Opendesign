@@ -130,10 +130,24 @@ async def test_mixed_batch_uses_one_official_interrupt_and_final_gate() -> None:
     assert external_calls == []
 
     resumed = await graph.ainvoke(
-        Command(resume={"decisions": [{"type": "approve"}]}), config=config
+        Command(
+            resume={"decisions": [{"type": "approve"}]},
+            update={
+                "task_approval_grants": [
+                    {
+                        "connector_instance_id": CONNECTOR_ID,
+                        "tool_name": "human_tool",
+                    }
+                ]
+            },
+        ),
+        config=config,
     )
 
     assert external_calls == ["allow", "human"]
+    assert resumed["task_approval_grants"] == [
+        {"connector_instance_id": CONNECTOR_ID, "tool_name": "human_tool"}
+    ]
     denied = [
         message
         for message in resumed["messages"]

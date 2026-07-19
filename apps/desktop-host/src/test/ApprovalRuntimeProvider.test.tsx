@@ -46,8 +46,21 @@ function ApprovalProbe() {
     <>
       <output aria-label="当前审批模式">{approval.mode}</output>
       <output aria-label="自动降级">{String(approval.autoDegraded)}</output>
+      <output aria-label="审批草稿">{JSON.stringify(approval.drafts)}</output>
       <button type="button" onClick={() => void approval.setMode("manual")}>
         改为 Manual
+      </button>
+      <button
+        type="button"
+        onClick={() =>
+          approval.setDraft("checkpoint-1:interrupt-1:0", {
+            action: "allow_once",
+            decision: { type: "approve" },
+            scopeWrite: "none",
+          })
+        }
+      >
+        记录草稿
       </button>
     </>
   );
@@ -140,5 +153,39 @@ describe("ApprovalRuntimeProvider", () => {
       values: { task_approval_mode: "manual" },
     });
     expect(order).toEqual(["task", "default"]);
+  });
+
+  it("keeps unsent approval drafts scoped to their thread while switching views", async () => {
+    const user = userEvent.setup();
+    const client = createClient();
+    client.store.getItem.mockResolvedValue({
+      value: { schema_version: 1, default_mode: "auto" },
+    });
+    client.threads.getState.mockResolvedValue({ values: {} });
+    mocks.stream = { client };
+
+    const view = render(
+      <ApprovalRuntimeProvider>
+        <ApprovalProbe />
+      </ApprovalRuntimeProvider>,
+    );
+    await user.click(screen.getByRole("button", { name: "记录草稿" }));
+    expect(screen.getByLabelText("审批草稿")).toHaveTextContent("checkpoint-1");
+
+    mocks.state.threads.mainThreadId = "thread-2";
+    view.rerender(
+      <ApprovalRuntimeProvider>
+        <ApprovalProbe />
+      </ApprovalRuntimeProvider>,
+    );
+    expect(screen.getByLabelText("审批草稿")).toHaveTextContent("{}");
+
+    mocks.state.threads.mainThreadId = "thread-1";
+    view.rerender(
+      <ApprovalRuntimeProvider>
+        <ApprovalProbe />
+      </ApprovalRuntimeProvider>,
+    );
+    expect(screen.getByLabelText("审批草稿")).toHaveTextContent("checkpoint-1");
   });
 });

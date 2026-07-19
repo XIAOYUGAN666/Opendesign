@@ -37,7 +37,7 @@ chat surface 右侧的 renderer-only 状态栏。开关由 `AssistantShell` 放�
 _Avoid_: Provider router、frontend model client
 
 **HITL Resume**:
-interrupt 后提交回 LangGraph 的用户决定 payload，例如 approve、edit、reject 或 respond。
+interrupt 后提交回 LangGraph 的用户决定 payload。Approval Dock 只提交 `approve` / `reject`；多个 interrupt/action 由一次 `Command(resume, update?)` + `multitaskStrategy: "reject"` 恢复。
 _Avoid_: 直接工具执行、本地 approval bypass
 
 **MCP Server Lifecycle**:
@@ -48,12 +48,19 @@ _Avoid_: Agent tool discovery、LangChain tool execution
 Desktop Host 通过 provider visibility route 选择展示或隐藏的 server-level MCP tools 集合。
 _Avoid_: Per-session authorization、model policy、tool schema
 
+**Approval Dock**:
+Composer 上方唯一的 LangGraph 工具审批入口；它展示后端 state/evaluation，并写入 Store scope 或提交官方 Resume，不能执行工具或创建本地 Agent 状态机。
+_Avoid_: Tool executor、ToolFallback 内审批、`respondAll` 兼容路径
+
 ## Boundary Rules
 
 - React frontend 不执行模型工具，不把浏览器侧工具注册进模型上下文，也不维护自定义 Agent 状态机。
 - Tauri 层不执行推理、不组装 Deep Agents、不调用模型，也不拥有 MCP tool schema。
-- Desktop 只在新消息开始时向 `runConfig.custom` 传递 `model`、`reasoning_effort`、`web_search_enabled` 和操作系统给出的可选 IANA `user_time_zone`；不传具体当前时间、Locale、位置、活动文档、工程项目、选择摘要、Provider lifecycle 或 feature flags。
+- Desktop 只在新消息开始时向 `runConfig.custom` 传递 `model`、`reasoning_effort`、`web_search_enabled`、可选 `approval_mode` 和操作系统给出的可选 IANA `user_time_zone`；不传具体当前时间、Locale、位置、活动文档、工程项目、选择摘要、Provider lifecycle、工具策略、grant、reviewer 结果或 feature flags。
 - `thread.runStart` 冻结当次运行配置，HITL Resume 使用同一快照；等待期间改变 UI 选择只影响下一次新消息。Desktop 不自行生成用户本地时间，后端官方 middleware 在每次 model call 生成它。
+- Approval Runtime 通过官方 Store API 读写默认模式和每连接器原生工具的 `always_allow / ask / block`；任务 grant 不调用 `threads.updateState`，而是只在与 human decision 同一 Command update 中提交。待审批中断优先读取 assistant-ui live projection，空闲时只读 `threads.getState()` 恢复 checkpoint。
+- Approval Dock 逐项收集 `Deny / Allow once / Allow for this task / Allow for all tasks`；所有 action 都有选择后才一次 Resume。409 或已经 resolved 的冲突只刷新状态，不自动重试旧 command；未提交草稿按 thread 隔离。
+- 连接器页使用 Agent Server Store policy 作为工具策略事实源：首次只迁移缺失记录，`block` 通过 Tauri boolean visibility 隐藏，`ask` 和 `always_allow` 保持可见。Tauri 从不保存模式、grant、reviewer 或 decision；visibility 同步失败时 UI 禁用该策略控件并显示不一致状态。
 - 软件模型、当前选择和未保存状态是 Provider live state；UI 不得制造假 `active_document` 或类似上下文。
 - Desktop Host 可以为本地控制面写入 MCP lifecycle/config 产物，但 Agent Server 不得把 Desktop Host 私有进程状态当作 Agent 工具来源。
 - 涉及 model selection、thread metadata、MCP lifecycle state 或 HITL controls 的用户可见改动，必须与当前架构文档保持一致。

@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-07-18
+Last Updated: 2026-07-19
 
 本文档描述当前 Windows 桌面智能体主线闭环。后端主线已经迁到 LangGraph Agent Server + Deep Agents：Desktop Host / assistant-ui 表达用户意图和展示状态，Tauri 管理本地 MCP server 生命周期，Agent Server 导出的 `agent` 是通过 `create_deep_agent(...)` 组装的 LangChain OSS mainline。
 
@@ -24,7 +24,7 @@ LangGraph Agent Server
       -> validate allowlisted runtime model context
       -> load native LangChain tools
       -> discover configured runtime MCP tools at model/tool-call runtime
-      -> apply FastMCP annotations-driven runtime MCP HITL policy
+      -> apply Claude-aligned runtime MCP approval policy and final execution gate
       -> omit structured response until a concrete artifact consumer exists
       -> optional official LangSmith trace/eval when explicitly enabled
 
@@ -48,7 +48,7 @@ Deep Agents
 
 当前实现状态：
 
-- 已落地：`make_agent`、严格的四字段 Runtime Context、每次主 Agent model call 刷新的用户本地时间 middleware、transient model retry middleware、仅覆盖 `web_search` 的 tool retry middleware、native read-only context tools、runtime MCP config loader 和 discovery/execution registry、adapter 生成的 MCP tool prefix 与同名冲突失败、FastMCP annotations-driven runtime MCP HITL policy、Desktop/Tauri 可见工具展示、MCP 运行日志查看和 FastMCP server-level visibility 控制、`CompositeBackend(default=StateBackend(), routes={"/skills/": FilesystemBackend(...), "/memories/": FilesystemBackend(...)})`、普通 StateBackend 内部文件、只读磁盘 `/memories/AGENTS.md` memory 入口，以及可选的只读 knowledge-graph researcher 子代理。没有强制知识图谱委派或 `context-researcher` 子代理。
+- 已落地：`make_agent`、严格的五字段 Runtime Context（新增可选 `approval_mode`）、每次主 Agent model call 刷新的用户本地时间 middleware、transient model retry middleware、仅覆盖 `web_search` 的 tool retry middleware、native read-only context tools、runtime MCP config loader 和 discovery/execution registry、adapter 生成的 MCP tool prefix 与同名冲突失败、由 middleware 贡献 State 的 Claude 对齐审批策略（独立 DeepSeek reviewer、每批官方 HITL、Store 策略和最终执行门禁）、Desktop Approval Dock、MCP 三态工具策略、MCP 运行日志查看和 FastMCP server-level visibility 重放、`CompositeBackend(default=StateBackend(), routes={"/skills/": FilesystemBackend(...), "/memories/": FilesystemBackend(...)})`、普通 StateBackend 内部文件、只读磁盘 `/memories/AGENTS.md` memory 入口，以及可选的只读 knowledge-graph researcher 子代理。没有强制知识图谱委派或 `context-researcher` 子代理。
 - 预留或未完成：RFEM 木结构工程以外的更多产品/领域 Deep Agents skills 尚未创建；结构化 artifact 输出当前未启用；Knowledge/RAG 只有占位 tool；项目级 skill namespace、生产 auth/authorization、多用户 memory isolation、用户自管理任意 MCP server、remote MCP endpoints、per-session FastMCP visibility 和真实 RFEM E2E 仍需后续补齐。
 
 ## Source Of Truth
@@ -68,12 +68,12 @@ Desktop Host 侧的本地 MCP server 生命周期管理不得替代 Agent Server
 - Desktop renderer 读取 HITL 时优先使用 `@assistant-ui/react-langchain` 的 live interrupt projection；若当前 thread 已停止且该 projection 为空，则只读查询同一 `thread_id` 的 official `threads.getState()`，从 `tasks[].interrupts` 恢复 checkpoint 中实际 pending 的 interrupt。该恢复路径不写入消息、tool result 或 Agent state。
 - Desktop renderer 启动时通过 Tauri `start_agent_server` 静默请求本地 LangGraph Agent Server；如果 `127.0.0.1:2024/ok` 已经健康，则复用现有进程。启动失败不在 UI 展示 Agent Server 状态，也不自动重试。
 - 前端不再依赖 `@assistant-ui/react-langgraph`、`@assistant-ui/react-markdown`、`assistant-stream` 或自定义 LangGraph stream/thread adapter。
-- Model Selector 只展示后端当前 allowlist model id，并把选择写入 assistant-ui `runConfig.custom` 的严格扁平字段：`model`、`reasoning_effort`、`web_search_enabled` 和可选 `user_time_zone`。当前链路是 `ModelSelector -> runConfig.custom -> @assistant-ui/react-langchain -> config.configurable -> LangGraph runtime context -> request.runtime.context`；新消息读取操作系统 IANA 时区，`thread.runStart` 冻结当次 config，Resume 重用该快照。前端不使用 `config.modelName`，不支持旧的 `runConfig.custom.context` / `runConfig.context`，也不维护自定义 context bridge。时区不是 Locale 或位置上下文，缺失时不猜测。选择器界面采用 assistant-ui 官方 “With search, provider filters + groups” 组合，只显示 OpenAI/DeepSeek 两个厂商、五个允许模型的 Logo 与名称；新任务默认 `DeepSeek V4 Flash + High`。思考强度遵循官方 Sticky Selection：不兼容值暂不写入 `reasoning_effort`，切回支持模型后恢复。厂商筛选仅为 renderer 展示状态，不进入线程 metadata、Runtime Context 或 Agent Server。
+- Model Selector 只展示后端当前 allowlist model id，并把选择写入 assistant-ui `runConfig.custom` 的严格扁平字段：`model`、`reasoning_effort`、`web_search_enabled`、可选 `user_time_zone` 和可选 `approval_mode`。当前链路是 `ModelSelector / ApprovalModeSelector -> runConfig.custom -> @assistant-ui/react-langchain -> config.configurable -> LangGraph runtime context -> request.runtime.context`；新消息读取操作系统 IANA 时区，`thread.runStart` 冻结当次 config，Resume 重用该快照。前端不使用 `config.modelName`，不支持旧的 `runConfig.custom.context` / `runConfig.context`，也不维护自定义 context bridge。时区不是 Locale 或位置上下文，缺失时不猜测。选择器界面采用 assistant-ui 官方 “With search, provider filters + groups” 组合，只显示 OpenAI/DeepSeek 两个厂商、五个允许模型的 Logo 与名称；新任务默认 `DeepSeek V4 Flash + High`。思考强度遵循官方 Sticky Selection：不兼容值暂不写入 `reasoning_effort`，切回支持模型后恢复。厂商筛选仅为 renderer 展示状态，不进入线程 metadata、Runtime Context 或 Agent Server。
 - assistant 文本使用 `@assistant-ui/react-streamdown` 和 Streamdown 插件渲染；reasoning 与 tool-call UI 使用 assistant-ui 官方 `MessagePrimitive.GroupedParts`、Reasoning、ToolGroup 和 ToolFallback。主消息 reasoning 在 `ReasoningRoot` 显式使用 `ghost` 视觉变体，同时保留 `streaming={running}` 的运行时自动展开、结束自动折叠和首次手动切换优先语义；它不改变 runtime、消息协议或 Agent 状态。
 - 消息 Footer 继续组合 assistant-ui 官方 primitive：Assistant ActionBar 为 Copy/Reload/ExportMarkdown，User ActionBar 为 Copy/Edit，二者均使用 `hideWhenRunning`、`autohide="not-last"`、`autohideFloat="always"`，并排在 `hideWhenSingleBranch` BranchPicker 前。User ActionBar 虽然只在悬停时挂载，页脚仍须固定预留其完整 34px 外框高度，避免后续 assistant 消息在显示按钮时产生垂直位移。Copy/Reload/Edit/ExportMarkdown 的执行、禁用和 copied 状态来自 runtime；前端只定义按钮、可访问名称和布局。
 - assistant-ui `MessageRepository` 是分支唯一事实源。普通流式回答从第一份非乐观 Assistant 快照开始必须保持稳定 message ID；乐观占位由官方 runtime 回收，编辑和重新生成才能形成真实兄弟分支。运行期间不隐藏真实 BranchPicker，只禁用切换。
 - Deep Agents todo list 来自 LangChain stream state 的 `todos`，frontend 不维护自研 todo store。Desktop renderer 将它呈现在 chat surface 右侧的 Cowork 式任务状态栏首个 `Progress` 模块中：整栏与模块可独立折叠，整栏以固定 `320px` 宽度推动 Thread，并在 chat workspace 从宽布局进入 `<920px` 时自动平滑收起。开关由 `AssistantShell` 放在 chat 主页面 Thread 区域右上角（而非 `WindowTitleBar`），并随 Thread 的右边缘移动。该行为只属于 renderer UI state；关闭状态栏不停止 Run、stream 或 checkpoint，窄布局不切换为 overlay。
-- interrupt resume 使用 `@assistant-ui/react-langchain` 的 interrupt hooks 和 LangGraph SDK `Command` payload 的 `resume` 语义。ToolFallback approval 不得用 synthetic `ToolMessage` / `addResult("Approved by user")` 代替 HITL resume；LangGraph HITL 必须通过 `respond` / `respondAll` 提交 `{ decisions: [...] }`，并在 resume options 中继续携带 `runConfig.custom` 对应的 `config.configurable`。Desktop 在 `thread.runStart` 时按 assistant-ui thread 记录该次有效 `runConfig`，HITL resume 优先使用该快照；仅在应用刷新后没有快照时才回退当前 composer 配置。
+- interrupt resume 使用 `@assistant-ui/react-langchain` 的 live interrupt projection、只读 `threads.getState()` checkpoint 恢复和 LangGraph SDK `Command` payload 的 `resume` 语义。Approval Dock 是唯一审批入口：每个卡片只产生 `approve` 或 `reject`，所有待决定 action/interrupt ID 在最后一项决定后由一次 `useLangChainSubmit(null, { command: { resume, update? }, multitaskStrategy: "reject" })` 提交；`Allow for this task` 将 grant 与 decisions 放在同一 Command update 中。ToolFallback 不含审批动作或 Resume callback，不能用 synthetic `ToolMessage` / `addResult("Approved by user")` 替代 HITL resume。409 或已 resolved 冲突只刷新任务状态，绝不盲目重放旧 Command。Desktop 在 `thread.runStart` 时按 assistant-ui thread 记录该次有效 `runConfig`，HITL resume 优先使用该快照；仅在应用刷新后没有快照时才回退当前 composer 配置。
 - Desktop Host 提供 `system | light | dark` 三态本地主题和模态设置浮层。主题偏好只保存在 renderer
   的 `localStorage`，通过 `<html>` 的 resolved theme class 驱动语义颜色 token；`system` 监听 Windows
   color-scheme。设置浮层不属于 `AppNavigation` surface，主题不进入 assistant-ui runtime、LangGraph
@@ -98,7 +98,7 @@ Desktop Host 侧的本地 MCP server 生命周期管理不得替代 Agent Server
 - 本地 MCP server 的 command、cwd、env、port 和 process id 只存在 desktop-host 私有 runtime state 中，不写入 Agent Server 消费的 config。
 - 本地 MCP server 的运行日志也只存在 desktop-host 私有 runtime state 中；前端“连接器”详情页（内部仍为 `plugins` surface）可以只读查看和清空日志，但这些日志不进入模型上下文、不写入 Agent Server config，也不是 MCP schema 或工具调用协议的一部分。
 - 本地 MCP server 包由 FastMCP 构建；工具 schema、工具列表、annotations、tags 和调用协议来自 FastMCP / MCP，不维护自研 manifest 副本。
-- Desktop/Tauri 只通过 FastMCP custom route 查询/切换 server-level visible tools；当前不是 per-session visibility。该 custom route 返回 provider 全量工具及 `enabled` 状态，用于用户可见的连接器页双向开关；Agent Server 不消费该控制面快照，仍只通过 `.mcp.json` 中的 MCP endpoint 执行 `tools/list` 发现当前可见工具。
+- Desktop/Tauri 只通过 FastMCP custom route 查询/切换 server-level visible tools；当前不是 per-session visibility。该 custom route 仅接收 `{ toolName, enabled }`，返回 provider 全量工具及 `enabled` 状态。Desktop 以 Agent Server Store 的每工具 `always_allow / ask / block` 为事实源：首次迁移把旧 `enabled=false` 映射为 `block`、已启用只读工具映射为 `always_allow`、其余映射为 `ask`；每次工具快照或启动后都重放 `block -> enabled=false`、其余策略 `-> enabled=true`。Tauri 不保存审批模式、grant、reviewer 结果或 decision；Agent Server 不消费控制面快照，仍只通过 `.mcp.json` 中的 MCP endpoint 执行 `tools/list` 发现当前可见工具。
 - `dlubal-rfem` 仍是用户显式启用的外部 MCP provider 和 E2E 验收对象，不是 Agent Server 的静态内置工具或默认 provider。`rfem-timber-engineering` 是按需加载的主 Agent 指令 skill；它不会启动 provider、注册工具或使 RFEM 对其他任务变成必选能力。
 - `dlubal-rfem` 当前工具面是官方最小闭环：`health_check`、`inspect_rfem_api`、`run_rfem_script`。对象 CRUD / Pydantic schema tools 已移除，后续如恢复必须重新设计并提供真实 RFEM E2E 证据。
 

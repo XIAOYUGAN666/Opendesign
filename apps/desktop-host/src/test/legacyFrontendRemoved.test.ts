@@ -22,7 +22,6 @@ const forbiddenTokens = [
   "assistant-" + "stream",
   "useLangGraph" + "Runtime",
   "Governance" + "ApprovalPanel",
-  "approval" + "Mode",
   "get_tool_runtime" + "_state",
   "get_capability" + "_registry",
   "set_runtime_tool" + "_enabled",

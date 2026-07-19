@@ -8,7 +8,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { agentRuntimeContextFromRunConfig } from "@/assistant/modelCatalog";
 import { useLangGraphResumeRunConfig } from "@/assistant/interrupts/LangGraphRunConfigProvider";
-import { useResolvedLangGraphInterrupts } from "@/assistant/interrupts/useResolvedLangGraphInterrupts";
+import { useResolvedLangGraphInterruptState } from "@/assistant/interrupts/useResolvedLangGraphInterrupts";
 import { useApprovalRuntime } from "./ApprovalRuntimeProvider";
 import { useMcpServerManager } from "@/mcp/McpServerManagerProvider";
 import {
@@ -54,7 +54,7 @@ function isConflictError(error: unknown): boolean {
 export function ApprovalDock() {
   const runtime = useApprovalRuntime();
   const { catalog } = useMcpServerManager();
-  const interrupts = useResolvedLangGraphInterrupts();
+  const { interrupts, recoveryError } = useResolvedLangGraphInterruptState();
   const toolCalls = useLangChainToolCalls();
   const evaluations = useLangChainState<readonly ApprovalEvaluation[]>(
     "approval_evaluations",
@@ -125,11 +125,12 @@ export function ApprovalDock() {
         });
         setPreparedSubmission(undefined);
       } catch (error) {
-        setPreparedSubmission(submission);
         if (isConflictError(error)) {
+          setPreparedSubmission(undefined);
           await runtime.refresh();
           setSubmitError("审批状态已变化。已刷新任务；如仍待审批，请明确重试。");
         } else {
+          setPreparedSubmission(submission);
           setSubmitError("提交审批失败。你的选择已保留，可以重试。");
         }
       } finally {
@@ -217,13 +218,24 @@ export function ApprovalDock() {
     [actions, prepareAndDispatch, runtime, submitting],
   );
 
-  if (actions.length === 0 && projection.errors.length === 0 && unavailableActions.length === 0) return null;
+  if (
+    actions.length === 0 && projection.errors.length === 0 &&
+    unavailableActions.length === 0 && !recoveryError
+  ) return null;
 
   return (
     <section
       aria-label="工具审批"
       className="mx-auto flex w-full max-w-(--thread-max-width) flex-col gap-2 px-4"
     >
+      {recoveryError ? (
+        <p
+          className="border-destructive/40 bg-destructive/5 text-destructive rounded-lg border px-3 py-2 text-xs"
+          role="alert"
+        >
+          {recoveryError}
+        </p>
+      ) : null}
       {projection.errors.map((error, index) => (
         <p
           key={`${error.interruptId ?? "recovery"}-${index}`}

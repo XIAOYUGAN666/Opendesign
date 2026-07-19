@@ -25,11 +25,15 @@ from langchain_core.language_models.fake_chat_models import FakeMessagesListChat
 from langgraph.checkpoint.memory import InMemorySaver
 
 from app.agent.params import assemble_agent_params
+from app.agent.params.middleware.approval.middleware import ApprovalPolicyMiddleware
 from app.agent.params.middleware.runtime_mcp import RuntimeMCPToolsMiddleware
 from app.agent.params.middleware.runtime_mcp_config import RuntimeMCPConfigSource
 from app.agent.params.model import ModelEnvironment
 
 from .synthetic_providers import SOURCE_CAD, TARGET_ANALYSIS
+
+SOURCE_CAD_CONNECTOR_INSTANCE_ID = "ci_11111111111111111111111111111111"
+TARGET_ANALYSIS_CONNECTOR_INSTANCE_ID = "ci_22222222222222222222222222222222"
 
 
 class ToolCallingFakeModel(FakeMessagesListChatModel):
@@ -89,8 +93,14 @@ class SyntheticProviderProcesses:
     @property
     def connections(self) -> dict[str, dict[str, str]]:
         return {
-            SOURCE_CAD: {"transport": "http", "url": self.source_url},
-            TARGET_ANALYSIS: {"transport": "http", "url": self.target_url},
+            SOURCE_CAD_CONNECTOR_INSTANCE_ID: {
+                "transport": "http",
+                "url": self.source_url,
+            },
+            TARGET_ANALYSIS_CONNECTOR_INSTANCE_ID: {
+                "transport": "http",
+                "url": self.target_url,
+            },
         }
 
     async def start(self) -> None:
@@ -170,17 +180,22 @@ async def create_assembled_evaluation_agent(
         logger=logging.getLogger(__name__),
     )
     params["model"] = ToolCallingFakeModel(responses=responses)
-    params["middleware"] = [
-        RuntimeMCPToolsMiddleware(
-            config_source=RuntimeMCPConfigSource(path=config_path),
-            logger=logging.getLogger(__name__),
-        )
-        if isinstance(middleware, RuntimeMCPToolsMiddleware)
-        else middleware
-        for middleware in params["middleware"]
+    runtime_mcp = RuntimeMCPToolsMiddleware(
+        config_source=RuntimeMCPConfigSource(path=config_path),
+        logger=logging.getLogger(__name__),
+    )
+    middleware_param = []
+    for middleware in params["middleware"]:
         # The production dynamic model selector would intentionally create a
         # real provider model.  This synthetic lifecycle harness replaces only
         # that live-provider seam with a deterministic fake chat model.
-        if type(middleware).__name__ != "dynamic_model_switcher"
-    ]
+        if type(middleware).__name__ == "dynamic_model_switcher":
+            continue
+        if isinstance(middleware, RuntimeMCPToolsMiddleware):
+            middleware_param.append(runtime_mcp)
+            continue
+        if isinstance(middleware, ApprovalPolicyMiddleware):
+            middleware.registry_service = runtime_mcp
+        middleware_param.append(middleware)
+    params["middleware"] = middleware_param
     return create_deep_agent(**params, checkpointer=InMemorySaver())

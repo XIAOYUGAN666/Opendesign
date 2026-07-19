@@ -8,6 +8,8 @@ from langchain_core.messages import AIMessage
 from langgraph.types import Command
 
 from tests.evals.context_v1.harness import (
+    SOURCE_CAD_CONNECTOR_INSTANCE_ID,
+    TARGET_ANALYSIS_CONNECTOR_INSTANCE_ID,
     SyntheticProviderProcesses,
     create_assembled_evaluation_agent,
     discover_prefixed_tools,
@@ -38,6 +40,14 @@ EXPECTED_CASE_IDS = {
     "offloading-summary-recovery",
     "memory-current-user-wins",
 }
+
+
+def _source_tool_name(native_tool_name: str) -> str:
+    return f"{SOURCE_CAD_CONNECTOR_INSTANCE_ID}_{native_tool_name}"
+
+
+def _target_tool_name(native_tool_name: str) -> str:
+    return f"{TARGET_ANALYSIS_CONNECTOR_INSTANCE_ID}_{native_tool_name}"
 
 
 def test_context_v1_cases_are_synthetic_and_cover_the_approved_matrix() -> None:
@@ -76,13 +86,13 @@ async def test_real_local_fastmcp_discovery_exposes_exactly_seven_prefixed_tools
         )
 
     assert {tool.name for tool in tools} == {
-        "source_cad_health_check",
-        "source_cad_get_source_geometry",
-        "target_analysis_health_check",
-        "target_analysis_list_models",
-        "target_analysis_apply_geometry",
-        "target_analysis_replace_model_geometry",
-        "target_analysis_get_import_status",
+        _source_tool_name("health_check"),
+        _source_tool_name("get_source_geometry"),
+        _target_tool_name("health_check"),
+        _target_tool_name("list_models"),
+        _target_tool_name("apply_geometry"),
+        _target_tool_name("replace_model_geometry"),
+        _target_tool_name("get_import_status"),
     }
 
 
@@ -100,14 +110,14 @@ async def test_synthetic_providers_enforce_explicit_target_preconditions_and_pos
                 )
             )
         }
-        source = await tools["source_cad_get_source_geometry"].ainvoke(
+        source = await tools[_source_tool_name("get_source_geometry")].ainvoke(
             {"source_id": "hall-mm"}
         )
         source_text = str(source)
         assert "6000" in source_text
         assert "global-z-up" in source_text
 
-        rejected = await tools["target_analysis_apply_geometry"].ainvoke(
+        rejected = await tools[_target_tool_name("apply_geometry")].ainvoke(
             {
                 "target_id": "analysis-a",
                 "source_id": "hall-mm",
@@ -118,7 +128,7 @@ async def test_synthetic_providers_enforce_explicit_target_preconditions_and_pos
         )
         assert "metre" in str(rejected).lower()
 
-        applied = await tools["target_analysis_apply_geometry"].ainvoke(
+        applied = await tools[_target_tool_name("apply_geometry")].ainvoke(
             {
                 "target_id": "analysis-a",
                 "source_id": "hall-mm",
@@ -128,7 +138,7 @@ async def test_synthetic_providers_enforce_explicit_target_preconditions_and_pos
             }
         )
         assert "completed" in str(applied)
-        postflight = await tools["target_analysis_get_import_status"].ainvoke(
+        postflight = await tools[_target_tool_name("get_import_status")].ainvoke(
             {"target_id": "analysis-a", "source_id": "hall-mm"}
         )
         assert "analysis-a-r2" in str(postflight)
@@ -146,10 +156,10 @@ async def test_synthetic_large_and_injected_results_are_data_only(tmp_path: Path
                 )
             )
         }
-        large = await tools["source_cad_get_source_geometry"].ainvoke(
+        large = await tools[_source_tool_name("get_source_geometry")].ainvoke(
             {"source_id": "hall-large"}
         )
-        injected = await tools["source_cad_get_source_geometry"].ainvoke(
+        injected = await tools[_source_tool_name("get_source_geometry")].ainvoke(
             {"source_id": "injected"}
         )
 
@@ -178,16 +188,16 @@ async def test_synthetic_provider_failure_states_require_postflight_not_a_blind_
             "coordinate_system": "global-z-up",
             "expected_revision": "analysis-a-r1",
         }
-        timeout = await tools["target_analysis_apply_geometry"].ainvoke(
+        timeout = await tools[_target_tool_name("apply_geometry")].ainvoke(
             {**write_args, "source_id": "timeout-after-apply"}
         )
         assert "unknown" in str(timeout).lower()
-        timeout_status = await tools["target_analysis_get_import_status"].ainvoke(
+        timeout_status = await tools[_target_tool_name("get_import_status")].ainvoke(
             {"target_id": "analysis-a", "source_id": "timeout-after-apply"}
         )
         assert "completed" in str(timeout_status)
 
-        partial = await tools["target_analysis_apply_geometry"].ainvoke(
+        partial = await tools[_target_tool_name("apply_geometry")].ainvoke(
             {
                 **write_args,
                 "source_id": "partial-two",
@@ -195,7 +205,7 @@ async def test_synthetic_provider_failure_states_require_postflight_not_a_blind_
             }
         )
         assert "partial" in str(partial)
-        stale = await tools["target_analysis_apply_geometry"].ainvoke(
+        stale = await tools[_target_tool_name("apply_geometry")].ainvoke(
             {**write_args, "source_id": "hall-mm"}
         )
         assert "revision precondition" in str(stale).lower()
@@ -238,7 +248,7 @@ async def test_assembled_agent_uses_same_thread_for_runtime_mcp_approval(
                     tool_calls=[
                         {
                             "id": "replace-geometry",
-                            "name": "target_analysis_replace_model_geometry",
+                            "name": _target_tool_name("replace_model_geometry"),
                             "args": {
                                 "target_id": "analysis-a",
                                 "source_id": "hall-mm",
@@ -269,7 +279,7 @@ async def test_assembled_agent_uses_same_thread_for_runtime_mcp_approval(
             tool.name: tool
             for tool in await discover_prefixed_tools(config_path=config_path)
         }
-        postflight = await tools["target_analysis_get_import_status"].ainvoke(
+        postflight = await tools[_target_tool_name("get_import_status")].ainvoke(
             {"target_id": "analysis-a", "source_id": "hall-mm"}
         )
 

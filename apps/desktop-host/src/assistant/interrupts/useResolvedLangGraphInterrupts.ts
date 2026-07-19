@@ -12,6 +12,11 @@ export type LangGraphInterrupt = {
   checkpointId?: string;
 };
 
+export type ResolvedLangGraphInterruptState = {
+  interrupts: readonly LangGraphInterrupt[];
+  recoveryError?: string;
+};
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -55,7 +60,7 @@ function interruptsFromThreadState(state: unknown): LangGraphInterrupt[] {
   });
 }
 
-export function useResolvedLangGraphInterrupts(): readonly LangGraphInterrupt[] {
+export function useResolvedLangGraphInterruptState(): ResolvedLangGraphInterruptState {
   const interrupt = useLangChainInterruptState() as
     | LangGraphInterrupt
     | undefined;
@@ -66,6 +71,7 @@ export function useResolvedLangGraphInterrupts(): readonly LangGraphInterrupt[] 
   const [recoveredInterrupts, setRecoveredInterrupts] = useState<
     readonly LangGraphInterrupt[]
   >([]);
+  const [recoveryError, setRecoveryError] = useState<string>();
 
   const localInterrupts = useMemo(() => {
     if (interrupts && interrupts.length > 0) return interrupts;
@@ -79,6 +85,7 @@ export function useResolvedLangGraphInterrupts(): readonly LangGraphInterrupt[] 
   useEffect(() => {
     if (hasLocalInterrupts || !threadId || isLoading || !client) {
       setRecoveredInterrupts([]);
+      setRecoveryError(undefined);
       return;
     }
 
@@ -88,11 +95,13 @@ export function useResolvedLangGraphInterrupts(): readonly LangGraphInterrupt[] 
       .then((state) => {
         if (!cancelled) {
           setRecoveredInterrupts(interruptsFromThreadState(state));
+          setRecoveryError(undefined);
         }
       })
       .catch(() => {
         if (!cancelled) {
           setRecoveredInterrupts([]);
+          setRecoveryError("无法恢复待审批状态。请刷新任务后重试。");
         }
       });
 
@@ -101,5 +110,13 @@ export function useResolvedLangGraphInterrupts(): readonly LangGraphInterrupt[] 
     };
   }, [client, hasLocalInterrupts, isLoading, threadId]);
 
-  return hasLocalInterrupts ? localInterrupts : recoveredInterrupts;
+  return {
+    interrupts: hasLocalInterrupts ? localInterrupts : recoveredInterrupts,
+    ...(recoveryError ? { recoveryError } : {}),
+  };
+}
+
+/** Backward-compatible narrow hook for consumers that only need interrupts. */
+export function useResolvedLangGraphInterrupts(): readonly LangGraphInterrupt[] {
+  return useResolvedLangGraphInterruptState().interrupts;
 }

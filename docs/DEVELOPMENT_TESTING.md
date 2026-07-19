@@ -5,6 +5,47 @@ Status: Active
 Last Updated: 2026-07-19
 Scope: Windows desktop agent mainline
 
+## 2026-07-19 Claude 对齐工具审批
+
+本轮完成并验证了 `Manual / Auto / Skip` Composer 模式、Composer 上方的 Approval Dock、每连接器工具的 `Always allow / Ask / Block` 策略、独立 `deepseek-v4-flash` 审查、以及同一 `Command` 中的完整 HITL decision 列表和任务授权 update。审批卡只产生官方 `approve` / `reject` decision；参数是只读、长内容折叠，拒绝时由用户在后续消息中说明应如何调整。
+
+实际执行：
+
+```powershell
+cd D:\AI\Opendesign\apps\agent-server
+uv run python -m pytest -q
+# 244 passed, 1 skipped in 92.58s
+
+cd D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem
+uv run --extra test python -m pytest -q
+# 129 passed in 8.29s
+
+cd D:\AI\Opendesign\apps\desktop-host
+npm test -- --maxWorkers=1
+# 58 test files, 204 tests passed
+npm run build
+# passed; Vite emitted the existing large-chunk warning
+
+cd D:\AI\Opendesign\apps\desktop-host\src-tauri
+cargo check
+# passed
+cargo test
+# blocked: mcp_command_tests test binary exited before test execution with
+# Windows STATUS_ENTRYPOINT_NOT_FOUND (0xc0000139). Before that, lib,
+# agent-server, connector-control-plane and legacy-surface Rust tests passed.
+
+cd D:\AI\Opendesign
+.\scripts\smoke-mainline-local.ps1
+# correctly exits non-zero at the same mcp_command_tests loading failure, after
+# Agent Server 244 passed / 1 skipped and Desktop 58 files / 205 tests passed.
+```
+
+`smoke-mainline-local.ps1` now checks every native command immediately. It no longer returns success when a later `cargo check` or build overwrites an earlier failing `npm test` or `cargo test` exit code.
+
+本地浏览器开发预览确认 Composer 操作顺序为“附件 + → 审批模式 → 搜索”。预览没有可恢复的 pending interrupt，且连接器目录没有已注册的 RFEM 实例，因此 Approval Dock 的卡片堆叠、恢复、冲突刷新和一次性完整 Resume 由 Vitest 覆盖，不视为真实 Agent/RFEM E2E。
+
+真实 RFEM E2E 尚未执行：本机未发现 RFEM 安装目录或运行进程。待安装并启动 RFEM、在连接器页注册 `dlubal-rfem` 后，使用一次性开发模型逐项执行 Auto allow/ask/deny、Skip、Block、mixed batch 和 reviewer 故障六类情形；不得把 synthetic FastMCP 测试替代为真实工程软件证据。
+
 ## 2026-07-19 Desktop Cowork 式任务状态栏
 
 本轮已执行：
@@ -265,7 +306,7 @@ Agent Server 在运行时读取自己的 MCP 连接配置：
 apps/agent-server/.mcp.json
 ```
 
-手动联调时先复制 `apps/agent-server/.mcp.example.json` 为 `.mcp.json`，再确认 Desktop/Tauri 已启动对应 MCP server。示例配置指向第一方 RFEM server 的默认地址 `http://127.0.0.1:8765/mcp`。Agent Server 通过 `langchain-mcp-adapters` 连接 `.mcp.json` 中声明的本地 loopback MCP endpoint 发现和执行 tools。Desktop/Tauri 只管理本地 FastMCP lifecycle 和 visibility，不编辑 Agent Server 的 `.mcp.json`。
+正常路径由 Desktop/Tauri 连接器控制面写入官方 `.mcp.json` 连接配置，再确认对应 MCP server 已启动。示例配置指向第一方 RFEM server 的默认地址 `http://127.0.0.1:8765/mcp`，并使用稳定的 `ci_<32位hex>` 连接器实例 ID 作为 server key。Agent Server 只消费该文件并通过 `langchain-mcp-adapters` 发现和执行本地 loopback MCP tools；它不读取 Desktop/Tauri 的进程或生命周期私有状态。仅在脱离控制面诊断时手动复制示例配置。
 
 ### 7.3 可选调试：手动启动 LangGraph Agent Server
 

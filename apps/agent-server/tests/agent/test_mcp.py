@@ -17,7 +17,7 @@ def test_mcp_example_config_is_valid() -> None:
     assert snapshot.errors == ()
     assert len(snapshot.servers) == 1
     server = snapshot.servers[0]
-    assert server.name == "dlubal_rfem"
+    assert server.connector_instance_id == "ci_0123456789abcdef0123456789abcdef"
     assert server.transport == "http"
     assert server.url == "http://127.0.0.1:8765/mcp"
 
@@ -28,7 +28,7 @@ def test_mcp_example_contains_only_connection_fields() -> None:
 
     assert payload == {
         "mcpServers": {
-            "dlubal_rfem": {
+            "ci_0123456789abcdef0123456789abcdef": {
                 "type": "http",
                 "url": "http://127.0.0.1:8765/mcp",
             }

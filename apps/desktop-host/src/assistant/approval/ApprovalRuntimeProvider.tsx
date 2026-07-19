@@ -95,7 +95,9 @@ export function ApprovalRuntimeProvider({ children }: PropsWithChildren) {
   const [storeAvailable, setStoreAvailable] = useState(true);
   const [isMutating, setIsMutating] = useState(false);
   const [error, setError] = useState<string | undefined>();
-  const [drafts, setDrafts] = useState<Record<string, ApprovalDraftDecision>>({});
+  const [draftsByThread, setDraftsByThread] = useState<
+    Record<string, Record<string, ApprovalDraftDecision>>
+  >({});
   const refreshVersion = useRef(0);
   const bootstrappedClients = useRef(new WeakSet<object>());
 
@@ -144,6 +146,8 @@ export function ApprovalRuntimeProvider({ children }: PropsWithChildren) {
   const hasPendingApprovals = interrupts.length > 0;
   const controlsLocked = isRunning || hasPendingApprovals;
   const mode = stateFor(defaultMode, threadState);
+  const draftsThreadKey = threadId ?? "__no_thread__";
+  const drafts = draftsByThread[draftsThreadKey] ?? {};
 
   const setMode = useCallback(
     async (nextMode: ApprovalMode) => {
@@ -189,16 +193,19 @@ export function ApprovalRuntimeProvider({ children }: PropsWithChildren) {
   );
 
   const setDraft = useCallback((key: string, draft: ApprovalDraftDecision) => {
-    setDrafts((current) => ({ ...current, [key]: draft }));
-  }, []);
+    setDraftsByThread((current) => ({
+      ...current,
+      [draftsThreadKey]: { ...current[draftsThreadKey], [key]: draft },
+    }));
+  }, [draftsThreadKey]);
 
   const clearDrafts = useCallback((keys: readonly string[]) => {
-    setDrafts((current) => {
-      const next = { ...current };
-      for (const key of keys) delete next[key];
-      return next;
+    setDraftsByThread((current) => {
+      const nextForThread = { ...current[draftsThreadKey] };
+      for (const key of keys) delete nextForThread[key];
+      return { ...current, [draftsThreadKey]: nextForThread };
     });
-  }, []);
+  }, [draftsThreadKey]);
 
   const value = useMemo<ApprovalRuntime>(
     () => ({

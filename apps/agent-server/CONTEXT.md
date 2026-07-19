@@ -21,7 +21,7 @@ _Avoid_: Custom agent runtime、workflow router、domain selector
 _Avoid_: 配置框架、connector framework、业务 workflow layer
 
 **Runtime Context**:
-通过 LangGraph runtime configuration 传入的严格 per-run context：`model`、`reasoning_effort`、`web_search_enabled` 和可选 IANA `user_time_zone`。
+通过 LangGraph runtime configuration 传入的严格 per-run context：`model`、`reasoning_effort`、`web_search_enabled`、可选 IANA `user_time_zone` 和可选 `approval_mode`。
 _Avoid_: Frontend local state dump、model memory
 
 **Native LangChain Tool**:
@@ -37,7 +37,7 @@ _Avoid_: Startup-registered RFEM tool、static manifest tool
 _Avoid_: Tool、connector、workflow
 
 **HITL Policy**:
-后端策略，用 static interrupt configuration 和 MCP annotations 判断 tool call 是否可继续、必须 review 或必须拒绝。
+后端审批策略：以稳定 connector instance ID + native tool name、Store policy、模式、annotations、任务 grant 与独立 reviewer 决定 tool call 是否自动允许、必须 review 或必须拒绝；每批人工 review 委托给新的官方 `HumanInTheLoopMiddleware`，最终执行前再次门禁。
 _Avoid_: Frontend approval logic、UI-only permission check
 
 **Structured Artifact Output**:
@@ -49,7 +49,10 @@ _Avoid_: 已完成 artifact pipeline、默认 Agent 输出
 - Agent Server 不安装、启动、停止、健康检查或监督本地 MCP server 进程。
 - Agent Server 不读取 Desktop Host 私有 lifecycle state，例如 command、cwd、env、process id、port allocation metadata 或 local process supervisor state。
 - Runtime MCP tools 通过 `.mcp.json` 和 MCP adapter 路径在运行时发现和执行，不作为启动期 `tools=` 预注册。
-- Runtime Context 不包含日期、Locale、身份、项目/工作区、Provider 生命周期、feature flags、活动文档或选择摘要；时区缺失时不猜测。
+- 审批实现只位于 `params/middleware/approval/` 内部深模块；它通过 middleware `state_schema` 贡献审批 State，使用 Agent Server runtime Store 保存默认模式及每工具策略。`params/` 顶层不新增 approval 参数包，`assembly.py` 不传 `store`、`checkpointer`、顶层 `state_schema` 或静态 `interrupt_on`。
+- 每批 `human_required` 调用只产生一个新的官方 HITL middleware 实例，Resume 只接受 `approve` / `reject` decision。最终工具门禁必须重新核验 Store 的 `block`、稳定身份、evaluation 与 exact-ID human resolution；Desktop/Tauri visibility 不是唯一门禁。
+- Reviewer 固定独立初始化 `deepseek-v4-flash`；初始化失败或审查故障不回退任务模型，必须转为人工审批。Store 不可用时策略 fail-closed。
+- Runtime Context 不包含日期、Locale、身份、项目/工作区、Provider 生命周期、feature flags、活动文档、选择摘要、具体工具策略、grant 或 reviewer 结果；时区缺失时不猜测。
 - `Current User Time` middleware 每次主 Agent model call 才根据冻结的时区和当前服务器时钟生成瞬时文本；它不进入 Message、State、Checkpoint、Memory、Store 或 trace metadata。
 - Adapter 生成 `<provider>_<tool>` MCP 身份；与 native/Deep Agents tool 或另一 MCP provider 的同名冲突必须失败，不能静默覆盖。
 - 普通 StateBackend 路径可供 Deep Agents 内部文件工具使用；`/skills/**` 与 `/memories/**` 写入仍由官方 `FilesystemPermission` 拒绝，不配置静态 `interrupt_on` 文件审批。
@@ -60,7 +63,7 @@ _Avoid_: 已完成 artifact pipeline、默认 Agent 输出
 ## RFEM MCP boundary regression
 
 - Agent Server 继续只消费 `.mcp.json` 的 loopback `type` + `url`，拒绝 headers、auth、command、env 与 provider visibility/token state。
-- RFEM destructive behavior仍由发现到的 MCP annotations 转为官方 HITL approve/reject；MCP error 作为正常 error `ToolMessage` 透传，不增加 RFEM 专用 parser。
+- RFEM MCP annotations 只参与风险分类；Claude 对齐 policy middleware 依据模式、Store 策略和 reviewer 生成官方 HITL approve/reject。MCP error 作为正常 error `ToolMessage` 透传，不增加 RFEM 专用 parser。
 
 ## Implemented Knowledge Research
 

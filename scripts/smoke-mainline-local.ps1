@@ -17,6 +17,17 @@ function Invoke-Step {
   & $Script
 }
 
+function Assert-LastNativeCommand {
+  param(
+    [Parameter(Mandatory = $true)]
+    [string] $Name
+  )
+
+  if ($LASTEXITCODE -ne 0) {
+    throw "$Name failed with exit code $LASTEXITCODE."
+  }
+}
+
 function Assert-NoLegacyMainline {
   $patterns = @(
     ("capability-" + "registry"),
@@ -75,6 +86,7 @@ Invoke-Step "agent-server" {
   Push-Location (Join-Path $root "apps\agent-server")
   try {
     uv run python -m pytest -q
+    Assert-LastNativeCommand "agent-server pytest"
   }
   finally {
     Pop-Location
@@ -85,7 +97,9 @@ Invoke-Step "desktop react" {
   Push-Location (Join-Path $root "apps\desktop-host")
   try {
     npm test
+    Assert-LastNativeCommand "desktop React tests"
     npm run build
+    Assert-LastNativeCommand "desktop React build"
   }
   finally {
     Pop-Location
@@ -96,7 +110,9 @@ Invoke-Step "tauri" {
   Push-Location (Join-Path $root "apps\desktop-host\src-tauri")
   try {
     cargo test
+    Assert-LastNativeCommand "Tauri tests"
     cargo check
+    Assert-LastNativeCommand "Tauri check"
   }
   finally {
     Pop-Location
