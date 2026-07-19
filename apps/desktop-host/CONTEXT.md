@@ -29,6 +29,9 @@ _Avoid_: Message store、checkpoint store、chat database
 Agent run 的可见状态，包括 streamed messages、reasoning、tool-call groups、interrupts 和 Deep Agents todos。
 _Avoid_: Agent state machine、本地 planner
 
+**Run Status Panel**:
+chat surface 右侧的 renderer-only 状态栏。当前只包含直接投影 Deep Agents `todos` 的 `Progress` 模块；整栏和模块折叠状态不属于 Agent state、thread metadata、runtime context、Tauri process state 或 MCP config。Working folders、Context、Sources 和 Usage 仍未实现。
+
 **Model Selection**:
 为一次 run 选择后端 allowlist model 及相关 runtime context 字段的 UI 偏好。
 _Avoid_: Provider router、frontend model client
@@ -55,6 +58,7 @@ _Avoid_: Per-session authorization、model policy、tool schema
 - Desktop Host 可以为本地控制面写入 MCP lifecycle/config 产物，但 Agent Server 不得把 Desktop Host 私有进程状态当作 Agent 工具来源。
 - 涉及 model selection、thread metadata、MCP lifecycle state 或 HITL controls 的用户可见改动，必须与当前架构文档保持一致。
 - 线程菜单与设置内归档页只能调用 assistant-ui thread item runtime；`custom.is_unread` 的更新必须合并已有模型/Web Search 字段。归档或删除当前 thread 后，renderer 切换到新会话并清除 `AppNavigation` 中的旧 id。
+- 不得从 `write_todos` tool-call 参数重建任务进度，也不得让任务状态栏执行工具、管理 Run 或持久化第二份 Todo；只能通过 `@assistant-ui/react-langchain` 的 `useLangChainState("todos", [])` 展示官方 graph state。
 
 ## RFEM MCP control-plane status
 
