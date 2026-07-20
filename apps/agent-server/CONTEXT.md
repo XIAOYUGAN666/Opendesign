@@ -67,4 +67,5 @@ _Avoid_: 已完成 artifact pipeline、默认 Agent 输出
 
 ## Implemented Knowledge Research
 
-- `knowledge-graph-researcher` 已作为同步 Dictionary-based 子代理注册。它以固定 `deepseek-v4-flash`、`text-embedding-3-small` 和三个只读知识图谱 tools 直接读取内部 Neo4j；结果作为主 Agent 的补充知识。每个 tool 都返回有界 JSON evidence envelope（`status`、`operation`、`fingerprint`、`data`、`error`、`truncated`、`counts`）：缺少连接配置或请求不合法时以安全的 `unavailable` / `invalid_request` 返回，意外程序错误仍向上抛出。Cypher 仅允许只读查询，并以只读路由执行；不得序列化凭据、API key、环境变量或数据库连接对象。
+- `knowledge-graph-researcher` 已作为同步 Dictionary-based 子代理注册。它以固定 `deepseek-v4-flash`、`text-embedding-3-small` 和三个只读知识图谱 tools 直接读取内部 Neo4j；结果作为主 Agent 的补充知识。它只用于已索引的领域事实，不能用于问候、一般产品问题或 connector/application/model/device 的实时状态。每个 tool 都返回有界 JSON evidence envelope（`status`、`operation`、`fingerprint`、`data`、`error`、`truncated`、`counts`）：缺少连接配置或请求不合法时以安全的 `unavailable` / `invalid_request` 返回，意外程序错误仍向上抛出。Cypher 仅允许只读查询，并以只读路由执行；不得序列化凭据、API key、环境变量或数据库连接对象。
+- 主 Agent 使用官方 `ToolCallLimitMiddleware` 限制每次 run 只委托一个 `task` 子代理，并使用官方 `ModelCallLimitMiddleware` 在 24 次 model call 后结束该 run。这两个边界用于让 transient provider failure 收束为已完成的 LangGraph stream，而不是重复委托或无限推理；它们不是前端状态机或自定义 workflow。

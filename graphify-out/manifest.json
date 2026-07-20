@@ -1135,8 +1135,8 @@
     "semantic_hash": ""
   },
   "docs/DEVELOPMENT_TESTING.md": {
-    "mtime": 1784477756.4161818,
-    "ast_hash": "72296ce09a55e84c241ba72e426ee5ae",
+    "mtime": 1784477946.0554042,
+    "ast_hash": "9b20ddd773396141156b5fcaec03ea1b",
     "semantic_hash": ""
   },
   "docs/DOCS_GOVERNANCE.md": {
@@ -1180,13 +1180,13 @@
     "semantic_hash": ""
   },
   "docs/architecture/windows-desktop-agent-core-loop.md": {
-    "mtime": 1784477756.4152503,
-    "ast_hash": "7fdc5182e11e492e1d037cb7954dc821",
+    "mtime": 1784508303.2482097,
+    "ast_hash": "e92bfec88c3d17e30f4b0a35d6224284",
     "semantic_hash": ""
   },
   "docs/current-architecture.md": {
-    "mtime": 1784477756.414479,
-    "ast_hash": "081fc6843184bd3588674cd7a4586a78",
+    "mtime": 1784508470.9665298,
+    "ast_hash": "0b01ec8a228b837e1f682d8303601222",
     "semantic_hash": ""
   },
   "docs/development/python-environments.md": {
@@ -1505,8 +1505,8 @@
     "semantic_hash": ""
   },
   "apps/agent-server/tests/agent/test_params.py": {
-    "mtime": 1784470215.1699953,
-    "ast_hash": "81d9726d0c433d6e14fae49d87420fbc",
+    "mtime": 1784508199.9120245,
+    "ast_hash": "df0fe95ec65d9ac40dc11749eb10a683",
     "semantic_hash": ""
   },
   "apps/agent-server/tests/agent/test_permissions.py": {
@@ -1675,8 +1675,8 @@
     "semantic_hash": ""
   },
   "apps/agent-server/app/agent/params/middleware/factory.py": {
-    "mtime": 1784470151.1526778,
-    "ast_hash": "0a353ed1ce293049ac320294ae351ffd",
+    "mtime": 1784508138.8844824,
+    "ast_hash": "5e33d916dc1901d2d5f9eb44861d23e5",
     "semantic_hash": ""
   },
   "apps/agent-server/app/agent/params/model/catalog.py": {
@@ -2140,8 +2140,8 @@
     "semantic_hash": ""
   },
   "apps/agent-server/CONTEXT.md": {
-    "mtime": 1784477756.4119194,
-    "ast_hash": "48b7d291c10b595d7c35e26249323b2a",
+    "mtime": 1784508303.2470987,
+    "ast_hash": "0a6c39bd4fc5de913c1de171c77c9834",
     "semantic_hash": ""
   },
   "apps/desktop-host/CONTEXT.md": {
@@ -2325,8 +2325,8 @@
     "semantic_hash": ""
   },
   "apps/agent-server/app/agent/params/subagents/knowledge_graph_researcher.py": {
-    "mtime": 1784472856.946759,
-    "ast_hash": "789688b829aabdf5c3efb2d9176e5e0c",
+    "mtime": 1784508138.8854911,
+    "ast_hash": "a618b339e61dbb0af8bb18a3b86cc2ff",
     "semantic_hash": ""
   },
   "apps/agent-server/tests/agent/test_knowledge_graph_capabilities.py": {
@@ -3342,6 +3342,11 @@
   "apps/desktop-host/.playwright-cli/page-2026-07-19T16-04-04-443Z.png": {
     "mtime": 1784477044.444867,
     "ast_hash": "c36cfe0fcb00ebf8dabadf7003b41cee",
+    "semantic_hash": ""
+  },
+  "apps/agent-server/tests/agent/test_execution_limits.py": {
+    "mtime": 1784508338.9663413,
+    "ast_hash": "327a4b76084f4d51c34f75a4241aac33",
     "semantic_hash": ""
   }
 }

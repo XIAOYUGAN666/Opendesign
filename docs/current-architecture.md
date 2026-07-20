@@ -9,7 +9,7 @@ Scope: Desktop Host, Agent Server, MCP servers, assistant-ui
 
 ## Knowledge-graph researcher
 
-- Agent Server 已实现同步 `knowledge-graph-researcher`：实时发现 Neo4j schema/index，使用已有 index 的 `Neo4jVector` 和受保护的 `GraphCypherQAChain` Text2Cypher。三个工具的结果均为有界 JSON evidence envelope；配置缺失与无效请求以不泄露连接细节的安全状态返回，Cypher 只读检查和只读 driver routing 同时生效。Neo4j 是内部只读资源，不是 MCP provider。
+- Agent Server 已实现同步 `knowledge-graph-researcher`：实时发现 Neo4j schema/index，使用已有 index 的 `Neo4jVector` 和受保护的 `GraphCypherQAChain` Text2Cypher。它仅补充已索引的领域事实，不处理问候、一般产品问题或 connector/application/model/device 的实时状态。三个工具的结果均为有界 JSON evidence envelope；配置缺失与无效请求以不泄露连接细节的安全状态返回，Cypher 只读检查和只读 driver routing 同时生效。Neo4j 是内部只读资源，不是 MCP provider。
 - Desktop Host 通过现有 `@assistant-ui/react-langchain` runtime 识别标准 `task` tool call 与匹配的 `SubagentDiscoverySnapshot.id`，以内联卡片展示任务、消息、工具、Cypher、参数、结果、证据、分数、错误和总结。卡片直接渲染范围内 LangChain 消息，因此流式暂时未配对的工具结果不会中断 UI；它不维护第二连接或私有子代理协议。
 
 ## 当前完成度
@@ -19,7 +19,7 @@ Scope: Desktop Host, Agent Server, MCP servers, assistant-ui
 - `apps/agent-server/langgraph.json` 导出 `agent`，入口为 `./app/agent/agent.py:make_agent`。
 - `make_agent` 读取 settings，再调用 `app.agent.params.assemble_agent_params(...)` 后传给 `create_deep_agent(...)`；Agent Server 的 runtime MCP 工具来源是 `apps/agent-server/.mcp.json` 和 runtime middleware registry。
 - `apps/agent-server/app/agent/params/` 是 `create_deep_agent` 参数适配包：`assembly.py` 是唯一 kwargs 汇总点，`coverage.py` 记录官方完整参数签名、当前传入项、明确不传项和原因；根目录只保留官方 18 个参数目录，不是新的配置框架、运行时、连接器系统或领域包系统。
-- Agent Server 已实现严格 Runtime Context schema（`model`、`reasoning_effort`、`web_search_enabled`、可选 IANA `user_time_zone`、可选 `approval_mode`）、OpenAI reasoning effort 白名单、每次主 Agent model call 刷新的瞬时用户本地时间 middleware、官方 `ModelRetryMiddleware` transient model retry、仅覆盖 `web_search` 的官方 `ToolRetryMiddleware`、native read-only context tools、runtime MCP config loader 和 discovery/execution registry、adapter 生成的 MCP tool prefix 与同名冲突失败，以及 `params/middleware/approval/` 内部深模块的 Claude 对齐审批策略。审批 middleware 贡献自己的 State，使用 Agent Server runtime Store 保存默认模式和每连接器工具策略，以独立 `deepseek-v4-flash` reviewer 归并 Auto 判断，并为每批 `human_required` 调用创建新的官方 `HumanInTheLoopMiddleware`；最终 tool-call gate 再次核验 policy、identity 和 human resolution。没有静态 `interrupt_on` 文件审批策略，也没有 `context-researcher` 或强制知识图谱委派。runtime MCP config loader 在 discovery 路径使用 async snapshot，并把本地 `.mcp.json` 文件系统读取放到线程中执行。当前主 Agent 不传 `response_format`，不产出 `structured_response`。
+- Agent Server 已实现严格 Runtime Context schema（`model`、`reasoning_effort`、`web_search_enabled`、可选 IANA `user_time_zone`、可选 `approval_mode`）、OpenAI reasoning effort 白名单、每次主 Agent model call 刷新的瞬时用户本地时间 middleware、官方 `ModelRetryMiddleware` transient model retry、仅覆盖 `web_search` 的官方 `ToolRetryMiddleware`、每 run 一个 `task` 的官方 `ToolCallLimitMiddleware`、24 次 model call 后结束 stream 的官方 `ModelCallLimitMiddleware`、native read-only context tools、runtime MCP config loader 和 discovery/execution registry、adapter 生成的 MCP tool prefix 与同名冲突失败，以及 `params/middleware/approval/` 内部深模块的 Claude 对齐审批策略。审批 middleware 贡献自己的 State，使用 Agent Server runtime Store 保存默认模式和每连接器工具策略，以独立 `deepseek-v4-flash` reviewer 归并 Auto 判断，并为每批 `human_required` 调用创建新的官方 `HumanInTheLoopMiddleware`；最终 tool-call gate 再次核验 policy、identity 和 human resolution。没有静态 `interrupt_on` 文件审批策略，也没有 `context-researcher` 或强制知识图谱委派。runtime MCP config loader 在 discovery 路径使用 async snapshot，并把本地 `.mcp.json` 文件系统读取放到线程中执行。当前主 Agent 不传 `response_format`，不产出 `structured_response`。
 - Agent Server 已落地首个领域 Deep Agents skill `apps/agent-server/skills/rfem-timber-engineering/SKILL.md`，并通过四个 `references/*.md` 渐进披露任务契约、Neo4j 规范证据门槛、RFEM 分阶段执行和 Timber Design 结果验证。该 skill 不注册工具、不复制 RFEM schema，也不改变现有 MCP/HITL runtime。
 - Desktop renderer 已使用 `@assistant-ui/react-langchain` / `useStreamRuntime` 连接 `http://127.0.0.1:2024` 的 `agent`，并实现 LangGraph thread list adapter、Model Selector、`Manual / Auto / Skip` Composer 模式、Streamdown 文本、reasoning、ToolGroup / 无动作 ToolFallback、Approval Dock 和 Deep Agents `todos` 展示。Dock 在 Composer 上方逐项呈现 `Deny / Allow once / Allow for this task / Allow for all tasks`；最后一项决定后一次提交完整 `Command.resume`，任务授权与 resume 在同一 Command update 中，且使用 `multitaskStrategy: "reject"`。thread list adapter 通过 LangGraph official threads API 持久化 title、archive/delete 和 `thread.custom` metadata；消息历史、pending interrupt 和审批 State 仍来自 LangGraph checkpoint。
 - Deep Agents `todos` 已通过 Cowork 式右侧任务状态栏展示：`Progress` 是首个独立可折叠模块，整栏以 `320px` 推动 Thread、在 chat workspace 进入 `<920px` 时按边沿自动折叠。开关由 `AssistantShell` 放在 chat 主页面 Thread 区域右上角，而非 `WindowTitleBar`，并随 Thread 右边缘移动；该 renderer-only UI 不复制 Todo state，也不改变 Run 或 checkpoint。Working folders、Context、Sources、Usage、Todo 编辑、宽度拖拽、overlay 和跨重启 UI 持久化仍未实现。
@@ -102,6 +102,26 @@ npm run build
 cd D:\AI\Opendesign\apps\desktop-host\src-tauri
 cargo test
 cargo check
+```
+
+2026-07-20 已验证 Agent Server 运行收束保护：
+
+```powershell
+cd D:\AI\Opendesign\apps\agent-server
+uv run python -m pytest tests/agent/test_execution_limits.py -q
+# 2 passed
+
+uv run python -m pytest tests/agent/test_params.py tests/agent/test_agent_canary.py -q
+# 13 passed
+
+uv run python -m pytest tests/agent/test_knowledge_graph_researcher_contract.py -q
+# 2 passed
+
+uv run python -m pytest tests/agent/test_subagent_stream.py -q
+# 1 passed
+
+uv run python -m pytest -q
+# 246 passed, 1 skipped
 ```
 
 2026-07-07 已验证 legacy Desktop MCP config write path removal：`cargo check --tests` 通过；新增 Rust 回归测试已编译，但本机 test binary 启动阶段仍以 `STATUS_ENTRYPOINT_NOT_FOUND` 阻塞，未报告 Rust assertion failure。相关 Agent Server focused pytest、RFEM MCP pytest、desktop Vitest、desktop build 和 `graphify update .` 已通过。

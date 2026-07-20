@@ -135,8 +135,8 @@
     "semantic_hash": "d2922b530154b9895e967519bcd21142"
   },
   "apps/desktop-host/package.json": {
-    "mtime": 1784474257.05704,
-    "ast_hash": "9e5e077c9ff6b0a654b512e537ea2d13",
+    "mtime": 1784477109.1091247,
+    "ast_hash": "6b13cbef7e2e9cc8f7635b475ed7988a",
     "semantic_hash": ""
   },
   "apps/desktop-host/src-tauri/build.rs": {
@@ -1135,8 +1135,8 @@
     "semantic_hash": ""
   },
   "docs/DEVELOPMENT_TESTING.md": {
-    "mtime": 1784475259.58293,
-    "ast_hash": "fcef53ee39abc6d2754df40a86d8f5b3",
+    "mtime": 1784477756.4161818,
+    "ast_hash": "72296ce09a55e84c241ba72e426ee5ae",
     "semantic_hash": ""
   },
   "docs/DOCS_GOVERNANCE.md": {
@@ -1180,13 +1180,13 @@
     "semantic_hash": ""
   },
   "docs/architecture/windows-desktop-agent-core-loop.md": {
-    "mtime": 1784473833.940582,
-    "ast_hash": "865ab377343226b7afce4e3cf3fe1edd",
+    "mtime": 1784477756.4152503,
+    "ast_hash": "7fdc5182e11e492e1d037cb7954dc821",
     "semantic_hash": ""
   },
   "docs/current-architecture.md": {
-    "mtime": 1784473880.2723503,
-    "ast_hash": "8d5b43e5f386adff278e3e34bf956d4f",
+    "mtime": 1784477756.414479,
+    "ast_hash": "081fc6843184bd3588674cd7a4586a78",
     "semantic_hash": ""
   },
   "docs/development/python-environments.md": {
@@ -2140,13 +2140,13 @@
     "semantic_hash": ""
   },
   "apps/agent-server/CONTEXT.md": {
-    "mtime": 1784473909.625097,
-    "ast_hash": "2478b8acc5e2a8514d395b55bfbabae6",
+    "mtime": 1784477756.4119194,
+    "ast_hash": "48b7d291c10b595d7c35e26249323b2a",
     "semantic_hash": ""
   },
   "apps/desktop-host/CONTEXT.md": {
-    "mtime": 1784473909.6260982,
-    "ast_hash": "9f1ec9de77a5f401dcd03f6e8a6322e2",
+    "mtime": 1784477756.4132006,
+    "ast_hash": "e1cb58e16f0dfe7728c962c5b5981b60",
     "semantic_hash": ""
   },
   "apps/mcp-providers/CONTEXT.md": {
@@ -2370,8 +2370,8 @@
     "semantic_hash": ""
   },
   "apps/desktop-host/src/assistant/subagents/SubagentTranscript.tsx": {
-    "mtime": 1783768676.7399552,
-    "ast_hash": "a30948507f12bed3f00fe142afb8faed",
+    "mtime": 1784476857.348758,
+    "ast_hash": "3d07ad3f2263805db4c56bcac22c3043",
     "semantic_hash": ""
   },
   "apps/desktop-host/src/assistant/subagents/TaskSubagentToolUI.tsx": {
@@ -2390,8 +2390,8 @@
     "semantic_hash": ""
   },
   "apps/desktop-host/src/test/SubagentTranscript.test.tsx": {
-    "mtime": 1784473045.5500886,
-    "ast_hash": "91bbfbc318cc561132138698ee1f355b",
+    "mtime": 1784476857.3497555,
+    "ast_hash": "84e632f0f3734d49d6b41d0b515cd0a0",
     "semantic_hash": ""
   },
   "apps/desktop-host/src/test/subagentCardState.test.ts": {
@@ -3242,6 +3242,106 @@
   "docs/superpowers/plans/2026-07-19-knowledge-graph-researcher-hardening-implementation.md": {
     "mtime": 1784471328.4179955,
     "ast_hash": "724caf7b07859b7533cdbba93c6a4dde",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/.playwright-cli/page-2026-07-19T15-35-44-531Z.yml": {
+    "mtime": 1784475344.5328498,
+    "ast_hash": "3e7c63c0ad0a9a7ecec0709e37603fff",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/.playwright-cli/page-2026-07-19T15-36-28-172Z.yml": {
+    "mtime": 1784475388.175074,
+    "ast_hash": "d4d4c7773d05de61abce50b8c74396a4",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/.playwright-cli/page-2026-07-19T15-40-58-834Z.yml": {
+    "mtime": 1784475658.8356535,
+    "ast_hash": "425c39a0c76150ab8c9dbb6717f34fe6",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/.playwright-cli/page-2026-07-19T15-41-08-607Z.yml": {
+    "mtime": 1784475668.6092129,
+    "ast_hash": "a47ebb450e42b108fe4499b7f67ac4c0",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/.playwright-cli/page-2026-07-19T15-41-35-422Z.yml": {
+    "mtime": 1784475695.4234304,
+    "ast_hash": "4f7c57d9f07df636625c52da675d2e67",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/.playwright-cli/page-2026-07-19T15-46-20-756Z.yml": {
+    "mtime": 1784475980.7574239,
+    "ast_hash": "f9f36bfe6ac18881e31c2d70e04a568f",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/.playwright-cli/page-2026-07-19T15-46-35-477Z.yml": {
+    "mtime": 1784475995.478528,
+    "ast_hash": "8655ecdb0978399ea596566e41ec07d2",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/.playwright-cli/page-2026-07-19T15-47-00-458Z.yml": {
+    "mtime": 1784476020.459097,
+    "ast_hash": "f9a051ca370c34d9ba77d8a8f325477c",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/.playwright-cli/page-2026-07-19T15-54-45-419Z.yml": {
+    "mtime": 1784476485.4203658,
+    "ast_hash": "a85101c8d7306b71f5a14683dbf08f18",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/.playwright-cli/page-2026-07-19T15-54-58-980Z.yml": {
+    "mtime": 1784476498.9813712,
+    "ast_hash": "032eb74c2b218bfebc3af0a4a6da805e",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/.playwright-cli/page-2026-07-19T15-56-34-696Z.yml": {
+    "mtime": 1784476594.69787,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/.playwright-cli/page-2026-07-19T16-01-39-012Z.yml": {
+    "mtime": 1784476899.0139534,
+    "ast_hash": "fe6c7a8a94d781a40238fa90b488a26b",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/.playwright-cli/page-2026-07-19T16-02-05-286Z.yml": {
+    "mtime": 1784476925.2872198,
+    "ast_hash": "95b0bf7cf096341808515801d8f857f3",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/.playwright-cli/page-2026-07-19T16-02-18-885Z.yml": {
+    "mtime": 1784476938.886045,
+    "ast_hash": "17324e3d9c9e430c45be49d6e4bc0e2b",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/.playwright-cli/page-2026-07-19T16-03-05-429Z.yml": {
+    "mtime": 1784476985.430564,
+    "ast_hash": "7edb64aa42ff5765d37fd604d55d953f",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/.playwright-cli/page-2026-07-19T16-03-31-138Z.yml": {
+    "mtime": 1784477011.1402426,
+    "ast_hash": "b9e6bb291831d16107ae015fb444ce2d",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/.playwright-cli/page-2026-07-19T16-04-39-058Z.yml": {
+    "mtime": 1784477079.0607824,
+    "ast_hash": "547a124f564db249a7cea6ac2eb3c62a",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/.playwright-cli/page-2026-07-19T15-56-52-646Z.png": {
+    "mtime": 1784476612.647755,
+    "ast_hash": "fb104b5fd49f2bc00c5499566cb87451",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/.playwright-cli/page-2026-07-19T16-03-57-592Z.png": {
+    "mtime": 1784477037.5938928,
+    "ast_hash": "319902b52e6249a70241f08dd1f98ff6",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/.playwright-cli/page-2026-07-19T16-04-04-443Z.png": {
+    "mtime": 1784477044.444867,
+    "ast_hash": "c36cfe0fcb00ebf8dabadf7003b41cee",
     "semantic_hash": ""
   }
 }

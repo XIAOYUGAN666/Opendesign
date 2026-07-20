@@ -38,7 +38,7 @@ Deep Agents
 ## Agent Server 主线
 
 - `apps/agent-server/langgraph.json` 是本地 LangGraph Agent Server graph 配置，`agent` 指向 `./app/agent/agent.py:make_agent`。
-- `apps/agent-server/app/agent/` 是 LangChain OSS 主线的薄组装层，负责把严格 Runtime Context、官方 `ModelRetryMiddleware`、仅作用于 `web_search` 的官方 `ToolRetryMiddleware`、native LangChain tools、runtime MCP discovery/execution middleware、Deep Agents skills、subagents 和 backend 传给 `create_deep_agent(...)`；当前不传 `response_format`，也不为内部文件工具配置静态 `interrupt_on`。
+- `apps/agent-server/app/agent/` 是 LangChain OSS 主线的薄组装层，负责把严格 Runtime Context、官方 `ModelRetryMiddleware`、仅作用于 `web_search` 的官方 `ToolRetryMiddleware`、每 run 一个 `task` 的官方 `ToolCallLimitMiddleware`、24 次 model call 的官方 `ModelCallLimitMiddleware`、native LangChain tools、runtime MCP discovery/execution middleware、Deep Agents skills、subagents 和 backend 传给 `create_deep_agent(...)`；当前不传 `response_format`，也不为内部文件工具配置静态 `interrupt_on`。
 - Agent Server 由 LangGraph API 以异步 stream run 执行主线；参与模型调用或工具调用的 runtime middleware 只实现 LangChain async hooks（如 `awrap_model_call` / `awrap_tool_call`），不把同步 `wrap_model_call` 作为当前主线兼容入口。
 - `apps/agent-server/app/agent/params/` 是 `create_deep_agent` 参数适配包：`assembly.py` 唯一汇总 kwargs，`coverage.py` 覆盖官方完整参数签名，根目录只保留官方 18 个参数目录，参数目录内部文件只服务对应参数；它不是自研配置框架、连接器层或 workflow 系统。
 - 对第一方本地 MCP provider，Agent Server 从 `apps/agent-server/.mcp.json` 读取官方形态 `mcpServers` 连接配置，只接受 loopback `http` / `sse` endpoint，并通过 `langchain-mcp-adapters` 在模型调用和工具调用运行时发现/执行当前 MCP `tools/list` 可见的工具。Desktop/Tauri 仍是唯一的本地进程管理者，并通过本地 FastMCP custom route 控制 server-side tool visibility。Agent Server 不读取 Desktop Host runtime state，也不通过 `.mcp.json` 管理工具级 enable/disable。

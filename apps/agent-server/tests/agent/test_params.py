@@ -6,7 +6,12 @@ import threading
 from deepagents import FilesystemPermission
 from deepagents.backends import CompositeBackend, FilesystemBackend, StateBackend
 import pytest
-from langchain.agents.middleware import ModelRetryMiddleware, ToolRetryMiddleware
+from langchain.agents.middleware import (
+    ModelCallLimitMiddleware,
+    ModelRetryMiddleware,
+    ToolCallLimitMiddleware,
+    ToolRetryMiddleware,
+)
 from langchain_core.tools import tool
 
 import app.agent.params.assembly as params_assembly
@@ -115,13 +120,21 @@ async def test_params_include_official_deep_agent_kwargs(monkeypatch: pytest.Mon
     assert middleware_type_names == [
         "runtime_tool_selector",
         "RuntimeMCPToolsMiddleware",
+        "ToolCallLimitMiddleware",
         "ToolRetryMiddleware",
         "ApprovalPolicyMiddleware",
         "dynamic_model_switcher",
         "ModelRetryMiddleware",
+        "ModelCallLimitMiddleware",
         "current_user_time",
     ]
-    tool_retry = params["middleware"][2]
+    task_limit = params["middleware"][2]
+    assert isinstance(task_limit, ToolCallLimitMiddleware)
+    assert task_limit.tool_name == "task"
+    assert task_limit.run_limit == 1
+    assert task_limit.exit_behavior == "continue"
+
+    tool_retry = params["middleware"][3]
     assert isinstance(tool_retry, ToolRetryMiddleware)
     assert tool_retry.max_retries == 1
     assert tool_retry._tool_filter is None
@@ -131,7 +144,7 @@ async def test_params_include_official_deep_agent_kwargs(monkeypatch: pytest.Mon
     assert tool_retry.max_delay == 4.0
     assert tool_retry.jitter is True
 
-    model_retry = params["middleware"][5]
+    model_retry = params["middleware"][6]
     assert isinstance(model_retry, ModelRetryMiddleware)
     assert model_retry.max_retries == 2
     assert model_retry.on_failure == "continue"
@@ -139,6 +152,10 @@ async def test_params_include_official_deep_agent_kwargs(monkeypatch: pytest.Mon
     assert model_retry.backoff_factor == 2.0
     assert model_retry.max_delay == 10.0
     assert model_retry.jitter is True
+    model_limit = params["middleware"][7]
+    assert isinstance(model_limit, ModelCallLimitMiddleware)
+    assert model_limit.run_limit == 24
+    assert model_limit.exit_behavior == "end"
     assert "skills" in params
     assert params["memory"] == [DEFAULT_MEMORY_PATH]
     assert "store" not in params
