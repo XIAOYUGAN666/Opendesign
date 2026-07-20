@@ -93,6 +93,8 @@ def test_protected_graph_uses_read_session_and_bound_limit(monkeypatch) -> None:
     assert observed["session"]["default_access_mode"] == module.READ_ACCESS
     assert observed["params"] == {"name": "EC5", "__kg_limit": 50}
     assert "LIMIT $__kg_limit" in str(observed["query"])
+    assert "CALL () {" in str(observed["query"])
+    assert "CALL {\n" not in str(observed["query"])
 
 
 def test_driver_proxy_forces_read_routing_for_vector_queries() -> None:
@@ -105,4 +107,25 @@ def test_driver_proxy_forces_read_routing_for_vector_queries() -> None:
 
     proxy = module._ReadOnlyDriver(RawDriver())
     proxy.execute_query("MATCH (n) RETURN n LIMIT 1", database_="neo4j")
+    assert observed["routing_"] == module.RoutingControl.READ
+
+
+def test_driver_proxy_accepts_official_query_keyword_for_vector_store() -> None:
+    observed: dict[str, object] = {}
+
+    class RawDriver:
+        def execute_query(self, query_, **kwargs):
+            observed["query_"] = query_
+            observed.update(kwargs)
+            return [], None, None
+
+    proxy = module._ReadOnlyDriver(RawDriver())
+    proxy.execute_query(
+        query_="SHOW INDEXES RETURN name",
+        parameters_={"index_name": "vector"},
+        database_="neo4j",
+    )
+
+    assert observed["query_"] == "SHOW INDEXES RETURN name"
+    assert observed["parameters_"] == {"index_name": "vector"}
     assert observed["routing_"] == module.RoutingControl.READ

@@ -1,0 +1,110 @@
+- generic [ref=f6e3]:
+  - banner "窗口控制栏" [ref=f6e4]:
+    - generic [ref=f6e5]:
+      - button "折叠侧栏" [ref=f6e6]
+      - button "后退" [ref=f6e185]
+      - button "前进" [disabled]
+    - generic [ref=f6e7]:
+      - button "最小化" [ref=f6e8]
+      - button "最大化或还原" [ref=f6e10]
+      - button "关闭" [ref=f6e13]
+  - generic [ref=f6e17]:
+    - navigation "主导航" [ref=f6e19]:
+      - generic [ref=f6e20]:
+        - button "新建任务" [ref=f6e21]
+        - button "连接器" [ref=f6e24]
+        - generic [ref=f6e27]:
+          - button "历史记录" [expanded] [ref=f6e28]
+          - generic [ref=f6e32]:
+            - generic [ref=f6e390]:
+              - button "New Chat" [ref=f6e391]
+              - button "更多操作" [ref=f6e393]
+            - generic [ref=f6e395]:
+              - button "New Chat" [ref=f6e396]
+              - button "更多操作" [ref=f6e398]
+            - generic [ref=f6e400]:
+              - button "New Chat" [ref=f6e401]
+              - button "更多操作" [ref=f6e403]
+            - generic [ref=f6e405]:
+              - button "New Chat" [ref=f6e406]
+              - button "更多操作" [ref=f6e408]
+            - generic [ref=f6e410]:
+              - button "New Chat" [ref=f6e411]
+              - button "更多操作" [ref=f6e413]
+            - generic [ref=f6e415]:
+              - button "New Chat" [ref=f6e416]
+              - button "更多操作" [ref=f6e418]
+            - generic [ref=f6e420]:
+              - button "New Chat" [ref=f6e421]
+              - button "更多操作" [ref=f6e423]
+            - generic [ref=f6e425]:
+              - button "New Chat" [ref=f6e426]
+              - button "更多操作" [ref=f6e428]
+            - generic [ref=f6e430]:
+              - button "New Chat" [ref=f6e431]
+              - button "更多操作" [ref=f6e433]
+            - generic [ref=f6e435]:
+              - button "New Chat" [ref=f6e436]
+              - button "更多操作" [ref=f6e438]
+            - generic [ref=f6e440]:
+              - button "New Chat" [ref=f6e441]
+              - button "更多操作" [ref=f6e443]
+            - generic [ref=f6e445]:
+              - button "New Chat" [ref=f6e446]
+              - button "更多操作" [ref=f6e448]
+            - generic [ref=f6e450]:
+              - button "New Chat" [ref=f6e451]
+              - button "更多操作" [ref=f6e453]
+            - generic [ref=f6e455]:
+              - button "New Chat" [ref=f6e456]
+              - button "更多操作" [ref=f6e458]
+            - generic [ref=f6e460]:
+              - button "New Chat" [ref=f6e461]
+              - button "更多操作" [ref=f6e463]
+            - generic [ref=f6e465]:
+              - button "New Chat" [ref=f6e466]
+              - button "更多操作" [ref=f6e468]
+            - generic [ref=f6e470]:
+              - button "New Chat" [ref=f6e471]
+              - button "更多操作" [ref=f6e473]
+            - generic [ref=f6e475]:
+              - button "你好" [ref=f6e476]
+              - button "更多操作" [ref=f6e478]
+            - generic [ref=f6e480]:
+              - button "你好" [ref=f6e481]
+              - button "更多操作" [ref=f6e483]
+            - generic [ref=f6e485]:
+              - button "你看看到dlubal rfme软件正在运行吗？" [ref=f6e486]
+              - button "更多操作" [ref=f6e488]
+            - button "展开显示" [ref=f6e182]
+      - button "设置" [ref=f6e45]
+    - generic [ref=f6e47]:
+      - generic [ref=f6e48]:
+        - generic [ref=f6e53]:
+          - generic [ref=f6e490]:
+            - paragraph [ref=f6e494]: 请委派 knowledge-graph-researcher，只读列出 Neo4j 图谱索引，然后用一句话总结。
+            - status [ref=f6e498]:
+              - generic [ref=f6e499]: 助手正在连接
+          - generic [ref=f6e58]:
+            - textbox "消息输入" [active] [ref=f6e59]:
+              - /placeholder: 输入消息...
+            - generic [ref=f6e60]:
+              - generic [ref=f6e61]:
+                - button "Add Attachment" [disabled]
+                - generic [ref=f6e65]:
+                  - generic [ref=f6e66]:
+                    - button "审批模式：Auto" [disabled]: Auto
+                  - button "搜索" [disabled] [ref=f6e70]
+              - generic [ref=f6e74]:
+                - combobox [disabled] [ref=f6e76]:
+                  - generic [ref=f6e77]:
+                    - generic [ref=f6e79]: DeepSeek V4 Flash
+                    - generic [ref=f6e80]: High
+                - button "停止生成" [ref=f6e527]
+        - button "展开任务状态栏" [ref=f6e81]
+      - complementary:
+        - generic:
+          - generic:
+            - generic:
+              - button:
+                - generic: 任务进度

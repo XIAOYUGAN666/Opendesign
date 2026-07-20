@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AppNavigationProvider } from "../navigation/AppNavigation";
 import { PrimarySidebar } from "../shell/PrimarySidebar";
 
-const switchToNewThread = vi.fn();
+const switchToThread = vi.fn();
 const openSettings = vi.fn();
 
 vi.mock("@assistant-ui/react", async (importOriginal) => {
@@ -12,7 +12,7 @@ vi.mock("@assistant-ui/react", async (importOriginal) => {
   return {
     ...actual,
     useAui: () => ({
-      threads: () => ({ switchToNewThread }),
+      threads: () => ({ switchToThread }),
     }),
   };
 });
@@ -27,7 +27,7 @@ vi.mock("@/components/assistant-ui/thread-list", () => ({
 
 describe("PrimarySidebar", () => {
   beforeEach(() => {
-    switchToNewThread.mockReset();
+    switchToThread.mockReset();
     openSettings.mockReset();
   });
 
@@ -107,6 +107,10 @@ describe("PrimarySidebar", () => {
     expect(screen.queryByText("Mock thread")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "新建任务" }));
-    expect(switchToNewThread).toHaveBeenCalledOnce();
+    expect(switchToThread).toHaveBeenCalledWith(
+      expect.stringMatching(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+      ),
+    );
   });
 });

@@ -64,7 +64,7 @@ Desktop Host 侧的本地 MCP server 生命周期管理不得替代 Agent Server
 - Thread catalog 的历史顺序固定为 LangGraph `state_updated_at desc`，不会因为标题、未读或归档 metadata 的更新而改变。`thread.custom.is_unread === true` 是唯一的未读持久化字段；写入或清除它都保留同一 `custom` 内的模型和 Web Search 偏好。
 - 普通历史不再按日期分组：按最近消息时间直接列出，首显 20 条，“展开显示”每次增加 20 条；若当前 catalog page 不足，renderer 使用 assistant-ui `threads.loadMore()` 继续读取官方 adapter 的 cursor。未读条目以语义蓝点和较强标题字重显示，重新打开该条目会清除未读。
 - 历史操作仍通过 assistant-ui 的官方 thread item runtime 完成：菜单支持标为未读/已读、重命名、归档和删除。重命名与永久删除使用 Desktop renderer 的共享对话框；归档或删除当前 thread 后先切到新的 assistant-ui thread，再清除 `AppNavigation` 的失效 thread 位置。
-- 新 thread 首轮提交时，`@langchain/react` 可能先自建 LangGraph `thread_id`；Desktop renderer 必须通过 `onThreadId` 捕获该 id，并让 `LangGraphThreadListAdapter.initialize()` 采纳同一个 thread，而不是额外创建第二个 LangGraph thread。后续消息、title/custom metadata、interrupt/resume 都必须继续使用同一个 `thread_id`。
+- 新 thread 由外层 official `useRemoteThreadListRuntime` 先生成 UUID；Desktop renderer 将该 UUID 同时作为 assistant-ui `remoteId` / `externalId` 和 LangGraph `thread_id`。`LangGraphThreadListAdapter` 第一次读取该 UUID 时以 `ifExists: "do_nothing"` 幂等创建后重新读取，嵌套 `useStreamRuntime` 不再自建或采纳另一个 id。后续消息、title/custom metadata、interrupt/resume 都必须继续使用同一个 `thread_id`。
 - Desktop renderer 读取 HITL 时优先使用 `@assistant-ui/react-langchain` 的 live interrupt projection；若当前 thread 已停止且该 projection 为空，则只读查询同一 `thread_id` 的 official `threads.getState()`，从 `tasks[].interrupts` 恢复 checkpoint 中实际 pending 的 interrupt。该恢复路径不写入消息、tool result 或 Agent state。
 - Desktop renderer 启动时通过 Tauri `start_agent_server` 静默请求本地 LangGraph Agent Server；如果 `127.0.0.1:2024/ok` 已经健康，则复用现有进程。启动失败不在 UI 展示 Agent Server 状态，也不自动重试。
 - 前端不再依赖 `@assistant-ui/react-langgraph`、`@assistant-ui/react-markdown`、`assistant-stream` 或自定义 LangGraph stream/thread adapter。
@@ -173,7 +173,7 @@ Desktop thread list persistence 只通过 LangGraph threads API 保存 thread ca
 
 Agent Server 的 `knowledge-graph-researcher` 是可选的只读上下文隔离能力，只在实际任务需要知识图谱证据时由主 Agent 选择。它不是所有领域事实的强制委派，也不成为全局 runtime、RFEM、HITL 或其他主任务的门禁。Knowledge/RAG 产品化、向量检索和独立质量评测仍需单独设计。
 
-Desktop Host 复用 Agent Server 的标准 LangGraph stream 和 assistant-ui 官方 LangChain 适配层，在主消息流中展示通用 `task` 内联卡片。卡片可查看完整子代理消息、嵌套工具、Cypher、参数、结果、证据、分数、错误和总结；完成状态首次自动折叠，失败或取消保持展开，用户可随时重新打开。前端不执行知识检索、不建立第二连接、不定义私有事件协议。
+Desktop Host 复用 Agent Server 的标准 LangGraph stream 和 assistant-ui 官方 LangChain 适配层，在主消息流中展示通用 `task` 内联卡片。卡片以官方 `useMessages(stream, subagent)` 和 `useToolCalls` 取出已匹配子代理范围，直接渲染范围内消息与嵌套工具，因而可容忍流式暂时未配对的 tool result。它可查看子代理消息、Cypher、参数、结果、证据、分数、错误和总结；完成状态首次自动折叠，失败或取消保持展开，用户可随时重新打开。前端不执行知识检索、不建立第二连接、不定义私有事件协议。
 
 知识图谱导入、重建、embedding 写入、index 生命周期、独立知识管理界面和质量自动评测仍未实现，需要单独设计。RFEM 等外部软件继续通过 MCP/HITL。
 

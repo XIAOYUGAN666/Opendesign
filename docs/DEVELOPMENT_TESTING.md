@@ -2,8 +2,40 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-07-19
+Last Updated: 2026-07-20
 Scope: Windows desktop agent mainline
+
+## 2026-07-20 Knowledge Graph Researcher hardening and real integration
+
+本轮将 `knowledge-graph-researcher` 的 inspect/search/query 三个只读工具统一为有界 JSON evidence envelope，并在配置缺失、无效请求、Neo4j nullable index metadata、全文检索属性投影和 protected Cypher 的只读路由上补齐防护。Desktop Host 保持官方 Deep Agents 子代理流选择器；修复卡片展开时流式暂时未配对 tool result 触发的转换异常，并让外层 official thread-list runtime 预先生成 UUID，以同一 id 懒创建 LangGraph thread。
+
+实际执行：
+
+```powershell
+cd D:\AI\Opendesign\apps\agent-server
+uv run python -m pytest tests/agent/test_knowledge_graph_capabilities.py tests/agent/test_knowledge_graph_evidence.py tests/agent/test_knowledge_graph_search.py tests/agent/test_knowledge_graph_query.py tests/agent/test_knowledge_graph_readonly.py tests/agent/test_knowledge_graph_researcher_contract.py tests/agent/test_subagent_stream.py -q
+# 52 passed in 9.77s
+
+uv run --env-file .env python -m pytest tests/integration/test_knowledge_graph_live.py -m live_knowledge_graph -q
+# 1 passed, 5 warnings in 21.42s; 连接本机 Docker Neo4j，只读验证 schema、index 和 vector/full-text 兼容性
+
+uv run python -m pytest -q
+# 243 passed, 1 skipped, 1 failed in 96.69s。唯一失败为既有并发审批测试
+# test_mixed_batch_uses_one_official_interrupt_and_final_gate 的调用顺序断言（期望 allow,human，实为 human,allow）。
+uv run python -m pytest tests/agent/test_approval_hitl_integration.py::test_mixed_batch_uses_one_official_interrupt_and_final_gate -q
+# 1 passed in 3.84s，表明该顺序断言为非确定性失败；本轮未修改审批实现。
+
+cd D:\AI\Opendesign\apps\desktop-host
+npm ci
+npm test
+# 58 test files, 206 tests passed
+npm run build
+# passed; Vite emitted the existing large-chunk warning
+```
+
+在真实浏览器会话中，已用外部 DeepSeek 模型请求主 Agent 委派 `knowledge-graph-researcher`。Docker Neo4j 返回 8 个实际索引，子代理卡片显示为完成（约 11.4 秒）；展开卡片可看到实际 `inspect_knowledge_graph({"refresh": true})` 参数和 evidence envelope。1440×900 与 620×800 下均检查了卡片、嵌套工具和折叠状态。真实 Agent Server 临时以隔离端口运行，避免本机先前残留开发服务的端口冲突；该隔离仅用于验收，产品默认地址仍为 `127.0.0.1:2024`。
+
+本轮本地 Docker 连接信息仅写入被 git 忽略的 `apps/agent-server/.env`；仓库中保留无凭据 `.env.example`。知识图谱导入、写入、embedding/index 生命周期与知识管理 UI 仍未实现。
 
 ## 2026-07-19 Claude 对齐工具审批
 

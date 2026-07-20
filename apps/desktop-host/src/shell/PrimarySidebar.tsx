@@ -36,8 +36,9 @@ export function PrimarySidebar({
   const [historyOpen, setHistoryOpen] = useState(true);
 
   const newChat = () => {
-    aui.threads().switchToNewThread();
-    navigation.openChat();
+    const threadId = crypto.randomUUID();
+    aui.threads().switchToThread(threadId);
+    navigation.openChat(threadId);
   };
 
   return (

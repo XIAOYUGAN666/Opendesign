@@ -1,0 +1,50 @@
+- generic [ref=e3]:
+  - banner "窗口控制栏" [ref=e4]:
+    - generic [ref=e5]:
+      - button "折叠侧栏" [ref=e6]
+      - button "后退" [disabled]
+      - button "前进" [disabled]
+    - generic [ref=e7]:
+      - button "最小化" [ref=e8]
+      - button "最大化或还原" [ref=e10]
+      - button "关闭" [ref=e13]
+  - generic [ref=e17]:
+    - navigation "主导航" [ref=e19]:
+      - generic [ref=e20]:
+        - button "新建任务" [ref=e21]
+        - button "连接器" [ref=e24]
+        - generic [ref=e27]:
+          - button "历史记录" [expanded] [ref=e28]
+          - generic [ref=e33]:
+            - status "Loading threads" [ref=e34]
+            - status "Loading threads" [ref=e36]
+            - status "Loading threads" [ref=e38]
+            - status "Loading threads" [ref=e40]
+            - status "Loading threads" [ref=e42]
+      - button "设置" [ref=e45]
+    - generic [ref=e47]:
+      - generic [ref=e48]:
+        - generic [ref=e53]:
+          - heading "今天要处理什么？" [level=1] [ref=e55]
+          - generic [ref=e58]:
+            - textbox "消息输入" [active] [ref=e59]:
+              - /placeholder: 输入消息...
+            - generic [ref=e60]:
+              - generic [ref=e61]:
+                - button "Add Attachment" [ref=e62]
+                - generic [ref=e65]:
+                  - button "审批模式：Auto" [ref=e67]: Auto
+                  - button "搜索" [ref=e70]
+              - generic [ref=e74]:
+                - combobox [ref=e76]:
+                  - generic [ref=e77]:
+                    - generic [ref=e79]: DeepSeek V4 Flash
+                    - generic [ref=e80]: High
+                - button "发送" [disabled]
+        - button "展开任务状态栏" [ref=e81]
+      - complementary:
+        - generic:
+          - generic:
+            - generic:
+              - button:
+                - generic: 任务进度

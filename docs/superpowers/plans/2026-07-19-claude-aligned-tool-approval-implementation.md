@@ -16,7 +16,7 @@
 - 首次安装和无 Store 记录时默认 `Auto`。审查模型固定为独立 `deepseek-v4-flash`，不得复用任务模型；故障转人工，不回退、不自动放行、不自动拒绝。
 - RFEM 建模、修改、删除、运行脚本、计算、保存和关闭模型不是系统保留动作；它们只按工具策略、模式、annotations 和 Auto 审查处理。
 - `Block` 优先于任何模式或 grant，并继续落实为 FastMCP server-side visibility；`Skip` 也不得绕过 `Block`、连接器不可用和系统保留动作。
-- 每个多 action interrupt 必须逐项决定，最后一项后一次提交完整 `decisions`；多个 interrupt ID 必须一次调用 `respondAll`，不得逐卡 Resume。
+- 每个多 action interrupt 必须逐项决定，最后一项后一次提交完整 `decisions`；多个 interrupt ID 必须合并进一次 `useLangChainSubmit(null, { command: { resume, update }, multitaskStrategy: "reject" })`，不得逐卡 Resume。
 - Runtime Context 只新增第五个 allowlist 字段 `approval_mode`；不得加入 PID、端口、路径、工具策略、凭据、审查结果或连接器生命周期私有状态。
 - State/Store/UI 只能保存脱敏理由与执行判定，不保存 reviewer reasoning、完整 reviewer prompt、provider 原始错误、token 或密码。
 - `params/` 顶层继续只保留 `create_deep_agent(...)` 官方参数目录；不得新增 `params/approval`，审批实现只能作为 `params/middleware/approval/` 的内部模块，`assembly.py` 只收集最终 kwargs。
@@ -35,7 +35,7 @@
 - `2026-06-27-assistant-ui-langchain-runtime.md` 中页面顶部 `LangChainInterruptPanel` 的 Reject/Continue 布局；
 - `2026-07-17-dual-axis-context-engineering-implementation.md` 中针对旧 panel/fallback 的审批匹配与状态延续。
 
-仍然保留并继续复用：LangGraph checkpoint/interrupt/resume、`useLangChainRespondAll`、assistant-ui `MessagePrimitive.GroupedParts`、`ToolGroup`、本地 `ToolFallback` 的参数/执行状态/结果展示，以及现有 LangGraph runtime。Task 10 必须一次性移除顶部和消息内两个旧审批入口；Task 11 只负责新增无动作的审批摘要与执行状态投影。
+仍然保留并继续复用：LangGraph checkpoint/interrupt/resume、`useLangChainSubmit`、assistant-ui `MessagePrimitive.GroupedParts`、`ToolGroup`、本地 `ToolFallback` 的参数/执行状态/结果展示，以及现有 LangGraph runtime。Task 10 必须一次性移除顶部和消息内两个旧审批入口；Task 11 只负责新增无动作的审批摘要与执行状态投影。
 
 ## 官方兼容性说明
 
@@ -64,6 +64,8 @@
 - LangGraph persistence and Store: <https://docs.langchain.com/oss/python/langgraph/persistence#store>
 - Agent Server Store item API: <https://docs.langchain.com/langsmith/agent-server-api/store/store-or-update-an-item>
 - Agent Server thread state API: <https://docs.langchain.com/langsmith/agent-server-api/threads/update-thread-state>
+- Agent Server background Run API and `multitask_strategy`: <https://docs.langchain.com/langsmith/agent-server-api/thread-runs/create-background-run>
+- LangGraph time travel and `update_state` checkpoint semantics: <https://docs.langchain.com/langsmith/human-in-the-loop-time-travel>
 - assistant-ui Tool UI: <https://www.assistant-ui.com/docs/tools/tool-ui>
 - assistant-ui ToolFallback: <https://www.assistant-ui.com/docs/ui/tool-fallback>
 - assistant-ui ToolGroup: <https://www.assistant-ui.com/docs/ui/tool-group>
@@ -75,40 +77,60 @@
 
 Before implementing a task, re-open the corresponding official page and inspect the locked package type/source if the public documentation does not spell out a signature. Do not replace these framework seams from memory.
 
+## 本地实现冲突审计（2026-07-19）
+
+- File Map 中全部 `Modify/Delete` 路径已在本地存在，全部 `Create` 路径当前不存在；没有“创建目标已存在”或“修改目标缺失”的路径级冲突。
+- 当前审批入口确实有两条：`LangChainInterruptPanel` 使用 `useLangChainRespondAll`，本地 `ToolFallback` 还包含 `respondToApproval` 动作。Task 10 必须在同一切片删除两条旧动作路径，只保留 `GroupedParts` / `ToolGroup` 和 Tool UI 展示。
+- 当前 `RuntimeMCPToolsMiddleware` 仍包含 `apply_human_decision` 与自定义 interrupt 测试。Task 4 先提取稳定身份/registry，Task 7 再删除自定义审批分支并接入按批次官方 HITL；不得在两者并存的中间状态提交可发布版本。
+- 当前锁定的 `@assistant-ui/react-langchain` 暴露 `useLangChainSubmit(values, options)`，锁定的 LangGraph SDK submit options 暴露 `command` 和 `multitaskStrategy`。因此 Dock 不继续复用只支持旧面板流程的 `respondAll`，也不使用 `threads.updateState` 模拟 CAS。
+- Tauri 已有 `getrandom = "0.3"` 且 `process_supervisor.rs` 已使用 `getrandom::fill`；稳定 connector instance ID 复用该依赖，不新增随机 ID 包。
+- 审计时计划涉及的代码路径没有未提交改动；实施时仍须逐任务重新检查 dirty worktree，不能据此覆盖之后出现的用户改动。
+
 ## File Map
 
 ### Agent Server
 
 - Create: `apps/agent-server/app/agent/params/context_schema/types.py` — 只定义第五个 Run 字段使用的 `ApprovalMode`。
-- Modify: `apps/agent-server/app/agent/params/context_schema/schema.py`、`__init__.py` — 接入严格可选 `approval_mode`。
-- Create: `apps/agent-server/app/agent/params/middleware/approval/types.py`、`state.py` — 工具策略、身份、风险、evaluation、最终人工 resolution、reviewer schema 与 middleware 私有 State 扩展。
+- Modify: `apps/agent-server/app/agent/params/context_schema/schema.py`、`apps/agent-server/app/agent/params/context_schema/__init__.py` — 接入严格可选 `approval_mode`。
+- Create: `apps/agent-server/app/agent/params/middleware/approval/types.py`、`apps/agent-server/app/agent/params/middleware/approval/state.py` — 工具策略、身份、风险、evaluation、最终人工 resolution、reviewer schema 与 middleware 私有 State 扩展。
 - Create: `apps/agent-server/app/agent/params/middleware/approval/store_repository.py` — runtime LangGraph Store namespace、默认值和读取失败语义；不提供 `store=` 参数。
-- Create: `apps/agent-server/app/agent/params/middleware/approval/redaction.py`、`reviewer.py`、`policy.py` — 脱敏、独立 DeepSeek reviewer 与纯确定性策略矩阵。
-- Create: `apps/agent-server/app/agent/params/middleware/approval/hitl.py`、`middleware.py`、`factory.py`、`__init__.py` — 按批次委托官方 HITL、Run 初始化、model-call evaluation 和 tool-call 最终门禁；`__init__.py` 保持无 import，稳定 seam 是具体 `factory.py`，避免与 sibling `runtime_mcp.py` 形成包初始化环。
+- Create: `apps/agent-server/app/agent/params/middleware/approval/redaction.py`、`apps/agent-server/app/agent/params/middleware/approval/reviewer.py`、`apps/agent-server/app/agent/params/middleware/approval/policy.py` — 脱敏、独立 DeepSeek reviewer 与纯确定性策略矩阵。
+- Create: `apps/agent-server/app/agent/params/middleware/approval/hitl.py`、`apps/agent-server/app/agent/params/middleware/approval/middleware.py`、`apps/agent-server/app/agent/params/middleware/approval/factory.py`、`apps/agent-server/app/agent/params/middleware/approval/__init__.py` — 按批次委托官方 HITL、Run 初始化、model-call evaluation 和 tool-call 最终门禁；`__init__.py` 保持无 import，稳定 seam 是具体 `factory.py`，避免与 sibling `runtime_mcp.py` 形成包初始化环。
 - Modify: `apps/agent-server/app/agent/params/middleware/runtime_mcp.py`、`apps/agent-server/app/agent/params/middleware/runtime_mcp_config.py`、`apps/agent-server/app/agent/params/middleware/factory.py`、`apps/agent-server/app/agent/params/coverage.py` — 接入稳定工具身份、审批深模块和 middleware 顺序；`assembly.py` 不传 `state_schema`、`store` 或 `interrupt_on`。
-- Create/Modify tests under `apps/agent-server/tests/agent/` — 类型、Store、reviewer、矩阵、动态 HITL、最终门禁、mixed batch、schema 与参数覆盖。
+- Modify: `apps/agent-server/tests/agent/test_schemas.py`、`apps/agent-server/tests/agent/test_runtime_mcp_config.py`、`apps/agent-server/tests/agent/test_runtime_mcp_middleware.py`、`apps/agent-server/tests/agent/test_params.py`、`apps/agent-server/tests/agent/test_knowledge_graph_researcher_contract.py`、`apps/agent-server/tests/agent/test_subagent_stream.py` — schema、真实 adapter metadata、参数装配与当前子代理无外部 MCP 继承边界。
+- Create: `apps/agent-server/tests/agent/test_approval_types.py`、`apps/agent-server/tests/agent/test_approval_store.py`、`apps/agent-server/tests/agent/test_approval_hitl.py`、`apps/agent-server/tests/agent/test_approval_redaction.py`、`apps/agent-server/tests/agent/test_approval_reviewer.py`、`apps/agent-server/tests/agent/test_approval_policy.py`、`apps/agent-server/tests/agent/test_approval_middleware.py`、`apps/agent-server/tests/agent/test_approval_hitl_integration.py` — 类型、Store、reviewer、矩阵、动态 HITL、最终门禁与 mixed batch。
 
 ### Desktop Host
 
 - Create: `apps/desktop-host/src/assistant/approval/types.ts` — 与后端 state/store 对齐的窄类型。
-- Create: `apps/desktop-host/src/assistant/approval/approvalApi.ts` — 官方 `client.store` / `client.threads` 薄适配。
+- Create: `apps/desktop-host/src/assistant/approval/approvalApi.ts` — 官方 `client.store` 与只读/idle-mode `client.threads` 薄适配；task grant 不通过 `updateState`。
 - Create: `apps/desktop-host/src/assistant/approval/ApprovalRuntimeProvider.tsx` — 默认/任务模式、Store 策略、草稿选择和 pending 状态。
 - Create: `apps/desktop-host/src/assistant/approval/ApprovalModeSelector.tsx` — Claude 对齐三模式菜单。
-- Create: `apps/desktop-host/src/assistant/approval/approvalInterrupts.ts` — interrupt/action/config/evaluation 归一化与完整 resume 构造。
+- Create: `apps/desktop-host/src/assistant/approval/approvalInterrupts.ts` — interrupt/action/config/evaluation 归一化、task-grant state merge 与单次 `Command(resume, update)` 构造。
 - Create: `apps/desktop-host/src/assistant/approval/ReadonlyToolArguments.tsx` — 脱敏、只读、统一阈值折叠。
 - Create: `apps/desktop-host/src/assistant/approval/approvalToolStatus.ts` — 将 assistant-ui status/isError 与后端 evaluation/resolution 投影为无动作展示状态。
-- Create: `apps/desktop-host/src/assistant/approval/ApprovalCard.tsx`、`ApprovalDock.tsx` — 四动作、逐项决定、持久化优先、Retry。
-- Modify: `apps/desktop-host/src/assistant/RuntimeProvider.tsx`、`modelCatalog.ts`、`interrupts/LangGraphRunConfigProvider.tsx`、`ThreadView.tsx`、`tools/ComposerToolBar.tsx`、`components/assistant-ui/thread.tsx`、`attachment.tsx`、`tool-fallback.tsx`、`ThreadModelSelector.tsx` — Provider、模式快照、Dock 位置、控件禁用和自动状态。
-- Modify: `apps/desktop-host/src/mcp/McpServerManagerProvider.tsx`、`plugins/PluginDetailsView.tsx`、`lib/commands.ts`、`lib/pluginCatalog.ts` — 三态策略、迁移和双控制面补偿。
-- Create/Modify tests under `apps/desktop-host/src/test/` — Provider、模式菜单、Dock、折叠、Tool UI、连接器策略、恢复和无障碍。
+- Create: `apps/desktop-host/src/assistant/approval/ApprovalCard.tsx`、`apps/desktop-host/src/assistant/approval/ApprovalDock.tsx` — 四动作、逐项决定、仅 global policy 预写 Store、task grant 原子并入 Resume、Retry。
+- Modify: `apps/desktop-host/src/assistant/RuntimeProvider.tsx`、`apps/desktop-host/src/assistant/modelCatalog.ts`、`apps/desktop-host/src/assistant/interrupts/LangGraphRunConfigProvider.tsx`、`apps/desktop-host/src/assistant/interrupts/useResolvedLangGraphInterrupts.ts`、`apps/desktop-host/src/assistant/ThreadView.tsx` — Provider、模式快照、checkpoint 恢复和 Dock 投影。
+- Delete: `apps/desktop-host/src/assistant/interrupts/LangChainInterruptPanel.tsx` — 删除页面顶部 raw JSON/Continue 审批入口，不保留兼容空壳。
+- Modify: `apps/desktop-host/src/tools/ComposerToolBar.tsx`、`apps/desktop-host/src/components/assistant-ui/thread.tsx`、`apps/desktop-host/src/components/assistant-ui/attachment.tsx`、`apps/desktop-host/src/components/assistant-ui/tool-fallback.tsx`、`apps/desktop-host/src/assistant/ThreadModelSelector.tsx` — 模式顺序、Dock 位置、等待期控件锁和无动作 Tool UI。
+- Modify: `apps/desktop-host/src/mcp/McpServerManagerProvider.tsx`、`apps/desktop-host/src/plugins/PluginDetailsView.tsx`、`apps/desktop-host/src/lib/commands.ts`、`apps/desktop-host/src/lib/pluginCatalog.ts` — 三态策略、幂等迁移、运行后 visibility 重放和双控制面补偿。
+- Delete: `apps/desktop-host/src/test/LangChainInterruptPanel.test.tsx` — 旧顶部审批测试迁移到 Dock 测试。
+- Create: `apps/desktop-host/src/test/approvalApi.test.ts`、`apps/desktop-host/src/test/ApprovalRuntimeProvider.test.tsx`、`apps/desktop-host/src/test/LangGraphRunConfigProvider.test.tsx`、`apps/desktop-host/src/test/ApprovalModeSelector.test.tsx`、`apps/desktop-host/src/test/approvalInterrupts.test.ts`、`apps/desktop-host/src/test/ReadonlyToolArguments.test.tsx`、`apps/desktop-host/src/test/ApprovalDock.test.tsx`、`apps/desktop-host/src/test/approvalToolStatus.test.tsx`、`apps/desktop-host/src/test/toolPolicyMigration.test.ts` — 新审批合同测试。
+- Modify: `apps/desktop-host/src/test/modelCatalog.test.ts`、`apps/desktop-host/src/test/ComposerToolBar.test.tsx`、`apps/desktop-host/src/test/ComposerActionRow.test.tsx`、`apps/desktop-host/src/test/ThreadModelSelector.test.tsx`、`apps/desktop-host/src/test/ThreadView.test.tsx`、`apps/desktop-host/src/test/tool-fallback.test.tsx`、`apps/desktop-host/src/test/McpServerManagerProvider.test.tsx`、`apps/desktop-host/src/test/PluginWorkspace.test.tsx` — 现有 UI、恢复、visibility 重放和无障碍回归。
 
 ### Tauri / RFEM provider
 
 - Create: `apps/desktop-host/src-tauri/src/services/connector_instance_registry.rs` — app-data 中稳定不透明实例 ID。
 - Create: `apps/desktop-host/src-tauri/src/services/agent_mcp_config.rs` — 原子写入官方 `.mcp.json` 的 server key + loopback type/url。
-- Modify: `apps/desktop-host/src-tauri/src/domain/plugin_catalog.rs`、`domain/mcp_server.rs`、`commands/mcp_servers.rs`、`commands/agent_server.rs`、`services/plugin_catalog.rs`、`services/mcp_server_runtime_registry.rs`、`services/mod.rs`、`lib.rs` — 暴露实例 ID、在 Agent Server 启动前同步 config、透传 annotations；复用现有 `getrandom` 依赖。
+- Modify: `apps/desktop-host/src-tauri/src/domain/plugin_catalog.rs`、`apps/desktop-host/src-tauri/src/domain/mcp_server.rs`、`apps/desktop-host/src-tauri/src/commands/mcp_servers.rs`、`apps/desktop-host/src-tauri/src/commands/agent_server.rs`、`apps/desktop-host/src-tauri/src/services/plugin_catalog.rs`、`apps/desktop-host/src-tauri/src/services/mcp_server_runtime_registry.rs`、`apps/desktop-host/src-tauri/src/services/mod.rs`、`apps/desktop-host/src-tauri/src/lib.rs` — 暴露实例 ID、在 Agent Server 启动前同步 config、透传 annotations；复用现有 `getrandom` 依赖。
+- Modify: `apps/desktop-host/src-tauri/src/services/mcp_tool_visibility.rs` 及同文件 Rust tests — 保持窄 boolean visibility boundary，并支持 Desktop 在每次运行后重放 Store policy。
 - Modify: `apps/mcp-providers/dlubal-rfem/tests/test_visibility_routes.py` — 锁住完整 annotations 和 Block visibility；provider 生产代码原则上无需变更。
 - Modify: `apps/agent-server/.mcp.example.json` — 文档化稳定 server key 形态；实际 `.mcp.json` 由 Tauri 迁移/写入。
+
+### 正式文档与验证证据
+
+- Create: `docs/design/claude-tool-approval-visual-baseline.md` — 实施时 Claude Desktop/Cowork 公开 UI 基线与 OpenDesign 差异。
+- Modify: `docs/architecture/windows-desktop-agent-core-loop.md`、`docs/current-architecture.md`、`docs/DEVELOPMENT_TESTING.md`、`apps/agent-server/CONTEXT.md`、`apps/desktop-host/CONTEXT.md` — 只记录实际完成能力、边界和验证证据。
 
 ---
 
@@ -360,7 +382,7 @@ Expected: PASS；无 Pydantic warning；顶层 `state_schema` coverage 仍为 om
 
 ```powershell
 cd D:\AI\Opendesign
-git add -- apps/agent-server/app/agent/params/context_schema apps/agent-server/app/agent/params/middleware/approval apps/agent-server/tests/agent/test_approval_types.py apps/agent-server/tests/agent/test_schemas.py
+git add -- apps/agent-server/app/agent/params/context_schema/types.py apps/agent-server/app/agent/params/context_schema/schema.py apps/agent-server/app/agent/params/context_schema/__init__.py apps/agent-server/app/agent/params/middleware/approval/__init__.py apps/agent-server/app/agent/params/middleware/approval/types.py apps/agent-server/app/agent/params/middleware/approval/state.py apps/agent-server/tests/agent/test_approval_types.py apps/agent-server/tests/agent/test_schemas.py
 git diff --cached --check
 git commit -m "feat(agent): define approval state contracts"
 ```
@@ -1126,6 +1148,8 @@ Expected: full matrix and degradation tests PASS.
 - Modify: `apps/agent-server/app/agent/params/middleware/factory.py`
 - Modify: `apps/agent-server/app/agent/params/coverage.py`
 - Modify: `apps/agent-server/tests/agent/test_params.py`
+- Modify: `apps/agent-server/tests/agent/test_knowledge_graph_researcher_contract.py`
+- Modify: `apps/agent-server/tests/agent/test_subagent_stream.py`
 - Create: `apps/agent-server/tests/agent/test_approval_middleware.py`
 - Create: `apps/agent-server/tests/agent/test_approval_hitl_integration.py`
 
@@ -1281,9 +1305,9 @@ This order lets runtime discovery inject tools before the model, lets the approv
 
 `assembly.py` remains a pure collector and must not pass `state_schema`、`store`、`checkpointer` or `interrupt_on`. Update `coverage.py` accordingly: `state_schema` remains omitted because approval fields are contributed by middleware；`store` remains runtime-owned；`middleware` reason includes approval and per-batch official HITL delegation；`interrupt_on` remains omitted for the documented dynamic-name reason。Add a params test asserting the exact assembled key set did not gain any of those four parameters.
 
-- [ ] **Step 9: 锁住子代理边界**
+- [ ] **Step 9: 锁住当前子代理边界**
 
-Extend params/subagent tests to prove the knowledge-graph researcher and Deep Agents general-purpose subagent do not receive runtime MCP tools、approval middleware or approval State fields. Because the top-level `state_schema=` parameter remains omitted, approval State is not forwarded through that Deep Agents path. Add a factory assertion: any future subagent spec that declares external MCP tools must explicitly declare an equivalent approval middleware seam, otherwise assembly raises. Do not add approval UI or MCP tools to the existing read-only knowledge researcher.
+Extend `test_params.py`、`test_knowledge_graph_researcher_contract.py` and `test_subagent_stream.py` to prove the knowledge-graph researcher and Deep Agents general-purpose subagent do not receive runtime-discovered MCP tools、approval middleware or approval State fields. Runtime MCP tools are injected only into the top-level model request, and top-level `state_schema=` remains omitted, so approval State is not forwarded through the current Deep Agents subagent path. Do not invent a custom subagent manifest or speculative runtime guard: when a future subagent is intentionally given external MCP tools, that feature must add its own concrete approval middleware seam and tests in the same change. Do not add approval UI or MCP tools to the existing read-only knowledge researcher.
 
 - [ ] **Step 10: 运行 Agent Server 全量 tests**
 
@@ -1298,7 +1322,7 @@ Expected: all tests PASS；no warnings about sync hooks in async graph；no shar
 
 ```powershell
 cd D:\AI\Opendesign
-git add -- apps/agent-server/app/agent/params/context_schema apps/agent-server/app/agent/params/middleware apps/agent-server/app/agent/params/coverage.py apps/agent-server/tests/agent
+git add -- apps/agent-server/app/agent/params/middleware/approval/middleware.py apps/agent-server/app/agent/params/middleware/approval/factory.py apps/agent-server/app/agent/params/middleware/factory.py apps/agent-server/app/agent/params/coverage.py apps/agent-server/tests/agent/test_params.py apps/agent-server/tests/agent/test_knowledge_graph_researcher_contract.py apps/agent-server/tests/agent/test_subagent_stream.py apps/agent-server/tests/agent/test_approval_middleware.py apps/agent-server/tests/agent/test_approval_hitl_integration.py
 git diff --cached --check
 git commit -m "feat(agent): enforce approval policy around mcp tools"
 ```
@@ -1320,7 +1344,7 @@ git commit -m "feat(agent): enforce approval policy around mcp tools"
 - Create: `apps/desktop-host/src/test/LangGraphRunConfigProvider.test.tsx`
 
 **Interfaces:**
-- Consumes: `useLangChainStream().client.store.getItem/putItem/searchItems/deleteItem`、`client.threads.getState/updateState`、assistant-ui `thread.runStart`、backend state fields。
+- Consumes: `useLangChainStream().client.store.getItem/putItem/searchItems/deleteItem`、`client.threads.getState`、idle-only `client.threads.updateState`、assistant-ui `thread.runStart`、backend state fields。
 - Produces: one React provider for default/task/active mode、tool policies、task grants、Auto degraded、pending approval lock、human resolutions and per-thread unsent draft decisions；no localStorage/private HTTP。
 
 - [ ] **Step 1: 写 API adapter 与 provider 失败测试**
@@ -1344,6 +1368,8 @@ expect(client.threads.updateState).toHaveBeenCalledWith("thread-1", {
 ```
 
 Provider tests cover missing settings → Auto and one idempotent `putDefaultMode("auto")` bootstrap；new task inherits Auto；existing thread restores `task_approval_mode`；non-running mode change writes both global default and current task；failed writes roll UI back；thread switch reloads server state；`auto_degraded` renders separately from selected mode。
+
+Add a negative contract asserting `approvalApi` has no task-grant writer and no test expects checkpoint-based CAS. `threads.updateState` is exercised only for an idle task-mode preference with no pending interrupt.
 
 - [ ] **Step 2: 运行 tests 并确认模块缺失**
 
@@ -1394,10 +1420,9 @@ Reject malformed Store/state data and fall back to safe UI states; never coerce 
 - `getToolPolicy` / `putToolPolicy`；
 - `readApprovalThreadState`；
 - `putTaskMode`；
-- `putTaskGrant` with server reread + identity merge + one `updateState`；
 - `deleteConnectorPolicies` using paged `searchItems` then `deleteItem`。
 
-`putTaskGrant` must include the latest checkpoint returned by `getState` when calling `updateState`, so concurrent stale writes fail instead of overwriting newer state. After success, immediately re-read thread state and return its current checkpoint + pending interrupts; an interrupted-state update can advance the checkpoint, so callers must not Resume an earlier projection. Surface a typed conflict error; do not retry blindly.
+`approvalApi.ts` must not expose `putTaskGrant` and must never treat `threads.updateState(checkpoint=...)` as compare-and-swap. Official `updateState` creates a new checkpoint and may fork history. `putTaskMode` is allowed only while the Thread is idle and no pending interrupt exists; task grants are merged later by Task 10 into the same `Command(update=..., resume=...)` that resolves the interrupt.
 
 - [ ] **Step 5: 实现 Provider ownership 与 per-thread draft map**
 
@@ -1415,7 +1440,7 @@ The provider stores only UI projection and unsent choices in memory. Server Stor
 
 When the settings item is absent, render Auto immediately and perform one idempotent Store bootstrap write `{schema_version: 1, default_mode: "auto"}`. A bootstrap write failure does not change the effective Auto mode, but it exposes Store-unavailable state and prevents UI from claiming the preference was persisted.
 
-For an idle existing task, mode change uses `thread state -> global Store` order. If the Store write fails, restore the old task mode and re-read both sources; if compensation also fails, show the actual task/default values and disable further mode mutation until a successful refresh. For a new task without a server thread, write only the global default and keep the selected runConfig in memory. Never claim both scopes changed before both server writes are confirmed.
+For an idle existing task with no pending interrupt, mode change uses `thread state -> global Store` order. Treat the returned checkpoint as a normal new head, never as a lock token. If the Store write fails, restore the old task mode with another explicit idle-state update and re-read both sources；if compensation also fails, show the actual task/default values and disable further mode mutation until a successful refresh. For a new task without a server thread, write only the global default and keep the selected runConfig in memory. Never claim both scopes changed before both server writes are confirmed.
 
 - [ ] **Step 6: 扩展 runConfig 并冻结 Resume snapshot**
 
@@ -1437,7 +1462,7 @@ Expected: tests PASS；TypeScript accepts SDK Store/Thread method signatures wit
 
 ```powershell
 cd D:\AI\Opendesign
-git add -- apps/desktop-host/src/assistant/approval apps/desktop-host/src/assistant/RuntimeProvider.tsx apps/desktop-host/src/assistant/modelCatalog.ts apps/desktop-host/src/assistant/interrupts/LangGraphRunConfigProvider.tsx apps/desktop-host/src/test/approvalApi.test.ts apps/desktop-host/src/test/ApprovalRuntimeProvider.test.tsx apps/desktop-host/src/test/modelCatalog.test.ts apps/desktop-host/src/test/LangGraphRunConfigProvider.test.tsx
+git add -- apps/desktop-host/src/assistant/approval/types.ts apps/desktop-host/src/assistant/approval/approvalApi.ts apps/desktop-host/src/assistant/approval/ApprovalRuntimeProvider.tsx apps/desktop-host/src/assistant/RuntimeProvider.tsx apps/desktop-host/src/assistant/modelCatalog.ts apps/desktop-host/src/assistant/interrupts/LangGraphRunConfigProvider.tsx apps/desktop-host/src/test/approvalApi.test.ts apps/desktop-host/src/test/ApprovalRuntimeProvider.test.tsx apps/desktop-host/src/test/modelCatalog.test.ts apps/desktop-host/src/test/LangGraphRunConfigProvider.test.tsx
 git diff --cached --check
 git commit -m "feat(desktop): add approval runtime state"
 ```
@@ -1546,39 +1571,52 @@ Expected: tests/build PASS；DOM order exactly matches the spec.
 - Create: `apps/desktop-host/src/assistant/approval/ApprovalCard.tsx`
 - Create: `apps/desktop-host/src/assistant/approval/ApprovalDock.tsx`
 - Modify: `apps/desktop-host/src/assistant/interrupts/useResolvedLangGraphInterrupts.ts`
-- Replace behavior in: `apps/desktop-host/src/assistant/interrupts/LangChainInterruptPanel.tsx`
+- Delete: `apps/desktop-host/src/assistant/interrupts/LangChainInterruptPanel.tsx`
 - Modify: `apps/desktop-host/src/assistant/ThreadView.tsx`
 - Modify: `apps/desktop-host/src/components/assistant-ui/tool-fallback.tsx`
 - Create: `apps/desktop-host/src/test/approvalInterrupts.test.ts`
 - Create: `apps/desktop-host/src/test/ReadonlyToolArguments.test.tsx`
-- Modify: `apps/desktop-host/src/test/LangChainInterruptPanel.test.tsx`
+- Create: `apps/desktop-host/src/test/ApprovalDock.test.tsx`
+- Delete: `apps/desktop-host/src/test/LangChainInterruptPanel.test.tsx`
 - Modify: `apps/desktop-host/src/test/ThreadView.test.tsx`
 - Modify: `apps/desktop-host/src/test/tool-fallback.test.tsx`
 
 **Interfaces:**
-- Consumes: official HITL `action_requests/review_configs`、`useLangChainToolCalls`、`useLangChainState("approval_evaluations")`、`useLangChainRespond/respondAll`、approval API persistence methods。
-- Produces: Composer 上方唯一 LangGraph 审批入口、四个 scope actions、read-only redacted args、per-action draft、one-shot full resume、transport Retry；`ToolFallback` 只保留工具展示职责。
+- Consumes: official HITL `action_requests/review_configs`、`useLangChainToolCalls`、`useLangChainState("approval_evaluations")`、`useLangChainState("task_tool_grants")`、official `useLangChainSubmit`、approval Store methods。
+- Produces: Composer 上方唯一 LangGraph 审批入口、四个 scope actions、read-only redacted args、per-action draft、one `Command(resume=..., update=...)` submission with `multitaskStrategy: "reject"`、transport Retry；`ToolFallback` 只保留工具展示职责。
 
 - [ ] **Step 1: 写 interrupt normalization 与完整 decision 失败测试**
 
 Test snake/camel input、recovered checkpoint、action order、duplicate names/args、single/multi interrupt IDs and malformed payload rejection. The pure builder contract:
 
 ```ts
-const result = buildResumeSubmission([
-  { interruptId: "i-1", decisions: [{ type: "approve" }, { type: "reject" }] },
-  { interruptId: "i-2", decisions: [{ type: "approve" }] },
-]);
+const result = buildResumeSubmission(
+  [
+    { interruptId: "i-1", decisions: [{ type: "approve" }, { type: "reject" }] },
+    { interruptId: "i-2", decisions: [{ type: "approve" }] },
+  ],
+  [{ connector_instance_id: "ci_existing", tool_name: "health_check" }],
+  [{ connector_instance_id: "ci_test", tool_name: "run_rfem_script" }],
+);
 
 expect(result).toEqual({
-  kind: "respondAll",
-  responsesById: {
-    "i-1": { decisions: [{ type: "approve" }, { type: "reject" }] },
-    "i-2": { decisions: [{ type: "approve" }] },
+  command: {
+    resume: {
+      "i-1": { decisions: [{ type: "approve" }, { type: "reject" }] },
+      "i-2": { decisions: [{ type: "approve" }] },
+    },
+    update: {
+      task_tool_grants: [
+        { connector_instance_id: "ci_existing", tool_name: "health_check" },
+        { connector_instance_id: "ci_test", tool_name: "run_rfem_script" },
+      ],
+    },
   },
+  multitaskStrategy: "reject",
 });
 ```
 
-No builder may output `edit`、`respond`、empty decisions or a partial decision list.
+No builder may output `edit`、`respond`、empty decisions or a partial decision list. Existing and selected task grants are deduplicated by exact stable identity without mutating either input；when no card selects task scope, omit `command.update` entirely.
 
 - [ ] **Step 2: 写参数折叠/脱敏失败测试**
 
@@ -1600,27 +1638,28 @@ Cover every confirmed threshold:
 Required cases:
 
 - Dock is inside the Composer footer column immediately above `aui-composer-root`, not at ThreadView top and not inside message list；
-- single card selection immediately persists if required then calls `respond` once；
+- single card selection immediately performs any required global Store write, then calls `submit(null, submission)` once；
 - multi-card selection does not resume until last undecided card；
 - earlier decision can be changed before final selection；
 - final submission preserves original action order；
-- multi-ID calls `respondAll` exactly once；
-- `Allow for this task` calls `putTaskGrant` before resume；
+- single and multi-ID both submit one complete `command.resume` mapping exactly once；
+- `Allow for this task` adds the exact identity to `command.update.task_tool_grants` and never calls `threads.updateState`；
 - `Allow for all tasks` calls `putToolPolicy(always_allow)` before resume；
-- persistence failure leaves card undecided and shows row-local error；
-- resume failure preserves all decisions and shows `Retry`；Retry resends the same payload and is not a fifth decision；
+- global Store persistence failure leaves that card undecided and shows row-local error；
+- Resume network failure preserves all decisions and shows `Retry`；Retry resends the same immutable submission and is not a fifth decision；
+- 409/active-Run conflict or already-resolved interrupt triggers one state refresh and never blind Retry；
 - reserved action enables Deny/Once and disables task/all with readable tooltip；
 - no Continue、Allow all、Deny all、reason input or args textarea exists。
 - message timeline 的 `ToolFallback` 不存在 Allow/Deny/Edit/Respond、reason/edit 输入或任何 `respondToApproval/useLangChainRespond` 调用；
 - `MessagePrimitive.GroupedParts`、`ToolGroup` 和 `part.toolUI ?? ToolFallback` 仍正常渲染连续工具调用。
 
-The task-grant test must also simulate `threads.updateState` returning a new checkpoint, then prove the Dock re-reads pending interrupts and resumes the refreshed interrupt identity rather than the stale one.
+The task-grant test must assert `client.threads.updateState` is never called. The Agent integration test in Task 13 proves the accepted submission creates one post-resume checkpoint containing both the task grant and human resolution, with no intermediate state-update checkpoint.
 
 - [ ] **Step 4: 运行 tests 并确认旧 raw JSON panel 失败**
 
 ```powershell
 cd D:\AI\Opendesign\apps\desktop-host
-npm test -- src/test/approvalInterrupts.test.ts src/test/ReadonlyToolArguments.test.tsx src/test/LangChainInterruptPanel.test.tsx src/test/ThreadView.test.tsx src/test/tool-fallback.test.tsx
+npm test -- src/test/approvalInterrupts.test.ts src/test/ReadonlyToolArguments.test.tsx src/test/ApprovalDock.test.tsx src/test/ThreadView.test.tsx src/test/tool-fallback.test.tsx
 ```
 
 Expected: FAIL；current panel is top-level raw JSON with Reject/Continue，且 current fallback 仍包含消息内 Allow/Deny/Edit/Respond；两个旧入口都不满足唯一 Dock 合同。
@@ -1629,7 +1668,9 @@ Expected: FAIL；current panel is top-level raw JSON with Reject/Continue，且 
 
 `approvalInterrupts.ts` must pair each action with its review config by original index and then with assembled tool calls/evaluations by `name + stable args + remaining order`. Produce a stable `ApprovalActionId` from `checkpoint/interrupt ID/action index`; never use only tool name. If pairing is ambiguous or evaluation is missing, render a recovery error and do not Resume.
 
-Recovered thread-state interrupts must retain `id` and namespace/checkpoint identity when available. Do not synthesize an ID for `respondAll`.
+Recovered thread-state interrupts must retain `id` and namespace/checkpoint identity when available. Do not synthesize an interrupt ID.
+
+When a recovered pending action uses a legacy adapter-prefixed name that no longer maps to the current connector instance registry, render a migration recovery error and do not Resume or silently retarget it to the new instance. The user can close/delete the obsolete task and issue a new request in the migrated connector context.
 
 Resolve the user-facing connector name by matching `evaluation.connector_instance_id` against `useMcpServerManager().catalog[].connectorInstanceId`; display the native `evaluation.tool_name`, never the adapter-prefixed action name. If the catalog entry is temporarily unavailable, show a neutral “Connector unavailable” label and keep execution blocked/recoverable rather than treating the instance ID as a friendly name.
 
@@ -1653,34 +1694,47 @@ export type ApprovalScopeAction =
 export type ApprovalDraftDecision = {
   action: ApprovalScopeAction;
   decision: { type: "approve" } | { type: "reject" };
-  persistence: "none" | "saving" | "saved" | "error";
+  scopeWrite: "none" | "saving_store" | "store_saved" | "error";
   error?: string;
 };
 ```
 
-Scope persistence completes before the draft becomes `saved`. After a task-grant write, reconcile drafts against the refreshed checkpoint/pending interrupt returned by the API and rebuild the immutable Resume submission from that server state. If the pending actions changed, do not carry the approve forward silently; return the card to undecided with a refresh notice. Single-action interrupt submits immediately after selection; multi-action interrupt submits automatically only when every item is `saved` or requires no persistence. Disable only the card currently saving/submitting, while preserving ability to change prior unsent cards.
+Only `allow_all` performs a pre-Resume Store write；its draft reaches `store_saved` before it becomes submit-eligible. `allow_task` stages an exact stable identity and is merged with the current `task_tool_grants` projection only when building the immutable `Command(update=..., resume=...)`. Single-action interrupt submits immediately after selection/global write；multi-action interrupt submits automatically only when every item has a decision and every `allow_all` item is `store_saved`. Disable only the card currently saving/submitting, while preserving ability to change prior unsent cards.
 
 - [ ] **Step 8: 把 Dock 放到 Composer 正上方并一次性删除两个旧审批入口**
 
-Pass an `approvalDock` React node through `Thread` into `ThreadPrimitive.ViewportFooter`, immediately before `<Composer />`. Remove the current `<LangChainInterruptPanel />` from the top of `ThreadView`; keep its filename as a compatibility export to `ApprovalDock` for one migration commit, then update imports/tests.
+Pass an `approvalDock` React node through `Thread` into `ThreadPrimitive.ViewportFooter`, immediately before `<Composer />`. Remove the current `<LangChainInterruptPanel />` from the top of `ThreadView` and delete its production file/test in the same commit；do not keep a no-op or compatibility export that could become a second approval entry point.
 
 In the same step, remove `ToolFallbackApproval`、`useLangChainInterruptState/useLangChainInterrupts/useLangChainRespond`、interrupt/tool matching、edited args textarea、respond message and approval button plumbing from the local `tool-fallback.tsx`. Do not keep its generic `Approval` branch wired into the default fallback: current OpenDesign backend approval is LangGraph HITL and is exclusively owned by Dock. Future frontend-only tools that need `context.human()` must register a dedicated tool UI instead of reopening this fallback path.
 
 Preserve `ToolFallback.Root/Trigger/Content/Error/Args/Result` and all `ToolGroup` / `GroupedParts` integration. The Dock shares Composer width/visual column, uses low-weight borders/background, leaves final message unobscured, and stacks cards in action order. Focus moves to the first card only when a new pending checkpoint appears; user-driven focus is not repeatedly stolen on rerender.
 
-- [ ] **Step 9: 实现 official respond/respondAll 与 Retry**
+- [ ] **Step 9: 实现 official Command submit、并发拒绝与 Retry**
 
-For one interrupt ID call `respond(response, resumeOptions(snapshot, interrupt))`. For multiple IDs call `respondAll(responsesById, resumeOptions(snapshot))` exactly once. `resumeOptions` includes frozen `config.configurable`, interrupt ID/namespace only where the official hook accepts it. On transport error keep drafts + checkpoint projection; Retry reuses the immutable prepared submission.
+Use the official `useLangChainSubmit` hook for both single and multiple interrupt IDs:
+
+```ts
+await submit(null, {
+  command: {
+    resume: resumeByInterruptId,
+    ...(mergedTaskGrants ? { update: { task_tool_grants: mergedTaskGrants } } : {}),
+  },
+  multitaskStrategy: "reject",
+  config: { configurable: frozenRunConfig },
+});
+```
+
+Every interrupt ID maps to one `{ decisions: [...] }` value containing the complete action-ordered list expected by official HITL. This remains one Run and one Resume command；do not mix `useLangChainRespond`、`respondAll` or sequential calls into the Dock. On a network/dispatch error keep drafts + checkpoint projection and let Retry reuse the immutable prepared submission. On 409/active-run conflict or an already-resolved interrupt, re-read `threads.getState` once: discard drafts only when the pending identity is gone, otherwise keep them and require an explicit Retry after the conflicting Run finishes. Never use `updateState` as a lock.
 
 - [ ] **Step 10: 运行 tests、build 与提交**
 
 ```powershell
 cd D:\AI\Opendesign\apps\desktop-host
-npm test -- src/test/approvalInterrupts.test.ts src/test/ReadonlyToolArguments.test.tsx src/test/LangChainInterruptPanel.test.tsx src/test/ThreadView.test.tsx src/test/tool-fallback.test.tsx
+npm test -- src/test/approvalInterrupts.test.ts src/test/ReadonlyToolArguments.test.tsx src/test/ApprovalDock.test.tsx src/test/ThreadView.test.tsx src/test/tool-fallback.test.tsx
 npm run build
 
 cd D:\AI\Opendesign
-git add -- apps/desktop-host/src/assistant/approval apps/desktop-host/src/assistant/interrupts apps/desktop-host/src/assistant/ThreadView.tsx apps/desktop-host/src/components/assistant-ui/thread.tsx apps/desktop-host/src/components/assistant-ui/tool-fallback.tsx apps/desktop-host/src/test/approvalInterrupts.test.ts apps/desktop-host/src/test/ReadonlyToolArguments.test.tsx apps/desktop-host/src/test/LangChainInterruptPanel.test.tsx apps/desktop-host/src/test/ThreadView.test.tsx apps/desktop-host/src/test/tool-fallback.test.tsx
+git add -- apps/desktop-host/src/assistant/approval/approvalInterrupts.ts apps/desktop-host/src/assistant/approval/ReadonlyToolArguments.tsx apps/desktop-host/src/assistant/approval/ApprovalCard.tsx apps/desktop-host/src/assistant/approval/ApprovalDock.tsx apps/desktop-host/src/assistant/interrupts/useResolvedLangGraphInterrupts.ts apps/desktop-host/src/assistant/interrupts/LangChainInterruptPanel.tsx apps/desktop-host/src/assistant/ThreadView.tsx apps/desktop-host/src/components/assistant-ui/tool-fallback.tsx apps/desktop-host/src/test/approvalInterrupts.test.ts apps/desktop-host/src/test/ReadonlyToolArguments.test.tsx apps/desktop-host/src/test/ApprovalDock.test.tsx apps/desktop-host/src/test/LangChainInterruptPanel.test.tsx apps/desktop-host/src/test/ThreadView.test.tsx apps/desktop-host/src/test/tool-fallback.test.tsx
 git diff --cached --check
 git commit -m "feat(desktop): add Claude-aligned approval dock"
 ```
@@ -1806,6 +1860,9 @@ Use ordered mocks to prove:
 - leave Block: Tauri visibility true → Store ask/always_allow；Store failure → visibility false → reread both；
 - compensation failure shows actual inconsistency, disables selector, and never claims rollback；
 - Ask/Always allow keep visibility true；
+- existing Store `block` + freshly restarted provider visibility true is reconciled back to false before the row becomes `synced`；
+- existing Store `ask|always_allow` + stale provider visibility false is reconciled back to true；
+- stop/start、provider crash restart and Desktop remount each trigger the same idempotent reconciliation；
 - connector stopped disables selectors but retains values；
 - policy write failure displays per-row error；
 - Block row remains visible with subdued style；
@@ -1835,9 +1892,9 @@ export type ToolPolicyRow = McpVisibleTool & {
 };
 ```
 
-On `refreshTools`, load Store policies by `connectorInstanceId`; migrate only missing records using annotations + visibility. If Store is unavailable, show `Ask` as effective fail-safe, mark error, and disable mutation rather than writing local truth.
+On `refreshTools`, load Store policies by `connectorInstanceId`; migrate only missing records using annotations + visibility. After migration/read, reconcile FastMCP visibility from Store before marking rows `synced`: `block -> enabled=false` and `ask|always_allow -> enabled=true`. FastMCP visibility is process-local, so call this reconciliation whenever a server snapshot transitions to `running`, after crash restart, and after Desktop/provider remount—not only after a user click. If Store is unavailable, show `Ask` as effective fail-safe, mark error, disable mutation and leave final execution fail-closed rather than writing local truth.
 
-Serialize policy changes per tool identity to prevent rapid clicks from interleaving compensation. After any error, reread both Store and visibility before updating UI.
+Serialize policy changes and restart reconciliation per tool identity to prevent rapid clicks from interleaving compensation. Reconciliation is idempotent and skips the Tauri call when visibility already matches. After any error, reread both Store and visibility before updating UI；a failed reconciliation remains `inconsistent` and is retried on the next refresh without changing the Store policy.
 
 - [ ] **Step 5: 用 segmented/radio 三态控件替换 switch**
 
@@ -1852,6 +1909,8 @@ Use immediate save; no page-level Save. Keep the connector lifecycle start/stop 
 - [ ] **Step 6: 锁住 Tauri 的窄 boolean visibility boundary**
 
 Rust command remains `set_mcp_tool_visibility(server_id, tool_name, enabled)`. Add tests proving no Rust struct or serialized file contains `manual`、`auto`、`skip`、`always_allow`、`ask`、grant、reviewer or decision. Tauri only applies `enabled=false` for Block and `enabled=true` for both other policies as requested by Desktop orchestration.
+
+Do not persist visibility in Tauri or the provider. A new FastMCP process starts from its registered tool set；Desktop Store reconciliation is the only restart replay path, while the Agent Server Store/final gate remains the safety authority during any temporary mismatch.
 
 Expose the Task 3 logical `uninstall_plugin` command through `commands.ts` and `McpServerManagerProvider`, typed as `{ serverId: string; connectorInstanceId: string }`. `PluginDetailsView` adds an explicit “卸载连接器” lifecycle action with confirmation. On success, use the returned old `connectorInstanceId` to call `deleteConnectorPolicies`; then reload catalog. If Store cleanup fails, the connector remains honestly uninstalled and the UI offers cleanup Retry—Tauri must not be asked to reinstall or restore policy state. A later install gets a new ID and therefore cannot inherit stale policies even before cleanup Retry succeeds.
 
@@ -1870,7 +1929,7 @@ cd D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem
 uv run --extra test python -m pytest -q tests/test_visibility_routes.py
 ```
 
-Expected: all commands exit 0；Block is absent from FastMCP `tools/list` while Ask/Always allow remain visible。
+Expected: all commands exit 0；Block is absent from FastMCP `tools/list` while Ask/Always allow remain visible, including after stop/start and simulated provider crash restart。
 
 - [ ] **Step 8: 提交连接器三态策略**
 
@@ -1892,8 +1951,9 @@ Before committing, inspect `git diff --cached --name-only` and unstage any unrel
 - Modify: `apps/desktop-host/src/assistant/approval/ApprovalDock.tsx`
 - Modify: `apps/desktop-host/src/assistant/interrupts/useResolvedLangGraphInterrupts.ts`
 - Modify: `apps/desktop-host/src/test/ApprovalRuntimeProvider.test.tsx`
-- Modify: `apps/desktop-host/src/test/LangChainInterruptPanel.test.tsx`
-- Modify: Agent integration tests under `apps/agent-server/tests/agent/`
+- Modify: `apps/desktop-host/src/test/ApprovalDock.test.tsx`
+- Modify: `apps/desktop-host/src/test/ThreadView.test.tsx`
+- Modify: `apps/agent-server/tests/agent/test_approval_hitl_integration.py`
 - Create: `docs/design/claude-tool-approval-visual-baseline.md`
 - Modify: `docs/architecture/windows-desktop-agent-core-loop.md`
 - Modify: `docs/current-architecture.md`
@@ -1926,7 +1986,10 @@ Cover:
 - app/provider remount loses unsent local choices but recovers true pending interrupt；
 - thread switch preserves in-process drafts keyed to checkpoint；
 - server reports resolved/new checkpoint → stale drafts removed；
-- two clients Resume same checkpoint → loser displays conflict, refreshes state, never resubmits tool；
+- two clients submit the same immutable `Command.resume` mapping with `multitaskStrategy: "reject"` → only the accepted Run executes the tool once；
+- the losing client handles 409/invalid-resolved interrupt by refreshing `threads.getState`, removes the draft only after the pending identity disappears, and never blindly retries the resolved call；
+- an accepted `Allow for this task` Resume produces one post-resume checkpoint containing both the merged task grant and human resolution, with no intermediate `updateState` checkpoint；
+- a recovered legacy pending interrupt whose tool name uses the obsolete adapter-prefixed identity is shown as a recoverable migration error and is never Resume-retargeted to a current tool；
 - mode/Search/model changes are blocked while pending；
 - checkpoint read failure shows recovery error, no fabricated card；
 - missing/illegal Resume stays pending。
@@ -1935,13 +1998,13 @@ Cover:
 
 ```powershell
 cd D:\AI\Opendesign\apps\desktop-host
-npm test -- src/test/ApprovalRuntimeProvider.test.tsx src/test/LangChainInterruptPanel.test.tsx src/test/ThreadView.test.tsx
+npm test -- src/test/ApprovalRuntimeProvider.test.tsx src/test/ApprovalDock.test.tsx src/test/ThreadView.test.tsx
 
 cd D:\AI\Opendesign\apps\agent-server
 uv run python -m pytest -q tests/agent/test_approval_hitl_integration.py
 ```
 
-Expected before fixes: at least recovery/conflict tests FAIL. Implement only checkpoint projection、draft invalidation and typed conflict refresh needed to make them pass; do not add a custom lock service or second message store.
+Expected before fixes: at least recovery/conflict tests FAIL. Implement only checkpoint projection、draft invalidation and official Run conflict refresh needed to make them pass；do not add a custom lock service、second message store or `updateState`-based CAS. The Agent integration test must inspect state/history and prove the accepted task-scoped approval is one atomic `Command(update=..., resume=...)` transition.
 
 - [ ] **Step 4: 执行 Desktop 视觉/无障碍验收**
 
@@ -2000,11 +2063,11 @@ Also verify reviewer provider failure enters Dock and never calls task model as 
 
 Document actual completed behavior and exact validation evidence:
 
-- `windows-desktop-agent-core-loop.md`: fifth Runtime Context field、middleware-contributed State/runtime Store ownership、per-batch official HITL delegation note、middleware order、Dock/Resume；
+- `windows-desktop-agent-core-loop.md`: fifth Runtime Context field、middleware-contributed State/runtime Store ownership、per-batch official HITL delegation note、middleware order、Dock/atomic `Command(update, resume)`、official Run reject concurrency；
 - `current-architecture.md`: only capabilities proven by tests/E2E；unrun RFEM cases remain explicitly unfinished；
 - `DEVELOPMENT_TESTING.md`: new targeted/full commands and E2E procedure；
 - `apps/agent-server/CONTEXT.md`: runtime approval policy、Store、dynamic MCP identity and no custom interrupt；
-- `apps/desktop-host/CONTEXT.md`: Composer mode、Dock、Store/Thread API projection、three-state connector settings。
+- `apps/desktop-host/CONTEXT.md`: Composer mode、Dock、Store/Thread API projection、task grant 不走 `updateState`、three-state connector settings 与 restart visibility replay。
 
 Do not update `python-environments.md` unless dependency/sync behavior actually changed. Create an ADR only if execution introduced a long-lived choice beyond the compatibility note already captured here.
 
@@ -2030,7 +2093,7 @@ Expected: no production matches. Generic assistant-ui dependency source under `n
 cd D:\AI\Opendesign
 git status --short
 git diff --check
-git add -- docs/design/claude-tool-approval-visual-baseline.md docs/architecture/windows-desktop-agent-core-loop.md docs/current-architecture.md docs/DEVELOPMENT_TESTING.md apps/agent-server/CONTEXT.md apps/desktop-host/CONTEXT.md apps/desktop-host/src/assistant/approval/ApprovalRuntimeProvider.tsx apps/desktop-host/src/assistant/approval/ApprovalDock.tsx apps/desktop-host/src/assistant/interrupts/useResolvedLangGraphInterrupts.ts apps/desktop-host/src/test/ApprovalRuntimeProvider.test.tsx apps/desktop-host/src/test/LangChainInterruptPanel.test.tsx apps/desktop-host/src/test/ThreadView.test.tsx apps/agent-server/tests/agent/test_approval_hitl_integration.py
+git add -- docs/design/claude-tool-approval-visual-baseline.md docs/architecture/windows-desktop-agent-core-loop.md docs/current-architecture.md docs/DEVELOPMENT_TESTING.md apps/agent-server/CONTEXT.md apps/desktop-host/CONTEXT.md apps/desktop-host/src/assistant/approval/ApprovalRuntimeProvider.tsx apps/desktop-host/src/assistant/approval/ApprovalDock.tsx apps/desktop-host/src/assistant/interrupts/useResolvedLangGraphInterrupts.ts apps/desktop-host/src/test/ApprovalRuntimeProvider.test.tsx apps/desktop-host/src/test/ApprovalDock.test.tsx apps/desktop-host/src/test/ThreadView.test.tsx apps/agent-server/tests/agent/test_approval_hitl_integration.py
 git add -u -- graphify-out
 git diff --cached --check
 git commit -m "docs: record approval verification evidence"
@@ -2050,6 +2113,10 @@ Before commit, inspect `git diff --cached --name-only` and unstage every unrelat
 - [ ] Reviewer is independently initialized as `deepseek-v4-flash` with thinking + `json_mode`, no temperature/tool_choice/fallback.
 - [ ] Block and connector unavailability fail closed at discovery and final execution gate.
 - [ ] Multiple actions/interrupt IDs produce one complete official Resume.
+- [ ] `Allow for this task` merges the grant and decisions into one `Command(update=..., resume=...)` and creates no intermediate `updateState` checkpoint.
+- [ ] Approval Resume uses official `multitaskStrategy: "reject"`; 409/already-resolved conflicts refresh server state and never rely on `updateState` as CAS.
+- [ ] Store policies are replayed to FastMCP visibility after normal start、crash restart and Desktop remount；a failed replay remains visibly inconsistent and fail-closed.
+- [ ] Legacy pending checkpoints with obsolete adapter-prefixed tool identities fail recoverably and are never silently retargeted.
 - [ ] Approval Dock is directly above Composer and is the only LangGraph approval UI.
 - [ ] `ToolFallback` contains no approval controls or Resume callbacks；`ToolGroup` remains the official consecutive-call grouping layer.
 - [ ] Awaiting approval leaves text input editable but locks every control that can start/change a Run.

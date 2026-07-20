@@ -2,15 +2,15 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-07-19
+Last Updated: 2026-07-20
 Scope: Desktop Host, Agent Server, MCP servers, assistant-ui
 
 本文档记录当前主线事实。系统收敛为四层：assistant-ui 交互层、Tauri 本地 MCP 控制面、LangGraph Agent Server、LangChain / Deep Agents / MCP 执行层。
 
 ## Knowledge-graph researcher
 
-- Agent Server 已实现同步 `knowledge-graph-researcher`：实时发现 Neo4j schema/index，使用已有 index 的 `Neo4jVector` 和受保护的 `GraphCypherQAChain` Text2Cypher。Neo4j 是内部只读资源，不是 MCP provider。
-- Desktop Host 通过现有 `@assistant-ui/react-langchain` runtime 识别标准 `task` tool call 与匹配的 `SubagentDiscoverySnapshot.id`，以内联卡片展示任务、消息、工具、Cypher、参数、结果、证据、分数、错误和总结；它不维护第二连接或私有子代理协议。
+- Agent Server 已实现同步 `knowledge-graph-researcher`：实时发现 Neo4j schema/index，使用已有 index 的 `Neo4jVector` 和受保护的 `GraphCypherQAChain` Text2Cypher。三个工具的结果均为有界 JSON evidence envelope；配置缺失与无效请求以不泄露连接细节的安全状态返回，Cypher 只读检查和只读 driver routing 同时生效。Neo4j 是内部只读资源，不是 MCP provider。
+- Desktop Host 通过现有 `@assistant-ui/react-langchain` runtime 识别标准 `task` tool call 与匹配的 `SubagentDiscoverySnapshot.id`，以内联卡片展示任务、消息、工具、Cypher、参数、结果、证据、分数、错误和总结。卡片直接渲染范围内 LangChain 消息，因此流式暂时未配对的工具结果不会中断 UI；它不维护第二连接或私有子代理协议。
 
 ## 当前完成度
 
@@ -26,7 +26,7 @@ Scope: Desktop Host, Agent Server, MCP servers, assistant-ui
 - Desktop 主消息的 reasoning 使用官方 `MessagePrimitive.GroupedParts` 组合，并在 `ReasoningRoot` 显式选择 `ghost` 视觉变体；它继续由 `streaming={running}` 驱动运行时自动展开、结束时自动折叠，且首次用户手动切换优先。该呈现选择不进入 LangGraph runtime、thread metadata、Agent Server 或 MCP 协议。
 - Desktop 历史会话直接按 `state_updated_at` 排序并以 20 条递增展示。`thread.custom.is_unread` 仅用于用户手动未读标记，更新时保留模型/Web Search custom 字段；普通列表和设置内“已归档任务”都复用 assistant-ui Thread Catalog 与 thread item runtime，不建立前端消息/Agent/Tauri 状态。重命名、归档、取消归档和永久删除均作用于同一 LangGraph thread metadata；删除或归档当前 thread 会转到新的会话。
 - Desktop renderer 的 User/Assistant 消息 Footer 使用 `MessagePrimitive.Root` 内的官方 `ActionBarPrimitive` 与 `BranchPickerPrimitive`：Assistant 直接显示复制、重新生成、导出 Markdown，User 直接显示复制、编辑，ActionBar 位于 BranchPicker 前。动作状态和可用性由 primitive/runtime 管理；`hideWhenSingleBranch` 隐藏单分支 picker，运行中 ActionBar 隐藏而真实多分支 picker 保持显示且切换按钮禁用。Desktop 不维护自定义消息动作或分支状态。
-- Desktop renderer 在新会话首轮提交时采纳 `@langchain/react` 自建的 LangGraph `thread_id`，并将 assistant-ui `remoteId` / `externalId` 绑定到同一个 id；不得在 `LangGraphThreadListAdapter.initialize()` 中为同一 UI 会话额外创建第二个 LangGraph thread。
+- Desktop renderer 由外层 official `useRemoteThreadListRuntime` 在新会话生成 UUID，并将它作为 assistant-ui `remoteId` / `externalId` 及 LangGraph `thread_id`；adapter 在第一次读取缺失 UUID 时以同一 id 幂等创建。嵌套 `useStreamRuntime` 不再自建或采纳另一个 thread，因此同一 UI 会话不会产生第二个 LangGraph thread。
 - Tauri Desktop Host 已作为本地 MCP server lifecycle 控制面，负责 RFEM MCP adapter 的 install/start/stop/health、端口、进程监督、stdout/stderr/lifecycle 日志采集和 FastMCP server-level visibility 切换。连接器页把每个原生工具显示为 `始终允许 / 询问 / 阻止`：策略保存在 Agent Server Store，Tauri 只执行由 Desktop 编排的 boolean visibility（`block -> false`，其余 -> `true`），不保存审批 mode、grant、reviewer 结果或 decision。
 - 第一方 RFEM MCP server 已迁到 `apps/mcp-providers/dlubal-rfem` 的 `dlubal_rfem_mcp` 包，使用包内入口 `python -m dlubal_rfem_mcp` 启动 FastMCP HTTP `/mcp`，并暴露官方最小闭环 3 个 tools：`health_check`、`inspect_rfem_api`、`run_rfem_script`；tools 带有 FastMCP annotations/tags，并提供本地 `/opendesign/visibility/tools` custom route。该 route 是 Desktop/Tauri 控制面快照，返回 provider 全量工具及 `enabled` 状态；实际 Agent 可见工具仍以 MCP `tools/list` 当前返回值为准。旧对象 CRUD / Pydantic schema tools 已移除，不是已完成能力。
 

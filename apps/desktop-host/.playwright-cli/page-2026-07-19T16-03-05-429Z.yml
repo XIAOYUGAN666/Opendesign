@@ -1,0 +1,147 @@
+- generic [ref=f6e3]:
+  - banner "窗口控制栏" [ref=f6e4]:
+    - generic [ref=f6e5]:
+      - button "折叠侧栏" [ref=f6e6]
+      - button "后退" [ref=f6e185]
+      - button "前进" [disabled]
+    - generic [ref=f6e7]:
+      - button "最小化" [ref=f6e8]
+      - button "最大化或还原" [ref=f6e10]
+      - button "关闭" [ref=f6e13]
+  - generic [ref=f6e17]:
+    - navigation "主导航" [ref=f6e19]:
+      - generic [ref=f6e20]:
+        - button "新建任务" [ref=f6e21]
+        - button "连接器" [ref=f6e24]
+        - generic [ref=f6e27]:
+          - button "历史记录" [expanded] [ref=f6e28]
+          - generic [ref=f6e32]:
+            - generic [ref=f6e675]:
+              - button "New Chat" [ref=f6e676]
+              - button "更多操作" [ref=f6e678]
+            - generic [ref=f6e680]:
+              - button "New Chat" [ref=f6e681]
+              - button "更多操作" [ref=f6e683]
+            - generic [ref=f6e685]:
+              - button "New Chat" [ref=f6e686]
+              - button "更多操作" [ref=f6e688]
+            - generic [ref=f6e690]:
+              - button "New Chat" [ref=f6e691]
+              - button "更多操作" [ref=f6e693]
+            - generic [ref=f6e695]:
+              - button "New Chat" [ref=f6e696]
+              - button "更多操作" [ref=f6e698]
+            - generic [ref=f6e700]:
+              - button "New Chat" [ref=f6e701]
+              - button "更多操作" [ref=f6e703]
+            - generic [ref=f6e705]:
+              - button "New Chat" [ref=f6e706]
+              - button "更多操作" [ref=f6e708]
+            - generic [ref=f6e710]:
+              - button "New Chat" [ref=f6e711]
+              - button "更多操作" [ref=f6e713]
+            - generic [ref=f6e715]:
+              - button "New Chat" [ref=f6e716]
+              - button "更多操作" [ref=f6e718]
+            - generic [ref=f6e720]:
+              - button "New Chat" [ref=f6e721]
+              - button "更多操作" [ref=f6e723]
+            - generic [ref=f6e725]:
+              - button "New Chat" [ref=f6e726]
+              - button "更多操作" [ref=f6e728]
+            - generic [ref=f6e730]:
+              - button "New Chat" [ref=f6e731]
+              - button "更多操作" [ref=f6e733]
+            - generic [ref=f6e735]:
+              - button "New Chat" [ref=f6e736]
+              - button "更多操作" [ref=f6e738]
+            - generic [ref=f6e740]:
+              - button "New Chat" [ref=f6e741]
+              - button "更多操作" [ref=f6e743]
+            - generic [ref=f6e745]:
+              - button "New Chat" [ref=f6e746]
+              - button "更多操作" [ref=f6e748]
+            - generic [ref=f6e750]:
+              - button "New Chat" [ref=f6e751]
+              - button "更多操作" [ref=f6e753]
+            - generic [ref=f6e755]:
+              - button "New Chat" [ref=f6e756]
+              - button "更多操作" [ref=f6e758]
+            - generic [ref=f6e760]:
+              - button "你好" [ref=f6e761]
+              - button "更多操作" [ref=f6e763]
+            - generic [ref=f6e765]:
+              - button "你好" [ref=f6e766]
+              - button "更多操作" [ref=f6e768]
+            - generic [ref=f6e770]:
+              - button "你看看到dlubal rfme软件正在运行吗？" [ref=f6e771]
+              - button "更多操作" [ref=f6e773]
+            - button "展开显示" [ref=f6e182]
+      - button "设置" [ref=f6e45]
+    - generic [ref=f6e47]:
+      - generic [ref=f6e48]:
+        - generic [ref=f6e53]:
+          - generic [ref=f6e490]:
+            - paragraph [ref=f6e494]: 请委派 knowledge-graph-researcher，只读列出 Neo4j 图谱索引，然后用一句话总结。
+            - generic [ref=f6e496]:
+              - generic [ref=f6e497]:
+                - generic [ref=f6e628]:
+                  - button "Reasoning" [ref=f6e630]
+                  - generic [ref=f6e642]:
+                    - button "1 tool call" [expanded] [active] [ref=f6e643]
+                    - button "knowledge-graph-researcher complete · 11353ms" [ref=f6e778]:
+                      - generic [ref=f6e779]: knowledge-graph-researcher
+                      - generic [ref=f6e780]: complete · 11353ms
+                  - button "Reasoning" [ref=f6e648]
+                - paragraph [ref=f6e662]:
+                  - text: 该 Neo4j 数据库共有 8 个索引：2 个全文索引（
+                  - code [ref=f6e663]: entities
+                  - text: 覆盖 200+ 实体标签的
+                  - code [ref=f6e664]: id
+                  - text: /
+                  - code [ref=f6e665]: description
+                  - text: ，
+                  - code [ref=f6e666]: keyword
+                  - text: 覆盖
+                  - code [ref=f6e667]: Chunk
+                  - text: 的
+                  - code [ref=f6e668]: text
+                  - text: ）、3 个向量索引（
+                  - code [ref=f6e669]: entity_vector
+                  - text: 、
+                  - code [ref=f6e670]: community_vector
+                  - text: 、
+                  - code [ref=f6e671]: vector
+                  - text: 均为 1536 维 COSINE 相似度）、2 个 LOOKUP 索引（分别覆盖所有节点和所有关系），以及 1 个社区全文索引（
+                  - code [ref=f6e672]: community_keyword
+                  - text: 覆盖
+                  - code [ref=f6e673]: __Community__
+                  - text: 的
+                  - code [ref=f6e674]: summary
+                  - text: ），全面支持实体语义搜索、文本全文检索和向量相似度检索。
+              - generic [ref=f6e782]:
+                - button "复制" [ref=f6e783]
+                - button "重新生成" [ref=f6e785]
+                - button "导出 Markdown" [ref=f6e787]
+          - generic [ref=f6e58]:
+            - textbox "消息输入" [ref=f6e59]:
+              - /placeholder: 输入消息...
+            - generic [ref=f6e60]:
+              - generic [ref=f6e61]:
+                - button "Add Attachment" [ref=f6e62]
+                - generic [ref=f6e65]:
+                  - button "审批模式：Auto" [ref=f6e67]: Auto
+                  - button "搜索" [ref=f6e70]
+              - generic [ref=f6e74]:
+                - combobox [ref=f6e76]:
+                  - generic [ref=f6e77]:
+                    - generic [ref=f6e79]: DeepSeek V4 Flash
+                    - generic [ref=f6e80]: High
+                - button "发送" [disabled]
+        - button "展开任务状态栏" [ref=f6e81]
+      - complementary:
+        - generic:
+          - generic:
+            - generic:
+              - button:
+                - generic: 任务进度

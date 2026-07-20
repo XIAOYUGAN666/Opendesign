@@ -56,7 +56,6 @@ type LangGraphThreadListAdapterOptions = {
   apiUrl?: string;
   assistantId: string;
   client?: LangGraphThreadListClient;
-  consumePendingLangGraphThreadId?: () => string | undefined;
   pageSize?: number;
 };
 
@@ -85,6 +84,12 @@ function parseOffset(cursor: string | undefined): number {
   return Number.isFinite(offset) && offset >= 0 ? offset : 0;
 }
 
+function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+    value,
+  );
+}
+
 function toRemoteThreadMetadata(
   thread: LangGraphThreadListThread,
 ): RemoteThreadMetadata {
@@ -109,24 +114,6 @@ function createInitialMetadata(assistantId: string): Record<string, unknown> {
   return {
     [OPENDESIGN_THREAD_METADATA_KEY]: true,
     assistant_id: assistantId,
-  };
-}
-
-async function adoptExistingThread(
-  client: LangGraphThreadListClient,
-  threadId: string,
-  assistantId: string,
-) {
-  await client.threads.create({
-    graphId: assistantId,
-    ifExists: "do_nothing",
-    metadata: createInitialMetadata(assistantId),
-    threadId,
-  });
-  await updateThreadMetadata(client, threadId, () => {});
-  return {
-    externalId: threadId,
-    remoteId: threadId,
   };
 }
 
@@ -201,7 +188,6 @@ export function createLangGraphThreadListAdapter({
   apiUrl,
   assistantId,
   client,
-  consumePendingLangGraphThreadId,
   pageSize = DEFAULT_PAGE_SIZE,
 }: LangGraphThreadListAdapterOptions): RemoteThreadListAdapter {
   const langGraphClient =
@@ -227,15 +213,6 @@ export function createLangGraphThreadListAdapter({
       };
     },
     async initialize() {
-      const pendingLangGraphThreadId = consumePendingLangGraphThreadId?.();
-      if (pendingLangGraphThreadId) {
-        return adoptExistingThread(
-          langGraphClient,
-          pendingLangGraphThreadId,
-          assistantId,
-        );
-      }
-
       const thread = await langGraphClient.threads.create({
         graphId: assistantId,
         metadata: createInitialMetadata(assistantId),
@@ -246,7 +223,19 @@ export function createLangGraphThreadListAdapter({
       };
     },
     async fetch(threadId) {
-      return toRemoteThreadMetadata(await langGraphClient.threads.get(threadId));
+      try {
+        return toRemoteThreadMetadata(await langGraphClient.threads.get(threadId));
+      } catch (error) {
+        if (!isUuid(threadId)) throw error;
+
+        const thread = await langGraphClient.threads.create({
+          graphId: assistantId,
+          ifExists: "do_nothing",
+          metadata: createInitialMetadata(assistantId),
+          threadId,
+        });
+        return toRemoteThreadMetadata(thread);
+      }
     },
     async rename(remoteId, title) {
       await updateThreadMetadata(langGraphClient, remoteId, (metadata) => {

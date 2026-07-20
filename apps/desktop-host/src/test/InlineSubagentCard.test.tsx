@@ -22,6 +22,9 @@ describe("InlineSubagentCard", () => {
     await user.click(trigger);
     rerender(<InlineSubagentCard subagent={snapshot("complete")} taskStatus={{ type: "complete" }}><div>full trace</div></InlineSubagentCard>);
     expect(trigger).toHaveAttribute("aria-expanded", "true");
+    rerender(<InlineSubagentCard subagent={snapshot("error")} taskStatus={{ type: "incomplete", reason: "error", error: "query failed" }}><div>full trace</div></InlineSubagentCard>);
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getAllByText("full trace")).toHaveLength(1);
   });
   it("keeps error and cancelled cards open", () => {
     const { rerender } = render(<InlineSubagentCard subagent={snapshot("error")} taskStatus={{ type: "incomplete", reason: "error", error: "query failed" }}><div>error trace</div></InlineSubagentCard>);

@@ -31,7 +31,7 @@ OpenDesign 采用“**Claude 对齐的审批体验，OpenDesign 自有的官方�
 
 替代只针对冲突的工具审批语义，不删除或废弃以下官方基础设施：
 
-- LangGraph checkpoint、interrupt、`Command(resume=...)` 和 assistant-ui `respondAll`；
+- LangGraph checkpoint、interrupt、`Command(resume=...)` 和 assistant-ui LangGraph runtime；审批 Dock 使用锁定版本公开的 `useLangChainSubmit` 提交一个 `Command(resume=..., update=...)`；
 - assistant-ui `MessagePrimitive.GroupedParts` 与 `ToolGroup` 的连续工具调用分组；
 - 本地可定制的 `ToolFallback` 对工具名、参数、执行中、成功、失败、取消和结果的展示；
 - 既有 LangGraph runtime、消息仓库和 Tool UI 注册机制。
@@ -165,7 +165,7 @@ Approval Dock 紧贴 Composer 上边缘，并与输入框主体保持同一视�
 |---|---|---|
 | Deny | 无 | `reject` |
 | Allow once | 无 | `approve` |
-| Allow for this task | 先写当前 Thread 的 task grant | `approve` |
+| Allow for this task | 在同一次官方 Resume 的 `Command(update=...)` 中原子合并当前 Thread 的 task grant | `approve` |
 | Allow for all tasks | 先写 Store，将该工具策略改为 `always_allow` | `approve` |
 
 `Deny` 只拒绝当前调用，不等价于 `Block`。用户要长期禁止某工具，应到连接器设置页选择 `Block`。
@@ -193,9 +193,10 @@ Approval Dock 紧贴 Composer 上边缘，并与输入框主体保持同一视�
 - 单卡在用户选择后立即提交。
 - 多卡在最后一个未决定卡片被选择时自动提交，不增加 `Continue` 按钮。
 - 提交时按原 action 顺序构造完整 `decisions` 列表；不得逐卡调用 Resume。
-- 如果同一 checkpoint 有多个 interrupt ID，使用一次 `respondAll` / resume mapping，并为每个 interrupt ID 提交其完整 decision 列表。
-- `Allow for this task` 和 `Allow for all tasks` 必须先完成对应持久化，再把该卡记为可提交的 `approve`。持久化失败时该卡保持未决定，并展示就地错误。
-- Resume 传输失败时保留全部本地选择和服务器 pending interrupt，提供“Retry”作为传输重试操作。Retry 不是第五种审批决定。
+- 如果同一 checkpoint 有多个 interrupt ID，使用一次官方 `Command(resume=resume_by_interrupt_id, update=...)` 提交；每个 interrupt ID 的值都包含其按原 action 顺序构造的完整 decision 列表，不得逐个 Resume。
+- `Allow for this task` 不先调用 `threads.updateState`。Desktop 从当前 checkpoint projection 合并 task grants，并把合并后的值放进同一次 Resume 的 `Command(update=...)`；task grant、人工 decision 和恢复执行因此只产生一个新 checkpoint，没有中间 checkpoint 或 time-travel fork。
+- `Allow for all tasks` 必须先完成 Store 写入，才把该卡标记为可提交的 `approve`。Store 写入失败时该卡保持未决定并展示就地错误。
+- Resume 使用官方 Run/submit transport 的 `multitask_strategy="reject"`。传输失败或服务器返回 conflict 时保留全部本地选择和服务器 pending interrupt，提供“Retry”作为传输重试操作；Retry 不是第五种审批决定，也不得重建 tool call。
 - 切换任务时，应用进程内保留尚未提交的本地选择；应用重启可以丢失这些尚未提交的选择，但必须从服务器 checkpoint 恢复真实 pending interrupt。
 
 ### 6.6 系统保留动作的卡片行为
@@ -366,7 +367,7 @@ Always allow | Ask | Block
 ("opendesign", "approval", "tools", connector_instance_id)
 ```
 
-任务删除时，删除其 checkpoint、任务 grants 和 pending interrupt，但不删除全局工具策略。连接器实例卸载成功后，由 Desktop 调用 Agent Server 的官方 Store/state API 清理该实例的跨任务策略和仍可定位的任务 grant；Tauri 只报告卸载生命周期结果，不实现策略逻辑。
+任务删除时，删除其 checkpoint、任务 grants 和 pending interrupt，但不删除全局工具策略。连接器实例卸载成功后，由 Desktop 删除该实例的跨任务 Store 策略；历史 Thread 中引用旧 `connector_instance_id` 的 task grant 因实例 ID 轮换而立即失效，不批量调用 `threads.updateState` 改写历史 checkpoint。失效记录随 Thread 删除或后续独立 GC 清理。Tauri 只报告卸载生命周期结果，不实现策略逻辑。
 
 ### 10.2 建议数据形态
 
@@ -616,16 +617,17 @@ class ReviewDecision(BaseModel):
 |---|---|
 | 连接器关闭、卸载或健康未知 | 不执行；展示连接器不可用 |
 | 工具策略 Store 不可用 | 不承认持久 grant；有效策略按 `Ask`，需要时转人工 |
-| 保存 task/global grant 失败 | 卡片保持未决定，不 Resume |
+| 保存 global grant 失败 | 卡片保持未决定，不 Resume |
+| task grant + Resume 原子提交失败 | 不承认 task grant、不执行工具；保留本地选择和服务器 pending interrupt |
 | 审查模型 timeout/provider error/空 JSON/解析失败 | `REVIEW_FAILURE`，转人工，不回退 |
 | checkpoint 读取失败 | 展示恢复错误，不伪造 pending 卡片 |
 | Resume payload 缺失/非法 | 明确报错，不静默解释为 reject |
 | Resume 网络失败 | 保留本地选择，允许 Retry，不重建 tool call |
 | 应用重启 | 从同一 Thread checkpoint 恢复 pending interrupt |
 | 审批后工具被改为 Block | 最终门禁阻止执行 |
-| 两个窗口操作同一任务 | 服务器 checkpoint/version 冲突为准；失败窗口刷新状态，不重复执行 |
+| 两个窗口操作同一任务 | Resume Run 使用官方 `multitask_strategy="reject"`；失败窗口处理 409/已解决 interrupt，刷新当前 state，不再次提交已解决调用 |
 
-同一 Thread 同一时刻只允许一个活跃 Run。Desktop 等待 interrupt 时禁止启动第二个 Run；Agent Server 继续依赖官方并发和 checkpoint 语义拒绝冲突，不引入自研锁服务。
+同一 Thread 同一时刻只允许一个活跃 Run。Desktop 等待 interrupt 时禁止启动第二个普通 Run；审批 Resume 通过一次 `Command(resume=..., update=...)` 启动，并显式使用官方 `multitask_strategy="reject"`。`threads.updateState(checkpoint=...)` 只会创建新 checkpoint，不得被当作 CAS、锁或并发冲突来源；不引入自研锁服务。
 
 ## 14. 迁移策略
 
@@ -653,6 +655,7 @@ class ReviewDecision(BaseModel):
 - 进入 `Block`：先把 Agent Server Store 写为 `block`，再由 Tauri 隐藏工具；第二步失败时尝试恢复旧 Store 值，并按服务器最终可读状态刷新 UI。
 - 从 `Block` 恢复：先由 Tauri 暴露工具，再把 Store 写为 `ask` 或 `always_allow`；在第二步完成前，Agent Server 最终门禁仍按旧 `block` 阻止执行。第二步失败时重新隐藏工具并恢复 UI。
 - 任一步骤失败都显示该工具行错误；若补偿操作也失败，UI 不假装已回滚，而是重新读取 Store 和 visibility，展示实际状态并禁止该工具执行，直到两侧重新一致。
+- FastMCP visibility 是进程内执行状态。连接器每次进入 `running`、崩溃重启或 Desktop 重新连接后，Desktop 必须以 Store 为事实源重放 visibility：`block` 强制隐藏，`ask/always_allow` 强制可见。重放失败时标记该工具不一致并重试；Agent Server 最终门禁仍按 Store fail-closed。
 
 ### 14.3 首次安装
 
@@ -668,7 +671,7 @@ class ReviewDecision(BaseModel):
 
 - Composer 模式选择器及顺序调整；
 - Approval Dock 和卡片状态；
-- 多 interrupt 完整 decision 收集与官方 respond/respondAll；
+- 多 interrupt 完整 decision 收集，以及一次官方 `useLangChainSubmit` / `Command(resume=..., update=...)`；
 - 删除顶部 raw interrupt panel 与 `ToolFallback` 消息内审批动作，确保 Dock 是唯一 LangGraph 审批入口；
 - 保留 `GroupedParts` / `ToolGroup` 分组和 `ToolFallback` 执行展示，并增加 Auto/Skip/Blocked/Denied 简洁记录；
 - RFEM 连接器每工具三态设置；
@@ -678,7 +681,7 @@ class ReviewDecision(BaseModel):
 
 - `apps/desktop-host/src/tools/ComposerToolBar.tsx`
 - `apps/desktop-host/src/assistant/ThreadView.tsx`
-- `apps/desktop-host/src/assistant/interrupts/LangChainInterruptPanel.tsx`
+- 删除现有 `apps/desktop-host/src/assistant/interrupts/LangChainInterruptPanel.tsx`，不保留第二审批入口
 - `apps/desktop-host/src/components/assistant-ui/thread.tsx`
 - `apps/desktop-host/src/components/assistant-ui/tool-fallback.tsx`
 - `apps/desktop-host/src/plugins/PluginDetailsView.tsx`
@@ -763,7 +766,7 @@ class ReviewDecision(BaseModel):
 - reject 继续 Run 但不执行被拒工具；
 - approve/reject mixed Resume 原子写入对应 `HumanApprovalResolution`，重复恢复不重复追加；
 - checkpoint 恢复、非法 Resume 和并发 Run 冲突；
-- `Allow for this task/all tasks` 的“先持久化，后 Resume”。
+- `Allow for this task` 的 task grant 与 decision 在一个 `Command(update=..., resume=...)` 中原子提交；`Allow for all tasks` 先写 Store，再 Resume。
 
 ### 17.3 Desktop 测试
 
@@ -784,7 +787,7 @@ class ReviewDecision(BaseModel):
 ### 17.4 MCP / Tauri 测试
 
 - 旧 visibility 到新三态的幂等迁移；
-- Block 隐藏工具，Ask/Always allow 保持可见；
+- Block 隐藏工具，Ask/Always allow 保持可见，并在 MCP stop/start、崩溃重启和 Desktop 重连后按 Store 重放；
 - 稳定 connector instance ID 跨重启/升级保持、重装改变；
 - 卸载后策略清理调用的边界；
 - Tauri 不保存模式、grant、reviewer 结果或审批 decision。

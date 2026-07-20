@@ -29,3 +29,6 @@ dev = [
 testpaths = ["tests"]
 pythonpath = ["."]
 asyncio_mode = "auto"
+markers = [
+  "live_knowledge_graph: requires local Neo4j plus real DeepSeek and OpenAI credentials",
+]

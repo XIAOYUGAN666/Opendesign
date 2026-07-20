@@ -67,4 +67,4 @@ _Avoid_: 已完成 artifact pipeline、默认 Agent 输出
 
 ## Implemented Knowledge Research
 
-- `knowledge-graph-researcher` 已作为同步 Dictionary-based 子代理注册。它以固定 `deepseek-v4-flash`、`text-embedding-3-small` 和三个只读知识图谱 tools 直接读取内部 Neo4j；结果作为主 Agent 的补充知识。Agent Server 通过既有 LangGraph stream 暴露标准子代理/工具运行数据，但不得序列化凭据、API key、环境变量或数据库连接对象。
+- `knowledge-graph-researcher` 已作为同步 Dictionary-based 子代理注册。它以固定 `deepseek-v4-flash`、`text-embedding-3-small` 和三个只读知识图谱 tools 直接读取内部 Neo4j；结果作为主 Agent 的补充知识。每个 tool 都返回有界 JSON evidence envelope（`status`、`operation`、`fingerprint`、`data`、`error`、`truncated`、`counts`）：缺少连接配置或请求不合法时以安全的 `unavailable` / `invalid_request` 返回，意外程序错误仍向上抛出。Cypher 仅允许只读查询，并以只读路由执行；不得序列化凭据、API key、环境变量或数据库连接对象。

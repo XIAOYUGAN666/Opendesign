@@ -7,6 +7,9 @@ const mocks = vi.hoisted(() => ({
   createLangGraphThreadListAdapter: vi.fn((_options: unknown) => ({
     adapter: "langgraph-thread-list",
   })),
+  useRemoteThreadListRuntime: vi.fn((options: { runtimeHook: () => unknown }) =>
+    options.runtimeHook(),
+  ),
   useStreamRuntime: vi.fn((_options: unknown) => ({ runtime: "langchain" })),
   Tools: vi.fn((_options: unknown) => ({ tools: "subagent-toolkit" })),
   useAui: vi.fn((_options: unknown) => ({ aui: "configured" })),
@@ -17,6 +20,8 @@ vi.mock("@assistant-ui/react", () => ({
     <div data-aui={aui ? "present" : "missing"} data-runtime={runtime ? "present" : "missing"}>{children}</div>
   ),
   Tools: (args: unknown) => mocks.Tools(args),
+  useRemoteThreadListRuntime: (args: { runtimeHook: () => unknown }) =>
+    mocks.useRemoteThreadListRuntime(args),
   useAui: (args: unknown) => mocks.useAui(args),
 }));
 
@@ -48,13 +53,17 @@ describe("RuntimeProvider", () => {
     expect(mocks.createLangGraphThreadListAdapter).toHaveBeenCalledWith({
       apiUrl: "http://127.0.0.1:2024",
       assistantId: "agent",
-      consumePendingLangGraphThreadId: expect.any(Function),
+    });
+    expect(mocks.useRemoteThreadListRuntime).toHaveBeenCalledWith({
+      adapter: { adapter: "langgraph-thread-list" },
+      runtimeHook: expect.any(Function),
+      threadId: expect.stringMatching(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+      ),
     });
     expect(mocks.useStreamRuntime).toHaveBeenCalledWith({
       apiUrl: "http://127.0.0.1:2024",
       assistantId: "agent",
-      onThreadId: expect.any(Function),
-      unstable_threadListAdapter: { adapter: "langgraph-thread-list" },
     });
     expect(mocks.Tools).toHaveBeenCalledWith({ toolkit: { toolkit: "subagents" } });
     expect(mocks.useAui).toHaveBeenCalledWith({ tools: { tools: "subagent-toolkit" } });
@@ -62,25 +71,17 @@ describe("RuntimeProvider", () => {
     expect(document.querySelector("[data-approval-runtime='present']")).toBeInTheDocument();
   });
 
-  it("passes stream-created LangGraph thread ids to the thread list adapter", () => {
+  it("lets the thread list adapter establish the canonical LangGraph thread", () => {
     render(
       <RuntimeProvider>
         <span>child</span>
       </RuntimeProvider>,
     );
 
-    const runtimeOptions = mocks.useStreamRuntime.mock.calls[0]?.[0] as {
-      onThreadId?: (threadId: string) => void;
-    };
-    const adapterOptions = mocks.createLangGraphThreadListAdapter.mock.calls[0]?.[0] as {
-      consumePendingLangGraphThreadId?: () => string | undefined;
-    };
-
-    runtimeOptions.onThreadId?.("stream-created-thread-id");
-
-    expect(adapterOptions.consumePendingLangGraphThreadId?.()).toBe(
-      "stream-created-thread-id",
-    );
-    expect(adapterOptions.consumePendingLangGraphThreadId?.()).toBeUndefined();
+    const runtimeOptions = mocks.useStreamRuntime.mock.calls[0]?.[0] as Record<
+      string,
+      unknown
+    >;
+    expect(runtimeOptions).not.toHaveProperty("onThreadId", "threadId");
   });
 });

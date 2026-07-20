@@ -1,0 +1,110 @@
+- generic [ref=f1e3]:
+  - banner "窗口控制栏" [ref=f1e4]:
+    - generic [ref=f1e5]:
+      - button "折叠侧栏" [ref=f1e6]
+      - button "后退" [ref=f1e183]
+      - button "前进" [disabled]
+    - generic [ref=f1e7]:
+      - button "最小化" [ref=f1e8]
+      - button "最大化或还原" [ref=f1e10]
+      - button "关闭" [ref=f1e13]
+  - generic [ref=f1e17]:
+    - navigation "主导航" [ref=f1e19]:
+      - generic [ref=f1e20]:
+        - button "新建任务" [ref=f1e21]
+        - button "连接器" [ref=f1e24]
+        - generic [ref=f1e27]:
+          - button "历史记录" [expanded] [ref=f1e28]
+          - generic [ref=f1e32]:
+            - generic [ref=f1e488]:
+              - button "New Chat" [ref=f1e489]
+              - button "更多操作" [ref=f1e491]
+            - generic [ref=f1e493]:
+              - button "New Chat" [ref=f1e494]
+              - button "更多操作" [ref=f1e496]
+            - generic [ref=f1e498]:
+              - button "New Chat" [ref=f1e499]
+              - button "更多操作" [ref=f1e501]
+            - generic [ref=f1e503]:
+              - button "New Chat" [ref=f1e504]
+              - button "更多操作" [ref=f1e506]
+            - generic [ref=f1e508]:
+              - button "New Chat" [ref=f1e509]
+              - button "更多操作" [ref=f1e511]
+            - generic [ref=f1e513]:
+              - button "New Chat" [ref=f1e514]
+              - button "更多操作" [ref=f1e516]
+            - generic [ref=f1e518]:
+              - button "New Chat" [ref=f1e519]
+              - button "更多操作" [ref=f1e521]
+            - generic [ref=f1e523]:
+              - button "New Chat" [ref=f1e524]
+              - button "更多操作" [ref=f1e526]
+            - generic [ref=f1e528]:
+              - button "New Chat" [ref=f1e529]
+              - button "更多操作" [ref=f1e531]
+            - generic [ref=f1e533]:
+              - button "New Chat" [ref=f1e534]
+              - button "更多操作" [ref=f1e536]
+            - generic [ref=f1e538]:
+              - button "New Chat" [ref=f1e539]
+              - button "更多操作" [ref=f1e541]
+            - generic [ref=f1e543]:
+              - button "New Chat" [ref=f1e544]
+              - button "更多操作" [ref=f1e546]
+            - generic [ref=f1e548]:
+              - button "你好" [ref=f1e549]
+              - button "更多操作" [ref=f1e551]
+            - generic [ref=f1e553]:
+              - button "你好" [ref=f1e554]
+              - button "更多操作" [ref=f1e556]
+            - generic [ref=f1e558]:
+              - button "你看看到dlubal rfme软件正在运行吗？" [ref=f1e559]
+              - button "更多操作" [ref=f1e561]
+            - generic [ref=f1e563]:
+              - button "你现在打开dlubal rfme新建一个1米长的工字钢梁" [ref=f1e564]
+              - button "更多操作" [ref=f1e566]
+            - generic [ref=f1e568]:
+              - button "你现在能否连接dlubal rfem？" [ref=f1e569]
+              - button "更多操作" [ref=f1e571]
+            - generic [ref=f1e573]:
+              - button "New Chat" [ref=f1e574]
+              - button "更多操作" [ref=f1e576]
+            - generic [ref=f1e578]:
+              - button "你现在有dlubal rfme的mcp工具吗？" [ref=f1e579]
+              - button "更多操作" [ref=f1e581]
+            - generic [ref=f1e583]:
+              - button "你好" [ref=f1e584]
+              - button "更多操作" [ref=f1e586]
+            - button "展开显示" [ref=f1e182]
+      - button "设置" [ref=f1e45]
+    - generic [ref=f1e47]:
+      - generic [ref=f1e48]:
+        - generic [ref=f1e53]:
+          - generic [ref=f1e588]:
+            - paragraph [ref=f1e592]: 请使用 knowledge-graph-researcher，只读检查当前知识图谱能力并返回摘要。
+            - status [ref=f1e596]:
+              - generic [ref=f1e597]: 助手正在连接
+          - generic [ref=f1e58]:
+            - textbox "消息输入" [active] [ref=f1e59]:
+              - /placeholder: 输入消息...
+            - generic [ref=f1e60]:
+              - generic [ref=f1e61]:
+                - button "Add Attachment" [disabled]
+                - generic [ref=f1e65]:
+                  - generic [ref=f1e66]:
+                    - button "审批模式：Auto" [disabled]: Auto
+                  - button "搜索" [disabled] [ref=f1e70]
+              - generic [ref=f1e74]:
+                - combobox [disabled] [ref=f1e76]:
+                  - generic [ref=f1e77]:
+                    - generic [ref=f1e79]: DeepSeek V4 Flash
+                    - generic [ref=f1e80]: High
+                - button "停止生成" [ref=f1e625]
+        - button "展开任务状态栏" [ref=f1e81]
+      - complementary:
+        - generic:
+          - generic:
+            - generic:
+              - button:
+                - generic: 任务进度

@@ -1,0 +1,106 @@
+- generic [ref=e3]:
+  - banner "窗口控制栏" [ref=e4]:
+    - generic [ref=e5]:
+      - button "折叠侧栏" [ref=e6]
+      - button "后退" [ref=e535]
+      - button "前进" [disabled]
+    - generic [ref=e7]:
+      - button "最小化" [ref=e8]
+      - button "最大化或还原" [ref=e10]
+      - button "关闭" [ref=e13]
+  - generic [ref=e17]:
+    - navigation "主导航" [ref=e19]:
+      - generic [ref=e20]:
+        - button "新建任务" [active] [ref=e21]
+        - button "连接器" [ref=e24]
+        - generic [ref=e27]:
+          - button "历史记录" [expanded] [ref=e28]
+          - generic [ref=e32]:
+            - generic [ref=e536]:
+              - button "New Chat" [ref=e537]
+              - button "更多操作" [ref=e539]
+            - generic [ref=e541]:
+              - button "New Chat" [ref=e542]
+              - button "更多操作" [ref=e544]
+            - generic [ref=e546]:
+              - button "New Chat" [ref=e547]
+              - button "更多操作" [ref=e549]
+            - generic [ref=e551]:
+              - button "New Chat" [ref=e552]
+              - button "更多操作" [ref=e554]
+            - generic [ref=e556]:
+              - button "New Chat" [ref=e557]
+              - button "更多操作" [ref=e559]
+            - generic [ref=e561]:
+              - button "New Chat" [ref=e562]
+              - button "更多操作" [ref=e564]
+            - generic [ref=e566]:
+              - button "New Chat" [ref=e567]
+              - button "更多操作" [ref=e569]
+            - generic [ref=e571]:
+              - button "New Chat" [ref=e572]
+              - button "更多操作" [ref=e574]
+            - generic [ref=e576]:
+              - button "New Chat" [ref=e577]
+              - button "更多操作" [ref=e579]
+            - generic [ref=e581]:
+              - button "New Chat" [ref=e582]
+              - button "更多操作" [ref=e584]
+            - generic [ref=e586]:
+              - button "你好" [ref=e587]
+              - button "更多操作" [ref=e589]
+            - generic [ref=e591]:
+              - button "你好" [ref=e592]
+              - button "更多操作" [ref=e594]
+            - generic [ref=e596]:
+              - button "你看看到dlubal rfme软件正在运行吗？" [ref=e597]
+              - button "更多操作" [ref=e599]
+            - generic [ref=e601]:
+              - button "你现在打开dlubal rfme新建一个1米长的工字钢梁" [ref=e602]
+              - button "更多操作" [ref=e604]
+            - generic [ref=e606]:
+              - button "你现在能否连接dlubal rfem？" [ref=e607]
+              - button "更多操作" [ref=e609]
+            - generic [ref=e611]:
+              - button "New Chat" [ref=e612]
+              - button "更多操作" [ref=e614]
+            - generic [ref=e616]:
+              - button "你现在有dlubal rfme的mcp工具吗？" [ref=e617]
+              - button "更多操作" [ref=e619]
+            - generic [ref=e621]:
+              - button "你好" [ref=e622]
+              - button "更多操作" [ref=e624]
+            - generic [ref=e626]:
+              - button "你现在有dlubal rfem的mcp工具吗？" [ref=e627]
+              - button "更多操作" [ref=e629]
+            - generic [ref=e631]:
+              - button "现在你能看到dlubal-rfem的mcp工具吗？" [ref=e632]
+              - button "更多操作" [ref=e634]
+            - button "展开显示" [ref=e182]
+      - button "设置" [ref=e45]
+    - generic [ref=e47]:
+      - generic [ref=e48]:
+        - generic [ref=e53]:
+          - heading "今天要处理什么？" [level=1] [ref=e637]
+          - generic [ref=e58]:
+            - textbox "消息输入" [ref=e59]:
+              - /placeholder: 输入消息...
+            - generic [ref=e60]:
+              - generic [ref=e61]:
+                - button "Add Attachment" [ref=e62]
+                - generic [ref=e65]:
+                  - button "审批模式：Auto" [ref=e67]: Auto
+                  - button "搜索" [ref=e70]
+              - generic [ref=e74]:
+                - combobox [ref=e76]:
+                  - generic [ref=e77]:
+                    - generic [ref=e79]: DeepSeek V4 Flash
+                    - generic [ref=e80]: High
+                - button "发送" [disabled]
+        - button "展开任务状态栏" [ref=e81]
+      - complementary:
+        - generic:
+          - generic:
+            - generic:
+              - button:
+                - generic: 任务进度

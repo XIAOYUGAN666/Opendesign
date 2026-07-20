@@ -139,28 +139,19 @@ describe("createLangGraphThreadListAdapter", () => {
     });
   });
 
-  it("adopts the LangGraph thread self-created by the stream runtime", async () => {
+  it("creates a missing UUID thread when a new task switches to it", async () => {
+    const threadId = "2d9d7687-d251-4e9c-9a29-d0d3c551b0a5";
     const client = createClient({
-      fetchedThread: langGraphThread({
-        threadId: "stream-created-thread-id",
-        metadata: {
-          graph_id: "agent",
-          title: "Existing streamed chat",
-        },
-      }),
+      createdThread: langGraphThread({ threadId }),
     });
-    const consumePendingLangGraphThreadId = vi.fn(
-      () => "stream-created-thread-id",
-    );
+    client.threads.get.mockRejectedValueOnce(new Error("HTTP 404: not found"));
     const adapter = createLangGraphThreadListAdapter({
       assistantId: "agent",
       client,
-      consumePendingLangGraphThreadId,
     });
 
-    const result = await adapter.initialize("local-thread-id");
+    const result = await adapter.fetch(threadId);
 
-    expect(consumePendingLangGraphThreadId).toHaveBeenCalledOnce();
     expect(client.threads.create).toHaveBeenCalledWith({
       graphId: "agent",
       ifExists: "do_nothing",
@@ -168,23 +159,12 @@ describe("createLangGraphThreadListAdapter", () => {
         [OPENDESIGN_THREAD_METADATA_KEY]: true,
         assistant_id: "agent",
       },
-      threadId: "stream-created-thread-id",
+      threadId,
     });
-    expect(client.threads.get).toHaveBeenCalledWith("stream-created-thread-id");
-    expect(client.threads.update).toHaveBeenCalledWith(
-      "stream-created-thread-id",
-      {
-        metadata: {
-          [OPENDESIGN_THREAD_METADATA_KEY]: true,
-          graph_id: "agent",
-          title: "Existing streamed chat",
-        },
-        returnMinimal: true,
-      },
-    );
-    expect(result).toEqual({
-      externalId: "stream-created-thread-id",
-      remoteId: "stream-created-thread-id",
+    expect(result).toMatchObject({
+      externalId: threadId,
+      remoteId: threadId,
+      status: "regular",
     });
   });
 

@@ -1,0 +1,110 @@
+- generic [ref=e3]:
+  - banner "窗口控制栏" [ref=e4]:
+    - generic [ref=e5]:
+      - button "折叠侧栏" [ref=e6]
+      - button "后退" [disabled]
+      - button "前进" [disabled]
+    - generic [ref=e7]:
+      - button "最小化" [ref=e8]
+      - button "最大化或还原" [ref=e10]
+      - button "关闭" [ref=e13]
+  - generic [ref=e17]:
+    - navigation "主导航" [ref=e19]:
+      - generic [ref=e20]:
+        - button "新建任务" [ref=e21]
+        - button "连接器" [ref=e24]
+        - generic [ref=e27]:
+          - button "历史记录" [expanded] [ref=e28]
+          - generic [ref=e32]:
+            - generic [ref=e387]:
+              - button "New Chat" [ref=e388]
+              - button "更多操作" [ref=e390]
+            - generic [ref=e392]:
+              - button "New Chat" [ref=e393]
+              - button "更多操作" [ref=e395]
+            - generic [ref=e397]:
+              - button "New Chat" [ref=e398]
+              - button "更多操作" [ref=e400]
+            - generic [ref=e402]:
+              - button "New Chat" [ref=e403]
+              - button "更多操作" [ref=e405]
+            - generic [ref=e407]:
+              - button "New Chat" [ref=e408]
+              - button "更多操作" [ref=e410]
+            - generic [ref=e412]:
+              - button "New Chat" [ref=e413]
+              - button "更多操作" [ref=e415]
+            - generic [ref=e417]:
+              - button "New Chat" [ref=e418]
+              - button "更多操作" [ref=e420]
+            - generic [ref=e422]:
+              - button "New Chat" [ref=e423]
+              - button "更多操作" [ref=e425]
+            - generic [ref=e427]:
+              - button "你好" [ref=e428]
+              - button "更多操作" [ref=e430]
+            - generic [ref=e432]:
+              - button "你好" [ref=e433]
+              - button "更多操作" [ref=e435]
+            - generic [ref=e437]:
+              - button "你看看到dlubal rfme软件正在运行吗？" [ref=e438]
+              - button "更多操作" [ref=e440]
+            - generic [ref=e442]:
+              - button "你现在打开dlubal rfme新建一个1米长的工字钢梁" [ref=e443]
+              - button "更多操作" [ref=e445]
+            - generic [ref=e447]:
+              - button "你现在能否连接dlubal rfem？" [ref=e448]
+              - button "更多操作" [ref=e450]
+            - generic [ref=e452]:
+              - button "New Chat" [ref=e453]
+              - button "更多操作" [ref=e455]
+            - generic [ref=e457]:
+              - button "你现在有dlubal rfme的mcp工具吗？" [ref=e458]
+              - button "更多操作" [ref=e460]
+            - generic [ref=e462]:
+              - button "你好" [ref=e463]
+              - button "更多操作" [ref=e465]
+            - generic [ref=e467]:
+              - button "你现在有dlubal rfem的mcp工具吗？" [ref=e468]
+              - button "更多操作" [ref=e470]
+            - generic [ref=e472]:
+              - button "现在你能看到dlubal-rfem的mcp工具吗？" [ref=e473]
+              - button "更多操作" [ref=e475]
+            - generic [ref=e477]:
+              - button "你能用搜索工具查询当前南京是什么天气吗？" [ref=e478]
+              - button "更多操作" [ref=e480]
+            - generic [ref=e482]:
+              - button "你有搜索工具吗？" [ref=e483]
+              - button "更多操作" [ref=e485]
+            - button "展开显示" [ref=e182]
+      - button "设置" [ref=e45]
+    - generic [ref=e47]:
+      - generic [ref=e48]:
+        - generic [ref=e53]:
+          - generic [ref=e487]:
+            - paragraph [ref=e491]: 请委派 knowledge-graph-researcher。先检查当前知识图谱能力，再使用一个在线全文索引和一个在线向量或混合索引检索工程知识，最后用 Text2Cypher 对当前图谱中一个实际节点标签做数量统计。只读查询；不要创建、修改或删除任何图数据。
+            - status [ref=e495]:
+              - generic [ref=e496]: 助手正在连接
+          - generic [ref=e58]:
+            - textbox "消息输入" [active] [ref=e59]:
+              - /placeholder: 输入消息...
+            - generic [ref=e60]:
+              - generic [ref=e61]:
+                - button "Add Attachment" [disabled]
+                - generic [ref=e65]:
+                  - generic [ref=e66]:
+                    - button "审批模式：Auto" [disabled]: Auto
+                  - button "搜索" [disabled] [ref=e70]
+              - generic [ref=e74]:
+                - combobox [disabled] [ref=e76]:
+                  - generic [ref=e77]:
+                    - generic [ref=e79]: DeepSeek V4 Flash
+                    - generic [ref=e80]: High
+                - button "停止生成" [ref=e524]
+        - button "展开任务状态栏" [ref=e81]
+      - complementary:
+        - generic:
+          - generic:
+            - generic:
+              - button:
+                - generic: 任务进度

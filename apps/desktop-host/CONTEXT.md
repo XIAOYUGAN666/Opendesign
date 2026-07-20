@@ -4,7 +4,7 @@ Desktop Host 是 OpenDesign 的 Windows 桌面宿主。它包含 assistant-ui �
 
 ## Implemented Assistant Runtime
 
-- Desktop Host 继续只建立一个 `@assistant-ui/react-langchain` `useStreamRuntime` 连接，并以 `defineToolkit` 注册通用后端 `task` Tool UI。该 UI 使用 `useLangChainSubagents`、`useLangChainStream`、`useMessages`、`useToolCalls`、`convertLangChainBaseMessage` 和 `ReadonlyThreadProvider` 呈现内联完整子代理卡片，不增加第二条流、自定义事件协议、全局侧栏或前端 Agent 状态机。
+- Desktop Host 继续只建立一个 `@assistant-ui/react-langchain` `useStreamRuntime` 连接，并以 `defineToolkit` 注册通用后端 `task` Tool UI。外层 `useRemoteThreadListRuntime` 预先生成并持有同一个 UUID；adapter 按需以该 UUID 创建 LangGraph thread，嵌套 stream runtime 只消费它。子代理 UI 使用 `useLangChainSubagents`、`useLangChainStream`、`useMessages` 和 `useToolCalls` 呈现内联完整子代理卡片；直接渲染范围内的 LangChain 消息，能容忍流式暂时未配对的 tool result，不增加第二条流、自定义事件协议、全局侧栏或前端 Agent 状态机。
 - 子代理运行时保持展开，完成后首次自动折叠，失败或取消保持展开；嵌套工具成功后首次自动折叠，运行或失败保持展开。自动动作只发生在状态首次转换时，随后尊重用户手动展开或折叠。
 
 ## Language

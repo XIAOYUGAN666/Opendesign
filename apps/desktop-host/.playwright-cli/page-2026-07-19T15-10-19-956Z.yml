@@ -1,0 +1,106 @@
+- generic [ref=f14e3]:
+  - banner "窗口控制栏" [ref=f14e4]:
+    - generic [ref=f14e5]:
+      - button "折叠侧栏" [ref=f14e6]
+      - button "后退" [disabled]
+      - button "前进" [disabled]
+    - generic [ref=f14e7]:
+      - button "最小化" [ref=f14e8]
+      - button "最大化或还原" [ref=f14e10]
+      - button "关闭" [ref=f14e13]
+  - generic [ref=f14e17]:
+    - navigation "主导航" [ref=f14e19]:
+      - generic [ref=f14e20]:
+        - button "新建任务" [active] [ref=f14e21]
+        - button "连接器" [ref=f14e24]
+        - generic [ref=f14e27]:
+          - button "历史记录" [expanded] [ref=f14e28]
+          - generic [ref=f14e32]:
+            - generic [ref=f14e82]:
+              - button "New Chat" [ref=f14e83]
+              - button "更多操作" [ref=f14e85]
+            - generic [ref=f14e87]:
+              - button "你好" [ref=f14e88]
+              - button "更多操作" [ref=f14e90]
+            - generic [ref=f14e92]:
+              - button "你好" [ref=f14e93]
+              - button "更多操作" [ref=f14e95]
+            - generic [ref=f14e97]:
+              - button "你看看到dlubal rfme软件正在运行吗？" [ref=f14e98]
+              - button "更多操作" [ref=f14e100]
+            - generic [ref=f14e102]:
+              - button "你现在打开dlubal rfme新建一个1米长的工字钢梁" [ref=f14e103]
+              - button "更多操作" [ref=f14e105]
+            - generic [ref=f14e107]:
+              - button "你现在能否连接dlubal rfem？" [ref=f14e108]
+              - button "更多操作" [ref=f14e110]
+            - generic [ref=f14e112]:
+              - button "New Chat" [ref=f14e113]
+              - button "更多操作" [ref=f14e115]
+            - generic [ref=f14e117]:
+              - button "你现在有dlubal rfme的mcp工具吗？" [ref=f14e118]
+              - button "更多操作" [ref=f14e120]
+            - generic [ref=f14e122]:
+              - button "你好" [ref=f14e123]
+              - button "更多操作" [ref=f14e125]
+            - generic [ref=f14e127]:
+              - button "你现在有dlubal rfem的mcp工具吗？" [ref=f14e128]
+              - button "更多操作" [ref=f14e130]
+            - generic [ref=f14e132]:
+              - button "现在你能看到dlubal-rfem的mcp工具吗？" [ref=f14e133]
+              - button "更多操作" [ref=f14e135]
+            - generic [ref=f14e137]:
+              - button "你能用搜索工具查询当前南京是什么天气吗？" [ref=f14e138]
+              - button "更多操作" [ref=f14e140]
+            - generic [ref=f14e142]:
+              - button "你有搜索工具吗？" [ref=f14e143]
+              - button "更多操作" [ref=f14e145]
+            - generic [ref=f14e147]:
+              - button "你现在有rfem-mcp的工具可以使用吗？" [ref=f14e148]
+              - button "更多操作" [ref=f14e150]
+            - generic [ref=f14e152]:
+              - button "你现在可以看到rfem-mcp的工具吗？" [ref=f14e153]
+              - button "更多操作" [ref=f14e155]
+            - generic [ref=f14e157]:
+              - button "你有搜索工具吗" [ref=f14e158]
+              - button "更多操作" [ref=f14e160]
+            - generic [ref=f14e162]:
+              - button "现在你可以看到dlubal-rfem的工具有几个吗" [ref=f14e163]
+              - button "更多操作" [ref=f14e165]
+            - generic [ref=f14e167]:
+              - button "你好，你能帮我做什么？" [ref=f14e168]
+              - button "更多操作" [ref=f14e170]
+            - generic [ref=f14e172]:
+              - button "你好呀，你能帮我做什么？" [ref=f14e173]
+              - button "更多操作" [ref=f14e175]
+            - generic [ref=f14e177]:
+              - button "你好呀" [ref=f14e178]
+              - button "更多操作" [ref=f14e180]
+            - button "展开显示" [ref=f14e182]
+      - button "设置" [ref=f14e45]
+    - generic [ref=f14e47]:
+      - generic [ref=f14e48]:
+        - generic [ref=f14e53]:
+          - heading "今天要处理什么？" [level=1] [ref=f14e55]
+          - generic [ref=f14e58]:
+            - textbox "消息输入" [ref=f14e59]:
+              - /placeholder: 输入消息...
+            - generic [ref=f14e60]:
+              - generic [ref=f14e61]:
+                - button "Add Attachment" [ref=f14e62]
+                - generic [ref=f14e65]:
+                  - button "审批模式：Auto" [ref=f14e67]: Auto
+                  - button "搜索" [ref=f14e70]
+              - generic [ref=f14e74]:
+                - combobox [ref=f14e76]:
+                  - generic [ref=f14e77]:
+                    - generic [ref=f14e79]: DeepSeek V4 Flash
+                    - generic [ref=f14e80]: High
+                - button "发送" [disabled]
+        - button "展开任务状态栏" [ref=f14e81]
+      - complementary:
+        - generic:
+          - generic:
+            - generic:
+              - button:
+                - generic: 任务进度
