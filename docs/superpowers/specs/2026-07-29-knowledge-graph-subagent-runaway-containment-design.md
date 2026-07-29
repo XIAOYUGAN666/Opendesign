@@ -1,4 +1,4 @@
-# Knowledge Graph 子代理失控调用遏制设计
+# Knowledge Graph 子代理官方 Agentic RAG 与失控调用遏制设计
 
 Owner: OpenDesign Team
 Status: 设计已批准；尚未实施
@@ -7,282 +7,494 @@ Process: Superpowers brainstorming
 
 ## 1. 决策摘要
 
-本设计修复 `knowledge-graph-researcher` 在错误条件下持续调用模型和图谱工具、重复回放
-超大上下文并在根运行结束后继续消耗资源的问题。
+本设计同时解决 `knowledge-graph-researcher` 的两个已确认问题：
 
-已确认采用“**保留现有 Dictionary-based 单文件子代理，在官方 middleware 扩展点内增加
-多层硬边界**”方案：
+1. 子代理在错误条件下持续调用模型和图谱工具，单个 LangSmith thread 达到
+   `346,385,521 tokens`。
+2. 当前通用搜索工具要求模型选择底层 strategy、索引名、全文索引、过滤器和
+   `retrieval_query`，并在代码中手写全文检索与结果融合，导致已经可连接的知识图谱仍
+   无法稳定召回内容。
 
-- 保留 Dictionary-based `knowledge-graph-researcher`、三个现有工具、固定 DeepSeek 模型、
-  同步 `task` 委派方式和单文件生产实现。
-- 不升级为 `CompiledSubAgent`，不采用 preview 状态的 Async Subagents，不移动模块边界。
-- 主 Agent 现有 `task` 委派上限和模型调用上限继续保留，但不再将其误认为子代理的安全
-  边界。
-- 子代理单独配置每次运行最多 6 次模型调用、3 次全部 child tool 调用，其中
-  `query_knowledge_graph` 最多 2 次；因此三个图谱工具的总调用也不会超过 3 次。
-- 子代理总 deadline 为 180 秒；单次模型请求最多 60 秒，Neo4j 查询继续最多 30 秒。
-- DeepSeek 客户端从最多重试 2 次收紧为最多重试 1 次，只有明确的瞬态错误可以重试。
-- 允许一次可修复查询错误修正和一次无证据替代检索；不可修复错误立即禁止新的外部调用。
-- 失败不拖垮主任务。子代理通过 Deep Agents 官方 `response_format` 返回显式、结构化的
-  部分结果，主 Agent 继续工作并披露知识图谱证据缺口。
-- LangSmith 可观测性、告警配置说明和失控回归测试是本次修复的必需验收项。
+已批准的方案是：
 
-本文是
-`docs/superpowers/specs/2026-07-19-knowledge-graph-researcher-hardening-design.md`
-的运行安全补充。两者冲突时，以本文的子代理预算、deadline、错误终止、降级、追踪和
-验收要求为准；原设计的产品定位、只读边界、三个工具和 Neo4j 兼容要求继续有效。
+- 保留 Deep Agents Dictionary-based 单文件子代理、同步 `task` 委派、固定模型和现有
+  Agent Server 架构边界。
+- 完整重写
+  `apps/agent-server/app/agent/params/subagents/knowledge_graph_researcher.py` 的私有实现；
+  不要求兼容当前三个工具的内部契约。
+- 删除“一个通用搜索工具 + 模型选择 mode/strategy”的设计，改为五个职责单一、名称
+  明确的固定工具。
+- 向量、Hybrid 和图扩展全部使用 `langchain-neo4j` 的 `Neo4jVector`、
+  `Neo4jGraph`、`GraphCypherQAChain` 以及 LangChain 官方 Retriever/Tool 接口。
+- 使用已有索引，Agent Server 不创建索引、不补写 embedding、不修改图数据。
+- 文档 GraphRAG 是默认检索；实体与 Community 检索始终注册并延迟初始化。当前数据为空
+  时返回无证据，不阻塞模块 import、Agent assembly 或其他检索工具。
+- 模型只能向每个工具传入自然语言查询，不得传入索引名、搜索类型、Cypher、
+  `retrieval_query`、`k` 或融合参数。
+- 删除手写全文检索、RRF/排名融合、自定义 Retriever、动态 capability router、模型可见
+  inspect 工具、动态 Cypher 校验器和私有 driver/graph 协议层。
+- 子代理使用官方 `ToolRetryMiddleware`、`ToolCallLimitMiddleware`、
+  `ModelCallLimitMiddleware` 和 `response_format`；任何恢复路径都不能绕过硬预算。
+- 检索质量、工具选择、groundedness、调用次数、token 和成本必须通过 LangSmith 数据集
+  与回归评测验证，不能只以“工具没有报错”作为成功标准。
 
-## 2. 事故事实与根因
+本文覆盖以下历史设计中与工具数量、工具参数、能力发现、动态查询、手写只读 wrapper、
+JSON envelope 和 Retriever 实现有关的内容：
 
-### 2.1 事故标识
+- `docs/superpowers/specs/2026-07-19-knowledge-graph-researcher-hardening-design.md`
+- `docs/superpowers/specs/2026-07-11-knowledge-graph-researcher-design.md`
 
-- LangSmith thread：
-  `75285f4c-92de-4d7c-87d7-ed6c1afb2b3e`
-- root trace：
-  `019f7d14-ca25-79d2-94ac-ff07460d59e4`
-- LangSmith UI 用户可见总量：
-  `346,385,521 tokens / $1.1734444344`
-- root run 可见耗时：
-  `531.99s`
+历史设计中的产品定位、Neo4j 只读边界、单文件范围、官方 assistant-ui subagent stream
+和真实 E2E 要求继续有效；与本文冲突时以本文为准。
 
-UI 聚合值作为本事故的用户可见事实。离线 run 查询得到的 token/cost 汇总略低，原因包括
-查询时仍有 pending runs 以及 LangSmith 聚合更新时间不同；修复不得把该差异解释成
-“没有真实消耗”。
+## 2. 事故事实与当前数据事实
 
-### 2.2 运行轨迹
+### 2.1 失控 thread
 
-离线审查确认：
+- LangSmith thread：`75285f4c-92de-4d7c-87d7-ed6c1afb2b3e`
+- root trace：`019f7d14-ca25-79d2-94ac-ff07460d59e4`
+- LangSmith UI：`346,385,521 tokens / $1.1734444344`
+- root run 可见耗时：`531.99s`
+- 全 trace 约 23,798 个 runs，其中约 3,081 个 LLM runs。
+- 失控分支约 2,892 次模型调用、327,972,729 tokens 和 1,497 次图谱工具调用。
+- 约 1,471 次调用集中在 `query_knowledge_graph`。
+- root run 结束后，子代理后代仍继续运行约 119 分钟。
+- 约 99.7% 的 token 来自不断增长的历史上下文被重复回放，而不是有效输出。
 
-- 全 trace 约有 23,798 个 runs，其中约 3,081 个是 LLM runs。
-- prompt tokens 约 334,268,253，completion tokens 约 235,124；约 99.7% 的 token
-  来自输入上下文重复回放。
-- 失控子代理分支产生约 2,892 次模型调用、327,972,729 tokens 和 1,497 次图谱工具
-  调用。
-- 1,497 次图谱工具调用中约有 1,471 次 `query_knowledge_graph`。
-- 约 1,530 个 GraphCypherQAChain runs 中有 1,435 个 error、78 个 success 和
-  17 个 pending。
-- 主 Agent 尝试了 11 次 `task` 委派，其中 10 次被主 Agent 的 `task` limit 正确拦截；
-  已经启动的第一个子代理没有被该限制约束。
-- root run 结束后，失控子代理后代仍继续运行约 119 分钟，最终出现 DeepSeek
-  `402 Insufficient Balance`。
+UI 聚合值是本事故的用户可见事实。离线 run 汇总可能因 pending runs 和聚合时点不同而略
+低，不能据此否定真实消耗。
 
-### 2.3 根因链
+### 2.2 当前本机 Neo4j
 
-1. **直接根因：子代理没有自己的 middleware。**
-   Deep Agents Dictionary-based 子代理不会继承主 Agent middleware。当前主 Agent 的
-   `ModelCallLimitMiddleware` 和 `ToolCallLimitMiddleware(tool_name="task")` 只能限制
-   主 Agent，无法限制已启动子代理的 ReAct 循环。
-2. **错误循环放大：预期错误被包装成普通工具结果。**
-   图谱不可用、非法请求和查询失败返回 JSON envelope 后，模型仍可把它理解为
-   “换一种方式继续尝试”，没有代码级终止状态。
-3. **上下文成本放大：每轮重新携带完整工具历史。**
-   大量错误工具结果进入 messages，使后续每次模型调用重复消费越来越大的 prompt。
-4. **生命周期放大：阻塞链通过 `asyncio.to_thread(...)` 执行。**
-   取消等待协程不会保证强制终止已经在线程池中运行的同步函数。缺少子代理预算时，
-   根运行结束并不等于所有后代工作已经停止。
-5. **测试盲区：现有测试把缺少 child middleware 当作契约。**
-   测试只验证 factory 形状和正常返回，没有模拟持续工具请求、错误恢复、超时、取消或
-   根运行结束后的后代调用。
-6. **观测盲区：LangSmith 主要用于事后发现。**
-   现有 trace 足以定位问题，但没有按子代理标识、终止原因和异常成本配置可操作告警。
+设计阶段只读检查确认：
 
-一个最小复现实验已验证直接因果关系：父 Agent 同时设置任务和模型上限时，没有
-middleware 的 Dictionary-based 子代理仍完成了 5 次工具调用；给该子代理增加官方
-`ToolCallLimitMiddleware` 和 `ModelCallLimitMiddleware` 后，实际工具调用被限制为
-2 次。
+- `Chunk` 节点共 2,515 个，均有文本和 1,536 维 embedding。
+- `vector` Chunk vector index 在线。
+- `keyword` Chunk full-text index 在线。
+- 已完成文档共 5 个；所有 Chunk 均连接到已完成文档。
+- `__Entity__` 节点共 11,586 个，其中 10,965 个有 description，但 embedding 数为 0。
+- `entity_vector` 索引在线，但当前没有可检索的实体向量。
+- `community_vector` 和 `community_keyword` 索引在线，但当前没有 `__Community__` 节点。
+- 本机数据库没有可用 GDS functions，因此 Community 生成尚未完成。
+- `D:/AI/llm-graph-builder/backend/.env` 当前设置 `ENTITY_EMBEDDING=false`。
 
-## 3. 官方指导与设计依据
+因此 Chunk Hybrid/GraphRAG 已具备数据条件；Entity 和 Community 工具可以启用，但当前应
+返回空结果。索引存在只表示 schema 能力存在，不表示索引中已经有可检索节点。
 
-本设计采用以下官方机制，不新增私有 Agent runtime：
+### 2.3 当前代码根因
 
-1. Deep Agents Dictionary-based 子代理的 `middleware` 不继承主 Agent，需要在子代理
-   spec 中显式配置。
-2. Deep Agents fault tolerance 指南要求对 excessive calls 同时设置模型调用和工具
-   调用上限。
-3. LangChain built-in middleware 提供 run-scoped `ModelCallLimitMiddleware` 和
-   `ToolCallLimitMiddleware`；工具可以配置全局上限和 named-tool 上限。
-4. 重试只应用于明确的瞬态错误。鉴权、余额、非法参数、配置缺失和程序错误不得进入
-   通用重试循环。
-5. Deep Agents 的摘要和 filesystem offload 用于上下文工程，不能替代调用预算或
-   deadline。
-6. Async Subagents 适用于长时后台工作、中途 steering 和取消，但当前仍为 preview，
-   且会引入独立线程和部署拓扑；本次明确不采用。
-7. LangSmith cost tracking、metadata、alerts 和 rules 用于发现、筛选和通知异常；
-   它们不是运行中的 kill switch。
-8. Python `asyncio` 取消只能取消等待协程；已经在线程池中运行的 Future 通常不能被
-   强制取消。因此本设计承诺“禁止启动后续工作，并通过单次调用超时收敛当前工作”，
-   不承诺杀死任意阻塞线程。
+当前 `knowledge_graph_researcher.py` 的主要问题不是 Neo4j 无法连接，而是职责倒置：
 
-当前环境使用 `deepagents==0.6.10`，已具备 Dictionary-based subagent `middleware` 和
-`response_format` 能力；本设计不要求升级框架依赖。
+1. `_SearchInput` 要求模型选择 `strategy`、索引名、全文索引、filter、`retrieval_query`
+   和搜索参数。
+2. `retrieval_query` 由模型生成后再交给代码校验，模型被迫承担数据库客户端配置工作。
+3. Hybrid 没有交给 `Neo4jVector(search_type="hybrid")`，而是分别执行向量查询和手写
+   full-text procedure，再用 `_rank_fusion()` 自行融合。
+4. 每次检索通过 `"dimension probe"` 调用 embedding 服务探测维度，产生无必要外部调用。
+5. `inspect_knowledge_graph` 鼓励模型先探测 schema/index，再试探检索，扩大工具循环。
+6. 自定义 capability fingerprint、driver wrapper、Cypher 词法分析和 40,000 字符 JSON
+   envelope 使单文件演变成私有 Retriever/runtime，而不是 `create_deep_agent(...)`
+   参数适配层。
+7. 当前子代理没有自己的官方 middleware，主 Agent 的 `task` 和 model limits 无法限制已经
+   启动的子代理 ReAct 循环。
 
-官方参考：
+## 3. 官方设计依据
 
-- <https://docs.langchain.com/oss/python/deepagents/subagents>
-- <https://docs.langchain.com/oss/python/deepagents/fault-tolerance>
-- <https://docs.langchain.com/oss/python/deepagents/context-engineering>
-- <https://docs.langchain.com/oss/python/deepagents/async-subagents>
-- <https://docs.langchain.com/oss/python/langchain/middleware/built-in>
-- <https://docs.langchain.com/langsmith/cost-tracking>
-- <https://docs.langchain.com/langsmith/alerts>
-- <https://docs.langchain.com/langsmith/rules>
-- <https://docs.python.org/3.12/library/asyncio-task.html>
-- <https://docs.python.org/3.12/library/concurrent.futures.html>
+### 3.1 Neo4j
+
+Neo4j 数据库提供 Vector Index、Full-text Index、Hybrid Search 和 Cypher。它不定义
+“实体模式”或“社区模式”；检索对象由索引建立在哪类节点上决定。
+
+Neo4j GraphRAG 官方 Retriever 分类包括：
+
+- `VectorRetriever`
+- `VectorCypherRetriever`
+- `HybridRetriever`
+- `HybridCypherRetriever`
+- `Text2CypherRetriever`
+- `ToolsRetriever`
+
+Neo4j LLM Graph Builder 的产品文档将用户路径概括为 Vector-only RAG 和 GraphRAG：
+GraphRAG 先使用 Vector/Full-text 索引召回 Chunk，再通过 Retrieval Query 扩展实体关系，
+最多两跳。
+
+### 3.2 LangChain 与 `langchain-neo4j`
+
+- `Neo4jVector.search_type` 只定义 `vector` 和 `hybrid`。
+- `Neo4jVector.from_existing_index(...)` 连接已有索引，不插入新 embedding。
+- `retrieval_query` 是命中节点后的官方图扩展点。
+- `VectorStore.as_retriever(...)` 将 VectorStore 转换成标准 Retriever。
+- LangChain Agentic RAG 推荐向 Agent 提供一个或多个外部知识工具，由 Agent 判断何时
+  检索。
+- `GraphCypherQAChain.from_llm(...)` 是 `langchain-neo4j` 的 Text-to-Cypher 路径。
+- Deep Agents `SubAgent` 官方支持 `tools`、`model`、`middleware`、`permissions` 和
+  `response_format`。
+- LangChain 内置 `ToolRetryMiddleware`、`ToolCallLimitMiddleware` 和
+  `ModelCallLimitMiddleware` 分别处理瞬态重试、工具调用上限和模型调用上限。
+- LangChain 官方允许通过 `AgentMiddleware` hooks 实现项目级横切约束；本设计只在没有
+  预置总 deadline 组件的地方使用这一官方扩展点，不自建 Agent runtime。
+
+当前环境：
+
+- `deepagents==0.6.10`
+- `langchain==1.3.11`
+- `langchain-neo4j==0.10.0`
+
+上述版本已经具备本设计需要的 API，不要求为本次重写升级框架依赖。
+
+### 3.3 llm-graph-builder 的借鉴边界
+
+上游和本地 llm-graph-builder 暴露七种聊天模式：
+
+- `vector`
+- `fulltext`
+- `graph_vector`
+- `graph_vector_fulltext`
+- `entity_vector`
+- `global_vector`
+- `graph`
+
+其中 `fulltext` 的后端实际配置是 Hybrid，不是纯全文；默认模式是
+`graph_vector_fulltext`。
+
+本设计借鉴：
+
+- 固定索引映射；
+- Chunk Hybrid + 图扩展作为默认路径；
+- Entity local retrieval query；
+- Community global retrieval query；
+- `k=5` 和 `effective_search_ratio=5` 作为待评测的初始值。
+
+本设计不复制：
+
+- 七个用户可选 mode；
+- `from_existing_graph(...)` 的写入/建索引语义；
+- 独立 query-rewrite LLM；
+- Contextual Compression 的额外模型/embedding 阶段；
+- 由模型动态传入底层检索配置；
+- 任何自定义排名、融合或工作流路由器。
 
 ## 4. 目标与非目标
 
 ### 4.1 目标
 
-1. 任何单次 `knowledge-graph-researcher` 运行都拥有独立、可测试的模型、工具、
-   named-tool 和时间预算。
-2. 在提高图谱回答成功率的前提下，允许一次可修复错误修正和一次替代检索，但任何恢复
-   路径都不能绕过硬预算。
-3. 不可修复错误、预算耗尽、deadline、取消和最终模型失败都产生确定的终止原因。
-4. 知识图谱失败不会使主任务整体失败；主 Agent 必须明确披露证据缺口。
-5. root 取消或子代理进入终止状态后，不再启动新的模型、Neo4j、embedding 或其他外部
-   调用。
-6. LangSmith 可以按子代理筛选运行，并看到预算、实际计数、耗时、错误分类和终止原因。
-7. 用确定性回归测试证明失控循环被限制，而不是只检查 middleware 对象是否存在。
+1. 已完成文档中的 Chunk 能被稳定召回，并携带可引用来源。
+2. 默认 GraphRAG 同时利用语义、词法和实体关系上下文。
+3. 精确计数、过滤、路径和比较问题可以通过 Text-to-Cypher 回答。
+4. Entity/Community 数据为空时，对应工具仍然存在且安全返回无证据。
+5. 模型只选择语义明确的工具，不配置数据库或检索算法。
+6. 单次子代理运行具有确定的模型、工具、query、重试和 deadline 上限。
+7. 所有结果对父 Agent 使用稳定结构，并区分 success、no evidence 和 unavailable。
+8. LangSmith 能评估检索命中、工具选择、groundedness、调用数、token、成本和终止原因。
 
 ### 4.2 非目标
 
-- 不改为 `CompiledSubAgent`、Async Subagent 或直接主 Agent 工具。
-- 不拆分 `knowledge_graph_researcher.py`，不移动 `params/` 模块边界。
-- 不新增自研配置框架、workflow router、后台任务管理器或私有 Agent 协议。
-- 不修改 Desktop Host、Tauri MCP 控制面、assistant-ui stream 协议或 MCP Provider。
-- 不改变 Neo4j 只读安全策略，不增加写能力。
-- 不重建知识图谱，不建立新的 RAG 质量数据集或自动 evaluator。
-- 不把 LangSmith 告警当作代码级预算的替代品。
-- 不承诺强制终止任意已进入同步线程或远端服务的调用。
+- 不创建、删除或修改 Neo4j node、relationship、index、constraint、user 或 role。
+- 不在 Agent Server 中生成 Entity embedding 或 Community。
+- 不把 Neo4j 改造成 MCP Provider，也不让 Tauri 管理 Neo4j 生命周期。
+- 不新增自研 Retriever、fusion algorithm、mode router、workflow engine 或私有 Agent
+  runtime。
+- 不修改 Desktop Host、assistant-ui stream 协议、Tauri 或第一方 MCP providers。
+- 不把当前为空的 Entity/Community 能力描述为已经可产生答案。
+- 不承诺没有评测数据时的 `k`、`effective_search_ratio` 或 prompt 是全局最优值。
 
-## 5. 保持不变的架构
-
-公开运行路径保持为：
+## 5. 目标架构
 
 ```text
 主 Agent
   -> Deep Agents task
   -> Dictionary-based knowledge-graph-researcher
-  -> inspect_knowledge_graph | search_knowledge_graph | query_knowledge_graph
-  -> Neo4j / embedding / DeepSeek 只读研究路径
+       -> search_document_evidence
+       -> search_graph_evidence             (default)
+       -> search_entity_neighborhood
+       -> search_community_evidence
+       -> query_knowledge_graph
+  -> structured ResearchResult
 ```
 
-保持以下公开行为：
+`create_knowledge_graph_researcher() -> dict[str, object]` 保持唯一公开 constructor。
+`factory.py` 继续只注册 constructor。模块 import、constructor 和 Agent assembly 必须保持
+零 Neo4j I/O；所有连接和 Retriever 延迟到首次相关工具调用。
 
-- `create_knowledge_graph_researcher() -> dict[str, object]` 仍是唯一公开 constructor。
-- 子代理名称、description、三个 tool 名称、固定模型和 filesystem write deny
-  permissions 保持兼容。
-- constructor 和模块 import 继续是零 Neo4j I/O；连接保持延迟初始化。
-- 主 Agent 仍通过官方 `task` 工具同步取得子代理结果。
-- 主 Agent 的 `task` run limit 继续为 1，主 Agent model run limit 继续为 24。
+不使用 `CompiledSubAgent`、Async Subagents、独立 LangGraph workflow 或新增包边界。
 
-允许的内部变化：
+## 6. 官方组件与生命周期
 
-- constructor 返回值新增官方支持的 `middleware` 和 `response_format`。
-- 模型客户端重试参数从 2 调整为 1。
-- 单文件内新增私有预算常量、错误分类、运行守卫 middleware 和结构化结果类型。
-- system prompt 从“建议最多调用”改为解释恢复策略和结果契约；真正的限制由代码执行。
-- 现有错误 envelope 增加机器可判定的错误类别和终止提示。
+### 6.1 共享对象
 
-## 6. 子代理预算
+单文件内使用惰性、进程内缓存工厂：
 
-### 6.1 固定预算
+- 一个 `OpenAIEmbeddings(model="text-embedding-3-small")`；
+- 一个共享 `Neo4jGraph`；
+- 四个 `Neo4jVector`/Retriever 配置；
+- 一个 `GraphCypherQAChain`。
 
-每个子代理 run 使用以下成功率优先预算：
+工厂可以使用官方文档示例中的 `functools.lru_cache(maxsize=1)` 模式。缓存只复用官方对象，
+不得保存跨 run 的 Agent 预算、错误状态、用户问题或模型消息。
 
-| 预算 | 上限 | 执行机制 |
+`Neo4jGraph` 固定配置：
+
+```text
+url / username / password / database = Agent Server 环境变量
+timeout = 30 seconds
+sanitize = true
+refresh_schema = true
+enhanced_schema = true
+```
+
+`sanitize=True` 避免 embedding 长数组进入查询结果；`enhanced_schema=True` 为
+GraphCypherQAChain 提供属性样例，提高 Cypher 生成成功率。
+
+### 6.2 已有索引
+
+所有 VectorStore 必须通过 `Neo4jVector.from_existing_index(...)` 创建：
+
+- 传入共享 `graph`；
+- 传入固定 `embedding_dimension=1536`，不得调用 embedding 模型探测维度；
+- 只连接代码中声明的固定索引；
+- 禁止 `pre_delete_collection`；
+- 禁止 `from_existing_graph(...)`；
+- 禁止运行时创建、修复或填充索引。
+
+所有 `retrieval_query` 都是代码常量。模型不能读取、生成或修改这些 Cypher。
+
+### 6.3 延迟初始化和空数据
+
+五个工具始终注册。首次调用某个工具时才创建对应 Retriever/Chain：
+
+- index 存在但没有可检索节点：返回 `no_evidence`；
+- index 不存在或不兼容：返回 `unavailable`，不得在 Agent Server 中创建；
+- 一个专用 Retriever 初始化失败：不得阻止其他 Retriever 或整个子代理 assembly；
+- 空 Entity/Community 不是启动错误，也不得进入自动重试循环。
+
+## 7. 五个固定工具
+
+### 7.1 `search_document_evidence`
+
+用途：查找原文、定义、条款和来源，不扩展实体图。
+
+固定配置：
+
+```text
+vector index = vector
+keyword index = keyword
+Neo4jVector search_type = hybrid
+retriever search_type = similarity
+k = 5
+effective_search_ratio = 5
+```
+
+固定 `retrieval_query` 必须：
+
+- 只保留连接到 `status="Completed"` 且 `is_complete=true` 文档的 Chunk；
+- 返回 `text`、`score`、`metadata`；
+- metadata 至少包含 source、document ID/fileName、Chunk ID 和可用页码；
+- 不返回 embedding。
+
+### 7.2 `search_graph_evidence`
+
+用途：默认 GraphRAG；查找 Chunk，并补充与命中 Chunk 关联的实体和关系。
+
+初始召回使用与 `search_document_evidence` 相同的 Chunk Hybrid 索引。固定
+`retrieval_query` 在命中 Chunk 后：
+
+- 连接所属已完成 Document；
+- 查找 `Chunk-[:HAS_ENTITY]->Entity`；
+- 扩展相关 Entity 和 Relationship，最大深度为 2；
+- 返回 Chunk 原文、实体名称/描述、关系对和来源 metadata；
+- 对节点、关系和来源去重；
+- 不返回 embedding、完整 node map 或无界 path。
+
+这是普通知识库问题的默认工具。
+
+### 7.3 `search_entity_neighborhood`
+
+用途：以实体为中心查找相关 Chunk、邻居实体和关系。
+
+固定配置：
+
+```text
+vector index = entity_vector
+Neo4jVector search_type = vector
+retriever search_type = similarity
+k = 5
+effective_search_ratio = 5
+```
+
+固定 `retrieval_query` 借鉴 llm-graph-builder 的 local entity/community 查询，返回：
+
+- 命中 Entity 的 ID、类型和 description；
+- 与命中 Entity 连接的高相关 Chunk；
+- 一跳实体关系和受限的外部邻居；
+- Community 摘要，如果存在；
+- 可引用来源 metadata。
+
+当前 Entity embedding 为 0 时应返回 `no_evidence`。
+
+### 7.4 `search_community_evidence`
+
+用途：跨文档主题、趋势和全局摘要。
+
+固定配置：
+
+```text
+vector index = community_vector
+keyword index = community_keyword
+Neo4jVector search_type = hybrid
+retriever search_type = similarity
+k = 5
+effective_search_ratio = 5
+```
+
+固定 `retrieval_query` 返回 Community summary、community ID、rank/weight（如果存在）和
+来源 metadata。当前没有 Community 节点时应返回 `no_evidence`。
+
+### 7.5 `query_knowledge_graph`
+
+用途：结构化关系、路径、计数、聚合、排序、精确过滤和比较。
+
+固定使用：
+
+```text
+GraphCypherQAChain.from_llm(
+    cypher_llm = subagent model,
+    qa_llm = subagent model,
+    graph = shared Neo4jGraph,
+    validate_cypher = true,
+    return_direct = true,
+    return_intermediate_steps = true,
+    top_k = 8,
+    allow_dangerous_requests = true,
+    cypher_prompt = fixed project prompt and examples,
+)
+```
+
+要求：
+
+- `return_direct=True`，Chain 只负责生成 Cypher 和返回 records，不再调用 QA LLM生成答案；
+- 子代理对 records 统一综合，避免重复回答模型调用；
+- `cypher_prompt` 使用实时 schema，并包含少量经过测试的项目级问题/Cypher 示例；
+- `validate_cypher=True` 用于关系方向校正，不能被描述为写安全边界；
+- `query_knowledge_graph` 每个子代理 run 最多实际执行一次；
+- 只返回执行后的 Cypher、受限 records 和必要 metadata，不返回模型 reasoning。
+
+## 8. 工具选择与恢复
+
+### 8.1 选择规则
+
+子代理不运行额外的分类或 query-rewrite LLM。当前模型直接根据工具名称、description 和
+system prompt 选择：
+
+| 问题特征 | 首选工具 |
+| --- | --- |
+| 计数、排序、精确过滤、明确属性和关系路径 | `query_knowledge_graph` |
+| 一般知识问答、关系解释、术语和编号混合 | `search_graph_evidence` |
+| 原文、定义、条款和引用 | `search_document_evidence` |
+| 明确以实体和邻居为中心 | `search_entity_neighborhood` |
+| 跨文档主题、趋势和全局总结 | `search_community_evidence` |
+
+规则优先级：
+
+1. 明确结构化问题可以直接使用 `query_knowledge_graph`。
+2. 其他问题默认使用 `search_graph_evidence`。
+3. 只有问题意图明确匹配时才使用 Entity/Community 专用工具。
+
+### 8.2 恢复规则
+
+- 首选工具有充分证据：立即综合，不再调用其他知识工具。
+- Entity/Community 返回 `no_evidence`：允许一次
+  `search_graph_evidence` 作为替代。
+- `query_knowledge_graph` 产生可修复生成错误：不得再次调用 GraphCypherQAChain；如剩余
+  预算允许，改用一次 `search_graph_evidence`。
+- Document/Graph Retriever 返回空结果：直接返回 `no_evidence`，不得遍历其余 Retriever。
+- auth、quota、configuration、permission、index incompatibility 和 unexpected program
+  error 不得触发替代检索。
+- 同一个问题、同一个工具和同一参数不得无变化重复调用。
+
+任何路径最多两次知识库工具尝试；不允许探测全部工具。
+
+## 9. 子代理预算、官方 middleware 与受控扩展
+
+### 9.1 固定预算
+
+| 边界 | 上限 | 实现机制 |
 | --- | ---: | --- |
-| 模型调用 | 6 | child `ModelCallLimitMiddleware` |
-| 所有 child tool 调用 | 3 | child global `ToolCallLimitMiddleware` |
-| `query_knowledge_graph` | 2 | child named `ToolCallLimitMiddleware` |
-| 子代理总 deadline | 180 秒 | run-local deadline guard |
+| 子代理模型调用 | 4 | `ModelCallLimitMiddleware(exit_behavior="error")` |
+| 全部 child tool calls | 3 | global `ToolCallLimitMiddleware(exit_behavior="error")` |
+| 四个检索工具各自 | 1 | named `ToolCallLimitMiddleware(exit_behavior="error")` |
+| `query_knowledge_graph` | 1 | named `ToolCallLimitMiddleware(exit_behavior="error")` |
+| 瞬态工具重试 | 1 | `ToolRetryMiddleware` |
+| 子代理总 deadline | 180 秒 | 基于官方 `AgentMiddleware` hooks 的窄职责 guard |
 | 单次模型请求 | 60 秒 | `ChatDeepSeek(timeout=...)` |
-| 单次 Neo4j 查询 | 30 秒 | Neo4j `Query(timeout=...)` |
-| 模型内部重试 | 1 次 | `ChatDeepSeek(max_retries=1)` |
+| 单次 Neo4j 查询 | 30 秒 | `Neo4jGraph(timeout=...)` |
+| 模型 client retry | 1 | `ChatDeepSeek(max_retries=1)` |
 
-“最多重试 1 次”表示初始请求失败后只允许再请求一次；provider/client 内部请求同样属于
-真实外部消耗，不能通过内部重试绕过总体 deadline。
+全局 tool 上限设置为 3，是为了兼容 provider 通过 tool strategy 实现结构化输出时可能产生的
+一次结构化输出调用。system prompt 只允许最多两次知识库工具尝试；每个知识工具的 named
+上限为 1。无论结构化输出采用 provider-native 还是 tool strategy，最坏调用都被限制在
+个位数。
 
-### 6.2 计数规则
+所有 call-limit middleware 显式使用 `exit_behavior="error"`。不得使用默认
+`continue`，因为默认行为会把“已超限”交回模型继续决策；也不使用 ToolCallLimit 的
+`end`，因为并行待处理 tool calls 下官方实现可能拒绝该模式。超限异常由子代理边界统一
+转换为 `budget_exhausted`，不得触发新的模型调用。
 
-- built-in middleware 的 run-scoped 计数是执行上限的事实源。
-- 模型调用计数包括选择工具、错误恢复和最终总结所需的模型调用。
-- global tool count 包括 child 暴露的全部工具，而不仅是 inspect、search、query。
-  即使请求在进入工具实现前因终止状态被拒绝，也必须在 trace 中可见为 blocked attempt。
-- system prompt 明确禁止使用与知识图谱研究无关的 built-in 工具，避免无关工具消耗
-  成功率优先预算；真正的全局上限仍由 middleware 执行。
-- named query count 限制实际 `query_knowledge_graph` 调用不超过 2 次。
-- 同一个工具的 provider 内部重试不得被描述成新的“代理尝试”；追踪中应同时保留
-  agent attempt 和 provider attempt 两种计数，避免低估真实外部请求。
-- summarization、cache hit 或 prompt token 减少不能增加调用次数预算。
+`GraphCypherQAChain` 内部 Cypher LLM 调用不会自动计入外层 Agent 的
+`ModelCallLimitMiddleware`。因此 `query_knowledge_graph` 必须限制为一次，且
+`return_direct=True`；单个 run 的外部 chat model 调用上界为 4 次子代理调用加 1 次
+Cypher 生成调用。
 
-### 6.3 deadline 语义
+### 9.2 重试
 
-180 秒是子代理的统一 admission deadline：
+`ToolRetryMiddleware`：
 
-- 每次准备启动模型、工具、Neo4j、embedding 或其他外部操作前检查剩余时间。
-- 新调用的超时不得超过 `min(该调用固定上限, deadline 剩余时间)`。
-- 剩余时间小于等于零时，禁止启动新外部工作并进入 `timeout` 终止状态。
-- 如果阻塞调用不能被 Python 强制杀死，等待方可以超时退出；底层调用仍必须受其自身
-  60/30 秒超时约束。
-- root cancellation 与 deadline 使用相同的 admission gate：两者都必须阻止后续调用。
+- 只应用于已知瞬态 Neo4j/network/provider exception；
+- `max_retries=1`；
+- 使用官方 backoff；
+- `no_evidence`、配置缺失、鉴权、权限、余额、索引不兼容、schema 错误和程序错误不重试；
+- retry 仍受 180 秒 deadline 和 provider 单次 timeout 约束。
 
-## 7. 恢复与终止状态机
+不得在工具实现、Retriever 或 GraphCypherQAChain 外再编写私有重试循环。
 
-本次不引入 LangGraph 自定义工作流，但在现有 Agent middleware 和工具边界中维护
-run-local guard 状态。
+### 9.3 deadline 和取消
 
-### 7.1 错误分类
+LangChain 当前没有可直接传给 Deep Agents `SubAgent` 的预置“整个子代理 wall-clock
+deadline” middleware。因此允许在同一文件内基于官方 `AgentMiddleware` hooks 实现一个
+窄职责 run-local guard，仅用于：
 
-| 分类 | 示例 | 恢复策略 |
-| --- | --- | --- |
-| `recoverable_query` | 可定位的 Cypher 语法、参数或 schema 使用错误 | 允许修正 1 次 |
-| `no_evidence` | 合法查询无匹配、证据不足 | 允许替代检索 1 次 |
-| `transient` | 明确的临时网络、限流或短暂服务错误 | 同一调用最多重试 1 次 |
-| `fatal_auth` | 鉴权失败、权限失败 | 立即终止外部调用 |
-| `fatal_quota` | 余额不足、配额耗尽 | 立即终止外部调用 |
-| `fatal_config` | 必需配置缺失或非法 | 立即终止外部调用 |
-| `fatal_backend` | 数据库不可达或确认不可用 | 立即终止外部调用 |
-| `unexpected` | 未分类程序错误、不变量破坏 | 记录并向上暴露，不伪装成无证据 |
-| `budget_exhausted` | 模型、工具或 query 达到上限 | 立即终止外部调用 |
-| `timeout` | 总 deadline 或单次调用超时 | 立即终止外部调用 |
-| `cancelled` | root 或子代理取消 | 清理后传播取消，不吞掉取消异常 |
+- 初始化 monotonic deadline；
+- 在模型和工具调用前检查剩余时间；
+- 阻止 deadline/cancellation 后的新外部调用；
+- 写入脱敏 trace metadata；
+- 最终模型失败时基于已有证据生成确定性降级状态。
 
-### 7.2 成功率优先恢复
+它是官方 middleware 扩展点上的项目约束，不是新的运行时。它不得实现 Retriever、工具
+路由、排名融合、Agent 循环、checkpoint、任务队列或后台线程系统。Python 取消不能可靠
+强杀已经进入同步线程的工作，因此每次底层调用仍必须有自己的 60/30 秒 timeout。
 
-- 首次 `recoverable_query` 可以触发一次修正后的 query。
-- 首次 `no_evidence` 可以使用剩余预算执行一次不同检索策略。
-- 恢复必须基于工具返回中的可操作信息，不允许无变化地重复同一请求。
-- 第二次同类失败后进入终止状态。
-- 恢复、总结和替代检索全部共享 6/3/2/180 的同一预算。
+## 10. 结构化结果契约
 
-### 7.3 终止门
-
-进入 fatal、budget、timeout 或 cancelled 状态后：
-
-- 不再实际访问 DeepSeek、Neo4j、embedding 或其他外部服务。
-- 模型若再次请求工具，middleware 只返回已终止的机器可判定结果，不调用工具 handler。
-- 除 cancelled 和 unexpected 外，保留至多一次最终总结机会。
-- cancelled 必须在完成必要清理后重新抛出 `CancelledError`，不得转换成普通成功结果。
-- unexpected 程序错误必须保留 error trace 并向上冒泡；主 Agent 的任务工具可以显示
-  子代理失败，但不得伪造知识图谱结论。
-
-## 8. 结果契约与主 Agent 行为
-
-除 `cancelled` 和未处理的 `unexpected` 外，子代理通过 Deep Agents Dictionary
-subagent 官方 `response_format` 向主 Agent 返回以下结构：
+子代理使用 Deep Agents 官方 `response_format` 返回 Pydantic 结构：
 
 ```json
 {
   "status": "success | partial | no_evidence | unavailable | budget_exhausted | timeout",
-  "summary": "基于实际证据生成的简洁结论",
-  "evidence": [],
+  "answer": "基于实际工具证据的简洁结论",
+  "evidence": [
+    {
+      "source": "document name or URL",
+      "chunk_ids": [],
+      "entity_ids": [],
+      "excerpt": "bounded supporting excerpt"
+    }
+  ],
+  "tools_used": [],
   "limitations": [],
   "termination_reason": "completed | ...",
   "attempts": {
-    "model_calls": 0,
+    "agent_model_calls": 0,
+    "cypher_model_calls": 0,
     "tool_calls": 0,
-    "query_calls": 0,
     "provider_retries": 0
   },
   "elapsed_ms": 0
@@ -291,167 +503,147 @@ subagent 官方 `response_format` 向主 Agent 返回以下结构：
 
 约束：
 
-- `response_format` 使用模块内明确声明的 Pydantic 或等价强类型 schema；不得只依赖
-  system prompt 要求模型输出 JSON。
-- 结构化输出所需的模型调用仍计入 6 次总模型预算，不得拥有隐藏的额外调用额度。
-- `success` 只能在有可引用图谱证据时使用。
-- `partial` 必须同时包含已确认事实和明确 limitations。
-- `no_evidence` 不得改写成“图谱证明不存在”。
-- `unavailable` 必须区分 auth、quota、config 和 backend 类别，但不得泄漏密钥、完整连接串
-  或敏感 provider 响应。
-- `budget_exhausted` 和 `timeout` 必须保留已经取得的证据，不丢弃部分成果。
-- `summary` 不得声称工具没有返回的事实。
-- 大体量原始数据继续留在有界工具结果或 filesystem；最终返回保持简洁，避免把完整工具
-  历史再次复制给主 Agent。
+- `success` 必须有可引用证据。
+- `no_evidence` 不能表述为“知识图谱证明事实不存在”。
+- `partial` 同时返回已确认事实和 limitations。
+- `unavailable` 区分 config/auth/quota/permission/backend/index，但不得泄漏敏感值。
+- `budget_exhausted` 和 `timeout` 保留已经取得的证据。
+- excerpt、Document 数和总返回字符数必须有界；不复制完整 embedding、完整 node map、
+  完整工具历史或模型 reasoning。
+- 最终模型失败时，确定性 fallback 不再调用任何模型。
 
-优先由最后一次模型调用生成该结果。若最终模型调用本身失败，run guard 使用已有工具结果和
-终止状态生成确定性的降级结果；降级路径不得再调用模型。
+主 Agent 收到非 success 状态后继续完成整体任务并披露知识图谱证据缺口；不得再次委派
+同一知识图谱子代理。
 
-主 Agent 收到非 success 状态后：
+## 11. 安全与错误边界
 
-- 继续完成用户的整体任务。
-- 明确说明知识图谱证据不完整、不可用或已达到预算。
-- 可以使用本次任务中已有的其他证据，但不得把其他来源冒充为知识图谱证据。
-- 不得再次委派同一个知识图谱子代理；主 Agent 的 `task` run limit 继续提供第二道保护。
+### 11.1 只读边界
 
-## 9. Middleware 与工具职责
+- 生产 Neo4j 凭据必须是数据库层只读凭据。
+- `allow_dangerous_requests=True` 只是 GraphCypherQAChain 的显式 opt-in，不是权限授权。
+- `validate_cypher=True` 不提供写操作隔离。
+- 不再维护自定义 Cypher token parser、procedure allowlist、`_ReadOnlyDriver` 或
+  `_ProtectedNeo4jGraph`。
+- 只读安全以 Neo4j 账户权限、查询 timeout、结果数量和固定 Retrieval Query 为事实源。
+- 如果当前本机仍使用高权限账户，真实 E2E 只能证明功能，不能声称数据库最小权限已经
+  完成；部署前必须补齐只读账号。
 
-### 9.1 child built-in middleware
+### 11.2 错误边界
 
-`create_knowledge_graph_researcher()` 返回的 `middleware` 至少包含：
+- 工具仅捕获已知、可安全转换的配置、Neo4j、embedding 和 provider 异常。
+- 未知异常继续冒泡并保留 error trace，不伪装成 `no_evidence`。
+- `CancelledError` 清理后继续传播。
+- 错误消息不得包含密码、API key、完整连接串、敏感 header 或未裁剪数据库内容。
+- 空检索结果是合法 `no_evidence`，不是异常。
 
-- run-scoped `ToolCallLimitMiddleware`：所有 child tools 合计最多 3 次；
-- named `ToolCallLimitMiddleware`：`query_knowledge_graph` 最多 2 次；
-- run-scoped `ModelCallLimitMiddleware`：模型最多 6 次。
+## 12. 当前代码的删除与替换
 
-具体 `exit_behavior` 必须满足：
+实现时从 `knowledge_graph_researcher.py` 删除：
 
-- 工具上限触发后不再执行真实工具，但允许模型生成一次最终部分结果；
-- 模型上限触发后结束子代理，不继续请求模型；
-- 并行 tool calls 不得使实际外部调用超过全局或 named 上限。
+- `_InspectInput` 和 `inspect_knowledge_graph`；
+- 通用 `_SearchInput.strategy`；
+- 模型输入的 `index_name`、`keyword_index_name`、`metadata_filter`、`retrieval_query`、
+  `k`、`fetch_k` 和 `lambda_mult`；
+- `_IndexCapability`、`_GraphCapabilities`、schema fingerprint 和模型可见 capability
+  discovery；
+- `_code_only`、`_validate_cypher`、procedure allowlist 和手写 write-token parser；
+- `_ReadOnlyDriver`、`_ProtectedNeo4jGraph` 和直接 `GraphDatabase` 查询协议；
+- `_fulltext_records`、`_rank_fusion` 和手写 Hybrid；
+- `"dimension probe"`；
+- 自定义 40,000 字符 JSON envelope 和动态策略 metadata；
+- 与上述私有 runtime 绑定的测试契约。
 
-### 9.2 私有 run guard middleware
+保留或重建：
 
-允许在同一个 `knowledge_graph_researcher.py` 中新增一个窄职责私有 middleware，且只能：
+- 环境变量加载与脱敏错误；
+- 固定模型和 embedding 初始化；
+- 固定 Retrieval Query 常量；
+- 官方对象的 lazy cached factory；
+- 五个只接受 `query: str` 的工具；
+- 有界证据格式化；
+- 官方 middleware、response format、permissions 和 constructor。
 
-- 初始化 monotonic deadline；
-- 维护错误分类、终止原因和 observability 计数；
-- 在模型/工具调用前执行 admission check；
-- 在终止状态下阻止真实外部调用；
-- 在最终模型失败时生成确定性降级结果；
-- 为当前 trace 添加脱敏 metadata。
+目标是把当前约 1,100 行文件收敛到约 250–400 行。行数不是验收门槛；是否只承担官方参数
+适配和项目 schema query 才是门槛。
 
-它不得：
+## 13. 测试与质量评测
 
-- 重新实现 Agent 循环、tool router、checkpoint、线程系统或任务队列；
-- 替代 built-in model/tool call limit；
-- 读取 Desktop Host/Tauri 生命周期状态；
-- 管理本地 MCP 进程；
-- 把运行状态存入模块级可变全局变量。
+### 13.1 静态和契约测试
 
-所有 guard 状态必须是 run-local，多个并发子代理运行之间不得共享预算、deadline 或终止
-状态。实现应使用 LangChain 官方 middleware state/runtime 扩展点。
+- constructor、module import 和 Agent assembly 零 Neo4j I/O。
+- 子代理恰好暴露五个批准工具，所有工具只接受自然语言 query。
+- 不再存在 `inspect_knowledge_graph`、动态 strategy/index/retrieval_query 参数。
+- 不再导入 `neo4j.GraphDatabase` 或调用 `db.index.fulltext.queryNodes`。
+- 不再存在 RRF、rank fusion 或自定义 Retriever。
+- `Neo4jVector.from_existing_index` 的四组固定配置正确。
+- Hybrid Retriever 使用官方 `search_type="hybrid"` 和正确 keyword index。
+- `embedding_dimension=1536`，没有 dimension probe。
+- `Neo4jGraph` 使用 `sanitize=True`、`refresh_schema=True`、`enhanced_schema=True`。
+- GraphCypherQAChain 使用批准参数和 `return_direct=True`。
+- middleware、`exit_behavior="error"`、response format、permissions 和模型配置正确。
 
-### 9.3 工具实现
+### 13.2 Retriever 单元测试
 
-- 三个现有工具继续负责只读校验、输入校验、结果裁剪和安全错误 envelope。
-- 工具不得自行递归调用模型或其他图谱工具。
-- 工具必须把错误映射到第 7.1 节的稳定类别。
-- 不得捕获 `CancelledError` 并转换为普通 JSON。
-- 只捕获已经明确理解并可以安全降级的异常；未知异常继续冒泡。
-- 对 `asyncio.to_thread(...)` 的调用必须在进入前通过 admission check，并受剩余 deadline
-  约束。实现不能宣称协程取消会杀死已经运行的线程。
+使用 fake 官方 VectorStore/Retriever 边界，不调用真实外部服务：
 
-## 10. LangSmith 可观测性与告警
+- 每个工具只调用自己的固定 Retriever。
+- metadata 中保留来源，移除 embedding。
+- Document/Graph 工具只返回已完成文档。
+- Entity/Community 空结果返回 `no_evidence`，不阻塞其他工具。
+- 专用工具空结果只允许一次 Graph fallback。
+- fatal/unexpected 错误不触发模式遍历。
+- 同一工具不能重复调用。
 
-### 10.1 Trace metadata
+### 13.3 失控与取消测试
 
-每个知识图谱子代理 run 至少记录：
+- 无限工具请求不能突破 model/tool/named-tool 上限。
+- GraphCypherQAChain 每个 run 最多调用一次。
+- provider retry 不超过一次。
+- deadline 后不启动新模型、Neo4j 或 embedding 调用。
+- root/subagent 取消后外部调用计数不再增长。
+- root 结束后 trace 不出现新的后代模型/tool spans。
 
-- `lc_agent_name=knowledge-graph-researcher`；
-- `budget_profile=kg-success-priority-v1`；
-- 固定预算：model/tool/query/deadline；
-- 实际 model/tool/query/provider retry 计数；
-- elapsed time；
-- final status 和 termination reason；
-- error category；
-- 是否使用了恢复查询、替代检索或确定性 fallback。
+### 13.4 真实 Neo4j 检索验证
 
-不得记录：
+在当前本机 Neo4j 上验证：
 
-- API key、密码、完整连接串；
-- 未裁剪的 prompt、数据库全文或用户秘密；
-- provider 原始响应中可能含有的敏感 header。
+1. `search_document_evidence` 返回真实 Chunk、来源和分数。
+2. `search_graph_evidence` 返回 Chunk、实体和关系。
+3. `query_knowledge_graph` 至少覆盖关系、计数和属性过滤。
+4. `search_entity_neighborhood` 当前返回 `no_evidence`，不报启动错误。
+5. `search_community_evidence` 当前返回 `no_evidence`，不报启动错误。
+6. 所有查询只访问已完成文档，不返回 embedding。
 
-### 10.2 Alerts 与 rules
+Entity embedding 或 Community 数据后续生成后，需要为对应工具补充成功 E2E；在此之前不得
+将它们描述为“已验证可回答”。
 
-项目运维文档必须说明如何创建以下 LangSmith project-scoped 监控：
+### 13.5 LangSmith 质量数据集
 
-- 知识图谱子代理 error/budget/timeout 终止告警；
-- 接近或超过 180 秒的长延迟告警；
-- 异常单 trace 成本告警；
-- 按 `lc_agent_name` 和 termination reason 查询异常 runs 的保存查询或 automation rule。
+必须建立小型、可扩展的真实问题集，至少覆盖：
 
-阈值必须基于修复后的基线 trace 校准。部署初期至少使用本事故健康预算的保守上界，
-不得等到再次出现数亿 token 才触发。外部 LangSmith 告警配置需要账户权限时，仓库提交
-可复现配置步骤和验证证据，不提交凭据，也不伪装成已经自动配置成功。
+- 文档原文/条款；
+- Chunk + 实体关系；
+- 精确计数/过滤；
+- 实体邻域；
+- 全局 Community；
+- 无答案；
+- 数据库不可用。
 
-## 11. 测试设计与验收标准
+初始数据缺少 Entity/Community 成功案例时，这两类标记为 blocked，不伪造 reference
+answer。记录以下指标：
 
-### 11.1 契约测试
+- retrieval hit rate / context recall；
+- source/citation 正确性；
+- answer groundedness；
+- Text-to-Cypher execution success；
+- tool selection accuracy；
+- no-evidence precision；
+- agent model calls、Cypher model calls、tool calls、tokens、cost 和 latency。
 
-更新现有错误契约：
+`k=5`、`effective_search_ratio=5`、Cypher examples 和工具 description 只能依据评测结果
+调整。任何调整都要保留对照 experiment，不能以单次手工体验替代。
 
-- 删除“生产子代理不得有 middleware”的断言。
-- 明确断言 child middleware 含 6 次模型、3 次全局 child tools 和 2 次 query 上限。
-- 明确断言 constructor 使用官方 `response_format`，并验证 success/partial/error
-  payload 都通过 schema 校验。
-- 断言 DeepSeek `timeout=60.0`、`max_retries=1`。
-- 保持三个工具、模型名、permissions 和 constructor 零 I/O 契约。
-
-### 11.2 失控与恢复测试
-
-使用确定性 fake model/tool，不调用真实外部服务：
-
-1. **无限工具请求**
-   - fake model 永远请求图谱工具；
-   - 实际模型调用不超过 6；
-   - 实际 child tool 调用不超过 3，因此图谱工具调用也不超过 3；
-   - 实际 query 不超过 2；
-   - 最终状态为 `budget_exhausted` 或合法 partial fallback。
-2. **首次查询错误后恢复**
-   - 第一次返回可修复查询错误；
-   - 第二次修正调用成功；
-   - 最终为 success，且没有第三次 query。
-3. **无证据替代检索**
-   - 第一次无证据；
-   - 只允许一次不同策略；
-   - 再次无证据后返回 `no_evidence`。
-4. **致命错误**
-   - auth、quota、config、backend 各至少一个参数化案例；
-   - 致命结果出现后，外部调用计数不再增长；
-   - 返回脱敏的 unavailable/partial 结果。
-5. **最终模型失败**
-   - 工具已有部分证据；
-   - 最终模型抛出允许降级的 provider error；
-   - 代码不再调用模型并返回合法 fallback。
-
-### 11.3 deadline 与取消测试
-
-- 使用可控 clock 验证 180 秒后不再启动新模型或工具调用。
-- 验证每次调用收到的 timeout 不大于剩余 deadline。
-- 取消 root/subagent 后，后续外部调用计数保持不变。
-- 验证 `CancelledError` 在清理后继续传播。
-- 使用阻塞 fake 验证规范只承诺“不再启动新工作”；测试不得依赖 Python 强杀线程。
-- 追踪夹具验证 root 结束后不会出现新的子代理模型/tool spans。
-
-### 11.4 可观测性测试
-
-- fake trace 中包含预算、实际计数、elapsed、status、termination reason 和 error category。
-- metadata 不包含 API key、密码或完整 URI。
-- 正常 success、恢复 success、fatal、budget、timeout 和 fallback 都有稳定终止原因。
-
-### 11.5 回归与可选 E2E
+### 13.6 回归命令
 
 必跑：
 
@@ -460,66 +652,125 @@ cd apps\agent-server
 uv run python -m pytest -q
 ```
 
-至少单独记录新增安全测试的执行结果。真实 Neo4j/DeepSeek 验证只在本机凭据和服务都可用
-时运行，属于有条件 E2E：
+真实 Neo4j/DeepSeek/OpenAI/LangSmith 测试需要本机服务和凭据。缺少条件时明确标记
+blocked/skipped，不以 mock 冒充 E2E。
 
-- 证明正常图谱问题可以在 6/3/2/180 预算内成功；
-- 证明一次可修复错误仍能恢复；
-- 记录脱敏 trace ID、实际调用数、token、成本和耗时；
-- 缺少凭据或服务时必须明确标记为 blocked/skipped，不得以 mock 冒充真实验收。
+## 14. LangSmith 可观测性
 
-## 12. 文件改动范围
+每个知识图谱子代理 run 至少记录：
+
+- `lc_agent_name=knowledge-graph-researcher`
+- `retrieval_profile=kg-official-agentic-rag-v1`
+- 固定 budget 和实际 model/tool/query/retry 计数
+- 首选工具、补充工具和是否发生 fallback
+- Retriever 返回 Document 数
+- final status、termination reason、error category
+- token、cost 和 latency
+
+不得记录凭据、完整连接串、未裁剪文档全文或敏感 provider 响应。
+
+运维文档必须说明如何创建 project-scoped 成本、异常调用数、长延迟、budget、timeout 和
+unavailable 告警。LangSmith 用于观测和告警，不是运行时 kill switch。
+
+## 15. 文件改动范围
 
 预计修改：
 
 - `apps/agent-server/app/agent/params/subagents/knowledge_graph_researcher.py`
 - `apps/agent-server/tests/agent/test_knowledge_graph_researcher_contract.py`
-- `apps/agent-server/tests/agent/test_subagent_stream.py`
-- `apps/agent-server/tests/agent/test_execution_limits.py`
-- 按测试组织需要新增一个聚焦知识图谱预算/取消的测试文件
+- `apps/agent-server/tests/agent/test_knowledge_graph_search.py`
+- `apps/agent-server/tests/agent/test_knowledge_graph_query.py`
+- `apps/agent-server/tests/agent/test_knowledge_graph_capabilities.py`（删除或替换）
+- `apps/agent-server/tests/agent/test_knowledge_graph_evidence.py`
+- `apps/agent-server/tests/agent/test_knowledge_graph_readonly.py`
+- `apps/agent-server/tests/integration/test_knowledge_graph_live.py`
+- 按测试职责需要新增 Retriever/tool-selection/evaluation 测试
 - `docs/architecture/windows-desktop-agent-core-loop.md`
 - `docs/DEVELOPMENT_TESTING.md`
 
-只有实现证明现有测试文件无法清晰承载 deadline、取消和 fallback 场景时才新增测试文件。
-不修改 Desktop Host、Tauri、MCP providers 或共享 MCP 配置。
+不修改 Desktop Host、Tauri、MCP providers 或 `.mcp.json`。
 
-## 13. 实施顺序
+## 16. 实施顺序
 
-1. 先把事故复现固化为失败测试，证明 parent limit 不约束 child。
-2. 增加 child built-in model/tool/query limits，使无限循环测试转绿。
-3. 增加 run-local deadline/termination guard 和错误分类测试。
-4. 收紧 provider retry，并实现成功率优先的一次修正和一次替代检索。
-5. 实现结构化结果与最终模型失败的确定性 fallback。
-6. 添加 LangSmith metadata，验证脱敏和终止原因。
-7. 更新架构、开发测试和告警配置说明。
-8. 运行 Agent Server 全量测试。
-9. 条件允许时执行真实 Neo4j/DeepSeek E2E，并记录脱敏证据。
+1. 先把当前“连接成功但检索不到”固化为失败的真实/集成测试。
+2. 用契约测试删除通用 search/inspect API，固定五个工具。
+3. 建立共享 `Neo4jGraph`、embeddings 和 lazy `from_existing_index` factories。
+4. TDD 实现 Document Hybrid 和默认 GraphRAG Retrieval Query。
+5. TDD 实现 Entity 和 Community Retriever 的空数据行为。
+6. TDD 重建 GraphCypherQAChain，启用 enhanced schema 和 direct return。
+7. 删除手写 full-text、fusion、capability router、driver wrapper 和 dimension probe。
+8. 添加官方 retry/call-limit middleware、deadline guard 和 response format。
+9. 建立 LangSmith 评测数据集和本地 deterministic evaluator。
+10. 运行 Agent Server 全量测试。
+11. 执行真实 Neo4j/模型 E2E，记录脱敏 trace、调用数、token、cost 和 latency。
+12. 同步架构、开发测试和告警文档。
 
-实现应遵循 TDD；每一步先产生能证明事故或边界的失败测试，再做最小生产改动。
+实现遵循 TDD：每一步先产生能证明当前缺陷或目标边界的失败测试，再做最小生产改动。
 
-## 14. 完成定义
+## 17. 完成定义
 
-只有同时满足以下条件，才能宣称修复完成：
+只有同时满足以下条件，才能宣称完成：
 
-- 子代理自身的 6/3/2 硬限制在真实 Deep Agents 组装路径中生效。
-- 无限工具请求测试无法突破模型、工具和 query 上限。
-- 180 秒 deadline 和取消都能阻止后续外部调用。
-- 可修复错误和无证据路径各保留一次恢复机会。
-- fatal、budget、timeout 和最终模型失败均产生合法、脱敏的部分结果。
-- 主 Agent 能继续完成任务并披露知识图谱证据缺口。
-- LangSmith trace 可按子代理筛选并包含完整预算/终止 metadata。
+- 当前已完成文档问题能通过 Document/Graph Retriever 找到真实证据。
+- 子代理只暴露五个固定工具，模型不能配置底层检索。
+- Hybrid 完全由 `Neo4jVector(search_type="hybrid")` 执行。
+- 所有图扩展只使用固定、受测的 `retrieval_query`。
+- 手写全文检索、fusion、capability router 和私有 Neo4j 协议层已经删除。
+- GraphCypherQAChain 使用 enhanced schema、direct return 和数据库只读凭据。
+- Entity/Community 空数据不阻塞启动，并返回准确的 `no_evidence`。
+- 单个子代理 run 无法突破官方 model/tool/query/retry 限制。
+- deadline/cancellation 后不再启动新外部调用。
+- 结构化输出和主 Agent 降级行为通过测试。
+- LangSmith 数据集至少验证 Document、Graph、Cypher、no-evidence 和 unavailable 类别。
 - Agent Server 全量测试通过。
-- 架构和开发测试文档与实际行为一致。
-- 真实 E2E 若未执行，交付说明明确记录阻塞条件，不把能力描述为已验证。
+- 真实 E2E 未执行或 Entity/Community 仍 blocked 时，交付说明如实记录。
 
-## 15. 已知残余风险
+## 18. 已知残余风险
 
-- Dictionary-based ReAct 仍由模型决定具体工具顺序；硬预算限制最坏成本，但不保证每次都
-  选择最佳恢复策略。
-- 同步 `to_thread` 工作不能被 Python 可靠强杀；单次 provider/Neo4j timeout 是最后一道
-  收敛边界。
-- LangSmith alerts 受项目配置、采样、聚合延迟和账户权限影响，不能替代代码限制。
-- 6/3/2/180 是成功率优先的初始配置，需要根据修复后的真实 trace 评估；任何放宽都必须
-  更新 spec、测试和告警阈值，不能只改提示词。
-- 当前不建立知识图谱质量数据集，因此本次验收证明“有界、可恢复、可观测”，不证明所有
-  图谱问题的答案质量达到产品化标准。
+- Entity embedding 和 Community 数据尚未生成，对应工具目前只能验证安全空结果。
+- `k=5` 和 `effective_search_ratio=5` 是 llm-graph-builder 基线，不是已证明的最优值。
+- GraphCypherQAChain 生成的 Cypher 仍可能失败；enhanced schema、examples 和一次 Graph
+  fallback 只能提高成功率，不能保证所有自然语言问题成功。
+- Deep Agents 字典式 SubAgent 仍由模型选择工具；明确的工具职责和硬预算降低最坏成本，
+  但工具选择准确率仍需 LangSmith 数据验证。
+- 当前本机 Neo4j 账户若不是只读账户，功能测试不能替代生产最小权限配置。
+- 同步 provider 调用不能被 Python 可靠强杀；单次 timeout 是最后一道收敛边界。
+- `langchain-neo4j==0.10.0` 当前可能在新版 Neo4j 上触发内部 vector procedure deprecation
+  warning。实现应继续使用官方包并跟踪上游兼容更新，不得因此改回手写 vector Cypher。
+
+## 19. 官方参考
+
+- LangChain Agentic RAG：
+  <https://docs.langchain.com/oss/python/deepagents/retrieval#agentic-rag>
+- LangChain Retriever：
+  <https://docs.langchain.com/oss/python/langchain/knowledge-base#use-retrievers>
+- LangChain `create_retriever_tool`：
+  <https://reference.langchain.com/python/langchain-core/tools/retriever/create_retriever_tool>
+- `Neo4jVector`：
+  <https://reference.langchain.com/python/langchain-neo4j/vectorstores/neo4j_vector/Neo4jVector>
+- `Neo4jVector.from_existing_index`：
+  <https://reference.langchain.com/python/langchain-neo4j/vectorstores/neo4j_vector/Neo4jVector/from_existing_index>
+- `Neo4jGraph`：
+  <https://reference.langchain.com/python/langchain-neo4j/graphs/neo4j_graph/Neo4jGraph>
+- `GraphCypherQAChain`：
+  <https://reference.langchain.com/python/langchain-neo4j/chains/graph_qa/cypher/GraphCypherQAChain>
+- Deep Agents SubAgent：
+  <https://reference.langchain.com/python/deepagents/middleware/subagents/SubAgent>
+- Deep Agents structured output：
+  <https://docs.langchain.com/oss/python/deepagents/subagents#structured-output>
+- `ToolRetryMiddleware`：
+  <https://reference.langchain.com/python/langchain/agents/middleware/tool_retry/ToolRetryMiddleware>
+- `ToolCallLimitMiddleware`：
+  <https://reference.langchain.com/python/langchain/agents/middleware/tool_call_limit/ToolCallLimitMiddleware>
+- `ModelCallLimitMiddleware`：
+  <https://reference.langchain.com/python/langchain/agents/middleware/model_call_limit/ModelCallLimitMiddleware>
+- LangChain custom middleware：
+  <https://docs.langchain.com/oss/python/langchain/middleware/custom>
+- Neo4j semantic indexes：
+  <https://neo4j.com/docs/cypher-manual/current/indexes/semantic-indexes/>
+- Neo4j GraphRAG retrievers：
+  <https://neo4j.com/docs/neo4j-graphrag-python/current/user_guide_rag.html>
+- Neo4j LLM Graph Builder features：
+  <https://neo4j.com/developer/genai-ecosystem/llm-graph-builder-features/>
+- llm-graph-builder：
+  <https://github.com/neo4j-labs/llm-graph-builder>
