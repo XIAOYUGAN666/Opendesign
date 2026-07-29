@@ -437,7 +437,10 @@ system prompt 选择：
 所有 call-limit middleware 显式使用 `exit_behavior="error"`。不得使用默认
 `continue`，因为默认行为会把“已超限”交回模型继续决策；也不使用 ToolCallLimit 的
 `end`，因为并行待处理 tool calls 下官方实现可能拒绝该模式。超限异常由子代理边界统一
-转换为 `budget_exhausted`，不得触发新的模型调用。
+作为有界异常终止；不得触发新的模型调用或为了生成结构化结果再调用模型。当前
+Dictionary-based `SubAgent` 没有公开的已编译 runnable 异常转换接口，因此不能在不引入
+私有 runtime wrapper 的前提下保证异常会经过 `response_format` 最终化。父 `task` 调用和
+LangSmith 通过异常类型、run status 和计数指标识别 `budget_exhausted`。
 
 `GraphCypherQAChain` 内部 Cypher LLM 调用不会自动计入外层 Agent 的
 `ModelCallLimitMiddleware`。因此 `query_knowledge_graph` 必须限制为一次，且
@@ -495,7 +498,7 @@ deadline” middleware。因此允许在同一文件内基于官方 `AgentMiddle
     "agent_model_calls": 0,
     "cypher_model_calls": 0,
     "tool_calls": 0,
-    "provider_retries": 0
+    "provider_retries": null
   },
   "elapsed_ms": 0
 }
@@ -508,6 +511,10 @@ deadline” middleware。因此允许在同一文件内基于官方 `AgentMiddle
 - `partial` 同时返回已确认事实和 limitations。
 - `unavailable` 区分 config/auth/quota/permission/backend/index，但不得泄漏敏感值。
 - `budget_exhausted` 和 `timeout` 保留已经取得的证据。
+- hard call-limit error 是异常终止，不保证生成 `ResearchResult`；只有达到结构化输出
+  最终化或 deadline guard 正常 `jump_to="end"` 的路径保证返回该结构。
+- `attempts.provider_retries` 只在官方 provider client 或 trace 明确提供时填入整数；没有
+  可观测值时为 `null`，不得伪装为精确的零。
 - excerpt、Document 数和总返回字符数必须有界；不复制完整 embedding、完整 node map、
   完整工具历史或模型 reasoning。
 - 最终模型失败时，确定性 fallback 不再调用任何模型。
