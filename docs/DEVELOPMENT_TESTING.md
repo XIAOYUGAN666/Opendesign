@@ -889,3 +889,38 @@ npm run build
 - `reasoning.test.tsx` 使用真实 assistant-ui `Thread` 断言完成的 reasoning 组显式呈现为 `ghost`，没有默认 outline 的边框与圆角；
 - 同一测试覆盖 `streaming` 的运行时自动展开、结束自动折叠，以及首次用户手动折叠后状态转换不再覆盖用户选择；
 - 未执行 Desktop 图形 E2E；上述自动化组件测试与生产构建不作为真实 Agent 对话视觉验收证据。
+
+### Knowledge Graph Researcher official Agentic RAG（2026-07-29）
+
+实际执行：
+
+```powershell
+cd D:\AI\Opendesign\apps\agent-server
+uv run python -m pytest tests/agent/test_knowledge_graph_limits.py tests/agent/test_knowledge_graph_lifecycle.py tests/agent/test_knowledge_graph_search.py tests/agent/test_knowledge_graph_evidence.py tests/agent/test_knowledge_graph_query.py tests/agent/test_knowledge_graph_researcher_contract.py tests/agent/test_subagent_stream.py -q
+# 27 passed in 4.78s
+
+uv run python -m pytest tests/evals/test_knowledge_graph_eval.py -q
+# 4 passed in 0.02s
+
+uv run --env-file .env python -m pytest tests/integration/test_knowledge_graph_live.py -m live_knowledge_graph -q
+# 2 passed, 1 xfailed, 4 warnings in 17.48s
+
+uv run python -m pytest -q
+# 226 passed, 3 skipped in 62.55s
+```
+
+```powershell
+cd D:\AI\Opendesign
+# legacy implementation scan: no matches
+# five registered tool schemas:
+# [('search_document_evidence', ['query']), ('search_graph_evidence', ['query']), ('search_entity_neighborhood', ['query']), ('search_community_evidence', ['query']), ('query_knowledge_graph', ['query'])]
+
+graphify update .
+# rebuilt 6,796 nodes, 9,765 edges, 572 communities; no LLM call
+```
+
+- 真实 Neo4j 只读验收确认：Chunk Document Hybrid 检索和有界 GraphRAG 都返回带来源/实体的证据；调用前后节点、关系、embedding 和索引快照一致。`entity_vector` 当前没有 embedding，Community 当前没有数据，两个已注册工具均正确返回 `no_evidence`，不会阻塞其他检索路径。
+- 最初以 `enhanced_schema=True` 创建官方 `Neo4jGraph` 会调用 APOC 全图增强 schema 扫描，并在当前数据库的 30 秒客户端事务上限内超时。实现改为官方基础 schema，`GraphCypherQAChain` 仍使用 `Neo4jGraph`，但不再在子代理请求内执行该全库扫描。
+- 当前数据库的基础 schema 仍包含大量无关标签和关系（约 204 KB）。Text-to-Cypher 现在以 `GraphCypherQAChain.from_llm(include_types=...)` 的官方固定类型过滤，将实际 Cypher 提示 schema 收缩到小于 3 KB；使用假模型与真实只读 Neo4j 已验证精确计数返回 `5`。这条测试不消耗聊天模型余额。
+- 实时 Text-to-Cypher 用例因当前 DeepSeek 供应商明确返回 `402 Insufficient Balance` 标记为 `xfail`；Document/Graph/Entity/Community 的真实只读测试仍通过。补足该模型账户余额后，应重跑同一 live 命令以获得 Cypher 成功记录。
+- 本地未配置 `LANGSMITH_API_KEY`/`LANGSMITH_PROJECT`，所以未创建远程 `opendesign-knowledge-graph-v1` 数据集或实验。仓库已提供 32 个脱敏回归案例及 LangSmith 兼容的确定性评估器；远程实验 URL 和指标摘要仍是外部凭据与可用模型账户的前置条件。

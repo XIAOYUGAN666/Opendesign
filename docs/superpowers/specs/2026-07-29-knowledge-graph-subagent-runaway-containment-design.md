@@ -239,11 +239,13 @@ url / username / password / database = Agent Server 环境变量
 timeout = 30 seconds
 sanitize = true
 refresh_schema = true
-enhanced_schema = true
+enhanced_schema = false
 ```
 
-`sanitize=True` 避免 embedding 长数组进入查询结果；`enhanced_schema=True` 为
-GraphCypherQAChain 提供属性样例，提高 Cypher 生成成功率。
+`sanitize=True` 避免 embedding 长数组进入查询结果。`enhanced_schema=True` 是官方可选项，
+但它会在初始化阶段以 APOC 扫描全图来收集属性样例；既不是
+`GraphCypherQAChain` 的前置条件，也会突破本子智能体的 30 秒 Neo4j 请求预算。因此使用
+基础 schema：它仍由官方 `Neo4jGraph` 提供给 Cypher 工具，具体事实必须由受限的查询返回。
 
 ### 6.2 已有索引
 
@@ -366,6 +368,7 @@ GraphCypherQAChain.from_llm(
     top_k = 8,
     allow_dangerous_requests = true,
     cypher_prompt = fixed project prompt and examples,
+    include_types = [Document, Chunk, __Entity__, __Community__, PART_OF, HAS_ENTITY, IN_COMMUNITY],
 )
 ```
 
@@ -373,7 +376,11 @@ GraphCypherQAChain.from_llm(
 
 - `return_direct=True`，Chain 只负责生成 Cypher 和返回 records，不再调用 QA LLM生成答案；
 - 子代理对 records 统一综合，避免重复回答模型调用；
-- `cypher_prompt` 使用实时 schema，并包含少量经过测试的项目级问题/Cypher 示例；
+- `include_types` 使用 `GraphCypherQAChain.from_llm(...)` 的官方参数，固定为当前
+  Document/Chunk/Entity/Community 模型及其三种关系。不得把数据库中无关标签和关系的完整
+  schema 放进模型提示；
+- `cypher_prompt` 使用这个经官方参数收缩后的实时 schema，并包含少量经过测试的项目级
+  问题/Cypher 示例；
 - `validate_cypher=True` 用于关系方向校正，不能被描述为写安全边界；
 - `query_knowledge_graph` 每个子代理 run 最多实际执行一次；
 - 只返回执行后的 Cypher、受限 records 和必要 metadata，不返回模型 reasoning。
@@ -585,7 +592,8 @@ deadline” middleware。因此允许在同一文件内基于官方 `AgentMiddle
 - `Neo4jVector.from_existing_index` 的四组固定配置正确。
 - Hybrid Retriever 使用官方 `search_type="hybrid"` 和正确 keyword index。
 - `embedding_dimension=1536`，没有 dimension probe。
-- `Neo4jGraph` 使用 `sanitize=True`、`refresh_schema=True`、`enhanced_schema=True`。
+- `Neo4jGraph` 使用 `sanitize=True`、`refresh_schema=True` 和基础 schema；不启用会触发
+  APOC 全图扫描的 `enhanced_schema=True`。
 - GraphCypherQAChain 使用批准参数和 `return_direct=True`。
 - middleware、`exit_behavior="error"`、response format、permissions 和模型配置正确。
 
@@ -704,7 +712,7 @@ unavailable 告警。LangSmith 用于观测和告警，不是运行时 kill swit
 3. 建立共享 `Neo4jGraph`、embeddings 和 lazy `from_existing_index` factories。
 4. TDD 实现 Document Hybrid 和默认 GraphRAG Retrieval Query。
 5. TDD 实现 Entity 和 Community Retriever 的空数据行为。
-6. TDD 重建 GraphCypherQAChain，启用 enhanced schema 和 direct return。
+6. TDD 重建 GraphCypherQAChain，使用有界基础 schema 和 direct return。
 7. 删除手写 full-text、fusion、capability router、driver wrapper 和 dimension probe。
 8. 添加官方 retry/call-limit middleware、deadline guard 和 response format。
 9. 建立 LangSmith 评测数据集和本地 deterministic evaluator。
@@ -723,7 +731,7 @@ unavailable 告警。LangSmith 用于观测和告警，不是运行时 kill swit
 - Hybrid 完全由 `Neo4jVector(search_type="hybrid")` 执行。
 - 所有图扩展只使用固定、受测的 `retrieval_query`。
 - 手写全文检索、fusion、capability router 和私有 Neo4j 协议层已经删除。
-- GraphCypherQAChain 使用 enhanced schema、direct return 和数据库只读凭据。
+- GraphCypherQAChain 使用基础 schema、direct return 和数据库只读凭据。
 - Entity/Community 空数据不阻塞启动，并返回准确的 `no_evidence`。
 - 单个子代理 run 无法突破官方 model/tool/query/retry 限制。
 - deadline/cancellation 后不再启动新外部调用。
@@ -736,7 +744,7 @@ unavailable 告警。LangSmith 用于观测和告警，不是运行时 kill swit
 
 - Entity embedding 和 Community 数据尚未生成，对应工具目前只能验证安全空结果。
 - `k=5` 和 `effective_search_ratio=5` 是 llm-graph-builder 基线，不是已证明的最优值。
-- GraphCypherQAChain 生成的 Cypher 仍可能失败；enhanced schema、examples 和一次 Graph
+- GraphCypherQAChain 生成的 Cypher 仍可能失败；基础 schema、examples 和一次 Graph
   fallback 只能提高成功率，不能保证所有自然语言问题成功。
 - Deep Agents 字典式 SubAgent 仍由模型选择工具；明确的工具职责和硬预算降低最坏成本，
   但工具选择准确率仍需 LangSmith 数据验证。

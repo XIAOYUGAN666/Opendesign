@@ -1,11 +1,11 @@
 import json
 import os
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import Iterator
 
 import pytest
-import pytest_asyncio
-from langchain_deepseek import ChatDeepSeek
-from langchain_openai import OpenAIEmbeddings
+from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
+from langchain_core.messages import AIMessage
+from langchain_neo4j import Neo4jGraph
 
 import app.agent.params.subagents.knowledge_graph_researcher as module
 
@@ -22,184 +22,145 @@ _REQUIRED = (
 )
 
 
-@pytest_asyncio.fixture
-async def runtime() -> AsyncIterator[module._KnowledgeGraphRuntime]:
+@pytest.fixture
+def live_graph() -> Iterator[Neo4jGraph]:
     missing = [key for key in _REQUIRED if not os.environ.get(key)]
     if missing:
         pytest.skip(f"live knowledge graph environment missing {', '.join(missing)}")
-    value = module._KnowledgeGraphRuntime(
-        model=ChatDeepSeek(
-            model="deepseek-v4-flash",
-            api_key=os.environ["DEEPSEEK_API_KEY"],
-            temperature=0,
-            timeout=60.0,
-            max_retries=2,
-            max_tokens=4096,
-            extra_body={"thinking": {"type": "disabled"}},
-        ),
-        embeddings=OpenAIEmbeddings(
-            model="text-embedding-3-small",
-            api_key=os.environ["OPENAI_API_KEY"],
-        ),
-    )
+    module._clear_caches_for_tests()
+    graph = module._get_graph()
     try:
-        yield value
+        yield graph
     finally:
-        await value.close()
+        module._clear_caches_for_tests()
 
 
-def _payload(rendered: str, operation: str) -> dict[str, object]:
+def _snapshot(graph: Neo4jGraph) -> dict[str, object]:
+    return {
+        "nodes": graph.query("MATCH (node) RETURN count(node) AS count")[0]["count"],
+        "relationships": graph.query(
+            "MATCH ()-[relationship]->() RETURN count(relationship) AS count"
+        )[0]["count"],
+        "chunk_embeddings": graph.query(
+            "MATCH (chunk:Chunk) WHERE chunk.embedding IS NOT NULL "
+            "RETURN count(chunk) AS count"
+        )[0]["count"],
+        "entity_embeddings": graph.query(
+            "MATCH (entity:__Entity__) WHERE entity.embedding IS NOT NULL "
+            "RETURN count(entity) AS count"
+        )[0]["count"],
+        "communities": graph.query(
+            "MATCH (community:__Community__) RETURN count(community) AS count"
+        )[0]["count"],
+        "indexes": graph.query(
+            "SHOW INDEXES YIELD name, type, state "
+            "WHERE name IN ['vector', 'keyword', 'entity_vector', "
+            "'community_vector', 'community_keyword'] "
+            "RETURN name, type, state ORDER BY name"
+        ),
+    }
+
+
+def _payload(rendered: str, expected_tool: str) -> dict[str, object]:
     payload = json.loads(rendered)
-    assert payload["status"] == "ok", payload
-    assert payload["operation"] == operation
-    assert len(rendered) <= module._MAX_EVIDENCE_CHARS
+    assert payload["tool"] == expected_tool
+    assert len(rendered) <= 12000
     return payload
 
 
-def _documents(payload: Mapping[str, object]) -> list[object]:
-    data = payload["data"]
-    assert isinstance(data, Mapping)
-    documents = data.get("documents")
-    assert isinstance(documents, list)
-    return documents
-
-
-def _online_indexes(payload: Mapping[str, object]) -> list[dict[str, object]]:
-    data = payload["data"]
-    assert isinstance(data, Mapping)
-    indexes = data.get("indexes")
-    assert isinstance(indexes, list)
-    return [dict(index) for index in indexes if isinstance(index, Mapping)]
-
-
-async def _graph_snapshot(
-    runtime: module._KnowledgeGraphRuntime,
-) -> tuple[int, int, str]:
-    capabilities = await runtime._get_capabilities(refresh=True)
-    await runtime._ensure_graph()
-    assert runtime._protected_graph is not None
-    nodes = runtime._protected_graph.query(
-        "MATCH (n) RETURN count(n) AS count",
-        {},
-    )[0]["count"]
-    relationships = runtime._protected_graph.query(
-        "MATCH ()-[r]->() RETURN count(r) AS count",
-        {},
-    )[0]["count"]
-    return int(nodes), int(relationships), capabilities.fingerprint
-
-
-@pytest.mark.asyncio
-async def test_live_knowledge_graph_is_read_only_and_uses_external_models(
-    runtime: module._KnowledgeGraphRuntime,
+def test_live_vector_and_graph_retrieval_are_read_only_and_handle_empty_specialized_data(
+    live_graph: Neo4jGraph,
 ) -> None:
-    inspection = _payload(await runtime.inspect(refresh=True), "inspect")
-    indexes = _online_indexes(inspection)
-    fulltext_indexes = [
-        index
-        for index in indexes
-        if index["type"] == "FULLTEXT" and index["state"] == "ONLINE"
-    ]
-    vector_indexes = [
-        index
-        for index in indexes
-        if index["type"] == "VECTOR"
-        and index["state"] == "ONLINE"
-        and index["dimensions"] == 1536
-    ]
-    hybrid_pairs = [
-        (candidate, keyword)
-        for candidate in indexes
-        if candidate["type"] == "VECTOR"
-        and candidate["state"] == "ONLINE"
-        and candidate["dimensions"] == 1536
-        for keyword in indexes
-        if keyword["type"] == "FULLTEXT"
-        and keyword["state"] == "ONLINE"
-        and candidate["entity_type"] == keyword["entity_type"]
-        and candidate["labels_or_types"] == keyword["labels_or_types"]
-    ]
-    assert fulltext_indexes
-    assert vector_indexes
-    assert hybrid_pairs
-    snapshot_before = await _graph_snapshot(runtime)
+    before = _snapshot(live_graph)
+    assert before["chunk_embeddings"] == 2515
+    assert before["entity_embeddings"] == 0
+    assert before["communities"] == 0
+    assert {
+        (index["name"], index["state"])
+        for index in before["indexes"]
+    } == {
+        ("community_keyword", "ONLINE"),
+        ("community_vector", "ONLINE"),
+        ("entity_vector", "ONLINE"),
+        ("keyword", "ONLINE"),
+        ("vector", "ONLINE"),
+    }
 
-    fulltext_response = None
-    for fulltext in fulltext_indexes:
-        candidate = _payload(
-            await runtime.search(
-                module._SearchInput(
-                    question="engineering",
-                    strategy="fulltext",
-                    index_name=str(fulltext["name"]),
-                )
-            ),
-            "search",
-        )
-        if _documents(candidate):
-            fulltext_response = candidate
-            break
-
-    vector_response = None
-    for vector in vector_indexes:
-        candidate = _payload(
-            await runtime.search(
-                module._SearchInput(
-                    question="engineering",
-                    strategy="similarity",
-                    index_name=str(vector["name"]),
-                )
-            ),
-            "search",
-        )
-        if _documents(candidate):
-            vector_response = candidate
-            break
-
-    hybrid_response = None
-    hybrid_vector = None
-    for candidate_vector, candidate_keyword in hybrid_pairs:
-        candidate = _payload(
-            await runtime.search(
-                module._SearchInput(
-                    question="engineering",
-                    strategy="hybrid",
-                    index_name=str(candidate_vector["name"]),
-                    keyword_index_name=str(candidate_keyword["name"]),
-                )
-            ),
-            "search",
-        )
-        if _documents(candidate):
-            hybrid_response = candidate
-            hybrid_vector = candidate_vector
-            break
-
-    assert fulltext_response is not None
-    assert vector_response is not None
-    assert hybrid_response is not None
-    assert hybrid_vector is not None
-
-    label = next(
-        label
-        for label in hybrid_vector["labels_or_types"]
-        if isinstance(label, str) and label
+    document = _payload(
+        module.search_document_evidence.invoke({"query": "永久作用 分项系数"}),
+        "search_document_evidence",
     )
-    query_response = _payload(
-        await runtime.query(
-            question=(
-                "Use the available graph schema and return the count of nodes with "
-                f"the {label} label. Use one read-only Cypher query."
-            )
+    assert document["status"] == "success"
+    assert document["evidence"]
+    assert document["evidence"][0]["source"]
+    assert document["evidence"][0]["chunk_ids"]
+
+    graph = _payload(
+        module.search_graph_evidence.invoke({"query": "可变作用 的关系"}),
+        "search_graph_evidence",
+    )
+    assert graph["status"] == "success"
+    assert graph["evidence"]
+    assert graph["evidence"][0]["entity_ids"]
+
+    entity = _payload(
+        module.search_entity_neighborhood.invoke({"query": "可变作用"}),
+        "search_entity_neighborhood",
+    )
+    community = _payload(
+        module.search_community_evidence.invoke({"query": "工程结构主题"}),
+        "search_community_evidence",
+    )
+    assert entity["status"] == "no_evidence"
+    assert community["status"] == "no_evidence"
+    assert _snapshot(live_graph) == before
+
+
+def test_live_cypher_question_answering_uses_the_current_graph_schema(
+    live_graph: Neo4jGraph,
+) -> None:
+    before = _snapshot(live_graph)
+    cypher = _payload(
+        module.query_knowledge_graph.invoke(
+            {"query": "How many completed documents are available?"}
         ),
-        "query",
+        "query_knowledge_graph",
     )
-    query_data = query_response["data"]
-    assert isinstance(query_data, Mapping)
-    assert isinstance(query_data.get("cypher"), str)
+    if cypher["status"] == "unavailable":
+        pytest.xfail("Live Cypher QA requires an available funded DeepSeek account.")
 
-    assert _documents(fulltext_response)
-    assert _documents(vector_response)
-    assert _documents(hybrid_response)
-    assert _documents(query_response)
-    assert await _graph_snapshot(runtime) == snapshot_before
+    assert cypher["status"] == "success"
+    assert cypher["records"] == [{"completed_documents": 5}]
+    assert cypher["cypher"]
+    assert _snapshot(live_graph) == before
+
+
+def test_live_cypher_chain_uses_a_bounded_official_schema(
+    live_graph: Neo4jGraph,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class ToolCallingFakeModel(FakeMessagesListChatModel):
+        def bind_tools(self, tools: object, *, tool_choice: object = None, **kwargs: object):
+            return self
+
+    model = ToolCallingFakeModel(
+        responses=[
+            AIMessage(
+                content=(
+                    "MATCH (document:Document) "
+                    "WHERE document.status = 'Completed' "
+                    "AND coalesce(document.is_complete, false) = true "
+                    "RETURN count(document) AS completed_documents"
+                )
+            )
+        ]
+    )
+    monkeypatch.setattr(module, "_get_model", lambda: model)
+    module._get_cypher_chain.cache_clear()
+
+    chain = module._get_cypher_chain()
+    result = chain.invoke({"query": "How many completed documents are available?"})
+
+    assert len(chain.graph_schema) < 3_000
+    assert result["result"] == [{"completed_documents": 5}]
+    assert result["intermediate_steps"][0]["query"].startswith("MATCH (document:Document)")

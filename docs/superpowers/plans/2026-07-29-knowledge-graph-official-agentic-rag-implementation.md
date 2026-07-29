@@ -480,7 +480,7 @@ def _get_graph() -> Neo4jGraph:
         timeout=_NEO4J_TIMEOUT_SECONDS,
         sanitize=True,
         refresh_schema=True,
-        enhanced_schema=True,
+        enhanced_schema=False,  # avoid the optional APOC whole-graph scan
     )
 ```
 
@@ -875,6 +875,7 @@ Patch `GraphCypherQAChain.from_llm` and assert:
     "top_k": 8,
     "allow_dangerous_requests": True,
     "cypher_prompt": _CYPHER_PROMPT,
+    "include_types": list(_CYPHER_SCHEMA_TYPES),
 }
 ```
 
@@ -903,7 +904,9 @@ different result contract.
 
 - [ ] **Step 3: Define the fixed Cypher prompt**
 
-Use the live schema supplied by `Neo4jGraph` and include only tested examples matching current data:
+Use the live schema supplied by `Neo4jGraph`, narrowed through the official fixed
+`include_types` list for `Document`, `Chunk`, `__Entity__`, `__Community__`, `PART_OF`,
+`HAS_ENTITY`, and `IN_COMMUNITY`; include only tested examples matching current data:
 
 ```text
 You generate one read-only Cypher query for the supplied Neo4j schema.
@@ -1555,7 +1558,7 @@ git commit -m "docs: record official knowledge graph rag operation"
 - [ ] Entity uses existing `entity_vector`; Community uses existing Hybrid indexes.
 - [ ] All Retrievers use `k=5` and `effective_search_ratio=5`.
 - [ ] No runtime index creation, repair, data writes or embedding writes occur.
-- [ ] `Neo4jGraph` uses 30-second timeout, sanitize, schema refresh and enhanced schema.
+- [ ] `Neo4jGraph` uses 30-second timeout, sanitize, schema refresh and the bounded base schema.
 - [ ] Text-to-Cypher uses the fixed official chain parameters and executes at most once.
 - [ ] Model calls are capped at 4; global child-tool calls at 3; each knowledge tool at 1.
 - [ ] Tool retry is official, transient-only and at most one retry.

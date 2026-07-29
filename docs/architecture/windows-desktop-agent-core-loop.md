@@ -48,8 +48,8 @@ Deep Agents
 
 当前实现状态：
 
-- 已落地：`make_agent`、严格的五字段 Runtime Context（新增可选 `approval_mode`）、每次主 Agent model call 刷新的用户本地时间 middleware、transient model retry middleware、仅覆盖 `web_search` 的 tool retry middleware、native read-only context tools、runtime MCP config loader 和 discovery/execution registry、adapter 生成的 MCP tool prefix 与同名冲突失败、由 middleware 贡献 State 的 Claude 对齐审批策略（独立 DeepSeek reviewer、每批官方 HITL、Store 策略和最终执行门禁）、Desktop Approval Dock、MCP 三态工具策略、MCP 运行日志查看和 FastMCP server-level visibility 重放、`CompositeBackend(default=StateBackend(), routes={"/skills/": FilesystemBackend(...), "/memories/": FilesystemBackend(...)})`、普通 StateBackend 内部文件、只读磁盘 `/memories/AGENTS.md` memory 入口，以及可选的只读 knowledge-graph researcher 子代理。没有强制知识图谱委派或 `context-researcher` 子代理。
-- 预留或未完成：RFEM 木结构工程以外的更多产品/领域 Deep Agents skills 尚未创建；结构化 artifact 输出当前未启用；Knowledge/RAG 只有占位 tool；项目级 skill namespace、生产 auth/authorization、多用户 memory isolation、用户自管理任意 MCP server、remote MCP endpoints、per-session FastMCP visibility 和真实 RFEM E2E 仍需后续补齐。
+- 已落地：`make_agent`、严格的五字段 Runtime Context（新增可选 `approval_mode`）、每次主 Agent model call 刷新的用户本地时间 middleware、transient model retry middleware、仅覆盖 `web_search` 的 tool retry middleware、native read-only context tools、runtime MCP config loader 和 discovery/execution registry、adapter 生成的 MCP tool prefix 与同名冲突失败、由 middleware 贡献 State 的 Claude 对齐审批策略（独立 DeepSeek reviewer、每批官方 HITL、Store 策略和最终执行门禁）、Desktop Approval Dock、MCP 三态工具策略、MCP 运行日志查看和 FastMCP server-level visibility 重放、`CompositeBackend(default=StateBackend(), routes={"/skills/": FilesystemBackend(...), "/memories/": FilesystemBackend(...)})`、普通 StateBackend 内部文件、只读磁盘 `/memories/AGENTS.md` memory 入口，以及可选的只读 `knowledge-graph-researcher`：它以官方 `langchain-neo4j` 提供固定五工具 Agentic RAG、调用预算和只读证据检索。没有强制知识图谱委派或 `context-researcher` 子代理。
+- 预留或未完成：RFEM 木结构工程以外的更多产品/领域 Deep Agents skills 尚未创建；结构化 artifact 输出当前未启用；项目级 skill namespace、生产 auth/authorization、多用户 memory isolation、用户自管理任意 MCP server、remote MCP endpoints、per-session FastMCP visibility 和真实 RFEM E2E 仍需后续补齐。知识图谱的导入/重建、Entity embedding、Community 生成和知识管理 UI 也仍未实现。
 
 ## Source Of Truth
 
@@ -171,11 +171,15 @@ Desktop thread list persistence 只通过 LangGraph threads API 保存 thread ca
 
 ## Knowledge / RAG
 
-Agent Server 的 `knowledge-graph-researcher` 是可选的只读上下文隔离能力，只在实际任务需要知识图谱证据时由主 Agent 选择。它不是所有领域事实的强制委派，也不成为全局 runtime、RFEM、HITL 或其他主任务的门禁。Knowledge/RAG 产品化、向量检索和独立质量评测仍需单独设计。
+Agent Server 的 `knowledge-graph-researcher` 是可选的只读上下文隔离能力，只在实际任务需要知识图谱证据时由主 Agent 选择。它不是所有领域事实的强制委派，也不成为全局 runtime、RFEM、HITL 或其他主任务的门禁。
+
+该子代理只注册五个固定 `query: str` 工具：Document Hybrid 检索、默认 GraphRAG 检索、Entity neighborhood、Community Hybrid 检索和 Text-to-Cypher。前四者使用现有的 `Neo4jVector.from_existing_index(...)`；Text-to-Cypher 使用 `Neo4jGraph` 和 `GraphCypherQAChain`。所有图扩展是代码常量，运行时不会创建或修复索引、写入图数据或生成 embedding。每 run 有官方 model/tool call limit、仅 transient 的一次工具重试、180 秒 deadline guard 和结构化 `ResearchResult` 正常终态。`Neo4jGraph` 使用基础 schema；`enhanced_schema=True` 会触发 APOC 全图扫描，超出该子代理的 30 秒数据库调用预算。为避免把数据库的无关标签/关系带入模型提示，Text-to-Cypher 通过官方 `include_types` 参数固定为 Document/Chunk/Entity/Community 及 `PART_OF`、`HAS_ENTITY`、`IN_COMMUNITY`。
+
+Chunk 的 Document/GraphRAG 已可用；当前 `entity_vector` 没有 Entity embedding，且没有 Community 数据，所以对应两个工具会以 `no_evidence` 安全返回，不阻塞其它工具。`tests/evals/knowledge_graph/` 提供脱敏的本地回归数据和 LangSmith 兼容确定性评估器；运行和告警字段见 `docs/development/knowledge-graph-observability.md`。
 
 Desktop Host 复用 Agent Server 的标准 LangGraph stream 和 assistant-ui 官方 LangChain 适配层，在主消息流中展示通用 `task` 内联卡片。卡片以官方 `useMessages(stream, subagent)` 和 `useToolCalls` 取出已匹配子代理范围，直接渲染范围内消息与嵌套工具，因而可容忍流式暂时未配对的 tool result。它可查看子代理消息、Cypher、参数、结果、证据、分数、错误和总结；完成状态首次自动折叠，失败或取消保持展开，用户可随时重新打开。前端不执行知识检索、不建立第二连接、不定义私有事件协议。
 
-知识图谱导入、重建、embedding 写入、index 生命周期、独立知识管理界面和质量自动评测仍未实现，需要单独设计。RFEM 等外部软件继续通过 MCP/HITL。
+知识图谱导入、重建、Entity embedding 写入、Community/GDS pipeline、index 生命周期、独立知识管理界面和自动告警投递仍未实现，需要单独设计。RFEM 等外部软件继续通过 MCP/HITL。
 
 ## Smoke 边界
 

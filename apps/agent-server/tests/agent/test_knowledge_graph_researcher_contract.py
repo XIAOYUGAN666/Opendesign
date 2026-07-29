@@ -2,15 +2,29 @@ import importlib
 from pathlib import Path
 
 from deepagents import FilesystemPermission
+from langchain.agents.middleware import (
+    ModelCallLimitMiddleware,
+    ToolCallLimitMiddleware,
+    ToolRetryMiddleware,
+)
 
 
-def test_dictionary_subagent_uses_fixed_models_and_three_tools(monkeypatch) -> None:
+EXPECTED_TOOL_NAMES = [
+    "search_document_evidence",
+    "search_graph_evidence",
+    "search_entity_neighborhood",
+    "search_community_evidence",
+    "query_knowledge_graph",
+]
+
+
+def test_dictionary_subagent_exposes_the_fixed_official_contract(monkeypatch) -> None:
     monkeypatch.setenv("DEEPSEEK_API_KEY", "deepseek-test")
     monkeypatch.setenv("OPENAI_API_KEY", "openai-test")
     module = importlib.import_module(
         "app.agent.params.subagents.knowledge_graph_researcher"
     )
-
+    module._clear_caches_for_tests()
     observed: dict[str, dict[str, object]] = {}
 
     class FakeChatDeepSeek:
@@ -28,36 +42,68 @@ def test_dictionary_subagent_uses_fixed_models_and_three_tools(monkeypatch) -> N
 
     assert result["name"] == "knowledge-graph-researcher"
     assert "domain facts" in str(result["description"]).lower()
-    assert [item.name for item in result["tools"]] == [
-        "inspect_knowledge_graph",
-        "search_knowledge_graph",
-        "query_knowledge_graph",
-    ]
+    assert [item.name for item in result["tools"]] == EXPECTED_TOOL_NAMES
+    assert result["response_format"] is module.ResearchResult
     assert observed["model"] == {
         "model": "deepseek-v4-flash",
         "api_key": "deepseek-test",
         "temperature": 0,
         "timeout": 60.0,
-        "max_retries": 2,
+        "max_retries": 1,
         "max_tokens": 4096,
         "extra_body": {"thinking": {"type": "disabled"}},
     }
-    assert observed["embeddings"] == {
-        "model": "text-embedding-3-small",
-        "api_key": "openai-test",
+    assert "embeddings" not in observed
+
+    for graph_tool in result["tools"]:
+        schema = graph_tool.args_schema.model_json_schema()
+        assert list(schema["properties"]) == ["query"]
+        assert schema["required"] == ["query"]
+
+    middleware = result["middleware"]
+    model_limit = next(
+        item for item in middleware if isinstance(item, ModelCallLimitMiddleware)
+    )
+    assert model_limit.run_limit == 4
+    assert model_limit.exit_behavior == "error"
+
+    global_tool_limit = next(
+        item
+        for item in middleware
+        if isinstance(item, ToolCallLimitMiddleware) and item.tool_name is None
+    )
+    assert global_tool_limit.run_limit == 3
+    assert global_tool_limit.exit_behavior == "error"
+
+    named_tool_limits = {
+        item.tool_name: item
+        for item in middleware
+        if isinstance(item, ToolCallLimitMiddleware) and item.tool_name is not None
     }
-    assert "response_format" not in result
-    assert "middleware" not in result
-    assert "state_schema" not in result
-    assert "interrupt_on" not in result
-    permissions = result["permissions"]
-    assert permissions == [
+    assert set(named_tool_limits) == set(EXPECTED_TOOL_NAMES)
+    assert all(item.run_limit == 1 for item in named_tool_limits.values())
+    assert all(item.exit_behavior == "error" for item in named_tool_limits.values())
+
+    retry = next(item for item in middleware if isinstance(item, ToolRetryMiddleware))
+    assert retry.max_retries == 1
+    assert retry._tool_filter == EXPECTED_TOOL_NAMES
+
+    deadline = next(
+        item
+        for item in middleware
+        if isinstance(item, module._KnowledgeGraphDeadlineMiddleware)
+    )
+    assert deadline.deadline_seconds == 180
+
+    assert result["permissions"] == [
         FilesystemPermission(
             operations=["write"],
             paths=["/**"],
             mode="deny",
         )
     ]
+    assert "state_schema" not in result
+    assert "interrupt_on" not in result
 
 
 def test_all_production_implementation_stays_in_one_module() -> None:
@@ -82,3 +128,33 @@ def test_all_production_implementation_stays_in_one_module() -> None:
     assert "reasoning_effort" not in source
     assert "FastMCP" not in source
     assert "llm-graph-builder" not in source
+
+
+def test_production_module_contains_no_legacy_runtime_or_dynamic_search_surface() -> None:
+    source = Path(
+        __file__
+    ).resolve().parents[2].joinpath(
+        "app",
+        "agent",
+        "params",
+        "subagents",
+        "knowledge_graph_researcher.py",
+    ).read_text(encoding="utf-8")
+    for forbidden in (
+        "GraphDatabase",
+        "READ_ACCESS",
+        "RoutingControl",
+        "_KnowledgeGraphRuntime",
+        "_ReadOnlyDriver",
+        "_ProtectedNeo4jGraph",
+        "_GraphCapabilities",
+        "_IndexCapability",
+        "_rank_fusion",
+        "_validate_cypher",
+        "inspect_knowledge_graph",
+        "dimension probe",
+        "db.index.fulltext.queryNodes",
+        "from_existing_graph",
+        "pre_delete_collection",
+    ):
+        assert forbidden not in source
