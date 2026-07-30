@@ -6,11 +6,11 @@
 
 **Architecture:** RuntimeProvider remains the only runtime composition point. It passes one inline object literal to useStreamRuntime({ unstable_threadListAdapter }) and that object calls the official LangGraph SDK Client Threads API. assistant-ui ThreadList primitives continue to own selection and UI state; the Agent Server remains the sole persistence and run owner.
 
-**Tech Stack:** React, TypeScript, Vite, Vitest, @assistant-ui/react 0.15.1, @assistant-ui/react-langchain 0.0.22, @langchain/react, @langchain/langgraph-sdk, LangGraph Agent Server.
+**Tech Stack:** React, TypeScript, Vite, Vitest, @assistant-ui/react 0.15.1, @assistant-ui/react-langchain 0.0.22, @assistant-ui/react-streamdown 0.3.8, @langchain/react, @langchain/langgraph-sdk, LangGraph Agent Server.
 
 ## Global Constraints
 
-- Upgrade the aligned assistant-ui runtime pair to the exact versions @assistant-ui/react 0.15.1 and @assistant-ui/react-langchain 0.0.22. package-lock.json must resolve one shared @assistant-ui/core / @assistant-ui/store 0.3.x tree for both packages.
+- Upgrade the aligned assistant-ui package set to the exact versions @assistant-ui/react 0.15.1, @assistant-ui/react-langchain 0.0.22, and @assistant-ui/react-streamdown 0.3.8. package-lock.json must resolve one shared @assistant-ui/core / @assistant-ui/store 0.3.x tree and satisfy all peer dependencies.
 - The sole production integration entry point is RuntimeProvider.tsx calling useStreamRuntime with an inline unstable_threadListAdapter object. Do not add an adapter file, adapter factory, wrapper runtime, identity bridge, front-end UUID, local thread store, or node_modules patch.
 - initialize() is the only thread-creation path. It calls client.threads.create() only on the first real send and returns the resulting thread_id as both remoteId and externalId. Clicking New Task must not create a server thread.
 - The first run, useLangChainStream().threadId, remoteId, and externalId must be the same Agent Server thread_id. Do not use sleeps, fixed timeouts, retries that guess an ID, or a fallback creation route.
@@ -28,7 +28,7 @@
 
 | File | Change | Responsibility |
 | --- | --- | --- |
-| apps/desktop-host/package.json | Modify | Pin the public react-langchain package version to 0.0.22. |
+| apps/desktop-host/package.json | Modify | Pin the aligned official React/runtime/streamdown set to 0.15.1, 0.0.22, and 0.3.8. |
 | apps/desktop-host/package-lock.json | Modify | Lock the exact npm resolution created by npm install. |
 | apps/desktop-host/src/assistant/RuntimeProvider.tsx | Modify | Create one SDK Client and pass the inline official thread-list option to the sole runtime. |
 | apps/desktop-host/src/test/reactLangChainThreadCatalogLifecycle.test.tsx | Create | Black-box compatibility gate for real useStreamRuntime plus network-only stream test transport. |
@@ -61,17 +61,17 @@ No production adapter, handoff, factory, or wrapper file is created. The existin
 - Produces: A passing black-box compatibility gate proving initialize() runs exactly once after the first appended user message, not when switching to a blank new task, and that the submitted run uses initialize()'s externalId.
 - Stop condition: If this test demonstrates a different first run ID, a second server ID, an initialize call before a send, or no supported way to observe the correct ID, stop after recording the failing assertion and report the upstream incompatibility. Do not start Task 2 and do not add any ID bridge.
 
-- [ ] **Step 1: Pin the sole direct dependency**
+- [ ] **Step 1: Pin the aligned direct dependencies**
 
 Run:
 
 ~~~powershell
 cd D:\AI\Opendesign\apps\desktop-host
-npm install --save-exact @assistant-ui/react@0.15.1 @assistant-ui/react-langchain@0.0.22
+npm install --save-exact @assistant-ui/react@0.15.1 @assistant-ui/react-langchain@0.0.22 @assistant-ui/react-streamdown@0.3.8
 npm ls @assistant-ui/react-langchain @assistant-ui/react @assistant-ui/core @assistant-ui/store @langchain/react @langchain/langgraph-sdk
 ~~~
 
-Expected: package.json contains exactly "0.15.1" for @assistant-ui/react and "0.0.22" for @assistant-ui/react-langchain. npm ls shows only one resolved @assistant-ui/core / @assistant-ui/store 0.3.x tree and exits successfully.
+Expected: package.json contains exactly "0.15.1" for @assistant-ui/react, "0.0.22" for @assistant-ui/react-langchain, and "0.3.8" for @assistant-ui/react-streamdown. npm ls shows only one resolved @assistant-ui/core / @assistant-ui/store 0.3.x tree and exits successfully.
 
 - [ ] **Step 2: Write the compatibility-gate test before production code**
 
@@ -672,4 +672,4 @@ The plan specifies every file, command, expected result, test behavior, direct S
 
 ### Type consistency
 
-Every task uses the same canonical values: graphId "agent", metadata.graph_id "agent", page size 50, remoteId === externalId === thread_id, and the aligned package versions @assistant-ui/react 0.15.1 plus @assistant-ui/react-langchain 0.0.22. No task introduces an alternate thread ID or runtime.
+Every task uses the same canonical values: graphId "agent", metadata.graph_id "agent", page size 50, remoteId === externalId === thread_id, and the aligned package versions @assistant-ui/react 0.15.1, @assistant-ui/react-langchain 0.0.22, and @assistant-ui/react-streamdown 0.3.8. No task introduces an alternate thread ID or runtime.
