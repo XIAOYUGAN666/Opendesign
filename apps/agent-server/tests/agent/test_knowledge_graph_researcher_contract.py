@@ -2,6 +2,7 @@ import importlib
 from pathlib import Path
 
 from deepagents import FilesystemPermission
+from langchain.agents.structured_output import ToolStrategy
 from langchain.agents.middleware import (
     ModelCallLimitMiddleware,
     ToolCallLimitMiddleware,
@@ -43,7 +44,10 @@ def test_dictionary_subagent_exposes_the_fixed_official_contract(monkeypatch) ->
     assert result["name"] == "knowledge-graph-researcher"
     assert "domain facts" in str(result["description"]).lower()
     assert [item.name for item in result["tools"]] == EXPECTED_TOOL_NAMES
-    assert result["response_format"] is module.ResearchResult
+    response_format = result["response_format"]
+    assert isinstance(response_format, ToolStrategy)
+    assert response_format.schema is module.ResearchResult
+    assert response_format.schema_specs[0].schema is module.ResearchResult
     assert observed["model"] == {
         "model": "deepseek-v4-flash",
         "api_key": "deepseek-test",

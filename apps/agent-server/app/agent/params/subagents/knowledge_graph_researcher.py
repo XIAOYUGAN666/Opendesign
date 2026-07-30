@@ -9,6 +9,7 @@ import time
 from typing import Annotated, Any, Literal, NotRequired
 
 from deepagents import FilesystemPermission
+from langchain.agents.structured_output import ToolStrategy
 from langchain.agents.middleware import (
     AgentMiddleware,
     ModelCallLimitMiddleware,
@@ -1042,5 +1043,5 @@ def create_knowledge_graph_researcher() -> dict[str, object]:
                 mode="deny",
             )
         ],
-        "response_format": ResearchResult,
+        "response_format": ToolStrategy(ResearchResult),
     }

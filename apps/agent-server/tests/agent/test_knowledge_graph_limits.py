@@ -5,6 +5,7 @@ from langchain.agents.middleware import (
     ModelCallLimitMiddleware,
     ToolCallLimitMiddleware,
 )
+from langchain.agents.structured_output import ToolStrategy
 from langchain.agents.middleware.model_call_limit import (
     ModelCallLimitExceededError,
 )
@@ -149,7 +150,7 @@ async def test_compiled_subagent_deadline_returns_structured_timeout_without_a_m
             "middleware": [
                 module._KnowledgeGraphDeadlineMiddleware(deadline_seconds=0),
             ],
-            "response_format": module.ResearchResult,
+            "response_format": ToolStrategy(module.ResearchResult),
         }
     )
 
