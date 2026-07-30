@@ -68,7 +68,7 @@ async def _run_probe() -> dict[str, Any]:
             directory=config_directory,
             providers=providers,
         )
-        params = await assemble_agent_params(
+        params = assemble_agent_params(
             model_environment=environment,
             logger=logging.getLogger(__name__),
         )

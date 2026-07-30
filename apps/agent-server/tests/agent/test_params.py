@@ -1,4 +1,4 @@
-import asyncio
+import inspect
 import logging
 from pathlib import Path
 import threading
@@ -24,6 +24,7 @@ from app.agent.params.coverage import (
 )
 from app.agent.params.memory import DEFAULT_MEMORY_PATH
 from app.agent.params.model import ModelEnvironment
+from app.agent.params.tools import create_tools_param
 
 
 @tool
@@ -42,8 +43,8 @@ def _knowledge_graph_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("TAVILY_API_KEY", "tavily-test")
 
 
-async def _assemble_params(monkeypatch: pytest.MonkeyPatch):
-    return await assemble_agent_params(
+def _assemble_params(monkeypatch: pytest.MonkeyPatch):
+    return assemble_agent_params(
         model_environment=MODEL_ENV,
         logger=logging.getLogger("test"),
     )
@@ -102,9 +103,13 @@ def test_coverage_matches_official_create_deep_agent_signature() -> None:
         assert entry.reason
 
 
-@pytest.mark.asyncio
-async def test_params_include_official_deep_agent_kwargs(monkeypatch: pytest.MonkeyPatch) -> None:
-    params = await _assemble_params(monkeypatch)
+def test_parameter_factories_are_synchronous() -> None:
+    assert not inspect.iscoroutinefunction(create_tools_param)
+    assert not inspect.iscoroutinefunction(assemble_agent_params)
+
+
+def test_params_include_official_deep_agent_kwargs(monkeypatch: pytest.MonkeyPatch) -> None:
+    params = _assemble_params(monkeypatch)
 
     validate_assembled_params(params)
     assert set(params) == ACTIVE_CREATE_DEEP_AGENT_PARAM_NAMES
@@ -164,42 +169,33 @@ async def test_params_include_official_deep_agent_kwargs(monkeypatch: pytest.Mon
     assert "backend" in params
 
 
-@pytest.mark.asyncio
-async def test_params_omit_web_search_when_tavily_is_unconfigured(
+def test_params_omit_web_search_when_tavily_is_unconfigured(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.delenv("TAVILY_API_KEY", raising=False)
 
-    params = await _assemble_params(monkeypatch)
+    params = _assemble_params(monkeypatch)
 
     assert "web_search" not in [tool.name for tool in params["tools"]]
 
 
-@pytest.mark.asyncio
-async def test_backend_param_is_created_outside_event_loop_thread(
+def test_backend_param_is_created_directly(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    loop_thread_id = threading.get_ident()
+    current_thread_id = threading.get_ident()
     backend = object()
     observed: dict[str, object] = {}
 
     def create_backend_param() -> object:
         observed["thread_id"] = threading.get_ident()
-        try:
-            asyncio.get_running_loop()
-        except RuntimeError:
-            observed["has_running_loop"] = False
-        else:
-            observed["has_running_loop"] = True
         return backend
 
     monkeypatch.setattr(params_assembly, "create_backend_param", create_backend_param)
 
-    params = await _assemble_params(monkeypatch)
+    params = _assemble_params(monkeypatch)
 
     assert params["backend"] is backend
-    assert observed["thread_id"] != loop_thread_id
-    assert observed["has_running_loop"] is False
+    assert observed["thread_id"] == current_thread_id
 
 
 def test_memory_param_is_active_and_filesystem_backed() -> None:
@@ -213,11 +209,10 @@ def test_memory_param_is_active_and_filesystem_backed() -> None:
     assert PARAMETER_COVERAGE["store"].passed is False
 
 
-@pytest.mark.asyncio
-async def test_params_mount_disk_skills_and_memory_through_official_backend(
+def test_params_mount_disk_skills_and_memory_through_official_backend(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    params = await _assemble_params(monkeypatch)
+    params = _assemble_params(monkeypatch)
     agent_server_root = Path(__file__).resolve().parents[2]
 
     assert params["skills"] == ["/skills/"]
@@ -249,9 +244,8 @@ async def test_params_mount_disk_skills_and_memory_through_official_backend(
     assert (agent_server_root / "memories" / "AGENTS.md").is_file()
 
 
-@pytest.mark.asyncio
-async def test_params_keep_disk_skills_and_memory_read_only(monkeypatch: pytest.MonkeyPatch) -> None:
-    params = await _assemble_params(monkeypatch)
+def test_params_keep_disk_skills_and_memory_read_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    params = _assemble_params(monkeypatch)
 
     permissions = params["permissions"]
     denied_write_paths = {
@@ -278,11 +272,10 @@ def test_engineering_skills_directory_uses_skill_md_layout() -> None:
     assert not (agent_server_root / "app" / "agent" / "skills").exists()
 
 
-@pytest.mark.asyncio
-async def test_params_register_context_and_knowledge_researchers(monkeypatch) -> None:
+def test_params_register_context_and_knowledge_researchers(monkeypatch) -> None:
     monkeypatch.setenv("DEEPSEEK_API_KEY", "deepseek-test")
     monkeypatch.setenv("OPENAI_API_KEY", "openai-test")
-    params = await _assemble_params(monkeypatch)
+    params = _assemble_params(monkeypatch)
     assert [subagent["name"] for subagent in params["subagents"]] == [
         "knowledge-graph-researcher",
     ]

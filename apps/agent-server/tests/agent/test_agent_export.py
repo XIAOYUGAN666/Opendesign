@@ -1,43 +1,59 @@
-import inspect
+import importlib
+import sys
 
 import pytest
 
-from app.agent import agent
-from app.agent.agent import make_agent
 from app.agent.params.model import ModelEnvironment
 
 
-def test_make_agent_is_async_factory() -> None:
-    assert inspect.iscoroutinefunction(make_agent)
+def _import_agent_module(monkeypatch: pytest.MonkeyPatch):
+    import app.agent.params as params
+    import app.agent.params.model as model
+    import deepagents
 
+    calls: list[tuple[str, dict[str, object]]] = []
 
-def test_agent_module_does_not_expose_custom_observability_shim() -> None:
-    legacy_name = "".join(("configure_", "observability"))
-    assert not hasattr(agent, legacy_name)
-
-
-@pytest.mark.asyncio
-async def test_make_agent_delegates_to_param_assembly(monkeypatch: pytest.MonkeyPatch) -> None:
-    seen_kwargs: list[dict[str, object]] = []
-
-    async def fake_assemble_agent_params(**_kwargs):
-        seen_kwargs.append(_kwargs)
+    def fake_assemble_agent_params(**kwargs: object) -> dict[str, object]:
+        calls.append(("assemble", kwargs))
         return {"model": "fake"}
 
+    def fake_create_deep_agent(**params: object) -> dict[str, object]:
+        calls.append(("compile", params))
+        return {"compiled_params": params}
+
+    monkeypatch.setattr(params, "assemble_agent_params", fake_assemble_agent_params)
     monkeypatch.setattr(
-        agent,
+        model,
         "load_model_environment",
         lambda: ModelEnvironment(openai_api_key="openai", deepseek_api_key="deepseek"),
     )
-    monkeypatch.setattr(agent, "assemble_agent_params", fake_assemble_agent_params)
-    monkeypatch.setattr(agent, "create_deep_agent", lambda **params: {"params": params})
+    monkeypatch.setattr(deepagents, "create_deep_agent", fake_create_deep_agent)
+    monkeypatch.delitem(sys.modules, "app.agent.agent", raising=False)
 
-    result = await make_agent({})
+    return importlib.import_module("app.agent.agent"), calls
 
-    assert result == {"params": {"model": "fake"}}
-    assert len(seen_kwargs) == 1
-    assert seen_kwargs[0]["model_environment"] == ModelEnvironment(
+
+def test_agent_is_compiled_once_when_its_module_loads(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module, calls = _import_agent_module(monkeypatch)
+
+    assert module.agent == {"compiled_params": {"model": "fake"}}
+    assert [name for name, _ in calls] == ["assemble", "compile"]
+    assert calls[0][1]["model_environment"] == ModelEnvironment(
         openai_api_key="openai",
         deepseek_api_key="deepseek",
     )
-    assert seen_kwargs[0]["logger"].name == "agent"
+    assert calls[0][1]["logger"].name == "agent"
+    assert importlib.import_module("app.agent.agent") is module
+    assert len(calls) == 2
+    assert not hasattr(module, "make_agent")
+
+
+def test_agent_module_does_not_expose_custom_observability_shim(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module, _ = _import_agent_module(monkeypatch)
+
+    legacy_name = "".join(("configure_", "observability"))
+    assert not hasattr(module, legacy_name)

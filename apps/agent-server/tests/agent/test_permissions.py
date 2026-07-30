@@ -18,10 +18,10 @@ class ToolCallingFakeModel(FakeMessagesListChatModel):
         return self
 
 
-async def _assembled_file_agent(monkeypatch: pytest.MonkeyPatch, responses: list[AIMessage]):
+def _assembled_file_agent(monkeypatch: pytest.MonkeyPatch, responses: list[AIMessage]):
     monkeypatch.setenv("DEEPSEEK_API_KEY", "deepseek-test")
     monkeypatch.setenv("OPENAI_API_KEY", "openai-test")
-    params = await assemble_agent_params(
+    params = assemble_agent_params(
         model_environment=ModelEnvironment(
             openai_api_key="openai",
             deepseek_api_key="deepseek",
@@ -43,7 +43,7 @@ def test_internal_files_do_not_have_a_static_interrupt_policy() -> None:
 async def test_state_backend_file_write_runs_without_interrupt_and_can_be_read(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    agent = await _assembled_file_agent(
+    agent = _assembled_file_agent(
         monkeypatch,
         [
             AIMessage(
@@ -87,7 +87,7 @@ async def test_protected_memory_write_is_rejected_without_changing_disk(
 ) -> None:
     memory_path = Path(__file__).resolve().parents[2] / "memories" / "AGENTS.md"
     original_memory = memory_path.read_text(encoding="utf-8")
-    agent = await _assembled_file_agent(
+    agent = _assembled_file_agent(
         monkeypatch,
         [
             AIMessage(

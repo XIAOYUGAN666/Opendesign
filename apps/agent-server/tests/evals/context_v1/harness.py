@@ -172,7 +172,7 @@ async def create_assembled_evaluation_agent(
     responses: list[Any],
 ):
     """Construct, but do not alter, the production Deep Agents assembly seam."""
-    params = await assemble_agent_params(
+    params = assemble_agent_params(
         model_environment=ModelEnvironment(
             openai_api_key="synthetic-openai-key",
             deepseek_api_key="synthetic-deepseek-key",

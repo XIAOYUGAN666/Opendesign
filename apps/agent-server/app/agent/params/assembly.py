@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 import logging
 from typing import Any
 
@@ -19,13 +18,13 @@ from app.agent.params.system_prompt import create_system_prompt_param
 from app.agent.params.tools import create_tools_param
 
 
-async def assemble_agent_params(
+def assemble_agent_params(
     *,
     model_environment: ModelEnvironment,
     logger: logging.Logger,
 ) -> dict[str, Any]:
-    tools = await create_tools_param()
-    backend = await asyncio.to_thread(create_backend_param)
+    tools = create_tools_param()
+    backend = create_backend_param()
     interrupt_on = create_interrupt_on()
 
     params: dict[str, Any] = {

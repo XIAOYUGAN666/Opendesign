@@ -1,1 +1,1 @@
-"""Agent graph factory and create_deep_agent parameter adapters."""
+"""Compiled Deep Agents graph and create_deep_agent parameter adapters."""

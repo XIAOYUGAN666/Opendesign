@@ -216,6 +216,69 @@ async def test_registry_is_cached_per_run_and_model_call_injects_tools() -> None
 
 
 @pytest.mark.asyncio
+async def test_registry_cache_isolates_distinct_run_ids() -> None:
+    calls = 0
+
+    def client_factory(connections: dict[str, dict[str, Any]]) -> FakeClient:
+        nonlocal calls
+        calls += 1
+        return FakeClient(
+            next(iter(connections)),
+            {CONNECTOR_ID: [adapter_tool(f"{CONNECTOR_ID}_run_rfem_script")]},
+        )
+
+    middleware = RuntimeMCPToolsMiddleware(
+        config_source=FakeConfigSource(snapshot_with_servers(server())),
+        client_factory=client_factory,
+    )
+    first_runtime = runtime_with_run_id("first-run")
+    second_runtime = runtime_with_run_id("second-run")
+
+    first = await middleware.get_registry_for_runtime(first_runtime)
+    second = await middleware.get_registry_for_runtime(second_runtime)
+
+    assert first is not second
+    assert await middleware.get_registry_for_runtime(first_runtime) is first
+    assert calls == 2
+
+
+@pytest.mark.asyncio
+async def test_registry_cache_evicts_the_oldest_run_at_its_capacity() -> None:
+    calls = 0
+    capacity = 128
+
+    def client_factory(connections: dict[str, dict[str, Any]]) -> FakeClient:
+        nonlocal calls
+        calls += 1
+        return FakeClient(
+            next(iter(connections)),
+            {CONNECTOR_ID: [adapter_tool(f"{CONNECTOR_ID}_run_rfem_script")]},
+        )
+
+    middleware = RuntimeMCPToolsMiddleware(
+        config_source=FakeConfigSource(snapshot_with_servers(server())),
+        client_factory=client_factory,
+        max_run_registries=capacity,
+    )
+    first_runtime = runtime_with_run_id("first-run")
+
+    first = await middleware.get_registry_for_runtime(first_runtime)
+    for index in range(capacity - 1):
+        await middleware.get_registry_for_runtime(runtime_with_run_id(f"run-{index}"))
+
+    assert len(middleware._run_registries) == capacity
+
+    await middleware.get_registry_for_runtime(runtime_with_run_id("overflow-run"))
+
+    assert len(middleware._run_registries) == capacity
+    assert "first-run" not in middleware._run_registries
+    rediscovered_first = await middleware.get_registry_for_runtime(first_runtime)
+
+    assert rediscovered_first is not first
+    assert calls == capacity + 2
+
+
+@pytest.mark.asyncio
 async def test_model_call_rejects_native_adapter_name_collision() -> None:
     adapter_name = f"{CONNECTOR_ID}_run_rfem_script"
     colliding_native_tool = static_tool.model_copy(update={"name": adapter_name})
