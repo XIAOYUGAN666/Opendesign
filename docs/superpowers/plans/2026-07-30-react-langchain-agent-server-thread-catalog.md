@@ -6,11 +6,11 @@
 
 **Architecture:** RuntimeProvider remains the only runtime composition point. It passes one inline object literal to useStreamRuntime({ unstable_threadListAdapter }) and that object calls the official LangGraph SDK Client Threads API. assistant-ui ThreadList primitives continue to own selection and UI state; the Agent Server remains the sole persistence and run owner.
 
-**Tech Stack:** React, TypeScript, Vite, Vitest, @assistant-ui/react 0.14.23, @assistant-ui/react-langchain 0.0.22, @langchain/react, @langchain/langgraph-sdk, LangGraph Agent Server.
+**Tech Stack:** React, TypeScript, Vite, Vitest, @assistant-ui/react 0.15.1, @assistant-ui/react-langchain 0.0.22, @langchain/react, @langchain/langgraph-sdk, LangGraph Agent Server.
 
 ## Global Constraints
 
-- Upgrade only the direct dependency @assistant-ui/react-langchain to the exact version 0.0.22; retain all other direct dependency declarations and lock the resolved transitive tree in package-lock.json.
+- Upgrade the aligned assistant-ui runtime pair to the exact versions @assistant-ui/react 0.15.1 and @assistant-ui/react-langchain 0.0.22. package-lock.json must resolve one shared @assistant-ui/core / @assistant-ui/store 0.3.x tree for both packages.
 - The sole production integration entry point is RuntimeProvider.tsx calling useStreamRuntime with an inline unstable_threadListAdapter object. Do not add an adapter file, adapter factory, wrapper runtime, identity bridge, front-end UUID, local thread store, or node_modules patch.
 - initialize() is the only thread-creation path. It calls client.threads.create() only on the first real send and returns the resulting thread_id as both remoteId and externalId. Clicking New Task must not create a server thread.
 - The first run, useLangChainStream().threadId, remoteId, and externalId must be the same Agent Server thread_id. Do not use sleeps, fixed timeouts, retries that guess an ID, or a fallback creation route.
@@ -46,7 +46,7 @@
 
 No production adapter, handoff, factory, or wrapper file is created. The existing file apps/desktop-host/src/test/reactLangChainDefaultLifecycle.test.tsx is replaced by the catalog lifecycle test named in this table so its filename and assertions no longer claim the obsolete default first-submit behavior.
 
-### Task 1: Pin the official package and prove the direct first-send contract
+### Task 1: Pin the aligned official packages and prove the direct first-send contract
 
 **Files:**
 
@@ -67,11 +67,11 @@ Run:
 
 ~~~powershell
 cd D:\AI\Opendesign\apps\desktop-host
-npm install --save-exact @assistant-ui/react-langchain@0.0.22
+npm install --save-exact @assistant-ui/react@0.15.1 @assistant-ui/react-langchain@0.0.22
 npm ls @assistant-ui/react-langchain @assistant-ui/react @assistant-ui/core @assistant-ui/store @langchain/react @langchain/langgraph-sdk
 ~~~
 
-Expected: package.json contains exactly "0.0.22" for @assistant-ui/react-langchain, package-lock.json records the resolved peer/transitive graph, and npm ls exits successfully.
+Expected: package.json contains exactly "0.15.1" for @assistant-ui/react and "0.0.22" for @assistant-ui/react-langchain. npm ls shows only one resolved @assistant-ui/core / @assistant-ui/store 0.3.x tree and exits successfully.
 
 - [ ] **Step 2: Write the compatibility-gate test before production code**
 
@@ -155,7 +155,7 @@ git add apps/desktop-host/package.json apps/desktop-host/package-lock.json apps/
 git commit -m "test: gate react-langchain thread catalog contract"
 ~~~
 
-Expected: the commit contains only the package pin/lock update and catalog lifecycle test replacement.
+Expected: the commit contains only the aligned package pins/lock update and catalog lifecycle test replacement.
 
 ### Task 2: Add the direct inline Agent Server Threads API mapping
 
@@ -672,4 +672,4 @@ The plan specifies every file, command, expected result, test behavior, direct S
 
 ### Type consistency
 
-Every task uses the same canonical values: graphId "agent", metadata.graph_id "agent", page size 50, remoteId === externalId === thread_id, and the pinned @assistant-ui/react-langchain version 0.0.22. No task introduces an alternate thread ID or runtime.
+Every task uses the same canonical values: graphId "agent", metadata.graph_id "agent", page size 50, remoteId === externalId === thread_id, and the aligned package versions @assistant-ui/react 0.15.1 plus @assistant-ui/react-langchain 0.0.22. No task introduces an alternate thread ID or runtime.

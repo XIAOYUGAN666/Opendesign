@@ -217,7 +217,7 @@ unstable_threadListAdapter 是本期唯一的框架不稳定依赖。它不允�
 
 实施时：
 
-- 将 @assistant-ui/react-langchain 固定升级到 0.0.22，并锁定 package-lock.json 中实际解析的 @assistant-ui/react、@assistant-ui/core、@assistant-ui/react-langchain、@assistant-ui/store、@langchain/react 与 @langchain/langgraph-sdk 版本；
+- 将 @assistant-ui/react 固定升级到 0.15.1，并将 @assistant-ui/react-langchain 固定升级到 0.0.22；两者必须解析为同一 @assistant-ui/core / @assistant-ui/store 0.3.x 代际，并锁定 package-lock.json 中实际解析的版本；
 - 不将 assistant-ui 其他大版本迁移混入本功能；
 - 新增对真实 useStreamRuntime 和 unstable_threadListAdapter 的兼容性集成测试；
 - 每次依赖升级前后都执行该测试；
@@ -357,4 +357,4 @@ apps/desktop-host/src/
 - legacy threads 全部显示并按需补写 metadata；
 - 删除为永久删除，没有回收站；
 - canonical thread ID 只能由 unstable_threadListAdapter.initialize 调用 Agent Server 创建；
-- 本期不升级到 react-langgraph；唯一直接依赖变更是将 `@assistant-ui/react-langchain` 精确升级到 `0.0.22`，其余解析版本以锁文件为准。
+- 本期不升级到 react-langgraph；直接依赖变更为将 `@assistant-ui/react` 精确升级到 `0.15.1` 和将 `@assistant-ui/react-langchain` 精确升级到 `0.0.22`，二者必须共享同一 assistant-ui core/store 代际。
