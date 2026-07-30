@@ -2,10 +2,10 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-07-15
+Last Updated: 2026-07-30
 Scope: `apps/agent-server`
 
-Agent Server 是 OpenDesign 的 LangGraph 应用边界。当前主线只导出 `agent`，入口为 `apps/agent-server/app/agent/agent.py:make_agent`，并通过 LangChain OSS / Deep Agents 官方参数组装。
+Agent Server 是 OpenDesign 的 LangGraph 应用边界。当前主线只导出已编译的 `agent`，入口为 `apps/agent-server/app/agent/agent.py:agent`；模块加载时通过 LangChain OSS / Deep Agents 官方参数组装一次，并由同一服务器进程复用。
 
 ## 职责
 
@@ -62,13 +62,13 @@ apps/agent-server/
       graph.py
 ```
 
-`apps/agent-server/langgraph.json` 是本地 Agent Server graph 配置，`agent` 必须保持指向 mainline factory。
+`apps/agent-server/langgraph.json` 是本地 Agent Server graph 配置，`agent` 必须保持指向 mainline 已编译图。
 
 ## 当前实现状态
 
 已实现：
 
-- `agent.py` 只负责加载 settings、配置 observability、组装参数并调用 `create_deep_agent(**params)`。
+- `agent.py` 在模块加载时只负责加载 model settings、同步组装参数并调用一次 `create_deep_agent(**params)`；它不创建自定义 lifecycle，也不接管 `checkpointer`/`store`，这些仍由 LangGraph Agent Server 注入。每次 model call 的 Runtime Context 模型选择与每 run 的 runtime MCP discovery 保持在 middleware/runtime 路径中。
 - `params/` 是 `create_deep_agent` 参数适配包，不是配置框架。`params/assembly.py` 组装 `model`、`tools`、`system_prompt`、`middleware`、`subagents`、`backend`、`skills`、filesystem `permissions`、`interrupt_on` 和 `context_schema`。根目录只保留官方 18 个参数目录；参数目录内部可以拆分服务该参数的实现文件。
 - `params/coverage.py` 固定官方 `create_deep_agent` 完整参数清单，并标记当前 active 参数、依赖官方默认的参数和 runtime-owned 参数；`checkpointer`、`store` 由 LangGraph Agent Server runtime 或后续官方 Store 集成负责。
 - `params/model/` 固定五个主线 model id，并默认只启用 `openai:gpt-5.4-mini-2026-03-17`；DeepSeek 只有设置 `OPENDESIGN_ENABLE_DEEPSEEK` 和 `OPENDESIGN_ENABLED_MODEL_IDS` 后才会进入运行。DeepSeek V4 thinking mode 兼容策略在 `DeepSeekReasoningChatModel` 内处理：保留 `tools` 和 assistant `reasoning_content` 回传，但从请求 payload 中移除 DeepSeek API 不支持的 `tool_choice`。

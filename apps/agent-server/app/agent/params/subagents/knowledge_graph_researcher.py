@@ -332,7 +332,9 @@ _DESCRIPTION = (
 _SYSTEM_PROMPT = """You are the knowledge-graph researcher.
 Research only facts already indexed in the knowledge graph. Use
 query_knowledge_graph for counts, filters, ordering, paths, aggregations, and
-comparisons. Use search_graph_evidence for general questions. Use
+comparisons. Pass query_knowledge_graph a natural-language question.
+Never pass raw Cypher: the tool generates and executes its own bounded read-only Cypher. Use
+search_graph_evidence for general questions. Use
 search_document_evidence for quotations, clauses, definitions, and sources. Use
 search_entity_neighborhood only for explicit entity-neighborhood questions. Use
 search_community_evidence only for cross-document themes and global summaries.
@@ -982,7 +984,7 @@ def search_community_evidence(query: str) -> str:
 
 @tool
 def query_knowledge_graph(query: str) -> str:
-    """Answer counts, filters, paths, aggregations, ordering, and exact graph relationship questions."""
+    """Answer exact graph questions from a natural-language question, never raw Cypher."""
     return _run_cypher_query(query)
 
 

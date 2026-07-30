@@ -2,8 +2,66 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-07-20
+Last Updated: 2026-07-30
 Scope: Windows desktop agent mainline
+
+## 2026-07-30 Compiled Agent graph and dialogue wait-state repair
+
+Agent Server 的 `langgraph.json` 现在导出模块级已编译的 `agent`，参数装配和 `create_deep_agent(...)` 都只在同一服务器进程加载 graph 时执行一次。对应导入计数测试仅验证调用次数，不设置依赖机器性能、外部 API 或网络的硬耗时阈值。Runtime Context 模型选择仍在每次 model call，runtime MCP discovery/registry 仍按 run 执行；共享 registry 覆盖不同 `run_id` 的隔离与默认 128 项淘汰边界。主 Agent prompt 也明确每个 run 至多发起一次 `task` 委派，与现有 `ToolCallLimitMiddleware` 保护一致，避免模型一次发起重复委派后被自身限流。
+
+`knowledge-graph-researcher` 的结构化结果改用官方 `ToolStrategy(ResearchResult)`。真实链路还暴露并修复了一个独立的提示契约问题：`query_knowledge_graph` 包装官方 `GraphCypherQAChain`，输入必须是自然语言问题而非 raw Cypher；否则链会返回 `no_evidence`，模型会尝试第二次同名调用并触发单次工具调用限制。真实 DeepSeek + Neo4j 用例现在验证该子 Agent 返回当前 5 本已完成规范的完整名称，并保持数据库快照不变。
+
+Desktop 的无细粒度进度 fallback 改为通用文案“助手正在处理”和“任务正在执行”，不再把任意运行误称为连接或创建计划。
+
+实际执行：
+
+```powershell
+cd D:\AI\Opendesign\apps\agent-server
+uv run python -m pytest -q tests/agent/test_agent_export.py tests/test_langgraph_config.py tests/agent/test_params.py tests/agent/test_agent_canary.py tests/agent/test_permissions.py tests/agent/test_runtime_mcp_middleware.py
+# 32 passed in 26.50s
+
+uv run python -m pytest -q tests/agent/test_knowledge_graph_limits.py tests/agent/test_knowledge_graph_lifecycle.py tests/agent/test_knowledge_graph_search.py tests/agent/test_knowledge_graph_evidence.py tests/agent/test_knowledge_graph_query.py tests/agent/test_knowledge_graph_researcher_contract.py tests/agent/test_subagent_stream.py
+# 30 passed in 4.96s
+
+uv run python -m pytest -q tests/agent/test_agent_export.py tests/test_langgraph_config.py tests/agent/test_params.py tests/agent/test_agent_canary.py tests/agent/test_permissions.py tests/agent/test_runtime_mcp_middleware.py tests/agent/test_knowledge_graph_limits.py tests/agent/test_knowledge_graph_lifecycle.py tests/agent/test_knowledge_graph_search.py tests/agent/test_knowledge_graph_evidence.py tests/agent/test_knowledge_graph_query.py tests/agent/test_knowledge_graph_researcher_contract.py tests/agent/test_subagent_stream.py
+# final affected-suite run: 62 passed in 25.71s
+
+uv run --env-file .env python -m pytest tests/integration/test_knowledge_graph_live.py -m live_knowledge_graph -vv -rA
+# 4 passed, 4 Neo4j API deprecation warnings in 19.17s
+
+uv run --env-file .env python -m pytest tests/integration/test_knowledge_graph_live.py::test_live_researcher_returns_completed_document_names_with_tool_strategy -q
+# 1 passed in 12.16s
+
+uv run langgraph dev --no-browser --host 127.0.0.1 --port 2025
+# isolated development server started; GET http://127.0.0.1:2025/ok returned 200 {"ok":true}
+
+uv run python -m pytest -q
+# 229 passed, 4 skipped, 1 failed in 124.54s. The only failure was the existing
+# synthetic FastMCP provider readiness race on dynamically assigned port 54322,
+# before Agent assembly. Its two parameter cases passed when rerun directly:
+uv run python -m pytest -q tests/evals/test_context_v1_harness.py::test_assembled_agent_uses_same_thread_for_runtime_mcp_approval --disable-warnings
+# 2 passed in 21.23s
+
+uv run python -m pytest -q
+# final clean rerun: 230 passed, 4 skipped in 61.92s
+
+cd D:\AI\Opendesign\apps\desktop-host
+npm test -- --run src/test/AssistantMessageIndicator.test.tsx src/test/DeepAgentProgressSection.test.tsx
+# 2 test files, 4 tests passed
+npm test
+# 58 test files / 208 tests passed, but one parallel Vitest worker exited unexpectedly;
+# no assertion failed in the completed workers
+npm test -- --maxWorkers=1
+# 59 test files, 213 tests passed
+npm run build
+# passed; Vite emitted the existing large-chunk warning
+
+cd D:\AI\Opendesign
+graphify update .
+# rebuilt 6,842 nodes, 9,838 edges, 569 communities; graph.html skipped above the 5,000-node visualization limit
+```
+
+真实顶层验收使用原始问题“请使用子智能体，查询当前 Neo4j 数据库的 5 本规范名字叫什么。”调用生产导出的全局 `agent`，带 `deepseek:deepseek-v4-flash` Runtime Context。结果恰好发起一次 `task`，子 Agent 返回 `success`、使用 `query_knowledge_graph`，最终答案列出 `GB 55001-2021`、`GB 50005-2017`、`GB 50009-2012`、`GB 55002-2021` 和 `GBT 50708-2012`。不把这条外部模型验收作为机器性能门槛。
 
 ## 2026-07-20 Knowledge Graph Researcher hardening and real integration
 

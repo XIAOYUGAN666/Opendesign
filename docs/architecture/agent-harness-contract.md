@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-07-07
+Last Updated: 2026-07-30
 Scope: Agent Server, Desktop Host, MCP servers, evals
 
 本文档记录当前主线的维护契约。任何新能力、MCP server、tool、middleware 或 UI 控制项，都必须保持在 LangChain OSS mainline 边界内。
@@ -28,7 +28,7 @@ feature_flags
 
 ## Mainline Assembly
 
-Agent Server 的 `make_agent` 只负责把这些官方参数交给 `create_deep_agent(...)`：
+Agent Server 模块级导出的 `agent` 在服务器进程加载 graph 时同步把这些官方参数交给一次 `create_deep_agent(...)`；它不是每个 run 的 factory：
 
 ```txt
 model
@@ -44,6 +44,8 @@ context_schema
 ```
 
 `apps/agent-server/app/agent/params/` 是唯一的 `create_deep_agent` 参数适配包。`params/assembly.py` 汇总 kwargs，`params/coverage.py` 覆盖官方完整参数签名并标记哪些 active、哪些依赖官方默认、哪些由 LangGraph Agent Server runtime 管理。根目录只允许官方 18 个参数目录；参数目录内部可以有服务该参数的实现文件。该包不得演化成自研配置框架、agent runtime、业务连接器系统、领域选择器或 workflow router。
+
+`checkpointer`、`store` 和 run lifecycle 仍由 LangGraph Agent Server 注入；编译图不能接管它们。Runtime Context 的模型选择保持在每次 model call，runtime MCP discovery/execution registry 保持按 run 建立并隔离。
 
 工具来源只包括 native LangChain tools 和 runtime MCP adapter tools。Deep Agents skills 不是 callable tools；当前内置 skills 位于 `apps/agent-server/skills/<skill-name>/SKILL.md`，由 `CompositeBackend` + `FilesystemBackend` 挂载为 `/skills/`，并通过 filesystem permission 禁止写入 `/skills/**`。Desktop Host 的本地进程信息不进入这些参数。
 

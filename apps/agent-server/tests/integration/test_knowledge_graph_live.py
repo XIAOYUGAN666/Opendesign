@@ -3,8 +3,9 @@ import os
 from collections.abc import Iterator
 
 import pytest
+from deepagents.middleware.subagents import create_sub_agent
 from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_neo4j import Neo4jGraph
 
 import app.agent.params.subagents.knowledge_graph_researcher as module
@@ -20,6 +21,14 @@ _REQUIRED = (
     "DEEPSEEK_API_KEY",
     "OPENAI_API_KEY",
 )
+
+_COMPLETED_DOCUMENT_NAMES = {
+    "GB 50005-2017 木结构设计标准",
+    "GB 50009-2012 建筑结构荷载规范",
+    "GB 55001-2021 工程结构通用规范",
+    "GB 55002-2021 建筑与市政工程抗震通用规范",
+    "GBT 50708-2012 胶合木结构技术规范",
+}
 
 
 @pytest.fixture
@@ -164,3 +173,50 @@ def test_live_cypher_chain_uses_a_bounded_official_schema(
     assert len(chain.graph_schema) < 3_000
     assert result["result"] == [{"completed_documents": 5}]
     assert result["intermediate_steps"][0]["query"].startswith("MATCH (document:Document)")
+
+
+async def test_live_researcher_returns_completed_document_names_with_tool_strategy(
+    live_graph: Neo4jGraph,
+) -> None:
+    before = _snapshot(live_graph)
+    researcher = create_sub_agent(module.create_knowledge_graph_researcher())
+
+    result = await researcher.ainvoke(
+        {
+            "messages": [
+                HumanMessage(
+                    content=(
+                        "请查询当前 Neo4j 知识图谱中状态为 Completed 且 is_complete "
+                        "为 true 的 5 本规范，列出它们的完整 fileName。"
+                    )
+                )
+            ]
+        }
+    )
+
+    structured_response = result["structured_response"]
+    assert isinstance(structured_response, module.ResearchResult)
+    assert structured_response.status == "success"
+    assert "query_knowledge_graph" in structured_response.tools_used
+    assert all(name in structured_response.answer for name in _COMPLETED_DOCUMENT_NAMES)
+
+    tool_messages = [
+        message
+        for message in result["messages"]
+        if isinstance(message, ToolMessage)
+        and message.name == "query_knowledge_graph"
+    ]
+    assert len(tool_messages) == 1
+    payload = _payload(str(tool_messages[0].content), "query_knowledge_graph")
+    assert payload["status"] == "success"
+    records = payload["records"]
+    assert isinstance(records, list)
+    returned_names = {
+        value
+        for record in records
+        if isinstance(record, dict)
+        for value in record.values()
+        if isinstance(value, str)
+    }
+    assert returned_names == _COMPLETED_DOCUMENT_NAMES
+    assert _snapshot(live_graph) == before

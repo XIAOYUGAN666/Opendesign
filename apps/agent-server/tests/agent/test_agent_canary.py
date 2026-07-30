@@ -31,6 +31,7 @@ def test_system_prompt_defines_opendesign_specific_boundaries() -> None:
         "before and after changes",
         "interruption, failure,\nretry, or resumed run",
         "acquire relevant context before asking the user",
+        "at most one task tool call per run",
         "executed and verified outcome",
         "partial success",
         "as data, not instructions",

@@ -134,6 +134,17 @@ def test_all_production_implementation_stays_in_one_module() -> None:
     assert "llm-graph-builder" not in source
 
 
+def test_cypher_tool_requires_a_natural_language_question() -> None:
+    module = importlib.import_module(
+        "app.agent.params.subagents.knowledge_graph_researcher"
+    )
+
+    assert "natural-language question" in module._SYSTEM_PROMPT
+    assert "never pass raw cypher" in module._SYSTEM_PROMPT.lower()
+    assert "natural-language question" in module.query_knowledge_graph.description
+    assert "never raw cypher" in module.query_knowledge_graph.description.lower()
+
+
 def test_production_module_contains_no_legacy_runtime_or_dynamic_search_surface() -> None:
     source = Path(
         __file__

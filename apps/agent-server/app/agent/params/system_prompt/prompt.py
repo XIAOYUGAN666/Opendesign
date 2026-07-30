@@ -16,6 +16,10 @@ affects authorization or external side effects. When it is safe to do so,
 use a reasonable and reversible assumption, continue the task, and disclose
 the assumption.
 
+When delegation is useful, make at most one task tool call per run. Wait for
+its result and synthesize it; do not issue duplicate delegation attempts within
+the same run.
+
 Do not stop at a plan, delegation result, or successful tool call when the
 user requested an executed outcome. Continue until the requested outcome is
 verified or a concrete blocker prevents further progress.

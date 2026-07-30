@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-07-19
+Last Updated: 2026-07-30
 
 本文档描述当前 Windows 桌面智能体主线闭环。后端主线已经迁到 LangGraph Agent Server + Deep Agents：Desktop Host / assistant-ui 表达用户意图和展示状态，Tauri 管理本地 MCP server 生命周期，Agent Server 导出的 `agent` 是通过 `create_deep_agent(...)` 组装的 LangChain OSS mainline。
 
@@ -37,8 +37,8 @@ Deep Agents
 
 ## Agent Server 主线
 
-- `apps/agent-server/langgraph.json` 是本地 LangGraph Agent Server graph 配置，`agent` 指向 `./app/agent/agent.py:make_agent`。
-- `apps/agent-server/app/agent/` 是 LangChain OSS 主线的薄组装层，负责把严格 Runtime Context、官方 `ModelRetryMiddleware`、仅作用于 `web_search` 的官方 `ToolRetryMiddleware`、每 run 一个 `task` 的官方 `ToolCallLimitMiddleware`、24 次 model call 的官方 `ModelCallLimitMiddleware`、native LangChain tools、runtime MCP discovery/execution middleware、Deep Agents skills、subagents 和 backend 传给 `create_deep_agent(...)`；当前不传 `response_format`，也不为内部文件工具配置静态 `interrupt_on`。
+- `apps/agent-server/langgraph.json` 是本地 LangGraph Agent Server graph 配置，`agent` 指向已编译的 `./app/agent/agent.py:agent`。
+- `apps/agent-server/app/agent/` 是 LangChain OSS 主线的薄组装层：模块加载时同步汇总官方参数并仅调用一次 `create_deep_agent(...)`，供同一 Agent Server 进程复用。它负责把严格 Runtime Context、官方 `ModelRetryMiddleware`、仅作用于 `web_search` 的官方 `ToolRetryMiddleware`、每 run 一个 `task` 的官方 `ToolCallLimitMiddleware`、24 次 model call 的官方 `ModelCallLimitMiddleware`、native LangChain tools、runtime MCP discovery/execution middleware、Deep Agents skills、subagents 和 backend 传给 `create_deep_agent(...)`；当前不传 `response_format`，也不为内部文件工具配置静态 `interrupt_on`。Agent Server 仍在每个 run 注入 checkpoint/store/lifecycle，Runtime Context 的模型仍在每次 model call 选择，MCP discovery 仍按 run 执行。
 - Agent Server 由 LangGraph API 以异步 stream run 执行主线；参与模型调用或工具调用的 runtime middleware 只实现 LangChain async hooks（如 `awrap_model_call` / `awrap_tool_call`），不把同步 `wrap_model_call` 作为当前主线兼容入口。
 - `apps/agent-server/app/agent/params/` 是 `create_deep_agent` 参数适配包：`assembly.py` 唯一汇总 kwargs，`coverage.py` 覆盖官方完整参数签名，根目录只保留官方 18 个参数目录，参数目录内部文件只服务对应参数；它不是自研配置框架、连接器层或 workflow 系统。
 - 对第一方本地 MCP provider，Agent Server 从 `apps/agent-server/.mcp.json` 读取官方形态 `mcpServers` 连接配置，只接受 loopback `http` / `sse` endpoint，并通过 `langchain-mcp-adapters` 在模型调用和工具调用运行时发现/执行当前 MCP `tools/list` 可见的工具。Desktop/Tauri 仍是唯一的本地进程管理者，并通过本地 FastMCP custom route 控制 server-side tool visibility。Agent Server 不读取 Desktop Host runtime state，也不通过 `.mcp.json` 管理工具级 enable/disable。
@@ -48,7 +48,7 @@ Deep Agents
 
 当前实现状态：
 
-- 已落地：`make_agent`、严格的五字段 Runtime Context（新增可选 `approval_mode`）、每次主 Agent model call 刷新的用户本地时间 middleware、transient model retry middleware、仅覆盖 `web_search` 的 tool retry middleware、native read-only context tools、runtime MCP config loader 和 discovery/execution registry、adapter 生成的 MCP tool prefix 与同名冲突失败、由 middleware 贡献 State 的 Claude 对齐审批策略（独立 DeepSeek reviewer、每批官方 HITL、Store 策略和最终执行门禁）、Desktop Approval Dock、MCP 三态工具策略、MCP 运行日志查看和 FastMCP server-level visibility 重放、`CompositeBackend(default=StateBackend(), routes={"/skills/": FilesystemBackend(...), "/memories/": FilesystemBackend(...)})`、普通 StateBackend 内部文件、只读磁盘 `/memories/AGENTS.md` memory 入口，以及可选的只读 `knowledge-graph-researcher`：它以官方 `langchain-neo4j` 提供固定五工具 Agentic RAG、调用预算和只读证据检索。没有强制知识图谱委派或 `context-researcher` 子代理。
+- 已落地：模块级一次编译的 `agent`、严格的五字段 Runtime Context（新增可选 `approval_mode`）、每次主 Agent model call 刷新的用户本地时间 middleware、transient model retry middleware、仅覆盖 `web_search` 的 tool retry middleware、native read-only context tools、runtime MCP config loader 和 discovery/execution registry、adapter 生成的 MCP tool prefix 与同名冲突失败、由 middleware 贡献 State 的 Claude 对齐审批策略（独立 DeepSeek reviewer、每批官方 HITL、Store 策略和最终执行门禁）、Desktop Approval Dock、MCP 三态工具策略、MCP 运行日志查看和 FastMCP server-level visibility 重放、`CompositeBackend(default=StateBackend(), routes={"/skills/": FilesystemBackend(...), "/memories/": FilesystemBackend(...)})`、普通 StateBackend 内部文件、只读磁盘 `/memories/AGENTS.md` memory 入口，以及可选的只读 `knowledge-graph-researcher`：它以官方 `langchain-neo4j` 提供固定五工具 Agentic RAG、调用预算和只读证据检索。没有强制知识图谱委派或 `context-researcher` 子代理。
 - 预留或未完成：RFEM 木结构工程以外的更多产品/领域 Deep Agents skills 尚未创建；结构化 artifact 输出当前未启用；项目级 skill namespace、生产 auth/authorization、多用户 memory isolation、用户自管理任意 MCP server、remote MCP endpoints、per-session FastMCP visibility 和真实 RFEM E2E 仍需后续补齐。知识图谱的导入/重建、Entity embedding、Community 生成和知识管理 UI 也仍未实现。
 
 ## Source Of Truth
@@ -72,7 +72,7 @@ Desktop Host 侧的本地 MCP server 生命周期管理不得替代 Agent Server
 - assistant 文本使用 `@assistant-ui/react-streamdown` 和 Streamdown 插件渲染；reasoning 与 tool-call UI 使用 assistant-ui 官方 `MessagePrimitive.GroupedParts`、Reasoning、ToolGroup 和 ToolFallback。主消息 reasoning 在 `ReasoningRoot` 显式使用 `ghost` 视觉变体，同时保留 `streaming={running}` 的运行时自动展开、结束自动折叠和首次手动切换优先语义；它不改变 runtime、消息协议或 Agent 状态。
 - 消息 Footer 继续组合 assistant-ui 官方 primitive：Assistant ActionBar 为 Copy/Reload/ExportMarkdown，User ActionBar 为 Copy/Edit，二者均使用 `hideWhenRunning`、`autohide="not-last"`、`autohideFloat="always"`，并排在 `hideWhenSingleBranch` BranchPicker 前。User ActionBar 虽然只在悬停时挂载，页脚仍须固定预留其完整 34px 外框高度，避免后续 assistant 消息在显示按钮时产生垂直位移。Copy/Reload/Edit/ExportMarkdown 的执行、禁用和 copied 状态来自 runtime；前端只定义按钮、可访问名称和布局。
 - assistant-ui `MessageRepository` 是分支唯一事实源。普通流式回答从第一份非乐观 Assistant 快照开始必须保持稳定 message ID；乐观占位由官方 runtime 回收，编辑和重新生成才能形成真实兄弟分支。运行期间不隐藏真实 BranchPicker，只禁用切换。
-- Deep Agents todo list 来自 LangChain stream state 的 `todos`，frontend 不维护自研 todo store。Desktop renderer 将它呈现在 chat surface 右侧的 Cowork 式任务状态栏首个 `Progress` 模块中：整栏与模块可独立折叠，整栏以固定 `320px` 宽度推动 Thread，并在 chat workspace 从宽布局进入 `<920px` 时自动平滑收起。开关由 `AssistantShell` 放在 chat 主页面 Thread 区域右上角（而非 `WindowTitleBar`），并随 Thread 的右边缘移动。该行为只属于 renderer UI state；关闭状态栏不停止 Run、stream 或 checkpoint，窄布局不切换为 overlay。
+- Deep Agents todo list 来自 LangChain stream state 的 `todos`，frontend 不维护自研 todo store。Desktop renderer 将它呈现在 chat surface 右侧的 Cowork 式任务状态栏首个 `Progress` 模块中：整栏与模块可独立折叠，整栏以固定 `320px` 宽度推动 Thread，并在 chat workspace 从宽布局进入 `<920px` 时自动平滑收起。开关由 `AssistantShell` 放在 chat 主页面 Thread 区域右上角（而非 `WindowTitleBar`），并随 Thread 的右边缘移动。尚未收到 todo 时，运行 fallback 只显示“任务正在执行”；assistant 消息 indicator 只显示“助手正在处理”，不把通用运行误称为连接或创建计划。该行为只属于 renderer UI state；关闭状态栏不停止 Run、stream 或 checkpoint，窄布局不切换为 overlay。
 - interrupt resume 使用 `@assistant-ui/react-langchain` 的 live interrupt projection、只读 `threads.getState()` checkpoint 恢复和 LangGraph SDK `Command` payload 的 `resume` 语义。Approval Dock 是唯一审批入口：每个卡片只产生 `approve` 或 `reject`，所有待决定 action/interrupt ID 在最后一项决定后由一次 `useLangChainSubmit(null, { command: { resume, update? }, multitaskStrategy: "reject" })` 提交；`Allow for this task` 将 grant 与 decisions 放在同一 Command update 中。ToolFallback 不含审批动作或 Resume callback，不能用 synthetic `ToolMessage` / `addResult("Approved by user")` 替代 HITL resume。409 或已 resolved 冲突只刷新任务状态，绝不盲目重放旧 Command。Desktop 在 `thread.runStart` 时按 assistant-ui thread 记录该次有效 `runConfig`，HITL resume 优先使用该快照；仅在应用刷新后没有快照时才回退当前 composer 配置。
 - Desktop Host 提供 `system | light | dark` 三态本地主题和模态设置浮层。主题偏好只保存在 renderer
   的 `localStorage`，通过 `<html>` 的 resolved theme class 驱动语义颜色 token；`system` 监听 Windows
