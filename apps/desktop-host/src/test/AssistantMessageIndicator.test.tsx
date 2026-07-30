@@ -3,13 +3,13 @@ import { describe, expect, it } from "vitest";
 import { AssistantMessageIndicator } from "@/components/assistant-ui/thread";
 
 describe("AssistantMessageIndicator", () => {
-  it("renders a connecting dot matrix for the assistant waiting indicator", () => {
+  it("renders a generic processing dot matrix for the assistant waiting indicator", () => {
     render(<AssistantMessageIndicator />);
 
     const indicator = screen.getByRole("status");
 
     expect(indicator).toHaveAttribute("data-slot", "dot-matrix");
-    expect(indicator).toHaveAttribute("data-state", "connecting");
-    expect(indicator).toHaveTextContent("助手正在连接");
+    expect(indicator).toHaveAttribute("data-state", "loading");
+    expect(indicator).toHaveTextContent("助手正在处理");
   });
 });

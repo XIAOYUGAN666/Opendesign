@@ -326,8 +326,8 @@ const MessageError: FC = () => {
 export const AssistantMessageIndicator: FC = () => {
   return (
     <DotMatrix
-      state="connecting"
-      label="助手正在连接"
+      state="loading"
+      label="助手正在处理"
       className="aui-assistant-message-indicator text-muted-foreground"
     />
   );

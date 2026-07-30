@@ -28,7 +28,7 @@ describe("DeepAgentProgressSection", () => {
     mocks.assistantState.threads.mainThreadId = "thread-1";
   });
 
-  it("renders empty, plan-creation, and loading states without fabricated todos", async () => {
+  it("renders empty, execution, and loading states without fabricated todos", async () => {
     const user = userEvent.setup();
     const { rerender } = render(<DeepAgentProgressSection />);
     const trigger = screen.getByRole("button", { name: /任务进度/ });
@@ -39,7 +39,7 @@ describe("DeepAgentProgressSection", () => {
 
     mocks.assistantState.thread.isRunning = true;
     rerender(<DeepAgentProgressSection />);
-    expect(screen.getByRole("status", { name: "正在创建计划" })).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "任务正在执行" })).toBeInTheDocument();
 
     mocks.assistantState.thread.isLoading = true;
     rerender(<DeepAgentProgressSection />);

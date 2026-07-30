@@ -82,11 +82,11 @@ function ThreadProgressSection() {
       ) : isRunning ? (
         <div
           role="status"
-          aria-label="正在创建计划"
+          aria-label="任务正在执行"
           className="flex items-center gap-2 text-sm text-muted-foreground"
         >
           <LoaderCircleIcon className="size-4 animate-spin motion-reduce:animate-none" />
-          <span>正在创建计划…</span>
+          <span>任务正在执行…</span>
         </div>
       ) : (
         <ProgressEmptyState />
