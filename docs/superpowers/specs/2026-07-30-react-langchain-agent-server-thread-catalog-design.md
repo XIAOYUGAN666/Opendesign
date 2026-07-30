@@ -42,17 +42,14 @@
 3. 应用启动时打开空白新任务，同时在侧栏枚举历史；用户点击历史任务才恢复其状态；
 4. 所有 metadata.graph_id 等于 agent 的既有 Agent Server threads 都必须显示，即使没有 OpenDesign metadata；
 5. 删除是永久删除，不再只是从当前 renderer 列表移除；
-6. 首次发送只能产生一个 Agent Server thread；导航层、本地 ID 和 adapter 都不能再创建第二条 thread；
+6. 首次发送只能产生一个 Agent Server thread；导航层和本地 ID 都不能创建第二条 thread；
 7. 不切换到 react-langgraph runtime。
 
 ## 3. 当前事实与问题定义
 
-当前 RuntimeProvider 只调用一次 react-langchain 的 useStreamRuntime，且没有 cloud、create、delete、onThreadIdChange 或 thread-list adapter。这个接线保持为唯一 runtime 的基础。
+当前 RuntimeProvider 只调用一次 react-langchain 的 useStreamRuntime，且没有 cloud、create、delete 或 thread-list adapter。这个接线保持为唯一 runtime 的基础。
 
-当前自定义 langGraphThreadListAdapter 已从工作树删除。旧实现存在两个不允许恢复的行为：
-
-- initialize 可独立创建服务器 thread，可能与 useStream 首次发送生成的 thread 不同；
-- fetch 在 UUID 404 时会补建 thread，把身份错误伪装成历史恢复。
+当前自定义 `langGraphThreadListAdapter` 已从工作树删除。旧实现把导航层、本地 ID 和 Agent Server 创建职责混在一起，并在 UUID 404 时补建 thread，把身份错误伪装成历史恢复。
 
 当前删除对话框明确表示“从当前列表移除”，并说明 Agent Server 历史不会删除。因此应用重启后无法枚举既有任务，也无法让用户真实删除任务。
 
@@ -60,44 +57,30 @@ Agent Server 提供 threads.search、threads.get、threads.update 和 threads.de
 
 ## 4. 目标架构
 
-~~~mermaid
-flowchart LR
-    UI["assistant-ui Thread / ThreadList"]
-    RT["useStreamRuntime<br/>唯一 runtime"]
-    Stream["@langchain/react useStream<br/>运行、流式、恢复"]
-    Handoff["ThreadIdentityHandoff<br/>只协调 ID"]
-    Catalog["AgentServerThreadListAdapter<br/>目录与 metadata"]
-    Server["LangGraph Agent Server<br/>threads · runs · checkpoints"]
-
-    UI --> RT
-    RT --> Stream
-    RT --> Catalog
-    Stream -->|"首次发送产生 canonical UUID"| Handoff
-    Handoff -->|"remoteId = externalId = UUID"| Catalog
-    Stream -->|"同一 UUID 提交 run"| Server
-    Catalog -->|"search / get / update / delete"| Server
-~~~
-
 最终路径固定为：
 
 ~~~text
 assistant-ui Thread / ThreadList primitives
-  -> @assistant-ui/react-langchain useStreamRuntime
-       -> @langchain/react useStream
-       -> AgentServerThreadListAdapter
+  -> @assistant-ui/react-langchain useStreamRuntime({
+       unstable_threadListAdapter: { ... }
+     })
+  -> @langchain/react useStream
   -> LangGraph Agent Server
 ~~~
 
-useStreamRuntime 内部已经组合 RemoteThreadListRuntime。因此 Desktop Host 不得在其外层嵌套另一个 remote runtime。自托管目录适配器通过 useStreamRuntime 的 unstable_threadListAdapter 注入；它是当前官方包暴露但尚未稳定的扩展点。
+Desktop Host 只使用 `useStreamRuntime` 的 `unstable_threadListAdapter` 属性。不在 `useStreamRuntime` 外层再包线程 runtime；不引入 adapter 工厂、额外运行时、状态桥接、前端线程 store 或对 assistant-ui / node_modules 的修改。
+
+`unstable_threadListAdapter` 的对象字面量直接写在 `RuntimeProvider.tsx`，只做 Agent Server Threads API 的调用与返回值映射。它不是 OpenDesign 自定义线程框架或通用封装。
 
 ### 4.1 职责边界
 
 | 责任 | 唯一所有者 |
 | --- | --- |
 | 新任务、任务切换、列表与对话框交互 | assistant-ui ThreadList primitives |
-| 首次 canonical thread_id 的生成与 run 提交 | @langchain/react useStream |
+| 首次 thread 的创建与 canonical thread_id | unstable_threadListAdapter.initialize → Agent Server Threads API |
+| run 提交、流式、消息 hydrate | @langchain/react useStream |
 | 消息、graph state、checkpoint、interrupt 与恢复 | LangGraph Agent Server |
-| 历史目录、标题、归档、未读和删除 API 映射 | AgentServerThreadListAdapter |
+| 历史目录、标题、归档、未读和删除 API 映射 | RuntimeProvider 中的 unstable_threadListAdapter 对象 |
 | 聊天页、连接器页等产品导航 | AppNavigation，不保存任务 ID |
 | 审批、interrupt 等 thread-scoped 请求 | useLangChainStream().threadId |
 
@@ -105,35 +88,26 @@ Desktop Host 不得以 assistant-ui 的 __LOCALID、mainThreadId、remoteId 或 
 
 ### 4.2 唯一身份合同
 
-首次发送的 canonical ID 始终由 useStream 创建。adapter 的 initialize 不得调用 threads.create，也不得生成 UUID。
+`initialize()` 是首次真实发送触发的唯一创建点。它直接调用 `client.threads.create()`，并将返回的 `thread_id` 同时作为 `remoteId` 与 `externalId` 返回；不在点击“新建任务”时创建。
 
-新增一个小而封闭的 ThreadIdentityHandoff，供同一个 RuntimeProvider 中的 upstream onThreadId 回调和 adapter.initialize 共享：
+`useStreamRuntime` 必须将该 `externalId` 用于首个 run。这个要求不新增任何 ID 传递逻辑、前端 UUID、延时、重试猜测或补建线程，而是只验证官方实验属性的直接行为。
 
-1. adapter.initialize(localId) 登记一个尚未绑定的 assistant-ui 本地任务；
-2. useStream 首次提交产生 canonical UUID，并调用 onThreadId(UUID)；
-3. handoff 将 UUID 与唯一尚未绑定的 initialize 对应；
-4. initialize 返回 remoteId 与 externalId，二者都等于 UUID；
-5. useStream 使用该 UUID 提交同一次 run，Agent Server 由该 run 建立或确认 thread。
-
-实现必须支持 onThreadId 先发生和 initialize 先发生两种调度顺序。handoff 用 promise 协调两个事件，不能用 setTimeout、sleep 或机器相关超时猜测顺序。
-
-一个 renderer 同时只能存在一个尚未绑定的新任务。若框架出现多个未匹配的初始化或多个未认领 UUID，handoff 必须以可见错误拒绝歧义绑定，不能任选一个 ID 或补建 thread。该约束由集成测试保护。
-
-历史任务已经有 externalId。选择它们时不会进入 handoff，而是直接把 thread_id 传给 useStream 进行 hydrate。
+历史任务已经有 `externalId`。选择它们时不调用 `initialize()`，而是直接使用同一 `thread_id` hydrate。
 
 ### 4.3 不允许的实现
 
-- 不在 useStreamRuntime 外调用 useRemoteThreadListRuntime；
+- 不在 `useStreamRuntime` 外层再包线程 runtime；
 - 不在 AppNavigation、AssistantShell 或侧栏中生成 UUID；
-- 不让 initialize 调用 threads.create；
+- 不在 initialize 之外调用 threads.create；
+- 不新增状态桥接、adapter 工厂、wrapper 或自定义 runtime；
 - 不让 fetch 遇到 404 时创建 thread；
 - 不维护前端消息历史、checkpoint 镜像或自定义 run 状态机；
 - 不将 Agent Server 的进程、端口、cwd 或 MCP 生命周期字段写入 thread metadata；
 - 不改为 react-langgraph runtime。
 
-## 5. Agent Server 目录适配器
+## 5. unstable_threadListAdapter 的直接 Agent Server 映射
 
-新增 AgentServerThreadListAdapter。它是 Agent Server Threads API 到 assistant-ui RemoteThreadListAdapter 的窄翻译层，不是自定义线程服务或 runtime。
+`RuntimeProvider.tsx` 内的 `unstable_threadListAdapter` 对象直接调用 Agent Server Threads API。除这个官方属性的对象值外，不新增任何适配层、类、工厂或抽象。
 
 ### 5.1 列表与恢复
 
@@ -150,7 +124,7 @@ client.threads.search({
 })
 ~~~
 
-pageSize 固定为 50。RemoteThreadListAdapter 的 after cursor 编码 Agent Server offset；仅在结果等于 pageSize 时提供 nextCursor。UI 继续使用 assistant-ui 的加载更多机制。
+pageSize 固定为 50。该官方属性的 `list({ after })` 将 after cursor 编码为 Agent Server offset；仅在结果等于 pageSize 时提供 nextCursor。UI 继续使用 assistant-ui 的加载更多机制。
 
 每个服务器条目映射为：
 
@@ -184,7 +158,7 @@ type OpenDesignThreadMetadata = {
 
 metadata.title、metadata.archived 与 metadata.custom 保持与既有目录兼容。每一次 rename、archive、unarchive、updateCustom 或 generateTitle 通过 threads.update 提交局部变化，保留 graph_id 和其他未知服务器 metadata。第一次写入时补充 opendesign_thread_list: true。
 
-generateTitle 从首条可显示的用户文本得到最多 THREAD_TITLE_MAX_LENGTH 个字符的确定性标题，写入 metadata.title，并按 RemoteThreadListAdapter 合同返回 assistant stream。它不调用模型，不发起第二次 Agent run。
+generateTitle 从首条可显示的用户文本得到最多 THREAD_TITLE_MAX_LENGTH 个字符的确定性标题，写入 metadata.title，并按 `unstable_threadListAdapter` 所需结果返回 assistant stream。它不调用模型，不发起第二次 Agent run。
 
 ### 5.3 归档与未读
 
@@ -243,42 +217,41 @@ unstable_threadListAdapter 是本期唯一的框架不稳定依赖。它不允�
 
 实施时：
 
-- 锁定 package-lock.json 中实际解析的 @assistant-ui/react、@assistant-ui/core、@assistant-ui/react-langchain、@assistant-ui/store、@langchain/react 与 @langchain/langgraph-sdk 版本；
-- 不将 assistant-ui 大版本升级与本功能混在同一改动中；
-- 新增对真实 useStreamRuntime、upstream onThreadId 和 thread adapter 的兼容性集成测试；
+- 将 @assistant-ui/react-langchain 固定升级到 0.0.22，并锁定 package-lock.json 中实际解析的 @assistant-ui/react、@assistant-ui/core、@assistant-ui/react-langchain、@assistant-ui/store、@langchain/react 与 @langchain/langgraph-sdk 版本；
+- 不将 assistant-ui 其他大版本迁移混入本功能；
+- 新增对真实 useStreamRuntime 和 unstable_threadListAdapter 的兼容性集成测试；
 - 每次依赖升级前后都执行该测试；
 - 若当前官方扩展点无法保证第 4.2 节的单一 ID 合同，停止实施并记录最小复现及上游缺口；不得回退到私有 runtime、node_modules patch 或导航层 thread owner。
 
 ## 8. 测试设计
 
-实施采用 TDD：每个 adapter 行为与 identity 合同先有失败测试，再有最小生产实现。
+实施采用 TDD：每个 unstable_threadListAdapter 行为与 identity 合同先有失败测试，再有最小生产实现。
 
-### 8.1 adapter 契约测试
+### 8.1 unstable_threadListAdapter 契约测试
 
 至少覆盖：
 
 1. list 只返回 graph_id 为 agent 的 threads，并按 state_updated_at 降序映射；
-2. 无 OpenDesign metadata 的 legacy thread 使用标题“新任务”、regular 状态和未定义 custom；
-3. after cursor 正确转换 offset 与 nextCursor；
-4. fetch 成功映射，404 不调用 create；
-5. rename、archive、unarchive 与 updateCustom 只 patch 目标 metadata 字段，保留未知字段；
-6. generateTitle 截断首条可显示用户文本，不调用模型；
-7. delete 调用 threads.delete；404 成功，其他错误向上抛出。
+2. initialize 只在首次真实发送时调用 client.threads.create，并返回该 thread_id 作为 remoteId 和 externalId；
+3. 无 OpenDesign metadata 的 legacy thread 使用标题“新任务”、regular 状态和未定义 custom；
+4. after cursor 正确转换 offset 与 nextCursor；
+5. fetch 成功映射，404 不调用 create；
+6. rename、archive、unarchive 与 updateCustom 只 patch 目标 metadata 字段，保留未知字段；
+7. generateTitle 截断首条可显示用户文本，不调用模型；
+8. delete 调用 threads.delete；404 成功，其他错误向上抛出。
 
-### 8.2 identity/runtime 集成测试
+### 8.2 首次发送 runtime 集成测试
 
-测试必须使用真实 useStreamRuntime 和可控的 AgentServerAdapter，仅替换网络 I/O，不手工模拟 assistant-ui ThreadList 状态。
+测试必须使用真实 `useStreamRuntime`，并仅 mock Agent Server 网络 I/O；不得手工模拟 assistant-ui `ThreadList` 状态。
 
 至少覆盖：
 
-1. 首条消息产生一个 UUID；
-2. run.start 的 configurable.thread_id、useLangChainStream().threadId、adapter remoteId 与 externalId 全部相同；
-3. 运行中只有一次 thread 创建或 run 绑定，不存在第二条服务器 thread；
-4. onThreadId 先于 initialize 时正确绑定；
-5. initialize 先于 onThreadId 时正确绑定；
-6. 多个未匹配新任务被明确拒绝，而非交叉绑定；
-7. approval 与 interrupt 路径只请求 stream.threadId；
-8. 不使用 sleep、固定毫秒等待或外部 API 性能阈值。
+1. 点击新建任务不调用 threads.create；
+2. 首条消息只调用一次 threads.create；
+3. run.start 的 configurable.thread_id、stream.threadId、initialize 返回的 remoteId 与 externalId 全部相同；
+4. 运行中不存在第二条服务器 thread；
+5. approval 与 interrupt 路径只请求 stream.threadId；
+6. 不使用 sleep、固定毫秒等待或外部 API 性能阈值。
 
 ### 8.3 恢复、目录与删除集成测试
 
@@ -295,7 +268,7 @@ unstable_threadListAdapter 是本期唯一的框架不稳定依赖。它不允�
 
 ### 8.4 本地 Agent Server smoke
 
-使用实际的 client.threads.create、search、update 与 delete 创建带唯一测试标记的临时 thread。创建请求必须传入 graphId: "agent" 和只属于该次 smoke 的 metadata 标记；不调用模型或外部 MCP。验证应用级重启后的 list，然后删除该测试 thread。
+使用实际的 client.threads.create、search、update 与 delete 创建带唯一测试标记的临时 thread。创建请求必须传入 `metadata.graph_id: "agent"` 和只属于该次 smoke 的 metadata 标记；不调用模型或外部 MCP。验证应用级重启后的 list，然后删除该测试 thread。
 
 测试只能处理它自己创建并带有唯一标记的 thread，不得枚举后批量删除用户已有历史。
 
@@ -317,24 +290,19 @@ Agent Server 与 Tauri/MCP 未被修改时，不要求为本功能重复运行�
 ~~~text
 apps/desktop-host/src/
 ├── assistant/
-│   ├── RuntimeProvider.tsx
-│   ├── agentServerThreadListAdapter.ts
-│   └── threadIdentityHandoff.ts
+│   └── RuntimeProvider.tsx
 ├── components/assistant-ui/
 │   ├── thread-list.tsx
 │   └── thread-action-dialogs.tsx
 └── test/
-    ├── agentServerThreadListAdapter.test.ts
     ├── reactLangChainThreadCatalogLifecycle.test.tsx
     ├── threadActionDialogs.test.tsx
     └── thread-list.test.tsx
 ~~~
 
-实际文件名可在实施计划中依据仓库现有命名细化，但职责不得混合：
+职责不得混合：
 
-- adapter 只映射 Agent Server Threads API 和 metadata；
-- handoff 只协调 localId 与 canonical UUID；
-- RuntimeProvider 只组合一个 useStreamRuntime；
+- RuntimeProvider 只组合一个 useStreamRuntime，并以内联 unstable_threadListAdapter 直接映射 Agent Server Threads API 和 metadata；
 - UI 文件只呈现官方 ThreadList primitives 与错误/确认文案；
 - 测试不依赖真实模型或外部 API 耗时。
 
@@ -375,6 +343,8 @@ apps/desktop-host/src/
 
 - assistant-ui Threads：<https://www.assistant-ui.com/docs/runtimes/concepts/threads>
 - assistant-ui LangChain React Runtime：<https://www.assistant-ui.com/docs/runtimes/langchain>
+- assistant-ui Agent Server 线程目录示例（采用其公开的 `unstable_threadListAdapter` 合同，不采用其 react-langgraph runtime）：<https://www.assistant-ui.com/docs/runtimes/langgraph/threads>
+- assistant-ui `react-langchain` 0.0.22 的公开实现：<https://github.com/assistant-ui/assistant-ui/blob/60dc75685ef54da96825001332def621e045f3cb/packages/react-langchain/src/useStreamRuntime.ts>
 - assistant-ui Thread List：<https://www.assistant-ui.com/docs/ui/thread-list>
 - LangSmith Agent Server Threads：<https://docs.langchain.com/langsmith/use-threads>
 - LangSmith Agent Server Delete Thread：<https://docs.langchain.com/langsmith/agent-server-api/threads/delete-thread>
@@ -386,5 +356,5 @@ apps/desktop-host/src/
 - 启动时显示空白新任务，不自动打开最近或退出前任务；
 - legacy threads 全部显示并按需补写 metadata；
 - 删除为永久删除，没有回收站；
-- canonical thread ID 只能由 useStream 创建；
-- 本期不升级到 react-langgraph，也不将 assistant-ui 依赖升级作为功能实现的一部分。
+- canonical thread ID 只能由 unstable_threadListAdapter.initialize 调用 Agent Server 创建；
+- 本期不升级到 react-langgraph；唯一直接依赖变更是将 `@assistant-ui/react-langchain` 精确升级到 `0.0.22`，其余解析版本以锁文件为准。
