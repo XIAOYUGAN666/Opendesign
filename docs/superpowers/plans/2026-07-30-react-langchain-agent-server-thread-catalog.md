@@ -8,6 +8,12 @@
 
 **Tech Stack:** React, TypeScript, Vite, Vitest, @assistant-ui/react 0.15.1, @assistant-ui/react-langchain 0.0.22, @assistant-ui/react-streamdown 0.3.8, @langchain/react, @langchain/langgraph-sdk, LangGraph Agent Server.
 
+## Execution status — blocked by the direct public contract (2026-07-30)
+
+Task 1's required black-box gate was run. `unstable_threadListAdapter.initialize()` created and returned `server-thread-1`, but the public `@langchain/react` transport submitted the first `run.start` using a different generated UUID. The exact direct contract required by this plan therefore fails.
+
+The aligned 0.15.1 / 0.0.22 / 0.3.8 package trial also removed `useAssistantRuntime`, which the current product uses, so `npm run build` failed. The dependency trial was fully reverted; the repository retains its previous user-pinned package snapshot. Do not execute later tasks or add a bridge while the stated constraints remain in force.
+
 ## Global Constraints
 
 - Upgrade the aligned assistant-ui package set to the exact versions @assistant-ui/react 0.15.1, @assistant-ui/react-langchain 0.0.22, and @assistant-ui/react-streamdown 0.3.8. package-lock.json must resolve one shared @assistant-ui/core / @assistant-ui/store 0.3.x tree and satisfy all peer dependencies.

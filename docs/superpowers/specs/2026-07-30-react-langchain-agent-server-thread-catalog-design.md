@@ -2,7 +2,15 @@
 
 日期：2026-07-30
 
-状态：设计已批准；尚未实施
+状态：设计已批准；官方直接集成兼容性门禁失败，实施暂停
+
+## 0. 执行门禁结论（2026-07-30）
+
+在不修改 assistant-ui 源码、不增加 identity bridge、且只使用 `useStreamRuntime({ unstable_threadListAdapter })` 的约束下，直接黑盒测试失败：`initialize()` 正确创建并返回 `server-thread-1`，但 `@langchain/react` 的首个 `run.start` 仍提交新生成的 UUID，而非该 `externalId`。这会产生两个身份，违反本设计第 2 节的单一 canonical thread ID 决策。
+
+曾验证将 `@assistant-ui/react`、`@assistant-ui/react-langchain`、`@assistant-ui/react-streamdown` 对齐至 0.15.1、0.0.22、0.3.8：依赖树可收敛到一个 core/store 0.3.x，但现有产品代码使用的 `useAssistantRuntime` 在 0.15 中已移除，构建失败。该尝试已回退，未写入产品依赖锁。
+
+因此本文第 4—8 节描述的是已批准的目标，而不是可在当前公开 react-langchain 合同下实现的行为。除非上游修复首个 run 的 thread ID 传递，或用户明确放宽“无桥接 / 不切换 runtime”的约束，否则不得进入生产实现。
 
 ## 1. 文档权威性与范围
 
