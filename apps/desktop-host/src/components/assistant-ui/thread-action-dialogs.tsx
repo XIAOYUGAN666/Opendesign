@@ -197,10 +197,9 @@ export function ThreadDeleteDialog({
           <div className="flex size-10 items-center justify-center rounded-full bg-destructive/10 text-destructive">
             <TrashIcon className="size-5" aria-hidden="true" />
           </div>
-          <AlertDialogTitle>从当前列表移除此会话？</AlertDialogTitle>
+          <AlertDialogTitle>永久删除此任务？</AlertDialogTitle>
           <AlertDialogDescription>
-            “{target?.title ?? "此会话"}”将从当前会话的任务列表中移除。
-            <span className="block">Agent Server 中保存的历史不会在此处删除。</span>
+            “{target?.title ?? "此任务"}”及 Agent Server 中的任务、消息与持久化状态将被永久删除，且无法恢复。
           </AlertDialogDescription>
           {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : null}
         </AlertDialogHeader>
@@ -212,7 +211,7 @@ export function ThreadDeleteDialog({
             disabled={isSubmitting}
             onClick={() => void submit()}
           >
-            从列表移除
+            永久删除
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

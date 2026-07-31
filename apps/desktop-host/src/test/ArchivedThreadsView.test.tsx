@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const unarchive = vi.fn(async () => undefined);
 const requestDelete = vi.fn();
+const loadMore = vi.fn(async () => undefined);
 
 const state = {
   threads: {
@@ -28,18 +29,25 @@ const state = {
 };
 
 vi.mock("@assistant-ui/react", () => ({
+  AuiIf: ({
+    children,
+    condition,
+  }: {
+    children: React.ReactNode;
+    condition: (value: typeof state) => boolean;
+  }) => (condition(state) ? <>{children}</> : null),
   ThreadListItemPrimitive: {
     Root: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   },
   ThreadListPrimitive: {
-    ItemByIndex: ({
-      components,
-    }: {
-      components: { ThreadListItem: React.ComponentType };
-    }) => <components.ThreadListItem />,
+    Items: ({ children }: { children: () => React.ReactNode }) => <>{children()}</>,
+    LoadMore: ({ children, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
+      <button type="button" onClick={() => void loadMore()} {...props}>
+        {children}
+      </button>
+    ),
     Root: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   },
-  useAssistantRuntime: () => ({ threads: { loadMore: vi.fn() } }),
   useAuiState: (selector: (value: typeof state) => unknown) => selector(state),
 }));
 
@@ -60,6 +68,8 @@ describe("ArchivedThreadsView", () => {
   beforeEach(() => {
     unarchive.mockClear();
     requestDelete.mockClear();
+    loadMore.mockClear();
+    state.threads.hasMore = false;
   });
 
   it("shows title, local time, delete, and unarchive controls", async () => {
@@ -84,5 +94,14 @@ describe("ArchivedThreadsView", () => {
     expect(formatArchivedThreadDate(new Date("2026-07-13T12:36:00.000Z"))).toBe(
       "2026年7月13日 20:36",
     );
+  });
+
+  it("uses the official archived LoadMore primitive when the catalog has a cursor", async () => {
+    const user = userEvent.setup();
+    state.threads.hasMore = true;
+    render(<ArchivedThreadsView />);
+
+    await user.click(screen.getByRole("button", { name: "加载更多" }));
+    expect(loadMore).toHaveBeenCalledOnce();
   });
 });

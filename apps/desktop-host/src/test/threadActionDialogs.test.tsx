@@ -104,20 +104,21 @@ describe("thread action dialogs", () => {
     expect(screen.getByRole("dialog", { name: "编辑会话标题" })).toBeInTheDocument();
   });
 
-  it("accurately describes and confirms removal from the current task list", async () => {
+  it("accurately describes and confirms permanent Agent Server deletion", async () => {
     const user = userEvent.setup();
     const onDelete = vi.fn(async () => undefined);
     render(<DeleteHarness onDelete={onDelete} />);
 
     await user.click(screen.getByRole("button", { name: "打开删除" }));
+    expect(screen.getByText("永久删除此任务？")).toBeInTheDocument();
     expect(
-      screen.getByText("Agent Server 中保存的历史不会在此处删除。"),
+      screen.getByText(/Agent Server 中的任务、消息与持久化状态将被永久删除/),
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "取消" }));
     expect(onDelete).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("button", { name: "打开删除" }));
-    await user.click(screen.getByRole("button", { name: "从列表移除" }));
+    await user.click(screen.getByRole("button", { name: "永久删除" }));
     await waitFor(() =>
       expect(onDelete).toHaveBeenCalledWith({ id: "thread-1", title: "待删除任务" }),
     );

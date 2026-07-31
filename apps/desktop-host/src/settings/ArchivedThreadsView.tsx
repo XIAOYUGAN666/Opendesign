@@ -1,12 +1,12 @@
 import { useState, type FC } from "react";
 import {
+  AuiIf,
   ThreadListItemPrimitive,
   ThreadListPrimitive,
   useAuiState,
 } from "@assistant-ui/react";
 import { ArchiveRestoreIcon, TrashIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useThreadListPagination } from "@/assistant/threadListPagination";
 import { useThreadActions } from "@/components/assistant-ui/thread-action-dialogs";
 
 export function formatArchivedThreadDate(date: Date | undefined): string {
@@ -23,10 +23,11 @@ export function formatArchivedThreadDate(date: Date | undefined): string {
 
 export function ArchivedThreadsView() {
   const actions = useThreadActions();
-  const threadIds = useAuiState((state) => state.threads.archivedThreadIds);
+  const archivedThreadIds = useAuiState(
+    (state) => state.threads.archivedThreadIds,
+  );
   const isLoading = useAuiState((state) => state.threads.isLoading);
-  const { isLoadingMore, showMore, showNextPage, visibleIndices } =
-    useThreadListPagination({ archived: true });
+  const hasMore = useAuiState((state) => state.threads.hasMore);
 
   return (
     <section
@@ -44,36 +45,31 @@ export function ArchivedThreadsView() {
 
       <ThreadListPrimitive.Root className="mt-6 overflow-hidden rounded-2xl border bg-card">
         {isLoading ? <ArchivedThreadsSkeleton /> : null}
-        {!isLoading && visibleIndices.length === 0 && !showMore ? (
+        {!isLoading && archivedThreadIds.length === 0 && !hasMore ? (
           <p className="px-5 py-8 text-center text-sm text-muted-foreground">
             暂无已归档任务
           </p>
         ) : null}
-        {!isLoading
-          ? visibleIndices.map((index) => (
-              <ThreadListPrimitive.ItemByIndex
-                key={threadIds[index]}
-                index={index}
-                archived
-                components={{
-                  ThreadListItem: () => <ArchivedThreadRow actions={actions} />,
-                }}
-              />
-            ))
-          : null}
-        {showMore ? (
+        {!isLoading ? (
+          <ThreadListPrimitive.Items archived>
+            {() => <ArchivedThreadRow actions={actions} />}
+          </ThreadListPrimitive.Items>
+        ) : null}
+        <AuiIf condition={(state) => state.threads.hasMore}>
           <div className="border-t p-2">
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={isLoadingMore}
-              onClick={showNextPage}
+            <ThreadListPrimitive.LoadMore
+              aria-label="加载更多"
               className="h-8 w-full justify-start px-3 text-xs font-normal text-muted-foreground/70 hover:text-muted-foreground"
             >
-              {isLoadingMore ? "加载中…" : "展开显示"}
-            </Button>
+              <AuiIf condition={(state) => state.threads.isLoadingMore}>
+                加载中…
+              </AuiIf>
+              <AuiIf condition={(state) => !state.threads.isLoadingMore}>
+                加载更多
+              </AuiIf>
+            </ThreadListPrimitive.LoadMore>
           </div>
-        ) : null}
+        </AuiIf>
       </ThreadListPrimitive.Root>
       {actions.dialogs}
     </section>

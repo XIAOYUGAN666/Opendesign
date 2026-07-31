@@ -1,6 +1,5 @@
 import { Button, buttonInteractionClasses } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useThreadListPagination } from "@/assistant/threadListPagination";
 import { isThreadUnread } from "@/assistant/threadCatalogMetadata";
 import { cn } from "@/lib/utils";
 import {
@@ -43,37 +42,26 @@ const ThreadListItems: FC<{
   actions: ReturnType<typeof useThreadActions>;
   onSelectThread?: () => void;
 }> = ({ actions, onSelectThread }) => {
-  const threadIds = useAuiState((state) => state.threads.threadIds);
-  const { isLoadingMore, showMore, showNextPage, visibleIndices } =
-    useThreadListPagination();
-
   return (
     <>
-      {visibleIndices.map((index) => (
-        <ThreadListPrimitive.ItemByIndex
-          key={threadIds[index]}
-          index={index}
-          components={{
-            ThreadListItem: () => (
-              <ThreadListItem
-                actions={actions}
-                onSelectThread={onSelectThread}
-              />
-            ),
-          }}
-        />
-      ))}
-      {showMore ? (
-        <Button
-          type="button"
-          variant="ghost"
-          disabled={isLoadingMore}
-          onClick={showNextPage}
+      <ThreadListPrimitive.Items>
+        {() => (
+          <ThreadListItem actions={actions} onSelectThread={onSelectThread} />
+        )}
+      </ThreadListPrimitive.Items>
+      <AuiIf condition={(state) => state.threads.hasMore}>
+        <ThreadListPrimitive.LoadMore
+          aria-label="加载更多"
           className="mt-1 h-8 justify-start px-2.5 text-xs font-normal text-muted-foreground/70 hover:text-muted-foreground"
         >
-          {isLoadingMore ? "加载中…" : "展开显示"}
-        </Button>
-      ) : null}
+          <AuiIf condition={(state) => state.threads.isLoadingMore}>
+            加载中…
+          </AuiIf>
+          <AuiIf condition={(state) => !state.threads.isLoadingMore}>
+            加载更多
+          </AuiIf>
+        </ThreadListPrimitive.LoadMore>
+      </AuiIf>
     </>
   );
 };
