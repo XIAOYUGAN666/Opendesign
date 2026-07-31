@@ -4,17 +4,26 @@ import {
   useAui,
 } from "@assistant-ui/react";
 import { useStreamRuntime } from "@assistant-ui/react-langchain";
+import { Client } from "@langchain/langgraph-sdk";
 import { type PropsWithChildren } from "react";
 import { ApprovalRuntimeProvider } from "./approval/ApprovalRuntimeProvider";
+import { createAgentServerThreadListAdapter } from "./agentServerThreadListAdapter";
 import { subagentToolkit } from "./subagents/TaskSubagentToolUI";
 
 const DEFAULT_AGENT_API_URL = "http://127.0.0.1:2024";
 const DEFAULT_ASSISTANT_ID = "agent";
 
+const agentServerClient = new Client({ apiUrl: DEFAULT_AGENT_API_URL });
+const agentServerThreadListAdapter = createAgentServerThreadListAdapter(
+  agentServerClient.threads,
+  { graphId: DEFAULT_ASSISTANT_ID },
+);
+
 export function RuntimeProvider({ children }: PropsWithChildren) {
   const runtime = useStreamRuntime({
     apiUrl: DEFAULT_AGENT_API_URL,
     assistantId: DEFAULT_ASSISTANT_ID,
+    unstable_threadListAdapter: agentServerThreadListAdapter,
   });
   const aui = useAui({ tools: Tools({ toolkit: subagentToolkit }) });
 
