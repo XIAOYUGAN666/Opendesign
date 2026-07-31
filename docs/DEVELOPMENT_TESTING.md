@@ -71,6 +71,8 @@ Desktop Host 现通过一次 `useStreamRuntime({ apiUrl, assistantId, unstable_t
 
 已实现跨重启目录和选择后的标准消息 hydrate；`ThreadHistoryAdapter`、time travel、branch rehydration、thread branch 创建及多用户授权仍未实现。`assistant-stream@0.3.24` 仅用于 adapter 的 `generateTitle()` 标题流，守卫测试继续禁止 `@assistant-ui/react-langgraph` 和 `@assistant-ui/react-markdown`。
 
+目录 SDK Client 使用 15 秒请求截止时间，避免 Agent Server 调用无限等待。永久删除一经提交，确认动作会禁用，但保留可用的“关闭”按钮以移除遮罩；它只关闭对话框，不承诺撤销已发出的删除请求。请求会在成功、失败或截止后自行结算。
+
 实际执行：
 
 ```powershell
@@ -79,20 +81,20 @@ npm test -- threadCatalogMetadata.test.ts agentServerThreadListAdapter.test.ts R
 # 9 test files, 39 tests passed
 
 npm test
-# 60 test files, 224 tests passed
+# 60 test files, 226 tests passed
 
 npm run build
 # passed; Vite emitted the existing large-chunk warning
 
 Invoke-WebRequest http://127.0.0.1:2024/ok
-# blocked: target computer actively refused the connection (127.0.0.1:2024)
+# 200 {"ok":true}
 
 cd D:\AI\Opendesign
 graphify update .
-# rebuilt 6,928 nodes, 9,931 edges, 569 communities; graph.html skipped above the 5,000-node visualization limit
+# rebuilt 6,928 nodes, 9,931 edges, 570 communities; graph.html skipped above the 5,000-node visualization limit
 ```
 
-由于本机 Agent Server 未运行，未执行会创建、更新、删除真实 thread 的可选 CRUD smoke；没有把它记录为通过。
+为保护现有任务，本轮未执行会创建、更新或删除真实 thread 的可选 CRUD smoke；没有把它记录为通过。
 
 ## 2026-07-20 Knowledge Graph Researcher hardening and real integration
 

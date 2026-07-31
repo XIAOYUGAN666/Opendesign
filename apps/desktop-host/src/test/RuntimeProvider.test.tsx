@@ -74,6 +74,13 @@ describe("RuntimeProvider", () => {
     expect(document.querySelector("[data-approval-runtime='present']")).toBeInTheDocument();
   });
 
+  it("bounds Agent Server catalog requests so a pending mutation can recover", () => {
+    expect(mocks.Client).toHaveBeenCalledWith({
+      apiUrl: "http://127.0.0.1:2024",
+      timeoutMs: 15_000,
+    });
+  });
+
   it("does not add a second remote runtime or a history adapter", () => {
     const source = readFileSync("src/assistant/RuntimeProvider.tsx", "utf8");
 

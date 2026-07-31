@@ -173,7 +173,7 @@ export function ThreadDeleteDialog({
   }, [target]);
 
   const handleOpenChange = (open: boolean) => {
-    if (!open && !isSubmitting) onOpenChange(false);
+    if (!open) onOpenChange(false);
   };
 
   const submit = async () => {
@@ -204,7 +204,7 @@ export function ThreadDeleteDialog({
           {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : null}
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={isSubmitting}>取消</AlertDialogCancel>
+          <AlertDialogCancel>{isSubmitting ? "关闭" : "取消"}</AlertDialogCancel>
           <AlertDialogAction
             type="button"
             variant="destructive"

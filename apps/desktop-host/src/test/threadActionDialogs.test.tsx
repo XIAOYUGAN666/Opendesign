@@ -123,4 +123,30 @@ describe("thread action dialogs", () => {
       expect(onDelete).toHaveBeenCalledWith({ id: "thread-1", title: "待删除任务" }),
     );
   });
+
+  it("keeps a way to close deletion confirmation while deletion is pending", async () => {
+    const user = userEvent.setup();
+    let resolveDelete: (() => void) | undefined;
+    const onDelete = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveDelete = resolve;
+        }),
+    );
+    render(<DeleteHarness onDelete={onDelete} />);
+
+    try {
+      await user.click(screen.getByRole("button", { name: "打开删除" }));
+      await user.click(screen.getByRole("button", { name: "永久删除" }));
+      await waitFor(() => expect(onDelete).toHaveBeenCalledTimes(1));
+
+      const close = screen.getByRole("button", { name: "关闭" });
+      expect(close).toBeEnabled();
+      await user.click(close);
+
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    } finally {
+      resolveDelete?.();
+    }
+  });
 });
