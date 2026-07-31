@@ -150,6 +150,34 @@ describe("ApprovalRuntimeProvider", () => {
     );
   });
 
+  it("does not send an assistant-ui local ID to Agent Server when no stream thread exists", async () => {
+    const user = userEvent.setup();
+    const client = createClient();
+    client.store.getItem.mockResolvedValue({
+      value: { schema_version: 1, default_mode: "auto" },
+    });
+    client.store.putItem.mockResolvedValue(undefined);
+    mocks.state.threads.mainThreadId = "__LOCALID_1";
+    mocks.stream = { client, threadId: undefined };
+
+    render(
+      <ApprovalRuntimeProvider>
+        <ApprovalProbe />
+      </ApprovalRuntimeProvider>,
+    );
+
+    await waitFor(() => expect(client.store.getItem).toHaveBeenCalledOnce());
+    await user.click(screen.getByRole("button", { name: "改为 Manual" }));
+
+    expect(client.threads.getState).not.toHaveBeenCalled();
+    expect(client.threads.updateState).not.toHaveBeenCalled();
+    expect(client.threads.getState).not.toHaveBeenCalledWith("__LOCALID_1");
+    expect(client.threads.updateState).not.toHaveBeenCalledWith(
+      "__LOCALID_1",
+      expect.anything(),
+    );
+  });
+
   it("updates the idle task before persisting the new global default", async () => {
     const user = userEvent.setup();
     const order: string[] = [];

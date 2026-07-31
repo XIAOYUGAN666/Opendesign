@@ -67,6 +67,20 @@ describe("useResolvedLangGraphInterrupts", () => {
     );
   });
 
+  it("does not recover through Agent Server until react-langchain provides a stream thread id", () => {
+    const getState = vi.fn();
+    mocks.stream = {
+      client: { threads: { getState } },
+      isLoading: false,
+      threadId: undefined,
+    };
+
+    render(<Probe />);
+
+    expect(getState).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("中断")).toHaveTextContent("[]");
+  });
+
   it("surfaces a recovery error instead of fabricating an approval card", async () => {
     mocks.stream = {
       client: { threads: { getState: vi.fn().mockRejectedValue(new Error("offline")) } },
