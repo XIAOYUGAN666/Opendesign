@@ -6,7 +6,7 @@ describe("runtime dependencies", () => {
     const dependencies = packageJson.dependencies as Record<string, string | undefined>;
     const legacyLangGraphPackage = "@assistant-ui/react-" + "langgraph";
     const legacyMarkdownPackage = "@assistant-ui/react-" + "markdown";
-    const legacyStreamPackage = "assistant-" + "stream";
+    const adapterTitleStreamPackage = "assistant-" + "stream";
 
     expect(dependencies["@assistant-ui/react-langchain"]).toBeDefined();
     expect(dependencies["@langchain/react"]).toBeDefined();
@@ -20,6 +20,6 @@ describe("runtime dependencies", () => {
     expect(dependencies.katex).toBeDefined();
     expect(dependencies[legacyLangGraphPackage]).toBeUndefined();
     expect(dependencies[legacyMarkdownPackage]).toBeUndefined();
-    expect(dependencies[legacyStreamPackage]).toBeUndefined();
+    expect(dependencies[adapterTitleStreamPackage]).toBe("0.3.24");
   });
 });

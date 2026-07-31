@@ -19,7 +19,6 @@ const removedPaths = [
 const forbiddenTokens = [
   "@assistant-ui/react-" + "langgraph",
   "@assistant-ui/react-" + "markdown",
-  "assistant-" + "stream",
   "useLangGraph" + "Runtime",
   "Governance" + "ApprovalPanel",
   "get_tool_runtime" + "_state",
@@ -36,21 +35,28 @@ test("legacy frontend runtime and governance files are removed", () => {
   }
 });
 
-test("desktop package no longer depends on legacy assistant runtime packages", () => {
+test("desktop package excludes legacy assistant runtimes and declares the adapter title stream", () => {
   expect(packageJson.dependencies["@assistant-ui/react-" + "langgraph"]).toBeUndefined();
   expect(packageJson.dependencies["@assistant-ui/react-" + "markdown"]).toBeUndefined();
-  expect(packageJson.dependencies["assistant-" + "stream"]).toBeUndefined();
+  expect(packageJson.dependencies["assistant-" + "stream"]).toBe("0.3.24");
 });
 
 test("current frontend source does not reference legacy governance surface", () => {
-  const source = sourceFiles("src")
+  const sourcePaths = sourceFiles("src")
     .filter((path) => path !== "src/test/legacyFrontendRemoved.test.ts")
-    .map((path) => readFileSync(path, "utf-8"))
-    .join("\n");
+    .filter((path) => !path.startsWith("src/test/"));
+  const source = sourcePaths.map((path) => readFileSync(path, "utf-8")).join("\n");
 
   for (const token of forbiddenTokens) {
     expect(source).not.toContain(token);
   }
+
+  const titleStreamUsers = sourcePaths.filter((path) =>
+    readFileSync(path, "utf-8").includes("assistant-" + "stream"),
+  );
+  expect(titleStreamUsers).toEqual([
+    "src/assistant/agentServerThreadListAdapter.ts",
+  ]);
 });
 
 function sourceFiles(root: string): string[] {
