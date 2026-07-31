@@ -19,7 +19,7 @@ vi.mock("@assistant-ui/react", () => ({
   }),
 }));
 
-import { useThreadActions } from "@/components/assistant-ui/thread-action-dialogs";
+import { useThreadActions } from "@/components/assistant-ui/use-thread-actions";
 
 function ActionsProbe() {
   const actions = useThreadActions();

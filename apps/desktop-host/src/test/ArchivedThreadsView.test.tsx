@@ -51,7 +51,7 @@ vi.mock("@assistant-ui/react", () => ({
   useAuiState: (selector: (value: typeof state) => unknown) => selector(state),
 }));
 
-vi.mock("@/components/assistant-ui/thread-action-dialogs", () => ({
+vi.mock("@/components/assistant-ui/use-thread-actions", () => ({
   useThreadActions: () => ({
     dialogs: null,
     requestDelete,
@@ -59,10 +59,8 @@ vi.mock("@/components/assistant-ui/thread-action-dialogs", () => ({
   }),
 }));
 
-import {
-  ArchivedThreadsView,
-  formatArchivedThreadDate,
-} from "@/settings/ArchivedThreadsView";
+import { ArchivedThreadsView } from "@/settings/ArchivedThreadsView";
+import { formatArchivedThreadDate } from "@/settings/archivedThreadDate";
 
 describe("ArchivedThreadsView", () => {
   beforeEach(() => {

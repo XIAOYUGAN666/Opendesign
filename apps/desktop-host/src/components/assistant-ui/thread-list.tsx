@@ -18,7 +18,7 @@ import {
   TrashIcon,
 } from "lucide-react";
 import { type FC } from "react";
-import { useThreadActions } from "./thread-action-dialogs";
+import { useThreadActions } from "./use-thread-actions";
 
 export const ThreadList: FC<{
   onSelectThread?: () => void;

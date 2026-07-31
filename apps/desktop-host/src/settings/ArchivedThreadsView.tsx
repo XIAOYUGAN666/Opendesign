@@ -7,19 +7,8 @@ import {
 } from "@assistant-ui/react";
 import { ArchiveRestoreIcon, TrashIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useThreadActions } from "@/components/assistant-ui/thread-action-dialogs";
-
-export function formatArchivedThreadDate(date: Date | undefined): string {
-  if (!date) return "暂无消息";
-  return new Intl.DateTimeFormat("zh-CN", {
-    day: "numeric",
-    hour: "2-digit",
-    hour12: false,
-    minute: "2-digit",
-    month: "long",
-    year: "numeric",
-  }).format(date);
-}
+import { useThreadActions } from "@/components/assistant-ui/use-thread-actions";
+import { formatArchivedThreadDate } from "./archivedThreadDate";
 
 export function ArchivedThreadsView() {
   const actions = useThreadActions();

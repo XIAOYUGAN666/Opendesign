@@ -96,6 +96,38 @@ graphify update .
 
 为保护现有任务，本轮未执行会创建、更新或删除真实 thread 的可选 CRUD smoke；没有把它记录为通过。
 
+## 2026-07-31 Desktop historical thread stream lifecycle repair
+
+历史任务切换必须释放不再活跃的 renderer stream：目录、消息和 checkpoint 仍由 Agent Server 保存，只有当前选中的已初始化任务保留客户端 SSE 订阅。该释放使用 assistant-ui item runtime 的官方 `detach()`，不取消服务器 run、不删除任务，也不处理未初始化的 `new` item。`thread-action-dialogs.tsx` 和 `ArchivedThreadsView.tsx` 的运行时导出均为组件；动作 hook 与归档日期格式化器位于各自的独立模块，以保留 Vite Fast Refresh 边界。
+
+实际执行：
+
+```powershell
+cd D:\AI\Opendesign\apps\desktop-host
+npm test -- --run src/test/ActiveThreadRuntimeLifecycle.test.tsx src/test/RuntimeProvider.test.tsx
+# 2 test files, 7 tests passed
+
+npm test -- --run src/test/ThreadList.test.tsx
+# 1 test file, 2 tests passed; the regression selects 7 historical tasks and proves inactive EventStream handles close
+
+npm test -- --run src/test/useThreadActions.test.tsx src/test/ArchivedThreadsView.test.tsx
+# 2 test files, 5 tests passed
+
+npm test
+# 61 test files, 231 tests passed
+
+npm run build
+# passed; Vite emitted the existing large-chunk warning
+
+Invoke-WebRequest http://127.0.0.1:2024/ok
+# 200 {"ok":true}
+
+npx --yes --package @playwright/cli playwright-cli --session opendesign-repaired-e2e open http://localhost:1420/
+# followed by snapshot/click/fill checks: selected 7 historical tasks, submitted a probe, and observed POST /commands 200
+```
+
+在真实开发宿主中，旧 `/stream/events` 请求在切换后出现预期的 client abort，最终活动任务的 `/commands` 返回 200 并完成回复。对 `thread-action-dialogs.tsx` 与 `ArchivedThreadsView.tsx` 分别进行可逆源文件修改后，Vite 都记录为正常 `hmr update`，页面导航和 composer 保持渲染；浏览器未出现 React/HMR 错误（仅有既有 favicon 404）。
+
 ## 2026-07-20 Knowledge Graph Researcher hardening and real integration
 
 本轮将 `knowledge-graph-researcher` 的 inspect/search/query 三个只读工具统一为有界 JSON evidence envelope，并在配置缺失、无效请求、Neo4j nullable index metadata、全文检索属性投影和 protected Cypher 的只读路由上补齐防护。Desktop Host 保持官方 Deep Agents 子代理流选择器；修复卡片展开时流式暂时未配对 tool result 触发的转换异常。这里曾记录外层 thread-list runtime 预生成 UUID 的实现，已在 2026-07-30 被官方单一 `useStreamRuntime` 生命周期替代。
