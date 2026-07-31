@@ -12,7 +12,11 @@ import { ActiveThreadRuntimeLifecycle } from "@/assistant/ActiveThreadRuntimeLif
 import { ThreadList } from "@/components/assistant-ui/thread-list";
 
 class CatalogTestTransport implements AgentServerAdapter {
-  readonly threadId = "catalog-test-thread";
+  threadId = "catalog-test-thread";
+
+  setThreadId(threadId: string) {
+    this.threadId = threadId;
+  }
 
   async open() {}
 
@@ -34,11 +38,14 @@ class CatalogTestTransport implements AgentServerAdapter {
 }
 
 class TrackingCatalogTransport extends CatalogTestTransport {
-  openedHandleCount = 0;
-  closedHandleCount = 0;
+  readonly handles: { closed: boolean; threadId: string }[] = [];
 
-  get activeHandleCount() {
-    return this.openedHandleCount - this.closedHandleCount;
+  get activeHandles() {
+    return this.handles.filter((handle) => !handle.closed);
+  }
+
+  getHandlesForThread(threadId: string) {
+    return this.handles.filter((handle) => handle.threadId === threadId);
   }
 
   override async getState() {
@@ -46,7 +53,8 @@ class TrackingCatalogTransport extends CatalogTestTransport {
   }
 
   override openEventStream() {
-    this.openedHandleCount += 1;
+    const handle = { closed: false, threadId: this.threadId };
+    this.handles.push(handle);
     let resolveClosed: (() => void) | undefined;
     const closed = new Promise<void>((resolve) => {
       resolveClosed = resolve;
@@ -55,7 +63,7 @@ class TrackingCatalogTransport extends CatalogTestTransport {
     return {
       close: () => {
         if (!resolveClosed) return;
-        this.closedHandleCount += 1;
+        handle.closed = true;
         resolveClosed();
         resolveClosed = undefined;
       },
@@ -152,7 +160,7 @@ describe("ThreadList", () => {
     expect(await screen.findByText("任务 21")).toBeInTheDocument();
   });
 
-  it("does not accumulate live Agent Server event streams while selecting history", async () => {
+  it("closes every inactive Agent Server event stream while selecting history", async () => {
     const user = userEvent.setup();
     const adapter = makeCatalogAdapter();
     const transport = new TrackingCatalogTransport();
@@ -164,22 +172,33 @@ describe("ThreadList", () => {
 
     await screen.findByText("任务 7");
 
-    let expectedActiveHandleCount = 0;
-    for (const taskNumber of [1, 2, 3, 4, 5, 6, 7]) {
-      const openedBeforeSelection = transport.openedHandleCount;
+    const selectedThreadIds = [1, 2, 3, 4, 5, 6, 7].map(
+      (taskNumber) => `server-thread-${taskNumber}`,
+    );
+    for (const [index, threadId] of selectedThreadIds.entries()) {
+      const taskNumber = index + 1;
+      const openedBeforeSelection = transport.getHandlesForThread(threadId).length;
       await user.click(screen.getByRole("button", { name: `任务 ${taskNumber}` }));
       await waitFor(() =>
-        expect(transport.openedHandleCount).toBeGreaterThan(openedBeforeSelection),
+        expect(transport.getHandlesForThread(threadId).length).toBeGreaterThan(
+          openedBeforeSelection,
+        ),
       );
-
-      if (taskNumber === 1) {
-        expectedActiveHandleCount = transport.activeHandleCount;
-      }
     }
 
-    await waitFor(() =>
-      expect(transport.activeHandleCount).toBe(expectedActiveHandleCount),
-    );
-    expect(transport.closedHandleCount).toBeGreaterThan(0);
+    const finalThreadId = selectedThreadIds.at(-1)!;
+    await waitFor(() => {
+      for (const threadId of selectedThreadIds.slice(0, -1)) {
+        const handles = transport.getHandlesForThread(threadId);
+        expect(handles).not.toHaveLength(0);
+        expect(handles.every((handle) => handle.closed)).toBe(true);
+      }
+
+      const finalActiveHandles = transport.activeHandles.filter(
+        (handle) => handle.threadId === finalThreadId,
+      );
+      expect(finalActiveHandles).not.toHaveLength(0);
+      expect(transport.activeHandles).toEqual(finalActiveHandles);
+    });
   });
 });

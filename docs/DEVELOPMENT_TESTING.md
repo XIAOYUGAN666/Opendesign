@@ -105,16 +105,16 @@ graphify update .
 ```powershell
 cd D:\AI\Opendesign\apps\desktop-host
 npm test -- --run src/test/ActiveThreadRuntimeLifecycle.test.tsx src/test/RuntimeProvider.test.tsx
-# 2 test files, 7 tests passed
+# 2 test files, 8 tests passed
 
 npm test -- --run src/test/ThreadList.test.tsx
-# 1 test file, 2 tests passed; the regression selects 7 historical tasks and proves inactive EventStream handles close
+# 1 test file, 2 tests passed; the regression selects 7 historical tasks, proves every inactive task's EventStream handles close, and keeps only the final task's handles live
 
 npm test -- --run src/test/useThreadActions.test.tsx src/test/ArchivedThreadsView.test.tsx
 # 2 test files, 5 tests passed
 
 npm test
-# 61 test files, 231 tests passed
+# 61 test files, 232 tests passed
 
 npm run build
 # passed; Vite emitted the existing large-chunk warning

@@ -122,7 +122,7 @@ Render `<ActiveThreadRuntimeLifecycle />` inside the test `AssistantRuntimeProvi
 
 Run: `npm test -- --run src/test/ThreadList.test.tsx`
 
-Expected: PASS, with one live stream after seven selections and no time-based sleep assertions.
+Expected: PASS, with only the final task's stream handles live after seven selections and no time-based sleep assertions.
 
 - [x] **Step 5: Commit the regression coverage**
 

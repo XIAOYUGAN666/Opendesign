@@ -52,6 +52,16 @@ describe("ActiveThreadRuntimeLifecycle", () => {
     expect(mocks.detachById.get("thread-a")).toHaveBeenCalledTimes(1);
   });
 
+  it("releases a previously active archived task after switching tasks", () => {
+    mocks.statuses.set("thread-a", "archived");
+    const { rerender } = render(<ActiveThreadRuntimeLifecycle />);
+
+    mocks.activeThreadId = "thread-b";
+    rerender(<ActiveThreadRuntimeLifecycle />);
+
+    expect(mocks.detachById.get("thread-a")).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps an uninitialized local task mounted after switching away", () => {
     mocks.statuses.set("thread-a", "new");
     const { rerender } = render(<ActiveThreadRuntimeLifecycle />);
