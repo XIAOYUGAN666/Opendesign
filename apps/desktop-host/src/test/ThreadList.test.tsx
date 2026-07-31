@@ -8,9 +8,12 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { ActiveThreadRuntimeLifecycle } from "@/assistant/ActiveThreadRuntimeLifecycle";
 import { ThreadList } from "@/components/assistant-ui/thread-list";
 
 class CatalogTestTransport implements AgentServerAdapter {
+  readonly threadId = "catalog-test-thread";
+
   async open() {}
 
   async send() {
@@ -28,6 +31,40 @@ class CatalogTestTransport implements AgentServerAdapter {
   }
 
   async close() {}
+}
+
+class TrackingCatalogTransport extends CatalogTestTransport {
+  openedHandleCount = 0;
+  closedHandleCount = 0;
+
+  get activeHandleCount() {
+    return this.openedHandleCount - this.closedHandleCount;
+  }
+
+  override async getState() {
+    return { values: { messages: [] } };
+  }
+
+  override openEventStream() {
+    this.openedHandleCount += 1;
+    let resolveClosed: (() => void) | undefined;
+    const closed = new Promise<void>((resolve) => {
+      resolveClosed = resolve;
+    });
+
+    return {
+      close: () => {
+        if (!resolveClosed) return;
+        this.closedHandleCount += 1;
+        resolveClosed();
+        resolveClosed = undefined;
+      },
+      events: (async function* () {
+        await closed;
+      })() as AsyncIterable<never>,
+      ready: Promise.resolve(),
+    };
+  }
 }
 
 function catalogThread(index: number) {
@@ -73,19 +110,24 @@ function makeCatalogAdapter() {
 
 function Harness({
   adapter,
+  transport,
   children,
 }: {
   adapter: RemoteThreadListAdapter;
+  transport: AgentServerAdapter;
   children: ReactNode;
 }) {
   const runtime = useStreamRuntime({
     assistantId: "agent",
-    transport: new CatalogTestTransport(),
+    transport,
     unstable_threadListAdapter: adapter,
   });
 
   return (
-    <AssistantRuntimeProvider runtime={runtime}>{children}</AssistantRuntimeProvider>
+    <AssistantRuntimeProvider runtime={runtime}>
+      <ActiveThreadRuntimeLifecycle />
+      {children}
+    </AssistantRuntimeProvider>
   );
 }
 
@@ -94,7 +136,7 @@ describe("ThreadList", () => {
     const user = userEvent.setup();
     const adapter = makeCatalogAdapter();
     render(
-      <Harness adapter={adapter}>
+      <Harness adapter={adapter} transport={new CatalogTestTransport()}>
         <ThreadList />
       </Harness>,
     );
@@ -108,5 +150,36 @@ describe("ThreadList", () => {
       expect(adapter.list).toHaveBeenNthCalledWith(2, { after: "offset:20" }),
     );
     expect(await screen.findByText("任务 21")).toBeInTheDocument();
+  });
+
+  it("does not accumulate live Agent Server event streams while selecting history", async () => {
+    const user = userEvent.setup();
+    const adapter = makeCatalogAdapter();
+    const transport = new TrackingCatalogTransport();
+    render(
+      <Harness adapter={adapter} transport={transport}>
+        <ThreadList />
+      </Harness>,
+    );
+
+    await screen.findByText("任务 7");
+
+    let expectedActiveHandleCount = 0;
+    for (const taskNumber of [1, 2, 3, 4, 5, 6, 7]) {
+      const openedBeforeSelection = transport.openedHandleCount;
+      await user.click(screen.getByRole("button", { name: `任务 ${taskNumber}` }));
+      await waitFor(() =>
+        expect(transport.openedHandleCount).toBeGreaterThan(openedBeforeSelection),
+      );
+
+      if (taskNumber === 1) {
+        expectedActiveHandleCount = transport.activeHandleCount;
+      }
+    }
+
+    await waitFor(() =>
+      expect(transport.activeHandleCount).toBe(expectedActiveHandleCount),
+    );
+    expect(transport.closedHandleCount).toBeGreaterThan(0);
   });
 });
