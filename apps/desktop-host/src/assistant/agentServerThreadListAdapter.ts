@@ -36,6 +36,16 @@ function decodeCursor(cursor: string | undefined): number {
   return Number(match[1]);
 }
 
+function isNotFound(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+
+  const candidate = error as {
+    status?: unknown;
+    response?: { status?: unknown };
+  };
+  return candidate.status === 404 || candidate.response?.status === 404;
+}
+
 function mapThread(thread: Thread): RemoteThreadMetadata {
   const metadata = thread.metadata ?? {};
 
@@ -95,7 +105,7 @@ export function createAgentServerThreadListAdapter(
 
     async updateCustom(remoteId, custom) {
       await threads.update(remoteId, {
-        metadata: { [THREAD_CUSTOM_METADATA_KEY]: custom },
+        metadata: { [THREAD_CUSTOM_METADATA_KEY]: custom ?? null },
       });
     },
 
@@ -112,7 +122,11 @@ export function createAgentServerThreadListAdapter(
     },
 
     async delete(remoteId) {
-      await threads.delete(remoteId);
+      try {
+        await threads.delete(remoteId);
+      } catch (error) {
+        if (!isNotFound(error)) throw error;
+      }
     },
 
     async generateTitle(remoteId, messages) {

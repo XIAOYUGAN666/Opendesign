@@ -164,4 +164,77 @@ describe("Agent Server thread list adapter", () => {
     );
     expect(threads.search).not.toHaveBeenCalled();
   });
+
+  it("patches only the requested OpenDesign metadata field", async () => {
+    const threads = makeThreadsClient();
+    const adapter = createAgentServerThreadListAdapter(threads as never, {
+      graphId: "agent",
+    });
+
+    await adapter.rename("thread-1", "新标题");
+    await adapter.archive("thread-1");
+    await adapter.unarchive("thread-1");
+    await adapter.updateCustom?.("thread-1", { is_unread: true });
+    await adapter.updateCustom?.("thread-1", undefined);
+
+    expect(threads.update.mock.calls).toEqual([
+      ["thread-1", { metadata: { opendesign_title: "新标题" } }],
+      ["thread-1", { metadata: { opendesign_archived: true } }],
+      ["thread-1", { metadata: { opendesign_archived: false } }],
+      [
+        "thread-1",
+        { metadata: { opendesign_custom: { is_unread: true } } },
+      ],
+      ["thread-1", { metadata: { opendesign_custom: null } }],
+    ]);
+  });
+
+  it("treats only an Agent Server 404 delete as already complete", async () => {
+    const threads = makeThreadsClient();
+    threads.delete.mockRejectedValueOnce({ response: { status: 404 } });
+    threads.delete.mockRejectedValueOnce({ status: 500 });
+    const adapter = createAgentServerThreadListAdapter(threads as never, {
+      graphId: "agent",
+    });
+
+    await expect(adapter.delete("thread-missing")).resolves.toBeUndefined();
+    await expect(adapter.delete("thread-broken")).rejects.toEqual({ status: 500 });
+  });
+
+  it("generates a deterministic title stream without starting a model run", async () => {
+    const threads = makeThreadsClient();
+    const adapter = createAgentServerThreadListAdapter(threads as never, {
+      graphId: "agent",
+    });
+
+    const stream = await adapter.generateTitle("thread-1", [
+      {
+        id: "user-1",
+        role: "user",
+        createdAt: new Date("2026-07-31T00:00:00Z"),
+        status: { type: "complete", reason: "stop" },
+        content: [{ type: "text", text: "检查五个构件名称" }],
+        metadata: { custom: {} },
+      },
+    ] as never);
+    const reader = stream.getReader();
+    const chunks = [];
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+    }
+
+    expect(threads.update).toHaveBeenCalledTimes(1);
+    expect(threads.update).toHaveBeenCalledWith("thread-1", {
+      metadata: { opendesign_title: "检查五个构件名称" },
+    });
+    expect(chunks).toContainEqual({
+      path: [0],
+      type: "text-delta",
+      textDelta: "检查五个构件名称",
+    });
+    expect(threads.create).not.toHaveBeenCalled();
+    expect(threads.search).not.toHaveBeenCalled();
+  });
 });
