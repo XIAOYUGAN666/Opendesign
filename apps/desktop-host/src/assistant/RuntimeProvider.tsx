@@ -6,6 +6,7 @@ import {
 import { useStreamRuntime } from "@assistant-ui/react-langchain";
 import { Client } from "@langchain/langgraph-sdk";
 import { type PropsWithChildren } from "react";
+import { ActiveThreadRuntimeLifecycle } from "./ActiveThreadRuntimeLifecycle";
 import { ApprovalRuntimeProvider } from "./approval/ApprovalRuntimeProvider";
 import { createAgentServerThreadListAdapter } from "./agentServerThreadListAdapter";
 import { subagentToolkit } from "./subagents/TaskSubagentToolUI";
@@ -33,6 +34,7 @@ export function RuntimeProvider({ children }: PropsWithChildren) {
 
   return (
     <AssistantRuntimeProvider aui={aui} runtime={runtime}>
+      <ActiveThreadRuntimeLifecycle />
       <ApprovalRuntimeProvider>{children}</ApprovalRuntimeProvider>
     </AssistantRuntimeProvider>
   );

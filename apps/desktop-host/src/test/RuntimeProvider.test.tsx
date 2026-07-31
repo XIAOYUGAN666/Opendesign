@@ -49,6 +49,10 @@ vi.mock("@/assistant/approval/ApprovalRuntimeProvider", () => ({
   ),
 }));
 
+vi.mock("@/assistant/ActiveThreadRuntimeLifecycle", () => ({
+  ActiveThreadRuntimeLifecycle: () => <div data-active-thread-stream-lifecycle="present" />,
+}));
+
 describe("RuntimeProvider", () => {
   beforeEach(() => {
     mocks.useStreamRuntime.mockClear();
@@ -86,5 +90,15 @@ describe("RuntimeProvider", () => {
 
     expect(source).not.toContain("useRemoteThreadListRuntime");
     expect(source).not.toContain("ThreadHistoryAdapter");
+  });
+
+  it("installs the active thread lifecycle guard inside the runtime provider", () => {
+    render(
+      <RuntimeProvider>
+        <span>child</span>
+      </RuntimeProvider>,
+    );
+
+    expect(document.querySelector("[data-active-thread-stream-lifecycle='present']")).toBeInTheDocument();
   });
 });
