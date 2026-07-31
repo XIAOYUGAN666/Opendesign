@@ -1,6 +1,7 @@
 import { useState, type RefObject } from "react";
+import { ThreadListPrimitive } from "@assistant-ui/react";
 import { ThreadList } from "@/components/assistant-ui/thread-list";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Collapsible,
   CollapsibleContent,
@@ -8,7 +9,6 @@ import {
 } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
 import { useAppNavigation } from "@/navigation/AppNavigation";
-import { useAui } from "@assistant-ui/react";
 import {
   ChevronDownIcon,
   HistoryIcon,
@@ -32,14 +32,7 @@ export function PrimarySidebar({
   settingsButtonRef,
 }: PrimarySidebarProps) {
   const navigation = useAppNavigation();
-  const aui = useAui();
   const [historyOpen, setHistoryOpen] = useState(true);
-
-  const newChat = () => {
-    const threadId = crypto.randomUUID();
-    aui.threads().switchToThread(threadId);
-    navigation.openChat(threadId);
-  };
 
   return (
     <nav
@@ -47,17 +40,19 @@ export function PrimarySidebar({
       className="primary-sidebar flex h-full min-h-0 w-[var(--primary-sidebar-width)] shrink-0 flex-col overflow-hidden border-r bg-chrome text-chrome-foreground"
     >
       <div className="flex min-h-0 flex-1 flex-col gap-1 p-2">
-        <Button
+        <ThreadListPrimitive.New
           type="button"
-          variant="ghost"
-          className={primaryNavButtonClass}
-          onClick={newChat}
+          className={cn(
+            buttonVariants({ variant: "ghost" }),
+            primaryNavButtonClass,
+          )}
+          onClick={() => navigation.openChat()}
         >
           <span className="flex size-5 items-center justify-center rounded-full bg-muted/80 text-foreground shadow-sm ring-1 ring-foreground/5">
             <PlusIcon className="size-3.5" aria-hidden="true" />
           </span>
           <span className="truncate">新建任务</span>
-        </Button>
+        </ThreadListPrimitive.New>
         <Button
           type="button"
           variant="ghost"
@@ -104,10 +99,7 @@ export function PrimarySidebar({
           </CollapsibleTrigger>
           {historyOpen ? (
             <CollapsibleContent className="min-h-0 flex-1 overflow-y-auto">
-              <ThreadList
-                onCurrentThreadRemoved={() => navigation.openChat()}
-                onSelectThread={(threadId) => navigation.openChat(threadId)}
-              />
+              <ThreadList onSelectThread={() => navigation.openChat()} />
             </CollapsibleContent>
           ) : null}
         </Collapsible>

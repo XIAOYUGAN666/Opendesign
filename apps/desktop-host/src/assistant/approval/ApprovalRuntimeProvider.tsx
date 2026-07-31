@@ -80,7 +80,7 @@ function stateFor(
 
 export function ApprovalRuntimeProvider({ children }: PropsWithChildren) {
   const stream = useLangChainStream();
-  const threadId = useAuiState((state) => state.threads.mainThreadId);
+  const threadId = stream?.threadId ?? undefined;
   const isRunning = useAuiState((state) => state.thread.isRunning);
   const interrupts = useLangChainInterrupts();
   const approvalClient = stream?.client as unknown as ApprovalApiClient | undefined;

@@ -6,7 +6,6 @@ const mocks = vi.hoisted(() => ({
   archive: vi.fn(async () => undefined),
   deleteThread: vi.fn(async () => undefined),
   getItemById: vi.fn(),
-  onCurrentThreadRemoved: vi.fn(),
   switchToNewThread: vi.fn(async () => undefined),
 }));
 
@@ -23,9 +22,7 @@ vi.mock("@assistant-ui/react", () => ({
 import { useThreadActions } from "@/components/assistant-ui/thread-action-dialogs";
 
 function ActionsProbe() {
-  const actions = useThreadActions({
-    onCurrentThreadRemoved: mocks.onCurrentThreadRemoved,
-  });
+  const actions = useThreadActions();
   return (
     <>
       <button type="button" onClick={() => void actions.archive("thread-1")}>
@@ -48,7 +45,6 @@ describe("useThreadActions", () => {
     mocks.archive.mockClear();
     mocks.deleteThread.mockClear();
     mocks.getItemById.mockReset();
-    mocks.onCurrentThreadRemoved.mockClear();
     mocks.switchToNewThread.mockClear();
     mocks.getItemById.mockReturnValue({
       archive: mocks.archive,
@@ -57,25 +53,23 @@ describe("useThreadActions", () => {
     });
   });
 
-  it("starts a new conversation and clears app navigation after archiving the current item", async () => {
+  it("lets the official item runtime switch away when archiving the current item", async () => {
     const user = userEvent.setup();
     render(<ActionsProbe />);
 
     await user.click(screen.getByRole("button", { name: "归档当前会话" }));
 
     await waitFor(() => expect(mocks.archive).toHaveBeenCalledOnce());
-    expect(mocks.switchToNewThread).toHaveBeenCalledOnce();
-    expect(mocks.onCurrentThreadRemoved).toHaveBeenCalledWith("thread-1");
+    expect(mocks.switchToNewThread).not.toHaveBeenCalled();
   });
 
-  it("starts a new conversation and clears app navigation after deleting the current item", async () => {
+  it("lets the official item runtime switch away when deleting the current item", async () => {
     const user = userEvent.setup();
     render(<ActionsProbe />);
 
     await user.click(screen.getByRole("button", { name: "删除当前会话" }));
 
     await waitFor(() => expect(mocks.deleteThread).toHaveBeenCalledOnce());
-    expect(mocks.switchToNewThread).toHaveBeenCalledOnce();
-    expect(mocks.onCurrentThreadRemoved).toHaveBeenCalledWith("thread-1");
+    expect(mocks.switchToNewThread).not.toHaveBeenCalled();
   });
 });

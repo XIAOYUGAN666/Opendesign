@@ -8,7 +8,7 @@ import {
 } from "react";
 
 export type AppLocation =
-  | { surface: "chat"; threadId?: string }
+  | { surface: "chat" }
   | { surface: "plugins"; pluginId?: string };
 
 type NavigationState = {
@@ -29,7 +29,7 @@ type AppNavigationContextValue = {
   sidebarOpen: boolean;
   canGoBack: boolean;
   canGoForward: boolean;
-  openChat: (threadId?: string) => void;
+  openChat: () => void;
   openPlugin: (pluginId?: string) => void;
   goBack: () => void;
   goForward: () => void;
@@ -49,10 +49,10 @@ const AppNavigationContext =
 export function AppNavigationProvider({ children }: PropsWithChildren) {
   const [state, dispatch] = useReducer(navigationReducer, initialState);
 
-  const openChat = useCallback((threadId?: string) => {
+  const openChat = useCallback(() => {
     dispatch({
       type: "navigate",
-      location: threadId ? { surface: "chat", threadId } : { surface: "chat" },
+      location: { surface: "chat" },
     });
   }, []);
 
@@ -137,9 +137,7 @@ function navigationReducer(
 
 function sameLocation(left: AppLocation, right: AppLocation) {
   if (left.surface !== right.surface) return false;
-  if (left.surface === "chat" && right.surface === "chat") {
-    return left.threadId === right.threadId;
-  }
+  if (left.surface === "chat" && right.surface === "chat") return true;
   if (left.surface === "plugins" && right.surface === "plugins") {
     return left.pluginId === right.pluginId;
   }

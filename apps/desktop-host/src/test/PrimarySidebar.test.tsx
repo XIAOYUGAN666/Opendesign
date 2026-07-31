@@ -1,33 +1,60 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { AppNavigationProvider } from "../navigation/AppNavigation";
+import { AppNavigationProvider, useAppNavigation } from "../navigation/AppNavigation";
 import { PrimarySidebar } from "../shell/PrimarySidebar";
 
-const switchToThread = vi.fn();
 const openSettings = vi.fn();
+const mocks = vi.hoisted(() => ({
+  renderNewPrimitive: vi.fn(),
+  switchToNewThread: vi.fn(),
+}));
 
 vi.mock("@assistant-ui/react", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@assistant-ui/react")>();
   return {
     ...actual,
-    useAui: () => ({
-      threads: () => ({ switchToThread }),
-    }),
+    ThreadListPrimitive: {
+      ...actual.ThreadListPrimitive,
+      New: ({
+        children,
+        onClick,
+        ...props
+      }: React.ButtonHTMLAttributes<HTMLButtonElement>) => {
+        mocks.renderNewPrimitive();
+        return (
+          <button
+            {...props}
+            onClick={(event) => {
+              onClick?.(event);
+              mocks.switchToNewThread();
+            }}
+          >
+            {children}
+          </button>
+        );
+      },
+    },
   };
 });
 
 vi.mock("@/components/assistant-ui/thread-list", () => ({
-  ThreadList: ({ onSelectThread }: { onSelectThread?: (threadId: string) => void }) => (
-    <button type="button" onClick={() => onSelectThread?.("thread-1")}>
-      Mock thread
-    </button>
+  ThreadList: ({ onSelectThread }: { onSelectThread?: () => void }) => (
+    <>
+      <output aria-label="history selection callback">
+        {String(onSelectThread !== undefined)}
+      </output>
+      <button type="button" onClick={onSelectThread}>
+        Mock thread
+      </button>
+    </>
   ),
 }));
 
 describe("PrimarySidebar", () => {
   beforeEach(() => {
-    switchToThread.mockReset();
+    mocks.renderNewPrimitive.mockReset();
+    mocks.switchToNewThread.mockReset();
     openSettings.mockReset();
   });
 
@@ -40,6 +67,7 @@ describe("PrimarySidebar", () => {
           onOpenSettings={openSettings}
           settingsButtonRef={{ current: null }}
         />
+        <NavigationProbe />
       </AppNavigationProvider>,
     );
 
@@ -99,6 +127,9 @@ describe("PrimarySidebar", () => {
     await user.click(settingsButton);
     expect(openSettings).toHaveBeenCalledOnce();
     expect(screen.getByText("Mock thread")).toBeInTheDocument();
+    expect(screen.getByLabelText("history selection callback")).toHaveTextContent(
+      "true",
+    );
 
     const history = screen.getByRole("button", { name: "历史记录" });
     expect(history).toHaveAttribute("aria-expanded", "true");
@@ -106,11 +137,27 @@ describe("PrimarySidebar", () => {
     expect(history).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByText("Mock thread")).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "新建任务" }));
-    expect(switchToThread).toHaveBeenCalledWith(
-      expect.stringMatching(
-        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
-      ),
+    await user.click(screen.getByRole("button", { name: "连接器" }));
+    expect(screen.getByLabelText("location")).toHaveTextContent(
+      '{"surface":"plugins"}',
     );
+    await user.click(history);
+    await user.click(screen.getByRole("button", { name: "Mock thread" }));
+    expect(screen.getByLabelText("location")).toHaveTextContent(
+      '{"surface":"chat"}',
+    );
+
+    await user.click(screen.getByRole("button", { name: "连接器" }));
+    await user.click(screen.getByRole("button", { name: "新建任务" }));
+    expect(screen.getByLabelText("location")).toHaveTextContent(
+      '{"surface":"chat"}',
+    );
+    expect(mocks.renderNewPrimitive).toHaveBeenCalled();
+    expect(mocks.switchToNewThread).toHaveBeenCalledOnce();
   });
 });
+
+function NavigationProbe() {
+  const navigation = useAppNavigation();
+  return <output aria-label="location">{JSON.stringify(navigation.location)}</output>;
+}

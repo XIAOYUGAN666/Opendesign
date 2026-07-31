@@ -15,8 +15,8 @@ function Harness() {
       <button type="button" onClick={() => nav.openPlugin("dlubal-rfem-mcp_server")}>
         plugin
       </button>
-      <button type="button" onClick={() => nav.openChat("thread-2")}>
-        thread
+      <button type="button" onClick={() => nav.openChat()}>
+        chat
       </button>
       <button type="button" onClick={nav.goBack}>
         back
@@ -51,9 +51,9 @@ describe("AppNavigation", () => {
     );
     expect(screen.getByLabelText("history")).toHaveTextContent("true:false");
 
-    await user.click(screen.getByRole("button", { name: "thread" }));
+    await user.click(screen.getByRole("button", { name: "chat" }));
     expect(screen.getByLabelText("location")).toHaveTextContent(
-      '{"surface":"chat","threadId":"thread-2"}',
+      '{"surface":"chat"}',
     );
 
     await user.click(screen.getByRole("button", { name: "back" }));
@@ -85,6 +85,22 @@ describe("AppNavigation", () => {
     await user.click(screen.getByRole("button", { name: "sidebar" }));
 
     expect(screen.getByLabelText("sidebar")).toHaveTextContent("false");
+    expect(screen.getByLabelText("history")).toHaveTextContent("false:false");
+  });
+
+  it("does not add repeated chat-surface navigation to history", async () => {
+    const user = userEvent.setup();
+    render(
+      <AppNavigationProvider>
+        <Harness />
+      </AppNavigationProvider>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "chat" }));
+
+    expect(screen.getByLabelText("location")).toHaveTextContent(
+      '{"surface":"chat"}',
+    );
     expect(screen.getByLabelText("history")).toHaveTextContent("false:false");
   });
 });

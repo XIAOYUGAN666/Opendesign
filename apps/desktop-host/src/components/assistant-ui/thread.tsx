@@ -22,6 +22,7 @@ import { TooltipIconButton } from "@/components/assistant-ui/tooltip-icon-button
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useApprovalRuntime } from "@/assistant/approval/ApprovalRuntimeProvider";
+import { ThreadRuntimeStatus } from "@/assistant/ThreadRuntimeStatus";
 import {
   ActionBarPrimitive,
   AuiIf,
@@ -147,6 +148,7 @@ const ThreadRoot: FC<{
             isEmpty && "justify-center",
           )}
         >
+          <ThreadRuntimeStatus />
           <AuiIf condition={isNewChatView}>
             <Welcome />
           </AuiIf>

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useAui, useAuiState } from "@assistant-ui/react";
 import { PanelRightIcon } from "lucide-react";
 import { DeepAgentProgressSection } from "@/assistant/runStatus/DeepAgentProgressSection";
 import {
@@ -24,29 +23,17 @@ export function AssistantShell({
 }) {
   const navigation = useAppNavigation();
   const manager = useMcpServerManager();
-  const aui = useAui();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const settingsButtonRef = useRef<HTMLButtonElement>(null);
   const [statusPanelOpen, setStatusPanelOpen] = useState(false);
   const statusPanelButtonRef = useRef<HTMLButtonElement>(null);
   const chatWorkspaceRef = useRef<HTMLDivElement>(null);
   const compactRef = useRef<boolean | undefined>(undefined);
-  const mainThreadId = useAuiState((s) => s.threads.mainThreadId);
   const location = navigation.location;
   const selectedPluginId =
     location.surface === "plugins"
       ? (location.pluginId ?? manager.catalog[0]?.id)
       : undefined;
-
-  useEffect(() => {
-    if (
-      location.surface === "chat" &&
-      location.threadId &&
-      location.threadId !== mainThreadId
-    ) {
-      aui.threads().switchToThread(location.threadId);
-    }
-  }, [aui, location, mainThreadId]);
 
   useEffect(() => {
     if (location.surface !== "chat") return;

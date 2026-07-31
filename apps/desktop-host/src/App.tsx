@@ -13,14 +13,14 @@ export function App() {
   return (
     <ThemeProvider>
       <FontProvider>
-        <RuntimeProvider>
-          <AgentServerAutostart />
-          <McpServerManagerProvider>
-            <AppNavigationProvider>
+        <AppNavigationProvider>
+          <RuntimeProvider>
+            <AgentServerAutostart />
+            <McpServerManagerProvider>
               <DesktopApp />
-            </AppNavigationProvider>
-          </McpServerManagerProvider>
-        </RuntimeProvider>
+            </McpServerManagerProvider>
+          </RuntimeProvider>
+        </AppNavigationProvider>
       </FontProvider>
     </ThemeProvider>
   );

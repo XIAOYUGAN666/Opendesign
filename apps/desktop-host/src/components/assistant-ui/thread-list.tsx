@@ -22,10 +22,9 @@ import { type FC } from "react";
 import { useThreadActions } from "./thread-action-dialogs";
 
 export const ThreadList: FC<{
-  onCurrentThreadRemoved?: (threadId: string) => void;
-  onSelectThread?: (threadId: string) => void;
-}> = ({ onCurrentThreadRemoved, onSelectThread }) => {
-  const actions = useThreadActions({ onCurrentThreadRemoved });
+  onSelectThread?: () => void;
+}> = ({ onSelectThread }) => {
+  const actions = useThreadActions();
 
   return (
     <ThreadListPrimitive.Root className="aui-root aui-thread-list-root flex flex-col gap-0.5">
@@ -42,7 +41,7 @@ export const ThreadList: FC<{
 
 const ThreadListItems: FC<{
   actions: ReturnType<typeof useThreadActions>;
-  onSelectThread?: (threadId: string) => void;
+  onSelectThread?: () => void;
 }> = ({ actions, onSelectThread }) => {
   const threadIds = useAuiState((state) => state.threads.threadIds);
   const { isLoadingMore, showMore, showNextPage, visibleIndices } =
@@ -56,7 +55,10 @@ const ThreadListItems: FC<{
           index={index}
           components={{
             ThreadListItem: () => (
-              <ThreadListItem actions={actions} onSelectThread={onSelectThread} />
+              <ThreadListItem
+                actions={actions}
+                onSelectThread={onSelectThread}
+              />
             ),
           }}
         />
@@ -95,7 +97,7 @@ const ThreadListSkeleton: FC = () => {
 
 const ThreadListItem: FC<{
   actions: ReturnType<typeof useThreadActions>;
-  onSelectThread?: (threadId: string) => void;
+  onSelectThread?: () => void;
 }> = ({ actions, onSelectThread }) => {
   const threadId = useAuiState((state) => state.threadListItem.id);
   const title = useAuiState((state) => state.threadListItem.title) ?? "New Chat";
@@ -104,7 +106,7 @@ const ThreadListItem: FC<{
 
   const selectThread = () => {
     void actions.markRead(threadId).catch(() => undefined);
-    onSelectThread?.(threadId);
+    onSelectThread?.();
   };
 
   return (

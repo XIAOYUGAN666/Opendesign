@@ -197,9 +197,10 @@ export function ThreadDeleteDialog({
           <div className="flex size-10 items-center justify-center rounded-full bg-destructive/10 text-destructive">
             <TrashIcon className="size-5" aria-hidden="true" />
           </div>
-          <AlertDialogTitle>永久删除此会话？</AlertDialogTitle>
+          <AlertDialogTitle>从当前列表移除此会话？</AlertDialogTitle>
           <AlertDialogDescription>
-            “{target?.title ?? "此会话"}”及其历史消息将被永久删除，无法恢复。
+            “{target?.title ?? "此会话"}”将从当前会话的任务列表中移除。
+            <span className="block">Agent Server 中保存的历史不会在此处删除。</span>
           </AlertDialogDescription>
           {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : null}
         </AlertDialogHeader>
@@ -211,7 +212,7 @@ export function ThreadDeleteDialog({
             disabled={isSubmitting}
             onClick={() => void submit()}
           >
-            永久删除
+            从列表移除
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -219,11 +220,7 @@ export function ThreadDeleteDialog({
   );
 }
 
-export function useThreadActions({
-  onCurrentThreadRemoved,
-}: {
-  onCurrentThreadRemoved?: (threadId: string) => void;
-} = {}) {
+export function useThreadActions() {
   const runtime = useAssistantRuntime();
   const [renameTarget, setRenameTarget] = useState<ThreadActionTarget>();
   const [deleteTarget, setDeleteTarget] = useState<ThreadActionTarget>();
@@ -238,13 +235,7 @@ export function useThreadActions({
   };
 
   const archive = async (threadId: string) => {
-    const item = getItem(threadId);
-    const isMain = runtime.threads.getState().mainThreadId === threadId;
-    await item.archive();
-    if (isMain) {
-      await runtime.threads.switchToNewThread();
-      onCurrentThreadRemoved?.(threadId);
-    }
+    await getItem(threadId).archive();
   };
 
   const unarchive = async (threadId: string) => {
@@ -252,12 +243,7 @@ export function useThreadActions({
   };
 
   const deleteThread = async (target: ThreadActionTarget) => {
-    const isMain = runtime.threads.getState().mainThreadId === target.id;
     await getItem(target.id).delete();
-    if (isMain) {
-      await runtime.threads.switchToNewThread();
-      onCurrentThreadRemoved?.(target.id);
-    }
   };
 
   const rename = async (target: ThreadActionTarget, title: string) => {

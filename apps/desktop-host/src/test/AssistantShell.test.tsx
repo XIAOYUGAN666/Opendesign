@@ -1,5 +1,6 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ButtonHTMLAttributes } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AssistantShell } from "../assistant/AssistantShell";
 import { FontProvider } from "../fonts/FontProvider";
@@ -12,7 +13,6 @@ const mocks = vi.hoisted(() => ({
     toggleMaximize: vi.fn(),
     close: vi.fn(),
   },
-  switchToNewThread: vi.fn(),
 }));
 
 vi.mock("@tauri-apps/api/window", () => ({
@@ -23,14 +23,12 @@ vi.mock("@assistant-ui/react", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@assistant-ui/react")>();
   return {
     ...actual,
-    useAui: () => ({
-      threads: () => ({
-        switchToNewThread: mocks.switchToNewThread,
-        switchToThread: vi.fn(),
-      }),
-    }),
-    useAuiState: (selector: (state: unknown) => unknown) =>
-      selector({ threads: { mainThreadId: "thread-main" } }),
+    ThreadListPrimitive: {
+      ...actual.ThreadListPrimitive,
+      New: ({ children, ...props }: ButtonHTMLAttributes<HTMLButtonElement>) => (
+        <button {...props}>{children}</button>
+      ),
+    },
   };
 });
 
@@ -264,4 +262,5 @@ describe("AssistantShell", () => {
       "closed",
     );
   });
+
 });

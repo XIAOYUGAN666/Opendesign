@@ -10,7 +10,8 @@ const mocks = vi.hoisted(() => ({
   stream: undefined as unknown,
   interrupts: [] as unknown[],
   state: {
-    threads: { mainThreadId: "thread-1" as string | undefined },
+    threadListItem: { externalId: "__IGNORED_EXTERNAL_ID__" as string | undefined },
+    threads: { mainThreadId: "__LOCALID_IGNORED" as string | undefined },
     thread: { isRunning: false },
   },
 }));
@@ -70,7 +71,8 @@ describe("ApprovalRuntimeProvider", () => {
   afterEach(() => {
     mocks.stream = undefined;
     mocks.interrupts = [];
-    mocks.state.threads.mainThreadId = "thread-1";
+    mocks.state.threadListItem.externalId = "__IGNORED_EXTERNAL_ID__";
+    mocks.state.threads.mainThreadId = "__LOCALID_IGNORED";
     mocks.state.thread.isRunning = false;
   });
 
@@ -79,7 +81,7 @@ describe("ApprovalRuntimeProvider", () => {
     client.store.getItem.mockResolvedValue(null);
     client.threads.getState.mockResolvedValue({ values: {} });
     client.store.putItem.mockResolvedValue(undefined);
-    mocks.stream = { client };
+    mocks.stream = { client, threadId: "thread-1" };
 
     render(
       <ApprovalRuntimeProvider>
@@ -107,7 +109,7 @@ describe("ApprovalRuntimeProvider", () => {
     client.threads.getState.mockResolvedValue({
       values: { task_approval_mode: "manual", auto_degraded: true },
     });
-    mocks.stream = { client };
+    mocks.stream = { client, threadId: "thread-1" };
 
     render(
       <ApprovalRuntimeProvider>
@@ -119,6 +121,33 @@ describe("ApprovalRuntimeProvider", () => {
       expect(screen.getByLabelText("当前审批模式")).toHaveTextContent("manual");
     });
     expect(screen.getByLabelText("自动降级")).toHaveTextContent("true");
+  });
+
+  it("uses the react-langchain stream thread id instead of assistant-ui ids", async () => {
+    const client = createClient();
+    client.store.getItem.mockResolvedValue({
+      value: { schema_version: 1, default_mode: "auto" },
+    });
+    client.threads.getState.mockResolvedValue({ values: {} });
+    mocks.state.threads.mainThreadId = "__LOCALID_4HM2MS9";
+    mocks.state.threadListItem.externalId = "stale-external-thread";
+    mocks.stream = { client, threadId: "server-thread-1" };
+
+    render(
+      <ApprovalRuntimeProvider>
+        <ApprovalProbe />
+      </ApprovalRuntimeProvider>,
+    );
+
+    await waitFor(() => {
+      expect(client.threads.getState).toHaveBeenCalledWith("server-thread-1");
+    });
+    expect(client.threads.getState).not.toHaveBeenCalledWith(
+      "__LOCALID_4HM2MS9",
+    );
+    expect(client.threads.getState).not.toHaveBeenCalledWith(
+      "stale-external-thread",
+    );
   });
 
   it("updates the idle task before persisting the new global default", async () => {
@@ -136,7 +165,7 @@ describe("ApprovalRuntimeProvider", () => {
     client.store.putItem.mockImplementation(async () => {
       order.push("default");
     });
-    mocks.stream = { client };
+    mocks.stream = { client, threadId: "thread-1" };
 
     render(
       <ApprovalRuntimeProvider>
@@ -162,7 +191,7 @@ describe("ApprovalRuntimeProvider", () => {
       value: { schema_version: 1, default_mode: "auto" },
     });
     client.threads.getState.mockResolvedValue({ values: {} });
-    mocks.stream = { client };
+    mocks.stream = { client, threadId: "thread-1" };
 
     const view = render(
       <ApprovalRuntimeProvider>
@@ -172,7 +201,7 @@ describe("ApprovalRuntimeProvider", () => {
     await user.click(screen.getByRole("button", { name: "记录草稿" }));
     expect(screen.getByLabelText("审批草稿")).toHaveTextContent("checkpoint-1");
 
-    mocks.state.threads.mainThreadId = "thread-2";
+    mocks.stream = { client, threadId: "thread-2" };
     view.rerender(
       <ApprovalRuntimeProvider>
         <ApprovalProbe />
@@ -180,7 +209,7 @@ describe("ApprovalRuntimeProvider", () => {
     );
     expect(screen.getByLabelText("审批草稿")).toHaveTextContent("{}");
 
-    mocks.state.threads.mainThreadId = "thread-1";
+    mocks.stream = { client, threadId: "thread-1" };
     view.rerender(
       <ApprovalRuntimeProvider>
         <ApprovalProbe />

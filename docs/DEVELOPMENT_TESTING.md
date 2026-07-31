@@ -63,9 +63,43 @@ graphify update .
 
 真实顶层验收使用原始问题“请使用子智能体，查询当前 Neo4j 数据库的 5 本规范名字叫什么。”调用生产导出的全局 `agent`，带 `deepseek:deepseek-v4-flash` Runtime Context。结果恰好发起一次 `task`，子 Agent 返回 `success`、使用 `query_knowledge_graph`，最终答案列出 `GB 55001-2021`、`GB 50005-2017`、`GB 50009-2012`、`GB 55002-2021` 和 `GBT 50708-2012`。不把这条外部模型验收作为机器性能门槛。
 
+## 2026-07-30 react-langchain 默认 thread lifecycle 收敛
+
+Desktop Host 现在只按 react-langchain 官方默认示例调用一次 `useStreamRuntime({ apiUrl, assistantId })`。`RuntimeProvider` 不再传 `unstable_threadListAdapter`、`create` / `delete`、`cloud` 或导航用 `onThreadIdChange`；自定义 `langGraphThreadListAdapter` 已删除。新建任务和历史选择分别由 `ThreadListPrimitive.New` 与 `ThreadListItemPrimitive.Trigger` 管理，`AppNavigation` 只记录 `chat` / `plugins` surface。第一次 submit 的 Agent Server `threadId` 由 `@langchain/react` stream 创建并持有；Approval Runtime 使用 `useLangChainStream().threadId`，不再读取 assistant-ui local/external ID。
+
+Thread 主区继续显示官方 hydration loading 和 `useLangChainError()` 错误；标准 LangChain reasoning、tool-call 与 ToolMessage result 继续经 assistant-ui runtime 显示。官方默认模式只提供 renderer-session ThreadList；跨应用重启枚举/恢复 Agent Server 历史、远端 title/archive/delete 和 branch rehydration 明确标为未完成。此前自定义 adapter 可能产生的幽灵 thread 未在本轮自动删除，需人工确认后清理。
+
+实际执行：
+
+```powershell
+cd D:\AI\Opendesign\apps\desktop-host
+npm test -- AppNavigation RuntimeProvider PrimarySidebar ApprovalRuntimeProvider useThreadActions AssistantShell useStreamRuntimeBranches
+# 7 test files, 24 tests passed
+
+npm test -- reactLangChainDefaultLifecycle
+# 1 test file, 1 test passed
+
+npm test -- threadActionDialogs
+# 1 test file, 3 tests passed
+
+npm test
+# 59 test files, 203 tests passed
+
+npm run build
+# passed; Vite emitted the existing large-chunk warning
+
+cd D:\AI\Opendesign\apps\agent-server
+uv run python -m pytest -q
+# 230 passed, 4 skipped in 96.53s
+
+cd D:\AI\Opendesign
+graphify update .
+# rebuilt 6,847 nodes, 9,842 edges, 567 communities; graph.html skipped above the 5,000-node limit
+```
+
 ## 2026-07-20 Knowledge Graph Researcher hardening and real integration
 
-本轮将 `knowledge-graph-researcher` 的 inspect/search/query 三个只读工具统一为有界 JSON evidence envelope，并在配置缺失、无效请求、Neo4j nullable index metadata、全文检索属性投影和 protected Cypher 的只读路由上补齐防护。Desktop Host 保持官方 Deep Agents 子代理流选择器；修复卡片展开时流式暂时未配对 tool result 触发的转换异常，并让外层 official thread-list runtime 预先生成 UUID，以同一 id 懒创建 LangGraph thread。
+本轮将 `knowledge-graph-researcher` 的 inspect/search/query 三个只读工具统一为有界 JSON evidence envelope，并在配置缺失、无效请求、Neo4j nullable index metadata、全文检索属性投影和 protected Cypher 的只读路由上补齐防护。Desktop Host 保持官方 Deep Agents 子代理流选择器；修复卡片展开时流式暂时未配对 tool result 触发的转换异常。这里曾记录外层 thread-list runtime 预生成 UUID 的实现，已在 2026-07-30 被官方单一 `useStreamRuntime` 生命周期替代。
 
 实际执行：
 
@@ -674,7 +708,7 @@ uv run python -m pytest -q
 # 92 passed
 ```
 
-2026-07-04 desktop thread list persistence 变更后实际执行：
+以下 2026-07-04 desktop thread list adapter 结果是历史记录；该 adapter 已被 2026-07-30 的 ADR 0001 废止，不再代表当前 runtime：
 
 ```powershell
 cd D:\AI\Opendesign\apps\desktop-host
