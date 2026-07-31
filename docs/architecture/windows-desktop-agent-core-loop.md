@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-07-30
+Last Updated: 2026-07-31
 
 本文档描述当前 Windows 桌面智能体主线闭环。后端主线已经迁到 LangGraph Agent Server + Deep Agents：Desktop Host / assistant-ui 表达用户意图和展示状态，Tauri 管理本地 MCP server 生命周期，Agent Server 导出的 `agent` 是通过 `create_deep_agent(...)` 组装的 LangChain OSS mainline。
 
@@ -59,15 +59,15 @@ Desktop Host 侧的本地 MCP server 生命周期管理不得替代 Agent Server
 
 ### assistant-ui LangChain Runtime
 
-- Desktop renderer 只按 react-langchain 官方默认方式调用一次 `useStreamRuntime({ apiUrl: "http://127.0.0.1:2024", assistantId: "agent" })`。不传 `unstable_threadListAdapter`、`create` / `delete`、`cloud` 或导航用 `onThreadIdChange`，也不在外层嵌套第二个 remote runtime。
-- assistant-ui 是 renderer-session Thread/ThreadList 的所有者：`ThreadListPrimitive.New` 创建新 UI 任务，`ThreadListItemPrimitive.Trigger` 切换当前 session 中的任务。菜单中的未读、重命名、归档和删除只调用官方 thread item runtime；归档或删除当前项后的切换也由该 runtime 负责。
-- `@langchain/react` 的 stream 是 Agent Server thread identity 的唯一所有者。第一次 submit 尚无 thread 时，stream 创建 canonical `threadId` 并使用同一 ID 发起 run。需要调用 `threads.getState()` 等 thread-scoped Agent Server API 的 Desktop 代码只读取 `useLangChainStream().threadId`；assistant-ui 的内部 `mainThreadId`、`remoteId`、`externalId` 和 `__LOCALID_*` 都不能替代服务器 ID。
+- Desktop renderer 只调用一次 react-langchain `useStreamRuntime({ apiUrl: "http://127.0.0.1:2024", assistantId: "agent", unstable_threadListAdapter })`。adapter 是模块稳定的官方 `RemoteThreadListAdapter` 薄映射，调用 LangGraph SDK `Client.threads`；不传 `create` / `delete`、`cloud` 或导航用 `onThreadIdChange`，也不在外层嵌套第二个 remote runtime、History Adapter 或 custom runtime。
+- assistant-ui 是 Thread/ThreadList UI 与选择状态的所有者：`ThreadListPrimitive.New` 只创建新 UI 项，`ThreadListPrimitive.Items` / `LoadMore` 通过 adapter 列出和分页 Agent Server 目录，`ThreadListItemPrimitive.Trigger` 选择已有项。名称、未读、归档和删除使用官方 thread item runtime，再由 adapter 持久化到 Agent Server。
+- `@langchain/react` 的 stream 是当前 run 的 canonical Agent Server thread identity。首个 Enter/点击由私有 composer gate 排序为 `aui.threadListItem().initialize()` → adapter `threads.create()` → stream 绑定同一 `externalId` → composer send；启动和“新建任务”不 create，失败保留输入可重试，历史选择后继续发送不 create。需要调用 `threads.getState()` / `updateState()` 等 thread-scoped Agent Server API 的 Desktop 代码只读取 `useLangChainStream().threadId`；assistant-ui 的内部 `mainThreadId`、`remoteId`、`externalId` 和 `__LOCALID_*` 都不能替代服务器 ID。
 - `AppNavigation` 只管理 `chat` / `plugins` product surface 及前进后退历史，不保存、创建或恢复 thread ID；`AssistantShell` 不再根据导航调用 `switchToThread()`。
-- 官方默认模式的 ThreadList 只保证当前 renderer session。Agent Server 仍持久化已运行 graph thread 的消息、checkpoint 和 interrupt，但应用重启后自动枚举/恢复任务历史、远端 title/archive/delete 以及跨重启 branch rehydration 尚未完成。当前不以自定义 adapter 补齐，后续必须沿 react-langchain 官方能力或 Assistant Cloud 单独设计。决策见 [ADR 0001](../adr/0001-official-assistant-ui-langchain-agent-server-stack.md)。
+- Agent Server 是目录、消息、checkpoint 和 interrupt 的事实源。应用重启后 adapter 通过 `threads.search/get` 恢复目录，并由选择的标准 stream hydrate 消息；title/custom/archive/unarchive/delete 都由 Agent Server metadata 或 Threads API 持久化。删除是永久删除服务器任务、消息和持久化状态。`ThreadHistoryAdapter`、time travel、branch rehydration、thread branch 创建和多用户授权均未实现。决策见 [ADR 0001](../adr/0001-official-assistant-ui-langchain-agent-server-stack.md)。
 - Thread 主区用官方 `thread.isLoading` / `useLangChainStream().isThreadLoading` 显示 hydrate 状态，并用 `useLangChainError()` 直接显示 hydrate/run 错误；reasoning、tool-call 和 ToolMessage result 继续只由标准 LangChain message content blocks 经 assistant-ui runtime 渲染。
 - Desktop renderer 读取 HITL 时优先使用 `@assistant-ui/react-langchain` 的 live interrupt projection；若当前 thread 已停止且该 projection 为空，则使用 `useLangChainStream().threadId` 只读查询 official `threads.getState()`，从 `tasks[].interrupts` 恢复 checkpoint 中实际 pending 的 interrupt。该恢复路径不写入消息、tool result 或 Agent state。
 - Desktop renderer 启动时通过 Tauri `start_agent_server` 静默请求本地 LangGraph Agent Server；如果 `127.0.0.1:2024/ok` 已经健康，则复用现有进程。启动失败不在 UI 展示 Agent Server 状态，也不自动重试。
-- 前端不依赖 `@assistant-ui/react-langgraph`、`@assistant-ui/react-markdown`、`assistant-stream` 或自定义 LangGraph stream/thread adapter。
+- 前端不依赖 `@assistant-ui/react-langgraph`、`@assistant-ui/react-markdown` 或自定义 LangGraph stream/thread adapter。`assistant-stream@0.3.24` 仅由 `agentServerThreadListAdapter` 的确定性 `generateTitle()` 直接使用，以实现官方 adapter 的标题流 contract。
 - Model Selector 只展示后端当前 allowlist model id，并把选择写入 assistant-ui `runConfig.custom` 的严格扁平字段：`model`、`reasoning_effort`、`web_search_enabled`、可选 `user_time_zone` 和可选 `approval_mode`。当前链路是 `ModelSelector / ApprovalModeSelector -> runConfig.custom -> @assistant-ui/react-langchain -> config.configurable -> LangGraph runtime context -> request.runtime.context`；新消息读取操作系统 IANA 时区，`thread.runStart` 冻结当次 config，Resume 重用该快照。前端不使用 `config.modelName`，不支持旧的 `runConfig.custom.context` / `runConfig.context`，也不维护自定义 context bridge。时区不是 Locale 或位置上下文，缺失时不猜测。选择器界面采用 assistant-ui 官方 “With search, provider filters + groups” 组合，只显示 OpenAI/DeepSeek 两个厂商、五个允许模型的 Logo 与名称；新任务默认 `DeepSeek V4 Flash + High`。思考强度遵循官方 Sticky Selection：不兼容值暂不写入 `reasoning_effort`，切回支持模型后恢复。厂商筛选仅为 renderer 展示状态，不进入线程 metadata、Runtime Context 或 Agent Server。
 - assistant 文本使用 `@assistant-ui/react-streamdown` 和 Streamdown 插件渲染；reasoning 与 tool-call UI 使用 assistant-ui 官方 `MessagePrimitive.GroupedParts`、Reasoning、ToolGroup 和 ToolFallback。主消息 reasoning 在 `ReasoningRoot` 显式使用 `ghost` 视觉变体，同时保留 `streaming={running}` 的运行时自动展开、结束自动折叠和首次手动切换优先语义；它不改变 runtime、消息协议或 Agent 状态。
 - 消息 Footer 继续组合 assistant-ui 官方 primitive：Assistant ActionBar 为 Copy/Reload/ExportMarkdown，User ActionBar 为 Copy/Edit，二者均使用 `hideWhenRunning`、`autohide="not-last"`、`autohideFloat="always"`，并排在 `hideWhenSingleBranch` BranchPicker 前。User ActionBar 虽然只在悬停时挂载，页脚仍须固定预留其完整 34px 外框高度，避免后续 assistant 消息在显示按钮时产生垂直位移。Copy/ExportMarkdown 和当前消息投影由 runtime 管理；默认连接下需要远端 thread catalog identity 的 Reload/Edit 跨重启能力尚未列为已完成。
@@ -89,7 +89,7 @@ Desktop Host 侧的本地 MCP server 生命周期管理不得替代 Agent Server
   让右侧工作区随 flex 布局平滑补位；展开状态采用顶部操作、中部可滚动历史和底部不可收缩设置
   footer 的三段 flex 列，历史内容不得遮挡设置入口；收起内容使用 `aria-hidden`、`inert` 和禁用
   pointer events，不引入新的导航或 runtime 状态。
-- 设置浮层内部提供“外观”和“已归档任务”两页，后者仅显示当前 renderer session 的 assistant-ui archived thread items。归档列表独立使用每页 20 条的显示计数，可取消归档或删除本地列表项；恢复会立即回到普通历史列表，设置浮层不关闭。该页不引入新的 `AppNavigation` surface、前端消息仓库、Tauri 状态或 Agent 状态。
+- 设置浮层内部提供“外观”和“已归档任务”两页，后者通过 `ThreadListPrimitive.Items archived` 显示 Agent Server 的归档目录。分页只使用 runtime `hasMore/isLoadingMore` 与官方 `LoadMore` cursor；取消归档或删除调用同一 adapter，恢复会立即回到普通历史列表，设置浮层不关闭。该页不引入新的 `AppNavigation` surface、前端消息仓库、Tauri 状态或 Agent 状态。
 
 ### MCP Server 控制面边界
 
@@ -165,7 +165,7 @@ LangChain/LangGraph 继续使用官方自动 tracing，不添加自定义 trace 
 
 在 LangGraph Agent Server 环境中，server 提供 checkpoint persistence，用于 thread、interrupt 和 resume。直接 Python invoke 的单元测试使用 `InMemorySaver`。如果未来脱离 Agent Server 自托管 runtime，必须显式配置生产 checkpointer。
 
-Desktop 的 assistant-ui ThreadList 当前只是 renderer-session catalog，不通过 Desktop 自定义 adapter 持久化 title、archive 或 `custom`。消息历史、对话上下文、checkpoint 和 interrupt/resume 仍由 `@langchain/react` stream 所持 `threadId` 对应的 Agent Server checkpoint 负责；Desktop/Tauri 不复制消息、不维护自定义 agent 状态机，也不把 thread metadata 写入 Tauri 私有 process lifecycle state。跨重启重新枚举并进入这些 Agent Server threads 尚未完成。
+Desktop 的 assistant-ui ThreadList 通过官方 `unstable_threadListAdapter` 映射到 Agent Server 目录，因此 title、archive 和 `custom` metadata 可跨重启持久化。消息历史、对话上下文、checkpoint 和 interrupt/resume 仍由 `@langchain/react` stream 所持 `threadId` 对应的 Agent Server checkpoint 负责；Desktop/Tauri 不复制消息、不维护自定义 agent 状态机，也不把 thread metadata 写入 Tauri 私有 process lifecycle state。`ThreadHistoryAdapter`、time travel、branch rehydration 与多用户授权仍未实现。
 
 当前主 Agent 的全局 memory 通过 Deep Agents `memory=["/memories/AGENTS.md"]` 启用，并由 `CompositeBackend` 将 `/memories/` 路由到 `apps/agent-server/memories` 的 `FilesystemBackend(root_dir=..., virtual_mode=True)`。`apps/agent-server/memories/AGENTS.md` 是单用户本地开发期的人工维护文件，所有本地 thread 共享读取同一份内容。`params/permissions` 对 `/memories/**` 配置 `FilesystemPermission(operations=["write"], mode="deny")`，按官方 read-only memory 语义允许读取但禁止 Agent 通过 `write_file` 或 `edit_file` 修改；当前不实现自动总结、静默写入或 Store-backed memory。
 
@@ -217,7 +217,7 @@ npm run build
 
 ### Desktop 历史会话管理（2026-07-18）
 
-以下是当时基于远端 catalog 的历史验收记录。当前默认 react-langchain 连接只保留 renderer-session ThreadList UI，跨重启历史目录不再视为已完成：
+以下是当时基于远端 catalog fixture 的历史验收记录。2026-07-31 起当前运行路径已通过官方 `unstable_threadListAdapter` 恢复 Agent Server 目录；下列数字与视觉取证仍仅代表当时的 fixture，不是当前真实 Agent Server CRUD 验收：
 
 ```powershell
 cd D:\AI\Opendesign\apps\desktop-host

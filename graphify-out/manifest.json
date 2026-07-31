@@ -135,8 +135,8 @@
     "semantic_hash": "d2922b530154b9895e967519bcd21142"
   },
   "apps/desktop-host/package.json": {
-    "mtime": 1785390611.612828,
-    "ast_hash": "23420f610bb03b58e50b9368c2914b99",
+    "mtime": 1785494369.4551404,
+    "ast_hash": "429bdcc42ccf9f1fc87d5aae5ace2874",
     "semantic_hash": ""
   },
   "apps/desktop-host/src-tauri/build.rs": {
@@ -290,8 +290,8 @@
     "semantic_hash": ""
   },
   "apps/desktop-host/src/assistant/RuntimeProvider.tsx": {
-    "mtime": 1785400524.0678072,
-    "ast_hash": "41daae9e85b3eb8bb39ec391b5ad2aff",
+    "mtime": 1785494715.595245,
+    "ast_hash": "9d6f3115b20899cfee3ee3daeb8f88e9",
     "semantic_hash": ""
   },
   "apps/desktop-host/src/assistant/ThreadModelSelector.tsx": {
@@ -325,13 +325,13 @@
     "semantic_hash": ""
   },
   "apps/desktop-host/src/components/assistant-ui/thread-list.tsx": {
-    "mtime": 1785400524.0698087,
-    "ast_hash": "b6bd14a0afafb7ce80b5584688aed314",
+    "mtime": 1785495405.0465512,
+    "ast_hash": "856a6477896c6cdc7bc3e455fec5b862",
     "semantic_hash": ""
   },
   "apps/desktop-host/src/components/assistant-ui/thread.tsx": {
-    "mtime": 1785390357.320161,
-    "ast_hash": "ee979b17ec1f9668c0b7ab2f3b2637e4",
+    "mtime": 1785495090.9622815,
+    "ast_hash": "75d01f410648d6989c898c0bada61c88",
     "semantic_hash": ""
   },
   "apps/desktop-host/src/components/assistant-ui/tool-fallback.tsx": {
@@ -520,8 +520,8 @@
     "semantic_hash": ""
   },
   "apps/desktop-host/src/test/ThreadView.test.tsx": {
-    "mtime": 1785399050.2131634,
-    "ast_hash": "a6b868c08dea0fdc8d665fadc8dcaff5",
+    "mtime": 1785495160.5625072,
+    "ast_hash": "dac7ba4a50faa4e5f046ba90f96d05f6",
     "semantic_hash": ""
   },
   "apps/desktop-host/src/test/WindowTitleBar.test.tsx": {
@@ -540,8 +540,8 @@
     "semantic_hash": ""
   },
   "apps/desktop-host/src/test/registryBaseline.test.ts": {
-    "mtime": 1782583919.0764651,
-    "ast_hash": "269aa296720feb1d27688a5e4957657a",
+    "mtime": 1785495626.7442765,
+    "ast_hash": "d2a0694e3419824de8321032c4029f8c",
     "semantic_hash": ""
   },
   "apps/desktop-host/src/test/setup.ts": {
@@ -1135,8 +1135,8 @@
     "semantic_hash": ""
   },
   "docs/DEVELOPMENT_TESTING.md": {
-    "mtime": 1785401504.1287422,
-    "ast_hash": "181e49b5fb2a125d965c7e6b3fa48a3d",
+    "mtime": 1785495910.6641285,
+    "ast_hash": "0456f07cd5e30b2fbb5979936ffbe478",
     "semantic_hash": ""
   },
   "docs/DOCS_GOVERNANCE.md": {
@@ -1180,8 +1180,8 @@
     "semantic_hash": ""
   },
   "docs/architecture/windows-desktop-agent-core-loop.md": {
-    "mtime": 1785400911.383928,
-    "ast_hash": "358522e0cd560ce57097733177ab5166",
+    "mtime": 1785495910.664903,
+    "ast_hash": "c36b0ba72a0aab3cea34b95c14fc2004",
     "semantic_hash": ""
   },
   "docs/current-architecture.md": {
@@ -1420,8 +1420,8 @@
     "semantic_hash": ""
   },
   "apps/desktop-host/src/test/legacyFrontendRemoved.test.ts": {
-    "mtime": 1784474674.9336953,
-    "ast_hash": "95dbbccce67a4fa89387d5c899364bfc",
+    "mtime": 1785495626.7432742,
+    "ast_hash": "e64ab376d80b266a68862543f6bd131f",
     "semantic_hash": ""
   },
   "apps/desktop-host/src-tauri/tests/legacy_desktop_surface_removed_tests.rs": {
@@ -1875,8 +1875,8 @@
     "semantic_hash": ""
   },
   "apps/desktop-host/src/test/RuntimeProvider.test.tsx": {
-    "mtime": 1785400446.3194945,
-    "ast_hash": "6e9801166a6a3d9df9fb90dcaab2413a",
+    "mtime": 1785494776.611224,
+    "ast_hash": "b226c557323994017a7e0c6999f36a8e",
     "semantic_hash": ""
   },
   "apps/desktop-host/src/test/modelCatalog.test.ts": {
@@ -1885,8 +1885,8 @@
     "semantic_hash": ""
   },
   "apps/desktop-host/src/test/runtimeDependencies.test.ts": {
-    "mtime": 1782583919.0758574,
-    "ast_hash": "151fcc0c8b191fdee4d7335b300dfe96",
+    "mtime": 1785495626.7452776,
+    "ast_hash": "fcd562c3ddd37ece84d9538a7efaf184",
     "semantic_hash": ""
   },
   "apps/desktop-host/src/test/streamdown-text.test.tsx": {
@@ -2740,43 +2740,33 @@
     "semantic_hash": ""
   },
   "apps/desktop-host/src/assistant/threadCatalogMetadata.ts": {
-    "mtime": 1784360310.5320523,
-    "ast_hash": "4fc7afdc3723dd15e098aa1787053016",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/assistant/threadListPagination.ts": {
-    "mtime": 1784360785.1806583,
-    "ast_hash": "d90809cd628edb14ba3519e8d3a151e5",
+    "mtime": 1785494269.947333,
+    "ast_hash": "dadb82db3444d4f1949d8a7318660106",
     "semantic_hash": ""
   },
   "apps/desktop-host/src/components/assistant-ui/thread-action-dialogs.tsx": {
-    "mtime": 1785401411.7959616,
-    "ast_hash": "538d38780eadc8fc2769edb2cc185ece",
+    "mtime": 1785495405.048545,
+    "ast_hash": "7575a883e3bb64cebe8a1b34f96730bd",
     "semantic_hash": ""
   },
   "apps/desktop-host/src/settings/ArchivedThreadsView.tsx": {
-    "mtime": 1784360726.933611,
-    "ast_hash": "842c30bdda1f18f820f60ae6aeae4133",
+    "mtime": 1785495405.0475433,
+    "ast_hash": "60da5ca6ac7d78055a4d827ee629d8d0",
     "semantic_hash": ""
   },
   "apps/desktop-host/src/test/ArchivedThreadsView.test.tsx": {
-    "mtime": 1784360792.5336866,
-    "ast_hash": "47e2bb1b994d6d936a6bbee9a7c3a350",
+    "mtime": 1785495426.0428998,
+    "ast_hash": "21a3b2dcf51aedff589a3296d7aa94e1",
     "semantic_hash": ""
   },
   "apps/desktop-host/src/test/threadActionDialogs.test.tsx": {
-    "mtime": 1785401393.4064097,
-    "ast_hash": "80c5adfaaaac3b1a61779ec3d370228f",
+    "mtime": 1785495235.995059,
+    "ast_hash": "d5c1483627d42d7b41daad2693c0cbbf",
     "semantic_hash": ""
   },
   "apps/desktop-host/src/test/threadCatalogMetadata.test.ts": {
-    "mtime": 1784360288.6296685,
-    "ast_hash": "bf722977165434d2872f6c31f01c2c47",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/threadListPagination.test.ts": {
-    "mtime": 1784360288.6296685,
-    "ast_hash": "f13bc5505b84b8f478e4b9b594204ddb",
+    "mtime": 1785494250.5219753,
+    "ast_hash": "ec3917408cf4b623b0c7cdcedbf4df94",
     "semantic_hash": ""
   },
   "apps/desktop-host/src/test/useThreadActions.test.tsx": {
@@ -3105,8 +3095,8 @@
     "semantic_hash": ""
   },
   "apps/desktop-host/src/test/ApprovalRuntimeProvider.test.tsx": {
-    "mtime": 1785400446.3209991,
-    "ast_hash": "561a656ba3b45e15f44bc49d791d4648",
+    "mtime": 1785495507.5611928,
+    "ast_hash": "60af18f44bc155a799a6cf8a468e8e3b",
     "semantic_hash": ""
   },
   "apps/desktop-host/src/test/LangGraphRunConfigProvider.test.tsx": {
@@ -3140,8 +3130,8 @@
     "semantic_hash": ""
   },
   "apps/desktop-host/src/test/useResolvedLangGraphInterrupts.test.tsx": {
-    "mtime": 1784473672.1647367,
-    "ast_hash": "3ea4bcf55cef9b7344523d77457906d4",
+    "mtime": 1785495507.5611928,
+    "ast_hash": "1d2857f3d64f1a4901fa43c500576bbe",
     "semantic_hash": ""
   },
   "apps/desktop-host/.playwright-cli/page-2026-07-19T15-00-11-499Z.yml": {
@@ -3415,13 +3405,38 @@
     "semantic_hash": ""
   },
   "apps/desktop-host/src/test/reactLangChainDefaultLifecycle.test.tsx": {
-    "mtime": 1785401179.907874,
-    "ast_hash": "15bdf5f4d281642b8689c01fb72ac49a",
+    "mtime": 1785495140.1455202,
+    "ast_hash": "eb5b5266e4305e8f4c279df7829f9ec1",
     "semantic_hash": ""
   },
   "docs/adr/0001-official-assistant-ui-langchain-agent-server-stack.md": {
-    "mtime": 1785400408.371863,
-    "ast_hash": "7b5347ea59fe249aa8ab7082fa94bb02",
+    "mtime": 1785495825.640143,
+    "ast_hash": "c7d164aa55a18ff58f48745405554f63",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/src/assistant/agentServerThreadListAdapter.ts": {
+    "mtime": 1785494616.4279866,
+    "ast_hash": "8b3f50c81c64c32d42435e9b8aa6dd55",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/src/test/ThreadList.test.tsx": {
+    "mtime": 1785495268.1248987,
+    "ast_hash": "dfb436adfb8b19523638833fd8bcc5ec",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/src/test/agentServerThreadListAdapter.test.ts": {
+    "mtime": 1785494602.6844997,
+    "ast_hash": "aa987654b009cc681efa83e7f10fd19a",
+    "semantic_hash": ""
+  },
+  "docs/superpowers/plans/2026-07-30-react-langchain-agent-server-thread-catalog.md": {
+    "mtime": 1785490691.8849692,
+    "ast_hash": "aa0ed88930f5c387e07e031589ff83be",
+    "semantic_hash": ""
+  },
+  "docs/superpowers/specs/2026-07-30-react-langchain-agent-server-thread-catalog-design.md": {
+    "mtime": 1785490746.1007175,
+    "ast_hash": "725081aaa7cde82821e3413155131b6c",
     "semantic_hash": ""
   }
 }

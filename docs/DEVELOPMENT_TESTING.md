@@ -2,7 +2,7 @@
 
 Owner: OpenDesign Team
 Status: Active
-Last Updated: 2026-07-30
+Last Updated: 2026-07-31
 Scope: Windows desktop agent mainline
 
 ## 2026-07-30 Compiled Agent graph and dialogue wait-state repair
@@ -63,39 +63,36 @@ graphify update .
 
 真实顶层验收使用原始问题“请使用子智能体，查询当前 Neo4j 数据库的 5 本规范名字叫什么。”调用生产导出的全局 `agent`，带 `deepseek:deepseek-v4-flash` Runtime Context。结果恰好发起一次 `task`，子 Agent 返回 `success`、使用 `query_knowledge_graph`，最终答案列出 `GB 55001-2021`、`GB 50005-2017`、`GB 50009-2012`、`GB 55002-2021` 和 `GBT 50708-2012`。不把这条外部模型验收作为机器性能门槛。
 
-## 2026-07-30 react-langchain 默认 thread lifecycle 收敛
+## 2026-07-31 Agent Server thread catalog through react-langchain
 
-Desktop Host 现在只按 react-langchain 官方默认示例调用一次 `useStreamRuntime({ apiUrl, assistantId })`。`RuntimeProvider` 不再传 `unstable_threadListAdapter`、`create` / `delete`、`cloud` 或导航用 `onThreadIdChange`；自定义 `langGraphThreadListAdapter` 已删除。新建任务和历史选择分别由 `ThreadListPrimitive.New` 与 `ThreadListItemPrimitive.Trigger` 管理，`AppNavigation` 只记录 `chat` / `plugins` surface。第一次 submit 的 Agent Server `threadId` 由 `@langchain/react` stream 创建并持有；Approval Runtime 使用 `useLangChainStream().threadId`，不再读取 assistant-ui local/external ID。
+Desktop Host 现通过一次 `useStreamRuntime({ apiUrl, assistantId, unstable_threadListAdapter })` 使用当前 pinned react-langchain 的官方实验性线程目录扩展点。唯一 adapter 将官方 `RemoteThreadListAdapter` 薄映射到 LangGraph SDK `Client.threads`：目录搜索、cursor 分页、fetch、rename、未读 custom、archive/unarchive、永久 delete 和确定性标题都由 Agent Server 持久化。没有外层 `useRemoteThreadListRuntime()`、History Adapter、custom runtime、前端 UUID 或 `node_modules` patch。
 
-Thread 主区继续显示官方 hydration loading 和 `useLangChainError()` 错误；标准 LangChain reasoning、tool-call 与 ToolMessage result 继续经 assistant-ui runtime 显示。官方默认模式只提供 renderer-session ThreadList；跨应用重启枚举/恢复 Agent Server 历史、远端 title/archive/delete 和 branch rehydration 明确标为未完成。此前自定义 adapter 可能产生的幽灵 thread 未在本轮自动删除，需人工确认后清理。
+“新建任务”和启动不创建 Agent Server thread。首个 Enter/点击由 composer gate 排序为 create、stream 绑定同一 server ID、再 start run；初始化失败保留输入并可重试，重复提交不会创建第二条。历史选择继续使用该 server ID，不 create。直接 Agent Server API 请求只使用 `useLangChainStream().threadId`，空值时不请求，因此 `__LOCALID_*` 不会泄漏到 `getState()` 或 `updateState()`。
+
+已实现跨重启目录和选择后的标准消息 hydrate；`ThreadHistoryAdapter`、time travel、branch rehydration、thread branch 创建及多用户授权仍未实现。`assistant-stream@0.3.24` 仅用于 adapter 的 `generateTitle()` 标题流，守卫测试继续禁止 `@assistant-ui/react-langgraph` 和 `@assistant-ui/react-markdown`。
 
 实际执行：
 
 ```powershell
 cd D:\AI\Opendesign\apps\desktop-host
-npm test -- AppNavigation RuntimeProvider PrimarySidebar ApprovalRuntimeProvider useThreadActions AssistantShell useStreamRuntimeBranches
-# 7 test files, 24 tests passed
-
-npm test -- reactLangChainDefaultLifecycle
-# 1 test file, 1 test passed
-
-npm test -- threadActionDialogs
-# 1 test file, 3 tests passed
+npm test -- threadCatalogMetadata.test.ts agentServerThreadListAdapter.test.ts RuntimeProvider.test.tsx reactLangChainDefaultLifecycle.test.tsx ThreadList.test.tsx ArchivedThreadsView.test.tsx threadActionDialogs.test.tsx ApprovalRuntimeProvider.test.tsx useResolvedLangGraphInterrupts.test.tsx
+# 9 test files, 39 tests passed
 
 npm test
-# 59 test files, 203 tests passed
+# 60 test files, 224 tests passed
 
 npm run build
 # passed; Vite emitted the existing large-chunk warning
 
-cd D:\AI\Opendesign\apps\agent-server
-uv run python -m pytest -q
-# 230 passed, 4 skipped in 96.53s
+Invoke-WebRequest http://127.0.0.1:2024/ok
+# blocked: target computer actively refused the connection (127.0.0.1:2024)
 
 cd D:\AI\Opendesign
 graphify update .
-# rebuilt 6,847 nodes, 9,842 edges, 567 communities; graph.html skipped above the 5,000-node limit
+# rebuilt 6,928 nodes, 9,931 edges, 569 communities; graph.html skipped above the 5,000-node visualization limit
 ```
+
+由于本机 Agent Server 未运行，未执行会创建、更新、删除真实 thread 的可选 CRUD smoke；没有把它记录为通过。
 
 ## 2026-07-20 Knowledge Graph Researcher hardening and real integration
 
