@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -46,5 +47,13 @@ describe("ThreadView", () => {
       "min-w-0",
       "w-full",
     );
+  });
+
+  it("keeps the first-send gate on both composer submit paths", () => {
+    const source = readFileSync("src/components/assistant-ui/thread.tsx", "utf8");
+
+    expect(source).toContain("function useFirstSendGate()");
+    expect(source).toContain("onSubmit={intercept}");
+    expect(source).toContain("onClick={onSend}");
   });
 });

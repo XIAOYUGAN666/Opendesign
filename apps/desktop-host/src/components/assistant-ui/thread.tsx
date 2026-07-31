@@ -35,8 +35,10 @@ import {
   SuggestionPrimitive,
   ThreadPrimitive,
   type ToolCallMessagePartComponent,
+  useAui,
   useAuiState,
 } from "@assistant-ui/react";
+import { useLangChainStream } from "@assistant-ui/react-langchain";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -52,11 +54,16 @@ import {
 } from "lucide-react";
 import {
   createContext,
-  useContext,
   type ComponentType,
   type FC,
   type PropsWithChildren,
   type ReactNode,
+  type SyntheticEvent,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
 } from "react";
 
 export type ThreadGroupPart = MessagePrimitive.GroupedParts.GroupPart;
@@ -97,6 +104,76 @@ const ThreadComponentsContext =
 const isNewChatView = (s: AssistantState) =>
   s.thread.messages.length === 0 &&
   (!s.thread.isLoading || s.threads.isLoading);
+
+type PendingFirstSend = {
+  localId: string;
+  serverId?: string;
+};
+
+function firstSendError(error: unknown): string {
+  return error instanceof Error && error.message
+    ? error.message
+    : "无法创建任务，请重试。";
+}
+
+function useFirstSendGate() {
+  const aui = useAui();
+  const localId = useAuiState((state) => state.threadListItem.id);
+  const status = useAuiState((state) => state.threadListItem.status);
+  const streamThreadId = useLangChainStream()?.threadId;
+  const inFlight = useRef<PendingFirstSend | undefined>(undefined);
+  const [pending, setPending] = useState<PendingFirstSend>();
+  const [error, setError] = useState<string>();
+
+  const intercept = useCallback(
+    (event: SyntheticEvent) => {
+      if (status !== "new" && inFlight.current === undefined) return;
+
+      event.preventDefault();
+      if (inFlight.current !== undefined) return;
+
+      const request = { localId };
+      inFlight.current = request;
+      setPending(request);
+      setError(undefined);
+
+      void aui
+        .threadListItem()
+        .initialize()
+        .then(({ remoteId, externalId }) => {
+          const ready = { localId, serverId: externalId ?? remoteId };
+          inFlight.current = ready;
+          setPending(ready);
+        })
+        .catch((reason: unknown) => {
+          inFlight.current = undefined;
+          setPending(undefined);
+          setError(firstSendError(reason));
+        });
+    },
+    [aui, localId, status],
+  );
+
+  useEffect(() => {
+    if (pending?.serverId === undefined) return;
+    if (pending.localId !== localId) {
+      inFlight.current = undefined;
+      setPending(undefined);
+      return;
+    }
+    if (streamThreadId !== pending.serverId) return;
+
+    aui.composer().send();
+    inFlight.current = undefined;
+    setPending(undefined);
+  }, [aui, localId, pending, streamThreadId]);
+
+  useEffect(() => {
+    setError(undefined);
+  }, [localId]);
+
+  return { error, intercept };
+}
 
 export const Thread: FC<ThreadProps> = ({
   components = EMPTY_COMPONENTS,
@@ -234,15 +311,25 @@ const Composer: FC<{
   modelSelector?: ReactNode;
   toolbar?: ReactNode;
 }> = ({ modelSelector, toolbar }) => {
+  const { error, intercept } = useFirstSendGate();
+
   return (
-    <ComposerPrimitive.Root className="aui-composer-root relative flex w-full flex-col">
+    <ComposerPrimitive.Root
+      onSubmit={intercept}
+      className="aui-composer-root relative flex w-full flex-col"
+    >
       <ComposerPrimitive.AttachmentDropzone render={<div data-slot="aui_composer-shell" className="border-border/60 data-[dragging=true]:border-ring focus-within:border-border dark:border-muted-foreground/15 dark:focus-within:border-muted-foreground/30 flex w-full flex-col gap-2 rounded-(--composer-radius) border bg-(--composer-bg) p-(--composer-padding) shadow-[0_4px_16px_-8px_rgba(0,0,0,0.08),0_1px_2px_rgba(0,0,0,0.04)] transition-[border-color,box-shadow] focus-within:shadow-[0_6px_24px_-8px_rgba(0,0,0,0.12),0_1px_2px_rgba(0,0,0,0.05)] data-[dragging=true]:border-dashed data-[dragging=true]:bg-[color-mix(in_oklab,var(--color-accent)_50%,var(--color-background))] dark:shadow-none" />}><ComposerAttachments /><ComposerPrimitive.Input
                       placeholder="输入消息..."
                       className="aui-composer-input placeholder:text-muted-foreground/80 max-h-32 min-h-10 w-full resize-none bg-transparent px-2.5 py-1 text-base outline-none"
                       rows={1}
                       autoFocus
                       aria-label="消息输入"
-                    /><ComposerAction modelSelector={modelSelector} toolbar={toolbar} /></ComposerPrimitive.AttachmentDropzone>
+                    /><ComposerAction modelSelector={modelSelector} toolbar={toolbar} onSend={intercept} /></ComposerPrimitive.AttachmentDropzone>
+      {error ? (
+        <p role="alert" className="mt-2 px-2 text-sm text-destructive">
+          {error}
+        </p>
+      ) : null}
     </ComposerPrimitive.Root>
   );
 };
@@ -277,7 +364,8 @@ export const ComposerActionRow: FC<{
 const ComposerAction: FC<{
   modelSelector?: ReactNode;
   toolbar?: ReactNode;
-}> = ({ modelSelector, toolbar }) => {
+  onSend: (event: SyntheticEvent) => void;
+}> = ({ modelSelector, toolbar, onSend }) => {
   const { controlsLocked } = useApprovalRuntime();
 
   return (
@@ -304,7 +392,7 @@ const ComposerAction: FC<{
             </AuiIf>
           </AuiIf>
           <AuiIf condition={(s) => !s.thread.isRunning && !controlsLocked}>
-            <ComposerPrimitive.Send render={<TooltipIconButton tooltip="发送" side="bottom" type="button" variant="default" size="icon" className="aui-composer-send size-7 rounded-full" aria-label="发送" />}><ArrowUpIcon className="aui-composer-send-icon size-4.5" /></ComposerPrimitive.Send>
+            <ComposerPrimitive.Send onClick={onSend} render={<TooltipIconButton tooltip="发送" side="bottom" type="button" variant="default" size="icon" className="aui-composer-send size-7 rounded-full" aria-label="发送" />}><ArrowUpIcon className="aui-composer-send-icon size-4.5" /></ComposerPrimitive.Send>
           </AuiIf>
           <AuiIf condition={(s) => s.thread.isRunning}>
             <ComposerPrimitive.Cancel render={<Button type="button" variant="default" size="icon" className="aui-composer-cancel size-7 rounded-full" aria-label="停止生成" />}><SquareIcon className="aui-composer-cancel-icon size-3.5 fill-current" /></ComposerPrimitive.Cancel>
