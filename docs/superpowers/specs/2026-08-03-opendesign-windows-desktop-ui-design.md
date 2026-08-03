@@ -22,11 +22,12 @@ OpenDesign 是面向建筑、结构和工程设计工作的跨软件 AI Cowork�
 ### 2.2 视觉和组件参考
 
 - Claude Community UI Kit：参考可折叠主导航、任务列表、聚焦式对话、复合输入器、思考状态、消息操作和 App 容器结构。
-- `shadcn/ui components with variables & Tailwind classes - Updated January 2026 (Community)`（Community 文件 `1342715840824755935`）：唯一的应用组件实例来源，用于 Button、Input Group、Textarea、Select、Dropdown Menu、Popover、Dialog、Alert Dialog、Tooltip、Separator 等组件。
-- `@shadcn/ui - Design System (Community)`（Community 文件 `1203061493325953101`）：用于核对 shadcn/ui 的基础规范、正文样式、命名和交互语义；不替代 `1342715840824755935` 中的应用组件实例。
+- `shadcn/ui components with variables & Tailwind classes - Updated January 2026 (Community)`（Community 文件 `1342715840824755935`）：提供变量、Tailwind class 对照和覆盖面广的新版 shadcn/ui 组件。
+- `Obra shadcn/ui kit community edition (1.6.0)`（Community 文件 `1514746685758799870`）：提供状态丰富、结构成熟的 shadcn/ui 组件和组件属性。
+- `@shadcn/ui - Design System (Community)`（Community 文件 `1203061493325953101`）：提供简洁的基础组件、正文样式、命名和交互语义参照。
 - `Lucide Icons`（Community 插件 `939567362549682242`）：所有产品图标统一使用 Lucide 语义、线宽和视觉尺寸。
 
-`Obra shadcn/ui kit community edition` 不属于本次设计资源，不导入其组件、变量、样式或图标。
+三个 shadcn/ui Community 文件都属于本次设计资源。每个组件族在检查视觉质量、变体覆盖、组件属性、Light/Dark 支持和可编辑性后择优选用；同一组件族只选一个来源，避免把不同库的 Button、Input 或 Dialog 状态混在一起。
 
 Claude 的商标、品牌橙色、Anthropic 字体、专有图形和文案不进入 OpenDesign 设计。
 
@@ -179,13 +180,20 @@ Light 与 Dark 分别提供可访问的 `success`、`warning`、`danger` 和 `in
 
 ### 8.1 直接复用
 
-- Community 文件 `1342715840824755935`：Button、Input Group、Textarea、Select、Dropdown Menu、Popover、Dialog、Alert Dialog、Tooltip、Separator，以及经检查适合 OpenDesign 的其他 shadcn/ui 组件。
-- Community 文件 `1203061493325953101`：基础规范、正文样式、命名和交互语义参照。
+- Community 文件 `1342715840824755935`：新版变量体系、Button、Input Group、Textarea、Select、Dropdown Menu、Popover、Dialog、Alert Dialog、Tooltip、Separator 等候选组件。
+- Community 文件 `1514746685758799870`：Obra 的 Button、Icon Button、Input、Textarea、Dialog、Alert Dialog、Tooltip、Skeleton 等状态丰富的候选组件。
+- Community 文件 `1203061493325953101`：简洁的 Button、Textarea、Dialog、Dropdown Menu、Tooltip、正文样式及基础交互候选。
 - Lucide Icons 插件 `939567362549682242`：导航、消息、面板、状态和工程软件活动图标。
 
 优先保持远程组件实例，不立即 detach。只有属性 API 或视觉模型与 OpenDesign 不兼容时，使用本地 wrapper component。
 
-不允许从 Obra shadcn/ui kit 导入或复制组件。若 Community 文件 `1342715840824755935` 缺少所需组件，先使用其现有 primitives 组合 OpenDesign 本地 wrapper，而不是改用 Obra。
+选择组件时遵循以下规则：
+
+1. 同一组件族只使用一个 Community 来源，例如所有 Button 状态来自同一个库。
+2. 优先选择具有完整 Default、Hover、Focus、Pressed、Disabled 和 Dark Mode 状态的组件。
+3. 当多个库同样完整时，优先选择视觉更克制、属性 API 更清晰且与 Claude 参考密度更接近的版本。
+4. 远程组件与 OpenDesign 信息架构不匹配时，保留远程实例并创建本地 wrapper；不为追求统一而批量 detach。
+5. 每个被选用的组件在 Components 页面标注来源文件和组件名称，便于后续替换或升级。
 
 ### 8.2 OpenDesign 本地组件
 
