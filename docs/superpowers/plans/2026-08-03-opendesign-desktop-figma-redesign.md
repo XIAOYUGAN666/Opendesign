@@ -19,7 +19,7 @@
 - Obra source file: `YuluzWgcf2p86APcaHFsVG`; the URL node `842:49174` is only an Accordion documentation entry, not the copy boundary.
 - Obra Community file: `1514746685758799870`.
 - Claude structural reference: `3SGacpfROj3tJ7dLwiQ3kv`; use only for desktop information hierarchy and spatial organization.
-- Start `UI Library` by duplicating the complete Obra file. If the active Figma capabilities cannot duplicate a whole Community file while preserving variables, styles, components, properties, and aliases, stop at Task 1 and ask the user to perform the duplicate; do not substitute a blank-file reconstruction.
+- Start `UI Library` by duplicating the complete Obra file. The Agent is authorized to complete duplication, publication, and Library enablement. Prefer an MCP capability when it preserves file-level resources; otherwise use the user's authenticated Figma interface in Microsoft Edge. If neither path can preserve variables, styles, components, properties, and aliases, stop with the exact technical blocker; do not substitute a blank-file reconstruction.
 - Before any `create_new_file` call, invoke `figma:figma-create-new-file`. Before every `use_figma` call, invoke `figma:figma-use`. Use `figma:figma-generate-library` for Library work and `figma:figma-generate-design` for product-screen composition.
 - Figma mutations are serial. Keep each mutation batch small enough to read back and undo independently; target no more than 10 logical mutations per call.
 - Do not detach Obra instances to create visually equivalent local duplicates. OpenDesign wrappers must retain nested Obra instances when composition is sufficient.
@@ -37,7 +37,7 @@
 - Use product terminology: 任务、连接器、工具操作、等待授权、继续任务、运行失败、任务标题、思考过程.
 - Mark Current and Proposed behaviors explicitly in Figma annotations.
 - Do not change application code, backend state, live tasks, connector processes, or user permissions while executing this plan.
-- The user performs Library publication, Library enablement in `Desktop UI UX`, and Library update acceptance manually.
+- The Agent publishes `UI Library` and enables it in `Desktop UI UX`; the final handoff teaches the user how to publish, enable, and accept Library updates manually later.
 
 ## Artifact Map
 
@@ -120,7 +120,7 @@ Initialize it with this exact shape before Task 1 completes:
 
 - Produces `sourceAudit`: `{ collections, variables, textStyles, effectStyles, components, componentSets, pages, externalDependencies }`
 - Produces `productBaseline`: `{ pages, variables, styles, components, children }`
-- Produces `duplicationCapability`: `agent-supported | user-required`
+- Produces `duplicationCapability`: `mcp-supported | browser-supported | unavailable`
 
 - [ ] **Step 1: Read the approved spec and execution prerequisites**
 
@@ -144,7 +144,7 @@ Initialize it with this exact shape before Task 1 completes:
 
 - [ ] **Step 6: Enforce the duplication gate**
 
-  If `duplicationCapability` is `user-required`, ask the user to duplicate the full Obra Community file and rename it `UI Library`, then pause. Do not create a blank substitute. If it is `agent-supported`, continue to Task 2.
+  If `duplicationCapability` is `mcp-supported` or `browser-supported`, use that path in Task 2. If it is `unavailable`, report the exact technical limitation and stop. Do not create a blank substitute.
 
 - [ ] **Step 7: Save preflight evidence**
 
@@ -574,30 +574,30 @@ Initialize it with this exact shape before Task 1 completes:
 
   Correct the failing Library item and rerun the specific structural readback and screenshot before setting `libraryAcceptance` to passed.
 
-### Task 12: Manual Library publication and consumption gate
+### Task 12: Publish Library and enable product consumption
 
 **Files:**
 
-- User action: publish `UI Library`
-- User action: enable `UI Library` in `Desktop UI UX`
-- Update after confirmation: `run-state.json`
+- Modify: published state of `UI Library`
+- Modify: enabled Library list of `Desktop UI UX`
+- Update: `run-state.json`
 
 **Interfaces:**
 
 - Consumes passed `libraryAcceptance`
 - Produces `libraryAvailableInProduct=true`
 
-- [ ] **Step 1: Present the Library audit to the user**
+- [ ] **Step 1: Prepare the publish record**
 
-  Report the `UI Library` URL, exact counts, external-dependency result, component-page screenshots, and remaining manual actions.
+  Record the `UI Library` URL, exact counts, external-dependency result, component-page screenshots, release title `OpenDesign UI Library 1.0`, and the current user authorization for publication.
 
-- [ ] **Step 2: Pause for manual publication**
+- [ ] **Step 2: Publish `UI Library`**
 
-  Ask the user to publish `UI Library` from their Education account. Do not attempt to publish, change team permissions, or accept terms on the user's behalf.
+  Publish the complete Library through a supported Figma MCP capability. If no such capability exists, use the authenticated Figma interface in Microsoft Edge to publish it. Do not change team members, seats, projects, permission levels, or billing settings.
 
-- [ ] **Step 3: Pause for product-file enablement**
+- [ ] **Step 3: Enable `UI Library` in `Desktop UI UX`**
 
-  Ask the user to enable the published Library in `Desktop UI UX`. Do not continue product composition until the user confirms completion.
+  Add the published `UI Library` to `Desktop UI UX` through a supported MCP capability or the authenticated Figma interface. Confirm the enabled library name and source file key before product composition.
 
 - [ ] **Step 4: Verify consumption read-only**
 
@@ -892,7 +892,7 @@ Initialize it with this exact shape before Task 1 completes:
 - [ ] `UI Library` contains 12 collections, 564 variables, 18 text styles, and 10 effects.
 - [ ] `UI Library` retains the complete Obra component system and has zero external design-system dependencies.
 - [ ] `UI Library` contains all approved OpenDesign reusable component domains.
-- [ ] The user, not the agent, publishes and enables the Library.
+- [ ] The Agent publishes and enables the Library without changing Figma team, seat, project, permission, or billing settings.
 - [ ] `Desktop UI UX` contains exactly 30 approved core frames: 15 Light and 15 Dark.
 - [ ] Every component-state board has Light and Dark coverage.
 - [ ] Task, Connector, and Task Management prototypes each have complete Light and Dark paths.

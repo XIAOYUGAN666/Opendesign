@@ -94,7 +94,7 @@ Library 规则：
 6. `Prototype / Task Management`
 7. `Explorations / Archive`
 
-发布 Library、在产品文件中启用 Library、接受 Library 更新和开发阶段同步由用户手动完成，不属于本次自动执行范围。
+本次执行由 Agent 复制、发布 `UI Library` 并在 `Desktop UI UX` 启用该 Library；最终交付会附上用户以后手动发布、启用和接受更新的维护步骤。
 
 ## 5. Obra 迁移范围
 
@@ -503,7 +503,7 @@ Server ID、Endpoint、版本、端口和低层元数据统一放入“高级信
 - 不设计当前后端没有权威数据来源的 Activity 或 Results 面板。
 - 不从 Claude 套件复制任何资产或设计系统元素。
 - 不在 `Desktop UI UX` 中重复 Library 变量。
-- 不自动替用户发布 Library、启用 Library 或接受 Library 更新。
+- 不替用户变更 Figma 团队成员、席位、项目权限或计费设置。
 - 不把 Knowledge/RAG、长期记忆、用户自管理 MCP、真实 RFEM E2E 等未完成能力描述为已完成。
 - 不在用户确认本文档之前准备 Figma 执行计划。
 
