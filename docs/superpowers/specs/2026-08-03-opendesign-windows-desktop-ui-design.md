@@ -1,13 +1,13 @@
 # OpenDesign Windows 桌面端 UI 设计规格
 
 Owner: OpenDesign Team
-Status: Proposed
+Status: Approved
 Date: 2026-08-03
 Deliverable: Figma 设计文件 `dCHqM2hehtRut3QYO4n4W7`
 
 ## 1. 目标
 
-重新设计 OpenDesign 的 Windows 桌面端 UI 与核心交互逻辑。设计以 Claude Desktop 的克制、聚焦式任务体验为交互参考，以 OpenDesign 的跨软件工程任务为产品主线，并使用两套已订阅的 shadcn/ui Community 资源与统一的 Lucide 图标语言构建可交付的 Figma 设计。
+重新设计 OpenDesign 的 Windows 桌面端 UI 与核心交互逻辑。设计以 Claude Desktop 的克制、聚焦式任务体验为交互参考，以 OpenDesign 的跨软件工程任务为产品主线，并使用三套已订阅的 shadcn/ui Community 资源与统一的 Lucide 图标语言构建可交付的 Figma 设计。
 
 本规格只定义产品界面与 Figma 交付，不参考或复刻当前前端源代码，也不要求现有实现结构限制设计方案。
 
