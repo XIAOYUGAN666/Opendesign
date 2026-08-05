@@ -1,16 +1,16 @@
 # Graph Report - Opendesign  (2026-07-31)
 
 ## Corpus Check
-- 638 files · ~521,072 words
+- 863 files · ~2,355,652 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 6928 nodes · 9931 edges · 568 communities (523 shown, 45 thin omitted)
-- Extraction: 94% EXTRACTED · 6% INFERRED · 0% AMBIGUOUS · INFERRED: 610 edges (avg confidence: 0.7)
+- 14041 nodes · 25944 edges · 795 communities (722 shown, 73 thin omitted)
+- Extraction: 94% EXTRACTED · 6% INFERRED · 0% AMBIGUOUS · INFERRED: 1454 edges (avg confidence: 0.76)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `b4f50e39`
+- Built from commit: `96500da8`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -34,7 +34,6 @@
 - [[_COMMUNITY_Final Interrupt PY|Final Interrupt PY]]
 - [[_COMMUNITY_AI SDK V6 Migration|AI SDK V6 Migration]]
 - [[_COMMUNITY_Fake Dynamic Tool|Fake Dynamic Tool]]
-- [[_COMMUNITY_Rfem Session|Rfem Session]]
 - [[_COMMUNITY_Process Supervisor RS|Process Supervisor RS]]
 - [[_COMMUNITY_Tool Inventory|Tool Inventory]]
 - [[_COMMUNITY_Persist Design System Project Folder|Persist Design System Project Folder]]
@@ -78,6 +77,7 @@
 - [[_COMMUNITY_Governance State|Governance State]]
 - [[_COMMUNITY_Community 62|Community 62]]
 - [[_COMMUNITY_Community 63|Community 63]]
+- [[_COMMUNITY_Community 64|Community 64]]
 - [[_COMMUNITY_Community 65|Community 65]]
 - [[_COMMUNITY_Fake Application|Fake Application]]
 - [[_COMMUNITY_Agent Runtime Context|Agent Runtime Context]]
@@ -342,6 +342,7 @@
 - [[_COMMUNITY_Community 372|Community 372]]
 - [[_COMMUNITY_Community 373|Community 373]]
 - [[_COMMUNITY_Community 374|Community 374]]
+- [[_COMMUNITY_Community 375|Community 375]]
 - [[_COMMUNITY_Community 376|Community 376]]
 - [[_COMMUNITY_Community 377|Community 377]]
 - [[_COMMUNITY_Community 378|Community 378]]
@@ -363,6 +364,7 @@
 - [[_COMMUNITY_Community 394|Community 394]]
 - [[_COMMUNITY_Community 395|Community 395]]
 - [[_COMMUNITY_Community 396|Community 396]]
+- [[_COMMUNITY_Community 398|Community 398]]
 - [[_COMMUNITY_Community 399|Community 399]]
 - [[_COMMUNITY_Community 400|Community 400]]
 - [[_COMMUNITY_Community 401|Community 401]]
@@ -439,6 +441,7 @@
 - [[_COMMUNITY_Community 475|Community 475]]
 - [[_COMMUNITY_Community 476|Community 476]]
 - [[_COMMUNITY_Community 477|Community 477]]
+- [[_COMMUNITY_Community 478|Community 478]]
 - [[_COMMUNITY_Community 479|Community 479]]
 - [[_COMMUNITY_Community 480|Community 480]]
 - [[_COMMUNITY_Community 481|Community 481]]
@@ -446,6 +449,7 @@
 - [[_COMMUNITY_Community 483|Community 483]]
 - [[_COMMUNITY_Community 484|Community 484]]
 - [[_COMMUNITY_Community 485|Community 485]]
+- [[_COMMUNITY_Community 486|Community 486]]
 - [[_COMMUNITY_Community 487|Community 487]]
 - [[_COMMUNITY_Community 488|Community 488]]
 - [[_COMMUNITY_Community 489|Community 489]]
@@ -492,8 +496,10 @@
 - [[_COMMUNITY_Community 531|Community 531]]
 - [[_COMMUNITY_Community 532|Community 532]]
 - [[_COMMUNITY_Community 533|Community 533]]
+- [[_COMMUNITY_Community 534|Community 534]]
 - [[_COMMUNITY_Community 535|Community 535]]
 - [[_COMMUNITY_Community 536|Community 536]]
+- [[_COMMUNITY_Community 537|Community 537]]
 - [[_COMMUNITY_Community 538|Community 538]]
 - [[_COMMUNITY_Community 539|Community 539]]
 - [[_COMMUNITY_Community 540|Community 540]]
@@ -505,6 +511,7 @@
 - [[_COMMUNITY_Community 546|Community 546]]
 - [[_COMMUNITY_Community 547|Community 547]]
 - [[_COMMUNITY_Community 548|Community 548]]
+- [[_COMMUNITY_Community 549|Community 549]]
 - [[_COMMUNITY_Community 550|Community 550]]
 - [[_COMMUNITY_Community 551|Community 551]]
 - [[_COMMUNITY_Community 552|Community 552]]
@@ -512,6 +519,7 @@
 - [[_COMMUNITY_Community 555|Community 555]]
 - [[_COMMUNITY_Community 556|Community 556]]
 - [[_COMMUNITY_Community 557|Community 557]]
+- [[_COMMUNITY_Community 558|Community 558]]
 - [[_COMMUNITY_Community 559|Community 559]]
 - [[_COMMUNITY_Community 560|Community 560]]
 - [[_COMMUNITY_Community 561|Community 561]]
@@ -524,30 +532,200 @@
 - [[_COMMUNITY_Community 569|Community 569]]
 - [[_COMMUNITY_Community 570|Community 570]]
 - [[_COMMUNITY_Community 571|Community 571]]
+- [[_COMMUNITY_Community 572|Community 572]]
+- [[_COMMUNITY_Community 573|Community 573]]
+- [[_COMMUNITY_Community 574|Community 574]]
+- [[_COMMUNITY_Community 575|Community 575]]
+- [[_COMMUNITY_Community 576|Community 576]]
+- [[_COMMUNITY_Community 577|Community 577]]
+- [[_COMMUNITY_Community 578|Community 578]]
+- [[_COMMUNITY_Community 579|Community 579]]
+- [[_COMMUNITY_Community 580|Community 580]]
+- [[_COMMUNITY_Community 581|Community 581]]
+- [[_COMMUNITY_Community 582|Community 582]]
+- [[_COMMUNITY_Community 583|Community 583]]
+- [[_COMMUNITY_Community 584|Community 584]]
+- [[_COMMUNITY_Community 585|Community 585]]
+- [[_COMMUNITY_Community 586|Community 586]]
+- [[_COMMUNITY_Community 587|Community 587]]
+- [[_COMMUNITY_Community 588|Community 588]]
+- [[_COMMUNITY_Community 589|Community 589]]
+- [[_COMMUNITY_Community 590|Community 590]]
+- [[_COMMUNITY_Community 591|Community 591]]
+- [[_COMMUNITY_Community 592|Community 592]]
+- [[_COMMUNITY_Community 593|Community 593]]
+- [[_COMMUNITY_Community 594|Community 594]]
+- [[_COMMUNITY_Community 595|Community 595]]
+- [[_COMMUNITY_Community 596|Community 596]]
+- [[_COMMUNITY_Community 597|Community 597]]
+- [[_COMMUNITY_Community 598|Community 598]]
+- [[_COMMUNITY_Community 599|Community 599]]
+- [[_COMMUNITY_Community 600|Community 600]]
+- [[_COMMUNITY_Community 601|Community 601]]
+- [[_COMMUNITY_Community 602|Community 602]]
+- [[_COMMUNITY_Community 603|Community 603]]
+- [[_COMMUNITY_Community 604|Community 604]]
+- [[_COMMUNITY_Community 605|Community 605]]
+- [[_COMMUNITY_Community 606|Community 606]]
+- [[_COMMUNITY_Community 607|Community 607]]
+- [[_COMMUNITY_Community 608|Community 608]]
+- [[_COMMUNITY_Community 609|Community 609]]
+- [[_COMMUNITY_Community 610|Community 610]]
+- [[_COMMUNITY_Community 611|Community 611]]
+- [[_COMMUNITY_Community 612|Community 612]]
+- [[_COMMUNITY_Community 613|Community 613]]
+- [[_COMMUNITY_Community 614|Community 614]]
+- [[_COMMUNITY_Community 615|Community 615]]
+- [[_COMMUNITY_Community 616|Community 616]]
+- [[_COMMUNITY_Community 617|Community 617]]
+- [[_COMMUNITY_Community 618|Community 618]]
+- [[_COMMUNITY_Community 619|Community 619]]
+- [[_COMMUNITY_Community 620|Community 620]]
+- [[_COMMUNITY_Community 621|Community 621]]
+- [[_COMMUNITY_Community 622|Community 622]]
+- [[_COMMUNITY_Community 623|Community 623]]
+- [[_COMMUNITY_Community 624|Community 624]]
+- [[_COMMUNITY_Community 625|Community 625]]
+- [[_COMMUNITY_Community 626|Community 626]]
+- [[_COMMUNITY_Community 627|Community 627]]
+- [[_COMMUNITY_Community 628|Community 628]]
+- [[_COMMUNITY_Community 629|Community 629]]
+- [[_COMMUNITY_Community 630|Community 630]]
+- [[_COMMUNITY_Community 631|Community 631]]
+- [[_COMMUNITY_Community 632|Community 632]]
+- [[_COMMUNITY_Community 633|Community 633]]
+- [[_COMMUNITY_Community 634|Community 634]]
+- [[_COMMUNITY_Community 635|Community 635]]
+- [[_COMMUNITY_Community 636|Community 636]]
+- [[_COMMUNITY_Community 637|Community 637]]
+- [[_COMMUNITY_Community 638|Community 638]]
+- [[_COMMUNITY_Community 639|Community 639]]
+- [[_COMMUNITY_Community 640|Community 640]]
+- [[_COMMUNITY_Community 641|Community 641]]
+- [[_COMMUNITY_Community 642|Community 642]]
+- [[_COMMUNITY_Community 643|Community 643]]
+- [[_COMMUNITY_Community 644|Community 644]]
+- [[_COMMUNITY_Community 645|Community 645]]
+- [[_COMMUNITY_Community 646|Community 646]]
+- [[_COMMUNITY_Community 647|Community 647]]
+- [[_COMMUNITY_Community 648|Community 648]]
+- [[_COMMUNITY_Community 649|Community 649]]
+- [[_COMMUNITY_Community 650|Community 650]]
+- [[_COMMUNITY_Community 651|Community 651]]
+- [[_COMMUNITY_Community 652|Community 652]]
+- [[_COMMUNITY_Community 653|Community 653]]
+- [[_COMMUNITY_Community 654|Community 654]]
+- [[_COMMUNITY_Community 655|Community 655]]
+- [[_COMMUNITY_Community 656|Community 656]]
+- [[_COMMUNITY_Community 657|Community 657]]
+- [[_COMMUNITY_Community 658|Community 658]]
+- [[_COMMUNITY_Community 659|Community 659]]
+- [[_COMMUNITY_Community 660|Community 660]]
+- [[_COMMUNITY_Community 661|Community 661]]
+- [[_COMMUNITY_Community 662|Community 662]]
+- [[_COMMUNITY_Community 663|Community 663]]
+- [[_COMMUNITY_Community 664|Community 664]]
+- [[_COMMUNITY_Community 665|Community 665]]
+- [[_COMMUNITY_Community 666|Community 666]]
+- [[_COMMUNITY_Community 667|Community 667]]
+- [[_COMMUNITY_Community 668|Community 668]]
+- [[_COMMUNITY_Community 669|Community 669]]
+- [[_COMMUNITY_Community 670|Community 670]]
+- [[_COMMUNITY_Community 671|Community 671]]
+- [[_COMMUNITY_Community 672|Community 672]]
+- [[_COMMUNITY_Community 673|Community 673]]
+- [[_COMMUNITY_Community 674|Community 674]]
+- [[_COMMUNITY_Community 675|Community 675]]
+- [[_COMMUNITY_Community 676|Community 676]]
+- [[_COMMUNITY_Community 677|Community 677]]
+- [[_COMMUNITY_Community 678|Community 678]]
+- [[_COMMUNITY_Community 680|Community 680]]
+- [[_COMMUNITY_Community 682|Community 682]]
+- [[_COMMUNITY_Community 683|Community 683]]
+- [[_COMMUNITY_Community 684|Community 684]]
+- [[_COMMUNITY_Community 685|Community 685]]
+- [[_COMMUNITY_Community 686|Community 686]]
+- [[_COMMUNITY_Community 691|Community 691]]
+- [[_COMMUNITY_Community 692|Community 692]]
+- [[_COMMUNITY_Community 693|Community 693]]
+- [[_COMMUNITY_Community 694|Community 694]]
+- [[_COMMUNITY_Community 695|Community 695]]
+- [[_COMMUNITY_Community 696|Community 696]]
+- [[_COMMUNITY_Community 697|Community 697]]
+- [[_COMMUNITY_Community 700|Community 700]]
+- [[_COMMUNITY_Community 701|Community 701]]
+- [[_COMMUNITY_Community 702|Community 702]]
+- [[_COMMUNITY_Community 703|Community 703]]
+- [[_COMMUNITY_Community 704|Community 704]]
+- [[_COMMUNITY_Community 705|Community 705]]
+- [[_COMMUNITY_Community 707|Community 707]]
+- [[_COMMUNITY_Community 709|Community 709]]
+- [[_COMMUNITY_Community 710|Community 710]]
+- [[_COMMUNITY_Community 711|Community 711]]
+- [[_COMMUNITY_Community 712|Community 712]]
+- [[_COMMUNITY_Community 713|Community 713]]
+- [[_COMMUNITY_Community 714|Community 714]]
+- [[_COMMUNITY_Community 715|Community 715]]
+- [[_COMMUNITY_Community 716|Community 716]]
+- [[_COMMUNITY_Community 717|Community 717]]
+- [[_COMMUNITY_Community 718|Community 718]]
+- [[_COMMUNITY_Community 719|Community 719]]
+- [[_COMMUNITY_Community 720|Community 720]]
+- [[_COMMUNITY_Community 721|Community 721]]
+- [[_COMMUNITY_Community 723|Community 723]]
+- [[_COMMUNITY_Community 724|Community 724]]
+- [[_COMMUNITY_Community 725|Community 725]]
+- [[_COMMUNITY_Community 726|Community 726]]
+- [[_COMMUNITY_Community 736|Community 736]]
+- [[_COMMUNITY_Community 737|Community 737]]
+- [[_COMMUNITY_Community 739|Community 739]]
+- [[_COMMUNITY_Community 740|Community 740]]
+- [[_COMMUNITY_Community 741|Community 741]]
+- [[_COMMUNITY_Community 742|Community 742]]
+- [[_COMMUNITY_Community 743|Community 743]]
+- [[_COMMUNITY_Community 744|Community 744]]
+- [[_COMMUNITY_Community 745|Community 745]]
+- [[_COMMUNITY_Community 747|Community 747]]
+- [[_COMMUNITY_Community 749|Community 749]]
+- [[_COMMUNITY_Community 751|Community 751]]
+- [[_COMMUNITY_Community 752|Community 752]]
+- [[_COMMUNITY_Community 753|Community 753]]
+- [[_COMMUNITY_Community 754|Community 754]]
+- [[_COMMUNITY_Community 755|Community 755]]
+- [[_COMMUNITY_Community 756|Community 756]]
+- [[_COMMUNITY_Community 757|Community 757]]
+- [[_COMMUNITY_Community 758|Community 758]]
+- [[_COMMUNITY_Community 759|Community 759]]
+- [[_COMMUNITY_Community 768|Community 768]]
+- [[_COMMUNITY_Community 770|Community 770]]
+- [[_COMMUNITY_Community 771|Community 771]]
+- [[_COMMUNITY_Community 772|Community 772]]
+- [[_COMMUNITY_Community 773|Community 773]]
+- [[_COMMUNITY_Community 774|Community 774]]
 
 ## God Nodes (most connected - your core abstractions)
-1. `cn()` - 145 edges
-2. `ApprovalPolicyMiddleware` - 37 edges
-3. `create_app()` - 37 edges
-4. `RFEM MCP 执行与控制面加固设计` - 35 edges
-5. `AgentRuntimeContext` - 30 edges
-6. `WorkerRequest` - 30 edges
-7. `RuntimeMCPToolsMiddleware` - 29 edges
-8. `OpenDesign 双轴上下文工程设计` - 29 edges
-9. `ModelEnvironment` - 27 edges
-10. `RfemScriptRunner` - 27 edges
+1. `_()` - 438 edges
+2. `cn()` - 145 edges
+3. `invoke()` - 115 edges
+4. `push()` - 99 edges
+5. `call()` - 85 edges
+6. `get()` - 78 edges
+7. `_callState()` - 76 edges
+8. `_err()` - 70 edges
+9. `push()` - 63 edges
+10. `beginWork()` - 63 edges
 
 ## Surprising Connections (you probably didn't know these)
+- `emitWorkspaceWidth()` --calls--> `act()`  [INFERRED]
+  apps/desktop-host/src/test/AssistantShell.test.tsx → .playwright-cli/traces/resources/40fba45231ea5a5b41c3d09bd829186638c95068.js
+- `ToolPolicyControl()` --calls--> `useRef()`  [INFERRED]
+  apps/desktop-host/src/plugins/PluginDetailsView.tsx → .playwright-cli/traces/resources/40fba45231ea5a5b41c3d09bd829186638c95068.js
+- `expectBefore()` --calls--> `expect()`  [INFERRED]
+  apps/desktop-host/src/test/threadMessageActions.test.tsx → .playwright-cli/traces/resources/b73591fa8a013327b9f132a57eba4825e094af29.js
 - `Inline Tool Approval` --semantically_similar_to--> `Tool Execution Approval`  [INFERRED] [semantically similar]
   .superpowers/brainstorm/manual-13980-1782047311/content/mcp-assistant-ui-component-map-cn.html → .agents/skills/update/references/ai-sdk-v6.md
 - `Codex UI UX Design Intelligence` --semantically_similar_to--> `Gemini UI UX Design Intelligence`  [INFERRED] [semantically similar]
   .codex/skills/ui-ux-pro-max/SKILL.md → .gemini/skills/ui-ux-pro-max/SKILL.md
-- `Software Execute Policy` --conceptually_related_to--> `Risk Policy Panel`  [INFERRED]
-  apps/agent-server/app/agent/policy/defaults.yaml → .superpowers/brainstorm/manual-13980-1782047311/content/mcp-ui-settings-detail-cn.html
-- `Software Export Policy` --conceptually_related_to--> `Risk Policy Panel`  [INFERRED]
-  apps/agent-server/app/agent/policy/defaults.yaml → .superpowers/brainstorm/manual-13980-1782047311/content/mcp-ui-settings-detail-cn.html
-- `Software Write Policy` --conceptually_related_to--> `Risk Policy Panel`  [INFERRED]
-  apps/agent-server/app/agent/policy/defaults.yaml → .superpowers/brainstorm/manual-13980-1782047311/content/mcp-ui-settings-detail-cn.html
 
 ## Import Cycles
 - 1-file cycle: `apps/desktop-host/src-tauri/src/services/process_tree.rs -> apps/desktop-host/src-tauri/src/services/process_tree.rs`
@@ -575,15 +753,15 @@
 - **RFEM Provider Desktop Integration** — specs_2026_06_21_dlubal_rfem_mcp_composer_ui_design_rfem_mcp_composer_design, plans_2026_06_21_dlubal_rfem_mcp_composer_ui_implementation_rfem_mcp_composer_implementation_plan, plans_2026_06_22_claude_style_navigation_plugin_management_implementation_plugin_catalog_workspace, dlubal_rfem_readme_dlubal_rfem_mcp_server [INFERRED 0.85]
 - **Capability Governance Platform Migration** — specs_2026_06_23_agent_harness_governance_platform_design_governance_platform_design, plans_2026_06_23_agent_harness_governance_platform_foundation_implementation_governance_platform_foundation_plan, plans_2026_06_23_desktop_capability_manager_runtime_state_implementation_desktop_capability_manager_plan, plans_2026_06_24_agent_harness_governance_platform_target_architecture_completion_governance_target_completion_plan [EXTRACTED 1.00]
 
-## Communities (568 total, 45 thin omitted)
+## Communities (795 total, 73 thin omitted)
 
 ### Community 0 - "Capability Manager Provider TSX"
-Cohesion: 0.08
-Nodes (17): AdapterOptions, createAgentServerThreadListAdapter(), mapThread(), RemoteThreadMetadata, ThreadsClient, deriveThreadTitle(), isThreadUnread(), readThreadCatalogCustom() (+9 more)
+Cohesion: 0.05
+Nodes (33): ActiveThreadRuntimeLifecycle(), AdapterOptions, createAgentServerThreadListAdapter(), mapThread(), RemoteThreadMetadata, ThreadsClient, deriveThreadTitle(), isThreadUnread() (+25 more)
 
 ### Community 1 - "Swarm Scripts TS"
 Cohesion: 0.07
-Nodes (58): buildBatchPrompt(), clampBatchSize(), createBatches(), formatValue(), renderItemsBlock(), renderTaskBlock(), resolveBatchGroups(), unpackBatchResults() (+50 more)
+Nodes (57): buildBatchPrompt(), clampBatchSize(), createBatches(), formatValue(), renderItemsBlock(), renderTaskBlock(), resolveBatchGroups(), unpackBatchResults() (+49 more)
 
 ### Community 2 - "CN"
 Cohesion: 0.07
@@ -594,8 +772,8 @@ Cohesion: 0.06
 Nodes (35): 10. 文档更新, 11. 明确禁止与非目标, 12. 验收标准, 1. 文档权威性与范围, 2. 摘要与核心决策, 3.1 当前主题行为, 3.2 当前设置入口与浮层能力, 3.3 用户可见目标 (+27 more)
 
 ### Community 4 - "Thread TSX"
-Cohesion: 0.06
-Nodes (34): errorMessage(), ThreadRuntimeStatus(), AttachmentPreview(), AttachmentPreviewDialog(), AttachmentPreviewProps, AttachmentThumb(), AttachmentUI(), ComposerAddAttachment() (+26 more)
+Cohesion: 0.04
+Nodes (35): errorMessage(), ThreadRuntimeStatus(), BANG, Blink, CHECK, CROSS, DOT_INDEXES, DotMatrix() (+27 more)
 
 ### Community 5 - "Windows Desktop Agent Core Loop"
 Cohesion: 0.18
@@ -615,23 +793,23 @@ Nodes (44): Agent Server, Agent Server 测试, Deep Agents 与 assistant-ui 前�
 
 ### Community 9 - "Result"
 Cohesion: 0.05
-Nodes (42): test_canary_params_preserve_context_first_contract(), test_reviewer_uses_dedicated_v4_flash_json_mode(), test_agent_limits_repeated_subagent_delegation_and_model_calls(), test_task_limit_returns_control_to_parent_after_one_delegation(), ToolCallingFakeModel, test_create_model_uses_fixed_catalog_kwargs_and_provider_key(), test_deepseek_reasoning_effort_is_validated(), test_deepseek_rejects_unsupported_reasoning_effort() (+34 more)
+Nodes (49): test_canary_params_preserve_context_first_contract(), test_reviewer_uses_dedicated_v4_flash_json_mode(), test_agent_limits_repeated_subagent_delegation_and_model_calls(), test_create_model_uses_fixed_catalog_kwargs_and_provider_key(), test_deepseek_reasoning_effort_is_validated(), test_deepseek_rejects_unsupported_reasoning_effort(), test_missing_selection_falls_back_to_bootstrap_model(), test_model_environment_reads_both_fixed_agent_provider_keys() (+41 more)
 
 ### Community 10 - "Assistant UI Runtime System"
 Cohesion: 0.10
-Nodes (22): A2A Runtime, A2A Task and Artifacts, AG-UI Event Stream, AG-UI Runtime, Legacy AI SDK Runtimes, Custom Backend Runtime Choice, DevTools Modal and Frame, assistant-ui Runtime DevTools (+14 more)
+Nodes (22): A2A Runtime, A2A Task and Artifacts, AG-UI Event Stream, AG-UI Runtime, AI SDK v6 Runtime, AssistantChatTransport, Frontend Tool Forwarding, Legacy AI SDK Runtimes (+14 more)
 
 ### Community 11 - "ANY"
-Cohesion: 0.12
+Cohesion: 0.13
 Nodes (5): AsyncQueue, CatalogThread, RecordingAgentServerAdapter, RuntimeSnapshot, WireEvent
 
 ### Community 12 - "Path BUF"
-Cohesion: 0.10
-Nodes (31): start_agent_server(), list_plugins(), McpServerLogEntry, McpServerProcess, McpServerUninstallResult, McpVisibleTool, McpVisibleToolsSnapshot, PluginCatalogEntry (+23 more)
+Cohesion: 0.07
+Nodes (28): start_agent_server(), clear_mcp_server_logs(), McpServerLogEntry, McpServerProcess, McpServerUninstallResult, McpVisibleTool, McpVisibleToolsSnapshot, PluginCatalogEntry (+20 more)
 
 ### Community 13 - "Workflow Profile Schema Json"
-Cohesion: 0.27
-Nodes (8): ApprovalExecutionStatus, ApprovalToolStatusProjection, exactOne(), executionFromRaw(), projectApprovalToolStatus(), RawToolStatus, sanitizedReason(), status()
+Cohesion: 0.01
+Nodes (188): addLangChainErrorFields(), annotationQueues(), applyCollectors(), applyCoreContentDelta(), applyCoreEventDelta(), assembledMessageToBaseMessage(), assembledToBaseMessage(), #assembleMessage() (+180 more)
 
 ### Community 14 - "Tool Error Policy Middleware"
 Cohesion: 0.09
@@ -639,7 +817,7 @@ Nodes (22): Composer search toggle, Dependencies, Dynamic tool selection middlew
 
 ### Community 15 - "Model Selector TSX"
 Cohesion: 0.05
-Nodes (42): supportedReasoningEffort(), DEFAULT_EFFORT_OPTIONS, getModelEfforts(), ModelIcon(), ModelSelector, ModelSelectorComponent, ModelSelectorContent(), ModelSelectorContentProps (+34 more)
+Nodes (41): supportedReasoningEffort(), DEFAULT_EFFORT_OPTIONS, getModelEfforts(), ModelIcon(), ModelSelector, ModelSelectorComponent, ModelSelectorContent(), ModelSelectorContentProps (+33 more)
 
 ### Community 16 - "Final Interrupt PY"
 Cohesion: 0.27
@@ -653,17 +831,13 @@ Nodes (17): Composer Tooling Component Map, Inline Tool Approval, MCP Composer T
 Cohesion: 0.07
 Nodes (32): create_source_cad_server(), create_target_analysis_server(), main(), Two local FastMCP servers used only by Context v1 tests and trace probes., _source_payload(), _TargetState, Emit one redacted record for each non-health MCP tool invocation., ToolAuditMiddleware (+24 more)
 
-### Community 19 - "Rfem Session"
-Cohesion: 0.25
-Nodes (16): find_dlubal_exe(), default_mcp_config_path(), Path, test_process_environment_overrides_env_file(), test_project_declares_rfem_6_14_0013_dlubal_api_dependency(), test_project_uses_patched_fastmcp_3_dependency(), test_rfem_install_fallback_uses_numeric_natural_sort(), test_settings_exposes_only_rfem_runtime_configuration() (+8 more)
-
 ### Community 20 - "Process Supervisor RS"
 Cohesion: 0.10
-Nodes (38): AsyncMutex, Child, Debug, Formatter, HashMap, R, agent_server_addr(), agent_server_child() (+30 more)
+Nodes (38): AsyncMutex, Child, Debug, HashMap, R, agent_server_addr(), agent_server_child(), agent_server_command() (+30 more)
 
 ### Community 21 - "Tool Inventory"
-Cohesion: 0.14
-Nodes (14): Secure MCP Token Storage, Contents, defineConnector, Imperative API, Imports, MCP Connector, MCP manager setup, MCP Storage Backends (+6 more)
+Cohesion: 0.09
+Nodes (22): Secure MCP Token Storage, Contents, defineConnector, Imperative API, Imports, MCP Connector, MCP manager setup, MCP Storage Backends (+14 more)
 
 ### Community 22 - "Persist Design System Project Folder"
 Cohesion: 0.09
@@ -674,8 +848,8 @@ Cohesion: 0.17
 Nodes (19): resolve_rfem_runtime_from(), chooses_rfem_mcp_python_and_package_env(), configuration_check_accepts_legacy_install_config_ini_from_rfem_exe_path(), configuration_check_accepts_local_app_data_config_ini(), configuration_check_accepts_process_override_or_env_file_key(), configuration_check_ignores_dlubal_api_key_env(), configuration_check_reports_actionable_missing_key_without_file_contents(), fake_initialize_response() (+11 more)
 
 ### Community 24 - "Project Area"
-Cohesion: 0.18
-Nodes (13): names(), Read test MCP status., Represent a Deep Agents built-in tool name in tests., read_status(), test_runtime_tool_selection_middleware_calls_handler_with_filtered_tools(), test_select_runtime_tools_accepts_dict_runtime_context(), test_select_runtime_tools_hides_web_search_by_default(), test_select_runtime_tools_keeps_web_search_when_enabled() (+5 more)
+Cohesion: 0.01
+Nodes (158): markdownLineEndingOrSpace(), all(), all$1(), assertCompiler(), assertDone(), assertNode(), assertParser(), assertUnfrozen() (+150 more)
 
 ### Community 25 - "Persist Design System Project Folder"
 Cohesion: 0.09
@@ -706,8 +880,8 @@ Cohesion: 0.07
 Nodes (26): Agent Server, Desktop Host, Execution Handoff, File Map, Final Verification Checklist, Global Constraints, Locked Official References, OpenDesign Claude 对齐工具审批实施计划 (+18 more)
 
 ### Community 32 - "Lang Graph Threads TS"
-Cohesion: 0.05
-Nodes (38): _import_agent_module(), test_agent_is_compiled_once_when_its_module_loads(), test_agent_module_does_not_expose_custom_observability_shim(), test_native_tools_are_empty_without_tavily_api_key(), test_native_tools_only_include_web_search_with_tavily_api_key(), test_web_search_requires_tavily_api_key(), test_web_search_uses_fixed_tavily_options(), _assemble_params() (+30 more)
+Cohesion: 0.07
+Nodes (30): _import_agent_module(), test_agent_is_compiled_once_when_its_module_loads(), test_agent_module_does_not_expose_custom_observability_shim(), test_native_tools_are_empty_without_tavily_api_key(), test_native_tools_only_include_web_search_with_tavily_api_key(), test_web_search_requires_tavily_api_key(), test_web_search_uses_fixed_tavily_options(), _assemble_params() (+22 more)
 
 ### Community 33 - "Tool Inventory Item"
 Cohesion: 0.13
@@ -718,8 +892,8 @@ Cohesion: 0.18
 Nodes (10): Agent Server, Canary Runs, Desktop Host Rust, Desktop Renderer, LangChain OSS 主线本地 MVP 证据, RFEM MCP Package, 文档更新记录, 旧主线硬删除记录 (+2 more)
 
 ### Community 35 - "Assistant UI Primitives"
-Cohesion: 0.14
-Nodes (18): assistant-ui Primitives, Branch Picker, Children Render Functions, Common Gotchas, Conditional Rendering, Custom Thread Example, Import, Message Parts (children render function) (+10 more)
+Cohesion: 0.09
+Nodes (26): assistant-ui Primitives, Branch Picker, Children Render Functions, Common Gotchas, Conditional Rendering, Custom Thread Example, Import, Message Parts (children render function) (+18 more)
 
 ### Community 36 - "Software Workflows PY"
 Cohesion: 0.05
@@ -730,8 +904,8 @@ Cohesion: 0.08
 Nodes (24): compilerOptions, allowJs, allowSyntheticDefaultImports, baseUrl, esModuleInterop, forceConsistentCasingInFileNames, ignoreDeprecations, isolatedModules (+16 more)
 
 ### Community 38 - "Community 38"
-Cohesion: 0.11
-Nodes (24): ACTION_LABELS, ApprovalCard(), actionRequestsFrom(), ApprovalAction, ApprovalDecision, ApprovalProjection, ApprovalRecoveryError, arrayProperty() (+16 more)
+Cohesion: 0.09
+Nodes (30): actionRequestsFrom(), ApprovalAction, ApprovalDecision, ApprovalProjection, ApprovalRecoveryError, arrayProperty(), buildResumeSubmission(), checkpointIdentity() (+22 more)
 
 ### Community 39 - "Community 39"
 Cohesion: 0.22
@@ -778,12 +952,12 @@ Cohesion: 0.15
 Nodes (15): BM25, detect_domain(), _load_csv(), Lowercase, split, remove punctuation, filter short words, Build BM25 index from documents, Score all documents against query, Load CSV and return list of dicts, Core search function using BM25 (+7 more)
 
 ### Community 51 - "Provider Process Spec"
-Cohesion: 0.13
-Nodes (21): agentRunConfig(), AgentRunConfigInput, AgentRuntimeContextConfig, agentRuntimeContextFromRunConfig(), ApprovalMode, isApprovalMode(), isModelId(), isReasoningEffort() (+13 more)
+Cohesion: 0.04
+Nodes (54): ApprovalModeSelector(), useApprovalRuntime(), agentRunConfig(), AgentRunConfigInput, AgentRuntimeContextConfig, agentRuntimeContextFromRunConfig(), ApprovalMode, isApprovalMode() (+46 more)
 
 ### Community 52 - "Tool Contracts Schemas Trace Contract"
 Cohesion: 0.08
-Nodes (31): ApprovalApiClient, createApprovalApi(), DefaultModeRead, isRecord(), parseEvaluation(), parseResolution(), parseTaskGrant(), SETTINGS_NAMESPACE (+23 more)
+Nodes (30): ApprovalApiClient, createApprovalApi(), DefaultModeRead, isRecord(), parseEvaluation(), parseResolution(), parseTaskGrant(), SETTINGS_NAMESPACE (+22 more)
 
 ### Community 53 - "Tool Contracts Schemas Trace Contract"
 Cohesion: 0.06
@@ -802,8 +976,8 @@ Cohesion: 0.15
 Nodes (12): Gate 1：Agent Server 主线, Gate 2：assistant-ui Runtime, Gate 3：MCP 边界, Gate 4：清理与证据, LangChain OSS 主线计划索引实施计划, 任务 1：执行前确认拆分, 执行顺序, 自检 (+4 more)
 
 ### Community 57 - "Tool Fallback TSX"
-Cohesion: 0.12
-Nodes (12): ReasoningEffort, MODEL_GROUPS, MODEL_SELECTOR_MODELS, ModelProvider, PROVIDER_ORDER, PROVIDERS, ThreadModelSelectorMenu(), ThreadModelSelectorMenuProps (+4 more)
+Cohesion: 0.02
+Nodes (116): accumulateEnterLeaveListenersForEvent(), accumulateOrCreateContinuousQueuedReplayableEvent(), accumulateTwoPhaseListeners(), acquireSingletonInstance(), addTrappedEventListener(), assertIsMounted(), attemptExplicitHydrationTarget(), attemptReplayContinuousQueuedEvent() (+108 more)
 
 ### Community 58 - "Rfem Object Service"
 Cohesion: 0.06
@@ -818,20 +992,24 @@ Cohesion: 0.12
 Nodes (15): params 目录总体约定, 任务 0：params README 与子包 `__init__.py` 逻辑迁移, 任务 1：前端 runtime context 透传能力确认, 任务 2：后端无 fallback 的红灯测试, 任务 3：前端初始选择和 runtime context 数据形态的红灯测试, 任务 4：后端 settings 移除运行时默认模型, 任务 5：后端模型解析和 `@wrap_model_call` middleware, 任务 6：前端模型目录、选择器和 runtime context 发送 (+7 more)
 
 ### Community 62 - "Community 62"
-Cohesion: 0.09
-Nodes (27): agentServerClient, agentServerThreadListAdapter, RuntimeProvider(), AppLocation, AppNavigationContext, AppNavigationContextValue, AppNavigationProvider(), initialState (+19 more)
+Cohesion: 0.04
+Nodes (46): ACTION_LABELS, ApprovalCard(), ApprovalDraftDecision, ApprovalScopeAction, AssistantShell(), RuntimeProvider(), useMcpServerManager(), McpStatusBadge() (+38 more)
 
 ### Community 63 - "Community 63"
 Cohesion: 0.22
 Nodes (8): Architecture Decision Records, 何时创建, 命名, 格式, OpenDesign Change Record, Current-State Documentation Precedence, Documentation Governance, Documentation Update Playbook
 
+### Community 64 - "Community 64"
+Cohesion: 0.20
+Nodes (5): assistant-ui Copilots, Common Gotchas, Orientation, References, Related Skills
+
 ### Community 65 - "Community 65"
-Cohesion: 0.13
-Nodes (11): BTreeMap, Send, McpServerHealthSpec, McpServerInstallResult, McpServerLaunchSpec, McpServerProcessSpec, McpServerRuntimeAdapter, run_mcp_server_process_check() (+3 more)
+Cohesion: 0.14
+Nodes (9): Send, McpServerHealthSpec, McpServerInstallResult, McpServerLaunchSpec, McpServerProcessSpec, McpServerRuntimeAdapter, Sync, FakeMcpServerAdapter (+1 more)
 
 ### Community 67 - "Fake Application"
-Cohesion: 0.06
-Nodes (48): ApprovalModeSelectorView(), labelFor(), cn(), Avatar(), AvatarBadge(), AvatarFallback(), AvatarGroup(), AvatarGroupCount() (+40 more)
+Cohesion: 0.03
+Nodes (91): ApprovalModeSelectorView(), labelFor(), AttachmentPreview(), AttachmentPreviewDialog(), AttachmentPreviewProps, AttachmentThumb(), AttachmentUI(), ComposerAddAttachment() (+83 more)
 
 ### Community 68 - "Agent Runtime Context"
 Cohesion: 0.33
@@ -850,8 +1028,8 @@ Cohesion: 0.10
 Nodes (20): Agent System Four-Layer Triage Implementation Plan, Cleanup Acceptance Criteria, Current Baseline, Defer, Delete Or Disable First, Execution Order After Approval, Four-Layer Target, Keep (+12 more)
 
 ### Community 72 - "Community 72"
-Cohesion: 0.13
-Nodes (13): ApprovalModeSelector(), useApprovalRuntime(), ThreadModelSelector(), ComposerAction(), ApprovalProbe(), mocks, AssistantRunConfig, ComposerToolBar() (+5 more)
+Cohesion: 0.04
+Nodes (162): aaInnerLoop(), aaObtainFormattingElementEntry(), aaObtainFurthestBlock(), aaRecreateElementFromEntry(), aaReplaceFormattingElement(), addressEndTagInBody(), addressStartTagInBody(), adjustTokenMathMLAttrs() (+154 more)
 
 ### Community 73 - "Community 73"
 Cohesion: 0.20
@@ -866,32 +1044,32 @@ Cohesion: 0.06
 Nodes (35): 10. “目录历史”与“消息历史”的边界, 11. UI 行为, 12.1 错误语义, 12.2 并发语义, 12.3 实验性接缝治理, 12. 错误、并发与兼容性, 13. 文件边界, 14.1 适配层合同测试 (+27 more)
 
 ### Community 77 - "Runtime Provider TSX"
-Cohesion: 0.14
-Nodes (29): candidate(), native_control_plane_tool(), Native control-plane test tool., Review, test_auto_degraded_still_allows_read_only_without_reviewer(), test_mode_matrix(), test_reserved_action_uses_agent_owned_metadata_only(), test_reviewer_results_map_to_evaluation_and_failure_streak() (+21 more)
+Cohesion: 0.11
+Nodes (34): candidate(), native_control_plane_tool(), Native control-plane test tool., Review, test_auto_degraded_still_allows_read_only_without_reviewer(), test_mode_matrix(), test_reserved_action_uses_agent_owned_metadata_only(), test_reviewer_results_map_to_evaluation_and_failure_streak() (+26 more)
 
 ### Community 80 - "Community 80"
 Cohesion: 0.07
 Nodes (25): Learning Record Format, Numbering, Optional sections, Supersession, Template, What does _not_ qualify, When to write a learning record, MISSION.md Format (+17 more)
 
 ### Community 81 - "Community 81"
-Cohesion: 0.20
-Nodes (8): Contents, Imports, MCP config UI, McpAddFormPrimitive, MCPConnectionState, McpManagerPrimitive, McpServerPrimitive, Reading server state
+Cohesion: 0.02
+Nodes (15): contextListener(), easeVarying(), easeVarying_default(), filter_default(), filter_default$1(), interrupt_default(), interrupt_default$1(), matcher_default() (+7 more)
 
 ### Community 83 - "Tauri Conf Json"
 Cohesion: 0.13
 Nodes (14): app, windows, build, beforeBuildCommand, beforeDevCommand, devUrl, frontendDist, bundle (+6 more)
 
 ### Community 84 - "Community 84"
-Cohesion: 0.18
-Nodes (10): Deep Agent Human Approval Workflow, Interrupt Checkpointer and Thread Requirements, LangChain Agent Middleware, Command-Based Interrupt Resume, Custom Middleware Hooks, LangChain Human-in-the-Loop Middleware, HITL State Persistence Requirements, Human-in-the-Loop (+2 more)
+Cohesion: 0.33
+Nodes (5): LangChain Agent Middleware, Custom Middleware Hooks, Human-in-the-Loop, What You CAN Configure, What You CANNOT Configure
 
 ### Community 86 - "Load Workflow Registry"
 Cohesion: 0.18
 Nodes (10): 主线硬清理、Eval 与验收实施计划, 任务 1：硬删除 Agent Server 旧主线, 任务 2：硬删除 Frontend 旧主线, 任务 3：硬删除 Desktop Shell 旧治理控制面, 任务 4：清理 Tool Contracts、Docs 和 Smoke, 任务 5：增加 Mainline Eval 和最终 Evidence, 任务 6：最终本地验证和 graphify 更新, 文件结构 (+2 more)
 
 ### Community 88 - "Health Check RS"
-Cohesion: 0.14
-Nodes (27): list_mcp_tools(), McpVisibleToolsSnapshot, Receiver, decode_chunked_body(), ensure_success(), HttpEndpoint, HttpResponse, mcp_tools_endpoint_healthy_blocking() (+19 more)
+Cohesion: 0.12
+Nodes (39): list_mcp_tools(), set_mcp_tool_visibility(), Map, McpVisibleToolsSnapshot, OwnedHandle, Result, load_config(), mcp_servers_mut() (+31 more)
 
 ### Community 89 - "Community 89"
 Cohesion: 0.08
@@ -938,8 +1116,8 @@ Cohesion: 0.17
 Nodes (12): assistant-ui React MCP, Common Gotchas, Compose from primitives, Contents, Custom storage, Drop-in dialog, Imperative API, Mount the manager (+4 more)
 
 ### Community 104 - "Community 104"
-Cohesion: 0.07
-Nodes (36): ThreadActionTarget, ThreadDeleteDialog(), ThreadRenameDialog(), useThreadActions(), ArchivedThreadRow(), ArchivedThreadsView(), formatArchivedThreadDate(), SettingsDialogProps (+28 more)
+Cohesion: 0.03
+Nodes (135): addRunsToAnnotationQueue(), agentExists(), assertPullPublicPromptAllowed(), assertUuid(), call(), clonePublicDataset(), copyWithTracingConfig(), createAnnotationQueue() (+127 more)
 
 ### Community 105 - "Community 105"
 Cohesion: 0.29
@@ -950,8 +1128,8 @@ Cohesion: 0.10
 Nodes (20): Commands, Full config with all keys, Gotchas, Installation, Key reference, `langgraph build`, `langgraph deploy`, `langgraph deploy delete` (+12 more)
 
 ### Community 107 - "Rfem Provider Lifecycle"
-Cohesion: 0.13
-Nodes (25): await_approval(), BindableFakeListChatModel, BindableFakeMessagesListChatModel, _capture_request(), Pause a test-only side effect until a human approves it., _request(), test_current_user_time_converts_utc_day_boundary_to_the_user_date(), test_current_user_time_formats_iana_time_zones_with_effective_offsets() (+17 more)
+Cohesion: 0.07
+Nodes (41): await_approval(), BindableFakeListChatModel, BindableFakeMessagesListChatModel, _capture_request(), Pause a test-only side effect until a human approves it., _request(), test_current_user_time_converts_utc_day_boundary_to_the_user_date(), test_current_user_time_formats_iana_time_zones_with_effective_offsets() (+33 more)
 
 ### Community 108 - "Agent Server Thread UI MVP"
 Cohesion: 0.18
@@ -971,7 +1149,7 @@ Nodes (19): ADR Format, Numbering, Optional sections, Template, What qualifies, 
 
 ### Community 112 - "Community 112"
 Cohesion: 0.13
-Nodes (21): Fn, Option, PathBuf, Self, configured_or_default(), configured_path(), configured_rfem_package_dir(), default_rfem_env_file_path() (+13 more)
+Nodes (20): Fn, PathBuf, Self, configured_or_default(), configured_path(), configured_rfem_package_dir(), default_rfem_env_file_path(), default_rfem_package_dir() (+12 more)
 
 ### Community 113 - "Thread List TSX"
 Cohesion: 0.07
@@ -990,8 +1168,8 @@ Cohesion: 0.11
 Nodes (18): Backends, Choose an interface, CLI workflow, Gotchas, Human-in-the-loop interrupts, Managed Deep Agents, MCP tools, Overview (+10 more)
 
 ### Community 117 - "Lang Chain Create Agent"
-Cohesion: 0.13
-Nodes (13): ReasoningContent(), ReasoningFade(), ReasoningGroup, ReasoningPreviewContext, ReasoningRoot(), ReasoningRootProps, ReasoningText(), ReasoningTrigger() (+5 more)
+Cohesion: 0.04
+Nodes (133): addObjectDiffToProperties(), addObjectToProperties(), addValueToProperties(), applyDerivedStateFromProps(), attemptEarlyBailoutIfNoScheduledUpdate(), bailoutHooks(), bailoutOffscreenComponent(), bailoutOnAlreadyFinishedWork() (+125 more)
 
 ### Community 120 - "GEN Schemas Desktop Schema Properties"
 Cohesion: 0.20
@@ -1058,8 +1236,8 @@ Cohesion: 0.13
 Nodes (14): CLI Usage, Common Flags, Creating Datasets, Dataset Commands, Dataset Structures by Type, Example Commands, Experiment Commands, Final Response (+6 more)
 
 ### Community 146 - "Community 146"
-Cohesion: 0.16
-Nodes (12): AssistantShell(), useMcpServerManager(), McpStatusBadge(), mcpStatusLabel(), riskLabel(), PluginCatalogSidebar(), PluginCatalogSidebarProps, Detail() (+4 more)
+Cohesion: 0.04
+Nodes (72): ApprovalDock(), ApprovalRuntimeProvider(), ThreadModelSelectorView(), useControllableState(), ReasoningRoot(), ReasoningText(), useFirstSendGate(), ToolFallbackRoot() (+64 more)
 
 ### Community 147 - "Community 147"
 Cohesion: 0.15
@@ -1106,8 +1284,8 @@ Cohesion: 0.33
 Nodes (5): description, identifier, permissions, $schema, windows
 
 ### Community 161 - "Community 161"
-Cohesion: 0.16
-Nodes (11): ApprovalDock(), userTimeZoneFromOperatingSystem(), ThreadView(), Thread(), createRunConfigSnapshot(), LangGraphRunConfigProvider(), LangGraphRunConfigsContext, useLangGraphResumeRunConfig() (+3 more)
+Cohesion: 0.04
+Nodes (125): applyData(), assertNonEmpty(), assertPart(), assertPath(), assertPath$1(), autolink(), basename(), blockquote() (+117 more)
 
 ### Community 162 - "Build Trace Contract"
 Cohesion: 0.07
@@ -1122,28 +1300,28 @@ Cohesion: 0.33
 Nodes (6): Folder Watcher, URL Ingestion, Post Commit Graph Rebuild Hook, Deleted Source Pruning, Incremental File Detection, Replace on Re-extract Merge
 
 ### Community 165 - "Harness Policy Schema Json"
-Cohesion: 0.08
-Nodes (42): JSONFormatter, setup_logging(), main(), create_app(), make_lazy_runtime(), Initialize a provider runtime once, retrying only failed initialization., Exception, LogCaptureFixture (+34 more)
+Cohesion: 0.09
+Nodes (39): JSONFormatter, setup_logging(), main(), create_app(), make_lazy_runtime(), Initialize a provider runtime once, retrying only failed initialization., LogCaptureFixture, LogRecord (+31 more)
 
 ### Community 167 - "Community 167"
-Cohesion: 0.10
-Nodes (34): make_registry(), RegistryService, Reviewer, test_mixed_batch_uses_one_official_interrupt_and_final_gate(), ToolCallingFakeModel, call(), evaluation(), FakeModelRequest (+26 more)
+Cohesion: 0.09
+Nodes (36): make_registry(), RegistryService, Reviewer, test_mixed_batch_uses_one_official_interrupt_and_final_gate(), ToolCallingFakeModel, call(), evaluation(), FakeModelRequest (+28 more)
 
 ### Community 168 - "Community 168"
-Cohesion: 0.11
-Nodes (15): BANG, Blink, CHECK, CROSS, DOT_INDEXES, DotMatrix(), DotMatrixProps, DotMatrixState (+7 more)
+Cohesion: 0.02
+Nodes (46): _(), acceptOverwrite(), all(), basename(), canParticipateWithNode(), cloneArray(), cloneObj(), createHighlighterCore() (+38 more)
 
 ### Community 169 - "Community 169"
-Cohesion: 0.18
-Nodes (14): api_status_error(), test_model_retry_accepts_transient_network_errors(), test_model_retry_accepts_transient_openai_status_codes(), test_model_retry_rejects_non_transient_errors(), test_tool_retry_is_limited_to_transient_network_errors(), APIStatusError, create_model_retry_middleware(), create_tool_retry_middleware() (+6 more)
+Cohesion: 0.16
+Nodes (14): api_status_error(), test_model_retry_accepts_transient_network_errors(), test_model_retry_accepts_transient_openai_status_codes(), test_model_retry_rejects_non_transient_errors(), test_tool_retry_is_limited_to_transient_network_errors(), APIStatusError, Exception, create_model_retry_middleware() (+6 more)
 
 ### Community 170 - "Gemini UI UX Design Intelligence"
 Cohesion: 0.33
 Nodes (6): Codex UI UX Design Intelligence, Codex Design System Search, Codex Professional UI Rules, Gemini UI UX Design Intelligence, Gemini Design System Search, Gemini Professional UI Rules
 
 ### Community 171 - "Community 171"
-Cohesion: 0.16
-Nodes (9): test_dictionary_subagent_exposes_the_fixed_official_contract(), ChatDeepSeek, FilesystemPermission, GraphCypherQAChain, create_permissions_param(), create_knowledge_graph_researcher(), _create_model(), _get_cypher_chain() (+1 more)
+Cohesion: 0.25
+Nodes (3): test_dictionary_subagent_exposes_the_fixed_official_contract(), FilesystemPermission, create_permissions_param()
 
 ### Community 172 - "Deep Agent Pluggable Backends"
 Cohesion: 0.08
@@ -1170,12 +1348,12 @@ Cohesion: 0.20
 Nodes (9): Ask Matt, Codebase health, Context hygiene, Crossing sessions, On-ramps, Precondition, Standalone, The main flow: idea → ship (+1 more)
 
 ### Community 178 - "Community 178"
-Cohesion: 0.20
+Cohesion: 0.16
 Nodes (10): Auth modes, Connectors and the manager resource, Contents, Imperative connect and auth, MCP OAuth and Auth Modes, OAuth callback route, OAuth connect flow, Reading connection state (+2 more)
 
 ### Community 179 - "Community 179"
-Cohesion: 0.09
-Nodes (38): BaseModel, The JSON response the worker emits on a successful script run., The restricted error protocol emitted by a worker., The request sent from the provider process to its private worker., WorkerErrorPayload, WorkerRequest, WorkerSuccessPayload, BoundedTextBuffer (+30 more)
+Cohesion: 0.08
+Nodes (39): BaseModel, The JSON response the worker emits on a successful script run., The restricted error protocol emitted by a worker., The request sent from the provider process to its private worker., WorkerErrorPayload, WorkerRequest, WorkerSuccessPayload, BoundedTextBuffer (+31 more)
 
 ### Community 180 - "Community 180"
 Cohesion: 0.22
@@ -1186,8 +1364,8 @@ Cohesion: 0.08
 Nodes (24): 10. Workflow Profile, 11. Governance Graph, 12.1 Subgraph 与 subagent 持久化约束, 12. Deep Agent Route, 13.1 Dynamic tool 模式, 13. Middleware Stack, 14.1 HITL 运行要求, 14. Final Interrupt Policy Resolver (+16 more)
 
 ### Community 182 - "Workflow Registry"
-Cohesion: 0.05
-Nodes (43): 10. 清理缓存, 11. 提交前建议, 12. 最近验证记录, 1. Python 环境规则, 2026-07-11 Knowledge Graph Researcher and Subagent Streaming UI, 2026-07-15 RFEM Timber Engineering skill verification, 2026-07-17 assistant-ui BranchPicker/ActionBar 官方架构对齐, 2026-07-17 双轴上下文工程实施 (+35 more)
+Cohesion: 0.04
+Nodes (44): 10. 清理缓存, 11. 提交前建议, 12. 最近验证记录, 1. Python 环境规则, 2026-07-11 Knowledge Graph Researcher and Subagent Streaming UI, 2026-07-15 RFEM Timber Engineering skill verification, 2026-07-17 assistant-ui BranchPicker/ActionBar 官方架构对齐, 2026-07-17 双轴上下文工程实施 (+36 more)
 
 ### Community 183 - "System Status Capability"
 Cohesion: 0.50
@@ -1255,7 +1433,7 @@ Nodes (3): Document Ingestion, Retrieval Augmented Generation Pipeline, Vector R
 
 ### Community 202 - "Assistant UI Message Model"
 Cohesion: 0.08
-Nodes (28): formatToolDuration(), isRecord(), statusIconMap, ToolFallback, ToolFallbackArgs(), ToolFallbackContent(), ToolFallbackDuration(), ToolFallbackError() (+20 more)
+Nodes (30): ApprovalExecutionStatus, ApprovalToolStatusProjection, exactOne(), executionFromRaw(), projectApprovalToolStatus(), RawToolStatus, sanitizedReason(), containsCollapseKey() (+22 more)
 
 ### Community 203 - "BFS DFS Graph Traversal"
 Cohesion: 0.67
@@ -1274,44 +1452,44 @@ Cohesion: 0.09
 Nodes (21): File Map, Final Verification Checklist, Global Constraints, Knowledge Graph Official Agentic RAG Implementation Plan, Official Boundary Correction, Stable constructor, Stable result types, Stable tool schema (+13 more)
 
 ### Community 215 - "Community 215"
-Cohesion: 0.23
-Nodes (13): test_mcp_example_config_is_valid(), test_runtime_mcp_client_config_uses_loopback_no_proxy_factory(), test_async_snapshot_keeps_file_io_off_event_loop(), test_exact_legacy_connector_key_is_one_release_migration(), test_invalid_json_yields_empty_snapshot_with_error(), test_missing_config_yields_empty_snapshot(), test_non_identity_server_keys_are_rejected(), test_snapshot_reloads_when_mtime_changes() (+5 more)
+Cohesion: 0.06
+Nodes (119): _advanceBy(), _appendCharToCurrentCharacterToken(), _callState(), _consumeSequenceIfMatch(), _createAttr(), _createCharacterToken(), _createCommentToken(), _createDoctypeToken() (+111 more)
 
 ### Community 216 - "Community 216"
 Cohesion: 0.18
 Nodes (10): Commit, Concerns, Dependency resolution, Files changed and committed, GREEN, RED, Red / green evidence, Self-review (+2 more)
 
 ### Community 217 - "Community 217"
-Cohesion: 0.22
-Nodes (4): hoverUserMessage(), immediateAdapter, initialMessages, messageRoot()
+Cohesion: 0.03
+Nodes (102): acquireOAuthRefreshLock(), applyTokenResponse(), authHeaderFromProfile(), _checkEndpointEnvUnset(), _coerceToolCall(), collapseToolCallChunks(), constructor(), convertToDottedOrderFormat() (+94 more)
 
 ### Community 218 - "Community 218"
 Cohesion: 0.07
 Nodes (28): AST validator 与执行安全声明, Audit middleware, Dlubal 官方对齐矩阵, FastMCP server 配置, Health 模型, Introspection 加固, Lazy runtime 初始化, Orientation (+20 more)
 
 ### Community 219 - "Community 219"
-Cohesion: 0.16
-Nodes (8): _available_port(), Official-stack harness for local Context v1 contract tests.  The harness starts, Own two short-lived local FastMCP HTTP processes and their endpoints., _stop_process(), SyntheticProviderProcesses, _wait_until_listening(), test_synthetic_provider_processes_are_reaped_after_each_test_run(), Popen
+Cohesion: 0.12
+Nodes (25): _available_port(), discover_prefixed_tools(), Official-stack harness for local Context v1 contract tests.  The harness starts, Write an official HTTP MCP config used only by the current test run., Discover real local FastMCP tools through the production MCP adapter., Own two short-lived local FastMCP HTTP processes and their endpoints., running_synthetic_providers(), _stop_process() (+17 more)
 
 ### Community 220 - "Community 220"
-Cohesion: 0.35
-Nodes (12): discover_prefixed_tools(), Write an official HTTP MCP config used only by the current test run., Discover real local FastMCP tools through the production MCP adapter., running_synthetic_providers(), write_temporary_mcp_config(), _source_tool_name(), _target_tool_name(), test_assembled_agent_uses_same_thread_for_runtime_mcp_approval() (+4 more)
+Cohesion: 0.02
+Nodes (28): callTool(), cleanupAllEffects(), commitAllCallbacks(), commitResourceFiber(), _getBaseMessages(), getCurrentResourceFiber(), getDictationAdapter(), getQueueItems() (+20 more)
 
 ### Community 221 - "Community 221"
-Cohesion: 0.17
-Nodes (12): Composite Backend Path Routing, Cross-Session Store Memory, Filesystem Backend Security Boundary, Deep Agent Pluggable Backends, Dedicated Integration Packages, LangChain Package Ecosystem, LangChain Runtime Requirements, LangChain Versioning Policy (+4 more)
+Cohesion: 0.12
+Nodes (16): Composite Backend Path Routing, Cross-Session Store Memory, Dedicated Integration Packages, LangChain Package Ecosystem, LangChain Runtime Requirements, LangChain Versioning Policy, Agent Configuration Options, Checkpointer-Based Agent Persistence (+8 more)
 
 ### Community 223 - "Community 223"
 Cohesion: 0.22
 Nodes (8): Development Flow, FastMCP Rules, MCP Providers 架构说明, Packaging Policy, RFEM hardening implementation (2026-07), Runtime Contract, 当前边界, 目录结构
 
 ### Community 224 - "Provider Runtime Revision"
-Cohesion: 0.11
-Nodes (19): 5.1 Run Test Suite, 5.2 Fix Failing Tests, 5.3 Full Test Pass, 6.1 Manual Testing Checklist, 6.2 Cleanup, AI SDK v6 Migration, AssistantChatTransport, AI SDK Codemod Upgrade (+11 more)
+Cohesion: 0.06
+Nodes (32): 2.1 Categorize Changes, 2.2 Create File-by-File Plan, 2.3 Determine Execution Order, 3.1 Update Packages, 3.2 Run Codemods, 3.3 Apply Manual Changes, 3.4 Type Check After Each File, 4.1 Full Type Check (+24 more)
 
 ### Community 225 - "Community 225"
 Cohesion: 0.17
-Nodes (40): AppHandle, Arc, clear_mcp_server_logs(), install_plugin(), refresh_mcp_health(), set_mcp_tool_visibility(), start_mcp_server(), stop_mcp_server() (+32 more)
+Nodes (38): AppHandle, Arc, install_plugin(), refresh_mcp_health(), start_mcp_server(), stop_mcp_server(), uninstall_plugin(), McpServerSnapshot (+30 more)
 
 ### Community 226 - "Workflow Selection Reason"
 Cohesion: 0.11
@@ -1338,8 +1516,8 @@ Cohesion: 0.40
 Nodes (4): Answer, Outcome, Q: 写plan计划, Source Nodes
 
 ### Community 235 - "Community 235"
-Cohesion: 0.26
-Nodes (10): checkpointIdFromState(), interruptsFromThreadState(), isRecord(), LangGraphInterrupt, ResolvedLangGraphInterruptState, useResolvedLangGraphInterrupts(), useResolvedLangGraphInterruptState(), mocks (+2 more)
+Cohesion: 0.02
+Nodes (27): fn(), focusFirst(), focusFirst$1(), getCheckedState(), getDirectionAwareKey(), getFocusIntent(), getSideAndAlignFromPlacement(), getThumbInBoundsOffset() (+19 more)
 
 ### Community 236 - "Community 236"
 Cohesion: 0.17
@@ -1350,8 +1528,8 @@ Cohesion: 0.29
 Nodes (11): Neo4jVector, OpenAIEmbeddings, _as_retriever(), _get_community_retriever(), _get_document_retriever(), _get_embeddings(), _get_entity_retriever(), _get_graph() (+3 more)
 
 ### Community 242 - "Settings View TSX"
-Cohesion: 0.05
-Nodes (44): RaisingStore, test_default_mode_write_is_versioned(), test_delete_connector_policies_only_removes_that_connector(), test_missing_default_mode_resolves_to_auto(), test_store_failure_does_not_create_an_allow(), test_tool_policy_is_scoped_by_connector_instance(), ApprovalStoreRepository, DefaultModeReadResult (+36 more)
+Cohesion: 0.10
+Nodes (27): LegacyVisibleTool, policyForVisibleTool(), toolShouldBeVisible(), clearMcpServerLogs(), getMcpServerLogs(), installMcpServer(), listMcpTools(), listPlugins() (+19 more)
 
 ### Community 247 - "Community 247"
 Cohesion: 0.15
@@ -1366,8 +1544,8 @@ Cohesion: 0.50
 Nodes (4): default, description, type, description
 
 ### Community 250 - "Community 250"
-Cohesion: 0.08
-Nodes (21): test_compiled_subagent_deadline_returns_structured_timeout_without_a_model_call(), test_compiled_subagent_stops_at_named_tool_limit(), ToolCallingFakeModel, test_deepseek_model_payload_removes_tool_choice_while_preserving_tools(), _assembled_file_agent(), test_internal_files_do_not_have_a_static_interrupt_policy(), test_protected_memory_write_is_rejected_without_changing_disk(), test_state_backend_file_write_runs_without_interrupt_and_can_be_read() (+13 more)
+Cohesion: 0.10
+Nodes (15): test_task_limit_returns_control_to_parent_after_one_delegation(), ToolCallingFakeModel, test_compiled_subagent_deadline_returns_structured_timeout_without_a_model_call(), test_compiled_subagent_stops_at_named_tool_limit(), ToolCallingFakeModel, test_deepseek_model_payload_removes_tool_choice_while_preserving_tools(), lookup(), Return deterministic evidence for the stream contract test. (+7 more)
 
 ### Community 251 - "Community 251"
 Cohesion: 0.17
@@ -1394,12 +1572,12 @@ Cohesion: 0.17
 Nodes (11): File Structure, Global Constraints, Knowledge Graph Researcher Hardening Implementation Plan, Plan Self-Review, Task 1: Establish settings validation and the common JSON envelope, Task 2: Normalize Neo4j 2026 capabilities and make inspect bounded, Task 3: Repair full-text/search behavior and expected-error mapping, Task 4: Make Text2Cypher output auditable and safely typed (+3 more)
 
 ### Community 268 - "Community 268"
-Cohesion: 0.11
-Nodes (24): test_redaction_caps_untrusted_recursive_depth(), test_redaction_keeps_rfem_code_but_masks_embedded_secrets(), test_redaction_masks_tokens_recursively_without_mutating_original(), test_sanitize_reason_never_returns_a_secret(), ConcurrentReviewer, FakeReviewer, review_call(), test_review_calls_limits_concurrency_and_keeps_input_order() (+16 more)
+Cohesion: 0.09
+Nodes (28): test_redaction_caps_untrusted_recursive_depth(), test_redaction_keeps_rfem_code_but_masks_embedded_secrets(), test_redaction_masks_tokens_recursively_without_mutating_original(), test_sanitize_reason_never_returns_a_secret(), ConcurrentReviewer, FakeReviewer, review_call(), test_review_calls_limits_concurrency_and_keeps_input_order() (+20 more)
 
 ### Community 269 - "Community 269"
-Cohesion: 0.07
-Nodes (25): Reasoning, InlineSubagentCard(), Props, automaticOpenForTransition(), defaultOpenForStatus(), resolveSubagentCardStatus(), resolveToolTraceStatus(), SubagentCardStatus (+17 more)
+Cohesion: 0.05
+Nodes (46): agentServerClient, agentServerThreadListAdapter, Reasoning, ReasoningContent(), ReasoningFade(), ReasoningGroup, ReasoningPreviewContext, ReasoningRootProps (+38 more)
 
 ### Community 270 - "Community 270"
 Cohesion: 0.12
@@ -1414,12 +1592,12 @@ Cohesion: 0.12
 Nodes (17): Accessing Composer State, Add Attachment Button, Attachment List, Attachments, Available Conditions, Basic Structure, Complete Example, ComposerPrimitive (+9 more)
 
 ### Community 273 - "Community 273"
-Cohesion: 0.12
+Cohesion: 0.20
 Nodes (10): Generative UI, makeAssistantToolUI, makeAssistantToolUI, Multiple Tools, Render Props, Status Handling, Styled Components, Tool Call Metadata (+2 more)
 
 ### Community 274 - "Community 274"
-Cohesion: 0.11
-Nodes (19): ADK Human-in-the-Loop Flows, Artifacts, escalation, metadata, Auth credential flow, Client setup, Contents, createAdkStream, Google ADK Runtime, Input requests (HITL) (+11 more)
+Cohesion: 0.09
+Nodes (25): Custom Backend Runtime Choice, Custom Message Conversion, ExternalStoreRuntime, ADK Human-in-the-Loop Flows, Artifacts, escalation, metadata, Auth credential flow, Client setup, Contents (+17 more)
 
 ### Community 275 - "Community 275"
 Cohesion: 0.12
@@ -1458,7 +1636,7 @@ Cohesion: 0.13
 Nodes (15): Thread history adapter, ADK Session Adapter, Selector-Based State Subscriptions, Unified Runtime Hooks, Accessing Thread List, Overview, Remote Thread List Adapter, Thread Item Operations (+7 more)
 
 ### Community 284 - "Community 284"
-Cohesion: 0.15
+Cohesion: 0.20
 Nodes (10): AssistantStreamController (what you get in createAssistantStreamResponse), Custom Backend (Data Stream SSE), Data Stream Format, Decoding, Event Types, Integration with useChatRuntime, Overview, Server (AI SDK) (+2 more)
 
 ### Community 285 - "Community 285"
@@ -1470,7 +1648,7 @@ Cohesion: 0.13
 Nodes (15): Generative UI Component Allowlist, Contents, Declarative Generative UI, GenerativeUIRenderError and Fallback, MessagePrimitive.GenerativeUI, Overview, Rendering inside MessagePrimitive.Parts, Replacing the older render_ui pattern (+7 more)
 
 ### Community 287 - "Community 287"
-Cohesion: 0.13
+Cohesion: 0.11
 Nodes (15): Basic usage, Contents, CSS setup, Custom code components, Exports, Incomplete markdown (remend), Install, Mermaid options (+7 more)
 
 ### Community 288 - "Community 288"
@@ -1522,16 +1700,16 @@ Cohesion: 0.17
 Nodes (9): AI SDK v6 Changes (Separate), API Changes, Breaking Changes Quick Reference, By Pattern, By Version, Config Changes, Import Changes, Search Commands (+1 more)
 
 ### Community 300 - "Community 300"
-Cohesion: 0.15
-Nodes (12): Basic Setup, Basic Setup, Contents, Custom Backend Integration, Custom Message Format, Streaming Updates with External Store, useExternalStoreRuntime, useLocalRuntime (+4 more)
+Cohesion: 0.07
+Nodes (20): Basic Setup, Basic Setup, Contents, Custom Backend Integration, Custom Message Format, Streaming Updates with External Store, useExternalStoreRuntime, useLocalRuntime (+12 more)
 
 ### Community 301 - "Community 301"
 Cohesion: 0.15
 Nodes (13): Auto-generated update tools, Contents, Export and import, Interactables, Multiple instances, Overview, Persistence, Register the scope (+5 more)
 
 ### Community 302 - "Community 302"
-Cohesion: 0.17
-Nodes (13): LangGraph Runtime Integration, LangGraph Thread Lifecycle, Thread CRUD Management, Thread List State, Table Fanout and Aggregation, assistant-ui Thread List, Common Gotchas, Custom Thread List (+5 more)
+Cohesion: 0.09
+Nodes (22): Contents, Custom Thread List UI, Fully Custom with Hooks, Modal/Dropdown Style, Thread List Interactions, Using Primitives, With Categories/Folders, With Drag and Drop (+14 more)
 
 ### Community 303 - "Community 303"
 Cohesion: 0.15
@@ -1546,8 +1724,8 @@ Cohesion: 0.15
 Nodes (13): Configuration, Contents, createVoiceSession Helper, ElevenLabs Example, LiveKit Example, Realtime Voice Chat, RealtimeVoiceAdapter Interface, Status, Mode, and Transcript Types (+5 more)
 
 ### Community 306 - "Community 306"
-Cohesion: 0.15
-Nodes (12): Action-only tasks, Aggregation, Batching, Chaining passes, Choosing a source, Filtering, Flow, Instruction + context (+4 more)
+Cohesion: 0.12
+Nodes (16): Action-only tasks, Aggregation, API Reference, Batching, Chaining passes, Choosing a source, `create(source)`, Filtering (+8 more)
 
 ### Community 308 - "Community 308"
 Cohesion: 0.17
@@ -1566,8 +1744,8 @@ Cohesion: 0.17
 Nodes (12): ActionBarPrimitive, ActionBarPrimitive.Copy, ActionBarPrimitive.Edit, ActionBarPrimitive.FeedbackPositive / FeedbackNegative, ActionBarPrimitive.Reload, ActionBarPrimitive.Root, ActionBarPrimitive.Speak / StopSpeaking, Basic Usage (+4 more)
 
 ### Community 312 - "Community 312"
-Cohesion: 0.15
-Nodes (13): API Route (Full Example), API Route with Frontend Tools, Automated Migration, Available v6 Codemods (v5 → v6), Client Component with Tools, Complete Migration Examples, COMPLETE MIGRATION GUIDE REFERENCE, Custom Stream with Data Parts (+5 more)
+Cohesion: 0.07
+Nodes (27): Anthropic, API Route (Full Example), API Route with Frontend Tools, Automated Migration, Available v6 Codemods (v5 → v6), Azure OpenAI, Client Component with Tools, Complete Migration Examples (+19 more)
 
 ### Community 313 - "Community 313"
 Cohesion: 0.17
@@ -1582,7 +1760,7 @@ Cohesion: 0.17
 Nodes (12): Basic setup, Cloud persistence, Contents, Custom messagesKey, Environment variables, Installation, Interrupts, LangChain React Runtime (+4 more)
 
 ### Community 316 - "Community 316"
-Cohesion: 0.18
+Cohesion: 0.17
 Nodes (11): Attachment Types, ChatModelRunResult, Composer State, Message Parts, Message Status, Message Types, Runtime State Types, Runtime Types (+3 more)
 
 ### Community 317 - "Community 317"
@@ -1602,7 +1780,7 @@ Cohesion: 0.18
 Nodes (11): assistant-ui Specific, Automated Migration, Core Changes, Migration Checklist, Package Updates, Provider-Specific, Streaming Changes, Structured Output (+3 more)
 
 ### Community 321 - "Community 321"
-Cohesion: 0.17
+Cohesion: 0.18
 Nodes (11): Custom Stream Parsing, Basic Usage, ChatModelAdapter, Error Handling, Options, Streaming Response, useLocalRuntime, With Attachments (+3 more)
 
 ### Community 322 - "Community 322"
@@ -1610,19 +1788,19 @@ Cohesion: 0.18
 Nodes (10): Basic Setup, Client, Custom Stream (Advanced), Installation, LangGraph Setup, Python Backend Example, Thread Persistence, Troubleshooting (+2 more)
 
 ### Community 323 - "Community 323"
-Cohesion: 0.18
+Cohesion: 0.12
 Nodes (11): Async Generator for Streaming, Conditional Tool Registration, Error Handling, Frontend-Only Tools, makeAssistantTool, makeAssistantTool, Multiple Tools, Options (+3 more)
 
 ### Community 324 - "Community 324"
-Cohesion: 0.18
-Nodes (11): Accessing Thread List API, Batch Operations, Error Handling, Item Access Patterns, Keyboard Navigation, Overview, Sorting and Filtering, Subscribing to Changes (+3 more)
+Cohesion: 0.11
+Nodes (19): Accessing Thread List API, Archive Thread, Batch Operations, Create New Thread, Delete Thread, Error Handling, Generate Title, Item Access Patterns (+11 more)
 
 ### Community 325 - "Community 325"
 Cohesion: 0.20
 Nodes (9): Contents, Adding registry components, Grouping consecutive tool calls, Image, Image.Actions and image generation, Registry Renderers for Message Parts, ToolFallback, ToolFallback sub-components (+1 more)
 
 ### Community 326 - "Community 326"
-Cohesion: 0.25
+Cohesion: 0.14
 Nodes (8): Desktop Host 前端架构说明, HITL UI, MCP Server Actions, Runtime, 当前实现状态, 目录结构, 职责, 验证
 
 ### Community 327 - "Community 327"
@@ -1638,7 +1816,7 @@ Cohesion: 0.20
 Nodes (9): Decision Guide, Deep Agents — Use when the task is open-ended and multi-dimensional, Framework Profiles, How it works in practice, LangChain — Use when the task is focused and self-contained, LangGraph — Use when you need to own the control flow, Mixing Layers, Quick Reference (+1 more)
 
 ### Community 331 - "Community 331"
-Cohesion: 0.22
+Cohesion: 0.40
 Nodes (5): assistant-ui Markdown, Common Gotchas, Orientation, References, Related Skills
 
 ### Community 332 - "Community 332"
@@ -1650,7 +1828,7 @@ Cohesion: 0.20
 Nodes (10): 1. Stream Response Methods, 2. toUIMessageStreamResponse Options, 3. Stream Protocol Changes, 4. Custom Stream Headers, 5. Creating Custom UI Message Streams, 6. Custom Data Parts, Client: Reading Data Parts, Defining Type-Safe Data Parts (+2 more)
 
 ### Community 334 - "Community 334"
-Cohesion: 0.20
+Cohesion: 0.15
 Nodes (10): Assistant Transport Format, Chunk Shapes, Client, Complete Example, Event Types, Overview, Server, Usage (+2 more)
 
 ### Community 335 - "Community 335"
@@ -1658,7 +1836,7 @@ Cohesion: 0.20
 Nodes (10): API names, Contents, Custom Persistence, Database schema (Postgres/Drizzle), How the pieces fit, Route handlers, Runtime provider, The two adapters (+2 more)
 
 ### Community 336 - "Community 336"
-Cohesion: 0.20
+Cohesion: 0.12
 Nodes (10): Basic Usage, Capabilities, Contents, Custom Message Format, Options, Streaming Updates, useExternalStoreRuntime, With Edit and Reload (+2 more)
 
 ### Community 337 - "Community 337"
@@ -1670,11 +1848,11 @@ Cohesion: 0.20
 Nodes (10): Contents, Environment variables, How it works, instrumentation.ts, Langfuse, Next.js 14 config, Packages, Route handler (+2 more)
 
 ### Community 339 - "Community 339"
-Cohesion: 0.20
+Cohesion: 0.12
 Nodes (10): Accessing Message State, Basic Structure, Complete Example, Error and branching support, MessagePrimitive, MessagePrimitive.If / AuiIf, MessagePrimitive.Parts, MessagePrimitive.Root (+2 more)
 
 ### Community 340 - "Community 340"
-Cohesion: 0.12
+Cohesion: 0.20
 Nodes (9): Contents, Message timing (experimental), Reading agent state and sending commands, Runtime Concepts, Runtime layering: LocalRuntime vs ExternalStoreRuntime, Supplying timing manually, The unstable_ stability policy, Typing agent state (+1 more)
 
 ### Community 341 - "Community 341"
@@ -1698,8 +1876,8 @@ Cohesion: 0.22
 Nodes (9): append → sendMessage, Codemods for v4, File Part Changes, Package Imports Changed, Parameter Renames, Tool Input/Output Properties, useAssistant Hook Removed, useChat Hook Overhaul (+1 more)
 
 ### Community 347 - "Community 347"
-Cohesion: 0.22
-Nodes (9): Contents, Custom Thread List UI, Fully Custom with Hooks, Modal/Dropdown Style, Thread List Interactions, Using Primitives, With Categories/Folders, With Drag and Drop (+1 more)
+Cohesion: 0.04
+Nodes (94): #absorbAudio(), addEvent(), batchIngestRuns(), callWithOptions(), containsLangChainTracerLike(), contentBlocks(), convertAnthropicAnnotation(), convertConverseDocumentBlock() (+86 more)
 
 ### Community 348 - "Community 348"
 Cohesion: 0.22
@@ -1710,8 +1888,8 @@ Cohesion: 0.22
 Nodes (8): graphify reference: extra exports and benchmark, Step 6b - Wiki (only if --wiki flag), Step 7 - Neo4j export (only if --neo4j or --neo4j-push flag), Step 7a - FalkorDB export (only if --falkordb or --falkordb-push flag), Step 7b - SVG export (only if --svg flag), Step 7c - GraphML export (only if --graphml flag), Step 7d - MCP server (only if --mcp flag), Step 8 - Token reduction benchmark (only if total_words > 5000)
 
 ### Community 350 - "Community 350"
-Cohesion: 0.22
-Nodes (8): Contents, Frontend (shared), Full-Stack (agent in a Next.js route), Mastra Integration, Notes, Separate Server (@mastra/ai-sdk chatRoute), Troubleshooting, Two Deployment Modes
+Cohesion: 0.03
+Nodes (59): getNodeName(), isTableElement(), getFirstTabbableElement(), handleTabIndex(), add(), appendCandidates(), appendMatchingElements(), applyPopupOpenChange() (+51 more)
 
 ### Community 351 - "Community 351"
 Cohesion: 0.22
@@ -1754,16 +1932,16 @@ Cohesion: 0.25
 Nodes (8): Contents, Custom math delimiters, LaTeX and Mermaid, LaTeX with KaTeX, Mermaid diagrams, Notes, Starting point, Wiring Mermaid in
 
 ### Community 365 - "Community 365"
-Cohesion: 0.25
-Nodes (8): Archive Thread, Create New Thread, Delete Thread, Generate Title, Rename Thread, Switch Thread, Thread Operations, Unarchive Thread
+Cohesion: 0.04
+Nodes (83): activityName(), availableMonitors(), center(), clearEffects(), close(), constructor(), currentMonitor(), cursorPosition() (+75 more)
 
 ### Community 366 - "Community 366"
 Cohesion: 0.25
 Nodes (8): CodeHeader, Contents, MarkdownText, Package and CSS import, remarkPlugins and rehypePlugins, The MarkdownText component, unstable_memoizeMarkdownComponents and defaultComponents, Wiring into MessagePrimitive.Parts
 
 ### Community 367 - "Community 367"
-Cohesion: 0.25
-Nodes (8): Composition, Contents, Handles, Imperative register, Model Context, Provider shape, useAssistantContext, useAssistantInstructions
+Cohesion: 0.17
+Nodes (12): addInstruction, addProvider, addTool, Composition, Contents, Handles, Imperative register, Model Context (+4 more)
 
 ### Community 368 - "Community 368"
 Cohesion: 0.25
@@ -1778,8 +1956,8 @@ Cohesion: 0.25
 Nodes (7): ADR-XXX: 决策标题, 决策, 后果, 回滚/替代路径, 备选方案, 权衡, 背景
 
 ### Community 371 - "Community 371"
-Cohesion: 0.32
-Nodes (4): BaseSettings, load_api_key_from_ini(), official_config_ini_candidates(), Settings
+Cohesion: 0.03
+Nodes (88): absorbBlock(), #absorbFile(), #absorbImage(), #absorbVideo(), appendOptimistic(), applyContentDelta(), applyCurrentAuthHeaders(), applyValues() (+80 more)
 
 ### Community 372 - "Community 372"
 Cohesion: 0.29
@@ -1790,8 +1968,12 @@ Cohesion: 0.20
 Nodes (9): Agent Server, Dlubal RFEM MCP Server, Python 环境管理, 一句话规则, 开发测试命令, 本地临时目录, 本地运行环境, 统一同步入口 (+1 more)
 
 ### Community 374 - "Community 374"
-Cohesion: 0.53
-Nodes (5): main(), Run one controlled synthetic trace probe and save only its structural shape.  Th, _require_probe_credentials(), _run_probe(), _run_shape()
+Cohesion: 0.05
+Nodes (66): addHtmlSpan(), applyStyle(), autolink(), blockquote(), blockTokens(), br(), checkbox(), code() (+58 more)
+
+### Community 375 - "Community 375"
+Cohesion: 0.04
+Nodes (80): Formatter, #abandonDeferredRootPump(), activate(), add(), #applyThreadLevelEffects(), assertBrowserSafeTransportConfig(), #attachSocket(), bind() (+72 more)
 
 ### Community 376 - "Community 376"
 Cohesion: 0.29
@@ -1818,8 +2000,8 @@ Cohesion: 0.33
 Nodes (6): Dynamic Capability Modes, Governance Target Architecture Completion Plan, OpenDesign Trace Contract, Workflow Profile Runtime, Agent Harness Governance Platform Design, Knowledge RAG Deferred
 
 ### Community 386 - "Community 386"
-Cohesion: 0.33
-Nodes (6): AI SDK v6 Runtime, AssistantChatTransport, Frontend Tool Forwarding, Legacy AI SDK Migration, Cloudflare Agent Integration, Durable Object Message History
+Cohesion: 0.05
+Nodes (46): applyElementStyles(), applySafePolygonPointerEventsMutation(), clearSafePolygonPointerEventsMutation(), getActivationDirection(), getValueWithTolerance(), hasIntersectingEdge(), isPointInQuadrilateral(), overrideElementStyle() (+38 more)
 
 ### Community 387 - "Community 387"
 Cohesion: 0.33
@@ -1842,16 +2024,20 @@ Cohesion: 0.40
 Nodes (4): Answer, Outcome, Q: 完善本地 ActionBar 的复制、重新加载、编辑、导出以及智能可视化，并加入现有 BranchPicker/ActionBar spec, Source Nodes
 
 ### Community 394 - "Community 394"
-Cohesion: 0.40
-Nodes (5): test_local_mcp_http_client_ignores_system_proxy_settings(), AsyncClient, Auth, create_local_mcp_http_client(), Timeout
+Cohesion: 0.10
+Nodes (74): bubbleNestedEffectDurations(), captureCommitPhaseError(), clearContainerSparingly(), clearHydrationBoundary(), commitActivityHydrationCallbacks(), commitAttachRef(), commitCachePassiveMountEffect(), commitClassCallbacks() (+66 more)
 
 ### Community 395 - "Community 395"
 Cohesion: 0.29
 Nodes (6): 产品定位文档, 历史文档, 当前态文档, 提交要求, 文档治理, 架构决策记录
 
 ### Community 396 - "Community 396"
-Cohesion: 0.40
-Nodes (5): 3.1 Update Packages, 3.2 Run Codemods, 3.3 Apply Manual Changes, 3.4 Type Check After Each File, Phase 3: Execute Migration
+Cohesion: 0.03
+Nodes (29): AssistantMessage(), ThreadMessage(), ThreadRoot(), FontContext, useFonts(), useContext(), ThemeContext, useTheme() (+21 more)
+
+### Community 398 - "Community 398"
+Cohesion: 0.06
+Nodes (68): camelize(), checkAttributeStringCoercion(), checkControlledValueProps(), checkCSSPropertyStringCoercion(), checkFormFieldValueStringCoercion(), checkForUnmatchedText(), coerceFormActionProp(), commitUpdate() (+60 more)
 
 ### Community 399 - "Community 399"
 Cohesion: 0.40
@@ -1866,20 +2052,20 @@ Cohesion: 0.50
 Nodes (3): Dlubal RFEM MCP E2E 证据, Tool 结果, 验收说明
 
 ### Community 402 - "Community 402"
-Cohesion: 0.10
-Nodes (35): test_build_mcp_server_config_injects_no_proxy_client(), adapter_tool(), create_middleware(), FakeClient, FakeConfigSource, FakeModelRequest, FakeToolRequest, runtime_with_run_id() (+27 more)
+Cohesion: 0.07
+Nodes (49): test_mcp_example_config_is_valid(), test_runtime_mcp_client_config_uses_loopback_no_proxy_factory(), test_async_snapshot_keeps_file_io_off_event_loop(), test_build_mcp_server_config_injects_no_proxy_client(), test_exact_legacy_connector_key_is_one_release_migration(), test_invalid_json_yields_empty_snapshot_with_error(), test_local_mcp_http_client_ignores_system_proxy_settings(), test_missing_config_yields_empty_snapshot() (+41 more)
 
 ### Community 403 - "Community 403"
-Cohesion: 0.50
-Nodes (5): assistant-ui Context Hooks, Public Runtime API, RuntimeCore Internal State Layer, Primitive-to-Runtime Data Flow, assistant-ui UI Primitives
+Cohesion: 0.29
+Nodes (8): assistant-ui Context Hooks, Public Runtime API, RuntimeCore Internal State Layer, Primitive-to-Runtime Data Flow, assistant-ui UI Primitives, Composable Model Guidance, Imperative Model Context Registration, Model Context Provider Composition
 
 ### Community 404 - "Community 404"
 Cohesion: 0.22
 Nodes (8): Parse code and reject forbidden constructs., validate_code_ast(), Register the provider's fixed public tool surface., register_tools(), RuntimeProvider, test_validate_code_ast_rejects_forbidden_names(), test_validate_code_ast_returns_message_for_imports(), test_validate_code_ast_returns_none_for_official_allowed_helpers()
 
 ### Community 405 - "Community 405"
-Cohesion: 0.50
-Nodes (4): Browser MCP Management, MCP OAuth Flow, MCP Server Storage, MCP Tool Namespacing
+Cohesion: 0.04
+Nodes (37): all(), anyFactory(), applySetting(), buildHTML(), buildHTMLUnbreakable(), buildMathML(), castFactory(), comment() (+29 more)
 
 ### Community 406 - "Community 406"
 Cohesion: 0.50
@@ -1894,8 +2080,8 @@ Cohesion: 0.33
 Nodes (6): `references/rfem-execution.md`, `references/standards-evidence.md`, `references/task-routing.md`, `references/validation-and-reporting.md`, `SKILL.md`, 文件结构与渐进式披露
 
 ### Community 409 - "Community 409"
-Cohesion: 0.50
-Nodes (4): Composer Attachments, Composer Input, Directive Serialization, Composer Trigger Popovers
+Cohesion: 0.05
+Nodes (66): A(), AbsenceFunction(), addClassToHast(), ae(), areFlagsEqual(), Assertion(), b(), Backreference() (+58 more)
 
 ### Community 410 - "Community 410"
 Cohesion: 0.50
@@ -1914,8 +2100,8 @@ Cohesion: 0.50
 Nodes (3): Superpowers Plans and Specs, 当前已落地主线, 阅读规则
 
 ### Community 414 - "Community 414"
-Cohesion: 0.50
-Nodes (4): API Reference, `create(source)`, `rows(tableId, options?)`, `run(tableId, options)`
+Cohesion: 0.06
+Nodes (42): act(), aggregateErrors(), checkKeyStringCoercion(), cloneAndReplaceKey(), cloneElement(), Component(), createElement(), defineKeyPropWarningGetter() (+34 more)
 
 ### Community 415 - "Community 415"
 Cohesion: 0.29
@@ -1926,8 +2112,8 @@ Cohesion: 0.17
 Nodes (11): Agent skills, Domain docs, graphify, Issue tracker, Triage labels, 官方框架知识与架构策略, 实现约束, 开发与验证 (+3 more)
 
 ### Community 419 - "Community 419"
-Cohesion: 0.44
-Nodes (8): containsCollapseKey(), containsLongValue(), isRecord(), ReadonlyToolArguments(), redact(), redactToolArguments(), serialize(), shouldCollapseToolArguments()
+Cohesion: 0.06
+Nodes (62): cancelCallback(), checkIfRootIsPrerendering(), commitBeforeMutationEffects(), commitDoubleInvokeEffectsInDEV(), commitRoot(), commitRootWhenReady(), computeExpirationTime(), containsNode() (+54 more)
 
 ### Community 422 - "Community 422"
 Cohesion: 0.25
@@ -1950,8 +2136,8 @@ Cohesion: 0.40
 Nodes (4): Answer, Outcome, Q: Where are Deep Agents skills loaded and tested, the knowledge graph researcher wired, and RFEM MCP HITL/tool descriptions defined?, Source Nodes
 
 ### Community 432 - "Community 432"
-Cohesion: 0.08
-Nodes (26): ApplicationFactory, build_health_probe(), HealthStatus, ProviderHealthProbe, Report installation presence only; never return the discovered path., Build the provider-local health probe from official RFEM settings., Read-only health details that never contain a path or credential., Collect provider diagnostics without changing RFEM process state. (+18 more)
+Cohesion: 0.07
+Nodes (31): ApplicationFactory, BaseSettings, build_health_probe(), HealthStatus, ProviderHealthProbe, Report installation presence only; never return the discovered path., Build the provider-local health probe from official RFEM settings., Read-only health details that never contain a path or credential. (+23 more)
 
 ### Community 433 - "Community 433"
 Cohesion: 0.40
@@ -1962,8 +2148,8 @@ Cohesion: 0.40
 Nodes (5): Agent Server 与 HITL, Provider, Tauri, 文档与证据, 验收标准
 
 ### Community 435 - "Community 435"
-Cohesion: 0.05
-Nodes (44): AgentServerAutostart(), applyFontPreferences(), CODE_FONT_OPTIONS, CodeFontPreference, FontPreferences, FontStorage, initializeFonts(), parseCodeFontPreference() (+36 more)
+Cohesion: 0.07
+Nodes (39): AgentServerAutostart(), applyFontPreferences(), CODE_FONT_OPTIONS, CodeFontPreference, FontPreferences, FontStorage, initializeFonts(), parseCodeFontPreference() (+31 more)
 
 ### Community 436 - "Community 436"
 Cohesion: 0.50
@@ -2022,20 +2208,20 @@ Cohesion: 0.50
 Nodes (4): 初次委派, 后续委派, 硬门槛, 规范证据流程
 
 ### Community 452 - "Community 452"
-Cohesion: 0.12
-Nodes (17): 13. v1 范围, 14. v1 验收标准, 15. 能力状态表达, 16. 新功能决策门, 17. 后续能力的设计原则, 18. 官方参考, 1. 文档目的与权威性, 2. 一句话定位 (+9 more)
+Cohesion: 0.09
+Nodes (22): 13. v1 范围, 14. v1 验收标准, 15. 能力状态表达, 16. 新功能决策门, 17. 后续能力的设计原则, 18. 官方参考, 1. 文档目的与权威性, 2. 一句话定位 (+14 more)
 
 ### Community 453 - "Community 453"
 Cohesion: 0.15
 Nodes (13): 8.1 v1 Schema, 8.2 删除通用 Feature Flags, 8.3 Desktop Thread Metadata, 8.4 Run 与 Resume, 8.5.1 生产和传输, 8.5.2 专用 Middleware, 8.5.3 生命周期和持久化, 8.5 用户本地时间 (+5 more)
 
 ### Community 454 - "Community 454"
-Cohesion: 0.40
-Nodes (5): Anthropic, Azure OpenAI, Google Vertex, OpenAI, Provider-Specific Changes
+Cohesion: 0.09
+Nodes (56): evaluate(), expandPaddingObject(), getAlignment(), getAlignmentAxis(), getAlignmentSides(), getAxisLength(), getExpandedPlacements(), getOppositeAlignmentPlacement() (+48 more)
 
 ### Community 455 - "Community 455"
-Cohesion: 0.17
-Nodes (12): 12. 批准的静态 System Prompt, 18. Subagent 上下文隔离, 1. 文档权威性与范围, 23. 能力状态, 25. 本地验证与 LangSmith 验证, 26. 非目标, 27. 官方参考, 28. 已确认决策 (+4 more)
+Cohesion: 0.06
+Nodes (32): 11.1 官方装配, 11.2 静态 Prompt 职责, 11. Model Context, 12. 批准的静态 System Prompt, 13.1 Memory, 13.2 Skills, 13. Memory 与 Engineering Skills, 14.1 工具事实源 (+24 more)
 
 ### Community 456 - "Community 456"
 Cohesion: 0.40
@@ -2058,8 +2244,8 @@ Cohesion: 0.29
 Nodes (7): 9.1 两类状态, 9.2 v1 使用官方 DeepAgentState, 9.3 StateBackend 语义, 9.4 Provider Live State, 9.5 资源定位而非任务绑定, 9.6 工具结果的新鲜度, 9. LangGraph State 与 Provider Live State
 
 ### Community 461 - "Community 461"
-Cohesion: 0.40
-Nodes (5): MCP Package (if using MCP), Package Updates, Provider Packages, Required Package Versions, Zod Support
+Cohesion: 0.04
+Nodes (30): useInsertionEffect(), assignRef(), composeRefs(), createSidecarMedium(), dispatchDiscreteCustomEvent(), findVisible(), focus(), focusFirst() (+22 more)
 
 ### Community 462 - "Community 462"
 Cohesion: 0.33
@@ -2082,12 +2268,12 @@ Cohesion: 0.40
 Nodes (5): 10. 稳定职责边界, Desktop Host, FastMCP Provider, LangGraph Agent Server, Tauri 本地控制面
 
 ### Community 467 - "Community 467"
-Cohesion: 0.40
-Nodes (5): 7. 工程软件连接器、Provider 与 Skill, Engineering Skill, MCP Provider / MCP Server, Plugin, 工程软件连接器（Engineering Connector）
+Cohesion: 0.07
+Nodes (60): appendComment(), _appendCommentNode(), appendCommentToDocument(), appendCommentToRootHtmlElement(), characterInBody(), characterInForeignContent(), characterInTable(), characterInTableText() (+52 more)
 
 ### Community 468 - "Community 468"
-Cohesion: 0.20
-Nodes (6): DeepAgentProgressSection(), DeepAgentTodo, TodoRow(), TodoStatusIcon(), mocks, Skeleton()
+Cohesion: 0.06
+Nodes (60): attemptContinuousHydration(), attemptHydrationAtCurrentPriority(), captureCommitPhaseErrorOnRoot(), chainThenableValue(), checkIfSnapshotChanged(), createCache(), createClassErrorUpdate(), createFiberRoot() (+52 more)
 
 ### Community 469 - "Community 469"
 Cohesion: 0.40
@@ -2110,12 +2296,12 @@ Cohesion: 0.50
 Nodes (4): 10.1 显式传递, 10.2 语义转换, 10.3 执行和验证闭环, 10. 跨软件上下文传递
 
 ### Community 474 - "Community 474"
-Cohesion: 0.50
-Nodes (4): 14.1 工具事实源, 14.2 多 Provider 工具重名, 14.3 工具可见性和结果, 14. Tool Context 与 Provider Tool Identity
+Cohesion: 0.04
+Nodes (58): applyHeadlessToolResumeCommand(), asResponse(), #awaitNextTerminal(), #awaitResumedRunTerminal(), #awaitRootTerminal(), #beginOptimistic(), bindThreadConfig(), blob() (+50 more)
 
 ### Community 475 - "Community 475"
-Cohesion: 0.50
-Nodes (4): 17.1 错误分类, 17.2 超时和部分执行, 17.3 取消, 17. Retry、失败、取消与部分成功
+Cohesion: 0.04
+Nodes (57): abortActiveRun(), [(_AbstractPage_client = /* @__PURE__ */ new WeakMap(), Symbol.asyncIterator)](), apiKeyAuth(), authHeaders(), buildBody(), buildHeaders(), buildRequest(), buildURL() (+49 more)
 
 ### Community 476 - "Community 476"
 Cohesion: 0.50
@@ -2125,33 +2311,41 @@ Nodes (4): 19.1 默认策略, 19.2 数据保护, 19.3 Metadata 白名单, 19. La
 Cohesion: 0.50
 Nodes (4): 6.1 第一轴：作用面, 6.2 第二轴：可变性和生命周期, 6.3 关键数据流, 6. 双轴上下文模型
 
+### Community 478 - "Community 478"
+Cohesion: 0.06
+Nodes (56): ok(), add(), addChildren(), addImplementation(), addNode(), all$2(), all$3(), comment$2() (+48 more)
+
 ### Community 479 - "Community 479"
 Cohesion: 0.20
 Nodes (9): Commit, Concerns, Files changed, Focused validation and self-review, GREEN, Outcome, RED, Task 1 report: DeepSeek-compatible structured output (+1 more)
 
 ### Community 480 - "Community 480"
-Cohesion: 0.40
-Nodes (5): assistant-ui Copilots, Common Gotchas, Orientation, References, Related Skills
+Cohesion: 0.04
+Nodes (4): calcLabelPosition(), sign(), slope3(), traverseEdge()
 
 ### Community 481 - "Community 481"
-Cohesion: 0.29
-Nodes (6): Agent Configuration Options, Creating Agents with create_agent, Defining Tools, Middleware for Agent Control, Model Configuration, Structured Output
+Cohesion: 0.07
+Nodes (49): getCssDimensions(), getClippingElementAncestors(), hasFixedPositionAncestor(), shouldAddVisualOffsets(), getComputedStyle(), getContainingBlock(), getFrameElement(), getNearestOverflowAncestor() (+41 more)
 
 ### Community 482 - "Community 482"
-Cohesion: 0.67
-Nodes (3): 11.1 官方装配, 11.2 静态 Prompt 职责, 11. Model Context
+Cohesion: 0.05
+Nodes (33): AlertDialogRoot(), DialogRoot(), close(), constructor(), createInitialState(), handleClick(), open(), openWithPayload() (+25 more)
 
 ### Community 483 - "Community 483"
-Cohesion: 0.67
-Nodes (3): 13.1 Memory, 13.2 Skills, 13. Memory 与 Engineering Skills
+Cohesion: 0.05
+Nodes (46): addListener(), cancel(), CancelReadableStream(), #cleanupStrictTicks(), clearEvent(), #clearIntervalTimer(), #clearTimeoutTimer(), concat() (+38 more)
 
 ### Community 484 - "Community 484"
-Cohesion: 0.67
-Nodes (3): 3.1 唯一主线, 3.2 允许的项目适配, 3. 官方栈硬约束
+Cohesion: 0.05
+Nodes (27): onClick(), onChange(), close(), constructor(), createInitialState(), doSwitch(), handleClick(), handleClose() (+19 more)
 
 ### Community 485 - "Community 485"
-Cohesion: 0.67
-Nodes (3): 4.1 当前已经存在, 4.2 当前主要缺口, 4. 当前事实与主要缺口
+Cohesion: 0.05
+Nodes (52): applyColorReplacements(), codeToHast$1(), codeToHtml$1(), codeToTokens$1(), codeToTokensBase$1(), codeToTokensWithThemes$1(), containsBalancedBrackets(), createAnsiSequenceParser() (+44 more)
+
+### Community 486 - "Community 486"
+Cohesion: 0.09
+Nodes (52): _addChildRun(), _addRunToRunMap(), _coerceToDict(), convertRunToRunTree(), _createRunForChainStart(), _createRunForChatModelStart(), _createRunForLLMStart(), _createRunForRetrieverStart() (+44 more)
 
 ### Community 487 - "Community 487"
 Cohesion: 0.17
@@ -2166,16 +2360,20 @@ Cohesion: 0.22
 Nodes (8): Task 1：实现和验证字体偏好核心, Task 2：Provider、首屏恢复和字体 CSS, Task 3：外观页原生下拉框, Task 4：文档、全量验证与图谱更新, 全局约束, 实施前自检, 文件结构与职责, 桌面端字体偏好实施计划
 
 ### Community 491 - "Community 491"
-Cohesion: 0.40
-Nodes (4): anyOf, description, $schema, title
+Cohesion: 0.28
+Nodes (8): ChatDeepSeek, create_tool_retry_middleware(), create_subagents_param(), create_knowledge_graph_researcher(), _create_middleware(), _create_model(), _get_model(), ToolRetryMiddleware
 
 ### Community 492 - "Community 492"
 Cohesion: 0.18
 Nodes (11): 11. 焦点、键盘与可访问性, 12. 错误与恢复, 13. 预期代码归属, 15. 验收标准, 16. 文档更新, 17. 官方参考, 18. 已关闭问题, 1. 摘要 (+3 more)
 
+### Community 493 - "Community 493"
+Cohesion: 0.06
+Nodes (51): areHookInputsEqual(), checkIfUseWrappedInAsyncCatch(), createFunctionComponentUpdateQueue(), createThenableState(), mountCallback(), mountDeferredValue(), mountDeferredValueImpl(), mountEffect() (+43 more)
+
 ### Community 494 - "Community 494"
-Cohesion: 0.22
-Nodes (10): Deep Agent Built-In Middleware, Deep Agent Configuration Contract, Deep Agent Harness, Progressive Skill Loading, Stateless Subagent Delegation, TodoList Task Planning, Agent Framework Decision Guide, Layered Agent Frameworks (+2 more)
+Cohesion: 0.12
+Nodes (17): Deep Agent Built-In Middleware, Deep Agent Configuration Contract, Deep Agent Harness, Progressive Skill Loading, Filesystem Backend Security Boundary, Deep Agent Pluggable Backends, Deep Agent Human Approval Workflow, Interrupt Checkpointer and Thread Requirements (+9 more)
 
 ### Community 495 - "Community 495"
 Cohesion: 0.22
@@ -2186,8 +2384,8 @@ Cohesion: 0.40
 Nodes (4): anyOf, description, $schema, title
 
 ### Community 497 - "Community 497"
-Cohesion: 0.14
-Nodes (27): Default, Map, load_config(), mcp_servers_mut(), remove_agent_mcp_connection(), remove_legacy_rfem_agent_mcp_connection(), save_config(), validate_loopback_endpoint() (+19 more)
+Cohesion: 0.11
+Nodes (40): BTreeMap, list_plugins(), Default, Path, PluginCatalogEntry, atomic_write(), connector_instance_registry_path(), ConnectorInstanceRegistry (+32 more)
 
 ### Community 498 - "Community 498"
 Cohesion: 0.22
@@ -2197,9 +2395,13 @@ Nodes (8): File Map, Final Acceptance, Global Constraints, OpenDesign Desktop Mo
 Cohesion: 0.22
 Nodes (8): OpenDesign Desktop Model Selector 官方组合设计, 无障碍与交互, 状态与数据流, 用户体验, 目标, 组件设计, 非目标, 验证方案
 
+### Community 500 - "Community 500"
+Cohesion: 0.05
+Nodes (21): compileStyleAliases(), compileStyleMap(), extend(), formatError(), isDecCode(), isFloat(), isHexCode(), isInteger() (+13 more)
+
 ### Community 501 - "Community 501"
-Cohesion: 0.29
-Nodes (7): Composable Model Guidance, addInstruction, addProvider, addTool, Imperative Model Context Registration, ModelContextRegistry, Model Context Provider Composition
+Cohesion: 0.10
+Nodes (46): _(), a(), arc(), b(), C(), circle(), curve(), D() (+38 more)
 
 ### Community 502 - "Community 502"
 Cohesion: 0.33
@@ -2218,8 +2420,8 @@ Cohesion: 0.33
 Nodes (6): 14.1 `RunStatusPanel` 测试, 14.2 `DeepAgentProgressSection` 测试, 14.3 `AssistantShell` 与 `WindowTitleBar` 测试, 14.4 视觉检查, 14.5 验证命令, 14. 测试与验证
 
 ### Community 506 - "Community 506"
-Cohesion: 0.50
-Nodes (4): description, required, type, Capability
+Cohesion: 0.05
+Nodes (20): apply(), convertAssistantMessage(), convertSystemMessage(), convertUserMessage(), flushAccumulator(), fromByteStream(), fromResponse(), hasToJSONMethod() (+12 more)
 
 ### Community 507 - "Community 507"
 Cohesion: 0.33
@@ -2230,16 +2432,16 @@ Cohesion: 0.33
 Nodes (6): 9.1 卡片层级, 9.2 视觉, 9.3 空、加载与数据状态, 9.4 Todo 行, 9.5 模块展开规则, 9. Progress 卡片
 
 ### Community 509 - "Community 509"
-Cohesion: 0.50
-Nodes (4): 2.1 Categorize Changes, 2.2 Create File-by-File Plan, 2.3 Determine Execution Order, Phase 2: Create Detailed Migration Plan
+Cohesion: 0.09
+Nodes (30): resolveClientApiUrl(), SubagentTranscript(), detectStrategy(), getRegistry(), isRoot(), namespaceKey(), resolveNamespace(), StreamProvider() (+22 more)
 
 ### Community 510 - "Community 510"
 Cohesion: 0.40
 Nodes (4): Answer, Outcome, Q: 为 Desktop Cowork 式任务状态栏编写实施计划时，AssistantShell、WindowTitleBar、Thread、Todo 与 Collapsible 的关系是什么？, Source Nodes
 
 ### Community 511 - "Community 511"
-Cohesion: 0.50
-Nodes (4): 4.1 Full Type Check, 4.2 Fix All Type Errors, 4.3 Build Check, Phase 4: Build Verification
+Cohesion: 0.06
+Nodes (46): addAttachment(), addToolResult(), append(), attachmentAccept(), attachmentsEqual(), auiV0Encode(), cancel(), _cleanupDictation() (+38 more)
 
 ### Community 512 - "Community 512"
 Cohesion: 0.50
@@ -2270,8 +2472,8 @@ Cohesion: 0.17
 Nodes (11): 10. 结构化结果契约, 12. 当前代码的删除与替换, 14. LangSmith 可观测性, 15. 文件改动范围, 16. 实施顺序, 17. 完成定义, 18. 已知残余风险, 19. 官方参考 (+3 more)
 
 ### Community 519 - "Community 519"
-Cohesion: 0.50
-Nodes (4): generateObject and streamObject Deprecated, Output Types, Streaming Structured Output, Structured Output Changes
+Cohesion: 0.40
+Nodes (4): anyOf, description, $schema, title
 
 ### Community 520 - "Community 520"
 Cohesion: 0.67
@@ -2298,12 +2500,16 @@ Cohesion: 0.67
 Nodes (3): 8.1 测量对象与阈值, 8.2 状态转换, 8. 响应式自动折叠
 
 ### Community 527 - "Community 527"
-Cohesion: 0.08
-Nodes (39): AbstractSet, call(), evaluation(), make_registry(), test_build_batch_hitl_configs_fails_closed_on_bad_external_evaluation(), test_build_batch_hitl_configs_selects_only_human_required_calls(), test_reserved_tool_requires_trusted_reserved_evaluation(), test_unknown_tool_is_ignored_and_no_unsupported_decisions_are_emitted() (+31 more)
+Cohesion: 0.09
+Nodes (36): AbstractSet, call(), evaluation(), make_registry(), test_build_batch_hitl_configs_fails_closed_on_bad_external_evaluation(), test_build_batch_hitl_configs_selects_only_human_required_calls(), test_reserved_tool_requires_trusted_reserved_evaluation(), test_unknown_tool_is_ignored_and_no_unsupported_decisions_are_emitted() (+28 more)
+
+### Community 528 - "Community 528"
+Cohesion: 0.07
+Nodes (46): _$1(), A$1(), adjustMatchDetailsForOffset(), assertMaxInBounds(), B$1(), createNameMap(), d(), D$1() (+38 more)
 
 ### Community 529 - "Community 529"
-Cohesion: 0.67
-Nodes (3): Identifier, description, oneOf
+Cohesion: 0.10
+Nodes (36): addA11yInfo(), addSVGa11yTitleDescription(), alloc(), append(), caret(), char(), charat(), comment() (+28 more)
 
 ### Community 530 - "Community 530"
 Cohesion: 0.25
@@ -2321,6 +2527,10 @@ Nodes (3): BoundedBytesCollector, Continuously drain a pipe while retaining at m
 Cohesion: 0.22
 Nodes (9): Cloud API, assistant-ui Cloud Persistence, Thread List and History Adapter Split, Message Storage Contract, Remote Thread Runtime Provider, withFormat Message Adapter, Auto-Save Behavior, Cloud Thread and Message Persistence (+1 more)
 
+### Community 534 - "Community 534"
+Cohesion: 0.50
+Nodes (4): description, required, type, Capability
+
 ### Community 535 - "Community 535"
 Cohesion: 0.40
 Nodes (4): Answer, Outcome, Q: 这个 Failed to multipart ingest runs warning 是干嘛的？, Source Nodes
@@ -2328,6 +2538,10 @@ Nodes (4): Answer, Outcome, Q: 这个 Failed to multipart ingest runs warning �
 ### Community 536 - "Community 536"
 Cohesion: 0.40
 Nodes (4): Answer, Outcome, Q: 检查 knowledge_graph_researcher.py 是否可用、能否连接 Docker Neo4j，以及 assistant-ui 前端子智能体展示是否符合官方 subagent streaming 架构。, Source Nodes
+
+### Community 537 - "Community 537"
+Cohesion: 0.67
+Nodes (3): Identifier, description, oneOf
 
 ### Community 538 - "Community 538"
 Cohesion: 0.40
@@ -2373,6 +2587,10 @@ Nodes (4): 9.1 `inspect_knowledge_graph`, 9.2 `search_knowledge_graph`, 9.3 `que
 Cohesion: 0.29
 Nodes (7): 13.1 静态和契约测试, 13.2 Retriever 单元测试, 13.3 失控与取消测试, 13.4 真实 Neo4j 检索验证, 13.5 LangSmith 质量数据集, 13.6 回归命令, 13. 测试与质量评测
 
+### Community 549 - "Community 549"
+Cohesion: 0.06
+Nodes (42): push(), resolveAll(), splice(), visit(), aaInsertLastNodeInCommonAncestor(), _adoptNodes(), appendChild(), _attachElementToTree() (+34 more)
+
 ### Community 550 - "Community 550"
 Cohesion: 0.67
 Nodes (3): 3.1 目标, 3.2 非目标, 3. 目标与非目标
@@ -2390,12 +2608,16 @@ Cohesion: 0.67
 Nodes (3): Identifier, description, oneOf
 
 ### Community 556 - "Community 556"
-Cohesion: 0.12
-Nodes (26): test_document_tool_deduplicates_bounds_and_sanitizes_evidence(), Document, _bounded_record_value(), _bounded_records(), _bounded_string(), _build_tool_result(), _cypher_from_intermediate_steps(), _evidence_from_document() (+18 more)
+Cohesion: 0.17
+Nodes (19): test_document_tool_deduplicates_bounds_and_sanitizes_evidence(), Document, GraphCypherQAChain, _bounded_record_value(), _bounded_records(), _bounded_string(), _build_tool_result(), _cypher_from_intermediate_steps() (+11 more)
 
 ### Community 557 - "Community 557"
 Cohesion: 0.33
 Nodes (6): 7.1 `search_document_evidence`, 7.2 `search_graph_evidence`, 7.3 `search_entity_neighborhood`, 7.4 `search_community_evidence`, 7.5 `query_knowledge_graph`, 7. 五个固定工具
+
+### Community 558 - "Community 558"
+Cohesion: 0.12
+Nodes (43): emit(), emitTo(), assertNodeType(), beginGroup(), callFunction(), cdArrow(), consume(), consumeSpaces() (+35 more)
 
 ### Community 560 - "Community 560"
 Cohesion: 0.40
@@ -2433,25 +2655,581 @@ Nodes (3): 4.1 目标, 4.2 非目标, 4. 目标与非目标
 Cohesion: 0.67
 Nodes (3): 8.1 选择规则, 8.2 恢复规则, 8. 工具选择与恢复
 
+### Community 572 - "Community 572"
+Cohesion: 0.10
+Nodes (33): getDisabledMountTransitionStyles(), usePositioner(), copyInitialProps(), createInitialMergedProps(), didChange(), didChangeN(), evaluateRenderProp(), getReactElementRef() (+25 more)
+
+### Community 573 - "Community 573"
+Cohesion: 0.09
+Nodes (40): advanceTimers(), bubbleProperties(), claimNextRetryLane(), compare(), completeWork(), cutOffTailIfNeeded(), describeAncestors(), describeDiff() (+32 more)
+
+### Community 574 - "Community 574"
+Cohesion: 0.06
+Nodes (39): active(), bytesToUuid(), _cloneCurrentOTELContext(), _convertToCreate(), convertToFormattedString(), convertToPrettyString(), createRun(), _filterForSampling() (+31 more)
+
+### Community 575 - "Community 575"
+Cohesion: 0.07
+Nodes (20): getDelay(), resolveValue(), DialogInteractions(), PopoverInteractions(), isMouseLikePointerType(), cancelPendingOpen(), close(), closestEnabledTooltipTrigger() (+12 more)
+
+### Community 576 - "Community 576"
+Cohesion: 0.10
+Nodes (30): addToSet(), _arrayLikeToArray(), _arrayWithHoles(), b(), calculate(), cleanArray(), clone(), constructor() (+22 more)
+
+### Community 577 - "Community 577"
+Cohesion: 0.08
+Nodes (37): toResult(), _checkWhileConditions(), convertUtf16OffsetToUtf8(), convertUtf8OffsetToUtf16(), createOnigString(), createRoot(), createRootAndLookUpScopeName(), dimColor() (+29 more)
+
+### Community 578 - "Community 578"
+Cohesion: 0.09
+Nodes (37): applyExecutionNamespace(), #bindNamespaceByTaskInput(), bufferCheckpoint(), checkpointNsToSegments(), collectSubgraphHostNamespaces(), consumeCheckpoint(), discoverFromMessage(), #ensureShadow() (+29 more)
+
+### Community 579 - "Community 579"
+Cohesion: 0.06
+Nodes (36): dISO(), formatDayOfMonth(), formatDayOfYear(), formatFullYear(), formatFullYearISO(), formatHour12(), formatHour24(), formatMicroseconds() (+28 more)
+
+### Community 580 - "Community 580"
+Cohesion: 0.09
+Nodes (29): allFamiliesByID, allFamiliesByType, allSignaturesByType, canPreserveStateBetween(), collectCustomHooksForSignature(), computeFullKey(), createSignatureFunctionForTransform(), enqueueUpdate (+21 more)
+
+### Community 581 - "Community 581"
+Cohesion: 0.08
+Nodes (33): add(), collectExternalReferencesInRules(), collectExternalReferencesInTopLevelRepositoryRule(), collectExternalReferencesInTopLevelRule(), collectInjections(), collectReferencesOfReference(), _compileCaptures(), _compilePatterns() (+25 more)
+
+### Community 582 - "Community 582"
+Cohesion: 0.09
+Nodes (21): cjkFriendlyExtension(), cjkFriendlyGfmStrikethroughToMarkdown(), cjkFriendlyToMarkdown(), cjkOrIvs(), eastAsianWidthType(), emphasis(), emphasisPeek(), getCategory() (+13 more)
+
+### Community 583 - "Community 583"
+Cohesion: 0.13
+Nodes (31): abort(), addOrUpdateMessage(), cancelRun(), clear(), convertMessages(), deleteMessage(), dirty(), dispose() (+23 more)
+
+### Community 584 - "Community 584"
+Cohesion: 0.09
+Nodes (31): _addGap(), addToNumericResult(), advance(), _checkForProblematicCharacters(), _consume(), determineBranch(), emitNamedEntityData(), emitNotTerminatedNamedEntity() (+23 more)
+
+### Community 585 - "Community 585"
+Cohesion: 0.08
+Nodes (13): bowTieRect(), calculateArcSagitta(), curlyBraceLeft(), curlyBraceRight(), curlyBraces(), generateArcPoints(), generateCirclePoints2(), generateCirclePoints3() (+5 more)
+
+### Community 586 - "Community 586"
+Cohesion: 0.11
+Nodes (31): addFiberToLanesMap(), attachPingListener(), attachSuspenseRetryListeners(), completeUnitOfWork(), finishQueueingConcurrentUpdates(), getRetryCache(), getSuspendedThenable(), handleThrow() (+23 more)
+
+### Community 587 - "Community 587"
+Cohesion: 0.16
+Nodes (30): n(), assert(), _fastHash128(), getView(), inv64(), readBigUInt64LE(), readUInt32LE(), readUInt8() (+22 more)
+
+### Community 588 - "Community 588"
+Cohesion: 0.19
+Nodes (30): captureSegment(), charFromCodepoint(), _class(), composeNode(), escapedHexLen(), fromDecimalCode(), fromHexCode(), generateError() (+22 more)
+
+### Community 589 - "Community 589"
+Cohesion: 0.07
+Nodes (9): createInvokeableTransport(), forwardConsole, hmrClient, importMetaUrl, linkSheetsMap, normalizeModuleRunnerTransport(), outdatedLinkTags, sheetsMap (+1 more)
+
+### Community 590 - "Community 590"
+Cohesion: 0.09
+Nodes (29): addLanguage(), addParentProperties(), CharacterClass(), defaultJavaScriptRegexConstructor(), ee(), from(), generate(), getGrammar() (+21 more)
+
+### Community 591 - "Community 591"
+Cohesion: 0.10
+Nodes (27): addHandler(), addMetadata(), addTags(), _configureSync(), consumeCallback(), copy(), createQueue(), fromHandlers() (+19 more)
+
+### Community 592 - "Community 592"
+Cohesion: 0.11
+Nodes (17): DEFAULT_EFFORT_OPTIONS, getModelEfforts(), ModelSelector, ModelSelectorContent(), ModelSelectorContext, ModelSelectorEffort(), ModelSelectorItem(), ModelSelectorList() (+9 more)
+
+### Community 593 - "Community 593"
+Cohesion: 0.14
+Nodes (14): RaisingStore, test_default_mode_write_is_versioned(), test_delete_connector_policies_only_removes_that_connector(), test_missing_default_mode_resolves_to_auto(), test_store_failure_does_not_create_an_allow(), test_tool_policy_is_scoped_by_connector_instance(), ApprovalStoreRepository, DefaultModeReadResult (+6 more)
+
+### Community 594 - "Community 594"
+Cohesion: 0.12
+Nodes (25): clone(), cloneDeep(), cloneDeepWith(), cloneDeepWith$1(), cloneDeepWithImpl(), copyProperties(), getSymbols(), getTag() (+17 more)
+
+### Community 595 - "Community 595"
+Cohesion: 0.09
+Nodes (25): mountReducer(), array(), arrayAll(), bindKey(), create(), delay_default(), delayConstant(), delayFunction() (+17 more)
+
+### Community 596 - "Community 596"
+Cohesion: 0.13
+Nodes (25): archive(), createThreadMappingId(), delete(), _deleteStatus(), detach(), _ensureThreadIsNotMain(), getItemById(), getLoadThreadsPromise() (+17 more)
+
+### Community 597 - "Community 597"
+Cohesion: 0.14
+Nodes (20): normalizeGetter(), B(), C(), D(), De(), G(), J(), M() (+12 more)
+
+### Community 598 - "Community 598"
+Cohesion: 0.10
+Nodes (24): attrConstant(), attrConstantNS(), attrFunction(), attrFunctionNS(), copy(), dispatchConstant(), dispatchEvent(), dispatchFunction() (+16 more)
+
+### Community 599 - "Community 599"
+Cohesion: 0.11
+Nodes (23): cramp(), extend(), fontMetrics(), getColor(), getGlobalMetrics(), havingBaseSizing(), havingBaseStyle(), havingCrampedStyle() (+15 more)
+
+### Community 600 - "Community 600"
+Cohesion: 0.12
+Nodes (23): aggregateAiSdkV6RunSteps(), buildAiSdkV6Result(), buildToolCall(), collectAiSdkV6Parts(), extractAiSdkV6(), extractAiSdkV6Usage(), extractAuiV0(), extractModelId() (+15 more)
+
+### Community 601 - "Community 601"
+Cohesion: 0.10
+Nodes (7): appendRound(), constant_default(), constructor(), withPath(), line_default(), exponential(), gamma()
+
+### Community 602 - "Community 602"
+Cohesion: 0.14
+Nodes (21): _buildAnchorCache(), clone(), cloneArr(), collectPatterns(), compile(), compileAG(), compileWhile(), compileWhileAG() (+13 more)
+
+### Community 603 - "Community 603"
+Cohesion: 0.20
+Nodes (21): canClose(), canClose$1(), canOpen(), canOpen$1(), classifyBoundaryBefore(), classifyBoundaryBefore$1(), classifyCharacter(), classifyPrecedingCharacter() (+13 more)
+
+### Community 604 - "Community 604"
+Cohesion: 0.12
+Nodes (21): after(), at(), before(), delete(), deleteAt(), entryAt(), first(), indexOf() (+13 more)
+
+### Community 605 - "Community 605"
+Cohesion: 0.12
+Nodes (9): compareNodes(), findRemendWindowStart(), isReactElement(), memoCompareNodes(), normalizeMathDelimiters(), onlyWhitespace(), rewriteCustomMathTags(), rewriteLatexBracketDelimiters() (+1 more)
+
+### Community 606 - "Community 606"
+Cohesion: 0.14
+Nodes (21): add(), addInstruction(), addModelContextProvider(), addProvider(), addTool(), broadcastUpdate(), _connect(), getInstance() (+13 more)
+
+### Community 607 - "Community 607"
+Cohesion: 0.19
+Nodes (15): createPortal(), createPortal$1(), getCrossOriginStringAs(), getValueDescriptorExpectingEnumForWarning(), getValueDescriptorExpectingObjectForWarning(), preconnect(), prefetchDNS(), preinit() (+7 more)
+
+### Community 608 - "Community 608"
+Cohesion: 0.13
+Nodes (20): choice(), createPathFromPoints(), curvedTrapezoid(), flippedTriangle(), generateCirclePoints(), generateFullSineWavePoints(), halfRoundedRectangle(), hourglass() (+12 more)
+
+### Community 609 - "Community 609"
+Cohesion: 0.12
+Nodes (19): atomic(), charactersToExpression(), charactersToExpressionCached(), comment(), core(), forEachUnescaped(), incrementIfAtLeast$1(), makeRecursive() (+11 more)
+
+### Community 610 - "Community 610"
+Cohesion: 0.16
+Nodes (20): accumulateSuspenseyCommitOnFiber(), acquireResource(), adoptPreloadPropsForScript(), adoptPreloadPropsForStylesheet(), describeLinkForResourceErrorDEV(), escapeSelectorAttributeValueInsideDoubleQuotes(), getHoistableRoot(), getResource() (+12 more)
+
+### Community 611 - "Community 611"
+Cohesion: 0.10
+Nodes (18): beginEdit(), getMessage(), getMessageById(), getMessageByIndex(), _getMessageRuntime(), getTransformScopes(), _handleResultChunk(), _invokeOnResult() (+10 more)
+
+### Community 613 - "Community 613"
+Cohesion: 0.14
+Nodes (19): coerceMessagesInState(), #createInitialSnapshot(), ensureMessageInstances$1(), extractAndCoerceMessages(), extractAndCoerceMessagesWithFallback(), getWireMessageField(), handleStarted(), isCommandLike() (+11 more)
+
+### Community 614 - "Community 614"
+Cohesion: 0.12
+Nodes (18): handleUndefinedAttr(), anchor(), bang(), circle(), cloud(), createLine(), crossedCircle(), cylinder() (+10 more)
+
+### Community 615 - "Community 615"
+Cohesion: 0.17
+Nodes (17): children(), comment(), doctype(), element$2(), findDefinition(), patch$1(), position$1(), properties() (+9 more)
+
+### Community 616 - "Community 616"
+Cohesion: 0.15
+Nodes (11): addPluginListener(), checkPermissions(), __classPrivateFieldGet(), __classPrivateFieldSet(), close(), constructor(), onmessage(), requestPermissions() (+3 more)
+
+### Community 617 - "Community 617"
+Cohesion: 0.12
+Nodes (11): BANG, CHECK, CROSS, DOT_INDEXES, dotMatrixStates, ELLIPSIS, INFO, PAUSE (+3 more)
+
+### Community 618 - "Community 618"
+Cohesion: 0.12
+Nodes (17): clamp(), convertValueToPercentage(), getClosestValueIndex(), getDecimalCount(), getScrollPosition(), getScrollPositionFromPointer(), getThumbOffsetFromScroll(), getThumbRatio() (+9 more)
+
+### Community 619 - "Community 619"
+Cohesion: 0.14
+Nodes (17): acquire(), acquireChannelEffect(), audio(), channelProjection(), #createExtension(), #ensureExtensionsDispatcher(), #ensureMediaDispatcher(), files() (+9 more)
+
+### Community 620 - "Community 620"
+Cohesion: 0.17
+Nodes (17): blockHeader(), chooseScalarStyle(), codePointAt(), dropEndingNewline(), encodeHex(), escapeString(), foldLine(), foldString() (+9 more)
+
+### Community 621 - "Community 621"
+Cohesion: 0.14
+Nodes (8): useBaseUiId(), useGlobalId(), useId(), findAssociatedLabel(), getAriaLabelledBy(), onChange(), onClick(), useAriaLabelledBy()
+
+### Community 622 - "Community 622"
+Cohesion: 0.15
+Nodes (5): useShallow(), AttachmentPreviewDialog(), AttachmentThumb(), useAttachmentSrc(), useFileSrc()
+
+### Community 623 - "Community 623"
+Cohesion: 0.25
+Nodes (14): checkKeyStringCoercion(), defineKeyPropWarningGetter(), elementRefGetterWithDeprecationWarning(), getComponentNameFromType(), getOwner(), getTaskName(), hasValidKey(), isValidElement() (+6 more)
+
+### Community 624 - "Community 624"
+Cohesion: 0.13
+Nodes (16): addGrammar(), _doLoadSingleGrammar(), formatSmart(), getInjections(), getScopeNames(), getSegments(), loadGrammar(), _loadSingleGrammar() (+8 more)
+
+### Community 625 - "Community 625"
+Cohesion: 0.18
+Nodes (16): codePointBeforeLast(), encodeCharacterReference(), encodeFirstCodePoint(), encodeLastCodePoint(), firstCodePoint(), getAdjacentSiblingText(), getCjkFriendlyState(), getNodeTextContent() (+8 more)
+
+### Community 626 - "Community 626"
+Cohesion: 0.18
+Nodes (16): codePointBeforeLast$1(), encodeCharacterReference$1(), encodeFirstCodePoint$1(), encodeLastCodePoint$1(), firstCodePoint$1(), getAdjacentSiblingText$1(), getCjkFriendlyState$1(), getNodeTextContent$1() (+8 more)
+
+### Community 627 - "Community 627"
+Cohesion: 0.17
+Nodes (8): caseInsensitiveTransform(), caseSensitiveTransform(), constructor(), create(), find(), mark(), normalize(), transform()
+
+### Community 628 - "Community 628"
+Cohesion: 0.23
+Nodes (16): consumeArg(), consumeArgs(), countExpansion(), expandAfterFuture(), expandNextToken(), expandOnce(), expandTokens(), future() (+8 more)
+
+### Community 630 - "Community 630"
+Cohesion: 0.30
+Nodes (15): added(), describeElementDiff(), describeExpandedElement(), describeFiberType(), describeNode(), describePropertiesDiff(), describePropValue(), describeSiblingFiber() (+7 more)
+
+### Community 631 - "Community 631"
+Cohesion: 0.26
+Nodes (13): checkKeyStringCoercion(), defineKeyPropWarningGetter(), elementRefGetterWithDeprecationWarning(), getComponentNameFromType(), getOwner(), getTaskName(), hasValidKey(), isValidElement() (+5 more)
+
+### Community 632 - "Community 632"
+Cohesion: 0.18
+Nodes (7): findNonDisabledListIndex(), getMaxListIndex(), getMinListIndex(), isElementVisible(), isHiddenByStyles(), isListIndexDisabled(), isVisibleInTabbableTree()
+
+### Community 633 - "Community 633"
+Cohesion: 0.22
+Nodes (10): calculateSize(), getIconData(), getIconsTree(), iconToSVG(), internalGetIconData(), mergeDefsAndContent(), mergeIconData(), mergeIconTransformations() (+2 more)
+
+### Community 634 - "Community 634"
+Cohesion: 0.23
+Nodes (12): agentRunConfig(), agentRuntimeContextFromRunConfig(), isApprovalMode(), isModelId(), isReasoningEffort(), isRecord(), MODEL_OPTIONS, modelFromThreadCustom() (+4 more)
+
+### Community 636 - "Community 636"
+Cohesion: 0.14
+Nodes (14): append_default(), attr_default(), attr_default$1(), attrTween(), attrTween_default(), creator_default(), insert_default(), namespace_default() (+6 more)
+
+### Community 637 - "Community 637"
+Cohesion: 0.14
+Nodes (14): color_formatHex(), color_formatHex8(), color_formatHsl(), color_formatRgb(), displayable(), hsl(), hsl2rgb(), hslConvert() (+6 more)
+
+### Community 638 - "Community 638"
+Cohesion: 0.16
+Nodes (6): formatToolDuration(), isRecord(), statusIconMap, ToolFallback, ToolFallbackDuration(), ToolFallbackImpl()
+
+### Community 639 - "Community 639"
+Cohesion: 0.19
+Nodes (7): useCompositeListContext(), useButton(), useFocusableWhenDisabled(), CompositeItem(), useCompositeItem(), useCompositeListItem(), useCompositeRootContext()
+
+### Community 640 - "Community 640"
+Cohesion: 0.19
+Nodes (4): anyFactory(), castFactory(), propertiesFactory(), typeFactory()
+
+### Community 642 - "Community 642"
+Cohesion: 0.21
+Nodes (13): applyOperation(), applyPatch(), applyReducer(), _areEquals(), _deepClone(), getValueByPointer(), hasOwnProperty(), hasUndefined() (+5 more)
+
+### Community 643 - "Community 643"
+Cohesion: 0.18
+Nodes (13): dump$1(), generateNextLine(), getDuplicateReferences(), getLine(), inspectNode(), makeSnippet(), padStart(), repeat() (+5 more)
+
+### Community 644 - "Community 644"
+Cohesion: 0.19
+Nodes (12): clamp(), clampa(), clamph(), clampi(), clampt(), formatDecimal_default(), formatHsl(), formatSpecifier() (+4 more)
+
+### Community 645 - "Community 645"
+Cohesion: 0.24
+Nodes (13): _addPart(), addReasoningPart(), addStream(), addTextPart(), append(), appendData(), appendFile(), appendReasoning() (+5 more)
+
+### Community 646 - "Community 646"
+Cohesion: 0.23
+Nodes (13): addToolCallPart(), close(), dispose(), end(), enqueue(), finishArgsText(), getField(), __internalClose() (+5 more)
+
+### Community 647 - "Community 647"
+Cohesion: 0.17
+Nodes (11): clearMcpServerLogs(), getMcpServerLogs(), installMcpServer(), listMcpTools(), listPlugins(), refreshMcpHealth(), setMcpToolVisibility(), startAgentServer() (+3 more)
+
+### Community 648 - "Community 648"
+Cohesion: 0.17
+Nodes (5): Reasoning, ReasoningContent(), ReasoningGroup, ReasoningPreviewContext, reasoningVariants
+
+### Community 649 - "Community 649"
+Cohesion: 0.20
+Nodes (12): every(), find(), findNextItem(), from(), getAnnounceTextContent(), getFirstInvalidControl(), getNextMatch(), isFunction$2() (+4 more)
+
+### Community 650 - "Community 650"
+Cohesion: 0.18
+Nodes (12): classArray(), classed_default(), classedAdd(), classedFalse(), classedRemove(), classedTrue(), classList(), join_default() (+4 more)
+
+### Community 651 - "Community 651"
+Cohesion: 0.18
+Nodes (12): toolResultStream(), _demoteEntriesToRestored(), _driveToolInvocations(), _hasExecutableTool(), _initPipeline(), __internal_setOptions(), _processArgsText(), _processMessages() (+4 more)
+
+### Community 652 - "Community 652"
+Cohesion: 0.23
+Nodes (7): applyFontPreferences(), CODE_FONT_OPTIONS, initializeFonts(), parseCodeFontPreference(), parseUiFontPreference(), readStoredFontPreferences(), UI_FONT_OPTIONS
+
+### Community 653 - "Community 653"
+Cohesion: 0.20
+Nodes (5): InputGroupAddon(), inputGroupAddonVariants, InputGroupButton(), inputGroupButtonVariants, React
+
+### Community 654 - "Community 654"
+Cohesion: 0.24
+Nodes (11): calculateTextWidth(), addText(), addText2(), addText3(), classBox(), erBox(), lineToPolygon(), rectWithTitle() (+3 more)
+
+### Community 655 - "Community 655"
+Cohesion: 0.38
+Nodes (10): actionRequestsFrom(), arrayProperty(), buildResumeSubmission(), checkpointIdentity(), grantKey(), isRecord(), payloadFrom(), projectApprovalInterrupts() (+2 more)
+
+### Community 656 - "Community 656"
+Cohesion: 0.22
+Nodes (11): applyArrayUpdate(), current(), findModelKnownState(), gateInteractableComposerMetadata(), interactableToolName(), isJSONValue(), isRecord(), shallowDiffInteractableState() (+3 more)
+
+### Community 657 - "Community 657"
+Cohesion: 0.18
+Nodes (11): fetch(), generatePresignedUploadUrl(), getAuthHeaders(), initializeAuth(), list(), makeRawRequest(), makeRequest(), pdfToImages() (+3 more)
+
+### Community 658 - "Community 658"
+Cohesion: 0.33
+Nodes (8): containsCollapseKey(), containsLongValue(), isRecord(), ReadonlyToolArguments(), redact(), redactToolArguments(), serialize(), shouldCollapseToolArguments()
+
+### Community 659 - "Community 659"
+Cohesion: 0.20
+Nodes (11): addToolResult(), append(), getModelContext(), performRoundtrip(), respondToToolApproval(), resumeRun(), _runAppend(), _runLoop() (+3 more)
+
+### Community 661 - "Community 661"
+Cohesion: 0.29
+Nodes (5): applyResolvedTheme(), initializeTheme(), parseThemeMode(), readStoredTheme(), resolveTheme()
+
+### Community 662 - "Community 662"
+Cohesion: 0.24
+Nodes (10): visitParents(), collectElement(), collectPreText(), collectText(), inferWhitespace(), rehypeKatex(), renderedTextCollection(), toMarkup() (+2 more)
+
+### Community 663 - "Community 663"
+Cohesion: 0.22
+Nodes (4): getCurrent(), getCurrentWindow(), logWindowActionError(), runWindowAction()
+
+### Community 664 - "Community 664"
+Cohesion: 0.20
+Nodes (10): _handleTauriEvent(), listen(), once(), onCloseRequested(), onDragDropEvent(), onFocusChanged(), onMoved(), onResized() (+2 more)
+
+### Community 666 - "Community 666"
+Cohesion: 0.29
+Nodes (7): isRecord(), parseEvaluation(), parseResolution(), parseTaskGrant(), SETTINGS_NAMESPACE, TOOLS_NAMESPACE_PREFIX, valuesFromThreadState()
+
+### Community 667 - "Community 667"
+Cohesion: 0.22
+Nodes (9): close(), constructor(), createTemplate(), _defineProperty(), h(), text(), toPrimitive(), toPropertyKey() (+1 more)
+
+### Community 668 - "Community 668"
+Cohesion: 0.20
+Nodes (9): 1. 问题与证据, 2. 目标与边界, 3.1 活动流生命周期守卫, 3.2 Fast Refresh 模块边界, 3. 设计, 4. 数据流, 5. 测试与验收, 6. 文档影响 (+1 more)
+
+### Community 670 - "Community 670"
+Cohesion: 0.22
+Nodes (9): card(), hexagon(), insertPolygonShape(), inv_trapezoid(), lean_left(), lean_right(), question(), subroutine() (+1 more)
+
+### Community 671 - "Community 671"
+Cohesion: 0.22
+Nodes (4): APPROVAL_MODES, APPROVAL_OUTCOMES, TOOL_POLICIES, TOOL_RISKS
+
+### Community 672 - "Community 672"
+Cohesion: 0.22
+Nodes (4): MODEL_GROUPS, MODEL_SELECTOR_MODELS, PROVIDER_ORDER, PROVIDERS
+
+### Community 673 - "Community 673"
+Cohesion: 0.25
+Nodes (9): getItem(), attachment(), message(), part(), queueItem(), resolveToolRender(), suggestion(), _temp8$5() (+1 more)
+
+### Community 674 - "Community 674"
+Cohesion: 0.25
+Nodes (9): constructor(), createAssistantStream(), createAssistantStreamController(), createAssistantStreamResponse(), __internal_getReadable(), toByteStream(), toResponse(), runTask() (+1 more)
+
+### Community 675 - "Community 675"
+Cohesion: 0.31
+Nodes (5): addProperty(), createAdjustMap(), createH(), parsePrimitive(), style()
+
+### Community 676 - "Community 676"
+Cohesion: 0.25
+Nodes (9): computeOriginHash(), contentSalt(), getSandbox(), randomSalt(), render(), renderHtml(), renderPdf(), renderRaw() (+1 more)
+
+### Community 677 - "Community 677"
+Cohesion: 0.22
+Nodes (9): Search completed source chunks for definitions, clauses, quotations, and citatio, Search completed source chunks and expand their entity relationships by at most, Search an entity and its bounded local neighborhood when entity embeddings are a, Search cross-document community summaries when community data is available., _run_retriever(), search_community_evidence(), search_document_evidence(), search_entity_neighborhood() (+1 more)
+
+### Community 678 - "Community 678"
+Cohesion: 0.36
+Nodes (4): decodeHtmlCharacters(), isRelativeUrlWithoutProtocol(), isValidUrl(), sanitizeUrl()
+
+### Community 682 - "Community 682"
+Cohesion: 0.25
+Nodes (8): assertSymbolNodeType(), buildSvgSpan_(), checkDelimiter(), checkSymbolNodeType(), expandMacro(), expandMacroAsText(), has(), isDefined()
+
+### Community 683 - "Community 683"
+Cohesion: 0.29
+Nodes (8): clearErrorOverlay(), createErrorOverlay(), handleMessage(), hasErrorOverlay(), pageReload, prunePaths(), waitForSuccessfulPing(), waitForSuccessfulPingInternal()
+
+### Community 684 - "Community 684"
+Cohesion: 0.39
+Nodes (5): formatValue(), messageType(), textFromContent(), ToolTrace(), TranscriptMessage()
+
+### Community 685 - "Community 685"
+Cohesion: 0.25
+Nodes (8): clearEventLogs(), constructor(), getMainThreadRuntimeCore(), import(), __internal_setOptions(), notifyListeners(), register(), subscribe()
+
+### Community 686 - "Community 686"
+Cohesion: 0.29
+Nodes (6): Desktop Thread Stream Lifecycle Repair Implementation Plan, Global Constraints, Task 1: Release the inactive remote thread runtime, Task 2: Lock the connection-release behavior with a real remote-runtime test, Task 3: Restore safe Vite refresh boundaries and document the behavior, Task 4: Verify the real desktop-host behavior
+
+### Community 691 - "Community 691"
+Cohesion: 0.33
+Nodes (3): ApprovalModeSelectorView(), labelFor(), MODE_OPTIONS
+
+### Community 692 - "Community 692"
+Cohesion: 0.29
+Nodes (3): useFieldRootContext(), useLabelableContext(), useRegisterFieldControl()
+
+### Community 693 - "Community 693"
+Cohesion: 0.48
+Nodes (5): checkpointIdFromState(), interruptsFromThreadState(), isRecord(), useResolvedLangGraphInterrupts(), useResolvedLangGraphInterruptState()
+
+### Community 694 - "Community 694"
+Cohesion: 0.29
+Nodes (7): exponent_default(), formatDecimalParts(), formatPrefixAuto_default(), formatRounded_default(), precisionFixed_default(), precisionPrefix_default(), precisionRound_default()
+
+### Community 695 - "Community 695"
+Cohesion: 0.29
+Nodes (7): asAsyncIterableStream(), cancel(), forEach(), __internalCancel(), pull(), streamText(), streamValues()
+
+### Community 700 - "Community 700"
+Cohesion: 0.53
+Nodes (5): getOffset(), getStyles(), isInputElement(), isNativeInput(), scrollIntoViewIfNeeded()
+
+### Community 701 - "Community 701"
+Cohesion: 0.33
+Nodes (6): cleanAndMerge(), detectType(), fromText(), parse(), preprocessDiagram(), processAndSetConfigs()
+
+### Community 703 - "Community 703"
+Cohesion: 0.33
+Nodes (6): useCallbackRef(), useDebounceCallback(), useNextFrame(), useResizeObserver(), useResizeObserver$1(), useTypeaheadSearch()
+
+### Community 704 - "Community 704"
+Cohesion: 0.53
+Nodes (6): encodeInfoFallback(), encodeInfoFallback$1(), isLetterLike(), isLetterLike$1(), isNonCjkPunctuation(), isUnicodeWhitespace()
+
+### Community 705 - "Community 705"
+Cohesion: 0.40
+Nodes (5): emit(), emitTo(), listen(), once(), _unlisten()
+
+### Community 709 - "Community 709"
+Cohesion: 0.40
+Nodes (4): Answer, Outcome, Q: Where should active remote thread stream lifecycle cleanup live?, Source Nodes
+
+### Community 712 - "Community 712"
+Cohesion: 0.40
+Nodes (5): getAll(), getAllWindows(), getByLabel(), getFocusedWindow(), isFocused()
+
+### Community 716 - "Community 716"
+Cohesion: 0.40
+Nodes (5): datastore(), drawRect(), roundedRect(), squareRect2(), state()
+
+### Community 717 - "Community 717"
+Cohesion: 0.50
+Nodes (5): composeContextScopes(), createContextScope(), createSlot(), createCollection(), createCollection2()
+
+### Community 718 - "Community 718"
+Cohesion: 0.50
+Nodes (5): getHull(), getHullPresorted(), getStepsBetweenValues(), hasMinStepsBetweenValues(), slice()
+
+### Community 720 - "Community 720"
+Cohesion: 0.40
+Nodes (5): childFind(), childMatcher(), childrenFilter(), selectChild_default(), selectChildren_default()
+
+### Community 721 - "Community 721"
+Cohesion: 0.70
+Nodes (4): exactOne(), executionFromRaw(), projectApprovalToolStatus(), sanitizedReason()
+
+### Community 725 - "Community 725"
+Cohesion: 0.60
+Nodes (5): connectVoice(), disconnectVoice(), _finishVoiceAssistantMessage(), _handleVoiceTranscript(), _markVoiceMessagesDirty()
+
+### Community 726 - "Community 726"
+Cohesion: 0.40
+Nodes (5): withKey(), _temp2$1(), _temp2$21(), _temp4$5(), _temp5$3()
+
+### Community 736 - "Community 736"
+Cohesion: 0.50
+Nodes (4): CheckboxProvider(), getState$3(), isFunction$4(), isIndeterminate$1()
+
+### Community 739 - "Community 739"
+Cohesion: 0.50
+Nodes (4): Color(), hsla(), rgba(), rgbn()
+
+### Community 740 - "Community 740"
+Cohesion: 0.50
+Nodes (4): defaultLocale(), formatLocale(), formatLookup(), formatRe()
+
+### Community 741 - "Community 741"
+Cohesion: 0.50
+Nodes (4): defaultLocale$1(), formatGroup_default(), formatNumerals_default(), locale_default()
+
+### Community 742 - "Community 742"
+Cohesion: 0.50
+Nodes (4): number_default(), one(), string_default(), zero()
+
+### Community 744 - "Community 744"
+Cohesion: 0.50
+Nodes (4): useAttachmentRuntime(), useEditComposerAttachmentRuntime(), useMessageAttachmentRuntime(), useThreadComposerAttachmentRuntime()
+
+### Community 747 - "Community 747"
+Cohesion: 0.67
+Nodes (3): isCodeLowSurrogate(), tokenizeAttention(), tryGetGenuinePreviousCode()
+
+### Community 751 - "Community 751"
+Cohesion: 0.67
+Nodes (3): load$1(), loadAll$1(), loadDocuments()
+
+### Community 752 - "Community 752"
+Cohesion: 0.67
+Nodes (3): arraylike(), constant_default$1(), data_default()
+
+### Community 753 - "Community 753"
+Cohesion: 0.67
+Nodes (3): decompose_default(), parseCss(), parseSvg()
+
+### Community 754 - "Community 754"
+Cohesion: 0.67
+Nodes (3): timeInterval(), timeWeekday(), utcWeekday()
+
+### Community 755 - "Community 755"
+Cohesion: 0.67
+Nodes (3): accept(), acceptDeps(), acceptExports()
+
+### Community 756 - "Community 756"
+Cohesion: 0.67
+Nodes (3): fetchUpdate(), queueUpdate(), warnFailedUpdate()
+
+### Community 757 - "Community 757"
+Cohesion: 0.67
+Nodes (3): invalidate(), notifyListeners(), send()
+
+### Community 758 - "Community 758"
+Cohesion: 0.67
+Nodes (3): getInput(), getMcpAppFromToolPart(), InlineRenderer()
+
 ## Knowledge Gaps
-- **3436 isolated node(s):** `RESERVED_COLUMNS`, `CachedTable`, `cache`, `dependencies`, `agent` (+3431 more)
+- **3536 isolated node(s):** `RESERVED_COLUMNS`, `CachedTable`, `cache`, `React`, `ACTION_LABELS` (+3531 more)
   These have ≤1 connection - possible missing edges or undocumented components.
-- **45 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **73 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `create_model()` connect `Result` to `Community 250`, `Community 493`, `Community 527`?**
-  _High betweenness centrality (0.044) - this node is a cross-community bridge._
-- **Why does `ModelId` connect `Result` to `Tool Fallback TSX`, `Provider Process Spec`?**
-  _High betweenness centrality (0.043) - this node is a cross-community bridge._
-- **Why does `cn()` connect `Fake Application` to `Capability Manager Provider TSX`, `Thread TSX`, `Community 168`, `Community 72`, `Assistant UI Message Model`, `Community 104`, `Model Selector TSX`, `Community 146`, `Community 435`, `Community 468`, `Lang Chain Create Agent`, `Tool Fallback TSX`, `Community 62`?**
-  _High betweenness centrality (0.020) - this node is a cross-community bridge._
+- **Why does `now()` connect `Community 419` to `Community 394`, `Community 747`, `Community 586`, `Community 81`, `Community 595`, `Community 468`?**
+  _High betweenness centrality (0.041) - this node is a cross-community bridge._
+- **Why does `bind()` connect `Community 375` to `Community 104`, `Workflow Profile Schema Json`, `Community 752`, `Community 217`, `Community 475`?**
+  _High betweenness centrality (0.041) - this node is a cross-community bridge._
+- **Why does `data_default()` connect `Community 752` to `Community 81`, `Community 375`?**
+  _High betweenness centrality (0.041) - this node is a cross-community bridge._
+- **Are the 109 inferred relationships involving `invoke()` (e.g. with `clearMcpServerLogs()` and `getMcpServerLogs()`) actually correct?**
+  _`invoke()` has 109 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `BM25 ranking algorithm for text search`, `Lowercase, split, remove punctuation, filter short words`, `Build BM25 index from documents` to the rest of the system?**
-  _3618 weakly-connected nodes found - possible documentation gaps or missing edges._
+  _3718 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `Capability Manager Provider TSX` be split into smaller, more focused modules?**
-  _Cohesion score 0.07681365576102418 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.04521510096575944 - nodes in this community are weakly interconnected._
 - **Should `Swarm Scripts TS` be split into smaller, more focused modules?**
-  _Cohesion score 0.07067603160667252 - nodes in this community are weakly interconnected._
-- **Should `CN` be split into smaller, more focused modules?**
-  _Cohesion score 0.07142857142857142 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.07146087743102668 - nodes in this community are weakly interconnected._

@@ -1,0 +1,6 @@
+import { createHotContext as __vite__createHotContext } from "/@vite/client";import.meta.hot = __vite__createHotContext("/node_modules/streamdown/styles.css");import { updateStyle as __vite__updateStyle, removeStyle as __vite__removeStyle } from "/@vite/client"
+const __vite__id = "D:/AI/Opendesign/apps/desktop-host/node_modules/streamdown/styles.css"
+const __vite__css = "@keyframes sd-fadeIn {\n  from {\n    opacity: 0;\n  }\n  to {\n    opacity: 1;\n  }\n}\n\n@keyframes sd-blurIn {\n  from {\n    opacity: 0;\n    filter: blur(4px);\n  }\n  to {\n    opacity: 1;\n    filter: blur(0);\n  }\n}\n\n@keyframes sd-slideUp {\n  from {\n    opacity: 0;\n    transform: translateY(4px);\n  }\n  to {\n    opacity: 1;\n    transform: translateY(0);\n  }\n}\n\n[data-sd-animate] {\n  animation: var(--sd-animation, sd-fadeIn) var(--sd-duration, 150ms)\n    var(--sd-easing, ease) var(--sd-delay, 0ms) both;\n}\n"
+__vite__updateStyle(__vite__id, __vite__css)
+import.meta.hot.accept()
+import.meta.hot.prune(() => __vite__removeStyle(__vite__id))

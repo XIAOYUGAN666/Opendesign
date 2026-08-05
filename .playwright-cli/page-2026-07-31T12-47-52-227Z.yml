@@ -1,0 +1,119 @@
+- generic [ref=e3]:
+  - banner "窗口控制栏" [ref=e4]:
+    - generic [ref=e5]:
+      - button "折叠侧栏" [ref=e6]
+      - button "后退" [disabled]
+      - button "前进" [disabled]
+    - generic [ref=e7]:
+      - button "最小化" [ref=e8]
+      - button "最大化或还原" [ref=e10]
+      - button "关闭" [ref=e13]
+  - generic [ref=e17]:
+    - navigation "主导航" [ref=e19]:
+      - generic [ref=e20]:
+        - button "新建任务" [ref=e21]
+        - button "连接器" [ref=e24]
+        - generic [ref=e27]:
+          - button "历史记录" [expanded] [ref=e28]
+          - generic [ref=e32]:
+            - generic [ref=e82]:
+              - button "New Chat" [ref=e83]
+              - button "更多操作" [ref=e85]
+            - generic [ref=e87]:
+              - button "New Chat" [ref=e88]
+              - button "更多操作" [ref=e90]
+            - generic [ref=e92]:
+              - button "New Chat" [ref=e93]
+              - button "更多操作" [ref=e95]
+            - generic [ref=e97]:
+              - button "New Chat" [ref=e98]
+              - button "更多操作" [ref=e100]
+            - generic [ref=e102]:
+              - button "New Chat" [active] [ref=e103]
+              - button "更多操作" [ref=e105]
+            - generic [ref=e107]:
+              - button "New Chat" [ref=e108]
+              - button "更多操作" [ref=e110]
+            - generic [ref=e112]:
+              - button "New Chat" [ref=e113]
+              - button "更多操作" [ref=e115]
+            - generic [ref=e117]:
+              - button "New Chat" [ref=e118]
+              - button "更多操作" [ref=e120]
+            - generic [ref=e122]:
+              - button "New Chat" [ref=e123]
+              - button "更多操作" [ref=e125]
+            - generic [ref=e127]:
+              - button "New Chat" [ref=e128]
+              - button "更多操作" [ref=e130]
+            - generic [ref=e132]:
+              - button "New Chat" [ref=e133]
+              - button "更多操作" [ref=e135]
+            - generic [ref=e137]:
+              - button "New Chat" [ref=e138]
+              - button "更多操作" [ref=e140]
+            - generic [ref=e142]:
+              - button "New Chat" [ref=e143]
+              - button "更多操作" [ref=e145]
+            - generic [ref=e147]:
+              - button "New Chat" [ref=e148]
+              - button "更多操作" [ref=e150]
+            - generic [ref=e152]:
+              - button "New Chat" [ref=e153]
+              - button "更多操作" [ref=e155]
+            - generic [ref=e157]:
+              - button "New Chat" [ref=e158]
+              - button "更多操作" [ref=e160]
+            - generic [ref=e162]:
+              - button "New Chat" [ref=e163]
+              - button "更多操作" [ref=e165]
+      - button "设置" [ref=e45]
+    - generic [ref=e47]:
+      - generic [ref=e48]:
+        - generic [ref=e53]:
+          - generic [ref=e171]:
+            - paragraph [ref=e606]: 你现在能否连接dlubal rfem？
+            - generic [ref=e609]:
+              - button "1 tool call" [ref=e612]
+              - paragraph [ref=e618]: 可以。当前状态：RFEM 进程正在运行，并且 dlubal RFEM API 已连接可用（健康检查通过）。你可以告诉我你想在 RFEM 里做什么（例如建模、加载、求解、提取结果）。
+            - paragraph [ref=e623]: 在dlubal rfme中建造一个木结构凳子。
+            - generic [ref=e628]:
+              - paragraph [ref=e629]: 需要你先确认一点：你希望“木结构凳子”的几何和分析类型到什么程度？
+              - paragraph [ref=e630]: 最少我需要你回答下面 2 项，我就能开始在 RFEM 里建模（杆件/节点、截面、约束、荷载）并求解：
+              - list [ref=e631]:
+                - listitem [ref=e632]: 凳子的基本尺寸（给我长×宽×高，单位可用 mm，例如：1000×400×450）
+                - listitem [ref=e633]:
+                  - text: 分析目标：
+                  - list [ref=e634]:
+                    - listitem [ref=e635]: A. 只建模可视化（不做计算）
+                    - listitem [ref=e636]: B. 做静力分析（例如：在座面中心施加竖向集中力/均布荷载）
+              - paragraph [ref=e637]: 你也可以顺便说：是否要把“腿”当作柱（直杆），“座面/横梁”当作梁（水平杆）——默认我会按直杆梁框架做。
+            - paragraph [ref=e642]: 没有基本尺寸，你自己决定，按照正常人可以使用的就行，只建模可视化（不做计算）
+            - generic [ref=e644]:
+              - button "1 tool call" [ref=e648]
+              - generic [ref=e654]:
+                - button "复制" [disabled]
+                - button "重新生成" [ref=e655]
+                - button "导出 Markdown" [disabled]
+          - generic [ref=e58]:
+            - textbox "消息输入" [ref=e59]:
+              - /placeholder: 输入消息...
+            - generic [ref=e60]:
+              - generic [ref=e61]:
+                - button "Add Attachment" [ref=e62]
+                - generic [ref=e65]:
+                  - button "审批模式：Auto" [ref=e67]: Auto
+                  - button "搜索" [ref=e70]
+              - generic [ref=e74]:
+                - combobox [ref=e76]:
+                  - generic [ref=e77]:
+                    - generic [ref=e79]: DeepSeek V4 Flash
+                    - generic [ref=e80]: High
+                - button "发送" [disabled]
+        - button "展开任务状态栏" [ref=e81]
+      - complementary:
+        - generic:
+          - generic:
+            - generic:
+              - button:
+                - generic: 任务进度
