@@ -1,0 +1,9 @@
+node_modules
+dist
+src-tauri
+.playwright-cli
+playwright-report
+storybook-static
+test-results
+graphify-out
+Legacy-src

@@ -21,6 +21,9 @@ mcp.json
 !.env.example
 !**/.env.example
 coverage/
+playwright-report/
+storybook-static/
+test-results/
 
 # Python
 __pycache__/

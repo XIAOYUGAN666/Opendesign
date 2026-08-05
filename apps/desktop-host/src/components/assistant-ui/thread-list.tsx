@@ -1,200 +1,112 @@
-import { Button, buttonInteractionClasses } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
-import { isThreadUnread } from "@/assistant/threadCatalogMetadata";
-import { cn } from "@/lib/utils";
 import {
-  AuiIf,
-  ThreadListItemMorePrimitive,
   ThreadListItemPrimitive,
   ThreadListPrimitive,
-  useAuiState,
 } from "@assistant-ui/react";
+
+import { Button } from "@/components/ui/button";
 import {
-  ArchiveIcon,
-  MailIcon,
-  MailOpenIcon,
-  MoreHorizontalIcon,
-  PencilIcon,
-  TrashIcon,
-} from "lucide-react";
-import { type FC } from "react";
-import { useThreadActions } from "./use-thread-actions";
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Separator } from "@/components/ui/separator";
+import { cn } from "@/lib/utils";
 
-export const ThreadList: FC<{
-  onSelectThread?: () => void;
-}> = ({ onSelectThread }) => {
-  const actions = useThreadActions();
+type ThreadListProps = React.ComponentPropsWithoutRef<"nav">;
 
+function TaskThreadListItem({ archived }: { readonly archived: boolean }) {
   return (
-    <ThreadListPrimitive.Root className="aui-root aui-thread-list-root flex flex-col gap-0.5">
-      <AuiIf condition={(state) => state.threads.isLoading}>
-        <ThreadListSkeleton />
-      </AuiIf>
-      <AuiIf condition={(state) => !state.threads.isLoading}>
-        <ThreadListItems actions={actions} onSelectThread={onSelectThread} />
-      </AuiIf>
-      {actions.dialogs}
-    </ThreadListPrimitive.Root>
-  );
-};
-
-const ThreadListItems: FC<{
-  actions: ReturnType<typeof useThreadActions>;
-  onSelectThread?: () => void;
-}> = ({ actions, onSelectThread }) => {
-  return (
-    <>
-      <ThreadListPrimitive.Items>
-        {() => (
-          <ThreadListItem actions={actions} onSelectThread={onSelectThread} />
-        )}
-      </ThreadListPrimitive.Items>
-      <AuiIf condition={(state) => state.threads.hasMore}>
-        <ThreadListPrimitive.LoadMore
-          aria-label="加载更多"
-          className="mt-1 h-8 justify-start px-2.5 text-xs font-normal text-muted-foreground/70 hover:text-muted-foreground"
-        >
-          <AuiIf condition={(state) => state.threads.isLoadingMore}>
-            加载中…
-          </AuiIf>
-          <AuiIf condition={(state) => !state.threads.isLoadingMore}>
-            加载更多
-          </AuiIf>
-        </ThreadListPrimitive.LoadMore>
-      </AuiIf>
-    </>
-  );
-};
-
-const ThreadListSkeleton: FC = () => {
-  return (
-    <div className="flex flex-col gap-0.5">
-      {Array.from({ length: 5 }, (_, index) => (
-        <div
-          key={index}
-          role="status"
-          aria-label="Loading threads"
-          className="aui-thread-list-skeleton-wrapper flex h-8 items-center px-2.5"
-        >
-          <Skeleton className="aui-thread-list-skeleton h-3.5 w-full" />
-        </div>
-      ))}
-    </div>
-  );
-};
-
-const ThreadListItem: FC<{
-  actions: ReturnType<typeof useThreadActions>;
-  onSelectThread?: () => void;
-}> = ({ actions, onSelectThread }) => {
-  const threadId = useAuiState((state) => state.threadListItem.id);
-  const title = useAuiState((state) => state.threadListItem.title) ?? "New Chat";
-  const custom = useAuiState((state) => state.threadListItem.custom);
-  const unread = isThreadUnread(custom);
-
-  const selectThread = () => {
-    void actions.markRead(threadId).catch(() => undefined);
-    onSelectThread?.();
-  };
-
-  return (
-    <ThreadListItemPrimitive.Root
-      className={cn(
-        buttonInteractionClasses,
-        "aui-thread-list-item group hover:bg-muted focus-visible:bg-muted data-active:bg-muted relative flex h-8 items-center rounded-md focus-visible:outline-none",
-      )}
-    >
-      <ThreadListItemPrimitive.Trigger
-        className="aui-thread-list-item-trigger flex h-full min-w-0 flex-1 items-center px-2.5 pe-9 text-start text-sm"
-        onClick={selectThread}
-      >
-        <span
-          className={cn(
-            "aui-thread-list-item-title min-w-0 flex-1 truncate",
-            unread && "font-semibold",
-          )}
-        >
-          <ThreadListItemPrimitive.Title fallback="New Chat" />
-        </span>
+    <ThreadListItemPrimitive.Root className="group flex items-center gap-1 rounded-md px-2 py-1 hover:bg-muted">
+      <ThreadListItemPrimitive.Trigger className="min-w-0 flex-1 truncate rounded px-1 py-1 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <ThreadListItemPrimitive.Title fallback="新任务" />
       </ThreadListItemPrimitive.Trigger>
-      {unread ? (
-        <span
-          aria-label="未读"
-          className="absolute end-3 top-1/2 size-1.5 -translate-y-1/2 rounded-full bg-unread group-hover:hidden group-data-active:hidden group-has-data-[state=open]:hidden"
-        />
-      ) : null}
-      <ThreadListItemMore
-        actions={actions}
-        threadId={threadId}
-        title={title}
-        unread={unread}
-      />
+      {archived ? (
+        <ThreadListItemPrimitive.Unarchive className="rounded px-1.5 py-1 text-xs text-muted-foreground hover:bg-background hover:text-foreground">
+          恢复
+        </ThreadListItemPrimitive.Unarchive>
+      ) : (
+        <ThreadListItemPrimitive.Archive className="rounded px-1.5 py-1 text-xs text-muted-foreground hover:bg-background hover:text-foreground">
+          归档
+        </ThreadListItemPrimitive.Archive>
+      )}
+      <Dialog>
+        <DialogTrigger
+          render={<Button size="icon-xs" variant="ghost" />}
+          aria-label="删除任务"
+        >
+          删除
+        </DialogTrigger>
+        <DialogContent showCloseButton={false}>
+          <DialogHeader>
+            <DialogTitle>永久删除任务？</DialogTitle>
+            <DialogDescription>
+              将永久删除 Agent Server 上的任务和保留状态，且无法恢复。
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <DialogClose render={<Button variant="outline" />}>
+              取消
+            </DialogClose>
+            <ThreadListItemPrimitive.Delete
+              render={<Button variant="destructive" />}
+            >
+              永久删除
+            </ThreadListItemPrimitive.Delete>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </ThreadListItemPrimitive.Root>
   );
-};
+}
 
-const ThreadListItemMore: FC<{
-  actions: ReturnType<typeof useThreadActions>;
-  threadId: string;
-  title: string;
-  unread: boolean;
-}> = ({ actions, threadId, title, unread }) => {
-  const menuItemClass =
-    "aui-thread-list-item-more-item hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm outline-none select-none";
-
+export function ThreadList({ className, ...props }: ThreadListProps) {
   return (
-    <ThreadListItemMorePrimitive.Root>
-      <ThreadListItemMorePrimitive.Trigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon"
-            className="aui-thread-list-item-more data-[state=open]:bg-accent absolute end-1.5 top-1/2 z-10 size-6 -translate-y-1/2 p-0 opacity-0 group-hover:opacity-100 group-data-active:opacity-100 data-[state=open]:opacity-100"
-          />
-        }
-      >
-        <MoreHorizontalIcon className="size-3.5" />
-        <span className="sr-only">更多操作</span>
-      </ThreadListItemMorePrimitive.Trigger>
-      <ThreadListItemMorePrimitive.Content
-        side="right"
-        align="start"
-        sideOffset={6}
-        className="aui-thread-list-item-more-content bg-popover/95 text-popover-foreground data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=open]:animate-in data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=closed]:animate-out data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 z-50 min-w-36 overflow-hidden rounded-xl border p-1.5 shadow-lg backdrop-blur-sm"
-      >
-        <ThreadListItemMorePrimitive.Item
-          onSelect={() =>
-            void (unread ? actions.markRead(threadId) : actions.markUnread(threadId)).catch(
-              () => undefined,
-            )
-          }
-          className={menuItemClass}
-        >
-          {unread ? <MailOpenIcon className="size-4" /> : <MailIcon className="size-4" />}
-          {unread ? "标为已读" : "标为未读"}
-        </ThreadListItemMorePrimitive.Item>
-        <ThreadListItemMorePrimitive.Item
-          onSelect={() => actions.openRename({ id: threadId, title })}
-          className={menuItemClass}
-        >
-          <PencilIcon className="size-4" />
-          重命名
-        </ThreadListItemMorePrimitive.Item>
-        <ThreadListItemMorePrimitive.Item
-          onSelect={() => void actions.archive(threadId).catch(() => undefined)}
-          className={menuItemClass}
-        >
-          <ArchiveIcon className="size-4" />
-          归档
-        </ThreadListItemMorePrimitive.Item>
-        <ThreadListItemMorePrimitive.Item
-          onSelect={() => actions.requestDelete({ id: threadId, title })}
-          className={cn(menuItemClass, "text-destructive hover:bg-destructive/10 hover:text-destructive focus:bg-destructive/10 focus:text-destructive")}
-        >
-          <TrashIcon className="size-4" />
-          删除
-        </ThreadListItemMorePrimitive.Item>
-      </ThreadListItemMorePrimitive.Content>
-    </ThreadListItemMorePrimitive.Root>
+    <ThreadListPrimitive.Root
+      render={
+        <nav
+          aria-label="工程任务列表"
+          className={cn("flex min-h-0 flex-col bg-card", className)}
+          {...props}
+        />
+      }
+    >
+      <div className="p-3">
+        <ThreadListPrimitive.New render={<Button className="w-full" />}>
+          新建任务
+        </ThreadListPrimitive.New>
+      </div>
+      <Separator />
+      <ScrollArea className="min-h-0 flex-1">
+        <section aria-label="当前任务" className="p-2">
+          <h2 className="px-2 py-1 text-xs font-medium text-muted-foreground">
+            当前任务
+          </h2>
+          <ThreadListPrimitive.Items>
+            {() => <TaskThreadListItem archived={false} />}
+          </ThreadListPrimitive.Items>
+        </section>
+        <section aria-label="已归档任务" className="p-2">
+          <h2 className="px-2 py-1 text-xs font-medium text-muted-foreground">
+            已归档任务
+          </h2>
+          <ThreadListPrimitive.Items archived>
+            {() => <TaskThreadListItem archived />}
+          </ThreadListPrimitive.Items>
+        </section>
+        <div className="p-2">
+          <ThreadListPrimitive.LoadMore
+            render={<Button className="w-full" variant="outline" />}
+          >
+            加载更多
+          </ThreadListPrimitive.LoadMore>
+        </div>
+      </ScrollArea>
+    </ThreadListPrimitive.Root>
   );
-};
+}

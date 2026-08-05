@@ -7,12 +7,17 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: [
-      { find: "@", replacement: fileURLToPath(new URL("./src", import.meta.url)) },
+      {
+        find: "@",
+        replacement: fileURLToPath(new URL("./src", import.meta.url)),
+      },
     ],
   },
   test: {
     environment: "jsdom",
-    setupFiles: ["./src/test/setup.ts"],
+    include: ["src/**/__tests__/**/*.{test,spec}.{ts,tsx}"],
+    exclude: ["Legacy-src/**", "tests/e2e/**"],
+    setupFiles: ["./src/testing/setup.ts"],
     server: {
       deps: {
         inline: ["@assistant-ui/react-langchain"],

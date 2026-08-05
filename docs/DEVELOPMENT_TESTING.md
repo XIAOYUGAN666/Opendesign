@@ -63,6 +63,47 @@ graphify update .
 
 真实顶层验收使用原始问题“请使用子智能体，查询当前 Neo4j 数据库的 5 本规范名字叫什么。”调用生产导出的全局 `agent`，带 `deepseek:deepseek-v4-flash` Runtime Context。结果恰好发起一次 `task`，子 Agent 返回 `success`、使用 `query_knowledge_graph`，最终答案列出 `GB 55001-2021`、`GB 50005-2017`、`GB 50009-2012`、`GB 55002-2021` 和 `GBT 50708-2012`。不把这条外部模型验收作为机器性能门槛。
 
+## 2026-08-04 Desktop Host assistant-ui LangChain task foundation
+
+`apps/desktop-host/src/` 已建立新的手动 React + shadcn/ui 基础层。它使用一次 `useStreamRuntime({ apiUrl, assistantId, unstable_threadListAdapter })`；adapter 直接映射全部本地 Agent Server `Client.threads`，没有 Assistant Cloud、第二个 remote runtime、History Adapter、浏览器消息数据库或临时 UUID 泄漏。任务标题和归档状态仅写入 Agent Server metadata，消息、Run 与 checkpoint 仍由 Agent Server 保留。
+
+首次提交的生命周期由真实 runtime、LangGraph SDK 和 MSW Agent Server fixture 覆盖：新任务保持惰性；首次发送、并发 Enter/发送按钮和历史任务续接都只使用一个 server `thread_id`；创建失败保留输入并显示重试提示。浏览器测试需要调用方提供已预置任务的本地 `E2E_AGENT_SERVER_URL`；变量缺失时显式跳过，绝不改用 Assistant Cloud。
+
+实际执行：
+
+```powershell
+cd D:\AI\Opendesign\apps\desktop-host
+npm run format:check
+# passed
+
+npm run lint
+# passed（2 个 react-refresh/only-export-components 既有 warning；0 errors）
+
+npm test -- --run src/features/tasks/__tests__
+# 4 test files, 18 tests passed
+
+npm test -- --run src/features/tasks/__tests__/task-runtime-provider.test.tsx src/components/assistant-ui/__tests__/thread.test.tsx
+# 2 test files, 7 tests passed
+
+npm run typecheck
+# passed
+
+npm test
+# 8 test files, 26 tests passed（仅发现 src/**/__tests__，排除 Legacy-src 与 Playwright E2E）
+
+npm run build
+# passed（Streamdown/语法高亮产物触发 Vite >500 kB chunk warning，未阻断构建）
+
+npm run test:e2e
+# 1 skipped: E2E_AGENT_SERVER_URL is not configured
+
+cd .\src-tauri
+cargo check
+# passed
+```
+
+模型选择、MCP 管理、插件、设置、todos/子代理展示、完整 HITL panel、branch/time-travel 和以真实 Agent Server fixture 运行的 browser E2E 均未在此基础层完成；不得把此前 renderer 的历史记录视作这些新 `src/` 文件的已完成功能。
+
 ## 2026-07-31 Agent Server thread catalog through react-langchain
 
 Desktop Host 现通过一次 `useStreamRuntime({ apiUrl, assistantId, unstable_threadListAdapter })` 使用当前 pinned react-langchain 的官方实验性线程目录扩展点。唯一 adapter 将官方 `RemoteThreadListAdapter` 薄映射到 LangGraph SDK `Client.threads`：目录搜索、cursor 分页、fetch、rename、未读 custom、archive/unarchive、永久 delete 和确定性标题都由 Agent Server 持久化。没有外层 `useRemoteThreadListRuntime()`、History Adapter、custom runtime、前端 UUID 或 `node_modules` patch。
@@ -580,7 +621,7 @@ cd D:\AI\Opendesign
 - `.uv-cache\`：本仓库 smoke 脚本使用的局部 `uv` 缓存目录。
 - `__pycache__\`：Python 字节码缓存。
 - `*.egg-info\`：editable install 或 Python 包元数据。
-这些目录大多已在 `.gitignore` 中忽略。它们不是业务代码改动。
+  这些目录大多已在 `.gitignore` 中忽略。它们不是业务代码改动。
 
 ## 10. 清理缓存
 

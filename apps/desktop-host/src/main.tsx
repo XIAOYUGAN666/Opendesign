@@ -1,15 +1,20 @@
-import React from "react";
-import ReactDOM from "react-dom/client";
-import { App } from "./App";
-import { initializeFonts } from "./fonts/fontPreferences";
-import { initializeTheme } from "./theme/theme";
-import "./index.css";
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
 
-initializeTheme();
-initializeFonts();
+import "@fontsource-variable/jetbrains-mono/index.css";
+import "@fontsource-variable/noto-sans-sc/index.css";
+import "katex/dist/katex.min.css";
+import { App } from "@/app/app";
+import "@/index.css";
 
-ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
+const rootElement = document.getElementById("root");
+
+if (!rootElement) {
+  throw new Error("Unable to find the application root element.");
+}
+
+createRoot(rootElement).render(
+  <StrictMode>
     <App />
-  </React.StrictMode>
+  </StrictMode>,
 );

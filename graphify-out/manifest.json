@@ -130,13 +130,13 @@
     "semantic_hash": ""
   },
   "apps/desktop-host/components.json": {
-    "mtime": 1782037337.5988407,
-    "ast_hash": "d2922b530154b9895e967519bcd21142",
-    "semantic_hash": "d2922b530154b9895e967519bcd21142"
+    "mtime": 1785848821.8279285,
+    "ast_hash": "a1d0427013ad7ad84694213c6691b8d0",
+    "semantic_hash": ""
   },
   "apps/desktop-host/package.json": {
-    "mtime": 1785494369.4551404,
-    "ast_hash": "429bdcc42ccf9f1fc87d5aae5ace2874",
+    "mtime": 1785848869.7007735,
+    "ast_hash": "7799c628b320662e5a9fa70c9ffaca9f",
     "semantic_hash": ""
   },
   "apps/desktop-host/src-tauri/build.rs": {
@@ -279,289 +279,79 @@
     "ast_hash": "c6473b90d74da7a6b681bd40e3be9e5a",
     "semantic_hash": ""
   },
-  "apps/desktop-host/src/App.tsx": {
-    "mtime": 1785389703.1079764,
-    "ast_hash": "f3231df8b70085bfaaf6bd4649e089c0",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/assistant/AssistantShell.tsx": {
-    "mtime": 1785400524.0688066,
-    "ast_hash": "838c938c36e18b349408964706358172",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/assistant/RuntimeProvider.tsx": {
-    "mtime": 1785501208.946816,
-    "ast_hash": "5ef331d879d0fdddd0d7603b70d3db18",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/assistant/ThreadModelSelector.tsx": {
-    "mtime": 1784471487.252622,
-    "ast_hash": "dee23ca72f2560876faa88cbc7b57b5c",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/assistant/ThreadView.tsx": {
-    "mtime": 1784472063.546727,
-    "ast_hash": "360cd7d36028b474505d398f5b33d11f",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/assistant/modelCatalog.ts": {
-    "mtime": 1784470944.366127,
-    "ast_hash": "ecb86d3fd8e570b9d56ed41e94813e17",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/components/assistant-ui/attachment.tsx": {
-    "mtime": 1784471445.1057918,
-    "ast_hash": "e8be7e72ed2ffa0c135c2967d196db92",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/components/assistant-ui/model-selector.tsx": {
-    "mtime": 1784377340.7857847,
-    "ast_hash": "f85f6bbbabe5a63eb27bd12388aff340",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/components/assistant-ui/reasoning.tsx": {
-    "mtime": 1782580616.6088283,
-    "ast_hash": "fe31430657979d3424663ef5b1469757",
-    "semantic_hash": ""
-  },
   "apps/desktop-host/src/components/assistant-ui/thread-list.tsx": {
-    "mtime": 1785501742.2348845,
-    "ast_hash": "e379dc5faa352efce1b3b88c2194c555",
+    "mtime": 1785849972.2612572,
+    "ast_hash": "51f8285e781b9acd80f552d6166db9c1",
     "semantic_hash": ""
   },
   "apps/desktop-host/src/components/assistant-ui/thread.tsx": {
-    "mtime": 1785495090.9622815,
-    "ast_hash": "75d01f410648d6989c898c0bada61c88",
+    "mtime": 1785851478.484964,
+    "ast_hash": "4f057a85306f59c03e46284bcea507d0",
     "semantic_hash": ""
-  },
-  "apps/desktop-host/src/components/assistant-ui/tool-fallback.tsx": {
-    "mtime": 1784472583.498325,
-    "ast_hash": "f02b3789451579e38011c84f68784e80",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/components/assistant-ui/tool-group.tsx": {
-    "mtime": 1782037474.3299558,
-    "ast_hash": "02d7983a0525b5a85a1b85d357aa4030",
-    "semantic_hash": "02d7983a0525b5a85a1b85d357aa4030"
-  },
-  "apps/desktop-host/src/components/assistant-ui/tooltip-icon-button.tsx": {
-    "mtime": 1784362775.9147806,
-    "ast_hash": "376bac451c67ab9f77d3b5df457c6e52",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/components/ui/alert-dialog.tsx": {
-    "mtime": 1782037395.59251,
-    "ast_hash": "4846cc147fd7678a4d5ca119e8b506f4",
-    "semantic_hash": "4846cc147fd7678a4d5ca119e8b506f4"
-  },
-  "apps/desktop-host/src/components/ui/avatar.tsx": {
-    "mtime": 1782037474.0187147,
-    "ast_hash": "8b41492907a73176027427a3f0fd2302",
-    "semantic_hash": "8b41492907a73176027427a3f0fd2302"
   },
   "apps/desktop-host/src/components/ui/button.tsx": {
-    "mtime": 1784362697.3640394,
-    "ast_hash": "92ede4a7641f53ed3845c4a2cda27655",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/components/ui/collapsible.tsx": {
-    "mtime": 1782037395.3992357,
-    "ast_hash": "94e7c6186d14656f86e5c5f7e58df085",
-    "semantic_hash": "94e7c6186d14656f86e5c5f7e58df085"
-  },
-  "apps/desktop-host/src/components/ui/command.tsx": {
-    "mtime": 1784376962.0724676,
-    "ast_hash": "33a2b1c41e5ba828eb55c34ac336da3a",
+    "mtime": 1785849029.7085934,
+    "ast_hash": "2ca95ebd0c628c6bf242b75cbd93e071",
     "semantic_hash": ""
   },
   "apps/desktop-host/src/components/ui/dialog.tsx": {
-    "mtime": 1784354599.426117,
-    "ast_hash": "c192f616b5ee37e0366f9113decc5c5e",
+    "mtime": 1785849029.724054,
+    "ast_hash": "fe63eb4c1819cf2203768e53bece8388",
     "semantic_hash": ""
   },
   "apps/desktop-host/src/components/ui/dropdown-menu.tsx": {
-    "mtime": 1782037395.3718283,
-    "ast_hash": "e6107cbb2088437e76a858f75b5a0280",
-    "semantic_hash": "e6107cbb2088437e76a858f75b5a0280"
-  },
-  "apps/desktop-host/src/components/ui/input-group.tsx": {
-    "mtime": 1782037661.4671383,
-    "ast_hash": "03cf28a02ebc719ddb74e9ad1a2dfbda",
-    "semantic_hash": "03cf28a02ebc719ddb74e9ad1a2dfbda"
-  },
-  "apps/desktop-host/src/components/ui/input.tsx": {
-    "mtime": 1782037661.267393,
-    "ast_hash": "0607b02d99a2e92f9509223f36ccc6ec",
-    "semantic_hash": "0607b02d99a2e92f9509223f36ccc6ec"
-  },
-  "apps/desktop-host/src/components/ui/popover.tsx": {
-    "mtime": 1782037661.3416438,
-    "ast_hash": "fdd1a98ad9484461c0956aae29c0319d",
-    "semantic_hash": "fdd1a98ad9484461c0956aae29c0319d"
-  },
-  "apps/desktop-host/src/components/ui/scroll-area.tsx": {
-    "mtime": 1782037395.4293432,
-    "ast_hash": "ac8fc719d0fd13c77c933474827337da",
-    "semantic_hash": "ac8fc719d0fd13c77c933474827337da"
-  },
-  "apps/desktop-host/src/components/ui/separator.tsx": {
-    "mtime": 1782037395.4638329,
-    "ast_hash": "e29d263d0592b88a0622f56c03124879",
-    "semantic_hash": "e29d263d0592b88a0622f56c03124879"
-  },
-  "apps/desktop-host/src/components/ui/sheet.tsx": {
-    "mtime": 1782037395.6379085,
-    "ast_hash": "88780518e1f410c03aa766824b784be7",
-    "semantic_hash": "88780518e1f410c03aa766824b784be7"
-  },
-  "apps/desktop-host/src/components/ui/skeleton.tsx": {
-    "mtime": 1782037513.364637,
-    "ast_hash": "0e6e825c43d858d98c9903f4da975382",
-    "semantic_hash": "0e6e825c43d858d98c9903f4da975382"
-  },
-  "apps/desktop-host/src/components/ui/textarea.tsx": {
-    "mtime": 1782037395.4904723,
-    "ast_hash": "d448d2a90e48542e51b93a1189127bf2",
-    "semantic_hash": "d448d2a90e48542e51b93a1189127bf2"
-  },
-  "apps/desktop-host/src/components/ui/tooltip.tsx": {
-    "mtime": 1782037395.283518,
-    "ast_hash": "1da205d74f7f9762f1b118d6acaa6818",
-    "semantic_hash": "1da205d74f7f9762f1b118d6acaa6818"
-  },
-  "apps/desktop-host/src/lib/commands.ts": {
-    "mtime": 1784472990.9796786,
-    "ast_hash": "4b429069a30d45ed7f149f47dfefa056",
+    "mtime": 1785849029.7409966,
+    "ast_hash": "9d596e4fd0a518803fa6e59b9e818b19",
     "semantic_hash": ""
   },
-  "apps/desktop-host/src/lib/pluginCatalog.ts": {
-    "mtime": 1784468817.8488398,
-    "ast_hash": "5c2b005eaa0c7e6e7509af0405c9c468",
+  "apps/desktop-host/src/components/ui/input.tsx": {
+    "mtime": 1785849029.7460122,
+    "ast_hash": "26c87b99fb1a3f894df3f50b111b2de0",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/src/components/ui/scroll-area.tsx": {
+    "mtime": 1785849029.7519982,
+    "ast_hash": "41e69c263f24e860ebe527adf9f6639c",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/src/components/ui/separator.tsx": {
+    "mtime": 1785849029.7569988,
+    "ast_hash": "bb5864766c573e76dcf608fdec7e41e5",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/src/components/ui/sheet.tsx": {
+    "mtime": 1785849029.7649994,
+    "ast_hash": "6a7b6db7365f31ad699ee09b3b11b062",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/src/components/ui/textarea.tsx": {
+    "mtime": 1785849029.7693088,
+    "ast_hash": "725edcd6612a0ad2c111d8536c57d3a3",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/src/components/ui/tooltip.tsx": {
+    "mtime": 1785849029.7746017,
+    "ast_hash": "8b2473c8fdcdf26761a91c2ecde1a949",
     "semantic_hash": ""
   },
   "apps/desktop-host/src/lib/utils.ts": {
-    "mtime": 1782037282.4492266,
+    "mtime": 1785848979.7514887,
     "ast_hash": "d9837f38cc05303254571985e3164050",
     "semantic_hash": "d9837f38cc05303254571985e3164050"
   },
   "apps/desktop-host/src/main.tsx": {
-    "mtime": 1784375763.0845275,
-    "ast_hash": "4e911cc7424a294a7a45896cc4a1e0ff",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/mcp/McpStatusBadge.tsx": {
-    "mtime": 1782584000.4280345,
-    "ast_hash": "e49b59eed4e7ac7aecd0df7d40459c29",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/navigation/AppNavigation.tsx": {
-    "mtime": 1785400524.0668075,
-    "ast_hash": "44f8e91de99192f159a5efa5657f087d",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/plugins/PluginCatalogSidebar.tsx": {
-    "mtime": 1784362736.9745066,
-    "ast_hash": "503ffcb7fbc14a91127a2d7e51c9941a",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/plugins/PluginDetailsView.tsx": {
-    "mtime": 1784473462.1270404,
-    "ast_hash": "14a08fc0dfeb24f761f52473a75b9684",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/settings/SettingsView.tsx": {
-    "mtime": 1784376038.526867,
-    "ast_hash": "174e0dcfbfb73497992d5b931941158a",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/shell/PrimarySidebar.tsx": {
-    "mtime": 1785400524.0688066,
-    "ast_hash": "335a8e784412d9d1d3eccdd313a4be56",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/shell/WindowTitleBar.tsx": {
-    "mtime": 1784469493.8707738,
-    "ast_hash": "d375191a225993ed1c2fe6b7df1376c3",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/AppNavigation.test.tsx": {
-    "mtime": 1785399050.2095325,
-    "ast_hash": "356d71246acdb75a92bbcdae30e45650",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/AssistantShell.test.tsx": {
-    "mtime": 1785399098.0393348,
-    "ast_hash": "c0668f1005e4c7fdffa9c6368722daa2",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/ComposerActionRow.test.tsx": {
-    "mtime": 1784471389.0281982,
-    "ast_hash": "6177f0b8d92cd957da4f37d38fae93f1",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/ComposerToolBar.test.tsx": {
-    "mtime": 1784471487.2536235,
-    "ast_hash": "deaeeb47cb329632f6ce02cb7826578c",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/PluginWorkspace.test.tsx": {
-    "mtime": 1784473295.323191,
-    "ast_hash": "a5be29e5e8afafd5c6f7aebc75fe7e54",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/PrimarySidebar.test.tsx": {
-    "mtime": 1785399050.2101514,
-    "ast_hash": "984123732550b82efd93d13bd2ef447b",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/ThreadModelSelector.test.tsx": {
-    "mtime": 1784471487.2536235,
-    "ast_hash": "910e569a144577f6b3fd9272e7c0b9c0",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/ThreadView.test.tsx": {
-    "mtime": 1785495160.5625072,
-    "ast_hash": "dac7ba4a50faa4e5f046ba90f96d05f6",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/WindowTitleBar.test.tsx": {
-    "mtime": 1784469447.9202576,
-    "ast_hash": "8ef0fdc9805cd67f20cc5bceffc6d426",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/commands.test.ts": {
-    "mtime": 1783411362.4544487,
-    "ast_hash": "cd2908d9184d07752317de9ed43f8558",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/modelSelection.test.ts": {
-    "mtime": 1784273531.3974118,
-    "ast_hash": "cc8dc3db1dd91ffbbecf9edd91e662a2",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/registryBaseline.test.ts": {
-    "mtime": 1785495626.7442765,
-    "ast_hash": "d2a0694e3419824de8321032c4029f8c",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/setup.ts": {
-    "mtime": 1784296642.7603467,
-    "ast_hash": "035d785b1dc1a29dd829db08c5accf2b",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/tools/ComposerToolBar.tsx": {
-    "mtime": 1784471316.4768834,
-    "ast_hash": "9efdf0b8ad37982214fe80ffb5e2456a",
+    "mtime": 1785849082.8117871,
+    "ast_hash": "5bedc63010c07ff0d96a7705bb43e43e",
     "semantic_hash": ""
   },
   "apps/desktop-host/tsconfig.json": {
-    "mtime": 1782037861.1892543,
-    "ast_hash": "0ca060faa171ea5d58069eb9ffe1a8e1",
-    "semantic_hash": "0ca060faa171ea5d58069eb9ffe1a8e1"
+    "mtime": 1785849029.6677952,
+    "ast_hash": "4837681e367e94ddd2b5cc6580eb163b",
+    "semantic_hash": ""
   },
   "apps/desktop-host/vite.config.ts": {
-    "mtime": 1784296156.2733347,
-    "ast_hash": "871f29980c139d94dc5a5264f7039a2b",
+    "mtime": 1785851842.9637222,
+    "ast_hash": "f35792dd8589d1cc756893233241554a",
     "semantic_hash": ""
   },
   "scripts/install-dlubal-pydantic-schema.ps1": {
@@ -1120,14 +910,14 @@
     "semantic_hash": "4354488c717930bba67c51af938aefd0"
   },
   "AGENTS.md": {
-    "mtime": 1784186379.5458598,
-    "ast_hash": "bf6f5683816f7b3e902db1be2e287b2d",
+    "mtime": 1785847875.2844534,
+    "ast_hash": "4009aacfd7a22f15d14c4afa0ab87cf8",
     "semantic_hash": ""
   },
   "apps/desktop-host/index.html": {
-    "mtime": 1781704135.051993,
-    "ast_hash": "130f72e3bc9e98fe46f221df33fc9e48",
-    "semantic_hash": "130f72e3bc9e98fe46f221df33fc9e48"
+    "mtime": 1785849029.5720716,
+    "ast_hash": "925d2c31031d78cbdaf12c461050e929",
+    "semantic_hash": ""
   },
   "docs/CHANGELOG.md": {
     "mtime": 1783434299.187694,
@@ -1135,8 +925,8 @@
     "semantic_hash": ""
   },
   "docs/DEVELOPMENT_TESTING.md": {
-    "mtime": 1785503377.0823104,
-    "ast_hash": "f71901ef31269d7685fb279e6c71cce8",
+    "mtime": 1785851902.2890515,
+    "ast_hash": "e901d33230c7a0606b1cf8d177ce2e00",
     "semantic_hash": ""
   },
   "docs/DOCS_GOVERNANCE.md": {
@@ -1185,8 +975,8 @@
     "semantic_hash": ""
   },
   "docs/current-architecture.md": {
-    "mtime": 1785400866.2038543,
-    "ast_hash": "870bf12b58c7b873c77bd7c4c7d30b78",
+    "mtime": 1785851351.9324455,
+    "ast_hash": "68d3f5da36a7666790604b57b6ba4585",
     "semantic_hash": ""
   },
   "docs/development/python-environments.md": {
@@ -1390,8 +1180,8 @@
     "semantic_hash": ""
   },
   "apps/desktop-host/src/components/assistant-ui/streamdown-text.tsx": {
-    "mtime": 1782580400.6088393,
-    "ast_hash": "5b400e9ccd935cb5ecb4770cf371d4bb",
+    "mtime": 1785849995.815861,
+    "ast_hash": "9806c48f5e5c3e8a97c14b31526870ae",
     "semantic_hash": ""
   },
   "apps/desktop-host/src-tauri/src/services/mcp_server_runtime.rs": {
@@ -1412,16 +1202,6 @@
   "docs/superpowers/evidence/dlubal-rfem-mcp-e2e-template.md": {
     "mtime": 1784013893.6822712,
     "ast_hash": "a415f18bf159a00b0b4123365595f1ce",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/mcp/McpServerManagerProvider.tsx": {
-    "mtime": 1784473452.9824953,
-    "ast_hash": "830b0f6e517faa3cd8ddeec2e1b7ba52",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/legacyFrontendRemoved.test.ts": {
-    "mtime": 1785495626.7432742,
-    "ast_hash": "e64ab376d80b266a68862543f6bd131f",
     "semantic_hash": ""
   },
   "apps/desktop-host/src-tauri/tests/legacy_desktop_surface_removed_tests.rs": {
@@ -1859,61 +1639,6 @@
     "ast_hash": "a5c619736b088ec8a09fd0cf958e0311",
     "semantic_hash": ""
   },
-  "apps/desktop-host/src/assistant/AgentServerAutostart.tsx": {
-    "mtime": 1782991286.8614576,
-    "ast_hash": "9e50618347bf957684657209bdbbf9c2",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/AgentServerAutostart.test.tsx": {
-    "mtime": 1783146406.8384185,
-    "ast_hash": "1fe17662b9736a3b7115f5644b83b83b",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/McpServerManagerProvider.test.tsx": {
-    "mtime": 1784473481.577345,
-    "ast_hash": "1a92374dd7c10f1efe05bc8424289a5d",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/RuntimeProvider.test.tsx": {
-    "mtime": 1785501195.9430196,
-    "ast_hash": "3f0ddb5146c0c8c0d7a6af36e46e1d5a",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/modelCatalog.test.ts": {
-    "mtime": 1784470847.2510934,
-    "ast_hash": "b5150d8d4f5257c0ea09acd493145c1b",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/runtimeDependencies.test.ts": {
-    "mtime": 1785495626.7452776,
-    "ast_hash": "fcd562c3ddd37ece84d9538a7efaf184",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/streamdown-text.test.tsx": {
-    "mtime": 1783146431.817084,
-    "ast_hash": "e54dced3a6d4da544b662d9224aa3b2b",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/threadCopy.test.ts": {
-    "mtime": 1782580952.498297,
-    "ast_hash": "f96d86424040423c74aa347ff3745793",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/tool-fallback.test.tsx": {
-    "mtime": 1784472599.7344754,
-    "ast_hash": "c92ccae34875f4d8c4e70d151b6b5d3d",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/components/assistant-ui/dot-matrix.tsx": {
-    "mtime": 1783154809.9606292,
-    "ast_hash": "799797310220ffc1e504785fab922e13",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/AssistantMessageIndicator.test.tsx": {
-    "mtime": 1785389642.3225198,
-    "ast_hash": "6e35481d73e5df55a7787bd94089fa75",
-    "semantic_hash": ""
-  },
   ".agents/skills/diagnosing-bugs/scripts/hitl-loop.template.sh": {
     "mtime": 1783234607.5523574,
     "ast_hash": "27d758d3557409fbb17bc3cced9367cf",
@@ -2135,8 +1860,8 @@
     "semantic_hash": ""
   },
   "apps/desktop-host/CONTEXT.md": {
-    "mtime": 1785400760.5985117,
-    "ast_hash": "b2367ff30f7e8a48fb96d5ef335dd5d4",
+    "mtime": 1785851351.9324455,
+    "ast_hash": "78401b86cd0ae324c82a5048d5711087",
     "semantic_hash": ""
   },
   "apps/mcp-providers/CONTEXT.md": {
@@ -2304,16 +2029,6 @@
     "ast_hash": "03a00a7fa0c5a34f0f7c3fc0910704d4",
     "semantic_hash": ""
   },
-  "apps/desktop-host/src/assistant/interrupts/LangGraphRunConfigProvider.tsx": {
-    "mtime": 1784273497.7463791,
-    "ast_hash": "9728d4fabb3b6ef2480bf4123efcb14b",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/assistant/interrupts/useResolvedLangGraphInterrupts.ts": {
-    "mtime": 1784473653.5710683,
-    "ast_hash": "96eac02fa5f3dea3f40f4a5ba43faaec",
-    "semantic_hash": ""
-  },
   "apps/agent-server/app/agent/params/subagents/knowledge_graph_researcher.py": {
     "mtime": 1785393648.351965,
     "ast_hash": "684029ccc8d5fb4aba36c765e327e707",
@@ -2342,41 +2057,6 @@
   "apps/agent-server/tests/agent/test_subagent_stream.py": {
     "mtime": 1785388918.595792,
     "ast_hash": "89b827981eea6bb681cd1fc843e641f6",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/assistant/subagents/InlineSubagentCard.tsx": {
-    "mtime": 1783768509.8201094,
-    "ast_hash": "86937e3b0eeef02667a5929005e8f866",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/assistant/subagents/SubagentTranscript.tsx": {
-    "mtime": 1784476857.348758,
-    "ast_hash": "3d07ad3f2263805db4c56bcac22c3043",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/assistant/subagents/TaskSubagentToolUI.tsx": {
-    "mtime": 1783768978.0931406,
-    "ast_hash": "7520cc6aa997b0550752ead70f1307d8",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/assistant/subagents/subagentCardState.ts": {
-    "mtime": 1783768463.6726692,
-    "ast_hash": "841418006d05e2c0aeffb88c2f3cf24a",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/InlineSubagentCard.test.tsx": {
-    "mtime": 1784473045.5510874,
-    "ast_hash": "4df2ea458fd06dbec97803e13ab3197a",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/SubagentTranscript.test.tsx": {
-    "mtime": 1784476857.3497555,
-    "ast_hash": "84e632f0f3734d49d6b41d0b515cd0a0",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/subagentCardState.test.ts": {
-    "mtime": 1783768438.4248574,
-    "ast_hash": "07c11325547b8f9053a63d07aa101f67",
     "semantic_hash": ""
   },
   ".superpowers/sdd/progress.md": {
@@ -2462,11 +2142,6 @@
   "apps/desktop-host/src-tauri/src/services/process_tree.rs": {
     "mtime": 1784012909.4818397,
     "ast_hash": "4cc390e0b432557a8c53a8e82b81b438",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/TaskSubagentToolUI.test.tsx": {
-    "mtime": 1784473096.766326,
-    "ast_hash": "5b011b98379cd498ea7d809e0d5f65fa",
     "semantic_hash": ""
   },
   "apps/mcp-providers/dlubal-rfem/dlubal_rfem_mcp/script_runner.py": {
@@ -2654,59 +2329,9 @@
     "ast_hash": "2ed038c4218d0c5e3a05a92026ab3384",
     "semantic_hash": ""
   },
-  "apps/desktop-host/src/test/threadMessageActions.test.tsx": {
-    "mtime": 1784380850.2456403,
-    "ast_hash": "0791aa6a9557d662489673b5f38ee281",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/useStreamRuntimeBranches.test.tsx": {
-    "mtime": 1785400602.2161405,
-    "ast_hash": "11f0568bae5e624cb1b67103cf99ae23",
-    "semantic_hash": ""
-  },
   "graphify-out/memory/query_20260717_133542_\u5199plan\u8ba1\u5212.md": {
     "mtime": 1784295342.4375517,
     "ast_hash": "423d047cc937abef80e14526633f9344",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/settings/SettingsDialog.tsx": {
-    "mtime": 1784360752.1071908,
-    "ast_hash": "8798eb250dd6b13e89b21183e6a4da79",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/SettingsDialog.test.tsx": {
-    "mtime": 1784376158.5756965,
-    "ast_hash": "87056f5c125cc9cf81d130e3afa14403",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/SettingsView.test.tsx": {
-    "mtime": 1784376004.343311,
-    "ast_hash": "ca17f540df6e3838fb0ab3e0a05b05d4",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/ThemeProvider.test.tsx": {
-    "mtime": 1784354035.9368813,
-    "ast_hash": "a8c8c7107cb92a2e46453407cd499995",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/theme.test.ts": {
-    "mtime": 1784353947.5494223,
-    "ast_hash": "5e60114268c968ba6930e8961163a83d",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/themeStyles.test.ts": {
-    "mtime": 1784375716.1019459,
-    "ast_hash": "faaaa65ad8b8cd6c856b2c13e531ca3d",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/theme/ThemeProvider.tsx": {
-    "mtime": 1784354067.4522314,
-    "ast_hash": "0cc7139d4362dbd7b0f21a783b75016a",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/theme/theme.ts": {
-    "mtime": 1784353977.609197,
-    "ast_hash": "24c5399be283b11289d7f5be036a85c3",
     "semantic_hash": ""
   },
   "docs/superpowers/plans/2026-07-18-desktop-theme-settings.md": {
@@ -2717,11 +2342,6 @@
   "docs/superpowers/specs/2026-07-18-desktop-theme-settings-design.md": {
     "mtime": 1784364147.609355,
     "ast_hash": "1ef33916567411d1ddb865346249de20",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/Button.test.ts": {
-    "mtime": 1784362762.0671306,
-    "ast_hash": "66aa6f041baee902091d7c5f075e88fd",
     "semantic_hash": ""
   },
   ".playwright-cli/page-2026-07-09T12-12-46-070Z.yml": {
@@ -2737,71 +2357,6 @@
   "design-qa.md": {
     "mtime": 1784365014.0014205,
     "ast_hash": "1a852e09c21744aad8cdfe3b875071a3",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/assistant/threadCatalogMetadata.ts": {
-    "mtime": 1785494269.947333,
-    "ast_hash": "dadb82db3444d4f1949d8a7318660106",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/components/assistant-ui/thread-action-dialogs.tsx": {
-    "mtime": 1785502201.5024164,
-    "ast_hash": "6678e95db838f71df67aaf900b67e263",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/settings/ArchivedThreadsView.tsx": {
-    "mtime": 1785502222.8518088,
-    "ast_hash": "bf35fc0e93b4ce65d5577750a3a42f33",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/ArchivedThreadsView.test.tsx": {
-    "mtime": 1785501693.4047706,
-    "ast_hash": "f445e5fbe275304f494eef539a5e56a3",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/threadActionDialogs.test.tsx": {
-    "mtime": 1785498639.7633276,
-    "ast_hash": "cee10f288b3470bede79821f9f88bd78",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/threadCatalogMetadata.test.ts": {
-    "mtime": 1785494250.5219753,
-    "ast_hash": "ec3917408cf4b623b0c7cdcedbf4df94",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/useThreadActions.test.tsx": {
-    "mtime": 1785501693.4022002,
-    "ast_hash": "fe3c88913e5fb34528386b49555cee6c",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/assistant/ThreadModelSelectorMenu.tsx": {
-    "mtime": 1784471445.1077907,
-    "ast_hash": "adad57284751e0a3f8b2696247e4e1fb",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/components/assistant-ui/logos.tsx": {
-    "mtime": 1784374798.6870275,
-    "ast_hash": "d1fb2f1b7742f199d907e5f54f8177d4",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/fonts/fontPreferences.ts": {
-    "mtime": 1784375661.0726852,
-    "ast_hash": "ee93034fb0995624c4373918b59439fa",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/ThreadModelSelectorMenu.test.tsx": {
-    "mtime": 1784469075.2119324,
-    "ast_hash": "221cee16201da8454766a774e35791cd",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/fontPreferences.test.ts": {
-    "mtime": 1784375629.2896485,
-    "ast_hash": "37334c441f42cc136a6a7868b938d248",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/model-selector.test.tsx": {
-    "mtime": 1784377326.4767406,
-    "ast_hash": "695c3c306fbb549c1027f89473d06b20",
     "semantic_hash": ""
   },
   "docs/superpowers/plans/2026-07-18-desktop-font-preferences.md": {
@@ -2824,21 +2379,6 @@
     "ast_hash": "89c1553a2ed031d6cb19ec734fc82fa8",
     "semantic_hash": ""
   },
-  "apps/desktop-host/src/fonts/FontProvider.tsx": {
-    "mtime": 1784375763.0835278,
-    "ast_hash": "9e1f4abe8559f9ace24d6f7cd7ee4d1a",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/settings/FontSelectRow.tsx": {
-    "mtime": 1784376038.5253603,
-    "ast_hash": "b263c82985c714e253b2ffc9dc933dbf",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/FontProvider.test.tsx": {
-    "mtime": 1784375716.0995817,
-    "ast_hash": "e18f4e5fcbbb8906d974ab919fac6ec1",
-    "semantic_hash": ""
-  },
   "apps/desktop-host/.playwright-cli/page-2026-07-18T12-25-13-430Z.yml": {
     "mtime": 1784377513.4322028,
     "ast_hash": "8487ce102893e8f02ad361bac01e534a",
@@ -2847,11 +2387,6 @@
   "apps/desktop-host/.playwright-cli/page-2026-07-18T12-27-35-683Z.yml": {
     "mtime": 1784377655.6862352,
     "ast_hash": "350c4b0e877b542ea031f7e78dfa00df",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/reasoning.test.tsx": {
-    "mtime": 1784380213.8016024,
-    "ast_hash": "34713369ccc6dd859657b415012c615f",
     "semantic_hash": ""
   },
   "docs/superpowers/plans/2026-07-19-claude-aligned-tool-approval-implementation.md": {
@@ -2989,36 +2524,6 @@
     "ast_hash": "47cf19da08fa88142c954eab75241c7d",
     "semantic_hash": ""
   },
-  "apps/desktop-host/src/assistant/runStatus/DeepAgentProgressSection.tsx": {
-    "mtime": 1785389677.395795,
-    "ast_hash": "a272629e80cf3e76d21764d27b87ea06",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/assistant/runStatus/RunStatusPanel.tsx": {
-    "mtime": 1784468261.6348288,
-    "ast_hash": "4d0030fcb1db38d34d1623eef3dd82e5",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/assistant/runStatus/RunStatusSection.tsx": {
-    "mtime": 1784468261.635828,
-    "ast_hash": "697cfa8a46e98af5a1ee69b443100dc0",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/DeepAgentProgressSection.test.tsx": {
-    "mtime": 1785389642.3225198,
-    "ast_hash": "7304133a838afb8870e9bdfb2fc97b61",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/RunStatusPanel.test.tsx": {
-    "mtime": 1784468229.0312335,
-    "ast_hash": "5c5b4d0204f6424183859b75cf3c1437",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/RunStatusSection.test.tsx": {
-    "mtime": 1784468229.0322416,
-    "ast_hash": "a66b3f25cb03758b3815bcccb9d4ddb9",
-    "semantic_hash": ""
-  },
   "docs/superpowers/specs/2026-07-19-knowledge-graph-researcher-hardening-design.md": {
     "mtime": 1784470429.8938138,
     "ast_hash": "2e8a88c2c846be168a8a098de6970bc4",
@@ -3032,106 +2537,6 @@
   "apps/agent-server/tests/integration/test_knowledge_graph_live.py": {
     "mtime": 1785389846.222342,
     "ast_hash": "df5f30ff8df49ae6ce6a78c37098eda8",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/assistant/approval/ApprovalCard.tsx": {
-    "mtime": 1784472308.3336835,
-    "ast_hash": "bef55fdf508aa982b38cdde11d0e5604",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/assistant/approval/ApprovalDock.tsx": {
-    "mtime": 1784473653.573068,
-    "ast_hash": "e0ac1bc463d309b46f5c09fa7c93bba4",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/assistant/approval/ApprovalModeSelector.tsx": {
-    "mtime": 1784471300.517198,
-    "ast_hash": "c658544484a2ab8a745d5a533e421328",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/assistant/approval/ApprovalRuntimeProvider.tsx": {
-    "mtime": 1785400524.0718074,
-    "ast_hash": "e0b584c5c21c06909da60fddf286e3b8",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/assistant/approval/ReadonlyToolArguments.tsx": {
-    "mtime": 1784471940.2102628,
-    "ast_hash": "024bf4cb9171442ca79ddaef3a4f10a3",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/assistant/approval/approvalApi.ts": {
-    "mtime": 1784471074.3878152,
-    "ast_hash": "e9f99e92c1aa927b4beae593751fcad1",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/assistant/approval/approvalInterrupts.ts": {
-    "mtime": 1784471858.4075205,
-    "ast_hash": "f3363572f57ff3d43d0f10d513b28ce8",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/assistant/approval/approvalToolStatus.ts": {
-    "mtime": 1784472634.4994702,
-    "ast_hash": "1594a6fcbd300fd70692d19e6d157597",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/assistant/approval/toolPolicyMigration.ts": {
-    "mtime": 1784473083.320827,
-    "ast_hash": "06441490e489d3ef58d8692e139c6f7b",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/assistant/approval/types.ts": {
-    "mtime": 1784471871.9846258,
-    "ast_hash": "000c369292723709fe527d62df2ec9bc",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/ApprovalDock.test.tsx": {
-    "mtime": 1784473693.578178,
-    "ast_hash": "8bbe267eefc9c6ade18f6be8ed4cd8b6",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/ApprovalModeSelector.test.tsx": {
-    "mtime": 1784471336.37847,
-    "ast_hash": "88f4573764d0f9e818262c4be08f2d3d",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/ApprovalRuntimeProvider.test.tsx": {
-    "mtime": 1785495507.5611928,
-    "ast_hash": "60af18f44bc155a799a6cf8a468e8e3b",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/LangGraphRunConfigProvider.test.tsx": {
-    "mtime": 1784471136.53539,
-    "ast_hash": "7524a10b011e8f1f8ad65645da7c30ad",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/ReadonlyToolArguments.test.tsx": {
-    "mtime": 1784471916.5467165,
-    "ast_hash": "0e4365c60ea7ec2eb948ac4f76af49e1",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/approvalApi.test.ts": {
-    "mtime": 1784471074.3888168,
-    "ast_hash": "1a2b3a00af95314c303ce8b11bd8826b",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/approvalInterrupts.test.ts": {
-    "mtime": 1784471722.5854049,
-    "ast_hash": "ff78f7c9bbc212f53f6480b1f729dae9",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/approvalToolStatus.test.ts": {
-    "mtime": 1784472548.8890398,
-    "ast_hash": "355da3c01011e99a178774cdde868685",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/toolPolicyMigration.test.ts": {
-    "mtime": 1784472895.7728155,
-    "ast_hash": "aaa30a7e1ba953d0462c07fa270994a6",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/useResolvedLangGraphInterrupts.test.tsx": {
-    "mtime": 1785495507.5611928,
-    "ast_hash": "1d2857f3d64f1a4901fa43c500576bbe",
     "semantic_hash": ""
   },
   "apps/desktop-host/.playwright-cli/page-2026-07-19T15-00-11-499Z.yml": {
@@ -3369,16 +2774,6 @@
     "ast_hash": "d52a42faf75c8424d6203fb2c0beb829",
     "semantic_hash": ""
   },
-  "apps/desktop-host/src/assistant/ThreadRuntimeStatus.tsx": {
-    "mtime": 1785390332.7882328,
-    "ast_hash": "ac2eb154d3ee4f20ad99a315cb4ab79a",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/ThreadRuntimeStatus.test.tsx": {
-    "mtime": 1785390296.841328,
-    "ast_hash": "8784118b7509293ac84ffa007cb4b4e8",
-    "semantic_hash": ""
-  },
   ".superpowers/sdd/agent-graph-repair.md": {
     "mtime": 1785388644.7502196,
     "ast_hash": "3013fbb8e9cf1e4c73ee19936a89742d",
@@ -3404,29 +2799,9 @@
     "ast_hash": "03d0e1eb79614a0e09c339ecf515fa61",
     "semantic_hash": ""
   },
-  "apps/desktop-host/src/test/reactLangChainDefaultLifecycle.test.tsx": {
-    "mtime": 1785495140.1455202,
-    "ast_hash": "eb5b5266e4305e8f4c279df7829f9ec1",
-    "semantic_hash": ""
-  },
   "docs/adr/0001-official-assistant-ui-langchain-agent-server-stack.md": {
     "mtime": 1785495825.640143,
     "ast_hash": "c7d164aa55a18ff58f48745405554f63",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/assistant/agentServerThreadListAdapter.ts": {
-    "mtime": 1785494616.4279866,
-    "ast_hash": "8b3f50c81c64c32d42435e9b8aa6dd55",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/ThreadList.test.tsx": {
-    "mtime": 1785503347.1854062,
-    "ast_hash": "e50d6281e52dd50fbfefd91bf8f3dd87",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/agentServerThreadListAdapter.test.ts": {
-    "mtime": 1785494602.6844997,
-    "ast_hash": "aa987654b009cc681efa83e7f10fd19a",
     "semantic_hash": ""
   },
   "docs/superpowers/plans/2026-07-30-react-langchain-agent-server-thread-catalog.md": {
@@ -4527,26 +3902,6 @@
   ".playwright-cli/traces/resources/ff9b4ec353d0069c6f8a04187caa7cd3917a12ed.js": {
     "mtime": 1785499479.5681293,
     "ast_hash": "7e294d6354ee84002ee456ef757d89e9",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/assistant/ActiveThreadRuntimeLifecycle.tsx": {
-    "mtime": 1785501146.0080407,
-    "ast_hash": "ece47a090977cc39a82867efee3c61f1",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/components/assistant-ui/use-thread-actions.tsx": {
-    "mtime": 1785501742.2318776,
-    "ast_hash": "b6475744ec80488d893b12858ed99465",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/settings/archivedThreadDate.ts": {
-    "mtime": 1785501742.2328835,
-    "ast_hash": "5aa12d7d6a330ca1a61069c493e2920d",
-    "semantic_hash": ""
-  },
-  "apps/desktop-host/src/test/ActiveThreadRuntimeLifecycle.test.tsx": {
-    "mtime": 1785503347.186407,
-    "ast_hash": "276f4a630281a4d064978212df070b4c",
     "semantic_hash": ""
   },
   ".playwright-cli/page-2026-07-31T12-02-21-861Z.yml": {
@@ -9982,6 +9337,1206 @@
   ".playwright-cli/traces/resources/page@5f5e7a0df270569f84f13084f49f3844-1785500431334.jpeg": {
     "mtime": 1785500431.335391,
     "ast_hash": "bb8cb7833897160abe534f9c07de36b5",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/.storybook/main.ts": {
+    "mtime": 1785848938.4274778,
+    "ast_hash": "f27ce1657d16f296d8f07951e9af74de",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/.storybook/preview.ts": {
+    "mtime": 1785848938.4274778,
+    "ast_hash": "01217d462d4ac487d1b3724386ffb457",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/App.tsx": {
+    "mtime": 1785389703.1079764,
+    "ast_hash": "f3231df8b70085bfaaf6bd4649e089c0",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/assistant/ActiveThreadRuntimeLifecycle.tsx": {
+    "mtime": 1785501146.0080407,
+    "ast_hash": "ece47a090977cc39a82867efee3c61f1",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/assistant/AgentServerAutostart.tsx": {
+    "mtime": 1782991286.8614576,
+    "ast_hash": "9e50618347bf957684657209bdbbf9c2",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/assistant/AssistantShell.tsx": {
+    "mtime": 1785400524.0688066,
+    "ast_hash": "838c938c36e18b349408964706358172",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/assistant/RuntimeProvider.tsx": {
+    "mtime": 1785501208.946816,
+    "ast_hash": "5ef331d879d0fdddd0d7603b70d3db18",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/assistant/ThreadModelSelector.tsx": {
+    "mtime": 1784471487.252622,
+    "ast_hash": "dee23ca72f2560876faa88cbc7b57b5c",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/assistant/ThreadModelSelectorMenu.tsx": {
+    "mtime": 1784471445.1077907,
+    "ast_hash": "adad57284751e0a3f8b2696247e4e1fb",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/assistant/ThreadRuntimeStatus.tsx": {
+    "mtime": 1785390332.7882328,
+    "ast_hash": "ac2eb154d3ee4f20ad99a315cb4ab79a",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/assistant/ThreadView.tsx": {
+    "mtime": 1784472063.546727,
+    "ast_hash": "360cd7d36028b474505d398f5b33d11f",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/assistant/agentServerThreadListAdapter.ts": {
+    "mtime": 1785494616.4279866,
+    "ast_hash": "8b3f50c81c64c32d42435e9b8aa6dd55",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/assistant/approval/ApprovalCard.tsx": {
+    "mtime": 1784472308.3336835,
+    "ast_hash": "bef55fdf508aa982b38cdde11d0e5604",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/assistant/approval/ApprovalDock.tsx": {
+    "mtime": 1784473653.573068,
+    "ast_hash": "e0ac1bc463d309b46f5c09fa7c93bba4",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/assistant/approval/ApprovalModeSelector.tsx": {
+    "mtime": 1784471300.517198,
+    "ast_hash": "c658544484a2ab8a745d5a533e421328",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/assistant/approval/ApprovalRuntimeProvider.tsx": {
+    "mtime": 1785400524.0718074,
+    "ast_hash": "e0b584c5c21c06909da60fddf286e3b8",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/assistant/approval/ReadonlyToolArguments.tsx": {
+    "mtime": 1784471940.2102628,
+    "ast_hash": "024bf4cb9171442ca79ddaef3a4f10a3",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/assistant/approval/approvalApi.ts": {
+    "mtime": 1784471074.3878152,
+    "ast_hash": "e9f99e92c1aa927b4beae593751fcad1",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/assistant/approval/approvalInterrupts.ts": {
+    "mtime": 1784471858.4075205,
+    "ast_hash": "f3363572f57ff3d43d0f10d513b28ce8",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/assistant/approval/approvalToolStatus.ts": {
+    "mtime": 1784472634.4994702,
+    "ast_hash": "1594a6fcbd300fd70692d19e6d157597",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/assistant/approval/toolPolicyMigration.ts": {
+    "mtime": 1784473083.320827,
+    "ast_hash": "06441490e489d3ef58d8692e139c6f7b",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/assistant/approval/types.ts": {
+    "mtime": 1784471871.9846258,
+    "ast_hash": "000c369292723709fe527d62df2ec9bc",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/assistant/interrupts/LangGraphRunConfigProvider.tsx": {
+    "mtime": 1784273497.7463791,
+    "ast_hash": "9728d4fabb3b6ef2480bf4123efcb14b",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/assistant/interrupts/useResolvedLangGraphInterrupts.ts": {
+    "mtime": 1784473653.5710683,
+    "ast_hash": "96eac02fa5f3dea3f40f4a5ba43faaec",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/assistant/modelCatalog.ts": {
+    "mtime": 1784470944.366127,
+    "ast_hash": "ecb86d3fd8e570b9d56ed41e94813e17",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/assistant/runStatus/DeepAgentProgressSection.tsx": {
+    "mtime": 1785389677.395795,
+    "ast_hash": "a272629e80cf3e76d21764d27b87ea06",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/assistant/runStatus/RunStatusPanel.tsx": {
+    "mtime": 1784468261.6348288,
+    "ast_hash": "4d0030fcb1db38d34d1623eef3dd82e5",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/assistant/runStatus/RunStatusSection.tsx": {
+    "mtime": 1784468261.635828,
+    "ast_hash": "697cfa8a46e98af5a1ee69b443100dc0",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/assistant/subagents/InlineSubagentCard.tsx": {
+    "mtime": 1783768509.8201094,
+    "ast_hash": "86937e3b0eeef02667a5929005e8f866",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/assistant/subagents/SubagentTranscript.tsx": {
+    "mtime": 1784476857.348758,
+    "ast_hash": "3d07ad3f2263805db4c56bcac22c3043",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/assistant/subagents/TaskSubagentToolUI.tsx": {
+    "mtime": 1783768978.0931406,
+    "ast_hash": "7520cc6aa997b0550752ead70f1307d8",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/assistant/subagents/subagentCardState.ts": {
+    "mtime": 1783768463.6726692,
+    "ast_hash": "841418006d05e2c0aeffb88c2f3cf24a",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/assistant/threadCatalogMetadata.ts": {
+    "mtime": 1785494269.947333,
+    "ast_hash": "dadb82db3444d4f1949d8a7318660106",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/components/assistant-ui/attachment.tsx": {
+    "mtime": 1784471445.1057918,
+    "ast_hash": "e8be7e72ed2ffa0c135c2967d196db92",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/components/assistant-ui/dot-matrix.tsx": {
+    "mtime": 1783154809.9606292,
+    "ast_hash": "799797310220ffc1e504785fab922e13",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/components/assistant-ui/logos.tsx": {
+    "mtime": 1784374798.6870275,
+    "ast_hash": "d1fb2f1b7742f199d907e5f54f8177d4",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/components/assistant-ui/model-selector.tsx": {
+    "mtime": 1784377340.7857847,
+    "ast_hash": "f85f6bbbabe5a63eb27bd12388aff340",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/components/assistant-ui/reasoning.tsx": {
+    "mtime": 1782580616.6088283,
+    "ast_hash": "fe31430657979d3424663ef5b1469757",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/components/assistant-ui/streamdown-text.tsx": {
+    "mtime": 1782580400.6088393,
+    "ast_hash": "5b400e9ccd935cb5ecb4770cf371d4bb",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/components/assistant-ui/thread-action-dialogs.tsx": {
+    "mtime": 1785502201.5024164,
+    "ast_hash": "6678e95db838f71df67aaf900b67e263",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/components/assistant-ui/thread-list.tsx": {
+    "mtime": 1785501742.2348845,
+    "ast_hash": "e379dc5faa352efce1b3b88c2194c555",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/components/assistant-ui/thread.tsx": {
+    "mtime": 1785495090.9622815,
+    "ast_hash": "75d01f410648d6989c898c0bada61c88",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/components/assistant-ui/tool-fallback.tsx": {
+    "mtime": 1784472583.498325,
+    "ast_hash": "f02b3789451579e38011c84f68784e80",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/components/assistant-ui/tool-group.tsx": {
+    "mtime": 1782037474.3299558,
+    "ast_hash": "02d7983a0525b5a85a1b85d357aa4030",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/components/assistant-ui/tooltip-icon-button.tsx": {
+    "mtime": 1784362775.9147806,
+    "ast_hash": "376bac451c67ab9f77d3b5df457c6e52",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/components/assistant-ui/use-thread-actions.tsx": {
+    "mtime": 1785501742.2318776,
+    "ast_hash": "b6475744ec80488d893b12858ed99465",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/components/ui/alert-dialog.tsx": {
+    "mtime": 1782037395.59251,
+    "ast_hash": "4846cc147fd7678a4d5ca119e8b506f4",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/components/ui/avatar.tsx": {
+    "mtime": 1782037474.0187147,
+    "ast_hash": "8b41492907a73176027427a3f0fd2302",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/components/ui/button.tsx": {
+    "mtime": 1784362697.3640394,
+    "ast_hash": "92ede4a7641f53ed3845c4a2cda27655",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/components/ui/collapsible.tsx": {
+    "mtime": 1782037395.3992357,
+    "ast_hash": "94e7c6186d14656f86e5c5f7e58df085",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/components/ui/command.tsx": {
+    "mtime": 1784376962.0724676,
+    "ast_hash": "33a2b1c41e5ba828eb55c34ac336da3a",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/components/ui/dialog.tsx": {
+    "mtime": 1784354599.426117,
+    "ast_hash": "c192f616b5ee37e0366f9113decc5c5e",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/components/ui/dropdown-menu.tsx": {
+    "mtime": 1782037395.3718283,
+    "ast_hash": "e6107cbb2088437e76a858f75b5a0280",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/components/ui/input-group.tsx": {
+    "mtime": 1782037661.4671383,
+    "ast_hash": "03cf28a02ebc719ddb74e9ad1a2dfbda",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/components/ui/input.tsx": {
+    "mtime": 1782037661.267393,
+    "ast_hash": "0607b02d99a2e92f9509223f36ccc6ec",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/components/ui/popover.tsx": {
+    "mtime": 1782037661.3416438,
+    "ast_hash": "fdd1a98ad9484461c0956aae29c0319d",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/components/ui/scroll-area.tsx": {
+    "mtime": 1782037395.4293432,
+    "ast_hash": "ac8fc719d0fd13c77c933474827337da",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/components/ui/separator.tsx": {
+    "mtime": 1782037395.4638329,
+    "ast_hash": "e29d263d0592b88a0622f56c03124879",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/components/ui/sheet.tsx": {
+    "mtime": 1782037395.6379085,
+    "ast_hash": "88780518e1f410c03aa766824b784be7",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/components/ui/skeleton.tsx": {
+    "mtime": 1782037513.364637,
+    "ast_hash": "0e6e825c43d858d98c9903f4da975382",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/components/ui/textarea.tsx": {
+    "mtime": 1782037395.4904723,
+    "ast_hash": "d448d2a90e48542e51b93a1189127bf2",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/components/ui/tooltip.tsx": {
+    "mtime": 1782037395.283518,
+    "ast_hash": "1da205d74f7f9762f1b118d6acaa6818",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/fonts/FontProvider.tsx": {
+    "mtime": 1784375763.0835278,
+    "ast_hash": "9e1f4abe8559f9ace24d6f7cd7ee4d1a",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/fonts/fontPreferences.ts": {
+    "mtime": 1784375661.0726852,
+    "ast_hash": "ee93034fb0995624c4373918b59439fa",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/lib/commands.ts": {
+    "mtime": 1784472990.9796786,
+    "ast_hash": "4b429069a30d45ed7f149f47dfefa056",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/lib/pluginCatalog.ts": {
+    "mtime": 1784468817.8488398,
+    "ast_hash": "5c2b005eaa0c7e6e7509af0405c9c468",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/lib/utils.ts": {
+    "mtime": 1782037282.4492266,
+    "ast_hash": "d9837f38cc05303254571985e3164050",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/main.tsx": {
+    "mtime": 1784375763.0845275,
+    "ast_hash": "4e911cc7424a294a7a45896cc4a1e0ff",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/mcp/McpServerManagerProvider.tsx": {
+    "mtime": 1784473452.9824953,
+    "ast_hash": "830b0f6e517faa3cd8ddeec2e1b7ba52",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/mcp/McpStatusBadge.tsx": {
+    "mtime": 1782584000.4280345,
+    "ast_hash": "e49b59eed4e7ac7aecd0df7d40459c29",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/navigation/AppNavigation.tsx": {
+    "mtime": 1785400524.0668075,
+    "ast_hash": "44f8e91de99192f159a5efa5657f087d",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/plugins/PluginCatalogSidebar.tsx": {
+    "mtime": 1784362736.9745066,
+    "ast_hash": "503ffcb7fbc14a91127a2d7e51c9941a",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/plugins/PluginDetailsView.tsx": {
+    "mtime": 1784473462.1270404,
+    "ast_hash": "14a08fc0dfeb24f761f52473a75b9684",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/settings/ArchivedThreadsView.tsx": {
+    "mtime": 1785502222.8518088,
+    "ast_hash": "bf35fc0e93b4ce65d5577750a3a42f33",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/settings/FontSelectRow.tsx": {
+    "mtime": 1784376038.5253603,
+    "ast_hash": "b263c82985c714e253b2ffc9dc933dbf",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/settings/SettingsDialog.tsx": {
+    "mtime": 1784360752.1071908,
+    "ast_hash": "8798eb250dd6b13e89b21183e6a4da79",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/settings/SettingsView.tsx": {
+    "mtime": 1784376038.526867,
+    "ast_hash": "174e0dcfbfb73497992d5b931941158a",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/settings/archivedThreadDate.ts": {
+    "mtime": 1785501742.2328835,
+    "ast_hash": "5aa12d7d6a330ca1a61069c493e2920d",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/shell/PrimarySidebar.tsx": {
+    "mtime": 1785400524.0688066,
+    "ast_hash": "335a8e784412d9d1d3eccdd313a4be56",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/shell/WindowTitleBar.tsx": {
+    "mtime": 1784469493.8707738,
+    "ast_hash": "d375191a225993ed1c2fe6b7df1376c3",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/ActiveThreadRuntimeLifecycle.test.tsx": {
+    "mtime": 1785503347.186407,
+    "ast_hash": "276f4a630281a4d064978212df070b4c",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/AgentServerAutostart.test.tsx": {
+    "mtime": 1783146406.8384185,
+    "ast_hash": "1fe17662b9736a3b7115f5644b83b83b",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/AppNavigation.test.tsx": {
+    "mtime": 1785399050.2095325,
+    "ast_hash": "356d71246acdb75a92bbcdae30e45650",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/ApprovalDock.test.tsx": {
+    "mtime": 1784473693.578178,
+    "ast_hash": "8bbe267eefc9c6ade18f6be8ed4cd8b6",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/ApprovalModeSelector.test.tsx": {
+    "mtime": 1784471336.37847,
+    "ast_hash": "88f4573764d0f9e818262c4be08f2d3d",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/ApprovalRuntimeProvider.test.tsx": {
+    "mtime": 1785495507.5611928,
+    "ast_hash": "60af18f44bc155a799a6cf8a468e8e3b",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/ArchivedThreadsView.test.tsx": {
+    "mtime": 1785501693.4047706,
+    "ast_hash": "f445e5fbe275304f494eef539a5e56a3",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/AssistantMessageIndicator.test.tsx": {
+    "mtime": 1785389642.3225198,
+    "ast_hash": "6e35481d73e5df55a7787bd94089fa75",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/AssistantShell.test.tsx": {
+    "mtime": 1785399098.0393348,
+    "ast_hash": "c0668f1005e4c7fdffa9c6368722daa2",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/Button.test.ts": {
+    "mtime": 1784362762.0671306,
+    "ast_hash": "66aa6f041baee902091d7c5f075e88fd",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/ComposerActionRow.test.tsx": {
+    "mtime": 1784471389.0281982,
+    "ast_hash": "6177f0b8d92cd957da4f37d38fae93f1",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/ComposerToolBar.test.tsx": {
+    "mtime": 1784471487.2536235,
+    "ast_hash": "deaeeb47cb329632f6ce02cb7826578c",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/DeepAgentProgressSection.test.tsx": {
+    "mtime": 1785389642.3225198,
+    "ast_hash": "7304133a838afb8870e9bdfb2fc97b61",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/FontProvider.test.tsx": {
+    "mtime": 1784375716.0995817,
+    "ast_hash": "e18f4e5fcbbb8906d974ab919fac6ec1",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/InlineSubagentCard.test.tsx": {
+    "mtime": 1784473045.5510874,
+    "ast_hash": "4df2ea458fd06dbec97803e13ab3197a",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/LangGraphRunConfigProvider.test.tsx": {
+    "mtime": 1784471136.53539,
+    "ast_hash": "7524a10b011e8f1f8ad65645da7c30ad",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/McpServerManagerProvider.test.tsx": {
+    "mtime": 1784473481.577345,
+    "ast_hash": "1a92374dd7c10f1efe05bc8424289a5d",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/PluginWorkspace.test.tsx": {
+    "mtime": 1784473295.323191,
+    "ast_hash": "a5be29e5e8afafd5c6f7aebc75fe7e54",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/PrimarySidebar.test.tsx": {
+    "mtime": 1785399050.2101514,
+    "ast_hash": "984123732550b82efd93d13bd2ef447b",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/ReadonlyToolArguments.test.tsx": {
+    "mtime": 1784471916.5467165,
+    "ast_hash": "0e4365c60ea7ec2eb948ac4f76af49e1",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/RunStatusPanel.test.tsx": {
+    "mtime": 1784468229.0312335,
+    "ast_hash": "5c5b4d0204f6424183859b75cf3c1437",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/RunStatusSection.test.tsx": {
+    "mtime": 1784468229.0322416,
+    "ast_hash": "a66b3f25cb03758b3815bcccb9d4ddb9",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/RuntimeProvider.test.tsx": {
+    "mtime": 1785501195.9430196,
+    "ast_hash": "3f0ddb5146c0c8c0d7a6af36e46e1d5a",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/SettingsDialog.test.tsx": {
+    "mtime": 1784376158.5756965,
+    "ast_hash": "87056f5c125cc9cf81d130e3afa14403",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/SettingsView.test.tsx": {
+    "mtime": 1784376004.343311,
+    "ast_hash": "ca17f540df6e3838fb0ab3e0a05b05d4",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/SubagentTranscript.test.tsx": {
+    "mtime": 1784476857.3497555,
+    "ast_hash": "84e632f0f3734d49d6b41d0b515cd0a0",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/TaskSubagentToolUI.test.tsx": {
+    "mtime": 1784473096.766326,
+    "ast_hash": "5b011b98379cd498ea7d809e0d5f65fa",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/ThemeProvider.test.tsx": {
+    "mtime": 1784354035.9368813,
+    "ast_hash": "a8c8c7107cb92a2e46453407cd499995",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/ThreadList.test.tsx": {
+    "mtime": 1785503595.4405992,
+    "ast_hash": "ca6174f0ad97f407461b786b4cc9a61c",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/ThreadModelSelector.test.tsx": {
+    "mtime": 1784471487.2536235,
+    "ast_hash": "910e569a144577f6b3fd9272e7c0b9c0",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/ThreadModelSelectorMenu.test.tsx": {
+    "mtime": 1784469075.2119324,
+    "ast_hash": "221cee16201da8454766a774e35791cd",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/ThreadRuntimeStatus.test.tsx": {
+    "mtime": 1785390296.841328,
+    "ast_hash": "8784118b7509293ac84ffa007cb4b4e8",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/ThreadView.test.tsx": {
+    "mtime": 1785495160.5625072,
+    "ast_hash": "dac7ba4a50faa4e5f046ba90f96d05f6",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/WindowTitleBar.test.tsx": {
+    "mtime": 1784469447.9202576,
+    "ast_hash": "8ef0fdc9805cd67f20cc5bceffc6d426",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/agentServerThreadListAdapter.test.ts": {
+    "mtime": 1785494602.6844997,
+    "ast_hash": "aa987654b009cc681efa83e7f10fd19a",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/approvalApi.test.ts": {
+    "mtime": 1784471074.3888168,
+    "ast_hash": "1a2b3a00af95314c303ce8b11bd8826b",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/approvalInterrupts.test.ts": {
+    "mtime": 1784471722.5854049,
+    "ast_hash": "ff78f7c9bbc212f53f6480b1f729dae9",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/approvalToolStatus.test.ts": {
+    "mtime": 1784472548.8890398,
+    "ast_hash": "355da3c01011e99a178774cdde868685",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/commands.test.ts": {
+    "mtime": 1783411362.4544487,
+    "ast_hash": "cd2908d9184d07752317de9ed43f8558",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/fontPreferences.test.ts": {
+    "mtime": 1784375629.2896485,
+    "ast_hash": "37334c441f42cc136a6a7868b938d248",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/legacyFrontendRemoved.test.ts": {
+    "mtime": 1785495626.7432742,
+    "ast_hash": "e64ab376d80b266a68862543f6bd131f",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/model-selector.test.tsx": {
+    "mtime": 1784377326.4767406,
+    "ast_hash": "695c3c306fbb549c1027f89473d06b20",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/modelCatalog.test.ts": {
+    "mtime": 1784470847.2510934,
+    "ast_hash": "b5150d8d4f5257c0ea09acd493145c1b",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/modelSelection.test.ts": {
+    "mtime": 1784273531.3974118,
+    "ast_hash": "cc8dc3db1dd91ffbbecf9edd91e662a2",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/reactLangChainDefaultLifecycle.test.tsx": {
+    "mtime": 1785495140.1455202,
+    "ast_hash": "eb5b5266e4305e8f4c279df7829f9ec1",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/reasoning.test.tsx": {
+    "mtime": 1784380213.8016024,
+    "ast_hash": "34713369ccc6dd859657b415012c615f",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/registryBaseline.test.ts": {
+    "mtime": 1785495626.7442765,
+    "ast_hash": "d2a0694e3419824de8321032c4029f8c",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/runtimeDependencies.test.ts": {
+    "mtime": 1785495626.7452776,
+    "ast_hash": "fcd562c3ddd37ece84d9538a7efaf184",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/setup.ts": {
+    "mtime": 1784296642.7603467,
+    "ast_hash": "035d785b1dc1a29dd829db08c5accf2b",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/streamdown-text.test.tsx": {
+    "mtime": 1783146431.817084,
+    "ast_hash": "e54dced3a6d4da544b662d9224aa3b2b",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/subagentCardState.test.ts": {
+    "mtime": 1783768438.4248574,
+    "ast_hash": "07c11325547b8f9053a63d07aa101f67",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/theme.test.ts": {
+    "mtime": 1784353947.5494223,
+    "ast_hash": "5e60114268c968ba6930e8961163a83d",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/themeStyles.test.ts": {
+    "mtime": 1784375716.1019459,
+    "ast_hash": "faaaa65ad8b8cd6c856b2c13e531ca3d",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/threadActionDialogs.test.tsx": {
+    "mtime": 1785498639.7633276,
+    "ast_hash": "cee10f288b3470bede79821f9f88bd78",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/threadCatalogMetadata.test.ts": {
+    "mtime": 1785494250.5219753,
+    "ast_hash": "ec3917408cf4b623b0c7cdcedbf4df94",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/threadCopy.test.ts": {
+    "mtime": 1782580952.498297,
+    "ast_hash": "f96d86424040423c74aa347ff3745793",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/threadMessageActions.test.tsx": {
+    "mtime": 1784380850.2456403,
+    "ast_hash": "0791aa6a9557d662489673b5f38ee281",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/tool-fallback.test.tsx": {
+    "mtime": 1784472599.7344754,
+    "ast_hash": "c92ccae34875f4d8c4e70d151b6b5d3d",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/toolPolicyMigration.test.ts": {
+    "mtime": 1784472895.7728155,
+    "ast_hash": "aaa30a7e1ba953d0462c07fa270994a6",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/useResolvedLangGraphInterrupts.test.tsx": {
+    "mtime": 1785495507.5611928,
+    "ast_hash": "1d2857f3d64f1a4901fa43c500576bbe",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/useStreamRuntimeBranches.test.tsx": {
+    "mtime": 1785400602.2161405,
+    "ast_hash": "11f0568bae5e624cb1b67103cf99ae23",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/test/useThreadActions.test.tsx": {
+    "mtime": 1785501693.4022002,
+    "ast_hash": "fe3c88913e5fb34528386b49555cee6c",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/theme/ThemeProvider.tsx": {
+    "mtime": 1784354067.4522314,
+    "ast_hash": "0cc7139d4362dbd7b0f21a783b75016a",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/theme/theme.ts": {
+    "mtime": 1784353977.609197,
+    "ast_hash": "24c5399be283b11289d7f5be036a85c3",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/Legacy-src/tools/ComposerToolBar.tsx": {
+    "mtime": 1784471316.4768834,
+    "ast_hash": "9efdf0b8ad37982214fe80ffb5e2456a",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/eslint.config.js": {
+    "mtime": 1785849082.8107784,
+    "ast_hash": "3e36cd59b2ffea881f24591cdaa42841",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/playwright.config.ts": {
+    "mtime": 1785851261.425802,
+    "ast_hash": "ca330be378d9b92ec00bea21f82a43b6",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/prettier.config.json": {
+    "mtime": 1785848900.9373655,
+    "ast_hash": "68d66e239c6798835cf8bd97784df5cd",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/src/app/__tests__/app.test.tsx": {
+    "mtime": 1785849189.4906464,
+    "ast_hash": "a21552b5ad5d9171b033f2504f1999fe",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/src/app/app.tsx": {
+    "mtime": 1785850324.0644412,
+    "ast_hash": "ea140a1c411bace147709cd98c6128b1",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/src/app/providers/app-providers.tsx": {
+    "mtime": 1785850299.4989586,
+    "ast_hash": "2ed891426c8affef558323198261627b",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/src/components/assistant-ui/__tests__/thread-list.test.tsx": {
+    "mtime": 1785849853.5157695,
+    "ast_hash": "3181c9a55b503ca23ffad8d828867798",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/src/components/assistant-ui/__tests__/thread.test.tsx": {
+    "mtime": 1785850126.638386,
+    "ast_hash": "2d56fd42fd46a8e9acf0c9cf0c0c9498",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/src/components/assistant-ui/thread-list.stories.tsx": {
+    "mtime": 1785850164.5727963,
+    "ast_hash": "bbbee0c27f33f68131084ec466629a65",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/src/components/assistant-ui/thread.stories.tsx": {
+    "mtime": 1785850164.5727963,
+    "ast_hash": "79b0f2fb57145d119aa52064bc34ac08",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/src/config/__tests__/env.test.ts": {
+    "mtime": 1785849149.3298311,
+    "ast_hash": "62a58357092825d812ee847d90d6f80c",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/src/config/env.ts": {
+    "mtime": 1785849263.9984787,
+    "ast_hash": "118aa7b06a85898971148c0d9aa6a79d",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/src/features/tasks/__tests__/agent-server-thread-list-adapter.test.ts": {
+    "mtime": 1785850999.9828453,
+    "ast_hash": "0acb7eeba36b3b42bdb8e995b5438005",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/src/features/tasks/__tests__/task-runtime-provider.test.tsx": {
+    "mtime": 1785851075.695304,
+    "ast_hash": "bf587d395885ceea375a2a96854ce2d1",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/src/features/tasks/__tests__/task-thread-metadata.test.ts": {
+    "mtime": 1785849367.455282,
+    "ast_hash": "261b77491a78f71d3ea189b6d85fa047",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/src/features/tasks/__tests__/task-workspace.test.tsx": {
+    "mtime": 1785850385.2492752,
+    "ast_hash": "fec9ffb1ec136b9d18a062370f3d2734",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/src/features/tasks/api/agent-server-client.ts": {
+    "mtime": 1785849516.0772572,
+    "ast_hash": "eec3527e741a05c5316f76cfe130db7d",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/src/features/tasks/api/agent-server-thread-list-adapter.ts": {
+    "mtime": 1785850846.340136,
+    "ast_hash": "118039a0ecc0d6cc19fde81f61d9d8c5",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/src/features/tasks/api/task-thread-metadata.ts": {
+    "mtime": 1785849565.707459,
+    "ast_hash": "ccf546be86855daf0d67406b146a650d",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/src/features/tasks/components/task-composer.tsx": {
+    "mtime": 1785851788.481246,
+    "ast_hash": "be2f5b122238b1ad69fb749c3174ee35",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/src/features/tasks/components/task-runtime-provider.tsx": {
+    "mtime": 1785850299.4984348,
+    "ast_hash": "03e98a777596653400429f91c210cca4",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/src/features/tasks/components/task-sidebar.tsx": {
+    "mtime": 1785850299.4963715,
+    "ast_hash": "b6fc169add6616c672a98715e7b103e0",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/src/features/tasks/components/task-workspace.tsx": {
+    "mtime": 1785850944.4909906,
+    "ast_hash": "f3baca7192e4eed86e47db23d78c6218",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/src/features/tasks/types/task-thread.ts": {
+    "mtime": 1785849358.940838,
+    "ast_hash": "a692be97574ecb9d17faad06181e9fcb",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/src/testing/render-with-runtime.tsx": {
+    "mtime": 1785850164.571595,
+    "ast_hash": "8d9bd6f04ca73e57856f0943d345a264",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/src/testing/setup.ts": {
+    "mtime": 1785850105.5626824,
+    "ast_hash": "6f7af3d190d6d81909169f8aca0e89ac",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/test-results/.last-run.json": {
+    "mtime": 1785851977.501276,
+    "ast_hash": "f196824657d8858bc7fa44eecbba38b1",
+    "semantic_hash": ""
+  },
+  "apps/desktop-host/tests/e2e/task-catalog.spec.ts": {
+    "mtime": 1785851143.4228475,
+    "ast_hash": "4aacda135d0f2ee2087ce2319adc6e4c",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T14-42-40-107Z.yml": {
+    "mtime": 1785768160.1086328,
+    "ast_hash": "7231b3c6d7832d48aae773226cf933f7",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T14-43-02-984Z.yml": {
+    "mtime": 1785768182.9850302,
+    "ast_hash": "a4b4469ea9bad12fedb8d7dd92a220d8",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T14-45-49-002Z.yml": {
+    "mtime": 1785768349.0029428,
+    "ast_hash": "9933831d30eb8d4649252cdd934ee578",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T14-55-52-622Z.yml": {
+    "mtime": 1785768952.6234279,
+    "ast_hash": "73acc6d9cb4c09667eeba2428b8916ae",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T14-56-07-362Z.yml": {
+    "mtime": 1785768967.3643408,
+    "ast_hash": "f53235b7cc2c4406ad89f383f302cc92",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T14-56-34-474Z.yml": {
+    "mtime": 1785768994.4761424,
+    "ast_hash": "810533731082db4086e9047455a40d62",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T14-56-46-080Z.yml": {
+    "mtime": 1785769006.0818877,
+    "ast_hash": "db0b653d9ef0961531c0cc0c4f96beeb",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T14-57-00-214Z.yml": {
+    "mtime": 1785769020.2150464,
+    "ast_hash": "da48b0bd58bc5748aa15036a336784e2",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T14-57-25-094Z.yml": {
+    "mtime": 1785769045.0953615,
+    "ast_hash": "86ca1c596c42b97f0b5445e4e28ab03d",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T14-57-38-848Z.yml": {
+    "mtime": 1785769058.8487258,
+    "ast_hash": "d34a29d14a0b05ec5af25ca8324d07ce",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T14-57-51-935Z.yml": {
+    "mtime": 1785769071.9368408,
+    "ast_hash": "86ef9b8a891b385d65302dc3b99a372d",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T14-58-06-818Z.yml": {
+    "mtime": 1785769086.8198347,
+    "ast_hash": "a0ed584021460ba68ce1206eb3577a51",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T15-16-42-024Z.yml": {
+    "mtime": 1785770202.025485,
+    "ast_hash": "a242fd2797f510b5a57819b5e62318ab",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T15-16-54-327Z.yml": {
+    "mtime": 1785770214.3283703,
+    "ast_hash": "22482152eeb40b6ebade3a47c5f6b3ae",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T15-17-07-246Z.yml": {
+    "mtime": 1785770227.2475345,
+    "ast_hash": "c13e167171cdfb89e49bc9d729f46e19",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T15-17-18-395Z.yml": {
+    "mtime": 1785770238.3964455,
+    "ast_hash": "c7f94e62c58678f1411114e80fcffd87",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T15-17-29-464Z.yml": {
+    "mtime": 1785770249.4651496,
+    "ast_hash": "81b2f8e23bdff0e116a2fc1b3aa6e318",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T15-18-01-484Z.yml": {
+    "mtime": 1785770281.4847934,
+    "ast_hash": "38bd9a3691c79d7a07c1a62773b5af00",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T15-20-28-560Z.yml": {
+    "mtime": 1785770428.5625067,
+    "ast_hash": "14c3d34b310f1210cf1235a24bdc7285",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T15-20-44-776Z.yml": {
+    "mtime": 1785770444.7777622,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T15-21-57-570Z.yml": {
+    "mtime": 1785770517.5713186,
+    "ast_hash": "211c6ed430d9a15e69a251059a13694e",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T15-22-13-749Z.yml": {
+    "mtime": 1785770533.7499864,
+    "ast_hash": "6fb5442101131c61a4be96a004c0ead3",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T15-22-34-802Z.yml": {
+    "mtime": 1785770554.8034341,
+    "ast_hash": "b6450b8d2023ff220cac72002ff32bd7",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T15-32-34-164Z.yml": {
+    "mtime": 1785771154.1653123,
+    "ast_hash": "d151809e425f1dc01a1fa59f75c62122",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T15-32-51-822Z.yml": {
+    "mtime": 1785771171.8226738,
+    "ast_hash": "614e4e2521f5322fc8d0f5914feb5368",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T15-33-05-427Z.yml": {
+    "mtime": 1785771185.4282029,
+    "ast_hash": "abae02494cb3dcaca6a09ced9b479a88",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T15-33-16-357Z.yml": {
+    "mtime": 1785771196.3580902,
+    "ast_hash": "53ff84b32395033b458f22582fb2fcae",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T15-33-26-705Z.yml": {
+    "mtime": 1785771206.7054913,
+    "ast_hash": "e25ff985a9640d171f0c996caf08f159",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T15-33-40-274Z.yml": {
+    "mtime": 1785771220.2757053,
+    "ast_hash": "9c0231c5d80cb47646463d5d3ba43ddb",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T15-33-58-783Z.yml": {
+    "mtime": 1785771238.7837875,
+    "ast_hash": "b5114a1b799de606f04d917f77d27d1f",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T15-44-01-260Z.yml": {
+    "mtime": 1785771841.2616808,
+    "ast_hash": "6959e1d016641a4ae2716ae21149fb4a",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T15-44-16-418Z.yml": {
+    "mtime": 1785771856.4200351,
+    "ast_hash": "3d674aa9b6bce22a6ab52be8f9295d7a",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T15-44-33-785Z.yml": {
+    "mtime": 1785771873.7861407,
+    "ast_hash": "5e9bf964b0f3f0727dbabf78f35623bd",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T15-46-39-398Z.yml": {
+    "mtime": 1785771999.3989553,
+    "ast_hash": "53f4061cc2c90d68acbd77b9c61538b0",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T15-46-51-465Z.yml": {
+    "mtime": 1785772011.4666815,
+    "ast_hash": "969d13eea1529d811e1155f0cf42a588",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T15-47-06-187Z.yml": {
+    "mtime": 1785772026.188408,
+    "ast_hash": "0b224ab957a02c55ceae45fe03e63b69",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T15-47-10-888Z.yml": {
+    "mtime": 1785772030.8889208,
+    "ast_hash": "1b0571668f9b20f96e9540e1590fb8e1",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T15-55-07-015Z.yml": {
+    "mtime": 1785772507.0158541,
+    "ast_hash": "aeca4330474a0f4acf81b202fdf796c9",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T15-55-19-060Z.yml": {
+    "mtime": 1785772519.0611746,
+    "ast_hash": "46b802f3990f949a89bd24e3c0c4e91b",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T15-55-34-393Z.yml": {
+    "mtime": 1785772534.3942316,
+    "ast_hash": "5ddaa489865233f64c5c93abe5f73c2f",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T15-56-49-836Z.yml": {
+    "mtime": 1785772609.8362758,
+    "ast_hash": "cf8ec6cc3202d27c03fd490beb45ea8e",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T15-57-01-581Z.yml": {
+    "mtime": 1785772621.581354,
+    "ast_hash": "976018003e1dfed8e2e02c4d35a4b14a",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T15-57-13-211Z.yml": {
+    "mtime": 1785772633.2123177,
+    "ast_hash": "e1b01ea82571a7a173bab9a82869085b",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T15-57-26-275Z.yml": {
+    "mtime": 1785772646.276578,
+    "ast_hash": "c8ec3f6c1f2b8be752f6ea07004d77ee",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T16-16-33-019Z.yml": {
+    "mtime": 1785773793.0194757,
+    "ast_hash": "303fde4f18d640388803ff4851171901",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T16-16-46-738Z.yml": {
+    "mtime": 1785773806.7394469,
+    "ast_hash": "877509c4fc0f4b39d630d16b23d10774",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T16-18-31-715Z.yml": {
+    "mtime": 1785773911.7170987,
+    "ast_hash": "8d1bf425a030931f93dd4aac0f497422",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T16-38-15-463Z.yml": {
+    "mtime": 1785775095.4650602,
+    "ast_hash": "44442ce2a8d5d10a36071c02da3fe187",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T16-38-27-800Z.yml": {
+    "mtime": 1785775107.8011131,
+    "ast_hash": "6ff1a125e23434844b70a6f8d6127d83",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T16-38-40-741Z.yml": {
+    "mtime": 1785775120.7426934,
+    "ast_hash": "5b62260f8649016a62ecde1cdf7c0431",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T16-38-52-778Z.yml": {
+    "mtime": 1785775132.779448,
+    "ast_hash": "767d0c9ca81951a4b69c349362379b1d",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T16-40-34-590Z.yml": {
+    "mtime": 1785775234.5911143,
+    "ast_hash": "1e50d05ede249911b3c5d0b16d782a27",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T16-45-36-357Z.yml": {
+    "mtime": 1785775536.3585818,
+    "ast_hash": "fd7cd24c7c16845749c867c1810895b0",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T16-45-52-100Z.yml": {
+    "mtime": 1785775552.1016803,
+    "ast_hash": "c6b1a37b67fa9570fe6ab8a5bf45ac81",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T16-46-06-417Z.yml": {
+    "mtime": 1785775566.41832,
+    "ast_hash": "7aa8e8daf27aae3bf143db1ac449c69e",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T16-47-05-077Z.yml": {
+    "mtime": 1785775625.0785859,
+    "ast_hash": "1fae6374454cdbc33150aa93912a2330",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T16-47-18-182Z.yml": {
+    "mtime": 1785775638.183397,
+    "ast_hash": "1ab6d897a4f6edf4ca86e2baac73a5b9",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T16-47-29-525Z.yml": {
+    "mtime": 1785775649.5268073,
+    "ast_hash": "68282acdc816994d1d0f422b9e10ff18",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T16-47-43-957Z.yml": {
+    "mtime": 1785775663.958153,
+    "ast_hash": "34805da277c17e79990a6f774217e2b9",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T16-47-59-008Z.yml": {
+    "mtime": 1785775679.0096824,
+    "ast_hash": "e1448ba26f6d3c924450472ff9637f47",
+    "semantic_hash": ""
+  },
+  "docs/superpowers/plans/2026-08-03-opendesign-desktop-figma-redesign.md": {
+    "mtime": 1785766724.62227,
+    "ast_hash": "84f635d7028906acd572cceee46dd6d8",
+    "semantic_hash": ""
+  },
+  "docs/superpowers/plans/2026-08-03-opendesign-windows-desktop-ui-figma.md": {
+    "mtime": 1785748338.256193,
+    "ast_hash": "fb61c61888dddadd6fec8e3c82fdea62",
+    "semantic_hash": ""
+  },
+  "docs/superpowers/plans/2026-08-04-desktop-host-assistant-ui-langchain-task-foundation.md": {
+    "mtime": 1785847929.1584692,
+    "ast_hash": "0d9c23dd0b597083dbe286cab5461930",
+    "semantic_hash": ""
+  },
+  "docs/superpowers/specs/2026-08-03-opendesign-desktop-figma-redesign-design.md": {
+    "mtime": 1785766724.62227,
+    "ast_hash": "21ef24d39ffdd12775a78022dbbb725c",
+    "semantic_hash": ""
+  },
+  "docs/superpowers/specs/2026-08-03-opendesign-windows-desktop-ui-design.md": {
+    "mtime": 1785748338.2552078,
+    "ast_hash": "b7bada0dedfd764258c62903a500d1b0",
+    "semantic_hash": ""
+  },
+  "docs/superpowers/specs/2026-08-04-desktop-host-assistant-ui-langchain-task-foundation-design.md": {
+    "mtime": 1785845552.325096,
+    "ast_hash": "605d6492e66dfa3aaba4df9a5889486e",
+    "semantic_hash": ""
+  },
+  ".playwright-cli/page-2026-08-03T15-21-10-180Z.png": {
+    "mtime": 1785770470.180424,
+    "ast_hash": "e4a5b1f38408ac3f8433db61543c469a",
     "semantic_hash": ""
   }
 }
