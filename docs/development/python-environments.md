@@ -1,3 +1,12 @@
+---
+title: "Python 环境管理"
+owner: "development-team"
+status: "active"
+ssot_level: "secondary"
+diataxis_type: "reference"
+last_updated: "2026-08-06"
+---
+
 # Python 环境管理
 
 负责人：OpenDesign Team
@@ -40,27 +49,27 @@ cd D:\AI\Opendesign
 这个脚本会同步两个子项目环境：
 
 ```txt
-D:\AI\Opendesign\apps\agent-server\.venv
-D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem\.venv
+D:\AI\Opendesign\apps\backend\agent-server\.venv
+D:\AI\Opendesign\apps\backend\mcp-providers\dlubal-rfem\.venv
 ```
 
 当前文件事实：
 
-- `apps\agent-server\.python-version` 存在，值为 `3.12.10`。
-- `apps\mcp-providers\dlubal-rfem\.python-version` 当前不存在；该环境仍由同步脚本用 `--python 3.12.10` 创建。
+- `apps\backend\agent-server\.python-version` 存在，值为 `3.12.10`。
+- `apps\backend\mcp-providers\dlubal-rfem\.python-version` 当前不存在；该环境仍由同步脚本用 `--python 3.12.10` 创建。
 
 ## 本地运行环境
 
 ### Agent Server
 
 ```txt
-D:\AI\Opendesign\apps\agent-server\.venv
+D:\AI\Opendesign\apps\backend\agent-server\.venv
 ```
 
-本地 LangGraph Agent Server 从 `apps\agent-server` 目录启动：
+本地 LangGraph Agent Server 从 `apps\backend\agent-server` 目录启动：
 
 ```powershell
-cd D:\AI\Opendesign\apps\agent-server
+cd D:\AI\Opendesign\apps\backend\agent-server
 uv run langgraph dev --no-browser --host 127.0.0.1 --port 2024
 ```
 
@@ -73,13 +82,13 @@ OPENDESIGN_AGENT_SERVER_LANGGRAPH
 ### Dlubal RFEM MCP Server
 
 ```txt
-D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem\.venv
+D:\AI\Opendesign\apps\backend\mcp-providers\dlubal-rfem\.venv
 ```
 
 这个环境用于开发、测试和本地启动 Dlubal RFEM MCP provider。默认执行文件是：
 
 ```txt
-D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem\.venv\Scripts\python.exe
+D:\AI\Opendesign\apps\backend\mcp-providers\dlubal-rfem\.venv\Scripts\python.exe
 ```
 
 如需覆盖默认路径，可以设置：
@@ -93,14 +102,14 @@ OPENDESIGN_RFEM_PYTHON
 Agent Server：
 
 ```powershell
-cd D:\AI\Opendesign\apps\agent-server
+cd D:\AI\Opendesign\apps\backend\agent-server
 uv run python -m pytest -q
 ```
 
 Dlubal RFEM MCP server：
 
 ```powershell
-cd D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem
+cd D:\AI\Opendesign\apps\backend\mcp-providers\dlubal-rfem
 uv run --extra test python -m pytest -q
 ```
 
@@ -129,7 +138,7 @@ D:\AI\Opendesign\.uv-cache
 
 - 全仓库统一使用 Python 3.12.10。
 - 所有 Python 虚拟环境统一由 `uv` 创建和维护。
-- `apps\agent-server` 和 `apps\mcp-providers\dlubal-rfem` 分别使用自己的 `.venv`。
+- `apps\backend\agent-server` 和 `apps\backend\mcp-providers\dlubal-rfem` 分别使用自己的 `.venv`。
 - 不要创建或使用 `D:\AI\Opendesign\.venvs`。
 - 不要创建或使用 `D:\AI\Opendesign\.venv`。
 - 应提交 `pyproject.toml`、`uv.lock` 这类环境定义文件；package-level `.python-version` 应补齐时，必须与 `scripts\sync-python-environments.ps1` 的 `3.12.10` 保持一致。

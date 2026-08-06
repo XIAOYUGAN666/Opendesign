@@ -1,3 +1,11 @@
+---
+title: "Windows 桌面智能体核心闭环"
+owner: "architecture-team"
+status: "active"
+ssot_level: "primary"
+last_updated: "2026-07-31"
+---
+
 # Windows 桌面智能体核心闭环
 
 Owner: OpenDesign Team
@@ -37,11 +45,11 @@ Deep Agents
 
 ## Agent Server 主线
 
-- `apps/agent-server/langgraph.json` 是本地 LangGraph Agent Server graph 配置，`agent` 指向已编译的 `./app/agent/agent.py:agent`。
-- `apps/agent-server/app/agent/` 是 LangChain OSS 主线的薄组装层：模块加载时同步汇总官方参数并仅调用一次 `create_deep_agent(...)`，供同一 Agent Server 进程复用。它负责把严格 Runtime Context、官方 `ModelRetryMiddleware`、仅作用于 `web_search` 的官方 `ToolRetryMiddleware`、每 run 一个 `task` 的官方 `ToolCallLimitMiddleware`、24 次 model call 的官方 `ModelCallLimitMiddleware`、native LangChain tools、runtime MCP discovery/execution middleware、Deep Agents skills、subagents 和 backend 传给 `create_deep_agent(...)`；当前不传 `response_format`，也不为内部文件工具配置静态 `interrupt_on`。Agent Server 仍在每个 run 注入 checkpoint/store/lifecycle，Runtime Context 的模型仍在每次 model call 选择，MCP discovery 仍按 run 执行。
+- `apps/backend/agent-server/langgraph.json` 是本地 LangGraph Agent Server graph 配置，`agent` 指向已编译的 `./app/agent/agent.py:agent`。
+- `apps/backend/agent-server/app/agent/` 是 LangChain OSS 主线的薄组装层：模块加载时同步汇总官方参数并仅调用一次 `create_deep_agent(...)`，供同一 Agent Server 进程复用。它负责把严格 Runtime Context、官方 `ModelRetryMiddleware`、仅作用于 `web_search` 的官方 `ToolRetryMiddleware`、每 run 一个 `task` 的官方 `ToolCallLimitMiddleware`、24 次 model call 的官方 `ModelCallLimitMiddleware`、native LangChain tools、runtime MCP discovery/execution middleware、Deep Agents skills、subagents 和 backend 传给 `create_deep_agent(...)`；当前不传 `response_format`，也不为内部文件工具配置静态 `interrupt_on`。Agent Server 仍在每个 run 注入 checkpoint/store/lifecycle，Runtime Context 的模型仍在每次 model call 选择，MCP discovery 仍按 run 执行。
 - Agent Server 由 LangGraph API 以异步 stream run 执行主线；参与模型调用或工具调用的 runtime middleware 只实现 LangChain async hooks（如 `awrap_model_call` / `awrap_tool_call`），不把同步 `wrap_model_call` 作为当前主线兼容入口。
-- `apps/agent-server/app/agent/params/` 是 `create_deep_agent` 参数适配包：`assembly.py` 唯一汇总 kwargs，`coverage.py` 覆盖官方完整参数签名，根目录只保留官方 18 个参数目录，参数目录内部文件只服务对应参数；它不是自研配置框架、连接器层或 workflow 系统。
-- 对第一方本地 MCP provider，Agent Server 从 `apps/agent-server/.mcp.json` 读取官方形态 `mcpServers` 连接配置，只接受 loopback `http` / `sse` endpoint，并通过 `langchain-mcp-adapters` 在模型调用和工具调用运行时发现/执行当前 MCP `tools/list` 可见的工具。Desktop/Tauri 仍是唯一的本地进程管理者，并通过本地 FastMCP custom route 控制 server-side tool visibility。Agent Server 不读取 Desktop Host runtime state，也不通过 `.mcp.json` 管理工具级 enable/disable。
+- `apps/backend/agent-server/app/agent/params/` 是 `create_deep_agent` 参数适配包：`assembly.py` 唯一汇总 kwargs，`coverage.py` 覆盖官方完整参数签名，根目录只保留官方 18 个参数目录，参数目录内部文件只服务对应参数；它不是自研配置框架、连接器层或 workflow 系统。
+- 对第一方本地 MCP provider，Agent Server 从 `apps/backend/agent-server/.mcp.json` 读取官方形态 `mcpServers` 连接配置，只接受 loopback `http` / `sse` endpoint，并通过 `langchain-mcp-adapters` 在模型调用和工具调用运行时发现/执行当前 MCP `tools/list` 可见的工具。Desktop/Tauri 仍是唯一的本地进程管理者，并通过本地 FastMCP custom route 控制 server-side tool visibility。Agent Server 不读取 Desktop Host runtime state，也不通过 `.mcp.json` 管理工具级 enable/disable。
 - Runtime MCP discovery 读取 `.mcp.json` 配置快照时必须使用 async 入口，并将本地文件系统 `exists/stat/read_text` 放到线程中执行，避免 LangGraph dev 的 ASGI 事件循环触发 blocking I/O 检测。
 - Agent Server 访问本地 loopback MCP endpoint 时使用不读取环境/系统代理的 HTTP client，避免 Windows 系统代理把 `127.0.0.1` MCP Streamable HTTP 请求转发到外部代理并导致 `502 Bad Gateway`。
 - 已删除的旧控制面和 RFEM 默认入口不是当前主线事实来源。
@@ -53,7 +61,7 @@ Deep Agents
 
 ## Source Of Truth
 
-后端主线的事实来源是 `apps/agent-server/langgraph.json` 和 `apps/agent-server/app/agent/`。模型选择、runtime context、native tools、runtime MCP discovery middleware 和 HITL policy 都通过 `create_deep_agent(...)` 官方参数组装。当前主线不传 `response_format`，因此不产出 `structured_response`。
+后端主线的事实来源是 `apps/backend/agent-server/langgraph.json` 和 `apps/backend/agent-server/app/agent/`。模型选择、runtime context、native tools、runtime MCP discovery middleware 和 HITL policy 都通过 `create_deep_agent(...)` 官方参数组装。当前主线不传 `response_format`，因此不产出 `structured_response`。
 
 Desktop Host 侧的本地 MCP server 生命周期管理不得替代 Agent Server 的 Deep Agents mainline，也不得作为当前后端主线入口。
 
@@ -95,7 +103,7 @@ Desktop Host 侧的本地 MCP server 生命周期管理不得替代 Agent Server
 ### MCP Server 控制面边界
 
 - Desktop-host 是本地 MCP server 的唯一 process manager，负责 install/start/stop/health/port/process 和本地 stdout/stderr/lifecycle 日志采集。
-- 对第一方本地 MCP provider，Agent Server 只消费 `apps/agent-server/.mcp.json` 中的 server 连接配置；它不安装、启动、停止或管理本地 MCP 进程，也不从 Desktop Host runtime state 推断 endpoint。
+- 对第一方本地 MCP provider，Agent Server 只消费 `apps/backend/agent-server/.mcp.json` 中的 server 连接配置；它不安装、启动、停止或管理本地 MCP 进程，也不从 Desktop Host runtime state 推断 endpoint。
 - 本地 MCP server 的 command、cwd、env、port 和 process id 只存在 desktop-host 私有 runtime state 中，不写入 Agent Server 消费的 config。
 - 本地 MCP server 的运行日志也只存在 desktop-host 私有 runtime state 中；前端“连接器”详情页（内部仍为 `plugins` surface）可以只读查看和清空日志，但这些日志不进入模型上下文、不写入 Agent Server config，也不是 MCP schema 或工具调用协议的一部分。
 - 本地 MCP server 包由 FastMCP 构建；工具 schema、工具列表、annotations、tags 和调用协议来自 FastMCP / MCP，不维护自研 manifest 副本。
@@ -168,7 +176,7 @@ LangChain/LangGraph 继续使用官方自动 tracing，不添加自定义 trace 
 
 Desktop 的 assistant-ui ThreadList 通过官方 `unstable_threadListAdapter` 映射到 Agent Server 目录，因此 title、archive 和 `custom` metadata 可跨重启持久化。消息历史、对话上下文、checkpoint 和 interrupt/resume 仍由 `@langchain/react` stream 所持 `threadId` 对应的 Agent Server checkpoint 负责；Desktop/Tauri 不复制消息、不维护自定义 agent 状态机，也不把 thread metadata 写入 Tauri 私有 process lifecycle state。`ThreadHistoryAdapter`、time travel、branch rehydration 与多用户授权仍未实现。
 
-当前主 Agent 的全局 memory 通过 Deep Agents `memory=["/memories/AGENTS.md"]` 启用，并由 `CompositeBackend` 将 `/memories/` 路由到 `apps/agent-server/memories` 的 `FilesystemBackend(root_dir=..., virtual_mode=True)`。`apps/agent-server/memories/AGENTS.md` 是单用户本地开发期的人工维护文件，所有本地 thread 共享读取同一份内容。`params/permissions` 对 `/memories/**` 配置 `FilesystemPermission(operations=["write"], mode="deny")`，按官方 read-only memory 语义允许读取但禁止 Agent 通过 `write_file` 或 `edit_file` 修改；当前不实现自动总结、静默写入或 Store-backed memory。
+当前主 Agent 的全局 memory 通过 Deep Agents `memory=["/memories/AGENTS.md"]` 启用，并由 `CompositeBackend` 将 `/memories/` 路由到 `apps/backend/agent-server/memories` 的 `FilesystemBackend(root_dir=..., virtual_mode=True)`。`apps/backend/agent-server/memories/AGENTS.md` 是单用户本地开发期的人工维护文件，所有本地 thread 共享读取同一份内容。`params/permissions` 对 `/memories/**` 配置 `FilesystemPermission(operations=["write"], mode="deny")`，按官方 read-only memory 语义允许读取但禁止 Agent 通过 `write_file` 或 `edit_file` 修改；当前不实现自动总结、静默写入或 Store-backed memory。
 
 ## Knowledge / RAG
 
@@ -184,14 +192,14 @@ Desktop Host 复用 Agent Server 的标准 LangGraph stream 和 assistant-ui 官
 
 ## Smoke 边界
 
-`scripts/smoke-mainline-local.ps1` 当前覆盖 Agent Server pytest、desktop React tests/build、Tauri cargo test/check 和旧主线扫描。RFEM MCP server package 测试需单独运行 `apps\mcp-providers\dlubal-rfem` 下的 pytest；真实 RFEM E2E 需要有 RFEM 6 本机环境和人工证据。
+`scripts/smoke-mainline-local.ps1` 当前覆盖 Agent Server pytest、desktop React tests/build、Tauri cargo test/check 和旧主线扫描。RFEM MCP server package 测试需单独运行 `apps\backend\mcp-providers\dlubal-rfem` 下的 pytest；真实 RFEM E2E 需要有 RFEM 6 本机环境和人工证据。
 
 ## 验证入口
 
 以下 2026-07-04 thread-list adapter 验证是历史记录；该 adapter 已被 2026-07-30 的 [ADR 0001](../adr/0001-official-assistant-ui-langchain-agent-server-stack.md) 废止，不再代表当前运行路径：
 
 ```powershell
-cd D:\AI\Opendesign\apps\desktop-host
+cd D:\AI\Opendesign\apps\desktop
 npm test -- langGraphThreadListAdapter RuntimeProvider
 # 2 test files, 7 tests passed
 
@@ -205,7 +213,7 @@ npm run build
 2026-07-04 desktop first-turn thread adoption 修复已执行：
 
 ```powershell
-cd D:\AI\Opendesign\apps\desktop-host
+cd D:\AI\Opendesign\apps\desktop
 npm test -- langGraphThreadListAdapter RuntimeProvider
 # 2 test files, 9 tests passed
 
@@ -221,7 +229,7 @@ npm run build
 以下是当时基于远端 catalog fixture 的历史验收记录。2026-07-31 起当前运行路径已通过官方 `unstable_threadListAdapter` 恢复 Agent Server 目录；下列数字与视觉取证仍仅代表当时的 fixture，不是当前真实 Agent Server CRUD 验收：
 
 ```powershell
-cd D:\AI\Opendesign\apps\desktop-host
+cd D:\AI\Opendesign\apps\desktop
 npm test
 # 42 test files, 135 tests passed
 
@@ -237,17 +245,17 @@ npm run build
 常用完整验证入口：
 
 ```powershell
-cd D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem
+cd D:\AI\Opendesign\apps\backend\mcp-providers\dlubal-rfem
 uv run --extra test python -m pytest -q
 
-cd D:\AI\Opendesign\apps\agent-server
+cd D:\AI\Opendesign\apps\backend\agent-server
 uv run python -m pytest -q
 
-cd D:\AI\Opendesign\apps\desktop-host
+cd D:\AI\Opendesign\apps\desktop
 npm test
 npm run build
 
-cd D:\AI\Opendesign\apps\desktop-host\src-tauri
+cd D:\AI\Opendesign\apps\desktop\src-tauri
 cargo test
 cargo check
 ```
@@ -255,22 +263,22 @@ cargo check
 2026-07-07 RFEM MCP visibility 控制面快照变更已执行：
 
 ```powershell
-cd D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem
+cd D:\AI\Opendesign\apps\backend\mcp-providers\dlubal-rfem
 uv run --extra test python -m pytest -q
 # 55 passed, 100 existing introspection deprecation warnings
 
-cd D:\AI\Opendesign\apps\agent-server
+cd D:\AI\Opendesign\apps\backend\agent-server
 uv run python -m pytest tests/agent/test_mcp.py tests/agent/test_runtime_mcp_middleware.py -q
 # 11 passed
 
-cd D:\AI\Opendesign\apps\desktop-host
+cd D:\AI\Opendesign\apps\desktop
 npm test
 # 25 test files, 67 tests passed
 
 npm run build
 # passed; Vite emitted existing large chunk warnings
 
-cd D:\AI\Opendesign\apps\desktop-host\src-tauri
+cd D:\AI\Opendesign\apps\desktop\src-tauri
 cargo check
 # passed
 
@@ -281,22 +289,22 @@ cargo test
 2026-07-07 legacy Desktop MCP config write path removal 已执行：
 
 ```powershell
-cd D:\AI\Opendesign\apps\desktop-host\src-tauri
+cd D:\AI\Opendesign\apps\desktop\src-tauri
 cargo check --tests
 # passed
 
 cargo test --test mcp_server_runtime_tests start_does_not_write_desktop_mcp_config_file -- --nocapture
 # blocked at test binary startup with STATUS_ENTRYPOINT_NOT_FOUND after compilation; no Rust assertion failure was reported.
 
-cd D:\AI\Opendesign\apps\agent-server
+cd D:\AI\Opendesign\apps\backend\agent-server
 uv run python -m pytest tests/agent/test_mcp.py tests/agent/test_agent_export.py tests/agent/test_runtime_mcp_middleware.py -q
 # 13 passed
 
-cd D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem
+cd D:\AI\Opendesign\apps\backend\mcp-providers\dlubal-rfem
 uv run --extra test python -m pytest -q
 # 55 passed, 100 existing deprecation warnings
 
-cd D:\AI\Opendesign\apps\desktop-host
+cd D:\AI\Opendesign\apps\desktop
 npm test
 # 25 files / 67 tests passed
 
@@ -311,7 +319,7 @@ graphify update .
 2026-07-07 Agent Server retry middleware 变更已执行：
 
 ```powershell
-cd D:\AI\Opendesign\apps\agent-server
+cd D:\AI\Opendesign\apps\backend\agent-server
 uv run python -m pytest tests/agent/test_params.py tests/agent/test_models.py tests/agent/test_runtime_mcp_middleware.py -q
 # 34 passed
 
@@ -322,7 +330,7 @@ uv run python -m pytest -q
 2026-07-07 RFEM MCP local HTTP proxy bypass 变更已执行：
 
 ```powershell
-cd D:\AI\Opendesign\apps\agent-server
+cd D:\AI\Opendesign\apps\backend\agent-server
 uv run python -m pytest tests/agent/test_runtime_mcp_middleware.py tests/agent/test_mcp.py -q
 # 14 passed
 
@@ -331,14 +339,14 @@ uv run python -m pytest tests/agent/test_runtime_mcp_middleware.py tests/agent/t
 # health_check, run_rfem_script, inspect_rfem_api
 ```
 
-2026-07-08 MCP provider 目录迁移到 `apps/mcp-providers` 已执行：
+2026-07-08 MCP provider 目录迁移到 `apps/backend/mcp-providers` 已执行：
 
 ```powershell
-cd D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem
+cd D:\AI\Opendesign\apps\backend\mcp-providers\dlubal-rfem
 uv run --extra test python -m pytest -q
 # 70 passed, 100 existing introspection deprecation warnings
 
-cd D:\AI\Opendesign\apps\desktop-host\src-tauri
+cd D:\AI\Opendesign\apps\desktop\src-tauri
 cargo check
 # passed
 
@@ -349,7 +357,7 @@ cargo test --test rfem_runtime_tests
 2026-07-09 LangGraph HITL approval 接线修复已执行：
 
 ```powershell
-cd D:\AI\Opendesign\apps\desktop-host
+cd D:\AI\Opendesign\apps\desktop
 npm test -- tool-fallback.test.tsx LangChainInterruptPanel.test.tsx
 # 2 test files, 12 tests passed
 
@@ -359,7 +367,7 @@ npm test
 npm run build
 # passed; Vite emitted existing large chunk warnings
 
-cd D:\AI\Opendesign\apps\agent-server
+cd D:\AI\Opendesign\apps\backend\agent-server
 uv run python -m pytest -q tests/agent/test_runtime_mcp_middleware.py
 # 19 passed
 
@@ -370,14 +378,14 @@ uv run python -m pytest -q
 2026-07-10 LangGraph HITL checkpoint 恢复与确认 UI 修复已执行：
 
 ```powershell
-cd D:\AI\Opendesign\apps\desktop-host
+cd D:\AI\Opendesign\apps\desktop
 npm test
 # 25 test files, 75 tests passed
 
 npm run build
 # passed; Vite emitted existing chunk-size warnings
 
-cd D:\AI\Opendesign\apps\agent-server
+cd D:\AI\Opendesign\apps\backend\agent-server
 uv run python -m pytest -q tests/agent/test_runtime_mcp_middleware.py
 # 19 passed
 ```

@@ -1,26 +1,27 @@
-# Architecture
+---
+title: "系统架构文档目录"
+owner: "architecture-team"
+status: "active"
+ssot_level: "secondary"
+last_updated: "2026-08-06"
+---
 
-Owner: OpenDesign Team
-Status: Active
-Last Updated: 2026-06-28
-Scope: Windows desktop agent mainline
+# Architecture Index
 
-当前架构事实来源：
+本目录保存 OpenDesign 跨模块全栈系统架构设计说明。
 
-- `windows-desktop-agent-core-loop.md`
-- `../current-architecture.md`
-- `agent-server-architecture.md`
-- `desktop-host-frontend-architecture.md`
-- `desktop-host-tauri-architecture.md`
-- `mcp-providers-architecture.md`
-- `agent-harness-contract.md`
+## 1. 全局架构事实源
 
-当前主线边界：
+- [`windows-desktop-agent-core-loop.md`](file:///d:/AI/Opendesign/docs/architecture/windows-desktop-agent-core-loop.md)：**核心架构事实源 (SSOT Level: Primary)**，系统当前运行态设计与通信协议基线。
+- [`current-architecture.md`](file:///d:/AI/Opendesign/docs/architecture/current-architecture.md)：系统架构高级摘要。
+- [`agent-harness-contract.md`](file:///d:/AI/Opendesign/docs/architecture/agent-harness-contract.md)：Agent 调度与工具契约规范。
+- [`adr/`](file:///d:/AI/Opendesign/docs/architecture/adr)：架构决策记录 (Architectural Decision Records)。
 
-- Tauri Desktop Host 位于 `apps/desktop-host`，只管理本地 MCP server install/start/stop/health、端口、进程和 FastMCP visibility。
-- LangGraph Agent Server 位于 `apps/agent-server`，`langgraph.json` 的 `agent` 指向 Deep Agents mainline。
-- assistant-ui renderer 使用 `@assistant-ui/react-langchain` 连接本地 Agent Server。
-- 第一方 MCP server 位于 `apps/mcp-providers/<provider>`，并由 FastMCP 构建。
-- MCP 工具 schema、工具发现和调用协议由 FastMCP / MCP / LangChain MCP adapter 提供；当前主线不维护自研 MCP manifest 或 tool-contracts 包。
+## 2. 子模块私有架构说明（就近放置）
 
-新增架构文档时必须基于上述边界。
+依照 Backstage 与 Supabase 代码就近原则，子应用特定实现架构文档已下沉至各自子项目中：
+
+- 桌面前端架构：[`apps/desktop/docs/frontend-architecture.md`](file:///d:/AI/Opendesign/apps/desktop/docs/frontend-architecture.md)
+- 桌面 Tauri 控制面架构：[`apps/desktop/docs/tauri-architecture.md`](file:///d:/AI/Opendesign/apps/desktop/docs/tauri-architecture.md)
+- Agent Server 内部架构：[`apps/backend/agent-server/docs/architecture.md`](file:///d:/AI/Opendesign/apps/backend/agent-server/docs/architecture.md)
+- MCP Providers 适配架构：[`apps/backend/mcp-providers/docs/architecture.md`](file:///d:/AI/Opendesign/apps/backend/mcp-providers/docs/architecture.md)

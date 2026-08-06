@@ -25,7 +25,7 @@ $env:PYTEST_DEBUG_TEMPROOT = $pytestTmp
 $env:PYTEST_ADDOPTS = "-p no:cacheprovider"
 
 Invoke-Step "agent gate" {
-  Push-Location (Join-Path $root "apps\agent-server")
+  Push-Location (Join-Path $root "apps\backend\agent-server")
   try {
     uv run python -m pytest tests/agent tests/test_langgraph_config.py -q
   }
@@ -35,7 +35,7 @@ Invoke-Step "agent gate" {
 }
 
 Invoke-Step "desktop frontend gate" {
-  Push-Location (Join-Path $root "apps\desktop-host")
+  Push-Location (Join-Path $root "apps\desktop")
   try {
     npm test -- commands.test.ts legacyFrontendRemoved.test.ts
   }
@@ -45,7 +45,7 @@ Invoke-Step "desktop frontend gate" {
 }
 
 Invoke-Step "desktop tauri gate" {
-  Push-Location (Join-Path $root "apps\desktop-host\src-tauri")
+  Push-Location (Join-Path $root "apps\desktop\src-tauri")
   try {
     cargo test --test mcp_command_tests
     cargo test --test mcp_server_runtime_tests

@@ -1,3 +1,11 @@
+---
+title: "OpenDesign 产品定位"
+owner: "product-team"
+status: "active"
+ssot_level: "primary"
+last_updated: "2026-07-16"
+---
+
 # OpenDesign 产品定位
 
 Owner: OpenDesign Team
@@ -172,7 +180,7 @@ v1 统一使用以下术语：
 这是连接器背后的技术实现。每个工程软件应拥有独立的 FastMCP Provider，例如：
 
 ```text
-apps/mcp-providers/
+apps/backend/mcp-providers/
 ├── dlubal-rfem/
 ├── mcneel-rhino/
 └── autodesk-revit/

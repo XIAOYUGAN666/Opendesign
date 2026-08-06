@@ -51,10 +51,10 @@ function Assert-NoLegacyMainline {
     ("provider" + "_runtime")
   )
   $paths = @(
-    "apps\agent-server",
-    "apps\desktop-host\src",
-    "apps\desktop-host\src-tauri\src",
-    "apps\desktop-host\src-tauri\tests",
+    "apps\backend\agent-server",
+    "apps\desktop\src",
+    "apps\desktop\src-tauri\src",
+    "apps\desktop\src-tauri\tests",
     "scripts"
   )
   $files = foreach ($path in $paths) {
@@ -83,7 +83,7 @@ $env:PYTEST_DEBUG_TEMPROOT = $pytestTmp
 $env:PYTEST_ADDOPTS = "-p no:cacheprovider"
 
 Invoke-Step "agent-server" {
-  Push-Location (Join-Path $root "apps\agent-server")
+  Push-Location (Join-Path $root "apps\backend\agent-server")
   try {
     uv run python -m pytest -q
     Assert-LastNativeCommand "agent-server pytest"
@@ -94,7 +94,7 @@ Invoke-Step "agent-server" {
 }
 
 Invoke-Step "desktop react" {
-  Push-Location (Join-Path $root "apps\desktop-host")
+  Push-Location (Join-Path $root "apps\desktop")
   try {
     npm test
     Assert-LastNativeCommand "desktop React tests"
@@ -107,7 +107,7 @@ Invoke-Step "desktop react" {
 }
 
 Invoke-Step "tauri" {
-  Push-Location (Join-Path $root "apps\desktop-host\src-tauri")
+  Push-Location (Join-Path $root "apps\desktop\src-tauri")
   try {
     cargo test
     Assert-LastNativeCommand "Tauri tests"

@@ -1,6 +1,6 @@
 param(
     [string]$RfemSitePackages = "D:\APP\Dlubal\Dlubal\RFEM 6.14\bin\Lib\site-packages",
-    [string]$VenvPath = "D:\AI\Opendesign\apps\mcp-providers\dlubal-rfem\.venv"
+    [string]$VenvPath = "D:\AI\Opendesign\apps\backend\mcp-providers\dlubal-rfem\.venv"
 )
 
 $ErrorActionPreference = "Stop"
