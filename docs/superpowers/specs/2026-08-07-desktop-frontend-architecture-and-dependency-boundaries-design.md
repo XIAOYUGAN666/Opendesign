@@ -68,7 +68,7 @@ last_updated: "2026-08-07"
 职责：
 
 - 定义 route 对应的 screen 或 page。
-- 组合 AppLayout、features 和页面级配置。
+- 组合 DesktopShell、features 和页面级配置。
 - 处理 route 参数、导航上下文和页面级空状态。
 - 通过 props、slots 或 route context 把页面上下文传给 feature。
 
@@ -147,6 +147,12 @@ Feature 只允许导入 shared layer 和自己的内部模块，不得直接导�
     ├── components/
     │   ├── assistant-ui/
     │   ├── layouts/
+    │   │   ├── desktop-shell.tsx
+    │   │   ├── title-bar.tsx
+    │   │   ├── primary-sidebar-layout.tsx
+    │   │   ├── workbench-layout.tsx
+    │   │   ├── auxiliary-pane-layout.tsx
+    │   │   └── bottom-dock-layout.tsx
     │   └── ui/
     ├── config/
     ├── features/
@@ -188,20 +194,54 @@ components/layouts/ 是共享布局目录，不是页面组装目录。页面组
 
 ### 6.2 components/layouts/
 
-放可复用的空间与外壳模式，例如：
+放可复用的空间与外壳模式：
 
-- AppLayout
-- TitleBar
-- ActivityBar
-- ContextSidebar
-- InspectorPanel
-- StatusBar
+- desktop-shell.tsx
+- title-bar.tsx
+- primary-sidebar-layout.tsx
+- workbench-layout.tsx
+- auxiliary-pane-layout.tsx
+- bottom-dock-layout.tsx
 
 布局组件通过 slots、children 或明确的区域 props 接收内容，不直接决定当前页面展示哪个 feature。
 
-AppLayout 可以定义 title bar、activity bar、context sidebar、main content 和 inspector 等空间区域，但不应该将 Chat 作为其内置内容。
+### 6.3 DesktopShell 空间模型
 
-### 6.3 Feature components
+DesktopShell 是整个桌面应用的外壳，组合标题栏、左侧主导航和主工作区：
+
+    DesktopShell
+    ├── TitleBar
+    └── MainFrame
+        ├── PrimarySidebarLayout
+        │   └── App / Feature Navigation Content
+        └── WorkbenchLayout
+            ├── Workbench Header
+            ├── Workbench Content
+            │   ├── Main Content
+            │   └── AuxiliaryPaneLayout (optional)
+            │       ├── Pane Header
+            │       ├── Pane Toolbar
+            │       └── Pane Content
+            └── BottomDockLayout (optional)
+                └── Feature Content
+
+WorkbenchLayout 负责主内容区、可选右侧辅助面板和可选底部停靠区的空间关系。
+
+auxiliary-pane-layout.tsx 是右侧可选辅助面板布局，适用于文档预览、审阅结果、运行详情、Artifact 或 Tool Output 等内容。它不是通用多栏 split view，也不拥有上述业务内容。
+
+bottom-dock-layout.tsx 只负责工作区底部停靠区域。Chat feature 可以把 Composer 注入其中，但 Composer 仍归 Chat feature 所有。
+
+初始布局目录不建立 split-view-layout.tsx、overlay-layer.tsx 或 status-bar-layout.tsx。命令面板、Dialog、Popover 等属于 components/ui 或应用级交互组件；状态栏暂不作为独立布局区域。
+
+### 6.4 布局与业务内容边界
+
+- primary-sidebar-layout.tsx 只负责左侧主导航空间的宽度、折叠和滚动；具体导航、项目和任务历史由 app 与 feature 注入。
+- workbench-layout.tsx 不知道当前是 Chat、MCP、Settings 还是其他工作区。
+- auxiliary-pane-layout.tsx 只负责右侧面板的展开、关闭、宽度、头部和内容插槽。
+- desktop-shell.tsx 不拥有任何业务内容，只负责组合外壳。
+- 右侧面板中的 DocumentPreview、ReviewPanel、RunDetails、ArtifactInspector 和 ToolOutput 仍归对应 feature。
+
+### 6.5 Feature components
 
 业务组件保留在 feature 内，例如：
 
@@ -311,4 +351,3 @@ IPC 适配、Agent client 和业务 HTTP client 必须分别归属对应 feature
 - 视觉设计系统 spec 约束 Token、组件契约、Figma Library 和资产复用。
 - 当前会话的执行计划放在 docs/superpowers/plans/。
 - 最终长期文档在 plan 执行完成后生成到 apps/desktop/docs/。
-
