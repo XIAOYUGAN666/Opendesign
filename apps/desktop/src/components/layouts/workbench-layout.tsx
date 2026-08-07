@@ -19,7 +19,7 @@ export function WorkbenchLayout({
       className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden"
     >
       {header ? (
-        <div className="min-w-0 shrink-0 border-b">{header}</div>
+        <div className="min-w-0 shrink-0 border-b border-border-default">{header}</div>
       ) : null}
       <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
         <div className="min-h-0 min-w-0 flex-1 overflow-hidden">{main}</div>
@@ -30,7 +30,7 @@ export function WorkbenchLayout({
         ) : null}
       </div>
       {bottomDock ? (
-        <div className="min-w-0 shrink-0 border-t">{bottomDock}</div>
+        <div className="min-w-0 shrink-0 border-t border-border-default">{bottomDock}</div>
       ) : null}
     </section>
   );

@@ -1,6 +1,8 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "tw-shimmer";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -25,6 +27,26 @@
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
+
+  /* OpenDesign semantic aliases over the copied Obra/shadcn baseline. */
+  --surface-canvas: var(--background);
+  --surface-panel: var(--card);
+  --surface-popover: var(--popover);
+  --content-primary: var(--foreground);
+  --content-secondary: var(--secondary-foreground);
+  --content-muted: var(--muted-foreground);
+  --content-inverse: var(--primary-foreground);
+  --border-default: var(--border);
+  --border-subtle: var(--border);
+  --input-default: var(--input);
+  --action-primary: var(--primary);
+  --action-primary-content: var(--primary-foreground);
+  --color-green-600: rgb(22 163 74);
+  --color-amber-600: rgb(217 119 6);
+  --status-success: var(--color-green-600);
+  --status-warning: var(--color-amber-600);
+  --status-danger: var(--destructive);
+  --focus-ring: var(--ring);
 }
 
 .dark {
@@ -68,12 +90,28 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-surface-canvas: var(--surface-canvas);
+  --color-surface-panel: var(--surface-panel);
+  --color-surface-popover: var(--surface-popover);
+  --color-content-primary: var(--content-primary);
+  --color-content-secondary: var(--content-secondary);
+  --color-content-muted: var(--content-muted);
+  --color-content-inverse: var(--content-inverse);
+  --color-border-default: var(--border-default);
+  --color-border-subtle: var(--border-subtle);
+  --color-input-default: var(--input-default);
+  --color-action-primary: var(--action-primary);
+  --color-action-primary-content: var(--action-primary-content);
+  --color-status-success: var(--status-success);
+  --color-status-warning: var(--status-warning);
+  --color-status-danger: var(--status-danger);
+  --color-focus-ring: var(--focus-ring);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
-  --font-sans: "Noto Sans SC Variable", sans-serif;
-  --font-mono: "JetBrains Mono Variable", monospace;
+  --font-sans: "Geist Variable", "Noto Sans SC Variable", sans-serif;
+  --font-mono: "Geist Mono Variable", "JetBrains Mono Variable", monospace;
 }
 
 @layer base {
@@ -119,4 +157,3 @@
 .thread-viewport::-webkit-scrollbar-corner {
   background: transparent;
 }
-

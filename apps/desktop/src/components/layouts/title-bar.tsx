@@ -72,13 +72,13 @@ export const TitleBar: React.FC<TitleBarProps> = ({
     <header
       data-tauri-drag-region
       aria-label="窗口标题栏"
-      className="z-50 flex h-9 w-full shrink-0 select-none items-center justify-between border-b border-border bg-background px-3 text-foreground"
+      className="z-50 flex h-9 w-full shrink-0 select-none items-center justify-between border-b border-border-default bg-surface-canvas px-3 text-content-primary"
     >
       <div className="pointer-events-none flex items-center gap-2">
         {logo ? (
           logo
         ) : (
-          <div className="flex h-4 w-4 items-center justify-center rounded bg-primary text-[10px] font-bold text-primary-foreground">
+          <div className="flex h-4 w-4 items-center justify-center rounded bg-action-primary text-[10px] font-bold text-action-primary-content">
             O
           </div>
         )}

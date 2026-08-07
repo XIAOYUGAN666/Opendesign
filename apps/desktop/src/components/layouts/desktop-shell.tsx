@@ -18,7 +18,7 @@ export function DesktopShell({
   return (
     <main
       aria-label={ariaLabel}
-      className="flex h-dvh w-screen flex-col overflow-hidden bg-background text-foreground"
+      className="flex h-dvh w-screen flex-col overflow-hidden bg-surface-canvas text-content-primary"
     >
       {titleBar}
       <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">

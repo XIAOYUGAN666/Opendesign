@@ -559,3 +559,17 @@ Run from D:\AI\Opendesign\apps\desktop:
     npm run build-storybook
 
 Expected: all commands pass, the Figma Library is published and the two durable Desktop docs accurately describe only delivered behavior.
+
+## Inline Execution Record — 2026-08-07
+
+- [x] Task 1 baseline discovery and OpenDesign Figma extension pages completed in the supplied working file. The six OpenDesign pages and source/license note were added without changing the copied baseline.
+- [x] Task 2 `OpenDesign Semantic` Figma collection created with Light/Dark modes and 16 validated aliases to baseline variables.
+- [x] Task 3 React semantic CSS contract, Geist font loading, Zustand theme store, ThemeProvider and tests completed.
+- [x] Task 4 product-used shared UI/layout alignment completed. Existing Base UI behavior and accessibility contracts were preserved.
+- [x] Task 5 Button, Input/Textarea, Dialog and Desktop Shell Light/Dark Storybook references completed.
+- [x] Task 6 asset inventory completed; no runtime assets currently exist that require relocation or deduplication.
+- [x] Task 7 durable Desktop visual-system document created at `apps/desktop/docs/visual-design-system-and-asset-reuse.md`.
+
+External Figma publication and creation of a separate Product Design file were not represented as completed: the supplied connector does not expose publishing for the current account/seat, and no Product Design file was supplied. The verified working Figma file remains the source recorded by the durable Desktop document.
+
+Repository-wide lint has five unrelated pre-existing errors in assistant-ui files; typecheck, full tests, production build, Storybook build and changed-file lint passed.

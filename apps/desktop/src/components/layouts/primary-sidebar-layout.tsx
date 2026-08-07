@@ -30,7 +30,7 @@ export function PrimarySidebarLayout({
       data-collapsed={isCollapsed}
       aria-label="主侧边栏"
       className={cn(
-        "flex h-full min-h-0 w-72 flex-col border-r bg-card transition-[width]",
+        "flex h-full min-h-0 w-72 flex-col border-r border-border-default bg-surface-panel transition-[width]",
         isCollapsed && "w-14",
       )}
     >

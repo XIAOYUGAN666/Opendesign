@@ -22,9 +22,9 @@ export function AuxiliaryPaneLayout({
   return (
     <aside
       aria-label={accessibleName}
-      className="flex h-full min-h-0 w-[min(32rem,40vw)] min-w-0 flex-col border-l bg-card"
+      className="flex h-full min-h-0 w-[min(32rem,40vw)] min-w-0 flex-col border-l border-border-default bg-surface-panel"
     >
-      <div className="flex shrink-0 items-center gap-2 border-b px-3 py-2">
+      <div className="flex shrink-0 items-center gap-2 border-b border-border-default px-3 py-2">
         <div className="min-w-0 flex-1 truncate text-sm font-medium">
           {title}
         </div>
