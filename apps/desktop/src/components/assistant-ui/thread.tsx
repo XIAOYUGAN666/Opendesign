@@ -135,9 +135,15 @@ type ThreadProps = React.ComponentPropsWithoutRef<
   typeof ThreadPrimitive.Root
 > & {
   readonly composer?: React.ReactNode;
+  readonly showComposer?: boolean;
 };
 
-export function Thread({ className, composer, ...props }: ThreadProps) {
+export function Thread({
+  className,
+  composer,
+  showComposer = true,
+  ...props
+}: ThreadProps) {
   return (
     <ThreadPrimitive.Root
       className={cn("flex min-h-0 flex-col bg-background text-foreground", className)}
@@ -161,19 +167,21 @@ export function Thread({ className, composer, ...props }: ThreadProps) {
         </div>
       </ThreadPrimitive.Viewport>
 
-      <div className="relative mx-auto w-full max-w-3xl px-4 pb-4">
-        <ThreadPrimitive.ScrollToBottom asChild>
-          <TooltipIconButton
-            tooltip="跳至底部"
-            variant="outline"
-            className="absolute right-6 -top-10 z-10 size-8 rounded-full border bg-background/90 shadow-md backdrop-blur-xs hover:bg-accent"
-          >
-            <ArrowDownIcon className="size-4" />
-          </TooltipIconButton>
-        </ThreadPrimitive.ScrollToBottom>
-        <ThreadFollowupSuggestions />
-        {composer ?? <DefaultComposer />}
-      </div>
+      {showComposer ? (
+        <div className="relative mx-auto w-full max-w-3xl px-4 pb-4">
+          <ThreadPrimitive.ScrollToBottom asChild>
+            <TooltipIconButton
+              tooltip="跳至底部"
+              variant="outline"
+              className="absolute right-6 -top-10 z-10 size-8 rounded-full border bg-background/90 shadow-md backdrop-blur-xs hover:bg-accent"
+            >
+              <ArrowDownIcon className="size-4" />
+            </TooltipIconButton>
+          </ThreadPrimitive.ScrollToBottom>
+          <ThreadFollowupSuggestions />
+          {composer ?? <DefaultComposer />}
+        </div>
+      ) : null}
     </ThreadPrimitive.Root>
   );
 }

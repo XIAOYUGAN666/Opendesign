@@ -40,15 +40,16 @@ afterAll(() => {
 });
 
 describe("ChatWorkspace", () => {
-  test("composes chat navigation with the current conversation region", () => {
+  test("renders only the current conversation region", () => {
     renderWithRuntime(<ChatWorkspace />);
 
     expect(
-      screen.getByRole("navigation", { name: "工程任务列表" }),
-    ).toBeInTheDocument();
-    expect(
       screen.getByRole("region", { name: "当前对话" }),
     ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("navigation", { name: "工程任务列表" }),
+    ).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "发送消息" })).toBeNull();
   });
 
   test("uses the label 对话历史 in the sidebar", () => {

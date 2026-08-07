@@ -6,6 +6,13 @@ import { Thread } from "@/components/assistant-ui/thread";
 import { renderWithRuntime } from "@/testing/render-with-runtime";
 
 describe("Thread", () => {
+  test("can render the message viewport without its internal composer", () => {
+    const { container } = renderWithRuntime(<Thread showComposer={false} />);
+
+    expect(container.querySelector(".thread-viewport")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "发送任务消息" })).toBeNull();
+  });
+
   test("submits a task message through the empty-thread composer", async () => {
     const user = userEvent.setup();
 
