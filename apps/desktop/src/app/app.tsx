@@ -1,6 +1,6 @@
 import { AppProviders } from "@/app/providers/app-providers";
+import { AppRouter } from "@/app/router";
 import { AppConfigError, type AppConfig, readAppConfig } from "@/config/env";
-import { ChatWorkspace } from "@/features/chat/components/chat-workspace";
 
 export function App() {
   let config: AppConfig | undefined;
@@ -28,10 +28,8 @@ export function App() {
   }
 
   return (
-    <main aria-label="OpenDesign AI 桌面端" className="h-dvh bg-background text-foreground">
-      <AppProviders config={config}>
-        <ChatWorkspace />
-      </AppProviders>
-    </main>
+    <AppProviders config={config}>
+      <AppRouter />
+    </AppProviders>
   );
 }
