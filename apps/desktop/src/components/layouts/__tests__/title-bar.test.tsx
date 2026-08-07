@@ -24,7 +24,7 @@ describe("TitleBar Component", () => {
       close: mockClose,
       isMaximized: mockIsMaximized,
       onResized: mockOnResized,
-    } as any);
+    } as unknown as ReturnType<typeof getCurrentWindow>);
   });
 
   test("renders the title bar and preserves window controls", async () => {

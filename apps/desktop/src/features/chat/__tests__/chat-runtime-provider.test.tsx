@@ -6,8 +6,8 @@ import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest";
 
 import type { AppConfig } from "@/config/env";
+import { AppRootRoute } from "@/app/routes/app/root";
 import { ChatRuntimeProvider } from "@/features/chat/components/chat-runtime-provider";
-import { ChatWorkspace } from "@/features/chat/components/chat-workspace";
 
 const agentServerUrl = "http://127.0.0.1:2024";
 const appConfig: AppConfig = {
@@ -136,7 +136,7 @@ const server = setupServer(
 function renderChatWorkspace() {
   return (
     <ChatRuntimeProvider config={appConfig}>
-      <ChatWorkspace />
+      <AppRootRoute />
     </ChatRuntimeProvider>
   );
 }
