@@ -2,9 +2,18 @@
 
 OpenDesign 是基于桌面宿主与分布式后端协作的 Windows 桌面端 AI 工程应用，而非单一 FastAPI Web 应用或纯前端桌面壳。当前系统主线由 React/Vite 前端 UI、Tauri v2 Rust 本地宿主与控制面、LangGraph Agent Server 和 FastMCP Provider 协作组成；目标形态另设独立的本地 FastAPI 业务 API（api-server）。
 
+### 本准则的适用范围与执行方式
+
+本文件是 OpenDesign 项目级长期开发准则，适用于新增功能、修改功能、修复缺陷、重构、测试、配置、依赖、迁移、文档和验证等任务；除非用户明确批准架构例外，否则不得因任务规模小、代码暂时性或实现方便而绕过这些规则。
+
+- **先判定职责归属**：开始任何实际改动前，先识别任务影响的层（Desktop Frontend、Tauri Core、业务 API、Agent Server、MCP Provider、文档/测试），读取相关事实源，并确认允许的通信方式、状态所有权和验证命令。
+- **规则等级**：`必须`、`不得`、`严禁`表示硬性约束；`应`、`优先`表示默认工程路径；`可`表示允许但不是要求。未明确授权时，不得把默认路径自行解释成架构例外。
+- **当前事实与目标形态分离**：当前代码、配置、测试结果和运行验证用于判断“已经实现什么”；产品定位与架构事实源用于判断“应该遵循什么”。目标目录、目标能力和预留设计不等于已实现能力，文档和回复不得把它们描述为已完成。
+- **架构例外必须显式**：如果用户明确要求或批准暂时偏离本文件，必须在实施前说明偏离的范围、原因、影响和回退/收敛方式；如果该例外会长期保留，必须同步更新对应架构文档或 ADR。不得静默跨层、复制状态、绕过官方协议或修改未获批准的启动脚本、配置和验证流程。
+
 ### 能力归属判定与三大底线原则
 
-处理本项目任何需求或修改代码前，**必须首先按职责判定能力归属**（Desktop Frontend、Tauri Core、业务 API、Agent Server、MCP Provider、文档/测试），严禁因方便实现而破坏架构分层：
+处理本项目任何需求、修改、修复、重构、测试、配置、依赖、迁移或文档工作前，**必须首先按职责判定能力归属**（Desktop Frontend、Tauri Core、业务 API、Agent Server、MCP Provider、文档/测试），严禁因方便实现而破坏架构分层：
 
 - **Desktop Frontend (React/Vite)**：只负责用户意图输入、UI 渲染、assistant-ui 状态展示与 HITL resume 提交。
 - **Tauri Core (Rust Control Plane)**：只负责窗口权限、本地 Agent/Provider 进程生命周期监督、健康检查与官方 MCP 配置写入。
@@ -20,7 +29,7 @@ OpenDesign 是基于桌面宿主与分布式后端协作的 Windows 桌面端 AI
 
 ### 目标项目结构
 
-OpenDesign 的目标形态由前端桌面宿主（Desktop Host）与后端三大独立可部署单元组成。组合桌面端（React/Vite 前端 + Tauri Core 宿主）与后端（api-server、agent-server、mcp-providers）的所有标准项目布局，完整形态如下：
+OpenDesign 的目标形态由前端桌面宿主（Desktop Host）与后端三大独立可部署单元组成。以下是组合桌面端（React/Vite 前端 + Tauri Core 宿主）与后端（api-server、agent-server、mcp-providers）的目标项目布局和迁移约束，不表示所有路径、服务或能力当前都已实现；实际实现状态以当前代码、配置、测试和明确标注的文档为准：
 
 ```text
 apps/
@@ -111,7 +120,7 @@ apps/
 
 后端与 Desktop 目录迁移均已完成，当前运行、验证和上下文文档的事实路径是 `apps/desktop`、`apps/backend/agent-server` 与 `apps/backend/mcp-providers`；`apps/backend/api-server` 尚未实现。不得把尚未实现的目标路径描述为已完成，也不得在没有单独批准的架构变更中修改启动脚本、配置或验证命令。
 
-处理本项目代码时，应以 `docs/PRODUCT_POSITIONING.md` 作为产品方向事实源，以 `docs/architecture/windows-desktop-agent-core-loop.md` 作为当前架构事实源；`docs/current-architecture.md`、`docs/architecture/*.md`、`docs/DEVELOPMENT_TESTING.md`、`docs/development/python-environments.md` 和 `docs/adr/` 作为补充事实源。`docs/superpowers/specs`、`docs/superpowers/plans` 和历史 changelog 可作为背景，但不得优先于正式产品定位、当前代码和当前架构文档。
+处理本项目代码时，应以 `docs/PRODUCT_POSITIONING.md` 作为产品方向事实源，以 `docs/architecture/windows-desktop-agent-core-loop.md` 作为当前架构事实源；`docs/architecture/current-architecture.md`、`docs/architecture/*.md`、`docs/development/DEVELOPMENT_TESTING.md`、`docs/development/python-environments.md` 和 `docs/architecture/adr/` 作为补充事实源。`docs/superpowers/specs`、`docs/superpowers/plans` 和历史 changelog 可作为背景，但不得优先于正式产品定位、当前代码和当前架构文档。
 
 ### 架构边界
 
@@ -194,7 +203,7 @@ apps/
 
 ### `api-server`：FastAPI 业务 API 准则
 
-> 状态：目标形态，当前尚未实现。以下规则必须完整遵循 FastAPI Boilerplate；不得以“尚未实现”为理由删减或弱化。
+> 状态：目标形态，当前尚未实现。以下规则仅在明确创建或修改 `api-server` 时适用；不得把目标目录或目标能力描述为已经存在，也不得以“尚未实现”为理由删减或弱化 FastAPI Boilerplate 的约束。
 
 #### 职责边界
 
@@ -384,7 +393,7 @@ apps/backend/mcp-providers/<provider>/
 
 ### Desktop 共享总则与架构边界
 
-本节是 `apps/desktop` 下一轮及后续 Desktop 重构的目标架构准则。Desktop Host 由 `src/` 中的 React/Vite Renderer 和 `src-tauri/` 中的 Tauri/Rust Core 共同组成；二者通过经过验证的 Tauri IPC 契约协作，但不复制对方的状态、运行时或业务逻辑。现有目录、命名、依赖关系、状态归属和实现方式不构成本节的事实来源，也不得用来削弱或反向修改这些规则。所有新建或完成迁移的代码必须遵守本节；遗留代码只允许作为待迁移对象存在，不得继续复制其结构。
+本节是 `apps/desktop` 所有开发活动的长期架构准则，适用于新增、修改、修复、重构、测试、配置、依赖、迁移和文档工作。Desktop Host 由 `src/` 中的 React/Vite Renderer 和 `src-tauri/` 中的 Tauri/Rust Core 共同组成；二者通过经过验证的 Tauri IPC 契约协作，但不复制对方的状态、运行时或业务逻辑。现有目录、命名、依赖关系、状态归属和实现方式可以证明当前状态，但不构成本节规则的规范来源，也不得用来削弱或反向修改这些规则。所有新建、修改、修复和迁移的代码必须遵守本节；未触及的遗留代码可以继续存在，但不得作为新实现模板。
 
 - Renderer 负责用户意图输入、assistant-ui 任务/消息/运行状态展示、模型与连接器状态展示，以及 HITL resume 提交；不得执行模型工具、维护自定义 Agent 状态机或替代后端工具策略。
 - Tauri Core 是本地宿主与控制面，负责窗口和本地权限、Agent Server 及已审核 MCP Provider 的进程生命周期、健康检查、端口、日志和官方 MCP 配置写入；目标 `api-server` 落地后，也由它托管该本地进程。
@@ -658,6 +667,8 @@ src-tauri/
 ## 项目开发文档治理准则
 
 基于业界高星/成熟项目（Supabase、Backstage、Grafana、GitHub Docs、Kubernetes 及 Diátaxis 框架）的混合治理模式，OpenDesign 采用“文档即代码”(Docs-as-Code) 治理规范。
+
+本节适用于技术文档的新增、修改、评审、迁移、归档和删除。只要代码、配置、架构边界、验证流程或用户可见行为发生变化，就必须判断是否需要同步更新文档，并明确记录无需更新的理由。
 
 ### 1. 核心架构与事实源（SSOT）体系
 

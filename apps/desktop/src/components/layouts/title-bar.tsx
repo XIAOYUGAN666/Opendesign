@@ -1,17 +1,20 @@
 import React, { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Minus, Square, Copy, X } from "lucide-react";
+import { Minus, Square, Copy, X, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 
 export interface TitleBarProps {
-  /** 应用显示名称，默认 "OpenDesign" */
-  title?: string;
-  /** 可选的自定义 Logo 节点或图片 URL */
-  logo?: React.ReactNode;
+  /** 是否显示侧边栏切换按钮 */
+  showSidebarToggle?: boolean;
+  /** 侧边栏是否折叠 */
+  isSidebarCollapsed?: boolean;
+  /** 侧边栏切换回调 */
+  onSidebarToggle?: () => void;
 }
 
 export const TitleBar: React.FC<TitleBarProps> = ({
-  title = "OpenDesign",
-  logo,
+  showSidebarToggle,
+  isSidebarCollapsed,
+  onSidebarToggle,
 }) => {
   const [isMaximized, setIsMaximized] = useState(false);
   const [isTauriEnv, setIsTauriEnv] = useState(true);
@@ -74,17 +77,22 @@ export const TitleBar: React.FC<TitleBarProps> = ({
       aria-label="窗口标题栏"
       className="z-50 flex h-9 w-full shrink-0 select-none items-center justify-between border-b border-border-default bg-surface-canvas px-3 text-content-primary"
     >
-      <div className="pointer-events-none flex items-center gap-2">
-        {logo ? (
-          logo
-        ) : (
-          <div className="flex h-4 w-4 items-center justify-center rounded bg-action-primary text-[10px] font-bold text-action-primary-content">
-            O
-          </div>
+      <div className="flex items-center gap-2">
+        {showSidebarToggle && (
+          <button
+            type="button"
+            aria-label={isSidebarCollapsed ? "展开主侧边栏" : "折叠主侧边栏"}
+            title={isSidebarCollapsed ? "展开主侧边栏" : "折叠主侧边栏"}
+            onClick={onSidebarToggle}
+            className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+          >
+            {isSidebarCollapsed ? (
+              <PanelLeftOpen className="h-4 w-4" />
+            ) : (
+              <PanelLeftClose className="h-4 w-4" />
+            )}
+          </button>
         )}
-        <span className="text-xs font-medium tracking-tight opacity-90">
-          {title}
-        </span>
       </div>
 
       <div data-tauri-drag-region className="h-full flex-1" />

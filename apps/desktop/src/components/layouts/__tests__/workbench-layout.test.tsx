@@ -32,8 +32,8 @@ describe("WorkbenchLayout", () => {
     const regions = [
       screen.getByRole("banner", { name: "工作区工具栏" }),
       screen.getByRole("main", { name: "主工作区内容" }),
-      screen.getByRole("complementary", { name: "右侧辅助面板" }),
       screen.getByRole("form", { name: "底部停靠区域" }),
+      screen.getByRole("complementary", { name: "右侧辅助面板" }),
     ];
 
     expect(regions[0].compareDocumentPosition(regions[1])).toBe(

@@ -30,7 +30,7 @@ describe("TitleBar Component", () => {
   test("renders the title bar and preserves window controls", async () => {
     const user = userEvent.setup();
 
-    render(<TitleBar title="OpenDesign" />);
+    render(<TitleBar />);
 
     expect(screen.getByRole("banner", { name: "窗口标题栏" })).toHaveAttribute(
       "data-tauri-drag-region",

@@ -8,7 +8,14 @@ describe("PrimarySidebarLayout", () => {
     const onCollapsedChange = vi.fn();
 
     render(
-      <PrimarySidebarLayout onCollapsedChange={onCollapsedChange}>
+      <PrimarySidebarLayout
+        onCollapsedChange={onCollapsedChange}
+        header={
+          <button type="button" aria-label="折叠主侧边栏">
+            折叠
+          </button>
+        }
+      >
         <nav aria-label="工程任务列表">任务历史</nav>
       </PrimarySidebarLayout>,
     );

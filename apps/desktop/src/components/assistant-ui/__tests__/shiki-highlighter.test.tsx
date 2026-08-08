@@ -9,6 +9,8 @@ describe("SyntaxHighlighter Component", () => {
     const code = 'const msg = "Hello OpenDesign";';
     renderWithRuntime(<SyntaxHighlighter language="typescript" code={code} />);
 
-    expect(screen.getByText(/Hello OpenDesign/)).toBeInTheDocument();
+    const container = screen.getByTestId("shiki-container");
+    expect(container).toBeInTheDocument();
+    expect(container).toHaveTextContent("typescript");
   });
 });

@@ -158,7 +158,7 @@ describe("ChatRuntimeProvider chat lifecycle", () => {
   test("keeps a new chat session lazy until its first message", async () => {
     const user = userEvent.setup();
     render(renderChatWorkspace());
-    await user.click(screen.getByRole("button", { name: "新建任务" }));
+    await user.click(screen.getByRole("button", { name: "新对话" }));
 
     expect(fixture.createdThreadIds).toEqual([]);
   });

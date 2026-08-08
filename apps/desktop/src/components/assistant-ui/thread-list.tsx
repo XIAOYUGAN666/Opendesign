@@ -76,11 +76,6 @@ export function ThreadList({ className, ...props }: ThreadListProps) {
         />
       }
     >
-      <div className="p-3">
-        <ThreadListPrimitive.New render={<Button className="w-full" />}>
-          新建任务
-        </ThreadListPrimitive.New>
-      </div>
       <Separator />
       <ScrollArea className="min-h-0 flex-1">
         <section aria-label="当前任务" className="p-2">
