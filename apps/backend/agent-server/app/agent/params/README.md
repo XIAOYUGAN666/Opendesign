@@ -22,7 +22,7 @@ The names and status below are defined by `PARAMETER_COVERAGE` in `coverage.py`.
 - Keep `assembly.py` synchronous and limited to kwargs collection and validation.
 - Keep parameter `__init__.py` files as import-only facades. Put schemas, policy, factories, and implementation details in concrete modules.
 - Prefer official LangChain, LangGraph, Deep Agents, and `langchain-mcp-adapters` abstractions.
-- Keep runtime MCP discovery in middleware. Do not statically register Provider tools, import Provider Python packages, or accept process commands and credentials through Agent configuration.
+- Keep runtime MCP discovery in middleware. Do not statically register Provider tools, import Provider Python packages, or accept process commands or standalone credential fields (`headers`, `auth`, `oauth`) through Agent configuration. Current loopback URL validation does not reject embedded userinfo; do not use it for credentials, and keep this limitation explicit until source enforcement exists.
 - Leave checkpoint and Store lifecycle to the Agent Server runtime. Middleware may consume `runtime.store`; it must fail closed when the Store is unavailable.
 - Keep mounted `/skills/` and `/memories/` resources read-only to the Agent.
 
