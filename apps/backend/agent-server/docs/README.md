@@ -30,7 +30,7 @@ Set `OPENAI_API_KEY` and `DEEPSEEK_API_KEY` in the ignored `.env` before importi
 | [`.mcp.example.json`](../.mcp.example.json) | Shows the accepted `mcpServers` shape for isolated diagnosis. The normal `.mcp.json` write path is owned by Tauri. |
 | [`app/agent/params/coverage.py`](../app/agent/params/coverage.py) | Records which official `create_deep_agent(...)` parameters are active, defaulted, or runtime-owned. |
 
-Runtime MCP accepts only loopback HTTP URLs with `http` or `sse` transport. It rejects remote URLs, `stdio`, credentials, headers, commands, environment data, and tool visibility fields.
+Runtime MCP accepts only loopback HTTP URLs with `http` or `sse` transport. It rejects remote URLs, `stdio`, independent credential fields (`headers`, `auth`, `oauth`), commands, environment data, and tool visibility fields. Current URL validation checks only scheme and hostname, so it does not reject userinfo embedded in an otherwise loopback URL; do not place credentials in the URL, and treat this as a current validation limitation.
 
 ## Verify
 
