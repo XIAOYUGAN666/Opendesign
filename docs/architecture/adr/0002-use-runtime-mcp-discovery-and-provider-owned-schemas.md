@@ -1,42 +1,40 @@
-# ADR 0002: Use runtime MCP discovery and Provider-owned schemas
+# ADR 0002：使用运行时 MCP discovery，并让 Provider 拥有 schema
 
 ## Context
 
-The set of enabled engineering connectors and visible tools can change while the desktop application and Agent Server are running. The Agent must use the tools actually exposed by each Provider, including their current names, input/output contracts, descriptions, and risk annotations.
+启用的工程 connector 和可见 tool 会在 Desktop 与 Agent Server 运行期间变化。Agent 必须使用 Provider 实际暴露的当前 tool，包括名称、input/output contract、description 与 risk annotation。
 
-Maintaining a second static tool catalog or schema in Desktop or Agent Server would drift from the Provider implementation. It would also bypass MCP's discovery semantics and make tool visibility appear to be a different source of truth from `tools/list`.
-
-Current code already provides the needed ownership chain: Tauri writes validated loopback connections under `mcpServers`; Agent Server validates that configuration and uses `langchain-mcp-adapters` to discover tools; and the RFEM FastMCP Provider registers its own typed tool surface.
+在 Desktop 或 Agent Server 中维护第二份静态 tool catalog/schema 会与 Provider 实现漂移，绕过 MCP 的 discovery 语义，也会让 tool visibility 产生另一份事实源。当前代码已有正确链路：Tauri 写入已校验的 mcpServers connection；Agent Server 通过 langchain-mcp-adapters 发现 tool；RFEM FastMCP Provider 注册自己的 typed tool surface。
 
 ## Decision
 
-Discover MCP tools at Agent runtime and keep the Provider as the schema authority.
+在 Agent runtime 中发现 MCP tool，并保持 Provider 为 schema authority。
 
-- Tauri writes connection data only: a stable connector instance ID, supported loopback transport, and endpoint. It does not write tool manifests or input/output schemas.
-- Agent Server reads the runtime MCP configuration, uses the official multi-server MCP adapter, and obtains the currently exposed tools from each Provider at runtime.
-- Adapter-facing tool names are prefixed with the stable connector instance ID. Empty native names, malformed prefixes, and collisions with native or other Provider tools fail explicitly.
-- The discovered registry is scoped to the Agent run and is refreshed before external execution where required. An unavailable Provider is reported as unavailable; its tools are not reconstructed from a cached private catalog.
-- Each Provider owns tool names, descriptions, tags, annotations, and input/output contracts. FastMCP derives the protocol schema from Provider source declarations, including Python type annotations, `Annotated`/Pydantic fields and models, and docstrings or explicit descriptions adjacent to the tool.
-- Desktop server-level visibility controls which tools the Provider exposes, while Agent Server approval controls whether a discovered call may execute. Visibility is not a duplicate schema registry or an approval decision.
+- Tauri 只写 connection data：稳定 connector instance ID、支持的 loopback transport 和 endpoint；不写 tool manifest 或 input/output schema。
+- Agent Server 读取 runtime MCP config，使用官方 multi-server MCP adapter，在运行时获取 Provider 的当前 tool。
+- adapter-facing tool name 以稳定 connector instance ID 为前缀；空 native name、错误 prefix 以及 native/Provider tool collision 必须显式失败。
+- discovered registry 仅属于 Agent run；外部执行前按需刷新。Provider 不可用时如实报告不可用，不能由缓存的私有 catalog 重建其 tool。
+- Provider 拥有 tool name、description、tag、annotation 及 input/output contract。FastMCP 从 Python type annotation、Annotated/Pydantic field/model 和紧邻的 docstring/description 导出 protocol schema。
+- Desktop 的 server-level visibility 决定 Provider 暴露什么；Agent Server 的 approval 决定 discovered call 能否执行。两者都不是第二份 schema registry。
 
-This is a connector-contract decision, not a redefinition of the OpenDesign product around MCP or the current RFEM tool set. A future protocol can replace MCP only through a superseding decision that preserves a single schema owner and runtime truth.
+这是一项 connector-contract 决策，不以 MCP 或当前 RFEM tool set 重新定义 OpenDesign。未来协议只有在新决策保证单一 schema owner 与 runtime truth 时才能取代 MCP。
 
 ## Consequences
 
-Benefits:
+收益：
 
-- The Agent sees the Provider's current tool surface instead of a stale duplicated manifest.
-- Schema, validation, documentation, and risk metadata change together in the Provider package.
-- Multiple Provider instances can expose the same native tool name without losing connector identity.
-- Tool availability follows real Provider visibility and connection state.
+- Agent 使用 Provider 当前 tool surface，而非过期 manifest。
+- schema、validation、documentation 与 risk metadata 在 Provider package 中一同演进。
+- 多个 Provider instance 可暴露同名 native tool 而不丢失 connector identity。
+- tool availability 反映真实 Provider visibility 与 connection state。
 
-Costs:
+成本：
 
-- Discovery adds runtime I/O and can omit tools when a Provider is down or slow.
-- Provider schema changes are immediately visible to new discovery and therefore require compatibility discipline and contract tests.
-- Stable connector instance IDs and explicit collision handling become operational requirements.
-- A run-scoped registry and approval checks add middleware complexity that must be tested across discovery, resume, and execution paths.
+- discovery 增加 runtime I/O；Provider 关闭或缓慢时 tool 可能缺失。
+- schema 变更会立即影响新的 discovery，需要 compatibility discipline 和 contract test。
+- 稳定 connector instance ID 与明确 collision handling 成为运行要求。
+- run-scoped registry 与 approval check 增加 middleware complexity，需覆盖 discovery、resume 与 execution。
 
 ## Status
 
-Accepted — 2026-08-28.
+Accepted — 2026-08-28

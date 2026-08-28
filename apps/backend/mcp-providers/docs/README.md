@@ -1,34 +1,34 @@
-Last verified: 2026-08-28
+最后核实：2026-08-28
 
 # MCP Providers
 
-`apps/backend/mcp-providers` 是工程软件 MCP 适配包的集合。每个 Provider 都是独立 Python 项目，拥有自己的 `pyproject.toml`、`uv.lock`、`.venv`、配置和测试；它们不共享 Agent Server 的 Python 环境，也不互相直接导入。
+apps/backend/mcp-providers 是工程软件 MCP adapter package 的集合。每个 Provider 都是独立 Python project，拥有自己的 pyproject.toml、uv.lock、.venv、configuration 与 test；它们不共享 Agent Server 的 Python environment，也不直接 import 对方。
 
-当前只有一个真实 Provider：[`dlubal-rfem`](../dlubal-rfem/README.md)。目录结构和运行边界见 [Provider architecture](architecture.md)，修改本目录时还须遵循 [`AGENTS.md`](../AGENTS.md)。
+当前只有一个真实 Provider：[dlubal-rfem](../dlubal-rfem/README.md)。目录结构和运行边界见[Provider 架构](architecture.md)，修改本目录还必须遵循 [AGENTS.md](../AGENTS.md)。
 
 ## 职责
 
 Provider 负责：
 
-- 将一个真实工程软件 API 适配为 FastMCP tools；
-- 用类型标注、Pydantic、docstring、tags 和官方 annotations 定义工具契约；
-- 校验输入，管理软件 API session，并保留软件自身有意义的失败语义；
-- 在各自 package 中验证 FastMCP contract、adapter、session、lifecycle 和失败路径。
+- 将一个真实工程软件 API 适配为 FastMCP tool；
+- 用 type annotation、Pydantic、docstring、tag 和官方 annotation 定义 tool contract；
+- 校验 input，管理软件 API session，并保留软件自身有意义的 failure semantic；
+- 在各自 package 验证 FastMCP contract、adapter、session、lifecycle 与 failure path。
 
-Provider 不负责 Agent 编排、LangGraph state、业务数据、用户授权策略或自身长期进程的安装和监督。Desktop/Tauri 是本地进程与 MCP 配置控制面；Agent Server 在每次运行时通过标准 MCP 发现可见工具。
+Provider 不负责 Agent orchestration、LangGraph state、业务数据、用户授权策略或自身长期 process 的安装和监督。Desktop/Tauri 是本地 process 与 MCP config control plane；Agent Server 在每次 run 通过标准 MCP discovery 可见 tool。
 
 ## 新增 Provider
 
-1. 在 `apps/backend/mcp-providers/<provider>` 创建独立 uv package、锁文件、环境变量示例和测试。
-2. 以 FastMCP composition root 注册带类型的 tools；不要维护自定义 manifest、重复 JSON schema 或 Agent 侧静态工具清单。
-3. 在 Desktop/Tauri 增加经过审核的 lifecycle adapter、健康检查和 catalog 集成。启动成功后由 Tauri 把经过校验的 loopback endpoint 写入 Agent Server 的 `.mcp.json`。
-4. 让 Agent Server 通过现有 MCP middleware 执行 `tools/list` / `tools/call`。新增 Provider 不需要把工具名称复制到 Agent Server。
-5. 在 Provider package 内验证工具契约与软件适配；跨层行为分别在 Desktop 和 Agent Server 的所属测试中验证。
+1. 在 apps/backend/mcp-providers/<provider> 创建独立 uv package、lock file、environment 示例与 test。
+2. 以 FastMCP composition root 注册 typed tool；不得维护 custom manifest、重复 JSON schema 或 Agent 侧 static tool list。
+3. 在 Desktop/Tauri 增加已审核 lifecycle adapter、health check 与 catalog integration。启动成功后由 Tauri 将已校验 loopback endpoint 写入 Agent Server .mcp.json。
+4. 让 Agent Server 通过既有 MCP middleware 执行 tools/list / tools/call；无需将 tool name 复制进 Agent Server。
+5. 在 Provider package 内验证 tool contract 与软件适配；跨层行为在所属 Desktop/Agent Server test 中验证。
 
 ## 验证路由
 
-- Provider schema、validation、session、worker 和外部软件 adapter：在对应 Provider 目录运行其 pytest 命令。
-- 进程安装、启动、停止、健康、日志、可见性和 `.mcp.json` 写入：在 `apps/desktop/src-tauri` 运行 Rust 测试。
-- MCP config 校验、运行时发现、命名、approval 和调用：在 `apps/backend/agent-server` 运行 Agent Server 测试。
+- Provider schema、validation、session、worker 和外部软件 adapter：在对应 Provider 目录运行 pytest。
+- process install/start/stop、health、log、visibility 和 .mcp.json write：在 apps/desktop/src-tauri 运行 Rust test。
+- MCP config validation、runtime discovery、naming、approval 与 call：在 apps/backend/agent-server 运行 Agent Server test。
 
-当前 RFEM Provider 的完整命令见其 [README](../dlubal-rfem/README.md)；仓库级验证矩阵见 [`docs/development/testing.md`](../../../../docs/development/testing.md)。
+RFEM Provider 命令见其 [README](../dlubal-rfem/README.md)；仓库级矩阵见[测试](../../../../docs/development/testing.md)。

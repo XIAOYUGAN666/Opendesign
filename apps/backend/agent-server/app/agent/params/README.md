@@ -1,41 +1,34 @@
-# `create_deep_agent(...)` parameter adapters
+# create_deep_agent(...) 参数适配层
 
-Last verified: 2026-08-28
+最后核实：2026-08-28
 
-`app/agent/params/` maps OpenDesign's current Agent configuration onto official Deep Agents `create_deep_agent(...)` keyword arguments. [`assembly.py`](assembly.py) only collects factory outputs, and [`coverage.py`](coverage.py) is the executable inventory of the official signature and current ownership. This package is not a product workflow router, domain selector, connector framework, or custom runtime.
+app/agent/params/ 将 OpenDesign 当前 Agent configuration 映射到官方 Deep Agents create_deep_agent(...) keyword argument。assembly.py 只收集 factory output；coverage.py 是官方 signature 和当前 ownership 的可执行清单。本 package 不是 product workflow router、domain selector、connector framework 或 custom runtime。
 
-## Coverage groups
+## 覆盖分组
 
-The names and status below are defined by `PARAMETER_COVERAGE` in `coverage.py`.
-
-| Status | Parameters | Meaning |
+| 状态 | 参数 | 含义 |
 | --- | --- | --- |
-| `active` | `model`, `tools`, `system_prompt`, `middleware`, `subagents`, `skills`, `memory`, `permissions`, `backend`, `context_schema` | `assembly.py` passes values produced by the owning adapters. These names make up `ACTIVE_CREATE_DEEP_AGENT_PARAM_NAMES`. |
-| `omitted_default` | `interrupt_on`, `response_format`, `state_schema`, `debug`, `name`, `cache` | Assembly deliberately omits them and relies on official behavior. Dynamic per-batch approval makes a static top-level `interrupt_on` unsafe; approval middleware contributes its own state schema. |
-| `runtime_owned` | `checkpointer`, `store` | LangGraph Agent Server owns production provisioning; application assembly does not pass either value. |
+| active | model、tools、system_prompt、middleware、subagents、skills、memory、permissions、backend、context_schema | assembly.py 传入所属 adapter 产生的 value，这些名称组成 ACTIVE_CREATE_DEEP_AGENT_PARAM_NAMES。 |
+| omitted_default | interrupt_on、response_format、state_schema、debug、name、cache | assembly 故意省略并依赖官方 behavior。dynamic per-batch approval 使 static top-level interrupt_on 不安全；approval middleware 提供自己的 state schema。 |
+| runtime_owned | checkpointer、store | LangGraph Agent Server 拥有 production provisioning；application assembly 不传它们。 |
 
-`validate_assembled_params(...)` rejects unknown, missing-active, or unexpected kwargs. The root package mirrors all 18 official parameter names; only `__init__.py`, `assembly.py`, `coverage.py`, this README, and those parameter directories belong at the root.
+validate_assembled_params(...) 拒绝 unknown、missing-active 和 unexpected kwargs。root package 仅包含 18 个官方 parameter 的镜像；root 中只应有 __init__.py、assembly.py、coverage.py、本文和 parameter directory。
 
-## Maintenance rules
+## 维护规则
 
-- Keep new behavior within an official parameter extension point. Do not add a parallel configuration model, streaming protocol, state machine, workflow router, or Provider lifecycle layer.
-- Keep `assembly.py` synchronous and limited to kwargs collection and validation.
-- Keep parameter `__init__.py` files as import-only facades. Put schemas, policy, factories, and implementation details in concrete modules.
-- Prefer official LangChain, LangGraph, Deep Agents, and `langchain-mcp-adapters` abstractions.
-- Keep runtime MCP discovery in middleware. Do not statically register Provider tools, import Provider Python packages, or accept process commands or standalone credential fields (`headers`, `auth`, `oauth`) through Agent configuration. Current loopback URL validation does not reject embedded userinfo; do not use it for credentials, and keep this limitation explicit until source enforcement exists.
-- Leave checkpoint and Store lifecycle to the Agent Server runtime. Middleware may consume `runtime.store`; it must fail closed when the Store is unavailable.
-- Keep mounted `/skills/` and `/memories/` resources read-only to the Agent.
+- 新行为必须放在官方 parameter extension point 内；不得增加平行 configuration model、streaming protocol、state machine、workflow router 或 Provider lifecycle layer。
+- assembly.py 保持 synchronous，只做 kwargs collection/validation。
+- parameter __init__.py 仅作 import facade；schema、policy、factory 与 implementation detail 放在具体 module。
+- 优先使用官方 LangChain、LangGraph、Deep Agents 与 langchain-mcp-adapters abstraction。
+- runtime MCP 留在 middleware；不得 static register Provider tool、import Provider Python package，或通过 Agent config 接受 process command/独立 credential field。loopback URL validation 目前不拒绝 embedded userinfo，不得用它承载 credential。
+- checkpoint/Store lifecycle 归 Agent Server runtime；middleware 可消费 runtime.store，但 Store 不可用时必须 fail closed。
+- /skills/ 与 /memories/ mount 对 Agent 保持只读。
 
-## Enforced boundaries
+## 强制边界与验证
 
-- [`tests/agent/test_params.py`](../../../tests/agent/test_params.py) checks the official 18-name coverage, exact active kwargs, middleware order, runtime-owned omissions, backend mounts, permissions, and registered subagent.
-- [`tests/agent/test_params_package_boundaries.py`](../../../tests/agent/test_params_package_boundaries.py) checks facade-only `__init__.py` files and public imports.
-- [`tests/agent/test_agent_export.py`](../../../tests/agent/test_agent_export.py) checks that the module assembles and compiles the graph once at import.
-- [`tests/test_langgraph_config.py`](../../../tests/test_langgraph_config.py) checks that `langgraph.json` exports only `app/agent/agent.py:agent`.
-- [`tests/agent/test_schemas.py`](../../../tests/agent/test_schemas.py) checks the exact strict Runtime Context contract.
+tests/agent/test_params.py、test_params_package_boundaries.py、test_agent_export.py、tests/test_langgraph_config.py 与 tests/agent/test_schemas.py 分别覆盖官方 18-name coverage、active kwargs、middleware order、runtime-owned omission、package shape、graph export 与 strict Runtime Context。
 
-Run the focused boundary suite from `apps/backend/agent-server`:
-
-```powershell
+~~~powershell
+cd apps/backend/agent-server
 uv run python -m pytest -q tests/agent/test_params.py tests/agent/test_params_package_boundaries.py tests/agent/test_agent_export.py tests/test_langgraph_config.py tests/agent/test_schemas.py
-```
+~~~

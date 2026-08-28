@@ -1,77 +1,61 @@
-# Troubleshooting
+# 故障排查
 
-Last verified: 2026-08-28
+最后核实：2026-08-28
 
-Use these diagnostics to distinguish process, environment, and configuration failures without moving state ownership across runtime boundaries.
+以下诊断用于区分 process、environment 与 configuration failure，不跨 runtime boundary 复制状态。
 
-## Agent Server is unavailable when Desktop starts
+## Desktop 启动后 Agent Server 不可用
 
-**Symptom**
+**现象：**Desktop 能打开，但针对配置 LangGraph URL 的 thread loading、message submission 或 streaming 失败。
 
-The Desktop opens, but thread loading, message submission, or streaming fails against the configured LangGraph URL.
+**检查：**读取 apps/desktop/.env 中的 VITE_LANGGRAPH_API_URL，并探测同一 host/port：
 
-**Check**
-
-Read `VITE_LANGGRAPH_API_URL` in `apps/desktop/.env`, then probe the same host and port. For the repository's current local control-plane default:
-
-```powershell
+~~~powershell
 Invoke-WebRequest http://127.0.0.1:2024/ok
-```
+~~~
 
-The current React source does not call Tauri's registered `start_agent_server` command, so an open Tauri window is not proof that Agent Server is running.
+当前 React 不调用 Tauri 的 start_agent_server，因此打开 Tauri window 不能证明 Agent Server 正在运行。
 
-**Next action**
+**下一步：**
 
-Start Agent Server explicitly and keep that process open, then retry the readiness probe and Desktop request:
-
-```powershell
+~~~powershell
 cd (git rev-parse --show-toplevel)
-cd apps\backend\agent-server
+cd apps\\backend\\agent-server
 uv run langgraph dev --no-browser --host 127.0.0.1 --port 2024
-```
+~~~
 
-If the Desktop uses another URL, align `VITE_LANGGRAPH_API_URL` with the server you actually started.
+保持 process 运行后重试 readiness probe 和 Desktop request；若 Desktop 使用其他 URL，应将 VITE_LANGGRAPH_API_URL 对齐到实际启动的 server。
 
-## A project `.venv` is missing or out of sync
+## Project .venv 缺失或不同步
 
-**Symptom**
+**现象：**uv run、Python import 或 test command 报告 interpreter/package 缺失，或 lock/environment mismatch。
 
-`uv run`, a Python import, or a test command reports a missing interpreter, missing package, or lock/environment mismatch.
+**检查：**
 
-**Check**
-
-Verify the interpreter inside each project; one successful check does not validate the other project:
-
-```powershell
+~~~powershell
 $OpenDesignRoot = git rev-parse --show-toplevel
-Test-Path (Join-Path $OpenDesignRoot 'apps\backend\agent-server\.venv\Scripts\python.exe')
-Test-Path (Join-Path $OpenDesignRoot 'apps\backend\mcp-providers\dlubal-rfem\.venv\Scripts\python.exe')
-```
+Test-Path (Join-Path $OpenDesignRoot 'apps\\backend\\agent-server\\.venv\\Scripts\\python.exe')
+Test-Path (Join-Path $OpenDesignRoot 'apps\\backend\\mcp-providers\\dlubal-rfem\\.venv\\Scripts\\python.exe')
+~~~
 
-**Next action**
+**下一步：**
 
-Run the repository synchronizer from the root. It manages only these two allowed environments and uses each project's own lock file:
-
-```powershell
+~~~powershell
 cd (git rev-parse --show-toplevel)
-.\scripts\sync-python-environments.ps1
-```
+.\\scripts\\sync-python-environments.ps1
+~~~
 
-Do not repair this by creating a root `.venv` or by pointing one project at the other's interpreter.
+不要创建根目录 .venv，也不要让一个 project 使用另一个 project 的 interpreter。
 
-## RFEM Provider port and Agent MCP configuration disagree
+## RFEM Provider port 与 Agent MCP config 不一致
 
-**Symptom**
+**现象：**Agent runtime MCP discovery 无法列出 RFEM tool，或 .mcp.json 指向没有 Provider 监听的 loopback endpoint。
 
-Agent runtime MCP discovery cannot list RFEM tools, or `.mcp.json` points to a loopback endpoint where no Provider is listening.
+**检查：**从 .mcp.json 读取精确 URL，再测试 URL 对应 host/port：
 
-**Check**
-
-List the configured MCP URLs, identify the RFEM connector entry, and test the host and port derived from that exact URL:
-
-```powershell
+~~~powershell
 $OpenDesignRoot = git rev-parse --show-toplevel
-$McpConfigPath = Join-Path $OpenDesignRoot 'apps\backend\agent-server\.mcp.json'
+$McpConfigPath = Join-Path $OpenDesignRoot 'apps\\backend\\agent-server\\.mcp.json'
 $McpServers = (Get-Content $McpConfigPath -Raw | ConvertFrom-Json).mcpServers
 $McpServers.PSObject.Properties | ForEach-Object {
     [pscustomobject]@{ ConnectorId = $_.Name; Url = $_.Value.url }
@@ -79,62 +63,39 @@ $McpServers.PSObject.Properties | ForEach-Object {
 $RfemMcpUrl = Read-Host 'Paste the RFEM MCP URL shown above'
 $RfemMcpUri = [uri]$RfemMcpUrl
 Test-NetConnection -ComputerName $RfemMcpUri.Host -Port $RfemMcpUri.Port
-```
+~~~
 
-For a manually started process, compare that derived port with the `PORT` value used at launch. The Provider uses MCP port `8765` only when `PORT` is not set. Do not confuse it with `DLUBAL_RFEM_API_PORT`, which defaults to `9000` and addresses the RFEM application API.
+手工启动时，派生 port 必须与启动 PORT 一致。Provider 仅在 PORT 未设置时使用 8765；不要与默认 9000 的 DLUBAL_RFEM_API_PORT 混淆。
 
-**Next action**
+**下一步：**停止不匹配 process，在 connector 预期 endpoint 启动 Provider；UI 接通后使用 Tauri control plane 写入经校验 .mcp.json。仅作终端诊断时，让手工 PORT 与 loopback MCP URL 一致；不要把该文件视为权威 process-health state。
 
-Stop the mismatched process, start the Provider on the endpoint intended for the connector, and use the Tauri control-plane path to write the validated `.mcp.json` entry when that UI integration is available. For terminal-only diagnosis, make the manual `PORT` and loopback MCP URL agree; do not treat the file as authoritative process-health state.
+## 无法 import 本地 Dlubal schema
 
-## The local Dlubal schema cannot be imported
+**现象：**RFEM Provider import/startup 在 dlubal.pydantic_schema 或生成的 google.protobuf.*_p2p module 失败。
 
-**Symptom**
+**检查：**
 
-RFEM Provider import or startup fails for `dlubal.pydantic_schema` or generated `google.protobuf.*_p2p` modules.
-
-**Check**
-
-Run the import with the Provider's interpreter:
-
-```powershell
+~~~powershell
 cd (git rev-parse --show-toplevel)
-cd apps\backend\mcp-providers\dlubal-rfem
-.\.venv\Scripts\python.exe -c "import dlubal.pydantic_schema, google.protobuf.any_p2p"
-```
+cd apps\\backend\\mcp-providers\\dlubal-rfem
+.\\.venv\\Scripts\\python.exe -c "import dlubal.pydantic_schema, google.protobuf.any_p2p"
+~~~
 
-Also verify that the installed RFEM `site-packages` contains the schema paths expected by `scripts/install-dlubal-pydantic-schema.ps1`.
+**下一步：**不使用 SkipDlubalSchema 重跑同步脚本。若 RFEM 位于非默认位置，向 scripts/install-dlubal-pydantic-schema.ps1 提供已核实的 RFEM site-packages 和 Provider .venv path；不要复制来源或版本未知的 schema file。
 
-**Next action**
+## Tauri test binary 以 0xc0000139 STATUS_ENTRYPOINT_NOT_FOUND 退出
 
-Re-run the normal environment synchronization without `-SkipDlubalSchema`:
+**现象：**在 2026-08-28 审计的 Windows machine 上，cargo test 已 compile，但 mcp_command_tests 在报告 Rust assertion 前的 startup 阶段以 0xc0000139 退出。
 
-```powershell
+**检查：**
+
+~~~powershell
 cd (git rev-parse --show-toplevel)
-.\scripts\sync-python-environments.ps1
-```
-
-If RFEM is installed outside the installer's default location, pass the verified RFEM `site-packages` and Provider `.venv` paths to `scripts/install-dlubal-pydantic-schema.ps1`. Do not copy schema files from an unknown RFEM/API version.
-
-## Tauri test binary exits with `0xc0000139 STATUS_ENTRYPOINT_NOT_FOUND`
-
-**Symptom**
-
-On the 2026-08-28 audited Windows machine, `cargo test` compiled but `mcp_command_tests` exited during test-binary startup with `0xc0000139 STATUS_ENTRYPOINT_NOT_FOUND` before reporting a Rust assertion failure.
-
-**Check**
-
-Confirm compilation independently and reproduce the focused binary from the Tauri project:
-
-```powershell
-cd (git rev-parse --show-toplevel)
-cd apps\desktop\src-tauri
+cd apps\\desktop\\src-tauri
 cargo check
 cargo test --test mcp_command_tests
-```
+~~~
 
-Capture the exact exit status plus `rustc -Vv` and `cargo -V` for a dedicated diagnosis. A passing `cargo check` does not convert the failing test run into a pass.
+记录精确 exit status、rustc -Vv 和 cargo -V，供单独诊断。通过 cargo check 不会把失败的 test run 变成通过。
 
-**Next action**
-
-Keep the failure marked unresolved and investigate the Windows test-binary startup environment separately. This documentation task has not established whether the missing entry point comes from the toolchain, a native runtime dependency, or another machine-specific component, so it must not name or apply a speculative fix.
+**下一步：**继续将该失败标为 unresolved，并单独调查 Windows test-binary startup environment。本次文档治理未确定入口缺失来自 toolchain、native runtime dependency 还是其他 machine-specific component，因此不得套用推测性修复。

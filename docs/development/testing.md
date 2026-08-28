@@ -1,53 +1,51 @@
-# Testing
+# 测试
 
-Last verified: 2026-08-28
+最后核实：2026-08-28
 
-Run tests inside the deployable unit that owns their dependencies. The matrix below is the current canonical local verification set; it does not imply that a mocked Provider test is a real RFEM end-to-end run.
+在拥有依赖的 deployable unit 内运行测试。下表是当前规范的本地验证集合；mocked Provider test 不等同于真实 RFEM end-to-end run。
 
-| Unit | Working directory | Expected scope | Command |
+| 单元 | 工作目录 | 预期范围 | 命令 |
 | --- | --- | --- | --- |
-| Agent Server | `apps/backend/agent-server` | Graph export, runtime context, middleware, HITL, MCP adapter, and failure paths | `uv run python -m pytest -q` |
-| RFEM Provider | `apps/backend/mcp-providers/dlubal-rfem` | FastMCP contracts, validation, lifecycle, and RFEM adapters with test dependencies | `uv run --extra test python -m pytest -q` |
-| Desktop frontend | `apps/desktop` | TypeScript checking, Vitest behavior, and production Vite build | `npm run typecheck`; `npm test`; `npm run build` |
-| Tauri host | `apps/desktop/src-tauri` | Rust compilation and local control-plane tests | `cargo check`; `cargo test` |
+| Agent Server | apps/backend/agent-server | Graph export、Runtime Context、middleware、HITL、MCP adapter 与失败路径 | uv run python -m pytest -q |
+| RFEM Provider | apps/backend/mcp-providers/dlubal-rfem | FastMCP contract、validation、lifecycle 与 RFEM adapter | uv run --extra test python -m pytest -q |
+| Desktop frontend | apps/desktop | TypeScript check、Vitest behavior 与 production Vite build | npm run typecheck；npm test；npm run build |
+| Tauri host | apps/desktop/src-tauri | Rust compile 与本地 control-plane test | cargo check；cargo test |
 
-Use these working-directory-qualified commands:
-
-```powershell
+~~~powershell
 cd apps/backend/agent-server
 uv run python -m pytest -q
-```
+~~~
 
-```powershell
+~~~powershell
 cd apps/backend/mcp-providers/dlubal-rfem
 uv run --extra test python -m pytest -q
-```
+~~~
 
-```powershell
+~~~powershell
 cd apps/desktop
 npm run typecheck
 npm test
 npm run build
-```
+~~~
 
-```powershell
+~~~powershell
 cd apps/desktop/src-tauri
 cargo check
 cargo test
-```
+~~~
 
-## Verification snapshot
+## 验证快照
 
-The following results are evidence from the 2026-08-28 repository audit, not an append-only implementation log. Re-run the matrix against the current code before making a present-tense claim about health.
+下列结果来自 2026-08-28 仓库审计，不是追加式实现日志。主张当前健康状态前，须针对当前代码重跑上述矩阵。
 
-| Unit and command | Snapshot result |
+| 单元与命令 | 快照结果 |
 | --- | --- |
 | Agent Server pytest | 230 passed, 4 skipped |
 | RFEM Provider pytest | 129 passed |
 | Desktop typecheck | Passed |
 | Desktop tests | 25 files, 64 tests passed |
-| Desktop build | Passed; Vite reported a large-chunk warning |
+| Desktop build | Passed；Vite 报告 large-chunk warning |
 | Tauri check | Passed |
-| Tauri tests | Not fully passed: `mcp_command_tests` exited with `0xc0000139 STATUS_ENTRYPOINT_NOT_FOUND` |
+| Tauri tests | 未完全通过：mcp_command_tests 以 0xc0000139 STATUS_ENTRYPOINT_NOT_FOUND 退出 |
 
-The Tauri result is an unresolved test-binary startup failure on the audited machine. It is not evidence that the full Rust test suite passes, and this documentation does not assign a root cause.
+Tauri 结果是审计机器上尚未解决的 test-binary startup failure。它不能证明完整 Rust suite 通过，本文档也不推测根因。

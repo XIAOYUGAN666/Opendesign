@@ -1,0 +1,37 @@
+{
+  "runId": "20260808-opendesign-desktop-theme",
+  "fileKey": "oTLnpYHCMI4rNOUz8BU1Qp",
+  "phase": "2",
+  "status": "phase_2_framework_complete",
+  "owned": {
+    "createdVariableIds": [
+      "VariableID:3064:2", "VariableID:3064:3", "VariableID:3064:4", "VariableID:3064:5",
+      "VariableID:3064:6", "VariableID:3064:7", "VariableID:3064:8", "VariableID:3064:9",
+      "VariableID:3064:10", "VariableID:3064:11"
+    ],
+    "createdStyleIds": [],
+    "modifiedVariableIds": [
+      "VariableID:3010:3", "VariableID:3010:4", "VariableID:3010:5", "VariableID:3010:6",
+      "VariableID:3010:7", "VariableID:3010:8", "VariableID:3010:9", "VariableID:3010:10",
+      "VariableID:3010:11", "VariableID:3010:12", "VariableID:3010:13", "VariableID:3010:14",
+      "VariableID:3010:15", "VariableID:3010:16", "VariableID:3010:17", "VariableID:3010:18"
+    ],
+    "modifiedNodeIds": [
+      "3057:168", "3057:313", "3067:166", "3067:296", "3073:11", "3073:33",
+      "3073:35", "3073:36", "3086:4", "3008:8", "3008:9"
+    ],
+    "modifiedPageIds": ["3008:2", "3008:3", "3008:4", "3008:5", "3008:6", "3008:7"],
+    "createdPageIds": ["3073:2", "3076:2", "3077:2", "3082:2", "3083:19848", "3085:2"],
+    "createdDocumentationRootIds": [
+      "3073:3", "3076:3", "3077:3", "3082:3", "3083:19849", "3085:3", "3086:2"
+    ]
+  },
+  "notes": [
+    "Figma-first visual update. New semantic variables will use planned WEB syntax and are not yet mirrored into apps/desktop/src/index.css.",
+    "No Obra baseline component, raw color variable, icon, text style, or effect style will be duplicated or edited.",
+    "Validation: 26 semantic variables, Light/Dark modes, zero missing syntax/scopes, zero broken aliases, zero non-Obra raw targets.",
+    "Phase 2 documentation created on three OpenDesign-owned pages: Start Here, Product & Terminology, and UX Architecture. Documentation uses existing Obra text styles, spacing/radius variables, and OpenDesign Semantic color aliases; no Obra baseline page, component, raw token, icon, text style, or effect style was edited.",
+    "Documentation copy defaults to Chinese. Only dedicated technical and product names (for example Application Shell, Composer, Inspector, UX Architecture, Obra, and Figma) remain in English.",
+    "Phase 2 framework now also covers responsive/resizable rules, states and edge cases, prototype scope, and development handoff. These pages document requirements only: no Product Components, Feature Patterns, clickable prototype, or React/Tauri implementation was created in this phase."
+  ]
+}

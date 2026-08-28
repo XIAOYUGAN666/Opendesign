@@ -1,41 +1,41 @@
-Last verified: 2026-08-28
+最后核实：2026-08-28
 
-# Current Status
+# 当前状态
 
-This page summarizes current capability maturity from repository code, configuration, and tests. It is navigation evidence, not a promise that an unverified environment or external engineering system is available.
+本页根据仓库代码、配置和测试总结能力成熟度。它是导航证据，不承诺未验证的环境或外部工程系统一定可用。
 
-## Status legend
+## 状态图例
 
-| Status | Meaning |
+| 状态 | 含义 |
 | --- | --- |
-| 已实现并接通 | Code exists, participates in the current product path, and has executable verification. |
-| 已实现但未接通 | Component code and tests exist, but the current user path does not use it. |
-| 部分实现 | Only part of the capability exists or a material boundary remains incomplete. |
-| 未实现 | No verifiable implementation exists; only a gap or intended outcome is known. |
+| 已实现并接通 | 代码存在、处于当前产品路径，且有可执行验证。 |
+| 已实现但未接通 | 组件代码和测试存在，但当前用户路径尚未使用。 |
+| 部分实现 | 只实现了一部分，或仍有实质边界未完成。 |
+| 未实现 | 没有可验证的实现；只知道缺口或预期结果。 |
 
-## Capability matrix
+## 能力矩阵
 
-| Capability | Status | Current evidence | Concrete limitation |
+| 能力 | 状态 | 当前证据 | 具体限制 |
 | --- | --- | --- | --- |
-| Desktop interaction | 已实现并接通 | [`chat-runtime-provider.tsx`](../apps/desktop/src/features/chat/components/chat-runtime-provider.tsx) creates the assistant stream runtime and thread adapter used by the current workbench. | The Agent Server must already be reachable, and the React path does not initiate local runtime lifecycle through Tauri. |
-| Desktop/Tauri lifecycle | 已实现但未接通 | [`lib.rs`](../apps/desktop/src-tauri/src/lib.rs) registers Agent start and RFEM Provider install, start, stop, health, visibility, and log commands. | Current React source does not invoke those commands; Agent shutdown and application-exit cleanup are not a complete symmetric lifecycle. |
-| Agent Runtime | 已实现并接通 | [`langgraph.json`](../apps/backend/agent-server/langgraph.json) exports the compiled `agent`, and [`test_agent_export.py`](../apps/backend/agent-server/tests/agent/test_agent_export.py) verifies its assembly. | Local use still requires a separately healthy server and configured model credentials; only one graph is exported. |
-| Runtime Context/model selection | 已实现并接通 | [`schema.py`](../apps/backend/agent-server/app/agent/params/context_schema/schema.py) defines the strict per-run context, while [`model-selector.tsx`](../apps/desktop/src/components/assistant-ui/model-selector.tsx) submits supported model and reasoning choices. | The context is limited to the implemented fields and model catalog; both configured model-provider keys are currently required when the graph loads. |
-| MCP discovery | 部分实现 | [`test_runtime_mcp_middleware.py`](../apps/backend/agent-server/tests/agent/test_runtime_mcp_middleware.py) verifies runtime discovery, connector identity, isolation, and execution routing. | Connections are limited to validated loopback HTTP/SSE entries; lifecycle UI is not connected, remote/authenticated MCP is rejected, and an unavailable declared endpoint remains unavailable at discovery time. |
-| HITL | 已实现并接通 | [`test_approval_hitl_integration.py`](../apps/backend/agent-server/tests/agent/test_approval_hitl_integration.py) verifies batched interrupt/resume and the post-resume gate; [`tool-fallback.tsx`](../apps/desktop/src/components/assistant-ui/tool-fallback.tsx) submits the current Desktop approval response. | Current decisions are `approve` or `reject`; edit-in-place is not supported, and only policy-selected calls enter human review. |
-| RFEM Provider | 已实现但未接通 | [`test_app.py`](../apps/backend/mcp-providers/dlubal-rfem/tests/test_app.py) verifies the FastMCP app and its three Provider-owned tool contracts. | It is the only Provider, the Desktop user flow does not manage it, its worker guardrails are not an OS sandbox, and automated tests do not prove a real RFEM result. |
-| Windows packaging | 部分实现 | [`tauri.conf.json`](../apps/desktop/src-tauri/tauri.conf.json) defines the Desktop build input and currently sets `bundle.active` to `false`. | Production bundling, packaged Agent/Provider runtimes, installation, update, migration, and recovery flows are absent; current launch paths depend on the development workspace. |
-| Real RFEM E2E | 未实现 | The current [`Provider test suite`](../apps/backend/mcp-providers/dlubal-rfem/tests/) exercises contracts and adapters without a live RFEM instance. | There is no repeatable evidence that a real user intent reaches RFEM, performs an approved operation, and verifies the resulting external state. |
-| Business API | 未实现 | The current [`apps/backend` source tree](../apps/backend/) contains Agent Server and MCP Provider units but no business API implementation. | There is no business-data service, business database, authentication boundary, or business-task API; no implementation approach is assumed by this status. |
+| Desktop 交互 | 已实现并接通 | chat-runtime-provider.tsx 创建当前工作台使用的 assistant stream runtime 与 thread adapter。 | Agent Server 必须预先可达；React 路径不通过 Tauri 启动本地 runtime。 |
+| Desktop/Tauri 生命周期 | 已实现但未接通 | lib.rs 注册 Agent 启动、RFEM Provider 安装、启动、停止、健康、可见性和日志命令。 | 当前 React 源码不调用这些命令；Agent 关闭与应用退出清理尚非完整对称 lifecycle。 |
+| Agent Runtime | 已实现并接通 | langgraph.json 导出已编译的 agent；test_agent_export.py 验证其组装。 | 本地使用仍需独立健康的 server 与模型凭据；只导出一个 graph。 |
+| Runtime Context / model 选择 | 已实现并接通 | schema.py 定义严格的单次运行 context；model-selector.tsx 提交支持的 model 与 reasoning 选项。 | context 仅含已实现字段和 model catalog；加载 graph 时两个 model-provider key 都必需。 |
+| MCP discovery | 部分实现 | test_runtime_mcp_middleware.py 验证运行时发现、connector identity、隔离和执行路由。 | 仅支持经校验的 loopback HTTP/SSE；lifecycle UI 未接通，remote/authenticated MCP 被拒绝。 |
+| HITL | 已实现并接通 | test_approval_hitl_integration.py 验证批量 interrupt/resume 与恢复后的 gate。 | 当前决策仅有 approve / reject；不支持原地编辑。 |
+| RFEM Provider | 已实现但未接通 | test_app.py 验证 FastMCP app 及三个 Provider 自有 tool contract。 | 它是唯一 Provider；Desktop 用户路径不管理它；worker guardrail 不是 OS sandbox；测试不证明真实 RFEM 结果。 |
+| Windows packaging | 部分实现 | tauri.conf.json 定义 Desktop build 输入，并将 bundle.active 设为 false。 | 缺少 production bundle、随包 runtime、安装、更新、迁移与恢复流程。 |
+| 真实 RFEM E2E | 未实现 | Provider test suite 在无 live RFEM instance 的情况下测试 contract 与 adapter。 | 没有可重复证据证明真实用户意图到达 RFEM、执行经批准的操作并验证外部状态。 |
+| Business API | 未实现 | apps/backend 只有 Agent Server 和 MCP Provider 单元，没有 business API 实现。 | 没有业务数据 service、database、authentication boundary 或 business-task API。 |
 
-## Verification snapshot
+## 验证快照
 
-The following is the 2026-08-28 audit baseline. It is evidence from that audit, not a diagnosis and not a substitute for rerunning the commands in [Testing](development/testing.md):
+以下是 2026-08-28 的审计基线，是当时证据而不是诊断；要主张当前健康状态，请按[测试](development/testing.md)重新执行命令。
 
-- Agent: `230 passed, 4 skipped`
-- Provider: `129 passed`
-- Desktop TS / 64-test / build pass
-- cargo check pass
-- full cargo test fails `mcp_command_tests` `0xc0000139 STATUS_ENTRYPOINT_NOT_FOUND`
+- Agent：230 passed, 4 skipped
+- Provider：129 passed
+- Desktop TS、64 项测试和 build 通过
+- cargo check 通过
+- 完整 cargo test 中 mcp_command_tests 失败：0xc0000139 STATUS_ENTRYPOINT_NOT_FOUND
 
-The full Tauri suite is therefore not marked passing. The audit did not establish the cause of the test-binary startup failure.
+因此，完整 Tauri suite 不标记为通过。该审计未确定测试二进制启动失败的原因。

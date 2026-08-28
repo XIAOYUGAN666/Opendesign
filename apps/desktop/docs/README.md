@@ -1,66 +1,71 @@
 # Desktop Host
 
-Last verified: 2026-08-28
+最后核实：2026-08-28
 
-## Responsibility
+## 职责
 
-`apps/desktop` is the Windows desktop host for OpenDesign. The React/Vite frontend captures user intent and renders assistant-ui threads, messages, streams, tool calls, attachments, and approval interactions. The Tauri v2 host owns window permissions and the local control plane for approved Agent Server and MCP Provider processes.
+apps/desktop 是 OpenDesign 的 Windows Desktop Host。React/Vite frontend 采集用户意图，并渲染 assistant-ui 的 thread、message、stream、tool call、attachment 与 approval interaction。Tauri v2 host 拥有 window permission，以及已批准 Agent Server 和 MCP Provider process 的本地 control plane。
 
-The frontend does not run models or tools and does not own LangGraph checkpoints, runs, interrupts, or Provider lifecycle state. Tauri does not own Agent orchestration, MCP tool schemas, or engineering-software behavior.
+frontend 不运行 model/tool，也不拥有 LangGraph checkpoint、run、interrupt 或 Provider lifecycle state。Tauri 不拥有 Agent orchestration、MCP tool schema 或工程软件行为。
 
-## Current entry points
+## 当前入口
 
-- `src/main.tsx` mounts the React application.
-- `src/app/app.tsx` validates Vite configuration and composes application providers and routes.
-- `src/features/chat/components/chat-runtime-provider.tsx` creates the assistant-ui stream runtime and the Agent Server thread adapter.
-- `src/app/routes/app/root.tsx` and `workspace.tsx` compose the current shell and chat workbench.
-- `src-tauri/src/main.rs` delegates to the Rust library entry point.
-- `src-tauri/src/lib.rs` is the Tauri composition root and the only command-registration site.
+- src/main.tsx 挂载 React application。
+- src/app/app.tsx 校验 Vite configuration，组装 application provider 与 route。
+- src/features/chat/components/chat-runtime-provider.tsx 创建 assistant-ui stream runtime 与 Agent Server thread adapter。
+- src/app/routes/app/root.tsx 与 workspace.tsx 组装当前 shell 和 chat workbench。
+- src-tauri/src/main.rs 委托到 Rust library entry point。
+- src-tauri/src/lib.rs 是 Tauri composition root，也是唯一 command registration 位置。
 
-## Run
+## 运行
 
-Install dependencies and create `apps/desktop/.env` with `VITE_LANGGRAPH_API_URL` and `VITE_LANGGRAPH_ASSISTANT_ID`. The Agent Server must already be reachable for the current chat UI.
+安装 dependency，并在 apps/desktop/.env 中提供 VITE_LANGGRAPH_API_URL 和 VITE_LANGGRAPH_ASSISTANT_ID。当前 chat UI 要求 Agent Server 已可达。
 
-```powershell
-cd apps\desktop
+~~~powershell
+cd apps\\desktop
 npm ci
 npm run tauri dev
-```
+~~~
 
-Tauri starts Vite through `beforeDevCommand`; do not start another Vite server on port `1420`. See the repository [setup guide](../../../docs/development/setup.md) for the complete multi-process procedure.
+Tauri 通过 beforeDevCommand 启动 Vite；不要在 1420 端口启动另一个 Vite server。完整多进程步骤见仓库[开发环境](../../../docs/development/setup.md)。
 
-## Verify
+## 验证
 
-Run frontend checks from `apps/desktop`:
+在 apps/desktop 运行 frontend check：
 
-```powershell
+~~~powershell
 npm run typecheck
 npm test
 npm run build
-```
+~~~
 
-Run Rust checks separately from `apps/desktop/src-tauri`:
+在 apps/desktop/src-tauri 单独运行 Rust check：
 
-```powershell
+~~~powershell
 cargo check
 cargo test
-```
+~~~
 
-The current machine-level status and known Rust test startup failure are recorded in the repository [testing guide](../../../docs/development/testing.md).
+当前机器状态与已知 Rust test startup failure 见仓库[测试](../../../docs/development/testing.md)。
 
-## Current limitations
+## 当前限制
 
-- The React source connects directly to Agent Server but does not yet invoke the registered Tauri Agent/Provider lifecycle commands.
-- The visible plugin and settings controls are placeholders; their management UI and settings flows are incomplete.
-- Only the RFEM Provider has a registered Tauri runtime adapter.
-- Tauri process launch uses repository-relative development paths, and `tauri.conf.json` currently has bundling disabled. Packaged sidecars and production installation/update flows are not implemented.
-- The theme preference is held in memory and is not persisted between application runs.
+- React 直接连接 Agent Server，但尚未调用已注册的 Tauri Agent/Provider lifecycle command。
+- 可见的 plugin 与 settings control 仍是 placeholder；管理 UI 和 settings flow 未完成。
+- 仅 RFEM Provider 有注册的 Tauri runtime adapter。
+- Tauri process launch 使用仓库相对的开发路径，tauri.conf.json 当前禁用 bundling；没有 packaged sidecar 和 production 安装/更新 flow。
+- theme preference 仅存于 memory，不在 application run 之间持久化。
 
-## Further reading
+## 延伸阅读
 
-- [Desktop Architecture](architecture.md)
+- [Desktop 架构](architecture.md)
+- [Frontend 工程规范](frontend-engineering.md)：目标工程结构、依赖、状态、测试、安全与性能约束。
+- [Tauri 工程规范](tauri-engineering.md)：目标 Rust 结构、IPC、process lifecycle、permission 与测试约束。
 - [Desktop Design System](design-system.md)
-- [Current system architecture](../../../docs/architecture/overview.md)
-- [Development setup](../../../docs/development/setup.md)
-- [Testing](../../../docs/development/testing.md)
-- [Scoped Desktop instructions](../AGENTS.md)
+- [系统目标架构](../../../docs/architecture/target-architecture.md)
+- [系统架构](../../../docs/architecture/overview.md)
+- [开发环境](../../../docs/development/setup.md)
+- [测试](../../../docs/development/testing.md)
+- [Desktop 作用域说明](../AGENTS.md)
+
+`architecture.md` 和本页的“当前”部分只描述已有实现；两个 engineering 文档描述已接受的长期工程规范，其中的未实现项不能作为当前能力证据。修改 src 或 src-tauri 时还要读取各自最近的 AGENTS.md。

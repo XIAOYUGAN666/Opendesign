@@ -15,7 +15,10 @@ $requiredDocuments = @(
   "docs/status.md",
   "docs/roadmap.md",
   "docs/CHANGELOG.md",
+  "docs/governance.md",
   "docs/architecture/overview.md",
+  "docs/architecture/target-architecture.md",
+  "docs/architecture/target-api-server.md",
   "docs/architecture/adr/README.md",
   "docs/architecture/adr/0001-separate-desktop-agent-and-provider-runtime-boundaries.md",
   "docs/architecture/adr/0002-use-runtime-mcp-discovery-and-provider-owned-schemas.md",
@@ -23,10 +26,15 @@ $requiredDocuments = @(
   "docs/development/testing.md",
   "docs/development/troubleshooting.md",
   "apps/desktop/AGENTS.md",
+  "apps/desktop/src/AGENTS.md",
+  "apps/desktop/src-tauri/AGENTS.md",
   "apps/desktop/docs/README.md",
   "apps/desktop/docs/architecture.md",
   "apps/desktop/docs/design-system.md",
+  "apps/desktop/docs/frontend-engineering.md",
+  "apps/desktop/docs/tauri-engineering.md",
   "apps/backend/agent-server/AGENTS.md",
+  "apps/backend/agent-server/memories/AGENTS.md",
   "apps/backend/agent-server/docs/README.md",
   "apps/backend/agent-server/docs/architecture.md",
   "apps/backend/agent-server/app/agent/params/README.md",
@@ -130,12 +138,32 @@ if (Test-Path -LiteralPath $rootAgentsPath -PathType Leaf) {
 }
 
 foreach ($scopedAgents in $requiredDocuments | Where-Object { $_ -match '(^|/)AGENTS\.md$' -and $_ -ne 'AGENTS.md' }) {
-  $scopedAgentsPath = Join-Path $root $scopedAgents
-  if ((Test-Path -LiteralPath $rootAgentsPath -PathType Leaf) -and (Test-Path -LiteralPath $scopedAgentsPath -PathType Leaf)) {
-    $instructionBytes = [System.Text.Encoding]::UTF8.GetByteCount((Get-Content -LiteralPath $rootAgentsPath -Raw)) + [System.Text.Encoding]::UTF8.GetByteCount((Get-Content -LiteralPath $scopedAgentsPath -Raw))
-    if ($instructionBytes -ge 32768) {
-      Add-Violation "AGENTS instruction chain exceeds 32767 UTF-8 bytes: AGENTS.md + $scopedAgents ($instructionBytes bytes)"
+  $instructionChain = [System.Collections.Generic.List[string]]::new()
+  $instructionChain.Add("AGENTS.md")
+  $directorySegments = $scopedAgents.Split('/')[0..($scopedAgents.Split('/').Count - 2)]
+  $currentDirectory = ""
+  foreach ($segment in $directorySegments) {
+    $currentDirectory = if ($currentDirectory) { "$currentDirectory/$segment" } else { $segment }
+    $candidate = "$currentDirectory/AGENTS.md"
+    if ($candidate -ne $scopedAgents -and $requiredDocuments -contains $candidate) {
+      $instructionChain.Add($candidate)
     }
+  }
+  $instructionChain.Add($scopedAgents)
+
+  $instructionBytes = 0
+  $completeChain = $true
+  foreach ($instructionFile in $instructionChain) {
+    $instructionPath = Join-Path $root $instructionFile
+    if (-not (Test-Path -LiteralPath $instructionPath -PathType Leaf)) {
+      $completeChain = $false
+      break
+    }
+    $instructionBytes += [System.Text.Encoding]::UTF8.GetByteCount((Get-Content -LiteralPath $instructionPath -Raw))
+  }
+
+  if ($completeChain -and $instructionBytes -ge 32768) {
+    Add-Violation "AGENTS instruction chain exceeds 32767 UTF-8 bytes: $($instructionChain -join ' + ') ($instructionBytes bytes)"
   }
 }
 

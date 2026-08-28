@@ -1,46 +1,45 @@
-# ADR 0001: Separate Desktop, Agent, and Provider runtime boundaries
+# ADR 0001：分离 Desktop、Agent Server 与 Provider 的运行时边界
 
 ## Context
 
-OpenDesign combines a user-facing desktop application, local process supervision, an Agent runtime, and engineering-software adapters. These concerns have different authoritative state and failure modes:
+OpenDesign 同时处理 UI、本地进程、Agent 状态和外部工程软件。不同层对不同事实拥有权威知识：
 
-- the React/assistant-ui frontend knows user intent and presentation state;
-- Tauri knows local permissions, child processes, readiness, ports, logs, and local configuration paths;
-- LangGraph Agent Server knows threads, runs, checkpoints, runtime context, tool execution, and interrupt/resume state;
-- each FastMCP Provider knows its engineering-software API, session behavior, tool contract, and external-software errors.
+- React/assistant-ui 知道用户意图和呈现状态；
+- Tauri 知道本地权限、child process、readiness、端口、日志和配置路径；
+- LangGraph Agent Server 知道 thread、run、checkpoint、Runtime Context、tool execution 与 interrupt/resume；
+- 每个 FastMCP Provider 知道工程软件 API、session、tool contract 和外部软件 error。
 
-Combining those responsibilities in one process or copying their state across layers would create competing sources of truth. Direct Python imports between independently deployable backend units would also bypass their runtime and protocol contracts.
+把这些职责合并到一个 process，或跨层复制状态，会产生相互竞争的事实源；独立后端单元之间的 Python import 也会绕过 runtime 和 protocol contract。
 
 ## Decision
 
-Keep Desktop/Tauri, Agent Server, and MCP Providers as separate runtime and protocol boundaries.
+保持 Desktop/Tauri、Agent Server 与 MCP Providers 为独立的运行时和协议边界。
 
-- The React frontend communicates directly with Agent Server through the LangGraph SDK/HTTP streaming APIs for threads, runs, and resume operations.
-- The React frontend uses narrow, validated Tauri IPC for authorized local lifecycle and control-plane operations.
-- Tauri owns Agent Server and approved Provider process supervision, local readiness and logs, and writing the official MCP connection configuration. It does not own model execution, LangGraph state, approval decisions, or MCP tool schemas.
-- Agent Server is the only Agent application boundary. It owns Deep Agents composition, model and tool execution, checkpoints, and HITL interrupt/resume. It does not install, start, stop, or inspect private process state for Providers.
-- Each Provider runs as an independent MCP server and owns its engineering-software adaptation. Providers do not own task state or cross-software orchestration.
-- Agent Server and Providers communicate only through MCP. Independently deployable backend units do not import one another's code or share private runtime state.
-- Tauri may use a narrow Provider control endpoint for server-level visibility, health, and lifecycle control, but that control plane does not replace MCP tool execution or Agent Server approval.
+- React 通过 LangGraph SDK/HTTP streaming API 与 Agent Server 进行 thread、run 和 resume 操作。
+- React 通过窄且经校验的 Tauri IPC 执行已授权的本地 lifecycle/control-plane 操作。
+- Tauri 监督 Agent Server 与已批准 Provider 的 process，负责 readiness、日志和官方 MCP connection config；不拥有 model execution、LangGraph state、approval decision 或 tool schema。
+- Agent Server 是唯一的 Agent application boundary，拥有 Deep Agents composition、model/tool execution、checkpoint 与 HITL interrupt/resume；不安装、启动、停止或检查 Provider 私有 process state。
+- 每个 Provider 是独立 MCP server，拥有工程软件适配；不拥有 task state 或跨软件 orchestration。
+- Agent Server 与 Provider 只经 MCP 通信；独立部署单元不 import 对方代码，也不共享私有 runtime state。
 
-This decision preserves responsibility boundaries; it does not define OpenDesign's product in terms of Tauri, LangGraph, or FastMCP. A future technology replacement may implement the same product while retaining these ownership and protocol properties, or supersede this ADR explicitly.
+该决策保护职责边界，不以 Tauri、LangGraph 或 FastMCP 定义产品。未来技术可在保持所有权与协议属性的前提下替换，或通过新的 ADR 明确取代本决策。
 
 ## Consequences
 
-Benefits:
+收益：
 
-- Every state and error has a layer that can know it authoritatively.
-- Agent runs and external software adapters can evolve and fail independently.
-- Desktop code cannot silently execute model tools, and Agent code cannot silently acquire general process-control authority.
-- Protocol-level tests can verify IPC, LangGraph, and MCP boundaries without creating a private cross-layer runtime.
+- 每个状态和 error 都有权威所属层。
+- Agent run 与外部软件 adapter 可独立演进和失败。
+- Desktop 不能静默执行 model tool，Agent 也不能静默获得通用 process-control 权限。
+- IPC、LangGraph 和 MCP 边界可通过 protocol-level test 验证。
 
-Costs:
+成本：
 
-- Local startup and shutdown require coordination across multiple processes.
-- Connection configuration, readiness, and temporarily unavailable Providers must be handled explicitly.
-- Features that cross boundaries need versioned contracts and integration tests rather than direct function calls.
-- Operators must correlate logs from the Desktop host, Agent Server, Provider, and engineering software when diagnosing an end-to-end failure.
+- 本地启动和关闭需要协调多个 process。
+- connection config、readiness 与临时不可用 Provider 必须显式处理。
+- 跨边界 feature 需要 versioned contract 和 integration test，而不是直接 function call。
+- 端到端诊断需要关联 Desktop、Agent Server、Provider 与工程软件日志。
 
 ## Status
 
-Accepted — 2026-08-28.
+Accepted — 2026-08-28

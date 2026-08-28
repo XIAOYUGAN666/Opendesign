@@ -1,92 +1,50 @@
 # Desktop Design System
 
-Last verified: 2026-08-28
+最后核实：2026-08-28
 
-This document records the design-system contract implemented in Desktop source. It intentionally avoids external design-file state and future asset promises; code, CSS, tests, and Storybook are the current evidence.
+本文记录 Desktop 源码中已实现的 design-system contract。它只以 code、CSS、test 和 Storybook 为证据，不以外部 design file 或未来 asset 承诺为依据。
 
-## Sources of truth
+## 事实源
 
-| Concern | Implemented source |
+| 关注点 | 已实现来源 |
 | --- | --- |
-| Theme preference type | `src/types/theme.ts` |
-| Theme state | `src/stores/theme-store.ts` |
-| DOM theme application | `src/app/providers/theme-provider.tsx` |
-| Color, radius, and font tokens | `src/index.css` |
-| Shared primitives | `src/components/ui/` |
-| Assistant rendering components | `src/components/assistant-ui/` |
-| Desktop spatial components | `src/components/layouts/` |
-| Component examples | co-located `*.stories.tsx` files loaded by `.storybook/main.ts` |
+| Theme preference type | src/types/theme.ts |
+| Theme state | src/stores/theme-store.ts |
+| DOM theme application | src/app/providers/theme-provider.tsx |
+| color、radius、font token | src/index.css |
+| shared primitive | src/components/ui/ |
+| assistant rendering component | src/components/assistant-ui/ |
+| Desktop spatial component | src/components/layouts/ |
+| component example | .storybook/main.ts 加载的同目录 *.stories.tsx |
 
-## Enforced theme contract
+ThemePreference 为 light | dark | system；解析后的 DOM theme 为 light | dark。Zustand store 默认 system，ThemeProvider 用 prefers-color-scheme 解析系统偏好、切换 root class 并设置 color-scheme。当前偏好只在 memory 中，未实现 persistence、settings UI、多 window sync 或 operating-system theme command。
 
-The `ThemePreference` contract is `light | dark | system`; resolved DOM themes are `light | dark`. The Zustand store defaults to `system` and exposes `setPreference`. `ThemeProvider` resolves the system preference through `prefers-color-scheme`, toggles the root `light`/`dark` classes, and sets `color-scheme`. It listens for operating-system changes only while `system` is selected.
+src/index.css 是 runtime token source。它以 OKLCH 定义 light/dark variable，并用 @theme inline 暴露 Tailwind v4 name。可用既有 base mapping，例如 bg-background、text-foreground、border-border、ring-ring，以及 OpenDesign semantic alias：surface、content、border、input、action、status 与 focus token。radius scale 从 --radius 派生 sm、md、lg、xl；font stack 是 Geist/Noto Sans SC 和 Geist Mono/JetBrains Mono。
 
-This preference is currently in-memory only. Persistence, settings UI, synchronization across windows, and operating-system theme commands are not implemented.
+## 组件层次
 
-## Enforced tokens
+- components/ui/：可复用 primitive。多数 interactive primitive 包装 Base UI，保持其 accessibility/keyboard behavior；Button variant 使用 class-variance-authority。不得读取 Chat 或 Agent state。
+- components/assistant-ui/：以 assistant-ui primitive 渲染 thread、message、Markdown、code、file、image、source、reasoning、tool、approval 和 composer。
+- components/layouts/：定义 Desktop 空间，包括 DesktopShell、TitleBar、PrimarySidebarLayout、WorkbenchLayout、AuxiliaryPaneLayout 和 BottomDockLayout。通过 props/children 接收内容，不拥有 feature data。
+- features/：拥有 feature-specific composition。当前 chat 选择共享 primitive/layout，而不重新定义 primitive library。
 
-`src/index.css` is the runtime token source. Base light/dark variables use OKLCH values and expose Tailwind v4 names through `@theme inline`. Product code may use the base mappings such as `bg-background`, `text-foreground`, `border-border`, and `ring-ring` or the existing OpenDesign semantic aliases:
+把 semantic styling 放在 token 和 shared variant；把 loading、approval、failure、thread 等 runtime behavior 放在所属 feature 或 assistant runtime，不编码为 global design-system state。
 
-| Semantic purpose | CSS variable | Tailwind mapping |
-| --- | --- | --- |
-| Canvas, panel, popover | `--surface-canvas`, `--surface-panel`, `--surface-popover` | `bg-surface-canvas`, `bg-surface-panel`, `bg-surface-popover` |
-| Primary, secondary, muted, inverse content | `--content-*` | `text-content-*` |
-| Default and subtle borders | `--border-default`, `--border-subtle` | `border-border-default`, `border-border-subtle` |
-| Default input | `--input-default` | `border-input-default` or other Tailwind color utilities |
-| Primary action and content | `--action-primary`, `--action-primary-content` | `bg-action-primary`, `text-action-primary-content` |
-| Success, warning, danger | `--status-success`, `--status-warning`, `--status-danger` | `text-status-*`, `bg-status-*`, or `border-status-*` |
-| Focus | `--focus-ring` | `ring-focus-ring` |
+## Storybook、asset 与评审
 
-The enforced radius scale derives `sm`, `md`, `lg`, and `xl` from `--radius`. The enforced font stacks are Geist plus Noto Sans SC for sans-serif and Geist Mono plus JetBrains Mono for monospace. `main.tsx` also imports the CJK and JetBrains packages; `index.css` imports the Geist packages.
+Storybook 发现 src/**/*.stories.ts 与 src/**/*.stories.tsx，加载 src/index.css，当前无 addon。现有 story 覆盖 Button、Input/Textarea、Dialog、DesktopShell 与 assistant-ui Thread/ThreadList 的 light/dark scenario。运行 npm run storybook，静态 build 使用 npm run build-storybook。它是 component inspection surface；未配置 visual-regression service 或发布的 design-system site。
 
-Tokens are enforced only where components consume these variables or generated utilities. A semantic alias existing in CSS does not prove that every component or state uses it consistently.
+当前 tree 没有 src/assets/ 或 feature-private runtime asset directory。font 来自 npm package，icon 主要来自 lucide-react 和当前 assistant logo component。asset 添加后，application-wide asset 放 src/assets/，feature-only asset 放 features/<feature>/assets/；避免重复 export，并记录影响再分发的 license 或 generation source。
 
-## Component layers
+评审建议：优先使用 semantic token；保持 sidebar、central workbench、auxiliary pane、bottom dock 的层级；不要只靠颜色区分 focus、hover、selected、disabled、running、approval、success、warning、error；检查 light/dark、keyboard、visible focus、text scaling、窄窗口和长/streaming content。只有 code、type、lint/test 或其他 automation 已验证的建议才可称为强制要求。
 
-- `components/ui/` contains reusable primitives. Most interactive primitives wrap Base UI and preserve its accessibility/keyboard behavior; Button variants use class-variance-authority. These components may depend on stable shared utilities but must not read Chat or Agent state.
-- `components/assistant-ui/` renders thread lists, messages, Markdown, code, files, images, sources, reasoning, tools, approvals, and composer-related elements using assistant-ui primitives.
-- `components/layouts/` defines Desktop space: `DesktopShell`, `TitleBar`, `PrimarySidebarLayout`, `WorkbenchLayout`, `AuxiliaryPaneLayout`, and `BottomDockLayout`. Layouts accept content through props/children and do not own feature data.
-- `features/` owns feature-specific composition. Current chat components choose which shared primitives and layouts appear; they do not redefine the primitive library.
+## 验证
 
-Keep semantic styling in tokens and shared variants. Keep runtime behavior, loading, approval, failure, and thread state in the owning feature or assistant runtime rather than encoding them as global design-system state.
-
-## Storybook evidence
-
-Storybook discovers `src/**/*.stories.ts` and `src/**/*.stories.tsx`, loads `src/index.css`, and has no addons configured. Current stories cover:
-
-- Button, Input/Textarea, and Dialog in explicit light and dark examples.
-- DesktopShell composition in light and dark examples.
-- assistant-ui Thread and ThreadList rendering scenarios.
-
-Run Storybook with `npm run storybook` and produce a static build with `npm run build-storybook`. Storybook is a component inspection surface; there is no configured visual-regression service or published design-system site.
-
-## Assets
-
-There is no `src/assets/` or feature-private runtime asset directory in the current tree. Fonts come from npm packages, and icons come primarily from `lucide-react` plus the current assistant logo components. Do not cite a design export, screenshot, or external library as a runtime asset until it is present in the repository and consumed by code.
-
-If assets are added, place application-wide assets in `src/assets/` and feature-only assets under the owning `features/<feature>/assets/`. Avoid duplicate checked-in exports and document any licensing or generation source that affects redistribution.
-
-## Visual recommendations (not enforced)
-
-The following are review guidance, not guaranteed code behavior:
-
-- Prefer semantic surface/content/status tokens over new page-local color systems.
-- Preserve clear hierarchy among the sidebar, central workbench, auxiliary pane, and bottom dock.
-- Keep focus, hover, selected, disabled, running, approval, success, warning, and error states distinguishable without relying on color alone.
-- Check both light and dark themes, keyboard operation, visible focus, text scaling, narrow-window behavior, and long/streaming content.
-- Add or update a co-located story when a reusable primitive or layout gains a meaningful visual state.
-
-Treat a recommendation as enforced only after code, types, linting/tests, or another automated check makes it verifiable.
-
-## Verification
-
-For changes to tokens, theme runtime, or components, run at least:
-
-```powershell
-cd apps\desktop
+~~~powershell
+cd apps\\desktop
 npm run typecheck
 npm test
 npm run build-storybook
-```
+~~~
 
-Use the broader [Desktop verification commands](README.md#verify) when the change can affect application composition or Tauri behavior.
+若改动影响 application composition 或 Tauri behavior，使用本模块 [README](README.md) 中更完整的验证命令。

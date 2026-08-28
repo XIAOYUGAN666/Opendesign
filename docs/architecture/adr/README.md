@@ -1,33 +1,10 @@
-# Architecture Decision Records (ADR)
+# Architecture Decision Records
 
-This directory records durable architecture decisions. An ADR explains why a boundary or integration rule exists; it does not replace the current architecture description or turn a current implementation detail into product positioning.
+ADR 记录会长期约束系统边界的已接受决策；它们解释“为什么”，不替代当前代码和[架构总览](../overview.md)所证明的“现在是什么”。
 
-## Statuses
+| ADR | 决策 | 状态 |
+| --- | --- | --- |
+| [0001](0001-separate-desktop-agent-and-provider-runtime-boundaries.md) | 分离 Desktop、Agent Server 与 Provider 的运行时边界 | Accepted |
+| [0002](0002-use-runtime-mcp-discovery-and-provider-owned-schemas.md) | 使用运行时 MCP discovery，并让 Provider 拥有 schema | Accepted |
 
-- `Proposed`: under review and not yet an adopted constraint.
-- `Accepted`: adopted and expected to guide implementation until superseded.
-- `Superseded`: replaced by a later ADR; the replacement must be linked.
-- `Rejected`: considered and explicitly not adopted.
-
-## Template
-
-Every ADR uses these four sections:
-
-```markdown
-# ADR NNNN: Decision title
-
-## Context
-
-## Decision
-
-## Consequences
-
-## Status
-```
-
-Record both benefits and costs under `Consequences`. Once accepted, keep the decision record immutable except for status and replacement links. A changed decision receives a new ADR.
-
-## Accepted decisions
-
-- [ADR 0001: Separate Desktop, Agent, and Provider runtime boundaries](0001-separate-desktop-agent-and-provider-runtime-boundaries.md) — Accepted, 2026-08-28.
-- [ADR 0002: Use runtime MCP discovery and Provider-owned schemas](0002-use-runtime-mcp-discovery-and-provider-owned-schemas.md) — Accepted, 2026-08-28.
+只有影响长期职责、协议或数据/状态所有权的决策才新增 ADR。短期实现细节、任务计划和被替代的探索记录应留在 Git 历史。

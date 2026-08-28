@@ -1,57 +1,54 @@
-Last verified: 2026-08-28
+最后核实：2026-08-28
 
 # Agent Server
 
-## Responsibility
+## 职责
 
-`apps/backend/agent-server` is the LangGraph application boundary. It exports one compiled Deep Agent, owns graph execution and Agent state semantics, selects models and tools from validated runtime context, discovers MCP tools at run time, and applies interrupt/resume approval policy.
+apps/backend/agent-server 是 LangGraph application boundary。它导出一个已编译 Deep Agent，拥有 graph execution 与 Agent state semantics，从已校验 Runtime Context 选择 model/tool，在 run time 发现 MCP tool，并应用 interrupt/resume approval policy。
 
-It does not install, start, stop, or supervise MCP Provider processes. Those lifecycle concerns belong to the Desktop Host; this service only consumes validated local MCP connection configuration and the MCP protocol.
+它不安装、启动、停止或监督 MCP Provider process。这些 lifecycle 职责归 Desktop Host；本 service 只消费已校验的本地 MCP connection config 与 MCP protocol。
 
-## Run
+## 运行
 
-From the repository root, enter this project and use its own `uv` environment. Repository policy is Python 3.12.10.
+在仓库根目录进入本 project，并使用自己的 uv environment。仓库政策是 Python 3.12.10。
 
-```powershell
+~~~powershell
 cd apps/backend/agent-server
 uv sync
 Copy-Item .env.example .env
 uv run langgraph dev --no-browser --host 127.0.0.1 --port 2024
-```
+~~~
 
-Set `OPENAI_API_KEY` and `DEEPSEEK_API_KEY` in the ignored `.env` before importing the graph. The Desktop development command does not implicitly start this server.
+在 import graph 前，于 Git 忽略的 .env 设置 OPENAI_API_KEY 与 DEEPSEEK_API_KEY。Desktop development command 不会隐式启动本 server。
 
-## Configuration
+## 配置
 
-| Source | Current contract |
+| 来源 | 当前 contract |
 | --- | --- |
-| [`langgraph.json`](../langgraph.json) | Registers only `agent`, exported from `./app/agent/agent.py:agent`, and loads `.env`. |
-| [`.env.example`](../.env.example) | Documents model, Neo4j, and LangSmith environment variables without credentials. `TAVILY_API_KEY` is optional at runtime; without it, the native `web_search` tool is not registered. |
-| [`.mcp.example.json`](../.mcp.example.json) | Shows the accepted `mcpServers` shape for isolated diagnosis. The normal `.mcp.json` write path is owned by Tauri. |
-| [`app/agent/params/coverage.py`](../app/agent/params/coverage.py) | Records which official `create_deep_agent(...)` parameters are active, defaulted, or runtime-owned. |
+| langgraph.json | 仅注册 agent，由 ./app/agent/agent.py:agent 导出，并加载 .env。 |
+| .env.example | 记录不含 credential 的 model、Neo4j 与 LangSmith environment variable。TAVILY_API_KEY 在 runtime 可选；没有它不注册 native web_search tool。 |
+| .mcp.example.json | 展示独立诊断可接受的 mcpServers 形状；正常 .mcp.json write path 归 Tauri。 |
+| app/agent/params/coverage.py | 记录哪些官方 create_deep_agent(...) parameter 处于 active、default 或 runtime-owned 状态。 |
 
-Runtime MCP accepts only loopback HTTP URLs with `http` or `sse` transport. It rejects remote URLs, `stdio`, independent credential fields (`headers`, `auth`, `oauth`), commands, environment data, and tool visibility fields. Current URL validation checks only scheme and hostname, so it does not reject userinfo embedded in an otherwise loopback URL; do not place credentials in the URL, and treat this as a current validation limitation.
+runtime MCP 仅接受 loopback HTTP URL 及 http/sse transport；拒绝 remote URL、stdio、独立 credential field、command、environment data 与 tool visibility field。当前 URL validation 只检查 scheme/hostname，尚未拒绝 otherwise-loopback URL 内嵌 userinfo；不得把 credential 放入 URL，并将此视为当前 validation limitation。
 
-## Verify
+## 验证
 
-Run the complete Agent Server suite from this directory:
-
-```powershell
+~~~powershell
 uv run python -m pytest -q
-```
+~~~
 
-The suite covers graph export, parameter boundaries, Runtime Context, model and native-tool selection, runtime MCP discovery, approval/HITL behavior, the knowledge-graph subagent contract, and failure paths. Tests marked `live_knowledge_graph` require local Neo4j and real provider credentials and are skipped when that environment is unavailable.
+suite 覆盖 graph export、parameter boundary、Runtime Context、model/native-tool selection、runtime MCP discovery、approval/HITL、knowledge-graph subagent contract 与失败路径。标为 live_knowledge_graph 的 test 需要本地 Neo4j 与真实 provider credential；环境不可用时会 skipped。
 
-## Current resources
+## 当前资源
 
-- [`skills/rfem-timber-engineering/SKILL.md`](../skills/rfem-timber-engineering/SKILL.md) is the only built-in domain skill. It supplies RFEM timber-engineering instructions; it is not a callable tool or workflow engine.
-- [`memories/AGENTS.md`](../memories/AGENTS.md) is the current manually maintained memory resource, mounted read-only at `/memories/AGENTS.md`.
+- skills/rfem-timber-engineering/SKILL.md 是唯一内置 domain skill，提供 RFEM timber-engineering instruction；不是 callable tool 或 workflow engine。
+- memories/AGENTS.md 是当前手工维护的 memory resource，以只读方式挂载在 /memories/AGENTS.md。
 
-## Further reading
+## 延伸阅读
 
-- [Agent Server architecture](architecture.md)
-- [`params/` maintenance contract](../app/agent/params/README.md)
-- [System architecture](../../../../docs/architecture/overview.md)
-- [Development setup](../../../../docs/development/setup.md)
-- [Testing](../../../../docs/development/testing.md)
-- [Troubleshooting](../../../../docs/development/troubleshooting.md)
+- [Agent Server 架构](architecture.md)
+- [params 维护 contract](../app/agent/params/README.md)
+- [系统架构](../../../../docs/architecture/overview.md)
+- [开发环境](../../../../docs/development/setup.md)
+- [测试](../../../../docs/development/testing.md)

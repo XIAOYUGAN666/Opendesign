@@ -1,0 +1,78 @@
+<h2>OpenDesign Agent Workspace：空间布局提案</h2>
+<p class="subtitle">先确认空间的位置与职责；此图不讨论颜色、组件细节或视觉风格。</p>
+
+<div class="mockup">
+  <div class="mockup-header">推荐结构：以 Agent Task Editor 为中心（1440 × 900）</div>
+  <div class="mockup-body" style="padding:14px;background:#f7f8fa;min-height:575px;box-sizing:border-box;color:#24262b;font-family:Arial,sans-serif;">
+    <div style="height:38px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;background:#ffffff;border:1px solid #d9dde5;border-radius:7px 7px 0 0;font-size:12px;box-sizing:border-box;">
+      <strong>Custom Title Bar</strong>
+      <span>OpenDesign &nbsp;·&nbsp; 项目菜单 &nbsp;·&nbsp; ─ □ ×</span>
+    </div>
+    <div style="display:flex;height:480px;border:1px solid #d9dde5;border-top:0;background:#ffffff;box-sizing:border-box;">
+      <aside style="display:flex;width:230px;min-width:230px;flex-direction:column;border-right:1px solid #d9dde5;background:#f5f7fa;box-sizing:border-box;">
+        <div style="padding:12px;border-bottom:1px solid #d9dde5;line-height:1.8;font-size:12px;">
+          <strong>Primary Sidebar · Header</strong><br>
+          ✎ 新对话<br>
+          ◌ 插件
+        </div>
+        <div style="flex:1;min-height:0;overflow:hidden;padding:12px;font-size:12px;line-height:1.95;">
+          <strong>Primary Sidebar · Scrollable Content</strong><br>
+          置顶<br>
+          └ OpenDesign<br>
+          &nbsp;&nbsp;工作台布局设计<br>
+          项目<br>
+          └ 工作区 1<br>
+          最近任务<br>
+          └ 模型校验报告<br>
+          └ Revit MCP 调研
+        </div>
+        <div style="padding:12px;border-top:1px solid #d9dde5;font-size:12px;line-height:1.8;">
+          <strong>Primary Sidebar · Footer</strong><br>
+          ◉ 账户 &nbsp;&nbsp;⚙ 设置
+        </div>
+      </aside>
+      <main style="display:flex;min-width:0;flex:1;flex-direction:column;box-sizing:border-box;">
+        <div style="height:42px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;border-bottom:1px solid #d9dde5;font-size:12px;box-sizing:border-box;">
+          <div><strong>Editor Area · Task Tabs</strong> &nbsp; [工作台布局设计] &nbsp; +</div>
+          <div>⌘K &nbsp; ◫ 打开 Inspector</div>
+        </div>
+        <div style="height:38px;display:flex;align-items:center;padding:0 14px;border-bottom:1px solid #e6e9ef;color:#555b67;font-size:12px;box-sizing:border-box;">
+          <strong style="color:#24262b;">Agent Task Editor</strong>&nbsp;&nbsp; OpenDesign / 设计 AI IDE 工作台布局
+        </div>
+        <div style="display:flex;flex:1;align-items:center;justify-content:center;padding:22px;background:#ffffff;text-align:center;box-sizing:border-box;">
+          <div>
+            <div style="font-size:14px;font-weight:700;">任务对话、计划、执行流与工件入口</div>
+            <div style="margin-top:8px;color:#737986;font-size:12px;">唯一主工作面；右侧与底部辅助区均按需打开</div>
+          </div>
+        </div>
+        <div style="margin:0 18px 15px;padding:12px 14px;border:1px solid #cfd5df;border-radius:12px;background:#fbfcfe;font-size:12px;box-shadow:0 2px 8px rgba(27,31,36,.06);">
+          <strong>Composer（属于 Agent Task Editor）</strong><br>
+          描述工程任务… &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; + 附件　模型　发送
+        </div>
+      </main>
+      <aside style="display:flex;width:34px;align-items:center;justify-content:center;border-left:1px solid #d9dde5;background:#fafbfc;color:#737986;font-size:11px;writing-mode:vertical-rl;box-sizing:border-box;">
+        Secondary Sidebar · 默认关闭
+      </aside>
+    </div>
+    <div style="height:29px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;border:1px solid #d9dde5;border-top:0;background:#fbfcfe;font-size:11px;box-sizing:border-box;">
+      <span><strong>Panel（默认收起）</strong>　Terminal · Run Output · Problems</span>
+      <span><strong>Status Bar（第二阶段）</strong>　连接 · 工作区 · 通知</span>
+    </div>
+  </div>
+</div>
+
+<div class="section" style="margin-top:20px;">
+  <h3>空间规则</h3>
+  <div class="cards">
+    <div class="card"><div class="card-body"><h3>左侧固定三段</h3><p>顶部动作、中部历史滚动、底部设置；没有额外 Activity Bar。</p></div></div>
+    <div class="card"><div class="card-body"><h3>中心是唯一主面</h3><p>Composer 固定在 Task Editor 内，而不是占用 Terminal/Output 的 Panel。</p></div></div>
+    <div class="card"><div class="card-body"><h3>辅助空间按需出现</h3><p>Inspector 从右侧按钮打开；Panel 仅用于输出、问题和终端。</p></div></div>
+  </div>
+</div>
+
+<div class="options">
+  <div class="option" data-choice="approve-spatial-layout" onclick="toggleSelect(this)">
+    <div class="letter">✓</div>
+    <div class="content"><h3>确认这套空间结构</h3><p>确认后再定义右侧 Inspector 打开后的具体分区。</p></div>
+  </div>
+</div>

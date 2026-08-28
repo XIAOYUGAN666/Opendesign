@@ -1,63 +1,63 @@
-# OpenDesign repository instructions
+# OpenDesign 仓库说明
 
-These instructions apply to the whole repository. A nearer `AGENTS.md` adds rules for its directory; when work crosses scopes, read and follow every applicable file.
+本说明适用于整个仓库。更近的 AGENTS.md 会为所在目录增加规则；跨越多个作用域时，必须阅读并遵循所有适用文件。
 
-## Product baseline
+## 产品基线与事实源
 
-OpenDesign is a local-first agent workbench for engineering verticals. It turns engineering intent into reviewable, recoverable, and verifiable operations in authoritative engineering software. The product is not defined by one discipline, vendor, provider, or current framework choice. RFEM is the first validation vertical, not the permanent product boundary.
+OpenDesign 是面向工程垂直领域的本地优先智能体工作台，将工程意图转为可审查、可恢复、可验证的权威工程软件操作。产品不由单一学科、厂商、Provider 或当前 framework 选择定义；RFEM 是首个验证领域，不是永久边界。
 
-Use [Product](docs/product.md) for the stable product statement, principles, success signals, and non-goals. Do not infer product direction from an implementation detail, historical plan, or a single vertical.
-
-## Fact sources
-
-Use the narrowest authoritative source needed for the claim:
-
-| Question | Fact source |
+| 问题 | 事实源 |
 | --- | --- |
-| Why does the product exist and what is out of scope? | [Product](docs/product.md) |
-| What is implemented, connected, partial, or absent now? | [Current Status](docs/status.md) and its linked code, configuration, and tests |
-| Which runtime units communicate, and who owns state? | [Current Architecture](docs/architecture/overview.md) and the nearest module architecture |
-| How is the current repository installed and started? | [Development Setup](docs/development/setup.md) |
-| Which commands verify each deployable unit? | [Testing](docs/development/testing.md) |
-| Where is other maintained documentation? | [Documentation Index](docs/README.md) |
+| 产品为何存在、哪些内容不在范围内？ | [产品](docs/product.md) |
+| 当前哪些能力已实现、接通、部分实现或缺失？ | [当前状态](docs/status.md) 及其代码、configuration、test 链接 |
+| 哪些 runtime unit 通信、状态归谁？ | [架构总览](docs/architecture/overview.md) 和最近的模块架构文档 |
+| 最终系统希望演进成什么结构？ | [目标架构](docs/architecture/target-architecture.md)；它不证明当前已经实现 |
+| 未来独立 Business API 如何建设？ | [目标 API Server](docs/architecture/target-api-server.md)；当前仍未实现 |
+| 如何安装和启动当前仓库？ | [开发环境](docs/development/setup.md) |
+| 各 deployable unit 如何验证？ | [测试](docs/development/testing.md) |
+| 文档如何分类、更新和淘汰？ | [文档治理](docs/governance.md) |
+| 其他维护文档在哪里？ | [文档地图](docs/README.md) |
 
-Current code, configuration, and freshly executed tests are evidence for implementation claims. Product and roadmap documents describe direction. ADRs record durable decisions. Specifications, plans, changelog entries, and archived material are background; they do not override current evidence or active architecture.
+当前 code、configuration 和新近执行的 test 是实现主张的证据；产品和 roadmap 描述方向；ADR 记录长期决策。Spec、Plan、Changelog 和历史材料只能提供背景，不可取代当前证据或架构。
 
-## Before changing code
+## 修改前
 
-1. Classify each affected responsibility as Desktop Frontend, Tauri Core, Agent Server, MCP Provider, or documentation/testing.
-2. Read the nearest scoped `AGENTS.md`, the relevant current architecture page, and the source, configuration, and tests that own the behavior.
-3. Identify the allowed communication protocol, authoritative state owner, error owner, and verification commands before designing the change.
-4. Separate observed current behavior from desired behavior. If a target capability is absent, describe it as absent until implementation and verification exist.
-5. Treat unrelated tracked or untracked worktree changes as user-owned. Do not overwrite, delete, stage, format, or commit them.
+1. 将每项职责归类为 Desktop Frontend、Tauri Core、Agent Server、MCP Provider 或 documentation/testing。
+2. 阅读最近的 AGENTS.md、相关当前架构文档，以及拥有行为的 source/configuration/test。
+3. 在设计前确认允许的 communication protocol、权威 state owner、error owner 与 verification command。
+4. 分开记录观察到的当前行为与期望行为；能力未实现前必须表述为缺失。
+5. 将无关 tracked/untracked worktree change 视为用户所有；不得覆盖、删除、stage、format 或 commit。
 
-If a requested change requires a lasting exception to these boundaries, state the scope and cost before implementation and record the approved decision in the appropriate architecture documentation or ADR.
+新增 capability、runtime unit 或长期 boundary 前，还要阅读目标架构；实现尚不存在的 Business API 前，必须先阅读目标 API Server。目标文档约束方向，但任何实现主张仍须回到当前 code、configuration 和 test。
 
-## Repository-wide boundaries
+若请求需要长期例外，应在实施前说明范围与代价，并在适当架构文档或 ADR 记录已批准的决策。
 
-- Desktop Frontend owns user intent, UI composition, assistant presentation, and approval/resume submission. It communicates with Tauri through narrow typed and runtime-validated IPC and with the Agent Server through the supported LangGraph SDK/HTTP path. It does not execute models or tools, supervise processes, access engineering software directly, or copy authoritative Agent state.
-- Tauri Core owns Windows/webview permissions and approved local Agent/Provider lifecycle, readiness, logs, control tokens, and validated MCP configuration writes. It does not own model reasoning, Agent orchestration, engineering workflows, or Provider tool schemas.
-- Agent Server owns the LangGraph graph, model runs, runtime context, threads, checkpoints, middleware, tool selection, and interrupt/resume semantics. It discovers Provider capabilities through validated standard MCP configuration. It does not import Provider packages or install, start, stop, or supervise Provider processes.
-- Each MCP Provider adapts one real engineering-software API and owns its typed tool contracts, validation, risk annotations, sessions, and external-software errors. A Provider does not own Agent orchestration, product data, user-interface state, or its Desktop-managed process lifecycle.
-- Communicate across deployable units only through explicit Tauri IPC, LangGraph SDK/HTTP, or standard MCP contracts. Do not replace those contracts with cross-project imports, shared runtime state, duplicated schemas, or direct access to another unit's private files.
-- State and errors remain with the layer that actually knows them. Preserve meaningful error categories and expose only safe boundary representations; do not flatten cross-layer failures into a generic product error or leak secrets, credentials, raw commands, environment values, or unnecessary local paths.
-- `apps/backend` is an organizational directory, not a shared Python project. Agent Server and every Provider keep independent dependencies, locks, virtual environments, configuration, secrets, and tests. Do not create a repository-root Python environment or a shared backend runtime.
-- Prefer official framework protocols and extension points over private compatibility layers. Structured contracts must come from their authoritative typed source rather than a hand-maintained duplicate reference.
+## 仓库级边界
 
-## Scoped instructions
+- Desktop Frontend 拥有用户意图、UI composition、assistant presentation 与 approval/resume submission；经窄、typed、runtime-validated IPC 与 Tauri 通信，经支持的 LangGraph SDK/HTTP 与 Agent Server 通信。不得执行 model/tool、监督 process、直接访问工程软件或复制权威 Agent state。
+- Tauri Core 拥有 Windows/webview permission，以及已批准 local Agent/Provider lifecycle、readiness、log、control token 与已校验 MCP config write；不拥有 model reasoning、Agent orchestration、工程 workflow 或 Provider tool schema。
+- Agent Server 拥有 LangGraph graph、model run、Runtime Context、thread、checkpoint、middleware、tool selection 与 interrupt/resume；通过已校验标准 MCP config discovery Provider capability；不 import Provider package，也不管理 Provider process。
+- MCP Provider 适配一个真实工程软件 API，拥有 typed tool contract、validation、risk annotation、session 与外部软件 error；不拥有 Agent orchestration、产品数据、UI state 或 Desktop 管理的 process lifecycle。
+- deployable unit 之间只用明确 Tauri IPC、LangGraph SDK/HTTP 或标准 MCP contract 通信；不得用 cross-project import、共享 runtime state、重复 schema 或直接访问私有 file 替代。
+- state 与 error 保持在实际知道它的层；保留有意义的 error category，只暴露安全 boundary representation；不得泄露 secret、credential、raw command、environment value 或不必要 local path。
+- apps/backend 只是组织目录，不是 shared Python project。Agent Server 和每个 Provider 独立维护 dependency、lock、virtual environment、configuration、secret 与 test；不得创建 repository-root Python environment 或 shared backend runtime。
+- 优先使用官方 framework protocol 与 extension point。structured contract 必须来自权威 typed source，不能手工维护重复 reference。
 
-| Work area | Required local instructions | Local architecture |
+## 作用域说明与验证
+
+| 工作区域 | 必读本地说明 | 本地架构 |
 | --- | --- | --- |
-| Desktop Frontend or Tauri Core under `apps/desktop/**` | [Desktop instructions](apps/desktop/AGENTS.md) | [Desktop Architecture](apps/desktop/docs/architecture.md) |
-| Agent Runtime under `apps/backend/agent-server/**` | [Agent Server instructions](apps/backend/agent-server/AGENTS.md) | [Agent Server Architecture](apps/backend/agent-server/docs/architecture.md) |
-| Any Provider under `apps/backend/mcp-providers/**` | [MCP Provider instructions](apps/backend/mcp-providers/AGENTS.md) | [Provider Architecture](apps/backend/mcp-providers/docs/architecture.md) |
+| apps/desktop/** 的共同边界 | [Desktop](apps/desktop/AGENTS.md) | [Desktop 架构](apps/desktop/docs/architecture.md) |
+| apps/desktop/src/** 下的 Desktop Frontend | [Frontend](apps/desktop/src/AGENTS.md) | [Frontend 工程规范](apps/desktop/docs/frontend-engineering.md) |
+| apps/desktop/src-tauri/** 下的 Tauri Core | [Tauri](apps/desktop/src-tauri/AGENTS.md) | [Tauri 工程规范](apps/desktop/docs/tauri-engineering.md) |
+| apps/backend/agent-server/** 下的 Agent Runtime | [Agent Server](apps/backend/agent-server/AGENTS.md)；修改 memories 时继续阅读 [Memory](apps/backend/agent-server/memories/AGENTS.md) | [Agent Server 架构](apps/backend/agent-server/docs/architecture.md) |
+| apps/backend/mcp-providers/** 下任一 Provider | [MCP Provider](apps/backend/mcp-providers/AGENTS.md) | [Provider 架构](apps/backend/mcp-providers/docs/architecture.md) |
 
-For a cross-scope change, follow every matching local instruction file and verify every affected owner. Local rules refine these repository boundaries; they do not transfer ownership between layers.
+跨作用域改动遵循每个匹配本地说明，并验证每个受影响 owner；本地规则只细化边界，不转移所有权。
 
-## Verification and completion
-
-- Run the focused and full commands required by each applicable scoped instruction and [Testing](docs/development/testing.md). Report only commands actually executed and preserve failures or skipped external checks as explicit limitations.
-- For documentation changes, run `pwsh -NoProfile -File scripts/check-docs.ps1` from the repository root and use `git diff --check` on the affected paths.
-- Update maintained documentation in the same change when runtime boundaries, public contracts, setup, verification, or user-visible behavior changes. Do not create implementation diaries or append a document for every feature.
-- Never present a target, roadmap item, planned directory, mock result, or successful tool invocation as current verified capability. Use the status vocabulary and evidence rules in [Current Status](docs/status.md).
-- Before committing, inspect `git status --short` and the staged diff. Stage only intended files, preserve unrelated work, and do not claim completion until the relevant checks have run or their limitation is recorded.
+- 运行适用作用域说明和[测试](docs/development/testing.md)要求的 focused/full command；只报告实际执行项，并把失败或跳过的 external check 明确列为限制。
+- 文档改动必须在仓库根目录运行 pwsh -NoProfile -File scripts/check-docs.ps1，并在受影响 path 运行 git diff --check。
+- runtime boundary、public contract、setup、verification 或 user-visible behavior 变化时同步更新长期文档；不得为每个 feature 创建实现流水账。
+- 不得将 target、roadmap、计划目录、mock result 或一次成功 tool invocation 表述为当前已验证能力；使用[当前状态](docs/status.md)的状态用语与证据规则。
+- framework 或 toolchain 的版本敏感工作先读取当前会话中相关官方 skill，并在需要时核对官方文档；不要把容易过期的完整 API 手册、版本矩阵或 skill 清单复制进 AGENTS.md。
+- commit 前检查 git status --short 和 staged diff；只 stage 预期 file。相关检查未运行或限制未记录前不得声称完成。

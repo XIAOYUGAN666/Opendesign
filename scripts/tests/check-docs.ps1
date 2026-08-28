@@ -26,12 +26,12 @@ function Invoke-Checker {
 }
 
 $requiredDocuments = @(
-  "README.md", "AGENTS.md", "docs/README.md", "docs/product.md", "docs/status.md", "docs/roadmap.md", "docs/CHANGELOG.md",
-  "docs/architecture/overview.md", "docs/architecture/adr/README.md",
+  "README.md", "AGENTS.md", "docs/README.md", "docs/product.md", "docs/status.md", "docs/roadmap.md", "docs/CHANGELOG.md", "docs/governance.md",
+  "docs/architecture/overview.md", "docs/architecture/target-architecture.md", "docs/architecture/target-api-server.md", "docs/architecture/adr/README.md",
   "docs/architecture/adr/0001-separate-desktop-agent-and-provider-runtime-boundaries.md",
   "docs/architecture/adr/0002-use-runtime-mcp-discovery-and-provider-owned-schemas.md",
-  "docs/development/setup.md", "docs/development/testing.md", "docs/development/troubleshooting.md", "apps/desktop/AGENTS.md",
-  "apps/desktop/docs/README.md", "apps/desktop/docs/architecture.md", "apps/desktop/docs/design-system.md", "apps/backend/agent-server/AGENTS.md",
+  "docs/development/setup.md", "docs/development/testing.md", "docs/development/troubleshooting.md", "apps/desktop/AGENTS.md", "apps/desktop/src/AGENTS.md", "apps/desktop/src-tauri/AGENTS.md",
+  "apps/desktop/docs/README.md", "apps/desktop/docs/architecture.md", "apps/desktop/docs/design-system.md", "apps/desktop/docs/frontend-engineering.md", "apps/desktop/docs/tauri-engineering.md", "apps/backend/agent-server/AGENTS.md", "apps/backend/agent-server/memories/AGENTS.md",
   "apps/backend/agent-server/docs/README.md", "apps/backend/agent-server/docs/architecture.md", "apps/backend/agent-server/app/agent/params/README.md",
   "apps/backend/mcp-providers/AGENTS.md", "apps/backend/mcp-providers/docs/README.md", "apps/backend/mcp-providers/docs/architecture.md",
   "apps/backend/mcp-providers/dlubal-rfem/README.md"
@@ -93,6 +93,10 @@ try {
   Test-Case "AGENTS instruction chain budget" {
     $root = New-ValidFixture; Set-Content -LiteralPath (Join-Path $root "AGENTS.md") -Value ("x" * 33000) -NoNewline
     $result = Invoke-Checker $root; Assert-Equal $result.ExitCode 1 "AGENTS budget exit code."; Assert-Contains $result.Output "AGENTS instruction chain" "AGENTS budget output."
+  }
+  Test-Case "nested AGENTS instruction chain budget" {
+    $root = New-ValidFixture; Set-Content -LiteralPath (Join-Path $root "apps/desktop/src/AGENTS.md") -Value ("x" * 33000) -NoNewline
+    $result = Invoke-Checker $root; Assert-Equal $result.ExitCode 1 "Nested AGENTS budget exit code."; Assert-Contains $result.Output "AGENTS.md + apps/desktop/AGENTS.md + apps/desktop/src/AGENTS.md" "Nested AGENTS budget output."
   }
   Test-Case "forbidden documentation directory" {
     $root = New-ValidFixture; New-Item -ItemType Directory -Path (Join-Path $root "docs/_archive") | Out-Null; Set-Content (Join-Path $root "docs/_archive/README.md") "old"

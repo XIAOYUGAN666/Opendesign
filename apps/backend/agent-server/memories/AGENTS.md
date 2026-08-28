@@ -1,3 +1,3 @@
 # OpenDesign Agent Memory
 
-This file is manually maintained by the local user.
+本文件由本地用户手工维护。

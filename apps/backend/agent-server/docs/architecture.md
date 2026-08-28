@@ -1,58 +1,45 @@
-Last verified: 2026-08-28
+最后核实：2026-08-28
 
-# Agent Server architecture
+# Agent Server 架构
 
-Scope: `apps/backend/agent-server`
+作用域：apps/backend/agent-server
 
-## Composition and lifecycle
+## 组装与 lifecycle
 
-[`langgraph.json`](../langgraph.json) exports one graph named `agent` from [`app/agent/agent.py`](../app/agent/agent.py). Importing that module loads the fixed model environment, synchronously assembles the supported kwargs, and calls `create_deep_agent(...)` once. The resulting compiled graph is reused by the Agent Server process.
+langgraph.json 从 app/agent/agent.py 导出 graph agent。import 该 module 会加载固定 model environment、同步组装支持的 kwargs，并调用一次 create_deep_agent(...)；所得 compiled graph 由 Agent Server process 复用。
 
-[`app/agent/params/`](../app/agent/params/README.md) is an adapter for official `create_deep_agent(...)` parameters. `assembly.py` is the only kwargs aggregation point; each parameter package owns the implementation for its official extension point. This package is not a product workflow router, connector framework, or separate Agent runtime.
+app/agent/params/ 是官方 create_deep_agent(...) parameter 的 adapter。assembly.py 是唯一 kwargs aggregation point；每个 parameter package 拥有对应官方 extension point 的实现。它不是 product workflow router、connector framework 或独立 Agent runtime。
 
-The assembly passes `model`, `tools`, `system_prompt`, `middleware`, `subagents`, `skills`, `memory`, `permissions`, `backend`, and `context_schema`. It does not pass a top-level `interrupt_on`. `checkpointer` and `store` are also not passed: production provisioning belongs to the LangGraph Agent Server runtime. The active `CompositeBackend` uses `StateBackend` for ordinary Agent files and read-only `FilesystemBackend` mounts for skills and memory.
+assembly 传入 model、tools、system_prompt、middleware、subagents、skills、memory、permissions、backend、context_schema；不传顶层 interrupt_on。checkpointer 与 store 也不传：production provisioning 属于 LangGraph Agent Server runtime。CompositeBackend 对普通 Agent file 使用 StateBackend，对 skill/memory 使用只读 FilesystemBackend mount。
 
-## Runtime Context and model selection
+## Runtime Context 与 model
 
-`AgentRuntimeContext` is strict, forbids extra fields, and contains exactly:
+AgentRuntimeContext 是 strict 且禁止 extra field，字段如下：
 
-| Field | Type and default | Effect |
+| 字段 | 类型与默认值 | 效果 |
 | --- | --- | --- |
-| `model` | allowed model ID or `None` | Selects the model per model call; `None` resolves to `deepseek:deepseek-v4-flash`. |
-| `reasoning_effort` | supported effort or `None` | Validated against the selected model, then bound with provider-specific arguments. |
-| `web_search_enabled` | `bool`, default `false` | Exposes the optional native `web_search` tool to the model for that runtime. |
-| `user_time_zone` | valid IANA zone or `None` | Adds current user-local time context through middleware. |
-| `approval_mode` | `manual`, `auto`, `skip`, or `None` | Overrides the approval mode for the active run when present. |
+| model | allowed model ID 或 None | 每次 model call 选择；None 解析为 deepseek:deepseek-v4-flash。 |
+| reasoning_effort | supported effort 或 None | 按 selected model 校验，再绑定 provider-specific argument。 |
+| web_search_enabled | bool，默认 false | 为该 runtime 暴露可选 native web_search tool。 |
+| user_time_zone | 有效 IANA zone 或 None | middleware 添加用户本地时间 context。 |
+| approval_mode | manual、auto、skip 或 None | 存在时覆盖 active run 的 approval mode。 |
 
-The model catalog currently allows `deepseek:deepseek-v4-flash`, `deepseek:deepseek-v4-pro`, `openai:gpt-5.6-luna`, and `openai:gpt-5.4-nano`. Unknown models and unsupported reasoning efforts fail validation; there is no silent fallback from an invalid request. `OPENAI_API_KEY` and `DEEPSEEK_API_KEY` are required when the graph module loads.
+model catalog 当前允许 deepseek:deepseek-v4-flash、deepseek:deepseek-v4-pro、openai:gpt-5.6-luna 和 openai:gpt-5.4-nano。unknown model 与 unsupported reasoning effort 会 validation failure，不作 silent fallback。graph module load 时 OPENAI_API_KEY 与 DEEPSEEK_API_KEY 均必需。
 
-## Tools, skills, memory, and subagents
+## Tool、skill、memory 与 subagent
 
-The startup `tools=` parameter contains only native LangChain tools. At present that means `web_search`, and only when `TAVILY_API_KEY` is configured; runtime middleware hides it unless `web_search_enabled=true`.
+startup tools= 仅含 native LangChain tool；当前为在 TAVILY_API_KEY 已配置时的 web_search，且 runtime middleware 会在 web_search_enabled=true 前隐藏它。runtime MCP tool 单独发现，永不复制到 startup tool list。
 
-Runtime MCP tools are discovered separately and are never copied into the startup tool list. Deep Agents skills are instruction resources mounted from `/skills/`, not callable tools. The current memory source is `/memories/AGENTS.md`; filesystem permissions deny Agent writes to both `/skills/**` and `/memories/**`.
+Deep Agents skill 是挂载于 /skills/ 的 instruction resource，不是 callable tool；memory source 是 /memories/AGENTS.md。filesystem permission 禁止 Agent 写入 /skills/** 和 /memories/**。
 
-One `knowledge-graph-researcher` subagent is registered for bounded, read-only evidence research. It isolates Neo4j retrieval and graph-query context, returns a structured `ResearchResult`, and uses its own call, retry, and deadline limits. Registration does not make Neo4j available: live use still depends on the configured local Neo4j service and provider credentials.
+已注册一个 knowledge-graph-researcher subagent，用于有边界、只读的 evidence research。它隔离 Neo4j retrieval/graph-query context，返回 structured ResearchResult，并有自己的 call/retry/deadline limit。注册不等于 Neo4j 可用；live use 仍依赖本地 Neo4j service 与 provider credential。
 
-## Runtime MCP discovery
+## Runtime MCP、approval 与测试
 
-[`runtime_mcp_config.py`](../app/agent/params/middleware/runtime_mcp_config.py) reads the ignored `.mcp.json` file and validates its official `mcpServers` object. A server key must be a stable `ci_` connector instance ID followed by 32 lowercase hexadecimal characters; `dlubal_rfem` remains a logged legacy migration key. Connections must use `http` or `sse` transport and an `http://127.0.0.1` or `http://localhost` URL. Lifecycle and credential fields such as `command`, `args`, `env`, `headers`, `auth`, and `oauth` are rejected, as are `allowedTools` and `disabledTools`.
+runtime_mcp_config.py 读取忽略的 .mcp.json 并校验官方 mcpServers object。server key 必须是稳定 ci_ connector instance ID 加 32 位小写 hexadecimal；dlubal_rfem 是 logged legacy migration key。仅接受 http://127.0.0.1 或 http://localhost 的 http/sse connection，拒绝 command、args、env、headers、auth、oauth、allowedTools 与 disabledTools。
 
-[`runtime_mcp.py`](../app/agent/params/middleware/runtime_mcp.py) uses `MultiServerMCPClient` with prefixed tool names. It discovers visible tools for a run, records their native and adapter identities plus Provider annotations, injects them for model calls, and only overrides execution for tools present in that run's registry. Connector failures are isolated; missing prefixes and name collisions fail explicitly. The registry is refreshed before an external tool call.
+runtime_mcp.py 用 MultiServerMCPClient 和 prefixed tool name 发现可见 tool，记录 native/adapter identity 与 Provider annotation，为 model call 注入 tool，并只对本 run registry 中的 tool 覆盖 execution。connector failure 隔离；prefix/name collision 显式失败；外部 tool call 前刷新 registry。Agent Server 不知 Provider command、cwd、PID、host 分配的 port 或 environment secret。
 
-The Agent Server does not know Provider commands, working directories, process IDs, ports allocated by the host, or environment secrets. It neither manages Provider processes nor derives authorization from Desktop-private state.
+ApprovalPolicyMiddleware 针对 runtime-discovered MCP call 和可信 Agent reserved action 评估 policy。manual/auto/skip 与 stored policy 选择确定 route；auto 允许带 read-only annotation 的 call，其他 MCP call 进入 review。每个 model batch 使用新的官方 HumanInTheLoopMiddleware config；仅有 approve/reject，混合 batch 只产生一个 interrupt，resume 前不执行任何 call。恢复后 final gate 校验 call ID、connector identity、tool name、registry、policy 与精确 approval resolution。
 
-## Approval and interrupt/resume
-
-`ApprovalPolicyMiddleware` evaluates runtime-discovered MCP calls and trusted Agent-owned reserved actions. Stored tool policy and the validated runtime `approval_mode` select deterministic routes; auto mode allows annotated read-only calls and reviews other MCP calls. An unavailable Store falls back to the ordinary `ask` policy, and a reviewer failure requires human approval.
-
-For each model-produced batch, the middleware builds a fresh official `HumanInTheLoopMiddleware` configuration containing only calls whose outcome is `human_required`. The only emitted decisions are `approve` and `reject`; `edit` is not supported. A mixed batch produces one official interrupt, and no call in that batch executes before resume. After resume, the final tool gate matches the call ID, connector identity, tool name, current registry, policy, evaluation, and exact approval resolution before execution. Blocked, denied, rejected, stale, ambiguous, or unavailable calls return safe tool errors.
-
-## Evidence in tests
-
-- [`test_agent_export.py`](../tests/agent/test_agent_export.py) proves module-load assembly and one compilation.
-- [`test_params.py`](../tests/agent/test_params.py) and [`test_params_package_boundaries.py`](../tests/agent/test_params_package_boundaries.py) enforce official parameter coverage, package shape, mounts, permissions, middleware ordering, and active kwargs.
-- [`test_schemas.py`](../tests/agent/test_schemas.py) enforces the exact Runtime Context fields and strict validation.
-- [`test_runtime_mcp_config.py`](../tests/agent/test_runtime_mcp_config.py) and [`test_runtime_mcp_middleware.py`](../tests/agent/test_runtime_mcp_middleware.py) enforce connection restrictions, discovery identity, run isolation, and execution boundaries.
-- [`test_approval_hitl.py`](../tests/agent/test_approval_hitl.py) and [`test_approval_hitl_integration.py`](../tests/agent/test_approval_hitl_integration.py) enforce batch `approve`/`reject` interrupts and the post-resume gate.
-- [`test_subagent_stream.py`](../tests/agent/test_subagent_stream.py) enforces the knowledge-graph subagent registration and structured response behavior.
+tests/agent 中的 export、params、schema、runtime MCP 与 approval HITL test 分别覆盖上述边界；运行完整 suite 的命令见[测试](../../../../docs/development/testing.md)。

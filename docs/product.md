@@ -1,49 +1,49 @@
-# Product
+# 产品
 
-## Product statement
+## 产品声明
 
 OpenDesign 是面向工程垂直领域的本地优先智能体工作台：把工程师的意图转化为可审查、可恢复、可验证的工程软件操作与结果。
 
-## Who it serves
+## 服务对象
 
-OpenDesign serves engineers and other technical specialists who work through domain software, standards, models, and evidence. It is intended for people who remain accountable for engineering decisions and need an agent to extend their capacity without obscuring what happened.
+OpenDesign 服务于依赖领域软件、标准、模型和证据工作的工程师及其他技术专家。使用者仍对工程决策负责，需要智能体扩展能力，但不能因此失去对过程的理解。
 
-## Problems
+## 要解决的问题
 
-- Engineering work is spread across specialist software, project context, standards, and repeated manual operations.
-- Long-running work loses intent and evidence when it is reduced to isolated prompts or opaque automation.
-- Software actions can be consequential, so speed without review, recovery, and verification is not trustworthy.
-- Each engineering domain has different vocabulary and tools, but rebuilding the whole work environment for every domain does not scale.
+- 工程工作分散在专业软件、项目上下文、标准与反复的手工操作之间。
+- 长时任务若被压缩为孤立 prompt 或不透明自动化，会丢失意图和证据。
+- 软件操作可能产生重要后果；没有审查、恢复与验证的速度并不可信。
+- 各工程领域有不同词汇和工具，但不能为每个领域重建整套工作环境。
 
-## Value
+## 价值
 
-OpenDesign provides one place to express an engineering objective, assemble the relevant context, use domain tools, supervise consequential actions, and retain evidence of the result. It aims to make complex work more continuous while keeping the engineer in control of decisions and acceptance.
+OpenDesign 提供统一位置来表达工程目标、组织相关上下文、使用领域工具、监督重要操作并保留结果证据。它追求让复杂工作连续推进，同时让工程师掌握决策与验收。
 
-## Principles
+## 原则
 
-- Local first: keep software access and sensitive project context close to the engineer whenever practical.
-- Evidence before confidence: distinguish a proposed action, an executed action, and a verified engineering result.
-- Human accountability: make consequential operations inspectable and subject to explicit control.
-- Recoverable work: preserve enough state and context to resume safely after interruption or failure.
-- Domain depth through adapters: add engineering domains without redefining the workbench around one tool.
-- Honest maturity: describe current capabilities separately from intended outcomes.
+- 本地优先：在可行时让软件访问和敏感项目上下文留在工程师身边。
+- 证据先于信心：区分建议操作、已执行操作与已验证的工程结果。
+- 人承担责任：重要操作必须可检查，并由人显式控制。
+- 工作可恢复：保留足够状态与上下文，以便中断或失败后安全恢复。
+- 通过 adapter 获得领域深度：新增工程领域时不围绕单一工具重定义工作台。
+- 如实表达成熟度：把当前能力与预期结果分开描述。
 
-## Non-goals
+## 非目标
 
-- Replacing professional engineering judgment, sign-off, or regulatory responsibility.
-- Claiming that generated text or a successful tool call proves an engineering result.
-- Becoming a universal unattended automation system for arbitrary software.
-- Defining the product around one engineering discipline, vendor, or current implementation method.
-- Centralizing every project artifact when authoritative state already belongs to an engineering system.
+- 取代专业工程判断、签字或法规责任。
+- 声称生成文本或一次成功的 tool call 就能证明工程结果。
+- 成为可对任意软件无人值守执行的通用自动化系统。
+- 围绕一个工程学科、厂商或当前实现方式定义产品。
+- 当权威状态已属于某工程系统时，集中保存所有项目制品。
 
-## Vertical-domain validation
+## 垂直领域验证
 
-Each new vertical should validate the same product loop with real domain evidence: understand intent and context, discover the available software operations, review consequential changes, execute through the authoritative system, and verify postconditions. Structural engineering with RFEM is the first validation domain, not the permanent product boundary. A second vertical should test whether the workbench's boundaries and interaction model generalize without copying the first domain's workflow.
+每个新增垂直领域都应以真实领域证据验证同一产品闭环：理解意图与上下文、发现可用软件操作、审查重要变化、通过权威系统执行，并验证后置条件。结构工程的 RFEM 是首个验证领域，不是永久产品边界。第二个领域应验证工作台的边界与交互模型能否泛化，而不是复制第一个领域的 workflow。
 
-## Success signals
+## 成功信号
 
-- Engineers can complete meaningful multi-step work while understanding which actions occurred and why.
-- Interrupted or failed work can be resumed without guessing about external state.
-- Consequential operations require appropriate review, and completed work includes verifiable postconditions.
-- A new engineering vertical can reuse the workbench while keeping its own terminology, tool contracts, and source-of-truth system.
-- Users choose the workbench for trustworthy engineering throughput, not merely for conversational output.
+- 工程师能完成有意义的多步骤工作，并理解发生了什么、为何发生。
+- 中断或失败后的工作能恢复，不必猜测外部状态。
+- 重要操作获得适当审查，完成工作包含可验证的后置条件。
+- 新工程领域能复用工作台，同时保留自身术语、tool contract 和权威系统。
+- 用户选择该工作台是因为它带来可信的工程产出，而非仅仅因为对话输出。
