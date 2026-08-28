@@ -1,128 +1,59 @@
----
-title: "MCP Providers 架构说明"
-owner: "mcp-team"
-status: "active"
-ssot_level: "secondary"
-last_updated: "2026-07-08"
----
+Last verified: 2026-08-28
 
-# MCP Providers 架构说明
+# MCP Provider architecture
 
 Scope: `apps/backend/mcp-providers`
 
-`apps/backend/mcp-providers` 存放 OpenDesign 第一方 MCP provider package。每个子目录都是一个独立 FastMCP package，用自己的 Python runtime、`pyproject.toml`、`uv.lock` 和测试维护工具实现。
+当前集合只包含 [`dlubal-rfem`](../dlubal-rfem/README.md)。它是独立 FastMCP 3.x package，通过 `python -m dlubal_rfem_mcp` 在 `127.0.0.1:<PORT>/mcp` 提供 HTTP MCP。这里描述的是已实现边界，不是未来 Provider 的静态产品模型。
 
-当前实现说明：
+## Provider 内部组成
 
-- `apps/backend/mcp-providers/dlubal-rfem` 已存在，包含 `pyproject.toml`、`uv.lock`、`dlubal_rfem_mcp/` 和 tests；进程入口是 `python -m dlubal_rfem_mcp`。
-- `dlubal_rfem_mcp.__main__` 使用 FastMCP HTTP transport，默认 host 为 `127.0.0.1`，endpoint path 为 `/mcp`，端口从 `PORT` 环境变量读取，默认 `8765`。
-- `dlubal_rfem_mcp.tools.TOOL_NAMES` 当前列出 3 个 RFEM tools：`health_check`、`inspect_rfem_api`、`run_rfem_script`。
-- RFEM provider 依赖 `dlubal.api==2.14.13`、`fastmcp>=3.0.0,<4` 和 `pydantic==2.11.7`。本机 RFEM 6.14.0013 bundled 环境可显示完整 build 版本 `2.14.13.249`；项目 lockfile 使用公开可解析的 `2.14.13`。
-- RFEM API key 只支持两类来源：OpenDesign MCP `.env` / `OPENDESIGN_ENV_FILE` 中的 `DLUBAL_RFEM_API_KEY`；以及 Dlubal 官方 `config.ini`。官方 `config.ini` 先查 `%LOCALAPPDATA%\Dlubal\api\config.ini`，再兼容旧版 `<实际 RFEM bin>\Lib\site-packages\dlubal\api\config.ini`。
-- 该 package 当前没有 `.python-version`；本仓库统一 Python 3.12.10 由 `scripts/sync-python-environments.ps1` 在创建 `.venv` 时强制。
+RFEM Provider 的请求路径是：
 
-## 当前边界
-
-MCP server 负责：
-
-- 使用 FastMCP 3.x 定义 tools、参数类型、docstring 和返回值。
-- 通过 MCP HTTP endpoint 暴露 `initialize`、`tools/list` 和 `tools/call`。
-- 管理自己连接外部产品或本地 SDK 所需的 provider 代码。
-- 在包内维护单元测试、配置测试和工具 contract 测试。
-- 对 RFEM，当前只实现官方最小闭环：API health、installed API introspection、受限脚本执行；对象 CRUD / Pydantic schema tools 已移除，不作为已完成能力。
-
-MCP server 不负责：
-
-- 启动、停止或监督自己的长期运行进程。
-- 选择哪些 tools 对用户可用。
-- 写入 Agent Server 的 graph、agent runtime 或 Deep Agents 配置。
-- 维护自研 MCP manifest、tool-contracts schema 或自定义工具协议。
-
-这些职责分别属于 Desktop Host、用户授权 UI、LangChain MCP adapter 和 FastMCP/MCP 官方协议。
-
-## 目录结构
-
-```txt
-apps/backend/mcp-providers/
-  <provider>/
-    pyproject.toml
-    uv.lock
-    <provider_python_package>/
-      __main__.py
-    tests/
+```text
+FastMCP /mcp
+  -> server.py composition root
+  -> tools.py typed MCP adapter
+  -> script_runner.py validation, single-flight and worker deadline
+  -> worker.py one-shot execution process
+  -> session.py fresh Dlubal API connection
+  -> RFEM 6
 ```
 
-RFEM provider 当前包内结构：
+- [`server.py`](../dlubal-rfem/dlubal_rfem_mcp/server.py) 创建唯一 FastMCP app，安装审计 middleware，注册 tools，并提供 Desktop 专用的可见性 route。
+- [`tools.py`](../dlubal-rfem/dlubal_rfem_mcp/tools.py) 保存三个工具的名称、说明、tags、官方 annotations 和薄适配函数。输入 schema 来自函数类型与 `Field`，`run_rfem_script` 的输出 schema 来自 Pydantic `ScriptExecutionResult`；没有第二份手写 schema 或 manifest。
+- [`lifecycle.py`](../dlubal-rfem/dlubal_rfem_mcp/lifecycle.py) 只生成无凭据、无本地路径的 Provider/RFEM 健康快照。它检查配置、安装、RFEM 进程、API 连接与执行 gate，但不启动或停止 Provider/RFEM。
+- [`session.py`](../dlubal-rfem/dlubal_rfem_mcp/session.py) 为每次 worker 调用创建 Dlubal `Application` 连接并 best-effort 关闭。连接清理失败作为 `connectionCleanupFailed` warning 返回，不覆盖已完成结果。
+- [`script_runner.py`](../dlubal-rfem/dlubal_rfem_mcp/script_runner.py) 先做 AST/input guardrail，再用 single-flight gate 启动一次性 worker。父进程执行 deadline 是 120 秒，用户 stdout 上限 262,144 bytes，worker stderr 上限 65,536 bytes；超时会 terminate/kill/reap worker。
+- [`worker.py`](../dlubal-rfem/dlubal_rfem_mcp/worker.py) 在私有子进程中加载设置、官方 Dlubal modules、fresh session 与坐标方向，再执行通过校验的代码。worker IPC 是内部实现，不是 MCP 工具。
 
-```txt
-apps/backend/mcp-providers/dlubal-rfem/
-  dlubal_rfem_mcp/
-    __main__.py
-    logging_config.py
-    server.py
-    tools.py
-    sandbox.py
-    settings.py
-    session.py
-    lifecycle.py
-    introspection/
-```
+AST/input 检查和私有 worker 是降低误用及约束输出的 guardrails，不是 OS sandbox。当前没有 worker CPU/memory quota、RFEM transaction rollback 或 calculation cancellation。
 
-当前第一方 provider：
+## Tool contract 与可见性
 
-```txt
-apps/backend/mcp-providers/dlubal-rfem
-```
+`TOOL_DEFINITIONS` 是 Provider 内部注册 metadata，不是 Agent 侧静态 schema。FastMCP 从带类型的注册函数和 Pydantic 模型导出 MCP contract；工具风险由 Provider 的 annotations 表达。当前只声明 `health_check`、`inspect_rfem_api` 和 `run_rfem_script`。
 
-## Runtime Contract
+`/opendesign/visibility/tools` 是 bearer token 保护的 Desktop 控制面 route，不属于标准 MCP tool contract。Tauri spawn Provider 时注入 `OPENDESIGN_MCP_CONTROL_TOKEN`，并通过该 route 获取快照或在当前进程中 enable/disable 工具。未配置 token 返回 503，错误 token 返回 401。禁用的工具会从 FastMCP `tools/list` 消失，Agent Server 下一次运行时发现因此不再取得它；可见性不是运行级 approval 的替代品。
 
-Desktop Host 是本地 MCP server 生命周期控制面。它为每个显式启用的 provider 选择端口、工作目录、Python 解释器和环境变量，并负责启动、停止、健康检查和进程监督。Desktop Host 不写入 Agent Server 消费的 MCP config；Agent Server 只读取自己的 `apps/backend/agent-server/.mcp.json`。
+## 跨进程责任
 
-Desktop Host 同时维护本地 stdout/stderr/lifecycle 日志环形缓冲，并通过前端插件详情页提供只读运行日志视图。这些日志属于 desktop-host 私有 runtime state，只用于诊断启动、健康检查和工具 server 输出，不写入 Agent Server config，也不成为 MCP tool schema 来源。
+| 责任 | 所有者 | 当前行为 |
+| --- | --- | --- |
+| Provider install、spawn、readiness、stop、端口与日志 | Desktop/Tauri | 只监督受审核 Provider，保持本地 process/control state。 |
+| Agent MCP connection config | Desktop/Tauri 写，Agent Server 读 | Tauri 把稳定 connector instance ID 和校验后的 `127.0.0.1` endpoint 原子写入 `apps/backend/agent-server/.mcp.json`。 |
+| 工具 schema、tags、annotations、软件 API error | Provider | 通过 FastMCP 暴露，不复制到 Desktop 或 Agent。 |
+| 工具发现、命名、run-scoped registry、approval/HITL | Agent Server | 从 `.mcp.json` 建立官方 MCP client，在运行时调用 `tools/list` / `tools/call`。 |
+| RFEM 模型及外部状态 | RFEM 6 | Provider 必须查询真实软件；其他层不得维护权威副本。 |
 
-Agent 侧 MCP client 由 runtime MCP middleware 构造；当前只接受 `apps/backend/agent-server/.mcp.json` 中声明的本地 loopback `http` / `sse` endpoint，并通过 LangChain MCP adapter 加载 tools。在任一路径下，Agent Server 都不读取 MCP server 的本地进程参数、运行日志，也不从本地文件复制工具 schema。
+Desktop 不定义工具 schema，Agent Server 不读取 Provider command、cwd、env、PID 或日志，Provider 不拥有 LangGraph checkpoint、thread、run、interrupt/resume 或 OpenDesign 业务数据。当前 Tauri runtime registry 仍专用于第一方 RFEM Provider；这不等于 Agent Server 存在静态 RFEM 工具列表。
 
-## FastMCP Rules
+## 错误归属
 
-- 新 server 必须使用 FastMCP 3.x。
-- HTTP endpoint 默认使用 `/mcp`。
-- 工具 schema 来自 FastMCP 对 type hints、Pydantic model 和 docstring 的官方解析。
-- 工具发现以运行中 server 的 MCP `tools/list` 为准。
-- 工具调用以 MCP `tools/call` 为准。
-- 不新增 `manifest.json`、`tool-contracts` 或自研 adapter schema。
+- FastMCP/MCP 负责输入和协议错误。
+- Provider 负责 RFEM 配置、连接、API inspection、脚本、worker 和清理错误，并只隐藏不安全的内部细节。
+- Tauri 负责安装、进程、端口、健康与配置写入错误。
+- Agent Server 负责发现、名称冲突、approval、interrupt/resume 和 tool-run 状态。
 
-## Development Flow
+不要把这些错误压成跨层通用状态；恢复前先向实际拥有状态的一层重新查询。
 
-新增 provider 时：
-
-1. 在 `apps/backend/mcp-providers/<provider>` 下创建独立 uv project。
-2. 在 `pyproject.toml` 中声明 `fastmcp>=3.0.0,<4` 和 provider SDK 依赖。
-3. 提供 `uv.lock`，并按仓库 Python 版本策略固定或同步 Python runtime。
-4. 在 provider package 内提供 `__main__.py`，通过 `python -m <provider_python_package>` 启动 FastMCP HTTP server，并使用 `/mcp` path。
-5. 在包内测试 FastMCP app 的 tool list 和关键 tool call。
-6. 在 Desktop Host 中添加 lifecycle adapter，负责 install preflight、launch spec、health spec 和 server id。
-7. 更新本文件、`agent-harness-contract.md`、Desktop Host 架构文档和开发测试文档。
-
-RFEM provider 的本地验证：
-
-```powershell
-cd D:\AI\Opendesign\apps\backend\mcp-providers\dlubal-rfem
-uv run --extra test python -m pytest -q
-```
-
-Desktop Host lifecycle 验证：
-
-```powershell
-cd D:\AI\Opendesign\apps\desktop\src-tauri
-cargo test --test rfem_runtime_tests --test mcp_command_tests --test plugin_catalog_tests
-```
-
-## Packaging Policy
-
-`apps/backend/mcp-providers` 虽然位于 `apps`，但每个 provider 仍然是独立 Python package。它不是 `apps/backend/agent-server` 的 dependency，也不共享 Agent Server 的 `.venv`、lockfile 或 LangGraph/Deep Agents 依赖。
-
-这个布局表达的是产品边界：MCP provider package 是 OpenDesign 本地应用能力的一部分，由 Desktop Host 管理生命周期，由 Agent Server 通过官方 MCP client config 消费。
-
-## RFEM hardening implementation (2026-07)
-
-RFEM provider 的 `run_rfem_script` 已是一次调用一个 private worker 的深模块：120 秒 parent deadline、262,144-byte user stdout、65,536-byte worker stderr、fresh RFEM session、orientation fail-closed 和 best-effort cleanup warning 均由 provider 内部实现。MCP contract 仍只有 FastMCP 三个工具；success 使用 text + structured result，domain failure 使用 MCP error。health 是只读诊断，不能代替 Tauri readiness。未实现 worker CPU/memory quota、RFEM rollback 或 calculation cancellation。
+系统级事实见 [`docs/architecture/overview.md`](../../../../docs/architecture/overview.md)。
