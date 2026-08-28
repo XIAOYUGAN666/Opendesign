@@ -122,6 +122,7 @@ OpenDesign 不设置一篇包揽所有问题的“总事实文档”。每类问
 ```text
 README.md
 AGENTS.md
+.graphifyignore
 docs/
 ├── README.md
 ├── product.md
@@ -372,7 +373,7 @@ ADR 使用 Context、Decision、Consequences、Status 的精简结构；模板�
 - 从 Git 索引移除当前 `graphify-out` 内容并加入忽略规则。
 - 旧产物可从 Git 历史恢复，因此不建立备份目录。
 - 清除旧输出后，从当前代码重新生成本地缓存。
-- 生成时排除 `.agents`、`.codex`、`.superpowers`、历史 Spec/Plan、构建产物、虚拟环境、依赖目录和其他生成物。
+- 使用仓库级 `.graphifyignore` 排除 `.agents`、`.codex`、`.superpowers`、历史 Spec/Plan、构建产物、虚拟环境、依赖目录和其他生成物；`.gitignore` 只负责阻止生成结果重新进入 Git。
 - Graphify 仅用于导航和发现候选关系；任何结论必须回到源码、配置或测试验证。
 - 文档检查必须确保 `git ls-files graphify-out` 无输出。
 
@@ -431,7 +432,7 @@ ADR 使用 Context、Decision、Consequences、Status 的精简结构；模板�
 
 - 根 README 和 AGENTS。
 - 本设计覆盖的文档目录、模块 AGENTS 和近代码 README。
-- `.gitignore`。
+- `.gitignore` 与 `.graphifyignore`。
 - `scripts/check-docs.ps1`。
 - `scripts/smoke-mainline-local.ps1` 的文档检查入口。
 - `graphify-out` 的 Git 跟踪状态。
