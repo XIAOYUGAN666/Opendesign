@@ -82,6 +82,11 @@ $env:TEMP = $pytestTmp
 $env:PYTEST_DEBUG_TEMPROOT = $pytestTmp
 $env:PYTEST_ADDOPTS = "-p no:cacheprovider"
 
+Invoke-Step "documentation governance" {
+  pwsh -NoProfile -File (Join-Path $root "scripts\check-docs.ps1") -RepositoryRoot $root
+  Assert-LastNativeCommand "documentation governance"
+}
+
 Invoke-Step "agent-server" {
   Push-Location (Join-Path $root "apps\backend\agent-server")
   try {

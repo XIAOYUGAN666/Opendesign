@@ -10,10 +10,10 @@ It does not install, start, stop, or supervise MCP Provider processes. Those lif
 
 ## Run
 
-Use this project's own `uv` environment. Repository policy is Python 3.12.10.
+From the repository root, enter this project and use its own `uv` environment. Repository policy is Python 3.12.10.
 
 ```powershell
-cd D:\AI\Opendesign\apps\backend\agent-server
+cd apps/backend/agent-server
 uv sync
 Copy-Item .env.example .env
 uv run langgraph dev --no-browser --host 127.0.0.1 --port 2024
