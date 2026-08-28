@@ -67,15 +67,21 @@ Agent runtime MCP discovery cannot list RFEM tools, or `.mcp.json` points to a l
 
 **Check**
 
-Compare the Provider process's `PORT` with the URL under `mcpServers` in `apps/backend/agent-server/.mcp.json`, then test the declared port:
+List the configured MCP URLs, identify the RFEM connector entry, and test the host and port derived from that exact URL:
 
 ```powershell
 $OpenDesignRoot = git rev-parse --show-toplevel
-Get-Content (Join-Path $OpenDesignRoot 'apps\backend\agent-server\.mcp.json')
-Test-NetConnection 127.0.0.1 -Port 8765
+$McpConfigPath = Join-Path $OpenDesignRoot 'apps\backend\agent-server\.mcp.json'
+$McpServers = (Get-Content $McpConfigPath -Raw | ConvertFrom-Json).mcpServers
+$McpServers.PSObject.Properties | ForEach-Object {
+    [pscustomobject]@{ ConnectorId = $_.Name; Url = $_.Value.url }
+} | Format-Table
+$RfemMcpUrl = Read-Host 'Paste the RFEM MCP URL shown above'
+$RfemMcpUri = [uri]$RfemMcpUrl
+Test-NetConnection -ComputerName $RfemMcpUri.Host -Port $RfemMcpUri.Port
 ```
 
-The Provider MCP port defaults to `8765`. Do not confuse it with `DLUBAL_RFEM_API_PORT`, which defaults to `9000` and addresses the RFEM application API.
+For a manually started process, compare that derived port with the `PORT` value used at launch. The Provider uses MCP port `8765` only when `PORT` is not set. Do not confuse it with `DLUBAL_RFEM_API_PORT`, which defaults to `9000` and addresses the RFEM application API.
 
 **Next action**
 
