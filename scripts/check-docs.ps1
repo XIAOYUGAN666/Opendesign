@@ -1,0 +1,197 @@
+param(
+  [Parameter()]
+  [string] $RepositoryRoot = (Split-Path -Parent $PSScriptRoot)
+)
+
+$ErrorActionPreference = "Stop"
+$root = [System.IO.Path]::GetFullPath($RepositoryRoot)
+$violations = [System.Collections.Generic.List[string]]::new()
+
+$requiredDocuments = @(
+  "README.md",
+  "AGENTS.md",
+  "docs/README.md",
+  "docs/product.md",
+  "docs/status.md",
+  "docs/roadmap.md",
+  "docs/CHANGELOG.md",
+  "docs/architecture/overview.md",
+  "docs/architecture/adr/README.md",
+  "docs/architecture/adr/0001-separate-desktop-agent-and-provider-runtime-boundaries.md",
+  "docs/architecture/adr/0002-use-runtime-mcp-discovery-and-provider-owned-schemas.md",
+  "docs/development/setup.md",
+  "docs/development/testing.md",
+  "docs/development/troubleshooting.md",
+  "apps/desktop/AGENTS.md",
+  "apps/desktop/docs/README.md",
+  "apps/desktop/docs/architecture.md",
+  "apps/desktop/docs/design-system.md",
+  "apps/backend/agent-server/AGENTS.md",
+  "apps/backend/agent-server/docs/README.md",
+  "apps/backend/agent-server/docs/architecture.md",
+  "apps/backend/agent-server/app/agent/params/README.md",
+  "apps/backend/mcp-providers/AGENTS.md",
+  "apps/backend/mcp-providers/docs/README.md",
+  "apps/backend/mcp-providers/docs/architecture.md",
+  "apps/backend/mcp-providers/dlubal-rfem/README.md"
+)
+
+function Get-RepositoryPath {
+  param([string] $Path)
+  return $Path.Replace('\', '/').TrimStart('./')
+}
+
+function Add-Violation {
+  param([string] $Message)
+  $violations.Add($Message)
+}
+
+function Test-PathWithinRoot {
+  param([string] $Path)
+  $fullPath = [System.IO.Path]::GetFullPath($Path)
+  $rootWithSeparator = $root.TrimEnd([System.IO.Path]::DirectorySeparatorChar, [System.IO.Path]::AltDirectorySeparatorChar) + [System.IO.Path]::DirectorySeparatorChar
+  return $fullPath.StartsWith($rootWithSeparator, [System.StringComparison]::OrdinalIgnoreCase) -or $fullPath -eq $root
+}
+
+foreach ($document in $requiredDocuments) {
+  if (-not (Test-Path -LiteralPath (Join-Path $root $document) -PathType Leaf)) {
+    Add-Violation "required document missing: $document"
+  }
+}
+
+foreach ($directory in @("docs/_archive", "docs/templates")) {
+  if (Test-Path -LiteralPath (Join-Path $root $directory)) {
+    Add-Violation "forbidden documentation directory: $directory"
+  }
+}
+
+$governedDirectories = @(
+  "docs",
+  "apps/desktop/docs",
+  "apps/backend/agent-server/docs",
+  "apps/backend/mcp-providers/docs"
+)
+$explicitNearCodeReadmes = @(
+  "apps/backend/agent-server/app/agent/params/README.md",
+  "apps/backend/mcp-providers/dlubal-rfem/README.md"
+)
+$discoveredDocuments = [System.Collections.Generic.List[string]]::new()
+foreach ($directory in $governedDirectories) {
+  $directoryPath = Join-Path $root $directory
+  if (Test-Path -LiteralPath $directoryPath -PathType Container) {
+    Get-ChildItem -LiteralPath $directoryPath -Filter '*.md' -File -Recurse | ForEach-Object {
+      $relativePath = Get-RepositoryPath $_.FullName.Substring($root.Length)
+      if ($relativePath -notlike 'docs/superpowers/*') {
+        $discoveredDocuments.Add($relativePath)
+      }
+    }
+  }
+}
+foreach ($document in $explicitNearCodeReadmes) {
+  if (Test-Path -LiteralPath (Join-Path $root $document) -PathType Leaf) {
+    $discoveredDocuments.Add($document)
+  }
+}
+foreach ($document in $discoveredDocuments | Sort-Object -Unique) {
+  if ($requiredDocuments -notcontains $document) {
+    Add-Violation "unregistered permanent document: $document"
+  }
+}
+
+$statusLabels = @("已实现并接通", "已实现但未接通", "部分实现", "未实现")
+$statusPath = Join-Path $root "docs/status.md"
+if (Test-Path -LiteralPath $statusPath -PathType Leaf) {
+  $statusContent = Get-Content -LiteralPath $statusPath -Raw
+  foreach ($label in $statusLabels) {
+    if (-not $statusContent.Contains($label)) {
+      Add-Violation "required status label missing: $label"
+    }
+  }
+}
+
+$docsReadmePath = Join-Path $root "docs/README.md"
+if (Test-Path -LiteralPath $docsReadmePath -PathType Leaf) {
+  $docsReadmeContent = Get-Content -LiteralPath $docsReadmePath -Raw
+  foreach ($document in $requiredDocuments | Where-Object { $_ -notmatch '.+/AGENTS\.md$' }) {
+    if (-not $docsReadmeContent.Contains($document)) {
+      Add-Violation "permanent document not named in docs/README.md: $document"
+    }
+  }
+}
+
+$rootAgentsPath = Join-Path $root "AGENTS.md"
+if (Test-Path -LiteralPath $rootAgentsPath -PathType Leaf) {
+  $rootAgentsContent = Get-Content -LiteralPath $rootAgentsPath -Raw
+  foreach ($document in $requiredDocuments | Where-Object { $_ -match '(^|/)AGENTS\.md$' -and $_ -ne 'AGENTS.md' }) {
+    if (-not $rootAgentsContent.Contains($document)) {
+      Add-Violation "scoped AGENTS file not named in root AGENTS.md: $document"
+    }
+  }
+}
+
+foreach ($scopedAgents in $requiredDocuments | Where-Object { $_ -match '(^|/)AGENTS\.md$' -and $_ -ne 'AGENTS.md' }) {
+  $scopedAgentsPath = Join-Path $root $scopedAgents
+  if ((Test-Path -LiteralPath $rootAgentsPath -PathType Leaf) -and (Test-Path -LiteralPath $scopedAgentsPath -PathType Leaf)) {
+    $instructionBytes = [System.Text.Encoding]::UTF8.GetByteCount((Get-Content -LiteralPath $rootAgentsPath -Raw)) + [System.Text.Encoding]::UTF8.GetByteCount((Get-Content -LiteralPath $scopedAgentsPath -Raw))
+    if ($instructionBytes -ge 32768) {
+      Add-Violation "AGENTS instruction chain exceeds 32767 UTF-8 bytes: AGENTS.md + $scopedAgents ($instructionBytes bytes)"
+    }
+  }
+}
+
+foreach ($document in $requiredDocuments) {
+  $documentPath = Join-Path $root $document
+  if (-not (Test-Path -LiteralPath $documentPath -PathType Leaf)) {
+    continue
+  }
+
+  $content = Get-Content -LiteralPath $documentPath -Raw
+  if ($content -match 'apps/(desktop-host|agent-server)') {
+    Add-Violation "obsolete repository path: $document"
+  }
+
+  $lineCount = (Get-Content -LiteralPath $documentPath).Count
+  if ($lineCount -gt 300) {
+    Write-Host "WARNING: review long document: $document ($lineCount lines)"
+  }
+
+  foreach ($match in [regex]::Matches($content, '!?(?:\[[^\]]*\])\((?<target>[^)\s]+)(?:\s+[^)]*)?\)')) {
+    $target = $match.Groups['target'].Value.Trim('<', '>')
+    $target = $target -replace '#.*$', ''
+    if ([string]::IsNullOrWhiteSpace($target) -or $target.StartsWith('#') -or $target -match '^(https?|mailto):') {
+      continue
+    }
+    if ($target -match '^(file:///|[A-Za-z]:[\\/])' -or $target -match '(?i)(^|[\\/])users[\\/]') {
+      Add-Violation "non-portable local path: $document -> $target"
+      continue
+    }
+    $resolvedTarget = [System.IO.Path]::GetFullPath((Join-Path (Split-Path -Parent $documentPath) $target))
+    if (-not (Test-PathWithinRoot $resolvedTarget) -or -not (Test-Path -LiteralPath $resolvedTarget)) {
+      Add-Violation "broken local link: $document -> $target"
+    }
+  }
+}
+
+if (Test-Path -LiteralPath (Join-Path $root '.git')) {
+  $graphifyFiles = & git -C $root ls-files -- graphify-out 2>$null
+  if ($LASTEXITCODE -eq 0 -and @($graphifyFiles).Count -gt 0) {
+    foreach ($file in $graphifyFiles) {
+      Add-Violation "tracked graphify output: $file"
+    }
+  }
+
+  $superpowersDocuments = & git -C $root ls-files -- docs/superpowers 2>$null | Where-Object { $_ -match '\.md$' }
+  if ($LASTEXITCODE -eq 0 -and @($superpowersDocuments).Count -gt 0) {
+    Write-Host "REMINDER: tracked docs/superpowers Markdown records active task work."
+  }
+}
+
+if ($violations.Count -gt 0) {
+  $violations | Sort-Object -Unique | ForEach-Object {
+    [Console]::Error.WriteLine("ERROR: $_")
+  }
+  exit 1
+}
+
+Write-Host "Documentation checks passed."
+exit 0

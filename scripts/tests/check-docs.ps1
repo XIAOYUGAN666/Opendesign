@@ -1,0 +1,123 @@
+$ErrorActionPreference = "Stop"
+
+$repositoryRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$checker = Join-Path $repositoryRoot "scripts\check-docs.ps1"
+$temporaryRoots = [System.Collections.Generic.List[string]]::new()
+$passedCases = 0
+
+function Assert-Equal {
+  param([object] $Actual, [object] $Expected, [string] $Message)
+  if ($Actual -ne $Expected) {
+    throw "$Message Expected '$Expected', got '$Actual'."
+  }
+}
+
+function Assert-Contains {
+  param([string] $Actual, [string] $Expected, [string] $Message)
+  if (-not $Actual.Contains($Expected)) {
+    throw "$Message Expected output to contain '$Expected'. Output: $Actual"
+  }
+}
+
+function Invoke-Checker {
+  param([string] $FixtureRoot)
+  $output = & pwsh -NoProfile -File $checker -RepositoryRoot $FixtureRoot 2>&1 | Out-String
+  [pscustomobject]@{ ExitCode = $LASTEXITCODE; Output = $output }
+}
+
+$requiredDocuments = @(
+  "README.md", "AGENTS.md", "docs/README.md", "docs/product.md", "docs/status.md", "docs/roadmap.md", "docs/CHANGELOG.md",
+  "docs/architecture/overview.md", "docs/architecture/adr/README.md",
+  "docs/architecture/adr/0001-separate-desktop-agent-and-provider-runtime-boundaries.md",
+  "docs/architecture/adr/0002-use-runtime-mcp-discovery-and-provider-owned-schemas.md",
+  "docs/development/setup.md", "docs/development/testing.md", "docs/development/troubleshooting.md", "apps/desktop/AGENTS.md",
+  "apps/desktop/docs/README.md", "apps/desktop/docs/architecture.md", "apps/desktop/docs/design-system.md", "apps/backend/agent-server/AGENTS.md",
+  "apps/backend/agent-server/docs/README.md", "apps/backend/agent-server/docs/architecture.md", "apps/backend/agent-server/app/agent/params/README.md",
+  "apps/backend/mcp-providers/AGENTS.md", "apps/backend/mcp-providers/docs/README.md", "apps/backend/mcp-providers/docs/architecture.md",
+  "apps/backend/mcp-providers/dlubal-rfem/README.md"
+)
+
+function New-ValidFixture {
+  $fixtureRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("opendesign-doc-check-" + [guid]::NewGuid().ToString())
+  $temporaryRoots.Add($fixtureRoot)
+  New-Item -ItemType Directory -Path $fixtureRoot | Out-Null
+
+  foreach ($document in $requiredDocuments) {
+    $path = Join-Path $fixtureRoot $document
+    New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force | Out-Null
+    Set-Content -LiteralPath $path -Value "# $document" -NoNewline
+  }
+
+  Set-Content -LiteralPath (Join-Path $fixtureRoot "docs/status.md") -Value @(
+    "已实现并接通", "已实现但未接通", "部分实现", "未实现"
+  )
+
+  $portableLinks = foreach ($document in $requiredDocuments | Where-Object { $_ -notmatch '.+/AGENTS\.md$' }) {
+    $from = [Uri]((Join-Path $fixtureRoot "docs/README.md").Replace('\', '/'))
+    $to = [Uri]((Join-Path $fixtureRoot $document).Replace('\', '/'))
+    "[$document]($($from.MakeRelativeUri($to).ToString()))"
+  }
+  Set-Content -LiteralPath (Join-Path $fixtureRoot "docs/README.md") -Value $portableLinks
+
+  $agents = $requiredDocuments | Where-Object { $_ -match '(^|/)AGENTS\.md$' }
+  Set-Content -LiteralPath (Join-Path $fixtureRoot "AGENTS.md") -Value ($agents -join "`n")
+  & git -C $fixtureRoot init --quiet
+  return [System.IO.Path]::GetFullPath($fixtureRoot)
+}
+
+function Test-Case {
+  param([string] $Name, [scriptblock] $Action)
+  & $Action
+  $script:passedCases++
+  Write-Host "PASS: $Name"
+}
+
+try {
+  Test-Case "valid fixture" {
+    $result = Invoke-Checker (New-ValidFixture)
+    Assert-Equal $result.ExitCode 0 "Valid fixture exit code."
+    Assert-Contains $result.Output "Documentation checks passed." "Valid fixture output."
+  }
+  Test-Case "broken local link" {
+    $root = New-ValidFixture; Add-Content (Join-Path $root "docs/product.md") "[missing](missing.md)"
+    $result = Invoke-Checker $root; Assert-Equal $result.ExitCode 1 "Broken link exit code."; Assert-Contains $result.Output "broken local link" "Broken link output."
+  }
+  Test-Case "non-portable file URI" {
+    $root = New-ValidFixture; Add-Content (Join-Path $root "docs/product.md") "[private](file:///D:/private/doc.md)"
+    $result = Invoke-Checker $root; Assert-Equal $result.ExitCode 1 "File URI exit code."; Assert-Contains $result.Output "non-portable local path" "File URI output."
+  }
+  Test-Case "tracked graphify output" {
+    $root = New-ValidFixture; New-Item -ItemType Directory -Path (Join-Path $root "graphify-out") | Out-Null; Set-Content (Join-Path $root "graphify-out/graph.json") "{}"; & git -C $root add -f -- graphify-out/graph.json
+    $result = Invoke-Checker $root; Assert-Equal $result.ExitCode 1 "Graphify exit code."; Assert-Contains $result.Output "tracked graphify output" "Graphify output."
+  }
+  Test-Case "AGENTS instruction chain budget" {
+    $root = New-ValidFixture; Set-Content -LiteralPath (Join-Path $root "AGENTS.md") -Value ("x" * 33000) -NoNewline
+    $result = Invoke-Checker $root; Assert-Equal $result.ExitCode 1 "AGENTS budget exit code."; Assert-Contains $result.Output "AGENTS instruction chain" "AGENTS budget output."
+  }
+  Test-Case "forbidden documentation directory" {
+    $root = New-ValidFixture; New-Item -ItemType Directory -Path (Join-Path $root "docs/_archive") | Out-Null; Set-Content (Join-Path $root "docs/_archive/README.md") "old"
+    $result = Invoke-Checker $root; Assert-Equal $result.ExitCode 1 "Forbidden directory exit code."; Assert-Contains $result.Output "forbidden documentation directory" "Forbidden directory output."
+  }
+  Test-Case "required document missing" {
+    $root = New-ValidFixture; Remove-Item -LiteralPath (Join-Path $root "docs/product.md")
+    $result = Invoke-Checker $root; Assert-Equal $result.ExitCode 1 "Missing document exit code."; Assert-Contains $result.Output "required document missing" "Missing document output."
+  }
+  Test-Case "long document warning" {
+    $root = New-ValidFixture; Set-Content -LiteralPath (Join-Path $root "docs/product.md") -Value (1..301 | ForEach-Object { "line $_" })
+    $result = Invoke-Checker $root; Assert-Equal $result.ExitCode 0 "Long document exit code."; Assert-Contains $result.Output "WARNING: review long document" "Long document output."
+  }
+  Test-Case "unregistered permanent document" {
+    $root = New-ValidFixture; Set-Content -LiteralPath (Join-Path $root "docs/unregistered.md") -Value "# Unregistered"
+    $result = Invoke-Checker $root; Assert-Equal $result.ExitCode 1 "Unregistered document exit code."; Assert-Contains $result.Output "unregistered permanent document" "Unregistered document output."
+  }
+  Write-Host "All $passedCases passed cases."
+}
+finally {
+  $tempPath = [System.IO.Path]::GetTempPath()
+  foreach ($temporaryRoot in $temporaryRoots) {
+    $resolved = [System.IO.Path]::GetFullPath($temporaryRoot)
+    if ($resolved.StartsWith($tempPath, [System.StringComparison]::OrdinalIgnoreCase) -and (Test-Path -LiteralPath $resolved)) {
+      Remove-Item -Recurse -Force -LiteralPath $resolved
+    }
+  }
+}
