@@ -1,22 +1,33 @@
----
-title: "架构决策记录 (ADR) 索引"
-owner: "architecture-team"
-status: "active"
-ssot_level: "secondary"
-last_updated: "2026-08-06"
----
-
 # Architecture Decision Records (ADR)
 
-本目录记录 OpenDesign 项目重大技术与架构决策的演进历史。
+This directory records durable architecture decisions. An ADR explains why a boundary or integration rule exists; it does not replace the current architecture description or turn a current implementation detail into product positioning.
 
-## ADR 列表
+## Statuses
 
-| 编号 | 标题 | 状态 | 决策日期 | 关联模板 |
-|---|---|---|---|---|
-| - | 暂无记录 | - | - | [adr-template.md](file:///d:/AI/Opendesign/docs/templates/adr-template.md) |
+- `Proposed`: under review and not yet an adopted constraint.
+- `Accepted`: adopted and expected to guide implementation until superseded.
+- `Superseded`: replaced by a later ADR; the replacement must be linked.
+- `Rejected`: considered and explicitly not adopted.
 
-## 编写规则
+## Template
 
-1. 当发生涉及跨层架构、底层框架选型、通信协议变更等重大设计变更时，必须使用 [adr-template.md](file:///d:/AI/Opendesign/docs/templates/adr-template.md) 新建 ADR。
-2. 每一个 ADR 应当保持不可变（Immutable），若决策被新方案替代，应当新建 ADR 并将原 ADR 标记为 `Superseded`。
+Every ADR uses these four sections:
+
+```markdown
+# ADR NNNN: Decision title
+
+## Context
+
+## Decision
+
+## Consequences
+
+## Status
+```
+
+Record both benefits and costs under `Consequences`. Once accepted, keep the decision record immutable except for status and replacement links. A changed decision receives a new ADR.
+
+## Accepted decisions
+
+- [ADR 0001: Separate Desktop, Agent, and Provider runtime boundaries](0001-separate-desktop-agent-and-provider-runtime-boundaries.md) — Accepted, 2026-08-28.
+- [ADR 0002: Use runtime MCP discovery and Provider-owned schemas](0002-use-runtime-mcp-discovery-and-provider-owned-schemas.md) — Accepted, 2026-08-28.
