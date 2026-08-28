@@ -2,7 +2,7 @@
 
 Last verified: 2026-08-28
 
-This document describes the runtime that exists in the repository at the verification date. Product direction is defined separately in `docs/PRODUCT_POSITIONING.md`; planned containers and capabilities are not current architecture.
+This document describes the runtime that exists in the repository at the verification date. Product direction is defined separately in [Product](../product.md); planned containers and capabilities are not current architecture.
 
 ## System context
 

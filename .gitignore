@@ -48,3 +48,6 @@ Thumbs.db
 *.swp
 .vscode/
 .idea/
+
+# Generated knowledge graph cache
+graphify-out/
