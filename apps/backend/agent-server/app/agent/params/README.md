@@ -1,70 +1,41 @@
-# params Directory Maintenance
+# `create_deep_agent(...)` parameter adapters
 
-`params/` adapts project configuration to Deep Agents `create_deep_agent(...)`
-keyword arguments. Top-level directories intentionally mirror official
-parameter names so `assembly.py` can collect each parameter value without
-embedding provider, tool, middleware, or prompt logic.
+Last verified: 2026-08-28
 
-## Principles
+`app/agent/params/` maps OpenDesign's current Agent configuration onto official Deep Agents `create_deep_agent(...)` keyword arguments. [`assembly.py`](assembly.py) only collects factory outputs, and [`coverage.py`](coverage.py) is the executable inventory of the official signature and current ownership. This package is not a product workflow router, domain selector, connector framework, or custom runtime.
 
-- Keep top-level directories aligned with `create_deep_agent(...)` parameters.
-- Keep `assembly.py` limited to collecting factory outputs and assembling the
-  final kwargs dictionary.
-- Keep every `__init__.py` as a package facade and public API re-export only.
-- Use `factory.py` as the standard exit point for enabled parameter
-  directories.
-- Split files by independently understandable and replaceable components.
-- Leave unused parameter directories as empty facades until they are enabled.
-- Prefer official LangChain, LangGraph, and Deep Agents extension points.
+## Coverage groups
 
-## Directory Shapes
+The names and status below are defined by `PARAMETER_COVERAGE` in `coverage.py`.
 
-| Parameter type | Examples | Shape |
+| Status | Parameters | Meaning |
 | --- | --- | --- |
-| Single value | `name`, `debug`, `cache` | `factory.py` when enabled; empty facade otherwise |
-| Schema | `context_schema`, `state_schema` | `schema.py` plus facade re-export when enabled |
-| Lists or registries | `middleware`, `tools`, `subagents`, `skills`, `permissions` | `factory.py` plus component files |
-| State resources | `backend`, `checkpointer`, `store`, `cache` | `factory.py` plus official implementation adapters |
-| Policy text | `system_prompt`, `interrupt_on`, `permissions` | `prompt.py` or `policy.py` plus `factory.py` |
-| Models | `model` | `types.py`, `catalog.py`, `selection.py`, `factory.py` |
+| `active` | `model`, `tools`, `system_prompt`, `middleware`, `subagents`, `skills`, `memory`, `permissions`, `backend`, `context_schema` | `assembly.py` passes values produced by the owning adapters. These names make up `ACTIVE_CREATE_DEEP_AGENT_PARAM_NAMES`. |
+| `omitted_default` | `interrupt_on`, `response_format`, `state_schema`, `debug`, `name`, `cache` | Assembly deliberately omits them and relies on official behavior. Dynamic per-batch approval makes a static top-level `interrupt_on` unsafe; approval middleware contributes its own state schema. |
+| `runtime_owned` | `checkpointer`, `store` | LangGraph Agent Server owns production provisioning; application assembly does not pass either value. |
 
-## `__init__.py` Rules
+`validate_assembled_params(...)` rejects unknown, missing-active, or unexpected kwargs. The root package mirrors all 18 official parameter names; only `__init__.py`, `assembly.py`, `coverage.py`, this README, and those parameter directories belong at the root.
 
-Allowed:
+## Maintenance rules
 
-- Module docstring.
-- `from __future__ import annotations`.
-- Explicit imports from concrete `app.agent.params.*` modules.
-- `__all__ = [...]`.
+- Keep new behavior within an official parameter extension point. Do not add a parallel configuration model, streaming protocol, state machine, workflow router, or Provider lifecycle layer.
+- Keep `assembly.py` synchronous and limited to kwargs collection and validation.
+- Keep parameter `__init__.py` files as import-only facades. Put schemas, policy, factories, and implementation details in concrete modules.
+- Prefer official LangChain, LangGraph, Deep Agents, and `langchain-mcp-adapters` abstractions.
+- Keep runtime MCP discovery in middleware. Do not statically register Provider tools, import Provider Python packages, or accept process commands and credentials through Agent configuration.
+- Leave checkpoint and Store lifecycle to the Agent Server runtime. Middleware may consume `runtime.store`; it must fail closed when the Store is unavailable.
+- Keep mounted `/skills/` and `/memories/` resources read-only to the Agent.
 
-Forbidden:
+## Enforced boundaries
 
-- Function or class definitions.
-- Dataclass or Pydantic schema definitions.
-- Business constants, prompts, policies, or provider tables.
-- Factory logic, path calculations, environment reads, model initialization, or
-  tool loading.
+- [`tests/agent/test_params.py`](../../../tests/agent/test_params.py) checks the official 18-name coverage, exact active kwargs, middleware order, runtime-owned omissions, backend mounts, permissions, and registered subagent.
+- [`tests/agent/test_params_package_boundaries.py`](../../../tests/agent/test_params_package_boundaries.py) checks facade-only `__init__.py` files and public imports.
+- [`tests/agent/test_agent_export.py`](../../../tests/agent/test_agent_export.py) checks that the module assembles and compiles the graph once at import.
+- [`tests/test_langgraph_config.py`](../../../tests/test_langgraph_config.py) checks that `langgraph.json` exports only `app/agent/agent.py:agent`.
+- [`tests/agent/test_schemas.py`](../../../tests/agent/test_schemas.py) checks the exact strict Runtime Context contract.
 
-Example:
+Run the focused boundary suite from `apps/backend/agent-server`:
 
-```python
-from __future__ import annotations
-
-from app.agent.params.middleware.factory import create_middleware_param
-
-__all__ = ["create_middleware_param"]
+```powershell
+uv run python -m pytest -q tests/agent/test_params.py tests/agent/test_params_package_boundaries.py tests/agent/test_agent_export.py tests/test_langgraph_config.py tests/agent/test_schemas.py
 ```
-
-## Extension Checklist
-
-- Confirm the new capability maps to an official `create_deep_agent(...)`
-  parameter.
-- Put implementation logic in a concrete module, not in `__init__.py`.
-- Add or update the directory `factory.py` when a final parameter value is
-  produced.
-- Avoid reverse imports from facades inside implementation modules.
-- Prefer official framework abstractions over custom agent runtime, streaming,
-  tool, persistence, or model-routing protocols.
-- Add focused tests for the parameter value and any public facade import.
-- Do not add server-side runtime model fallback. Missing, invalid, or disabled
-  runtime model selections must fail fast.
