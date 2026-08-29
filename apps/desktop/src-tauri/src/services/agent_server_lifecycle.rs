@@ -347,6 +347,7 @@ struct LifecycleInner<C> {
     owned: Option<Arc<Mutex<C>>>,
     inflight: Option<watch::Sender<bool>>,
     event_sink: Option<LifecycleEventSink>,
+    events_closed: bool,
     #[cfg(test)]
     transition_phases: Vec<&'static str>,
 }
@@ -387,6 +388,7 @@ where
                 owned: None,
                 inflight: None,
                 event_sink: None,
+                events_closed: false,
                 #[cfg(test)]
                 transition_phases: vec!["stopped"],
             }),
@@ -421,7 +423,7 @@ where
             let role = {
                 let mut state = self.state.lock().await;
                 #[cfg(not(test))]
-                if let Some(app) = app {
+                if let Some(app) = app.filter(|_| !state.events_closed) {
                     let app = app.clone();
                     state.event_sink = Some(Arc::new(move |snapshot| {
                         let _ = app.emit(AGENT_SERVER_LIFECYCLE_EVENT, snapshot);
@@ -631,7 +633,11 @@ where
     }
 
     async fn stop_owned_for_exit(&self) -> Result<(), AgentServerPublicError> {
-        self.stop_owned_exclusive().await
+        let result = self.stop_owned_exclusive().await;
+        let mut state = self.state.lock().await;
+        state.event_sink = None;
+        state.events_closed = true;
+        result
     }
 
     async fn stop_owned_exclusive(&self) -> Result<(), AgentServerPublicError> {
@@ -1352,11 +1358,39 @@ mod tests {
             FakeProcessPort::succeeds(child.clone()),
             FakeHealthPort::new([false, true], true),
         );
+        let sink_owner = Arc::new(());
+        let sink_weak = Arc::downgrade(&sink_owner);
+        let emitted = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        let captured = emitted.clone();
+        lifecycle.state.lock().await.event_sink = Some(Arc::new({
+            let sink_owner = sink_owner.clone();
+            move |snapshot| {
+                let _keep_alive = &sink_owner;
+                captured
+                    .lock()
+                    .expect("event capture lock")
+                    .push(snapshot_phase(snapshot).to_string());
+            }
+        }));
+        drop(sink_owner);
         lifecycle.start(None).await.expect("ready");
 
         lifecycle.stop_owned_for_exit().await.expect("exit cleanup");
 
         assert_eq!(child.state.lock().await.graceful_stops, 1);
+        assert_eq!(
+            emitted
+                .lock()
+                .expect("event capture lock")
+                .last()
+                .map(String::as_str),
+            Some("stopped")
+        );
+        assert!(
+            sink_weak.upgrade().is_none(),
+            "terminal exit cleanup must release the event sink owner"
+        );
+        assert!(lifecycle.state.lock().await.events_closed);
         assert!(matches!(
             lifecycle.snapshot().await,
             AgentServerLifecycleSnapshot::Stopped
@@ -1413,6 +1447,21 @@ mod tests {
             Duration::from_millis(5),
             Duration::from_millis(2),
         );
+        let sink_owner = Arc::new(());
+        let sink_weak = Arc::downgrade(&sink_owner);
+        let emitted = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        let captured = emitted.clone();
+        lifecycle.state.lock().await.event_sink = Some(Arc::new({
+            let sink_owner = sink_owner.clone();
+            move |snapshot| {
+                let _keep_alive = &sink_owner;
+                captured
+                    .lock()
+                    .expect("event capture lock")
+                    .push(snapshot_phase(snapshot).to_string());
+            }
+        }));
+        drop(sink_owner);
         lifecycle.start(None).await.expect("ready");
 
         let error = lifecycle
@@ -1421,6 +1470,16 @@ mod tests {
             .expect_err("shutdown failure");
 
         assert_eq!(error.category, AgentServerErrorCategory::ShutdownFailed);
+        assert_eq!(
+            emitted
+                .lock()
+                .expect("event capture lock")
+                .last()
+                .map(String::as_str),
+            Some("failed")
+        );
+        assert!(sink_weak.upgrade().is_none());
+        assert!(lifecycle.state.lock().await.events_closed);
         assert!(matches!(
             lifecycle.snapshot().await,
             AgentServerLifecycleSnapshot::Failed { error }

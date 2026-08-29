@@ -16,10 +16,10 @@ pub async fn start_agent_server(
 }
 
 #[tauri::command]
-pub async fn get_agent_server_status(app: tauri::AppHandle) -> AgentServerLifecycleSnapshot {
-    use tauri::Manager;
-
-    app.state::<AgentServerLifecycleState>().snapshot().await
+pub async fn get_agent_server_status(
+    state: tauri::State<'_, AgentServerLifecycleState>,
+) -> Result<AgentServerLifecycleSnapshot, AgentServerPublicError> {
+    Ok(state.snapshot().await)
 }
 
 #[tauri::command]

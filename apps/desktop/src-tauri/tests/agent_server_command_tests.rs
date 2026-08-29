@@ -60,6 +60,16 @@ fn agent_server_commands_do_not_bootstrap_rfem_or_stringify_errors() {
             "forbidden command coupling: {forbidden}"
         );
     }
+    let status_adapter = source
+        .split_once("pub async fn get_agent_server_status(")
+        .expect("status command")
+        .1
+        .split_once("#[tauri::command]")
+        .expect("status command terminator")
+        .0;
+    assert!(status_adapter.contains("tauri::State<'_, AgentServerLifecycleState>"));
+    assert!(!status_adapter.contains("tauri::AppHandle"));
+    assert!(!status_adapter.contains("tauri::Manager"));
 }
 
 #[test]
