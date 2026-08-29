@@ -1450,6 +1450,18 @@ src/components/assistant-ui/utils/
 └── range.ts
 ```
 
+Execution update (2026-08-30): the live `shadcn@4.19.0 view` still declares
+the nested paths above, but the exact `npx shadcn@latest add
+"@assistant-ui/thread"` command resolved the dependency files into
+`src/components/*.tsx`, two dependency hooks into `src/hooks/`, and the
+registry CSS additions into `src/index.css`. This live add result is the path
+authority for this task. Preserve both the view manifest and add output as
+evidence; do not move or recreate those registry files. Application/Feature
+imports and composition must adapt to the installed locations. The exact final
+file list is recorded in the Task 11 report after both required add commands.
+The second exact add command resolved `streaming-text.tsx` to
+`src/components/streaming-text.tsx` and its range helper to `src/lib/range.ts`.
+
 The actual `git diff` is authoritative. If files land elsewhere or the manifest changes, stop, update this task and re-review; do not move or recreate them manually. Existing `components/ui` files may be reused or CLI-updated only when the manifest says so.
 
 - [ ] **Step 2: Write failing deterministic-title tests**

@@ -112,6 +112,28 @@
   --radius-xl: calc(var(--radius) + 4px);
   --font-sans: "Geist Variable", "Noto Sans SC Variable", sans-serif;
   --font-mono: "Geist Mono Variable", "JetBrains Mono Variable", monospace;
+  @keyframes collapsible-down {
+    from {
+      height: 0;
+    }
+    to {
+      height: var(
+        --radix-collapsible-content-height,
+        var(--collapsible-panel-height, auto)
+      );
+    }
+  }
+  @keyframes collapsible-up {
+    from {
+      height: var(
+        --radix-collapsible-content-height,
+        var(--collapsible-panel-height, auto)
+      );
+    }
+    to {
+      height: 0;
+    }
+  }
 }
 
 @layer base {
@@ -126,7 +148,8 @@
 
 .thread-viewport {
   scrollbar-width: thin;
-  scrollbar-color: color-mix(in oklch, var(--color-foreground) 20%, transparent) transparent;
+  scrollbar-color: color-mix(in oklch, var(--color-foreground) 20%, transparent)
+    transparent;
 }
 
 .thread-viewport::-webkit-scrollbar {
@@ -139,7 +162,11 @@
 }
 
 .thread-viewport::-webkit-scrollbar-thumb {
-  background-color: color-mix(in oklch, var(--color-foreground) 18%, transparent);
+  background-color: color-mix(
+    in oklch,
+    var(--color-foreground) 18%,
+    transparent
+  );
   background-clip: padding-box;
   border: 2px solid transparent;
   border-radius: 9999px;
@@ -147,13 +174,25 @@
 }
 
 .thread-viewport::-webkit-scrollbar-thumb:hover {
-  background-color: color-mix(in oklch, var(--color-foreground) 38%, transparent);
+  background-color: color-mix(
+    in oklch,
+    var(--color-foreground) 38%,
+    transparent
+  );
 }
 
 .thread-viewport::-webkit-scrollbar-thumb:active {
-  background-color: color-mix(in oklch, var(--color-foreground) 55%, transparent);
+  background-color: color-mix(
+    in oklch,
+    var(--color-foreground) 55%,
+    transparent
+  );
 }
 
 .thread-viewport::-webkit-scrollbar-corner {
   background: transparent;
 }
+
+@custom-variant data-open (&:where([data-state="open"], [data-open]:not([data-open="false"])));
+
+@custom-variant data-closed (&:where([data-state="closed"], [data-closed]:not([data-closed="false"])));
