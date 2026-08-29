@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -12,21 +12,52 @@ import {
 } from "@/app/routes/workbench/workbench-responsive-state";
 
 function installMatchMedia(matches: boolean) {
-  const matchMedia = vi.fn().mockImplementation((query: string) => ({
-    addEventListener: vi.fn(),
-    dispatchEvent: vi.fn(),
-    matches,
-    media: query,
-    onchange: null,
-    removeEventListener: vi.fn(),
-  }));
+  let narrowMatches = matches;
+  const narrowListeners = new Set<(event: MediaQueryListEvent) => void>();
+  const matchMedia = vi.fn().mockImplementation((query: string) => {
+    const isNarrowQuery = query === WORKBENCH_NARROW_MEDIA_QUERY;
+    return {
+      addEventListener: (
+        type: string,
+        listener: (event: MediaQueryListEvent) => void,
+      ) => {
+        if (isNarrowQuery && type === "change") {
+          narrowListeners.add(listener);
+        }
+      },
+      dispatchEvent: vi.fn(),
+      get matches() {
+        return isNarrowQuery ? narrowMatches : false;
+      },
+      media: query,
+      onchange: null,
+      removeEventListener: (
+        type: string,
+        listener: (event: MediaQueryListEvent) => void,
+      ) => {
+        if (isNarrowQuery && type === "change") {
+          narrowListeners.delete(listener);
+        }
+      },
+    };
+  });
 
   Object.defineProperty(window, "matchMedia", {
     configurable: true,
     value: matchMedia,
   });
 
-  return matchMedia;
+  return {
+    matchMedia,
+    setNarrowMatches(nextMatches: boolean) {
+      narrowMatches = nextMatches;
+      const event = {
+        matches: nextMatches,
+        media: WORKBENCH_NARROW_MEDIA_QUERY,
+      } as MediaQueryListEvent;
+      narrowListeners.forEach((listener) => listener(event));
+    },
+  };
 }
 
 function renderWorkbench() {
@@ -108,11 +139,56 @@ describe("WorkbenchPage", () => {
       screen.getByRole("complementary", { name: "产物区域" }),
     ).toBeInTheDocument();
 
-    mediaQuery.mockReturnValue({ matches: false });
-    window.dispatchEvent(new Event("resize"));
+    act(() => mediaQuery.setNarrowMatches(false));
     expect(
       screen.getByRole("complementary", { name: "产物区域" }),
     ).toBeInTheDocument();
+  });
+
+  it("opens the compact pane as an overlay without putting it in the conversation flow", async () => {
+    const user = userEvent.setup();
+    installMatchMedia(true);
+
+    renderWorkbench();
+    await user.click(screen.getByRole("button", { name: "打开产物区域" }));
+
+    expect(screen.getByTestId("conversation")).toHaveAttribute(
+      "data-min-size",
+      "560px",
+    );
+    expect(screen.getByTestId("artifact-overlay")).toHaveAttribute(
+      "data-layout",
+      "overlay",
+    );
+    expect(screen.getByTestId("artifact-overlay")).toHaveClass("absolute");
+    expect(screen.getByTestId("artifacts")).toHaveAttribute(
+      "data-min-size",
+      "280px",
+    );
+    expect(screen.getByTestId("artifacts")).toHaveAttribute(
+      "data-max-size",
+      "560px",
+    );
+    expect(
+      screen.getByRole("separator", { name: "调整产物区域宽度" }),
+    ).toHaveClass("w-2");
+  });
+
+  it("preserves an open compact pane when switching back to the desktop split", async () => {
+    const user = userEvent.setup();
+    const mediaQuery = installMatchMedia(true);
+
+    renderWorkbench();
+    await user.click(screen.getByRole("button", { name: "打开产物区域" }));
+    expect(screen.getByTestId("artifact-overlay")).toBeInTheDocument();
+
+    act(() => mediaQuery.setNarrowMatches(false));
+
+    expect(screen.queryByTestId("artifact-overlay")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("complementary", { name: "产物区域" }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("workbench-split")).toBeInTheDocument();
   });
 
   it("exposes pixel constraints and an accessible 8px separator with a visible rule", () => {
@@ -159,6 +235,34 @@ describe("WorkbenchPage", () => {
         .getByRole("separator", { name: "调整产物区域宽度" })
         .getAttribute("aria-valuenow"),
     ).toBe(resized);
+  });
+
+  it("supports keyboard resizing and reopening in the compact overlay", async () => {
+    const user = userEvent.setup();
+    installMatchMedia(true);
+
+    renderWorkbench();
+    await user.click(screen.getByRole("button", { name: "打开产物区域" }));
+
+    const separator = screen.getByRole("separator", {
+      name: "调整产物区域宽度",
+    });
+    const before = separator.getAttribute("aria-valuenow");
+    fireEvent.keyDown(separator, { key: "ArrowLeft" });
+    fireEvent.keyUp(separator, { key: "ArrowLeft" });
+    const resized = separator.getAttribute("aria-valuenow");
+
+    expect(resized).not.toBe(before);
+
+    await user.click(screen.getByRole("button", { name: "关闭产物区域" }));
+    await user.click(screen.getByRole("button", { name: "打开产物区域" }));
+
+    expect(
+      screen.getByRole("separator", { name: "调整产物区域宽度" }),
+    ).toHaveAttribute("aria-valuenow");
+    expect(
+      screen.getByRole("complementary", { name: "产物区域" }),
+    ).toBeInTheDocument();
   });
 
   it("does not read or write localStorage across a remount", () => {
