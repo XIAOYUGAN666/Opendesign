@@ -1,12 +1,4 @@
-use std::{
-    collections::HashMap,
-    io::{Read, Write},
-    net::{SocketAddr, TcpStream},
-    path::PathBuf,
-    process::Stdio,
-    sync::{Mutex, OnceLock},
-    time::Duration,
-};
+use std::{collections::HashMap, path::PathBuf, process::Stdio, sync::OnceLock, time::Duration};
 
 use anyhow::Result;
 use tokio::{
@@ -23,7 +15,6 @@ use super::{
     process_tree::ProcessTreeGuard,
 };
 
-static AGENT_SERVER_CHILD: OnceLock<Mutex<Option<Child>>> = OnceLock::new();
 const CONTROL_TOKEN_ENV: &str = "OPENDESIGN_MCP_CONTROL_TOKEN";
 
 static MCP_SERVER_CHILDREN: OnceLock<AsyncMutex<HashMap<String, TrackedMcpServer>>> =
@@ -59,18 +50,6 @@ pub(crate) fn generate_control_token() -> Result<ControlToken> {
     ))
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AgentServerSpawnDecision {
-    AlreadyRunning,
-    Spawn,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AgentServerCommand {
-    pub program: PathBuf,
-    pub args: Vec<String>,
-}
-
 pub fn agent_server_environment() -> HashMap<String, String> {
     HashMap::new()
 }
@@ -81,48 +60,6 @@ pub async fn spawn_python_process(cwd: &str, script: &str, port_env: (&str, Stri
         .current_dir(cwd)
         .env(port_env.0, port_env.1)
         .spawn()?;
-    Ok(())
-}
-
-pub async fn spawn_agent_server() -> Result<()> {
-    if tracked_agent_server_is_running() {
-        return Ok(());
-    }
-
-    if agent_server_spawn_decision().await == AgentServerSpawnDecision::AlreadyRunning {
-        return Ok(());
-    }
-
-    let mut child_slot = agent_server_child()
-        .lock()
-        .expect("agent server child mutex poisoned");
-
-    if child_slot
-        .as_mut()
-        .is_some_and(|child| child_is_still_running(child))
-    {
-        return Ok(());
-    }
-
-    if is_langgraph_server_healthy_blocking(agent_server_addr()) {
-        *child_slot = None;
-        return Ok(());
-    }
-
-    let command = agent_server_command();
-    let child = Command::new(command.program)
-        .args(command.args)
-        .arg("dev")
-        .arg("--no-browser")
-        .arg("--host")
-        .arg("127.0.0.1")
-        .arg("--port")
-        .arg("2024")
-        .current_dir(default_agent_server_cwd())
-        .envs(agent_server_environment())
-        .spawn()?;
-
-    *child_slot = Some(child);
     Ok(())
 }
 
@@ -349,57 +286,8 @@ fn spawn_log_reader<R>(
     });
 }
 
-pub async fn agent_server_spawn_decision() -> AgentServerSpawnDecision {
-    agent_server_spawn_decision_for_addr(agent_server_addr()).await
-}
-
-pub async fn agent_server_spawn_decision_for_addr(addr: SocketAddr) -> AgentServerSpawnDecision {
-    match task::spawn_blocking(move || is_langgraph_server_healthy_blocking(addr)).await {
-        Ok(true) => AgentServerSpawnDecision::AlreadyRunning,
-        Ok(false) | Err(_) => AgentServerSpawnDecision::Spawn,
-    }
-}
-
-pub fn default_agent_server_command() -> AgentServerCommand {
-    AgentServerCommand {
-        program: PathBuf::from("uv"),
-        args: vec!["run".to_string(), "langgraph".to_string()],
-    }
-}
-
 pub fn default_agent_server_cwd() -> PathBuf {
     workspace_root().join("apps/backend/agent-server")
-}
-
-fn agent_server_command() -> AgentServerCommand {
-    configured_path("OPENDESIGN_AGENT_SERVER_LANGGRAPH").map_or_else(
-        default_agent_server_command,
-        |program| AgentServerCommand {
-            program,
-            args: Vec::new(),
-        },
-    )
-}
-
-fn agent_server_child() -> &'static Mutex<Option<Child>> {
-    AGENT_SERVER_CHILD.get_or_init(|| Mutex::new(None))
-}
-
-fn tracked_agent_server_is_running() -> bool {
-    let mut child_slot = agent_server_child()
-        .lock()
-        .expect("agent server child mutex poisoned");
-
-    if let Some(child) = child_slot.as_mut() {
-        if child_is_still_running(child) {
-            true
-        } else {
-            *child_slot = None;
-            false
-        }
-    } else {
-        false
-    }
 }
 
 fn child_is_still_running(child: &mut Child) -> bool {
@@ -410,47 +298,8 @@ fn child_is_still_running(child: &mut Child) -> bool {
     }
 }
 
-fn agent_server_addr() -> SocketAddr {
-    SocketAddr::from(([127, 0, 0, 1], 2024))
-}
-
 fn workspace_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..")
-}
-
-fn configured_path(name: &str) -> Option<PathBuf> {
-    std::env::var_os(name)
-        .filter(|value| !value.is_empty())
-        .map(PathBuf::from)
-}
-
-fn is_langgraph_server_healthy_blocking(addr: SocketAddr) -> bool {
-    let timeout = Duration::from_millis(500);
-    let mut stream = match TcpStream::connect_timeout(&addr, timeout) {
-        Ok(stream) => stream,
-        Err(_) => return false,
-    };
-
-    let _ = stream.set_read_timeout(Some(timeout));
-    let _ = stream.set_write_timeout(Some(timeout));
-
-    let request = format!(
-        "GET /ok HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n",
-        addr
-    );
-    if stream.write_all(request.as_bytes()).is_err() {
-        return false;
-    }
-
-    let mut buffer = [0_u8; 512];
-    let bytes_read = match stream.read(&mut buffer) {
-        Ok(bytes_read) => bytes_read,
-        Err(_) => return false,
-    };
-    let response = String::from_utf8_lossy(&buffer[..bytes_read]);
-
-    (response.starts_with("HTTP/1.1 200") || response.starts_with("HTTP/1.0 200"))
-        && response.contains(r#"{"ok":true}"#)
 }
 
 #[cfg(test)]
