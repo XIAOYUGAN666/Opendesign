@@ -10,6 +10,8 @@ use std::{
 };
 
 use serde_json::Value;
+#[cfg(not(test))]
+use tauri::Emitter;
 use tokio::{
     io::{AsyncBufReadExt, AsyncRead, BufReader},
     process::{Child, Command},
@@ -29,6 +31,8 @@ const EXIT_MONITOR_INTERVAL: Duration = Duration::from_millis(250);
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(2);
 const MAX_DIAGNOSTIC_LINES: usize = 40;
 const MAX_DIAGNOSTIC_LINE_BYTES: usize = 256;
+
+pub const AGENT_SERVER_LIFECYCLE_EVENT: &str = "opendesign://agent-server-lifecycle";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgentServerCommand {
@@ -239,7 +243,8 @@ impl AgentServerHealthPort for ProductionHealthPort {
 }
 
 pub struct AgentServerLifecycleState {
-    core: Arc<LifecycleCore<ProductionProcessPort, ProductionHealthPort>>,
+    core: Option<Arc<LifecycleCore<ProductionProcessPort, ProductionHealthPort>>>,
+    launcher_error: Option<AgentServerPublicError>,
 }
 
 impl AgentServerLifecycleState {
@@ -248,7 +253,20 @@ impl AgentServerLifecycleState {
             assistant_id: config.connection().assistant_id,
         };
         Self {
-            core: LifecycleCore::new(config, ProductionProcessPort, health),
+            core: Some(LifecycleCore::new(config, ProductionProcessPort, health)),
+            launcher_error: None,
+        }
+    }
+
+    pub fn from_launcher_result(
+        result: Result<AgentServerLauncherConfig, AgentServerPublicError>,
+    ) -> Self {
+        match result {
+            Ok(config) => Self::new(config),
+            Err(error) => Self {
+                core: None,
+                launcher_error: Some(error),
+            },
         }
     }
 
@@ -256,15 +274,54 @@ impl AgentServerLifecycleState {
         &self,
         app: Option<&tauri::AppHandle>,
     ) -> Result<AgentServerConnection, AgentServerPublicError> {
-        self.core.start(app).await
+        if let Some(core) = self.core.as_ref() {
+            return core.start(app).await;
+        }
+        let error = self
+            .launcher_error
+            .clone()
+            .expect("invalid lifecycle has a public launcher error");
+        #[cfg(not(test))]
+        if let Some(app) = app {
+            let _ = app.emit(
+                AGENT_SERVER_LIFECYCLE_EVENT,
+                AgentServerLifecycleSnapshot::Failed {
+                    error: error.clone(),
+                },
+            );
+        }
+        #[cfg(test)]
+        let _ = app;
+        Err(error)
     }
 
     pub async fn snapshot(&self) -> AgentServerLifecycleSnapshot {
-        self.core.snapshot().await
+        if let Some(core) = self.core.as_ref() {
+            core.snapshot().await
+        } else {
+            AgentServerLifecycleSnapshot::Failed {
+                error: self
+                    .launcher_error
+                    .clone()
+                    .expect("invalid lifecycle has a public launcher error"),
+            }
+        }
     }
 
     pub async fn stop_owned(&self) -> Result<(), AgentServerPublicError> {
-        self.core.stop_owned().await
+        if let Some(core) = self.core.as_ref() {
+            core.stop_owned().await
+        } else {
+            Ok(())
+        }
+    }
+
+    pub async fn stop_owned_for_exit(&self) -> Result<(), AgentServerPublicError> {
+        if let Some(core) = self.core.as_ref() {
+            core.stop_owned_for_exit().await
+        } else {
+            Ok(())
+        }
     }
 }
 
@@ -289,6 +346,7 @@ struct LifecycleInner<C> {
     generation: u64,
     owned: Option<Arc<Mutex<C>>>,
     inflight: Option<watch::Sender<bool>>,
+    event_sink: Option<LifecycleEventSink>,
     #[cfg(test)]
     transition_phases: Vec<&'static str>,
 }
@@ -328,6 +386,7 @@ where
                 generation: 0,
                 owned: None,
                 inflight: None,
+                event_sink: None,
                 #[cfg(test)]
                 transition_phases: vec!["stopped"],
             }),
@@ -348,8 +407,10 @@ where
 
     async fn start_exclusive(
         self: &Arc<Self>,
-        _app: Option<&tauri::AppHandle>,
+        app: Option<&tauri::AppHandle>,
     ) -> Result<AgentServerConnection, AgentServerPublicError> {
+        #[cfg(test)]
+        let _ = app;
         loop {
             enum StartRole {
                 Leader(u64),
@@ -359,6 +420,13 @@ where
 
             let role = {
                 let mut state = self.state.lock().await;
+                #[cfg(not(test))]
+                if let Some(app) = app {
+                    let app = app.clone();
+                    state.event_sink = Some(Arc::new(move |snapshot| {
+                        let _ = app.emit(AGENT_SERVER_LIFECYCLE_EVENT, snapshot);
+                    }));
+                }
                 match &state.snapshot {
                     AgentServerLifecycleSnapshot::Ready { connection } => {
                         StartRole::Ready(connection.clone())
@@ -559,6 +627,14 @@ where
 
     async fn stop_owned(&self) -> Result<(), AgentServerPublicError> {
         let _operation = self.operation_gate.lock().await;
+        self.stop_owned_exclusive().await
+    }
+
+    async fn stop_owned_for_exit(&self) -> Result<(), AgentServerPublicError> {
+        self.stop_owned_exclusive().await
+    }
+
+    async fn stop_owned_exclusive(&self) -> Result<(), AgentServerPublicError> {
         let (generation, owned, completion) = {
             let mut state = self.state.lock().await;
             state.generation = state.generation.wrapping_add(1);
@@ -595,9 +671,14 @@ where
     }
 }
 
+type LifecycleEventSink = Arc<dyn Fn(&AgentServerLifecycleSnapshot) + Send + Sync>;
+
 fn set_snapshot<C>(inner: &mut LifecycleInner<C>, snapshot: AgentServerLifecycleSnapshot) {
     #[cfg(test)]
     inner.transition_phases.push(snapshot_phase(&snapshot));
+    if let Some(event_sink) = inner.event_sink.as_ref() {
+        event_sink(&snapshot);
+    }
     inner.snapshot = snapshot;
 }
 
@@ -1034,6 +1115,22 @@ mod tests {
             .expect("valid launcher config")
     }
 
+    #[tokio::test]
+    async fn invalid_launcher_state_is_queryable_and_start_returns_the_safe_error() {
+        let error = crate::domain::agent_server::invalid_launcher_config();
+        let lifecycle = AgentServerLifecycleState::from_launcher_result(Err(error.clone()));
+
+        assert_eq!(lifecycle.start(None).await, Err(error.clone()));
+        assert_eq!(
+            lifecycle.snapshot().await,
+            AgentServerLifecycleSnapshot::Failed { error }
+        );
+        lifecycle
+            .stop_owned_for_exit()
+            .await
+            .expect("invalid launcher owns no process");
+    }
+
     fn serve_json(responses: &'static [&'static str]) -> (SocketAddr, thread::JoinHandle<()>) {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind identity fixture");
         let address = listener.local_addr().expect("identity fixture address");
@@ -1099,6 +1196,31 @@ mod tests {
         assert_eq!(
             lifecycle.transition_phases().await,
             ["stopped", "starting", "waitingForReadiness", "ready"]
+        );
+    }
+
+    #[tokio::test]
+    async fn every_lifecycle_transition_is_forwarded_to_the_event_sink() {
+        let lifecycle = LifecycleCore::new(
+            config("1000"),
+            FakeProcessPort::succeeds(FakeChild::default()),
+            FakeHealthPort::new([false, true], true),
+        );
+        let emitted = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        let captured = emitted.clone();
+        lifecycle.state.lock().await.event_sink = Some(Arc::new(move |snapshot| {
+            captured
+                .lock()
+                .expect("event capture lock")
+                .push(snapshot_phase(snapshot).to_string());
+        }));
+
+        lifecycle.start(None).await.expect("ready");
+        lifecycle.stop_owned().await.expect("stopped");
+
+        assert_eq!(
+            *emitted.lock().expect("event capture lock"),
+            ["starting", "waitingForReadiness", "ready", "stopped"]
         );
     }
 
@@ -1219,6 +1341,90 @@ mod tests {
         assert!(matches!(
             lifecycle.snapshot().await,
             AgentServerLifecycleSnapshot::Stopped
+        ));
+    }
+
+    #[tokio::test]
+    async fn exit_cleanup_reaps_an_owned_process_through_the_same_stop_path() {
+        let child = FakeChild::default();
+        let lifecycle = LifecycleCore::new(
+            config("1000"),
+            FakeProcessPort::succeeds(child.clone()),
+            FakeHealthPort::new([false, true], true),
+        );
+        lifecycle.start(None).await.expect("ready");
+
+        lifecycle.stop_owned_for_exit().await.expect("exit cleanup");
+
+        assert_eq!(child.state.lock().await.graceful_stops, 1);
+        assert!(matches!(
+            lifecycle.snapshot().await,
+            AgentServerLifecycleSnapshot::Stopped
+        ));
+    }
+
+    #[tokio::test]
+    async fn exit_cleanup_does_not_wait_for_an_inflight_start_operation() {
+        let entered = Arc::new(Semaphore::new(0));
+        let release = Arc::new(Semaphore::new(0));
+        let lifecycle = LifecycleCore::new(
+            config("1000"),
+            FakeProcessPort::succeeds(FakeChild::default()),
+            GatedReadyHealthPort {
+                entered: entered.clone(),
+                release: release.clone(),
+            },
+        );
+        let start = {
+            let lifecycle = lifecycle.clone();
+            tokio::spawn(async move { lifecycle.start(None).await })
+        };
+        entered
+            .acquire()
+            .await
+            .expect("health probe entered")
+            .forget();
+
+        tokio::time::timeout(Duration::from_millis(50), lifecycle.stop_owned_for_exit())
+            .await
+            .expect("exit cleanup must remain bounded")
+            .expect("exit cleanup succeeds");
+        release.add_permits(1);
+        assert!(start.await.expect("start task").is_err());
+        assert!(matches!(
+            lifecycle.snapshot().await,
+            AgentServerLifecycleSnapshot::Stopped
+        ));
+    }
+
+    #[tokio::test]
+    async fn exit_cleanup_failure_uses_the_safe_shutdown_category() {
+        let child = FakeChild {
+            graceful_error: true,
+            force_error: true,
+            ..FakeChild::default()
+        };
+        child.state.lock().await.ignore_graceful = true;
+        let lifecycle = LifecycleCore::new_with_timings(
+            config("1000"),
+            FakeProcessPort::succeeds(child),
+            FakeHealthPort::new([false, true], true),
+            Duration::from_millis(1),
+            Duration::from_millis(5),
+            Duration::from_millis(2),
+        );
+        lifecycle.start(None).await.expect("ready");
+
+        let error = lifecycle
+            .stop_owned_for_exit()
+            .await
+            .expect_err("shutdown failure");
+
+        assert_eq!(error.category, AgentServerErrorCategory::ShutdownFailed);
+        assert!(matches!(
+            lifecycle.snapshot().await,
+            AgentServerLifecycleSnapshot::Failed { error }
+                if error.category == AgentServerErrorCategory::ShutdownFailed
         ));
     }
 
