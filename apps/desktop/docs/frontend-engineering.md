@@ -10,7 +10,7 @@
 
 Frontend 不执行 model/tool，不监督 process，不直接访问工程软件，不拥有 LangGraph checkpoint/thread/run/interrupt/resume，不实现 FastAPI business rule，也不复制 Tauri/Agent/Provider 的权威 state。
 
-当前实现事实见[Desktop 架构](architecture.md)；本页保存旧项目准则中经过长期思考形成的完整工程目标。新增和修改代码应向这些规则收敛；未触及的 legacy code 可以存在，但不能作为新实现模板。
+当前实现事实见[Desktop 架构](architecture.md)；具体的未来页面模型、AppShell、Route、Feature 与 Workbench 组合见[Frontend 目标架构](frontend-target-architecture.md)。本页只保存适用于所有 Frontend 代码的通用工程目标。新增和修改代码应向这些规则收敛；未触及的 legacy code 可以存在，但不能作为新实现模板。
 
 ## 固定技术栈
 

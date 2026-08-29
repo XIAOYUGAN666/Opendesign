@@ -157,7 +157,7 @@ Frontend 的单向依赖为 <code>app -> features -> shared</code>。shared root
 
 Tauri 依赖方向为 <code>app -> commands -> services -> domain</code>，以及 <code>app -> infrastructure -> services::ports / domain</code>。command 是薄 IPC adapter；service 实现 local control-plane use case；domain 不依赖 Tauri/OS；infrastructure 实现 process、file、port、log、HTTP/OS adapter。
 
-详细规则分别见[Frontend 工程规范](../../apps/desktop/docs/frontend-engineering.md)和[Tauri 工程规范](../../apps/desktop/docs/tauri-engineering.md)。
+Frontend 的具体页面模型、AppShell、Route、Feature 与 Workbench 组合见[Frontend 目标架构](../../apps/desktop/docs/frontend-target-architecture.md)；通用实现规则分别见[Frontend 工程规范](../../apps/desktop/docs/frontend-engineering.md)和[Tauri 工程规范](../../apps/desktop/docs/tauri-engineering.md)。
 
 ## Agent Server 目标边界
 

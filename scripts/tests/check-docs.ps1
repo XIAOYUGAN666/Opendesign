@@ -31,7 +31,7 @@ $requiredDocuments = @(
   "docs/architecture/adr/0001-separate-desktop-agent-and-provider-runtime-boundaries.md",
   "docs/architecture/adr/0002-use-runtime-mcp-discovery-and-provider-owned-schemas.md",
   "docs/development/setup.md", "docs/development/testing.md", "docs/development/troubleshooting.md", "apps/desktop/AGENTS.md", "apps/desktop/src/AGENTS.md", "apps/desktop/src-tauri/AGENTS.md",
-  "apps/desktop/docs/README.md", "apps/desktop/docs/architecture.md", "apps/desktop/docs/design-system.md", "apps/desktop/docs/frontend-engineering.md", "apps/desktop/docs/tauri-engineering.md", "apps/backend/agent-server/AGENTS.md", "apps/backend/agent-server/memories/AGENTS.md",
+  "apps/desktop/docs/README.md", "apps/desktop/docs/architecture.md", "apps/desktop/docs/design-system.md", "apps/desktop/docs/frontend-engineering.md", "apps/desktop/docs/frontend-target-architecture.md", "apps/desktop/docs/tauri-engineering.md", "apps/backend/agent-server/AGENTS.md", "apps/backend/agent-server/memories/AGENTS.md",
   "apps/backend/agent-server/docs/README.md", "apps/backend/agent-server/docs/architecture.md", "apps/backend/agent-server/app/agent/params/README.md",
   "apps/backend/mcp-providers/AGENTS.md", "apps/backend/mcp-providers/docs/README.md", "apps/backend/mcp-providers/docs/architecture.md",
   "apps/backend/mcp-providers/dlubal-rfem/README.md"

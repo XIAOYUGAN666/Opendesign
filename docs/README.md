@@ -35,7 +35,7 @@
 
 | 模块 | 入口与架构 |
 | --- | --- |
-| Desktop Host | [Desktop 入口](../apps/desktop/docs/README.md)、[Desktop 架构](../apps/desktop/docs/architecture.md)、[Frontend 工程规范](../apps/desktop/docs/frontend-engineering.md)、[Tauri 工程规范](../apps/desktop/docs/tauri-engineering.md)、[Design System](../apps/desktop/docs/design-system.md) |
+| Desktop Host | [Desktop 入口](../apps/desktop/docs/README.md)、[Desktop 架构](../apps/desktop/docs/architecture.md)、[Frontend 目标架构](../apps/desktop/docs/frontend-target-architecture.md)、[Frontend 工程规范](../apps/desktop/docs/frontend-engineering.md)、[Tauri 工程规范](../apps/desktop/docs/tauri-engineering.md)、[Design System](../apps/desktop/docs/design-system.md) |
 | Agent Server | [Agent Server 入口](../apps/backend/agent-server/docs/README.md)、[Agent Server 架构](../apps/backend/agent-server/docs/architecture.md)、[参数适配说明](../apps/backend/agent-server/app/agent/params/README.md) |
 | MCP Providers | [Provider 入口](../apps/backend/mcp-providers/docs/README.md)、[Provider 架构](../apps/backend/mcp-providers/docs/architecture.md)、[RFEM Provider](../apps/backend/mcp-providers/dlubal-rfem/README.md) |
 
@@ -60,6 +60,7 @@
 - [docs/development/testing.md](development/testing.md)
 - [docs/development/troubleshooting.md](development/troubleshooting.md)
 - [apps/desktop/docs/frontend-engineering.md](../apps/desktop/docs/frontend-engineering.md)
+- [apps/desktop/docs/frontend-target-architecture.md](../apps/desktop/docs/frontend-target-architecture.md)
 - [apps/desktop/docs/tauri-engineering.md](../apps/desktop/docs/tauri-engineering.md)
 
 ## 状态用语

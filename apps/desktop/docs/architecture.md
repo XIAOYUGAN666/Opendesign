@@ -2,7 +2,7 @@
 
 最后核实：2026-08-28
 
-本文件描述 apps/desktop 下当前 React/Vite frontend 与 Tauri v2 host。跨容器职责和产品方向仍以仓库级架构和产品文档为准。更详细的长期实现规范见 [Frontend 工程规范](frontend-engineering.md) 和 [Tauri 工程规范](tauri-engineering.md)；其中的目标内容不代表当前已经实现。
+本文件描述 apps/desktop 下当前 React/Vite frontend 与 Tauri v2 host。跨容器职责和产品方向仍以仓库级架构和产品文档为准。未来完整 Frontend 的具体页面与模块结构见 [Frontend 目标架构](frontend-target-architecture.md)；通用长期实现规范见 [Frontend 工程规范](frontend-engineering.md) 和 [Tauri 工程规范](tauri-engineering.md)。其中的目标内容不代表当前已经实现。
 
 ## 容器边界
 

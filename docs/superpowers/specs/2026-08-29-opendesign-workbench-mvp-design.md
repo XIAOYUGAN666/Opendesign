@@ -18,6 +18,7 @@
 
 本 Spec 是独立的 Workbench MVP 设计文件，不替代、不追加也不修改现有的 [OpenDesign Figma 单文件设计系统改造 Spec](2026-08-29-opendesign-figma-design-system-design.md) 和对应 Plan。
 
+- Desktop Frontend 的长期完整页面模型、AppShell、Route、Feature 和扩展边界由 [Frontend 目标架构](../../../apps/desktop/docs/frontend-target-architecture.md) 维护；本 Spec 只从中选择本次可运行纵向切片。
 - Figma migration Spec 负责把现有设计文件收敛为七个目标 Page，并清理、迁移和归一化既有设计系统资产。
 - 本 Spec 负责在该设计系统之上新增 Workbench 的 Patterns、UX Flows 和 Screens，并实现对应的 Desktop 纵向产品路径。
 - 若 Figma migration 尚未完成，实施本 Spec 前必须先核实其状态；不得假设七 Page 结构、Variables 或组件迁移已经完成。

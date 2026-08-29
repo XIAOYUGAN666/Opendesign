@@ -59,6 +59,7 @@ cargo test
 ## 延伸阅读
 
 - [Desktop 架构](architecture.md)
+- [Frontend 目标架构](frontend-target-architecture.md)：未来完整页面模型、AppShell、Route、Feature、Workbench 与扩展边界。
 - [Frontend 工程规范](frontend-engineering.md)：目标工程结构、依赖、状态、测试、安全与性能约束。
 - [Tauri 工程规范](tauri-engineering.md)：目标 Rust 结构、IPC、process lifecycle、permission 与测试约束。
 - [Desktop Design System](design-system.md)
@@ -68,4 +69,4 @@ cargo test
 - [测试](../../../docs/development/testing.md)
 - [Desktop 作用域说明](../AGENTS.md)
 
-`architecture.md` 和本页的“当前”部分只描述已有实现；两个 engineering 文档描述已接受的长期工程规范，其中的未实现项不能作为当前能力证据。修改 src 或 src-tauri 时还要读取各自最近的 AGENTS.md。
+`architecture.md` 和本页的“当前”部分只描述已有实现；`frontend-target-architecture.md` 描述具体长期 Frontend 结构；两个 engineering 文档描述通用长期工程规范。所有目标文档中的未实现项都不能作为当前能力证据。修改 src 或 src-tauri 时还要读取各自最近的 AGENTS.md。

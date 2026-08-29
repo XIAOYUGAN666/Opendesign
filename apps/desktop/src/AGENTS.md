@@ -1,6 +1,6 @@
 # Desktop Frontend 作用域说明
 
-适用于 <code>apps/desktop/src/**</code>。修改前必须阅读[Frontend 工程规范](../docs/frontend-engineering.md)和[Desktop 当前架构](../docs/architecture.md)。
+适用于 <code>apps/desktop/src/**</code>。修改前必须阅读[Frontend 工程规范](../docs/frontend-engineering.md)和[Desktop 当前架构](../docs/architecture.md)；新增或调整 AppShell、Route、Feature、navigation 或 Workbench boundary 时继续阅读[Frontend 目标架构](../docs/frontend-target-architecture.md)。
 
 ## 职责
 

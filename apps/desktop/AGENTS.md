@@ -1,6 +1,6 @@
 # Desktop 作用域说明
 
-适用于 apps/desktop/**。修改 runtime boundary 前阅读[Desktop 架构](docs/architecture.md)；theme 或 shared component 工作阅读[Design System](docs/design-system.md)。
+适用于 apps/desktop/**。修改 runtime boundary 前阅读[Desktop 架构](docs/architecture.md)；新增或调整 AppShell、Route、Feature、navigation 或 Workbench boundary 前阅读[Frontend 目标架构](docs/frontend-target-architecture.md)；theme 或 shared component 工作阅读[Design System](docs/design-system.md)。
 
 更近的说明会增加实现规则：修改 apps/desktop/src/** 时必须继续阅读 [Frontend 说明](src/AGENTS.md) 和 [Frontend 工程规范](docs/frontend-engineering.md)；修改 apps/desktop/src-tauri/** 时必须继续阅读 [Tauri 说明](src-tauri/AGENTS.md) 和 [Tauri 工程规范](docs/tauri-engineering.md)。本文件只保留两个容器共同的 ownership 与 boundary。
 
