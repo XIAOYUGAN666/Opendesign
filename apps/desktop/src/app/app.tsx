@@ -1,5 +1,5 @@
 import { AppProviders } from "@/app/providers/app-providers";
-import { AppRouter } from "@/app/router";
+import { AppRouter } from "@/app/router/app-router";
 import { AppConfigError, type AppConfig, readAppConfig } from "@/config/env";
 
 export function App() {

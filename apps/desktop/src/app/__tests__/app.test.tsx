@@ -13,10 +13,10 @@ describe("App", () => {
     vi.unstubAllEnvs();
   });
 
-  test("renders the chat workspace landmark", () => {
+  test("renders the workbench route inside the application shell", () => {
     render(<App />);
 
-    expect(screen.getByRole("main", { name: "OpenDesign AI 桌面端" })).toBeInTheDocument();
+    expect(screen.getByRole("main", { name: "工作台" })).toBeInTheDocument();
   });
 
   test("renders an accessible remediation when configuration is invalid", () => {

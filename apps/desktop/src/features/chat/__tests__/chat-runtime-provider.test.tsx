@@ -1,13 +1,20 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useAui } from "@assistant-ui/react";
 import type { Thread } from "@langchain/langgraph-sdk";
 import { HttpResponse, http } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest";
 
 import type { AppConfig } from "@/config/env";
-import { AppRootRoute } from "@/app/routes/app/root";
+import { Button } from "@/components/ui/button";
+import {
+  ChatComposer,
+  ChatSubmissionProvider,
+} from "@/features/chat/components/chat-composer";
 import { ChatRuntimeProvider } from "@/features/chat/components/chat-runtime-provider";
+import { ChatSidebar } from "@/features/chat/components/chat-sidebar";
+import { ChatWorkspace } from "@/features/chat/components/chat-workspace";
 
 const agentServerUrl = "http://127.0.0.1:2024";
 const appConfig: AppConfig = {
@@ -133,10 +140,23 @@ const server = setupServer(
   }),
 );
 
+function ChatLifecycleHarness() {
+  const aui = useAui();
+
+  return (
+    <ChatSubmissionProvider>
+      <Button onClick={() => aui.threads.switchToNewThread()}>新对话</Button>
+      <ChatSidebar />
+      <ChatWorkspace />
+      <ChatComposer />
+    </ChatSubmissionProvider>
+  );
+}
+
 function renderChatWorkspace() {
   return (
     <ChatRuntimeProvider config={appConfig}>
-      <AppRootRoute />
+      <ChatLifecycleHarness />
     </ChatRuntimeProvider>
   );
 }
