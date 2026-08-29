@@ -9,7 +9,7 @@ from langchain.agents.middleware import AgentMiddleware, ModelRequest, ModelResp
 from langchain_core.tools import BaseTool
 
 from app.agent.params.middleware.approval.types import ToolIdentity, ToolRisk
-from app.agent.params.middleware.runtime_mcp_config import (
+from app.agent.params.middleware.runtime.mcp_config import (
     RuntimeMCPConfigSource,
     build_mcp_server_config,
     create_runtime_mcp_client,

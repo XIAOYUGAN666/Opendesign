@@ -23,8 +23,7 @@ from langsmith import Client
 
 from app.agent.params import assemble_agent_params
 from app.agent.params.context_schema import AgentRuntimeContext
-from app.agent.params.middleware.runtime_mcp import RuntimeMCPToolsMiddleware
-from app.agent.params.middleware.runtime_mcp_config import RuntimeMCPConfigSource
+from app.agent.params.middleware.runtime import RuntimeMCPConfigSource, RuntimeMCPToolsMiddleware
 from app.agent.params.model import load_model_environment
 
 from .harness import running_synthetic_providers, write_temporary_mcp_config

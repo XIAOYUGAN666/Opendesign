@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 
 from app.agent.params.middleware.approval.middleware import ApprovalPolicyMiddleware
-from app.agent.params.middleware.runtime_mcp import RuntimeMCPToolsMiddleware
+from app.agent.params.middleware.runtime import RuntimeMCPToolsMiddleware
 from app.agent.params.model.environment import ModelEnvironment
 
 

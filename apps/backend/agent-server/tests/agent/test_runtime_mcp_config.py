@@ -7,8 +7,8 @@ from pathlib import Path
 import pytest
 from blockbuster import blockbuster_ctx
 
-import app.agent.params.middleware.runtime_mcp_config as runtime_mcp_config
-from app.agent.params.middleware.runtime_mcp_config import (
+import app.agent.params.middleware.runtime.mcp_config as runtime_mcp_config
+from app.agent.params.middleware.runtime import (
     LEGACY_CONNECTOR_INSTANCE_ID,
     RuntimeMCPConfigSource,
     RuntimeMCPServerConfig,

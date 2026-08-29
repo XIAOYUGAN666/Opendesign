@@ -3,11 +3,11 @@ import json
 import httpx
 from openai import APIStatusError
 
-import app.agent.params.subagents.knowledge_graph_researcher as module
+from app.agent.params.subagents.knowledge_graph import config, queries, retrieval, tools
 
 
 def test_graph_uses_official_base_schema_without_a_whole_graph_scan(monkeypatch) -> None:
-    module._clear_caches_for_tests()
+    retrieval._clear_caches_for_tests()
     calls: list[dict[str, object]] = []
 
     class FakeGraph:
@@ -18,15 +18,15 @@ def test_graph_uses_official_base_schema_without_a_whole_graph_scan(monkeypatch)
         return FakeGraph()
 
     monkeypatch.setattr(
-        module,
+        retrieval,
         "_load_neo4j_settings",
-        lambda: module._Neo4jSettings(
+        lambda: config.Neo4jSettings(
             uri="bolt://example", username="neo4j", password="secret", database="neo4j"
         ),
     )
-    monkeypatch.setattr(module, "Neo4jGraph", fake_graph)
+    monkeypatch.setattr(retrieval, "Neo4jGraph", fake_graph)
 
-    module._get_graph()
+    retrieval._get_graph()
 
     assert calls == [
         {
@@ -43,9 +43,9 @@ def test_graph_uses_official_base_schema_without_a_whole_graph_scan(monkeypatch)
 
 
 def test_cypher_chain_uses_the_fixed_official_configuration(monkeypatch) -> None:
-    assert hasattr(module, "_get_cypher_chain")
+    assert hasattr(retrieval, "_get_cypher_chain")
     calls: list[dict[str, object]] = []
-    module._clear_caches_for_tests()
+    retrieval._clear_caches_for_tests()
     model = object()
     graph = object()
 
@@ -56,15 +56,15 @@ def test_cypher_chain_uses_the_fixed_official_configuration(monkeypatch) -> None
         calls.append(kwargs)
         return FakeChain()
 
-    monkeypatch.setattr(module, "_get_model", lambda: model)
-    monkeypatch.setattr(module, "_get_graph", lambda: graph)
+    monkeypatch.setattr(retrieval, "_get_model", lambda: model)
+    monkeypatch.setattr(retrieval, "_get_graph", lambda: graph)
     monkeypatch.setattr(
-        module.GraphCypherQAChain,
+        retrieval.GraphCypherQAChain,
         "from_llm",
         fake_from_llm,
     )
 
-    module._get_cypher_chain()
+    retrieval._get_cypher_chain()
 
     assert calls == [
         {
@@ -76,8 +76,8 @@ def test_cypher_chain_uses_the_fixed_official_configuration(monkeypatch) -> None
             "return_intermediate_steps": True,
             "top_k": 8,
             "allow_dangerous_requests": True,
-            "cypher_prompt": module._CYPHER_PROMPT,
-            "include_types": list(module._CYPHER_SCHEMA_TYPES),
+            "cypher_prompt": queries._CYPHER_PROMPT,
+            "include_types": list(queries._CYPHER_SCHEMA_TYPES),
         }
     ]
 
@@ -99,9 +99,9 @@ def test_query_tool_executes_the_chain_once_and_returns_bounded_records(monkeypa
                 ],
             }
 
-    monkeypatch.setattr(module, "_get_cypher_chain", lambda: FakeChain())
+    monkeypatch.setattr(tools, "_get_cypher_chain", lambda: FakeChain())
 
-    rendered = module.query_knowledge_graph.invoke(
+    rendered = tools.query_knowledge_graph.invoke(
         {"query": "How many completed documents are available?"}
     )
     result = json.loads(rendered)
@@ -120,9 +120,9 @@ def test_query_tool_returns_no_evidence_for_empty_records(monkeypatch) -> None:
         def invoke(self, inputs: dict[str, str]) -> dict[str, object]:
             return {"result": [], "intermediate_steps": [{"query": "MATCH (n) RETURN n"}]}
 
-    monkeypatch.setattr(module, "_get_cypher_chain", lambda: FakeChain())
+    monkeypatch.setattr(tools, "_get_cypher_chain", lambda: FakeChain())
 
-    rendered = module.query_knowledge_graph.invoke({"query": "missing"})
+    rendered = tools.query_knowledge_graph.invoke({"query": "missing"})
     result = json.loads(rendered)
 
     assert result["status"] == "no_evidence"
@@ -138,9 +138,9 @@ def test_query_tool_safely_reports_non_retryable_provider_status(monkeypatch) ->
             )
             raise APIStatusError("insufficient balance", response=response, body={})
 
-    monkeypatch.setattr(module, "_get_cypher_chain", lambda: BrokenChain())
+    monkeypatch.setattr(tools, "_get_cypher_chain", lambda: BrokenChain())
 
-    rendered = module.query_knowledge_graph.invoke({"query": "count documents"})
+    rendered = tools.query_knowledge_graph.invoke({"query": "count documents"})
     result = json.loads(rendered)
 
     assert result["status"] == "unavailable"

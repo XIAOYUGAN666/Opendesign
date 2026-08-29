@@ -9,6 +9,9 @@ from langchain.agents.middleware import (
     ToolRetryMiddleware,
 )
 
+from app.agent.params.subagents.knowledge_graph import middleware as knowledge_middleware
+from app.agent.params.subagents.knowledge_graph import prompts, retrieval, tools
+
 
 EXPECTED_TOOL_NAMES = [
     "search_document_evidence",
@@ -23,9 +26,9 @@ def test_dictionary_subagent_exposes_the_fixed_official_contract(monkeypatch) ->
     monkeypatch.setenv("DEEPSEEK_API_KEY", "deepseek-test")
     monkeypatch.setenv("OPENAI_API_KEY", "openai-test")
     module = importlib.import_module(
-        "app.agent.params.subagents.knowledge_graph_researcher"
+        "app.agent.params.subagents.knowledge_graph"
     )
-    module._clear_caches_for_tests()
+    retrieval._clear_caches_for_tests()
     observed: dict[str, dict[str, object]] = {}
 
     class FakeChatDeepSeek:
@@ -36,8 +39,8 @@ def test_dictionary_subagent_exposes_the_fixed_official_contract(monkeypatch) ->
         def __init__(self, **kwargs: object) -> None:
             observed["embeddings"] = kwargs
 
-    monkeypatch.setattr(module, "ChatDeepSeek", FakeChatDeepSeek)
-    monkeypatch.setattr(module, "OpenAIEmbeddings", FakeEmbeddings)
+    monkeypatch.setattr(retrieval, "ChatDeepSeek", FakeChatDeepSeek)
+    monkeypatch.setattr(retrieval, "OpenAIEmbeddings", FakeEmbeddings)
 
     result = module.create_knowledge_graph_researcher()
 
@@ -95,7 +98,7 @@ def test_dictionary_subagent_exposes_the_fixed_official_contract(monkeypatch) ->
     deadline = next(
         item
         for item in middleware
-        if isinstance(item, module._KnowledgeGraphDeadlineMiddleware)
+        if isinstance(item, knowledge_middleware._KnowledgeGraphDeadlineMiddleware)
     )
     assert deadline.deadline_seconds == 180
 
@@ -110,7 +113,7 @@ def test_dictionary_subagent_exposes_the_fixed_official_contract(monkeypatch) ->
     assert "interrupt_on" not in result
 
 
-def test_all_production_implementation_stays_in_one_module() -> None:
+def test_knowledge_graph_implementation_is_split_by_owned_responsibility() -> None:
     subagents_dir = (
         Path(__file__).resolve().parents[2]
         / "app"
@@ -122,10 +125,22 @@ def test_all_production_implementation_stays_in_one_module() -> None:
     assert production_files == {
         "__init__.py",
         "factory.py",
-        "knowledge_graph_researcher.py",
     }
-    source = (subagents_dir / "knowledge_graph_researcher.py").read_text(
-        encoding="utf-8"
+    knowledge_graph_dir = subagents_dir / "knowledge_graph"
+    assert {path.name for path in knowledge_graph_dir.glob("*.py")} == {
+        "__init__.py",
+        "config.py",
+        "definition.py",
+        "middleware.py",
+        "prompts.py",
+        "queries.py",
+        "retrieval.py",
+        "schemas.py",
+        "tools.py",
+    }
+    source = "\n".join(
+        path.read_text(encoding="utf-8")
+        for path in sorted(knowledge_graph_dir.glob("*.py"))
     )
     assert "DeepSeekReasoningChatModel" not in source
     assert "ModelEnvironment" not in source
@@ -135,26 +150,20 @@ def test_all_production_implementation_stays_in_one_module() -> None:
 
 
 def test_cypher_tool_requires_a_natural_language_question() -> None:
-    module = importlib.import_module(
-        "app.agent.params.subagents.knowledge_graph_researcher"
-    )
-
-    assert "natural-language question" in module._SYSTEM_PROMPT
-    assert "never pass raw cypher" in module._SYSTEM_PROMPT.lower()
-    assert "natural-language question" in module.query_knowledge_graph.description
-    assert "never raw cypher" in module.query_knowledge_graph.description.lower()
+    assert "natural-language question" in prompts.SYSTEM_PROMPT
+    assert "never pass raw cypher" in prompts.SYSTEM_PROMPT.lower()
+    assert "natural-language question" in tools.query_knowledge_graph.description
+    assert "never raw cypher" in tools.query_knowledge_graph.description.lower()
 
 
 def test_production_module_contains_no_legacy_runtime_or_dynamic_search_surface() -> None:
-    source = Path(
-        __file__
-    ).resolve().parents[2].joinpath(
-        "app",
-        "agent",
-        "params",
-        "subagents",
-        "knowledge_graph_researcher.py",
-    ).read_text(encoding="utf-8")
+    knowledge_graph_dir = Path(__file__).resolve().parents[2].joinpath(
+        "app", "agent", "params", "subagents", "knowledge_graph"
+    )
+    source = "\n".join(
+        path.read_text(encoding="utf-8")
+        for path in sorted(knowledge_graph_dir.glob("*.py"))
+    )
     for forbidden in (
         "GraphDatabase",
         "READ_ACCESS",

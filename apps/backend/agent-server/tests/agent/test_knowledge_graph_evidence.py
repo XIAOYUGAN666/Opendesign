@@ -2,7 +2,7 @@ import json
 
 from langchain_core.documents import Document
 
-import app.agent.params.subagents.knowledge_graph_researcher as module
+import app.agent.params.subagents.knowledge_graph.tools as module
 
 
 def test_document_tool_deduplicates_bounds_and_sanitizes_evidence(monkeypatch) -> None:

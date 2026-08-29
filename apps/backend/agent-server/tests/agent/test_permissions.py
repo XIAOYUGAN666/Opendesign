@@ -9,7 +9,6 @@ from langchain_core.language_models.fake_chat_models import FakeMessagesListChat
 from langchain_core.messages import AIMessage, ToolMessage
 
 from app.agent.params import assemble_agent_params
-from app.agent.params.interrupt_on import create_interrupt_on
 from app.agent.params.model import ModelEnvironment
 
 
@@ -33,10 +32,6 @@ def _assembled_file_agent(monkeypatch: pytest.MonkeyPatch, responses: list[AIMes
         backend=params["backend"],
         permissions=params["permissions"],
     )
-
-
-def test_internal_files_do_not_have_a_static_interrupt_policy() -> None:
-    assert create_interrupt_on() is None
 
 
 @pytest.mark.asyncio

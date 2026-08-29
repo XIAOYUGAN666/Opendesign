@@ -15,9 +15,9 @@ from app.agent.params.middleware.current_user_time import (
     create_current_user_time_middleware,
 )
 from app.agent.params.middleware.approval.factory import create_approval_middleware
-from app.agent.params.middleware.runtime_mcp import RuntimeMCPToolsMiddleware
-from app.agent.params.middleware.runtime_model import create_runtime_model_middleware
-from app.agent.params.middleware.runtime_tools import (
+from app.agent.params.middleware.runtime import (
+    RuntimeMCPToolsMiddleware,
+    create_runtime_model_middleware,
     create_runtime_tool_selection_middleware,
 )
 from app.agent.params.model.environment import ModelEnvironment

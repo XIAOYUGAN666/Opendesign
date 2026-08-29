@@ -15,7 +15,7 @@ from app.agent.params.middleware.approval.middleware import ApprovalPolicyMiddle
 from app.agent.params.middleware.approval.types import ReviewDecision
 from app.agent.params.middleware.approval.state import ApprovalMiddlewareState
 from app.agent.params.middleware.approval.types import ToolIdentity
-from app.agent.params.middleware.runtime_mcp import RuntimeMCPRegistry, RuntimeMCPToolEntry
+from app.agent.params.middleware.runtime import RuntimeMCPRegistry, RuntimeMCPToolEntry
 from app.agent.params.model.environment import ModelEnvironment
 
 

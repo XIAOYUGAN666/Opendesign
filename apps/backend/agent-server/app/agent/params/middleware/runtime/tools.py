@@ -5,7 +5,7 @@ from typing import TypeVar
 
 from langchain.agents.middleware import ModelRequest, ModelResponse, wrap_model_call
 
-from app.agent.params.middleware.runtime_context import coerce_runtime_context
+from app.agent.params.middleware.runtime.context import coerce_runtime_context
 
 WEB_SEARCH_TOOL_NAME = "web_search"
 OPTIONAL_NATIVE_TOOL_NAMES = frozenset({WEB_SEARCH_TOOL_NAME})

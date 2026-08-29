@@ -1,6 +1,6 @@
 # create_deep_agent(...) 参数适配层
 
-最后核实：2026-08-28
+最后核实：2026-08-29
 
 app/agent/params/ 将 OpenDesign 当前 Agent configuration 映射到官方 Deep Agents create_deep_agent(...) keyword argument。assembly.py 只收集 factory output；coverage.py 是官方 signature 和当前 ownership 的可执行清单。本 package 不是 product workflow router、domain selector、connector framework 或 custom runtime。
 
@@ -12,12 +12,15 @@ app/agent/params/ 将 OpenDesign 当前 Agent configuration 映射到官方 Deep
 | omitted_default | interrupt_on、response_format、state_schema、debug、name、cache | assembly 故意省略并依赖官方 behavior。dynamic per-batch approval 使 static top-level interrupt_on 不安全；approval middleware 提供自己的 state schema。 |
 | runtime_owned | checkpointer、store | LangGraph Agent Server 拥有 production provisioning；application assembly 不传它们。 |
 
-validate_assembled_params(...) 拒绝 unknown、missing-active 和 unexpected kwargs。root package 仅包含 18 个官方 parameter 的镜像；root 中只应有 __init__.py、assembly.py、coverage.py、本文和 parameter directory。
+validate_assembled_params(...) 拒绝 unknown、missing-active 和 unexpected kwargs。只有 10 个 active parameter 拥有物理目录；omitted_default 与 runtime_owned 参数只登记在 coverage.py，不创建空目录或返回 None 的 factory。
+
+目录深度最多为 `params/<parameter>/<feature>/<module>.py`。每个 active parameter 目录通过 `factory.py` 暴露唯一 parameter 构造入口；复杂实现只允许增加一层 feature package，例如 `middleware/runtime/`、`middleware/approval/` 和 `subagents/knowledge_graph/`。不得创建 `common/`、`shared/`、`utils/` 或 `services/` 等横向抽象。
 
 ## 维护规则
 
 - 新行为必须放在官方 parameter extension point 内；不得增加平行 configuration model、streaming protocol、state machine、workflow router 或 Provider lifecycle layer。
 - assembly.py 保持 synchronous，只做 kwargs collection/validation。
+- assembly.py 是唯一 kwargs aggregation point；其他模块不得拼装 create_deep_agent 参数字典。
 - parameter __init__.py 仅作 import facade；schema、policy、factory 与 implementation detail 放在具体 module。
 - 优先使用官方 LangChain、LangGraph、Deep Agents 与 langchain-mcp-adapters abstraction。
 - runtime MCP 留在 middleware；不得 static register Provider tool、import Provider Python package，或通过 Agent config 接受 process command/独立 credential field。loopback URL validation 目前不拒绝 embedded userinfo，不得用它承载 credential。
@@ -26,7 +29,7 @@ validate_assembled_params(...) 拒绝 unknown、missing-active 和 unexpected kw
 
 ## 强制边界与验证
 
-tests/agent/test_params.py、test_params_package_boundaries.py、test_agent_export.py、tests/test_langgraph_config.py 与 tests/agent/test_schemas.py 分别覆盖官方 18-name coverage、active kwargs、middleware order、runtime-owned omission、package shape、graph export 与 strict Runtime Context。
+tests/agent/test_params.py、test_params_package_boundaries.py、test_agent_export.py、tests/test_langgraph_config.py 与 tests/agent/test_schemas.py 分别覆盖当前官方 signature、active kwargs、middleware order、runtime-owned omission、active-only package shape、最大目录深度、graph export 与 strict Runtime Context。
 
 ~~~powershell
 cd apps/backend/agent-server

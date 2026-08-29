@@ -8,7 +8,12 @@ from langchain_core.language_models.fake_chat_models import FakeMessagesListChat
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_neo4j import Neo4jGraph
 
-import app.agent.params.subagents.knowledge_graph_researcher as module
+from app.agent.params.subagents.knowledge_graph import (
+    ResearchResult,
+    create_knowledge_graph_researcher,
+    retrieval,
+    tools,
+)
 
 
 pytestmark = pytest.mark.live_knowledge_graph
@@ -36,12 +41,12 @@ def live_graph() -> Iterator[Neo4jGraph]:
     missing = [key for key in _REQUIRED if not os.environ.get(key)]
     if missing:
         pytest.skip(f"live knowledge graph environment missing {', '.join(missing)}")
-    module._clear_caches_for_tests()
-    graph = module._get_graph()
+    retrieval._clear_caches_for_tests()
+    graph = retrieval._get_graph()
     try:
         yield graph
     finally:
-        module._clear_caches_for_tests()
+        retrieval._clear_caches_for_tests()
 
 
 def _snapshot(graph: Neo4jGraph) -> dict[str, object]:
@@ -96,7 +101,7 @@ def test_live_vector_and_graph_retrieval_are_read_only_and_handle_empty_speciali
     }
 
     document = _payload(
-        module.search_document_evidence.invoke({"query": "永久作用 分项系数"}),
+        tools.search_document_evidence.invoke({"query": "永久作用 分项系数"}),
         "search_document_evidence",
     )
     assert document["status"] == "success"
@@ -105,7 +110,7 @@ def test_live_vector_and_graph_retrieval_are_read_only_and_handle_empty_speciali
     assert document["evidence"][0]["chunk_ids"]
 
     graph = _payload(
-        module.search_graph_evidence.invoke({"query": "可变作用 的关系"}),
+        tools.search_graph_evidence.invoke({"query": "可变作用 的关系"}),
         "search_graph_evidence",
     )
     assert graph["status"] == "success"
@@ -113,11 +118,11 @@ def test_live_vector_and_graph_retrieval_are_read_only_and_handle_empty_speciali
     assert graph["evidence"][0]["entity_ids"]
 
     entity = _payload(
-        module.search_entity_neighborhood.invoke({"query": "可变作用"}),
+        tools.search_entity_neighborhood.invoke({"query": "可变作用"}),
         "search_entity_neighborhood",
     )
     community = _payload(
-        module.search_community_evidence.invoke({"query": "工程结构主题"}),
+        tools.search_community_evidence.invoke({"query": "工程结构主题"}),
         "search_community_evidence",
     )
     assert entity["status"] == "no_evidence"
@@ -130,7 +135,7 @@ def test_live_cypher_question_answering_uses_the_current_graph_schema(
 ) -> None:
     before = _snapshot(live_graph)
     cypher = _payload(
-        module.query_knowledge_graph.invoke(
+        tools.query_knowledge_graph.invoke(
             {"query": "How many completed documents are available?"}
         ),
         "query_knowledge_graph",
@@ -164,10 +169,10 @@ def test_live_cypher_chain_uses_a_bounded_official_schema(
             )
         ]
     )
-    monkeypatch.setattr(module, "_get_model", lambda: model)
-    module._get_cypher_chain.cache_clear()
+    monkeypatch.setattr(retrieval, "_get_model", lambda: model)
+    retrieval._get_cypher_chain.cache_clear()
 
-    chain = module._get_cypher_chain()
+    chain = retrieval._get_cypher_chain()
     result = chain.invoke({"query": "How many completed documents are available?"})
 
     assert len(chain.graph_schema) < 3_000
@@ -179,7 +184,7 @@ async def test_live_researcher_returns_completed_document_names_with_tool_strate
     live_graph: Neo4jGraph,
 ) -> None:
     before = _snapshot(live_graph)
-    researcher = create_sub_agent(module.create_knowledge_graph_researcher())
+    researcher = create_sub_agent(create_knowledge_graph_researcher())
 
     result = await researcher.ainvoke(
         {
@@ -195,7 +200,7 @@ async def test_live_researcher_returns_completed_document_names_with_tool_strate
     )
 
     structured_response = result["structured_response"]
-    assert isinstance(structured_response, module.ResearchResult)
+    assert isinstance(structured_response, ResearchResult)
     assert structured_response.status == "success"
     assert "query_knowledge_graph" in structured_response.tools_used
     assert all(name in structured_response.answer for name in _COMPLETED_DOCUMENT_NAMES)

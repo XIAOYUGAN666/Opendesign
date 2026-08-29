@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from app.agent.params.subagents.knowledge_graph_researcher import (
+from app.agent.params.subagents.knowledge_graph import (
     create_knowledge_graph_researcher,
 )
 

@@ -5,8 +5,8 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
+from app.agent.params.tools import MissingToolEnvironmentError
 from app.agent.params.tools import native
-from app.settings import MissingSettingsError
 
 
 def test_native_tools_are_empty_without_tavily_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -47,7 +47,7 @@ def test_web_search_schema_rejects_model_controlled_tavily_options() -> None:
 def test_web_search_requires_tavily_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("TAVILY_API_KEY", raising=False)
 
-    with pytest.raises(MissingSettingsError) as exc_info:
+    with pytest.raises(MissingToolEnvironmentError) as exc_info:
         native.web_search.invoke({"query": "opendesign"})
 
     assert exc_info.value.missing == ("TAVILY_API_KEY",)

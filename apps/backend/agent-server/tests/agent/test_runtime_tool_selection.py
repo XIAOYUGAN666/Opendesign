@@ -8,7 +8,7 @@ from langchain_core.tools import tool
 from langgraph.runtime import Runtime
 
 from app.agent.params.context_schema import AgentRuntimeContext
-from app.agent.params.middleware.runtime_tools import (
+from app.agent.params.middleware.runtime import (
     create_runtime_tool_selection_middleware,
     select_runtime_tools,
 )

@@ -6,7 +6,7 @@ from collections.abc import Awaitable, Callable
 from langchain.agents.middleware import ModelRequest, ModelResponse, wrap_model_call
 from langgraph.config import get_config
 
-from app.agent.params.middleware.runtime_context import coerce_runtime_context
+from app.agent.params.middleware.runtime.context import coerce_runtime_context
 from app.agent.params.model.environment import ModelEnvironment
 from app.agent.params.model.factory import create_model
 from app.agent.params.model.selection import ModelSelection, resolve_model_selection

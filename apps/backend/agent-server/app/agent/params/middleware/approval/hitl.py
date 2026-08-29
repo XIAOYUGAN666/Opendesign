@@ -6,7 +6,7 @@ from typing import AbstractSet, Any
 from langchain.agents.middleware.human_in_the_loop import InterruptOnConfig
 
 from app.agent.params.middleware.approval.types import ApprovalEvaluation
-from app.agent.params.middleware.runtime_mcp import (
+from app.agent.params.middleware.runtime import (
     RuntimeMCPRegistry,
     RuntimeMCPToolEntry,
 )

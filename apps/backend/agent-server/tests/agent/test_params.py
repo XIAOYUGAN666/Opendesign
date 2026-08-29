@@ -67,14 +67,28 @@ def test_params_root_only_contains_official_parameter_directories() -> None:
     root_dirs = {
         path.name
         for path in params_dir.iterdir()
-        if path.is_dir() and path.name != "__pycache__"
+        if path.is_dir()
+        and path.name != "__pycache__"
     }
 
     assert root_files == {"__init__.py", "assembly.py", "coverage.py"}
-    assert root_dirs == set(CREATE_DEEP_AGENT_PARAM_NAMES)
+    assert root_dirs == {
+        "backend",
+        "context_schema",
+        "memory",
+        "middleware",
+        "model",
+        "permissions",
+        "skills",
+        "subagents",
+        "system_prompt",
+        "tools",
+    }
 
 
 def test_coverage_matches_official_create_deep_agent_signature() -> None:
+    import deepagents
+
     assert CREATE_DEEP_AGENT_PARAM_NAMES == (
         "model",
         "tools",
@@ -96,6 +110,9 @@ def test_coverage_matches_official_create_deep_agent_signature() -> None:
         "cache",
     )
     assert tuple(PARAMETER_COVERAGE) == CREATE_DEEP_AGENT_PARAM_NAMES
+    assert tuple(inspect.signature(deepagents.create_deep_agent).parameters) == (
+        CREATE_DEEP_AGENT_PARAM_NAMES
+    )
 
     for name, entry in PARAMETER_COVERAGE.items():
         assert entry.name == name

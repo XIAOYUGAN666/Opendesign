@@ -5,7 +5,8 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.tools import tool
 
 from app.agent.params.subagents import create_subagents_param
-import app.agent.params.subagents.knowledge_graph_researcher as knowledge_graph_module
+import app.agent.params.subagents.knowledge_graph as knowledge_graph_module
+import app.agent.params.subagents.knowledge_graph.definition as knowledge_graph_definition
 
 
 class ToolCallingFakeModel(FakeMessagesListChatModel):
@@ -74,11 +75,11 @@ async def test_knowledge_graph_researcher_compiles_tool_strategy_response(monkey
             )
         ]
     )
-    monkeypatch.setattr(knowledge_graph_module, "_create_model", lambda: model)
-    monkeypatch.setattr(knowledge_graph_module, "_create_tools", lambda: [])
+    monkeypatch.setattr(knowledge_graph_definition, "_create_model", lambda: model)
+    monkeypatch.setattr(knowledge_graph_definition, "_create_tools", lambda: [])
 
     subagent = create_sub_agent(
-        knowledge_graph_module.create_knowledge_graph_researcher()
+        knowledge_graph_definition.create_knowledge_graph_researcher()
     )
 
     result = await subagent.ainvoke({"messages": [HumanMessage(content="go")]})

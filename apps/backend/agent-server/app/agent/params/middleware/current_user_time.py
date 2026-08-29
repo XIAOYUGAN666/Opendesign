@@ -12,7 +12,7 @@ from langchain.agents.middleware import (
 )
 from langchain_core.messages import SystemMessage
 
-from app.agent.params.middleware.runtime_context import coerce_runtime_context
+from app.agent.params.middleware.runtime import coerce_runtime_context
 
 
 def _current_user_local_datetime(time_zone: ZoneInfo) -> datetime:

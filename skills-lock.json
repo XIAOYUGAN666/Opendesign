@@ -11,13 +11,13 @@
       "source": "assistant-ui/skills",
       "sourceType": "github",
       "skillPath": "assistant-ui/skills/assistant-ui/SKILL.md",
-      "computedHash": "1447d72373f8ceedfd38a94174ea59c1b1db90ec1bcf0dd5142486adaa7e767e"
+      "computedHash": "65ced21e17ac905e3e89781931932843eb8d40a9f257ce2e6ff7adda6ea77671"
     },
     "cloud": {
       "source": "assistant-ui/skills",
       "sourceType": "github",
       "skillPath": "assistant-ui/skills/cloud/SKILL.md",
-      "computedHash": "7a8d2809fab3b0738b19f0e01cfdeab01ad02422900742ff02e56784c10cbb15"
+      "computedHash": "e7c15b27a2196cd1442f38be770e7c358e3cc58b29756ae341a4f191ad4c616b"
     },
     "copilotkit-agui": {
       "source": "CopilotKit/CopilotKit",
@@ -71,7 +71,7 @@
       "source": "assistant-ui/skills",
       "sourceType": "github",
       "skillPath": "assistant-ui/skills/copilots/SKILL.md",
-      "computedHash": "276241d00e2d1fcfba4f26358b6b882be76379e2b7473011a4287298ccdaf9a3"
+      "computedHash": "5132b4dd5057aa2b4bbf6ea33fe213613b3fc58cebb8900017281e9461db2a4c"
     },
     "deep-agents-core": {
       "source": "langchain-ai/langchain-skills",
@@ -191,13 +191,13 @@
       "source": "assistant-ui/skills",
       "sourceType": "github",
       "skillPath": "assistant-ui/skills/observability/SKILL.md",
-      "computedHash": "789fe5a7d9ae9668e5637770eb7f3b0f48a97929a28e47813eebc6c7a5043aea"
+      "computedHash": "9313063365e5d006a987c6fdf9f1e90b31b57b7046a9fe2120d9a41c6c2bd35c"
     },
     "primitives": {
       "source": "assistant-ui/skills",
       "sourceType": "github",
       "skillPath": "assistant-ui/skills/primitives/SKILL.md",
-      "computedHash": "050b1aade6935bcce257a7d402b1b391b652b6e9a9a1a939573ed2114ce8ff17"
+      "computedHash": "ad1a3e41652c8f29e28833fa8a9ececeacf624539e7f6d726a94d1ac94dc886d"
     },
     "react-core": {
       "source": "CopilotKit/CopilotKit",
@@ -209,19 +209,19 @@
       "source": "assistant-ui/skills",
       "sourceType": "github",
       "skillPath": "assistant-ui/skills/react-mcp/SKILL.md",
-      "computedHash": "ab120f4deb54560a9f66bd8d95882546eeb5b896ae07b51d7ad319373714d8bd"
+      "computedHash": "555ab3ee597bd407c95da69e81498ab21c26bdd1786ed125d579f6efb703c9f8"
     },
     "runtime": {
       "source": "assistant-ui/skills",
       "sourceType": "github",
       "skillPath": "assistant-ui/skills/runtime/SKILL.md",
-      "computedHash": "7b47ff169d0fd81c1bc693e5f43827ce8c47a09822d1bbbf29cd4ac787e6661b"
+      "computedHash": "3de3681166b279731308da77a14eed887644d188437d1683f7f814470b6d3f86"
     },
     "setup": {
       "source": "assistant-ui/skills",
       "sourceType": "github",
       "skillPath": "assistant-ui/skills/setup/SKILL.md",
-      "computedHash": "2cbb72b348fa8ce31a8fbb0b9522f887183bdcd0bd475714bd2f58f432e552fc"
+      "computedHash": "e6deeb15307b588288d357d81553c0129c64c3e87005a655033174774a8e39d3"
     },
     "shadcn": {
       "source": "shadcn/ui",
@@ -233,7 +233,7 @@
       "source": "assistant-ui/skills",
       "sourceType": "github",
       "skillPath": "assistant-ui/skills/streaming/SKILL.md",
-      "computedHash": "365cdf849f3a2431cb3e5d20e19f700df01e6e548347ac2c0d958512654ae988"
+      "computedHash": "8d9c9d93079234bc065cd4106ac10b3873b4fb72214edda58f65128932e37e9e"
     },
     "swarm": {
       "source": "langchain-ai/langchain-skills",
@@ -245,19 +245,19 @@
       "source": "assistant-ui/skills",
       "sourceType": "github",
       "skillPath": "assistant-ui/skills/thread-list/SKILL.md",
-      "computedHash": "c0fd50d2af1184c92efddb2e0eb1f0fa6c54afd6901aeabf60ef2164de8291d5"
+      "computedHash": "17042dc4e1f3c2d04a84faa5626327d36ca7c40b4e354a89b6d9e17542209120"
     },
     "tools": {
       "source": "assistant-ui/skills",
       "sourceType": "github",
       "skillPath": "assistant-ui/skills/tools/SKILL.md",
-      "computedHash": "4aabb67e0f8b01a9d3a1973baed589e1aaf6ad862a0c5cb316e9bb0d756a0498"
+      "computedHash": "4edbc2e789db7c087639d315a1fd7c1dff101a27568bc5bcdb26337580361bfd"
     },
     "update": {
       "source": "assistant-ui/skills",
       "sourceType": "github",
       "skillPath": "assistant-ui/skills/update/SKILL.md",
-      "computedHash": "6de37eb53e3440ef99dd59ab17d2de3972b44791a17ca8dc6d137e03c635e1eb"
+      "computedHash": "d5f27502fb5fe285a821d70b871c2f65b54629b3c88a4295dfe27dc3535d20ef"
     }
   }
 }

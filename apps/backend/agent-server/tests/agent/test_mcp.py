@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from app.agent.params.middleware.runtime_mcp_config import (
+from app.agent.params.middleware.runtime import (
     RuntimeMCPConfigSource,
     build_mcp_server_config,
 )

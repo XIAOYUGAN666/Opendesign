@@ -8,7 +8,7 @@ from app.agent.params.middleware.approval.hitl import (
     build_batch_hitl_configs,
 )
 from app.agent.params.middleware.approval.types import ApprovalEvaluation, ToolIdentity
-from app.agent.params.middleware.runtime_mcp import RuntimeMCPRegistry, RuntimeMCPToolEntry
+from app.agent.params.middleware.runtime import RuntimeMCPRegistry, RuntimeMCPToolEntry
 
 
 CONNECTOR_ID = "ci_0123456789abcdef0123456789abcdef"

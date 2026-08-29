@@ -1,8 +1,10 @@
+from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
 from app.agent.params.context_schema import AgentRuntimeContext
-from app.agent.params.middleware.runtime_context import coerce_runtime_context
+from app.agent.params.middleware.runtime import coerce_runtime_context
 
 
 def test_runtime_context_has_exact_minimal_fields() -> None:
@@ -70,8 +72,7 @@ def test_coerce_runtime_context_returns_only_validated_context() -> None:
 
 
 def test_legacy_agent_schema_names_are_not_exported() -> None:
-    import app.agent.params.response_format as schemas
-
-    assert not hasattr(schemas, "Main" + "lineRuntimeContext")
-    assert not hasattr(schemas, "Main" + "lineArtifact")
-    assert not hasattr(schemas, "AgentArtifact")
+    response_format_dir = (
+        Path(__file__).resolve().parents[2] / "app" / "agent" / "params" / "response_format"
+    )
+    assert not response_format_dir.exists()

@@ -103,21 +103,21 @@ PARAMETER_COVERAGE: dict[str, ParameterCoverage] = {
     "interrupt_on": _entry(
         "interrupt_on",
         "omitted_default",
-        "app.agent.params.interrupt_on",
+        "app.agent.params.coverage",
         False,
         "Per-batch HITL names are discovered at runtime by approval middleware; no static interrupt_on map is safe.",
     ),
     "response_format": _entry(
         "response_format",
         "omitted_default",
-        "app.agent.params.response_format",
+        "app.agent.params.coverage",
         False,
         "No default structured response is requested; artifact output is disabled until a product consumer exists.",
     ),
     "state_schema": _entry(
         "state_schema",
         "omitted_default",
-        "app.agent.params.state_schema",
+        "app.agent.params.coverage",
         False,
         "Approval middleware contributes its state schema; top-level assembly stays a pure official parameter collector.",
     ),
@@ -131,20 +131,20 @@ PARAMETER_COVERAGE: dict[str, ParameterCoverage] = {
     "checkpointer": _entry(
         "checkpointer",
         "runtime_owned",
-        "app.agent.params.checkpointer",
+        "app.agent.params.coverage",
         False,
         "Production checkpointing is owned by LangGraph Agent Server runtime.",
     ),
     "store": _entry(
         "store",
         "runtime_owned",
-        "app.agent.params.store",
+        "app.agent.params.coverage",
         False,
         "LangGraph Agent Server runtime owns BaseStore provisioning; no app-defined store is passed.",
     ),
-    "debug": _entry("debug", "omitted_default", "app.agent.params.debug", False, "Uses official default False."),
-    "name": _entry("name", "omitted_default", "app.agent.params.name", False, "Graph identity comes from langgraph.json."),
-    "cache": _entry("cache", "omitted_default", "app.agent.params.cache", False, "No app cache layer is configured."),
+    "debug": _entry("debug", "omitted_default", "app.agent.params.coverage", False, "Uses official default False."),
+    "name": _entry("name", "omitted_default", "app.agent.params.coverage", False, "Graph identity comes from langgraph.json."),
+    "cache": _entry("cache", "omitted_default", "app.agent.params.coverage", False, "No app cache layer is configured."),
 }
 
 ACTIVE_CREATE_DEEP_AGENT_PARAM_NAMES = frozenset(

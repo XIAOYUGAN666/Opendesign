@@ -11,12 +11,12 @@ from langgraph.runtime import ExecutionInfo, Runtime
 
 from app.agent.params.context_schema import AgentRuntimeContext
 from app.agent.params.middleware.approval.types import ToolIdentity
-from app.agent.params.middleware.runtime_mcp import (
+from app.agent.params.middleware.runtime import (
     RuntimeMCPToolNameConflictError,
     RuntimeMCPToolsMiddleware,
     classify_tool_risk,
 )
-from app.agent.params.middleware.runtime_mcp_config import (
+from app.agent.params.middleware.runtime import (
     RuntimeMCPConfigSnapshot,
     RuntimeMCPServerConfig,
 )
@@ -334,7 +334,7 @@ async def test_tool_execution_passes_through_native_tool() -> None:
 
 
 def test_runtime_source_contains_no_custom_hitl_or_edit_decisions() -> None:
-    source = Path(__file__).parents[2] / "app/agent/params/middleware/runtime_mcp.py"
+    source = Path(__file__).parents[2] / "app/agent/params/middleware/runtime/mcp.py"
     text = source.read_text(encoding="utf-8")
 
     assert "from langgraph.types import interrupt" not in text

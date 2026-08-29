@@ -1,7 +1,6 @@
 import pytest
 
 from app.agent.params.tools import create_native_tools
-from app.settings import MissingSettingsError
 
 
 def test_native_tools_include_web_search_when_configured(monkeypatch: pytest.MonkeyPatch) -> None:

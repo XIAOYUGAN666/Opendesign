@@ -327,7 +327,7 @@ function targetName(collectionName, current) {
     if (current.startsWith("out-of-scale/")) return current;
     return current.replace(/^radius-/, "").replace(/\s*\(radius\)$/, "");
   }
-  if (collectionName === "spacing") return current.replace(/,/g, ".");
+  if (collectionName === "spacing") return current.replace(/,/g, "-");
   if (collectionName === "typography") {
     const parts = current.split("/").map((part) => kebab(part));
     if (parts[0] === "font-definitions") parts[0] = "font";
@@ -394,7 +394,7 @@ function targetName(collectionName, current) {
     if (current.startsWith("out-of-scale/")) return current;
     return current.replace(/^radius-/, "").replace(/\s*\(radius\)$/, "");
   }
-  if (collectionName === "spacing") return current.replace(/,/g, ".");
+  if (collectionName === "spacing") return current.replace(/,/g, "-");
   if (collectionName === "typography") {
     const parts = current.split("/").map((part) => kebab(part));
     if (parts[0] === "font-definitions") parts[0] = "font";

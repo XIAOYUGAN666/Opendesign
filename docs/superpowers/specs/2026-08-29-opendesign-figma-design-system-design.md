@@ -353,7 +353,7 @@ Variable 使用小写 kebab-case，斜杠只表示稳定语义层级；不保留
 | 重复属性名 | 单一属性名 | `heading 3/heading 3 weight` → `heading-3/weight` |
 | `line height` | `line-height` | `paragraph/small/line height` → `paragraph/small/line-height` |
 | `sm/shadow 2/x2` | `sm/shadow-2/x` | 修复错误属性名 |
-| 逗号小数 | 点小数 | `out-of-scale/0,75` → `out-of-scale/0.75` |
+| 逗号小数 | 连字符小数 | `out-of-scale/0,75` → `out-of-scale/0-75`（Figma 不允许变量名中的 `.`） |
 | Alpha 重复前缀 | 简化级别 | `alpha/white/switch/alpha-85` → `alpha/white/switch/85` |
 
 Radius 的 `radius-` 重复前缀移除；例如 `radius-lg (radius)` 归一化为 `lg`。标准 Spacing 名称 `3xs` 至 `10xl` 保留。

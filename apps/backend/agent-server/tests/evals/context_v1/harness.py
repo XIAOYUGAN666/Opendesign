@@ -26,8 +26,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 
 from app.agent.params import assemble_agent_params
 from app.agent.params.middleware.approval.middleware import ApprovalPolicyMiddleware
-from app.agent.params.middleware.runtime_mcp import RuntimeMCPToolsMiddleware
-from app.agent.params.middleware.runtime_mcp_config import RuntimeMCPConfigSource
+from app.agent.params.middleware.runtime import RuntimeMCPConfigSource, RuntimeMCPToolsMiddleware
 from app.agent.params.model import ModelEnvironment
 
 from .synthetic_providers import SOURCE_CAD, TARGET_ANALYSIS

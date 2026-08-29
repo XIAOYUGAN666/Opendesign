@@ -2,25 +2,26 @@ import importlib
 
 
 def test_constructor_performs_no_neo4j_or_embedding_initialization(monkeypatch) -> None:
-    module = importlib.import_module(
-        "app.agent.params.subagents.knowledge_graph_researcher"
+    module = importlib.import_module("app.agent.params.subagents.knowledge_graph")
+    retrieval = importlib.import_module(
+        "app.agent.params.subagents.knowledge_graph.retrieval"
     )
     calls: list[str] = []
     monkeypatch.setenv("DEEPSEEK_API_KEY", "deepseek-test")
     monkeypatch.setenv("OPENAI_API_KEY", "openai-test")
     monkeypatch.setattr(
-        module,
+        retrieval,
         "Neo4jGraph",
         lambda **kwargs: calls.append("graph"),
         raising=False,
     )
     monkeypatch.setattr(
-        module,
+        retrieval,
         "OpenAIEmbeddings",
         lambda **kwargs: calls.append("embeddings"),
     )
 
-    module._clear_caches_for_tests()
+    retrieval._clear_caches_for_tests()
     spec = module.create_knowledge_graph_researcher()
 
     assert spec["name"] == "knowledge-graph-researcher"
@@ -29,7 +30,7 @@ def test_constructor_performs_no_neo4j_or_embedding_initialization(monkeypatch) 
 
 def test_document_and_graph_retrievers_are_cached_independently(monkeypatch) -> None:
     module = importlib.import_module(
-        "app.agent.params.subagents.knowledge_graph_researcher"
+        "app.agent.params.subagents.knowledge_graph.retrieval"
     )
     calls: list[str] = []
     monkeypatch.setenv("OPENAI_API_KEY", "openai-test")

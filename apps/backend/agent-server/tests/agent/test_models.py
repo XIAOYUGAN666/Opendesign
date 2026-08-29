@@ -5,9 +5,11 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langgraph.runtime import Runtime
 
 from app.agent.params.context_schema import AgentRuntimeContext
-from app.agent.params.middleware import runtime_model
-from app.agent.params.middleware.runtime_context import coerce_runtime_context
-from app.agent.params.middleware.runtime_model import create_runtime_model_middleware
+import app.agent.params.middleware.runtime.model as runtime_model
+from app.agent.params.middleware.runtime import (
+    coerce_runtime_context,
+    create_runtime_model_middleware,
+)
 from app.agent.params.model import (
     BOOTSTRAP_MODEL_ID,
     MODEL_INIT_KWARGS,

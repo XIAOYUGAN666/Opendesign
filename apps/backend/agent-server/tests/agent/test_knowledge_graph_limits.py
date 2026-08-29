@@ -17,7 +17,7 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.tools import tool
 from neo4j.exceptions import ServiceUnavailable
 
-import app.agent.params.subagents.knowledge_graph_researcher as module
+import app.agent.params.subagents.knowledge_graph.middleware as module
 
 class ToolCallingFakeModel(FakeMessagesListChatModel):
     def bind_tools(self, tools, *, tool_choice=None, **kwargs):

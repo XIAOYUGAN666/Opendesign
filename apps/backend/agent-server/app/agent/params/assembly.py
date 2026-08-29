@@ -4,9 +4,8 @@ import logging
 from typing import Any
 
 from app.agent.params.backend import create_backend_param
-from app.agent.params.context_schema import AgentRuntimeContext
+from app.agent.params.context_schema import create_context_schema_param
 from app.agent.params.coverage import validate_assembled_params
-from app.agent.params.interrupt_on import create_interrupt_on
 from app.agent.params.memory import create_memory_param
 from app.agent.params.middleware import create_middleware_param
 from app.agent.params.model import create_model_param
@@ -25,8 +24,6 @@ def assemble_agent_params(
 ) -> dict[str, Any]:
     tools = create_tools_param()
     backend = create_backend_param()
-    interrupt_on = create_interrupt_on()
-
     params: dict[str, Any] = {
         "model": create_model_param(model_environment=model_environment),
         "tools": tools,
@@ -40,9 +37,7 @@ def assemble_agent_params(
         "memory": create_memory_param(),
         "permissions": create_permissions_param(),
         "backend": backend,
-        "context_schema": AgentRuntimeContext,
+        "context_schema": create_context_schema_param(),
     }
-    if interrupt_on is not None:
-        params["interrupt_on"] = interrupt_on
     validate_assembled_params(params)
     return params

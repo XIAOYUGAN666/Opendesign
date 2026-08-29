@@ -37,8 +37,8 @@ from app.agent.params.middleware.approval.types import (
     HumanApprovalResolution,
     ToolIdentity,
 )
-from app.agent.params.middleware.runtime_context import coerce_runtime_context
-from app.agent.params.middleware.runtime_mcp import (
+from app.agent.params.middleware.runtime import (
+    coerce_runtime_context,
     RuntimeMCPRegistry,
     RuntimeMCPToolEntry,
     RuntimeMCPToolsMiddleware,

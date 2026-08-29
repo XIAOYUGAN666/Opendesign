@@ -3,7 +3,7 @@ import logging
 import pytest
 
 from app.agent.params import assemble_agent_params
-from app.agent.params.middleware.runtime_mcp import RuntimeMCPToolsMiddleware
+from app.agent.params.middleware.runtime import RuntimeMCPToolsMiddleware
 from app.agent.params.model import ModelEnvironment
 
 

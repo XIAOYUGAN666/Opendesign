@@ -12,7 +12,7 @@ from langgraph.types import Command
 
 from app.agent.params.middleware.approval.middleware import ApprovalPolicyMiddleware
 from app.agent.params.middleware.approval.types import ReviewDecision, ToolIdentity
-from app.agent.params.middleware.runtime_mcp import RuntimeMCPRegistry, RuntimeMCPToolEntry
+from app.agent.params.middleware.runtime import RuntimeMCPRegistry, RuntimeMCPToolEntry
 
 
 CONNECTOR_ID = "ci_0123456789abcdef0123456789abcdef"
