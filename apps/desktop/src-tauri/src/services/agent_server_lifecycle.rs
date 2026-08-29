@@ -276,6 +276,7 @@ where
     config: AgentServerLauncherConfig,
     process: P,
     health: H,
+    operation_gate: Mutex<()>,
     state: Mutex<LifecycleInner<P::Child>>,
     poll_interval: Duration,
     readiness_timeout: Duration,
@@ -321,6 +322,7 @@ where
             config,
             process,
             health,
+            operation_gate: Mutex::new(()),
             state: Mutex::new(LifecycleInner {
                 snapshot: AgentServerLifecycleSnapshot::Stopped,
                 generation: 0,
@@ -337,6 +339,14 @@ where
     }
 
     async fn start(
+        self: &Arc<Self>,
+        app: Option<&tauri::AppHandle>,
+    ) -> Result<AgentServerConnection, AgentServerPublicError> {
+        let _operation = self.operation_gate.lock().await;
+        self.start_exclusive(app).await
+    }
+
+    async fn start_exclusive(
         self: &Arc<Self>,
         _app: Option<&tauri::AppHandle>,
     ) -> Result<AgentServerConnection, AgentServerPublicError> {
@@ -548,13 +558,15 @@ where
     }
 
     async fn stop_owned(&self) -> Result<(), AgentServerPublicError> {
-        let (owned, completion) = {
+        let _operation = self.operation_gate.lock().await;
+        let (generation, owned, completion) = {
             let mut state = self.state.lock().await;
             state.generation = state.generation.wrapping_add(1);
+            let generation = state.generation;
             let owned = state.owned.take();
             let completion = state.inflight.take();
             set_snapshot(&mut state, AgentServerLifecycleSnapshot::Stopped);
-            (owned, completion)
+            (generation, owned, completion)
         };
         if let Some(completion) = completion {
             completion.send_replace(true);
@@ -563,12 +575,14 @@ where
             if shutdown_child(child, self.shutdown_timeout).await.is_err() {
                 let error = shutdown_error();
                 let mut state = self.state.lock().await;
-                set_snapshot(
-                    &mut state,
-                    AgentServerLifecycleSnapshot::Failed {
-                        error: error.clone(),
-                    },
-                );
+                if state.generation == generation {
+                    set_snapshot(
+                        &mut state,
+                        AgentServerLifecycleSnapshot::Failed {
+                            error: error.clone(),
+                        },
+                    );
+                }
                 return Err(error);
             }
         }
@@ -808,6 +822,10 @@ mod tests {
     #[derive(Clone, Default)]
     struct FakeChild {
         state: Arc<Mutex<FakeChildState>>,
+        graceful_entered: Option<Arc<Semaphore>>,
+        graceful_release: Option<Arc<Semaphore>>,
+        graceful_error: bool,
+        force_error: bool,
     }
 
     #[derive(Default)]
@@ -831,12 +849,26 @@ mod tests {
         ) -> Pin<Box<dyn Future<Output = Result<(), AgentServerDiagnosticError>> + Send + '_>>
         {
             Box::pin(async move {
+                if let Some(entered) = &self.graceful_entered {
+                    entered.add_permits(1);
+                }
+                if let Some(release) = &self.graceful_release {
+                    release
+                        .acquire()
+                        .await
+                        .expect("graceful release semaphore")
+                        .forget();
+                }
                 let mut state = self.state.lock().await;
                 state.graceful_stops += 1;
                 if !state.ignore_graceful {
                     state.exited = true;
                 }
-                Ok(())
+                if self.graceful_error {
+                    Err(AgentServerDiagnosticError::shutdown())
+                } else {
+                    Ok(())
+                }
             })
         }
 
@@ -845,6 +877,9 @@ mod tests {
         ) -> Pin<Box<dyn Future<Output = Result<(), AgentServerDiagnosticError>> + Send + '_>>
         {
             Box::pin(async move {
+                if self.force_error {
+                    return Err(AgentServerDiagnosticError::shutdown());
+                }
                 let mut state = self.state.lock().await;
                 if !state.exited {
                     state.forced_stops += 1;
@@ -858,6 +893,7 @@ mod tests {
     #[derive(Clone)]
     struct FakeProcessPort {
         child: FakeChild,
+        children: Arc<Mutex<VecDeque<FakeChild>>>,
         spawn_count: Arc<Mutex<usize>>,
         spawn_error: bool,
         spawn_gate: Option<Arc<Notify>>,
@@ -867,6 +903,19 @@ mod tests {
         fn succeeds(child: FakeChild) -> Self {
             Self {
                 child,
+                children: Arc::default(),
+                spawn_count: Arc::default(),
+                spawn_error: false,
+                spawn_gate: None,
+            }
+        }
+
+        fn sequence(children: impl IntoIterator<Item = FakeChild>) -> Self {
+            let children: VecDeque<_> = children.into_iter().collect();
+            let child = children.front().cloned().unwrap_or_default();
+            Self {
+                child,
+                children: Arc::new(Mutex::new(children)),
                 spawn_count: Arc::default(),
                 spawn_error: false,
                 spawn_gate: None,
@@ -891,7 +940,12 @@ mod tests {
                 if self.spawn_error {
                     Err(AgentServerDiagnosticError::spawn())
                 } else {
-                    Ok(self.child.clone())
+                    Ok(self
+                        .children
+                        .lock()
+                        .await
+                        .pop_front()
+                        .unwrap_or_else(|| self.child.clone()))
                 }
             })
         }
@@ -946,6 +1000,31 @@ mod tests {
                     .expect("health release semaphore")
                     .forget();
                 true
+            })
+        }
+    }
+
+    #[derive(Clone)]
+    struct ShutdownRaceHealthPort {
+        calls: Arc<Mutex<usize>>,
+        old_child: Arc<Mutex<FakeChildState>>,
+    }
+
+    impl AgentServerHealthPort for ShutdownRaceHealthPort {
+        fn is_ready(
+            &self,
+            _address: std::net::SocketAddr,
+        ) -> Pin<Box<dyn Future<Output = bool> + Send + '_>> {
+            Box::pin(async move {
+                let mut calls = self.calls.lock().await;
+                let call = *calls;
+                *calls += 1;
+                match call {
+                    0 => false,
+                    1 => true,
+                    2 => !self.old_child.lock().await.exited,
+                    _ => true,
+                }
             })
         }
     }
@@ -1237,7 +1316,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn stopped_generation_rejects_a_stale_readiness_completion() {
+    async fn concurrent_stop_waits_for_readiness_then_becomes_authoritative() {
         let entered = Arc::new(Semaphore::new(0));
         let release = Arc::new(Semaphore::new(0));
         let lifecycle = LifecycleCore::new(
@@ -1258,17 +1337,121 @@ mod tests {
             .expect("health probe entered")
             .forget();
 
-        lifecycle
-            .stop_owned()
+        let mut stop = {
+            let lifecycle = lifecycle.clone();
+            tokio::spawn(async move { lifecycle.stop_owned().await })
+        };
+        assert!(tokio::time::timeout(Duration::from_millis(10), &mut stop)
             .await
-            .expect("stop starting generation");
+            .is_err());
         release.add_permits(1);
-        let result = start.await.expect("start task");
+        start.await.expect("start task").expect("start completes");
+        stop.await.expect("stop task").expect("stop completes");
 
-        assert!(result.is_err());
         assert!(matches!(
             lifecycle.snapshot().await,
             AgentServerLifecycleSnapshot::Stopped
+        ));
+    }
+
+    #[tokio::test]
+    async fn concurrent_start_waits_for_owned_shutdown_before_classifying_ownership() {
+        let graceful_entered = Arc::new(Semaphore::new(0));
+        let graceful_release = Arc::new(Semaphore::new(0));
+        let old_child = FakeChild {
+            graceful_entered: Some(graceful_entered.clone()),
+            graceful_release: Some(graceful_release.clone()),
+            ..FakeChild::default()
+        };
+        let new_child = FakeChild::default();
+        let process = FakeProcessPort::sequence([old_child.clone(), new_child]);
+        let lifecycle = LifecycleCore::new_with_timings(
+            config("1000"),
+            process.clone(),
+            ShutdownRaceHealthPort {
+                calls: Arc::default(),
+                old_child: old_child.state.clone(),
+            },
+            Duration::from_millis(1),
+            Duration::from_millis(50),
+            Duration::from_millis(2),
+        );
+        lifecycle.start(None).await.expect("first owned start");
+        let stop = {
+            let lifecycle = lifecycle.clone();
+            tokio::spawn(async move { lifecycle.stop_owned().await })
+        };
+        graceful_entered
+            .acquire()
+            .await
+            .expect("graceful shutdown entered")
+            .forget();
+        let mut restart = {
+            let lifecycle = lifecycle.clone();
+            tokio::spawn(async move { lifecycle.start(None).await })
+        };
+
+        assert!(
+            tokio::time::timeout(Duration::from_millis(10), &mut restart)
+                .await
+                .is_err()
+        );
+        graceful_release.add_permits(1);
+        stop.await.expect("stop task").expect("owned stop");
+        restart.await.expect("restart task").expect("restart");
+
+        assert_eq!(*process.spawn_count.lock().await, 2);
+        let state = lifecycle.state.lock().await;
+        assert!(state.owned.is_some());
+        assert!(matches!(
+            state.snapshot,
+            AgentServerLifecycleSnapshot::Ready { .. }
+        ));
+    }
+
+    #[tokio::test]
+    async fn stale_shutdown_failure_cannot_overwrite_a_newer_generation() {
+        let graceful_entered = Arc::new(Semaphore::new(0));
+        let graceful_release = Arc::new(Semaphore::new(0));
+        let old_child = FakeChild {
+            graceful_entered: Some(graceful_entered.clone()),
+            graceful_release: Some(graceful_release.clone()),
+            graceful_error: true,
+            force_error: true,
+            ..FakeChild::default()
+        };
+        old_child.state.lock().await.ignore_graceful = true;
+        let process = FakeProcessPort::sequence([old_child, FakeChild::default()]);
+        let lifecycle = LifecycleCore::new_with_timings(
+            config("1000"),
+            process,
+            FakeHealthPort::new([false, true, false, true], true),
+            Duration::from_millis(1),
+            Duration::from_millis(5),
+            Duration::from_millis(2),
+        );
+        lifecycle.start(None).await.expect("first owned start");
+        let stop = {
+            let lifecycle = lifecycle.clone();
+            tokio::spawn(async move { lifecycle.stop_owned().await })
+        };
+        graceful_entered
+            .acquire()
+            .await
+            .expect("failing shutdown entered")
+            .forget();
+        let restart = {
+            let lifecycle = lifecycle.clone();
+            tokio::spawn(async move { lifecycle.start(None).await })
+        };
+
+        graceful_release.add_permits(1);
+        assert!(stop.await.expect("stop task").is_err());
+        restart.await.expect("restart task").expect("restart");
+
+        assert!(matches!(
+            lifecycle.snapshot().await,
+            AgentServerLifecycleSnapshot::Ready { .. }
         ));
     }
 }
