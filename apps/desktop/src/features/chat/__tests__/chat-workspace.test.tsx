@@ -4,8 +4,10 @@ import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest";
 
 import { ThreadList } from "@/components/assistant-ui/thread-list";
-import type { AppConfig } from "@/config/env";
-import { ChatRuntimeProvider } from "@/features/chat/components/chat-runtime-provider";
+import {
+  ChatRuntimeProvider,
+  type ChatRuntimeConfig,
+} from "@/features/chat/components/chat-runtime-provider";
 
 import {
   ChatSidebar,
@@ -21,9 +23,9 @@ const server = setupServer(
     return HttpResponse.json([]);
   }),
 );
-const appConfig: AppConfig = {
-  langGraphApiUrl: "http://127.0.0.1:2024",
-  langGraphAssistantId: "agent",
+const appConfig: ChatRuntimeConfig = {
+  apiUrl: "http://127.0.0.1:2024",
+  assistantId: "agent",
 };
 
 beforeAll(() => {

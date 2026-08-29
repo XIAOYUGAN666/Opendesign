@@ -1,17 +1,19 @@
 import type { PropsWithChildren } from "react";
 
-import type { AppConfig } from "@/config/env";
-import { ChatRuntimeProvider } from "@/features/chat/components/chat-runtime-provider";
+import type { AgentServerControlPlane } from "@/app/bootstrap/agent-server-control-plane";
+import { DesktopBootstrapProvider } from "@/app/bootstrap/desktop-bootstrap-provider";
 import { ThemeProvider } from "@/app/providers/theme-provider";
 
 type AppProvidersProps = PropsWithChildren<{
-  readonly config: AppConfig;
+  readonly controlPlane: AgentServerControlPlane;
 }>;
 
-export function AppProviders({ children, config }: AppProvidersProps) {
+export function AppProviders({ children, controlPlane }: AppProvidersProps) {
   return (
     <ThemeProvider>
-      <ChatRuntimeProvider config={config}>{children}</ChatRuntimeProvider>
+      <DesktopBootstrapProvider controlPlane={controlPlane}>
+        {children}
+      </DesktopBootstrapProvider>
     </ThemeProvider>
   );
 }

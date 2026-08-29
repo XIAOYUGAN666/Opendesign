@@ -6,20 +6,22 @@ import { HttpResponse, http } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest";
 
-import type { AppConfig } from "@/config/env";
 import { Button } from "@/components/ui/button";
 import {
   ChatComposer,
   ChatSubmissionProvider,
 } from "@/features/chat/components/chat-composer";
-import { ChatRuntimeProvider } from "@/features/chat/components/chat-runtime-provider";
+import {
+  ChatRuntimeProvider,
+  type ChatRuntimeConfig,
+} from "@/features/chat/components/chat-runtime-provider";
 import { ChatSidebar } from "@/features/chat/components/chat-sidebar";
 import { ChatWorkspace } from "@/features/chat/components/chat-workspace";
 
 const agentServerUrl = "http://127.0.0.1:2024";
-const appConfig: AppConfig = {
-  langGraphApiUrl: agentServerUrl,
-  langGraphAssistantId: "agent",
+const appConfig: ChatRuntimeConfig = {
+  apiUrl: agentServerUrl,
+  assistantId: "agent",
 };
 
 function createThread(

@@ -8,12 +8,16 @@ import { DevToolsModal } from "@assistant-ui/react-devtools";
 import { useStreamRuntime } from "@assistant-ui/react-langchain";
 import { type PropsWithChildren, useMemo } from "react";
 
-import type { AppConfig } from "@/config/env";
 import { createAgentServerClient } from "@/features/chat/api/agent-server-client";
 import { createAgentServerThreadListAdapter } from "@/features/chat/api/agent-server-thread-list-adapter";
 
+export type ChatRuntimeConfig = {
+  readonly apiUrl: string;
+  readonly assistantId: string;
+};
+
 type ChatRuntimeProviderProps = PropsWithChildren<{
-  readonly config: AppConfig;
+  readonly config: ChatRuntimeConfig;
 }>;
 
 export function ChatRuntimeProvider({
@@ -21,8 +25,8 @@ export function ChatRuntimeProvider({
   config,
 }: ChatRuntimeProviderProps) {
   const client = useMemo(
-    () => createAgentServerClient(config.langGraphApiUrl),
-    [config.langGraphApiUrl],
+    () => createAgentServerClient(config.apiUrl),
+    [config.apiUrl],
   );
   const adapter = useMemo(
     () => createAgentServerThreadListAdapter(client.threads),
@@ -37,8 +41,8 @@ export function ChatRuntimeProvider({
     [],
   );
   const runtime = useStreamRuntime({
-    apiUrl: config.langGraphApiUrl,
-    assistantId: config.langGraphAssistantId,
+    apiUrl: config.apiUrl,
+    assistantId: config.assistantId,
     unstable_threadListAdapter: adapter,
     adapters: {
       attachments: attachmentAdapter,
@@ -52,4 +56,3 @@ export function ChatRuntimeProvider({
     </AssistantRuntimeProvider>
   );
 }
-
