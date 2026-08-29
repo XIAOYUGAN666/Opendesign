@@ -1,5 +1,6 @@
 pub mod commands;
 pub mod domain;
+pub mod infrastructure;
 pub mod services;
 
 use commands::{
