@@ -29,7 +29,49 @@ type BootstrapModel = {
   readonly lastReadyConnection?: AgentServerConnection;
 };
 
+type RecoveryAttempt = {
+  readonly operation: number;
+  readonly promise: Promise<void>;
+  readonly resolve: () => void;
+  readonly reject: (error: AgentServerPublicError) => void;
+  settled: boolean;
+};
+
 const INITIAL_MODEL: BootstrapModel = { state: { phase: "booting" } };
+
+function createRecoveryAttempt(operation: number): RecoveryAttempt {
+  let resolvePromise!: () => void;
+  let rejectPromise!: (error: AgentServerPublicError) => void;
+  const promise = new Promise<void>((resolve, reject) => {
+    resolvePromise = resolve;
+    rejectPromise = reject;
+  });
+
+  return {
+    operation,
+    promise,
+    resolve: resolvePromise,
+    reject: rejectPromise,
+    settled: false,
+  };
+}
+
+function resolveRecovery(attempt: RecoveryAttempt) {
+  if (!attempt.settled) {
+    attempt.settled = true;
+    attempt.resolve();
+  }
+}
+
+function rejectRecovery(
+  attempt: RecoveryAttempt,
+  error: AgentServerPublicError,
+) {
+  if (!attempt.settled) {
+    attempt.settled = true;
+    attempt.reject(error);
+  }
+}
 
 function safeControlPlaneError(
   value: unknown,
@@ -69,6 +111,7 @@ export function DesktopBootstrapProvider({
   const mountedRef = useRef(false);
   const operationRef = useRef(0);
   const startOperationRef = useRef<number | null>(null);
+  const recoveryAttemptRef = useRef<RecoveryAttempt | null>(null);
 
   const commitSnapshot = useCallback(
     (snapshot: AgentServerLifecycleSnapshot) => {
@@ -160,31 +203,75 @@ export function DesktopBootstrapProvider({
     }
   }, [commitSnapshot, controlPlane, isCurrent, startForOperation]);
 
-  const retry = useCallback(async () => {
+  const retry = useCallback((): Promise<void> => {
+    const activeAttempt = recoveryAttemptRef.current;
+    if (activeAttempt && !activeAttempt.settled) {
+      return activeAttempt.promise;
+    }
+
     const operation = ++operationRef.current;
+    const attempt = createRecoveryAttempt(operation);
+    recoveryAttemptRef.current = attempt;
     setModel((current) => ({ ...current, state: { phase: "booting" } }));
 
-    try {
-      const snapshot = await controlPlane.getStatus();
-      if (!isCurrent(operation)) {
-        return;
-      }
+    const executeRecovery = async () => {
+      try {
+        const snapshot = await controlPlane.getStatus();
+        if (!isCurrent(operation)) {
+          return;
+        }
 
-      if (snapshot.phase === "ready") {
-        commitSnapshot(snapshot);
-        return;
-      }
+        if (snapshot.phase === "ready") {
+          commitSnapshot(snapshot);
+          resolveRecovery(attempt);
+          return;
+        }
 
-      await startForOperation(operation);
-    } catch (error) {
-      if (isCurrent(operation)) {
-        commitSnapshot({
-          phase: "failed",
-          error: safeControlPlaneError(error, "serverExited"),
-        });
+        if (snapshot.phase === "starting") {
+          commitSnapshot(snapshot);
+        } else if (snapshot.phase === "waitingForReadiness") {
+          commitSnapshot(snapshot);
+        } else {
+          setModel((current) => ({
+            ...current,
+            state: { phase: "startingAgentServer" },
+          }));
+        }
+        startOperationRef.current = operation;
+
+        try {
+          const readyConnection = await controlPlane.start();
+          if (isCurrent(operation)) {
+            commitSnapshot({ phase: "ready", connection: readyConnection });
+            resolveRecovery(attempt);
+          }
+        } catch (error) {
+          if (isCurrent(operation)) {
+            const safeError = safeControlPlaneError(error, "spawnFailed");
+            commitSnapshot({ phase: "failed", error: safeError });
+            rejectRecovery(attempt, safeError);
+          }
+        } finally {
+          if (startOperationRef.current === operation) {
+            startOperationRef.current = null;
+          }
+        }
+      } catch (error) {
+        if (isCurrent(operation)) {
+          const safeError = safeControlPlaneError(error, "serverExited");
+          commitSnapshot({ phase: "failed", error: safeError });
+          rejectRecovery(attempt, safeError);
+        }
+      } finally {
+        if (attempt.settled && recoveryAttemptRef.current === attempt) {
+          recoveryAttemptRef.current = null;
+        }
       }
-    }
-  }, [commitSnapshot, controlPlane, isCurrent, startForOperation]);
+    };
+
+    void executeRecovery();
+    return attempt.promise;
+  }, [commitSnapshot, controlPlane, isCurrent]);
 
   useEffect(() => {
     let active = true;
@@ -199,6 +286,35 @@ export function DesktopBootstrapProvider({
       const isIntermediateStartEvent =
         snapshot.phase === "starting" ||
         snapshot.phase === "waitingForReadiness";
+      const recoveryAttempt = recoveryAttemptRef.current;
+      const belongsToCurrentRecovery =
+        recoveryAttempt !== null &&
+        !recoveryAttempt.settled &&
+        recoveryAttempt.operation === operationRef.current;
+
+      if (belongsToCurrentRecovery) {
+        if (
+          snapshot.phase === "starting" ||
+          snapshot.phase === "waitingForReadiness" ||
+          snapshot.phase === "stopped"
+        ) {
+          commitSnapshot(snapshot);
+          return;
+        }
+
+        operationRef.current += 1;
+        commitSnapshot(snapshot);
+        if (snapshot.phase === "ready") {
+          resolveRecovery(recoveryAttempt);
+        } else {
+          rejectRecovery(recoveryAttempt, snapshot.error);
+        }
+        if (recoveryAttemptRef.current === recoveryAttempt) {
+          recoveryAttemptRef.current = null;
+        }
+        return;
+      }
+
       const belongsToCurrentStart =
         startOperationRef.current === operationRef.current;
 
@@ -238,6 +354,15 @@ export function DesktopBootstrapProvider({
       active = false;
       mountedRef.current = false;
       operationRef.current += 1;
+      const recoveryAttempt = recoveryAttemptRef.current;
+      if (recoveryAttempt && !recoveryAttempt.settled) {
+        rejectRecovery(recoveryAttempt, {
+          category: "serverExited",
+          message: "The Desktop bootstrap operation was cancelled.",
+          retryable: true,
+        });
+        recoveryAttemptRef.current = null;
+      }
       unsubscribe?.();
     };
   }, [commitSnapshot, controlPlane, isCurrent, queryAndMaybeStart]);

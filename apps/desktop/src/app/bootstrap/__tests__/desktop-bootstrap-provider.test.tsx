@@ -306,6 +306,194 @@ describe("DesktopBootstrapProvider", () => {
     expect(readValue().state.phase).toBe("ready");
   });
 
+  test.each(["starting", "waitingForReadiness"] as const)(
+    "retry keeps its pending status query authoritative across a %s event",
+    async (phase) => {
+      const pendingStatus = deferred<AgentServerLifecycleSnapshot>();
+      const pendingStart = deferred<AgentServerConnection>();
+      const fake = createFakeControlPlane({
+        status: {
+          phase: "failed",
+          error: {
+            category: "readinessTimeout",
+            message: "The local Agent Server timed out.",
+            retryable: true,
+          },
+        },
+        startPromise: pendingStart.promise,
+      });
+      let retry: (() => Promise<void>) | undefined;
+      render(
+        <DesktopBootstrapProvider controlPlane={fake.controlPlane}>
+          <Probe onRetry={(value) => (retry = value)} />
+        </DesktopBootstrapProvider>,
+      );
+      await waitFor(() => expect(readValue().state.phase).toBe("failed"));
+      fake.order.length = 0;
+      vi.mocked(fake.controlPlane.getStatus).mockImplementation(async () => {
+        fake.order.push("getStatus");
+        return pendingStatus.promise;
+      });
+
+      let retrySettled = false;
+      let retryPromise!: Promise<void>;
+      act(() => {
+        retryPromise = retry?.() ?? Promise.reject(new Error("missing retry"));
+        void retryPromise.then(
+          () => {
+            retrySettled = true;
+          },
+          () => {
+            retrySettled = true;
+          },
+        );
+      });
+      await waitFor(() => expect(fake.order).toEqual(["getStatus"]));
+      act(() => fake.emit({ phase }));
+      expect(readValue().state.phase).toBe(
+        phase === "starting" ? "startingAgentServer" : "waitingForReadiness",
+      );
+
+      await act(async () => pendingStatus.resolve({ phase }));
+      await waitFor(() => expect(fake.order).toEqual(["getStatus", "start"]));
+      expect(retrySettled).toBe(false);
+
+      await act(async () => pendingStart.resolve(connection));
+      await expect(retryPromise).resolves.toBeUndefined();
+      expect(readValue().state.phase).toBe("ready");
+    },
+  );
+
+  test("a terminal failure event rejects retry before a stale start completes", async () => {
+    const pendingStart = deferred<AgentServerConnection>();
+    const fake = createFakeControlPlane({
+      status: {
+        phase: "failed",
+        error: {
+          category: "readinessTimeout",
+          message: "The local Agent Server timed out.",
+          retryable: true,
+        },
+      },
+      startPromise: pendingStart.promise,
+    });
+    let retry: (() => Promise<void>) | undefined;
+    render(
+      <DesktopBootstrapProvider controlPlane={fake.controlPlane}>
+        <Probe onRetry={(value) => (retry = value)} />
+      </DesktopBootstrapProvider>,
+    );
+    await waitFor(() => expect(readValue().state.phase).toBe("failed"));
+    vi.mocked(fake.controlPlane.getStatus).mockResolvedValue({
+      phase: "waitingForReadiness",
+    });
+
+    let retryPromise!: Promise<void>;
+    act(() => {
+      retryPromise = retry?.() ?? Promise.reject(new Error("missing retry"));
+    });
+    await waitFor(() => expect(fake.controlPlane.start).toHaveBeenCalled());
+    const terminalError: AgentServerPublicError = {
+      category: "serverExited",
+      message: "The local Agent Server exited.",
+      retryable: true,
+    };
+    const rejected = expect(retryPromise).rejects.toEqual(terminalError);
+
+    act(() => fake.emit({ phase: "failed", error: terminalError }));
+    await rejected;
+    await act(async () =>
+      pendingStart.resolve({
+        agentServerUrl: "http://localhost:3030",
+        assistantId: "stale-agent",
+      }),
+    );
+
+    expect(readValue()).toEqual({
+      state: { phase: "failed", error: terminalError },
+    });
+  });
+
+  test("a terminal ready event resolves retry before a stale start completes", async () => {
+    const pendingStart = deferred<AgentServerConnection>();
+    const fake = createFakeControlPlane({
+      status: {
+        phase: "failed",
+        error: {
+          category: "readinessTimeout",
+          message: "The local Agent Server timed out.",
+          retryable: true,
+        },
+      },
+      startPromise: pendingStart.promise,
+    });
+    let retry: (() => Promise<void>) | undefined;
+    render(
+      <DesktopBootstrapProvider controlPlane={fake.controlPlane}>
+        <Probe onRetry={(value) => (retry = value)} />
+      </DesktopBootstrapProvider>,
+    );
+    await waitFor(() => expect(readValue().state.phase).toBe("failed"));
+    vi.mocked(fake.controlPlane.getStatus).mockResolvedValue({
+      phase: "starting",
+    });
+
+    let retryPromise!: Promise<void>;
+    act(() => {
+      retryPromise = retry?.() ?? Promise.reject(new Error("missing retry"));
+    });
+    await waitFor(() => expect(fake.controlPlane.start).toHaveBeenCalled());
+    act(() => fake.emit({ phase: "ready", connection }));
+
+    await expect(retryPromise).resolves.toBeUndefined();
+    await act(async () =>
+      pendingStart.resolve({
+        agentServerUrl: "http://localhost:3030",
+        assistantId: "stale-agent",
+      }),
+    );
+    expect(readValue()).toEqual({
+      state: { phase: "ready", connection },
+      lastReadyConnection: connection,
+    });
+  });
+
+  test("a typed shared-start rejection rejects retry and exposes the safe failure", async () => {
+    const fake = createFakeControlPlane({
+      status: {
+        phase: "failed",
+        error: {
+          category: "readinessTimeout",
+          message: "The local Agent Server timed out.",
+          retryable: true,
+        },
+      },
+    });
+    let retry: (() => Promise<void>) | undefined;
+    render(
+      <DesktopBootstrapProvider controlPlane={fake.controlPlane}>
+        <Probe onRetry={(value) => (retry = value)} />
+      </DesktopBootstrapProvider>,
+    );
+    await waitFor(() => expect(readValue().state.phase).toBe("failed"));
+    const startError: AgentServerPublicError = {
+      category: "spawnFailed",
+      message: "The local Agent Server could not be started.",
+      retryable: true,
+    };
+    vi.mocked(fake.controlPlane.getStatus).mockResolvedValue({
+      phase: "stopped",
+    });
+    vi.mocked(fake.controlPlane.start).mockRejectedValue(startError);
+
+    await act(async () => {
+      await expect(retry?.()).rejects.toEqual(startError);
+    });
+    expect(readValue()).toEqual({
+      state: { phase: "failed", error: startError },
+    });
+  });
+
   test("a later event supersedes a stale start completion", async () => {
     const pendingStart = deferred<AgentServerConnection>();
     const fake = createFakeControlPlane({ startPromise: pendingStart.promise });
@@ -370,6 +558,43 @@ describe("DesktopBootstrapProvider", () => {
 
     expect(fake.unsubscribe).toHaveBeenCalledOnce();
     expect(fake.controlPlane.start).not.toHaveBeenCalled();
+    expect(fake.controlPlane.stop).not.toHaveBeenCalled();
+  });
+
+  test("unmount rejects an active retry and ignores its late connection", async () => {
+    const pendingStart = deferred<AgentServerConnection>();
+    const fake = createFakeControlPlane({
+      status: {
+        phase: "failed",
+        error: {
+          category: "serverExited",
+          message: "The local Agent Server exited.",
+          retryable: true,
+        },
+      },
+      startPromise: pendingStart.promise,
+    });
+    let retry: (() => Promise<void>) | undefined;
+    const view = render(
+      <DesktopBootstrapProvider controlPlane={fake.controlPlane}>
+        <Probe onRetry={(value) => (retry = value)} />
+      </DesktopBootstrapProvider>,
+    );
+    await waitFor(() => expect(readValue().state.phase).toBe("failed"));
+    vi.mocked(fake.controlPlane.getStatus).mockResolvedValue({
+      phase: "waitingForReadiness",
+    });
+
+    const retryPromise =
+      retry?.() ?? Promise.reject(new Error("missing retry"));
+    await waitFor(() => expect(fake.controlPlane.start).toHaveBeenCalled());
+    const rejected = expect(retryPromise).rejects.toMatchObject({
+      category: "serverExited",
+    });
+    view.unmount();
+
+    await rejected;
+    await act(async () => pendingStart.resolve(connection));
     expect(fake.controlPlane.stop).not.toHaveBeenCalled();
   });
 
