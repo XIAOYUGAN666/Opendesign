@@ -39,17 +39,18 @@ OpenDesignApp
 └── AppProviders
     └── ThemeProvider
         └── DesktopBootstrapProvider
-            └── ConversationRuntimeBoundary     # capability-scoped，不阻塞无关 Route
-                └── AppRouter
-                └── AppShell
-                    ├── TitleBar
-                    ├── PrimarySidebar
-                    ├── RouteViewport
-                    │   ├── WorkbenchRoute
-                    │   ├── PluginsRoute             # 未来示例，未实现
-                    │   ├── SettingsRoute            # 未来示例，未实现
-                    │   └── ProjectsRoute            # 未来示例，未实现
-                    └── GlobalOverlays
+            └── AppConversationRuntimeProvider  # app state 映射为窄 Feature contract
+                └── ConversationRuntimeBoundary # capability-scoped，不阻塞无关 Route
+                    └── AppRouter
+                        └── AppShell
+                            ├── TitleBar
+                            ├── PrimarySidebar
+                            ├── RouteViewport
+                            │   ├── WorkbenchRoute
+                            │   ├── PluginsRoute             # 未来示例，未实现
+                            │   ├── SettingsRoute            # 未来示例，未实现
+                            │   └── ProjectsRoute            # 未来示例，未实现
+                            └── GlobalOverlays
 ~~~
 
 示意 Route 表达扩展位置，不构成 roadmap，也不要求提前创建目录。当前没有 Settings 页面，模型与后端配置仍由各 runtime unit 的本地配置拥有；当前也没有项目文件夹工作区。
@@ -91,7 +92,7 @@ Sidebar 的 section 由 `app` 显式组合。Conversation Feature 可以提供 `
 
 导航定义由单一 application-owned navigation model 管理，至少表达稳定的 Route identity、label、icon、placement、order 和 availability。它是静态产品组合，不提前建设动态 plugin framework。新增导航项必须指向真实 Route；placeholder 不应被描述为已实现页面。
 
-`ConversationRuntimeBoundary` 的位置保证 Sidebar thread section 与 Workbench 使用同一个 runtime，但它只能门控 Conversation capability，不能让 Agent Server 未 ready 阻止未来不依赖 Agent 的 Route 显示。不可用时，children 仍可呈现，Conversation consumer 使用明确的 disabled/error state。
+`AppConversationRuntimeProvider` 由 app 层组合 Bootstrap 与 Conversation Feature：它只把 safe connection、availability 和 retry 映射为 Feature-owned contract，Conversation Feature 不反向 import `app`。其内部 `ConversationRuntimeBoundary` 的位置保证 Sidebar thread section 与 Workbench 使用同一个 runtime，但只门控 Conversation capability，不能让 Agent Server 未 ready 阻止未来不依赖 Agent 的 Route 显示。不可用时，children 仍可呈现，Conversation consumer 使用明确的 disabled/error state。
 
 ### Route model
 
@@ -161,7 +162,7 @@ src/
 ├── app/
 │   ├── bootstrap/                     # Tauri lifecycle projection 与 ready gate
 │   ├── navigation/                    # application-owned Route/navigation model
-│   ├── providers/                     # theme 与 cross-app dependency provider
+│   ├── providers/                     # theme、cross-app dependency 与 app-to-feature 映射
 │   ├── router/                        # 单一 Router 与 route declaration
 │   ├── shell/
 │   │   ├── app-shell.tsx
@@ -241,11 +242,13 @@ assistant-ui 文件必须通过官方 shadcn registry 命令安装，安装 mani
 ~~~text
 ThemeProvider
 └── DesktopBootstrapProvider
-    └── ConversationRuntimeBoundary     # capability-scoped、degraded-capable
-        └── AppRouter / AppShell
+    └── AppConversationRuntimeProvider  # app-owned adapter，不把 app state 泄漏给 Feature
+        └── ConversationRuntimeBoundary # feature-owned、capability-scoped、degraded-capable
+            └── AppRouter / AppShell
 ~~~
 
 - `DesktopBootstrapProvider` 将 Tauri 拥有的 process/readiness 状态投影为安全、typed 的 Frontend 状态；
+- `AppConversationRuntimeProvider` 只把 app-owned bootstrap state 映射为 Conversation Feature 接受的窄 config/availability/retry props；
 - 只有 Agent Server ready 后才建立可提交消息的 Conversation runtime；
 - Conversation runtime 不可用时仍渲染 AppShell 和不依赖 Agent 的 Route，只禁用其 consumer；
 - Conversation runtime 的 Provider 范围必须同时覆盖 PrimarySidebar 中的 thread section 和 Workbench 中的 ConversationSurface；
@@ -270,7 +273,7 @@ AppShell 可以在 booting/error 时显示，但依赖 Agent Server 的 section 
 
 ## Error 与 recovery boundary
 
-- App bootstrap error 由 `AppBootstrapBoundary` 呈现并提供安全 retry；
+- Desktop bootstrap error 由 `DesktopBootstrapProvider` 的最近 error surface 呈现并提供安全 retry；
 - Route load/render error 由最近的 Route error boundary 隔离；
 - Conversation transport/run/hydration error 由 Conversation Feature 归一化；
 - Artifact preview failure 只影响 ArtifactPane，不清空 Conversation；

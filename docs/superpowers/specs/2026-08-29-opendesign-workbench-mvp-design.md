@@ -2,7 +2,7 @@
 
 日期：2026-08-29
 
-状态：已确认设计，待书面 Spec 审阅
+状态：已确认设计，待实施
 
 目标产品：OpenDesign Desktop
 
@@ -651,4 +651,4 @@ git diff --check
 
 ## 22. 实施门禁
 
-本 Spec 通过书面审阅前，不编写实施 Plan，不修改 Figma，也不开始 Workbench 实现。Spec 获得确认后，下一步使用 writing-plans 将这一纵向切片拆为可验证、可回滚的实施阶段，并在 Plan 中逐项核对当前工作树和现有 Figma migration 状态。
+本 Spec 已通过书面审阅。实施必须遵循独立的 [Workbench MVP Implementation Plan](../plans/2026-08-29-opendesign-workbench-mvp.md)，先核对当前工作树与 Figma migration 状态，再按可验证、可回滚的任务推进；Plan 本身不证明 Figma 或代码已经实现。
