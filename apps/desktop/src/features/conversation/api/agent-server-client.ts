@@ -17,5 +17,5 @@ export function createAgentServerClient(apiUrl: string) {
     throw new Error("Conversation runtime configuration is invalid.");
   }
 
-  return new Client({ apiUrl });
+  return new Client({ apiUrl, apiKey: null });
 }

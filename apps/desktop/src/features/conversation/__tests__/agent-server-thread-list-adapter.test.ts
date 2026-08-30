@@ -60,6 +60,7 @@ function createThreadsFake(options?: {
 }
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
 
@@ -77,17 +78,24 @@ describe("Agent Server conversation client", () => {
     expect(createAgentServerClient("http://localhost:2024")).toBeDefined();
   });
 
-  test("sends thread requests only to the configured Agent Server", async () => {
+  test("sends thread requests only to the configured Agent Server without environment credentials", async () => {
     const requestedUrls: string[] = [];
+    const requestedHeaders: Headers[] = [];
+    vi.stubEnv("LANGGRAPH_API_KEY", "langgraph-secret");
+    vi.stubEnv("LANGSMITH_API_KEY", "langsmith-secret");
+    vi.stubEnv("LANGCHAIN_API_KEY", "langchain-secret");
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (input: RequestInfo | URL) => {
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         requestedUrls.push(
           typeof input === "string"
             ? input
             : input instanceof URL
               ? input.href
               : input.url,
+        );
+        requestedHeaders.push(
+          input instanceof Request ? input.headers : new Headers(init?.headers),
         );
         return new Response("[]", {
           status: 200,
@@ -103,6 +111,7 @@ describe("Agent Server conversation client", () => {
     expect(requestedUrls[0]).toMatch(/^http:\/\/127\.0\.0\.1:2024\//u);
     expect(requestedUrls[0]).not.toContain("assistant-ui.com");
     expect(requestedUrls[0]).not.toContain("assistant-cloud");
+    expect(requestedHeaders[0]?.get("x-api-key")).toBeNull();
   });
 });
 
@@ -119,7 +128,8 @@ describe("Agent Server conversation thread adapter", () => {
       pageSize: 2,
     });
 
-    await expect(adapter.list()).resolves.toMatchObject({
+    const firstPage = await adapter.list();
+    expect(firstPage).toMatchObject({
       threads: [{ remoteId: "thread-3" }, { remoteId: "thread-2" }],
       nextCursor: expect.any(String),
     });
@@ -129,7 +139,31 @@ describe("Agent Server conversation thread adapter", () => {
       sortBy: "updated_at",
       sortOrder: "desc",
     });
+
+    const nextCursor = firstPage.nextCursor;
+    expect(nextCursor).toEqual(expect.any(String));
+
+    await adapter.list({ after: nextCursor });
+    expect(fake.search).toHaveBeenLastCalledWith({
+      limit: 3,
+      offset: 2,
+      sortBy: "updated_at",
+      sortOrder: "desc",
+    });
   });
+
+  test.each(["", "not-a-cursor", "01", "9007199254740992", "%"])(
+    "rejects the invalid pagination cursor %j",
+    async (after) => {
+      const fake = createThreadsFake();
+      const adapter = createAgentServerThreadListAdapter(fake.threads);
+
+      await expect(adapter.list({ after })).rejects.toThrow(
+        "Conversation cursor is invalid.",
+      );
+      expect(fake.search).not.toHaveBeenCalled();
+    },
+  );
 
   test("rejects invalid external rows and identifiers with safe errors", async () => {
     const malformed = createThreadsFake({

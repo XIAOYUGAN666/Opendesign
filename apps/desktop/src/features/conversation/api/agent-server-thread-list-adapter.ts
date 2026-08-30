@@ -30,21 +30,27 @@ function requireThreadId(value: string) {
 }
 
 function decodeOffset(after: string | undefined) {
-  if (!after) {
+  if (after === undefined) {
     return 0;
   }
 
+  let decoded: string;
   try {
-    const decoded = decodeURIComponent(after);
-    if (!/^(?:0|[1-9]\d*)$/u.test(decoded)) {
-      return 0;
-    }
-
-    const offset = Number(decoded);
-    return Number.isSafeInteger(offset) ? offset : 0;
+    decoded = decodeURIComponent(after);
   } catch {
-    return 0;
+    throw new Error("Conversation cursor is invalid.");
   }
+
+  if (!/^(?:0|[1-9]\d*)$/u.test(decoded)) {
+    throw new Error("Conversation cursor is invalid.");
+  }
+
+  const offset = Number(decoded);
+  if (!Number.isSafeInteger(offset)) {
+    throw new Error("Conversation cursor is invalid.");
+  }
+
+  return offset;
 }
 
 function encodeOffset(offset: number) {
