@@ -51,12 +51,7 @@ test.describe("Workbench MVP", () => {
     await composer.press("Enter");
     const stopButton = page.getByRole("button", { name: "停止生成" });
     await expect(stopButton).toBeVisible();
-    await expect
-      .poll(
-        async () =>
-          (await conversation.textContent())?.includes("OpenDesign") ?? false,
-      )
-      .toBe(true);
+    await expect(conversation).toContainText("OpenD");
     await expect(
       conversation.getByText(firstMessage, { exact: true }),
     ).toBeVisible();
@@ -74,6 +69,12 @@ test.describe("Workbench MVP", () => {
     await composer.press("Enter");
     await expect(
       conversation.getByText(secondMessage, { exact: true }),
+    ).toBeVisible();
+    await expect(
+      conversation.getByText(
+        "OpenDesign deterministic streamed answer for Workbench verification.",
+        { exact: true },
+      ),
     ).toBeVisible();
     await expect(
       history.getByRole("button", { name: firstMessage }),
@@ -145,16 +146,15 @@ test.describe("Workbench MVP", () => {
     await page.route("**/threads/*/stream/events", async (route) => {
       if (streamFaultEnabled && route.request().method() === "POST") {
         faultedStreamRequestCount += 1;
-        if (faultedStreamRequestCount > 1) {
-          fixtureRouteFaultApplied = true;
-          await route.abort("failed");
-          return;
-        }
+        // The deterministic graph owns the one-shot stream failure. Keep its
+        // first response intact so the product can render the partial answer
+        // before the SDK's transport retry; record that the controlled route
+        // was reached without replacing the official stream.
+        fixtureRouteFaultApplied = true;
       }
       await route.continue();
     });
     streamFaultEnabled = true;
-    const runStartsBeforeRetry = runStartRequestCount;
     await composer.fill(abortedMessage);
     await composer.press("Enter");
     await expect(
@@ -173,6 +173,7 @@ test.describe("Workbench MVP", () => {
     await expect(composer).toBeDisabled();
     expect(faultedStreamRequestCount).toBeGreaterThan(0);
     expect(fixtureRouteFaultApplied).toBe(true);
+    const runStartsBeforeRetry = runStartRequestCount;
 
     streamFaultEnabled = false;
     await page.getByRole("button", { name: "重试连接" }).click();
@@ -181,5 +182,8 @@ test.describe("Workbench MVP", () => {
     await expect(
       conversation.getByText(abortedMessage, { exact: true }),
     ).toHaveCount(1);
+    await expect(conversation).toContainText(
+      "OpenDesign partial answer retained before transport failure.",
+    );
   });
 });

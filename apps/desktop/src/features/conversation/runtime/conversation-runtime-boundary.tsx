@@ -6,7 +6,14 @@ import {
   SystemMessage,
 } from "@langchain/core/messages";
 import { STREAM_CONTROLLER } from "@langchain/react";
-import { type PropsWithChildren, useEffect, useMemo } from "react";
+import {
+  type PropsWithChildren,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { useAui, useAuiState } from "@assistant-ui/react";
 
 import { createAgentServerClient } from "@/features/conversation/api/agent-server-client";
 import { createAgentServerThreadListAdapter } from "@/features/conversation/api/agent-server-thread-list-adapter";
@@ -29,6 +36,93 @@ type ReadyConversationRuntimeProps = PropsWithChildren<{
   readonly runtimeConfig: ConversationRuntimeConfig;
   readonly availability: ConversationAvailability;
 }>;
+
+const ACTIVE_THREAD_STORAGE_KEY = "opendesign.active-conversation-thread";
+
+function readActiveThreadId() {
+  if (typeof window === "undefined") return undefined;
+
+  try {
+    const value = window.localStorage.getItem(ACTIVE_THREAD_STORAGE_KEY);
+    return value && /^[A-Za-z0-9_-]{1,128}$/u.test(value) ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function writeActiveThreadId(threadId: string | undefined) {
+  if (typeof window === "undefined") return;
+
+  try {
+    if (threadId) {
+      window.localStorage.setItem(ACTIVE_THREAD_STORAGE_KEY, threadId);
+    } else {
+      window.localStorage.removeItem(ACTIVE_THREAD_STORAGE_KEY);
+    }
+  } catch {
+    // A blocked storage area must not prevent the assistant runtime from
+    // rendering or switching threads.
+  }
+}
+
+function ConversationNavigationRestore({
+  children,
+}: PropsWithChildren) {
+  const aui = useAui();
+  const threadItems = useAuiState((state) => state.threads.threadItems);
+  const mainThreadId = useAuiState((state) => state.threads.mainThreadId);
+  const isThreadListLoading = useAuiState((state) => state.threads.isLoading);
+  const [initialPersistedThreadId] = useState(readActiveThreadId);
+  const persistedThreadId = useRef(initialPersistedThreadId);
+  const restoreAttempted = useRef(initialPersistedThreadId === undefined);
+  const restoringPersistedThread = useRef(false);
+
+  useEffect(() => {
+    // RemoteThreadList starts with an optimistic new thread. Wait for its
+    // authoritative list before deciding whether the persisted selection is
+    // still valid; otherwise the initial empty list would erase the choice.
+    if (isThreadListLoading || restoreAttempted.current) return;
+    if (threadItems.length === 0) return;
+
+    const savedThreadId = persistedThreadId.current;
+    restoreAttempted.current = true;
+    const matchingItem = savedThreadId
+      ? threadItems.find(
+          (item) =>
+            item.remoteId === savedThreadId || item.id === savedThreadId,
+        )
+      : undefined;
+
+    if (matchingItem) {
+      restoringPersistedThread.current = true;
+      aui.threads.switchToThread(matchingItem.id);
+    } else if (savedThreadId) {
+      persistedThreadId.current = undefined;
+      writeActiveThreadId(undefined);
+    }
+  }, [aui, isThreadListLoading, threadItems]);
+
+  useEffect(() => {
+    const currentItem = threadItems.find((item) => item.id === mainThreadId);
+    if (restoringPersistedThread.current) {
+      if (currentItem?.remoteId === persistedThreadId.current) {
+        restoringPersistedThread.current = false;
+      }
+      return;
+    }
+    if (currentItem?.remoteId) {
+      persistedThreadId.current = currentItem.remoteId;
+      writeActiveThreadId(currentItem.remoteId);
+    } else if (restoreAttempted.current) {
+      // A user-triggered New Conversation intentionally clears the active
+      // remote selection; the initial optimistic thread does not.
+      persistedThreadId.current = undefined;
+      writeActiveThreadId(undefined);
+    }
+  }, [mainThreadId, threadItems]);
+
+  return children;
+}
 
 function ReadyConversationRuntime({
   runtimeConfig,
@@ -161,7 +255,11 @@ function ReadyConversationRuntime({
   return (
     <ConversationAvailabilityContext value={availability}>
       <AssistantRuntimeProvider runtime={runtime}>
-        {children}
+        {runtime.threads ? (
+          <ConversationNavigationRestore>{children}</ConversationNavigationRestore>
+        ) : (
+          children
+        )}
       </AssistantRuntimeProvider>
     </ConversationAvailabilityContext>
   );
