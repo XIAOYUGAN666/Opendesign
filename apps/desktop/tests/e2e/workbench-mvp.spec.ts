@@ -59,11 +59,15 @@ test.describe("Workbench MVP", () => {
     await expect
       .poll(async () => {
         const text = (await conversation.textContent()) ?? "";
+        const fullAnswerCount = await conversation
+          .getByText(
+            "OpenDesign deterministic streamed answer for Workbench verification.",
+            { exact: true },
+          )
+          .count();
         return (
           text.includes("OpenD") &&
-          !text.includes(
-            "OpenDesign deterministic streamed answer for Workbench verification.",
-          ) &&
+          fullAnswerCount === 0 &&
           (await stopButton.isVisible())
         );
       })

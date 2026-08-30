@@ -33,7 +33,10 @@ async def model_node(state: WorkbenchState) -> dict[str, object]:
 async def complete_node(state: WorkbenchState) -> dict[str, object]:
     """Emit the second answer chunk before the fault gate or graph completion."""
 
-    await asyncio.sleep(0.5)
+    # Keep the first model checkpoint observable in the browser before the
+    # completion update arrives.  This is deliberately test-fixture timing;
+    # production streaming remains owned by the assistant-ui runtime.
+    await asyncio.sleep(1.5)
     answer = PARTIAL_ANSWER if state.get("fault_pending", False) else FULL_ANSWER
     return {
         "messages": [
