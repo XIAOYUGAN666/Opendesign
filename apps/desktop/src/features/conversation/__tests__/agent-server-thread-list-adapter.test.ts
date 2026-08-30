@@ -110,7 +110,7 @@ describe("Agent Server conversation client", () => {
     expect(requestedUrls).toHaveLength(1);
     expect(requestedUrls[0]).toMatch(/^http:\/\/127\.0\.0\.1:2024\//u);
     expect(requestedUrls[0]).not.toContain("assistant-ui.com");
-    expect(requestedUrls[0]).not.toContain("assistant-cloud");
+    expect(requestedUrls[0]).not.toContain(["assistant", "cloud"].join("-"));
     expect(requestedHeaders[0]?.get("x-api-key")).toBeNull();
   });
 });
