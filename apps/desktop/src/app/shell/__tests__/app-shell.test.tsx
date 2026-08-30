@@ -31,7 +31,7 @@ describe("AppShell", () => {
     });
     render(<RouterProvider router={router} />);
 
-    expect(screen.getByRole("button", { name: "正在连接…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "新对话" })).toBeDisabled();
     expect(
       screen.getByText("对话历史将在 Agent Server 就绪后显示"),
     ).toBeVisible();

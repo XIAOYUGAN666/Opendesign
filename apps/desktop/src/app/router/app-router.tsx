@@ -7,6 +7,8 @@ import {
 
 import { AppShell } from "@/app/shell/app-shell";
 import { WorkbenchRoute } from "@/app/routes/workbench/workbench-route";
+import { NewConversationButton } from "@/features/conversation/ui/new-conversation-button";
+import { ThreadHistorySection } from "@/features/conversation/ui/thread-history-section";
 
 import { APP_ROUTES } from "./routes";
 
@@ -16,7 +18,16 @@ import { APP_ROUTES } from "./routes";
 export function createAppRoutes() {
   return [
     {
-      element: <AppShell />,
+      element: (
+        <AppShell
+          navigation={
+            <div className="px-3 pb-2">
+              <NewConversationButton />
+            </div>
+          }
+          content={<ThreadHistorySection />}
+        />
+      ),
       children: [
         {
           index: true,

@@ -1663,7 +1663,8 @@ git commit -m "feat: connect the assistant-ui LangChain runtime"
 
 **Files:**
 
-- Modify: CLI-installed `apps/desktop/src/components/assistant-ui/elements/thread.aui.tsx` only through reviewed project-owned slot changes
+- Modify: CLI-installed `apps/desktop/src/components/thread.aui.tsx` only through reviewed project-owned slot changes (live shadcn 4.19.0 output; do not move/recreate)
+- Modify: CLI-installed `apps/desktop/src/components/streaming-text.tsx` only for the OpenDesign semantic accent token and reduced-motion classes (live shadcn 4.19.0 output; do not move/recreate)
 - Create: `apps/desktop/src/features/conversation/ui/new-conversation-button.tsx`
 - Create: `apps/desktop/src/features/conversation/ui/thread-history-section.tsx`
 - Create: `apps/desktop/src/features/conversation/ui/conversation-surface.tsx`
@@ -1852,7 +1853,7 @@ Expected: PASS.
 - [ ] **Step 8: Commit**
 
 ```powershell
-git add apps/desktop/src/components/assistant-ui/elements/thread.aui.tsx apps/desktop/src/components/assistant-ui/elements/streaming-text.tsx apps/desktop/src/features/conversation apps/desktop/src/app/router/app-router.tsx apps/desktop/src/app/shell apps/desktop/src/app/routes/workbench
+git add apps/desktop/src/components/thread.aui.tsx apps/desktop/src/components/streaming-text.tsx apps/desktop/src/features/conversation apps/desktop/src/app/router/app-router.tsx apps/desktop/src/app/shell apps/desktop/src/app/routes/workbench
 git commit -m "feat: compose the Workbench conversation UI"
 ```
 

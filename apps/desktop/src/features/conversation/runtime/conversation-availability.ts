@@ -19,3 +19,7 @@ export function useConversationAvailability() {
 
   return availability;
 }
+
+export function useOptionalConversationAvailability() {
+  return useContext(ConversationAvailabilityContext);
+}

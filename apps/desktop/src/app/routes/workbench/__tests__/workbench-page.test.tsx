@@ -94,7 +94,7 @@ describe("WorkbenchPage", () => {
 
     render(<WorkbenchRoute />);
 
-    expect(screen.getByRole("region", { name: "对话区域" })).toHaveTextContent(
+    expect(screen.getByRole("region", { name: "当前对话" })).toHaveTextContent(
       "对话将在 Agent Server 就绪后显示",
     );
   });

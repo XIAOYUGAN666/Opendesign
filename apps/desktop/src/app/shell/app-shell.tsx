@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { MessageSquarePlus } from "lucide-react";
 import { Outlet } from "react-router-dom";
 
@@ -8,7 +8,12 @@ import { SidebarUnavailableState } from "@/app/shell/primary-sidebar/sidebar-una
 import { TitleBar } from "@/app/shell/title-bar";
 import { Button } from "@/components/ui/button";
 
-export function AppShell() {
+export type AppShellProps = {
+  readonly navigation?: ReactNode;
+  readonly content?: ReactNode;
+};
+
+export function AppShell({ navigation, content }: AppShellProps = {}) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   return (
@@ -24,21 +29,25 @@ export function AppShell() {
             />
           }
           navigation={
-            <div className="px-3 pb-2">
-              <Button
-                aria-label="正在连接…"
-                className="w-full justify-start"
-                disabled
-                variant="ghost"
-              >
-                <MessageSquarePlus aria-hidden="true" />
-                <span className={sidebarCollapsed ? "sr-only" : undefined}>
-                  正在连接…
-                </span>
-              </Button>
-            </div>
+            navigation ?? (
+              <div className="px-3 pb-2">
+                <Button
+                  aria-label="正在连接…"
+                  className="w-full justify-start"
+                  disabled
+                  variant="ghost"
+                >
+                  <MessageSquarePlus aria-hidden="true" />
+                  <span className={sidebarCollapsed ? "sr-only" : undefined}>
+                    正在连接…
+                  </span>
+                </Button>
+              </div>
+            )
           }
-          content={<SidebarUnavailableState collapsed={sidebarCollapsed} />}
+          content={
+            content ?? <SidebarUnavailableState collapsed={sidebarCollapsed} />
+          }
         />
         <div className="flex min-h-0 min-w-0 flex-1" data-slot="route-viewport">
           <Outlet />
