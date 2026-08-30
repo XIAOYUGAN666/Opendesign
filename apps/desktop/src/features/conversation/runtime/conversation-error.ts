@@ -3,6 +3,7 @@ import {
   useLangChainInterrupts,
   useLangChainToolCalls,
 } from "@assistant-ui/react-langchain";
+import { useAuiState } from "@assistant-ui/react";
 
 export type ConversationFailure =
   | { readonly category: "connectionLost"; readonly retryable: true }
@@ -22,12 +23,21 @@ export function classifyConversationFailure(
 export function useConversationFailure(
   degraded: boolean,
 ): ConversationFailure | undefined {
+  const hasUnsupportedMessagePart = useAuiState((state) =>
+    state.thread.messages.some((message) =>
+      message.content.some((part) => part.type !== "text"),
+    ),
+  );
   const error = useLangChainError();
   const interrupts = useLangChainInterrupts();
   const toolCalls = useLangChainToolCalls();
 
   if (degraded) return { category: "connectionLost", retryable: true };
-  if (interrupts.length > 0 || toolCalls.length > 0) {
+  if (
+    hasUnsupportedMessagePart ||
+    interrupts.length > 0 ||
+    toolCalls.length > 0
+  ) {
     return { category: "unsupportedAgentState", retryable: false };
   }
   return classifyConversationFailure(error);

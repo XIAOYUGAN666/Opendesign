@@ -55,6 +55,27 @@ describe("Workbench conversation product scope", () => {
     render(<NewConversationButton disabled />);
     expect(screen.getByRole("button", { name: "新对话" })).toBeDisabled();
   });
+
+  test("disables the composer when an unsupported message part is present", () => {
+    render(
+      <TestSingleThreadRuntimeProvider
+        initialMessages={[
+          {
+            role: "assistant",
+            content: [{ type: "reasoning", text: "内部状态" }],
+          },
+        ]}
+      >
+        <ConversationAvailabilityContext value={{ status: "ready" }}>
+          <ConversationSurface />
+        </ConversationAvailabilityContext>
+      </TestSingleThreadRuntimeProvider>,
+    );
+
+    expect(screen.getByText("暂不支持此消息内容")).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "发送消息" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "发送" })).toBeDisabled();
+  });
 });
 
 describe("conversation failure", () => {
