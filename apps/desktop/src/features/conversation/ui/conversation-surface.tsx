@@ -1,5 +1,6 @@
 import { Thread } from "@/components/thread.aui";
 import { useAui } from "@assistant-ui/react";
+import { useState } from "react";
 import { useOptionalConversationAvailability } from "@/features/conversation/runtime/conversation-availability";
 import { useConversationFailure } from "@/features/conversation/runtime/conversation-error";
 import { AssistantTextPart } from "@/features/conversation/ui/assistant-text-part";
@@ -33,16 +34,22 @@ export function ConversationUnavailableSurface() {
 
 function ReadyConversationSurface() {
   const aui = useAui();
+  const [isRecovering, setIsRecovering] = useState(false);
   const availability = useOptionalConversationAvailability();
   const failure = useConversationFailure(availability?.status === "degraded");
-  const disabled = failure !== undefined;
+  const disabled = failure !== undefined || isRecovering;
   const retry =
     availability && "retry" in availability ? availability.retry : undefined;
   const handleRetry = async () => {
-    const recovery = retry?.();
-    await recovery;
-    await aui.threads.reloadMainThread();
-    await aui.threads.reload();
+    setIsRecovering(true);
+    try {
+      const recovery = retry?.();
+      await recovery;
+      await aui.threads.reloadMainThread();
+      await aui.threads.reload();
+    } finally {
+      setIsRecovering(false);
+    }
   };
 
   return (

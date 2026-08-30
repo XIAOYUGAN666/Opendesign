@@ -137,6 +137,7 @@ export function createAgentServerFixture() {
   let releasePausedStream: (() => void) | undefined;
   let streamFailureCount = 0;
   let streamEventsEnabled = true;
+  let stateGate: { promise: Promise<void>; release: () => void } | undefined;
 
   const ensureThread = (threadId: string) => {
     let thread = threads.get(threadId);
@@ -266,12 +267,17 @@ export function createAgentServerFixture() {
     }),
     http.get(
       "http://127.0.0.1:2024/threads/:threadId/state",
-      ({ request, params }) => {
+      async ({ request, params }) => {
         requests.push({
           method: request.method,
           url: request.url,
           body: undefined,
         });
+        if (stateGate) {
+          const gate = stateGate;
+          stateGate = undefined;
+          await gate.promise;
+        }
         const thread = ensureThread(String(params.threadId));
         return HttpResponse.json(stateProjection(thread));
       },
@@ -409,6 +415,14 @@ export function createAgentServerFixture() {
     },
     setStreamEventsEnabled(enabled: boolean) {
       streamEventsEnabled = enabled;
+    },
+    holdNextStateResponse() {
+      let release!: () => void;
+      const promise = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      stateGate = { promise, release };
+      return release;
     },
     resumeStream() {
       streamPauseAfter = undefined;

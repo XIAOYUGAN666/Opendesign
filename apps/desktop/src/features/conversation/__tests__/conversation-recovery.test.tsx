@@ -94,7 +94,24 @@ const connection: AgentServerConnection = {
 
 function createLifecycleControlPlane() {
   let eventHandler: ((event: { payload: unknown }) => void) | undefined;
-  tauri.invoke.mockResolvedValue({ phase: "ready", connection });
+  let statusCalls = 0;
+  let releaseStart!: () => void;
+  const startGate = new Promise<void>((resolve) => {
+    releaseStart = resolve;
+  });
+  tauri.invoke.mockImplementation(async (command: string) => {
+    if (command === "get_agent_server_status") {
+      statusCalls += 1;
+      return statusCalls === 1
+        ? { phase: "ready", connection }
+        : { phase: "starting" };
+    }
+    if (command === "start_agent_server") {
+      await startGate;
+      return connection;
+    }
+    return null;
+  });
   tauri.listen.mockImplementation(
     async (
       _eventName: string,
@@ -110,6 +127,7 @@ function createLifecycleControlPlane() {
 
   return {
     controlPlane,
+    releaseStart,
     emit(snapshot: AgentServerLifecycleSnapshot) {
       eventHandler?.({ payload: snapshot });
     },
@@ -205,6 +223,10 @@ describe("Conversation runtime recovery", () => {
     await new Promise<void>((resolve) => setTimeout(resolve, 100));
     const originalThread = runtimeCapture?.thread;
     const partialMessage = screen.getByText("已收");
+    const assistantMessage = partialMessage.closest(
+      '[data-slot="conversation-message"]',
+    );
+    expect(assistantMessage).not.toBeNull();
     const threadId = [...fixture.threads.keys()][0];
     expect(threadId).toBeDefined();
     const runStartsBefore = fixture.requests.filter(
@@ -239,7 +261,20 @@ describe("Conversation runtime recovery", () => {
     fixture.setStreamFailureAfter(undefined);
     fixture.promotePendingAssistant(threadId!);
     fixture.setStreamEventsEnabled(false);
+    const releaseHydration = fixture.holdNextStateResponse();
     await user.click(screen.getByRole("button", { name: "重试连接" }));
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "发送消息" })).toBeDisabled(),
+    );
+    act(() => lifecycle.emit({ phase: "ready", connection }));
+    lifecycle.releaseStart();
+    await waitFor(() =>
+      expect(fixture.countRequests("GET", `/threads/${threadId}/state`)).toBe(
+        stateRequestsBefore + 1,
+      ),
+    );
+    expect(screen.getByRole("textbox", { name: "发送消息" })).toBeDisabled();
+    releaseHydration();
     await waitFor(() =>
       expect(fixture.countRequests("POST", "/threads/search")).toBe(
         searchRequestsBefore + 1,
@@ -268,6 +303,11 @@ describe("Conversation runtime recovery", () => {
     );
     expect(screen.queryByText("已收")).toBeNull();
     expect(runtimeCapture?.thread).toBe(originalThread);
+    expect(
+      screen
+        .getByText("已收到：断流回答")
+        .closest('[data-slot="conversation-message"]'),
+    ).toBe(assistantMessage);
   });
 
   test("retry reloads authoritative list and main thread without resending the last message", async () => {

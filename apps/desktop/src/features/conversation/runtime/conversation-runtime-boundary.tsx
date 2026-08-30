@@ -55,6 +55,10 @@ function ReadyConversationRuntime({
     // `onRefetchThread` hook consumed by assistant-ui core. Bridge the
     // public reload action to the authoritative LangGraph state endpoint so
     // reconnect does not fall back to remounting the remote thread resource.
+    // Keep the effect inert for lightweight test doubles and unavailable
+    // runtime implementations; the real LangChain runtime always exposes
+    // the threads client.
+    if (!runtime.threads) return;
     // eslint-disable-next-line react-hooks/immutability
     runtime.threads.reloadMainThread = async () => {
       const threadState = runtime.thread.getState();
