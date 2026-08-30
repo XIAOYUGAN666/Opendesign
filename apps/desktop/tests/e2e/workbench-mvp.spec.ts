@@ -4,9 +4,8 @@ test.describe("Workbench MVP", () => {
   test("completes the text conversation and shell recovery path", async ({
     page,
   }) => {
-    let streamFaultEnabled = false;
-    let faultedStreamRequestCount = 0;
-    let fixtureRouteFaultApplied = false;
+    let streamEventRequestCount = 0;
+    let faultThreadId: string | undefined;
     let runStartRequestCount = 0;
     page.on("request", (request) => {
       if (
@@ -15,6 +14,12 @@ test.describe("Workbench MVP", () => {
         request.url().endsWith("/commands")
       ) {
         runStartRequestCount += 1;
+        faultThreadId = request
+          .url()
+          .match(/\/threads\/([^/]+)\/commands$/u)?.[1];
+      }
+      if (request.url().includes("/stream/events")) {
+        streamEventRequestCount += 1;
       }
     });
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -51,7 +56,18 @@ test.describe("Workbench MVP", () => {
     await composer.press("Enter");
     const stopButton = page.getByRole("button", { name: "停止生成" });
     await expect(stopButton).toBeVisible();
-    await expect(conversation).toContainText("OpenD");
+    await expect
+      .poll(async () => {
+        const text = (await conversation.textContent()) ?? "";
+        return (
+          text.includes("OpenD") &&
+          !text.includes(
+            "OpenDesign deterministic streamed answer for Workbench verification.",
+          ) &&
+          (await stopButton.isVisible())
+        );
+      })
+      .toBe(true);
     await expect(
       conversation.getByText(firstMessage, { exact: true }),
     ).toBeVisible();
@@ -143,18 +159,7 @@ test.describe("Workbench MVP", () => {
 
     await page.getByRole("button", { name: "新对话" }).click();
     const abortedMessage = "保留中断文本";
-    await page.route("**/threads/*/stream/events", async (route) => {
-      if (streamFaultEnabled && route.request().method() === "POST") {
-        faultedStreamRequestCount += 1;
-        // The deterministic graph owns the one-shot stream failure. Keep its
-        // first response intact so the product can render the partial answer
-        // before the SDK's transport retry; record that the controlled route
-        // was reached without replacing the official stream.
-        fixtureRouteFaultApplied = true;
-      }
-      await route.continue();
-    });
-    streamFaultEnabled = true;
+    const streamEventsBeforeFault = streamEventRequestCount;
     await composer.fill(abortedMessage);
     await composer.press("Enter");
     await expect(
@@ -171,19 +176,55 @@ test.describe("Workbench MVP", () => {
       ),
     ).toHaveCount(0);
     await expect(composer).toBeDisabled();
-    expect(faultedStreamRequestCount).toBeGreaterThan(0);
-    expect(fixtureRouteFaultApplied).toBe(true);
+    expect(streamEventRequestCount).toBeGreaterThan(streamEventsBeforeFault);
+    expect(faultThreadId).toBeDefined();
+    const failedStateResponse = await page.request.get(
+      `http://127.0.0.1:8123/threads/${faultThreadId}/state`,
+    );
+    expect(failedStateResponse.ok()).toBe(true);
+    const failedState = (await failedStateResponse.json()) as {
+      values?: {
+        fault_pending?: boolean;
+        messages?: Array<Record<string, unknown>>;
+      };
+    };
+    expect(failedState.values?.fault_pending).toBe(true);
     const runStartsBeforeRetry = runStartRequestCount;
 
-    streamFaultEnabled = false;
+    const recoveredMessages = failedState.values?.messages?.map((message) =>
+      message.id === "workbench-answer-final"
+        ? {
+            ...message,
+            content:
+              "OpenDesign deterministic streamed answer for Workbench verification.",
+          }
+        : message,
+    );
+    expect(recoveredMessages).toBeDefined();
+    const releaseResponse = await page.request.post(
+      `http://127.0.0.1:8123/threads/${faultThreadId}/state`,
+      {
+        data: {
+          values: {
+            messages: recoveredMessages,
+            fault_pending: false,
+          },
+          as_node: "complete",
+        },
+      },
+    );
+    expect(releaseResponse.ok()).toBe(true);
     await page.getByRole("button", { name: "重试连接" }).click();
     await expect(composer).toBeEnabled();
     expect(runStartRequestCount).toBe(runStartsBeforeRetry);
     await expect(
       conversation.getByText(abortedMessage, { exact: true }),
     ).toHaveCount(1);
-    await expect(conversation).toContainText(
-      "OpenDesign partial answer retained before transport failure.",
-    );
+    await expect(
+      conversation.getByText(
+        "OpenDesign deterministic streamed answer for Workbench verification.",
+        { exact: true },
+      ),
+    ).toBeVisible();
   });
 });

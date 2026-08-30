@@ -65,9 +65,7 @@ function writeActiveThreadId(threadId: string | undefined) {
   }
 }
 
-function ConversationNavigationRestore({
-  children,
-}: PropsWithChildren) {
+function ConversationNavigationRestore({ children }: PropsWithChildren) {
   const aui = useAui();
   const threadItems = useAuiState((state) => state.threads.threadItems);
   const mainThreadId = useAuiState((state) => state.threads.mainThreadId);
@@ -256,7 +254,9 @@ function ReadyConversationRuntime({
     <ConversationAvailabilityContext value={availability}>
       <AssistantRuntimeProvider runtime={runtime}>
         {runtime.threads ? (
-          <ConversationNavigationRestore>{children}</ConversationNavigationRestore>
+          <ConversationNavigationRestore>
+            {children}
+          </ConversationNavigationRestore>
         ) : (
           children
         )}
