@@ -1,20 +1,29 @@
 from collections.abc import AsyncIterator, Iterator
 
 from langchain.agents import create_agent
-from langchain_core.callbacks import AsyncCallbackManagerForLLMRun, CallbackManagerForLLMRun
-from langchain_core.language_models.fake_chat_models import (
-    FakeListChatModel,
+from langchain_core.callbacks import (
+    AsyncCallbackManagerForLLMRun,
+    CallbackManagerForLLMRun,
 )
+from langchain_core.language_models.fake_chat_models import FakeListChatModel
 from langchain_core.messages import BaseMessage
 from langchain_core.outputs import ChatGenerationChunk
 
+_marker_fault_consumed = False
+
 
 class WorkbenchChatModel(FakeListChatModel):
-    """Deterministic model with an opt-in transport-like failure marker."""
+    """Deterministic model with a one-shot partial-stream failure marker."""
 
     @staticmethod
     def _fault_requested(messages: list[BaseMessage]) -> bool:
-        return any("保留中断文本" in str(message.content) for message in messages)
+        global _marker_fault_consumed
+        if _marker_fault_consumed:
+            return False
+        if any("保留中断文本" in str(message.content) for message in messages):
+            _marker_fault_consumed = True
+            return True
+        return False
 
     def _stream(
         self,

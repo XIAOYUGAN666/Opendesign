@@ -4,6 +4,19 @@ test.describe("Workbench MVP", () => {
   test("completes the text conversation and shell recovery path", async ({
     page,
   }) => {
+    let streamFaultEnabled = false;
+    let faultedStreamRequestCount = 0;
+    let fixtureRouteFaultApplied = false;
+    let runStartRequestCount = 0;
+    page.on("request", (request) => {
+      if (
+        request.method() === "POST" &&
+        request.url().includes("/threads/") &&
+        request.url().endsWith("/commands")
+      ) {
+        runStartRequestCount += 1;
+      }
+    });
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/");
 
@@ -36,7 +49,8 @@ test.describe("Workbench MVP", () => {
     const firstMessage = "第一线程消息";
     await composer.fill(firstMessage);
     await composer.press("Enter");
-    await expect(page.getByRole("button", { name: "停止生成" })).toBeVisible();
+    const stopButton = page.getByRole("button", { name: "停止生成" });
+    await expect(stopButton).toBeVisible();
     await expect
       .poll(
         async () =>
@@ -67,7 +81,6 @@ test.describe("Workbench MVP", () => {
     await expect(
       history.getByRole("button", { name: secondMessage }),
     ).toBeVisible();
-
     await history.getByRole("button", { name: firstMessage }).click();
     await expect(
       conversation.getByText(firstMessage, { exact: true }),
@@ -82,19 +95,21 @@ test.describe("Workbench MVP", () => {
     ).toBeVisible();
     await expect(
       conversation.getByText(firstMessage, { exact: true }),
-    ).toHaveCount(0);
+    ).toBeVisible();
+    await expect(
+      conversation.getByText(
+        "OpenDesign deterministic streamed answer for Workbench verification.",
+        { exact: true },
+      ),
+    ).toBeVisible();
     await expect(
       history.getByRole("button", { name: secondMessage }),
     ).toBeVisible();
-    await history.getByRole("button", { name: firstMessage }).click();
-    await expect(
-      conversation.getByText(firstMessage, { exact: true }),
-    ).toBeVisible();
+    await history.getByRole("button", { name: secondMessage }).click();
 
     await page.getByRole("button", { name: "新对话" }).click();
     await composer.fill("停止中的长回答");
     await composer.press("Enter");
-    const stopButton = page.getByRole("button", { name: "停止生成" });
     await expect(stopButton).toBeVisible();
     await stopButton.click();
     await expect(stopButton).toHaveCount(0);
@@ -127,6 +142,19 @@ test.describe("Workbench MVP", () => {
 
     await page.getByRole("button", { name: "新对话" }).click();
     const abortedMessage = "保留中断文本";
+    await page.route("**/threads/*/stream/events", async (route) => {
+      if (streamFaultEnabled && route.request().method() === "POST") {
+        faultedStreamRequestCount += 1;
+        if (faultedStreamRequestCount > 1) {
+          fixtureRouteFaultApplied = true;
+          await route.abort("failed");
+          return;
+        }
+      }
+      await route.continue();
+    });
+    streamFaultEnabled = true;
+    const runStartsBeforeRetry = runStartRequestCount;
     await composer.fill(abortedMessage);
     await composer.press("Enter");
     await expect(
@@ -135,10 +163,21 @@ test.describe("Workbench MVP", () => {
     await expect(
       page.getByText("本次回答失败，请重试。", { exact: true }),
     ).toBeVisible();
+    await expect(conversation).toContainText("OpenD");
+    await expect(
+      conversation.getByText(
+        "OpenDesign deterministic streamed answer for Workbench verification.",
+        { exact: true },
+      ),
+    ).toHaveCount(0);
     await expect(composer).toBeDisabled();
+    expect(faultedStreamRequestCount).toBeGreaterThan(0);
+    expect(fixtureRouteFaultApplied).toBe(true);
 
+    streamFaultEnabled = false;
     await page.getByRole("button", { name: "重试连接" }).click();
     await expect(composer).toBeEnabled();
+    expect(runStartRequestCount).toBe(runStartsBeforeRetry);
     await expect(
       conversation.getByText(abortedMessage, { exact: true }),
     ).toHaveCount(1);
