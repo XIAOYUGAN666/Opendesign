@@ -16,25 +16,51 @@ type FixtureThread = {
   metadata: Record<string, unknown>;
   status: "idle";
   values: { messages: FixtureMessage[] };
+  pendingAssistant?: FixtureMessage;
   interrupts: Record<string, unknown>;
   events: Array<Record<string, unknown>>;
 };
 
 const now = () => new Date().toISOString();
 
-function sseResponse(events: Array<Record<string, unknown>>, delayMs: number) {
+function sseResponse(
+  events: Array<Record<string, unknown>>,
+  delayMs: number,
+  failAfter: number | undefined,
+  pauseAfter: number | undefined,
+  onPause: (release: () => void) => void,
+  onFailure: () => void,
+  onComplete: () => void,
+) {
   const encoder = new TextEncoder();
   let index = 0;
+  let paused = false;
   const body = new ReadableStream<Uint8Array>({
     async pull(controller) {
+      if (!paused && pauseAfter !== undefined && index >= pauseAfter) {
+        paused = true;
+        await new Promise<void>((resolve) => onPause(resolve));
+      }
       const event = events[index++];
       if (!event) {
         controller.close();
         return;
       }
+      if (failAfter !== undefined && index > failAfter) {
+        onFailure();
+        controller.error(new Error("fixture transport lost"));
+        return;
+      }
       if (delayMs > 0)
         await new Promise((resolve) => setTimeout(resolve, delayMs));
       controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+      if (
+        event.method === "lifecycle" &&
+        (event.params as { data?: { event?: unknown } }).data?.event ===
+          "completed"
+      ) {
+        onComplete();
+      }
     },
   });
   return new HttpResponse(body, {
@@ -74,6 +100,7 @@ function eventEnvelope(
   data: Record<string, unknown>,
 ) {
   return {
+    type: "event",
     seq,
     method,
     params: { namespace: [], data },
@@ -86,6 +113,10 @@ export function createAgentServerFixture() {
   let threadNumber = 0;
   let commandNumber = 0;
   let streamDelayMs = 0;
+  let streamFailureAfter: number | undefined;
+  let streamPauseAfter: number | undefined;
+  let releasePausedStream: (() => void) | undefined;
+  let streamFailureCount = 0;
 
   const ensureThread = (threadId: string) => {
     let thread = threads.get(threadId);
@@ -132,14 +163,25 @@ export function createAgentServerFixture() {
     thread.values.messages = [
       ...thread.values.messages,
       { id: humanId, type: "human", content: text },
-      { id: assistantId, type: "ai", content: assistantText },
     ];
+    thread.pendingAssistant = {
+      id: assistantId,
+      type: "ai",
+      content: assistantText,
+    };
     thread.updated_at = now();
     thread.state_updated_at = thread.updated_at;
     const baseSeq = thread.events.length;
+    const partialAssistant: FixtureMessage = {
+      id: assistantId,
+      type: "ai",
+      content: firstChunk,
+    };
     thread.events.push(
       eventEnvelope(baseSeq + 1, "values", {
-        messages: thread.values.messages,
+        messages: thread.values.messages.filter(
+          (message) => message.type === "human",
+        ),
       }),
       eventEnvelope(baseSeq + 2, "messages", {
         event: "message-start",
@@ -149,18 +191,34 @@ export function createAgentServerFixture() {
       eventEnvelope(baseSeq + 3, "messages", {
         event: "content-block-start",
         index: 0,
-        content: { type: "text", text: firstChunk },
+        content: { type: "text", text: "" },
       }),
       eventEnvelope(baseSeq + 4, "messages", {
         event: "content-block-delta",
         index: 0,
+        content: { type: "text", text: firstChunk },
+      }),
+      eventEnvelope(baseSeq + 5, "values", {
+        messages: [...thread.values.messages, partialAssistant],
+      }),
+      eventEnvelope(baseSeq + 6, "messages", {
+        event: "content-block-delta",
+        index: 0,
         content: { type: "text", text: remainingChunks },
       }),
-      eventEnvelope(baseSeq + 5, "messages", {
-        event: "message-finish",
-        reason: "stop",
+      eventEnvelope(baseSeq + 7, "messages", {
+        event: "content-block-finish",
+        index: 0,
+        content: { type: "text", text: assistantText },
       }),
-      eventEnvelope(baseSeq + 6, "lifecycle", { event: "completed" }),
+      eventEnvelope(baseSeq + 8, "messages", {
+        event: "message-finish",
+        usage: {},
+      }),
+      eventEnvelope(baseSeq + 9, "values", {
+        messages: [...thread.values.messages, thread.pendingAssistant!],
+      }),
+      eventEnvelope(baseSeq + 10, "lifecycle", { event: "completed" }),
     );
   };
 
@@ -267,7 +325,27 @@ export function createAgentServerFixture() {
         const body = await request.json().catch(() => undefined);
         requests.push({ method: request.method, url: request.url, body });
         const thread = ensureThread(String(params.threadId));
-        return sseResponse(thread.events, streamDelayMs);
+        return sseResponse(
+          thread.events,
+          streamDelayMs,
+          streamFailureAfter,
+          streamPauseAfter,
+          (release) => {
+            releasePausedStream = release;
+          },
+          () => {
+            streamFailureCount += 1;
+          },
+          () => {
+            if (thread.pendingAssistant) {
+              thread.values.messages = [
+                ...thread.values.messages,
+                thread.pendingAssistant,
+              ];
+              thread.pendingAssistant = undefined;
+            }
+          },
+        );
       },
     ),
   ];
@@ -287,6 +365,20 @@ export function createAgentServerFixture() {
     },
     setStreamDelay(delayMs: number) {
       streamDelayMs = delayMs;
+    },
+    setStreamFailureAfter(eventCount: number | undefined) {
+      streamFailureAfter = eventCount;
+    },
+    setStreamPauseAfter(eventCount: number | undefined) {
+      streamPauseAfter = eventCount;
+    },
+    resumeStream() {
+      streamPauseAfter = undefined;
+      releasePausedStream?.();
+      releasePausedStream = undefined;
+    },
+    get streamFailureCount() {
+      return streamFailureCount;
     },
     countRequests(method: string, path: string) {
       return requests.filter(

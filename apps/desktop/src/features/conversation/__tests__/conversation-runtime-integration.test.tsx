@@ -2,7 +2,8 @@
 
 import { setupServer } from "msw/node";
 import { useEffect, type PropsWithChildren, type ReactNode } from "react";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest";
 import { useAui } from "@assistant-ui/react";
 
@@ -10,6 +11,7 @@ import { ConversationRuntimeBoundary } from "@/features/conversation/runtime/con
 import { ConversationAvailabilityContext } from "@/features/conversation/runtime/conversation-availability";
 import { ConversationSurface } from "@/features/conversation/ui/conversation-surface";
 import { NewConversationButton } from "@/features/conversation/ui/new-conversation-button";
+import { ThreadHistorySection } from "@/features/conversation/ui/thread-history-section";
 import {
   createAgentServerFixture,
   type AgentServerFixture,
@@ -41,13 +43,6 @@ function renderRuntime(children: ReactNode) {
   );
 }
 
-function testMessage(text: string) {
-  return {
-    role: "user" as const,
-    content: [{ type: "text" as const, text }],
-  };
-}
-
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
   server.resetHandlers();
@@ -66,9 +61,10 @@ describe("Conversation runtime against an Agent Server fixture", () => {
     );
 
     await waitFor(() => expect(runtimeCapture).toBeDefined());
-    await act(async () => {
-      await runtimeCapture?.thread.append(testMessage("生成钢结构说明"));
-    });
+    const user = userEvent.setup();
+    const input = screen.getByRole("textbox", { name: "发送消息" });
+    await user.type(input, "生成钢结构说明");
+    await user.click(screen.getByRole("button", { name: "发送" }));
 
     await waitFor(() =>
       expect(fixture.countRequests("POST", "/threads")).toBe(1),
@@ -101,13 +97,12 @@ describe("Conversation runtime against an Agent Server fixture", () => {
       </ConversationAvailabilityContext>,
     );
     await waitFor(() => expect(runtimeCapture).toBeDefined());
+    const user = userEvent.setup();
+    const input = screen.getByRole("textbox", { name: "发送消息" });
+    await user.type(input, "一次发送");
+    const send = screen.getByRole("button", { name: "发送" });
 
-    await act(async () => {
-      await Promise.all([
-        runtimeCapture?.thread.append(testMessage("一次发送")),
-        runtimeCapture?.thread.append(testMessage("一次发送")),
-      ]);
-    });
+    await Promise.all([user.keyboard("{Enter}"), user.click(send)]);
 
     await waitFor(() => expect(fixture.threads.size).toBe(1));
     expect(fixture.countRequests("POST", "/threads")).toBe(1);
@@ -115,7 +110,7 @@ describe("Conversation runtime against an Agent Server fixture", () => {
 
   test("switches to an independent second thread and hydrates an existing thread", async () => {
     fixture = createAgentServerFixture();
-    const existing = fixture.seedThread(
+    fixture.seedThread(
       "existing-thread",
       [
         { id: "old-user", type: "human", content: "旧问题" },
@@ -127,19 +122,22 @@ describe("Conversation runtime against an Agent Server fixture", () => {
     const view = renderRuntime(
       <ConversationAvailabilityContext value={{ status: "ready" }}>
         <ConversationSurface />
+        <ThreadHistorySection />
         <NewConversationButton />
       </ConversationAvailabilityContext>,
     );
     await waitFor(() => expect(runtimeCapture).toBeDefined());
 
-    await act(async () => {
-      await runtimeCapture?.threads.switchToThread(existing.thread_id);
-    });
+    const user = userEvent.setup();
+    await waitFor(() => expect(screen.getByText("已保存线程")).toBeVisible());
+    await user.click(screen.getByText("已保存线程"));
     await waitFor(() => expect(screen.getByText("旧回答")).toBeVisible());
-    await act(async () => {
-      await runtimeCapture?.threads.switchToNewThread();
-      await runtimeCapture?.thread.append(testMessage("新线程问题"));
-    });
+    await user.click(screen.getByRole("button", { name: "新对话" }));
+    await user.type(
+      screen.getByRole("textbox", { name: "发送消息" }),
+      "新线程问题",
+    );
+    await user.click(screen.getByRole("button", { name: "发送" }));
     await waitFor(() => expect(fixture.threads.size).toBe(2));
     await waitFor(() =>
       expect(screen.getByText("已收到：新线程问题")).toBeVisible(),
@@ -156,7 +154,7 @@ describe("Conversation runtime against an Agent Server fixture", () => {
 
   test("remounts and rehydrates server messages and metadata without a client store", async () => {
     fixture = createAgentServerFixture();
-    const existing = fixture.seedThread(
+    fixture.seedThread(
       "reload-thread",
       [
         { id: "user-1", type: "human", content: "恢复问题" },
@@ -168,12 +166,13 @@ describe("Conversation runtime against an Agent Server fixture", () => {
     const first = renderRuntime(
       <ConversationAvailabilityContext value={{ status: "ready" }}>
         <ConversationSurface />
+        <ThreadHistorySection />
       </ConversationAvailabilityContext>,
     );
     await waitFor(() => expect(runtimeCapture).toBeDefined());
-    await act(async () => {
-      await runtimeCapture?.threads.switchToThread(existing.thread_id);
-    });
+    const user = userEvent.setup();
+    await waitFor(() => expect(screen.getByText("恢复线程")).toBeVisible());
+    await user.click(screen.getByText("恢复线程"));
     await waitFor(() => expect(screen.getByText("恢复回答")).toBeVisible());
     first.unmount();
 
@@ -181,12 +180,12 @@ describe("Conversation runtime against an Agent Server fixture", () => {
     renderRuntime(
       <ConversationAvailabilityContext value={{ status: "ready" }}>
         <ConversationSurface />
+        <ThreadHistorySection />
       </ConversationAvailabilityContext>,
     );
     await waitFor(() => expect(runtimeCapture).toBeDefined());
-    await act(async () => {
-      await runtimeCapture?.threads.switchToThread(existing.thread_id);
-    });
+    await waitFor(() => expect(screen.getByText("恢复线程")).toBeVisible());
+    await user.click(screen.getByText("恢复线程"));
     await waitFor(() => expect(screen.getByText("恢复回答")).toBeVisible());
     expect(
       fixture.countRequests("GET", "/threads/reload-thread/state"),

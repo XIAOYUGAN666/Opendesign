@@ -15,12 +15,30 @@ import {
 } from "vitest";
 import { useAui, useAuiState } from "@assistant-ui/react";
 
+const tauri = vi.hoisted(() => ({
+  invoke: vi.fn(),
+  listen: vi.fn(),
+}));
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: tauri.invoke }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: tauri.listen }));
+
+import type {
+  AgentServerConnection,
+  AgentServerLifecycleSnapshot,
+} from "@/app/bootstrap/agent-server-control-plane";
+import { createTauriAgentServerControlPlane } from "@/app/bootstrap/agent-server-control-plane";
+import { DesktopBootstrapProvider } from "@/app/bootstrap/desktop-bootstrap-provider";
+import { AppConversationRuntimeProvider } from "@/app/providers/conversation-runtime-provider";
+
 import {
   type ConversationAvailability,
+  useOptionalConversationAvailability,
   useConversationAvailability,
 } from "@/features/conversation/runtime/conversation-availability";
 import { ConversationRuntimeBoundary } from "@/features/conversation/runtime/conversation-runtime-boundary";
 import { ConversationSurface } from "@/features/conversation/ui/conversation-surface";
+import { ThreadHistorySection } from "@/features/conversation/ui/thread-history-section";
 import {
   createAgentServerFixture,
   type AgentServerFixture,
@@ -37,6 +55,12 @@ function RuntimeProbe({ children }: PropsWithChildren) {
     runtimeCapture = aui;
   }, [aui]);
   return <>{children}</>;
+}
+
+function OptionalRuntimeProbe({ children }: PropsWithChildren) {
+  const availability = useOptionalConversationAvailability();
+  if (!availability || availability.status === "unavailable") return null;
+  return <RuntimeProbe>{children}</RuntimeProbe>;
 }
 
 function RuntimeState() {
@@ -78,41 +102,87 @@ function renderBoundary(availability: ConversationAvailability) {
         <ConversationSurface />
         <RuntimeState />
         <RetryControl />
+        <ThreadHistorySection />
       </RuntimeProbe>
     </ConversationRuntimeBoundary>,
   );
 }
 
-function testMessage(text: string) {
-  return { role: "user" as const, content: [{ type: "text" as const, text }] };
+const connection: AgentServerConnection = {
+  agentServerUrl: "http://127.0.0.1:2024",
+  assistantId: "agent",
+};
+
+function createLifecycleControlPlane() {
+  let eventHandler: ((event: { payload: unknown }) => void) | undefined;
+  tauri.invoke.mockResolvedValue({ phase: "ready", connection });
+  tauri.listen.mockImplementation(
+    async (
+      _eventName: string,
+      handler: (event: { payload: unknown }) => void,
+    ) => {
+      eventHandler = handler;
+      return () => {
+        eventHandler = undefined;
+      };
+    },
+  );
+  const controlPlane = createTauriAgentServerControlPlane();
+
+  return {
+    controlPlane,
+    emit(snapshot: AgentServerLifecycleSnapshot) {
+      eventHandler?.({ payload: snapshot });
+    },
+  };
 }
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
   server.resetHandlers();
+  tauri.invoke.mockReset();
+  tauri.listen.mockReset();
   runtimeCapture = undefined;
 });
 afterAll(() => server.close());
 
 describe("Conversation runtime recovery", () => {
-  test("renders streamed content incrementally and Stop cancels the active run", async () => {
+  test("renders streamed content incrementally and then completes the answer", async () => {
     fixture = createAgentServerFixture();
-    fixture.setStreamDelay(20);
+    fixture.setStreamPauseAfter(5);
     server.use(...fixture.handlers);
     renderBoundary({ status: "ready" });
     await waitFor(() => expect(runtimeCapture).toBeDefined());
 
-    act(() => {
-      runtimeCapture?.thread.append(testMessage("长回答"));
-    });
+    const user = userEvent.setup();
+    await user.type(
+      screen.getByRole("textbox", { name: "发送消息" }),
+      "长回答",
+    );
+    await user.click(screen.getByRole("button", { name: "发送" }));
+    await waitFor(() => expect(screen.getByText("已收")).toBeVisible());
+    expect(screen.queryByText("已收到：长回答")).toBeNull();
+    fixture.resumeStream();
     await waitFor(() =>
       expect(screen.getByText("已收到：长回答")).toBeVisible(),
     );
-    expect(screen.getByTestId("runtime-state")).toHaveTextContent("running");
+  });
 
-    act(() => {
-      runtimeCapture?.thread.cancelRun();
-    });
+  test("Stop aborts an active streamed run through the Composer", async () => {
+    fixture = createAgentServerFixture();
+    fixture.setStreamPauseAfter(5);
+    server.use(...fixture.handlers);
+    renderBoundary({ status: "ready" });
+    await waitFor(() => expect(runtimeCapture).toBeDefined());
+
+    const user = userEvent.setup();
+    await user.type(
+      screen.getByRole("textbox", { name: "发送消息" }),
+      "停止回答",
+    );
+    await user.click(screen.getByRole("button", { name: "发送" }));
+    await waitFor(() => expect(screen.getByText("已收")).toBeVisible());
+    await user.click(screen.getByRole("button", { name: "停止生成" }));
     await waitFor(() =>
       expect(
         fixture.requests.some((request) => request.url.includes("/cancel")),
@@ -121,57 +191,64 @@ describe("Conversation runtime recovery", () => {
     await waitFor(() =>
       expect(screen.getByTestId("runtime-state")).toHaveTextContent("stopped"),
     );
+    fixture.resumeStream();
   });
 
-  test("keeps received messages mounted and disables the composer while degraded", async () => {
+  test("retains partial content across transport loss and bootstrap recovery", async () => {
     fixture = createAgentServerFixture();
-    const thread = fixture.seedThread("degraded-thread", [
-      { id: "u-1", type: "human", content: "已发送" },
-      { id: "a-1", type: "ai", content: "已接收" },
-    ]);
+    fixture.setStreamFailureAfter(5);
     server.use(...fixture.handlers);
-    const view = renderBoundary({ status: "ready" });
-    await waitFor(() => expect(runtimeCapture).toBeDefined());
-    await act(async () => {
-      await runtimeCapture?.threads.switchToThread(thread.thread_id);
-    });
-    await waitFor(() => expect(screen.getByText("已接收")).toBeVisible());
-    const originalThread = runtimeCapture?.thread;
-
-    view.rerender(
-      <ConversationRuntimeBoundary
-        runtimeConfig={config}
-        availability={{ status: "degraded", retry: vi.fn(async () => {}) }}
-      >
-        <RuntimeProbe>
-          <ConversationSurface />
-          <RuntimeState />
-        </RuntimeProbe>
-      </ConversationRuntimeBoundary>,
+    const lifecycle = createLifecycleControlPlane();
+    render(
+      <DesktopBootstrapProvider controlPlane={lifecycle.controlPlane}>
+        <AppConversationRuntimeProvider>
+          <OptionalRuntimeProbe>
+            <ConversationSurface />
+            <RuntimeState />
+          </OptionalRuntimeProbe>
+        </AppConversationRuntimeProvider>
+      </DesktopBootstrapProvider>,
     );
-    expect(screen.getByText("已接收")).toBeVisible();
-    expect(screen.getByRole("textbox", { name: "发送消息" })).toBeDisabled();
+    await waitFor(() => expect(runtimeCapture).toBeDefined());
+    const user = userEvent.setup();
+    await user.type(
+      screen.getByRole("textbox", { name: "发送消息" }),
+      "断流回答",
+    );
+    await user.click(screen.getByRole("button", { name: "发送" }));
+    await waitFor(() => expect(screen.getByText("已收")).toBeVisible());
+    await waitFor(() => expect(fixture.streamFailureCount).toBeGreaterThan(0));
+    const originalThread = runtimeCapture?.thread;
+    const partialMessage = screen.getByText("已收");
+
+    act(() =>
+      lifecycle.emit({
+        phase: "failed",
+        error: {
+          category: "serverExited",
+          message: "The local Agent Server exited.",
+          retryable: true,
+        },
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "发送消息" })).toBeDisabled(),
+    );
+    expect(screen.getByText("已收")).toBe(partialMessage);
     expect(runtimeCapture?.thread).toBe(originalThread);
 
-    view.rerender(
-      <ConversationRuntimeBoundary
-        runtimeConfig={config}
-        availability={{ status: "ready" }}
-      >
-        <RuntimeProbe>
-          <ConversationSurface />
-          <RuntimeState />
-        </RuntimeProbe>
-      </ConversationRuntimeBoundary>,
-    );
+    fixture.setStreamFailureAfter(undefined);
+    act(() => lifecycle.emit({ phase: "ready", connection }));
     await waitFor(() =>
       expect(screen.getByRole("textbox", { name: "发送消息" })).toBeEnabled(),
     );
+    expect(screen.getByText("已收")).toBe(partialMessage);
+    expect(runtimeCapture?.thread).toBe(originalThread);
   });
 
   test("retry reloads authoritative list and main thread without resending the last message", async () => {
     fixture = createAgentServerFixture();
-    const thread = fixture.seedThread("retry-thread", [
+    fixture.seedThread("retry-thread", [
       { id: "u-1", type: "human", content: "不要重复" },
       { id: "a-1", type: "ai", content: "只保留一次" },
     ]);
@@ -179,18 +256,16 @@ describe("Conversation runtime recovery", () => {
     const retry = vi.fn(async () => {});
     const view = renderBoundary({ status: "degraded", retry });
     await waitFor(() => expect(runtimeCapture).toBeDefined());
-    await act(async () => {
-      await runtimeCapture?.threads.switchToThread(thread.thread_id);
-    });
+    const user = userEvent.setup();
+    await waitFor(() => expect(screen.getByText("新对话")).toBeVisible());
+    await user.click(screen.getByText("新对话"));
     await waitFor(() => expect(screen.getByText("只保留一次")).toBeVisible());
     const runStartsBefore = fixture.requests.filter(
       (request) =>
         (request.body as { method?: string })?.method === "run.start",
     ).length;
 
-    await userEvent
-      .setup()
-      .click(screen.getByRole("button", { name: "重试连接" }));
+    await user.click(screen.getByRole("button", { name: "重试连接" }));
     expect(retry).toHaveBeenCalledTimes(1);
     expect(
       fixture.countRequests("POST", "/threads/search"),
