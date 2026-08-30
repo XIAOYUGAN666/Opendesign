@@ -31,10 +31,13 @@ function sseResponse(
   onPause: (release: () => void) => void,
   onFailure: () => void,
   onComplete: () => void,
+  keepOpenWhenExhausted: boolean,
 ) {
   const encoder = new TextEncoder();
   let index = 0;
   let paused = false;
+  let streamClosed = false;
+  let releaseExhausted: (() => void) | undefined;
   const body = new ReadableStream<Uint8Array>({
     async pull(controller) {
       if (!paused && pauseAfter !== undefined && index >= pauseAfter) {
@@ -43,6 +46,17 @@ function sseResponse(
       }
       const event = events[index++];
       if (!event) {
+        if (keepOpenWhenExhausted) {
+          await new Promise<void>((resolve) => {
+            releaseExhausted = resolve;
+          });
+          if (!streamClosed) {
+            streamClosed = true;
+            controller.close();
+          }
+          return;
+        }
+        streamClosed = true;
         controller.close();
         return;
       }
@@ -61,6 +75,10 @@ function sseResponse(
       ) {
         onComplete();
       }
+    },
+    cancel() {
+      streamClosed = true;
+      releaseExhausted?.();
     },
   });
   return new HttpResponse(body, {
@@ -88,6 +106,7 @@ function threadProjection(thread: FixtureThread) {
 function stateProjection(thread: FixtureThread) {
   return {
     values: thread.values,
+    next: [],
     tasks: [],
     metadata: { step: thread.values.messages.length },
     checkpoint: { checkpoint_id: `checkpoint-${thread.thread_id}` },
@@ -117,6 +136,7 @@ export function createAgentServerFixture() {
   let streamPauseAfter: number | undefined;
   let releasePausedStream: (() => void) | undefined;
   let streamFailureCount = 0;
+  let streamEventsEnabled = true;
 
   const ensureThread = (threadId: string) => {
     let thread = threads.get(threadId);
@@ -326,7 +346,7 @@ export function createAgentServerFixture() {
         requests.push({ method: request.method, url: request.url, body });
         const thread = ensureThread(String(params.threadId));
         return sseResponse(
-          thread.events,
+          streamEventsEnabled ? thread.events : [],
           streamDelayMs,
           streamFailureAfter,
           streamPauseAfter,
@@ -345,6 +365,7 @@ export function createAgentServerFixture() {
               thread.pendingAssistant = undefined;
             }
           },
+          true,
         );
       },
     ),
@@ -360,6 +381,20 @@ export function createAgentServerFixture() {
       thread.metadata = { ...thread.metadata, ...metadata };
       return thread;
     },
+    promotePendingAssistant(threadId: string) {
+      const thread = ensureThread(threadId);
+      if (thread.pendingAssistant) {
+        thread.values.messages = [
+          ...thread.values.messages,
+          thread.pendingAssistant,
+        ];
+        thread.pendingAssistant = undefined;
+      }
+      return thread;
+    },
+    authoritativeMessages(threadId: string) {
+      return [...ensureThread(threadId).values.messages];
+    },
     getThread(threadId: string) {
       return threads.get(threadId);
     },
@@ -371,6 +406,9 @@ export function createAgentServerFixture() {
     },
     setStreamPauseAfter(eventCount: number | undefined) {
       streamPauseAfter = eventCount;
+    },
+    setStreamEventsEnabled(enabled: boolean) {
+      streamEventsEnabled = enabled;
     },
     resumeStream() {
       streamPauseAfter = undefined;

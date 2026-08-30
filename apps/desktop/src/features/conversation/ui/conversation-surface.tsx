@@ -1,4 +1,5 @@
 import { Thread } from "@/components/thread.aui";
+import { useAui } from "@assistant-ui/react";
 import { useOptionalConversationAvailability } from "@/features/conversation/runtime/conversation-availability";
 import { useConversationFailure } from "@/features/conversation/runtime/conversation-error";
 import { AssistantTextPart } from "@/features/conversation/ui/assistant-text-part";
@@ -31,9 +32,18 @@ export function ConversationUnavailableSurface() {
 }
 
 function ReadyConversationSurface() {
+  const aui = useAui();
   const availability = useOptionalConversationAvailability();
   const failure = useConversationFailure(availability?.status === "degraded");
   const disabled = failure !== undefined;
+  const retry =
+    availability && "retry" in availability ? availability.retry : undefined;
+  const handleRetry = async () => {
+    const recovery = retry?.();
+    await recovery;
+    await aui.threads.reloadMainThread();
+    await aui.threads.reload();
+  };
 
   return (
     <section
@@ -55,7 +65,10 @@ function ReadyConversationSurface() {
           />
         </fieldset>
       </div>
-      <ConversationStatusAlert failure={failure} />
+      <ConversationStatusAlert
+        failure={failure}
+        onRetry={failure?.retryable ? handleRetry : undefined}
+      />
     </section>
   );
 }

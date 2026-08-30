@@ -2,7 +2,7 @@
 
 import { setupServer } from "msw/node";
 import { useEffect, type PropsWithChildren } from "react";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   afterAll,
@@ -34,7 +34,6 @@ import { AppConversationRuntimeProvider } from "@/app/providers/conversation-run
 import {
   type ConversationAvailability,
   useOptionalConversationAvailability,
-  useConversationAvailability,
 } from "@/features/conversation/runtime/conversation-availability";
 import { ConversationRuntimeBoundary } from "@/features/conversation/runtime/conversation-runtime-boundary";
 import { ConversationSurface } from "@/features/conversation/ui/conversation-surface";
@@ -73,25 +72,6 @@ function RuntimeState() {
   );
 }
 
-function RetryControl() {
-  const aui = useAui();
-  const availability = useConversationAvailability();
-  return (
-    <button
-      type="button"
-      onClick={async () => {
-        if ("retry" in availability && availability.retry) {
-          await availability.retry();
-        }
-        await aui.threads.reload();
-        await aui.threads.reloadMainThread();
-      }}
-    >
-      重试连接
-    </button>
-  );
-}
-
 function renderBoundary(availability: ConversationAvailability) {
   return render(
     <ConversationRuntimeBoundary
@@ -101,7 +81,6 @@ function renderBoundary(availability: ConversationAvailability) {
       <RuntimeProbe>
         <ConversationSurface />
         <RuntimeState />
-        <RetryControl />
         <ThreadHistorySection />
       </RuntimeProbe>
     </ConversationRuntimeBoundary>,
@@ -139,7 +118,12 @@ function createLifecycleControlPlane() {
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
-  server.resetHandlers();
+  cleanup();
+  // Keep the just-used fixture installed through unmount. The LangGraph
+  // stream controller may issue one final abort/reconnect request after
+  // React cleanup; resetting first would turn that expected teardown into an
+  // MSW unhandled-request failure.
+  server.resetHandlers(...fixture.handlers);
   tauri.invoke.mockReset();
   tauri.listen.mockReset();
   runtimeCapture = undefined;
@@ -218,8 +202,23 @@ describe("Conversation runtime recovery", () => {
     await user.click(screen.getByRole("button", { name: "发送" }));
     await waitFor(() => expect(screen.getByText("已收")).toBeVisible());
     await waitFor(() => expect(fixture.streamFailureCount).toBeGreaterThan(0));
+    await new Promise<void>((resolve) => setTimeout(resolve, 100));
     const originalThread = runtimeCapture?.thread;
     const partialMessage = screen.getByText("已收");
+    const threadId = [...fixture.threads.keys()][0];
+    expect(threadId).toBeDefined();
+    const runStartsBefore = fixture.requests.filter(
+      (request) =>
+        (request.body as { method?: string })?.method === "run.start",
+    ).length;
+    const searchRequestsBefore = fixture.countRequests(
+      "POST",
+      "/threads/search",
+    );
+    const stateRequestsBefore = fixture.countRequests(
+      "GET",
+      `/threads/${threadId}/state`,
+    );
 
     act(() =>
       lifecycle.emit({
@@ -238,11 +237,36 @@ describe("Conversation runtime recovery", () => {
     expect(runtimeCapture?.thread).toBe(originalThread);
 
     fixture.setStreamFailureAfter(undefined);
-    act(() => lifecycle.emit({ phase: "ready", connection }));
+    fixture.promotePendingAssistant(threadId!);
+    fixture.setStreamEventsEnabled(false);
+    await user.click(screen.getByRole("button", { name: "重试连接" }));
+    await waitFor(() =>
+      expect(fixture.countRequests("POST", "/threads/search")).toBe(
+        searchRequestsBefore + 1,
+      ),
+    );
+    await waitFor(() =>
+      expect(fixture.countRequests("GET", `/threads/${threadId}/state`)).toBe(
+        stateRequestsBefore + 1,
+      ),
+    );
+    expect(
+      fixture.requests.filter(
+        (request) =>
+          (request.body as { method?: string })?.method === "run.start",
+      ),
+    ).toHaveLength(runStartsBefore);
+    const authoritativeMessages = fixture.authoritativeMessages(threadId!);
     await waitFor(() =>
       expect(screen.getByRole("textbox", { name: "发送消息" })).toBeEnabled(),
     );
-    expect(screen.getByText("已收")).toBe(partialMessage);
+    await waitFor(() =>
+      expect(screen.getByText("已收到：断流回答")).toBeVisible(),
+    );
+    expect(screen.getByTestId("runtime-state")).toHaveTextContent(
+      `stopped:${authoritativeMessages.length}`,
+    );
+    expect(screen.queryByText("已收")).toBeNull();
     expect(runtimeCapture?.thread).toBe(originalThread);
   });
 
@@ -264,15 +288,27 @@ describe("Conversation runtime recovery", () => {
       (request) =>
         (request.body as { method?: string })?.method === "run.start",
     ).length;
+    const searchRequestsBefore = fixture.countRequests(
+      "POST",
+      "/threads/search",
+    );
+    const stateRequestsBefore = fixture.countRequests(
+      "GET",
+      "/threads/retry-thread/state",
+    );
 
     await user.click(screen.getByRole("button", { name: "重试连接" }));
     expect(retry).toHaveBeenCalledTimes(1);
-    expect(
-      fixture.countRequests("POST", "/threads/search"),
-    ).toBeGreaterThanOrEqual(2);
-    expect(
-      fixture.countRequests("GET", "/threads/retry-thread/state"),
-    ).toBeGreaterThanOrEqual(2);
+    await waitFor(() =>
+      expect(fixture.countRequests("POST", "/threads/search")).toBe(
+        searchRequestsBefore + 1,
+      ),
+    );
+    await waitFor(() =>
+      expect(fixture.countRequests("GET", "/threads/retry-thread/state")).toBe(
+        stateRequestsBefore + 1,
+      ),
+    );
     expect(
       fixture.requests.filter(
         (request) =>
