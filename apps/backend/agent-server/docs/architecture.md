@@ -1,45 +1,41 @@
-最后核实：2026-08-29
-
 # Agent Server 架构
 
-作用域：apps/backend/agent-server
+最后核实：2026-08-30
 
-## 组装与 lifecycle
+作用域：`apps/backend/agent-server`。本文只记录当前 Agent Server 的 LangGraph 实现；目标系统形态见仓库级 [目标架构](../../../../docs/architecture/target-architecture.md)。
 
-langgraph.json 从 app/agent/agent.py 导出 graph agent。import 该 module 会加载固定 model environment、同步组装支持的 kwargs，并调用一次 create_deep_agent(...)；所得 compiled graph 由 Agent Server process 复用。
+## 责任与组装
 
-app/agent/params/ 是官方 create_deep_agent(...) parameter 的 adapter。assembly.py 是唯一 kwargs aggregation point；每个 active parameter package 由 factory.py 提供唯一构造入口。只有 10 个 active parameter 拥有物理目录，omitted_default 与 runtime_owned 参数仅登记在 coverage.py。复杂实现最多增加一层 feature package，最大路径为 params/<parameter>/<feature>/<module>.py；不设置横跨参数的 common、shared、utils 或 services layer。它不是 product workflow router、connector framework 或独立 Agent runtime。
+Agent Server 拥有 LangGraph graph、model run、Runtime Context、thread、checkpoint、middleware、tool selection 以及 interrupt/resume。`langgraph.json` 从 `app/agent/agent.py:agent` 导出 graph；`app/agent/params/assembly.py` 是 `create_deep_agent(...)` 参数的唯一聚合入口。参数 package 按官方 extension point 组装 model、tools、system prompt、middleware、skills、memory、permissions、backend、context schema 和 subagents。
 
-assembly 传入 model、tools、system_prompt、middleware、subagents、skills、memory、permissions、backend、context_schema；不传顶层 interrupt_on。checkpointer 与 store 也不传：production provisioning 属于 LangGraph Agent Server runtime。CompositeBackend 对普通 Agent file 使用 StateBackend，对 skill/memory 使用只读 FilesystemBackend mount。
+Agent Server 不安装、启动或监管 MCP Provider，不拥有 Desktop UI 或 Provider process lifecycle。它通过标准 MCP config discovery 消费已校验的 loopback HTTP/SSE entry；Provider 的 tool schema 和外部软件 error 仍由 Provider 拥有。
 
 ## Runtime Context 与 model
 
-AgentRuntimeContext 是 strict 且禁止 extra field，字段如下：
+`AgentRuntimeContext` 是 strict schema，当前字段为 `model`、`reasoning_effort`、`web_search_enabled`、`user_time_zone` 和 `approval_mode`。model catalog 与 provider credentials 由 `app/agent/params/model/` 和本项目 `.env` 管理；unknown model/unsupported reasoning effort 会 validation failure，不 silent fallback。当前本地启动依赖有效 model credential；Task 14 的真实模型 smoke 标识为 `N/A`，因此没有真实模型行为通过的声明。
 
-| 字段 | 类型与默认值 | 效果 |
-| --- | --- | --- |
-| model | allowed model ID 或 None | 每次 model call 选择；None 解析为 deepseek:deepseek-v4-flash。 |
-| reasoning_effort | supported effort 或 None | 按 selected model 校验，再绑定 provider-specific argument。 |
-| web_search_enabled | bool，默认 false | 为该 runtime 暴露可选 native web_search tool。 |
-| user_time_zone | 有效 IANA zone 或 None | middleware 添加用户本地时间 context。 |
-| approval_mode | manual、auto、skip 或 None | 存在时覆盖 active run 的 approval mode。 |
+## Thread、checkpoint 与持久化
 
-model catalog 当前允许 deepseek:deepseek-v4-flash、deepseek:deepseek-v4-pro、openai:gpt-5.6-luna 和 openai:gpt-5.4-nano。unknown model 与 unsupported reasoning effort 会 validation failure，不作 silent fallback。graph module load 时 OPENAI_API_KEY 与 DEEPSEEK_API_KEY 均必需。
+thread、message、run、checkpoint 的权威 state 由 LangGraph Agent Server runtime 管理，Frontend 只经 `@langchain/langgraph-sdk`/HTTP 和 assistant-ui runtime 访问。集成测试实际启动标准 LangGraph CLI，在进程停止后用相同工作目录重新启动，并验证原 thread、user message 和 deterministic answer 仍存在；持久化目录是 server-owned `.langgraph_api`。Frontend 不复制该 state，也不将 message store 写进浏览器 storage。
 
-## Tool、skill、memory 与 subagent
+Runtime conversation boundary 采用官方 `@assistant-ui/react-langchain` 的 `useStreamRuntime`，由 assistant-ui 负责 thread/message/run presentation；Retry 后由 authoritative Agent Server state hydration 恢复，不自动重新提交用户消息。deterministic multi-chunk/fault/release 流程仅属于 E2E fixture，不是生产 graph 的 streaming protocol 改造。
 
-startup tools= 仅含 native LangChain tool；tools/environment.py 只读取 Tavily/native-tool 配置，当前为在 TAVILY_API_KEY 已配置时的 web_search，且 runtime middleware 会在 web_search_enabled=true 前隐藏它。模型凭据由 model/environment.py 拥有，Neo4j 配置由 subagents/knowledge_graph/config.py 拥有；不存在跨边界的 app/settings.py。runtime MCP tool 单独发现，永不复制到 startup tool list。
+## MCP 与 approval
 
-Deep Agents skill 是挂载于 /skills/ 的 instruction resource，不是 callable tool；memory source 是 /memories/AGENTS.md。filesystem permission 禁止 Agent 写入 /skills/** 和 /memories/**。
+`middleware/runtime/mcp_config.py` 读取忽略的 `.mcp.json`，只接受稳定 connector identity 与 loopback `http`/`sse` connection，拒绝 command/args/env/headers/auth/allowedTools 等字段。`middleware/runtime/mcp.py` 使用 `MultiServerMCPClient` 在每次 run 发现可见 tool，并保留 connector/tool annotation；不把 Provider schema 复制到 Desktop 或 startup list。
 
-已注册一个 knowledge-graph-researcher subagent，用于有边界、只读的 evidence research。其 config、schema、query、retrieval、tool、middleware 与 definition 分别位于 subagents/knowledge_graph/ 的职责模块中，对外 façade 只导出构造入口和三个 response schema。它隔离 Neo4j retrieval/graph-query context，返回 structured ResearchResult，并有自己的 call/retry/deadline limit。注册不等于 Neo4j 可用；live use 仍依赖本地 Neo4j service 与 provider credential。
+`ApprovalPolicyMiddleware` 与官方 Human-in-the-Loop middleware 处理 runtime-discovered MCP call 和 reserved action 的 approve/reject interrupt/resume。当前实现覆盖 policy、批量 interrupt、resume gate 和 safe redaction；Frontend 当前 MVP 尚未提供完整 tool/approval product UI。
 
-## Runtime MCP、approval 与测试
+## 参数与扩展边界
 
-middleware/runtime/mcp_config.py 读取忽略的 .mcp.json 并校验官方 mcpServers object。server key 必须是稳定 ci_ connector instance ID 加 32 位小写 hexadecimal；dlubal_rfem 是 logged legacy migration key。仅接受 http://127.0.0.1 或 http://localhost 的 http/sse connection，拒绝 command、args、env、headers、auth、oauth、allowedTools 与 disabledTools。
+skills 和 memories 是只读 instruction resources，不是 Python callable tools；filesystem backend 禁止 Agent 修改其挂载内容。knowledge-graph-researcher 是边界明确的只读 subagent，注册不代表 Neo4j live service 或 credential 已可用。新增能力应继续使用官方 LangChain/LangGraph/Deep Agents/`langchain-mcp-adapters` extension point，避免 custom workflow router 或 shared backend project。
 
-middleware/runtime/mcp.py 用 MultiServerMCPClient 和 prefixed tool name 发现可见 tool，记录 native/adapter identity 与 Provider annotation，为 model call 注入 tool，并只对本 run registry 中的 tool 覆盖 execution。middleware/runtime/__init__.py 是 runtime middleware 的稳定 façade，factory.py 只从该 façade 导入并保持固定顺序。connector failure 隔离；prefix/name collision 显式失败；外部 tool call 前刷新 registry。Agent Server 不知 Provider command、cwd、PID、host 分配的 port 或 environment secret。
+## 验证
 
-ApprovalPolicyMiddleware 针对 runtime-discovered MCP call 和可信 Agent reserved action 评估 policy。manual/auto/skip 与 stored policy 选择确定 route；auto 允许带 read-only annotation 的 call，其他 MCP call 进入 review。每个 model batch 使用新的官方 HumanInTheLoopMiddleware config；仅有 approve/reject，混合 batch 只产生一个 interrupt，resume 前不执行任何 call。恢复后 final gate 校验 call ID、connector identity、tool name、registry、policy 与精确 approval resolution。
+```powershell
+cd apps\backend\agent-server
+uv run python -m pytest -q tests/agent tests/test_langgraph_config.py tests/settings
+uv run python -m pytest -q
+```
 
-tests/agent 中的 export、params、schema、runtime MCP 与 approval HITL test 分别覆盖上述边界；运行完整 suite 的命令见[测试](../../../../docs/development/testing.md)。
+集成 persistence test 位于 `tests/integration/test_workbench_persistence.py`。完整 suite 当前已通过（Task 14 快照：233 passed, 4 skipped）；具体执行结果和 Desktop/Tauri 限制见仓库 [测试](../../../../docs/development/testing.md)。

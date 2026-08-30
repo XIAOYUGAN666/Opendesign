@@ -1,50 +1,67 @@
 # Desktop Design System
 
-最后核实：2026-08-28
+最后核实：2026-08-30
 
-本文记录 Desktop 源码中已实现的 design-system contract。它只以 code、CSS、test 和 Storybook 为证据，不以外部 design file 或未来 asset 承诺为依据。
+本文记录当前代码和 Figma Workbench MVP 证据中的视觉 contract。Figma 是 OpenDesign 视觉权威；assistant-ui 是 interaction primitive/runtime 的行为来源。Figma 的 prototype 或计划不等同于已实现产品能力。
 
-## 事实源
+## 视觉事实源
 
-| 关注点 | 已实现来源 |
-| --- | --- |
-| Theme preference type | src/types/theme.ts |
-| Theme state | src/stores/theme-store.ts |
-| DOM theme application | src/app/providers/theme-provider.tsx |
-| color、radius、font token | src/index.css |
-| shared primitive | src/components/ui/ |
-| assistant rendering component | src/components/assistant-ui/ |
-| Desktop spatial component | src/components/layouts/ |
-| component example | .storybook/main.ts 加载的同目录 *.stories.tsx |
+| 层                           | 当前来源                                                                                                     |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Theme                        | `src/types/theme.ts`、`src/stores/theme-store.ts`、`src/app/providers/theme-provider.tsx`                    |
+| CSS/token                    | `src/index.css`（OKLCH light/dark variables、Tailwind v4 mapping）                                           |
+| OpenDesign primitives        | `src/components/ui/`（shadcn/Base UI wrappers）                                                              |
+| assistant-ui registry source | `src/components/`、`src/hooks/`、`src/lib/range.ts`，由 shadcn CLI 生成                                      |
+| Product composition          | `src/app/shell/`、`src/app/routes/workbench/`、`src/features/conversation/ui/`、`src/features/artifacts/ui/` |
+| Figma evidence               | Task 2 Patterns、Task 3 UX Flows/Screens 的固定 JSON、node IDs 与 PNG                                        |
 
-ThemePreference 为 light | dark | system；解析后的 DOM theme 为 light | dark。Zustand store 默认 system，ThemeProvider 用 prefers-color-scheme 解析系统偏好、切换 root class 并设置 color-scheme。当前偏好只在 memory 中，未实现 persistence、settings UI、多 window sync 或 operating-system theme command。
+当前主题偏好为 `light | dark | system`，默认 `system`；ThemeProvider 将解析后的主题应用到 root class 和 `color-scheme`。偏好仍只在 memory 中，没有 Settings UI、persistence 或多窗口同步。
 
-src/index.css 是 runtime token source。它以 OKLCH 定义 light/dark variable，并用 @theme inline 暴露 Tailwind v4 name。可用既有 base mapping，例如 bg-background、text-foreground、border-border、ring-ring，以及 OpenDesign semantic alias：surface、content、border、input、action、status 与 focus token。radius scale 从 --radius 派生 sm、md、lg、xl；font stack 是 Geist/Noto Sans SC 和 Geist Mono/JetBrains Mono。
+## Token 与组件规则
 
-## 组件层次
+`src/index.css` 提供 surface/content/border/input/action/status/focus 等 semantic aliases，并从 `--radius` 派生 radius scale。字体使用 Geist/Noto Sans SC 与 Geist Mono/JetBrains Mono。新 UI 应使用 semantic token，不以局部硬编码颜色复制 Figma 外观。
 
-- components/ui/：可复用 primitive。多数 interactive primitive 包装 Base UI，保持其 accessibility/keyboard behavior；Button variant 使用 class-variance-authority。不得读取 Chat 或 Agent state。
-- components/assistant-ui/：以 assistant-ui primitive 渲染 thread、message、Markdown、code、file、image、source、reasoning、tool、approval 和 composer。
-- components/layouts/：定义 Desktop 空间，包括 DesktopShell、TitleBar、PrimarySidebarLayout、WorkbenchLayout、AuxiliaryPaneLayout 和 BottomDockLayout。通过 props/children 接收内容，不拥有 feature data。
-- features/：拥有 feature-specific composition。当前 chat 选择共享 primitive/layout，而不重新定义 primitive library。
+`components/ui/` 只承载 feature-agnostic primitive；`features/` 负责产品语义。assistant-ui 组件使用官方 primitives/runtime/adapter，不复制 chat protocol 或建立第二 message store。Markdown 由 `@assistant-ui/react-markdown`/`react-markdown` 路径负责；当前 Workbench MVP 产品验收先覆盖普通文本。
 
-把 semantic styling 放在 token 和 shared variant；把 loading、approval、failure、thread 等 runtime behavior 放在所属 feature 或 assistant runtime，不编码为 global design-system state。
+assistant-ui registry package 必须按官方 manifest 通过精确命令安装，例如：
 
-## Storybook、asset 与评审
+```powershell
+npx shadcn@latest add "@assistant-ui/thread"
+npx shadcn@latest add "@assistant-ui/elements-streaming-text"
+```
 
-Storybook 发现 src/**/*.stories.ts 与 src/**/*.stories.tsx，加载 src/index.css，当前无 addon。现有 story 覆盖 Button、Input/Textarea、Dialog、DesktopShell 与 assistant-ui Thread/ThreadList 的 light/dark scenario。运行 npm run storybook，静态 build 使用 npm run build-storybook。它是 component inspection surface；未配置 visual-regression service 或发布的 design-system site。
+不能手动搬移或重建 registry source。实测 shadcn `4.19.0` 的 `add` 输出扁平落在 `src/components/`、`src/hooks/` 和 `src/lib/range.ts`，即使 `view` 输出仍展示嵌套路径；实际 `add` 清单是当前事实。已有 `components/ui` 文件被 CLI prompt 保护，未被覆盖。
 
-当前 tree 没有 src/assets/ 或 feature-private runtime asset directory。font 来自 npm package，icon 主要来自 lucide-react 和当前 assistant logo component。asset 添加后，application-wide asset 放 src/assets/，feature-only asset 放 features/<feature>/assets/；避免重复 export，并记录影响再分发的 license 或 generation source。
+## Workbench 视觉组合
 
-评审建议：优先使用 semantic token；保持 sidebar、central workbench、auxiliary pane、bottom dock 的层级；不要只靠颜色区分 focus、hover、selected、disabled、running、approval、success、warning、error；检查 light/dark、keyboard、visible focus、text scaling、窄窗口和长/streaming content。只有 code、type、lint/test 或其他 automation 已验证的建议才可称为强制要求。
+当前页面以 Desktop `AppShell`（TitleBar、PrimarySidebar、RouteViewport）为长期 application frame；Workbench Route 在 RouteViewport 内组合中心 Conversation 与可选 ArtifactPane。左侧是可增长的 application navigation sidebar，当前只显示 New Conversation/Thread History；中间下方 Composer 固定在 conversation 区域；右侧是可开合、可调整宽度的空产物框架，不承载对话状态。
+
+Figma Task 2 建立 9 个 exact Pattern component sets / 36 variants，复用已有 OpenDesign semantic Variables；Task 3 建立 6 个 UX Flow Sections 和 8 个 acceptance Screens（1440×900 及 1024×720），并对滚动、空状态、窄屏与 sidebar controls 做了结构/视觉检查。实现侧已覆盖这些页面骨架和文本对话路径；无需声称动画帧或像素级相等。
+
+## 状态、可访问性与 Storybook
+
+组件 contract 应同时检查 light/dark、keyboard/focus、ARIA、contrast、disabled/loading/error、text scaling、窄窗口和长文本。状态语义属于 feature/runtime，不塞进 global design-system state。Workbench 的 lifecycle unavailable/degraded 状态由中间 conversation 和 TitleBar 现有组合呈现；工具调用、审批、任务状态和真实产物 UI 尚未实现。
+
+Storybook 从 `src/**/*.stories.ts(x)` 加载组件与 Workbench route scenario：
+
+```powershell
+cd apps\desktop
+npm run build-storybook
+```
+
+它是组件检查 surface；当前没有 visual-regression service 或发布的 design-system site。Figma 截图证据位于 `.superpowers/sdd/2026-08-29-opendesign-workbench-mvp/task-2-pattern-screenshots/` 和 `task-3-screen-screenshots/`，其 Version History API 在当前执行面不可用，不能提供 machine-returned Version ID。
+
+## 当前缺口
+
+- assistant-ui 的 tool、approval、reasoning、follow-up 等 registry source 已安装，但未宣称都已接入当前产品路径。
+- ArtifactPane 只有 empty shell，没有文件/代码/图像 preview、selection 或 artifact persistence contract。
+- Settings、Plugins、Projects、project folder workspace 和 production packaging 不在当前实现。
 
 ## 验证
 
-~~~powershell
-cd apps\\desktop
+```powershell
+cd apps\desktop
 npm run typecheck
 npm test
 npm run build-storybook
-~~~
-
-若改动影响 application composition 或 Tauri behavior，使用本模块 [README](README.md) 中更完整的验证命令。
+```

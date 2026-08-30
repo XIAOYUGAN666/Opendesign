@@ -1,41 +1,45 @@
-最后核实：2026-08-28
-
 # 当前状态
 
-本页根据仓库代码、配置和测试总结能力成熟度。它是导航证据，不承诺未验证的环境或外部工程系统一定可用。
+最后核实：2026-08-30
+
+本页只描述当前代码、配置和最近验证过的行为。目标架构、Figma prototype、Spec/Plan 和一次性 smoke 不会被当作已实现能力。
 
 ## 状态图例
 
-| 状态 | 含义 |
-| --- | --- |
-| 已实现并接通 | 代码存在、处于当前产品路径，且有可执行验证。 |
-| 已实现但未接通 | 组件代码和测试存在，但当前用户路径尚未使用。 |
-| 部分实现 | 只实现了一部分，或仍有实质边界未完成。 |
-| 未实现 | 没有可验证的实现；只知道缺口或预期结果。 |
+| 状态           | 含义                              |
+| -------------- | --------------------------------- |
+| 已实现并接通   | 当前产品路径使用，且有可执行验证  |
+| 已实现但未接通 | 代码/测试存在，但不在当前用户路径 |
+| 部分实现       | 仅覆盖部分边界，或存在实质限制    |
+| 未实现         | 没有可验证的当前实现              |
 
 ## 能力矩阵
 
-| 能力 | 状态 | 当前证据 | 具体限制 |
-| --- | --- | --- | --- |
-| Desktop 交互 | 已实现并接通 | chat-runtime-provider.tsx 创建当前工作台使用的 assistant stream runtime 与 thread adapter。 | Agent Server 必须预先可达；React 路径不通过 Tauri 启动本地 runtime。 |
-| Desktop/Tauri 生命周期 | 已实现但未接通 | lib.rs 注册 Agent 启动、RFEM Provider 安装、启动、停止、健康、可见性和日志命令。 | 当前 React 源码不调用这些命令；Agent 关闭与应用退出清理尚非完整对称 lifecycle。 |
-| Agent Runtime | 已实现并接通 | langgraph.json 导出已编译的 agent；test_agent_export.py 验证其组装。 | 本地使用仍需独立健康的 server 与模型凭据；只导出一个 graph。 |
-| Runtime Context / model 选择 | 已实现并接通 | schema.py 定义严格的单次运行 context；model-selector.tsx 提交支持的 model 与 reasoning 选项。 | context 仅含已实现字段和 model catalog；加载 graph 时两个 model-provider key 都必需。 |
-| MCP discovery | 部分实现 | test_runtime_mcp_middleware.py 验证运行时发现、connector identity、隔离和执行路由。 | 仅支持经校验的 loopback HTTP/SSE；lifecycle UI 未接通，remote/authenticated MCP 被拒绝。 |
-| HITL | 已实现并接通 | test_approval_hitl_integration.py 验证批量 interrupt/resume 与恢复后的 gate。 | 当前决策仅有 approve / reject；不支持原地编辑。 |
-| RFEM Provider | 已实现但未接通 | test_app.py 验证 FastMCP app 及三个 Provider 自有 tool contract。 | 它是唯一 Provider；Desktop 用户路径不管理它；worker guardrail 不是 OS sandbox；测试不证明真实 RFEM 结果。 |
-| Windows packaging | 部分实现 | tauri.conf.json 定义 Desktop build 输入，并将 bundle.active 设为 false。 | 缺少 production bundle、随包 runtime、安装、更新、迁移与恢复流程。 |
-| 真实 RFEM E2E | 未实现 | Provider test suite 在无 live RFEM instance 的情况下测试 contract 与 adapter。 | 没有可重复证据证明真实用户意图到达 RFEM、执行经批准的操作并验证外部状态。 |
-| Business API | 未实现 | apps/backend 只有 Agent Server 和 MCP Provider 单元，没有 business API 实现。 | 没有业务数据 service、database、authentication boundary 或 business-task API。 |
+| 能力                           | 状态           | 当前证据                                                                       | 限制                                                                         |
+| ------------------------------ | -------------- | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| Desktop Workbench shell        | 已实现并接通   | `src/app/shell/`、`src/app/routes/workbench/`；`npm test`、E2E                 | 当前只有 `/workbench` Route；未来页面尚未实现                                |
+| PrimarySidebar                 | 已实现并接通   | `primary-sidebar.tsx`、New Conversation/Thread History tests                   | 没有 Plugins、Settings、Projects 占位入口                                    |
+| 普通文本对话                   | 已实现并接通   | `features/conversation/ui/`、assistant-ui integration tests、deterministic E2E | MVP 尚未接入完整工具/审批叙事                                                |
+| assistant-ui LangChain runtime | 已实现并接通   | `conversation-runtime-boundary.tsx` 的 `useStreamRuntime`；runtime tests       | 只在 Agent Server ready 时建立 runtime；无 direct Assistant Cloud            |
+| Agent Server 自动 lifecycle    | 已实现并接通   | Tauri typed commands、bootstrap tests、Task 14 launch evidence                 | production installer/packaged sidecar 尚未实现                               |
+| Thread/message persistence     | 已实现并接通   | `tests/integration/test_workbench_persistence.py` 真实进程重启测试             | 持久化归 LangGraph server；Frontend 只保存 active remote ID，不保存 messages |
+| Lifecycle recovery/reload      | 已实现并接通   | recovery integration tests、Task 14 deterministic E2E                          | 真实 model/Tauri 手工 smoke 未验证                                           |
+| Model/backend configuration    | 部分实现       | Agent Server local `.env`/config and strict Runtime Context                    | 无 Settings 页面；当前不提供 UI model selector                               |
+| Runtime MCP discovery          | 部分实现       | Agent Server runtime MCP tests、Tauri config validation                        | 只接受 loopback HTTP/SSE；当前 Workbench UI 不呈现 tool calls                |
+| Approval/HITL backend          | 已实现但未接通 | Agent Server approval middleware/integration tests                             | 当前 Desktop 尚无完整 approval UI                                            |
+| RFEM Provider                  | 已实现但未接通 | Provider contract tests、Tauri runtime registry                                | 无真实 RFEM E2E；只有一个 Provider                                           |
+| ArtifactPane                   | 部分实现       | `features/artifacts/ui/artifact-pane.tsx`、layout tests/E2E                    | 只有空框架、开合和 resize；无真实 artifact data/preview                      |
+| Windows production packaging   | 未实现         | `tauri.conf.json` bundle remains inactive                                      | 无 installer、sidecar、update/migration/recovery                             |
+| Business API                   | 未实现         | 当前无 `apps/backend/api-server` implementation                                | 无 business data service/database/auth boundary                              |
+
+## Figma 与实现对齐
+
+Task 2 已验证 9 个 Pattern component sets / 36 variants；Task 3 已验证 6 个 UX Flow Sections、8 个 acceptance Screens（1440×900 与 1024×720）。node IDs、PNG 和 SHA-256 保存在 `.superpowers/sdd/2026-08-29-opendesign-workbench-mvp/figma-task-2-state.json`、`figma-task-3-state.json` 及 screenshot folders。Figma Version History API 在当前执行面不可用，不能提供 machine-returned Version ID；这不改变已保存的设计内容，也不构成 pixel-perfect 实现声明。
 
 ## 验证快照
 
-以下是 2026-08-28 的审计基线，是当时证据而不是诊断；要主张当前健康状态，请按[测试](development/testing.md)重新执行命令。
+Task 14/15 completion verification 使用 Node `v22.17.1`。最近的确定性产品路径为 `npm run test:e2e`：1 test passed，连续两次；Agent Server 完整 suite 为 233 passed / 4 skipped。Frontend typecheck、Vitest、build、Storybook 和 scoped lint/format 已通过；生产真实 model/Tauri 手工流程仍标记为 NOT VERIFIED，model 为 `N/A`。
 
-- Agent：230 passed, 4 skipped
-- Provider：129 passed
-- Desktop TS、64 项测试和 build 通过
-- cargo check 通过
-- 完整 cargo test 中 mcp_command_tests 失败：0xc0000139 STATUS_ENTRYPOINT_NOT_FOUND
+Tauri `cargo fmt --check`、`cargo check` 和可运行的 focused tests 以实际输出为准；完整 `cargo test` 在当前机器仍会因 `mcp_command_tests` 的 `0xc0000139 STATUS_ENTRYPOINT_NOT_FOUND` 启动失败而不能标记通过。该限制不被较窄的通过命令替代。
 
-因此，完整 Tauri suite 不标记为通过。该审计未确定测试二进制启动失败的原因。
+详细命令见[开发环境](development/setup.md)和[测试](development/testing.md)；跨 runtime ownership 见[当前架构](architecture/overview.md)。

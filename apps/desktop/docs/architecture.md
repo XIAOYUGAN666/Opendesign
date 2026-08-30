@@ -1,55 +1,66 @@
 # Desktop 架构
 
-最后核实：2026-08-28
+最后核实：2026-08-30
 
-本文件描述 apps/desktop 下当前 React/Vite frontend 与 Tauri v2 host。跨容器职责和产品方向仍以仓库级架构和产品文档为准。未来完整 Frontend 的具体页面与模块结构见 [Frontend 目标架构](frontend-target-architecture.md)；通用长期实现规范见 [Frontend 工程规范](frontend-engineering.md) 和 [Tauri 工程规范](tauri-engineering.md)。其中的目标内容不代表当前已经实现。
+本文记录 `apps/desktop` 当前已实现的 React/Vite renderer 与 Tauri v2 host。未来完整页面模型仍见 [Frontend 目标架构](frontend-target-architecture.md)，通用规则见 [Frontend 工程规范](frontend-engineering.md)；目标文档不证明当前能力。
 
-## 容器边界
+## 当前运行拓扑
 
-| Runtime | 拥有 | 不拥有 |
-| --- | --- | --- |
-| React/Vite webview | 用户输入、呈现、组件本地 UI state、assistant-ui rendering、approval/resume 提交 | model execution、tool、LangGraph state、Provider process 或工程软件 state |
-| Tauri v2 host | window capability、已批准 local process lifecycle、readiness、local log、control token、已校验 Agent MCP config 写入 | Agent orchestration、checkpoint state、MCP tool schema 或 Provider business behavior |
+```text
+Tauri v2 host
+  └─ owns local Agent Server lifecycle and readiness
+       ↓ typed IPC (validated DTOs + lifecycle event)
+React/Vite Desktop
+  └─ AppShell → PrimarySidebar + RouteViewport
+       └─ WorkbenchRoute → ConversationSurface + optional ArtifactPane
+            ↓ official assistant-ui LangChain React runtime
+Agent Server (LangGraph SDK/HTTP)
+```
 
-frontend 直接与 Agent Server 进行 chat runtime operation。Tauri 是独立的 local control plane，不是 Agent Server proxy。
+React 只通过集中 adapter 调用 `start_agent_server`、`get_agent_server_status`、`stop_agent_server`，并订阅 `opendesign://agent-server-lifecycle`。`agent-server-control-plane.ts` 是生产源码中唯一导入 Tauri core/event API 的模块；所有返回值和事件先经 exact-key/runtime validation。Tauri 不是 Agent Server 的业务代理。
 
-## Frontend 组装与状态
+## 所有权与状态
 
-src/main.tsx 挂载 App；src/app/app.tsx 读取两个必需 Vite setting，并在不合法时显示 configuration error。AppProviders 安装 ThemeProvider 与 ChatRuntimeProvider；AppRouter 当前渲染一个 application root 与 workspace route。
+| 单元         | 当前拥有                                                                                            | 不拥有                                                                      |
+| ------------ | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| React/Vite   | 用户输入、页面组合、assistant-ui thread/message/run 呈现、Retry/Stop 等提交                         | model/tool 执行、LangGraph checkpoint/thread/run 权威状态、Provider process |
+| Tauri Core   | 已批准的本地 Agent Server process、readiness、退出清理、安全 public lifecycle error                 | Agent orchestration、LangGraph state、MCP tool schema、业务规则             |
+| Agent Server | graph、model run、Runtime Context、thread、checkpoint、middleware、tool selection、interrupt/resume | Provider package 或 Provider process lifecycle                              |
+| MCP Provider | 真实工程软件 API 的 typed tool contract、validation、session 和外部软件 error                       | Agent orchestration、Desktop UI、应用级 process lifecycle                   |
 
-依赖方向为 app -> features -> shared。application route 可组装 feature 和 shared layout/component；feature 可使用 shared component、type、utility 与 application-configured client。components、lib、stores、types 等 shared root 不得 import feature 或 app；跨 feature 组装归 app，不可互相直接 import。
+thread/message/run/checkpoint 的持久化归 Agent Server 的 LangGraph runtime；Frontend 不建立第二个 message store。当前产品层只把 active remote thread ID 写入 `localStorage`，它不是消息持久化，且不存在时安全降级。Tauri managed state 只保存 lifecycle/control-plane state。
 
-ChatRuntimeProvider 用 createAgentServerClient 创建官方 LangGraph SDK Client，并用 useStreamRuntime 管理 assistant stream runtime。thread adapter 将 Agent Server 的 thread create/search/fetch/metadata/archive/delete/pagination 适配为 RemoteThreadListAdapter；frontend 不建立第二套 selected-thread 或 run state machine。
+## Frontend 组装
 
-assistant-ui 拥有 thread、message、composer、attachment 与 run presentation；Agent Server 拥有 remote thread、run、checkpoint 和 interrupt；Tauri 拥有 Provider process、health、log 和 control token。Zustand 只用于真正的 application-wide client state，不能成为 server-state 或 Agent-state container。
+`src/app/app.tsx` 以 Tauri control plane 作为 production default，可在测试注入 contract。Provider 顺序为 `ThemeProvider → DesktopBootstrapProvider → AppConversationRuntimeProvider → AppRouter`。Bootstrap 严格执行 `subscribe → getStatus → stopped 时 start`；ready 之外的状态仍渲染 AppShell。Retry 是异步、可并发合并的 operation，只在 validated Ready 后完成；失败和 unmount 不会自动重新发送消息。
+
+`AppRouter` 当前只有 `/workbench` 完整 Route；根路径重定向到它。`AppShell` 提供长期存在的 `TitleBar`、`PrimarySidebar` 和 `RouteViewport`。PrimarySidebar 当前只组装 New Conversation 与 Thread History；尚未实现的 Plugins、Settings、Projects 不以占位按钮出现在产品中。
+
+Workbench 内部由 `WorkbenchPage` 负责 page-level split view：中间 `ConversationSurface` 使用官方 `@assistant-ui/react` primitives 与 `@assistant-ui/react-langchain` 的 `useStreamRuntime`，右侧 `ArtifactPane` 只提供空框架、开合、resize/compact overlay。任务状态、工具调用、审批和结果摘要属于对话时间线，不能因为视觉上有右侧面板而移入 ArtifactPane。
+
+## assistant-ui 与 OpenDesign 设计系统
+
+assistant-ui 负责交互语义、runtime 和 primitive 行为；OpenDesign token/CSS 与 feature 组合负责视觉。registry source 必须通过精确的 shadcn CLI 安装命令获得，不手动搬移或重建。当前 `shadcn 4.19.0` 的实际 `add` 结果位于 `src/components/`（包含 `thread.aui.tsx`、`streaming-text.tsx` 等）以及 `src/hooks/`、`src/lib/range.ts`；它与 registry `view` 展示的路径差异已按实际 CLI 输出记录。应用 feature 仍放在 `src/features/conversation/`，不把官方 registry source 复制进 feature。
 
 ## Tauri control plane
 
-src-tauri/src/main.rs 只调用 opendesign_desktop_host::run()；src-tauri/src/lib.rs 是 composition root，并通过一个 tauri::generate_handler! 注册所有 command。commands/ 是薄 async adapter；lifecycle/configuration 在 services/，稳定 process/Provider value type 在 domain/。
+`src-tauri/src/lib.rs` 是唯一 composition root/command registration 点。当前 Agent Server lifecycle 的三条 typed command 和 lifecycle event 使用 `AgentServerLifecycleState`，由 `agent_server_lifecycle.rs` 负责启动、readiness、优雅/强制进程树清理、并发操作合并和应用退出清理。launch configuration 来自本地配置文件；React 不读取模型或后端 Vite env，也不拥有 process path、credential 或 control token。
 
-当前 command 包括 Agent Server start，以及 Provider install/uninstall、start/stop、health refresh、tool listing/visibility、log retrieval/clear。主要 service：
+RFEM Provider 的其他 Tauri command 已实现为 control-plane building blocks，但尚未由当前 Workbench UI 接通。Provider MCP config 只接受校验后的 loopback HTTP/SSE entry；Agent Server 在每次运行发现工具，不复制 Provider schema。
 
-- process_supervisor.rs：child handle、process tree、readiness probe 与 control token。
-- mcp_server_runtime_registry.rs：已注册 Provider adapter 的 lifecycle/readiness 与 snapshot。
-- mcp_server_logs.rs：内存 Provider log buffer 和 event emission。
-- connector_instance_registry.rs：application data 中稳定的 connector instance ID。
-- agent_mcp_config.rs：校验 connector ID 与 loopback HTTP endpoint，并原子更新 Agent Server MCP configuration。
+## 当前明确缺口
 
-当前仅注册 RFEM runtime adapter。registry abstraction 不等同于通用安装或 packaging system。
+- Settings、Plugins、Projects 和 project folder workspace 尚未实现。
+- Tool-call、approval、task-status/result-summary 的产品 UI 尚未实现；当前 MVP 先完成普通文本回答。
+- ArtifactPane 没有 artifact data、preview adapter、文件/代码编辑或持久化 contract。
+- 真实 model/Tauri 手工 smoke 未验证（2026-08-30，model `N/A`）；已验证的是 deterministic fixture E2E。
+- `tauri.conf.json` 的 production bundle 仍关闭，尚无 installer、sidecar packaging、update/migration/recovery 流程。
+- Tauri 全套测试在当前机器仍受 `mcp_command_tests` 的 `0xc0000139 STATUS_ENTRYPOINT_NOT_FOUND` 影响；不能据此宣称完整 Rust suite 通过。
 
-## MCP config、IPC 与缺口
+## 相关证据
 
-Tauri 会为第一方 RFEM connector 写入官方 mcpServers.<connector-instance-id> HTTP entry。写入会校验 ID、要求 127.0.0.1、保留无关 config key，并原子完成。config 表达 connection intent；process health 仍归 Tauri，runtime tool discovery 仍归 Agent Server。停止 Provider 当前不会移除 MCP entry。
-
-Rust command 已注册，但 React 当前未调用 lifecycle command；唯一使用的 Tauri API 是 TitleBar 的窄 window API。未来接入必须集中 typed command declaration，并对 payload/response 做 runtime validation，不得在 component 内拼装 raw invoke。
-
-当前 command 常以 error.to_string() 返回内部 failure，这是已知缺口。面向用户的 IPC error 应稳定且安全，不暴露 command、path、environment value、control token 或 secret。domain/tool_manifest.rs、domain/permission_policy.rs 与 services/secret_store.rs 目前无 active caller，不能视为已实施 capability。
-
-## 当前集成与 packaging 缺口
-
-- tauri.conf.json 的 bundle.active 为 false，未声明 bundle icon 或 packaged sidecar。
-- Agent Server 与 RFEM Provider command 使用仓库相对 path 和开发者已安装 runtime；production install/update/migration/recovery 不存在。
-- React 不发起或呈现 Agent/Provider lifecycle、health、log、install、tool visibility。
-- plugin/settings button 没有完成的 management route/workflow；auxiliary pane 有 placeholder。
-- control plane 只有一个 built-in Provider adapter，未验证第二个 Provider 的 packaging path。
-- Tauri suite 有 machine-specific、尚未解决的 mcp_command_tests startup failure。
+- [当前状态](../../../docs/status.md)
+- [Frontend 工程规范](frontend-engineering.md)
+- [Frontend 目标架构](frontend-target-architecture.md)
+- [Desktop Design System](design-system.md)
+- [Desktop E2E](../tests/e2e/workbench-mvp.spec.ts)
