@@ -19,7 +19,7 @@ Copy-Item .env.example .env
 uv run langgraph dev --no-browser --host 127.0.0.1 --port 2024
 ~~~
 
-在 import graph 前，于 Git 忽略的 .env 设置 OPENAI_API_KEY 与 DEEPSEEK_API_KEY。Desktop development command 不会隐式启动本 server。
+在 import graph 前，于 Git 忽略的 .env 设置 OPENAI_API_KEY 与 DEEPSEEK_API_KEY。Desktop 的 Tauri Host 在正常开发启动流程中负责按 lifecycle contract 查询、启动并等待本 server；单独运行 Agent Server 时仍可使用上面的命令。
 
 ## 配置
 

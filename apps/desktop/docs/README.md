@@ -10,16 +10,16 @@ frontend 不运行 model/tool，也不拥有 LangGraph checkpoint、run、interr
 
 ## 当前入口
 
-- src/main.tsx 挂载 React application。
-- src/app/app.tsx 校验 Vite configuration，组装 application provider 与 route。
-- src/features/chat/components/chat-runtime-provider.tsx 创建 assistant-ui stream runtime 与 Agent Server thread adapter。
-- src/app/routes/app/root.tsx 与 workspace.tsx 组装当前 shell 和 chat workbench。
+- src/main.tsx 挂载 React application，并选择 Desktop/Tauri 或 E2E control plane。
+- src/app/app.tsx 组装 application provider 与 route。
+- src/app/providers/conversation-runtime-provider.tsx 在 Agent Server ready 后创建官方 assistant-ui LangChain runtime 与 thread-list adapter。
+- src/app/shell/ 与 src/app/routes/workbench/ 组装当前 AppShell、PrimarySidebar、Workbench 与 ArtifactPane shell。
 - src-tauri/src/main.rs 委托到 Rust library entry point。
 - src-tauri/src/lib.rs 是 Tauri composition root，也是唯一 command registration 位置。
 
 ## 运行
 
-安装 dependency，并在 apps/desktop/.env 中提供 VITE_LANGGRAPH_API_URL 和 VITE_LANGGRAPH_ASSISTANT_ID。当前 chat UI 要求 Agent Server 已可达。
+安装 dependency；生产桌面启动由 Tauri lifecycle control plane 解析本地配置、启动 Agent Server 并等待 ready connection。浏览器 E2E 使用专用的 deterministic control-plane seam。Agent Server、配置和验证命令见仓库[开发环境](../../../docs/development/setup.md)、[当前状态](../../../docs/status.md)与[测试](../../../docs/development/testing.md)。
 
 ~~~powershell
 cd apps\\desktop
@@ -50,8 +50,8 @@ cargo test
 
 ## 当前限制
 
-- React 直接连接 Agent Server，但尚未调用已注册的 Tauri Agent/Provider lifecycle command。
-- 可见的 plugin 与 settings control 仍是 placeholder；管理 UI 和 settings flow 未完成。
+- React 经 typed/runtime-validated Tauri lifecycle IPC 获得 Agent Server connection，再由 assistant-ui LangChain runtime 连接 Agent Server；React 不拥有 process lifecycle。
+- 当前 PrimarySidebar 只提供 New Conversation 与 Thread History；Plugins、Settings、Projects、tool/approval UI 与真实 Artifact preview 尚未实现。
 - 仅 RFEM Provider 有注册的 Tauri runtime adapter。
 - Tauri process launch 使用仓库相对的开发路径，tauri.conf.json 当前禁用 bundling；没有 packaged sidecar 和 production 安装/更新 flow。
 - theme preference 仅存于 memory，不在 application run 之间持久化。

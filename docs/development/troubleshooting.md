@@ -6,15 +6,15 @@
 
 ## Desktop 启动后 Agent Server 不可用
 
-**现象：**Desktop 能打开，但针对配置 LangGraph URL 的 thread loading、message submission 或 streaming 失败。
+**现象：**Desktop 能打开，但 Agent Server readiness、thread loading、message submission 或 streaming 失败。
 
-**检查：**读取 apps/desktop/.env 中的 VITE_LANGGRAPH_API_URL，并探测同一 host/port：
+**检查：**先确认 Desktop bootstrap 的公开状态；它由 Tauri lifecycle control plane 负责查询、启动和等待 Agent Server。单独诊断 server 时探测实际 loopback endpoint：
 
 ~~~powershell
 Invoke-WebRequest http://127.0.0.1:2024/ok
 ~~~
 
-当前 React 不调用 Tauri 的 start_agent_server，因此打开 Tauri window 不能证明 Agent Server 正在运行。
+浏览器 E2E 使用 deterministic control-plane seam；这不代表生产 Tauri lifecycle 状态。React 通过 typed IPC 消费 connection，不直接启动或监督 server。
 
 **下一步：**
 
@@ -24,7 +24,7 @@ cd apps\\backend\\agent-server
 uv run langgraph dev --no-browser --host 127.0.0.1 --port 2024
 ~~~
 
-保持 process 运行后重试 readiness probe 和 Desktop request；若 Desktop 使用其他 URL，应将 VITE_LANGGRAPH_API_URL 对齐到实际启动的 server。
+保持 process 运行后重试 readiness probe；不要修改已移除的 `VITE_LANGGRAPH_*` 配置。若 Tauri bootstrap 仍失败，继续检查 [开发环境](setup.md)、[当前状态](../status.md) 和 [测试](testing.md) 中对应的 lifecycle/configuration evidence。
 
 ## Project .venv 缺失或不同步
 
