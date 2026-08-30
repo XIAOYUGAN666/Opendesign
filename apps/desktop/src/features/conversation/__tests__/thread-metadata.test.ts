@@ -97,6 +97,41 @@ describe("conversation thread metadata", () => {
     );
   });
 
+  test("requires protocol fields to be payload-owned properties", () => {
+    const inheritedThreadId = Object.create({
+      thread_id: "inherited-id",
+      metadata: {},
+    }) as unknown;
+    const inheritedMetadata = Object.create({
+      metadata: { opendesign_title: "inherited-title" },
+    }) as Record<string, unknown>;
+    inheritedMetadata.thread_id = "thread-with-inherited-metadata";
+
+    expect(() => toRemoteConversationThread(inheritedThreadId)).toThrow(
+      "Agent Server returned an invalid conversation.",
+    );
+    expect(() => toRemoteConversationThread(inheritedMetadata)).toThrow(
+      "Agent Server returned an invalid conversation.",
+    );
+    expect(() =>
+      toRemoteConversationThread({ thread_id: "missing-metadata" }),
+    ).toThrow("Agent Server returned an invalid conversation.");
+
+    const metadataWithInheritedFields = Object.create({
+      opendesign_title: "inherited-title",
+      opendesign_archived: true,
+    }) as Record<string, unknown>;
+    expect(
+      toRemoteConversationThread({
+        thread_id: "thread-with-owned-metadata",
+        metadata: metadataWithInheritedFields,
+      }),
+    ).toMatchObject({
+      status: "regular",
+      title: undefined,
+    });
+  });
+
   test("preserves unknown metadata fields while applying owned fields", () => {
     expect(
       toConversationMetadataPatch(

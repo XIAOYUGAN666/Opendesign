@@ -21,6 +21,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function hasOwn(value: Record<string, unknown>, key: string) {
+  return Object.prototype.hasOwnProperty.call(value, key);
+}
+
 function truncateTitle(value: string) {
   const graphemes = Array.from(
     GRAPHEME_SEGMENTER.segment(value),
@@ -48,11 +52,15 @@ export function readOpenDesignConversationMetadata(
 
   return {
     opendesign_title:
+      hasOwn(metadata, "opendesign_title") &&
       typeof metadata.opendesign_title === "string"
         ? metadata.opendesign_title
         : undefined,
     opendesign_archived:
-      metadata.opendesign_archived === true ? true : undefined,
+      hasOwn(metadata, "opendesign_archived") &&
+      metadata.opendesign_archived === true
+        ? true
+        : undefined,
   };
 }
 
@@ -61,6 +69,8 @@ export function toRemoteConversationThread(
 ): RemoteThreadMetadata {
   if (
     !isRecord(value) ||
+    !hasOwn(value, "thread_id") ||
+    !hasOwn(value, "metadata") ||
     typeof value.thread_id !== "string" ||
     !SAFE_THREAD_ID.test(value.thread_id)
   ) {
