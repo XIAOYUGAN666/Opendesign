@@ -1,9 +1,7 @@
-import eslint from "@eslint/js";
+import { defineConfig, globalIgnores } from "eslint/config";
 import prettier from "eslint-config-prettier";
-import importPlugin from "eslint-plugin-import";
-import reactHooks from "eslint-plugin-react-hooks";
-import reactRefresh from "eslint-plugin-react-refresh";
-import tseslint from "typescript-eslint";
+import nextVitals from "eslint-config-next/core-web-vitals";
+import nextTypescript from "eslint-config-next/typescript";
 
 const restrictedPathZones = [
   {
@@ -24,37 +22,45 @@ const restrictedPathZones = [
   },
 ];
 
-export default tseslint.config(
-  {
-    ignores: [
-      "dist/**",
-      "Legacy-src/**",
-      "node_modules/**",
-      "src-tauri/target/**",
-      ".playwright-cli/**",
-      "storybook-static/**",
-    ],
-  },
-  eslint.configs.recommended,
-  ...tseslint.configs.recommended,
+export default defineConfig([
+  ...nextVitals,
+  ...nextTypescript,
   {
     files: ["src/**/*.{ts,tsx}"],
-    plugins: {
-      import: importPlugin,
-      "react-hooks": reactHooks,
-      "react-refresh": reactRefresh,
-    },
     rules: {
-      ...reactHooks.configs.recommended.rules,
       "@typescript-eslint/no-explicit-any": "error",
       "import/no-cycle": "error",
-      "import/no-relative-parent-imports": "error",
+      "import/no-relative-parent-imports": "off",
       "import/no-restricted-paths": ["error", { zones: restrictedPathZones }],
-      "react-refresh/only-export-components": [
-        "warn",
-        { allowConstantExport: true },
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["../*"],
+              message: "Use the @/ alias instead of parent-relative imports.",
+            },
+          ],
+        },
       ],
     },
   },
   prettier,
-);
+  globalIgnores([
+    ".next/**",
+    "coverage/**",
+    "dist/**",
+    "Legacy-src/**",
+    "node_modules/**",
+    "out/**",
+    "src-tauri/target/**",
+    ".playwright-cli/**",
+    "storybook-static/**",
+    // assistant-ui registry output is upstream-owned and stays byte-aligned
+    // with the official CLI rather than the OpenDesign lint profile.
+    "src/components/assistant-ui/elements/**",
+    "src/components/ui/**",
+    "src/hooks/use-attachment-src.ts",
+    "src/hooks/use-copy-to-clipboard.ts",
+  ]),
+]);

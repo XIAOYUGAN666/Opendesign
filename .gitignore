@@ -2,12 +2,12 @@
 node_modules/
 dist/
 build/
+.next/
+out/
 *.log
 
 # Build artifacts
 *.tsbuildinfo
-vite.config.js
-vite.config.d.ts
 
 # Local runtime data
 .worktrees/

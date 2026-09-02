@@ -78,10 +78,7 @@ impl McpServerRuntimeAdapter for ReadyMcpServerAdapter {
             preflight: None,
             process: McpServerProcessSpec {
                 program: PathBuf::from("cmd"),
-                args: vec![
-                    "/C".to_string(),
-                    "ping -n 3 127.0.0.1 >NUL".to_string(),
-                ],
+                args: vec!["/C".to_string(), "ping -n 3 127.0.0.1 >NUL".to_string()],
                 cwd: self.package_dir.clone(),
                 env: BTreeMap::<String, OsString>::new(),
             },

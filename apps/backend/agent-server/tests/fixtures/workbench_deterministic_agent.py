@@ -6,7 +6,7 @@ from langchain_core.messages import (
 )
 from langgraph.graph import END, START, MessagesState, StateGraph
 
-_marker_fault_consumed = False
+_consumed_fault_inputs: set[str] = set()
 FULL_ANSWER = "OpenDesign deterministic streamed answer for Workbench verification."
 PARTIAL_ANSWER = "OpenDesign partial answer retained before transport failure."
 
@@ -18,11 +18,12 @@ class WorkbenchState(MessagesState):
 async def model_node(state: WorkbenchState) -> dict[str, object]:
     """Emit the first checkpointable answer chunk and its fault marker."""
 
-    global _marker_fault_consumed
+    global _consumed_fault_inputs
     user_text = " ".join(str(message.content) for message in state["messages"])
-    fault_pending = "保留中断文本" in user_text and not _marker_fault_consumed
-    if fault_pending:
-        _marker_fault_consumed = True
+    fault_key = user_text if "保留中断文本" in user_text else None
+    fault_pending = fault_key is not None and fault_key not in _consumed_fault_inputs
+    if fault_key is not None:
+        _consumed_fault_inputs.add(fault_key)
     await asyncio.sleep(0.08)
     return {
         "messages": [AIMessage(id="workbench-answer", content=FULL_ANSWER[:5])],

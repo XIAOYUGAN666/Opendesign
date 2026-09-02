@@ -26,6 +26,7 @@ $requiredDocuments = @(
   "docs/development/testing.md",
   "docs/development/troubleshooting.md",
   "apps/desktop/AGENTS.md",
+  "apps/desktop/README.md",
   "apps/desktop/src/AGENTS.md",
   "apps/desktop/src-tauri/AGENTS.md",
   "apps/desktop/docs/README.md",

@@ -1,101 +1,83 @@
 # 故障排查
 
-最后核实：2026-08-28
+最后核实：2026-09-01
 
-以下诊断用于区分 process、environment 与 configuration failure，不跨 runtime boundary 复制状态。
+以下步骤用于区分 Frontend、Tauri、Agent Server 与 Provider failure，不跨 runtime boundary 复制 state。
 
-## Desktop 启动后 Agent Server 不可用
+## Desktop 打开但 Agent Server 不可用
 
-**现象：**Desktop 能打开，但 Agent Server readiness、thread loading、message submission 或 streaming 失败。
+Frontend 只显示 Tauri lifecycle 的安全状态。独立诊断时探测实际 loopback endpoint：
 
-**检查：**先确认 Desktop bootstrap 的公开状态；它由 Tauri lifecycle control plane 负责查询、启动和等待 Agent Server。单独诊断 server 时探测实际 loopback endpoint：
-
-~~~powershell
+```powershell
 Invoke-WebRequest http://127.0.0.1:2024/ok
-~~~
+```
 
-浏览器 E2E 使用 deterministic control-plane seam；这不代表生产 Tauri lifecycle 状态。React 通过 typed IPC 消费 connection，不直接启动或监督 server。
+必要时单独启动 Agent Server：
 
-**下一步：**
-
-~~~powershell
-cd (git rev-parse --show-toplevel)
-cd apps\\backend\\agent-server
+```powershell
+cd apps\backend\agent-server
 uv run langgraph dev --no-browser --host 127.0.0.1 --port 2024
-~~~
+```
 
-保持 process 运行后重试 readiness probe；不要修改已移除的 `VITE_LANGGRAPH_*` 配置。若 Tauri bootstrap 仍失败，继续检查 [开发环境](setup.md)、[当前状态](../status.md) 和 [测试](testing.md) 中对应的 lifecycle/configuration evidence。
+不要创建 `VITE_*` 或 production `NEXT_PUBLIC_LANGGRAPH_*` 绕过 Tauri。Playwright 的 `NEXT_PUBLIC_OPENDESIGN_E2E*` 只属于测试启动环境，并且必须是 runtime-validated loopback URL。
 
-## Project .venv 缺失或不同步
+## Next build 报用户配置 `EXDEV`
 
-**现象：**uv run、Python import 或 test command 报告 interpreter/package 缺失，或 lock/environment mismatch。
+在部分 Windows profile 中，Next telemetry 的用户级 config 原子 rename 可能跨设备失败。Desktop scripts 已用官方 `NEXT_TELEMETRY_DISABLED=1` 禁止该非必要写入；请通过 pnpm scripts 运行，不要直接修改用户级 Next config：
 
-**检查：**
+```powershell
+cd apps\desktop
+pnpm run build
+```
 
-~~~powershell
-$OpenDesignRoot = git rev-parse --show-toplevel
-Test-Path (Join-Path $OpenDesignRoot 'apps\\backend\\agent-server\\.venv\\Scripts\\python.exe')
-Test-Path (Join-Path $OpenDesignRoot 'apps\\backend\\mcp-providers\\dlubal-rfem\\.venv\\Scripts\\python.exe')
-~~~
+若依旧失败，记录完整 source/destination path 与 Next/Node version，不要删除整个 AppData。
 
-**下一步：**
+## Next build 找不到 `shadcn/tailwind.css`
 
-~~~powershell
+当前 Base Nova global CSS 直接 import `shadcn/tailwind.css`，因此 `shadcn` 是 build dependency。先确认 lockfile 安装完整，并清除项目内生成 cache 后重试：
+
+```powershell
+cd apps\desktop
+pnpm install --frozen-lockfile
+Remove-Item -LiteralPath .next -Recurse
+pnpm run build
+```
+
+只删除已核实的 `apps/desktop/.next`，不要删除 workspace root 或用户目录。
+
+## assistant-ui CLI 生成重复 Elements 前缀
+
+当前 `components.json` 将 assistant-ui registry component 落到 `src/components/assistant-ui/elements`。shadcn 4.19.1 会对 registry 内已带该子路径的少数 import 再加一次前缀；`tsconfig.json` 有一条精确兼容 mapping，保持 CLI source 原样。
+
+升级 shadcn/assistant-ui 时先运行：
+
+```powershell
+pnpm dlx shadcn@latest view "@assistant-ui/thread"
+pnpm dlx shadcn@latest add "@assistant-ui/thread" --dry-run
+pnpm run typecheck
+```
+
+若上游输出不再重复，删除兼容 mapping；不要手改 Thread、使用 `--path` 或复制 Elements。
+
+## Project `.venv` 缺失或不同步
+
+```powershell
 cd (git rev-parse --show-toplevel)
-.\\scripts\\sync-python-environments.ps1
-~~~
+.\scripts\sync-python-environments.ps1
+```
 
-不要创建根目录 .venv，也不要让一个 project 使用另一个 project 的 interpreter。
+不要创建仓库根 `.venv`，也不要让一个 deployable unit 使用另一个 unit 的 interpreter。
 
-## RFEM Provider port 与 Agent MCP config 不一致
+## RFEM Provider endpoint 与 MCP config 不一致
 
-**现象：**Agent runtime MCP discovery 无法列出 RFEM tool，或 .mcp.json 指向没有 Provider 监听的 loopback endpoint。
+从 `apps/backend/agent-server/.mcp.json` 读取精确 loopback URL，再检查对应 host/port。手工 `PORT` 必须与 MCP URL 一致；`.mcp.json` 不是 process-health state。
 
-**检查：**从 .mcp.json 读取精确 URL，再测试 URL 对应 host/port：
+## Tauri test binary 以 `0xc0000139` 退出
 
-~~~powershell
-$OpenDesignRoot = git rev-parse --show-toplevel
-$McpConfigPath = Join-Path $OpenDesignRoot 'apps\\backend\\agent-server\\.mcp.json'
-$McpServers = (Get-Content $McpConfigPath -Raw | ConvertFrom-Json).mcpServers
-$McpServers.PSObject.Properties | ForEach-Object {
-    [pscustomobject]@{ ConnectorId = $_.Name; Url = $_.Value.url }
-} | Format-Table
-$RfemMcpUrl = Read-Host 'Paste the RFEM MCP URL shown above'
-$RfemMcpUri = [uri]$RfemMcpUrl
-Test-NetConnection -ComputerName $RfemMcpUri.Host -Port $RfemMcpUri.Port
-~~~
-
-手工启动时，派生 port 必须与启动 PORT 一致。Provider 仅在 PORT 未设置时使用 8765；不要与默认 9000 的 DLUBAL_RFEM_API_PORT 混淆。
-
-**下一步：**停止不匹配 process，在 connector 预期 endpoint 启动 Provider；UI 接通后使用 Tauri control plane 写入经校验 .mcp.json。仅作终端诊断时，让手工 PORT 与 loopback MCP URL 一致；不要把该文件视为权威 process-health state。
-
-## 无法 import 本地 Dlubal schema
-
-**现象：**RFEM Provider import/startup 在 dlubal.pydantic_schema 或生成的 google.protobuf.*_p2p module 失败。
-
-**检查：**
-
-~~~powershell
-cd (git rev-parse --show-toplevel)
-cd apps\\backend\\mcp-providers\\dlubal-rfem
-.\\.venv\\Scripts\\python.exe -c "import dlubal.pydantic_schema, google.protobuf.any_p2p"
-~~~
-
-**下一步：**不使用 SkipDlubalSchema 重跑同步脚本。若 RFEM 位于非默认位置，向 scripts/install-dlubal-pydantic-schema.ps1 提供已核实的 RFEM site-packages 和 Provider .venv path；不要复制来源或版本未知的 schema file。
-
-## Tauri test binary 以 0xc0000139 STATUS_ENTRYPOINT_NOT_FOUND 退出
-
-**现象：**在 2026-08-28 审计的 Windows machine 上，cargo test 已 compile，但 mcp_command_tests 在报告 Rust assertion 前的 startup 阶段以 0xc0000139 退出。
-
-**检查：**
-
-~~~powershell
-cd (git rev-parse --show-toplevel)
-cd apps\\desktop\\src-tauri
+```powershell
+cd apps\desktop\src-tauri
 cargo check
 cargo test --test mcp_command_tests
-~~~
+```
 
-记录精确 exit status、rustc -Vv 和 cargo -V，供单独诊断。通过 cargo check 不会把失败的 test run 变成通过。
-
-**下一步：**继续将该失败标为 unresolved，并单独调查 Windows test-binary startup environment。本次文档治理未确定入口缺失来自 toolchain、native runtime dependency 还是其他 machine-specific component，因此不得套用推测性修复。
+记录精确 exit status、`rustc -Vv` 与 `cargo -V`。该 startup failure 不能被 `cargo check` 或 focused pass 改写为完整 suite 通过。

@@ -1,21 +1,14 @@
-import { fileURLToPath, URL } from "node:url";
-
-import type { StorybookConfig } from "@storybook/react-vite";
-import { mergeConfig } from "vite";
+import type { StorybookConfig } from "@storybook/nextjs";
 
 const config: StorybookConfig = {
-  framework: "@storybook/react-vite",
+  framework: {
+    name: "@storybook/nextjs",
+    options: {
+      nextConfigPath: "../next.config.mjs",
+    },
+  },
   stories: ["../src/**/*.stories.@(ts|tsx)"],
   addons: [],
-  async viteFinal(existingConfig) {
-    return mergeConfig(existingConfig, {
-      resolve: {
-        alias: {
-          "@": fileURLToPath(new URL("../src", import.meta.url)),
-        },
-      },
-    });
-  },
 };
 
 export default config;

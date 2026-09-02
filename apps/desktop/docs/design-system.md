@@ -1,67 +1,67 @@
 # Desktop Design System
 
-最后核实：2026-08-30
+最后核实：2026-09-01
 
-本文记录当前代码和 Figma Workbench MVP 证据中的视觉 contract。Figma 是 OpenDesign 视觉权威；assistant-ui 是 interaction primitive/runtime 的行为来源。Figma 的 prototype 或计划不等同于已实现产品能力。
+当前 Agent UI 基线是 assistant-ui Elements + shadcn Base Nova/Base UI。代码、CLI 配置和运行验证是本阶段事实源；Figma 不再是当前实现或验收事实源，也不参与本阶段同步。
 
-## 视觉事实源
+## 当前来源
 
-| 层                           | 当前来源                                                                                                     |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Theme                        | `src/types/theme.ts`、`src/stores/theme-store.ts`、`src/app/providers/theme-provider.tsx`                    |
-| CSS/token                    | `src/index.css`（OKLCH light/dark variables、Tailwind v4 mapping）                                           |
-| OpenDesign primitives        | `src/components/ui/`（shadcn/Base UI wrappers）                                                              |
-| assistant-ui registry source | `src/components/`、`src/hooks/`、`src/lib/range.ts`，由 shadcn CLI 生成                                      |
-| Product composition          | `src/app/shell/`、`src/app/routes/workbench/`、`src/features/conversation/ui/`、`src/features/artifacts/ui/` |
-| Figma evidence               | Task 2 Patterns、Task 3 UX Flows/Screens 的固定 JSON、node IDs 与 PNG                                        |
+| 层                            | 当前来源                                                                                   |
+| ----------------------------- | ------------------------------------------------------------------------------------------ |
+| Global CSS 与 semantic tokens | `src/app/globals.css`，由 Next/Tailwind/shadcn 初始化并由 registry 增量维护                |
+| shadcn primitives             | `src/components/ui/`，Base Nova + Base UI                                                  |
+| Agent UI Elements             | `src/components/assistant-ui/elements/`，assistant-ui style-aware registry                 |
+| Product composition           | `src/app/_shell/`、`src/app/_workbench/`、`src/features/chat/`、`src/features/artifacts/`  |
+| Theme state                   | `src/types/theme.ts`、`src/stores/theme-store.ts`、`src/app/_providers/theme-provider.tsx` |
 
-当前主题偏好为 `light | dark | system`，默认 `system`；ThemeProvider 将解析后的主题应用到 root class 和 `color-scheme`。偏好仍只在 memory 中，没有 Settings UI、persistence 或多窗口同步。
+旧 `--od-*` Figma tokens、字体覆盖、Thread 私有样式和 screenshot 对齐 CSS 已删除。OpenDesign 自有组件只使用 shadcn semantic tokens，例如 `background`、`foreground`、`card`、`muted`、`border`、`ring` 与 sidebar family。
 
-## Token 与组件规则
+## CLI 规则
 
-`src/index.css` 提供 surface/content/border/input/action/status/focus 等 semantic aliases，并从 `--radius` 派生 radius scale。字体使用 Geist/Noto Sans SC 与 Geist Mono/JetBrains Mono。新 UI 应使用 semantic token，不以局部硬编码颜色复制 Figma 外观。
+`components.json` 固定 `style: "base-nova"`、`rsc: true`、Tailwind v4、Lucide、Base UI，并配置：
 
-`components/ui/` 只承载 feature-agnostic primitive；`features/` 负责产品语义。assistant-ui 组件使用官方 primitives/runtime/adapter，不复制 chat protocol 或建立第二 message store。Markdown 由 `@assistant-ui/react-markdown`/`react-markdown` 路径负责；当前 Workbench MVP 产品验收先覆盖普通文本。
-
-assistant-ui registry package 必须按官方 manifest 通过精确命令安装，例如：
-
-```powershell
-npx shadcn@latest add "@assistant-ui/thread"
-npx shadcn@latest add "@assistant-ui/elements-streaming-text"
+```json
+{
+  "registries": {
+    "@assistant-ui": "https://r.assistant-ui.com/styles/{style}/{name}.json"
+  }
+}
 ```
 
-不能手动搬移或重建 registry source。实测 shadcn `4.19.0` 的 `add` 输出扁平落在 `src/components/`、`src/hooks/` 和 `src/lib/range.ts`，即使 `view` 输出仍展示嵌套路径；实际 `add` 清单是当前事实。已有 `components/ui` 文件被 CLI prompt 保护，未被覆盖。
+使用组件前先阅读当日官方页面。有对应 assistant-ui Element 时执行页面给出的 CLI 命令，例如：
 
-## Workbench 视觉组合
+```powershell
+pnpm dlx shadcn@latest view "@assistant-ui/thread"
+pnpm dlx shadcn@latest add "@assistant-ui/thread" --dry-run
+pnpm dlx shadcn@latest add "@assistant-ui/thread"
+```
 
-当前页面以 Desktop `AppShell`（TitleBar、PrimarySidebar、RouteViewport）为长期 application frame；Workbench Route 在 RouteViewport 内组合中心 Conversation 与可选 ArtifactPane。左侧是可增长的 application navigation sidebar，当前只显示 New Conversation/Thread History；中间下方 Composer 固定在 conversation 区域；右侧是可开合、可调整宽度的空产物框架，不承载对话状态。
+不批量预装 Elements，不使用 `assistant-ui init` 注入一整套 Quickstart UI，不用 `--path`，不在 feature 中复制官方 Thread。Thread manifest 带入的 Markdown、File、Image、Reasoning、Tooltip、Button 等属于 Thread 的传递组成。
 
-Figma Task 2 建立 9 个 exact Pattern component sets / 36 variants，复用已有 OpenDesign semantic Variables；Task 3 建立 6 个 UX Flow Sections 和 8 个 acceptance Screens（1440×900 及 1024×720），并对滚动、空状态、窄屏与 sidebar controls 做了结构/视觉检查。实现侧已覆盖这些页面骨架和文本对话路径；无需声称动画帧或像素级相等。
+当前 shadcn 4.19.1 与 assistant-ui registry 在自定义 `aliases.components` 下会把 registry 内已带 `assistant-ui/elements` 的 import 再加一次前缀。为保持“CLI 原样输出、无手工搬移、目标目录不变”，`tsconfig.json` 只对该重复前缀提供一条兼容映射。它不是新的组件规范；升级 CLI 时必须先用 `view`/`dry-run` 复核，若上游修复即可删除映射。
 
-## 状态、可访问性与 Storybook
+## 产品组合边界
 
-组件 contract 应同时检查 light/dark、keyboard/focus、ARIA、contrast、disabled/loading/error、text scaling、窄窗口和长文本。状态语义属于 feature/runtime，不塞进 global design-system state。Workbench 的 lifecycle unavailable/degraded 状态由中间 conversation 和 TitleBar 现有组合呈现；工具调用、审批、任务状态和真实产物 UI 尚未实现。
+- CLI source 不承载 OpenDesign route、bootstrap、business state 或 Artifact logic。
+- `MyAssistant` 只建立 runtime/provider/Thread 组合。
+- AppShell、Workbench、Chat 与 ArtifactPane 的布局属于 OpenDesign。
+- Elements 没有覆盖的 Tauri 壳层或普通应用导航才使用 shadcn/Base UI。
+- 当前不自定义 Message、Composer、Welcome 或 tool renderer；生成 Thread 中出现的官方术语不为了产品改词而重写。
 
-Storybook 从 `src/**/*.stories.ts(x)` 加载组件与 Workbench route scenario：
+## 可访问性与 Storybook
+
+组件应检查 keyboard/focus、ARIA、contrast、disabled/loading/error、text scaling、窄窗口和长文本。Storybook 使用 `@storybook/nextjs` 的 Webpack framework，并从 `src/**/*.stories.tsx` 加载 OpenDesign-owned Workbench/AppShell/Artifact stories；不为 CLI Thread 建立复制 story。
 
 ```powershell
 cd apps\desktop
-npm run build-storybook
+pnpm run build-storybook
 ```
 
-它是组件检查 surface；当前没有 visual-regression service 或发布的 design-system site。Figma 截图证据位于 `.superpowers/sdd/2026-08-29-opendesign-workbench-mvp/task-2-pattern-screenshots/` 和 `task-3-screen-screenshots/`，其 Version History API 在当前执行面不可用，不能提供 machine-returned Version ID。
+当前没有 visual-regression service，也不进行 Figma pixel comparison。
 
 ## 当前缺口
 
-- assistant-ui 的 tool、approval、reasoning、follow-up 等 registry source 已安装，但未宣称都已接入当前产品路径。
-- ArtifactPane 只有 empty shell，没有文件/代码/图像 preview、selection 或 artifact persistence contract。
-- Settings、Plugins、Projects、project folder workspace 和 production packaging 不在当前实现。
-
-## 验证
-
-```powershell
-cd apps\desktop
-npm run typecheck
-npm test
-npm run build-storybook
-```
+- 多会话、Thread List、恢复桥接未实现。
+- 自定义 Message/Composer、工具 UI、审批 UI 未实现。
+- ArtifactPane 只有 empty surface，无真实 preview/data/persistence。
+- Theme preference 仍只在当前运行内保存，无 Settings UI 或跨窗口同步。

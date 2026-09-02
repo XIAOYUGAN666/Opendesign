@@ -37,7 +37,7 @@ Invoke-Step "agent gate" {
 Invoke-Step "desktop frontend gate" {
   Push-Location (Join-Path $root "apps\desktop")
   try {
-    npm test -- commands.test.ts legacyFrontendRemoved.test.ts
+    pnpm test -- commands.test.ts legacyFrontendRemoved.test.ts
   }
   finally {
     Pop-Location

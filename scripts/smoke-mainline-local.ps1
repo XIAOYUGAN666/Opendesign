@@ -101,9 +101,9 @@ Invoke-Step "agent-server" {
 Invoke-Step "desktop react" {
   Push-Location (Join-Path $root "apps\desktop")
   try {
-    npm test
+    pnpm test
     Assert-LastNativeCommand "desktop React tests"
-    npm run build
+    pnpm run build
     Assert-LastNativeCommand "desktop React build"
   }
   finally {

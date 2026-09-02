@@ -1,5 +1,7 @@
 node_modules
 dist
+.next
+out
 src-tauri
 .playwright-cli
 playwright-report
@@ -7,3 +9,9 @@ storybook-static
 test-results
 graphify-out
 Legacy-src
+src/components/assistant-ui/elements
+src/components/ui
+src/hooks/use-attachment-src.ts
+src/hooks/use-copy-to-clipboard.ts
+src/app/globals.css
+src/lib/utils.ts

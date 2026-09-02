@@ -25,7 +25,7 @@
 
 ## 目标结构与依赖
 
-~~~text
+```text
 src-tauri/
 ├── Cargo.toml
 ├── Cargo.lock
@@ -45,14 +45,14 @@ src-tauri/
 │   ├── infrastructure/
 │   └── error.rs
 └── tests/
-~~~
+```
 
 依赖方向固定为：
 
-~~~text
+```text
 app -> commands -> services -> domain
 app -> infrastructure -> services::ports / domain
-~~~
+```
 
 - main.rs 只调用 opendesign_desktop_host::run()。
 - lib.rs 是唯一 composition root，组装 Builder、plugin、managed state、lifecycle 和全部 command registration。
@@ -122,12 +122,12 @@ static application config 只位于 tauri.conf.json、capabilities/、必要的 
 
 目标完整 Rust 门禁：
 
-~~~powershell
+```powershell
 cd apps\desktop\src-tauri
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
 cargo check
-~~~
+```
 
 当前规范矩阵见仓库[测试](../../../docs/development/testing.md)。已知 mcp_command_tests Windows startup failure 必须如实报告，不得用 cargo check 代替 cargo test。

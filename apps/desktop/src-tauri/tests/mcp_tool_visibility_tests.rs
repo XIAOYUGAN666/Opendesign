@@ -26,10 +26,8 @@ fn visibility_request_body_uses_tool_name_and_enabled_flag() {
 
 #[tokio::test]
 async fn visibility_client_sends_bearer_control_token() {
-    let (endpoint, request_rx, handle) = spawn_visibility_server(
-        200,
-        r#"{"serverId":"dlubal-rfem-mcp_server","tools":[]}"#,
-    );
+    let (endpoint, request_rx, handle) =
+        spawn_visibility_server(200, r#"{"serverId":"dlubal-rfem-mcp_server","tools":[]}"#);
 
     let snapshot = list_visible_mcp_tools(&endpoint, "control-token")
         .await

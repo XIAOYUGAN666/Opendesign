@@ -2,10 +2,13 @@ import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./tests/e2e",
-  fullyParallel: true,
+  // The deterministic LangGraph fixture owns process-global marker state and
+  // must not be shared by concurrent browser specs.
+  fullyParallel: false,
+  workers: 1,
   reporter: "list",
   use: {
-    baseURL: "http://localhost:1420",
+    baseURL: "http://127.0.0.1:3000",
     channel: "chrome",
     serviceWorkers: "block",
     trace: "retain-on-failure",
@@ -19,13 +22,15 @@ export default defineConfig({
       env: { ...process.env, LANGSMITH_TRACING: "false" },
     },
     {
-      command: "npm run dev:e2e",
+      command: "pnpm run dev:e2e",
       cwd: ".",
-      url: "http://localhost:1420",
+      url: "http://127.0.0.1:3000",
       reuseExistingServer: false,
       env: {
         ...process.env,
-        VITE_E2E_AGENT_SERVER_URL: "http://127.0.0.1:8123",
+        NEXT_PUBLIC_OPENDESIGN_E2E: "1",
+        NEXT_PUBLIC_OPENDESIGN_E2E_AGENT_SERVER_URL: "http://127.0.0.1:8123",
+        TAURI_DEV_HOST: "127.0.0.1",
       },
     },
   ],

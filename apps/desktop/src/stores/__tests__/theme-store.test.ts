@@ -1,5 +1,3 @@
-import { beforeEach, describe, expect, it } from "vitest";
-
 import { useThemeStore } from "@/stores/theme-store";
 
 describe("useThemeStore", () => {

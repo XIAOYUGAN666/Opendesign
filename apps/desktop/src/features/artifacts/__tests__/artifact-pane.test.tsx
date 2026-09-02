@@ -1,15 +1,10 @@
 import { render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
 
 import { ArtifactPane } from "@/features/artifacts/ui/artifact-pane";
 
 describe("ArtifactPane", () => {
-  it("renders an explicit empty shell without claiming artifact behavior", async () => {
-    const onClose = vi.fn();
-    const user = userEvent.setup();
-
-    render(<ArtifactPane onClose={onClose} />);
+  it("renders an explicit empty shell without claiming artifact behavior", () => {
+    render(<ArtifactPane />);
 
     expect(
       screen.getByRole("complementary", { name: "产物区域" }),
@@ -19,7 +14,7 @@ describe("ArtifactPane", () => {
       screen.queryByText(/文件|工具|审批|下载|预览/),
     ).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "关闭产物区域" }));
-    expect(onClose).toHaveBeenCalledOnce();
+    expect(screen.getByRole("heading", { name: "产物" })).toBeVisible();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 });

@@ -4,10 +4,10 @@
   "version": "0.1.0",
   "identifier": "ai.opendesign.agenthost",
   "build": {
-    "beforeDevCommand": "npm run dev",
-    "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "npm run build",
-    "frontendDist": "../dist"
+    "beforeDevCommand": "pnpm run dev",
+    "devUrl": "http://localhost:3000",
+    "beforeBuildCommand": "pnpm run build",
+    "frontendDist": "../out"
   },
   "app": {
     "windows": [

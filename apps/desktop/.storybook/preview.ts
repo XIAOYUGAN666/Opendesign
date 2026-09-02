@@ -1,6 +1,6 @@
-import type { Preview } from "@storybook/react-vite";
+import type { Preview } from "@storybook/nextjs";
 
-import "../src/index.css";
+import "../src/app/globals.css";
 
 const preview: Preview = {
   parameters: {

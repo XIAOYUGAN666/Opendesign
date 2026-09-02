@@ -144,10 +144,7 @@ pub fn send_http_json_with_headers(
     additional_headers: &[(&str, &str)],
 ) -> Result<HttpResponse> {
     if additional_headers.iter().any(|(name, value)| {
-        name.contains('\r')
-            || name.contains('\n')
-            || value.contains('\r')
-            || value.contains('\n')
+        name.contains('\r') || name.contains('\n') || value.contains('\r') || value.contains('\n')
     }) {
         return Err(anyhow!("invalid local HTTP header"));
     }
@@ -170,7 +167,7 @@ pub fn send_http_json_with_headers(
         endpoint.path,
         endpoint.host,
         endpoint.port,
-        body.as_bytes().len(),
+        body.len(),
     );
     stream.write_all(request.as_bytes())?;
 
