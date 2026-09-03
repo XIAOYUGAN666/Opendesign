@@ -61,3 +61,16 @@ OpenDesign 是面向工程垂直领域的本地优先智能体工作台，将工
 - 不得将 target、roadmap、计划目录、mock result 或一次成功 tool invocation 表述为当前已验证能力；使用[当前状态](docs/status.md)的状态用语与证据规则。
 - framework 或 toolchain 的版本敏感工作先读取当前会话中相关官方 skill，并在需要时核对官方文档；不要把容易过期的完整 API 手册、版本矩阵或 skill 清单复制进 AGENTS.md。
 - commit 前检查 git status --short 和 staged diff；只 stage 预期 file。相关检查未运行或限制未记录前不得声称完成。
+
+## graphify
+
+This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.
+
+When the user types `/graphify`, invoke the `skill` tool with `skill: "graphify"` before doing anything else.
+
+Rules:
+- For codebase questions, first run `graphify query "<question>"` when graphify-out/graph.json exists. Use `graphify path "<A>" "<B>"` for relationships and `graphify explain "<concept>"` for focused concepts. These return a scoped subgraph, usually much smaller than GRAPH_REPORT.md or raw grep output.
+- Dirty graphify-out/ files are expected after hooks or incremental updates; dirty graph files are not a reason to skip graphify. Only skip graphify if the task is about stale or incorrect graph output, or the user explicitly says not to use it.
+- If graphify-out/wiki/index.md exists, use it for broad navigation instead of raw source browsing.
+- Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
+- After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).
