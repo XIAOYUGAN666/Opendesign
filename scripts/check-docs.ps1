@@ -33,7 +33,6 @@ $requiredDocuments = @(
   "apps/desktop/docs/architecture.md",
   "apps/desktop/docs/design-system.md",
   "apps/desktop/docs/frontend-engineering.md",
-  "apps/desktop/docs/frontend-target-architecture.md",
   "apps/desktop/docs/tauri-engineering.md",
   "apps/backend/agent-server/AGENTS.md",
   "apps/backend/agent-server/memories/AGENTS.md",
@@ -56,6 +55,56 @@ function Add-Violation {
   $violations.Add($Message)
 }
 
+$obsoleteDesktopGuidancePatterns = [ordered]@{
+  'obsolete Desktop target document' = 'frontend-target-architecture\.md'
+  'obsolete Desktop feature directory' = 'src[/\\]features|src/features'
+  'obsolete Desktop private directory' = '(^|[/\\])_(private|bootstrap|providers|shell|workbench)([/\\]|$)'
+  'obsolete Desktop public location' = 'src[/\\]public|src/public'
+  'obsolete Desktop dependency direction' = 'app\s*(?:→|->)\s*features\s*(?:→|->)\s*shared'
+  'obsolete Desktop shell abstraction' = '\b(DesktopClientRoot|AppProviders|AppShell|ArtifactPane|ArtifactViewport)\b'
+  'obsolete Desktop fixture name' = '\b(start_workbench_e2e\.ps1|workbench\.langgraph\.json|workbench_deterministic_agent\.py|test_workbench_persistence\.py|workbench-mvp\.spec\.ts)\b'
+  'obsolete Desktop framework guidance' = '\b(Vite|Vitest|React Router)\b|\bVITE_[A-Z0-9_]+\b|vite\.config\.'
+}
+
+function Get-TrackedDesktopGuidanceFiles {
+  $files = [System.Collections.Generic.List[string]]::new()
+  if (-not (Test-Path -LiteralPath (Join-Path $root '.git'))) {
+    return $files
+  }
+
+  $tracked = & git -C $root ls-files --cached 2>$null
+  if ($LASTEXITCODE -ne 0) {
+    return $files
+  }
+
+  foreach ($file in $tracked) {
+    $normalized = Get-RepositoryPath $file
+    $isGuidanceFile =
+      $normalized -match '^(?:README[^/]*\.md|AGENTS\.md)$' -or
+      $normalized -match '^docs/.+\.md$' -or
+      $normalized -match '^apps/.+\.md$' -or
+      $normalized -match '^apps/desktop/src/.+\.(?:ts|tsx)$' -or
+      $normalized -match '^apps/desktop/tests/.+\.(?:ts|tsx)$' -or
+      $normalized -match '^apps/desktop/[^/]+\.(?:js|mjs|ts|json)$' -or
+      $normalized -match '^apps/backend/agent-server/tests/.+\.(?:py|json|ps1)$' -or
+      $normalized -match '^scripts/.+\.(?:ps1|md)$'
+    if (-not $isGuidanceFile) {
+      continue
+    }
+    if ($normalized -eq 'docs/CHANGELOG.md' -or
+        $normalized -like 'docs/superpowers/*' -or
+        $normalized -eq 'scripts/check-docs.ps1' -or
+        $normalized -eq 'scripts/tests/check-docs.ps1') {
+      continue
+    }
+    if (Test-Path -LiteralPath (Join-Path $root $normalized) -PathType Leaf) {
+      $files.Add($normalized)
+    }
+  }
+
+  return $files | Sort-Object -Unique
+}
+
 function Test-PathWithinRoot {
   param([string] $Path)
   $fullPath = [System.IO.Path]::GetFullPath($Path)
@@ -72,6 +121,15 @@ foreach ($document in $requiredDocuments) {
 foreach ($directory in @("docs/_archive", "docs/templates")) {
   if (Test-Path -LiteralPath (Join-Path $root $directory)) {
     Add-Violation "forbidden documentation directory: $directory"
+  }
+}
+
+foreach ($document in Get-TrackedDesktopGuidanceFiles) {
+  $content = Get-Content -LiteralPath (Join-Path $root $document) -Raw
+  foreach ($pattern in $obsoleteDesktopGuidancePatterns.GetEnumerator()) {
+    if ($content -match $pattern.Value) {
+      Add-Violation "obsolete Desktop guidance: $($pattern.Key): $document"
+    }
   }
 }
 

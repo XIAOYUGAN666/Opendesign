@@ -1,44 +1,45 @@
 # Desktop Frontend 作用域说明
 
-适用于 `apps/desktop/src/**`。修改前必须阅读 [Frontend 工程规范](../docs/frontend-engineering.md) 和 [Desktop 当前架构](../docs/architecture.md)；调整 AppShell、Route、Feature、navigation 或 Workbench boundary 时继续阅读 [Frontend 目标架构](../docs/frontend-target-architecture.md)。
+适用于 `apps/desktop/src/**`。修改目录、路由或组件前阅读 [Frontend 工程规范](../docs/frontend-engineering.md)、[Desktop 架构](../docs/architecture.md) 和 [Design System](../docs/design-system.md)。
 
-## 职责
+## 所有权与目录
 
-- Next.js/React 只拥有用户意图、UI composition、assistant-ui presentation 与 approval/resume submission。
-- 不执行 model/tool，不管理 local process，不直接访问工程软件，不复制 LangGraph 或 Provider 权威 state。
-- assistant-ui 拥有 Chat presentation；Agent Server 拥有 thread/run/checkpoint/interrupt；Tauri 拥有 process/readiness/log。
+- `app/` 是 routing-only：`layout.tsx`、`globals.css`、`(chat)` Route Group、`(conversation)` segment、`@artifact` Parallel Route、`page.tsx` 与就近 `__tests__/`。
+- `components/app/` 放全局标题栏、窗口控制和主导航；`components/chat/conversation/` 与 `components/chat/artifact/` 只放聊天 route 使用的产品组件。
+- `components/MyAssistant.tsx` 负责 assistant-ui LangGraph runtime/provider/Thread composition；`components/assistant-ui/elements/` 与 `components/ui/` 保留官方 registry 文件及文件名。
+- `hooks/` 放官方 hooks 和 `use-agent-server-lifecycle.ts`；`lib/agent-server/` 放 typed lifecycle client；`stories/` 放不导入 `app` 的 Storybook composition。
+- `public/` 不属于 `src/`，位于 `apps/desktop/public/`，只接收用户真实静态资源。
 
-## 结构与边界
+依赖方向是 `app → components/hooks/lib`：路由可以组合外部 owner；外部 owner 不得 import `@/app`，聊天 conversation 与 artifact 组件互不依赖。不要创建额外的 route abstraction、全局 provider abstraction 或集中式 unit-test tree。
 
-- dependency direction 是 `app -> features -> shared`；cross-feature composition 只在 `app`。
-- App Router 的公开 route 由 `src/app/**/page.tsx` 定义；`_bootstrap`、`_providers`、`_shell`、`_workbench` 是 private folders，不形成 URL。
-- Server Component 是默认值；只有需要 hooks、browser API、Tauri API 或 assistant-ui runtime 的最小边界添加 `"use client"`。
-- 当前采用 `output: "export"`。不得使用 Route Handler、Server Action、Middleware、动态 server rendering 或依赖 Next Node server 的 API。
-- request/client/schema/hook 与所属 feature 共置；component 不临时创建 raw client 或 Tauri invoke payload。
+## App Router 规则
 
-## 技术与状态
+- `src/app/layout.tsx` 是唯一 Root Layout，并声明 `html`、`body`、metadata、global CSS、`ThemeProvider` 与全局 Desktop shell。
+- `src/app/(chat)/layout.tsx` 直接接收隐式 `children` 和 `@artifact` named slot，用 shadcn Resizable 组成两个并列区域。
+- `(conversation)/layout.tsx` 与 `@artifact/layout.tsx` 只负责各自区域的 header/viewport；两个 page 分别拥有 `/` 的对话页面和产物占位页面。
+- 默认使用 Server Component；hooks、browser/Tauri API、`next-themes` 或 assistant-ui runtime 的最小文件才使用 `"use client"`。
+- 保持 Next static export；不使用依赖 Node server 的服务器文件约定。
 
-- 保持 React 19、Next.js App Router、TypeScript strict、Tailwind CSS v4、shadcn Base Nova + Base UI、assistant-ui、Zustand、Jest/Testing Library/jsdom。
-- 未经 ADR 不增加第二套 router、UI system、Markdown renderer、global state 或 unit-test runner。
-- runtime external data 必须 validation；TypeScript type 不构成 trust boundary。
-- component state 保持局部；server cache、form、URL 与 assistant-ui state 使用各自 owner，不塞进 global store。
+## Runtime 与安全
 
-## Component 与安全
+- `next-themes` 是唯一主题状态 owner，支持 Light/Dark/System；不要恢复自研 theme store。
+- assistant-ui 使用官方 registry Elements、`useStreamRuntime`、`AssistantRuntimeProvider` 与 LangGraph adapter，不复制 message/stream protocol。
+- Agent Server lifecycle 由 `use-agent-server-lifecycle.ts` 调用 `lib/agent-server` typed client；Frontend 不监督 process、不复制 thread/checkpoint，也不调用 raw Tauri command。
+- 所有外部 response/event 做 runtime validation；错误只向用户暴露安全的 owner/category/message，不泄露 secret、credential、raw command、environment 或控制 token。
 
-- assistant-ui 使用官方 Element/primitive/runtime/adapter，不复制 chat/stream protocol。
-- CLI 生成源码保持原样；产品语义放在 `features/chat` 或 app composition，不写入 Thread Element。
-- user/model Markdown 使用安全 renderer、URL allowlist 与 sanitization，不传不可信 raw HTML。
-- Frontend authentication/RBAC/PBAC 只用于 UX，不替代 backend/IPC authorization。
+## 文件与验证
 
-## 验证
-
-根据 `package.json` 的实际 scripts 至少运行：
+- 测试就近放在对应目录的 `__tests__/`；assistant-ui/shadcn 官方生成文件不能为旧测试手工改写。
+- 组件和运行行为变更后，在 `apps/desktop` 执行：
 
 ```powershell
 pnpm run typecheck
 pnpm test
 pnpm run lint
+pnpm run format:check
 pnpm run build
+pnpm run build-storybook
+pnpm run test:e2e
 ```
 
-涉及视觉组合时运行 `pnpm run build-storybook`；涉及真实页面交互时运行 `pnpm run test:e2e`。只有实际运行过的门禁才可声明通过。
+只以实际命令输出报告通过或限制。

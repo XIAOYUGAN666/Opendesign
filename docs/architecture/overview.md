@@ -1,62 +1,64 @@
 # 当前架构
 
-最后核实：2026-09-01
+最后核实：2026-09-03
 
-OpenDesign 是由 Desktop Host、Agent Server 与 MCP Providers 协作的本地多进程系统。产品方向见 [产品](../product.md)；本页只记录当前职责和通信边界。未实现的完整系统形态见 [目标架构](target-architecture.md)。
+OpenDesign 是由 Desktop Host、Agent Server 与 MCP Providers 协作的本地多进程系统。本页只记录当前职责与通信边界；产品边界见 [产品](../product.md)，长期演进见 [目标架构](target-architecture.md)。
 
 ## 运行单元与所有权
 
-| 单元                     | 拥有                                                                                                          | 不拥有                                                             |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| Next.js Desktop Frontend | 用户意图、App Router/UI composition、assistant-ui presentation、approval/resume submission                    | model/tool 执行、LangGraph state、Provider process、工程软件 state |
-| Tauri Core               | Windows/webview permission、已批准的 local process lifecycle、readiness、log、control token、MCP config write | Agent orchestration、checkpoint、tool schema、工程 workflow        |
-| Agent Server             | LangGraph graph、model run、Runtime Context、thread/checkpoint、middleware、tool selection、interrupt/resume  | Provider package/process lifecycle、工程软件 state                 |
-| MCP Provider             | 单个工程软件 API 的 typed tool contract、validation、session 与外部软件 error                                 | Agent orchestration、业务数据、Desktop UI、应用级 lifecycle        |
+| 单元 | 拥有 | 不拥有 |
+| --- | --- | --- |
+| Next.js Desktop Frontend | 用户意图、App Router/UI composition、assistant-ui presentation、主题与安全 submission | model/tool 执行、LangGraph state、Provider process、工程软件 state |
+| Tauri Core | Windows/webview permission、已批准 local process lifecycle、readiness、log、control token、MCP config write | Agent orchestration、checkpoint、tool schema、工程 workflow |
+| Agent Server | LangGraph graph、model run、Runtime Context、thread/checkpoint、middleware、tool selection、interrupt/resume | Provider package/process lifecycle、Desktop UI |
+| MCP Provider | 单个工程软件 API 的 typed tool contract、validation、session、risk annotation 与外部软件 error | Agent orchestration、业务数据、Desktop state、应用 lifecycle |
 
-跨单元只使用 runtime-validated Tauri IPC、LangGraph SDK/HTTP 与标准 MCP。禁止跨 project import、私有文件通信、重复 schema 或复制权威 state。
+跨单元只使用 runtime-validated Tauri IPC、LangGraph SDK/HTTP 与标准 MCP。禁止跨项目 import、私有文件通信、重复 schema 或复制权威 state。
 
-## 当前工作路径
+## Desktop 当前路径
 
 ```text
 Tauri v2
   └─ Next.js App Router static export (out/)
-      └─ / Workbench
-          └─ assistant-ui useStreamRuntime
-              └─ LangGraph SDK/HTTP → Agent Server
-                  └─ runtime MCP discovery → Provider
+      └─ src/app/layout.tsx
+          ├─ ThemeProvider + TitleBar + PrimarySidebar
+          └─ src/app/(chat)/layout.tsx
+              ├─ children → (conversation)/layout.tsx → page.tsx (/)
+              │   └─ MyAssistant → useStreamRuntime → assistant-ui Thread
+              └─ @artifact → layout.tsx → page.tsx
+                  └─ ArtifactHeader + ArtifactEmpty
+
+MyAssistant ── LangGraph SDK/HTTP ──> Agent Server
+Tauri typed lifecycle IPC ──> local Agent Server process
+Agent Server ── standard MCP ──> Provider
 ```
 
-Tauri 在 development 启动 Next dev 与本地 Agent Server，validated ready 后把 loopback connection 交给 Frontend。Frontend 不知道 launcher command、credential 或 process path。应用退出时由 Tauri 清理其拥有的 process tree。
+`(chat)` 是 Route Group，`@artifact` 是 Parallel Route slot；它们只组织 composition，不改变公开 `/` URL。`src/app` 只保存 layouts、pages、global CSS 和就近 tests，其他应用代码位于 `src/components`、`src/hooks`、`src/lib` 和 `src/stories`。
 
-当前 Next 配置使用 `output: "export"`，production 不运行 Node server。因此 Route Handler、Server Action、Middleware 与 server-only session/data layer都不属于当前 Desktop 能力。
+## Frontend 与 lifecycle boundary
 
-## Frontend composition
+`src/lib/agent-server/agent-server-lifecycle.ts` 负责 Tauri command/event 的 typed validation 和 E2E client selection；`src/hooks/use-agent-server-lifecycle.ts` 负责页面可见的 selecting、booting、readiness、ready、failed 和 retry 状态。它们不执行 model/tool、不监督进程，也不保存远端 thread/checkpoint 副本。
 
-`RootLayout → DesktopClientRoot → AppProviders → AppShell → page` 是长期组合。当前唯一 route `/` 显示 Workbench；Workbench 组合 Chat 和 ArtifactPane。Chat 使用官方 `useStreamRuntime({ apiUrl, assistantId }) → AssistantRuntimeProvider → Thread`，runtime 只在 Desktop lifecycle ready 后创建。
-
-当前没有多会话、Thread List、Frontend 恢复/reload bridge、自定义 Message/Composer 或完整 tool/approval UI。ArtifactPane 只有 empty surface。
+`src/components/MyAssistant.tsx` 在 lifecycle ready 后接收已校验的 `apiUrl` 与 `assistantId`，创建官方 assistant-ui LangGraph runtime。`components/app/` 拥有全局标题栏与主导航；`components/chat/` 拥有对话与产物区域叶子；`components/ui/` 和 `components/assistant-ui/elements/` 是官方生成源。
 
 ## 状态与错误边界
 
-- UI layout/theme/presentation 归 Next/React/assistant-ui。
-- thread/run/checkpoint/model/tool/interrupt 归 Agent Server/LangGraph。
-- process/readiness/port/log/control token 归 Tauri。
-- tool schema、software connection/session/error 归 Provider。
+- assistant-ui/React：message、composer、attachment 和 run presentation。
+- Agent Server/LangGraph：thread、run、checkpoint、Runtime Context、model call、tool registry、interrupt/resume。
+- Tauri：child process、readiness、port、log、stop signal、control token 与 local config path。
+- Provider：工程软件 session、tool contract、adapter state 与真实软件 error。
 
-错误由实际 owner 表达并转换为安全边界 DTO。不得泄露 secret、raw command、environment value、control token 或不必要 local path。timeout、disconnect 或 unknown result 后向 owner 重新查询，不用本地推测重放操作。
+错误由实际 owner 表达并转换为安全边界 DTO。不得泄露 secret、raw command、environment value、control token 或不必要 local path；timeout、disconnect 或 unknown result 后向 owner 重新查询。
 
 ## 当前 MCP 链
 
-Tauri 将已校验 loopback endpoint 以官方 `mcpServers` 结构写入 Agent Server `.mcp.json`。Agent Server 通过 `langchain-mcp-adapters` 在 runtime 发现工具。Provider 以 FastMCP/Pydantic 声明 schema、description、annotation 和软件 error。
-
-当前只有 Dlubal RFEM Provider。自动测试验证 contract/guardrail，不构成真实 RFEM E2E。
+Tauri 将已校验 loopback endpoint 以官方 `mcpServers` 结构写入 Agent Server `.mcp.json`。Agent Server 通过 `langchain-mcp-adapters` 在 runtime 发现工具；Provider 以 FastMCP/Pydantic 声明 schema、description、annotation 和软件 error。当前只有 Dlubal RFEM Provider；自动测试验证 contract/guardrail，不构成真实 RFEM E2E。
 
 ## 已知缺口
 
-- Settings、Plugins、Projects 与 project workspace 未实现。
-- tool/approval 产品 UI 与真实 Artifact data/preview 未实现。
-- production packaging、installer、update 与 recovery 未实现。
-- 真实 model/Tauri/RFEM smoke 尚未验证。
+- Settings、Plugins、Projects 和 project workspace 尚未实现。
+- 产品多会话/Thread List、前端恢复桥接、tool/approval UI 和真实 Artifact data/preview 尚未实现。
+- production packaging、installer、update/recovery、真实 model/Tauri/RFEM smoke 尚未验证。
 - Business API 仍是目标单元，没有当前 implementation。
 
 详见 [当前状态](../status.md)、[Desktop 架构](../../apps/desktop/docs/architecture.md) 和 [目标架构](target-architecture.md)。

@@ -1,0 +1,69 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+import { TitleBar } from "@/components/app/title-bar";
+
+const windowControls = {
+  minimize: jest.fn(async () => undefined),
+  toggleMaximize: jest.fn(async () => false),
+  close: jest.fn(async () => undefined),
+  isMaximized: jest.fn(async () => false),
+  subscribeMaximized: jest.fn(() => () => undefined),
+};
+
+jest.mock("@/components/app/window-controls", () => ({
+  createWindowControls: () => windowControls,
+}));
+
+jest.mock("@/components/mode-toggle", () => ({
+  ModeToggle: () => <button aria-label="切换主题" type="button" />,
+}));
+
+describe("TitleBar", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    windowControls.toggleMaximize
+      .mockResolvedValueOnce(true)
+      .mockResolvedValueOnce(false);
+  });
+
+  test("places the theme control before native window controls", () => {
+    render(<TitleBar />);
+
+    const labels = ["切换主题", "最小化窗口", "最大化窗口", "关闭窗口"].map(
+      (name) => screen.getByRole("button", { name }),
+    );
+
+    expect(
+      labels.every((element, index) => {
+        const next = labels[index + 1];
+        return (
+          !next ||
+          Boolean(
+            element.compareDocumentPosition(next) &
+            Node.DOCUMENT_POSITION_FOLLOWING,
+          )
+        );
+      }),
+    ).toBe(true);
+  });
+
+  test("delegates window controls only through the narrow current-window API", async () => {
+    const user = userEvent.setup();
+    render(<TitleBar />);
+
+    await user.click(screen.getByRole("button", { name: "最小化窗口" }));
+    await user.click(screen.getByRole("button", { name: "最大化窗口" }));
+    expect(
+      screen
+        .getByRole("button", { name: "还原窗口" })
+        .querySelector("svg.lucide-copy"),
+    ).toHaveAttribute("aria-hidden", "true");
+    await user.click(screen.getByRole("button", { name: "还原窗口" }));
+    await user.click(screen.getByRole("button", { name: "关闭窗口" }));
+
+    expect(windowControls.minimize).toHaveBeenCalledTimes(1);
+    expect(windowControls.toggleMaximize).toHaveBeenCalledTimes(2);
+    expect(windowControls.close).toHaveBeenCalledTimes(1);
+  });
+});

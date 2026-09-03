@@ -1,23 +1,14 @@
 # 测试
 
-最后核实：2026-09-01
+最后核实：2026-09-03
 
-测试必须在各自 deployable unit 内运行。fixture 验证 wiring/contract，不等同于真实 model、Tauri、RFEM 或 production installation。
-
-## Owner 命令
-
-| Owner            | 工作目录                                 | 命令                                                                                                                                    |
-| ---------------- | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| Desktop Frontend | `apps/desktop`                           | `pnpm run typecheck`、`pnpm test`、`pnpm run lint`、`pnpm run format:check`、`pnpm run build`、`pnpm run build-storybook`、`pnpm run test:e2e` |
-| Tauri Core       | `apps/desktop/src-tauri`                 | `cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`、`cargo check`                                           |
-| Agent Server     | `apps/backend/agent-server`              | `uv run python -m pytest -q`                                                                                                            |
-| RFEM Provider    | `apps/backend/mcp-providers/dlubal-rfem` | `uv run --extra test python -m pytest -q`                                                                                               |
-| Documentation    | repository root                          | `pwsh -NoProfile -File scripts/tests/check-docs.ps1`、`pwsh -NoProfile -File scripts/check-docs.ps1`、`git diff --check`                |
+OpenDesign 的测试按 runtime owner 分层。当前代码、配置和本次实际命令输出高于历史快照或计划。
 
 ## Desktop Frontend
 
+在 `apps/desktop` 执行：
+
 ```powershell
-cd apps\desktop
 pnpm run typecheck
 pnpm test
 pnpm run lint
@@ -27,23 +18,23 @@ pnpm run build-storybook
 pnpm run test:e2e
 ```
 
-- Jest/jsdom 覆盖 Root Layout/Page、hydration control-plane selection、Bootstrap、Tauri adapter、Theme、AppShell、Workbench、ArtifactPane 与 MyAssistant contract。
-- `next build` 必须产生 `out/index.html` 与 `out/_next/`。
-- Storybook 使用 `@storybook/nextjs` Webpack，不依赖 Vite。
-- Playwright 启动 Next dev port 3000 和真实 deterministic LangGraph server port 8123。E2E 验证 `/` ready、发送、完整答案前的中间流式文本、官方 Stop、取消后再次发送、每次发送单一 run，以及 AppShell/ArtifactPane 操作。
-- selector 使用当前 CLI Thread 的 role/accessible name，不修改生成源码兼容旧测试。
+- Jest/Testing Library 测试就近放在 `src/**/__tests__/`，覆盖 Root Layout、`(chat)` nested/parallel layouts、conversation/artifact pages、global/chat leaves、`MyAssistant`、next-themes、lifecycle client/hook 和官方组件组合。
+- Storybook `src/stories/chat-layout.stories.tsx` 只展示 route-independent 的全局壳和 Chat composition，不连接 Agent Server。
+- `next build` 必须生成 `out/index.html` 与 `out/_next/`。
+- `tests/e2e/chat.spec.ts` 启动 Next dev port `3000` 和 `start_chat_e2e.ps1` 管理的 deterministic LangGraph server port `8123`，验证 landmarks、named slots、键盘分隔条、流式中间文本、官方 Stop、取消后再次发送、单次 run 和 Light/Dark/System 浏览器行为。
+- 同一 E2E 文件还请求 `apps/desktop/public/` 下的真实用户资源；目录为空时，该测试按设计失败并保留明确限制。
 
-deterministic fixture 不证明真实 model answer、真实 Tauri window、credential 或 provider result，也不证明多会话/恢复 bridge。
+deterministic fixture 只证明 wiring、stream、cancel、主题和 run cardinality，不证明真实 model、credential、Tauri WebView、Provider、RFEM 或 production installer。
 
 ## Agent Server
-
-`tests/integration/test_workbench_persistence.py` 启动标准 LangGraph CLI，创建 thread、执行消息、停止并重启 server，再检查 server-owned state。它证明 Agent persistence contract，不表示当前 Frontend 已实现 Thread List 或恢复 UI。
 
 ```powershell
 cd apps\backend\agent-server
 uv run python -m pytest -q tests/agent tests/test_langgraph_config.py tests/settings
 uv run python -m pytest -q
 ```
+
+`tests/integration/test_agent_server_persistence.py` 启动标准 LangGraph CLI，创建 thread、执行消息、停止并重启 server，再检查 server-owned state。它证明 Agent Server persistence contract，不表示 Frontend 已实现产品 Thread List 或恢复 UI。
 
 ## Tauri Core
 
@@ -55,10 +46,16 @@ cargo test
 cargo check
 ```
 
-focused tests 覆盖 launcher config、typed lifecycle DTO、start/status/stop、readiness、并发操作与 process-tree cleanup。若完整 suite 在当前 Windows 环境失败，必须报告精确 command/exit status，不能用 `cargo check` 替代。
+Rust focused tests 覆盖 launcher config、typed lifecycle DTO、start/status/stop、readiness、并发操作与 process-tree cleanup。若完整 suite 受 Windows native binary 影响，必须记录精确 command、exit status 和限制，不能用 focused pass 替代。
 
-## 真实 smoke
+## 真实 smoke 与文档门禁
 
-真实验证需要 `pnpm run tauri dev`、真实 Agent Server config 与真实 model credential，检查启动、ready、增量输出、取消、再次发送和无重复 run。该 smoke 与 deterministic E2E 分开记录；凭据或环境不足时标记“未验证”。
+真实 `pnpm run tauri dev`、真实 model credential、Tauri WebView 和 RFEM instance 需要单独记录，不由 deterministic E2E 替代。文档变更在仓库根执行：
 
-RFEM Provider tests 只验证 FastMCP contract/adapter；没有 live RFEM instance 时不证明真实 RFEM end-to-end。production bundle/installer 当前也不存在。
+```powershell
+pwsh -NoProfile -File scripts/tests/check-docs.ps1
+pwsh -NoProfile -File scripts/check-docs.ps1
+git diff --check
+```
+
+只把实际运行并通过的命令写成通过；外部服务、端口、资源或凭据缺失必须标记未验证。

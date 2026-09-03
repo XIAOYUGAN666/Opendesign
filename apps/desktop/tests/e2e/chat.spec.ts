@@ -1,0 +1,157 @@
+import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { readdirSync, statSync } from "node:fs";
+import { dirname, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const FULL_ANSWER =
+  "OpenDesign deterministic streamed answer for chat verification.";
+const PUBLIC_RESOURCE_ERROR =
+  "apps/desktop/public must contain at least one user-supplied real static resource";
+const PUBLIC_DIRECTORY = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  "../../public",
+);
+
+function findFirstPublicResource(directory: string): string | undefined {
+  if (!statSync(directory, { throwIfNoEntry: false })?.isDirectory()) {
+    return undefined;
+  }
+
+  const entries = readdirSync(directory, { withFileTypes: true }).sort((a, b) =>
+    a.name.localeCompare(b.name),
+  );
+  for (const entry of entries) {
+    const entryPath = resolve(directory, entry.name);
+    if (entry.isDirectory()) {
+      const nested = findFirstPublicResource(entryPath);
+      if (nested) return nested;
+    } else if (entry.isFile() && statSync(entryPath).isFile()) {
+      return entryPath;
+    }
+  }
+
+  return undefined;
+}
+
+async function selectTheme(page: Page, label: string) {
+  await page.getByRole("button", { name: "切换主题" }).click();
+  await page.getByRole("menuitem", { name: label, exact: true }).click();
+}
+
+test.describe("Next.js App Router chat", () => {
+  test("renders the shell, streams a conversation, and keeps both named slots usable", async ({
+    page,
+  }) => {
+    let runStartRequestCount = 0;
+
+    page.on("request", (request) => {
+      if (
+        request.method() === "POST" &&
+        /\/threads\/[^/]+\/commands$/u.test(request.url())
+      ) {
+        runStartRequestCount += 1;
+      }
+    });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+
+    const appContent = page.getByRole("main", { name: "应用内容" });
+    const conversation = page.getByRole("region", { name: "对话区域" });
+    const composer = page.getByRole("textbox", { name: "Message input" });
+    const sendButton = page.getByRole("button", { name: "Send message" });
+    const stopButton = page.getByRole("button", { name: "Stop generating" });
+    const artifact = page.getByRole("complementary", { name: "产物区域" });
+    const separator = page.getByRole("separator", {
+      name: "调整对话与产物区域宽度",
+    });
+
+    await expect(
+      page.getByRole("banner", { name: "窗口标题栏" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("navigation", { name: "主导航" }),
+    ).toBeVisible();
+    await expect(appContent).toBeVisible();
+    await expect(conversation).toBeVisible();
+    await expect(artifact).toBeVisible();
+    await expect(artifact).toContainText(
+      "对话产生的文件和可审查结果将在这里显示。",
+    );
+    await expect(composer).toBeEnabled();
+    await expect(sendButton).toBeVisible();
+
+    const widthBefore = (await artifact.boundingBox())?.width;
+    expect(widthBefore).toBeDefined();
+    await separator.focus();
+    await page.keyboard.press("ArrowLeft");
+    await expect
+      .poll(async () => (await artifact.boundingBox())?.width)
+      .not.toBe(widthBefore);
+
+    await composer.fill("请生成一个可以被取消的回答");
+    await sendButton.click();
+    await expect(stopButton).toBeVisible();
+    await expect
+      .poll(async () => {
+        const text = (await conversation.textContent()) ?? "";
+        return text.includes("OpenD") && !text.includes(FULL_ANSWER);
+      })
+      .toBe(true);
+    expect(runStartRequestCount).toBe(1);
+
+    await stopButton.click();
+    await expect(stopButton).toHaveCount(0);
+    await expect(composer).toBeEnabled();
+
+    await composer.fill("取消后再次发送");
+    await sendButton.click();
+    await expect(
+      conversation.getByText("取消后再次发送", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      conversation.getByText(FULL_ANSWER, { exact: true }),
+    ).toBeVisible();
+    await expect(composer).toHaveValue("");
+    await expect.poll(() => runStartRequestCount).toBe(2);
+  });
+
+  test("persists Light, Dark, and System theme choices through the browser-visible class", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.goto("/");
+
+    await selectTheme(page, "深色");
+    await expect(page.locator("html")).toHaveClass(/\bdark\b/u);
+    await page.reload();
+    await expect(page.locator("html")).toHaveClass(/\bdark\b/u);
+
+    await page.emulateMedia({ colorScheme: "dark" });
+    await selectTheme(page, "跟随系统");
+    await expect(page.locator("html")).toHaveClass(/\bdark\b/u);
+
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect(page.locator("html")).not.toHaveClass(/\bdark\b/u);
+
+    await selectTheme(page, "浅色");
+    await expect(page.locator("html")).not.toHaveClass(/\bdark\b/u);
+    await page.reload();
+    await expect(page.locator("html")).not.toHaveClass(/\bdark\b/u);
+  });
+});
+
+test("serves a real user-supplied public resource", async ({ request }) => {
+  const resourcePath = findFirstPublicResource(PUBLIC_DIRECTORY);
+  expect(resourcePath, PUBLIC_RESOURCE_ERROR).toBeDefined();
+
+  const relativePath = relative(PUBLIC_DIRECTORY, resourcePath as string)
+    .split(sep)
+    .map((segment) => encodeURIComponent(segment))
+    .join("/");
+  const response = await request.get(`/${relativePath}`);
+
+  expect(response.ok()).toBe(true);
+  expect((await response.body()).byteLength).toBeGreaterThan(0);
+});

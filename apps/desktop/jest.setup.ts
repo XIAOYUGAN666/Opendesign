@@ -14,19 +14,37 @@ jest.mock("react-resizable-panels", () => {
 
   return {
     ...actual,
-    Group: ({
-      children,
-      className,
-    }: Pick<GroupProps, "children" | "className">) =>
-      React.createElement("div", { className }, children),
-    Panel: React.forwardRef<
-      HTMLDivElement,
-      Pick<PanelProps, "children" | "className">
-    >(function MockPanel({ children, className }, ref) {
-      return React.createElement("div", { ref, className }, children);
+    Group: ({ children, className, ...props }: GroupProps) =>
+      React.createElement(
+        "div",
+        { ...(props as React.HTMLAttributes<HTMLDivElement>), className },
+        children,
+      ),
+    Panel: React.forwardRef<HTMLDivElement, PanelProps>(function MockPanel(
+      { children, className, ...props },
+      ref,
+    ) {
+      return React.createElement(
+        "div",
+        {
+          ...(props as React.HTMLAttributes<HTMLDivElement>),
+          ref,
+          className,
+        },
+        children,
+      );
     }),
-    Separator: ({ className }: Pick<SeparatorProps, "className">) =>
-      React.createElement("div", { className }),
+    Separator: ({ children, className, ...props }: SeparatorProps) =>
+      React.createElement(
+        "div",
+        {
+          ...(props as React.HTMLAttributes<HTMLDivElement>),
+          "aria-label": props["aria-label"],
+          className,
+          role: "separator",
+        },
+        children,
+      ),
   };
 });
 

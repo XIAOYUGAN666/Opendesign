@@ -38,4 +38,4 @@ uv run python -m pytest -q tests/agent tests/test_langgraph_config.py tests/sett
 uv run python -m pytest -q
 ```
 
-集成 persistence test 位于 `tests/integration/test_workbench_persistence.py`。完整 suite 当前已通过（Task 14 快照：233 passed, 4 skipped）；具体执行结果和 Desktop/Tauri 限制见仓库 [测试](../../../../docs/development/testing.md)。
+集成 persistence test 位于 `tests/integration/test_agent_server_persistence.py`。它验证 Agent Server thread/message persistence across restart；具体执行结果和 Desktop/Tauri 限制见仓库 [测试](../../../../docs/development/testing.md)。

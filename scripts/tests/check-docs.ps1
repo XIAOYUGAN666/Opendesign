@@ -19,6 +19,13 @@ function Assert-Contains {
   }
 }
 
+function Assert-NotContains {
+  param([string] $Actual, [string] $Expected, [string] $Message)
+  if ($Actual.Contains($Expected)) {
+    throw "$Message Expected output not to contain '$Expected'. Output: $Actual"
+  }
+}
+
 function Invoke-Checker {
   param([string] $FixtureRoot)
   $output = & pwsh -NoProfile -File $checker -RepositoryRoot $FixtureRoot 2>&1 | Out-String
@@ -31,7 +38,7 @@ $requiredDocuments = @(
   "docs/architecture/adr/0001-separate-desktop-agent-and-provider-runtime-boundaries.md",
   "docs/architecture/adr/0002-use-runtime-mcp-discovery-and-provider-owned-schemas.md",
   "docs/development/setup.md", "docs/development/testing.md", "docs/development/troubleshooting.md", "apps/desktop/AGENTS.md", "apps/desktop/README.md", "apps/desktop/src/AGENTS.md", "apps/desktop/src-tauri/AGENTS.md",
-  "apps/desktop/docs/README.md", "apps/desktop/docs/architecture.md", "apps/desktop/docs/design-system.md", "apps/desktop/docs/frontend-engineering.md", "apps/desktop/docs/frontend-target-architecture.md", "apps/desktop/docs/tauri-engineering.md", "apps/backend/agent-server/AGENTS.md", "apps/backend/agent-server/memories/AGENTS.md",
+  "apps/desktop/docs/README.md", "apps/desktop/docs/architecture.md", "apps/desktop/docs/design-system.md", "apps/desktop/docs/frontend-engineering.md", "apps/desktop/docs/tauri-engineering.md", "apps/backend/agent-server/AGENTS.md", "apps/backend/agent-server/memories/AGENTS.md",
   "apps/backend/agent-server/docs/README.md", "apps/backend/agent-server/docs/architecture.md", "apps/backend/agent-server/app/agent/params/README.md",
   "apps/backend/mcp-providers/AGENTS.md", "apps/backend/mcp-providers/docs/README.md", "apps/backend/mcp-providers/docs/architecture.md",
   "apps/backend/mcp-providers/dlubal-rfem/README.md"
@@ -62,6 +69,7 @@ function New-ValidFixture {
   $agents = $requiredDocuments | Where-Object { $_ -match '(^|/)AGENTS\.md$' }
   Set-Content -LiteralPath (Join-Path $fixtureRoot "AGENTS.md") -Value ($agents -join "`n")
   & git -C $fixtureRoot init --quiet
+  & git -C $fixtureRoot add --all
   return [System.IO.Path]::GetFullPath($fixtureRoot)
 }
 
@@ -77,6 +85,7 @@ try {
     $result = Invoke-Checker (New-ValidFixture)
     Assert-Equal $result.ExitCode 0 "Valid fixture exit code."
     Assert-Contains $result.Output "Documentation checks passed." "Valid fixture output."
+    Assert-NotContains $result.Output "frontend-target-architecture.md" "Deleted document output."
   }
   Test-Case "broken local link" {
     $root = New-ValidFixture; Add-Content (Join-Path $root "docs/product.md") "[missing](missing.md)"
@@ -113,6 +122,44 @@ try {
   Test-Case "unregistered permanent document" {
     $root = New-ValidFixture; Set-Content -LiteralPath (Join-Path $root "docs/unregistered.md") -Value "# Unregistered"
     $result = Invoke-Checker $root; Assert-Equal $result.ExitCode 1 "Unregistered document exit code."; Assert-Contains $result.Output "unregistered permanent document" "Unregistered document output."
+  }
+  $legacyGuidanceCases = @(
+    @{ Label = "obsolete Desktop target document"; Path = "apps/desktop/README.md"; Content = "frontend-target-architecture.md" },
+    @{ Label = "obsolete Desktop feature directory"; Path = "apps/desktop/README.md"; Content = "src/features" },
+    @{ Label = "obsolete Desktop private directory"; Path = "apps/desktop/README.md"; Content = "src/app/_workbench/page.tsx" },
+    @{ Label = "obsolete Desktop public location"; Path = "apps/desktop/README.md"; Content = "src/public" },
+    @{ Label = "obsolete Desktop dependency direction"; Path = "apps/desktop/README.md"; Content = "app -> features -> shared" },
+    @{ Label = "obsolete Desktop shell abstraction"; Path = "apps/desktop/README.md"; Content = "AppShell" },
+    @{ Label = "obsolete Desktop fixture name"; Path = "apps/desktop/README.md"; Content = "workbench-mvp.spec.ts" },
+    @{ Label = "obsolete Desktop framework guidance"; Path = "apps/desktop/README.md"; Content = "Vite" }
+  )
+  foreach ($legacyCase in $legacyGuidanceCases) {
+    Test-Case "obsolete guidance: $($legacyCase.Label)" {
+      $root = New-ValidFixture
+      Add-Content -LiteralPath (Join-Path $root $legacyCase.Path) -Value "`n$($legacyCase.Content)"
+      & git -C $root add --all
+      $result = Invoke-Checker $root
+      Assert-Equal $result.ExitCode 1 "Obsolete guidance exit code."
+      Assert-Contains $result.Output "obsolete Desktop guidance: $($legacyCase.Label)" "Obsolete guidance output."
+    }
+  }
+  Test-Case "historical changelog terms are excluded" {
+    $root = New-ValidFixture
+    Set-Content -LiteralPath (Join-Path $root "docs/CHANGELOG.md") -Value "Past migration: Vite used src/features and AppShell."
+    & git -C $root add --all
+    $result = Invoke-Checker $root
+    Assert-Equal $result.ExitCode 0 "Historical changelog exit code."
+    Assert-NotContains $result.Output "obsolete Desktop guidance" "Historical changelog output."
+  }
+  Test-Case "superpowers migration comparisons are excluded" {
+    $root = New-ValidFixture
+    $specPath = Join-Path $root "docs/superpowers/specs/example.md"
+    New-Item -ItemType Directory -Path (Split-Path -Parent $specPath) -Force | Out-Null
+    Set-Content -LiteralPath $specPath -Value "Migration notes compare Vite and src/features with the AppShell."
+    & git -C $root add --all
+    $result = Invoke-Checker $root
+    Assert-Equal $result.ExitCode 0 "Superpowers comparison exit code."
+    Assert-NotContains $result.Output "obsolete Desktop guidance" "Superpowers comparison output."
   }
   Write-Host "All $passedCases passed cases."
 }

@@ -1,7 +1,0 @@
-{
-  "dependencies": ["../.."],
-  "graphs": {
-    "agent": "./workbench_deterministic_agent.py:agent"
-  },
-  "env": {}
-}

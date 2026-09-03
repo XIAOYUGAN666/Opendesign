@@ -1,12 +1,12 @@
 # 故障排查
 
-最后核实：2026-09-01
+最后核实：2026-09-03
 
 以下步骤用于区分 Frontend、Tauri、Agent Server 与 Provider failure，不跨 runtime boundary 复制 state。
 
 ## Desktop 打开但 Agent Server 不可用
 
-Frontend 只显示 Tauri lifecycle 的安全状态。独立诊断时探测实际 loopback endpoint：
+Frontend 会显示 lifecycle hook 提供的安全状态。先检查实际 loopback endpoint：
 
 ```powershell
 Invoke-WebRequest http://127.0.0.1:2024/ok
@@ -19,60 +19,56 @@ cd apps\backend\agent-server
 uv run langgraph dev --no-browser --host 127.0.0.1 --port 2024
 ```
 
-不要创建 `VITE_*` 或 production `NEXT_PUBLIC_LANGGRAPH_*` 绕过 Tauri。Playwright 的 `NEXT_PUBLIC_OPENDESIGN_E2E*` 只属于测试启动环境，并且必须是 runtime-validated loopback URL。
+production connection 只能由 Tauri validation 传入 `MyAssistant`。`NEXT_PUBLIC_OPENDESIGN_E2E*` 只属于 Playwright 的 loopback test seam；不要用生产环境变量绕过 lifecycle boundary。
 
-## Next build 报用户配置 `EXDEV`
+## 端口冲突
 
-在部分 Windows profile 中，Next telemetry 的用户级 config 原子 rename 可能跨设备失败。Desktop scripts 已用官方 `NEXT_TELEMETRY_DISABLED=1` 禁止该非必要写入；请通过 pnpm scripts 运行，不要直接修改用户级 Next config：
+Desktop dev 使用 `3000`，deterministic Agent Server 使用 `8123`。先查看占用者，不要结束不属于本次测试的进程：
 
 ```powershell
-cd apps\desktop
-pnpm run build
+Get-NetTCPConnection -State Listen -LocalPort 3000,8123 -ErrorAction SilentlyContinue |
+  Select-Object LocalAddress,LocalPort,OwningProcess
 ```
 
-若依旧失败，记录完整 source/destination path 与 Next/Node version，不要删除整个 AppData。
+若端口被其他进程占用，记录 PID/端口并将 E2E 标记为未验证。
 
-## Next build 找不到 `shadcn/tailwind.css`
-
-当前 Base Nova global CSS 直接 import `shadcn/tailwind.css`，因此 `shadcn` 是 build dependency。先确认 lockfile 安装完整，并清除项目内生成 cache 后重试：
+## Next build 或 static export 问题
 
 ```powershell
 cd apps\desktop
 pnpm install --frozen-lockfile
-Remove-Item -LiteralPath .next -Recurse
 pnpm run build
 ```
 
-只删除已核实的 `apps/desktop/.next`，不要删除 workspace root 或用户目录。
+构建应生成 `out/index.html` 与 `out/_next/`。只删除已经核实的 `apps/desktop/.next` cache 后重试，不删除 workspace root 或用户目录。当前 Tauri 直接加载 `out/`，不要运行 `next start`。
 
-## assistant-ui CLI 生成重复 Elements 前缀
+## shadcn 或 assistant-ui registry 问题
 
-当前 `components.json` 将 assistant-ui registry component 落到 `src/components/assistant-ui/elements`。shadcn 4.19.1 会对 registry 内已带该子路径的少数 import 再加一次前缀；`tsconfig.json` 有一条精确兼容 mapping，保持 CLI source 原样。
-
-升级 shadcn/assistant-ui 时先运行：
+确认 aliases 和生成路径：
 
 ```powershell
+cd apps\desktop
+pnpm exec shadcn info --json
 pnpm dlx shadcn@latest view "@assistant-ui/thread"
-pnpm dlx shadcn@latest add "@assistant-ui/thread" --dry-run
 pnpm run typecheck
 ```
 
-若上游输出不再重复，删除兼容 mapping；不要手改 Thread、使用 `--path` 或复制 Elements。
+官方 shadcn files 应位于 `src/components/ui/`，assistant-ui files 应位于 `src/components/assistant-ui/elements/`，hooks 位于 `src/hooks/`。先审查 `view`/`--dry-run`，不要使用自定义 path 或复制官方 source。
 
-## Project `.venv` 缺失或不同步
+## Agent Server persistence 或 lifecycle 问题
 
 ```powershell
-cd (git rev-parse --show-toplevel)
-.\scripts\sync-python-environments.ps1
+cd apps\backend\agent-server
+uv run python -m pytest -q tests/test_langgraph_config.py tests/integration/test_agent_server_persistence.py
 ```
 
-不要创建仓库根 `.venv`，也不要让一个 deployable unit 使用另一个 unit 的 interpreter。
+该测试拥有自己的 temporary process tree 和 `.langgraph_api` persistence directory。Frontend 的 lifecycle retry 不会自动重发用户消息；thread/checkpoint 的权威 state 仍由 Agent Server 管理。
 
-## RFEM Provider endpoint 与 MCP config 不一致
+## 真实资源请求失败
 
-从 `apps/backend/agent-server/.mcp.json` 读取精确 loopback URL，再检查对应 host/port。手工 `PORT` 必须与 MCP URL 一致；`.mcp.json` 不是 process-health state。
+静态资源必须位于 `apps/desktop/public/`，请求 URL 从 `/` 开始。目录为空时 `tests/e2e/chat.spec.ts` 会以明确的资源缺失消息失败；不要加入 `.gitkeep`、假图片或 README 代替用户资源。
 
-## Tauri test binary 以 `0xc0000139` 退出
+## Tauri test binary 失败
 
 ```powershell
 cd apps\desktop\src-tauri
@@ -80,4 +76,4 @@ cargo check
 cargo test --test mcp_command_tests
 ```
 
-记录精确 exit status、`rustc -Vv` 与 `cargo -V`。该 startup failure 不能被 `cargo check` 或 focused pass 改写为完整 suite 通过。
+记录精确 exit status、`rustc -Vv` 与 `cargo -V`。focused pass 不能改写完整 suite 的 native binary failure；真实 WebView/model smoke 需要单独记录。

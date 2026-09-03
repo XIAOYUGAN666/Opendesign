@@ -1,55 +1,48 @@
 # 当前状态
 
-最后核实：2026-09-01
+最后核实：2026-09-03
 
-本页只描述当前代码、配置和最近验证过的行为。目标架构、Figma、Spec/Plan、deterministic fixture 与一次性 smoke 不能替代当前证据。
+本页只描述当前代码、配置和实际验证结果。目标架构、设计稿、Spec/Plan、deterministic fixture 与一次性 smoke 不能替代当前证据。
 
 ## 状态图例
 
-| 状态           | 含义                              |
-| -------------- | --------------------------------- |
-| 已实现并接通   | 当前产品路径使用，且有可执行验证  |
+| 状态 | 含义 |
+| --- | --- |
+| 已实现并接通 | 当前产品路径使用，且有可执行验证 |
 | 已实现但未接通 | 代码/测试存在，但不在当前用户路径 |
-| 部分实现       | 仅覆盖部分边界，或存在实质限制    |
-| 未实现         | 没有可验证的当前实现              |
+| 部分实现 | 仅覆盖部分边界，或存在实质限制 |
+| 未实现 | 没有可验证的当前实现 |
 
 ## 能力矩阵
 
-| 能力                           | 状态           | 当前证据                                                          | 限制                                                             |
-| ------------------------------ | -------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------- |
-| Next.js Desktop Frontend       | 已实现并接通   | `src/app/layout.tsx`、`page.tsx`、`next.config.mjs`、`next build` | 当前只有 `/`；Tauri 只加载 static export                         |
-| AppShell 与 PrimarySidebar     | 已实现并接通   | `_shell/`、Jest、Playwright                                       | Sidebar 当前只显示 Chat；无 Settings/Plugins/Projects            |
-| Chat 文本流式交互              | 已实现并接通   | `features/chat/MyAssistant.tsx`、CLI Thread、Playwright           | 仅首阶段单 Thread surface                                        |
-| assistant-ui LangChain runtime | 已实现并接通   | `useStreamRuntime({ apiUrl, assistantId })` contract test         | connection 只来自 Tauri validated props；无 Cloud adapter        |
-| Agent Server 自动 lifecycle    | 已实现并接通   | Tauri typed commands、Bootstrap tests                             | production installer/packaged sidecar 未实现                     |
-| 官方 Thread 取消与再次发送     | 已实现并接通   | deterministic LangGraph browser E2E                               | 不等同于真实 model smoke                                         |
-| ArtifactPane split/overlay     | 已实现并接通   | Workbench/Artifact Jest、Playwright resize/close/reopen           | 只有 empty surface，无 preview/data/persistence                  |
-| Theme                          | 部分实现       | ThemeProvider/store tests                                         | preference 只在运行内，无 Settings/persistence/multi-window sync |
-| 多会话与 Thread List           | 未实现         | 当前无 Thread List 或 thread-history UI                           | Agent Server 的 thread capability不等同于产品多会话              |
-| Frontend 恢复/reload bridge    | 未实现         | 旧 bridge 已删除                                                  | retry 只恢复 lifecycle，不自动重发或私有 hydrate                 |
-| 自定义 Message/Composer        | 未实现         | 产品直接使用 CLI Thread                                           | 后续必须先查对应官方 Element/extension point                     |
-| Tool/approval 产品 UI          | 未实现         | Agent backend 有部分 middleware/tests                             | 当前 Desktop 未完成产品呈现与 resume flow                        |
-| Runtime MCP discovery          | 部分实现       | Agent MCP tests、Tauri config validation                          | 当前 Chat 未验证完整 tool UI                                     |
-| RFEM Provider                  | 已实现但未接通 | Provider contract tests、Tauri registry                           | 无真实 RFEM E2E                                                  |
-| Windows production packaging   | 未实现         | `tauri.conf.json` bundling inactive                               | 无 installer、sidecar、update/migration/recovery                 |
-| Business API                   | 未实现         | 无 `apps/backend/api-server`                                      | 无 business database/auth/service boundary                       |
+| 能力 | 状态 | 当前证据 | 限制 |
+| --- | --- | --- | --- |
+| Next.js Desktop Frontend | 部分实现 | `apps/desktop/src/app/layout.tsx`、`next.config.mjs`、静态构建脚本 | 当前公开 URL 只有 `/`；Tauri 只加载 `out/` |
+| Root Layout 与全局导航 | 已实现并接通 | `src/app/layout.tsx`、`src/components/app/`、Jest | 主导航当前只有 Chat 入口 |
+| Chat nested/parallel layout | 已实现并接通 | `(chat)/layout.tsx`、conversation/artifact tests | 产物仍是 Empty 占位 |
+| assistant-ui LangGraph runtime | 已实现并接通 | `src/components/MyAssistant.tsx`、component tests | connection 只来自 Tauri validated props；首阶段单 Thread surface |
+| Agent Server lifecycle | 已实现并接通 | `src/hooks/use-agent-server-lifecycle.ts`、`src/lib/agent-server/`、Jest/pytest | production packaged sidecar 未实现 |
+| 确定性流式、取消与再次发送 | 已实现但未接通 | `tests/e2e/chat.spec.ts`（本轮 1 条行为用例通过）、deterministic fixture | 仅验证确定性 LangGraph fixture；不等同于真实 model/Tauri smoke |
+| Light/Dark/System theme | 已实现并接通 | `theme-provider.tsx`、`mode-toggle.tsx`、Jest；浏览器持久化由 E2E 覆盖 | 无设置页或跨窗口同步 |
+| 对话/产物 Resizable | 已实现并接通 | shadcn `Resizable`、route tests | 只有基础 pointer/keyboard resize，无业务产物数据 |
+| 真实 public 静态资源 | 部分实现 | `apps/desktop/public/` 目录和资源请求测试 | 等待用户加入至少一个真实资源；当前门禁未满足 |
+| 多会话与 Thread List | 未实现 | 当前没有产品 Thread List | Agent Server thread capability 不等同于产品多会话 |
+| 前端恢复桥接 | 未实现 | 当前没有私有 hydrate/reload bridge | lifecycle retry 不自动重发消息 |
+| 自定义 Message/Composer | 未实现 | 当前直接使用官方 Thread | 后续先查对应官方 Element/extension point |
+| Tool/approval 产品 UI | 未实现 | Agent backend 有 middleware/tests | Desktop 尚未完成产品呈现与 resume flow |
+| Runtime MCP discovery | 部分实现 | Agent tests、Tauri config validation | 当前 Chat 未验证完整 tool UI |
+| RFEM Provider | 已实现但未接通 | Provider contract tests、Tauri registry | 无真实 RFEM E2E |
+| Windows production packaging | 未实现 | 当前无 installer evidence | sidecar、update、migration、recovery 未实现 |
+| Business API | 未实现 | 无 `apps/backend/api-server` | 无 business database/auth/service boundary |
 
-## Frontend 当前基线
+## 当前 Frontend 基线
 
-Desktop 已从 Vite/React Router/Vitest 迁移到 Next.js App Router static export、Jest 和 Storybook `@storybook/nextjs` Webpack。`out/index.html` 与 `out/_next/` 由 `next build` 生成，Tauri `frontendDist` 指向 `../out`。
+Desktop Frontend 使用 Next.js App Router static export、Jest、Storybook `@storybook/nextjs` 与 Playwright。`src/app/layout.tsx` 是唯一 Root Layout；`(chat)/layout.tsx` 用 `children` 和 `@artifact` 组合对话/产物；组件位于 `src/components/app`、`src/components/chat`，官方 registry source 位于 `src/components/ui` 和 `src/components/assistant-ui/elements`。`out/index.html` 与 `out/_next/` 只有在实际 `next build` 后才构成验证证据。
 
-Agent UI 基线是 assistant-ui Elements + shadcn Base Nova/Base UI。当前只安装 Thread 及其 registry 传递依赖；没有批量安装 Thread List 或其他产品 Element。`MyAssistant` 只组合 `useStreamRuntime → AssistantRuntimeProvider → Thread`。
+`next-themes` 是主题状态 owner，`MyAssistant` 只组合 `useStreamRuntime → AssistantRuntimeProvider → Thread`。Figma 不作为当前实现或验收事实源。
 
-Figma 不是当前实现或验收事实源。本阶段不做 Figma 同步、截图对齐或 pixel comparison；旧 `--od-*` token 和 visual-contract E2E 已删除。
+## 验证限制
 
-## 验证快照
+本轮已执行并记录：Desktop `format:check`、`lint`、`typecheck`、全量 Jest（19 suites / 48 tests）、Next static build、Storybook build 均通过；Agent Server 全量 pytest 为 233 passed / 4 skipped；Tauri `cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo check` 通过，`cargo test` 的 43 个已启动用例通过，但 `mcp_command_tests.exe` 在 Windows 进程启动阶段以 `0xc0000139 / STATUS_ENTRYPOINT_NOT_FOUND` 退出。Playwright 3 条用例中 2 条通过，真实 `public/` 资源用例因用户尚未放入资源而明确失败；文档检查器及其 20 条回归测试通过。真实 model credential、Tauri WebView、RFEM instance 和 production installer smoke 未验证。
 
-2026-09-01 使用 Node `v22.17.1` 与 pnpm `11.25.0`：Frontend `pnpm run typecheck` 通过，Jest 为 17 suites / 49 tests passed，`pnpm run format:check` 通过，Next 16.3.3 Turbopack build 成功静态生成 `/`，Storybook 10.5.10 Webpack build 成功。`pnpm run lint` 已完成且未输出违规项。当前 `pnpm run test:e2e` 因 `127.0.0.1:3000` 已被占用而未能启动，因此不标记 Playwright 为通过。
-
-真实 `pnpm run tauri dev` + 真实 model smoke 尚未验证，model 标识为 `N/A`。deterministic E2E 不替代真实 Tauri/WebView、credential、model 或 RFEM 结论。
-
-同日 Tauri `cargo fmt --check`、`cargo clippy --all-targets -- -D warnings` 与 `cargo check` 通过。`cargo test` 在先通过 43 个 tests 后，仍于 `mcp_command_tests` binary 启动阶段以 `0xc0000139 STATUS_ENTRYPOINT_NOT_FOUND` 失败，因此完整 Rust suite 不标记通过。文档 checker 的 10 个 fixture cases 与 repository check 均通过。
-
-`pnpm audit --prod` 为 0 known vulnerabilities；development-only 传递依赖告警须以 pnpm 完整 audit 报告为准。
-
-详见 [当前架构](architecture/overview.md)、[开发环境](development/setup.md) 和 [测试](development/testing.md)。
+详见 [当前架构](architecture/overview.md)、[开发环境](development/setup.md)、[测试](development/testing.md) 和 [Desktop 架构](../apps/desktop/docs/architecture.md)。

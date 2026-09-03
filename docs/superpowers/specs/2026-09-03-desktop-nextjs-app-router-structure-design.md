@@ -36,7 +36,7 @@ Desktop Frontend 采用 Next.js 官方 App Router，并组合以下两种官方�
 - 左侧对话区域使用 assistant-ui 官方组合；入口保留在官方示例位置 <code>@/components/MyAssistant.tsx</code>。
 - <code>src/components</code> 根级的 <code>MyAssistant.tsx</code>、<code>theme-provider.tsx</code>、<code>mode-toggle.tsx</code> 保留。
 - <code>src/components/assistant-ui/elements</code> 和 <code>src/components/ui</code> 保留并继续按来源隔离。
-- 由 Next.js、assistant-ui 或 shadcn 官方文档、template、CLI、registry 明确给出的文件，必须保留官方目录、文件名、扩展名与大小写；不得为了适配 OpenDesign 的分类体系而搬移、改名或复制一份别名文件。
+- 由 Next.js、assistant-ui 或 shadcn 官方文档、template、CLI、registry 明确给出的文件，最终必须保留官方目录、文件名、扩展名与大小写；不得为了适配 OpenDesign 的分类体系而改名或复制一份别名文件。若当前 shadcn CLI 在使用官方根级 alias 时把 assistant-ui registry 文件物化到错误的 `src/components` 根部，只允许将 CLI 已生成的文件机械移动到 registry 声明的 `src/components/assistant-ui/elements` 目录，禁止修改内容、手工重写 import 或保留第二份副本。当前 registry 主线的 `tool-fallback.aui.tsx` 还引用了已发布 `@assistant-ui/react@0.15.17` 尚未提供的 approval API；在官方依赖版本同步前，应保留当前发布包契约下的既有官方文件，不得自行拼接未发布 API。
 - 右侧产物区域本阶段只有标题区和内容占位，不实现产物业务。
 - 主题明确支持 Light、Dark 和 System，按 shadcn/ui 的 Next.js 官方方案使用 <code>next-themes</code>。
 - 静态资源使用 Next.js 官方项目根目录 <code>apps/desktop/public/</code>；不使用 <code>src/public/</code>。
@@ -545,8 +545,8 @@ assistant-ui 能管理已经获得 endpoint 后的 chat runtime，但不能替�
 2. 不得把 <code>use-attachment-src.ts</code> 或 <code>use-copy-to-clipboard.ts</code> 移入 <code>components/chat</code>、<code>components/assistant-ui</code> 或自建 <code>lib</code>；它们就是 assistant-ui 官方放在 <code>hooks</code> 下的 dependency。
 3. 不得把 shadcn primitives 移出 <code>components/ui</code>，也不得把 assistant-ui Elements 改造成 OpenDesign 自定义目录名。
 4. OpenDesign 自有的 <code>components/app</code>、<code>components/chat/conversation</code> 与 <code>components/chat/artifact</code> 通过 import 使用官方文件；不得复制官方源码到自有目录形成第二份 owner。
-5. 若实施时的当前官方输出与本规格记录的快照发生变化，先暂停迁移并更新 spec/plan，再采用新的官方路径；不得静默强制旧路径，也不得自行发明兼容别名。
-6. 官方 CLI 成功退出不等于路径正确；实施时仍须检查实际生成文件与 import，确认没有重复的 <code>assistant-ui/elements</code> 路径或错误 alias。该检查只验证官方输出，不建立自研 registry、hash ledger 或 provenance system。
+5. 若实施时的当前官方 registry 文件路径、basename、扩展名或内容与本规格记录的快照发生变化，先暂停迁移并更新 spec/plan，再采用新的官方输出；不得静默强制旧路径，也不得自行发明兼容别名。
+6. 当前 `shadcn@latest` CLI（4.19.1）在 `components: "@/components"` 下会将 assistant-ui style-aware registry 的 `components/assistant-ui/elements/*` 展平到 `src/components/*`，而 `shadcn view` 仍声明嵌套官方路径。实施时必须保留根级 alias，并在 CLI 完成后仅做一次性、无内容改动的机械路径归位；随后检查官方 import，确认没有重复的 <code>assistant-ui/elements</code> 路径或错误 alias。该检查只验证官方输出，不建立自研 registry、hash ledger 或 provenance system。
 
 所以：
 
@@ -802,7 +802,7 @@ Changelog 不是开发指导，不得从当前文档导航到其中的旧结构�
 ### 14.6 配置与 checker
 
 - <code>package.json</code> 和 <code>pnpm-lock.yaml</code>：增加 <code>next-themes</code>，记录 shadcn CLI 生成组件所需依赖；
-- <code>components.json</code>：继续指向 <code>src/app/globals.css</code>；实施目标 aliases 固定为 <code>components: "@/components"</code>、<code>ui: "@/components/ui"</code>、<code>hooks: "@/hooks"</code>、<code>lib: "@/lib"</code>、<code>utils: "@/lib/utils"</code>，使 shadcn 与 assistant-ui registry 按官方路径生成，不得把通用 <code>components</code> alias 指向 <code>assistant-ui/elements</code>，也不得产生重复路径或混淆来源；
+- <code>components.json</code>：继续指向 <code>src/app/globals.css</code>；实施目标 aliases 固定为 <code>components: "@/components"</code>、<code>ui: "@/components/ui"</code>、<code>hooks: "@/hooks"</code>、<code>lib: "@/lib"</code>、<code>utils: "@/lib/utils"</code>，保持 shadcn 官方项目 alias；当前 CLI 若将 assistant-ui registry 文件错误展平，按 8.1 的机械路径归位规则恢复官方嵌套路径，不得把通用 <code>components</code> alias 指向 <code>assistant-ui/elements</code>，也不得产生重复路径或混淆来源；
 - <code>jest.config.ts</code>：保留并核对现有 <code>&lt;rootDir&gt;/src/**/__tests__/**/*.{test,spec}.{ts,tsx}</code> discovery，使所有就近 unit/component tests 被发现，同时继续排除 Playwright E2E；
 - <code>eslint.config.js</code>、<code>playwright.config.ts</code> 与 E2E launcher：同步最终路径和命名，不能残留旧 Workbench command；
 - <code>scripts/check-docs.ps1</code> 与 <code>scripts/tests/check-docs.ps1</code>：移除旧 required-document 注册，并增加防止当前指导重新出现旧目录、旧依赖方向和失效链接的 regression coverage；
@@ -821,7 +821,7 @@ Changelog 不是开发指导，不得从当前文档导航到其中的旧结构�
 - <code>/</code> 只有一个普通 page owner；
 - <code>@artifact</code> 作为 named slot 由 <code>(chat)/layout.tsx</code> 接收；
 - <code>components/chat</code> 只有 <code>conversation</code> 与 <code>artifact</code> 两类产品组件；Title Bar、Primary Sidebar 等全局组件位于 <code>components/app</code>；
-- assistant-ui 与 shadcn 的官方文件逐项匹配当前官方路径、文件名、扩展名和大小写，没有 OpenDesign 自定义搬移、改名、复制或兼容别名；
+- assistant-ui 与 shadcn 的官方文件逐项匹配当前官方路径、文件名、扩展名和大小写；允许针对当前 CLI 展平行为做一次性无内容机械归位，但没有 OpenDesign 改名、手工重写、复制或兼容别名；
 - 所有 unit/component tests 位于最近 owner 的 <code>__tests__/</code>，不存在集中式 <code>tests/unit/app-router</code>；
 - <code>public/</code> 位于 <code>apps/desktop</code> 根目录。
 

@@ -15,7 +15,7 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: "pwsh -NoProfile -File start_workbench_e2e.ps1",
+      command: "pwsh -NoProfile -File start_chat_e2e.ps1",
       cwd: "../backend/agent-server/tests/fixtures",
       url: "http://127.0.0.1:8123/ok",
       reuseExistingServer: false,

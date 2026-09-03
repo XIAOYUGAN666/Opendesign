@@ -1,28 +1,58 @@
 # Desktop 作用域说明
 
-适用于 `apps/desktop/**`。修改 runtime boundary 前阅读 [Desktop 架构](docs/architecture.md)；调整 App Router、AppShell、Feature、navigation 或 Workbench boundary 前阅读 [Frontend 目标架构](docs/frontend-target-architecture.md)；theme 或 shared component 工作阅读 [Design System](docs/design-system.md)。
+适用于 `apps/desktop/**`。修改运行时边界前阅读 [Desktop 架构](docs/architecture.md)；修改 Frontend 规则或目录前阅读 [Frontend 工程规范](docs/frontend-engineering.md) 与 [Design System](docs/design-system.md)。修改 `src/**` 或 `src-tauri/**` 时继续遵循各自目录中的 `AGENTS.md`。
 
-修改 `apps/desktop/src/**` 时继续遵循 [Frontend 说明](src/AGENTS.md) 和 [Frontend 工程规范](docs/frontend-engineering.md)；修改 `apps/desktop/src-tauri/**` 时继续遵循 [Tauri 说明](src-tauri/AGENTS.md) 和 [Tauri 工程规范](docs/tauri-engineering.md)。
+## 责任与边界
 
-## 职责与边界
+- Next.js App Router Frontend 负责用户意图、页面组合、assistant-ui 呈现以及 approval/resume submission；不执行 model/tool、不复制 Agent state、不管理 Provider process，也不直接访问工程软件。
+- Tauri Core 负责窗口权限、已批准的本地 Agent/Provider lifecycle、readiness、log、control token 和经过校验的 MCP config write。
+- Agent Server 负责 LangGraph graph、model run、Runtime Context、thread、checkpoint、middleware、tool selection 与 interrupt/resume。
+- MCP Provider 负责单个工程软件 API 的 typed tool contract、validation、session、risk annotation 和外部软件 error。
+- deployable unit 之间只使用 typed Tauri IPC、LangGraph SDK/HTTP 或标准 MCP contract；不得使用跨项目 import、私有文件通信或重复权威 state。
 
-- Next.js App Router static export 拥有用户意图、UI composition、assistant-ui presentation 与 approval/resume submission；不得运行 model/tool、复制 LangGraph state、管理 Provider process 或直接访问工程软件。
-- Tauri 拥有 window permission，以及已批准 local Agent/Provider lifecycle、readiness、log、control token 与已校验 MCP config write；不得拥有 Agent orchestration、MCP tool schema 或工程行为。
-- 当前 Tauri 只加载 `out/`，不运行 Next Node server。不得增加 Route Handler、Server Action、Middleware 或其他依赖服务器 runtime 的功能。
+## Desktop Frontend 目录边界
 
-## Frontend、状态与 IPC
+`src/app` 只保存路由文件：唯一 Root Layout、`(chat)` Route Group、nested layouts、`@artifact` Parallel Route、pages、`globals.css` 与就近 `__tests__/`。产品组件和通用代码位于 `src` 的同级目录：
 
-- 保持 `app -> features -> shared` 依赖方向。shared 不 import feature/app；feature 不 import app 或其他 feature；跨 feature 行为在 app 组合。
-- assistant-ui 拥有 thread/message/run presentation，Agent Server 拥有 thread/run/checkpoint/interrupt，Tauri 拥有 process state。Zustand 只承载真正的 application-wide client state。
-- 生产 Agent Server connection 只能来自 Tauri 校验后的 props；`NEXT_PUBLIC_OPENDESIGN_E2E*` 只允许 Playwright 的显式 loopback seam 使用。
-- `src-tauri/src/lib.rs` 是 Tauri composition root 与唯一 command registration 点。command 必须是薄 adapter；所有 IPC input/response 都要 runtime validation。
-- user-facing error 与 diagnostic log 分离，不泄露 secret、command、path、environment value 或 control token。
+- `components/app/`：全局标题栏、窗口控制与主导航。
+- `components/chat/conversation/`、`components/chat/artifact/`：`(chat)` route segment 专属组件。
+- `components/assistant-ui/elements/`：assistant-ui 官方 registry source；`components/ui/`：shadcn 官方生成 source。
+- `components/MyAssistant.tsx`、`components/theme-provider.tsx`、`components/mode-toggle.tsx`：官方 runtime/theme composition。
+- `hooks/`：官方 hooks 与 Agent Server lifecycle hook；`lib/agent-server/`：typed lifecycle client；`stories/`：不依赖 `app` 的 Storybook composition。
+- `public/` 位于 Desktop 项目根目录，保存用户提供的真实静态资源，不创建假资源或 placeholder。
 
-## UI 与生成源码
+只保留一个包含 `html`/`body` 的 `src/app/layout.tsx`。`(chat)/layout.tsx` 通过隐式 `children` 与 `@artifact` slot 组合对话和产物区域；`(conversation)/layout.tsx` 与 `@artifact/layout.tsx` 提供各自区域布局。不要另建第二个 root layout、全局 provider 层或手写 router。
 
-- Agent UI 优先使用 assistant-ui Elements，并在使用前核对当日官方页面；有 registry item 时使用官方 CLI。
-- `src/components/assistant-ui/elements/`、`src/components/ui/` 和 Thread 带入的两个 hooks 属于 CLI 输出。不得在未获明确授权时手工搬移、重写或复制这些文件。
-- OpenDesign 只在 `app/` 与 `features/` 组合产品行为；Figma 不是当前实现或验收事实源。
+## 官方组件 CLI 的 Windows 路径归位
+
+- assistant-ui Elements 继续使用组件页面给出的官方命令；不要为了绕过路径问题修改 `components.json` 的 alias、改回旧目录或复制一套自维护组件。
+
+  ```powershell
+  cd apps\desktop
+  pnpm dlx shadcn@latest add "@assistant-ui/<element-name>"
+  ```
+
+- 已知上游缺陷：Windows 版 shadcn CLI 在处理 registry `files[].path` 的嵌套 `/` 路径时，可能把文件错误展平到 alias 根目录（例如把 `src/components/assistant-ui/elements/message-branches.tsx` 生成为 `src/components/message-branches.tsx`）。这不是 `src/` 或本项目 alias 配置造成的；跟踪 [shadcn/ui issue #8778](https://github.com/shadcn-ui/ui/issues/8778)。
+- 每次官方 CLI 执行完成后，都必须检查 CLI 输出和 `git status --short`。若出现路径展平，按 registry item 的 `target`（若存在）、`type` 以及 `components.json` alias 恢复官方目标路径，然后删除错误位置的原文件，不得保留根目录副本。只修复落盘路径；保留 CLI 生成的文件内容、依赖、CSS 更新和 import 变换，并在移动后确认 import 仍指向目标路径。
+
+  ```powershell
+  # 示例：仅当 registry item 的 files[].path 确认目标为该路径时使用
+  Move-Item -LiteralPath 'src\components\message-branches.tsx' `
+    -Destination 'src\components\assistant-ui\elements\message-branches.tsx'
+  ```
+
+- `--path` 是官方的“覆盖目标目录”选项，不是本缺陷的通用修复；一个 item 可能同时包含 `components`、`lib` 或 `hooks` 文件，不能用它替代 registry 的目标解析。`--dry-run` 只用于预览，Windows 上的展平结果应视为缺陷信号，不能据此改变项目 alias。
+- 上游修复发布后，继续使用同一官方命令并以 CLI 输出为准；届时移除本节的人工归位步骤。
+
+## 工程规则
+
+- 默认使用 Server Component；只有 hooks、browser/Tauri API、主题切换或 assistant-ui runtime 所需的边界添加 `"use client"`。
+- `next-themes` 是主题状态 owner，采用 Light/Dark/System 与 `attribute="class"`；不建立第二套主题 store。
+- assistant-ui 使用官方 Elements、runtime 和 LangGraph adapter；`MyAssistant` 接收 Tauri 校验后的 `apiUrl` 与 `assistantId`。
+- Tauri IPC 集中在 `lib/agent-server/agent-server-lifecycle.ts`；组件不调用 raw `invoke`。外部 response/event 必须 runtime validation，错误转换为安全边界表示。
+- 测试文件就近放在 owner 的 `__tests__/`；浏览器端流程只放 `tests/e2e/`，不把 E2E 当作 unit/component evidence。
+- 保持 `output: "export"`，Tauri 只加载 `out/`；不得添加依赖 Next Node server 的 Route Handler、Server Action、Middleware、ISR 或运行时 Image Optimization。
+- 全程使用 pnpm，并使用仓库现有的 TypeScript、Jest、Storybook 和 Playwright scripts。
 
 ## 验证
 
@@ -35,15 +65,9 @@ pnpm run format:check
 pnpm run build
 pnpm run build-storybook
 pnpm run test:e2e
-
-cd src-tauri
-cargo fmt --check
-cargo clippy --all-targets -- -D warnings
-cargo test
-cargo check
 ```
 
-只报告实际执行结果。deterministic E2E 不等同于真实 model/Tauri smoke；外部凭据或 Windows 环境阻塞必须明确记录。
+只报告实际运行的命令。deterministic E2E 不等同于真实 model、Tauri WebView、credential 或 RFEM smoke。
 
 <!-- BEGIN:nextjs-agent-rules -->
 

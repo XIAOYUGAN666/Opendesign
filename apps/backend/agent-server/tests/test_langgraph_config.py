@@ -5,7 +5,7 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_workbench_graph_uses_the_stable_agent_id() -> None:
+def test_agent_graph_uses_the_stable_agent_id() -> None:
     config = json.loads(
         (PROJECT_ROOT / "langgraph.json").read_text(encoding="utf-8")
     )

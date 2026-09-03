@@ -19,9 +19,6 @@
       }
     ],
     "paths": {
-      "@/components/assistant-ui/elements/assistant-ui/elements/*": [
-        "./src/components/assistant-ui/elements/*"
-      ],
       "@/*": ["./src/*"]
     },
     "types": ["node", "jest", "@testing-library/jest-dom"]

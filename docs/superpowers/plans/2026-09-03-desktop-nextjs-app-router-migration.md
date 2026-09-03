@@ -20,7 +20,7 @@
 - 不得创建 `_private`、`_bootstrap`、`_providers`、`_shell`、`_workbench`、`features`、`workbench`、`chat-panels`、`chat-session` 或泛化 `providers/`。
 - 不新增 Settings、Plugins 或其他示例页面；本轮只迁移当前根聊天界面及 Artifact 占位。
 - 整个 Desktop 只有 `src/app/layout.tsx` 一个包含 `html`/`body` 的 Root Layout；`(chat)` 是 nested layout，不是第二个 Root Layout。
-- shadcn 与 assistant-ui 官方 registry 文件保持官方路径、文件名、扩展名和大小写。不得手工创建来源兼容副本，不得维护 provenance/hash 系统，不得修改官方生成文件来适配旧测试。当前 `thread.aui.tsx` 已存在由错误 alias 生成的 doubled imports；它必须在修正 alias 后通过 assistant-ui 官方 registry 项重新生成，而不是保留 TypeScript 兼容别名。
+- shadcn 与 assistant-ui 官方 registry 文件最终保持官方路径、文件名、扩展名和大小写。不得手工创建来源兼容副本，不得维护 provenance/hash 系统，不得修改官方生成文件来适配旧测试。当前 `thread.aui.tsx` 已存在由错误 alias 生成的 doubled imports；它必须在修正 alias 后通过 assistant-ui 官方 registry 项重新生成。当前 shadcn CLI 4.19.1 在根级 `components: "@/components"` alias 下会把 assistant-ui registry 的 `components/assistant-ui/elements/*` 展平到 `src/components/*`；CLI 完成后只允许把这些已生成文件机械移动到 registry 声明的嵌套目录，绝不改内容或保留副本。实施时还发现 registry 主线的 `tool-fallback.aui.tsx` 使用了已发布 `@assistant-ui/react@0.15.17` 尚未导出的 approval API；因此保留当前包契约下已有的官方文件内容，直到依赖与 registry 版本同步，不手工引入未发布 API。
 - assistant-ui 入口固定为 `@/components/MyAssistant.tsx`，保留当前由 Tauri lifecycle 传入 `apiUrl` 与 `assistantId` 的 typed props，不改为未经验证的 public environment source。
 - `next-themes` 是唯一主题状态 owner；删除自研 theme store/type。Root Layout 按 shadcn Next.js 方案使用 `attribute="class"`、`defaultTheme="system"`、`enableSystem`、`disableTransitionOnChange` 和 `suppressHydrationWarning`。
 - Agent Server process、readiness、typed IPC、safe error 和 E2E seam 行为必须保留；只把 Frontend owner 从旧 Bootstrap/ControlPlane 名称迁到 `lib/agent-server` 与 `hooks/use-agent-server-lifecycle.ts`。Frontend 不接管 Tauri process supervision。
@@ -147,7 +147,7 @@ apps/desktop/
 - `components.json` aliases are exactly `components: "@/components"`, `ui: "@/components/ui"`, `hooks: "@/hooks"`, `lib: "@/lib"`, `utils: "@/lib/utils"`.
 - `@/*` remains the only TypeScript source alias; the doubled assistant-ui compatibility alias is removed.
 - `next-themes` becomes a direct Desktop dependency.
-- Existing shadcn core files are not overwritten by the core-component install. The affected assistant-ui registry item is deliberately regenerated after a reviewed dry run because its current doubled import path is invalid once the compatibility alias is removed.
+- Existing shadcn core files are not overwritten by the core-component install. The affected assistant-ui registry item is deliberately regenerated after a reviewed dry run because its current doubled import path is invalid once the compatibility alias is removed. With shadcn CLI 4.19.1, the root alias materializes the registry files one directory too high; the plan therefore includes a content-preserving mechanical move into the official `components/assistant-ui/elements` path.
 
 - [ ] **Step 1: Record the protected dirty-worktree baseline.**
 
@@ -200,7 +200,7 @@ pnpm dlx shadcn@latest add alert dropdown-menu empty input resizable separator s
 pnpm dlx shadcn@latest add @assistant-ui/thread --dry-run
 ```
 
-Review both dry runs. The core shadcn run must add the listed missing components plus `src/hooks/use-mobile.ts`; identical existing Button/Skeleton/Tooltip files must be skipped, not overwritten. The assistant-ui run must resolve files under `src/components/assistant-ui/elements` and official hook dependencies under `src/hooks`, never a doubled `assistant-ui/elements/assistant-ui/elements` path. If the current registry item/file list differs, update the spec and plan before writing.
+Review both dry runs. The core shadcn run must add the listed missing components plus `src/hooks/use-mobile.ts`; identical existing Button/Skeleton/Tooltip files must be skipped, not overwritten. The assistant-ui dry run must report the current CLI behavior explicitly: registry file contents come from the official item, hook dependencies resolve under `src/hooks`, and the CLI may report `src/components/<file>` even though `shadcn view` declares `components/assistant-ui/elements/<file>`. If the registry item/file list or content differs, update the spec and plan before writing.
 
 - [ ] **Step 5: Generate the official shadcn source.**
 
@@ -211,7 +211,7 @@ pnpm dlx shadcn@latest add alert dropdown-menu empty input resizable separator s
 pnpm dlx shadcn@latest add @assistant-ui/thread --yes --overwrite
 ```
 
-`--overwrite` is intentionally limited to the reviewed assistant-ui registry run so the existing invalid generated imports are replaced by current official output. Abort if the dry run includes an OpenDesign-owned file outside `components/assistant-ui/elements`, the two official hooks, or official `components/ui` dependencies not already reviewed.
+`--overwrite` is intentionally limited to the reviewed assistant-ui registry run so the existing invalid generated imports are replaced by current official output. With the observed CLI flattening, move only the generated assistant-ui files from `src/components` into `src/components/assistant-ui/elements` after generation, preserving bytes and official basenames. Abort if the dry run includes an OpenDesign-owned file outside the expected registry files, the two official hooks, or official `components/ui` dependencies not already reviewed.
 
 Immediately review source ownership by path rather than adding custom metadata:
 
@@ -220,7 +220,7 @@ git diff -- src/components/assistant-ui/elements src/components/ui src/hooks/use
 rg -n "@/components/assistant-ui/elements/assistant-ui/elements" src tsconfig.json components.json
 ```
 
-Expected: the duplicated import path has zero matches. Official output is accepted as generated source; do not hand-edit it for OpenDesign layout behavior.
+Expected: the duplicated import path has zero matches, all assistant-ui registry files are under `src/components/assistant-ui/elements`, and no duplicate root copies remain. Official output is accepted as generated source; do not hand-edit it for OpenDesign layout behavior.
 
 - [ ] **Step 6: Create the real public source directory without a placeholder.**
 
@@ -1540,10 +1540,10 @@ If root `AGENTS.md` still contains only correct owner boundaries and current lin
 Run:
 
 ```powershell
-rg -n "apps/desktop/docs/frontend-target-architecture\.md|frontend-target-architecture\.md" --glob '!docs/superpowers/**' --glob '!docs/CHANGELOG.md'
+rg -n "apps/desktop/docs/frontend-target-architecture\.md|frontend-target-architecture\.md" --glob '!docs/superpowers/**' --glob '!docs/CHANGELOG.md' --glob '!scripts/check-docs.ps1' --glob '!scripts/tests/check-docs.ps1'
 ```
 
-Expected: zero matches in current code, config, scripts and current documentation. Confirm the file itself remains absent:
+Expected: zero matches in current code, config and current documentation. The checker scripts intentionally retain the deleted filename in regression fixtures and are excluded from this audit. Confirm the file itself remains absent:
 
 ```powershell
 if (Test-Path -LiteralPath 'apps/desktop/docs/frontend-target-architecture.md') { throw 'obsolete target document must remain deleted' }
