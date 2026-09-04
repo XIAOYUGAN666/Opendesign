@@ -19,12 +19,11 @@ const mockTauri = {
 
 const connection = {
   agentServerUrl: "http://127.0.0.1:2024",
-  assistantId: "agent_2-beta",
+  assistantId: "agent",
 };
 
 const publicError = {
   category: "readinessTimeout" as const,
-  message: "The local Agent Server did not become ready in time.",
   retryable: true,
 };
 
@@ -65,22 +64,30 @@ describe("Agent Server lifecycle runtime validation", () => {
     expect(() =>
       parseAgentServerConnection({
         ...connection,
-        agentServerUrl: "http://example.com:2024",
+        agentServerUrl: "http://localhost:2024",
       }),
     ).toThrow("Invalid Agent Server connection");
     expect(() =>
-      parseAgentServerConnection({ ...connection, assistantId: "../agent" }),
+      parseAgentServerConnection({
+        ...connection,
+        assistantId: "other",
+      }),
     ).toThrow("Invalid Agent Server connection");
     expect(() =>
-      parseAgentServerPublicError({ ...publicError, message: "Unsafe\npath" }),
+      parseAgentServerPublicError({ ...publicError, message: "Unsafe" }),
+    ).toThrow("Invalid Agent Server public error");
+    expect(() =>
+      parseAgentServerPublicError({
+        category: "developmentEnvironmentUnavailable",
+        retryable: true,
+      }),
     ).toThrow("Invalid Agent Server public error");
   });
 
-  test("invokes only the three narrow commands and validates their responses", async () => {
+  test("invokes only the two narrow commands and validates their responses", async () => {
     mockTauri.invoke
       .mockResolvedValueOnce(connection)
-      .mockResolvedValueOnce({ phase: "ready", connection })
-      .mockResolvedValueOnce(undefined);
+      .mockResolvedValueOnce({ phase: "ready", connection });
     const lifecycle = createTauriAgentServerLifecycleClient();
 
     await expect(lifecycle.start()).resolves.toEqual(connection);
@@ -88,26 +95,23 @@ describe("Agent Server lifecycle runtime validation", () => {
       phase: "ready",
       connection,
     });
-    await expect(lifecycle.stop()).resolves.toBeUndefined();
     expect(mockTauri.invoke.mock.calls.map(([command]) => command)).toEqual([
       "start_agent_server",
       "get_agent_server_status",
-      "stop_agent_server",
     ]);
+    expect("stop" in lifecycle).toBe(false);
   });
 
-  test("sanitizes invalid command failures and lifecycle events", async () => {
+  test("converts malformed command failures and lifecycle events to contractViolation", async () => {
     mockTauri.invoke.mockRejectedValueOnce({
       category: "spawnFailed",
-      message: "Unsafe",
       retryable: true,
       launcher: { command: "secret" },
     });
     const lifecycle = createTauriAgentServerLifecycleClient();
 
     await expect(lifecycle.start()).rejects.toEqual({
-      category: "spawnFailed",
-      message: "The local Agent Server lifecycle returned an invalid response.",
+      category: "contractViolation",
       retryable: true,
     });
 
@@ -127,9 +131,7 @@ describe("Agent Server lifecycle runtime validation", () => {
     expect(listener).toHaveBeenCalledWith({
       phase: "failed",
       error: {
-        category: "serverExited",
-        message:
-          "The local Agent Server lifecycle returned an invalid lifecycle event.",
+        category: "contractViolation",
         retryable: true,
       },
     });

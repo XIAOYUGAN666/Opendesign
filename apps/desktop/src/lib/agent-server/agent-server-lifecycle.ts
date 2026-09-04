@@ -6,24 +6,16 @@ import {
   parseAgentServerConnection,
   parseAgentServerLifecycleSnapshot,
   parseAgentServerPublicError,
-  type AgentServerErrorCategory,
+  type AgentServerClientError,
   type AgentServerLifecycleClient,
-  type AgentServerPublicError,
 } from "./agent-server-contract";
 
 const LIFECYCLE_EVENT = "opendesign://agent-server-lifecycle";
-function safeRejectedError(
-  value: unknown,
-  fallbackCategory: AgentServerErrorCategory,
-): AgentServerPublicError {
+function safeLifecycleError(value: unknown): AgentServerClientError {
   try {
     return parseAgentServerPublicError(value);
   } catch {
-    return {
-      category: fallbackCategory,
-      message: "The local Agent Server lifecycle returned an invalid response.",
-      retryable: true,
-    };
+    return Object.freeze({ category: "contractViolation", retryable: true });
   }
 }
 
@@ -35,7 +27,7 @@ export function createTauriAgentServerLifecycleClient(): AgentServerLifecycleCli
           await invoke<unknown>("start_agent_server"),
         );
       } catch (error) {
-        throw safeRejectedError(error, "spawnFailed");
+        throw safeLifecycleError(error);
       }
     },
 
@@ -45,18 +37,7 @@ export function createTauriAgentServerLifecycleClient(): AgentServerLifecycleCli
           await invoke<unknown>("get_agent_server_status"),
         );
       } catch (error) {
-        throw safeRejectedError(error, "serverExited");
-      }
-    },
-
-    async stop() {
-      try {
-        const response = await invoke<unknown>("stop_agent_server");
-        if (response !== null && response !== undefined) {
-          throw new Error("Invalid Agent Server stop response");
-        }
-      } catch (error) {
-        throw safeRejectedError(error, "shutdownFailed");
+        throw safeLifecycleError(error);
       }
     },
 
@@ -68,17 +49,15 @@ export function createTauriAgentServerLifecycleClient(): AgentServerLifecycleCli
           } catch {
             listener({
               phase: "failed",
-              error: {
-                category: "serverExited",
-                message:
-                  "The local Agent Server lifecycle returned an invalid lifecycle event.",
+              error: Object.freeze({
+                category: "contractViolation",
                 retryable: true,
-              },
+              }),
             });
           }
         });
       } catch (error) {
-        throw safeRejectedError(error, "serverExited");
+        throw safeLifecycleError(error);
       }
     },
   };

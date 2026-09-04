@@ -2,9 +2,10 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 
 import {
   type AgentServerConnection,
+  type AgentServerClientError,
   type AgentServerLifecycleClient,
+  type AgentServerLifecycleClientSnapshot,
   type AgentServerLifecycleSnapshot,
-  type AgentServerPublicError,
 } from "@/lib/agent-server/agent-server-lifecycle";
 import { useAgentServerLifecycle } from "@/hooks/use-agent-server-lifecycle";
 
@@ -26,7 +27,8 @@ function deferred<T>() {
 function createFakeClient(
   initialStatus: AgentServerLifecycleSnapshot = { phase: "ready", connection },
 ) {
-  let listener: ((snapshot: AgentServerLifecycleSnapshot) => void) | undefined;
+  let listener:
+    ((snapshot: AgentServerLifecycleClientSnapshot) => void) | undefined;
   const order: string[] = [];
   const unsubscribe = jest.fn();
   const client: AgentServerLifecycleClient = {
@@ -43,12 +45,11 @@ function createFakeClient(
       order.push("start");
       return connection;
     }),
-    stop: jest.fn(async () => undefined),
   };
 
   return {
     client,
-    emit(snapshot: AgentServerLifecycleSnapshot) {
+    emit(snapshot: AgentServerLifecycleClientSnapshot) {
       listener?.(snapshot);
     },
     order,
@@ -110,8 +111,7 @@ describe("useAgentServerLifecycle", () => {
     expect(result.current.state).toEqual({
       phase: "failed",
       error: {
-        category: "serverExited",
-        message: "The local Agent Server lifecycle failed.",
+        category: "contractViolation",
         retryable: true,
       },
     });
@@ -122,7 +122,6 @@ describe("useAgentServerLifecycle", () => {
       phase: "failed",
       error: {
         category: "readinessTimeout",
-        message: "Timed out.",
         retryable: true,
       },
     });
@@ -156,7 +155,6 @@ describe("useAgentServerLifecycle", () => {
       phase: "failed",
       error: {
         category: "spawnFailed",
-        message: "Failed.",
         retryable: true,
       },
     });
@@ -184,16 +182,14 @@ describe("useAgentServerLifecycle", () => {
         phase: "failed",
         error: {
           category: "serverExited",
-          message: "Exited.",
           retryable: true,
         },
       });
     });
     await expect(rejectedRetry).rejects.toEqual({
       category: "serverExited",
-      message: "Exited.",
       retryable: true,
-    } satisfies AgentServerPublicError);
+    } satisfies AgentServerClientError);
   });
 
   test("ignores stale status completion after a newer lifecycle event", async () => {
@@ -211,7 +207,6 @@ describe("useAgentServerLifecycle", () => {
         phase: "failed",
         error: {
           category: "serverExited",
-          message: "Exited.",
           retryable: true,
         },
       }),
@@ -225,7 +220,6 @@ describe("useAgentServerLifecycle", () => {
       phase: "failed",
       error: {
         category: "spawnFailed",
-        message: "Failed.",
         retryable: true,
       },
     });
@@ -244,9 +238,10 @@ describe("useAgentServerLifecycle", () => {
     });
     unmount();
 
-    await expect(retry).rejects.toMatchObject({ category: "serverExited" });
+    await expect(retry).rejects.toMatchObject({
+      category: "contractViolation",
+    });
     expect(fake.unsubscribe).toHaveBeenCalledTimes(1);
-    expect(fake.client.stop).not.toHaveBeenCalled();
   });
 
   test("turns client selection failure into a retryable serverExited error", async () => {
@@ -262,8 +257,7 @@ describe("useAgentServerLifecycle", () => {
     expect(result.current.state).toEqual({
       phase: "failed",
       error: {
-        category: "serverExited",
-        message: "The local Agent Server lifecycle failed.",
+        category: "contractViolation",
         retryable: true,
       },
     });

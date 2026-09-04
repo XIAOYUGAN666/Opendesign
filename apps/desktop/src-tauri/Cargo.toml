@@ -11,15 +11,13 @@ path = "src/lib.rs"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-anyhow = "1"
-chrono = { version = "0.4", features = ["serde"] }
-dotenvy = "0.15"
-getrandom = "0.3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "2", features = [] }
 thiserror = "1"
-tokio = { version = "1", features = ["process", "rt-multi-thread", "macros", "time", "net", "sync", "io-util"] }
+tokio = { version = "1", features = ["process", "rt-multi-thread", "macros", "time", "sync", "io-util"] }
+
+[dev-dependencies]
 tempfile = "3"
 
 [target.'cfg(windows)'.dependencies]

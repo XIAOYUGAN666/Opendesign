@@ -4,16 +4,16 @@
 
 ## 职责
 
-- Tauri 是 window/local permission 与 approved Agent/Provider/api-server process lifecycle control plane。
+- Tauri 当前是 window/local permission 与开发态 `apps/backend/agent-server` lifecycle host：只启动固定的 `uv run langgraph dev`，分配 loopback port，探测官方 `/ok` health check，保留 bounded 脱敏日志，并在退出时回收自己拥有的 process tree。
+- 本轮暂不管理 `apps/backend/mcp-providers`，不写 MCP config，不持有 control token，不暴露通用 shell/process API。Provider lifecycle 仍是目标架构中的后续能力，不可写成当前实现。
 - 不拥有 model/tool execution、Agent orchestration、business rule、LangGraph state 或 MCP tool schema。
 - React 不得获得 general shell/process execution。
 
 ## 结构与依赖
 
-- main.rs 只调用 library run entry；lib.rs 是唯一 composition root/command registration site。
-- command 是薄 IPC adapter；lifecycle/config write 放 services；stable policy/value 放 domain；OS/process/file/network implementation 放 infrastructure。
-- dependency direction 是 app -> commands -> services -> domain，以及 app -> infrastructure -> services::ports / domain。
-- domain 不依赖 Tauri、Tokio、filesystem、concrete Provider 或 Agent/business model。
+- `main.rs` 只调用 library run entry；`lib.rs` 是唯一 composition root、managed state 和 command registration site。
+- `agent_server/commands.rs` 是薄 IPC adapter；`agent_server/lifecycle.rs` 编排状态和单次启动；`launcher.rs`、`port.rs`、`readiness.rs`、`process_tree.rs` 分别封装固定命令、端口、HTTP readiness 和 Windows process-tree 清理；`types.rs` 定义安全 DTO/error。
+- 不恢复旧的 `commands/`、`services/`、`domain/`、`infrastructure/` 分层，除非未来新增 capability 的架构决策明确要求。
 
 ## IPC、state 与 async
 
@@ -25,19 +25,20 @@
 
 ## Process、permission 与 MCP
 
-- 只启动 audited program、validated cwd/argument；定义 readiness、deadline、stop、tree reaping 与 exit cleanup。
-- unknown start/stop/timeout 后先 query owner state，不 blind retry。
+- 只启动固定 `uv`、validated cwd/argument；定义 readiness、30 秒 deadline、内部 graceful/force cleanup、tree reaping 与 exit cleanup。
+- start 只在页面 bootstrap/retry 明确触发；并发 start 共享同一个 in-flight operation；不自动 restart，也没有公开 stop/restart/log command。
+- unknown start/timeout 后先 query owner state，不 blind retry；preferred port `2024` 被占用时只回退到 OS 分配的 loopback ephemeral port。
 - capability/permission 使用 least privilege；remote URL 不获得 local IPC。
-- official MCP config 只保存 connection data；不得维护 tool manifest/schema/approval list。
+- 当前 Tauri 不写 MCP config；Agent Server 通过自己的标准 MCP discovery 读取 Provider capability。不得维护 tool manifest/schema/approval list。
 - secret 使用 reviewed secure adapter，不写 source、static config、IPC error 或 log。
 
 ## 验证
 
-~~~powershell
+```powershell
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
 cargo check
-~~~
+```
 
-只报告实际结果；已知 mcp_command_tests startup failure 不得隐藏或由 cargo check 替代。
+只报告实际结果；当前 Rust 测试目标为 `agent_server_*` 与 `minimal_ipc_surface`，不再引用已删除的旧 MCP command test。

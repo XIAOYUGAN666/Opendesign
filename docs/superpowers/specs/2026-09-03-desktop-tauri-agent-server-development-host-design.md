@@ -216,9 +216,9 @@ failed ── user retry ──> starting
 Tauri 只在以下检查全部成立时返回 `ready`：
 
 1. CLI child 尚未退出。
-2. `GET /ok` 返回 JSON 且 `ok` 为 `true`。
-3. `GET /assistants/agent` 返回 JSON。
-4. 返回的 `assistant_id` 严格等于 `agent`。
+2. `GET /ok` 返回 JSON 且 `ok` 为 `true`，符合 LangGraph 官方 health check contract。
+
+`agent` 是 `langgraph.json` 中的 graph ID，Frontend 将它作为 LangGraph SDK 的 `assistantId` 使用；LangGraph Agent Server 的 `GET /assistants/{assistant_id}` 管理 API 要求 UUID assistant ID，因此 `GET /assistants/agent` 会返回 422，不能作为本地开发态 readiness probe。readiness 不执行 graph/model run，不创建 assistant，也不静默 adoption 外部服务。
 
 Readiness deadline 固定为 30 秒。超时后必须先终止本次 process tree，再发布 `failed/readinessTimeout`；不得留下未知后台进程。
 
@@ -406,7 +406,7 @@ apps/desktop/src-tauri/
 | `types.rs` | connection、snapshot、category 和 safe error DTO |
 | `port.rs` | preferred/fallback loopback port selection |
 | `launcher.rs` | environment preflight、development command、spawn 和 terminal log wiring |
-| `readiness.rs` | `/ok` 与 assistant identity validation |
+| `readiness.rs` | LangGraph 官方 `/ok` health validation |
 | `process_tree.rs` | Windows Job Object 与 child cleanup |
 | `lifecycle.rs` | state machine、generation、operation gate、event 和 exit monitor |
 | `lib.rs` | managed state、command registration、window application 和 exit hook |
@@ -523,8 +523,8 @@ apps/desktop/src/hooks/use-agent-server-lifecycle.ts
 
 `agent_server_readiness.rs`：
 
-- `/ok` 成功且 assistant identity 正确才 ready；
-- invalid JSON、错误 status、错误 assistant ID、timeout 和 early exit；
+- `/ok` 成功才 ready；
+- invalid JSON、错误 status、错误 health body、timeout 和 early exit；
 - 只访问选定的 loopback address。
 
 `agent_server_lifecycle.rs`：
@@ -647,7 +647,7 @@ docs/development/troubleshooting.md
 5. Launcher 使用 hot-reload `langgraph dev`，不含 `--no-reload`。
 6. Tauri 首选 2024、冲突时使用其他空闲端口，并把实际 URL 交给 Frontend。
 7. 端口上已有服务不会被 adoption 或 stop。
-8. Agent Server 只有在双重 readiness 与 identity verification 后才进入 `ready`。
+8. Agent Server 只有在 CLI child 存活且通过官方 `/ok` health contract 后才进入 `ready`。
 9. 意外退出不会自动重启；用户 retry 可恢复。
 10. Desktop 退出时清理 Tauri-owned process tree。
 11. 技术日志只在开发终端出现；IPC error 不泄露敏感 boundary data。
@@ -677,7 +677,7 @@ docs/development/troubleshooting.md
 
 ### 15.5 固定端口失败或自动 adoption
 
-拒绝原因：当前 LangGraph CLI 支持其他端口，Frontend 也可消费实际 URL；自动 fallback 更适合开发态。仅用 `/ok` 和 `assistant_id` 无法证明已有服务属于当前 Desktop，不应静默 adoption。
+拒绝原因：当前 LangGraph CLI 支持其他端口，Frontend 也可消费实际 URL；自动 fallback 更适合开发态。`GET /assistants/{assistant_id}` 要求 UUID，不能用 graph ID `agent` 做 identity probe；本轮通过保留端口、固定启动 child、loopback 限制和不 adoption 外部服务来界定 ownership。
 
 ### 15.6 禁用 hot reload
 

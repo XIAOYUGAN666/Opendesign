@@ -35,7 +35,7 @@ OpenDesign 是面向工程垂直领域的本地优先智能体工作台，将工
 ## 仓库级边界
 
 - Desktop Frontend 拥有用户意图、UI composition、assistant presentation 与 approval/resume submission；经窄、typed、runtime-validated IPC 与 Tauri 通信，经支持的 LangGraph SDK/HTTP 与 Agent Server 通信。不得执行 model/tool、监督 process、直接访问工程软件或复制权威 Agent state。
-- Tauri Core 拥有 Windows/webview permission，以及已批准 local Agent/Provider lifecycle、readiness、log、control token 与已校验 MCP config write；不拥有 model reasoning、Agent orchestration、工程 workflow 或 Provider tool schema。
+- Tauri Core 当前只拥有 Windows/webview permission，以及开发态 `apps/backend/agent-server` 的固定启动、loopback port、readiness、日志脱敏、生命周期状态和退出清理；本轮不管理 `apps/backend/mcp-providers`，也不写 MCP config、持有 control token 或暴露通用 process API。目标架构中的 Provider/api-server lifecycle 仍是未来能力，不代表当前实现；不拥有 model reasoning、Agent orchestration、工程 workflow 或 Provider tool schema。
 - Agent Server 拥有 LangGraph graph、model run、Runtime Context、thread、checkpoint、middleware、tool selection 与 interrupt/resume；通过已校验标准 MCP config discovery Provider capability；不 import Provider package，也不管理 Provider process。
 - MCP Provider 适配一个真实工程软件 API，拥有 typed tool contract、validation、risk annotation、session 与外部软件 error；不拥有 Agent orchestration、产品数据、UI state 或 Desktop 管理的 process lifecycle。
 - deployable unit 之间只用明确 Tauri IPC、LangGraph SDK/HTTP 或标准 MCP contract 通信；不得用 cross-project import、共享 runtime state、重复 schema 或直接访问私有 file 替代。

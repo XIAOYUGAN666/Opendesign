@@ -1,6 +1,7 @@
 import {
   type AgentServerConnection,
   type AgentServerLifecycleClient,
+  type AgentServerLifecycleClientSnapshot,
   type AgentServerLifecycleSnapshot,
   parseAgentServerConnection,
 } from "@/lib/agent-server/agent-server-contract";
@@ -49,15 +50,14 @@ export function createE2eAgentServerLifecycleClient(
   let snapshot: AgentServerLifecycleSnapshot =
     readinessDelayMs > 0 ? { phase: "starting" } : ready;
   const listeners = new Set<
-    (nextSnapshot: AgentServerLifecycleSnapshot) => void
+    (nextSnapshot: AgentServerLifecycleClientSnapshot) => void
   >();
-  const readinessTimer =
-    readinessDelayMs > 0
-      ? window.setTimeout(() => {
-          snapshot = ready;
-          for (const listener of listeners) listener(ready);
-        }, readinessDelayMs)
-      : undefined;
+  if (readinessDelayMs > 0) {
+    window.setTimeout(() => {
+      snapshot = ready;
+      for (const listener of listeners) listener(ready);
+    }, readinessDelayMs);
+  }
 
   return {
     async start() {
@@ -66,12 +66,6 @@ export function createE2eAgentServerLifecycleClient(
 
     async getStatus() {
       return snapshot;
-    },
-
-    async stop() {
-      if (readinessTimer !== undefined) window.clearTimeout(readinessTimer);
-      // Playwright owns the fixture process group and will terminate it after
-      // the suite. There is no local process for this browser seam to stop.
     },
 
     async subscribe(listener) {

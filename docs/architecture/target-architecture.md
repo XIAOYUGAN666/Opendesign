@@ -2,7 +2,7 @@
 
 状态：已接受的目标形态；不表示所有目录或能力已经实现。
 
-最后复核：2026-09-03
+最后复核：2026-09-04
 
 ## 文档职责
 
@@ -10,10 +10,12 @@
 
 ## 目标运行单元
 
+以下是目标 ownership，不是当前实现清单。当前 Desktop 只让 Tauri 管理开发态 `apps/backend/agent-server`；`apps/backend/mcp-providers` 的 lifecycle 仍暂缓，Provider 目录和 Agent Server 的 MCP discovery 不因本轮清理而删除。
+
 | 单元 | 目标职责 | 明确不负责 |
 | --- | --- | --- |
 | Desktop Frontend（Next.js App Router static export） | 用户意图输入、UI composition、assistant-ui 呈现、模型/connector 状态展示、HITL resume 提交 | model/tool execution、Agent state、业务规则、Provider process、Next server runtime |
-| Tauri Core | window/local permission、Agent/Provider/api-server process lifecycle、readiness、port、log、官方 MCP config write | Agent orchestration、业务规则、MCP tool schema |
+| Tauri Core | window/local permission、（目标）Agent/Provider/api-server process lifecycle、readiness、port、log、官方 MCP config write | Agent orchestration、业务规则、MCP tool schema |
 | api-server（FastAPI） | OpenDesign business data、database ORM/CRUD、business rule、authentication/authorization、cache、rate limit、async task、admin | LangGraph stream、Agent checkpoint、MCP tool execution、Provider lifecycle |
 | agent-server（LangGraph） | Deep Agents composition、model call、Runtime Context、thread/run/checkpoint、HITL、MCP runtime discovery | business database/CRUD、Provider process lifecycle |
 | mcp-providers（FastMCP） | 真实工程软件 API adapter、typed tool/resource/prompt、validation、session、risk annotation、software error | Agent orchestration、OpenDesign business data、user authentication、process policy |

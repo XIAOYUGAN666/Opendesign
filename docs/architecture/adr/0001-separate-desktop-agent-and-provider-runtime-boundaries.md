@@ -43,3 +43,7 @@ OpenDesign 同时处理 UI、本地进程、Agent 状态和外部工程软件。
 ## Status
 
 Accepted — 2026-08-28
+
+## 当前实现范围（2026-09-03）
+
+本轮 Desktop 清理落实了该决策的边界，但只实现了开发态 `apps/backend/agent-server` 的 Tauri host：固定启动、loopback readiness、bounded 脱敏日志、生命周期状态和退出时 process-tree cleanup。`apps/backend/mcp-providers` 的 Provider lifecycle 暂缓，Provider package 保留并继续由 Agent Server 通过标准 MCP discovery 使用；本节不修改长期 ownership，也不表示 Provider lifecycle 已永久移出 Tauri 目标。

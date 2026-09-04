@@ -16,7 +16,6 @@ const createStubLifecycleClient = (): AgentServerLifecycleClient => ({
     assistantId: "agent",
   }),
   getStatus: async () => ({ phase: "stopped" }),
-  stop: async () => undefined,
   subscribe: async () => jest.fn(),
 });
 

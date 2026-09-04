@@ -5,7 +5,7 @@
 ## 责任与边界
 
 - Next.js App Router Frontend 负责用户意图、页面组合、assistant-ui 呈现以及 approval/resume submission；不执行 model/tool、不复制 Agent state、不管理 Provider process，也不直接访问工程软件。
-- Tauri Core 负责窗口权限、已批准的本地 Agent/Provider lifecycle、readiness、log、control token 和经过校验的 MCP config write。
+- Tauri Core 当前只负责窗口权限，以及开发态 `apps/backend/agent-server` 的固定启动、loopback readiness、脱敏日志、生命周期状态和退出清理；本轮暂不管理 `apps/backend/mcp-providers`，不写 MCP config、不持有 control token，也不提供通用 process API。Provider/api-server lifecycle 仍属于目标架构中的后续能力。
 - Agent Server 负责 LangGraph graph、model run、Runtime Context、thread、checkpoint、middleware、tool selection 与 interrupt/resume。
 - MCP Provider 负责单个工程软件 API 的 typed tool contract、validation、session、risk annotation 和外部软件 error。
 - deployable unit 之间只使用 typed Tauri IPC、LangGraph SDK/HTTP 或标准 MCP contract；不得使用跨项目 import、私有文件通信或重复权威 state。

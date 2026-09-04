@@ -1,6 +1,6 @@
 # 当前架构
 
-最后核实：2026-09-03
+最后核实：2026-09-04
 
 OpenDesign 是由 Desktop Host、Agent Server 与 MCP Providers 协作的本地多进程系统。本页只记录当前职责与通信边界；产品边界见 [产品](../product.md)，长期演进见 [目标架构](target-architecture.md)。
 
@@ -9,7 +9,7 @@ OpenDesign 是由 Desktop Host、Agent Server 与 MCP Providers 协作的本地�
 | 单元 | 拥有 | 不拥有 |
 | --- | --- | --- |
 | Next.js Desktop Frontend | 用户意图、App Router/UI composition、assistant-ui presentation、主题与安全 submission | model/tool 执行、LangGraph state、Provider process、工程软件 state |
-| Tauri Core | Windows/webview permission、已批准 local process lifecycle、readiness、log、control token、MCP config write | Agent orchestration、checkpoint、tool schema、工程 workflow |
+| Tauri Core | Windows/webview permission、开发态 Agent Server process lifecycle、loopback readiness、bounded 脱敏 log、退出清理 | Provider/api-server lifecycle、control token、MCP config、Agent orchestration、checkpoint、tool schema、工程 workflow |
 | Agent Server | LangGraph graph、model run、Runtime Context、thread/checkpoint、middleware、tool selection、interrupt/resume | Provider package/process lifecycle、Desktop UI |
 | MCP Provider | 单个工程软件 API 的 typed tool contract、validation、session、risk annotation 与外部软件 error | Agent orchestration、业务数据、Desktop state、应用 lifecycle |
 
@@ -29,11 +29,13 @@ Tauri v2
                   └─ ArtifactHeader + ArtifactEmpty
 
 MyAssistant ── LangGraph SDK/HTTP ──> Agent Server
-Tauri typed lifecycle IPC ──> local Agent Server process
+Tauri typed lifecycle IPC ──> local development Agent Server process
 Agent Server ── standard MCP ──> Provider
 ```
 
 `(chat)` 是 Route Group，`@artifact` 是 Parallel Route slot；它们只组织 composition，不改变公开 `/` URL。`src/app` 只保存 layouts、pages、global CSS 和就近 tests，其他应用代码位于 `src/components`、`src/hooks`、`src/lib` 和 `src/stories`。
+
+开发态 bootstrap 顺序是：Frontend 订阅 lifecycle event → 查询状态 → 仅在 `stopped` 时调用 `start_agent_server` → Tauri 启动 `apps/backend/agent-server` 的固定 `uv run langgraph dev` → 优先 `127.0.0.1:2024`、冲突时回退 ephemeral port → 按 LangGraph 官方 health contract 探测 `/ok` 的 `{ "ok": true }` → 返回校验过的 connection（固定 assistant ID `agent`）。当前 Tauri 不启动或停止 `apps/backend/mcp-providers`。
 
 ## Frontend 与 lifecycle boundary
 
@@ -45,14 +47,14 @@ Agent Server ── standard MCP ──> Provider
 
 - assistant-ui/React：message、composer、attachment 和 run presentation。
 - Agent Server/LangGraph：thread、run、checkpoint、Runtime Context、model call、tool registry、interrupt/resume。
-- Tauri：child process、readiness、port、log、stop signal、control token 与 local config path。
+- Tauri：开发态 Agent Server child process、readiness、port、bounded 脱敏 log、内部 graceful/force cleanup 与退出清理。
 - Provider：工程软件 session、tool contract、adapter state 与真实软件 error。
 
 错误由实际 owner 表达并转换为安全边界 DTO。不得泄露 secret、raw command、environment value、control token 或不必要 local path；timeout、disconnect 或 unknown result 后向 owner 重新查询。
 
 ## 当前 MCP 链
 
-Tauri 将已校验 loopback endpoint 以官方 `mcpServers` 结构写入 Agent Server `.mcp.json`。Agent Server 通过 `langchain-mcp-adapters` 在 runtime 发现工具；Provider 以 FastMCP/Pydantic 声明 schema、description、annotation 和软件 error。当前只有 Dlubal RFEM Provider；自动测试验证 contract/guardrail，不构成真实 RFEM E2E。
+Agent Server 通过 `langchain-mcp-adapters` 在 runtime 发现工具；Provider 以 FastMCP/Pydantic 声明 schema、description、annotation 和软件 error。当前 Tauri 不写 MCP config，也不管理 Provider process；当前只有 Dlubal RFEM Provider，自动测试验证 contract/guardrail，不构成真实 RFEM E2E。
 
 ## 已知缺口
 

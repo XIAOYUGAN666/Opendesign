@@ -1,6 +1,6 @@
 # Desktop 当前架构
 
-最后核实：2026-09-03
+最后核实：2026-09-04
 
 本文只记录 `apps/desktop` 当前代码、配置和可执行验证。跨 deployable unit 的职责见仓库 [架构总览](../../../docs/architecture/overview.md)，长期演进方向见 [目标架构](../../../docs/architecture/target-architecture.md)。
 
@@ -19,10 +19,12 @@ Tauri v2
                   └─ ArtifactHeader + ArtifactEmpty
 
 MyAssistant ── LangGraph SDK/HTTP ──> Agent Server
-Tauri IPC ── lifecycle client/hook ──> local Agent Server process
+Tauri IPC ── lifecycle client/hook ──> local development Agent Server process
 ```
 
 `next.config.mjs` 使用 `output: "export"` 与 `images.unoptimized: true`。Tauri development URL 是 `http://localhost:3000`，production `frontendDist` 是 `../out`；当前不运行 Next Node server，因此不使用依赖服务器 runtime 的 route handler、server action、middleware 或运行时图片优化。
+
+开发态首次页面 bootstrap 先订阅 `opendesign://agent-server-lifecycle`，再查询状态；只有得到 `stopped` 才调用 `start_agent_server`。Tauri 固定启动 `apps/backend/agent-server` 的 `uv run langgraph dev`，优先 loopback port `2024`，被占用时回退到 OS 分配的 loopback ephemeral port，并按 LangGraph 官方 health contract 等待 `/ok` 返回 `{ "ok": true }` 后把校验过的 URL/固定 `agent` assistant ID 交给 `MyAssistant`。
 
 ## App Router 组合
 
@@ -34,18 +36,20 @@ Tauri IPC ── lifecycle client/hook ──> local Agent Server process
 
 ## 所有权
 
-| 单元                | 当前拥有                                                                                           | 明确不拥有                                              |
-| ------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| Next/React Frontend | 用户输入、页面组合、assistant-ui presentation、主题和安全的 retry submission                       | model/tool 执行、LangGraph 权威 state、Provider process |
-| Tauri Core          | window permission、Agent Server process/readiness/log、typed lifecycle IPC、control token          | Agent orchestration、checkpoint、tool schema、业务规则  |
-| Agent Server        | graph、model run、Runtime Context、thread/checkpoint、middleware、tool selection、interrupt/resume | Provider package/process lifecycle、Desktop UI          |
-| MCP Provider        | 工程软件 API adapter、typed tool contract、validation、session、risk annotation、外部软件 error    | Agent orchestration、Desktop state、应用 lifecycle      |
+| 单元                | 当前拥有                                                                                           | 明确不拥有                                                                            |
+| ------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Next/React Frontend | 用户输入、页面组合、assistant-ui presentation、主题和安全的 retry submission                       | model/tool 执行、LangGraph 权威 state、Provider process                               |
+| Tauri Core          | window permission、开发态 Agent Server process/readiness/log、typed lifecycle IPC、退出清理        | Provider/api-server lifecycle、Agent orchestration、checkpoint、tool schema、业务规则 |
+| Agent Server        | graph、model run、Runtime Context、thread/checkpoint、middleware、tool selection、interrupt/resume | Provider package/process lifecycle、Desktop UI                                        |
+| MCP Provider        | 工程软件 API adapter、typed tool contract、validation、session、risk annotation、外部软件 error    | Agent orchestration、Desktop state、应用 lifecycle                                    |
 
 跨单元只使用 runtime-validated Tauri IPC、LangGraph SDK/HTTP 和标准 MCP；Frontend 不保存远端消息/checkpoint 的第二权威副本。
 
 ## Lifecycle boundary
 
-`src/lib/agent-server/agent-server-lifecycle.ts` 是 Tauri typed adapter 与 E2E selection 的窄边界，保留 `start/getStatus/stop/subscribe` command/event contract，并对 response/event 做 runtime validation。`src/hooks/use-agent-server-lifecycle.ts` 将选择、启动、等待 ready、失败和 retry 转为页面可呈现状态；它不拥有 process supervision，也不复制 Agent Server state。production connection 由 Tauri 校验后作为 props 传给 `MyAssistant`，Playwright 才能使用显式 loopback seam。
+`src/lib/agent-server/agent-server-lifecycle.ts` 是 Tauri typed adapter 与 E2E selection 的窄边界，只保留 `start/getStatus/subscribe` command/event contract，并对 response/event 做 runtime validation。`src/hooks/use-agent-server-lifecycle.ts` 将选择、启动、等待 ready、失败和 retry 转为页面可呈现状态；它不拥有 process supervision，也不复制 Agent Server state。production connection 由 Tauri 校验后作为 props 传给 `MyAssistant`，Playwright 才能使用显式 loopback seam。
+
+当前 Tauri 不管理 `apps/backend/mcp-providers`，也不写 MCP config、持有 control token 或公开 stop/restart/log command；Provider lifecycle 仍是目标架构中的后续能力。
 
 ## assistant-ui 与产品区域
 

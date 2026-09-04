@@ -38,3 +38,7 @@
 ## Status
 
 Accepted — 2026-08-28
+
+## 当前实现范围（2026-09-03）
+
+本轮 Desktop 清理暂不由 Tauri 写入 MCP config，也不由 Tauri 管理 Provider process。Agent Server 自己读取并验证标准 MCP configuration，继续在 runtime 发现 Provider schema；本节是当前落地范围，不改变“Provider 是 schema authority、Agent Server 负责 discovery”的长期决策。

@@ -1,20 +1,29 @@
 export type AgentServerConnection = {
   readonly agentServerUrl: string;
-  readonly assistantId: string;
+  readonly assistantId: "agent";
 };
 
-export type AgentServerErrorCategory =
-  | "invalidLauncherConfig"
+export type AgentServerPublicErrorCategory =
+  | "developmentEnvironmentUnavailable"
+  | "portAllocationFailed"
   | "spawnFailed"
   | "readinessTimeout"
-  | "serverExited"
-  | "shutdownFailed";
+  | "serverExited";
+
+export type AgentServerErrorCategory = AgentServerPublicErrorCategory;
 
 export type AgentServerPublicError = {
-  readonly category: AgentServerErrorCategory;
-  readonly message: string;
+  readonly category: AgentServerPublicErrorCategory;
   readonly retryable: boolean;
 };
+
+export type AgentServerContractViolation = {
+  readonly category: "contractViolation";
+  readonly retryable: true;
+};
+
+export type AgentServerClientError =
+  AgentServerPublicError | AgentServerContractViolation;
 
 export type AgentServerLifecycleSnapshot =
   | { readonly phase: "stopped" }
@@ -23,25 +32,25 @@ export type AgentServerLifecycleSnapshot =
   | { readonly phase: "ready"; readonly connection: AgentServerConnection }
   | { readonly phase: "failed"; readonly error: AgentServerPublicError };
 
+export type AgentServerLifecycleClientSnapshot =
+  | Exclude<AgentServerLifecycleSnapshot, { readonly phase: "failed" }>
+  | { readonly phase: "failed"; readonly error: AgentServerClientError };
+
 export type AgentServerLifecycleClient = {
   start(): Promise<AgentServerConnection>;
   getStatus(): Promise<AgentServerLifecycleSnapshot>;
-  stop(): Promise<void>;
   subscribe(
-    listener: (snapshot: AgentServerLifecycleSnapshot) => void,
+    listener: (snapshot: AgentServerLifecycleClientSnapshot) => void,
   ): Promise<() => void>;
 };
 
-const ASSISTANT_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
-const LOOPBACK_HTTP_URL_PATTERN =
-  /^http:\/\/(?:127\.0\.0\.1|localhost):([1-9][0-9]{0,4})$/;
-const ERROR_CATEGORIES = [
-  "invalidLauncherConfig",
+const ERROR_CATEGORIES: readonly AgentServerPublicErrorCategory[] = [
+  "developmentEnvironmentUnavailable",
+  "portAllocationFailed",
   "spawnFailed",
   "readinessTimeout",
   "serverExited",
-  "shutdownFailed",
-] as const;
+];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -58,11 +67,17 @@ function hasExactKeys(
   );
 }
 
-function isErrorCategory(value: unknown): value is AgentServerErrorCategory {
+function isErrorCategory(
+  value: unknown,
+): value is AgentServerPublicErrorCategory {
   return (
     typeof value === "string" &&
     ERROR_CATEGORIES.some((category) => category === value)
   );
+}
+
+function retryableForCategory(category: AgentServerPublicErrorCategory) {
+  return category !== "developmentEnvironmentUnavailable";
 }
 
 function isSafeLoopbackHttpUrl(value: unknown): value is string {
@@ -70,23 +85,8 @@ function isSafeLoopbackHttpUrl(value: unknown): value is string {
     return false;
   }
 
-  const match = LOOPBACK_HTTP_URL_PATTERN.exec(value);
+  const match = /^http:\/\/127\.0\.0\.1:([1-9][0-9]{0,4})$/.exec(value);
   return match !== null && Number(match[1]) <= 65_535;
-}
-
-function isSafePublicMessage(value: unknown): value is string {
-  if (typeof value !== "string" || value.length === 0 || value.length > 512) {
-    return false;
-  }
-
-  for (let index = 0; index < value.length; index += 1) {
-    const codeUnit = value.charCodeAt(index);
-    if (codeUnit <= 0x1f || codeUnit === 0x7f) {
-      return false;
-    }
-  }
-
-  return true;
 }
 
 export function parseAgentServerConnection(
@@ -96,15 +96,14 @@ export function parseAgentServerConnection(
     !isRecord(value) ||
     !hasExactKeys(value, ["agentServerUrl", "assistantId"]) ||
     !isSafeLoopbackHttpUrl(value.agentServerUrl) ||
-    typeof value.assistantId !== "string" ||
-    !ASSISTANT_ID_PATTERN.test(value.assistantId)
+    value.assistantId !== "agent"
   ) {
     throw new Error("Invalid Agent Server connection");
   }
 
   return {
     agentServerUrl: value.agentServerUrl,
-    assistantId: value.assistantId,
+    assistantId: "agent",
   };
 }
 
@@ -113,17 +112,16 @@ export function parseAgentServerPublicError(
 ): AgentServerPublicError {
   if (
     !isRecord(value) ||
-    !hasExactKeys(value, ["category", "message", "retryable"]) ||
+    !hasExactKeys(value, ["category", "retryable"]) ||
     !isErrorCategory(value.category) ||
-    !isSafePublicMessage(value.message) ||
-    typeof value.retryable !== "boolean"
+    typeof value.retryable !== "boolean" ||
+    value.retryable !== retryableForCategory(value.category)
   ) {
     throw new Error("Invalid Agent Server public error");
   }
 
   return {
     category: value.category,
-    message: value.message,
     retryable: value.retryable,
   };
 }

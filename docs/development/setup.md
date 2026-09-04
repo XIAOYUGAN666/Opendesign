@@ -1,8 +1,8 @@
 # 开发环境
 
-最后核实：2026-09-03
+最后核实：2026-09-04
 
-命令假定在 Windows PowerShell 中执行。Desktop 默认由 Tauri 启动 Next dev 和本地 Agent Server；只有独立诊断时才手工启动后端。
+命令假定在 Windows PowerShell 中执行。Desktop 默认由 Tauri 启动 Next dev 和开发态 `apps/backend/agent-server`；只有独立诊断时才手工启动后端。`apps/backend/mcp-providers` 本轮不由 Tauri 启动或管理。
 
 ## 前置条件
 
@@ -32,14 +32,7 @@ cd apps\backend\agent-server
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-Tauri 的 `apps/desktop/src-tauri/.env` 只保存 launcher protocol 所需 host、port、assistant ID 与 readiness timeout：
-
-```powershell
-cd apps\desktop\src-tauri
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-```
-
-Frontend 不读取 model credential。生产 Agent Server URL 与 assistant ID 由 Tauri runtime validation 后作为 props 传给 `MyAssistant`；`NEXT_PUBLIC_OPENDESIGN_E2E*` 只由 Playwright test seam 使用。
+Tauri 当前不读取 launcher `.env`，也不从环境变量接受任意 command、host、port 或 assistant ID。固定开发命令、cwd、loopback host、assistant ID 与 readiness policy 由 Rust source 管理；Frontend 不读取 model credential。生产 Agent Server URL 与 assistant ID 由 Tauri runtime validation 后作为 props 传给 `MyAssistant`；`NEXT_PUBLIC_OPENDESIGN_E2E*` 只由 Playwright test seam 使用。
 
 ## 启动 Desktop
 
@@ -48,7 +41,7 @@ cd (git rev-parse --show-toplevel)\apps\desktop
 pnpm run tauri dev
 ```
 
-Tauri `beforeDevCommand` 在 `http://localhost:3000` 启动 Next dev。启动顺序是 client hydration、lifecycle client selection、subscribe/status/start、readiness validation，然后创建 assistant-ui runtime。退出时由 Tauri 清理其拥有的 Agent Server process tree。
+Tauri `beforeDevCommand` 在 `http://localhost:3000` 启动 Next dev。启动顺序是 client hydration、lifecycle client selection、subscribe/status/start、readiness validation，然后创建 assistant-ui runtime。Tauri 优先为 Agent Server 保留 `127.0.0.1:2024`，端口冲突时回退到 OS 分配的 loopback ephemeral port。退出时由 Tauri 清理其拥有的 Agent Server process tree。
 
 生产构建：
 
@@ -74,7 +67,7 @@ pnpm run dev
 
 ```powershell
 cd apps\backend\agent-server
-uv run langgraph dev --no-browser --host 127.0.0.1 --port 2024
+uv run langgraph dev --config langgraph.json --no-browser --host 127.0.0.1 --port 2024
 ```
 
 探测 readiness：

@@ -1,6 +1,6 @@
 # 当前状态
 
-最后核实：2026-09-03
+最后核实：2026-09-04
 
 本页只描述当前代码、配置和实际验证结果。目标架构、设计稿、Spec/Plan、deterministic fixture 与一次性 smoke 不能替代当前证据。
 
@@ -21,7 +21,7 @@
 | Root Layout 与全局导航 | 已实现并接通 | `src/app/layout.tsx`、`src/components/app/`、Jest | 主导航当前只有 Chat 入口 |
 | Chat nested/parallel layout | 已实现并接通 | `(chat)/layout.tsx`、conversation/artifact tests | 产物仍是 Empty 占位 |
 | assistant-ui LangGraph runtime | 已实现并接通 | `src/components/MyAssistant.tsx`、component tests | connection 只来自 Tauri validated props；首阶段单 Thread surface |
-| Agent Server lifecycle | 已实现并接通 | `src/hooks/use-agent-server-lifecycle.ts`、`src/lib/agent-server/`、Jest/pytest | production packaged sidecar 未实现 |
+| Agent Server lifecycle | 已实现并接通 | `apps/desktop/src-tauri/src/agent_server/`、`src/hooks/use-agent-server-lifecycle.ts`、Jest/Rust tests | 仅支持开发态 `uv run langgraph dev`；production packaged sidecar 未实现 |
 | 确定性流式、取消与再次发送 | 已实现但未接通 | `tests/e2e/chat.spec.ts`（本轮 1 条行为用例通过）、deterministic fixture | 仅验证确定性 LangGraph fixture；不等同于真实 model/Tauri smoke |
 | Light/Dark/System theme | 已实现并接通 | `theme-provider.tsx`、`mode-toggle.tsx`、Jest；浏览器持久化由 E2E 覆盖 | 无设置页或跨窗口同步 |
 | 对话/产物 Resizable | 已实现并接通 | shadcn `Resizable`、route tests | 只有基础 pointer/keyboard resize，无业务产物数据 |
@@ -30,8 +30,8 @@
 | 前端恢复桥接 | 未实现 | 当前没有私有 hydrate/reload bridge | lifecycle retry 不自动重发消息 |
 | 自定义 Message/Composer | 未实现 | 当前直接使用官方 Thread | 后续先查对应官方 Element/extension point |
 | Tool/approval 产品 UI | 未实现 | Agent backend 有 middleware/tests | Desktop 尚未完成产品呈现与 resume flow |
-| Runtime MCP discovery | 部分实现 | Agent tests、Tauri config validation | 当前 Chat 未验证完整 tool UI |
-| RFEM Provider | 已实现但未接通 | Provider contract tests、Tauri registry | 无真实 RFEM E2E |
+| Runtime MCP discovery | 部分实现 | Agent tests、Agent Server configuration | 当前 Tauri 不管理 Provider process、不写 MCP config；Chat 未验证完整 tool UI |
+| RFEM Provider | 已实现但未接通 | `apps/backend/mcp-providers/` contract tests | 本轮 Tauri 不管理 Provider process；无真实 RFEM E2E |
 | Windows production packaging | 未实现 | 当前无 installer evidence | sidecar、update、migration、recovery 未实现 |
 | Business API | 未实现 | 无 `apps/backend/api-server` | 无 business database/auth/service boundary |
 
@@ -43,6 +43,6 @@ Desktop Frontend 使用 Next.js App Router static export、Jest、Storybook `@st
 
 ## 验证限制
 
-本轮已执行并记录：Desktop `format:check`、`lint`、`typecheck`、全量 Jest（19 suites / 48 tests）、Next static build、Storybook build 均通过；Agent Server 全量 pytest 为 233 passed / 4 skipped；Tauri `cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo check` 通过，`cargo test` 的 43 个已启动用例通过，但 `mcp_command_tests.exe` 在 Windows 进程启动阶段以 `0xc0000139 / STATUS_ENTRYPOINT_NOT_FOUND` 退出。Playwright 3 条用例中 2 条通过，真实 `public/` 资源用例因用户尚未放入资源而明确失败；文档检查器及其 20 条回归测试通过。真实 model credential、Tauri WebView、RFEM instance 和 production installer smoke 未验证。
+本轮实际执行：Desktop `format:check`、`lint`、`typecheck`、全量 Jest（19 suites / 53 tests）、Next static build、Storybook build 均通过；Tauri `cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test --all-targets --no-fail-fast`（14 个库测试 + 6 个集成测试）和 `cargo check` 均通过；文档检查器及其 20 条回归测试通过，`graphify update .` 完成。Playwright 3 条用例中 2 条通过，真实 `public/` 资源用例因用户尚未放入资源而明确失败。真实 `pnpm run tauri dev` smoke 已启动 Agent Server 并确认 `http://127.0.0.1:2024/ok` 返回 200，退出后无残留监听；LangGraph CLI 输出了当前 `langgraph-api 0.10.0` EOL/升级提示。Agent Server backend 全量 pytest、真实 model credential、完整 Tauri WebView 对话、RFEM instance 和 production installer smoke 未在本轮重复/验证。
 
 详见 [当前架构](architecture/overview.md)、[开发环境](development/setup.md)、[测试](development/testing.md) 和 [Desktop 架构](../apps/desktop/docs/architecture.md)。

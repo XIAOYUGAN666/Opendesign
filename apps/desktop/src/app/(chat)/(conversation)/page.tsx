@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { MyAssistant } from "@/components/MyAssistant";
 import { Spinner } from "@/components/ui/spinner";
 import { useAgentServerLifecycle } from "@/hooks/use-agent-server-lifecycle";
+import type { AgentServerClientError } from "@/lib/agent-server/agent-server-contract";
 
 const STATUS_MESSAGES = {
   selectingClient: "正在初始化桌面连接…",
@@ -12,6 +13,16 @@ const STATUS_MESSAGES = {
   startingAgentServer: "正在启动 Agent Server…",
   waitingForReadiness: "正在等待 Agent Server 就绪…",
 } as const;
+
+const ERROR_MESSAGES = {
+  developmentEnvironmentUnavailable:
+    "Agent Server 开发环境不可用。请完成开发环境配置后重新启动 OpenDesign。",
+  portAllocationFailed: "无法为 Agent Server 分配本地端口。",
+  spawnFailed: "Agent Server 启动失败。",
+  readinessTimeout: "等待 Agent Server 就绪超时。",
+  serverExited: "Agent Server 已意外退出。",
+  contractViolation: "Desktop 收到了无效的 Agent Server lifecycle 响应。",
+} satisfies Record<AgentServerClientError["category"], string>;
 
 export default function ConversationPage() {
   const { state, retry } = useAgentServerLifecycle();
@@ -31,7 +42,9 @@ export default function ConversationPage() {
     return (
       <div className="grid h-full place-items-center p-6">
         <Alert className="max-w-md" variant="destructive">
-          <AlertDescription>{state.error.message}</AlertDescription>
+          <AlertDescription>
+            {ERROR_MESSAGES[state.error.category]}
+          </AlertDescription>
           {state.error.retryable ? (
             <Button
               className="mt-2"

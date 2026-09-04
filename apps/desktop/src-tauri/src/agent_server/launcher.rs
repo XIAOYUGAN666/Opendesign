@@ -1,0 +1,399 @@
+use std::{
+    ffi::{OsStr, OsString},
+    net::SocketAddr,
+    path::{Path, PathBuf},
+    process::Stdio,
+    time::Duration,
+};
+
+use tokio::{
+    io::{AsyncBufReadExt, AsyncRead, BufReader},
+    process::{Child, Command},
+};
+
+use super::{process_tree::ProcessTreeGuard, types::AgentServerInternalError, AgentServerFuture};
+
+const PREFLIGHT_TIMEOUT: Duration = Duration::from_secs(5);
+const MAX_LOG_PAYLOAD_BYTES: usize = 4096;
+const SENSITIVE_LOG_MARKERS: [&str; 8] = [
+    "authorization",
+    "bearer ",
+    "api_key",
+    "api-key",
+    "apikey",
+    "password",
+    "secret",
+    "token",
+];
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentServerCommand {
+    pub program: &'static str,
+    pub args: Vec<String>,
+    pub cwd: PathBuf,
+}
+
+pub fn development_agent_server_command(port: u16) -> AgentServerCommand {
+    AgentServerCommand {
+        program: "uv",
+        args: [
+            "run",
+            "langgraph",
+            "dev",
+            "--config",
+            "langgraph.json",
+            "--no-browser",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            &port.to_string(),
+        ]
+        .into_iter()
+        .map(str::to_string)
+        .collect(),
+        cwd: default_agent_server_cwd(),
+    }
+}
+
+fn default_agent_server_cwd() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .join("..")
+        .join("apps")
+        .join("backend")
+        .join("agent-server")
+}
+
+pub(crate) trait AgentServerChild: Send + 'static {
+    fn pid(&self) -> u32;
+    fn has_exited(&mut self) -> AgentServerFuture<'_, Result<bool, AgentServerInternalError>>;
+    fn request_graceful_shutdown(
+        &mut self,
+    ) -> AgentServerFuture<'_, Result<(), AgentServerInternalError>>;
+    fn force_shutdown(&mut self) -> AgentServerFuture<'_, Result<(), AgentServerInternalError>>;
+}
+
+pub(crate) trait AgentServerLauncher: Send + Sync + 'static {
+    fn preflight(&self) -> AgentServerFuture<'_, Result<(), AgentServerInternalError>>;
+    fn spawn(
+        &self,
+        address: SocketAddr,
+    ) -> AgentServerFuture<'_, Result<Box<dyn AgentServerChild>, AgentServerInternalError>>;
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct DevelopmentAgentServerLauncher;
+
+impl AgentServerLauncher for DevelopmentAgentServerLauncher {
+    fn preflight(&self) -> AgentServerFuture<'_, Result<(), AgentServerInternalError>> {
+        let project_dir = default_agent_server_cwd();
+        let uv_program = OsString::from("uv");
+        Box::pin(async move { validate_development_environment(&project_dir, &uv_program).await })
+    }
+
+    fn spawn(
+        &self,
+        address: SocketAddr,
+    ) -> AgentServerFuture<'_, Result<Box<dyn AgentServerChild>, AgentServerInternalError>> {
+        Box::pin(async move { spawn_development_child(address).await })
+    }
+}
+
+async fn validate_development_environment(
+    project_dir: &Path,
+    uv_program: &OsStr,
+) -> Result<(), AgentServerInternalError> {
+    if !project_dir.is_dir() {
+        return Err(AgentServerInternalError::DevelopmentEnvironment(
+            "Agent Server directory is unavailable",
+        ));
+    }
+    let config = project_dir.join("langgraph.json");
+    if !config.is_file() || std::fs::File::open(&config).is_err() {
+        return Err(AgentServerInternalError::DevelopmentEnvironment(
+            "langgraph.json is unavailable",
+        ));
+    }
+
+    let mut child = Command::new(uv_program)
+        .arg("--version")
+        .current_dir(project_dir)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|_| AgentServerInternalError::DevelopmentEnvironment("uv is unavailable"))?;
+
+    let status = match tokio::time::timeout(PREFLIGHT_TIMEOUT, child.wait()).await {
+        Ok(result) => result
+            .map_err(|_| AgentServerInternalError::DevelopmentEnvironment("uv preflight failed"))?,
+        Err(_) => {
+            let _ = child.start_kill();
+            let _ = child.wait().await;
+            return Err(AgentServerInternalError::DevelopmentEnvironment(
+                "uv preflight timed out",
+            ));
+        }
+    };
+    if !status.success() {
+        return Err(AgentServerInternalError::DevelopmentEnvironment(
+            "uv preflight returned a failure",
+        ));
+    }
+    Ok(())
+}
+
+struct ProductionChild {
+    child: Child,
+    pid: u32,
+    process_tree: Option<ProcessTreeGuard>,
+}
+
+impl AgentServerChild for ProductionChild {
+    fn pid(&self) -> u32 {
+        self.pid
+    }
+
+    fn has_exited(&mut self) -> AgentServerFuture<'_, Result<bool, AgentServerInternalError>> {
+        Box::pin(async move {
+            self.child
+                .try_wait()
+                .map(|status| status.is_some())
+                .map_err(AgentServerInternalError::Process)
+        })
+    }
+
+    fn request_graceful_shutdown(
+        &mut self,
+    ) -> AgentServerFuture<'_, Result<(), AgentServerInternalError>> {
+        Box::pin(async move {
+            if self
+                .child
+                .try_wait()
+                .map_err(AgentServerInternalError::Process)?
+                .is_some()
+            {
+                return Ok(());
+            }
+            request_graceful_shutdown(&mut self.child, self.pid)
+                .map_err(AgentServerInternalError::Shutdown)
+        })
+    }
+
+    fn force_shutdown(&mut self) -> AgentServerFuture<'_, Result<(), AgentServerInternalError>> {
+        Box::pin(async move {
+            if self
+                .child
+                .try_wait()
+                .map_err(AgentServerInternalError::Process)?
+                .is_none()
+            {
+                self.child
+                    .start_kill()
+                    .map_err(AgentServerInternalError::Shutdown)?;
+                self.child
+                    .wait()
+                    .await
+                    .map_err(AgentServerInternalError::Shutdown)?;
+            }
+            self.process_tree.take();
+            Ok(())
+        })
+    }
+}
+
+async fn spawn_development_child(
+    address: SocketAddr,
+) -> Result<Box<dyn AgentServerChild>, AgentServerInternalError> {
+    let command = development_agent_server_command(address.port());
+    let mut process = Command::new(command.program);
+    process
+        .args(&command.args)
+        .current_dir(&command.cwd)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    configure_process_group(&mut process);
+
+    let mut child = process.spawn().map_err(AgentServerInternalError::Spawn)?;
+    let pid = child.id().ok_or_else(|| {
+        AgentServerInternalError::Spawn(std::io::Error::other("Agent Server child has no PID"))
+    })?;
+    let process_tree = match ProcessTreeGuard::attach(pid) {
+        Ok(guard) => guard,
+        Err(error) => {
+            let _ = child.start_kill();
+            let _ = child.wait().await;
+            return Err(AgentServerInternalError::Spawn(error));
+        }
+    };
+
+    if let Some(stdout) = child.stdout.take() {
+        spawn_terminal_log_reader(stdout, "stdout");
+    }
+    if let Some(stderr) = child.stderr.take() {
+        spawn_terminal_log_reader(stderr, "stderr");
+    }
+    Ok(Box::new(ProductionChild {
+        child,
+        pid,
+        process_tree: Some(process_tree),
+    }))
+}
+
+fn spawn_terminal_log_reader<R>(reader: R, channel: &'static str)
+where
+    R: AsyncRead + Unpin + Send + 'static,
+{
+    tokio::spawn(async move {
+        let mut reader = BufReader::new(reader);
+        stream_terminal_log_lines(&mut reader, channel).await;
+    });
+}
+
+async fn stream_terminal_log_lines<R>(reader: &mut BufReader<R>, channel: &str)
+where
+    R: AsyncRead + Unpin,
+{
+    let mut payload = Vec::with_capacity(MAX_LOG_PAYLOAD_BYTES);
+    let mut rolling = Vec::new();
+    let max_marker_len = SENSITIVE_LOG_MARKERS
+        .iter()
+        .map(|marker| marker.len())
+        .max()
+        .unwrap_or(0);
+    let mut sensitive = false;
+
+    loop {
+        let chunk = match reader.fill_buf().await {
+            Ok(chunk) if !chunk.is_empty() => chunk,
+            Ok(_) | Err(_) => {
+                if !payload.is_empty() || !rolling.is_empty() {
+                    print_terminal_log_line(channel, &payload, sensitive);
+                }
+                break;
+            }
+        };
+        let mut consumed = 0;
+        for (index, byte) in chunk.iter().copied().enumerate() {
+            consumed = index + 1;
+            if byte == b'\n' {
+                print_terminal_log_line(channel, &payload, sensitive);
+                payload.clear();
+                rolling.clear();
+                sensitive = false;
+                continue;
+            }
+            if payload.len() < MAX_LOG_PAYLOAD_BYTES {
+                payload.push(byte);
+            }
+            rolling.push(byte.to_ascii_lowercase());
+            if rolling.len() > max_marker_len {
+                let excess = rolling.len() - max_marker_len;
+                rolling.drain(..excess);
+            }
+            if SENSITIVE_LOG_MARKERS
+                .iter()
+                .any(|marker| rolling.ends_with(marker.as_bytes()))
+            {
+                sensitive = true;
+            }
+        }
+        reader.consume(consumed);
+    }
+}
+
+fn print_terminal_log_line(channel: &str, payload: &[u8], sensitive: bool) {
+    let line = if sensitive {
+        format!("[agent-server][{channel}] [REDACTED]")
+    } else {
+        let mut text = String::from_utf8_lossy(payload).into_owned();
+        if text.ends_with('\r') {
+            text.pop();
+        }
+        sanitize_agent_server_log_line(channel, &text)
+    };
+    if channel == "stderr" {
+        eprintln!("{line}");
+    } else {
+        println!("{line}");
+    }
+}
+
+pub fn sanitize_agent_server_log_line(channel: &str, line: &str) -> String {
+    if SENSITIVE_LOG_MARKERS
+        .iter()
+        .any(|marker| line.to_ascii_lowercase().contains(marker))
+    {
+        return format!("[agent-server][{channel}] [REDACTED]");
+    }
+    let mut end = line.len().min(MAX_LOG_PAYLOAD_BYTES);
+    while end > 0 && !line.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("[agent-server][{channel}] {}", &line[..end])
+}
+
+#[cfg(windows)]
+fn configure_process_group(command: &mut Command) {
+    command.creation_flags(0x0000_0200);
+}
+
+#[cfg(not(windows))]
+fn configure_process_group(_command: &mut Command) {}
+
+#[cfg(windows)]
+fn request_graceful_shutdown(child: &mut Child, pid: u32) -> std::io::Result<()> {
+    const CTRL_BREAK_EVENT: u32 = 1;
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GenerateConsoleCtrlEvent(dw_ctrl_event: u32, dw_process_group_id: u32) -> i32;
+    }
+    if child.id().is_none() {
+        return Ok(());
+    }
+    let sent = unsafe { GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, pid) };
+    if sent == 0 {
+        Err(std::io::Error::last_os_error())
+    } else {
+        Ok(())
+    }
+}
+
+#[cfg(not(windows))]
+fn request_graceful_shutdown(child: &mut Child, _pid: u32) -> std::io::Result<()> {
+    child.start_kill()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::validate_development_environment;
+    use tempfile::tempdir;
+
+    #[tokio::test]
+    async fn preflight_rejects_a_missing_uv_program_without_reading_process_environment() {
+        let project = tempdir().expect("project tempdir");
+        std::fs::write(project.path().join("langgraph.json"), "{}").expect("config");
+        let error = validate_development_environment(
+            project.path(),
+            std::ffi::OsStr::new("definitely-missing-opendesign-uv"),
+        )
+        .await
+        .expect_err("missing uv");
+        assert!(error
+            .to_string()
+            .contains("development environment unavailable"));
+    }
+
+    #[tokio::test]
+    async fn preflight_rejects_a_missing_langgraph_config() {
+        let project = tempdir().expect("project tempdir");
+        let error = validate_development_environment(project.path(), std::ffi::OsStr::new("uv"))
+            .await
+            .expect_err("missing config");
+        assert!(error
+            .to_string()
+            .contains("development environment unavailable"));
+    }
+}

@@ -36,49 +36,58 @@ describe("Conversation page", () => {
     expect(screen.getByRole("status")).toHaveTextContent(message);
   });
 
-  test("renders a safe retryable failure through shadcn Alert", () => {
-    mockUseLifecycle.mockReturnValue({
-      state: {
-        phase: "failed",
-        error: {
-          category: "spawnFailed",
-          message: "Agent Server 启动失败。",
-          retryable: true,
-        },
+  test.each([
+    {
+      category: "developmentEnvironmentUnavailable",
+      message:
+        "Agent Server 开发环境不可用。请完成开发环境配置后重新启动 OpenDesign。",
+      error: {
+        category: "developmentEnvironmentUnavailable",
+        retryable: false,
       },
+    },
+    {
+      category: "portAllocationFailed",
+      message: "无法为 Agent Server 分配本地端口。",
+      error: { category: "portAllocationFailed", retryable: true },
+    },
+    {
+      category: "spawnFailed",
+      message: "Agent Server 启动失败。",
+      error: { category: "spawnFailed", retryable: true },
+    },
+    {
+      category: "readinessTimeout",
+      message: "等待 Agent Server 就绪超时。",
+      error: { category: "readinessTimeout", retryable: true },
+    },
+    {
+      category: "serverExited",
+      message: "Agent Server 已意外退出。",
+      error: { category: "serverExited", retryable: true },
+    },
+    {
+      category: "contractViolation",
+      message: "Desktop 收到了无效的 Agent Server lifecycle 响应。",
+      error: { category: "contractViolation", retryable: true },
+    },
+  ] as const)("renders $category safely", ({ message, error }) => {
+    mockUseLifecycle.mockReturnValue({
+      state: { phase: "failed", error },
       retry,
     });
 
     render(<ConversationPage />);
-    fireEvent.click(screen.getByRole("button", { name: "重试" }));
 
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Agent Server 启动失败。",
-    );
-    expect(retry).toHaveBeenCalledTimes(1);
-  });
-
-  test("does not render retry for a non-retryable failure", () => {
-    mockUseLifecycle.mockReturnValue({
-      state: {
-        phase: "failed",
-        error: {
-          category: "invalidLauncherConfig",
-          message: "Agent Server 配置无效。",
-          retryable: false,
-        },
-      },
-      retry,
-    });
-
-    render(<ConversationPage />);
-
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Agent Server 配置无效。",
-    );
-    expect(
-      screen.queryByRole("button", { name: "重试" }),
-    ).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(message);
+    const button = screen.queryByRole("button", { name: "重试" });
+    if (error.retryable) {
+      expect(button).toBeInTheDocument();
+      fireEvent.click(button!);
+      expect(retry).toHaveBeenCalledTimes(1);
+    } else {
+      expect(button).not.toBeInTheDocument();
+    }
   });
 
   test("passes the validated connection to MyAssistant", () => {

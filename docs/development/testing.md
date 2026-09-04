@@ -1,6 +1,6 @@
 # 测试
 
-最后核实：2026-09-03
+最后核实：2026-09-04
 
 OpenDesign 的测试按 runtime owner 分层。当前代码、配置和本次实际命令输出高于历史快照或计划。
 
@@ -46,7 +46,7 @@ cargo test
 cargo check
 ```
 
-Rust focused tests 覆盖 launcher config、typed lifecycle DTO、start/status/stop、readiness、并发操作与 process-tree cleanup。若完整 suite 受 Windows native binary 影响，必须记录精确 command、exit status 和限制，不能用 focused pass 替代。
+Rust focused/integration tests 覆盖固定 launcher command、typed lifecycle DTO、start/status、loopback readiness、并发 start、端口冲突、错误分类、日志脱敏、minimal IPC surface 与 process-tree cleanup。当前公开 IPC 只有 `start_agent_server`、`get_agent_server_status` 和 lifecycle event；没有 stop/restart/log command。若完整 suite 受 Windows native binary 影响，必须记录精确 command、exit status 和限制，不能用 focused pass 替代。
 
 ## 真实 smoke 与文档门禁
 

@@ -1,0 +1,966 @@
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
+
+use tokio::sync::{watch, Mutex};
+
+use super::{
+    launcher::{AgentServerChild, AgentServerLauncher, DevelopmentAgentServerLauncher},
+    port::{AgentServerPortAllocator, LoopbackPortAllocator},
+    readiness::{AgentServerReadinessPort, LangGraphReadinessPort, ReadinessObservation},
+    types::{
+        AgentServerConnection, AgentServerErrorCategory, AgentServerInternalError,
+        AgentServerLifecycleSnapshot, AgentServerPublicError, PREFERRED_AGENT_SERVER_PORT,
+    },
+};
+
+const POLL_INTERVAL: Duration = Duration::from_millis(100);
+const EXIT_MONITOR_INTERVAL: Duration = Duration::from_millis(250);
+const READINESS_TIMEOUT: Duration = Duration::from_secs(30);
+const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(2);
+
+type OwnedChild = Arc<Mutex<Box<dyn AgentServerChild>>>;
+type LifecycleEventSink = Arc<dyn Fn(AgentServerLifecycleSnapshot) + Send + Sync>;
+type Completion = Result<AgentServerConnection, AgentServerPublicError>;
+
+pub struct AgentServerLifecycleState {
+    core: Arc<LifecycleCore>,
+}
+
+impl Default for AgentServerLifecycleState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl AgentServerLifecycleState {
+    pub fn new() -> Self {
+        Self {
+            core: LifecycleCore::production(),
+        }
+    }
+
+    pub async fn start(
+        &self,
+        app: Option<&tauri::AppHandle>,
+    ) -> Result<AgentServerConnection, AgentServerPublicError> {
+        self.core.set_event_sink(app).await;
+        self.core.start().await
+    }
+
+    pub async fn snapshot(&self) -> AgentServerLifecycleSnapshot {
+        self.core.snapshot().await
+    }
+
+    pub(crate) async fn shutdown_for_exit(&self) -> Result<(), AgentServerInternalError> {
+        self.core.shutdown_for_exit().await
+    }
+}
+
+struct LifecycleCore {
+    allocator: Box<dyn AgentServerPortAllocator>,
+    launcher: Box<dyn AgentServerLauncher>,
+    readiness: Box<dyn AgentServerReadinessPort>,
+    state: Mutex<LifecycleInner>,
+    poll_interval: Duration,
+    readiness_timeout: Duration,
+    exit_monitor_interval: Duration,
+    shutdown_timeout: Duration,
+}
+
+struct LifecycleInner {
+    snapshot: AgentServerLifecycleSnapshot,
+    generation: u64,
+    owned: Option<OwnedChild>,
+    inflight: Option<watch::Sender<Option<Completion>>>,
+    event_sink: Option<LifecycleEventSink>,
+    exiting: bool,
+}
+
+impl LifecycleCore {
+    fn production() -> Arc<Self> {
+        Self::new(
+            Box::new(LoopbackPortAllocator),
+            Box::new(DevelopmentAgentServerLauncher),
+            Box::new(LangGraphReadinessPort),
+            POLL_INTERVAL,
+            READINESS_TIMEOUT,
+            EXIT_MONITOR_INTERVAL,
+            SHUTDOWN_TIMEOUT,
+        )
+    }
+
+    fn new(
+        allocator: Box<dyn AgentServerPortAllocator>,
+        launcher: Box<dyn AgentServerLauncher>,
+        readiness: Box<dyn AgentServerReadinessPort>,
+        poll_interval: Duration,
+        readiness_timeout: Duration,
+        exit_monitor_interval: Duration,
+        shutdown_timeout: Duration,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            allocator,
+            launcher,
+            readiness,
+            state: Mutex::new(LifecycleInner {
+                snapshot: AgentServerLifecycleSnapshot::Stopped,
+                generation: 0,
+                owned: None,
+                inflight: None,
+                event_sink: None,
+                exiting: false,
+            }),
+            poll_interval,
+            readiness_timeout,
+            exit_monitor_interval,
+            shutdown_timeout,
+        })
+    }
+
+    async fn set_event_sink(&self, app: Option<&tauri::AppHandle>) {
+        #[cfg(not(test))]
+        if let Some(app) = app {
+            use tauri::Emitter;
+
+            let app = app.clone();
+            let mut state = self.state.lock().await;
+            if !state.exiting {
+                state.event_sink = Some(Arc::new(move |snapshot| {
+                    let _ = app.emit(super::commands::AGENT_SERVER_LIFECYCLE_EVENT, snapshot);
+                }));
+            }
+        }
+        #[cfg(test)]
+        let _ = app;
+    }
+
+    async fn snapshot(&self) -> AgentServerLifecycleSnapshot {
+        self.state.lock().await.snapshot.clone()
+    }
+
+    async fn start(self: &Arc<Self>) -> Result<AgentServerConnection, AgentServerPublicError> {
+        enum StartRole {
+            Ready(AgentServerConnection),
+            Follower(watch::Receiver<Option<Completion>>),
+            Leader(u64),
+            Exiting,
+        }
+
+        let (role, transition) = {
+            let mut state = self.state.lock().await;
+            if state.exiting {
+                (StartRole::Exiting, None)
+            } else if let Some(completion) = state.inflight.as_ref() {
+                (StartRole::Follower(completion.subscribe()), None)
+            } else {
+                match &state.snapshot {
+                    AgentServerLifecycleSnapshot::Ready { connection } => {
+                        (StartRole::Ready(connection.clone()), None)
+                    }
+                    AgentServerLifecycleSnapshot::Stopped
+                    | AgentServerLifecycleSnapshot::Failed { .. } => {
+                        state.generation = state.generation.wrapping_add(1);
+                        let generation = state.generation;
+                        let (completion, _) = watch::channel(None);
+                        state.inflight = Some(completion);
+                        state.snapshot = AgentServerLifecycleSnapshot::Starting;
+                        (
+                            StartRole::Leader(generation),
+                            state
+                                .event_sink
+                                .clone()
+                                .map(|sink| (sink, AgentServerLifecycleSnapshot::Starting)),
+                        )
+                    }
+                    AgentServerLifecycleSnapshot::Starting
+                    | AgentServerLifecycleSnapshot::WaitingForReadiness => {
+                        state.snapshot = AgentServerLifecycleSnapshot::Failed {
+                            error: server_exited_error(),
+                        };
+                        (StartRole::Exiting, None)
+                    }
+                }
+            }
+        };
+
+        if let Some((sink, snapshot)) = transition {
+            sink(snapshot);
+        }
+
+        match role {
+            StartRole::Ready(connection) => Ok(connection),
+            StartRole::Follower(mut completion) => wait_for_completion(&mut completion).await,
+            StartRole::Leader(generation) => self.run_leader(generation).await,
+            StartRole::Exiting => Err(server_exited_error()),
+        }
+    }
+
+    async fn run_leader(
+        self: &Arc<Self>,
+        generation: u64,
+    ) -> Result<AgentServerConnection, AgentServerPublicError> {
+        if let Err(error) = self.launcher.preflight().await {
+            let public = error.to_public_error();
+            self.finish_generation(
+                generation,
+                AgentServerLifecycleSnapshot::Failed {
+                    error: public.clone(),
+                },
+                None,
+                Err(public.clone()),
+            )
+            .await;
+            return Err(public);
+        }
+
+        let deadline = Instant::now() + self.readiness_timeout;
+        for attempt in 0..2 {
+            let preferred = (attempt == 0).then_some(PREFERRED_AGENT_SERVER_PORT);
+            let reservation = match self.allocator.reserve(preferred) {
+                Ok(reservation) => reservation,
+                Err(error) => {
+                    let public = error.to_public_error();
+                    self.finish_generation(
+                        generation,
+                        AgentServerLifecycleSnapshot::Failed {
+                            error: public.clone(),
+                        },
+                        None,
+                        Err(public.clone()),
+                    )
+                    .await;
+                    return Err(public);
+                }
+            };
+            let address = reservation.release();
+            let child = match self.launcher.spawn(address).await {
+                Ok(child) => child,
+                Err(error) => {
+                    let public = error.to_public_error();
+                    self.finish_generation(
+                        generation,
+                        AgentServerLifecycleSnapshot::Failed {
+                            error: public.clone(),
+                        },
+                        None,
+                        Err(public.clone()),
+                    )
+                    .await;
+                    return Err(public);
+                }
+            };
+            let pid = child.pid();
+            let owned = Arc::new(Mutex::new(child));
+
+            if !self.install_waiting_child(generation, owned.clone()).await {
+                let _ = shutdown_child(owned, self.shutdown_timeout).await;
+                return Err(server_exited_error());
+            }
+
+            loop {
+                if Instant::now() >= deadline {
+                    let _ = shutdown_child(owned.clone(), self.shutdown_timeout).await;
+                    let public = readiness_timeout_error();
+                    self.finish_generation(
+                        generation,
+                        AgentServerLifecycleSnapshot::Failed {
+                            error: public.clone(),
+                        },
+                        None,
+                        Err(public.clone()),
+                    )
+                    .await;
+                    return Err(public);
+                }
+
+                let exited = owned.lock().await.has_exited().await.unwrap_or(true);
+                if exited {
+                    let _ = shutdown_child(owned.clone(), self.shutdown_timeout).await;
+                    let public = server_exited_error();
+                    self.finish_generation(
+                        generation,
+                        AgentServerLifecycleSnapshot::Failed {
+                            error: public.clone(),
+                        },
+                        None,
+                        Err(public.clone()),
+                    )
+                    .await;
+                    return Err(public);
+                }
+
+                match self.readiness.probe(address).await {
+                    ReadinessObservation::Ready => {
+                        let connection = AgentServerConnection::loopback(address.port());
+                        if !self
+                            .finish_generation(
+                                generation,
+                                AgentServerLifecycleSnapshot::Ready {
+                                    connection: connection.clone(),
+                                },
+                                Some(owned.clone()),
+                                Ok(connection.clone()),
+                            )
+                            .await
+                        {
+                            let _ = shutdown_child(owned, self.shutdown_timeout).await;
+                            return Err(server_exited_error());
+                        }
+                        println!(
+                            "[agent-server][lifecycle] started pid={} url={}",
+                            pid, connection.agent_server_url
+                        );
+                        self.spawn_exit_monitor(generation, owned);
+                        return Ok(connection);
+                    }
+                    ReadinessObservation::UnexpectedResponder if attempt == 0 => {
+                        let _ = shutdown_child(owned, self.shutdown_timeout).await;
+                        if Instant::now() >= deadline {
+                            let public = readiness_timeout_error();
+                            self.finish_generation(
+                                generation,
+                                AgentServerLifecycleSnapshot::Failed {
+                                    error: public.clone(),
+                                },
+                                None,
+                                Err(public.clone()),
+                            )
+                            .await;
+                            return Err(public);
+                        }
+                        break;
+                    }
+                    ReadinessObservation::UnexpectedResponder => {
+                        let _ = shutdown_child(owned, self.shutdown_timeout).await;
+                        let public = port_allocation_error();
+                        self.finish_generation(
+                            generation,
+                            AgentServerLifecycleSnapshot::Failed {
+                                error: public.clone(),
+                            },
+                            None,
+                            Err(public.clone()),
+                        )
+                        .await;
+                        return Err(public);
+                    }
+                    ReadinessObservation::NotReady => {
+                        tokio::time::sleep(self.poll_interval).await;
+                    }
+                }
+            }
+        }
+
+        let public = port_allocation_error();
+        self.finish_generation(
+            generation,
+            AgentServerLifecycleSnapshot::Failed {
+                error: public.clone(),
+            },
+            None,
+            Err(public.clone()),
+        )
+        .await;
+        Err(public)
+    }
+
+    async fn install_waiting_child(&self, generation: u64, owned: OwnedChild) -> bool {
+        let sink = {
+            let mut state = self.state.lock().await;
+            if state.exiting || state.generation != generation {
+                return false;
+            }
+            state.owned = Some(owned);
+            state.snapshot = AgentServerLifecycleSnapshot::WaitingForReadiness;
+            state.event_sink.clone()
+        };
+        if let Some(sink) = sink {
+            sink(AgentServerLifecycleSnapshot::WaitingForReadiness);
+        }
+        true
+    }
+
+    async fn finish_generation(
+        &self,
+        generation: u64,
+        snapshot: AgentServerLifecycleSnapshot,
+        owned: Option<OwnedChild>,
+        result: Completion,
+    ) -> bool {
+        let (sink, completion) = {
+            let mut state = self.state.lock().await;
+            if state.exiting || state.generation != generation {
+                return false;
+            }
+            state.snapshot = snapshot.clone();
+            state.owned = owned;
+            (state.event_sink.clone(), state.inflight.take())
+        };
+        if let Some(sink) = sink {
+            sink(snapshot);
+        }
+        if let Some(completion) = completion {
+            let _ = completion.send(Some(result));
+        }
+        true
+    }
+
+    fn spawn_exit_monitor(self: &Arc<Self>, generation: u64, owned: OwnedChild) {
+        let lifecycle = Arc::clone(self);
+        let interval = self.exit_monitor_interval;
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(interval).await;
+                let exited = owned.lock().await.has_exited().await.unwrap_or(true);
+                if !exited {
+                    continue;
+                }
+                let pid = owned.lock().await.pid();
+                let _ = owned.lock().await.force_shutdown().await;
+                let (sink, should_emit) = {
+                    let mut state = lifecycle.state.lock().await;
+                    if state.exiting
+                        || state.generation != generation
+                        || !matches!(state.snapshot, AgentServerLifecycleSnapshot::Ready { .. })
+                    {
+                        (None, false)
+                    } else {
+                        state.owned = None;
+                        state.snapshot = AgentServerLifecycleSnapshot::Failed {
+                            error: server_exited_error(),
+                        };
+                        (state.event_sink.clone(), true)
+                    }
+                };
+                if should_emit {
+                    println!(
+                        "[agent-server][lifecycle] exited pid={} category=serverExited",
+                        pid
+                    );
+                    if let Some(sink) = sink {
+                        sink(AgentServerLifecycleSnapshot::Failed {
+                            error: server_exited_error(),
+                        });
+                    }
+                }
+                break;
+            }
+        });
+    }
+
+    async fn shutdown_for_exit(&self) -> Result<(), AgentServerInternalError> {
+        let (owned, completion) = {
+            let mut state = self.state.lock().await;
+            state.exiting = true;
+            state.generation = state.generation.wrapping_add(1);
+            state.event_sink = None;
+            state.snapshot = AgentServerLifecycleSnapshot::Stopped;
+            (state.owned.take(), state.inflight.take())
+        };
+        if let Some(completion) = completion {
+            let _ = completion.send(Some(Err(server_exited_error())));
+        }
+        if let Some(owned) = owned {
+            shutdown_child(owned, self.shutdown_timeout).await?;
+        }
+        Ok(())
+    }
+}
+
+async fn wait_for_completion(
+    completion: &mut watch::Receiver<Option<Completion>>,
+) -> Result<AgentServerConnection, AgentServerPublicError> {
+    loop {
+        if let Some(result) = completion.borrow().clone() {
+            return result;
+        }
+        if completion.changed().await.is_err() {
+            return Err(server_exited_error());
+        }
+    }
+}
+
+async fn shutdown_child(
+    child: OwnedChild,
+    timeout: Duration,
+) -> Result<(), AgentServerInternalError> {
+    {
+        let mut child = child.lock().await;
+        let _ = child.request_graceful_shutdown().await;
+    }
+    let deadline = Instant::now() + timeout;
+    loop {
+        let exited = child.lock().await.has_exited().await?;
+        if exited || Instant::now() >= deadline {
+            return child.lock().await.force_shutdown().await;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+}
+
+fn readiness_timeout_error() -> AgentServerPublicError {
+    AgentServerPublicError::for_category(AgentServerErrorCategory::ReadinessTimeout)
+}
+
+fn server_exited_error() -> AgentServerPublicError {
+    AgentServerPublicError::for_category(AgentServerErrorCategory::ServerExited)
+}
+
+fn port_allocation_error() -> AgentServerPublicError {
+    AgentServerPublicError::for_category(AgentServerErrorCategory::PortAllocationFailed)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{
+        collections::VecDeque,
+        sync::{Arc, Mutex as StdMutex},
+        time::Duration,
+    };
+
+    use tokio::{sync::Mutex, task::yield_now};
+
+    use super::{AgentServerLifecycleState, LifecycleCore};
+    use crate::agent_server::{
+        AgentServerConnection, AgentServerErrorCategory, AgentServerLifecycleSnapshot,
+        ReadinessObservation,
+    };
+
+    use super::super::{port::ReservedPort, AgentServerFuture};
+    use super::{
+        AgentServerChild, AgentServerInternalError, AgentServerLauncher, AgentServerPortAllocator,
+        AgentServerReadinessPort, LoopbackPortAllocator,
+    };
+
+    #[derive(Clone, Default)]
+    struct FakeAllocator {
+        calls: Arc<StdMutex<Vec<Option<u16>>>>,
+    }
+
+    impl AgentServerPortAllocator for FakeAllocator {
+        fn reserve(
+            &self,
+            preferred: Option<u16>,
+        ) -> Result<ReservedPort, AgentServerInternalError> {
+            self.calls
+                .lock()
+                .expect("allocator calls lock")
+                .push(preferred);
+            LoopbackPortAllocator.reserve(preferred)
+        }
+    }
+
+    #[derive(Clone)]
+    struct FakeChild {
+        pid: u32,
+        state: Arc<Mutex<FakeChildState>>,
+    }
+
+    #[derive(Default)]
+    struct FakeChildState {
+        exited: bool,
+        graceful_stops: usize,
+        forced_stops: usize,
+    }
+
+    impl Default for FakeChild {
+        fn default() -> Self {
+            Self {
+                pid: 4100,
+                state: Arc::new(Mutex::new(FakeChildState::default())),
+            }
+        }
+    }
+
+    impl AgentServerChild for FakeChild {
+        fn pid(&self) -> u32 {
+            self.pid
+        }
+
+        fn has_exited(&mut self) -> AgentServerFuture<'_, Result<bool, AgentServerInternalError>> {
+            let state = self.state.clone();
+            Box::pin(async move { Ok(state.lock().await.exited) })
+        }
+
+        fn request_graceful_shutdown(
+            &mut self,
+        ) -> AgentServerFuture<'_, Result<(), AgentServerInternalError>> {
+            let state = self.state.clone();
+            Box::pin(async move {
+                let mut state = state.lock().await;
+                state.graceful_stops += 1;
+                state.exited = true;
+                Ok(())
+            })
+        }
+
+        fn force_shutdown(
+            &mut self,
+        ) -> AgentServerFuture<'_, Result<(), AgentServerInternalError>> {
+            let state = self.state.clone();
+            Box::pin(async move {
+                let mut state = state.lock().await;
+                state.forced_stops += 1;
+                state.exited = true;
+                Ok(())
+            })
+        }
+    }
+
+    #[derive(Clone, Default)]
+    struct FakeLauncher {
+        children: Arc<StdMutex<VecDeque<FakeChild>>>,
+        spawn_count: Arc<StdMutex<usize>>,
+    }
+
+    impl FakeLauncher {
+        fn with_children(children: impl IntoIterator<Item = FakeChild>) -> Self {
+            Self {
+                children: Arc::new(StdMutex::new(children.into_iter().collect())),
+                spawn_count: Arc::default(),
+            }
+        }
+    }
+
+    impl AgentServerLauncher for FakeLauncher {
+        fn preflight(&self) -> AgentServerFuture<'_, Result<(), AgentServerInternalError>> {
+            Box::pin(async { Ok(()) })
+        }
+
+        fn spawn(
+            &self,
+            _address: std::net::SocketAddr,
+        ) -> AgentServerFuture<'_, Result<Box<dyn AgentServerChild>, AgentServerInternalError>>
+        {
+            let children = self.children.clone();
+            let spawn_count = self.spawn_count.clone();
+            Box::pin(async move {
+                *spawn_count.lock().expect("spawn count lock") += 1;
+                let child = children
+                    .lock()
+                    .expect("children lock")
+                    .pop_front()
+                    .unwrap_or_default();
+                Ok(Box::new(child) as Box<dyn AgentServerChild>)
+            })
+        }
+    }
+
+    #[derive(Clone)]
+    struct FakeReadiness {
+        answers: Arc<Mutex<VecDeque<ReadinessObservation>>>,
+        fallback: ReadinessObservation,
+    }
+
+    impl FakeReadiness {
+        fn new(
+            answers: impl IntoIterator<Item = ReadinessObservation>,
+            fallback: ReadinessObservation,
+        ) -> Self {
+            Self {
+                answers: Arc::new(Mutex::new(answers.into_iter().collect())),
+                fallback,
+            }
+        }
+    }
+
+    impl AgentServerReadinessPort for FakeReadiness {
+        fn probe(
+            &self,
+            _address: std::net::SocketAddr,
+        ) -> AgentServerFuture<'_, ReadinessObservation> {
+            let answers = self.answers.clone();
+            let fallback = self.fallback;
+            Box::pin(async move { answers.lock().await.pop_front().unwrap_or(fallback) })
+        }
+    }
+
+    #[derive(Clone)]
+    struct BlockingReadiness {
+        entered: Arc<tokio::sync::Notify>,
+        release: Arc<tokio::sync::Notify>,
+        answer: ReadinessObservation,
+        calls: Arc<StdMutex<usize>>,
+    }
+
+    impl AgentServerReadinessPort for BlockingReadiness {
+        fn probe(
+            &self,
+            _address: std::net::SocketAddr,
+        ) -> AgentServerFuture<'_, ReadinessObservation> {
+            let entered = self.entered.clone();
+            let release = self.release.clone();
+            let answer = self.answer;
+            let calls = self.calls.clone();
+            Box::pin(async move {
+                let first_call = {
+                    let mut calls = calls.lock().expect("readiness calls lock");
+                    let first = *calls == 0;
+                    *calls += 1;
+                    first
+                };
+                if first_call {
+                    entered.notify_one();
+                    release.notified().await;
+                }
+                answer
+            })
+        }
+    }
+
+    fn fixture(
+        allocator: FakeAllocator,
+        launcher: FakeLauncher,
+        readiness: impl AgentServerReadinessPort,
+        readiness_timeout: Duration,
+        exit_monitor_interval: Duration,
+        shutdown_timeout: Duration,
+    ) -> Arc<LifecycleCore> {
+        LifecycleCore::new(
+            Box::new(allocator),
+            Box::new(launcher),
+            Box::new(readiness),
+            Duration::from_millis(1),
+            readiness_timeout,
+            exit_monitor_interval,
+            shutdown_timeout,
+        )
+    }
+
+    #[tokio::test]
+    async fn one_owned_process_moves_stopped_starting_waiting_ready() {
+        let allocator = FakeAllocator::default();
+        let launcher = FakeLauncher::with_children([FakeChild::default()]);
+        let core = fixture(
+            allocator,
+            launcher,
+            FakeReadiness::new(
+                [ReadinessObservation::NotReady, ReadinessObservation::Ready],
+                ReadinessObservation::NotReady,
+            ),
+            Duration::from_millis(100),
+            Duration::from_millis(100),
+            Duration::from_millis(10),
+        );
+        let events = Arc::new(StdMutex::new(Vec::new()));
+        let captured = events.clone();
+        core.state.lock().await.event_sink = Some(Arc::new(move |snapshot| {
+            captured.lock().expect("events lock").push(snapshot);
+        }));
+
+        let connection = core.start().await.expect("ready");
+
+        assert_eq!(
+            connection,
+            AgentServerConnection::loopback(connection_port(&connection))
+        );
+        let phases: Vec<_> = events
+            .lock()
+            .expect("events lock")
+            .iter()
+            .map(snapshot_phase)
+            .collect();
+        assert_eq!(phases, ["starting", "waitingForReadiness", "ready"]);
+    }
+
+    #[tokio::test]
+    async fn concurrent_starts_share_one_inflight_spawn_and_success() {
+        let allocator = FakeAllocator::default();
+        let launcher = FakeLauncher::with_children([FakeChild::default()]);
+        let entered = Arc::new(tokio::sync::Notify::new());
+        let release = Arc::new(tokio::sync::Notify::new());
+        let core = fixture(
+            allocator,
+            launcher.clone(),
+            BlockingReadiness {
+                entered: entered.clone(),
+                release: release.clone(),
+                answer: ReadinessObservation::Ready,
+                calls: Arc::default(),
+            },
+            Duration::from_secs(1),
+            Duration::from_secs(1),
+            Duration::from_millis(10),
+        );
+
+        let first = {
+            let core = core.clone();
+            tokio::spawn(async move { core.start().await })
+        };
+        entered.notified().await;
+        let second = {
+            let core = core.clone();
+            tokio::spawn(async move { core.start().await })
+        };
+        yield_now().await;
+        release.notify_one();
+
+        let first = first.await.expect("first task").expect("first ready");
+        let second = second.await.expect("second task").expect("second ready");
+        assert_eq!(first, second);
+        assert_eq!(*launcher.spawn_count.lock().expect("spawn count lock"), 1);
+    }
+
+    #[tokio::test]
+    async fn concurrent_failed_starts_share_the_same_failure() {
+        let allocator = FakeAllocator::default();
+        let launcher = FakeLauncher::with_children([FakeChild::default()]);
+        let entered = Arc::new(tokio::sync::Notify::new());
+        let release = Arc::new(tokio::sync::Notify::new());
+        let core = fixture(
+            allocator,
+            launcher.clone(),
+            BlockingReadiness {
+                entered: entered.clone(),
+                release: release.clone(),
+                answer: ReadinessObservation::NotReady,
+                calls: Arc::default(),
+            },
+            Duration::from_millis(20),
+            Duration::from_secs(1),
+            Duration::from_millis(10),
+        );
+
+        let first = {
+            let core = core.clone();
+            tokio::spawn(async move { core.start().await })
+        };
+        entered.notified().await;
+        let second = {
+            let core = core.clone();
+            tokio::spawn(async move { core.start().await })
+        };
+        release.notify_one();
+        let first = first.await.expect("first task").expect_err("timeout");
+        let second = second.await.expect("second task").expect_err("timeout");
+        assert_eq!(first, second);
+        assert_eq!(first.category, AgentServerErrorCategory::ReadinessTimeout);
+        assert_eq!(*launcher.spawn_count.lock().expect("spawn count lock"), 1);
+    }
+
+    #[tokio::test]
+    async fn unexpected_responder_reaps_and_retries_once_on_an_ephemeral_port() {
+        let allocator = FakeAllocator::default();
+        let allocator_calls = allocator.calls.clone();
+        let launcher = FakeLauncher::with_children([FakeChild::default(), FakeChild::default()]);
+        let core = fixture(
+            allocator,
+            launcher.clone(),
+            FakeReadiness::new(
+                [
+                    ReadinessObservation::UnexpectedResponder,
+                    ReadinessObservation::Ready,
+                ],
+                ReadinessObservation::Ready,
+            ),
+            Duration::from_secs(1),
+            Duration::from_secs(1),
+            Duration::from_millis(10),
+        );
+
+        let connection = core.start().await.expect("retry ready");
+        assert_eq!(connection.assistant_id, "agent");
+        assert_eq!(
+            *allocator_calls.lock().expect("allocator calls lock"),
+            vec![Some(2024), None]
+        );
+        assert_eq!(*launcher.spawn_count.lock().expect("spawn count lock"), 2);
+    }
+
+    #[tokio::test]
+    async fn ready_child_exit_publishes_server_exited_without_restarting() {
+        let child = FakeChild::default();
+        let child_state = child.state.clone();
+        let launcher = FakeLauncher::with_children([child]);
+        let core = fixture(
+            FakeAllocator::default(),
+            launcher,
+            FakeReadiness::new([ReadinessObservation::Ready], ReadinessObservation::Ready),
+            Duration::from_secs(1),
+            Duration::from_millis(1),
+            Duration::from_millis(10),
+        );
+        core.start().await.expect("ready");
+        child_state.lock().await.exited = true;
+
+        tokio::time::timeout(Duration::from_millis(100), async {
+            loop {
+                if matches!(
+                    core.snapshot().await,
+                    AgentServerLifecycleSnapshot::Failed { error }
+                        if error.category == AgentServerErrorCategory::ServerExited
+                ) {
+                    break;
+                }
+                yield_now().await;
+            }
+        })
+        .await
+        .expect("exit monitor");
+    }
+
+    #[tokio::test]
+    async fn exit_cleanup_unblocks_an_inflight_start_and_reaps_its_child() {
+        let child = FakeChild::default();
+        let child_state = child.state.clone();
+        let entered = Arc::new(tokio::sync::Notify::new());
+        let release = Arc::new(tokio::sync::Notify::new());
+        let core = fixture(
+            FakeAllocator::default(),
+            FakeLauncher::with_children([child]),
+            BlockingReadiness {
+                entered: entered.clone(),
+                release: release.clone(),
+                answer: ReadinessObservation::Ready,
+                calls: Arc::default(),
+            },
+            Duration::from_secs(1),
+            Duration::from_secs(1),
+            Duration::from_millis(10),
+        );
+        let start = {
+            let core = core.clone();
+            tokio::spawn(async move { core.start().await })
+        };
+        entered.notified().await;
+        core.shutdown_for_exit().await.expect("exit cleanup");
+        release.notify_one();
+        let error = start
+            .await
+            .expect("start task")
+            .expect_err("cancelled start");
+        assert_eq!(error.category, AgentServerErrorCategory::ServerExited);
+        assert!(child_state.lock().await.exited);
+    }
+
+    fn snapshot_phase(snapshot: &AgentServerLifecycleSnapshot) -> &'static str {
+        match snapshot {
+            AgentServerLifecycleSnapshot::Stopped => "stopped",
+            AgentServerLifecycleSnapshot::Starting => "starting",
+            AgentServerLifecycleSnapshot::WaitingForReadiness => "waitingForReadiness",
+            AgentServerLifecycleSnapshot::Ready { .. } => "ready",
+            AgentServerLifecycleSnapshot::Failed { .. } => "failed",
+        }
+    }
+
+    fn connection_port(connection: &AgentServerConnection) -> u16 {
+        connection
+            .agent_server_url
+            .rsplit_once(':')
+            .expect("connection port")
+            .1
+            .parse()
+            .expect("numeric connection port")
+    }
+
+    #[tokio::test]
+    async fn a_new_lifecycle_is_stopped_without_starting_a_process() {
+        let lifecycle = AgentServerLifecycleState::new();
+        assert_eq!(
+            lifecycle.snapshot().await,
+            AgentServerLifecycleSnapshot::Stopped
+        );
+    }
+}

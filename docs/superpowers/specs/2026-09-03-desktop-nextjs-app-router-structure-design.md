@@ -199,7 +199,7 @@ src/app/layout.tsx                         Root Layout，唯一的 html/body
 
 ## 6. 完整目标项目结构
 
-下面是本次结构迁移完成后，<code>apps/desktop</code> 的目标树。Frontend 目标文件逐项列出；<code>src-tauri</code> 属于另一责任边界，本次保持目录与文件不变，但仍列出其现有结构，避免把“未展示”误解为“要删除”。
+下面是本次结构迁移完成后，<code>apps/desktop</code> 的目标树。Frontend 目标文件逐项列出；<code>src-tauri</code> 属于另一责任边界。该树中的 Tauri 子树按本轮已批准的 [Tauri Agent Server 开发态 host 设计](2026-09-03-desktop-tauri-agent-server-development-host-design.md) 更新：只保留开发态 Agent Server host；Provider lifecycle 暂缓，不因本轮而删除 Provider package。
 
 ~~~text
 apps/desktop/
@@ -310,8 +310,7 @@ apps/desktop/
 │   │   └── utils.ts
 │   └── stories/
 │       └── chat-layout.stories.tsx
-├── src-tauri/                                  # 本规格不改变此边界
-│   ├── .env.example
+├── src-tauri/                                  # 当前只承载开发态 Agent Server host
 │   ├── AGENTS.md
 │   ├── build.rs
 │   ├── Cargo.lock
@@ -330,48 +329,21 @@ apps/desktop/
 │   ├── src/
 │   │   ├── main.rs
 │   │   ├── lib.rs
-│   │   ├── commands/
-│   │   │   ├── mod.rs
-│   │   │   ├── agent_server.rs
-│   │   │   └── mcp_servers.rs
-│   │   ├── domain/
-│   │   │   ├── mod.rs
-│   │   │   ├── agent_server.rs
-│   │   │   ├── mcp_server.rs
-│   │   │   ├── permission_policy.rs
-│   │   │   ├── plugin_catalog.rs
-│   │   │   └── tool_manifest.rs
-│   │   ├── infrastructure/
-│   │   │   ├── mod.rs
-│   │   │   └── agent_server_launcher_config.rs
-│   │   └── services/
+│   │   └── agent_server/
 │   │       ├── mod.rs
-│   │       ├── agent_mcp_config.rs
-│   │       ├── agent_server_lifecycle.rs
-│   │       ├── connector_instance_registry.rs
-│   │       ├── health_check.rs
-│   │       ├── mcp_server_logs.rs
-│   │       ├── mcp_server_runtime_registry.rs
-│   │       ├── mcp_server_runtime.rs
-│   │       ├── mcp_tool_visibility.rs
-│   │       ├── plugin_catalog.rs
-│   │       ├── port_allocator.rs
-│   │       ├── process_supervisor.rs
+│   │       ├── commands.rs
+│   │       ├── launcher.rs
+│   │       ├── lifecycle.rs
+│   │       ├── port.rs
 │   │       ├── process_tree.rs
-│   │       ├── rfem_runtime.rs
-│   │       └── secret_store.rs
+│   │       ├── readiness.rs
+│   │       └── types.rs
 │   └── tests/
-│       ├── agent_server_command_tests.rs
-│       ├── agent_server_config_tests.rs
-│       ├── agent_server_lifecycle_tests.rs
-│       ├── connector_control_plane_tests.rs
-│       ├── legacy_desktop_surface_removed_tests.rs
-│       ├── mcp_command_tests.rs
-│       ├── mcp_server_logs_tests.rs
-│       ├── mcp_server_runtime_tests.rs
-│       ├── mcp_tool_visibility_tests.rs
-│       ├── plugin_catalog_tests.rs
-│       └── rfem_runtime_tests.rs
+│       ├── agent_server_commands.rs
+│       ├── agent_server_launcher.rs
+│       ├── agent_server_lifecycle.rs
+│       ├── agent_server_readiness.rs
+│       └── minimal_ipc_surface.rs
 ├── tests/
 │   └── e2e/                                    # 跨 route/runtime 的 Playwright 测试
 │       └── chat.spec.ts

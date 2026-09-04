@@ -51,4 +51,11 @@ describe("E2E Agent Server lifecycle seam", () => {
       "Invalid Agent Server connection",
     );
   });
+
+  test("does not expose process stop in the browser seam", () => {
+    const lifecycle = createE2eAgentServerLifecycleClient(
+      "http://127.0.0.1:8123",
+    );
+    expect("stop" in lifecycle).toBe(false);
+  });
 });

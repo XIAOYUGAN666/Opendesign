@@ -4,10 +4,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   type AgentServerConnection,
-  type AgentServerErrorCategory,
+  type AgentServerClientError,
   type AgentServerLifecycleClient,
-  type AgentServerLifecycleSnapshot,
-  type AgentServerPublicError,
+  type AgentServerLifecycleClientSnapshot,
   createAgentServerLifecycleClient,
   parseAgentServerPublicError,
 } from "@/lib/agent-server/agent-server-lifecycle";
@@ -21,7 +20,7 @@ export type AgentServerLifecycleState =
       readonly phase: "ready";
       readonly connection: AgentServerConnection;
     }
-  | { readonly phase: "failed"; readonly error: AgentServerPublicError };
+  | { readonly phase: "failed"; readonly error: AgentServerClientError };
 
 export type UseAgentServerLifecycleResult = {
   readonly state: AgentServerLifecycleState;
@@ -36,7 +35,7 @@ type RecoveryAttempt = {
   readonly operation: number;
   readonly promise: Promise<void>;
   readonly resolve: () => void;
-  readonly reject: (error: AgentServerPublicError) => void;
+  readonly reject: (error: AgentServerClientError) => void;
   settled: boolean;
 };
 
@@ -44,7 +43,7 @@ const INITIAL_STATE: AgentServerLifecycleState = { phase: "selectingClient" };
 
 function createRecoveryAttempt(operation: number): RecoveryAttempt {
   let resolvePromise!: () => void;
-  let rejectPromise!: (error: AgentServerPublicError) => void;
+  let rejectPromise!: (error: AgentServerClientError) => void;
   const promise = new Promise<void>((resolve, reject) => {
     resolvePromise = resolve;
     rejectPromise = reject;
@@ -68,7 +67,7 @@ function resolveRecovery(attempt: RecoveryAttempt) {
 
 function rejectRecovery(
   attempt: RecoveryAttempt,
-  error: AgentServerPublicError,
+  error: AgentServerClientError,
 ) {
   if (!attempt.settled) {
     attempt.settled = true;
@@ -76,23 +75,16 @@ function rejectRecovery(
   }
 }
 
-function safeLifecycleError(
-  value: unknown,
-  fallbackCategory: AgentServerErrorCategory,
-): AgentServerPublicError {
+function safeLifecycleError(value: unknown): AgentServerClientError {
   try {
     return parseAgentServerPublicError(value);
   } catch {
-    return {
-      category: fallbackCategory,
-      message: "The local Agent Server lifecycle failed.",
-      retryable: true,
-    };
+    return { category: "contractViolation", retryable: true };
   }
 }
 
 function stateFromSnapshot(
-  snapshot: Exclude<AgentServerLifecycleSnapshot, { phase: "stopped" }>,
+  snapshot: Exclude<AgentServerLifecycleClientSnapshot, { phase: "stopped" }>,
 ): Exclude<AgentServerLifecycleState, { phase: "selectingClient" }> {
   switch (snapshot.phase) {
     case "starting":
@@ -127,7 +119,7 @@ export function useAgentServerLifecycle(
   );
 
   const commitSnapshot = useCallback(
-    (snapshot: AgentServerLifecycleSnapshot) => {
+    (snapshot: AgentServerLifecycleClientSnapshot) => {
       if (snapshot.phase === "stopped") {
         setState({ phase: "booting" });
         return;
@@ -145,7 +137,7 @@ export function useAgentServerLifecycle(
   );
 
   const onLifecycleSnapshot = useCallback(
-    (snapshot: AgentServerLifecycleSnapshot) => {
+    (snapshot: AgentServerLifecycleClientSnapshot) => {
       if (!mountedRef.current) return;
 
       const isIntermediateStartEvent =
@@ -219,7 +211,7 @@ export function useAgentServerLifecycle(
         if (isCurrent(operation)) {
           commitSnapshot({
             phase: "failed",
-            error: safeLifecycleError(error, "spawnFailed"),
+            error: safeLifecycleError(error),
           });
         }
       } finally {
@@ -246,7 +238,7 @@ export function useAgentServerLifecycle(
         if (isCurrent(operation)) {
           commitSnapshot({
             phase: "failed",
-            error: safeLifecycleError(error, "serverExited"),
+            error: safeLifecycleError(error),
           });
         }
       }
@@ -301,7 +293,7 @@ export function useAgentServerLifecycle(
           }
         } catch (error) {
           if (isCurrent(operation)) {
-            const safeError = safeLifecycleError(error, "spawnFailed");
+            const safeError = safeLifecycleError(error);
             commitSnapshot({ phase: "failed", error: safeError });
             rejectRecovery(attempt, safeError);
           }
@@ -312,7 +304,7 @@ export function useAgentServerLifecycle(
         }
       } catch (error) {
         if (isCurrent(operation)) {
-          const safeError = safeLifecycleError(error, "serverExited");
+          const safeError = safeLifecycleError(error);
           commitSnapshot({ phase: "failed", error: safeError });
           rejectRecovery(attempt, safeError);
         }
@@ -344,7 +336,7 @@ export function useAgentServerLifecycle(
         if (active && mountedRef.current) {
           commitSnapshot({
             phase: "failed",
-            error: safeLifecycleError(error, "serverExited"),
+            error: safeLifecycleError(error),
           });
         }
       }
@@ -358,11 +350,7 @@ export function useAgentServerLifecycle(
       operationRef.current += 1;
       const pendingRecovery = recoveryAttemptRef.current;
       if (pendingRecovery && !pendingRecovery.settled) {
-        rejectRecovery(pendingRecovery, {
-          category: "serverExited",
-          message: "The Agent Server lifecycle operation was cancelled.",
-          retryable: true,
-        });
+        rejectRecovery(pendingRecovery, safeLifecycleError(undefined));
         recoveryAttemptRef.current = null;
       }
       unsubscribeRef.current?.();

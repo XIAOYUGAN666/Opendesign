@@ -2,11 +2,11 @@
 
 状态：已接受的目标工程规范；现有代码未满足的部分属于迁移约束。
 
-最后复核：2026-08-28
+最后复核：2026-09-04
 
 ## 作用域与职责
 
-本文适用于 <code>apps/desktop/src-tauri/**</code>。Tauri Core 是 Windows local host/control plane，负责 window/local permission，以及已批准 Agent Server、MCP Provider 和未来 api-server 的 install/start/readiness/health/stop、port、process tree、log 与 official MCP config write。
+本文适用于 <code>apps/desktop/src-tauri/**</code>。Tauri Core 当前是 Windows local host，负责 window/local permission，以及开发态 Agent Server 的固定 start/readiness/port/process-tree/log/exit cleanup。Provider 与未来 api-server 的 lifecycle 仍是目标架构能力，本轮不实现；当前也不写 MCP config 或持有 control token。
 
 它不拥有 model reasoning、tool execution、Agent orchestration、business rule、LangGraph state 或 MCP tool schema。React 不得经 Tauri 获得 general shell/process execution。
 
@@ -23,49 +23,39 @@
 
 质量基础是 rustfmt、Clippy、cargo test 与 cargo check。不得为绕过 ownership、concurrency 或 error check 滥用 unwrap、expect、unsafe、allow 或 broad trait object。
 
-## 目标结构与依赖
+## 当前结构与依赖
 
 ```text
 src-tauri/
-├── Cargo.toml
-├── Cargo.lock
-├── build.rs
-├── tauri.conf.json
+├── Cargo.toml / Cargo.lock
+├── build.rs / tauri.conf.json
 ├── capabilities/
-├── permissions/
 ├── icons/
-├── binaries/
 ├── src/
 │   ├── main.rs
 │   ├── lib.rs
-│   ├── app/
-│   ├── commands/
-│   ├── services/
-│   ├── domain/
-│   ├── infrastructure/
-│   └── error.rs
+│   └── agent_server/
+│       ├── commands.rs
+│       ├── launcher.rs
+│       ├── lifecycle.rs
+│       ├── port.rs
+│       ├── process_tree.rs
+│       ├── readiness.rs
+│       ├── types.rs
+│       └── mod.rs
 └── tests/
-```
-
-依赖方向固定为：
-
-```text
-app -> commands -> services -> domain
-app -> infrastructure -> services::ports / domain
 ```
 
 - main.rs 只调用 opendesign_desktop_host::run()。
 - lib.rs 是唯一 composition root，组装 Builder、plugin、managed state、lifecycle 和全部 command registration。
-- commands/ 只反序列化/校验 IPC input、调用 service、映射 result/safe error；不得直接 manage child process、write config 或承载 business rule。
+- agent_server/commands.rs 只反序列化/校验 IPC boundary、调用 lifecycle、映射 safe error；不得暴露通用 shell/process API。
 - command name 全 application 唯一，并在唯一 invoke_handler 集中注册。
-- services/ 实现 Agent/Provider/api-server local control-plane use case，经明确 port 使用 OS capability。
-- domain/ 保持 pure，不依赖 Tauri、window、Tokio、filesystem 或 concrete Provider；不包含 MCP schema、Agent model 或 business API rule。
-- infrastructure/ 实现 process、port、file、log、health、credential 与 network adapter；不反向依赖 commands/app。
+- launcher.rs 只允许固定 `uv run langgraph dev` 与受校验的 agent-server cwd/arguments；readiness.rs 只探测 loopback HTTP；process_tree.rs 负责 Windows Job Object 回收。
 
 ## IPC
 
 - 每个 command 使用 explicit request/response DTO；input Deserialize，success/error Serialize，跨 IPC JSON field 使用 camelCase。
-- return 使用 typed category，例如 Result<T, CoreCommandError>；只暴露 safe message，不压为 generic OpenDesignError。
+- return 使用 typed category，例如 `Result<T, AgentServerPublicError>`；只暴露 category/retryable，不压为 generic error。
 - IPC response/error 不泄露 path、raw command、environment variable、credential、control token 或 secret。
 - Frontend declaration 集中并 runtime-validate response；component 不拼 raw invoke。
 - identifier、path、endpoint、port、scope、resource owner 与 state precondition 在 Rust trusted boundary 校验。
@@ -74,7 +64,7 @@ app -> infrastructure -> services::ports / domain
 
 - slow I/O、health probe、process wait 和 log consume 使用 async command 或 tauri::async_runtime::spawn；sync command 不阻塞 main thread/webview。
 - app.manage(...) 只注册有限 control-plane state；background task clone AppHandle 后重新取得 state。
-- managed state 只保存 process registry、child handle、health/readiness、stop signal、log handle 和 bounded local-control metadata。
+- managed state 只保存 Agent Server child handle、lifecycle snapshot、generation、in-flight completion、event sink 与退出标志；readiness probe 和日志 reader 都是有界后台工作，不向 IPC 暴露。
 - managed state 不保存 React UI、business data、LangGraph checkpoint/thread/run 或 Provider tool schema。
 - lock critical section 必须短；普通 MutexGuard 不跨 await。只有确实需跨 await 保护 I/O resource 时用 async mutex。
 - Tauri State<T> 不额外包装无必要 Arc。
@@ -83,17 +73,18 @@ app -> infrastructure -> services::ports / domain
 
 ## Process lifecycle
 
-- 每个 approved process 有明确 prerequisite、install/start transition、readiness probe、port allocation、deadline、stop、process-tree reaping 与 bounded exit cleanup。
-- start/stop/timeout 结果未知时不 blind retry；先查询真实 process/health state。
+- 当前只有 Agent Server 有明确 prerequisite、start transition、readiness probe、port allocation、30 秒 deadline、内部 graceful/force cleanup、process-tree reaping 与 bounded exit cleanup。
+- 页面只可调用 `start_agent_server`、`get_agent_server_status` 并订阅 lifecycle event；没有公开 stop/restart/log command，也不自动 restart。
+- start/readiness/exit 结果未知时不 blind retry；先查询真实 process/health state。
 - 只允许启动 audited directory 中固定 program、fixed/validated cwd 和 validated argument。
-- production external binary 使用 binaries/ 与 bundle.externalBin，提供 target-triple artifact，并经 official Tauri shell/sidecar mechanism 启动监督。
+- production external binary 的 sidecar 方案仍是未来能力；本轮只启动开发环境中的固定 `uv`，不新增 `binaries/`、shell plugin 或 installer。
 - process log 需 bounded、分 unit 隔离并脱敏；secret/environment 不进入 log。
 - Agent Server/Provider/api-server 的 application state 不因 process 被 Tauri 管理而归 Tauri。
 
 ## MCP config 与 Provider
 
-- 写 Agent Server MCP config 只使用 official mcpServers connection shape。
-- Tauri 写 connector instance ID、transport 与 validated loopback endpoint；不写 tool manifest、schema、allowedTools/disabledTools 或 approval decision。
+- 当前 Tauri 不写 Agent Server MCP config，也不管理 `apps/backend/mcp-providers` 的进程；Agent Server 通过自己的标准 MCP discovery 读取 Provider capability。
+- 若未来重新引入 config/control-plane capability，必须新增明确架构决策，并继续不写 tool manifest、schema、allowedTools/disabledTools 或 approval decision。
 - Provider visibility 是 server-level control；Agent run approval 归 Agent Server。
 - Tauri 不 import Provider code，不解释 engineering-software business error，不建立 static tool catalog。
 
@@ -102,7 +93,7 @@ app -> infrastructure -> services::ports / domain
 - capability 按 window/webview label 和 least privilege 设计，不使用无必要 wildcard、broad default 或 overlapping grant。
 - 多 capability permission 会合并，必须按合并后的 trust boundary 审查。
 - custom command 在 permissions/ 声明最小 scope，并由 capability 显式授予；build.rs/AppManifest 维护可调用 command list。
-- capability 只授权 Webview → Rust；Rust service 仍校验 input、ownership 与 precondition。
+- capability 只授权 Webview → Rust；Rust lifecycle 仍校验固定 command、loopback address、ownership 与 state precondition。
 - remote URL 不获得 local IPC permission。
 - credential、token、Provider environment 与 log-redaction rule 由专门 security adapter 管理，不写 source、tauri.conf.json、ordinary config、IPC error 或 log。
 
@@ -112,15 +103,15 @@ static application config 只位于 tauri.conf.json、capabilities/、必要的 
 
 ## Test
 
-- pure domain/service policy 使用 fast Rust unit test。
-- tests/ 验证 command/service/infrastructure collaboration、process supervision、readiness failure、port collision、log isolation、permission denial 与 exit cleanup。
+- feature module 的纯 policy 使用 fast Rust unit test。
+- `tests/` 验证 command/lifecycle/launcher/readiness collaboration、process supervision、readiness failure、port collision、log isolation 与 exit cleanup。
 - unit/integration test 使用 port/fake adapter 或临时受控 child process，不要求真实 Agent Server、Provider 或 engineering software。
-- Tauri mock runtime 验证 Core behavior；关键 IPC/window/permission flow 再使用 official WebDriver E2E。
+- 当前测试不启动完整 Tauri mock runtime；关键 lifecycle/IPC DTO 由 Rust integration tests 验证，真实 WebView 启动另行 smoke。
 - process lifecycle test 必须清理自身 child process 和 temp resource。
 
 ## 验证
 
-目标完整 Rust 门禁：
+当前 Rust 门禁：
 
 ```powershell
 cd apps\desktop\src-tauri
@@ -130,4 +121,4 @@ cargo test
 cargo check
 ```
 
-当前规范矩阵见仓库[测试](../../../docs/development/testing.md)。已知 mcp_command_tests Windows startup failure 必须如实报告，不得用 cargo check 代替 cargo test。
+当前规范矩阵见仓库[测试](../../../docs/development/testing.md)。已删除的旧 MCP command test 不再作为验证入口；只报告实际运行的 `agent_server_*` 与 `minimal_ipc_surface` 测试结果。
