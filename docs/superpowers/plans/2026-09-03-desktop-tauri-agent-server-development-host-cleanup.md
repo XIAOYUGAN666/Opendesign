@@ -121,7 +121,7 @@ The five Rust responsibilities remain one feature module. `lib.rs` is the compos
 Create `tests/agent_server_commands.rs` with tests that require the new module and exact JSON:
 
 ```rust
-use opendesign_desktop_host::agent_server::{
+use opendesign::agent_server::{
     AgentServerConnection, AgentServerErrorCategory, AgentServerLifecycleSnapshot,
     AgentServerPublicError,
 };
@@ -171,7 +171,7 @@ Run from `apps/desktop/src-tauri`:
 cargo test --test agent_server_commands
 ```
 
-Expected: FAIL because `opendesign_desktop_host::agent_server` and the new types do not exist.
+Expected: FAIL because `opendesign::agent_server` and the new types do not exist.
 
 - [ ] **Step 3: Create `agent_server/types.rs` and expose only the target DTOs.**
 
@@ -476,7 +476,7 @@ pub(crate) trait AgentServerLauncher: Send + Sync + 'static {
 Create `tests/agent_server_launcher.rs`:
 
 ```rust
-use opendesign_desktop_host::agent_server::{
+use opendesign::agent_server::{
     development_agent_server_command, sanitize_agent_server_log_line,
 };
 
@@ -1369,7 +1369,7 @@ If a model credential prevents a chat run, lifecycle `ready` and process cleanup
 Run from repository root:
 
 ```powershell
-rg -n -i 'control token|start/getStatus/stop|Tauri.*Provider.*lifecycle|Tauri.*MCP config|OPENDESIGN_AGENT_SERVER_|--no-reload|mcp_command_tests|OpenDesign Agent Host' AGENTS.md apps/desktop/AGENTS.md apps/desktop/src-tauri/AGENTS.md apps/desktop/docs docs/architecture docs/status.md docs/development
+rg -n -i 'control token|start/getStatus/stop|Tauri.*Provider.*lifecycle|Tauri.*MCP config|OPENDESIGN_AGENT_SERVER_|--no-reload|mcp_command_tests' AGENTS.md apps/desktop/AGENTS.md apps/desktop/src-tauri/AGENTS.md apps/desktop/docs docs/architecture docs/status.md docs/development
 ```
 
 Expected: matches identify the old current-state claims. Historical ADR decision text and rejected alternatives are not deleted; they receive adjacent status clarification.
@@ -1412,7 +1412,7 @@ Immediately before the embedded `src-tauri` tree in `docs/superpowers/specs/2026
 pwsh -NoProfile -File scripts/tests/check-docs.ps1
 pwsh -NoProfile -File scripts/check-docs.ps1
 git diff --check
-rg -n 'stop_agent_server|invalidLauncherConfig|shutdownFailed|OPENDESIGN_AGENT_SERVER_|OpenDesign Agent Host' apps/desktop/src apps/desktop/src-tauri apps/desktop/docs docs/development docs/status.md
+rg -n 'stop_agent_server|invalidLauncherConfig|shutdownFailed|OPENDESIGN_AGENT_SERVER_' apps/desktop/src apps/desktop/src-tauri apps/desktop/docs docs/development docs/status.md
 rg -n 'mcp_server|rfem_runtime|plugin_catalog|control_token' apps/desktop/src-tauri/src apps/desktop/src-tauri/tests
 ```
 

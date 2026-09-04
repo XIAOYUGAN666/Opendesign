@@ -2,9 +2,9 @@
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { useAgentServerRuntime } from "@/components/app/agent-server-runtime-provider";
 import { MyAssistant } from "@/components/MyAssistant";
 import { Spinner } from "@/components/ui/spinner";
-import { useAgentServerLifecycle } from "@/hooks/use-agent-server-lifecycle";
 import type { AgentServerClientError } from "@/lib/agent-server/agent-server-contract";
 
 const STATUS_MESSAGES = {
@@ -25,15 +25,12 @@ const ERROR_MESSAGES = {
 } satisfies Record<AgentServerClientError["category"], string>;
 
 export default function ConversationPage() {
-  const { state, retry } = useAgentServerLifecycle();
+  const { state, retry } = useAgentServerRuntime();
 
   if (state.phase === "ready") {
     return (
       <div className="h-full min-h-0 min-w-0">
-        <MyAssistant
-          apiUrl={state.connection.agentServerUrl}
-          assistantId={state.connection.assistantId}
-        />
+        <MyAssistant />
       </div>
     );
   }
@@ -63,7 +60,7 @@ export default function ConversationPage() {
   return (
     <div className="grid h-full place-items-center gap-2 p-6" role="status">
       <Spinner aria-hidden="true" />
-      <span className="text-sm text-muted-foreground">
+      <span className="text-sm font-normal text-muted-foreground">
         {STATUS_MESSAGES[state.phase]}
       </span>
     </div>

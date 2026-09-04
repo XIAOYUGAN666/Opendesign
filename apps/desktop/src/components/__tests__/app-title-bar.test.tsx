@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { TitleBar } from "@/components/app/title-bar";
+import { TitleBar } from "@/components/app-title-bar";
 
 const windowControls = {
   minimize: jest.fn(async () => undefined),
@@ -11,7 +11,7 @@ const windowControls = {
   subscribeMaximized: jest.fn(() => () => undefined),
 };
 
-jest.mock("@/components/app/window-controls", () => ({
+jest.mock("@/lib/desktop/window", () => ({
   createWindowControls: () => windowControls,
 }));
 

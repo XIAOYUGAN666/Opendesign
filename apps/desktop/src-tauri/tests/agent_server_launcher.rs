@@ -1,6 +1,4 @@
-use opendesign_desktop_host::agent_server::{
-    development_agent_server_command, sanitize_agent_server_log_line,
-};
+use opendesign::agent_server::{development_agent_server_command, sanitize_agent_server_log_line};
 
 #[test]
 fn public_launcher_contract_is_available() {

@@ -43,12 +43,11 @@ apps/desktop/
 │   │   ├── assistant-ui/elements/       # 官方 registry source
 │   │   └── ui/                          # shadcn registry source
 │   ├── hooks/
-│   ├── lib/agent-server/
-│   └── stories/
+│   └── lib/agent-server/
 └── src-tauri/
 ```
 
-`src/app` 只保存路由文件、special files、global CSS 与就近测试；应用代码按使用位置归入同级 `components`、`hooks`、`lib`、`stories`。根布局负责全局主题、标题栏和主导航；Chat Layout 负责对话/产物 named slot。真实实现继续采用 static export，由 Tauri 加载 `out/`。
+`src/app` 只保存路由文件、special files、global CSS 与就近测试；应用代码按使用位置归入同级 `components`、`hooks` 和 `lib`。根布局负责全局主题、标题栏和主导航；Chat Layout 负责对话/产物 named slot。真实实现继续采用 static export，由 Tauri 加载 `out/`。
 
 ## 三条不可破坏的底线
 

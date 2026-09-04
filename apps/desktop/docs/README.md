@@ -20,11 +20,14 @@ src/app/layout.tsx                         # 唯一 Root Layout
 src/app/(chat)/layout.tsx                  # children + @artifact named slot
 src/app/(chat)/(conversation)/page.tsx     # `/` 对话页面
 src/app/(chat)/@artifact/page.tsx          # 产物占位页面
-src/components/MyAssistant.tsx             # assistant-ui LangGraph runtime
-src/components/app/                         # 全局窗口与主导航
+src/components/app-title-bar.tsx           # 全局标题栏 UI
+src/components/app-sidebar.tsx             # shadcn 主侧边栏与 Thread List
+src/components/app/                         # 共享 Agent Server runtime
+src/components/MyAssistant.tsx             # 纯 assistant-ui Thread 界面
 src/components/chat/                       # conversation/artifact route 组件
 src/hooks/use-agent-server-lifecycle.ts     # lifecycle presentation hook
-src/lib/agent-server/                       # typed lifecycle client
+src/lib/desktop/window.ts                    # Tauri 窗口能力适配层
+src/lib/agent-server/                       # lifecycle client 与 thread adapter
 src-tauri/src/lib.rs                         # Tauri command composition root
 ```
 
@@ -39,7 +42,6 @@ pnpm test
 pnpm run lint
 pnpm run format:check
 pnpm run build
-pnpm run build-storybook
 pnpm run test:e2e
 ```
 
@@ -48,6 +50,6 @@ Tauri development 会启动 Next dev；production `next build` 生成 `out/`，T
 ## 当前限制
 
 - 当前公开页面只有 `/`，由 `(chat)/(conversation)/page.tsx` 拥有。
-- 未实现产品级多会话 Thread List、前端恢复桥接、真实产物 data/preview、完整 tool/approval UI 和 production packaging。
+- 已实现基础多会话 Thread List；前端恢复桥接、真实产物 data/preview、完整 tool/approval UI 和 production packaging 仍未实现。
 - `apps/desktop/public/` 已建立为真实静态资源目录；在用户加入资源前，public-resource E2E 门禁保持未满足。
 - static export 不支持依赖 Next Node server 的服务器能力。

@@ -14,14 +14,13 @@ pnpm test
 pnpm run lint
 pnpm run format:check
 pnpm run build
-pnpm run build-storybook
 pnpm run test:e2e
 ```
 
-- Jest/Testing Library 测试就近放在 `src/**/__tests__/`，覆盖 Root Layout、`(chat)` nested/parallel layouts、conversation/artifact pages、global/chat leaves、`MyAssistant`、next-themes、lifecycle client/hook 和官方组件组合。
-- Storybook `src/stories/chat-layout.stories.tsx` 只展示 route-independent 的全局壳和 Chat composition，不连接 Agent Server。
-- `next build` 必须生成 `out/index.html` 与 `out/_next/`。
+- Jest/Testing Library 测试就近放在 `src/**/__tests__/`，覆盖 Root Layout、Typography CSS contract、`(chat)` nested/parallel layouts、conversation/artifact pages、global/chat leaves、`MyAssistant`、next-themes、lifecycle client/hook 和官方组件组合。
+- `next build` 必须生成 `out/index.html`、`out/_next/` 与本地 `.woff2`；`out/` 不得保留 Google Fonts 运行时 URL。
 - `tests/e2e/chat.spec.ts` 启动 Next dev port `3000` 和 `start_chat_e2e.ps1` 管理的 deterministic LangGraph server port `8123`，验证 landmarks、named slots、键盘分隔条、流式中间文本、官方 Stop、取消后再次发送、单次 run 和 Light/Dark/System 浏览器行为。
+- `tests/e2e/typography.spec.ts` 验证 Noto Sans SC/Geist Mono computed stack、本地 `_next/static/media` 字体请求、Light/Dark、中英文混排以及宽窄 viewport。
 - 同一 E2E 文件还请求 `apps/desktop/public/` 下的真实用户资源；目录为空时，该测试按设计失败并保留明确限制。
 
 deterministic fixture 只证明 wiring、stream、cancel、主题和 run cardinality，不证明真实 model、credential、Tauri WebView、Provider、RFEM 或 production installer。

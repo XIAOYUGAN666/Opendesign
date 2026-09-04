@@ -10,7 +10,7 @@ jest.mock("@tauri-apps/api/window", () => ({
   getCurrentWindow: jest.fn(() => tauriWindow),
 }));
 
-import { createWindowControls } from "@/components/app/window-controls";
+import { createWindowControls } from "@/lib/desktop/window";
 
 describe("window controls adapter", () => {
   beforeEach(() => {

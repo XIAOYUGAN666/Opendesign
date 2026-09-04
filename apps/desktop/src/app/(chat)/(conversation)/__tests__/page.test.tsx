@@ -1,24 +1,24 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 
 import { MyAssistant } from "@/components/MyAssistant";
-import { useAgentServerLifecycle } from "@/hooks/use-agent-server-lifecycle";
+import { useAgentServerRuntime } from "@/components/app/agent-server-runtime-provider";
 import ConversationPage from "@/app/(chat)/(conversation)/page";
 
-jest.mock("@/hooks/use-agent-server-lifecycle", () => ({
-  useAgentServerLifecycle: jest.fn(),
+jest.mock("@/components/app/agent-server-runtime-provider", () => ({
+  useAgentServerRuntime: jest.fn(),
 }));
 
 jest.mock("@/components/MyAssistant", () => ({
   MyAssistant: jest.fn(() => <div data-testid="my-assistant" />),
 }));
 
-const mockUseLifecycle = jest.mocked(useAgentServerLifecycle);
+const mockUseRuntime = jest.mocked(useAgentServerRuntime);
 const mockMyAssistant = jest.mocked(MyAssistant);
 const retry = jest.fn(async () => undefined);
 
 describe("Conversation page", () => {
   beforeEach(() => {
-    mockUseLifecycle.mockReset();
+    mockUseRuntime.mockReset();
     mockMyAssistant.mockClear();
     retry.mockClear();
   });
@@ -29,11 +29,16 @@ describe("Conversation page", () => {
     ["startingAgentServer", "正在启动 Agent Server…"],
     ["waitingForReadiness", "正在等待 Agent Server 就绪…"],
   ] as const)("renders %s as a status", (phase, message) => {
-    mockUseLifecycle.mockReturnValue({ state: { phase }, retry });
+    mockUseRuntime.mockReturnValue({ state: { phase }, retry });
 
     render(<ConversationPage />);
 
     expect(screen.getByRole("status")).toHaveTextContent(message);
+    expect(screen.getByText(message)).toHaveClass(
+      "text-sm",
+      "font-normal",
+      "text-muted-foreground",
+    );
   });
 
   test.each([
@@ -72,7 +77,7 @@ describe("Conversation page", () => {
       error: { category: "contractViolation", retryable: true },
     },
   ] as const)("renders $category safely", ({ message, error }) => {
-    mockUseLifecycle.mockReturnValue({
+    mockUseRuntime.mockReturnValue({
       state: { phase: "failed", error },
       retry,
     });
@@ -91,7 +96,7 @@ describe("Conversation page", () => {
   });
 
   test("passes the validated connection to MyAssistant", () => {
-    mockUseLifecycle.mockReturnValue({
+    mockUseRuntime.mockReturnValue({
       state: {
         phase: "ready",
         connection: {
@@ -104,12 +109,6 @@ describe("Conversation page", () => {
 
     render(<ConversationPage />);
 
-    expect(mockMyAssistant).toHaveBeenCalledWith(
-      {
-        apiUrl: "http://127.0.0.1:8123",
-        assistantId: "agent",
-      },
-      undefined,
-    );
+    expect(mockMyAssistant).toHaveBeenCalledTimes(1);
   });
 });

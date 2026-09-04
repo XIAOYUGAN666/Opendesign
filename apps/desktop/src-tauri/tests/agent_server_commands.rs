@@ -1,4 +1,4 @@
-use opendesign_desktop_host::agent_server::{
+use opendesign::agent_server::{
     AgentServerConnection, AgentServerErrorCategory, AgentServerLifecycleSnapshot,
     AgentServerPublicError,
 };

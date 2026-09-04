@@ -3,6 +3,11 @@ import type { ReactElement, ReactNode } from "react";
 
 import RootLayout, { metadata } from "@/app/layout";
 
+jest.mock("next/font/google", () => ({
+  Geist_Mono: () => ({ variable: "font-geist-mono-variable" }),
+  Noto_Sans_SC: () => ({ variable: "font-noto-sans-sc-variable" }),
+}));
+
 jest.mock("@/components/theme-provider", () => ({
   ThemeProvider: ({
     children,
@@ -18,12 +23,18 @@ jest.mock("@/components/theme-provider", () => ({
   ),
 }));
 
-jest.mock("@/components/app/title-bar", () => ({
+jest.mock("@/components/app-title-bar", () => ({
   TitleBar: () => <header data-testid="title-bar" />,
 }));
 
-jest.mock("@/components/app/primary-sidebar", () => ({
-  PrimarySidebar: () => <aside data-testid="primary-sidebar" />,
+jest.mock("@/components/app-sidebar", () => ({
+  AppSidebar: () => <aside data-testid="app-sidebar" />,
+}));
+
+jest.mock("@/components/app/agent-server-runtime-provider", () => ({
+  AgentServerRuntimeProvider: ({ children }: { children: ReactNode }) => (
+    <div data-testid="agent-server-runtime-provider">{children}</div>
+  ),
 }));
 
 jest.mock("@/components/ui/sidebar", () => ({
@@ -47,12 +58,18 @@ describe("Next App Router root layout", () => {
     expect(layout.type).toBe("html");
     expect(layout.props.lang).toBe("zh-CN");
     expect(layout.props.suppressHydrationWarning).toBe(true);
+    expect(layout.props.className).toBe(
+      "font-noto-sans-sc-variable font-geist-mono-variable antialiased",
+    );
     expect(body.type).toBe("body");
     expect(metadata.title).toBe("OpenDesign");
 
     render(body.props.children);
     expect(screen.getByTestId("title-bar")).toBeInTheDocument();
-    expect(screen.getByTestId("primary-sidebar")).toBeInTheDocument();
+    expect(screen.getByTestId("app-sidebar")).toBeInTheDocument();
+    expect(
+      screen.getByTestId("agent-server-runtime-provider"),
+    ).toBeInTheDocument();
     expect(screen.getByTestId("route-child")).toBeInTheDocument();
     expect(screen.getAllByRole("main")).toHaveLength(1);
   });

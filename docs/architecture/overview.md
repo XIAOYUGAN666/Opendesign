@@ -33,7 +33,7 @@ Tauri typed lifecycle IPC ──> local development Agent Server process
 Agent Server ── standard MCP ──> Provider
 ```
 
-`(chat)` 是 Route Group，`@artifact` 是 Parallel Route slot；它们只组织 composition，不改变公开 `/` URL。`src/app` 只保存 layouts、pages、global CSS 和就近 tests，其他应用代码位于 `src/components`、`src/hooks`、`src/lib` 和 `src/stories`。
+`(chat)` 是 Route Group，`@artifact` 是 Parallel Route slot；它们只组织 composition，不改变公开 `/` URL。`src/app` 只保存 layouts、pages、global CSS 和就近 tests，其他应用代码位于 `src/components`、`src/hooks` 和 `src/lib`。
 
 开发态 bootstrap 顺序是：Frontend 订阅 lifecycle event → 查询状态 → 仅在 `stopped` 时调用 `start_agent_server` → Tauri 启动 `apps/backend/agent-server` 的固定 `uv run langgraph dev` → 优先 `127.0.0.1:2024`、冲突时回退 ephemeral port → 按 LangGraph 官方 health contract 探测 `/ok` 的 `{ "ok": true }` → 返回校验过的 connection（固定 assistant ID `agent`）。当前 Tauri 不启动或停止 `apps/backend/mcp-providers`。
 

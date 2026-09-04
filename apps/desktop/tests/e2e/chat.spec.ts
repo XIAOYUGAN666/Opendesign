@@ -140,6 +140,44 @@ test.describe("Next.js App Router chat", () => {
     await page.reload();
     await expect(page.locator("html")).not.toHaveClass(/\bdark\b/u);
   });
+
+  test("creates a new thread and restores a history item", async ({ page }) => {
+    await page.goto("/");
+
+    const conversation = page.getByRole("region", { name: "对话区域" });
+    const composer = page.getByRole("textbox", { name: "Message input" });
+    const sendButton = page.getByRole("button", { name: "Send message" });
+    const navigation = page.getByRole("navigation", { name: "主导航" });
+
+    await composer.fill("侧边栏恢复测试");
+    await sendButton.click();
+    await expect(
+      conversation.getByText("侧边栏恢复测试", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      conversation.getByText(FULL_ANSWER, { exact: true }),
+    ).toBeVisible();
+
+    const historyItem = navigation.getByRole("button", {
+      name: /侧边栏恢复测试/u,
+    });
+    await expect(historyItem).toBeVisible();
+
+    await navigation.getByRole("button", { name: "新对话" }).click();
+    await expect(
+      conversation.getByText("侧边栏恢复测试", { exact: true }),
+    ).toHaveCount(0);
+
+    await historyItem.click();
+    await expect(
+      conversation.getByText("侧边栏恢复测试", { exact: true }),
+    ).toBeVisible();
+
+    await page.reload();
+    await expect(
+      navigation.getByRole("button", { name: /侧边栏恢复测试/u }),
+    ).toBeVisible();
+  });
 });
 
 test("serves a real user-supplied public resource", async ({ request }) => {

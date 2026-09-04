@@ -1,0 +1,176 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+
+import { AppSidebar } from "@/components/app-sidebar";
+import { SidebarProvider } from "@/components/ui/sidebar";
+
+const mockUseAgentServerRuntime = jest.fn();
+const mockUseThreadListStatus = jest.fn();
+
+jest.mock("@/components/app/agent-server-runtime-provider", () => ({
+  useAgentServerRuntime: () => mockUseAgentServerRuntime(),
+  useThreadListStatus: () => mockUseThreadListStatus(),
+}));
+
+jest.mock("@assistant-ui/react", () => {
+  const Button = ({ children, ...props }: React.ComponentProps<"button">) => (
+    <button {...props}>{children}</button>
+  );
+  const Root = ({ children }: React.PropsWithChildren) => <>{children}</>;
+  const ThreadItemRoot = ({
+    children,
+    ...props
+  }: React.PropsWithChildren<React.ComponentProps<"div">>) => (
+    <div data-active="true" {...props}>
+      {children}
+    </div>
+  );
+
+  return {
+    ThreadListPrimitive: {
+      Root,
+      New: Button,
+      Items: ({
+        children,
+      }: {
+        children?: (value: unknown) => React.ReactNode;
+      }) => (children ? <>{children({})}</> : null),
+      LoadMore: Button,
+    },
+    ThreadListItemPrimitive: {
+      Root: ThreadItemRoot,
+      Trigger: Button,
+      Title: ({ fallback }: { fallback?: React.ReactNode }) => <>{fallback}</>,
+    },
+  };
+});
+
+jest.mock("@/hooks/use-mobile", () => ({
+  useIsMobile: () => false,
+}));
+
+describe("AppSidebar", () => {
+  const retry = jest.fn();
+  const reload = jest.fn(async () => undefined);
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    mockUseAgentServerRuntime.mockReset();
+    mockUseThreadListStatus.mockReset();
+    retry.mockReset();
+    reload.mockClear();
+  });
+
+  function renderSidebar(
+    phase: "failed" | "ready" = "failed",
+    listStatus: "ready" | "loading" | "error" = "ready",
+    hasMore = false,
+  ) {
+    mockUseAgentServerRuntime.mockReturnValue({
+      state:
+        phase === "ready"
+          ? {
+              phase: "ready",
+              connection: {
+                agentServerUrl: "http://127.0.0.1:8123",
+                assistantId: "agent",
+              },
+            }
+          : {
+              phase: "failed",
+              error: { category: "serverExited", retryable: true },
+            },
+      retry,
+    });
+    mockUseThreadListStatus.mockReturnValue({
+      status: listStatus,
+      isLoading: listStatus === "loading",
+      isLoadingMore: false,
+      hasMore,
+      reload,
+    });
+
+    return render(
+      <SidebarProvider>
+        <AppSidebar />
+      </SidebarProvider>,
+    );
+  }
+
+  it("keeps the sidebar below the title bar and inherits the official icon widths", () => {
+    renderSidebar();
+
+    screen.getByRole("navigation", { name: "主导航" });
+    const container = screen.getByTestId("app-sidebar");
+    const wrapper = document.querySelector('[data-slot="sidebar-wrapper"]');
+
+    expect(container).toHaveStyle({
+      top: "2.5rem",
+      bottom: "0px",
+      height: "auto",
+    });
+    expect(wrapper).toHaveStyle({
+      "--sidebar-width": "16rem",
+      "--sidebar-width-icon": "3rem",
+    });
+  });
+
+  it("keeps new conversation in place but disables it while Agent Server has failed", () => {
+    renderSidebar();
+
+    expect(screen.getByRole("button", { name: "新对话" })).toBeDisabled();
+    expect(screen.getByText("暂时不可用")).toBeInTheDocument();
+  });
+
+  it("renders an enabled new conversation action and loading skeleton when ready", () => {
+    renderSidebar("ready", "loading");
+
+    expect(screen.getByRole("button", { name: "新对话" })).toBeEnabled();
+    expect(
+      document.querySelectorAll('[data-slot="sidebar-menu-skeleton"]').length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("persists the controlled history group open state", async () => {
+    const view = renderSidebar();
+    const trigger = screen.getByRole("button", { name: "历史记录" });
+
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(
+      window.localStorage.getItem("opendesign.sidebar.history-open.v1"),
+    ).toBe("false");
+
+    view.unmount();
+    renderSidebar();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "历史记录" })).toHaveAttribute(
+        "aria-expanded",
+        "false",
+      ),
+    );
+  });
+
+  it("shows a retry action for list errors", () => {
+    renderSidebar("ready", "error");
+
+    expect(screen.getByText("加载失败")).toBeInTheDocument();
+    const retryButton = screen.getByRole("button", { name: "重试" });
+    expect(retryButton).toBeInTheDocument();
+    fireEvent.click(retryButton);
+    expect(reload).toHaveBeenCalledTimes(1);
+
+    // The error state intentionally takes precedence over the stale list.
+    expect(
+      screen.queryByRole("button", { name: "加载更多" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows load more when the adapter reports another page", () => {
+    renderSidebar("ready", "ready", true);
+
+    expect(
+      screen.getByRole("button", { name: "加载更多" }),
+    ).toBeInTheDocument();
+  });
+});

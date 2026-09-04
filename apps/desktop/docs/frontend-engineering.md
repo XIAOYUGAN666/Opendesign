@@ -1,6 +1,6 @@
 # Desktop Frontend 工程规范
 
-最后核实：2026-09-03
+最后核实：2026-09-04
 
 本文适用于 `apps/desktop/src/**`。Frontend 使用 Next.js App Router static export，由 Tauri 加载 `out/`；它负责用户意图、页面组合、assistant-ui presentation 与安全的 approval/resume submission，不拥有 model/tool、Agent state 或 process lifecycle。
 
@@ -9,8 +9,9 @@
 - React 19、Next.js 16 App Router、TypeScript strict。
 - `next.config.mjs` 使用 `output: "export"`，`images.unoptimized: true`；production 产物为 `out/`。
 - Tailwind CSS v4、shadcn `base-nova`、Base UI、Lucide。
+- `next/font/google` 在构建期获取 Noto Sans SC Variable 与 Geist Mono Variable，并由静态产物 self-host。
 - assistant-ui `@assistant-ui/react`、`@assistant-ui/react-langchain` 与 LangGraph SDK。
-- `next-themes` 管理 Light/Dark/System；Jest + Testing Library + jsdom、Storybook `@storybook/nextjs` 和 Playwright 负责验证。
+- `next-themes` 管理 Light/Dark/System；Jest + Testing Library + jsdom 和 Playwright 负责验证。
 
 ## 最终目录
 
@@ -33,46 +34,61 @@ src/
 │           └── __tests__/
 ├── components/
 │   ├── MyAssistant.tsx
+│   ├── app-title-bar.tsx                  # 全局标题栏 UI
+│   ├── app-sidebar.tsx
 │   ├── theme-provider.tsx
 │   ├── mode-toggle.tsx
 │   ├── assistant-ui/elements/             # assistant-ui 官方 registry
 │   ├── ui/                                # shadcn 官方 registry
-│   ├── app/                               # 全局窗口与主导航
+│   ├── app/                               # 共享 Agent Server runtime provider
 │   └── chat/{conversation,artifact}/     # `(chat)` 专属组件
 ├── hooks/
 │   ├── use-attachment-src.ts
 │   ├── use-copy-to-clipboard.ts
 │   ├── use-mobile.ts
 │   └── use-agent-server-lifecycle.ts
-├── lib/
-│   ├── utils.ts
-│   └── agent-server/
-└── stories/chat-layout.stories.tsx
+└── lib/
+    ├── utils.ts
+    ├── desktop/
+    │   └── window.ts                      # Tauri 窗口能力适配层
+    └── agent-server/
+        └── thread-list-adapter.ts
 ```
 
-`src/app` 只用于路由和 special files。应用代码保留在同级 `components`、`hooks`、`lib`、`stories`；依赖方向是 route → 外部 owner，外部 owner 不 import `@/app`。对话与产物组件各自只在自己的目录内组合，不互相 import。测试文件就近放在 owner 的 `__tests__/`；浏览器流程只放 `tests/e2e/`。
+`src/app` 只用于路由和 special files。应用代码保留在同级 `components`、`hooks`、`lib`；依赖方向是 route → 外部 owner，外部 owner 不 import `@/app`。对话与产物组件各自只在自己的目录内组合，不互相 import。测试文件就近放在 owner 的 `__tests__/`；浏览器流程只放 `tests/e2e/`。
 
 ## App Router 与 Client Component
 
-- `src/app/layout.tsx` 是唯一 Root Layout，提供 metadata、`html`/`body`、global CSS、`ThemeProvider`、TitleBar、SidebarProvider 和 PrimarySidebar。
+- `src/app/layout.tsx` 是唯一 Root Layout，提供 metadata、`html`/`body`、global CSS、`ThemeProvider`、TitleBar、`AgentServerRuntimeProvider` 和 `SidebarProvider`；`AppSidebar` 固定在 TitleBar 下方。
 - `(chat)/layout.tsx` 使用隐式 `children` 与 `@artifact` named slot，直接组合 shadcn Resizable；Route Group 不改变 `/` URL，Parallel Route 不形成 URL segment。
 - `(conversation)/layout.tsx` 与 `@artifact/layout.tsx` 只拥有各自的 header/viewport；page 文件拥有对应页面内容。
 - 默认使用 Server Component。需要 React hooks、browser/Tauri API、`next-themes` 或 assistant-ui runtime 的最小文件才添加 `"use client"`。
 - static export 不使用依赖 Next Node server 的服务器文件约定，也不运行 `next start`。
 
+## 字体与排版边界
+
+`src/app/layout.tsx` 是字体定义 owner，只在这里调用 `Noto_Sans_SC` 与 `Geist_Mono`。Root Layout 在 `<html>` 组合两个 `.variable` class 与 `antialiased`；`src/app/globals.css` 通过 Tailwind CSS v4 `@theme inline` 将它们映射为 `font-sans`、`font-heading`、`font-mono`。不要在 page、component 或测试中再次调用相同 loader。
+
+产品自有 UI 按 [Design System Typography](design-system.md#typography) 选择语义角色。shadcn 与 assistant-ui registry source 保留官方排版，不为统一观感直接改写；assistant-ui Markdown map 继续拥有 rich-text heading、paragraph、list、inline code 与 code block 比例。
+
+不得新增 `tailwind.config`、Google Fonts `<link>`、远程字体 `@import`、`@next/font`、`@fontsource` 或手写 fallback metrics。生产构建环境必须能在 build time 访问字体源；运行时只允许从静态产物的 `_next/static/media` 读取字体。
+
 ## Runtime、生命周期与错误
 
 ```tsx
-const runtime = useStreamRuntime({ apiUrl, assistantId });
-
-return (
-  <AssistantRuntimeProvider runtime={runtime}>
-    <Thread />
-  </AssistantRuntimeProvider>
-);
+function RootLayoutShell() {
+  return (
+    <AgentServerRuntimeProvider>
+      <SidebarProvider>
+        <AppSidebar />
+        <SidebarInset>{children}</SidebarInset>
+      </SidebarProvider>
+    </AgentServerRuntimeProvider>
+  );
+}
 ```
 
-`MyAssistant` 的 props 来自 Tauri 校验后的 lifecycle connection；`use-agent-server-lifecycle.ts` 只呈现选择、启动、readiness、失败和 retry 状态。`lib/agent-server/` 集中 typed command/event adapter 和 E2E loopback seam。Frontend 不调用 raw Tauri command、不复制 thread/run/checkpoint、也不监督 process。
+`AgentServerRuntimeProvider` 使用 Tauri 校验后的 lifecycle connection，只在 ready 状态创建一个带 `RemoteThreadListAdapter` 的 `useStreamRuntime`，并把同一个 `AssistantRuntimeProvider` 提供给 `AppSidebar` 和 `MyAssistant`。`MyAssistant` 只渲染 `Thread`，不再接收 connection props 或创建第二个 runtime。`components/app-title-bar.tsx` 只负责标题栏 UI，`lib/desktop/window.ts` 是跨组件复用的 Tauri 窗口能力适配层；组件不得直接导入 Tauri Window API。`lib/agent-server/thread-list-adapter.ts` 负责 assistant-ui remote thread list 与 LangGraph SDK 的 typed 映射；Frontend 不调用 raw Tauri command、不复制 thread/run/checkpoint、也不监督 process。
 
 所有外部 response/event 必须 runtime validation。错误保留 owner/category，只向用户暴露安全 message，不泄露 secret、credential、raw command、environment、control token 或不必要 local path。
 
@@ -89,8 +105,7 @@ pnpm test
 pnpm run lint
 pnpm run format:check
 pnpm run build
-pnpm run build-storybook
 pnpm run test:e2e
 ```
 
-`next build` 必须生成 `out/index.html` 与 `out/_next/`。deterministic E2E 证明 browser wiring、stream、cancel、再次发送和 run cardinality，不证明真实 model、Tauri WebView、credential、Provider 或 RFEM 结果。
+`next build` 必须生成 `out/index.html`、`out/_next/` 与本地 `.woff2`，且 `out/` 不得包含 Google Fonts 运行时 URL。deterministic E2E 证明 browser wiring、stream、cancel、再次发送、run cardinality 和浏览器字体 contract，不证明真实 model、Tauri WebView、credential、Provider 或 RFEM 结果。

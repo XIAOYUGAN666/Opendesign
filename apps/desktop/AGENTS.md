@@ -14,14 +14,14 @@
 
 `src/app` 只保存路由文件：唯一 Root Layout、`(chat)` Route Group、nested layouts、`@artifact` Parallel Route、pages、`globals.css` 与就近 `__tests__/`。产品组件和通用代码位于 `src` 的同级目录：
 
-- `components/app/`：全局标题栏、窗口控制与主导航。
+- `components/app-title-bar.tsx`：全局标题栏 UI；`components/app/`：共享 Agent Server runtime provider；`lib/desktop/window.ts`：Tauri 窗口能力适配层；`components/app-sidebar.tsx`：shadcn 主侧边栏。
 - `components/chat/conversation/`、`components/chat/artifact/`：`(chat)` route segment 专属组件。
 - `components/assistant-ui/elements/`：assistant-ui 官方 registry source；`components/ui/`：shadcn 官方生成 source。
-- `components/MyAssistant.tsx`、`components/theme-provider.tsx`、`components/mode-toggle.tsx`：官方 runtime/theme composition。
-- `hooks/`：官方 hooks 与 Agent Server lifecycle hook；`lib/agent-server/`：typed lifecycle client；`stories/`：不依赖 `app` 的 Storybook composition。
+- `components/MyAssistant.tsx`、`components/theme-provider.tsx`、`components/mode-toggle.tsx`：官方 Thread/theme composition；runtime/provider 由 `components/app/agent-server-runtime-provider.tsx` 统一拥有。组件通过 `lib/desktop/window.ts` 使用窗口能力，不直接导入 Tauri Window API。
+- `hooks/`：官方 hooks 与 Agent Server lifecycle hook；`lib/agent-server/`：typed lifecycle client；`lib/desktop/`：跨组件复用的 Desktop/Tauri 能力适配器。
 - `public/` 位于 Desktop 项目根目录，保存用户提供的真实静态资源，不创建假资源或 placeholder。
 
-只保留一个包含 `html`/`body` 的 `src/app/layout.tsx`。`(chat)/layout.tsx` 通过隐式 `children` 与 `@artifact` slot 组合对话和产物区域；`(conversation)/layout.tsx` 与 `@artifact/layout.tsx` 提供各自区域布局。不要另建第二个 root layout、全局 provider 层或手写 router。
+只保留一个包含 `html`/`body` 的 `src/app/layout.tsx`。`(chat)/layout.tsx` 通过隐式 `children` 与 `@artifact` slot 组合对话和产物区域；`(conversation)/layout.tsx` 与 `@artifact/layout.tsx` 提供各自区域布局。不要另建第二个 root layout、额外全局 provider 层或手写 router；唯一共享 runtime provider 是 `AgentServerRuntimeProvider`。
 
 ## 官方组件 CLI 的 Windows 路径归位
 
@@ -48,11 +48,11 @@
 
 - 默认使用 Server Component；只有 hooks、browser/Tauri API、主题切换或 assistant-ui runtime 所需的边界添加 `"use client"`。
 - `next-themes` 是主题状态 owner，采用 Light/Dark/System 与 `attribute="class"`；不建立第二套主题 store。
-- assistant-ui 使用官方 Elements、runtime 和 LangGraph adapter；`MyAssistant` 接收 Tauri 校验后的 `apiUrl` 与 `assistantId`。
+- assistant-ui 使用官方 Elements、单一共享 runtime 和 LangGraph thread-list adapter；`AgentServerRuntimeProvider` 接收 Tauri 校验后的 connection，`MyAssistant` 只渲染 Thread。
 - Tauri IPC 集中在 `lib/agent-server/agent-server-lifecycle.ts`；组件不调用 raw `invoke`。外部 response/event 必须 runtime validation，错误转换为安全边界表示。
 - 测试文件就近放在 owner 的 `__tests__/`；浏览器端流程只放 `tests/e2e/`，不把 E2E 当作 unit/component evidence。
 - 保持 `output: "export"`，Tauri 只加载 `out/`；不得添加依赖 Next Node server 的 Route Handler、Server Action、Middleware、ISR 或运行时 Image Optimization。
-- 全程使用 pnpm，并使用仓库现有的 TypeScript、Jest、Storybook 和 Playwright scripts。
+- 全程使用 pnpm，并使用仓库现有的 TypeScript、Jest 和 Playwright scripts。
 
 ## 验证
 
@@ -63,7 +63,6 @@ pnpm test
 pnpm run lint
 pnpm run format:check
 pnpm run build
-pnpm run build-storybook
 pnpm run test:e2e
 ```
 

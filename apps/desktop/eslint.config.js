@@ -5,7 +5,7 @@ import nextTypescript from "eslint-config-next/typescript";
 
 const restrictedPathZones = [
   {
-    target: ["./src/components", "./src/hooks", "./src/lib", "./src/stories"],
+    target: ["./src/components", "./src/hooks", "./src/lib"],
     from: "./src/app",
     message: "Outside-app code must not depend on App Router composition.",
   },
@@ -67,7 +67,6 @@ export default defineConfig([
     "out/**",
     "src-tauri/target/**",
     ".playwright-cli/**",
-    "storybook-static/**",
     // assistant-ui registry output is upstream-owned and stays byte-aligned
     // with the official CLI rather than the OpenDesign lint profile.
     "src/components/assistant-ui/elements/**",

@@ -5,12 +5,12 @@
 ## 所有权与目录
 
 - `app/` 是 routing-only：`layout.tsx`、`globals.css`、`(chat)` Route Group、`(conversation)` segment、`@artifact` Parallel Route、`page.tsx` 与就近 `__tests__/`。
-- `components/app/` 放全局标题栏、窗口控制和主导航；`components/chat/conversation/` 与 `components/chat/artifact/` 只放聊天 route 使用的产品组件。
-- `components/MyAssistant.tsx` 负责 assistant-ui LangGraph runtime/provider/Thread composition；`components/assistant-ui/elements/` 与 `components/ui/` 保留官方 registry 文件及文件名。
-- `hooks/` 放官方 hooks 和 `use-agent-server-lifecycle.ts`；`lib/agent-server/` 放 typed lifecycle client；`stories/` 放不导入 `app` 的 Storybook composition。
+- `components/app-title-bar.tsx` 放全局标题栏 UI；`components/app/` 放共享 Agent Server runtime provider；`lib/desktop/window.ts` 放 Tauri 窗口能力适配层；`components/app-sidebar.tsx` 放 shadcn 主侧边栏；`components/chat/conversation/` 与 `components/chat/artifact/` 只放聊天 route 使用的产品组件。
+- `components/MyAssistant.tsx` 只负责 assistant-ui `Thread` composition；`components/app/agent-server-runtime-provider.tsx` 是唯一的 LangGraph runtime/provider 边界；`components/assistant-ui/elements/` 与 `components/ui/` 保留官方 registry 文件及文件名。
+- `hooks/` 放官方 hooks 和 `use-agent-server-lifecycle.ts`；`lib/agent-server/` 放 typed lifecycle client；`lib/desktop/` 放跨组件复用的 Desktop/Tauri 能力适配器。
 - `public/` 不属于 `src/`，位于 `apps/desktop/public/`，只接收用户真实静态资源。
 
-依赖方向是 `app → components/hooks/lib`：路由可以组合外部 owner；外部 owner 不得 import `@/app`，聊天 conversation 与 artifact 组件互不依赖。不要创建额外的 route abstraction、全局 provider abstraction 或集中式 unit-test tree。
+依赖方向是 `app → components/hooks/lib`：路由可以组合外部 owner；外部 owner 不得 import `@/app`，聊天 conversation 与 artifact 组件互不依赖。不要创建额外的 route abstraction 或集中式 unit-test tree；共享 provider 仅保留 `AgentServerRuntimeProvider` 这一条经本方案批准的窄边界。
 
 ## App Router 规则
 
@@ -23,7 +23,7 @@
 ## Runtime 与安全
 
 - `next-themes` 是唯一主题状态 owner，支持 Light/Dark/System；不要恢复自研 theme store。
-- assistant-ui 使用官方 registry Elements、`useStreamRuntime`、`AssistantRuntimeProvider` 与 LangGraph adapter，不复制 message/stream protocol。
+- assistant-ui 使用官方 registry Elements、单一 `useStreamRuntime`、`AssistantRuntimeProvider` 与 LangGraph thread-list adapter，不复制 message/stream protocol。
 - Agent Server lifecycle 由 `use-agent-server-lifecycle.ts` 调用 `lib/agent-server` typed client；Frontend 不监督 process、不复制 thread/checkpoint，也不调用 raw Tauri command。
 - 所有外部 response/event 做 runtime validation；错误只向用户暴露安全的 owner/category/message，不泄露 secret、credential、raw command、environment 或控制 token。
 
@@ -38,7 +38,6 @@ pnpm test
 pnpm run lint
 pnpm run format:check
 pnpm run build
-pnpm run build-storybook
 pnpm run test:e2e
 ```
 

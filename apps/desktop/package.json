@@ -1,5 +1,5 @@
 {
-  "name": "opendesign-desktop-host",
+  "name": "opendesign",
   "version": "0.1.0",
   "packageManager": "pnpm@11.25.0",
   "private": true,
@@ -8,14 +8,12 @@
     "dev": "cross-env NEXT_TELEMETRY_DISABLED=1 next dev",
     "dev:e2e": "cross-env NEXT_TELEMETRY_DISABLED=1 next dev --hostname 127.0.0.1 --port 3000",
     "build": "cross-env NEXT_TELEMETRY_DISABLED=1 next build",
-    "build-storybook": "storybook build",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint .",
     "test": "jest --runInBand",
     "test:e2e": "playwright test",
     "test:watch": "jest --watch",
-    "storybook": "storybook dev -p 6006",
     "tauri": "tauri",
     "typecheck": "tsc --noEmit"
   },
@@ -27,6 +25,7 @@
     "@langchain/langgraph-sdk": "^1.9.25",
     "@langchain/react": "^1.0.26",
     "@tauri-apps/api": "2.11.0",
+    "assistant-stream": "^0.3.40",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-react": "^1.21.0",
@@ -44,7 +43,6 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.62.1",
-    "@storybook/nextjs": "^10.5.10",
     "@tailwindcss/postcss": "^4.3.3",
     "@tauri-apps/cli": "2.11.2",
     "@testing-library/dom": "^10.4.1",
@@ -63,11 +61,8 @@
     "jest": "^30.5.0",
     "jest-environment-jsdom": "^30.5.0",
     "prettier": "^3.9.6",
-    "storybook": "^10.5.10",
     "tailwindcss": "^4.3.1",
-    "ts-node": "^10.9.2",
-    "typescript": "6.0.3",
-    "webpack": "^5.110.2"
+    "typescript": "6.0.3"
   },
   "engines": {
     "node": ">=22"

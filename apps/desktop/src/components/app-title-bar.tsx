@@ -7,7 +7,7 @@ import { ModeToggle } from "@/components/mode-toggle";
 import {
   createWindowControls,
   type WindowControls,
-} from "@/components/app/window-controls";
+} from "@/lib/desktop/window";
 import { Button } from "@/components/ui/button";
 
 export type TitleBarProps = {

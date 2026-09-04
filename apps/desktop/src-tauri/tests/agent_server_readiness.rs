@@ -1,4 +1,4 @@
-use opendesign_desktop_host::agent_server::{probe_langgraph_server, ReadinessObservation};
+use opendesign::agent_server::{probe_langgraph_server, ReadinessObservation};
 
 #[test]
 fn readiness_probe_rejects_an_unavailable_loopback_server() {

@@ -16,6 +16,7 @@
 - Tauri async runtime/Tokio。
 - serde/serde_json 作为 IPC serialization 基础。
 - thiserror 等最小 dependency 表达 typed diagnostic error。
+- 用户可见产品名统一为 `OpenDesign`；Cargo package/lib 与 Desktop npm package 使用工具链约定的小写 `opendesign`，不再使用旧 host 后缀。
 
 未经明确架构决策，不并行引入第二 Desktop runtime、IPC framework、async runtime、process-management framework 或 secret-storage system。
 
@@ -46,7 +47,7 @@ src-tauri/
 └── tests/
 ```
 
-- main.rs 只调用 opendesign_desktop_host::run()。
+- main.rs 只调用 opendesign::run()。
 - lib.rs 是唯一 composition root，组装 Builder、plugin、managed state、lifecycle 和全部 command registration。
 - agent_server/commands.rs 只反序列化/校验 IPC boundary、调用 lifecycle、映射 safe error；不得暴露通用 shell/process API。
 - command name 全 application 唯一，并在唯一 invoke_handler 集中注册。
