@@ -31,9 +31,9 @@ jest.mock("@/components/app-sidebar", () => ({
   AppSidebar: () => <aside data-testid="app-sidebar" />,
 }));
 
-jest.mock("@/components/app/agent-server-runtime-provider", () => ({
-  AgentServerRuntimeProvider: ({ children }: { children: ReactNode }) => (
-    <div data-testid="agent-server-runtime-provider">{children}</div>
+jest.mock("@/components/MyAssistant", () => ({
+  MyAssistantProvider: ({ children }: { children: ReactNode }) => (
+    <div data-testid="my-assistant-provider">{children}</div>
   ),
 }));
 
@@ -67,9 +67,7 @@ describe("Next App Router root layout", () => {
     render(body.props.children);
     expect(screen.getByTestId("title-bar")).toBeInTheDocument();
     expect(screen.getByTestId("app-sidebar")).toBeInTheDocument();
-    expect(
-      screen.getByTestId("agent-server-runtime-provider"),
-    ).toBeInTheDocument();
+    expect(screen.getByTestId("my-assistant-provider")).toBeInTheDocument();
     expect(screen.getByTestId("route-child")).toBeInTheDocument();
     expect(screen.getAllByRole("main")).toHaveLength(1);
   });

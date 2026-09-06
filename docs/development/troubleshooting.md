@@ -1,6 +1,6 @@
 # 故障排查
 
-最后核实：2026-09-04
+最后核实：2026-09-05
 
 以下步骤用于区分 Frontend、Tauri、Agent Server 与 Provider failure，不跨 runtime boundary 复制 state。
 
@@ -19,7 +19,7 @@ cd apps\backend\agent-server
 uv run langgraph dev --config langgraph.json --no-browser --host 127.0.0.1 --port 2024
 ```
 
-production connection 只能由 Tauri validation 传入 `MyAssistant`。`NEXT_PUBLIC_OPENDESIGN_E2E*` 只属于 Playwright 的 loopback test seam；不要用生产环境变量绕过 lifecycle boundary。
+connection 只能由 Tauri validation 交给 `MyAssistantProvider` 中的官方 runtime。失败界面的“重试”会调用受控的 `retry_agent_server` command；它不会只刷新 UI，也不会让 React 直接管理 process。`NEXT_PUBLIC_E2E` 与 `NEXT_PUBLIC_E2E_AGENT_SERVER_URL` 只属于 Playwright 的 loopback test seam；不要用生产环境变量绕过 lifecycle boundary。
 
 ## 端口冲突
 

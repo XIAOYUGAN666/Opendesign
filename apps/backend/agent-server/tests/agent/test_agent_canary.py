@@ -20,7 +20,7 @@ def test_canary_params_preserve_context_first_contract(monkeypatch: pytest.Monke
     assert "acquire relevant context before asking" in params["system_prompt"].lower()
 
 
-def test_system_prompt_defines_opendesign_specific_boundaries() -> None:
+def test_system_prompt_defines_product_boundaries() -> None:
     from app.agent.params.system_prompt.prompt import SYSTEM_PROMPT
 
     lowered = SYSTEM_PROMPT.lower()

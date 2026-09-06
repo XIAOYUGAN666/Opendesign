@@ -2,8 +2,7 @@
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { useAgentServerRuntime } from "@/components/app/agent-server-runtime-provider";
-import { MyAssistant } from "@/components/MyAssistant";
+import { MyAssistant, useAgentServerRuntime } from "@/components/MyAssistant";
 import { Spinner } from "@/components/ui/spinner";
 import type { AgentServerClientError } from "@/lib/agent-server/agent-server-contract";
 
@@ -22,6 +21,12 @@ const ERROR_MESSAGES = {
   readinessTimeout: "等待 Agent Server 就绪超时。",
   serverExited: "Agent Server 已意外退出。",
   contractViolation: "Desktop 收到了无效的 Agent Server lifecycle 响应。",
+  browserDevelopmentUnavailable:
+    "浏览器完整模式未启用。请使用 pnpm run dev:browser 启动。",
+  browserAgentServerUnavailable:
+    "未连接到浏览器开发用 Agent Server。请确认 127.0.0.1:2024 已启动后重试。",
+  browserAgentServerUnexpectedResponder:
+    "127.0.0.1:2024 不是预期的 Agent Server。请检查端口占用后重试。",
 } satisfies Record<AgentServerClientError["category"], string>;
 
 export default function ConversationPage() {

@@ -51,6 +51,7 @@ fn tauri_surface_is_only_the_agent_server_feature() {
     )
     .expect("parse Tauri config");
     assert_eq!(config["productName"], "OpenDesign");
+    assert_eq!(config["mainBinaryName"], "OpenDesign");
     assert_eq!(config["identifier"], "ai.opendesign.desktop");
     assert_eq!(config["app"]["windows"][0]["title"], "OpenDesign");
 

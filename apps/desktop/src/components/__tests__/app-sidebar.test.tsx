@@ -6,7 +6,7 @@ import { SidebarProvider } from "@/components/ui/sidebar";
 const mockUseAgentServerRuntime = jest.fn();
 const mockUseThreadListStatus = jest.fn();
 
-jest.mock("@/components/app/agent-server-runtime-provider", () => ({
+jest.mock("@/components/MyAssistant", () => ({
   useAgentServerRuntime: () => mockUseAgentServerRuntime(),
   useThreadListStatus: () => mockUseThreadListStatus(),
 }));
@@ -102,6 +102,7 @@ describe("AppSidebar", () => {
     screen.getByRole("navigation", { name: "主导航" });
     const container = screen.getByTestId("app-sidebar");
     const wrapper = document.querySelector('[data-slot="sidebar-wrapper"]');
+    const header = document.querySelector('[data-slot="sidebar-header"]');
 
     expect(container).toHaveStyle({
       top: "2.5rem",
@@ -112,6 +113,7 @@ describe("AppSidebar", () => {
       "--sidebar-width": "16rem",
       "--sidebar-width-icon": "3rem",
     });
+    expect(header).toHaveClass("h-12");
   });
 
   it("keeps new conversation in place but disables it while Agent Server has failed", () => {
@@ -137,9 +139,9 @@ describe("AppSidebar", () => {
     expect(trigger).toHaveAttribute("aria-expanded", "true");
     fireEvent.click(trigger);
     expect(trigger).toHaveAttribute("aria-expanded", "false");
-    expect(
-      window.localStorage.getItem("opendesign.sidebar.history-open.v1"),
-    ).toBe("false");
+    expect(window.localStorage.getItem("sidebar.history-open.v1")).toBe(
+      "false",
+    );
 
     view.unmount();
     renderSidebar();

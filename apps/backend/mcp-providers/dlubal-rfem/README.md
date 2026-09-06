@@ -16,12 +16,11 @@
 ~~~powershell
 cd apps/backend/mcp-providers/dlubal-rfem
 Copy-Item .env.example .env
-$env:OPENDESIGN_ENV_FILE = (Resolve-Path .env).Path
 uv sync --extra test
 uv run python -m dlubal_rfem_mcp
 ~~~
 
-server 监听 127.0.0.1，使用 PORT（默认 8765），MCP path 为 /mcp。Desktop 启动时会设置 port、OPENDESIGN_ENV_FILE 和私有 control token；不要将 lifecycle field 写进 Agent MCP config。
+server 监听 127.0.0.1，使用 PORT（默认 8765），MCP path 为 /mcp。Settings 从 Provider 项目目录的 `.env` 加载；server 与一次性 worker 使用同一加载入口。当前 Desktop/Tauri 不注入 Provider lifecycle field、environment-file override 或 control token。
 
 | Variable | Default | 用途 |
 | --- | --- | --- |
@@ -31,7 +30,7 @@ server 监听 127.0.0.1，使用 PORT（默认 8765），MCP path 为 /mcp。Des
 | DLUBAL_RFEM_API_PORT | 9000 | RFEM API port。 |
 | DLUBAL_RFEM_EXE_PATH | standard install path or discovered install | 可选 RFEM executable path。 |
 
-官方 key fallback 先查 %LOCALAPPDATA%\\Dlubal\\api\\config.ini，再查实际 RFEM 安装目录的 Lib\\site-packages\\dlubal\\api\\config.ini。加载 RFEM connection setting 时，OPENDESIGN_ENV_FILE 必须指向存在的 environment file；process environment 的 DLUBAL_RFEM_* 可以覆盖它。不要把真实 key 写入 source、Agent Server environment 或文档。
+官方 key fallback 先查 %LOCALAPPDATA%\\Dlubal\\api\\config.ini，再查实际 RFEM 安装目录的 Lib\\site-packages\\dlubal\\api\\config.ini。Pydantic Settings 使用项目 `.env`，process environment 的 DLUBAL_RFEM_* 可以覆盖它。不要把真实 key 写入 source、Agent Server environment 或文档。
 
 ## 三个 tool
 
@@ -43,11 +42,11 @@ server 监听 127.0.0.1，使用 PORT（默认 8765），MCP path 为 /mcp。Des
 
 当 class/field/enum/method name 或 signature 不确定时，先调用 inspect_rfem_api，再将确认的 identifier 用于 run_rfem_script。write 前还应查询 target model/object/precondition；timeout、disconnect 或 error 后外部 state 可能未知，必须重新查询后再决定是否 retry。success response 也不等于工程 postcondition 已验证。
 
-## Visibility、approval 与限制
+## Tool、approval 与限制
 
-FastMCP 启动时三个 tool 都可见。Desktop/Tauri 可通过 bearer-protected /opendesign/visibility/tools 在当前 Provider process 切换 tool；disabled 项从 MCP tools/list 消失。该 setting 当前不 persistent，Provider restart 会重建 app。
+FastMCP 启动时三个 tool 都可见，并通过标准 `/mcp` discovery/call 提供。FastMCP 原生 enable/disable 能力保留在 Provider app 内部，但当前没有 Desktop 管理 route、control token 或替代 HTTP 接口。
 
-visibility 只控制 Agent 能否 discovery tool。run_rfem_script 是否执行仍由 Agent Server approval/HITL policy 决定；control token 不传给私有 worker。
+run_rfem_script 是否执行仍由 Agent Server approval/HITL policy 决定。
 
 - run_rfem_script 先做 AST/input validation，再进入 single-flight、一次性 private worker；busy request 不排队。
 - parent deadline 为 120 秒；user stdout 最多 262144 bytes，worker stderr 最多 65536 bytes；timeout 会尝试 terminate/kill/reap。
@@ -61,4 +60,4 @@ cd apps/backend/mcp-providers/dlubal-rfem
 uv run --extra test python -m pytest -q
 ~~~
 
-自动化 test 覆盖 FastMCP tool list、schema/annotation/tag、visibility route、setting、session、introspection、AST guardrail、runner 与 worker failure path。它们不连接真实 RFEM instance，因此没有自动化的真实 RFEM end-to-end 证据。
+自动化 test 覆盖 FastMCP tool list、schema/annotation/tag、已移除管理 route 的 404、setting、session、introspection、AST guardrail、runner 与 worker failure path。它们不连接真实 RFEM instance，因此没有自动化的真实 RFEM end-to-end 证据。

@@ -1,11 +1,12 @@
 {
-  "name": "opendesign",
+  "name": "desktop",
   "version": "0.1.0",
   "packageManager": "pnpm@11.25.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "cross-env NEXT_TELEMETRY_DISABLED=1 next dev",
+    "dev:browser": "cross-env NEXT_TELEMETRY_DISABLED=1 NEXT_PUBLIC_BROWSER_DEV=1 NEXT_PUBLIC_BROWSER_AGENT_SERVER_URL=http://127.0.0.1:2024 next dev --hostname localhost --port 3000",
     "dev:e2e": "cross-env NEXT_TELEMETRY_DISABLED=1 next dev --hostname 127.0.0.1 --port 3000",
     "build": "cross-env NEXT_TELEMETRY_DISABLED=1 next build",
     "format": "prettier --write .",
@@ -13,6 +14,7 @@
     "lint": "eslint .",
     "test": "jest --runInBand",
     "test:e2e": "playwright test",
+    "test:e2e:browser": "playwright test --config playwright.browser.config.ts",
     "test:watch": "jest --watch",
     "tauri": "tauri",
     "typecheck": "tsc --noEmit"

@@ -9,5 +9,6 @@ describe("ArtifactHeader", () => {
     expect(screen.getByRole("banner")).toContainElement(
       screen.getByRole("heading", { name: "产物" }),
     );
+    expect(screen.getByRole("banner")).toHaveClass("h-12");
   });
 });

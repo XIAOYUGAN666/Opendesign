@@ -1,15 +1,226 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 
-import { MyAssistant } from "@/components/MyAssistant";
+import {
+  MyAssistant,
+  MyAssistantProvider,
+  useAgentServerRuntime,
+  useThreadListStatus,
+} from "@/components/MyAssistant";
+
+const connection = {
+  agentServerUrl: "http://127.0.0.1:8123",
+  assistantId: "agent" as const,
+};
+const retry = jest.fn(async () => undefined);
+const reload = jest.fn(async () => undefined);
+const generateTitle = jest.fn(async () => undefined);
+const runtime = {
+  threads: {
+    getItemById: () => ({ generateTitle }),
+    reload,
+  },
+};
+const threadListAdapter = { adapter: "remote-thread-list" };
+let mockAuiState: Record<string, unknown>;
+const mockUseAuiState = jest.fn(
+  (selector: (state: Record<string, unknown>) => unknown) =>
+    selector(mockAuiState),
+);
+const mockUseAgentServerLifecycle = jest.fn(() => ({
+  state: { phase: "ready" as const, connection },
+  retry,
+}));
+const mockUseStreamRuntime = jest.fn((options?: unknown) => {
+  void options;
+  return runtime;
+});
+const mockCreateRemoteThreadListAdapter = jest.fn((options?: unknown) => {
+  void options;
+  return threadListAdapter;
+});
 
 jest.mock("@/components/assistant-ui/elements/thread.aui", () => ({
   Thread: () => <div>Official Thread</div>,
 }));
 
-describe("MyAssistant", () => {
-  it("renders the official Thread without creating a second runtime", () => {
-    render(<MyAssistant />);
+jest.mock("@/hooks/use-agent-server-lifecycle", () => ({
+  useAgentServerLifecycle: () => mockUseAgentServerLifecycle(),
+}));
 
+jest.mock("@/lib/agent-server/thread-list-adapter", () => ({
+  createRemoteThreadListAdapter: (options: unknown) =>
+    mockCreateRemoteThreadListAdapter(options),
+  hasThreadTitle: (title: unknown) =>
+    typeof title === "string" && title.trim().length > 0 && title !== "新对话…",
+}));
+
+jest.mock("@assistant-ui/react-langchain", () => ({
+  useStreamRuntime: (options: unknown) => mockUseStreamRuntime(options),
+}));
+
+jest.mock("@assistant-ui/react", () => ({
+  AssistantRuntimeProvider: ({ children }: React.PropsWithChildren) => (
+    <div data-testid="official-runtime-provider">{children}</div>
+  ),
+  useAuiState: (selector: (state: unknown) => unknown) =>
+    mockUseAuiState(selector as (state: Record<string, unknown>) => unknown),
+}));
+
+function RuntimeConsumer() {
+  const lifecycle = useAgentServerRuntime();
+  const list = useThreadListStatus();
+
+  return (
+    <div>
+      <span>{lifecycle.state.phase}</span>
+      <span>{list.status}</span>
+    </div>
+  );
+}
+
+describe("MyAssistant", () => {
+  const newThreadAuiState = {
+    thread: { isEmpty: true, isLoading: false },
+    threads: {
+      hasMore: false,
+      isLoading: false,
+      isLoadingMore: false,
+      mainThreadId: "new-thread",
+      threadItems: [
+        {
+          id: "new-thread",
+          isRunning: false,
+          remoteId: undefined,
+          status: "new",
+          title: undefined,
+        },
+      ],
+    },
+  };
+
+  beforeEach(() => {
+    retry.mockClear();
+    reload.mockClear();
+    mockUseAgentServerLifecycle.mockClear();
+    mockUseStreamRuntime.mockClear();
+    mockCreateRemoteThreadListAdapter.mockClear();
+    mockUseAuiState.mockClear();
+    generateTitle.mockClear();
+    mockAuiState = newThreadAuiState;
+  });
+
+  it("owns the single official runtime used by the thread and global consumers", () => {
+    render(
+      <MyAssistantProvider>
+        <RuntimeConsumer />
+        <MyAssistant />
+      </MyAssistantProvider>,
+    );
+
+    expect(screen.getByTestId("official-runtime-provider")).toBeInTheDocument();
     expect(screen.getByText("Official Thread")).toBeInTheDocument();
+    expect(screen.getByText("ready")).toBeInTheDocument();
+    expect(screen.getByText("idle")).toBeInTheDocument();
+    expect(mockUseStreamRuntime).toHaveBeenCalledTimes(1);
+    expect(mockUseStreamRuntime).toHaveBeenCalledWith({
+      apiUrl: connection.agentServerUrl,
+      assistantId: connection.assistantId,
+      unstable_threadListAdapter: threadListAdapter,
+    });
+  });
+
+  it("uses the official title operation to backfill a loaded untitled thread", async () => {
+    mockAuiState = {
+      thread: { isEmpty: false, isLoading: false },
+      threads: {
+        hasMore: false,
+        isLoading: false,
+        isLoadingMore: false,
+        mainThreadId: "existing-thread",
+        threadItems: [
+          {
+            id: "existing-thread",
+            isRunning: false,
+            remoteId: "remote-existing-thread",
+            status: "regular",
+            title: undefined,
+          },
+        ],
+      },
+    };
+
+    render(
+      <MyAssistantProvider>
+        <MyAssistant />
+      </MyAssistantProvider>,
+    );
+
+    await waitFor(() => expect(generateTitle).toHaveBeenCalledTimes(1));
+  });
+
+  it("does not retry a failed backfill until the thread is opened again", async () => {
+    generateTitle.mockRejectedValueOnce(new Error("temporary failure"));
+    mockAuiState = {
+      thread: { isEmpty: false, isLoading: false },
+      threads: {
+        hasMore: false,
+        isLoading: false,
+        isLoadingMore: false,
+        mainThreadId: "existing-thread",
+        threadItems: [
+          {
+            id: "existing-thread",
+            isRunning: false,
+            remoteId: "remote-existing-thread",
+            status: "regular",
+            title: undefined,
+          },
+        ],
+      },
+    };
+    const view = render(
+      <MyAssistantProvider>
+        <MyAssistant />
+      </MyAssistantProvider>,
+    );
+
+    await waitFor(() => expect(generateTitle).toHaveBeenCalledTimes(1));
+    view.rerender(
+      <MyAssistantProvider>
+        <MyAssistant />
+      </MyAssistantProvider>,
+    );
+    expect(generateTitle).toHaveBeenCalledTimes(1);
+
+    mockAuiState = newThreadAuiState;
+    view.rerender(
+      <MyAssistantProvider>
+        <MyAssistant />
+      </MyAssistantProvider>,
+    );
+    mockAuiState = {
+      ...mockAuiState,
+      thread: { isEmpty: false, isLoading: false },
+      threads: {
+        ...(mockAuiState.threads as Record<string, unknown>),
+        mainThreadId: "existing-thread",
+        threadItems: [
+          {
+            id: "existing-thread",
+            isRunning: false,
+            remoteId: "remote-existing-thread",
+            status: "regular",
+            title: undefined,
+          },
+        ],
+      },
+    };
+    view.rerender(
+      <MyAssistantProvider>
+        <MyAssistant />
+      </MyAssistantProvider>,
+    );
+
+    await waitFor(() => expect(generateTitle).toHaveBeenCalledTimes(2));
   });
 });

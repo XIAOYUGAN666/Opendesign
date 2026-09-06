@@ -8,7 +8,7 @@ import {
   type AgentServerLifecycleClient,
   type AgentServerLifecycleClientSnapshot,
   createAgentServerLifecycleClient,
-  parseAgentServerPublicError,
+  parseAgentServerClientError,
 } from "@/lib/agent-server/agent-server-lifecycle";
 
 export type AgentServerLifecycleState =
@@ -77,7 +77,7 @@ function rejectRecovery(
 
 function safeLifecycleError(value: unknown): AgentServerClientError {
   try {
-    return parseAgentServerPublicError(value);
+    return parseAgentServerClientError(value);
   } catch {
     return { category: "contractViolation", retryable: true };
   }
@@ -100,8 +100,11 @@ function stateFromSnapshot(
 
 const defaultClientFactory = () =>
   createAgentServerLifecycleClient({
-    e2eEnabled: process.env.NEXT_PUBLIC_OPENDESIGN_E2E,
-    e2eAgentServerUrl: process.env.NEXT_PUBLIC_OPENDESIGN_E2E_AGENT_SERVER_URL,
+    e2eEnabled: process.env.NEXT_PUBLIC_E2E,
+    e2eAgentServerUrl: process.env.NEXT_PUBLIC_E2E_AGENT_SERVER_URL,
+    browserDevelopmentEnabled: process.env.NEXT_PUBLIC_BROWSER_DEV,
+    browserAgentServerUrl: process.env.NEXT_PUBLIC_BROWSER_AGENT_SERVER_URL,
+    nodeEnvironment: process.env.NODE_ENV,
   });
 
 export function useAgentServerLifecycle(
@@ -112,7 +115,7 @@ export function useAgentServerLifecycle(
   const operationRef = useRef(0);
   const clientRef = useRef<AgentServerLifecycleClient | null>(null);
   const unsubscribeRef = useRef<(() => void) | null>(null);
-  const startOperationRef = useRef<number | null>(null);
+  const retryOperationRef = useRef<number | null>(null);
   const recoveryAttemptRef = useRef<RecoveryAttempt | null>(null);
   const createClientRef = useRef<() => Promise<AgentServerLifecycleClient>>(
     options.createClient ?? defaultClientFactory,
@@ -170,9 +173,9 @@ export function useAgentServerLifecycle(
         return;
       }
 
-      const belongsToCurrentStart =
-        startOperationRef.current === operationRef.current;
-      if (!isIntermediateStartEvent || !belongsToCurrentStart) {
+      const belongsToCurrentRetry =
+        retryOperationRef.current === operationRef.current;
+      if (!isIntermediateStartEvent || !belongsToCurrentRetry) {
         operationRef.current += 1;
       }
       commitSnapshot(snapshot);
@@ -196,43 +199,12 @@ export function useAgentServerLifecycle(
     [onLifecycleSnapshot],
   );
 
-  const startForOperation = useCallback(
-    async (client: AgentServerLifecycleClient, operation: number) => {
-      if (!isCurrent(operation)) return;
-
-      setState({ phase: "startingAgentServer" });
-      startOperationRef.current = operation;
-      try {
-        const connection = await client.start();
-        if (isCurrent(operation)) {
-          commitSnapshot({ phase: "ready", connection });
-        }
-      } catch (error) {
-        if (isCurrent(operation)) {
-          commitSnapshot({
-            phase: "failed",
-            error: safeLifecycleError(error),
-          });
-        }
-      } finally {
-        if (startOperationRef.current === operation) {
-          startOperationRef.current = null;
-        }
-      }
-    },
-    [commitSnapshot, isCurrent],
-  );
-
-  const queryAndMaybeStart = useCallback(
+  const queryStatus = useCallback(
     async (client: AgentServerLifecycleClient) => {
       const operation = ++operationRef.current;
       try {
         const snapshot = await client.getStatus();
         if (!isCurrent(operation)) return;
-        if (snapshot.phase === "stopped") {
-          await startForOperation(client, operation);
-          return;
-        }
         commitSnapshot(snapshot);
       } catch (error) {
         if (isCurrent(operation)) {
@@ -243,7 +215,7 @@ export function useAgentServerLifecycle(
         }
       }
     },
-    [commitSnapshot, isCurrent, startForOperation],
+    [commitSnapshot, isCurrent],
   );
 
   const retry = useCallback((): Promise<void> => {
@@ -284,9 +256,9 @@ export function useAgentServerLifecycle(
           setState({ phase: "startingAgentServer" });
         }
 
-        startOperationRef.current = operation;
+        retryOperationRef.current = operation;
         try {
-          const connection = await client.start();
+          const connection = await client.retry();
           if (isCurrent(operation)) {
             commitSnapshot({ phase: "ready", connection });
             resolveRecovery(attempt);
@@ -298,8 +270,8 @@ export function useAgentServerLifecycle(
             rejectRecovery(attempt, safeError);
           }
         } finally {
-          if (startOperationRef.current === operation) {
-            startOperationRef.current = null;
+          if (retryOperationRef.current === operation) {
+            retryOperationRef.current = null;
           }
         }
       } catch (error) {
@@ -331,7 +303,7 @@ export function useAgentServerLifecycle(
         setState({ phase: "booting" });
         const attached = await attachClient(client);
         if (!active || !attached) return;
-        await queryAndMaybeStart(client);
+        await queryStatus(client);
       } catch (error) {
         if (active && mountedRef.current) {
           commitSnapshot({
@@ -357,7 +329,7 @@ export function useAgentServerLifecycle(
       unsubscribeRef.current = null;
       clientRef.current = null;
     };
-  }, [attachClient, commitSnapshot, isCurrent, queryAndMaybeStart]);
+  }, [attachClient, commitSnapshot, isCurrent, queryStatus]);
 
   return { state, retry };
 }

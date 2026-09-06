@@ -8,6 +8,7 @@ import type { EventCallback } from "@tauri-apps/api/event";
 import {
   createTauriAgentServerLifecycleClient,
   parseAgentServerConnection,
+  parseAgentServerClientError,
   parseAgentServerLifecycleSnapshot,
   parseAgentServerPublicError,
 } from "@/lib/agent-server/agent-server-lifecycle";
@@ -82,6 +83,30 @@ describe("Agent Server lifecycle runtime validation", () => {
         retryable: true,
       }),
     ).toThrow("Invalid Agent Server public error");
+    expect(() =>
+      parseAgentServerPublicError({
+        category: "browserAgentServerUnavailable",
+        retryable: true,
+      }),
+    ).toThrow("Invalid Agent Server public error");
+  });
+
+  test("accepts browser-only errors only through the frontend client parser", () => {
+    expect(
+      parseAgentServerClientError({
+        category: "browserDevelopmentUnavailable",
+        retryable: false,
+      }),
+    ).toEqual({
+      category: "browserDevelopmentUnavailable",
+      retryable: false,
+    });
+    expect(() =>
+      parseAgentServerClientError({
+        category: "browserAgentServerUnexpectedResponder",
+        retryable: false,
+      }),
+    ).toThrow("Invalid Agent Server client error");
   });
 
   test("invokes only the two narrow commands and validates their responses", async () => {
@@ -90,13 +115,13 @@ describe("Agent Server lifecycle runtime validation", () => {
       .mockResolvedValueOnce({ phase: "ready", connection });
     const lifecycle = createTauriAgentServerLifecycleClient();
 
-    await expect(lifecycle.start()).resolves.toEqual(connection);
+    await expect(lifecycle.retry()).resolves.toEqual(connection);
     await expect(lifecycle.getStatus()).resolves.toEqual({
       phase: "ready",
       connection,
     });
     expect(mockTauri.invoke.mock.calls.map(([command]) => command)).toEqual([
-      "start_agent_server",
+      "retry_agent_server",
       "get_agent_server_status",
     ]);
     expect("stop" in lifecycle).toBe(false);
@@ -110,7 +135,7 @@ describe("Agent Server lifecycle runtime validation", () => {
     });
     const lifecycle = createTauriAgentServerLifecycleClient();
 
-    await expect(lifecycle.start()).rejects.toEqual({
+    await expect(lifecycle.retry()).rejects.toEqual({
       category: "contractViolation",
       retryable: true,
     });
@@ -122,8 +147,12 @@ describe("Agent Server lifecycle runtime validation", () => {
     });
     const listener = jest.fn();
     await lifecycle.subscribe(listener);
+    expect(mockTauri.listen).toHaveBeenCalledWith(
+      "agent-server-lifecycle",
+      expect.any(Function),
+    );
     eventHandler?.({
-      event: "opendesign://agent-server-lifecycle",
+      event: "agent-server-lifecycle",
       id: 1,
       payload: { phase: "ready", connection, command: "secret" },
     });

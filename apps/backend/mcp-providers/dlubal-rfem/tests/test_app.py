@@ -15,14 +15,9 @@ import pytest
 from fastmcp import Client
 
 from dlubal_rfem_mcp import PROVIDER_ID
+from dlubal_rfem_mcp.lifecycle import ProviderHealthProbe
 from dlubal_rfem_mcp.logging_config import JSONFormatter
-from dlubal_rfem_mcp.server import (
-    TOOL_NAMES,
-    app_visibility_snapshot,
-    create_app,
-    make_lazy_runtime,
-    mcp,
-)
+from dlubal_rfem_mcp.server import create_app, make_lazy_runtime, mcp
 from dlubal_rfem_mcp.script_runner import (
     ExecutionGate,
     RfemBusy,
@@ -30,6 +25,7 @@ from dlubal_rfem_mcp.script_runner import (
     ScriptRejected,
     UserScriptError,
 )
+from dlubal_rfem_mcp.tools import TOOL_NAMES
 
 
 OPENAI_TOOL_NAME_PATTERN = re.compile(r"^[a-zA-Z0-9_-]+$")
@@ -252,25 +248,6 @@ async def test_disabled_tool_cannot_be_called(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
-async def test_visibility_snapshot_lists_all_tools_with_enabled_state(
-    tmp_path: Path,
-) -> None:
-    del tmp_path
-    app = create_app(api_inspector=lambda query: query)
-    app.disable(names={"run_rfem_script"}, components={"tool"})
-
-    snapshot = await app_visibility_snapshot(app)
-    tools = {tool["name"]: tool for tool in snapshot["tools"]}
-
-    assert snapshot["serverId"] == PROVIDER_ID
-    assert set(tools) == set(TOOL_NAMES)
-    assert tools["health_check"]["enabled"] is True
-    assert tools["inspect_rfem_api"]["enabled"] is True
-    assert tools["run_rfem_script"]["enabled"] is False
-    assert all(tool["key"] == "tool:" + tool["name"] for tool in snapshot["tools"])
-
-
-@pytest.mark.asyncio
 async def test_inspect_rfem_api_delegates_to_installed_api_inspector(
     tmp_path: Path,
 ) -> None:
@@ -388,7 +365,15 @@ async def test_run_script_text_marks_empty_and_truncated_output(
 
 @pytest.mark.asyncio
 async def test_health_check_returns_unconfigured_as_a_successful_diagnostic() -> None:
-    app = create_app(runner=StubRunner(successful_result()))
+    runner = StubRunner(successful_result())
+    probe = ProviderHealthProbe(
+        gate=runner.gate,
+        settings_loader=lambda: (_ for _ in ()).throw(ValueError("unconfigured")),
+        installation_checker=lambda: False,
+        process_checker=lambda: False,
+        connection_checker=lambda settings: False,
+    )
+    app = create_app(runner=runner, health_probe=probe)
 
     async with Client(app) as client:
         result = await client.call_tool("health_check", {}, raise_on_error=False)
@@ -403,9 +388,7 @@ async def test_audit_middleware_records_shape_without_values_or_output(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     secret_code = "print('secret-script-body')"
-    control_token = "desktop-control-token"
     api_key = "rfem-api-key"
-    monkeypatch.setenv("OPENDESIGN_MCP_CONTROL_TOKEN", control_token)
     monkeypatch.setenv("DLUBAL_RFEM_API_KEY", api_key)
     app = create_app(
         runner=StubRunner(successful_result()),
@@ -428,7 +411,7 @@ async def test_audit_middleware_records_shape_without_values_or_output(
     assert isinstance(record.duration_ms, int)
     assert re.fullmatch(r"[0-9a-f]{16}", record.argument_schema_hash)
     rendered = JSONFormatter().format(record)
-    for forbidden in [secret_code, "secret-script-body", control_token, api_key, "Output:"]:
+    for forbidden in [secret_code, "secret-script-body", api_key, "Output:"]:
         assert forbidden not in rendered
 
 

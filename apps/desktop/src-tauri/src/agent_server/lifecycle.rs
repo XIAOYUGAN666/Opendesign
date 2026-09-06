@@ -41,12 +41,26 @@ impl AgentServerLifecycleState {
         }
     }
 
-    pub async fn start(
+    async fn ensure_started(
         &self,
         app: Option<&tauri::AppHandle>,
     ) -> Result<AgentServerConnection, AgentServerPublicError> {
         self.core.set_event_sink(app).await;
         self.core.start().await
+    }
+
+    pub(crate) async fn start_on_app_setup(
+        &self,
+        app: &tauri::AppHandle,
+    ) -> Result<AgentServerConnection, AgentServerPublicError> {
+        self.ensure_started(Some(app)).await
+    }
+
+    pub async fn retry(
+        &self,
+        app: Option<&tauri::AppHandle>,
+    ) -> Result<AgentServerConnection, AgentServerPublicError> {
+        self.ensure_started(app).await
     }
 
     pub async fn snapshot(&self) -> AgentServerLifecycleSnapshot {
@@ -867,6 +881,50 @@ mod tests {
             vec![Some(2024), None]
         );
         assert_eq!(*launcher.spawn_count.lock().expect("spawn count lock"), 2);
+    }
+
+    #[tokio::test]
+    async fn explicit_retry_restarts_a_failed_lifecycle_and_reaches_ready() {
+        let launcher = FakeLauncher::with_children([
+            FakeChild::default(),
+            FakeChild::default(),
+            FakeChild::default(),
+        ]);
+        let lifecycle = AgentServerLifecycleState {
+            core: fixture(
+                FakeAllocator::default(),
+                launcher.clone(),
+                FakeReadiness::new(
+                    [
+                        ReadinessObservation::UnexpectedResponder,
+                        ReadinessObservation::UnexpectedResponder,
+                        ReadinessObservation::Ready,
+                    ],
+                    ReadinessObservation::Ready,
+                ),
+                Duration::from_secs(1),
+                Duration::from_secs(1),
+                Duration::from_millis(10),
+            ),
+        };
+
+        let first = lifecycle.retry(None).await.expect_err("first start fails");
+        assert_eq!(
+            first.category,
+            AgentServerErrorCategory::PortAllocationFailed
+        );
+        assert!(matches!(
+            lifecycle.snapshot().await,
+            AgentServerLifecycleSnapshot::Failed { .. }
+        ));
+
+        let connection = lifecycle.retry(None).await.expect("retry ready");
+        assert_eq!(connection.assistant_id, "agent");
+        assert!(matches!(
+            lifecycle.snapshot().await,
+            AgentServerLifecycleSnapshot::Ready { .. }
+        ));
+        assert_eq!(*launcher.spawn_count.lock().expect("spawn count lock"), 3);
     }
 
     #[tokio::test]

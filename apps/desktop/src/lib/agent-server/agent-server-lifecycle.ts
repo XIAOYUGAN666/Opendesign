@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
 export * from "./agent-server-contract";
@@ -10,7 +10,7 @@ import {
   type AgentServerLifecycleClient,
 } from "./agent-server-contract";
 
-const LIFECYCLE_EVENT = "opendesign://agent-server-lifecycle";
+const LIFECYCLE_EVENT = "agent-server-lifecycle";
 function safeLifecycleError(value: unknown): AgentServerClientError {
   try {
     return parseAgentServerPublicError(value);
@@ -21,10 +21,10 @@ function safeLifecycleError(value: unknown): AgentServerClientError {
 
 export function createTauriAgentServerLifecycleClient(): AgentServerLifecycleClient {
   return {
-    async start() {
+    async retry() {
       try {
         return parseAgentServerConnection(
-          await invoke<unknown>("start_agent_server"),
+          await invoke<unknown>("retry_agent_server"),
         );
       } catch (error) {
         throw safeLifecycleError(error);
@@ -69,10 +69,22 @@ export type E2eAgentServerLifecycleModule = {
   ) => AgentServerLifecycleClient;
 };
 
+export type BrowserAgentServerLifecycleModule = {
+  readonly createBrowserAgentServerLifecycleClient: (
+    agentServerUrl: unknown,
+  ) => AgentServerLifecycleClient;
+  readonly createBrowserDevelopmentUnavailableLifecycleClient: () => AgentServerLifecycleClient;
+};
+
 export type AgentServerLifecycleSelectionOptions = {
   readonly e2eEnabled: string | undefined;
   readonly e2eAgentServerUrl: unknown;
+  readonly browserDevelopmentEnabled?: string;
+  readonly browserAgentServerUrl?: unknown;
+  readonly nodeEnvironment?: string;
+  readonly isTauriRuntime?: () => boolean;
   readonly loadE2eClient?: () => Promise<E2eAgentServerLifecycleModule>;
+  readonly loadBrowserClient?: () => Promise<BrowserAgentServerLifecycleModule>;
 };
 
 function hasValidE2eConfiguration(
@@ -92,16 +104,62 @@ function hasValidE2eConfiguration(
   }
 }
 
-/** Selects the browser-only E2E seam only for an explicit validated loopback URL. */
+function hasValidBrowserDevelopmentConfiguration(
+  browserDevelopmentEnabled: string | undefined,
+  browserAgentServerUrl: unknown,
+  nodeEnvironment: string | undefined,
+) {
+  if (browserDevelopmentEnabled !== "1" || nodeEnvironment !== "development") {
+    return false;
+  }
+
+  try {
+    parseAgentServerConnection({
+      agentServerUrl: browserAgentServerUrl,
+      assistantId: "agent",
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Selects a lifecycle client without allowing a normal browser page to reach
+ * Tauri IPC. Tauri always takes precedence over browser-only test and dev seams.
+ */
 export async function createAgentServerLifecycleClient({
   e2eEnabled,
   e2eAgentServerUrl,
+  browserDevelopmentEnabled,
+  browserAgentServerUrl,
+  nodeEnvironment = process.env.NODE_ENV,
+  isTauriRuntime = isTauri,
   loadE2eClient = () => import("./e2e-agent-server-lifecycle"),
+  loadBrowserClient = () => import("./browser-agent-server-lifecycle"),
 }: AgentServerLifecycleSelectionOptions): Promise<AgentServerLifecycleClient> {
-  if (!hasValidE2eConfiguration(e2eEnabled, e2eAgentServerUrl)) {
+  if (isTauriRuntime()) {
     return createTauriAgentServerLifecycleClient();
   }
 
-  const { createE2eAgentServerLifecycleClient } = await loadE2eClient();
-  return createE2eAgentServerLifecycleClient(e2eAgentServerUrl);
+  if (hasValidE2eConfiguration(e2eEnabled, e2eAgentServerUrl)) {
+    const { createE2eAgentServerLifecycleClient } = await loadE2eClient();
+    return createE2eAgentServerLifecycleClient(e2eAgentServerUrl);
+  }
+
+  const {
+    createBrowserDevelopmentUnavailableLifecycleClient,
+    createBrowserAgentServerLifecycleClient,
+  } = await loadBrowserClient();
+  if (
+    hasValidBrowserDevelopmentConfiguration(
+      browserDevelopmentEnabled,
+      browserAgentServerUrl,
+      nodeEnvironment,
+    )
+  ) {
+    return createBrowserAgentServerLifecycleClient(browserAgentServerUrl);
+  }
+
+  return createBrowserDevelopmentUnavailableLifecycleClient();
 }

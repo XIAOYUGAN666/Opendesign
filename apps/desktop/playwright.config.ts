@@ -2,6 +2,7 @@ import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./tests/e2e",
+  testIgnore: "browser-development.spec.ts",
   // The deterministic LangGraph fixture owns process-global marker state and
   // must not be shared by concurrent browser specs.
   fullyParallel: false,
@@ -28,8 +29,8 @@ export default defineConfig({
       reuseExistingServer: false,
       env: {
         ...process.env,
-        NEXT_PUBLIC_OPENDESIGN_E2E: "1",
-        NEXT_PUBLIC_OPENDESIGN_E2E_AGENT_SERVER_URL: "http://127.0.0.1:8123",
+        NEXT_PUBLIC_E2E: "1",
+        NEXT_PUBLIC_E2E_AGENT_SERVER_URL: "http://127.0.0.1:8123",
         TAURI_DEV_HOST: "127.0.0.1",
       },
     },

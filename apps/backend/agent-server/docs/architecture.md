@@ -1,6 +1,6 @@
 # Agent Server 架构
 
-最后核实：2026-08-30
+最后核实：2026-09-05
 
 作用域：`apps/backend/agent-server`。本文只记录当前 Agent Server 的 LangGraph 实现；目标系统形态见仓库级 [目标架构](../../../../docs/architecture/target-architecture.md)。
 
@@ -24,7 +24,9 @@ Runtime conversation boundary 采用官方 `@assistant-ui/react-langchain` 的 `
 
 `middleware/runtime/mcp_config.py` 读取忽略的 `.mcp.json`，只接受稳定 connector identity 与 loopback `http`/`sse` connection，拒绝 command/args/env/headers/auth/allowedTools 等字段。`middleware/runtime/mcp.py` 使用 `MultiServerMCPClient` 在每次 run 发现可见 tool，并保留 connector/tool annotation；不把 Provider schema 复制到 Desktop 或 startup list。
 
-`ApprovalPolicyMiddleware` 与官方 Human-in-the-Loop middleware 处理 runtime-discovered MCP call 和 reserved action 的 approve/reject interrupt/resume。当前实现覆盖 policy、批量 interrupt、resume gate 和 safe redaction；Frontend 当前 MVP 尚未提供完整 tool/approval product UI。
+`ApprovalPolicyMiddleware` 与官方 Human-in-the-Loop middleware 处理 runtime-discovered MCP call 和 reserved action 的 approve/reject interrupt/resume。审批默认值使用 Store namespace `("approval", "settings")`，tool policy 使用 `("approval", "tools", connector_id)`；内部动作标记位于官方 metadata extension point 的 `metadata.approval.reserved_action`，不信任 Provider `_meta` 冒充。旧 namespace 只由独立迁移脚本读取，正常 runtime 不兼容读取。当前实现覆盖 policy、批量 interrupt、resume gate 和 safe redaction；Frontend 当前 MVP 尚未提供完整 tool/approval product UI。
+
+一次性 Store 切换使用 `scripts/migrate_approval_store.py`：默认 dry run，带 `--apply` 才写入。它先比较目标记录，遇到不同值即停止，目标中相同值跳过，并保留源记录作为回退依据；脚本不属于 runtime request path。
 
 ## 参数与扩展边界
 

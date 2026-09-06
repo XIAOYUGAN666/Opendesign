@@ -6,13 +6,15 @@ import {
   createThreadTitle,
 } from "@/lib/agent-server/thread-list-adapter";
 
+const streamEvents: string[] = [];
+
 jest.mock("assistant-stream", () => ({
   createAssistantStream: jest.fn(
     (
       callback: (controller: {
         appendText(text: string): void;
         close(): void;
-      }) => void,
+      }) => void | Promise<void>,
     ) => {
       const controller = {
         text: "",
@@ -23,10 +25,11 @@ jest.mock("assistant-stream", () => ({
           if (this !== controller) {
             throw new Error("assistant-stream controller context was lost");
           }
+          streamEvents.push("append");
           this.text += text;
         },
       };
-      callback(controller);
+      void callback(controller);
       return new NodeReadableStream();
     },
   ),
@@ -80,6 +83,7 @@ function makeMessage(
 describe("RemoteThreadListAdapter", () => {
   afterEach(() => {
     jest.restoreAllMocks();
+    streamEvents.length = 0;
   });
 
   it("filters by graph, requests 21 sorted records, and returns an offset cursor", async () => {
@@ -89,7 +93,7 @@ describe("RemoteThreadListAdapter", () => {
         `2026-01-${String(22 - index).padStart(2, "0")}T00:00:00.000Z`,
         {
           graph_id: "agent",
-          opendesign_title: `对话 ${index}`,
+          title: `对话 ${index}`,
         },
       ),
     );
@@ -141,6 +145,74 @@ describe("RemoteThreadListAdapter", () => {
     );
   });
 
+  it("maps metadata.title and ignores retired title fields and placeholders", async () => {
+    const threadApi = {
+      create: jest.fn(),
+      get: jest.fn(),
+      update: jest.fn(),
+      delete: jest.fn(),
+      search: jest.fn().mockResolvedValue([
+        makeThread("official-title", "2026-01-03T00:00:00.000Z", {
+          graph_id: "agent",
+          title: "结构设计审查",
+          opendesign_title: "不应读取",
+        }),
+        makeThread("retired-only", "2026-01-02T00:00:00.000Z", {
+          graph_id: "agent",
+          opendesign_title: "不应显示",
+        }),
+        makeThread("blank", "2026-01-01T00:00:00.000Z", {
+          graph_id: "agent",
+          title: "   ",
+        }),
+        makeThread("placeholder", "2025-12-31T00:00:00.000Z", {
+          graph_id: "agent",
+          title: "新对话…",
+          archived: true,
+        }),
+        makeThread("spaced-placeholder", "2025-12-30T00:00:00.000Z", {
+          graph_id: "agent",
+          title: " 新对话… ",
+        }),
+      ]),
+    };
+    const adapter = createRemoteThreadListAdapter({
+      apiUrl: "http://127.0.0.1:8123",
+      assistantId: "agent",
+      client: { threads: threadApi } as never,
+    });
+
+    await expect(adapter.list()).resolves.toEqual({
+      threads: [
+        expect.objectContaining({
+          remoteId: "official-title",
+          status: "regular",
+          title: "结构设计审查",
+        }),
+        expect.objectContaining({
+          remoteId: "retired-only",
+          status: "regular",
+          title: undefined,
+        }),
+        expect.objectContaining({
+          remoteId: "blank",
+          status: "regular",
+          title: undefined,
+        }),
+        expect.objectContaining({
+          remoteId: "placeholder",
+          status: "archived",
+          title: undefined,
+        }),
+        expect.objectContaining({
+          remoteId: "spaced-placeholder",
+          status: "regular",
+          title: undefined,
+        }),
+      ],
+    });
+  });
+
   it("initializes one local thread id idempotently and maps thread mutations", async () => {
     const remoteThreadId = "11111111-1111-4111-8111-111111111111";
     const thread = makeThread(remoteThreadId, "2026-01-01T00:00:00.000Z");
@@ -178,17 +250,16 @@ describe("RemoteThreadListAdapter", () => {
         threadId: remoteThreadId,
         graphId: "agent",
         ifExists: "do_nothing",
-        metadata: expect.objectContaining({
+        metadata: {
           graph_id: "agent",
-          opendesign_title: "新对话…",
-          opendesign_archived: false,
-        }),
+          archived: false,
+        },
       }),
     );
 
     await expect(adapter.fetch(remoteThreadId)).resolves.toMatchObject({
       remoteId: remoteThreadId,
-      title: "新对话…",
+      title: undefined,
     });
     await adapter.rename(remoteThreadId, "新的标题");
     await adapter.archive(remoteThreadId);
@@ -197,13 +268,13 @@ describe("RemoteThreadListAdapter", () => {
 
     expect(get).toHaveBeenCalledWith(remoteThreadId);
     expect(update).toHaveBeenNthCalledWith(1, remoteThreadId, {
-      metadata: { opendesign_title: "新的标题" },
+      metadata: { title: "新的标题" },
     });
     expect(update).toHaveBeenNthCalledWith(2, remoteThreadId, {
-      metadata: { opendesign_archived: true },
+      metadata: { archived: true },
     });
     expect(update).toHaveBeenNthCalledWith(3, remoteThreadId, {
-      metadata: { opendesign_archived: false },
+      metadata: { archived: false },
     });
     expect(deleteThread).toHaveBeenCalledWith(remoteThreadId);
   });
@@ -252,10 +323,14 @@ describe("RemoteThreadListAdapter", () => {
   });
 
   it("creates an assistant stream after persisting the first-message title", async () => {
-    const update = jest.fn().mockResolvedValue(undefined);
+    const update = jest.fn().mockImplementation(async () => {
+      streamEvents.push("update");
+    });
     const threadApi = {
       create: jest.fn(),
-      get: jest.fn(),
+      get: jest
+        .fn()
+        .mockResolvedValue(makeThread("thread-1", "2026-01-01T00:00:00.000Z")),
       update,
       delete: jest.fn(),
       search: jest.fn(),
@@ -269,11 +344,110 @@ describe("RemoteThreadListAdapter", () => {
     const stream = await adapter.generateTitle("thread-1", [
       makeMessage("user", [{ type: "text", text: "你好   世界" }]),
     ]);
+    await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
 
     expect(stream).toBeInstanceOf(NodeReadableStream);
     expect(update).toHaveBeenCalledWith("thread-1", {
-      metadata: { opendesign_title: "你好 世界…" },
+      metadata: { title: "你好 世界…" },
     });
+    expect(streamEvents).toEqual(["update", "append"]);
+  });
+
+  it("does not save a title for an empty thread", async () => {
+    const update = jest.fn();
+    const adapter = createRemoteThreadListAdapter({
+      apiUrl: "http://127.0.0.1:8123",
+      assistantId: "agent",
+      client: {
+        threads: {
+          create: jest.fn(),
+          get: jest
+            .fn()
+            .mockResolvedValue(
+              makeThread("thread-1", "2026-01-01T00:00:00.000Z"),
+            ),
+          update,
+          delete: jest.fn(),
+          search: jest.fn(),
+        },
+      } as never,
+    });
+
+    await adapter.generateTitle("thread-1", []);
+    await Promise.resolve();
+
+    expect(update).not.toHaveBeenCalled();
+    expect(streamEvents).toEqual([]);
+  });
+
+  it("does not overwrite an existing metadata.title", async () => {
+    const update = jest.fn();
+    const get = jest.fn().mockResolvedValue(
+      makeThread("thread-1", "2026-01-01T00:00:00.000Z", {
+        graph_id: "agent",
+        title: "保留的标题",
+      }),
+    );
+    const adapter = createRemoteThreadListAdapter({
+      apiUrl: "http://127.0.0.1:8123",
+      assistantId: "agent",
+      client: {
+        threads: {
+          create: jest.fn(),
+          get,
+          update,
+          delete: jest.fn(),
+          search: jest.fn(),
+        },
+      } as never,
+    });
+
+    await adapter.generateTitle("thread-1", [
+      makeMessage("user", [{ type: "text", text: "新的内容" }]),
+    ]);
+    await Promise.resolve();
+
+    expect(get).toHaveBeenCalledWith("thread-1");
+    expect(update).not.toHaveBeenCalled();
+    expect(streamEvents).toEqual([]);
+  });
+
+  it("coalesces concurrent title requests for the same remote thread", async () => {
+    const update = jest.fn().mockImplementation(async () => {
+      streamEvents.push("update");
+    });
+    const get = jest
+      .fn()
+      .mockResolvedValue(makeThread("thread-1", "2026-01-01T00:00:00.000Z"));
+    const adapter = createRemoteThreadListAdapter({
+      apiUrl: "http://127.0.0.1:8123",
+      assistantId: "agent",
+      client: {
+        threads: {
+          create: jest.fn(),
+          get,
+          update,
+          delete: jest.fn(),
+          search: jest.fn(),
+        },
+      } as never,
+    });
+
+    await Promise.all([
+      adapter.generateTitle("thread-1", [
+        makeMessage("user", [{ type: "text", text: "第一个标题" }]),
+      ]),
+      adapter.generateTitle("thread-1", [
+        makeMessage("user", [{ type: "text", text: "第二个标题" }]),
+      ]),
+    ]);
+    await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
+
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(update).toHaveBeenCalledWith("thread-1", {
+      metadata: { title: "第一个标题…" },
+    });
+    expect(streamEvents).toEqual(["update", "append", "append"]);
   });
 });
 
@@ -289,15 +463,15 @@ describe("createThreadTitle", () => {
     expect(title).toBe("一二三四五六七八👩‍💻ABC…");
   });
 
-  it("uses the fallback for empty, non-text, and missing user messages", () => {
-    expect(createThreadTitle([])).toBe("新对话…");
+  it("returns no title for empty, non-text, and missing user messages", () => {
+    expect(createThreadTitle([])).toBeUndefined();
     expect(
       createThreadTitle([
         makeMessage("user", [
           { type: "image", image: "data:image/png;base64," },
         ]),
       ]),
-    ).toBe("新对话…");
+    ).toBeUndefined();
   });
 
   it("always appends one ellipsis, including an exactly twelve-grapheme title", () => {

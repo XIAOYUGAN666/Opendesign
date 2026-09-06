@@ -1,15 +1,13 @@
 from __future__ import annotations
 
-import os
 from contextlib import contextmanager
 from types import SimpleNamespace
 
 from dlubal_rfem_mcp.script_runner import (
     SCRIPT_STDOUT_LIMIT,
     WorkerRequest,
-    WorkerSuccessPayload,
 )
-from dlubal_rfem_mcp.worker import BoundedTextBuffer, execute_request, main
+from dlubal_rfem_mcp.worker import BoundedTextBuffer, execute_request
 
 
 class FakeGeneralSettings:
@@ -155,27 +153,3 @@ def test_bounded_text_buffer_limits_utf8_bytes_at_write_time() -> None:
 
     assert len(capture.getvalue().encode("utf-8")) <= SCRIPT_STDOUT_LIMIT
     assert capture.truncated is True
-
-
-def test_worker_removes_control_token_before_loading_settings(monkeypatch) -> None:
-    observed: list[str | None] = []
-    monkeypatch.setenv("OPENDESIGN_MCP_CONTROL_TOKEN", "desktop-only")
-
-    def fake_run(request):
-        del request
-        observed.append(os.getenv("OPENDESIGN_MCP_CONTROL_TOKEN"))
-        return WorkerSuccessPayload(
-            status="completed",
-            stdout="",
-            stdoutTruncated=False,
-            orientation="zUp",
-            warnings=[],
-        )
-
-    monkeypatch.setattr("dlubal_rfem_mcp.worker.run_from_installed_rfem", fake_run)
-    monkeypatch.setattr("sys.stdin.read", lambda: '{"code":"print(1)"}')
-
-    exit_code = main()
-
-    assert exit_code == 0
-    assert observed == [None]

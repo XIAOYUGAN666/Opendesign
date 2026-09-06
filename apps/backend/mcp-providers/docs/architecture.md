@@ -1,4 +1,4 @@
-最后核实：2026-08-28
+最后核实：2026-09-05
 
 # MCP Provider 架构
 
@@ -20,7 +20,7 @@ FastMCP /mcp
   -> RFEM 6
 ~~~
 
-- server.py 创建唯一 FastMCP app，安装 audit middleware，注册 tool，并提供 Desktop 专用 visibility route。
+- server.py 创建唯一 FastMCP app，安装 audit middleware 并注册 tool；它不提供 Desktop 专用管理 route。
 - tools.py 保留三个 tool 的 name、description、tag、官方 annotation 与薄 adapter。input schema 来自 function type 和 Field；run_rfem_script output schema 来自 Pydantic ScriptExecutionResult；没有第二份手写 schema/manifest。
 - lifecycle.py 只生成不含 credential/local path 的 Provider/RFEM health snapshot，检查 configuration、installation、RFEM process、API connection 与 execution gate，不启动或停止 Provider/RFEM。
 - session.py 为每次 worker call 创建 Dlubal Application connection，并 best-effort close。cleanup failure 以 connectionCleanupFailed warning 返回，不覆盖已完成结果。
@@ -29,18 +29,18 @@ FastMCP /mcp
 
 AST/input check 与私有 worker 是减少误用、约束输出的 guardrail，不是 OS sandbox。没有 worker CPU/memory quota、RFEM transaction rollback 或 calculation cancellation。
 
-## Tool contract、visibility 与跨进程职责
+## Tool contract 与跨进程职责
 
 TOOL_DEFINITIONS 是 Provider 内部 registration metadata，不是 Agent static schema。FastMCP 从 typed registration function 与 Pydantic model 导出 MCP contract；tool risk 由 Provider annotation 表达。当前 tool 仅有 health_check、inspect_rfem_api、run_rfem_script。
 
-/opendesign/visibility/tools 是 bearer token 保护的 Desktop control-plane route，不属于标准 MCP tool contract。Tauri spawn Provider 时注入 OPENDESIGN_MCP_CONTROL_TOKEN，并经该 route 获取 snapshot 或在当前 process enable/disable tool。无 token 返回 503，错误 token 返回 401；disabled tool 从 tools/list 消失，因此 Agent Server 下次 discovery 不再得到它。visibility 不是 run-level approval 的替代。
+FastMCP 原生 registration 与 tool visibility 能力仍由 Provider app 使用，但当前没有独立的 HTTP 管理 route、control token 或 Desktop/Tauri visibility controller。Agent Server 从标准 MCP discovery 得到 Provider 当时公开的 tool；run-level approval 仍归 Agent Server。
 
 | 职责 | 所有者 |
 | --- | --- |
-| Provider install/spawn/readiness/stop、port、log | Desktop/Tauri |
-| Agent MCP connection config | Desktop/Tauri 写，Agent Server 读 |
+| Provider process lifecycle、port、log | 当前没有 Desktop/Tauri 管理实现 |
+| Agent MCP connection config | Agent Server 读取已校验的本地 config |
 | tool schema/tag/annotation、软件 API error | Provider |
 | tool discovery、naming、run-scoped registry、approval/HITL | Agent Server |
 | RFEM model 与外部 state | RFEM 6 |
 
-Desktop 不定义 tool schema；Agent Server 不读取 Provider command、cwd、env、PID 或 log；Provider 不拥有 LangGraph checkpoint/thread/run/interrupt/resume 或 OpenDesign 业务数据。错误也应保持归属：FastMCP/MCP 处理 protocol/input error，Provider 处理 RFEM/worker/cleanup error，Tauri 处理 process/config write，Agent Server 处理 discovery/collision/approval/tool-run state。
+Desktop 不定义 tool schema；Agent Server 不读取 Provider command、cwd、env、PID 或 log；Provider 不拥有 LangGraph checkpoint/thread/run/interrupt/resume 或 OpenDesign 业务数据。错误也应保持归属：FastMCP/MCP 处理 protocol/input error，Provider 处理 RFEM/worker/cleanup error，Agent Server 处理 discovery/collision/approval/tool-run state。

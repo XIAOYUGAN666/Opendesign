@@ -1,5 +1,5 @@
 [project]
-name = "opendesign-dlubal-rfem-mcp"
+name = "dlubal-rfem-mcp"
 version = "0.3.0"
 requires-python = ">=3.12"
 dependencies = [

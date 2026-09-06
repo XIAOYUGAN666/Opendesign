@@ -3,14 +3,14 @@ use super::{
     AgentServerPublicError,
 };
 
-pub const AGENT_SERVER_LIFECYCLE_EVENT: &str = "opendesign://agent-server-lifecycle";
+pub const AGENT_SERVER_LIFECYCLE_EVENT: &str = "agent-server-lifecycle";
 
 #[tauri::command]
-pub async fn start_agent_server(
+pub async fn retry_agent_server(
     app: tauri::AppHandle,
     state: tauri::State<'_, AgentServerLifecycleState>,
 ) -> Result<AgentServerConnection, AgentServerPublicError> {
-    state.start(Some(&app)).await
+    state.retry(Some(&app)).await
 }
 
 #[tauri::command]

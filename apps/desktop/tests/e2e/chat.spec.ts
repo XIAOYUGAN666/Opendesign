@@ -40,6 +40,93 @@ async function selectTheme(page: Page, label: string) {
 }
 
 test.describe("Next.js App Router chat", () => {
+  test("shows the official empty state with a centered responsive composer on cold start", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+
+    const conversation = page.getByRole("region", { name: "对话区域" });
+    const conversationViewport = conversation.locator(
+      '[data-slot="aui_thread-viewport"]',
+    );
+    const composer = page.getByRole("textbox", { name: "消息输入框" });
+    const sendButton = page.getByRole("button", { name: "发送消息" });
+
+    await expect(
+      conversation.locator('[data-slot="empty-state"]'),
+    ).toBeVisible();
+    await expect(
+      conversation.locator('[data-slot="empty-state-greeting"]'),
+    ).toHaveText("How can I help you today?");
+    await expect(
+      conversation.locator('[data-slot="empty-state-suggestions"]'),
+    ).toHaveCount(0);
+    await expect(composer).toHaveAttribute("placeholder", "请输入消息…");
+    await expect(sendButton).toBeDisabled();
+    await expect(page.getByRole("button", { name: "添加附件" })).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "开始语音输入" }),
+    ).toHaveCount(0);
+    await expect
+      .poll(
+        async () =>
+          (await composer.boundingBox())?.height ?? Number.POSITIVE_INFINITY,
+      )
+      .toBeLessThanOrEqual(48);
+
+    const composerBar = composer.locator("xpath=ancestor::form");
+    const wideComposerBox = await composerBar.boundingBox();
+    const wideConversationBox = await conversationViewport.boundingBox();
+
+    expect(wideComposerBox).not.toBeNull();
+    expect(wideConversationBox).not.toBeNull();
+    expect(wideComposerBox!.width).toBeGreaterThanOrEqual(700);
+    expect(wideComposerBox!.width).toBeLessThanOrEqual(768);
+    expect(
+      Math.abs(
+        wideComposerBox!.x +
+          wideComposerBox!.width / 2 -
+          (wideConversationBox!.x + wideConversationBox!.width / 2),
+      ),
+    ).toBeLessThanOrEqual(2);
+
+    await page.setViewportSize({ width: 1024, height: 768 });
+
+    await expect
+      .poll(async () => (await composerBar.boundingBox())?.width ?? 0)
+      .toBeGreaterThanOrEqual(320);
+
+    const narrowComposerBox = await composerBar.boundingBox();
+    const narrowConversationBox = await conversationViewport.boundingBox();
+    expect(narrowComposerBox).not.toBeNull();
+    expect(narrowConversationBox).not.toBeNull();
+    expect(narrowComposerBox!.width).toBeLessThan(wideComposerBox!.width);
+    expect(narrowComposerBox!.width).toBeLessThanOrEqual(
+      narrowConversationBox!.width,
+    );
+    expect(
+      Math.abs(
+        narrowComposerBox!.x +
+          narrowComposerBox!.width / 2 -
+          (narrowConversationBox!.x + narrowConversationBox!.width / 2),
+      ),
+    ).toBeLessThanOrEqual(2);
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    const conversationBox = await conversation.boundingBox();
+    const artifactBox = await page
+      .getByRole("complementary", { name: "产物区域" })
+      .boundingBox();
+    expect(conversationBox).not.toBeNull();
+    expect(artifactBox).not.toBeNull();
+    const conversationRatio =
+      conversationBox!.width / (conversationBox!.width + artifactBox!.width);
+    expect(conversationRatio).toBeGreaterThan(0.65);
+    expect(conversationRatio).toBeLessThan(0.75);
+  });
+
   test("renders the shell, streams a conversation, and keeps both named slots usable", async ({
     page,
   }) => {
@@ -59,9 +146,9 @@ test.describe("Next.js App Router chat", () => {
 
     const appContent = page.getByRole("main", { name: "应用内容" });
     const conversation = page.getByRole("region", { name: "对话区域" });
-    const composer = page.getByRole("textbox", { name: "Message input" });
-    const sendButton = page.getByRole("button", { name: "Send message" });
-    const stopButton = page.getByRole("button", { name: "Stop generating" });
+    const composer = page.getByRole("textbox", { name: "消息输入框" });
+    const sendButton = page.getByRole("button", { name: "发送消息" });
+    const stopButton = page.getByRole("button", { name: "停止生成" });
     const artifact = page.getByRole("complementary", { name: "产物区域" });
     const separator = page.getByRole("separator", {
       name: "调整对话与产物区域宽度",
@@ -80,7 +167,7 @@ test.describe("Next.js App Router chat", () => {
       "对话产生的文件和可审查结果将在这里显示。",
     );
     await expect(composer).toBeEnabled();
-    await expect(sendButton).toBeVisible();
+    await expect(sendButton).toBeDisabled();
 
     const widthBefore = (await artifact.boundingBox())?.width;
     expect(widthBefore).toBeDefined();
@@ -91,7 +178,14 @@ test.describe("Next.js App Router chat", () => {
       .not.toBe(widthBefore);
 
     await composer.fill("请生成一个可以被取消的回答");
-    await sendButton.click();
+    await composer.press("Shift+Enter");
+    await composer.pressSequentially("第二行");
+    await expect(composer).toHaveValue("请生成一个可以被取消的回答\n第二行");
+    await expect(sendButton).toBeEnabled();
+    await composer.press("Enter");
+    await expect(conversation.locator('[data-slot="empty-state"]')).toHaveCount(
+      0,
+    );
     await expect(stopButton).toBeVisible();
     await expect
       .poll(async () => {
@@ -145,8 +239,8 @@ test.describe("Next.js App Router chat", () => {
     await page.goto("/");
 
     const conversation = page.getByRole("region", { name: "对话区域" });
-    const composer = page.getByRole("textbox", { name: "Message input" });
-    const sendButton = page.getByRole("button", { name: "Send message" });
+    const composer = page.getByRole("textbox", { name: "消息输入框" });
+    const sendButton = page.getByRole("button", { name: "发送消息" });
     const navigation = page.getByRole("navigation", { name: "主导航" });
 
     await composer.fill("侧边栏恢复测试");
@@ -167,8 +261,20 @@ test.describe("Next.js App Router chat", () => {
     await expect(
       conversation.getByText("侧边栏恢复测试", { exact: true }),
     ).toHaveCount(0);
+    await expect(
+      conversation.locator('[data-slot="empty-state"]'),
+    ).toBeVisible();
+    await expect
+      .poll(
+        async () =>
+          (await composer.boundingBox())?.height ?? Number.POSITIVE_INFINITY,
+      )
+      .toBeLessThanOrEqual(48);
 
     await historyItem.click();
+    await expect(conversation.locator('[data-slot="empty-state"]')).toHaveCount(
+      0,
+    );
     await expect(
       conversation.getByText("侧边栏恢复测试", { exact: true }),
     ).toBeVisible();

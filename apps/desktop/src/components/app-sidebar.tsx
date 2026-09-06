@@ -16,7 +16,7 @@ import { useSyncExternalStore } from "react";
 import {
   useAgentServerRuntime,
   useThreadListStatus,
-} from "@/components/app/agent-server-runtime-provider";
+} from "@/components/MyAssistant";
 import type { AgentServerLifecycleState } from "@/hooks/use-agent-server-lifecycle";
 import {
   Collapsible,
@@ -35,8 +35,7 @@ import {
   SidebarMenuSkeleton,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
-
-const HISTORY_OPEN_STORAGE_KEY = "opendesign.sidebar.history-open.v1";
+const HISTORY_OPEN_STORAGE_KEY = "sidebar.history-open.v1";
 const historyOpenListeners = new Set<() => void>();
 const subscribeToHydration = () => () => undefined;
 const getClientHydrationSnapshot = () => true;
@@ -83,7 +82,7 @@ export function AppSidebar() {
       role="navigation"
       style={{ bottom: 0, height: "auto", top: "2.5rem" }}
     >
-      <SidebarHeader>
+      <SidebarHeader className="h-12 justify-center">
         <SidebarTrigger className="ml-auto" />
       </SidebarHeader>
       <SidebarContent>

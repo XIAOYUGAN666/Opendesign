@@ -9,6 +9,7 @@
 - 使用本 project 自己的 Python 3.12.10 environment、pyproject.toml、uv.lock、.venv 和 .env。不得创建 shared backend 或仓库根目录 Python environment。
 - Agent secret 只放在 Git 忽略的 .env；不得写入 source、tracked config、test、log、skill 或 memory resource。
 - skills/ 与 memories/ 是 instruction resource，不是 Python module 或 callable tool，并保持只读 Agent mount。
+- Store namespace 与 metadata 优先使用 LangGraph 官方 extension point 和职责名称；不得新增产品前缀的运行字段。旧 namespace 只能由独立的一次性迁移材料读取，正常 runtime 不兼容读取。
 
 在本目录验证 focused contract：
 

@@ -7,9 +7,9 @@ from langgraph.store.base import BaseStore
 from app.agent.params.context_schema.types import ApprovalMode
 from app.agent.params.middleware.approval.types import ToolIdentity, ToolPolicy
 
-SETTINGS_NAMESPACE = ("opendesign", "approval", "settings")
+SETTINGS_NAMESPACE = ("approval", "settings")
 SETTINGS_KEY = "defaults"
-TOOLS_NAMESPACE_PREFIX = ("opendesign", "approval", "tools")
+TOOLS_NAMESPACE_PREFIX = ("approval", "tools")
 SCHEMA_VERSION = 1
 _POLICIES = frozenset({"always_allow", "ask", "block"})
 _MODES = frozenset({"manual", "auto", "skip"})

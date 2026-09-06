@@ -46,7 +46,7 @@ from app.agent.params.middleware.runtime import (
 from app.agent.params.model.environment import ModelEnvironment
 
 
-CONTROL_PLANE_CONNECTOR_ID = "opendesign_control_plane"
+INTERNAL_CONNECTOR_INSTANCE_ID = ""
 
 
 def _tool_call_id(tool_call: Mapping[str, Any]) -> str | None:
@@ -253,7 +253,7 @@ class ApprovalPolicyMiddleware(
             candidates.append(
                 ApprovalCandidate(
                     tool_call_id=call_id,
-                    connector_instance_id=CONTROL_PLANE_CONNECTOR_ID,
+                    connector_instance_id=INTERNAL_CONNECTOR_INSTANCE_ID,
                     tool_name=name,
                     adapter_tool_name=name,
                     mode=mode,
@@ -314,13 +314,13 @@ class ApprovalPolicyMiddleware(
         )
 
     def _reserved_names_from_state(self, state: Mapping[str, Any]) -> set[str]:
-        # A name is trusted only if a persisted evaluation identifies it as control-plane.
+        # A name is trusted only if a persisted evaluation identifies it as internal.
         return {
             evaluation["adapter_tool_name"]
             for evaluation in state.get("approval_evaluations") or []
             if isinstance(evaluation, dict)
             and evaluation.get("reserved_action") is True
-            and evaluation.get("connector_instance_id") == CONTROL_PLANE_CONNECTOR_ID
+            and evaluation.get("connector_instance_id") == INTERNAL_CONNECTOR_INSTANCE_ID
         }
 
     async def aafter_model(
@@ -408,7 +408,7 @@ class ApprovalPolicyMiddleware(
         reserved = request.tool if request.tool is not None and is_reserved_action(request.tool) else None
         evaluation = self._matching_evaluation(state=state, tool_call=tool_call)
         if entry is None and reserved is None:
-            if evaluation is not None and evaluation.get("connector_instance_id") != CONTROL_PLANE_CONNECTOR_ID:
+            if evaluation is not None and evaluation.get("connector_instance_id") != INTERNAL_CONNECTOR_INSTANCE_ID:
                 return _safe_tool_error(tool_call, "Connector is unavailable.")
             return await handler(request)
         if evaluation is None:
@@ -423,7 +423,7 @@ class ApprovalPolicyMiddleware(
             policy_read = await self._store(request.runtime).try_get_tool_policy(entry.identity)
             if effective_tool_policy(policy_read.policy, store_available=policy_read.available) == "block":
                 return _safe_tool_error(tool_call, "This tool is blocked.")
-        elif evaluation.get("connector_instance_id") != CONTROL_PLANE_CONNECTOR_ID or evaluation.get("reserved_action") is not True:
+        elif evaluation.get("connector_instance_id") != INTERNAL_CONNECTOR_INSTANCE_ID or evaluation.get("reserved_action") is not True:
             return _safe_tool_error(tool_call, "Tool approval state is unavailable.")
 
         outcome = evaluation.get("outcome")

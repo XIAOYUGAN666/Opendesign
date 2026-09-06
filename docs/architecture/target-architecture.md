@@ -12,13 +12,13 @@
 
 以下是目标 ownership，不是当前实现清单。当前 Desktop 只让 Tauri 管理开发态 `apps/backend/agent-server`；`apps/backend/mcp-providers` 的 lifecycle 仍暂缓，Provider 目录和 Agent Server 的 MCP discovery 不因本轮清理而删除。
 
-| 单元 | 目标职责 | 明确不负责 |
-| --- | --- | --- |
-| Desktop Frontend（Next.js App Router static export） | 用户意图输入、UI composition、assistant-ui 呈现、模型/connector 状态展示、HITL resume 提交 | model/tool execution、Agent state、业务规则、Provider process、Next server runtime |
-| Tauri Core | window/local permission、（目标）Agent/Provider/api-server process lifecycle、readiness、port、log、官方 MCP config write | Agent orchestration、业务规则、MCP tool schema |
-| api-server（FastAPI） | OpenDesign business data、database ORM/CRUD、business rule、authentication/authorization、cache、rate limit、async task、admin | LangGraph stream、Agent checkpoint、MCP tool execution、Provider lifecycle |
-| agent-server（LangGraph） | Deep Agents composition、model call、Runtime Context、thread/run/checkpoint、HITL、MCP runtime discovery | business database/CRUD、Provider process lifecycle |
-| mcp-providers（FastMCP） | 真实工程软件 API adapter、typed tool/resource/prompt、validation、session、risk annotation、software error | Agent orchestration、OpenDesign business data、user authentication、process policy |
+| 单元                                                 | 目标职责                                                                                                                       | 明确不负责                                                                         |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| Desktop Frontend（Next.js App Router static export） | 用户意图输入、UI composition、assistant-ui 呈现、模型/connector 状态展示、HITL resume 提交                                     | model/tool execution、Agent state、业务规则、Provider process、Next server runtime |
+| Tauri Core                                           | window/local permission、（目标）Agent/Provider/api-server process lifecycle、readiness、port、log、官方 MCP config write      | Agent orchestration、业务规则、MCP tool schema                                     |
+| api-server（FastAPI）                                | OpenDesign business data、database ORM/CRUD、business rule、authentication/authorization、cache、rate limit、async task、admin | LangGraph stream、Agent checkpoint、MCP tool execution、Provider lifecycle         |
+| agent-server（LangGraph）                            | Deep Agents composition、model call、Runtime Context、thread/run/checkpoint、HITL、MCP runtime discovery                       | business database/CRUD、Provider process lifecycle                                 |
+| mcp-providers（FastMCP）                             | 真实工程软件 API adapter、typed tool/resource/prompt、validation、session、risk annotation、software error                     | Agent orchestration、OpenDesign business data、user authentication、process policy |
 
 ## Desktop 目标目录
 
@@ -37,7 +37,9 @@ apps/desktop/
 │   │           ├── layout.tsx
 │   │           └── page.tsx
 │   ├── components/
-│   │   ├── app/                         # 全局窗口/导航
+│   │   ├── MyAssistant.tsx              # 唯一 assistant-ui runtime/provider + Thread composition
+│   │   ├── app-title-bar.tsx            # 全局窗口标题栏
+│   │   ├── app-sidebar.tsx              # 全局主导航与 Thread List
 │   │   ├── chat/conversation/           # 对话区域
 │   │   ├── chat/artifact/               # 产物区域
 │   │   ├── assistant-ui/elements/       # 官方 registry source
@@ -57,14 +59,14 @@ apps/desktop/
 
 ## 通信与状态所有权
 
-| 协作方向 | 允许方式 | 禁止方式 |
-| --- | --- | --- |
-| Desktop Frontend → Tauri Core | 集中、typed、runtime-validated Tauri IPC | 组件拼 raw payload、复制 process state |
-| Desktop/Tauri → api-server | 明确的 local HTTP API | 直接访问 business database |
-| Desktop → agent-server | LangGraph SDK/HTTP | 在 Frontend 或 Tauri 执行 model/tool |
-| Tauri → Provider | process lifecycle、health、log、官方 MCP config write | 在 Tauri 定义 tool schema 或 business rule |
-| agent-server → Provider | official MCP、langchain-mcp-adapters | Python import Provider |
-| agent-server ↔ api-server | 经批准的 HTTP/SDK contract | shared Python package、database、environment file |
+| 协作方向                      | 允许方式                                              | 禁止方式                                          |
+| ----------------------------- | ----------------------------------------------------- | ------------------------------------------------- |
+| Desktop Frontend → Tauri Core | 集中、typed、runtime-validated Tauri IPC              | 组件拼 raw payload、复制 process state            |
+| Desktop/Tauri → api-server    | 明确的 local HTTP API                                 | 直接访问 business database                        |
+| Desktop → agent-server        | LangGraph SDK/HTTP                                    | 在 Frontend 或 Tauri 执行 model/tool              |
+| Tauri → Provider              | process lifecycle、health、log、官方 MCP config write | 在 Tauri 定义 tool schema 或 business rule        |
+| agent-server → Provider       | official MCP、langchain-mcp-adapters                  | Python import Provider                            |
+| agent-server ↔ api-server     | 经批准的 HTTP/SDK contract                            | shared Python package、database、environment file |
 
 状态归属为：assistant-ui/React 管理呈现，Tauri 管理 process/readiness/log，api-server 管理 business transaction，Agent Server/LangGraph 管理 thread/run/checkpoint/Runtime Context/model/tool/interrupt，Provider 管理工程软件 session/contract/error，工程软件拥有外部工程 state。展示或引用不等于第二权威来源。
 

@@ -180,7 +180,6 @@ class ProductionWorkerLauncher:
     ) -> WorkerProcessResult:
         """Launch one worker and return only after it has exited and pipes drained."""
         worker_environment = dict(environment)
-        worker_environment.pop("OPENDESIGN_MCP_CONTROL_TOKEN", None)
         try:
             process = self.popen_factory(
                 self.command,
@@ -360,7 +359,6 @@ class RfemScriptRunner:
                 raise ScriptRejected(rejection)
 
             environment = dict(os.environ)
-            environment.pop("OPENDESIGN_MCP_CONTROL_TOKEN", None)
             process_result = self.launcher.run(
                 WorkerRequest(code=code),
                 deadline_monotonic=started + self.timeout_seconds,

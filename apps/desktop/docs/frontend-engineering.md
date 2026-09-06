@@ -40,7 +40,6 @@ src/
 │   ├── mode-toggle.tsx
 │   ├── assistant-ui/elements/             # assistant-ui 官方 registry
 │   ├── ui/                                # shadcn 官方 registry
-│   ├── app/                               # 共享 Agent Server runtime provider
 │   └── chat/{conversation,artifact}/     # `(chat)` 专属组件
 ├── hooks/
 │   ├── use-attachment-src.ts
@@ -59,9 +58,9 @@ src/
 
 ## App Router 与 Client Component
 
-- `src/app/layout.tsx` 是唯一 Root Layout，提供 metadata、`html`/`body`、global CSS、`ThemeProvider`、TitleBar、`AgentServerRuntimeProvider` 和 `SidebarProvider`；`AppSidebar` 固定在 TitleBar 下方。
-- `(chat)/layout.tsx` 使用隐式 `children` 与 `@artifact` named slot，直接组合 shadcn Resizable；Route Group 不改变 `/` URL，Parallel Route 不形成 URL segment。
-- `(conversation)/layout.tsx` 与 `@artifact/layout.tsx` 只拥有各自的 header/viewport；page 文件拥有对应页面内容。
+- `src/app/layout.tsx` 是唯一 Root Layout，提供 metadata、`html`/`body`、global CSS、`ThemeProvider`、TitleBar、`MyAssistantProvider` 和 `SidebarProvider`；`AppSidebar` 固定在 TitleBar 下方。
+- `(chat)/layout.tsx` 使用隐式 `children` 与 `@artifact` named slot，直接组合 shadcn Resizable；对话区域为 70% 默认、40%–80% 边界，产物区域为 30% 默认、20%–60% 边界。Route Group 不改变 `/` URL，Parallel Route 不形成 URL segment。
+- `(conversation)/layout.tsx` 与 `@artifact/layout.tsx` 只拥有各自的 header/viewport；对话 Thread 内容列以 `50rem` 为最大宽度，主 Composer 以 `20rem` 为理想最小宽度、`48rem` 为最大宽度，均在可用 viewport 内居中并允许安全收缩。产物 viewport 内容使用 `18rem` 理想最小宽度与 `64rem` 最大宽度的居中容器。`ConversationHeader` 从 assistant-ui active thread state 读取历史标题并通过 route layout context 切换产物 slot；page 文件拥有对应页面内容。
 - 默认使用 Server Component。需要 React hooks、browser/Tauri API、`next-themes` 或 assistant-ui runtime 的最小文件才添加 `"use client"`。
 - static export 不使用依赖 Next Node server 的服务器文件约定，也不运行 `next start`。
 
@@ -78,23 +77,25 @@ src/
 ```tsx
 function RootLayoutShell() {
   return (
-    <AgentServerRuntimeProvider>
+    <MyAssistantProvider>
       <SidebarProvider>
         <AppSidebar />
         <SidebarInset>{children}</SidebarInset>
       </SidebarProvider>
-    </AgentServerRuntimeProvider>
+    </MyAssistantProvider>
   );
 }
 ```
 
-`AgentServerRuntimeProvider` 使用 Tauri 校验后的 lifecycle connection，只在 ready 状态创建一个带 `RemoteThreadListAdapter` 的 `useStreamRuntime`，并把同一个 `AssistantRuntimeProvider` 提供给 `AppSidebar` 和 `MyAssistant`。`MyAssistant` 只渲染 `Thread`，不再接收 connection props 或创建第二个 runtime。`components/app-title-bar.tsx` 只负责标题栏 UI，`lib/desktop/window.ts` 是跨组件复用的 Tauri 窗口能力适配层；组件不得直接导入 Tauri Window API。`lib/agent-server/thread-list-adapter.ts` 负责 assistant-ui remote thread list 与 LangGraph SDK 的 typed 映射；Frontend 不调用 raw Tauri command、不复制 thread/run/checkpoint、也不监督 process。
+`components/MyAssistant.tsx` 统一拥有 runtime composition：`MyAssistantProvider` 使用 Tauri 校验后的 lifecycle connection，只在 ready 状态创建一个带 `RemoteThreadListAdapter` 的官方 `useStreamRuntime`，并把同一个 `AssistantRuntimeProvider` 提供给 `AppSidebar` 和对话页；`MyAssistant` 是只渲染官方 `Thread` 的叶子。主 Composer 在 Thread 本地 registry source 内直接采用 assistant-ui 官方 `ComposerPrimitive` Runtime composition，仍由该 provider 持有 draft、send、cancel 与 running state。`lib/agent-server/thread-list-adapter.ts` 实现 assistant-ui 官方 remote thread list extension point 与 LangGraph SDK 的 typed 映射，不创建 runtime。
+
+Agent Server 的正常启动属于 Tauri application setup 和 Tauri process lifetime。Frontend mount/refresh 只订阅 lifecycle event 并查询当前 snapshot；用户点击失败界面的“重试”时，hook 才经 typed client 调用 `retry_agent_server`。`components/app-title-bar.tsx` 只负责标题栏 UI，`lib/desktop/window.ts` 是跨组件复用的 Tauri 窗口能力适配层；组件不得直接导入 Tauri Window API。Frontend 不调用 raw Tauri command、不复制 thread/run/checkpoint、也不监督 process。
 
 所有外部 response/event 必须 runtime validation。错误保留 owner/category，只向用户暴露安全 message，不泄露 secret、credential、raw command、environment、control token 或不必要 local path。
 
 ## 官方 source 规则
 
-`components/ui/`、`components/assistant-ui/elements/` 与其 hooks 是官方生成 source，保留官方路径、文件名、大小写和 package-compatible 内容。新增组件先阅读官方文档，执行 `pnpm exec shadcn info --json`、对应 registry `view`/`--dry-run`，再生成；不要为产品布局复制或手改官方 Thread。
+`components/ui/`、`components/assistant-ui/elements/` 与其 hooks 是官方生成 source，保留官方路径、文件名、大小写和 package-compatible 内容。新增组件先阅读官方文档，执行 `pnpm exec shadcn info --json`、对应 registry `view`/`--dry-run`，再生成；产品布局通常写在相邻 owner，不复制官方 Thread。唯一记录的例外是主 Composer：官方 Thread 没有 Composer slot，且官方文档要求在需要不同布局时直接组合 `ComposerPrimitive`；因此只允许在本地 `thread.aui.tsx` 的主 Composer 区域采用官方 Runtime 示例，不新增私有 slot、state 或 adapter。
 
 ## 验证
 

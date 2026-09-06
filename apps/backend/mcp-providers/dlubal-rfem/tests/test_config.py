@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from dlubal_rfem_mcp import settings as settings_module
 from dlubal_rfem_mcp.settings import Settings, find_dlubal_exe
 
 
@@ -16,6 +17,7 @@ RFEM_ENV_VARS = (
     "DLUBAL_RFEM_API_PORT",
     "DLUBAL_RFEM_EXE_PATH",
     "LOCALAPPDATA",
+    "OPENDESIGN_ENV_FILE",
 )
 
 
@@ -48,6 +50,34 @@ def test_settings_read_shared_env_file(tmp_path: Path) -> None:
         "api_port",
         "rfem_exe_path",
     }
+
+
+def test_settings_loads_the_provider_env_file_by_default(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text("DLUBAL_RFEM_API_KEY=provider-secret\n", encoding="utf-8")
+    monkeypatch.setattr(settings_module, "DEFAULT_ENV_FILE", env_file)
+
+    settings = Settings.load()
+
+    assert settings.api_key.get_secret_value() == "provider-secret"
+    assert Settings.model_config["env_file"] == ".env"
+
+
+def test_settings_does_not_read_the_retired_environment_file_override(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    provider_env = tmp_path / ".env"
+    retired_env = tmp_path / "retired.env"
+    provider_env.write_text("DLUBAL_RFEM_API_KEY=provider-secret\n", encoding="utf-8")
+    retired_env.write_text("DLUBAL_RFEM_API_KEY=retired-secret\n", encoding="utf-8")
+    monkeypatch.setattr(settings_module, "DEFAULT_ENV_FILE", provider_env)
+    monkeypatch.setenv("OPENDESIGN_ENV_FILE", str(retired_env))
+
+    settings = Settings.load()
+
+    assert settings.api_key.get_secret_value() == "provider-secret"
 
 
 def test_settings_exposes_only_rfem_runtime_configuration(tmp_path: Path) -> None:
@@ -175,11 +205,15 @@ def test_settings_reject_missing_or_empty_api_key(
     assert "file-secret" not in str(exc_info.value)
 
 
-def test_settings_reject_missing_env_file(tmp_path: Path) -> None:
+def test_settings_uses_process_environment_when_explicit_env_file_is_absent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     env_file = tmp_path / "missing.env"
+    monkeypatch.setenv("DLUBAL_RFEM_API_KEY", "process-secret")
 
-    with pytest.raises(ValueError, match="environment file not found"):
-        Settings.load(env_file)
+    settings = Settings.load(env_file)
+
+    assert settings.api_key.get_secret_value() == "process-secret"
 
 
 def test_settings_repr_redacts_api_key(tmp_path: Path) -> None:
@@ -207,6 +241,22 @@ def test_project_declares_rfem_6_14_0013_dlubal_api_dependency() -> None:
     assert "protobuf_pydantic_gen==0.1.7" not in dependencies
     assert "protobuf_to_pydantic==0.3.3.1" not in dependencies
     assert "protogen==0.3.1" not in dependencies
+
+
+def test_project_uses_a_role_based_distribution_name() -> None:
+    pyproject_path = Path(__file__).parents[1] / "pyproject.toml"
+    pyproject = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
+
+    assert pyproject["project"]["name"] == "dlubal-rfem-mcp"
+
+
+def test_schema_install_script_derives_the_provider_venv_from_its_location() -> None:
+    script = (
+        Path(__file__).parents[5] / "scripts" / "install-dlubal-pydantic-schema.ps1"
+    ).read_text(encoding="utf-8")
+
+    assert "D:\\AI\\Opendesign" not in script
+    assert "$PSScriptRoot" in script
 
 
 def test_project_uses_patched_fastmcp_3_dependency() -> None:

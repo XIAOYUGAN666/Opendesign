@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import io
 import math
-import os
 import sys
 from contextlib import redirect_stdout
 from typing import Any
@@ -22,7 +21,7 @@ from .script_runner import (
     WorkerSuccessPayload,
 )
 from .session import RfemSession
-from .settings import Settings
+from .settings import DEFAULT_ENV_FILE, Settings
 
 
 class BoundedTextBuffer(io.TextIOBase):
@@ -189,7 +188,6 @@ def run_from_installed_rfem(
             message="RFEM connection is unavailable.",
         )
 
-    env_file = os.environ.get("OPENDESIGN_ENV_FILE", "")
     return execute_request(
         request,
         session=session,
@@ -197,7 +195,7 @@ def run_from_installed_rfem(
         common_module=common,
         sensitive_values=(
             settings.required_api_key,
-            env_file,
+            str(DEFAULT_ENV_FILE),
             sys.executable,
             "python -m dlubal_rfem_mcp.worker",
         ),
@@ -206,7 +204,6 @@ def run_from_installed_rfem(
 
 def main() -> int:
     """Read one request and emit its one protocol response."""
-    os.environ.pop("OPENDESIGN_MCP_CONTROL_TOKEN", None)
     try:
         request = WorkerRequest.model_validate_json(sys.stdin.read())
         response = run_from_installed_rfem(request)

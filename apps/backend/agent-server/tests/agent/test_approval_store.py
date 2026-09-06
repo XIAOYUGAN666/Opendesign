@@ -5,6 +5,7 @@ from app.agent.params.middleware.approval.store_repository import (
     ApprovalStoreRepository,
     SETTINGS_KEY,
     SETTINGS_NAMESPACE,
+    tool_namespace,
 )
 from app.agent.params.middleware.approval.types import ToolIdentity
 
@@ -54,6 +55,8 @@ async def test_default_mode_write_is_versioned() -> None:
     item = await store.aget(SETTINGS_NAMESPACE, SETTINGS_KEY)
     assert item is not None
     assert item.value == {"schema_version": 1, "default_mode": "manual"}
+    assert SETTINGS_NAMESPACE == ("approval", "settings")
+    assert tool_namespace(ToolIdentity("ci", "tool")) == ("approval", "tools", "ci")
 
 
 @pytest.mark.asyncio

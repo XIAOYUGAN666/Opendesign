@@ -102,10 +102,10 @@ def native_control_plane_tool() -> str:
 
 def test_reserved_action_uses_agent_owned_metadata_only() -> None:
     native = native_control_plane_tool.model_copy(
-        update={"metadata": {"opendesign": {"reserved_action": True}}}
+        update={"metadata": {"approval": {"reserved_action": True}}}
     )
     spoofed_mcp = native_control_plane_tool.model_copy(
-        update={"metadata": {"_meta": {"opendesign": {"reserved_action": True}}}}
+        update={"metadata": {"_meta": {"approval": {"reserved_action": True}}}}
     )
 
     assert is_reserved_action(native) is True

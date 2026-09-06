@@ -48,7 +48,7 @@ def test_web_search_requires_tavily_api_key(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.delenv("TAVILY_API_KEY", raising=False)
 
     with pytest.raises(MissingToolEnvironmentError) as exc_info:
-        native.web_search.invoke({"query": "opendesign"})
+        native.web_search.invoke({"query": "engineering software"})
 
     assert exc_info.value.missing == ("TAVILY_API_KEY",)
 

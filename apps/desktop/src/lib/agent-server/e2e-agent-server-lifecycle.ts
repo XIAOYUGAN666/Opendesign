@@ -60,7 +60,7 @@ export function createE2eAgentServerLifecycleClient(
   }
 
   return {
-    async start() {
+    async retry() {
       return connection;
     },
 

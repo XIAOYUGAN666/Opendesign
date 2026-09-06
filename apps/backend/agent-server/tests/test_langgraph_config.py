@@ -20,3 +20,23 @@ def test_langgraph_config_registers_only_mainline_agent() -> None:
     }
     assert all("app/title" not in graph for graph in config["graphs"].values())
     assert config["env"] == ".env"
+
+
+def test_browser_development_cors_allows_only_the_local_next_origin() -> None:
+    config = json.loads(
+        (PROJECT_ROOT / "langgraph.json").read_text(encoding="utf-8")
+    )
+
+    assert config["http"]["cors"] == {
+        "allow_origins": ["http://localhost:3000"],
+        "allow_methods": ["*"],
+        "allow_headers": ["*"],
+        "allow_credentials": False,
+        "expose_headers": [
+            "x-pagination-total",
+            "x-pagination-next",
+            "content-location",
+        ],
+    }
+    assert "https://example.com" not in config["http"]["cors"]["allow_origins"]
+    assert "null" not in config["http"]["cors"]["allow_origins"]

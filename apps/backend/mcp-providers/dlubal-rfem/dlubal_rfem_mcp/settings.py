@@ -12,6 +12,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 DEFAULT_RFEM_EXE_PATH = Path(r"C:\Program Files\Dlubal\RFEM 6\bin\RFEM6.exe")
+DEFAULT_ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
 
 
 def natural_version_key(value: str) -> tuple[tuple[int, object], ...]:
@@ -82,6 +83,8 @@ def load_api_key_from_ini(
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="DLUBAL_RFEM_",
+        env_file=".env",
+        env_file_encoding="utf-8",
         extra="ignore",
         frozen=True,
         populate_by_name=True,
@@ -122,15 +125,7 @@ class Settings(BaseSettings):
 
     @classmethod
     def load(cls, path: str | Path | None = None) -> "Settings":
-        configured_path = path or os.environ.get("OPENDESIGN_ENV_FILE")
-        if not configured_path:
-            raise ValueError(
-                "OpenDesign environment file not found: set OPENDESIGN_ENV_FILE"
-            )
-
-        env_file = Path(configured_path).expanduser().resolve()
-        if not env_file.is_file():
-            raise ValueError(f"OpenDesign environment file not found: {env_file}")
+        env_file = Path(path).expanduser().resolve() if path is not None else DEFAULT_ENV_FILE
 
         try:
             return cls(_env_file=env_file, _env_file_encoding="utf-8")
@@ -141,6 +136,6 @@ class Settings(BaseSettings):
             ):
                 raise ValueError(
                     "RFEM API key is unavailable; set DLUBAL_RFEM_API_KEY "
-                    f"in {env_file}"
+                    "in the provider .env file"
                 ) from exc
-            raise ValueError(f"Invalid RFEM MCP configuration in {env_file}") from exc
+            raise ValueError("Invalid RFEM MCP configuration") from exc

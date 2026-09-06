@@ -74,13 +74,15 @@ function takeFirstGraphemes(value: string, limit: number): string {
   return Array.from(value).slice(0, limit).join("");
 }
 
-export function createThreadTitle(messages: readonly ThreadMessage[]): string {
+export function createThreadTitle(
+  messages: readonly ThreadMessage[],
+): string | undefined {
   const firstUserMessage = messages.find((message) => message.role === "user");
   const text = firstUserMessage
     ? getThreadText(firstUserMessage).replace(/\s+/gu, " ").trim()
     : "";
 
-  if (!text) return NEW_THREAD_TITLE;
+  if (!text) return undefined;
   return `${takeFirstGraphemes(text, 12)}…`;
 }
 
@@ -88,11 +90,18 @@ function getMetadataValue(thread: Thread, key: string): unknown {
   return thread.metadata?.[key];
 }
 
-function getTitle(thread: Thread): string {
-  const title = getMetadataValue(thread, "opendesign_title");
-  return typeof title === "string" && title.length > 0
-    ? title
-    : NEW_THREAD_TITLE;
+export function hasThreadTitle(title: unknown): title is string {
+  const normalizedTitle = typeof title === "string" ? title.trim() : "";
+  return (
+    typeof title === "string" &&
+    normalizedTitle.length > 0 &&
+    normalizedTitle !== NEW_THREAD_TITLE
+  );
+}
+
+function getTitle(thread: Thread): string | undefined {
+  const title = getMetadataValue(thread, "title");
+  return hasThreadTitle(title) ? title : undefined;
 }
 
 function getLastMessageAt(thread: Thread): Date | undefined {
@@ -105,9 +114,7 @@ function toRemoteThreadMetadata(thread: Thread): RemoteThreadMetadata {
     remoteId: thread.thread_id,
     externalId: thread.thread_id,
     status:
-      getMetadataValue(thread, "opendesign_archived") === true
-        ? "archived"
-        : "regular",
+      getMetadataValue(thread, "archived") === true ? "archived" : "regular",
     title: getTitle(thread),
     lastMessageAt: getLastMessageAt(thread),
   };
@@ -157,6 +164,14 @@ export function createRemoteThreadListAdapter({
     Promise<{ remoteId: string; externalId: string }>
   >();
   const remoteThreadIds = new Map<string, string>();
+  const knownTitles = new Map<string, string | undefined>();
+  const titleGenerations = new Map<string, Promise<string | undefined>>();
+
+  const rememberTitle = (thread: Thread) => {
+    const title = getTitle(thread);
+    knownTitles.set(thread.thread_id, title);
+    return title;
+  };
 
   const reportListStatus = (status: ThreadListRequestStatus) => {
     onListStatusChange?.(status);
@@ -174,6 +189,7 @@ export function createRemoteThreadListAdapter({
           (thread) => thread.metadata?.graph_id === assistantId,
         );
         const page = graphThreads.slice(0, THREAD_LIST_PAGE_SIZE);
+        page.forEach(rememberTitle);
 
         reportListStatus("ready");
         return {
@@ -206,12 +222,12 @@ export function createRemoteThreadListAdapter({
           ifExists: "do_nothing",
           metadata: {
             graph_id: assistantId,
-            opendesign_title: NEW_THREAD_TITLE,
-            opendesign_archived: false,
+            archived: false,
           },
         })
         .then((thread) => {
           remoteThreadIds.set(threadId, thread.thread_id);
+          rememberTitle(thread);
           return {
             remoteId: thread.thread_id,
             externalId: thread.thread_id,
@@ -227,24 +243,30 @@ export function createRemoteThreadListAdapter({
     },
 
     async fetch(threadId) {
-      return toRemoteThreadMetadata(await threads.get(threadId));
+      const thread = await threads.get(threadId);
+      rememberTitle(thread);
+      return toRemoteThreadMetadata(thread);
     },
 
     async rename(remoteId, newTitle) {
       await threads.update(remoteId, {
-        metadata: { opendesign_title: newTitle },
+        metadata: { title: newTitle },
       });
+      knownTitles.set(
+        remoteId,
+        hasThreadTitle(newTitle) ? newTitle : undefined,
+      );
     },
 
     async archive(remoteId) {
       await threads.update(remoteId, {
-        metadata: { opendesign_archived: true },
+        metadata: { archived: true },
       });
     },
 
     async unarchive(remoteId) {
       await threads.update(remoteId, {
-        metadata: { opendesign_archived: false },
+        metadata: { archived: false },
       });
     },
 
@@ -253,16 +275,35 @@ export function createRemoteThreadListAdapter({
     },
 
     async generateTitle(remoteId, messages): Promise<AssistantStream> {
-      const title = createThreadTitle(messages);
+      const proposedTitle = createThreadTitle(messages);
+      if (!proposedTitle) {
+        return createAssistantStream(async () => undefined);
+      }
+
+      const titleGeneration =
+        titleGenerations.get(remoteId) ??
+        (() => {
+          const generation = (async () => {
+            let existingTitle = knownTitles.get(remoteId);
+            if (!knownTitles.has(remoteId)) {
+              existingTitle = rememberTitle(await threads.get(remoteId));
+            }
+
+            if (hasThreadTitle(existingTitle)) return undefined;
+
+            await threads.update(remoteId, {
+              metadata: { title: proposedTitle },
+            });
+            knownTitles.set(remoteId, proposedTitle);
+            return proposedTitle;
+          })().finally(() => titleGenerations.delete(remoteId));
+          titleGenerations.set(remoteId, generation);
+          return generation;
+        })();
+
       return createAssistantStream(async (controller) => {
-        controller.appendText(title);
-        // Publish the local title immediately. LangGraph may serialize a
-        // metadata update behind an active run, but it must not delay the
-        // assistant-ui title stream.
-        controller.close();
-        await threads.update(remoteId, {
-          metadata: { opendesign_title: title },
-        });
+        const title = await titleGeneration;
+        if (title) controller.appendText(title);
       });
     },
   };

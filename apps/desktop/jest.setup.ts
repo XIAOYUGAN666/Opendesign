@@ -21,13 +21,16 @@ jest.mock("react-resizable-panels", () => {
         children,
       ),
     Panel: React.forwardRef<HTMLDivElement, PanelProps>(function MockPanel(
-      { children, className, ...props },
+      { children, className, defaultSize, minSize, maxSize, ...props },
       ref,
     ) {
       return React.createElement(
         "div",
         {
           ...(props as React.HTMLAttributes<HTMLDivElement>),
+          "data-default-size": defaultSize,
+          "data-min-size": minSize,
+          "data-max-size": maxSize,
           ref,
           className,
         },

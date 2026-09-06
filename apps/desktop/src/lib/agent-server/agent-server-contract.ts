@@ -22,8 +22,30 @@ export type AgentServerContractViolation = {
   readonly retryable: true;
 };
 
+export type AgentServerBrowserDevelopmentUnavailable = {
+  readonly category: "browserDevelopmentUnavailable";
+  readonly retryable: false;
+};
+
+export type AgentServerBrowserAgentServerUnavailable = {
+  readonly category: "browserAgentServerUnavailable";
+  readonly retryable: true;
+};
+
+export type AgentServerBrowserAgentServerUnexpectedResponder = {
+  readonly category: "browserAgentServerUnexpectedResponder";
+  readonly retryable: true;
+};
+
+export type AgentServerBrowserClientError =
+  | AgentServerBrowserDevelopmentUnavailable
+  | AgentServerBrowserAgentServerUnavailable
+  | AgentServerBrowserAgentServerUnexpectedResponder;
+
 export type AgentServerClientError =
-  AgentServerPublicError | AgentServerContractViolation;
+  | AgentServerPublicError
+  | AgentServerContractViolation
+  | AgentServerBrowserClientError;
 
 export type AgentServerLifecycleSnapshot =
   | { readonly phase: "stopped" }
@@ -37,7 +59,7 @@ export type AgentServerLifecycleClientSnapshot =
   | { readonly phase: "failed"; readonly error: AgentServerClientError };
 
 export type AgentServerLifecycleClient = {
-  start(): Promise<AgentServerConnection>;
+  retry(): Promise<AgentServerConnection>;
   getStatus(): Promise<AgentServerLifecycleSnapshot>;
   subscribe(
     listener: (snapshot: AgentServerLifecycleClientSnapshot) => void,
@@ -51,6 +73,13 @@ const ERROR_CATEGORIES: readonly AgentServerPublicErrorCategory[] = [
   "readinessTimeout",
   "serverExited",
 ];
+
+const CLIENT_ONLY_ERROR_RETRYABILITY = {
+  contractViolation: true,
+  browserDevelopmentUnavailable: false,
+  browserAgentServerUnavailable: true,
+  browserAgentServerUnexpectedResponder: true,
+} as const;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -124,6 +153,35 @@ export function parseAgentServerPublicError(
     category: value.category,
     retryable: value.retryable,
   };
+}
+
+export function parseAgentServerClientError(
+  value: unknown,
+): AgentServerClientError {
+  try {
+    return parseAgentServerPublicError(value);
+  } catch {
+    // Browser-only errors deliberately remain outside the Tauri IPC DTO parser.
+  }
+
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, ["category", "retryable"]) ||
+    typeof value.category !== "string" ||
+    !(value.category in CLIENT_ONLY_ERROR_RETRYABILITY) ||
+    typeof value.retryable !== "boolean"
+  ) {
+    throw new Error("Invalid Agent Server client error");
+  }
+
+  const category =
+    value.category as keyof typeof CLIENT_ONLY_ERROR_RETRYABILITY;
+  const retryable = CLIENT_ONLY_ERROR_RETRYABILITY[category];
+  if (value.retryable !== retryable) {
+    throw new Error("Invalid Agent Server client error");
+  }
+
+  return { category, retryable } as AgentServerClientError;
 }
 
 export function parseAgentServerLifecycleSnapshot(

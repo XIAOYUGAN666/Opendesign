@@ -1,8 +1,8 @@
 # 开发环境
 
-最后核实：2026-09-04
+最后核实：2026-09-05
 
-命令假定在 Windows PowerShell 中执行。Desktop 默认由 Tauri 启动 Next dev 和开发态 `apps/backend/agent-server`；只有独立诊断时才手工启动后端。`apps/backend/mcp-providers` 本轮不由 Tauri 启动或管理。
+命令假定在 Windows PowerShell 中执行。默认完整 Desktop 模式由 Tauri 启动 Next dev 和开发态 `apps/backend/agent-server`；独立完整浏览器模式需要在另一个终端手工启动 Agent Server。`apps/backend/mcp-providers` 本轮不由 Tauri 启动或管理。
 
 ## 前置条件
 
@@ -32,7 +32,9 @@ cd apps\backend\agent-server
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-Tauri 当前不读取 launcher `.env`，也不从环境变量接受任意 command、host、port 或 assistant ID。固定开发命令、cwd、loopback host、assistant ID 与 readiness policy 由 Rust source 管理；Frontend 不读取 model credential。生产 Agent Server URL 与 assistant ID 由 Tauri runtime validation 后作为 props 传给 `MyAssistant`；`NEXT_PUBLIC_OPENDESIGN_E2E*` 只由 Playwright test seam 使用。
+Tauri 当前不读取 launcher `.env`，也不从环境变量接受任意 command、host、port 或 assistant ID。固定开发命令、cwd、loopback host、assistant ID 与 readiness policy 由 Rust source 管理；Frontend 不读取 model credential。Agent Server URL 与 assistant ID 由 Tauri runtime validation 后交给 `MyAssistantProvider` 中唯一的官方 runtime；`NEXT_PUBLIC_E2E` 与 `NEXT_PUBLIC_E2E_AGENT_SERVER_URL` 只由 Playwright test seam 使用。
+
+`NEXT_PUBLIC_BROWSER_DEV=1` 与 `NEXT_PUBLIC_BROWSER_AGENT_SERVER_URL=http://127.0.0.1:2024` 只由 `dev:browser` 注入开发浏览器 bundle。它们是公开、build-time inline 的 loopback 配置，不能保存 model credential；production static export 不设置这两个值。
 
 ## 启动 Desktop
 
@@ -41,7 +43,7 @@ cd (git rev-parse --show-toplevel)\apps\desktop
 pnpm run tauri dev
 ```
 
-Tauri `beforeDevCommand` 在 `http://localhost:3000` 启动 Next dev。启动顺序是 client hydration、lifecycle client selection、subscribe/status/start、readiness validation，然后创建 assistant-ui runtime。Tauri 优先为 Agent Server 保留 `127.0.0.1:2024`，端口冲突时回退到 OS 分配的 loopback ephemeral port。退出时由 Tauri 清理其拥有的 Agent Server process tree。
+Tauri `beforeDevCommand` 在 `http://localhost:3000` 启动 Next dev。Desktop application `Builder::setup` 同时异步启动 Agent Server 并执行 readiness validation；Frontend hydration 后只做 lifecycle client selection、subscribe/status，ready 后由 `MyAssistantProvider` 创建唯一的 assistant-ui runtime。页面刷新不会重新启动 Agent Server；用户点击“重试”时，typed `retry_agent_server` command 才会复用 in-flight operation 或从 stopped/failed 重新启动。Tauri 优先为 Agent Server 保留 `127.0.0.1:2024`，端口冲突时回退到 OS 分配的 loopback ephemeral port，并在退出时清理其拥有的 process tree。
 
 生产构建：
 
@@ -54,14 +56,30 @@ pnpm run build
 
 ## 独立 Frontend 与 Agent Server
 
-只调试 browser layout 时：
+完整的独立浏览器模式需要两个终端，并固定使用 `2024`：
+
+```powershell
+# 终端 1
+cd (git rev-parse --show-toplevel)\apps\backend\agent-server
+uv run langgraph dev --config langgraph.json --no-browser --host 127.0.0.1 --port 2024
+```
+
+```powershell
+# 终端 2
+cd (git rev-parse --show-toplevel)\apps\desktop
+pnpm run dev:browser
+```
+
+访问 `http://localhost:3000/`。浏览器 client 先在三秒内验证 `/ok`，再用 LangGraph SDK 查询 graph/name 为 `agent` 的 assistant，成功后才创建真实 assistant-ui runtime、Thread List 和聊天流。`retry` 只重新探测已运行的 server；它不会启动、停止、监管或轮询进程。主 `langgraph.json` 只允许这个 browser origin 的 CORS 访问，Agent Server 仍仅监听 `127.0.0.1`。该模式与 `pnpm run tauri dev` 请依次使用，不能复用 Tauri 可能分配的动态回退端口。
+
+仅预览界面、不连接 Tauri 或 Agent Server 时：
 
 ```powershell
 cd apps\desktop
 pnpm run dev
 ```
 
-普通浏览器没有 Tauri API，生产 lifecycle client 会安全失败；完整 browser E2E 必须使用 `pnpm run test:e2e` 的显式 loopback seam。
+普通浏览器会明确显示“浏览器完整模式未启用”，不会尝试 Tauri IPC；使用 `pnpm run dev:browser` 才能连接本地 Agent Server。完整 browser E2E 使用单独的 `pnpm run test:e2e:browser`。
 
 独立 Agent Server 诊断：
 

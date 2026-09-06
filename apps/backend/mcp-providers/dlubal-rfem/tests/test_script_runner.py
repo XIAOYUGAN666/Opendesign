@@ -280,28 +280,6 @@ def test_timeout_is_reported_only_after_child_is_reaped() -> None:
     assert sys.stdout is parent_stdout
 
 
-def test_control_token_is_removed_from_worker_environment() -> None:
-    command = (
-        sys.executable,
-        "-c",
-        "import json,os,sys; sys.stdin.read(); print(json.dumps({"
-        "'status':'completed','stdout':os.getenv('OPENDESIGN_MCP_CONTROL_TOKEN','missing'),"
-        "'stdoutTruncated':False,'orientation':'zUp','warnings':[]}))",
-    )
-    runner = RfemScriptRunner(launcher=ProductionWorkerLauncher(command=command))
-    previous = os.environ.get("OPENDESIGN_MCP_CONTROL_TOKEN")
-    os.environ["OPENDESIGN_MCP_CONTROL_TOKEN"] = "must-not-cross-worker-boundary"
-    try:
-        result = runner.execute("print(1)")
-    finally:
-        if previous is None:
-            os.environ.pop("OPENDESIGN_MCP_CONTROL_TOKEN", None)
-        else:
-            os.environ["OPENDESIGN_MCP_CONTROL_TOKEN"] = previous
-
-    assert result.stdout == "missing"
-
-
 class NeverReapedProcess:
     def __init__(self) -> None:
         self.pid = 12345

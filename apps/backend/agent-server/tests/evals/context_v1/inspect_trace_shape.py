@@ -29,8 +29,8 @@ from app.agent.params.model import load_model_environment
 from .harness import running_synthetic_providers, write_temporary_mcp_config
 
 
-PROJECT = "opendesign-context-v1-shape"
-PROBE_NAME = "opendesign-context-v1-trace-shape"
+PROJECT = "context-v1-shape"
+PROBE_NAME = "context-v1-trace-shape"
 SHAPE_PATH = Path(".run/context-v1-trace-shape.json")
 
 
@@ -96,7 +96,7 @@ async def _run_probe() -> dict[str, Any]:
             config={
                 "configurable": {"thread_id": "context-v1-shape"},
                 "run_name": PROBE_NAME,
-                "tags": ["opendesign-context-v1-shape"],
+                "tags": ["context-v1-shape"],
             },
             context=AgentRuntimeContext(web_search_enabled=False),
         )

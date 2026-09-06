@@ -3,5 +3,18 @@
   "graphs": {
     "agent": "./app/agent/agent.py:agent"
   },
-  "env": ".env"
+  "env": ".env",
+  "http": {
+    "cors": {
+      "allow_origins": ["http://localhost:3000"],
+      "allow_methods": ["*"],
+      "allow_headers": ["*"],
+      "allow_credentials": false,
+      "expose_headers": [
+        "x-pagination-total",
+        "x-pagination-next",
+        "content-location"
+      ]
+    }
+  }
 }

@@ -68,8 +68,8 @@ def is_reserved_action(tool: object) -> bool:
     metadata = getattr(tool, "metadata", None)
     if not isinstance(metadata, dict):
         return False
-    opendesign = metadata.get("opendesign")
-    return isinstance(opendesign, dict) and opendesign.get("reserved_action") is True
+    approval = metadata.get("approval")
+    return isinstance(approval, dict) and approval.get("reserved_action") is True
 
 
 def deterministic_route(inputs: PolicyInputs) -> PolicyRoute:

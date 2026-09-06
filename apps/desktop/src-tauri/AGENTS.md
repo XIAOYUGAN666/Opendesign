@@ -26,10 +26,11 @@
 ## Process、permission 与 MCP
 
 - 只启动固定 `uv`、validated cwd/argument；定义 readiness、30 秒 deadline、内部 graceful/force cleanup、tree reaping 与 exit cleanup。
-- start 只在页面 bootstrap/retry 明确触发；并发 start 共享同一个 in-flight operation；不自动 restart，也没有公开 stop/restart/log command。
+- Agent Server 的正常 start 由 `Builder::setup` 在每个 Tauri application process lifetime 中异步触发一次；页面 mount/refresh 只订阅并查询状态。用户显式 retry 可调用窄 `retry_agent_server` command；并发 setup/retry 共享同一个 in-flight operation，不自动 restart，也没有公开 stop/restart/log command。
 - unknown start/timeout 后先 query owner state，不 blind retry；preferred port `2024` 被占用时只回退到 OS 分配的 loopback ephemeral port。
 - capability/permission 使用 least privilege；remote URL 不获得 local IPC。
 - 当前 Tauri 不写 MCP config；Agent Server 通过自己的标准 MCP discovery 读取 Provider capability。不得维护 tool manifest/schema/approval list。
+- `OpenDesign` 是最终应用、窗口和安装产物名称：保留 `productName`、`mainBinaryName` 和既有 identifier。`desktop`/`desktop_core` 只用于 Cargo package/lib；IPC event 与其他运行接口使用职责名称，不添加品牌前缀。
 - secret 使用 reviewed secure adapter，不写 source、static config、IPC error 或 log。
 
 ## 验证

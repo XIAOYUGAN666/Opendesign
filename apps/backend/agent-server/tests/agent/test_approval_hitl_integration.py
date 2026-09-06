@@ -24,6 +24,7 @@ class ToolCallingFakeModel(FakeMessagesListChatModel):
 
 
 external_calls: list[str] = []
+internal_calls: list[str] = []
 
 
 @tool(f"{CONNECTOR_ID}_allow_tool")
@@ -44,6 +45,13 @@ def human_tool(value: int) -> str:
 def deny_tool(value: int) -> str:
     """Deny tool."""
     external_calls.append("deny")
+    return str(value)
+
+
+@tool("desktop_export")
+def desktop_export(value: int) -> str:
+    """Export a prepared desktop artifact."""
+    internal_calls.append("export")
     return str(value)
 
 
@@ -154,3 +162,74 @@ async def test_mixed_batch_uses_one_official_interrupt_and_final_gate() -> None:
         if isinstance(message, ToolMessage) and message.tool_call_id == "call-deny"
     ]
     assert denied and denied[-1].status == "error"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("decision", "expected_calls", "expected_status"),
+    [
+        ("approve", ["export"], "success"),
+        ("reject", [], "error"),
+    ],
+)
+async def test_agent_owned_internal_action_uses_official_hitl(
+    decision: str,
+    expected_calls: list[str],
+    expected_status: str,
+) -> None:
+    internal_calls.clear()
+    reserved_tool = desktop_export.model_copy(
+        update={"metadata": {"approval": {"reserved_action": True}}}
+    )
+    model = ToolCallingFakeModel(
+        responses=[
+            AIMessage(
+                content="",
+                tool_calls=[
+                    {
+                        "id": "call-export",
+                        "name": reserved_tool.name,
+                        "args": {"value": 1},
+                    }
+                ],
+            ),
+            AIMessage(content="done"),
+        ]
+    )
+    graph = create_agent(
+        model=model,
+        tools=[reserved_tool],
+        middleware=[
+            ApprovalPolicyMiddleware(
+                registry_service=RegistryService(make_registry()), reviewer=Reviewer()
+            )
+        ],
+        checkpointer=InMemorySaver(),
+    )
+    config = {"configurable": {"thread_id": f"internal-{decision}"}}
+
+    first = await graph.ainvoke(
+        {"messages": [HumanMessage(content="export")]}, config=config
+    )
+
+    assert first["__interrupt__"][0].value["action_requests"] == [
+        {
+            "name": "desktop_export",
+            "args": {"value": 1},
+            "description": "desktop_export",
+        }
+    ]
+    assert first["approval_evaluations"][0]["connector_instance_id"] == ""
+    assert internal_calls == []
+
+    resumed = await graph.ainvoke(
+        Command(resume={"decisions": [{"type": decision}]}), config=config
+    )
+
+    assert internal_calls == expected_calls
+    result = next(
+        message
+        for message in resumed["messages"]
+        if isinstance(message, ToolMessage) and message.tool_call_id == "call-export"
+    )
+    assert result.status == expected_status

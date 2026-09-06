@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { Geist_Mono, Noto_Sans_SC } from "next/font/google";
 
 import { AppSidebar } from "@/components/app-sidebar";
-import { AgentServerRuntimeProvider } from "@/components/app/agent-server-runtime-provider";
+import { MyAssistantProvider } from "@/components/MyAssistant";
 import { ThemeProvider } from "@/components/theme-provider";
 import { TitleBar } from "@/components/app-title-bar";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
@@ -44,7 +44,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         >
           <div className="flex h-dvh min-h-0 flex-col overflow-hidden bg-background text-foreground">
             <TitleBar />
-            <AgentServerRuntimeProvider>
+            <MyAssistantProvider>
               <SidebarProvider className="min-h-0 flex-1">
                 <AppSidebar />
                 <SidebarInset
@@ -54,7 +54,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
                   {children}
                 </SidebarInset>
               </SidebarProvider>
-            </AgentServerRuntimeProvider>
+            </MyAssistantProvider>
           </div>
         </ThemeProvider>
       </body>

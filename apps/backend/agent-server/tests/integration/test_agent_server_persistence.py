@@ -360,7 +360,7 @@ def test_thread_and_messages_survive_agent_server_process_restart(tmp_path: Path
     try:
         first = start_test_server(tmp_path)
         client = get_sync_client(url=first.url)
-        created = client.threads.create(metadata={"opendesign_title": "持久化测试"})
+        created = client.threads.create(metadata={"title": "持久化测试"})
         thread_id = created["thread_id"]
 
         client.runs.wait(

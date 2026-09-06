@@ -1,3 +1,3 @@
 fn main() {
-    opendesign::run();
+    desktop_core::run();
 }

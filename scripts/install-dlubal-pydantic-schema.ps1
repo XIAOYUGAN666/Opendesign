@@ -1,11 +1,14 @@
 param(
     [string]$RfemSitePackages = "D:\APP\Dlubal\Dlubal\RFEM 6.14\bin\Lib\site-packages",
-    [string]$VenvPath = "D:\AI\Opendesign\apps\backend\mcp-providers\dlubal-rfem\.venv"
+    [string]$VenvPath
 )
 
 $ErrorActionPreference = "Stop"
 
 $workspace = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..")).Path
+if ([string]::IsNullOrWhiteSpace($VenvPath)) {
+    $VenvPath = Join-Path $workspace "apps\backend\mcp-providers\dlubal-rfem\.venv"
+}
 $sourceSite = (Resolve-Path -LiteralPath $RfemSitePackages).Path
 $targetVenv = (Resolve-Path -LiteralPath $VenvPath).Path
 $targetSite = Join-Path $targetVenv "Lib\site-packages"

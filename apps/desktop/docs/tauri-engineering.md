@@ -2,7 +2,7 @@
 
 状态：已接受的目标工程规范；现有代码未满足的部分属于迁移约束。
 
-最后复核：2026-09-04
+最后复核：2026-09-05
 
 ## 作用域与职责
 
@@ -16,7 +16,7 @@
 - Tauri async runtime/Tokio。
 - serde/serde_json 作为 IPC serialization 基础。
 - thiserror 等最小 dependency 表达 typed diagnostic error。
-- 用户可见产品名统一为 `OpenDesign`；Cargo package/lib 与 Desktop npm package 使用工具链约定的小写 `opendesign`，不再使用旧 host 后缀。
+- 用户可见产品、窗口和最终可执行文件统一为 `OpenDesign`；`tauri.conf.json` 保留 `productName`、`mainBinaryName` 与既有 identifier。Cargo package 与 Desktop npm package 为 `desktop`，Rust library 为 `desktop_core`；这些内部职责名不改变安装产物品牌。
 
 未经明确架构决策，不并行引入第二 Desktop runtime、IPC framework、async runtime、process-management framework 或 secret-storage system。
 
@@ -47,7 +47,7 @@ src-tauri/
 └── tests/
 ```
 
-- main.rs 只调用 opendesign::run()。
+- main.rs 只调用 `desktop_core::run()`。
 - lib.rs 是唯一 composition root，组装 Builder、plugin、managed state、lifecycle 和全部 command registration。
 - agent_server/commands.rs 只反序列化/校验 IPC boundary、调用 lifecycle、映射 safe error；不得暴露通用 shell/process API。
 - command name 全 application 唯一，并在唯一 invoke_handler 集中注册。
@@ -70,13 +70,15 @@ src-tauri/
 - lock critical section 必须短；普通 MutexGuard 不跨 await。只有确实需跨 await 保护 I/O resource 时用 async mutex。
 - Tauri State<T> 不额外包装无必要 Arc。
 - event 只用于 small、no-return notification，不用于 critical command、permission decision 或 high-throughput log stream。
+- Agent Server lifecycle notification 的 event name 为 `agent-server-lifecycle`，Rust emitter 与 Frontend listener 必须保持一致。
 - ordered stdout/stderr 使用 Tauri Channel 或 Rust 侧 bounded buffer + query；Frontend subscription 在 unmount 注销。
 
 ## Process lifecycle
 
 - 当前只有 Agent Server 有明确 prerequisite、start transition、readiness probe、port allocation、30 秒 deadline、内部 graceful/force cleanup、process-tree reaping 与 bounded exit cleanup。
-- 页面只可调用 `start_agent_server`、`get_agent_server_status` 并订阅 lifecycle event；没有公开 stop/restart/log command，也不自动 restart。
-- start/readiness/exit 结果未知时不 blind retry；先查询真实 process/health state。
+- `Builder::setup` 在每个 Tauri application process lifetime 中异步触发一次正常启动；managed lifecycle state 持有同一个 child、实际 loopback URL 与 in-flight completion，直到 application exit 清理。React mount/refresh 不负责启动。
+- 页面只可调用 `retry_agent_server`、`get_agent_server_status` 并订阅 lifecycle event；retry 是用户明确操作，`Ready` 时返回现有 connection，`Starting`/`WaitingForReadiness` 时跟随同一 in-flight completion，`Stopped`/`Failed` 时重新启动。没有公开 stop/restart/log command，也不自动 restart。
+- setup/retry/readiness/exit 结果未知时不 blind retry；先查询真实 process/health state。
 - 只允许启动 audited directory 中固定 program、fixed/validated cwd 和 validated argument。
 - production external binary 的 sidecar 方案仍是未来能力；本轮只启动开发环境中的固定 `uv`，不新增 `binaries/`、shell plugin 或 installer。
 - process log 需 bounded、分 unit 隔离并脱敏；secret/environment 不进入 log。
@@ -105,7 +107,7 @@ static application config 只位于 tauri.conf.json、capabilities/、必要的 
 ## Test
 
 - feature module 的纯 policy 使用 fast Rust unit test。
-- `tests/` 验证 command/lifecycle/launcher/readiness collaboration、process supervision、readiness failure、port collision、log isolation 与 exit cleanup。
+- `tests/` 与 lifecycle unit tests 验证 command/lifecycle/launcher/readiness collaboration、显式 retry 恢复、in-flight 去重、process supervision、readiness failure、port collision、log isolation 与 exit cleanup。
 - unit/integration test 使用 port/fake adapter 或临时受控 child process，不要求真实 Agent Server、Provider 或 engineering software。
 - 当前测试不启动完整 Tauri mock runtime；关键 lifecycle/IPC DTO 由 Rust integration tests 验证，真实 WebView 启动另行 smoke。
 - process lifecycle test 必须清理自身 child process 和 temp resource。
@@ -121,5 +123,7 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 cargo check
 ```
+
+从 Desktop 项目目录运行 `pnpm tauri build --no-bundle` 可同时验证静态导出和最终 binary 名称；当前应生成 `src-tauri/target/release/OpenDesign.exe`。它不替代实际 WebView 或 installer smoke。
 
 当前规范矩阵见仓库[测试](../../../docs/development/testing.md)。已删除的旧 MCP command test 不再作为验证入口；只报告实际运行的 `agent_server_*` 与 `minimal_ipc_surface` 测试结果。

@@ -41,8 +41,8 @@ function createFakeClient(
       order.push("getStatus");
       return initialStatus;
     }),
-    start: jest.fn(async () => {
-      order.push("start");
+    retry: jest.fn(async () => {
+      order.push("retry");
       return connection;
     }),
   };
@@ -72,15 +72,16 @@ describe("useAgentServerLifecycle", () => {
     await waitFor(() => expect(result.current.state.phase).toBe("ready"));
   });
 
-  test("subscribes before status and starts once from stopped", async () => {
+  test("subscribes before status without starting from a stopped snapshot", async () => {
     const fake = createFakeClient({ phase: "stopped" });
     const { result } = renderHook(() =>
       useAgentServerLifecycle({ createClient: async () => fake.client }),
     );
 
-    await waitFor(() => expect(result.current.state.phase).toBe("ready"));
-    expect(fake.order).toEqual(["subscribe", "getStatus", "start"]);
-    expect(fake.client.start).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(fake.client.getStatus).toHaveBeenCalledTimes(1));
+    expect(result.current.state).toEqual({ phase: "booting" });
+    expect(fake.order).toEqual(["subscribe", "getStatus"]);
+    expect(fake.client.retry).not.toHaveBeenCalled();
   });
 
   test("projects intermediate snapshots and exposes the validated ready connection", async () => {
@@ -147,7 +148,28 @@ describe("useAgentServerLifecycle", () => {
     status.resolve({ phase: "ready", connection });
     await act(async () => first);
     expect(fake.client.getStatus).toHaveBeenCalledTimes(2);
-    expect(fake.client.start).not.toHaveBeenCalled();
+    expect(fake.client.retry).not.toHaveBeenCalled();
+  });
+
+  test("uses the explicit retry command to recover a failed server", async () => {
+    const failure: AgentServerLifecycleSnapshot = {
+      phase: "failed",
+      error: {
+        category: "spawnFailed",
+        retryable: true,
+      },
+    };
+    const fake = createFakeClient(failure);
+    jest.mocked(fake.client.getStatus).mockResolvedValue(failure);
+    const { result } = renderHook(() =>
+      useAgentServerLifecycle({ createClient: async () => fake.client }),
+    );
+    await waitFor(() => expect(result.current.state.phase).toBe("failed"));
+
+    await act(async () => result.current.retry());
+
+    expect(fake.client.retry).toHaveBeenCalledTimes(1);
+    expect(result.current.state).toEqual({ phase: "ready", connection });
   });
 
   test("resolves and rejects a pending retry from lifecycle events", async () => {

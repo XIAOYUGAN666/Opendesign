@@ -377,7 +377,7 @@ mod tests {
         std::fs::write(project.path().join("langgraph.json"), "{}").expect("config");
         let error = validate_development_environment(
             project.path(),
-            std::ffi::OsStr::new("definitely-missing-opendesign-uv"),
+            std::ffi::OsStr::new("definitely-missing-uv"),
         )
         .await
         .expect_err("missing uv");

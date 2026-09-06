@@ -45,7 +45,7 @@ $requiredDocuments = @(
 )
 
 function New-ValidFixture {
-  $fixtureRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("opendesign-doc-check-" + [guid]::NewGuid().ToString())
+  $fixtureRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("docs-check-" + [guid]::NewGuid().ToString())
   $temporaryRoots.Add($fixtureRoot)
   New-Item -ItemType Directory -Path $fixtureRoot | Out-Null
 

@@ -11,7 +11,7 @@ describe("E2E Agent Server lifecycle seam", () => {
     );
     const listener = jest.fn();
 
-    await expect(lifecycle.start()).resolves.toEqual({
+    await expect(lifecycle.retry()).resolves.toEqual({
       agentServerUrl: "http://127.0.0.1:8123",
       assistantId: "agent",
     });

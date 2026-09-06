@@ -1,24 +1,24 @@
 # Desktop Design System
 
-最后核实：2026-09-04
+最后核实：2026-09-05
 
 Desktop 的 UI 基线是 Next.js App Router 的 Tailwind CSS v4、shadcn/ui Base Nova + Base UI，以及 assistant-ui 官方 Elements。这里的 Design System 指 shadcn 主题层：semantic colors、radius、字体变量和组件状态的统一，不引入独立的组件文档平台。代码、registry 配置和可执行测试是当前事实源；设计稿只作为视觉参考，不替代运行证据。
 
 ## 来源与目录
 
-| 层                            | 当前来源                                                                                                           |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| Font loader                   | `src/app/layout.tsx`                                                                                               |
-| Global CSS 与 semantic tokens | `src/app/globals.css`                                                                                              |
-| shadcn primitives             | `src/components/ui/`，由官方 registry 生成                                                                         |
-| assistant-ui Elements         | `src/components/assistant-ui/elements/`，由 assistant-ui registry 生成                                             |
-| 全局产品组件                  | `src/components/app-title-bar.tsx`、`src/components/app-sidebar.tsx`、`src/components/app/`                      |
-| Desktop 能力适配层             | `src/lib/desktop/window.ts`，跨组件复用的 Tauri 窗口能力                                                          |
-| Chat route 组件               | `src/components/chat/conversation/` 与 `src/components/chat/artifact/`                                             |
-| Runtime/theme composition     | `src/components/app/agent-server-runtime-provider.tsx`、`MyAssistant.tsx`、`theme-provider.tsx`、`mode-toggle.tsx` |
-| hooks 与 typed lifecycle      | `src/hooks/`、`src/lib/agent-server/`                                                                              |
+| 层                            | 当前来源                                                                                               |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Font loader                   | `src/app/layout.tsx`                                                                                   |
+| Global CSS 与 semantic tokens | `src/app/globals.css`                                                                                  |
+| shadcn primitives             | `src/components/ui/`，由官方 registry 生成                                                             |
+| assistant-ui Elements         | `src/components/assistant-ui/elements/`，由 assistant-ui registry 生成                                 |
+| 全局产品组件                  | `src/components/app-title-bar.tsx`、`src/components/app-sidebar.tsx`、`src/components/MyAssistant.tsx` |
+| Desktop 能力适配层            | `src/lib/desktop/window.ts`，跨组件复用的 Tauri 窗口能力                                               |
+| Chat route 组件               | `src/components/chat/conversation/` 与 `src/components/chat/artifact/`                                 |
+| Runtime/theme composition     | `src/components/MyAssistant.tsx`、`theme-provider.tsx`、`mode-toggle.tsx`                              |
+| hooks 与 typed lifecycle      | `src/hooks/`、`src/lib/agent-server/`                                                                  |
 
-`components.json` 保持官方 aliases：`components: "@/components"`、`ui: "@/components/ui"`、`hooks: "@/hooks"`、`lib: "@/lib"`、`utils: "@/lib/utils"`。官方生成文件保持 registry 的路径、名称、大小写和内容；产品组合写在相邻 owner 中，不修改生成源码来承载产品语义。
+`components.json` 保持官方 aliases：`components: "@/components"`、`ui: "@/components/ui"`、`hooks: "@/hooks"`、`lib: "@/lib"`、`utils: "@/lib/utils"`。官方生成文件保持 registry 的路径、名称和大小写；产品组合写在相邻 owner 中。主 Composer 是记录的窄例外：官方 Thread 没有 Composer slot，因而仅在本地 `thread.aui.tsx` 的主 Composer 区域采用官方 `ComposerPrimitive` Runtime 示例，不引入产品私有 state、slot 或 adapter。
 
 ## Tokens 与主题
 
@@ -69,9 +69,9 @@ Root Layout 将两个 `.variable` class 与 `antialiased` 放在 `<html>`；Tail
 ## 组件组合
 
 - shadcn `Sidebar` 提供主导航的可折叠、ARIA 和移动端基础行为；`AppSidebar` 组合新对话、历史 Thread List 和历史分组状态。
-- shadcn `Resizable` 提供 `(chat)` 的横向对话/产物区域和可聚焦键盘分隔条；不另建 panel/session framework。
-- assistant-ui `Thread`、Markdown、attachment、reasoning、tool fallback 等由官方 registry source 组合；`MyAssistant` 只渲染 `Thread`，共享 runtime 与 LangGraph thread adapter 由 `AgentServerRuntimeProvider` 拥有。
-- `ConversationHeader`、`ArtifactHeader`、`ArtifactEmpty` 是本产品 route 专属叶子；产物仍是可审查的 Empty 占位，不宣称已有 preview/data。
+- shadcn `Resizable` 提供 `(chat)` 的横向对话/产物区域和可聚焦键盘分隔条；对话区域为 70% 默认、40%–80% 边界，产物区域为 30% 默认、20%–60% 边界。`ConversationHeader` 使用 `PanelRight` 切换产物区域可见性，该状态仍由 route layout 持有，不另建 panel/session framework。
+- assistant-ui `Thread`、Composer、Markdown、attachment、reasoning、tool fallback 等由官方 registry source 组合；主 Composer 使用官方 `ComposerPrimitive`、`AuiIf` 与 shared surface tokens，采用 `20rem` 理想最小宽度、`48rem` 最大宽度并在对话 viewport 中水平居中，空会话与已有消息使用同一尺寸规则。`MyAssistant.tsx` 中 `MyAssistantProvider` 的官方 runtime 继续管理 draft、send、cancel 与 running state；`MyAssistant` 只渲染 `Thread`。
+- `SidebarHeader`、`ConversationHeader`、`ArtifactHeader` 统一使用 `h-12` 标题栏高度；`ConversationHeader` 从 assistant-ui active thread state 读取与历史记录对应的真实标题，并提供 `PanelRight` 产物开关；`ArtifactEmpty` 是本产品 route 专属叶子，产物仍是可审查的 Empty 占位，不宣称已有 preview/data。
 - `TitleBar`（位于 `components/app-title-bar.tsx`）将 ModeToggle 与 `lib/desktop/window.ts` 提供的 Tauri window controls 组合进全局标题栏。
 
 组件必须覆盖 keyboard/focus、ARIA、contrast、disabled/loading/error、窄窗口和长文本。每个组件的测试就近放在其 `__tests__/`。
@@ -89,4 +89,4 @@ pnpm exec shadcn info --json
 
 - 真实产物 preview/data、完整工具与审批 UI 尚未实现；Thread List 已接入 LangGraph thread API，但仍缺少归档/重命名 UI。
 - 真实 Tauri WebView 和 model credential smoke 由对应 owner 验证，不由 Jest 或 Playwright 代替。
-- `apps/desktop/public/` 等待用户提供真实静态资源；在资源加入前，资源请求 E2E 保持明确未满足。
+- `apps/desktop/public/` 是用户提供真实静态资源的预留路径；在资源加入前，资源请求 E2E 保持明确未满足。
