@@ -58,7 +58,7 @@ test.describe("Next.js App Router chat", () => {
     ).toBeVisible();
     await expect(
       conversation.locator('[data-slot="empty-state-greeting"]'),
-    ).toHaveText("How can I help you today?");
+    ).toHaveText("今天我能帮你做什么？");
     await expect(
       conversation.locator('[data-slot="empty-state-suggestions"]'),
     ).toHaveCount(0);
@@ -127,6 +127,102 @@ test.describe("Next.js App Router chat", () => {
     expect(conversationRatio).toBeLessThan(0.75);
   });
 
+  test("caps a long draft inside the composer and keeps the overflow scrollable", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+
+    const composer = page.getByRole("textbox", { name: "消息输入框" });
+    const longDraft = Array.from(
+      { length: 32 },
+      (_, index) => `第 ${index + 1} 行长输入内容`,
+    ).join("\n");
+
+    await composer.fill(longDraft);
+
+    await expect
+      .poll(async () => (await composer.boundingBox())?.height ?? Infinity)
+      .toBeLessThanOrEqual(300);
+    await expect
+      .poll(async () => {
+        return composer.evaluate((textarea) => {
+          textarea.scrollTop = textarea.scrollHeight;
+          return (
+            textarea.scrollHeight > textarea.clientHeight &&
+            textarea.scrollTop > 0
+          );
+        });
+      })
+      .toBe(true);
+  });
+
+  test("places the model selector left of send and applies a changed selection to the next run", async ({
+    page,
+  }) => {
+    const commandConfigs: Array<Record<string, unknown> | undefined> = [];
+    page.on("request", (request) => {
+      if (
+        request.method() === "POST" &&
+        /\/threads\/[^/]+\/commands$/u.test(request.url())
+      ) {
+        const body = request.postDataJSON() as {
+          config?: { configurable?: Record<string, unknown> };
+        };
+        commandConfigs.push(body.config?.configurable);
+      }
+    });
+
+    await page.goto("/");
+
+    const composer = page.getByRole("textbox", { name: "消息输入框" });
+    const sendButton = page.getByRole("button", { name: "发送消息" });
+    const stopButton = page.getByRole("button", { name: "停止生成" });
+    const modelSelector = page.locator('[data-slot="model-selector-trigger"]');
+
+    await expect(modelSelector).toHaveText("DeepSeek V4 Flash");
+    await expect(modelSelector).toHaveText("High");
+    expect(
+      await modelSelector.evaluate((trigger) =>
+        trigger.nextElementSibling?.getAttribute("aria-label"),
+      ),
+    ).toBe("发送消息");
+
+    await modelSelector.click();
+    await expect(
+      page.locator('[data-slot="model-selector-search"]'),
+    ).toHaveCount(0);
+    await expect(page.getByText(/context window/i)).toHaveCount(0);
+    await page.getByRole("option", { name: "GPT-5.6 Luna" }).click();
+    await expect(modelSelector).toHaveText("GPT-5.6 Luna");
+    await expect(modelSelector).toHaveText("Med");
+
+    await composer.fill("模型配置第一条消息");
+    await sendButton.click();
+    await expect(stopButton).toBeVisible();
+    await expect.poll(() => commandConfigs).toHaveLength(1);
+    expect(commandConfigs[0]).toMatchObject({
+      model: "openai:gpt-5.6-luna",
+      reasoning_effort: "medium",
+    });
+
+    await expect(modelSelector).toBeEnabled();
+    await modelSelector.click();
+    await page.getByRole("option", { name: "DeepSeek V4 Flash" }).click();
+    await expect(modelSelector).toHaveText("DeepSeek V4 Flash");
+    await expect(modelSelector).toHaveText("High");
+    await expect(stopButton).toBeVisible();
+
+    await stopButton.click();
+    await composer.fill("模型配置第二条消息");
+    await sendButton.click();
+    await expect.poll(() => commandConfigs).toHaveLength(2);
+    expect(commandConfigs[1]).toMatchObject({
+      model: "deepseek:deepseek-v4-flash",
+      reasoning_effort: "high",
+    });
+  });
+
   test("renders the shell, streams a conversation, and keeps both named slots usable", async ({
     page,
   }) => {
@@ -193,10 +289,14 @@ test.describe("Next.js App Router chat", () => {
         return text.includes("OpenD") && !text.includes(FULL_ANSWER);
       })
       .toBe(true);
+    const streamingText = conversation.locator('[data-slot="streaming-text"]');
+    await expect(streamingText).toBeVisible();
+    await expect(streamingText).toHaveAttribute("aria-busy", "true");
     expect(runStartRequestCount).toBe(1);
 
     await stopButton.click();
     await expect(stopButton).toHaveCount(0);
+    await expect(streamingText).toHaveCount(0);
     await expect(composer).toBeEnabled();
 
     await composer.fill("取消后再次发送");
@@ -207,6 +307,7 @@ test.describe("Next.js App Router chat", () => {
     await expect(
       conversation.getByText(FULL_ANSWER, { exact: true }),
     ).toBeVisible();
+    await expect(streamingText).toHaveCount(0);
     await expect(composer).toHaveValue("");
     await expect.poll(() => runStartRequestCount).toBe(2);
   });
@@ -283,6 +384,75 @@ test.describe("Next.js App Router chat", () => {
     await expect(
       navigation.getByRole("button", { name: /侧边栏恢复测试/u }),
     ).toBeVisible();
+  });
+
+  test("shows a navigable conversation map only for a wide Thread container", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1920, height: 900 });
+    await page.goto("/");
+
+    const conversation = page.getByRole("region", { name: "对话区域" });
+    const threadViewport = conversation.locator(
+      '[data-slot="aui_thread-viewport"]',
+    );
+    const composer = page.getByRole("textbox", { name: "消息输入框" });
+    const sendButton = page.getByRole("button", { name: "发送消息" });
+    const firstTurnTitle = "导航地图第一轮";
+    const firstTurn = [
+      firstTurnTitle,
+      ...Array.from(
+        { length: 240 },
+        (_, index) => `地图滚动验证内容 ${index + 1}`,
+      ),
+    ].join("\n");
+    const secondTurn = "导航地图第二轮";
+
+    await composer.fill(firstTurn);
+    await sendButton.click();
+    await expect(
+      conversation.getByText(FULL_ANSWER, { exact: true }).last(),
+    ).toBeVisible();
+
+    await composer.fill(secondTurn);
+    await sendButton.click();
+    await expect(
+      conversation.getByText(FULL_ANSWER, { exact: true }).last(),
+    ).toBeVisible();
+
+    const map = conversation.getByRole("navigation", {
+      name: "Conversation map",
+    });
+    const ticks = map.getByRole("button");
+
+    await expect(map).toBeVisible();
+    await expect(ticks).toHaveCount(2);
+    await expect(ticks.first()).toHaveAccessibleName(firstTurnTitle);
+    await expect(ticks.last()).toHaveAccessibleName(secondTurn);
+
+    await expect
+      .poll(async () =>
+        threadViewport.evaluate(
+          (viewport) => viewport.scrollHeight > viewport.clientHeight,
+        ),
+      )
+      .toBe(true);
+    expect(
+      await threadViewport.evaluate((viewport) => viewport.scrollTop),
+    ).toBeGreaterThan(0);
+    await ticks.first().click();
+    await expect
+      .poll(async () =>
+        threadViewport.evaluate((viewport) => viewport.scrollTop),
+      )
+      .toBeLessThan(50);
+    await expect(ticks.first()).toHaveAttribute("aria-current", "true");
+    await ticks.first().focus();
+    await page.keyboard.press("End");
+    await expect(ticks.last()).toBeFocused();
+
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await expect(map).toBeHidden();
   });
 });
 

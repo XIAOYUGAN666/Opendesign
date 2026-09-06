@@ -31,7 +31,7 @@ const reasoningVariants = cva("aui-reasoning-root mb-4 w-full", {
     },
   },
   defaultVariants: {
-    variant: "outline",
+    variant: "ghost",
   },
 });
 
@@ -46,11 +46,9 @@ export type ReasoningRootProps = Omit<
     /**
      * Whether the reasoning is currently streaming. While `true` the
      * disclosure is held open with a bottom-pinned live preview; when
-     * streaming ends it returns to `defaultOpen`, and the first manual
-     * toggle takes over the open/close state permanently. The live preview
-     * keeps following the newest tokens while the disclosure is open during
-     * streaming, even after a manual toggle, and pauses while the reader is
-     * scrolled up.
+     * streaming ends it closes automatically. The live preview keeps
+     * following the newest tokens while the disclosure is open during
+     * streaming, and pauses while the reader is scrolled up.
      */
     streaming?: boolean;
     /** Called right before the disclosure animates, on toggle and on streaming transitions. */
@@ -59,7 +57,7 @@ export type ReasoningRootProps = Omit<
 
 function ReasoningRoot({
   className,
-  variant,
+  variant = "ghost",
   open: controlledOpen,
   onOpenChange: controlledOnOpenChange,
   defaultOpen = false,
@@ -68,25 +66,31 @@ function ReasoningRoot({
   children,
   ...props
 }: ReasoningRootProps) {
-  const initialOpenRef = useRef(defaultOpen);
-  const [userOpen, setUserOpen] = useState<boolean | null>(null);
+  const isStreaming = streaming === true;
+  const [userOpen, setUserOpen] = useState(defaultOpen);
+  const [previousStreaming, setPreviousStreaming] = useState(isStreaming);
 
   const isControlled = controlledOpen !== undefined;
+  if (!isControlled && previousStreaming !== isStreaming) {
+    setPreviousStreaming(isStreaming);
+    if (!isStreaming) {
+      setUserOpen(false);
+    }
+  }
+
   const isOpen = isControlled
     ? controlledOpen
-    : (userOpen ?? (streaming || initialOpenRef.current));
-  const isPreview = streaming === true && isOpen;
+    : (isStreaming || userOpen);
+  const isPreview = isStreaming && isOpen;
 
-  const prevStreamingRef = useRef(streaming);
+  const prevStreamingRef = useRef(isStreaming);
   useLayoutEffect(() => {
-    if (prevStreamingRef.current === streaming) return;
-    prevStreamingRef.current = streaming;
-    // A streaming transition only animates the panel when the resting state
-    // is collapsed; with `defaultOpen` the disclosure stays open across it.
-    if (!isControlled && userOpen === null && !initialOpenRef.current) {
+    if (prevStreamingRef.current === isStreaming) return;
+    prevStreamingRef.current = isStreaming;
+    if (!isControlled) {
       onAnimationStart?.();
     }
-  }, [streaming, isControlled, userOpen, onAnimationStart]);
+  }, [isStreaming, isControlled, onAnimationStart]);
 
   const handleOpenChange = useCallback(
     (open: boolean) => {

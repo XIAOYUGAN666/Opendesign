@@ -20,7 +20,8 @@ pnpm run test:e2e:browser
 
 - Jest/Testing Library 测试就近放在 `src/**/__tests__/`，覆盖 Root Layout、Typography CSS contract、`(chat)` nested/parallel layouts、conversation/artifact pages、global/chat leaves、`MyAssistant`、next-themes、lifecycle client/hook 和官方组件组合。
 - `next build` 必须生成 `out/index.html`、`out/_next/` 与本地 `.woff2`；`out/` 不得保留 Google Fonts 运行时 URL。
-- `tests/e2e/chat.spec.ts` 启动 Next dev port `3000` 和 `start_chat_e2e.ps1` 管理的 deterministic LangGraph server port `8123`，验证 landmarks、named slots、键盘分隔条、对话/产物默认比例、官方 Composer 的中文可访问名称、空 draft 发送禁用、Enter/Shift+Enter、`20rem` 理想最小宽度与 `48rem` 最大宽度的居中响应式几何、Send/Stop 切换、取消后再次发送、单次 run 和 Light/Dark/System 浏览器行为；没有 Runtime capability 时附件与听写控件不可见。
+- `tests/e2e/chat.spec.ts` 启动 Next dev port `3000` 和 `start_chat_e2e.ps1` 管理的 deterministic LangGraph server port `8123`，验证 landmarks、named slots、键盘分隔条、对话/产物默认比例、官方 Composer 的中文可访问名称、空 draft 发送禁用、Enter/Shift+Enter、`20rem` 理想最小宽度与 `48rem` 最大宽度的居中响应式几何、ModelSelector 位于 Send/Stop 左侧、静态 model/reasoning 选择写入下一次 command configurable context、Send/Stop 切换、取消后再次发送、单次 run 和 Light/Dark/System 浏览器行为；没有 Runtime capability 时附件与听写控件不可见。
+- `tests/e2e/todo-list.spec.ts` 通过真实 LangGraph fixture 验证 Todo 状态流、悬停/点击/键盘展开、会话隔离、刷新恢复、取消/失败后的未完成计划，以及箭头左侧定位、窄窗口和长列表滚动。Todo Jest 只验证本项目的状态映射、校验、摘要和 loading/error 行为；浮窗交互及尺寸在真实浏览器验证，不依赖 jsdom 的全局布局 mock。
 - `tests/e2e/typography.spec.ts` 验证 Noto Sans SC/Geist Mono computed stack、本地 `_next/static/media` 字体请求、Light/Dark、中英文混排以及宽窄 viewport。
 - `tests/e2e/browser-development.spec.ts` 使用独立 `playwright.browser.config.ts`，以 `NEXT_PUBLIC_BROWSER_DEV=1` 和 fixture loopback URL 启动 Next，验证 browser client 的真实 `/ok`/assistant 探测、Thread List 历史加载、Composer 发送与流式回复。它不使用 Tauri IPC，也不替代真实 `pnpm run tauri dev` smoke。
 - 同一 E2E 文件还请求 `apps/desktop/public/` 预留路径下的真实用户资源；路径中没有资源时，该测试按设计失败并保留明确限制。
@@ -35,7 +36,7 @@ uv run python -m pytest -q tests/agent tests/test_langgraph_config.py tests/sett
 uv run python -m pytest -q
 ```
 
-`tests/integration/test_agent_server_persistence.py` 启动标准 LangGraph CLI，创建 thread、执行消息、停止并重启 server，再检查 server-owned state。它证明 Agent Server persistence contract，不表示 Frontend 已实现产品 Thread List 或恢复 UI。
+`tests/agent/test_todos.py` 通过真实 Deep Agents 默认 Todo middleware、应用 runtime tool selector 和确定性 model 验证 `write_todos` 的状态流、整表替换、checkpoint 与官方输入/输出 schema。`tests/integration/test_agent_server_persistence.py` 启动标准 LangGraph CLI，创建 thread、执行消息、停止并重启 server，再检查 server-owned messages 和 todos。它证明 Agent Server persistence contract；Frontend 的会话切换与刷新由对应 Playwright 用例单独验证。
 
 `tests/test_langgraph_config.py` 还锁定主 Agent Server 的 browser-development CORS：唯一允许来源是 `http://localhost:3000`，credentials 关闭，且不允许 `https://example.com` 或 `Origin: null`。
 

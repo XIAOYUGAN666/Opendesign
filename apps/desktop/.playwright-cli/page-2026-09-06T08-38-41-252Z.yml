@@ -1,0 +1,37 @@
+- generic [ref=e2]:
+  - banner "窗口标题栏" [ref=e3]:
+    - generic [ref=e4]: OpenDesign
+    - generic [ref=e5]:
+      - button "切换主题" [ref=e6]
+      - button "最小化窗口" [ref=e8]
+      - button "最大化窗口" [ref=e9]
+      - button "关闭窗口" [ref=e10]
+  - generic [ref=e11]:
+    - navigation "主导航" [ref=e13]:
+      - generic [ref=e14]:
+        - button "Toggle Sidebar" [ref=e16]
+        - generic [ref=e18]:
+          - list [ref=e20]:
+            - listitem [ref=e21]:
+              - button "新对话" [disabled]
+          - generic [ref=e23]:
+            - list [ref=e24]:
+              - listitem [ref=e25]:
+                - button "历史记录" [expanded] [ref=e26]
+            - generic [ref=e31]:
+              - list "历史记录加载中"
+    - main "应用内容" [ref=e32]:
+      - generic [ref=e34]:
+        - region "对话区域" [ref=e37]:
+          - generic [ref=e38]:
+            - heading "新对话…" [level=1] [ref=e39]
+            - button "收起产物区域" [pressed] [ref=e40]
+          - status [ref=e42]:
+            - status [aria-hidden] [ref=e43]
+            - generic [ref=e45]: 正在初始化桌面连接…
+        - separator "调整对话与产物区域宽度" [ref=e46]
+        - complementary "产物区域" [ref=e50]:
+          - heading "产物" [level=2] [ref=e52]
+          - generic [ref=e56]:
+            - generic [ref=e57]: 尚无产物
+            - generic [ref=e58]: 对话产生的文件和可审查结果将在这里显示。

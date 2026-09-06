@@ -1,6 +1,6 @@
 # Desktop 当前架构
 
-最后核实：2026-09-05
+最后核实：2026-09-07
 
 本文只记录 `apps/desktop` 当前代码、配置和可执行验证。跨 deployable unit 的职责见仓库 [架构总览](../../../docs/architecture/overview.md)，长期演进方向见 [目标架构](../../../docs/architecture/target-architecture.md)。
 
@@ -77,13 +77,19 @@ export function MyAssistant() {
 }
 ```
 
-`src/components/app-sidebar.tsx` 使用官方 `ThreadListPrimitive.New`、`Items`、`LoadMore` 和 `ThreadListItemPrimitive.Trigger/Title`；当前线程高亮直接来自 assistant-ui active state。历史分组的展开状态是 `localStorage` UI 偏好，不是 Agent state。`src/components/app-title-bar.tsx` 负责全局窗口标题栏 UI，`src/lib/desktop/window.ts` 提供跨组件复用的 Tauri 窗口能力；对话/产物 route 专属组件位于 `components/chat/conversation/` 与 `components/chat/artifact/`。`SidebarHeader`、`ConversationHeader` 和 `ArtifactHeader` 统一为 `h-12`；Thread 内容列最大 `50rem`，主 Composer 使用 `20rem` 理想最小宽度和 `48rem` 最大宽度，并在可用宽度不足时随对话区域安全收缩。产物目前没有 data、preview、编辑或 persistence contract，布局只保留基础 pointer/keyboard resize，开关也只是 route-local UI state。
+`src/components/app-sidebar.tsx` 使用官方 `ThreadListPrimitive.New`、`Items`、`LoadMore` 和 `ThreadListItemPrimitive.Trigger/Title`；当前线程高亮直接来自 assistant-ui active state。历史分组的展开状态与每个 remote thread 的 Composer model/reasoning 选择都是 localStorage UI 偏好，不是 Agent state；后者只保存 remote ID、model ID 与 effort，当前选择作为下一次消息的 `runConfig.custom` 发送。`src/components/app-title-bar.tsx` 负责全局窗口标题栏 UI，`src/lib/desktop/window.ts` 提供跨组件复用的 Tauri 窗口能力；对话/产物 route 专属组件位于 `components/chat/conversation/` 与 `components/chat/artifact/`。`SidebarHeader`、`ConversationHeader` 和 `ArtifactHeader` 统一为 `h-12`；Thread 内容列最大 `50rem`，主 Composer 使用 `20rem` 理想最小宽度和 `48rem` 最大宽度，并在可用宽度不足时随对话区域安全收缩。产物目前没有 data、preview、编辑或 persistence contract，布局只保留基础 pointer/keyboard resize，开关也只是 route-local UI state。
 
 ## 验证边界
 
 Jest 覆盖 Root Layout、nested layouts/pages、global/chat leaves、主题、lifecycle client/hook、AppSidebar、RemoteThreadListAdapter 和 `MyAssistantProvider` 的单一 runtime composition；browser lifecycle tests 覆盖严格 loopback URL、`/ok`、assistant query、三秒超时、错误 responder、retry、Tauri 优先级与错误类别。Rust tests 覆盖 retry 从 failed 重新进入 ready、并发操作共享 in-flight process 和退出清理。标准 Playwright 使用确定性 LangGraph fixture 验证 shell landmarks、named slots、键盘分隔条、stream、官方 Stop、取消后再次发送、Thread List、新建/切换线程和主题浏览器行为；独立 browser-mode Playwright 还验证真实 browser client、历史加载、Composer 和流式回复。预留的 `public/` 路径必须由用户提供真实资源后，其资源请求用例才可通过。
 
 这些验证不证明真实 model credential、真实 Tauri WebView、真实 RFEM、完整 tool/approval UI、产品多会话或 production installer。
+
+## 任务计划浮窗
+
+`components/assistant-ui/elements/todo-list.tsx` 在同一个文件保留官方 `TodoList` 与本地 `TodoListPopover` 组合。后者通过现有 `useStreamRuntime` 下的 `useLangChainState("todos")` 订阅当前线程的 graph state，校验官方 `content/status` 输出并将 `pending/in_progress/completed` 转为列表的 `pending/active/done`。文本与重复项序号只用于稳定 React row key，不形成后端任务 ID；前端不保存 Todo 副本，不注册第二个写计划工具。
+
+`thread.aui.tsx` 的 `ThreadViewportControl` 将 Todo 摘要放在原居中箭头/等待指示器左侧。复用现有 Base UI Popover 的点击、悬停、键盘与 portal 定位；线程切换关闭浮窗，history hydration 期间隐藏旧值，空计划不显示入口。全部完成的计划仍可查看；取消、失败与 interrupt 不改写完成状态，错误只显示安全状态文本。完整 tool/approval UI 仍是独立缺口。
 
 ## 相关文档
 

@@ -21,6 +21,7 @@ const runtime = {
   },
 };
 const threadListAdapter = { adapter: "remote-thread-list" };
+const setRunConfig = jest.fn();
 let mockAuiState: Record<string, unknown>;
 const mockUseAuiState = jest.fn(
   (selector: (state: Record<string, unknown>) => unknown) =>
@@ -64,6 +65,9 @@ jest.mock("@assistant-ui/react", () => ({
   ),
   useAuiState: (selector: (state: unknown) => unknown) =>
     mockUseAuiState(selector as (state: Record<string, unknown>) => unknown),
+  useAui: () => ({
+    thread: { composer: () => ({ setRunConfig }) },
+  }),
 }));
 
 function RuntimeConsumer() {
@@ -106,10 +110,11 @@ describe("MyAssistant", () => {
     mockCreateRemoteThreadListAdapter.mockClear();
     mockUseAuiState.mockClear();
     generateTitle.mockClear();
+    setRunConfig.mockClear();
     mockAuiState = newThreadAuiState;
   });
 
-  it("owns the single official runtime used by the thread and global consumers", () => {
+  it("owns the single official runtime and initializes Flash/High for a new thread", async () => {
     render(
       <MyAssistantProvider>
         <RuntimeConsumer />
@@ -127,6 +132,14 @@ describe("MyAssistant", () => {
       assistantId: connection.assistantId,
       unstable_threadListAdapter: threadListAdapter,
     });
+    await waitFor(() =>
+      expect(setRunConfig).toHaveBeenLastCalledWith({
+        custom: {
+          model: "deepseek:deepseek-v4-flash",
+          reasoning_effort: "high",
+        },
+      }),
+    );
   });
 
   it("uses the official title operation to backfill a loaded untitled thread", async () => {

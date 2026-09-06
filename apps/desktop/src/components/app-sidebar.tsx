@@ -152,7 +152,7 @@ function HistoryGroup({
           </SidebarMenuItem>
         </SidebarMenu>
         <CollapsibleContent className="group-data-[collapsible=icon]:hidden">
-          <SidebarGroupContent>
+          <SidebarGroupContent className="pt-3">
             {phase === "ready" ? (
               <ReadyHistory />
             ) : phase === "failed" ? (

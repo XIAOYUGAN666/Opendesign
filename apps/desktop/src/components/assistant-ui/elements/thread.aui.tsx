@@ -4,6 +4,8 @@ import {
   ComposerAttachments,
   UserMessageAttachments,
 } from "@/components/assistant-ui/elements/attachment.aui";
+import { ConversationMapAui } from "@/components/assistant-ui/elements/conversation-map.aui";
+import { ModelSelector } from "@/components/assistant-ui/elements/model-selector.aui";
 import {
   EmptyState,
   EmptyStateGreeting,
@@ -11,7 +13,6 @@ import {
 import { File } from "@/components/assistant-ui/elements/file";
 import { ThreadFollowupSuggestions } from "@/components/assistant-ui/elements/follow-up-suggestions.aui";
 import { Image } from "@/components/assistant-ui/elements/image";
-import { MarkdownText } from "@/components/assistant-ui/elements/markdown-text";
 import {
   Reasoning,
   ReasoningContent,
@@ -19,13 +20,16 @@ import {
   ReasoningText,
   ReasoningTrigger,
 } from "@/components/assistant-ui/elements/reasoning.aui";
+import { StreamingTextPart } from "@/components/assistant-ui/elements/streaming-text.aui";
 import { ToolFallback } from "@/components/assistant-ui/elements/tool-fallback.aui";
+import { TodoListPopover } from "@/components/assistant-ui/elements/todo-list";
 import {
   ToolGroupContent,
   ToolGroupRoot,
   ToolGroupTrigger,
 } from "@/components/assistant-ui/elements/tool-group.aui";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
+import { TypingIndicator } from "@/components/assistant-ui/elements/typing-indicator";
 import {
   ghostButton,
   inkButton,
@@ -34,6 +38,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
+import { ModelIcon } from "@lobehub/icons";
 import {
   ActionBarMorePrimitive,
   ActionBarPrimitive,
@@ -97,7 +102,75 @@ export type ThreadComponents = {
 export type ThreadProps = {
   components?: ThreadComponents | undefined;
   autoFocus?: boolean | undefined;
+  modelSelection?: ComposerModelSelectionState | undefined;
 };
+
+type AgentModelId =
+  | "deepseek:deepseek-v4-flash"
+  | "deepseek:deepseek-v4-pro"
+  | "openai:gpt-5.6-luna"
+  | "openai:gpt-5.4-nano";
+type AgentReasoningEffort = "low" | "medium" | "high" | "xhigh" | "max";
+type ComposerModelSelection = {
+  readonly model: AgentModelId;
+  readonly reasoningEffort: AgentReasoningEffort;
+};
+type ComposerModelSelectionState = {
+  readonly selection: ComposerModelSelection;
+  readonly setSelection: (selection: ComposerModelSelection) => void;
+};
+
+const MODEL_OPTIONS: readonly {
+  readonly id: AgentModelId;
+  readonly name: string;
+  readonly efforts: readonly {
+    readonly id: AgentReasoningEffort;
+    readonly name: string;
+  }[];
+  readonly defaultEffort: AgentReasoningEffort;
+}[] = [
+  {
+    id: "deepseek:deepseek-v4-flash",
+    name: "DeepSeek V4 Flash",
+    efforts: [
+      { id: "low", name: "Low" },
+      { id: "high", name: "High" },
+      { id: "max", name: "Max" },
+    ],
+    defaultEffort: "high",
+  },
+  {
+    id: "deepseek:deepseek-v4-pro",
+    name: "DeepSeek V4 Pro",
+    efforts: [
+      { id: "high", name: "High" },
+      { id: "max", name: "Max" },
+    ],
+    defaultEffort: "high",
+  },
+  {
+    id: "openai:gpt-5.6-luna",
+    name: "GPT-5.6 Luna",
+    efforts: [
+      { id: "low", name: "Low" },
+      { id: "medium", name: "Med" },
+      { id: "high", name: "High" },
+      { id: "xhigh", name: "XHigh" },
+    ],
+    defaultEffort: "medium",
+  },
+  {
+    id: "openai:gpt-5.4-nano",
+    name: "GPT-5.4 Nano",
+    efforts: [
+      { id: "low", name: "Low" },
+      { id: "medium", name: "Med" },
+      { id: "high", name: "High" },
+      { id: "xhigh", name: "XHigh" },
+    ],
+    defaultEffort: "medium",
+  },
+];
 
 const EMPTY_COMPONENTS: ThreadComponents = {};
 
@@ -110,6 +183,12 @@ const isHistoryLoadingView = (s: AssistantState) =>
   s.thread.isLoading &&
   !s.thread.isDisabled &&
   !s.threads.isLoading;
+
+const isWaitingForAssistantContent = (s: AssistantState) => {
+  if (!s.thread.isRunning) return false;
+  const lastMessage = s.thread.messages.at(-1);
+  return lastMessage?.role === "assistant" && lastMessage.parts.length === 0;
+};
 
 const ThreadHistorySkeleton: FC = () => (
   <div
@@ -135,19 +214,29 @@ const ThreadHistorySkeleton: FC = () => (
 export const Thread: FC<ThreadProps> = ({
   components = EMPTY_COMPONENTS,
   autoFocus = true,
+  modelSelection,
 }) => {
   const isEmpty = useAuiState((s) => s.thread.isEmpty);
 
   return (
     <ThreadComponentsContext.Provider value={components}>
-      <ThreadRoot isEmpty={isEmpty} autoFocus={autoFocus} />
+      <ThreadRoot
+        isEmpty={isEmpty}
+        autoFocus={autoFocus}
+        modelSelection={modelSelection}
+      />
     </ThreadComponentsContext.Provider>
   );
 };
 
-const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
+const ThreadRoot: FC<{
+  isEmpty: boolean;
+  autoFocus: boolean;
+  modelSelection?: ComposerModelSelectionState;
+}> = ({
   isEmpty,
   autoFocus,
+  modelSelection,
 }) => {
   const { Welcome = ThreadWelcome } = useContext(ThreadComponentsContext);
 
@@ -169,6 +258,7 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
         data-slot="aui_thread-viewport"
         className="relative flex flex-1 flex-col overflow-x-auto overflow-y-scroll scroll-smooth"
       >
+        <ConversationMapAui side="left" className="hidden @4xl:block" />
         <div
           className={cn(
             "mx-auto flex w-full min-w-(--thread-min-width) max-w-(--thread-max-width) flex-1 flex-col px-4 pt-4",
@@ -198,14 +288,14 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
             <AuiIf condition={(s) => s.thread.isEmpty}>
               <EmptyState className="mx-auto w-full min-w-(--composer-min-width) max-w-(--composer-max-width)">
                 <Welcome />
-                <Composer autoFocus={autoFocus} />
+                <Composer autoFocus={autoFocus} modelSelection={modelSelection} />
               </EmptyState>
             </AuiIf>
             <AuiIf condition={(s) => !s.thread.isEmpty}>
               <>
-                <ThreadScrollToBottom />
+                <ThreadViewportControl />
                 <ThreadFollowupSuggestions />
-                <Composer autoFocus={autoFocus} />
+                <Composer autoFocus={autoFocus} modelSelection={modelSelection} />
               </>
             </AuiIf>
           </ThreadPrimitive.ViewportFooter>
@@ -226,19 +316,41 @@ const ThreadMessage: FC = () => {
   return <AssistantMessageComponent />;
 };
 
+const ThreadViewportControl: FC = () => {
+  const isWaiting = useAuiState(isWaitingForAssistantContent);
+
+  return (
+    <div className="pointer-events-none absolute inset-x-0 -top-12 z-10 h-9">
+      <div className="absolute inset-y-0 right-[calc(50%+1.5rem)] left-0 flex items-center justify-end [&>*]:pointer-events-auto">
+        <TodoListPopover />
+      </div>
+      <div className="pointer-events-auto absolute left-1/2 -translate-x-1/2">
+        {isWaiting ? (
+          <TypingIndicator className="aui-thread-typing-indicator" />
+        ) : (
+          <ThreadScrollToBottom />
+        )}
+      </div>
+    </div>
+  );
+};
+
 const ThreadScrollToBottom: FC = () => {
   return (
-    <ThreadPrimitive.ScrollToBottom render={<TooltipIconButton tooltip="Scroll to bottom" variant="outline" className="aui-thread-scroll-to-bottom dark:border-border dark:bg-background dark:hover:bg-accent absolute -top-12 z-10 self-center rounded-full p-4 disabled:invisible" />}><ArrowDownIcon /></ThreadPrimitive.ScrollToBottom>
+    <ThreadPrimitive.ScrollToBottom render={<TooltipIconButton tooltip="Scroll to bottom" variant="outline" className="aui-thread-scroll-to-bottom dark:border-border dark:bg-background dark:hover:bg-accent rounded-full p-4 disabled:invisible" />}><ArrowDownIcon /></ThreadPrimitive.ScrollToBottom>
   );
 };
 
 const ThreadWelcome: FC = () => {
   return (
-    <EmptyStateGreeting>How can I help you today?</EmptyStateGreeting>
+    <EmptyStateGreeting>今天我能帮你做什么？</EmptyStateGreeting>
   );
 };
 
-const Composer: FC<{ autoFocus: boolean }> = ({ autoFocus }) => {
+const Composer: FC<{
+  autoFocus: boolean;
+  modelSelection?: ComposerModelSelectionState;
+}> = ({ autoFocus, modelSelection }) => {
   return (
     <ComposerPrimitive.Root
       className={cn(
@@ -252,19 +364,22 @@ const Composer: FC<{ autoFocus: boolean }> = ({ autoFocus }) => {
         </AuiIf>
         <ComposerPrimitive.Input
           placeholder="请输入消息…"
-          className="aui-composer-input placeholder:text-foreground/35 min-h-11 w-full resize-none bg-transparent px-3 text-[15px] outline-none"
+          className="aui-composer-input placeholder:text-foreground/35 min-h-11 w-full resize-none overflow-y-auto bg-transparent px-3 text-[15px] outline-none"
           rows={1}
+          maxRows={12}
           autoFocus={autoFocus}
           enterKeyHint="send"
           aria-label="消息输入框"
         />
-        <ComposerAction />
+        <ComposerAction modelSelection={modelSelection} />
       </ComposerPrimitive.AttachmentDropzone>
     </ComposerPrimitive.Root>
   );
 };
 
-const ComposerAction: FC = () => {
+const ComposerAction: FC<{
+  modelSelection?: ComposerModelSelectionState;
+}> = ({ modelSelection }) => {
   return (
     <div className="aui-composer-action-wrapper relative flex items-center justify-between">
       <AuiIf condition={(s) => s.thread.capabilities.attachments}>
@@ -297,6 +412,9 @@ const ComposerAction: FC = () => {
             </ComposerPrimitive.StopDictation>
           </AuiIf>
         </AuiIf>
+        {modelSelection ? (
+          <ComposerModelSelector modelSelection={modelSelection} />
+        ) : null}
         <AuiIf condition={(s) => !s.thread.isRunning}>
           <ComposerPrimitive.Send
             aria-label="发送消息"
@@ -321,6 +439,60 @@ const ComposerAction: FC = () => {
         </AuiIf>
       </div>
     </div>
+  );
+};
+
+const ComposerModelSelector: FC<{
+  modelSelection: ComposerModelSelectionState;
+}> = ({ modelSelection }) => {
+  const { selection, setSelection } = modelSelection;
+  const models = MODEL_OPTIONS.map((model) => ({
+    ...model,
+    icon: (
+      <span aria-hidden="true" className="flex size-4 shrink-0">
+        <ModelIcon
+          model={model.id}
+          type="color"
+          size={16}
+          className="!size-4"
+        />
+      </span>
+    ),
+  }));
+
+  return (
+    <ModelSelector
+      models={models}
+      value={selection.model}
+      effort={selection.reasoningEffort}
+      onValueChange={(modelId) => {
+        const model = MODEL_OPTIONS.find((option) => option.id === modelId);
+        if (!model) return;
+        setSelection({
+          model: model.id,
+          reasoningEffort: model.defaultEffort,
+        });
+      }}
+      onEffortChange={(reasoningEffort) => {
+        const isSupported = MODEL_OPTIONS.some(
+          (model) =>
+            model.id === selection.model &&
+            model.efforts.some((effort) => effort.id === reasoningEffort),
+        );
+        if (!isSupported) return;
+        setSelection({
+          model: selection.model,
+          reasoningEffort: reasoningEffort as AgentReasoningEffort,
+        });
+      }}
+      searchable={false}
+      variant="ghost"
+      size="sm"
+      align="end"
+      side="top"
+      className="h-8 max-w-[15.5rem] rounded-lg px-2 text-[13px]"
+      contentClassName="w-72"
+    />
   );
 };
 
@@ -396,7 +568,7 @@ const AssistantMessage: FC = () => {
                 );
               }
               case "text":
-                return <MarkdownText />;
+                return <StreamingTextPart {...part} />;
               case "reasoning":
                 return <Reasoning {...part} />;
               case "tool-call":

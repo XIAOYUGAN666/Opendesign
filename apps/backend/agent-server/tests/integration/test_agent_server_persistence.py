@@ -354,7 +354,7 @@ def test_stop_waits_for_the_owned_windows_process_tree_and_closes_port(
             server.stop()
 
 
-def test_thread_and_messages_survive_agent_server_process_restart(tmp_path: Path) -> None:
+def test_thread_messages_and_todos_survive_agent_server_process_restart(tmp_path: Path) -> None:
     first: _TestServer | None = None
     second: _TestServer | None = None
     try:
@@ -366,7 +366,7 @@ def test_thread_and_messages_survive_agent_server_process_restart(tmp_path: Path
         client.runs.wait(
             thread_id,
             "agent",
-            input={"messages": [{"role": "user", "content": "保留这条消息"}]},
+            input={"messages": [{"role": "user", "content": "保留这条消息，验证任务列表"}]},
         )
         first.stop()
         first = None
@@ -380,11 +380,16 @@ def test_thread_and_messages_survive_agent_server_process_restart(tmp_path: Path
         state = restored.threads.get_state(thread_id)
 
         assert [row["thread_id"] for row in rows] == [thread_id]
-        assert state["values"]["messages"][-2]["content"] == "保留这条消息"
+        assert state["values"]["messages"][-2]["content"] == "保留这条消息，验证任务列表"
         assert (
             "deterministic streamed answer"
             in state["values"]["messages"][-1]["content"]
         )
+        assert state["values"]["todos"] == [
+            {"content": "读取模型", "status": "completed"},
+            {"content": "检查荷载组合", "status": "completed"},
+            {"content": "复核结果", "status": "completed"},
+        ]
     finally:
         if second is not None:
             second.stop()

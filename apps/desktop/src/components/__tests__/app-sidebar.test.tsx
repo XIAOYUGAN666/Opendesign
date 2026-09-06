@@ -132,6 +132,14 @@ describe("AppSidebar", () => {
     ).toBeGreaterThan(0);
   });
 
+  it("separates the history label from the conversation list", () => {
+    renderSidebar("ready");
+
+    expect(
+      document.querySelector('[data-slot="sidebar-group-content"]'),
+    ).toHaveClass("pt-3");
+  });
+
   it("persists the controlled history group open state", async () => {
     const view = renderSidebar();
     const trigger = screen.getByRole("button", { name: "历史记录" });

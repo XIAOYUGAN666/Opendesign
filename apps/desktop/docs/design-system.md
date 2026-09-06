@@ -1,6 +1,6 @@
 # Desktop Design System
 
-最后核实：2026-09-05
+最后核实：2026-09-07
 
 Desktop 的 UI 基线是 Next.js App Router 的 Tailwind CSS v4、shadcn/ui Base Nova + Base UI，以及 assistant-ui 官方 Elements。这里的 Design System 指 shadcn 主题层：semantic colors、radius、字体变量和组件状态的统一，不引入独立的组件文档平台。代码、registry 配置和可执行测试是当前事实源；设计稿只作为视觉参考，不替代运行证据。
 
@@ -19,6 +19,8 @@ Desktop 的 UI 基线是 Next.js App Router 的 Tailwind CSS v4、shadcn/ui Base
 | hooks 与 typed lifecycle      | `src/hooks/`、`src/lib/agent-server/`                                                                  |
 
 `components.json` 保持官方 aliases：`components: "@/components"`、`ui: "@/components/ui"`、`hooks: "@/hooks"`、`lib: "@/lib"`、`utils: "@/lib/utils"`。官方生成文件保持 registry 的路径、名称和大小写；产品组合写在相邻 owner 中。主 Composer 是记录的窄例外：官方 Thread 没有 Composer slot，因而仅在本地 `thread.aui.tsx` 的主 Composer 区域采用官方 `ComposerPrimitive` Runtime 示例，不引入产品私有 state、slot 或 adapter。
+
+Todo 的局部组合也保留在 Elements 内：官方 `TodoList` 与产品 `TodoListPopover` 同放 `todo-list.tsx`，后者只接入官方状态 Hook 与现有 Popover。底部控件挂载在 `thread.aui.tsx`，不另建浮窗组件文件；官方 registry 更新需要保留这两处已确认的组合。
 
 ## Tokens 与主题
 
@@ -73,6 +75,8 @@ Root Layout 将两个 `.variable` class 与 `antialiased` 放在 `<html>`；Tail
 - assistant-ui `Thread`、Composer、Markdown、attachment、reasoning、tool fallback 等由官方 registry source 组合；主 Composer 使用官方 `ComposerPrimitive`、`AuiIf` 与 shared surface tokens，采用 `20rem` 理想最小宽度、`48rem` 最大宽度并在对话 viewport 中水平居中，空会话与已有消息使用同一尺寸规则。`MyAssistant.tsx` 中 `MyAssistantProvider` 的官方 runtime 继续管理 draft、send、cancel 与 running state；`MyAssistant` 只渲染 `Thread`。
 - `SidebarHeader`、`ConversationHeader`、`ArtifactHeader` 统一使用 `h-12` 标题栏高度；`ConversationHeader` 从 assistant-ui active thread state 读取与历史记录对应的真实标题，并提供 `PanelRight` 产物开关；`ArtifactEmpty` 是本产品 route 专属叶子，产物仍是可审查的 Empty 占位，不宣称已有 preview/data。
 - `TitleBar`（位于 `components/app-title-bar.tsx`）将 ModeToggle 与 `lib/desktop/window.ts` 提供的 Tauri window controls 组合进全局标题栏。
+
+- Todo 摘要位于 Composer 上方、居中箭头/等待指示器的左侧；点击或悬停展开完整官方列表，浮窗受可用 viewport 宽高约束并允许内部滚动。使用 semantic tokens、完成计数和官方状态图标；不虚构后端未提供的 revision。停止、失败或等待确认保留实际任务状态。
 
 组件必须覆盖 keyboard/focus、ARIA、contrast、disabled/loading/error、窄窗口和长文本。每个组件的测试就近放在其 `__tests__/`。
 
