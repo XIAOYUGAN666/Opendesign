@@ -1,46 +1,18 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Check, ChevronDown, FolderGit2, Plus } from "lucide-react";
+import { useState } from "react";
+import {
+  Check,
+  ChevronDown,
+  Folder,
+  FolderGit2,
+  Plus,
+  Search,
+} from "lucide-react";
+import { Combobox } from "@base-ui/react/combobox";
 
 import type { ProjectSummary } from "@/lib/api-server/project-contract";
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
-
-export function orderProjectsByRecent(
-  projects: readonly ProjectSummary[],
-  recentProjectIds: readonly string[],
-): readonly ProjectSummary[] {
-  const recency = new Map(
-    recentProjectIds.map((projectId, index) => [projectId, index]),
-  );
-  return [...projects].sort((left, right) => {
-    const leftRank = recency.get(left.id);
-    const rightRank = recency.get(right.id);
-    if (leftRank !== undefined || rightRank !== undefined) {
-      if (leftRank === undefined) return 1;
-      if (rightRank === undefined) return -1;
-      return leftRank - rightRank;
-    }
-    return 0;
-  });
-}
-
-function projectKindLabel(project: ProjectSummary): string {
-  return project.kind === "managed" ? "托管项目" : "关联文件夹";
-}
 
 function projectStatusLabel(project: ProjectSummary): string | undefined {
   if (project.status === "archived") return "已归档";
@@ -49,10 +21,16 @@ function projectStatusLabel(project: ProjectSummary): string | undefined {
   return undefined;
 }
 
+function isProjectSelectable(project: ProjectSummary): boolean {
+  return (
+    project.status === "active" &&
+    project.primaryWorkspace.status === "active"
+  );
+}
+
 export type ProjectPickerProps = {
   readonly projects: readonly ProjectSummary[];
   readonly selectedProjectId?: string;
-  readonly recentProjectIds?: readonly string[];
   readonly disabled?: boolean;
   readonly onSelect: (project: ProjectSummary) => void;
   readonly onCreateProject: () => void;
@@ -61,29 +39,33 @@ export type ProjectPickerProps = {
 export function ProjectPicker({
   projects,
   selectedProjectId,
-  recentProjectIds = [],
   disabled = false,
   onSelect,
   onCreateProject,
 }: ProjectPickerProps) {
   const [open, setOpen] = useState(false);
-  const orderedProjects = useMemo(
-    () => orderProjectsByRecent(projects, recentProjectIds),
-    [projects, recentProjectIds],
-  );
   const selectedProject = projects.find(
     (project) => project.id === selectedProjectId,
   );
 
   return (
-    <Popover
+    <Combobox.Root<ProjectSummary>
+      items={projects}
       open={open}
-      onOpenChange={(nextOpen, eventDetails) => {
-        if (!nextOpen && eventDetails.reason === "focus-out") return;
+      onOpenChange={(nextOpen) => {
         setOpen(nextOpen);
       }}
+      value={selectedProject ?? null}
+      onValueChange={(project) => {
+        if (!project || !isProjectSelectable(project)) return;
+        onSelect(project);
+        setOpen(false);
+      }}
+      itemToStringLabel={(project) => project.name}
+      itemToStringValue={(project) => `${project.name} ${project.id}`}
+      disabled={disabled}
     >
-      <PopoverTrigger
+      <Combobox.Trigger
         render={
           <Button
             type="button"
@@ -101,62 +83,73 @@ export function ProjectPicker({
           </span>
         </span>
         <ChevronDown aria-hidden="true" className="size-4 shrink-0" />
-      </PopoverTrigger>
-      <PopoverContent
-        align="start"
-        className="w-[min(22rem,calc(100vw-2rem))] p-1"
-      >
-        <Command>
-          <CommandInput placeholder="搜索项目…" autoFocus />
-          <CommandList>
-            <CommandEmpty>没有匹配的项目</CommandEmpty>
-            <CommandGroup heading="项目">
-              {orderedProjects.map((project) => {
+      </Combobox.Trigger>
+      <Combobox.Portal>
+        <Combobox.Positioner
+          align="start"
+          sideOffset={4}
+          className="isolate z-50"
+        >
+          <Combobox.Popup
+            aria-label="项目选择"
+            className="group/combobox-content w-[min(16.5rem,calc(100vw-1rem))] origin-(--transform-origin) overflow-hidden rounded-2xl bg-popover p-1.5 text-sm text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-hidden duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95"
+          >
+            <div className="relative mb-1">
+              <Combobox.Input
+                aria-label="搜索项目"
+                autoComplete="off"
+                name="project-search"
+                placeholder="搜索项目"
+                className="h-8 w-full rounded-xl bg-transparent px-2 pl-7 text-sm outline-none placeholder:text-muted-foreground focus-visible:bg-muted/60"
+              />
+              <span className="pointer-events-none absolute inset-y-0 left-1.5 flex items-center">
+                <Search aria-hidden="true" className="size-4 opacity-50" />
+              </span>
+            </div>
+            <Combobox.Empty className="hidden px-2 py-6 text-center text-sm text-muted-foreground group-data-empty/combobox-content:block">
+              没有匹配的项目
+            </Combobox.Empty>
+            <Combobox.List className="max-h-36 overflow-y-auto overscroll-contain outline-none [scrollbar-color:var(--color-border)_transparent] [scrollbar-width:thin] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border [&::-webkit-scrollbar-track]:bg-transparent">
+              {(project: ProjectSummary) => {
                 const statusLabel = projectStatusLabel(project);
-                const selectable =
-                  project.status === "active" &&
-                  project.primaryWorkspace.status === "active";
+                const selectable = isProjectSelectable(project);
                 return (
-                  <CommandItem
+                  <Combobox.Item
                     key={project.id}
-                    value={`${project.name} ${project.id}`}
+                    value={project}
                     disabled={!selectable}
-                    onSelect={() => {
-                      if (!selectable) return;
-                      onSelect(project);
-                      setOpen(false);
-                    }}
+                    className="relative flex h-7 w-full cursor-default items-center gap-2 rounded-lg py-1 pr-8 pl-2 text-[13px] outline-none select-none data-highlighted:bg-muted data-selected:bg-muted data-disabled:pointer-events-none data-disabled:opacity-40"
                   >
-                    <FolderGit2 aria-hidden="true" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate">{project.name}</span>
-                      <span className="block text-xs text-muted-foreground">
-                        {projectKindLabel(project)}
-                        {statusLabel ? ` · ${statusLabel}` : ""}
-                      </span>
+                    <Folder aria-hidden="true" className="size-4 shrink-0" />
+                    <span className="min-w-0 flex-1 truncate">
+                      {project.name}
+                      {statusLabel ? (
+                        <span className="sr-only">，{statusLabel}</span>
+                      ) : null}
                     </span>
-                    {project.id === selectedProjectId ? (
+                    <Combobox.ItemIndicator className="pointer-events-none absolute right-2 flex size-4 items-center justify-center">
                       <Check aria-hidden="true" className="size-4" />
-                    ) : null}
-                  </CommandItem>
+                    </Combobox.ItemIndicator>
+                  </Combobox.Item>
                 );
-              })}
-            </CommandGroup>
-            <CommandGroup heading="操作">
-              <CommandItem
-                value="新建项目"
-                onSelect={() => {
-                  onCreateProject();
+              }}
+            </Combobox.List>
+            <div className="mt-1 border-t border-border/60 pt-1">
+              <button
+                type="button"
+                className="flex h-7 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] outline-none hover:bg-muted focus-visible:bg-muted"
+                onClick={() => {
                   setOpen(false);
+                  onCreateProject();
                 }}
               >
-                <Plus aria-hidden="true" />
+                <Plus aria-hidden="true" className="size-4" />
                 <span>新建项目</span>
-              </CommandItem>
-            </CommandGroup>
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
+              </button>
+            </div>
+          </Combobox.Popup>
+        </Combobox.Positioner>
+      </Combobox.Portal>
+    </Combobox.Root>
   );
 }

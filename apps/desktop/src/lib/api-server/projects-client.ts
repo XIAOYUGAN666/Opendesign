@@ -44,7 +44,6 @@ export type ProjectsClientOptions = {
 
 type CreateManagedProjectRequest = { readonly name: string };
 type CreateLinkedProjectRequest = {
-  readonly name: string;
   readonly folderIntentId: string;
 };
 
@@ -139,7 +138,6 @@ export class ProjectsClient {
       method: "POST",
       body: {
         kind: "linked",
-        name: request.name,
         workspaceIntentId: request.folderIntentId,
       },
       parse: parseProjectSummary,

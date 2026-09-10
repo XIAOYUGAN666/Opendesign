@@ -27,17 +27,22 @@ describe("ProjectRecoveryAction", () => {
     },
   );
 
-  test("keeps migration and E2B states informational", () => {
+  test("keeps the E2B state informational", () => {
     const callback = jest.fn();
-    const { rerender } = render(
-      <ProjectRecoveryAction kind="migration" onRetryApi={callback} />,
-    );
-    expect(screen.getByRole("status")).toHaveTextContent("正在迁移");
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
-
-    rerender(<ProjectRecoveryAction kind="e2b" onRetryApi={callback} />);
+    render(<ProjectRecoveryAction kind="e2b" onRetryApi={callback} />);
     expect(screen.getByRole("status")).toHaveTextContent("执行环境尚未接通");
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
     expect(callback).not.toHaveBeenCalled();
+  });
+
+  test("renders only the recovery control in compact mode", () => {
+    const onRetryApi = jest.fn();
+    render(
+      <ProjectRecoveryAction kind="api" compact onRetryApi={onRetryApi} />,
+    );
+
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "重试项目服务" }));
+    expect(onRetryApi).toHaveBeenCalledTimes(1);
   });
 });

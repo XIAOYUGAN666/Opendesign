@@ -6,11 +6,10 @@ import {
 function makeProject(
   id: string,
   name: string,
-  options: { systemKey?: string | null } = {},
 ) {
   return {
     id,
-    systemKey: options.systemKey ?? null,
+    systemKey: null,
     name,
     kind: "managed" as const,
     status: "active" as const,
@@ -90,58 +89,5 @@ describe("projectThreadProjection", () => {
     }).activeGroups[0];
     expect(fullyExpanded?.visibleThreads).toHaveLength(6);
     expect(fullyExpanded?.hiddenLoadedCount).toBe(0);
-  });
-
-  test("separates migration, unknown-project and archived rows without changing items", () => {
-    const legacy = makeThread("legacy", undefined);
-    const unknown = makeThread("unknown", {
-      projectId: "44444444-4444-4444-8444-444444444444",
-    });
-    const archived = makeThread(
-      "archived",
-      { projectId: firstProject.id },
-      "archived",
-    );
-    const result = projectThreadProjection({
-      projects: [firstProject],
-      threadItems: [legacy, unknown, archived],
-    });
-
-    expect(result.activeGroups).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          key: "legacy-migration",
-          readOnly: true,
-          threads: [legacy],
-        }),
-        expect.objectContaining({
-          key: "project-unavailable",
-          readOnly: true,
-          threads: [unknown],
-        }),
-      ]),
-    );
-    expect(result.archivedThreads).toEqual([archived]);
-    expect(result.activeThreadGroupKey).toBeNull();
-  });
-
-  test("labels the system project safely when an ordinary project has the same name", () => {
-    const system = makeProject(
-      "55555555-5555-4555-8555-555555555555",
-      "系统项目",
-      { systemKey: "legacy-default" },
-    );
-    const ordinary = makeProject(
-      "66666666-6666-4666-8666-666666666666",
-      "系统项目",
-    );
-    const groups = projectThreadProjection({
-      projects: [system, ordinary],
-      threadItems: [],
-    }).activeGroups;
-    expect(groups.map((group) => group.label)).toEqual([
-      "OpenDesign（默认）",
-      "系统项目",
-    ]);
   });
 });

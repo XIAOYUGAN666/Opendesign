@@ -56,23 +56,19 @@ function ActiveThreadTitle() {
   );
 }
 
-function ConversationTitle() {
-  const runtime = useOptionalAgentServerRuntime();
+function ReadyConversationHeader({
+  artifactVisibility,
+}: {
+  readonly artifactVisibility: ArtifactVisibilityContextValue;
+}) {
+  const isEmpty = useAuiState((state) => state.thread.isEmpty);
 
-  if (runtime?.state.phase !== "ready") {
-    return NEW_THREAD_TITLE;
-  }
-
-  return <ActiveThreadTitle />;
-}
-
-export function ConversationHeader() {
-  const artifactVisibility = useArtifactVisibilityState();
+  if (isEmpty) return null;
 
   return (
     <header className="flex h-12 shrink-0 items-center border-b border-border px-4">
       <h1 className="min-w-0 truncate text-sm font-medium">
-        <ConversationTitle />
+        <ActiveThreadTitle />
       </h1>
       <Button
         aria-label={artifactVisibility.open ? "收起产物区域" : "打开产物区域"}
@@ -88,4 +84,13 @@ export function ConversationHeader() {
       </Button>
     </header>
   );
+}
+
+export function ConversationHeader() {
+  const artifactVisibility = useArtifactVisibilityState();
+  const runtime = useOptionalAgentServerRuntime();
+
+  if (runtime?.state.phase !== "ready") return null;
+
+  return <ReadyConversationHeader artifactVisibility={artifactVisibility} />;
 }

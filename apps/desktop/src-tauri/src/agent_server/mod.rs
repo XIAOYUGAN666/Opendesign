@@ -14,7 +14,7 @@ pub use types::{
     AGENT_SERVER_HOST, PREFERRED_AGENT_SERVER_PORT,
 };
 
-pub(crate) use types::{AgentMigrationToken, AgentServerApiToken};
+pub(crate) use types::AgentServerApiToken;
 
 pub use launcher::{
     development_agent_server_command, sanitize_agent_server_log_line, AgentServerCommand,

@@ -90,7 +90,7 @@ export type ThreadGroupPart = MessagePrimitive.GroupedParts.GroupPart;
 export type ThreadComponents = {
   AssistantMessage?: ComponentType | undefined;
   Welcome?: ComponentType | undefined;
-  EmptyStateAfterComposer?: ComponentType | undefined;
+  ComposerFooter?: ComponentType | undefined;
   ToolFallback?: ToolCallMessagePartComponent | undefined;
   ToolGroup?:
     | ComponentType<PropsWithChildren<{ group: ThreadGroupPart }>>
@@ -246,7 +246,7 @@ const ThreadRoot: FC<{
 }) => {
   const {
     Welcome = ThreadWelcome,
-    EmptyStateAfterComposer: EmptyStateAfterComposerComponent,
+    ComposerFooter: ComposerFooterComponent,
   } = useContext(ThreadComponentsContext);
 
   return (
@@ -301,10 +301,8 @@ const ThreadRoot: FC<{
                   autoFocus={autoFocus}
                   modelSelection={modelSelection}
                   sendDisabledReason={sendDisabledReason}
+                  footer={ComposerFooterComponent}
                 />
-                {EmptyStateAfterComposerComponent ? (
-                  <EmptyStateAfterComposerComponent />
-                ) : null}
               </EmptyState>
             </AuiIf>
             <AuiIf condition={(s) => !s.thread.isEmpty}>
@@ -371,33 +369,40 @@ const Composer: FC<{
   autoFocus: boolean;
   modelSelection?: ComposerModelSelectionState;
   sendDisabledReason?: string;
-}> = ({ autoFocus, modelSelection, sendDisabledReason }) => {
+  footer?: ComponentType;
+}> = ({ autoFocus, modelSelection, sendDisabledReason, footer: Footer }) => {
   return (
-    <ComposerPrimitive.Root
-      className={cn(
-        paper,
-        "aui-composer-root relative mx-auto flex w-full min-w-(--composer-min-width) max-w-(--composer-max-width) flex-col gap-2 rounded-[24px] p-2.5",
-      )}
+    <div
+      data-slot="aui-composer-shell"
+      className="relative mx-auto w-full min-w-(--composer-min-width) max-w-(--composer-max-width)"
     >
-      <ComposerPrimitive.AttachmentDropzone className="flex w-full flex-col">
-        <AuiIf condition={(s) => s.thread.capabilities.attachments}>
-          <ComposerAttachments />
-        </AuiIf>
-        <ComposerPrimitive.Input
-          placeholder="请输入消息…"
-          className="aui-composer-input placeholder:text-foreground/35 min-h-11 w-full resize-none overflow-y-auto bg-transparent px-3 text-[15px] outline-none"
-          rows={1}
-          maxRows={12}
-          autoFocus={autoFocus}
-          enterKeyHint="send"
-          aria-label="消息输入框"
-        />
-        <ComposerAction
-          modelSelection={modelSelection}
-          sendDisabledReason={sendDisabledReason}
-        />
-      </ComposerPrimitive.AttachmentDropzone>
-    </ComposerPrimitive.Root>
+      <ComposerPrimitive.Root
+        className={cn(
+          paper,
+          "aui-composer-root relative z-10 flex w-full flex-col gap-0 rounded-[24px] p-2.5",
+        )}
+      >
+        <ComposerPrimitive.AttachmentDropzone className="flex w-full flex-col gap-2">
+          <AuiIf condition={(s) => s.thread.capabilities.attachments}>
+            <ComposerAttachments />
+          </AuiIf>
+          <ComposerPrimitive.Input
+            placeholder="请输入消息…"
+            className="aui-composer-input placeholder:text-foreground/35 min-h-11 w-full resize-none overflow-y-auto bg-transparent px-3 text-[15px] outline-none"
+            rows={1}
+            maxRows={12}
+            autoFocus={autoFocus}
+            enterKeyHint="send"
+            aria-label="消息输入框"
+          />
+          <ComposerAction
+            modelSelection={modelSelection}
+            sendDisabledReason={sendDisabledReason}
+          />
+        </ComposerPrimitive.AttachmentDropzone>
+      </ComposerPrimitive.Root>
+      {Footer ? <Footer /> : null}
+    </div>
   );
 };
 

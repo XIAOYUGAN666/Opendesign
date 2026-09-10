@@ -27,6 +27,7 @@ test.describe("Next.js App Router chat", () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/");
 
+    const appContent = page.getByRole("main", { name: "应用内容" });
     const conversation = page.getByRole("region", { name: "对话区域" });
     const conversationViewport = conversation.locator(
       '[data-slot="aui_thread-viewport"]',
@@ -96,16 +97,23 @@ test.describe("Next.js App Router chat", () => {
 
     await page.setViewportSize({ width: 1440, height: 900 });
 
+    await expect(
+      page.getByRole("complementary", { name: "产物区域" }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("separator", { name: "调整对话与产物区域宽度" }),
+    ).toHaveCount(0);
+
+    const appContentBox = await appContent.boundingBox();
     const conversationBox = await conversation.boundingBox();
-    const artifactBox = await page
-      .getByRole("complementary", { name: "产物区域" })
-      .boundingBox();
+    expect(appContentBox).not.toBeNull();
     expect(conversationBox).not.toBeNull();
-    expect(artifactBox).not.toBeNull();
-    const conversationRatio =
-      conversationBox!.width / (conversationBox!.width + artifactBox!.width);
-    expect(conversationRatio).toBeGreaterThan(0.65);
-    expect(conversationRatio).toBeLessThan(0.75);
+    expect(Math.abs(conversationBox!.x - appContentBox!.x)).toBeLessThanOrEqual(
+      2,
+    );
+    expect(
+      Math.abs(conversationBox!.width - appContentBox!.width),
+    ).toBeLessThanOrEqual(2);
   });
 
   test("caps a long draft inside the composer and keeps the overflow scrollable", async ({
@@ -240,21 +248,11 @@ test.describe("Next.js App Router chat", () => {
     ).toBeVisible();
     await expect(appContent).toBeVisible();
     await expect(conversation).toBeVisible();
-    await expect(artifact).toBeVisible();
-    await expect(artifact).toContainText(
-      "对话产生的文件和可审查结果将在这里显示。",
-    );
+    await expect(artifact).toHaveCount(0);
+    await expect(separator).toHaveCount(0);
     await expect(composer).toBeEnabled();
     await expect(sendButton).toBeDisabled();
     await selectBrowserProject(page);
-
-    const widthBefore = (await artifact.boundingBox())?.width;
-    expect(widthBefore).toBeDefined();
-    await separator.focus();
-    await page.keyboard.press("ArrowLeft");
-    await expect
-      .poll(async () => (await artifact.boundingBox())?.width)
-      .not.toBe(widthBefore);
 
     await composer.fill("请生成一个可以被取消的回答");
     await composer.press("Shift+Enter");
@@ -266,6 +264,20 @@ test.describe("Next.js App Router chat", () => {
       0,
     );
     await expect(stopButton).toBeVisible();
+    await expect(artifact).toBeVisible();
+    await expect(artifact).toContainText(
+      "对话产生的文件和可审查结果将在这里显示。",
+    );
+    await expect(separator).toBeVisible();
+
+    const widthBefore = (await artifact.boundingBox())?.width;
+    expect(widthBefore).toBeDefined();
+    await separator.focus();
+    await page.keyboard.press("ArrowLeft");
+    await expect
+      .poll(async () => (await artifact.boundingBox())?.width)
+      .not.toBe(widthBefore);
+
     await expect
       .poll(async () => {
         const text = (await conversation.textContent()) ?? "";
@@ -327,6 +339,10 @@ test.describe("Next.js App Router chat", () => {
     const composer = page.getByRole("textbox", { name: "消息输入框" });
     const sendButton = page.getByRole("button", { name: "发送消息" });
     const navigation = page.getByRole("navigation", { name: "主导航" });
+    const artifact = page.getByRole("complementary", { name: "产物区域" });
+    const separator = page.getByRole("separator", {
+      name: "调整对话与产物区域宽度",
+    });
 
     await composer.fill("侧边栏恢复测试");
     await sendButton.click();
@@ -349,6 +365,8 @@ test.describe("Next.js App Router chat", () => {
     await expect(
       conversation.locator('[data-slot="empty-state"]'),
     ).toBeVisible();
+    await expect(artifact).toHaveCount(0);
+    await expect(separator).toHaveCount(0);
     await expect
       .poll(
         async () =>
@@ -363,6 +381,8 @@ test.describe("Next.js App Router chat", () => {
     await expect(
       conversation.getByText("侧边栏恢复测试", { exact: true }),
     ).toBeVisible();
+    await expect(artifact).toBeVisible();
+    await expect(separator).toBeVisible();
 
     await page.reload();
     await expect(

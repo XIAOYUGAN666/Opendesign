@@ -1,8 +1,6 @@
 "use client";
 
-import { useState } from "react";
-
-import { assertProjectId } from "@/lib/api-server/project-contract";
+import { cn } from "@/lib/utils";
 import type { ProjectSummary } from "@/lib/api-server/project-contract";
 import type { ProjectDraftSelection } from "@/lib/projects/project-selection-store";
 import type {
@@ -15,54 +13,6 @@ import {
   type ProjectRecoveryKind,
 } from "@/components/chat/project-recovery-action";
 
-const RECENT_PROJECTS_STORAGE_KEY = "project-selection-recent.v1";
-const MAX_RECENT_PROJECTS = 5;
-
-function isProjectId(value: string): boolean {
-  try {
-    assertProjectId(value);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function readRecentProjectIds(): string[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const value: unknown = JSON.parse(
-      window.localStorage.getItem(RECENT_PROJECTS_STORAGE_KEY) ?? "[]",
-    );
-    if (!Array.isArray(value)) return [];
-    return [
-      ...new Set(
-        value.filter(
-          (projectId): projectId is string =>
-            typeof projectId === "string" && isProjectId(projectId),
-        ),
-      ),
-    ].slice(0, MAX_RECENT_PROJECTS);
-  } catch {
-    return [];
-  }
-}
-
-function rememberProject(projectId: string): string[] {
-  const next = [
-    projectId,
-    ...readRecentProjectIds().filter((id) => id !== projectId),
-  ].slice(0, MAX_RECENT_PROJECTS);
-  try {
-    window.localStorage.setItem(
-      RECENT_PROJECTS_STORAGE_KEY,
-      JSON.stringify(next),
-    );
-  } catch {
-    // Recent ordering is a convenience; selection remains in memory.
-  }
-  return next;
-}
-
 export type ProjectPreflightBarProps = {
   readonly projects: readonly ProjectSummary[];
   readonly selection: ProjectDraftSelection | null;
@@ -73,6 +23,7 @@ export type ProjectPreflightBarProps = {
   readonly onRetryAgent?: (() => void) | undefined;
   readonly onRelink?: (() => void) | undefined;
   readonly onReloadProject?: (() => void) | undefined;
+  readonly className?: string | undefined;
 };
 
 function recoveryKindForGate(
@@ -87,8 +38,6 @@ function recoveryKindForGate(
       return "project";
     case "WORKSPACE_BINDING_CHANGED":
       return "binding";
-    case "MIGRATION_IN_PROGRESS":
-      return "migration";
     case "RECOVERY_REQUIRED":
       return "recovery";
     case "E2B_UNAVAILABLE":
@@ -108,34 +57,27 @@ export function ProjectPreflightBar({
   onRetryAgent,
   onRelink,
   onReloadProject,
+  className,
 }: ProjectPreflightBarProps) {
-  const [recentProjectIds, setRecentProjectIds] =
-    useState(readRecentProjectIds);
   const selectedProject = projects.find(
     (project) => project.id === selection?.projectId,
   );
   const recoveryKind = gate.allowed
     ? null
     : recoveryKindForGate(gate.reasonCode);
-  const availableRecentProjectIds = recentProjectIds.filter((projectId) =>
-    projects.some((project) => project.id === projectId),
-  );
-
   return (
     <div
       data-testid="project-preflight-bar"
-      className="flex w-full min-w-(--composer-min-width) max-w-(--composer-max-width) flex-col gap-2 rounded-2xl border border-border/70 bg-card/70 p-3 text-sm"
+      className={cn(
+        "relative z-0 -mt-2 mx-3 flex min-w-0 flex-col rounded-b-[20px] bg-muted/40 px-3 pb-1.5 pt-3 text-sm",
+        className,
+      )}
     >
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-muted-foreground">项目</span>
         <ProjectPicker
           projects={projects}
           selectedProjectId={selection?.projectId}
-          recentProjectIds={availableRecentProjectIds}
-          onSelect={(project) => {
-            setRecentProjectIds(rememberProject(project.id));
-            onSelect(project);
-          }}
+          onSelect={onSelect}
           onCreateProject={onCreateProject}
         />
         {selectedProject ? (
@@ -143,22 +85,17 @@ export function ProjectPreflightBar({
             {selectedProject.kind === "managed" ? "托管" : "本地关联"}
           </span>
         ) : null}
-      </div>
-      {!gate.allowed ? (
-        recoveryKind ? (
+        {!gate.allowed && recoveryKind ? (
           <ProjectRecoveryAction
+            compact
             kind={recoveryKind}
             onRetryApi={onRetryApi}
             onRetryAgent={onRetryAgent}
             onRelink={onRelink}
             onReloadProject={onReloadProject}
           />
-        ) : (
-          <span role="status" className="text-xs text-muted-foreground">
-            {gate.reason}
-          </span>
-        )
-      ) : null}
+        ) : null}
+      </div>
     </div>
   );
 }

@@ -58,7 +58,7 @@ describe("CreateProjectDialog", () => {
     expect(props.onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  test("selects exactly one source folder before linked creation and sends only its intent id", async () => {
+  test("creates a linked project from the selected folder without a project name", async () => {
     const onCreateLinked = jest.fn(async () => project);
     const pickFolder = jest.fn(async () => ({
       outcome: "selected" as const,
@@ -74,19 +74,16 @@ describe("CreateProjectDialog", () => {
     await waitFor(() => expect(pickFolder).toHaveBeenCalledTimes(1));
     expect(screen.getByText("bridge-study")).toBeInTheDocument();
     expect(screen.queryByText("…/bridge-study")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("项目名称")).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "选择本地文件夹" }),
     ).not.toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("项目名称"), {
-      target: { value: "桥梁项目" },
-    });
     fireEvent.submit(
       screen.getByRole("button", { name: "创建项目" }).closest("form")!,
     );
 
     await waitFor(() => expect(onCreateLinked).toHaveBeenCalledTimes(1));
     expect(onCreateLinked).toHaveBeenCalledWith({
-      name: "桥梁项目",
       folderIntentId: "33333333-3333-4333-8333-333333333333",
     });
   });

@@ -17,9 +17,15 @@ import {
   type PropsWithChildren,
 } from "react";
 
-import { Thread } from "@/components/assistant-ui/elements/thread.aui";
+import {
+  Thread,
+  type ThreadComponents,
+} from "@/components/assistant-ui/elements/thread.aui";
 import { CreateProjectDialog } from "@/components/chat/create-project-dialog";
-import { ProjectPreflightBar } from "@/components/chat/project-preflight-bar";
+import {
+  ProjectPreflightBar,
+  type ProjectPreflightBarProps,
+} from "@/components/chat/project-preflight-bar";
 import {
   useApiServerLifecycle,
   type UseApiServerLifecycleResult,
@@ -32,7 +38,6 @@ import {
   useProjectCatalog,
   type UseProjectCatalogResult,
 } from "@/hooks/use-project-catalog";
-import { useProjectMigrationStatus } from "@/hooks/use-project-migration-status";
 import {
   ProjectSelectionProvider,
   useProjectSelection,
@@ -119,6 +124,18 @@ const AgentServerThreadListContext = createContext<
 const AgentModelSelectionContext = createContext<
   AgentModelSelectionState | undefined
 >(undefined);
+const ProjectComposerFooterContext = createContext<
+  ProjectPreflightBarProps | undefined
+>(undefined);
+
+function ProjectComposerFooter() {
+  const props = useContext(ProjectComposerFooterContext);
+  return props ? <ProjectPreflightBar {...props} /> : null;
+}
+
+const PROJECT_THREAD_COMPONENTS: ThreadComponents = {
+  ComposerFooter: ProjectComposerFooter,
+};
 
 export function MyAssistantProvider({ children }: PropsWithChildren) {
   const lifecycle = useAgentServerLifecycle();
@@ -445,7 +462,6 @@ export function MyAssistant() {
   const { api, catalog, client } = useProjectRuntime();
   const { state: agentState, retry: retryAgent } = useAgentServerRuntime();
   const { selection, selectProject, reset } = useProjectSelection();
-  const activeThread = useAuiState((state) => state.threadListItem);
   const projectExecutionFixtureEnabled =
     isBrowserProjectExecutionFixtureEnabled();
   const browserWorkspacePicker = useMemo(
@@ -458,20 +474,9 @@ export function MyAssistant() {
   const activeProject = selection
     ? (catalog.byId.get(selection.projectId) ?? null)
     : null;
-  const migrationStatus = useProjectMigrationStatus(
-    agentState.phase === "ready" ? agentState.connection : null,
-  );
-  const migrationState =
-    activeThread?.custom?.migrationState === "pending" ||
-    migrationStatus.status === "running"
-      ? "pending"
-      : migrationStatus.status === "failed"
-        ? "failed"
-        : "idle";
   const sendGate = evaluateProjectSendGate({
     apiState: api.state,
     agentState,
-    migrationState,
     selection,
     project: activeProject,
     executionReady: projectExecutionFixtureEnabled,
@@ -503,7 +508,7 @@ export function MyAssistant() {
     [catalog, requireClient],
   );
   const createLinked = useCallback(
-    async (request: { name: string; folderIntentId: string }) => {
+    async (request: { folderIntentId: string }) => {
       const created = await requireClient().createLinkedProject(request);
       await catalog.reload();
       return created;
@@ -531,30 +536,36 @@ export function MyAssistant() {
     reset();
     void catalog.reload().catch(() => undefined);
   }, [catalog, reset]);
-  const EmptyStateAfterComposer = useCallback(
-    function EmptyStateAfterComposer() {
-      return (
-        <ProjectPreflightBar
-          projects={catalog.activeProjects}
-          selection={selection}
-          gate={sendGate}
-          onSelect={(project) => selectProject(selectionFromProject(project))}
-          onCreateProject={openCreateProject}
-          onRetryApi={() => void api.retry().catch(() => undefined)}
-          onRetryAgent={() => void retryAgent().catch(() => undefined)}
-          onRelink={openRelinkProject}
-          onReloadProject={reloadProjectForReselection}
-        />
-      );
-    },
+  const selectComposerProject = useCallback(
+    (project: ProjectSummary) => selectProject(selectionFromProject(project)),
+    [selectProject],
+  );
+  const retryApiFromComposer = useCallback(() => {
+    void api.retry().catch(() => undefined);
+  }, [api.retry]);
+  const retryAgentFromComposer = useCallback(() => {
+    void retryAgent().catch(() => undefined);
+  }, [retryAgent]);
+  const projectComposerFooter = useMemo<ProjectPreflightBarProps>(
+    () => ({
+      projects: catalog.activeProjects,
+      selection,
+      gate: sendGate,
+      onSelect: selectComposerProject,
+      onCreateProject: openCreateProject,
+      onRetryApi: retryApiFromComposer,
+      onRetryAgent: retryAgentFromComposer,
+      onRelink: openRelinkProject,
+      onReloadProject: reloadProjectForReselection,
+    }),
     [
-      api,
-      catalog,
+      catalog.activeProjects,
       openCreateProject,
       openRelinkProject,
       reloadProjectForReselection,
-      retryAgent,
-      selectProject,
+      retryAgentFromComposer,
+      retryApiFromComposer,
+      selectComposerProject,
       sendGate,
       selection,
     ],
@@ -562,11 +573,13 @@ export function MyAssistant() {
 
   return (
     <>
-      <Thread
-        modelSelection={useAgentModelSelection()}
-        components={{ EmptyStateAfterComposer }}
-        sendDisabledReason={sendGate.allowed ? undefined : sendGate.reason}
-      />
+      <ProjectComposerFooterContext.Provider value={projectComposerFooter}>
+        <Thread
+          modelSelection={useAgentModelSelection()}
+          components={PROJECT_THREAD_COMPONENTS}
+          sendDisabledReason={sendGate.allowed ? undefined : sendGate.reason}
+        />
+      </ProjectComposerFooterContext.Provider>
       <CreateProjectDialog
         open={dialogOpen}
         onOpenChange={(nextOpen) => {

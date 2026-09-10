@@ -48,16 +48,6 @@ def _workspace_directory_is_available(path: Path) -> bool:
         return False
 
 
-def system_project_display_name(
-    project_name: str,
-    system_key: str | None,
-    ordinary_project_names: set[str],
-) -> str:
-    if system_key == "legacy-default" and project_name in ordinary_project_names:
-        return f"{project_name}（默认）"
-    return project_name
-
-
 class ProjectService:
     def __init__(
         self,
@@ -105,94 +95,6 @@ class ProjectService:
             root.private_path.rmdir()
             root.private_path.parent.rmdir()
             raise
-
-    async def ensure_system_project(
-        self,
-        *,
-        system_key: str,
-        display_name: str,
-        workspace_kind: ProjectKind,
-    ) -> ProjectView:
-        if not system_key or workspace_kind != ProjectKind.MANAGED:
-            raise ValueError("system projects must use a managed workspace")
-
-        project_id = uuid4()
-        binding_id = uuid4()
-        root = self._path_policy.allocate_managed_root(self._data_dir, project_id)
-        root.private_path.mkdir(parents=True, exist_ok=False)
-        keep_root = False
-
-        try:
-            async with self._session_factory() as session, session.begin():
-                project = await session.scalar(
-                    select(Project).where(Project.system_key == system_key).with_for_update()
-                )
-                if project is None:
-                    project = Project(
-                        id=project_id,
-                        system_key=system_key,
-                        name=display_name,
-                        kind=workspace_kind,
-                        primary_workspace_binding_id=binding_id,
-                    )
-                    binding = WorkspaceBinding(
-                        id=binding_id,
-                        project_id=project_id,
-                        kind=workspace_kind,
-                        canonical_root_private=str(root.private_path),
-                        canonical_root_key_private=root.private_key,
-                        display_name=root.display_name,
-                        binding_version=1,
-                    )
-                    session.add_all((project, binding))
-                    await session.flush()
-                    keep_root = True
-                else:
-                    existing_binding = await session.scalar(
-                        select(WorkspaceBinding)
-                        .where(
-                            WorkspaceBinding.id == project.primary_workspace_binding_id,
-                            WorkspaceBinding.project_id == project.id,
-                        )
-                        .with_for_update()
-                    )
-                    if existing_binding is None:
-                        raise ProjectNotFound()
-                    binding = existing_binding
-
-                ordinary_names = await self._ordinary_project_names(session)
-                return self._to_view(
-                    project,
-                    binding,
-                    name=system_project_display_name(
-                        project.name, project.system_key, ordinary_names
-                    ),
-                )
-        except IntegrityError:
-            existing = await self._find_system_project(system_key)
-            if existing is not None:
-                return existing
-            raise
-        finally:
-            if not keep_root and root.private_path.exists():
-                root.private_path.rmdir()
-                if root.private_path.parent.exists():
-                    root.private_path.parent.rmdir()
-
-    async def _find_system_project(self, system_key: str) -> ProjectView | None:
-        async with self._session_factory() as session:
-            result = await session.execute(
-                self._project_binding_statement().where(Project.system_key == system_key)
-            )
-            row = result.tuples().one_or_none()
-            if row is None:
-                return None
-            ordinary_names = await self._ordinary_project_names(session)
-            return self._to_view(
-                row[0],
-                row[1],
-                name=system_project_display_name(row[0].name, row[0].system_key, ordinary_names),
-            )
 
     async def create_workspace_intent(self, selected_path: str) -> WorkspaceFolderIntentSummary:
         root = self._path_policy.canonicalize_selected_directory(selected_path)
@@ -351,15 +253,8 @@ class ProjectService:
 
         async with self._session_factory() as session:
             result = await session.execute(statement)
-            ordinary_names = await self._ordinary_project_names(session)
             return [
-                self._to_view(
-                    project,
-                    binding,
-                    name=system_project_display_name(
-                        project.name, project.system_key, ordinary_names
-                    ),
-                )
+                self._to_view(project, binding)
                 for project, binding in result.tuples()
             ]
 
@@ -372,14 +267,7 @@ class ProjectService:
             async with session.begin():
                 project, binding = await self._get_project_and_binding(session, project_id)
                 if project.status == ProjectStatus.ARCHIVED:
-                    ordinary_names = await self._ordinary_project_names(session)
-                    return self._to_view(
-                        project,
-                        binding,
-                        name=system_project_display_name(
-                            project.name, project.system_key, ordinary_names
-                        ),
-                    )
+                    return self._to_view(project, binding)
 
                 root_is_available = self._workspace_availability_probe(
                     Path(binding.canonical_root_private)
@@ -394,14 +282,7 @@ class ProjectService:
                 )
                 await session.flush()
                 await session.refresh(project)
-                ordinary_names = await self._ordinary_project_names(session)
-                response = self._to_view(
-                    project,
-                    binding,
-                    name=system_project_display_name(
-                        project.name, project.system_key, ordinary_names
-                    ),
-                )
+                response = self._to_view(project, binding)
             return response
 
     async def get_runtime_binding(
@@ -464,12 +345,7 @@ class ProjectService:
 
             await session.flush()
             await session.refresh(project)
-            ordinary_names = await self._ordinary_project_names(session)
-            return self._to_view(
-                project,
-                binding,
-                name=system_project_display_name(project.name, project.system_key, ordinary_names),
-            )
+            return self._to_view(project, binding)
 
     @staticmethod
     def _project_binding_statement() -> Select[tuple[Project, WorkspaceBinding]]:
@@ -517,11 +393,6 @@ class ProjectService:
             return await self._current_project_for_root(session, canonical_root_key)
 
     @staticmethod
-    async def _ordinary_project_names(session: AsyncSession) -> set[str]:
-        result = await session.scalars(select(Project.name).where(Project.system_key.is_(None)))
-        return set(result.all())
-
-    @staticmethod
     def _constraint_name(error: IntegrityError) -> str | None:
         diagnostics = getattr(error.orig, "diag", None)
         constraint_name = getattr(diagnostics, "constraint_name", None)
@@ -531,13 +402,11 @@ class ProjectService:
     def _to_view(
         project: Project,
         binding: WorkspaceBinding,
-        *,
-        name: str | None = None,
     ) -> ProjectView:
         return ProjectView(
             id=project.id,
             system_key=project.system_key,
-            name=name or project.name,
+            name=project.name,
             kind=project.kind,
             status=project.status,
             sort_order=project.sort_order,

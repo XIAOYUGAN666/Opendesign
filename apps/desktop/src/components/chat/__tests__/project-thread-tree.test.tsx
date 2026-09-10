@@ -213,20 +213,13 @@ describe("ProjectThreadTree", () => {
     );
   });
 
-  test("keeps migration rows read-only and exposes archived rows separately", () => {
+  test("exposes archived rows separately", () => {
     const project = makeProject();
-    const legacy: ProjectThreadItem = {
-      id: "legacy",
-      remoteId: "legacy",
-      title: "旧对话",
-      status: "regular",
-      custom: { migrationState: "pending" },
-    };
     const archived: ProjectThreadItem = {
       ...makeThread("archived", "已归档对话"),
       status: "archived",
     };
-    mockThreadItems = [legacy, archived];
+    mockThreadItems = [archived];
     const projection = projectThreadProjection({
       projects: [project],
       threadItems: mockThreadItems,
@@ -245,9 +238,6 @@ describe("ProjectThreadTree", () => {
       </SidebarProvider>,
     );
 
-    const migrationRegion = screen.getByRole("region", { name: "正在迁移" });
-    expect(migrationRegion.querySelector("button")).toBeEnabled();
     expect(screen.getByRole("region", { name: "已归档" })).toBeInTheDocument();
-    expect(screen.getByText("旧对话")).toBeInTheDocument();
   });
 });

@@ -4,7 +4,6 @@ import type { ProjectDraftSelection } from "@/lib/projects/project-selection-sto
 import type { ProjectSummary } from "@/lib/api-server/project-contract";
 
 export type ProjectSendGateReasonCode =
-  | "MIGRATION_IN_PROGRESS"
   | "RECOVERY_REQUIRED"
   | "API_UNAVAILABLE"
   | "AGENT_UNAVAILABLE"
@@ -15,7 +14,6 @@ export type ProjectSendGateReasonCode =
   | "E2B_UNAVAILABLE";
 
 export type ProjectSendGateInput = {
-  readonly migrationState?: "idle" | "pending" | "failed";
   readonly recoveryRequired?: boolean;
   readonly apiState: ApiServerLifecycleState;
   readonly agentState: AgentServerLifecycleState;
@@ -34,7 +32,6 @@ export type ProjectSendGateResult =
     };
 
 const REASONS: Readonly<Record<ProjectSendGateReasonCode, string>> = {
-  MIGRATION_IN_PROGRESS: "历史对话正在迁移，请稍候。",
   RECOVERY_REQUIRED: "当前连接需要恢复后才能发送。",
   API_UNAVAILABLE: "项目服务暂时不可用，请先恢复连接。",
   AGENT_UNAVAILABLE: "Agent Server 暂时不可用，请先恢复连接。",
@@ -57,10 +54,7 @@ function blocked(reasonCode: ProjectSendGateReasonCode): ProjectSendGateResult {
 export function evaluateProjectSendGate(
   input: ProjectSendGateInput,
 ): ProjectSendGateResult {
-  if (input.migrationState === "pending") {
-    return blocked("MIGRATION_IN_PROGRESS");
-  }
-  if (input.recoveryRequired || input.migrationState === "failed") {
+  if (input.recoveryRequired) {
     return blocked("RECOVERY_REQUIRED");
   }
 

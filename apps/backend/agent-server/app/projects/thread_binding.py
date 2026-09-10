@@ -17,7 +17,6 @@ PROJECT_METADATA_KEYS = frozenset(
     }
 )
 UI_PATCH_KEYS = frozenset({"title", "archived"})
-MIGRATION_PATCH_KEYS = frozenset({"project_id", "workspace_binding_version"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -133,15 +132,4 @@ def validate_ui_patch(patch: Mapping[str, Any] | object) -> dict[str, Any]:
         raise ThreadBindingError("archived must be a boolean")
     return dict(patch)
 
-
-def validate_migration_patch(patch: Mapping[str, Any] | object) -> ThreadBinding:
-    """Validate the narrow binding fields written by the migration job."""
-
-    patch = _require_mapping(patch)
-    if set(patch) != MIGRATION_PATCH_KEYS:
-        raise ThreadBindingError(
-            "migration may update only project binding metadata",
-            code="MIGRATION_METADATA_INVALID",
-        )
-    return _parse_binding_fields({"graph_id": GRAPH_ID, **patch})
 

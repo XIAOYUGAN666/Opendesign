@@ -57,7 +57,7 @@ pnpm run tauri dev
 
 Tauri `beforeDevCommand` 在 `http://localhost:3000` 启动 Next dev。Desktop application `Builder::setup` 先异步启动 API child 并验证精确 `/ok`，成功时只把 API URL 注入随后启动的 Agent Server；两个 child ready 后触发一次受保护且幂等的 legacy Thread Project migration。API failure 不阻断 Agent Server，但不会触发依赖 API 的 migration。Frontend hydration 后只做 Agent/API lifecycle client selection、subscribe/status，ready 后由 `MyAssistantProvider` 创建唯一的 assistant-ui runtime。页面刷新不会重新启动 child；用户明确 retry 只重试相应 lifecycle。Tauri 优先为 Agent Server 保留 `127.0.0.1:2024`，端口冲突时回退到 OS 分配的 loopback ephemeral port，并在退出时先清理 Agent 再清理 API process tree。当前 Chat path 已包含 Project catalog、native folder picker、preflight、relink 和按 Project 分组的 Thread sidebar；真实 WebView 交互仍需单独 smoke。
 
-Project UX 的正常路径是：在空 Thread 的 `ProjectPreflightBar` 选择或创建 managed/linked Project；linked Project 通过 Tauri native picker 产生一次性 intent，原始路径只在 Rust/API internal boundary 使用，Frontend 只接收安全的 display data。选择会随新 Thread 写入不可变 Project/binding metadata；New 会清空 draft selection，Project 不可用或 migration/busy 时 Send 保持禁用。Phase 2 即使 Project 有效，server-side run admission 仍返回 `E2B_UNAVAILABLE`。
+Project UX 的正常路径是：仅在初始空 Thread 的 Composer 下方以轻量 `ProjectPreflightBar` 选择或创建 managed/linked Project；它是白色输入框下方的承托层，只显示项目选择、类型和必要的恢复操作，不重复显示不可发送的文字原因。managed create 在默认位置按项目名称创建文件夹，linked Project 通过 Tauri native picker 产生一次性 intent 并使用所选文件夹的安全 display name，不要求重复输入项目名称。原始路径只在 Rust/API internal boundary 使用，Frontend 只接收安全的 display data。选择会随新 Thread 写入不可变 Project/binding metadata；New 会清空 draft selection，对话开始后不再显示该栏，Project 不可用或 migration/busy 时 Send 保持禁用并以无障碍说明提供原因。Phase 2 即使 Project 有效，server-side run admission 仍返回 `E2B_UNAVAILABLE`。
 
 生产构建：
 

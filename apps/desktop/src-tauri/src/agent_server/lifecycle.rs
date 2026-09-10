@@ -9,7 +9,7 @@ use super::{
     launcher::{AgentServerChild, AgentServerLauncher, DevelopmentAgentServerLauncher},
     readiness::{AgentServerReadinessPort, LangGraphReadinessPort, ReadinessObservation},
     types::{
-        AgentMigrationToken, AgentServerApiToken, AgentServerConnection, AgentServerCredentials,
+        AgentServerApiToken, AgentServerConnection, AgentServerCredentials,
         AgentServerErrorCategory, AgentServerInternalError, AgentServerLifecycleSnapshot,
         AgentServerPublicError, AgentServerStartContext, PREFERRED_AGENT_SERVER_PORT,
     },
@@ -92,15 +92,6 @@ impl AgentServerLifecycleState {
 
     pub(crate) async fn shutdown_for_exit(&self) -> Result<(), AgentServerInternalError> {
         self.core.shutdown_for_exit().await
-    }
-
-    pub(crate) fn migration_access_token(
-        &self,
-    ) -> Result<AgentMigrationToken, AgentServerPublicError> {
-        self.credentials
-            .as_ref()
-            .map(|credentials| credentials.migration_token.clone())
-            .map_err(|category| AgentServerPublicError::for_category(*category))
     }
 }
 

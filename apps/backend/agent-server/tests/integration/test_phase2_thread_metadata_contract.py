@@ -103,9 +103,6 @@ def test_locked_thread_metadata_contract_is_preserved_by_public_sdk(
 
 def test_phase2_production_sources_do_not_import_langgraph_private_api() -> None:
     sources = [path for path in (AGENT_ROOT / "app").rglob("*.py") if path.is_file()]
-    migration_script = AGENT_ROOT / "scripts" / "migrate_thread_project_bindings.py"
-    if migration_script.is_file():
-        sources.append(migration_script)
 
     assert sources
     assert all("langgraph_api" not in path.read_text(encoding="utf-8") for path in sources)

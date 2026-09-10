@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import {
   MyAssistant,
@@ -60,8 +60,34 @@ const mockCreateRemoteThreadListAdapter = jest.fn((options?: unknown) => {
 });
 
 jest.mock("@/components/assistant-ui/elements/thread.aui", () => ({
-  Thread: () => <div>Official Thread</div>,
+  Thread: ({
+    components,
+  }: {
+    components?: { ComposerFooter?: React.ComponentType };
+  }) => {
+    const ComposerFooter = components?.ComposerFooter;
+    return (
+      <>
+        <div>Official Thread</div>
+        {ComposerFooter ? <ComposerFooter /> : null}
+      </>
+    );
+  },
 }));
+
+jest.mock("@/components/chat/project-preflight-bar", () => {
+  const React = jest.requireActual<typeof import("react")>("react");
+  return {
+    ProjectPreflightBar: () => {
+      const [open, setOpen] = React.useState(false);
+      return (
+        <button type="button" onClick={() => setOpen(true)}>
+          {open ? "项目卡片已打开" : "选择项目"}
+        </button>
+      );
+    },
+  };
+});
 
 jest.mock("@/hooks/use-agent-server-lifecycle", () => ({
   useAgentServerLifecycle: () => mockUseAgentServerLifecycle(),
@@ -172,6 +198,29 @@ describe("MyAssistant", () => {
         },
       }),
     );
+  });
+
+  it("keeps the project picker mounted across background status refreshes", () => {
+    const view = render(
+      <MyAssistantProvider>
+        <MyAssistant />
+      </MyAssistantProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "选择项目" }));
+    expect(
+      screen.getByRole("button", { name: "项目卡片已打开" }),
+    ).toBeInTheDocument();
+
+    view.rerender(
+      <MyAssistantProvider>
+        <MyAssistant />
+      </MyAssistantProvider>,
+    );
+
+    expect(
+      screen.getByRole("button", { name: "项目卡片已打开" }),
+    ).toBeInTheDocument();
   });
 
   it("uses the official title operation to backfill a loaded untitled thread", async () => {

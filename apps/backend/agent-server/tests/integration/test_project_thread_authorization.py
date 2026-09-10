@@ -261,7 +261,7 @@ def api_server(tmp_path: Path) -> Phase2ApiServer:
         secrets.token_urlsafe(32),
         secrets.token_urlsafe(32),
     )
-    agent_token, public_token, _ = credentials
+    _, public_token, _ = credentials
     data_dir = tmp_path / "api-data"
     server: Phase2ApiServer | None = None
     try:
@@ -271,14 +271,14 @@ def api_server(tmp_path: Path) -> Phase2ApiServer:
             tmp_path / "api-server.log",
             credentials=credentials,
         )
-        headers = {"Authorization": f"Bearer {agent_token}"}
+        headers = {"Authorization": f"Bearer {public_token}"}
         with httpx.Client(base_url=server.url) as client:
-            response = client.put(
-                "/api/internal/v1/projects/legacy-default",
+            response = client.post(
+                "/api/v1/projects",
                 headers=headers,
-                json={"displayName": "OpenDesign", "workspaceKind": "managed"},
+                json={"kind": "managed", "name": "OpenDesign"},
             )
-        assert response.status_code == 200, response.text
+        assert response.status_code == 201, response.text
         server.project_id = response.json()["id"]
         server.binding_version = response.json()["primaryWorkspace"]["bindingVersion"]
         yield server
@@ -307,7 +307,6 @@ def auth_application(tmp_path: Path) -> Path:
             "disable_studio_auth": True,
         },
         "http": {
-            "app": "./app/http_app.py:app",
             "cors": {
                 "allow_origins": ["http://localhost:3000"],
                 "allow_methods": ["*"],
@@ -319,7 +318,6 @@ def auth_application(tmp_path: Path) -> Path:
                     "content-location",
                 ],
             },
-            "enable_custom_route_auth": True,
         },
     }
     (application / "phase2-auth.langgraph.json").write_text(
@@ -364,7 +362,7 @@ def test_ui_threads_are_project_bound_and_runs_are_closed(
     api_server: Phase2ApiServer,
     auth_application: Path,
 ) -> None:
-    system_project_id = api_server.project_id
+    project_id = api_server.project_id
     version = api_server.binding_version
     ordinary = _project_create(api_server, "另一个项目")
     ordinary_id = str(ordinary["id"])
@@ -385,25 +383,13 @@ def test_ui_threads_are_project_bound_and_runs_are_closed(
                 headers=_headers("wrong-token"),
                 json={},
             ).status_code == 401
-            assert http.post(
-                "/threads",
-                headers=_headers(server.migration_token),
-                json={
-                    "metadata": {
-                        "graph_id": "agent",
-                        "project_id": system_project_id,
-                        "workspace_binding_version": version,
-                    }
-                },
-            ).status_code == 403
-
             malformed = http.post(
                 "/threads",
                 headers=_headers(server.ui_token),
                 json={
                     "metadata": {
                         "graph_id": "agent",
-                        "project_id": system_project_id,
+                        "project_id": project_id,
                         "workspace_binding_version": version,
                         "forged": True,
                     }
@@ -459,7 +445,7 @@ def test_ui_threads_are_project_bound_and_runs_are_closed(
             thread_id=str(uuid4()),
             graph_id="agent",
             metadata={
-                "project_id": system_project_id,
+                "project_id": project_id,
                 "workspace_binding_version": version,
                 "archived": False,
             },
@@ -469,7 +455,7 @@ def test_ui_threads_are_project_bound_and_runs_are_closed(
         assert updated is not None
         assert updated["metadata"] == {
             "graph_id": "agent",
-            "project_id": system_project_id,
+            "project_id": project_id,
             "workspace_binding_version": version,
             "archived": False,
             "title": "项目会话",
@@ -511,7 +497,7 @@ def test_ui_threads_are_project_bound_and_runs_are_closed(
                 "/store/items",
                 headers=_headers(server.ui_token),
                 params={
-                    "namespace": "migrations.thread-project-bindings",
+                    "namespace": "private.settings",
                     "key": "current",
                 },
             )
@@ -520,7 +506,7 @@ def test_ui_threads_are_project_bound_and_runs_are_closed(
             archived = httpx.Client(base_url=api_server.url)
             try:
                 archive_response = archived.patch(
-                    f"/api/v1/projects/{system_project_id}",
+                    f"/api/v1/projects/{project_id}",
                     headers=_headers(api_server.public_token),
                     json={"archive": True},
                 )
@@ -534,7 +520,7 @@ def test_ui_threads_are_project_bound_and_runs_are_closed(
                 json={
                     "metadata": {
                         "graph_id": "agent",
-                        "project_id": system_project_id,
+                        "project_id": project_id,
                         "workspace_binding_version": version,
                     }
                 },
@@ -543,7 +529,7 @@ def test_ui_threads_are_project_bound_and_runs_are_closed(
             assert after_archive.json()["detail"] == "PROJECT_ARCHIVED"
 
 
-def test_auth_filters_graphs_and_scopes_migration_store(
+def test_auth_filters_threads_to_the_agent_graph(
     api_server: Phase2ApiServer,
     auth_application: Path,
 ) -> None:
@@ -568,30 +554,8 @@ def test_auth_filters_graphs_and_scopes_migration_store(
         seed_client.threads.create(graph_id="other")
 
     with _start_auth_server(auth_application, api_server) as server:
-        migration = get_sync_client(
-            url=server.url,
-            headers=_headers(server.migration_token),
-        )
         ui = get_sync_client(url=server.url, headers=_headers(server.ui_token))
         assert all(
             thread["metadata"].get("graph_id") == "agent"
             for thread in ui.threads.search()
         )
-        assert all(
-            thread["metadata"].get("graph_id") == "agent"
-            for thread in migration.threads.search()
-        )
-
-        migration.store.put_item(
-            ("migrations", "thread-project-bindings"),
-            "current",
-            {"schemaVersion": 1, "status": "running"},
-            headers=_headers(server.migration_token),
-        )
-        item = migration.store.get_item(
-            ("migrations", "thread-project-bindings"),
-            "current",
-            headers=_headers(server.migration_token),
-        )
-        value = item["value"] if isinstance(item, dict) else item.value
-        assert value["status"] == "running"

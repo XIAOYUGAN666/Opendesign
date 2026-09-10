@@ -4,7 +4,7 @@
 
 ## 职责
 
-- Tauri 当前是 window/local permission 与开发态 Agent/API lifecycle host：先启动固定的 `apps/backend/api-server`，再启动固定的 `apps/backend/agent-server`，分别分配/探测 loopback readiness，保留 bounded 脱敏日志，并在退出时回收自己拥有的 process tree；启动后由 Agent 侧执行一次受保护的 Thread Project metadata migration。
+- Tauri 当前是 window/local permission 与开发态 Agent/API lifecycle host：先启动固定的 `apps/backend/api-server`，再启动固定的 `apps/backend/agent-server`，分别分配/探测 loopback readiness，保留 bounded 脱敏日志，并在退出时回收自己拥有的 process tree。
 - 本轮暂不管理 `apps/backend/mcp-providers`，不写 MCP config，不持有 control token，不暴露通用 shell/process API。Provider lifecycle 仍是目标架构中的后续能力，不可写成当前实现。
 - 不拥有 model/tool execution、Agent orchestration、business rule、LangGraph state 或 MCP tool schema。
 - React 不得获得 general shell/process execution。
@@ -12,7 +12,7 @@
 ## 结构与依赖
 
 - `main.rs` 只调用 library run entry；`lib.rs` 是唯一 composition root、managed state 和 command registration site。
-- `agent_server/commands.rs` 与 `api_server/commands.rs` 是薄 IPC adapter；各自 lifecycle 编排状态和单次启动；两个 `launcher.rs`、`loopback_port.rs`、readiness 与 `process_tree.rs` 分别封装固定命令、端口、HTTP readiness 和 Windows process-tree 清理；`project_migration/` 只触发 Agent 的受保护迁移，不拥有业务数据。
+- `agent_server/commands.rs` 与 `api_server/commands.rs` 是薄 IPC adapter；各自 lifecycle 编排状态和单次启动；两个 `launcher.rs`、`loopback_port.rs`、readiness 与 `process_tree.rs` 分别封装固定命令、端口、HTTP readiness 和 Windows process-tree 清理。
 - 不恢复旧的 `commands/`、`services/`、`domain/`、`infrastructure/` 分层，除非未来新增 capability 的架构决策明确要求。
 
 ## IPC、state 与 async

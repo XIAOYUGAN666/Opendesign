@@ -73,7 +73,6 @@ describe("ProjectsClient", () => {
 
     await client.createManagedProject({ name: "托管项目" });
     await client.createLinkedProject({
-      name: "关联项目",
       folderIntentId: "33333333-3333-4333-8333-333333333333",
     });
     await client.renameProject(projectId, "新名称");
@@ -94,6 +93,10 @@ describe("ProjectsClient", () => {
       [`http://127.0.0.1:8124/api/v1/projects/${projectId}`, "PATCH"],
       [`http://127.0.0.1:8124/api/v1/projects/${projectId}/relink`, "POST"],
     ]);
+    expect(JSON.parse(calls[1][1]?.body as string)).toEqual({
+      kind: "linked",
+      workspaceIntentId: "33333333-3333-4333-8333-333333333333",
+    });
   });
 
   test("returns safe categories for timeout, HTTP failure and bad payloads", async () => {

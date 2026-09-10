@@ -46,12 +46,10 @@ function GroupThreadItem({ group }: { group: ProjectThreadGroup }) {
       <ThreadListItemPrimitive.Root className="group/thread-item contents">
         <SidebarMenuButton
           className="group-data-[active=true]/thread-item:bg-sidebar-accent group-data-[active=true]/thread-item:font-medium group-data-[active=true]/thread-item:text-sidebar-accent-foreground"
-          disabled={group.readOnly && group.kind !== "legacy"}
-          aria-disabled={
-            group.readOnly && group.kind !== "legacy" ? true : undefined
-          }
+          disabled={group.readOnly}
+          aria-disabled={group.readOnly || undefined}
           render={<ThreadListItemPrimitive.Trigger />}
-          tooltip={group.readOnly ? "正在迁移" : "线程对话"}
+          tooltip={group.readOnly ? group.label : "线程对话"}
         >
           <MessageSquare aria-hidden="true" />
           <span>
@@ -70,7 +68,7 @@ function ProjectGroupHeader({
   readonly group: ProjectThreadGroup;
   readonly onToggle: () => void;
 }) {
-  const canToggle = group.kind === "project";
+  const canToggle = group.project !== null && !group.readOnly;
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
@@ -180,7 +178,6 @@ export function ProjectThreadTree({
                   <GroupThreadItem
                     group={{
                       key: "archived",
-                      kind: "project",
                       label: "已归档",
                       project: null,
                       threads: projection.archivedThreads,

@@ -16,15 +16,10 @@ from app.projects.api_client import (
 from app.projects.thread_binding import (
     ThreadBinding,
     ThreadBindingError,
-    assert_binding_unchanged,
     binding_filter,
     parse_thread_binding,
-    validate_migration_patch,
     validate_ui_patch,
 )
-
-
-MIGRATION_NAMESPACE = ("migrations", "thread-project-bindings")
 
 auth = Auth()
 
@@ -48,13 +43,8 @@ def _bearer_token(authorization: str | None) -> str:
 async def authenticate(authorization: str | None = None) -> Auth.types.MinimalUserDict:
     supplied = _bearer_token(authorization)
     ui_token = os.environ.get("AGENT_SERVER_UI_TOKEN", "")
-    migration_token = os.environ.get("AGENT_SERVER_MIGRATION_TOKEN", "")
-    ui_match = compare_digest(supplied, ui_token)
-    migration_match = compare_digest(supplied, migration_token)
-    if ui_match and not migration_match:
+    if ui_token and compare_digest(supplied, ui_token):
         return {"identity": "ui", "permissions": ["threads:ui"]}
-    if migration_match and not ui_match:
-        return {"identity": "migration", "permissions": ["threads:migration"]}
     raise Auth.exceptions.HTTPException(
         status_code=401,
         detail="Unauthorized",
@@ -105,32 +95,16 @@ async def _revalidate_binding(binding: ThreadBinding) -> None:
         )
 
 
-async def _bound_thread_metadata(thread_id: UUID, *, role: str) -> tuple[dict[str, Any], ThreadBinding]:
+async def _bound_thread_metadata(thread_id: UUID) -> tuple[dict[str, Any], ThreadBinding]:
     try:
-        metadata = await get_thread_metadata(thread_id, role=role)
+        metadata = await get_thread_metadata(thread_id)
     except AgentThreadReadError as error:
         _raise_thread_read_error(error)
     try:
         binding = parse_thread_binding(metadata, allow_extra_keys=True)
     except ThreadBindingError as error:
-        raise Auth.exceptions.HTTPException(
-            status_code=409,
-            detail="MIGRATION_IN_PROGRESS",
-        ) from error
-    if metadata.get("migration_state") == "pending":
-        raise Auth.exceptions.HTTPException(
-            status_code=409,
-            detail="MIGRATION_IN_PROGRESS",
-        )
+        _raise_thread_error(error)
     return metadata, binding
-
-
-async def _thread_metadata(thread_id: UUID, *, role: str) -> dict[str, Any]:
-    try:
-        return await get_thread_metadata(thread_id, role=role)
-    except AgentThreadReadError as error:
-        _raise_thread_read_error(error)
-    raise AssertionError("unreachable")
 
 
 @auth.on
@@ -142,7 +116,7 @@ async def deny_all(ctx: Auth.types.AuthContext, value: Any) -> bool:
 @auth.on.threads.search
 async def allow_thread_search(ctx: Auth.types.AuthContext, value: Auth.types.on.threads.search.value):
     del value
-    if _role(ctx) not in {"ui", "migration"}:
+    if _role(ctx) != "ui":
         return False
     return {"graph_id": "agent"}
 
@@ -150,7 +124,7 @@ async def allow_thread_search(ctx: Auth.types.AuthContext, value: Auth.types.on.
 @auth.on.threads.read
 async def allow_thread_read(ctx: Auth.types.AuthContext, value: Auth.types.on.threads.read.value):
     del value
-    if _role(ctx) not in {"ui", "migration"}:
+    if _role(ctx) != "ui":
         return False
     return {"graph_id": "agent"}
 
@@ -169,41 +143,18 @@ async def allow_thread_create(ctx: Auth.types.AuthContext, value: Auth.types.on.
 
 @auth.on.threads.update
 async def allow_thread_update(ctx: Auth.types.AuthContext, value: Auth.types.on.threads.update.value):
-    role = _role(ctx)
+    if _role(ctx) != "ui":
+        return False
     thread_id = value.get("thread_id")
     if not isinstance(thread_id, UUID):
         raise Auth.exceptions.HTTPException(status_code=422, detail="INVALID_THREAD_ID")
     patch = value.get("metadata") or {}
-    if role == "ui":
-        try:
-            validate_ui_patch(patch)
-        except ThreadBindingError as error:
-            _raise_thread_error(error)
-        _, binding = await _bound_thread_metadata(thread_id, role="ui")
-        return binding_filter(binding)
-    if role == "migration":
-        try:
-            attempted_binding = validate_migration_patch(patch)
-            existing_metadata = await _thread_metadata(
-                thread_id,
-                role="migration",
-            )
-            existing_binding = (
-                parse_thread_binding(existing_metadata, allow_extra_keys=True)
-                if "project_id" in existing_metadata
-                else None
-            )
-        except ThreadBindingError as error:
-            _raise_thread_error(error)
-        if existing_binding is not None:
-            try:
-                assert_binding_unchanged(existing_metadata, attempted_binding)
-            except ThreadBindingError as error:
-                _raise_thread_error(error)
-            return binding_filter(existing_binding)
-        await _revalidate_binding(attempted_binding)
-        return {"graph_id": "agent"}
-    return False
+    try:
+        validate_ui_patch(patch)
+    except ThreadBindingError as error:
+        _raise_thread_error(error)
+    _, binding = await _bound_thread_metadata(thread_id)
+    return binding_filter(binding)
 
 
 @auth.on.threads.delete
@@ -213,7 +164,7 @@ async def allow_thread_delete(ctx: Auth.types.AuthContext, value: Auth.types.on.
     thread_id = value.get("thread_id")
     if not isinstance(thread_id, UUID):
         raise Auth.exceptions.HTTPException(status_code=422, detail="INVALID_THREAD_ID")
-    _, binding = await _bound_thread_metadata(thread_id, role="ui")
+    _, binding = await _bound_thread_metadata(thread_id)
     return binding_filter(binding)
 
 
@@ -227,9 +178,5 @@ async def deny_thread_run(ctx: Auth.types.AuthContext, value: Auth.types.on.thre
 
 @auth.on.store
 async def deny_store(ctx: Auth.types.AuthContext, value: Auth.types.on.store.value):
-    if _role(ctx) != "migration":
-        return False
-    namespace = value.get("namespace")
-    if tuple(namespace or ()) != MIGRATION_NAMESPACE:
-        return False
-    return True
+    del ctx, value
+    return False

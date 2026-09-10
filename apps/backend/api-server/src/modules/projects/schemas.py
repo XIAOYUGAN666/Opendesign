@@ -83,11 +83,6 @@ class ProjectView(ProjectSchema):
     updated_at: datetime | None = None
 
 
-class SystemProjectEnsure(ProjectSchema):
-    display_name: str = Field(min_length=1, max_length=120)
-    workspace_kind: Literal[ProjectKind.MANAGED]
-
-
 class RuntimeBindingView(ProjectSchema):
     project_id: UUID
     workspace_binding_version: int = Field(gt=0)

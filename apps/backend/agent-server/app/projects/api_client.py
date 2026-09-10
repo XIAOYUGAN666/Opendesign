@@ -28,12 +28,6 @@ class RuntimeBinding:
     sync_policy_version: int
 
 
-@dataclass(frozen=True, slots=True)
-class SystemProject:
-    project_id: UUID
-    binding_version: int
-
-
 class ProjectRuntimeBindingError(RuntimeError):
     def __init__(self, category: str, *, status_code: int = 503) -> None:
         super().__init__(category)
@@ -155,64 +149,6 @@ async def get_runtime_binding(
     )
 
 
-def _parse_system_project(payload: object) -> SystemProject:
-    if not isinstance(payload, dict):
-        raise ProjectRuntimeBindingError("API_SERVER_UNAVAILABLE")
-    if set(payload) != {
-        "id",
-        "systemKey",
-        "name",
-        "kind",
-        "status",
-        "sortOrder",
-        "primaryWorkspace",
-        "createdAt",
-        "updatedAt",
-    }:
-        raise ProjectRuntimeBindingError("API_SERVER_UNAVAILABLE")
-    workspace = payload["primaryWorkspace"]
-    try:
-        project_id = UUID(str(payload["id"]))
-        binding_version = workspace["bindingVersion"]  # type: ignore[index]
-    except (AttributeError, KeyError, TypeError, ValueError) as error:
-        raise ProjectRuntimeBindingError("API_SERVER_UNAVAILABLE") from error
-    if (
-        payload["systemKey"] != "legacy-default"
-        or payload["kind"] != "managed"
-        or payload["status"] != "active"
-        or not isinstance(binding_version, int)
-        or isinstance(binding_version, bool)
-        or binding_version <= 0
-    ):
-        raise ProjectRuntimeBindingError("PROJECT_UNAVAILABLE")
-    return SystemProject(project_id=project_id, binding_version=binding_version)
-
-
-async def ensure_legacy_default_project(
-    *,
-    display_name: str = "OpenDesign",
-) -> SystemProject:
-    """Ensure the Agent migration's one system Project through the API boundary."""
-
-    try:
-        base_url = _base_url("API_SERVER_URL")
-        token = _bearer_token("API_SERVER_AGENT_TOKEN")
-        async with httpx.AsyncClient(trust_env=False, timeout=5.0) as client:
-            response = await client.put(
-                f"{base_url}/api/internal/v1/projects/legacy-default",
-                json={"displayName": display_name, "workspaceKind": "managed"},
-                headers={"Authorization": f"Bearer {token}"},
-            )
-    except ProjectRuntimeBindingError:
-        raise
-    except (httpx.HTTPError, OSError) as error:
-        raise ProjectRuntimeBindingError("API_SERVER_UNAVAILABLE") from error
-
-    if response.status_code != 200:
-        raise _project_error(response)
-    return _parse_system_project(_json_payload(response))
-
-
 def _agent_url() -> str:
     value = os.environ.get("AGENT_SERVER_URL", "").strip()
     parsed = urlsplit(value)
@@ -221,14 +157,8 @@ def _agent_url() -> str:
     return value.rstrip("/")
 
 
-async def get_thread_metadata(thread_id: UUID, *, role: str) -> dict[str, Any]:
-    token_name = {
-        "ui": "AGENT_SERVER_UI_TOKEN",
-        "migration": "AGENT_SERVER_MIGRATION_TOKEN",
-    }.get(role)
-    if token_name is None:
-        raise AgentThreadReadError("AGENT_SERVER_UNAVAILABLE")
-    token = os.environ.get(token_name, "")
+async def get_thread_metadata(thread_id: UUID) -> dict[str, Any]:
+    token = os.environ.get("AGENT_SERVER_UI_TOKEN", "")
     if not token:
         raise AgentThreadReadError("AGENT_SERVER_UNAVAILABLE")
     try:

@@ -18,6 +18,9 @@ test.describe("project preflight", () => {
 
     const picker = page.getByRole("button", { name: "选择项目" });
     await picker.click();
+    await expect(page.getByPlaceholder("搜索项目")).toBeVisible();
+    await page.waitForTimeout(2_500);
+    await expect(page.getByPlaceholder("搜索项目")).toBeVisible();
     await page
       .locator('[role="option"]')
       .filter({ has: page.getByText("浏览器项目", { exact: true }) })

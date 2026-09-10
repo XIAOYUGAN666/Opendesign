@@ -3,46 +3,64 @@ import React, { createContext, useContext } from "react";
 
 import { ProjectPicker } from "@/components/chat/project-picker";
 
-const mockPopoverContext = createContext<{
+const mockComboboxContext = createContext<{
   open: boolean;
   setOpen: (open: boolean) => void;
-}>({ open: false, setOpen: () => undefined });
-let popoverOnOpenChange:
-  | ((
-      open: boolean,
-      details: { reason: "focus-out" | "outside-press" },
-    ) => void)
-  | undefined;
+  items: readonly unknown[];
+  onValueChange: (value: unknown) => void;
+}>({
+  open: false,
+  setOpen: () => undefined,
+  items: [],
+  onValueChange: () => undefined,
+});
+type MockChangeDetails = {
+  reason: string;
+  cancel: () => void;
+};
+let comboboxOnOpenChange:
+  ((open: boolean, details: MockChangeDetails) => void) | undefined;
 type MockTriggerElement = React.ReactElement<{
   children?: React.ReactNode;
   onClick?: React.MouseEventHandler<HTMLButtonElement>;
 }>;
 
-jest.mock("@/components/ui/popover", () => ({
-  Popover: ({
+jest.mock("@base-ui/react/combobox", () => {
+  const Root = ({
     open,
     onOpenChange,
+    onValueChange,
+    items,
     children,
   }: {
     open: boolean;
-    onOpenChange: (open: boolean) => void;
+    onOpenChange: (open: boolean, details: MockChangeDetails) => void;
+    onValueChange: (value: unknown) => void;
+    items: readonly unknown[];
     children: React.ReactNode;
   }) => {
-    popoverOnOpenChange = onOpenChange as typeof popoverOnOpenChange;
+    comboboxOnOpenChange = onOpenChange;
+    const setOpen = (nextOpen: boolean) =>
+      onOpenChange(nextOpen, {
+        reason: "outside-press",
+        cancel: () => undefined,
+      });
     return (
-      <mockPopoverContext.Provider value={{ open, setOpen: onOpenChange }}>
+      <mockComboboxContext.Provider
+        value={{ open, setOpen, items, onValueChange }}
+      >
         {children}
-      </mockPopoverContext.Provider>
+      </mockComboboxContext.Provider>
     );
-  },
-  PopoverTrigger: ({
+  };
+  const Trigger = ({
     render: trigger,
     children,
   }: {
     render: MockTriggerElement;
     children: React.ReactNode;
   }) => {
-    const { setOpen } = useContext(mockPopoverContext);
+    const { setOpen } = useContext(mockComboboxContext);
     return React.cloneElement(trigger, {
       children,
       onClick: (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -50,12 +68,73 @@ jest.mock("@/components/ui/popover", () => ({
         setOpen(true);
       },
     });
-  },
-  PopoverContent: ({ children }: { children: React.ReactNode }) => {
-    const { open } = useContext(mockPopoverContext);
+  };
+  const Portal = ({ children }: { children: React.ReactNode }) => <>{children}</>;
+  const Positioner = ({ children }: { children: React.ReactNode }) => (
+    <>{children}</>
+  );
+  const Popup = ({ children }: { children: React.ReactNode }) => {
+    const { open } = useContext(mockComboboxContext);
     return open ? <div>{children}</div> : null;
-  },
-}));
+  };
+  const Input = (props: React.ComponentProps<"input">) => <input {...props} />;
+  const Empty = ({ children }: { children: React.ReactNode }) => null;
+  const List = ({ children }: { children: React.ReactNode }) => {
+    const { items } = useContext(mockComboboxContext);
+    return (
+      <div>
+        {typeof children === "function"
+          ? items.map((item) => (children as (item: unknown) => React.ReactNode)(item))
+          : children}
+      </div>
+    );
+  };
+  const Group = ({ children }: { children: React.ReactNode }) => <div>{children}</div>;
+  const GroupLabel = ({ children }: { children: React.ReactNode }) => (
+    <div>{children}</div>
+  );
+  const Item = ({
+    value,
+    disabled,
+    children,
+  }: {
+    value: unknown;
+    disabled?: boolean;
+    children: React.ReactNode;
+  }) => {
+    const { onValueChange } = useContext(mockComboboxContext);
+    return (
+      <button
+        type="button"
+        role="option"
+        disabled={disabled}
+        onClick={() => onValueChange(value)}
+      >
+        {children}
+      </button>
+    );
+  };
+  const ItemIndicator = ({ children }: { children: React.ReactNode }) => (
+    <>{children}</>
+  );
+
+  return {
+    Combobox: {
+      Root,
+      Trigger,
+      Portal,
+      Positioner,
+      Popup,
+      Input,
+      Empty,
+      List,
+      Group,
+      GroupLabel,
+      Item,
+      ItemIndicator,
+    },
+  };
+});
 
 function project(
   id: string,
@@ -87,7 +166,7 @@ function project(
 
 describe("ProjectPicker", () => {
   beforeEach(() => {
-    popoverOnOpenChange = undefined;
+    comboboxOnOpenChange = undefined;
   });
 
   test("opens with keyboard-searchable projects and one unified creation action", () => {
@@ -109,10 +188,12 @@ describe("ProjectPicker", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "选择项目" }));
-    expect(screen.getByPlaceholderText("搜索项目…")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("搜索项目")).toBeInTheDocument();
     expect(screen.getByText("结构项目")).toBeInTheDocument();
     expect(screen.getByText("不可用项目")).toBeInTheDocument();
-    expect(screen.getByText(/暂不可用/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("option", { name: /不可用项目\s*，暂不可用/ }),
+    ).toBeDisabled();
     expect(screen.getByText("新建项目")).toBeInTheDocument();
     expect(screen.queryByText("新建托管项目")).not.toBeInTheDocument();
     expect(screen.queryByText("关联本地文件夹")).not.toBeInTheDocument();
@@ -127,7 +208,7 @@ describe("ProjectPicker", () => {
     );
   });
 
-  test("keeps the card open across a focus-out but closes on an outside press", () => {
+  test("stays open while filtering and closes on an outside press", () => {
     render(
       <ProjectPicker
         projects={[project("11111111-1111-4111-8111-111111111111", "结构项目")]}
@@ -137,25 +218,47 @@ describe("ProjectPicker", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "选择项目" }));
-    expect(screen.getByPlaceholderText("搜索项目…")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("搜索项目")).toBeInTheDocument();
 
-    act(() => popoverOnOpenChange?.(false, { reason: "focus-out" }));
-    expect(screen.getByPlaceholderText("搜索项目…")).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText("搜索项目"), {
+      target: { value: "结构" },
+    });
+    expect(screen.getByPlaceholderText("搜索项目")).toBeInTheDocument();
 
-    act(() => popoverOnOpenChange?.(false, { reason: "outside-press" }));
-    expect(screen.queryByPlaceholderText("搜索项目…")).not.toBeInTheDocument();
+    act(() =>
+      comboboxOnOpenChange?.(false, {
+        reason: "outside-press",
+        cancel: jest.fn(),
+      }),
+    );
+    expect(screen.queryByPlaceholderText("搜索项目")).not.toBeInTheDocument();
   });
 
-  test("orders recent project ids before the API order", () => {
-    const { orderProjectsByRecent } = jest.requireActual(
-      "@/components/chat/project-picker",
-    ) as typeof import("@/components/chat/project-picker");
-    const first = project("11111111-1111-4111-8111-111111111111", "先返回");
-    const second = project("22222222-2222-4222-8222-222222222222", "最近使用");
+  test("keeps the selected project in its original list position", () => {
+    const first = project(
+      "11111111-1111-4111-8111-111111111111",
+      "第一个项目",
+    );
+    const selected = project(
+      "22222222-2222-4222-8222-222222222222",
+      "原位选中项目",
+    );
+    const third = project(
+      "33333333-3333-4333-8333-333333333333",
+      "第三个项目",
+    );
+    render(
+      <ProjectPicker
+        projects={[first, selected, third]}
+        selectedProjectId={selected.id}
+        onSelect={jest.fn()}
+        onCreateProject={jest.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "原位选中项目" }));
     expect(
-      orderProjectsByRecent([first, second], [second.id]).map(
-        (item) => item.id,
-      ),
-    ).toEqual([second.id, first.id]);
+      screen.getAllByRole("option").map((option) => option.textContent),
+    ).toEqual(["第一个项目", "原位选中项目", "第三个项目"]);
   });
 });

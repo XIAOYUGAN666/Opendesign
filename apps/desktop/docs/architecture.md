@@ -36,10 +36,10 @@ Tauri application setup 在每个 Desktop process lifetime 中先启动一次 `a
 ## App Router 组合
 
 - `src/app/layout.tsx` 是唯一 Root Layout，声明 `html`、`body`、metadata、global CSS、`ThemeProvider` 和全局 Desktop shell。
-- `src/app/(chat)/layout.tsx` 直接接收隐式 `children` 与 `@artifact` named slot，用 shadcn `ResizablePanelGroup`、`ResizablePanel` 和 `ResizableHandle` 并列呈现两个区域；对话区域默认占 70%，约束在 40%–80%，产物区域默认占 30%，约束在 20%–60%。产物可见性是该 route 的 UI state，由对话 header 的 `PanelRight` 控件切换。
+- `src/app/(chat)/layout.tsx` 直接接收隐式 `children` 与 `@artifact` named slot，用 shadcn `ResizablePanelGroup`、`ResizablePanel` 和 `ResizableHandle` 组合区域；初始空 Thread 不渲染产物 slot 或分隔条，对话区域占满可用宽度。当前 Thread 非空后，对话区域默认占 70%，约束在 40%–80%，产物区域默认占 30%，约束在 20%–60%；产物可见性仍是该 route 的 UI state，由对话 header 的 `PanelRight` 控件切换。
 - `TitleBar` 位于全局 `SidebarProvider` 之上；`AppSidebar` 使用 shadcn `Sidebar` 的 `collapsible="icon"`，固定在标题栏下方，展开宽度为 `16rem`、收起宽度为 `3rem`。
 - `MyAssistant.tsx` 导出的 `MyAssistantProvider` 使用 `use-agent-server-lifecycle.ts` 观察 lifecycle；ready 后只创建一个带 `RemoteThreadListAdapter` 的官方 `useStreamRuntime`，同时提供给 `AppSidebar` 与对话页面。
-- `(chat)/(conversation)/layout.tsx` 提供对话区域 header 和 viewport；`ConversationHeader` 在 lifecycle ready 后从 assistant-ui 当前 `mainThreadId` 对应的 `threads.threadItems[].title` 读取真实历史标题，并控制产物 slot；`page.tsx` 在 Agent Server lifecycle ready 后挂载纯线程界面 `MyAssistant`。
+- `(chat)/(conversation)/layout.tsx` 提供对话区域 header 和 viewport；`ConversationHeader` 仅在 lifecycle ready 且当前 Thread 非空时，从 assistant-ui 当前 `mainThreadId` 对应的 `threads.threadItems[].title` 读取真实历史标题并控制产物 slot；runtime 未就绪或初始空 Thread 不渲染该 header。`page.tsx` 在 Agent Server lifecycle ready 后挂载纯线程界面 `MyAssistant`。
 - `(chat)/@artifact/layout.tsx` 提供产物区域 header 和 viewport，并在 viewport 内使用 `18rem` 理想最小宽度、`64rem` 最大宽度的响应式居中内容容器；`page.tsx` 目前只渲染 shadcn `Empty` 占位。
 - `(chat)` 是 Route Group，不改变 `/` URL；`@artifact` 是 Parallel Route slot，不形成 URL segment。
 
@@ -71,15 +71,15 @@ Tauri application setup 在每个 Desktop process lifetime 中先启动一次 `a
 
 `src-tauri/src/api_server/` 只监督固定 API child、生成每次 app lifetime 的 public/internal/agent principal、执行 exact `/ok` probe，并公开 `retry_api_server` / `get_api_server_status` 的安全 DTO。`src-tauri/src/workspace/` 只在 Rust 侧调原生 folder picker；选中后它以 Tauri internal principal 调用一次 folder-intent HTTP route，WebView 仅能收到安全 intent summary，不能得到 `PathBuf`、token 或 API endpoint。`build.rs` 与 `capabilities/default.json` 仅给 `main` window 五个 app commands：Agent retry/status、API retry/status 和 `pick_workspace_folder`；没有 dialog JS open、filesystem、HTTP、shell 或 general process permission。
 
-Frontend 已通过 `lib/api-server/` 的 public principal 接入 Project catalog，通过 `components/chat/project-*` 提供 managed/linked create、native picker、relink、selection 与 empty-Thread preflight；Project picker 只有“新建项目”入口，dialog 以零或一个安全 folder intent 决定默认位置的 managed create 或 linked create，relink 不创建新 Project。`use-project-selection.ts` 只保存 Project/binding identity，不保存 message、checkpoint 或 raw path。`app-sidebar.tsx` 将官方 assistant-ui Thread store 投影为按 Project 分组的树，仍由官方 Thread List primitive 负责选择、分页和归档。
+Frontend 已通过 `lib/api-server/` 的 public principal 接入 Project catalog，通过 `components/chat/project-*` 提供 managed/linked create、native picker、relink、selection 与 empty-Thread preflight；Project picker 使用 Base UI Combobox，只有“新建项目”入口，项目顺序保持 catalog 原序，选中项在原位高亮，超出固定高度时列表滚动。dialog 以零或一个安全 folder intent 决定默认位置的 managed create 或 linked create，managed create 需要名称，linked create 使用所选文件夹的安全 display name，relink 不创建新 Project。`ProjectPreflightBar` 只作为初始空 Thread 的 Composer footer 注入：白色 Composer 在上，项目栏作为稍后移的低强调承托层在下，只显示项目选择、类型和紧凑恢复操作；不可发送原因由 Send 的可访问说明承载。对话开始后移除该 footer。`use-project-selection.ts` 只保存 Project/binding identity，不保存 message、checkpoint 或 raw path。`app-sidebar.tsx` 将官方 assistant-ui Thread store 投影为按 Project 分组的树，仍由官方 Thread List primitive 负责选择、分页和归档。
 
-## Phase 2 Thread migration 与运行边界
+## Phase 2 Thread 与运行边界
 
-`lib/agent-server/thread-list-adapter.ts` 创建或验证 Thread 时要求不可变的 `project_id` 与 `workspace_binding_version` metadata；stable retry 先重新读取远端 metadata 和 API runtime binding，验证一致后才绑定当前 Project。Tauri 在 API、Agent 都 ready 后触发一次受保护 migration；Agent migration principal 只能更新 legacy Thread 的绑定字段和唯一 Store namespace，UI principal 不能重指派 Project。migration 是幂等的，既有 message、checkpoint、title 与 archive 保持在 Agent Server。
+`lib/agent-server/thread-list-adapter.ts` 创建或验证 Thread 时要求不可变的 `project_id` 与 `workspace_binding_version` metadata；stable retry 先重新读取远端 metadata 和 API runtime binding，验证一致后才绑定当前 Project。UI principal 不能重指派 Project，message、checkpoint、title 与 archive 继续由 Agent Server 拥有。
 
-本 app lifetime 内的五类 token 只存在于相应内存/受控 child environment：API public token（Frontend Project API）、Tauri internal token（native folder intent）、API agent token（Agent → api-server runtime binding）、Agent UI token（Frontend → Agent Thread）和 Agent migration token（启动迁移）。它们的值不进入 WebView、IPC DTO、日志、配置或文档；raw workspace path 只在 Rust/API internal boundary 内流动。
+本 app lifetime 内的四类 token 只存在于相应内存/受控 child environment：API public token（Frontend Project API）、Tauri internal token（native folder intent）、API agent token（Agent → api-server runtime binding）和 Agent UI token（Frontend → Agent Thread）。它们的值不进入日志、配置或文档；只有 API public 与 Agent UI token 可经受控 connection DTO 到达 WebView，raw workspace path 只在 Rust/API internal boundary 内流动。
 
-Phase 2 的生产 run admission 固定为 `E2B_UNAVAILABLE`，所以 valid Project 也不会启用 Send。浏览器 fixture 与 Jest/集成测试已覆盖确定性路径；真实 Tauri 已观察到 API-then-Agent startup、legacy-default 幂等请求和 migration 状态轮询，但 native picker secrecy、重启和可见 UI 交互仍需 operator smoke 结果。
+Phase 2 的生产 run admission 固定为 `E2B_UNAVAILABLE`，所以 valid Project 也不会启用 Send。浏览器 fixture 与 Jest/集成测试已覆盖确定性路径；真实 Tauri MCP 已观察到 API-then-Agent startup，以及 Composer footer 中的 Project 选择器和 linked Project 显示。native picker secrecy、重启、完整 create/link/relink 流程、直接 forged run 与有效 Project send 仍需单独 smoke 结果。
 
 ## assistant-ui 与产品区域
 
@@ -99,9 +99,9 @@ export function MyAssistant() {
 
 ## 验证边界
 
-Jest 覆盖 Root Layout、nested layouts/pages、global/chat leaves、主题、lifecycle client/hook、Project catalog/selection/preflight、AppSidebar、RemoteThreadListAdapter 和 `MyAssistantProvider` 的单一 runtime composition；browser lifecycle tests 覆盖严格 loopback URL、`/ok`、assistant query、三秒超时、错误 responder、retry、Tauri 优先级与错误类别。Rust tests 覆盖 retry 从 failed 重新进入 ready、并发操作共享 in-flight process、API-then-Agent setup、token/path redaction、picker cancel、migration trigger 和退出清理。标准 Playwright 使用确定性 LangGraph fixture 验证 shell landmarks、Project preflight/create/link/cancel/relink、按 Project 分组的 Thread List、stream、官方 Stop、取消后再次发送、新建/切换线程和主题浏览器行为；独立 browser-mode Playwright 还验证真实 browser client、历史加载、Composer 和流式回复。`apps/desktop/public/` 只作为可选静态资源目录，不属于当前 Phase 2 E2E 门禁。
+Jest 覆盖 Root Layout、nested layouts/pages、global/chat leaves、主题、lifecycle client/hook、Project catalog/selection/preflight、AppSidebar、RemoteThreadListAdapter 和 `MyAssistantProvider` 的单一 runtime composition；browser lifecycle tests 覆盖严格 loopback URL、`/ok`、assistant query、三秒超时、错误 responder、retry、Tauri 优先级与错误类别。Rust tests 覆盖 retry 从 failed 重新进入 ready、并发操作共享 in-flight process、API-then-Agent setup、token/path redaction、picker cancel 和退出清理。标准 Playwright 使用确定性 LangGraph fixture 验证 shell landmarks、Project preflight/create/link/cancel/relink、按 Project 分组的 Thread List、stream、官方 Stop、取消后再次发送、新建/切换线程和主题浏览器行为；独立 browser-mode Playwright 还验证真实 browser client、历史加载、Composer 和流式回复。Composer footer 的空 Thread 组合及对话开始后的移除由 Jest 覆盖，真实 Tauri MCP 可见布局另行记录在当前状态证据中。`apps/desktop/public/` 只作为可选静态资源目录，不属于当前 Phase 2 E2E 门禁。
 
-这些验证不证明真实 model credential、真实 RFEM、完整 tool/approval UI、产品多会话或 production installer；本轮已完成 MCP bridge 的真实连接 smoke，但完整产品 WebView 可见交互仍需单独验证。
+这些验证不证明真实 model credential、真实 RFEM、完整 tool/approval UI、产品多会话或 production installer；本轮已完成 MCP bridge 的真实连接及 Composer/Project footer 可见布局 smoke，但完整产品 WebView 流程仍需单独验证。
 
 ## 任务计划浮窗
 

@@ -3,10 +3,11 @@
 import { Button } from "@/components/ui/button";
 
 export type ProjectRecoveryKind =
-  "api" | "agent" | "project" | "binding" | "migration" | "recovery" | "e2b";
+  "api" | "agent" | "project" | "binding" | "recovery" | "e2b";
 
 export type ProjectRecoveryActionProps = {
   readonly kind: ProjectRecoveryKind;
+  readonly compact?: boolean | undefined;
   readonly onRetryApi?: (() => void) | undefined;
   readonly onRetryAgent?: (() => void) | undefined;
   readonly onRelink?: (() => void) | undefined;
@@ -23,13 +24,13 @@ const COPY: Readonly<
     message: "工作区绑定已变化，请刷新项目后重新选择。",
     action: "刷新项目",
   },
-  migration: { message: "历史对话正在迁移，当前仅可查看。" },
   recovery: { message: "当前连接需要恢复后才能继续。" },
   e2b: { message: "当前执行环境尚未接通，暂不能发送。" },
 };
 
 export function ProjectRecoveryAction({
   kind,
+  compact = false,
   onRetryApi,
   onRetryAgent,
   onRelink,
@@ -46,6 +47,14 @@ export function ProjectRecoveryAction({
           : kind === "binding"
             ? onReloadProject
             : undefined;
+
+  if (compact) {
+    return action && copy.action ? (
+      <Button type="button" size="sm" variant="outline" onClick={action}>
+        {copy.action}
+      </Button>
+    ) : null;
+  }
 
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">

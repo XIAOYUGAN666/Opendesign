@@ -23,6 +23,7 @@ describe("ConversationHeader", () => {
     });
     mockUseAuiState.mockImplementation((selector) =>
       selector({
+        thread: { isEmpty: false },
         threads: {
           mainThreadId: "thread-1",
           threadItems: [{ id: "thread-1", title: "结构设计审查" }],
@@ -51,16 +52,30 @@ describe("ConversationHeader", () => {
     ).toHaveAttribute("aria-pressed", "false");
   });
 
-  test("uses the new-conversation title before the runtime is ready", () => {
+  test("does not render a header for an empty thread", () => {
+    mockUseAuiState.mockImplementation((selector) =>
+      selector({
+        thread: { isEmpty: true },
+        threads: {
+          mainThreadId: "thread-1",
+          threadItems: [{ id: "thread-1", title: "新对话…" }],
+        },
+      }),
+    );
+
+    render(<ConversationHeader />);
+
+    expect(screen.queryByRole("banner")).not.toBeInTheDocument();
+  });
+
+  test("does not render a header before the runtime is ready", () => {
     mockUseOptionalAgentServerRuntime.mockReturnValue({
       state: { phase: "loading" },
     });
 
     render(<ConversationHeader />);
 
-    expect(
-      screen.getByRole("heading", { name: "新对话…" }),
-    ).toBeInTheDocument();
+    expect(screen.queryByRole("banner")).not.toBeInTheDocument();
     expect(mockUseAuiState).not.toHaveBeenCalled();
   });
 });

@@ -5,25 +5,26 @@ import ConversationLayout from "@/app/(chat)/(conversation)/layout";
 jest.mock("@assistant-ui/react", () => ({
   useAuiState: (selector: (state: unknown) => unknown) =>
     selector({
+      thread: { isEmpty: true },
       threads: { mainThreadId: "thread-1", threadItems: [] },
     }),
 }));
 
 jest.mock("@/components/MyAssistant", () => ({
-  useOptionalAgentServerRuntime: () => undefined,
+  useOptionalAgentServerRuntime: () => ({ state: { phase: "ready" } }),
 }));
 
 describe("Conversation route layout", () => {
-  test("provides a full-height conversation region and header", () => {
+  test("provides a full-height conversation region without an empty-thread header", () => {
     render(
       <ConversationLayout>
         <div>Conversation child</div>
       </ConversationLayout>,
     );
 
-    expect(screen.getByRole("region", { name: "对话区域" })).toContainElement(
-      screen.getByRole("heading", { name: "新对话…" }),
-    );
+    expect(
+      screen.getByRole("region", { name: "对话区域" }),
+    ).not.toContainElement(screen.queryByRole("banner"));
     expect(screen.getByText("Conversation child")).toBeInTheDocument();
   });
 });

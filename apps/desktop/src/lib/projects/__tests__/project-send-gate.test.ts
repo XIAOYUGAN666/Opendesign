@@ -43,11 +43,6 @@ const readyAgent = {
 
 describe("evaluateProjectSendGate", () => {
   test.each([
-    [
-      "migrationState",
-      { migrationState: "pending" as const },
-      "MIGRATION_IN_PROGRESS",
-    ],
     ["recovery", { recoveryRequired: true }, "RECOVERY_REQUIRED"],
     [
       "api",

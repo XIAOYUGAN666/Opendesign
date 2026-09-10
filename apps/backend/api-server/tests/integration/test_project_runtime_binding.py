@@ -49,7 +49,7 @@ def _headers(token: str) -> dict[str, str]:
     return {"authorization": f"Bearer {token}"}
 
 
-def test_agent_internal_system_project_and_runtime_binding_contract(
+def test_agent_internal_runtime_binding_contract(
     postgres_url: str,
     tmp_path: Path,
 ) -> None:
@@ -58,57 +58,19 @@ def test_agent_internal_system_project_and_runtime_binding_contract(
     app = create_app(_settings(postgres_url, tmp_path))
 
     with TestClient(app) as client:
-        first = client.put(
-            "/api/internal/v1/projects/legacy-default",
-            headers=_headers(AGENT_TOKEN),
-            json={"displayName": "OpenDesign", "workspaceKind": "managed"},
-        )
-        second = client.put(
-            "/api/internal/v1/projects/legacy-default",
-            headers=_headers(AGENT_TOKEN),
-            json={"displayName": "OpenDesign", "workspaceKind": "managed"},
-        )
-
-        assert first.status_code == 200
-        assert second.status_code == 200
-        assert first.json()["id"] == second.json()["id"]
-        assert first.json()["systemKey"] == "legacy-default"
-        assert first.json()["primaryWorkspace"]["bindingVersion"] == 1
-
-        from sqlalchemy import create_engine, text
-
-        engine = create_engine(postgres_url)
-        try:
-            with engine.connect() as connection:
-                root = connection.execute(
-                    text(
-                        "SELECT canonical_root_private FROM workspace_bindings WHERE project_id = :project_id"
-                    ),
-                    {"project_id": first.json()["id"]},
-                ).scalar_one()
-            assert Path(root).is_dir()
-        finally:
-            engine.dispose()
-
-        ordinary = client.post(
+        created = client.post(
             "/api/v1/projects",
             headers=_headers(PUBLIC_TOKEN),
-            json={"kind": "managed", "name": "OpenDesign"},
+            json={"kind": "managed", "name": "Runtime binding project"},
         )
-        assert ordinary.status_code == 201
-        catalog = client.get(
-            "/api/v1/projects?includeArchived=true",
-            headers=_headers(PUBLIC_TOKEN),
-        )
-        assert catalog.status_code == 200
-        assert [project["name"] for project in catalog.json()] == [
-            "OpenDesign（默认）",
-            "OpenDesign",
-        ]
+        assert created.status_code == 201
+        assert created.json()["systemKey"] is None
 
-        project_id = first.json()["id"]
+        project_id = created.json()["id"]
+        binding_version = created.json()["primaryWorkspace"]["bindingVersion"]
         binding = client.get(
-            f"/api/internal/v1/projects/{project_id}/runtime-binding?bindingVersion=1",
+            f"/api/internal/v1/projects/{project_id}/runtime-binding"
+            f"?bindingVersion={binding_version}",
             headers=_headers(AGENT_TOKEN),
         )
         assert binding.status_code == 200, binding.text
@@ -121,18 +83,43 @@ def test_agent_internal_system_project_and_runtime_binding_contract(
         }
         assert binding.json() == {
             "projectId": project_id,
-            "workspaceBindingVersion": 1,
+            "workspaceBindingVersion": binding_version,
             "projectStatus": "active",
             "bindingAvailability": "available",
             "syncPolicyVersion": 1,
         }
 
         stale = client.get(
-            f"/api/internal/v1/projects/{project_id}/runtime-binding?bindingVersion=2",
+            f"/api/internal/v1/projects/{project_id}/runtime-binding"
+            f"?bindingVersion={binding_version + 1}",
             headers=_headers(AGENT_TOKEN),
         )
         assert stale.status_code == 409
         assert stale.json()["error"]["category"] == "WORKSPACE_BINDING_CHANGED"
+
+        assert (
+            client.get(
+                f"/api/internal/v1/projects/{project_id}/runtime-binding"
+                f"?bindingVersion={binding_version}",
+                headers=_headers(PUBLIC_TOKEN),
+            ).status_code
+            == 403
+        )
+        assert (
+            client.get(
+                f"/api/internal/v1/projects/{project_id}/runtime-binding"
+                f"?bindingVersion={binding_version}",
+                headers=_headers(TAURI_TOKEN),
+            ).status_code
+            == 403
+        )
+        assert (
+            client.get(
+                f"/api/internal/v1/projects/{project_id}/runtime-binding"
+                f"?bindingVersion={binding_version}",
+            ).status_code
+            == 401
+        )
 
         archived = client.patch(
             f"/api/v1/projects/{project_id}",
@@ -141,35 +128,12 @@ def test_agent_internal_system_project_and_runtime_binding_contract(
         )
         assert archived.status_code == 200
         archived_binding = client.get(
-            f"/api/internal/v1/projects/{project_id}/runtime-binding?bindingVersion=1",
+            f"/api/internal/v1/projects/{project_id}/runtime-binding"
+            f"?bindingVersion={binding_version}",
             headers=_headers(AGENT_TOKEN),
         )
         assert archived_binding.status_code == 409
         assert archived_binding.json()["error"]["category"] == "PROJECT_ARCHIVED"
-
-        assert (
-            client.put(
-                "/api/internal/v1/projects/legacy-default",
-                headers=_headers(PUBLIC_TOKEN),
-                json={"displayName": "OpenDesign", "workspaceKind": "managed"},
-            ).status_code
-            == 403
-        )
-        assert (
-            client.put(
-                "/api/internal/v1/projects/legacy-default",
-                headers=_headers(TAURI_TOKEN),
-                json={"displayName": "OpenDesign", "workspaceKind": "managed"},
-            ).status_code
-            == 403
-        )
-        assert (
-            client.put(
-                "/api/internal/v1/projects/legacy-default",
-                json={"displayName": "OpenDesign", "workspaceKind": "managed"},
-            ).status_code
-            == 401
-        )
 
         openapi = client.get("/openapi.json")
         assert openapi.status_code == 200

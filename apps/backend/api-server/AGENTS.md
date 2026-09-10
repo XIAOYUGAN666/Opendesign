@@ -7,7 +7,7 @@
 - 本项目单独维护 Python 3.12.10、`pyproject.toml`、`uv.lock`、`.venv`、environment、PostgreSQL database、migration 与 tests；不 import Agent Server 或 MCP Provider package，也不与它们共享 runtime 或 lock。
 - 依赖方向固定为 `interfaces -> modules -> infrastructure`。HTTP route 保持薄；Project service 是 transaction、binding、intent、relink 与 archive invariant 的唯一 owner。
 - PostgreSQL 是唯一数据库。开发使用 operator-managed local PostgreSQL 18；integration test 在同一实例上创建并删除唯一命名的空临时 database，绝不迁移或写入 `opendesign`。不得引入 SQLite、in-memory repository 或 mock success path。
-- public principal 仅可访问 public Project API；Tauri internal principal 仅用于 internal folder-intent API；Agent internal principal 仅用于 Agent runtime-binding validation 和 system-project migration API。三个 token 由 Tauri 每次 app lifetime 生成，不落盘、不进日志；internal token 不进入 WebView、IPC DTO、OpenAPI 或 error。
+- public principal 仅可访问 public Project API；Tauri internal principal 仅用于 internal folder-intent API；Agent internal principal 仅用于 Agent runtime-binding validation。三个 token 由 Tauri 每次 app lifetime 生成，不落盘、不进日志；internal token 不进入 WebView、IPC DTO、OpenAPI 或 error。
 - canonical root、root key、selected raw path、token、database URL、child command/environment 不得进入 public response、OpenAPI、event、log、exception 或 snapshot。公开 workspace 展示仅使用安全 display data。
 - Tauri 负责 api-server lifecycle 和 native picker。api-server 不拥有 Tauri state；Agent Server 不读取 Project、Workspace 或原始路径，只能在 Tauri 成功启动后取得经过验证的 API URL。
 

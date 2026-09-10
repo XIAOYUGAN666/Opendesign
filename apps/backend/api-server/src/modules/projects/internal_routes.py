@@ -11,11 +11,8 @@ from src.infrastructure.auth.principals import (
     require_tauri_principal,
 )
 from src.interfaces.api.dependencies import get_project_service
-from src.modules.projects.enums import ProjectKind
 from src.modules.projects.schemas import (
-    ProjectView,
     RuntimeBindingView,
-    SystemProjectEnsure,
     WorkspaceFolderIntentCreate,
     WorkspaceFolderIntentSummary,
 )
@@ -34,28 +31,10 @@ async def create_workspace_folder_intent(
     return await service.create_workspace_intent(request.selected_path)
 
 
-system_project_router = APIRouter(prefix="/projects", include_in_schema=False)
+agent_project_router = APIRouter(prefix="/projects", include_in_schema=False)
 
 
-@system_project_router.put(
-    "/legacy-default", response_model=ProjectView, status_code=status.HTTP_200_OK
-)
-async def ensure_legacy_default_project(
-    request: SystemProjectEnsure,
-    service: Annotated[ProjectService, Depends(get_project_service)],
-    principal: Annotated[Principal, Depends(require_agent_principal)],
-) -> ProjectView:
-    del principal
-    if request.workspace_kind is not ProjectKind.MANAGED:
-        raise ValueError("legacy-default requires a managed workspace")
-    return await service.ensure_system_project(
-        system_key="legacy-default",
-        display_name=request.display_name,
-        workspace_kind=request.workspace_kind,
-    )
-
-
-@system_project_router.get("/{project_id}/runtime-binding", response_model=RuntimeBindingView)
+@agent_project_router.get("/{project_id}/runtime-binding", response_model=RuntimeBindingView)
 async def get_runtime_binding(
     project_id: UUID,
     service: Annotated[ProjectService, Depends(get_project_service)],

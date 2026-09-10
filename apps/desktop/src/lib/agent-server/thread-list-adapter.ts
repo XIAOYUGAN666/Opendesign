@@ -184,12 +184,6 @@ function toRemoteThreadMetadata(thread: Thread): RemoteThreadMetadata {
   if (binding) {
     custom.projectId = binding.projectId;
     custom.workspaceBindingVersion = binding.workspaceBindingVersion;
-  } else {
-    custom.migrationState = "pending";
-  }
-
-  if (getMetadataValue(thread, "migration_state") === "pending") {
-    custom.migrationState = "pending";
   }
 
   return {

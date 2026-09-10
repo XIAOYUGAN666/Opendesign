@@ -80,7 +80,7 @@ const gate: ProjectSendGateResult = {
 describe("ProjectPreflightBar", () => {
   beforeEach(() => window.localStorage.clear());
 
-  test("keeps the project picker and visible reason on an empty thread", () => {
+  test("keeps the project picker compact when sending is unavailable", () => {
     const onSelect = jest.fn();
     const onCreateProject = jest.fn();
     render(
@@ -94,16 +94,14 @@ describe("ProjectPreflightBar", () => {
     );
 
     expect(screen.getByTestId("project-preflight-bar")).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "结构项目" }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("执行环境尚未接通");
-    fireEvent.click(screen.getByRole("button", { name: "结构项目" }));
+    expect(screen.getByRole("combobox", { name: "结构项目" })).toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("combobox", { name: "结构项目" }));
     fireEvent.click(screen.getByRole("option", { name: /结构项目/ }));
     expect(onSelect).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByRole("button", { name: "结构项目" }));
-    fireEvent.click(screen.getByRole("option", { name: "新建项目" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "结构项目" }));
+    fireEvent.click(screen.getByRole("button", { name: "新建项目" }));
     expect(onCreateProject).toHaveBeenCalledTimes(1);
   });
 });

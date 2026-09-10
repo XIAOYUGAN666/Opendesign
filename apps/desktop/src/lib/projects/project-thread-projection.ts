@@ -13,11 +13,8 @@ export type ProjectThreadItem = {
   readonly isRunning?: boolean;
 };
 
-export type ProjectThreadGroupKind = "project" | "legacy" | "unavailable";
-
 export type ProjectThreadGroup = {
   readonly key: string;
-  readonly kind: ProjectThreadGroupKind;
   readonly label: string;
   readonly project: ProjectSummary | null;
   readonly threads: readonly ProjectThreadItem[];
@@ -47,23 +44,8 @@ function projectIdOf(thread: ProjectThreadItem): string | undefined {
   return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
-function systemProjectLabel(
-  project: ProjectSummary,
-  projects: readonly ProjectSummary[],
-): string {
-  if (project.systemKey !== "legacy-default") return project.name;
-  const ordinaryProjectHasSameName = projects.some(
-    (candidate) =>
-      candidate.id !== project.id &&
-      candidate.systemKey !== "legacy-default" &&
-      candidate.name === project.name,
-  );
-  return ordinaryProjectHasSameName ? "OpenDesign（默认）" : "OpenDesign";
-}
-
 function makeGroup(
   key: string,
-  kind: ProjectThreadGroupKind,
   label: string,
   project: ProjectSummary | null,
   threads: readonly ProjectThreadItem[],
@@ -78,7 +60,6 @@ function makeGroup(
       : threads.slice(0, PROJECT_THREAD_PREVIEW_LIMIT);
   return {
     key,
-    kind,
     label,
     project,
     threads: [...threads],
@@ -106,25 +87,6 @@ export function projectThreadProjection({
   const archivedThreads = threadItems
     .filter((thread) => thread.status === "archived")
     .map((thread) => thread);
-  const threadsByProject = new Map<string, ProjectThreadItem[]>();
-  const legacyThreads: ProjectThreadItem[] = [];
-  const unavailableThreads: ProjectThreadItem[] = [];
-
-  for (const thread of activeThreads) {
-    const projectId = projectIdOf(thread);
-    if (!projectId) {
-      legacyThreads.push(thread);
-      continue;
-    }
-    if (!projectById.has(projectId)) {
-      unavailableThreads.push(thread);
-      continue;
-    }
-    const group = threadsByProject.get(projectId) ?? [];
-    group.push(thread);
-    threadsByProject.set(projectId, group);
-  }
-
   const activeThread = threadItems.find(
     (thread) => thread.id === activeThreadId,
   );
@@ -134,55 +96,23 @@ export function projectThreadProjection({
   const activeGroups = projects.map((project) =>
     makeGroup(
       `project:${project.id}`,
-      "project",
-      systemProjectLabel(project, projects),
+      project.name,
       project,
-      threadsByProject.get(project.id) ?? [],
+      activeThreads.filter((thread) => projectIdOf(thread) === project.id),
       expandedProjectIds.has(project.id),
       fullyExpandedProjectIds.has(project.id),
       false,
     ),
   );
 
-  if (legacyThreads.length > 0) {
-    activeGroups.push(
-      makeGroup(
-        "legacy-migration",
-        "legacy",
-        "正在迁移",
-        null,
-        legacyThreads,
-        true,
-        true,
-        true,
-      ),
-    );
-  }
-  if (unavailableThreads.length > 0) {
-    activeGroups.push(
-      makeGroup(
-        "project-unavailable",
-        "unavailable",
-        "项目不可用",
-        null,
-        unavailableThreads,
-        true,
-        true,
-        true,
-      ),
-    );
-  }
-
   return {
     activeGroups,
     archivedThreads,
     activeThreadGroupKey:
       activeThread && activeThread.status !== "archived"
-        ? activeThreadProjectId
-          ? projectById.has(activeThreadProjectId)
-            ? `project:${activeThreadProjectId}`
-            : "project-unavailable"
-          : "legacy-migration"
+        ? activeThreadProjectId && projectById.has(activeThreadProjectId)
+          ? `project:${activeThreadProjectId}`
+          : null
         : null,
   };
 }

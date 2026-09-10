@@ -25,7 +25,6 @@ export type CreateProjectDialogProps = {
     name: string;
   }) => Promise<ProjectSummary>;
   readonly onCreateLinked: (request: {
-    name: string;
     folderIntentId: string;
   }) => Promise<ProjectSummary>;
   readonly projectToRelink?: ProjectSummary | null;
@@ -102,11 +101,11 @@ export function CreateProjectDialog({
     event.preventDefault();
     if (submitting) return;
     const trimmedName = name.trim();
-    if (!isRelinking && !trimmedName) {
+    if (!isRelinking && !selectedFolder && !trimmedName) {
       setError("请输入项目名称。");
       return;
     }
-    if (!isRelinking && trimmedName.length > 80) {
+    if (!isRelinking && !selectedFolder && trimmedName.length > 80) {
       setError("项目名称不能超过 80 个字符。");
       return;
     }
@@ -129,7 +128,6 @@ export function CreateProjectDialog({
         });
       } else if (selectedFolder) {
         project = await onCreateLinked({
-          name: trimmedName,
           folderIntentId: selectedFolder.id,
         });
       } else {
@@ -182,7 +180,7 @@ export function CreateProjectDialog({
             <p className="text-sm text-muted-foreground">
               {projectToRelink.name}
             </p>
-          ) : (
+          ) : selectedFolder ? null : (
             <label className="grid gap-2" htmlFor="project-name">
               <span className="sr-only">项目名称</span>
               <span className="flex h-10 items-center rounded-xl border border-input bg-background px-3 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">

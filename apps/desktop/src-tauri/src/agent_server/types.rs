@@ -17,15 +17,6 @@ impl fmt::Debug for AgentUiAccessToken {
 }
 
 #[derive(Clone, PartialEq, Eq)]
-pub(crate) struct AgentMigrationToken(String);
-
-impl fmt::Debug for AgentMigrationToken {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("AgentMigrationToken([REDACTED])")
-    }
-}
-
-#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct AgentServerApiToken(String);
 
 impl fmt::Debug for AgentServerApiToken {
@@ -37,20 +28,15 @@ impl fmt::Debug for AgentServerApiToken {
 #[derive(Clone, Debug)]
 pub(crate) struct AgentServerCredentials {
     pub ui_token: AgentUiAccessToken,
-    pub migration_token: AgentMigrationToken,
 }
 
 impl AgentServerCredentials {
     pub(crate) fn generate() -> Result<Self, AgentServerInternalError> {
         let mut ui = [0_u8; 32];
-        let mut migration = [0_u8; 32];
         getrandom::fill(&mut ui)
-            .map_err(|error| AgentServerInternalError::TokenGeneration(error.to_string()))?;
-        getrandom::fill(&mut migration)
             .map_err(|error| AgentServerInternalError::TokenGeneration(error.to_string()))?;
         Ok(Self {
             ui_token: AgentUiAccessToken(encode_lower_hex(&ui)),
-            migration_token: AgentMigrationToken(encode_lower_hex(&migration)),
         })
     }
 
@@ -65,7 +51,6 @@ impl AgentServerCredentials {
             api_server_agent_token,
             agent_server_url: format!("http://{AGENT_SERVER_HOST}:{port}"),
             ui_token: self.ui_token.clone(),
-            migration_token: self.migration_token.clone(),
         }
     }
 }
@@ -85,7 +70,6 @@ impl AgentServerStartContext {
             api_server_agent_token: None,
             credentials: AgentServerCredentials {
                 ui_token: AgentUiAccessToken::from_secret("test-ui-access-token"),
-                migration_token: AgentMigrationToken::from_secret("test-migration-access-token"),
             },
         }
     }
@@ -105,7 +89,6 @@ pub(crate) struct AgentServerLaunchConfig {
     pub api_server_agent_token: Option<AgentServerApiToken>,
     pub agent_server_url: String,
     pub ui_token: AgentUiAccessToken,
-    pub migration_token: AgentMigrationToken,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -144,17 +127,6 @@ impl AgentServerApiToken {
 impl From<crate::api_server::AgentInternalApiToken> for AgentServerApiToken {
     fn from(value: crate::api_server::AgentInternalApiToken) -> Self {
         Self(value.secret().to_string())
-    }
-}
-
-impl AgentMigrationToken {
-    #[cfg(test)]
-    pub(crate) fn from_secret(value: impl Into<String>) -> Self {
-        Self(value.into())
-    }
-
-    pub(crate) fn secret(&self) -> &str {
-        &self.0
     }
 }
 
@@ -281,18 +253,12 @@ mod tests {
     use super::{AgentServerConnection, AgentServerCredentials};
 
     #[test]
-    fn credentials_generate_distinct_ui_and_migration_values() {
+    fn credentials_generate_a_redacted_ui_value() {
         let credentials = AgentServerCredentials::generate().expect("generate credentials");
         assert_eq!(credentials.ui_token.secret().len(), 64);
-        assert_eq!(credentials.migration_token.secret().len(), 64);
-        assert_ne!(
-            credentials.ui_token.secret(),
-            credentials.migration_token.secret()
-        );
 
         let debug = format!("{credentials:?}");
         assert!(!debug.contains(credentials.ui_token.secret()));
-        assert!(!debug.contains(credentials.migration_token.secret()));
         assert!(debug.contains("[REDACTED]"));
     }
 
@@ -305,7 +271,6 @@ mod tests {
         );
         let serialized = serde_json::to_string(&connection).expect("serialize connection");
         assert!(serialized.contains(credentials.ui_token.secret()));
-        assert!(!serialized.contains(credentials.migration_token.secret()));
         assert!(!serialized.contains("migrationToken"));
         assert!(!serialized.contains("apiServerAgentToken"));
     }

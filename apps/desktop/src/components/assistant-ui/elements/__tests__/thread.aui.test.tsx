@@ -138,13 +138,13 @@ describe("Thread generic composition", () => {
     };
   });
 
-  test("renders the empty-state slot after the editable composer", () => {
+  test("renders the project footer below the empty-thread composer only", () => {
     const view = render(
       <Thread
         components={{
           Welcome: () => <div data-testid="welcome">欢迎</div>,
-          EmptyStateAfterComposer: () => (
-            <div data-testid="after-composer">项目预检</div>
+          ComposerFooter: () => (
+            <div data-testid="composer-footer">项目选择</div>
           ),
         }}
       />,
@@ -152,13 +152,14 @@ describe("Thread generic composition", () => {
 
     const welcome = screen.getByTestId("welcome");
     const input = screen.getByRole("textbox", { name: "消息输入框" });
-    const afterComposer = screen.getByTestId("after-composer");
+    const composerFooter = screen.getByTestId("composer-footer");
     expect(welcome.compareDocumentPosition(input)).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
-    expect(input.compareDocumentPosition(afterComposer)).toBe(
+    expect(input.compareDocumentPosition(composerFooter)).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
+    expect(composerFooter.closest(".aui-composer-root")).not.toBeInTheDocument();
 
     mockState = {
       ...mockState,
@@ -167,13 +168,16 @@ describe("Thread generic composition", () => {
     view.rerender(
       <Thread
         components={{
-          EmptyStateAfterComposer: () => (
-            <div data-testid="after-composer">项目预检</div>
+          ComposerFooter: () => (
+            <div data-testid="composer-footer">项目选择</div>
           ),
         }}
       />,
     );
-    expect(screen.queryByTestId("after-composer")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("composer-footer")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("textbox", { name: "消息输入框" }),
+    ).toBeInTheDocument();
   });
 
   test("keeps the disabled send reason out of the composer layout", () => {

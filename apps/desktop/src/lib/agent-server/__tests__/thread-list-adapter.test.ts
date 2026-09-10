@@ -235,7 +235,7 @@ describe("RemoteThreadListAdapter", () => {
     });
   });
 
-  it("maps bound, migration-pending, and explicitly pending metadata to custom fields", async () => {
+  it("maps valid Project bindings to custom fields", async () => {
     const threadApi = {
       create: jest.fn(),
       get: jest.fn(),
@@ -246,13 +246,6 @@ describe("RemoteThreadListAdapter", () => {
           graph_id: "agent",
           project_id: TEST_PROJECT_ID,
           workspace_binding_version: 3,
-        }),
-        makeThread("legacy", "2026-01-02T00:00:00.000Z"),
-        makeThread("pending", "2026-01-01T00:00:00.000Z", {
-          graph_id: "agent",
-          project_id: TEST_PROJECT_ID,
-          workspace_binding_version: 3,
-          migration_state: "pending",
         }),
       ]),
     };
@@ -271,18 +264,6 @@ describe("RemoteThreadListAdapter", () => {
           custom: {
             projectId: TEST_PROJECT_ID,
             workspaceBindingVersion: 3,
-          },
-        },
-        {
-          remoteId: "legacy",
-          custom: { migrationState: "pending" },
-        },
-        {
-          remoteId: "pending",
-          custom: {
-            projectId: TEST_PROJECT_ID,
-            workspaceBindingVersion: 3,
-            migrationState: "pending",
           },
         },
       ],

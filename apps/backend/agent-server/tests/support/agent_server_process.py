@@ -240,7 +240,6 @@ class TestAgentServer:
     internal_token: str
     ui_token: str
     control_token: str
-    migration_token: str
     output_stream: BinaryIO = field(repr=False)
     owned_processes: tuple[_OwnedProcess, ...] = field(default_factory=tuple)
     _stopped: bool = field(default=False, init=False, repr=False)
@@ -344,7 +343,6 @@ def running_agent_server(
     internal_token = secrets.token_urlsafe(32)
     ui_token = secrets.token_urlsafe(32)
     control_token = secrets.token_urlsafe(32)
-    migration_token = secrets.token_urlsafe(32)
     creation_flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
     environment = {
         **os.environ,
@@ -354,7 +352,6 @@ def running_agent_server(
         "PHASE0_CONTROL_TOKEN": control_token,
         "PHASE0_AGENT_SERVER_URL": f"http://127.0.0.1:{port}",
         "AGENT_SERVER_UI_TOKEN": ui_token,
-        "AGENT_SERVER_MIGRATION_TOKEN": migration_token,
         "AGENT_SERVER_URL": f"http://127.0.0.1:{port}",
         **dict(extra_env or {}),
     }
@@ -391,7 +388,6 @@ def running_agent_server(
         internal_token=internal_token,
         ui_token=ui_token,
         control_token=control_token,
-        migration_token=migration_token,
         output_stream=output_stream,
     )
     try:
