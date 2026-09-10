@@ -10,13 +10,14 @@ test.describe("project preflight", () => {
     const send = page.getByRole("button", { name: "发送消息" });
     await expect(composer).toBeVisible();
     await expect(send).toBeDisabled();
+    await expect(send).toHaveAccessibleDescription("发送前请选择一个项目。");
     await expect(
       page
         .getByTestId("project-preflight-bar")
         .getByText("发送前请选择一个项目。", { exact: true }),
-    ).toBeVisible();
+    ).toHaveCount(0);
 
-    const picker = page.getByRole("button", { name: "选择项目" });
+    const picker = page.getByRole("combobox", { name: "选择项目" });
     await picker.click();
     await expect(page.getByPlaceholder("搜索项目")).toBeVisible();
     await page.waitForTimeout(2_500);
@@ -27,13 +28,13 @@ test.describe("project preflight", () => {
       .click();
     const selectedPicker = page
       .getByTestId("project-preflight-bar")
-      .getByRole("button", { name: "浏览器项目" });
+      .getByRole("combobox", { name: "浏览器项目" });
     await expect(selectedPicker).toBeVisible();
     await composer.fill("项目选择后可发送");
     await expect(send).toBeEnabled();
 
     await selectedPicker.click();
-    await page.getByRole("option", { name: "新建项目" }).click();
+    await page.getByRole("button", { name: "新建项目" }).click();
     await expect(page.getByRole("heading", { name: "创建项目" })).toBeVisible();
     await page.evaluate(() =>
       window.history.replaceState({}, "", "/?e2ePicker=cancel"),
@@ -47,9 +48,9 @@ test.describe("project preflight", () => {
     page,
   }) => {
     await page.goto("/");
-    const picker = page.getByRole("button", { name: "选择项目" });
+    const picker = page.getByRole("combobox", { name: "选择项目" });
     await picker.click();
-    await page.getByRole("option", { name: "新建项目" }).click();
+    await page.getByRole("button", { name: "新建项目" }).click();
     await expect(page.getByRole("heading", { name: "创建项目" })).toBeVisible();
     await page.getByLabel("项目名称").fill("新建浏览器项目");
     await page.getByRole("button", { name: "创建项目" }).click();
@@ -57,7 +58,7 @@ test.describe("project preflight", () => {
     await expect(
       page
         .getByTestId("project-preflight-bar")
-        .getByRole("button", { name: "新建浏览器项目" }),
+        .getByRole("combobox", { name: "新建浏览器项目" }),
     ).toBeVisible();
     await page
       .getByRole("textbox", { name: "消息输入框" })

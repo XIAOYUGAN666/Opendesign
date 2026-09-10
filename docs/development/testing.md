@@ -29,9 +29,9 @@ pnpm run test:e2e:browser
 
 ### Phase 2 Project/Thread 路径
 
-`tests/e2e/project-preflight.spec.ts` 和对应 Jest tests 覆盖 managed/linked Project create、native folder intent 的安全摘要、cancel/duplicate-root/relink、empty-Thread preflight、New 清空 draft selection、不可用/迁移/busy 的中文 Send disabled reason，以及按 Project 分组的同一 Thread store。`thread-list-adapter` tests 还验证稳定 UUID、不可变 `project_id`/`workspace_binding_version` metadata、stable retry 的远端重读和 mismatch rejection。
+`tests/e2e/project-preflight.spec.ts` 和对应 Jest tests 覆盖 managed/linked Project create、native folder intent 的安全摘要、cancel/duplicate-root/relink、empty-Thread preflight、New 清空 draft selection、不可用/busy 的中文 Send disabled reason、Project Combobox 超过两秒仍保持展开、选中项保持原序，以及按 Project 分组的同一 Thread store。`thread-list-adapter` tests 还验证稳定 UUID、不可变 `project_id`/`workspace_binding_version` metadata、stable retry 的远端重读和 mismatch rejection。
 
-这些测试中的 browser fixture 只注入 deterministic Agent readiness；生产代码默认 `E2B_UNAVAILABLE`，不能由 fixture 或 WebView 输入开启真实 run。原生 picker 的 raw path、API internal/agent credential 和 migration credential 不进入 WebView、Thread metadata 或日志。
+这些测试中的 browser fixture 只注入 deterministic Agent readiness；生产代码默认 `E2B_UNAVAILABLE`，不能由 fixture 或 WebView 输入开启真实 run。原生 picker 的 raw path 与 API internal/agent credential 不进入 WebView、Thread metadata 或日志。
 
 ## Agent Server
 
@@ -131,10 +131,11 @@ git diff --check
 
 ## Phase 2 fresh verification（2026-09-10）
 
-- PostgreSQL：operator-managed container `postgres_opendesign` 在 `127.0.0.1:5432` 运行；`alembic upgrade head` 成功，服务器版本为 PostgreSQL 18.6；formal `opendesign` database 只保留 1 个 `legacy-default` system Project，自动化测试未创建业务 smoke Project。
+- PostgreSQL：operator-managed container `postgres_opendesign` 在 `127.0.0.1:5432` 运行；`alembic upgrade head` 成功，服务器版本为 PostgreSQL 18.6；自动化测试未创建业务 smoke Project。
 - API Server：`uv run --frozen pytest tests/integration -q` 为 `11 passed`；`uv run --frozen pytest -q` 为 `55 passed`；Ruff format/check、mypy（36 source files）和 `uv lock --check` 均通过。
 - Agent Server：完整 `uv run python -m pytest -q` 为 `296 passed, 12 skipped`；Windows process-tree focused regression 为 `4 passed`。此前父进程提前退出的收集竞态已修复；没有把 skipped live E2B 当成通过。
 - Tauri：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`（Rust library `28 passed, 1 ignored`，integration targets 通过）和 `cargo check` 均通过；`pnpm tauri build --no-bundle` 生成 `src-tauri/target/release/OpenDesign.exe`。Windows child environment 显式启用 Python UTF-8 mode，以消除中文 locale 下读取 Agent UTF-8 resource 的启动失败。
 - Desktop：`pnpm run typecheck`、`pnpm test`（`42 suites, 159 tests passed`）、全量 `pnpm run lint`、`pnpm run format:check`、`pnpm run build` 与 `pnpm run test:e2e:browser`（`3 passed`）通过。移除暂不考虑的 public-resource 用例后，标准 `pnpm run test:e2e` 共运行 14 条，为 `13 passed, 1 failed`；唯一失败是未被 Phase 2 修改的既有 model-selector 重复文本断言。
-- 真实 Tauri dev 已观察到 Next、API child、Agent child 按顺序 ready，Agent custom auth 加载，startup migration 对 `legacy-default` 返回成功且持续获得 migration status 200。Gate 12 的原生 picker secrecy、可见 create/link/New/sidebar/relink/disabled-Send 操作、直接 forged run 和重启幂等性尚未取得 operator 的可见交互结果，因此标记 `UNVERIFIED`，不宣称 Phase 2 全量 `GO`。
+- 真实 Tauri dev 已观察到 Next、API child、Agent child 按顺序 ready，且 Agent custom auth 加载。Gate 12 的原生 picker secrecy、可见 create/link/New/sidebar/relink/disabled-Send 操作、直接 forged run 和重启幂等性尚未取得 operator 的可见交互结果，因此标记 `UNVERIFIED`，不宣称 Phase 2 全量 `GO`。
 - 后续 Tauri MCP 可见性复核确认 `ProjectPreflightBar` 只嵌入初始空 Thread 的白色 Composer 下方，作为不带边框和阴影的低强调承托层；对话开始后不再显示该 footer。选择 linked Project `新建文件夹` 后显示“本地关联”，不可操作状态不再输出可见文字，Send 仍通过无障碍说明提供当前执行环境不可发送的原因。linked create 不再要求额外项目名称，managed create 仍要求项目名称。全量 `pnpm run format:check` 仅因未改动的 `src/AGENTS.md` 报格式问题，受影响文件的 Prettier 检查通过。该复核不替代 Gate 12 对 native picker secrecy、完整 create/link/relink 持久化、重启幂等、直接 forged run 和真实 send 的验证。
+- Project Combobox 与一次性 Thread Project 迁移清理复核：Desktop `pnpm run typecheck`、`pnpm run build`、全量 Jest（41 suites / 156 tests）及受影响文件 ESLint/Prettier 通过；全量 ESLint 两分多钟无输出后中断，未取得结论。Agent full 为 `296 passed, 11 skipped`；API full 为 `44 passed, 10 skipped`，PostgreSQL integration 因本轮未提供 shell-only `API_SERVER_TEST_ADMIN_URL` 而跳过；Tauri fmt、Clippy、test（library `24 passed, 1 ignored`，integration targets 通过）与 check 通过。真实浏览器验证弹层等待 3 秒仍展开，滚动区 `clientHeight=144`、`scrollHeight=196`、`overflow-y=auto`，选中第 4 项后仍保持 index 3，Escape 关闭且无页面错误。

@@ -50,8 +50,7 @@ Agent Server ── standard MCP ──> Provider
 
 Phase 2 的已接受边界（实现仍以本页所链接的当前代码和测试为准）已经落到当前
 source：api-server 为 Agent Server 提供 `agent-internal` runtime-binding validation，
-Agent Server 通过官方 Auth 保护 Project-bound Thread metadata 和 migration route，
-Tauri 只在两个 child ready 后触发一次 migration，Desktop 只投影同一个
+Agent Server 通过官方 Auth 保护 Project-bound Thread metadata，Desktop 只投影同一个
 assistant-ui Thread store。Project catalog、native folder intent、preflight、relink、
 按 Project 分组的 Thread sidebar 和稳定 metadata retry 已由 Desktop 接入。Phase 2
 的 run admission 固定返回 `E2B_UNAVAILABLE`；E2B、snapshot、lease、changeset 仍未实现。
@@ -59,12 +58,12 @@ assistant-ui Thread store。Project catalog、native folder intent、preflight�
 ## 状态与错误边界
 
 - assistant-ui/React：message、composer、attachment 和 run presentation。
-- Agent Server/LangGraph：thread、run、checkpoint、Runtime Context、model call、tool registry、interrupt/resume，以及服务端 Project binding、migration 和 run admission。
+- Agent Server/LangGraph：thread、run、checkpoint、Runtime Context、model call、tool registry、interrupt/resume，以及服务端 Project binding 和 run admission。
 - Tauri：开发态 Agent/API child process、readiness、port、原生 folder picker、内部 cleanup 与退出清理。
 - api-server：Project/Workspace binding/intent 的 business transaction、PostgreSQL state、principal validation 与安全 API error。
 - Provider：工程软件 session、tool contract、adapter state 与真实软件 error。
 
-错误由实际 owner 表达并转换为安全边界 DTO。不得泄露 secret、raw command、environment value、control token 或不必要 local path；timeout、disconnect 或 unknown result 后向 owner 重新查询。Tauri app lifetime 只在内存中生成 API public、Tauri internal、API agent、Agent UI 和 Agent migration 五类 token；仅 API public 与 Agent UI token 可经受控 connection DTO 到达 WebView，其余 token 与 raw workspace path 留在 trusted boundary。
+错误由实际 owner 表达并转换为安全边界 DTO。不得泄露 secret、raw command、environment value、control token 或不必要 local path；timeout、disconnect 或 unknown result 后向 owner 重新查询。Tauri app lifetime 只在内存中生成 API public、Tauri internal、API agent 和 Agent UI 四类 token；仅 API public 与 Agent UI token 可经受控 connection DTO 到达 WebView，其余 token 与 raw workspace path 留在 trusted boundary。
 
 ## 当前 MCP 链
 

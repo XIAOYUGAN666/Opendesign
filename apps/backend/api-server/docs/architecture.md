@@ -4,7 +4,7 @@
 
 ## 职责和边界
 
-api-server 是独立的本地 FastAPI business API。它拥有 Project catalog、受限的 managed/linked WorkspaceBinding，以及短期、单次消费的 WorkspaceFolderIntent；Phase 2 另外提供 Agent 专用的 runtime-binding validation 和 system `legacy-default` ensure route。它使用 PostgreSQL 保存业务状态；canonical local root 只存在于私有列和受限内部 service。
+api-server 是独立的本地 FastAPI business API。它拥有 Project catalog、受限的 managed/linked WorkspaceBinding，以及短期、单次消费的 WorkspaceFolderIntent；Phase 2 另外提供 Agent 专用的 runtime-binding validation。它使用 PostgreSQL 保存业务状态；canonical local root 只存在于私有列和受限内部 service。
 
 Project service 是所有 Project、binding 与 intent 业务不变量和 transaction 的 owner。route 只处理 HTTP 输入/输出，CRUD 不承担跨步骤业务规则。公开 HTTP schema 只返回安全 display data；Tauri 通过 internal API 发送原生 picker 所选的 raw path，且 raw path 不回到 WebView。
 
@@ -19,12 +19,12 @@ interfaces -> modules -> infrastructure
 ```
 
 - `interfaces` 组合 FastAPI application、lifespan、middleware 与 route aggregator，不承载业务规则。
-- `modules/projects` 拥有 Project aggregate 的 schemas、models、CRUD、service、public routes 与 internal routes；internal routes 仅服务 Tauri folder intent、Agent runtime binding 和 system project migration。
+- `modules/projects` 拥有 Project aggregate 的 schemas、models、CRUD、service、public routes 与 internal routes；internal routes 仅服务 Tauri folder intent 和 Agent runtime binding。
 - `infrastructure` 提供 settings、principal authentication、logging、SQLAlchemy session、migration health 与 database integration；它不依赖具体 Project rule。
 
 ## Phase 1/2 边界
 
-本阶段实现 managed/linked create、catalog/detail、rename/sort/archive、folder intent、atomic relink、Agent runtime binding validation 和 `legacy-default` system project ensure。它不实现 WorkspaceSnapshot、WorkspaceRunLease、WorkspaceChangeSet、apply journal、E2B production access、user/account/RBAC、admin、cache、rate limit 或 task worker。这些仍是目标架构中的后续能力，必须以新的计划、当前代码和可执行验证为依据。
+本阶段实现 managed/linked create、catalog/detail、rename/sort/archive、folder intent、atomic relink 和 Agent runtime binding validation。它不实现 WorkspaceSnapshot、WorkspaceRunLease、WorkspaceChangeSet、apply journal、E2B production access、user/account/RBAC、admin、cache、rate limit 或 task worker。这些仍是目标架构中的后续能力，必须以新的计划、当前代码和可执行验证为依据。
 
 ## Database operation
 

@@ -1,12 +1,12 @@
 # Tauri Core 工程规范
 
-状态：已接受的目标工程规范；现有代码未满足的部分属于迁移约束。
+状态：已接受的目标工程规范；现有代码未满足的部分属于演进约束。
 
 最后复核：2026-09-10
 
 ## 作用域与职责
 
-本文适用于 <code>apps/desktop/src-tauri/**</code>。Tauri Core 当前是 Windows local host，负责 window/local permission、开发态 Agent Server 与 Phase 1/2 api-server 的固定 start/readiness/port/process-tree/exit cleanup、启动后的 Thread Project migration trigger，以及 Rust-only native folder picker → API internal intent。当前不写 MCP config、不管理 Provider process，也不持有 Provider control token。
+本文适用于 <code>apps/desktop/src-tauri/**</code>。Tauri Core 当前是 Windows local host，负责 window/local permission、开发态 Agent Server 与 Phase 1/2 api-server 的固定 start/readiness/port/process-tree/exit cleanup，以及 Rust-only native folder picker → API internal intent。当前不写 MCP config、不管理 Provider process，也不持有 Provider control token。
 
 它不拥有 model reasoning、tool execution、Agent orchestration、business rule、LangGraph state 或 MCP tool schema。React 不得经 Tauri 获得 general shell/process execution。
 
@@ -72,7 +72,7 @@ src-tauri/
 ## Process lifecycle
 
 - Agent Server 与 api-server 都有明确 prerequisite、start transition、readiness probe、port allocation、30 秒 deadline、内部 cleanup、process-tree reaping 与 bounded exit cleanup。
-- `Builder::setup` 在每个 Tauri application process lifetime 中先异步启动 API，再在 API ready 后给 Agent child 注入唯一允许的 `API_SERVER_URL`；API failure 不阻止 Agent start，但不会触发依赖 API 的 migration。两个 child ready 后由受保护的 migration principal 触发一次 idempotent Thread Project metadata migration。managed lifecycle state 持有各自 child、实际 loopback URL 与 in-flight completion，直到 application exit 先清理 Agent、再清理 API。React mount/refresh 不负责启动。
+- `Builder::setup` 在每个 Tauri application process lifetime 中先异步启动 API，再在 API ready 后给 Agent child 注入唯一允许的 `API_SERVER_URL`；API failure 不阻止 Agent start。managed lifecycle state 持有各自 child、实际 loopback URL 与 in-flight completion，直到 application exit 先清理 Agent、再清理 API。React mount/refresh 不负责启动。
 - 页面只可调用 `retry_agent_server`、`get_agent_server_status`、`retry_api_server`、`get_api_server_status` 和 `pick_workspace_folder`；retry 是各自独立的用户明确操作。没有公开 stop/restart/log command，也不自动 restart。
 - setup/retry/readiness/exit 结果未知时不 blind retry；先查询真实 process/health state。
 - 只允许启动 audited directory 中固定 program、fixed/validated cwd 和 validated argument。
@@ -101,7 +101,7 @@ src-tauri/
 - custom command 在 permissions/ 声明最小 scope，并由 capability 显式授予；build.rs/AppManifest 维护可调用 command list。
 - capability 只授权 Webview → Rust；Rust lifecycle 仍校验固定 command、loopback address、ownership 与 state precondition。
 - remote URL 不获得 local IPC permission。
-- API credential、token、Provider environment 与 log-redaction rule 由专门 security adapter 管理，不写 source、tauri.conf.json、ordinary config、IPC error 或 log。Tauri 每次 app lifetime 生成五类 memory-only token：API public token（Frontend Project API）、Tauri internal token（folder intent）、API agent token（Agent runtime binding）、Agent UI token（Thread UI）和 Agent migration token（legacy migration）。只有 API public token 和 Agent UI token 可通过受控 connection DTO 到达 WebView；其余 token 不可序列化，native picker result 不可携带 raw path。
+- API credential、token、Provider environment 与 log-redaction rule 由专门 security adapter 管理，不写 source、tauri.conf.json、ordinary config、IPC error 或 log。Tauri 每次 app lifetime 生成四类 memory-only token：API public token（Frontend Project API）、Tauri internal token（folder intent）、API agent token（Agent runtime binding）和 Agent UI token（Thread UI）。只有 API public token 和 Agent UI token 可通过受控 connection DTO 到达 WebView；其余 token 不可序列化，native picker result 不可携带 raw path。
 
 ## Configuration
 

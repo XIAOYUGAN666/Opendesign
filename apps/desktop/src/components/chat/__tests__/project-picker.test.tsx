@@ -7,11 +7,13 @@ const mockComboboxContext = createContext<{
   open: boolean;
   setOpen: (open: boolean) => void;
   items: readonly unknown[];
+  selectedValue: unknown;
   onValueChange: (value: unknown) => void;
 }>({
   open: false,
   setOpen: () => undefined,
   items: [],
+  selectedValue: null,
   onValueChange: () => undefined,
 });
 type MockChangeDetails = {
@@ -31,12 +33,14 @@ jest.mock("@base-ui/react/combobox", () => {
     onOpenChange,
     onValueChange,
     items,
+    value,
     children,
   }: {
     open: boolean;
     onOpenChange: (open: boolean, details: MockChangeDetails) => void;
     onValueChange: (value: unknown) => void;
     items: readonly unknown[];
+    value: unknown;
     children: React.ReactNode;
   }) => {
     comboboxOnOpenChange = onOpenChange;
@@ -47,7 +51,7 @@ jest.mock("@base-ui/react/combobox", () => {
       });
     return (
       <mockComboboxContext.Provider
-        value={{ open, setOpen, items, onValueChange }}
+        value={{ open, setOpen, items, selectedValue: value, onValueChange }}
       >
         {children}
       </mockComboboxContext.Provider>
@@ -69,7 +73,9 @@ jest.mock("@base-ui/react/combobox", () => {
       },
     });
   };
-  const Portal = ({ children }: { children: React.ReactNode }) => <>{children}</>;
+  const Portal = ({ children }: { children: React.ReactNode }) => (
+    <>{children}</>
+  );
   const Positioner = ({ children }: { children: React.ReactNode }) => (
     <>{children}</>
   );
@@ -78,18 +84,22 @@ jest.mock("@base-ui/react/combobox", () => {
     return open ? <div>{children}</div> : null;
   };
   const Input = (props: React.ComponentProps<"input">) => <input {...props} />;
-  const Empty = ({ children }: { children: React.ReactNode }) => null;
+  const Empty = () => null;
   const List = ({ children }: { children: React.ReactNode }) => {
     const { items } = useContext(mockComboboxContext);
     return (
       <div>
         {typeof children === "function"
-          ? items.map((item) => (children as (item: unknown) => React.ReactNode)(item))
+          ? items.map((item) =>
+              (children as (item: unknown) => React.ReactNode)(item),
+            )
           : children}
       </div>
     );
   };
-  const Group = ({ children }: { children: React.ReactNode }) => <div>{children}</div>;
+  const Group = ({ children }: { children: React.ReactNode }) => (
+    <div>{children}</div>
+  );
   const GroupLabel = ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
   );
@@ -102,11 +112,12 @@ jest.mock("@base-ui/react/combobox", () => {
     disabled?: boolean;
     children: React.ReactNode;
   }) => {
-    const { onValueChange } = useContext(mockComboboxContext);
+    const { onValueChange, selectedValue } = useContext(mockComboboxContext);
     return (
       <button
         type="button"
         role="option"
+        aria-selected={selectedValue === value}
         disabled={disabled}
         onClick={() => onValueChange(value)}
       >
@@ -235,18 +246,12 @@ describe("ProjectPicker", () => {
   });
 
   test("keeps the selected project in its original list position", () => {
-    const first = project(
-      "11111111-1111-4111-8111-111111111111",
-      "第一个项目",
-    );
+    const first = project("11111111-1111-4111-8111-111111111111", "第一个项目");
     const selected = project(
       "22222222-2222-4222-8222-222222222222",
       "原位选中项目",
     );
-    const third = project(
-      "33333333-3333-4333-8333-333333333333",
-      "第三个项目",
-    );
+    const third = project("33333333-3333-4333-8333-333333333333", "第三个项目");
     render(
       <ProjectPicker
         projects={[first, selected, third]}

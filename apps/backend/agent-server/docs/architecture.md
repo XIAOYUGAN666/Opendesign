@@ -22,9 +22,9 @@ Runtime conversation boundary 采用官方 `@assistant-ui/react-langchain` 的 `
 
 ## Phase 2 Project-bound Thread
 
-`app/projects/thread_binding.py` 定义 `project_id` 与 `workspace_binding_version` 的严格 metadata contract。`app/security/auth.py` 在官方 Auth hook 中区分 UI 与 migration principal：UI 只能搜索、读取、更新已绑定且经 api-server 重新校验为 active/available 的 Thread；Project 与 binding version 不可重指派；migration principal 只能写这两个绑定字段和唯一 migration Store namespace。Agent 通过 `agent-internal` API route 验证 Project runtime binding，不直接访问 Project database 或 workspace path。
+`app/projects/thread_binding.py` 定义 `project_id` 与 `workspace_binding_version` 的严格 metadata contract。`app/security/auth.py` 在官方 Auth hook 中要求 UI 只能创建、搜索、读取和更新已绑定且经 api-server 重新校验为 active/available 的 Thread；Project 与 binding version 不可重指派。Agent 通过 `agent-internal` API route 验证 Project runtime binding，不直接访问 Project database 或 workspace path。
 
-`app/migrations/thread_project_bindings.py` 在 API、Agent ready 后由 Tauri 触发，使用 checkpoint-safe 的 cursor/status Store 扫描缺少 Project metadata 的 legacy `graph_id=agent` Threads，保证写入 binding 时保留原 metadata、title、archive、message 和 checkpoint，并支持安全重试与幂等重跑。任何 UI `create_run`/run 请求在 Phase 2 都由 server-side admission 返回 `E2B_UNAVAILABLE`；deterministic fixture 的 readiness 注入不改变 production default。
+任何 UI `create_run`/run 请求在 Phase 2 都由 server-side admission 返回 `E2B_UNAVAILABLE`；deterministic fixture 的 readiness 注入不改变 production default。
 
 ## Todo 状态
 
@@ -52,4 +52,4 @@ uv run python -m pytest -q tests/agent tests/test_langgraph_config.py tests/sett
 uv run python -m pytest -q
 ```
 
-集成 persistence test 位于 `tests/integration/test_agent_server_persistence.py`。它验证 Agent Server thread/message/todos persistence across restart；Project binding、Auth、migration、E2B admission 与 Desktop/Tauri 限制见仓库 [测试](../../../../docs/development/testing.md)。
+集成 persistence test 位于 `tests/integration/test_agent_server_persistence.py`。它验证 Agent Server thread/message/todos persistence across restart；Project binding、Auth、E2B admission 与 Desktop/Tauri 限制见仓库 [测试](../../../../docs/development/testing.md)。

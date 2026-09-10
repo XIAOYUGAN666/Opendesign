@@ -253,10 +253,7 @@ class ProjectService:
 
         async with self._session_factory() as session:
             result = await session.execute(statement)
-            return [
-                self._to_view(project, binding)
-                for project, binding in result.tuples()
-            ]
+            return [self._to_view(project, binding) for project, binding in result.tuples()]
 
     async def get(self, project_id: UUID) -> ProjectView:
         return await self.refresh_availability(project_id)

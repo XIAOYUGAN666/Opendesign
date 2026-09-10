@@ -1,53 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import React, { createContext, useContext } from "react";
 
 import { ProjectPreflightBar } from "@/components/chat/project-preflight-bar";
 import type { ProjectSendGateResult } from "@/lib/projects/project-send-gate";
-
-const mockPopoverContext = createContext<{
-  open: boolean;
-  setOpen: (open: boolean) => void;
-}>({ open: false, setOpen: () => undefined });
-type MockTriggerElement = React.ReactElement<{
-  children?: React.ReactNode;
-  onClick?: React.MouseEventHandler<HTMLButtonElement>;
-}>;
-
-jest.mock("@/components/ui/popover", () => ({
-  Popover: ({
-    open,
-    onOpenChange,
-    children,
-  }: {
-    open: boolean;
-    onOpenChange: (open: boolean) => void;
-    children: React.ReactNode;
-  }) => (
-    <mockPopoverContext.Provider value={{ open, setOpen: onOpenChange }}>
-      {children}
-    </mockPopoverContext.Provider>
-  ),
-  PopoverTrigger: ({
-    render: trigger,
-    children,
-  }: {
-    render: MockTriggerElement;
-    children: React.ReactNode;
-  }) => {
-    const { setOpen } = useContext(mockPopoverContext);
-    return React.cloneElement(trigger, {
-      children,
-      onClick: (event: React.MouseEvent<HTMLButtonElement>) => {
-        trigger.props.onClick?.(event);
-        setOpen(true);
-      },
-    });
-  },
-  PopoverContent: ({ children }: { children: React.ReactNode }) => {
-    const { open } = useContext(mockPopoverContext);
-    return open ? <div>{children}</div> : null;
-  },
-}));
 
 const project = {
   id: "11111111-1111-4111-8111-111111111111",
@@ -78,8 +32,6 @@ const gate: ProjectSendGateResult = {
 };
 
 describe("ProjectPreflightBar", () => {
-  beforeEach(() => window.localStorage.clear());
-
   test("keeps the project picker compact when sending is unavailable", () => {
     const onSelect = jest.fn();
     const onCreateProject = jest.fn();
@@ -94,7 +46,9 @@ describe("ProjectPreflightBar", () => {
     );
 
     expect(screen.getByTestId("project-preflight-bar")).toBeInTheDocument();
-    expect(screen.getByRole("combobox", { name: "结构项目" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("combobox", { name: "结构项目" }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("combobox", { name: "结构项目" }));
     fireEvent.click(screen.getByRole("option", { name: /结构项目/ }));

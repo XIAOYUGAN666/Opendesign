@@ -271,7 +271,6 @@ mod tests {
         );
         let serialized = serde_json::to_string(&connection).expect("serialize connection");
         assert!(serialized.contains(credentials.ui_token.secret()));
-        assert!(!serialized.contains("migrationToken"));
         assert!(!serialized.contains("apiServerAgentToken"));
     }
 }

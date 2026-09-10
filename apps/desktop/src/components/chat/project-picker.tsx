@@ -23,8 +23,7 @@ function projectStatusLabel(project: ProjectSummary): string | undefined {
 
 function isProjectSelectable(project: ProjectSummary): boolean {
   return (
-    project.status === "active" &&
-    project.primaryWorkspace.status === "active"
+    project.status === "active" && project.primaryWorkspace.status === "active"
   );
 }
 

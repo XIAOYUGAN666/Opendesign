@@ -3,10 +3,7 @@ import {
   type ProjectThreadItem,
 } from "@/lib/projects/project-thread-projection";
 
-function makeProject(
-  id: string,
-  name: string,
-) {
+function makeProject(id: string, name: string) {
   return {
     id,
     systemKey: null,
