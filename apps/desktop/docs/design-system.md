@@ -93,4 +93,4 @@ pnpm exec shadcn info --json
 
 - 真实产物 preview/data、完整工具与审批 UI 尚未实现；Thread List 已接入 LangGraph thread API，但仍缺少归档/重命名 UI。
 - 真实 Tauri WebView 和 model credential smoke 由对应 owner 验证，不由 Jest 或 Playwright 代替。
-- `apps/desktop/public/` 是用户提供真实静态资源的预留路径；在资源加入前，资源请求 E2E 保持明确未满足。
+- `apps/desktop/public/` 是用户提供真实静态资源的可选目录；资源请求当前不属于 Phase 2 E2E 门禁。

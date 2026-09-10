@@ -90,6 +90,7 @@ export type ThreadGroupPart = MessagePrimitive.GroupedParts.GroupPart;
 export type ThreadComponents = {
   AssistantMessage?: ComponentType | undefined;
   Welcome?: ComponentType | undefined;
+  EmptyStateAfterComposer?: ComponentType | undefined;
   ToolFallback?: ToolCallMessagePartComponent | undefined;
   ToolGroup?:
     | ComponentType<PropsWithChildren<{ group: ThreadGroupPart }>>
@@ -103,6 +104,7 @@ export type ThreadProps = {
   components?: ThreadComponents | undefined;
   autoFocus?: boolean | undefined;
   modelSelection?: ComposerModelSelectionState | undefined;
+  sendDisabledReason?: string | undefined;
 };
 
 type AgentModelId =
@@ -215,6 +217,7 @@ export const Thread: FC<ThreadProps> = ({
   components = EMPTY_COMPONENTS,
   autoFocus = true,
   modelSelection,
+  sendDisabledReason,
 }) => {
   const isEmpty = useAuiState((s) => s.thread.isEmpty);
 
@@ -224,6 +227,7 @@ export const Thread: FC<ThreadProps> = ({
         isEmpty={isEmpty}
         autoFocus={autoFocus}
         modelSelection={modelSelection}
+        sendDisabledReason={sendDisabledReason}
       />
     </ThreadComponentsContext.Provider>
   );
@@ -233,12 +237,17 @@ const ThreadRoot: FC<{
   isEmpty: boolean;
   autoFocus: boolean;
   modelSelection?: ComposerModelSelectionState;
+  sendDisabledReason?: string;
 }> = ({
   isEmpty,
   autoFocus,
   modelSelection,
+  sendDisabledReason,
 }) => {
-  const { Welcome = ThreadWelcome } = useContext(ThreadComponentsContext);
+  const {
+    Welcome = ThreadWelcome,
+    EmptyStateAfterComposer: EmptyStateAfterComposerComponent,
+  } = useContext(ThreadComponentsContext);
 
   return (
     <ThreadPrimitive.Root
@@ -288,14 +297,25 @@ const ThreadRoot: FC<{
             <AuiIf condition={(s) => s.thread.isEmpty}>
               <EmptyState className="mx-auto w-full min-w-(--composer-min-width) max-w-(--composer-max-width)">
                 <Welcome />
-                <Composer autoFocus={autoFocus} modelSelection={modelSelection} />
+                <Composer
+                  autoFocus={autoFocus}
+                  modelSelection={modelSelection}
+                  sendDisabledReason={sendDisabledReason}
+                />
+                {EmptyStateAfterComposerComponent ? (
+                  <EmptyStateAfterComposerComponent />
+                ) : null}
               </EmptyState>
             </AuiIf>
             <AuiIf condition={(s) => !s.thread.isEmpty}>
               <>
                 <ThreadViewportControl />
                 <ThreadFollowupSuggestions />
-                <Composer autoFocus={autoFocus} modelSelection={modelSelection} />
+                <Composer
+                  autoFocus={autoFocus}
+                  modelSelection={modelSelection}
+                  sendDisabledReason={sendDisabledReason}
+                />
               </>
             </AuiIf>
           </ThreadPrimitive.ViewportFooter>
@@ -350,7 +370,8 @@ const ThreadWelcome: FC = () => {
 const Composer: FC<{
   autoFocus: boolean;
   modelSelection?: ComposerModelSelectionState;
-}> = ({ autoFocus, modelSelection }) => {
+  sendDisabledReason?: string;
+}> = ({ autoFocus, modelSelection, sendDisabledReason }) => {
   return (
     <ComposerPrimitive.Root
       className={cn(
@@ -371,7 +392,10 @@ const Composer: FC<{
           enterKeyHint="send"
           aria-label="消息输入框"
         />
-        <ComposerAction modelSelection={modelSelection} />
+        <ComposerAction
+          modelSelection={modelSelection}
+          sendDisabledReason={sendDisabledReason}
+        />
       </ComposerPrimitive.AttachmentDropzone>
     </ComposerPrimitive.Root>
   );
@@ -379,7 +403,8 @@ const Composer: FC<{
 
 const ComposerAction: FC<{
   modelSelection?: ComposerModelSelectionState;
-}> = ({ modelSelection }) => {
+  sendDisabledReason?: string;
+}> = ({ modelSelection, sendDisabledReason }) => {
   return (
     <div className="aui-composer-action-wrapper relative flex items-center justify-between">
       <AuiIf condition={(s) => s.thread.capabilities.attachments}>
@@ -418,6 +443,10 @@ const ComposerAction: FC<{
         <AuiIf condition={(s) => !s.thread.isRunning}>
           <ComposerPrimitive.Send
             aria-label="发送消息"
+            aria-describedby={
+              sendDisabledReason ? "composer-send-disabled-reason" : undefined
+            }
+            disabled={Boolean(sendDisabledReason)}
             className={cn(
               inkButton,
               "grid size-8 place-items-center rounded-full",
@@ -438,6 +467,14 @@ const ComposerAction: FC<{
           </ComposerPrimitive.Cancel>
         </AuiIf>
       </div>
+      {sendDisabledReason ? (
+        <span
+          id="composer-send-disabled-reason"
+          className="sr-only"
+        >
+          {sendDisabledReason}
+        </span>
+      ) : null}
     </div>
   );
 };

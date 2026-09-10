@@ -43,6 +43,7 @@ function parseBrowserConnection(
     return parseAgentServerConnection({
       agentServerUrl,
       assistantId: "agent",
+      uiAccessToken: "browser-development-access-token",
     });
   } catch {
     throw browserDevelopmentUnavailable;
@@ -162,7 +163,7 @@ export function createBrowserAgentServerLifecycleClient(
       apiKey: null,
       timeoutMs: BROWSER_AGENT_SERVER_READINESS_TIMEOUT_MS,
     });
-  const fetchImpl = options.fetchImpl ?? globalThis.fetch;
+  const fetchImpl = options.fetchImpl ?? globalThis.fetch.bind(globalThis);
 
   const probe = () => probeBrowserAgentServer(connection, client, fetchImpl);
 

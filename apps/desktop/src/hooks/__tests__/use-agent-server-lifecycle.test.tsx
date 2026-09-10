@@ -12,6 +12,7 @@ import { useAgentServerLifecycle } from "@/hooks/use-agent-server-lifecycle";
 const connection: AgentServerConnection = {
   agentServerUrl: "http://127.0.0.1:8123",
   assistantId: "agent",
+  uiAccessToken: "agent-ui-access-token",
 };
 
 function deferred<T>() {

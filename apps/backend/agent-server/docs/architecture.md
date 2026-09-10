@@ -1,6 +1,6 @@
 # Agent Server 架构
 
-最后核实：2026-09-07
+最后核实：2026-09-10
 
 作用域：`apps/backend/agent-server`。本文只记录当前 Agent Server 的 LangGraph 实现；目标系统形态见仓库级 [目标架构](../../../../docs/architecture/target-architecture.md)。
 
@@ -19,6 +19,12 @@ Agent Server 不安装、启动或监管 MCP Provider，不拥有 Desktop UI 或
 thread、message、run、checkpoint 的权威 state 由 LangGraph Agent Server runtime 管理，Frontend 只经 `@langchain/langgraph-sdk`/HTTP 和 assistant-ui runtime 访问。集成测试实际启动标准 LangGraph CLI，在进程停止后用相同工作目录重新启动，并验证原 thread、user message 和 deterministic answer 仍存在；持久化目录是 server-owned `.langgraph_api`。Frontend 不复制该 state，也不将 message store 写进浏览器 storage。
 
 Runtime conversation boundary 采用官方 `@assistant-ui/react-langchain` 的 `useStreamRuntime`，由 assistant-ui 负责 thread/message/run presentation；Retry 后由 authoritative Agent Server state hydration 恢复，不自动重新提交用户消息。deterministic multi-chunk/fault/release 流程仅属于 E2E fixture，不是生产 graph 的 streaming protocol 改造。
+
+## Phase 2 Project-bound Thread
+
+`app/projects/thread_binding.py` 定义 `project_id` 与 `workspace_binding_version` 的严格 metadata contract。`app/security/auth.py` 在官方 Auth hook 中区分 UI 与 migration principal：UI 只能搜索、读取、更新已绑定且经 api-server 重新校验为 active/available 的 Thread；Project 与 binding version 不可重指派；migration principal 只能写这两个绑定字段和唯一 migration Store namespace。Agent 通过 `agent-internal` API route 验证 Project runtime binding，不直接访问 Project database 或 workspace path。
+
+`app/migrations/thread_project_bindings.py` 在 API、Agent ready 后由 Tauri 触发，使用 checkpoint-safe 的 cursor/status Store 扫描缺少 Project metadata 的 legacy `graph_id=agent` Threads，保证写入 binding 时保留原 metadata、title、archive、message 和 checkpoint，并支持安全重试与幂等重跑。任何 UI `create_run`/run 请求在 Phase 2 都由 server-side admission 返回 `E2B_UNAVAILABLE`；deterministic fixture 的 readiness 注入不改变 production default。
 
 ## Todo 状态
 
@@ -46,4 +52,4 @@ uv run python -m pytest -q tests/agent tests/test_langgraph_config.py tests/sett
 uv run python -m pytest -q
 ```
 
-集成 persistence test 位于 `tests/integration/test_agent_server_persistence.py`。它验证 Agent Server thread/message/todos persistence across restart；具体执行结果和 Desktop/Tauri 限制见仓库 [测试](../../../../docs/development/testing.md)。
+集成 persistence test 位于 `tests/integration/test_agent_server_persistence.py`。它验证 Agent Server thread/message/todos persistence across restart；Project binding、Auth、migration、E2B admission 与 Desktop/Tauri 限制见仓库 [测试](../../../../docs/development/testing.md)。

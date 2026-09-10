@@ -11,11 +11,16 @@ use tokio::{
     process::{Child, Command},
 };
 
-use super::{process_tree::ProcessTreeGuard, types::AgentServerInternalError, AgentServerFuture};
+use super::ApiServerEndpoint;
+use super::{
+    types::{AgentServerInternalError, AgentServerLaunchConfig},
+    AgentServerFuture,
+};
+use crate::process_tree::ProcessTreeGuard;
 
 const PREFLIGHT_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_LOG_PAYLOAD_BYTES: usize = 4096;
-const SENSITIVE_LOG_MARKERS: [&str; 8] = [
+const SENSITIVE_LOG_MARKERS: [&str; 13] = [
     "authorization",
     "bearer ",
     "api_key",
@@ -24,6 +29,11 @@ const SENSITIVE_LOG_MARKERS: [&str; 8] = [
     "password",
     "secret",
     "token",
+    "api_server_url",
+    "api_server_agent_token",
+    "agent_server_ui_token",
+    "agent_server_migration_token",
+    "agent_server_url",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,9 +41,13 @@ pub struct AgentServerCommand {
     pub program: &'static str,
     pub args: Vec<String>,
     pub cwd: PathBuf,
+    pub environment: Vec<(String, String)>,
 }
 
-pub fn development_agent_server_command(port: u16) -> AgentServerCommand {
+pub fn development_agent_server_command(
+    port: u16,
+    api_server_endpoint: Option<ApiServerEndpoint>,
+) -> AgentServerCommand {
     AgentServerCommand {
         program: "uv",
         args: [
@@ -52,6 +66,36 @@ pub fn development_agent_server_command(port: u16) -> AgentServerCommand {
         .map(str::to_string)
         .collect(),
         cwd: default_agent_server_cwd(),
+        environment: api_server_endpoint
+            .into_iter()
+            .map(|endpoint| ("API_SERVER_URL".to_string(), endpoint.as_str().to_string()))
+            .collect(),
+    }
+}
+
+fn development_agent_server_command_with_config(
+    port: u16,
+    config: &AgentServerLaunchConfig,
+) -> AgentServerCommand {
+    AgentServerCommand {
+        program: "uv",
+        args: [
+            "run",
+            "langgraph",
+            "dev",
+            "--config",
+            "langgraph.json",
+            "--no-browser",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            &port.to_string(),
+        ]
+        .into_iter()
+        .map(str::to_string)
+        .collect(),
+        cwd: default_agent_server_cwd(),
+        environment: agent_server_child_environment(config),
     }
 }
 
@@ -79,6 +123,7 @@ pub(crate) trait AgentServerLauncher: Send + Sync + 'static {
     fn spawn(
         &self,
         address: SocketAddr,
+        config: AgentServerLaunchConfig,
     ) -> AgentServerFuture<'_, Result<Box<dyn AgentServerChild>, AgentServerInternalError>>;
 }
 
@@ -95,8 +140,9 @@ impl AgentServerLauncher for DevelopmentAgentServerLauncher {
     fn spawn(
         &self,
         address: SocketAddr,
+        config: AgentServerLaunchConfig,
     ) -> AgentServerFuture<'_, Result<Box<dyn AgentServerChild>, AgentServerInternalError>> {
-        Box::pin(async move { spawn_development_child(address).await })
+        Box::pin(async move { spawn_development_child(address, config).await })
     }
 }
 
@@ -116,12 +162,15 @@ async fn validate_development_environment(
         ));
     }
 
-    let mut child = Command::new(uv_program)
+    let mut command = Command::new(uv_program);
+    command
         .arg("--version")
         .current_dir(project_dir)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stderr(Stdio::null());
+    install_reviewed_ambient_environment(&mut command, project_dir);
+    let mut child = command
         .spawn()
         .map_err(|_| AgentServerInternalError::DevelopmentEnvironment("uv is unavailable"))?;
 
@@ -205,8 +254,9 @@ impl AgentServerChild for ProductionChild {
 
 async fn spawn_development_child(
     address: SocketAddr,
+    config: AgentServerLaunchConfig,
 ) -> Result<Box<dyn AgentServerChild>, AgentServerInternalError> {
-    let command = development_agent_server_command(address.port());
+    let command = development_agent_server_command_with_config(address.port(), &config);
     let mut process = Command::new(command.program);
     process
         .args(&command.args)
@@ -214,6 +264,10 @@ async fn spawn_development_child(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    install_reviewed_ambient_environment(&mut process, &command.cwd);
+    for (key, value) in &command.environment {
+        process.env(key, value);
+    }
     configure_process_group(&mut process);
 
     let mut child = process.spawn().map_err(AgentServerInternalError::Spawn)?;
@@ -240,6 +294,44 @@ async fn spawn_development_child(
         pid,
         process_tree: Some(process_tree),
     }))
+}
+
+fn install_reviewed_ambient_environment(command: &mut Command, project_dir: &Path) {
+    command.env_clear();
+    for variable in ["SystemRoot", "PATH", "TEMP", "TMP"] {
+        if let Some(value) = std::env::var_os(variable) {
+            command.env(variable, value);
+        }
+    }
+    // LangGraph's UTF-8 resources must not inherit the Windows ANSI code page.
+    command.env("PYTHONUTF8", "1");
+    command.env("UV_CACHE_DIR", project_dir.join(".uv-cache"));
+}
+
+fn agent_server_child_environment(config: &AgentServerLaunchConfig) -> Vec<(String, String)> {
+    let mut environment = Vec::with_capacity(5);
+    if let Some(endpoint) = &config.api_server_endpoint {
+        environment.push(("API_SERVER_URL".to_string(), endpoint.as_str().to_string()));
+    }
+    if let Some(token) = &config.api_server_agent_token {
+        environment.push((
+            "API_SERVER_AGENT_TOKEN".to_string(),
+            token.secret().to_string(),
+        ));
+    }
+    environment.push((
+        "AGENT_SERVER_UI_TOKEN".to_string(),
+        config.ui_token.secret().to_string(),
+    ));
+    environment.push((
+        "AGENT_SERVER_MIGRATION_TOKEN".to_string(),
+        config.migration_token.secret().to_string(),
+    ));
+    environment.push((
+        "AGENT_SERVER_URL".to_string(),
+        config.agent_server_url.clone(),
+    ));
+    environment
 }
 
 fn spawn_terminal_log_reader<R>(reader: R, channel: &'static str)
@@ -333,6 +425,49 @@ pub fn sanitize_agent_server_log_line(channel: &str, line: &str) -> String {
         end -= 1;
     }
     format!("[agent-server][{channel}] {}", &line[..end])
+}
+
+#[cfg(test)]
+mod credential_scope_tests {
+    use super::agent_server_child_environment;
+    use crate::agent_server::types::{
+        AgentServerApiToken, AgentServerCredentials, AgentServerLaunchConfig, ApiServerEndpoint,
+    };
+
+    #[test]
+    fn child_environment_contains_only_the_scoped_agent_credentials() {
+        let credentials = AgentServerCredentials::generate().expect("generate credentials");
+        let endpoint = ApiServerEndpoint::parse("http://127.0.0.1:8124").expect("endpoint");
+        let config = AgentServerLaunchConfig {
+            api_server_endpoint: Some(endpoint),
+            api_server_agent_token: Some(AgentServerApiToken::from_secret("agent-api-token")),
+            agent_server_url: "http://127.0.0.1:8123".to_string(),
+            ui_token: credentials.ui_token.clone(),
+            migration_token: credentials.migration_token.clone(),
+        };
+        let environment = agent_server_child_environment(&config);
+        let keys: Vec<_> = environment.iter().map(|(key, _)| key.as_str()).collect();
+        assert_eq!(
+            keys,
+            vec![
+                "API_SERVER_URL",
+                "API_SERVER_AGENT_TOKEN",
+                "AGENT_SERVER_UI_TOKEN",
+                "AGENT_SERVER_MIGRATION_TOKEN",
+                "AGENT_SERVER_URL",
+            ]
+        );
+        assert_eq!(environment[1].1, "agent-api-token");
+        assert_eq!(environment[2].1, credentials.ui_token.secret());
+        assert_eq!(environment[3].1, credentials.migration_token.secret());
+        for (key, value) in environment {
+            let line = format!("{key}={value}");
+            assert_eq!(
+                super::sanitize_agent_server_log_line("stderr", &line),
+                "[agent-server][stderr] [REDACTED]"
+            );
+        }
+    }
 }
 
 #[cfg(windows)]

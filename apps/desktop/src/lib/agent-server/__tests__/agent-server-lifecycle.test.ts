@@ -21,6 +21,7 @@ const mockTauri = {
 const connection = {
   agentServerUrl: "http://127.0.0.1:2024",
   assistantId: "agent",
+  uiAccessToken: "agent-ui-access-token",
 };
 
 const publicError = {

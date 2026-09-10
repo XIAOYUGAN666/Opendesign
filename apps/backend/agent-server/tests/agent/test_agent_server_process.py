@@ -1,0 +1,135 @@
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+from tests.support.agent_server_process import run_owned_test_command
+
+
+def _child_spawning_script(pid_path: Path, *, sleep_seconds: float) -> str:
+    return (
+        "import pathlib, subprocess, sys, time; "
+        "child = subprocess.Popen([sys.executable, '-c', "
+        "'import time; time.sleep(60)']); "
+        f"pathlib.Path({str(pid_path)!r}).write_text(str(child.pid)); "
+        f"time.sleep({sleep_seconds!r})"
+    )
+
+
+def _wait_until_pid_is_gone(pid: int) -> None:
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        if os.name == "nt":
+            result = subprocess.run(
+                [
+                    "powershell.exe",
+                    "-NoProfile",
+                    "-Command",
+                    f"Get-CimInstance Win32_Process -Filter 'ProcessId = {pid}' | "
+                    "Select-Object -ExpandProperty ProcessId",
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            if not result.stdout.strip():
+                return
+        else:
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return
+        time.sleep(0.05)
+    raise AssertionError(f"Owned child process {pid} remained alive.")
+
+
+def test_owned_command_returns_a_successful_exit_code(tmp_path: Path) -> None:
+    pid_path = tmp_path / "child.pid"
+
+    exit_code = run_owned_test_command(
+        [sys.executable, "-c", _child_spawning_script(pid_path, sleep_seconds=2)],
+        cwd=tmp_path,
+        env={},
+        timeout=5,
+    )
+
+    assert exit_code == 0
+    _wait_until_pid_is_gone(int(pid_path.read_text(encoding="utf-8")))
+
+
+def test_owned_command_timeout_cleans_descendants(tmp_path: Path) -> None:
+    pid_path = tmp_path / "child.pid"
+
+    with pytest.raises(TimeoutError, match="timed out"):
+        run_owned_test_command(
+            [
+                sys.executable,
+                "-c",
+                _child_spawning_script(pid_path, sleep_seconds=60),
+            ],
+            cwd=tmp_path,
+            env={},
+            timeout=0.2,
+        )
+
+    _wait_until_pid_is_gone(int(pid_path.read_text(encoding="utf-8")))
+
+
+def test_owned_command_can_use_a_sanitized_environment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sentinel = "PHASE0_TEST_PARENT_ONLY"
+    monkeypatch.setenv(sentinel, "not-for-child")
+    environment = {
+        name: value for name, value in os.environ.items() if name != sentinel
+    }
+
+    exit_code = run_owned_test_command(
+        [
+            sys.executable,
+            "-c",
+            "import os, sys; sys.exit(0 if os.getenv('PHASE0_TEST_PARENT_ONLY') is None else 1)",
+        ],
+        cwd=tmp_path,
+        env=environment,
+        timeout=5,
+        inherit_environment=False,
+    )
+
+    assert exit_code == 0
+
+
+def test_owned_command_interrupt_cleans_descendants(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pid_path = tmp_path / "child.pid"
+    real_wait = subprocess.Popen.wait
+    interrupted = False
+
+    def interrupt_once(self: subprocess.Popen[bytes], timeout: float | None = None) -> int:
+        nonlocal interrupted
+        if not interrupted and timeout is not None:
+            interrupted = True
+            raise KeyboardInterrupt
+        return real_wait(self, timeout=timeout)
+
+    monkeypatch.setattr(subprocess.Popen, "wait", interrupt_once)
+
+    with pytest.raises(KeyboardInterrupt):
+        run_owned_test_command(
+            [
+                sys.executable,
+                "-c",
+                _child_spawning_script(pid_path, sleep_seconds=60),
+            ],
+            cwd=tmp_path,
+            env={},
+            timeout=5,
+        )
+
+    _wait_until_pid_is_gone(int(pid_path.read_text(encoding="utf-8")))

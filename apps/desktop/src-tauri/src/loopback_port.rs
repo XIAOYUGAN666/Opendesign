@@ -1,9 +1,7 @@
 use std::net::{Ipv4Addr, SocketAddr, TcpListener};
 
-use super::types::AgentServerInternalError;
-
-pub(crate) trait AgentServerPortAllocator: Send + Sync + 'static {
-    fn reserve(&self, preferred: Option<u16>) -> Result<ReservedPort, AgentServerInternalError>;
+pub(crate) trait PortAllocator: Send + Sync + 'static {
+    fn reserve(&self, preferred: Option<u16>) -> std::io::Result<ReservedPort>;
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -26,23 +24,19 @@ impl ReservedPort {
     }
 }
 
-impl AgentServerPortAllocator for LoopbackPortAllocator {
-    fn reserve(&self, preferred: Option<u16>) -> Result<ReservedPort, AgentServerInternalError> {
+impl PortAllocator for LoopbackPortAllocator {
+    fn reserve(&self, preferred: Option<u16>) -> std::io::Result<ReservedPort> {
         let listener = match preferred {
             Some(port) => match TcpListener::bind((Ipv4Addr::LOCALHOST, port)) {
                 Ok(listener) => listener,
                 Err(error) if error.kind() == std::io::ErrorKind::AddrInUse => {
-                    TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
-                        .map_err(AgentServerInternalError::PortAllocation)?
+                    TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?
                 }
-                Err(error) => return Err(AgentServerInternalError::PortAllocation(error)),
+                Err(error) => return Err(error),
             },
-            None => TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
-                .map_err(AgentServerInternalError::PortAllocation)?,
+            None => TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?,
         };
-        let address = listener
-            .local_addr()
-            .map_err(AgentServerInternalError::PortAllocation)?;
+        let address = listener.local_addr()?;
         Ok(ReservedPort { listener, address })
     }
 }
@@ -51,7 +45,7 @@ impl AgentServerPortAllocator for LoopbackPortAllocator {
 mod tests {
     use std::net::{Ipv4Addr, TcpListener};
 
-    use super::{AgentServerPortAllocator, LoopbackPortAllocator};
+    use super::{LoopbackPortAllocator, PortAllocator};
 
     #[test]
     fn uses_an_available_preferred_loopback_port() {

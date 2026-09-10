@@ -1,33 +1,28 @@
 "use client";
 
+import { ThreadListPrimitive } from "@assistant-ui/react";
+import { RefreshCw, SquarePen } from "lucide-react";
 import {
-  ThreadListItemPrimitive,
-  ThreadListPrimitive,
-} from "@assistant-ui/react";
-import {
-  FolderClosed,
-  FolderOpen,
-  MessageSquare,
-  RefreshCw,
-  SquarePen,
-} from "lucide-react";
-import { useSyncExternalStore } from "react";
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import {
   useAgentServerRuntime,
+  useProjectRuntime,
   useThreadListStatus,
 } from "@/components/MyAssistant";
+import { useProjectSelection } from "@/hooks/use-project-selection";
 import type { AgentServerLifecycleState } from "@/hooks/use-agent-server-lifecycle";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
 import {
   Sidebar,
   SidebarContent,
   SidebarGroup,
   SidebarGroupContent,
+  SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
@@ -35,39 +30,100 @@ import {
   SidebarMenuSkeleton,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
-const HISTORY_OPEN_STORAGE_KEY = "sidebar.history-open.v1";
-const historyOpenListeners = new Set<() => void>();
+import { useAuiState } from "@assistant-ui/react";
+import { ProjectThreadTree } from "@/components/chat/project-thread-tree";
+import { projectThreadProjection } from "@/lib/projects/project-thread-projection";
+const PROJECT_EXPANSION_STORAGE_KEY = "sidebar.project-expansion.v1";
+const PROJECT_FULL_EXPANSION_STORAGE_KEY = "sidebar.project-full-expansion.v1";
 const subscribeToHydration = () => () => undefined;
 const getClientHydrationSnapshot = () => true;
 const getServerHydrationSnapshot = () => false;
 
-function readHistoryOpenState() {
-  if (typeof window === "undefined") {
-    return true;
-  }
-
+function readProjectIds(storageKey: string): string[] {
+  if (typeof window === "undefined") return [];
   try {
-    return window.localStorage.getItem(HISTORY_OPEN_STORAGE_KEY) !== "false";
+    const parsed: unknown = JSON.parse(
+      window.localStorage.getItem(storageKey) ?? "[]",
+    );
+    return Array.isArray(parsed)
+      ? parsed.filter(
+          (projectId): projectId is string =>
+            typeof projectId === "string" && projectId.length > 0,
+        )
+      : [];
   } catch {
-    return true;
+    return [];
   }
 }
 
-function subscribeToHistoryOpenState(listener: () => void) {
-  historyOpenListeners.add(listener);
-  return () => historyOpenListeners.delete(listener);
+function writeProjectIds(storageKey: string, projectIds: readonly string[]) {
+  try {
+    window.localStorage.setItem(storageKey, JSON.stringify(projectIds));
+  } catch {
+    // Sidebar preferences are optional and never gate history.
+  }
 }
 
-function setHistoryOpenState(open: boolean) {
-  try {
-    window.localStorage.setItem(HISTORY_OPEN_STORAGE_KEY, String(open));
-  } catch {
-    // localStorage can be unavailable in restricted webviews.
-  }
-
-  for (const listener of historyOpenListeners) {
-    listener();
-  }
+function useProjectExpansion() {
+  const [expandedProjectIds, setExpandedProjectIds] = useState(() =>
+    readProjectIds(PROJECT_EXPANSION_STORAGE_KEY),
+  );
+  const [fullyExpandedProjectIds, setFullyExpandedProjectIds] = useState(() =>
+    readProjectIds(PROJECT_FULL_EXPANSION_STORAGE_KEY),
+  );
+  const expandedSet = useMemo(
+    () => new Set(expandedProjectIds),
+    [expandedProjectIds],
+  );
+  const fullyExpandedSet = useMemo(
+    () => new Set(fullyExpandedProjectIds),
+    [fullyExpandedProjectIds],
+  );
+  const open = useCallback((projectId: string) => {
+    setExpandedProjectIds((current) => {
+      if (current.includes(projectId)) return current;
+      const next = [...current, projectId];
+      writeProjectIds(PROJECT_EXPANSION_STORAGE_KEY, next);
+      return next;
+    });
+  }, []);
+  const toggle = useCallback((projectId: string) => {
+    setExpandedProjectIds((current) => {
+      const wasOpen = current.includes(projectId);
+      const next = wasOpen
+        ? current.filter((id) => id !== projectId)
+        : [...current, projectId];
+      writeProjectIds(PROJECT_EXPANSION_STORAGE_KEY, next);
+      if (wasOpen) {
+        setFullyExpandedProjectIds((currentFullyExpanded) => {
+          const nextFullyExpanded = currentFullyExpanded.filter(
+            (id) => id !== projectId,
+          );
+          if (nextFullyExpanded.length !== currentFullyExpanded.length) {
+            writeProjectIds(
+              PROJECT_FULL_EXPANSION_STORAGE_KEY,
+              nextFullyExpanded,
+            );
+          }
+          return nextFullyExpanded;
+        });
+      }
+      return next;
+    });
+  }, []);
+  const showAll = useCallback(
+    (projectId: string) => {
+      open(projectId);
+      setFullyExpandedProjectIds((current) => {
+        if (current.includes(projectId)) return current;
+        const next = [...current, projectId];
+        writeProjectIds(PROJECT_FULL_EXPANSION_STORAGE_KEY, next);
+        return next;
+      });
+    },
+    [open],
+  );
+  return { expandedSet, fullyExpandedSet, open, toggle, showAll };
 }
 
 export function AppSidebar() {
@@ -87,7 +143,7 @@ export function AppSidebar() {
       </SidebarHeader>
       <SidebarContent>
         <NewConversationGroup ready={isReady} />
-        <HistoryGroup phase={state.phase} />
+        <ProjectHistoryGroup phase={state.phase} />
       </SidebarContent>
     </Sidebar>
   );
@@ -99,13 +155,7 @@ function NewConversationGroup({ ready }: { ready: boolean }) {
       <SidebarMenu>
         <SidebarMenuItem>
           {ready ? (
-            <SidebarMenuButton
-              render={<ThreadListPrimitive.New />}
-              tooltip="新对话"
-            >
-              <SquarePen aria-hidden="true" />
-              <span>新对话</span>
-            </SidebarMenuButton>
+            <ReadyNewConversationButton />
           ) : (
             <SidebarMenuButton
               disabled
@@ -122,47 +172,37 @@ function NewConversationGroup({ ready }: { ready: boolean }) {
   );
 }
 
-function HistoryGroup({
+function ReadyNewConversationButton() {
+  const { reset } = useProjectSelection();
+  return (
+    <SidebarMenuButton
+      render={<ThreadListPrimitive.New />}
+      onClickCapture={reset}
+      tooltip="新对话"
+    >
+      <SquarePen aria-hidden="true" />
+      <span>新对话</span>
+    </SidebarMenuButton>
+  );
+}
+
+function ProjectHistoryGroup({
   phase,
 }: {
   phase: AgentServerLifecycleState["phase"];
 }) {
-  const open = useSyncExternalStore(
-    subscribeToHistoryOpenState,
-    readHistoryOpenState,
-    () => true,
-  );
-
   return (
     <SidebarGroup>
-      <Collapsible onOpenChange={setHistoryOpenState} open={open}>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <CollapsibleTrigger
-              aria-label="历史记录"
-              render={<SidebarMenuButton tooltip="历史记录" />}
-            >
-              {open ? (
-                <FolderOpen aria-hidden="true" />
-              ) : (
-                <FolderClosed aria-hidden="true" />
-              )}
-              <span>历史记录</span>
-            </CollapsibleTrigger>
-          </SidebarMenuItem>
-        </SidebarMenu>
-        <CollapsibleContent className="group-data-[collapsible=icon]:hidden">
-          <SidebarGroupContent className="pt-3">
-            {phase === "ready" ? (
-              <ReadyHistory />
-            ) : phase === "failed" ? (
-              <UnavailableHistory />
-            ) : (
-              <LoadingHistory />
-            )}
-          </SidebarGroupContent>
-        </CollapsibleContent>
-      </Collapsible>
+      <SidebarGroupLabel>项目</SidebarGroupLabel>
+      <SidebarGroupContent className="group-data-[collapsible=icon]:hidden">
+        {phase === "ready" ? (
+          <ReadyHistory />
+        ) : phase === "failed" ? (
+          <UnavailableHistory />
+        ) : (
+          <LoadingHistory />
+        )}
+      </SidebarGroupContent>
     </SidebarGroup>
   );
 }
@@ -175,7 +215,7 @@ function LoadingHistory() {
   );
 
   return (
-    <SidebarMenu aria-label="历史记录加载中">
+    <SidebarMenu aria-label="项目加载中">
       {isHydrated
         ? Array.from({ length: 3 }, (_, index) => (
             <SidebarMenuItem key={index}>
@@ -200,8 +240,17 @@ function UnavailableHistory() {
 }
 
 function ReadyHistory() {
-  const { status, isLoading, isLoadingMore, hasMore, reload } =
+  const { status, isLoading, isLoadingMore, hasMore, reload, loadMore } =
     useThreadListStatus();
+  const { catalog } = useProjectRuntime();
+  const { selection, store: selectionStore } = useProjectSelection();
+  const threads = useAuiState((state) => state.threads);
+  const { expandedSet, fullyExpandedSet, open, toggle, showAll } =
+    useProjectExpansion();
+
+  useEffect(() => {
+    if (selection) open(selection.projectId);
+  }, [open, selection]);
 
   if (isLoading) return <LoadingHistory />;
 
@@ -225,43 +274,45 @@ function ReadyHistory() {
     );
   }
 
-  return (
-    <ThreadListPrimitive.Root className="contents">
-      <SidebarMenu>
-        <ThreadListPrimitive.Items>
-          {() => <ThreadHistoryItem />}
-        </ThreadListPrimitive.Items>
-        {hasMore ? (
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              disabled={isLoadingMore}
-              render={<ThreadListPrimitive.LoadMore />}
-              tooltip="加载更多"
-            >
-              <span>加载更多</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        ) : null}
-      </SidebarMenu>
-    </ThreadListPrimitive.Root>
-  );
-}
+  const threadItems = threads.threadItems.map((thread) => {
+    if (thread.custom?.projectId) return thread;
+    const binding = selectionStore.get(thread.id);
+    if (!binding) return thread;
+    return {
+      ...thread,
+      custom: {
+        ...thread.custom,
+        projectId: binding.projectId,
+        workspaceBindingVersion: binding.workspaceBindingVersion,
+      },
+    };
+  });
 
-function ThreadHistoryItem() {
+  const projection = projectThreadProjection({
+    projects: catalog.activeProjects,
+    threadItems,
+    activeThreadId: threads.mainThreadId,
+    expandedProjectIds: expandedSet,
+    fullyExpandedProjectIds: fullyExpandedSet,
+  });
+
   return (
-    <SidebarMenuItem>
-      <ThreadListItemPrimitive.Root className="group/thread-item contents">
-        <SidebarMenuButton
-          className="group-data-[active=true]/thread-item:bg-sidebar-accent group-data-[active=true]/thread-item:font-medium group-data-[active=true]/thread-item:text-sidebar-accent-foreground"
-          render={<ThreadListItemPrimitive.Trigger />}
-          tooltip="线程对话"
-        >
-          <MessageSquare aria-hidden="true" />
-          <span>
-            <ThreadListItemPrimitive.Title fallback="新对话…" />
-          </span>
-        </SidebarMenuButton>
-      </ThreadListItemPrimitive.Root>
-    </SidebarMenuItem>
+    <ProjectThreadTree
+      projection={projection}
+      hasMore={hasMore}
+      isLoadingMore={isLoadingMore}
+      onToggleProject={(group) => {
+        if (!group.project) return;
+        toggle(group.project.id);
+        if (!group.expanded && group.hiddenLoadedCount === 0 && hasMore) {
+          void loadMore().catch(() => undefined);
+        }
+      }}
+      onShowAllProject={(group) => {
+        if (!group.project) return;
+        showAll(group.project.id);
+      }}
+      onLoadMore={() => void loadMore().catch(() => undefined)}
+    />
   );
 }

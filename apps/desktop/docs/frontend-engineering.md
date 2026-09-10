@@ -1,6 +1,6 @@
 # Desktop Frontend 工程规范
 
-最后核实：2026-09-07
+最后核实：2026-09-10
 
 本文适用于 `apps/desktop/src/**`。Frontend 使用 Next.js App Router static export，由 Tauri 加载 `out/`；它负责用户意图、页面组合、assistant-ui presentation 与安全的 approval/resume submission，不拥有 model/tool、Agent state 或 process lifecycle。
 
@@ -95,15 +95,21 @@ function RootLayoutShell() {
 
 `StreamingTextPart` 直接使用 text part 的 `text` 与 `status`：只在 `status.type === "running"` 时呈现官方 `StreamingText` 的新词着色与 caret；part settle 后恢复现有 `MarkdownText`，保留最终 rich-text 渲染。它不复制 stream state，也不改变 Agent Server contract。
 
-Agent Server 的正常启动属于 Tauri application setup 和 Tauri process lifetime。Frontend mount/refresh 只订阅 lifecycle event 并查询当前 snapshot；用户点击失败界面的“重试”时，hook 才经 typed client 调用 `retry_agent_server`。`components/app-title-bar.tsx` 只负责标题栏 UI，`lib/desktop/window.ts` 是跨组件复用的 Tauri 窗口能力适配层；组件不得直接导入 Tauri Window API。Frontend 不调用 raw Tauri command、不复制 thread/run/checkpoint、也不监督 process。
+Agent/API Server 的正常启动属于 Tauri application setup 和 Tauri process lifetime。Frontend mount/refresh 只订阅 lifecycle event 并查询当前 snapshot；用户点击失败界面的“重试”时，hook 才经 typed client 调用相应 retry command。`components/app-title-bar.tsx` 只负责标题栏 UI，`lib/desktop/window.ts` 与 `lib/desktop/workspace.ts` 是跨组件复用的 Tauri 能力适配层；组件不得直接导入 Tauri Window API。Frontend 不调用 raw Tauri command、不复制 thread/run/checkpoint、也不监督 process。
 
 所有外部 response/event 必须 runtime validation。错误保留 owner/category，只向用户暴露安全 message，不泄露 secret、credential、raw command、environment、control token 或不必要 local path。
+
+## Project domain composition
+
+`components/chat/project-picker.tsx`、`create-project-dialog.tsx`、`project-preflight-bar.tsx`、`project-recovery-action.tsx` 与 `project-thread-tree.tsx` 是 Frontend 产品域组合，可以直接依赖 `hooks/`、`lib/projects/`、`lib/desktop/workspace.ts` 和同一 assistant-ui runtime。它们负责 Project catalog、managed/linked create、native picker intent、relink、new-Thread selection、Send preflight 和 sidebar projection；不能保存 raw path、复制 Thread/message state 或创建第二个 runtime。`ProjectPicker` 只暴露“新建项目”；`CreateProjectDialog` 在提交前选择零或一个 folder intent：零个走默认位置的 managed create，一个走 linked create，不存在多文件夹模型；relink 始终携带既有 Project identity 与新 intent。
+
+`components/assistant-ui/elements/` 仍只保留 generic assistant-ui presentation。Project-specific semantics 不写入官方元素；`thread.aui.tsx` 只接收安全的 disabled reason/empty-state composition。有效 Project 的 production send gate 在 Phase 2 仍显示并返回 `E2B_UNAVAILABLE`，不能由 Frontend fixture 或 WebView 输入绕过。
 
 Todo 展示直接消费同一 runtime 的 `useLangChainState("todos")`。`todo-list.tsx` 内的 `TodoListPopover` 校验并派生展示数据，与官方 `TodoList` 同文件；不新增 Store、Runtime、独立 hook 或 `todo-list-popover.tsx`。`ThreadViewportControl` 保持箭头/等待指示器居中，Todo 入口独立位于左侧；浮窗使用现有 shadcn/Base UI Popover 的原生 `openOnHover` 行为。
 
 ## 官方 source 规则
 
-`components/ui/`、`components/assistant-ui/elements/` 与其 hooks 是官方生成 source，保留官方路径、文件名、大小写和 package-compatible 内容。新增组件先阅读官方文档，执行 `pnpm exec shadcn info --json`、对应 registry `view`/`--dry-run`，再生成；产品布局通常写在相邻 owner，不复制官方 Thread。已确认的局部组合包括主 Composer 的官方 `ComposerPrimitive` Runtime 示例，以及底部 Todo 控件：官方 Thread 没有对应的 Composer/底部控件 slot，因此只修改本地 `thread.aui.tsx` 的对应区域；按产品文件合并要求，Todo 浮窗与官方列表同放 `todo-list.tsx`。这些组合不新增私有 slot、权威 state 或 runtime adapter；更新 registry 时须保留这些局部组合。
+`components/ui/`、`components/assistant-ui/elements/` 与其 hooks 是官方生成 source，保留官方路径、文件名、大小写和 package-compatible 内容。新增组件先阅读官方文档，执行 `pnpm exec shadcn info --json`、对应 registry `view`/`--dry-run`，再生成；产品布局和 Project 语义写在相邻 `components/chat/project-*` owner，不复制官方 Thread。已确认的局部组合包括主 Composer 的官方 `ComposerPrimitive` Runtime 示例，以及底部 Todo 控件：官方 Thread 没有对应的 Composer/底部控件 slot，因此只修改本地 `thread.aui.tsx` 的对应区域；按产品文件合并要求，Todo 浮窗与官方列表同放 `todo-list.tsx`。这些组合不新增私有 slot、权威 state 或 runtime adapter；更新 registry 时须保留这些局部组合。
 
 ## 验证
 

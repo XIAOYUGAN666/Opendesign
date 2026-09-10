@@ -18,7 +18,15 @@ test("browser development mode loads history and streams through the explicit Ag
     page.getByText("Desktop 收到了无效的 Agent Server lifecycle 响应。"),
   ).toHaveCount(0);
 
+  await expect(page.getByRole("button", { name: "选择项目" })).toBeVisible();
+  await page.getByRole("button", { name: "选择项目" }).click();
+  await page
+    .locator('[role="option"]')
+    .filter({ has: page.getByText("浏览器项目", { exact: true }) })
+    .click();
   await composer.fill("浏览器模式历史验证");
+  await expect(sendButton).toBeEnabled();
+
   await sendButton.click();
 
   await expect(

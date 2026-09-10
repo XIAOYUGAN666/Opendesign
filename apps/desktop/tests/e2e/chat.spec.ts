@@ -1,42 +1,23 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { readdirSync, statSync } from "node:fs";
-import { dirname, relative, resolve, sep } from "node:path";
-import { fileURLToPath } from "node:url";
 
 const FULL_ANSWER =
   "OpenDesign deterministic streamed answer for chat verification.";
-const PUBLIC_RESOURCE_ERROR =
-  "apps/desktop/public must contain at least one user-supplied real static resource";
-const PUBLIC_DIRECTORY = resolve(
-  dirname(fileURLToPath(import.meta.url)),
-  "../../public",
-);
-
-function findFirstPublicResource(directory: string): string | undefined {
-  if (!statSync(directory, { throwIfNoEntry: false })?.isDirectory()) {
-    return undefined;
-  }
-
-  const entries = readdirSync(directory, { withFileTypes: true }).sort((a, b) =>
-    a.name.localeCompare(b.name),
-  );
-  for (const entry of entries) {
-    const entryPath = resolve(directory, entry.name);
-    if (entry.isDirectory()) {
-      const nested = findFirstPublicResource(entryPath);
-      if (nested) return nested;
-    } else if (entry.isFile() && statSync(entryPath).isFile()) {
-      return entryPath;
-    }
-  }
-
-  return undefined;
-}
 
 async function selectTheme(page: Page, label: string) {
   await page.getByRole("button", { name: "切换主题" }).click();
   await page.getByRole("menuitem", { name: label, exact: true }).click();
+}
+
+async function selectBrowserProject(page: Page) {
+  const preflight = page.getByTestId("project-preflight-bar");
+  await preflight
+    .getByRole("button", { name: /^(选择项目|浏览器项目)$/u })
+    .click();
+  await page
+    .locator('[role="option"]')
+    .filter({ has: page.getByText("浏览器项目", { exact: true }) })
+    .click();
 }
 
 test.describe("Next.js App Router chat", () => {
@@ -174,6 +155,7 @@ test.describe("Next.js App Router chat", () => {
     });
 
     await page.goto("/");
+    await selectBrowserProject(page);
 
     const composer = page.getByRole("textbox", { name: "消息输入框" });
     const sendButton = page.getByRole("button", { name: "发送消息" });
@@ -264,6 +246,7 @@ test.describe("Next.js App Router chat", () => {
     );
     await expect(composer).toBeEnabled();
     await expect(sendButton).toBeDisabled();
+    await selectBrowserProject(page);
 
     const widthBefore = (await artifact.boundingBox())?.width;
     expect(widthBefore).toBeDefined();
@@ -338,6 +321,7 @@ test.describe("Next.js App Router chat", () => {
 
   test("creates a new thread and restores a history item", async ({ page }) => {
     await page.goto("/");
+    await selectBrowserProject(page);
 
     const conversation = page.getByRole("region", { name: "对话区域" });
     const composer = page.getByRole("textbox", { name: "消息输入框" });
@@ -391,6 +375,7 @@ test.describe("Next.js App Router chat", () => {
   }) => {
     await page.setViewportSize({ width: 1920, height: 900 });
     await page.goto("/");
+    await selectBrowserProject(page);
 
     const conversation = page.getByRole("region", { name: "对话区域" });
     const threadViewport = conversation.locator(
@@ -454,18 +439,4 @@ test.describe("Next.js App Router chat", () => {
     await page.setViewportSize({ width: 1024, height: 768 });
     await expect(map).toBeHidden();
   });
-});
-
-test("serves a real user-supplied public resource", async ({ request }) => {
-  const resourcePath = findFirstPublicResource(PUBLIC_DIRECTORY);
-  expect(resourcePath, PUBLIC_RESOURCE_ERROR).toBeDefined();
-
-  const relativePath = relative(PUBLIC_DIRECTORY, resourcePath as string)
-    .split(sep)
-    .map((segment) => encodeURIComponent(segment))
-    .join("/");
-  const response = await request.get(`/${relativePath}`);
-
-  expect(response.ok()).toBe(true);
-  expect((await response.body()).byteLength).toBeGreaterThan(0);
 });

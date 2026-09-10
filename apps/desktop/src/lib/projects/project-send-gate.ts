@@ -1,0 +1,108 @@
+import type { ApiServerLifecycleState } from "@/hooks/use-api-server-lifecycle";
+import type { AgentServerLifecycleState } from "@/hooks/use-agent-server-lifecycle";
+import type { ProjectDraftSelection } from "@/lib/projects/project-selection-store";
+import type { ProjectSummary } from "@/lib/api-server/project-contract";
+
+export type ProjectSendGateReasonCode =
+  | "MIGRATION_IN_PROGRESS"
+  | "RECOVERY_REQUIRED"
+  | "API_UNAVAILABLE"
+  | "AGENT_UNAVAILABLE"
+  | "PROJECT_REQUIRED"
+  | "PROJECT_ARCHIVED"
+  | "PROJECT_UNAVAILABLE"
+  | "WORKSPACE_BINDING_CHANGED"
+  | "E2B_UNAVAILABLE";
+
+export type ProjectSendGateInput = {
+  readonly migrationState?: "idle" | "pending" | "failed";
+  readonly recoveryRequired?: boolean;
+  readonly apiState: ApiServerLifecycleState;
+  readonly agentState: AgentServerLifecycleState;
+  readonly selection: ProjectDraftSelection | null;
+  readonly project: ProjectSummary | null;
+  readonly executionReady?: boolean;
+};
+
+export type ProjectSendGateResult =
+  | { readonly allowed: true; readonly disabled: false }
+  | {
+      readonly allowed: false;
+      readonly disabled: true;
+      readonly reasonCode: ProjectSendGateReasonCode;
+      readonly reason: string;
+    };
+
+const REASONS: Readonly<Record<ProjectSendGateReasonCode, string>> = {
+  MIGRATION_IN_PROGRESS: "历史对话正在迁移，请稍候。",
+  RECOVERY_REQUIRED: "当前连接需要恢复后才能发送。",
+  API_UNAVAILABLE: "项目服务暂时不可用，请先恢复连接。",
+  AGENT_UNAVAILABLE: "Agent Server 暂时不可用，请先恢复连接。",
+  PROJECT_REQUIRED: "发送前请选择一个项目。",
+  PROJECT_ARCHIVED: "当前项目已归档，请重新选择项目。",
+  PROJECT_UNAVAILABLE: "当前项目不可用，请重新关联工作区。",
+  WORKSPACE_BINDING_CHANGED: "工作区绑定已变化，请重新选择项目。",
+  E2B_UNAVAILABLE: "当前执行环境尚未接通，消息暂不能发送。",
+};
+
+function blocked(reasonCode: ProjectSendGateReasonCode): ProjectSendGateResult {
+  return {
+    allowed: false,
+    disabled: true,
+    reasonCode,
+    reason: REASONS[reasonCode],
+  };
+}
+
+export function evaluateProjectSendGate(
+  input: ProjectSendGateInput,
+): ProjectSendGateResult {
+  if (input.migrationState === "pending") {
+    return blocked("MIGRATION_IN_PROGRESS");
+  }
+  if (input.recoveryRequired || input.migrationState === "failed") {
+    return blocked("RECOVERY_REQUIRED");
+  }
+
+  if (input.apiState.phase !== "ready") {
+    return blocked("API_UNAVAILABLE");
+  }
+  if (input.agentState.phase !== "ready") {
+    return blocked("AGENT_UNAVAILABLE");
+  }
+
+  if (!input.selection) {
+    return blocked("PROJECT_REQUIRED");
+  }
+  if (!input.project) {
+    return blocked("PROJECT_UNAVAILABLE");
+  }
+  if (input.project.status === "archived") {
+    return blocked("PROJECT_ARCHIVED");
+  }
+  if (
+    input.project.status !== "active" ||
+    input.project.primaryWorkspace.status !== "active"
+  ) {
+    return blocked("PROJECT_UNAVAILABLE");
+  }
+  if (
+    input.selection.projectId !== input.project.id ||
+    input.selection.workspaceBindingVersion !==
+      input.project.primaryWorkspace.bindingVersion
+  ) {
+    return blocked("WORKSPACE_BINDING_CHANGED");
+  }
+
+  if (input.executionReady !== true) {
+    return blocked("E2B_UNAVAILABLE");
+  }
+
+  return { allowed: true, disabled: false };
+}
+
+export function projectSendGateReason(
+  result: ProjectSendGateResult,
+): string | undefined {
+  return result.allowed ? undefined : result.reason;
+}

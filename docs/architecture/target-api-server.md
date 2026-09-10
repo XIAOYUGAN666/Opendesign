@@ -1,8 +1,8 @@
 # 目标 api-server 架构
 
-状态：已接受的目标形态；<code>apps/backend/api-server</code> 当前尚未实现。
+状态：目标形态与已实现的 Phase 1 slice。<code>apps/backend/api-server</code> 已实现 Project、唯一 primary WorkspaceBinding、短期 FolderIntent、principal separation 与 PostgreSQL migration；更宽的 target 仍以代码、configuration、[当前状态](../status.md)和新近测试为准。
 
-最后复核：2026-08-28
+最后复核：2026-09-09
 
 ## 职责
 
@@ -10,9 +10,28 @@ api-server 是独立的本地 FastAPI business API，拥有 OpenDesign business 
 
 它不代理 LangGraph stream、MCP tool call 或 Provider lifecycle；不拥有 Agent checkpoint、thread、run、interrupt/resume；不管理本地 Agent 或 Provider process。
 
+## 已接受的 Project / Workspace aggregate
+
+[ADR 0003](adr/0003-project-workspace-api-ownership.md) 与 [ADR 0005](adr/0005-use-workspace-snapshots-and-changesets.md) 已接受以下目标边界：
+
+- 一个 Project 在 v1 恰好拥有一个 active primary WorkspaceBinding；canonical local root 只存在于 api-server 私有存储和内部 service。
+- api-server 是 WorkspaceSnapshot、WorkspaceRunLease、WorkspaceChangeSet、conflict detection 与 recoverable apply journal 的唯一 owner。
+- public API 只返回安全 display data；Tauri 的目录 intent 和 Agent Server 的 snapshot/changeset 协作只走受保护 internal contract。
+- Agent Server 只持 `project_id`、binding version、lease/snapshot/changeset opaque id 与传输中的 bytes，不 import 本 project，也不直接写本机目录。
+- LangGraph Thread 仍只拥有不可变 Project 引用以及自己的 message/checkpoint/interrupt；api-server 不复制 Agent state。
+
+Phase 2 的 Agent-facing contract 只接受 Project id 与预期的 binding version，并
+返回 `projectStatus`、`bindingAvailability`、`workspaceBindingVersion` 和
+`syncPolicyVersion` 等安全字段。该 contract 由 `agent-internal` principal 保护；
+它不返回 canonical root、binding database id、folder intent、provider secret 或
+sandbox data。Agent Server 使用它在 Thread create/retry 时验证不可变 Project
+binding，api-server 不因此拥有 Thread migration 或 run admission。
+
+这些是 Phase 0B 接受的目标决策。Phase 1 把 Project、唯一 primary WorkspaceBinding、短期 WorkspaceFolderIntent 与最小 local principal/lifecycle 作为首个可验证 slice；snapshot、lease、changeset、E2B production access、admin、cache、rate limit 与 task 仍是未来能力。
+
 ## 独立项目边界
 
-~~~text
+```text
 apps/backend/api-server/
 ├── pyproject.toml
 ├── uv.lock
@@ -34,7 +53,7 @@ apps/backend/api-server/
     │   ├── infrastructure/
     │   └── modules/
     └── integration/
-~~~
+```
 
 configuration、dependency、migration、script、environment 与 test 全部留在该 project 内，不提升到 <code>apps/backend</code>。不得与 Agent Server 或 Provider 共享 Python package、lock、<code>.venv</code>、database 或 environment file。Python 使用仓库政策版本 3.12.10，并由 uv 管理。
 
@@ -44,9 +63,9 @@ Dockerfile 使用 multi-stage build，至少区分 dependency export、base envi
 
 依赖方向固定为：
 
-~~~text
+```text
 interfaces -> modules -> infrastructure
-~~~
+```
 
 - interfaces 负责 FastAPI app、lifespan、HTTP、admin、route aggregation 和 middleware composition，不承载 business logic。
 - modules 以 business capability 为 vertical slice，拥有 model/schema/CRUD/service/route。
@@ -55,14 +74,14 @@ interfaces -> modules -> infrastructure
 
 ## interfaces
 
-- <code>src/interfaces/main.py</code> 是 FastAPI application entry，负责 app instance、lifespan 与 top-level middleware。
-- <code>src/interfaces/api/__init__.py</code> 挂载 <code>/api</code>。
-- <code>src/interfaces/api/v1/__init__.py</code> 挂载 <code>/v1</code> 并聚合各 module router；只有 aggregator 知道所有 business router。
+- <code>src/interfaces/main.py</code> 是 FastAPI application entry；<code>infrastructure/app_factory.py</code> 提供 Windows Psycopg 所需的 Uvicorn Selector event-loop factory，避免 child 使用 Proactor loop。
+- <code>src/interfaces/api/**init**.py</code> 挂载 <code>/api</code>。
+- <code>src/interfaces/api/v1/**init**.py</code> 挂载 <code>/v1</code> 并聚合各 module router；只有 aggregator 知道所有 business router。
 - <code>src/interfaces/admin/</code> 负责 SQLAdmin，包括 initialize.py、auth.py、mixins.py 与 views/；admin authentication/view 不混入 business module。
 
 ## infrastructure
 
-默认核心组合是 FastAPI、Pydantic、Pydantic Settings、SQLAlchemy、Alembic、PostgreSQL、FastCRUD、crudauth、SQLAdmin、Redis/Memcached、Taskiq、Docker、uv、Ruff、mypy、pytest 与 Testcontainers。替换或删除其中结构性组成需要正式架构决策；实现时仍须核实各 library 的当前兼容版本和官方 API。
+默认核心组合是 FastAPI、Pydantic、Pydantic Settings、SQLAlchemy、Alembic、PostgreSQL、FastCRUD、crudauth、SQLAdmin、Redis/Memcached、Taskiq、Docker、uv、Ruff、mypy、pytest 与 Testcontainers。替换或删除其中结构性组成需要正式架构决策；实现时仍须核实各 library 的当前兼容版本和官方 API。Phase 1 已由 [ADR 0008](adr/0008-use-operator-managed-postgresql-for-phase-1.md) 记录一项受限例外：开发和 integration verification 使用 operator-managed local PostgreSQL 18 的独立临时 database，不使用 Testcontainers。
 
 - <code>infrastructure/app_factory.py</code> 构建 FastAPI app。
 - <code>infrastructure/middleware.py</code> 组装 CORS、GZip、cache 与 security header 等通用 middleware。
@@ -75,13 +94,13 @@ interfaces -> modules -> infrastructure
 - <code>infrastructure/security/</code> 执行 production security validation。
 - <code>infrastructure/logging/</code> 集中 logging configuration。
 
-默认 database 是 PostgreSQL；integration test 使用 Testcontainers 启动真实 PostgreSQL。SQLite 不是默认替代品，除非有正式 ADR。
+默认 database 是 PostgreSQL；integration test 使用真实 PostgreSQL。除非已有更具体 ADR，默认路径是 Testcontainers；Phase 1 依 ADR 0008 使用同一 local PostgreSQL instance 上的 disposable database。SQLite 不是默认替代品，除非有正式 ADR。
 
 ## modules vertical slice
 
 每个 business capability 使用 <code>src/modules/&lt;feature&gt;/</code>：
 
-~~~text
+```text
 src/modules/<feature>/
 ├── models.py
 ├── schemas.py
@@ -89,7 +108,7 @@ src/modules/<feature>/
 ├── service.py
 ├── routes.py
 └── enums.py
-~~~
+```
 
 - models.py：SQLAlchemy ORM table model。
 - schemas.py：Pydantic request/response model。
@@ -102,7 +121,7 @@ src/modules/<feature>/
 
 标准 data flow：
 
-~~~text
+```text
 HTTP request
   -> interfaces/api/v1
   -> modules/<feature>/routes.py
@@ -110,7 +129,7 @@ HTTP request
   -> crud.py (FastCRUD)
   -> infrastructure/database/session.py
   -> PostgreSQL
-~~~
+```
 
 response 反向通过 Pydantic schema。
 
@@ -134,17 +153,17 @@ response 反向通过 Pydantic schema。
 
 ## Test
 
-- tests/conftest.py 统一提供 Postgres Testcontainer、database session、FastAPI client、authentication 与 mock fixture。
+- tests/conftest.py 统一提供同一 operator-managed PostgreSQL instance 中、唯一命名且可删除的临时 database、FastAPI client 与 generated local principals；不迁移或写入正式 <code>opendesign</code> database。
 - tests/unit/ 不依赖 external service 或 Docker。
 - tests/integration/ 使用真实 PostgreSQL 验证跨层协作、migration、authentication/authorization 与 failure。
 - 目标验证命令：
 
-~~~powershell
+```powershell
 uv run pytest tests/unit
 uv run pytest tests/integration
 uv run pytest
 uv run alembic upgrade head
-~~~
+```
 
 ## 新增 module 顺序
 
@@ -154,16 +173,16 @@ uv run alembic upgrade head
 4. 创建 FastCRUD crud.py。
 5. 实现 service。
 6. 暴露 routes。
-7. 在 interfaces/api/v1/__init__.py 聚合 router。
+7. 在 interfaces/api/v1/**init**.py 聚合 router。
 8. 生成并人工审阅 Alembic migration。
 9. 补齐 unit/integration test。
 
-## 开始实现时的触发条件
+## 后续扩展的触发条件
 
-创建 api-server 代码前必须：
+扩展 snapshot、lease、changeset、admin、cache、rate limit、task 或 production delivery 前必须：
 
 1. 重新核实 product need 和 business data boundary。
 2. 阅读本文与[目标架构](target-architecture.md)。
 3. 根据当时官方文档核实 dependency compatibility，不凭旧版本记忆实现。
-4. 创建 <code>apps/backend/api-server/AGENTS.md</code>，把本文中的 active hard rule 下沉到最近作用域。
-5. 在[当前状态](../status.md)继续标为未实现，直到真实 code、configuration 和 executable verification 存在。
+4. 阅读 <code>apps/backend/api-server/AGENTS.md</code> 并保持独立 lock/environment/database boundary。
+5. 在[当前状态](../status.md)只把有真实 code、configuration 和 executable verification 的能力从“未实现”移出。

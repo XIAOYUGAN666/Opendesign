@@ -12,7 +12,7 @@ OpenDesign 是面向工程垂直领域的本地优先智能体工作台，将工
 | 当前哪些能力已实现、接通、部分实现或缺失？ | [当前状态](docs/status.md) 及其代码、configuration、test 链接 |
 | 哪些 runtime unit 通信、状态归谁？ | [架构总览](docs/architecture/overview.md) 和最近的模块架构文档 |
 | 最终系统希望演进成什么结构？ | [目标架构](docs/architecture/target-architecture.md)；它不证明当前已经实现 |
-| 未来独立 Business API 如何建设？ | [目标 API Server](docs/architecture/target-api-server.md)；当前仍未实现 |
+| 当前独立 Business API 的边界、已实现 slice 与后续目标是什么？ | [当前状态](docs/status.md)、[api-server 架构](apps/backend/api-server/docs/architecture.md) 与 [目标 API Server](docs/architecture/target-api-server.md) |
 | 如何安装和启动当前仓库？ | [开发环境](docs/development/setup.md) |
 | 各 deployable unit 如何验证？ | [测试](docs/development/testing.md) |
 | 文档如何分类、更新和淘汰？ | [文档治理](docs/governance.md) |
@@ -41,7 +41,7 @@ OpenDesign 是面向工程垂直领域的本地优先智能体工作台，将工
 ## 仓库级边界
 
 - Desktop Frontend 拥有用户意图、UI composition、assistant presentation 与 approval/resume submission；经窄、typed、runtime-validated IPC 与 Tauri 通信，经支持的 LangGraph SDK/HTTP 与 Agent Server 通信。不得执行 model/tool、监督 process、直接访问工程软件或复制权威 Agent state。
-- Tauri Core 当前只拥有 Windows/webview permission，以及开发态 `apps/backend/agent-server` 的固定启动、loopback port、readiness、日志脱敏、生命周期状态和退出清理；本轮不管理 `apps/backend/mcp-providers`，也不写 MCP config、持有 control token 或暴露通用 process API。目标架构中的 Provider/api-server lifecycle 仍是未来能力，不代表当前实现；不拥有 model reasoning、Agent orchestration、工程 workflow 或 Provider tool schema。
+- Tauri Core 当前拥有 Windows/webview permission、开发态 `apps/backend/agent-server` 与 Phase 1 `apps/backend/api-server` 的固定启动、loopback port、readiness、生命周期状态和退出清理，并通过原生目录选择器向 API 内部 intent route 提交路径；它不管理 `apps/backend/mcp-providers`，不写 MCP config、不持有 Provider control token、也不暴露通用 process API。Tauri 不拥有 model reasoning、Agent orchestration、business transaction、工程 workflow 或 Provider tool schema；API token、data directory、database URL 和原始路径不进入 WebView 或 Agent Server。
 - Agent Server 拥有 LangGraph graph、model run、Runtime Context、thread、checkpoint、middleware、tool selection 与 interrupt/resume；通过已校验标准 MCP config discovery Provider capability；不 import Provider package，也不管理 Provider process。
 - MCP Provider 适配一个真实工程软件 API，拥有 typed tool contract、validation、risk annotation、session 与外部软件 error；不拥有 Agent orchestration、产品数据、UI state 或 Desktop 管理的 process lifecycle。
 - deployable unit 之间只用明确 Tauri IPC、LangGraph SDK/HTTP 或标准 MCP contract 通信；不得用 cross-project import、共享 runtime state、重复 schema 或直接访问私有 file 替代。
@@ -57,6 +57,7 @@ OpenDesign 是面向工程垂直领域的本地优先智能体工作台，将工
 | apps/desktop/src/** 下的 Desktop Frontend | [Frontend](apps/desktop/src/AGENTS.md) | [Frontend 工程规范](apps/desktop/docs/frontend-engineering.md) |
 | apps/desktop/src-tauri/** 下的 Tauri Core | [Tauri](apps/desktop/src-tauri/AGENTS.md) | [Tauri 工程规范](apps/desktop/docs/tauri-engineering.md) |
 | apps/backend/agent-server/** 下的 Agent Runtime | [Agent Server](apps/backend/agent-server/AGENTS.md)；修改 memories 时继续阅读 [Memory](apps/backend/agent-server/memories/AGENTS.md) | [Agent Server 架构](apps/backend/agent-server/docs/architecture.md) |
+| apps/backend/api-server/** 下的 Business API | [api-server](apps/backend/api-server/AGENTS.md) | [api-server 架构](apps/backend/api-server/docs/architecture.md) |
 | apps/backend/mcp-providers/** 下任一 Provider | [MCP Provider](apps/backend/mcp-providers/AGENTS.md) | [Provider 架构](apps/backend/mcp-providers/docs/architecture.md) |
 
 跨作用域改动遵循每个匹配本地说明，并验证每个受影响 owner；本地规则只细化边界，不转移所有权。
@@ -80,3 +81,13 @@ Rules:
 - If graphify-out/wiki/index.md exists, use it for broad navigation instead of raw source browsing.
 - Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
 - After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).
+
+## Browser Automation
+
+Use `agent-browser` for web automation. Run `agent-browser --help` for all commands.
+
+Core workflow:
+1. `agent-browser open <url>` - Navigate to page
+2. `agent-browser snapshot -i` - Get interactive elements with refs (@e1, @e2)
+3. `agent-browser click @e1` / `fill @e2 "text"` - Interact using refs
+4. Re-snapshot after page changes

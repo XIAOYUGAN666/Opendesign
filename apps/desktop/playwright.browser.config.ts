@@ -2,7 +2,8 @@ import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./tests/e2e",
-  testMatch: "browser-development.spec.ts",
+  testMatch: ["browser-development.spec.ts", "project-preflight.spec.ts"],
+  testIgnore: "compatibility/**",
   fullyParallel: false,
   workers: 1,
   reporter: "list",
@@ -14,7 +15,7 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: "pwsh -NoProfile -File start_chat_e2e.ps1",
+      command: "pwsh -NoProfile -File start_project_preflight_e2e.ps1",
       cwd: "../backend/agent-server/tests/fixtures",
       url: "http://127.0.0.1:8123/ok",
       reuseExistingServer: false,
@@ -29,6 +30,10 @@ export default defineConfig({
         ...process.env,
         NEXT_PUBLIC_BROWSER_DEV: "1",
         NEXT_PUBLIC_BROWSER_AGENT_SERVER_URL: "http://127.0.0.1:8123",
+        NEXT_PUBLIC_BROWSER_API_SERVER_URL: "http://127.0.0.1:8124",
+        NEXT_PUBLIC_BROWSER_API_PUBLIC_TOKEN:
+          "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        NEXT_PUBLIC_PROJECT_PREFLIGHT_FIXTURE: "1",
         TAURI_DEV_HOST: "127.0.0.1",
       },
     },

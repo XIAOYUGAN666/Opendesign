@@ -18,17 +18,52 @@ import {
 } from "react";
 
 import { Thread } from "@/components/assistant-ui/elements/thread.aui";
+import { CreateProjectDialog } from "@/components/chat/create-project-dialog";
+import { ProjectPreflightBar } from "@/components/chat/project-preflight-bar";
+import {
+  useApiServerLifecycle,
+  type UseApiServerLifecycleResult,
+} from "@/hooks/use-api-server-lifecycle";
 import {
   useAgentServerLifecycle,
   type UseAgentServerLifecycleResult,
 } from "@/hooks/use-agent-server-lifecycle";
 import {
+  useProjectCatalog,
+  type UseProjectCatalogResult,
+} from "@/hooks/use-project-catalog";
+import { useProjectMigrationStatus } from "@/hooks/use-project-migration-status";
+import {
+  ProjectSelectionProvider,
+  useProjectSelection,
+} from "@/hooks/use-project-selection";
+import {
   createRemoteThreadListAdapter,
   hasThreadTitle,
   type ThreadListRequestStatus,
 } from "@/lib/agent-server/thread-list-adapter";
+import {
+  ProjectsClient,
+  ProjectsClientError,
+} from "@/lib/api-server/projects-client";
+import type { ProjectSummary } from "@/lib/api-server/project-contract";
+import {
+  createProjectSelectionStore,
+  selectionFromProject,
+  type ProjectSelectionStore,
+} from "@/lib/projects/project-selection-store";
+import { evaluateProjectSendGate } from "@/lib/projects/project-send-gate";
+import { isBrowserProjectExecutionFixtureEnabled } from "@/lib/projects/project-execution-readiness";
+import { createBrowserWorkspaceFixturePicker } from "@/lib/desktop/browser-workspace-fixture";
 
 type AgentServerRuntimeContextValue = UseAgentServerLifecycleResult;
+
+type ProjectRuntimeContextValue = {
+  readonly api: UseApiServerLifecycleResult;
+  readonly catalog: UseProjectCatalogResult;
+  readonly client: ProjectsClient | null;
+  readonly selectionStore: ProjectSelectionStore;
+};
 
 export type AgentServerThreadListStatus = {
   readonly status: ThreadListRequestStatus;
@@ -36,6 +71,7 @@ export type AgentServerThreadListStatus = {
   readonly isLoadingMore: boolean;
   readonly hasMore: boolean;
   readonly reload: () => Promise<void>;
+  readonly loadMore: () => Promise<void>;
 };
 
 export type AgentModelId =
@@ -73,6 +109,9 @@ const MODEL_REASONING_EFFORTS: Readonly<
 const AgentServerRuntimeContext = createContext<
   AgentServerRuntimeContextValue | undefined
 >(undefined);
+const ProjectRuntimeContext = createContext<
+  ProjectRuntimeContextValue | undefined
+>(undefined);
 
 const AgentServerThreadListContext = createContext<
   AgentServerThreadListStatus | undefined
@@ -83,16 +122,60 @@ const AgentModelSelectionContext = createContext<
 
 export function MyAssistantProvider({ children }: PropsWithChildren) {
   const lifecycle = useAgentServerLifecycle();
+  const api = useApiServerLifecycle();
+  const [selectionStore] = useState(createProjectSelectionStore);
+  const client = useMemo(() => {
+    if (api.state.phase !== "ready") return null;
+    try {
+      return new ProjectsClient({
+        apiServerUrl: api.state.connection.apiServerUrl,
+        publicAccessToken: api.state.connection.publicAccessToken,
+      });
+    } catch {
+      return null;
+    }
+  }, [api.state]);
+  const catalog = useProjectCatalog({
+    client,
+    enabled: api.state.phase === "ready",
+  });
+  const selectableProjectIds = useMemo(
+    () =>
+      new Set(
+        catalog.activeProjects
+          .filter(
+            (project) =>
+              project.status === "active" &&
+              project.primaryWorkspace.status === "active",
+          )
+          .map((project) => project.id),
+      ),
+    [catalog.activeProjects],
+  );
+  const projectRuntime = useMemo<ProjectRuntimeContextValue>(
+    () => ({ api, catalog, client, selectionStore }),
+    [api, catalog, client, selectionStore],
+  );
 
   return (
     <AgentServerRuntimeContext.Provider value={lifecycle}>
-      {lifecycle.state.phase === "ready" ? (
-        <ReadyAssistantRuntime connection={lifecycle.state.connection}>
-          {children}
-        </ReadyAssistantRuntime>
-      ) : (
-        children
-      )}
+      <ProjectRuntimeContext.Provider value={projectRuntime}>
+        <ProjectSelectionProvider
+          store={selectionStore}
+          selectableProjectIds={selectableProjectIds}
+        >
+          {lifecycle.state.phase === "ready" ? (
+            <ReadyAssistantRuntime
+              connection={lifecycle.state.connection}
+              selectionStore={selectionStore}
+            >
+              {children}
+            </ReadyAssistantRuntime>
+          ) : (
+            children
+          )}
+        </ProjectSelectionProvider>
+      </ProjectRuntimeContext.Provider>
     </AgentServerRuntimeContext.Provider>
   );
 }
@@ -187,20 +270,6 @@ function AgentModelSelectionProvider({ children }: PropsWithChildren) {
   }, [aui, selection]);
 
   useEffect(() => {
-    if (!remoteId) return;
-
-    setPersistedSelections((current) => {
-      if (
-        current[remoteId]?.model === selection.model &&
-        current[remoteId]?.reasoningEffort === selection.reasoningEffort
-      ) {
-        return current;
-      }
-      return { ...current, [remoteId]: selection };
-    });
-  }, [remoteId, selection]);
-
-  useEffect(() => {
     if (typeof window === "undefined") return;
 
     try {
@@ -231,12 +300,15 @@ function AgentModelSelectionProvider({ children }: PropsWithChildren) {
 
 function ReadyAssistantRuntime({
   connection,
+  selectionStore,
   children,
 }: PropsWithChildren<{
   connection: {
     readonly agentServerUrl: string;
     readonly assistantId: string;
+    readonly uiAccessToken: string;
   };
+  readonly selectionStore: ProjectSelectionStore;
 }>) {
   const [listStatus, setListStatus] = useState<ThreadListRequestStatus>("idle");
   const onListStatusChange = useCallback(
@@ -248,13 +320,24 @@ function ReadyAssistantRuntime({
       createRemoteThreadListAdapter({
         apiUrl: connection.agentServerUrl,
         assistantId: connection.assistantId,
+        uiAccessToken: connection.uiAccessToken,
+        selection: selectionStore,
         onListStatusChange,
       }),
-    [connection.agentServerUrl, connection.assistantId, onListStatusChange],
+    [
+      connection.agentServerUrl,
+      connection.assistantId,
+      connection.uiAccessToken,
+      onListStatusChange,
+      selectionStore,
+    ],
   );
   const runtime = useStreamRuntime({
     apiUrl: connection.agentServerUrl,
     assistantId: connection.assistantId,
+    defaultHeaders: {
+      Authorization: `Bearer ${connection.uiAccessToken}`,
+    },
     unstable_threadListAdapter: threadListAdapter,
   });
 
@@ -338,6 +421,7 @@ function AssistantThreadListStatusProvider({
   const isLoadingMore = useAuiState((state) => state.threads.isLoadingMore);
   const hasMore = useAuiState((state) => state.threads.hasMore);
   const reload = useCallback(() => runtime.threads.reload(), [runtime]);
+  const loadMore = useCallback(() => runtime.threads.loadMore(), [runtime]);
   const contextValue = useMemo<AgentServerThreadListStatus>(
     () => ({
       status: listStatus,
@@ -345,8 +429,9 @@ function AssistantThreadListStatusProvider({
       isLoadingMore,
       hasMore,
       reload,
+      loadMore,
     }),
-    [hasMore, isLoading, isLoadingMore, listStatus, reload],
+    [hasMore, isLoading, isLoadingMore, listStatus, loadMore, reload],
   );
 
   return (
@@ -357,7 +442,146 @@ function AssistantThreadListStatusProvider({
 }
 
 export function MyAssistant() {
-  return <Thread modelSelection={useAgentModelSelection()} />;
+  const { api, catalog, client } = useProjectRuntime();
+  const { state: agentState, retry: retryAgent } = useAgentServerRuntime();
+  const { selection, selectProject, reset } = useProjectSelection();
+  const activeThread = useAuiState((state) => state.threadListItem);
+  const projectExecutionFixtureEnabled =
+    isBrowserProjectExecutionFixtureEnabled();
+  const browserWorkspacePicker = useMemo(
+    () =>
+      projectExecutionFixtureEnabled
+        ? createBrowserWorkspaceFixturePicker()
+        : undefined,
+    [projectExecutionFixtureEnabled],
+  );
+  const activeProject = selection
+    ? (catalog.byId.get(selection.projectId) ?? null)
+    : null;
+  const migrationStatus = useProjectMigrationStatus(
+    agentState.phase === "ready" ? agentState.connection : null,
+  );
+  const migrationState =
+    activeThread?.custom?.migrationState === "pending" ||
+    migrationStatus.status === "running"
+      ? "pending"
+      : migrationStatus.status === "failed"
+        ? "failed"
+        : "idle";
+  const sendGate = evaluateProjectSendGate({
+    apiState: api.state,
+    agentState,
+    migrationState,
+    selection,
+    project: activeProject,
+    executionReady: projectExecutionFixtureEnabled,
+  });
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [projectToRelink, setProjectToRelink] = useState<ProjectSummary | null>(
+    null,
+  );
+
+  const openCreateProject = useCallback(() => {
+    setProjectToRelink(null);
+    setDialogOpen(true);
+  }, []);
+  const openRelinkProject = useCallback(() => {
+    if (!activeProject) return;
+    setProjectToRelink(activeProject);
+    setDialogOpen(true);
+  }, [activeProject]);
+  const requireClient = useCallback(() => {
+    if (!client) throw new ProjectsClientError("apiUnavailable");
+    return client;
+  }, [client]);
+  const createManaged = useCallback(
+    async (request: { name: string }) => {
+      const created = await requireClient().createManagedProject(request);
+      await catalog.reload();
+      return created;
+    },
+    [catalog, requireClient],
+  );
+  const createLinked = useCallback(
+    async (request: { name: string; folderIntentId: string }) => {
+      const created = await requireClient().createLinkedProject(request);
+      await catalog.reload();
+      return created;
+    },
+    [catalog, requireClient],
+  );
+  const relinkProject = useCallback(
+    async (request: { projectId: string; folderIntentId: string }) => {
+      const updated = await requireClient().relinkProject(
+        request.projectId,
+        request.folderIntentId,
+      );
+      await catalog.reload();
+      return updated;
+    },
+    [catalog, requireClient],
+  );
+  const afterCreate = useCallback(
+    (project: Parameters<typeof selectionFromProject>[0]) => {
+      selectProject(selectionFromProject(project));
+    },
+    [selectProject],
+  );
+  const reloadProjectForReselection = useCallback(() => {
+    reset();
+    void catalog.reload().catch(() => undefined);
+  }, [catalog, reset]);
+  const EmptyStateAfterComposer = useCallback(
+    function EmptyStateAfterComposer() {
+      return (
+        <ProjectPreflightBar
+          projects={catalog.activeProjects}
+          selection={selection}
+          gate={sendGate}
+          onSelect={(project) => selectProject(selectionFromProject(project))}
+          onCreateProject={openCreateProject}
+          onRetryApi={() => void api.retry().catch(() => undefined)}
+          onRetryAgent={() => void retryAgent().catch(() => undefined)}
+          onRelink={openRelinkProject}
+          onReloadProject={reloadProjectForReselection}
+        />
+      );
+    },
+    [
+      api,
+      catalog,
+      openCreateProject,
+      openRelinkProject,
+      reloadProjectForReselection,
+      retryAgent,
+      selectProject,
+      sendGate,
+      selection,
+    ],
+  );
+
+  return (
+    <>
+      <Thread
+        modelSelection={useAgentModelSelection()}
+        components={{ EmptyStateAfterComposer }}
+        sendDisabledReason={sendGate.allowed ? undefined : sendGate.reason}
+      />
+      <CreateProjectDialog
+        open={dialogOpen}
+        onOpenChange={(nextOpen) => {
+          setDialogOpen(nextOpen);
+          if (!nextOpen) setProjectToRelink(null);
+        }}
+        onCreateManaged={createManaged}
+        onCreateLinked={createLinked}
+        onRelink={relinkProject}
+        projectToRelink={projectToRelink}
+        onCreated={afterCreate}
+        pickFolder={browserWorkspacePicker}
+      />
+    </>
+  );
 }
 
 export function useAgentModelSelection(): AgentModelSelectionState {
@@ -384,6 +608,16 @@ export function useAgentServerRuntime(): AgentServerRuntimeContextValue {
 export function useOptionalAgentServerRuntime():
   AgentServerRuntimeContextValue | undefined {
   return useContext(AgentServerRuntimeContext);
+}
+
+export function useProjectRuntime(): ProjectRuntimeContextValue {
+  const context = useContext(ProjectRuntimeContext);
+  if (!context) {
+    throw new Error(
+      "useProjectRuntime must be used within MyAssistantProvider.",
+    );
+  }
+  return context;
 }
 
 export function useThreadListStatus(): AgentServerThreadListStatus {

@@ -1,6 +1,6 @@
 # 开发环境
 
-最后核实：2026-09-05
+最后核实：2026-09-10
 
 命令假定在 Windows PowerShell 中执行。默认完整 Desktop 模式由 Tauri 启动 Next dev 和开发态 `apps/backend/agent-server`；独立完整浏览器模式需要在另一个终端手工启动 Agent Server。`apps/backend/mcp-providers` 本轮不由 Tauri 启动或管理。
 
@@ -9,6 +9,7 @@
 - Windows、Git、PowerShell、Rust toolchain、WebView2。
 - Node.js `>=22`、Corepack、pnpm `11.25.0`。
 - Python 3.12 与 `uv`；每个 Python deployable unit 使用自己的 environment 和 lock。
+- Docker Desktop 中 operator-managed PostgreSQL 18，loopback `127.0.0.1:5432`；正式 `opendesign` database 只由 Alembic migration 使用，integration test 仅在同一实例创建/删除唯一命名的临时 database。
 - 真实 Agent run 需要 Agent Server 支持的 model credential；真实 RFEM adapter 需要 RFEM 6 与 Dlubal Python schema。
 
 ## 初始化
@@ -36,6 +37,17 @@ Tauri 当前不读取 launcher `.env`，也不从环境变量接受任意 comman
 
 `NEXT_PUBLIC_BROWSER_DEV=1` 与 `NEXT_PUBLIC_BROWSER_AGENT_SERVER_URL=http://127.0.0.1:2024` 只由 `dev:browser` 注入开发浏览器 bundle。它们是公开、build-time inline 的 loopback 配置，不能保存 model credential；production static export 不设置这两个值。
 
+API Server 的 `apps/backend/api-server/.env` 是本机忽略文件，保存 operator-managed PostgreSQL URL、两个非空且不同的 API principal 值、allowed origins 和可选 data directory；不要提交、复制进 Desktop 或打印它。示例只保留空值：
+
+```powershell
+cd apps\backend\api-server
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+uv run --frozen alembic upgrade head
+uv run --frozen alembic current
+```
+
+Tauri 启动 API child 时会为该 app lifetime 覆盖 principal 并传入 app-local data directory；child 仍从本 API project 的 `.env` 读取 PostgreSQL URL。不要把 `DATABASE_URL`、API token 或 raw workspace path 加入 Frontend 环境、Agent Server 环境或 Tauri config。
+
 ## 启动 Desktop
 
 ```powershell
@@ -43,7 +55,9 @@ cd (git rev-parse --show-toplevel)\apps\desktop
 pnpm run tauri dev
 ```
 
-Tauri `beforeDevCommand` 在 `http://localhost:3000` 启动 Next dev。Desktop application `Builder::setup` 同时异步启动 Agent Server 并执行 readiness validation；Frontend hydration 后只做 lifecycle client selection、subscribe/status，ready 后由 `MyAssistantProvider` 创建唯一的 assistant-ui runtime。页面刷新不会重新启动 Agent Server；用户点击“重试”时，typed `retry_agent_server` command 才会复用 in-flight operation 或从 stopped/failed 重新启动。Tauri 优先为 Agent Server 保留 `127.0.0.1:2024`，端口冲突时回退到 OS 分配的 loopback ephemeral port，并在退出时清理其拥有的 process tree。
+Tauri `beforeDevCommand` 在 `http://localhost:3000` 启动 Next dev。Desktop application `Builder::setup` 先异步启动 API child 并验证精确 `/ok`，成功时只把 API URL 注入随后启动的 Agent Server；两个 child ready 后触发一次受保护且幂等的 legacy Thread Project migration。API failure 不阻断 Agent Server，但不会触发依赖 API 的 migration。Frontend hydration 后只做 Agent/API lifecycle client selection、subscribe/status，ready 后由 `MyAssistantProvider` 创建唯一的 assistant-ui runtime。页面刷新不会重新启动 child；用户明确 retry 只重试相应 lifecycle。Tauri 优先为 Agent Server 保留 `127.0.0.1:2024`，端口冲突时回退到 OS 分配的 loopback ephemeral port，并在退出时先清理 Agent 再清理 API process tree。当前 Chat path 已包含 Project catalog、native folder picker、preflight、relink 和按 Project 分组的 Thread sidebar；真实 WebView 交互仍需单独 smoke。
+
+Project UX 的正常路径是：在空 Thread 的 `ProjectPreflightBar` 选择或创建 managed/linked Project；linked Project 通过 Tauri native picker 产生一次性 intent，原始路径只在 Rust/API internal boundary 使用，Frontend 只接收安全的 display data。选择会随新 Thread 写入不可变 Project/binding metadata；New 会清空 draft selection，Project 不可用或 migration/busy 时 Send 保持禁用。Phase 2 即使 Project 有效，server-side run admission 仍返回 `E2B_UNAVAILABLE`。
 
 生产构建：
 
@@ -96,7 +110,7 @@ Invoke-WebRequest http://127.0.0.1:2024/ok
 
 ## 资源目录
 
-真实静态资源放在 `apps/desktop/public/`，URL 从 `/` 开始。目录不放 generated placeholder；在用户加入至少一个真实文件前，public-resource E2E 会明确保持未满足。
+可选的真实静态资源放在 `apps/desktop/public/`，URL 从 `/` 开始。目录不放 generated placeholder；public 资源当前不属于 Phase 2 E2E 门禁。
 
 ## 常用验证
 
@@ -111,3 +125,13 @@ pnpm run test:e2e
 ```
 
 跨 owner 的命令和限制见 [测试](testing.md)、[故障排查](troubleshooting.md) 及 [Desktop 文档](../../apps/desktop/docs/README.md)。
+
+API verification：
+
+```powershell
+cd apps\backend\api-server
+uv run --frozen pytest tests/unit -q
+# API_SERVER_TEST_ADMIN_URL 只在当前 shell 指向 maintenance database；不要写入 .env。
+uv run --frozen pytest tests/integration -q
+uv run --frozen alembic current
+```

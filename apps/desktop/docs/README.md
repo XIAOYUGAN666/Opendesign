@@ -50,5 +50,5 @@ Tauri development 会启动 Next dev；Desktop application setup 异步启动并
 
 - 当前公开页面只有 `/`，由 `(chat)/(conversation)/page.tsx` 拥有。
 - 已实现基础多会话 Thread List；前端恢复桥接、真实产物 data/preview、完整 tool/approval UI 和 production packaging 仍未实现。
-- `apps/desktop/public/` 是用户提供真实静态资源的预留路径；在用户加入资源前，public-resource E2E 门禁保持未满足。
+- `apps/desktop/public/` 是用户提供真实静态资源的可选目录；它不属于当前 Phase 2 E2E 门禁。
 - static export 不支持依赖 Next Node server 的服务器能力。

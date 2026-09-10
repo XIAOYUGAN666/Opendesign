@@ -5,16 +5,16 @@ pub(crate) type AgentServerFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send
 pub mod commands;
 mod launcher;
 mod lifecycle;
-mod port;
-mod process_tree;
 mod readiness;
 mod types;
 
 pub use types::{
     AgentServerConnection, AgentServerErrorCategory, AgentServerLifecycleSnapshot,
-    AgentServerPublicError, AGENT_SERVER_ASSISTANT_ID, AGENT_SERVER_HOST,
-    PREFERRED_AGENT_SERVER_PORT,
+    AgentServerPublicError, AgentUiAccessToken, ApiServerEndpoint, AGENT_SERVER_ASSISTANT_ID,
+    AGENT_SERVER_HOST, PREFERRED_AGENT_SERVER_PORT,
 };
+
+pub(crate) use types::{AgentMigrationToken, AgentServerApiToken};
 
 pub use launcher::{
     development_agent_server_command, sanitize_agent_server_log_line, AgentServerCommand,

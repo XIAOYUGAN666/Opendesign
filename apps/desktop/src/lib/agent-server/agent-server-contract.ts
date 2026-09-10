@@ -1,6 +1,7 @@
 export type AgentServerConnection = {
   readonly agentServerUrl: string;
   readonly assistantId: "agent";
+  readonly uiAccessToken: string;
 };
 
 export type AgentServerPublicErrorCategory =
@@ -118,14 +119,19 @@ function isSafeLoopbackHttpUrl(value: unknown): value is string {
   return match !== null && Number(match[1]) <= 65_535;
 }
 
+function isAccessToken(value: unknown): value is string {
+  return typeof value === "string" && /^[A-Za-z0-9._~-]{16,256}$/u.test(value);
+}
+
 export function parseAgentServerConnection(
   value: unknown,
 ): AgentServerConnection {
   if (
     !isRecord(value) ||
-    !hasExactKeys(value, ["agentServerUrl", "assistantId"]) ||
+    !hasExactKeys(value, ["agentServerUrl", "assistantId", "uiAccessToken"]) ||
     !isSafeLoopbackHttpUrl(value.agentServerUrl) ||
-    value.assistantId !== "agent"
+    value.assistantId !== "agent" ||
+    !isAccessToken(value.uiAccessToken)
   ) {
     throw new Error("Invalid Agent Server connection");
   }
@@ -133,6 +139,7 @@ export function parseAgentServerConnection(
   return {
     agentServerUrl: value.agentServerUrl,
     assistantId: "agent",
+    uiAccessToken: value.uiAccessToken,
   };
 }
 

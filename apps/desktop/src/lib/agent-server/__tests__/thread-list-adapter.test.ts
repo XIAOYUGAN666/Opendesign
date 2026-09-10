@@ -1,12 +1,30 @@
 import type { ThreadMessage } from "@assistant-ui/react";
+import { Client as LangGraphClient } from "@langchain/langgraph-sdk";
 import { ReadableStream as NodeReadableStream } from "node:stream/web";
 
 import {
   createRemoteThreadListAdapter,
   createThreadTitle,
 } from "@/lib/agent-server/thread-list-adapter";
+import type { ProjectSelectionPort } from "@/lib/projects/project-selection-store";
 
 const streamEvents: string[] = [];
+const TEST_PROJECT_ID = "11111111-1111-4111-8111-111111111111";
+const TEST_BINDING = {
+  projectId: TEST_PROJECT_ID,
+  workspaceBindingVersion: 1,
+};
+
+function makeSelection(
+  value: typeof TEST_BINDING | null = TEST_BINDING,
+): ProjectSelectionPort {
+  return {
+    getForInitialize: jest.fn().mockReturnValue(value),
+    bindRemote: jest.fn(),
+    reset: jest.fn(),
+    subscribe: jest.fn().mockReturnValue(() => undefined),
+  };
+}
 
 jest.mock("assistant-stream", () => ({
   createAssistantStream: jest.fn(
@@ -117,6 +135,8 @@ describe("RemoteThreadListAdapter", () => {
     const adapter = createRemoteThreadListAdapter({
       apiUrl: "http://127.0.0.1:8123",
       assistantId: "agent",
+      uiAccessToken: "test-ui-access-token",
+      selection: makeSelection(),
       client: { threads: threadApi } as never,
     });
 
@@ -179,6 +199,8 @@ describe("RemoteThreadListAdapter", () => {
     const adapter = createRemoteThreadListAdapter({
       apiUrl: "http://127.0.0.1:8123",
       assistantId: "agent",
+      uiAccessToken: "test-ui-access-token",
+      selection: makeSelection(),
       client: { threads: threadApi } as never,
     });
 
@@ -213,9 +235,161 @@ describe("RemoteThreadListAdapter", () => {
     });
   });
 
+  it("maps bound, migration-pending, and explicitly pending metadata to custom fields", async () => {
+    const threadApi = {
+      create: jest.fn(),
+      get: jest.fn(),
+      update: jest.fn(),
+      delete: jest.fn(),
+      search: jest.fn().mockResolvedValue([
+        makeThread("bound", "2026-01-03T00:00:00.000Z", {
+          graph_id: "agent",
+          project_id: TEST_PROJECT_ID,
+          workspace_binding_version: 3,
+        }),
+        makeThread("legacy", "2026-01-02T00:00:00.000Z"),
+        makeThread("pending", "2026-01-01T00:00:00.000Z", {
+          graph_id: "agent",
+          project_id: TEST_PROJECT_ID,
+          workspace_binding_version: 3,
+          migration_state: "pending",
+        }),
+      ]),
+    };
+    const adapter = createRemoteThreadListAdapter({
+      apiUrl: "http://127.0.0.1:8123",
+      assistantId: "agent",
+      uiAccessToken: "test-ui-access-token",
+      selection: makeSelection(),
+      client: { threads: threadApi } as never,
+    });
+
+    await expect(adapter.list()).resolves.toMatchObject({
+      threads: [
+        {
+          remoteId: "bound",
+          custom: {
+            projectId: TEST_PROJECT_ID,
+            workspaceBindingVersion: 3,
+          },
+        },
+        {
+          remoteId: "legacy",
+          custom: { migrationState: "pending" },
+        },
+        {
+          remoteId: "pending",
+          custom: {
+            projectId: TEST_PROJECT_ID,
+            workspaceBindingVersion: 3,
+            migrationState: "pending",
+          },
+        },
+      ],
+    });
+  });
+
+  it("rejects initialization without a draft Project before calling LangGraph", async () => {
+    const create = jest.fn();
+    const adapter = createRemoteThreadListAdapter({
+      apiUrl: "http://127.0.0.1:8123",
+      assistantId: "agent",
+      uiAccessToken: "test-ui-access-token",
+      selection: makeSelection(null),
+      client: {
+        threads: {
+          create,
+          get: jest.fn(),
+          update: jest.fn(),
+          delete: jest.fn(),
+          search: jest.fn(),
+        },
+      } as never,
+    });
+
+    await expect(adapter.initialize("local-thread")).rejects.toMatchObject({
+      category: "PROJECT_REQUIRED",
+    });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("revalidates an ifExists collision and rejects a mismatched existing Project", async () => {
+    const remoteThreadId = "33333333-3333-4333-8333-333333333333";
+    const wrongThread = makeThread(remoteThreadId, "2026-01-01T00:00:00.000Z", {
+      graph_id: "agent",
+      project_id: "44444444-4444-4444-8444-444444444444",
+      workspace_binding_version: 1,
+    });
+    const create = jest.fn().mockResolvedValue(wrongThread);
+    const get = jest.fn().mockResolvedValue(wrongThread);
+    const selection = makeSelection();
+    const adapter = createRemoteThreadListAdapter({
+      apiUrl: "http://127.0.0.1:8123",
+      assistantId: "agent",
+      uiAccessToken: "test-ui-access-token",
+      selection,
+      client: {
+        threads: {
+          create,
+          get,
+          update: jest.fn(),
+          delete: jest.fn(),
+          search: jest.fn(),
+        },
+      } as never,
+    });
+
+    await expect(adapter.initialize("local-thread")).rejects.toMatchObject({
+      category: "THREAD_PROJECT_MISMATCH",
+    });
+    expect(get).toHaveBeenCalledWith(remoteThreadId);
+    expect(selection.bindRemote).not.toHaveBeenCalled();
+  });
+
+  it("creates the default SDK client with the Agent UI bearer", async () => {
+    const search = jest.fn().mockResolvedValue([]);
+    jest.mocked(LangGraphClient).mockImplementationOnce(
+      (
+        options: {
+          apiUrl?: string;
+          defaultHeaders?: Record<string, string | null | undefined>;
+        } = {},
+      ) =>
+        ({
+          threads: {
+            create: jest.fn(),
+            get: jest.fn(),
+            update: jest.fn(),
+            delete: jest.fn(),
+            search,
+          },
+          options,
+        }) as never,
+    );
+
+    const adapter = createRemoteThreadListAdapter({
+      apiUrl: "http://127.0.0.1:8123",
+      assistantId: "agent",
+      uiAccessToken: "test-ui-access-token",
+      selection: makeSelection(),
+    });
+
+    await adapter.list();
+
+    expect(LangGraphClient).toHaveBeenLastCalledWith({
+      apiUrl: "http://127.0.0.1:8123",
+      defaultHeaders: { Authorization: "Bearer test-ui-access-token" },
+    });
+    expect(search).toHaveBeenCalledTimes(1);
+  });
+
   it("initializes one local thread id idempotently and maps thread mutations", async () => {
     const remoteThreadId = "11111111-1111-4111-8111-111111111111";
-    const thread = makeThread(remoteThreadId, "2026-01-01T00:00:00.000Z");
+    const thread = makeThread(remoteThreadId, "2026-01-01T00:00:00.000Z", {
+      graph_id: "agent",
+      project_id: TEST_PROJECT_ID,
+      workspace_binding_version: 1,
+    });
     const randomUUID = jest
       .spyOn(globalThis.crypto, "randomUUID")
       .mockReturnValue(remoteThreadId);
@@ -230,9 +404,12 @@ describe("RemoteThreadListAdapter", () => {
       delete: deleteThread,
       search: jest.fn(),
     };
+    const selection = makeSelection();
     const adapter = createRemoteThreadListAdapter({
       apiUrl: "http://127.0.0.1:8123",
       assistantId: "agent",
+      uiAccessToken: "test-ui-access-token",
+      selection,
       client: { threads: threadApi } as never,
     });
 
@@ -252,9 +429,16 @@ describe("RemoteThreadListAdapter", () => {
         ifExists: "do_nothing",
         metadata: {
           graph_id: "agent",
+          project_id: TEST_PROJECT_ID,
+          workspace_binding_version: 1,
           archived: false,
         },
       }),
+    );
+    expect(selection.bindRemote).toHaveBeenCalledWith(
+      "local-thread",
+      remoteThreadId,
+      TEST_BINDING,
     );
 
     await expect(adapter.fetch(remoteThreadId)).resolves.toMatchObject({
@@ -281,7 +465,11 @@ describe("RemoteThreadListAdapter", () => {
 
   it("reuses the remote id after a failed initialization", async () => {
     const remoteThreadId = "22222222-2222-4222-8222-222222222222";
-    const thread = makeThread(remoteThreadId, "2026-01-01T00:00:00.000Z");
+    const thread = makeThread(remoteThreadId, "2026-01-01T00:00:00.000Z", {
+      graph_id: "agent",
+      project_id: TEST_PROJECT_ID,
+      workspace_binding_version: 1,
+    });
     const randomUUID = jest
       .spyOn(globalThis.crypto, "randomUUID")
       .mockReturnValue(remoteThreadId);
@@ -292,6 +480,8 @@ describe("RemoteThreadListAdapter", () => {
     const adapter = createRemoteThreadListAdapter({
       apiUrl: "http://127.0.0.1:8123",
       assistantId: "agent",
+      uiAccessToken: "test-ui-access-token",
+      selection: makeSelection(),
       client: {
         threads: {
           create,
@@ -338,6 +528,8 @@ describe("RemoteThreadListAdapter", () => {
     const adapter = createRemoteThreadListAdapter({
       apiUrl: "http://127.0.0.1:8123",
       assistantId: "agent",
+      uiAccessToken: "test-ui-access-token",
+      selection: makeSelection(),
       client: { threads: threadApi } as never,
     });
 
@@ -358,6 +550,8 @@ describe("RemoteThreadListAdapter", () => {
     const adapter = createRemoteThreadListAdapter({
       apiUrl: "http://127.0.0.1:8123",
       assistantId: "agent",
+      uiAccessToken: "test-ui-access-token",
+      selection: makeSelection(),
       client: {
         threads: {
           create: jest.fn(),
@@ -391,6 +585,8 @@ describe("RemoteThreadListAdapter", () => {
     const adapter = createRemoteThreadListAdapter({
       apiUrl: "http://127.0.0.1:8123",
       assistantId: "agent",
+      uiAccessToken: "test-ui-access-token",
+      selection: makeSelection(),
       client: {
         threads: {
           create: jest.fn(),
@@ -422,6 +618,8 @@ describe("RemoteThreadListAdapter", () => {
     const adapter = createRemoteThreadListAdapter({
       apiUrl: "http://127.0.0.1:8123",
       assistantId: "agent",
+      uiAccessToken: "test-ui-access-token",
+      selection: makeSelection(),
       client: {
         threads: {
           create: jest.fn(),

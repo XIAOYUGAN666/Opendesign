@@ -15,7 +15,8 @@ fn lifecycle_values_use_the_exact_safe_camel_case_contract() {
             "phase": "ready",
             "connection": {
                 "agentServerUrl": "http://127.0.0.1:8123",
-                "assistantId": "agent"
+                "assistantId": "agent",
+                "uiAccessToken": "test-ui-access-token"
             }
         })
     );

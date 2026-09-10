@@ -20,6 +20,11 @@ def test_langgraph_config_registers_only_mainline_agent() -> None:
     }
     assert all("app/title" not in graph for graph in config["graphs"].values())
     assert config["env"] == ".env"
+    assert config["auth"] == {
+        "path": "./app/security/auth.py:auth",
+        "disable_studio_auth": True,
+    }
+    assert config["http"]["enable_custom_route_auth"] is True
 
 
 def test_browser_development_cors_allows_only_the_local_next_origin() -> None:

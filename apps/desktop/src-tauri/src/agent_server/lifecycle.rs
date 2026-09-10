@@ -7,13 +7,15 @@ use tokio::sync::{watch, Mutex};
 
 use super::{
     launcher::{AgentServerChild, AgentServerLauncher, DevelopmentAgentServerLauncher},
-    port::{AgentServerPortAllocator, LoopbackPortAllocator},
     readiness::{AgentServerReadinessPort, LangGraphReadinessPort, ReadinessObservation},
     types::{
-        AgentServerConnection, AgentServerErrorCategory, AgentServerInternalError,
-        AgentServerLifecycleSnapshot, AgentServerPublicError, PREFERRED_AGENT_SERVER_PORT,
+        AgentMigrationToken, AgentServerApiToken, AgentServerConnection, AgentServerCredentials,
+        AgentServerErrorCategory, AgentServerInternalError, AgentServerLifecycleSnapshot,
+        AgentServerPublicError, AgentServerStartContext, PREFERRED_AGENT_SERVER_PORT,
     },
+    ApiServerEndpoint,
 };
+use crate::loopback_port::{LoopbackPortAllocator, PortAllocator};
 
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
 const EXIT_MONITOR_INTERVAL: Duration = Duration::from_millis(250);
@@ -26,6 +28,7 @@ type Completion = Result<AgentServerConnection, AgentServerPublicError>;
 
 pub struct AgentServerLifecycleState {
     core: Arc<LifecycleCore>,
+    credentials: Result<AgentServerCredentials, AgentServerErrorCategory>,
 }
 
 impl Default for AgentServerLifecycleState {
@@ -38,29 +41,49 @@ impl AgentServerLifecycleState {
     pub fn new() -> Self {
         Self {
             core: LifecycleCore::production(),
+            credentials: AgentServerCredentials::generate()
+                .map_err(|_| AgentServerErrorCategory::DevelopmentEnvironmentUnavailable),
         }
     }
 
     async fn ensure_started(
         &self,
         app: Option<&tauri::AppHandle>,
+        api_server_endpoint: Option<ApiServerEndpoint>,
+        api_server_agent_token: Option<AgentServerApiToken>,
     ) -> Result<AgentServerConnection, AgentServerPublicError> {
         self.core.set_event_sink(app).await;
-        self.core.start().await
+        let credentials = self
+            .credentials
+            .as_ref()
+            .map_err(|category| AgentServerPublicError::for_category(*category))?;
+        self.core
+            .start_with_context(AgentServerStartContext {
+                api_server_endpoint,
+                api_server_agent_token,
+                credentials: credentials.clone(),
+            })
+            .await
     }
 
     pub(crate) async fn start_on_app_setup(
         &self,
         app: &tauri::AppHandle,
+        api_server_endpoint: Option<ApiServerEndpoint>,
+        api_server_agent_token: Option<AgentServerApiToken>,
     ) -> Result<AgentServerConnection, AgentServerPublicError> {
-        self.ensure_started(Some(app)).await
+        self.ensure_started(Some(app), api_server_endpoint, api_server_agent_token)
+            .await
     }
 
-    pub async fn retry(
+    pub(crate) async fn retry(
         &self,
         app: Option<&tauri::AppHandle>,
+        api_server_endpoint: Option<ApiServerEndpoint>,
+        api_server_agent_token: Option<AgentServerApiToken>,
     ) -> Result<AgentServerConnection, AgentServerPublicError> {
-        self.ensure_started(app).await
+        self.ensure_started(app, api_server_endpoint, api_server_agent_token)
+            .await
     }
 
     pub async fn snapshot(&self) -> AgentServerLifecycleSnapshot {
@@ -70,10 +93,19 @@ impl AgentServerLifecycleState {
     pub(crate) async fn shutdown_for_exit(&self) -> Result<(), AgentServerInternalError> {
         self.core.shutdown_for_exit().await
     }
+
+    pub(crate) fn migration_access_token(
+        &self,
+    ) -> Result<AgentMigrationToken, AgentServerPublicError> {
+        self.credentials
+            .as_ref()
+            .map(|credentials| credentials.migration_token.clone())
+            .map_err(|category| AgentServerPublicError::for_category(*category))
+    }
 }
 
 struct LifecycleCore {
-    allocator: Box<dyn AgentServerPortAllocator>,
+    allocator: Box<dyn PortAllocator>,
     launcher: Box<dyn AgentServerLauncher>,
     readiness: Box<dyn AgentServerReadinessPort>,
     state: Mutex<LifecycleInner>,
@@ -106,7 +138,7 @@ impl LifecycleCore {
     }
 
     fn new(
-        allocator: Box<dyn AgentServerPortAllocator>,
+        allocator: Box<dyn PortAllocator>,
         launcher: Box<dyn AgentServerLauncher>,
         readiness: Box<dyn AgentServerReadinessPort>,
         poll_interval: Duration,
@@ -154,11 +186,29 @@ impl LifecycleCore {
         self.state.lock().await.snapshot.clone()
     }
 
+    #[cfg(test)]
     async fn start(self: &Arc<Self>) -> Result<AgentServerConnection, AgentServerPublicError> {
+        self.start_with_context(AgentServerStartContext::for_test(None))
+            .await
+    }
+
+    #[cfg(test)]
+    async fn start_with_api_server_endpoint(
+        self: &Arc<Self>,
+        api_server_endpoint: Option<ApiServerEndpoint>,
+    ) -> Result<AgentServerConnection, AgentServerPublicError> {
+        self.start_with_context(AgentServerStartContext::for_test(api_server_endpoint))
+            .await
+    }
+
+    async fn start_with_context(
+        self: &Arc<Self>,
+        context: AgentServerStartContext,
+    ) -> Result<AgentServerConnection, AgentServerPublicError> {
         enum StartRole {
             Ready(AgentServerConnection),
             Follower(watch::Receiver<Option<Completion>>),
-            Leader(u64),
+            Leader(u64, AgentServerStartContext),
             Exiting,
         }
 
@@ -181,7 +231,7 @@ impl LifecycleCore {
                         state.inflight = Some(completion);
                         state.snapshot = AgentServerLifecycleSnapshot::Starting;
                         (
-                            StartRole::Leader(generation),
+                            StartRole::Leader(generation, context),
                             state
                                 .event_sink
                                 .clone()
@@ -206,7 +256,7 @@ impl LifecycleCore {
         match role {
             StartRole::Ready(connection) => Ok(connection),
             StartRole::Follower(mut completion) => wait_for_completion(&mut completion).await,
-            StartRole::Leader(generation) => self.run_leader(generation).await,
+            StartRole::Leader(generation, context) => self.run_leader(generation, context).await,
             StartRole::Exiting => Err(server_exited_error()),
         }
     }
@@ -214,6 +264,7 @@ impl LifecycleCore {
     async fn run_leader(
         self: &Arc<Self>,
         generation: u64,
+        context: AgentServerStartContext,
     ) -> Result<AgentServerConnection, AgentServerPublicError> {
         if let Err(error) = self.launcher.preflight().await {
             let public = error.to_public_error();
@@ -235,7 +286,7 @@ impl LifecycleCore {
             let reservation = match self.allocator.reserve(preferred) {
                 Ok(reservation) => reservation,
                 Err(error) => {
-                    let public = error.to_public_error();
+                    let public = AgentServerInternalError::PortAllocation(error).to_public_error();
                     self.finish_generation(
                         generation,
                         AgentServerLifecycleSnapshot::Failed {
@@ -249,7 +300,8 @@ impl LifecycleCore {
                 }
             };
             let address = reservation.release();
-            let child = match self.launcher.spawn(address).await {
+            let launch_config = context.launch_config(address.port());
+            let child = match self.launcher.spawn(address, launch_config.clone()).await {
                 Ok(child) => child,
                 Err(error) => {
                     let public = error.to_public_error();
@@ -307,7 +359,10 @@ impl LifecycleCore {
 
                 match self.readiness.probe(address).await {
                     ReadinessObservation::Ready => {
-                        let connection = AgentServerConnection::loopback(address.port());
+                        let connection = AgentServerConnection::loopback_with_ui_access_token(
+                            address.port(),
+                            launch_config.ui_token.clone(),
+                        );
                         if !self
                             .finish_generation(
                                 generation,
@@ -536,28 +591,27 @@ mod tests {
 
     use tokio::{sync::Mutex, task::yield_now};
 
+    use super::super::types::AgentServerCredentials;
     use super::{AgentServerLifecycleState, LifecycleCore};
     use crate::agent_server::{
         AgentServerConnection, AgentServerErrorCategory, AgentServerLifecycleSnapshot,
-        ReadinessObservation,
+        ApiServerEndpoint, ReadinessObservation,
     };
 
-    use super::super::{port::ReservedPort, AgentServerFuture};
+    use super::super::types::AgentServerLaunchConfig;
+    use super::super::AgentServerFuture;
     use super::{
-        AgentServerChild, AgentServerInternalError, AgentServerLauncher, AgentServerPortAllocator,
-        AgentServerReadinessPort, LoopbackPortAllocator,
+        AgentServerChild, AgentServerInternalError, AgentServerLauncher, AgentServerReadinessPort,
     };
+    use crate::loopback_port::{LoopbackPortAllocator, PortAllocator, ReservedPort};
 
     #[derive(Clone, Default)]
     struct FakeAllocator {
         calls: Arc<StdMutex<Vec<Option<u16>>>>,
     }
 
-    impl AgentServerPortAllocator for FakeAllocator {
-        fn reserve(
-            &self,
-            preferred: Option<u16>,
-        ) -> Result<ReservedPort, AgentServerInternalError> {
+    impl PortAllocator for FakeAllocator {
+        fn reserve(&self, preferred: Option<u16>) -> std::io::Result<ReservedPort> {
             self.calls
                 .lock()
                 .expect("allocator calls lock")
@@ -627,6 +681,7 @@ mod tests {
     struct FakeLauncher {
         children: Arc<StdMutex<VecDeque<FakeChild>>>,
         spawn_count: Arc<StdMutex<usize>>,
+        spawn_endpoints: Arc<StdMutex<Vec<Option<ApiServerEndpoint>>>>,
     }
 
     impl FakeLauncher {
@@ -634,6 +689,7 @@ mod tests {
             Self {
                 children: Arc::new(StdMutex::new(children.into_iter().collect())),
                 spawn_count: Arc::default(),
+                spawn_endpoints: Arc::default(),
             }
         }
     }
@@ -646,12 +702,18 @@ mod tests {
         fn spawn(
             &self,
             _address: std::net::SocketAddr,
+            config: AgentServerLaunchConfig,
         ) -> AgentServerFuture<'_, Result<Box<dyn AgentServerChild>, AgentServerInternalError>>
         {
             let children = self.children.clone();
             let spawn_count = self.spawn_count.clone();
+            let spawn_endpoints = self.spawn_endpoints.clone();
             Box::pin(async move {
                 *spawn_count.lock().expect("spawn count lock") += 1;
+                spawn_endpoints
+                    .lock()
+                    .expect("spawn endpoints lock")
+                    .push(config.api_server_endpoint);
                 let child = children
                     .lock()
                     .expect("children lock")
@@ -777,6 +839,33 @@ mod tests {
             .map(snapshot_phase)
             .collect();
         assert_eq!(phases, ["starting", "waitingForReadiness", "ready"]);
+    }
+
+    #[tokio::test]
+    async fn a_validated_api_endpoint_is_forwarded_only_to_the_agent_launcher() {
+        let launcher = FakeLauncher::with_children([FakeChild::default()]);
+        let core = fixture(
+            FakeAllocator::default(),
+            launcher.clone(),
+            FakeReadiness::new([ReadinessObservation::Ready], ReadinessObservation::Ready),
+            Duration::from_secs(1),
+            Duration::from_secs(1),
+            Duration::from_millis(10),
+        );
+        let endpoint =
+            ApiServerEndpoint::parse("http://127.0.0.1:8124").expect("validated loopback endpoint");
+
+        core.start_with_api_server_endpoint(Some(endpoint.clone()))
+            .await
+            .expect("agent ready");
+
+        assert_eq!(
+            *launcher
+                .spawn_endpoints
+                .lock()
+                .expect("spawn endpoints lock"),
+            vec![Some(endpoint)]
+        );
     }
 
     #[tokio::test]
@@ -906,9 +995,13 @@ mod tests {
                 Duration::from_secs(1),
                 Duration::from_millis(10),
             ),
+            credentials: Ok(AgentServerCredentials::generate().expect("credentials")),
         };
 
-        let first = lifecycle.retry(None).await.expect_err("first start fails");
+        let first = lifecycle
+            .retry(None, None, None)
+            .await
+            .expect_err("first start fails");
         assert_eq!(
             first.category,
             AgentServerErrorCategory::PortAllocationFailed
@@ -918,7 +1011,10 @@ mod tests {
             AgentServerLifecycleSnapshot::Failed { .. }
         ));
 
-        let connection = lifecycle.retry(None).await.expect("retry ready");
+        let connection = lifecycle
+            .retry(None, None, None)
+            .await
+            .expect("retry ready");
         assert_eq!(connection.assistant_id, "agent");
         assert!(matches!(
             lifecycle.snapshot().await,

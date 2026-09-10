@@ -1,0 +1,7 @@
+{
+  "dependencies": ["../.."],
+  "graphs": {
+    "agent": "./project_preflight_agent.py:agent"
+  },
+  "env": {}
+}

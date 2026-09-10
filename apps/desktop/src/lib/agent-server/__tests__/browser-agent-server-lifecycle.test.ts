@@ -52,6 +52,7 @@ describe("browser Agent Server lifecycle client", () => {
       connection: {
         agentServerUrl: "http://127.0.0.1:2024",
         assistantId: "agent",
+        uiAccessToken: "browser-development-access-token",
       },
     });
     expect(fetchImpl).toHaveBeenCalledWith(

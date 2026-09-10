@@ -40,6 +40,7 @@ export function createE2eAgentServerLifecycleClient(
   const connection: AgentServerConnection = parseAgentServerConnection({
     agentServerUrl,
     assistantId: "agent",
+    uiAccessToken: "e2e-development-access-token",
   });
 
   const ready: AgentServerLifecycleSnapshot = {

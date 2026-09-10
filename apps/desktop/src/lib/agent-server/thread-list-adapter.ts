@@ -5,6 +5,11 @@ import type {
 } from "@assistant-ui/react";
 import { Client, type Thread } from "@langchain/langgraph-sdk";
 
+import type {
+  ProjectDraftSelection,
+  ProjectSelectionPort,
+} from "@/lib/projects/project-selection-store";
+
 export const THREAD_LIST_PAGE_SIZE = 20;
 export const THREAD_LIST_QUERY_SIZE = THREAD_LIST_PAGE_SIZE + 1;
 export const NEW_THREAD_TITLE = "新对话…";
@@ -19,9 +24,28 @@ type RemoteThreadMetadata = Awaited<
 type CreateRemoteThreadListAdapterOptions = {
   apiUrl: string;
   assistantId: string;
+  uiAccessToken: string;
+  selection: ProjectSelectionPort;
   client?: Pick<Client, "threads">;
   onListStatusChange?: (status: ThreadListRequestStatus) => void;
 };
+
+export type ThreadAdapterErrorCategory =
+  | "PROJECT_REQUIRED"
+  | "THREAD_PROJECT_MISMATCH"
+  | "WORKSPACE_BINDING_CHANGED"
+  | "UNAUTHORIZED"
+  | "CONTRACT_VIOLATION";
+
+export class ThreadAdapterError extends Error {
+  readonly category: ThreadAdapterErrorCategory;
+
+  constructor(category: ThreadAdapterErrorCategory) {
+    super(category);
+    this.name = "ThreadAdapterError";
+    this.category = category;
+  }
+}
 
 type GraphemeSegmenter = new (
   locales?: string | string[],
@@ -90,6 +114,51 @@ function getMetadataValue(thread: Thread, key: string): unknown {
   return thread.metadata?.[key];
 }
 
+function isProjectId(value: unknown): value is string {
+  return typeof value === "string" && UUID_PATTERN.test(value);
+}
+
+function isBindingVersion(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+}
+
+function getProjectBinding(thread: Thread): ProjectDraftSelection | null {
+  const projectId = getMetadataValue(thread, "project_id");
+  const workspaceBindingVersion = getMetadataValue(
+    thread,
+    "workspace_binding_version",
+  );
+
+  if (projectId === undefined && workspaceBindingVersion === undefined) {
+    return null;
+  }
+
+  if (!isProjectId(projectId) || !isBindingVersion(workspaceBindingVersion)) {
+    throw new ThreadAdapterError("CONTRACT_VIOLATION");
+  }
+
+  return { projectId, workspaceBindingVersion };
+}
+
+function sameProjectBinding(
+  left: ProjectDraftSelection | null,
+  right: ProjectDraftSelection,
+): boolean {
+  return (
+    left?.projectId === right.projectId &&
+    left.workspaceBindingVersion === right.workspaceBindingVersion
+  );
+}
+
+function assertProjectBinding(
+  thread: Thread,
+  expected: ProjectDraftSelection,
+): void {
+  if (!sameProjectBinding(getProjectBinding(thread), expected)) {
+    throw new ThreadAdapterError("THREAD_PROJECT_MISMATCH");
+  }
+}
+
 export function hasThreadTitle(title: unknown): title is string {
   const normalizedTitle = typeof title === "string" ? title.trim() : "";
   return (
@@ -110,6 +179,19 @@ function getLastMessageAt(thread: Thread): Date | undefined {
 }
 
 function toRemoteThreadMetadata(thread: Thread): RemoteThreadMetadata {
+  const binding = getProjectBinding(thread);
+  const custom: Record<string, unknown> = {};
+  if (binding) {
+    custom.projectId = binding.projectId;
+    custom.workspaceBindingVersion = binding.workspaceBindingVersion;
+  } else {
+    custom.migrationState = "pending";
+  }
+
+  if (getMetadataValue(thread, "migration_state") === "pending") {
+    custom.migrationState = "pending";
+  }
+
   return {
     remoteId: thread.thread_id,
     externalId: thread.thread_id,
@@ -117,6 +199,7 @@ function toRemoteThreadMetadata(thread: Thread): RemoteThreadMetadata {
       getMetadataValue(thread, "archived") === true ? "archived" : "regular",
     title: getTitle(thread),
     lastMessageAt: getLastMessageAt(thread),
+    custom,
   };
 }
 
@@ -155,7 +238,12 @@ function makeThreadListQuery(
 export function createRemoteThreadListAdapter({
   apiUrl,
   assistantId,
-  client = new Client({ apiUrl }),
+  uiAccessToken,
+  selection,
+  client = new Client({
+    apiUrl,
+    defaultHeaders: { Authorization: `Bearer ${uiAccessToken}` },
+  }),
   onListStatusChange,
 }: CreateRemoteThreadListAdapterOptions): RemoteThreadListAdapter {
   const threads = client.threads;
@@ -208,6 +296,11 @@ export function createRemoteThreadListAdapter({
       const existingInitialization = initializations.get(threadId);
       if (existingInitialization) return existingInitialization;
 
+      const binding = selection.getForInitialize(threadId);
+      if (!binding) {
+        throw new ThreadAdapterError("PROJECT_REQUIRED");
+      }
+
       // assistant-ui local IDs are intentionally not sent to LangGraph because
       // LangGraph validates thread_id as a UUID. Keep the generated ID stable
       // so a retry can safely reuse `ifExists: "do_nothing"`.
@@ -222,15 +315,35 @@ export function createRemoteThreadListAdapter({
           ifExists: "do_nothing",
           metadata: {
             graph_id: assistantId,
+            project_id: binding.projectId,
+            workspace_binding_version: binding.workspaceBindingVersion,
             archived: false,
           },
         })
-        .then((thread) => {
-          remoteThreadIds.set(threadId, thread.thread_id);
-          rememberTitle(thread);
+        .then(async (thread) => {
+          let validatedThread = thread;
+          try {
+            assertProjectBinding(validatedThread, binding);
+          } catch (error) {
+            if (
+              !(error instanceof ThreadAdapterError) ||
+              error.category !== "THREAD_PROJECT_MISMATCH"
+            ) {
+              throw error;
+            }
+            // `ifExists: do_nothing` may return an older row. Re-read the
+            // authoritative row before deciding whether this local thread can
+            // be bound to it.
+            validatedThread = await threads.get(thread.thread_id);
+            assertProjectBinding(validatedThread, binding);
+          }
+
+          remoteThreadIds.set(threadId, validatedThread.thread_id);
+          rememberTitle(validatedThread);
+          selection.bindRemote(threadId, validatedThread.thread_id, binding);
           return {
-            remoteId: thread.thread_id,
-            externalId: thread.thread_id,
+            remoteId: validatedThread.thread_id,
+            externalId: validatedThread.thread_id,
           };
         })
         .catch((error) => {

@@ -2,7 +2,7 @@
 
 状态：已接受的目标形态；不表示所有目录或能力已经实现。
 
-最后复核：2026-09-04
+最后复核：2026-09-09
 
 ## 文档职责
 
@@ -10,7 +10,7 @@
 
 ## 目标运行单元
 
-以下是目标 ownership，不是当前实现清单。当前 Desktop 只让 Tauri 管理开发态 `apps/backend/agent-server`；`apps/backend/mcp-providers` 的 lifecycle 仍暂缓，Provider 目录和 Agent Server 的 MCP discovery 不因本轮清理而删除。
+以下是目标 ownership，不是当前完整实现清单。Phase 1 当前让 Tauri 管理开发态 `apps/backend/api-server` 与 `apps/backend/agent-server`；`apps/backend/mcp-providers` 的 lifecycle 仍暂缓，Provider 目录和 Agent Server 的 MCP discovery 不因本轮清理而删除。
 
 | 单元                                                 | 目标职责                                                                                                                       | 明确不负责                                                                         |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
@@ -56,6 +56,24 @@ apps/desktop/
 1. 严禁跨层混写：Frontend 不运行 model/tool；Tauri 不承载 business rule 或 tool schema；Agent Server 不管理 Provider process；Provider 不拥有 Agent state。
 2. 严禁复制状态：状态只由实际知道它的单元拥有，不手写第二套 remote state machine，也不把不同 failure 压成通用 error。
 3. 严禁绕过官方协议：跨单元只通过 runtime-validated Tauri IPC、明确 HTTP API、LangGraph SDK/HTTP 或标准 MCP contract 通信。
+
+## 已接受的 Project、Workspace、Sandbox 与权限方向
+
+Phase 0B 接受了以下长期边界。Phase 1 已实现其中的最小 Project、唯一 primary WorkspaceBinding、短期 FolderIntent 与 local principal/lifecycle slice；其余目标能力仍未实现：
+
+- [ADR 0003](adr/0003-project-workspace-api-ownership.md)：未来独立 Business API 拥有 Project catalog、唯一 primary Workspace binding、本机私有路径、snapshot、lease、changeset 与回写事务。
+- [ADR 0004](adr/0004-use-project-scoped-e2b-sandboxes.md)：E2B 是 v1 唯一文件和 shell execution provider；Agent Server 管理每个 Project 的 current generation，且不存在本机执行 fallback。
+- [ADR 0005](adr/0005-use-workspace-snapshots-and-changesets.md)：本机 Workspace 是事实源，远端执行只消费 snapshot，并通过显式 changeset、冲突校验和可恢复 journal 回写。
+- [ADR 0006](adr/0006-use-an-application-global-permission-profile.md)：三档 permission profile 是 Agent Server-owned application-global record；`once` 与 Thread grant 仍受 action、Thread、Project、binding、sandbox generation 和 policy revision 限制。
+
+当前 `apps/backend/api-server` 已实现但尚无 Frontend Project UX；生产 E2B composition、snapshot/lease/changeset、application-global profile 和 Approval Card 均未实现。实现状态继续以[当前状态](../status.md)为准。
+
+[ADR 0009](adr/0009-enforce-project-bound-thread-metadata.md) 接受了 Phase 2 的
+Project-bound Thread 方向：api-server 继续拥有 Project/binding validation，Agent
+Server 通过官方 Auth 拥有 Thread authorization 与 legacy migration，Tauri 只负责
+scoped token 分发和 startup trigger，sidebar 只是 assistant-ui Thread store 的
+projection。有效 Project 在 E2B 尚未实现时仍不能启动 production run；当前状态
+不得把这一目标方向当成已经接通的能力。
 
 ## 通信与状态所有权
 

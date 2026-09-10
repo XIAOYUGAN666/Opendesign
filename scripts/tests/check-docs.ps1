@@ -37,8 +37,15 @@ $requiredDocuments = @(
   "docs/architecture/overview.md", "docs/architecture/target-architecture.md", "docs/architecture/target-api-server.md", "docs/architecture/adr/README.md",
   "docs/architecture/adr/0001-separate-desktop-agent-and-provider-runtime-boundaries.md",
   "docs/architecture/adr/0002-use-runtime-mcp-discovery-and-provider-owned-schemas.md",
+  "docs/architecture/adr/0003-project-workspace-api-ownership.md",
+  "docs/architecture/adr/0004-use-project-scoped-e2b-sandboxes.md",
+  "docs/architecture/adr/0005-use-workspace-snapshots-and-changesets.md",
+  "docs/architecture/adr/0006-use-an-application-global-permission-profile.md",
+  "docs/architecture/adr/0007-use-scoped-local-api-principals.md",
+  "docs/architecture/adr/0008-use-operator-managed-postgresql-for-phase-1.md",
+  "docs/architecture/adr/0009-enforce-project-bound-thread-metadata.md",
   "docs/development/setup.md", "docs/development/testing.md", "docs/development/troubleshooting.md", "apps/desktop/AGENTS.md", "apps/desktop/README.md", "apps/desktop/src/AGENTS.md", "apps/desktop/src-tauri/AGENTS.md",
-  "apps/desktop/docs/README.md", "apps/desktop/docs/architecture.md", "apps/desktop/docs/design-system.md", "apps/desktop/docs/frontend-engineering.md", "apps/desktop/docs/tauri-engineering.md", "apps/backend/agent-server/AGENTS.md", "apps/backend/agent-server/memories/AGENTS.md",
+  "apps/desktop/docs/README.md", "apps/desktop/docs/architecture.md", "apps/desktop/docs/design-system.md", "apps/desktop/docs/frontend-engineering.md", "apps/desktop/docs/tauri-engineering.md", "apps/backend/agent-server/AGENTS.md", "apps/backend/agent-server/memories/AGENTS.md", "apps/backend/api-server/AGENTS.md",
   "apps/backend/agent-server/docs/README.md", "apps/backend/agent-server/docs/architecture.md", "apps/backend/agent-server/app/agent/params/README.md",
   "apps/backend/mcp-providers/AGENTS.md", "apps/backend/mcp-providers/docs/README.md", "apps/backend/mcp-providers/docs/architecture.md",
   "apps/backend/mcp-providers/dlubal-rfem/README.md"
@@ -114,6 +121,19 @@ try {
   Test-Case "required document missing" {
     $root = New-ValidFixture; Remove-Item -LiteralPath (Join-Path $root "docs/product.md")
     $result = Invoke-Checker $root; Assert-Equal $result.ExitCode 1 "Missing document exit code."; Assert-Contains $result.Output "required document missing" "Missing document output."
+  }
+  Test-Case "scoped local API principal ADR is a required document" {
+    $checkerSource = Get-Content -Raw -LiteralPath $checker
+    Assert-Contains $checkerSource "docs/architecture/adr/0007-use-scoped-local-api-principals.md" "ADR 0007 registration."
+  }
+  Test-Case "operator-managed PostgreSQL ADR is a required document" {
+    $checkerSource = Get-Content -Raw -LiteralPath $checker
+    Assert-Contains $checkerSource "docs/architecture/adr/0008-use-operator-managed-postgresql-for-phase-1.md" "ADR 0008 registration."
+  }
+
+  Test-Case "project-bound Thread ADR is a required document" {
+    $checkerSource = Get-Content -Raw -LiteralPath $checker
+    Assert-Contains $checkerSource "docs/architecture/adr/0009-enforce-project-bound-thread-metadata.md" "ADR 0009 registration."
   }
   Test-Case "long document warning" {
     $root = New-ValidFixture; Set-Content -LiteralPath (Join-Path $root "docs/product.md") -Value (1..301 | ForEach-Object { "line $_" })

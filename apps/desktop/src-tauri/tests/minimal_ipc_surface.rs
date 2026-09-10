@@ -5,17 +5,30 @@ use std::{
 
 use serde_json::Value;
 
-const ALLOWED_RUST_SOURCE: [&str; 10] = [
+const ALLOWED_RUST_SOURCE: [&str; 23] = [
     "src/agent_server/commands.rs",
     "src/agent_server/launcher.rs",
     "src/agent_server/lifecycle.rs",
     "src/agent_server/mod.rs",
-    "src/agent_server/port.rs",
-    "src/agent_server/process_tree.rs",
     "src/agent_server/readiness.rs",
     "src/agent_server/types.rs",
+    "src/api_server/commands.rs",
+    "src/api_server/launcher.rs",
+    "src/api_server/lifecycle.rs",
+    "src/api_server/mod.rs",
+    "src/api_server/readiness.rs",
+    "src/api_server/types.rs",
     "src/lib.rs",
+    "src/loopback_port.rs",
     "src/main.rs",
+    "src/process_tree.rs",
+    "src/project_migration/client.rs",
+    "src/project_migration/mod.rs",
+    "src/workspace/client.rs",
+    "src/workspace/commands.rs",
+    "src/workspace/dialog.rs",
+    "src/workspace/mod.rs",
+    "src/workspace/types.rs",
 ];
 
 fn collect_rust_files(root: &Path, current: &Path, output: &mut Vec<String>) {
@@ -70,16 +83,37 @@ fn tauri_surface_is_only_the_agent_server_feature() {
             "core:window:allow-minimize",
             "core:window:allow-toggle-maximize",
             "core:window:allow-close",
-            "core:window:allow-start-dragging"
+            "core:window:allow-start-dragging",
+            "allow-retry-agent-server",
+            "allow-get-agent-server-status",
+            "allow-retry-api-server",
+            "allow-get-api-server-status",
+            "allow-pick-workspace-folder",
+            "mcp-bridge:default"
         ])
     );
 
+    let build = fs::read_to_string(manifest.join("build.rs")).expect("read build script");
+    for command in [
+        "retry_agent_server",
+        "get_agent_server_status",
+        "retry_api_server",
+        "get_api_server_status",
+        "pick_workspace_folder",
+    ] {
+        assert!(build.contains(&format!("\"{command}\"")));
+    }
+
     assert!(!manifest.join(".env.example").exists());
     let cargo = fs::read_to_string(manifest.join("Cargo.toml")).expect("read Cargo manifest");
-    for dependency in ["anyhow", "chrono", "dotenvy", "getrandom"] {
+    for dependency in ["anyhow", "chrono", "dotenvy"] {
         assert!(!cargo
             .lines()
             .any(|line| line.trim_start().starts_with(&format!("{dependency} ="))));
+    }
+    assert!(cargo.contains("getrandom ="));
+    for forbidden_dependency in ["tauri-plugin-shell", "tauri-plugin-fs", "tauri-plugin-http"] {
+        assert!(!cargo.contains(forbidden_dependency));
     }
     assert!(!cargo.contains(", \"net\""));
 
@@ -96,10 +130,53 @@ fn tauri_surface_is_only_the_agent_server_feature() {
         concat!("control", "_token"),
         "dotenvy",
         "--no-reload",
+        "tauri_plugin_shell",
+        "tauri_plugin_fs",
+        "tauri_plugin_http",
     ] {
         assert!(
             !source.contains(forbidden),
             "forbidden source token: {forbidden}"
         );
     }
+
+    let api_types = fs::read_to_string(manifest.join("src/api_server/types.rs"))
+        .expect("read API Server token types");
+    assert!(api_types.contains("pub(crate) struct TauriInternalApiToken(String);"));
+    assert!(api_types.contains("TauriInternalApiToken([REDACTED])"));
+    assert!(!api_types.contains("pub(crate) struct TauriInternalApiToken(String);\n\n#[derive"));
+}
+
+#[test]
+fn mcp_bridge_is_localhost_only_and_debug_only() {
+    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+
+    let config: Value = serde_json::from_str(
+        &fs::read_to_string(manifest.join("tauri.conf.json")).expect("read Tauri config"),
+    )
+    .expect("parse Tauri config");
+    assert_eq!(config["app"]["withGlobalTauri"], true);
+
+    let capabilities: Value = serde_json::from_str(
+        &fs::read_to_string(manifest.join("capabilities/default.json")).expect("read capabilities"),
+    )
+    .expect("parse capabilities");
+    assert!(capabilities["permissions"]
+        .as_array()
+        .expect("permissions array")
+        .iter()
+        .any(|permission| permission == "mcp-bridge:default"));
+
+    let cargo = fs::read_to_string(manifest.join("Cargo.toml")).expect("read Cargo manifest");
+    assert!(cargo.contains("tauri-plugin-mcp-bridge = \"0.13\""));
+
+    let source = fs::read_to_string(manifest.join("src/lib.rs")).expect("read Tauri entrypoint");
+    let debug_gate = source
+        .find("#[cfg(debug_assertions)]")
+        .expect("MCP bridge must be debug-only");
+    let registration = source
+        .find("tauri_plugin_mcp_bridge::init_with_config")
+        .expect("register MCP bridge plugin");
+    assert!(debug_gate < registration);
+    assert!(source.contains("tauri_plugin_mcp_bridge::Config::localhost_only()"));
 }

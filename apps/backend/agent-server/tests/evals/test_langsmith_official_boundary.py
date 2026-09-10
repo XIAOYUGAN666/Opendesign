@@ -20,7 +20,7 @@ def test_agent_server_keeps_langsmith_as_external_official_integration() -> None
     env_example = (AGENT_SERVER_ROOT / ".env.example").read_text(encoding="utf-8")
     pyproject = (AGENT_SERVER_ROOT / "pyproject.toml").read_text(encoding="utf-8")
 
-    assert "langsmith>=0.3.0" in pyproject
+    assert "langsmith==0.12.2" in pyproject
     assert "LANGSMITH_TRACING=false" in env_example
     assert "LANGSMITH_API_KEY=" in env_example
     assert "LANGSMITH_PROJECT=agent-server-local" in env_example

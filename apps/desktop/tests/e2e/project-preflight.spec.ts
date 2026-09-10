@@ -1,0 +1,76 @@
+import { expect, test } from "@playwright/test";
+
+test.describe("project preflight", () => {
+  test("requires a project before send and keeps linked picker data safe", async ({
+    page,
+  }) => {
+    await page.goto("/");
+
+    const composer = page.getByRole("textbox", { name: "消息输入框" });
+    const send = page.getByRole("button", { name: "发送消息" });
+    await expect(composer).toBeVisible();
+    await expect(send).toBeDisabled();
+    await expect(
+      page
+        .getByTestId("project-preflight-bar")
+        .getByText("发送前请选择一个项目。", { exact: true }),
+    ).toBeVisible();
+
+    const picker = page.getByRole("button", { name: "选择项目" });
+    await picker.click();
+    await page
+      .locator('[role="option"]')
+      .filter({ has: page.getByText("浏览器项目", { exact: true }) })
+      .click();
+    const selectedPicker = page
+      .getByTestId("project-preflight-bar")
+      .getByRole("button", { name: "浏览器项目" });
+    await expect(selectedPicker).toBeVisible();
+    await composer.fill("项目选择后可发送");
+    await expect(send).toBeEnabled();
+
+    await selectedPicker.click();
+    await page.getByRole("option", { name: "新建项目" }).click();
+    await expect(page.getByRole("heading", { name: "创建项目" })).toBeVisible();
+    await page.evaluate(() =>
+      window.history.replaceState({}, "", "/?e2ePicker=cancel"),
+    );
+    await page.getByRole("button", { name: "选择本地文件夹" }).click();
+    await expect(page.getByRole("heading", { name: "创建项目" })).toBeVisible();
+    await expect(page.locator("body")).not.toContainText("C:\\");
+  });
+
+  test("creates a managed project, binds one thread and groups it after reload", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const picker = page.getByRole("button", { name: "选择项目" });
+    await picker.click();
+    await page.getByRole("option", { name: "新建项目" }).click();
+    await expect(page.getByRole("heading", { name: "创建项目" })).toBeVisible();
+    await page.getByLabel("项目名称").fill("新建浏览器项目");
+    await page.getByRole("button", { name: "创建项目" }).click();
+
+    await expect(
+      page
+        .getByTestId("project-preflight-bar")
+        .getByRole("button", { name: "新建浏览器项目" }),
+    ).toBeVisible();
+    await page
+      .getByRole("textbox", { name: "消息输入框" })
+      .fill("项目绑定验证");
+    await expect(page.getByRole("button", { name: "发送消息" })).toBeEnabled();
+    await page.getByRole("button", { name: "发送消息" }).click();
+    await expect(
+      page.getByRole("region", { name: "对话区域" }).getByText("项目绑定验证", {
+        exact: true,
+      }),
+    ).toBeVisible();
+    await page.reload();
+    await expect(
+      page
+        .getByRole("navigation", { name: "主导航" })
+        .getByText("新建浏览器项目"),
+    ).toBeVisible();
+  });
+});

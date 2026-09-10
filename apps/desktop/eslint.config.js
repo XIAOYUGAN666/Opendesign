@@ -60,6 +60,7 @@ export default defineConfig([
   prettier,
   globalIgnores([
     ".next/**",
+    "tests/fixtures/phase0-interrupt-ui/.next/**",
     "coverage/**",
     "dist/**",
     "Legacy-src/**",

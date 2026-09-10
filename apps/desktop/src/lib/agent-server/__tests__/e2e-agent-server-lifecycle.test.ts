@@ -14,6 +14,7 @@ describe("E2E Agent Server lifecycle seam", () => {
     await expect(lifecycle.retry()).resolves.toEqual({
       agentServerUrl: "http://127.0.0.1:8123",
       assistantId: "agent",
+      uiAccessToken: "e2e-development-access-token",
     });
     await expect(lifecycle.getStatus()).resolves.toMatchObject({
       phase: "ready",

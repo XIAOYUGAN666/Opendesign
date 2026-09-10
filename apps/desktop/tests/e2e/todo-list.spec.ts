@@ -1,10 +1,23 @@
 import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+
+async function selectBrowserProject(page: Page) {
+  const preflight = page.getByTestId("project-preflight-bar");
+  await preflight
+    .getByRole("button", { name: /^(选择项目|浏览器项目)$/u })
+    .click();
+  await page
+    .locator('[role="option"]')
+    .filter({ has: page.getByText("浏览器项目", { exact: true }) })
+    .click();
+}
 
 test("streams the plan and restores it through thread switching and page reload", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1315, height: 900 });
   await page.goto("/");
+  await selectBrowserProject(page);
   const composer = page.getByRole("textbox", { name: "消息输入框" });
   const trigger = page.getByRole("button", { name: /^查看任务列表/u });
   const popup = page.getByRole("dialog", { name: "任务列表" });
@@ -39,6 +52,7 @@ test("streams the plan and restores it through thread switching and page reload"
   await navigation.getByRole("button", { name: "新对话", exact: true }).click();
   await expect(trigger).toHaveCount(0);
   await expect(popup).toHaveCount(0);
+  await selectBrowserProject(page);
   await composer.fill("普通问题 B");
   await page.getByRole("button", { name: "发送消息" }).click();
   await expect(
@@ -69,6 +83,7 @@ test("anchors the plan to the left of the centered scroll control and fits a nar
 }) => {
   await page.setViewportSize({ width: 1315, height: 900 });
   await page.goto("/");
+  await selectBrowserProject(page);
   const composer = page.getByRole("textbox", { name: "消息输入框" });
   const longPrompt = [
     "验证任务列表 布局",
@@ -125,6 +140,7 @@ test("keeps the unfinished plan visible after stop and a failed run", async ({
   page,
 }) => {
   await page.goto("/");
+  await selectBrowserProject(page);
   const composer = page.getByRole("textbox", { name: "消息输入框" });
   await composer.fill("验证任务列表 取消");
   await page.getByRole("button", { name: "发送消息" }).click();
@@ -139,11 +155,13 @@ test("keeps the unfinished plan visible after stop and a failed run", async ({
   await expect(
     popup.getByText("检查荷载组合", { exact: true }),
   ).not.toHaveClass(/line-through/u);
-  await composer.click();
+  await page.keyboard.press("Escape");
+  await expect(popup).toBeHidden();
   await page
     .getByRole("navigation", { name: "主导航" })
     .getByRole("button", { name: "新对话", exact: true })
     .click();
+  await selectBrowserProject(page);
   await composer.fill("验证任务列表 保留中断文本");
   await page.getByRole("button", { name: "发送消息" }).click();
   await expect(trigger).toBeVisible();
@@ -160,6 +178,7 @@ test("scrolls the complete long plan inside the floating window", async ({
 }) => {
   await page.setViewportSize({ width: 520, height: 740 });
   await page.goto("/");
+  await selectBrowserProject(page);
   await page
     .getByRole("textbox", { name: "消息输入框" })
     .fill("验证任务列表 长任务列表");

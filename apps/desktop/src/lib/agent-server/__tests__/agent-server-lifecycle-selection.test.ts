@@ -17,6 +17,7 @@ const createStubLifecycleClient = (): AgentServerLifecycleClient => ({
   retry: async () => ({
     agentServerUrl: "http://127.0.0.1:8123",
     assistantId: "agent",
+    uiAccessToken: "agent-ui-access-token",
   }),
   getStatus: async () => ({ phase: "stopped" }),
   subscribe: async () => jest.fn(),
@@ -38,6 +39,7 @@ describe("createAgentServerLifecycleClient", () => {
       connection: {
         agentServerUrl: "http://127.0.0.1:8123",
         assistantId: "agent",
+        uiAccessToken: "agent-ui-access-token",
       },
     });
 

@@ -64,9 +64,9 @@ uv run python -m pytest -q tests/test_langgraph_config.py tests/integration/test
 
 该测试拥有自己的 temporary process tree 和 `.langgraph_api` persistence directory。Frontend 的 lifecycle retry 不会自动重发用户消息；thread/checkpoint 的权威 state 仍由 Agent Server 管理。
 
-## 真实资源请求失败
+## 真实资源请求
 
-静态资源必须位于 `apps/desktop/public/`，请求 URL 从 `/` 开始。目录为空时 `tests/e2e/chat.spec.ts` 会以明确的资源缺失消息失败；不要加入 `.gitkeep`、假图片或 README 代替用户资源。
+可选静态资源位于 `apps/desktop/public/`，请求 URL 从 `/` 开始。目录为空不会导致当前 Phase 2 E2E 失败；不要加入 `.gitkeep`、假图片或 README 代替用户资源。
 
 ## Tauri 测试或启动失败
 

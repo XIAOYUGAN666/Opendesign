@@ -1,14 +1,21 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 
 import { AppSidebar } from "@/components/app-sidebar";
 import { SidebarProvider } from "@/components/ui/sidebar";
 
 const mockUseAgentServerRuntime = jest.fn();
+const mockUseProjectRuntime = jest.fn();
+const mockUseProjectSelection = jest.fn();
 const mockUseThreadListStatus = jest.fn();
 
 jest.mock("@/components/MyAssistant", () => ({
   useAgentServerRuntime: () => mockUseAgentServerRuntime(),
+  useProjectRuntime: () => mockUseProjectRuntime(),
   useThreadListStatus: () => mockUseThreadListStatus(),
+}));
+
+jest.mock("@/hooks/use-project-selection", () => ({
+  useProjectSelection: () => mockUseProjectSelection(),
 }));
 
 jest.mock("@assistant-ui/react", () => {
@@ -41,6 +48,14 @@ jest.mock("@assistant-ui/react", () => {
       Trigger: Button,
       Title: ({ fallback }: { fallback?: React.ReactNode }) => <>{fallback}</>,
     },
+    useAuiState: (selector: (state: unknown) => unknown) =>
+      selector({
+        threadListItem: undefined,
+        threads: {
+          threadItems: [],
+          mainThreadId: undefined,
+        },
+      }),
   };
 });
 
@@ -55,9 +70,20 @@ describe("AppSidebar", () => {
   beforeEach(() => {
     window.localStorage.clear();
     mockUseAgentServerRuntime.mockReset();
+    mockUseProjectRuntime.mockReset();
+    mockUseProjectSelection.mockReset();
     mockUseThreadListStatus.mockReset();
     retry.mockReset();
     reload.mockClear();
+    mockUseProjectRuntime.mockReturnValue({
+      catalog: {
+        activeProjects: [],
+      },
+    });
+    mockUseProjectSelection.mockReturnValue({
+      reset: jest.fn(),
+      store: { get: jest.fn(() => null) },
+    });
   });
 
   function renderSidebar(
@@ -73,6 +99,7 @@ describe("AppSidebar", () => {
               connection: {
                 agentServerUrl: "http://127.0.0.1:8123",
                 assistantId: "agent",
+                uiAccessToken: "agent-ui-access-token",
               },
             }
           : {
@@ -87,6 +114,7 @@ describe("AppSidebar", () => {
       isLoadingMore: false,
       hasMore,
       reload,
+      loadMore: jest.fn(async () => undefined),
     });
 
     return render(
@@ -132,33 +160,17 @@ describe("AppSidebar", () => {
     ).toBeGreaterThan(0);
   });
 
-  it("separates the history label from the conversation list", () => {
+  it("uses a static projects label instead of a global history toggle", () => {
     renderSidebar("ready");
 
     expect(
-      document.querySelector('[data-slot="sidebar-group-content"]'),
-    ).toHaveClass("pt-3");
-  });
-
-  it("persists the controlled history group open state", async () => {
-    const view = renderSidebar();
-    const trigger = screen.getByRole("button", { name: "历史记录" });
-
-    expect(trigger).toHaveAttribute("aria-expanded", "true");
-    fireEvent.click(trigger);
-    expect(trigger).toHaveAttribute("aria-expanded", "false");
-    expect(window.localStorage.getItem("sidebar.history-open.v1")).toBe(
-      "false",
-    );
-
-    view.unmount();
-    renderSidebar();
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "历史记录" })).toHaveAttribute(
-        "aria-expanded",
-        "false",
-      ),
-    );
+      screen.getByText("项目", {
+        selector: '[data-slot="sidebar-group-label"]',
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "历史记录" }),
+    ).not.toBeInTheDocument();
   });
 
   it("shows a retry action for list errors", () => {

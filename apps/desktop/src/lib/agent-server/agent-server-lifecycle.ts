@@ -97,6 +97,7 @@ function hasValidE2eConfiguration(
     parseAgentServerConnection({
       agentServerUrl: e2eAgentServerUrl,
       assistantId: "agent",
+      uiAccessToken: "e2e-development-access-token",
     });
     return true;
   } catch {
@@ -117,6 +118,7 @@ function hasValidBrowserDevelopmentConfiguration(
     parseAgentServerConnection({
       agentServerUrl: browserAgentServerUrl,
       assistantId: "agent",
+      uiAccessToken: "browser-development-access-token",
     });
     return true;
   } catch {

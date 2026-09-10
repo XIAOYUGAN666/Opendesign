@@ -117,6 +117,7 @@ describe("Conversation page", () => {
         connection: {
           agentServerUrl: "http://127.0.0.1:8123",
           assistantId: "agent",
+          uiAccessToken: "agent-ui-access-token",
         },
       },
       retry,

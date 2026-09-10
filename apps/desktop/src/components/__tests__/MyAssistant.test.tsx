@@ -10,6 +10,7 @@ import {
 const connection = {
   agentServerUrl: "http://127.0.0.1:8123",
   assistantId: "agent" as const,
+  uiAccessToken: "agent-ui-access-token",
 };
 const retry = jest.fn(async () => undefined);
 const reload = jest.fn(async () => undefined);
@@ -31,6 +32,24 @@ const mockUseAgentServerLifecycle = jest.fn(() => ({
   state: { phase: "ready" as const, connection },
   retry,
 }));
+const apiConnection = {
+  apiServerUrl: "http://127.0.0.1:8124",
+  publicAccessToken: "d".repeat(64),
+};
+const mockUseApiServerLifecycle = jest.fn(() => ({
+  state: { phase: "ready" as const, connection: apiConnection },
+  retry: jest.fn(async () => undefined),
+}));
+const emptyProjectCatalog = {
+  status: "ready" as const,
+  projects: [],
+  activeProjects: [],
+  archivedProjects: [],
+  byId: new Map(),
+  error: undefined,
+  reload: jest.fn(async () => undefined),
+};
+const mockUseProjectCatalog = jest.fn(() => emptyProjectCatalog);
 const mockUseStreamRuntime = jest.fn((options?: unknown) => {
   void options;
   return runtime;
@@ -46,6 +65,14 @@ jest.mock("@/components/assistant-ui/elements/thread.aui", () => ({
 
 jest.mock("@/hooks/use-agent-server-lifecycle", () => ({
   useAgentServerLifecycle: () => mockUseAgentServerLifecycle(),
+}));
+
+jest.mock("@/hooks/use-api-server-lifecycle", () => ({
+  useApiServerLifecycle: () => mockUseApiServerLifecycle(),
+}));
+
+jest.mock("@/hooks/use-project-catalog", () => ({
+  useProjectCatalog: () => mockUseProjectCatalog(),
 }));
 
 jest.mock("@/lib/agent-server/thread-list-adapter", () => ({
@@ -106,6 +133,8 @@ describe("MyAssistant", () => {
     retry.mockClear();
     reload.mockClear();
     mockUseAgentServerLifecycle.mockClear();
+    mockUseApiServerLifecycle.mockClear();
+    mockUseProjectCatalog.mockClear();
     mockUseStreamRuntime.mockClear();
     mockCreateRemoteThreadListAdapter.mockClear();
     mockUseAuiState.mockClear();
@@ -130,6 +159,9 @@ describe("MyAssistant", () => {
     expect(mockUseStreamRuntime).toHaveBeenCalledWith({
       apiUrl: connection.agentServerUrl,
       assistantId: connection.assistantId,
+      defaultHeaders: {
+        Authorization: `Bearer ${connection.uiAccessToken}`,
+      },
       unstable_threadListAdapter: threadListAdapter,
     });
     await waitFor(() =>

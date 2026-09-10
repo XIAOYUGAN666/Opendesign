@@ -1,16 +1,36 @@
 use desktop_core::agent_server::{
-    development_agent_server_command, sanitize_agent_server_log_line,
+    development_agent_server_command, sanitize_agent_server_log_line, ApiServerEndpoint,
 };
 
 #[test]
 fn public_launcher_contract_is_available() {
-    let command = development_agent_server_command(8123);
+    let endpoint = ApiServerEndpoint::parse("http://127.0.0.1:8124").expect("loopback endpoint");
+    let command = development_agent_server_command(8123, Some(endpoint));
     assert_eq!(command.program, "uv");
     assert!(!command
         .args
         .iter()
         .any(|argument| argument == "--no-reload"));
     assert!(command.cwd.ends_with("apps/backend/agent-server"));
+    assert_eq!(
+        command.environment,
+        vec![(
+            "API_SERVER_URL".to_string(),
+            "http://127.0.0.1:8124".to_string()
+        )]
+    );
+    assert!(command.environment.iter().all(|(key, _)| {
+        !matches!(
+            key.as_str(),
+            "API_SERVER_PUBLIC_TOKEN"
+                | "API_SERVER_TAURI_TOKEN"
+                | "API_SERVER_DATA_DIR"
+                | "DATABASE_URL"
+        )
+    }));
+    assert!(development_agent_server_command(8123, None)
+        .environment
+        .is_empty());
     assert_eq!(
         sanitize_agent_server_log_line("stdout", "token=secret"),
         "[agent-server][stdout] [REDACTED]"

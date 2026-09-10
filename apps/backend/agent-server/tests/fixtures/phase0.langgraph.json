@@ -1,0 +1,12 @@
+{
+  "dependencies": ["."],
+  "graphs": {
+    "phase0_contract": "./phase0_contract_agent.py:make_graph",
+    "phase0_grant": "./phase0_grant_agent.py:graph",
+    "approval_compatibility": "./phase0_interrupt_agent.py:graph"
+  },
+  "env": {},
+  "http": {
+    "app": "./phase0_http_app.py:app"
+  }
+}
