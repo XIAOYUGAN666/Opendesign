@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from e2b import AsyncSandbox
 from app.agent.params.backend import create_backend_param
 from app.agent.params.context_schema import create_context_schema_param
 from app.agent.params.coverage import validate_assembled_params
@@ -21,9 +22,12 @@ def assemble_agent_params(
     *,
     model_environment: ModelEnvironment,
     logger: logging.Logger,
+    sandbox: AsyncSandbox | None = None,
+    offline_project: bool = False,
 ) -> dict[str, Any]:
-    tools = create_tools_param()
-    backend = create_backend_param()
+    tools = [] if offline_project else create_tools_param()
+    subagents = [] if offline_project else create_subagents_param()
+    backend = create_backend_param() if sandbox is None else create_backend_param(sandbox=sandbox)
     params: dict[str, Any] = {
         "model": create_model_param(model_environment=model_environment),
         "tools": tools,
@@ -31,8 +35,9 @@ def assemble_agent_params(
         "middleware": create_middleware_param(
             model_environment=model_environment,
             logger=logger,
+            include_runtime_mcp=not offline_project,
         ),
-        "subagents": create_subagents_param(),
+        "subagents": subagents,
         "skills": create_skills_param(),
         "memory": create_memory_param(),
         "permissions": create_permissions_param(),

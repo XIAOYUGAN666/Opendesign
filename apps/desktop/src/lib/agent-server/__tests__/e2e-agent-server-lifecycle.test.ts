@@ -1,5 +1,7 @@
 import { createE2eAgentServerLifecycleClient } from "@/lib/agent-server/e2e-agent-server-lifecycle";
 
+const uiAccessToken = "e2e-test-access-token";
+
 describe("E2E Agent Server lifecycle seam", () => {
   afterEach(() => {
     jest.useRealTimers();
@@ -8,13 +10,14 @@ describe("E2E Agent Server lifecycle seam", () => {
   test("returns the configured loopback connection without invoking Tauri", async () => {
     const lifecycle = createE2eAgentServerLifecycleClient(
       "http://127.0.0.1:8123",
+      uiAccessToken,
     );
     const listener = jest.fn();
 
     await expect(lifecycle.retry()).resolves.toEqual({
       agentServerUrl: "http://127.0.0.1:8123",
       assistantId: "agent",
-      uiAccessToken: "e2e-development-access-token",
+      uiAccessToken,
     });
     await expect(lifecycle.getStatus()).resolves.toMatchObject({
       phase: "ready",
@@ -29,6 +32,7 @@ describe("E2E Agent Server lifecycle seam", () => {
     jest.useFakeTimers();
     const lifecycle = createE2eAgentServerLifecycleClient(
       "http://127.0.0.1:8123",
+      uiAccessToken,
       { readinessDelayMs: 500 },
     );
 
@@ -48,14 +52,15 @@ describe("E2E Agent Server lifecycle seam", () => {
     "http://example.com:8123",
     "http://127.0.0.1:8123/path",
   ])("rejects an unsafe E2E endpoint %#", (url) => {
-    expect(() => createE2eAgentServerLifecycleClient(url)).toThrow(
-      "Invalid Agent Server connection",
-    );
+    expect(() =>
+      createE2eAgentServerLifecycleClient(url, uiAccessToken),
+    ).toThrow("Invalid Agent Server connection");
   });
 
   test("does not expose process stop in the browser seam", () => {
     const lifecycle = createE2eAgentServerLifecycleClient(
       "http://127.0.0.1:8123",
+      uiAccessToken,
     );
     expect("stop" in lifecycle).toBe(false);
   });

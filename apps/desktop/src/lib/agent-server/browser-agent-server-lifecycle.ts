@@ -38,12 +38,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function parseBrowserConnection(
   agentServerUrl: unknown,
+  uiAccessToken: unknown,
 ): AgentServerConnection {
   try {
     return parseAgentServerConnection({
       agentServerUrl,
       assistantId: "agent",
-      uiAccessToken: "browser-development-access-token",
+      uiAccessToken,
     });
   } catch {
     throw browserDevelopmentUnavailable;
@@ -147,11 +148,12 @@ export function createBrowserDevelopmentUnavailableLifecycleClient(): AgentServe
 
 export function createBrowserAgentServerLifecycleClient(
   agentServerUrl: unknown,
+  uiAccessToken: unknown,
   options: BrowserAgentServerLifecycleOptions = {},
 ): AgentServerLifecycleClient {
   let connection: AgentServerConnection;
   try {
-    connection = parseBrowserConnection(agentServerUrl);
+    connection = parseBrowserConnection(agentServerUrl, uiAccessToken);
   } catch {
     return createUnavailableLifecycleClient(browserDevelopmentUnavailable);
   }

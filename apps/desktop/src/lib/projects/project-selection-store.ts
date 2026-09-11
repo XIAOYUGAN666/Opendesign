@@ -122,7 +122,10 @@ export class ProjectSelectionStore implements ProjectSelectionPort {
   }
 
   reset(localThreadId: string): void {
-    if (this.entries.delete(localThreadId)) this.emit();
+    const current = this.entries.get(localThreadId);
+    if (!current || current.binding) return;
+    this.entries.delete(localThreadId);
+    this.emit();
   }
 
   invalidateDrafts(selectableProjectIds: ReadonlySet<string>): void {

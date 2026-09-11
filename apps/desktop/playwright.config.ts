@@ -31,11 +31,11 @@ export default defineConfig({
         ...process.env,
         NEXT_PUBLIC_E2E: "1",
         NEXT_PUBLIC_E2E_AGENT_SERVER_URL: "http://127.0.0.1:8123",
+        NEXT_PUBLIC_E2E_AGENT_SERVER_TOKEN: "e2e-development-access-token",
         NEXT_PUBLIC_E2E_API_SERVER_URL: "http://127.0.0.1:8124",
         NEXT_PUBLIC_E2E_API_PUBLIC_TOKEN:
           "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
         NEXT_PUBLIC_BROWSER_DEV: "1",
-        NEXT_PUBLIC_PROJECT_PREFLIGHT_FIXTURE: "1",
         TAURI_DEV_HOST: "127.0.0.1",
       },
     },

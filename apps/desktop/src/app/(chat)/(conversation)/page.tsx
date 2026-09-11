@@ -19,6 +19,7 @@ const ERROR_MESSAGES = {
   portAllocationFailed: "无法为 Agent Server 分配本地端口。",
   spawnFailed: "Agent Server 启动失败。",
   readinessTimeout: "等待 Agent Server 就绪超时。",
+  runtimeReconciliationFailed: "Agent Server 状态同步失败，请重试。",
   serverExited: "Agent Server 已意外退出。",
   contractViolation: "Desktop 收到了无效的 Agent Server lifecycle 响应。",
   browserDevelopmentUnavailable:

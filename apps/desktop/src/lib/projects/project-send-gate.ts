@@ -2,6 +2,7 @@ import type { ApiServerLifecycleState } from "@/hooks/use-api-server-lifecycle";
 import type { AgentServerLifecycleState } from "@/hooks/use-agent-server-lifecycle";
 import type { ProjectDraftSelection } from "@/lib/projects/project-selection-store";
 import type { ProjectSummary } from "@/lib/api-server/project-contract";
+import type { ProjectExecutionReadiness } from "@/lib/agent-server/project-runtime-contract";
 
 export type ProjectSendGateReasonCode =
   | "RECOVERY_REQUIRED"
@@ -11,7 +12,14 @@ export type ProjectSendGateReasonCode =
   | "PROJECT_ARCHIVED"
   | "PROJECT_UNAVAILABLE"
   | "WORKSPACE_BINDING_CHANGED"
-  | "E2B_UNAVAILABLE";
+  | "E2B_CREDENTIAL_MISSING"
+  | "E2B_UNAVAILABLE"
+  | "PROJECT_WORKSPACE_BUSY"
+  | "WORKSPACE_SYNC_CONFLICT"
+  | "WORKSPACE_APPLY_RECOVERY_REQUIRED"
+  | "SANDBOX_RECOVERY_REQUIRED"
+  | "SANDBOX_CLEANUP_REQUIRED"
+  | "SANDBOX_SESSION_LOST";
 
 export type ProjectSendGateInput = {
   readonly recoveryRequired?: boolean;
@@ -19,7 +27,7 @@ export type ProjectSendGateInput = {
   readonly agentState: AgentServerLifecycleState;
   readonly selection: ProjectDraftSelection | null;
   readonly project: ProjectSummary | null;
-  readonly executionReady?: boolean;
+  readonly execution: ProjectExecutionReadiness | null;
 };
 
 export type ProjectSendGateResult =
@@ -39,7 +47,14 @@ const REASONS: Readonly<Record<ProjectSendGateReasonCode, string>> = {
   PROJECT_ARCHIVED: "当前项目已归档，请重新选择项目。",
   PROJECT_UNAVAILABLE: "当前项目不可用，请重新关联工作区。",
   WORKSPACE_BINDING_CHANGED: "工作区绑定已变化，请重新选择项目。",
-  E2B_UNAVAILABLE: "当前执行环境尚未接通，消息暂不能发送。",
+  E2B_CREDENTIAL_MISSING: "需要配置 E2B。",
+  E2B_UNAVAILABLE: "执行环境不可用。",
+  PROJECT_WORKSPACE_BUSY: "项目正在使用。",
+  WORKSPACE_SYNC_CONFLICT: "查看更改。",
+  WORKSPACE_APPLY_RECOVERY_REQUIRED: "恢复项目。",
+  SANDBOX_RECOVERY_REQUIRED: "恢复远程工作。",
+  SANDBOX_CLEANUP_REQUIRED: "清理远程环境。",
+  SANDBOX_SESSION_LOST: "放弃失效任务。",
 };
 
 function blocked(reasonCode: ProjectSendGateReasonCode): ProjectSendGateResult {
@@ -88,8 +103,11 @@ export function evaluateProjectSendGate(
     return blocked("WORKSPACE_BINDING_CHANGED");
   }
 
-  if (input.executionReady !== true) {
+  if (!input.execution) {
     return blocked("E2B_UNAVAILABLE");
+  }
+  if (!input.execution.ready) {
+    return blocked(input.execution.reason ?? "E2B_UNAVAILABLE");
   }
 
   return { allowed: true, disabled: false };

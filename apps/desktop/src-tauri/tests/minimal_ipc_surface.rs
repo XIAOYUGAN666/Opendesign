@@ -5,7 +5,8 @@ use std::{
 
 use serde_json::Value;
 
-const ALLOWED_RUST_SOURCE: [&str; 21] = [
+const ALLOWED_RUST_SOURCE: [&str; 22] = [
+    "src/agent_server/client.rs",
     "src/agent_server/commands.rs",
     "src/agent_server/launcher.rs",
     "src/agent_server/lifecycle.rs",
@@ -143,6 +144,18 @@ fn tauri_surface_is_only_the_agent_server_feature() {
     assert!(api_types.contains("pub(crate) struct TauriInternalApiToken(String);"));
     assert!(api_types.contains("TauriInternalApiToken([REDACTED])"));
     assert!(!api_types.contains("pub(crate) struct TauriInternalApiToken(String);\n\n#[derive"));
+
+    let agent_types = fs::read_to_string(manifest.join("src/agent_server/types.rs"))
+        .expect("read Agent Server token types");
+    assert!(agent_types.contains("pub struct AgentRuntimeAccessToken(String);"));
+    assert!(agent_types.contains("AgentRuntimeAccessToken([REDACTED])"));
+    assert!(!agent_types.contains("pub struct AgentRuntimeAccessToken(String);\n\n#[derive"));
+    assert!(!source.contains("#[tauri::command]\npub async fn reconcile"));
+    assert!(!source.contains("invoke_handler![]"));
+
+    let api_launcher = fs::read_to_string(manifest.join("src/api_server/launcher.rs"))
+        .expect("read API Server launcher");
+    assert!(!api_launcher.contains("AGENT_SERVER_RUNTIME_TOKEN"));
 }
 
 #[test]

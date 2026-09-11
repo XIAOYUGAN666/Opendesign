@@ -102,8 +102,10 @@ const defaultClientFactory = () =>
   createAgentServerLifecycleClient({
     e2eEnabled: process.env.NEXT_PUBLIC_E2E,
     e2eAgentServerUrl: process.env.NEXT_PUBLIC_E2E_AGENT_SERVER_URL,
+    e2eAgentServerToken: process.env.NEXT_PUBLIC_E2E_AGENT_SERVER_TOKEN,
     browserDevelopmentEnabled: process.env.NEXT_PUBLIC_BROWSER_DEV,
     browserAgentServerUrl: process.env.NEXT_PUBLIC_BROWSER_AGENT_SERVER_URL,
+    browserAgentServerToken: process.env.NEXT_PUBLIC_BROWSER_AGENT_SERVER_TOKEN,
     nodeEnvironment: process.env.NODE_ENV,
   });
 

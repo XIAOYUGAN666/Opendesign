@@ -40,6 +40,16 @@ const readyAgent = {
     uiAccessToken: "agent-ui-access-token",
   },
 };
+const readyExecution = {
+  schemaVersion: 1 as const,
+  projectId: project.id,
+  workspaceBindingVersion: 1,
+  ready: true,
+  reason: null,
+  occupiedThreadId: null,
+  changeSetId: null,
+  expiresAt: null,
+};
 
 describe("evaluateProjectSendGate", () => {
   test.each([
@@ -80,7 +90,7 @@ describe("evaluateProjectSendGate", () => {
       { selection: { ...selection, workspaceBindingVersion: 2 } },
       "WORKSPACE_BINDING_CHANGED",
     ],
-    ["execution", {}, "E2B_UNAVAILABLE"],
+    ["execution", { execution: null }, "E2B_UNAVAILABLE"],
   ] as const)(
     "returns the first blocking reason for %s",
     (_name, override, reasonCode) => {
@@ -89,6 +99,7 @@ describe("evaluateProjectSendGate", () => {
         agentState: readyAgent,
         selection,
         project,
+        execution: readyExecution,
         ...override,
       });
       expect(result).toMatchObject({
@@ -99,14 +110,35 @@ describe("evaluateProjectSendGate", () => {
     },
   );
 
-  test("allows only an explicitly ready execution environment", () => {
+  test.each([
+    "E2B_CREDENTIAL_MISSING",
+    "E2B_UNAVAILABLE",
+    "PROJECT_WORKSPACE_BUSY",
+    "WORKSPACE_SYNC_CONFLICT",
+    "WORKSPACE_APPLY_RECOVERY_REQUIRED",
+    "SANDBOX_RECOVERY_REQUIRED",
+    "SANDBOX_CLEANUP_REQUIRED",
+    "SANDBOX_SESSION_LOST",
+  ] as const)("uses the exact server readiness reason %s", (reason) => {
     expect(
       evaluateProjectSendGate({
         apiState: readyApi,
         agentState: readyAgent,
         selection,
         project,
-        executionReady: true,
+        execution: { ...readyExecution, ready: false, reason },
+      }),
+    ).toMatchObject({ reasonCode: reason });
+  });
+
+  test("allows only a typed server-ready execution environment", () => {
+    expect(
+      evaluateProjectSendGate({
+        apiState: readyApi,
+        agentState: readyAgent,
+        selection,
+        project,
+        execution: readyExecution,
       }),
     ).toEqual({ allowed: true, disabled: false });
   });

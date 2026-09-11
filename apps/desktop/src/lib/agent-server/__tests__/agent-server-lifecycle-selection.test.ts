@@ -46,8 +46,10 @@ describe("createAgentServerLifecycleClient", () => {
     const lifecycle = await createAgentServerLifecycleClient({
       e2eEnabled: "1",
       e2eAgentServerUrl: "http://127.0.0.1:8123",
+      e2eAgentServerToken: "e2e-test-access-token",
       browserDevelopmentEnabled: "1",
       browserAgentServerUrl: "http://127.0.0.1:2024",
+      browserAgentServerToken: "browser-test-access-token",
       nodeEnvironment: "development",
       isTauriRuntime: () => true,
       loadE2eClient,
@@ -69,8 +71,10 @@ describe("createAgentServerLifecycleClient", () => {
       createAgentServerLifecycleClient({
         e2eEnabled: "1",
         e2eAgentServerUrl: "http://127.0.0.1:8123",
+        e2eAgentServerToken: "e2e-test-access-token",
         browserDevelopmentEnabled: "1",
         browserAgentServerUrl: "http://127.0.0.1:2024",
+        browserAgentServerToken: "browser-test-access-token",
         nodeEnvironment: "development",
         isTauriRuntime: () => false,
         loadE2eClient: async () => ({ createE2eAgentServerLifecycleClient }),
@@ -80,6 +84,7 @@ describe("createAgentServerLifecycleClient", () => {
 
     expect(createE2eAgentServerLifecycleClient).toHaveBeenCalledWith(
       "http://127.0.0.1:8123",
+      "e2e-test-access-token",
     );
     expect(
       browserModule.createBrowserAgentServerLifecycleClient,
@@ -96,6 +101,7 @@ describe("createAgentServerLifecycleClient", () => {
         e2eAgentServerUrl: undefined,
         browserDevelopmentEnabled: "1",
         browserAgentServerUrl: "http://127.0.0.1:2024",
+        browserAgentServerToken: "browser-test-access-token",
         nodeEnvironment: "development",
         isTauriRuntime: () => false,
         loadBrowserClient: async () => browserModule,
@@ -104,7 +110,10 @@ describe("createAgentServerLifecycleClient", () => {
 
     expect(
       browserModule.createBrowserAgentServerLifecycleClient,
-    ).toHaveBeenCalledWith("http://127.0.0.1:2024");
+    ).toHaveBeenCalledWith(
+      "http://127.0.0.1:2024",
+      "browser-test-access-token",
+    );
   });
 
   it("reports browser development unavailable without invoking Tauri in ordinary browsers", async () => {
@@ -130,5 +139,30 @@ describe("createAgentServerLifecycleClient", () => {
       browserModule.createBrowserAgentServerLifecycleClient,
     ).not.toHaveBeenCalled();
     expect(mockInvoke).not.toHaveBeenCalled();
+  });
+
+  it("fails closed when a browser seam has no explicit access token", async () => {
+    const unavailableClient = createStubLifecycleClient();
+    const browserModule = createBrowserModule(unavailableClient);
+
+    await expect(
+      createAgentServerLifecycleClient({
+        e2eEnabled: undefined,
+        e2eAgentServerUrl: undefined,
+        browserDevelopmentEnabled: "1",
+        browserAgentServerUrl: "http://127.0.0.1:2024",
+        browserAgentServerToken: undefined,
+        nodeEnvironment: "development",
+        isTauriRuntime: () => false,
+        loadBrowserClient: async () => browserModule,
+      }),
+    ).resolves.toBe(unavailableClient);
+
+    expect(
+      browserModule.createBrowserDevelopmentUnavailableLifecycleClient,
+    ).toHaveBeenCalledTimes(1);
+    expect(
+      browserModule.createBrowserAgentServerLifecycleClient,
+    ).not.toHaveBeenCalled();
   });
 });

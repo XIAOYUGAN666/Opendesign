@@ -10,9 +10,8 @@ async function selectTheme(page: Page, label: string) {
 }
 
 async function selectBrowserProject(page: Page) {
-  const preflight = page.getByTestId("project-preflight-bar");
-  await preflight
-    .getByRole("button", { name: /^(选择项目|浏览器项目)$/u })
+  await page
+    .getByRole("combobox", { name: /^(选择项目|浏览器项目)$/u })
     .click();
   await page
     .locator('[role="option"]')
@@ -156,9 +155,11 @@ test.describe("Next.js App Router chat", () => {
         /\/threads\/[^/]+\/commands$/u.test(request.url())
       ) {
         const body = request.postDataJSON() as {
-          config?: { configurable?: Record<string, unknown> };
+          params?: {
+            config?: { configurable?: Record<string, unknown> };
+          };
         };
-        commandConfigs.push(body.config?.configurable);
+        commandConfigs.push(body.params?.config?.configurable);
       }
     });
 
@@ -170,8 +171,8 @@ test.describe("Next.js App Router chat", () => {
     const stopButton = page.getByRole("button", { name: "停止生成" });
     const modelSelector = page.locator('[data-slot="model-selector-trigger"]');
 
-    await expect(modelSelector).toHaveText("DeepSeek V4 Flash");
-    await expect(modelSelector).toHaveText("High");
+    await expect(modelSelector).toContainText("DeepSeek V4 Flash");
+    await expect(modelSelector).toContainText("High");
     expect(
       await modelSelector.evaluate((trigger) =>
         trigger.nextElementSibling?.getAttribute("aria-label"),
@@ -184,8 +185,8 @@ test.describe("Next.js App Router chat", () => {
     ).toHaveCount(0);
     await expect(page.getByText(/context window/i)).toHaveCount(0);
     await page.getByRole("option", { name: "GPT-5.6 Luna" }).click();
-    await expect(modelSelector).toHaveText("GPT-5.6 Luna");
-    await expect(modelSelector).toHaveText("Med");
+    await expect(modelSelector).toContainText("GPT-5.6 Luna");
+    await expect(modelSelector).toContainText("Med");
 
     await composer.fill("模型配置第一条消息");
     await sendButton.click();
@@ -199,8 +200,8 @@ test.describe("Next.js App Router chat", () => {
     await expect(modelSelector).toBeEnabled();
     await modelSelector.click();
     await page.getByRole("option", { name: "DeepSeek V4 Flash" }).click();
-    await expect(modelSelector).toHaveText("DeepSeek V4 Flash");
-    await expect(modelSelector).toHaveText("High");
+    await expect(modelSelector).toContainText("DeepSeek V4 Flash");
+    await expect(modelSelector).toContainText("High");
     await expect(stopButton).toBeVisible();
 
     await stopButton.click();

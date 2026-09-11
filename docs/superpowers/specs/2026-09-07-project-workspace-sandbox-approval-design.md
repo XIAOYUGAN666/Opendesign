@@ -869,7 +869,10 @@ async def agent(
 - RunnableConfig 中 thread_id 只在需要 Thread 的调用上下文可用，并且执行路径缺失时 fail closed。
 - 通过官方 Agent Server SDK / HTTP 读取 Thread metadata，不 import 私有 database/runtime。
 - checkpointer 和 Store 仍由 Agent Server 注入，不由 factory 自建。
-- graph factory 重建和节点 resume 不会创建重复 sandbox、snapshot 或 lease。
+- graph factory 重建不会创建重复 sandbox、snapshot 或 lease。锁定
+  版本的公开 factory config 没有稳定的 retry/resume discriminator；恢复
+  原 generation 必须经过显式、认证的 control-plane action，factory 不得
+  从同 Thread 或 unresolved lease 猜测 resume。
 
 如果锁定版本无法用官方接口可靠取得 Thread metadata，实施必须停在 Phase 0 并修订 Spec；不得改用私有 langgraph_api import、进程全局 current project 或信任 WebView path。
 
@@ -1085,9 +1088,15 @@ project_id -> E2B sandbox_id + generation
 
 Agent Server 重启后：
 
-- 读取 Agent Server-owned sandbox mapping。
+- 由 runtime principal 认证的 custom route 通过官方 LangGraph SDK Store
+  client 读取 Agent Server-owned sandbox mapping；不从 runnable context 取 Store，
+  不 import 私有 `langgraph_api`。
 - 查询 api-server unresolved WorkspaceRunLease。
-- offline generation 可在 provider 状态与 generation 均匹配时重新连接。
+- reconcile 将 exact lease/mapping 标记为可恢复，将缺失/不匹配状态
+  标记为已丢失或待清理，并只通过 generation CAS 清理可证明的
+  orphan。它不连接用于执行的 backend，不收集或 apply 结果。
+- offline generation 只能在用户显式触发 recovery route，且 provider
+  状态、lease、Thread、binding 与 generation 均精确匹配时重新连接。
 - v1 不使用动态网络更新作为恢复凭据；启动恢复时先 kill online generation 并标记 recovery_required，不能继续复用。官方接口存在不替代恢复流程的实测证明。
 - 不自动 apply、不自动 resume、不自动重复 execute。
 - 标记 Project recovery_required，并提供“恢复原任务”或“放弃远程工作副本”的显式产品流程。
@@ -1713,7 +1722,7 @@ apps/backend/agent-server/
 - permission_profile 只拥有 application-global profile record、revision、CAS/reset 和 transition port；动态 Action PermissionPolicy 仍属于 approval engine。
 - permission_profile/repository.py 只提供同一 typed record 的 `ServerRuntime.store` 与 public Store client 两个 adapter；custom route 不能借 graph runnable context 取得 Store。
 - project_runtime 是一次 Project-bound run 的纵向能力：解析 Thread binding、取得 snapshot/lease、管理 E2B generation、同步 bytes 和结束 run。
-- project_runtime/sandbox/repository.py 对同一 mapping 提供 `ServerRuntime.store` 与 public Store client adapter，使 execution 与 startup cleanup 共享 typed contract 而不访问 server internals。
+- project_runtime/sandbox/repository.py 对同一 mapping 提供 `ServerRuntime.store` 与 public Store client adapter，使 execution 与 startup cleanup 共享 typed contract 而不访问 server internals。runtime principal 只获得该 namespace 的 get/search/put，UI principal 继续不可读写 Store。
 - project_runtime/sandbox/e2b.py 只把官方 `e2b.AsyncSandbox` 包装为官方 `langchain_e2b.AsyncE2BSandbox`，并把 vendor error 映射为应用 error；不得实现 SandboxBackendProtocol。
 - project_runtime/sandbox/lifecycle.py 在 v1 只编排官方 create/connect/is_running/kill；beta pause 必须显式 version gate。update_network 已有公开接口，但其生产采用仍须独立 ADR 与 live gate，不能因为接口存在便跳过切换/恢复验证。
 - project_runtime/session.py 编排 api-server bytes 与官方 AsyncE2BSandbox.aupload_files / adownload_files；不读取 canonical local path。
@@ -2269,3 +2278,35 @@ Phase 2 已将本 Spec 中的 Project/Thread UX 与边界约束落到当前实�
 实现证据包括：PostgreSQL 18.6 formal `opendesign` database 已到 Alembic head；API full suite `55 passed`、Agent full suite `296 passed, 12 skipped`、Tauri fmt/Clippy/test/check、Desktop `42 suites / 155 tests`、full lint/format/build、browser E2E `3 passed` 和 release binary build 均通过。移除暂不考虑的 public-resource 用例后，标准 Desktop E2E 共运行 14 条，为 `13 passed, 1 failed`，唯一失败是未被 Phase 2 修改的 model-selector 重复文本断言。
 
 真实 Tauri dev 已观察到 Next、API、Agent 按顺序 ready，startup migration 对 `legacy-default` 成功且可读取 migration status；但 native picker secrecy、可见 Project create/link/New/sidebar/relink、直接 forged run 与重启幂等性的 operator WebView 交互结果尚未记录。因此本 Spec 不把 Phase 2 标记为全量 `GO`；Completion Gate 12 保持 `UNVERIFIED`。snapshot、lease、changeset、E2B production access、profile、Approval Card 与真实 model/RFEM 仍属于后续能力或未验证项。
+
+## 29. Phase 3 实施结果（2026-09-11）
+
+Phase 3 已将 Phase 2 接受的 Project/Thread boundary 作为实施前提，并接通有界
+Workspace read/write 与 offline E2B execution。实际 implementation status 仍以
+`docs/status.md`、current source/configuration 和新近 test evidence 为准；本节只记录
+本轮验收结果，不追溯性地把尚未执行的 Phase 2 relink/restart 场景记为已验证。
+
+该 Phase 的已接受技术收紧记录在 [ADR 0010](../../architecture/adr/0010-use-bounded-workspace-sync-and-offline-e2b-runs.md)：api-server 以有界 immutable snapshot、single-write lease、staged ChangeSet 和 durable apply journal 拥有本机同步；Agent Server 只在官方 graph factory execution context 中，以固定 offline E2B `/workspace` 创建新执行；通过 runtime principal 和官方 SDK Store client 完成启动 reconcile，并只在用户显式恢复时连接原 generation；Desktop 只读取安全 readiness/recovery contract。
+
+- Snapshot collection 与 ChangeSet metadata 使用有界 JSON；每一个文件内容改为独立
+  raw-byte route，接收端重新核对 length/hash。完整 Workspace/base64 JSON payload
+  不属于 Phase 3 contract。
+- Phase 3 正常完成、abort、cancel、error 和 conflict stage 后 eager-kill exact E2B
+  generation。beta pause、online network generation 与 `update_network` 均未在
+  production-enabled 范围内。
+- Conflict export/abandon、journal recovery 和明确 recovery route 是 Phase 3 的
+  mandatory contract；它们不是留待 Approval Card 的 UI enhancement。任何 crash 或
+  unknown remote result 都不自动 apply、resume 或 replay。
+- deterministic cross-service stack 已覆盖不同 Project 并发、同 Project 单写 race、
+  bytes/hash、conflict、cancel/partial failure、relink invalidation 和 Agent/API crash
+  recovery；完整 API、Agent、Rust 与 Desktop owner suites 均通过。
+- opt-in billable live E2B smoke 为 `1 passed in 55.06s`，验证 offline create、官方
+  file/shell adapter、outbound DNS/HTTP deny、secret absence、connect/kill 与 owner 零残留。
+- 普通 `pnpm run tauri dev` 在隔离 PostgreSQL 18.6 database、Tauri app-local data dir 和 marked OS temp
+  Workspace 上完成真实 model + offline E2B 产品路径。一次人工 native picker 后，MCP
+  bridge 完成两次有界执行，文件精确从 `41\n` 变为 `42\n`、再变为 `43\n`，
+  `workspace_revision` 为 `1 → 2 → 3`；空/非空 Project footer 与清理检查通过。
+  详细安全证据见 [Phase 3 checklist](../../../apps/desktop/tests/e2e/project-execution-tauri-checklist.md)。
+- Phase 3 因此为 connected；它没有实现或提前授权 Phase 4–6 的 permission profile、
+  Approval Card、online generation、动态 network 或 MCP/RFEM execution，也不证明
+  production packaging/installer。

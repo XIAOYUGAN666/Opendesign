@@ -2,6 +2,7 @@ use std::{future::Future, pin::Pin};
 
 pub(crate) type AgentServerFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
+pub mod client;
 pub mod commands;
 mod launcher;
 mod lifecycle;
@@ -9,9 +10,9 @@ mod readiness;
 mod types;
 
 pub use types::{
-    AgentServerConnection, AgentServerErrorCategory, AgentServerLifecycleSnapshot,
-    AgentServerPublicError, AgentUiAccessToken, ApiServerEndpoint, AGENT_SERVER_ASSISTANT_ID,
-    AGENT_SERVER_HOST, PREFERRED_AGENT_SERVER_PORT,
+    AgentRuntimeAccessToken, AgentServerConnection, AgentServerErrorCategory,
+    AgentServerLifecycleSnapshot, AgentServerPublicError, AgentUiAccessToken, ApiServerEndpoint,
+    AGENT_SERVER_ASSISTANT_ID, AGENT_SERVER_HOST, PREFERRED_AGENT_SERVER_PORT,
 };
 
 pub(crate) use types::AgentServerApiToken;

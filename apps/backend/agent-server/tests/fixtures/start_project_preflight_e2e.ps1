@@ -10,6 +10,9 @@ New-Item -ItemType Directory -Path $applicationRoot -Force | Out-Null
 Copy-Item `
   -LiteralPath (Join-Path $PSScriptRoot "project_preflight_agent.py") `
   -Destination $applicationRoot
+Copy-Item `
+  -LiteralPath (Join-Path $PSScriptRoot "project_preflight_control_api.py") `
+  -Destination $applicationRoot
 
 $config = Get-Content `
   -LiteralPath (Join-Path $PSScriptRoot "project_preflight.langgraph.json") `

@@ -9,6 +9,7 @@ export type AgentServerPublicErrorCategory =
   | "portAllocationFailed"
   | "spawnFailed"
   | "readinessTimeout"
+  | "runtimeReconciliationFailed"
   | "serverExited";
 
 export type AgentServerErrorCategory = AgentServerPublicErrorCategory;
@@ -72,6 +73,7 @@ const ERROR_CATEGORIES: readonly AgentServerPublicErrorCategory[] = [
   "portAllocationFailed",
   "spawnFailed",
   "readinessTimeout",
+  "runtimeReconciliationFailed",
   "serverExited",
 ];
 

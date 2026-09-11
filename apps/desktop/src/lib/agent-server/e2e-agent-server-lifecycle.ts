@@ -35,12 +35,13 @@ function readReadinessDelayMs(
  */
 export function createE2eAgentServerLifecycleClient(
   agentServerUrl: unknown,
+  uiAccessToken: unknown,
   options?: E2eAgentServerLifecycleOptions,
 ): AgentServerLifecycleClient {
   const connection: AgentServerConnection = parseAgentServerConnection({
     agentServerUrl,
     assistantId: "agent",
-    uiAccessToken: "e2e-development-access-token",
+    uiAccessToken,
   });
 
   const ready: AgentServerLifecycleSnapshot = {

@@ -7,6 +7,7 @@ from uuid import UUID
 
 from langgraph_sdk import Auth
 
+from app.project_runtime.sandbox.repository import SANDBOX_MAPPING_NAMESPACE
 from app.projects.api_client import (
     AgentThreadReadError,
     ProjectRuntimeBindingError,
@@ -45,6 +46,9 @@ async def authenticate(authorization: str | None = None) -> Auth.types.MinimalUs
     ui_token = os.environ.get("AGENT_SERVER_UI_TOKEN", "")
     if ui_token and compare_digest(supplied, ui_token):
         return {"identity": "ui", "permissions": ["threads:ui"]}
+    runtime_token = os.environ.get("AGENT_SERVER_RUNTIME_TOKEN", "")
+    if runtime_token and compare_digest(supplied, runtime_token):
+        return {"identity": "runtime", "permissions": ["project-runtime:reconcile"]}
     raise Auth.exceptions.HTTPException(
         status_code=401,
         detail="Unauthorized",
@@ -87,7 +91,8 @@ async def _revalidate_binding(binding: ThreadBinding) -> None:
         _raise_project_error(error)
     if (
         runtime_binding.project_id != binding.project_id
-        or runtime_binding.workspace_binding_version != binding.workspace_binding_version
+        or runtime_binding.workspace_binding_version
+        != binding.workspace_binding_version
     ):
         raise Auth.exceptions.HTTPException(
             status_code=409,
@@ -95,7 +100,9 @@ async def _revalidate_binding(binding: ThreadBinding) -> None:
         )
 
 
-async def _bound_thread_metadata(thread_id: UUID) -> tuple[dict[str, Any], ThreadBinding]:
+async def _bound_thread_metadata(
+    thread_id: UUID,
+) -> tuple[dict[str, Any], ThreadBinding]:
     try:
         metadata = await get_thread_metadata(thread_id)
     except AgentThreadReadError as error:
@@ -114,7 +121,9 @@ async def deny_all(ctx: Auth.types.AuthContext, value: Any) -> bool:
 
 
 @auth.on.threads.search
-async def allow_thread_search(ctx: Auth.types.AuthContext, value: Auth.types.on.threads.search.value):
+async def allow_thread_search(
+    ctx: Auth.types.AuthContext, value: Auth.types.on.threads.search.value
+):
     del value
     if _role(ctx) != "ui":
         return False
@@ -122,15 +131,19 @@ async def allow_thread_search(ctx: Auth.types.AuthContext, value: Auth.types.on.
 
 
 @auth.on.threads.read
-async def allow_thread_read(ctx: Auth.types.AuthContext, value: Auth.types.on.threads.read.value):
+async def allow_thread_read(
+    ctx: Auth.types.AuthContext, value: Auth.types.on.threads.read.value
+):
     del value
-    if _role(ctx) != "ui":
+    if _role(ctx) not in {"ui", "runtime"}:
         return False
     return {"graph_id": "agent"}
 
 
 @auth.on.threads.create
-async def allow_thread_create(ctx: Auth.types.AuthContext, value: Auth.types.on.threads.create.value):
+async def allow_thread_create(
+    ctx: Auth.types.AuthContext, value: Auth.types.on.threads.create.value
+):
     if _role(ctx) != "ui":
         return False
     try:
@@ -142,7 +155,9 @@ async def allow_thread_create(ctx: Auth.types.AuthContext, value: Auth.types.on.
 
 
 @auth.on.threads.update
-async def allow_thread_update(ctx: Auth.types.AuthContext, value: Auth.types.on.threads.update.value):
+async def allow_thread_update(
+    ctx: Auth.types.AuthContext, value: Auth.types.on.threads.update.value
+):
     if _role(ctx) != "ui":
         return False
     thread_id = value.get("thread_id")
@@ -158,7 +173,9 @@ async def allow_thread_update(ctx: Auth.types.AuthContext, value: Auth.types.on.
 
 
 @auth.on.threads.delete
-async def allow_thread_delete(ctx: Auth.types.AuthContext, value: Auth.types.on.threads.delete.value):
+async def allow_thread_delete(
+    ctx: Auth.types.AuthContext, value: Auth.types.on.threads.delete.value
+):
     if _role(ctx) != "ui":
         return False
     thread_id = value.get("thread_id")
@@ -169,14 +186,37 @@ async def allow_thread_delete(ctx: Auth.types.AuthContext, value: Auth.types.on.
 
 
 @auth.on.threads.create_run
-async def deny_thread_run(ctx: Auth.types.AuthContext, value: Auth.types.on.threads.create_run.value):
-    del value
-    if _role(ctx) == "ui":
-        raise Auth.exceptions.HTTPException(status_code=503, detail="E2B_UNAVAILABLE")
-    return False
+async def deny_thread_run(
+    ctx: Auth.types.AuthContext, value: Auth.types.on.threads.create_run.value
+):
+    if _role(ctx) != "ui":
+        return False
+    thread_id = value.get("thread_id")
+    if not isinstance(thread_id, UUID):
+        raise Auth.exceptions.HTTPException(status_code=422, detail="INVALID_THREAD_ID")
+    _, binding = await _bound_thread_metadata(thread_id)
+    await _revalidate_binding(binding)
+    if not os.environ.get("E2B_API_KEY", ""):
+        raise Auth.exceptions.HTTPException(
+            status_code=503, detail="E2B_CREDENTIAL_MISSING"
+        )
+    return binding_filter(binding)
 
 
 @auth.on.store
 async def deny_store(ctx: Auth.types.AuthContext, value: Auth.types.on.store.value):
     del ctx, value
     return False
+
+
+@auth.on.store(actions=("get", "search", "put"))
+async def allow_project_runtime_store(
+    ctx: Auth.types.AuthContext,
+    value: Auth.types.on.store.value,
+) -> bool:
+    """Grant the runtime principal only the typed sandbox mapping namespace."""
+
+    namespace = value.get("namespace")
+    return (
+        _role(ctx) == "runtime" and tuple(namespace or ()) == SANDBOX_MAPPING_NAMESPACE
+    )

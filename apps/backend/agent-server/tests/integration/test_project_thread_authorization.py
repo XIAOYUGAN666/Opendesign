@@ -263,6 +263,7 @@ def api_server(tmp_path: Path) -> Phase2ApiServer:
     )
     _, public_token, _ = credentials
     data_dir = tmp_path / "api-data"
+    data_dir.mkdir(parents=True)
     server: Phase2ApiServer | None = None
     try:
         server = _start_api_server(
@@ -491,7 +492,7 @@ def test_ui_threads_are_project_bound_and_runs_are_closed(
                 json={"assistant_id": "agent", "input": {"messages": []}},
             )
             assert run.status_code == 503
-            assert run.json()["detail"] == "E2B_UNAVAILABLE"
+            assert run.json()["detail"] == "E2B_CREDENTIAL_MISSING"
 
             store = http.get(
                 "/store/items",

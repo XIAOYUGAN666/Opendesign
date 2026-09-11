@@ -41,6 +41,8 @@ FORBIDDEN_TEXT_PARTS = (
     ("route_dynamic", "_model"),
     ("OPENDESIGN_CAPABILITY", "_REGISTRY_PATH"),
     ("OPENDESIGN_TOOL_RUNTIME", "_STATE_PATH"),
+    ("Local", "ShellBackend"),
+    ("Sandbox", "BackendProtocol"),
 )
 
 

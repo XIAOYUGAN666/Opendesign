@@ -1,12 +1,25 @@
 from __future__ import annotations
 
 from functools import lru_cache
+from pathlib import Path
 from secrets import compare_digest
 from typing import Literal
 from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def resolve_api_server_data_dir(value: str | None) -> Path:
+    if value is None or not value.strip():
+        raise ValueError("api server data storage is unavailable")
+    try:
+        resolved = Path(value).resolve(strict=True)
+    except OSError as error:
+        raise ValueError("api server data storage is unavailable") from error
+    if not resolved.is_dir():
+        raise ValueError("api server data storage is unavailable")
+    return resolved
 
 
 class Settings(BaseSettings):

@@ -8,6 +8,7 @@ import {
 } from "@/lib/agent-server/browser-agent-server-lifecycle";
 
 type BrowserSdkClient = Pick<Client, "assistants">;
+const uiAccessToken = "browser-test-access-token";
 
 function healthyFetch() {
   return jest.fn(async () => ({
@@ -44,6 +45,7 @@ describe("browser Agent Server lifecycle client", () => {
     const client = createSdkClient();
     const lifecycle = createBrowserAgentServerLifecycleClient(
       "http://127.0.0.1:2024",
+      uiAccessToken,
       { client, fetchImpl },
     );
 
@@ -52,7 +54,7 @@ describe("browser Agent Server lifecycle client", () => {
       connection: {
         agentServerUrl: "http://127.0.0.1:2024",
         assistantId: "agent",
-        uiAccessToken: "browser-development-access-token",
+        uiAccessToken,
       },
     });
     expect(fetchImpl).toHaveBeenCalledWith(
@@ -71,6 +73,7 @@ describe("browser Agent Server lifecycle client", () => {
   test("classifies an unavailable loopback server without exposing the transport error", async () => {
     const lifecycle = createBrowserAgentServerLifecycleClient(
       "http://127.0.0.1:2024",
+      uiAccessToken,
       {
         client: createSdkClient(),
         fetchImpl: jest.fn(async () => {
@@ -88,6 +91,7 @@ describe("browser Agent Server lifecycle client", () => {
   test("rejects an unexpected health payload or assistant identity", async () => {
     const invalidHealth = createBrowserAgentServerLifecycleClient(
       "http://127.0.0.1:2024",
+      uiAccessToken,
       {
         client: createSdkClient(),
         fetchImpl: jest.fn(async () => ({
@@ -98,6 +102,7 @@ describe("browser Agent Server lifecycle client", () => {
     );
     const wrongAssistant = createBrowserAgentServerLifecycleClient(
       "http://127.0.0.1:2024",
+      uiAccessToken,
       {
         client: createSdkClient({
           assistant_id: "generated-assistant-id",
@@ -130,6 +135,7 @@ describe("browser Agent Server lifecycle client", () => {
     ) as unknown as typeof fetch;
     const lifecycle = createBrowserAgentServerLifecycleClient(
       "http://127.0.0.1:2024",
+      uiAccessToken,
       { client: createSdkClient(), fetchImpl },
     );
 
@@ -161,6 +167,7 @@ describe("browser Agent Server lifecycle client", () => {
     } as unknown as BrowserSdkClient;
     const lifecycle = createBrowserAgentServerLifecycleClient(
       "http://127.0.0.1:2024",
+      uiAccessToken,
       { client, fetchImpl: healthyFetch() },
     );
 
@@ -179,6 +186,7 @@ describe("browser Agent Server lifecycle client", () => {
   test("does not expose process control or emit synthetic lifecycle events", async () => {
     const lifecycle = createBrowserAgentServerLifecycleClient(
       "http://127.0.0.1:2024",
+      uiAccessToken,
       { client: createSdkClient(), fetchImpl: healthyFetch() },
     );
     const listener = jest.fn();

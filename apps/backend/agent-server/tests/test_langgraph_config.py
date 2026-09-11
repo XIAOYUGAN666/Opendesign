@@ -24,7 +24,15 @@ def test_langgraph_config_registers_only_mainline_agent() -> None:
         "path": "./app/security/auth.py:auth",
         "disable_studio_auth": True,
     }
-    assert set(config["http"]) == {"cors"}
+    assert set(config["http"]) == {
+        "app",
+        "middleware_order",
+        "enable_custom_route_auth",
+        "cors",
+    }
+    assert config["http"]["app"] == "./app/control_api/app.py:app"
+    assert config["http"]["middleware_order"] == "auth_first"
+    assert config["http"]["enable_custom_route_auth"] is True
 
 
 def test_browser_development_cors_allows_only_the_local_next_origin() -> None:
@@ -41,6 +49,7 @@ def test_browser_development_cors_allows_only_the_local_next_origin() -> None:
             "x-pagination-total",
             "x-pagination-next",
             "content-location",
+            "content-disposition",
         ],
     }
     assert "https://example.com" not in config["http"]["cors"]["allow_origins"]

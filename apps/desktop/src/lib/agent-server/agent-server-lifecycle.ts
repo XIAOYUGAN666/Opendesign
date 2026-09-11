@@ -66,12 +66,14 @@ export function createTauriAgentServerLifecycleClient(): AgentServerLifecycleCli
 export type E2eAgentServerLifecycleModule = {
   readonly createE2eAgentServerLifecycleClient: (
     agentServerUrl: unknown,
+    uiAccessToken: unknown,
   ) => AgentServerLifecycleClient;
 };
 
 export type BrowserAgentServerLifecycleModule = {
   readonly createBrowserAgentServerLifecycleClient: (
     agentServerUrl: unknown,
+    uiAccessToken: unknown,
   ) => AgentServerLifecycleClient;
   readonly createBrowserDevelopmentUnavailableLifecycleClient: () => AgentServerLifecycleClient;
 };
@@ -79,8 +81,10 @@ export type BrowserAgentServerLifecycleModule = {
 export type AgentServerLifecycleSelectionOptions = {
   readonly e2eEnabled: string | undefined;
   readonly e2eAgentServerUrl: unknown;
+  readonly e2eAgentServerToken?: unknown;
   readonly browserDevelopmentEnabled?: string;
   readonly browserAgentServerUrl?: unknown;
+  readonly browserAgentServerToken?: unknown;
   readonly nodeEnvironment?: string;
   readonly isTauriRuntime?: () => boolean;
   readonly loadE2eClient?: () => Promise<E2eAgentServerLifecycleModule>;
@@ -90,6 +94,7 @@ export type AgentServerLifecycleSelectionOptions = {
 function hasValidE2eConfiguration(
   e2eEnabled: string | undefined,
   e2eAgentServerUrl: unknown,
+  e2eAgentServerToken: unknown,
 ) {
   if (e2eEnabled !== "1") return false;
 
@@ -97,7 +102,7 @@ function hasValidE2eConfiguration(
     parseAgentServerConnection({
       agentServerUrl: e2eAgentServerUrl,
       assistantId: "agent",
-      uiAccessToken: "e2e-development-access-token",
+      uiAccessToken: e2eAgentServerToken,
     });
     return true;
   } catch {
@@ -108,6 +113,7 @@ function hasValidE2eConfiguration(
 function hasValidBrowserDevelopmentConfiguration(
   browserDevelopmentEnabled: string | undefined,
   browserAgentServerUrl: unknown,
+  browserAgentServerToken: unknown,
   nodeEnvironment: string | undefined,
 ) {
   if (browserDevelopmentEnabled !== "1" || nodeEnvironment !== "development") {
@@ -118,7 +124,7 @@ function hasValidBrowserDevelopmentConfiguration(
     parseAgentServerConnection({
       agentServerUrl: browserAgentServerUrl,
       assistantId: "agent",
-      uiAccessToken: "browser-development-access-token",
+      uiAccessToken: browserAgentServerToken,
     });
     return true;
   } catch {
@@ -133,8 +139,10 @@ function hasValidBrowserDevelopmentConfiguration(
 export async function createAgentServerLifecycleClient({
   e2eEnabled,
   e2eAgentServerUrl,
+  e2eAgentServerToken,
   browserDevelopmentEnabled,
   browserAgentServerUrl,
+  browserAgentServerToken,
   nodeEnvironment = process.env.NODE_ENV,
   isTauriRuntime = isTauri,
   loadE2eClient = () => import("./e2e-agent-server-lifecycle"),
@@ -144,9 +152,14 @@ export async function createAgentServerLifecycleClient({
     return createTauriAgentServerLifecycleClient();
   }
 
-  if (hasValidE2eConfiguration(e2eEnabled, e2eAgentServerUrl)) {
+  if (
+    hasValidE2eConfiguration(e2eEnabled, e2eAgentServerUrl, e2eAgentServerToken)
+  ) {
     const { createE2eAgentServerLifecycleClient } = await loadE2eClient();
-    return createE2eAgentServerLifecycleClient(e2eAgentServerUrl);
+    return createE2eAgentServerLifecycleClient(
+      e2eAgentServerUrl,
+      e2eAgentServerToken,
+    );
   }
 
   const {
@@ -157,10 +170,14 @@ export async function createAgentServerLifecycleClient({
     hasValidBrowserDevelopmentConfiguration(
       browserDevelopmentEnabled,
       browserAgentServerUrl,
+      browserAgentServerToken,
       nodeEnvironment,
     )
   ) {
-    return createBrowserAgentServerLifecycleClient(browserAgentServerUrl);
+    return createBrowserAgentServerLifecycleClient(
+      browserAgentServerUrl,
+      browserAgentServerToken,
+    );
   }
 
   return createBrowserDevelopmentUnavailableLifecycleClient();

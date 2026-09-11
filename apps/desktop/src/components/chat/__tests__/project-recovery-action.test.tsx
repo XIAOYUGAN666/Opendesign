@@ -13,6 +13,24 @@ describe("ProjectRecoveryAction", () => {
       "刷新项目",
       "onReloadProject",
     ],
+    [
+      "sandboxRecover",
+      "远程工作副本等待恢复。",
+      "恢复远程工作",
+      "onRecoverSession",
+    ],
+    [
+      "sandboxCleanup",
+      "远程执行环境需要清理。",
+      "清理远程环境",
+      "onCleanupSession",
+    ],
+    [
+      "sandboxLost",
+      "原远程工作副本已失效。",
+      "放弃失效任务",
+      "onAbandonSession",
+    ],
   ] as const)(
     "routes %s recovery to its owner",
     (kind, message, actionName, callbackName) => {

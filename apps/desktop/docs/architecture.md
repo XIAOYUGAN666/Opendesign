@@ -1,6 +1,6 @@
 # Desktop 当前架构
 
-最后核实：2026-09-10
+最后核实：2026-09-11
 
 本文只记录 `apps/desktop` 当前代码、配置和可执行验证。跨 deployable unit 的职责见仓库 [架构总览](../../../docs/architecture/overview.md)，长期演进方向见 [目标架构](../../../docs/architecture/target-architecture.md)。
 
@@ -25,13 +25,15 @@ Tauri v2
 MyAssistantProvider ── useStreamRuntime + RemoteThreadListAdapter ──> Agent Server
 Tauri Builder::setup ──> local development API Server child ── validated URL only ──> Agent Server child
 React lifecycle client/hook ── status subscription/query + explicit retry IPC ──> Tauri
+React Project readiness hook ── authenticated safe control HTTP ──> Agent Server
+Tauri Agent lifecycle ── memory-only runtime principal + startup reconcile ──> Agent Server
 Browser dev at localhost:3000 ── /ok + LangGraph SDK assistant search ──> Agent Server at 127.0.0.1:2024
 Trusted local MCP client (npx -y @hypothesi/tauri-mcp-server) ── localhost WebSocket 9223+ ──> debug-only Tauri MCP bridge
 ```
 
 `next.config.mjs` 使用 `output: "export"` 与 `images.unoptimized: true`。Tauri development URL 是 `http://localhost:3000`，production `frontendDist` 是 `../out`；当前不运行 Next Node server，因此不使用依赖服务器 runtime 的 route handler、server action、middleware 或运行时图片优化。
 
-Tauri application setup 在每个 Desktop process lifetime 中先启动一次 `apps/backend/api-server` 的固定 Uvicorn child，精确 `/ok` 就绪后只把 loopback API URL 注入随后启动的 Agent Server；API failure 时 Agent Server 仍启动但不接收该值。API public/internal principals、data directory、database URL 和原始路径不会进入 Agent Server 或 WebView。Agent Server 仍使用固定 `uv run langgraph dev`，优先 loopback port `2024`，被占用时回退到 OS 分配的 loopback ephemeral port，并按 LangGraph `/ok` 返回 `{ "ok": true }`。两个 managed lifecycle 各自拥有 retry/status，退出顺序为 Agent Server 再 API Server。React mount/refresh 只先订阅 `agent-server-lifecycle` 再查询状态，不触发正常启动；只有用户明确点击重试时才调用 `retry_agent_server`。
+Tauri application setup 在每个 Desktop process lifetime 中先启动一次 `apps/backend/api-server` 的固定 Uvicorn child，精确 `/ok` 就绪后把 loopback API URL 与受限 agent principal 注入随后启动的 Agent Server；API failure 时 Agent Server 仍启动，但 Project execution fail closed。API data directory、database URL、Tauri internal principal 和原始路径不会进入 Agent Server 或 WebView。Agent Server 仍使用固定 `uv run langgraph dev`，优先 loopback port `2024`，被占用时回退到 OS 分配的 loopback ephemeral port，并按 LangGraph `/ok` 返回 `{ "ok": true }`。Agent ready 后，Tauri 用独立 runtime principal 调用固定 reconcile route；只有 readiness 与 reconcile 都成功才发布 ready。两个 managed lifecycle 各自拥有 retry/status，退出顺序为 Agent Server 再 API Server。React mount/refresh 只订阅状态，不触发正常启动；只有用户明确点击重试时才调用相应 retry。
 
 ## App Router 组合
 
@@ -45,13 +47,13 @@ Tauri application setup 在每个 Desktop process lifetime 中先启动一次 `a
 
 ## 所有权
 
-| 单元                | 当前拥有                                                                                            | 明确不拥有                                                                             |
-| ------------------- | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| Next/React Frontend | 用户输入、页面组合、assistant-ui presentation、线程列表 adapter/展示、主题和安全的 retry submission | model/tool 执行、LangGraph 权威 state、Provider process                                |
-| Tauri Core          | window permission、开发态 Agent/API lifecycle、native folder picker、typed lifecycle IPC、退出清理  | Provider lifecycle、Agent orchestration、checkpoint、tool schema、business transaction |
-| api-server          | Project、WorkspaceBinding、FolderIntent、PostgreSQL transaction、principal/auth boundary            | Tauri state、Agent thread/run/checkpoint、Frontend composition                         |
-| Agent Server        | graph、model run、Runtime Context、thread/checkpoint、middleware、tool selection、interrupt/resume  | Provider package/process lifecycle、Desktop UI                                         |
-| MCP Provider        | 工程软件 API adapter、typed tool contract、validation、session、risk annotation、外部软件 error     | Agent orchestration、Desktop state、应用 lifecycle                                     |
+| 单元                | 当前拥有                                                                                         | 明确不拥有                                                                             |
+| ------------------- | ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| Next/React Frontend | 用户输入、页面组合、assistant-ui presentation、线程列表与安全 readiness/recovery submission      | model/tool/E2B 执行、LangGraph/Workspace 权威 state、Provider process                  |
+| Tauri Core          | window permission、开发态 Agent/API lifecycle、native picker、runtime reconcile、退出清理        | Provider lifecycle、Agent orchestration、checkpoint、tool schema、business transaction |
+| api-server          | Project/Workspace identity、snapshot、lease、ChangeSet、apply journal、本机 mutation、PostgreSQL | Tauri state、Agent thread/run/checkpoint、E2B lifecycle、Frontend composition          |
+| Agent Server        | graph/model run、thread/checkpoint、offline E2B session/mapping、显式 recovery、middleware       | 本机路径/mutation、Provider package/process lifecycle、Desktop UI                      |
+| MCP Provider        | 工程软件 API adapter、typed tool contract、validation、session、risk annotation、外部软件 error  | Agent orchestration、Desktop state、应用 lifecycle                                     |
 
 跨单元只使用 runtime-validated Tauri IPC、LangGraph SDK/HTTP 和标准 MCP；Frontend 不保存远端消息/checkpoint 的第二权威副本。
 
@@ -67,19 +69,19 @@ Tauri application setup 在每个 Desktop process lifetime 中先启动一次 `a
 
 开发态还注册 `tauri-plugin-mcp-bridge` 作为本机调试通道：仅在 debug build 启用，WebSocket 绑定 `127.0.0.1`，从 9223 开始寻找可用端口；`tauri.conf.json` 的 `withGlobalTauri` 与 `mcp-bridge:default` capability 是该通道与 WebView 通信所需的配置。它只提供 UI/IPC/window/backend inspection 与 automation，不接管 Agent Server 的 MCP discovery、Provider process 或 tool schema；不应在 release build 中启用，也不替代真实业务边界。
 
-## Phase 1/2 Project boundary
+## Phase 1–3 Project boundary
 
 `src-tauri/src/api_server/` 只监督固定 API child、生成每次 app lifetime 的 public/internal/agent principal、执行 exact `/ok` probe，并公开 `retry_api_server` / `get_api_server_status` 的安全 DTO。`src-tauri/src/workspace/` 只在 Rust 侧调原生 folder picker；选中后它以 Tauri internal principal 调用一次 folder-intent HTTP route，WebView 仅能收到安全 intent summary，不能得到 `PathBuf`、token 或 API endpoint。`build.rs` 与 `capabilities/default.json` 仅给 `main` window 五个 app commands：Agent retry/status、API retry/status 和 `pick_workspace_folder`；没有 dialog JS open、filesystem、HTTP、shell 或 general process permission。
 
 Frontend 已通过 `lib/api-server/` 的 public principal 接入 Project catalog，通过 `components/chat/project-*` 提供 managed/linked create、native picker、relink、selection 与 empty-Thread preflight；Project picker 使用 Base UI Combobox，只有“新建项目”入口，项目顺序保持 catalog 原序，选中项在原位高亮，超出固定高度时列表滚动。dialog 以零或一个安全 folder intent 决定默认位置的 managed create 或 linked create，managed create 需要名称，linked create 使用所选文件夹的安全 display name，relink 不创建新 Project。`ProjectPreflightBar` 只作为初始空 Thread 的 Composer footer 注入：白色 Composer 在上，项目栏作为稍后移的低强调承托层在下，只显示项目选择、类型和紧凑恢复操作；不可发送原因由 Send 的可访问说明承载。对话开始后移除该 footer。`use-project-selection.ts` 只保存 Project/binding identity，不保存 message、checkpoint 或 raw path。`app-sidebar.tsx` 将官方 assistant-ui Thread store 投影为按 Project 分组的树，仍由官方 Thread List primitive 负责选择、分页和归档。
 
-## Phase 2 Thread 与运行边界
+## Phase 2 Thread 与 Phase 3 运行边界
 
 `lib/agent-server/thread-list-adapter.ts` 创建或验证 Thread 时要求不可变的 `project_id` 与 `workspace_binding_version` metadata；stable retry 先重新读取远端 metadata 和 API runtime binding，验证一致后才绑定当前 Project。UI principal 不能重指派 Project，message、checkpoint、title 与 archive 继续由 Agent Server 拥有。
 
-本 app lifetime 内的四类 token 只存在于相应内存/受控 child environment：API public token（Frontend Project API）、Tauri internal token（native folder intent）、API agent token（Agent → api-server runtime binding）和 Agent UI token（Frontend → Agent Thread）。它们的值不进入日志、配置或文档；只有 API public 与 Agent UI token 可经受控 connection DTO 到达 WebView，raw workspace path 只在 Rust/API internal boundary 内流动。
+本 app lifetime 内的五类 token 只存在于相应内存/受控 child environment：API public token（Frontend Project API）、Tauri internal token（native folder intent）、API agent token（Agent → api-server sync）、Agent UI token（Frontend → Agent Thread/control）和 Agent runtime token（Tauri startup reconcile）。它们的值不进入日志、配置或文档；只有 API public 与 Agent UI token 可经受控 connection DTO 到达 WebView，raw workspace path 只在 Rust/API internal boundary 内流动。
 
-Phase 2 的生产 run admission 固定为 `E2B_UNAVAILABLE`，所以 valid Project 也不会启用 Send。浏览器 fixture 与 Jest/集成测试已覆盖确定性路径；真实 Tauri MCP 已观察到 API-then-Agent startup，以及 Composer footer 中的 Project 选择器和 linked Project 显示。native picker secrecy、重启、完整 create/link/relink 流程、直接 forged run 与有效 Project send 仍需单独 smoke 结果。
+`use-project-execution-readiness.ts` 在 Project 与 immutable Thread metadata 一致后，通过认证 Agent control API 获取安全 readiness；只有 `ready` 才开放 Send，busy、conflict、cleanup/recovery required 或 E2B unavailable 都保留禁用或紧凑恢复动作。production client 不读取 Playwright fixture marker。Agent Server 在 run 内部负责 snapshot/offline E2B/ChangeSet，Frontend 不接收 canonical path、blob key、lease、sandbox ID 或 runtime credential。2026-09-11 的真实 Tauri WebView 已验证：一次人工 native picker 后可连续完成两次 Project 文件写回，Project footer 只在初始空 Thread 出现，已有对话不残留 warning、shadow 或 selector；完整证据见 `tests/e2e/project-execution-tauri-checklist.md`。
 
 ## assistant-ui 与产品区域
 
@@ -99,9 +101,9 @@ export function MyAssistant() {
 
 ## 验证边界
 
-Jest 覆盖 Root Layout、nested layouts/pages、global/chat leaves、主题、lifecycle client/hook、Project catalog/selection/preflight、AppSidebar、RemoteThreadListAdapter 和 `MyAssistantProvider` 的单一 runtime composition；browser lifecycle tests 覆盖严格 loopback URL、`/ok`、assistant query、三秒超时、错误 responder、retry、Tauri 优先级与错误类别。Rust tests 覆盖 retry 从 failed 重新进入 ready、并发操作共享 in-flight process、API-then-Agent setup、token/path redaction、picker cancel 和退出清理。标准 Playwright 使用确定性 LangGraph fixture 验证 shell landmarks、Project preflight/create/link/cancel/relink、按 Project 分组的 Thread List、stream、官方 Stop、取消后再次发送、新建/切换线程和主题浏览器行为；独立 browser-mode Playwright 还验证真实 browser client、历史加载、Composer 和流式回复。Composer footer 的空 Thread 组合及对话开始后的移除由 Jest 覆盖，真实 Tauri MCP 可见布局另行记录在当前状态证据中。`apps/desktop/public/` 只作为可选静态资源目录，不属于当前 Phase 2 E2E 门禁。
+Jest 覆盖 Root Layout、nested layouts/pages、global/chat leaves、主题、lifecycle client/hook、Project catalog/selection/preflight、execution readiness/recovery、AppSidebar、RemoteThreadListAdapter 和 `MyAssistantProvider` 的单一 runtime composition；browser lifecycle tests 覆盖严格 loopback URL、`/ok`、assistant query、三秒超时、错误 responder、retry、Tauri 优先级与错误类别。Rust tests 覆盖 retry、并发 in-flight、API-then-Agent setup、runtime reconcile、token/path redaction、picker cancel 和退出清理。标准 Playwright 使用确定性 LangGraph fixture 验证 UI/thread 行为；browser-mode `project-execution.spec.ts` 以独立 api-server temporary database/data dir 和 Agent fixture 覆盖真实 HTTP snapshot/lease/ChangeSet/recovery wiring。Composer footer 的空/非空条件及最终产品写回另由 real Tauri checklist 验证。`apps/desktop/public/` 只作为可选静态资源目录，不属于当前 Phase 3 E2E 门禁。
 
-这些验证不证明真实 model credential、真实 RFEM、完整 tool/approval UI、产品多会话或 production installer；本轮已完成 MCP bridge 的真实连接及 Composer/Project footer 可见布局 smoke，但完整产品 WebView 流程仍需单独验证。
+这些验证不证明通用 model 质量、真实 RFEM、完整 tool/approval UI、online generation 或 production installer；Phase 3 只接通固定离线、有界 Workspace execution。
 
 ## 任务计划浮窗
 

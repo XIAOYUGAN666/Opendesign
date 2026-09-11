@@ -3,7 +3,15 @@
 import { Button } from "@/components/ui/button";
 
 export type ProjectRecoveryKind =
-  "api" | "agent" | "project" | "binding" | "recovery" | "e2b";
+  | "api"
+  | "agent"
+  | "project"
+  | "binding"
+  | "recovery"
+  | "e2b"
+  | "sandboxRecover"
+  | "sandboxCleanup"
+  | "sandboxLost";
 
 export type ProjectRecoveryActionProps = {
   readonly kind: ProjectRecoveryKind;
@@ -12,6 +20,9 @@ export type ProjectRecoveryActionProps = {
   readonly onRetryAgent?: (() => void) | undefined;
   readonly onRelink?: (() => void) | undefined;
   readonly onReloadProject?: (() => void) | undefined;
+  readonly onRecoverSession?: (() => void) | undefined;
+  readonly onCleanupSession?: (() => void) | undefined;
+  readonly onAbandonSession?: (() => void) | undefined;
 };
 
 const COPY: Readonly<
@@ -26,6 +37,18 @@ const COPY: Readonly<
   },
   recovery: { message: "当前连接需要恢复后才能继续。" },
   e2b: { message: "当前执行环境尚未接通，暂不能发送。" },
+  sandboxRecover: {
+    message: "远程工作副本等待恢复。",
+    action: "恢复远程工作",
+  },
+  sandboxCleanup: {
+    message: "远程执行环境需要清理。",
+    action: "清理远程环境",
+  },
+  sandboxLost: {
+    message: "原远程工作副本已失效。",
+    action: "放弃失效任务",
+  },
 };
 
 export function ProjectRecoveryAction({
@@ -35,6 +58,9 @@ export function ProjectRecoveryAction({
   onRetryAgent,
   onRelink,
   onReloadProject,
+  onRecoverSession,
+  onCleanupSession,
+  onAbandonSession,
 }: ProjectRecoveryActionProps) {
   const copy = COPY[kind];
   const action =
@@ -46,7 +72,13 @@ export function ProjectRecoveryAction({
           ? onRelink
           : kind === "binding"
             ? onReloadProject
-            : undefined;
+            : kind === "sandboxRecover"
+              ? onRecoverSession
+              : kind === "sandboxCleanup"
+                ? onCleanupSession
+                : kind === "sandboxLost"
+                  ? onAbandonSession
+                  : undefined;
 
   if (compact) {
     return action && copy.action ? (

@@ -23,6 +23,9 @@ export type ProjectPreflightBarProps = {
   readonly onRetryAgent?: (() => void) | undefined;
   readonly onRelink?: (() => void) | undefined;
   readonly onReloadProject?: (() => void) | undefined;
+  readonly onRecoverSession?: (() => void) | undefined;
+  readonly onCleanupSession?: (() => void) | undefined;
+  readonly onAbandonSession?: (() => void) | undefined;
   readonly className?: string | undefined;
 };
 
@@ -42,6 +45,12 @@ function recoveryKindForGate(
       return "recovery";
     case "E2B_UNAVAILABLE":
       return "e2b";
+    case "SANDBOX_RECOVERY_REQUIRED":
+      return "sandboxRecover";
+    case "SANDBOX_CLEANUP_REQUIRED":
+      return "sandboxCleanup";
+    case "SANDBOX_SESSION_LOST":
+      return "sandboxLost";
     default:
       return null;
   }
@@ -57,6 +66,9 @@ export function ProjectPreflightBar({
   onRetryAgent,
   onRelink,
   onReloadProject,
+  onRecoverSession,
+  onCleanupSession,
+  onAbandonSession,
   className,
 }: ProjectPreflightBarProps) {
   const selectedProject = projects.find(
@@ -93,6 +105,9 @@ export function ProjectPreflightBar({
             onRetryAgent={onRetryAgent}
             onRelink={onRelink}
             onReloadProject={onReloadProject}
+            onRecoverSession={onRecoverSession}
+            onCleanupSession={onCleanupSession}
+            onAbandonSession={onAbandonSession}
           />
         ) : null}
       </div>

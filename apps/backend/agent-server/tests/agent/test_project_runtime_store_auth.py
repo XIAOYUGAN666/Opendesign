@@ -1,0 +1,38 @@
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import pytest
+
+from app.project_runtime.sandbox.repository import SANDBOX_MAPPING_NAMESPACE
+from app.security.auth import allow_project_runtime_store
+
+
+def _context(identity: str):
+    return SimpleNamespace(user=SimpleNamespace(identity=identity))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("action", ["get", "search", "put"])
+async def test_runtime_store_access_is_limited_to_the_sandbox_mapping_namespace(
+    action: str,
+) -> None:
+    del action
+    assert (
+        await allow_project_runtime_store(
+            _context("runtime"), {"namespace": SANDBOX_MAPPING_NAMESPACE}
+        )
+        is True
+    )
+    assert (
+        await allow_project_runtime_store(
+            _context("runtime"), {"namespace": ("project-runtime",)}
+        )
+        is False
+    )
+    assert (
+        await allow_project_runtime_store(
+            _context("ui"), {"namespace": SANDBOX_MAPPING_NAMESPACE}
+        )
+        is False
+    )

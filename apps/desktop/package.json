@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "cross-env NEXT_TELEMETRY_DISABLED=1 next dev",
-    "dev:browser": "cross-env NEXT_TELEMETRY_DISABLED=1 NEXT_PUBLIC_BROWSER_DEV=1 NEXT_PUBLIC_BROWSER_AGENT_SERVER_URL=http://127.0.0.1:2024 next dev --hostname localhost --port 3000",
+    "dev:browser": "cross-env NEXT_TELEMETRY_DISABLED=1 NEXT_PUBLIC_BROWSER_DEV=1 NEXT_PUBLIC_BROWSER_AGENT_SERVER_URL=http://127.0.0.1:2024 NEXT_PUBLIC_BROWSER_AGENT_SERVER_TOKEN=browser-development-access-token next dev --hostname localhost --port 3000",
     "dev:e2e": "cross-env NEXT_TELEMETRY_DISABLED=1 next dev --hostname 127.0.0.1 --port 3000",
     "build": "cross-env NEXT_TELEMETRY_DISABLED=1 next build",
     "format": "prettier --write .",

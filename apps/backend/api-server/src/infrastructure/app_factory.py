@@ -4,14 +4,13 @@ import asyncio
 import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from pathlib import Path
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from src.infrastructure.config.settings import Settings, get_settings
+from src.infrastructure.config.settings import Settings, get_settings, resolve_api_server_data_dir
 from src.infrastructure.database.health import verify_database_health
 from src.infrastructure.database.session import create_session_factory
 from src.infrastructure.logging.configuration import configure_logging
@@ -75,9 +74,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.dependency_overrides[get_settings] = lambda: active_settings
     app.state.session_factory = create_session_factory(active_settings)
-    app.state.api_server_data_dir = (
-        Path(active_settings.api_server_data_dir) if active_settings.api_server_data_dir else None
-    )
+    app.state.api_server_data_dir = resolve_api_server_data_dir(active_settings.api_server_data_dir)
     app.state.workspace_intent_ttl_seconds = active_settings.api_server_workspace_intent_ttl_seconds
     configure_logging()
     install_middleware(app, active_settings)

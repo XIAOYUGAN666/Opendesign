@@ -29,6 +29,7 @@ describe("ProjectSelectionStore", () => {
     store.bindRemote("local", "remote", first);
     expect(store.getForInitialize("local")).toEqual(first);
     expect(store.select("local", second)).toBe(false);
+    store.reset("local");
     expect(store.getForInitialize("local")).toEqual(first);
     store.invalidateDrafts(new Set());
     expect(store.getForInitialize("local")).toEqual(first);

@@ -937,13 +937,14 @@ Task 4 depends on the schema from Task 3. Tasks 8–10 may begin only after ADR 
 - [ ] Re-read auth.py, langgraph.json and agent.py immediately before patching; preserve all current Phase 2 Thread authorization changes that survived the concurrent cleanup.
 - [ ] Write RED tests proving the production export is a typed two-argument async context-manager factory and has identical topology/state/middleware names in execution and introspection.
 - [ ] Write RED tests proving introspection creates zero API/E2B/Store mapping side effects and execution creates one idempotent session.
-- [ ] Write RED middleware tests:
+- [ ] Write RED middleware/control-plane tests:
   - before_agent starts/attaches the exact session;
   - after_agent performs quiesce/diff/stage/apply before reporting terminal success;
   - factory teardown after completed state performs only cleanup;
   - cancellation/exception aborts and kills;
   - a clean exit without after_agent is treated as interrupt, not success;
-  - resume reconnects only an exact unresolved thread/binding/generation and never creates a replacement.
+  - the factory never guesses retry/resume from undocumented config fields;
+  - an explicit authenticated recovery action reconnects only an exact unresolved thread/binding/generation and never creates a replacement.
 - [ ] Write RED Auth tests for two roles:
   - UI retains existing authorized Thread/create/search/read/update behavior, may GET safe readiness and invoke exact Project recovery/export/abandon routes;
   - runtime may POST only /project-runtime/reconcile and read the exact supported Thread/Store data needed internally; it cannot create runs, mutate messages or use UI routes.
@@ -975,10 +976,12 @@ Task 4 depends on the schema from Task 3. Tasks 8–10 may begin only after ADR 
 - [ ] Remove web search/Tavily and runtime MCP tools from production Project execution composition for Phase 3. Do not delete their implementation or tests; add an explicit composition test that they are absent only in this fixed-offline path.
 - [ ] Configure langgraph.json http.app to app/control_api/app.py, middleware_order=auth_first and enable_custom_route_auth=true using the exact locked CLI schema.
 - [ ] Reconcile behavior:
-  - query unresolved leases and Store mappings;
+  - query unresolved leases and Store mappings through the canonical loopback URL, runtime principal and official LangGraph SDK Store client;
   - classify exact recoverable/lost/cleanup-required state;
   - kill provably orphaned generations only through generation CAS;
   - never apply, resume or execute automatically.
+- [ ] The runtime principal may get/search/put only the typed `project-runtime/sandboxes` namespace needed by the control plane. UI remains denied Store access. The custom route must not use runnable-only `get_store`, infer its own base URL from the request Host header, or import private `langgraph_api` modules.
+- [ ] Add explicit UI-authenticated session recover/cleanup/abandon routes. Recover may reconnect and collect/apply the exact existing generation only after the user action; cleanup/abandon never creates a replacement generation. The graph factory remains responsible only for new execution admission.
 - [ ] Only after the custom route/auth tests are green, activate the existing narrow Tauri client: after Agent HTTP readiness succeeds, POST reconcile before publishing the Ready lifecycle snapshot. Concurrent setup/retry shares one in-flight start and does not spawn a second Agent. Credential absence or safely classified unresolved work does not fail lifecycle Ready; transport/auth/schema failure does.
 - [ ] Replace unconditional Phase 2 run denial only after all new production admission tests are green.
 - [ ] Run:

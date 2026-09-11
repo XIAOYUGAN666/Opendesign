@@ -58,6 +58,16 @@ describe("CreateProjectDialog", () => {
     expect(props.onOpenChange).toHaveBeenCalledWith(false);
   });
 
+  test("shows a compact read-only sync policy without adding another field", () => {
+    renderDialog();
+
+    expect(screen.getByText("同步规则")).toBeInTheDocument();
+    expect(screen.queryByText(/单个文件最多/)).not.toBeVisible();
+    fireEvent.click(screen.getByText("同步规则"));
+    expect(screen.getByText(/单个文件最多 32 MiB/)).toBeVisible();
+    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+  });
+
   test("creates a linked project from the selected folder without a project name", async () => {
     const onCreateLinked = jest.fn(async () => project);
     const pickFolder = jest.fn(async () => ({
@@ -99,6 +109,37 @@ describe("CreateProjectDialog", () => {
     expect(
       screen.getByRole("button", { name: "选择本地文件夹" }),
     ).toBeInTheDocument();
+  });
+
+  test("keeps the dialog open while the native folder picker owns focus", async () => {
+    let resolvePick!: (
+      value: Awaited<
+        ReturnType<NonNullable<CreateProjectDialogProps["pickFolder"]>>
+      >,
+    ) => void;
+    const pickFolder = jest.fn(
+      () =>
+        new Promise<
+          Awaited<
+            ReturnType<NonNullable<CreateProjectDialogProps["pickFolder"]>>
+          >
+        >((resolve) => {
+          resolvePick = resolve;
+        }),
+    );
+    const { props } = renderDialog({ pickFolder });
+    fireEvent.click(screen.getByRole("button", { name: "选择本地文件夹" }));
+    await screen.findByText("正在打开文件夹选择器…");
+
+    fireEvent.click(document.querySelector('[data-slot="dialog-overlay"]')!);
+
+    expect(props.onOpenChange).not.toHaveBeenCalledWith(false);
+    resolvePick({ outcome: "cancelled" });
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "选择本地文件夹" }),
+      ).toBeEnabled(),
+    );
   });
 
   test("relinks an existing project with the one selected source folder", async () => {

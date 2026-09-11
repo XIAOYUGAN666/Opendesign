@@ -71,6 +71,7 @@ export function CreateProjectDialog({
   const isRelinking = projectToRelink !== null;
 
   function handleOpenChange(nextOpen: boolean) {
+    if (!nextOpen && selectingFolder) return;
     if (!nextOpen) {
       setName("");
       setError(undefined);
@@ -241,6 +242,18 @@ export function CreateProjectDialog({
               </Button>
             )}
           </section>
+          {!isRelinking ? (
+            <details className="text-sm text-muted-foreground">
+              <summary className="cursor-pointer select-none text-foreground">
+                同步规则
+              </summary>
+              <p className="mt-2 leading-6">
+                同步常规文件；忽略
+                .env、密钥、.git、依赖目录和构建产物。单个文件最多 32
+                MiB，全部文件最多 512 MiB。
+              </p>
+            </details>
+          ) : null}
           {error ? (
             <p role="alert" className="text-sm text-destructive">
               {error}

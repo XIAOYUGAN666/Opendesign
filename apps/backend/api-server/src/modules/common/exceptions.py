@@ -76,6 +76,84 @@ class WorkspaceBindingChanged(ApiError):
     retryable = True
 
 
+class ProjectWorkspaceBusy(ApiError):
+    category = "PROJECT_WORKSPACE_BUSY"
+    status_code = 409
+    retryable = True
+
+
+class WorkspaceRunLeaseNotFound(ApiError):
+    category = "WORKSPACE_RUN_LEASE_NOT_FOUND"
+    status_code = 404
+    retryable = False
+
+
+class WorkspaceRunLeaseStateMismatch(ApiError):
+    category = "WORKSPACE_RUN_LEASE_STATE_MISMATCH"
+    status_code = 409
+    retryable = True
+
+
+class WorkspaceRunLeaseStale(ApiError):
+    category = "WORKSPACE_RUN_LEASE_STALE"
+    status_code = 409
+    retryable = False
+
+
+class WorkspaceRunLeaseTerminal(ApiError):
+    category = "WORKSPACE_RUN_LEASE_TERMINAL"
+    status_code = 409
+    retryable = False
+
+
+class WorkspaceSnapshotNotFound(ApiError):
+    category = "WORKSPACE_SNAPSHOT_NOT_FOUND"
+    status_code = 404
+    retryable = False
+
+
+class WorkspaceSnapshotEntryNotFound(ApiError):
+    category = "WORKSPACE_SNAPSHOT_ENTRY_NOT_FOUND"
+    status_code = 404
+    retryable = False
+
+
+class WorkspaceChangeSetNotFound(ApiError):
+    category = "WORKSPACE_CHANGESET_NOT_FOUND"
+    status_code = 404
+    retryable = False
+
+
+class WorkspaceChangeOperationNotFound(ApiError):
+    category = "WORKSPACE_CHANGE_OPERATION_NOT_FOUND"
+    status_code = 404
+    retryable = False
+
+
+class WorkspaceChangeSetInvalid(ApiError):
+    category = "WORKSPACE_CHANGESET_INVALID"
+    status_code = 422
+    retryable = False
+
+
+class WorkspaceChangeContentInvalid(ApiError):
+    category = "WORKSPACE_CHANGE_CONTENT_INVALID"
+    status_code = 422
+    retryable = True
+
+
+class WorkspaceSyncConflict(ApiError):
+    category = "WORKSPACE_SYNC_CONFLICT"
+    status_code = 409
+    retryable = True
+
+
+class WorkspaceApplyRecoveryRequired(ApiError):
+    category = "WORKSPACE_APPLY_RECOVERY_REQUIRED"
+    status_code = 409
+    retryable = False
+
+
 class ProjectKindMismatch(ApiError):
     category = "PROJECT_KIND_MISMATCH"
     status_code = 409

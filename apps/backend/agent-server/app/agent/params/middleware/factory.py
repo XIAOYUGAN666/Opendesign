@@ -30,11 +30,11 @@ def create_middleware_param(
     *,
     model_environment: ModelEnvironment,
     logger: logging.Logger,
+    include_runtime_mcp: bool = True,
 ) -> list:
-    runtime_mcp = RuntimeMCPToolsMiddleware(logger=logger)
-    return [
+    runtime_mcp = RuntimeMCPToolsMiddleware(logger=logger) if include_runtime_mcp else None
+    middleware = [
         create_runtime_tool_selection_middleware(),
-        runtime_mcp,
         # A task tool invokes a Deep Agents subagent. One delegation is enough for
         # the current single-researcher setup; additional attempts return a
         # ToolMessage so the parent can produce a response instead of looping.
@@ -44,11 +44,6 @@ def create_middleware_param(
             exit_behavior="continue",
         ),
         create_tool_retry_middleware(),
-        create_approval_middleware(
-            registry_service=runtime_mcp,
-            model_environment=model_environment,
-            logger=logger,
-        ),
         create_runtime_model_middleware(model_environment, logger),
         create_model_retry_middleware(),
         # Final circuit breaker: ending emits an AI message and lets the LangGraph
@@ -59,3 +54,14 @@ def create_middleware_param(
         ),
         create_current_user_time_middleware(),
     ]
+    if runtime_mcp is not None:
+        middleware.insert(1, runtime_mcp)
+        middleware.insert(
+            4,
+            create_approval_middleware(
+                registry_service=runtime_mcp,
+                model_environment=model_environment,
+                logger=logger,
+            ),
+        )
+    return middleware

@@ -1,6 +1,6 @@
 # 开发环境
 
-最后核实：2026-09-10
+最后核实：2026-09-11
 
 命令假定在 Windows PowerShell 中执行。默认完整 Desktop 模式由 Tauri 启动 Next dev 和开发态 `apps/backend/agent-server`；独立完整浏览器模式需要在另一个终端手工启动 Agent Server。`apps/backend/mcp-providers` 本轮不由 Tauri 启动或管理。
 
@@ -10,7 +10,7 @@
 - Node.js `>=22`、Corepack、pnpm `11.25.0`。
 - Python 3.12 与 `uv`；每个 Python deployable unit 使用自己的 environment 和 lock。
 - Docker Desktop 中 operator-managed PostgreSQL 18，loopback `127.0.0.1:5432`；正式 `opendesign` database 只由 Alembic migration 使用，integration test 仅在同一实例创建/删除唯一命名的临时 database。
-- 真实 Agent run 需要 Agent Server 支持的 model credential；真实 RFEM adapter 需要 RFEM 6 与 Dlubal Python schema。
+- 真实 Agent run 需要 Agent Server 支持的 model credential；Phase 3 Project execution 还需要有效 `E2B_API_KEY`，会使用 billable hosted compute。真实 RFEM adapter 需要 RFEM 6 与 Dlubal Python schema。
 
 ## 初始化
 
@@ -26,18 +26,18 @@ Desktop 使用 pnpm 的 isolated linker；不要创建仓库根 Python environme
 
 ## 配置 owner
 
-Agent Server 的 `apps/backend/agent-server/.env` 只保存 model 与可选 LangSmith/Neo4j 配置：
+Agent Server 的 `apps/backend/agent-server/.env` 只保存 model、可选 LangSmith/Neo4j 配置与 `E2B_API_KEY`：
 
 ```powershell
 cd apps\backend\agent-server
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-Tauri 当前不读取 launcher `.env`，也不从环境变量接受任意 command、host、port 或 assistant ID。固定开发命令、cwd、loopback host、assistant ID 与 readiness policy 由 Rust source 管理；Frontend 不读取 model credential。Agent Server URL 与 assistant ID 由 Tauri runtime validation 后交给 `MyAssistantProvider` 中唯一的官方 runtime；`NEXT_PUBLIC_E2E` 与 `NEXT_PUBLIC_E2E_AGENT_SERVER_URL` 只由 Playwright test seam 使用。
+`E2B_API_KEY` 留在 Agent Server process，不能放入 Desktop `.env*`、Tauri config、Frontend build variable 或 sandbox env。Tauri 当前不读取 launcher `.env`，也不从环境变量接受任意 command、host、port 或 assistant ID。固定开发命令、cwd、loopback host、assistant ID 与 readiness policy 由 Rust source 管理；Frontend 不读取 model/E2B credential。Agent Server URL 与 assistant ID 由 Tauri runtime validation 后交给 `MyAssistantProvider` 中唯一的官方 runtime；`NEXT_PUBLIC_E2E` 与 `NEXT_PUBLIC_E2E_AGENT_SERVER_URL` 只由 Playwright test seam 使用。
 
 `NEXT_PUBLIC_BROWSER_DEV=1` 与 `NEXT_PUBLIC_BROWSER_AGENT_SERVER_URL=http://127.0.0.1:2024` 只由 `dev:browser` 注入开发浏览器 bundle。它们是公开、build-time inline 的 loopback 配置，不能保存 model credential；production static export 不设置这两个值。
 
-API Server 的 `apps/backend/api-server/.env` 是本机忽略文件，保存 operator-managed PostgreSQL URL、两个非空且不同的 API principal 值、allowed origins 和可选 data directory；不要提交、复制进 Desktop 或打印它。示例只保留空值：
+API Server 的 `apps/backend/api-server/.env` 是本机忽略文件，保存 operator-managed PostgreSQL URL、三个非空且互异的 API principal placeholder、allowed origins 和 data directory placeholder；不要提交、复制进 Desktop 或打印它。Tauri development launcher 会覆盖 principals，并把 app-local existing directory 作为 `API_SERVER_DATA_DIR`。手工启动 API 时也必须把该变量指向预先创建的 private directory；它保存 opaque snapshot/changeset blobs，不得位于用户 Workspace 内。示例只保留空值：
 
 ```powershell
 cd apps\backend\api-server
@@ -46,7 +46,7 @@ uv run --frozen alembic upgrade head
 uv run --frozen alembic current
 ```
 
-Tauri 启动 API child 时会为该 app lifetime 覆盖 principal 并传入 app-local data directory；child 仍从本 API project 的 `.env` 读取 PostgreSQL URL。不要把 `DATABASE_URL`、API token 或 raw workspace path 加入 Frontend 环境、Agent Server 环境或 Tauri config。
+Tauri 启动 API child 时会为该 app lifetime 覆盖 principal 并传入 app-local data directory；child 仍从本 API project 的 `.env` 读取 PostgreSQL URL。只把受限 API URL/agent principal 交给 Agent Server；不要把 `DATABASE_URL`、data directory、Tauri principal 或 raw workspace path 加入 Frontend/Agent 环境或 Tauri config。
 
 ## 启动 Desktop
 
@@ -55,9 +55,9 @@ cd (git rev-parse --show-toplevel)\apps\desktop
 pnpm run tauri dev
 ```
 
-Tauri `beforeDevCommand` 在 `http://localhost:3000` 启动 Next dev。Desktop application `Builder::setup` 先异步启动 API child 并验证精确 `/ok`，成功时只把 API URL 注入随后启动的 Agent Server；API failure 不阻断 Agent Server。Frontend hydration 后只做 Agent/API lifecycle client selection、subscribe/status，ready 后由 `MyAssistantProvider` 创建唯一的 assistant-ui runtime。页面刷新不会重新启动 child；用户明确 retry 只重试相应 lifecycle。Tauri 优先为 Agent Server 保留 `127.0.0.1:2024`，端口冲突时回退到 OS 分配的 loopback ephemeral port，并在退出时先清理 Agent 再清理 API process tree。当前 Chat path 已包含 Project catalog、native folder picker、preflight、relink 和按 Project 分组的 Thread sidebar；真实 WebView 交互仍需单独 smoke。
+Tauri `beforeDevCommand` 在 `http://localhost:3000` 启动 Next dev。Desktop application `Builder::setup` 先异步启动 API child 并验证精确 `/ok`，再启动 Agent Server；Agent `/ok` ready 后通过 memory-only runtime principal 调固定 reconcile route，完成前不向 Frontend 发布 ready。API failure 不阻断普通 Agent startup，但 Project execution fail closed。Frontend hydration 后只做 lifecycle/readiness 观察，ready 后由 `MyAssistantProvider` 创建唯一 assistant-ui runtime。页面刷新不会重新启动 child；用户明确 retry 只重试相应 lifecycle。Tauri 优先使用 `127.0.0.1:2024`，冲突时回退 loopback ephemeral port，并在退出时先清理 Agent、再清理 API process tree。
 
-Project UX 的正常路径是：仅在初始空 Thread 的 Composer 下方以轻量 `ProjectPreflightBar` 选择或创建 managed/linked Project；它是白色输入框下方的承托层，只显示项目选择、类型和必要的恢复操作，不重复显示不可发送的文字原因。项目选择器是可搜索的单选 Combobox，保持 catalog 原顺序，选中项只在原位高亮并显示勾选，项目多时列表可滚动。managed create 在默认位置按项目名称创建文件夹，linked Project 通过 Tauri native picker 产生一次性 intent 并使用所选文件夹的安全 display name，不要求重复输入项目名称。原始路径只在 Rust/API internal boundary 使用，Frontend 只接收安全的 display data。选择会随新 Thread 写入不可变 Project/binding metadata；New 会清空 draft selection，对话开始后不再显示该栏，Project 不可用或 busy 时 Send 保持禁用并以无障碍说明提供原因。Phase 2 即使 Project 有效，server-side run admission 仍返回 `E2B_UNAVAILABLE`。
+Project UX 的正常路径是：仅在初始空 Thread 的 Composer 下方以轻量 `ProjectPreflightBar` 选择或创建 managed/linked Project；它只显示项目选择、类型和必要恢复操作。linked Project 通过 Tauri native picker 产生一次性 intent 并使用安全 display name，原始路径只在 Rust/API internal boundary 使用。选择会随新 Thread 写入不可变 Project/binding metadata；New 清空 draft selection，对话开始后不再显示该栏。Project 与 execution readiness 均为 ready 时 Send 才启用；一次 run 由 api-server snapshot、Agent Server offline E2B `/workspace` 和 api-server ChangeSet apply 组成。unavailable/busy/conflict/recovery 状态 fail closed，并只向 UI 返回安全原因/恢复动作。Phase 3 不启用 online generation、host execution、MCP/RFEM execution 或 local fallback。
 
 生产构建：
 

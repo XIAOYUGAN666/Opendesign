@@ -1,18 +1,18 @@
 # Agent Server 架构
 
-最后核实：2026-09-10
+最后核实：2026-09-11
 
 作用域：`apps/backend/agent-server`。本文只记录当前 Agent Server 的 LangGraph 实现；目标系统形态见仓库级 [目标架构](../../../../docs/architecture/target-architecture.md)。
 
 ## 责任与组装
 
-Agent Server 拥有 LangGraph graph、model run、Runtime Context、thread、checkpoint、middleware、tool selection 以及 interrupt/resume。`langgraph.json` 从 `app/agent/agent.py:agent` 导出 graph；`app/agent/params/assembly.py` 是 `create_deep_agent(...)` 参数的唯一聚合入口。参数 package 按官方 extension point 组装 model、tools、system prompt、middleware、skills、memory、permissions、backend、context schema 和 subagents。
+Agent Server 拥有 LangGraph graph、model run、Runtime Context、thread、checkpoint、middleware、tool selection、interrupt/resume，以及 Phase 3 offline E2B session/generation mapping 与显式 recovery orchestration。`langgraph.json` 从 `app/agent/agent.py:agent` 导出 graph；`app/agent/params/assembly.py` 是 `create_deep_agent(...)` 参数的唯一聚合入口。参数 package 按官方 extension point 组装 model、tools、system prompt、middleware、skills、memory、permissions、backend、context schema 和 subagents。
 
 Agent Server 不安装、启动或监管 MCP Provider，不拥有 Desktop UI 或 Provider process lifecycle。它通过标准 MCP config discovery 消费已校验的 loopback HTTP/SSE entry；Provider 的 tool schema 和外部软件 error 仍由 Provider 拥有。
 
 ## Runtime Context 与 model
 
-`AgentRuntimeContext` 是 strict schema，当前字段为 `model`、`reasoning_effort`、`web_search_enabled`、`user_time_zone` 和 `approval_mode`。Desktop 将 Composer 的 `runConfig.custom.model` 与 `reasoning_effort` 通过 assistant-ui LangChain transport 发送为 LangGraph configurable runtime context；model catalog 与 provider credentials 仍只由 `app/agent/params/model/` 和本项目 `.env` 管理，不提供模型目录 endpoint 或前端 snapshot。unknown model/unsupported reasoning effort 会 validation failure，不 silent fallback。当前本地启动依赖有效 model credential；Task 14 的真实模型 smoke 标识为 `N/A`，因此没有真实模型行为通过的声明。
+`AgentRuntimeContext` 是 strict schema，当前字段为 `model`、`reasoning_effort`、`web_search_enabled`、`user_time_zone` 和 `approval_mode`。Desktop 将 Composer 的 `runConfig.custom.model` 与 `reasoning_effort` 通过 assistant-ui LangChain transport 发送为 LangGraph configurable runtime context；model catalog 与 provider credentials 仍只由 `app/agent/params/model/` 和本项目 `.env` 管理，不提供模型目录 endpoint 或前端 snapshot。unknown model/unsupported reasoning effort 会 validation failure，不 silent fallback。2026-09-11 的 real Tauri acceptance 使用真实 model 完成一个固定文件任务；这只证明该有界路径，不是通用模型质量或 Provider 可用性承诺。
 
 ## Thread、checkpoint 与持久化
 
@@ -24,7 +24,15 @@ Runtime conversation boundary 采用官方 `@assistant-ui/react-langchain` 的 `
 
 `app/projects/thread_binding.py` 定义 `project_id` 与 `workspace_binding_version` 的严格 metadata contract。`app/security/auth.py` 在官方 Auth hook 中要求 UI 只能创建、搜索、读取和更新已绑定且经 api-server 重新校验为 active/available 的 Thread；Project 与 binding version 不可重指派。Agent 通过 `agent-internal` API route 验证 Project runtime binding，不直接访问 Project database 或 workspace path。
 
-任何 UI `create_run`/run 请求在 Phase 2 都由 server-side admission 返回 `E2B_UNAVAILABLE`；deterministic fixture 的 readiness 注入不改变 production default。
+Phase 2 的 immutable metadata 与 authorization 继续作为 Phase 3 的 run prerequisite；binding inactive/unavailable/stale 或 metadata mismatch 均在远程资源创建前拒绝。
+
+## Phase 3 offline Project execution
+
+`app/agent/composition.py` 与 `app/agent/params/backend/factory.py` 只在官方 graph factory 的 `threads.create_run` execution context 为 Project-bound run 解析 `RunnableConfig`/`ServerRuntime.store`，获取单写 lease、immutable snapshot，并创建新的 E2B generation。schema、graph、assistant、thread/state read 或 update 不创建 lease/sandbox；production 没有 LocalShell、自定义 sandbox 或 host-filesystem fallback。
+
+每个 sandbox 使用官方 `AsyncSandbox` 与 `AsyncE2BSandbox`，固定 `secure=true`、`allow_internet_access=false`、1,800 秒且不注入环境变量。`WorkspaceSynchronizer` 只在 `/workspace` 按受限相对路径与逐项 bytes/hash 同步，Agent 永远不接收 canonical Windows root。Project graph 禁用 runtime MCP、web search 和 knowledge-graph subagent，避免离线执行被旁路；model 与 API/E2B/MCP/Provider secrets 均不进入 sandbox。
+
+`ProjectSandboxSession` 负责 snapshot seed、heartbeat、result manifest、ChangeSet staging/apply 与 exact generation eager cleanup。正常完成、abort、cancel、异常和 conflict staging 后都 kill；API conflict 保持可导出/放弃且零本机覆盖。generation mapping 使用官方 Store namespace 和 CAS。`app/control_api/` 以 UI principal 提供安全 readiness/recovery/export contract，以独立 runtime principal 提供固定 startup reconcile；reconcile 只分类/清理可证明的 state，不自动 resume、apply 或 replay。只有用户显式 recovery action 才能连接原 generation 或处理 unresolved result。
 
 ## Todo 状态
 
@@ -50,6 +58,9 @@ skills 和 memories 是只读 instruction resources，不是 Python callable too
 cd apps\backend\agent-server
 uv run python -m pytest -q tests/agent tests/test_langgraph_config.py tests/settings
 uv run python -m pytest -q
+$env:RUN_E2B_LIVE_TESTS = "1" # 仅在 E2B_API_KEY 已存在时；会产生 hosted compute 费用
+uv run python -m pytest -q -m live_e2b tests/live/test_e2b_project_execution.py
+Remove-Item Env:RUN_E2B_LIVE_TESTS
 ```
 
-集成 persistence test 位于 `tests/integration/test_agent_server_persistence.py`。它验证 Agent Server thread/message/todos persistence across restart；Project binding、Auth、E2B admission 与 Desktop/Tauri 限制见仓库 [测试](../../../../docs/development/testing.md)。
+集成 persistence test 位于 `tests/integration/test_agent_server_persistence.py`。Phase 3 deterministic integration 另覆盖不同 Project 并发、同 Project race、冲突、取消/partial failure、Agent/API crash recovery、relink invalidation 与 credential/provider failure；live test 覆盖真实 offline E2B file/shell/network denial/secret absence/connect/kill/cleanup。Project binding、Auth、Desktop/Tauri 与人工 native picker 边界见仓库 [测试](../../../../docs/development/testing.md)。

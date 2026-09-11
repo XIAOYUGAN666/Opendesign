@@ -39,6 +39,10 @@ import {
   type UseProjectCatalogResult,
 } from "@/hooks/use-project-catalog";
 import {
+  useProjectExecutionReadiness,
+  type ProjectExecutionReadinessState,
+} from "@/hooks/use-project-execution-readiness";
+import {
   ProjectSelectionProvider,
   useProjectSelection,
 } from "@/hooks/use-project-selection";
@@ -47,6 +51,7 @@ import {
   hasThreadTitle,
   type ThreadListRequestStatus,
 } from "@/lib/agent-server/thread-list-adapter";
+import type { AgentServerConnection } from "@/lib/agent-server/agent-server-contract";
 import {
   ProjectsClient,
   ProjectsClientError,
@@ -58,7 +63,10 @@ import {
   type ProjectSelectionStore,
 } from "@/lib/projects/project-selection-store";
 import { evaluateProjectSendGate } from "@/lib/projects/project-send-gate";
-import { isBrowserProjectExecutionFixtureEnabled } from "@/lib/projects/project-execution-readiness";
+import {
+  createProjectRuntimeClient,
+  type ProjectRuntimeClient,
+} from "@/lib/agent-server/project-runtime-client";
 import { createBrowserWorkspaceFixturePicker } from "@/lib/desktop/browser-workspace-fixture";
 
 type AgentServerRuntimeContextValue = UseAgentServerLifecycleResult;
@@ -68,6 +76,17 @@ type ProjectRuntimeContextValue = {
   readonly catalog: UseProjectCatalogResult;
   readonly client: ProjectsClient | null;
   readonly selectionStore: ProjectSelectionStore;
+};
+
+type ProjectExecutionRuntimeContextValue = {
+  readonly state: ProjectExecutionReadinessState;
+  readonly refresh: () => void;
+  readonly exportChangeSet: () => Promise<void>;
+  readonly abandonChangeSet: () => Promise<void>;
+  readonly recoverChangeSet: () => Promise<void>;
+  readonly recoverSession: () => Promise<void>;
+  readonly cleanupSession: () => Promise<void>;
+  readonly abandonSession: () => Promise<void>;
 };
 
 export type AgentServerThreadListStatus = {
@@ -116,6 +135,9 @@ const AgentServerRuntimeContext = createContext<
 >(undefined);
 const ProjectRuntimeContext = createContext<
   ProjectRuntimeContextValue | undefined
+>(undefined);
+const ProjectExecutionRuntimeContext = createContext<
+  ProjectExecutionRuntimeContextValue | undefined
 >(undefined);
 
 const AgentServerThreadListContext = createContext<
@@ -320,11 +342,7 @@ function ReadyAssistantRuntime({
   selectionStore,
   children,
 }: PropsWithChildren<{
-  connection: {
-    readonly agentServerUrl: string;
-    readonly assistantId: string;
-    readonly uiAccessToken: string;
-  };
+  connection: AgentServerConnection;
   readonly selectionStore: ProjectSelectionStore;
 }>) {
   const [listStatus, setListStatus] = useState<ThreadListRequestStatus>("idle");
@@ -360,16 +378,133 @@ function ReadyAssistantRuntime({
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
-      <MissingThreadTitleBackfill runtime={runtime} />
-      <AgentModelSelectionProvider>
-        <AssistantThreadListStatusProvider
-          listStatus={listStatus}
-          runtime={runtime}
-        >
-          {children}
-        </AssistantThreadListStatusProvider>
-      </AgentModelSelectionProvider>
+      <ProjectExecutionRuntimeProvider connection={connection}>
+        <MissingThreadTitleBackfill runtime={runtime} />
+        <AgentModelSelectionProvider>
+          <AssistantThreadListStatusProvider
+            listStatus={listStatus}
+            runtime={runtime}
+          >
+            {children}
+          </AssistantThreadListStatusProvider>
+        </AgentModelSelectionProvider>
+      </ProjectExecutionRuntimeProvider>
     </AssistantRuntimeProvider>
+  );
+}
+
+function ProjectExecutionRuntimeProvider({
+  connection,
+  children,
+}: PropsWithChildren<{
+  readonly connection: AgentServerConnection;
+}>) {
+  const { selection } = useProjectSelection();
+  const projectRuntimeClient = useMemo<ProjectRuntimeClient>(
+    () => createProjectRuntimeClient({ connection }),
+    [connection],
+  );
+  const { state: executionReadiness, refresh: refreshExecutionReadiness } =
+    useProjectExecutionReadiness({
+      connection,
+      projectId: selection?.projectId ?? null,
+      workspaceBindingVersion: selection?.workspaceBindingVersion ?? null,
+      client: projectRuntimeClient,
+    });
+  const requireChangeSetAction = useCallback(() => {
+    const readiness = executionReadiness.readiness;
+    if (!selection || !readiness?.changeSetId) return null;
+    return {
+      client: projectRuntimeClient,
+      projectId: selection.projectId,
+      changeSetId: readiness.changeSetId,
+    };
+  }, [executionReadiness.readiness, projectRuntimeClient, selection]);
+  const exportChangeSet = useCallback(async () => {
+    const action = requireChangeSetAction();
+    if (!action) return;
+    const { blob, filename } = await action.client.exportChangeSet(
+      action.projectId,
+      action.changeSetId,
+    );
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = objectUrl;
+    link.download = filename;
+    link.click();
+    globalThis.setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
+  }, [requireChangeSetAction]);
+  const abandonChangeSet = useCallback(async () => {
+    const action = requireChangeSetAction();
+    if (!action) return;
+    await action.client.abandonChangeSet(action.projectId, action.changeSetId);
+    refreshExecutionReadiness();
+  }, [refreshExecutionReadiness, requireChangeSetAction]);
+  const recoverChangeSet = useCallback(async () => {
+    const action = requireChangeSetAction();
+    if (!action) return;
+    await action.client.recoverChangeSet(action.projectId, action.changeSetId);
+    refreshExecutionReadiness();
+  }, [refreshExecutionReadiness, requireChangeSetAction]);
+  const requireSessionAction = useCallback(() => {
+    if (!selection) return null;
+    return {
+      client: projectRuntimeClient,
+      projectId: selection.projectId,
+      workspaceBindingVersion: selection.workspaceBindingVersion,
+    };
+  }, [projectRuntimeClient, selection]);
+  const recoverSession = useCallback(async () => {
+    const action = requireSessionAction();
+    if (!action) return;
+    await action.client.recoverSession(
+      action.projectId,
+      action.workspaceBindingVersion,
+    );
+    refreshExecutionReadiness();
+  }, [refreshExecutionReadiness, requireSessionAction]);
+  const cleanupSession = useCallback(async () => {
+    const action = requireSessionAction();
+    if (!action) return;
+    await action.client.cleanupSession(action.projectId);
+    refreshExecutionReadiness();
+  }, [refreshExecutionReadiness, requireSessionAction]);
+  const abandonSession = useCallback(async () => {
+    const action = requireSessionAction();
+    if (!action) return;
+    await action.client.abandonSession(
+      action.projectId,
+      action.workspaceBindingVersion,
+    );
+    refreshExecutionReadiness();
+  }, [refreshExecutionReadiness, requireSessionAction]);
+  const value = useMemo<ProjectExecutionRuntimeContextValue>(
+    () => ({
+      state: executionReadiness,
+      refresh: refreshExecutionReadiness,
+      exportChangeSet,
+      abandonChangeSet,
+      recoverChangeSet,
+      recoverSession,
+      cleanupSession,
+      abandonSession,
+    }),
+    [
+      abandonChangeSet,
+      abandonSession,
+      cleanupSession,
+      executionReadiness,
+      exportChangeSet,
+      refreshExecutionReadiness,
+      recoverChangeSet,
+      recoverSession,
+    ],
+  );
+
+  return (
+    <ProjectExecutionRuntimeContext.Provider value={value}>
+      {children}
+    </ProjectExecutionRuntimeContext.Provider>
   );
 }
 
@@ -460,26 +595,30 @@ function AssistantThreadListStatusProvider({
 
 export function MyAssistant() {
   const { api, catalog, client } = useProjectRuntime();
+  const { state: apiState, retry: retryApi } = api;
   const { state: agentState, retry: retryAgent } = useAgentServerRuntime();
   const { selection, selectProject, reset } = useProjectSelection();
-  const projectExecutionFixtureEnabled =
-    isBrowserProjectExecutionFixtureEnabled();
   const browserWorkspacePicker = useMemo(
     () =>
-      projectExecutionFixtureEnabled
+      process.env.NODE_ENV === "development" &&
+      process.env.NEXT_PUBLIC_BROWSER_DEV === "1"
         ? createBrowserWorkspaceFixturePicker()
         : undefined,
-    [projectExecutionFixtureEnabled],
+    [],
   );
   const activeProject = selection
     ? (catalog.byId.get(selection.projectId) ?? null)
     : null;
+  const projectExecutionRuntime = useProjectExecutionRuntime();
   const sendGate = evaluateProjectSendGate({
-    apiState: api.state,
+    apiState,
     agentState,
     selection,
     project: activeProject,
-    executionReady: projectExecutionFixtureEnabled,
+    execution:
+      projectExecutionRuntime.state.phase === "ready"
+        ? projectExecutionRuntime.state.readiness
+        : null,
   });
   const [dialogOpen, setDialogOpen] = useState(false);
   const [projectToRelink, setProjectToRelink] = useState<ProjectSummary | null>(
@@ -541,8 +680,8 @@ export function MyAssistant() {
     [selectProject],
   );
   const retryApiFromComposer = useCallback(() => {
-    void api.retry().catch(() => undefined);
-  }, [api.retry]);
+    void retryApi().catch(() => undefined);
+  }, [retryApi]);
   const retryAgentFromComposer = useCallback(() => {
     void retryAgent().catch(() => undefined);
   }, [retryAgent]);
@@ -557,11 +696,21 @@ export function MyAssistant() {
       onRetryAgent: retryAgentFromComposer,
       onRelink: openRelinkProject,
       onReloadProject: reloadProjectForReselection,
+      onRecoverSession: () => {
+        void projectExecutionRuntime.recoverSession().catch(() => undefined);
+      },
+      onCleanupSession: () => {
+        void projectExecutionRuntime.cleanupSession().catch(() => undefined);
+      },
+      onAbandonSession: () => {
+        void projectExecutionRuntime.abandonSession().catch(() => undefined);
+      },
     }),
     [
       catalog.activeProjects,
       openCreateProject,
       openRelinkProject,
+      projectExecutionRuntime,
       reloadProjectForReselection,
       retryAgentFromComposer,
       retryApiFromComposer,
@@ -628,6 +777,21 @@ export function useProjectRuntime(): ProjectRuntimeContextValue {
   if (!context) {
     throw new Error(
       "useProjectRuntime must be used within MyAssistantProvider.",
+    );
+  }
+  return context;
+}
+
+export function useOptionalProjectExecutionRuntime():
+  ProjectExecutionRuntimeContextValue | undefined {
+  return useContext(ProjectExecutionRuntimeContext);
+}
+
+export function useProjectExecutionRuntime(): ProjectExecutionRuntimeContextValue {
+  const context = useContext(ProjectExecutionRuntimeContext);
+  if (!context) {
+    throw new Error(
+      "useProjectExecutionRuntime must be used within MyAssistantProvider.",
     );
   }
   return context;

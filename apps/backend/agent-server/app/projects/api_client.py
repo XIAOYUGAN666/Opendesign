@@ -3,10 +3,11 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from typing import Any
-from urllib.parse import urlsplit
 from uuid import UUID
 
 import httpx
+
+from app.project_runtime.environment import canonical_loopback_url
 
 
 SAFE_PROJECT_ERROR_CATEGORIES = frozenset(
@@ -44,10 +45,10 @@ class AgentThreadReadError(RuntimeError):
 
 def _base_url(environment_name: str) -> str:
     value = os.environ.get(environment_name, "").strip()
-    parsed = urlsplit(value)
-    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+    canonical = canonical_loopback_url(value)
+    if canonical is None:
         raise ProjectRuntimeBindingError("API_SERVER_UNAVAILABLE")
-    return value.rstrip("/")
+    return canonical
 
 
 def _bearer_token(environment_name: str) -> str:
@@ -151,10 +152,10 @@ async def get_runtime_binding(
 
 def _agent_url() -> str:
     value = os.environ.get("AGENT_SERVER_URL", "").strip()
-    parsed = urlsplit(value)
-    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+    canonical = canonical_loopback_url(value)
+    if canonical is None:
         raise AgentThreadReadError("AGENT_SERVER_UNAVAILABLE")
-    return value.rstrip("/")
+    return canonical
 
 
 async def get_thread_metadata(thread_id: UUID) -> dict[str, Any]:

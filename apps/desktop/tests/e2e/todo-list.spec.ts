@@ -2,9 +2,8 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 async function selectBrowserProject(page: Page) {
-  const preflight = page.getByTestId("project-preflight-bar");
-  await preflight
-    .getByRole("button", { name: /^(选择项目|浏览器项目)$/u })
+  await page
+    .getByRole("combobox", { name: /^(选择项目|浏览器项目)$/u })
     .click();
   await page
     .locator('[role="option"]')

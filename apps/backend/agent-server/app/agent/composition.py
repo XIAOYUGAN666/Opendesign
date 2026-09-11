@@ -1,0 +1,36 @@
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+from deepagents import create_deep_agent
+from e2b import AsyncSandbox
+
+from app.agent.params import assemble_agent_params
+from app.agent.params.middleware.project_session import create_project_session_middleware
+from app.agent.params.model import ModelEnvironment, load_model_environment
+
+
+def build_agent_graph(
+    *,
+    sandbox: AsyncSandbox | None = None,
+    project_session: object | None = None,
+    model_environment: ModelEnvironment | None = None,
+    logger: logging.Logger | None = None,
+) -> Any:
+    """Assemble one graph; it owns no process-global Project session cache."""
+
+    environment = model_environment or load_model_environment()
+    active_logger = logger or logging.getLogger("agent")
+    params = assemble_agent_params(
+        model_environment=environment,
+        logger=active_logger,
+        sandbox=sandbox,
+        offline_project=project_session is not None,
+    )
+    if project_session is not None:
+        params["middleware"] = [
+            *params["middleware"],
+            create_project_session_middleware(project_session),
+        ]
+    return create_deep_agent(**params)
