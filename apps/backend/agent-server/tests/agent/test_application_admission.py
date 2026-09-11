@@ -89,8 +89,8 @@ async def test_stale_writer_conflict_does_not_replace_the_authoritative_revision
 
 
 @pytest.mark.asyncio
-async def test_full_access_rejection_leaves_authority_and_admission_unchanged() -> None:
-    """Permitting this transition would bypass the Phase 5 generation gate."""
+async def test_full_access_transition_with_an_active_ticket_returns_busy_before_the_port() -> None:
+    """Running cleanup with a frozen ticket would change its already admitted posture."""
 
     store = MemoryStore()
     coordinator = ApplicationAdmissionCoordinator()
@@ -100,7 +100,7 @@ async def test_full_access_rejection_leaves_authority_and_admission_unchanged() 
     first_ticket = await coordinator.admit(uuid4(), profile)
     with pytest.raises(PermissionProfileError) as error:
         await service.update("full_access", expected_revision=profile.revision)
-    assert error.value.category == "PERMISSION_PROFILE_UNAVAILABLE"
+    assert error.value.category == "PERMISSION_PROFILE_BUSY"
     assert await service.get_or_initialize() == profile
     second_ticket = await coordinator.admit(uuid4(), profile)
 
@@ -132,8 +132,8 @@ async def test_admission_closes_before_write_and_old_tickets_remain_frozen() -> 
 
 
 @pytest.mark.asyncio
-async def test_store_failure_keeps_admission_closed_until_a_valid_reconciliation() -> None:
-    """Reopening after an uncertain Store write would allow an uncommitted profile to run."""
+async def test_store_failure_keeps_admission_closed_until_explicit_recovery() -> None:
+    """A reread alone cannot prove whether an uncertain write committed remotely."""
 
     store = MemoryStore()
     coordinator = ApplicationAdmissionCoordinator()
@@ -150,8 +150,10 @@ async def test_store_failure_keeps_admission_closed_until_a_valid_reconciliation
 
     store.fail_write = False
     reconciled = await service.get_or_initialize()
-    ticket = await coordinator.admit(uuid4(), reconciled)
-    await coordinator.release(ticket)
+    assert reconciled == profile
+    assert (await service.get_snapshot()).transition.state == "recovery_required"
+    with pytest.raises(PermissionProfileError, match="PERMISSION_PROFILE_BUSY"):
+        await coordinator.admit(uuid4(), reconciled)
 
 
 @pytest.mark.asyncio

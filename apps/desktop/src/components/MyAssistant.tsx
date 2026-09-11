@@ -164,8 +164,14 @@ function ProjectComposerFooter() {
 }
 
 function PermissionProfileComposerAction() {
-  const { state, setProfile } = useApplicationPermissionProfileRuntime();
-  return <PermissionProfileSelector state={state} onSelect={setProfile} />;
+  const { state, setProfile, retry } = useApplicationPermissionProfileRuntime();
+  return (
+    <PermissionProfileSelector
+      state={state}
+      onSelect={setProfile}
+      onRetry={retry}
+    />
+  );
 }
 
 const PROJECT_THREAD_COMPONENTS: ThreadComponents = {

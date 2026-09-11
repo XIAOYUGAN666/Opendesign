@@ -618,6 +618,8 @@ class ProjectRuntimeStack:
             thread_id=thread_id,
             run_id=run_id or uuid4(),
             workspace_binding_version=project.workspace_binding_version,
+            network_mode="offline",
+            permission_profile_revision=1,
         )
         return OpenedProjectSession(
             session=session,

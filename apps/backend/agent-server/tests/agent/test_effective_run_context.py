@@ -86,7 +86,14 @@ async def test_admission_precedes_resolution_and_session_open_and_releases_ticke
     class OpenedSession:
         lease = SimpleNamespace(lease_id=uuid4())
         snapshot = SimpleNamespace(snapshot_id=uuid4())
-        managed = SimpleNamespace(record=SimpleNamespace(generation=2), sandbox=object())
+        managed = SimpleNamespace(
+            record=SimpleNamespace(
+                generation=2,
+                network_mode="offline",
+                permission_profile_revision=7,
+            ),
+            sandbox=object(),
+        )
 
         async def __aenter__(self) -> OpenedSession:
             return self
@@ -110,9 +117,12 @@ async def test_admission_precedes_resolution_and_session_open_and_releases_ticke
             )
 
     class Session:
+        calls: list[dict[str, object]] = []
+
         @classmethod
-        async def open(cls, **_kwargs: object) -> object:
+        async def open(cls, **kwargs: object) -> object:
             events.append("session-open")
+            cls.calls.append(kwargs)
             return session
 
     original_admit = composition.coordinator.admit
@@ -146,26 +156,81 @@ async def test_admission_precedes_resolution_and_session_open_and_releases_ticke
         assert execution.effective_run_context.permission_profile_revision == 7
 
     assert events == ["admit", "resolver-created", "resolve", "session-open", "release"]
+    assert len(Session.calls) == 1
+    assert Session.calls[0] | {"api": None, "lifecycle": None, "synchronizer": None} == {
+        "api": None,
+        "lifecycle": None,
+        "synchronizer": None,
+        "project_id": project_id,
+        "thread_id": thread_id,
+        "run_id": run_id,
+        "workspace_binding_version": 3,
+        "network_mode": "offline",
+        "permission_profile_revision": 7,
+    }
 
 
 @pytest.mark.asyncio
-async def test_full_access_rejects_before_resolution_or_session_open(
+async def test_full_access_creates_an_online_generation_after_admission(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     composition = create_application_permission_profile_composition()
     store = InMemoryStore(_profile("full_access").storage_value())
     calls: list[str] = []
+    thread_id, run_id, project_id = uuid4(), uuid4(), uuid4()
+
+    class Resolver:
+        def __init__(self, *_args: object) -> None:
+            calls.append("resolver-created")
+
+        async def resolve(self, received_thread_id: object) -> object:
+            assert received_thread_id == thread_id
+            calls.append("resolve")
+            return SimpleNamespace(
+                binding=SimpleNamespace(
+                    project_id=project_id, workspace_binding_version=1
+                )
+            )
+
+    class Session:
+        calls: list[dict[str, object]] = []
+        lease = SimpleNamespace(lease_id=uuid4())
+        snapshot = SimpleNamespace(snapshot_id=uuid4())
+        managed = SimpleNamespace(
+            record=SimpleNamespace(
+                generation=1,
+                network_mode="online",
+                permission_profile_revision=7,
+            ),
+            sandbox=object(),
+        )
+
+        @classmethod
+        async def open(cls, **kwargs: object) -> object:
+            cls.calls.append(kwargs)
+            return cls()
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args: object) -> bool:
+            return False
+
     monkeypatch.setattr(agent_module, "get_application_permission_profile_composition", lambda: composition)
     monkeypatch.setattr(agent_module, "load_project_runtime_environment", lambda _env: object())
     monkeypatch.setattr(agent_module, "ApiServerProjectClient", lambda _environment: object())
-    monkeypatch.setattr(agent_module, "ProjectRuntimeResolver", lambda *_args: calls.append("resolve"))
-    monkeypatch.setattr(agent_module, "ProjectExecutionSession", object())
+    monkeypatch.setattr(agent_module, "AgentRuntimeThreadClient", lambda _environment: object())
+    monkeypatch.setattr(agent_module, "ProjectRuntimeResolver", Resolver)
+    monkeypatch.setattr(agent_module, "ProjectSandboxLifecycle", lambda **_kwargs: object())
+    monkeypatch.setattr(agent_module, "WorkspaceSynchronizer", lambda _api: object())
+    monkeypatch.setattr(agent_module, "ProjectExecutionSession", Session)
     runtime = SimpleNamespace(store=store)
-    config = {"configurable": {"thread_id": str(uuid4()), "run_id": str(uuid4())}}
+    config = {"configurable": {"thread_id": str(thread_id), "run_id": str(run_id)}}
 
-    with pytest.raises(PermissionProfileError) as error:
-        async with agent_module.open_project_execution(config=config, runtime=runtime):
-            raise AssertionError("must not enter")
+    async with agent_module.open_project_execution(config=config, runtime=runtime) as execution:
+        assert execution.effective_run_context.sandbox_network_mode == "online"
+        assert execution.effective_run_context.permission_profile == "full_access"
 
-    assert error.value.category == "PERMISSION_PROFILE_UNAVAILABLE"
-    assert calls == []
+    assert calls == ["resolver-created", "resolve"]
+    assert Session.calls[0]["network_mode"] == "online"
+    assert Session.calls[0]["permission_profile_revision"] == 7

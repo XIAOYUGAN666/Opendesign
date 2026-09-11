@@ -61,21 +61,24 @@ async def test_generation_record_uses_one_project_scoped_versioned_mapping() -> 
     assert record.generation == 1
     assert record.state == "running"
     assert record.network_mode == "offline"
+    assert record.permission_profile_revision == 1
     assert SANDBOX_MAPPING_NAMESPACE == ("project-runtime", "sandboxes")
     assert sandbox_mapping_key(project_id) == str(project_id)
     item = await store.aget(SANDBOX_MAPPING_NAMESPACE, str(project_id))
     assert item is not None
     assert item.value == {
-        "schemaVersion": 1,
+        "schemaVersion": 2,
         "projectId": str(project_id),
         "workspaceBindingVersion": 1,
         "generation": 1,
+        "creationCorrelationId": str(record.creation_correlation_id),
         "sandboxId": "vendor-private-id",
         "networkMode": "offline",
+        "permissionProfileRevision": 1,
         "state": "running",
         "leaseId": str(lease_id),
         "threadId": str(thread_id),
-        "updatedAt": record.updated_at.isoformat(),
+        "updatedAt": record.updated_at.isoformat().replace("+00:00", "Z"),
     }
     assert "vendor-private-id" not in repr(record)
 

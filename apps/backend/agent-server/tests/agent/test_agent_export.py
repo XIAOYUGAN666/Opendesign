@@ -62,7 +62,7 @@ async def test_agent_factory_compiles_the_introspection_graph_only_when_entered(
     )
     assert calls[0][1]["logger"].name == "agent"
     assert calls[0][1]["sandbox"] is None
-    assert calls[0][1]["offline_project"] is False
+    assert calls[0][1]["project_execution"] is False
 
 
 def test_agent_module_does_not_expose_custom_observability_shim(

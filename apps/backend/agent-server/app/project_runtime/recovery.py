@@ -150,6 +150,8 @@ class ProjectRuntimeRecoveryService:
             snapshot=WorkspaceSnapshot(snapshot_id=lease.snapshot_id),
             record=record,
             workspace_binding_version=workspace_binding_version,
+            expected_network_mode=record.network_mode,
+            expected_profile_revision=record.permission_profile_revision,
         )
         async with session:
             await session.finish()

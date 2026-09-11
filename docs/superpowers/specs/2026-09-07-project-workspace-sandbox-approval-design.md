@@ -607,7 +607,7 @@ E2B 是外部 provider，不是新的仓库 deployable unit。Tauri 不启动 E2
 
 | Method | Route                                 | 用途                                                  |
 | ------ | ------------------------------------- | ----------------------------------------------------- |
-| GET    | /application/permission-profile       | 读取 profile、revision、updated_at                    |
+| GET    | /application/permission-profile       | 读取严格 profile transport snapshot                  |
 | PUT    | /application/permission-profile       | profile + expected_revision 的 single-writer 串行更新 |
 | POST   | /application/permission-profile/reset | 用户显式重置为 ask_user                               |
 
@@ -619,6 +619,31 @@ E2B 是外部 provider，不是新的仓库 deployable unit。Tauri 不启动 E2
 - control route 使用注入的官方 Agent Server Store SDK/HTTP client 访问同一 namespace；不得从 route 调用 runnable-only `get_store()`，也不得直接 import server internals。
 - browser development mode 显示 unavailable，不伪造持久化成功。
 - 如果未来 Agent Server 变成多进程 writer，必须把记录迁到支持真正事务/CAS 的 owner；当前单 writer 锁不能夸大成分布式 CAS。
+
+成功响应固定为 `ApplicationPermissionProfileSnapshot`：
+
+```text
+{
+  record: ApplicationPermissionProfile schema v1,
+  transition: {
+    schemaVersion: 1,
+    state: ready | transitioning | recovery_required,
+    targetProfile: ask_user | auto_review | full_access | null,
+    errorCategory: PERMISSION_PROFILE_BUSY
+      | SANDBOX_CLEANUP_REQUIRED
+      | PERMISSION_PROFILE_UNAVAILABLE
+      | null
+  }
+}
+```
+
+其中 `record` 仍是唯一可持久化的 profile authority，沿用既有
+`("application", "permission-profile") / "current"` 的 schema v1。`transition`
+只来自 Agent Server 进程内的 admission/recovery owner：它让 Tauri 与 Frontend
+显示真实旧档位及其未完成切换，但两者不得写入、缓存为第二个 profile record，或用
+它重建运行时权限。`targetProfile` 仅在当前进程知道目标时非空；重启后的
+`recovery_required` 可以为 null。三个既有 route、三个既有 Tauri command 及其
+mutation request body 保持不变；只有成功 DTO 变为这个严格 envelope。
 
 ### 8.5 控制面与默认 API 防绕过
 
@@ -1193,6 +1218,43 @@ E2B 默认联网，因此每次创建 sandbox 都必须显式传入并记录 mod
 Phase 0 必须用锁定 SDK 验证 `allow_internet_access=False`、online generation kill、timeout 和 crash recovery。任一边界不能证明时，对应 run fail closed，不启用网络。
 
 动态更新探针是独立研究结果，不是 v1 发布硬依赖。若后续实测充分且有产品收益，再单独接受 ADR 改用它；探针失败不否认官方接口存在，也不允许自研补洞。
+
+#### 13.4.1 Phase 5 generation reservation 与 recovery 合同
+
+每个新 mapping 采用 schema v2。它在 E2B `create` 前持久化一次 reservation，至少
+包含 Project、binding version、递增 generation、随机 `creationCorrelationId`、
+`networkMode`、正的 `permissionProfileRevision`、状态、可选 lease/thread 与 UTC
+更新时间；`sandboxId` 仅在 provider 返回后以 secret 值保存。`creating`、`running`、
+`recovery_required`、`cleanup_required`、`killed` 是显式状态；`interrupted` 只允许
+offline，online 不得保留为 interrupt 状态。未知 create 只能使用该条记录的精确随机
+marker 调用公开 `AsyncSandbox.list(SandboxQuery(metadata=...))` 并穷尽分页；不得按
+宽泛 owner 标记扫杀账户资源。
+
+旧 schema v1 使用单独严格模型读取。已 killed 的 v1 tombstone 可以作为 v2 的前代；
+任何 mutable v1 record 缺少 revision/correlation，均不得猜测、连接或复用。启动时对其
+exact id 执行 kill-confirm，并保留关联 lease 给既有显式 loss/abandon owner。未知或格式
+错误 mapping 一律阻断 admission，报告 `SANDBOX_CLEANUP_REQUIRED`，而不是被新 create
+覆盖。
+
+`kill-confirm` 的含义是对当前 record 的 exact remote id 完成 kill，随后用公开
+`is_running` 或被表征的 authoritative not-found 结果确认该实例已不存在或不再运行，并以
+CAS 写入 `killed`。timeout、认证/限流错误、failed verification、duplicate discovery 或
+Store CAS 失去所有权都不是确认；它们保留真实旧 profile，进入
+`recovery_required`，关闭所有新 run admission。online generation 从不作为 idle 或 approval
+状态保留：正常完成、异常、取消、意外 interrupt、退出 Full Access 与启动 reconcile 都须
+eager kill-confirm。
+
+涉及 network posture 的 profile transition 先在一个 admission critical section 关闭新准入
+并读取 ticket 数。任一 admission ticket、active/preparing/interrupted/staged/recovery lease
+都在远程 mutation 前返回 `PERMISSION_PROFILE_BUSY` 并安全重开旧 revision。只有 ticket 与
+lease 都可 quiesce 时才枚举不兼容 mapping、kill-confirm、最后写 Store record 并 reopen；
+外部 API/E2B await 绝不持有 coordinator lock。cleanup 一旦开始而结果不完整，返回
+`SANDBOX_CLEANUP_REQUIRED`，旧 `record` 保持可见且 admission 保持关闭。
+
+Phase 5 不从 shell output 推断网络请求，不暴露 model/client 网络模式输入，不引入网络
+toggle tool，也不调用 `update_network`。每次 create 显式传入 `secure=True`、
+`allow_internet_access`、现有 timeout、精确非秘密 metadata 和空的 application secret/env
+注入；network posture 只能通过上述 create-time generation rotation 改变。
 
 ### 13.5 高风险动作与回写
 

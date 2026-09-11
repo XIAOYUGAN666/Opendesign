@@ -121,6 +121,27 @@ def test_write_edit_and_execute_identity_change_for_every_sensitive_input() -> N
     assert edit.normalized_action_hash != changed_edit.normalized_action_hash
     assert execute.normalized_action_hash != changed_execute.normalized_action_hash
     assert changed_execute.risk == "destructive"
+
+
+def test_only_execute_hashes_the_server_owned_network_mode() -> None:
+    normalizer = ActionNormalizer()
+    offline_execute = normalizer.normalize(
+        call("execute", {"command": "echo work"}), network_mode="offline"
+    )
+    online_execute = normalizer.normalize(
+        call("execute", {"command": "echo work"}), network_mode="online"
+    )
+    offline_read = normalizer.normalize(
+        call("read_file", {"file_path": "/workspace/a"}), network_mode="offline"
+    )
+    online_read = normalizer.normalize(
+        call("read_file", {"file_path": "/workspace/a"}), network_mode="online"
+    )
+
+    assert offline_execute.normalized_payload["network"] == "offline"
+    assert online_execute.normalized_payload["network"] == "online"
+    assert offline_execute.normalized_action_hash != online_execute.normalized_action_hash
+    assert offline_read.normalized_action_hash == online_read.normalized_action_hash
     assert is_exact_read_only_command("git diff --stat") is True
     assert is_exact_read_only_command("git diff --stat ") is False
 

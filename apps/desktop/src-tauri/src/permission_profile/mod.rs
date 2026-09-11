@@ -3,8 +3,9 @@ pub(crate) mod commands;
 mod types;
 
 pub use types::{
-    ApplicationPermissionProfile, PermissionProfile, PermissionProfileErrorCategory,
-    PermissionProfilePublicError,
+    ApplicationPermissionProfile, ApplicationPermissionProfileSnapshot, PermissionProfile,
+    PermissionProfileErrorCategory, PermissionProfilePublicError, PermissionProfileTransition,
+    PermissionProfileTransitionState,
 };
 
 pub(crate) use types::{

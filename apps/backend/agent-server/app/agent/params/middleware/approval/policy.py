@@ -37,8 +37,9 @@ class PermissionPolicy:
     ) -> PermissionPolicyDecision:
         if effective.permission_profile != profile:
             return PermissionPolicyDecision("deny", "PROFILE_CONTEXT_MISMATCH", None)
-        if effective.sandbox_network_mode != "offline":
-            return PermissionPolicyDecision("deny", "NETWORK_REQUIRES_FULL_ACCESS", None)
+        expected_network_mode = "online" if profile == "full_access" else "offline"
+        if effective.sandbox_network_mode != expected_network_mode:
+            return PermissionPolicyDecision("deny", "NETWORK_PROFILE_MISMATCH", None)
         if action.kind == "internal":
             return (
                 PermissionPolicyDecision("allow", "INTERNAL_CHECKPOINT_ALLOWED", None)

@@ -65,9 +65,12 @@ def effective(profile: str = "ask_user") -> dict[str, object]:
         workspace_snapshot_id=uuid4(),
         workspace_run_lease_id=uuid4(),
         sandbox_generation=1,
+        sandbox_network_mode="online" if profile == "full_access" else "offline",
         permission_profile=profile,
         permission_profile_revision=1,
-        reviewer_route="human" if profile == "ask_user" else "automatic",
+        reviewer_route=(
+            "human" if profile == "ask_user" else "automatic" if profile == "auto_review" else "none"
+        ),
     ).storage_value()
 
 
@@ -158,6 +161,38 @@ async def test_failed_automatic_review_is_terminal_deny_not_a_human_fallback() -
     assert update["permission_evaluations"][0]["reasonCode"] == "AUTOMATIC_REVIEW_FAILED"
     assert update["pending_permission_actions"] == []
     assert update["execution_permits"] == []
+
+
+@pytest.mark.asyncio
+async def test_full_access_online_side_effect_is_checkpointed_then_dispatched_once() -> None:
+    middleware = ApprovalPolicyMiddleware(registry_service=Registry())
+    request = ModelRequest(
+        state={
+            "messages": [HumanMessage(content="run command")],
+            "effective_run_context": effective("full_access"),
+        },
+        runtime=Runtime(Store()),
+        tools=[],
+    )
+    response = await middleware.awrap_model_call(
+        request, lambda _: model_handler(execute_call())
+    )
+    state = {**request.state, **response.command.update}
+    calls = 0
+
+    async def handler(_request):
+        nonlocal calls
+        calls += 1
+        return ToolMessage(content="done", tool_call_id="call-1", name="execute")
+
+    result = await middleware.awrap_tool_call(
+        ToolRequest(state=state, runtime=request.runtime, tool_call=execute_call()), handler
+    )
+
+    assert response.command.update["permission_evaluations"][0]["route"] == "allow"
+    assert len(response.command.update["execution_permits"]) == 1
+    assert result.content == "done"
+    assert calls == 1
 
 
 def test_human_response_rejects_client_supplied_descriptors_or_incomplete_batches() -> None:

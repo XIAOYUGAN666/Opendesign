@@ -21,7 +21,9 @@ class EffectiveRunContext(BaseModel):
     workspace_snapshot_id: UUID = Field(alias="workspaceSnapshotId")
     workspace_run_lease_id: UUID = Field(alias="workspaceRunLeaseId")
     sandbox_generation: int = Field(alias="sandboxGeneration", gt=0, strict=True)
-    sandbox_network_mode: Literal["offline"] = Field(default="offline", alias="sandboxNetworkMode")
+    sandbox_network_mode: Literal["offline", "online"] = Field(
+        default="offline", alias="sandboxNetworkMode"
+    )
     permission_profile: PermissionProfile = Field(alias="permissionProfile")
     permission_profile_revision: int = Field(alias="permissionProfileRevision", gt=0, strict=True)
     reviewer_route: Literal["human", "automatic", "none"] = Field(alias="reviewerRoute")

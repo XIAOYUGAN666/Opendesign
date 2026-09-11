@@ -196,6 +196,8 @@ async def test_same_project_race_and_interrupted_recovery_remain_deterministic_o
                 snapshot=opened.session.snapshot,
                 record=record,
                 workspace_binding_version=project.workspace_binding_version,
+                expected_network_mode="offline",
+                expected_profile_revision=record.permission_profile_revision,
             )
             async with reconnected:
                 await reconnected.finish()

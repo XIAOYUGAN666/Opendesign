@@ -58,7 +58,7 @@ def test_offline_project_graph_keeps_only_sandbox_compatible_subagents(
         ),
         logger=logging.getLogger("offline-project-composition-test"),
         sandbox=remote,
-        offline_project=True,
+        project_execution=True,
     )
 
     assert params["tools"] == []

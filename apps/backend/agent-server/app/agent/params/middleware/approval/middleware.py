@@ -217,7 +217,11 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
                 continue
             seen_ids.add(call_id)
             try:
-                action = self.normalizer.normalize(tool_call, mcp_registry=registry)
+                action = self.normalizer.normalize(
+                    tool_call,
+                    mcp_registry=registry,
+                    network_mode=effective.sandbox_network_mode,
+                )
                 identity = self._identity(effective, tool_call, action)
             except (ActionNormalizationError, ValueError):
                 evaluations.append(
@@ -414,7 +418,11 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
             return _safe_tool_error(tool_call, "PERMISSION_REVIEW_REQUIRED")
         registry = await self.registry_service.refresh_registry_for_runtime(request.runtime)
         try:
-            action = self.normalizer.normalize(tool_call, mcp_registry=registry)
+            action = self.normalizer.normalize(
+                tool_call,
+                mcp_registry=registry,
+                network_mode=effective.sandbox_network_mode,
+            )
             identity = self._identity(effective, tool_call, action)
         except (ActionNormalizationError, ValueError):
             return _safe_tool_error(tool_call, "PERMISSION_REVIEW_REQUIRED")

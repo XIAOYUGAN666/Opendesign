@@ -9,7 +9,7 @@ from app.agent.params.middleware.approval.policy import PermissionPolicy
 from app.agent.run_context import EffectiveRunContext, reviewer_route_for_profile
 
 
-def effective(profile: str) -> EffectiveRunContext:
+def effective(profile: str, network_mode: str | None = None) -> EffectiveRunContext:
     return EffectiveRunContext(
         thread_id=uuid4(),
         logical_run_id=uuid4(),
@@ -18,6 +18,11 @@ def effective(profile: str) -> EffectiveRunContext:
         workspace_snapshot_id=uuid4(),
         workspace_run_lease_id=uuid4(),
         sandbox_generation=1,
+        sandbox_network_mode=(
+            network_mode
+            if network_mode is not None
+            else ("online" if profile == "full_access" else "offline")
+        ),
         permission_profile=profile,
         permission_profile_revision=1,
         reviewer_route=reviewer_route_for_profile(profile),
@@ -39,7 +44,10 @@ def effective(profile: str) -> EffectiveRunContext:
     ],
 )
 def test_profile_matrix(profile: str, name: str, args: dict[str, object], route: str) -> None:
-    action = ActionNormalizer().normalize({"id": "call", "name": name, "args": args})
+    mode = "online" if profile == "full_access" else "offline"
+    action = ActionNormalizer().normalize(
+        {"id": "call", "name": name, "args": args}, network_mode=mode
+    )
     assert PermissionPolicy().evaluate(
         profile=profile, action=action, effective=effective(profile), matching_grant=None
     ).route == route
@@ -54,3 +62,29 @@ def test_context_profile_mismatch_hard_denies_before_full_access_branch() -> Non
     )
     assert result.route == "deny"
     assert result.reason_code == "PROFILE_CONTEXT_MISMATCH"
+
+
+@pytest.mark.parametrize(
+    ("profile", "network_mode"),
+    [
+        ("ask_user", "online"),
+        ("auto_review", "online"),
+        ("full_access", "offline"),
+    ],
+)
+def test_profile_network_mismatch_hard_denies_before_grant_or_reviewer(
+    profile: str, network_mode: str
+) -> None:
+    action = ActionNormalizer().normalize(
+        {"id": "call", "name": "execute", "args": {"command": "echo x"}},
+        network_mode=network_mode,
+    )
+    result = PermissionPolicy().evaluate(
+        profile=profile,
+        action=action,
+        effective=effective(profile, network_mode),
+        matching_grant=None,
+    )
+
+    assert result.route == "deny"
+    assert result.reason_code == "NETWORK_PROFILE_MISMATCH"

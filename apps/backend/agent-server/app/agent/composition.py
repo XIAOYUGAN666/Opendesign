@@ -28,7 +28,7 @@ def build_agent_graph(
         model_environment=environment,
         logger=active_logger,
         sandbox=sandbox,
-        offline_project=project_session is not None,
+        project_execution=project_session is not None,
     )
     if project_session is not None:
         params["middleware"] = [

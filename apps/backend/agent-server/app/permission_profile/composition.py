@@ -7,6 +7,7 @@ from app.permission_profile.repository import PermissionProfileRepository
 from app.permission_profile.service import (
     ApplicationPermissionProfileService,
     Phase4OfflineProfileTransitionPort,
+    SandboxProfileTransitionPort,
 )
 
 
@@ -18,12 +19,14 @@ class ApplicationPermissionProfileComposition:
         self.writer_lock = asyncio.Lock()
 
     def service(
-        self, repository: PermissionProfileRepository
+        self,
+        repository: PermissionProfileRepository,
+        transition_port: SandboxProfileTransitionPort | None = None,
     ) -> ApplicationPermissionProfileService:
         return ApplicationPermissionProfileService(
             repository,
             self.coordinator,
-            Phase4OfflineProfileTransitionPort(),
+            transition_port or Phase4OfflineProfileTransitionPort(),
             writer_lock=self.writer_lock,
         )
 

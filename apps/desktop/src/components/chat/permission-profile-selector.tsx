@@ -1,11 +1,19 @@
 "use client";
 
+import { useEffect, useState } from "react";
+
+import { FullAccessWarningDialog } from "@/components/chat/full-access-warning-dialog";
 import type { ApplicationPermissionProfileState } from "@/hooks/use-application-permission-profile";
 import type { PermissionProfile } from "@/lib/agent-server/permission-profile-contract";
+import {
+  acknowledgeFullAccessWarning,
+  shouldShowFullAccessWarning,
+} from "@/lib/permissions/full-access-warning-preference";
 
 export type PermissionProfileSelectorProps = {
   readonly state: ApplicationPermissionProfileState;
   readonly onSelect: (profile: PermissionProfile) => void;
+  readonly onRetry?: () => void;
 };
 
 type ProfileChoice = {
@@ -30,15 +38,28 @@ const PROFILE_CHOICES: readonly ProfileChoice[] = [
   {
     profile: "full_access",
     label: "完全访问权限",
-    description: "在 E2B 和已连接工具范围内自动执行；不代表整个 Windows 主机",
-    unavailable: "需要 Phase 5 在线沙箱代际切换后启用",
+    description:
+      "在在线 E2B 沙箱与已注册工具范围内自动执行；不代表整个 Windows 主机",
   },
 ];
 
 export function PermissionProfileSelector({
   state,
   onSelect,
+  onRetry,
 }: PermissionProfileSelectorProps) {
+  const [warningOpen, setWarningOpen] = useState(false);
+  const selectedProfile =
+    state.phase === "loading" || state.phase === "unavailable"
+      ? null
+      : state.record.profile;
+
+  useEffect(() => {
+    if (selectedProfile === "full_access" && shouldShowFullAccessWarning()) {
+      setWarningOpen(true);
+    }
+  }, [selectedProfile]);
+
   if (state.phase === "loading") {
     return (
       <span
@@ -66,41 +87,78 @@ export function PermissionProfileSelector({
 
   const selected = state.record.profile;
   const updating = state.phase === "updating";
+  const recoveryBlocked = state.phase === "recovery-blocked";
+
+  function confirmFullAccess() {
+    acknowledgeFullAccessWarning();
+    setWarningOpen(false);
+    if (selected !== "full_access") onSelect("full_access");
+  }
+
   return (
-    <div
-      className="flex items-center gap-1"
-      aria-label="应用权限设置"
-      data-permission-profile-revision={state.record.revision}
-    >
-      {PROFILE_CHOICES.map((choice) => {
-        const disabled = updating || choice.profile === "full_access";
-        return (
+    <>
+      <div
+        className="flex items-center gap-1"
+        aria-label="应用权限设置"
+        data-permission-profile-revision={state.record.revision}
+      >
+        {PROFILE_CHOICES.map((choice) => {
+          const disabled = updating || recoveryBlocked;
+          const active = selected === choice.profile;
+          return (
+            <button
+              key={choice.profile}
+              type="button"
+              aria-pressed={active}
+              aria-disabled={disabled ? "true" : undefined}
+              disabled={disabled}
+              title={`${choice.label} — ${choice.description}`}
+              className={`rounded-md px-2 py-1 text-xs disabled:cursor-not-allowed disabled:opacity-60 ${
+                active && choice.profile === "full_access"
+                  ? "bg-destructive text-destructive-foreground"
+                  : "text-muted-foreground data-[state=active]:bg-accent data-[state=active]:text-foreground"
+              }`}
+              data-state={active ? "active" : "inactive"}
+              onClick={() => {
+                if (choice.profile === "full_access") setWarningOpen(true);
+                else onSelect(choice.profile);
+              }}
+            >
+              <span>{choice.label}</span>
+              <span className="sr-only">{choice.description}</span>
+            </button>
+          );
+        })}
+        {selected === "full_access" ? (
+          <span className="rounded bg-destructive/15 px-2 py-1 text-xs font-medium text-destructive">
+            在线完全访问已启用
+          </span>
+        ) : null}
+        {recoveryBlocked && onRetry ? (
           <button
-            key={choice.profile}
             type="button"
-            aria-pressed={selected === choice.profile}
-            aria-disabled={disabled ? "true" : undefined}
-            disabled={disabled}
-            title={`${choice.label} — ${choice.description}${
-              choice.unavailable ? `；${choice.unavailable}` : ""
-            }`}
-            className="text-muted-foreground data-[state=active]:bg-accent data-[state=active]:text-foreground rounded-md px-2 py-1 text-xs disabled:cursor-not-allowed disabled:opacity-60"
-            data-state={selected === choice.profile ? "active" : "inactive"}
-            onClick={() => onSelect(choice.profile)}
+            className="rounded-md px-2 py-1 text-xs text-destructive underline-offset-2 hover:underline"
+            onClick={onRetry}
           >
-            <span>{choice.label}</span>
-            <span className="sr-only">{choice.description}</span>
-            {choice.unavailable ? (
-              <span className="sr-only">{choice.unavailable}</span>
-            ) : null}
+            重试切换
           </button>
-        );
-      })}
-      {selected === "full_access" ? (
-        <span className="text-destructive sr-only">
-          完全访问权限当前不可用，发送已停用。
-        </span>
+        ) : null}
+      </div>
+      {recoveryBlocked ? (
+        <p
+          role="status"
+          aria-live="polite"
+          className="text-xs text-destructive"
+        >
+          远程环境清理尚未确认，发送已暂停。
+        </p>
       ) : null}
-    </div>
+      <FullAccessWarningDialog
+        open={warningOpen}
+        onOpenChange={setWarningOpen}
+        onConfirm={confirmFullAccess}
+        confirming={updating}
+      />
+    </>
   );
 }

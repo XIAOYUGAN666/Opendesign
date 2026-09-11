@@ -10,6 +10,7 @@
 - MCP Provider 负责单个工程软件 API 的 typed tool contract、validation、session、risk annotation 和外部软件 error。
 - deployable unit 之间只使用 typed Tauri IPC、LangGraph SDK/HTTP 或标准 MCP contract；不得使用跨项目 import、私有文件通信或重复权威 state。
 
+
 ## Desktop Frontend 目录边界
 
 `src/app` 只保存路由文件：唯一 Root Layout、`(chat)` Route Group、nested layouts、`@artifact` Parallel Route、pages、`globals.css` 与就近 `__tests__/`。产品组件和通用代码位于 `src` 的同级目录：

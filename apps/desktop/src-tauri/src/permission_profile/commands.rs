@@ -1,5 +1,5 @@
 use super::{
-    client::PermissionProfileClient, ApplicationPermissionProfile, PermissionProfile,
+    client::PermissionProfileClient, ApplicationPermissionProfileSnapshot, PermissionProfile,
     PermissionProfilePublicError,
 };
 use crate::agent_server::AgentServerLifecycleState;
@@ -7,7 +7,7 @@ use crate::agent_server::AgentServerLifecycleState;
 #[tauri::command]
 pub(crate) async fn get_application_permission_profile(
     state: tauri::State<'_, AgentServerLifecycleState>,
-) -> Result<ApplicationPermissionProfile, PermissionProfilePublicError> {
+) -> Result<ApplicationPermissionProfileSnapshot, PermissionProfilePublicError> {
     let connection = state.control_connection().await.map_err(|error| {
         PermissionProfilePublicError::from_agent_lifecycle_error(error.retryable)
     })?;
@@ -19,7 +19,7 @@ pub(crate) async fn set_application_permission_profile(
     profile: PermissionProfile,
     expected_revision: u64,
     state: tauri::State<'_, AgentServerLifecycleState>,
-) -> Result<ApplicationPermissionProfile, PermissionProfilePublicError> {
+) -> Result<ApplicationPermissionProfileSnapshot, PermissionProfilePublicError> {
     let connection = state.control_connection().await.map_err(|error| {
         PermissionProfilePublicError::from_agent_lifecycle_error(error.retryable)
     })?;
@@ -32,7 +32,7 @@ pub(crate) async fn set_application_permission_profile(
 pub(crate) async fn reset_application_permission_profile(
     expected_revision: u64,
     state: tauri::State<'_, AgentServerLifecycleState>,
-) -> Result<ApplicationPermissionProfile, PermissionProfilePublicError> {
+) -> Result<ApplicationPermissionProfileSnapshot, PermissionProfilePublicError> {
     let connection = state.control_connection().await.map_err(|error| {
         PermissionProfilePublicError::from_agent_lifecycle_error(error.retryable)
     })?;

@@ -10,22 +10,29 @@ from app.control_api.app import app
 
 class FakeStore:
     def __init__(self) -> None:
-        self.value: dict[str, object] | None = None
+        self.values: dict[tuple[str, ...], dict[str, dict[str, object]]] = {}
         self.get_calls = 0
         self.put_calls = 0
 
     async def get_item(self, namespace, key):
-        assert tuple(namespace) == ("application", "permission-profile")
-        assert key == "current"
         self.get_calls += 1
-        return None if self.value is None else {"value": self.value}
+        value = self.values.get(tuple(namespace), {}).get(key)
+        return None if value is None else {"value": value}
 
     async def put_item(self, namespace, key, value, *, index=None):
-        assert tuple(namespace) == ("application", "permission-profile")
-        assert key == "current"
         assert index is False
         self.put_calls += 1
-        self.value = dict(value)
+        self.values.setdefault(tuple(namespace), {})[key] = dict(value)
+
+    async def search_items(self, namespace_prefix, /, *, limit, offset):
+        del limit, offset
+        items = [
+            {"value": value}
+            for namespace, records in self.values.items()
+            if namespace[: len(namespace_prefix)] == tuple(namespace_prefix)
+            for value in records.values()
+        ]
+        return {"items": items}
 
 
 class FakeClient:
@@ -43,6 +50,8 @@ def control_environment(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("AGENT_SERVER_RUNTIME_TOKEN", "runtime-token")
     monkeypatch.setenv("AGENT_SERVER_CONTROL_TOKEN", "control-token")
     monkeypatch.setenv("AGENT_SERVER_UI_TOKEN", "ui-token")
+    monkeypatch.setenv("API_SERVER_URL", "http://127.0.0.1:2025")
+    monkeypatch.setenv("API_SERVER_AGENT_TOKEN", "api-agent-token")
     monkeypatch.setattr(profile_composition, "_process_composition", None)
 
     @asynccontextmanager
@@ -52,7 +61,20 @@ def control_environment(monkeypatch: pytest.MonkeyPatch):
         yield FakeClient(store)
 
     monkeypatch.setattr(profile_route, "get_client", fake_client)
+    monkeypatch.setattr(
+        profile_route,
+        "ApiServerProjectClient",
+        lambda _environment: type(
+            "FakeApi",
+            (),
+            {"list_unresolved_workspace_run_leases": lambda _self: _empty_leases()},
+        )(),
+    )
     return store
+
+
+async def _empty_leases() -> tuple[object, ...]:
+    return ()
 
 
 async def _request(
@@ -84,10 +106,16 @@ async def test_profile_routes_initialize_compare_revision_and_reset(
     first = await _request("GET", "/application/permission-profile")
     assert first.status_code == 200
     first_body = first.json()
-    assert first_body["profile"] == "ask_user"
-    assert first_body["revision"] == 1
-    assert first_body["schemaVersion"] == 1
-    assert isinstance(first_body["updatedAt"], str) and first_body["updatedAt"].endswith("Z")
+    assert first_body["record"]["profile"] == "ask_user"
+    assert first_body["record"]["revision"] == 1
+    assert first_body["record"]["schemaVersion"] == 1
+    assert isinstance(first_body["record"]["updatedAt"], str) and first_body["record"]["updatedAt"].endswith("Z")
+    assert first_body["transition"] == {
+        "schemaVersion": 1,
+        "state": "ready",
+        "targetProfile": None,
+        "errorCategory": None,
+    }
 
     updated = await _request(
         "PUT",
@@ -95,8 +123,8 @@ async def test_profile_routes_initialize_compare_revision_and_reset(
         payload={"profile": "auto_review", "expectedRevision": 1},
     )
     assert updated.status_code == 200
-    assert updated.json()["revision"] == 2
-    assert updated.json()["profile"] == "auto_review"
+    assert updated.json()["record"]["revision"] == 2
+    assert updated.json()["record"]["profile"] == "auto_review"
 
     stale = await _request(
         "PUT",
@@ -114,9 +142,34 @@ async def test_profile_routes_initialize_compare_revision_and_reset(
         payload={"expectedRevision": 2},
     )
     assert reset.status_code == 200
-    assert reset.json()["profile"] == "ask_user"
-    assert reset.json()["revision"] == 3
+    assert reset.json()["record"]["profile"] == "ask_user"
+    assert reset.json()["record"]["revision"] == 3
     assert control_environment.put_calls == 3
+
+
+@pytest.mark.asyncio
+async def test_profile_route_allows_a_quiescent_full_access_transition(
+    control_environment: FakeStore,
+) -> None:
+    first = await _request("GET", "/application/permission-profile")
+    updated = await _request(
+        "PUT",
+        "/application/permission-profile",
+        payload={"profile": "full_access", "expectedRevision": 1},
+    )
+    reset = await _request(
+        "POST",
+        "/application/permission-profile/reset",
+        payload={"expectedRevision": 2},
+    )
+
+    assert first.status_code == 200
+    assert updated.status_code == 200
+    assert updated.json()["record"]["profile"] == "full_access"
+    assert updated.json()["record"]["revision"] == 2
+    assert reset.status_code == 200
+    assert reset.json()["record"]["profile"] == "ask_user"
+    assert reset.json()["record"]["revision"] == 3
 
 
 @pytest.mark.asyncio

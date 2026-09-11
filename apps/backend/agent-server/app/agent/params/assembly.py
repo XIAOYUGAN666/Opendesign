@@ -23,10 +23,10 @@ def assemble_agent_params(
     model_environment: ModelEnvironment,
     logger: logging.Logger,
     sandbox: AsyncSandbox | None = None,
-    offline_project: bool = False,
+    project_execution: bool = False,
 ) -> dict[str, Any]:
-    tools = [] if offline_project else create_tools_param()
-    subagents = [] if offline_project else create_subagents_param()
+    tools = [] if project_execution else create_tools_param()
+    subagents = [] if project_execution else create_subagents_param()
     backend = create_backend_param() if sandbox is None else create_backend_param(sandbox=sandbox)
     params: dict[str, Any] = {
         "model": create_model_param(model_environment=model_environment),
@@ -35,7 +35,7 @@ def assemble_agent_params(
         "middleware": create_middleware_param(
             model_environment=model_environment,
             logger=logger,
-            include_runtime_mcp=not offline_project,
+            include_runtime_mcp=not project_execution,
         ),
         "subagents": subagents,
         "skills": create_skills_param(),

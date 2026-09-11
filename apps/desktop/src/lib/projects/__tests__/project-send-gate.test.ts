@@ -58,6 +58,20 @@ const readyProfile = {
     schemaVersion: 1 as const,
     updatedAt: "2026-09-11T00:00:00Z",
   },
+  snapshot: {
+    record: {
+      profile: "ask_user" as const,
+      revision: 1,
+      schemaVersion: 1 as const,
+      updatedAt: "2026-09-11T00:00:00Z",
+    },
+    transition: {
+      schemaVersion: 1 as const,
+      state: "ready" as const,
+      targetProfile: null,
+      errorCategory: null,
+    },
+  },
 };
 
 describe("evaluateProjectSendGate", () => {
@@ -155,20 +169,40 @@ describe("evaluateProjectSendGate", () => {
     ).toEqual({ allowed: true, disabled: false });
   });
 
-  test("fails closed on profile loading, unavailability, and unsupported full access before Project checks", () => {
+  test("fails closed on profile loading, unavailability, transition and recovery before Project checks", () => {
     for (const permissionProfile of [
       { phase: "loading" as const },
       {
         phase: "unavailable" as const,
         record: null,
+        snapshot: null,
         error: {
           category: "PERMISSION_PROFILE_UNAVAILABLE" as const,
           retryable: true,
         },
       },
       {
-        phase: "ready" as const,
+        phase: "updating" as const,
+        record: readyProfile.record,
+        snapshot: readyProfile.snapshot,
+      },
+      {
+        phase: "recovery-blocked" as const,
         record: { ...readyProfile.record, profile: "full_access" as const },
+        snapshot: {
+          ...readyProfile.snapshot,
+          record: { ...readyProfile.record, profile: "full_access" as const },
+          transition: {
+            schemaVersion: 1 as const,
+            state: "recovery_required" as const,
+            targetProfile: "ask_user" as const,
+            errorCategory: "SANDBOX_CLEANUP_REQUIRED" as const,
+          },
+        },
+        error: {
+          category: "SANDBOX_CLEANUP_REQUIRED" as const,
+          retryable: true,
+        },
       },
     ]) {
       expect(
@@ -185,5 +219,25 @@ describe("evaluateProjectSendGate", () => {
         disabled: true,
       });
     }
+  });
+
+  test("allows a ready authoritative Full Access snapshot", () => {
+    expect(
+      evaluateProjectSendGate({
+        apiState: readyApi,
+        agentState: readyAgent,
+        selection,
+        project,
+        execution: readyExecution,
+        permissionProfile: {
+          ...readyProfile,
+          record: { ...readyProfile.record, profile: "full_access" },
+          snapshot: {
+            ...readyProfile.snapshot,
+            record: { ...readyProfile.snapshot.record, profile: "full_access" },
+          },
+        },
+      }),
+    ).toEqual({ allowed: true, disabled: false });
   });
 });

@@ -8,13 +8,23 @@ const ask = {
   schemaVersion: 1 as const,
   updatedAt: "2026-09-11T00:00:00Z",
 };
+const askSnapshot = {
+  record: ask,
+  transition: {
+    schemaVersion: 1 as const,
+    state: "ready" as const,
+    targetProfile: null,
+    errorCategory: null,
+  },
+};
 
 describe("PermissionProfileSelector", () => {
+  beforeEach(() => window.localStorage.clear());
   test("shows the exact Chinese Ask and Auto choices and sends only supported changes", () => {
     const onSelect = jest.fn();
     render(
       <PermissionProfileSelector
-        state={{ phase: "ready", record: ask }}
+        state={{ phase: "ready", record: ask, snapshot: askSnapshot }}
         onSelect={onSelect}
       />,
     );
@@ -27,20 +37,22 @@ describe("PermissionProfileSelector", () => {
     expect(onSelect).toHaveBeenCalledWith("auto_review");
   });
 
-  test("keeps full access visible but disabled with its Phase 5 explanation", () => {
+  test("requires an explicit warning confirmation before selecting full access", () => {
+    const onSelect = jest.fn();
     render(
       <PermissionProfileSelector
-        state={{ phase: "ready", record: ask }}
-        onSelect={jest.fn()}
+        state={{ phase: "ready", record: ask, snapshot: askSnapshot }}
+        onSelect={onSelect}
       />,
     );
 
     const fullAccess = screen.getByRole("button", { name: /完全访问权限/ });
-    expect(fullAccess).toHaveAttribute("aria-disabled", "true");
-    expect(fullAccess).toBeDisabled();
-    expect(
-      screen.getByText("需要 Phase 5 在线沙箱代际切换后启用"),
-    ).toBeInTheDocument();
+    expect(fullAccess).not.toBeDisabled();
+    fireEvent.click(fullAccess);
+    expect(screen.getByText("确认完全访问权限")).toBeInTheDocument();
+    expect(onSelect).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "确认并切换" }));
+    expect(onSelect).toHaveBeenCalledWith("full_access");
   });
 
   test("does not invent Ask while the authority is loading or unavailable", () => {
@@ -57,6 +69,7 @@ describe("PermissionProfileSelector", () => {
         state={{
           phase: "unavailable",
           record: null,
+          snapshot: null,
           error: {
             category: "PERMISSION_PROFILE_UNAVAILABLE",
             retryable: true,

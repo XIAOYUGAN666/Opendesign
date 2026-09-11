@@ -4,6 +4,7 @@ export default defineConfig({
   testDir: "./tests/e2e",
   testMatch: [
     "browser-development.spec.ts",
+    "permission-profile.spec.ts",
     "project-execution.spec.ts",
     "project-preflight.spec.ts",
   ],

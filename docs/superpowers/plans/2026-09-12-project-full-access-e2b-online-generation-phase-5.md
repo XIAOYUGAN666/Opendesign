@@ -36,7 +36,9 @@
 
 ## Planning Status
 
-**Planned on 2026-09-12; not yet executed.**
+**Implementation began on 2026-09-12 and is in progress.** This plan remains a
+forward-looking checklist: only the execution outcome section records commands
+actually run, and it never converts planned checkboxes into retrospective proof.
 
 Phase 4 is the accepted entry baseline. Its fresh evidence on branch `005-desktop-agent-product` established:
 
@@ -927,3 +929,38 @@ After every completion criterion is checked, Phase 6 may start from these locked
 - online generations are never retained for a pending approval.
 
 Phase 6 may add only the Approval Card and authenticated user response/resume presentation around the existing Ask interrupt contract. It must not reinterpret Full Access as Windows host authority, re-enable MCP/RFEM production execution, weaken generation matching, auto-replay an old action or move approval/grant authority into the browser.
+
+## Phase 5 execution outcome（进行中，2026-09-12）
+
+本节只记录当前实际执行的证据；上面的计划 checkbox 继续表示待验证的要求，不能由此改写为已完成。
+
+- Task 1 新增 `test_phase5_interface_characterization.py`。它以锁定的 Python
+  `3.12.10` 与 E2B `2.46.4` 的公开顶层 API 表征 create/list/paginator、异常分类、
+  beta pause 限制、Profile/Tauri control surface、admission-before-lease、v1 offline
+  mapping 和离线 action identity；指定 Agent suite 于 2026-09-12 通过：`60 passed in
+  3.51s`。
+- Task 2 将 transport snapshot、schema-v2 reservation/correlation、legacy-v1
+  fail-closed migration、online eager-kill、busy/recovery 区分和 create-time-only
+  network posture 写入已接受 Spec；未修改 `docs/status.md`，因此不表示 Phase 5 已连接。
+  文档 fixture/check、文档检查和两份目标文档的 `git diff --check` 于 2026-09-12 退出
+  为零。
+- Tasks 3–11 已实现其 deterministic slice：v2 sandbox mapping/reservation、discovery
+  与 lifecycle、transition/recovery port、严格 snapshot control route、Full Access
+  online generation、同一 action-bound approval/permit gate，以及 Frontend/Tauri 的
+  非权威 snapshot 呈现和可取消警告。新增 migration、race、restart 和 transition
+  integration tests；Agent Server 全量 suite 于 2026-09-12 通过：`422 passed,
+  30 skipped in 324.05s`。Desktop `typecheck`、production build、Jest（`50 passed,
+  205 total`）、deterministic E2E（`16 passed`）、browser E2E（`5 passed`）和
+  approval compatibility（`6 passed`）也均通过。
+- Task 12 的默认收集确认 live test 受 `RUN_E2B_LIVE_TESTS=1`、
+  `RUN_E2B_ONLINE_LIVE_TESTS=1` 及 `E2B_API_KEY` 三重显式开关保护，当前无 live
+  opt-in 时为 `1 skipped`；未创建或主张验证任何 hosted E2B resource。Task 13 的
+  disposable Tauri/WebView 实机验收尚未运行。
+- 因上述 live/reviewer/WebView gates 及其零残留证据尚缺，本阶段保持“进行中”；
+  不勾选 completion criteria，也不更新 `docs/status.md`。
+- 收尾检查：`uv lock --check`、本次 Desktop 文件的 Prettier check、`git diff --check`、
+  两个文档检查和 `graphify update .` 均通过；`pnpm tauri build --no-bundle` 于
+  2026-09-12 构建出本地 `OpenDesign.exe`。全量 Desktop `lint` 及仅限定本次文件的
+  ESLint 均无输出挂起后被停止，不能作为 lint 通过证据；全量 format check 的初次失败
+  还包含 Next 自动重写的 `apps/desktop/AGENTS.md`，已将本次前端文件单独确认通过
+  Prettier，且未改写该说明文件。

@@ -122,6 +122,8 @@ class ProjectExecutionSession:
         thread_id: UUID,
         run_id: UUID,
         workspace_binding_version: int,
+        network_mode: Literal["offline", "online"],
+        permission_profile_revision: int,
         heartbeat_interval_seconds: float = _HEARTBEAT_INTERVAL_SECONDS,
     ) -> ProjectExecutionSession:
         lease: WorkspaceLease | None = None
@@ -149,6 +151,8 @@ class ProjectExecutionSession:
                 workspace_binding_version=workspace_binding_version,
                 lease_id=lease.lease_id,
                 thread_id=thread_id,
+                network_mode=network_mode,
+                permission_profile_revision=permission_profile_revision,
             )
             await api.heartbeat_workspace_run_lease(
                 lease.lease_id,
@@ -188,6 +192,8 @@ class ProjectExecutionSession:
         snapshot: WorkspaceSnapshot,
         record: Any,
         workspace_binding_version: int,
+        expected_network_mode: Literal["offline", "online"],
+        expected_profile_revision: int,
         heartbeat_interval_seconds: float = _HEARTBEAT_INTERVAL_SECONDS,
     ) -> ProjectExecutionSession:
         if (
@@ -196,10 +202,16 @@ class ProjectExecutionSession:
             or record.lease_id != lease.lease_id
             or record.workspace_binding_version != workspace_binding_version
             or record.state != "interrupted"
+            or record.network_mode != expected_network_mode
+            or record.permission_profile_revision != expected_profile_revision
         ):
             raise ProjectExecutionSessionError("WORKSPACE_BINDING_CHANGED")
         try:
-            managed = await lifecycle.connect(record)
+            managed = await lifecycle.connect(
+                record,
+                expected_network_mode=expected_network_mode,
+                expected_profile_revision=expected_profile_revision,
+            )
             await api.heartbeat_workspace_run_lease(
                 lease.lease_id,
                 state="active",
@@ -342,6 +354,9 @@ class ProjectExecutionSession:
         self._heartbeat_task = None
 
     async def _interrupt(self) -> None:
+        if self.managed.record.network_mode == "online":
+            await self._abort_and_kill()
+            return
         try:
             await self._api.interrupt_workspace_run_lease(self.lease.lease_id)
             await self._lifecycle.mark_interrupted(self.managed.record)

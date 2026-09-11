@@ -27,14 +27,18 @@ class FakeManagedSandbox:
 
 
 class FakeLifecycle:
-    def __init__(self, *, kill_error: str | None = None) -> None:
+    def __init__(
+        self, *, kill_error: str | None = None, network_mode: str = "offline"
+    ) -> None:
         self.record = SandboxGenerationRecord(
-            schemaVersion=1,
+            schemaVersion=2,
             projectId=uuid4(),
             workspaceBindingVersion=1,
             generation=1,
+            creationCorrelationId=uuid4(),
             sandboxId="private-id",
-            networkMode="offline",
+            networkMode=network_mode,
+            permissionProfileRevision=7,
             state="running",
             leaseId=uuid4(),
             threadId=uuid4(),
@@ -46,8 +50,10 @@ class FakeLifecycle:
         self.connect_calls: list[SandboxGenerationRecord] = []
         self.interrupt_calls: list[SandboxGenerationRecord] = []
 
-    async def create(self, **_kwargs: object) -> FakeManagedSandbox:
+    async def create(self, **kwargs: object) -> FakeManagedSandbox:
         self.create_calls += 1
+        assert kwargs["network_mode"] == self.record.network_mode
+        assert kwargs["permission_profile_revision"] == self.record.permission_profile_revision
         return FakeManagedSandbox(self.record)
 
     async def kill(self, record: SandboxGenerationRecord) -> SandboxGenerationRecord:
@@ -60,8 +66,14 @@ class FakeLifecycle:
         self.interrupt_calls.append(record)
         return record.model_copy(update={"state": "interrupted"})
 
-    async def connect(self, record: SandboxGenerationRecord) -> FakeManagedSandbox:
+    async def connect(
+        self,
+        record: SandboxGenerationRecord,
+        **kwargs: object,
+    ) -> FakeManagedSandbox:
         self.connect_calls.append(record)
+        assert kwargs["expected_network_mode"] == record.network_mode
+        assert kwargs["expected_profile_revision"] == record.permission_profile_revision
         if self.kill_error is not None:
             raise ProjectSandboxLifecycleError(self.kill_error)
         return FakeManagedSandbox(record)
@@ -161,6 +173,8 @@ async def open_session(
     api: FakeApi,
     lifecycle: FakeLifecycle,
     synchronizer: FakeSynchronizer,
+    *,
+    network_mode: str = "offline",
 ) -> ProjectExecutionSession:
     return await ProjectExecutionSession.open(
         api=api,
@@ -170,6 +184,8 @@ async def open_session(
         thread_id=api.thread_id,
         run_id=uuid4(),
         workspace_binding_version=1,
+        network_mode=network_mode,
+        permission_profile_revision=7,
     )
 
 
@@ -307,6 +323,22 @@ async def test_clean_exit_without_finish_is_an_interrupt_and_preserves_generatio
 
 
 @pytest.mark.asyncio
+async def test_online_clean_exit_aborts_then_kills_instead_of_retaining_interrupted_work() -> None:
+    api = FakeApi()
+    lifecycle = FakeLifecycle(network_mode="online")
+    session = await open_session(
+        api, lifecycle, FakeSynchronizer(result()), network_mode="online"
+    )
+
+    async with session:
+        pass
+
+    assert "abort" in api.calls
+    assert lifecycle.kill_calls == [lifecycle.record]
+    assert lifecycle.interrupt_calls == []
+
+
+@pytest.mark.asyncio
 async def test_reconnect_only_uses_the_exact_interrupted_generation() -> None:
     api = FakeApi()
     lifecycle = FakeLifecycle()
@@ -327,6 +359,8 @@ async def test_reconnect_only_uses_the_exact_interrupted_generation() -> None:
         snapshot=api.snapshot,
         record=interrupted,
         workspace_binding_version=1,
+        expected_network_mode="offline",
+        expected_profile_revision=7,
     )
     async with session:
         await session.finish()
@@ -357,6 +391,8 @@ async def test_reconnect_rejects_a_lost_generation_without_creating_a_replacemen
             snapshot=api.snapshot,
             record=interrupted,
             workspace_binding_version=1,
+            expected_network_mode="offline",
+            expected_profile_revision=7,
         )
 
     assert error.value.category == "SANDBOX_SESSION_LOST"
@@ -390,6 +426,8 @@ async def test_heartbeat_failure_aborts_and_kills_before_finish_can_report_succe
         thread_id=api.thread_id,
         run_id=uuid4(),
         workspace_binding_version=1,
+        network_mode="offline",
+        permission_profile_revision=7,
         heartbeat_interval_seconds=0.001,
     )
 

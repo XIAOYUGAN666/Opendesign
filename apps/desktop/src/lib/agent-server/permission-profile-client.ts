@@ -1,21 +1,24 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 
 import {
-  parseApplicationPermissionProfile,
+  parseApplicationPermissionProfileSnapshot,
   parsePermissionProfileClientError,
   parsePermissionProfilePublicError,
   type ApplicationPermissionProfile,
+  type ApplicationPermissionProfileSnapshot,
   type PermissionProfile,
   type PermissionProfileClientError,
 } from "./permission-profile-contract";
 
 export type ApplicationPermissionProfileClient = {
-  get(): Promise<ApplicationPermissionProfile>;
+  get(): Promise<ApplicationPermissionProfileSnapshot>;
   set(
     profile: PermissionProfile,
     expectedRevision: number,
-  ): Promise<ApplicationPermissionProfile>;
-  reset(expectedRevision: number): Promise<ApplicationPermissionProfile>;
+  ): Promise<ApplicationPermissionProfileSnapshot>;
+  reset(
+    expectedRevision: number,
+  ): Promise<ApplicationPermissionProfileSnapshot>;
 };
 
 export type ApplicationPermissionProfileClientSelectionOptions = {
@@ -41,12 +44,12 @@ async function invokeRecord(
     | "set_application_permission_profile"
     | "reset_application_permission_profile",
   args?: Record<string, unknown>,
-): Promise<ApplicationPermissionProfile> {
+): Promise<ApplicationPermissionProfileSnapshot> {
   try {
     const value = args
       ? await invoke<unknown>(command, args)
       : await invoke<unknown>(command);
-    return parseApplicationPermissionProfile(value);
+    return parseApplicationPermissionProfileSnapshot(value);
   } catch (error) {
     throw safeError(error);
   }
@@ -93,10 +96,19 @@ function createDeterministicE2ePermissionProfileClient(): ApplicationPermissionP
     schemaVersion: 1,
     updatedAt: new Date().toISOString(),
   };
+  const snapshot = () => ({
+    record,
+    transition: {
+      schemaVersion: 1 as const,
+      state: "ready" as const,
+      targetProfile: null,
+      errorCategory: null,
+    },
+  });
   const update = (
     profile: PermissionProfile,
     expectedRevision: number,
-  ): Promise<ApplicationPermissionProfile> => {
+  ): Promise<ApplicationPermissionProfileSnapshot> => {
     if (expectedRevision !== record.revision) {
       return Promise.reject(
         Object.freeze({
@@ -111,10 +123,10 @@ function createDeterministicE2ePermissionProfileClient(): ApplicationPermissionP
       schemaVersion: 1,
       updatedAt: new Date().toISOString(),
     };
-    return Promise.resolve(record);
+    return Promise.resolve(snapshot());
   };
   return {
-    get: () => Promise.resolve(record),
+    get: () => Promise.resolve(snapshot()),
     set: update,
     reset: (expectedRevision) => update("ask_user", expectedRevision),
   };

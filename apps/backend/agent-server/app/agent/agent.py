@@ -16,6 +16,7 @@ from app.project_runtime.api_server_client import ApiServerProjectClient
 from app.project_runtime.environment import load_project_runtime_environment
 from app.project_runtime.resolver import ProjectRuntimeResolver
 from app.project_runtime.sandbox.lifecycle import ProjectSandboxLifecycle
+from app.project_runtime.sandbox.lifecycle import network_mode_for_profile
 from app.project_runtime.sandbox.repository import SandboxStoreRepository
 from app.project_runtime.session import ProjectExecutionSession
 from app.project_runtime.thread_client import AgentRuntimeThreadClient
@@ -53,8 +54,6 @@ async def open_project_execution(
         run_id, profile
     )
     try:
-        if ticket.profile.profile == "full_access":
-            raise PermissionProfileError("PERMISSION_PROFILE_UNAVAILABLE")
         resolver = ProjectRuntimeResolver(AgentRuntimeThreadClient(environment), api)
         lifecycle = ProjectSandboxLifecycle(
             repository=SandboxStoreRepository(runtime.store),
@@ -69,7 +68,16 @@ async def open_project_execution(
             thread_id=thread_id,
             run_id=run_id,
             workspace_binding_version=resolved.binding.workspace_binding_version,
+            network_mode=network_mode_for_profile(ticket.profile.profile),
+            permission_profile_revision=ticket.profile.revision,
         )
+        if (
+            session.managed.record.network_mode
+            != network_mode_for_profile(ticket.profile.profile)
+            or session.managed.record.permission_profile_revision
+            != ticket.profile.revision
+        ):
+            raise PermissionProfileError("PERMISSION_PROFILE_UNAVAILABLE")
         effective_run_context = EffectiveRunContext(
             thread_id=thread_id,
             logical_run_id=ticket.logical_run_id,
@@ -78,6 +86,7 @@ async def open_project_execution(
             workspace_snapshot_id=session.snapshot.snapshot_id,
             workspace_run_lease_id=session.lease.lease_id,
             sandbox_generation=session.managed.record.generation,
+            sandbox_network_mode=session.managed.record.network_mode,
             permission_profile=ticket.profile.profile,
             permission_profile_revision=ticket.profile.revision,
             reviewer_route=reviewer_route_for_profile(ticket.profile.profile),

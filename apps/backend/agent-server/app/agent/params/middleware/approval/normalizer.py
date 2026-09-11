@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Mapping
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 from app.agent.params.middleware.approval.types import (
     ActionNormalizationError,
@@ -121,7 +121,10 @@ class ActionNormalizer:
         tool_call: Mapping[str, object],
         *,
         mcp_registry: MCPRegistry | None = None,
+        network_mode: Literal["offline", "online"] = "offline",
     ) -> NormalizedAction:
+        if network_mode not in {"offline", "online"}:
+            raise ActionNormalizationError("ACTION_ARGUMENTS_INVALID")
         name = tool_call.get("name")
         args = tool_call.get("args")
         if not isinstance(name, str) or not name:
@@ -208,7 +211,11 @@ class ActionNormalizer:
             return _action(
                 kind="execute",
                 tool_name=name,
-                payload={"commandSha256": _sha256_text(command), "timeout": timeout, "network": "offline"},
+                payload={
+                    "commandSha256": _sha256_text(command),
+                    "timeout": timeout,
+                    "network": network_mode,
+                },
                 risk="read_only" if command in _READ_ONLY_COMMANDS else "destructive",
             )
         if name == "write_todos":

@@ -18,6 +18,15 @@ const record = {
   schemaVersion: 1,
   updatedAt: "2026-09-11T00:00:00Z",
 };
+const snapshot = (nextRecord = record) => ({
+  record: nextRecord,
+  transition: {
+    schemaVersion: 1 as const,
+    state: "ready" as const,
+    targetProfile: null,
+    errorCategory: null,
+  },
+});
 
 describe("application permission profile client", () => {
   beforeEach(() => {
@@ -25,20 +34,22 @@ describe("application permission profile client", () => {
     mockIsTauri.mockReset();
   });
 
-  test("uses only the three fixed Tauri commands and parses their records", async () => {
+  test("uses only the three fixed Tauri commands and parses their snapshots", async () => {
     mockInvoke
-      .mockResolvedValueOnce(record)
-      .mockResolvedValueOnce({ ...record, profile: "auto_review", revision: 2 })
-      .mockResolvedValueOnce({ ...record, revision: 3 });
+      .mockResolvedValueOnce(snapshot())
+      .mockResolvedValueOnce(
+        snapshot({ ...record, profile: "auto_review", revision: 2 }),
+      )
+      .mockResolvedValueOnce(snapshot({ ...record, revision: 3 }));
     const client = createTauriApplicationPermissionProfileClient();
 
-    await expect(client.get()).resolves.toEqual(record);
+    await expect(client.get()).resolves.toEqual(snapshot());
     await expect(client.set("auto_review", 1)).resolves.toEqual({
-      ...record,
-      profile: "auto_review",
-      revision: 2,
+      ...snapshot({ ...record, profile: "auto_review", revision: 2 }),
     });
-    await expect(client.reset(2)).resolves.toEqual({ ...record, revision: 3 });
+    await expect(client.reset(2)).resolves.toEqual(
+      snapshot({ ...record, revision: 3 }),
+    );
     expect(mockInvoke.mock.calls).toEqual([
       ["get_application_permission_profile"],
       [
@@ -71,19 +82,25 @@ describe("application permission profile client", () => {
     });
 
     await expect(client.get()).resolves.toMatchObject({
-      profile: "ask_user",
-      revision: 1,
-      schemaVersion: 1,
+      record: {
+        profile: "ask_user",
+        revision: 1,
+        schemaVersion: 1,
+      },
     });
     await expect(client.set("auto_review", 1)).resolves.toMatchObject({
-      profile: "auto_review",
-      revision: 2,
-      schemaVersion: 1,
+      record: {
+        profile: "auto_review",
+        revision: 2,
+        schemaVersion: 1,
+      },
     });
     await expect(client.reset(2)).resolves.toMatchObject({
-      profile: "ask_user",
-      revision: 3,
-      schemaVersion: 1,
+      record: {
+        profile: "ask_user",
+        revision: 3,
+        schemaVersion: 1,
+      },
     });
     expect(mockInvoke).not.toHaveBeenCalled();
   });
