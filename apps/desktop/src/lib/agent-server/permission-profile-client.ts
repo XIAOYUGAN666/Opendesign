@@ -18,6 +18,11 @@ export type ApplicationPermissionProfileClient = {
   reset(expectedRevision: number): Promise<ApplicationPermissionProfile>;
 };
 
+export type ApplicationPermissionProfileClientSelectionOptions = {
+  readonly e2eEnabled?: string;
+  readonly nodeEnvironment?: string;
+};
+
 function contractViolation(): PermissionProfileClientError {
   return Object.freeze({ category: "contractViolation", retryable: true });
 }
@@ -81,10 +86,49 @@ export function createBrowserDevelopmentUnavailablePermissionProfileClient(): Ap
   };
 }
 
-export function createApplicationPermissionProfileClient(): ApplicationPermissionProfileClient {
-  return isTauri()
-    ? createTauriApplicationPermissionProfileClient()
-    : createBrowserDevelopmentUnavailablePermissionProfileClient();
+function createDeterministicE2ePermissionProfileClient(): ApplicationPermissionProfileClient {
+  let record: ApplicationPermissionProfile = {
+    profile: "ask_user",
+    revision: 1,
+    schemaVersion: 1,
+    updatedAt: new Date().toISOString(),
+  };
+  const update = (
+    profile: PermissionProfile,
+    expectedRevision: number,
+  ): Promise<ApplicationPermissionProfile> => {
+    if (expectedRevision !== record.revision) {
+      return Promise.reject(
+        Object.freeze({
+          category: "PERMISSION_PROFILE_CONFLICT" as const,
+          retryable: true as const,
+        }),
+      );
+    }
+    record = {
+      profile,
+      revision: record.revision + 1,
+      schemaVersion: 1,
+      updatedAt: new Date().toISOString(),
+    };
+    return Promise.resolve(record);
+  };
+  return {
+    get: () => Promise.resolve(record),
+    set: update,
+    reset: (expectedRevision) => update("ask_user", expectedRevision),
+  };
+}
+
+export function createApplicationPermissionProfileClient({
+  e2eEnabled = process.env.NEXT_PUBLIC_E2E,
+  nodeEnvironment = process.env.NODE_ENV,
+}: ApplicationPermissionProfileClientSelectionOptions = {}): ApplicationPermissionProfileClient {
+  if (isTauri()) return createTauriApplicationPermissionProfileClient();
+  if (e2eEnabled === "1" && nodeEnvironment === "development") {
+    return createDeterministicE2ePermissionProfileClient();
+  }
+  return createBrowserDevelopmentUnavailablePermissionProfileClient();
 }
 
 export function asPermissionProfileClientError(

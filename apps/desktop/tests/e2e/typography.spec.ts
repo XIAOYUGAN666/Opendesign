@@ -59,7 +59,12 @@ test("self-hosts the design-system sans and mono fonts across themes and widths"
   for (const requestUrl of fontRequests) {
     const url = new URL(requestUrl);
     expect(url.origin).toBe("http://127.0.0.1:3000");
-    expect(url.pathname).toMatch(/^\/_next\/static\/media\/.+\.woff2$/u);
+    // Next development serves self-hosted next/font assets from a virtual
+    // same-origin endpoint; the static export check separately locks the
+    // production `_next/static/media` artifact path.
+    expect(url.pathname).toMatch(
+      /^\/(?:_next\/static\/media|__nextjs_font)\/.+\.woff2$/u,
+    );
   }
 
   const narrowBody = page.getByTestId("mixed-body");

@@ -62,4 +62,29 @@ describe("application permission profile client", () => {
     });
     expect(mockInvoke).not.toHaveBeenCalled();
   });
+
+  test("uses an in-memory profile only in the deterministic E2E fixture", async () => {
+    mockIsTauri.mockReturnValue(false);
+    const client = createApplicationPermissionProfileClient({
+      e2eEnabled: "1",
+      nodeEnvironment: "development",
+    });
+
+    await expect(client.get()).resolves.toMatchObject({
+      profile: "ask_user",
+      revision: 1,
+      schemaVersion: 1,
+    });
+    await expect(client.set("auto_review", 1)).resolves.toMatchObject({
+      profile: "auto_review",
+      revision: 2,
+      schemaVersion: 1,
+    });
+    await expect(client.reset(2)).resolves.toMatchObject({
+      profile: "ask_user",
+      revision: 3,
+      schemaVersion: 1,
+    });
+    expect(mockInvoke).not.toHaveBeenCalled();
+  });
 });

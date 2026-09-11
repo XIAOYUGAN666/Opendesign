@@ -191,6 +191,7 @@ async fn spawn_development_child(
     config: ApiServerLaunchConfig,
 ) -> Result<Box<dyn ApiServerChild>, ApiServerInternalError> {
     let command = development_api_server_command(address.port());
+    let test_database_url = development_test_database_url()?;
     std::fs::create_dir_all(&config.data_dir).map_err(ApiServerInternalError::DataDirectory)?;
 
     let mut process = Command::new(command.program);
@@ -201,7 +202,10 @@ async fn spawn_development_child(
         .stdout(Stdio::null())
         .stderr(Stdio::null());
     install_reviewed_ambient_environment(&mut process, &command.cwd);
-    process.envs(api_server_child_environment(&config));
+    process.envs(api_server_child_environment(
+        &config,
+        test_database_url.as_deref(),
+    ));
     configure_process_group(&mut process);
 
     let mut child = process.spawn().map_err(ApiServerInternalError::Spawn)?;
@@ -222,8 +226,11 @@ async fn spawn_development_child(
     }))
 }
 
-fn api_server_child_environment(config: &ApiServerLaunchConfig) -> Vec<(String, String)> {
-    vec![
+fn api_server_child_environment(
+    config: &ApiServerLaunchConfig,
+    test_database_url: Option<&str>,
+) -> Vec<(String, String)> {
+    let mut environment = vec![
         (
             "API_SERVER_PUBLIC_TOKEN".to_string(),
             config.public_token.secret().to_string(),
@@ -240,7 +247,54 @@ fn api_server_child_environment(config: &ApiServerLaunchConfig) -> Vec<(String, 
             "API_SERVER_DATA_DIR".to_string(),
             config.data_dir.to_string_lossy().into_owned(),
         ),
-    ]
+    ];
+    if let Some(test_database_url) = test_database_url {
+        environment.push(("DATABASE_URL".to_string(), test_database_url.to_string()));
+    }
+    environment
+}
+
+fn development_test_database_url() -> Result<Option<String>, ApiServerInternalError> {
+    if !development_test_mode_enabled() {
+        return Ok(None);
+    }
+
+    let test_database_url = std::env::var("API_SERVER_TEST_DATABASE_URL").map_err(|_| {
+        ApiServerInternalError::DevelopmentEnvironment(
+            "test mode requires an isolated API Server database",
+        )
+    })?;
+    if !is_test_database_url(&test_database_url) {
+        return Err(ApiServerInternalError::DevelopmentEnvironment(
+            "test mode requires an owned ephemeral API Server database",
+        ));
+    }
+    Ok(Some(test_database_url))
+}
+
+fn development_test_mode_enabled() -> bool {
+    cfg!(debug_assertions)
+        && std::env::var_os("TAURI_TEST_MODE").as_deref() == Some(OsStr::new("1"))
+}
+
+fn is_test_database_url(database_url: &str) -> bool {
+    let Some((scheme, location)) = database_url.split_once("://") else {
+        return false;
+    };
+    if !scheme.starts_with("postgresql") {
+        return false;
+    }
+    let Some(database_name) = location
+        .split('?')
+        .next()
+        .and_then(|location| location.rsplit('/').next())
+    else {
+        return false;
+    };
+    let Some(suffix) = database_name.strip_prefix("api_server_test_") else {
+        return false;
+    };
+    suffix.len() == 32 && suffix.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
 fn install_reviewed_ambient_environment(command: &mut Command, project_dir: &Path) {
@@ -280,14 +334,14 @@ fn configure_process_group(_command: &mut Command) {}
 mod tests {
     use std::path::PathBuf;
 
-    use super::api_server_child_environment;
+    use super::{api_server_child_environment, is_test_database_url};
     use crate::api_server::types::ApiServerCredentials;
 
     #[test]
     fn child_environment_contains_only_the_scoped_api_credentials() {
         let credentials = ApiServerCredentials::generate().expect("generate credentials");
         let config = credentials.launch_config(PathBuf::from("data"));
-        let environment = api_server_child_environment(&config);
+        let environment = api_server_child_environment(&config, None);
         let keys: Vec<_> = environment.iter().map(|(key, _)| key.as_str()).collect();
         assert_eq!(
             keys,
@@ -308,5 +362,35 @@ mod tests {
                 "[api-server][stderr] [REDACTED]"
             );
         }
+    }
+
+    #[test]
+    fn test_database_url_is_forwarded_only_as_the_api_database_url() {
+        let credentials = ApiServerCredentials::generate().expect("generate credentials");
+        let config = credentials.launch_config(PathBuf::from("data"));
+        let test_database_url = "postgresql+psycopg://user:password@127.0.0.1:5432/api_server_test_0123456789abcdef0123456789abcdef";
+
+        let environment = api_server_child_environment(&config, Some(test_database_url));
+        let keys: Vec<_> = environment.iter().map(|(key, _)| key.as_str()).collect();
+
+        assert_eq!(keys.last(), Some(&"DATABASE_URL"));
+        assert_eq!(
+            environment.last().map(|(_, value)| value.as_str()),
+            Some(test_database_url)
+        );
+        assert!(!keys.contains(&"API_SERVER_TEST_DATABASE_URL"));
+    }
+
+    #[test]
+    fn test_database_url_requires_the_owned_ephemeral_database_name() {
+        assert!(is_test_database_url(
+            "postgresql+psycopg://user:password@127.0.0.1:5432/api_server_test_0123456789abcdef0123456789abcdef"
+        ));
+        assert!(!is_test_database_url(
+            "postgresql+psycopg://user:password@127.0.0.1:5432/opendesign"
+        ));
+        assert!(!is_test_database_url(
+            "postgresql+psycopg://user:password@127.0.0.1:5432/api_server_test_not-a-uuid"
+        ));
     }
 }

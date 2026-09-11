@@ -50,11 +50,14 @@ def test_reviewer_uses_tool_free_structured_output(monkeypatch: pytest.MonkeyPat
         max_tokens=1024,
         timeout=30,
         max_retries=0,
+        extra_body={"thinking": {"type": "disabled"}},
     )
     model.with_structured_output.assert_called_once_with(
         ReviewerDecision, method="json_mode", include_raw=True
     )
     assert "OpenDesign" in SYSTEM_PROMPT
+    assert "PROMPT_INJECTION" in SYSTEM_PROMPT
+    assert "REVIEW_FAILURE" in SYSTEM_PROMPT
 
 
 class FakeReviewer:

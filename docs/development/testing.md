@@ -150,6 +150,14 @@ git diff --check
 - Desktop：`pnpm run typecheck`、Jest（44 suites / 186 tests）、全量 lint/format、static build、标准 Playwright（15 passed）与 browser-mode Playwright（4 passed）通过；`out` 中 forbidden fixture/runtime/credential marker count 为 0。
 - Real Tauri：普通 `pnpm run tauri dev` 启动真实 API/Agent/model/E2B，使用独立 PostgreSQL database、Tauri app-local private data dir 和带 owner marker 的 OS 临时 Workspace。一次人工 Windows native picker 后，debug MCP bridge 完成两次有界运行；`output.txt` 依次为精确 `42\n`、`43\n`，revision `1 → 2 → 3`，empty/nonempty footer 条件与退出/remote/private-blob cleanup 通过。精确安全证据见 [checklist](../../apps/desktop/tests/e2e/project-execution-tauri-checklist.md)。该结果不覆盖 online generation、permission/approval、MCP/RFEM execution 或 installer。
 
+## Phase 4 fresh verification（2026-09-11）
+
+- Agent Server：`uv run python -m pytest -q` 为 `393 passed, 29 skipped`。显式 live structured reviewer 为 `1 passed in 7.41s`；显式 live offline E2B permission + Project execution 为 `2 passed in 74.07s`。这两项只在一次性 shell 中读取既有本地凭据，不输出、落盘或注入凭据；E2B fixture 在 `finally` 清理 owned sandbox。
+- api-server：对 disposable PostgreSQL database 的 `uv run --frozen pytest -q` 为 `111 passed, 2 skipped`；Ruff format/check、mypy（42 source files）和 `uv lock --check` 通过。测试创建的 database 和 temporary admin role 均在后续零匹配检查前删除。
+- Tauri：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`（`33 passed, 1 ignored`）和 `cargo check` 通过。真实 debug Tauri 使用 test-only DB/data dir、真实 API/Agent child 与 localhost-only MCP bridge；Ask→Auto、restart persistence、Auto→Ask、stale revision conflict 和 disabled Full Access 已通过可见 WebView 验收，且 private test data/database/role 零残留。详见 [Phase 4 checklist](../../apps/desktop/tests/e2e/permission-profile-phase4-tauri-checklist.md)。
+- Desktop：typecheck、Jest（`48 suites / 199 tests`）、full lint/format/static build、standard Playwright（`15 passed`）、browser-mode Playwright（`4 passed`）和 approval compatibility（`6 passed`）通过。为维持 browser fail-closed 的产品契约，只有 `NEXT_PUBLIC_E2E=1` 的 deterministic fixture 使用 process-local in-memory permission profile；普通 browser development 不接入 profile control client。
+- 该验证仅证明 Phase 4 Ask/Auto 后端 gate 与 selector control path 已接通。Approval Card/user resume（Phase 6）、online generation/Full Access transition（Phase 5）和 MCP/RFEM production execution 仍未实现。
+
 ## Phase 2 fresh verification（2026-09-10）
 
 - PostgreSQL：operator-managed container `postgres_opendesign` 在 `127.0.0.1:5432` 运行；`alembic upgrade head` 成功，服务器版本为 PostgreSQL 18.6；自动化测试未创建业务 smoke Project。

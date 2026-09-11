@@ -1241,6 +1241,37 @@ Phase 4 is complete only when all statements below have fresh evidence:
 - [ ] Deterministic owner suites, opt-in real reviewer, opt-in real offline E2B and real Tauri WebView gates all pass with zero owned residue.
 - [ ] Current docs distinguish connected Phase 4 backend/Ask-Auto behavior from missing Phase 5 Full Access networking and Phase 6 approval presentation.
 
+## Phase 4 execution outcome（2026-09-11）
+
+Execution completed on branch `005-desktop-agent-product` without a worktree,
+subagent, staging, commit, or deployment. The original dirty worktree was
+preserved. This section is an execution record; the planned checkboxes above
+remain the original plan rather than retrospective evidence.
+
+- The deterministic Agent suite passed with `393 passed, 29 skipped`.
+- The disposable PostgreSQL api-server suite passed with `111 passed, 2 skipped`;
+  Ruff format/check, mypy (42 source files), and lock check also passed. All
+  test-owned databases and roles were subsequently verified absent.
+- Tauri fmt, Clippy, test (`33 passed, 1 ignored`) and check passed. Desktop
+  typecheck, Jest (`48 suites / 199 tests`), lint, format, static build,
+  standard Playwright (`15 passed`), browser-mode Playwright (`4 passed`), and
+  approval compatibility (`6 passed`) passed.
+- The billable structured reviewer live gate passed once (`1 passed in 7.41s`).
+  The offline E2B permission and Project execution live gates passed together
+  (`2 passed in 74.07s`) with fixture-owned sandbox cleanup.
+- A real Tauri debug app used a disposable database and private test data dir.
+  Its WebView/MCP path verified initial Ask, Ask→Auto, persistence across a
+  complete desktop restart, Auto→Ask, safe stale conflict, and disabled Full
+  Access. Tauri now launches the local Agent with `--no-reload` and allows five
+  seconds for graceful persistence shutdown so local runtime persistence cannot
+  self-trigger its source watcher. The test database, role, and temp data dir
+  were verified removed. See the [Phase 4 checklist](../../../apps/desktop/tests/e2e/permission-profile-phase4-tauri-checklist.md).
+
+The result is deliberately narrow: Ask/Auto policy/gate and selector control
+are connected. Phase 5 online generation/Full Access transition and Phase 6
+Approval Card/user resume remain excluded; MCP/RFEM production execution is
+still not enabled.
+
 ## Phase 4 Exit / Phase 5 Entry
 
 After every completion criterion is checked, Phase 5 may start from these locked facts:

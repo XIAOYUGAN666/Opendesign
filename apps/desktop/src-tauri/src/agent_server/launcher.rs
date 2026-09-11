@@ -58,6 +58,7 @@ pub fn development_agent_server_command(
             "--config",
             "langgraph.json",
             "--no-browser",
+            "--no-reload",
             "--host",
             "127.0.0.1",
             "--port",
@@ -87,6 +88,7 @@ fn development_agent_server_command_with_config(
             "--config",
             "langgraph.json",
             "--no-browser",
+            "--no-reload",
             "--host",
             "127.0.0.1",
             "--port",
@@ -511,8 +513,18 @@ fn request_graceful_shutdown(child: &mut Child, _pid: u32) -> std::io::Result<()
 
 #[cfg(test)]
 mod tests {
-    use super::validate_development_environment;
+    use super::{development_agent_server_command, validate_development_environment};
     use tempfile::tempdir;
+
+    #[test]
+    fn development_command_disables_the_file_watcher_for_persistent_agent_state() {
+        let command = development_agent_server_command(2024, None);
+
+        assert!(command
+            .args
+            .iter()
+            .any(|argument| argument == "--no-reload"));
+    }
 
     #[tokio::test]
     async fn preflight_rejects_a_missing_uv_program_without_reading_process_environment() {

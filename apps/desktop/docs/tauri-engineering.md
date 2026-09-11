@@ -72,6 +72,7 @@ src-tauri/
 ## Process lifecycle
 
 - Agent Server 与 api-server 都有明确 prerequisite、start transition、readiness probe、port allocation、30 秒 deadline、内部 cleanup、process-tree reaping 与 bounded exit cleanup。
+- Desktop development Agent child is fixed to `uv run langgraph dev --no-reload`: LangGraph's local persistence files must not trigger its own source watcher and restart the authority that owns the permission profile. On application exit, Tauri gives the Agent child five seconds for graceful persistence shutdown before forced tree cleanup.
 - `Builder::setup` 在每个 Tauri application process lifetime 中先异步启动 API，再在 API ready 后给 Agent child 注入受限 `API_SERVER_URL` 与 agent principal；API failure 不阻止 Agent start，但 Project execution fail closed。Agent `/ok` ready 后，lifecycle 使用独立 memory-only runtime principal 调用固定 `/project-runtime/reconcile`，reconcile 成功前不发布 ready。managed lifecycle state 持有各自 child、实际 loopback URL 与 in-flight completion，直到 application exit 先清理 Agent、再清理 API。React mount/refresh 不负责启动。
 - 页面只可调用 `retry_agent_server`、`get_agent_server_status`、`retry_api_server`、`get_api_server_status` 和 `pick_workspace_folder`；retry 是各自独立的用户明确操作。没有公开 stop/restart/log command，也不自动 restart。
 - setup/retry/readiness/exit 结果未知时不 blind retry；先查询真实 process/health state。

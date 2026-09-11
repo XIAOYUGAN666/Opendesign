@@ -7,7 +7,7 @@ fn public_launcher_contract_is_available() {
     let endpoint = ApiServerEndpoint::parse("http://127.0.0.1:8124").expect("loopback endpoint");
     let command = development_agent_server_command(8123, Some(endpoint));
     assert_eq!(command.program, "uv");
-    assert!(!command
+    assert!(command
         .args
         .iter()
         .any(|argument| argument == "--no-reload"));

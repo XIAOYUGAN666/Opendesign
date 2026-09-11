@@ -10,11 +10,11 @@ Agent Server 拥有 LangGraph graph、model run、Runtime Context、thread、che
 
 Agent Server 不安装、启动或监管 MCP Provider，不拥有 Desktop UI 或 Provider process lifecycle。它通过标准 MCP config discovery 消费已校验的 loopback HTTP/SSE entry；Provider 的 tool schema 和外部软件 error 仍由 Provider 拥有。
 
-## Phase 4 permission boundary（确定性实现）
+## Phase 4 permission boundary（已接通）
 
 [ADR 0012](../../../../docs/architecture/adr/0012-gate-model-tools-with-action-bound-permits.md) 规定 Phase 4 的 Agent Server owner：application-global profile、冻结的 admission ticket/effective run context、normalized action identity、reviewer terminal result、Thread grant、single-use permit 与 execution-attempt claim。profile 只位于 `("application", "permission-profile")/current`；run-scoped effective context、pending approval、evaluation、permit、grant 与 review attempt 只位于 Thread checkpoint；execution-attempt claim 只位于 Agent Server Store。api-server 继续拥有 snapshot、lease、ChangeSet 和 apply journal，Provider 继续拥有实际 tool schema 与外部 side effect。
 
-当前实现使每个 model-visible action 依次经过 normalization、hard deny、policy、human/automatic review、checkpointed permit 和 immediate execution gate；副作用会先写 execution-attempt claim。Tauri 只能以私有 control credential 代理三个固定 profile routes，Frontend 只能呈现同一 authority mirror；二者都不保存 profile、grant、permit 或 Store state。`full_access` 在 Phase 4 仍不可 transition 或 Send，Approval Card/user resume、online generation 与 MCP/RFEM production execution 尚未实现或验证。
+当前实现使每个 model-visible action 依次经过 normalization、hard deny、policy、human/automatic review、checkpointed permit 和 immediate execution gate；副作用会先写 execution-attempt claim。Tauri 只能以私有 control credential 代理三个固定 profile routes，Frontend 只能呈现同一 authority mirror；二者都不保存 profile、grant、permit 或 Store state。2026-09-11 的 full suite、real structured reviewer 与 offline E2B permission gate 已验证 Ask/Auto 的零/一次 dispatch 边界及 owner cleanup。`full_access` 在 Phase 4 仍不可 transition 或 Send；Approval Card/user resume、online generation 与 MCP/RFEM production execution 尚未实现。
 
 ## Runtime Context 与 model
 

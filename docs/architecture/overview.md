@@ -82,6 +82,6 @@ Desktop 另有一个开发态调试例外：`tauri-plugin-mcp-bridge` 仅在 deb
 - Settings、Plugins 尚未实现；Frontend Project catalog、Project picker、preflight、relink 和 Project-thread sidebar projection 已实现并接入当前 Chat path。
 - Thread List 已接入 LangGraph thread API，并使用 `metadata.title` 持久化标题；归档/重命名 UI、前端恢复桥接、tool/approval UI 和真实 Artifact data/preview 尚未实现。
 - production packaging、installer、update、真实 RFEM smoke 尚未验证；本轮真实 model 仅证明一个有界 Phase 3 文件任务，不构成通用模型质量证据。
-- Phase 3 offline Project read/write 已接通并通过 real Tauri WebView 验收；application-global permission profile、Approval Card、online generation、MCP/RFEM execution 与后台 task worker 仍未实现。
+- Phase 3 offline Project read/write 与 Phase 4 application-global Ask/Auto permission profile 已接通并通过 real Tauri WebView、real reviewer 和 offline E2B gate 验收；Approval Card/user resume（Phase 6）、online generation/Full Access transition（Phase 5）、MCP/RFEM production execution 与后台 task worker 仍未实现。
 
 详见 [当前状态](../status.md)、[Desktop 架构](../../apps/desktop/docs/architecture.md) 和 [目标架构](target-architecture.md)。

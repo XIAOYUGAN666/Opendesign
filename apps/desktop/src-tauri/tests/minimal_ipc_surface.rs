@@ -137,7 +137,6 @@ fn tauri_surface_is_only_the_agent_server_feature() {
         concat!("r", "fem"),
         concat!("plugin", "_catalog"),
         "dotenvy",
-        "--no-reload",
         "tauri_plugin_shell",
         "tauri_plugin_fs",
         "tauri_plugin_http",

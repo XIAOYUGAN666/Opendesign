@@ -1,4 +1,6 @@
 use std::{
+    ffi::OsStr,
+    path::PathBuf,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -98,7 +100,35 @@ impl ApiServerLifecycleState {
                 ApiServerErrorCategory::DevelopmentEnvironmentUnavailable,
             )
         })?;
-        self.core.start(credentials.launch_config(data_dir)).await
+        self.core
+            .start(credentials.launch_config(resolve_api_server_data_dir(
+                data_dir,
+                development_test_mode_enabled(),
+                std::env::var_os("API_SERVER_TEST_DATA_DIR").map(PathBuf::from),
+            )?))
+            .await
+    }
+}
+
+fn development_test_mode_enabled() -> bool {
+    cfg!(debug_assertions)
+        && std::env::var_os("TAURI_TEST_MODE").as_deref() == Some(OsStr::new("1"))
+}
+
+fn resolve_api_server_data_dir(
+    default_data_dir: PathBuf,
+    test_mode_enabled: bool,
+    test_data_dir: Option<PathBuf>,
+) -> Result<PathBuf, ApiServerPublicError> {
+    if !test_mode_enabled {
+        return Ok(default_data_dir);
+    }
+
+    match test_data_dir.filter(|path| path.is_absolute()) {
+        Some(path) => Ok(path),
+        None => Err(ApiServerPublicError::for_category(
+            ApiServerErrorCategory::DevelopmentEnvironmentUnavailable,
+        )),
     }
 }
 
@@ -392,7 +422,9 @@ fn server_exited_error() -> ApiServerPublicError {
 
 #[cfg(test)]
 mod tests {
-    use super::{ApiServerCredentials, LifecycleCore};
+    use std::path::PathBuf;
+
+    use super::{resolve_api_server_data_dir, ApiServerCredentials, LifecycleCore};
     use crate::workspace::{LocalWorkspaceIntentClient, WorkspaceIntentClient};
 
     #[tokio::test]
@@ -438,5 +470,36 @@ mod tests {
 
         core.shutdown_for_exit().await;
         result.expect("real API Server lifecycle smoke");
+    }
+
+    #[test]
+    fn test_mode_uses_only_an_absolute_temporary_api_data_directory() {
+        let default_data_dir = PathBuf::from("default-api-data");
+        let temporary_data_dir = std::env::temp_dir().join("api-server-phase4-test");
+
+        assert_eq!(
+            resolve_api_server_data_dir(
+                default_data_dir.clone(),
+                false,
+                Some(temporary_data_dir.clone())
+            )
+            .expect("normal mode uses the app data directory"),
+            default_data_dir
+        );
+        assert_eq!(
+            resolve_api_server_data_dir(
+                PathBuf::from("default-api-data"),
+                true,
+                Some(temporary_data_dir.clone())
+            )
+            .expect("test mode accepts an absolute temporary directory"),
+            temporary_data_dir
+        );
+        assert!(resolve_api_server_data_dir(
+            PathBuf::from("default-api-data"),
+            true,
+            Some(PathBuf::from("relative-api-data"))
+        )
+        .is_err());
     }
 }

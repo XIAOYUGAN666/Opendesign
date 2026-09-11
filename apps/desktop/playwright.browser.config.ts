@@ -32,6 +32,7 @@ export default defineConfig({
       reuseExistingServer: false,
       env: {
         ...process.env,
+        NEXT_PUBLIC_E2E: "1",
         NEXT_PUBLIC_BROWSER_DEV: "1",
         NEXT_PUBLIC_BROWSER_AGENT_SERVER_URL: "http://127.0.0.1:8123",
         NEXT_PUBLIC_BROWSER_AGENT_SERVER_TOKEN:

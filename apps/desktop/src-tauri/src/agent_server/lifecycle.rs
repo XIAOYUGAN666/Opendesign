@@ -25,7 +25,7 @@ use crate::loopback_port::{LoopbackPortAllocator, PortAllocator};
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
 const EXIT_MONITOR_INTERVAL: Duration = Duration::from_millis(250);
 const READINESS_TIMEOUT: Duration = Duration::from_secs(30);
-const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(2);
+const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
 
 type OwnedChild = Arc<Mutex<Box<dyn AgentServerChild>>>;
 type LifecycleEventSink = Arc<dyn Fn(AgentServerLifecycleSnapshot) + Send + Sync>;

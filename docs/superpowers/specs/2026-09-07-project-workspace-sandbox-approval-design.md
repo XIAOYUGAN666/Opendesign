@@ -2310,3 +2310,25 @@ Workspace read/write 与 offline E2B execution。实际 implementation status �
 - Phase 3 因此为 connected；它没有实现或提前授权 Phase 4–6 的 permission profile、
   Approval Card、online generation、动态 network 或 MCP/RFEM execution，也不证明
   production packaging/installer。
+
+## 30. Phase 4 实施结果（2026-09-11）
+
+Phase 4 已接通 application-global Ask/Auto permission profile、冻结的
+admission/effective context、normalized action policy、checkpointed permit、
+execution-attempt claim、Thread grant 与 automatic reviewer terminal result。
+Agent Server 保持唯一 owner；Tauri 只以独立 memory-only control credential 代理固定
+GET/PUT/reset，Desktop 只渲染 authority mirror，不把 profile/revision 写入
+`runConfig` 或 browser storage。
+
+本轮 full Agent suite 为 `393 passed, 29 skipped`；disposable PostgreSQL API suite
+为 `111 passed, 2 skipped`，并通过 Ruff、mypy 和 lock check；Tauri fmt/Clippy/test/check、
+Desktop typecheck/Jest/lint/format/build、standard/browser Playwright 与 approval
+compatibility 均通过。真实 structured reviewer 为 `1 passed in 7.41s`，真实 offline
+E2B permission + Project execution 为 `2 passed in 74.07s`。真实 Tauri WebView
+验收记录了 Ask revision 1、Ask→Auto、完整 restart 后 Auto 保持、Auto→Ask、stale
+revision conflict 与 disabled Full Access；所有 test-owned E2B、database/role 和
+private temp data 都已清理。完整可审计记录见
+[Phase 4 checklist](../../../apps/desktop/tests/e2e/permission-profile-phase4-tauri-checklist.md)。
+
+本结果不实现或声称已接通 Approval Card/user resume（Phase 6）、online generation 或
+Full Access transition（Phase 5）、MCP/RFEM production execution、installer 或通用模型质量。
