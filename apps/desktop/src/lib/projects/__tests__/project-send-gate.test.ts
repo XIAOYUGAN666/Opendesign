@@ -50,6 +50,15 @@ const readyExecution = {
   changeSetId: null,
   expiresAt: null,
 };
+const readyProfile = {
+  phase: "ready" as const,
+  record: {
+    profile: "ask_user" as const,
+    revision: 1,
+    schemaVersion: 1 as const,
+    updatedAt: "2026-09-11T00:00:00Z",
+  },
+};
 
 describe("evaluateProjectSendGate", () => {
   test.each([
@@ -100,6 +109,7 @@ describe("evaluateProjectSendGate", () => {
         selection,
         project,
         execution: readyExecution,
+        permissionProfile: readyProfile,
         ...override,
       });
       expect(result).toMatchObject({
@@ -127,6 +137,7 @@ describe("evaluateProjectSendGate", () => {
         selection,
         project,
         execution: { ...readyExecution, ready: false, reason },
+        permissionProfile: readyProfile,
       }),
     ).toMatchObject({ reasonCode: reason });
   });
@@ -139,7 +150,40 @@ describe("evaluateProjectSendGate", () => {
         selection,
         project,
         execution: readyExecution,
+        permissionProfile: readyProfile,
       }),
     ).toEqual({ allowed: true, disabled: false });
+  });
+
+  test("fails closed on profile loading, unavailability, and unsupported full access before Project checks", () => {
+    for (const permissionProfile of [
+      { phase: "loading" as const },
+      {
+        phase: "unavailable" as const,
+        record: null,
+        error: {
+          category: "PERMISSION_PROFILE_UNAVAILABLE" as const,
+          retryable: true,
+        },
+      },
+      {
+        phase: "ready" as const,
+        record: { ...readyProfile.record, profile: "full_access" as const },
+      },
+    ]) {
+      expect(
+        evaluateProjectSendGate({
+          apiState: readyApi,
+          agentState: readyAgent,
+          selection: null,
+          project: null,
+          execution: null,
+          permissionProfile,
+        }),
+      ).toMatchObject({
+        allowed: false,
+        disabled: true,
+      });
+    }
   });
 });

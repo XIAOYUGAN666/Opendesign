@@ -1,57 +1,55 @@
+from __future__ import annotations
+
+from uuid import uuid4
+
 import pytest
 from pydantic import ValidationError
-from langchain.agents.middleware import AgentState
 
-from app.agent.params.context_schema import AgentRuntimeContext
 from app.agent.params.middleware.approval.state import ApprovalMiddlewareState
-from app.agent.params.middleware.approval.types import ReviewDecision, ToolIdentity
-
-
-def test_tool_identity_key_is_stable_and_unambiguous() -> None:
-    identity = ToolIdentity(
-        connector_instance_id="ci_0123456789abcdef0123456789abcdef",
-        tool_name="run_rfem_script",
-    )
-
-    assert identity.key == "ci_0123456789abcdef0123456789abcdef:run_rfem_script"
-
-
-@pytest.mark.parametrize(
-    ("decision", "risk_codes"),
-    [("allow", ["SCOPE_MISMATCH"]), ("ask", ["NONE"]), ("deny", ["NONE"])],
+from app.agent.params.middleware.approval.types import (
+    ActionIdentity,
+    NormalizedAction,
+    ToolIdentity,
+    canonical_hash,
 )
-def test_review_decision_rejects_invalid_risk_combinations(
-    decision: str,
-    risk_codes: list[str],
-) -> None:
-    with pytest.raises(ValidationError):
-        ReviewDecision(decision=decision, risk_codes=risk_codes, reason="invalid")
 
 
-def test_model_cannot_emit_review_failure() -> None:
+def test_tool_identity_and_canonical_hash_are_stable_and_unambiguous() -> None:
+    identity = ToolIdentity("ci_0123456789abcdef0123456789abcdef", "native")
+    assert identity.key == "ci_0123456789abcdef0123456789abcdef:native"
+    assert canonical_hash({"b": 1, "a": "中"}) == canonical_hash({"a": "中", "b": 1})
+
+
+def test_action_identity_round_trips_only_its_safe_binding_fields() -> None:
+    value = ActionIdentity(
+        logical_run_id=str(uuid4()),
+        thread_id=str(uuid4()),
+        tool_call_id="call",
+        project_id=str(uuid4()),
+        workspace_snapshot_id=str(uuid4()),
+        sandbox_generation=1,
+        permission_profile_revision=2,
+        normalized_action_hash="a" * 64,
+    )
+    assert ActionIdentity.from_storage(value.storage_value()) == value
+    with pytest.raises(ValueError):
+        ActionIdentity.from_storage({**value.storage_value(), "credential": "forged"})
+
+
+def test_normalized_action_rejects_extra_fields_and_invalid_hashes() -> None:
     with pytest.raises(ValidationError):
-        ReviewDecision(
-            decision="ask",
-            risk_codes=["REVIEW_FAILURE"],
-            reason="provider failed",
+        NormalizedAction(
+            kind="execute",
+            tool_name="execute",
+            normalized_payload={},
+            normalized_action_hash="bad",
+            risk="destructive",
         )
-
-
-def test_middleware_state_declares_only_approval_extensions() -> None:
-    assert set(ApprovalMiddlewareState.__annotations__) - set(AgentState.__annotations__) == {
-        "task_approval_mode",
-        "active_run_approval_mode",
-        "task_approval_grants",
-        "approval_evaluations",
-        "human_approval_resolutions",
-        "auto_review_failure_streak",
-        "auto_degraded",
+    assert set(ApprovalMiddlewareState.__annotations__) >= {
+        "effective_run_context",
+        "pending_permission_actions",
+        "permission_evaluations",
+        "execution_permits",
+        "thread_approval_grants",
+        "review_attempts",
     }
-
-
-def test_runtime_context_accepts_only_lowercase_approval_modes() -> None:
-    assert AgentRuntimeContext(approval_mode="auto").approval_mode == "auto"
-
-    for invalid_mode in ("AUTO", "automatic", "manual ", "skip "):
-        with pytest.raises(ValidationError):
-            AgentRuntimeContext(approval_mode=invalid_mode)

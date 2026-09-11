@@ -1,0 +1,50 @@
+from __future__ import annotations
+
+import asyncio
+
+from app.permission_profile.admission import ApplicationAdmissionCoordinator
+from app.permission_profile.repository import PermissionProfileRepository
+from app.permission_profile.service import (
+    ApplicationPermissionProfileService,
+    Phase4OfflineProfileTransitionPort,
+)
+
+
+class ApplicationPermissionProfileComposition:
+    """Own the one process-local admission coordinator and writer lock."""
+
+    def __init__(self) -> None:
+        self.coordinator = ApplicationAdmissionCoordinator()
+        self.writer_lock = asyncio.Lock()
+
+    def service(
+        self, repository: PermissionProfileRepository
+    ) -> ApplicationPermissionProfileService:
+        return ApplicationPermissionProfileService(
+            repository,
+            self.coordinator,
+            Phase4OfflineProfileTransitionPort(),
+            writer_lock=self.writer_lock,
+        )
+
+
+def create_application_permission_profile_composition() -> (
+    ApplicationPermissionProfileComposition
+):
+    """Create the narrowly scoped process owner shared by graph and control routes."""
+
+    return ApplicationPermissionProfileComposition()
+
+
+_process_composition: ApplicationPermissionProfileComposition | None = None
+
+
+def get_application_permission_profile_composition() -> (
+    ApplicationPermissionProfileComposition
+):
+    """Return the one process-local admission owner for routes and graph runs."""
+
+    global _process_composition
+    if _process_composition is None:
+        _process_composition = create_application_permission_profile_composition()
+    return _process_composition

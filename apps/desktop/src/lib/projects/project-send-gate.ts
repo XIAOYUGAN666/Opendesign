@@ -3,6 +3,7 @@ import type { AgentServerLifecycleState } from "@/hooks/use-agent-server-lifecyc
 import type { ProjectDraftSelection } from "@/lib/projects/project-selection-store";
 import type { ProjectSummary } from "@/lib/api-server/project-contract";
 import type { ProjectExecutionReadiness } from "@/lib/agent-server/project-runtime-contract";
+import type { ApplicationPermissionProfileState } from "@/hooks/use-application-permission-profile";
 
 export type ProjectSendGateReasonCode =
   | "RECOVERY_REQUIRED"
@@ -19,7 +20,10 @@ export type ProjectSendGateReasonCode =
   | "WORKSPACE_APPLY_RECOVERY_REQUIRED"
   | "SANDBOX_RECOVERY_REQUIRED"
   | "SANDBOX_CLEANUP_REQUIRED"
-  | "SANDBOX_SESSION_LOST";
+  | "SANDBOX_SESSION_LOST"
+  | "PERMISSION_PROFILE_LOADING"
+  | "PERMISSION_PROFILE_UNAVAILABLE"
+  | "PERMISSION_PROFILE_UNUSABLE";
 
 export type ProjectSendGateInput = {
   readonly recoveryRequired?: boolean;
@@ -28,6 +32,7 @@ export type ProjectSendGateInput = {
   readonly selection: ProjectDraftSelection | null;
   readonly project: ProjectSummary | null;
   readonly execution: ProjectExecutionReadiness | null;
+  readonly permissionProfile: ApplicationPermissionProfileState;
 };
 
 export type ProjectSendGateResult =
@@ -55,6 +60,9 @@ const REASONS: Readonly<Record<ProjectSendGateReasonCode, string>> = {
   SANDBOX_RECOVERY_REQUIRED: "恢复远程工作。",
   SANDBOX_CLEANUP_REQUIRED: "清理远程环境。",
   SANDBOX_SESSION_LOST: "放弃失效任务。",
+  PERMISSION_PROFILE_LOADING: "正在读取应用权限设置。",
+  PERMISSION_PROFILE_UNAVAILABLE: "应用权限设置暂时不可用。",
+  PERMISSION_PROFILE_UNUSABLE: "完全访问权限当前不可用。",
 };
 
 function blocked(reasonCode: ProjectSendGateReasonCode): ProjectSendGateResult {
@@ -69,6 +77,16 @@ function blocked(reasonCode: ProjectSendGateReasonCode): ProjectSendGateResult {
 export function evaluateProjectSendGate(
   input: ProjectSendGateInput,
 ): ProjectSendGateResult {
+  if (input.permissionProfile.phase === "loading") {
+    return blocked("PERMISSION_PROFILE_LOADING");
+  }
+  if (input.permissionProfile.phase === "unavailable") {
+    return blocked("PERMISSION_PROFILE_UNAVAILABLE");
+  }
+  if (input.permissionProfile.record.profile === "full_access") {
+    return blocked("PERMISSION_PROFILE_UNUSABLE");
+  }
+
   if (input.recoveryRequired) {
     return blocked("RECOVERY_REQUIRED");
   }

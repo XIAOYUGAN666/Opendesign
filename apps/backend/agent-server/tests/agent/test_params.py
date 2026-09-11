@@ -23,6 +23,7 @@ from app.agent.params.coverage import (
     validate_assembled_params,
 )
 from app.agent.params.memory import DEFAULT_MEMORY_PATH
+from app.agent.params.middleware import create_middleware_param
 from app.agent.params.model import ModelEnvironment
 from app.agent.params.tools import create_tools_param
 
@@ -159,7 +160,7 @@ def test_params_include_official_deep_agent_kwargs(monkeypatch: pytest.MonkeyPat
     tool_retry = params["middleware"][3]
     assert isinstance(tool_retry, ToolRetryMiddleware)
     assert tool_retry.max_retries == 1
-    assert tool_retry._tool_filter is None
+    assert tool_retry._tool_filter is not None
     assert tool_retry.on_failure == "continue"
     assert tool_retry.initial_delay == 0.5
     assert tool_retry.backoff_factor == 2.0
@@ -194,6 +195,17 @@ def test_params_omit_web_search_when_tavily_is_unconfigured(
     params = _assemble_params(monkeypatch)
 
     assert "web_search" not in [tool.name for tool in params["tools"]]
+
+
+def test_offline_project_keeps_the_approval_gate_without_runtime_mcp() -> None:
+    middleware = create_middleware_param(
+        model_environment=MODEL_ENV,
+        logger=logging.getLogger("test"),
+        include_runtime_mcp=False,
+    )
+    names = [type(item).__name__ for item in middleware]
+    assert "ApprovalPolicyMiddleware" in names
+    assert "RuntimeMCPToolsMiddleware" not in names
 
 
 def test_backend_param_is_created_directly(

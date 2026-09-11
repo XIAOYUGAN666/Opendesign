@@ -1,0 +1,300 @@
+use std::time::Duration;
+
+use reqwest::{redirect::Policy, Client, StatusCode};
+use serde::Deserialize;
+
+use super::{
+    ApplicationPermissionProfile, PermissionProfile, PermissionProfileErrorCategory,
+    PermissionProfilePublicError, ResetApplicationPermissionProfileRequest,
+    SetApplicationPermissionProfileRequest,
+};
+use crate::agent_server::AgentServerControlConnection;
+
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
+const MAX_REQUEST_BYTES: usize = 256;
+const MAX_RESPONSE_BYTES: u64 = 64 * 1024;
+const PROFILE_PATH: &str = "/application/permission-profile";
+const RESET_PATH: &str = "/application/permission-profile/reset";
+
+pub(crate) struct PermissionProfileClient {
+    client: Client,
+}
+
+impl PermissionProfileClient {
+    pub(crate) fn new() -> Result<Self, PermissionProfilePublicError> {
+        Client::builder()
+            .redirect(Policy::none())
+            .connect_timeout(CONNECT_TIMEOUT)
+            .timeout(REQUEST_TIMEOUT)
+            .build()
+            .map(|client| Self { client })
+            .map_err(|_| PermissionProfilePublicError::unavailable(true))
+    }
+
+    pub(crate) async fn get(
+        &self,
+        connection: &AgentServerControlConnection,
+    ) -> Result<ApplicationPermissionProfile, PermissionProfilePublicError> {
+        let endpoint = profile_endpoint(connection, PROFILE_PATH)?;
+        let response = self
+            .client
+            .get(endpoint)
+            .bearer_auth(connection.control_token().secret())
+            .send()
+            .await
+            .map_err(network_error)?;
+        parse_response(response).await
+    }
+
+    pub(crate) async fn set(
+        &self,
+        connection: &AgentServerControlConnection,
+        profile: PermissionProfile,
+        expected_revision: u64,
+    ) -> Result<ApplicationPermissionProfile, PermissionProfilePublicError> {
+        let endpoint = profile_endpoint(connection, PROFILE_PATH)?;
+        let body = serde_json::to_vec(&SetApplicationPermissionProfileRequest {
+            profile,
+            expected_revision,
+        })
+        .map_err(|_| PermissionProfilePublicError::unavailable(false))?;
+        debug_assert!(body.len() <= MAX_REQUEST_BYTES);
+        let response = self
+            .client
+            .put(endpoint)
+            .bearer_auth(connection.control_token().secret())
+            .header("content-type", "application/json")
+            .body(body)
+            .send()
+            .await
+            .map_err(network_error)?;
+        parse_response(response).await
+    }
+
+    pub(crate) async fn reset(
+        &self,
+        connection: &AgentServerControlConnection,
+        expected_revision: u64,
+    ) -> Result<ApplicationPermissionProfile, PermissionProfilePublicError> {
+        let endpoint = profile_endpoint(connection, RESET_PATH)?;
+        let body =
+            serde_json::to_vec(&ResetApplicationPermissionProfileRequest { expected_revision })
+                .map_err(|_| PermissionProfilePublicError::unavailable(false))?;
+        debug_assert!(body.len() <= MAX_REQUEST_BYTES);
+        let response = self
+            .client
+            .post(endpoint)
+            .bearer_auth(connection.control_token().secret())
+            .header("content-type", "application/json")
+            .body(body)
+            .send()
+            .await
+            .map_err(network_error)?;
+        parse_response(response).await
+    }
+}
+
+fn profile_endpoint(
+    connection: &AgentServerControlConnection,
+    path: &str,
+) -> Result<String, PermissionProfilePublicError> {
+    let endpoint = connection.agent_server_url();
+    let port = endpoint
+        .strip_prefix("http://127.0.0.1:")
+        .and_then(|suffix| suffix.parse::<u16>().ok())
+        .filter(|port| *port != 0)
+        .ok_or_else(|| PermissionProfilePublicError::unavailable(false))?;
+    let canonical = format!("http://127.0.0.1:{port}");
+    if endpoint != canonical {
+        return Err(PermissionProfilePublicError::unavailable(false));
+    }
+    Ok(format!("{canonical}{path}"))
+}
+
+fn network_error(error: reqwest::Error) -> PermissionProfilePublicError {
+    PermissionProfilePublicError::unavailable(error.is_timeout())
+}
+
+async fn parse_response(
+    response: reqwest::Response,
+) -> Result<ApplicationPermissionProfile, PermissionProfilePublicError> {
+    if response.status() != StatusCode::OK {
+        return parse_error_response(response).await;
+    }
+    let body = bounded_body(response).await?;
+    let record: ApplicationPermissionProfile = serde_json::from_slice(&body)
+        .map_err(|_| PermissionProfilePublicError::unavailable(false))?;
+    record
+        .is_valid()
+        .then_some(record)
+        .ok_or_else(|| PermissionProfilePublicError::unavailable(false))
+}
+
+async fn parse_error_response(
+    response: reqwest::Response,
+) -> Result<ApplicationPermissionProfile, PermissionProfilePublicError> {
+    let status = response.status();
+    let fallback_retryable = matches!(
+        status,
+        StatusCode::INTERNAL_SERVER_ERROR
+            | StatusCode::BAD_GATEWAY
+            | StatusCode::SERVICE_UNAVAILABLE
+            | StatusCode::GATEWAY_TIMEOUT
+    );
+    let Ok(body) = bounded_body(response).await else {
+        return Err(PermissionProfilePublicError::unavailable(
+            fallback_retryable,
+        ));
+    };
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct ErrorEnvelope {
+        error: PermissionProfilePublicError,
+    }
+    let Ok(envelope) = serde_json::from_slice::<ErrorEnvelope>(&body) else {
+        return Err(PermissionProfilePublicError::unavailable(
+            fallback_retryable,
+        ));
+    };
+    let allowed_for_status = match status {
+        StatusCode::CONFLICT => matches!(
+            envelope.error.category,
+            PermissionProfileErrorCategory::PermissionProfileConflict
+                | PermissionProfileErrorCategory::PermissionProfileUnavailable
+        ),
+        StatusCode::SERVICE_UNAVAILABLE => matches!(
+            envelope.error.category,
+            PermissionProfileErrorCategory::PermissionProfileUnavailable
+                | PermissionProfileErrorCategory::PermissionProfileBusy
+        ),
+        _ => false,
+    };
+    if allowed_for_status {
+        Err(envelope.error)
+    } else {
+        Err(PermissionProfilePublicError::unavailable(
+            fallback_retryable,
+        ))
+    }
+}
+
+async fn bounded_body(
+    response: reqwest::Response,
+) -> Result<Vec<u8>, PermissionProfilePublicError> {
+    if response
+        .content_length()
+        .is_some_and(|length| length > MAX_RESPONSE_BYTES)
+    {
+        return Err(PermissionProfilePublicError::unavailable(false));
+    }
+    let body = response
+        .bytes()
+        .await
+        .map_err(|_| PermissionProfilePublicError::unavailable(false))?;
+    if body.len() as u64 > MAX_RESPONSE_BYTES {
+        return Err(PermissionProfilePublicError::unavailable(false));
+    }
+    Ok(body.to_vec())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{
+        io::{Read, Write},
+        net::TcpListener,
+        thread,
+    };
+
+    use super::PermissionProfileClient;
+    use crate::{
+        agent_server::{AgentControlAccessToken, AgentServerControlConnection},
+        permission_profile::PermissionProfile,
+    };
+
+    fn control_connection(port: u16) -> AgentServerControlConnection {
+        AgentServerControlConnection::from_ready_connection(
+            &crate::agent_server::AgentServerConnection::loopback(port),
+            AgentControlAccessToken::from_secret("control-test-token"),
+        )
+        .expect("canonical connection")
+    }
+
+    fn read_request(stream: &mut std::net::TcpStream) -> String {
+        let mut request = Vec::new();
+        let mut chunk = [0_u8; 1024];
+        loop {
+            let read = stream.read(&mut chunk).expect("read request");
+            request.extend_from_slice(&chunk[..read]);
+            if request.windows(4).any(|window| window == b"\r\n\r\n") {
+                break;
+            }
+        }
+        let headers = String::from_utf8_lossy(&request).to_string();
+        let content_length = headers
+            .lines()
+            .find_map(|line| line.strip_prefix("content-length: "))
+            .and_then(|value| value.trim().parse::<usize>().ok())
+            .unwrap_or_default();
+        let header_end = request
+            .windows(4)
+            .position(|window| window == b"\r\n\r\n")
+            .expect("header terminator")
+            + 4;
+        while request.len() < header_end + content_length {
+            let read = stream.read(&mut chunk).expect("read request body");
+            request.extend_from_slice(&chunk[..read]);
+        }
+        String::from_utf8(request).expect("UTF-8 request")
+    }
+
+    #[tokio::test]
+    async fn profile_client_sends_only_the_fixed_control_routes_and_bearer_token() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback listener");
+        let port = listener.local_addr().expect("listener address").port();
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept GET");
+            let get = read_request(&mut stream).to_ascii_lowercase();
+            assert!(get.starts_with("get /application/permission-profile http/1.1"));
+            assert!(get.contains("authorization: bearer control-test-token"));
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 88\r\n\r\n{\"profile\":\"ask_user\",\"revision\":1,\"schemaVersion\":1,\"updatedAt\":\"2026-09-11T00:00:00Z\"}")
+                .expect("write GET response");
+
+            let (mut stream, _) = listener.accept().expect("accept PUT");
+            let put = read_request(&mut stream).to_ascii_lowercase();
+            assert!(put.starts_with("put /application/permission-profile http/1.1"));
+            assert!(put.contains("authorization: bearer control-test-token"));
+            assert!(put.contains("{\"profile\":\"auto_review\",\"expectedrevision\":1}"));
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 91\r\n\r\n{\"profile\":\"auto_review\",\"revision\":2,\"schemaVersion\":1,\"updatedAt\":\"2026-09-11T00:00:00Z\"}")
+                .expect("write PUT response");
+
+            let (mut stream, _) = listener.accept().expect("accept reset");
+            let reset = read_request(&mut stream).to_ascii_lowercase();
+            assert!(reset.starts_with("post /application/permission-profile/reset http/1.1"));
+            assert!(reset.contains("authorization: bearer control-test-token"));
+            assert!(reset.contains("{\"expectedrevision\":2}"));
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 88\r\n\r\n{\"profile\":\"ask_user\",\"revision\":3,\"schemaVersion\":1,\"updatedAt\":\"2026-09-11T00:00:00Z\"}")
+                .expect("write reset response");
+        });
+
+        let client = PermissionProfileClient::new().expect("create client");
+        let connection = control_connection(port);
+        assert_eq!(client.get(&connection).await.expect("GET").revision, 1);
+        assert_eq!(
+            client
+                .set(&connection, PermissionProfile::AutoReview, 1)
+                .await
+                .expect("PUT")
+                .revision,
+            2
+        );
+        assert_eq!(
+            client.reset(&connection, 2).await.expect("reset").revision,
+            3
+        );
+        server.join().expect("join control server");
+    }
+}

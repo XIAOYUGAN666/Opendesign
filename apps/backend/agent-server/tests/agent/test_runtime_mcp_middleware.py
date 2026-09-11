@@ -11,6 +11,7 @@ from langgraph.runtime import ExecutionInfo, Runtime
 
 from app.agent.params.context_schema import AgentRuntimeContext
 from app.agent.params.middleware.approval.types import ToolIdentity
+from app.agent.params.middleware.approval.types import canonical_hash
 from app.agent.params.middleware.runtime import (
     RuntimeMCPToolNameConflictError,
     RuntimeMCPToolsMiddleware,
@@ -141,6 +142,7 @@ async def test_discovery_keeps_native_and_adapter_names() -> None:
     assert entry.adapter_tool_name == f"{CONNECTOR_ID}_run_rfem_script"
     assert entry.native_tool_name == "run_rfem_script"
     assert entry.connector_instance_id == CONNECTOR_ID
+    assert entry.annotation_revision == canonical_hash({"annotations": {}})
     assert entry.risk == "unknown"
 
 

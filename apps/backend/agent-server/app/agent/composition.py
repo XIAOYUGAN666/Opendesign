@@ -9,12 +9,14 @@ from e2b import AsyncSandbox
 from app.agent.params import assemble_agent_params
 from app.agent.params.middleware.project_session import create_project_session_middleware
 from app.agent.params.model import ModelEnvironment, load_model_environment
+from app.agent.run_context import EffectiveRunContext
 
 
 def build_agent_graph(
     *,
     sandbox: AsyncSandbox | None = None,
     project_session: object | None = None,
+    effective_run_context: EffectiveRunContext | None = None,
     model_environment: ModelEnvironment | None = None,
     logger: logging.Logger | None = None,
 ) -> Any:
@@ -31,6 +33,6 @@ def build_agent_graph(
     if project_session is not None:
         params["middleware"] = [
             *params["middleware"],
-            create_project_session_middleware(project_session),
+            create_project_session_middleware(project_session, effective_run_context),
         ]
     return create_deep_agent(**params)

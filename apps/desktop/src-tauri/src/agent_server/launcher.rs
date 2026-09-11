@@ -20,7 +20,7 @@ use crate::process_tree::ProcessTreeGuard;
 
 const PREFLIGHT_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_LOG_PAYLOAD_BYTES: usize = 4096;
-const SENSITIVE_LOG_MARKERS: [&str; 13] = [
+const SENSITIVE_LOG_MARKERS: [&str; 14] = [
     "authorization",
     "bearer ",
     "api_key",
@@ -33,6 +33,7 @@ const SENSITIVE_LOG_MARKERS: [&str; 13] = [
     "api_server_agent_token",
     "agent_server_ui_token",
     "agent_server_runtime_token",
+    "agent_server_control_token",
     "agent_server_url",
 ];
 
@@ -309,7 +310,7 @@ fn install_reviewed_ambient_environment(command: &mut Command, project_dir: &Pat
 }
 
 fn agent_server_child_environment(config: &AgentServerLaunchConfig) -> Vec<(String, String)> {
-    let mut environment = Vec::with_capacity(5);
+    let mut environment = Vec::with_capacity(6);
     if let Some(endpoint) = &config.api_server_endpoint {
         environment.push(("API_SERVER_URL".to_string(), endpoint.as_str().to_string()));
     }
@@ -326,6 +327,10 @@ fn agent_server_child_environment(config: &AgentServerLaunchConfig) -> Vec<(Stri
     environment.push((
         "AGENT_SERVER_RUNTIME_TOKEN".to_string(),
         config.runtime_token.secret().to_string(),
+    ));
+    environment.push((
+        "AGENT_SERVER_CONTROL_TOKEN".to_string(),
+        config.control_token.secret().to_string(),
     ));
     environment.push((
         "AGENT_SERVER_URL".to_string(),
@@ -444,6 +449,7 @@ mod credential_scope_tests {
             agent_server_url: "http://127.0.0.1:8123".to_string(),
             ui_token: credentials.ui_token.clone(),
             runtime_token: credentials.runtime_token.clone(),
+            control_token: credentials.control_token.clone(),
         };
         let environment = agent_server_child_environment(&config);
         let keys: Vec<_> = environment.iter().map(|(key, _)| key.as_str()).collect();
@@ -454,12 +460,14 @@ mod credential_scope_tests {
                 "API_SERVER_AGENT_TOKEN",
                 "AGENT_SERVER_UI_TOKEN",
                 "AGENT_SERVER_RUNTIME_TOKEN",
+                "AGENT_SERVER_CONTROL_TOKEN",
                 "AGENT_SERVER_URL",
             ]
         );
         assert_eq!(environment[1].1, "agent-api-token");
         assert_eq!(environment[2].1, credentials.ui_token.secret());
         assert_eq!(environment[3].1, credentials.runtime_token.secret());
+        assert_eq!(environment[4].1, credentials.control_token.secret());
         for (key, value) in environment {
             let line = format!("{key}={value}");
             assert_eq!(

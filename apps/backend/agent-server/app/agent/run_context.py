@@ -1,0 +1,55 @@
+from __future__ import annotations
+
+from typing import Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.permission_profile.types import PermissionProfile
+
+
+class EffectiveRunContext(BaseModel):
+    """Frozen, server-only authority for one Project execution attempt."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, populate_by_name=True)
+
+    schema_version: Literal[1] = Field(default=1, alias="schemaVersion")
+    thread_id: UUID = Field(alias="threadId")
+    logical_run_id: UUID = Field(alias="logicalRunId")
+    project_id: UUID = Field(alias="projectId")
+    workspace_binding_version: int = Field(alias="workspaceBindingVersion", gt=0, strict=True)
+    workspace_snapshot_id: UUID = Field(alias="workspaceSnapshotId")
+    workspace_run_lease_id: UUID = Field(alias="workspaceRunLeaseId")
+    sandbox_generation: int = Field(alias="sandboxGeneration", gt=0, strict=True)
+    sandbox_network_mode: Literal["offline"] = Field(default="offline", alias="sandboxNetworkMode")
+    permission_profile: PermissionProfile = Field(alias="permissionProfile")
+    permission_profile_revision: int = Field(alias="permissionProfileRevision", gt=0, strict=True)
+    reviewer_route: Literal["human", "automatic", "none"] = Field(alias="reviewerRoute")
+
+    def storage_value(self) -> dict[str, object]:
+        """Safe persistence view: no sandbox id, host path or credential."""
+
+        return {
+            "schemaVersion": self.schema_version,
+            "threadId": str(self.thread_id),
+            "logicalRunId": str(self.logical_run_id),
+            "projectId": str(self.project_id),
+            "workspaceBindingVersion": self.workspace_binding_version,
+            "workspaceSnapshotId": str(self.workspace_snapshot_id),
+            "workspaceRunLeaseId": str(self.workspace_run_lease_id),
+            "sandboxGeneration": self.sandbox_generation,
+            "sandboxNetworkMode": self.sandbox_network_mode,
+            "permissionProfile": self.permission_profile,
+            "permissionProfileRevision": self.permission_profile_revision,
+            "reviewerRoute": self.reviewer_route,
+        }
+
+
+def reviewer_route_for_profile(
+    profile: PermissionProfile,
+) -> Literal["human", "automatic", "none"]:
+    if profile == "ask_user":
+        return "human"
+    if profile == "auto_review":
+        return "automatic"
+    return "none"

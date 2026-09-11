@@ -10,9 +10,15 @@ Agent Server 拥有 LangGraph graph、model run、Runtime Context、thread、che
 
 Agent Server 不安装、启动或监管 MCP Provider，不拥有 Desktop UI 或 Provider process lifecycle。它通过标准 MCP config discovery 消费已校验的 loopback HTTP/SSE entry；Provider 的 tool schema 和外部软件 error 仍由 Provider 拥有。
 
+## Phase 4 permission boundary（确定性实现）
+
+[ADR 0012](../../../../docs/architecture/adr/0012-gate-model-tools-with-action-bound-permits.md) 规定 Phase 4 的 Agent Server owner：application-global profile、冻结的 admission ticket/effective run context、normalized action identity、reviewer terminal result、Thread grant、single-use permit 与 execution-attempt claim。profile 只位于 `("application", "permission-profile")/current`；run-scoped effective context、pending approval、evaluation、permit、grant 与 review attempt 只位于 Thread checkpoint；execution-attempt claim 只位于 Agent Server Store。api-server 继续拥有 snapshot、lease、ChangeSet 和 apply journal，Provider 继续拥有实际 tool schema 与外部 side effect。
+
+当前实现使每个 model-visible action 依次经过 normalization、hard deny、policy、human/automatic review、checkpointed permit 和 immediate execution gate；副作用会先写 execution-attempt claim。Tauri 只能以私有 control credential 代理三个固定 profile routes，Frontend 只能呈现同一 authority mirror；二者都不保存 profile、grant、permit 或 Store state。`full_access` 在 Phase 4 仍不可 transition 或 Send，Approval Card/user resume、online generation 与 MCP/RFEM production execution 尚未实现或验证。
+
 ## Runtime Context 与 model
 
-`AgentRuntimeContext` 是 strict schema，当前字段为 `model`、`reasoning_effort`、`web_search_enabled`、`user_time_zone` 和 `approval_mode`。Desktop 将 Composer 的 `runConfig.custom.model` 与 `reasoning_effort` 通过 assistant-ui LangChain transport 发送为 LangGraph configurable runtime context；model catalog 与 provider credentials 仍只由 `app/agent/params/model/` 和本项目 `.env` 管理，不提供模型目录 endpoint 或前端 snapshot。unknown model/unsupported reasoning effort 会 validation failure，不 silent fallback。2026-09-11 的 real Tauri acceptance 使用真实 model 完成一个固定文件任务；这只证明该有界路径，不是通用模型质量或 Provider 可用性承诺。
+`AgentRuntimeContext` 是 strict schema，当前字段为 `model`、`reasoning_effort`、`web_search_enabled` 和 `user_time_zone`。Desktop 将 Composer 的 `runConfig.custom.model` 与 `reasoning_effort` 通过 assistant-ui LangChain transport 发送为 LangGraph configurable runtime context；permission profile 绝不属于这个 client-controlled context。model catalog 与 provider credentials 仍只由 `app/agent/params/model/` 和本项目 `.env` 管理，不提供模型目录 endpoint 或前端 snapshot。unknown model/unsupported reasoning effort 会 validation failure，不 silent fallback。
 
 ## Thread、checkpoint 与持久化
 
@@ -44,9 +50,7 @@ Desktop 通过现有 LangChain Runtime 的 `useLangChainState("todos")` 读取�
 
 `middleware/runtime/mcp_config.py` 读取忽略的 `.mcp.json`，只接受稳定 connector identity 与 loopback `http`/`sse` connection，拒绝 command/args/env/headers/auth/allowedTools 等字段。`middleware/runtime/mcp.py` 使用 `MultiServerMCPClient` 在每次 run 发现可见 tool，并保留 connector/tool annotation；不把 Provider schema 复制到 Desktop 或 startup list。
 
-`ApprovalPolicyMiddleware` 与官方 Human-in-the-Loop middleware 处理 runtime-discovered MCP call 和 reserved action 的 approve/reject interrupt/resume。审批默认值使用 Store namespace `("approval", "settings")`，tool policy 使用 `("approval", "tools", connector_id)`；内部动作标记位于官方 metadata extension point 的 `metadata.approval.reserved_action`，不信任 Provider `_meta` 冒充。旧 namespace 只由独立迁移脚本读取，正常 runtime 不兼容读取。当前实现覆盖 policy、批量 interrupt、resume gate 和 safe redaction；Frontend 当前 MVP 尚未提供完整 tool/approval product UI。
-
-一次性 Store 切换使用 `scripts/migrate_approval_store.py`：默认 dry run，带 `--apply` 才写入。它先比较目标记录，遇到不同值即停止，目标中相同值跳过，并保留源记录作为回退依据；脚本不属于 runtime request path。
+`ApprovalPolicyMiddleware` 对 Deep Agents built-in file/execute、application internal action 以及启用时的 runtime MCP tool 使用同一 normalizer。`("application", "permission-profile")/current` 是唯一 profile record；旧 `("approval", "settings")` 和 tool-wide policy/grant namespace 不被 runtime 读取。human decision 只接受 server-held action batch 的 `deny | once | thread`，而 automatic reviewer 的 denied/failed/timed-out/aborted outcome 不会降级为人工批准。`scripts/migrate_permission_profile.py` 默认 dry run，只有 `--apply` 才会为缺失新记录初始化 Ask；它不删除历史 Thread/message/checkpoint，也不迁移旧 mode 或 tool-wide grant。
 
 ## 参数与扩展边界
 
@@ -58,6 +62,9 @@ skills 和 memories 是只读 instruction resources，不是 Python callable too
 cd apps\backend\agent-server
 uv run python -m pytest -q tests/agent tests/test_langgraph_config.py tests/settings
 uv run python -m pytest -q
+$env:RUN_PERMISSION_REVIEWER_LIVE_TESTS = "1" # opt-in; requires a configured reviewer credential
+uv run python -m pytest -q -m live_permission_reviewer tests/live/test_permission_reviewer.py
+Remove-Item Env:RUN_PERMISSION_REVIEWER_LIVE_TESTS
 $env:RUN_E2B_LIVE_TESTS = "1" # 仅在 E2B_API_KEY 已存在时；会产生 hosted compute 费用
 uv run python -m pytest -q -m live_e2b tests/live/test_e2b_project_execution.py
 Remove-Item Env:RUN_E2B_LIVE_TESTS

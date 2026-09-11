@@ -287,6 +287,9 @@ Before the first point, create indexes for `knowledge_base_id` (keyword/tenant),
 
 - Create: `docs/architecture/adr/0011-use-qdrant-for-multimodal-knowledge-indexes.md`
 - Modify: `docs/architecture/adr/README.md`
+- Modify: `docs/README.md`
+- Modify: `scripts/check-docs.ps1`
+- Modify: `scripts/tests/check-docs.ps1`
 - Modify: `apps/backend/api-server/AGENTS.md`
 - Modify: `apps/backend/api-server/docs/architecture.md`
 - Modify: `docs/superpowers/specs/2026-09-09-knowledge-base-ingestion-design.md`
@@ -388,7 +391,7 @@ Expected: both docs suites and whitespace check pass; wording does not claim kno
 - [ ] **Step 6: Proposed commit checkpoint.**
 
 ```powershell
-git add docs/architecture/adr/0011-use-qdrant-for-multimodal-knowledge-indexes.md docs/architecture/adr/README.md apps/backend/api-server/AGENTS.md apps/backend/api-server/docs/architecture.md docs/superpowers/specs/2026-09-09-knowledge-base-ingestion-design.md
+git add docs/architecture/adr/0011-use-qdrant-for-multimodal-knowledge-indexes.md docs/architecture/adr/README.md docs/README.md scripts/check-docs.ps1 scripts/tests/check-docs.ps1 apps/backend/api-server/AGENTS.md apps/backend/api-server/docs/architecture.md docs/superpowers/specs/2026-09-09-knowledge-base-ingestion-design.md
 git diff --cached
 git commit -m "docs: record knowledge storage boundaries"
 ```

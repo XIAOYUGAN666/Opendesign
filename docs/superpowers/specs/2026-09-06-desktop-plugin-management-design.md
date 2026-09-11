@@ -30,6 +30,8 @@ OpenDesign 左侧在“新对话”下面增加“插件”。用户进入插件
 
 这里的插件是 OpenDesign 的可安装能力包。首包内含 RFEM MCP Provider；安装该包不会安装 RFEM 商业软件，也不会取得 RFEM license、API key 或自动打开用户的工程模型。
 
+一个插件对应一个工程软件连接方法。`dlubal-rfem` 只检测、配置和暴露 RFEM 6 能力；即使同机安装 RSTAB 或 RSECTION，也不注册它们的工具、不安装对应 extra、不复用 Dlubal 官方 unified server 的多产品自动发现。未来支持其他 Dlubal 软件时分别建立新 package、connector identity、compatibility matrix、工具策略和验收证据。
+
 本设计把管理面和调用面拆开。插件安装、密钥保管、进程启停由现有 Tauri Core 的 Rust 模块直接完成；对话中的工具调用由 Agent Server 直接通过标准 MCP 连接 Provider。`api-server` 不位于 `Frontend → Tauri → Provider` 的本机管理路径，也不位于 `Agent Server → Provider` 的工具数据路径。
 
 ### 1.1 本稿的主要建议
@@ -40,8 +42,10 @@ OpenDesign 左侧在“新对话”下面增加“插件”。用户进入插件
 | App Router 目录  | `apps/desktop/src/app/(plugin)/plugins/page.tsx`                                                     |
 | 后端插件源码目录 | `apps/backend/plugins/<plugin-id>/`，首包为 `dlubal-rfem/`                                           |
 | 第一阶段平台     | Windows x64、单个本地用户、第一方受信任插件                                                          |
-| 安装对象         | 固定版本、带独立 Python runtime 的发布归档，优先验证 PyInstaller one-folder 方案                     |
-| 版本匹配         | Tauri 检测本机 RFEM 精确 build，按 `RFEM build → dlubal.api exact version → artifact` 受信任映射选包 |
+| 首包实现 owner   | OpenDesign 自己维护 RFEM-only Provider；实施以 Dlubal 官方最新 `dlubal-mcp` sdist 为唯一源码、行为与测试基线 |
+| 首包运行方式     | 唯一方案：自包含 Provider variant；不保留 RFEM Python 或双环境运行 fallback                           |
+| 安装对象         | 固定版本、签名的自包含 one-folder；每个 variant 内含私有 Python runtime、现代 Provider 与精确 `dlubal.api` |
+| 版本匹配         | Tauri 按 `RFEM exact build → dlubal.api exact version → Provider source revision → artifact variant` 受信任映射选包 |
 | 安装位置         | Tauri 解析的用户应用数据目录，不在源码仓库或 RFEM 安装目录                                           |
 | 进程 owner       | Tauri；前端只提交用户意图                                                                            |
 | api-server       | 首版不参与插件目录、安装、启停、密钥、端口、MCP 调用或工具发现                                       |
@@ -54,8 +58,25 @@ OpenDesign 左侧在“新对话”下面增加“插件”。用户进入插件
 | 插件 skills      | 包 manifest 声明、Host 验证、Agent 只读挂载；与 MCP 工具授权分开                                     |
 | 安装后行为       | 已安装、未启动；用户单独点击“启动”                                                                   |
 | 自动启动         | 首版不提供；退出 OpenDesign 时回收其拥有的插件进程                                                   |
-| 首个可交付闭环   | 真实安装、启动、预览、选择、只读调用、停止、重启恢复                                                 |
-| 写入能力         | 完成前端 interrupt/resume 审批和真实 RFEM 验证后开放                                                 |
+| 首个可交付闭环   | 真实安装、启动、完整 8 工具预览/发现/调用、审批恢复、停止与重启恢复                                  |
+| 工具可用性       | 首版完整注册并默认启用官方 RFEM-only 工具；写入/脚本工具保留审批，但不延后、不隐藏、不裁剪            |
+| Dlubal API Key   | 只允许用户在插件页手动输入；Tauri 存入 Windows Credential Manager，不读取或导入 Dlubal `config.ini` |
+
+### 1.2 本轮复审结论
+
+现有方案的职责边界基本成立：前端表达意图，现有 Tauri Rust Host 管本机安装与进程，Agent Server 管 MCP discovery、工具策略和 skills，Provider 管 RFEM 适配；不需要新增 FastAPI 插件服务。复审后仍有七项必须写进实施 Gate 的缺口：
+
+| 优先级 | 缺口 | 本稿补充的决策 |
+| ------ | ---- | -------------- |
+| P0 | 仓库遗留 `mcp-providers/dlubal-rfem` 的来源与行为已经过时，继续迁移会把未知旧差异带进新架构 | 在空 staging 中从实施当日 Dlubal 官方最新稳定 sdist 创建新包；遗留目录仅用于列出待删除路径和仓库引用，禁止复制、移植、cherry-pick 或以其测试推断目标行为 |
+| P0 | 自包含包中的 FastMCP 4/MCP 2、精确 `dlubal.api`、gRPC/native 依赖尚未形成可重复构建与实机证据 | 每个 RFEM exact build variant 独立解析、冻结、构建并实机 smoke；失败的 build 标为不支持，不切换其他运行方案 |
+| P0 | “全部用最新版本”与官方 `dlubal-mcp==1.0.14` 的 `fastmcp<3` 约束冲突 | 官方最新源码仍是唯一 RFEM 实现基线；只在有测试证明的 framework-facing 边界适配 FastMCP 4/MCP 2，不继承其旧 framework 约束 |
+| P1 | 官方允许 API key value 或明文 `config.ini`，但产品尚无确定的用户输入、存储与进程传递闭环 | 只接受插件页手动输入；Tauri 使用 Windows Credential Manager，匿名 pipe 传 Provider；managed mode 禁止 INI/`.env` fallback |
+| P1 | catalog、artifact、Host、Agent、配置和能力预览缺少完整版本协商 | 增加 schema/contract version、未知主版本 fail closed、构建生成 fingerprint 和单一 typed source |
+| P1/P3 | 安装校验只覆盖首次解包，更新、回滚、密钥轮换和磁盘回收不够完整 | 增加启动前防篡改、签名信任链、`updateReady` 激活、last-known-good、配置兼容和 GC 规则 |
+| P2 | skill 是高信任 instruction resource，只有路径校验仍不够 | 增加内容预览、来源、文本限制、digest 变更后重新启用和提示注入边界 |
+
+P0 是 **NO-GO Gate**：精确 RFEM compatibility、同一私有 runtime 的 dependency resolution/打包、真实 Agent → MCP Provider discovery/call 和 Provider → RFEM gRPC smoke 任一未通过，就不发布对应 artifact variant。所需使用与重分发授权已由产品负责人确认，不再作为本 Spec 的阻断项。
 
 ## 2. 当前项目已经有什么
 
@@ -70,7 +91,7 @@ OpenDesign 左侧在“新对话”下面增加“插件”。用户进入插件
 | Desktop Host  | Tauri 2.11.2、Rust、Tokio、serde、Windows process tree 管理                                                                          | [Cargo.toml](../../../apps/desktop/src-tauri/Cargo.toml)、[Cargo.lock](../../../apps/desktop/src-tauri/Cargo.lock)                                             |
 | Business API  | 独立 Python/FastAPI/Alembic/PostgreSQL deployable unit；当前拥有 Project/WorkspaceBinding/FolderIntent                               | [API 架构](../../../apps/backend/api-server/docs/architecture.md)                                                                                              |
 | Agent Server  | Python 3.12.10、Deep Agents 0.6.12、LangChain 1.4.0、LangGraph 1.2.11、LangGraph CLI 0.4.31；仍安装旧 `langchain-mcp-adapters` 0.3.2 | [Agent pyproject](../../../apps/backend/agent-server/pyproject.toml)、[Agent lock](../../../apps/backend/agent-server/uv.lock)                                 |
-| RFEM Provider | distribution `dlubal-rfem-mcp` 0.3.0、FastMCP 3.4.4、MCP SDK 1.27.2、Pydantic 2.11.7、`dlubal.api` 2.14.13                           | [Provider pyproject](../../../apps/backend/mcp-providers/dlubal-rfem/pyproject.toml)、[Provider lock](../../../apps/backend/mcp-providers/dlubal-rfem/uv.lock) |
+| 遗留 RFEM Provider | `apps/backend/mcp-providers/dlubal-rfem` 仍锁定旧 MCP dependency line；该信息只用于删除旧 project/lock 引用，不用于设计新 Provider | [Provider pyproject](../../../apps/backend/mcp-providers/dlubal-rfem/pyproject.toml)、[Provider lock](../../../apps/backend/mcp-providers/dlubal-rfem/uv.lock) |
 
 ### 2.2 已有能力与缺口
 
@@ -82,31 +103,56 @@ OpenDesign 左侧在“新对话”下面增加“插件”。用户进入插件
 | Agent lifecycle       | Tauri 固定启动开发态 `uv run langgraph dev`，查询 readiness、显式 retry、退出清理                                                        | 已有技术基础，但不等于插件 lifecycle                                                                    |
 | api-server lifecycle  | Tauri 也已固定启动开发态 api-server；API 当前只拥有 Project/Workspace business vertical                                                  | 可复用生命周期设计经验；首版插件不新增 API route 或数据库表                                             |
 | 插件安装与启停        | 未实现                                                                                                                                   | 新增 Host 管理职责和受管安装目录                                                                        |
-| RFEM 版本检测         | Provider 当前能从注册表/常见安装目录寻找 RFEM 6 executable，但只选择最新路径，未形成精确软件版本与插件 release 的 compatibility contract | 将检测提升为 Tauri 安装前能力；Provider 启动后仍复核实际环境                                            |
-| RFEM MCP endpoint     | `__main__.py` 使用 `http`、`127.0.0.1`、`PORT` 默认 8765、`/mcp`                                                                         | 保留 transport，新增受管端口和连接认证                                                                  |
+| RFEM 版本检测         | 当前没有可作为新插件依据的受信任 exact-build resolver                                                                                     | 依据 Dlubal 官方兼容资料新建 Tauri 安装前检测；Provider 启动后再复核实际环境                              |
+| RFEM MCP endpoint     | 当前没有符合本 Spec 的受管、认证、可版本协商 endpoint                                                                                      | 从官方最新 MCP server source 建立 RFEM-only Streamable HTTP endpoint，再增加受管端口和连接认证           |
+| Dlubal 官方 MCP       | 官方现已发布 `dlubal-mcp==1.0.14`，提供本地 HTTP MCP、bearer auth、operation control、durable execution 与 RFEM typed tools                | 以其已校验 sdist 作为新包唯一源码、行为、文档和测试基线；只排除其他产品并适配 OpenDesign 外层边界         |
 | MCP discovery         | Agent 从 `.mcp.json` 读取 loopback HTTP/SSE entries，由自定义 `RuntimeMCPToolsMiddleware` 调用旧 `MultiServerMCPClient`                  | 整条旧 discovery 路径待删除，不作为 managed 模式兼容层                                                  |
 | 工具审批              | 后端已有 `always_allow`、`ask`、`block`，按 connector/tool 存入 LangGraph Store                                                          | 复用审批 owner；前端审批闭环仍缺失                                                                      |
 | 工具选择              | 当前 `block` 在调用时拦截，不等于从模型可见工具中移除                                                                                    | 需要明确“启用”和“审批”两种语义                                                                          |
 | Agent runtime control | `langgraph.json` 已挂载 Starlette custom app，并有受 runtime/UI principal 保护的 Project routes；MCP 连接与工具管理尚未实现              | 在现有 `control_api` 中增加独立 MCP route，不创建第二个服务，也不让 api-server 或前端获得 runtime token |
 | Graph factory         | 当前 `agent.py` 已导出按访问上下文进入的异步 graph factory，实际 run 才构建 graph，introspection 不打开 Project execution resource       | 作为 MCP tools 与插件 skills 的唯一动态装配入口；不再在 model-call middleware 临时塞入工具              |
-| RFEM 本地适配         | 已有 session、一次性 worker、单飞、deadline、输出限制                                                                                    | 继续由 Provider 拥有，强停后不能声称工程操作回滚                                                        |
+| 遗留 Provider 源码    | 旧目录整体待淘汰；不再评价或继承其中的 session、worker、settings、tool 与 test 实现                                                       | 新包从官方最新 sdist 的 RFEM/shared-core source 与 tests 干净建立                                       |
 | 产品打包              | Tauri `bundle.active=false`，Agent 启动仍依赖源码 cwd 与 uv                                                                              | 插件发布包和完整 Desktop 生产安装器都是缺口                                                             |
 
 关键 source：[Root Layout](../../../apps/desktop/src/app/layout.tsx)、[Sidebar](../../../apps/desktop/src/components/app-sidebar.tsx)、[Next config](../../../apps/desktop/next.config.mjs)、[Tauri config](../../../apps/desktop/src-tauri/tauri.conf.json)、[Tauri launcher](../../../apps/desktop/src-tauri/src/agent_server/launcher.rs)、[Agent graph factory](../../../apps/backend/agent-server/app/agent/agent.py)、[Agent composition](../../../apps/backend/agent-server/app/agent/composition.py)、[旧 MCP config](../../../apps/backend/agent-server/app/agent/params/middleware/runtime/mcp_config.py)、[旧 MCP middleware](../../../apps/backend/agent-server/app/agent/params/middleware/runtime/mcp.py)、[审批 middleware](../../../apps/backend/agent-server/app/agent/params/middleware/approval/middleware.py)。
 
 本次在现有 `.venv` 做了只读 import probe：`langchain==1.4.0` 已包含 `langchain.mcp`，但环境锁定的 `fastmcp==3.4.4` 没有 `fastmcp.client.group`，导入 `MCPAdapter` 会失败。LangChain 1.4.0 的 `mcp` extra 声明 `fastmcp>=4.0.1,<5.0.0`。因此“换 import”不是完整迁移；P0 必须同时替换 Agent 与首包 Provider 的 MCP integration：Agent 删除 `langchain-mcp-adapters` 和 FastMCP 3 约束，Provider 删除 FastMCP 3/MCP SDK 1.x 约束与兼容写法，两边分别生成独立的新 lock。目标中不存在 FastMCP 4 client 对 FastMCP 3 server 的过渡组合。
 
-### 2.3 首包真实工具数量
+### 2.3 遗留包处置与首版完整 RFEM 工具合同
 
-当前 [tools.py](../../../apps/backend/mcp-providers/dlubal-rfem/dlubal_rfem_mcp/tools.py) 注册三个 MCP 工具：
+`apps/backend/mcp-providers/dlubal-rfem` 被定义为整体删除的遗留实现。后续实施不得从该目录复制 Python module、函数、测试、fixture、配置、worker 协议或错误语义；只能用路径/引用清单确认哪些旧文件和跨仓库引用必须删除。新包必须在空 staging 中从实施当日 Dlubal 官方最新稳定 source distribution 建立。
 
-| Native tool name   | 页面用途                          | 首期建议                         |
-| ------------------ | --------------------------------- | -------------------------------- |
-| `health_check`     | 查看 Provider/RFEM 配置与连接诊断 | 可启用，作为首个真实调用         |
-| `inspect_rfem_api` | 查询 RFEM SDK 的类型与 API 参考   | 可启用；不要求执行工程修改       |
-| `run_rfem_script`  | 执行 RFEM Python 脚本             | 展示风险；审批 UI 接通前不可启用 |
+本轮通过 PyPI release metadata 下载并校验了官方 `dlubal_mcp-1.0.14.tar.gz`：上传时间为 `2026-09-07T00:59:25.591905Z`，SHA-256 为 `947fac2c183061a79bdb59ddab053a30aebd8ea7d23702202bf516c42c20b0b7`。这是本稿的官方源码快照；实施开始和每次发布时都要重新解析最新稳定 sdist、验证 registry 提供的 digest，并把实际版本、文件名、digest 和获取时间写入 `UPSTREAM.md`。不得用仓库遗留包反推官方版本或补齐缺失行为。[`dlubal-mcp` 1.0.14](https://pypi.org/project/dlubal-mcp/1.0.14/)
 
-`inspect_rfem_api` 返回的 SDK 方法不能自动当作几百个独立 MCP 工具。“选择 `run_rfem_script`”也不能解释成只允许某几个 RFEM 方法；它当前是广泛的脚本执行入口。若未来需要对象级、方法级授权，应由 Provider 设计实际 typed tools，并单独评审，不能靠前端列表制造权限已经细分的假象。
+该官方 sdist 的 RFEM 注册路径实际包含以下 8 个 MCP 工具；README 只列出其中部分名称，源码中的 `rfem/tools.py`、`rfem/model_operations.py`、`core/product_execution.py` 和 `core/server.py` 才是完整清单依据：
+
+| Native tool name | 必须保留的官方 RFEM 行为 | 首版状态 |
+| ---------------- | ------------------------- | -------- |
+| `health_check` | 返回 server/plugin 版本、RFEM 安装与运行状态、活动工具和认证状态 | 注册、展示、默认启用 |
+| `get_rfem_application_info` | 连接实时 RFEM API 并读取应用版本 | 注册、展示、默认启用 |
+| `inspect_rfem_api` | 从所装精确 SDK 查询字段、类型、枚举、关系和方法签名；RFEM 未运行时仍可使用 | 注册、展示、默认启用 |
+| `write_rfem_model` | 以受限 typed object allowlist 创建新模型；保留输入上限、轴向验证、execution ID 与部分写入语义 | 注册、展示、默认启用；按 Agent 写入策略审批 |
+| `calculate_rfem_model` | 对明确 `model_guid` 的模型执行计算；保留 execution ID、运行中/未知状态和警告语义 | 注册、展示、默认启用；按 Agent 写入策略审批 |
+| `run_rfem_script` | 在受限执行环境中运行官方定义的 RFEM Python 脚本能力；保留对象、AST、single-flight、超时和外部结果未知语义 | 注册、展示、默认启用；按 Agent 脚本策略审批 |
+| `get_rfem_execution` | 按 `execution_id` 读取持久执行状态与有界输出，不重放脚本 | 注册、展示、默认启用 |
+| `read_rfem_results` | 保留五类 allowlisted 结果、筛选/行数上限、单位、模型 fingerprint、result hash 和 fail-closed 状态 | 注册、展示、默认启用 |
+
+“完整复刻”在本 Spec 中是硬性 compatibility contract：首版保留这 8 个工具的原生名称、说明文字、参数 schema、返回 schema、annotations、默认值、限制、错误状态、execution journal、context/model binding、认证、rate limit、operation control、日志脱敏与 RFEM 行为。适配到 FastMCP 4/MCP 2 只替换 framework-facing composition，不得借此删字段、缩短说明、合并工具或改变领域语义。首版不做“三工具最小集”，也不把 `run_rfem_script`、`write_rfem_model` 或 `calculate_rfem_model` 放到后续版本。
+
+官方 `1.0.14` 的通用配置会在 `allow_scripts=false` 时从 server 移除脚本工具；这与本产品的完整首版要求冲突。OpenDesign managed variant 将 `run_rfem_script` 设为固定注册能力，不向 catalog、环境变量或普通配置暴露“从 server 移除脚本工具”的模式。用户仍可在 Agent 工具选择中主动禁用它，Agent policy 仍可审批或阻止一次调用；这两者不改变签名包和 runtime `tools/list` 的完整 8-tool contract。
+
+包内容采用 **官方 shared core 中 RFEM 所必需的部分 + 完整 `rfem/` 能力**。明确排除的只有 RSTAB/RSECTION module、config、session、tools、依赖 extra、自动探测分支和测试 fixture，以及已被现代 Streamable HTTP 取代的旧 FastMCP/SSE compatibility plumbing；这些排除不减少任何 RFEM 工具或 RFEM 领域行为。官方当前没有注册 MCP prompt/resource；若实施开始时的最新官方稳定版增加 RFEM prompt/resource，也必须进入同一 parity inventory，不能遗漏。[`dlubal-mcp`](https://pypi.org/project/dlubal-mcp/)、[Dlubal MCP Server](https://apidocs.dlubal.com/installation_mcp.html)
+
+当前 `1.0.14` 基线的代码内容也必须逐项纳入 parity，而不只是抄出工具名：
+
+| 官方范围 | 首包采用要求 |
+| -------- | ------------ |
+| `core/auth.py`、`config.py`、`logging_config.py`、`operation_control.py`、`product_execution.py`、`rate_limit.py`、`sandbox.py`、`server.py` | 完整保留 RFEM 运行所依赖的认证、配置、日志、操作准入、执行生命周期、限流、脚本约束、健康检查和控制语义；仅按新的 Host contract 与 FastMCP 4 public API 改写边界 |
+| `core/introspection/{index,render,resolve}.py` | 完整保留 exact-build API 索引、解析、渲染、长度限制、失败语义和 `inspect_rfem_api` 输出 contract |
+| `rfem/config.py`、`execution.py`、`model_binding.py`、`model_operations.py`、`results.py`、`session.py`、`state_fingerprint.py`、`tools.py` | 直接以官方文件为 RFEM domain 基线，完整保留配置、执行 journal、模型绑定、写入/计算、结果读取、session、fingerprint/hash 与全部工具注册逻辑 |
+| 官方 RFEM/shared-core 测试 | 直接以官方 `tests/` 中的 `bound_connection`、HTTP auth、introspection、model operations、operation control、RFEM execution/results、runtime version 和 tool permissions 覆盖为测试基线；另加 FastMCP 4、签名 preview parity 与真实 artifact/RFEM 集成测试；遗留本地测试全部删除且不作为 contract evidence |
+
+实现时先把当日最新官方稳定版的 RFEM tool/resource/prompt 清单、上述源码文件、公开 schema/description/annotation 和相应测试固化为机器可比的 `UPSTREAM.md` + parity snapshot。每个目标文件都必须映射到“官方原文件直接采用”“因 FastMCP 4 或 OpenDesign managed Host 边界做的最小改写”“因 RSTAB/RSECTION/旧 transport 明确排除”之一；不允许出现“来自遗留包”“暂不实现”“简化实现”或“默认关闭”。若因现代 framework API 必须改写内部结构，必须用 contract snapshot、官方测试和真实 RFEM 后置条件共同证明行为等价。
 
 ### 2.4 现代依赖基线与“最新可用”规则
 
@@ -117,7 +163,8 @@ OpenDesign 左侧在“新对话”下面增加“插件”。用户进入插件
 | [`langchain`](https://pypi.org/project/langchain/)                 | 1.4.0          | Agent 声明 `langchain[mcp]==1.4.0`；删除独立 adapter                                                                  |
 | [`fastmcp`](https://pypi.org/project/fastmcp/)                     | 4.0.3          | Agent 与每个 Provider 在各自 project 中精确锁定 4.0.3；不得保留 3.x runtime 或 shim                                   |
 | [`mcp`](https://pypi.org/project/mcp/)                             | 2.2.0          | 当前稳定主线；Provider 因直接 import `mcp.types` 而显式声明，Agent 由 `langchain[mcp]`/FastMCP 求解并在 lock 中确认   |
-| [`dlubal.api`](https://pypi.org/project/dlubal.api/)               | 2.15.10        | 仅记录 registry 快照，不是通用安装目标；artifact 必须使用 Dlubal 对目标 RFEM 精确 build 指定并经实机验证的版本        |
+| [`dlubal-mcp`](https://pypi.org/project/dlubal-mcp/)               | 1.0.14         | 新 RFEM Provider 的唯一源码、行为、文档和测试基线；其 metadata 仍约束 `fastmcp>=2.13.0.2,<3`，因此只对 framework-facing composition 做有证据的 FastMCP 4 改写 |
+| [`dlubal.api`](https://pypi.org/project/dlubal.api/)               | 2.15.10        | 仅记录 registry 快照，不是通用安装目标；每个自包含 variant 打入与目标 RFEM exact build 匹配的精确版本              |
 | [`pydantic`](https://pypi.org/project/pydantic/)                   | 2.13.5         | Provider 直接依赖候选；须通过 schema/serialization 回归                                                               |
 | [`pydantic-settings`](https://pypi.org/project/pydantic-settings/) | 2.15.0         | Provider 直接依赖候选；须通过配置源与 secret 回归                                                                     |
 | [`protobuf`](https://pypi.org/project/protobuf/)                   | 7.36.1         | 不能机械采用 7.x；`dlubal.api==2.15.10` 固定的 `grpcio-tools==1.76.0` 要求 `>=6.31.1,<7`，故当前最高可用候选为 6.33.6 |
@@ -131,29 +178,36 @@ OpenDesign 左侧在“新对话”下面增加“插件”。用户进入插件
 
 版本治理固定为：
 
-1. Agent Server 与每个 Provider 继续拥有独立 `pyproject.toml`、`uv.lock` 和环境；即使都使用 FastMCP 4/MCP 2，也不共享 venv、lock 或 cross-project import。
-2. 直接运行时依赖使用精确版本，传递依赖由 `uv.lock` 完整冻结；发布 artifact 只来自 frozen lock，不在用户机器上临时升级。
-3. MCP framework line 对所有第一方 plugin artifact 统一为 FastMCP 4 + MCP SDK 2。不同 RFEM build 只允许按 Dlubal 官方对应关系改变 `dlubal.api` 和由其约束的传递依赖，不能把 FastMCP/MCP 降回旧主线，也不能用一个 `dlubal.api` artifact 覆盖多个未经逐一验证的 RFEM build。
-4. 若最高稳定候选不能通过 resolver 或 Gate，该版本当前就“不属于可用版本”。实现暂停在 NO-GO，记录上游约束与复现证据；不得静默保留 FastMCP 3、MCP SDK 1.x、旧 adapter 或双栈 fallback。
-5. 每次发布与依赖刷新都重新生成 tool schema/metadata preview 并比较 digest，防止依赖升级悄悄改变 Agent 可见 contract。
+1. Agent Server 与每个 OpenDesign-owned Provider 继续拥有独立 `pyproject.toml`、`uv.lock` 和环境；即使都使用 FastMCP 4/MCP 2，也不共享 venv、lock 或 cross-project import。
+2. 直接运行时依赖使用精确版本，传递依赖由 `uv.lock` 完整冻结；发布 artifact 只来自 frozen lock，不在用户机器上临时解析或升级依赖。
+3. MCP framework line 对所有 OpenDesign-owned plugin artifact 统一为 FastMCP 4 + MCP SDK 2。不同 RFEM build 只允许按 Dlubal 官方对应关系改变 `dlubal.api` 与 RFEM adapter，不把 FastMCP/MCP 降回旧主线，也不用一个 artifact 覆盖多个未经逐一验证的 RFEM build。
+4. 官方 `dlubal-mcp` 最新稳定 sdist 是新包的唯一上游源码、行为、文档和测试基线。当前 `1.0.14` 因直接运行在 RFEM Python 环境而约束 FastMCP `<3`、Pydantic `<2.12`；新 RFEM-only Provider 使用自己的自包含 runtime，因此只在有 parity 证据的 framework-facing boundary 替换这些约束，也不把 OpenDesign 产物称为 Dlubal 官方包。
+5. 若最高稳定候选不能通过 resolver 或 Gate，该版本当前就“不属于可用版本”。实现暂停在 NO-GO，记录上游约束与复现证据；不得静默保留仓库 FastMCP 3、MCP SDK 1.x、旧 adapter 或双栈 fallback。
+6. 每次发布与依赖刷新都重新生成 tool schema/metadata preview 并比较 digest，防止依赖升级悄悄改变 Agent 可见 contract。
 
-FastMCP 4 已迁移到 MCP Python SDK 2，并删除 3.x deprecated module shims、server methods 与兼容参数；MCP SDK 2 是支持 `2026-07-28` 及更早协议修订的当前稳定线。因此 Provider 迁移须按 FastMCP 4 的公开 API 重建 MCP-facing composition 和测试，不能继续修补 FastMCP 3 import。域内的 RFEM session、introspection、runner 与 worker 行为可以保留，但必须从新的 MCP adapter boundary 调用。[FastMCP 4 release](https://github.com/PrefectHQ/fastmcp/releases/tag/v4.0.0)、[MCP Python SDK](https://pypi.org/project/mcp/)
+FastMCP 4 已迁移到 MCP Python SDK 2，并删除 3.x deprecated module shims、server methods 与兼容参数；MCP SDK 2 是支持 `2026-07-28` 及更早协议修订的当前稳定线。因此 Provider 须按 FastMCP 4 的公开 API 重建 MCP-facing composition 和测试，不能继续修补 FastMCP 3 import。RFEM domain 仍直接来自同一份官方最新 sdist：session、introspection、sandbox、`core/product_execution.py`、`rfem/execution.py`、SQLite journal、single-flight 和 in-process `threading.Thread` worker 行为都须完整保留。官方实现没有遗留本地包的 `worker.py`、`script_runner.py` 或自定义 worker pipe；新包也不得引入这些实现。[FastMCP 4 release](https://github.com/PrefectHQ/fastmcp/releases/tag/v4.0.0)、[MCP Python SDK](https://pypi.org/project/mcp/)
 
-## 3. 官方组合与方案取舍
+## 3. 官方组合与唯一运行方案
 
-### 3.1 推荐方案
+### 3.1 唯一方案：自包含 RFEM Provider
 
-保留 **Next.js + assistant-ui + Tauri + LangGraph/Deep Agents + FastMCP**，增加一个由 Tauri 拥有的插件管理模块。Agent 从停止维护的独立 `langchain-mcp-adapters` 迁到 LangChain 1.4 内置且仍为 beta 的 `langchain.mcp`；首包 Provider 同步迁到 FastMCP 4 + MCP SDK 2。Plugin 是交付单位，MCP 是工具通信协议；二者各自解决不同问题。[LangChain MCP](https://docs.langchain.com/oss/python/langchain/mcp)、[官方迁移指南](https://docs.langchain.com/oss/python/migrate/langchain-mcp-adapters)
+保留 **Next.js + assistant-ui + Tauri + LangGraph/Deep Agents + FastMCP**，增加一个由 Tauri 拥有的插件管理模块。Agent 从停止维护的独立 `langchain-mcp-adapters` 迁到 LangChain 1.4 内置且仍为 beta 的 `langchain.mcp`；首包以 Dlubal 官方最新 `dlubal-mcp` sdist 为唯一实现起点，裁出完整 RFEM/shared-core 范围，再在可验证边界适配为 OpenDesign-owned FastMCP 4 + MCP SDK 2 Provider。Plugin 是交付单位，MCP 是工具通信协议；二者各自解决不同问题。[LangChain MCP](https://docs.langchain.com/oss/python/langchain/mcp)、[官方迁移指南](https://docs.langchain.com/oss/python/migrate/langchain-mcp-adapters)
 
-| 方案                                                | 优点                                                 | 代价                                                                           | 本稿结论                                     |
-| --------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------ | -------------------------------------------- |
-| Tauri 管理独立发布包；Agent 运行时发现 MCP          | 符合安装/启停体验；Provider 隔离；便于扩展第二个软件 | 需要包构建、安装事务、连接同步                                                 | 推荐                                         |
-| Tauri 调用 uv，安装源码/wheel 和依赖                | 贴近现有 Python 开发方式                             | 终端用户首次安装依赖网络、Python provisioning 和锁文件策略；不能只复制 `.venv` | 作为构建验证失败后的明确替代设计，不静默切换 |
-| 先建设通用 Marketplace、Business API 或 MCP Gateway | 可扩展远程分发和集中治理                             | 大幅扩大当前范围，新增持久服务和权限边界                                       | 首版不采用                                   |
+此前讨论中的方案 C 在本稿中已经成为唯一方案，不再保留多方案选择或 runtime fallback。`dlubal-rfem` 只有一种受支持部署形态：签名的自包含 one-folder，内含私有 Python runtime、FastMCP 4/MCP SDK 2、完整 RFEM-only Provider、匹配目标 RFEM exact build 的 `dlubal.api` 和全部冻结依赖。某个 RFEM build 若不能通过该形态的 resolver、打包或真实 gRPC Gate，就将该 build 标为暂不支持并修复该 variant；不得切换到 RFEM Python、双 Python environment、系统 Python、在线 `pip install` 或旧 FastMCP server。
 
-Tauri 官方支持随应用发布 external binaries，并提到可用 PyInstaller 打包 Python 服务；`externalBin` 是构建时打包机制，**不会自动提供运行时插件下载、升级或卸载**。这里的动态包安装是 OpenDesign 自己的 Host 职责；启动已下载的程序应在 Rust 内校验固定入口，不向 WebView 开放通用 shell。[Tauri sidecar](https://v2.tauri.app/develop/sidecar/)
+Dlubal 官方 unified `dlubal-mcp` 是源码与功能合同的唯一上游，用来同步完整 RFEM 能力、认证、检测、tool schema、错误、结果边界、执行模型和安全修复。OpenDesign 构建从其已校验 source artifact 开始，不从仓库遗留 Provider 开始；只在产物组合阶段排除 RSTAB/RSECTION component 和 unified 多产品启动分支。
 
-PyInstaller one-folder 会把解释器和依赖打包到一个目录，适合作为首包实验方向；必须在目标 Windows 上构建，并验证 Dlubal SDK、gRPC、动态导入和 worker 启动。官网能证明打包机制，不能证明当前 RFEM 包已能打包运行。[PyInstaller 工作方式](https://pyinstaller.org/en/stable/operating-mode.html)
+Tauri 官方支持随应用发布 external binaries，并提到可用 PyInstaller 打包 Python 服务；`externalBin` 是构建时打包机制，**不会自动提供运行时插件下载、升级或卸载**。这里的动态包安装仍是 OpenDesign 自己的 Host 职责；启动已下载的程序应在 Rust 内校验固定入口，不向 WebView 开放通用 shell。[Tauri sidecar](https://v2.tauri.app/develop/sidecar/)
+
+唯一运行链路如下。它由现有 Tauri Rust Host 管理，不增加第二个 Rust 服务，也不需要 FastAPI：
+
+```text
+Agent → HTTP MCP → 自包含 RFEM Provider（FastMCP 4 + 精确 dlubal.api）→ RFEM gRPC
+```
+
+Tauri 先识别本机 RFEM exact build，再下载已预构建且签名的对应 variant。该目录自带私有 Python runtime、FastMCP 4/MCP 2、完整 RFEM-only Provider 与精确匹配的 `dlubal.api`；Tauri 只启动其固定入口，Agent 只连接一个 loopback MCP endpoint，Provider 再直接连接 RFEM 的 gRPC 端口。用户机器不运行 `pip install`，不要求系统/RFEM Python，也不修改 `Program Files`。`run_rfem_script` 按官方最新实现由 Provider 进程内的 durable worker thread 执行，并使用 SQLite journal、OS worker lock、120 秒 HTTP wait 与 `running/unknown` 状态；它不是第二个进程，也没有第二个端口或私有 pipe protocol。
+
+Dlubal 官方 Python Client 文档明确支持在普通 Python virtual environment 中安装 `dlubal.api`，并要求 client version 与 RFEM version 对应；这为唯一方案提供了官方可行性基础。每个 exact build 仍须验证 dependency resolution、Python architecture、gRPC/protobuf、打包后的动态依赖和真实 RFEM 调用。[Dlubal Python Client](https://apidocs.dlubal.com/installation_python.html)、[Dlubal MCP Server](https://apidocs.dlubal.com/installation_mcp.html)、[Tauri sidecar](https://v2.tauri.app/develop/sidecar/)、[PyInstaller 工作方式](https://pyinstaller.org/en/stable/operating-mode.html)
 
 ### 3.2 可以借鉴 Codex 的部分
 
@@ -161,15 +215,15 @@ Codex 官方把 plugin 作为可安装的能力包；一个包可组合 skills�
 
 官方公开文档描述的是产品合同与包结构，没有公开 Codex Desktop 内部如何监督每一种本地 MCP 进程。因此本文只把已经公开的行为作为参考，不推断其内部使用了哪个进程管理器。OpenDesign 首版借鉴包身份、版本、展示信息、安装状态、MCP connection 和工具策略的分离；不会读取 Codex 插件缓存，也不宣称兼容 Codex 包格式。
 
-本机已安装的 Superpowers 也说明“插件”不等同于“MCP 进程”：它的 `.codex-plugin/plugin.json` 声明名称、版本、展示信息和 `skills` 目录，包含 assets，当前 `hooks` 为空，也没有 MCP server。OpenDesign 当前可以采用更窄的产品定义——一个工程软件插件至少交付一个 Provider；未来若加入 skills 或其他资源，再扩展 manifest contract，不需要把所有 Codex component 类型一次性复制过来。
+本机已安装的 Superpowers 也说明“插件”不等同于“MCP 进程”：它的 `.codex-plugin/plugin.json` 分开声明 package identity/version、作者与 license、展示信息、能力标签、网站/隐私/条款链接和 `skills` 目录，当前 `hooks` 为空，也没有 MCP server。OpenDesign 应借鉴“交付身份、展示信息、法律/支持信息、component 引用分层”，但使用自己的 typed release contract；一个工程软件插件至少交付一个 Provider，未来有真实需求时再扩展其他 component，不一次性复制 Codex schema。
 
 首包仅打包 MCP Provider 和必要资源。Spec 同时定义未来可选的只读 skills component，但首包 P1 不要求交付 skill；hooks、任意前端代码、跨插件依赖、第三方市场、远程 OAuth connector 仍留到后续有真实需求时扩展。
 
 ### 3.3 Rust 直接管理与 Agent 动态接入
 
-推荐由现有 Tauri Core 增加 Rust `PluginManager`。Frontend 的安装、配置、启动、停止和卸载意图只经过 typed Tauri IPC；Rust 直接处理本机文件、Windows 软件检测、secret、端口和 child process，不再转发给 api-server。
+由现有 Tauri Core 增加 Rust `PluginManager`。Frontend 的安装、配置、启动、停止和卸载意图只经过 typed Tauri IPC；Rust 直接处理本机文件、Windows 软件检测、secret、端口和 child process，不再转发给 api-server。
 
-Provider ready 后，Tauri 仍须告诉 Agent Server“哪个 connector 可以在什么 loopback URL、以哪个 generation 使用”。推荐在当前已经挂载的 LangGraph custom app 中增加一组 **Agent plugin runtime control routes**，无需新增 FastAPI 服务或端口。这只是控制面登记，不代理 MCP 请求：登记完成后，Agent Server 自己用 `MCPAdapter.list_tools()` 发现工具，并由返回的 LangChain tools 直接执行 MCP 调用。FastMCP 4/MCP SDK 2 负责标准协议协商，应用代码不手写 handshake 分支，也不提供旧 server 兼容模式。[LangGraph custom routes](https://docs.langchain.com/langsmith/custom-routes)、[LangChain MCP connections](https://docs.langchain.com/oss/python/langchain/mcp/connections)
+Provider ready 后，Tauri 仍须告诉 Agent Server“哪个 connector 可以在什么 loopback URL、以哪个 generation 使用”。在当前已经挂载的 LangGraph custom app 中增加一组 **Agent plugin runtime control routes**，无需新增 FastAPI 服务或端口。这只是控制面登记，不代理 MCP 请求：登记完成后，Agent Server 自己用 `MCPAdapter.list_tools()` 发现工具，并由返回的 LangChain tools 直接执行 MCP 调用。FastMCP 4/MCP SDK 2 负责标准协议协商，应用代码不手写 handshake 分支，也不提供旧 server 兼容模式。[LangGraph custom routes](https://docs.langchain.com/langsmith/custom-routes)、[LangChain MCP connections](https://docs.langchain.com/oss/python/langchain/mcp/connections)
 
 工具列表、启用选择、approval policy 和已激活 skill 集合由 Agent Server 拥有，因此插件页面使用现有 Agent UI connection 直接访问安全的 Agent UI routes。它们不经 Tauri 转发。最终形成四条窄路径：
 
@@ -180,7 +234,7 @@ Provider ready 后，Tauri 仍须告诉 Agent Server“哪个 connector 可以�
 工具调用：Agent Server ── standard MCP ──> Provider ── Dlubal API ──> RFEM
 ```
 
-`api-server` 不在以上任何路径中。它仍独立处理 Project/Workspace 业务。另一种方案是由 Tauri 原子写入 Agent 私有 MCP config，让 Agent 按 mtime 重载；现有 `.mcp.json` 没有安全的动态 credential、generation、lease 和应用确认语义，本稿不推荐这条路径。让 api-server 监督 Provider 更会把本机路径、进程和 secret 带入 Business API，因此排除。
+`api-server` 不在以上任何路径中。它仍独立处理 Project/Workspace 业务。现有 `.mcp.json`/mtime reload 路径删除，不作为生产或回退入口，因为它没有本设计要求的动态 credential、generation、lease 和应用确认语义。api-server 也不监督 Provider，避免把本机路径、进程和 secret 带入 Business API。
 
 ### 3.4 api-server 什么时候才有角色
 
@@ -197,7 +251,7 @@ Provider ready 后，Tauri 仍须告诉 Agent Server“哪个 connector 可以�
 | Installation       | 本用户本机安装记录                    | 版本、平台、安装状态、当前活动版本           |
 | Connector instance | Agent 识别本地连接的持久身份          | `ci_` 加 32 位十六进制，沿用现有 validator   |
 | Process generation | 某次启动实例                          | 每次启动递增，防止旧事件覆盖新状态           |
-| MCP Provider       | 包内适配工程软件的运行服务            | `dlubal_rfem_mcp`                            |
+| MCP Provider       | 包内适配工程软件的运行服务            | 新建的 RFEM-only `dlubal_rfem_mcp`           |
 | Tool identity      | connector instance + native tool name | 某 RFEM 实例的 `health_check`                |
 
 首版一个 plugin ID 只有一个安装实例和一个活动版本。更新保留 connector instance ID 与显式用户偏好；彻底删除配置再重新安装会生成新身份，不自动继承旧的高风险授权。
@@ -210,7 +264,7 @@ Provider ready 后，Tauri 仍须告诉 Agent Server“哪个 connector 可以�
 | Tauri PluginManager | catalog 信任、软件版本检测、安装文件、操作进度、版本、端口、child process、Host credential、运行连接发布 | 窄 commands/events；认证的 Agent runtime control route            |
 | api-server          | 首版无插件职责；未来可选的组织 catalog、entitlement 与审计业务记录                                       | 独立 Business API；永不进入 Provider lifecycle 或 MCP data path   |
 | Agent Server        | 活动工具 registry、连接可用性视图、工具选择、审批 policy、run/checkpoint/interrupt                       | LangGraph API、Agent UI/runtime routes、标准 MCP                  |
-| Provider            | typed tool schema、软件配置校验、RFEM session、worker、实际 API error                                    | 标准 MCP tools；transport auth                                    |
+| Provider            | 完整官方 RFEM tool contract、软件配置校验、RFEM session、精确 SDK 绑定、官方 durable execution thread/journal、实际 API error | 标准 MCP tools；transport auth                                    |
 | RFEM                | 工程模型、计算和最终工程状态                                                                             | Dlubal 官方 API                                                   |
 
 Tauri 安装记录不保存第二份 run 状态；Agent 不读取 Tauri 的安装数据库；Frontend 不保存权威进程状态；Provider 不读取 LangGraph Store。前端缓存和 release 预览都必须带来源与版本，不能覆盖真实 owner。
@@ -261,24 +315,38 @@ Tauri 对 Agent runtime control route 的调用属于固定 operation adapter，
 
 ### 5.3 详情 Dialog
 
-参考用户图片的双栏组织：顶部图标、名称、说明、版本与主操作；左侧概览、运行条件、文档链接；右侧工具列表和策略。版本区分开 plugin version、检测到的 RFEM exact build、匹配的 artifact variant 与其中锁定的 `dlubal.api`，并展示匹配依据；用户只在存在多个 RFEM 安装时选择目标实例，不能手工选择或覆盖 `dlubal.api`。保留本项目 shadcn/Base UI 的 Dialog、Tabs、Collapsible、Checkbox、Button、Badge、ScrollArea 组合，遵循现有 Design System，不照搬参考图的品牌和低对比度文字。
+参考用户图片的双栏组织：顶部图标、名称、publisher、说明、版本与主操作；左侧概览、运行条件、来源、license、文档/支持/隐私/条款链接；右侧工具列表和策略。版本区分开 plugin version、检测到的 RFEM exact build、匹配的 artifact variant 与该 variant 内置的精确 `dlubal.api`，并展示匹配依据；用户只在存在多个 RFEM 安装时选择目标实例，不能手工选择或覆盖 SDK 版本。外部链接只接受 catalog 中签名的固定 HTTPS allowlist，并通过受限 Tauri opener 打开，不接受任意 scheme、重定向目标或 WebView 注入 URL。保留本项目 shadcn/Base UI 的 Dialog、Tabs、Collapsible、Checkbox、Button、Badge、ScrollArea 组合，遵循现有 Design System，不照搬参考图的品牌和低对比度文字。
 
-右侧每项显示：工具名、Provider description、风险说明、启用开关、审批方式。展开后可查看 input schema；这些数据来自 MCP 返回值。MCP annotations 是 Provider 声明，不是安全证明；缺失或未知 annotations 归为“风险待确认”。
+右侧固定展示官方 RFEM-only 8 工具：工具名、完整 Provider description、风险说明、启用开关、审批方式。展开后可查看完整 input/output schema；这些数据来自 MCP 返回值。安装后 8 工具全部默认启用，用户仍可显式关闭个别工具。MCP annotations 是 Provider 声明，不是安全证明；缺失或未知 annotations 归为“风险待确认”。
 
-只读与写入分组可以作为阅读辅助；`run_rfem_script` 必须显示会执行脚本、可能更改模型。首版“工具预览”指查看能力，不包含让用户在插件页直接执行任意工具的 Playground。
+只读、typed write、calculate 与 script 分组只作为阅读和审批辅助，不改变工具是否注册。`run_rfem_script` 必须显示会执行脚本、可能更改模型；`write_rfem_model` 和 `calculate_rfem_model` 也必须显示真实副作用。首版“工具预览”指查看完整能力，不包含让用户在插件页直接执行任意工具的 Playground。
 
-### 5.4 状态与按钮
+### 5.4 Dlubal API Key 配置
+
+详情页在概览与工具之间提供独立的“Dlubal API Key”配置卡。首版只有**手动输入**：password input、输入期间的显示/隐藏、保存、替换、删除，以及打开 Dlubal 官方 Extranet/API 文档的固定链接。页面不提供“从 Dlubal 配置导入”，Host 也不探测、读取、解析、复制、同步或修改 `%LOCALAPPDATA%\Dlubal\api\config.ini` 及旧 RFEM 安装目录中的 `config.ini`。
+
+Dlubal 官方支持把 API key value 直接传给 `rfem.Application(...)`，也支持按名称从 `config.ini` 读取；同时提供 name + value 时客户端会把值保存到该 INI。OpenDesign managed mode 固定使用官方支持的直接 value 路径，并禁止 INI fallback，从而避免产生第二份明文 secret 或修改其他 Dlubal 客户端共享的配置。官方还说明密钥创建后不会再次显示，且 API 请求可能计入订阅用量，因此页面提供获取/管理密钥链接，但不在保存、打开页面或后台轮询时自动发起 RFEM 请求。[Dlubal Authentication](https://apidocs.dlubal.com/access_control.html)、[Dlubal MCP Server](https://apidocs.dlubal.com/installation_mcp.html)
+
+保存时 Frontend 只在受控 password input 和一次 typed Tauri invocation 中短暂持有明文；成功或失败后都清空组件内值。不得进入 URL、router state、local/session storage、clipboard 默认行为、React query cache、analytics、日志或错误详情。回读 DTO 只包含 `missing / storedUnverified / verified / rejected / restartRequired`、secret revision 和可选 `lastVerifiedAt`，不返回 secret、长度、前后缀或可用于猜测的片段。
+
+“保存密钥”和“验证连接”是两个显式操作。保存只证明 Windows secret store 写入成功，状态为 `storedUnverified`；只有插件运行且 RFEM gRPC 就绪时，用户主动验证才经 Agent 的固定诊断调用 `get_rfem_application_info`。它不得接受任意工具名或参数，也不生成模型可复用 grant。Provider 将结果收敛为认证成功、认证失败或订阅受限、RFEM 未运行、端口/版本错误等安全 category；没有足够证据时不得把统一的 gRPC `UNAUTHENTICATED` 武断显示为“密钥错误”。
+
+### 5.5 状态与按钮
 
 | 用户看到的状态       | 可用操作             | 说明                           |
 | -------------------- | -------------------- | ------------------------------ |
 | 未安装               | 安装、查看发布预览   | 不显示为可在对话中使用         |
 | 下载 / 校验 / 安装中 | 查看进度、取消       | 离开页面不取消安装             |
-| 已安装、未启动       | 配置、启动、卸载     | 完整安装事务已完成             |
+| 已安装、待配置       | 手动添加密钥、卸载   | 没有 Credential Manager 记录时禁止启动 |
+| 已安装、未启动       | 替换/删除密钥、启动、卸载 | 已保存密钥；允许处于未验证状态 |
 | 启动中               | 查看进度             | 禁止重复启动                   |
 | 运行中、等待 Agent   | 停止、重试连接       | 进程已启动，不代表工具已接入   |
 | 已接入、RFEM 未就绪  | 诊断、配置、停止     | MCP 就绪与工程软件连接分开展示 |
 | 已接入、可使用       | 调整工具、停止       | 以 Agent 确认的 revision 为准  |
+| 密钥已更改、待重启   | 停止并重新启动       | 当前 generation 继续使用启动时取得的旧 revision |
+| 有更新、待激活       | 查看差异、激活更新   | 旧 generation 仍运行，不热切换 |
 | 正在停止             | 查看正在进行的调用   | 先停止接纳新调用               |
+| 安装损坏或能力漂移   | 查看诊断、修复/重装  | fail closed，不向 Agent 注册    |
 | 失败                 | 明确原因、重试或修复 | 保留安装、运行、连接各自状态   |
 
 内部至少分开 installation、process、Agent attachment 和 RFEM readiness 四个维度。RFEM 未运行不是“插件安装失败”；Agent 断线也不把完整安装记录变成未安装。
@@ -317,9 +385,12 @@ apps/
 │       │       ├── mod.rs
 │       │       ├── commands.rs            # 窄 IPC adapter
 │       │       ├── types.rs               # Host DTO 权威定义
-│       │       ├── catalog.rs             # 包元数据和信任
+│       │       ├── catalog.rs             # 包元数据与 contract compatibility
+│       │       ├── trust.rs               # 签名、key/revocation 与启动前完整性
 │       │       ├── software_detection.rs  # Windows 软件及版本探测
 │       │       ├── installer.rs           # 安装事务
+│       │       ├── updater.rs             # staged update、activation、rollback 与 GC
+│       │       ├── secrets.rs             # Windows Credential Manager；固定 target 与 revision
 │       │       ├── lifecycle.rs           # 进程/端口/操作状态
 │       │       └── agent_connection.rs    # 固定 Agent runtime HTTP
 │       ├── permissions/                   # 显式 command ACL
@@ -342,32 +413,50 @@ apps/
     │           │   └── skills.py          # 只读 skill mounts
     │           └── params/middleware/
     │               └── approval/          # policy、Store 与 interrupt
-    └── plugins/                           # 独立插件项目集合，从 mcp-providers 迁移
+    └── plugins/                           # 全新建立的独立插件项目集合
         ├── AGENTS.md
         ├── docs/
         └── dlubal-rfem/
             ├── pyproject.toml
             ├── uv.lock
             ├── README.md
+            ├── UPSTREAM.md               # 官方 sdist provenance、逐文件映射与受限 patchset
             ├── .env.example              # 仅源码开发示例
             ├── dlubal_rfem_mcp/
-            │   ├── __main__.py
-            │   ├── server.py
-            │   ├── settings.py
-            │   ├── tools.py
-            │   ├── worker.py
-            │   └── ...
+            │   ├── __init__.py
+            │   ├── __main__.py            # 固定受管入口
+            │   ├── managed_bootstrap.py   # 唯一 OpenDesign Host/FastMCP 4 组合边界
+            │   ├── core/                  # 直接以官方最新 shared core 为基线
+            │   │   ├── auth.py
+            │   │   ├── config.py
+            │   │   ├── logging_config.py
+            │   │   ├── operation_control.py
+            │   │   ├── product_execution.py
+            │   │   ├── rate_limit.py
+            │   │   ├── sandbox.py
+            │   │   ├── server.py
+            │   │   └── introspection/
+            │   └── rfem/                  # 直接以官方最新 rfem/ 为基线
+            │   │   ├── config.py
+            │   │   ├── execution.py
+            │   │   ├── model_binding.py
+            │   │   ├── model_operations.py
+            │   │   ├── results.py
+            │   │   ├── session.py
+            │       ├── state_fingerprint.py
+            │       └── tools.py
+            ├── docs/                      # 官方 RFEM execution/operation-control 文档基线
             ├── skills/                    # 可选；首包 P1 可为空
             ├── scripts/build-plugin.ps1  # 拟新增发布构建
-            ├── packaging/                # 打包配置与必要 hook
+            ├── packaging/                # wheelhouse/runtime、SBOM、签名输入
             └── tests/
 ```
 
-上述文件划分表达职责；`apps/backend` 仍只是组织目录，`api-server`、`agent-server` 和每个 `plugins/<id>` 都是独立 deployable unit，不共享 Python environment、lock 或 runtime state。实施时按实际大小合并，不为每个状态或请求额外创建私有 wrapper。Rust 进程树等纯 Host 能力确需复用时再提取，不能让 RFEM 业务进入 Agent lifecycle 模块。
+上述文件划分表达职责；`apps/backend` 仍只是组织目录，`api-server`、`agent-server` 和每个 `plugins/<id>` 都是独立 deployable unit，不共享 lock、可写 environment 或 runtime state。每个发布 variant 使用自己的 frozen、自包含 runtime，并在其中固定唯一 `dlubal.api`；它不能演变为 Agent/Provider 共用仓库环境，也不读取 RFEM 自带 site-packages 作为隐式 fallback。实施时按实际大小合并，不为每个状态或请求额外创建私有 wrapper。Rust 进程树等纯 Host 能力确需复用时再提取，不能让 RFEM 业务进入 Agent lifecycle 模块。
 
 ### 6.2 保留的名称
 
-源码父目录改为 `plugins`；包 ID 使用 `dlubal-rfem`。现有 Python distribution `dlubal-rfem-mcp`、module `dlubal_rfem_mcp` 和 MCP 原生工具名没有必要随目录一起改。`Provider` 继续作为架构角色使用，避免把协议边界也删掉。
+源码父目录改为 `plugins`；包 ID 使用 `dlubal-rfem`。Python distribution `dlubal-rfem-mcp` 与 module `dlubal_rfem_mcp` 作为 OpenDesign 的 RFEM-only 身份重新创建；名称连续不代表复制遗留源码。RFEM MCP 原生工具名严格来自官方最新 contract。新包不改名为官方的 `dlubal-mcp`，也不声明 `[all]`、RSTAB 或 RSECTION extra；未来其他软件各自使用独立 package ID。`Provider` 继续作为架构角色使用，避免把协议边界也删掉。
 
 用户可见产品、窗口、最终 binary 继续为 OpenDesign，application identifier 保持 `ai.opendesign.desktop`。新增内部字段、Store namespace、事件和环境变量采用职责名称。
 
@@ -386,19 +475,20 @@ apps/
 ├── packages/
 │   └── dlubal-rfem/<plugin-version>/<artifact-variant-id>/
 │       ├── release.json                  # 构建生成的交付描述
-│       ├── runtime/                      # exe + Python/native dependencies
+│       ├── files.json                    # 每个已安装文件的长度与 digest
+│       ├── runtime/                      # 私有 Python、Provider 与该 variant 的精确 dlubal.api
 │       ├── assets/
 │       ├── skills/                       # 可选，只读 instruction resources
 │       ├── tool-preview.json             # 构建生成，非权威运行时 schema
 │       ├── configuration.schema.json     # 从 Provider Settings 生成的配置表单 schema
-│       └── notices/                      # 包内依赖说明
-├── data/<connector-instance-id>/          # 用户非秘密配置
-├── secrets/                              # 仅 Host 解密的用户级加密内容
+│       ├── sbom.spdx.json                # 构建依赖与来源证据
+│       └── notices/                      # license、copyright 与第三方说明
+├── data/<connector-instance-id>/          # 非秘密配置与 opaque credential reference
 ├── logs/<connector-instance-id>/          # 有界、脱敏
 └── staging/<operation-id>/               # 下载/解包事务
 ```
 
-路径以 Tauri path API 为准，不拼接中文用户名或硬编码 `C:\Users`。Agent 不读取安装记录、runtime、secret 或日志；未来只可通过固定 root 下经过 Host 验证的 `skills/` 建立只读 mount。安装目录只允许应用自行管理的目标；卸载不触碰用户 RFEM、工程模型和 Agent thread/checkpoint。
+路径以 Tauri path API 为准，不拼接中文用户名或硬编码 `C:\Users`。RFEM API key 不存在上述文件树，而是位于当前 Windows 用户的 Credential Manager；`data/` 只持有由 Host 生成的 opaque reference 和 revision。Agent 不读取安装记录、runtime、secret 或日志；未来只可通过固定 root 下经过 Host 验证的 `skills/` 建立只读 mount。安装目录只允许应用自行管理的目标；卸载不触碰用户 RFEM、工程模型和 Agent thread/checkpoint。
 
 ### 7.2 元数据与单一事实源
 
@@ -406,19 +496,25 @@ apps/
 
 建议继续由 `pyproject.toml` 的 project name/version/dependencies 拥有 Python 包身份；补充构建后，生成 `release.json` 和 catalog 条目。少量 Desktop 展示/启动信息可放在 project 的 `tool.desktop-plugin` 扩展表，字段在实施前由 Host typed model 定义。**这部分是拟议的应用交付 metadata，不是官方 MCP manifest，也不是已存在的配置。**
 
-交付描述只需要包 ID、plugin 版本、artifact variant ID、平台、最低 Host contract 版本、component 列表、相对可执行入口、固定启动模式、标准 MCP transport/path、可选 skill 相对目录/digest、图标/说明引用，以及结构化的软件 compatibility。一个 plugin release 可以有多个不可变 artifact variant；variant 至少由平台、RFEM 精确 build 集合和 `dlubal.api` 精确版本区分。发布 catalog 持有每个 variant 的下载 URL、字节数、SHA-256 和签名；归档不能用自己内部的 hash 证明自身可信。
+交付描述至少包含包 ID、publisher、plugin 版本、单调 release sequence、artifact variant ID、平台、`manifestSchemaVersion`、Host contract min/max、Agent plugin-runtime contract min/max、`startupEnvelopeVersion`、component 列表、相对可执行入口、固定启动模式、标准 MCP transport/path、`configurationSchemaVersion`、tool catalog digest、官方 source artifact identity、OpenDesign patchset digest、可选 skill 相对目录/digest、图标/说明、文档/支持/license/privacy/terms 引用，以及结构化的软件 compatibility。未知 manifest/startup-envelope 主版本或 contract 区间无交集时 fail closed，不用“尽量解析”启动。一个 plugin release 可以有多个不可变 artifact variant；variant 至少由平台、RFEM 精确 build 集合、`dlubal.api` 精确版本和 Provider source/patchset revision 区分。发布 catalog 持有每个 variant 的固定 HTTPS URL、字节数、文件 manifest digest、SBOM digest 和 publisher signature；归档不能用自己内部的 hash 证明自身可信。
 
-工具参数/返回值、risk annotations 和 RFEM 配置字段由 Provider 的 Pydantic/FastMCP source 产生，不再手工写进 catalog。工具预览通过构建时 `MCPAdapter.list_tools()` 生成，标注版本和生成来源。未安装时显示“发布预览”；运行后用 Agent 发现的真实列表替换；安装但未启动时显示“上次发现”或“发布预览”，不把缓存称为在线状态。
+工具参数/返回值、risk annotations 和 RFEM 配置字段由 Provider 的 Pydantic/FastMCP source 产生，不再手工写进 catalog。工具预览通过构建时 `MCPAdapter.list_tools()` 生成，规范化后计算 `toolCatalogDigest`，标注 artifact、SDK mapping 和生成来源。未安装时显示“发布预览”；运行后显示 Agent 发现的真实列表；安装但未启动时显示“上次发现”或“发布预览”，不把缓存称为在线状态。
 
-`tools/list` 不包含 Provider Settings schema。启动前的配置表单单独读取归档内 `configuration.schema.json`：构建时由 Settings 生成可编辑字段、类型和 secret 标记，剔除真实 secret、机器路径默认值和 Host 保留字段。归档 digest 同时覆盖它；Host 通过受限 DTO 给前端，不开放任意文件读取。启动前只做结构校验，RFEM 配置语义与连接诊断仍由 Provider 完成。
+attachment 时 Agent 必须对 runtime `list_tools` 做相同规范化，并与签名 release 的预期名称、完整 schema、完整 descriptions、annotations 和 digest 比较。P1 采用严格匹配：8 工具中任何缺失、增加或修改均返回 `capabilityDrift`，该 connector 不进入 Agent 可调用 snapshot；不能用降级工具集继续运行。这里仍以 runtime MCP schema 为调用权威，签名 fingerprint 是发布证明，不是第二份手写 schema。官方升级产生新工具时，必须先进入新的完整 RFEM parity inventory、签名 preview 和 release；安装该 release 后新工具同样默认启用。schema/risk 改变可以使既有高风险免审授权失效并重新进入审批，但不能把工具从 catalog 隐藏。
+
+`tools/list` 不包含 Provider Settings schema。启动前的配置表单单独读取归档内 `configuration.schema.json`：构建时由 Settings 生成稳定 field ID、schema version、可编辑字段、类型和 secret 标记，剔除真实 secret、机器路径默认值和 Host 保留字段。归档签名覆盖它；Host 通过受限 DTO 给前端，不开放任意文件读取。启动前只做结构校验，RFEM 配置语义与连接诊断仍由 Provider 完成。
 
 ### 7.3 信任与构建要求
 
-首版 catalog 随 Desktop 构建发布，仅列允许的第一方 ID/版本/平台及固定 HTTPS artifact。用户点击安装只传 ID 与版本，不能传 URL、可执行路径、shell script 或任意参数。若以后允许独立更新 catalog，必须先增加可信签名和版本回退策略。
+首版 catalog 随 Desktop 构建发布，仅列允许的第一方 ID/版本/平台及固定 HTTPS artifact。用户点击安装只传 ID 与版本，不能传 URL、可执行路径、shell script 或任意参数。Tauri binary 内置 publisher trust root；artifact signature 覆盖 canonical metadata、长度、所有文件 digest、variant、release sequence 和 contract version。若以后允许独立更新 catalog，catalog 自身也必须签名，并携带 key ID、签名算法、有效期和撤销信息；密钥轮换必须由当前受信任 root 或新 Desktop 版本建立，不能由下载内容自签授权。
 
-安装过程校验受信任 catalog 的 digest、平台与兼容版本；解包拒绝绝对路径、`..`、符号链接/reparse point 越界、重复覆盖、过大文件和解压体积超限。失败只清理本 operation 的 staging。更新新版本须先完整安装再切 active 指针，不能就地覆盖正在运行的旧文件。版本目录与安装记录不是一次文件系统原子操作：先持久化 operation journal，再发布完整不可变目录，最后原子替换 installation/active 记录；启动恢复按 journal 完成提交或回收孤立目录，拒绝残缺版本启动。
+下载只允许 catalog 固定 origin；重定向默认拒绝，若实现必须重新验证最终 HTTPS origin 且绝不转发 credential。安装过程校验签名、digest、长度、平台、release sequence、contract 与兼容版本；拒绝已撤销版本、无明确人工回退意图的降级和同版本不同内容。解包拒绝绝对路径、`..`、符号链接/reparse point 越界、重复覆盖、过大文件和解压体积超限。失败只清理本 operation 的 staging。更新新版本须先完整安装再切 active 指针，不能就地覆盖正在运行的旧文件。版本目录与安装记录不是一次文件系统原子操作：先持久化 operation journal，再发布完整不可变目录，最后原子替换 installation/active 记录；启动恢复按 journal 完成提交或回收孤立目录，拒绝残缺版本启动。
 
-当前 Provider 没有正式 build-system/console entry；这两项及 release pipeline 须补齐。当前 `script_runner.py` 确实通过 `sys.executable -m dlubal_rfem_mcp.worker` 启动 worker；冻结后必须改成明确的 `--worker` dispatch 或独立 worker executable，不能误启动第二个 MCP server。P0 同时验证 server 和一次性 worker 的启动、正常退出、超时与树回收，不能只验证 MCP discovery。
+每次启动都重新校验 active 目录的 `files.json`、入口、配置 schema、tool preview 和 skill digest；不能把“安装时通过”当作永久可信。文件被改写、丢失或多出未声明 executable 时标记 `installationTampered`，不启动。发布流水线生成可复核 SBOM、license notices、构建 provenance 和 frozen dependency evidence；P1 只接受第一方签名包，不开放第三方 sideload。
+
+当前 Provider 没有正式 build-system/console entry；这两项及 release pipeline 须补齐。目标发布 variant 必须包含固定 Provider 入口、私有 Python runtime、由该 variant lock 决定的全部依赖和唯一精确版本的 `dlubal.api`。构建后在没有系统 Python、没有源码目录、没有 RFEM site-packages 注入的干净 Windows 环境验证启动与 import；随后连接目标 RFEM exact build 验证 gRPC。启动时 Provider 再核对自身 `dlubal.api` distribution/module version、Python architecture 与 manifest，不匹配即 fail closed。WebView 不能提供 interpreter、module 或 executable path。
+
+首包必须完整保留官方最新 `run_rfem_script` 执行模型。当前 `1.0.14` 在 `core/product_execution.py` 中组装脚本工具，在 `rfem/execution.py` 中以 Provider 进程内 `threading.Thread` 运行 durable worker；SQLite journal 在启动 worker 前提交 admission，OS worker lock 防止并发恢复，单次调用最多等待 120 秒，未完成则返回同一 execution ID 的 `running`，断连、cleanup 不确定或进程退出后的未完成记录进入 `unknown`，且不自动重放。新包按这套官方行为实现，不移植遗留本地的一次性 subprocess、`worker.py`、`script_runner.py` 或匿名 worker pipe，也不自行宣称更强的 OS sandbox。Tauri 只监督顶层 Provider 进程；Provider 内部 execution thread、journal、binding、recovery 和 operation control 仍由官方派生代码拥有。[Dlubal MCP RFEM execution lifecycle](https://pypi.org/project/dlubal-mcp/1.0.14/)
 
 ### 7.4 RFEM 版本检测与兼容包选择
 
@@ -430,18 +526,47 @@ apps/
 | `software.product`         | `dlubal-rfem`                                       |
 | `software.major`           | 首版为 `6`                                          |
 | `software.supportedBuilds` | 已验证的 RFEM 精确 build 列表；不能靠字符串范围推断 |
-| `adapter.dlubalApiVersion` | 按上述 build 对应关系在 artifact 内精确锁定的版本   |
-| `hostContractVersion`      | Tauri 安装/启动 contract 版本                       |
-| `mcpProtocol`              | Provider 实际支持的 MCP transport contract          |
+| `adapter.dlubalApiVersion` | 该 artifact 内置且与 RFEM build 匹配的精确 SDK 版本  |
+| `providerSourceRevision`   | 官方 source artifact identity + OpenDesign patchset digest；与该 SDK/build 一起完成实机验证 |
+| `hostContractMin/Max`      | Tauri 安装/启动 contract 兼容区间                    |
+| `agentContractMin/Max`     | Agent plugin-runtime descriptor 兼容区间             |
+| `mcpTransport`             | Provider 实际支持的标准 MCP transport/path           |
 | `artifact`                 | Windows architecture、URL、size、digest、signature  |
 
 Tauri 在安装前执行只读 Windows detector：先读取经批准的 Dlubal 注册表项，再检查已知安装位置和 executable file version；每个候选只返回安全的 product/version/architecture 摘要给 WebView，原始路径留在 Rust。当前 Provider 的 `find_dlubal_exe(...)` 只能寻找 RFEM 6 路径并选择排序靠前项，不能证明精确兼容性，因此不可直接当作安装 resolver。
 
-选择规则固定为：先用本机 RFEM 精确 build 查 `supportedBuilds`，再从命中的 variant 中选择最高稳定 plugin release；`adapter.dlubalApiVersion` 不参加“取全局最新版”的排序，也不作为用户可手填选项。若安装了多个 RFEM 版本，页面让用户选择目标实例并记住其安全 identity；若没有唯一的精确兼容 variant，则停止安装并显示已检测 build 和 catalog 支持列表。不能静默退回“最新包”、在线安装一个不同 `dlubal.api`，或宣称未经真实测试的 build 兼容。安装记录同时固定 plugin version、artifact variant ID、目标 RFEM safe identity 和 `dlubal.api` 版本。Provider 启动后继续复核实际 RFEM/API 状态，防止安装到启动之间软件被升级或移除。
+RFEM 检测不能只信目录名。Tauri 对候选 executable 执行固定的 Windows metadata/签名/version probe，输出受长度限制的安全摘要：product、exact file build、architecture 与 canonical installation identity；probe 不接收用户代码、不读取 API key、不连接 RFEM。`dlubal.api` 版本来自已签名 artifact metadata，并在构建后和每次启动时由 Provider 自检。Host 对 timeout、结果 schema 和 canonical path 再校验，只向 WebView 返回 safe identity。该专用 probe 不等于向前端开放通用 process/shell API。
 
-兼容 artifact 自带其锁定的 Python runtime、`dlubal.api` 和 Provider，不向 RFEM 安装目录执行 `pip install`，也不修改 Dlubal 自带 Python 环境。这样 RFEM 更新、插件回滚和第二个软件插件都保持隔离，卸载 OpenDesign 插件也不会破坏 RFEM。
+选择规则固定为：先用本机 RFEM 精确 build 查 `supportedBuilds`，再从命中的 variant 中选择最高稳定 plugin release；`adapter.dlubalApiVersion` 不参加“取全局最新版”的排序，也不作为用户可手填选项。若安装了多个 RFEM 版本，页面让用户选择目标实例并记住其安全 identity；若没有唯一的精确兼容 variant，则停止安装并显示已检测 build 和 catalog 支持列表。不能静默退回“最新包”、在用户机器在线解析另一个 `dlubal.api`，或宣称未经真实测试的 build 兼容。安装记录同时固定 plugin version、artifact variant ID、目标 RFEM safe identity、内置 SDK 版本、官方 source identity 和 OpenDesign patchset digest。Provider 每次启动和每次建立 RFEM session 时都复核实际 build/API 状态，防止安装到调用之间软件被升级、移除或路径被替换。
 
-首个 artifact 不能因为仓库当前使用 `dlubal.api==2.14.13` 就继续沿用，也不能因为 registry 当前最新是 `2.15.10` 就直接升级。Dlubal 官方安装文档给出的例子是 API package `2.10.7` 对应 RFEM `6.10.0007`，并说明其他 RFEM 版本需要手动选择对应 package；官方 release notes 也会标记需要采取行动的破坏性变化。发布流水线必须先从这些官方资料形成 `RFEM exact build → dlubal.api exact version` 映射，再对每个映射至少执行一组真实 RFEM smoke，最后才允许写入 catalog。若证据最终指向 2.14.13、2.15.10 或其他版本，就锁定该版本；缺任一证据即不发布该 artifact。[Dlubal Scripting Console](https://apidocs.dlubal.com/installation_console.html)、[Dlubal API release notes](https://apidocs.dlubal.com/release_notes.html)
+兼容 artifact 自带私有 Python runtime、从官方最新源码建立的 RFEM-only Provider、精确 `dlubal.api` 和全部 frozen dependencies，不向 RFEM 安装目录或系统 Python 执行 `pip install`，也不读取或修改 Dlubal 自带 Python environment。这样 RFEM 更新、插件回滚和第二个软件插件仍按包隔离，卸载 OpenDesign 插件不会破坏 RFEM。
+
+首个 artifact 不能因为遗留仓库锁定某个 `dlubal.api` 就继续沿用，也不能因为 registry 当前最新版更高就直接升级。Dlubal 官方安装文档给出的例子是 API package `2.10.7` 对应 RFEM `6.10.0007`，并说明其他 RFEM 版本需要选择对应 package；官方 release notes 也会标记需要采取行动的破坏性变化。发布流水线必须先从这些官方资料形成 `RFEM exact build → dlubal.api exact version → Provider source revision → artifact variant` 映射，再对每个映射至少执行一组由自包含 artifact 发起的真实 RFEM smoke，最后才允许写入 catalog。若证据最终指向某一版本，就验证并固定该版本；缺任一证据即不发布该 artifact。[Dlubal Python Client](https://apidocs.dlubal.com/installation_python.html)、[Dlubal API release notes](https://apidocs.dlubal.com/release_notes.html)
+
+### 7.5 Dlubal 上游与源码差异管理
+
+首包已确定为 OpenDesign 自己维护的 RFEM-only Provider；Dlubal 官方最新 `dlubal-mcp` source distribution 是唯一上游源码与功能合同，不是安装时 fallback。每次准备首包 release 时，在空 staging 中取得官方最新稳定 sdist，验证 registry digest，完整采用 RFEM 相关 tool schema、descriptions、annotations、认证、软件检测、API key、错误、结果边界、执行生命周期、官方文档、测试和安全修复。RSTAB/RSECTION source、dependencies/extras、工具名、探测和 fixture 都不进入新包。首包增加 `UPSTREAM.md`，逐项记录“官方原文件直接采用 / 为 FastMCP 4 改写但保持功能等价 / OpenDesign packaging-host adaptation / 因非 RFEM 或旧 transport 明确排除”及理由，并记录 patchset digest。
+
+遗留 `apps/backend/mcp-providers/dlubal-rfem` 不参与 upstream review。实现者不得用它补齐官方 sdist、比较哪一版行为更好、保留其安全加固、移植其测试或把它作为兼容层；对该目录只运行文件/引用搜索，以便在新包通过 Gate 后完整删除。若官方最新源码本身缺少目标能力，先针对官方基线提出可审查的 OpenDesign patch，并用官方合同与新增测试证明，而不是回退到遗留实现。
+
+产品负责人已确认 OpenDesign 对所需 Dlubal 源码参考、使用和 `dlubal.api` 随插件 variant 分发拥有许可。本 Spec 将其作为已满足的产品前提，不再设置许可审计或许可 NO-GO。`UPSTREAM.md`、SBOM 和 notices 仍保留，用于版本追踪、故障定位、依赖更新和按已知条款生成发布材料，而不是重新判断授权是否存在。
+
+upstream review 的输出必须是可执行的 RFEM-only parity matrix：
+
+1. 8 个工具的名称、descriptions、参数/返回 schema、annotations、默认值和 error states 必须逐项一致；构建生成 normalized parity snapshot 与 `toolCatalogDigest`。
+2. `run_rfem_script`、`get_rfem_execution`、typed model operations、model/context binding、operation journal、single-flight、timeout/unknown、sandbox 和部分写入语义完整保留。
+3. `read_rfem_results` 的五类 allowlist、筛选/行数上限、units、model fingerprint/result hash 和 fail-closed 状态完整保留；`inspect_rfem_api` 的 version-exact introspection 也完整保留。
+4. 官方 bearer auth、numeric loopback、API key 分离、rate limit、authenticated control、bounded output 和日志脱敏行为必须保留；Tauri 接管安装/进程 owner 只能改变外层管理入口。
+5. 官方 package 的 FastMCP `<3`、Pydantic `<2.12` 和 legacy SSE plumbing 不进入自包含 Provider runtime；按 FastMCP 4/MCP 2 public API 重写 framework adapter，但不得改变上述 RFEM 合同。
+6. 每次 upstream stable release 都重新从官方 sdist 生成 provenance/parity matrix 和签名 artifact；用户机器不运行 `pip --upgrade`。若最新官方 RFEM 能力未完整采用并通过必要边界改写，该 OpenDesign plugin release 不发布。
+
+### 7.6 更新、配置兼容与磁盘回收
+
+运行旧版本时允许在 staging 下载并验证新版本，但不能切 active pointer；UI 显示 `updateReady`。用户激活更新时依次执行 Agent drain、等待 in-flight、停止旧 generation、重验新包/目标 RFEM、切换 active、启动新 generation、发现并核对工具。任一步在 RFEM 工具调用之前失败，可切回仍与当前 RFEM build 兼容的 last-known-good 并以新 generation 重启；任何已经提交或结果未知的 RFEM 调用都不自动重放。RFEM 已升级导致旧 variant 不兼容时禁止自动回滚。
+
+配置按 connector 保存 `configurationSchemaVersion` 和 field IDs。P1/P3 不执行插件提供的任意 migration script；升级只自动复制 ID、类型、secret 语义均兼容的字段，其他字段进入 `needsConfiguration` 并要求用户确认。旧配置/secret reference 快照保留到 last-known-good 被清理，以支持安全回滚；回读仍不暴露 secret。tool 或 skill digest 变化不由配置迁移自动授权。
+
+安装前预检 artifact、staging 和 last-known-good 所需空间。每个 connector 默认只保留 active 与一个仍兼容的 last-known-good；operation journal 确认没有引用后再回收失败 staging 和更老版本。GC 不删除当前运行版本、待回滚配置、审计中引用的 release identity 或用户数据；磁盘不足只影响新 install/update，不破坏现有可运行版本。
 
 ## 8. 完整运行路径
 
@@ -455,24 +580,26 @@ Tauri 在安装前执行只读 Windows detector：先读取经批准的 Dlubal �
 ### 8.2 安装
 
 1. 用户点击安装；前端只发送 plugin ID、目标软件 safe identity 和 operation request ID，不发送下载 URL、executable path 或 Python package name。
-2. Tauri 重新检测目标 RFEM executable 的 product/version/architecture，以受信任 compatibility catalog 选择唯一 artifact；检测结果变化、无匹配或多义时停止并返回可解释状态。
-3. Host 验证 catalog、平台、磁盘空间，获取该包互斥锁。同一 request 重试返回同一 operation。
+2. Tauri 重新检测目标 RFEM executable 的 product/exact build/architecture 安全摘要，以受信任 compatibility catalog 选择唯一自包含 artifact；检测结果变化、无匹配或多义时停止并返回可解释状态。
+3. Host 验证 catalog signature、release/contract、平台、撤销状态和 active + staging + rollback 所需磁盘空间，获取该包互斥锁。同一 request 重试返回同一 operation。
 4. 下载至 staging，逐步报告已下载字节；总大小未知时显示阶段进度，不伪造百分比。
-5. 校验签名、digest、归档、入口和 manifest 后解包。此阶段不执行安装包提供的任意 post-install script。
+5. 校验签名、release sequence、所有文件 digest、SBOM、归档、固定入口、配置 schema 和 preview 后解包。此阶段不执行安装包提供的任意 post-install/migration script，也不修改 RFEM 安装目录。
 6. 按 journal 提交版本目录和安装记录，生成/恢复 connector instance ID，并记录其目标 RFEM safe identity 与 compatibility evidence；完成后状态为 installed/stopped。
-7. 用户切页或 WebView 刷新不影响 Host operation；重新查询可继续观察。取消在事务提交前回收 staging，提交后返回已安装结果。
+7. 用户切页或 WebView 刷新不影响 Host operation；重新查询可继续观察。取消在事务提交前回收 staging，提交后返回已安装结果。离线时已安装版本仍可启动；首次安装或更新下载失败时保留现有版本，不在后台反复下载。
 
 ### 8.3 配置与启动
 
-1. 详情页显示检测到的 RFEM 版本、所选插件/API adapter 版本、compatibility 依据和配置状态。默认可沿用 Provider 已有的 Dlubal 官方 API key 配置发现；用户填写或覆盖的 key 通过 secret setter 传 Host 加密保存，不在回读 DTO 中返回。
-2. 非秘密配置字段仍由 Provider Settings 派生；Host 只保存并传递，Provider 做语义校验。受管模式禁用安装目录隐式 `.env` 查找，显式提供配置/环境；源码开发模式仍可保留现有 `.env`。
-3. Host 再次验证目标 RFEM 版本仍与已安装 artifact 匹配，创建新的 process generation，为该实例分配或复用已记录端口，并生成仅本次启动使用的 MCP credential。
-4. Host 启动已验证的固定入口，绑定 `127.0.0.1`，放入自有 Windows Job Object，采集有界脱敏日志。
-5. Host 确认自己的 child 仍存活，且通过 Windows 监听端口 owner 等证据确认该 socket 属于自有进程 generation，再把候选连接同步给 Agent。不能仅凭 TCP 可达就向占用者发送 MCP credential；该探测也不等于 MCP ready。
-6. Agent 为该 connector 构造带 generation-scoped bearer auth 的 FastMCP client，通过 `MCPAdapter.list_tools(cache_mode="refresh")` 完成协议协商和真实发现，校验工具身份后原子提交 connector revision。Host 收到确认后页面才显示“已接入”。
-7. 用户点击“检查连接”，插件页面直接调用 Agent UI-scoped diagnostic operation；Agent 再通过标准 MCP 执行固定的 `health_check`。它不经过 Tauri 或 api-server，也不把没有打开 RFEM 当作 MCP transport 失败。`inspect_rfem_api` 等独立能力仍按自身前置条件可用。
+1. 详情页显示检测到的 RFEM 版本、所选插件/API adapter 版本、compatibility 依据和密钥状态。用户只可手动输入 key；Frontend 通过固定 secret setter 交给 Host，Host 写入当前 Windows 用户的 Credential Manager。Host 不读取、导入或回写 Dlubal `config.ini`，回读 DTO 不包含密钥。
+2. 没有 credential record 时状态为 `needsConfiguration`，启动请求直接返回安全的 `credentialMissing`。非秘密配置字段仍由 Provider Settings 派生；Host 只保存并传递，Provider 做语义校验。managed mode 禁用 `.env`、Dlubal `config.ini`、安装目录和 inherited environment 的 API key fallback；源码开发模式仍可保留显式 `.env`。
+3. Host 重新验证 active 目录每个文件、contract、目标 RFEM exact build、内置 Python architecture、`dlubal.api` version 和 RFEM adapter 仍匹配，创建新的 process generation，为该实例分配或复用已记录端口，并生成仅本次启动使用的 MCP credential。
+4. Host 按 connector ID + 固定 secret field ID + secret revision 从 Credential Manager 读取 Dlubal key；target 名称完全由 Rust 构造，WebView 不能传入。读取失败在创建 Provider 前结束启动，不回退到其他 secret source。
+5. Host 启动已验证的固定 Provider 入口，绑定 `127.0.0.1`，放入自有 Windows Job Object，并通过只继承给该 child 的匿名 stdin pipe 写入一次、有长度上限和 protocol version 的启动 envelope。Dlubal key 不进入 command line、长期 environment、临时文件或普通日志；Provider 读完后关闭 pipe，只在本 generation 内存中保留，并使用 `rfem.Application(api_key_value=...)`，不同时提供 `api_key_name`。
+6. Provider 直接从自己的私有 runtime 导入精确 SDK；`run_rfem_script` 复用启动时建立的 RFEM session/config，并按官方最新 `ExecutionManager` 在同一 Provider 进程内启动 durable worker thread。thread 与 Provider 共享本 generation 的内存配置，不存在第二次密钥传递、第二个进程、第二个端口或自定义 worker protocol。
+7. Host 确认自己的 child 仍存活，且通过 Windows 监听端口 owner 等证据确认该 socket 属于自有进程 generation，再把候选连接同步给 Agent。不能仅凭 TCP 可达就向占用者发送 MCP credential；该探测也不等于 MCP ready。
+8. Agent 为该 connector 构造带 generation-scoped bearer auth 的 FastMCP client，通过 `MCPAdapter.list_tools(cache_mode="refresh")` 完成协议协商和真实发现；规范化真实 schema/annotations 并与签名 `toolCatalogDigest` 严格核对后，才原子提交 connector revision。Host 收到确认后页面才显示“已接入”。
+9. 用户点击“检查 MCP”时，Agent 通过标准 MCP 执行固定 `health_check`；用户点击“验证 Dlubal 密钥”时，Agent 执行固定 `get_rfem_application_info`。两者不接受任意工具名或参数、不经过 Tauri/api-server 代理，也不生成模型可复用 grant。RFEM 未运行、密钥认证和 MCP transport 分开展示。
 
-配置有独立 revision。运行中保存配置或 key 后显示“下次启动生效”，只有经过正常停止/启动并确认新的 applied configuration revision 后才视为生效。端口、可执行入口、managed 模式和进程凭据属于 Host 保留字段，用户配置不能覆盖。worker 必须使用与主进程一致的受管 RFEM 配置源。
+配置和 secret 各有独立 revision。运行中替换 key 后显示“重启插件后生效”，当前 generation 继续使用启动时已经取得的旧 revision；删除 key 前必须先 drain/停止 Provider。新 secret revision 在首次认证成功前标记 `storedUnverified`，Host 有界保留前一 revision 供用户显式撤销，成功验证后删除旧 Credential Manager entry。端口、可执行入口、managed 模式和进程凭据属于 Host 保留字段，用户配置不能覆盖。官方 execution thread 只能复用该 Provider generation 已固定的 RFEM 配置和 secret revision。
 
 诊断按钮只支持首包审核过的只读 `health_check`，不能传任意工具名或参数。它经过同一 connector generation、lease、`block`、超时和 in-flight gate；取消“供模型使用”不妨碍用户主动诊断，但 `block` 仍阻止执行。点击按钮只授权本次固定只读诊断，不生成模型可复用的 grant。Agent 不可用时显示无法诊断，不让 Tauri 直接执行 RFEM 工具。
 
@@ -510,21 +637,23 @@ sequenceDiagram
 4. 同一个 factory 将已启用的插件 skill 目录作为只读 backend route，并把虚拟路径加入 `create_deep_agent(skills=...)`。工具与 skill 使用同一 package revision snapshot，但保持不同权限语义。
 5. 模型选中某工具后，Agent 在 `wrap_tool_call`/approval 执行入口再次确认连接 generation、lease、draining、工具启用状态和当前审批限制。
 6. 需要审批时用现有 LangGraph interrupt；前端展示真实工具/参数和选择，经官方 SDK 提交 resume，后端重新检查后调用。
-7. Provider 校验参数，管理 worker/session，调用 RFEM；Agent 和 UI 保留结构化成功/失败结果，工程结果以 RFEM 后置检查为依据。
+7. Provider 校验参数，通过内置精确 SDK 管理 RFEM session；脚本进入官方 `ExecutionManager` 管理的进程内 worker thread，并受 AST、managed application proxy、single-flight、journal 和 operation control 约束。该约束不宣称是针对恶意 Python 的 OS sandbox。Agent 和 UI 保留结构化成功/失败结果，工程结果以 RFEM 后置检查为依据。
 
 当前工作树的 `agent.py` 已经是异步上下文管理 graph factory，`composition.py` 才是唯一 `create_deep_agent` 调用点。新设计沿用这个入口并向 `build_agent_graph` 注入本次 run 的 tools、skill mounts 和执行 gate；删除运行中临时修改 `ModelRequest.tools` 的旧 `RuntimeMCPToolsMiddleware`。每个 run 重新组装 graph 是 LangGraph 官方为动态 MCP catalog 给出的部署模式，不是为每个插件复制一套 agent、state machine 或 assistant-ui runtime。[LangChain MCP connections](https://docs.langchain.com/oss/python/langchain/mcp/connections)
 
 ### 8.5 停止、卸载、退出
 
-正常停止先通知 Agent 将该 connector 标记为 draining：不接纳新的调用，但保留已有 in-flight 计数。generation/最新许可检查和 in-flight 登记必须在同一原子 gate 内完成，调用结束在 finally 释放，防止 drain 插入“检查通过”和真正调用之间。续租不能解除 draining；只有明确的新 generation 启动才能重新接入。等待已有调用结束后，撤销接入，再由 Host 终止自身拥有的 Provider tree。首版可先等待 10 秒；仍忙则保持“等待执行结束”，提供单独的“强制停止”操作，而不是自动把长时 RFEM 调用杀掉。
+正常停止先通知 Agent 将该 connector 标记为 draining：不接纳新的调用，但保留已有 in-flight 计数。generation/最新执行授权检查和 in-flight 登记必须在同一原子 gate 内完成，调用结束在 finally 释放，防止 drain 插入“检查通过”和真正调用之间。续租不能解除 draining；只有明确的新 generation 启动才能重新接入。等待已有调用结束后，撤销接入，再由 Host 终止自身拥有的 Provider tree。首版可先等待 10 秒；仍忙则保持“等待执行结束”，提供单独的“强制停止”操作，而不是自动把长时 RFEM 调用杀掉。
 
-强制停止会回收本应用拥有的 Provider/worker；后端将不确定的调用标为结果未知，不重放写操作。它不承诺关闭 RFEM、取消 RFEM 内部计算、保存模型或撤销之前的修改。Agent 若已断开而无法确认忙闲，页面必须显示“无法确认执行状态”，仅允许明确的强制停止路径。
+强制停止会回收本应用拥有的顶层 Provider process tree；Provider 内的 execution thread 随进程结束。后端将未完成或不确定的调用标为结果未知，不重放写操作。它不承诺关闭 RFEM、取消 RFEM 内部计算、保存模型或撤销之前的修改。Agent 若已断开而无法确认忙闲，页面必须显示“无法确认执行状态”，仅允许明确的强制停止路径。
 
 卸载复用停止流程。默认删除包文件，将安装记录变为 `not_installed` 的最小身份记录，保留 package ID → connector ID、端口和用户配置关联，以便重装恢复偏好；它不是已安装状态。“同时删除配置”是独立选择，删除 Host secret 并经 Agent 接口清理对应偏好，完成后再移除身份记录。Agent 不可用时保留待清理 operation 与身份关联，不能直接删其 Store 文件或宣称已完全清理。始终保留工程模型、线程和审计结果。
 
 正常关闭窗口/退出请求在 Tauri `CloseRequested` / `ExitRequested` 阶段协调：先 draining，有 in-flight 时等待；10 秒后仍忙则保留应用并提供“继续等待 / 强制退出”。只有已完成 drain 或用户选择强制退出后，才回收 Provider tree，再关闭 Agent Server。不能等到 `RunEvent::Exit` 已发生后再请求交互。
 
 OS 强制结束、崩溃等无法等待的情形由 Job Object 和 lease 失效兜底，未确认调用按外部结果未知恢复。下次启动重新检查安装 journal 和实际运行状态，绝不因磁盘保存了 running 就认为进程还活着。
+
+Provider 进程意外退出时，Host 立即停止续租，Agent 撤销该 generation，页面显示 bounded exit category 和 operation/generation ID；官方 journal 中未完成的 execution 下次读取为 `unknown` 并阻止重放。进程内 worker thread 的普通异常由官方 `ExecutionManager` 写成 `failed` 或 `unknown`。首版不自动重启，避免 RFEM 操作结果未知时形成 crash loop 或重复执行；用户查看诊断后显式重试才创建新 generation。未来若增加自动恢复，只能对“尚未开始任何 RFEM 调用且错误明确可重试”的启动阶段设置有限次数/backoff，并另行记录 ADR。
 
 ## 9. Agent Server 接受连接与发现工具
 
@@ -542,12 +671,14 @@ Frontend 不向 Agent 提交端口。Tauri 在确认 child 与监听 socket 同�
 
 | 字段                          | 用途与约束                                                                                                       |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `pluginId` / `packageVersion` | 对应已验证安装包；只作来源与兼容性审计                                                                           |
+| `pluginId` / `packageVersion` / `artifactVariantId` | 对应已验证 active 安装包；只作来源与兼容性审计                                                       |
+| `agentContractVersion`        | 必须落在 release 声明区间；未知主版本 fail closed                                                                |
 | `connectorInstanceId`         | 跨重启稳定的工具 policy 身份，必须匹配受限格式                                                                   |
 | `processGeneration`           | 每次 Provider 启动变化，阻止旧连接和旧审批复用                                                                   |
 | `endpoint`                    | 完整 `http://127.0.0.1:<port>/mcp`；拒绝其他 scheme、非精确 loopback host、userinfo、query、fragment 和任意 path |
 | `credential`                  | 本 generation 的 write-only bearer token；仅进入 Agent 内存 client，不在 GET、日志或 checkpoint 中返回           |
 | `configurationRevision`       | 证明 Provider 当前采用的配置版本                                                                                 |
+| `toolCatalogDigest`           | 签名发布预期值；attachment 时与实际 `list_tools` 规范化结果核对                                                  |
 | `expiresAt` / `hostRevision`  | lease 与 Host 原子 snapshot 顺序                                                                                 |
 | `skillBundles`                | 可选的已验证 skill component ID、版本、digest 和相对目录；不接受 WebView 提交的绝对路径                          |
 
@@ -560,7 +691,7 @@ Agent custom app 将通过验证的 snapshot 原子写入进程内 `PluginRuntim
 1. runtime route 先校验 Host principal、host revision、connector identity、endpoint 和 generation，不连接未知地址。
 2. Agent 为每个 connector 创建独立 `StreamableHttpTransport`/`fastmcp.Client`，设置 bearer auth、`mode="auto"`、`trust_env=False`、受限 timeout 和禁止跨目标重定向。
 3. 多插件通过 `ClientGroup` 获得 `{connector}_{native_tool}` 自动命名空间，并让每个 Provider 保留独立认证、协议协商与连接策略。P0 必须验证一个 connector 发现失败不会清空其他 connector；若一个多成员 group 无法提供该隔离，就用 `AsyncExitStack` 打开多个单成员 group/adapter 后合并结果。
-4. attachment probe 使用 `async with MCPAdapter(...)` 和 `list_tools(cache_mode="refresh")`；成功后才提交 active revision，并为插件页生成脱敏的 discovered-tool descriptor。
+4. attachment probe 使用 `async with MCPAdapter(...)` 和 `list_tools(cache_mode="refresh")`；只有连接成功且 runtime tool fingerprint 与签名 release 一致，才提交 active revision并为插件页生成脱敏的 discovered-tool descriptor。`capabilityDrift` 保留实际/预期 digest 和工具名差异供诊断，但不把完整 schema 或敏感 description 送入普通日志。
 5. 每个真实 run 再从同一 revision 构建 client，并以 `list_tools(cache_mode="use")` 取得可调用的 LangChain tools。缓存 key 至少隔离 connector、process generation、package version 和 auth principal；generation 改变不得命中旧缓存。
 6. factory 按用户启用列表过滤真实 tools，再交给 `create_deep_agent`。不在 prompt、Frontend 或 catalog 复制参数 schema。
 7. `BaseTool` 持有 FastMCP client。OpenDesign 的 factory 是 async context manager，因此首版让 adapter context 覆盖整个 run，使同一 run 的多次调用可复用 session；中断、错误或取消时由 factory teardown 关闭。恢复 interrupt 会形成新 run，并重新发现、重建和复核 generation。
@@ -633,15 +764,15 @@ Host 在 Agent 启动前注入新 host generation 与 runtime API credential。�
 
 工具启用列表由 Agent 的独立职责 namespace 保存，按 connector ID + native tool name 寻址；不写入旧 MCP file 或 Tauri 安装记录。当前 custom route 源码明确没有 graph Store handle，而 `security/auth.py` 当前拒绝所有 UI Store 请求，因此这不是已具备能力。P0 必须验证 LangGraph 官方 Store API 加精确 `@auth.on.store()` namespace 授权，或另一个能取得同一 Server Store 的官方 extension point；不能在 HTTP route 新建一个与 graph 不共享的 `InMemoryStore`。官方能力无法满足时应先停下重审持久化边界，而不是把偏好移到 api-server 或 Tauri。[LangGraph resource authorization](https://docs.langchain.com/langsmith/resource-auth)
 
-默认仅将审核过的首包只读工具选入；写入工具在审批闭环接通后才可选。新发现的未知工具默认关闭，删除的工具移除其可调用资格；新增版本改变 schema/risk 时需要重新确认高风险偏好。空选择就是没有该插件工具可用，不等价于“启用全部”。
+首次成功 attachment 后，官方 RFEM-only 8 工具全部进入 run catalog 并默认选中；不存在只读子集、延迟开放或隐藏写入工具。用户可以在插件页主动关闭个别工具，`block` 也仍可禁止执行，这是用户策略而不是产品裁剪。官方新版本新增 RFEM 工具时，只有在 parity review、签名 preview 和更新安装完成后才进入 catalog，并默认选中；schema/risk 改变时只撤销既有高风险免审授权，工具本身仍保持启用。空选择只可能来自用户明确操作。
 
 选择/审批写入使用 expected revision，冲突返回最新值供重新展示；操作失败回滚前端 optimistic UI。离线时可看缓存但不接受假成功的策略修改。
 
-### 10.4 先补齐审批闭环，再开放脚本工具
+### 10.4 首版同时交付完整工具与审批闭环
 
-凡实际 policy 要求人工审批，都必须在对话中有可用的 interrupt/resume 界面。LangGraph 官方 HITL 路径把 run 暂停并经 resume 继续；本项目要复用现有后端 payload 和官方 SDK，不另造“插件审批事件总线”。[LangChain HITL](https://docs.langchain.com/oss/python/langchain/human-in-the-loop)
+凡实际 policy 要求人工审批，都必须在首版对话中提供可用的 interrupt/resume 界面。LangGraph 官方 HITL 路径把 run 暂停并经 resume 继续；本项目复用现有后端 payload 和官方 SDK，不另造“插件审批事件总线”。[LangChain HITL](https://docs.langchain.com/oss/python/langchain/human-in-the-loop)
 
-首阶段可以按现有 auto 模式的只读规则验证闭环，同时让 `run_rfem_script` 显示“审批功能接通后可启用”。其他模式若需要尚不可用的人工审批，必须明确提示前置条件并阻止该路径；不静默改 mode 或承诺所有模式已可用。第二阶段必须验证暂停、刷新恢复、接受、拒绝、过期审批、插件停止和版本变更，才可称写入工具已接通。不能为了让安装演示顺畅而默认设置 `always_allow`。
+`run_rfem_script`、`write_rfem_model` 和 `calculate_rfem_model` 从首版开始就由 Provider 注册、由 Agent 发现、在插件页默认启用并可被模型选择。若当前运行模式要求审批，调用在执行入口暂停，用户接受后继续；拒绝、过期、刷新恢复、插件停止或 schema/generation 变化都返回明确结果。审批保护调用，不通过删工具、隐藏工具或延迟版本来实现。首版发布 Gate 必须同时证明完整 8 工具 discovery、只读调用、typed write、calculate、script、execution status 和 interrupt/resume；任一缺失都视为整个 RFEM 插件未完成。
 
 ### 10.5 未来 plugin skills 的注册链路
 
@@ -651,15 +782,15 @@ Deep Agents 官方格式也允许 `scripts/`，但 OpenDesign 的第一版 plugi
 
 推荐生命周期如下：
 
-1. package manifest 只声明 skill component ID、相对目录、digest、适用 Agent target，以及可选的 `requiresTools`；manifest 不复制 `SKILL.md` 正文。
-2. Tauri 解包时验证目录 containment、reparse point/symlink escape、文件类型、总文件数/字节数、digest 和每个 `SKILL.md` frontmatter。安装完成只表示资源存在，不修改正在运行的 Agent。
+1. package manifest 只声明 skill component ID、相对目录、digest、适用 Agent target，以及可选的 `requiresTools`；manifest 不复制 `SKILL.md` 正文。P2 仍只接受第一方签名 package。
+2. Tauri 解包时验证目录 containment、reparse point/symlink escape、UTF-8 文本/允许的静态资源类型、单文件与总文件数/字节数、digest 和每个 `SKILL.md` frontmatter；拒绝 executable、动态库、隐藏入口和脚本。安装完成只表示资源存在，不修改正在运行的 Agent。
 3. Tauri 启动 Agent 时通过 child environment 给出唯一受信任 plugin content root；runtime snapshot 仅发布 root 下的相对目录与 digest，不把任意绝对路径或 WebView 输入交给 Agent。
-4. Host registry 只记录 bundle 当前可用；用户启用选择由 Agent Store 的独立 skill-activation namespace 持久化。真实 run 的 graph factory 取“Host 可用 bundle ∩ 当前用户启用 bundle”，再验证 package/generation/digest，并在 `CompositeBackend` 增加只读虚拟 route，例如 `/plugin-skills/dlubal-rfem/<version>/`。
+4. Host registry 只记录 bundle 当前可用；插件页在启用前显示 publisher、package/version、target、所需工具、digest、`SKILL.md` 指令正文和静态资源清单，让用户知道将进入 Agent 上下文的内容。用户启用选择由 Agent Store 的独立 skill-activation namespace 持久化。真实 run 的 graph factory 取“Host 可用 bundle ∩ 当前用户启用 bundle”，再验证 package/generation/digest，并在 `CompositeBackend` 增加只读虚拟 route，例如 `/plugin-skills/dlubal-rfem/<version>/`。
 5. factory 将内建 `/skills/` 与本次激活的虚拟目录一并传给 `create_deep_agent(skills=[...])`。Deep Agents progressive disclosure 负责按需查看 skill；Agent 的 filesystem permissions 继续拒绝对 `/skills/**`、`/plugin-skills/**` 的写入。
-6. skill 名称必须在本次 Agent 中全局唯一；建议使用带 package 前缀的稳定 ID。冲突、frontmatter 无效、digest 变化或越界路径只禁用该 skill component，不影响同包 Provider 或其他插件。
+6. skill 名称必须在本次 Agent 中全局唯一；建议使用带 package 前缀的稳定 ID。冲突、frontmatter 无效或越界路径只禁用该 skill component，不影响同包 Provider 或其他插件。升级后 digest 未变可保留 activation；新增 skill 或内容 digest 改变时默认关闭，用户看过新内容后重新启用。
 7. Deep Agents 的 general-purpose subagent 会继承 main agent skills，但自定义 subagent 不会。manifest 必须声明 target；composition 对 custom subagent 仅传入明确允许的 skill paths，并用测试固定当前 Deep Agents 版本的继承行为。
 
-安装、Provider 启动和 skill 激活是三个状态。纯 skills 插件无需端口或 child process；带 Provider 的 skill 可以声明需要本包 connector 和具体 native tools。其依赖未 attached/未启用时，新 run 不加载该 skill，并在插件页说明缺失条件。skill 内容不能授予工具、改变 approval mode、读取 secret 或覆盖系统/开发者/Agent policy。
+安装、Provider 启动和 skill 激活是三个状态。纯 skills 插件无需端口或 child process；带 Provider 的 skill 可以声明需要本包 connector 和具体 native tools。其依赖未 attached/未启用时，新 run 不加载该 skill，并在插件页说明缺失条件。skill 属于高信任 instruction resource：内容按不可信输入审查，不能授予工具、改变 approval mode、读取 secret、扩大文件/网络范围、要求绕过审批，或覆盖系统/开发者/Agent policy；任何这类文字都不产生权限效果。
 
 禁用或升级 skill 从下一次 run 生效；已经进入当前模型上下文的说明无法中途删除。Provider 停止会立即阻断工具调用，同时让依赖该 Provider 的 skill 不再进入新 run。首包 P1 可以没有 skill；第一个 skill component 应作为独立阶段，用确定性任务证明“安装 → 启用 → 新 run 可发现 → 禁用后新 run 消失”。
 
@@ -672,12 +803,16 @@ Deep Agents 官方格式也允许 `scripts/`，但 OpenDesign 的第一版 plugi
 | 拟议 command                   | 请求语义                     | 返回语义                |
 | ------------------------------ | ---------------------------- | ----------------------- |
 | `list_plugins` / `get_plugin`  | 目录或特定 package ID        | 已脱敏快照与 revision   |
-| `install_plugin`               | ID、固定 version、request ID | 可查询的 operation      |
+| `install_plugin`               | ID、目标软件 safe identity、request ID | Host 选定固定 variant 的可查询 operation |
 | `cancel_plugin_operation`      | operation ID                 | 取消结果或已提交结果    |
 | `start_plugin` / `stop_plugin` | ID；停止区分正常/强制        | operation + 状态        |
+| `activate_plugin_update`       | ID、expected installed revision | drain/切换/回滚 operation |
 | `uninstall_plugin`             | ID、是否删除配置             | operation + 结果        |
 | `get_plugin_operation`         | operation ID                 | 阶段、进度、安全 error  |
-| `set_plugin_config`            | 受限配置输入、secret setter  | 配置状态，不回显 secret |
+| `set_plugin_config`            | schema/config expected revision、非秘密受限字段 | 配置状态 |
+| `set_plugin_secret`            | connector ID、签名 schema 中的固定 secret field ID、secret expected revision、手动输入值 | `storedUnverified`/revision；不回显 secret |
+| `delete_plugin_secret`         | connector ID、固定 field ID、expected revision；要求 Provider 已停止 | 删除结果或 revision conflict |
+| `export_plugin_diagnostics`    | ID、operation/generation 过滤 | 用户选择位置的脱敏诊断包 |
 
 Tauri command 到此为止：它们只管理本机安装、已验证 resource metadata 和进程。诊断、工具列表、skill 启用和审批偏好不通过 Rust proxy，而由 Frontend 使用现有 Agent UI credential 直接调用 Agent-owned route。事件建议命名 `plugin-lifecycle`，包含 ID、generation、revision、operation ID 和安全状态。事件是通知，完整 snapshot 才是恢复依据。
 
@@ -704,15 +839,21 @@ Frontend 使用另一个 UI-scoped contract 读取已发现工具/skills、执�
 
 1. **Host → Agent 管理凭据**：每次 Host 启动生成、只授权窄 runtime routes，经 child environment 注入；UI 不接触，不复用 model key。
 2. **Agent → Provider MCP 凭据**：每个 Provider generation 独立生成，Host 同时给 Provider 和认证的 Agent connection snapshot；在 Agent 内存 client 使用，不入 checkpoint。
-3. **Provider → RFEM API key**：工程软件凭据，沿用 Provider 配置 owner；Host 仅作受管 secret 保管/传递。
+3. **Provider → RFEM API key**：工程软件凭据；只从用户在插件页面手动输入的值建立，Tauri Host 负责受管存储和按 generation 传递，Provider 负责使用与认证错误。
 
 当前 Provider 没有 MCP auth，旧 Agent file source 也拒绝 headers/auth，因此两侧都须实际补齐。建议 Provider 使用 FastMCP token-verification extension，通过 Authorization header 验证 Host 分配的启动凭据；Agent 按官方方式把 bearer auth 配置在每个 `fastmcp.Client` 上。不要放宽为任意 headers、remote URL 或 URL userinfo。[FastMCP Token Verification](https://gofastmcp.com/servers/auth/token-verification)、[LangChain MCP auth](https://docs.langchain.com/oss/python/langchain/mcp/auth)
 
 这属于本机预配置凭据模式，不宣称实现了公开 MCP OAuth 服务。仍需验证 Origin/Host、仅绑定 loopback、拒绝跨站请求；CORS 不能代替认证。[MCP Streamable HTTP](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)
 
-Windows 持久 RFEM secret 建议使用用户级 DPAPI 加密，并限制文件 ACL；不使用 machine-wide 解密范围。进程/管理临时 token 只驻内存。用户修改 key 时不把旧 key 回填输入框；日志、错误和 IPC 回读只提供“已配置”等摘要。[Windows DPAPI](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata)
+Windows 首版使用 Windows Credential Manager，不在 `<appLocalDataDir>` 建立 secret 文件。Rust secret adapter 使用 `keyring-core` 与 Windows 专用 `windows-native-keyring-store`，明确选择当前设备的 `Local` persistence，关闭不需要的 credential search feature，并在 `PluginManager` 内串行化同一 entry 的读写。credential target 由 application identity、opaque connector ID、固定 field ID 和 secret revision 确定，不能来自 WebView、包内脚本或 Provider。普通状态只保存 opaque reference；Credential Manager 读取、写入、删除失败映射为安全 category。[Windows native credential store](https://docs.rs/windows-native-keyring-store/latest/windows_native_keyring_store/)
 
-子进程 environment 按职责构造：Agent 不取得 RFEM key，Provider 不取得 Host 管理凭据，脚本 worker 不取得任何 Host/MCP 管理 token。当前 `script_runner.py` 会把 Provider environment 传给 worker，必须改为仅包含 worker 运行所需的系统环境与 RFEM 配置；同时保持主进程/worker 的配置 revision 一致。Agent MCP client 继续 `trust_env=False`，管理 HTTP 和 MCP 请求不允许凭据随重定向转发到其他地址。
+本阶段不采用 Tauri Stronghold。其官方初始化要求从密码导出 32-byte hash；若不增加用户 master password，就仍需另一个 OS secret store 保存自动解锁材料，形成多余的双层生命周期。未来跨平台时保持内部 `PluginSecretStore` trait，再分别评审 macOS Keychain、Linux Secret Service 或 Stronghold，不改变 Frontend command contract。[Tauri Stronghold](https://v2.tauri.app/plugin/stronghold/)
+
+Managed mode 明确禁止读取或导入 Dlubal `config.ini`，也禁止把手动输入的 key 回写该文件。虽然 Dlubal 官方 MCP 支持 `--api-key`/`--key-name`/INI，并推荐 INI 避免脚本硬编码，但官方 `dlubal.api` 同时支持直接 `api_key_value`；OpenDesign 在官方源码的 managed composition patch 中只启用直接 value 路径，并用 OS credential store 建立单一 owner。官方 `core/config.py` 的 `load_api_key_from_ini` 和 `--key-name` 路径不进入 managed entry；source-development composition 可保留显式 `.env`，但不能被发布包隐式启用。[Dlubal Authentication](https://apidocs.dlubal.com/access_control.html)、[Dlubal MCP Server](https://apidocs.dlubal.com/installation_mcp.html)
+
+Frontend 明文只存在于 password field 与一次 invoke payload；保存完成立即清空。Rust 尽量使用可清零 secret buffer，禁止 `Debug`/`Display`；Python 无法保证所有字符串副本可清零，因此 Provider 必须缩短引用生命周期、关闭 core dump/verbose exception 中的参数表示，并让进程退出成为 generation secret 的最终清理边界。进程/管理临时 token 只驻内存。用户修改 key 时不把旧 key 回填输入框；日志、错误、IPC、Agent snapshot、checkpoint 和诊断包只提供状态与 revision。
+
+子进程 environment 按职责构造：Agent 不取得 RFEM key，Provider 不取得 Host 管理凭据。Tauri 通过 Provider 启动匿名 pipe 交付 key 后关闭 pipe；官方 execution worker 是同进程 thread，只复用已建立的 RFEM session/config，不发生第二次 secret 复制或进程环境继承。Agent MCP client 继续 `trust_env=False`，管理 HTTP 和 MCP 请求不允许凭据随重定向转发到其他地址。
 
 Tauri 需在 `build.rs` 和 permissions/capabilities 中显式限定新增 commands 到主窗口；保留 window permissions，不授权页面执行任意 shell 或任意文件读写。现有项目尚未完成这套自定义 command ACL，不能仅修改 capability JSON 就声称 Rust IPC 已受约束。[Tauri Capabilities](https://v2.tauri.app/security/capabilities/)
 
@@ -723,20 +864,29 @@ Tauri 需在 `build.rs` 和 permissions/capabilities 中显式限定新增 comma
 | 重复点击安装/启动           | 同包串行、请求幂等，返回已有 operation，不生成两个进程     |
 | 下载失败/取消/磁盘满        | 完整安装保持不变，清理本次 staging，可重试                 |
 | 包 hash/平台/协议不兼容     | 安装失败且不执行归档内程序                                 |
+| manifest/Host/Agent contract 不兼容 | 安装或 attachment fail closed，提示需要的产品版本          |
+| active 文件被改写/缺失       | `installationTampered`；不启动，保留诊断并要求修复/重装    |
 | 安装期间页面刷新            | 从 operation snapshot 恢复进度                             |
 | 端口占用                    | 明确 `portInUse`，不接管外部服务                           |
 | child 在 discovery 前退出   | process failure；不能收到迟到结果后变为 ready              |
 | MCP protocol/discovery 超时 | connector attachment failure，与 RFEM domain error 分开    |
+| runtime 工具与发布预览不符   | `capabilityDrift`；不注册任何该 connector 工具              |
 | 一个插件断线                | 撤销该 connector；其他工具继续可用                         |
+| Provider 进程意外退出        | 立即失效 lease；unfinished execution 变为 `unknown`，不自动重启或重放 |
+| execution thread 失败或结果不确定 | 按官方 journal 写入 `failed`/`unknown`；`unknown` 阻止新脚本，待人工核查 RFEM 后恢复 |
 | 一个 skill 包损坏或冲突     | 禁用该 skill component；不执行其中内容，不清空其他能力     |
 | skill 依赖的工具不可用      | 新 run 不加载该 skill，页面显示缺失条件                    |
 | 策略提交响应丢失            | 查询 revision 确认，不盲目重复高风险放权                   |
 | 更新失败                    | 旧版本文件和偏好保持可恢复；不重放旧工程调用               |
+| 新配置 schema 不兼容         | 新版本保持 `needsConfiguration`，旧版本/config 可回滚       |
+| 更新时 RFEM build 已变化     | 不启动新旧不兼容 variant，不自动回滚到错误 SDK mapping      |
 | Agent/Host 重启或电脑睡眠   | 新世代同步、旧 lease 失效，重新确认状态                    |
 | 第二个 OpenDesign 实例      | 用户安装目录锁保证只有一个管理 owner；第二实例不操作其进程 |
 | 强制退出中断 RFEM 调用      | 显示外部结果未知，要求诊断后决定后续操作                   |
 
-UI error 采用 owner/category/retryable/operation ID 等安全字段。Host、Agent、Provider 分别保存自身诊断；不把 traceback、完整 script、environment、token 或私有路径拼进 toast。
+UI error 采用 owner/category/retryable/operation ID 等安全字段。Host、Agent、Provider 分别保存自身诊断；不把 traceback、完整 script、environment、token、模型内容或私有路径拼进 toast。
+
+日志采用按 connector 分区的有界轮转策略，具体单文件大小、文件数和保留期在实现计划中冻结并由测试验证。P1 不自动上传 telemetry。用户主动“导出诊断”时，由 Tauri 生成脱敏归档，只包含 release/contract identity、安全状态、时间线、exit/error category 和已经过 redaction 的日志；不包含 API key、临时 bearer token、RFEM 工程内容、完整脚本、任意环境或原始本机路径。清理日志与卸载包分开，且不删除 Agent thread/checkpoint 中依法保留的执行记录。
 
 ## 13. 涉及的现有文件与迁移工作
 
@@ -751,8 +901,8 @@ UI error 采用 owner/category/retryable/operation ID 等安全字段。Host、A
 | `apps/desktop/tests/e2e/`                                                    | 导航、故障隔离、mock lifecycle、审批呈现；与 native smoke 分开                                                                             |
 | `apps/desktop/src-tauri/src/lib.rs`                                          | 注册 PluginManager；CloseRequested/ExitRequested 协调；退出顺序；Agent ready 后同步                                                        |
 | `apps/desktop/src-tauri/src/agent_server/launcher.rs`                        | 明确 managed 模式和临时凭据传递；不包含插件业务                                                                                            |
-| `apps/desktop/src-tauri/src/plugins/`                                        | catalog、安装事务、状态、进程、端口、HTTP adapter                                                                                          |
-| `apps/desktop/src-tauri/Cargo.toml`、`Cargo.lock`                            | 安装/校验/归档/secret/typed contract 所需依赖，实施时核实兼容性                                                                            |
+| `apps/desktop/src-tauri/src/plugins/`                                        | typed release contract、trust/revocation、安装/更新 journal、状态、进程树、端口、Credential Manager secret adapter、启动匿名 pipe、诊断与 Agent HTTP adapter |
+| `apps/desktop/src-tauri/Cargo.toml`、`Cargo.lock`                            | 安装/校验/归档/typed contract 依赖；Windows 增加经审计的 `keyring-core`、`windows-native-keyring-store` 和 secret-memory 支持并精确锁定       |
 | `apps/desktop/src-tauri/build.rs`、capabilities、permissions                 | 显式注册允许的自定义 command surface                                                                                                       |
 | `apps/desktop/src-tauri/tests/minimal_ipc_surface.rs`                        | 从“仅 Agent lifecycle”改为新批准的职责边界；保留禁止通用进程、业务 schema 和泄密断言                                                       |
 | `apps/backend/agent-server/pyproject.toml`、`uv.lock`                        | 删除 `langchain-mcp-adapters` 与 FastMCP 3；精确锁定 `langchain[mcp]`、FastMCP 4 与 MCP 2 可用组合                                         |
@@ -768,14 +918,18 @@ UI error 采用 owner/category/retryable/operation ID 等安全字段。Host、A
 | `app/agent/params/middleware/approval/`                                      | 解耦旧 registry；读取官方 MCP metadata，接入 run catalog 与最新 execution gate                                                             |
 | `app/agent/params/skills/`、`params/backend/`                                | 支持 factory 提供的额外只读 plugin skill routes；保留内建 skills                                                                           |
 | `apps/backend/agent-server/tests/agent/`、`tests/evals/context_v1/`          | 删除旧 `.mcp.json`/middleware fixtures，改测官方 adapter、graph factory、审批和 skill activation                                           |
-| `apps/backend/mcp-providers/` → `apps/backend/plugins/`                      | 移动父目录、共同说明和首包；保留各自依赖边界                                                                                               |
+| `apps/backend/plugins/`                                                       | 全新建立插件项目父目录和共同说明；每包继续保持独立依赖、lock、环境与测试边界                                                               |
+| `apps/backend/mcp-providers/dlubal-rfem/`                                    | 只作为待删除目录处理；不移动、不复制、不移植其中任何 source/test/config/fixture；新包验收后连同旧 project 文件完整删除                    |
+| `apps/backend/mcp-providers/` 的其余说明与引用                               | 逐项判断是否仍有其他真实 owner；更新全仓引用后删除旧父目录，不把遗留 Provider 规则原样搬入新目录                                           |
 | `apps/backend/api-server/`                                                   | 首版无插件代码、route、migration 或 lifecycle 变更                                                                                         |
-| `dlubal_rfem_mcp/__main__.py`、`server.py`、`tools.py`、`logging_config.py`  | 按 FastMCP 4/MCP 2 公开 API 重建 server composition、tool result/annotation、middleware、auth 与 Streamable HTTP entrypoint；不留 3.x shim |
-| `dlubal_rfem_mcp/settings.py`                                                | 受管端口、generation-scoped MCP token 与显式安全配置源                                                                                     |
-| `dlubal_rfem_mcp/worker.py`、`script_runner.py`                              | 冻结入口、受限 worker environment、进程树回收和外部结果未知语义                                                                            |
-| 首包 `pyproject.toml`、`uv.lock`                                             | 移除 FastMCP 3/MCP 1 约束；精确锁定 FastMCP 4、MCP 2 与最新可用支持依赖；按 RFEM build 精确锁定对应 `dlubal.api`                           |
-| 首包 `tests/test_app.py`、`test_visibility_routes.py` 及新增 integration     | 改用 FastMCP 4/MCP 2 public client/server API，覆盖 in-process 与真实 Streamable HTTP/auth/discovery/call                                  |
-| 首包 packaging、build script、release metadata                               | 每个 RFEM build mapping 可重复构建独立 artifact，生成 dependency evidence、交付 metadata 与预览                                            |
+| 新 `dlubal_rfem_mcp/__init__.py`、`__main__.py`、`managed_bootstrap.py`      | 在空 staging 中新建 RFEM-only 固定入口；`managed_bootstrap.py` 只拥有 Host startup envelope、受管端口、generation-scoped MCP token、RFEM-only/FastMCP 4 composition 与 runtime self-check |
+| 新 `dlubal_rfem_mcp/core/{auth,config,logging_config,operation_control,product_execution,rate_limit,sandbox,server}.py`、`core/introspection/` | 逐文件以已校验官方最新 sdist 的 shared core 为唯一来源；仅按 FastMCP 4/MCP 2 public API 与 managed Host contract 改写必要边界，不留 3.x/SSE shim |
+| 新 `dlubal_rfem_mcp/rfem/{config,execution,model_binding,model_operations,results,session,state_fingerprint,tools}.py` | 逐文件以已校验官方最新 sdist 的 `rfem/` 为唯一来源；8 个工具的名称、完整 schema/description/annotation、默认值、限制、错误、thread/journal 与结果语义保持 parity |
+| 新 `dlubal_rfem_mcp/rfem/session.py` 与 managed composition                  | 只接受 Host 启动 envelope 的直接 `api_key_value`；官方 INI/`--key-name`/环境 fallback 不进入 managed entry；execution thread 复用同一 generation 的 session/config |
+| 首包 `pyproject.toml`、`uv.lock`                                             | 移除 FastMCP 3/MCP 1 约束；精确锁定 FastMCP 4、MCP 2、目标 `dlubal.api` 与该 variant 的最高可用依赖                                        |
+| 首包 tests                                                                   | 从同一官方 sdist 采用全部 RFEM/shared-core tests；不复制遗留本地测试；增加 8-tool parity snapshot、FastMCP 4/MCP 2 in-process 与真实 Streamable HTTP/auth/discovery/call、artifact 与真实 RFEM integration |
+| 首包 packaging、build script、release metadata                               | 每个 RFEM build mapping 可重复构建独立 artifact；生成 schema versions、files manifest、SBOM/notices、provenance、签名和 tool/skill fingerprint |
+| 首包 `UPSTREAM.md` 与 compatibility evidence                                 | 记录官方 sdist 版本/文件名/digest、逐文件 RFEM-only 采用/改写/排除项、patchset digest、RFEM build → SDK → Provider source revision → artifact 与实机 smoke |
 | `scripts/sync-python-environments.ps1`                                       | 更新 Provider 路径；仍每包单独 environment                                                                                                 |
 | `scripts/install-dlubal-pydantic-schema.ps1`                                 | 更新首包路径                                                                                                                               |
 | `scripts/check-docs.ps1`、`scripts/tests/check-docs.ps1`                     | 更新治理目录/必需文档路径与门禁 fixture                                                                                                    |
@@ -792,9 +946,10 @@ Agent 表格中的 `app/agent/...` 均相对 `apps/backend/agent-server/`；Prov
 - Tauri 扩展到受管插件包/Provider lifecycle，并持有 scoped runtime credential；不扩展到 Agent reasoning 或通用 process API。
 - Agent 使用现有官方 custom app 接收 managed plugin snapshot；现有 graph factory 通过 `langchain.mcp` 组装 tools，并以只读 resource mount 装载 skills；不 import Provider/plugin Python package，不引入 Business API。
 - 删除 `.mcp.json` runtime source、`langchain-mcp-adapters` 和 model-call 动态注入 middleware；不保留生产回退开关。
-- Agent 与第一方 Provider 分别锁定当前可用的 FastMCP 4/MCP 2 稳定线；Provider 的 RFEM build 差异只通过精确对应的 `dlubal.api` artifact 表达，不引入 FastMCP 3 双栈或跨主版本兼容例外。
+- RFEM 首包固定为 OpenDesign-owned、RFEM-only Provider；Dlubal 官方最新稳定 `dlubal-mcp` sdist 是唯一 source/behavior/test baseline，遗留本地 Provider 只进入删除清单。Agent 与 Provider 分别锁定当前可用的 FastMCP 4/MCP 2 稳定线，framework patch 必须维持官方 RFEM contract，不引入仓库 FastMCP 3 双栈或跨主版本回退。
+- 首包采用自包含 one-folder：每个 artifact variant 内置私有 Python runtime 与匹配 RFEM exact build 的精确 `dlubal.api`，不依赖系统/RFEM Python，不修改 RFEM 安装目录；授权视为已确认产品前提。
 - api-server 首版继续只拥有 Project/Workspace business vertical，不增加插件表、secret、进程管理或 MCP proxy。
-- 允许最小交付 metadata 和构建生成的预览；工具 schema 仍以 Provider typed source + MCP 为唯一权威。
+- 允许版本化、签名的最小交付 metadata 和构建生成的预览；工具 schema 仍以 Provider typed source + MCP 为唯一权威，runtime fingerprint 必须与发布证明一致。
 - `plugins` 是产品交付组织方式，Provider 是其中的运行角色，独立 Python project 边界保持不变。
 
 对应更新根与各模块 AGENTS、目标架构、当前架构、Desktop/Tauri/Frontend/Provider 架构、`docs/governance.md`、文档地图、setup/testing。实现接通后才按证据更新 status 和 Changelog。本文不会把尚未批准的方案提前写成“已接受目标”或“已实现”。
@@ -802,50 +957,61 @@ Agent 表格中的 `app/agent/...` 均相对 `apps/backend/agent-server/`；Prov
 ### 13.2 目录迁移顺序
 
 1. 记录当前 tracked/untracked 修改；保留用户源码、`.env` 和各自 `.venv`，不清理无关文件。
-2. 接受 ADR、更新规则/架构后，将首包及共同说明迁到 `apps/backend/plugins/`，全仓搜索旧路径并逐处更新真实引用。
-3. 为目标机器上的 RFEM 精确 build 建立 `dlubal.api` 对应证据；没有官方映射与真实 smoke 计划时不开始制作该 artifact。
-4. 在首包独立环境中一次性替换 FastMCP 3/MCP 1 integration：更新 `pyproject.toml`，按 FastMCP 4/MCP 2 public API 重建 MCP-facing 文件与测试，生成新 lock；RFEM domain modules 只做新 boundary 所需适配，不维护旧 server 路径。
-5. 在 Agent 独立环境中启用 `langchain[mcp]`、锁定 FastMCP 4/MCP 2，重建 graph-factory integration，并删除旧 package、source、tests、eval fixture 与 `.mcp.example.json`；同一提交不提供 runtime fallback。
-6. 通过两个真实独立进程完成 Agent → Provider 的认证 Streamable HTTP discovery/call Gate，再构建 RFEM build 专属冻结 artifact 与 preview。
-7. 根据新路径重建每包开发环境，不把旧 `.venv` 当可移动发布物；secret 迁移单独检查且不写入版本控制。
-8. 运行 Provider/Agent/Host 和文档检查；确认没有 cross-project import、旧 adapter/FastMCP 3/MCP 1 引用或重复安装 owner。
-9. 执行 `graphify update .` 更新导航图；图结果不替代 source/test。
+2. 只对遗留 `apps/backend/mcp-providers/dlubal-rfem` 和全仓做路径/引用清单，记录最终必须删除的 source、test、config、lock、fixture、文档链接与脚本入口；不从旧文件提取实现或测试要求。
+3. 在空 staging 中从 PyPI metadata 解析实施当日官方最新稳定 `dlubal-mcp` sdist，验证 registry digest，固化 source identity；从该 artifact 建立逐文件 RFEM/shared-core/test inventory、8-tool parity snapshot 与 RSTAB/RSECTION 排除清单。
+4. 为目标机器上的 RFEM exact build 建立 `dlubal.api`、Provider source revision 与 artifact variant 对应证据；没有官方映射、可重复 resolver/build 和真实 smoke 计划时不制作 artifact。
+5. 接受 ADR、更新规则/架构后，全新建立 `apps/backend/plugins/` 和 `dlubal-rfem/` project；只从已校验官方 staging 引入 RFEM/shared-core/docs/tests，并单独创建可审查的 OpenDesign managed/FastMCP 4 patchset。
+6. 按唯一 RFEM-only 方向，在首包自包含环境中按 FastMCP 4/MCP 2 public API 重建 MCP-facing composition；只排除 RSTAB/RSECTION 与旧 transport，不维护官方 unified 多产品 server，也不加入遗留本地 subprocess worker 路径。
+7. 在 Agent 独立环境中启用 `langchain[mcp]`、锁定 FastMCP 4/MCP 2，重建 graph-factory integration，并删除旧 Agent package、source、tests、eval fixture 与 `.mcp.example.json`；同一提交不提供 runtime fallback。
+8. 通过 Agent 与自包含 Provider 两个真实独立服务进程完成认证 Streamable HTTP discovery/call Gate；规范化后的 `tools/list` 必须与签名的 8-tool parity snapshot完全一致。随后由该 artifact 内置的精确 SDK 在专用、可丢弃 RFEM 测试模型上逐项完成 8 个工具的真实调用和后置条件检查，再构建 RFEM build 专属签名 artifact 与 preview。
+9. 新包全部 Gate 通过后，删除遗留 `apps/backend/mcp-providers/dlubal-rfem` 的 source、tests、project、lock 和环境入口；重新全仓扫描，证明没有 import、路径引用、打包输入或运行 fallback。各包开发环境从新 lock 重建，不移动旧 `.venv`。
+10. 运行 Provider/Agent/Host 和文档检查；确认每个新 Provider 文件都能映射到官方 sdist 或明确的 OpenDesign-specific patch，且无 cross-project import、旧 adapter/FastMCP 3/MCP 1 runtime 引用、重复安装 owner、未签名包或与 variant 声明不一致的 SDK。
+11. 执行 `graphify update .` 更新导航图；图结果不替代 source/test。
 
 ## 14. 交付分期与验收
 
 ### 14.1 分期
 
-| 阶段              | 结果                                                                                                                                    | 阶段门槛                                                                                                                     |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| P0：现代 MCP 基线 | 接受 ADR；Agent 与 Provider 分别升级并冻结 FastMCP 4/MCP 2；删除旧 integration；验证 graph factory、受管认证、RFEM/API 精确映射与冻结包 | 两个独立 lock 可复现；真实 FastMCP 4 Provider 可被 `MCPAdapter` 发现/调用；无 3.x/1.x/旧 adapter fallback；api-server 不参与 |
-| P1：最小插件闭环  | 删除旧 MCP discovery；实现 `/plugins`、匹配安装、配置、启停、工具预览/选择、只读对话调用与卸载                                          | Windows 原生 Tauri 端到端成功；每个 run 通过新 factory 发现工具；全仓无旧 adapter/`.mcp.json` runtime 引用                   |
-| P2：受审查写入    | `run_rfem_script` 审批/恢复、策略限制、elicitation 边界、忙时停止、真实 RFEM 后置验证                                                   | 前后端 interrupt/resume、generation/schema 复核和失败恢复均有证据                                                            |
-| P3：skills 组件   | manifest、验证、只读挂载、启停、依赖条件、top-level/subagent target                                                                     | 确定性测试证明新 run 按 activation 加载，禁用/冲突/损坏 fail closed，skill 不能扩大工具权限                                  |
-| P4：发布与维护    | 完整 Desktop/Agent 打包、签名安装器、插件版本更新/回滚                                                                                  | 干净 Windows 用户环境安装成功，无源码/系统 Python 假设                                                                       |
+| 阶段 | 结果 | 阶段门槛 |
+| ---- | ---- | -------- |
+| P0：官方源码重建、完整 RFEM parity 与现代 MCP Gate | 在空 staging 中校验实施当日官方最新稳定 sdist，以其为唯一 source/behavior/test baseline，覆盖当前基线 8 个工具、全部必需 shared-core/RFEM 内容与官方测试；建立 RFEM build → SDK → Provider source revision → artifact mapping；Agent 和 Provider 升到 FastMCP 4/MCP 2并删除旧 integration | 每个目标文件有官方 provenance 或明确 OpenDesign patch；遗留 Provider 无代码/测试复用；自包含 runtime resolver/build 可复现；无 RSTAB/RSECTION；runtime `tools/list` 与完整签名 snapshot 严格一致；8 个工具通过 contract 测试及目标 RFEM 实机调用；api-server 不参与 |
+| P1：完整首版插件 | `/plugins`、受信任 catalog、签名安装、手动 API key + Credential Manager、显式启停、启动前完整性、8 工具完整预览/默认启用/选择、Agent 调用、写入与脚本审批/恢复、执行状态、忙时停止和卸载 | Windows 原生 Tauri 端到端成功；无 key 时 fail closed；key 不进入 INI/文件/env/命令行/Agent；每个 run 经新 factory 发现全部 8 工具；read/write/calculate/script/execution 均有实机与后置条件证据；interrupt/resume、tamper/capability drift fail closed；无缩减模式、旧 adapter 或 `.mcp.json` runtime 引用 |
+| P2：skills 组件 | 签名 manifest、内容预览、文本/资源验证、只读挂载、启停、digest re-consent、依赖条件、top-level/subagent target | 确定性测试证明新 run 按 activation 加载，禁用/冲突/损坏 fail closed，skill 不能扩大工具权限 |
+| P3：发布与维护 | 完整 Desktop/Agent 打包、远程签名 catalog、key rotation/revocation、插件 staged update/activation/rollback、配置兼容、空间 GC、诊断导出 | 干净 Windows 用户环境安装/更新/回滚成功，无源码/系统 Python 假设，不修改 RFEM 安装，last-known-good 与审计边界正确 |
 
-P1 可在现有开发态 Desktop/Agent 下验证真正的插件发布包安装，但不能据此宣布 OpenDesign 已具备终端用户生产安装能力。P4 是完整产品分发的独立交付门槛。
+P1 可在现有开发态 Desktop/Agent 下验证真正的完整插件发布包安装，但不能据此宣布 OpenDesign 已具备终端用户生产安装能力。P3 是完整产品分发的独立交付门槛。P0/P1 都不允许临时使用工具子集通过 Gate。
 
 ### 14.2 必须覆盖的验收场景
 
-1. `/` 与 `/plugins` 导航、折叠侧边栏、历史和新对话返回、Dialog 键盘焦点、窄屏/明暗主题。
+1. `/` 与 `/plugins` 导航、折叠侧边栏、历史和新对话返回、Dialog 键盘焦点、窄屏/明暗主题；publisher/license/support 与受限外部链接正确展示。
 2. Agent 启动失败时目录/安装/停止仍可用；页面刷新不触发进程启动，也不丢 operation。
-3. 单个/多个/升级后 RFEM 精确 build 检测、`RFEM build → dlubal.api → artifact` 精确选择、无官方对应或无实机证据时拒绝，以及完整归档安装、取消、坏签名/hash、平台不符、磁盘满、解包越界、更新中断和回滚；目录已发布但安装记录未提交时崩溃后可恢复。
-4. 同一包双击启动只产生一个自有进程树；第二个 App 实例不能成为第二管理 owner。
-5. 端口冲突不连到伪造或外部 MCP；重分配后所有消费者使用确认过的新 revision。
-6. 未认证 runtime 写入和未认证 MCP 调用均失败；URL userinfo、非 loopback、任意 command/headers 被拒绝。
-7. 实施当日重新核对官方 stable release；Agent 与 Provider 的直接 MCP 依赖均为当时最新可用版本，任何较低选择都有上游约束、RFEM mapping 和失败 Gate 证据，不采用 pre-release/yanked 版本。
-8. Agent 环境可导入 `langchain.mcp`；旧 package、imports、middleware、file watcher、`.mcp.example.json` 和相应测试/eval fixture 均删除，未保留运行时 fallback。
-9. Provider 环境只解析出 FastMCP 4/MCP SDK 2；FastMCP 3/MCP SDK 1 的 dependency constraint、deprecated import、server path、test fixture 和 compatibility shim 均不存在。
-10. Agent 的 FastMCP 4 client 与首包 FastMCP 4 server 完成真实双进程 Streamable HTTP/auth/discovery/call；协议协商不依赖应用手写 handshake 分支。
-11. 两个测试 Provider 同时接入且同名工具正确 namespaced；其中一个 discovery/call 失败不清空另一个；cache 不跨 generation/principal。
-12. 首包三个真实工具正确展示；离线预览明确来源；禁用工具不会出现在新 run，并在旧 run 下一 call 被拦截。
-13. policy revision 并发冲突、Agent 重启、Host 失联、lease 过期、系统睡眠后恢复。
-14. MCP 运行中但 RFEM 未就绪时状态正确；真实 `health_check`、`inspect_rfem_api` 按各自条件工作。
-15. P2 才运行写入/审批验收：接受、拒绝、刷新恢复、权限收紧、ask 与 auto/manual/skip 的真实组合、旧审批与新 schema 冲突、强停后不重放；drain/call 竞争不会放过新调用。
-16. P3 验证 skill 安装/启用/禁用/升级、只读 mount、名称冲突、损坏 digest、工具依赖、top-level/subagent 不继承，以及当前 run 与新 run 的生效差异。
-17. 卸载不删除 RFEM/工程文件/线程；彻底删除配置清理 scoped secret、Agent 工具偏好和 skill activation。
-18. Tauri exit 清理 owned tree，忙时正常关闭等待用户处理；无明文 secret、script body、traceback 泄露到 IPC、event 或普通 UI；worker environment 不含 Host/MCP token。
-19. 安装、启停、诊断和真实 Agent 工具调用均不访问 api-server plugin route；聊天调用链为 Agent Server → Provider，不经过 Frontend/Tauri/API proxy。
+3. P0 evidence 记录实施当日官方最新稳定 `dlubal-mcp` sdist 的版本、文件名、registry digest、获取时间和逐文件 mapping；新包从空 staging 生成，每个文件都属于官方直接采用或明确的 OpenDesign boundary patch。8 个工具、必需 shared-core/RFEM 内容和对应官方测试没有遗漏；遗留本地 Provider 没有任何 source/test/config/fixture 被复制或用作行为依据；新包不包含 RSTAB/RSECTION，也不存在 unified 多产品 server 或隐式 fallback。
+4. 单个/多个/升级后 RFEM exact build 检测、`RFEM build → dlubal.api → RFEM adapter → artifact variant` 精确选择；SDK module 必须来自已签名的对应 artifact runtime，版本/ABI 不符、无官方对应或无实机证据时拒绝。
+5. 完整归档安装、取消、坏 catalog/artifact 签名、撤销 key/version、hash/长度不符、同版本内容替换、降级、平台/contract 不符、磁盘满、解包越界；目录已发布但安装记录未提交时崩溃后可恢复。
+6. 安装后篡改、缺失、增加 executable 或替换 `dlubal.api` 在每次启动前被发现；SBOM/notices 与实际 artifact 内容一致。
+7. 同一包双击启动只产生一个 Tauri-owned 主 Provider process tree；`run_rfem_script` 使用官方进程内 execution thread 与 journal，不产生第二个 Python process、端口或 worker protocol；第二个 App 实例不能成为第二管理 owner。
+8. Provider 进程意外退出立即撤销 generation，journal 中 unfinished execution 变为 `unknown`；execution thread 的普通失败按官方 contract 记录 `failed`/`unknown`，均不 crash-loop、不重放；显式重试只为可安全重试的启动阶段产生新 generation。
+9. 端口冲突不连到伪造或外部 MCP；重分配后所有消费者使用确认过的新 revision。
+10. 未认证 runtime 写入和未认证 MCP 调用均失败；URL userinfo、非 loopback、任意 command/headers/redirect 被拒绝。
+11. 实施当日重新核对官方 stable release；Agent 与 OpenDesign-owned Provider 的直接 MCP 依赖均为当时最新可用版本，任何较低选择都有 resolver/Gate 证据，不采用 pre-release/yanked 版本；新 Provider 只从该最新官方 `dlubal-mcp` sdist 建立并完成 RFEM behavior/security parity，不继承其旧 framework pin。
+12. Agent 环境可导入 `langchain.mcp`；旧 package、imports、middleware、file watcher、`.mcp.example.json` 和相应测试/eval fixture 均删除，未保留运行时 fallback。
+13. OpenDesign Provider 环境只解析出 FastMCP 4/MCP SDK 2；FastMCP 3/MCP SDK 1 的 constraint、deprecated import、server path、test fixture 和 shim 均不存在。
+14. Agent FastMCP 4 client 与自包含首包 FastMCP 4 server 完成真实双服务进程 Streamable HTTP/auth/discovery/call；Provider 用 artifact 内置的精确 SDK，在专用可丢弃模型上逐项完成 8 个 RFEM 工具的真实调用和后置条件检查。
+15. 两个测试 Provider 同时接入且同名工具正确 namespaced；其中一个 discovery/call 失败不清空另一个；cache 不跨 generation/principal。
+16. runtime tools 与签名 preview 完全一致时才接入；意外新增/删除或 schema/description/annotation 变化产生 `capabilityDrift` 并拒绝整个 connector。官方新增 RFEM 工具只有进入新版完整 parity snapshot、签名发布并由用户安装后才出现，且与其他工具一样默认启用；既有高风险免审授权按 digest 失效。
+17. 首包恰好展示并发现当前官方基线的 8 个 RFEM 工具，名称、完整 schema/description/annotation 与签名 snapshot 一致；离线预览明确来源；用户主动禁用的工具不会出现在新 run，并在旧 run 下一 call 被拦截；`read_rfem_results` 使用官方完整 contract，不采用缩减或替代实现。
+18. policy revision 并发冲突、Agent 重启、Host 失联、lease 过期、系统睡眠后恢复。
+19. MCP 运行中但 RFEM 未就绪、SDK 缺失或 modal/API port 阻塞时状态正确；`health_check`、application info、introspection、读取、写入、计算、脚本和 execution 查询分别按官方前置条件与错误 contract 工作。
+20. staged update 不热切运行 generation；激活按 drain → stop → verify → switch → start → attach，失败只在 RFEM build 仍兼容时回滚；配置 schema 不兼容进入 `needsConfiguration`；GC 保留 active + last-known-good。
+21. P1 同时完成完整写入/审批验收：`write_rfem_model`、`calculate_rfem_model`、`run_rfem_script` 的接受、拒绝、刷新恢复、权限收紧、ask 与 auto/manual/skip 的真实组合、旧审批与新 schema 冲突、强停后不重放；drain/call 竞争不会放过新调用。审批失败只能阻止本次调用，不能让工具从发现结果消失。
+22. P2 验证 skill 来源/正文预览、安装/启用/禁用/升级、只读 mount、非法文件、名称冲突、损坏 digest、内容改变后重新启用、工具依赖、top-level/subagent 继承和当前 run/新 run 差异。
+23. 卸载不删除 RFEM/工程文件/线程；彻底删除配置清理 scoped secret、Agent 工具偏好和 skill activation。
+24. Tauri exit 清理 owned tree，忙时正常关闭等待用户处理；普通 UI、IPC/event、轮转日志和用户导出的诊断包均无 secret、完整 script、模型内容、traceback 或原始本机路径；Provider child environment 不含 RFEM key 或 Host 管理 token，execution thread 不创建额外 environment。
+25. 首次安装/更新离线失败不破坏当前版本；已安装插件离线可启动。安装、启停、诊断和真实 Agent 工具调用均不访问 api-server plugin route；聊天调用链为 Agent Server → Provider，不经过 Frontend/Tauri/API proxy。
+26. 未配置 key 时不能启动；只允许插件页手动提交，任何 Dlubal `config.ini` 均不被打开、解析、导入、修改或删除。保存后 WebView 回读只有状态/revision，刷新和重启不需要重新输入。
+27. Credential Manager 使用 Host 构造的唯一 target 与 `Local` persistence；并发保存、revision conflict、写入失败、凭据缺失、替换、验证成功、验证失败、撤销到前一 revision、停止后删除和卸载保留/清理选择都有确定性测试。
+28. 进程检查证明 Dlubal key 不在 command line、environment、临时文件、普通 stdout/stderr、IPC response、Agent snapshot/checkpoint 或诊断归档；只有 Provider 在启动时从 Tauri 一次性匿名 pipe 接收正确 secret revision，进程内 execution thread 只复用 Provider session，MCP bearer token 与 Dlubal key 不相同。
+29. 页面打开、保存和后台刷新不会发起 Dlubal API 请求；只有用户点击“验证 Dlubal 密钥”才调用固定 `get_rfem_application_info`，并正确区分或保守合并认证失败、订阅受限、RFEM 未运行、端口和版本错误。
 
 ### 14.3 后续实施的验证命令
 
@@ -881,17 +1047,19 @@ uv run --frozen --extra test python -c "from importlib.metadata import version; 
 uv run --frozen --extra test python -m pytest -q
 ```
 
-版本刷新发生在上述 frozen 验证之前：实施者先按 2.4 更新直接依赖并重新生成 lock，保存 resolver/版本证据，再执行本节命令。还须新增包构建/解包后的独立进程测试、FastMCP 4 client ↔ FastMCP 4 首包 server 的认证 MCP integration、双 Provider 隔离、graph factory teardown、plugin skill read-only mount 和真实 Tauri WebView smoke。每个 `dlubal.api` artifact 必须另有对应 RFEM exact build 的实机 smoke；其他 artifact 的成功不能代替。浏览器 E2E 只能证明页面/adapter；`pnpm tauri build --no-bundle` 只能证明 build，不能证明安装器或 RFEM。已有公开资源 fixture 门禁不得用假资源掩盖。
+版本刷新发生在上述 frozen 验证之前：实施者先按 2.4 更新直接依赖并重新生成 lock，保存 resolver/版本证据，再执行本节命令。还须新增签名包构建/解包/篡改/contract negotiation、8-tool parity snapshot、FastMCP 4 client ↔ FastMCP 4 首包 server 的认证 MCP integration、双 Provider 隔离、graph factory teardown、plugin skill read-only mount 和真实 Tauri WebView smoke。每个 `RFEM exact build → dlubal.api → RFEM adapter → artifact variant` mapping 必须另有由自包含 artifact runtime 执行的实机 Gate；其他 mapping 的成功不能代替。该 Gate 要在专用、可丢弃 RFEM 测试模型上逐项调用 `health_check`、`get_rfem_application_info`、`inspect_rfem_api`、`write_rfem_model`、`calculate_rfem_model`、`run_rfem_script`、`get_rfem_execution`、`read_rfem_results`，验证官方 contract 与 RFEM 后置状态，并证明 `dlubal.api` 的实际 import path/version 属于已签名 artifact、与目标 RFEM build 匹配且运行时不依赖系统或 RFEM Python。浏览器 E2E 只能证明页面/adapter；`pnpm tauri build --no-bundle` 只能证明 build，不能证明安装器或 RFEM。已有公开资源 fixture 门禁不得用假资源掩盖。
 
 本 Spec 属文档变更，交付时运行根目录 `pwsh -NoProfile -File scripts/check-docs.ps1`、文档门禁回归和本文 whitespace/链接检查；具体结果在本次交付说明中列出。
 
 ## 15. 后续迭代优先级
 
-本稿已给出可讨论的默认值。下一轮优先收敛四处：
+本稿已给出可讨论的默认值。下一轮应按以下顺序收敛；第一项未通过时，不开始页面和安装器实现：
 
-1. **统一现代 MCP Gate**：在各自独立 lock 中把 Agent 的 `langchain[mcp]` 和 Provider 的 FastMCP 4/MCP 2 同时接通，按 public API 重建两侧 integration，证明 auth、metadata、单/双 Provider、cache、failure isolation 与 teardown，并删除全部旧 runtime discovery 和 3.x/1.x 路径。
-2. **RFEM 版本与发布包验证**：建立 RFEM exact build → `dlubal.api` exact version → artifact 的有证据 compatibility 表，并验证 one-folder 对每个 Dlubal SDK mapping 和 worker 是否成立；若不成立，明确改为受管 Python/uv 的完整依赖安装设计。
-3. **管理边界验证**：在现有 Agent custom app 中验证 plugin runtime snapshot，并确认官方 Store API/授权能否让页面与 graph 使用同一 Store；实施 revision、租约和撤销，不创建第二个 Agent 服务，也不引入 api-server。
-4. **写入与 skills 顺序**：先完成只读 MCP 闭环，再分别交付审批写入和 skill component；任何 skill 都不能把 `run_rfem_script` 或其他工具变成默认授权。
+1. **从官方最新源码干净重建并冻结完整 RFEM parity**：首包确定为 OpenDesign-owned RFEM-only Provider。实施日在空 staging 中下载并校验最新官方稳定 `dlubal-mcp` sdist，仅以该 artifact 冻结全部 RFEM 工具、shared-core/RFEM 源码内容、schema/description/annotation、错误/限制、execution model 和官方测试；当前 `1.0.14` 基线是 8 个工具。遗留本地 Provider 只列入删除清单，许可已确认且不是本项 Gate。
+2. **验证唯一自包含 variant 与现代 MCP**：选一个真实 RFEM exact build，把匹配的 `dlubal.api` 与完整 Provider 锁进同一私有 runtime；在 Agent/Provider 各自独立 lock 中接通 `langchain[mcp]`、FastMCP 4/MCP 2，完成干净机启动、认证、严格 8-tool discovery、全部工具实机调用、failure isolation 与 teardown，并删除旧 runtime discovery 和 3.x/1.x 路径。
+3. **冻结发布与兼容 contract**：定义 manifest/Host/Agent/config schema version、签名与 key/revocation、files/SBOM/notices、完整 tool fingerprint；建立 RFEM exact build → `dlubal.api` exact version → RFEM adapter → artifact variant 的实机 compatibility 表。
+4. **验证管理边界**：在现有 Agent custom app 中验证 plugin runtime snapshot，并确认官方 Store API/授权能否让页面与 graph 使用同一 Store；实施 revision、租约、撤销、异常退出和 staged update，不创建第二个 Agent 服务，也不引入 api-server。
+5. **原子交付完整首版**：同一 P1 完成页面、只允许手动输入的 Dlubal key、Windows Credential Manager、匿名 pipe、安装、启停、全部 8 工具默认启用/选择/调用、写入与脚本 interrupt/resume、execution 查询、忙时停止和卸载；不发布 INI 导入入口、只读版、三工具版或无脚本版。
+6. **再增加 skills component**：P2 才交付经过内容预览和 digest re-consent 的只读 skill resource；skill 不能改变任何工具的启用状态、approval mode 或权限。
 
 本文完成后继续作为活动 Spec 迭代；稳定决策进入 ADR/长期架构，已落地事实进入 status、setup/testing 和模块文档，再按仓库治理淘汰临时记录。

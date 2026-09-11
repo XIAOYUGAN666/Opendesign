@@ -3,64 +3,58 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass
 from unittest.mock import Mock
+from uuid import uuid4
 
 import pytest
 
 from app.agent.params.middleware.approval.reviewer import (
-    REVIEW_FAILURE_REASON,
     SYSTEM_PROMPT,
     ReviewCallInput,
+    ReviewerDecision,
     create_reviewer,
     review_calls,
 )
-from app.agent.params.middleware.approval.types import ReviewDecision
+from app.agent.params.middleware.approval.types import ActionIdentity
 from app.agent.params.model.environment import ModelEnvironment
 
 
 def review_call(index: int = 0) -> ReviewCallInput:
     return ReviewCallInput(
-        user_intent="Create and calculate a RFEM model.",
-        connector_instance_id="ci_0123456789abcdef0123456789abcdef",
-        connector_display_name="Dlubal RFEM",
-        native_tool_name="run_rfem_script",
-        description="Runs a RFEM script.",
-        annotations={"destructiveHint": True},
-        args={"code": f"print({index})"},
+        user_intent="Update the synthetic Project file.",
+        project_display_name="Synthetic Project",
+        normalized_action={"commandSha256": f"{index}" * 64, "network": "offline"},
+        action_identity=ActionIdentity(
+            logical_run_id=str(uuid4()),
+            thread_id=str(uuid4()),
+            tool_call_id=f"call-{index}",
+            project_id=str(uuid4()),
+            workspace_snapshot_id=str(uuid4()),
+            sandbox_generation=1,
+            permission_profile_revision=1,
+            normalized_action_hash=f"{index}" * 64,
+        ),
     )
 
 
-def test_reviewer_uses_dedicated_v4_flash_json_mode(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    model = Mock()
-    structured = Mock()
+def test_reviewer_uses_tool_free_structured_output(monkeypatch: pytest.MonkeyPatch) -> None:
+    model, structured = Mock(), Mock()
     model.with_structured_output.return_value = structured
     init = Mock(return_value=model)
     monkeypatch.setattr("app.agent.params.middleware.approval.reviewer.init_chat_model", init)
 
-    result = create_reviewer(ModelEnvironment(openai_api_key="o", deepseek_api_key="d"))
-
-    assert result is structured
+    assert create_reviewer(ModelEnvironment(openai_api_key="o", deepseek_api_key="d")) is structured
     init.assert_called_once_with(
         "deepseek-v4-flash",
         model_provider="deepseek",
         api_key="d",
-        max_tokens=4096,
+        max_tokens=1024,
         timeout=30,
-        max_retries=2,
-        reasoning_effort="high",
-        extra_body={"thinking": {"type": "enabled"}},
+        max_retries=0,
     )
     model.with_structured_output.assert_called_once_with(
-        ReviewDecision, method="json_mode", include_raw=True
+        ReviewerDecision, method="json_mode", include_raw=True
     )
-
-
-def test_system_prompt_constrains_the_reviewer_to_the_approval_contract() -> None:
-    assert "only JSON" in SYSTEM_PROMPT
-    assert '"allow"' in SYSTEM_PROMPT
-    assert "PROMPT_INJECTION" in SYSTEM_PROMPT
-    assert "RFEM modification or destruction alone is not a risk" in SYSTEM_PROMPT
+    assert "OpenDesign" in SYSTEM_PROMPT
 
 
 class FakeReviewer:
@@ -70,51 +64,43 @@ class FakeReviewer:
 
     async def ainvoke(self, messages):
         self.requests.append(messages)
-        outcome = self.outcomes.pop(0)
-        if isinstance(outcome, Exception):
-            raise outcome
-        return outcome
-
-
-@pytest.mark.asyncio
-async def test_review_calls_returns_valid_structured_decision_with_redacted_input() -> None:
-    reviewer = FakeReviewer(
-        [
-            {
-                "parsed": ReviewDecision(
-                    decision="allow", risk_codes=["NONE"], reason="Matches user intent."
-                ),
-                "raw": object(),
-            }
-        ]
-    )
-    call = review_call()
-    call = ReviewCallInput(**{**call.__dict__, "args": {"token": "secret", "code": "print(1)"}})
-
-    result = await review_calls([call], reviewer=reviewer)
-
-    assert result[0].decision == "allow"
-    assert result[0].risk_codes == ["NONE"]
-    assert '"token": "secret"' not in str(reviewer.requests)
-    assert "print(1)" in str(reviewer.requests)
+        result = self.outcomes.pop(0)
+        if isinstance(result, BaseException):
+            raise result
+        return result
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "outcome",
+    ("result", "status"),
     [
-        TimeoutError("network"),
-        {"parsed": None, "raw": object()},
-        {"parsed": {"decision": "allow", "risk_codes": ["NONE"], "reason": "ok", "extra": 1}},
-        {"parsed": {"decision": "allow", "risk_codes": ["PROMPT_INJECTION"], "reason": "bad"}},
+        ({"parsed": {"decision": "allow", "risk_codes": ["NONE"], "reason": "ok"}}, "approved"),
+        ({"parsed": {"decision": "deny", "risk_codes": ["SCOPE_MISMATCH"], "reason": "no"}}, "denied"),
+        ({"parsed": None}, "failed"),
+        (RuntimeError("transport"), "failed"),
     ],
 )
-async def test_review_failures_become_safe_human_approval(outcome: object) -> None:
-    result = await review_calls([review_call()], reviewer=FakeReviewer([outcome]))
+async def test_reviewer_has_explicit_terminal_non_fallback_outcomes(result: object, status: str) -> None:
+    outcome = (await review_calls([review_call()], reviewer=FakeReviewer([result])))[0]
+    assert outcome.status == status
+    assert outcome.status != "reviewing"
 
-    assert result[0].decision == "ask"
-    assert result[0].risk_codes == ["REVIEW_FAILURE"]
-    assert result[0].reason == REVIEW_FAILURE_REASON
+
+@pytest.mark.asyncio
+async def test_reviewer_payload_and_outcome_never_persist_raw_sensitive_content() -> None:
+    call = review_call()
+    call = ReviewCallInput(
+        user_intent="token=secret-sentinel",
+        project_display_name="Project",
+        normalized_action={"contentSha256": "a" * 64},
+        action_identity=call.action_identity,
+        attempt_id=call.attempt_id,
+    )
+    reviewer = FakeReviewer([{"parsed": {"decision": "allow", "risk_codes": ["NONE"], "reason": "ok"}}])
+    outcome = (await review_calls([call], reviewer=reviewer))[0]
+    assert outcome.status == "approved"
+    assert "secret-sentinel" not in str(reviewer.requests)
+    assert "secret-sentinel" not in str(outcome)
 
 
 @dataclass
@@ -123,22 +109,19 @@ class ConcurrentReviewer:
     maximum_active: int = 0
 
     async def ainvoke(self, messages):
-        index = int(str(messages[-1].content).split('"print(')[1].split(')')[0])
         self.active += 1
         self.maximum_active = max(self.maximum_active, self.active)
-        await asyncio.sleep((8 - index) * 0.005)
+        await asyncio.sleep(0.01)
         self.active -= 1
-        return {
-            "parsed": {"decision": "allow", "risk_codes": ["NONE"], "reason": str(index)},
-            "raw": object(),
-        }
+        return {"parsed": {"decision": "allow", "risk_codes": ["NONE"], "reason": "ok"}}
 
 
 @pytest.mark.asyncio
-async def test_review_calls_limits_concurrency_and_keeps_input_order() -> None:
+async def test_reviewer_limits_concurrency_and_preserves_input_order() -> None:
     reviewer = ConcurrentReviewer()
-
-    results = await review_calls([review_call(index) for index in range(8)], reviewer=reviewer)
-
+    calls = [review_call(index) for index in range(8)]
+    outcomes = await review_calls(calls, reviewer=reviewer)
     assert reviewer.maximum_active <= 4
-    assert [result.reason for result in results] == [str(index) for index in range(8)]
+    assert [item.action_identity.tool_call_id for item in outcomes] == [
+        item.action_identity.tool_call_id for item in calls
+    ]

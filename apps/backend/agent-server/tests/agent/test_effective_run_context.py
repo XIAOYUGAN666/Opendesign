@@ -1,0 +1,171 @@
+from __future__ import annotations
+
+from types import SimpleNamespace
+from uuid import uuid4
+
+import pytest
+
+import app.agent.agent as agent_module
+from app.agent.run_context import EffectiveRunContext, reviewer_route_for_profile
+from app.permission_profile.composition import (
+    create_application_permission_profile_composition,
+)
+from app.permission_profile.repository import PermissionProfileError
+from app.permission_profile.types import ApplicationPermissionProfile
+
+
+class InMemoryStore:
+    def __init__(self, value: dict[str, object] | None = None) -> None:
+        self.value = value
+
+    async def aget(self, _namespace: tuple[str, ...], _key: str) -> object | None:
+        return None if self.value is None else SimpleNamespace(value=self.value)
+
+    async def aput(
+        self,
+        _namespace: tuple[str, ...],
+        _key: str,
+        value: dict[str, object],
+        **_kwargs: object,
+    ) -> None:
+        self.value = value
+
+
+def _profile(profile: str = "ask_user") -> ApplicationPermissionProfile:
+    return ApplicationPermissionProfile(
+        profile=profile,
+        revision=7,
+        schemaVersion=1,
+        updatedAt="2026-09-11T00:00:00Z",
+    )
+
+
+def test_effective_context_is_strict_and_persists_only_safe_authority_fields() -> None:
+    thread_id, run_id, project_id, snapshot_id, lease_id = (uuid4() for _ in range(5))
+    context = EffectiveRunContext(
+        thread_id=thread_id,
+        logical_run_id=run_id,
+        project_id=project_id,
+        workspace_binding_version=2,
+        workspace_snapshot_id=snapshot_id,
+        workspace_run_lease_id=lease_id,
+        sandbox_generation=3,
+        permission_profile="auto_review",
+        permission_profile_revision=7,
+        reviewer_route="automatic",
+    )
+
+    assert context.storage_value() == {
+        "schemaVersion": 1,
+        "threadId": str(thread_id),
+        "logicalRunId": str(run_id),
+        "projectId": str(project_id),
+        "workspaceBindingVersion": 2,
+        "workspaceSnapshotId": str(snapshot_id),
+        "workspaceRunLeaseId": str(lease_id),
+        "sandboxGeneration": 3,
+        "sandboxNetworkMode": "offline",
+        "permissionProfile": "auto_review",
+        "permissionProfileRevision": 7,
+        "reviewerRoute": "automatic",
+    }
+    assert "sandboxId" not in context.storage_value()
+    assert reviewer_route_for_profile("ask_user") == "human"
+    assert reviewer_route_for_profile("auto_review") == "automatic"
+    assert reviewer_route_for_profile("full_access") == "none"
+
+
+@pytest.mark.asyncio
+async def test_admission_precedes_resolution_and_session_open_and_releases_ticket(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    composition = create_application_permission_profile_composition()
+    store = InMemoryStore(_profile().storage_value())
+    events: list[str] = []
+    thread_id, run_id, project_id = uuid4(), uuid4(), uuid4()
+    class OpenedSession:
+        lease = SimpleNamespace(lease_id=uuid4())
+        snapshot = SimpleNamespace(snapshot_id=uuid4())
+        managed = SimpleNamespace(record=SimpleNamespace(generation=2), sandbox=object())
+
+        async def __aenter__(self) -> OpenedSession:
+            return self
+
+        async def __aexit__(self, *_args: object) -> bool:
+            return False
+
+    session = OpenedSession()
+
+    class Resolver:
+        def __init__(self, *_args: object) -> None:
+            events.append("resolver-created")
+
+        async def resolve(self, received_thread_id: object) -> object:
+            assert received_thread_id == thread_id
+            events.append("resolve")
+            return SimpleNamespace(
+                binding=SimpleNamespace(
+                    project_id=project_id, workspace_binding_version=3
+                )
+            )
+
+    class Session:
+        @classmethod
+        async def open(cls, **_kwargs: object) -> object:
+            events.append("session-open")
+            return session
+
+    original_admit = composition.coordinator.admit
+
+    async def admit(logical_run_id: object, profile: object) -> object:
+        events.append("admit")
+        return await original_admit(logical_run_id, profile)
+
+    original_release = composition.coordinator.release
+
+    async def release(ticket: object) -> None:
+        events.append("release")
+        await original_release(ticket)
+
+    monkeypatch.setattr(agent_module, "get_application_permission_profile_composition", lambda: composition)
+    monkeypatch.setattr(agent_module, "load_project_runtime_environment", lambda _env: object())
+    monkeypatch.setattr(agent_module, "ApiServerProjectClient", lambda _environment: object())
+    monkeypatch.setattr(agent_module, "AgentRuntimeThreadClient", lambda _environment: object())
+    monkeypatch.setattr(agent_module, "ProjectRuntimeResolver", Resolver)
+    monkeypatch.setattr(agent_module, "ProjectSandboxLifecycle", lambda **_kwargs: object())
+    monkeypatch.setattr(agent_module, "WorkspaceSynchronizer", lambda _api: object())
+    monkeypatch.setattr(agent_module, "ProjectExecutionSession", Session)
+    monkeypatch.setattr(composition.coordinator, "admit", admit)
+    monkeypatch.setattr(composition.coordinator, "release", release)
+    runtime = SimpleNamespace(store=store)
+    config = {"configurable": {"thread_id": str(thread_id), "run_id": str(run_id)}}
+
+    async with agent_module.open_project_execution(config=config, runtime=runtime) as execution:
+        assert execution.session is session
+        assert execution.effective_run_context.logical_run_id == run_id
+        assert execution.effective_run_context.permission_profile_revision == 7
+
+    assert events == ["admit", "resolver-created", "resolve", "session-open", "release"]
+
+
+@pytest.mark.asyncio
+async def test_full_access_rejects_before_resolution_or_session_open(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    composition = create_application_permission_profile_composition()
+    store = InMemoryStore(_profile("full_access").storage_value())
+    calls: list[str] = []
+    monkeypatch.setattr(agent_module, "get_application_permission_profile_composition", lambda: composition)
+    monkeypatch.setattr(agent_module, "load_project_runtime_environment", lambda _env: object())
+    monkeypatch.setattr(agent_module, "ApiServerProjectClient", lambda _environment: object())
+    monkeypatch.setattr(agent_module, "ProjectRuntimeResolver", lambda *_args: calls.append("resolve"))
+    monkeypatch.setattr(agent_module, "ProjectExecutionSession", object())
+    runtime = SimpleNamespace(store=store)
+    config = {"configurable": {"thread_id": str(uuid4()), "run_id": str(uuid4())}}
+
+    with pytest.raises(PermissionProfileError) as error:
+        async with agent_module.open_project_execution(config=config, runtime=runtime):
+            raise AssertionError("must not enter")
+
+    assert error.value.category == "PERMISSION_PROFILE_UNAVAILABLE"
+    assert calls == []

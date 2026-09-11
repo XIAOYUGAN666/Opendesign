@@ -45,6 +45,8 @@ $requiredDocuments = @(
   "docs/architecture/adr/0008-use-operator-managed-postgresql-for-phase-1.md",
   "docs/architecture/adr/0009-enforce-project-bound-thread-metadata.md",
   "docs/architecture/adr/0010-use-bounded-workspace-sync-and-offline-e2b-runs.md",
+  "docs/architecture/adr/0011-use-qdrant-for-multimodal-knowledge-indexes.md",
+  "docs/architecture/adr/0012-gate-model-tools-with-action-bound-permits.md",
   "docs/development/setup.md", "docs/development/testing.md", "docs/development/troubleshooting.md", "apps/desktop/AGENTS.md", "apps/desktop/README.md", "apps/desktop/src/AGENTS.md", "apps/desktop/src-tauri/AGENTS.md",
   "apps/desktop/docs/README.md", "apps/desktop/docs/architecture.md", "apps/desktop/docs/design-system.md", "apps/desktop/docs/frontend-engineering.md", "apps/desktop/docs/tauri-engineering.md", "apps/backend/agent-server/AGENTS.md", "apps/backend/agent-server/memories/AGENTS.md", "apps/backend/api-server/AGENTS.md",
   "apps/backend/agent-server/docs/README.md", "apps/backend/agent-server/docs/architecture.md", "apps/backend/agent-server/app/agent/params/README.md",
@@ -139,6 +141,14 @@ try {
   Test-Case "bounded Workspace sync ADR is a required document" {
     $checkerSource = Get-Content -Raw -LiteralPath $checker
     Assert-Contains $checkerSource "docs/architecture/adr/0010-use-bounded-workspace-sync-and-offline-e2b-runs.md" "ADR 0010 registration."
+  }
+  Test-Case "Qdrant knowledge index ADR is a required document" {
+    $checkerSource = Get-Content -Raw -LiteralPath $checker
+    Assert-Contains $checkerSource "docs/architecture/adr/0011-use-qdrant-for-multimodal-knowledge-indexes.md" "ADR 0011 registration."
+  }
+  Test-Case "action-bound permit ADR is a required document" {
+    $checkerSource = Get-Content -Raw -LiteralPath $checker
+    Assert-Contains $checkerSource "docs/architecture/adr/0012-gate-model-tools-with-action-bound-permits.md" "ADR 0012 registration."
   }
   Test-Case "long document warning" {
     $root = New-ValidFixture; Set-Content -LiteralPath (Join-Path $root "docs/product.md") -Value (1..301 | ForEach-Object { "line $_" })

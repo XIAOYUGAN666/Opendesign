@@ -6,6 +6,7 @@ import pytest
 
 from app.project_runtime.sandbox.repository import SANDBOX_MAPPING_NAMESPACE
 from app.security.auth import allow_project_runtime_store
+from app.permission_profile.types import PROFILE_KEY, PROFILE_NAMESPACE
 
 
 def _context(identity: str):
@@ -29,6 +30,12 @@ async def test_runtime_store_access_is_limited_to_the_sandbox_mapping_namespace(
             _context("runtime"), {"namespace": ("project-runtime",)}
         )
         is False
+    )
+    assert (
+        await allow_project_runtime_store(
+            _context("runtime"), {"namespace": PROFILE_NAMESPACE, "key": PROFILE_KEY}
+        )
+        is True
     )
     assert (
         await allow_project_runtime_store(

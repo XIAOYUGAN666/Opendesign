@@ -30,6 +30,8 @@ $requiredDocuments = @(
   "docs/architecture/adr/0008-use-operator-managed-postgresql-for-phase-1.md",
   "docs/architecture/adr/0009-enforce-project-bound-thread-metadata.md",
   "docs/architecture/adr/0010-use-bounded-workspace-sync-and-offline-e2b-runs.md",
+  "docs/architecture/adr/0011-use-qdrant-for-multimodal-knowledge-indexes.md",
+  "docs/architecture/adr/0012-gate-model-tools-with-action-bound-permits.md",
   "docs/development/setup.md",
   "docs/development/testing.md",
   "docs/development/troubleshooting.md",

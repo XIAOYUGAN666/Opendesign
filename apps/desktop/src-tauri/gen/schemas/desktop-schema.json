@@ -189,10 +189,22 @@
           "markdownDescription": "Enables the get_api_server_status command without any pre-configured scope."
         },
         {
+          "description": "Enables the get_application_permission_profile command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-application-permission-profile",
+          "markdownDescription": "Enables the get_application_permission_profile command without any pre-configured scope."
+        },
+        {
           "description": "Enables the pick_workspace_folder command without any pre-configured scope.",
           "type": "string",
           "const": "allow-pick-workspace-folder",
           "markdownDescription": "Enables the pick_workspace_folder command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the reset_application_permission_profile command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-reset-application-permission-profile",
+          "markdownDescription": "Enables the reset_application_permission_profile command without any pre-configured scope."
         },
         {
           "description": "Enables the retry_agent_server command without any pre-configured scope.",
@@ -207,6 +219,12 @@
           "markdownDescription": "Enables the retry_api_server command without any pre-configured scope."
         },
         {
+          "description": "Enables the set_application_permission_profile command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-application-permission-profile",
+          "markdownDescription": "Enables the set_application_permission_profile command without any pre-configured scope."
+        },
+        {
           "description": "Denies the get_agent_server_status command without any pre-configured scope.",
           "type": "string",
           "const": "deny-get-agent-server-status",
@@ -219,10 +237,22 @@
           "markdownDescription": "Denies the get_api_server_status command without any pre-configured scope."
         },
         {
+          "description": "Denies the get_application_permission_profile command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-application-permission-profile",
+          "markdownDescription": "Denies the get_application_permission_profile command without any pre-configured scope."
+        },
+        {
           "description": "Denies the pick_workspace_folder command without any pre-configured scope.",
           "type": "string",
           "const": "deny-pick-workspace-folder",
           "markdownDescription": "Denies the pick_workspace_folder command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the reset_application_permission_profile command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-reset-application-permission-profile",
+          "markdownDescription": "Denies the reset_application_permission_profile command without any pre-configured scope."
         },
         {
           "description": "Denies the retry_agent_server command without any pre-configured scope.",
@@ -235,6 +265,12 @@
           "type": "string",
           "const": "deny-retry-api-server",
           "markdownDescription": "Denies the retry_api_server command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_application_permission_profile command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-application-permission-profile",
+          "markdownDescription": "Denies the set_application_permission_profile command without any pre-configured scope."
         },
         {
           "description": "Default core plugins set.\n#### This default permission set includes:\n\n- `core:path:default`\n- `core:event:default`\n- `core:window:default`\n- `core:webview:default`\n- `core:app:default`\n- `core:image:default`\n- `core:resources:default`\n- `core:menu:default`\n- `core:tray:default`",

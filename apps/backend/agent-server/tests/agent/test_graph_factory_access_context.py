@@ -7,6 +7,7 @@ from uuid import uuid4
 import pytest
 
 import app.agent.agent as agent_module
+from app.agent.run_context import EffectiveRunContext
 
 
 @pytest.mark.asyncio
@@ -36,13 +37,28 @@ async def test_execution_factory_uses_one_opened_session_and_its_official_sandbo
     exited = 0
     sandbox = object()
     session = SimpleNamespace(managed=SimpleNamespace(sandbox=sandbox))
+    effective_run_context = EffectiveRunContext(
+        thread_id=uuid4(),
+        logical_run_id=uuid4(),
+        project_id=uuid4(),
+        workspace_binding_version=1,
+        workspace_snapshot_id=uuid4(),
+        workspace_run_lease_id=uuid4(),
+        sandbox_generation=1,
+        permission_profile="ask_user",
+        permission_profile_revision=1,
+        reviewer_route="human",
+    )
 
     @contextlib.asynccontextmanager
     async def open_session(**_kwargs: object):
         nonlocal entered, exited
         entered += 1
         try:
-            yield session
+            yield agent_module.OpenProjectExecution(
+                session=session,
+                effective_run_context=effective_run_context,
+            )
         finally:
             exited += 1
 
@@ -65,4 +81,10 @@ async def test_execution_factory_uses_one_opened_session_and_its_official_sandbo
         assert graph == "execution-graph"
 
     assert entered == exited == 1
-    assert calls == [{"sandbox": sandbox, "project_session": session}]
+    assert calls == [
+        {
+            "sandbox": sandbox,
+            "project_session": session,
+            "effective_run_context": effective_run_context,
+        }
+    ]

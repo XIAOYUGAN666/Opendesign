@@ -6,6 +6,9 @@ fn main() {
             "retry_api_server",
             "get_api_server_status",
             "pick_workspace_folder",
+            "get_application_permission_profile",
+            "set_application_permission_profile",
+            "reset_application_permission_profile",
         ]),
     ))
     .expect("failed to build Tauri permissions");

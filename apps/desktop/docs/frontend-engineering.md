@@ -56,6 +56,8 @@ src/
 
 `src/app` 只用于路由和 special files。应用代码保留在同级 `components`、`hooks`、`lib`；依赖方向是 route → 外部 owner，外部 owner 不 import `@/app`。对话与产物组件各自只在自己的目录内组合，不互相 import。测试文件就近放在 owner 的 `__tests__/`；浏览器流程只放 `tests/e2e/`。
 
+`components/chat/permission-profile-selector.tsx` 是获准的直接 chat 产品组件：它只消费 `MyAssistantProvider` 下的 application-global authority mirror，并经 typed Desktop adapter 请求固定 control contract。它不得导入 `thread.aui.tsx`、创建 assistant-ui runtime、写 localStorage，或把 profile/revision/grant/action/sandbox 字段加入 `runConfig`。Jest/typecheck 覆盖 Ask/Auto mirror、conflict refresh、browser fail-closed 与 Full Access disabled；真实 WebView acceptance 仍是独立 open gate。
+
 ## App Router 与 Client Component
 
 - `src/app/layout.tsx` 是唯一 Root Layout，提供 metadata、`html`/`body`、global CSS、`ThemeProvider`、TitleBar、`MyAssistantProvider` 和 `SidebarProvider`；`AppSidebar` 固定在 TitleBar 下方。

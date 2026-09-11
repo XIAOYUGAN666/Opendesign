@@ -13,9 +13,10 @@ use super::{
     launcher::{AgentServerChild, AgentServerLauncher, DevelopmentAgentServerLauncher},
     readiness::{AgentServerReadinessPort, LangGraphReadinessPort, ReadinessObservation},
     types::{
-        AgentServerApiToken, AgentServerConnection, AgentServerCredentials,
-        AgentServerErrorCategory, AgentServerInternalError, AgentServerLifecycleSnapshot,
-        AgentServerPublicError, AgentServerStartContext, PREFERRED_AGENT_SERVER_PORT,
+        AgentServerApiToken, AgentServerConnection, AgentServerControlConnection,
+        AgentServerCredentials, AgentServerErrorCategory, AgentServerInternalError,
+        AgentServerLifecycleSnapshot, AgentServerPublicError, AgentServerStartContext,
+        PREFERRED_AGENT_SERVER_PORT,
     },
     ApiServerEndpoint,
 };
@@ -100,6 +101,23 @@ impl AgentServerLifecycleState {
 
     pub async fn snapshot(&self) -> AgentServerLifecycleSnapshot {
         self.core.snapshot().await
+    }
+
+    pub(crate) async fn control_connection(
+        &self,
+    ) -> Result<AgentServerControlConnection, AgentServerPublicError> {
+        let control_token = self
+            .credentials
+            .as_ref()
+            .map_err(|category| AgentServerPublicError::for_category(*category))?
+            .control_token
+            .clone();
+        let snapshot = self.core.snapshot().await;
+        let AgentServerLifecycleSnapshot::Ready { connection } = snapshot else {
+            return Err(server_exited_error());
+        };
+        AgentServerControlConnection::from_ready_connection(&connection, control_token)
+            .ok_or_else(server_exited_error)
     }
 
     pub(crate) async fn shutdown_for_exit(&self) -> Result<(), AgentServerInternalError> {

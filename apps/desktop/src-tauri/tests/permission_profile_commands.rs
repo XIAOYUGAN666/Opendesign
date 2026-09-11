@@ -1,0 +1,38 @@
+use desktop_core::permission_profile::{
+    ApplicationPermissionProfile, PermissionProfile, PermissionProfilePublicError,
+};
+use serde_json::json;
+
+#[test]
+fn permission_profile_dtos_use_the_frozen_camel_case_contract() {
+    let record = ApplicationPermissionProfile {
+        profile: PermissionProfile::AutoReview,
+        revision: 2,
+        schema_version: 1,
+        updated_at: "2026-09-11T00:00:00Z".to_string(),
+    };
+
+    assert_eq!(
+        serde_json::to_value(record).expect("serialize permission profile"),
+        json!({
+            "profile": "auto_review",
+            "revision": 2,
+            "schemaVersion": 1,
+            "updatedAt": "2026-09-11T00:00:00Z"
+        })
+    );
+}
+
+#[test]
+fn permission_profile_errors_expose_only_a_safe_category_and_retryability() {
+    let error = PermissionProfilePublicError::unavailable(true);
+    let value = serde_json::to_value(error).expect("serialize public error");
+
+    assert_eq!(
+        value,
+        json!({
+            "category": "PERMISSION_PROFILE_UNAVAILABLE",
+            "retryable": true
+        })
+    );
+}

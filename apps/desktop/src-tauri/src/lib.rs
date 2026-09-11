@@ -1,6 +1,7 @@
 pub mod agent_server;
 pub mod api_server;
 mod loopback_port;
+pub mod permission_profile;
 mod process_tree;
 pub mod workspace;
 
@@ -11,6 +12,10 @@ use agent_server::{
 use api_server::{
     commands::{get_api_server_status, retry_api_server},
     ApiServerLifecycleState,
+};
+use permission_profile::commands::{
+    get_application_permission_profile, reset_application_permission_profile,
+    set_application_permission_profile,
 };
 use tauri::Manager;
 use workspace::pick_workspace_folder;
@@ -72,7 +77,10 @@ pub fn run() {
             get_agent_server_status,
             retry_api_server,
             get_api_server_status,
-            pick_workspace_folder
+            pick_workspace_folder,
+            get_application_permission_profile,
+            set_application_permission_profile,
+            reset_application_permission_profile
         ])
         .build(tauri::generate_context!())
         .expect("failed to build OpenDesign");

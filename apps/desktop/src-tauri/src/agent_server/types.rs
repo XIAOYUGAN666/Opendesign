@@ -26,6 +26,15 @@ impl fmt::Debug for AgentRuntimeAccessToken {
 }
 
 #[derive(Clone, PartialEq, Eq)]
+pub(crate) struct AgentControlAccessToken(String);
+
+impl fmt::Debug for AgentControlAccessToken {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("AgentControlAccessToken([REDACTED])")
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct AgentServerApiToken(String);
 
 impl fmt::Debug for AgentServerApiToken {
@@ -38,6 +47,7 @@ impl fmt::Debug for AgentServerApiToken {
 pub(crate) struct AgentServerCredentials {
     pub ui_token: AgentUiAccessToken,
     pub runtime_token: AgentRuntimeAccessToken,
+    pub control_token: AgentControlAccessToken,
 }
 
 impl AgentServerCredentials {
@@ -54,19 +64,19 @@ impl AgentServerCredentials {
     {
         let mut ui = [0_u8; 32];
         let mut runtime = [0_u8; 32];
+        let mut control = [0_u8; 32];
         fill(&mut ui)?;
         fill(&mut runtime)?;
-        if runtime == ui {
-            fill(&mut runtime)?;
-        }
-        if runtime == ui {
+        fill(&mut control)?;
+        if runtime == ui || control == ui || control == runtime {
             return Err(AgentServerInternalError::TokenGeneration(
-                "runtime token repeated the UI token".to_string(),
+                "Agent Server credential generation repeated a token".to_string(),
             ));
         }
         Ok(Self {
             ui_token: AgentUiAccessToken(encode_lower_hex(&ui)),
             runtime_token: AgentRuntimeAccessToken(encode_lower_hex(&runtime)),
+            control_token: AgentControlAccessToken(encode_lower_hex(&control)),
         })
     }
 
@@ -82,6 +92,7 @@ impl AgentServerCredentials {
             agent_server_url: format!("http://{AGENT_SERVER_HOST}:{port}"),
             ui_token: self.ui_token.clone(),
             runtime_token: self.runtime_token.clone(),
+            control_token: self.control_token.clone(),
         }
     }
 }
@@ -102,6 +113,7 @@ impl AgentServerStartContext {
             credentials: AgentServerCredentials {
                 ui_token: AgentUiAccessToken::from_secret("test-ui-access-token"),
                 runtime_token: AgentRuntimeAccessToken::from_secret("test-runtime-access-token"),
+                control_token: AgentControlAccessToken::from_secret("test-control-access-token"),
             },
         }
     }
@@ -122,6 +134,7 @@ pub(crate) struct AgentServerLaunchConfig {
     pub agent_server_url: String,
     pub ui_token: AgentUiAccessToken,
     pub runtime_token: AgentRuntimeAccessToken,
+    pub control_token: AgentControlAccessToken,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -184,6 +197,17 @@ impl AgentRuntimeAccessToken {
     }
 }
 
+impl AgentControlAccessToken {
+    #[cfg(test)]
+    pub(crate) fn from_secret(value: impl Into<String>) -> Self {
+        Self(value.into())
+    }
+
+    pub(crate) fn secret(&self) -> &str {
+        &self.0
+    }
+}
+
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentServerConnection {
@@ -210,6 +234,48 @@ impl AgentServerConnection {
             ui_access_token,
         }
     }
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct AgentServerControlConnection {
+    agent_server_url: String,
+    control_token: AgentControlAccessToken,
+}
+
+impl fmt::Debug for AgentServerControlConnection {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("AgentServerControlConnection { agent_server_url: [REDACTED], control_token: [REDACTED] }")
+    }
+}
+
+impl AgentServerControlConnection {
+    pub(crate) fn from_ready_connection(
+        connection: &AgentServerConnection,
+        control_token: AgentControlAccessToken,
+    ) -> Option<Self> {
+        canonical_agent_server_endpoint(&connection.agent_server_url).map(|agent_server_url| Self {
+            agent_server_url,
+            control_token,
+        })
+    }
+
+    pub(crate) fn agent_server_url(&self) -> &str {
+        &self.agent_server_url
+    }
+
+    pub(crate) fn control_token(&self) -> &AgentControlAccessToken {
+        &self.control_token
+    }
+}
+
+fn canonical_agent_server_endpoint(value: &str) -> Option<String> {
+    let port = value
+        .strip_prefix(&format!("http://{AGENT_SERVER_HOST}:"))?
+        .parse::<u16>()
+        .ok()
+        .filter(|port| *port != 0)?;
+    let canonical = format!("http://{AGENT_SERVER_HOST}:{port}");
+    (value == canonical).then_some(canonical)
 }
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
@@ -298,36 +364,43 @@ mod tests {
     use super::{AgentServerConnection, AgentServerCredentials};
 
     #[test]
-    fn credentials_generate_independent_redacted_ui_and_runtime_values() {
+    fn credentials_generate_independent_redacted_ui_runtime_and_control_values() {
         let credentials = AgentServerCredentials::generate().expect("generate credentials");
         assert_eq!(credentials.ui_token.secret().len(), 64);
         assert_eq!(credentials.runtime_token.secret().len(), 64);
+        assert_eq!(credentials.control_token.secret().len(), 64);
         assert_ne!(
             credentials.ui_token.secret(),
             credentials.runtime_token.secret()
+        );
+        assert_ne!(
+            credentials.ui_token.secret(),
+            credentials.control_token.secret()
+        );
+        assert_ne!(
+            credentials.runtime_token.secret(),
+            credentials.control_token.secret()
         );
 
         let debug = format!("{credentials:?}");
         assert!(!debug.contains(credentials.ui_token.secret()));
         assert!(!debug.contains(credentials.runtime_token.secret()));
+        assert!(!debug.contains(credentials.control_token.secret()));
         assert!(debug.contains("[REDACTED]"));
     }
 
     #[test]
-    fn credentials_resample_the_runtime_value_when_a_test_rng_repeats_the_ui_value() {
+    fn credentials_reject_repeated_rng_output() {
         let mut calls = 0;
-        let credentials = AgentServerCredentials::generate_with(|bytes| {
+        let error = AgentServerCredentials::generate_with(|bytes| {
             calls += 1;
-            bytes.fill(if calls == 3 { 2 } else { 1 });
+            bytes.fill(1);
             Ok(())
         })
-        .expect("generate deterministic credentials");
+        .expect_err("repeated credentials are rejected");
 
         assert_eq!(calls, 3);
-        assert_ne!(
-            credentials.ui_token.secret(),
-            credentials.runtime_token.secret()
-        );
+        assert!(error.to_string().contains("credential generation repeated"));
     }
 
     #[test]
@@ -340,6 +413,7 @@ mod tests {
         let serialized = serde_json::to_string(&connection).expect("serialize connection");
         assert!(serialized.contains(credentials.ui_token.secret()));
         assert!(!serialized.contains(credentials.runtime_token.secret()));
+        assert!(!serialized.contains(credentials.control_token.secret()));
         assert!(!serialized.contains("apiServerAgentToken"));
     }
 }

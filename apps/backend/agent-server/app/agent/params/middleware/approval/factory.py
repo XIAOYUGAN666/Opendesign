@@ -1,15 +1,15 @@
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 from app.agent.params.middleware.approval.middleware import ApprovalPolicyMiddleware
-from app.agent.params.middleware.runtime import RuntimeMCPToolsMiddleware
 from app.agent.params.model.environment import ModelEnvironment
 
 
 def create_approval_middleware(
     *,
-    registry_service: RuntimeMCPToolsMiddleware,
+    registry_service: Any | None = None,
     model_environment: ModelEnvironment,
     logger: logging.Logger,
 ) -> ApprovalPolicyMiddleware:

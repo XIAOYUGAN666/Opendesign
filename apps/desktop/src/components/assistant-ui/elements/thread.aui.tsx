@@ -91,6 +91,7 @@ export type ThreadComponents = {
   AssistantMessage?: ComponentType | undefined;
   Welcome?: ComponentType | undefined;
   ComposerFooter?: ComponentType | undefined;
+  ComposerActionBarLeading?: ComponentType | undefined;
   ToolFallback?: ToolCallMessagePartComponent | undefined;
   ToolGroup?:
     | ComponentType<PropsWithChildren<{ group: ThreadGroupPart }>>
@@ -247,6 +248,7 @@ const ThreadRoot: FC<{
   const {
     Welcome = ThreadWelcome,
     ComposerFooter: ComposerFooterComponent,
+    ComposerActionBarLeading,
   } = useContext(ThreadComponentsContext);
 
   return (
@@ -301,6 +303,7 @@ const ThreadRoot: FC<{
                   autoFocus={autoFocus}
                   modelSelection={modelSelection}
                   sendDisabledReason={sendDisabledReason}
+                  actionBarLeading={ComposerActionBarLeading}
                   footer={ComposerFooterComponent}
                 />
               </EmptyState>
@@ -313,6 +316,7 @@ const ThreadRoot: FC<{
                   autoFocus={autoFocus}
                   modelSelection={modelSelection}
                   sendDisabledReason={sendDisabledReason}
+                  actionBarLeading={ComposerActionBarLeading}
                 />
               </>
             </AuiIf>
@@ -369,8 +373,15 @@ const Composer: FC<{
   autoFocus: boolean;
   modelSelection?: ComposerModelSelectionState;
   sendDisabledReason?: string;
+  actionBarLeading?: ComponentType;
   footer?: ComponentType;
-}> = ({ autoFocus, modelSelection, sendDisabledReason, footer: Footer }) => {
+}> = ({
+  autoFocus,
+  modelSelection,
+  sendDisabledReason,
+  actionBarLeading,
+  footer: Footer,
+}) => {
   return (
     <div
       data-slot="aui-composer-shell"
@@ -398,6 +409,7 @@ const Composer: FC<{
           <ComposerAction
             modelSelection={modelSelection}
             sendDisabledReason={sendDisabledReason}
+            actionBarLeading={actionBarLeading}
           />
         </ComposerPrimitive.AttachmentDropzone>
       </ComposerPrimitive.Root>
@@ -409,7 +421,8 @@ const Composer: FC<{
 const ComposerAction: FC<{
   modelSelection?: ComposerModelSelectionState;
   sendDisabledReason?: string;
-}> = ({ modelSelection, sendDisabledReason }) => {
+  actionBarLeading?: ComponentType;
+}> = ({ modelSelection, sendDisabledReason, actionBarLeading: ActionBarLeading }) => {
   return (
     <div className="aui-composer-action-wrapper relative flex items-center justify-between">
       <AuiIf condition={(s) => s.thread.capabilities.attachments}>
@@ -442,6 +455,7 @@ const ComposerAction: FC<{
             </ComposerPrimitive.StopDictation>
           </AuiIf>
         </AuiIf>
+        {ActionBarLeading ? <ActionBarLeading /> : null}
         {modelSelection ? (
           <ComposerModelSelector modelSelection={modelSelection} />
         ) : null}

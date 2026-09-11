@@ -1,245 +1,174 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from types import SimpleNamespace
 from typing import Any
+from uuid import uuid4
 
 import pytest
 from langchain.agents.middleware import ModelResponse
 from langchain.agents.middleware.types import ExtendedModelResponse
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
-from langchain_core.tools import tool
 
 import app.agent.params.middleware.approval.middleware as approval_module
-from app.agent.params.context_schema import AgentRuntimeContext
 from app.agent.params.middleware.approval.middleware import ApprovalPolicyMiddleware
-from app.agent.params.middleware.approval.types import ReviewDecision
-from app.agent.params.middleware.approval.state import ApprovalMiddlewareState
-from app.agent.params.middleware.approval.types import ToolIdentity
-from app.agent.params.middleware.runtime import RuntimeMCPRegistry, RuntimeMCPToolEntry
-from app.agent.params.model.environment import ModelEnvironment
+from app.agent.params.middleware.approval.reviewer import ReviewCallInput
+from app.agent.params.middleware.runtime import RuntimeMCPRegistry
+from app.agent.run_context import EffectiveRunContext
 
 
-CONNECTOR_ID = "ci_0123456789abcdef0123456789abcdef"
-ADAPTER_NAME = f"{CONNECTOR_ID}_run_rfem_script"
+class Store:
+    def __init__(self) -> None:
+        self.values: dict[tuple[tuple[str, ...], str], dict[str, object]] = {}
+
+    async def aget(self, namespace, key):
+        value = self.values.get((namespace, key))
+        return None if value is None else SimpleNamespace(value=value)
+
+    async def aput(self, namespace, key, value, **_kwargs):
+        self.values[(namespace, key)] = value
 
 
-@tool
-def run_rfem_script(code: str) -> str:
-    """Run RFEM code."""
-    return code
+class Registry:
+    async def get_registry_for_runtime(self, _runtime):
+        return RuntimeMCPRegistry(tools_by_adapter_name={})
 
-
-def registry() -> RuntimeMCPRegistry:
-    tool_instance = run_rfem_script.model_copy(update={"name": ADAPTER_NAME})
-    tool_instance.metadata = {"annotations": {"title": "Run RFEM script"}}
-    return RuntimeMCPRegistry(
-        tools_by_adapter_name={
-            ADAPTER_NAME: RuntimeMCPToolEntry(
-                identity=ToolIdentity(CONNECTOR_ID, "run_rfem_script"),
-                adapter_tool_name=ADAPTER_NAME,
-                native_tool_name="run_rfem_script",
-                connector_instance_id=CONNECTOR_ID,
-                transport="http",
-                url="http://127.0.0.1:8765/mcp",
-                tool=tool_instance,
-                metadata=tool_instance.metadata,
-                risk="write",
-            )
-        }
-    )
+    async def refresh_registry_for_runtime(self, _runtime):
+        return RuntimeMCPRegistry(tools_by_adapter_name={})
 
 
 @dataclass
-class FakeRegistryService:
-    value: RuntimeMCPRegistry
-
-    async def get_registry_for_runtime(self, runtime):
-        return self.value
-
-    async def refresh_registry_for_runtime(self, runtime):
-        return self.value
+class Runtime:
+    store: object
 
 
 @dataclass
-class FakeRuntime:
-    context: AgentRuntimeContext = field(default_factory=AgentRuntimeContext)
-    store: object | None = None
-
-
-@dataclass
-class FakeModelRequest:
+class ModelRequest:
     state: dict[str, Any]
-    runtime: FakeRuntime
+    runtime: Runtime
     tools: list[Any]
 
 
 @dataclass
-class FakeToolRequest:
-    tool_call: dict[str, Any]
+class ToolRequest:
     state: dict[str, Any]
-    runtime: FakeRuntime
-    tool: Any = None
+    runtime: Runtime
+    tool_call: dict[str, Any]
 
 
-def call(call_id: str = "call-1") -> dict[str, Any]:
-    return {"id": call_id, "name": ADAPTER_NAME, "args": {"code": "print(1)"}, "type": "tool_call"}
+def effective(profile: str = "ask_user") -> dict[str, object]:
+    return EffectiveRunContext(
+        thread_id=uuid4(),
+        logical_run_id=uuid4(),
+        project_id=uuid4(),
+        workspace_binding_version=1,
+        workspace_snapshot_id=uuid4(),
+        workspace_run_lease_id=uuid4(),
+        sandbox_generation=1,
+        permission_profile=profile,
+        permission_profile_revision=1,
+        reviewer_route="human" if profile == "ask_user" else "automatic",
+    ).storage_value()
 
 
-def evaluation(call_id: str = "call-1", outcome: str = "auto_allow") -> dict[str, Any]:
+def write_call(call_id: str = "call-1") -> dict[str, object]:
     return {
-        "tool_call_id": call_id,
-        "connector_instance_id": CONNECTOR_ID,
-        "tool_name": "run_rfem_script",
-        "adapter_tool_name": ADAPTER_NAME,
-        "mode": "auto",
-        "outcome": outcome,
-        "source": "reviewer",
-        "risk": "write",
-        "risk_codes": ["NONE"],
-        "reason": "fixture",
-        "reserved_action": False,
+        "id": call_id,
+        "name": "write_file",
+        "args": {"file_path": "/workspace/result.txt", "content": "safe"},
     }
 
 
-def middleware(*, reviewer: object | None = None) -> ApprovalPolicyMiddleware:
-    return ApprovalPolicyMiddleware(
-        registry_service=FakeRegistryService(registry()),
-        model_environment=None,
-        reviewer=reviewer,
-    )
+def execute_call(call_id: str = "call-1") -> dict[str, object]:
+    return {"id": call_id, "name": "execute", "args": {"command": "echo side effect"}}
+
+
+async def model_handler(call: dict[str, object]):
+    return ModelResponse(result=[AIMessage(content="", tool_calls=[call])])
 
 
 @pytest.mark.asyncio
-async def test_before_agent_freezes_explicit_or_checkpoint_mode_and_resets_run_state() -> None:
-    explicit = await middleware().abefore_agent(
-        {}, FakeRuntime(context=AgentRuntimeContext(approval_mode="manual"))
-    )
-    checkpoint = await middleware().abefore_agent(
-        {"task_approval_mode": "skip", "auto_review_failure_streak": 2, "auto_degraded": True},
-        FakeRuntime(),
-    )
-
-    assert explicit == {
-        "task_approval_mode": "manual",
-        "active_run_approval_mode": "manual",
-        "auto_review_failure_streak": 0,
-        "auto_degraded": False,
-    }
-    assert checkpoint["task_approval_mode"] == "skip"
-    assert checkpoint["auto_review_failure_streak"] == 0
-    assert middleware().state_schema is ApprovalMiddlewareState
-
-
-@pytest.mark.asyncio
-async def test_model_without_external_calls_does_not_review() -> None:
-    class Reviewer:
-        async def ainvoke(self, messages):
-            raise AssertionError("reviewer must not be called")
-
-    request = FakeModelRequest(
-        state={"messages": [HumanMessage(content="hello")]}, runtime=FakeRuntime(), tools=[]
-    )
-
-    async def handler(_):
-        return ModelResponse(result=[AIMessage(content="done")])
-
-    assert isinstance(await middleware(reviewer=Reviewer()).awrap_model_call(request, handler), ModelResponse)
-
-
-@pytest.mark.asyncio
-async def test_model_evaluations_are_written_atomically_with_model_response() -> None:
-    class Reviewer:
-        async def ainvoke(self, messages):
-            return {
-                "parsed": ReviewDecision(
-                    decision="allow", risk_codes=["NONE"], reason="ok"
-                ),
-                "raw": object(),
-            }
-
-    request = FakeModelRequest(
-        state={
-            "messages": [HumanMessage(content="run a RFEM script")],
-            "active_run_approval_mode": "auto",
-        },
-        runtime=FakeRuntime(),
+async def test_baseline_allow_is_checkpointed_before_the_tool_gate() -> None:
+    middleware = ApprovalPolicyMiddleware(registry_service=Registry())
+    request = ModelRequest(
+        state={"messages": [HumanMessage(content="write a file")], "effective_run_context": effective()},
+        runtime=Runtime(Store()),
         tools=[],
     )
+    response = await middleware.awrap_model_call(request, lambda _: model_handler(write_call()))
 
-    async def handler(_):
-        return ModelResponse(result=[AIMessage(content="", tool_calls=[call()])])
+    assert isinstance(response, ExtendedModelResponse)
+    update = response.command.update
+    assert update["permission_evaluations"][0]["route"] == "allow"
+    assert len(update["execution_permits"]) == 1
+    state = {**request.state, **update}
+    called = 0
 
-    result = await middleware(reviewer=Reviewer()).awrap_model_call(request, handler)
+    async def handler(_request):
+        nonlocal called
+        called += 1
+        return ToolMessage(content="done", tool_call_id="call-1", name="write_file")
 
-    assert isinstance(result, ExtendedModelResponse)
-    assert result.command.update["approval_evaluations"][0]["tool_call_id"] == "call-1"
-    assert result.command.update["approval_evaluations"][0]["outcome"] == "auto_allow"
+    result = await middleware.awrap_tool_call(
+        ToolRequest(state=state, runtime=request.runtime, tool_call=write_call()), handler
+    )
+    assert result.content == "done"
+    assert called == 1
 
 
 @pytest.mark.asyncio
-async def test_after_model_builds_fresh_official_hitl_and_derives_resolution(
+async def test_human_once_and_thread_responses_use_only_server_held_pending_actions(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    captured: list[dict[str, Any]] = []
-
-    class Official:
-        def __init__(self, *, interrupt_on):
-            captured.append(interrupt_on)
-
-        async def aafter_model(self, state, runtime):
-            return {
-                "messages": [
-                    ToolMessage(content="ignored", tool_call_id="call-1", name=ADAPTER_NAME, status="error")
-                ]
-            }
-
-    monkeypatch.setattr(approval_module, "HumanInTheLoopMiddleware", Official)
-    state = {
-        "messages": [AIMessage(content="", tool_calls=[call()])],
-        "approval_evaluations": [evaluation(outcome="human_required")],
-    }
-
-    update = await middleware().aafter_model(state, FakeRuntime())
-
-    assert captured == [{ADAPTER_NAME: {"allowed_decisions": ["approve", "reject"], "description": "Run RFEM script"}}]
-    assert update["human_approval_resolutions"] == [{"tool_call_id": "call-1", "decision": "reject"}]
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("outcome, expected_handler", [("blocked", False), ("auto_deny", False), ("auto_allow", True)])
-async def test_tool_gate_enforces_evaluation_before_handler(outcome: str, expected_handler: bool) -> None:
-    request = FakeToolRequest(
-        tool_call=call(),
-        state={"approval_evaluations": [evaluation(outcome=outcome)]},
-        runtime=FakeRuntime(),
-        tool=registry().tools_by_adapter_name[ADAPTER_NAME].tool,
+    middleware = ApprovalPolicyMiddleware(registry_service=Registry())
+    request = ModelRequest(
+        state={"messages": [HumanMessage(content="run command")], "effective_run_context": effective()},
+        runtime=Runtime(Store()),
+        tools=[],
     )
-    called = False
+    response = await middleware.awrap_model_call(request, lambda _: model_handler(execute_call()))
+    pending_state = {**request.state, **response.command.update}
+    monkeypatch.setattr(
+        approval_module,
+        "interrupt",
+        lambda _payload: {"decisions": [{"toolCallId": "call-1", "decision": "thread"}]},
+    )
 
-    async def handler(_):
-        nonlocal called
-        called = True
-        return ToolMessage(content="ran", tool_call_id="call-1", name=ADAPTER_NAME)
-
-    result = await middleware().awrap_tool_call(request, handler)
-
-    assert called is expected_handler
-    assert result.status == ("success" if expected_handler else "error")
+    update = await middleware.aafter_model(pending_state, request.runtime)
+    assert update is not None
+    assert len(update["execution_permits"]) == 1
+    assert len(update["thread_approval_grants"]) == 1
+    assert update["pending_permission_actions"] == []
 
 
 @pytest.mark.asyncio
-async def test_human_gate_requires_exact_approve_resolution() -> None:
-    request = FakeToolRequest(
-        tool_call=call(),
+async def test_failed_automatic_review_is_terminal_deny_not_a_human_fallback() -> None:
+    middleware = ApprovalPolicyMiddleware(registry_service=Registry(), reviewer=None)
+    request = ModelRequest(
         state={
-            "approval_evaluations": [evaluation(outcome="human_required")],
-            "human_approval_resolutions": [{"tool_call_id": "call-1", "decision": "approve"}],
+            "messages": [HumanMessage(content="run command")],
+            "effective_run_context": effective("auto_review"),
         },
-        runtime=FakeRuntime(),
-        tool=registry().tools_by_adapter_name[ADAPTER_NAME].tool,
+        runtime=Runtime(Store()),
+        tools=[],
     )
+    response = await middleware.awrap_model_call(request, lambda _: model_handler(execute_call()))
+    update = response.command.update
+    assert update["permission_evaluations"][0]["route"] == "deny"
+    assert update["permission_evaluations"][0]["reasonCode"] == "AUTOMATIC_REVIEW_FAILED"
+    assert update["pending_permission_actions"] == []
+    assert update["execution_permits"] == []
 
-    async def handler(_):
-        return ToolMessage(content="ran", tool_call_id="call-1", name=ADAPTER_NAME)
 
-    assert (await middleware().awrap_tool_call(request, handler)).content == "ran"
+def test_human_response_rejects_client_supplied_descriptors_or_incomplete_batches() -> None:
+    middleware = ApprovalPolicyMiddleware(registry_service=Registry())
+    pending = [{"toolCallId": "one"}, {"toolCallId": "two"}]
+    with pytest.raises(ValueError):
+        middleware._human_response(
+            {"decisions": [{"toolCallId": "one", "decision": "once", "hash": "forged"}]},
+            pending,
+        )
+    with pytest.raises(ValueError):
+        middleware._human_response(
+            {"decisions": [{"toolCallId": "one", "decision": "once"}]}, pending
+        )

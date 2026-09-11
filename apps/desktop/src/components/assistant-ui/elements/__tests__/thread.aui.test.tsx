@@ -55,7 +55,7 @@ jest.mock("@/components/assistant-ui/elements/follow-up-suggestions.aui", () => 
 }));
 jest.mock("@/components/assistant-ui/elements/image", () => ({ Image: () => null }));
 jest.mock("@/components/assistant-ui/elements/model-selector.aui", () => ({
-  ModelSelector: () => null,
+  ModelSelector: () => <div data-testid="model-selector" />,
 }));
 jest.mock("@/components/assistant-ui/elements/reasoning.aui", () => ({
   Reasoning: () => null,
@@ -196,5 +196,49 @@ describe("Thread generic composition", () => {
     });
     expect(reason).toHaveClass("sr-only");
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  test("renders the generic leading composer action before the model selector in empty and active threads", () => {
+    const view = render(
+      <Thread
+        modelSelection={{
+          selection: {
+            model: "deepseek:deepseek-v4-flash",
+            reasoningEffort: "high",
+          },
+          setSelection: jest.fn(),
+        }}
+        components={{
+          ComposerActionBarLeading: () => (
+            <button type="button" data-testid="leading-action">
+              权限设置
+            </button>
+          ),
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId("leading-action")).toBeInTheDocument();
+    expect(
+      screen
+        .getByTestId("leading-action")
+        .compareDocumentPosition(screen.getByTestId("model-selector")),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    mockState = {
+      ...mockState,
+      thread: { ...mockState.thread, isEmpty: false },
+    };
+    view.rerender(
+      <Thread
+        components={{
+          ComposerActionBarLeading: () => (
+            <button type="button" data-testid="leading-action">
+              权限设置
+            </button>
+          ),
+        }}
+      />,
+    );
+    expect(screen.getByTestId("leading-action")).toBeInTheDocument();
   });
 });

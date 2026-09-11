@@ -5,7 +5,7 @@ use std::{
 
 use serde_json::Value;
 
-const ALLOWED_RUST_SOURCE: [&str; 22] = [
+const ALLOWED_RUST_SOURCE: [&str; 26] = [
     "src/agent_server/client.rs",
     "src/agent_server/commands.rs",
     "src/agent_server/launcher.rs",
@@ -22,6 +22,10 @@ const ALLOWED_RUST_SOURCE: [&str; 22] = [
     "src/lib.rs",
     "src/loopback_port.rs",
     "src/main.rs",
+    "src/permission_profile/client.rs",
+    "src/permission_profile/commands.rs",
+    "src/permission_profile/mod.rs",
+    "src/permission_profile/types.rs",
     "src/process_tree.rs",
     "src/workspace/client.rs",
     "src/workspace/commands.rs",
@@ -88,6 +92,9 @@ fn tauri_surface_is_only_the_agent_server_feature() {
             "allow-retry-api-server",
             "allow-get-api-server-status",
             "allow-pick-workspace-folder",
+            "allow-get-application-permission-profile",
+            "allow-set-application-permission-profile",
+            "allow-reset-application-permission-profile",
             "mcp-bridge:default"
         ])
     );
@@ -99,6 +106,9 @@ fn tauri_surface_is_only_the_agent_server_feature() {
         "retry_api_server",
         "get_api_server_status",
         "pick_workspace_folder",
+        "get_application_permission_profile",
+        "set_application_permission_profile",
+        "reset_application_permission_profile",
     ] {
         assert!(build.contains(&format!("\"{command}\"")));
     }
@@ -126,7 +136,6 @@ fn tauri_surface_is_only_the_agent_server_feature() {
         concat!("mcp", "_server"),
         concat!("r", "fem"),
         concat!("plugin", "_catalog"),
-        concat!("control", "_token"),
         "dotenvy",
         "--no-reload",
         "tauri_plugin_shell",
@@ -152,6 +161,22 @@ fn tauri_surface_is_only_the_agent_server_feature() {
     assert!(!agent_types.contains("pub struct AgentRuntimeAccessToken(String);\n\n#[derive"));
     assert!(!source.contains("#[tauri::command]\npub async fn reconcile"));
     assert!(!source.contains("invoke_handler![]"));
+
+    let entrypoint = fs::read_to_string(manifest.join("src/lib.rs")).expect("read entrypoint");
+    for forbidden_command in [
+        "stop_agent_server",
+        "restart_agent_server",
+        "agent_server_logs",
+        "http_request",
+        "run_shell",
+        "read_file",
+        "write_file",
+    ] {
+        assert!(
+            !entrypoint.contains(forbidden_command),
+            "forbidden app command: {forbidden_command}"
+        );
+    }
 
     let api_launcher = fs::read_to_string(manifest.join("src/api_server/launcher.rs"))
         .expect("read API Server launcher");

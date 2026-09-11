@@ -55,6 +55,12 @@ Tauri application setup 在每个 Desktop process lifetime 中先启动一次 `a
 | Agent Server        | graph/model run、thread/checkpoint、offline E2B session/mapping、显式 recovery、middleware       | 本机路径/mutation、Provider package/process lifecycle、Desktop UI                      |
 | MCP Provider        | 工程软件 API adapter、typed tool contract、validation、session、risk annotation、外部软件 error  | Agent orchestration、Desktop state、应用 lifecycle                                     |
 
+## Phase 4 profile control（确定性实现）
+
+[ADR 0012](../../../docs/architecture/adr/0012-gate-model-tools-with-action-bound-permits.md) 规定且当前 deterministic suite 已覆盖：Tauri 持有一枚与 UI/runtime token 不同的 memory-only Agent control credential，并以固定 GET/PUT/reset request 无状态代理 application-global permission profile。Tauri 不缓存 profile、不持有 grant/permit、不访问 LangGraph Store，也不拥有 review 或 tool execution policy。WebView 只能得到安全 typed DTO/error。
+
+Frontend 在 `MyAssistantProvider` 下以一个 global authority mirror 向每个新建或活动 Thread 供应同一 profile record；`components/chat/permission-profile-selector.tsx` 是直接产品组件，`thread.aui.tsx` 保持 generic，`MyAssistant.tsx` 仍是唯一 runtime/provider owner。profile、revision、grant、action、sandbox identity 不进入 `runConfig` 或 localStorage。真实 Tauri WebView、真实 reviewer/E2B 与 Approval Card/user resume 仍未作为本段已验证能力声明。
+
 跨单元只使用 runtime-validated Tauri IPC、LangGraph SDK/HTTP 和标准 MCP；Frontend 不保存远端消息/checkpoint 的第二权威副本。
 
 ## Lifecycle boundary

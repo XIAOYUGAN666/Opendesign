@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from collections.abc import Mapping
 from urllib.parse import urlsplit
 
@@ -89,6 +90,28 @@ class ProjectRuntimeEnvironment(ProjectControlEnvironment):
         return value
 
 
+class PermissionProfileControlEnvironment(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    agent_server_url: str
+    agent_server_runtime_token: SecretStr
+
+    @field_validator("agent_server_url")
+    @classmethod
+    def validate_loopback_url(cls, value: str) -> str:
+        canonical = canonical_loopback_url(value)
+        if canonical is None:
+            raise ValueError("a canonical loopback HTTP URL is required")
+        return canonical
+
+    @field_validator("agent_server_runtime_token")
+    @classmethod
+    def validate_runtime_secret(cls, value: SecretStr) -> SecretStr:
+        if not value.get_secret_value():
+            raise ValueError("a non-empty credential is required")
+        return value
+
+
 def load_project_runtime_environment(
     environment: Mapping[str, str],
 ) -> ProjectRuntimeEnvironment:
@@ -124,6 +147,23 @@ def load_project_control_environment(
                 "api_server_agent_token": environment.get("API_SERVER_AGENT_TOKEN", ""),
                 "agent_server_url": environment.get("AGENT_SERVER_URL", ""),
                 "agent_server_runtime_token": environment.get(
+                    "AGENT_SERVER_RUNTIME_TOKEN", ""
+                ),
+            }
+        )
+    except ValidationError as error:
+        raise ProjectRuntimeConfigurationError() from error
+
+
+def load_permission_profile_control_environment(
+    environment: Mapping[str, str] | None = None,
+) -> PermissionProfileControlEnvironment:
+    source = environment if environment is not None else os.environ
+    try:
+        return PermissionProfileControlEnvironment.model_validate(
+            {
+                "agent_server_url": source.get("AGENT_SERVER_URL", ""),
+                "agent_server_runtime_token": source.get(
                     "AGENT_SERVER_RUNTIME_TOKEN", ""
                 ),
             }

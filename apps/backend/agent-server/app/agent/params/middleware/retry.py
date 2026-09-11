@@ -41,7 +41,7 @@ def _is_retryable_tool_exception(error: Exception) -> bool:
 def create_tool_retry_middleware() -> ToolRetryMiddleware:
     return ToolRetryMiddleware(
         max_retries=1,
-        tools=None,
+        tools=["ls", "read_file", "glob", "grep"],
         retry_on=_is_retryable_tool_exception,
         on_failure="continue",
         initial_delay=0.5,

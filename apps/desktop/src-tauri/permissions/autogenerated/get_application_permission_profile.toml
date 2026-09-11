@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-get-application-permission-profile"
+description = "Enables the get_application_permission_profile command without any pre-configured scope."
+commands.allow = ["get_application_permission_profile"]
+
+[[permission]]
+identifier = "deny-get-application-permission-profile"
+description = "Denies the get_application_permission_profile command without any pre-configured scope."
+commands.deny = ["get_application_permission_profile"]

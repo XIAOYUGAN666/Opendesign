@@ -5,7 +5,7 @@
 ## 所有权与目录
 
 - `app/` 是 routing-only：`layout.tsx`、`globals.css`、`(chat)` Route Group、`(conversation)` segment、`@artifact` Parallel Route、`page.tsx` 与就近 `__tests__/`。
-- `components/app-title-bar.tsx` 放全局标题栏 UI；`components/MyAssistant.tsx` 放唯一的 assistant-ui LangGraph runtime/provider 与 Thread composition；`lib/desktop/window.ts` 放 Tauri 窗口能力适配层；`components/app-sidebar.tsx` 放 shadcn 主侧边栏；`components/chat/conversation/`、`components/chat/artifact/` 与 `components/chat/project-*` 放聊天 route 使用的产品组件。
+- `components/app-title-bar.tsx` 放全局标题栏 UI；`components/MyAssistant.tsx` 放唯一的 assistant-ui LangGraph runtime/provider 与 Thread composition；`lib/desktop/window.ts` 放 Tauri 窗口能力适配层；`components/app-sidebar.tsx` 放 shadcn 主侧边栏；`components/chat/conversation/`、`components/chat/artifact/`、`components/chat/project-*` 与经 ADR 0012 批准的 `components/chat/permission-profile-selector.tsx` 放聊天 route 使用的产品组件。
 - `components/MyAssistant.tsx` 导出 Root Layout 使用的 `MyAssistantProvider`、对话页使用的 `MyAssistant` 以及同一 provider 下的窄状态 hooks；`components/assistant-ui/elements/` 与 `components/ui/` 保留官方 registry 文件及文件名。
 - `hooks/` 放官方 hooks、Agent Server lifecycle 和 Project catalog/selection hooks；`lib/agent-server/` 放 typed lifecycle 与 Thread adapter；`lib/projects/` 放 Project API/selection/send gate；`lib/desktop/` 放跨组件复用的 Desktop/Tauri 能力适配器。
 - `public/` 不属于 `src/`，位于 `apps/desktop/public/`，只接收用户真实静态资源。

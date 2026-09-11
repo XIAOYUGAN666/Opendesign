@@ -503,6 +503,7 @@ apps/backend/api-server/tests/
 ```text
 POST   /api/v1/knowledge-bases
 GET    /api/v1/knowledge-bases
+GET    /api/v1/knowledge-ingestion-policy
 GET    /api/v1/knowledge-bases/{knowledge_base_id}
 PATCH  /api/v1/knowledge-bases/{knowledge_base_id}
 DELETE /api/v1/knowledge-bases/{knowledge_base_id}
@@ -520,6 +521,8 @@ POST   /api/v1/knowledge-ingestions/{job_id}/confirm
 ```
 
 Public schema 可以包含 display filename、extension、MIME、size、hash prefix、stage、progress、counts、timestamps、sanitized error code 和 version number。它不得包含 absolute/relative disk path、provider URL、credential、raw MinerU response、Qdrant point payload、PostgreSQL key 或 internal token。
+
+`GET /api/v1/knowledge-ingestion-policy` 是只读、安全的跨语言输入策略来源，返回 `accepted_extensions`、`max_files_per_selection`、`max_local_source_bytes`、`provider_submission_bytes`、`provider_submission_pages`、`pdf_auto_segmentation` 与 `segment_confirmation_threshold`。这些字段来自 api-server 已验证的 provider policy 和 application resource caps；响应不包含 credential、provider URL 或可变 model selector，Rust picker 与 Frontend 文案不得另写一份格式/上限常量。
 
 文件 bytes 不经 public WebView endpoint 上传；本机文件始终走 Tauri internal intent。URL ingestion 是普通 business intent，可由 Frontend 使用 public principal 调用，但 URL 的解析、网络访问、redirect 检查和 MinerU 调用全部在 api-server 完成。
 
@@ -793,7 +796,7 @@ text
 text_format               plain | markdown | html | latex | code
 captions[] / footnotes[]
 asset_refs[]
-raw_block                 exact corresponding JSON object
+raw_block                 exact corresponding JSON object; private normalized artifact only
 raw_block_sha256
 ```
 
@@ -921,12 +924,14 @@ asset_refs[]
 asset_sha256[]
 mineru_model
 mineru_output_version
-raw_block
+raw_block                 Qdrant-safe canonical projection
 raw_block_sha256
 created_at
 ```
 
 `asset_refs` 是相对 artifact identifier，不是绝对路径。未来 search response 只能返回经 api-server 授权、解析后的安全 citation metadata，不直接泄露此内部 reference。
+
+完整 provider JSON 先以原始 bytes 保存在 `mineru/**/extracted`，再在私有 `normalized-blocks.jsonl` 中保留未改写的对应 `raw_block` 与 canonical SHA-256。Qdrant 的 `raw_block` 只保存语义完整的安全 projection：absolute path、presigned/provider URL、data URL、base64/binary、credential 等 locator/binary leaf 必须替换为相对 `asset_refs`、hash 和 JSON-pointer redaction provenance；超过已验证 payload ceiling 的 leaf 只在其全部可检索文本范围已映射到 chunk point 后按 hash/pointer externalize。不得静默丢字段或用定长截断伪装完整覆盖。
 
 ### 14.4 Payload indexes 与知识库隔离
 

@@ -8,7 +8,7 @@ from typing import Any
 from langchain.agents.middleware import AgentMiddleware, ModelRequest, ModelResponse
 from langchain_core.tools import BaseTool
 
-from app.agent.params.middleware.approval.types import ToolIdentity, ToolRisk
+from app.agent.params.middleware.approval.types import ToolIdentity, ToolRisk, canonical_hash
 from app.agent.params.middleware.runtime.mcp_config import (
     RuntimeMCPConfigSource,
     build_mcp_server_config,
@@ -41,6 +41,7 @@ class RuntimeMCPToolEntry:
     tool: BaseTool
     metadata: dict[str, Any]
     risk: ToolRisk
+    annotation_revision: str = ""
 
 
 @dataclass(frozen=True)
@@ -132,6 +133,13 @@ class RuntimeMCPToolsMiddleware(AgentMiddleware):
                 if not native_tool_name:
                     raise ValueError("Runtime MCP adapter tool name has no native name")
                 metadata = getattr(tool, "metadata", None) or {}
+                annotations = metadata.get("annotations") if isinstance(metadata, dict) else None
+                if not isinstance(annotations, dict):
+                    annotations = {}
+                try:
+                    annotation_revision = canonical_hash({"annotations": annotations})
+                except (TypeError, ValueError) as error:
+                    raise ValueError("Runtime MCP annotations must be JSON values") from error
                 existing = entries.get(adapter_tool_name)
                 if existing is not None:
                     raise RuntimeMCPToolNameConflictError(
@@ -151,6 +159,7 @@ class RuntimeMCPToolsMiddleware(AgentMiddleware):
                     tool=tool,
                     metadata=metadata,
                     risk=classify_tool_risk(metadata),
+                    annotation_revision=annotation_revision,
                 )
         return RuntimeMCPRegistry(tools_by_adapter_name=entries)
 

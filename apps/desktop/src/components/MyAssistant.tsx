@@ -22,6 +22,7 @@ import {
   type ThreadComponents,
 } from "@/components/assistant-ui/elements/thread.aui";
 import { CreateProjectDialog } from "@/components/chat/create-project-dialog";
+import { PermissionProfileSelector } from "@/components/chat/permission-profile-selector";
 import {
   ProjectPreflightBar,
   type ProjectPreflightBarProps,
@@ -34,6 +35,10 @@ import {
   useAgentServerLifecycle,
   type UseAgentServerLifecycleResult,
 } from "@/hooks/use-agent-server-lifecycle";
+import {
+  useApplicationPermissionProfile,
+  type ApplicationPermissionProfileController,
+} from "@/hooks/use-application-permission-profile";
 import {
   useProjectCatalog,
   type UseProjectCatalogResult,
@@ -146,6 +151,9 @@ const AgentServerThreadListContext = createContext<
 const AgentModelSelectionContext = createContext<
   AgentModelSelectionState | undefined
 >(undefined);
+const ApplicationPermissionProfileContext = createContext<
+  ApplicationPermissionProfileController | undefined
+>(undefined);
 const ProjectComposerFooterContext = createContext<
   ProjectPreflightBarProps | undefined
 >(undefined);
@@ -155,7 +163,13 @@ function ProjectComposerFooter() {
   return props ? <ProjectPreflightBar {...props} /> : null;
 }
 
+function PermissionProfileComposerAction() {
+  const { state, setProfile } = useApplicationPermissionProfileRuntime();
+  return <PermissionProfileSelector state={state} onSelect={setProfile} />;
+}
+
 const PROJECT_THREAD_COMPONENTS: ThreadComponents = {
+  ComposerActionBarLeading: PermissionProfileComposerAction,
   ComposerFooter: ProjectComposerFooter,
 };
 
@@ -378,18 +392,31 @@ function ReadyAssistantRuntime({
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
-      <ProjectExecutionRuntimeProvider connection={connection}>
-        <MissingThreadTitleBackfill runtime={runtime} />
-        <AgentModelSelectionProvider>
-          <AssistantThreadListStatusProvider
-            listStatus={listStatus}
-            runtime={runtime}
-          >
-            {children}
-          </AssistantThreadListStatusProvider>
-        </AgentModelSelectionProvider>
-      </ProjectExecutionRuntimeProvider>
+      <ApplicationPermissionProfileRuntimeProvider>
+        <ProjectExecutionRuntimeProvider connection={connection}>
+          <MissingThreadTitleBackfill runtime={runtime} />
+          <AgentModelSelectionProvider>
+            <AssistantThreadListStatusProvider
+              listStatus={listStatus}
+              runtime={runtime}
+            >
+              {children}
+            </AssistantThreadListStatusProvider>
+          </AgentModelSelectionProvider>
+        </ProjectExecutionRuntimeProvider>
+      </ApplicationPermissionProfileRuntimeProvider>
     </AssistantRuntimeProvider>
+  );
+}
+
+function ApplicationPermissionProfileRuntimeProvider({
+  children,
+}: PropsWithChildren) {
+  const controller = useApplicationPermissionProfile();
+  return (
+    <ApplicationPermissionProfileContext.Provider value={controller}>
+      {children}
+    </ApplicationPermissionProfileContext.Provider>
   );
 }
 
@@ -610,6 +637,7 @@ export function MyAssistant() {
     ? (catalog.byId.get(selection.projectId) ?? null)
     : null;
   const projectExecutionRuntime = useProjectExecutionRuntime();
+  const permissionProfile = useApplicationPermissionProfileRuntime();
   const sendGate = evaluateProjectSendGate({
     apiState,
     agentState,
@@ -619,6 +647,7 @@ export function MyAssistant() {
       projectExecutionRuntime.state.phase === "ready"
         ? projectExecutionRuntime.state.readiness
         : null,
+    permissionProfile: permissionProfile.state,
   });
   const [dialogOpen, setDialogOpen] = useState(false);
   const [projectToRelink, setProjectToRelink] = useState<ProjectSummary | null>(
@@ -751,6 +780,16 @@ export function useAgentModelSelection(): AgentModelSelectionState {
   if (!context) {
     throw new Error(
       "useAgentModelSelection must be used within MyAssistantProvider.",
+    );
+  }
+  return context;
+}
+
+function useApplicationPermissionProfileRuntime(): ApplicationPermissionProfileController {
+  const context = useContext(ApplicationPermissionProfileContext);
+  if (!context) {
+    throw new Error(
+      "useApplicationPermissionProfileRuntime must be used within MyAssistantProvider.",
     );
   }
   return context;

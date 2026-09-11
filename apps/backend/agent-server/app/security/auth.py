@@ -7,6 +7,7 @@ from uuid import UUID
 
 from langgraph_sdk import Auth
 
+from app.permission_profile.types import PROFILE_KEY, PROFILE_NAMESPACE
 from app.project_runtime.sandbox.repository import SANDBOX_MAPPING_NAMESPACE
 from app.projects.api_client import (
     AgentThreadReadError,
@@ -49,6 +50,9 @@ async def authenticate(authorization: str | None = None) -> Auth.types.MinimalUs
     runtime_token = os.environ.get("AGENT_SERVER_RUNTIME_TOKEN", "")
     if runtime_token and compare_digest(supplied, runtime_token):
         return {"identity": "runtime", "permissions": ["project-runtime:reconcile"]}
+    control_token = os.environ.get("AGENT_SERVER_CONTROL_TOKEN", "")
+    if control_token and compare_digest(supplied, control_token):
+        return {"identity": "control", "permissions": ["permission-profile:control"]}
     raise Auth.exceptions.HTTPException(
         status_code=401,
         detail="Unauthorized",
@@ -214,9 +218,14 @@ async def allow_project_runtime_store(
     ctx: Auth.types.AuthContext,
     value: Auth.types.on.store.value,
 ) -> bool:
-    """Grant the runtime principal only the typed sandbox mapping namespace."""
+    """Grant runtime only the sandbox mapping and exact global profile record."""
 
     namespace = value.get("namespace")
+    if _role(ctx) != "runtime":
+        return False
+    if tuple(namespace or ()) == SANDBOX_MAPPING_NAMESPACE:
+        return True
     return (
-        _role(ctx) == "runtime" and tuple(namespace or ()) == SANDBOX_MAPPING_NAMESPACE
+        tuple(namespace or ()) == PROFILE_NAMESPACE
+        and value.get("key") == PROFILE_KEY
     )

@@ -5,7 +5,6 @@ from pathlib import Path
 
 import pytest
 from langchain_core.messages import AIMessage
-from langgraph.types import Command
 
 from tests.evals.context_v1.harness import (
     SOURCE_CAD_CONNECTOR_INSTANCE_ID,
@@ -226,15 +225,9 @@ async def test_synthetic_provider_processes_are_reaped_after_each_test_run() -> 
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    ("decision", "expected_status"),
-    [("approve", "completed"), ("reject", "not-found")],
-)
-async def test_assembled_agent_uses_same_thread_for_runtime_mcp_approval(
+async def test_assembled_agent_without_server_effective_context_denies_runtime_mcp(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    decision: str,
-    expected_status: str,
 ) -> None:
     monkeypatch.setenv("OPENAI_API_KEY", "synthetic-openai-key")
     monkeypatch.setenv("DEEPSEEK_API_KEY", "synthetic-deepseek-key")
@@ -262,18 +255,12 @@ async def test_assembled_agent_uses_same_thread_for_runtime_mcp_approval(
                 AIMessage(content="done"),
             ],
         )
-        thread = {"configurable": {"thread_id": f"hitl-{decision}"}}
-        interrupted = await agent.ainvoke(
+        thread = {"configurable": {"thread_id": "phase4-context-required"}}
+        denied = await agent.ainvoke(
             {"messages": [{"role": "user", "content": "replace the model"}]},
             config=thread,
         )
-        assert "__interrupt__" in interrupted
-
-        resumed = await agent.ainvoke(
-            Command(resume={"decisions": [{"type": decision}]}),
-            config=thread,
-        )
-        assert "__interrupt__" not in resumed
+        assert "__interrupt__" not in denied
 
         tools = {
             tool.name: tool
@@ -283,4 +270,4 @@ async def test_assembled_agent_uses_same_thread_for_runtime_mcp_approval(
             {"target_id": "analysis-a", "source_id": "hall-mm"}
         )
 
-    assert expected_status in str(postflight)
+    assert "not-found" in str(postflight)

@@ -38,4 +38,5 @@ markers = [
   "live_e2b: requires RUN_E2B_LIVE_TESTS=1 and E2B_API_KEY; creates billable hosted sandboxes",
   "live_e2b_beta_pause: additionally probes the optional E2B beta pause capability",
   "live_e2b_network_update: additionally requires RUN_E2B_NETWORK_UPDATE_TESTS=1; diagnostic only",
+  "live_permission_reviewer: requires RUN_PERMISSION_REVIEWER_LIVE_TESTS=1 and a configured reviewer credential",
 ]
