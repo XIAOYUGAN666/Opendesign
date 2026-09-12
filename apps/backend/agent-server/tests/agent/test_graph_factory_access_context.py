@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from app.agent.plugin_runtime.catalog import PluginToolCatalog
+
 import contextlib
 from types import SimpleNamespace
 from uuid import uuid4
@@ -86,5 +88,6 @@ async def test_execution_factory_uses_one_opened_session_and_its_official_sandbo
             "sandbox": sandbox,
             "project_session": session,
             "effective_run_context": effective_run_context,
+            "plugin_catalog": PluginToolCatalog(),
         }
     ]

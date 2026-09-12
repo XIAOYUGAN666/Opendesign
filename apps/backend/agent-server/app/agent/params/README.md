@@ -1,6 +1,6 @@
 # create_deep_agent(...) 参数适配层
 
-最后核实：2026-08-29
+最后核实：2026-09-12
 
 app/agent/params/ 将 OpenDesign 当前 Agent configuration 映射到官方 Deep Agents create_deep_agent(...) keyword argument。assembly.py 只收集 factory output；coverage.py 是官方 signature 和当前 ownership 的可执行清单。本 package 不是 product workflow router、domain selector、connector framework 或 custom runtime。
 
@@ -22,8 +22,8 @@ validate_assembled_params(...) 拒绝 unknown、missing-active 和 unexpected kw
 - assembly.py 保持 synchronous，只做 kwargs collection/validation。
 - assembly.py 是唯一 kwargs aggregation point；其他模块不得拼装 create_deep_agent 参数字典。
 - parameter __init__.py 仅作 import facade；schema、policy、factory 与 implementation detail 放在具体 module。
-- 优先使用官方 LangChain、LangGraph、Deep Agents 与 langchain-mcp-adapters abstraction。
-- runtime MCP 留在 middleware；不得 static register Provider tool、import Provider Python package，或通过 Agent config 接受 process command/独立 credential field。loopback URL validation 目前不拒绝 embedded userinfo，不得用它承载 credential。
+- 优先使用官方 LangChain、LangGraph、Deep Agents 与 langchain.mcp.MCPAdapter abstraction。
+- runtime MCP discovery 由 graph factory 的 run scope 负责，经显式 immutable PluginToolCatalog 传入 assembly；middleware 只负责现有审批与模型/工具策略。不得 static register Provider tool、import Provider Python package 或读取旧 MCP config。Host 描述在 params 外验证严格 loopback endpoint 与 generation bearer；raw credential 不进入 graph state。
 - checkpoint/Store lifecycle 归 Agent Server runtime；middleware 可消费 runtime.store，但 Store 不可用时必须 fail closed。
 - /skills/ 与 /memories/ mount 对 Agent 保持只读。
 

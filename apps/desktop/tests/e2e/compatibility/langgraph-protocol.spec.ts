@@ -11,7 +11,7 @@ type InputRequestedEvent = {
     data: {
       interrupt_id: string;
       payload: {
-        allowed_options?: unknown;
+        actions: { tool_call_id: string; allowed_options: unknown }[];
       };
     };
   };
@@ -50,7 +50,8 @@ function receivedOptionIds(values: unknown): string[] {
       if (typeof entry !== "object" || entry === null) return undefined;
       const response = (entry as { response?: unknown }).response;
       return typeof response === "object" && response !== null
-        ? (response as { option_id?: unknown }).option_id
+        ? (response as { decisions?: { option_id?: unknown }[] }).decisions?.[0]
+            ?.option_id
         : undefined;
     })
     .filter((optionId): optionId is string => typeof optionId === "string")
@@ -114,7 +115,9 @@ async function withInterruptRun<T>(
     for (const interrupt of requested) {
       expect(interrupt.params.namespace).toEqual([]);
       expect(interrupt.params.data.interrupt_id).not.toBe("");
-      expect(interrupt.params.data.payload.allowed_options).toEqual(optionIds);
+      expect(interrupt.params.data.payload.actions[0].allowed_options).toEqual(
+        optionIds,
+      );
     }
     await expect
       .poll(
@@ -143,7 +146,13 @@ test("raw v2 protocol receives and resumes every single interrupt option", async
         interrupt_id: interrupt.params.data.interrupt_id,
         response: {
           interrupt_id: interrupt.params.data.interrupt_id,
-          option_id: optionId,
+          decisions: [
+            {
+              tool_call_id:
+                interrupt.params.data.payload.actions[0].tool_call_id,
+              option_id: optionId,
+            },
+          ],
         },
       });
 
@@ -169,7 +178,13 @@ test("raw v2 protocol receives and resumes parallel interrupts in one command", 
         interrupt_id: interrupt.params.data.interrupt_id,
         response: {
           interrupt_id: interrupt.params.data.interrupt_id,
-          option_id: responses[index],
+          decisions: [
+            {
+              tool_call_id:
+                interrupt.params.data.payload.actions[0].tool_call_id,
+              option_id: responses[index],
+            },
+          ],
         },
       })),
     });

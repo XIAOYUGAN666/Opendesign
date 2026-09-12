@@ -93,9 +93,15 @@ def test_rfem_timber_skill_contains_required_behavioral_contracts() -> None:
 
     required_terms = (
         "knowledge-graph-researcher",
-        "dlubal_rfem_health_check",
-        "dlubal_rfem_inspect_rfem_api",
-        "dlubal_rfem_run_rfem_script",
+        "health_check",
+        "get_rfem_application_info",
+        "write_rfem_model",
+        "calculate_rfem_model",
+        "get_rfem_execution",
+        "read_rfem_results",
+        "connector-prefixed",
+        "inspect_rfem_api",
+        "run_rfem_script",
         "evidence ledger",
         "preliminary",
         "approve",

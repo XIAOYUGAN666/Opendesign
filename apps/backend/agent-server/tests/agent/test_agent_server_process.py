@@ -119,6 +119,18 @@ def test_owned_command_interrupt_cleans_descendants(
         return real_wait(self, timeout=timeout)
 
     monkeypatch.setattr(subprocess.Popen, "wait", interrupt_once)
+    if os.name == "nt":
+        from tests.support import windows_job
+
+        def interrupt_job(_process: int, _timeout: float) -> None:
+            deadline = time.monotonic() + 5
+            while not pid_path.exists():
+                if time.monotonic() >= deadline:
+                    raise AssertionError("Test child did not start")
+                time.sleep(0.01)
+            raise KeyboardInterrupt
+
+        monkeypatch.setattr(windows_job, "wait_process", interrupt_job)
 
     with pytest.raises(KeyboardInterrupt):
         run_owned_test_command(

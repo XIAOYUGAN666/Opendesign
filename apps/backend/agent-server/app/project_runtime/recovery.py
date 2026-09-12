@@ -86,7 +86,7 @@ class ProjectRuntimeRecoveryService:
 
         for record in await self._repository.list_records():
             lease = lease_by_project.get(record.project_id)
-            if not _mapping_matches(lease, record):
+            if not mapping_matches_unresolved_lease(lease, record):
                 await self._reconcile_cleanup(record)
                 continue
             assert lease is not None
@@ -133,7 +133,7 @@ class ProjectRuntimeRecoveryService:
             record = await self._repository.transition(record, state="interrupted")
         elif lease.state == "active":
             await self._api.interrupt_workspace_run_lease(lease.lease_id)
-        if record.state != "interrupted" or not _mapping_matches(lease, record):
+        if record.state != "interrupted" or not mapping_matches_unresolved_lease(lease, record):
             raise ProjectRuntimeRecoveryError("SANDBOX_SESSION_LOST")
 
         session = await self._reconnect_session(
@@ -198,7 +198,7 @@ class ProjectRuntimeRecoveryService:
             return
 
 
-def _mapping_matches(
+def mapping_matches_unresolved_lease(
     lease: UnresolvedWorkspaceLease | None,
     record: SandboxGenerationRecord,
 ) -> bool:
@@ -236,7 +236,7 @@ def _classify(
             if lease.state == "interrupted"
             else "PROJECT_WORKSPACE_BUSY"
         )
-    if not _mapping_matches(lease, record):
+    if not mapping_matches_unresolved_lease(lease, record):
         return (
             "SANDBOX_CLEANUP_REQUIRED"
             if record.state in _MUTABLE_MAPPING_STATES

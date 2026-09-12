@@ -3,6 +3,7 @@ import { defineConfig } from "@playwright/test";
 export default defineConfig({
   testDir: "./tests/e2e",
   testMatch: [
+    "approval-presentation.spec.ts",
     "browser-development.spec.ts",
     "permission-profile.spec.ts",
     "project-execution.spec.ts",

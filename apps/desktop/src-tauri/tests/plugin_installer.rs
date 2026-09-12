@@ -1,0 +1,193 @@
+use desktop_core::plugins::{
+    installer::{safe_member_path, Installer},
+    types::PluginError,
+};
+use std::{
+    fs,
+    io::{Cursor, Write},
+    sync::atomic::AtomicBool,
+};
+use zip::{write::SimpleFileOptions, ZipWriter};
+
+#[path = "fixtures/plugins/mod.rs"]
+mod fixtures;
+
+#[test]
+fn windows_archive_names_cannot_escape_or_alias_another_file() {
+    for name in [
+        "../escape",
+        "/absolute",
+        "C:/outside",
+        "a\\b",
+        "a//b",
+        "a/./b",
+        "a/../b",
+        "a/file.",
+        "a/file ",
+        "a/NUL.txt",
+        "COM1",
+        "a:stream",
+        ".env",
+        "a/.venv/file",
+    ] {
+        assert!(safe_member_path(name).is_err(), "{name}");
+    }
+    assert!(safe_member_path("runtime/python/Lib/site-packages/module.py").is_ok());
+}
+
+#[test]
+fn only_one_host_can_own_an_installation_root() {
+    let root = tempfile::tempdir().unwrap();
+    let first = Installer::open(root.path()).unwrap();
+    assert_eq!(
+        Installer::open(root.path()).err().unwrap(),
+        PluginError::HostAlreadyRunning
+    );
+    drop(first);
+    assert!(Installer::open(root.path()).is_ok());
+}
+
+#[test]
+fn extraction_rejects_case_collisions_symlinks_and_cancellation() {
+    let root = tempfile::tempdir().unwrap();
+    let installer = Installer::open(root.path()).unwrap();
+    let mut archive = ZipWriter::new(Cursor::new(Vec::new()));
+    archive
+        .start_file("a.txt", SimpleFileOptions::default())
+        .unwrap();
+    archive.write_all(b"a").unwrap();
+    archive
+        .start_file("A.txt", SimpleFileOptions::default())
+        .unwrap();
+    archive.write_all(b"b").unwrap();
+    let bytes = archive.finish().unwrap().into_inner();
+    let path = root.path().join("input.zip");
+    fs::write(&path, bytes).unwrap();
+    let staging = root.path().join("staging/test");
+    fs::create_dir_all(&staging).unwrap();
+    assert_eq!(
+        installer.extract(&path, &staging, &AtomicBool::new(false)),
+        Err(PluginError::UnsafeArchive)
+    );
+    assert_eq!(
+        installer.extract(&path, &staging, &AtomicBool::new(true)),
+        Err(PluginError::OperationCancelled)
+    );
+}
+
+#[test]
+fn signed_install_preserves_state_and_revalidates_every_file() {
+    let root = tempfile::tempdir().unwrap();
+    let installer = Installer::open(root.path()).unwrap();
+    let (verified, archive) = fixtures::signed_archive();
+    let source = root.path().join("download.zip");
+    fs::write(&source, &archive).unwrap();
+    let connector = format!("ci_{}", "a".repeat(32));
+    let record = installer
+        .install(
+            &source,
+            &verified,
+            &connector,
+            "si_fixture",
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+    assert_eq!(installer.records().unwrap().installations.len(), 1);
+    let directory = installer.package_path(&record.release).unwrap();
+    installer
+        .verify_directory(&directory, &record.release)
+        .unwrap();
+    installer
+        .update_record(&connector, |record| {
+            record.secret_revision = 3;
+            record.generation = 8;
+            Ok(())
+        })
+        .unwrap();
+    let again = installer
+        .install(
+            &source,
+            &verified,
+            &connector,
+            "si_fixture",
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+    assert_eq!((again.secret_revision, again.generation), (3, 8));
+    fs::write(directory.join("injected.exe"), b"extra").unwrap();
+    assert_eq!(
+        installer.verify_directory(&directory, &record.release),
+        Err(PluginError::Tampered)
+    );
+    fs::remove_file(directory.join("injected.exe")).unwrap();
+    fs::write(directory.join("NOTICES.txt"), b"changed").unwrap();
+    assert_eq!(
+        installer.verify_directory(&directory, &record.release),
+        Err(PluginError::Tampered)
+    );
+}
+
+#[test]
+fn partial_download_never_changes_active_records() {
+    let root = tempfile::tempdir().unwrap();
+    let installer = Installer::open(root.path()).unwrap();
+    let (verified, mut archive) = fixtures::signed_archive();
+    archive.pop();
+    let source = root.path().join("download.zip");
+    fs::write(&source, &archive).unwrap();
+    let connector = format!("ci_{}", "a".repeat(32));
+    assert!(installer
+        .install(
+            &source,
+            &verified,
+            &connector,
+            "si_fixture",
+            &AtomicBool::new(false)
+        )
+        .is_err());
+    assert!(installer.records().unwrap().installations.is_empty());
+}
+
+#[test]
+fn recovery_discards_staging_without_activating_uncommitted_records() {
+    let root = tempfile::tempdir().unwrap();
+    let installer = Installer::open(root.path()).unwrap();
+    let (verified, archive) = fixtures::signed_archive();
+    let source = root.path().join("download.zip");
+    fs::write(&source, archive).unwrap();
+    let connector = format!("ci_{}", "c".repeat(32));
+    let record = installer
+        .install(
+            &source,
+            &verified,
+            &connector,
+            "si_fixture",
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+    let operation = uuid::Uuid::new_v4();
+    let staging = root.path().join("staging").join(operation.to_string());
+    fs::create_dir(&staging).unwrap();
+    fs::write(staging.join("partial"), b"incomplete").unwrap();
+    let mut changed = record.clone();
+    changed.connector_instance_id = format!("ci_{}", "d".repeat(32));
+    let journal = root
+        .path()
+        .join("journals")
+        .join(format!("{operation}.json"));
+    fs::write(
+        &journal,
+        serde_json::to_vec(&serde_json::json!({"schemaVersion":1,
+        "operationId":operation, "phase":"activating", "record":changed}))
+        .unwrap(),
+    )
+    .unwrap();
+    installer.recover().unwrap();
+    installer.recover().unwrap();
+    assert!(!staging.exists());
+    assert_eq!(installer.records().unwrap().installations.len(), 1);
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&fs::read(journal).unwrap()).unwrap()["phase"],
+        "aborted"
+    );
+}

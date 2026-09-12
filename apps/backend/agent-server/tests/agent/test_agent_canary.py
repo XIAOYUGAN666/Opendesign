@@ -3,7 +3,7 @@ import logging
 import pytest
 
 from app.agent.params import assemble_agent_params
-from app.agent.params.middleware.runtime import RuntimeMCPToolsMiddleware
+from app.agent.plugin_runtime.catalog import PluginToolCatalog
 from app.agent.params.model import ModelEnvironment
 
 
@@ -16,7 +16,7 @@ def test_canary_params_preserve_context_first_contract(monkeypatch: pytest.Monke
     )
 
     assert "response_format" not in params
-    assert any(isinstance(item, RuntimeMCPToolsMiddleware) for item in params["middleware"])
+    assert PluginToolCatalog().tools == []
     assert "acquire relevant context before asking" in params["system_prompt"].lower()
 
 

@@ -6,7 +6,7 @@
 
 **Architecture:** PostgreSQL 是 catalog、job、version switch 与 deletion journal 的事务事实源；`API_SERVER_DATA_DIR/knowledge` artifact store 保存 byte-for-byte 原件及完整 MinerU ZIP/解包结果；Qdrant 单一 `knowledge` collection 保存三种 named vectors 与覆盖完整的可检索 payload。Desktop Frontend 只持有用户意图和安全 DTO，Tauri Core 只持有 native path、短期 file intent 与既有 api-server internal principal，api-server knowledge module 独占摄取业务规则和 provider integration。FastAPI 现有 lifespan 启停一个进程内 `KnowledgeWorker`，其恢复依据全部持久化；不创建第二个 Python server、端口、token、数据库或 runtime。
 
-**Tech Stack:** Python 3.12.10、uv、FastAPI 0.141.1、Pydantic 2.13.5、SQLAlchemy 2.0.52 async、psycopg 3.3.5、Alembic 1.19.2、官方 `mineru-open-sdk`、LangChain Core/Text Splitters/OpenAI、aiohttp safe direct-file transport、OpenAI `text-embedding-3-small` 1536 维、FastEmbed `Qdrant/bm25`、OpenRouter Embeddings API `google/gemini-embedding-2:batch` 768 维、Qdrant 1.19.1+/Python client、Next.js 16.3.3 static export、React 19、TypeScript 6、shadcn/ui Base Nova、Tauri 2.11.x、Rust 2021、Tokio、Reqwest、Jest、Playwright、pytest。
+**Tech Stack:** Python 3.12.10、uv、FastAPI 0.141.1、Pydantic 2.13.5、SQLAlchemy 2.0.52 async、psycopg 3.3.5、Alembic 1.19.2、官方 `mineru-open-sdk`、LangChain Core/Text Splitters/OpenAI、aiohttp safe direct-file transport、OpenAI `text-embedding-3-small` 1536 维、FastEmbed `Qdrant/bm25`、OpenRouter Embeddings API `google/gemini-embedding-2` 768 维、Qdrant 1.19.1+/Python client、Next.js 16.3.3 static export、React 19、TypeScript 6、shadcn/ui Base Nova、Tauri 2.11.x、Rust 2021、Tokio、Reqwest、Jest、Playwright、pytest。
 
 **Spec:** [全局知识库与多模态摄取 Spec](../specs/2026-09-09-knowledge-base-ingestion-design.md)
 
@@ -21,7 +21,7 @@
 - [LangChain OpenAI embeddings](https://docs.langchain.com/oss/python/integrations/embeddings/openai)
 - [OpenAI `text-embedding-3-small`](https://developers.openai.com/api/docs/models/text-embedding-3-small)
 - [OpenRouter embeddings API](https://openrouter.ai/docs/api/api-reference/embeddings/create-embeddings)
-- [OpenRouter `google/gemini-embedding-2:batch`](https://openrouter.ai/google/gemini-embedding-2:batch)
+- [OpenRouter `google/gemini-embedding-2`](https://openrouter.ai/google/gemini-embedding-2)
 - [Qdrant named vectors](https://qdrant.tech/documentation/manage-data/vectors/)
 - [Qdrant payload and tenant indexes](https://qdrant.tech/documentation/manage-data/indexing/)
 - [Qdrant bulk upload](https://qdrant.tech/documentation/manage-data/bulk-upload/)
@@ -40,6 +40,47 @@
 ---
 
 ## Planning Status
+
+**Execution checkpoint (2026-09-12): Task 2 partial; Task 3–20 not started.**
+The user authorized concurrent development of disjoint parts on the current branch,
+without subagents or worktrees. Task 1 architecture artifacts are present in HEAD;
+the execution baseline is `d13ea47e`, branch `005-desktop-agent-product`. Unrelated
+Agent approval and Desktop presentation changes remain owned by their other tasks.
+No staging, commit or other Git mutation was performed for this checkpoint.
+
+Task 2 now has an independent resolved lock, a non-enabled candidate policy, offline
+regressions and opt-in compatibility probes. The default api-server suite passed
+141 tests with 33 explicit skips; actual FastEmbed BM25 passed one test and a
+disposable Qdrant 1.19.1 passed two tests. The Tauri main window disables native
+drag/drop and the Spec now requires picker + URL; source/configuration tests are
+not a native Windows smoke. Credentials were subsequently supplied and stored in
+the ignored api-server `.env.knowledge-compatibility`, not the production `.env`
+whose current Settings rejects undeclared fields. OpenAI 1536 and ordinary OpenRouter
+768 text/image/mixed tests passed. The user approved changing the formerly specified
+`google/gemini-embedding-2:batch` (real embeddings HTTP 404) to
+`google/gemini-embedding-2`; no automatic fallback is allowed. On 2026-09-12 the
+user also approved official-contract corrections without further routine approval.
+MinerU local upload uses `batch_id + data_id`, not a fabricated per-row `task_id`.
+Its official batch HTTP response preserves that identity; SDK 0.2.5 drops `data_id`
+and auto-downloads results, so the compatibility probe uses the public SDK for upload
+and documented HTTP for polling/complete ZIP retrieval. TLS download failure was
+isolated to local fake-IP resolution; a test-only public CDN address override keeps
+the official hostname, SNI and certificate verification. PDF, seven image formats,
+DOCX/PPTX/XLSX and HTML/HTM passed full archive checks. The actual endpoint rejected
+600/601-page whole files with a page-limit message mentioning 200, while selecting
+page 1 from a 601-page source passed. The 200-page archive covered all page indices
+0–199, and the 201-page source was rejected; the candidate policy now uses 200 pages.
+Size observations bracket acceptance at 200,280,132 bytes and rejection at
+209,717,316 bytes; retain a conservative 200,000,000-byte application budget rather
+than claiming an exact provider byte maximum. A 201-file reservation was rejected,
+but 200-file reservations returned HTTP 429 twice, leaving acceptance inconclusive.
+The complete fixture/limits matrix, ranking evidence and native smoke remain outstanding.
+Policy/ZIP limits are not production-qualified. See the maintained
+[probe evidence and run instructions](../../../apps/backend/api-server/tests/compatibility/knowledge/README.md).
+Task 2 Step 4's mandatory GO/NO-GO still blocks later runtime implementation.
+
+The following is the historical planning baseline, not a new instruction to stop
+the disjoint concurrent work the user has since authorized.
 
 **Ready for reviewed execution after Task 1 reconciliation.** The design is approved, but the repository currently contains concurrent uncommitted Project / Workspace / Sandbox Phase 3 work, including composition files this plan will later touch. No runtime capability in this plan is implemented merely because this document exists.
 
@@ -61,7 +102,7 @@ Execution must not begin by layering knowledge code over an unknown half-integra
 - Run all api-server Python commands from `apps/backend/api-server` in its independent Python 3.12/uv environment. Never import or reuse Agent Server packages, lock, `.venv`, secrets or runtime state.
 - PostgreSQL remains the only relational/transactional business database. Qdrant is a retrieval/vector store, not a substitute catalog; artifact storage holds immutable bytes. No SQLite, in-memory production repository, mock success path or cross-store distributed transaction fiction is allowed.
 - Provider clients are constructed once in the api-server composition root and injected through narrow Protocols. Route functions stay thin; `KnowledgeService` owns transactions and invariants; `KnowledgePipeline` owns stage orchestration; concrete integrations do not import FastAPI routes.
-- Provider model names and dimensions are exact contracts: `text_dense` = OpenAI `text-embedding-3-small`/1536/Cosine; `text_sparse` = FastEmbed `Qdrant/bm25` with IDF modifier; `multimodal_dense` = OpenRouter `google/gemini-embedding-2:batch`/768/Cosine. A mismatch fails closed and requires re-embedding, never mixed writes.
+- Provider model names and dimensions are exact contracts: `text_dense` = OpenAI `text-embedding-3-small`/1536/Cosine; `text_sparse` = FastEmbed `Qdrant/bm25` with IDF modifier; `multimodal_dense` = OpenRouter `google/gemini-embedding-2`/768/Cosine. A mismatch fails closed and requires re-embedding, never mixed writes.
 - Every content-bearing MinerU boundary, including image, chart, table, formula, code, auxiliary and unknown, must reach a Qdrant point or fail the whole version. Original visual bytes remain in artifacts; compatibility copies never replace raw assets.
 - Full source URL, raw local path, credentials, Authorization header, provider payload/response, source content, image data URL, database URL, absolute artifact path and raw exception repr must not enter public DTOs, OpenAPI, WebView events, Qdrant payloads or ordinary logs.
 - File bytes never cross the WebView public API. Native files go through a narrow Tauri command using the existing Tauri internal principal. Public URL ingestion accepts one absolute HTTPS URL and no headers/cookies/body.
@@ -436,16 +477,16 @@ MINERU_POLICY = MinerUProviderPolicy(
         ".doc", ".docx", ".ppt", ".pptx", ".html",
     }),
     max_submission_bytes=200_000_000,
-    max_submission_pages=600,
+    max_submission_pages=200,
     max_batch_files=200,
     pdf_segment_target_bytes=180 * 1024 * 1024,
     pdf_overlap_pages=2,
 )
 ```
 
-This is the current expected official baseline. Task 2 must exercise every listed extension and each limit against the actual precise-parsing endpoint before the policy becomes production-enabled. `.htm`, `.xls`, and `.xlsx` stay rejected unless their own precise-parsing fixtures pass. If live evidence changes any accepted extension or limit, update this plan and the Spec with the exact verified value before continuing; do not silently mutate the contract during implementation.
+This candidate uses the real 2026-09-12 endpoint's verified 200/201-page boundary; official documentation still says 600 pages, which the live endpoint rejected. Task 2 must exercise every listed extension and each limit before the policy becomes production-enabled. `.htm`, `.xls`, and `.xlsx` stay rejected unless their own precise-parsing fixtures pass. If live evidence changes any accepted extension or limit, update this plan and the Spec with the exact verified value before continuing; do not silently mutate the contract during implementation.
 
-- [ ] **Step 1: Add test collection markers and verify default tests remain offline.**
+- [x] **Step 1: Add test collection markers and verify default tests remain offline.**
 
 In `pyproject.toml` add pytest markers `compatibility`, `provider_live`, and `qdrant_live`. Default `testpaths` remains unchanged and every live test starts with a marker plus an explicit environment gate:
 
@@ -463,14 +504,14 @@ if not RUN_KNOWLEDGE_PROVIDER_LIVE:
 
 The tests must require all of these observable results:
 
-- official `mineru-open-sdk` imports on Python 3.12, uploads a local synthetic file, submits/polls, exposes task ID/progress, downloads the complete result and `save_all()` output;
+- official `mineru-open-sdk` imports on Python 3.12 and uploads a local synthetic file; documented batch HTTP polling preserves `batch_id + data_id` and progress, then complete ZIP bytes and every extracted member are verified. A URL single-task endpoint may use `task_id`; never require it in batch rows or rely on SDK-private ZIP fields;
 - every candidate type in the Spec has a separate fixture row; `.xls/.xlsx` and `.htm` remain rejected unless Precision API returns full artifacts;
 - VLM fixtures expose real text/image/table/chart/formula/code/header/footer shapes, and the test records unknown keys rather than discarding them;
 - 601-page, >200 MB, both-over-limit and one-page-oversize PDF fixtures establish provider errors and page-range behavior without placing proprietary content in fixtures;
 - OpenAI returns exactly 1536 floats for `text-embedding-3-small`;
 - FastEmbed `Qdrant/bm25` yields valid sparse indices/values and Qdrant 1.19.1 applies IDF;
-- OpenRouter batch accepts separate text, image and mixed inputs and returns exactly 768 floats; its batch response lifecycle/error body is recorded from the real endpoint;
-- fixed synthetic text/image fixtures produce comparable ranking/cosine evidence between batch `google/gemini-embedding-2:batch` and non-batch `google/gemini-embedding-2` at 768 dimensions;
+- OpenRouter `google/gemini-embedding-2` accepts separate text, image and mixed inputs and returns exactly 768 floats; its synchronous response/error contract is verified against the real endpoint;
+- fixed synthetic text/image fixtures produce ranking/cosine evidence for the same `google/gemini-embedding-2` model and 768-dimensional input contract used by ingestion and future queries;
 - Qdrant supports three named spaces, partial named vectors, tenant payload indexes, per-tenant IDF, deterministic upsert, filtered count/read/delete and wait-for-write acknowledgement; record a safe single-point/request payload ceiling for the operator configuration;
 - raw MinerU ZIP measurements are captured for entry count, largest entry, total expanded bytes, depth and compression ratio.
 
@@ -1123,7 +1164,7 @@ Submitted segments use the provider page ceiling from Task 2, target at most 180
 
 - [ ] **Step 1: Write failing deterministic segmentation tests.**
 
-Generate synthetic PDFs in test temp directories for 600/601/1201 pages, byte-only over-limit, both-over-limit, encrypted/unreadable, one-page >180 MiB and >2 GiB source metadata. Assert continuous core ranges, bounded submitted ranges, overlap, deterministic segment IDs/manifests, no duplicate core owner, and original-to-local page mapping.
+Generate synthetic PDFs in test temp directories for 200/201/401 pages plus the rejected documented 600/601-page cases, byte-only over-limit, both-over-limit, encrypted/unreadable, one-page >180 MiB and >2 GiB source metadata. Assert continuous core ranges, bounded submitted ranges, overlap, deterministic segment IDs/manifests, no duplicate core owner, and original-to-local page mapping.
 
 ```powershell
 Set-Location apps/backend/api-server
@@ -1246,11 +1287,19 @@ Run only with separate Git authorization.
 class MinerUPort(Protocol):
     async def submit_file(self, segment: SourceSegmentInput) -> MinerUSubmission: ...
     async def submit_webpage(self, source: PublicWebPageSource) -> MinerUSubmission: ...
-    async def poll(self, task_id: str) -> MinerUStatus: ...
-    async def save_all(self, task_id: str, destination: Path) -> MinerUArtifactSet: ...
+    async def poll(self, submission: MinerUSubmission) -> MinerUStatus: ...
+    async def save_all(self, submission: MinerUSubmission, destination: Path) -> MinerUArtifactSet: ...
 ```
 
 The concrete class is named by the official boundary, such as `MinerUClient`; do not create a product-prefixed Loader/Adapter and do not use `langchain-mineru` as the task/artifact owner.
+
+`MinerUSubmission` is a tagged identity: local upload carries `batch_id` plus the
+caller-generated `data_id` echoed by the provider; a single URL task carries the
+official `task_id`. Persist the tag and identifiers privately. Batch rows need not
+have a task ID or numeric `err_code`; classify their documented `err_msg` once at
+the boundary without publishing raw text. HTML output requires `full.md` and
+`main.html`, not the PDF content-list schema. Retain every returned file and derive
+any application HTML blocks with explicit provenance rather than inventing provider JSON.
 
 - [ ] **Step 1: Write fake-port contract tests before concrete code.**
 
@@ -1265,7 +1314,7 @@ Expected: fail because MinerU port/stage are absent.
 
 - [ ] **Step 2: Implement the official SDK wrapper from Task 2 evidence.**
 
-Use only methods demonstrated by the pinned compatibility suite. Execute blocking SDK file/ZIP operations via `asyncio.to_thread`; use bounded polling with jitter and persisted task ID. Map raw provider status/errors once into stable domain categories and never serialize raw exceptions.
+Use only methods demonstrated by the pinned compatibility suite. Execute blocking SDK file/ZIP operations via `asyncio.to_thread`; use bounded polling with jitter and persisted tagged submission identity. Use documented HTTP where the SDK loses batch identity or hides raw ZIP bytes; never depend on private SDK fields. Map raw provider status/errors once into stable domain categories and never serialize raw exceptions.
 
 - [ ] **Step 3: Save and verify complete per-segment output.**
 
@@ -1273,7 +1322,7 @@ For every segment, save `raw-result.zip`, then use `SafeArchiveExtractor` to pre
 
 - [ ] **Step 4: Persist parse checkpoints.**
 
-After submit write `mineru_submitted` with task ID; polling writes `mineru_processing` progress without content; only after ZIP/extraction hashes are committed write `artifacts_saved`. A retry with a valid `artifacts_saved` checkpoint never resubmits MinerU.
+After submit write `mineru_submitted` with the tagged submission identity; polling writes `mineru_processing` progress without content; only after ZIP/extraction hashes are committed write `artifacts_saved`. A retry with a valid `artifacts_saved` checkpoint never resubmits MinerU.
 
 - [ ] **Step 5: Run focused and opt-in live contract tests.**
 
@@ -1499,7 +1548,7 @@ POST only to the fixed official embeddings endpoint with:
 
 ```json
 {
-  "model": "google/gemini-embedding-2:batch",
+  "model": "google/gemini-embedding-2",
   "dimensions": 768,
   "encoding_format": "float",
   "input": ["one independently attributable text/image/mixed item per boundary"]
@@ -2096,7 +2145,7 @@ pnpm exec playwright test tests/e2e/knowledge-ingestion.spec.ts
 
 - [ ] **Step 3: Run opt-in live provider/store contracts with synthetic data.**
 
-Set the documented `RUN_KNOWLEDGE_PROVIDER_LIVE=1`, `RUN_KNOWLEDGE_QDRANT_LIVE=1` and disposable database maintenance URL only in the shell. Prove MinerU file plus web-page output, OpenAI 1536 output, OpenRouter batch 768 text+image input, BM25 sparse output, exact Qdrant schema/indexes/batch upsert/retrieval/delete and PostgreSQL migration downgrade/upgrade. Use unique task IDs and clean only resources created by the test.
+Set the documented `RUN_KNOWLEDGE_PROVIDER_LIVE=1`, `RUN_KNOWLEDGE_QDRANT_LIVE=1` and disposable database maintenance URL only in the shell. Prove MinerU file plus web-page output, OpenAI 1536 output, OpenRouter ordinary-model 768 text+image input, BM25 sparse output, exact Qdrant schema/indexes/batch upsert/retrieval/delete and PostgreSQL migration downgrade/upgrade. Use unique task IDs and clean only resources created by the test.
 
 ```powershell
 Set-Location apps/backend/api-server
@@ -2132,7 +2181,7 @@ If the repository's current scripts differ after Task 1 reconciliation, use the 
 
 - [ ] **Step 5: Perform the real Tauri/WebView acceptance smoke.**
 
-Start the actual desktop through the documented development command. Verify API lifecycle retry, sidebar navigation, native picker cancel and supported file, one public HTTPS URL, per-stage progress, image/table/formula coverage, >600-page segmentation confirmation, restart resume, publish, document delete and base delete. Inspect Qdrant dashboard/read-only queries, PostgreSQL and artifact manifests without exposing secrets or raw paths in the WebView. Record what was actually observed.
+Start the actual desktop through the documented development command. Verify API lifecycle retry, sidebar navigation, native picker cancel and supported file, one public HTTPS URL, per-stage progress, image/table/formula coverage, >200-page segmentation confirmation, restart resume, publish, document delete and base delete. Inspect Qdrant dashboard/read-only queries, PostgreSQL and artifact manifests without exposing secrets or raw paths in the WebView. Record what was actually observed.
 
 - [ ] **Step 6: Update long-lived documentation with verified status only.**
 
@@ -2172,7 +2221,7 @@ Run only with separate Git authorization and omit the Spec path if Task 2 proved
 | Source intake          | live accepted-format matrix, 20-file partial outcomes, 2 GiB local guard, direct-file SSRF suite and webpage preflight    | Inputs are not safely bounded                       |
 | PDF segmentation       | 180 MiB target, provider page ceiling, <=2 overlap pages, one core owner, >5 confirmation                                 | Oversized documents can lose or duplicate ownership |
 | Normalization/chunking | golden text/image/table/formula/code/auxiliary/unknown fixtures and full coverage ledger                                  | MinerU boundaries were silently dropped             |
-| Embeddings             | live OpenAI 1536, BM25 sparse, live OpenRouter batch 768 text+image and explicit non-batch compatibility result           | Vector contract is unproven                         |
+| Embeddings             | live OpenAI 1536, BM25 sparse, live OpenRouter ordinary-model 768 text+image and fixed-fixture cosine/ranking evidence    | Vector contract is unproven                         |
 | Qdrant                 | exact named-vector schema, tenant/index creation before data, batch upsert, deterministic IDs, scoped verification/delete | Retrieval store is inconsistent or unsafe           |
 | Pipeline               | crash-at-every-stage tests, persistent checkpoints, bounded retry, coverage-gated atomic publish                          | Jobs cannot recover or may publish partial data     |
 | Deletion               | persisted journal, Qdrant/artifact verification, restart/concurrency tests, no collection-wide product delete             | User deletion is incomplete or destructive          |

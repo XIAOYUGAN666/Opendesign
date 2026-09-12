@@ -10,11 +10,13 @@ ADR 记录会长期约束系统边界的已接受决策；它们解释“为什�
 | [0004](0004-use-project-scoped-e2b-sandboxes.md)                       | 使用 Project-scoped E2B Sandbox                     | Accepted |
 | [0005](0005-use-workspace-snapshots-and-changesets.md)                 | 使用 Workspace Snapshot 与可恢复 ChangeSet          | Accepted |
 | [0006](0006-use-an-application-global-permission-profile.md)           | 使用 Application-global Permission Profile          | Accepted |
-| [0007](0007-use-scoped-local-api-principals.md)                         | 使用 scoped local API principals                    | Accepted |
+| [0007](0007-use-scoped-local-api-principals.md)                        | 使用 scoped local API principals                    | Accepted |
 | [0008](0008-use-operator-managed-postgresql-for-phase-1.md)            | Phase 1 使用 operator-managed PostgreSQL            | Accepted |
 | [0009](0009-enforce-project-bound-thread-metadata.md)                  | 由 Agent Server 强制 Project-bound Thread metadata  | Accepted |
 | [0010](0010-use-bounded-workspace-sync-and-offline-e2b-runs.md)        | 使用有界 Workspace 同步与离线 E2B run               | Accepted |
-| [0011](0011-use-qdrant-for-multimodal-knowledge-indexes.md)            | 使用 Qdrant 多模态知识索引                           | Accepted |
-| [0012](0012-gate-model-tools-with-action-bound-permits.md)             | 使用 action-bound permit gate 约束模型工具           | Accepted |
+| [0011](0011-use-qdrant-for-multimodal-knowledge-indexes.md)            | 使用 Qdrant 多模态知识索引                          | Accepted |
+| [0012](0012-gate-model-tools-with-action-bound-permits.md)             | 使用 action-bound permit gate 约束模型工具          | Accepted |
+
+| [0013](0013-use-tauri-hosted-plugin-runtime.md) | 使用 Tauri 托管插件安装与进程、Agent 直连 MCP | Accepted |
 
 只有影响长期职责、协议或数据/状态所有权的决策才新增 ADR。短期实现细节、任务计划和被替代的探索记录应留在 Git 历史。

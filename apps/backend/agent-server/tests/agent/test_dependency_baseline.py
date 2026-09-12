@@ -5,14 +5,15 @@ import tomllib
 
 EXPECTED_AGENT_STACK = {
     "deepagents": "deepagents==0.6.12",
-    "langchain": "langchain==1.4.0",
+    "langchain": "langchain[mcp]==1.4.0",
     "langchain-core": "langchain-core==1.6.2",
     "langgraph": "langgraph==1.2.11",
     "langgraph-cli": "langgraph-cli[inmem]==0.4.31",
     "langgraph-sdk": "langgraph-sdk==0.4.4",
     "langchain-e2b": "langchain-e2b==0.0.6",
     "e2b": "e2b==2.46.4",
-    "langchain-mcp-adapters": "langchain-mcp-adapters==0.3.2",
+    "fastmcp": "fastmcp==4.0.3",
+    "mcp": "mcp==2.2.0",
     "langsmith": "langsmith==0.12.2",
 }
 
@@ -31,7 +32,6 @@ def test_agent_server_security_critical_stack_is_exactly_pinned() -> None:
     assert "langchain-deepseek" in deps
     assert "langchain-openai" in deps
     assert "langchain-neo4j" in deps
-    assert "fastmcp" not in joined.lower()
     assert "llm-graph-builder" not in joined.lower()
     assert "dlubal" not in joined.lower()
     assert "langchain-anthropic" not in joined.lower()

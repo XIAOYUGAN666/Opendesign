@@ -6,10 +6,14 @@ only the E2B SDK factory with an in-memory provider boundary fake.
 
 from __future__ import annotations
 
+import asyncio
+import base64
 import contextlib
 import hashlib
 import json
 import os
+import tempfile
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 from uuid import uuid4
@@ -23,24 +27,39 @@ from langgraph_sdk.runtime import ServerRuntime
 
 from app.agent.agent import open_project_execution
 from app.project_runtime.sandbox import lifecycle as lifecycle_module
-from app.project_runtime.workspace.sync import MANIFEST_HELPER_COMMAND
+from app.project_runtime.workspace.helper import (
+    MANIFEST_HELPER_MODE_COMMAND,
+    MANIFEST_HELPER_PATH,
+    MANIFEST_HELPER_ROOT,
+)
+from app.project_runtime.workspace.sync import (
+    MANIFEST_HELPER_COMMAND,
+    WORKSPACE_OWNERSHIP_COMMAND,
+)
+
+
+async def _unchanged() -> None:
+    return None
 
 
 class _Files:
-    def __init__(self) -> None:
+    def __init__(self, changed=_unchanged) -> None:
         self._directories = {"/workspace"}
         self._contents: dict[str, bytes] = {}
+        self._changed = changed
 
     @staticmethod
-    def _check(path: str) -> None:
+    def _check(path: str, user: str | None = None) -> None:
+        if user == "root" and path in {MANIFEST_HELPER_ROOT, MANIFEST_HELPER_PATH}:
+            return
         if path != "/workspace" and not path.startswith("/workspace/"):
             raise PermissionError("deterministic fixture only permits /workspace")
 
-    async def exists(self, path: str) -> bool:
+    async def exists(self, path: str, *, user: str | None = None) -> bool:
         self._check(path)
         return path in self._directories or path in self._contents
 
-    async def remove(self, path: str) -> None:
+    async def remove(self, path: str, *, user: str | None = None) -> None:
         self._check(path)
         prefix = f"{path.rstrip('/')}/"
         self._contents = {
@@ -53,10 +72,12 @@ class _Files:
             for candidate in self._directories
             if candidate != path and not candidate.startswith(prefix)
         }
+        await self._changed()
 
-    async def make_dir(self, path: str) -> None:
-        self._check(path)
+    async def make_dir(self, path: str, *, user: str | None = None) -> None:
+        self._check(path, user)
         self._directories.add(path)
+        await self._changed()
 
     async def get_info(self, path: str) -> SimpleNamespace:
         self._check(path)
@@ -66,11 +87,14 @@ class _Files:
             return SimpleNamespace(type=FileType.FILE)
         raise FileNotFoundException(path)
 
-    async def write(self, path: str, content: bytes) -> None:
-        self._check(path)
+    async def write(
+        self, path: str, content: bytes, *, user: str | None = None
+    ) -> None:
+        self._check(path, user)
         if path == "/workspace":
             raise IsADirectoryError(path)
         self._contents[path] = bytes(content)
+        await self._changed()
 
     async def read(self, path: str, *, format: str) -> bytes:
         self._check(path)
@@ -86,6 +110,7 @@ class _Files:
                 "sha256": hashlib.sha256(content).hexdigest(),
             }
             for path, content in sorted(self._contents.items())
+            if path.startswith("/workspace/")
         ]
         return json.dumps({"schemaVersion": 1, "files": files}, separators=(",", ":"))
 
@@ -100,7 +125,19 @@ class _Commands:
     async def kill(self, _pid: int) -> None:
         return None
 
-    async def run(self, command: str, *, cwd: str, timeout: int) -> SimpleNamespace:
+    async def run(
+        self,
+        command: str,
+        *,
+        cwd: str = "/workspace",
+        timeout: int = 1800,
+        user: str | None = None,
+    ) -> SimpleNamespace:
+        if user == "root" and command in {
+            WORKSPACE_OWNERSHIP_COMMAND,
+            MANIFEST_HELPER_MODE_COMMAND,
+        }:
+            return SimpleNamespace(stdout="", stderr="", exit_code=0)
         if command != MANIFEST_HELPER_COMMAND or cwd != "/workspace" or timeout != 1800:
             return SimpleNamespace(
                 stdout="", stderr="unsupported fixture command", exit_code=1
@@ -113,20 +150,81 @@ class _FakeAsyncSandbox:
 
     def __init__(self, sandbox_id: str) -> None:
         self.sandbox_id = sandbox_id
-        self.files = _Files()
+        self.files = _Files(self._save)
         self.commands = _Commands(self.files)
         self._running = True
+
+    @staticmethod
+    def _state_path(sandbox_id: str) -> Path | None:
+        root = os.environ.get("PHASE3_TEST_SANDBOX_ROOT")
+        if not root:
+            return None
+        path = Path(root).resolve()
+        owner = os.environ.get("PHASE3_TEST_OWNER", "")
+        marker = path.parent / ".phase3-project-runtime-owner"
+        if (
+            not owner
+            or not path.is_relative_to(Path(tempfile.gettempdir()).resolve())
+            or not marker.is_file()
+            or marker.read_text(encoding="utf-8") != owner
+            or not sandbox_id.startswith(f"phase3-test-{owner}-generation-")
+            or any(
+                character not in "abcdefghijklmnopqrstuvwxyz0123456789-"
+                for character in sandbox_id
+            )
+        ):
+            raise ValueError("fixture sandbox ownership mismatch")
+        path.mkdir(exist_ok=True)
+        return path / f"{sandbox_id}.json"
+
+    async def _save(self) -> None:
+        await asyncio.to_thread(self._save_sync)
+
+    def _save_sync(self) -> None:
+        path = self._state_path(self.sandbox_id)
+        if path is not None:
+            path.write_text(
+                json.dumps(
+                    {
+                        "running": self._running,
+                        "directories": sorted(self.files._directories),
+                        "contents": {
+                            key: base64.b64encode(value).decode("ascii")
+                            for key, value in self.files._contents.items()
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
 
     @classmethod
     async def create(cls, **_kwargs: object) -> _FakeAsyncSandbox:
         owner = os.environ.get("PHASE3_TEST_OWNER", "unknown")
         sandbox = cls(f"phase3-test-{owner}-generation-{uuid4().hex}")
         cls._sandboxes[sandbox.sandbox_id] = sandbox
+        await sandbox._save()
         return sandbox
 
     @classmethod
     async def connect(cls, sandbox_id: str) -> _FakeAsyncSandbox:
         sandbox = cls._sandboxes.get(sandbox_id)
+        path = await asyncio.to_thread(cls._state_path, sandbox_id)
+        if (
+            sandbox is None
+            and path is not None
+            and await asyncio.to_thread(path.is_file)
+        ):
+            value = json.loads(
+                await asyncio.to_thread(path.read_text, encoding="utf-8")
+            )
+            sandbox = cls(sandbox_id)
+            sandbox._running = value["running"]
+            sandbox.files._directories = set(value["directories"])
+            sandbox.files._contents = {
+                key: base64.b64decode(content)
+                for key, content in value["contents"].items()
+            }
+            cls._sandboxes[sandbox_id] = sandbox
         if sandbox is None:
             raise RuntimeError("fixture generation is unavailable")
         return sandbox
@@ -136,6 +234,7 @@ class _FakeAsyncSandbox:
 
     async def kill(self) -> None:
         self._running = False
+        await self._save()
 
 
 # This fixture replaces only the official E2B SDK factory.  The production
@@ -188,5 +287,5 @@ async def agent(config: RunnableConfig, runtime: ServerRuntime):
     if runtime.execution_runtime is None:
         yield _introspection_graph()
         return
-    async with open_project_execution(config=config, runtime=runtime) as session:
-        yield _execution_graph(session)
+    async with open_project_execution(config=config, runtime=runtime) as execution:
+        yield _execution_graph(execution.session)

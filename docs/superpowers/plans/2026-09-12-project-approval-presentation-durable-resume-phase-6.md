@@ -35,9 +35,9 @@
 
 ## Planning Status
 
-**Planned on 2026-09-12; implementation has not started.** This document is a
-forward-looking TDD checklist. Checkboxes and expected results are not evidence;
-only the execution outcome section may record commands actually run.
+**Execution started on 2026-09-12.** This document remains a forward-looking
+TDD checklist. Checkboxes and expected results are not evidence; only the
+execution outcome section records commands actually run.
 
 Phase 5 is the accepted entry baseline. Its current execution record reports:
 
@@ -47,7 +47,7 @@ Phase 5 is the accepted entry baseline. Its current execution record reports:
 - a real Tauri WebView path for Full warning/Cancel, online E2B Workspace+HTTPS, generation rotation, eager-kill, restart persistence and Full → Ask; and
 - zero residue for the resources explicitly owned by that acceptance.
 
-Those results establish the entry condition but do not prove Phase 6. Current source still has these deliberate gaps:
+Those results establish the entry condition but do not prove Phase 6. At the planning baseline, source had these deliberate gaps (see the execution outcome for subsequent changes):
 
 - `ApprovalPolicyMiddleware.aafter_model` publishes only `schemaVersion/toolCallId/toolName/reasonCode`, not the accepted safe display/action/option contract.
 - `_human_response` accepts an unordered set of `toolCallId/decision`, does not carry the real LangGraph interrupt id, and clears pending state on invalid input.
@@ -1060,8 +1060,111 @@ Those capabilities require separate scope, evidence and, where ownership changes
 
 ## Phase 6 Execution Outcome
 
-**Not started as of 2026-09-12.** No implementation, test, live E2B resource,
-Tauri session, database mutation, dependency change or status claim is recorded by
-this planning document. Populate this section only with commands actually run,
-their exact pass/fail/skip results, external-resource cleanup and literal
-limitations. Do not convert the planned checkboxes above into retrospective proof.
+### 2026-09-12 execution record (in progress)
+
+- Baseline observed before Phase 6 edits: branch
+  `005-desktop-agent-product`, HEAD `d13ea47eead76ba996b4f28fdef2f0f04793f06a`,
+  no pre-existing worktree entries in `git status --short`; Node `v24.21.0`,
+  pnpm `11.25.0`, Python `3.12.10`.
+- Read-only `pnpm exec shadcn view "@assistant-ui/elements-approval-card"`
+  reported only existing `lucide-react` plus registry `elements-surfaces`; no
+  dependency or lockfile change was made.
+- `uv run --frozen python -m pytest -q
+tests/agent/test_phase6_interface_characterization.py
+tests/agent/test_official_approval_compatibility.py
+tests/integration/test_phase0_grant_restart.py` completed successfully
+  (19 tests). It records public interrupt identity/restart and parallel map
+  behavior without changing product behavior.
+- `pnpm run test:compatibility:approval` completed successfully: 6 passed.
+  The initial 30-second tool capture showed an incomplete run; its focused
+  `thread` case and subsequent full 60-second run passed, so it was not a
+  compatibility failure.
+- Task 1–6 and 8–10 implementation is present: strict public schema/safe
+  projection; ordered checkpointed decisions, exact grants and permits;
+  auth-first HTTP validation; original offline session resolution/reconnect;
+  official registry Approval Card and current-Thread footer adapter. This is
+  implementation progress, not a claim that every completion criterion passed.
+- The registry source was installed with `pnpm dlx shadcn@latest add
+'@assistant-ui/elements-approval-card' --yes`; the generated card was moved to
+  the existing official elements directory. Its duplicate surfaces file matched
+  the existing source and was removed. No Desktop dependency/lock upgrade.
+- Regression-driven fixes preserve baseline permits in mixed batches, allow
+  `once` without a Thread descriptor, reject omitted schema discriminators,
+  validate auth before body consumption, and reject malformed legacy ids safely.
+- Agent full `uv run --frozen python -m pytest -q`: **451 passed, 33 skipped**
+  before the final fixture/test additions. Later focused owner command
+  `uv run --frozen python -m pytest -q tests/agent tests/test_langgraph_config.py
+tests/settings`: **396 passed**; `uv lock --check` passed. These counts are
+  point-in-time results, not evidence that skipped external gates ran.
+- Initial disposable HTTP `test_approval_execution_flow.py`: **3 passed** for
+  deny/once/thread. The expanded restart/race run returned **5 passed, 2 failed**;
+  the last two failed at API startup before approval execution. A sanitized
+  diagnostic was added and focused restart/race re-verification is tracked below.
+  The fake E2B SDK persists only owner-marked temporary provider data; async file
+  access preserves LangGraph's blocking-I/O guard. No production SDK bypass.
+- Real offline `live_e2b_approval`: **1 passed**. It used production
+  middleware/session/gate and a deterministic model, retained exactly one hosted
+  generation, recompiled the local harness, rejected a revision mismatch,
+  reconnected the original mapping, denied one action and applied one exact byte
+  result with one completed execution claim. API is a test port in this gate;
+  this is not full HTTP process restart or WebView evidence.
+- Explicit Phase 3–6 E2B regression command over
+  `test_e2b_project_execution.py`, `test_e2b_permission_gate.py`,
+  `test_e2b_online_generation.py`, `test_e2b_approval_resume.py`:
+  **4 passed**. `live_permission_reviewer`: **1 passed**. Test-owned hosted
+  resources were removed with exact correlation queries and zero remaining
+  matches. No credentials or provider ids were copied into evidence.
+- API full pytest through the isolated container runner `-ApiServer`:
+  **154 passed, 6 skipped, 1 warning**. The worktree contains concurrent,
+  unrelated API dependency/knowledge changes, which were preserved.
+- Desktop typecheck passed; full Jest **53 suites / 231 tests passed** before
+  two later hydration/stale-promise tests. Their focused parser/adapter run was
+  **23 passed**. Standard Playwright full suite **21 passed**; approval tests in
+  browser-mode **5 passed**; public hook/raw protocol compatibility **6 passed**.
+- Desktop production build passed. Full lint initially found two restricted
+  parent imports in new tests; both were changed to the required aliases and
+  targeted lint passed. Full lint re-verification is tracked below.
+- `pnpm run format:check` failed only on untouched `apps/desktop/AGENTS.md`.
+  It was not reformatted. Targeted Phase 6 formatting and `git diff --check`
+  passed at this checkpoint.
+- Tauri `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`,
+  `cargo test`, `cargo check` passed; the existing opt-in lifecycle smoke remains
+  ignored. This does not prove visible approval interaction.
+- `graphify update .` completed: 6,247 nodes, 14,142 edges, 452 communities;
+  HTML was omitted by the normal large-graph bound. Documentation gates and
+  final rebuild results are tracked below.
+- One container left by a previously interrupted test command was identified by
+  its exact `phase6.approval` label and removed. No operator database was touched.
+- Follow-up exact-subsequent-grant and mixed-batch real HTTP tests: **2 passed**.
+  One Thread grant permits a second identical action in the frozen context;
+  mixed deny/once applies only the allowed bytes, and partial/reordered/duplicate
+  responses return 422 before any fixture write. Grant mismatch unit coverage
+  now changes exactly one context dimension at a time, including policy version.
+- Full Desktop Jest re-verification: **53 suites / 233 passed**. Full lint,
+  typecheck and a later targeted 4-suite / 30-test regression passed. Production
+  static build and native `pnpm tauri build --no-bundle` passed; neither is
+  visible WebView approval evidence or installer packaging.
+- The SDK's automatic transport retry exhausted correctly, but its implicit
+  interrupt selection then prevented retrying the same visible card. A RED/GREEN
+  regression now passes the public `interruptId` option explicitly. Browser-mode
+  full suite: **12 passed**; later focused Thread switching/keyboard/complete-wire
+  assertions: **3 passed**. Reload reopens the history item under existing UX;
+  no run is submitted by hydration. No private runtime API or wire client added.
+- Internal state reads include transcript/tool results, so their byte limit is
+  now separate from the decision envelope: **8 MiB state / 64 KiB response**.
+  Oversized state fails closed; a 100 KB transcript regression and focused
+  approval/resolver/grant/middleware tests passed (**32 tests**).
+- A fresh full Agent run encountered a collection error while concurrent
+  plugin-runtime files were being added; no unrelated files were reverted.
+  Full re-verification after the missing module appeared is tracked separately.
+- **Open:** Task 7's full crash/mismatch integration matrix,
+  remaining Task 11 browser lifecycle cases, Task 13 real Tauri acceptance and
+  final Task 14 checks/review. The normal Tauri launcher fixes the Agent cwd to
+  the existing repository and therefore uses the user's populated
+  `.langgraph_api`; API test data overrides do not isolate that Agent state.
+  No app was launched into those daily Thread/checkpoint files, and no private
+  state directory was moved, cleared or overwritten. A safe isolation decision
+  is required before that acceptance can proceed.
+- Phase 6 remains **partial/open**. No subagents, worktree, stage, commit,
+  merge or push were used. Concurrent plugin/knowledge/documentation edits are
+  user-owned and outside this execution.

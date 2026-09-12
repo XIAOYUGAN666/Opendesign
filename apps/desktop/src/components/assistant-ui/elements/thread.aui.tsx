@@ -72,6 +72,7 @@ import {
 } from "lucide-react";
 import {
   createContext,
+  Fragment,
   useContext,
   type ComponentType,
   type FC,
@@ -92,6 +93,7 @@ export type ThreadComponents = {
   Welcome?: ComponentType | undefined;
   ComposerFooter?: ComponentType | undefined;
   ComposerActionBarLeading?: ComponentType | undefined;
+  ViewportFooterInteraction?: ComponentType<PropsWithChildren> | undefined;
   ToolFallback?: ToolCallMessagePartComponent | undefined;
   ToolGroup?:
     | ComponentType<PropsWithChildren<{ group: ThreadGroupPart }>>
@@ -249,6 +251,7 @@ const ThreadRoot: FC<{
     Welcome = ThreadWelcome,
     ComposerFooter: ComposerFooterComponent,
     ComposerActionBarLeading,
+    ViewportFooterInteraction = Fragment,
   } = useContext(ThreadComponentsContext);
 
   return (
@@ -299,18 +302,21 @@ const ThreadRoot: FC<{
             <AuiIf condition={(s) => s.thread.isEmpty}>
               <EmptyState className="mx-auto w-full min-w-(--composer-min-width) max-w-(--composer-max-width)">
                 <Welcome />
-                <Composer
+                <ViewportFooterInteraction>
+                  <Composer
                   autoFocus={autoFocus}
                   modelSelection={modelSelection}
                   sendDisabledReason={sendDisabledReason}
                   actionBarLeading={ComposerActionBarLeading}
                   footer={ComposerFooterComponent}
-                />
+                  />
+                </ViewportFooterInteraction>
               </EmptyState>
             </AuiIf>
             <AuiIf condition={(s) => !s.thread.isEmpty}>
               <>
                 <ThreadViewportControl />
+                <ViewportFooterInteraction>
                 <ThreadFollowupSuggestions />
                 <Composer
                   autoFocus={autoFocus}
@@ -318,6 +324,7 @@ const ThreadRoot: FC<{
                   sendDisabledReason={sendDisabledReason}
                   actionBarLeading={ComposerActionBarLeading}
                 />
+                </ViewportFooterInteraction>
               </>
             </AuiIf>
           </ThreadPrimitive.ViewportFooter>

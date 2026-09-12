@@ -123,6 +123,20 @@ jest.mock("@assistant-ui/react", () => {
 
 import { Thread } from "@/components/assistant-ui/elements/thread.aui";
 
+it.each([true, false])("replaces all composer interactions through the generic wrapper (empty=%s)", (isEmpty) => {
+  mockState.thread.isEmpty = isEmpty;
+  render(<Thread components={{
+    ViewportFooterInteraction: () => <button>审批决定</button>,
+    ComposerActionBarLeading: () => <button>权限选择</button>,
+    ComposerFooter: () => <button>项目选择</button>,
+  }} />);
+  expect(screen.getByRole("button", { name: "审批决定" })).toBeInTheDocument();
+  expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+  expect(screen.queryByTestId("model-selector")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "权限选择" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "项目选择" })).not.toBeInTheDocument();
+});
+
 describe("Thread generic composition", () => {
   beforeEach(() => {
     mockState = {

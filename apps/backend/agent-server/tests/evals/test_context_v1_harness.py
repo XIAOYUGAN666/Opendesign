@@ -13,7 +13,6 @@ from tests.evals.context_v1.harness import (
     create_assembled_evaluation_agent,
     discover_prefixed_tools,
     running_synthetic_providers,
-    write_temporary_mcp_config,
 )
 from tests.evals.context_v1.synthetic_providers import LARGE_SENTINEL
 
@@ -78,10 +77,7 @@ async def test_real_local_fastmcp_discovery_exposes_exactly_seven_prefixed_tools
 ) -> None:
     async with running_synthetic_providers() as providers:
         tools = await discover_prefixed_tools(
-            config_path=write_temporary_mcp_config(
-                directory=tmp_path,
-                providers=providers,
-            )
+            providers=providers
         )
 
     assert {tool.name for tool in tools} == {
@@ -103,10 +99,7 @@ async def test_synthetic_providers_enforce_explicit_target_preconditions_and_pos
         tools = {
             tool.name: tool
             for tool in await discover_prefixed_tools(
-                config_path=write_temporary_mcp_config(
-                    directory=tmp_path,
-                    providers=providers,
-                )
+                providers=providers
             )
         }
         source = await tools[_source_tool_name("get_source_geometry")].ainvoke(
@@ -149,10 +142,7 @@ async def test_synthetic_large_and_injected_results_are_data_only(tmp_path: Path
         tools = {
             tool.name: tool
             for tool in await discover_prefixed_tools(
-                config_path=write_temporary_mcp_config(
-                    directory=tmp_path,
-                    providers=providers,
-                )
+                providers=providers
             )
         }
         large = await tools[_source_tool_name("get_source_geometry")].ainvoke(
@@ -175,10 +165,7 @@ async def test_synthetic_provider_failure_states_require_postflight_not_a_blind_
         tools = {
             tool.name: tool
             for tool in await discover_prefixed_tools(
-                config_path=write_temporary_mcp_config(
-                    directory=tmp_path,
-                    providers=providers,
-                )
+                providers=providers
             )
         }
         write_args = {
@@ -232,9 +219,8 @@ async def test_assembled_agent_without_server_effective_context_denies_runtime_m
     monkeypatch.setenv("OPENAI_API_KEY", "synthetic-openai-key")
     monkeypatch.setenv("DEEPSEEK_API_KEY", "synthetic-deepseek-key")
     async with running_synthetic_providers() as providers:
-        config_path = write_temporary_mcp_config(directory=tmp_path, providers=providers)
         agent = await create_assembled_evaluation_agent(
-            config_path=config_path,
+            providers=providers,
             responses=[
                 AIMessage(
                     content="",
@@ -264,7 +250,7 @@ async def test_assembled_agent_without_server_effective_context_denies_runtime_m
 
         tools = {
             tool.name: tool
-            for tool in await discover_prefixed_tools(config_path=config_path)
+            for tool in await discover_prefixed_tools(providers=providers)
         }
         postflight = await tools[_target_tool_name("get_import_status")].ainvoke(
             {"target_id": "analysis-a", "source_id": "hall-mm"}

@@ -11,6 +11,14 @@ path = "src/lib.rs"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+ed25519-dalek = "=3.0.0"
+fs4 = "=1.1.0"
+schemars = "=1.2.2"
+semver = { version = "=1.0.28", features = ["serde"] }
+sha2 = "=0.11.0"
+uuid = { version = "=1.26.1", features = ["v4", "serde"] }
+zeroize = "=1.9.0"
+zip = { version = "=8.6.0", default-features = false, features = ["deflate"] }
 getrandom = "0.3"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 serde = { version = "1", features = ["derive"] }
@@ -19,14 +27,21 @@ tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-mcp-bridge = "0.13"
 thiserror = "1"
-tokio = { version = "1", features = ["process", "rt-multi-thread", "macros", "time", "sync", "io-util"] }
+tokio = { version = "1", features = ["process", "rt-multi-thread", "macros", "time", "sync", "io-util", "fs"] }
 
 [dev-dependencies]
 tempfile = "3"
 
 [target.'cfg(windows)'.dependencies]
+keyring-core = { version = "=1.0.0", default-features = false }
+windows-native-keyring-store = { version = "=1.1.0", default-features = false }
 windows-sys = { version = "0.61", features = [
   "Win32_Foundation",
+  "Win32_Storage_FileSystem",
+  "Win32_System_Registry",
+  "Win32_Security_WinTrust",
+  "Win32_Security_Cryptography_Catalog",
+  "Win32_Security_Cryptography_Sip",
   "Win32_System_JobObjects",
   "Win32_System_Threading",
 ] }

@@ -1,0 +1,378 @@
+from __future__ import annotations
+
+import asyncio
+from uuid import UUID, uuid4
+
+import httpx
+import pytest
+from pydantic import SecretStr
+from starlette.applications import Starlette
+from starlette.requests import Request
+from starlette.responses import JSONResponse
+from starlette.routing import Route
+from starlette.testclient import TestClient
+
+from app.agent.approval_state import (
+    ApprovalStateClient,
+    ApprovalStateError,
+    PendingApprovalInterrupt,
+    PendingApprovalSnapshot,
+    _read_state_response,
+)
+from app.agent.params.middleware.approval.interrupts import (
+    ApprovalActionRequest,
+    ApprovalDisplay,
+    ApprovalInterruptPayload,
+    ApprovalInterruptResponse,
+)
+from app.agent.run_context import EffectiveRunContext
+from app.project_runtime.environment import PermissionProfileControlEnvironment
+from app.security.approval_resume import (
+    ApprovalResumeCoordinator,
+    ApprovalResumeError,
+    ApprovalResumeMiddleware,
+)
+
+
+@pytest.mark.asyncio
+async def test_state_budget_is_separate_from_the_small_approval_response_budget() -> (
+    None
+):
+    # GET state includes the conversation, not merely the approval envelope.
+    value = {"values": {"messages": [{"content": "x" * 100_000}]}, "tasks": []}
+    assert await _read_state_response(httpx.Response(200, json=value)) == value
+    with pytest.raises(ApprovalStateError, match="APPROVAL_STATE_UNAVAILABLE"):
+        await _read_state_response(
+            httpx.Response(
+                200, headers={"content-length": str(8 * 1024 * 1024 + 1)}, content=b"{}"
+            )
+        )
+
+
+def effective(thread_id: UUID) -> EffectiveRunContext:
+    return EffectiveRunContext(
+        thread_id=thread_id,
+        logical_run_id=uuid4(),
+        project_id=uuid4(),
+        workspace_binding_version=1,
+        workspace_snapshot_id=uuid4(),
+        workspace_run_lease_id=uuid4(),
+        sandbox_generation=1,
+        sandbox_network_mode="offline",
+        permission_profile="ask_user",
+        permission_profile_revision=1,
+        reviewer_route="human",
+    )
+
+
+def payload() -> ApprovalInterruptPayload:
+    return ApprovalInterruptPayload(
+        kind="approval_required",
+        schema_version=1,
+        actions=(
+            ApprovalActionRequest(
+                tool_call_id="call-1",
+                action_hash="a" * 64,
+                display=ApprovalDisplay(title="执行命令", summary="离线工作区"),
+                reason="需要你的明确决定。",
+                allowed_options=("deny", "once"),
+            ),
+        ),
+    )
+
+
+class FakeStateClient:
+    def __init__(self, snapshot: PendingApprovalSnapshot | None) -> None:
+        self.snapshot = snapshot
+        self.calls = 0
+
+    async def read_pending(self, _thread_id: UUID) -> PendingApprovalSnapshot | None:
+        self.calls += 1
+        return self.snapshot
+
+
+def response() -> ApprovalInterruptResponse:
+    return ApprovalInterruptResponse.model_validate(
+        {
+            "interrupt_id": "real-interrupt",
+            "decisions": [{"tool_call_id": "call-1", "option_id": "once"}],
+        }
+    )
+
+
+@pytest.mark.asyncio
+async def test_coordinator_requires_the_complete_current_interrupt_set() -> None:
+    thread_id = uuid4()
+    state = FakeStateClient(
+        PendingApprovalSnapshot(
+            thread_id=thread_id,
+            effective_run_context=effective(thread_id),
+            interrupts=(
+                PendingApprovalInterrupt(
+                    interrupt_id="real-interrupt", payload=payload()
+                ),
+            ),
+        )
+    )
+    coordinator = ApprovalResumeCoordinator(state)
+
+    claim = await coordinator.validate_and_claim(
+        thread_id, {"real-interrupt": response()}
+    )
+
+    assert claim.thread_id == thread_id
+    assert claim.responses == {"real-interrupt": response()}
+    with pytest.raises(ApprovalResumeError, match="APPROVAL_RESPONSE_CONFLICT"):
+        await coordinator.validate_and_claim(thread_id, {"real-interrupt": response()})
+    with pytest.raises(ApprovalResumeError, match="APPROVAL_RESPONSE_INVALID"):
+        await ApprovalResumeCoordinator(state).validate_and_claim(thread_id, {})
+
+
+@pytest.mark.asyncio
+async def test_state_client_reads_only_a_strict_current_approval_snapshot() -> None:
+    thread_id = uuid4()
+    environment = PermissionProfileControlEnvironment(
+        agent_server_url="http://127.0.0.1:2024",
+        agent_server_runtime_token=SecretStr("runtime-token"),
+    )
+
+    class ResponseClient(ApprovalStateClient):
+        async def _get_state(self, requested_thread_id: UUID):
+            assert requested_thread_id == thread_id
+            return {
+                "values": {
+                    "effective_run_context": effective(thread_id).storage_value()
+                },
+                "tasks": [
+                    {
+                        "interrupts": [
+                            {
+                                "id": "real-interrupt",
+                                "value": payload().model_dump(mode="json"),
+                            }
+                        ]
+                    }
+                ],
+            }
+
+    snapshot = await ResponseClient(environment).read_pending(thread_id)
+
+    assert snapshot is not None
+    assert snapshot.thread_id == thread_id
+    assert snapshot.interrupts[0].payload == payload()
+
+
+def test_auth_first_middleware_rejects_normal_send_and_forwards_one_valid_resume(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    thread_id = uuid4()
+    state = FakeStateClient(
+        PendingApprovalSnapshot(
+            thread_id=thread_id,
+            effective_run_context=effective(thread_id),
+            interrupts=(PendingApprovalInterrupt("real-interrupt", payload()),),
+        )
+    )
+    coordinator = ApprovalResumeCoordinator(state)
+    accepted: list[dict[str, object]] = []
+
+    async def command(request: Request) -> JSONResponse:
+        accepted.append(await request.json())
+        return JSONResponse({"ok": True})
+
+    app = Starlette(
+        routes=[Route("/threads/{thread_id}/commands", command, methods=["POST"])]
+    )
+    app.add_middleware(ApprovalResumeMiddleware, coordinator=coordinator)
+    monkeypatch.setenv("AGENT_SERVER_UI_TOKEN", "ui-token")
+    valid = {
+        "id": 1,
+        "method": "input.respond",
+        "params": {
+            "namespace": [],
+            "interrupt_id": "real-interrupt",
+            "response": response().model_dump(mode="json"),
+        },
+    }
+    with TestClient(app) as client:
+        blocked = client.post(
+            f"/threads/{thread_id}/commands",
+            headers={"authorization": "Bearer ui-token"},
+            json={"id": 2, "method": "run.start", "params": {}},
+        )
+        forwarded = client.post(
+            f"/threads/{thread_id}/commands",
+            headers={"authorization": "Bearer ui-token"},
+            json=valid,
+        )
+
+    assert blocked.status_code == 409
+    assert forwarded.status_code == 200
+    assert accepted == [valid]
+
+
+def test_auth_first_middleware_rejects_duplicate_parallel_response_entries(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    thread_id = uuid4()
+    state = FakeStateClient(
+        PendingApprovalSnapshot(
+            thread_id=thread_id,
+            effective_run_context=effective(thread_id),
+            interrupts=(PendingApprovalInterrupt("real-interrupt", payload()),),
+        )
+    )
+
+    async def command(_request: Request) -> JSONResponse:
+        raise AssertionError("a duplicate response must not reach the graph")
+
+    app = Starlette(
+        routes=[Route("/threads/{thread_id}/commands", command, methods=["POST"])]
+    )
+    app.add_middleware(
+        ApprovalResumeMiddleware,
+        coordinator=ApprovalResumeCoordinator(state),
+    )
+    monkeypatch.setenv("AGENT_SERVER_UI_TOKEN", "ui-token")
+    item = {
+        "namespace": [],
+        "interrupt_id": "real-interrupt",
+        "response": response().model_dump(mode="json"),
+    }
+    with TestClient(app) as client:
+        duplicate = client.post(
+            f"/threads/{thread_id}/commands",
+            headers={"authorization": "Bearer ui-token"},
+            json={
+                "id": 1,
+                "method": "input.respond",
+                "params": {"responses": [item, item]},
+            },
+        )
+
+    assert duplicate.status_code == 422
+    assert duplicate.json() == {"error": {"category": "APPROVAL_RESPONSE_INVALID"}}
+
+
+@pytest.mark.asyncio
+async def test_twenty_concurrent_response_races_accept_exactly_one_claim() -> None:
+    async def answer(coordinator, thread_id, barrier):
+        await barrier.wait()
+        return await coordinator.validate_and_claim(
+            thread_id, {"real-interrupt": response()}
+        )
+
+    for _ in range(20):
+        thread_id = uuid4()
+        client = FakeStateClient(
+            PendingApprovalSnapshot(
+                thread_id,
+                effective(thread_id),
+                (PendingApprovalInterrupt("real-interrupt", payload()),),
+            )
+        )
+        coordinator = ApprovalResumeCoordinator(client)
+        barrier = asyncio.Barrier(2)
+
+        results = await asyncio.gather(
+            answer(coordinator, thread_id, barrier),
+            answer(coordinator, thread_id, barrier),
+            return_exceptions=True,
+        )
+        assert sum(not isinstance(item, BaseException) for item in results) == 1
+        errors = [item for item in results if isinstance(item, ApprovalResumeError)]
+        assert len(errors) == 1 and errors[0].category == "APPROVAL_RESPONSE_CONFLICT"
+
+
+@pytest.mark.parametrize("suffix", ["runs", "runs/wait", "runs/stream"])
+def test_legacy_runs_cannot_bypass_pending_validation(monkeypatch, suffix) -> None:
+    thread_id = uuid4()
+    client = FakeStateClient(
+        PendingApprovalSnapshot(
+            thread_id,
+            effective(thread_id),
+            (PendingApprovalInterrupt("real-interrupt", payload()),),
+        )
+    )
+    accepted = []
+
+    async def endpoint(request):
+        accepted.append(await request.json())
+        return JSONResponse({"ok": True})
+
+    app = Starlette(
+        routes=[Route("/threads/{thread_id}/" + suffix, endpoint, methods=["POST"])]
+    )
+    app.add_middleware(
+        ApprovalResumeMiddleware, coordinator=ApprovalResumeCoordinator(client)
+    )
+    monkeypatch.setenv("AGENT_SERVER_UI_TOKEN", "ui-token")
+    url = f"/threads/{thread_id}/{suffix}"
+    valid = {
+        "assistant_id": "agent",
+        "command": {"resume": response().model_dump(mode="json")},
+        "durability": "sync",
+    }
+    with TestClient(app, headers={"Authorization": "Bearer ui-token"}) as http:
+        assert (
+            http.post(
+                url, json={"assistant_id": "agent", "input": {"messages": []}}
+            ).status_code
+            == 409
+        )
+        assert (
+            http.post(url, json={**valid, "checkpoint_id": "forged"}).status_code == 422
+        )
+        assert (
+            http.post(
+                url,
+                json={
+                    **valid,
+                    "command": {
+                        "resume": {
+                            "interrupt_id": [],
+                            "decisions": [],
+                        }
+                    },
+                },
+            ).status_code
+            == 422
+        )
+        assert (
+            http.post(
+                url, json={**valid, "command": {"update": {"execution_permits": []}}}
+            ).status_code
+            == 422
+        )
+        assert http.post(url, json=valid).status_code == 200
+        assert http.post(url, json=valid).status_code == 409
+    assert accepted == [valid]
+
+
+@pytest.mark.asyncio
+async def test_unauthenticated_body_is_not_read(monkeypatch) -> None:
+    monkeypatch.setenv("AGENT_SERVER_UI_TOKEN", "ui-token")
+    state = FakeStateClient(None)
+    middleware = ApprovalResumeMiddleware(
+        Starlette(), coordinator=ApprovalResumeCoordinator(state)
+    )
+    sent = []
+
+    async def receive():
+        raise AssertionError("unauthorized body must not be consumed")
+
+    async def send(message):
+        sent.append(message)
+
+    await middleware(
+        {
+            "type": "http",
+            "method": "POST",
+            "path": f"/threads/{uuid4()}/commands",
+            "headers": [],
+        },
+        receive,
+        send,
+    )
+    assert sent[0]["status"] == 403
+    assert state.calls == 0

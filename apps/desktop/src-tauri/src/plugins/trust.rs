@@ -1,0 +1,132 @@
+use std::collections::BTreeMap;
+
+use ed25519_dalek::{Signature, VerifyingKey};
+use serde::Serialize;
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+
+use super::{
+    catalog::SignedReleaseV1,
+    types::{valid_digest, PluginError, ReleaseManifestV1},
+};
+
+pub fn canonical_bytes(value: &impl Serialize) -> Result<Vec<u8>, PluginError> {
+    fn ordered(value: Value) -> Value {
+        match value {
+            Value::Object(object) => {
+                let sorted: BTreeMap<_, _> = object
+                    .into_iter()
+                    .map(|(key, value)| (key, ordered(value)))
+                    .collect();
+                Value::Object(sorted.into_iter().collect())
+            }
+            Value::Array(items) => Value::Array(items.into_iter().map(ordered).collect()),
+            scalar => scalar,
+        }
+    }
+    let value = serde_json::to_value(value).map_err(|_| PluginError::InvalidContract)?;
+    serde_json::to_vec(&ordered(value)).map_err(|_| PluginError::InvalidContract)
+}
+
+pub fn sha256(bytes: &[u8]) -> String {
+    encode_digest(&Sha256::digest(bytes))
+}
+
+pub(crate) fn encode_digest(digest: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut encoded = String::from("sha256:");
+    for byte in digest {
+        encoded.push(HEX[(byte >> 4) as usize] as char);
+        encoded.push(HEX[(byte & 15) as usize] as char);
+    }
+    encoded
+}
+
+pub struct PublisherTrust {
+    keys: BTreeMap<String, [u8; 32]>,
+}
+
+#[derive(Clone)]
+pub struct VerifiedRelease {
+    pub(crate) signed: SignedReleaseV1,
+}
+
+impl VerifiedRelease {
+    pub fn manifest(&self) -> &ReleaseManifestV1 {
+        &self.signed.release
+    }
+    pub fn archive_digest(&self) -> &str {
+        &self.signed.archive.sha256
+    }
+    pub fn archive_length(&self) -> u64 {
+        self.signed.archive.byte_length
+    }
+    pub fn archive_url(&self) -> &str {
+        &self.signed.archive.url
+    }
+}
+
+impl PublisherTrust {
+    pub fn new(keys: impl IntoIterator<Item = (String, [u8; 32])>) -> Self {
+        Self {
+            keys: keys.into_iter().collect(),
+        }
+    }
+
+    pub fn verify(
+        &self,
+        signed: &SignedReleaseV1,
+        now: u64,
+        previous: Option<(u64, &str)>,
+    ) -> Result<VerifiedRelease, PluginError> {
+        signed.release.validate()?;
+        if signed.archive.url != signed.expected_asset_url()
+            || !valid_digest(&signed.archive.sha256)
+            || signed.archive.byte_length == 0
+            || signed.archive.byte_length > 1024 * 1024 * 1024
+        {
+            return Err(PluginError::InvalidContract);
+        }
+        let key = self
+            .keys
+            .get(&signed.publisher_key_id)
+            .ok_or(PluginError::UntrustedRelease)?;
+        let key = VerifyingKey::from_bytes(key).map_err(|_| PluginError::UntrustedRelease)?;
+        let encoded = signed.signature.as_bytes();
+        if encoded.len() != 128
+            || !encoded
+                .iter()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(b))
+        {
+            return Err(PluginError::UntrustedRelease);
+        }
+        let mut bytes = [0_u8; 64];
+        for (index, pair) in encoded.chunks_exact(2).enumerate() {
+            let hex = std::str::from_utf8(pair).map_err(|_| PluginError::UntrustedRelease)?;
+            bytes[index] =
+                u8::from_str_radix(hex, 16).map_err(|_| PluginError::UntrustedRelease)?;
+        }
+        key.verify_strict(&signed.signing_bytes()?, &Signature::from_bytes(&bytes))
+            .map_err(|_| PluginError::UntrustedRelease)?;
+        if signed.revoked {
+            return Err(PluginError::ReleaseRevoked);
+        }
+        if signed.not_before > now
+            || signed.expires_at <= now
+            || signed.expires_at <= signed.not_before
+        {
+            return Err(PluginError::ReleaseExpired);
+        }
+        if let Some((sequence, digest)) = previous {
+            if signed.release.release_sequence < sequence {
+                return Err(PluginError::DowngradeRejected);
+            }
+            if signed.release.release_sequence == sequence && digest != signed.archive.sha256 {
+                return Err(PluginError::ArtifactMismatch);
+            }
+        }
+        Ok(VerifiedRelease {
+            signed: signed.clone(),
+        })
+    }
+}

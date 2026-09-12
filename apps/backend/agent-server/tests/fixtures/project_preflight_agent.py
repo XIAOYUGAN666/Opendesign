@@ -5,6 +5,7 @@ import asyncio
 from langchain.agents.middleware.todo import Todo
 from langchain_core.messages import AIMessage, BaseMessage, RemoveMessage
 from langgraph.graph import END, START, MessagesState, StateGraph
+from langgraph.types import interrupt
 
 
 FULL_ANSWER = "OpenDesign deterministic streamed answer for chat verification."
@@ -16,6 +17,29 @@ _consumed_fault_inputs: set[str] = set()
 class ChatState(MessagesState):
     fault_pending: bool
     todos: list[Todo]
+    approval_decisions: dict[str, object]
+
+
+def approval_node(state: ChatState) -> dict[str, object]:
+    prompt = next((str(message.content) for message in reversed(state["messages"])
+                   if message.type == "human"), "")
+    if "phase6" not in prompt:
+        return {}
+    actions = [{
+        "tool_call_id": f"fixture-{index}",
+        "action_hash": "a" * 64,
+        "display": {"title": f"测试操作 {index}", "summary": "离线工作区内的测试操作", "detail": None},
+        "reason": "执行前需要你的决定。",
+        "allowed_options": ["deny", "once"] if "无范围" in prompt else ["deny", "once", "thread"],
+        "grant_descriptor": None if "无范围" in prompt else {
+            "descriptor_hash": "b" * 64, "display": "仅相同操作",
+        },
+    } for index in range(1, 3 if "多项" in prompt else 2)]
+    payload = {"kind": "approval_required", "schema_version": 1, "actions": actions}
+    if "无效" in prompt:
+        payload["schema_version"] = 99
+    response = interrupt(payload)
+    return {"approval_decisions": response}
 
 
 async def answer_node(state: ChatState) -> dict[str, object]:
@@ -76,10 +100,12 @@ def fault_node(state: ChatState) -> dict[str, list[BaseMessage]]:
 
 
 builder = StateGraph(ChatState)
+builder.add_node("approval", approval_node)
 builder.add_node("answer", answer_node)
 builder.add_node("complete", complete_node)
 builder.add_node("fault", fault_node)
-builder.add_edge(START, "answer")
+builder.add_edge(START, "approval")
+builder.add_edge("approval", "answer")
 builder.add_edge("answer", "complete")
 builder.add_edge("complete", "fault")
 builder.add_edge("fault", END)

@@ -47,12 +47,18 @@ for (const optionId of optionIds) {
 
     await page.getByRole("button", { name: optionId }).click();
     await expect(page.getByTestId("received-responses")).toContainText(
-      JSON.stringify({ interrupt_id: interruptId, option_id: optionId }),
+      JSON.stringify({
+        interrupt_id: interruptId,
+        decisions: [{ tool_call_id: "single", option_id: optionId }],
+      }),
     );
     await expect(page.getByTestId("pending-count")).toHaveText("0");
     await expect(page.getByTestId("single-option-controls")).toHaveCount(0);
     expect(resumes).toEqual([
-      { interrupt_id: interruptId, option_id: optionId },
+      {
+        interrupt_id: interruptId,
+        decisions: [{ tool_call_id: "single", option_id: optionId }],
+      },
     ]);
   });
 }
@@ -73,9 +79,14 @@ test("resumes every parallel interrupt in one respondAll call", async ({
   await expect(page.getByTestId("pending-count")).toHaveText("0");
   await expect(page.getByTestId("received-count")).toHaveText("2");
   expect(resumes).toHaveLength(1);
-  const responsesById = resumes[0] as Record<string, { option_id?: unknown }>;
+  const responsesById = resumes[0] as Record<
+    string,
+    { decisions: { option_id: string }[] }
+  >;
   expect(Object.keys(responsesById)).toHaveLength(2);
   expect(
-    Object.values(responsesById).map((response) => response.option_id),
+    Object.values(responsesById).map(
+      (response) => response.decisions[0]!.option_id,
+    ),
   ).toEqual(expect.arrayContaining(["once", "thread"]));
 });

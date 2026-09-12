@@ -8,7 +8,7 @@
 
 Agent Server 拥有 LangGraph graph、model run、Runtime Context、thread、checkpoint、middleware、tool selection、interrupt/resume，以及 Phase 3–5 offline/online E2B session/generation mapping、profile transition 与显式 recovery orchestration。`langgraph.json` 从 `app/agent/agent.py:agent` 导出 graph；`app/agent/params/assembly.py` 是 `create_deep_agent(...)` 参数的唯一聚合入口。参数 package 按官方 extension point 组装 model、tools、system prompt、middleware、skills、memory、permissions、backend、context schema 和 subagents。
 
-Agent Server 不安装、启动或监管 MCP Provider，不拥有 Desktop UI 或 Provider process lifecycle。它通过标准 MCP config discovery 消费已校验的 loopback HTTP/SSE entry；Provider 的 tool schema 和外部软件 error 仍由 Provider 拥有。
+Agent Server 不安装、启动或监管 MCP Provider，不拥有 Desktop UI 或 Provider process lifecycle。它通过受 runtime credential 保护的 Host snapshot 接收插件描述，用官方 `langchain.mcp.MCPAdapter` 与 FastMCP 4 单连接 ClientGroup 消费经校验的 loopback Streamable HTTP endpoint；Provider 的 tool schema 和外部软件 error 仍由 Provider 拥有。Tauri Host 与签名发布包尚未完成，不能据此宣称产品链路接通。
 
 ## Phase 4 permission boundary（已接通）
 
@@ -32,6 +32,23 @@ Store/远程状态不确定时保持旧 profile、进入 recovery-required 并�
 只收到严格 transport snapshot，不获得 generation id、credential、raw path 或 control
 state。API server 的 Workspace/lease/ChangeSet ownership 与 MCP Provider discovery 边界不变。
 
+## Phase 6 approval resume（部分实现，验收未闭环）
+
+`app/agent/params/middleware/approval/interrupts.py` 是公开 schema-v1 的 typed source；
+safe display 与 grant digest 不包含授权规则。response 只携带真实 interrupt id 与原序
+`tool_call_id/option_id`。HTTP middleware 在读取 body 前验证 UI bearer，并通过内部
+`ApprovalStateClient` 重新读取当前 Thread；拒绝 stale、重复、缺项及状态注入。
+决定请求最多 64 KiB；包含 transcript/tool results 的内部 state response 单独限制为
+8 MiB，超限返回 `APPROVAL_STATE_UNAVAILABLE`，不降级为无审批或放行。
+同进程 claim 是并发边界，不是分布式 CAS；checkpoint 与 ExecutionGate Store claim
+仍是 durable decision/side-effect 边界。
+
+`open_project_execution` 在 snapshot/create/seed 前识别 pending approval；
+`ApprovalResumeResolver` 核对当前 binding、冻结 Ask/offline context、interrupted lease
+及原 mapping 后仅允许 `ProjectExecutionSession.reconnect`，不创建替代 generation。
+无效或缺失状态 fail closed。跨服务及 live E2B harness 测试已运行；完整 crash 矩阵与
+真实 Tauri 用户审批路径仍未验收，不能表述为 Phase 6 已完成。
+
 ## Runtime Context 与 model
 
 `AgentRuntimeContext` 是 strict schema，当前字段为 `model`、`reasoning_effort`、`web_search_enabled` 和 `user_time_zone`。Desktop 将 Composer 的 `runConfig.custom.model` 与 `reasoning_effort` 通过 assistant-ui LangChain transport 发送为 LangGraph configurable runtime context；permission profile 绝不属于这个 client-controlled context。model catalog 与 provider credentials 仍只由 `app/agent/params/model/` 和本项目 `.env` 管理，不提供模型目录 endpoint 或前端 snapshot。unknown model/unsupported reasoning effort 会 validation failure，不 silent fallback。
@@ -52,7 +69,7 @@ Phase 2 的 immutable metadata 与 authorization 继续作为 Phase 3 的 run pr
 
 `app/agent/composition.py` 与 `app/agent/params/backend/factory.py` 只在官方 graph factory 的 `threads.create_run` execution context 为 Project-bound run 解析 `RunnableConfig`/`ServerRuntime.store`，获取单写 lease、immutable snapshot，并创建新的 E2B generation。schema、graph、assistant、thread/state read 或 update 不创建 lease/sandbox；production 没有 LocalShell、自定义 sandbox 或 host-filesystem fallback。
 
-每个 sandbox 使用官方 `AsyncSandbox` 与 `AsyncE2BSandbox`，固定 `secure=true`、`allow_internet_access=false`、1,800 秒且不注入环境变量。`WorkspaceSynchronizer` 只在 `/workspace` 按受限相对路径与逐项 bytes/hash 同步，Agent 永远不接收 canonical Windows root。Project graph 禁用 runtime MCP、web search 和 knowledge-graph subagent，避免离线执行被旁路；model 与 API/E2B/MCP/Provider secrets 均不进入 sandbox。
+每个 sandbox 使用官方 `AsyncSandbox` 与 `AsyncE2BSandbox`，固定 `secure=true`、`allow_internet_access=false`、1,800 秒且不注入环境变量。`WorkspaceSynchronizer` 只在 `/workspace` 按受限相对路径与逐项 bytes/hash 同步，Agent 永远不接收 canonical Windows root。Project graph 禁用 web search 和 knowledge-graph subagent；受管插件通过单独的认证 MCP 连接和审批 gate 装配，model 与 API/E2B/MCP/Provider secrets 均不进入 sandbox。
 
 `ProjectSandboxSession` 负责 snapshot seed、heartbeat、result manifest、ChangeSet staging/apply 与 exact generation eager cleanup。正常完成、abort、cancel、异常和 conflict staging 后都 kill；API conflict 保持可导出/放弃且零本机覆盖。generation mapping 使用官方 Store namespace 和 CAS。`app/control_api/` 以 UI principal 提供安全 readiness/recovery/export contract，以独立 runtime principal 提供固定 startup reconcile；reconcile 只分类/清理可证明的 state，不自动 resume、apply 或 replay。只有用户显式 recovery action 才能连接原 generation 或处理 unresolved result。
 
@@ -64,13 +81,17 @@ Desktop 通过现有 LangChain Runtime 的 `useLangChainState("todos")` 读取�
 
 ## MCP 与 approval
 
-`middleware/runtime/mcp_config.py` 读取忽略的 `.mcp.json`，只接受稳定 connector identity 与 loopback `http`/`sse` connection，拒绝 command/args/env/headers/auth/allowedTools 等字段。`middleware/runtime/mcp.py` 使用 `MultiServerMCPClient` 在每次 run 发现可见 tool，并保留 connector/tool annotation；不把 Provider schema 复制到 Desktop 或 startup list。
+`app/agent/plugin_runtime/` 拥有 process-local registry、30 秒 monotonic lease、Host revision/generation、drain/in-flight 和 immutable run catalog。旧文件发现与旧 middleware 已删除。Host routes 只接受严格的 `http://127.0.0.1:<port>/mcp` 与不序列化的 generation bearer；调用不使用环境 proxy 或 redirects。首次 attachment 使用 `cache_mode="refresh"` 校验完整工具摘要，实际 run 内用 `cache_mode="use"` 重新验证；每个 connector 单独失败、单独释放连接。introspection 不访问 Provider。
+
+工具偏好使用官方 SDK Store namespace `("plugin-runtime", "tool-preferences")`，只有 runtime principal 可访问精确 connector key，UI 经固定 custom routes 使用它。generation、目录摘要、参数和偏好 revision 进入 action digest；已有审批通过后才进入 Plugin gate。drain 拒绝新调用，撤销中的在途成功结果降为 `resultUnknown`，不自动重放。`always_allow` 是偏好值，不绕过现有全局 action-bound policy/permit；`block` 优先拒绝。诊断仅提供 MCP fresh discovery、RFEM health 与 application-info 固定读操作，不暴露 raw Provider 结果。请求/响应使用 Pydantic authority，契约由 `scripts/export_plugin_runtime_openapi.py` 生成。
+
+当前新插件测试包含真实 in-process FastMCP 与 loopback Provider process discovery、审批前零 dispatch、generation/selection/drain 边界；签名安装包、Tauri Host、真实 RFEM 工程操作及完整 Desktop UI 验收仍缺失。
 
 `ApprovalPolicyMiddleware` 对 Deep Agents built-in file/execute、application internal action 以及启用时的 runtime MCP tool 使用同一 normalizer。`("application", "permission-profile")/current` 是唯一 profile record；旧 `("approval", "settings")` 和 tool-wide policy/grant namespace 不被 runtime 读取。human decision 只接受 server-held action batch 的 `deny | once | thread`，而 automatic reviewer 的 denied/failed/timed-out/aborted outcome 不会降级为人工批准。`scripts/migrate_permission_profile.py` 默认 dry run，只有 `--apply` 才会为缺失新记录初始化 Ask；它不删除历史 Thread/message/checkpoint，也不迁移旧 mode 或 tool-wide grant。
 
 ## 参数与扩展边界
 
-skills 和 memories 是只读 instruction resources，不是 Python callable tools；filesystem backend 禁止 Agent 修改其挂载内容。knowledge-graph-researcher 是边界明确的只读 subagent，注册不代表 Neo4j live service 或 credential 已可用。新增能力应继续使用官方 LangChain/LangGraph/Deep Agents/`langchain-mcp-adapters` extension point，避免 custom workflow router 或 shared backend project。
+skills 和 memories 是只读 instruction resources，不是 Python callable tools；filesystem backend 禁止 Agent 修改其挂载内容。knowledge-graph-researcher 是边界明确的只读 subagent，注册不代表 Neo4j live service 或 credential 已可用。新增能力应继续使用官方 LangChain/LangGraph/Deep Agents/`langchain.mcp.MCPAdapter` extension point，避免 custom workflow router 或 shared backend project。
 
 ## 验证
 

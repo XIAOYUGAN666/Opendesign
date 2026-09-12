@@ -3,10 +3,10 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-from pathlib import Path
-from uuid import uuid4
-from zipfile import ZipFile
 from io import BytesIO
+from pathlib import Path
+from uuid import UUID, uuid4
+from zipfile import ZipFile
 
 import httpx
 import pytest
@@ -56,7 +56,9 @@ def _workspace_revision(stack, project) -> int:
     return int(lease["workspaceRevision"])
 
 
-def _assert_safe_control_payload(stack, payload: object, *sensitive_values: str) -> None:
+def _assert_safe_control_payload(
+    stack, payload: object, *sensitive_values: str
+) -> None:
     encoded = json.dumps(payload, ensure_ascii=False, sort_keys=True)
     forbidden = (
         str(stack.test_root),
@@ -125,15 +127,28 @@ async def test_project_bound_run_seeds_a_snapshot_and_completes_without_local_ch
             store=InMemoryStore(),
         )
         sandbox = session.managed.sandbox
-        assert await sandbox.files.read("/workspace/input.txt", format="bytes") == b"baseline input\n"
-        assert fake_e2b.create_calls == [
-            {"secure": True, "allow_internet_access": False, "timeout": 1800}
-        ]
+        assert (
+            await sandbox.files.read("/workspace/input.txt", format="bytes")
+            == b"baseline input\n"
+        )
+        assert len(fake_e2b.create_calls) == 1
+        create_call = dict(fake_e2b.create_calls[0])
+        metadata = create_call.pop("metadata")
+        assert create_call == {
+            "secure": True,
+            "allow_internet_access": False,
+            "timeout": 1800,
+        }
+        assert isinstance(metadata, dict)
+        assert metadata["runtime-owner"] == "project-sandbox"
+        UUID(metadata["creation-id"])
 
         async with session:
             await session.finish()
 
-        assert (project.workspace_root / "input.txt").read_bytes() == b"baseline input\n"
+        assert (
+            project.workspace_root / "input.txt"
+        ).read_bytes() == b"baseline input\n"
         assert sandbox.kill_calls == 1
         assert stack.readiness(project)["ready"] is True
         assert _workspace_revision(stack, project) == 1
@@ -165,7 +180,9 @@ async def test_project_bound_run_applies_modify_add_delete_once_with_exact_bytes
             await session.finish()
 
         assert source.read_bytes() == b"new source\n"
-        assert (project.workspace_root / "output.bin").read_bytes() == b"\x00\xff\x10\x80"
+        assert (
+            project.workspace_root / "output.bin"
+        ).read_bytes() == b"\x00\xff\x10\x80"
         assert not removed.exists()
         assert session.managed.sandbox.kill_calls == 1
         assert stack.readiness(project)["ready"] is True
@@ -191,7 +208,9 @@ async def test_two_projects_execute_concurrently_without_sharing_leases_or_gener
             stack.open_session_resources(project=second, thread_id=second_thread_id),
         )
 
-        assert first_opened.session.lease.lease_id != second_opened.session.lease.lease_id
+        assert (
+            first_opened.session.lease.lease_id != second_opened.session.lease.lease_id
+        )
         assert (
             first_opened.session.managed.record.sandbox_id.get_secret_value()
             != second_opened.session.managed.record.sandbox_id.get_secret_value()
@@ -234,7 +253,9 @@ async def test_same_project_race_leaves_one_authoritative_lease_and_reports_the_
         first, second = await _open_racing_sessions(
             stack, project, first_thread_id, second_thread_id
         )
-        sessions = [item for item in (first, second) if not isinstance(item, BaseException)]
+        sessions = [
+            item for item in (first, second) if not isinstance(item, BaseException)
+        ]
         failures = [item for item in (first, second) if isinstance(item, BaseException)]
 
         assert len(sessions) == 1
@@ -262,13 +283,17 @@ async def test_remote_result_conflict_is_exportable_and_abandon_restores_readine
         source = project.workspace_root / "source.txt"
         _write_stable_bytes(source, b"baseline\n")
         thread_id = stack.create_bound_thread(project)
-        opened = await stack.open_session_resources(project=project, thread_id=thread_id)
+        opened = await stack.open_session_resources(
+            project=project, thread_id=thread_id
+        )
         remote_result = b"remote result\n"
         local_mutation = b"local mutation\n"
 
         with pytest.raises(ProjectExecutionSessionError) as raised:
             async with opened.session:
-                await opened.session.managed.sandbox.files.write("/workspace/source.txt", remote_result)
+                await opened.session.managed.sandbox.files.write(
+                    "/workspace/source.txt", remote_result
+                )
                 _write_stable_bytes(source, local_mutation)
                 await opened.session.finish()
 
@@ -292,7 +317,7 @@ async def test_remote_result_conflict_is_exportable_and_abandon_restores_readine
         )
         assert exported.status_code == 200, exported.text
         assert exported.headers["content-type"].startswith("application/zip")
-        assert "filename=\"" in exported.headers["content-disposition"]
+        assert 'filename="' in exported.headers["content-disposition"]
         with ZipFile(BytesIO(exported.content)) as archive:
             assert archive.namelist() == ["changeset.json", "workspace/source.txt"]
             assert archive.read("workspace/source.txt") == remote_result
@@ -409,7 +434,9 @@ async def test_relink_invalidates_an_old_session_without_writing_the_new_root(
 ) -> None:
     with running_project_runtime_stack(tmp_path) as stack:
         old_root = stack.test_root / "linked-old"
-        project = stack.create_linked_project(name="Relink project", workspace_root=old_root)
+        project = stack.create_linked_project(
+            name="Relink project", workspace_root=old_root
+        )
         old_source = old_root / "source.txt"
         _write_stable_bytes(old_source, b"old baseline\n")
         opened = await stack.open_session_resources(
@@ -463,7 +490,9 @@ def test_missing_e2b_credential_denies_the_actual_graph_before_a_lease_or_local_
         assert unresolved.json() == []
 
 
-def test_project_bound_graph_factory_executes_the_real_session_over_http(tmp_path: Path) -> None:
+def test_project_bound_graph_factory_executes_the_real_session_over_http(
+    tmp_path: Path,
+) -> None:
     import httpx
 
     with running_project_runtime_stack(tmp_path) as stack:
@@ -482,8 +511,9 @@ def test_project_bound_graph_factory_executes_the_real_session_over_http(tmp_pat
         from app.project_runtime.types import ProjectRuntimeThreadMetadata
 
         assert (
-            ProjectRuntimeThreadMetadata.model_validate(runtime_thread.json()["metadata"])
-            .project_id
+            ProjectRuntimeThreadMetadata.model_validate(
+                runtime_thread.json()["metadata"]
+            ).project_id
             == project.project_id
         )
 
@@ -493,9 +523,7 @@ def test_project_bound_graph_factory_executes_the_real_session_over_http(tmp_pat
             json={
                 "assistant_id": "agent",
                 "input": {
-                    "messages": [
-                        {"type": "human", "content": "modify-add-delete"}
-                    ]
+                    "messages": [{"type": "human", "content": "modify-add-delete"}]
                 },
             },
             timeout=30,
@@ -503,7 +531,9 @@ def test_project_bound_graph_factory_executes_the_real_session_over_http(tmp_pat
 
         assert run.status_code == 200, run.text
         assert source.read_bytes() == b"updated by deterministic graph\n", run.text
-        assert (project.workspace_root / "result.bin").read_bytes() == b"\x00\xff\x10\x80"
+        assert (
+            project.workspace_root / "result.bin"
+        ).read_bytes() == b"\x00\xff\x10\x80"
         assert not deleted.exists()
         assert stack.readiness(project)["ready"] is True
         assert _workspace_revision(stack, project) == 2

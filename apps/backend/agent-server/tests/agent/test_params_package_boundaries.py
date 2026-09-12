@@ -109,8 +109,11 @@ def test_runtime_middleware_uses_one_owned_subpackage_facade() -> None:
     assert callable(runtime.coerce_runtime_context)
     assert callable(runtime.create_runtime_model_middleware)
     assert callable(runtime.create_runtime_tool_selection_middleware)
-    assert runtime.RuntimeMCPToolsMiddleware.__name__ == "RuntimeMCPToolsMiddleware"
-    assert runtime.RuntimeMCPConfigSource.__name__ == "RuntimeMCPConfigSource"
+    assert set(runtime.__all__) == {
+        "OPTIONAL_NATIVE_TOOL_NAMES", "WEB_SEARCH_TOOL_NAME", "coerce_runtime_context",
+        "create_runtime_model_middleware", "create_runtime_tool_selection_middleware",
+        "select_runtime_tools",
+    }
 
     for old_module in (
         "runtime_context",

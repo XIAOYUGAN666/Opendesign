@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from copy import deepcopy
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -109,3 +110,48 @@ async def test_handler_or_completion_failure_reports_unknown_and_never_retries()
         await gate.dispatch(action=action, identity=identity, permit=permit, handler=exploding_handler)
     assert error.value.category == "EXECUTION_RESULT_UNKNOWN"
     assert calls == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("crash_at", ["decision", "claim", "handler_result"])
+async def test_reconstructed_gate_never_repeats_a_durable_side_effect_claim(crash_at: str) -> None:
+    """Fault injection at production Store seams, not a whole-process crash claim."""
+    action, identity = action_and_identity()
+    permit = ExecutionPermit.issue(permit_id=uuid4(), identity=identity)
+    store = Store()
+    calls = 0
+
+    class SimulatedCrash(BaseException):
+        pass
+
+    class CrashRepository(ExecutionAttemptRepository):
+        async def claim(self, **kwargs):
+            claimed = await super().claim(**kwargs)
+            if crash_at == "claim":
+                raise SimulatedCrash
+            return claimed
+
+        async def complete(self, **kwargs):
+            if crash_at == "handler_result":
+                raise SimulatedCrash
+            return await super().complete(**kwargs)
+
+    async def handler():
+        nonlocal calls
+        calls += 1
+        return ToolMessage(content="done", tool_call_id="call-1")
+
+    if crash_at != "decision":
+        with pytest.raises(SimulatedCrash):
+            await ExecutionGate(CrashRepository(store)).dispatch(
+                action=action, identity=identity, permit=permit, handler=handler,
+            )
+    restored = Store()
+    restored.values = deepcopy(store.values)
+    gate = ExecutionGate(ExecutionAttemptRepository(restored))
+    restored_permit = ExecutionPermit.model_validate(permit.model_dump(mode="json"))
+    if crash_at == "decision":
+        await gate.dispatch(action=action, identity=identity, permit=restored_permit, handler=handler)
+    with pytest.raises(ExecutionGateError, match="EXECUTION_RESULT_UNKNOWN"):
+        await gate.dispatch(action=action, identity=identity, permit=restored_permit, handler=handler)
+    assert calls == (0 if crash_at == "claim" else 1)

@@ -16,11 +16,11 @@ from app.agent.params.middleware.current_user_time import (
 )
 from app.agent.params.middleware.approval.factory import create_approval_middleware
 from app.agent.params.middleware.runtime import (
-    RuntimeMCPToolsMiddleware,
     create_runtime_model_middleware,
     create_runtime_tool_selection_middleware,
 )
 from app.agent.params.model.environment import ModelEnvironment
+from app.agent.plugin_runtime.catalog import PluginToolCatalog
 
 _MAX_MODEL_CALLS_PER_RUN = 24
 _MAX_SUBAGENT_DELEGATIONS_PER_RUN = 1
@@ -30,11 +30,10 @@ def create_middleware_param(
     *,
     model_environment: ModelEnvironment,
     logger: logging.Logger,
-    include_runtime_mcp: bool = True,
+    plugin_catalog: PluginToolCatalog | None = None,
 ) -> list:
-    runtime_mcp = RuntimeMCPToolsMiddleware(logger=logger) if include_runtime_mcp else None
     approval = create_approval_middleware(
-        registry_service=runtime_mcp,
+        registry_service=plugin_catalog,
         model_environment=model_environment,
         logger=logger,
     )
@@ -60,6 +59,4 @@ def create_middleware_param(
         ),
         create_current_user_time_middleware(),
     ]
-    if runtime_mcp is not None:
-        middleware.insert(1, runtime_mcp)
     return middleware

@@ -22,7 +22,7 @@ interfaces -> modules -> infrastructure
 
 - `interfaces` 组合 FastAPI application、lifespan、middleware 与 route aggregator，不承载业务规则。
 - `modules/projects` 拥有 Project aggregate 的 schemas、models、CRUD、service、public routes 与 internal routes；`workspace/` 负责 policy、immutable capture、private blob store、ChangeSet validation 和 journaled local apply。internal routes 仅服务 Tauri folder intent 与 Agent runtime binding/sync。
-- `modules/knowledge` 将拥有 global knowledge catalog、ingestion checkpoint、artifact、provider integration、coverage、publication 与 deletion rule；其 route 仍保持薄，模块不得迁入 Agent Server、Tauri 或独立 Python server。该目录和运行能力在有代码与新近测试前仍是未实现目标。
+- `modules/knowledge` 将拥有 global knowledge catalog、ingestion checkpoint、artifact、provider integration、coverage、publication 与 deletion rule；其 route 仍保持薄，模块不得迁入 Agent Server、Tauri 或独立 Python server。目前只有未接入 runtime 的 [候选 provider policy](../src/modules/knowledge/provider_policy.py)；[compatibility probes](../tests/compatibility/knowledge/README.md) 与独立 dependency lock 是准备工作，不证明 ingestion 已实现。
 - `infrastructure` 提供 settings、principal authentication、logging、SQLAlchemy session、migration health 与 database integration；它不依赖具体 Project rule。
 
 ## Phase 1–3 边界

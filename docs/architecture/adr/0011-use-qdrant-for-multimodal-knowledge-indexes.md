@@ -8,12 +8,14 @@ OpenDesign 的 application-global 知识库需要同时保存可审计的业务�
 
 - api-server 是唯一可以调用 Qdrant 的应用 owner；未来 Agent 检索必须通过 api-server 的窄、只读 contract，Agent Server 不持有 Qdrant credential 或 client。
 - 使用一个 application-global Qdrant collection `knowledge`，并以必需的 `knowledge_base_id` tenant payload index 和 mandatory tenant filter 隔离知识库。
-- collection 使用 `text_dense`、`text_sparse` 与 `multimodal_dense` 三个 named vector space。`text_dense` 为 OpenAI `text-embedding-3-small` 的 1536 维 Cosine vector，`text_sparse` 为 FastEmbed `Qdrant/bm25` 且启用 IDF modifier，`multimodal_dense` 为 OpenRouter `google/gemini-embedding-2:batch` 的 768 维 Cosine vector。
+- collection 使用 `text_dense`、`text_sparse` 与 `multimodal_dense` 三个 named vector space。`text_dense` 为 OpenAI `text-embedding-3-small` 的 1536 维 Cosine vector，`text_sparse` 为 FastEmbed `Qdrant/bm25` 且启用 IDF modifier，`multimodal_dense` 为 OpenRouter `google/gemini-embedding-2` 的 768 维 Cosine vector。
 - PostgreSQL 拥有 knowledge catalog、document/version、ingestion job、current-version switch 与 deletion journal；`API_SERVER_DATA_DIR/knowledge` artifact store 拥有 byte-for-byte source 和完整 MinerU ZIP、解包与派生产物。
 - Qdrant point 是可重建的 derived retrieval index，不保存 source/ZIP bytes，也不是 catalog 或 publication 的事实源。collection schema 不匹配时 fail closed；provider、model、dimension 或 normalization 改变时必须明确 re-embed，不能在同一 named vector 下混写不兼容向量。
 - 跨 PostgreSQL、artifact store 与 Qdrant 的 publish/delete 使用持久 checkpoint 或 journal 分步验证，不声称跨 store ACID transaction。
 
 ## Consequences
+
+2026-09-12 model amendment：用户批准将原先的 `google/gemini-embedding-2:batch` 改为普通版 `google/gemini-embedding-2`。真实 embeddings endpoint 对 batch 返回 HTTP 404，对普通版 text/image/mixed 返回 768 维。三 store、named vector、维度和 owner 不变；不增加自动 fallback，不沿用 batch 计费假设。当前尚无已发布 knowledge index；未来已有索引的模型变更仍须按上述 re-embed 规则处理。
 
 - 不在 PostgreSQL 增加 document body、chunk body 或 vector columns。
 - 不为每个 knowledge base 建立独立 collection。

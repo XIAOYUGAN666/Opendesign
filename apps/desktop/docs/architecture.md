@@ -47,13 +47,28 @@ Tauri application setup 在每个 Desktop process lifetime 中先启动一次 `a
 
 ## 所有权
 
-| 单元                | 当前拥有                                                                                         | 明确不拥有                                                                             |
-| ------------------- | ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
-| Next/React Frontend | 用户输入、页面组合、assistant-ui presentation、线程列表与安全 readiness/recovery submission      | model/tool/E2B 执行、LangGraph/Workspace 权威 state、Provider process                  |
-| Tauri Core          | window permission、开发态 Agent/API lifecycle、native picker、runtime reconcile、退出清理        | Provider lifecycle、Agent orchestration、checkpoint、tool schema、business transaction |
-| api-server          | Project/Workspace identity、snapshot、lease、ChangeSet、apply journal、本机 mutation、PostgreSQL | Tauri state、Agent thread/run/checkpoint、E2B lifecycle、Frontend composition          |
+| 单元                | 当前拥有                                                                                                        | 明确不拥有                                                                             |
+| ------------------- | --------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Next/React Frontend | 用户输入、页面组合、assistant-ui presentation、线程列表与安全 readiness/recovery submission                     | model/tool/E2B 执行、LangGraph/Workspace 权威 state、Provider process                  |
+| Tauri Core          | window permission、开发态 Agent/API lifecycle、native picker、runtime reconcile、退出清理                       | Provider lifecycle、Agent orchestration、checkpoint、tool schema、business transaction |
+| api-server          | Project/Workspace identity、snapshot、lease、ChangeSet、apply journal、本机 mutation、PostgreSQL                | Tauri state、Agent thread/run/checkpoint、E2B lifecycle、Frontend composition          |
 | Agent Server        | graph/model run、thread/checkpoint、offline/online E2B session/mapping、profile transition/recovery、middleware | 本机路径/mutation、Provider package/process lifecycle、Desktop UI                      |
-| MCP Provider        | 工程软件 API adapter、typed tool contract、validation、session、risk annotation、外部软件 error  | Agent orchestration、Desktop state、应用 lifecycle                                     |
+| MCP Provider        | 工程软件 API adapter、typed tool contract、validation、session、risk annotation、外部软件 error                 | Agent orchestration、Desktop state、应用 lifecycle                                     |
+
+## Phase 6 Approval Card（部分实现）
+
+`components/chat/approval-presentation.tsx` 通过既有 `useStreamRuntime` 的公开
+interrupt/respond hooks 读取当前 Thread。严格 parser 只接受 schema-v1 human approval；
+loading 或未知 interrupt 不提供发送/批准控件。官方 registry `ApprovalCard` 保持通用，
+产品 adapter 通过 generic `ViewportFooterInteraction` slot 替换 Composer/follow-up，
+保留 transcript、滚动和 sidebar。单 action 立即提交，多 action 按原序收集，parallel
+interrupts 一次 `respondAll`；无第二 runtime、直接 fetch、Tauri approval IPC 或持久化
+approval store。组件和 deterministic browser 验证不等于真实 Tauri/model/E2B 产品验收，
+后者仍未闭环。
+
+单 interrupt 的 `respond` 显式传入当前公开 `interruptId`，因此 SDK 网络重试耗尽后
+再次提交不依赖已被清空的隐式 target；服务器仍对当前 checkpoint 做完整校验。
+请求完成不是动作执行成功，只有 runtime 清除 interrupt 才恢复 Composer。
 
 ## Phase 4–5 profile control（已接通）
 

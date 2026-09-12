@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Literal
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.agent.params.middleware.approval.types import NormalizedAction
 from app.agent.run_context import EffectiveRunContext
@@ -44,6 +44,22 @@ GrantDescriptor = (
 )
 
 
+def grant_descriptor_from_storage(value: object) -> GrantDescriptor:
+    if not isinstance(value, dict):
+        raise ValueError("invalid grant descriptor")
+    descriptor_class = {
+        "exact_action": ExactActionGrantDescriptor,
+        "file_operation_scope": FileOperationScopeGrantDescriptor,
+        "mcp_tool_scope": MCPToolScopeGrantDescriptor,
+    }.get(value.get("kind"))
+    if descriptor_class is None:
+        raise ValueError("invalid grant descriptor")
+    try:
+        return descriptor_class.model_validate(value)
+    except ValidationError as error:
+        raise ValueError("invalid grant descriptor") from error
+
+
 @dataclass(frozen=True, slots=True)
 class ThreadApprovalGrant:
     grant_id: UUID
@@ -76,20 +92,10 @@ class ThreadApprovalGrant:
         if not isinstance(value, dict):
             raise ValueError("invalid thread grant")
         descriptor_value = value.get("descriptor")
-        if not isinstance(descriptor_value, dict):
-            raise ValueError("invalid thread grant")
-        descriptor_kind = descriptor_value.get("kind")
-        descriptor_class = {
-            "exact_action": ExactActionGrantDescriptor,
-            "file_operation_scope": FileOperationScopeGrantDescriptor,
-            "mcp_tool_scope": MCPToolScopeGrantDescriptor,
-        }.get(descriptor_kind)
-        if descriptor_class is None:
-            raise ValueError("invalid thread grant")
         return cls(
             grant_id=UUID(str(value["grantId"])),
             source_interrupt_id=str(value["sourceInterruptId"]),
-            descriptor=descriptor_class.model_validate(descriptor_value),
+            descriptor=grant_descriptor_from_storage(descriptor_value),
             thread_id=UUID(str(value["threadId"])),
             project_id=UUID(str(value["projectId"])),
             workspace_binding_version=int(value["workspaceBindingVersion"]),
@@ -105,17 +111,20 @@ def issue_exact_action_grant(
     source_interrupt_id: str,
     action: NormalizedAction,
     effective: EffectiveRunContext,
+    descriptor: GrantDescriptor,
 ) -> ThreadApprovalGrant:
     """The only Phase 4 grant factory: server-held action and context in, grant out."""
 
-    if not source_interrupt_id:
+    if not source_interrupt_id or any(ord(character) < 32 for character in source_interrupt_id):
         raise ValueError("source interrupt id is required")
+    if isinstance(descriptor, ExactActionGrantDescriptor) and (
+        descriptor.normalized_action_hash != action.normalized_action_hash
+    ):
+        raise ValueError("grant descriptor does not match action")
     return ThreadApprovalGrant(
         grant_id=uuid4(),
         source_interrupt_id=source_interrupt_id,
-        descriptor=ExactActionGrantDescriptor(
-            normalized_action_hash=action.normalized_action_hash
-        ),
+        descriptor=descriptor,
         thread_id=effective.thread_id,
         project_id=effective.project_id,
         workspace_binding_version=effective.workspace_binding_version,
@@ -151,6 +160,10 @@ def matches_thread_grant(
             and descriptor.workspace_binding_version == effective.workspace_binding_version
         )
     if isinstance(descriptor, MCPToolScopeGrantDescriptor):
+        # Plugin generations use exact-action grants including arguments, catalog
+        # and preference revisions. Historical tool-wide grants cannot authorize them.
+        if "pluginGeneration" in action.normalized_payload:
+            return False
         return (
             action.kind == "mcp"
             and action.tool_identity is not None

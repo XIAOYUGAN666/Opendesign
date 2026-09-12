@@ -6,6 +6,7 @@ import {
   useAuiState,
 } from "@assistant-ui/react";
 import { useStreamRuntime } from "@assistant-ui/react-langchain";
+import { ApprovalPresentation } from "@/components/chat/approval-presentation";
 import {
   createContext,
   useCallback,
@@ -175,6 +176,7 @@ function PermissionProfileComposerAction() {
 }
 
 const PROJECT_THREAD_COMPONENTS: ThreadComponents = {
+  ViewportFooterInteraction: ApprovalPresentation,
   ComposerActionBarLeading: PermissionProfileComposerAction,
   ComposerFooter: ProjectComposerFooter,
 };

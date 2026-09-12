@@ -1,0 +1,678 @@
+use std::{
+    collections::BTreeSet,
+    fs::{self, File, OpenOptions},
+    io::{Read, Write},
+    path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Mutex,
+    },
+};
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use uuid::Uuid;
+use zip::ZipArchive;
+
+use super::{
+    trust::{canonical_bytes, encode_digest, sha256, VerifiedRelease},
+    types::{valid_connector_id, valid_digest, PluginError, ReleaseManifestV1},
+};
+
+const MAX_MEMBER: u64 = 256 * 1024 * 1024;
+const MAX_EXPANDED: u64 = 2 * 1024 * 1024 * 1024;
+
+fn io_error(_: std::io::Error) -> PluginError {
+    PluginError::StorageUnavailable
+}
+
+pub fn safe_member_path(name: &str) -> Result<PathBuf, PluginError> {
+    if name.is_empty()
+        || name.len() > 240
+        || !name.is_ascii()
+        || name.contains(['\\', ':'])
+        || name.starts_with('/')
+    {
+        return Err(PluginError::UnsafeArchive);
+    }
+    for component in name.split('/') {
+        let upper = component.to_ascii_uppercase();
+        let stem = upper.split('.').next().unwrap_or("");
+        let reserved = matches!(stem, "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$")
+            || (stem.len() == 4
+                && (stem.starts_with("COM") || stem.starts_with("LPT"))
+                && matches!(stem.as_bytes()[3], b'1'..=b'9'));
+        if component.is_empty()
+            || matches!(component, "." | "..")
+            || component.ends_with(['.', ' '])
+            || component
+                .bytes()
+                .any(|byte| byte < 32 || b"<>\"|?*".contains(&byte))
+            || matches!(upper.as_str(), ".ENV" | ".VENV" | "__PYCACHE__")
+            || reserved
+        {
+            return Err(PluginError::UnsafeArchive);
+        }
+    }
+    Ok(PathBuf::from(name))
+}
+
+fn no_reparse(path: &Path) -> Result<(), PluginError> {
+    let metadata = fs::symlink_metadata(path).map_err(io_error)?;
+    if metadata.file_type().is_symlink() {
+        return Err(PluginError::UnsafeArchive);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if metadata.file_attributes() & 0x400 != 0 {
+            return Err(PluginError::UnsafeArchive);
+        }
+    }
+    Ok(())
+}
+
+fn checked_existing_path(root: &Path, relative: &Path) -> Result<PathBuf, PluginError> {
+    no_reparse(root)?;
+    let mut current = root.to_path_buf();
+    for component in relative.components() {
+        if !matches!(component, std::path::Component::Normal(_)) {
+            return Err(PluginError::UnsafeArchive);
+        }
+        current.push(component);
+        no_reparse(&current)?;
+    }
+    Ok(current)
+}
+
+fn checked_directory(root: &Path, relative: &Path) -> Result<PathBuf, PluginError> {
+    no_reparse(root)?;
+    let mut current = root.to_path_buf();
+    for component in relative.components() {
+        if !matches!(component, std::path::Component::Normal(_)) {
+            return Err(PluginError::UnsafeArchive);
+        }
+        current.push(component);
+        if !current.exists() {
+            fs::create_dir(&current).map_err(io_error)?;
+        }
+        no_reparse(&current)?;
+        if !current.is_dir() {
+            return Err(PluginError::UnsafeArchive);
+        }
+    }
+    Ok(current)
+}
+
+fn read_bounded(path: &Path, maximum: u64) -> Result<Vec<u8>, PluginError> {
+    no_reparse(path)?;
+    if fs::metadata(path).map_err(io_error)?.len() > maximum {
+        return Err(PluginError::Tampered);
+    }
+    let mut bytes = Vec::new();
+    File::open(path)
+        .map_err(io_error)?
+        .take(maximum + 1)
+        .read_to_end(&mut bytes)
+        .map_err(io_error)?;
+    if bytes.len() as u64 > maximum {
+        return Err(PluginError::Tampered);
+    }
+    Ok(bytes)
+}
+
+fn file_digest(path: &Path, maximum: u64) -> Result<(u64, String), PluginError> {
+    no_reparse(path)?;
+    let mut file = File::open(path).map_err(io_error)?;
+    let mut digest = Sha256::new();
+    let mut buffer = [0_u8; 65536];
+    let mut total = 0_u64;
+    loop {
+        let length = file.read(&mut buffer).map_err(io_error)?;
+        if length == 0 {
+            break;
+        }
+        total += length as u64;
+        if total > maximum {
+            return Err(PluginError::Tampered);
+        }
+        digest.update(&buffer[..length]);
+    }
+    Ok((total, encode_digest(&digest.finalize())))
+}
+
+fn atomic_json(path: &Path, value: &impl Serialize) -> Result<(), PluginError> {
+    let bytes = canonical_bytes(value)?;
+    let temporary = path.with_extension(format!("{}.tmp", Uuid::new_v4()));
+    let result = (|| {
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temporary)
+            .map_err(io_error)?;
+        file.write_all(&bytes).map_err(io_error)?;
+        file.sync_all().map_err(io_error)?;
+        fs::rename(&temporary, path).map_err(io_error)
+    })();
+    if temporary.is_file() {
+        let _ = fs::remove_file(&temporary);
+    }
+    result
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PackageFileV1 {
+    pub path: String,
+    pub byte_length: u64,
+    pub sha256: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FilesManifestV1 {
+    pub schema_version: u32,
+    pub files: Vec<PackageFileV1>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct InstallationRecordV1 {
+    pub connector_instance_id: String,
+    pub release: ReleaseManifestV1,
+    pub archive_digest: String,
+    pub preferred_port: u16,
+    pub generation: u64,
+    pub secret_revision: u64,
+    pub pending_secret_revision: Option<u64>,
+    pub verified_secret_revision: Option<u64>,
+    pub software_identity: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct InstallationsV1 {
+    pub schema_version: u32,
+    pub revision: u64,
+    pub installations: Vec<InstallationRecordV1>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct InstallJournalV1 {
+    schema_version: u32,
+    operation_id: Uuid,
+    phase: String,
+    record: InstallationRecordV1,
+}
+
+pub struct Installer {
+    root: PathBuf,
+    _owner_lock: File,
+    mutation: Mutex<()>,
+}
+
+impl Installer {
+    pub fn open(root: &Path) -> Result<Self, PluginError> {
+        fs::create_dir_all(root).map_err(io_error)?;
+        no_reparse(root)?;
+        let root = root.canonicalize().map_err(io_error)?;
+        let owner_lock = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(root.join("host.lock"))
+            .map_err(io_error)?;
+        fs4::FileExt::try_lock(&owner_lock).map_err(|_| PluginError::HostAlreadyRunning)?;
+        checked_directory(&root, Path::new("staging"))?;
+        checked_directory(&root, Path::new("journals"))?;
+        checked_directory(&root, Path::new("packages"))?;
+        Ok(Self {
+            root,
+            _owner_lock: owner_lock,
+            mutation: Mutex::new(()),
+        })
+    }
+
+    pub fn records(&self) -> Result<InstallationsV1, PluginError> {
+        let path = self.root.join("installations.json");
+        if !path.exists() {
+            return Ok(InstallationsV1 {
+                schema_version: 1,
+                revision: 1,
+                installations: vec![],
+            });
+        }
+        let records: InstallationsV1 = serde_json::from_slice(&read_bounded(&path, 1024 * 1024)?)
+            .map_err(|_| PluginError::Tampered)?;
+        let mut ids = BTreeSet::new();
+        if records.schema_version != 1
+            || records.revision == 0
+            || records.revision > super::types::MAX_REVISION
+            || records.installations.len() > 64
+        {
+            return Err(PluginError::Tampered);
+        }
+        for record in &records.installations {
+            record.release.validate()?;
+            if !valid_connector_id(&record.connector_instance_id)
+                || !ids.insert(&record.connector_instance_id)
+                || !valid_digest(&record.archive_digest)
+                || record.preferred_port < 1024
+                || record.generation > super::types::MAX_REVISION
+                || record.secret_revision > super::types::MAX_REVISION
+                || record.pending_secret_revision.is_some_and(|pending| {
+                    pending != record.secret_revision + 1 || pending > super::types::MAX_REVISION
+                })
+                || record.verified_secret_revision.is_some_and(|verified| {
+                    verified != record.secret_revision || record.pending_secret_revision.is_some()
+                })
+            {
+                return Err(PluginError::Tampered);
+            }
+        }
+        Ok(records)
+    }
+
+    fn save_records(&self, records: &InstallationsV1) -> Result<(), PluginError> {
+        atomic_json(&self.root.join("installations.json"), records)
+    }
+
+    pub fn update_record(
+        &self,
+        connector_id: &str,
+        update: impl FnOnce(&mut InstallationRecordV1) -> Result<(), PluginError>,
+    ) -> Result<(), PluginError> {
+        let _guard = self
+            .mutation
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?;
+        let mut records = self.records()?;
+        let record = records
+            .installations
+            .iter_mut()
+            .find(|item| item.connector_instance_id == connector_id)
+            .ok_or(PluginError::InvalidContract)?;
+        update(record)?;
+        record.release.validate()?;
+        records.revision += 1;
+        self.save_records(&records)
+    }
+
+    pub fn package_path(&self, release: &ReleaseManifestV1) -> Result<PathBuf, PluginError> {
+        release.validate()?;
+        Ok(self
+            .root
+            .join("packages")
+            .join(&release.package_id)
+            .join(release.plugin_version.to_string())
+            .join(&release.artifact_variant_id))
+    }
+
+    pub fn extract(
+        &self,
+        archive: &Path,
+        staging: &Path,
+        cancelled: &AtomicBool,
+    ) -> Result<(), PluginError> {
+        if cancelled.load(Ordering::Acquire) {
+            return Err(PluginError::OperationCancelled);
+        }
+        let canonical = staging.canonicalize().map_err(io_error)?;
+        if !canonical.starts_with(self.root.join("staging")) {
+            return Err(PluginError::UnsafeArchive);
+        }
+        no_reparse(staging)?;
+        let file = File::open(archive).map_err(io_error)?;
+        let mut zip = ZipArchive::new(file).map_err(|_| PluginError::UnsafeArchive)?;
+        if zip.len() > 20_000 {
+            return Err(PluginError::UnsafeArchive);
+        }
+        let mut names = BTreeSet::new();
+        let mut expanded = 0_u64;
+        for index in 0..zip.len() {
+            if cancelled.load(Ordering::Acquire) {
+                return Err(PluginError::OperationCancelled);
+            }
+            let mut member = zip
+                .by_index(index)
+                .map_err(|_| PluginError::UnsafeArchive)?;
+            let name = member.name().trim_end_matches('/');
+            let relative = safe_member_path(name)?;
+            if !names.insert(name.to_ascii_lowercase()) {
+                return Err(PluginError::UnsafeArchive);
+            }
+            let mode = member.unix_mode().unwrap_or(0) & 0o170000;
+            if !matches!(mode, 0 | 0o100000 | 0o040000) {
+                return Err(PluginError::UnsafeArchive);
+            }
+            if member.is_dir() {
+                checked_directory(staging, &relative)?;
+                continue;
+            }
+            expanded = expanded
+                .checked_add(member.size())
+                .ok_or(PluginError::UnsafeArchive)?;
+            if member.size() > MAX_MEMBER || expanded > MAX_EXPANDED {
+                return Err(PluginError::UnsafeArchive);
+            }
+            if let Some(parent) = relative.parent() {
+                checked_directory(staging, parent)?;
+            }
+            let mut output = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(staging.join(relative))
+                .map_err(|_| PluginError::UnsafeArchive)?;
+            let expected = member.size();
+            let copied = std::io::copy(&mut member.by_ref().take(expected + 1), &mut output)
+                .map_err(|_| PluginError::UnsafeArchive)?;
+            if copied != expected {
+                return Err(PluginError::UnsafeArchive);
+            }
+            output.sync_all().map_err(io_error)?;
+        }
+        Ok(())
+    }
+
+    pub fn verify_directory(
+        &self,
+        directory: &Path,
+        release: &ReleaseManifestV1,
+    ) -> Result<(), PluginError> {
+        checked_existing_path(
+            &self.root,
+            directory
+                .strip_prefix(&self.root)
+                .map_err(|_| PluginError::UnsafeArchive)?,
+        )?;
+        if ReleaseManifestV1::decode(&read_bounded(&directory.join("release.json"), 65536)?)?
+            != *release
+        {
+            return Err(PluginError::Tampered);
+        }
+        let inventory = read_bounded(&directory.join("files.json"), 8 * 1024 * 1024)?;
+        if sha256(&inventory) != release.files_digest {
+            return Err(PluginError::Tampered);
+        }
+        let manifest: FilesManifestV1 =
+            serde_json::from_slice(&inventory).map_err(|_| PluginError::Tampered)?;
+        if manifest.schema_version != 1 || manifest.files.len() > 20_000 {
+            return Err(PluginError::Tampered);
+        }
+        let mut expected =
+            BTreeSet::from([String::from("files.json"), String::from("release.json")]);
+        let mut folded = BTreeSet::new();
+        for entry in &manifest.files {
+            let path = safe_member_path(&entry.path)?;
+            if !expected.insert(entry.path.clone())
+                || !folded.insert(entry.path.to_ascii_lowercase())
+                || entry.byte_length > MAX_MEMBER
+                || !valid_digest(&entry.sha256)
+            {
+                return Err(PluginError::Tampered);
+            }
+            let extension = path
+                .extension()
+                .and_then(|value| value.to_str())
+                .unwrap_or("")
+                .to_ascii_lowercase();
+            if (extension == "exe" && entry.path != release.entrypoint)
+                || matches!(extension.as_str(), "com" | "bat" | "cmd" | "ps1")
+            {
+                return Err(PluginError::Tampered);
+            }
+            let (length, digest) =
+                file_digest(&checked_existing_path(directory, &path)?, entry.byte_length)?;
+            if length != entry.byte_length || digest != entry.sha256 {
+                return Err(PluginError::Tampered);
+            }
+        }
+        let mut actual = BTreeSet::new();
+        fn walk(
+            root: &Path,
+            current: &Path,
+            files: &mut BTreeSet<String>,
+        ) -> Result<(), PluginError> {
+            for entry in fs::read_dir(current).map_err(io_error)? {
+                let path = entry.map_err(io_error)?.path();
+                no_reparse(&path)?;
+                if path.is_dir() {
+                    walk(root, &path, files)?;
+                } else {
+                    files.insert(
+                        path.strip_prefix(root)
+                            .map_err(|_| PluginError::Tampered)?
+                            .to_string_lossy()
+                            .replace('\\', "/"),
+                    );
+                }
+            }
+            Ok(())
+        }
+        walk(directory, directory, &mut actual)?;
+        if actual != expected
+            || !expected.contains(&release.entrypoint)
+            || !expected.contains("configuration.schema.json")
+            || !expected.contains("tool-preview.json")
+            || !expected.contains("sbom.spdx.json")
+            || !expected.contains("NOTICES.txt")
+        {
+            return Err(PluginError::Tampered);
+        }
+        if sha256(&read_bounded(
+            &directory.join("sbom.spdx.json"),
+            MAX_MEMBER,
+        )?) != release.sbom_digest
+        {
+            return Err(PluginError::Tampered);
+        }
+        let preview: serde_json::Value = serde_json::from_slice(&read_bounded(
+            &directory.join("tool-preview.json"),
+            4 * 1024 * 1024,
+        )?)
+        .map_err(|_| PluginError::Tampered)?;
+        if preview.get("normalizationVersion") != Some(&serde_json::json!(1))
+            || !preview
+                .get("tools")
+                .is_some_and(serde_json::Value::is_array)
+            || sha256(&canonical_bytes(&preview)?) != release.tool_catalog_digest
+        {
+            return Err(PluginError::Tampered);
+        }
+        let configuration: serde_json::Value = serde_json::from_slice(&read_bounded(
+            &directory.join("configuration.schema.json"),
+            65536,
+        )?)
+        .map_err(|_| PluginError::Tampered)?;
+        if configuration["type"] != "object"
+            || configuration["additionalProperties"] != false
+            || configuration["properties"]
+                .as_object()
+                .is_none_or(|fields| fields.len() != 1)
+            || configuration["properties"]["dlubal-api-key"]["type"] != "string"
+            || configuration["properties"]["dlubal-api-key"]["writeOnly"] != true
+        {
+            return Err(PluginError::Tampered);
+        }
+        Ok(())
+    }
+
+    /// Recovery never activates a package from an incomplete journal. Only a record
+    /// already durably committed before Host loss remains active, subject to start-time trust checks.
+    pub fn recover(&self) -> Result<(), PluginError> {
+        let _guard = self
+            .mutation
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?;
+        let records = self.records()?;
+        let journals = checked_existing_path(&self.root, Path::new("journals"))?;
+        let mut count = 0;
+        for entry in fs::read_dir(&journals).map_err(io_error)? {
+            count += 1;
+            if count > 1024 {
+                return Err(PluginError::Tampered);
+            }
+            let path = entry.map_err(io_error)?.path();
+            if path.extension().is_none_or(|value| value != "json") {
+                continue;
+            }
+            let mut journal: InstallJournalV1 =
+                serde_json::from_slice(&read_bounded(&path, 65536)?)
+                    .map_err(|_| PluginError::Tampered)?;
+            if journal.schema_version != 1
+                || path.file_stem().and_then(|value| value.to_str())
+                    != Some(&journal.operation_id.to_string())
+                || !matches!(
+                    journal.phase.as_str(),
+                    "created" | "extracting" | "publishing" | "activating" | "complete" | "aborted"
+                )
+            {
+                return Err(PluginError::Tampered);
+            }
+            if matches!(journal.phase.as_str(), "complete" | "aborted") {
+                continue;
+            }
+            let staging = checked_existing_path(&self.root, Path::new("staging"))?
+                .join(journal.operation_id.to_string());
+            if staging.exists() {
+                no_reparse(&staging)?;
+                let resolved = staging.canonicalize().map_err(io_error)?;
+                if !resolved.starts_with(self.root.join("staging")) {
+                    return Err(PluginError::UnsafeArchive);
+                }
+                fs::remove_dir_all(&resolved).map_err(io_error)?;
+            }
+            journal.phase = if records.installations.iter().any(|record| {
+                record.connector_instance_id == journal.record.connector_instance_id
+                    && record.archive_digest == journal.record.archive_digest
+                    && record.release == journal.record.release
+            }) {
+                "complete"
+            } else {
+                "aborted"
+            }
+            .into();
+            atomic_json(&path, &journal)?;
+        }
+        Ok(())
+    }
+
+    pub fn install(
+        &self,
+        archive: &Path,
+        verified: &VerifiedRelease,
+        connector_id: &str,
+        software_identity: &str,
+        cancelled: &AtomicBool,
+    ) -> Result<InstallationRecordV1, PluginError> {
+        let _guard = self
+            .mutation
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?;
+        if !valid_connector_id(connector_id) {
+            return Err(PluginError::InvalidContract);
+        }
+        let existing = self
+            .records()?
+            .installations
+            .into_iter()
+            .find(|record| record.connector_instance_id == connector_id);
+        if let Some(old) = &existing {
+            if old.release.package_id != verified.manifest().package_id {
+                return Err(PluginError::InvalidContract);
+            }
+            if verified.manifest().plugin_version < old.release.plugin_version
+                || verified.manifest().release_sequence < old.release.release_sequence
+            {
+                return Err(PluginError::DowngradeRejected);
+            }
+            if verified.manifest().plugin_version == old.release.plugin_version
+                && old.archive_digest != verified.archive_digest()
+            {
+                return Err(PluginError::ArtifactMismatch);
+            }
+        }
+        let (length, digest) = file_digest(archive, verified.archive_length())?;
+        if length != verified.archive_length() || digest != verified.archive_digest() {
+            return Err(PluginError::ArtifactMismatch);
+        }
+        let operation = Uuid::new_v4();
+        let staging = self.root.join("staging").join(operation.to_string());
+        let journal_path = self.root.join("journals").join(format!("{operation}.json"));
+        let record = InstallationRecordV1 {
+            connector_instance_id: connector_id.into(),
+            release: verified.manifest().clone(),
+            archive_digest: verified.archive_digest().into(),
+            preferred_port: existing
+                .as_ref()
+                .map_or(8765, |record| record.preferred_port),
+            generation: existing.as_ref().map_or(0, |record| record.generation),
+            secret_revision: existing.as_ref().map_or(0, |record| record.secret_revision),
+            pending_secret_revision: existing
+                .as_ref()
+                .and_then(|record| record.pending_secret_revision),
+            verified_secret_revision: None,
+            software_identity: software_identity.into(),
+        };
+        let mut journal = InstallJournalV1 {
+            schema_version: 1,
+            operation_id: operation,
+            phase: "created".into(),
+            record: record.clone(),
+        };
+        atomic_json(&journal_path, &journal)?;
+        fs::create_dir(&staging).map_err(io_error)?;
+        let result = (|| {
+            journal.phase = "extracting".into();
+            atomic_json(&journal_path, &journal)?;
+            self.extract(archive, &staging, cancelled)?;
+            self.verify_directory(&staging, verified.manifest())?;
+            journal.phase = "publishing".into();
+            atomic_json(&journal_path, &journal)?;
+            if cancelled.load(Ordering::Acquire) {
+                return Err(PluginError::OperationCancelled);
+            }
+            let destination = self.package_path(verified.manifest())?;
+            if destination.exists() {
+                self.verify_directory(&destination, verified.manifest())?;
+            } else {
+                let parent = destination.parent().ok_or(PluginError::InvalidContract)?;
+                checked_directory(
+                    &self.root,
+                    parent
+                        .strip_prefix(&self.root)
+                        .map_err(|_| PluginError::UnsafeArchive)?,
+                )?;
+                fs::rename(&staging, &destination).map_err(io_error)?;
+            }
+            journal.phase = "activating".into();
+            atomic_json(&journal_path, &journal)?;
+            let mut records = self.records()?;
+            records
+                .installations
+                .retain(|old| old.connector_instance_id != connector_id);
+            records.installations.push(record.clone());
+            records.revision += 1;
+            self.save_records(&records)?;
+            journal.phase = "complete".into();
+            atomic_json(&journal_path, &journal)?;
+            Ok(record)
+        })();
+        if staging.exists() {
+            // The UUID was generated by this operation; validate the resolved root before recursive cleanup.
+            no_reparse(&staging)?;
+            if !staging
+                .canonicalize()
+                .map_err(io_error)?
+                .starts_with(self.root.join("staging"))
+            {
+                return Err(PluginError::UnsafeArchive);
+            }
+            fs::remove_dir_all(&staging).map_err(io_error)?;
+        }
+        result
+    }
+}

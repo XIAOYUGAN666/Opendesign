@@ -23,10 +23,9 @@ from langsmith import Client
 
 from app.agent.params import assemble_agent_params
 from app.agent.params.context_schema import AgentRuntimeContext
-from app.agent.params.middleware.runtime import RuntimeMCPConfigSource, RuntimeMCPToolsMiddleware
 from app.agent.params.model import load_model_environment
 
-from .harness import running_synthetic_providers, write_temporary_mcp_config
+from .harness import running_synthetic_providers, discover_evaluation_catalog
 
 
 PROJECT = "context-v1-shape"
@@ -61,25 +60,12 @@ async def _run_probe() -> dict[str, Any]:
     environment = load_model_environment()
     started = datetime.now(timezone.utc)
     async with running_synthetic_providers() as providers:
-        config_directory = Path(".run/context-v1-mcp")
-        config_directory.mkdir(parents=True, exist_ok=True)
-        config_path = write_temporary_mcp_config(
-            directory=config_directory,
-            providers=providers,
-        )
+        catalog = await discover_evaluation_catalog(providers=providers)
         params = assemble_agent_params(
+            plugin_catalog=catalog,
             model_environment=environment,
             logger=logging.getLogger(__name__),
         )
-        params["middleware"] = [
-            RuntimeMCPToolsMiddleware(
-                config_source=RuntimeMCPConfigSource(path=config_path),
-                logger=logging.getLogger(__name__),
-            )
-            if isinstance(middleware, RuntimeMCPToolsMiddleware)
-            else middleware
-            for middleware in params["middleware"]
-        ]
         agent = create_deep_agent(**params, checkpointer=InMemorySaver())
         await agent.ainvoke(
             {

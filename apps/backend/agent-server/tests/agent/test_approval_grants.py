@@ -41,7 +41,10 @@ def action():
 def test_exact_server_issued_grant_matches_only_every_bound_dimension() -> None:
     effective = context()
     grant = issue_exact_action_grant(
-        source_interrupt_id="interrupt-1", action=action(), effective=effective
+        source_interrupt_id="interrupt-1",
+        action=action(),
+        effective=effective,
+        descriptor=ExactActionGrantDescriptor(normalized_action_hash=action().normalized_action_hash),
     )
 
     assert matches_thread_grant(grant=grant, action=action(), effective=effective)
@@ -53,7 +56,7 @@ def test_exact_server_issued_grant_matches_only_every_bound_dimension() -> None:
         "permission_profile_revision": 9,
     }.items():
         assert not matches_thread_grant(
-            grant=grant, action=action(), effective=context(**{field: value})
+            grant=grant, action=action(), effective=effective.model_copy(update={field: value})
         )
     changed = ActionNormalizer().normalize(
         {"id": "call", "name": "execute", "args": {"command": "echo changed"}}
@@ -63,6 +66,9 @@ def test_exact_server_issued_grant_matches_only_every_bound_dimension() -> None:
         grant=replace(grant, revoked=True),
         action=action(),
         effective=effective,
+    )
+    assert not matches_thread_grant(
+        grant=replace(grant, policy_schema_version=2), action=action(), effective=effective,
     )
 
 

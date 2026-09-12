@@ -5,7 +5,7 @@ use std::{
 
 use serde_json::Value;
 
-const ALLOWED_RUST_SOURCE: [&str; 26] = [
+const ALLOWED_RUST_SOURCE: [&str; 35] = [
     "src/agent_server/client.rs",
     "src/agent_server/commands.rs",
     "src/agent_server/launcher.rs",
@@ -27,6 +27,15 @@ const ALLOWED_RUST_SOURCE: [&str; 26] = [
     "src/permission_profile/mod.rs",
     "src/permission_profile/types.rs",
     "src/process_tree.rs",
+    "src/plugins/catalog.rs",
+    "src/plugins/download.rs",
+    "src/plugins/installer.rs",
+    "src/plugins/mod.rs",
+    "src/plugins/secrets.rs",
+    "src/plugins/software_detection.rs",
+    "src/plugins/software_windows.rs",
+    "src/plugins/trust.rs",
+    "src/plugins/types.rs",
     "src/workspace/client.rs",
     "src/workspace/commands.rs",
     "src/workspace/dialog.rs",
@@ -134,8 +143,6 @@ fn tauri_surface_is_only_the_agent_server_feature() {
     for forbidden in [
         concat!("stop_", "agent_server"),
         concat!("mcp", "_server"),
-        concat!("r", "fem"),
-        concat!("plugin", "_catalog"),
         "dotenvy",
         "tauri_plugin_shell",
         "tauri_plugin_fs",

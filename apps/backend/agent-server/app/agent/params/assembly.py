@@ -4,6 +4,7 @@ import logging
 from typing import Any
 
 from e2b import AsyncSandbox
+from app.agent.plugin_runtime.catalog import PluginToolCatalog
 from app.agent.params.backend import create_backend_param
 from app.agent.params.context_schema import create_context_schema_param
 from app.agent.params.coverage import validate_assembled_params
@@ -24,8 +25,11 @@ def assemble_agent_params(
     logger: logging.Logger,
     sandbox: AsyncSandbox | None = None,
     project_execution: bool = False,
+    plugin_catalog: PluginToolCatalog | None = None,
 ) -> dict[str, Any]:
+    plugin_catalog = plugin_catalog if plugin_catalog is not None else PluginToolCatalog()
     tools = [] if project_execution else create_tools_param()
+    tools = [*tools, *plugin_catalog.tools]
     subagents = [] if project_execution else create_subagents_param()
     backend = create_backend_param() if sandbox is None else create_backend_param(sandbox=sandbox)
     params: dict[str, Any] = {
@@ -35,7 +39,7 @@ def assemble_agent_params(
         "middleware": create_middleware_param(
             model_environment=model_environment,
             logger=logger,
-            include_runtime_mcp=not project_execution,
+            plugin_catalog=plugin_catalog,
         ),
         "subagents": subagents,
         "skills": create_skills_param(),

@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from app.agent.params.middleware.approval.grants import (
+    ExactActionGrantDescriptor,
     GrantDescriptor,
     ThreadApprovalGrant,
     matches_thread_grant,
@@ -50,6 +51,8 @@ class PermissionPolicy:
             return PermissionPolicyDecision("deny", "ACTION_UNNORMALIZABLE", None)
         if action.kind == "mcp" and action.tool_identity is None:
             return PermissionPolicyDecision("deny", "MCP_IDENTITY_UNAVAILABLE", None)
+        if action.kind == "mcp" and action.normalized_payload.get("toolApprovalPreference") == "block":
+            return PermissionPolicyDecision("deny", "PLUGIN_TOOL_BLOCKED", None)
         if matching_grant is not None and matches_thread_grant(
             grant=matching_grant, action=action, effective=effective
         ):
@@ -59,7 +62,11 @@ class PermissionPolicy:
         if profile == "full_access":
             return PermissionPolicyDecision("allow", "FULL_ACCESS_POLICY_BRANCH", None)
         if profile == "ask_user":
-            return PermissionPolicyDecision("human", "HUMAN_REVIEW_REQUIRED", None)
+            return PermissionPolicyDecision(
+                "human",
+                "HUMAN_REVIEW_REQUIRED",
+                ExactActionGrantDescriptor(normalized_action_hash=action.normalized_action_hash),
+            )
         if profile == "auto_review":
             return PermissionPolicyDecision("review", "AUTOMATIC_REVIEW_REQUIRED", None)
         return PermissionPolicyDecision("deny", "PROFILE_UNAVAILABLE", None)

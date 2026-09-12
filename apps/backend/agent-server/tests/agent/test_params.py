@@ -142,7 +142,6 @@ def test_params_include_official_deep_agent_kwargs(monkeypatch: pytest.MonkeyPat
     middleware_type_names = [type(item).__name__ for item in params["middleware"]]
     assert middleware_type_names == [
         "runtime_tool_selector",
-        "RuntimeMCPToolsMiddleware",
         "ToolCallLimitMiddleware",
         "ToolRetryMiddleware",
         "ApprovalPolicyMiddleware",
@@ -151,13 +150,13 @@ def test_params_include_official_deep_agent_kwargs(monkeypatch: pytest.MonkeyPat
         "ModelCallLimitMiddleware",
         "current_user_time",
     ]
-    task_limit = params["middleware"][2]
+    task_limit = params["middleware"][1]
     assert isinstance(task_limit, ToolCallLimitMiddleware)
     assert task_limit.tool_name == "task"
     assert task_limit.run_limit == 1
     assert task_limit.exit_behavior == "continue"
 
-    tool_retry = params["middleware"][3]
+    tool_retry = params["middleware"][2]
     assert isinstance(tool_retry, ToolRetryMiddleware)
     assert tool_retry.max_retries == 1
     assert tool_retry._tool_filter is not None
@@ -167,7 +166,7 @@ def test_params_include_official_deep_agent_kwargs(monkeypatch: pytest.MonkeyPat
     assert tool_retry.max_delay == 4.0
     assert tool_retry.jitter is True
 
-    model_retry = params["middleware"][6]
+    model_retry = params["middleware"][5]
     assert isinstance(model_retry, ModelRetryMiddleware)
     assert model_retry.max_retries == 2
     assert model_retry.on_failure == "continue"
@@ -175,7 +174,7 @@ def test_params_include_official_deep_agent_kwargs(monkeypatch: pytest.MonkeyPat
     assert model_retry.backoff_factor == 2.0
     assert model_retry.max_delay == 10.0
     assert model_retry.jitter is True
-    model_limit = params["middleware"][7]
+    model_limit = params["middleware"][6]
     assert isinstance(model_limit, ModelCallLimitMiddleware)
     assert model_limit.run_limit == 24
     assert model_limit.exit_behavior == "end"
@@ -197,15 +196,13 @@ def test_params_omit_web_search_when_tavily_is_unconfigured(
     assert "web_search" not in [tool.name for tool in params["tools"]]
 
 
-def test_offline_project_keeps_the_approval_gate_without_runtime_mcp() -> None:
+def test_empty_plugin_catalog_keeps_the_approval_gate() -> None:
     middleware = create_middleware_param(
         model_environment=MODEL_ENV,
         logger=logging.getLogger("test"),
-        include_runtime_mcp=False,
     )
     names = [type(item).__name__ for item in middleware]
     assert "ApprovalPolicyMiddleware" in names
-    assert "RuntimeMCPToolsMiddleware" not in names
 
 
 def test_backend_param_is_created_directly(

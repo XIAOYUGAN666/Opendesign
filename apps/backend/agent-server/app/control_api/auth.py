@@ -40,3 +40,11 @@ def has_expected_control_host(request: Request) -> bool:
     return bool(configured_host) and compare_digest(
         request.headers.get("host", ""), configured_host
     )
+
+
+def has_plugin_role(request: Request, role: str) -> bool:
+    environment_name = {"host": "AGENT_SERVER_RUNTIME_TOKEN", "ui": "AGENT_SERVER_UI_TOKEN"}.get(role)
+    if environment_name is None:
+        return False
+    expected = os.environ.get(environment_name, "")
+    return bool(expected) and compare_digest(bearer_token(request.headers.get("authorization")), expected)

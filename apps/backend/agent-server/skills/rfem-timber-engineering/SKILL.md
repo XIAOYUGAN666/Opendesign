@@ -5,7 +5,7 @@ description: >-
   analyze, design, optimize, inspect, or troubleshoot a timber, wood,
   glulam, CLT, timber-frame, truss, arch, or hybrid timber structure,
   including Chinese-code design using knowledge-graph evidence and the
-  local dlubal_rfem MCP tools. 用户要求使用 RFEM 建立、分析、验算、优化或排查木结构模型时加载。
+  attached RFEM MCP tools. 用户要求使用 RFEM 建立、分析、验算、优化或排查木结构模型时加载。
   Do not use for timber questions that have no RFEM goal.
 ---
 
@@ -20,8 +20,8 @@ Use this skill only when the task combines an RFEM goal with timber-engineering 
 1. Read [task routing](references/task-routing.md). Classify the task, form the task contract, and ask only for user-owned information that can change the engineering result or authorization boundary.
 2. Read [standards evidence](references/standards-evidence.md) when the task depends on Chinese standards, loads, combinations, seismic requirements, timber design, or a compliance statement. Send one self-contained primary task to `knowledge-graph-researcher` and use targeted follow-ups only when scope or evidence gaps require them.
 3. Apply the evidence gate before making key normative decisions. Missing, unlocatable, or unresolved evidence blocks a final compliance claim. Continue only as explicitly preliminary/noncompliant when that remains safe and useful.
-4. Read [RFEM execution](references/rfem-execution.md) before any RFEM tool call. Use `dlubal_rfem_health_check` for reachability when needed. Use `dlubal_rfem_inspect_rfem_api` before scripts that depend on uncertain installed classes, fields, enums, relation fields, or method signatures.
-5. Present each mutating RFEM stage with its purpose, affected objects, evidence, assumptions, risks, and postconditions. Let the existing `dlubal_rfem_run_rfem_script` approve/reject interrupt own the authorization decision.
+4. Read [RFEM execution](references/rfem-execution.md) before any RFEM tool call. Use `health_check` for reachability when needed. Use `inspect_rfem_api` before scripts that depend on uncertain installed classes, fields, enums, relation fields, or method signatures.
+5. Present each mutating RFEM stage with its purpose, affected objects, evidence, assumptions, risks, and postconditions. Let the existing `run_rfem_script` approve/reject interrupt own the authorization decision.
 6. Read [validation and reporting](references/validation-and-reporting.md) before calculation or result interpretation. Validate the model and engineering results; MCP success alone is not engineering success.
 
 ## Non-negotiable safety

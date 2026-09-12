@@ -24,7 +24,7 @@ OpenDesign 增加 application-global 的多知识库能力。首个可交付范�
   -> 保留 MinerU 内容边界并生成规范化 block
   -> 结构感知 chunk
   -> OpenAI 文本 dense + Qdrant BM25 sparse
-  -> OpenRouter `google/gemini-embedding-2:batch` 图片/图表/表格/公式视觉向量
+  -> OpenRouter `google/gemini-embedding-2` 图片/图表/表格/公式视觉向量
   -> 写入本机 Qdrant 单一 `knowledge` collection
   -> 校验覆盖清单后发布文档版本
 ```
@@ -32,14 +32,14 @@ OpenDesign 增加 application-global 的多知识库能力。首个可交付范�
 最终职责分配如下：
 
 1. Desktop Frontend 提供知识库目录、详情、上传、进度、重试和删除 UI。
-2. Tauri Core 复用并行 Project 任务建设的 api-server lifecycle；它只拥有原生文件选择、拖放路径意图和窄 IPC，不解析文档、不生成向量、不直接访问 Qdrant。
+2. Tauri Core 复用并行 Project 任务建设的 api-server lifecycle；它只拥有原生文件选择和窄 IPC，不解析文档、不生成向量、不直接访问 Qdrant。Phase 1 的原生拖放暂缓。
 3. `apps/backend/api-server/src/modules/knowledge` 拥有知识库 catalog、文档版本、摄取任务、artifact、MinerU 调用、规范化、chunk、embedding、Qdrant 写入和恢复。
 4. PostgreSQL 只保存事务型 catalog / version / job metadata，不保存原件、MinerU 正文、chunk 或向量。
 5. Qdrant 是全部可检索文本与视觉表示的唯一 retrieval index，不是原始文件备份，也不是业务事务数据库。
 6. 原件和完整 MinerU 产物保存在 Tauri `AppLocalData` 下由 api-server 管理的 artifact store；Qdrant point 通过安全的相对 artifact reference 和 hash 关联它们。
 7. 本阶段不实现 Agent 检索。后续由 Agent Server 中新的 `knowledge-researcher` 通过 api-server 的窄检索工具使用 Hybrid RAG；Agent Server 不直连 Qdrant。
 8. 后续替换时完整删除 `knowledge-graph-researcher`、Neo4j 依赖、环境变量、测试、eval 和文档，不保留兼容别名或双轨实现。
-9. MinerU 当前精准解析 API 的 200 MB / 600 页是**每个提交分段**的 provider limit，不是 OpenDesign 对 PDF 原件的直接拒绝线；超限 PDF 自动拆分、逐段解析并在派生层重组。该 limit 必须由 compatibility test 针对实际 endpoint 再确认，不能作为散落在代码中的魔法常量。
+9. MinerU 当前摄取合同采用 200 MB / 实测 200 页作为**每个提交分段**的 provider limit，不是 OpenDesign 对 PDF 原件的直接拒绝线；官方文档的 600 页与当前 endpoint 不符。超限 PDF 自动拆分、逐段解析并在派生层重组，limit 集中维护，不能散落成魔法常量。
 10. 网页链接是与本机文件并列的一等 source；首版一次提交一个公开 HTTPS 网页或可公开下载的文件 URL，不做站点递归抓取。
 
 本设计拒绝创建下列新 deployable unit：
@@ -55,7 +55,7 @@ OpenDesign 增加 application-global 的多知识库能力。首个可交付范�
 本文使用三类陈述：
 
 - **官方事实**：MinerU、LangChain、OpenAI、Google Gemini、OpenRouter、Qdrant、Next.js 或 Tauri 当前官方资料直接支持的能力。
-- **产品决定**：用户已确认的 OpenDesign 行为，例如全局多知识库、保留全部 MinerU 内容边界、Qdrant、OpenRouter `google/gemini-embedding-2:batch` 和未来 `knowledge-researcher`。
+- **产品决定**：用户已确认的 OpenDesign 行为，例如全局多知识库、保留全部 MinerU 内容边界、Qdrant、OpenRouter `google/gemini-embedding-2` 和未来 `knowledge-researcher`。
 - **实现合同**：本文定义的 route、字段、目录、状态机、collection 和恢复协议。它们是应用设计，不得伪装成上游官方协议。
 
 实施计划和代码注释必须继续保持这种区分。
@@ -65,12 +65,14 @@ OpenDesign 增加 application-global 的多知识库能力。首个可交付范�
 [MinerU 精准解析 API](https://mineru.net/doc/docs/index_en/)说明：
 
 - 精准解析需要 token，采用异步提交与轮询。
-- 当前单文件上限为 200 MB、600 页；批量接口一次最多 200 个文件。
+- 官方文档写单文件上限 200 MB、600 页，批量最多 200 个文件。2026-09-12 实测当前 token 的精准解析本机上传 endpoint：200 页成功且全部页进入产物，201/600/601 页整文件均被拒绝，错误指向 200 页限制。因此摄取 page policy 使用实测 200 页；200 MB 和批量上限仍需独立验证，不能把文档值当成已通过证据。
 - 当前精准解析文档明确列出 PDF、图片、Doc/Docx、Ppt/Pptx；HTML 通过 `MinerU-HTML` 处理。Excel 只出现在轻量解析等其他 MinerU 产品入口的格式说明中，不能在精准解析路径尚未实测时写成已保证支持。
 - 非 HTML 支持 `pipeline` / `vlm`，官方推荐 `vlm`；HTML 必须使用 `MinerU-HTML`。
 - 默认结果包含 Markdown 和 JSON，完整结果以 ZIP 形式提供，并可包含图片、表格、公式等多模态资产。
 
-[MinerU Open API Python SDK](https://github.com/opendatalab/MinerU-Ecosystem/blob/main/sdk/python/README.md)提供 `mineru-open-sdk`、本机文件上传、submit/query、状态与进度、`ExtractResult`、`content_list`、`images`、`task_id` 和 `save_all()` 等公开接口。
+[MinerU Open API Python SDK](https://github.com/opendatalab/MinerU-Ecosystem/blob/main/sdk/python/README.md)提供本机文件上传、submit/query、状态与进度和结果辅助接口。身份必须区分官方 endpoint：本机上传返回 `batch_id`，batch 结果按提交时生成并回显的 `data_id` 关联；单 URL task 才使用 `task_id`。2026-09-12 实测 SDK 0.2.5 的 batch result 不保留 `data_id` 且自动下载，故使用公开 SDK 上传、官方 HTTP batch 查询与完整 ZIP 下载，禁止伪造 task ID 或依赖 SDK 私有 ZIP 字段。该官方合同修正已获用户批准。
+
+HTML 输出按官方 `full.md + main.html` 验证，不强求 PDF 的 `content_list.json`。所有原始文件照常保留；应用如需生成 HTML 内容边界，必须标注派生来源，不冒充 MinerU 返回的 JSON。
 
 当前精准解析 API 暴露 `page_ranges`，但官方没有承诺它可以绕过整文件页数或大小校验。本设计的自动 PDF 分段与重组属于 OpenDesign 实现合同，不是 MinerU 内建的无限大文件能力。官方 limit、错误码和 `page_ranges` 行为可能随 endpoint 演进，必须由 compatibility phase 固化。拆分可能影响跨分段的段落、表格和章节上下文，因此必须保留 overlap、原始页码和覆盖清单，且不得把分段结果伪装成一次完整文档解析。
 
@@ -86,9 +88,11 @@ SDK 的 `crawl()` / `crawl_batch()` 是公开网页解析入口，内部使用 H
 
 [Google Gemini Embedding 2](https://ai.google.dev/gemini-api/docs/embeddings)说明 Google 原生模型名为 `gemini-embedding-2`，可把文本、图片、视频、音频和 PDF 映射到统一向量空间；输出维度支持 128–3072，官方推荐 768、1536 或 3072。它对非默认维度自动归一化；多模态请求中的多个 part 会聚合为一个 embedding，因此每个需要独立 Qdrant point 的 MinerU 内容边界必须构造独立 input。
 
-[OpenRouter Gemini Embedding 2 (batch)](https://openrouter.ai/google/gemini-embedding-2:batch) 将同一基础模型暴露为 `google/gemini-embedding-2:batch`，其 canonical slug 是 `google/gemini-embedding-2`。这是 **OpenRouter 模型标识**，不是 Qdrant model name，也不是 Google Gemini API 原生 model code。api-server 通过 [OpenRouter Embeddings API](https://openrouter.ai/docs/api/api-reference/embeddings/create-embeddings) 提交该标识；本机 Qdrant 不执行云端 inference，只接收 api-server 生成的 raw vectors。[Qdrant 官方 Gemini 集成](https://qdrant.tech/documentation/embeddings/gemini/)同样采用“应用侧生成向量，再用 `QdrantClient` 写入”的边界。
+[OpenRouter Gemini Embedding 2](https://openrouter.ai/google/gemini-embedding-2) 的模型标识为 `google/gemini-embedding-2`。这是 **OpenRouter 模型标识**，不是 Qdrant model name，也不是 Google Gemini API 原生 model code。api-server 通过 [OpenRouter Embeddings API](https://openrouter.ai/docs/api/api-reference/embeddings/create-embeddings) 提交该标识；本机 Qdrant 不执行云端 inference，只接收 api-server 生成的 raw vectors。[Qdrant 官方 Gemini 集成](https://qdrant.tech/documentation/embeddings/gemini/)同样采用“应用侧生成向量，再用 `QdrantClient` 写入”的边界。
 
-首版使用 `google/gemini-embedding-2:batch` 生成 768 维 `multimodal_dense`。768 是 Google 官方推荐维度中存储成本最低的一档；它不与 OpenAI 1536 维 `text_dense` 混在同一 named vector 中。未来低延迟查询使用同一基础模型的 OpenRouter 非 batch 标识 `google/gemini-embedding-2` 和相同 768 维；兼容性阶段必须证明 batch/non-batch 输出位于可比较的同一向量空间，否则不得发布该索引合同。
+首版使用 `google/gemini-embedding-2` 生成 768 维 `multimodal_dense`。768 是 Google 官方推荐维度中存储成本最低的一档；它不与 OpenAI 1536 维 `text_dense` 混在同一 named vector 中。未来查询使用相同模型、768 维和一致的输入规范；固定 text/image fixture 仍须提供 cosine/排名证据。
+
+2026-09-12 用户批准由 `google/gemini-embedding-2:batch` 改为普通版：真实 embeddings 请求中 batch 返回 HTTP 404，普通版的 text/image/mixed 三类输入均返回 768 维。该变更改变模型及计费合同，不启用自动 fallback，也不代表全部 ingestion gate 已通过。
 
 ### 2.3 Qdrant 官方边界
 
@@ -129,7 +133,7 @@ Qdrant 存储外部模型生成的向量和 JSON payload。它可以索引图片
 
 - `/knowledge` 页面与侧边栏入口。
 - api-server knowledge module、migration、public/internal endpoints 和 worker。
-- Tauri 知识文件选择、拖放意图和 api-server 转交。
+- Tauri 知识文件选择和 api-server 转交；原生拖放暂缓。
 - MinerU、OpenAI、OpenRouter、FastEmbed 与 Qdrant 连接。
 - artifact store、规范化 schema、coverage manifest 和恢复。
 - Qdrant `knowledge` collection 及 payload indexes。
@@ -143,7 +147,7 @@ Qdrant 存储外部模型生成的向量和 JSON payload。它可以索引图片
 ### 4.1 当前摄取版本范围
 
 - application-global、多命名知识库的创建、列表、重命名、描述和删除。
-- 原生多文件选择和拖放上传。
+- 原生多文件选择；拖放等待官方支持的 Rust-only bridge。
 - 上传公开 HTTPS 网页链接或可公开下载的文件链接。
 - compatibility gate 已证明可由 MinerU 精准解析并返回完整 artifact 的本机文件类型。
 - 超过 MinerU 单次限制的 PDF 原件自动分段、逐段解析、重组和覆盖校验。
@@ -173,7 +177,7 @@ Qdrant 存储外部模型生成的向量和 JSON payload。它可以索引图片
 ```text
 Desktop Frontend
   |  safe public HTTP: catalog/status/URL ingestion/retry/delete
-  |  narrow typed IPC: picker/drop intent
+  |  narrow typed IPC: picker
   v
 Tauri Core -----------------------> api-server internal HTTP
   | owns native path intent          | owns knowledge transactions/jobs
@@ -243,8 +247,8 @@ Desktop 采用 Next.js App Router static export，运行时新建的 knowledge b
 
 - Breadcrumb：“知识库 / {名称}”。
 - 标题、描述和“添加资料”主操作。
-- 大型拖放区中央并列“上传文件”和“网页链接”两个按钮；首版不显示参考图中的“截图”按钮。
-- 拖放区说明 MinerU 当前每个解析分段不超过 200 MB / 600 页；超限 PDF 会自动分段，其他超限格式会给出转换为 PDF 的操作提示，不能再笼统写成“单个文档不得超过 200 MB、600 页”。
+- 资料添加面板中央并列“上传文件”和“网页链接”两个按钮；首版不显示参考图中的“截图”按钮，也不呈现 dropzone 或拖放提示。
+- 资料添加面板从已验证的 ingestion-policy 显示分段上限；当前候选是 200 MB / 实测 200 页，完整 matrix 尚未通过。超限 PDF 会自动分段，其他超限格式会给出转换为 PDF 的操作提示，不能把 provider 分段上限写成整份 PDF 的拒绝线。
 - 文档表格：文件名、类型、大小、当前版本、处理阶段、进度、更新时间、操作。
 - 状态使用 `Badge` + `Progress`，不能只用颜色表达。
 - 失败行显示可操作的中文短消息，并提供“重试”；provider 原始响应、token、URL、task_id、路径和 stack trace 不进入 UI。
@@ -283,7 +287,7 @@ Desktop 采用 Next.js App Router static export，运行时新建的 knowledge b
 | 规范化 | 正在建立 block 和 coverage manifest |
 | 分块 | 正在生成结构感知 chunk |
 | 生成文本向量 | OpenAI dense 与 BM25 sparse |
-| 生成视觉向量 | OpenRouter Gemini Embedding 2（批处理） |
+| 生成视觉向量 | OpenRouter Gemini Embedding 2 |
 | 写入 Qdrant | points 正在 staging / 校验 |
 | 已完成 | coverage gate 通过，版本已发布 |
 | 需要处理 | 非 PDF 原件超限、单页 PDF 仍超限或网页需要用户更换来源 |
@@ -380,15 +384,13 @@ request 只在 Rust 与 api-server 之间包含：
 
 api-server 必须在 internal request 返回成功前完成：regular-file / symlink policy 校验、后缀和 signature 基础校验、大小校验、复制到 staging、SHA-256 计算、fsync/atomic rename 和 metadata transaction。远程 MinerU 调用在后台继续，不要求 picker command 保持连接。
 
-### 7.3 原生拖放
+### 7.3 原生拖放（Phase 1 NO-GO）
 
-为避免 raw path 进入 WebView：
+2026-09-12 检查锁定的 Tauri 2.11.2 / Wry 0.55.1：Tauri `manager/webview.rs` 的 `on_webview_event` 在 Enter/Drop 时把 `paths` 直接发送到 WebView；`dragDropEnabled` 省略时默认为 true。增加 Rust observer 不会拦截这条内置事件通道。
 
-1. Rust 监听 Tauri drag/drop window event。
-2. Rust 将路径保存在短期内存 `drop_intent`，向 Frontend 只发送 intent ID、文件名、数量和基础拒绝原因。
-3. 用户在当前知识库 dropzone 确认后，Frontend 以 intent ID 调用窄 command。
-4. Rust 把保存的路径发送给相同 internal ingestion endpoint。
-5. intent 单次消费、短 TTL，并在 window close / app exit 时清除。
+Phase 1 使用 native multi-file picker 和 public HTTPS URL，main window 显式配置 `dragDropEnabled: false`。不注册 drop intent command、event、permission 或 React drag listener；不增加 COM/OLE hooks。拖放等待官方支持且经过真实 Windows WebView 验证的 Rust-only bridge。
+
+这次 NO-GO 来自锁定源码和配置回归测试；真实 OS 拖放/WebView smoke 尚未运行，不能表述为原生路径保密验收已通过。
 
 不得通过 DOM `File.path`、JS plugin scope 或事件 payload 暴露本机绝对路径。
 
@@ -400,7 +402,6 @@ apps/desktop/src-tauri/src/knowledge/
   commands.rs
   dialog.rs
   client.rs
-  drop_intents.rs
   types.rs
 
 apps/desktop/src-tauri/tests/
@@ -410,13 +411,12 @@ apps/desktop/src-tauri/tests/
 文件职责：
 
 - `dialog.rs`：使用官方 Tauri dialog Rust API 执行 native multi-file picker，并提供与 compatibility matrix 一致的 UX filter。
-- `drop_intents.rs`：保存短 TTL、单次消费的原始 drop path；window close / app exit 时清理。
 - `client.rs`：只向已 ready 的既有 api-server 发送固定 internal HTTP request；不接受任意 endpoint 或 path。
-- `commands.rs`：组合 dialog / drop intent / client，映射安全 IPC DTO 与 typed error。
+- `commands.rs`：组合 dialog / client，映射安全 IPC DTO 与 typed error。
 - `types.rs`：只定义 WebView 可见的 safe request/response/error，不定义 MinerU、Qdrant 或业务 schema。
 - `mod.rs`：控制 module export；`lib.rs` 仍是唯一 command registration 和 application composition root。
 
-该目录只拥有 native picker / drop intent 和 internal HTTP handoff；它不是 `knowledge_server`，不拥有单独 process、port、token 或 lifecycle，也不得包含 MinerU、embedding、Qdrant 或业务 catalog 实现。custom command 必须进入 Tauri permission/capability 的最小授权与 `tests/minimal_ipc_surface.rs` 审计。最终文件数量可在 implementation plan 中按实际职责收敛，但不能重新合并为通用 filesystem 或 HTTP proxy。
+该目录只拥有 native picker 和 internal HTTP handoff；它不是 `knowledge_server`，不拥有单独 process、port、token 或 lifecycle，也不得包含 MinerU、embedding、Qdrant 或业务 catalog 实现。custom command 必须进入 Tauri permission/capability 的最小授权与 `tests/minimal_ipc_surface.rs` 审计。最终文件数量可在 implementation plan 中按实际职责收敛，但不能重新合并为通用 filesystem 或 HTTP proxy。
 
 ## 8. api-server knowledge module
 
@@ -547,7 +547,7 @@ POST /api/internal/v1/knowledge-bases/{knowledge_base_id}/ingestions
 首版不引入新的 Redis/Celery deployable unit。api-server 使用受控的进程内 worker queue，但所有 job 状态和 stage checkpoint 持久化在 PostgreSQL：
 
 - api-server 重启后扫描非终态任务并从最近安全 checkpoint 恢复。
-- worker 并发为服务端固定配置，初始建议 MinerU 2、OpenAI 4、OpenRouter batch submit 1、Qdrant write 2；这不是 UI 设置，Phase 0 通过 rate-limit 和资源测试校准。
+- worker 并发为服务端固定配置，初始建议 MinerU 2、OpenAI 4、OpenRouter embedding request 1、Qdrant write 2；这不是 UI 设置，Phase 0 通过 rate-limit 和资源测试校准。
 - 远程请求有 deadline、指数退避、jitter 和最大尝试次数。
 - 重试必须复用已完成且校验通过的前置 artifact，不重复收费调用。
 - task cancellation 不是首版目标；删除请求进入 deletion state，并在当前不可中断调用结束后清理。
@@ -654,19 +654,19 @@ Qdrant 不保存：
 约束：
 
 - 后缀 filter 只是 UX；api-server 仍检查 regular file、大小、空文件、扩展名与基础 signature 一致性。
-- 当前 200 MB / 600 页只限制一次 MinerU provider submission，不再作为所有本机文件的统一拒绝条件；实施代码从已验证的 provider policy 读取该值，不散落魔法常量。
+- 当前 200 MB / 实测 200 页只限制一次 MinerU provider submission，不再作为所有本机文件的统一拒绝条件；实施代码从已验证的 provider policy 读取该值，不散落魔法常量。
 - 默认启用 MinerU table / formula，OCR 保持 API 默认；若扫描件质量需要自动 retry，可由明确错误规则切换 OCR，而不是让用户选择模型。
 - `pipeline` 只作为明确可恢复错误的受控 fallback；fallback 必须记录为新 attempt，不能悄悄改变结果。
 - 不使用 Agent 轻量解析 API，因为它只返回 Markdown，无法满足完整 artifact 和多模态边界要求。
-- 不得为了补齐 Excel 而静默降级到轻量解析 API。若精准解析 compatibility 未通过，picker、drop intent、URL file routing 和 public schema 必须一致拒绝 `.xls/.xlsx`，返回可操作的 `unsupported_source_type`；通过后才能同时开放四处合同。
+- 不得为了补齐 Excel 而静默降级到轻量解析 API。若精准解析 compatibility 未通过，picker、URL file routing 和 public schema 必须一致拒绝 `.xls/.xlsx`，返回可操作的 `unsupported_source_type`；通过后才能同时开放这些合同。
 
 ### 10.1 PDF 超限处理
 
-首版自动处理超过 200 MB、超过 600 页或同时超限的 PDF：
+首版自动处理超过 200 MB、超过当前实测 200 页或同时超限的 PDF：
 
 1. 先把原 PDF byte-for-byte 保存为 `source/original.pdf` 并计算 SHA-256。
 2. 使用本机 page-preserving PDF library 读取页数、加密状态和每页可复制性；不得通过 OS print dialog、Office automation 或有损截图偷偷改变原件。
-3. 创建连续 PDF segment。每个提交 segment 的 submitted page count（包含 overlap）不得超过 compatibility phase 验证的 provider page limit，当前官方基线为 600 页；bytes 采用 180 MiB 的保守 ceiling。如实际 endpoint 拒绝或仍超限，按页范围二分缩小，直到同时满足两项限制。不要把 `600` 写入 splitter 的类名、文件名或数据库 schema。
+3. 创建连续 PDF segment。每个提交 segment 的 submitted page count（包含 overlap）不得超过 compatibility phase 验证的 provider page limit，当前为 200 页；bytes 采用 180 MiB 的保守 ceiling。如实际 endpoint 拒绝或仍超限，按页范围二分缩小，直到同时满足两项限制。不要把页数常量写入 splitter 的类名、文件名或数据库 schema。
 4. 相邻 segment 默认携带最多 2 页 overlap。每页只有一个 `core_owner_segment_id`，overlap 仅用于跨页上下文，不能产生重复检索 point。
 5. 每个 segment 独立提交 MinerU、保存完整 ZIP/解包结果和 task metadata。
 6. normalizer 将 segment-local page index 映射回 original page index；以 core owner 选择正式 block，overlap block 用于恢复跨页段落/标题/表格关系并记录 dedupe decision。
@@ -868,7 +868,7 @@ coverage_status
 | --- | --- | --- | --- | --- | --- |
 | `text_dense` | dense | OpenAI `text-embedding-3-small` | 1536 | Cosine | 文本语义 |
 | `text_sparse` | sparse | FastEmbed `Qdrant/bm25` | sparse | IDF modifier | 关键词、编号、术语 |
-| `multimodal_dense` | dense | OpenRouter `google/gemini-embedding-2:batch` | 768 | Cosine | 图片/图表/表格/公式视觉语义 |
+| `multimodal_dense` | dense | OpenRouter `google/gemini-embedding-2` | 768 | Cosine | 图片/图表/表格/公式视觉语义 |
 
 本机/self-hosted Qdrant 不假设启用 Qdrant Cloud Inference：
 
@@ -956,13 +956,13 @@ created_at
 
 ### 15.2 OpenRouter / Gemini Embedding 2
 
-- 摄取使用 `model="google/gemini-embedding-2:batch"`、`dimensions=768`、`encoding_format="float"`；该字符串只发送给 OpenRouter，绝不发送给 Qdrant 或 Google 原生 Gemini endpoint。
+- 摄取使用 `model="google/gemini-embedding-2"`、`dimensions=768`、`encoding_format="float"`；该字符串只发送给 OpenRouter，绝不发送给 Qdrant 或 Google 原生 Gemini endpoint。
 - 每个需要独立 point 的 MinerU image、chart、table 或 formula 边界构造独立 input。属于同一边界的图片与最小必要 caption/context 可以组成一个多模态 input，由 Gemini Embedding 2 聚合成该 point 的一个向量；不得把多个无关边界合并后只生成一个向量。
 - 图片优先使用 OpenRouter 当前 embeddings contract 支持的 multimodal object；仅在该 contract 明确要求时使用短生命周期内存 data URL。data URL、原始 bytes 和 OpenRouter request body 不写入日志、PostgreSQL、manifest 或 Qdrant payload。
 - Google 当前说明 `gemini-embedding-2` 不支持旧式 `task_type` 参数：文本单模态检索用 prompt instruction 表达 document/query 角色，多模态 input 通常不添加 task prefix。不得因为 OpenRouter endpoint 存在通用 `input_type` 字段就假定此模型会采用它。
-- `:batch` 只用于离线摄取。未来 text-to-image 查询使用 `model="google/gemini-embedding-2"`、768 维和与摄取一致的输入规范；batch/non-batch compatibility 必须有固定 fixture 的 cosine/排名回归证据。
+- 摄取与未来 text-to-image 查询均使用 `model="google/gemini-embedding-2"`、768 维和一致的输入规范；固定 fixture 的 cosine/排名回归不能由维度检查替代。
 - 格式或尺寸不受 OpenRouter 当前 endpoint 接受时，使用 `derived/visuals` 中可追踪的 PNG/JPEG 兼容副本；原始 MinerU asset 不被替换或删除。兼容副本仍失败时，job 失败而不是跳过该内容边界。
-- OpenRouter request ID，以及当前 API 确实返回时的 batch job ID、提交/完成状态和 usage，进入 PostgreSQL job metadata；请求正文、媒体和响应向量不进入普通日志。不能仅根据 `:batch` 后缀臆造 Google Batch API 的 job schema，实际同步/异步 response contract 由 compatibility phase 固化。
+- 当前验证的是同步 embeddings response。OpenRouter request ID 和实际返回的 usage 进入 PostgreSQL job metadata；请求正文、媒体和响应向量不进入普通日志。不得创建 Google Batch API job schema 或臆造异步任务状态。
 
 ### 15.3 Provider 数据边界
 
@@ -984,7 +984,7 @@ KNOWLEDGE_MAX_SOURCE_BYTES=2147483648
 - `QDRANT_API_KEY` 对无认证本机开发可为空；生产/远程配置规则另行设计。
 - 当前模型路由只需要 `OPENROUTER_API_KEY`，不读取 `GEMINI_API_KEY`；若以后改为直连 Google Gemini API，必须作为 provider migration 单独设计并重新验证/生成向量。
 - artifact 根目录从已有 `API_SERVER_DATA_DIR` 派生，不增加硬编码 Windows path。
-- `KNOWLEDGE_MAX_SOURCE_BYTES` 是本机接收原件的资源保护上限；MinerU 每个 segment 当前 200 MB / 600 页的 provider contract 不能通过提高该变量改变，实际值由 compatibility gate 固化并在 provider 变化时重新验证。
+- `KNOWLEDGE_MAX_SOURCE_BYTES` 是本机接收原件的资源保护上限；MinerU 每个 segment 当前 200 MB / 实测 200 页的 provider contract 不能通过提高该变量改变，实际值由 compatibility gate 固化并在 provider 变化时重新验证。
 - 所有变量只进入 api-server process；不进入 Next.js public env、WebView、IPC response、OpenAPI、日志或 Agent Server。
 - 缺少任一当前任务所需 credential 时，health 返回具体但安全的 capability state，摄取任务 fail-fast，不产生假进度。
 
@@ -1092,7 +1092,7 @@ Hybrid RAG 属于 api-server knowledge module：
 2. 默认搜索 application-global 的全部 active knowledge bases；调用方指定 IDs 时严格过滤。
 3. OpenAI 生成 `text_dense` query。
 4. FastEmbed 生成 `text_sparse` BM25 query，并使用 per-tenant IDF。
-5. OpenRouter 非 batch `google/gemini-embedding-2` 生成 768 维 `multimodal_dense` text query，用于 text-to-image/table/chart/formula；它必须与摄取使用的 `google/gemini-embedding-2:batch` 保持同一基础模型、维度和经验证的向量兼容性。
+5. OpenRouter 非 batch `google/gemini-embedding-2` 生成 768 维 `multimodal_dense` text query，用于 text-to-image/table/chart/formula；它必须与摄取使用的 `google/gemini-embedding-2` 保持同一基础模型、维度和经验证的向量兼容性。
 6. Qdrant Query API 分支检索并 RRF 融合。
 7. 以 document/page/block 去重和分组，返回引用所需安全 metadata。
 8. 需要时在 api-server 内 rerank；Agent Server 不接收 raw Qdrant client。
@@ -1173,7 +1173,7 @@ apps/backend/agent-server/app/
 1. 当前稳定 `mineru-open-sdk` 在 Python 3.12 的 local file upload、async submit/poll、`save_all`、ZIP 和全部 result fields。
 2. 精准解析文档明确支持的每一种文件类别至少一个最小 fixture；图片按每个候选扩展名验证，HTML 分别验证 `.html` 与 `.htm`。Excel `.xls/.xlsx` 单列验证：未取得精准解析成功结果及完整 artifact 前不得进入 accepted set，也不得用轻量解析结果代替。
 3. MinerU VLM 输出中 image/table/chart/formula/code/header/footer/unknown 的真实 schema。
-4. OpenRouter `google/gemini-embedding-2:batch` 的 text/image/mixed input schema、768 维、实际同步/异步 response lifecycle、rate limit、错误结构，以及与非 batch `google/gemini-embedding-2` 查询向量的 compatibility。
+4. OpenRouter `google/gemini-embedding-2` 的 text/image/mixed input schema、768 维、同步 response contract、rate limit、错误结构，以及固定输入的 cosine/排名回归。
 5. OpenAI `text-embedding-3-small` 1536 维。
 6. FastEmbed `Qdrant/bm25` 与 Qdrant 1.19.1 sparse IDF。
 7. 本机 Qdrant named vector、partial vectors、tenant payload index、per-tenant IDF、RRF 和 filter delete。
@@ -1182,7 +1182,7 @@ apps/backend/agent-server/app/
 10. 超过 5 个 segment 的确认 gate、重启恢复，以及确认前不发起 provider 请求。
 11. Office 超限不会二进制切块或静默调用外部 renderer，而是稳定进入 `action_required`。
 12. Direct file URL 与 web page URL 的分类、SSRF/redirect/DNS rebinding 防护、streaming byte limit、raw URL 清理和 MinerU crawl artifact。
-13. 针对实际精准解析 endpoint 验证当前 200 MB / 600 页 policy、批量上限、错误分类和 `page_ranges` 行为；任何变化只更新集中 provider policy 与 compatibility fixture，不改数据库 schema 或 splitter 命名。
+13. 针对实际精准解析 endpoint 验证当前 200 MB / 实测 200 页 policy、批量上限、错误分类和 `page_ranges` 行为，并保留文档 600 页被拒绝的差异证据；任何变化只更新集中 provider policy 与 compatibility fixture，不改数据库 schema 或 splitter 命名。
 
 任一核心合同不成立时停止进入实现，更新 Spec/ADR，而不是写隐式 fallback。
 
@@ -1199,7 +1199,7 @@ apps/backend/agent-server/app/
 
 - Command schema、picker cancel、多选、unsupported filter。
 - raw path 永不进入 IPC response/event/log。
-- drop intent TTL、single consume、window cleanup。
+- main window 禁用内置 path-bearing drag event；Phase 1 无 drop intent command/event。
 - api-server unavailable、timeout、partial per-file result。
 - owned-child lifecycle 与并行 Project 功能共用一个 api-server，不产生端口/清理回归。
 
@@ -1208,10 +1208,10 @@ apps/backend/agent-server/app/
 - Sidebar 顺序、active route 和中文 copy。
 - list/detail/empty/loading/error/retry/delete states。
 - progress 从服务端恢复，刷新不丢任务。
-- file dialog cancel、drag intent 和 partial failure。
+- file dialog cancel、原生拖放禁用和 partial failure。
 - “上传文件”与“网页链接”位置、URL dialog、超限说明、分段确认和 action-required 引导。
 - keyboard/focus、screen reader label、非颜色状态表达和 responsive table/sheet。
-- browser-mode 用 fake transport；真实路径和 Tauri drag/drop 只由 Tauri WebView smoke 证明。
+- browser-mode 用 fake transport；真实 picker 路径保密与禁用原生拖放的行为只由 Tauri WebView smoke 证明。
 
 ### 21.5 Retrieval eval（后续阶段）
 
@@ -1235,7 +1235,7 @@ apps/backend/agent-server/app/
 4. 原件、raw ZIP、解包全部文件、JSON、图片、artifact manifest 与 coverage manifest 均可在 app data 中按 hash 复验。
 5. 每个 MinerU content-bearing block 都能在 coverage manifest 找到对应 Qdrant point。
 6. text、image、chart、table、formula、code、auxiliary 和 unknown 路径都有测试。
-7. 图片/表格/公式视觉资产确实生成 768 维 `google/gemini-embedding-2:batch` vector；没有图片被静默去掉。
+7. 图片/表格/公式视觉资产确实生成 768 维 `google/gemini-embedding-2` vector；没有图片被静默去掉。
 8. 文本确实生成 1536 维 OpenAI vector 和 BM25 sparse vector。
 9. Qdrant 使用单一 `knowledge` collection，并以 `knowledge_base_id` tenant filter 隔离。
 10. 同库同 hash 不重复调用 provider；修改文件生成新版本并在完整成功后原子切换 current。
@@ -1244,7 +1244,7 @@ apps/backend/agent-server/app/
 13. Frontend、IPC、OpenAPI、日志和错误中不泄露路径、token、内容或 presigned URL。
 14. Project / Workspace API 和 lifecycle 回归测试通过，证明两个并行业务模块没有混位。
 15. 文档检查、各 owner 的 focused/full tests 和 Tauri WebView smoke 均有真实执行记录；外部 provider live test 若跳过必须明确列为限制。
-16. 大于当前已验证 provider page limit（当前官方基线为 600 页）、大于 200 MB 和同时超限的 PDF 自动分段后，所有原始页都通过 global page mapping 和 coverage manifest 进入 Qdrant；每个 MinerU segment 单独保留完整产物。
+16. 大于当前已验证 provider page limit（当前实测为 200 页）、大于 200 MB 和同时超限的 PDF 自动分段后，所有原始页都通过 global page mapping 和 coverage manifest 进入 Qdrant；每个 MinerU segment 单独保留完整产物。
 17. 超限 Office/图片进入明确的 action-required 状态，不损坏原件、不伪造成功；单页仍超限的 PDF 不进行有损转换。
 18. 网页入口位于详情页上传区，与“上传文件”并列；一次提交一个 URL，不出现未确认的“截图”入口或“所有动态网页都支持”文案。
 19. URL ingestion 拒绝内网、本机、特殊地址和不安全 redirect，且不在 public response/log/Qdrant 中泄露 query token。
@@ -1274,14 +1274,14 @@ implementation plan 必须包含以下长期文档更新，而不是只改 Spec�
 - 官方 `mineru-open-sdk`，不用 `langchain-mineru` 作为主摄取 owner。
 - OpenAI `text-embedding-3-small` 文本 dense。
 - Qdrant BM25 sparse。
-- OpenRouter `google/gemini-embedding-2:batch` 多模态 dense，首版 768 维；未来 query 使用非 batch `google/gemini-embedding-2`。
+- OpenRouter `google/gemini-embedding-2` 多模态 dense，首版 768 维；未来 query 使用非 batch `google/gemini-embedding-2`。
 - 所有 MinerU 内容边界必须有 Qdrant 检索表示，图片不得静默删除。
 - 首版 api-server 独立 `.env`。
 - 后续 `knowledge-researcher` 通过 api-server 使用 Hybrid RAG，并彻底移除 Neo4j 子智能体。
 - Desktop 使用静态 `/knowledge` route，以 `?base=<knowledge_base_id>` 表示可恢复的详情导航，不创建 static export 无法枚举的动态 segment。
 - Frontend、Tauri 和未来 Agent 分别使用 public、Tauri-internal 和 Agent-internal API namespace，不共享 path-bearing contract 或 service principal。
 - knowledge 代码按本文第 6、7、8 和 19 节的职责目录落入现有 Desktop、Tauri、api-server 和未来 Agent Server，不新增 deployable `knowledge_server`。
-- PDF 超过 MinerU 单次 200 MB / 当前 600 页限制时自动分段并重组；非 PDF 超限要求转换为 PDF，不做不可靠的二进制切块。
+- PDF 超过 MinerU 单次 200 MB / 当前实测 200 页限制时自动分段并重组；非 PDF 超限要求转换为 PDF，不做不可靠的二进制切块。
 - 自动分段 PDF 原件默认最多 2 GiB；预计超过 5 个 MinerU segment 时先显示任务数和成本提醒，用户确认后才调用 provider。
 - 详情页上传区同时提供“上传文件”和“网页链接”；首版每次一个公开 HTTPS URL，不做整站、登录态或截图摄取。
 

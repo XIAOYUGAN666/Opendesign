@@ -32,6 +32,7 @@ $requiredDocuments = @(
   "docs/architecture/adr/0010-use-bounded-workspace-sync-and-offline-e2b-runs.md",
   "docs/architecture/adr/0011-use-qdrant-for-multimodal-knowledge-indexes.md",
   "docs/architecture/adr/0012-gate-model-tools-with-action-bound-permits.md",
+  "docs/architecture/adr/0013-use-tauri-hosted-plugin-runtime.md",
   "docs/development/setup.md",
   "docs/development/testing.md",
   "docs/development/troubleshooting.md",
@@ -51,6 +52,9 @@ $requiredDocuments = @(
   "apps/backend/agent-server/docs/architecture.md",
   "apps/backend/agent-server/app/agent/params/README.md",
   "apps/backend/mcp-providers/AGENTS.md",
+  "apps/backend/plugins/AGENTS.md",
+  "apps/backend/plugins/docs/README.md",
+  "apps/backend/plugins/docs/architecture.md",
   "apps/backend/mcp-providers/docs/README.md",
   "apps/backend/mcp-providers/docs/architecture.md",
   "apps/backend/mcp-providers/dlubal-rfem/README.md"
@@ -148,6 +152,7 @@ $governedDirectories = @(
   "docs",
   "apps/desktop/docs",
   "apps/backend/agent-server/docs",
+  "apps/backend/plugins/docs",
   "apps/backend/mcp-providers/docs"
 )
 $explicitNearCodeReadmes = @(

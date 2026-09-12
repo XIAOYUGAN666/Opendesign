@@ -13,7 +13,7 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 import app.agent.params.middleware.approval.middleware as approval_module
 from app.agent.params.middleware.approval.middleware import ApprovalPolicyMiddleware
 from app.agent.params.middleware.approval.reviewer import ReviewCallInput
-from app.agent.params.middleware.runtime import RuntimeMCPRegistry
+from app.agent.plugin_runtime.catalog import PluginToolCatalog
 from app.agent.run_context import EffectiveRunContext
 
 
@@ -31,10 +31,10 @@ class Store:
 
 class Registry:
     async def get_registry_for_runtime(self, _runtime):
-        return RuntimeMCPRegistry(tools_by_adapter_name={})
+        return PluginToolCatalog(tools_by_adapter_name={})
 
     async def refresh_registry_for_runtime(self, _runtime):
-        return RuntimeMCPRegistry(tools_by_adapter_name={})
+        return PluginToolCatalog(tools_by_adapter_name={})
 
 
 @dataclass
@@ -134,7 +134,10 @@ async def test_human_once_and_thread_responses_use_only_server_held_pending_acti
     monkeypatch.setattr(
         approval_module,
         "interrupt",
-        lambda _payload: {"decisions": [{"toolCallId": "call-1", "decision": "thread"}]},
+        lambda _payload: {
+            "interrupt_id": "real-interrupt",
+            "decisions": [{"tool_call_id": "call-1", "option_id": "thread"}],
+        },
     )
 
     update = await middleware.aafter_model(pending_state, request.runtime)
@@ -142,6 +145,28 @@ async def test_human_once_and_thread_responses_use_only_server_held_pending_acti
     assert len(update["execution_permits"]) == 1
     assert len(update["thread_approval_grants"]) == 1
     assert update["pending_permission_actions"] == []
+
+
+@pytest.mark.asyncio
+async def test_malformed_human_resume_preserves_the_pending_barrier(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    middleware = ApprovalPolicyMiddleware(registry_service=Registry())
+    request = ModelRequest(
+        state={"messages": [HumanMessage(content="run command")], "effective_run_context": effective()},
+        runtime=Runtime(Store()),
+        tools=[],
+    )
+    response = await middleware.awrap_model_call(request, lambda _: model_handler(execute_call()))
+    pending_state = {**request.state, **response.command.update}
+    monkeypatch.setattr(approval_module, "interrupt", lambda _payload: {"decisions": []})
+
+    with pytest.raises(ValueError, match="PERMISSION_REVIEW_RESPONSE_INVALID"):
+        await middleware.aafter_model(pending_state, request.runtime)
+
+    assert pending_state["pending_permission_actions"] == response.command.update[
+        "pending_permission_actions"
+    ]
 
 
 @pytest.mark.asyncio
@@ -207,3 +232,42 @@ def test_human_response_rejects_client_supplied_descriptors_or_incomplete_batche
         middleware._human_response(
             {"decisions": [{"toolCallId": "one", "decision": "once"}]}, pending
         )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("with_descriptor", [True, False])
+async def test_mixed_batch_preserves_baseline_permit_and_once_needs_no_grant(
+    monkeypatch: pytest.MonkeyPatch, with_descriptor: bool,
+) -> None:
+    middleware = ApprovalPolicyMiddleware(registry_service=Registry())
+    runtime = Runtime(Store())
+    request = ModelRequest(state={"effective_run_context": effective()}, runtime=runtime, tools=[])
+    calls = [write_call("baseline"), execute_call("human")]
+
+    async def model(_request):
+        return ModelResponse(result=[AIMessage(content="", tool_calls=calls)])
+
+    response = await middleware.awrap_model_call(request, model)
+    state = {**request.state, **response.command.update}
+    if not with_descriptor:
+        pending = state["pending_permission_actions"][0]
+        pending["grantDescriptor"] = None
+        pending["publicAction"]["grant_descriptor"] = None
+        pending["publicAction"]["allowed_options"] = ["deny", "once"]
+    monkeypatch.setattr(approval_module, "interrupt", lambda _payload: {
+        "interrupt_id": "real-interrupt", "decisions": [
+            {"tool_call_id": "human", "option_id": "once"},
+        ],
+    })
+    update = await middleware.aafter_model(state, runtime)
+    assert len(update["execution_permits"]) == 2
+    assert not update["thread_approval_grants"]
+    dispatched = []
+
+    async def handler(request):
+        dispatched.append(request.tool_call["id"])
+        return ToolMessage(content="done", tool_call_id=request.tool_call["id"])
+
+    for call in calls:
+        await middleware.awrap_tool_call(ToolRequest(state={**state, **update}, runtime=runtime, tool_call=call), handler)
+    assert dispatched == ["baseline", "human"]

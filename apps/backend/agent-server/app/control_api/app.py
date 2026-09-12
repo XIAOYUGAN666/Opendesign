@@ -18,9 +18,12 @@ from app.control_api.permission_profile import (
     reset_application_permission_profile,
     set_application_permission_profile,
 )
+from app.security.approval_resume import ApprovalResumeMiddleware
+from app.control_api.plugin_runtime import routes as plugin_runtime_routes
 
 app = Starlette(
     routes=[
+        *plugin_runtime_routes,
         Route(
             "/application/permission-profile",
             get_application_permission_profile,
@@ -74,3 +77,4 @@ app = Starlette(
         ),
     ]
 )
+app.add_middleware(ApprovalResumeMiddleware)

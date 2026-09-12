@@ -18,9 +18,15 @@ def approval_node(slot: str):
         response = interrupt(
             {
                 "kind": "approval_required",
-                "action_hash": f"phase0-{slot}",
-                "allowed_options": ["deny", "once", "thread"],
-                "grant_descriptor": {"display": f"fixture {slot}"},
+                "schema_version": 1,
+                "actions": [{
+                    "tool_call_id": slot,
+                    "action_hash": "a" * 64,
+                    "display": {"title": "审批", "summary": "兼容性测试"},
+                    "reason": "需要决定",
+                    "allowed_options": ["deny", "once", "thread"],
+                    "grant_descriptor": {"descriptor_hash": "b" * 64, "display": f"fixture {slot}"},
+                }],
             }
         )
         return {

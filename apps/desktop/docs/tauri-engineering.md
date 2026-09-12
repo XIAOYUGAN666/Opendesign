@@ -108,6 +108,8 @@ src-tauri/
 
 static application config 只位于 tauri.conf.json、capabilities/、必要的 permissions/ 和 build.rs。不得写入 runtime PID、allocated port、log、MCP tool schema、business data 或 secret。
 
+main window 显式设置 `dragDropEnabled: false`。锁定的 Tauri 2.11.2 会把原生 Enter/Drop 的路径直接发送到 WebView；knowledge Phase 1 因此采用 picker-only 本机入口。`knowledge_drag_drop_compatibility` 验证配置关闭，真实 OS/WebView 路径保密仍需独立 smoke。
+
 ## Test
 
 - feature module 的纯 policy 使用 fast Rust unit test。

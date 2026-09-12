@@ -825,6 +825,90 @@ RemoteThreadListAdapter 必须返回 custom.projectId。Sidebar 从 Project cata
 
 approval-card.tsx 是官方 registry element；approval-presentation.tsx 是 OpenDesign props adapter。它读取 LangChain interrupt hooks，把服务端 allowed options 映射为卡片按钮，并把 `thread` 显示为“在本对话中允许〈明确范围〉”。Card 不读取后端、不计算风险、不保存 grant、不签发执行许可。assistant-ui Tool UI 的 approval-option contract 只作为 option id/kind/presentation 参考；当前 LangChain runtime 仍通过 useLangChainRespond / useLangChainRespondAll 提交恢复 payload，不另建 AI SDK approval runtime。
 
+#### Phase 6 frozen public contract
+
+Phase 6 only recognizes a current LangGraph interrupt whose `value` is the
+following strict, snake_case schema. The interrupt id is transport authority;
+`action_hash` and `descriptor_hash` are display correlation only and are never
+accepted back as authority.
+
+```json
+{
+  "kind": "approval_required",
+  "schema_version": 1,
+  "actions": [{
+    "tool_call_id": "call_01",
+    "action_hash": "lowercase-64-hex-sha256",
+    "display": {"title": "…", "summary": "…", "detail": "…"},
+    "reason": "…",
+    "allowed_options": ["deny", "once", "thread"],
+    "grant_descriptor": {
+      "descriptor_hash": "lowercase-64-hex-sha256",
+      "display": "…"
+    }
+  }]
+}
+```
+
+`actions` is an ordered, unique `tool_call_id` batch of 1–16 entries.
+`tool_call_id` is 1–256 characters; title, summary, detail, reason and optional
+descriptor display are bounded at 80, 240, 512, 240 and 240 characters after
+control-character removal and recursive redaction. `allowed_options` is ordered,
+unique and includes `deny`; `once` is present only for an approvable action and
+`thread` requires the safe descriptor projection. `display` can expose only a
+bounded redacted command preview, normalized `/workspace` path plus size/hash,
+or registered MCP identity plus argument digest. It never exposes raw content,
+arguments, credentials, canonical host paths, Project/Thread/run/lease/snapshot/
+generation/profile identifiers, sandbox identity or model reasoning. Unsafe or
+unknown presentation permits only `deny`.
+
+The only external response is an exact, ordered projection of the user's choice:
+
+```json
+{
+  "interrupt_id": "real-langgraph-interrupt-id",
+  "decisions": [{"tool_call_id": "call_01", "option_id": "once"}]
+}
+```
+
+It has no other top-level or decision keys. `interrupt_id` is a 1–512-character
+opaque non-control string. `decisions` has precisely one entry per action in the
+original order, and each `option_id` must be `deny`, `once` or `thread` and be
+listed for that action. The HTTP boundary first validates the complete current
+pending set, then the resumed graph validates the same checkpoint-owned batch.
+Malformed, stale, partial, reordered, duplicate or unsupported input preserves
+the barrier and produces only a safe error category. One interrupt uses
+`useLangChainRespond`; parallel interrupts use exactly one
+`useLangChainRespondAll` map whose keys cover every current interrupt.
+
+`deny` checkpoints an explicit user-rejected evaluation and returns a stable
+no-execution result. `once` checkpoints a current action-bound permit. `thread`
+deduplicates a grant by the real interrupt id and server-held descriptor hash,
+then checkpoints the grant and current permit before the existing execution gate.
+The browser never sends a descriptor, scope, grant, permit, profile, Project,
+generation, state update or `goto` value. The local process rejects concurrent
+duplicate clicks; durable graph, grant, permit and execution-attempt state remain
+the restart boundary and are not a distributed CAS claim.
+
+Pending approval replaces the complete interaction footer, rather than merely
+disabling it: Composer, follow-ups, attachments, dictation, Send/Stop, model and
+profile controls are absent from the DOM and tab order. Cards stay visible but
+locked with neutral “正在提交决定…” feedback until hydration clears or replaces
+the interrupt; submission is not execution success. A malformed, unknown or
+partially hydrated state likewise removes the footer and shows a non-authorizing
+recovery message. Selection state is scoped only to the current interrupt/action
+signature and is discarded on Thread or interrupt replacement; it is never
+persisted.
+
+Resumption is limited to an `ask_user`, offline, human-review effective context
+whose current Thread binding, unresolved interrupted lease, snapshot, mapping,
+generation and original profile revision exactly match retained state. The graph
+obtains a current admission ticket only to linearize posture: an old Ask context
+may resume after an Ask ↔ Auto change, but Full/online, transition/recovery-closed
+or any mismatch fails closed. Resume reconnects the retained generation and never
+acquires, snapshots, creates or seeds a replacement. api-server schema and Tauri
+IPC remain unchanged.
+
 ## 10. 新 Thread 的端到端生命周期
 
 ```text

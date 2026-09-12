@@ -64,6 +64,24 @@ def test_context_profile_mismatch_hard_denies_before_full_access_branch() -> Non
     assert result.reason_code == "PROFILE_CONTEXT_MISMATCH"
 
 
+def test_ask_human_action_has_a_server_held_exact_descriptor_only() -> None:
+    human_action = ActionNormalizer().normalize(
+        {"id": "call", "name": "execute", "args": {"command": "echo x"}}
+    )
+    human = PermissionPolicy().evaluate(
+        profile="ask_user", action=human_action, effective=effective("ask_user"), matching_grant=None
+    )
+    denied = PermissionPolicy().evaluate(
+        profile="full_access", action=human_action, effective=effective("ask_user"), matching_grant=None
+    )
+
+    assert human.route == "human"
+    assert human.grant_descriptor is not None
+    assert human.grant_descriptor.normalized_action_hash == human_action.normalized_action_hash
+    assert denied.route == "deny"
+    assert denied.grant_descriptor is None
+
+
 @pytest.mark.parametrize(
     ("profile", "network_mode"),
     [

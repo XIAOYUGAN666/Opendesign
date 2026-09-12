@@ -323,6 +323,8 @@ Tauri 对 Agent runtime control route 的调用属于固定 operation adapter，
 
 ### 5.4 Dlubal API Key 配置
 
+**2026-09-12 用户确认：** 允许冻结的 `dlubal.api==2.14.13` 沿官方直接 `api_key_value` 路径内部创建配置、读取 INI 并反查 key 名称；不修改 SDK、不跳过其官方行为。手动输入仍是产品密钥入口，缺少手动值时不能回退到 INI 默认密钥，不同时传 `api_key_name`，不把输入值写回 INI。`tests/test_sdk_credential_boundary.py` 使用测试专属 INI 验证原始 SDK 读取/保留输入值/不写文件，三项通过；未使用用户密钥或连接真实 RFEM。
+
 详情页在概览与工具之间提供独立的“Dlubal API Key”配置卡。首版只有**手动输入**：password input、输入期间的显示/隐藏、保存、替换、删除，以及打开 Dlubal 官方 Extranet/API 文档的固定链接。页面不提供“从 Dlubal 配置导入”，Host 也不探测、读取、解析、复制、同步或修改 `%LOCALAPPDATA%\Dlubal\api\config.ini` 及旧 RFEM 安装目录中的 `config.ini`。
 
 Dlubal 官方支持把 API key value 直接传给 `rfem.Application(...)`，也支持按名称从 `config.ini` 读取；同时提供 name + value 时客户端会把值保存到该 INI。Host-managed mode 固定使用官方支持的直接 value 路径，并禁止 INI fallback，从而避免产生第二份明文 secret 或修改其他 Dlubal 客户端共享的配置。官方还说明密钥创建后不会再次显示，且 API 请求可能计入订阅用量，因此页面提供获取/管理密钥链接，但不在保存、打开页面或后台轮询时自动发起 RFEM 请求。[Dlubal Authentication](https://apidocs.dlubal.com/access_control.html)、[Dlubal MCP Server](https://apidocs.dlubal.com/installation_mcp.html)
@@ -758,15 +760,15 @@ Host 在 Agent 启动前注入新 host generation 与 runtime API credential。�
 
 ### 10.3 偏好持久化
 
-审批方式沿用现有 Store repository 的 `always_allow / ask / block`。当前 `approval/policy.py` 并未把 `ask` 定义为无条件每次询问，因此本稿采用“允许偏好 / 按审批模式审查 / 禁止执行”，并显示当前 run 的 mode。基本关系如下；连接撤销、工具停用、`block` 和 Agent 保留操作规则优先生效。
+2026-09-12 实施核对：此前本节记录的 `manual / auto / skip` 与旧工具审批 repository 已被 Phase 4–6 action-bound policy 取代，不能作为当前实现依据。现行模式是 `ask_user / auto_review / full_access`。插件 Store 独立保存 `ask / always_allow / block` 偏好和启用状态；偏好不能替代当前 policy、checkpointed permit 与 execution-attempt claim。`block` 在 policy 和调用 gate 优先拒绝；`ask` 与 `always_allow` 都必须满足现行 profile 的审批要求。`always_allow` 不恢复已删除的 tool-wide bypass。
 
-| 当前模式 | `ask` 的已有行为                               | `always_allow` 的已有行为 |
-| -------- | ---------------------------------------------- | ------------------------- |
-| `manual` | 通常人工询问；有效 task grant 可放行           | 可直接允许                |
-| `auto`   | 只读可直接允许，其他进入自动审查或降级人工审批 | 仍受自动审查路径控制      |
-| `skip`   | 普通调用可放行                                 | 普通调用可放行            |
+| 当前模式 | 非只读 MCP 调用 |
+| --- | --- |
+| `ask_user` | 人工 action-bound 审批；有效 exact-action grant 可匹配 |
+| `auto_review` | 自动审查；失败或拒绝不得降级为人工批准 |
+| `full_access` | 仍经 normalization、permit、generation/selection gate 后按 profile 放行 |
 
-首版不修改这些语义，也不把 screenshot 的“每次询问”直接映射到 `ask`。若未来需要无条件每次询问，须显式设计与 auto/skip/task grant 的优先级并修改 policy tests。
+只读风险按现行 baseline policy 处理；Provider annotation 不授予权限。若以后需要工具级免审，需要另外明确它与 application-global policy 的授权关系，并更新 policy tests。
 
 工具启用列表由 Agent 的独立职责 namespace 保存，按 connector ID + native tool name 寻址；不写入旧 MCP file 或 Tauri 安装记录。当前 custom route 源码明确没有 graph Store handle，而 `security/auth.py` 当前拒绝所有 UI Store 请求，因此这不是已具备能力。P0 必须验证 LangGraph 官方 Store API 加精确 `@auth.on.store()` namespace 授权，或另一个能取得同一 Server Store 的官方 extension point；不能在 HTTP route 新建一个与 graph 不共享的 `InMemoryStore`。官方能力无法满足时应先停下重审持久化边界，而不是把偏好移到 api-server 或 Tauri。[LangGraph resource authorization](https://docs.langchain.com/langsmith/resource-auth)
 
@@ -855,7 +857,7 @@ Windows 首版使用 Windows Credential Manager，不在 `<appLocalDataDir>` 建
 
 本阶段不采用 Tauri Stronghold。其官方初始化要求从密码导出 32-byte hash；若不增加用户 master password，就仍需另一个 OS secret store 保存自动解锁材料，形成多余的双层生命周期。未来跨平台时保持内部 `PluginSecretStore` trait，再分别评审 macOS Keychain、Linux Secret Service 或 Stronghold，不改变 Frontend command contract。[Tauri Stronghold](https://v2.tauri.app/plugin/stronghold/)
 
-Managed mode 明确禁止读取或导入 Dlubal `config.ini`，也禁止把手动输入的 key 回写该文件。虽然 Dlubal 官方 MCP 支持 `--api-key`/`--key-name`/INI，并推荐 INI 避免脚本硬编码，但官方 `dlubal.api` 同时支持直接 `api_key_value`；首版 Host-managed composition 只启用直接 value 路径，并用 OS credential store 建立单一 owner。本次参考源码中 `core/config.py` 的 `load_api_key_from_ini` 和 `--key-name` 路径不进入 managed entry；source-development composition 可保留显式 `.env`，但不能被发布包隐式启用。[Dlubal Authentication](https://apidocs.dlubal.com/access_control.html)、[Dlubal MCP Server](https://apidocs.dlubal.com/installation_mcp.html)
+Managed mode 采用未经修改的官方 `api_key_value` 路径，允许 SDK 内部读取 INI 与反查名称；不把手动值写回 INI，不启用 Host/UI INI 导入或缺失密钥时的默认值 fallback。首版以 OS credential store 保存用户手动输入的值。本次参考源码中 Provider 自己的 `load_api_key_from_ini` 和 `--key-name` 路径不进入 managed entry；source-development composition 可保留显式 `.env`，但不能被发布包隐式启用。[Dlubal Authentication](https://apidocs.dlubal.com/access_control.html)、[Dlubal MCP Server](https://apidocs.dlubal.com/installation_mcp.html)
 
 Frontend 明文只存在于 password field 与一次 invoke payload；保存完成立即清空。Rust 尽量使用可清零 secret buffer，禁止 `Debug`/`Display`；Python 无法保证所有字符串副本可清零，因此 Provider 必须缩短引用生命周期、关闭 core dump/verbose exception 中的参数表示，并让进程退出成为 generation secret 的最终清理边界。进程/管理临时 token 只驻内存。用户修改 key 时不把旧 key 回填输入框；日志、错误、IPC、Agent snapshot、checkpoint 和诊断包只提供状态与 revision。
 
@@ -1015,7 +1017,7 @@ P1 可在现有开发态 Desktop/Agent 下验证真正的完整插件发布包�
 23. 卸载不删除 RFEM/工程文件/线程；彻底删除配置清理 scoped secret、Agent 工具偏好和 skill activation。
 24. Tauri exit 清理 owned tree，忙时正常关闭等待用户处理；普通 UI、IPC/event、轮转日志和用户导出的诊断包均无 secret、完整 script、模型内容、traceback 或原始本机路径；Provider child environment 不含 RFEM key 或 Host 管理 token，execution thread 不创建额外 environment。
 25. 首次安装/更新离线失败不破坏当前版本；已安装插件离线可启动。安装、启停、诊断和真实 Agent 工具调用均不访问 api-server plugin route；聊天调用链为 Agent Server → Provider，不经过 Frontend/Tauri/API proxy。
-26. 未配置 key 时不能启动；只允许插件页手动提交，任何 Dlubal `config.ini` 均不被打开、解析、导入、修改或删除。保存后 WebView 回读只有状态/revision，刷新和重启不需要重新输入。
+26. 未配置 key 时不能启动；只允许插件页手动提交。官方 SDK 内部可读取/解析 INI 并反查名称，但 Host/UI 不导入、修改或删除它，也不将手动 key 写回。保存后 WebView 回读只有状态/revision，刷新和重启不需要重新输入。
 27. Credential Manager 使用 Host 构造的唯一 target 与 `Local` persistence；并发保存、revision conflict、写入失败、凭据缺失、替换、验证成功、验证失败、撤销到前一 revision、停止后删除和卸载保留/清理选择都有确定性测试。
 28. 进程检查证明 Dlubal key 不在 command line、environment、临时文件、普通 stdout/stderr、IPC response、Agent snapshot/checkpoint 或诊断归档；只有 Provider 在启动时从 Tauri 一次性匿名 pipe 接收正确 secret revision，进程内 execution thread 只复用 Provider session，MCP bearer token 与 Dlubal key 不相同。
 29. 页面打开、保存和后台刷新不会发起 Dlubal API 请求；只有用户点击“验证 Dlubal 密钥”才调用固定 `get_rfem_application_info`，并正确区分或保守合并认证失败、订阅受限、RFEM 未运行、端口和版本错误。

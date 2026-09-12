@@ -139,6 +139,11 @@ async def test_admission_precedes_resolution_and_session_open_and_releases_ticke
 
     monkeypatch.setattr(agent_module, "get_application_permission_profile_composition", lambda: composition)
     monkeypatch.setattr(agent_module, "load_project_runtime_environment", lambda _env: object())
+    monkeypatch.setattr(
+        agent_module,
+        "ApprovalStateClient",
+        lambda _environment: SimpleNamespace(read_pending=lambda _thread_id: _no_pending()),
+    )
     monkeypatch.setattr(agent_module, "ApiServerProjectClient", lambda _environment: object())
     monkeypatch.setattr(agent_module, "AgentRuntimeThreadClient", lambda _environment: object())
     monkeypatch.setattr(agent_module, "ProjectRuntimeResolver", Resolver)
@@ -218,6 +223,11 @@ async def test_full_access_creates_an_online_generation_after_admission(
 
     monkeypatch.setattr(agent_module, "get_application_permission_profile_composition", lambda: composition)
     monkeypatch.setattr(agent_module, "load_project_runtime_environment", lambda _env: object())
+    monkeypatch.setattr(
+        agent_module,
+        "ApprovalStateClient",
+        lambda _environment: SimpleNamespace(read_pending=lambda _thread_id: _no_pending()),
+    )
     monkeypatch.setattr(agent_module, "ApiServerProjectClient", lambda _environment: object())
     monkeypatch.setattr(agent_module, "AgentRuntimeThreadClient", lambda _environment: object())
     monkeypatch.setattr(agent_module, "ProjectRuntimeResolver", Resolver)
@@ -234,3 +244,7 @@ async def test_full_access_creates_an_online_generation_after_admission(
     assert calls == ["resolver-created", "resolve"]
     assert Session.calls[0]["network_mode"] == "online"
     assert Session.calls[0]["permission_profile_revision"] == 7
+
+
+async def _no_pending() -> None:
+    return None

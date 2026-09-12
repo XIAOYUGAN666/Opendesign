@@ -10,6 +10,7 @@ from app.agent.params import assemble_agent_params
 from app.agent.params.middleware.project_session import create_project_session_middleware
 from app.agent.params.model import ModelEnvironment, load_model_environment
 from app.agent.run_context import EffectiveRunContext
+from app.agent.plugin_runtime.catalog import PluginToolCatalog
 
 
 def build_agent_graph(
@@ -19,6 +20,7 @@ def build_agent_graph(
     effective_run_context: EffectiveRunContext | None = None,
     model_environment: ModelEnvironment | None = None,
     logger: logging.Logger | None = None,
+    plugin_catalog: PluginToolCatalog | None = None,
 ) -> Any:
     """Assemble one graph; it owns no process-global Project session cache."""
 
@@ -29,6 +31,7 @@ def build_agent_graph(
         logger=active_logger,
         sandbox=sandbox,
         project_execution=project_session is not None,
+        plugin_catalog=plugin_catalog,
     )
     if project_session is not None:
         params["middleware"] = [

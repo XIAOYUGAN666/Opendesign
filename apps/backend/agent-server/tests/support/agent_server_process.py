@@ -407,6 +407,10 @@ def run_owned_test_command(
     timeout: float,
     inherit_environment: bool = True,
 ) -> int:
+    if os.name == "nt":
+        from tests.support.windows_job import run_in_job
+
+        return run_in_job(args, cwd=cwd, env={**(os.environ if inherit_environment else {}), **dict(env)}, timeout=timeout)
     creation_flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
     process = subprocess.Popen(
         args,

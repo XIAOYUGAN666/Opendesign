@@ -2,6 +2,7 @@ pub mod agent_server;
 pub mod api_server;
 mod loopback_port;
 pub mod permission_profile;
+pub mod plugins;
 mod process_tree;
 pub mod workspace;
 

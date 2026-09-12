@@ -9,6 +9,7 @@ from langchain.agents.middleware import AgentMiddleware, ModelRequest, ModelResp
 from langchain.agents.middleware.types import ExtendedModelResponse
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langgraph.types import Command, interrupt
+from pydantic import ValidationError
 
 from app.agent.params.middleware.approval.gate import (
     ExecutionAttemptRepository,
@@ -17,9 +18,18 @@ from app.agent.params.middleware.approval.gate import (
     ExecutionPermit,
 )
 from app.agent.params.middleware.approval.grants import (
+    GrantDescriptor,
     ThreadApprovalGrant,
+    grant_descriptor_from_storage,
     issue_exact_action_grant,
     matches_thread_grant,
+)
+from app.agent.params.middleware.approval.interrupts import (
+    ApprovalActionRequest,
+    ApprovalInterruptPayload,
+    ApprovalInterruptResponse,
+    build_approval_action,
+    descriptor_hash_for,
 )
 from app.agent.params.middleware.approval.normalizer import ActionNormalizer
 from app.agent.params.middleware.approval.policy import PermissionPolicy
@@ -30,9 +40,8 @@ from app.agent.params.middleware.approval.types import (
     ActionNormalizationError,
     NormalizedAction,
     ToolIdentity,
-    canonical_hash,
 )
-from app.agent.params.middleware.runtime import RuntimeMCPRegistry
+from app.agent.plugin_runtime.catalog import PluginToolCatalog
 from app.agent.params.model.environment import ModelEnvironment
 from app.agent.run_context import EffectiveRunContext
 
@@ -80,11 +89,11 @@ def _action_from_storage(value: object) -> NormalizedAction:
 
 
 class _EmptyRegistryService:
-    async def get_registry_for_runtime(self, runtime: object) -> RuntimeMCPRegistry:
+    async def get_registry_for_runtime(self, runtime: object) -> PluginToolCatalog:
         del runtime
-        return RuntimeMCPRegistry(tools_by_adapter_name={})
+        return PluginToolCatalog(tools_by_adapter_name={})
 
-    async def refresh_registry_for_runtime(self, runtime: object) -> RuntimeMCPRegistry:
+    async def refresh_registry_for_runtime(self, runtime: object) -> PluginToolCatalog:
         return await self.get_registry_for_runtime(runtime)
 
 
@@ -169,6 +178,7 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
         identity: ActionIdentity | None,
         route: str,
         reason_code: str,
+        grant_descriptor: GrantDescriptor | None = None,
     ) -> dict[str, object]:
         return {
             "toolCallId": tool_call.get("id"),
@@ -177,6 +187,9 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
             "identity": None if identity is None else identity.storage_value(),
             "route": route,
             "reasonCode": reason_code,
+            "grantDescriptor": (
+                None if grant_descriptor is None else grant_descriptor.model_dump(mode="json")
+            ),
         }
 
     @staticmethod
@@ -248,6 +261,7 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
                 identity=identity,
                 route=decision.route,
                 reason_code=decision.reason_code,
+                grant_descriptor=decision.grant_descriptor,
             )
             evaluations.append(evaluation)
             if decision.route == "allow":
@@ -255,7 +269,19 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
                     self._permit_value(ExecutionPermit.issue(permit_id=uuid4(), identity=identity))
                 )
             elif decision.route == "human":
-                pending.append(evaluation)
+                public_action = build_approval_action(
+                    tool_call=tool_call,
+                    action=action,
+                    reason_code=decision.reason_code,
+                    grant_descriptor=decision.grant_descriptor,
+                    effective=effective,
+                )
+                pending.append(
+                    {
+                        **evaluation,
+                        "publicAction": public_action.model_dump(mode="json"),
+                    }
+                )
             elif decision.route == "review":
                 review_evaluations.append(evaluation)
                 review_inputs.append(
@@ -320,23 +346,30 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
     def _human_response(
         self, response: object, pending: Sequence[dict[str, object]]
     ) -> list[tuple[dict[str, object], str]]:
-        if not isinstance(response, dict) or set(response) != {"decisions"}:
+        try:
+            parsed = (
+                response
+                if isinstance(response, ApprovalInterruptResponse)
+                else ApprovalInterruptResponse.model_validate(response)
+            )
+        except ValidationError as error:
+            raise ValueError("invalid human approval response") from error
+        if len(parsed.decisions) != len(pending):
             raise ValueError("invalid human approval response")
-        decisions = response["decisions"]
-        if not isinstance(decisions, list) or len(decisions) != len(pending):
-            raise ValueError("invalid human approval response")
-        expected = {item.get("toolCallId") for item in pending}
         resolved: list[tuple[dict[str, object], str]] = []
-        received: set[object] = set()
-        for decision in decisions:
-            if not isinstance(decision, dict) or set(decision) != {"toolCallId", "decision"}:
+        for pending_action, decision in zip(pending, parsed.decisions, strict=True):
+            try:
+                public_action = ApprovalActionRequest.model_validate(
+                    pending_action["publicAction"]
+                )
+            except (KeyError, ValidationError) as error:
+                raise ValueError("invalid pending human approval") from error
+            if (
+                decision.tool_call_id != public_action.tool_call_id
+                or decision.option_id not in public_action.allowed_options
+            ):
                 raise ValueError("invalid human approval response")
-            call_id, choice = decision.get("toolCallId"), decision.get("decision")
-            if call_id not in expected or call_id in received or choice not in {"deny", "once", "thread"}:
-                raise ValueError("invalid human approval response")
-            received.add(call_id)
-            matched = next(item for item in pending if item.get("toolCallId") == call_id)
-            resolved.append((matched, choice))
+            resolved.append((pending_action, decision.option_id))
         return resolved
 
     async def aafter_model(
@@ -345,45 +378,75 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
         pending = state.get("pending_permission_actions") or []
         if not isinstance(pending, list) or not pending:
             return None
-        safe_payload = {
-            "schemaVersion": 1,
-            "actions": [
-                {
-                    "toolCallId": item.get("toolCallId"),
-                    "toolName": item.get("toolName"),
-                    "reasonCode": item.get("reasonCode"),
-                }
-                for item in pending
-                if isinstance(item, dict)
-            ],
-        }
         try:
-            resolved = self._human_response(interrupt(safe_payload), pending)
-        except ValueError:
-            return {"pending_permission_actions": [], "execution_permits": []}
-        permits: list[dict[str, object]] = []
+            safe_payload = ApprovalInterruptPayload(
+                kind="approval_required", schema_version=1,
+                actions=tuple(
+                    ApprovalActionRequest.model_validate(item["publicAction"])
+                    for item in pending
+                    if isinstance(item, dict)
+                )
+            )
+        except (KeyError, ValidationError) as error:
+            raise ValueError("PERMISSION_REVIEW_REQUIRED") from error
+        raw_response = interrupt(safe_payload.model_dump(mode="json"))
+        try:
+            response = ApprovalInterruptResponse.model_validate(raw_response)
+            resolved = self._human_response(response, pending)
+        except (ValidationError, ValueError) as error:
+            raise ValueError("PERMISSION_REVIEW_RESPONSE_INVALID") from error
+        # Model middleware already checkpointed baseline/grant permits for other
+        # calls in this batch. Human decisions supplement, never erase, those.
+        permits = [dict(item) for item in state.get("execution_permits") or [] if isinstance(item, dict)]
         grants = [item for item in state.get("thread_approval_grants") or [] if isinstance(item, dict)]
         effective = self._effective(state)
         if effective is None:
-            return {"pending_permission_actions": [], "execution_permits": []}
+            raise ValueError("PERMISSION_REVIEW_REQUIRED")
+        evaluations = [
+            dict(item)
+            for item in state.get("permission_evaluations") or []
+            if isinstance(item, dict)
+        ]
         for item, decision in resolved:
+            matching_evaluation = next(
+                (
+                    evaluation
+                    for evaluation in evaluations
+                    if evaluation.get("identity") == item.get("identity")
+                ),
+                None,
+            )
+            if matching_evaluation is not None:
+                matching_evaluation["userDecision"] = decision
             if decision == "deny":
+                if matching_evaluation is not None:
+                    matching_evaluation["route"] = "deny"
+                    matching_evaluation["reasonCode"] = "PERMISSION_ACTION_DENIED"
                 continue
             try:
                 identity = ActionIdentity.from_storage(item.get("identity"))
                 action = _action_from_storage(item.get("action"))
-            except Exception:
-                continue
+                descriptor = (
+                    grant_descriptor_from_storage(item.get("grantDescriptor"))
+                    if decision == "thread" else None
+                )
+            except (KeyError, TypeError, ValueError, ValidationError) as error:
+                raise ValueError("PERMISSION_REVIEW_REQUIRED") from error
             permits.append(self._permit_value(ExecutionPermit.issue(permit_id=uuid4(), identity=identity)))
             if decision == "thread":
-                source_interrupt_id = canonical_hash(
-                    {"identity": identity.storage_value(), "action": action.normalized_action_hash}
-                )
+                assert descriptor is not None
                 grant = issue_exact_action_grant(
-                    source_interrupt_id=source_interrupt_id, action=action, effective=effective
+                    source_interrupt_id=response.interrupt_id,
+                    action=action,
+                    effective=effective,
+                    descriptor=descriptor,
                 )
                 if not any(
-                    entry.get("sourceInterruptId") == source_interrupt_id
+                    _same_source_and_descriptor(
+                        entry,
+                        source_interrupt_id=response.interrupt_id,
+                        descriptor_hash=descriptor_hash_for(descriptor),
+                    )
                     for entry in grants
                 ):
                     grants.append(grant.storage_value())
@@ -391,7 +454,16 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
             "pending_permission_actions": [],
             "execution_permits": permits,
             "thread_approval_grants": grants,
+            "permission_evaluations": evaluations,
         }
+
+    def _is_user_denied(self, state: Mapping[str, object], identity: ActionIdentity) -> bool:
+        return any(
+            isinstance(value, dict)
+            and value.get("userDecision") == "deny"
+            and value.get("identity") == identity.storage_value()
+            for value in state.get("permission_evaluations") or []
+        )
 
     def _permit_for(self, state: Mapping[str, object], identity: ActionIdentity) -> ExecutionPermit | None:
         values = state.get("execution_permits")
@@ -426,6 +498,8 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
             identity = self._identity(effective, tool_call, action)
         except (ActionNormalizationError, ValueError):
             return _safe_tool_error(tool_call, "PERMISSION_REVIEW_REQUIRED")
+        if self._is_user_denied(request.state, identity):
+            return _safe_tool_error(tool_call, "PERMISSION_ACTION_DENIED")
         permit = self._permit_for(request.state, identity)
         if permit is None:
             return _safe_tool_error(tool_call, "PERMISSION_REVIEW_REQUIRED")
@@ -438,3 +512,16 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
             )
         except ExecutionGateError as error:
             return _safe_tool_error(tool_call, error.category)
+
+
+def _same_source_and_descriptor(
+    value: object, *, source_interrupt_id: str, descriptor_hash: str
+) -> bool:
+    try:
+        grant = ThreadApprovalGrant.from_storage(value)
+    except (TypeError, ValueError):
+        return False
+    return (
+        grant.source_interrupt_id == source_interrupt_id
+        and descriptor_hash_for(grant.descriptor) == descriptor_hash
+    )

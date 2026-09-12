@@ -9,7 +9,6 @@ MCP configuration or connects to engineering software.
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import socket
 import subprocess
@@ -17,7 +16,6 @@ import sys
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from pathlib import Path
 from typing import Any
 
 from deepagents import create_deep_agent
@@ -26,7 +24,11 @@ from langgraph.checkpoint.memory import InMemorySaver
 
 from app.agent.params import assemble_agent_params
 from app.agent.params.middleware.approval.middleware import ApprovalPolicyMiddleware
-from app.agent.params.middleware.runtime import RuntimeMCPConfigSource, RuntimeMCPToolsMiddleware
+from fastmcp import Client
+from fastmcp.client.group import ClientGroup
+from langchain.mcp import MCPAdapter
+from app.agent.plugin_runtime.catalog import PluginToolCatalog, PluginToolEntry
+from app.agent.params.middleware.approval.types import ToolIdentity, canonical_hash
 from app.agent.params.model import ModelEnvironment
 
 from .synthetic_providers import SOURCE_CAD, TARGET_ANALYSIS
@@ -139,39 +141,45 @@ async def running_synthetic_providers() -> AsyncIterator[SyntheticProviderProces
         await providers.close()
 
 
-def write_temporary_mcp_config(
-    *,
-    directory: Path,
-    providers: SyntheticProviderProcesses,
-) -> Path:
-    """Write an official HTTP MCP config used only by the current test run."""
-    path = directory / ".mcp.json"
-    path.write_text(
-        json.dumps({"mcpServers": providers.connections}, indent=2),
-        encoding="utf-8",
-    )
-    return path
+async def discover_evaluation_catalog(*, providers: SyntheticProviderProcesses) -> PluginToolCatalog:
+    entries = {}
+    for connector_id, connection in providers.connections.items():
+        async with MCPAdapter(ClientGroup({connector_id: Client(connection["url"])})) as adapter:
+            tools = await adapter.list_tools(cache_mode="refresh")
+        for tool in tools:
+            native = tool.name.removeprefix(connector_id + "_")
+            metadata = tool.metadata or {}
+            annotations = metadata.get("mcp", {}).get("tool", {}).get("annotations") or {}
+            digest = canonical_hash(annotations)
+            risk = "unknown"
+            if annotations.get("read_only_hint") is True and annotations.get("destructive_hint") is not True:
+                risk = "read_only"
+            elif annotations.get("destructive_hint") is True:
+                risk = "destructive"
+            elif annotations.get("destructive_hint") is False:
+                risk = "write"
+            entries[tool.name] = PluginToolEntry(
+                identity=ToolIdentity(connector_id, native), adapter_tool_name=tool.name,
+                native_tool_name=native, connector_instance_id=connector_id,
+                generation=1, schema_digest=digest, tool=tool, metadata=metadata,
+                risk=risk, annotation_revision=digest,
+            )
+    return PluginToolCatalog(entries)
 
 
-async def discover_prefixed_tools(
-    *,
-    config_path: Path,
-) -> list[Any]:
-    """Discover real local FastMCP tools through the production MCP adapter."""
-    middleware = RuntimeMCPToolsMiddleware(
-        config_source=RuntimeMCPConfigSource(path=config_path),
-        logger=logging.getLogger(__name__),
-    )
-    return (await middleware.discover_registry()).tools
+async def discover_prefixed_tools(*, providers: SyntheticProviderProcesses) -> list[Any]:
+    return (await discover_evaluation_catalog(providers=providers)).tools
 
 
 async def create_assembled_evaluation_agent(
     *,
-    config_path: Path,
+    providers: SyntheticProviderProcesses,
     responses: list[Any],
 ):
     """Construct, but do not alter, the production Deep Agents assembly seam."""
+    catalog = await discover_evaluation_catalog(providers=providers)
     params = assemble_agent_params(
+        plugin_catalog=catalog,
         model_environment=ModelEnvironment(
             openai_api_key="synthetic-openai-key",
             deepseek_api_key="synthetic-deepseek-key",
@@ -179,10 +187,6 @@ async def create_assembled_evaluation_agent(
         logger=logging.getLogger(__name__),
     )
     params["model"] = ToolCallingFakeModel(responses=responses)
-    runtime_mcp = RuntimeMCPToolsMiddleware(
-        config_source=RuntimeMCPConfigSource(path=config_path),
-        logger=logging.getLogger(__name__),
-    )
     middleware_param = []
     for middleware in params["middleware"]:
         # The production dynamic model selector would intentionally create a
@@ -190,11 +194,6 @@ async def create_assembled_evaluation_agent(
         # that live-provider seam with a deterministic fake chat model.
         if type(middleware).__name__ == "dynamic_model_switcher":
             continue
-        if isinstance(middleware, RuntimeMCPToolsMiddleware):
-            middleware_param.append(runtime_mcp)
-            continue
-        if isinstance(middleware, ApprovalPolicyMiddleware):
-            middleware.registry_service = runtime_mcp
         middleware_param.append(middleware)
     params["middleware"] = middleware_param
     return create_deep_agent(**params, checkpointer=InMemorySaver())

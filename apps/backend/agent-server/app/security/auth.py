@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 from secrets import compare_digest
 from typing import Any
 from uuid import UUID
@@ -46,10 +47,10 @@ async def authenticate(authorization: str | None = None) -> Auth.types.MinimalUs
     supplied = _bearer_token(authorization)
     ui_token = os.environ.get("AGENT_SERVER_UI_TOKEN", "")
     if ui_token and compare_digest(supplied, ui_token):
-        return {"identity": "ui", "permissions": ["threads:ui"]}
+        return {"identity": "ui", "permissions": ["threads:ui", "plugin-runtime:ui"]}
     runtime_token = os.environ.get("AGENT_SERVER_RUNTIME_TOKEN", "")
     if runtime_token and compare_digest(supplied, runtime_token):
-        return {"identity": "runtime", "permissions": ["project-runtime:reconcile"]}
+        return {"identity": "runtime", "permissions": ["project-runtime:reconcile", "plugin-runtime:host"]}
     control_token = os.environ.get("AGENT_SERVER_CONTROL_TOKEN", "")
     if control_token and compare_digest(supplied, control_token):
         return {"identity": "control", "permissions": ["permission-profile:control"]}
@@ -225,6 +226,9 @@ async def allow_project_runtime_store(
         return False
     if tuple(namespace or ()) == SANDBOX_MAPPING_NAMESPACE:
         return True
+    if tuple(namespace or ()) == ("plugin-runtime", "tool-preferences"):
+        key = value.get("key")
+        return isinstance(key, str) and re.fullmatch(r"ci_[0-9a-f]{32}", key) is not None
     return (
         tuple(namespace or ()) == PROFILE_NAMESPACE
         and value.get("key") == PROFILE_KEY

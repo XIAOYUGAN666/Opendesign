@@ -47,6 +47,26 @@ uv run python -m pytest -q
 
 Phase 3 deterministic integration 位于 `tests/integration/test_project_bound_run.py`、`test_project_runtime_recovery.py` 及相邻 contract tests。它通过 test-owned HTTP stack 验证 immutable snapshot、不同 Project 并发、同 Project 单写 race、no-op 与 add/modify/delete、conflict export/abandon、cancel/partial transfer、Agent crash、API journal recovery、relink invalidation、credential/provider unavailable、zero secret/path exposure 和 exact cleanup。相同 Project race 与 crash recovery 在一次测试调用内重复至少 20 次，不以任意 sleep 同步。
 
+### Phase 6 approval resume（进行中）
+
+从 `apps/backend/agent-server` 运行
+`pwsh -NoProfile -File tests/support/run_phase6_database_tests.ps1`，runner 创建随机命名、
+带专用 owner label 的一次性 PostgreSQL 容器；HTTP 测试另建独立数据库、临时 API data
+与 provider 代用品状态。不得指定日常数据库。默认 pytest 未提供隔离数据库时跳过这些
+跨服务测试，不可把 skip 计为通过。
+
+`tests/live/test_e2b_approval_resume.py` 同时要求 `RUN_E2B_LIVE_TESTS=1`、
+`RUN_E2B_APPROVAL_LIVE_TESTS=1` 和 `E2B_API_KEY`，以
+`uv run --env-file .env --frozen python -m pytest -q -m live_e2b_approval tests/live/test_e2b_approval_resume.py`
+执行。默认零 hosted resource；开启后会计费，并按本次精确 correlation 清理。
+它验证生产 middleware/session/gate 与真实离线 E2B，但 API 是测试 port、本地 harness
+是重新编译，不能替代独立 HTTP 进程重启或真实 Tauri 证据。
+
+Desktop 的 `tests/e2e/approval-presentation.spec.ts` 同时进入标准与 browser-mode
+Playwright suite；`pnpm run test:compatibility:approval` 继续验证官方 hooks/wire protocol。
+真实 Tauri 验收尚未执行：现有启动器固定使用仓库内日常 `.langgraph_api`，需先解决
+测试状态隔离，不能直接复用或清空该目录。Phase 6 保持部分实现。
+
 ### Phase 3 billable offline E2B（显式 opt-in）
 
 `tests/live/test_e2b_project_execution.py` 默认跳过；只有 `RUN_E2B_LIVE_TESTS=1` 与调用进程中的 `E2B_API_KEY` 同时存在时才创建真实 hosted resource。它验证 `secure=true`、creation-time internet deny、无 injected env、官方 `AsyncE2BSandbox` upload/download/execute、逐字节 hash、DNS/HTTP deny、secret absence、connect/is_running/kill 和 owner-specific finally cleanup。不要打印 key、账户信息、sandbox ID 或 Workspace 内容。

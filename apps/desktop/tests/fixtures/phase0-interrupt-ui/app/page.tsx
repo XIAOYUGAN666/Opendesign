@@ -52,7 +52,10 @@ function CompatibilityProbe() {
   const answerOne = async (optionId: OptionId) => {
     if (!interrupt?.id) return;
     await run(() =>
-      respond({ interrupt_id: interrupt.id, option_id: optionId }),
+      respond({
+        interrupt_id: interrupt.id,
+        decisions: [{ tool_call_id: "single", option_id: optionId }],
+      }),
     );
   };
 
@@ -67,7 +70,16 @@ function CompatibilityProbe() {
                     item.id,
                     {
                       interrupt_id: item.id,
-                      option_id: index === 0 ? "once" : "thread",
+                      decisions: [
+                        {
+                          tool_call_id: (
+                            item.value as {
+                              actions: { tool_call_id: string }[];
+                            }
+                          ).actions[0]!.tool_call_id,
+                          option_id: index === 0 ? "once" : "thread",
+                        },
+                      ],
                     },
                   ],
                 ]

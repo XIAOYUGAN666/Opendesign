@@ -19,10 +19,18 @@ _approval_compatibility_threads: set[str] = set()
 def _is_approval_response(value: object, interrupt_id: str | None = None) -> bool:
     return (
         isinstance(value, dict)
-        and set(value) == {"interrupt_id", "option_id"}
+        and set(value) == {"interrupt_id", "decisions"}
         and isinstance(value.get("interrupt_id"), str)
         and (interrupt_id is None or value["interrupt_id"] == interrupt_id)
-        and value.get("option_id") in {"deny", "once", "thread"}
+        and isinstance(value.get("decisions"), list)
+        and len(value["decisions"]) == 1
+        and all(
+            isinstance(item, dict)
+            and set(item) == {"tool_call_id", "option_id"}
+            and isinstance(item["tool_call_id"], str)
+            and item["option_id"] in {"deny", "once", "thread"}
+            for item in value["decisions"]
+        )
     )
 
 

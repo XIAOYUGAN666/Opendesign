@@ -39,7 +39,16 @@ from app.project_runtime.sandbox.lifecycle import ProjectSandboxLifecycle
 from app.project_runtime.sandbox.repository import SandboxStoreRepository
 from app.project_runtime.session import ProjectExecutionSession
 from app.project_runtime.thread_client import AgentRuntimeThreadClient
-from app.project_runtime.workspace.sync import MANIFEST_HELPER_COMMAND, WorkspaceSynchronizer
+from app.project_runtime.workspace.helper import (
+    MANIFEST_HELPER_MODE_COMMAND,
+    MANIFEST_HELPER_PATH,
+    MANIFEST_HELPER_ROOT,
+)
+from app.project_runtime.workspace.sync import (
+    MANIFEST_HELPER_COMMAND,
+    WORKSPACE_OWNERSHIP_COMMAND,
+    WorkspaceSynchronizer,
+)
 from tests.support.agent_server_process import TestAgentServer, running_agent_server
 
 
@@ -270,7 +279,15 @@ def _start_api_server(
     while time.monotonic() < deadline:
         if process.poll() is not None:
             log_stream.close()
-            raise RuntimeError("test-owned API Server exited before readiness")
+            # Report exception classes only: never echo URLs, tokens or paths.
+            classes = re.findall(
+                r"(?m)^([\w.]+(?:Error|Exception)):",
+                log_path.read_text(encoding="utf-8", errors="replace"),
+            )
+            raise RuntimeError(
+                "test-owned API Server exited before readiness; classes="
+                + ",".join(classes[-3:])
+            )
         try:
             if httpx.get(f"{url}/ok", timeout=0.25).status_code == 200:
                 return TestApiServer(
@@ -310,16 +327,18 @@ class FakeSandboxFiles:
         self._truncate_read_paths = truncate_read_paths
 
     @staticmethod
-    def _check(path: str) -> None:
+    def _check(path: str, user: str | None = None) -> None:
+        if user == "root" and path in {MANIFEST_HELPER_ROOT, MANIFEST_HELPER_PATH}:
+            return
         if path != "/workspace" and not path.startswith("/workspace/"):
             raise PermissionError("only /workspace is available to the deterministic fake")
 
-    async def exists(self, path: str) -> bool:
-        self._check(path)
+    async def exists(self, path: str, *, user: str | None = None) -> bool:
+        self._check(path, user)
         return path in self._directories or path in self._contents
 
-    async def remove(self, path: str) -> None:
-        self._check(path)
+    async def remove(self, path: str, *, user: str | None = None) -> None:
+        self._check(path, user)
         prefix = f"{path.rstrip('/')}/"
         self._contents = {
             candidate: content
@@ -332,8 +351,8 @@ class FakeSandboxFiles:
             if candidate != path and not candidate.startswith(prefix)
         }
 
-    async def make_dir(self, path: str) -> None:
-        self._check(path)
+    async def make_dir(self, path: str, *, user: str | None = None) -> None:
+        self._check(path, user)
         self._directories.add(path)
 
     async def get_info(self, path: str) -> SimpleNamespace:
@@ -344,8 +363,10 @@ class FakeSandboxFiles:
             return SimpleNamespace(type=FileType.FILE)
         raise FileNotFoundException(path)
 
-    async def write(self, path: str, content: bytes) -> None:
-        self._check(path)
+    async def write(
+        self, path: str, content: bytes, *, user: str | None = None
+    ) -> None:
+        self._check(path, user)
         if path == "/workspace":
             raise IsADirectoryError(path)
         if path in self._fail_write_paths:
@@ -369,6 +390,7 @@ class FakeSandboxFiles:
                 "sha256": hashlib.sha256(content).hexdigest(),
             }
             for path, content in sorted(self._contents.items())
+            if path.startswith("/workspace/")
         ]
         return json.dumps({"schemaVersion": 1, "files": files}, separators=(",", ":")).encode(
             "utf-8"
@@ -385,7 +407,19 @@ class FakeSandboxCommands:
     def __init__(self, files: FakeSandboxFiles) -> None:
         self._files = files
 
-    async def run(self, command: str, *, cwd: str, timeout: int) -> SimpleNamespace:
+    async def run(
+        self,
+        command: str,
+        *,
+        cwd: str = "/workspace",
+        timeout: int = 1800,
+        user: str | None = None,
+    ) -> SimpleNamespace:
+        if user == "root" and command in {
+            WORKSPACE_OWNERSHIP_COMMAND,
+            MANIFEST_HELPER_MODE_COMMAND,
+        }:
+            return SimpleNamespace(stdout="", stderr="", exit_code=0)
         if command != MANIFEST_HELPER_COMMAND or cwd != "/workspace" or timeout != 1800:
             return SimpleNamespace(stdout="", stderr="unsupported deterministic command", exit_code=1)
         return SimpleNamespace(stdout=self._files.manifest().decode("utf-8"), stderr="", exit_code=0)
@@ -478,6 +512,25 @@ class ProjectRuntimeStack:
     runtime_token: str
     test_root: Path
     owner_token: str
+
+    @contextlib.contextmanager
+    def restarted_agent(self):
+        """Restart only the local Agent, retaining test-owned provider state."""
+        self.agent.stop()
+        with running_agent_server(
+            self.test_root / "agent-application", project_root=AGENT_ROOT,
+            config_name="project_execution.langgraph.json",
+            extra_env={
+                "API_SERVER_URL": self.api.url,
+                "API_SERVER_AGENT_TOKEN": self.api.agent_token,
+                "AGENT_SERVER_RUNTIME_TOKEN": self.runtime_token,
+                "E2B_API_KEY": "test-only-e2b-credential",
+                "PHASE3_TEST_OWNER": self.owner_token,
+                "PHASE3_TEST_SANDBOX_ROOT": str(self.test_root / "sandbox-provider"),
+            },
+        ) as agent:
+            self.agent = agent
+            yield
 
     def create_project(self, *, name: str = "Project runtime integration") -> ManagedProject:
         response = httpx.post(
@@ -647,6 +700,7 @@ def running_project_runtime_stack(
     *,
     inject_apply_crash: bool = False,
     e2b_credential: bool = True,
+    approval: bool = False,
 ) -> Iterator[ProjectRuntimeStack]:
     admin_url = os.environ.get("API_SERVER_TEST_ADMIN_URL")
     if admin_url is None:
@@ -681,6 +735,7 @@ def running_project_runtime_stack(
         for fixture_name in (
             "project_execution_agent.py",
             "project_execution_http_app.py",
+            *(("phase6_approval_agent.py",) if approval else ()),
         ):
             shutil.copy2(
                 AGENT_ROOT / "tests" / "fixtures" / fixture_name,
@@ -689,14 +744,17 @@ def running_project_runtime_stack(
         shutil.copytree(AGENT_ROOT / "app", application / "app")
         config = {
             "dependencies": ["."],
-            "graphs": {"agent": "./project_execution_agent.py:agent"},
+            "graphs": {"agent": (
+                "./phase6_approval_agent.py:agent" if approval
+                else "./project_execution_agent.py:agent"
+            )},
             "env": {},
             "auth": {
                 "path": "./app/security/auth.py:auth",
                 "disable_studio_auth": True,
             },
             "http": {
-                "app": "./project_execution_http_app.py:app",
+                "app": "./app/control_api/app.py:app" if approval else "./project_execution_http_app.py:app",
                 "middleware_order": "auth_first",
                 "enable_custom_route_auth": True,
             },
@@ -711,6 +769,7 @@ def running_project_runtime_stack(
             "AGENT_SERVER_RUNTIME_TOKEN": runtime_token,
             "E2B_API_KEY": "test-only-e2b-credential" if e2b_credential else "",
             "PHASE3_TEST_OWNER": owner_token,
+            "PHASE3_TEST_SANDBOX_ROOT": str(owner_root / "sandbox-provider"),
         }
         with running_agent_server(
             application,

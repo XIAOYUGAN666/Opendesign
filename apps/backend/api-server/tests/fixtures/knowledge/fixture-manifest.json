@@ -1,0 +1,108 @@
+{
+  "schema_version": 1,
+  "provenance": "Synthetic compatibility inputs only. Missing reviewed fixtures fail explicitly.",
+  "formats": [
+    {
+      "id": "pdf",
+      "extension": ".pdf",
+      "generator": "pdf",
+      "conditional": false
+    },
+    {
+      "id": "png",
+      "extension": ".png",
+      "generator": "image",
+      "conditional": false
+    },
+    {
+      "id": "jpg",
+      "extension": ".jpg",
+      "generator": "image",
+      "conditional": false
+    },
+    {
+      "id": "jpeg",
+      "extension": ".jpeg",
+      "generator": "image",
+      "conditional": false
+    },
+    {
+      "id": "jp2",
+      "extension": ".jp2",
+      "generator": "image",
+      "conditional": false
+    },
+    {
+      "id": "webp",
+      "extension": ".webp",
+      "generator": "image",
+      "conditional": false
+    },
+    {
+      "id": "gif",
+      "extension": ".gif",
+      "generator": "image",
+      "conditional": false
+    },
+    {
+      "id": "bmp",
+      "extension": ".bmp",
+      "generator": "image",
+      "conditional": false
+    },
+    {
+      "id": "doc",
+      "extension": ".doc",
+      "generator": "legacy",
+      "sha256": "15cdcbb7ed97cf94ade2a5784e3c1f7fd4abe8e678d4e7903a81b4363a8adfd4",
+      "conditional": false
+    },
+    {
+      "id": "docx",
+      "extension": ".docx",
+      "generator": "docx",
+      "conditional": false
+    },
+    {
+      "id": "ppt",
+      "extension": ".ppt",
+      "generator": "legacy",
+      "sha256": "cac03ece2dbce1600a6bb7d05177e92c6dce3ae26754a1d4d8295cee076fbea3",
+      "conditional": false
+    },
+    {
+      "id": "pptx",
+      "extension": ".pptx",
+      "generator": "pptx",
+      "conditional": false
+    },
+    {
+      "id": "html",
+      "extension": ".html",
+      "generator": "html",
+      "conditional": false
+    },
+    {
+      "id": "htm",
+      "extension": ".htm",
+      "generator": "html",
+      "conditional": false
+    },
+    {
+      "id": "xls",
+      "extension": ".xls",
+      "generator": "legacy",
+      "sha256": "1b52cc2e81f7d188c68173ccad07573b058f6cad90a3a188921a72eb83c5be04",
+      "conditional": false
+    },
+    {
+      "id": "xlsx",
+      "extension": ".xlsx",
+      "generator": "xlsx",
+      "conditional": false
+    }
+  ],
+  "pending_gates": [
+    "native-picker-and-path-secrecy-release-smoke"
+  ]
+}

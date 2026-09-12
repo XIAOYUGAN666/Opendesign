@@ -42,6 +42,20 @@ permission gate。
 - Tauri 只持有独立的 memory-only control credential，向 Agent Server 三个固定 profile
   route 发起无状态代理请求；WebView 只接收 typed record/error DTO。Frontend 的 selector
   是同一 authority mirror 的呈现，不写 localStorage、不改变 Thread、不进入 run config。
+- Phase 6 的 human resume 只接受当前 checkpoint 的 strict schema-v1
+  `approval_required` interrupt 和 real interrupt id。浏览器只回传 ordered
+  `interrupt_id + decisions(tool_call_id, option_id)`；它不回传 action hash、descriptor、
+  grant、permit、profile、Project、generation、state update 或 `goto`。auth-first
+  boundary 以当前 pending state 验证完整 response set，resumed graph 再次验证并在同一
+  durable update 中写入 explicit denial、optional server-held exact descriptor grant 和
+  current permit。无效、过期、partial、reordered 或 duplicate response 保留 barrier，零 handler。
+- Pending `ask_user` approval only resumes an exact retained offline context. It may reconnect
+  the matching Project binding, interrupted lease/snapshot/mapping and generation after
+  admission linearization, but must never acquire a lease, capture a snapshot, create a
+  generation or seed a Workspace. An old Ask context may continue after an Ask ↔ Auto
+  change without rewriting its revision; Full/online, closed admission or any identity
+  mismatch fails closed. The process-local request claim is not distributed CAS; durable
+  grant/permit/execution-attempt state remains the crash boundary.
 
 ## Consequences
 

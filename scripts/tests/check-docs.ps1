@@ -47,6 +47,8 @@ $requiredDocuments = @(
   "docs/architecture/adr/0010-use-bounded-workspace-sync-and-offline-e2b-runs.md",
   "docs/architecture/adr/0011-use-qdrant-for-multimodal-knowledge-indexes.md",
   "docs/architecture/adr/0012-gate-model-tools-with-action-bound-permits.md",
+  "docs/architecture/adr/0013-use-tauri-hosted-plugin-runtime.md",
+  "apps/backend/plugins/AGENTS.md", "apps/backend/plugins/docs/README.md", "apps/backend/plugins/docs/architecture.md",
   "docs/development/setup.md", "docs/development/testing.md", "docs/development/troubleshooting.md", "apps/desktop/AGENTS.md", "apps/desktop/README.md", "apps/desktop/src/AGENTS.md", "apps/desktop/src-tauri/AGENTS.md",
   "apps/desktop/docs/README.md", "apps/desktop/docs/architecture.md", "apps/desktop/docs/design-system.md", "apps/desktop/docs/frontend-engineering.md", "apps/desktop/docs/tauri-engineering.md", "apps/backend/agent-server/AGENTS.md", "apps/backend/agent-server/memories/AGENTS.md", "apps/backend/api-server/AGENTS.md",
   "apps/backend/agent-server/docs/README.md", "apps/backend/agent-server/docs/architecture.md", "apps/backend/agent-server/app/agent/params/README.md",
@@ -100,6 +102,20 @@ try {
   Test-Case "broken local link" {
     $root = New-ValidFixture; Add-Content (Join-Path $root "docs/product.md") "[missing](missing.md)"
     $result = Invoke-Checker $root; Assert-Equal $result.ExitCode 1 "Broken link exit code."; Assert-Contains $result.Output "broken local link" "Broken link output."
+  }
+  Test-Case "plugin architecture is required" {
+    $root = New-ValidFixture
+    Remove-Item -LiteralPath (Join-Path $root "apps/backend/plugins/docs/architecture.md")
+    $result = Invoke-Checker $root
+    Assert-Equal $result.ExitCode 1 "Missing plugin architecture exit code."
+    Assert-Contains $result.Output "required document missing: apps/backend/plugins/docs/architecture.md" "Missing plugin architecture output."
+  }
+  Test-Case "plugin permanent documentation is governed" {
+    $root = New-ValidFixture
+    Set-Content -LiteralPath (Join-Path $root "apps/backend/plugins/docs/unregistered.md") -Value "# Unregistered"
+    $result = Invoke-Checker $root
+    Assert-Equal $result.ExitCode 1 "Unregistered plugin document exit code."
+    Assert-Contains $result.Output "unregistered permanent document: apps/backend/plugins/docs/unregistered.md" "Unregistered plugin document output."
   }
   Test-Case "non-portable file URI" {
     $root = New-ValidFixture; Add-Content (Join-Path $root "docs/product.md") "[private](file:///D:/private/doc.md)"

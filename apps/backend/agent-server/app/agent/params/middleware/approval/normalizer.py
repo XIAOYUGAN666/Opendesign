@@ -247,6 +247,12 @@ class ActionNormalizer:
                         "nativeToolName": entry.identity.tool_name,
                         "argsSha256": args_hash,
                         "annotationRevision": entry.annotation_revision,
+                        **({
+                            "pluginGeneration": entry.generation,
+                            "toolCatalogDigest": entry.schema_digest,
+                            "toolPreferenceRevision": entry.preference_revision,
+                            "toolApprovalPreference": entry.approval_preference,
+                        } if hasattr(entry, "generation") else {}),
                     },
                     risk=entry.risk,
                     tool_identity=entry.identity,
