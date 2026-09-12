@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { FullAccessWarningDialog } from "@/components/chat/full-access-warning-dialog";
 import type { ApplicationPermissionProfileState } from "@/hooks/use-application-permission-profile";
@@ -21,6 +21,11 @@ type ProfileChoice = {
   readonly label: string;
   readonly description: string;
   readonly unavailable?: string;
+};
+
+type WarningOverride = {
+  readonly revision: number;
+  readonly open: boolean;
 };
 
 const PROFILE_CHOICES: readonly ProfileChoice[] = [
@@ -48,17 +53,20 @@ export function PermissionProfileSelector({
   onSelect,
   onRetry,
 }: PermissionProfileSelectorProps) {
-  const [warningOpen, setWarningOpen] = useState(false);
+  const [warningOverride, setWarningOverride] =
+    useState<WarningOverride | null>(null);
   const selectedProfile =
     state.phase === "loading" || state.phase === "unavailable"
       ? null
       : state.record.profile;
-
-  useEffect(() => {
-    if (selectedProfile === "full_access" && shouldShowFullAccessWarning()) {
-      setWarningOpen(true);
-    }
-  }, [selectedProfile]);
+  const selectedRevision =
+    state.phase === "loading" || state.phase === "unavailable"
+      ? null
+      : state.record.revision;
+  const warningOpen =
+    warningOverride?.revision === selectedRevision
+      ? warningOverride.open
+      : selectedProfile === "full_access" && shouldShowFullAccessWarning();
 
   if (state.phase === "loading") {
     return (
@@ -89,9 +97,15 @@ export function PermissionProfileSelector({
   const updating = state.phase === "updating";
   const recoveryBlocked = state.phase === "recovery-blocked";
 
+  function updateWarningOpen(open: boolean) {
+    setWarningOverride(
+      selectedRevision === null ? null : { revision: selectedRevision, open },
+    );
+  }
+
   function confirmFullAccess() {
     acknowledgeFullAccessWarning();
-    setWarningOpen(false);
+    updateWarningOpen(false);
     if (selected !== "full_access") onSelect("full_access");
   }
 
@@ -120,7 +134,7 @@ export function PermissionProfileSelector({
               }`}
               data-state={active ? "active" : "inactive"}
               onClick={() => {
-                if (choice.profile === "full_access") setWarningOpen(true);
+                if (choice.profile === "full_access") updateWarningOpen(true);
                 else onSelect(choice.profile);
               }}
             >
@@ -155,7 +169,7 @@ export function PermissionProfileSelector({
       ) : null}
       <FullAccessWarningDialog
         open={warningOpen}
-        onOpenChange={setWarningOpen}
+        onOpenChange={updateWarningOpen}
         onConfirm={confirmFullAccess}
         confirming={updating}
       />

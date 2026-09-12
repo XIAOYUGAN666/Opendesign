@@ -67,14 +67,16 @@ Phase 0B 接受了以下长期边界。Phase 1 已实现其中的最小 Project�
 - [ADR 0006](adr/0006-use-an-application-global-permission-profile.md)：三档 permission profile 是 Agent Server-owned application-global record；`once` 与 Thread grant 仍受 action、Thread、Project、binding、sandbox generation 和 policy revision 限制。
 - [ADR 0012](adr/0012-gate-model-tools-with-action-bound-permits.md)：所有模型可见 action 在 Agent Server 经 canonical normalization、hard deny、policy、durable permit 和 execution-attempt claim 后才可交给真实 tool/Provider；Tauri 只代理固定 profile control route，Frontend 只呈现 authority mirror。
 
-当前 `apps/backend/api-server` 已实现但尚无 Frontend Project UX；Phase 4 的 application-global profile、permit gate 和 selector 已有 deterministic implementation，而 Approval Card、user resume、Full Access online generation 与 production MCP/RFEM execution 仍未实现。ADR 0012 的真实 provider/WebView evidence 仍以[当前状态](../status.md)为准。
+当前 `apps/backend/api-server` 已实现并接入当前 Project path；Phase 4–5 的 application-global profile、permit gate、Full Access online generation rotation 与 selector 已有 deterministic、live E2B 和 real WebView evidence。Approval Card、user resume 与 production MCP/RFEM execution 仍未实现。ADR 0012 的真实 provider/WebView evidence 仍以[当前状态](../status.md)为准。
 
 [ADR 0009](adr/0009-enforce-project-bound-thread-metadata.md) 接受了 Phase 2 的
 Project-bound Thread 方向：api-server 继续拥有 Project/binding validation，Agent
 Server 通过官方 Auth 拥有 Thread authorization 与 legacy migration，Tauri 只负责
 scoped token 分发和 startup trigger，sidebar 只是 assistant-ui Thread store 的
 projection。有效 Project 在 E2B 尚未实现时仍不能启动 production run；当前状态
-不得把这一目标方向当成已经接通的能力。
+要求对应的 E2B generation 与 Workspace binding 在 run admission 前经 Agent Server
+验证；当前 Phase 3 offline 与 Phase 5 profile-bound online generation 已接通，但
+不得把后续 target Provider/host execution 方向当成已经实现的能力。
 
 ## 通信与状态所有权
 

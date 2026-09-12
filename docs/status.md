@@ -1,6 +1,6 @@
 # 当前状态
 
-最后核实：2026-09-11
+最后核实：2026-09-12
 
 本页只描述当前代码、配置和实际验证结果。目标架构、设计稿、Spec/Plan、deterministic fixture 与一次性 smoke 不能替代当前证据。
 
@@ -38,18 +38,19 @@
 | Conversation Map（assistant-ui）        | 已实现并接通   | `conversation-map*.tsx`、`thread.aui.tsx`、focused Playwright `chat.spec.ts`                        | 仅在实际 Thread 容器达到 `@4xl`（56rem）时显示；复用现有 message/viewport state                          |
 | Composer 模型与 Thinking 选择           | 已实现并接通   | `MyAssistant.tsx`、`thread.aui.tsx`、MyAssistant Jest、浏览器实测                                   | 前后端暂时各自静态维护同一模型/effort 表；仅以 remote thread ID 本机持久化，不跨设备同步                 |
 | Todo 计划浮窗                           | 已实现并接通   | `todo-list.tsx`、`ThreadViewportControl`、Todo Jest、`test_todos.py`、`todo-list.spec.ts`           | 只读当前根 graph 的 `todos`；确定性流式、交互与恢复验证通过，真实 model/Tauri smoke 未验证               |
-| Tool/approval 产品 UI                   | 未实现         | Agent backend 有 middleware/tests                                                                   | Desktop 尚未完成产品呈现与 resume flow                                                                   |
+| Tool/approval 产品 UI                   | 部分实现       | permission-profile selector、Full Access warning、风险视觉与 Agent gate tests                      | Approval Card/user resume 仍待 Phase 6；MCP/RFEM tool UI 不在本阶段                                           |
 | Runtime MCP discovery                   | 部分实现       | Agent tests、Agent Server configuration                                                             | 当前 Tauri 不管理 Provider process、不写 MCP config；Chat 未验证完整 tool UI                             |
 | RFEM Provider                           | 已实现但未接通 | `apps/backend/mcp-providers/` contract tests                                                        | 本轮 Tauri 不管理 Provider process；无真实 RFEM E2E                                                      |
 | Windows production packaging            | 未实现         | 当前无 installer evidence                                                                           | sidecar、update、migration、recovery 未实现                                                              |
-| Business API                            | 已实现并接通   | `apps/backend/api-server/`、Alembic `0004` head、PostgreSQL integration、API/Tauri smoke            | 已覆盖 Project 与 Phase 3 Workspace sync；user/account/RBAC、profile、Approval Card 仍缺失               |
-| Phase 3 offline Project execution       | 已实现并接通   | cross-service tests、live E2B test、`project-execution.spec.ts`、real Tauri checklist               | 固定离线、无 host fallback；Phase 4 profile/permit 的 deterministic implementation 不改变 Phase 3 owner，Approval Card、online generation 与 MCP/RFEM execution 仍未实现 |
+| Business API                            | 已实现并接通   | `apps/backend/api-server/`、Alembic `0004` head、PostgreSQL integration、API/Tauri smoke            | 已覆盖 Project 与 Phase 3 Workspace sync；user/account/RBAC、Approval Card 仍缺失，permission profile 由 Agent Server 所有 |
+| Phase 3 offline Project execution       | 已实现并接通   | cross-service tests、live E2B test、`project-execution.spec.ts`、real Tauri checklist               | 固定离线、无 host fallback；Phase 5 online generation 不改变 Phase 3 owner，Approval Card 与 MCP/RFEM execution 仍未实现 |
+| Phase 5 Full Access online generation   | 已实现并接通   | Agent transition/recovery tests、live offline+online E2B、permission E2E、Phase 5 real Tauri checklist | Full Access 仅是在线 E2B 与已注册工具范围；真实 busy UI 未强制，Approval Card、MCP/RFEM 与 Windows host execution 仍缺失 |
 
 ## 当前 Frontend 基线
 
 Desktop Frontend 使用 Next.js App Router static export、Jest 和 Playwright。`src/app/layout.tsx` 是唯一 Root Layout；`(chat)/layout.tsx` 用 `children` 和 `@artifact` 组合对话/产物；全局产品组件位于 `src/components/MyAssistant.tsx`、`app-title-bar.tsx`、`app-sidebar.tsx`，route 叶子位于 `src/components/chat`，官方 registry source 位于 `src/components/ui` 和 `src/components/assistant-ui/elements`。`src/app/layout.tsx` 直接定义 Noto Sans SC Variable 与 Geist Mono Variable，并应用其 CSS variables；Tailwind CSS v4 提供 `font-sans`、`font-heading`、`font-mono`。`out/index.html`、`out/_next/` 与本地字体只有在实际 `next build` 后才构成产品 self-host 证据。
 
-`next-themes` 是主题状态 owner。`MyAssistant.tsx` 统一组合一个 `useStreamRuntime → AssistantRuntimeProvider`，并在其中维护 Composer 的静态 model/reasoning 选择；Root Layout 使用其中的 `MyAssistantProvider` 覆盖侧边栏与 route content，对话页将该选择传给官方 Thread。Agent Server 的正常启动在 Tauri `Builder::setup` 发生，React 只观察 lifecycle 并提交显式 retry。`pnpm run dev:browser` 是独立的开发态浏览器路径：它只在已运行的固定 loopback Agent Server 通过 `/ok` 和 SDK assistant query 后创建同一个 runtime，不会调用 Tauri IPC 或接管进程。Figma 不作为当前实现或验收事实源。
+`next-themes` 是主题状态 owner。`MyAssistant.tsx` 统一组合一个 `useStreamRuntime → AssistantRuntimeProvider`，并在其中维护 Composer 的静态 model/reasoning 选择；Root Layout 使用其中的 `MyAssistantProvider` 覆盖侧边栏与 route content，对话页将该选择传给官方 Thread。Agent Server 的正常启动在 Tauri `Builder::setup` 发生，React 只观察 lifecycle 并提交显式 retry。`pnpm run dev:browser` 是独立的开发态浏览器路径：它只在已运行的固定 loopback Agent Server 通过 `/ok` 和 SDK assistant query 后创建同一个 runtime，不会调用 Tauri IPC 或接管进程。Permission selector 现在消费同一 authority snapshot，Full Access 通过可取消、presentation-only warning 后显示持久高风险视觉；它不把 profile、revision 或 generation 写入 `runConfig`/浏览器存储。Figma 不作为当前实现或验收事实源。
 
 ## Phase 1 Project Business vertical slice
 
@@ -68,6 +69,23 @@ Agent Server 由 Auth hook 强制 Project-bound Thread 和 runtime binding；Pha
 Project graph 仅在官方 graph factory 的 run execution context 中创建 lease 与新的 E2B generation；普通 graph/schema/thread read 不产生远程资源。sandbox 固定 `secure=true`、`allow_internet_access=false`、1,800 秒且不注入环境变量，正常完成、取消、异常和 conflict staging 后都清理 exact generation。Agent 只处理 `/workspace` 相对路径与 bytes/hash，不接收本机 canonical root；api-server 在任何本机 mutation 前重新验证完整 staged result，并以 same-volume staging、single-file replace 与 durable journal 执行可恢复写回。crash/restart 只分类权威状态，不自动 resume、apply 或 replay；连接原 generation 或处理冲突必须经过显式 recovery action。
 
 Desktop 的 `use-project-execution-readiness.ts` 通过 Agent Server 的认证 control API 读取安全 readiness/recovery DTO；生产 Send gate 不接受浏览器 fixture 标记。初始空 Thread 显示 Project 选择，已有消息后隐藏 footer，只在需要时呈现紧凑恢复操作。2026-09-11 的 real Tauri run 在一次人工 native picker 之后由 debug MCP bridge 完成交互，两次有界运行分别将测试文件从 `41\n` 写为 `42\n`、再写为 `43\n`，`workspace_revision` 从 1 递增到 3；详见 [验收清单](../apps/desktop/tests/e2e/project-execution-tauri-checklist.md)。
+
+## Phase 5 Full Access 与 online E2B
+
+Agent Server 现在以 profile/revision 冻结的 admission context 创建 generation：Ask/Auto
+固定 `allow_internet_access=false`，Full Access 固定 `allow_internet_access=true`。每次
+create 前写入 schema-v2 reservation/correlation，连接与恢复严格匹配 Project、binding、
+lease、generation、network mode 和 profile revision；网络姿态 transition 先 quiesce、
+kill-confirm 再提交 profile，cleanup ambiguity 保留旧 profile 并关闭 admission。online
+generation 在 run 完成、异常、取消、unexpected interrupt、Full→Ask 与 startup reconcile
+后都被 kill-confirm，不能复用或保留为 approval/idle generation。Full Access 仍受 hard
+deny、normalization、action-bound permit、execution-attempt claim 和 Workspace scope 约束。
+
+真实 live E2B 与 Tauri WebView 证据已通过；Frontend/Tauri 只显示严格 authority snapshot、
+transition/recovery、warning 和风险视觉，不获得 sandbox id、credential 或 raw path。真实
+busy UI 未强制（验收 harness 没有 production-safe lease hook），由 deterministic integration
+tests 覆盖；Approval Card/user resume、MCP/RFEM production execution、Windows host execution
+与 installer 仍未实现。完整命令和限制见 [测试](development/testing.md) 与 [Phase 5 checklist](../apps/desktop/tests/e2e/permission-profile-phase5-tauri-checklist.md)。
 
 ## 验证限制
 
@@ -97,6 +115,8 @@ Desktop `typecheck`、Jest（26 suites / 102 tests）、focused ESLint、全量 
 同日 real Tauri development acceptance 使用独立 PostgreSQL 18.6 容器/数据库、Tauri app-local private data dir、真实 API/Agent child、真实 model 与 offline E2B。一次人工 Windows native picker 选择带 owner marker 的 OS 临时目录后，MCP bridge 完成 Project/Thread 选择和两次发送；本机精确 bytes/hash、revision `1 → 2 → 3`、两个 completed lease/两个 applied ChangeSet、空/非空 Project footer 条件及零远程资源均已核对。三次实现诊断 run 留下的 aborted lease 仅存在于随后删除的隔离验收数据库；成功清理后 private data dir 中无 `workspace-sync` 测试残留。完整命令、匿名测试 ID、安全 hash、人工边界与清理结果记录在 [Phase 3 real Tauri checklist](../apps/desktop/tests/e2e/project-execution-tauri-checklist.md)。这些证据不实现 Phase 4–6 的 permission profile、Approval Card、online generation、MCP/RFEM execution、production packaging 或 installer。
 
 2026-09-11 Phase 4 fresh evidence：Ask/Auto application-global profile、冻结 admission/effective context、normalizer/policy、checkpointed permit、execution-attempt claim、Thread grant 和 reviewer terminal result 已接通；Tauri 仅无状态代理三个固定 profile command，Desktop 只呈现同一 authority mirror。Agent full pytest 为 `393 passed, 29 skipped`；隔离 PostgreSQL API full 为 `111 passed, 2 skipped`，Ruff format/check、mypy（42 source files）和 `uv lock --check` 通过；Tauri fmt/Clippy/test（`33 passed, 1 ignored`）/check、Desktop typecheck/Jest（`48 suites / 199 tests`）/lint/format/static build、标准 Playwright（`15 passed`）、browser-mode Playwright（`4 passed`）与 compatibility（`6 passed`）通过。真实 reviewer 为 `1 passed`，真实 offline E2B permission + Project execution 为 `2 passed`；所有 test-owned E2B、database role/database 与 app-private temp data dir 均已清零。真实 Tauri WebView/MCP 证明 Ask revision 1、Ask→Auto→Ask、stale conflict、Auto complete restart persistence 与 disabled Full Access；详见 [Phase 4 checklist](../apps/desktop/tests/e2e/permission-profile-phase4-tauri-checklist.md)。Approval Card/user resume 仍未实现（Phase 6）；online generation/Full Access transition 仍未实现（Phase 5）；MCP/RFEM production execution 仍未实现。api-server 与 Phase 3 offline Workspace owner 未改变。
+
+2026-09-12 Phase 5 fresh evidence：Agent full pytest 为 `422 passed, 30 skipped`；显式 live offline/online E2B 与 permission gate 为 `3 passed`，独立 live reviewer 为 `1 passed`。隔离 PostgreSQL API 回归为 `111 passed, 2 skipped, 2 warnings`，Ruff format/check、mypy 与 `uv lock --check` 通过；Tauri fmt/Clippy/test（`33 passed, 1 ignored`）/check 通过。Desktop typecheck、Jest（`50 suites / 206 tests`）、全量 lint、production build、标准 Playwright（`16 passed`）、browser-mode Playwright（`5 passed`）和 approval compatibility（`6 passed`）通过。真实 Tauri WebView 已验证 Full warning/Cancel 零 mutation、确认后风险视觉、Workspace+HTTPS 在线 E2B、正常 eager-kill、同一 Project 的第二次 generation、restart persistence 与 Full→Ask；匿名验收记录见 [Phase 5 checklist](../apps/desktop/tests/e2e/permission-profile-phase5-tauri-checklist.md)。真实 busy transition 未强制（无 production-safe lease hook），由 deterministic integration tests 覆盖；完整 `pnpm run format:check` 仍只因未改动的 `apps/desktop/AGENTS.md` 失败，受影响源码/测试/清单均已单独通过 Prettier。Approval Card/user resume、MCP/RFEM production execution、host execution、installer 与 Windows production packaging 仍缺失；api-server ownership/schema 未改变。
 
 2026-09-09 Phase 1 fresh evidence：`alembic upgrade head/current` 在 operator-managed PostgreSQL 18 得到 `0002_project_unavailable (head)`；API unit `39 passed`、integration `10 passed`、full `49 passed`（两条第三方弃用 warning），Ruff、mypy（36 source files）和 `uv lock --check` 通过。Tauri `cargo fmt --check`、Clippy、`cargo test`（18 passed、1 ignored）和 `cargo check` 通过；显式 live smoke 使用 Tauri production launcher、临时 app-data、真实 PostgreSQL 和内部 intent client 为 `1 passed`，并在退出后未发现该测试拥有的 Python/Uvicorn child。`pnpm tauri build --no-bundle` 生成 `OpenDesign.exe`；Desktop typecheck、Jest（26 suites / 102 tests）、Prettier 与 browser E2E（1 passed）通过，普通 E2E 仍是 11 passed / 2 known failures（model selector duplicate text、missing user public resource）。全量 `pnpm run lint` 连续两分钟无输出后仅中断本轮任务进程，未取得可报告的 lint 结论。Agent Server focused 为 `254 passed`，full 为 `289 passed, 9 skipped`。这不证明 production PostgreSQL delivery、installer、真实 WebView picker、真实 model、snapshot/E2B run、全局 permission profile 或 Approval Card；Phase 2 仍需单独计划。
 

@@ -1,6 +1,6 @@
 # 测试
 
-最后核实：2026-09-11
+最后核实：2026-09-12
 
 OpenDesign 的测试按 runtime owner 分层。当前代码、配置和本次实际命令输出高于历史快照或计划。
 
@@ -55,6 +55,24 @@ Phase 3 deterministic integration 位于 `tests/integration/test_project_bound_r
 cd apps\backend\agent-server
 $env:RUN_E2B_LIVE_TESTS = "1"
 uv run python -m pytest -q -m live_e2b tests/live/test_e2b_project_execution.py
+Remove-Item Env:RUN_E2B_LIVE_TESTS
+```
+
+### Phase 5 online E2B generation（显式 opt-in）
+
+`tests/live/test_e2b_online_generation.py` 只有在 `RUN_E2B_LIVE_TESTS=1`、
+`RUN_E2B_ONLINE_LIVE_TESTS=1` 和调用进程中的 `E2B_API_KEY` 同时存在时才创建真实
+hosted resource。它分别验证 offline/online create-time posture、独立 generation、
+HTTPS reachability、精确 correlation ownership、online kill-confirm 与下一次运行的
+generation rotation；每个用例在 `finally` 中清理，只查询自己的 marker。默认收集不得
+创建资源；不要打印 key、账户信息、sandbox ID、raw path 或 Workspace 内容。
+
+```powershell
+cd apps\backend\agent-server
+$env:RUN_E2B_LIVE_TESTS = "1"
+$env:RUN_E2B_ONLINE_LIVE_TESTS = "1"
+uv run --frozen python -m pytest -q -m "live_e2b or live_e2b_online" tests/live/test_e2b_project_execution.py tests/live/test_e2b_permission_gate.py tests/live/test_e2b_online_generation.py
+Remove-Item Env:RUN_E2B_ONLINE_LIVE_TESTS
 Remove-Item Env:RUN_E2B_LIVE_TESTS
 ```
 
@@ -157,6 +175,14 @@ git diff --check
 - Tauri：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`（`33 passed, 1 ignored`）和 `cargo check` 通过。真实 debug Tauri 使用 test-only DB/data dir、真实 API/Agent child 与 localhost-only MCP bridge；Ask→Auto、restart persistence、Auto→Ask、stale revision conflict 和 disabled Full Access 已通过可见 WebView 验收，且 private test data/database/role 零残留。详见 [Phase 4 checklist](../../apps/desktop/tests/e2e/permission-profile-phase4-tauri-checklist.md)。
 - Desktop：typecheck、Jest（`48 suites / 199 tests`）、full lint/format/static build、standard Playwright（`15 passed`）、browser-mode Playwright（`4 passed`）和 approval compatibility（`6 passed`）通过。为维持 browser fail-closed 的产品契约，只有 `NEXT_PUBLIC_E2E=1` 的 deterministic fixture 使用 process-local in-memory permission profile；普通 browser development 不接入 profile control client。
 - 该验证仅证明 Phase 4 Ask/Auto 后端 gate 与 selector control path 已接通。Approval Card/user resume（Phase 6）、online generation/Full Access transition（Phase 5）和 MCP/RFEM production execution 仍未实现。
+
+## Phase 5 fresh verification（2026-09-12）
+
+- Agent Server：完整 suite 为 `422 passed, 30 skipped`；显式 live offline/online E2B 与 permission gate 为 `3 passed in 123.30s`，独立 live structured reviewer 为 `1 passed in 6.75s`。live test 使用一次性凭据开关和 test-owned resources，finally cleanup 后没有残留资源。
+- api-server：针对单独 disposable PostgreSQL test instance 的 full suite 为 `111 passed, 2 skipped, 2 warnings`；`ruff format --check src tests`、`ruff check src tests`、mypy 与 `uv lock --check` 通过，测试容器/数据库随后移除。
+- Tauri：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`（`33 passed, 1 ignored`）和 `cargo check` 通过。真实 debug WebView 另通过 [Phase 5 checklist](../../apps/desktop/tests/e2e/permission-profile-phase5-tauri-checklist.md) 记录 Full warning/Cancel 零 mutation、online E2B Workspace+HTTPS、eager-kill、同一 Project 的第二次 generation、restart persistence 与 Full→Ask。
+- Desktop：`pnpm run typecheck`、Jest（`50 suites / 206 tests`）、`pnpm run lint`、production build、标准 Playwright（`16 passed`）、browser-mode Playwright（`5 passed`）和 approval compatibility（`6 passed`）通过。受影响的源码、测试与 Phase 5 checklist 均通过 targeted Prettier；全量 `pnpm run format:check` 只因未改动的 `apps/desktop/AGENTS.md` 失败，未改写该说明文件。
+- Real Tauri 的 busy transition 未强制，因为验收 harness 没有 production-safe lease hook；deterministic integration tests 覆盖该边界。没有注入 production bypass，online generation 在 run 完成与退出 Full Access 后均由 lifecycle kill-confirm，最终 test-owned E2B/database/temp workspace/port/child/app-private residue 为零。Approval Card/user resume、MCP/RFEM production execution、Windows host execution 与 installer 仍未验证或未实现。
 
 ## Phase 2 fresh verification（2026-09-10）
 

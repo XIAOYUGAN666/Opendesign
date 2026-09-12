@@ -1,12 +1,12 @@
 # Agent Server 架构
 
-最后核实：2026-09-11
+最后核实：2026-09-12
 
 作用域：`apps/backend/agent-server`。本文只记录当前 Agent Server 的 LangGraph 实现；目标系统形态见仓库级 [目标架构](../../../../docs/architecture/target-architecture.md)。
 
 ## 责任与组装
 
-Agent Server 拥有 LangGraph graph、model run、Runtime Context、thread、checkpoint、middleware、tool selection、interrupt/resume，以及 Phase 3 offline E2B session/generation mapping 与显式 recovery orchestration。`langgraph.json` 从 `app/agent/agent.py:agent` 导出 graph；`app/agent/params/assembly.py` 是 `create_deep_agent(...)` 参数的唯一聚合入口。参数 package 按官方 extension point 组装 model、tools、system prompt、middleware、skills、memory、permissions、backend、context schema 和 subagents。
+Agent Server 拥有 LangGraph graph、model run、Runtime Context、thread、checkpoint、middleware、tool selection、interrupt/resume，以及 Phase 3–5 offline/online E2B session/generation mapping、profile transition 与显式 recovery orchestration。`langgraph.json` 从 `app/agent/agent.py:agent` 导出 graph；`app/agent/params/assembly.py` 是 `create_deep_agent(...)` 参数的唯一聚合入口。参数 package 按官方 extension point 组装 model、tools、system prompt、middleware、skills、memory、permissions、backend、context schema 和 subagents。
 
 Agent Server 不安装、启动或监管 MCP Provider，不拥有 Desktop UI 或 Provider process lifecycle。它通过标准 MCP config discovery 消费已校验的 loopback HTTP/SSE entry；Provider 的 tool schema 和外部软件 error 仍由 Provider 拥有。
 
@@ -14,7 +14,23 @@ Agent Server 不安装、启动或监管 MCP Provider，不拥有 Desktop UI 或
 
 [ADR 0012](../../../../docs/architecture/adr/0012-gate-model-tools-with-action-bound-permits.md) 规定 Phase 4 的 Agent Server owner：application-global profile、冻结的 admission ticket/effective run context、normalized action identity、reviewer terminal result、Thread grant、single-use permit 与 execution-attempt claim。profile 只位于 `("application", "permission-profile")/current`；run-scoped effective context、pending approval、evaluation、permit、grant 与 review attempt 只位于 Thread checkpoint；execution-attempt claim 只位于 Agent Server Store。api-server 继续拥有 snapshot、lease、ChangeSet 和 apply journal，Provider 继续拥有实际 tool schema 与外部 side effect。
 
-当前实现使每个 model-visible action 依次经过 normalization、hard deny、policy、human/automatic review、checkpointed permit 和 immediate execution gate；副作用会先写 execution-attempt claim。Tauri 只能以私有 control credential 代理三个固定 profile routes，Frontend 只能呈现同一 authority mirror；二者都不保存 profile、grant、permit 或 Store state。2026-09-11 的 full suite、real structured reviewer 与 offline E2B permission gate 已验证 Ask/Auto 的零/一次 dispatch 边界及 owner cleanup。`full_access` 在 Phase 4 仍不可 transition 或 Send；Approval Card/user resume、online generation 与 MCP/RFEM production execution 尚未实现。
+当前实现使每个 model-visible action 依次经过 normalization、hard deny、policy、human/automatic review、checkpointed permit 和 immediate execution gate；副作用会先写 execution-attempt claim。Tauri 只能以私有 control credential 代理固定 profile routes，Frontend 只能呈现同一 authority mirror；二者都不保存 profile、grant、permit 或 Store state。2026-09-12 的 full suite、real structured reviewer、offline+online E2B gate 与 real Tauri acceptance 已验证三档 profile、在线 generation rotation、eager-kill 与 Ask/Auto 的零/一次 dispatch 边界及 owner cleanup。
+
+## Phase 5 online generation 与 profile transition（已接通）
+
+`app/project_runtime/sandbox/` 将 `ask_user`/`auto_review` 映射为显式 offline
+generation，将 `full_access` 映射为显式 online generation。每次 create 先在 Agent
+Store 写入 schema-v2 reservation 与随机 correlation marker，再调用官方 E2B create；
+ambiguous create 只按精确 marker 分页发现，不扫描或接管无主资源。connect、is_running、
+kill 与 mapping 都校验 Project、binding、lease、generation、network mode 和 profile
+revision；online generation 在正常完成、异常、取消、unexpected interrupt、退出 Full
+Access 和 startup reconcile 后 kill-confirm，绝不进入 idle/approval retention。
+
+涉及网络姿态的 profile transition 由单进程 admission coordinator 先关门，拒绝 active
+ticket/unresolved lease，清理并确认全部不兼容 generation 后才提交新的 Store record。
+Store/远程状态不确定时保持旧 profile、进入 recovery-required 并阻止新 run；Tauri/Frontend
+只收到严格 transport snapshot，不获得 generation id、credential、raw path 或 control
+state。API server 的 Workspace/lease/ChangeSet ownership 与 MCP Provider discovery 边界不变。
 
 ## Runtime Context 与 model
 
@@ -66,8 +82,10 @@ $env:RUN_PERMISSION_REVIEWER_LIVE_TESTS = "1" # opt-in; requires a configured re
 uv run python -m pytest -q -m live_permission_reviewer tests/live/test_permission_reviewer.py
 Remove-Item Env:RUN_PERMISSION_REVIEWER_LIVE_TESTS
 $env:RUN_E2B_LIVE_TESTS = "1" # 仅在 E2B_API_KEY 已存在时；会产生 hosted compute 费用
-uv run python -m pytest -q -m live_e2b tests/live/test_e2b_project_execution.py
+$env:RUN_E2B_ONLINE_LIVE_TESTS = "1" # Phase 5 online generation；会产生 hosted compute 费用
+uv run python -m pytest -q -m "live_e2b or live_e2b_online" tests/live/test_e2b_project_execution.py tests/live/test_e2b_permission_gate.py tests/live/test_e2b_online_generation.py
+Remove-Item Env:RUN_E2B_ONLINE_LIVE_TESTS
 Remove-Item Env:RUN_E2B_LIVE_TESTS
 ```
 
-集成 persistence test 位于 `tests/integration/test_agent_server_persistence.py`。Phase 3 deterministic integration 另覆盖不同 Project 并发、同 Project race、冲突、取消/partial failure、Agent/API crash recovery、relink invalidation 与 credential/provider failure；live test 覆盖真实 offline E2B file/shell/network denial/secret absence/connect/kill/cleanup。Project binding、Auth、Desktop/Tauri 与人工 native picker 边界见仓库 [测试](../../../../docs/development/testing.md)。
+集成 persistence test 位于 `tests/integration/test_agent_server_persistence.py`。Phase 3 deterministic integration 另覆盖不同 Project 并发、同 Project race、冲突、取消/partial failure、Agent/API crash recovery、relink invalidation 与 credential/provider failure；Phase 5 deterministic/live tests 另覆盖 online creation、generation rotation、correlation discovery、profile transition/recovery 与 eager kill-confirm。Project binding、Auth、Desktop/Tauri、online E2B 与人工 native picker 边界见仓库 [测试](../../../../docs/development/testing.md)。Approval Card/user resume 仍属于 Phase 6，MCP/RFEM production execution 仍未接通。

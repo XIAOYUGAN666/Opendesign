@@ -964,3 +964,35 @@ Phase 6 may add only the Approval Card and authenticated user response/resume pr
   ESLint 均无输出挂起后被停止，不能作为 lint 通过证据；全量 format check 的初次失败
   还包含 Next 自动重写的 `apps/desktop/AGENTS.md`，已将本次前端文件单独确认通过
   Prettier，且未改写该说明文件。
+
+## Phase 5 execution outcome supplement（实机验收，2026-09-12）
+
+本补充同样只记录实测结果，不能把上方未勾选的计划要求视为已满足。
+
+- Task 12 live E2B tests 已在显式 opt-in 与现有环境凭证下执行；offline、online
+  generation 和 permission gate 共 `3 passed in 123.30s`。独立 reviewer live test
+  为 `1 passed in 6.75s`。测试资源由各测试的 finally 路径清理，未记录 credential、
+  sandbox id 或本地路径。
+- Task 14 的 api-server 回归在单独的临时 PostgreSQL 容器和临时测试数据库中执行：
+  `111 passed, 2 skipped, 2 warnings`；`ruff format --check`、`ruff check`、`mypy src`
+  与 `uv lock --check` 均通过。验证测试数据库数为零后已移除该容器。
+- Task 13 的真实 Tauri/WebView 验收已覆盖初始 Ask、Full 警告文字与 Cancel 零 mutation、
+  确认后的持久风险视觉状态、真实在线 E2B Workspace+HTTPS 成功路径、正常 eager-kill
+  确认、同一 Project 的第二次在线 generation、Full 跨完整 app restart 持久，以及 Full
+  返回 Ask。完整的非敏感 checklist 位于
+  `apps/desktop/tests/e2e/permission-profile-phase5-tauri-checklist.md`。
+- 真实 busy transition 未强制，因为没有 production-safe 的挂起 lease hook，仍由 deterministic
+  integration tests 覆盖。第二次隔离会话曾遇到原生 folder picker 自动化激活失败，随后改走
+  UI 的 managed Project 创建路径完成同一 Project 的连续两次在线运行；该选择器限制本身不再
+  阻塞 generation 证据。两个精确命名的临时 API-service 数据目录和两个 marked Workspace
+  均已删除，最终已知临时目录数、测试容器数与端口监听数均为零。
+- 运行 `pnpm` 所创建的第二个临时 PostgreSQL 容器未在 Ctrl+C 后自动退出，已在确认其为
+  本次精确命名的 test container 后手动移除；最终端口监听为零，marked Workspace 已由
+  fixture cleanup script 移除。
+- 修复了 Phase 5 权限选择器中 `react-hooks/set-state-in-effect` 的真实 lint 错误：warning
+  现在由 authority profile、revision-bound explicit override 与 presentation preference
+  派生，不在 effect 中同步 setState；先加入回归测试观察到旧实现失败，再以最小改动通过。
+  受影响 selector Jest 为 `4 passed`，全量 Desktop Jest 为 `50 suites / 206 tests`，
+  `pnpm run lint` 最终以 exit 0 完成（约 238 秒）。全量 `pnpm run format:check` 仍只因
+  未改动的 `apps/desktop/AGENTS.md` 失败；受影响源码、测试与 checklist 已单独通过
+  Prettier，未改写该说明文件。

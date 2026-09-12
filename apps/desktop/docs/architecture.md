@@ -1,6 +1,6 @@
 # Desktop 当前架构
 
-最后核实：2026-09-11
+最后核实：2026-09-12
 
 本文只记录 `apps/desktop` 当前代码、配置和可执行验证。跨 deployable unit 的职责见仓库 [架构总览](../../../docs/architecture/overview.md)，长期演进方向见 [目标架构](../../../docs/architecture/target-architecture.md)。
 
@@ -52,14 +52,16 @@ Tauri application setup 在每个 Desktop process lifetime 中先启动一次 `a
 | Next/React Frontend | 用户输入、页面组合、assistant-ui presentation、线程列表与安全 readiness/recovery submission      | model/tool/E2B 执行、LangGraph/Workspace 权威 state、Provider process                  |
 | Tauri Core          | window permission、开发态 Agent/API lifecycle、native picker、runtime reconcile、退出清理        | Provider lifecycle、Agent orchestration、checkpoint、tool schema、business transaction |
 | api-server          | Project/Workspace identity、snapshot、lease、ChangeSet、apply journal、本机 mutation、PostgreSQL | Tauri state、Agent thread/run/checkpoint、E2B lifecycle、Frontend composition          |
-| Agent Server        | graph/model run、thread/checkpoint、offline E2B session/mapping、显式 recovery、middleware       | 本机路径/mutation、Provider package/process lifecycle、Desktop UI                      |
+| Agent Server        | graph/model run、thread/checkpoint、offline/online E2B session/mapping、profile transition/recovery、middleware | 本机路径/mutation、Provider package/process lifecycle、Desktop UI                      |
 | MCP Provider        | 工程软件 API adapter、typed tool contract、validation、session、risk annotation、外部软件 error  | Agent orchestration、Desktop state、应用 lifecycle                                     |
 
-## Phase 4 profile control（确定性实现）
+## Phase 4–5 profile control（已接通）
 
 [ADR 0012](../../../docs/architecture/adr/0012-gate-model-tools-with-action-bound-permits.md) 规定且当前 deterministic suite 已覆盖：Tauri 持有一枚与 UI/runtime token 不同的 memory-only Agent control credential，并以固定 GET/PUT/reset request 无状态代理 application-global permission profile。Tauri 不缓存 profile、不持有 grant/permit、不访问 LangGraph Store，也不拥有 review 或 tool execution policy。WebView 只能得到安全 typed DTO/error。
 
-Frontend 在 `MyAssistantProvider` 下以一个 global authority mirror 向每个新建或活动 Thread 供应同一 profile record；`components/chat/permission-profile-selector.tsx` 是直接产品组件，`thread.aui.tsx` 保持 generic，`MyAssistant.tsx` 仍是唯一 runtime/provider owner。profile、revision、grant、action、sandbox identity 不进入 `runConfig` 或 localStorage。真实 Tauri WebView、真实 reviewer/E2B 与 Approval Card/user resume 仍未作为本段已验证能力声明。
+Frontend 在 `MyAssistantProvider` 下以一个 global authority mirror 向每个新建或活动 Thread 供应同一 profile record；`components/chat/permission-profile-selector.tsx` 是直接产品组件，`thread.aui.tsx` 保持 generic，`MyAssistant.tsx` 仍是唯一 runtime/provider owner。profile、revision、grant、action、sandbox identity 不进入 `runConfig` 或 localStorage。Full Access 先经过可取消、presentation-only warning，再显示持久高风险视觉；transition/recovery 状态保持真实旧 profile，发送在非 ready 时关闭。真实 Tauri WebView、真实 reviewer/E2B 与 deterministic gate 已验证 Phase 5；Approval Card/user resume 仍属于 Phase 6。
+
+`full_access` 的 online E2B generation、kill-confirm 和下一次运行的 generation rotation 由 Agent Server 所有；Tauri 只代理固定 typed control commands，Frontend 不读取或持有 sandbox id、credential、raw path 或 generation state。真实 WebView 验收覆盖 Workspace+HTTPS、同一 Project 的第二次 generation、restart persistence 和 Full→Ask；无 production-safe lease hook 时，busy transition 保留 deterministic integration evidence。
 
 跨单元只使用 runtime-validated Tauri IPC、LangGraph SDK/HTTP 和标准 MCP；Frontend 不保存远端消息/checkpoint 的第二权威副本。
 
@@ -87,7 +89,7 @@ Frontend 已通过 `lib/api-server/` 的 public principal 接入 Project catalog
 
 本 app lifetime 内的五类 token 只存在于相应内存/受控 child environment：API public token（Frontend Project API）、Tauri internal token（native folder intent）、API agent token（Agent → api-server sync）、Agent UI token（Frontend → Agent Thread/control）和 Agent runtime token（Tauri startup reconcile）。它们的值不进入日志、配置或文档；只有 API public 与 Agent UI token 可经受控 connection DTO 到达 WebView，raw workspace path 只在 Rust/API internal boundary 内流动。
 
-`use-project-execution-readiness.ts` 在 Project 与 immutable Thread metadata 一致后，通过认证 Agent control API 获取安全 readiness；只有 `ready` 才开放 Send，busy、conflict、cleanup/recovery required 或 E2B unavailable 都保留禁用或紧凑恢复动作。production client 不读取 Playwright fixture marker。Agent Server 在 run 内部负责 snapshot/offline E2B/ChangeSet，Frontend 不接收 canonical path、blob key、lease、sandbox ID 或 runtime credential。2026-09-11 的真实 Tauri WebView 已验证：一次人工 native picker 后可连续完成两次 Project 文件写回，Project footer 只在初始空 Thread 出现，已有对话不残留 warning、shadow 或 selector；完整证据见 `tests/e2e/project-execution-tauri-checklist.md`。
+`use-project-execution-readiness.ts` 在 Project 与 immutable Thread metadata 一致后，通过认证 Agent control API 获取安全 readiness；只有 `ready` 才开放 Send，busy、conflict、cleanup/recovery required 或 E2B unavailable 都保留禁用或紧凑恢复动作。production client 不读取 Playwright fixture marker。Agent Server 在 run 内部负责 snapshot/profile-bound offline 或 online E2B/ChangeSet，Frontend 不接收 canonical path、blob key、lease、sandbox ID 或 runtime credential。2026-09-11 的真实 Tauri WebView 已验证：一次人工 native picker 后可连续完成两次 Project 文件写回，Project footer 只在初始空 Thread 出现，已有对话不残留 warning、shadow 或 selector；Phase 5 online E2B 与 profile transition 见对应 checklist，完整证据见 `tests/e2e/project-execution-tauri-checklist.md`。
 
 ## assistant-ui 与产品区域
 
@@ -109,7 +111,7 @@ export function MyAssistant() {
 
 Jest 覆盖 Root Layout、nested layouts/pages、global/chat leaves、主题、lifecycle client/hook、Project catalog/selection/preflight、execution readiness/recovery、AppSidebar、RemoteThreadListAdapter 和 `MyAssistantProvider` 的单一 runtime composition；browser lifecycle tests 覆盖严格 loopback URL、`/ok`、assistant query、三秒超时、错误 responder、retry、Tauri 优先级与错误类别。Rust tests 覆盖 retry、并发 in-flight、API-then-Agent setup、runtime reconcile、token/path redaction、picker cancel 和退出清理。标准 Playwright 使用确定性 LangGraph fixture 验证 UI/thread 行为；browser-mode `project-execution.spec.ts` 以独立 api-server temporary database/data dir 和 Agent fixture 覆盖真实 HTTP snapshot/lease/ChangeSet/recovery wiring。Composer footer 的空/非空条件及最终产品写回另由 real Tauri checklist 验证。`apps/desktop/public/` 只作为可选静态资源目录，不属于当前 Phase 3 E2E 门禁。
 
-这些验证不证明通用 model 质量、真实 RFEM、完整 tool/approval UI、online generation 或 production installer；Phase 3 只接通固定离线、有界 Workspace execution。
+这些验证不证明通用 model 质量、真实 RFEM、完整 Approval Card/user resume、MCP/RFEM production tool UI 或 production installer；Phase 3 仍接通固定离线、有界 Workspace execution，Phase 5 Full Access 只接通 profile-bound online E2B generation。
 
 ## 任务计划浮窗
 

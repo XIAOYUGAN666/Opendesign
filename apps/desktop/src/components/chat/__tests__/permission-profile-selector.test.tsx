@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 
 import { PermissionProfileSelector } from "@/components/chat/permission-profile-selector";
+import { acknowledgeFullAccessWarning } from "@/lib/permissions/full-access-warning-preference";
 
 const ask = {
   profile: "ask_user" as const,
@@ -10,6 +11,16 @@ const ask = {
 };
 const askSnapshot = {
   record: ask,
+  transition: {
+    schemaVersion: 1 as const,
+    state: "ready" as const,
+    targetProfile: null,
+    errorCategory: null,
+  },
+};
+const full = { ...ask, profile: "full_access" as const };
+const fullSnapshot = {
+  record: full,
   transition: {
     schemaVersion: 1 as const,
     state: "ready" as const,
@@ -79,5 +90,27 @@ describe("PermissionProfileSelector", () => {
       />,
     );
     expect(screen.getByRole("status")).toHaveTextContent("权限设置暂时不可用");
+  });
+
+  test("rechecks the warning when an acknowledged Full Access preference is lost", () => {
+    acknowledgeFullAccessWarning();
+    const { rerender } = render(
+      <PermissionProfileSelector
+        state={{ phase: "ready", record: full, snapshot: fullSnapshot }}
+        onSelect={jest.fn()}
+      />,
+    );
+
+    expect(screen.queryByText("确认完全访问权限")).not.toBeInTheDocument();
+
+    window.localStorage.clear();
+    rerender(
+      <PermissionProfileSelector
+        state={{ phase: "ready", record: full, snapshot: fullSnapshot }}
+        onSelect={jest.fn()}
+      />,
+    );
+
+    expect(screen.getByText("确认完全访问权限")).toBeInTheDocument();
   });
 });

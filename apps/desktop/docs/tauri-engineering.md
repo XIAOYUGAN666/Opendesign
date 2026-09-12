@@ -2,11 +2,11 @@
 
 状态：已接受的目标工程规范；现有代码未满足的部分属于演进约束。
 
-最后复核：2026-09-11
+最后复核：2026-09-12
 
 ## 作用域与职责
 
-本文适用于 <code>apps/desktop/src-tauri/**</code>。Tauri Core 当前是 Windows local host，负责 window/local permission、开发态 Agent Server 与 Phase 1–3 api-server 的固定 start/readiness/port/process-tree/exit cleanup、Agent startup reconcile，以及 Rust-only native folder picker → API internal intent。当前不写 MCP config、不管理 Provider process，也不持有 Provider control token。
+本文适用于 <code>apps/desktop/src-tauri/**</code>。Tauri Core 当前是 Windows local host，负责 window/local permission、开发态 Agent Server 与 Phase 1–3 api-server 的固定 start/readiness/port/process-tree/exit cleanup、Agent startup reconcile，以及 Rust-only native folder picker → API internal intent。Phase 5 继续由 Agent Server 拥有 profile transition 与 online E2B generation；Tauri 只代理固定 typed control route，不写 MCP config、不管理 Provider process，也不持有 Provider control token。
 
 它不拥有 model reasoning、tool execution、Agent orchestration、business rule、LangGraph state 或 MCP tool schema。React 不得经 Tauri 获得 general shell/process execution。
 
@@ -115,7 +115,7 @@ static application config 只位于 tauri.conf.json、capabilities/、必要的 
 - `tests/minimal_ipc_surface.rs` 还锁定 bridge 的 crate 版本、localhost-only 配置、debug-only 注册、`withGlobalTauri` 和 capability permission。
 - unit/integration test 使用 port/fake adapter 或临时受控 child process，不要求真实 Agent Server、Provider 或 engineering software。
 - 当前测试不启动完整 Tauri mock runtime；关键 lifecycle/IPC DTO 由 Rust integration tests 验证，真实 WebView 启动另行 smoke。
-- process lifecycle test 必须清理自身 child process 和 temp resource。`API_SERVER_LIVE_SMOKE=1` 的 ignored test 还会启动真实 API child、执行 internal intent；运行后必须核对并删除该 opt-in test 创建的 short-lived intent，不能把测试记录留在 operator-managed formal database。Phase 3 real Tauri acceptance 必须使用隔离 database/data dir 与 marked OS temp Workspace，记录人工 native picker boundary、两次真实 offline E2B 写回及零残留；Rust/浏览器 fixture 不能替代。
+- process lifecycle test 必须清理自身 child process 和 temp resource。`API_SERVER_LIVE_SMOKE=1` 的 ignored test 还会启动真实 API child、执行 internal intent；运行后必须核对并删除该 opt-in test 创建的 short-lived intent，不能把测试记录留在 operator-managed formal database。Phase 3 real Tauri acceptance 必须使用隔离 database/data dir 与 marked OS temp Workspace，记录人工 native picker boundary、两次真实 offline E2B 写回及零残留；Phase 5 real Tauri acceptance 另外记录 Full warning/Cancel、online E2B Workspace+HTTPS、eager-kill、generation rotation、restart persistence 与 Full→Ask。Rust/浏览器 fixture 不能替代这些真实证据。
 
 ## 验证
 
@@ -136,7 +136,7 @@ cd apps\desktop\src-tauri
 cargo test --test minimal_ipc_surface mcp_bridge_is_localhost_only_and_debug_only -- --nocapture
 ```
 
-真实连接需在 `apps/desktop` 运行 `pnpm run tauri dev`，并让已配置的 `npx -y @hypothesi/tauri-mcp-server` 客户端探测该 debug app。2026-09-11 的 Phase 3 checklist 已用该路径验证真实 API/Agent/E2B、一次人工 native picker、两次本机写回和退出清理；bridge 仍只是 debug-only 自动化通道，不是 release capability。
+真实连接需在 `apps/desktop` 运行 `pnpm run tauri dev`，并让已配置的 `npx -y @hypothesi/tauri-mcp-server` 客户端探测该 debug app。2026-09-12 的 Phase 5 checklist 已用该路径验证真实 API/Agent、Full warning/Cancel、在线 E2B Workspace+HTTPS、eager-kill、同一 Project 的 generation rotation、restart persistence、Full→Ask 和退出清理；bridge 仍只是 debug-only 自动化通道，不是 release capability。
 
 从 Desktop 项目目录运行 `pnpm tauri build --no-bundle` 可同时验证静态导出和最终 binary 名称；当前应生成 `src-tauri/target/release/OpenDesign.exe`。它不替代实际 WebView 或 installer smoke。
 

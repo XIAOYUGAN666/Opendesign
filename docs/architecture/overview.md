@@ -1,6 +1,6 @@
 # 当前架构
 
-最后核实：2026-09-11
+最后核实：2026-09-12
 
 OpenDesign 是由 Desktop Host、api-server、Agent Server 与 MCP Providers 协作的本地多进程系统。本页只记录当前职责与通信边界；产品边界见 [产品](../product.md)，长期演进见 [目标架构](target-architecture.md)。
 
@@ -11,7 +11,7 @@ OpenDesign 是由 Desktop Host、api-server、Agent Server 与 MCP Providers 协
 | Next.js Desktop Frontend | 用户意图、App Router/UI composition、assistant-ui presentation、主题与安全 submission                                                                   | model/tool 执行、LangGraph state、Provider process、工程软件 state                                                |
 | Tauri Core               | Windows/webview permission、开发态 Agent/API child lifecycle、loopback readiness、runtime reconcile、退出清理、原生 folder picker → API internal intent | Provider lifecycle、MCP config、Agent orchestration、checkpoint、tool schema、business transaction、工程 workflow |
 | api-server               | Project/Workspace aggregate、snapshot、lease、ChangeSet、apply journal、本机 mutation、PostgreSQL transaction、私有路径/bytes                           | Agent thread/run/checkpoint、Tauri state、Provider/E2B lifecycle                                                  |
-| Agent Server             | LangGraph graph/run、thread/checkpoint、middleware、offline E2B orchestration、generation mapping、显式 recovery                                        | 本机路径/mutation、Provider package/process lifecycle、Desktop UI                                                 |
+| Agent Server             | LangGraph graph/run、thread/checkpoint、middleware、offline/online E2B orchestration、generation mapping、profile transition/recovery | 本机路径/mutation、Provider package/process lifecycle、Desktop UI                                                 |
 | MCP Provider             | 单个工程软件 API 的 typed tool contract、validation、session、risk annotation 与外部软件 error                                                          | Agent orchestration、业务数据、Desktop state、应用 lifecycle                                                      |
 
 跨单元只使用 runtime-validated Tauri IPC、LangGraph SDK/HTTP 与标准 MCP。禁止跨项目 import、私有文件通信、重复 schema 或复制权威 state。
@@ -38,7 +38,7 @@ Tauri native folder picker ── internal authenticated HTTP intent ──> api
 Frontend ── authenticated safe readiness/recovery HTTP ──> Agent Server control app
 Tauri ── memory-only runtime principal + fixed reconcile route ──> Agent Server
 Agent Server ── typed metadata/raw-byte HTTP ──> api-server Workspace sync
-Agent Server ── official AsyncE2BSandbox, offline /workspace ──> E2B
+Agent Server ── official AsyncE2BSandbox, profile-bound offline/online /workspace ──> E2B
 Agent Server ── standard MCP ──> Provider
 ```
 
@@ -61,10 +61,25 @@ E2B generation、同步 `/workspace` 并保存 exact mapping；Frontend 只按�
 开放 Send。完成、取消、异常或 conflict staging 后都 eager-kill exact generation；
 crash/restart 只 reconcile，不自动 resume、apply 或 replay。
 
+## Phase 5 permission 与 online generation
+
+Phase 5 在不改变 api-server、Tauri 或 Provider ownership 的前提下，接通三档
+application-global profile：`ask_user`/`auto_review` 只创建显式 offline E2B generation，
+`full_access` 只创建显式 online generation。Agent Server 在 create 前持久化 generation
+reservation 与非敏感 correlation marker；网络姿态变化先关闭 admission，检查 ticket、lease
+与 generation，完成 kill-confirm 后才提交 profile。online generation 在完成、异常、取消、
+unexpected interrupt、退出 Full Access 与 startup reconcile 后都 eager-kill，不能作为 idle
+或 approval generation 复用；cleanup ambiguity 保留旧 profile 并进入 recovery-required。
+
+Frontend/Tauri 只呈现严格 authority snapshot、transition/recovery 状态和 warning/risk visual，
+不持有 profile、permit、generation 或 credential。Full Access 仍经过 hard deny、normalization、
+action-bound permit、execution-attempt claim 与 Workspace scope；MCP/RFEM、Windows host、
+Approval Card/user resume 仍属于未实现的后续能力。
+
 ## 状态与错误边界
 
 - assistant-ui/React：message、composer、attachment 和 run presentation。
-- Agent Server/LangGraph：thread、run、checkpoint、Runtime Context、model call、tool registry、offline E2B session/generation mapping、interrupt/resume 与显式 Project recovery。
+- Agent Server/LangGraph：thread、run、checkpoint、Runtime Context、model call、tool registry、offline/online E2B session/generation mapping、profile admission/transition、interrupt/resume 与显式 Project recovery。
 - Tauri：开发态 Agent/API child process、readiness、port、原生 folder picker、启动期 runtime reconcile 与退出清理。
 - api-server：Project/Workspace identity、immutable snapshot、single-writer lease、staged ChangeSet、apply journal、本机 mutation、PostgreSQL state 与安全 API error。
 - Provider：工程软件 session、tool contract、adapter state 与真实软件 error。
@@ -80,8 +95,8 @@ Desktop 另有一个开发态调试例外：`tauri-plugin-mcp-bridge` 仅在 deb
 ## 已知缺口
 
 - Settings、Plugins 尚未实现；Frontend Project catalog、Project picker、preflight、relink 和 Project-thread sidebar projection 已实现并接入当前 Chat path。
-- Thread List 已接入 LangGraph thread API，并使用 `metadata.title` 持久化标题；归档/重命名 UI、前端恢复桥接、tool/approval UI 和真实 Artifact data/preview 尚未实现。
+- Thread List 已接入 LangGraph thread API，并使用 `metadata.title` 持久化标题；归档/重命名 UI、前端恢复桥接、Approval Card/user resume 与真实 Artifact data/preview 尚未实现。
 - production packaging、installer、update、真实 RFEM smoke 尚未验证；本轮真实 model 仅证明一个有界 Phase 3 文件任务，不构成通用模型质量证据。
-- Phase 3 offline Project read/write 与 Phase 4 application-global Ask/Auto permission profile 已接通并通过 real Tauri WebView、real reviewer 和 offline E2B gate 验收；Approval Card/user resume（Phase 6）、online generation/Full Access transition（Phase 5）、MCP/RFEM production execution 与后台 task worker 仍未实现。
+- Phase 3 offline Project read/write 与 Phase 4–5 application-global profile、permit gate、online generation rotation 已接通并通过 real Tauri WebView、real reviewer、offline+online E2B gate 验收；Approval Card/user resume（Phase 6）、MCP/RFEM production execution、Windows host execution 与后台 task worker 仍未实现。真实 busy transition 未在 WebView 强制，deterministic integration tests 覆盖该边界。
 
 详见 [当前状态](../status.md)、[Desktop 架构](../../apps/desktop/docs/architecture.md) 和 [目标架构](target-architecture.md)。

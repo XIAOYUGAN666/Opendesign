@@ -48,7 +48,10 @@ E2B 是 v1 唯一文件与 shell execution provider，并由 Agent Server 编排
 - [E2B live testing contract](../../development/testing.md#e2b-hosted-compatibility显式-opt-in)
 - [Current status](../../status.md)
 
-当前只有 opt-in compatibility tests；生产 Project/E2B composition 尚未实现。
+Phase 3 offline Project/E2B composition 与 Phase 5 profile-bound online generation rotation
+已通过 deterministic/live E2B 和真实 Tauri WebView 验收；online generation 仍只在
+`full_access` 下按 create-time posture 使用，并在完成、异常、退出与 reconcile 后
+kill-confirm，不构成通用 hosted web 或 Windows host execution。
 
 ## Status
 

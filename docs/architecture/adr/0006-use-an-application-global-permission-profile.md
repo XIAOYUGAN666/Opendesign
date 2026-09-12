@@ -47,7 +47,9 @@ permission profile 是 Agent Server-owned、application-global、跨重启持久
 - [Assistant-ui interrupt compatibility tests](../../../apps/desktop/tests/e2e/compatibility/langchain-interrupts.spec.ts)
 - [Current status](../../status.md)
 
-当前只验证了服务端 grant gate 与 assistant-ui resume transport；生产 profile、policy 和 Approval Card 尚未实现。
+Phase 5 已用 deterministic/live E2B、permission gate 与真实 Tauri WebView 验证三档 profile、
+online generation rotation、eager-kill 与 persistent risk visual；Approval Card/user resume
+仍尚未实现，详见 [当前状态](../../status.md) 与 [Phase 5 checklist](../../../apps/desktop/tests/e2e/permission-profile-phase5-tauri-checklist.md)。
 
 ## Status
 

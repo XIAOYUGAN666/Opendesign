@@ -2394,3 +2394,32 @@ private temp data 都已清理。完整可审计记录见
 
 本结果不实现或声称已接通 Approval Card/user resume（Phase 6）、online generation 或
 Full Access transition（Phase 5）、MCP/RFEM production execution、installer 或通用模型质量。
+
+## 31. Phase 5 实施结果（2026-09-12）
+
+Phase 5 在不改变 api-server Workspace/lease/ChangeSet 或 Provider ownership 的前提下，
+接通了 application-global `full_access`。`ask_user` 与 `auto_review` 继续创建显式
+offline E2B generation，`full_access` 只创建显式 online generation；每次 create 先写
+schema-v2 reservation 与非敏感 correlation marker。涉及网络姿态的 profile transition
+先关闭 admission、拒绝 active ticket/unresolved lease、执行精确 generation kill-confirm，
+成功后才提交新的 profile record；远程或 Store 不确定时保留旧 profile 并进入 recovery-required。
+online generation 在正常完成、异常、取消、unexpected interrupt、退出 Full Access 和
+startup reconcile 后均不保留，也不能作为 approval/idle generation 复用。
+
+Agent Server full suite 为 `422 passed, 30 skipped`；显式 live offline/online E2B 与
+permission gate 为 `3 passed in 123.30s`，独立 live reviewer 为 `1 passed in 6.75s`。
+disposable PostgreSQL API 回归为 `111 passed, 2 skipped, 2 warnings`，并通过 Ruff、mypy
+与 `uv lock --check`。Tauri fmt/Clippy/test（`33 passed, 1 ignored`）/check、Desktop
+typecheck/Jest（`50 suites / 206 tests`）/lint/build、standard Playwright（`16 passed`）、
+browser-mode Playwright（`5 passed`）和 approval compatibility（`6 passed`）通过。
+
+真实 Tauri WebView 验收观察到 Full warning 与 Cancel 零 mutation、确认后的持久风险视觉、
+Workspace+HTTPS online E2B、正常 eager-kill、同一 Project 的第二次 generation、完整 restart
+持久化和 Full→Ask；匿名清单见
+[Phase 5 checklist](../../../apps/desktop/tests/e2e/permission-profile-phase5-tauri-checklist.md)。
+busy transition 未在真实 UI 强制（没有 production-safe lease hook），由 deterministic
+integration tests 覆盖；没有注入 production bypass，所有 test-owned E2B、数据库、临时
+Workspace、端口、子进程与 app-private data 均已清理。全量 Desktop `format:check` 仍只因
+未改动的 `apps/desktop/AGENTS.md` 失败，受影响文件单独通过 Prettier。Approval Card/user
+resume（Phase 6）、MCP/RFEM production execution、Windows host execution 与 installer 仍不在
+本阶段。
