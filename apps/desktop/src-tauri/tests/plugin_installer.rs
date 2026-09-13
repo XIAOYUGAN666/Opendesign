@@ -191,3 +191,48 @@ fn recovery_discards_staging_without_activating_uncommitted_records() {
         "aborted"
     );
 }
+
+#[test]
+fn uninstall_can_retain_or_remove_the_connector_configuration() {
+    let root = tempfile::tempdir().unwrap();
+    let installer = Installer::open(root.path()).unwrap();
+    let (verified, archive) = fixtures::signed_archive();
+    let source = root.path().join("download.zip");
+    fs::write(&source, archive).unwrap();
+    let connector = format!("ci_{}", "f".repeat(32));
+    let record = installer
+        .install(
+            &source,
+            &verified,
+            &connector,
+            "si_fixture",
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+    installer
+        .update_record(&connector, |record| {
+            record.secret_revision = 2;
+            Ok(())
+        })
+        .unwrap();
+    let revision = installer.records().unwrap().revision;
+    installer.uninstall(&connector, revision, true).unwrap();
+    assert!(!installer.package_path(&record.release).unwrap().exists());
+    let retained = installer.records().unwrap();
+    assert_eq!(retained.installations.len(), 1);
+    assert_eq!(retained.installations[0].secret_revision, 2);
+
+    let restored = installer
+        .install(
+            &source,
+            &verified,
+            &connector,
+            "si_fixture",
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+    assert_eq!(restored.secret_revision, 2);
+    let revision = installer.records().unwrap().revision;
+    installer.uninstall(&connector, revision, false).unwrap();
+    assert!(installer.records().unwrap().installations.is_empty());
+}

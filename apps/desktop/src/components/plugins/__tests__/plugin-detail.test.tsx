@@ -55,4 +55,37 @@ describe("PluginDetail", () => {
     );
     expect(onRefresh).toHaveBeenCalledTimes(1);
   });
+
+  it("offers force stop only after graceful drain reports a busy connector", async () => {
+    const user = userEvent.setup();
+    const stop = jest
+      .fn()
+      .mockRejectedValueOnce({ category: "pluginBusy" })
+      .mockResolvedValueOnce(undefined);
+    const plugin = {
+      ...browserPluginCatalog[0],
+      connectorInstanceId: `ci_${"c".repeat(32)}`,
+      installationState: "installed" as const,
+      processState: "running" as const,
+      credentialConfigured: true,
+    };
+    render(
+      <PluginDetail
+        client={{ stop } as unknown as PluginHostClient}
+        nativeRuntime
+        onRefresh={jest.fn(async () => undefined)}
+        plugin={plugin}
+      />,
+    );
+
+    expect(
+      screen.queryByRole("button", { name: "强制停止" }),
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "停止" }));
+    expect(await screen.findByRole("button", { name: "强制停止" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "强制停止" }));
+    expect(stop).toHaveBeenLastCalledWith(
+      expect.objectContaining({ mode: "force" }),
+    );
+  });
 });

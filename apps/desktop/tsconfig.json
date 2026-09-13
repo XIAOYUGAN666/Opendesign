@@ -19,7 +19,8 @@
       }
     ],
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "plugin-host-client": ["./src/lib/plugins/client.ts"]
     },
     "types": ["node", "jest", "@testing-library/jest-dom"]
   },

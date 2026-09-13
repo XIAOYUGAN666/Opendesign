@@ -10,11 +10,9 @@ import type {
   PluginViewV1,
   SecretRequest,
   StopRequest,
+  UninstallRequest,
 } from "./generated/host-contract";
-import {
-  browserPluginCatalog,
-  createE2EPluginFixture,
-} from "./browser-fixture";
+import { browserPluginCatalog } from "./browser-fixture";
 
 const ajv = new Ajv2020({ allErrors: false, strict: true });
 ajv.addFormat("uuid", {
@@ -57,6 +55,7 @@ export type PluginHostClient = {
   start(request: ConnectorRequest): Promise<PluginViewV1>;
   stop(request: StopRequest): Promise<PluginViewV1>;
   reassignPort(request: ConnectorRequest): Promise<PluginViewV1>;
+  uninstall(request: UninstallRequest): Promise<PluginViewV1>;
   subscribe(listener: (hint: PluginLifecycleHint) => void): Promise<UnlistenFn>;
 };
 
@@ -64,7 +63,6 @@ type ClientOptions = {
   readonly invokeImpl?: typeof invoke;
   readonly listenImpl?: typeof listen;
   readonly isTauriRuntime?: () => boolean;
-  readonly e2eEnabled?: boolean;
 };
 
 function error(category: string): PluginClientError {
@@ -107,72 +105,12 @@ function requestId() {
   return globalThis.crypto.randomUUID();
 }
 
-function createE2EClient(): PluginHostClient {
-  let plugin = createE2EPluginFixture();
-  const update = (changes: Partial<PluginViewV1>) => {
-    plugin = { ...plugin, ...changes, revision: plugin.revision + 1 };
-    return plugin;
-  };
-  const expectRevision = (revision: number) => {
-    if (revision !== plugin.revision) throw error("revisionConflict");
-  };
-  return {
-    async list() {
-      return [plugin];
-    },
-    async get(packageId) {
-      if (packageId !== plugin.packageId) throw error("invalidContract");
-      return plugin;
-    },
-    async install(request) {
-      expectRevision(request.expectedRevision);
-      const operationId = request.requestId;
-      update({
-        installationState: "installed",
-        connectorInstanceId: `ci_${"e".repeat(32)}`,
-        operationId,
-      });
-      return { schemaVersion: 1, operationId, state: "completed", error: null };
-    },
-    async setSecret(request) {
-      expectRevision(request.expectedRevision);
-      if (request.value.length === 0) throw error("invalidContract");
-      return update({
-        credentialConfigured: true,
-        secretRevision: plugin.secretRevision + 1,
-      });
-    },
-    async deleteSecret(request) {
-      expectRevision(request.expectedRevision);
-      return update({ credentialConfigured: false });
-    },
-    async start(request) {
-      expectRevision(request.expectedRevision);
-      if (!plugin.credentialConfigured) throw error("missingSecret");
-      return update({ processState: "running", attachmentState: "attached" });
-    },
-    async stop(request) {
-      expectRevision(request.expectedRevision);
-      return update({ processState: "stopped", attachmentState: "detached" });
-    },
-    async reassignPort(request) {
-      expectRevision(request.expectedRevision);
-      return update({});
-    },
-    async subscribe() {
-      return () => undefined;
-    },
-  };
-}
-
 export function createPluginHostClient({
   invokeImpl = invoke,
   listenImpl = listen,
   isTauriRuntime = isTauri,
-  e2eEnabled = process.env.NEXT_PUBLIC_E2E === "1",
 }: ClientOptions = {}): PluginHostClient {
   if (!isTauriRuntime()) {
-    if (e2eEnabled) return createE2EClient();
     return {
       async list() {
         return browserPluginCatalog;
@@ -200,6 +138,9 @@ export function createPluginHostClient({
         throw error("nativeUnavailable");
       },
       async reassignPort() {
+        throw error("nativeUnavailable");
+      },
+      async uninstall() {
         throw error("nativeUnavailable");
       },
       async subscribe() {
@@ -242,6 +183,9 @@ export function createPluginHostClient({
     async reassignPort(request) {
       return parsePlugin(await call("reassign_plugin_port", { request }));
     },
+    async uninstall(request) {
+      return parsePlugin(await call("uninstall_plugin", { request }));
+    },
     async subscribe(listener) {
       return listenImpl<unknown>("plugin-lifecycle", (event) => {
         try {
@@ -255,5 +199,5 @@ export function createPluginHostClient({
 }
 
 export const newRequestId = requestId;
-export const isPluginNativeRuntime = () =>
-  isTauri() || process.env.NEXT_PUBLIC_E2E === "1";
+export const isPluginNativeRuntime = () => isTauri();
+export const pluginFixtureLabel: string | null = null;

@@ -80,6 +80,24 @@ fn canonical_metadata_is_stable_and_non_catalog_origins_are_refused() {
 }
 
 #[test]
+fn resolver_selects_the_highest_stable_compatible_release() {
+    use desktop_core::plugins::catalog::CatalogV1;
+
+    let (_, signed) = signed();
+    let catalog = CatalogV1 {
+        catalog_schema_version: 1,
+        releases: vec![signed],
+    };
+    let selected = catalog
+        .select_latest("dlubal-rfem", "6.14.0013.249")
+        .unwrap();
+    assert_eq!(selected.release.plugin_version.to_string(), "0.1.0");
+    assert!(catalog
+        .select_latest("dlubal-rfem", "6.14.0013.250")
+        .is_err());
+}
+
+#[test]
 fn production_publisher_key_verifies_the_python_signer_contract() {
     let release = SignedReleaseV1 {
         release: ReleaseManifestV1::decode(

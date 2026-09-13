@@ -26,6 +26,7 @@ describe("usePluginLifecycle", () => {
       start: jest.fn(),
       stop: jest.fn(),
       reassignPort: jest.fn(),
+      uninstall: jest.fn(),
       subscribe: jest.fn(async (listener) => {
         hint = () => listener({ revision: 2 });
         return () => undefined;

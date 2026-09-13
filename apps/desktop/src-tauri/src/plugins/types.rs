@@ -44,6 +44,10 @@ pub enum PluginError {
     ProviderStartFailed,
     #[error("providerExited")]
     ProviderExited,
+    #[error("portInUse")]
+    PortInUse,
+    #[error("pluginBusy")]
+    PluginBusy,
     #[error("agentUnavailable")]
     AgentUnavailable,
     #[error("attachmentRejected")]

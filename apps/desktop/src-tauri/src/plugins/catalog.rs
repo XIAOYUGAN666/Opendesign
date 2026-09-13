@@ -108,4 +108,35 @@ impl CatalogV1 {
             })
             .ok_or(PluginError::InvalidContract)
     }
+
+    pub fn select_latest(
+        &self,
+        package: &str,
+        exact_build: &str,
+    ) -> Result<&SignedReleaseV1, PluginError> {
+        self.releases
+            .iter()
+            .filter(|entry| {
+                entry.release.package_id == package
+                    && entry.release.plugin_version.pre.is_empty()
+                    && entry.release.plugin_version.build.is_empty()
+                    && entry
+                        .release
+                        .software
+                        .supported_builds
+                        .iter()
+                        .any(|build| build == exact_build)
+            })
+            .max_by(|left, right| {
+                left.release
+                    .plugin_version
+                    .cmp(&right.release.plugin_version)
+                    .then(
+                        left.release
+                            .release_sequence
+                            .cmp(&right.release.release_sequence),
+                    )
+            })
+            .ok_or(PluginError::InvalidContract)
+    }
 }

@@ -40,6 +40,14 @@ pub struct StopRequest {
     pub mode: StopMode,
 }
 #[derive(Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UninstallRequest {
+    pub request_id: Uuid,
+    pub connector_instance_id: String,
+    pub expected_revision: u64,
+    pub delete_configuration: bool,
+}
+#[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub enum StopMode {
     Graceful,
@@ -53,6 +61,7 @@ pub struct HostContractV1 {
     pub connector_request: ConnectorRequest,
     pub secret_request: SecretRequest,
     pub stop_request: StopRequest,
+    pub uninstall_request: UninstallRequest,
     pub plugin: PluginViewV1,
     pub operation: PluginOperationV1,
     pub lifecycle_hint: PluginLifecycleHintV1,
@@ -86,26 +95,33 @@ pub async fn get_plugin(
 pub async fn install_plugin(
     request: InstallRequest,
     state: tauri::State<'_, PluginManagerState>,
+    app: tauri::AppHandle,
 ) -> Result<PluginOperationV1, PluginError> {
     let _ = request.request_id;
-    state
-        .manager()?
+    let manager = state.manager()?;
+    let operation = manager
         .install(
             &request.package_id,
             &request.software_identity,
             request.expected_revision,
         )
-        .await
+        .await?;
+    emit(&app, &manager.get(&request.package_id)?);
+    Ok(operation)
 }
 #[tauri::command]
 pub async fn cancel_plugin_operation(
-    _operation_id: Uuid,
+    operation_id: Uuid,
+    state: tauri::State<'_, PluginManagerState>,
 ) -> Result<PluginOperationV1, PluginError> {
-    Err(PluginError::InvalidContract)
+    state.manager()?.cancel_operation(operation_id)
 }
 #[tauri::command]
-pub async fn get_plugin_operation(_operation_id: Uuid) -> Result<PluginOperationV1, PluginError> {
-    Err(PluginError::InvalidContract)
+pub async fn get_plugin_operation(
+    operation_id: Uuid,
+    state: tauri::State<'_, PluginManagerState>,
+) -> Result<PluginOperationV1, PluginError> {
+    state.manager()?.get_operation(operation_id)
 }
 #[tauri::command]
 pub async fn set_plugin_config(_request: ConnectorRequest) -> Result<PluginViewV1, PluginError> {
@@ -169,11 +185,15 @@ pub async fn stop_plugin(
     state: tauri::State<'_, PluginManagerState>,
     app: tauri::AppHandle,
 ) -> Result<PluginViewV1, PluginError> {
-    let _ = (request.request_id, request.mode);
+    let _ = request.request_id;
     connector(&request.connector_instance_id, request.expected_revision)?;
     let plugin = state
         .manager()?
-        .stop(&request.connector_instance_id, request.expected_revision)
+        .stop(
+            &request.connector_instance_id,
+            request.expected_revision,
+            matches!(request.mode, StopMode::Force),
+        )
         .await?;
     emit(&app, &plugin);
     Ok(plugin)
@@ -200,8 +220,23 @@ pub async fn activate_plugin_update(
     Err(PluginError::InvalidContract)
 }
 #[tauri::command]
-pub async fn uninstall_plugin(_request: ConnectorRequest) -> Result<PluginViewV1, PluginError> {
-    Err(PluginError::InvalidContract)
+pub async fn uninstall_plugin(
+    request: UninstallRequest,
+    state: tauri::State<'_, PluginManagerState>,
+    app: tauri::AppHandle,
+) -> Result<PluginViewV1, PluginError> {
+    let _ = request.request_id;
+    connector(&request.connector_instance_id, request.expected_revision)?;
+    let plugin = state
+        .manager()?
+        .uninstall(
+            &request.connector_instance_id,
+            request.expected_revision,
+            request.delete_configuration,
+        )
+        .await?;
+    emit(&app, &plugin);
+    Ok(plugin)
 }
 #[tauri::command]
 pub async fn export_plugin_diagnostics(

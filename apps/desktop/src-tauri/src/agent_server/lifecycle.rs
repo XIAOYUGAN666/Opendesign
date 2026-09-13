@@ -120,6 +120,27 @@ impl AgentServerLifecycleState {
             .ok_or_else(server_exited_error)
     }
 
+    pub(crate) async fn plugin_runtime_client(
+        &self,
+    ) -> Result<crate::plugins::agent_connection::AgentPluginClient, AgentServerPublicError> {
+        let runtime_token = self
+            .credentials
+            .as_ref()
+            .map_err(|category| AgentServerPublicError::for_category(*category))?
+            .runtime_token
+            .secret()
+            .to_string();
+        let snapshot = self.core.snapshot().await;
+        let AgentServerLifecycleSnapshot::Ready { connection } = snapshot else {
+            return Err(server_exited_error());
+        };
+        crate::plugins::agent_connection::AgentPluginClient::new(
+            &connection.agent_server_url,
+            runtime_token,
+        )
+        .map_err(|_| server_exited_error())
+    }
+
     pub(crate) async fn shutdown_for_exit(&self) -> Result<(), AgentServerInternalError> {
         self.core.shutdown_for_exit().await
     }

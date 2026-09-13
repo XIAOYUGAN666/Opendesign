@@ -11,7 +11,8 @@ import { usePluginLifecycle } from "@/hooks/use-plugin-lifecycle";
 import {
   createPluginHostClient,
   isPluginNativeRuntime,
-} from "@/lib/plugins/client";
+  pluginFixtureLabel,
+} from "plugin-host-client";
 
 export function PluginsPage() {
   const client = useMemo(() => createPluginHostClient(), []);
@@ -38,9 +39,12 @@ export function PluginsPage() {
             <RefreshCw aria-hidden="true" />
           </Button>
         </header>
-        {process.env.NEXT_PUBLIC_E2E === "1" ? (
-          <p className="rounded-md border border-dashed p-3 text-sm" role="note">
-            确定性浏览器夹具：不会执行原生安装、Credential Manager、MCP 或 RFEM 操作。
+        {pluginFixtureLabel ? (
+          <p
+            className="rounded-md border border-dashed p-3 text-sm"
+            role="note"
+          >
+            {pluginFixtureLabel}
           </p>
         ) : null}
         {state.phase === "loading" ? (

@@ -3,6 +3,17 @@
 import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { PluginConfiguration } from "@/components/plugins/plugin-configuration";
 import { PluginStatus } from "@/components/plugins/plugin-status";
 import { PluginToolsView } from "@/components/plugins/plugin-tools";
@@ -29,6 +40,7 @@ export function PluginDetail({
 }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string>();
+  const [forceStopAvailable, setForceStopAvailable] = useState(false);
   const [tools, setTools] = useState<PluginTools>();
   const connector = plugin.connectorInstanceId;
 
@@ -51,6 +63,7 @@ export function PluginDetail({
     setMessage(undefined);
     try {
       await run();
+      setForceStopAvailable(false);
       setMessage(success);
       await onRefresh();
     } catch (caught) {
@@ -59,6 +72,7 @@ export function PluginDetail({
           ? String((caught as { category: unknown }).category)
           : "unknown";
       setMessage(`操作未完成：${category}`);
+      setForceStopAvailable(category === "pluginBusy");
     } finally {
       setBusy(false);
     }
@@ -156,17 +170,33 @@ export function PluginDetail({
             安装
           </Button>
         ) : plugin.processState === "running" ? (
-          <Button
-            disabled={busy || !connector}
-            onClick={() =>
-              void action(
-                () => client.stop({ ...request(), mode: "graceful" }),
-                "已停止",
-              )
-            }
-          >
-            停止
-          </Button>
+          <>
+            <Button
+              disabled={busy || !connector}
+              onClick={() =>
+                void action(
+                  () => client.stop({ ...request(), mode: "graceful" }),
+                  "已停止",
+                )
+              }
+            >
+              停止
+            </Button>
+            {forceStopAvailable ? (
+              <Button
+                disabled={busy || !connector}
+                onClick={() =>
+                  void action(
+                    () => client.stop({ ...request(), mode: "force" }),
+                    "已强制停止；先前在途操作的结果可能未知",
+                  )
+                }
+                variant="destructive"
+              >
+                强制停止
+              </Button>
+            ) : null}
+          </>
         ) : (
           <Button
             disabled={busy || !connector || !plugin.credentialConfigured}
@@ -190,9 +220,60 @@ export function PluginDetail({
         >
           重新分配端口
         </Button>
-        <Button disabled variant="outline">
-          卸载
-        </Button>
+        <AlertDialog>
+          <AlertDialogTrigger
+            disabled={
+              busy ||
+              !nativeRuntime ||
+              !connector ||
+              plugin.processState === "running"
+            }
+            render={<Button variant="outline" />}
+          >
+            卸载
+          </AlertDialogTrigger>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>卸载 Dlubal RFEM 插件？</AlertDialogTitle>
+              <AlertDialogDescription>
+                默认保留已手动保存的配置，重新安装后可以继续使用。也可以同时删除配置和密钥。
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter className="sm:flex-wrap">
+              <AlertDialogCancel>取消</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() =>
+                  void action(
+                    () =>
+                      client.uninstall({
+                        ...request(),
+                        deleteConfiguration: false,
+                      }),
+                    "插件已卸载，配置已保留",
+                  )
+                }
+                variant="outline"
+              >
+                卸载并保留配置
+              </AlertDialogAction>
+              <AlertDialogAction
+                onClick={() =>
+                  void action(
+                    () =>
+                      client.uninstall({
+                        ...request(),
+                        deleteConfiguration: true,
+                      }),
+                    "插件和配置已删除",
+                  )
+                }
+                variant="destructive"
+              >
+                卸载并删除配置
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </section>
       {message ? (
         <p aria-live="polite" className="text-sm text-muted-foreground">

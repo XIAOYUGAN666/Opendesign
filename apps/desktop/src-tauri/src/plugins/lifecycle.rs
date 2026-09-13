@@ -332,6 +332,23 @@ impl ProviderLifecycle {
         }
     }
 
+    pub async fn is_running(&self, connector: &str) -> Result<bool, PluginError> {
+        let mut processes = self.processes.lock().await;
+        let Some(process) = processes.get_mut(connector) else {
+            return Ok(false);
+        };
+        if process
+            .child
+            .try_wait()
+            .map_err(|_| PluginError::ProviderExited)?
+            .is_none()
+        {
+            return Ok(true);
+        }
+        processes.remove(connector);
+        Ok(false)
+    }
+
     pub async fn shutdown(&self) {
         self.closed.store(true, Ordering::Release);
         let processes = std::mem::take(&mut *self.processes.lock().await);

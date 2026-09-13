@@ -10,13 +10,15 @@
     "operation": { "$ref": "#/$defs/PluginOperationV1" },
     "plugin": { "$ref": "#/$defs/PluginViewV1" },
     "secret_request": { "$ref": "#/$defs/SecretRequest" },
-    "stop_request": { "$ref": "#/$defs/StopRequest" }
+    "stop_request": { "$ref": "#/$defs/StopRequest" },
+    "uninstall_request": { "$ref": "#/$defs/UninstallRequest" }
   },
   "required": [
     "install_request",
     "connector_request",
     "secret_request",
     "stop_request",
+    "uninstall_request",
     "plugin",
     "operation",
     "lifecycle_hint"
@@ -81,6 +83,8 @@
         "hostAlreadyRunning",
         "providerStartFailed",
         "providerExited",
+        "portInUse",
+        "pluginBusy",
         "agentUnavailable",
         "attachmentRejected",
         "catalogUnavailable"
@@ -131,6 +135,11 @@
         "displayName": { "type": "string" },
         "error": {
           "anyOf": [{ "$ref": "#/$defs/PluginError" }, { "type": "null" }]
+        },
+        "generation": {
+          "type": ["integer", "null"],
+          "format": "uint64",
+          "minimum": 0
         },
         "installationState": { "type": "string" },
         "operationId": { "type": ["string", "null"] },
@@ -225,6 +234,26 @@
         "connectorInstanceId",
         "expectedRevision",
         "mode"
+      ]
+    },
+    "UninstallRequest": {
+      "type": "object",
+      "properties": {
+        "connectorInstanceId": { "type": "string" },
+        "deleteConfiguration": { "type": "boolean" },
+        "expectedRevision": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "requestId": { "type": "string", "format": "uuid" }
+      },
+      "additionalProperties": false,
+      "required": [
+        "requestId",
+        "connectorInstanceId",
+        "expectedRevision",
+        "deleteConfiguration"
       ]
     }
   }

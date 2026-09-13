@@ -3,7 +3,12 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 from app.agent.plugin_runtime.types import (
     DiagnosticResponseV1,
@@ -129,10 +134,15 @@ def build_openapi() -> dict:
 
 
 if __name__ == "__main__":
-    path = Path(__file__).resolve().parents[1] / "schema/plugin-runtime.openapi.json"
+    path = ROOT / "schema/plugin-runtime.openapi.json"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps(build_openapi(), ensure_ascii=False, indent=2, sort_keys=True)
-        + "\n",
-        encoding="utf-8",
+    rendered = (
+        json.dumps(build_openapi(), ensure_ascii=False, indent=2, sort_keys=True) + "\n"
     )
+    if sys.argv[1:] == ["--check"]:
+        if not path.exists() or path.read_text(encoding="utf-8") != rendered:
+            raise SystemExit("plugin runtime OpenAPI is out of date")
+    elif sys.argv[1:]:
+        raise SystemExit("usage: export_plugin_runtime_openapi.py [--check]")
+    else:
+        path.write_text(rendered, encoding="utf-8")

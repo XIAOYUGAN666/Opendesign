@@ -311,6 +311,41 @@ impl Installer {
             .join(&release.artifact_variant_id))
     }
 
+    pub fn uninstall(
+        &self,
+        connector_id: &str,
+        expected_revision: u64,
+        retain_record: bool,
+    ) -> Result<(), PluginError> {
+        let _guard = self
+            .mutation
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?;
+        let mut records = self.records()?;
+        if records.revision != expected_revision {
+            return Err(PluginError::RevisionConflict);
+        }
+        let index = records
+            .installations
+            .iter()
+            .position(|record| record.connector_instance_id == connector_id)
+            .ok_or(PluginError::InvalidContract)?;
+        let package = self.package_path(&records.installations[index].release)?;
+        if package.exists() {
+            no_reparse(&package)?;
+            let resolved = package.canonicalize().map_err(io_error)?;
+            if !resolved.starts_with(self.root.join("packages")) {
+                return Err(PluginError::UnsafeArchive);
+            }
+            fs::remove_dir_all(resolved).map_err(io_error)?;
+        }
+        if !retain_record {
+            records.installations.remove(index);
+        }
+        records.revision += 1;
+        self.save_records(&records)
+    }
+
     pub fn extract(
         &self,
         archive: &Path,

@@ -29,7 +29,7 @@ use plugins::{
     },
     manager::PluginManagerState,
 };
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 use workspace::pick_workspace_folder;
 
 fn start_servers_on_app_setup(app: &tauri::AppHandle) {
@@ -51,6 +51,22 @@ fn start_servers_on_app_setup(app: &tauri::AppHandle) {
         let agent_result = agent_server
             .start_on_app_setup(&app_handle, api_endpoint, api_agent_token)
             .await;
+        if agent_result.is_ok() {
+            if let (Ok(client), Ok(manager)) = (
+                agent_server.plugin_runtime_client().await,
+                app_handle.state::<PluginManagerState>().manager(),
+            ) {
+                let event_app = app_handle.clone();
+                manager
+                    .configure_agent(
+                        client,
+                        std::sync::Arc::new(move |hint| {
+                            let _ = event_app.emit("plugin-lifecycle", hint);
+                        }),
+                    )
+                    .await;
+            }
+        }
         if let Err(error) = agent_result.as_ref() {
             eprintln!("[agent-server][startup] {:?}", error.category);
         }

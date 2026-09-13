@@ -1,5 +1,9 @@
 const isProd = process.env.NODE_ENV === "production";
 const internalHost = process.env.TAURI_DEV_HOST || "localhost";
+const pluginHostClient =
+  process.env.NEXT_PUBLIC_E2E === "1"
+    ? "./src/lib/plugins/e2e-client.ts"
+    : "./src/lib/plugins/client.ts";
 
 /** @type {import("next").NextConfig} */
 const nextConfig = {
@@ -8,6 +12,11 @@ const nextConfig = {
     unoptimized: true,
   },
   assetPrefix: isProd ? undefined : `http://${internalHost}:3000`,
+  turbopack: {
+    resolveAlias: {
+      "plugin-host-client": pluginHostClient,
+    },
+  },
 };
 
 export default nextConfig;

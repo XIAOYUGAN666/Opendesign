@@ -34,10 +34,18 @@ def canonical_digest(value: Any) -> str:
 
 
 def normalize_tools(tools: list[Any]) -> list[dict[str, Any]]:
-    fields = ("name", "description", "inputSchema", "outputSchema", "annotations")
+    fields = (
+        "name",
+        "title",
+        "description",
+        "inputSchema",
+        "outputSchema",
+        "annotations",
+        "_meta",
+    )
     normalized = []
     for tool in tools:
-        value = tool.model_dump(by_alias=True, exclude_none=True)
+        value = tool.model_dump(mode="json", by_alias=True, exclude_none=True)
         normalized.append({key: value[key] for key in fields if key in value})
     if len({item["name"] for item in normalized}) != len(normalized):
         raise PluginRuntimeError("capabilityDrift")

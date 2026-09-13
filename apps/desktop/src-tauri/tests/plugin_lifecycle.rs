@@ -126,7 +126,15 @@ async fn real_provider_bootstrap_is_idempotent_and_stops_owned_process() {
     let second = lifecycle.start(launch.clone(), &secret).await.unwrap();
     assert_eq!(first, second);
     assert_eq!(first.port, port);
+    assert!(lifecycle
+        .is_running(&launch.connector_instance_id)
+        .await
+        .unwrap());
     lifecycle.stop(&launch.connector_instance_id).await.unwrap();
+    assert!(!lifecycle
+        .is_running(&launch.connector_instance_id)
+        .await
+        .unwrap());
     lifecycle.stop(&launch.connector_instance_id).await.unwrap();
 }
 

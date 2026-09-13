@@ -1,5 +1,6 @@
 import { browserPluginCatalog } from "@/lib/plugins/browser-fixture";
 import { createPluginHostClient } from "@/lib/plugins/client";
+import { createPluginHostClient as createE2EPluginHostClient } from "@/lib/plugins/e2e-client";
 
 describe("plugin Host client", () => {
   it("shows the immutable catalog in an ordinary browser and closes mutations", async () => {
@@ -52,5 +53,30 @@ describe("plugin Host client", () => {
       revision: 2,
       connectorInstanceId: "rfem-1",
     });
+  });
+
+  it("enables stateful mutation only in the explicit deterministic E2E fixture", async () => {
+    const client = createE2EPluginHostClient();
+    const initial = (await client.list())[0];
+    const operation = await client.install({
+      requestId: crypto.randomUUID(),
+      packageId: initial.packageId,
+      softwareIdentity: initial.detectedSoftware[0].safeIdentity,
+      expectedRevision: initial.revision,
+    });
+    expect(operation.state).toBe("completed");
+    const installed = await client.get(initial.packageId);
+    expect(installed.installationState).toBe("installed");
+
+    const configured = await client.setSecret({
+      requestId: crypto.randomUUID(),
+      connectorInstanceId: installed.connectorInstanceId!,
+      expectedRevision: installed.revision,
+      value: "test-owned-value",
+    });
+    expect(configured.credentialConfigured).toBe(true);
+    expect(JSON.stringify(await client.list())).not.toContain(
+      "test-owned-value",
+    );
   });
 });

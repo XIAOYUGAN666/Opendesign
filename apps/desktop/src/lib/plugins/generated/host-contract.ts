@@ -19,6 +19,8 @@ export type PluginError =
   | "hostAlreadyRunning"
   | "providerStartFailed"
   | "providerExited"
+  | "portInUse"
+  | "pluginBusy"
   | "agentUnavailable"
   | "attachmentRejected"
   | "catalogUnavailable";
@@ -37,6 +39,7 @@ export interface HostContractV1 {
   plugin: PluginViewV1;
   secret_request: SecretRequest;
   stop_request: StopRequest;
+  uninstall_request: UninstallRequest;
 }
 export interface ConnectorRequest {
   connectorInstanceId: string;
@@ -68,6 +71,7 @@ export interface PluginViewV1 {
   detectedSoftware: SoftwareIdentityV1[];
   displayName: string;
   error?: PluginError | null;
+  generation?: number | null;
   installationState: string;
   operationId?: string | null;
   packageId: string;
@@ -96,5 +100,11 @@ export interface StopRequest {
   connectorInstanceId: string;
   expectedRevision: number;
   mode: StopMode;
+  requestId: string;
+}
+export interface UninstallRequest {
+  connectorInstanceId: string;
+  deleteConfiguration: boolean;
+  expectedRevision: number;
   requestId: string;
 }
