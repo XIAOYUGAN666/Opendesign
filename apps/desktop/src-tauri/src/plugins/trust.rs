@@ -10,6 +10,12 @@ use super::{
     types::{valid_digest, PluginError, ReleaseManifestV1},
 };
 
+pub const PUBLISHER_V1_KEY_ID: &str = "publisher-v1";
+const PUBLISHER_V1_PUBLIC_KEY: [u8; 32] = [
+    0xcc, 0x4d, 0x65, 0xe3, 0x21, 0x41, 0xf8, 0xda, 0x8d, 0xae, 0x87, 0x7d, 0xdd, 0x85, 0x5e, 0x2e,
+    0xf2, 0x12, 0xde, 0x85, 0x9b, 0xc7, 0x83, 0x8e, 0x81, 0xe9, 0x5b, 0x0d, 0x83, 0xef, 0x3a, 0xc0,
+];
+
 pub fn canonical_bytes(value: &impl Serialize) -> Result<Vec<u8>, PluginError> {
     fn ordered(value: Value) -> Value {
         match value {
@@ -67,6 +73,10 @@ impl VerifiedRelease {
 }
 
 impl PublisherTrust {
+    pub fn production() -> Self {
+        Self::new([(PUBLISHER_V1_KEY_ID.to_string(), PUBLISHER_V1_PUBLIC_KEY)])
+    }
+
     pub fn new(keys: impl IntoIterator<Item = (String, [u8; 32])>) -> Self {
         Self {
             keys: keys.into_iter().collect(),

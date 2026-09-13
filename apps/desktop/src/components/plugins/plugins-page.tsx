@@ -38,6 +38,11 @@ export function PluginsPage() {
             <RefreshCw aria-hidden="true" />
           </Button>
         </header>
+        {process.env.NEXT_PUBLIC_E2E === "1" ? (
+          <p className="rounded-md border border-dashed p-3 text-sm" role="note">
+            确定性浏览器夹具：不会执行原生安装、Credential Manager、MCP 或 RFEM 操作。
+          </p>
+        ) : null}
         {state.phase === "loading" ? (
           <p role="status">正在读取插件目录…</p>
         ) : null}

@@ -41,7 +41,7 @@
 
 ## Planning Status
 
-**Execution checkpoint (2026-09-13): Tasks 1–19 complete; Task 20 has passed deterministic/live provider gates and the real Tauri file/recovery/publication/segmentation/deletion path. The remaining limits are a fake-IP-DNS-blocked real WebView URL smoke, the pre-existing Desktop Prettier baseline, and the separately authorized commit checkpoint.**
+**Execution checkpoint (2026-09-13): Tasks 1–20 are implemented and the real Tauri file/URL/recovery/publication/segmentation/deletion path has passed. The remaining limits are the pre-existing Desktop Prettier baseline and the separately authorized commit checkpoint.**
 The user authorized concurrent development of disjoint parts on the current branch,
 without subagents or worktrees. Task 1 architecture artifacts are present in HEAD;
 the execution baseline was `d13ea47e`; the Task 7 checkpoint observed concurrent HEAD
@@ -121,7 +121,8 @@ and the static `/knowledge` catalog/detail/intake/progress/retry/delete experien
 Rust format/test/Clippy, TypeScript, lint, affected-file Prettier, static build,
 focused Jest and deterministic knowledge Playwright gates pass. The full Desktop
 Prettier command remains blocked only by the pre-existing unmodified
-`apps/desktop/AGENTS.md`; no unrelated formatting rewrite was made.
+`apps/desktop/AGENTS.md` and `src/hooks/__tests__/use-api-server-lifecycle.test.tsx`;
+no unrelated formatting rewrite was made.
 
 Task 20 adds a fake-provider plus real disposable-PostgreSQL full-pipeline test and
 a stateful browser E2E. The current api-server full suite is `403 passed, 8 skipped`;
@@ -132,8 +133,13 @@ The only live skip is the optional 200-file vendor characterization outside the
 verified 20-file application cap. Both documentation gates, `git diff --check` and
 Graphify update pass. A real Tauri run verified native picker cancel/selection,
 cold-start recovery, publication, a 1001-page six-segment confirmation gate and
-verified deletion. The public-URL WebView leg remains blocked because the machine's
-Clash fake-IP DNS is correctly rejected by the URL-source SSRF boundary.
+verified deletion. A narrowly scoped Mihomo `fake-ip-filter` entry gave only the
+synthetic `httpbin.org` acceptance host real public DNS while an unrelated domain still
+resolved inside `198.18.0.0/15`; the SSRF boundary was not relaxed. The real WebView URL
+leg then exposed and fixed the missing CORS `Idempotency-Key` allowance plus MinerU's
+page-grouped structured web output. A fresh submission published at 100% with 2 blocks,
+3 chunks and 3 Qdrant points, followed by verified knowledge-base deletion and zero live
+points. The current disposable-PostgreSQL api-server suite is `407 passed, 8 skipped`.
 
 The following is the historical planning baseline, not a new instruction to stop
 the disjoint concurrent work the user has since authorized.
@@ -2236,7 +2242,7 @@ cargo clippy --all-targets --all-features -- -D warnings
 
 If the repository's current scripts differ after Task 1 reconciliation, use the commands owned by the then-current `docs/development/testing.md` and update this plan before execution rather than inventing aliases.
 
-- [ ] **Step 5: Perform the real Tauri/WebView acceptance smoke.**
+- [x] **Step 5: Perform the real Tauri/WebView acceptance smoke.**
 
 Start the actual desktop through the documented development command. Verify API lifecycle retry, sidebar navigation, native picker cancel and supported file, one public HTTPS URL, per-stage progress, image/table/formula coverage, >200-page segmentation confirmation, restart resume, publish, document delete and base delete. Inspect Qdrant dashboard/read-only queries, PostgreSQL and artifact manifests without exposing secrets or raw paths in the WebView. Record what was actually observed.
 

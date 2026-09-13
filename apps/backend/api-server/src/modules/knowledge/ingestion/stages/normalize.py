@@ -40,6 +40,13 @@ _KNOWN_TYPES = {
     "footnote",
     "caption",
 }
+_TYPE_ALIASES = {
+    "equation_interline": "equation",
+    "page_header": "header",
+    "page_footer": "footer",
+    "page_aside_text": "aside",
+    "page_footnote": "page_footnote",
+}
 
 
 class MinerUNormalizationError(RuntimeError):
@@ -270,15 +277,38 @@ class MinerUNormalizer:
         raw = copy.deepcopy(candidate.raw)
         normalized_source = {**candidate.enrichment, **raw}
         raw_type = str(normalized_source.get("type", "unknown")).casefold()
-        block_type = raw_type if raw_type in _KNOWN_TYPES else "unknown"
+        block_type = _TYPE_ALIASES.get(
+            raw_type, raw_type if raw_type in _KNOWN_TYPES else "unknown"
+        )
         text, text_format = _extract_text(normalized_source, raw_type)
+        structured = normalized_source.get("content")
         captions = _strings(
             normalized_source.get(
                 "caption",
                 normalized_source.get("table_caption", normalized_source.get("code_caption")),
             )
+        ) or _structured_named_strings(
+            structured,
+            (
+                "image_caption",
+                "table_caption",
+                "chart_caption",
+                "code_caption",
+                "algorithm_caption",
+            ),
         )
-        footnotes = _strings(normalized_source.get("footnote", normalized_source.get("footnotes")))
+        footnotes = _strings(
+            normalized_source.get("footnote", normalized_source.get("footnotes"))
+        ) or _structured_named_strings(
+            structured,
+            (
+                "image_footnote",
+                "table_footnote",
+                "chart_footnote",
+                "code_footnote",
+                "algorithm_footnote",
+            ),
+        )
         asset_refs = self._assets(normalized_source)
         if block_type == "image" and not asset_refs and self.source_image is not None:
             asset_refs = (self.source_image,)
@@ -316,8 +346,13 @@ class MinerUNormalizer:
 
     def _assets(self, raw: dict[str, object]) -> tuple[AssetReference, ...]:
         references: list[AssetReference] = []
-        for key in ("img_path", "image_path", "asset_path"):
-            value = raw.get(key)
+        paths = [raw.get(key) for key in ("img_path", "image_path", "asset_path")]
+        content = raw.get("content")
+        if isinstance(content, dict):
+            image_source = content.get("image_source")
+            if isinstance(image_source, dict):
+                paths.append(image_source.get("path"))
+        for value in paths:
             if isinstance(value, str) and value in self.assets:
                 references.append(self.assets[value])
         return tuple(dict.fromkeys(references))
@@ -363,20 +398,37 @@ def _strings(value: object) -> tuple[str, ...]:
     return ()
 
 
+def _structured_named_strings(value: object, keys: tuple[str, ...]) -> tuple[str, ...]:
+    if not isinstance(value, dict):
+        return ()
+    return tuple(
+        text
+        for key in keys
+        if key in value
+        if (text := _structured_content_text(value[key])) is not None
+    )
+
+
 def _extract_text(raw: dict[str, object], raw_type: str) -> tuple[str | None, TextFormat | None]:
     candidates: tuple[tuple[str, TextFormat], ...]
-    if raw_type in {"equation", "formula"}:
-        candidates = (("latex", TextFormat.LATEX), ("text", TextFormat.PLAIN))
+    if raw_type in {"equation", "equation_interline", "formula"}:
+        candidates = (
+            ("latex", TextFormat.LATEX),
+            ("content", TextFormat.LATEX),
+            ("text", TextFormat.PLAIN),
+        )
     elif raw_type in {"code", "algorithm"}:
         candidates = (
             ("code_body", TextFormat.CODE),
             ("code", TextFormat.CODE),
+            ("content", TextFormat.CODE),
             ("text", TextFormat.CODE),
         )
     elif raw_type == "table":
         candidates = (
             ("table_body", TextFormat.MARKDOWN),
             ("markdown", TextFormat.MARKDOWN),
+            ("content", TextFormat.HTML),
             ("html", TextFormat.HTML),
             ("text", TextFormat.PLAIN),
         )
@@ -393,7 +445,49 @@ def _extract_text(raw: dict[str, object], raw_type: str) -> tuple[str | None, Te
         value = raw.get(key)
         if isinstance(value, str) and value.strip():
             return value, text_format
+        if key == "content":
+            structured = _structured_content_text(value)
+            if structured is not None:
+                return structured, text_format
     return None, None
+
+
+def _structured_content_text(value: object) -> str | None:
+    if isinstance(value, str):
+        return value if value.strip() else None
+    if isinstance(value, list):
+        parts = tuple(
+            text for item in value if (text := _structured_content_text(item)) is not None
+        )
+        return "".join(parts) or None
+    if not isinstance(value, dict):
+        return None
+    for key in (
+        "title_content",
+        "paragraph_content",
+        "math_content",
+        "code_content",
+        "algorithm_content",
+        "page_header_content",
+        "page_footer_content",
+        "page_number_content",
+        "page_aside_text_content",
+        "page_footnote_content",
+        "item_content",
+    ):
+        if key in value:
+            return _structured_content_text(value[key])
+    if "list_items" in value and isinstance(value["list_items"], list):
+        items = tuple(
+            text
+            for item in value["list_items"]
+            if (text := _structured_content_text(item)) is not None
+        )
+        return "\n".join(items) or None
+    for key in ("html", "c", "content", "children"):
+        if key in value:
+            return _structured_content_text(value[key])
+    return None
 
 
 @overload

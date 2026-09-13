@@ -68,6 +68,7 @@ from src.modules.knowledge.ingestion.stages.normalize import (
     MinerUNormalizer,
     NormalizedBlock,
     SegmentRepresentation,
+    SourceFormat,
 )
 from src.modules.knowledge.ingestion.stages.parse import MinerUParseStage, MinerUStageError
 from src.modules.knowledge.ingestion.worker import KnowledgeWorker
@@ -509,6 +510,31 @@ class MinerUNormalizationInputs:
     assets: dict[str, AssetReference]
 
 
+def _content_list_blocks(
+    payload: object,
+    filename: str,
+) -> tuple[list[dict[str, object]], SourceFormat]:
+    if not isinstance(payload, list) or not payload:
+        raise TypeError("MinerU content list is invalid")
+    if all(isinstance(item, dict) for item in payload):
+        return list(payload), (
+            "content_list_v2" if "content_list_v2" in filename else "content_list"
+        )
+    if not all(isinstance(page, list) for page in payload):
+        raise TypeError("MinerU content list is invalid")
+    blocks: list[dict[str, object]] = []
+    for page_index, page in enumerate(payload):
+        if not all(isinstance(item, dict) for item in page):
+            raise TypeError("MinerU content list page is invalid")
+        for item in page:
+            block = dict(item)
+            block.setdefault("page_idx", page_index)
+            blocks.append(block)
+    if not blocks:
+        raise TypeError("MinerU content list is empty")
+    return blocks, "content_list_v2"
+
+
 class MinerUArtifactLoader:
     def __init__(
         self,
@@ -554,13 +580,7 @@ class MinerUArtifactLoader:
                 if not (filename.endswith("_content_list.json") or filename == "content_list.json"):
                     continue
                 payload = json.loads(self._read(ids, artifact))
-                if (
-                    not isinstance(payload, list)
-                    or not payload
-                    or not all(isinstance(item, dict) for item in payload)
-                ):
-                    raise TypeError("MinerU content list is invalid")
-                blocks = list(payload)
+                blocks, source_format = _content_list_blocks(payload, filename)
                 pages = {
                     page
                     for item in blocks
@@ -581,9 +601,7 @@ class MinerUArtifactLoader:
                 representations.append(
                     SegmentRepresentation(
                         segment_id=segment_id,
-                        source_format=(
-                            "content_list_v2" if "content_list_v2" in filename else "content_list"
-                        ),
+                        source_format=source_format,
                         source_file=str(PurePosixPath(*parts[3:])),
                         blocks=blocks,
                         page_map=page_map,

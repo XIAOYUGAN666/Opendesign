@@ -44,7 +44,7 @@
 | Desktop 插件管理                        | 部分实现       | `/plugins`、生成 Host/Agent 合同、Tauri installer/credential/detection/lifecycle tests、浏览器检查                | 签名目录尚无生产 release；安装/启动 fail closed，真实 Tauri WebView 安装流程尚未验收                                       |
 | Windows production packaging            | 部分实现       | frozen private CPython 构建/独立验证、SBOM/files/tool preview、manual protected workflow                          | 已验证 unsigned review artifact；publisher signature、双构建 CI、clean VM 与 GitHub Release 尚未实际执行                   |
 | Business API                            | 已实现并接通   | `apps/backend/api-server/`、Alembic `0005` head、PostgreSQL integration、API/Tauri smoke                          | 已覆盖 Project 与 Phase 3 Workspace sync；user/account/RBAC、Approval Card 仍缺失，permission profile 由 Agent Server 所有 |
-| Knowledge Desktop UI                    | 已实现并接通   | 静态 `/knowledge`、typed client/hooks、catalog/detail/intake/progress/delete UI、Jest/Playwright/real Tauri       | native picker、恢复、发布、分段确认与删除已实测；fake-IP DNS 阻止真实 WebView URL intake                                  |
+| Knowledge Desktop UI                    | 已实现并接通   | 静态 `/knowledge`、typed client/hooks、catalog/detail/intake/progress/delete UI、Jest/Playwright/real Tauri       | native picker、公开 URL、恢复、发布、分段确认与删除已实测                                                                  |
 | Knowledge ingestion pipeline            | 已实现并接通   | catalog/local+URL intake、MinerU、normalize/chunk、三 embedding、coverage publication、recovery/deletion          | fake-provider + 真实 PostgreSQL 全管线与 live provider suite 已通过；本机 fake-IP DNS 仍需 test-only CDN resolver          |
 | Knowledge Qdrant index                  | 已实现并接通   | 单一 `knowledge` schema、三 named vectors、tenant indexes/IDF、bounded upsert、verification/scoped delete          | Qdrant 1.19.1 live 合同通过；尚无 Agent-facing retrieval/query 产品路径                                                     |
 | Agent Knowledge retrieval               | 未实现         | 当前没有 api-server retrieval route 或 `knowledge-researcher`                                                    | Agent Server 仍不得直连 Qdrant；Hybrid RAG 与 Neo4j replacement 属后续阶段                                                  |
@@ -60,7 +60,7 @@ intake、可恢复 MinerU/normalize/chunk/三 embedding/Qdrant/coverage publicat
 raw path、完整 URL、token、artifact key 与 provider body 不进入 WebView contract。拖放仍按
 Task 2 NO-GO 保持禁用；Hybrid RAG、Agent retrieval route 和 `knowledge-researcher` 未实现。
 
-2026-09-13 fresh evidence：api-server full suite 为 `403 passed, 8 skipped`，Ruff、mypy
+2026-09-13 fresh evidence：api-server full suite 为 `407 passed, 8 skipped`，Ruff、mypy
 与 lock 通过；Desktop Jest 为 71 suites / 273 tests，TypeScript、全量 lint、受影响文件
 Prettier、static build 及 knowledge Playwright 通过；Rust format/test/Clippy 通过。fake-provider
 + disposable PostgreSQL 全管线 E2E 与真实 provider/store matrix 均通过，后者为
@@ -68,9 +68,11 @@ Prettier、static build 及 knowledge Playwright 通过；Rust format/test/Clipp
 characterization。本机 DNS 对 MinerU CDN 返回 fake-IP；API Server 可显式使用无凭据 loopback
 HTTP proxy，或使用刚经权威 DNS 核验的公网 CDN 地址，同时继续校验 official hostname/SNI/TLS。
 真实 Tauri 已验证 native picker 取消/选择、冷启动恢复、38 block/19 chunk/21 point 发布、1001 页
-PDF 的 6-segment 确认门、文档/待确认文档/知识库删除与 Qdrant 清零。公开 URL 仍因本机 Clash
-fake-IP DNS 被 SSRF gate 正确拒绝；全量 Desktop Prettier 还只因未改动的
-`apps/desktop/AGENTS.md` 失败，未改写该文件。
+PDF 的 6-segment 确认门、文档/待确认文档/知识库删除与 Qdrant 清零。公开 URL 使用只针对合成
+验收域名的 Mihomo fake-IP 例外通过，SSRF gate 未放宽；该链发布 2 block/3 chunk/3 point，并在
+删除后核对 live point count 为零。全量 Desktop Prettier 还只因未改动的
+`apps/desktop/AGENTS.md` 与 `src/hooks/__tests__/use-api-server-lifecycle.test.tsx`
+失败，未改写这些文件。
 
 ## Desktop 插件与 Dlubal RFEM 当前边界（部分实现）
 
@@ -88,8 +90,10 @@ Object 回收和 14 个窄 IPC command；应用退出顺序是 Provider → Agen
 预览和“请在桌面应用中使用”，不会模拟生产 native mutation。
 
 生产 catalog 当前有意保持空 release，安装与启动 fail closed。已构建并独立验证 unsigned
-review artifact，但发布者私钥不在仓库，签名 workflow 尚未执行；真实 Tauri 安装/升级/
-卸载、Agent attachment、用户手动密钥验证和 8 个真实 RFEM 业务动作均没有完成验收。
+review artifact；2026-09-13 已建立 repository-external `publisher-v1` 私钥、Rust 公钥信任根
+和 GitHub Environment secret，并通过 Python signer/Rust verifier 固定 payload 互操作测试。
+当前 GitHub 方案不支持 required-reviewer Environment protection，签名 workflow 尚未执行；
+真实 Tauri 安装/升级/卸载、Agent attachment、用户手动密钥验证和 8 个真实 RFEM 业务动作均没有完成验收。
 旧 `apps/backend/mcp-providers/dlubal-rfem` 因而仍只作为迁移清单保留，尚未删除。
 
 ## Phase 6 当前边界（部分实现）

@@ -19,3 +19,20 @@ export const browserPluginCatalog: readonly PluginViewV1[] = Object.freeze([
     error: null,
   }),
 ]);
+
+export function createE2EPluginFixture(): PluginViewV1 {
+  return {
+    ...browserPluginCatalog[0],
+    softwareState: "compatible",
+    detectedSoftware: [
+      {
+        architecture: "x86_64",
+        compatibility: "compatible",
+        displayName: "Dlubal RFEM 6 (deterministic fixture)",
+        exactBuild: "6.14.0013.249",
+        product: "RFEM",
+        safeIdentity: "si_eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      },
+    ],
+  };
+}

@@ -586,6 +586,60 @@ def test_mineru_artifact_loader_restores_content_list_and_verified_asset(tmp_pat
     assert restored.assets["assets/image.png"].relative_path == str(asset.relative_path)
 
 
+def test_mineru_artifact_loader_flattens_page_grouped_structured_content(tmp_path) -> None:
+    root = tmp_path / "knowledge"
+    store = ArtifactStore(root, max_source_bytes=4096)
+    ids = ArtifactIds(UUID(int=1), UUID(int=2), UUID(int=3))
+    content = store.write_immutable(
+        ids,
+        PurePosixPath("mineru/web-a/extracted/content_list.json"),
+        BytesIO(
+            json.dumps(
+                [
+                    [
+                        {
+                            "type": "title",
+                            "content": {"title_content": "Beam", "level": "1"},
+                        },
+                        {
+                            "type": "paragraph",
+                            "content": [{"c": "Verified content", "t": "text"}],
+                        },
+                    ]
+                ]
+            ).encode()
+        ),
+    )
+    checkpoint = IngestionCheckpoint(
+        stage=IngestionStage.ARTIFACTS_SAVED,
+        artifacts=(
+            CheckpointArtifact(
+                relative_path=str(content.relative_path),
+                size_bytes=content.size_bytes,
+                sha256=content.sha256,
+            ),
+        ),
+    )
+    job = PipelineJob(
+        UUID(int=4),
+        ids.knowledge_base_id,
+        ids.document_id,
+        ids.version_id,
+        IngestionStage.ARTIFACTS_SAVED,
+        1,
+        {},
+        source_kind=SourceKind.WEB_PAGE,
+    )
+
+    restored = MinerUArtifactLoader(store).load(job, checkpoint)
+
+    representation = restored.representations[0]
+    assert representation.source_format == "content_list_v2"
+    assert [block["page_idx"] for block in representation.blocks] == [0, 0]
+    assert representation.page_map == {0: 0}
+    assert representation.core_original_pages == frozenset({0})
+
+
 def test_mineru_artifact_loader_applies_segment_page_ownership(tmp_path) -> None:
     root = tmp_path / "knowledge"
     store = ArtifactStore(root, max_source_bytes=4096)

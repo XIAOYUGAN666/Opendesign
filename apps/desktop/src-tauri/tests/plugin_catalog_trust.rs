@@ -78,3 +78,27 @@ fn canonical_metadata_is_stable_and_non_catalog_origins_are_refused() {
     release.archive.url = "https://untrusted.example/plugin.zip".into();
     assert!(trust.verify(&release, 150, None).is_err());
 }
+
+#[test]
+fn production_publisher_key_verifies_the_python_signer_contract() {
+    let release = SignedReleaseV1 {
+        release: ReleaseManifestV1::decode(
+            &serde_json::to_vec(&fixtures::release()).unwrap(),
+        )
+        .unwrap(),
+        archive: ArchiveV1 {
+            url: "https://github.com/XIAOYUGAN666/Opendesign/releases/download/plugin-dlubal-rfem-v0.1.0/dlubal-rfem-0.1.0-windows-x86_64-rfem-6.14.0013.249-dlubal-api-2.14.13.zip".into(),
+            byte_length: 1167,
+            sha256: "sha256:81e110679b0c55aa210381b8b45bc2533fbe14b6ed6ab0f3dc36551de60d0ba9".into(),
+        },
+        publisher_key_id: "publisher-v1".into(),
+        not_before: 100,
+        expires_at: 4_102_444_800,
+        revoked: false,
+        signature: "d8d5eb74fdecfd5b2b8cfd57a48bdc7b404718f9fb9e2ebd47761054df028118dffe8e6cfbaf1288f153cfb2f1a99fc427712ef0239c7af61b622b0ec6107807".into(),
+    };
+
+    assert!(PublisherTrust::production()
+        .verify(&release, 150, None)
+        .is_ok());
+}

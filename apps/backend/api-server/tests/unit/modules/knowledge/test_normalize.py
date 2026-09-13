@@ -173,3 +173,95 @@ def test_content_list_code_body_and_caption_remain_searchable() -> None:
     assert blocks[0].text_format == "code"
     assert blocks[0].captions == ("Verification example",)
     assert blocks[1].parent_block_id == blocks[0].block_id
+
+
+def test_structured_webpage_title_and_paragraph_content_remain_searchable() -> None:
+    raw_blocks = [
+        {
+            "type": "title",
+            "content": {"title_content": "Herman Melville - Moby-Dick", "level": "1"},
+        },
+        {
+            "type": "paragraph",
+            "content": [{"c": "Availing himself of the mild summer-cool weather", "t": "text"}],
+        },
+    ]
+    source = SegmentRepresentation(
+        segment_id="web-page",
+        source_format="content_list",
+        source_file="content_list.json",
+        blocks=raw_blocks,
+        page_map={},
+        core_original_pages=frozenset(),
+    )
+
+    blocks = MinerUNormalizer(VERSION_ID, {}).normalize((source,)).blocks
+
+    assert [block.text for block in blocks] == [
+        "Herman Melville - Moby-Dick",
+        "Availing himself of the mild summer-cool weather",
+    ]
+    assert all(block.text_format == "plain" for block in blocks)
+    assert [block.raw_block for block in blocks] == raw_blocks
+
+
+def test_official_content_list_v2_fields_preserve_searchable_content_and_assets() -> None:
+    raw_blocks = [
+        {
+            "type": "equation_interline",
+            "content": {"math_content": "E = mc^2", "math_type": "latex"},
+        },
+        {"type": "code", "content": {"code_content": "assert beam.ok"}},
+        {"type": "algorithm", "content": {"algorithm_content": "return beam"}},
+        {
+            "type": "list",
+            "content": {
+                "list_items": [
+                    {"item_content": [{"type": "text", "content": "First"}]},
+                    {"item_content": [{"type": "text", "content": "Second"}]},
+                ]
+            },
+        },
+        {
+            "type": "page_footnote",
+            "content": {"page_footnote_content": [{"type": "text", "content": "Source note"}]},
+        },
+        {
+            "type": "image",
+            "content": {
+                "image_source": {"path": "assets/image.png"},
+                "image_caption": [{"type": "text", "content": "Beam diagram"}],
+            },
+        },
+        {
+            "type": "table",
+            "content": {
+                "html": "<table><tr><td>42</td></tr></table>",
+                "table_caption": [{"type": "text", "content": "Results"}],
+            },
+        },
+    ]
+    source = SegmentRepresentation(
+        segment_id="v2",
+        source_format="content_list_v2",
+        source_file="content_list_v2.json",
+        blocks=raw_blocks,
+        page_map={},
+        core_original_pages=frozenset(),
+    )
+
+    result = MinerUNormalizer(VERSION_ID, _assets()).normalize((source,))
+    parents = [block for block in result.blocks if block.source_format == "content_list_v2"]
+
+    assert [(block.type, block.text, block.text_format) for block in parents[:5]] == [
+        ("equation", "E = mc^2", "latex"),
+        ("code", "assert beam.ok", "code"),
+        ("algorithm", "return beam", "code"),
+        ("list", "First\nSecond", "plain"),
+        ("page_footnote", "Source note", "plain"),
+    ]
+    assert parents[5].asset_refs == (_assets()["assets/image.png"],)
+    assert parents[5].captions == ("Beam diagram",)
+    assert parents[6].text == "<table><tr><td>42</td></tr></table>"
+    assert parents[6].text_format == "html"
+    assert parents[6].captions == ("Results",)

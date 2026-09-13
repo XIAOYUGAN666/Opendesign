@@ -6,6 +6,7 @@ export default defineConfig({
     "approval-presentation.spec.ts",
     "browser-development.spec.ts",
     "permission-profile.spec.ts",
+    "plugin-management.spec.ts",
     "project-execution.spec.ts",
     "project-preflight.spec.ts",
   ],
