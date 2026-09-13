@@ -51,7 +51,7 @@ def build_mcp(envelope: StartupEnvelope) -> FastMCP:
             {
                 "version": __version__,
                 "products": {"rfem": {"installed": True, "running": running}},
-                "tools": names,
+                "tools": [*names, "health_check"],
                 "auth_required": True,
             },
             indent=2,

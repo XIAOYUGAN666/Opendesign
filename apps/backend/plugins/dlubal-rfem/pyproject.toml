@@ -37,6 +37,9 @@ packages = ["dlubal_rfem_mcp"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+markers = [
+    "live_rfem: opt-in test against a licensed local RFEM instance",
+]
 
 [tool.ruff]
 target-version = "py312"

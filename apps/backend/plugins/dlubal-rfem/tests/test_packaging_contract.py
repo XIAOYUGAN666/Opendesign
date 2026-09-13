@@ -60,8 +60,7 @@ def test_wheel_overlay_accepts_identical_bytes_and_rejects_drift(tmp_path: Path)
 def test_catalog_signing_uses_external_ed25519_key_and_exact_asset_name(tmp_path: Path):
     release = {"pluginVersion": "0.1.0"}
     artifact = tmp_path / (
-        "dlubal-rfem-0.1.0-"
-        "windows-x86_64-rfem-6.14.0013.249-dlubal-api-2.14.13.zip"
+        "dlubal-rfem-0.1.0-windows-x86_64-rfem-6.14.0013.249-dlubal-api-2.14.13.zip"
     )
     with zipfile.ZipFile(artifact, "w") as archive:
         archive.writestr("release.json", json.dumps(release))

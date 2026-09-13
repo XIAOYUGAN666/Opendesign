@@ -289,9 +289,10 @@ class ExecutionManager:
                         # on RFEM's side. A closed channel is not cancellation.
                         code = getattr(exc, "code", None)
                         try:
-                            uncertain = callable(code) and str(code()).split(".")[
-                                -1
-                            ] in {
+                            rpc_status = (
+                                str(code()).split(".")[-1] if callable(code) else None
+                            )
+                            uncertain = rpc_status in {
                                 "DEADLINE_EXCEEDED",
                                 "CANCELLED",
                                 "UNAVAILABLE",
@@ -301,10 +302,17 @@ class ExecutionManager:
                                 "RFEM exception status is unavailable", exc_info=True
                             )
                             uncertain = True
-                        state, error = (
-                            "unknown" if uncertain else "failed",
-                            str(exc)[:8192],
-                        )
+                            rpc_status = "UNAVAILABLE"
+                        state = "unknown" if uncertain else "failed"
+                        if rpc_status is not None:
+                            error = (
+                                "RFEM transport ended before completion could be confirmed. "
+                                "Inspect RFEM before retrying."
+                                if uncertain
+                                else "RFEM rejected the operation. Inspect RFEM validation messages."
+                            )
+                        else:
+                            error = str(exc)[:8192]
                     except BaseException:
                         logger.debug("RFEM worker interrupted", exc_info=True)
                         state, error = (

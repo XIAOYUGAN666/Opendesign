@@ -26,6 +26,9 @@ async def test_managed_discovery_has_all_eight_tools_without_connecting_rfem(
         tools = await client.list_tools()
         assert {tool.name for tool in tools} == TOOLS
         assert all(tool.description and tool.input_schema for tool in tools)
+        health = await client.call_tool("health_check", {})
+        body = json.loads(health.content[0].text)
+        assert set(body["tools"]) == TOOLS
 
 
 def test_logging_never_renders_secrets_arguments_paths_or_tracebacks():

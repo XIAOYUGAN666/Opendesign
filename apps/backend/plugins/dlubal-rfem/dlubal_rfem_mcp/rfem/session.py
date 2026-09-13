@@ -55,11 +55,20 @@ class RFEMSession:
                     time.sleep(0.5)
             if app is None:
                 raise RuntimeError("rfemUnavailable")
-            if (
-                self._expected_build is not None
-                and str(app.get_application_info().version) != self._expected_build
-            ):
-                raise ValueError("unsupportedSoftwareVersion")
+            if self._expected_build is not None:
+                # Dlubal exposes the public product version separately from the
+                # exact build.  For example, version is ``6.14.0013`` while
+                # full_version starts with ``6.14.0013.249.`` and then carries
+                # the source revision.  Host compatibility is pinned to those
+                # first four full-version components.
+                full_version = str(
+                    getattr(app.get_application_info(), "full_version", "") or ""
+                )
+                if not (
+                    full_version == self._expected_build
+                    or full_version.startswith(self._expected_build + ".")
+                ):
+                    raise ValueError("unsupportedSoftwareVersion")
             yield app
         finally:
             try:

@@ -132,6 +132,30 @@ def test_failure_retains_output_and_completed_model_identity(tmp_path):
     assert manager.status(result["execution_id"])["model_guid"] == model_a
 
 
+@pytest.mark.parametrize("status", ["UNKNOWN", "INVALID_ARGUMENT"])
+def test_grpc_failure_never_exposes_raw_debug_details(tmp_path, status):
+    manager = ExecutionManager(tmp_path / "state.db")
+
+    class RpcFailure(Exception):
+        def code(self):
+            return f"StatusCode.{status}"
+
+        def __str__(self):
+            return "customer/model.rf6 api_key=secret raw grpc debug"
+
+    result = manager.submit(
+        str(uuid4()), "chat", "code", lambda *_: (_ for _ in ()).throw(RpcFailure())
+    )
+
+    assert result["state"] == "failed"
+    assert (
+        result["error"]
+        == "RFEM rejected the operation. Inspect RFEM validation messages."
+    )
+    assert "secret" not in result["error"]
+    assert ".rf6" not in result["error"]
+
+
 def test_capture_is_local_and_bounded(capsys):
     original = sys.stdout
     capture = Capture()
