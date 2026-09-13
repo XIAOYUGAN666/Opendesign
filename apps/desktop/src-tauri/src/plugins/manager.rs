@@ -113,6 +113,9 @@ struct RuntimeState {
 
 impl PluginManager {
     pub fn open(root: &Path) -> Result<Self, PluginError> {
+        if !root.is_absolute() {
+            return Err(PluginError::StorageUnavailable);
+        }
         let installer = Arc::new(Installer::open(root)?);
         installer.recover()?;
         let salt = load_salt(root)?;
@@ -122,9 +125,11 @@ impl PluginManager {
         #[cfg(not(windows))]
         return Err(PluginError::SecretStoreUnavailable);
         Ok(Self {
-            root: root
-                .canonicalize()
-                .map_err(|_| PluginError::StorageUnavailable)?,
+            // Keep the shell-visible app-data path for child process arguments. On packaged
+            // Windows applications canonicalization may expose a protected WpSystem backing
+            // path that exists to the host but cannot be used by CreateProcess or Python.
+            // Installer owns canonical paths for containment and integrity checks.
+            root: root.to_path_buf(),
             secrets: SecretService::new(installer.clone(), store),
             installer,
             catalog,
@@ -405,9 +410,15 @@ impl PluginManager {
                         .contains(&item.exact_build)
             })
             .ok_or(PluginError::InvalidContract)?;
-        let directory = self.installer.package_path(&record.release)?;
+        let verified_directory = self.installer.package_path(&record.release)?;
         self.installer
-            .verify_directory(&directory, &record.release)?;
+            .verify_directory(&verified_directory, &record.release)?;
+        let directory = self
+            .root
+            .join("packages")
+            .join(&record.release.package_id)
+            .join(record.release.plugin_version.to_string())
+            .join(&record.release.artifact_variant_id);
         if std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, record.preferred_port))
             .is_err()
         {
@@ -900,5 +911,18 @@ impl PluginManagerState {
             .map_err(|_| PluginError::StorageUnavailable)?
             .clone()
             .ok_or(PluginError::StorageUnavailable)
+    }
+}
+
+#[cfg(test)]
+mod path_tests {
+    use super::PluginManager;
+
+    #[test]
+    fn manager_preserves_the_shell_visible_operational_root() {
+        let root = tempfile::tempdir().expect("temporary plugin root");
+        let manager = PluginManager::open(root.path()).expect("plugin manager");
+
+        assert_eq!(manager.root, root.path());
     }
 }

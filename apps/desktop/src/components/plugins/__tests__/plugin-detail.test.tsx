@@ -82,7 +82,9 @@ describe("PluginDetail", () => {
       screen.queryByRole("button", { name: "强制停止" }),
     ).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "停止" }));
-    expect(await screen.findByRole("button", { name: "强制停止" })).toBeVisible();
+    expect(
+      await screen.findByRole("button", { name: "强制停止" }),
+    ).toBeVisible();
     await user.click(screen.getByRole("button", { name: "强制停止" }));
     expect(stop).toHaveBeenLastCalledWith(
       expect.objectContaining({ mode: "force" }),

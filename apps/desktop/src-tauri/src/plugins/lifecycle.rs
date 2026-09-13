@@ -162,7 +162,7 @@ impl ProviderProcess {
                 value: secret.expose_str(),
             },
             data: Data {
-                execution_database: launch.execution_database.to_string_lossy().into_owned(),
+                execution_database: provider_path(&launch.execution_database)?,
             },
             software: Software {
                 safe_identity: &launch.software_identity,
@@ -251,6 +251,29 @@ impl ProviderProcess {
     }
 }
 
+fn provider_path(path: &std::path::Path) -> Result<String, PluginError> {
+    let encoded = path.to_str().ok_or(PluginError::InvalidContract)?;
+    #[cfg(windows)]
+    {
+        let encoded = encoded.strip_prefix(r"\\?\").unwrap_or(encoded);
+        if encoded.len() < 3
+            || encoded.as_bytes().get(1) != Some(&b':')
+            || !matches!(encoded.as_bytes().get(2), Some(b'\\' | b'/'))
+            || encoded.chars().any(char::is_control)
+        {
+            return Err(PluginError::InvalidContract);
+        }
+        Ok(encoded.to_owned())
+    }
+    #[cfg(not(windows))]
+    {
+        if !path.is_absolute() || encoded.chars().any(char::is_control) {
+            return Err(PluginError::InvalidContract);
+        }
+        Ok(encoded.to_owned())
+    }
+}
+
 fn validate_launch(value: &ProviderLaunch) -> Result<(), PluginError> {
     if !valid_connector_id(&value.connector_instance_id)
         || value.generation == 0
@@ -279,6 +302,7 @@ fn validate_launch(value: &ProviderLaunch) -> Result<(), PluginError> {
         if !path.is_absolute() {
             return Err(PluginError::InvalidContract);
         }
+        provider_path(path)?;
     }
     Ok(())
 }
@@ -355,5 +379,20 @@ impl ProviderLifecycle {
         for (_, process) in processes {
             let _ = process.stop(Duration::from_secs(5)).await;
         }
+    }
+}
+
+#[cfg(test)]
+mod provider_path_tests {
+    use std::path::Path;
+
+    use super::provider_path;
+
+    #[test]
+    fn strips_windows_verbatim_prefix_from_provider_data_path() {
+        assert_eq!(
+            provider_path(Path::new(r"\\?\C:\plugin-data\executions.sqlite3")).unwrap(),
+            r"C:\plugin-data\executions.sqlite3"
+        );
     }
 }

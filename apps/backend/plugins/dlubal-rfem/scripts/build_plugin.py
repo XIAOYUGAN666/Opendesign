@@ -126,7 +126,9 @@ def extract_verified_zip(
                     raise ValueError("invalidWheelLayout")
                 relative = PurePosixPath(*parts[2:])
             if relative.suffix.lower() in {".exe", ".com", ".bat", ".cmd", ".ps1"} and (
-                wheel or relative.as_posix() not in {"python.exe", "runtime/python/python.exe"}
+                wheel
+                or relative.as_posix()
+                not in {"python.exe", "runtime/python/python.exe"}
             ):
                 continue
             if "__pycache__" in relative.parts or relative.suffix == ".pyc":

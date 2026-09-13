@@ -14,7 +14,7 @@ on:
         type: boolean
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build-sign-verify:
@@ -74,6 +74,7 @@ jobs:
       - name: Publish exact release after explicit dispatch authorization
         if: ${{ inputs.publish && inputs.compatibility_evidence != '' }}
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.PLUGIN_RELEASE_TOKEN }}
         run: |
-          gh release create plugin-dlubal-rfem-v0.1.0 $env:RFEM_PLUGIN_ARTIFACT $env:RUNNER_TEMP/catalog.v1.json --title 'Dlubal RFEM plugin v0.1.0' --notes "Compatibility evidence: ${{ inputs.compatibility_evidence }}"
+          if ([string]::IsNullOrWhiteSpace($env:GH_TOKEN)) { throw 'missingReleaseToken' }
+          gh release create plugin-dlubal-rfem-v0.1.0 $env:RFEM_PLUGIN_ARTIFACT $env:RUNNER_TEMP/catalog.v1.json --repo XIAOYUGAN666/opendesign-plugin-releases --title 'Dlubal RFEM plugin v0.1.0' --notes "Compatibility evidence: ${{ inputs.compatibility_evidence }}"

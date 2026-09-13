@@ -53,7 +53,7 @@ impl SignedReleaseV1 {
     pub fn expected_asset_url(&self) -> String {
         let version = &self.release.plugin_version;
         let variant = &self.release.artifact_variant_id;
-        format!("https://github.com/XIAOYUGAN666/Opendesign/releases/download/plugin-dlubal-rfem-v{version}/dlubal-rfem-{version}-{variant}.zip")
+        format!("https://github.com/XIAOYUGAN666/opendesign-plugin-releases/releases/download/plugin-dlubal-rfem-v{version}/dlubal-rfem-{version}-{variant}.zip")
     }
 }
 

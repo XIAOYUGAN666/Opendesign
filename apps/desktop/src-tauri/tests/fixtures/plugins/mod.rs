@@ -68,7 +68,7 @@ pub fn signed_archive() -> (desktop_core::plugins::trust::VerifiedRelease, Vec<u
     let key = SigningKey::from_bytes(&[9; 32]);
     let trust = PublisherTrust::new([("fixture".into(), key.verifying_key().to_bytes())]);
     let mut signed = SignedReleaseV1 { release: manifest, archive: ArchiveV1 {
-        url: "https://github.com/XIAOYUGAN666/Opendesign/releases/download/plugin-dlubal-rfem-v0.1.0/dlubal-rfem-0.1.0-windows-x86_64-rfem-6.14.0013.249-dlubal-api-2.14.13.zip".into(),
+        url: "https://github.com/XIAOYUGAN666/opendesign-plugin-releases/releases/download/plugin-dlubal-rfem-v0.1.0/dlubal-rfem-0.1.0-windows-x86_64-rfem-6.14.0013.249-dlubal-api-2.14.13.zip".into(),
         byte_length: archive.len() as u64, sha256: sha256(&archive),
     }, publisher_key_id: "fixture".into(), not_before: 1, expires_at: 9999, revoked: false, signature: String::new() };
     signed.signature = key

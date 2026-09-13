@@ -25,7 +25,7 @@ def sign(
     signed = {
         "release": release,
         "archive": {
-            "url": "https://github.com/XIAOYUGAN666/Opendesign/releases/download/"
+            "url": "https://github.com/XIAOYUGAN666/opendesign-plugin-releases/releases/download/"
             f"plugin-dlubal-rfem-v{release['pluginVersion']}/{artifact.name}",
             "byteLength": len(archive_bytes),
             "sha256": "sha256:" + hashlib.sha256(archive_bytes).hexdigest(),
