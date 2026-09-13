@@ -2,6 +2,7 @@
 name = "desktop"
 version = "0.1.0"
 edition = "2021"
+default-run = "desktop"
 
 [lib]
 name = "desktop_core"
@@ -13,7 +14,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 ed25519-dalek = "=3.0.0"
 fs4 = "=1.1.0"
-schemars = "=1.2.2"
+schemars = { version = "=1.2.2", features = ["uuid1"] }
 semver = { version = "=1.0.28", features = ["serde"] }
 sha2 = "=0.11.0"
 uuid = { version = "=1.26.1", features = ["v4", "serde"] }
@@ -44,4 +45,5 @@ windows-sys = { version = "0.61", features = [
   "Win32_Security_Cryptography_Sip",
   "Win32_System_JobObjects",
   "Win32_System_Threading",
+  "Win32_System_Diagnostics_ToolHelp",
 ] }

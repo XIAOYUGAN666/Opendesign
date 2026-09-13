@@ -1,6 +1,6 @@
 # 当前状态
 
-最后核实：2026-09-12
+最后核实：2026-09-13
 
 本页只描述当前代码、配置和实际验证结果。目标架构、设计稿、Spec/Plan、deterministic fixture 与一次性 smoke 不能替代当前证据。
 
@@ -15,44 +15,96 @@
 
 ## 能力矩阵
 
-| 能力                                    | 状态           | 当前证据                                                                                               | 限制                                                                                                                       |
-| --------------------------------------- | -------------- | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| Next.js Desktop Frontend                | 部分实现       | `apps/desktop/src/app/layout.tsx`、`next.config.mjs`、静态构建脚本                                     | 当前公开 URL 只有 `/`；Tauri 只加载 `out/`                                                                                 |
-| Root Layout 与全局导航                  | 已实现并接通   | `src/app/layout.tsx`、`app-title-bar.tsx`、`app-sidebar.tsx`、Jest                                     | 主导航当前只有 Chat 入口                                                                                                   |
-| Chat nested/parallel layout             | 已实现并接通   | `(chat)/layout.tsx`、conversation/artifact tests                                                       | 产物仍是 Empty 占位                                                                                                        |
-| assistant-ui LangGraph runtime          | 已实现并接通   | `src/components/MyAssistant.tsx`、component tests                                                      | 单一官方 runtime 同时服务 Thread 与 Thread List                                                                            |
-| Agent Server lifecycle                  | 已实现并接通   | `src-tauri/src/lib.rs`、`src-tauri/src/agent_server/`、lifecycle Jest/Rust tests                       | API ready 时只接收经校验的 `API_SERVER_URL`；production packaged sidecar 未实现                                            |
-| Phase 1 API child lifecycle             | 已实现并接通   | `src-tauri/src/api_server/`、`lib.rs`、Rust live smoke                                                 | 仅开发态固定 `uv` child；没有 installer/production deployment evidence                                                     |
-| Tauri MCP bridge（开发态）              | 已实现并接通   | `src-tauri/Cargo.toml`、`lib.rs`、`tauri.conf.json`、`minimal_ipc_surface`、Phase 3 Tauri checklist    | 仅 debug/localhost；不进入 release，也不拥有 Agent/MCP/Provider lifecycle                                                  |
-| Native Workspace folder intent boundary | 已实现并接通   | `src-tauri/src/workspace/`、`src/lib/desktop/workspace.ts`、Rust tests、Phase 3 Tauri checklist        | 真实 WebView 选择使用一次人工原生 dialog 操作；WebView 只收到安全 display data                                             |
-| Project catalog/selection/preflight UX  | 已实现并接通   | `components/chat/project-*`、Project Jest/Playwright、Phase 3 Tauri checklist                          | 当前只支持单一 managed/linked WorkspaceBinding；对话开始后隐藏 Project footer                                              |
-| Project-bound Thread metadata           | 已实现并接通   | Agent Auth/project tests、runtime-binding integration、adapter tests、Phase 3 Tauri checklist          | Project 与 binding version 不可重指派；恢复操作仍只覆盖 Phase 3 session/ChangeSet                                          |
-| 独立完整浏览器开发模式                  | 已实现并接通   | `dev:browser`、browser lifecycle Jest、CORS config test、browser-mode Playwright                       | 仅开发态；需手工启动固定 `127.0.0.1:2024` server，且不提供原生窗口能力或 Tauri IPC                                         |
-| 确定性流式、取消与再次发送              | 已实现但未接通 | `tests/e2e/chat.spec.ts`（本轮 1 条行为用例通过）、deterministic fixture                               | 仅验证确定性 LangGraph fixture；不等同于真实 model/Tauri smoke                                                             |
-| Light/Dark/System theme                 | 已实现并接通   | `theme-provider.tsx`、`mode-toggle.tsx`、Jest；浏览器持久化由 E2E 覆盖                                 | 无设置页或跨窗口同步                                                                                                       |
-| Desktop Typography                      | 已实现并接通   | `src/app/layout.tsx`、`globals.css`、Jest/Playwright                                                   | Next/Tauri runtime self-host；build time 仍需访问 Google Fonts                                                             |
-| 对话/产物 Resizable                     | 已实现并接通   | shadcn `Resizable`、`ConversationHeader`、route tests                                                  | 初始空 Thread 隐藏产物区域；非空时对话 40%–80%、产物 20%–60%；只有基础 resize/可见性开关，无业务产物数据                   |
-| 多会话与 Thread List                    | 已实现并接通   | `app-sidebar.tsx`、`thread-list-adapter.ts`、Jest/Playwright                                           | 已支持新建、分页、切换与基于 `metadata.title` 的持久化标题；归档/重命名 UI 尚未实现                                        |
-| 前端恢复桥接                            | 未实现         | 当前没有私有 hydrate/reload bridge                                                                     | lifecycle retry 不自动重发消息                                                                                             |
-| 主 Composer（官方 Runtime composition） | 已实现并接通   | `thread.aui.tsx`、`tests/e2e/chat.spec.ts`                                                             | 居中响应式宽度为理想最小 20rem、最大 48rem；附件与听写仍等待 Runtime adapter                                               |
-| Conversation Map（assistant-ui）        | 已实现并接通   | `conversation-map*.tsx`、`thread.aui.tsx`、focused Playwright `chat.spec.ts`                           | 仅在实际 Thread 容器达到 `@4xl`（56rem）时显示；复用现有 message/viewport state                                            |
-| Composer 模型与 Thinking 选择           | 已实现并接通   | `MyAssistant.tsx`、`thread.aui.tsx`、MyAssistant Jest、浏览器实测                                      | 前后端暂时各自静态维护同一模型/effort 表；仅以 remote thread ID 本机持久化，不跨设备同步                                   |
-| Todo 计划浮窗                           | 已实现并接通   | `todo-list.tsx`、`ThreadViewportControl`、Todo Jest、`test_todos.py`、`todo-list.spec.ts`              | 只读当前根 graph 的 `todos`；确定性流式、交互与恢复验证通过，真实 model/Tauri smoke 未验证                                 |
-| Tool/approval 产品 UI                   | 部分实现       | Approval Card、严格 interrupt adapter、HTTP resume、deterministic browser 与 live offline E2B tests    | Phase 6 真实 Tauri 验收及完整回归尚未闭环；MCP/RFEM tool UI 不在本阶段                                                     |
-| Runtime MCP discovery                   | 部分实现       | Agent tests、Agent Server configuration                                                                | 当前 Tauri 不管理 Provider process、不写 MCP config；Chat 未验证完整 tool UI                                               |
-| RFEM Provider                           | 已实现但未接通 | `apps/backend/mcp-providers/` contract tests                                                           | 本轮 Tauri 不管理 Provider process；无真实 RFEM E2E                                                                        |
-| Windows production packaging            | 未实现         | 当前无 installer evidence                                                                              | sidecar、update、migration、recovery 未实现                                                                                |
-| Business API                            | 已实现并接通   | `apps/backend/api-server/`、Alembic `0004` head、PostgreSQL integration、API/Tauri smoke               | 已覆盖 Project 与 Phase 3 Workspace sync；user/account/RBAC、Approval Card 仍缺失，permission profile 由 Agent Server 所有 |
-| Phase 3 offline Project execution       | 已实现并接通   | cross-service tests、live E2B test、`project-execution.spec.ts`、real Tauri checklist                  | 固定离线、无 host fallback；Phase 5 online generation 不改变 Phase 3 owner，Approval Card 与 MCP/RFEM execution 仍未实现   |
-| Phase 5 Full Access online generation   | 已实现并接通   | Agent transition/recovery tests、live offline+online E2B、permission E2E、Phase 5 real Tauri checklist | Full Access 仅是在线 E2B 与已注册工具范围；真实 busy UI 未强制，Approval Card、MCP/RFEM 与 Windows host execution 仍缺失   |
+| 能力                                    | 状态           | 当前证据                                                                                                          | 限制                                                                                                                       |
+| --------------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Next.js Desktop Frontend                | 部分实现       | `apps/desktop/src/app/layout.tsx`、`next.config.mjs`、静态构建脚本                                                | 当前公开 URL 为 `/`、`/knowledge` 与 `/plugins`；Tauri 只加载 `out/`                                                       |
+| Root Layout 与全局导航                  | 已实现并接通   | `src/app/layout.tsx`、`app-title-bar.tsx`、`app-sidebar.tsx`、Jest                                                | Chat、知识库与插件入口共用唯一 Root Layout、SidebarProvider、ApiServerProvider 和 MyAssistantProvider                      |
+| Chat nested/parallel layout             | 已实现并接通   | `(chat)/layout.tsx`、conversation/artifact tests                                                                  | 产物仍是 Empty 占位                                                                                                        |
+| assistant-ui LangGraph runtime          | 已实现并接通   | `src/components/MyAssistant.tsx`、component tests                                                                 | 单一官方 runtime 同时服务 Thread 与 Thread List                                                                            |
+| Agent Server lifecycle                  | 已实现并接通   | `src-tauri/src/lib.rs`、`src-tauri/src/agent_server/`、lifecycle Jest/Rust tests                                  | API ready 时只接收经校验的 `API_SERVER_URL`；production packaged sidecar 未实现                                            |
+| Phase 1 API child lifecycle             | 已实现并接通   | `src-tauri/src/api_server/`、`lib.rs`、Rust live smoke                                                            | 仅开发态固定 `uv` child；没有 installer/production deployment evidence                                                     |
+| Tauri MCP bridge（开发态）              | 已实现并接通   | `src-tauri/Cargo.toml`、`lib.rs`、`tauri.conf.json`、`minimal_ipc_surface`、Phase 3 Tauri checklist               | 仅 debug/localhost；不进入 release，也不拥有 Agent/MCP/Provider lifecycle                                                  |
+| Native Workspace folder intent boundary | 已实现并接通   | `src-tauri/src/workspace/`、`src/lib/desktop/workspace.ts`、Rust tests、Phase 3 Tauri checklist                   | 真实 WebView 选择使用一次人工原生 dialog 操作；WebView 只收到安全 display data                                             |
+| Project catalog/selection/preflight UX  | 已实现并接通   | `components/chat/project-*`、Project Jest/Playwright、Phase 3 Tauri checklist                                     | 当前只支持单一 managed/linked WorkspaceBinding；对话开始后隐藏 Project footer                                              |
+| Project-bound Thread metadata           | 已实现并接通   | Agent Auth/project tests、runtime-binding integration、adapter tests、Phase 3 Tauri checklist                     | Project 与 binding version 不可重指派；恢复操作仍只覆盖 Phase 3 session/ChangeSet                                          |
+| 独立完整浏览器开发模式                  | 已实现并接通   | `dev:browser`、browser lifecycle Jest、CORS config test、browser-mode Playwright                                  | 仅开发态；需手工启动固定 `127.0.0.1:2024` server，且不提供原生窗口能力或 Tauri IPC                                         |
+| 确定性流式、取消与再次发送              | 已实现但未接通 | `tests/e2e/chat.spec.ts`（本轮 1 条行为用例通过）、deterministic fixture                                          | 仅验证确定性 LangGraph fixture；不等同于真实 model/Tauri smoke                                                             |
+| Light/Dark/System theme                 | 已实现并接通   | `theme-provider.tsx`、`mode-toggle.tsx`、Jest；浏览器持久化由 E2E 覆盖                                            | 无设置页或跨窗口同步                                                                                                       |
+| Desktop Typography                      | 已实现并接通   | `src/app/layout.tsx`、`globals.css`、Jest/Playwright                                                              | Next/Tauri runtime self-host；build time 仍需访问 Google Fonts                                                             |
+| 对话/产物 Resizable                     | 已实现并接通   | shadcn `Resizable`、`ConversationHeader`、route tests                                                             | 初始空 Thread 隐藏产物区域；非空时对话 40%–80%、产物 20%–60%；只有基础 resize/可见性开关，无业务产物数据                   |
+| 多会话与 Thread List                    | 已实现并接通   | `app-sidebar.tsx`、`thread-list-adapter.ts`、Jest/Playwright                                                      | 已支持新建、分页、切换与基于 `metadata.title` 的持久化标题；归档/重命名 UI 尚未实现                                        |
+| 前端恢复桥接                            | 未实现         | 当前没有私有 hydrate/reload bridge                                                                                | lifecycle retry 不自动重发消息                                                                                             |
+| 主 Composer（官方 Runtime composition） | 已实现并接通   | `thread.aui.tsx`、`tests/e2e/chat.spec.ts`                                                                        | 居中响应式宽度为理想最小 20rem、最大 48rem；附件与听写仍等待 Runtime adapter                                               |
+| Conversation Map（assistant-ui）        | 已实现并接通   | `conversation-map*.tsx`、`thread.aui.tsx`、focused Playwright `chat.spec.ts`                                      | 仅在实际 Thread 容器达到 `@4xl`（56rem）时显示；复用现有 message/viewport state                                            |
+| Composer 模型与 Thinking 选择           | 已实现并接通   | `MyAssistant.tsx`、`thread.aui.tsx`、MyAssistant Jest、浏览器实测                                                 | 前后端暂时各自静态维护同一模型/effort 表；仅以 remote thread ID 本机持久化，不跨设备同步                                   |
+| Todo 计划浮窗                           | 已实现并接通   | `todo-list.tsx`、`ThreadViewportControl`、Todo Jest、`test_todos.py`、`todo-list.spec.ts`                         | 只读当前根 graph 的 `todos`；确定性流式、交互与恢复验证通过，真实 model/Tauri smoke 未验证                                 |
+| Tool/approval 产品 UI                   | 部分实现       | Approval Card、严格 interrupt adapter、HTTP resume、deterministic browser 与 live offline E2B tests               | Phase 6 真实 Tauri 验收及完整回归尚未闭环；MCP/RFEM tool UI 不在本阶段                                                     |
+| Runtime MCP discovery                   | 部分实现       | Agent plugin-runtime registry/lease/preferences/gate tests、生成 OpenAPI                                          | 标准 MCP discovery 与每 run catalog 已实现；生产 signed catalog 为空，因此尚无产品路径的 Provider attachment               |
+| Dlubal RFEM 插件 Provider               | 已实现但未接通 | `apps/backend/plugins/dlubal-rfem/`、8-tool contract、managed bootstrap、130 项 Provider tests                    | 固定 `dlubal.api==2.14.13`；未读取用户真实密钥，未执行真实 RFEM 业务动作                                                   |
+| Desktop 插件管理                        | 部分实现       | `/plugins`、生成 Host/Agent 合同、Tauri installer/credential/detection/lifecycle tests、浏览器检查                | 签名目录尚无生产 release；安装/启动 fail closed，真实 Tauri WebView 安装流程尚未验收                                       |
+| Windows production packaging            | 部分实现       | frozen private CPython 构建/独立验证、SBOM/files/tool preview、manual protected workflow                          | 已验证 unsigned review artifact；publisher signature、双构建 CI、clean VM 与 GitHub Release 尚未实际执行                   |
+| Business API                            | 已实现并接通   | `apps/backend/api-server/`、Alembic `0005` head、PostgreSQL integration、API/Tauri smoke                          | 已覆盖 Project 与 Phase 3 Workspace sync；user/account/RBAC、Approval Card 仍缺失，permission profile 由 Agent Server 所有 |
+| Knowledge Desktop UI                    | 已实现并接通   | 静态 `/knowledge`、typed client/hooks、catalog/detail/intake/progress/delete UI、Jest/Playwright/real Tauri       | native picker、恢复、发布、分段确认与删除已实测；fake-IP DNS 阻止真实 WebView URL intake                                  |
+| Knowledge ingestion pipeline            | 已实现并接通   | catalog/local+URL intake、MinerU、normalize/chunk、三 embedding、coverage publication、recovery/deletion          | fake-provider + 真实 PostgreSQL 全管线与 live provider suite 已通过；本机 fake-IP DNS 仍需 test-only CDN resolver          |
+| Knowledge Qdrant index                  | 已实现并接通   | 单一 `knowledge` schema、三 named vectors、tenant indexes/IDF、bounded upsert、verification/scoped delete          | Qdrant 1.19.1 live 合同通过；尚无 Agent-facing retrieval/query 产品路径                                                     |
+| Agent Knowledge retrieval               | 未实现         | 当前没有 api-server retrieval route 或 `knowledge-researcher`                                                    | Agent Server 仍不得直连 Qdrant；Hybrid RAG 与 Neo4j replacement 属后续阶段                                                  |
+| Phase 3 offline Project execution       | 已实现并接通   | cross-service tests、live E2B test、`project-execution.spec.ts`、real Tauri checklist                             | 固定离线、无 host fallback；Phase 5 online generation 不改变 Phase 3 owner，Approval Card 与 MCP/RFEM execution 仍未实现   |
+| Phase 5 Full Access online generation   | 已实现并接通   | Agent transition/recovery tests、live offline+online E2B、permission E2E、Phase 5 real Tauri checklist            | Full Access 仅是在线 E2B 与已注册工具范围；真实 busy UI 未强制，Approval Card、MCP/RFEM 与 Windows host execution 仍缺失   |
+
+## Knowledge ingestion Phase 1 当前边界（部分验收）
+
+api-server 已拥有 global knowledge catalog、Tauri-only 本机文件 intake、公开 HTTPS URL
+intake、可恢复 MinerU/normalize/chunk/三 embedding/Qdrant/coverage publication pipeline
+及 journaled verified deletion。Desktop 已提供静态 `/knowledge` 中文目录、详情、披露、
+确认、进度、重试与删除 UI；本机来源只通过窄 `pick_knowledge_files` Rust command 进入，
+raw path、完整 URL、token、artifact key 与 provider body 不进入 WebView contract。拖放仍按
+Task 2 NO-GO 保持禁用；Hybrid RAG、Agent retrieval route 和 `knowledge-researcher` 未实现。
+
+2026-09-13 fresh evidence：api-server full suite 为 `403 passed, 8 skipped`，Ruff、mypy
+与 lock 通过；Desktop Jest 为 71 suites / 273 tests，TypeScript、全量 lint、受影响文件
+Prettier、static build 及 knowledge Playwright 通过；Rust format/test/Clippy 通过。fake-provider
++ disposable PostgreSQL 全管线 E2E 与真实 provider/store matrix 均通过，后者为
+`70 passed, 1 skipped`，唯一 skip 是产品 20 文件上限以外的 200-file vendor
+characterization。本机 DNS 对 MinerU CDN 返回 fake-IP；API Server 可显式使用无凭据 loopback
+HTTP proxy，或使用刚经权威 DNS 核验的公网 CDN 地址，同时继续校验 official hostname/SNI/TLS。
+真实 Tauri 已验证 native picker 取消/选择、冷启动恢复、38 block/19 chunk/21 point 发布、1001 页
+PDF 的 6-segment 确认门、文档/待确认文档/知识库删除与 Qdrant 清零。公开 URL 仍因本机 Clash
+fake-IP DNS 被 SSRF gate 正确拒绝；全量 Desktop Prettier 还只因未改动的
+`apps/desktop/AGENTS.md` 失败，未改写该文件。
+
+## Desktop 插件与 Dlubal RFEM 当前边界（部分实现）
+
+新插件包位于 `apps/backend/plugins/dlubal-rfem`，保持 RFEM-only 与
+`dlubal.api==2.14.13`，通过一次性核验的官方 `dlubal-mcp==1.0.14` 来源初始化。
+managed mode 只接受 Host 通过匿名管道传入的手动密钥；Host/UI 不发现、导入、迁移或修改
+Dlubal `config.ini`，官方 SDK 自身的 value-only 内部行为保持原样。Provider 的 8 个工具、
+鉴权、一次启动 envelope、执行 journal 与自包含构建/验证均有自动化证据。
+
+Agent Server 已用标准 MCP config/transport 建立 Host snapshot、lease、每 run tool catalog、
+偏好和 action-bound execution gate。Tauri 已加入签名/反回滚校验、事务安装恢复、Windows
+Credential Manager、RFEM 注册表与 Authenticode 只读检测、固定私有 Python bootstrap、Job
+Object 回收和 14 个窄 IPC command；应用退出顺序是 Provider → Agent → API。`/plugins`
+复用现有全局 shell 与唯一 `MyAssistantProvider`，普通浏览器只显示目录、发行包 8-tool
+预览和“请在桌面应用中使用”，不会模拟生产 native mutation。
+
+生产 catalog 当前有意保持空 release，安装与启动 fail closed。已构建并独立验证 unsigned
+review artifact，但发布者私钥不在仓库，签名 workflow 尚未执行；真实 Tauri 安装/升级/
+卸载、Agent attachment、用户手动密钥验证和 8 个真实 RFEM 业务动作均没有完成验收。
+旧 `apps/backend/mcp-providers/dlubal-rfem` 因而仍只作为迁移清单保留，尚未删除。
 
 ## Phase 6 当前边界（部分实现）
 
 当前代码已加入严格的 `approval_required` 投影、`deny | once | thread` response
 校验、同进程重复提交保护和冻结离线 session 精确重连。Frontend 使用既有单一 runtime
 的官方 interrupt/respond hooks，在待审批时替换 Composer 交互区；不保存授权状态。
-跨服务测试与真实离线 E2B harness 已提供局部证据，但不能据此宣称完整产品接通。
-真实 Tauri 验收、完整 crash/mismatch 矩阵及所有 owner 回归仍未完成，Phase 6 保持开放。
+跨服务 HTTP/Agent 矩阵（含重启、精确 subsequent grant、混合批次与 20 次竞态）和真实离线
+E2B harness 已通过，但不能据此宣称完整产品接通；Store-seam crash 测试不等于整进程崩溃证据。
+2026-09-12 的真实 Tauri 验收使用 debug-only、严格校验的临时 Agent state seam，未读写
+仓库 `.langgraph_api`；Ask card、当前 Thread 切换、deny 无写入和 once 的精确 `42\n`
+写入通过。Thread grant 提交停留在“正在提交审批决定…”，重启后没有恢复原 pending
+card/transcript，same-generation durable resume 和整进程 crash 边界仍未完成；最终 owner
+review 也未完成，Phase 6 保持开放。窗口/端口/child 清理通过，但 pnpm 外层退出码
+`4294967295` 使 graceful persistence shutdown 不作为通过证据。
 下方 Phase 3–5 的历史验收记录不构成 Phase 6 完成证据；最新范围与缺口见
 [Phase 6 执行记录](superpowers/plans/2026-09-12-project-approval-presentation-durable-resume-phase-6.md#phase-6-execution-outcome)。
 

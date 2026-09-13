@@ -177,6 +177,30 @@
       "description": "Permission identifier",
       "oneOf": [
         {
+          "description": "Enables the activate_plugin_update command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-activate-plugin-update",
+          "markdownDescription": "Enables the activate_plugin_update command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the cancel_plugin_operation command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-cancel-plugin-operation",
+          "markdownDescription": "Enables the cancel_plugin_operation command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the delete_plugin_secret command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-delete-plugin-secret",
+          "markdownDescription": "Enables the delete_plugin_secret command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the export_plugin_diagnostics command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-export-plugin-diagnostics",
+          "markdownDescription": "Enables the export_plugin_diagnostics command without any pre-configured scope."
+        },
+        {
           "description": "Enables the get_agent_server_status command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-agent-server-status",
@@ -195,10 +219,46 @@
           "markdownDescription": "Enables the get_application_permission_profile command without any pre-configured scope."
         },
         {
+          "description": "Enables the get_plugin command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-plugin",
+          "markdownDescription": "Enables the get_plugin command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_plugin_operation command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-plugin-operation",
+          "markdownDescription": "Enables the get_plugin_operation command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the install_plugin command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-install-plugin",
+          "markdownDescription": "Enables the install_plugin command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the list_plugins command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-list-plugins",
+          "markdownDescription": "Enables the list_plugins command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the pick_knowledge_files command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-pick-knowledge-files",
+          "markdownDescription": "Enables the pick_knowledge_files command without any pre-configured scope."
+        },
+        {
           "description": "Enables the pick_workspace_folder command without any pre-configured scope.",
           "type": "string",
           "const": "allow-pick-workspace-folder",
           "markdownDescription": "Enables the pick_workspace_folder command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the reassign_plugin_port command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-reassign-plugin-port",
+          "markdownDescription": "Enables the reassign_plugin_port command without any pre-configured scope."
         },
         {
           "description": "Enables the reset_application_permission_profile command without any pre-configured scope.",
@@ -225,6 +285,60 @@
           "markdownDescription": "Enables the set_application_permission_profile command without any pre-configured scope."
         },
         {
+          "description": "Enables the set_plugin_config command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-plugin-config",
+          "markdownDescription": "Enables the set_plugin_config command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_plugin_secret command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-plugin-secret",
+          "markdownDescription": "Enables the set_plugin_secret command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the start_plugin command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-start-plugin",
+          "markdownDescription": "Enables the start_plugin command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the stop_plugin command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-stop-plugin",
+          "markdownDescription": "Enables the stop_plugin command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the uninstall_plugin command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-uninstall-plugin",
+          "markdownDescription": "Enables the uninstall_plugin command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the activate_plugin_update command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-activate-plugin-update",
+          "markdownDescription": "Denies the activate_plugin_update command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the cancel_plugin_operation command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-cancel-plugin-operation",
+          "markdownDescription": "Denies the cancel_plugin_operation command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the delete_plugin_secret command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-delete-plugin-secret",
+          "markdownDescription": "Denies the delete_plugin_secret command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the export_plugin_diagnostics command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-export-plugin-diagnostics",
+          "markdownDescription": "Denies the export_plugin_diagnostics command without any pre-configured scope."
+        },
+        {
           "description": "Denies the get_agent_server_status command without any pre-configured scope.",
           "type": "string",
           "const": "deny-get-agent-server-status",
@@ -243,10 +357,46 @@
           "markdownDescription": "Denies the get_application_permission_profile command without any pre-configured scope."
         },
         {
+          "description": "Denies the get_plugin command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-plugin",
+          "markdownDescription": "Denies the get_plugin command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_plugin_operation command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-plugin-operation",
+          "markdownDescription": "Denies the get_plugin_operation command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the install_plugin command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-install-plugin",
+          "markdownDescription": "Denies the install_plugin command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the list_plugins command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-list-plugins",
+          "markdownDescription": "Denies the list_plugins command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the pick_knowledge_files command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-pick-knowledge-files",
+          "markdownDescription": "Denies the pick_knowledge_files command without any pre-configured scope."
+        },
+        {
           "description": "Denies the pick_workspace_folder command without any pre-configured scope.",
           "type": "string",
           "const": "deny-pick-workspace-folder",
           "markdownDescription": "Denies the pick_workspace_folder command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the reassign_plugin_port command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-reassign-plugin-port",
+          "markdownDescription": "Denies the reassign_plugin_port command without any pre-configured scope."
         },
         {
           "description": "Denies the reset_application_permission_profile command without any pre-configured scope.",
@@ -271,6 +421,36 @@
           "type": "string",
           "const": "deny-set-application-permission-profile",
           "markdownDescription": "Denies the set_application_permission_profile command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_plugin_config command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-plugin-config",
+          "markdownDescription": "Denies the set_plugin_config command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_plugin_secret command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-plugin-secret",
+          "markdownDescription": "Denies the set_plugin_secret command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the start_plugin command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-start-plugin",
+          "markdownDescription": "Denies the start_plugin command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the stop_plugin command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-stop-plugin",
+          "markdownDescription": "Denies the stop_plugin command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the uninstall_plugin command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-uninstall-plugin",
+          "markdownDescription": "Denies the uninstall_plugin command without any pre-configured scope."
         },
         {
           "description": "Default core plugins set.\n#### This default permission set includes:\n\n- `core:path:default`\n- `core:event:default`\n- `core:window:default`\n- `core:webview:default`\n- `core:app:default`\n- `core:image:default`\n- `core:resources:default`\n- `core:menu:default`\n- `core:tray:default`",

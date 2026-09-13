@@ -10,14 +10,18 @@ mod platform {
     use windows_sys::Win32::{
         Foundation::HANDLE,
         System::{
+            Diagnostics::ToolHelp::{
+                CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD,
+                THREADENTRY32,
+            },
             JobObjects::{
                 AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
                 SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
                 JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
             },
             Threading::{
-                OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_QUOTA,
-                PROCESS_TERMINATE,
+                OpenProcess, OpenThread, ResumeThread, PROCESS_QUERY_LIMITED_INFORMATION,
+                PROCESS_SET_QUOTA, PROCESS_TERMINATE, THREAD_SUSPEND_RESUME,
             },
         },
     };
@@ -65,6 +69,44 @@ mod platform {
                 Ok(Self { _job: job })
             }
         }
+
+        pub fn attach_and_resume(pid: u32) -> io::Result<Self> {
+            let guard = Self::attach(pid)?;
+            unsafe {
+                let snapshot_handle = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+                if snapshot_handle == windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE {
+                    return Err(io::Error::last_os_error());
+                }
+                let snapshot = OwnedHandle::from_raw_handle(snapshot_handle as RawHandle);
+                let mut entry: THREADENTRY32 = zeroed();
+                entry.dwSize = size_of::<THREADENTRY32>() as u32;
+                let mut found = false;
+                let mut has_entry =
+                    Thread32First(snapshot.as_raw_handle() as HANDLE, &mut entry) != 0;
+                while has_entry {
+                    if entry.th32OwnerProcessID == pid {
+                        let thread_handle =
+                            OpenThread(THREAD_SUSPEND_RESUME, 0, entry.th32ThreadID);
+                        if thread_handle.is_null() {
+                            return Err(io::Error::last_os_error());
+                        }
+                        let thread = OwnedHandle::from_raw_handle(thread_handle as RawHandle);
+                        if ResumeThread(thread.as_raw_handle() as HANDLE) == u32::MAX {
+                            return Err(io::Error::last_os_error());
+                        }
+                        found = true;
+                    }
+                    has_entry = Thread32Next(snapshot.as_raw_handle() as HANDLE, &mut entry) != 0;
+                }
+                if !found {
+                    return Err(io::Error::new(
+                        io::ErrorKind::NotFound,
+                        "suspended process thread not found",
+                    ));
+                }
+            }
+            Ok(guard)
+        }
     }
 }
 
@@ -77,6 +119,9 @@ mod platform {
     impl ProcessTreeGuard {
         pub fn attach(_pid: u32) -> io::Result<Self> {
             Ok(Self)
+        }
+        pub fn attach_and_resume(pid: u32) -> io::Result<Self> {
+            Self::attach(pid)
         }
     }
 }

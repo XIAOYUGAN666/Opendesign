@@ -1,7 +1,9 @@
 "use client";
 
 import { ThreadListPrimitive } from "@assistant-ui/react";
-import { RefreshCw, SquarePen } from "lucide-react";
+import { BookOpen, Puzzle, RefreshCw, SquarePen } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import {
   useCallback,
   useEffect,
@@ -150,6 +152,7 @@ export function AppSidebar() {
 }
 
 function NewConversationGroup({ ready }: { ready: boolean }) {
+  const pathname = usePathname();
   return (
     <SidebarGroup>
       <SidebarMenu>
@@ -166,6 +169,26 @@ function NewConversationGroup({ ready }: { ready: boolean }) {
               <span>新对话</span>
             </SidebarMenuButton>
           )}
+        </SidebarMenuItem>
+        <SidebarMenuItem>
+          <SidebarMenuButton
+            isActive={pathname === "/knowledge"}
+            render={<Link href="/knowledge" />}
+            tooltip="知识库"
+          >
+            <BookOpen aria-hidden="true" />
+            <span>知识库</span>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+        <SidebarMenuItem>
+          <SidebarMenuButton
+            isActive={pathname === "/plugins"}
+            render={<Link href="/plugins" />}
+            tooltip="插件"
+          >
+            <Puzzle aria-hidden="true" />
+            <span>插件</span>
+          </SidebarMenuButton>
         </SidebarMenuItem>
       </SidebarMenu>
     </SidebarGroup>

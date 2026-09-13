@@ -7,6 +7,11 @@ const mockUseAgentServerRuntime = jest.fn();
 const mockUseProjectRuntime = jest.fn();
 const mockUseProjectSelection = jest.fn();
 const mockUseThreadListStatus = jest.fn();
+const mockUsePathname = jest.fn(() => "/");
+
+jest.mock("next/navigation", () => ({
+  usePathname: () => mockUsePathname(),
+}));
 
 jest.mock("@/components/MyAssistant", () => ({
   useAgentServerRuntime: () => mockUseAgentServerRuntime(),
@@ -73,6 +78,7 @@ describe("AppSidebar", () => {
     mockUseProjectRuntime.mockReset();
     mockUseProjectSelection.mockReset();
     mockUseThreadListStatus.mockReset();
+    mockUsePathname.mockReturnValue("/");
     retry.mockReset();
     reload.mockClear();
     mockUseProjectRuntime.mockReturnValue({
@@ -149,6 +155,33 @@ describe("AppSidebar", () => {
 
     expect(screen.getByRole("button", { name: "新对话" })).toBeDisabled();
     expect(screen.getByText("暂时不可用")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "插件" })).toHaveAttribute(
+      "href",
+      "/plugins",
+    );
+  });
+
+  it("places knowledge immediately below new conversation and marks the route active", () => {
+    mockUsePathname.mockReturnValue("/knowledge");
+    renderSidebar();
+
+    const items = Array.from(
+      document.querySelectorAll('[data-slot="sidebar-menu-item"]'),
+    );
+    expect(items[0]).toHaveTextContent("新对话");
+    expect(items[1]).toHaveTextContent("知识库");
+    expect(items[2]).toHaveTextContent("插件");
+    expect(screen.getByRole("link", { name: "知识库" })).toHaveAttribute(
+      "href",
+      "/knowledge",
+    );
+    expect(screen.getByRole("link", { name: "知识库" })).toHaveAttribute(
+      "data-active",
+    );
+    expect(screen.getByRole("link", { name: "插件" })).toHaveAttribute(
+      "href",
+      "/plugins",
+    );
   });
 
   it("renders an enabled new conversation action and loading skeleton when ready", () => {

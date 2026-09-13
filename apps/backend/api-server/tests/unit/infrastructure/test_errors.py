@@ -26,7 +26,15 @@ def test_ready_endpoint_has_only_safe_readiness_data(tmp_path: Path) -> None:
         response = client.get("/ok")
 
     assert response.status_code == 200
-    assert response.json() == {"ok": True, "service": "api-server", "schemaVersion": 1}
+    assert response.json() == {
+        "ok": True,
+        "service": "api-server",
+        "schemaVersion": 1,
+        "capabilities": {
+            "knowledgeCatalog": "ready",
+            "knowledgeIngestion": "configurationRequired",
+        },
+    }
 
 
 def test_domain_error_uses_stable_redacted_envelope(tmp_path: Path) -> None:

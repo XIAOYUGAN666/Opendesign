@@ -1,6 +1,6 @@
 # 开发环境
 
-最后核实：2026-09-11
+最后核实：2026-09-12
 
 命令假定在 Windows PowerShell 中执行。默认完整 Desktop 模式由 Tauri 启动 Next dev 和开发态 `apps/backend/agent-server`；独立完整浏览器模式需要在另一个终端手工启动 Agent Server。`apps/backend/mcp-providers` 本轮不由 Tauri 启动或管理。
 
@@ -37,7 +37,7 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 
 `NEXT_PUBLIC_BROWSER_DEV=1` 与 `NEXT_PUBLIC_BROWSER_AGENT_SERVER_URL=http://127.0.0.1:2024` 只由 `dev:browser` 注入开发浏览器 bundle。它们是公开、build-time inline 的 loopback 配置，不能保存 model credential；production static export 不设置这两个值。
 
-API Server 的 `apps/backend/api-server/.env` 是本机忽略文件，保存 operator-managed PostgreSQL URL、三个非空且互异的 API principal placeholder、allowed origins 和 data directory placeholder；不要提交、复制进 Desktop 或打印它。Tauri development launcher 会覆盖 principals，并把 app-local existing directory 作为 `API_SERVER_DATA_DIR`。手工启动 API 时也必须把该变量指向预先创建的 private directory；它保存 opaque snapshot/changeset blobs，不得位于用户 Workspace 内。示例只保留空值：
+API Server 的 `apps/backend/api-server/.env` 是本机忽略文件，保存 operator-managed PostgreSQL URL、三个非空且互异的 API principal placeholder、allowed origins 和 data directory placeholder；启用 Knowledge ingestion 时还由该进程独占 `MINERU_TOKEN`、`OPENAI_API_KEY`、`OPENROUTER_API_KEY`、loopback `QDRANT_URL` 与可选 `QDRANT_API_KEY`。若本机网络使用显式 HTTP 代理，可另设 `KNOWLEDGE_MINERU_PROXY_URL=http://127.0.0.1:<port>`；它只允许无凭据 loopback origin，并只交给 MinerU API/CDN 的 HTTPX client，不能进入 WebView，也不改变公开 URL downloader 的 `trust_env=False` SSRF 边界。若受控网络的 DNS 返回保留地址，可把通过外部权威 DNS 刚刚核验的最多八个公开 CDN IP 写入 `KNOWLEDGE_MINERU_CDN_ADDRESSES`；下载仍使用 MinerU 官方主机名完成 SNI 与 TLS 证书校验，该短期覆盖必须在地址漂移时重新核验或删除。这些值不得提交、复制进 Desktop/Agent Server 或打印。Tauri development launcher 会覆盖 principals，并把 app-local existing directory 作为 `API_SERVER_DATA_DIR`。手工启动 API 时也必须把该变量指向预先创建的 private directory；它保存 opaque workspace blobs 与 `knowledge` artifacts/cache，不得位于用户 Workspace 内。三项 cloud credential 任一缺失时 catalog 仍可用，但 `/ok` 明确报告 ingestion configuration required，且不会构造 provider clients/worker。并发仅由 `KNOWLEDGE_*_CONCURRENCY` server Settings 控制，WebView 无权修改。示例只保留空值：
 
 ```powershell
 cd apps\backend\api-server
@@ -48,6 +48,8 @@ uv run --frozen alembic current
 
 Tauri 启动 API child 时会为该 app lifetime 覆盖 principal 并传入 app-local data directory；child 仍从本 API project 的 `.env` 读取 PostgreSQL URL。只把受限 API URL/agent principal 交给 Agent Server；不要把 `DATABASE_URL`、data directory、Tauri principal 或 raw workspace path 加入 Frontend/Agent 环境或 Tauri config。
 
+Knowledge 运行前由 operator 单独启动 loopback Qdrant 1.19.1，并把 `QDRANT_URL` 指向该实例。api-server 会校验既有单一 `knowledge` collection 的三 named-vector schema 与 tenant payload indexes；不匹配时 fail closed，不自动删除或重建。Qdrant 官方默认单请求上限为 32 MiB，应用仍使用更保守的 8 MiB/64 points 写入 envelope。首次启动或 migration 变更后先执行 `uv run --frozen alembic upgrade head`，再检查 `/ok` 的 knowledge capability；不得让 Desktop 自动 provision PostgreSQL/Qdrant 或把正式 `knowledge` collection 用作测试资源。
+
 ## 启动 Desktop
 
 ```powershell
@@ -55,7 +57,7 @@ cd (git rev-parse --show-toplevel)\apps\desktop
 pnpm run tauri dev
 ```
 
-Tauri `beforeDevCommand` 在 `http://localhost:3000` 启动 Next dev。Desktop application `Builder::setup` 先异步启动 API child 并验证精确 `/ok`，再启动 Agent Server；Agent `/ok` ready 后通过 memory-only runtime principal 调固定 reconcile route，完成前不向 Frontend 发布 ready。API failure 不阻断普通 Agent startup，但 Project execution fail closed。Frontend hydration 后只做 lifecycle/readiness 观察，ready 后由 `MyAssistantProvider` 创建唯一 assistant-ui runtime。页面刷新不会重新启动 child；用户明确 retry 只重试相应 lifecycle。Tauri 优先使用 `127.0.0.1:2024`，冲突时回退 loopback ephemeral port，并在退出时先清理 Agent、再清理 API process tree。
+Tauri `beforeDevCommand` 在 `http://localhost:3000` 启动 Next dev。Desktop application `Builder::setup` 先异步启动 API child 并验证 `/ok` 的必需字段 `ok=true`、`service=api-server`、`schemaVersion=1`，再启动 Agent Server；Agent `/ok` ready 后通过 memory-only runtime principal 调固定 reconcile route，完成前不向 Frontend 发布 ready。API failure 不阻断普通 Agent startup，但 Project execution fail closed。Frontend hydration 后只做 lifecycle/readiness 观察，ready 后由 `MyAssistantProvider` 创建唯一 assistant-ui runtime。页面刷新不会重新启动 child；用户明确 retry 只重试相应 lifecycle。Tauri 优先使用 `127.0.0.1:2024`，冲突时回退 loopback ephemeral port，并在退出时先清理 Agent、再清理 API process tree。
 
 Project UX 的正常路径是：仅在初始空 Thread 的 Composer 下方以轻量 `ProjectPreflightBar` 选择或创建 managed/linked Project；它只显示项目选择、类型和必要恢复操作。linked Project 通过 Tauri native picker 产生一次性 intent 并使用安全 display name，原始路径只在 Rust/API internal boundary 使用。选择会随新 Thread 写入不可变 Project/binding metadata；New 清空 draft selection，对话开始后不再显示该栏。Project 与 execution readiness 均为 ready 时 Send 才启用；一次 run 由 api-server snapshot、Agent Server offline E2B `/workspace` 和 api-server ChangeSet apply 组成。unavailable/busy/conflict/recovery 状态 fail closed，并只向 UI 返回安全原因/恢复动作。Phase 3 不启用 online generation、host execution、MCP/RFEM execution 或 local fallback。
 
@@ -107,6 +109,14 @@ uv run langgraph dev --config langgraph.json --no-browser --host 127.0.0.1 --por
 ```powershell
 Invoke-WebRequest http://127.0.0.1:2024/ok
 ```
+
+Phase 6 真实 Tauri approval 验收若需要隔离 LangGraph 文件状态，只能在 debug
+build 使用 Rust launcher 的 test seam：`TAURI_TEST_MODE=1`、
+`AGENT_SERVER_TEST_STATE_DIR=%TEMP%\\opendesign-phase6-agent-<run-id>` 和同目录内的
+`AGENT_SERVER_TEST_CONFIG` 必须同时提供。该目录必须是 `%TEMP%` 的直接子目录，config
+必须位于其中；launcher 仍用仓库 Agent project 的 `uv` 环境，但以临时目录作为 CWD，
+因此不会读取、复制、清空或覆盖仓库 `.langgraph_api`。该 seam 只服务一次性验收，
+不是 production configuration；实际结果见 [Phase 6 Tauri checklist](../../apps/desktop/tests/e2e/approval-phase6-tauri-checklist.md)。
 
 ## 资源目录
 

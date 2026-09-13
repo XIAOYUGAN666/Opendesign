@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 from functools import lru_cache
+from ipaddress import ip_address
 from pathlib import Path
 from secrets import compare_digest
 from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic import AnyHttpUrl, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -34,6 +35,19 @@ class Settings(BaseSettings):
     api_server_environment: Literal["development", "production"] = "development"
     api_server_allowed_origins: tuple[str, ...]
     api_server_allowed_hosts: tuple[str, ...] = ("127.0.0.1", "localhost", "testserver")
+    mineru_token: SecretStr | None = None
+    knowledge_mineru_proxy_url: SecretStr | None = None
+    knowledge_mineru_cdn_addresses: tuple[str, ...] = ()
+    openai_api_key: SecretStr | None = None
+    openrouter_api_key: SecretStr | None = None
+    qdrant_url: AnyHttpUrl = AnyHttpUrl("http://127.0.0.1:6333")
+    qdrant_api_key: SecretStr | None = None
+    knowledge_max_source_bytes: int = Field(default=2_147_483_648, ge=1)
+    knowledge_worker_concurrency: int = Field(default=2, ge=1, le=8)
+    knowledge_mineru_concurrency: int = Field(default=2, ge=1, le=8)
+    knowledge_openai_concurrency: int = Field(default=4, ge=1, le=16)
+    knowledge_openrouter_concurrency: int = Field(default=1, ge=1, le=8)
+    knowledge_qdrant_write_concurrency: int = Field(default=2, ge=1, le=8)
 
     @field_validator("database_url")
     @classmethod
@@ -75,6 +89,77 @@ class Settings(BaseSettings):
         ):
             raise ValueError("public and Tauri principals must differ")
         return self
+
+    @field_validator(
+        "mineru_token",
+        "openai_api_key",
+        "openrouter_api_key",
+        "qdrant_api_key",
+        "knowledge_mineru_proxy_url",
+        mode="before",
+    )
+    @classmethod
+    def empty_knowledge_secret_is_absent(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
+
+    @field_validator("knowledge_mineru_proxy_url")
+    @classmethod
+    def mineru_proxy_must_be_loopback_http(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is None:
+            return None
+        parsed = urlsplit(value.get_secret_value())
+        if (
+            parsed.scheme != "http"
+            or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}
+            or parsed.port is None
+            or parsed.username is not None
+            or parsed.password is not None
+            or parsed.path not in {"", "/"}
+            or parsed.query
+            or parsed.fragment
+        ):
+            raise ValueError("MinerU proxy must be an unambiguous loopback HTTP origin")
+        return value
+
+    @field_validator("knowledge_mineru_cdn_addresses", mode="before")
+    @classmethod
+    def parse_mineru_cdn_addresses(cls, value: object) -> tuple[str, ...]:
+        if value is None or value == "" or value == () or value == []:
+            return ()
+        if isinstance(value, str):
+            addresses = tuple(item.strip() for item in value.split(",") if item.strip())
+        elif isinstance(value, (list, tuple)) and all(isinstance(item, str) for item in value):
+            addresses = tuple(item.strip() for item in value if item.strip())
+        else:
+            raise ValueError("MinerU CDN addresses must be IP literals")
+        if not addresses or len(addresses) > 8 or len(set(addresses)) != len(addresses):
+            raise ValueError("MinerU CDN addresses must be one to eight unique public IP literals")
+        try:
+            parsed = tuple(ip_address(item) for item in addresses)
+        except ValueError:
+            raise ValueError("MinerU CDN addresses must be IP literals") from None
+        if any(not address.is_global for address in parsed):
+            raise ValueError("MinerU CDN addresses must be public IP literals")
+        return addresses
+
+    @field_validator("qdrant_url")
+    @classmethod
+    def qdrant_must_be_loopback_http(cls, value: AnyHttpUrl) -> AnyHttpUrl:
+        if (
+            value.scheme != "http"
+            or value.host not in {"127.0.0.1", "localhost", "[::1]"}
+            or value.username is not None
+            or value.password is not None
+            or value.path not in {None, "", "/"}
+            or value.query is not None
+            or value.fragment is not None
+        ):
+            raise ValueError("Qdrant URL must be an unambiguous loopback HTTP origin")
+        return value
+
+    @property
+    def knowledge_ingestion_configured(self) -> bool:
+        return all((self.mineru_token, self.openai_api_key, self.openrouter_api_key))
 
     @property
     def allowed_origins(self) -> tuple[str, ...]:

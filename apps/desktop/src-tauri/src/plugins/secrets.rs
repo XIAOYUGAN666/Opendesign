@@ -22,6 +22,11 @@ impl SecretValue {
     pub fn expose(&self) -> &[u8] {
         &self.0
     }
+
+    pub(crate) fn expose_str(&self) -> &str {
+        // Construction already validated UTF-8 and the bytes never change.
+        std::str::from_utf8(&self.0).expect("validated secret buffer")
+    }
 }
 
 pub fn credential_target(connector: &str) -> Result<String, PluginError> {

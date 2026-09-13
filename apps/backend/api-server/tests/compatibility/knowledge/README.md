@@ -1,8 +1,12 @@
 # Knowledge compatibility gates
 
-Status (2026-09-12): **Task 2 partial / NO-GO for production ingestion**.
-The independent lock and candidate policy are preparatory artifacts. No ingestion
-route, worker, archive expansion policy or provider contract is production-enabled.
+Status (2026-09-13): **Phase 1 ingestion/publication/deletion implementation and deterministic vertical test are present**.
+The independent lock and qualified policy feed source acceptance and the durable
+MinerU parse stage. The FastAPI lifespan now owns one composed worker for MinerU,
+lossless normalization, token-counted chunks, three embedding paths, Qdrant verification,
+coverage-gated atomic publication, restart recovery and verified deletion. Tauri native
+picker and the static Desktop knowledge workspace are implemented, while real unlocked
+Windows picker/WebView acceptance remains open.
 
 ## Offline checks
 
@@ -56,28 +60,34 @@ never capture locals, debug HTTP bodies, tokens, vectors or presigned ZIP URLs.
 Synthetic input and extracted files belong to pytest temporary directories. Do not
 commit private test output or proprietary documents.
 
-## Evidence and outstanding work
+## Evidence and release boundaries
 
-- On 2026-09-12, the default api-server suite passed **141 tests / 33 skipped**.
+- On 2026-09-12, after the Task 6 public catalog API, the default api-server
+  suite passed **212 tests / 38 skipped**.
   Skips include four gated provider modules, 27 PostgreSQL integration tests without
   `API_SERVER_TEST_ADMIN_URL`, and two unsupported filesystem fixtures. No cloud
   contract is inferred from these offline results.
 - FastEmbed 0.8.0 `Qdrant/bm25` downloaded and generated a real sparse vector:
   **1 live test passed**. An earlier model download disconnected; the retry passed
   without changing TLS verification, model, library version or network configuration.
-- Qdrant 1.19.1 in a task-owned disposable loopback container passed **2 live tests**:
+- Qdrant 1.19.1 in task-owned disposable loopback containers passed **3 live tests**:
   named/partial vectors, indexes, tenant-scoped IDF, idempotent writes, scoped reads
   and deletion, plus two parallel batches of 64 multimodal points with 65,536-byte
-  synthetic payload leaves. This is a tested envelope, not a measured maximum or
-  acceptance of the operator's production configuration. Both test collections were
-  deleted by their fixtures; the task-owned container was removed after verification.
-- After the user provided private credentials, **2 live embedding tests passed**:
+  synthetic payload leaves. A 131,072-byte JSON point was accepted; with the server
+  explicitly configured to 33,554,432 bytes, that exact HTTP body size passed and one
+  extra byte was rejected. Production policy remains conservatively bounded at 8 MiB
+  per request, 64 points and two writers. All test collections and containers were removed.
+- After the user provided private credentials, **6 live embedding tests passed** on
+  both 2026-09-12 and the 2026-09-13 Task 15 recheck:
   OpenAI `text-embedding-3-small` returned 1536 dimensions; OpenRouter ordinary
   `google/gemini-embedding-2` returned 768 finite values for text/image/mixed inputs.
   The former `:batch` returned HTTP 404 even for a minimal text input, with and
   without `require_parameters`. It is absent from `/embeddings/models` despite a
   catalog endpoint entry. The user explicitly approved the ordinary model; this
-  changes the model/billing contract, not the dimension or ownership boundary.
+  changes the model/billing contract, not the dimension or ownership boundary. Three
+  fixed shape pairs ranked matching image and mixed inputs first in all six cases;
+  HTTP 401/400 failures contained no vectors. One OpenAI call had a transient connection
+  failure and the identical zero-retry probe passed immediately afterward.
 - Precision API v4 documents 200 MB / 600 pages / 200 files, but the current token's
   real local-upload endpoint accepts **200 pages** and rejects **201, 600 and 601**
   whole-file submissions with a page-limit message mentioning 200. The 200-page
@@ -95,6 +105,9 @@ commit private test output or proprietary documents.
   returned HTTP 429 on two attempts. No files were uploaded by those reservations.
   The 200-file acceptance gate is **inconclusive**, not passed or a proven smaller
   maximum. The probe stops explicitly on 429; do not repeatedly submit to clear it.
+  The complete application envelope of 20 files passed reservation, upload, identity
+  correlation, terminal polling and full archive verification for every document.
+  Policy therefore uses 20 as the tested application cap; it does not claim 200.
 - The user approved official-contract corrections on 2026-09-12. Local SDK upload
   supplies a generated `data_id` and returns `batch_id`; official batch HTTP polling
   verifies both identities. SDK 0.2.5 drops `data_id` and auto-downloads completed
@@ -107,8 +120,14 @@ commit private test output or proprietary documents.
   it is not a production fallback, persistent IP pin, or permission to change DNS/VPN.
   The helper rejects private/reserved addresses, unexpected origins and redirects;
   it never sends the API Authorization header to the artifact CDN.
+- The 2026-09-13 Task 15 MinerU recheck first failed all 19 cases because the local
+  resolver again returned reserved `198.18.0.70`. With a freshly resolved public IP
+  confined to the exact-host test resolver, 18 cases passed; one JPG CDN connection
+  failed transiently and its isolated retry through the second current public address
+  passed. This is live provider/format evidence, not proof that the unmodified local DNS
+  environment can download production artifacts.
 - Real format probes passed: **PDF (1), PNG/JPG/JPEG/JP2/WebP/GIF/BMP (7),
-  DOCX/PPTX/XLSX (3), HTML/HTM (2)**. Every ZIP member is retained byte-for-byte after
+  DOC/DOCX/PPT/PPTX/XLS/XLSX (6), HTML/HTM (2)**. Every ZIP member is retained byte-for-byte after
   bounded path/size validation. Non-HTML requires nonempty Markdown and content-list
   JSON; official HTML requires `full.md + main.html`, without fabricated PDF blocks.
   The PDF fixture now has visible body paragraphs, a table and calculation text;
@@ -116,19 +135,17 @@ commit private test output or proprietary documents.
   produced empty output and is not counted as successful parsing.
 - The 200-page archive measured 206 entries, a largest entry of 5,165,171 bytes,
   13,332,901 expanded bytes, depth 2, maximum compression ratio 93.425, and 1,800
-  content blocks. These observations do not freeze the safety policy before the
-  richer image/chart/formula/unknown-shape matrix passes.
+  content blocks. The plan formula freezes archive budgets at 4,096 entries,
+  536,870,912 bytes per entry, 4,294,967,296 expanded bytes, depth 32 and ratio 374.
 - DOCX/PPTX/XLSX are generated with pinned dev-only official file libraries and
   checked for expected content and absence of external package relationships.
-  Genuine legacy DOC/PPT/XLS fixtures remain pending in the manifest. Word generated
-  a task-private DOC, but its application-added personal metadata has not yet been
-  sanitized/reviewed, so it was not uploaded or copied into repository fixtures.
-  The task-owned Word window was closed. Conditional `.htm/.xls/.xlsx` stay closed
-  in candidate policy until the full fixture/coverage decision is recorded.
-- Rich VLM image/chart/table/formula/code/header/footer output, a controlled public
-  HTTPS page, the rate-limited 200-file acceptance boundary, OpenRouter failure lifecycle/ranking dataset,
-  and Qdrant point/request ceilings remain outstanding. The present probes are not
-  the whole release matrix; a green subset must not be reported as Task 2 complete.
+  Legacy DOC/PPT/XLS fixtures were produced with LibreOffice 25.2.3 official filters,
+  visually reviewed after PDF rendering, pinned by SHA-256, checked as native OLE files,
+  and scanned for attribution, VBA and external metadata before provider upload.
+- The rich three-page VLM fixture retained 37 blocks: chart, code, equation, image,
+  two tables, header/footer/page-number on every page, text and four existing asset
+  references. A controlled public HTTPS HTML source passed single-task `task_id + data_id`
+  correlation and complete archive verification.
 - OpenRouter uses its official embeddings `input: [{content: [...]}]` schema for
   separate text/image/mixed inputs and verifies the synchronous response. It records
   pairwise cosine observations, not retrieval-quality acceptance or an asynchronous
@@ -136,11 +153,18 @@ commit private test output or proprietary documents.
 - Qdrant's tenant payload index does not automatically scope sparse IDF. The probe
   sends both the retrieval filter and `SearchParams.idf.corpus` and checks an expected
   single-tenant IDF score. Raw vectors are generated locally for this database probe.
-- ZIP expansion limits are deliberately **not frozen**: they require observed real
-  ZIP counts/sizes/ratios and the formulas in Task 2.
 - Native drag/drop is NO-GO from locked Tauri 2.11.2 source: Enter/Drop paths are
   emitted to the WebView. The main window explicitly disables that handler and the
-  Spec uses picker + URL. Configuration tests do not replace a real Windows smoke.
+  Spec uses picker + URL. The focused locked Rust test passed; actual picker behavior
+  remains a later implementation and Windows acceptance concern.
+- The 2026-09-13 Task 20 live gate first returned 21 MinerU connection failures under
+  the local fake-IP DNS result and one Qdrant boundary-fixture `KeyError`. After resolving
+  the exact official CDN host through Google Public DNS, the existing exact-host,
+  certificate-verifying test resolver used `47.251.5.11`; the Qdrant test declared the
+  documented 32 MiB request limit. The complete rerun was **70 passed, 1 skipped** in
+  533.80 seconds. The skip is the optional 200-file vendor characterization outside the
+  tested 20-file application cap; all enabled provider, Qdrant and deterministic E2E
+  tests passed. This does not repair the machine-wide fake-IP DNS path.
 
 ## Official references
 

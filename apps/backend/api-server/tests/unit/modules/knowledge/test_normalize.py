@@ -1,0 +1,175 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from uuid import UUID
+
+import pytest
+
+from src.modules.knowledge.enums import KnowledgeErrorCategory
+from src.modules.knowledge.ingestion.stages.normalize import (
+    AssetReference,
+    MinerUNormalizationError,
+    MinerUNormalizer,
+    SegmentRepresentation,
+)
+
+FIXTURE = Path(__file__).resolve().parents[3] / "fixtures/knowledge/mineru-boundaries.json"
+VERSION_ID = UUID("00000000-0000-0000-0000-000000000123")
+
+
+def _assets() -> dict[str, AssetReference]:
+    return {
+        name: AssetReference(relative_path=name, size_bytes=10, sha256=character * 64)
+        for name, character in {
+            "assets/image.png": "1",
+            "assets/chart.png": "2",
+            "assets/table.png": "3",
+            "assets/formula.png": "4",
+        }.items()
+    }
+
+
+def test_normalizes_every_boundary_losslessly_with_stable_relations() -> None:
+    blocks = json.loads(FIXTURE.read_text("utf-8"))
+    source = SegmentRepresentation(
+        segment_id="segment-a",
+        source_format="content_list_v2",
+        source_file="content_list_v2.json",
+        blocks=blocks,
+        page_map={0: 10, 1: 11},
+        core_original_pages=frozenset({10, 11}),
+    )
+    first = MinerUNormalizer(VERSION_ID, _assets()).normalize((source,))
+    second = MinerUNormalizer(VERSION_ID, _assets()).normalize((source,))
+    assert [item.model_dump(mode="json") for item in first.blocks] == [
+        item.model_dump(mode="json") for item in second.blocks
+    ]
+    parents = [item for item in first.blocks if item.source_format == "content_list_v2"]
+    assert len(parents) == len(blocks)
+    assert parents[0].page_index == 10 and parents[-1].page_index == 11
+    assert parents[0].next_block_id == parents[1].block_id
+    assert parents[1].previous_block_id == parents[0].block_id
+    image = next(item for item in parents if item.type == "image")
+    children = [item for item in first.blocks if item.parent_block_id == image.block_id]
+    assert {item.sub_type for item in children} == {"caption", "footnote"}
+    assert image.raw_block == blocks[2]
+    assert image.asset_refs[0].relative_path == "assets/image.png"
+    unknown = next(item for item in parents if item.type == "unknown")
+    assert unknown.text == "Unknown searchable content"
+    assert unknown.raw_block["custom"] == {"preserved": True}
+    assert len(unknown.raw_block_sha256) == 64
+
+
+def test_overlap_is_observed_but_only_core_owner_becomes_canonical() -> None:
+    raw = [{"type": "text", "text": "overlap", "page_idx": 0}]
+    overlap = SegmentRepresentation(
+        segment_id="left",
+        source_format="content_list",
+        source_file="left_content_list.json",
+        blocks=raw,
+        page_map={0: 5},
+        core_original_pages=frozenset({4}),
+    )
+    owner = SegmentRepresentation(
+        segment_id="right",
+        source_format="content_list",
+        source_file="right_content_list.json",
+        blocks=raw,
+        page_map={0: 5},
+        core_original_pages=frozenset({5}),
+    )
+    result = MinerUNormalizer(VERSION_ID, {}).normalize((overlap, owner))
+    assert len(result.blocks) == 1
+    assert result.blocks[0].page_index == 5
+    assert len(result.overlap_observations) == 1
+    assert result.overlap_observations[0].canonical_block_id == result.blocks[0].block_id
+
+
+def test_unknown_without_text_or_visual_fails_closed() -> None:
+    source = SegmentRepresentation(
+        segment_id="segment",
+        source_format="middle",
+        source_file="middle.json",
+        blocks=[{"type": "future_binary", "opaque": {"value": 1}}],
+        page_map={},
+        core_original_pages=frozenset(),
+    )
+    with pytest.raises(MinerUNormalizationError) as raised:
+        MinerUNormalizer(VERSION_ID, {}).normalize((source,))
+    assert raised.value.category is KnowledgeErrorCategory.MINERU_OUTPUT_UNSUPPORTED
+
+
+def test_higher_priority_raw_object_is_exact_while_lower_priority_enriches() -> None:
+    selected_raw = {"type": "text", "text": "same", "page_idx": 0, "v2_only": True}
+    v2 = SegmentRepresentation(
+        segment_id="segment",
+        source_format="content_list_v2",
+        source_file="content_list_v2.json",
+        blocks=[selected_raw],
+        page_map={0: 3},
+        core_original_pages=frozenset({3}),
+    )
+    fallback = SegmentRepresentation(
+        segment_id="segment",
+        source_format="content_list",
+        source_file="content_list.json",
+        blocks=[
+            {
+                "type": "text",
+                "text": "same",
+                "page_idx": 0,
+                "bbox": [1, 2, 3, 4],
+                "page_size": [100, 200],
+            }
+        ],
+        page_map={0: 3},
+        core_original_pages=frozenset({3}),
+    )
+    block = MinerUNormalizer(VERSION_ID, {}).normalize((v2, fallback)).blocks[0]
+    assert block.source_format == "content_list_v2"
+    assert block.raw_block == selected_raw
+    assert block.bbox == (1.0, 2.0, 3.0, 4.0)
+    assert block.page_size == (100.0, 200.0)
+
+
+def test_standalone_source_image_is_used_when_provider_has_no_asset() -> None:
+    source_image = AssetReference(
+        relative_path="source/original.png", size_bytes=20, sha256="f" * 64
+    )
+    source = SegmentRepresentation(
+        segment_id="image",
+        source_format="content_list",
+        source_file="content_list.json",
+        blocks=[{"type": "image", "caption": ["Standalone"]}],
+        page_map={},
+        core_original_pages=frozenset(),
+    )
+    block = (
+        MinerUNormalizer(VERSION_ID, {}, source_image=source_image).normalize((source,)).blocks[0]
+    )
+    assert block.asset_refs == (source_image,)
+
+
+def test_content_list_code_body_and_caption_remain_searchable() -> None:
+    source = SegmentRepresentation(
+        segment_id="code",
+        source_format="content_list",
+        source_file="content_list.json",
+        blocks=[
+            {
+                "type": "code",
+                "code_body": "```python\nassert beam.ok\n```",
+                "code_caption": ["Verification example"],
+            }
+        ],
+        page_map={},
+        core_original_pages=frozenset(),
+    )
+
+    blocks = MinerUNormalizer(VERSION_ID, {}).normalize((source,)).blocks
+
+    assert blocks[0].text == "```python\nassert beam.ok\n```"
+    assert blocks[0].text_format == "code"
+    assert blocks[0].captions == ("Verification example",)
+    assert blocks[1].parent_block_id == blocks[0].block_id

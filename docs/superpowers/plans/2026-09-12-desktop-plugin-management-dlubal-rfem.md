@@ -59,11 +59,12 @@ Current branch/session, no subagents/worktree/commit. Pre-existing approval and 
 - Task 1 complete: ADR/new Provider docs/registration, documentation checks and 28/28 checker tests.
 - Task 2 complete as source initialization: official 1.0.14 archive/hash, RFEM/shared core, own project/environment/lock, six boundary tests and compile check.
 - The user explicitly approved the unmodified SDK's value-only INI reads/name lookup. The proposed SDK patch was rejected and never applied. Manual credential input remains required; no Host/UI import or missing-key fallback is added. The three replacement SDK characterization tests use only a test-owned INI and verify retained manual values and unchanged file bytes.
-- Provider work is in progress: exact bounded bootstrap, FastMCP 4 authentication and loopback request guards, eight-tool source contract, session build checks, durable execution and process ownership lock. Real isolated process discovery and non-RFEM introspection call passed. Adopted operation/model/result/execution tests passed 52 cases; the full Provider suite passed 121 tests, with Ruff and mypy clean. These are deterministic/MCP evidence, not real RFEM engineering acceptance.
+- Provider Tasks 3–5 are complete at deterministic/package level: exact bounded bootstrap, FastMCP 4 authentication and loopback request guards, eight-tool source contract, session build checks, durable execution and process ownership lock. The full Provider suite passes 130 tests with one opt-in clean-artifact gate skipped; Ruff and package-source mypy pass. These are deterministic/MCP evidence, not real RFEM engineering acceptance.
 - Agent Tasks 6–10 implementation is in progress: modern dependency/lock migration, removal of old file discovery, registry/lease/preferences, authenticated fixed routes, per-run catalog, post-approval execution gate, generated OpenAPI and native skill identities. Initial full Agent run: 424 passed, 38 skipped, one Windows test-process cleanup failure; isolated process-cleanup rerun: 4 passed and the recorded child had exited. The expanded complete Agent suite subsequently passed: 486 passed, 40 skipped (external/opt-in gates), with the official langchain.mcp beta warning. Process ownership in the test command harness now uses a Windows Job Object assigned before resume; success, timeout, interruption and sanitized-environment tests all passed.
 - Current approval source supersedes the Spec's historical manual/auto/skip matrix. Plugin preferences never bypass the existing ask_user/auto_review/full_access action-bound permits; block denies early. The Spec now records this source-backed boundary.
 
-- Build attestation/self-contained signing, Agent bridge, Tauri/UI and real RFEM acceptance remain outstanding. Task checkboxes below are updated only for fully verified steps.
+- Tasks 11–17 are partially implemented: signed-catalog/install primitives, Credential Manager storage, exact RFEM detection, supervised process/Agent reconciliation, generated Rust/OpenAPI TypeScript contracts and `/plugins` UI are present with focused Rust/Jest/build/browser evidence. The bundled production catalog remains intentionally empty, so install/start fail closed until a publisher-signed release exists. A self-contained artifact was built twice with identical SHA-256 `d3afc7a68443a8d2c267a4e42a1a4341bc7afa65a444ed83bb494fec6de908d8` and passed the isolated-runtime gate; it is an unsigned review artifact.
+- Tasks 18–22 remain outstanding as production/real-system gates: native Tauri end-to-end installation, a manually supplied real credential, Agent-to-Provider-to-RFEM engineering acceptance, signed skills, staged update/rollback/revocation and published distribution. The legacy Provider remains until those gates pass. Task checkboxes below are updated only for fully verified steps.
 
 ## Frozen Decisions
 
@@ -1022,19 +1023,19 @@ Review unrelated dirty changes before using a broad path. If an unrelated user-o
 
 ## Plan Completion Gates
 
-| Gate                 | Required result                                                                           | Blocks                       |
-| -------------------- | ----------------------------------------------------------------------------------------- | ---------------------------- |
-| G0 Architecture      | ADR accepted, owners/contracts/naming frozen, docs checks green                           | all source work              |
-| G1 Source origin     | verified official sdist, new RFEM-only tree, no legacy reuse                              | Provider adaptation          |
-| G2 Provider contract | FastMCP 4/MCP 2, manual key boundary, durable execution, exact 8 tools                    | artifact/Agent P1            |
-| G3 Agent bridge      | old adapter deleted, per-run MCP discovery/gate/preferences/approval green                | UI callable state            |
-| G4 Host trust        | exact RFEM resolver, signed atomic install, Credential Manager, process/lease/drain green | native install               |
-| G5 Artifact          | isolated Python/SDK, reproducible metadata, signature/SBOM/8-tool digest green            | release publication          |
-| G6 Product UI        | `/plugins`, manual key, state/action/tool/preferences flows green                         | native acceptance            |
+| Gate                 | Required result                                                                                          | Blocks                       |
+| -------------------- | -------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| G0 Architecture      | ADR accepted, owners/contracts/naming frozen, docs checks green                                          | all source work              |
+| G1 Source origin     | verified official sdist, new RFEM-only tree, no legacy reuse                                             | Provider adaptation          |
+| G2 Provider contract | FastMCP 4/MCP 2, manual key boundary, durable execution, exact 8 tools                                   | artifact/Agent P1            |
+| G3 Agent bridge      | old adapter deleted, per-run MCP discovery/gate/preferences/approval green                               | UI callable state            |
+| G4 Host trust        | exact RFEM resolver, signed atomic install, Credential Manager, process/lease/drain green                | native install               |
+| G5 Artifact          | isolated Python/SDK, reproducible metadata, signature/SBOM/8-tool digest green                           | release publication          |
+| G6 Product UI        | `/plugins`, manual key, state/action/tool/preferences flows green                                        | native acceptance            |
 | G7 Real RFEM P1      | all 8 real calls, approval/postconditions, no secret leakage/INI writes/old runtime, final HTTPS install | legacy deletion/status claim |
-| G8 Migration         | old directory/runtime references removed; active docs and graph updated                   | P1 complete                  |
-| G9 Skills P2         | signed preview/activation/read-only/new-run behavior green                                | P2 complete                  |
-| G10 Update P3        | staged activation/rollback/revocation/GC/diagnostics/clean install green                  | production complete          |
+| G8 Migration         | old directory/runtime references removed; active docs and graph updated                                  | P1 complete                  |
+| G9 Skills P2         | signed preview/activation/read-only/new-run behavior green                                               | P2 complete                  |
+| G10 Update P3        | staged activation/rollback/revocation/GC/diagnostics/clean install green                                 | production complete          |
 
 ## Plan Self-Review Checklist
 

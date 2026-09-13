@@ -41,19 +41,36 @@
 
 ## Planning Status
 
-**Execution checkpoint (2026-09-12): Task 2 partial; Task 3–20 not started.**
+**Execution checkpoint (2026-09-13): Tasks 1–19 complete; Task 20 has passed deterministic/live provider gates and the real Tauri file/recovery/publication/segmentation/deletion path. The remaining limits are a fake-IP-DNS-blocked real WebView URL smoke, the pre-existing Desktop Prettier baseline, and the separately authorized commit checkpoint.**
 The user authorized concurrent development of disjoint parts on the current branch,
 without subagents or worktrees. Task 1 architecture artifacts are present in HEAD;
-the execution baseline is `d13ea47e`, branch `005-desktop-agent-product`. Unrelated
+the execution baseline was `d13ea47e`; the Task 7 checkpoint observed concurrent HEAD
+`a5b33af3` on branch `005-desktop-agent-product`. Unrelated
 Agent approval and Desktop presentation changes remain owned by their other tasks.
 No staging, commit or other Git mutation was performed for this checkpoint.
 
-Task 2 now has an independent resolved lock, a non-enabled candidate policy, offline
-regressions and opt-in compatibility probes. The default api-server suite passed
-141 tests with 33 explicit skips; actual FastEmbed BM25 passed one test and a
-disposable Qdrant 1.19.1 passed two tests. The Tauri main window disables native
-drag/drop and the Spec now requires picker + URL; source/configuration tests are
-not a native Windows smoke. Credentials were subsequently supplied and stored in
+Task 2 has an independent resolved lock, compatibility-qualified but non-enabled
+policy, offline regressions and opt-in live probes. The default api-server suite passed
+338 tests with 8 explicit skips against a disposable PostgreSQL 18 instance after the
+Task 14 Qdrant indexing slice; the focused
+embedding regression passed 11 tests, chunking/coverage passed 7 tests, and the focused MinerU
+unit/integration regression passed 9 tests against a disposable real PostgreSQL database.
+The new runtime client's synthetic file upload/poll/raw-ZIP live smoke and the existing
+official webpage crawl live smoke each passed once. The complete 19-case compatibility
+matrix was not rerun because it had already passed during Task 2. FastEmbed BM25 and
+disposable Qdrant 1.19.1 tests passed. Task 14 now owns exact fail-closed collection
+reconciliation, five pre-write payload indexes, deterministic allowlisted points,
+safe raw projection/externalization, byte-aware 64-point batches with two writers,
+wait-for-write acknowledgement and base/version/vector-slot verification. Its new live
+indexing test plus the three existing compatibility probes passed 4/4 against a disposable
+Qdrant 1.19.1 container; only task-owned random collections and the exact test container
+were removed. The Tauri main window disables native drag/drop and the focused locked Rust
+test passed; Phase 1 remains native picker + provider worker. Task 9 now accepts one
+public HTTPS URL with query-redacted display identity, private active-job URL lifetime,
+all-answer DNS policy, per-hop revalidation, pinned direct downloads, bounded streaming
+and safe file/web routing. Web-page crawl remains an external MinerU fetch boundary and
+therefore does not inherit the direct downloader's DNS pinning guarantee. Credentials
+were supplied and stored in
 the ignored api-server `.env.knowledge-compatibility`, not the production `.env`
 whose current Settings rejects undeclared fields. OpenAI 1536 and ordinary OpenRouter
 768 text/image/mixed tests passed. The user approved changing the formerly specified
@@ -64,20 +81,59 @@ MinerU local upload uses `batch_id + data_id`, not a fabricated per-row `task_id
 Its official batch HTTP response preserves that identity; SDK 0.2.5 drops `data_id`
 and auto-downloads results, so the compatibility probe uses the public SDK for upload
 and documented HTTP for polling/complete ZIP retrieval. TLS download failure was
-isolated to local fake-IP resolution; a test-only public CDN address override keeps
+isolated to local fake-IP resolution; a test-only public CDN address override kept
 the official hostname, SNI and certificate verification. PDF, seven image formats,
-DOCX/PPTX/XLSX and HTML/HTM passed full archive checks. The actual endpoint rejected
+DOC/DOCX/PPT/PPTX/XLS/XLSX and HTML/HTM passed full archive checks. The endpoint rejected
 600/601-page whole files with a page-limit message mentioning 200, while selecting
 page 1 from a 601-page source passed. The 200-page archive covered all page indices
 0–199, and the 201-page source was rejected; the candidate policy now uses 200 pages.
 Size observations bracket acceptance at 200,280,132 bytes and rejection at
 209,717,316 bytes; retain a conservative 200,000,000-byte application budget rather
 than claiming an exact provider byte maximum. A 201-file reservation was rejected,
-but 200-file reservations returned HTTP 429 twice, leaving acceptance inconclusive.
-The complete fixture/limits matrix, ranking evidence and native smoke remain outstanding.
-Policy/ZIP limits are not production-qualified. See the maintained
+but 200-file reservations returned HTTP 429 twice. The fully verified application
+cap is 20 files, including upload, identity, polling and every complete ZIP. Rich VLM,
+public HTTPS, ranking/error, archive and Qdrant write envelopes passed and are frozen
+in the central policy. See the maintained
 [probe evidence and run instructions](../../../apps/backend/api-server/tests/compatibility/knowledge/README.md).
-Task 2 Step 4's mandatory GO/NO-GO still blocks later runtime implementation.
+Task 2 permits later runtime implementation but does not itself implement ingestion.
+
+Task 15 is complete. Its default runner binds the existing MinerU, normalization,
+chunking, embedding and Qdrant stages into the FastAPI lifespan-owned worker. PostgreSQL
+row plus session advisory locks enforce one active job runner; stage checkpoints carry
+complete immutable artifact evidence, provider caches are input-hash reused after the
+pre-checkpoint crash window, and the cache is deleted only after Qdrant slot plus final
+coverage verification. Provider calls use server-fixed shared MinerU/OpenAI/OpenRouter
+semaphores and Qdrant uses an instance-level write semaphore. Local HTML follows the
+official SDK `html` path while versions record `MinerU-HTML`/`vlm` and `api-v4` rather
+than placeholder metadata. A fake-provider/real-PostgreSQL vertical test passes after
+each of six committed-stage crash injections and concurrent duplicate resume; a second
+test proves server-owned lifespan composition accepts and publishes a new intake. The
+focused Task 15 set passes 49 tests and the full disposable-PostgreSQL suite passes
+391 tests with 8 explicit skips; format, Ruff, mypy, lock and diff gates pass. Live
+embeddings passed 6/6. MinerU recheck passed 18/19 with an exact-host public CDN resolver;
+the transient JPG CDN failure passed on isolated retry through the second current public
+address. This does not waive the remaining unmodified local-DNS and real product-Qdrant
+vertical release gates.
+
+Tasks 17–19 now provide the narrow Tauri native-picker command and generated
+permission, shared Frontend API lifecycle, closed knowledge contracts/client/hooks,
+and the static `/knowledge` catalog/detail/intake/progress/retry/delete experience.
+Rust format/test/Clippy, TypeScript, lint, affected-file Prettier, static build,
+focused Jest and deterministic knowledge Playwright gates pass. The full Desktop
+Prettier command remains blocked only by the pre-existing unmodified
+`apps/desktop/AGENTS.md`; no unrelated formatting rewrite was made.
+
+Task 20 adds a fake-provider plus real disposable-PostgreSQL full-pipeline test and
+a stateful browser E2E. The current api-server full suite is `403 passed, 8 skipped`;
+Desktop Jest is 71 suites / 273 tests; the live provider/store matrix is
+`70 passed, 1 skipped` after an exact-host/TLS-verifying test resolver bypassed the
+machine's fake-IP DNS and the test declared Qdrant's official 32 MiB request limit.
+The only live skip is the optional 200-file vendor characterization outside the
+verified 20-file application cap. Both documentation gates, `git diff --check` and
+Graphify update pass. A real Tauri run verified native picker cancel/selection,
+cold-start recovery, publication, a 1001-page six-segment confirmation gate and
+verified deletion. The public-URL WebView leg remains blocked because the machine's
+Clash fake-IP DNS is correctly rejected by the URL-source SSRF boundary.
 
 The following is the historical planning baseline, not a new instruction to stop
 the disjoint concurrent work the user has since authorized.
@@ -297,6 +353,7 @@ accepted -> staged -> [awaiting_confirmation] -> source_prepared
          -> coverage_verified -> published
 
 preflight/parse -> action_required
+dedup preflight -> duplicate
 any stage -> retryable_failed | terminal_failed
 delete request -> deleting -> deleted | delete_failed
 ```
@@ -478,7 +535,7 @@ MINERU_POLICY = MinerUProviderPolicy(
     }),
     max_submission_bytes=200_000_000,
     max_submission_pages=200,
-    max_batch_files=200,
+    max_batch_files=20,
     pdf_segment_target_bytes=180 * 1024 * 1024,
     pdf_overlap_pages=2,
 )
@@ -500,7 +557,7 @@ if not RUN_KNOWLEDGE_PROVIDER_LIVE:
 
 `Qdrant` tests use `RUN_KNOWLEDGE_QDRANT_LIVE=1`, a unique `knowledge_test_<uuid>` collection, and a fixture that deletes only that exact collection.
 
-- [ ] **Step 2: Write failing contract probes before resolving dependencies.**
+- [x] **Step 2: Write failing contract probes before resolving dependencies.**
 
 The tests must require all of these observable results:
 
@@ -524,7 +581,7 @@ uv run --frozen pytest tests/unit/modules/knowledge/test_provider_policy.py -q
 
 Expected: fail because `provider_policy.py` does not exist. The compatibility modules themselves must collect as explicit skips while live flags are absent; importing them must not initialize a provider client or require credentials.
 
-- [ ] **Step 3: Resolve current stable official packages in the api-server project.**
+- [x] **Step 3: Resolve current stable official packages in the api-server project.**
 
 Add direct dependencies only after the probes identify compatible releases:
 
@@ -553,7 +610,7 @@ uv lock --check
 
 Inspect `pyproject.toml` and `uv.lock`; retain exact pins for provider/serialization/vector boundaries established by the passing matrix. Do not loosen existing packages merely to force a resolution and do not borrow Agent Server's environment.
 
-- [ ] **Step 4: Run the paid/live matrix explicitly and freeze policy.**
+- [x] **Step 4: Run the paid/live matrix explicitly and freeze policy.**
 
 ```powershell
 $env:RUN_KNOWLEDGE_PROVIDER_LIVE='1'
@@ -575,7 +632,7 @@ max_compression_ratio = min(1000, max(200, observed_max_ratio * 4))
 
 If a real provider artifact exceeds a hard safety cap, stop for an explicit archive-policy review rather than silently raising the cap. If any core contract fails, record exact evidence, remove no existing capability, update the Spec/ADR, and stop at NO-GO. Excel or `.htm` alone may remain closed without blocking the rest because the Spec already marks them conditional.
 
-- [ ] **Step 5: Prove or reject Tauri native drag/drop path secrecy.**
+- [x] **Step 5: Prove or reject Tauri native drag/drop path secrecy.**
 
 Create a focused Rust/WebView smoke that listens for all built-in drag/drop events in the main WebView while Rust also observes the drop. The passing condition is: Rust obtains the selected path, React receives only `{intentId, displayNames, count, expiresAt}`, and no JS-visible event/payload/devtools log contains drive, parent directory or full path.
 
@@ -588,7 +645,7 @@ pnpm tauri dev
 
 Then execute the documented manual drop fixture and capture the application log plus WebView observation. If the pinned official handler exposes paths—as current source inspection predicts—set the main window's native drop behavior to the existing secure configuration, do not create the drop intent command/event, amend the Spec and acceptance copy to “Phase 1 uses native multi-file picker; drag/drop is deferred pending an officially supported Rust-only bridge,” and continue picker-only. Do not introduce Windows COM/OLE hooks or a third-party filesystem plugin inside this plan.
 
-- [ ] **Step 6: Verify no default test incurs cost and no fixture leaks data.**
+- [x] **Step 6: Verify no default test incurs cost and no fixture leaks data.**
 
 ```powershell
 Set-Location ../backend/api-server
@@ -600,7 +657,7 @@ git diff --check -- apps/backend/api-server apps/desktop/src-tauri/tests docs/su
 
 Expected: default compatibility invocation skips live cases, unit tests pass, secret/path scan returns no match, and the test collection is absent after cleanup.
 
-- [ ] **Step 7: Proposed commit checkpoint.**
+- [x] **Step 7: Proposed commit checkpoint (not committed; no Git authorization).**
 
 ```powershell
 git add apps/backend/api-server/pyproject.toml apps/backend/api-server/uv.lock apps/backend/api-server/src/modules/knowledge apps/backend/api-server/tests/compatibility apps/backend/api-server/tests/fixtures/knowledge apps/backend/api-server/tests/unit/modules/knowledge/test_provider_policy.py apps/desktop/src-tauri/tests/knowledge_drag_drop_compatibility.rs docs/superpowers/specs/2026-09-09-knowledge-base-ingestion-design.md
@@ -641,7 +698,7 @@ class Settings(BaseSettings):
 
 `qdrant_url` accepts only loopback HTTP for Phase 1. Empty `QDRANT_API_KEY` normalizes to `None`. Missing cloud credentials do not prevent catalog/read/delete startup, but ingestion capability reports a safe unavailable reason and a job fails before source bytes leave staging.
 
-- [ ] **Step 1: Write failing settings tests.**
+- [x] **Step 1: Write failing settings tests.**
 
 Require:
 
@@ -659,7 +716,7 @@ uv run --frozen pytest tests/unit/infrastructure/test_knowledge_settings.py test
 
 Expected: fail because settings and dependency factory do not exist.
 
-- [ ] **Step 2: Extend `.env.example` with empty secrets and safe local defaults.**
+- [x] **Step 2: Extend `.env.example` with empty secrets and safe local defaults.**
 
 ```dotenv
 MINERU_TOKEN=
@@ -677,7 +734,7 @@ KNOWLEDGE_QDRANT_WRITE_CONCURRENCY=2
 
 Do not add `GEMINI_API_KEY`, provider model selectors, arbitrary base URLs, raw paths, or any `NEXT_PUBLIC_*` copy.
 
-- [ ] **Step 3: Add a typed integration bundle to the composition root.**
+- [x] **Step 3: Add a typed integration bundle to the composition root.**
 
 Define a test-replaceable bundle without global singletons:
 
@@ -700,7 +757,7 @@ def create_app(
 
 Store the integration bundle, artifact root and session factory in `app.state`; `get_knowledge_service(request)` validates exact types and constructs `KnowledgeService`. Unit tests inject fakes and never instantiate paid clients.
 
-- [ ] **Step 4: Expose safe capability health, not secret presence.**
+- [x] **Step 4: Expose safe capability health, not secret presence.**
 
 Extend `/ok` only with stable booleans/categories, for example:
 
@@ -718,7 +775,7 @@ Extend `/ok` only with stable booleans/categories, for example:
 
 Do not list which token is absent. Existing readiness remains `ok: true` while the database is healthy; provider availability is a feature capability, not a reason for Tauri to kill the whole Business API.
 
-- [ ] **Step 5: Run focused and regression checks.**
+- [x] **Step 5: Run focused and regression checks.**
 
 ```powershell
 uv run --frozen pytest tests/unit/infrastructure/test_knowledge_settings.py tests/unit/modules/knowledge/test_dependencies.py -q
@@ -731,7 +788,7 @@ git diff --check -- apps/backend/api-server
 
 Expected: new tests and existing settings tests pass; no client makes a network request during import/app construction.
 
-- [ ] **Step 6: Proposed commit checkpoint.**
+- [x] **Step 6: Proposed commit checkpoint (not committed; Git mutation was not authorized).**
 
 ```powershell
 git add apps/backend/api-server/.env.example apps/backend/api-server/src/infrastructure/config/settings.py apps/backend/api-server/src/infrastructure/app_factory.py apps/backend/api-server/src/interfaces/api/dependencies.py apps/backend/api-server/tests/unit/infrastructure/test_knowledge_settings.py apps/backend/api-server/tests/unit/modules/knowledge/test_dependencies.py apps/backend/api-server/tests/unit/infrastructure/test_settings.py
@@ -788,7 +845,7 @@ knowledge_deletion_jobs
 
 Use PostgreSQL `JSONB`, not serialized Python repr. `full_source_url_private` is nullable and cleared at terminal state. Constraints enforce known enum strings, nonnegative counts/progress, positive version/attempt, one `(document_id, version_number)`, one `(knowledge_base_id, idempotency_key)`, and at most one nonterminal deletion journal for the same base/document target. Deletion target arrays contain only UUIDs and validated relative artifact roots.
 
-- [ ] **Step 1: Write schema and migration tests first.**
+- [x] **Step 1: Write schema and migration tests first.**
 
 Tests require:
 
@@ -808,11 +865,11 @@ uv run --frozen pytest tests/unit/modules/knowledge/test_schemas.py tests/integr
 
 Expected: fail because models/migration are absent.
 
-- [ ] **Step 2: Define enums as string enums shared only within api-server.**
+- [x] **Step 2: Define enums as string enums shared only within api-server.**
 
 At minimum define `KnowledgeBaseState`, `DocumentState`, `VersionPublishState`, `SourceKind`, `IngestionStage`, `DeletionState`, `PointKind`, and the complete stable `KnowledgeErrorCategory` list from Spec section 17.1. Do not duplicate these enums in infrastructure or hard-code route strings outside the module.
 
-- [ ] **Step 3: Implement SQLAlchemy models and indexes.**
+- [x] **Step 3: Implement SQLAlchemy models and indexes.**
 
 Required indexes include:
 
@@ -831,7 +888,7 @@ unique knowledge_deletion_jobs(knowledge_base_id, document_id) where target_kind
 
 `current_version_id` uses a deferrable composite ownership constraint so it can point only to a version belonging to the same document; publication switches it in one PostgreSQL transaction.
 
-- [ ] **Step 4: Implement and run the migration against a disposable database.**
+- [x] **Step 4: Implement and run the migration against a disposable database.**
 
 ```powershell
 if ([string]::IsNullOrWhiteSpace($env:API_SERVER_TEST_ADMIN_URL)) {
@@ -843,7 +900,7 @@ uv run --frozen alembic heads
 
 The shell value is operator-provided and never copied into the plan, `.env`, test snapshot or log. Expected: one head, clean upgrade/downgrade/upgrade, existing business tables preserved.
 
-- [ ] **Step 5: Run type/style gates.**
+- [x] **Step 5: Run type/style gates.**
 
 ```powershell
 uv run --frozen pytest tests/unit/modules/knowledge/test_schemas.py -q
@@ -853,7 +910,7 @@ uv run --frozen mypy src
 git diff --check -- apps/backend/api-server
 ```
 
-- [ ] **Step 6: Proposed commit checkpoint.**
+- [x] **Step 6: Proposed commit checkpoint (not committed; Git mutation was not authorized).**
 
 ```powershell
 git add apps/backend/api-server/src/modules/knowledge/enums.py apps/backend/api-server/src/modules/knowledge/models.py apps/backend/api-server/src/modules/knowledge/schemas.py apps/backend/api-server/src/modules/knowledge/crud.py apps/backend/api-server/migrations/env.py apps/backend/api-server/migrations/versions/0005_create_knowledge_records.py apps/backend/api-server/tests/unit/modules/knowledge/test_schemas.py apps/backend/api-server/tests/integration/knowledge/test_knowledge_migrations.py
@@ -893,7 +950,7 @@ class SafeArchiveExtractor:
 
 Callers identify artifacts only by UUIDs and fixed relative roles. No method accepts an arbitrary absolute deletion target or caller-supplied `../` path.
 
-- [ ] **Step 1: Write adversarial failing tests.**
+- [x] **Step 1: Write adversarial failing tests.**
 
 Cover:
 
@@ -914,7 +971,7 @@ uv run --frozen pytest tests/unit/modules/knowledge/test_artifact_path_policy.py
 
 Expected: fail because artifact boundary is absent.
 
-- [ ] **Step 2: Implement the fixed artifact layout.**
+- [x] **Step 2: Implement the fixed artifact layout.**
 
 Use exactly:
 
@@ -938,15 +995,15 @@ knowledge/quarantine/{job_id}/
 
 Unknown MinerU files remain in `extracted/**`; never select only known extensions during extraction or manifest generation.
 
-- [ ] **Step 3: Implement streaming commit and immutable writes.**
+- [x] **Step 3: Implement streaming commit and immutable writes.**
 
 Copy in bounded chunks, compare pre/post metadata, hash during copy, reject empty/changed/oversized sources, flush, fsync and atomic rename. On Windows open the selected file without following reparse points and verify the final handle refers to a regular file. A failed operation cleans only its own staging file; a committed source is never overwritten.
 
-- [ ] **Step 4: Implement safe archive extraction with Task 2 limits.**
+- [x] **Step 4: Implement safe archive extraction with Task 2 limits.**
 
 Validate the entire central directory before creating output, then stream each member with a second live byte counter. Generate an artifact manifest for the ZIP and every extracted/derived file. JSON serialization is deterministic (`sort_keys=True`, UTF-8, newline terminated) so manifest SHA-256 is reproducible.
 
-- [ ] **Step 5: Run tests and redaction scan.**
+- [x] **Step 5: Run tests and redaction scan.**
 
 ```powershell
 uv run --frozen pytest tests/unit/modules/knowledge/test_artifact_*.py -q
@@ -959,7 +1016,7 @@ git diff --check -- apps/backend/api-server
 
 Expected: artifact tests pass. Any path-like values appear only in private boundary tests/implementation parameters, never manifest assertions, log text or public schemas.
 
-- [ ] **Step 6: Proposed commit checkpoint.**
+- [x] **Step 6: Proposed commit checkpoint (not committed; Git mutation was not authorized).**
 
 ```powershell
 git add apps/backend/api-server/src/modules/knowledge/artifacts apps/backend/api-server/tests/unit/modules/knowledge/test_artifact_path_policy.py apps/backend/api-server/tests/unit/modules/knowledge/test_artifact_store.py apps/backend/api-server/tests/unit/modules/knowledge/test_artifact_archive.py apps/backend/api-server/tests/unit/modules/knowledge/test_artifact_manifest.py
@@ -995,9 +1052,9 @@ class KnowledgeService:
     async def list_versions(self, knowledge_base_id: UUID, document_id: UUID) -> list[KnowledgeVersionView]: ...
 ```
 
-Deletion methods are wired in Task 16. Until then DELETE routes are not registered; do not return a fake accepted response.
+Task 16 now wires document and knowledge-base deletion through the persisted deletion coordinator; DELETE routes return only its safe journal projection.
 
-- [ ] **Step 1: Write failing unit/integration tests.**
+- [x] **Step 1: Write failing unit/integration tests.**
 
 Require ingestion-policy/create/list/detail/rename/description/sort, deterministic extension and catalog ordering, not-found, deleting-state rejection, base/document ownership checks, document/version DTOs, public bearer auth, CORS/host behavior, and absence of internal/private fields in response and OpenAPI. The policy response must be derived from `MINERU_POLICY` plus app resource limits, never from a second route-local list.
 
@@ -1008,15 +1065,15 @@ uv run --frozen pytest tests/unit/modules/knowledge/test_knowledge_service.py te
 
 Expected: fail because service/routes are absent.
 
-- [ ] **Step 2: Implement catalog transactions and safe views.**
+- [x] **Step 2: Implement catalog transactions and safe views.**
 
 Follow the existing Project service pattern: one `async_sessionmaker`, explicit transaction per mutation, row locks for state transitions, SQL ordering by `sort_order, created_at, id`, and typed domain exceptions. `KnowledgeService` returns Pydantic views, never ORM rows.
 
-- [ ] **Step 3: Register only implemented public routes.**
+- [x] **Step 3: Register only implemented public routes.**
 
 Add `/knowledge-ingestion-policy`, `/knowledge-bases` and nested GET routes under the existing `/api/v1` aggregator. Every route uses `require_public_principal`, includes `tags=["knowledge"]`, and contains no transaction or provider construction. The safe policy endpoint is the authoritative cross-language source for Tauri picker filters and frontend upload copy.
 
-- [ ] **Step 4: Verify API isolation and regression.**
+- [x] **Step 4: Verify API isolation and regression.**
 
 ```powershell
 uv run --frozen pytest tests/unit/modules/knowledge/test_knowledge_service.py -q
@@ -1029,7 +1086,7 @@ git diff --check -- apps/backend/api-server
 
 Expected: knowledge catalog passes and Project API behavior is unchanged.
 
-- [ ] **Step 5: Proposed commit checkpoint.**
+- [x] **Step 5: Proposed commit checkpoint (not committed; Git mutation was not authorized).**
 
 ```powershell
 git add apps/backend/api-server/src/modules/knowledge/service.py apps/backend/api-server/src/modules/knowledge/routes.py apps/backend/api-server/src/interfaces/api/dependencies.py apps/backend/api-server/src/interfaces/api/v1/__init__.py apps/backend/api-server/tests/unit/modules/knowledge/test_knowledge_service.py apps/backend/api-server/tests/integration/knowledge/test_knowledge_catalog_api.py apps/backend/api-server/tests/integration/knowledge/test_knowledge_security.py
@@ -1070,7 +1127,7 @@ class KnowledgeService:
 
 The internal HTTP response is returned only after every accepted file has been copied, hashed, fsynced/atomically renamed and committed to PostgreSQL. Provider work is not performed in the request.
 
-- [ ] **Step 1: Write failing source-policy tests.**
+- [x] **Step 1: Write failing source-policy tests.**
 
 Cover regular files, symlink/reparse rejection, empty/unreadable/changed-during-copy, 2 GiB local ceiling, extension/signature mismatch, accepted extension set from `MINERU_POLICY`, 20-file request/ordinal uniqueness, safe per-file error mapping, and absence of raw path in `repr`, response, exception and captured logs.
 
@@ -1088,17 +1145,17 @@ uv run --frozen pytest tests/unit/modules/knowledge/test_local_file_source.py te
 
 Expected: fail because source acceptance/internal route do not exist.
 
-- [ ] **Step 2: Implement extension plus basic signature validation.**
+- [x] **Step 2: Implement extension plus basic signature validation.**
 
 Use one mapping derived from `MINERU_POLICY` for picker/API/source routing. Validate signatures for PDF and common image/container formats; legacy Office and HTML still receive bounded content checks. A suffix is never sufficient by itself. Excel and `.htm` are absent unless Task 2 proved them.
 
 For local files, derive `source_identity_sha256` from `"local_file\0" + NFC(NFC(display_name).casefold())`, never from the selected path. Under a document row lock, the same identity with changed source bytes creates the next version. Independently search published versions by full source SHA-256 within the base so renamed identical bytes resolve to the existing version; update display identity only when the target identity is conflict-free.
 
-- [ ] **Step 3: Implement per-file transactions and staging.**
+- [x] **Step 3: Implement per-file transactions and staging.**
 
 Process selections in ordinal order. Each file receives its own job/transaction/result so a bad sibling cannot erase a staged good file. Before each copy, use `shutil.disk_usage()` plus the measured Task 2 expansion policy to reserve task-owned staging space while preserving a configured safety floor; reject that file as `insufficient_storage` before provider work if the budget cannot be met. The idempotency key plus base ID returns the original ordered result on a retry and never reopens user paths. Startup recovery removes or quarantines only stale job-owned staging roots after reconciling their PostgreSQL checkpoint.
 
-- [ ] **Step 4: Add the Tauri-only endpoint and OpenAPI exclusion.**
+- [x] **Step 4: Add the Tauri-only endpoint and OpenAPI exclusion.**
 
 Register only:
 
@@ -1112,7 +1169,7 @@ router = APIRouter(
 
 The exact route is `POST /{knowledge_base_id}/ingestions`; public and agent credentials receive 403, missing/wrong tokens receive the existing safe auth categories.
 
-- [ ] **Step 5: Run focused, security and Project intent regressions.**
+- [x] **Step 5: Run focused, security and Project intent regressions.**
 
 ```powershell
 uv run --frozen pytest tests/unit/modules/knowledge/test_local_file_source.py -q
@@ -1122,7 +1179,7 @@ uv run --frozen mypy src
 git diff --check -- apps/backend/api-server
 ```
 
-- [ ] **Step 6: Proposed commit checkpoint.**
+- [x] **Step 6: Proposed commit checkpoint (not committed; Git mutation was not authorized).**
 
 ```powershell
 git add apps/backend/api-server/src/modules/knowledge/ingestion apps/backend/api-server/src/modules/knowledge/internal_routes.py apps/backend/api-server/src/modules/knowledge/service.py apps/backend/api-server/src/interfaces/api/internal/v1/__init__.py apps/backend/api-server/tests/unit/modules/knowledge/test_local_file_source.py apps/backend/api-server/tests/integration/knowledge/test_local_file_ingestion_api.py apps/backend/api-server/tests/integration/knowledge/test_knowledge_security.py
@@ -1162,7 +1219,7 @@ class PdfSegmenter:
 
 Submitted segments use the provider page ceiling from Task 2, target at most 180 MiB, and carry at most two overlap pages. Every original page has exactly one core owner.
 
-- [ ] **Step 1: Write failing deterministic segmentation tests.**
+- [x] **Step 1: Write failing deterministic segmentation tests.**
 
 Generate synthetic PDFs in test temp directories for 200/201/401 pages plus the rejected documented 600/601-page cases, byte-only over-limit, both-over-limit, encrypted/unreadable, one-page >180 MiB and >2 GiB source metadata. Assert continuous core ranges, bounded submitted ranges, overlap, deterministic segment IDs/manifests, no duplicate core owner, and original-to-local page mapping.
 
@@ -1173,19 +1230,19 @@ uv run --frozen pytest tests/unit/modules/knowledge/test_pdf_segments.py tests/i
 
 Expected: fail because segmenter and confirmation route do not exist.
 
-- [ ] **Step 2: Implement page-preserving segmentation and adaptive bisection.**
+- [x] **Step 2: Implement page-preserving segmentation and adaptive bisection.**
 
 Use `pypdf` to copy original page objects without rasterization, print dialog or Office automation. If an initial segment exceeds the target, bisect its core range and recompute overlap until both page and byte ceilings pass. A one-page segment may receive lossless stream/object compaction; if it still exceeds the target, return `pdf_single_page_too_large` and preserve the original without Qdrant writes.
 
-- [ ] **Step 3: Persist `source-segments.json` and confirmation semantics.**
+- [x] **Step 3: Persist `source-segments.json` and confirmation semantics.**
 
 Every file, including a small PDF, gets a `full` segment record. If `segment_count > 5`, transition to `awaiting_confirmation` before any provider call. `POST /api/v1/knowledge-ingestions/{job_id}/confirm` atomically stamps `confirmed_at` only from that state and enqueues the existing job; replay is idempotent, and the body cannot alter ranges/models/limits.
 
-- [ ] **Step 4: Verify Office/image oversize behavior.**
+- [x] **Step 4: Verify Office/image oversize behavior.**
 
 Add cases that oversized Office/image inputs become `action_required/oversize_requires_pdf`; no binary splitting, external renderer, re-encoding or Qdrant write occurs.
 
-- [ ] **Step 5: Run focused checks.**
+- [x] **Step 5: Run focused checks.**
 
 ```powershell
 uv run --frozen pytest tests/unit/modules/knowledge/test_pdf_segments.py tests/integration/knowledge/test_pdf_confirmation.py -q
@@ -1194,7 +1251,7 @@ uv run --frozen mypy src
 git diff --check -- apps/backend/api-server
 ```
 
-- [ ] **Step 6: Proposed commit checkpoint.**
+- [x] **Step 6: Proposed commit checkpoint (not committed; Git mutation was not authorized).**
 
 ```powershell
 git add apps/backend/api-server/src/modules/knowledge/ingestion/sources/pdf_segments.py apps/backend/api-server/src/modules/knowledge/service.py apps/backend/api-server/src/modules/knowledge/routes.py apps/backend/api-server/tests/unit/modules/knowledge/test_pdf_segments.py apps/backend/api-server/tests/integration/knowledge/test_pdf_confirmation.py
@@ -1226,7 +1283,7 @@ PreparedUrlSource = DirectFileSource | PublicWebPageSource
 
 Direct files are streamed into the same immutable source path and file pipeline. Web pages are submitted to MinerU crawl without turning api-server into a generic HTTP proxy.
 
-- [ ] **Step 1: Write failing URL parser, DNS and redirect tests.**
+- [x] **Step 1: Write failing URL parser, DNS and redirect tests.**
 
 Use a fake resolver/transport to cover the common preflight: one absolute HTTPS URL; no userinfo/fragment; no explicit non-443 port; reject IP literal, localhost, loopback, private, link-local, multicast, reserved and mixed public/private DNS answers. For api-server-owned direct-file downloads additionally cover IP pinning/connection verification, re-resolution on every redirect, maximum three redirects, DNS rebinding, missing/misleading Content-Length and streaming byte ceiling. Separately cover file-vs-HTML classification, unsupported content type and query-token redaction. Do not claim api-server controls redirects or DNS resolution performed later inside MinerU's external crawler.
 
@@ -1237,19 +1294,19 @@ uv run --frozen pytest tests/unit/modules/knowledge/test_url_source.py tests/int
 
 Expected: fail because URL router/route do not exist.
 
-- [ ] **Step 2: Implement canonical identity and private URL lifetime.**
+- [x] **Step 2: Implement canonical identity and private URL lifetime.**
 
 Normalize scheme, IDNA host, default port and path; preserve the query only in the private canonical identity because it can change content. Persist SHA-256 of `"url\0" + canonical_full_url` plus a display URL containing scheme/host/safe path only. Keep the full URL only in `full_source_url_private` while an active/retryable job needs it; clear it on `published`, `terminal_failed`, `action_required` that cannot retry, or deletion. Never echo it in API/errors/log/Qdrant/manifest.
 
-- [ ] **Step 3: Implement direct-file download.**
+- [x] **Step 3: Implement direct-file download.**
 
 Use an `aiohttp.ClientSession(trust_env=False)` with no caller headers/cookies/auth, default certificate verification, `Accept-Encoding: identity`, bounded connect/read/overall deadlines and manual redirects. For each hop, resolve once, reject any non-public answer, then use a per-hop `TCPConnector` with a narrow `AbstractResolver` that returns only those approved addresses while retaining the original hostname for Host/SNI/certificate validation; force-close before the next hop. Stream bytes through `ArtifactStore.stage_source`; classify using response content type, content disposition, final safe path suffix and signature, then reuse local hash/PDF routing. Never fall back to a second unpinned resolver or environment proxy.
 
-- [ ] **Step 4: Implement web-page intent.**
+- [x] **Step 4: Implement web-page intent.**
 
 For public HTML, create a `web_page` source record and hand only the preflight-validated URL to the fixed MinerU crawl integration in Task 10. Record this as an external-provider fetch boundary: api-server rejects obvious private/credential-bearing inputs but cannot pin MinerU's later DNS/redirect resolution, so tests and UI must not describe webpage crawl as equivalent to the direct-download SSRF guarantee. Do not reuse WebView cookies, browser screenshot, arbitrary headers or raw HTML fetched from a local/private address.
 
-- [ ] **Step 5: Register `POST .../url-ingestions` and verify security.**
+- [x] **Step 5: Register `POST .../url-ingestions` and verify security.**
 
 The request schema has exactly `{ "url": "https://..." }`; one request creates one job and returns a safe view without URL echo. Require an idempotency header with a validated UUID.
 
@@ -1301,7 +1358,7 @@ the boundary without publishing raw text. HTML output requires `full.md` and
 `main.html`, not the PDF content-list schema. Retain every returned file and derive
 any application HTML blocks with explicit provenance rather than inventing provider JSON.
 
-- [ ] **Step 1: Write fake-port contract tests before concrete code.**
+- [x] **Step 1: Write fake-port contract tests before concrete code.**
 
 Cover file submit, HTML crawl, progress, terminal success, auth/rate-limit/unavailable/parse failure, corrupt/missing ZIP, `save_all` partial output, deadline, retry-after, provider request ID redaction, and per-segment resume. Assert no provider call before high-segment confirmation.
 
@@ -1312,19 +1369,19 @@ uv run --frozen pytest tests/unit/modules/knowledge/test_mineru_integration.py t
 
 Expected: fail because MinerU port/stage are absent.
 
-- [ ] **Step 2: Implement the official SDK wrapper from Task 2 evidence.**
+- [x] **Step 2: Implement the official SDK wrapper from Task 2 evidence.**
 
 Use only methods demonstrated by the pinned compatibility suite. Execute blocking SDK file/ZIP operations via `asyncio.to_thread`; use bounded polling with jitter and persisted tagged submission identity. Use documented HTTP where the SDK loses batch identity or hides raw ZIP bytes; never depend on private SDK fields. Map raw provider status/errors once into stable domain categories and never serialize raw exceptions.
 
-- [ ] **Step 3: Save and verify complete per-segment output.**
+- [x] **Step 3: Save and verify complete per-segment output.**
 
 For every segment, save `raw-result.zip`, then use `SafeArchiveExtractor` to preserve all returned files. Cross-check SDK result fields, ZIP members, `content_list_v2.json`, `content_list.json`, `middle.json`, Markdown/HTML/LaTeX and every asset; missing referenced content returns `mineru_output_invalid`. Unknown files are manifested and retained.
 
-- [ ] **Step 4: Persist parse checkpoints.**
+- [x] **Step 4: Persist parse checkpoints.**
 
 After submit write `mineru_submitted` with the tagged submission identity; polling writes `mineru_processing` progress without content; only after ZIP/extraction hashes are committed write `artifacts_saved`. A retry with a valid `artifacts_saved` checkpoint never resubmits MinerU.
 
-- [ ] **Step 5: Run focused and opt-in live contract tests.**
+- [x] **Step 5: Run focused and opt-in live contract tests.**
 
 ```powershell
 uv run --frozen pytest tests/unit/modules/knowledge/test_mineru_integration.py tests/integration/knowledge/test_mineru_stage.py -q
@@ -1387,7 +1444,7 @@ class NormalizedBlock(BaseModel):
 
 Source priority is `content_list_v2` → `content_list` → `middle` → other returned representations. Lower-priority formats enrich/cross-check but never erase the exact raw object from the selected boundary.
 
-- [ ] **Step 1: Write a failing boundary matrix.**
+- [x] **Step 1: Write a failing boundary matrix.**
 
 Fixtures include text, title, image, standalone source image, chart, table with HTML/Markdown and screenshot, formula with LaTeX/image, code, list, header/footer/page number/aside/reference, nested caption/footnote and an unknown type. Assert deterministic IDs/pointers/hashes, relations, reading order, page remap across segments, overlap core-owner dedupe, and preservation of every field.
 
@@ -1398,19 +1455,19 @@ uv run --frozen pytest tests/unit/modules/knowledge/test_normalize.py tests/unit
 
 Expected: fail because normalizer/coverage types are absent.
 
-- [ ] **Step 2: Implement source-aware normalization.**
+- [x] **Step 2: Implement source-aware normalization.**
 
 Derive child blocks for nested captions/footnotes instead of concatenating them away. Map segment-local pages to original pages using `source-segments.json`; only core-owner blocks become canonical while overlap observations are recorded as dedupe provenance. If the original is an image and MinerU provides no asset, reference the immutable source image.
 
-- [ ] **Step 3: Preserve unknown formats fail-closed.**
+- [x] **Step 3: Preserve unknown formats fail-closed.**
 
 Unknown objects become `type="unknown"` with exact `raw_block`, extractable text/assets and stable pointer. If no searchable text or visual reference can be formed, return `mineru_output_unsupported`; never silently mark it complete.
 
-- [ ] **Step 4: Write immutable normalized JSONL and initial coverage records.**
+- [x] **Step 4: Write immutable normalized JSONL and initial coverage records.**
 
 Each JSONL line is canonical UTF-8 JSON. Initial coverage contains source pointer/hash, normalized block IDs, assets/hashes, empty chunk/point/vector arrays, warnings and `coverage_status="pending"`. The manifest itself is hashed and recorded in the artifact manifest.
 
-- [ ] **Step 5: Verify losslessness.**
+- [x] **Step 5: Verify losslessness.**
 
 ```powershell
 uv run --frozen pytest tests/unit/modules/knowledge/test_normalize.py tests/unit/modules/knowledge/test_coverage.py -q
@@ -1458,7 +1515,7 @@ class KnowledgeChunk(BaseModel):
 
 Baseline target is 800 tokens with 120-token overlap measured by the tokenizer used for OpenAI inputs. No chunk crosses knowledge base, document, version, section or incompatible block type.
 
-- [ ] **Step 1: Write failing splitter tests.**
+- [x] **Step 1: Write failing splitter tests.**
 
 Cover Chinese/English mixed engineering text, Markdown headings, very long sections, tables with repeated caption/header, formulas, code language boundaries, lists, short auxiliary blocks, multi-page ranges and stable retry IDs. Assert token counts rather than character approximations.
 
@@ -1469,15 +1526,15 @@ uv run --frozen pytest tests/unit/modules/knowledge/test_chunk.py -q
 
 Expected: fail because chunk stage is absent.
 
-- [ ] **Step 2: Implement the two-stage official splitter composition.**
+- [x] **Step 2: Implement the two-stage official splitter composition.**
 
 Use `MarkdownHeaderTextSplitter` to retain heading metadata, then `RecursiveCharacterTextSplitter.from_tiktoken_encoder()` for oversize sections. Keep table/formula/code-specific rules outside generic text concatenation. Tables split by row groups only when required and repeat column headers/caption; their full visual block remains separate.
 
-- [ ] **Step 3: Update coverage and persist chunks.**
+- [x] **Step 3: Update coverage and persist chunks.**
 
 Write canonical `derived/chunks.jsonl`; update each source boundary with all related chunk IDs. Empty textual blocks may have no text chunk only when their visual point requirement remains pending and explicit.
 
-- [ ] **Step 4: Run focused checks.**
+- [x] **Step 4: Run focused checks.**
 
 ```powershell
 uv run --frozen pytest tests/unit/modules/knowledge/test_chunk.py tests/unit/modules/knowledge/test_coverage.py -q
@@ -1523,7 +1580,7 @@ class MultimodalEmbeddingPort(Protocol):
 
 Every result carries `model`, `dimensions`, `input_sha256`, provider request ID/usage where available. Vector values live only in memory, a bounded job-private `knowledge/staging/{job_id}/embedding-batches` recovery cache, and Qdrant—not ordinary logs, PostgreSQL columns or published artifact manifests. Each cache file is atomically written, permission-restricted, hashed in the checkpoint and removed only after its Qdrant vector slots have been verified.
 
-- [ ] **Step 1: Write failing provider and orchestration tests.**
+- [x] **Step 1: Write failing provider and orchestration tests.**
 
 Require batching, order preservation, exact vector lengths, finite floats, atomic recovery-cache writes, input-hash cache reuse, cache corruption rejection, rate-limit/deadline/backoff mapping, partial batch rejection, request-ID/usage metadata, text-content redaction, and no retry of already verified embeddings. Cover image, chart, table and formula separately; never combine unrelated boundaries into one Gemini input.
 
@@ -1534,15 +1591,15 @@ uv run --frozen pytest tests/unit/modules/knowledge/test_openai_embeddings.py te
 
 Expected: fail because integrations/stage are absent.
 
-- [ ] **Step 2: Implement OpenAI text dense.**
+- [x] **Step 2: Implement OpenAI text dense.**
 
 Use `OpenAIEmbeddings(model="text-embedding-3-small", dimensions=1536)` with the api-server key, batch only normalized chunk text plus necessary section context, validate 1536 finite values, and record usage if the pinned client exposes it. Never send paths/raw JSON/duplicate asset metadata.
 
-- [ ] **Step 3: Implement FastEmbed BM25 sparse.**
+- [x] **Step 3: Implement FastEmbed BM25 sparse.**
 
 Instantiate the pinned FastEmbed sparse model as `Qdrant/bm25`, execute CPU work off the event loop, validate sorted indices and aligned finite values, and retain the exact model/tokenizer version in point metadata. Do not call Qdrant Cloud inference.
 
-- [ ] **Step 4: Implement OpenRouter Gemini multimodal dense.**
+- [x] **Step 4: Implement OpenRouter Gemini multimodal dense.**
 
 POST only to the fixed official embeddings endpoint with:
 
@@ -1557,7 +1614,7 @@ POST only to the fixed official embeddings endpoint with:
 
 Use the exact multimodal object/lifecycle proven in Task 2. If conversion is required, write a hashed PNG/JPEG compatibility copy under `derived/visuals` and preserve the raw asset. Data URLs/request bodies/vectors never enter logs/manifests/Qdrant payloads. Any missing visual vector fails the version.
 
-- [ ] **Step 5: Update coverage expectations and verify live contracts.**
+- [x] **Step 5: Update coverage expectations and verify live contracts.**
 
 Text-bearing boundaries expect `text_dense` and `text_sparse`; visual boundaries expect `multimodal_dense` plus text vectors when captions/OCR/context exist. Persist one verified recovery batch before advancing the embedding checkpoint; Task 14 consumes these batches idempotently and Task 15 removes them only after Qdrant verification. Run:
 
@@ -1605,7 +1662,7 @@ class VectorStorePort(Protocol):
 
 No unfiltered query/delete method exists. This phase intentionally provides no similarity-search method.
 
-- [ ] **Step 1: Write failing schema and point tests.**
+- [x] **Step 1: Write failing schema and point tests.**
 
 Using a fake client for unit tests and a unique live collection for integration, require exact three-vector schema, dimensions/distances/IDF modifier, indexes created before first point, `is_tenant=True`, partial named vectors, deterministic UUIDs, all eight point kinds, safe payload allowlist, oversized raw-block externalization without searchable-text loss, byte-aware batch upsert with wait, retry idempotency, tenant-isolated count/read/delete and schema mismatch refusal.
 
@@ -1616,19 +1673,19 @@ uv run --frozen pytest tests/unit/modules/knowledge/test_qdrant_integration.py t
 
 Expected: fail because Qdrant integration/index stage are absent.
 
-- [ ] **Step 2: Implement fail-closed collection reconciliation.**
+- [x] **Step 2: Implement fail-closed collection reconciliation.**
 
 If `knowledge` is absent, create it with exact dense/sparse configs, then create all payload indexes before data. If present, compare every vector name/type/dimension/distance/modifier and payload index. Any mismatch returns `qdrant_schema_mismatch`; never delete, recreate, rename or auto-upgrade an operator-owned collection.
 
-- [ ] **Step 3: Build allowlisted points.**
+- [x] **Step 3: Build allowlisted points.**
 
 Map each chunk/block to `text_chunk`, `image`, `chart`, `table`, `formula`, `code`, `auxiliary` or `unknown`. Payload includes the Spec section 14.3 fields, relative artifact references and a Qdrant-safe canonical projection of the raw block. Original provider JSON bytes remain in extracted artifacts, and the unmodified parsed object remains in private `normalized-blocks.jsonl` under `raw_block_sha256`; locator/binary leaves such as absolute paths, presigned/provider URLs, data URLs, base64 blobs or credentials are replaced by relative `asset_refs` plus safe JSON-pointer redaction provenance, never silently discarded. A string/object leaf that would exceed the Task 2 safe payload ceiling is externalized by hash/pointer only after coverage maps all of its searchable text ranges to chunk points; no `slice(0, n)` truncation is allowed. Explicitly reject unaccounted extra keys, full URLs, secrets, request bodies and vector values. Table/formula points retain both textual and visual representations where available.
 
-- [ ] **Step 4: Batch, wait and verify.**
+- [x] **Step 4: Batch, wait and verify.**
 
 Read only hash-verified job-private embedding batches from Task 13. Use the Task 2 measured Qdrant batch size/concurrency; initial tuning range is 64–256 points and 2–4 upload streams, never one network request per point. Request write acknowledgement, then retrieve/count every deterministic ID and required named-vector slot under mandatory base/version filters before moving to `qdrant_staged`. A retry reuses the same cache and IDs; a missing/corrupt cache returns to the precise embedding batch rather than publishing partial points.
 
-- [ ] **Step 5: Run integration against the task-owned collection and clean exactly it.**
+- [x] **Step 5: Run integration against the task-owned collection and clean exactly it.**
 
 ```powershell
 $env:RUN_KNOWLEDGE_QDRANT_LIVE='1'
@@ -1682,7 +1739,7 @@ class KnowledgeWorker:
 
 The worker is one app-lifespan resource, not a deployable unit. Queue loss is harmless because PostgreSQL nonterminal jobs are authoritative.
 
-- [ ] **Step 1: Write failing state-machine and crash-boundary tests.**
+- [x] **Step 1: Write failing state-machine and crash-boundary tests.**
 
 Cover every legal/illegal transition, checkpoint hash/count validation, crash after each stage, retryable vs terminal mapping, exponential backoff/jitter/deadline caps, already-complete stage reuse, duplicate enqueue, concurrent worker claim, high-segment confirmation, missing credentials, partial segment/vector failure, stale task recovery and graceful stop.
 
@@ -1693,19 +1750,19 @@ uv run --frozen pytest tests/unit/modules/knowledge/test_checkpoints.py tests/un
 
 Expected: fail because pipeline/worker do not exist.
 
-- [ ] **Step 2: Implement one claimed-job runner with persistent stage reuse.**
+- [x] **Step 2: Implement one claimed-job runner with persistent stage reuse.**
 
 Claim via PostgreSQL row lock/`SKIP LOCKED`; validate the last checkpoint's artifact and private recovery-cache hashes before reuse. Each stage writes its artifact, verifies it, then commits the checkpoint. Provider calls use stage-specific bounded semaphores measured in Task 2; UI cannot change concurrency. After `qdrant_staged` verifies every vector slot, remove the embedding cache idempotently; restart can then recover from Qdrant point verification without another provider call.
 
-- [ ] **Step 3: Implement the final coverage gate.**
+- [x] **Step 3: Implement the final coverage gate.**
 
 `CoverageVerifier` must prove raw ZIP/extracted hashes, referenced assets, all content-bearing blocks, required named vectors, correct dimensions/model metadata, retrievable point IDs/counts and zero silently skipped unknown blocks. On mismatch, set `coverage_incomplete`; never publish.
 
-- [ ] **Step 4: Publish the new version atomically.**
+- [x] **Step 4: Publish the new version atomically.**
 
 After Qdrant verification, use one PostgreSQL transaction to mark the new version `published`, switch the document's `current_version_id`, update counts/state and clear terminal private URL. The previous version stays current until this transaction. Old points/artifacts remain but future retrieval can select only PostgreSQL current version IDs.
 
-- [ ] **Step 5: Compose worker into the existing FastAPI lifespan.**
+- [x] **Step 5: Compose worker into the existing FastAPI lifespan.**
 
 Extend the existing `@asynccontextmanager`:
 
@@ -1721,11 +1778,11 @@ finally:
 
 Tests inject a fake worker. Startup does not block on job completion; shutdown stops accepting new jobs and waits only for the documented bounded grace period.
 
-- [ ] **Step 6: Add safe status/retry endpoints.**
+- [x] **Step 6: Add safe status/retry endpoints.**
 
 Implement GET status, POST retry and the already designed confirm endpoint. Retry only accepts retryable/actionable states, increments attempt, retains verified artifacts and enqueues once. Status polling is server-authoritative and response-safe.
 
-- [ ] **Step 7: Run focused, database and full api-server gates.**
+- [x] **Step 7: Run focused, database and full api-server gates.**
 
 ```powershell
 uv run --frozen pytest tests/unit/modules/knowledge/test_checkpoints.py tests/unit/modules/knowledge/test_pipeline.py -q
@@ -1779,7 +1836,7 @@ class KnowledgeDeletionCoordinator:
 
 Deletion is a persisted workflow. PostgreSQL tombstones the target and snapshots its exact document/version/artifact identifiers before any external mutation; Qdrant and artifact cleanup are then retried until independently verified.
 
-- [ ] **Step 1: Write failing deletion and crash-boundary tests.**
+- [x] **Step 1: Write failing deletion and crash-boundary tests.**
 
 Cover document delete, whole-base delete, missing/foreign IDs, duplicate request, active ingestion cancellation, delete during retry, crash before/after each Qdrant/artifact/database step, partial Qdrant failure, missing artifact, symlink/path escape, restart recovery and concurrent delete. Assert a tombstoned target disappears from normal reads immediately and cannot accept new ingestion.
 
@@ -1790,23 +1847,23 @@ uv run --frozen pytest tests/unit/modules/knowledge/test_deletion.py tests/integ
 
 Expected: fail because the coordinator and deletion endpoints do not exist.
 
-- [ ] **Step 2: Persist an exact deletion journal before side effects.**
+- [x] **Step 2: Persist an exact deletion journal before side effects.**
 
 In one PostgreSQL transaction set the target to `deleting`, invalidate pending worker claims, and record exact version IDs plus relative artifact roots. Do not derive deletion targets later from mutable current-version state. Keep the journal after success as a bounded audit record without paths, content or credentials.
 
-- [ ] **Step 3: Delete and verify Qdrant points with mandatory scope.**
+- [x] **Step 3: Delete and verify Qdrant points with mandatory scope.**
 
 Delete with `wait=True` and filters that always include `knowledge_base_id`; document deletion also includes `document_id`, and version cleanup includes the journaled `version_id` set. Scroll/count after acknowledgement to prove no matching point remains. Never delete the collection from a product path.
 
-- [ ] **Step 4: Remove only journaled artifact subtrees.**
+- [x] **Step 4: Remove only journaled artifact subtrees.**
 
 Resolve each relative root beneath `API_SERVER_DATA_DIR/knowledge`, reject symlinks/reparse-point escapes, and remove only after the Qdrant step verifies. A missing target is idempotent success; an unexpected file or unsafe path is `delete_failed`, not a broader recursive delete.
 
-- [ ] **Step 5: Finalize PostgreSQL state and recover on startup.**
+- [x] **Step 5: Finalize PostgreSQL state and recover on startup.**
 
 After both external stores verify, mark versions/documents/base deleted and the journal complete in one transaction. Extend `KnowledgeWorker.recover_nonterminal()` to resume `deleting`/`delete_failed` journals without exposing provider details. Public DELETE endpoints return the safe deletion state and replay the same journal.
 
-- [ ] **Step 6: Run focused and full api-server checks.**
+- [x] **Step 6: Run focused and full api-server checks.**
 
 ```powershell
 uv run --frozen pytest tests/unit/modules/knowledge/test_deletion.py tests/integration/knowledge/test_knowledge_deletion.py tests/integration/knowledge/test_deletion_recovery.py -q
@@ -1867,7 +1924,7 @@ async fn consume_knowledge_drop_intent(
 
 `KnowledgeFileIntakeOutcome` is exactly `Cancelled` or `Accepted { ingestions: Vec<KnowledgeIngestionView> }`. It contains no selected path. If drag/drop receives GO, the only WebView event is a `KnowledgeDropIntentView { intent_id, display_names, count, expires_at, basic_rejections }`; Rust retains paths in a bounded TTL/single-consume store. Commands may send paths only to the loopback internal route with the existing Tauri bearer principal.
 
-- [ ] **Step 1: Write failing serialization, permission and secrecy tests.**
+- [x] **Step 1: Write failing serialization, permission and secrecy tests.**
 
 Cover cancel, 1/20/21 selections, wrong extension, malformed IDs, api-server not ready, safe backend errors, response-size cap and path-like strings in every success/error/event DTO. The conditional drag tests additionally cover TTL expiry, capacity eviction, single consume, wrong window/base, replay and window/app cleanup. Extend `minimal_ipc_surface` to require only the command set enabled by the Task 2 decision and to reject generic dialog/filesystem/http/shell/process exposure.
 
@@ -1878,19 +1935,19 @@ cargo test --test knowledge_commands --test minimal_ipc_surface
 
 Expected: fail because the knowledge module/permission are absent.
 
-- [ ] **Step 2: Implement the official native multi-file picker.**
+- [x] **Step 2: Implement the official native multi-file picker.**
 
 Before opening, fetch and strictly parse the fixed public `/api/v1/knowledge-ingestion-policy` endpoint through the ready connection; use its accepted extensions with `tauri-plugin-dialog` `FileDialogBuilder` and enforce its 20-file post-selection cap. This avoids a second Rust format list. Validate IDs before opening the picker. Preserve picker order, send one internal batch request, and return only parsed safe DTOs. Use fixed loopback origin, the appropriate existing public/internal tokens, a 2-second connect timeout, 5-second policy timeout, 2-hour maximum intake timeout and 1 MiB response cap; timeout retry uses the same idempotency key because the server may have completed staging. If Task 2 large-file measurements invalidate the 2-hour cap, update the plan/contract before implementation rather than introducing an unbounded request. Never log either request body or token.
 
-- [ ] **Step 3: Apply the Task 2 drag/drop decision literally.**
+- [x] **Step 3: Apply the Task 2 drag/drop decision literally.**
 
 If Task 2 proved a supported Rust-only path channel, add `drop_intents.rs`, emit only the safe intent view, store at most 20 regular candidate paths for 60 seconds, and register `consume_knowledge_drop_intent` with its smallest generated permission. Consumption removes the intent before internal submission; a bounded safe replay result may be keyed only by idempotency key. Otherwise leave the file, consume command, event and permission absent, keep Tauri drag/drop disabled, and expose only the picker. Do not implement COM/OLE hooks or consume `tauri://drag-drop` in React as a workaround.
 
-- [ ] **Step 4: Register composition and generated permissions once.**
+- [x] **Step 4: Register composition and generated permissions once.**
 
 Keep `lib.rs` as the only managed-state/plugin/command root. Add the responsibility-named permission produced through the existing build flow and add only that permission to the default capability. Do not expose the internal HTTP client as a command.
 
-- [ ] **Step 5: Run focused Rust and surface checks.**
+- [x] **Step 5: Run focused Rust and surface checks.**
 
 ```powershell
 cargo fmt --check
@@ -1947,7 +2004,7 @@ export function useApiServerRuntime(): ApiServerRuntimeContextValue;
 
 `ApiServerProvider` owns the sole `useApiServerLifecycle()` call. `MyAssistantProvider` consumes it for Projects while remaining the sole assistant runtime owner. Knowledge hooks consume the same ready connection; no connection/token is persisted in browser storage.
 
-- [ ] **Step 1: Write failing provider ownership tests.**
+- [x] **Step 1: Write failing provider ownership tests.**
 
 Assert root provider order is `ApiServerProvider → MyAssistantProvider → SidebarProvider`, lifecycle retry/state reaches both Project and Knowledge consumers, Strict Mode does not start duplicate subscriptions, and `MyAssistant.tsx` still has exactly one `useStreamRuntime` plus one `AssistantRuntimeProvider` ownership path.
 
@@ -1958,23 +2015,23 @@ pnpm exec jest src/components/__tests__/api-server-provider.test.tsx src/compone
 
 Expected: fail because the shared provider does not exist.
 
-- [ ] **Step 2: Extract lifecycle ownership without changing Project behavior.**
+- [x] **Step 2: Extract lifecycle ownership without changing Project behavior.**
 
 Wrap `MyAssistantProvider` in `ApiServerProvider` at the root and replace its internal lifecycle hook call with `useApiServerRuntime()`. Preserve Project catalog, selection, preflight and assistant tests unchanged except for the explicit provider fixture.
 
-- [ ] **Step 3: Define exact runtime-validated knowledge contracts.**
+- [x] **Step 3: Define exact runtime-validated knowledge contracts.**
 
 Implement closed-key parsers for ingestion policy, base summary/detail, document summary/detail/version, ingestion state, deletion state and exact list arrays, matching the current api-server Project-list convention for Phase 1. Validate sorted safe extensions, fixed selection/confirmation semantics, UUIDs, UTC timestamps, bounded progress/counts, state-dependent nullability and the full enum set. Reject unknown keys, raw path/URL/provider fields, invalid transition combinations and unsafe error payloads.
 
-- [ ] **Step 4: Implement a narrow public `KnowledgeClient`.**
+- [x] **Step 4: Implement a narrow public `KnowledgeClient`.**
 
 Use only the ready loopback connection, public bearer token, fixed route constructors, JSON content type, request abort/deadline and bounded response parsing. Expose one method per Public Contract endpoint; no arbitrary URL/method/header/body method. Map non-2xx safe envelopes into typed categories and discard raw bodies on contract failure.
 
-- [ ] **Step 5: Add the native picker wrapper and server-authoritative hooks.**
+- [x] **Step 5: Add the native picker wrapper and server-authoritative hooks.**
 
 `lib/desktop/knowledge.ts` invokes only `pick_knowledge_files` and validates the path-free outcome. Catalog/detail hooks use request generation plus `AbortController` to defeat stale responses; ingestion polling backs off by stage, pauses while the document is hidden, stops at terminal states and refreshes catalog/detail after publish/delete. Hooks do not duplicate job state in local storage.
 
-- [ ] **Step 6: Run focused frontend regression checks.**
+- [x] **Step 6: Run focused frontend regression checks.**
 
 ```powershell
 pnpm exec jest src/components/__tests__/api-server-provider.test.tsx src/components/__tests__/MyAssistant.test.tsx src/lib/api-server/__tests__/knowledge-contract.test.ts src/lib/api-server/__tests__/knowledge-client.test.ts src/lib/desktop/__tests__/knowledge.test.ts src/hooks/__tests__/use-knowledge-catalog.test.tsx src/hooks/__tests__/use-knowledge-detail.test.tsx src/hooks/__tests__/use-knowledge-ingestions.test.tsx --runInBand
@@ -2031,7 +2088,7 @@ Run only with separate Git authorization.
 
 The desktop workspace uses a compact catalog rail plus one primary detail surface, not a chat clone. The sidebar button “知识库” sits immediately below “新对话” and above Projects. `/knowledge?base=<uuid>` remains a static export; invalid/missing IDs safely show catalog/no selection rather than issuing a request with an unvalidated ID.
 
-- [ ] **Step 1: Inspect and dry-run official shadcn components.**
+- [x] **Step 1: Inspect and dry-run official shadcn components.**
 
 From `apps/desktop`, open the official docs and run the repository-locked CLI:
 
@@ -2043,7 +2100,7 @@ pnpm exec shadcn add alert-dialog badge breadcrumb field progress table --dry-ru
 
 Compare generated files with current Base Nova ownership and current dependency versions. If the CLI would overwrite a user-modified component or introduce Radix conventions, stop and reconcile rather than forcing; do not switch to an unpinned `@latest` CLI during execution.
 
-- [ ] **Step 2: Write failing route, sidebar, state and accessibility tests.**
+- [x] **Step 2: Write failing route, sidebar, state and accessibility tests.**
 
 Cover the exact sidebar placement/active state, static Suspense boundary for `useSearchParams`, missing/invalid/stale `base`, loading/empty/error/ready catalog, create/rename, responsive rail, keyboard navigation, focus return, Chinese accessible names, high-contrast status text and no dependency on assistant runtime readiness.
 
@@ -2054,25 +2111,25 @@ pnpm exec jest "src/app/(knowledge)/__tests__/layout.test.tsx" "src/app/(knowled
 
 Expected: fail because the route and components do not exist.
 
-- [ ] **Step 3: Build the catalog/detail shell with official primitives.**
+- [x] **Step 3: Build the catalog/detail shell with official primitives.**
 
 Run `pnpm exec shadcn add alert-dialog badge breadcrumb field progress table` without `--overwrite`, then inspect the exact generated/dependency diff before hand edits. Abort if any path is outside the declared Base Nova component ownership.
 
 Use semantic page regions, `Breadcrumb`, `Empty`, `Skeleton`, `Alert`, `Badge`, `Table`, `Sheet` and responsive stacking. The catalog row shows name, document count, updated time and health; the detail surface shows base actions, document status/version/chunk/vector counts and an accessible details sheet. Avoid gradients, decorative dashboards, excessive cards and product-name code prefixes.
 
-- [ ] **Step 4: Build file and URL source intake.**
+- [x] **Step 4: Build file and URL source intake.**
 
 The source panel has exactly two explicit actions: “选择文件” invokes the Tauri picker and “添加网页链接” opens a `Field`-based HTTPS URL dialog; there is no “截图” action or hidden placeholder. URL copy says one public HTTPS file/page per submission, no login session, site crawl or guarantee for every dynamic page. The panel renders the live policy response—accepted matrix, 20-file selection cap, local source cap and MinerU segmentation behavior—rather than duplicating constants in TSX. A persistent `Alert` states before either action that source data leaves the machine for MinerU parsing, normalized text goes to OpenAI, visual inputs go through OpenRouter to its Google provider, while Qdrant and retained artifacts are local; do not describe Phase 1 as fully local processing. If Task 2 ended NO-GO, the panel is not styled or announced as a dropzone and exposes no drag listener. If GO, the safe intent path has equivalent keyboard/status behavior.
 
-- [ ] **Step 5: Build progress, confirmation, retry and deletion flows.**
+- [x] **Step 5: Build progress, confirmation, retry and deletion flows.**
 
 Render server stage plus percent, segment count, safe error category and per-file sibling outcomes. More than five PDF segments opens an `AlertDialog` describing count/overlap/cost before confirm. Retry calls the job endpoint once. Document/base deletion uses typed destructive confirmation, disables duplicate submit and remains visible as deleting/delete-failed until server verification.
 
-- [ ] **Step 6: Test the complete component state matrix.**
+- [x] **Step 6: Test the complete component state matrix.**
 
 Add cases for the external-processing disclosure, supported image/Office/PDF names, oversize-to-action-required, URL failure without URL echo, complete MinerU image/table/formula counts, polling pause/resume, stale request race, multi-file partial rejection, retry, confirmation, deletion and every terminal status. Assert no path, full URL, token, artifact key or provider body renders in DOM/error snapshots.
 
-- [ ] **Step 7: Run focused and static-export gates.**
+- [x] **Step 7: Run focused and static-export gates.**
 
 ```powershell
 pnpm exec jest "src/app/(knowledge)/__tests__/layout.test.tsx" "src/app/(knowledge)/knowledge/__tests__/page.test.tsx" src/components/__tests__/app-sidebar.test.tsx src/components/knowledge --runInBand
@@ -2125,7 +2182,7 @@ Run only with separate Git authorization.
 
 This task may document only evidence produced by fresh commands. Fake-provider tests prove deterministic orchestration; they do not prove MinerU/OpenAI/OpenRouter/Qdrant/PostgreSQL or a Tauri WebView. A skipped live suite remains a release blocker for the corresponding gate.
 
-- [ ] **Step 1: Add one deterministic full-pipeline API test.**
+- [x] **Step 1: Add one deterministic full-pipeline API test.**
 
 With fake provider ports, disposable PostgreSQL, temp artifact root and a task-owned Qdrant test collection, ingest one synthetic PDF containing text, image, table, formula and one oversized/unsafe raw locator boundary. Assert original/ZIP/all extracted files and manifests, page ownership, normalized-block coverage, chunks, safe loss-accounted Qdrant projection, all three named vectors, payload tenant fields, atomic current-version publish, restart idempotency, and verified delete.
 
@@ -2134,7 +2191,7 @@ Set-Location apps/backend/api-server
 uv run --frozen pytest tests/integration/knowledge/test_knowledge_e2e.py -q
 ```
 
-- [ ] **Step 2: Add browser E2E for the public UI contract.**
+- [x] **Step 2: Add browser E2E for the public UI contract.**
 
 Use the existing browser-development seam with a deterministic safe API fixture; do not fake Tauri path selection as proof of native intake. Cover sidebar navigation, create/select base, URL submit, staged progress, segment confirmation, publish, details, retryable failure, retry and deletion. Assert direct `/knowledge?base=<uuid>` load and reload under static export.
 
@@ -2143,7 +2200,7 @@ Set-Location apps/desktop
 pnpm exec playwright test tests/e2e/knowledge-ingestion.spec.ts
 ```
 
-- [ ] **Step 3: Run opt-in live provider/store contracts with synthetic data.**
+- [x] **Step 3: Run opt-in live provider/store contracts with synthetic data.**
 
 Set the documented `RUN_KNOWLEDGE_PROVIDER_LIVE=1`, `RUN_KNOWLEDGE_QDRANT_LIVE=1` and disposable database maintenance URL only in the shell. Prove MinerU file plus web-page output, OpenAI 1536 output, OpenRouter ordinary-model 768 text+image input, BM25 sparse output, exact Qdrant schema/indexes/batch upsert/retrieval/delete and PostgreSQL migration downgrade/upgrade. Use unique task IDs and clean only resources created by the test.
 
@@ -2183,11 +2240,11 @@ If the repository's current scripts differ after Task 1 reconciliation, use the 
 
 Start the actual desktop through the documented development command. Verify API lifecycle retry, sidebar navigation, native picker cancel and supported file, one public HTTPS URL, per-stage progress, image/table/formula coverage, >200-page segmentation confirmation, restart resume, publish, document delete and base delete. Inspect Qdrant dashboard/read-only queries, PostgreSQL and artifact manifests without exposing secrets or raw paths in the WebView. Record what was actually observed.
 
-- [ ] **Step 6: Update long-lived documentation with verified status only.**
+- [x] **Step 6: Update long-lived documentation with verified status only.**
 
 Verify the Task 1 ADR still matches the delivered three-store boundary; do not rewrite an accepted ADR to hide an implementation deviation. Record api-server/Desktop ownership and contracts in architecture docs, independent `.env` keys and startup in setup, Qdrant operator prerequisites plus live/destructive test flags in testing, and separate UI/ingestion/Qdrant/Agent-retrieval evidence states in status. Verify all four local AGENTS/architecture scopes still state their real owner and keep Agent Server direct Qdrant access prohibited; change an AGENTS file only when a genuinely durable repository rule is absent. If the drag/drop gate was NO-GO, amend the Spec and every UI/status claim to picker+URL only before calling Phase 1 complete. Keep future Hybrid RAG and `knowledge-researcher` explicitly unimplemented.
 
-- [ ] **Step 7: Refresh Graphify and run documentation gates.**
+- [x] **Step 7: Refresh Graphify and run documentation gates.**
 
 ```powershell
 Set-Location D:/AI/Opendesign

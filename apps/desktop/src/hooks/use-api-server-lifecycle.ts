@@ -30,6 +30,13 @@ export type UseApiServerLifecycleOptions = {
 };
 
 const INITIAL_STATE: ApiServerLifecycleState = { phase: "selectingClient" };
+const STARTUP_RECONCILE_INTERVAL_MS = 250;
+
+function waitForStartupReconcile(): Promise<void> {
+  return new Promise((resolve) => {
+    globalThis.setTimeout(resolve, STARTUP_RECONCILE_INTERVAL_MS);
+  });
+}
 
 function safeLifecycleError(value: unknown): ApiServerClientError {
   try {
@@ -94,7 +101,12 @@ export function useApiServerLifecycle(
       const client = await createClientRef.current();
       if (!mountedRef.current || operationRef.current !== operation) return;
       clientRef.current = client;
+      let eventRevision = 0;
+      let consumedEventRevision = 0;
+      let latestEvent: ApiServerLifecycleClientSnapshot | null = null;
       const unsubscribe = await client.subscribe((snapshot) => {
+        eventRevision += 1;
+        latestEvent = snapshot;
         if (mountedRef.current) commitSnapshot(snapshot);
       });
       if (!mountedRef.current || operationRef.current !== operation) {
@@ -103,9 +115,24 @@ export function useApiServerLifecycle(
       }
       unsubscribeRef.current?.();
       unsubscribeRef.current = unsubscribe;
-      const snapshot = await client.getStatus();
-      if (mountedRef.current && operationRef.current === operation) {
-        commitSnapshot(snapshot);
+      while (mountedRef.current && operationRef.current === operation) {
+        const snapshot = await client.getStatus();
+        if (!mountedRef.current || operationRef.current !== operation) return;
+        if (eventRevision > consumedEventRevision) {
+          consumedEventRevision = eventRevision;
+          const latestPhase = (
+            latestEvent as ApiServerLifecycleClientSnapshot | null
+          )?.phase;
+          if (latestPhase === "ready" || latestPhase === "failed") {
+            return;
+          }
+        } else {
+          commitSnapshot(snapshot);
+          if (snapshot.phase === "ready" || snapshot.phase === "failed") {
+            return;
+          }
+        }
+        await waitForStartupReconcile();
       }
     } catch (error) {
       if (mountedRef.current && operationRef.current === operation) {

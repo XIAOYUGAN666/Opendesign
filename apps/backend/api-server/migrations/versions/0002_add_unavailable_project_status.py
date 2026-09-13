@@ -9,7 +9,6 @@ from collections.abc import Sequence
 
 from alembic import op
 
-
 revision: str = "0002_project_unavailable"
 down_revision: str | Sequence[str] | None = "0001_projects_workspace_bindings"
 branch_labels: str | Sequence[str] | None = None

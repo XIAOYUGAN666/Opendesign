@@ -648,13 +648,14 @@ Qdrant 不保存：
 | 图片 | `.png`, `.jpg`, `.jpeg`, `.jp2`, `.webp`, `.gif`, `.bmp` | `vlm` | 逐扩展名通过精准解析 fixture 后开放 |
 | Word | `.doc`, `.docx` | `vlm` | 精准解析文档明确支持，仍需真实 fixture |
 | PowerPoint | `.ppt`, `.pptx` | `vlm` | 精准解析文档明确支持，仍需真实 fixture |
-| Excel | `.xls`, `.xlsx` | 待精准解析 compatibility 证实 | 候选；未通过前 UI 和 API 不宣称支持 |
-| HTML | `.html`, `.htm` | SDK 的 `html`，映射官方 `MinerU-HTML` | `.html` 明确支持；`.htm` 需 SDK/endpoint fixture |
+| Excel | `.xls`, `.xlsx` | `vlm` | 两种格式的真实 Precision fixture 与完整 artifact 已通过 |
+| HTML | `.html`, `.htm` | SDK 的 `html`，映射官方 `MinerU-HTML` | 两种扩展名的真实 fixture 与完整 artifact 已通过 |
 
 约束：
 
 - 后缀 filter 只是 UX；api-server 仍检查 regular file、大小、空文件、扩展名与基础 signature 一致性。
 - 当前 200 MB / 实测 200 页只限制一次 MinerU provider submission，不再作为所有本机文件的统一拒绝条件；实施代码从已验证的 provider policy 读取该值，不散落魔法常量。
+- 一次应用提交最多 20 个文件；这是已完成上传、逐文件身份关联、终态与完整 ZIP 校验的应用并发边界，不宣称已证明 provider 文档中的 200 文件上限。
 - 默认启用 MinerU table / formula，OCR 保持 API 默认；若扫描件质量需要自动 retry，可由明确错误规则切换 OCR，而不是让用户选择模型。
 - `pipeline` 只作为明确可恢复错误的受控 fallback；fallback 必须记录为新 attempt，不能悄悄改变结果。
 - 不使用 Agent 轻量解析 API，因为它只返回 Markdown，无法满足完整 artifact 和多模态边界要求。
@@ -727,6 +728,7 @@ accepted
   -> published
 
 预检/解析阶段 -> action_required
+去重预检 -> duplicate
 任意阶段 -> retryable_failed | terminal_failed
 删除请求 -> deleting -> deleted | delete_failed
 ```
@@ -1014,6 +1016,7 @@ file_empty
 file_unreadable
 file_changed_during_copy
 source_exceeds_local_limit
+insufficient_storage
 duplicate_content
 pdf_segment_failed
 pdf_single_page_too_large

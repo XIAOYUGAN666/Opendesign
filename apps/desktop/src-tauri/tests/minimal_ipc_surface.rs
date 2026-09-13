@@ -5,7 +5,7 @@ use std::{
 
 use serde_json::Value;
 
-const ALLOWED_RUST_SOURCE: [&str; 35] = [
+const ALLOWED_RUST_SOURCE: [&str; 45] = [
     "src/agent_server/client.rs",
     "src/agent_server/commands.rs",
     "src/agent_server/launcher.rs",
@@ -19,17 +19,27 @@ const ALLOWED_RUST_SOURCE: [&str; 35] = [
     "src/api_server/mod.rs",
     "src/api_server/readiness.rs",
     "src/api_server/types.rs",
+    "src/bin/export_plugin_contract.rs",
     "src/lib.rs",
     "src/loopback_port.rs",
     "src/main.rs",
+    "src/knowledge/client.rs",
+    "src/knowledge/commands.rs",
+    "src/knowledge/dialog.rs",
+    "src/knowledge/mod.rs",
+    "src/knowledge/types.rs",
     "src/permission_profile/client.rs",
     "src/permission_profile/commands.rs",
     "src/permission_profile/mod.rs",
     "src/permission_profile/types.rs",
     "src/process_tree.rs",
     "src/plugins/catalog.rs",
+    "src/plugins/agent_connection.rs",
+    "src/plugins/commands.rs",
     "src/plugins/download.rs",
     "src/plugins/installer.rs",
+    "src/plugins/lifecycle.rs",
+    "src/plugins/manager.rs",
     "src/plugins/mod.rs",
     "src/plugins/secrets.rs",
     "src/plugins/software_detection.rs",
@@ -101,9 +111,24 @@ fn tauri_surface_is_only_the_agent_server_feature() {
             "allow-retry-api-server",
             "allow-get-api-server-status",
             "allow-pick-workspace-folder",
+            "allow-pick-knowledge-files",
             "allow-get-application-permission-profile",
             "allow-set-application-permission-profile",
             "allow-reset-application-permission-profile",
+            "allow-list-plugins",
+            "allow-get-plugin",
+            "allow-install-plugin",
+            "allow-cancel-plugin-operation",
+            "allow-get-plugin-operation",
+            "allow-set-plugin-config",
+            "allow-set-plugin-secret",
+            "allow-delete-plugin-secret",
+            "allow-start-plugin",
+            "allow-stop-plugin",
+            "allow-reassign-plugin-port",
+            "allow-activate-plugin-update",
+            "allow-uninstall-plugin",
+            "allow-export-plugin-diagnostics",
             "mcp-bridge:default"
         ])
     );
@@ -115,9 +140,24 @@ fn tauri_surface_is_only_the_agent_server_feature() {
         "retry_api_server",
         "get_api_server_status",
         "pick_workspace_folder",
+        "pick_knowledge_files",
         "get_application_permission_profile",
         "set_application_permission_profile",
         "reset_application_permission_profile",
+        "list_plugins",
+        "get_plugin",
+        "install_plugin",
+        "cancel_plugin_operation",
+        "get_plugin_operation",
+        "set_plugin_config",
+        "set_plugin_secret",
+        "delete_plugin_secret",
+        "start_plugin",
+        "stop_plugin",
+        "reassign_plugin_port",
+        "activate_plugin_update",
+        "uninstall_plugin",
+        "export_plugin_diagnostics",
     ] {
         assert!(build.contains(&format!("\"{command}\"")));
     }
@@ -134,6 +174,11 @@ fn tauri_surface_is_only_the_agent_server_feature() {
         assert!(!cargo.contains(forbidden_dependency));
     }
     assert!(!cargo.contains(", \"net\""));
+    assert!(!capabilities["permissions"]
+        .as_array()
+        .expect("permissions array")
+        .iter()
+        .any(|permission| permission == "dialog:allow-open"));
 
     let source = actual
         .iter()
@@ -177,6 +222,7 @@ fn tauri_surface_is_only_the_agent_server_feature() {
         "run_shell",
         "read_file",
         "write_file",
+        "consume_knowledge_drop_intent",
     ] {
         assert!(
             !entrypoint.contains(forbidden_command),

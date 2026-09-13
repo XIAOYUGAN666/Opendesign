@@ -1,0 +1,231 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HostContractV1",
+  "description": "Aggregate used only to export the authoritative Host IPC JSON Schema.",
+  "type": "object",
+  "properties": {
+    "connector_request": { "$ref": "#/$defs/ConnectorRequest" },
+    "install_request": { "$ref": "#/$defs/InstallRequest" },
+    "lifecycle_hint": { "$ref": "#/$defs/PluginLifecycleHintV1" },
+    "operation": { "$ref": "#/$defs/PluginOperationV1" },
+    "plugin": { "$ref": "#/$defs/PluginViewV1" },
+    "secret_request": { "$ref": "#/$defs/SecretRequest" },
+    "stop_request": { "$ref": "#/$defs/StopRequest" }
+  },
+  "required": [
+    "install_request",
+    "connector_request",
+    "secret_request",
+    "stop_request",
+    "plugin",
+    "operation",
+    "lifecycle_hint"
+  ],
+  "$defs": {
+    "Compatibility": {
+      "type": "string",
+      "enum": ["compatible", "unsupportedBuild", "invalidInstallation"]
+    },
+    "ConnectorRequest": {
+      "type": "object",
+      "properties": {
+        "connectorInstanceId": { "type": "string" },
+        "expectedRevision": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "requestId": { "type": "string", "format": "uuid" }
+      },
+      "additionalProperties": false,
+      "required": ["requestId", "connectorInstanceId", "expectedRevision"]
+    },
+    "InstallRequest": {
+      "type": "object",
+      "properties": {
+        "expectedRevision": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "packageId": { "type": "string" },
+        "requestId": { "type": "string", "format": "uuid" },
+        "softwareIdentity": { "type": "string" }
+      },
+      "additionalProperties": false,
+      "required": [
+        "requestId",
+        "packageId",
+        "softwareIdentity",
+        "expectedRevision"
+      ]
+    },
+    "PluginError": {
+      "type": "string",
+      "enum": [
+        "revisionConflict",
+        "missingSecret",
+        "secretStoreUnavailable",
+        "secretStateUnknown",
+        "invalidContract",
+        "untrustedRelease",
+        "releaseExpired",
+        "releaseRevoked",
+        "downgradeRejected",
+        "artifactMismatch",
+        "unsafeArchive",
+        "tampered",
+        "storageUnavailable",
+        "downloadFailed",
+        "operationCancelled",
+        "hostAlreadyRunning",
+        "providerStartFailed",
+        "providerExited",
+        "agentUnavailable",
+        "attachmentRejected",
+        "catalogUnavailable"
+      ]
+    },
+    "PluginLifecycleHintV1": {
+      "type": "object",
+      "properties": {
+        "connectorInstanceId": { "type": ["string", "null"] },
+        "generation": {
+          "type": ["integer", "null"],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "operationId": { "type": ["string", "null"] },
+        "revision": { "type": "integer", "format": "uint64", "minimum": 0 }
+      },
+      "additionalProperties": false,
+      "required": ["revision"]
+    },
+    "PluginOperationV1": {
+      "type": "object",
+      "properties": {
+        "error": {
+          "anyOf": [{ "$ref": "#/$defs/PluginError" }, { "type": "null" }]
+        },
+        "operationId": { "type": "string" },
+        "schemaVersion": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "state": { "type": "string" }
+      },
+      "additionalProperties": false,
+      "required": ["schemaVersion", "operationId", "state"]
+    },
+    "PluginViewV1": {
+      "type": "object",
+      "properties": {
+        "attachmentState": { "type": "string" },
+        "connectorInstanceId": { "type": ["string", "null"] },
+        "credentialConfigured": { "type": "boolean" },
+        "detectedSoftware": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/SoftwareIdentityV1" }
+        },
+        "displayName": { "type": "string" },
+        "error": {
+          "anyOf": [{ "$ref": "#/$defs/PluginError" }, { "type": "null" }]
+        },
+        "installationState": { "type": "string" },
+        "operationId": { "type": ["string", "null"] },
+        "packageId": { "type": "string" },
+        "pluginVersion": { "type": "string" },
+        "processState": { "type": "string" },
+        "revision": { "type": "integer", "format": "uint64", "minimum": 0 },
+        "schemaVersion": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "secretRevision": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "softwareState": { "type": "string" }
+      },
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "packageId",
+        "displayName",
+        "pluginVersion",
+        "revision",
+        "installationState",
+        "processState",
+        "attachmentState",
+        "softwareState",
+        "credentialConfigured",
+        "secretRevision",
+        "detectedSoftware"
+      ]
+    },
+    "SecretRequest": {
+      "type": "object",
+      "properties": {
+        "connectorInstanceId": { "type": "string" },
+        "expectedRevision": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "requestId": { "type": "string", "format": "uuid" },
+        "value": { "type": "string" }
+      },
+      "additionalProperties": false,
+      "required": [
+        "requestId",
+        "connectorInstanceId",
+        "expectedRevision",
+        "value"
+      ]
+    },
+    "SoftwareIdentityV1": {
+      "type": "object",
+      "properties": {
+        "architecture": { "type": "string" },
+        "compatibility": { "$ref": "#/$defs/Compatibility" },
+        "displayName": { "type": "string" },
+        "exactBuild": { "type": "string" },
+        "product": { "type": "string" },
+        "safeIdentity": { "type": "string" }
+      },
+      "additionalProperties": false,
+      "required": [
+        "safeIdentity",
+        "displayName",
+        "product",
+        "exactBuild",
+        "architecture",
+        "compatibility"
+      ]
+    },
+    "StopMode": { "type": "string", "enum": ["graceful", "force"] },
+    "StopRequest": {
+      "type": "object",
+      "properties": {
+        "connectorInstanceId": { "type": "string" },
+        "expectedRevision": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "mode": { "$ref": "#/$defs/StopMode" },
+        "requestId": { "type": "string", "format": "uuid" }
+      },
+      "additionalProperties": false,
+      "required": [
+        "requestId",
+        "connectorInstanceId",
+        "expectedRevision",
+        "mode"
+      ]
+    }
+  }
+}

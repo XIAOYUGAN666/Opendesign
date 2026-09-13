@@ -2,7 +2,7 @@
 
 状态：目标形态与已实现的 Phase 1 slice。<code>apps/backend/api-server</code> 已实现 Project、唯一 primary WorkspaceBinding、短期 FolderIntent、principal separation 与 PostgreSQL migration；更宽的 target 仍以代码、configuration、[当前状态](../status.md)和新近测试为准。
 
-最后复核：2026-09-09
+最后复核：2026-09-13
 
 ## 职责
 
@@ -26,6 +26,12 @@ Phase 2 的 Agent-facing contract 只接受 Project id 与预期的 binding vers
 它不返回 canonical root、binding database id、folder intent、provider secret 或
 sandbox data。Agent Server 使用它在 Thread create/retry 时验证不可变 Project
 binding，api-server 不因此拥有 Thread migration 或 run admission。
+
+## 已接受的 Knowledge aggregate
+
+[ADR 0011](adr/0011-use-qdrant-for-multimodal-knowledge-indexes.md) 已落地 Phase 1 摄取边界：Knowledge 是同一 api-server 的 `modules/knowledge` business module，不是新 deployable unit。PostgreSQL 拥有 catalog、document/version、ingestion/deletion journal 与 atomic current-version switch；`API_SERVER_DATA_DIR/knowledge` artifact store 拥有原件、完整 MinerU ZIP/解压产物与 coverage manifest；一个 Qdrant `knowledge` collection 只拥有可重建、按 `knowledge_base_id` tenant scope 的三 named-vector index。
+
+Desktop 只能通过 public typed API 呈现 catalog/job，并由 Tauri 的窄原生 picker 把路径直接提交给 internal intake；路径、provider credential、artifact locator 和 Qdrant client 不进入 WebView 或 Agent Server。未来 Hybrid RAG 仍由本 module 增加窄 retrieval route，Agent Server 的 `knowledge-researcher` 只能调用该 route，不能直连 Qdrant。本阶段没有实现 retrieval、rerank 或 Neo4j replacement。
 
 这些是 Phase 0B 接受的目标决策。Phase 1 把 Project、唯一 primary WorkspaceBinding、短期 WorkspaceFolderIntent 与最小 local principal/lifecycle 作为首个可验证 slice；snapshot、lease、changeset、E2B production access、admin、cache、rate limit 与 task 仍是未来能力。
 

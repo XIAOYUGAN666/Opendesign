@@ -887,20 +887,20 @@ export type ThreadComponents = {
 - Modify only if a real defect is found: its exact source/test owner
 - Do not add: Tauri approval IPC or production test bypass
 
-- [ ] Create a separately named disposable PostgreSQL container/database/role, test-only Tauri app-local data directory and owner-marked OS temporary Workspace. Verify resolved targets before any cleanup and reject the operator's normal database/data/Workspace.
-- [ ] Start normal `pnpm run tauri dev` with real API/Agent children, real model and the existing ignored `.env`. Do not print, screenshot or record secrets/account data.
-- [ ] Use Tauri MCP/Computer for visible WebView operations and the native picker only where required; record which interactions are automated versus manually confirmed.
-- [ ] In Ask, request one bounded harmless offline `execute` action. Verify a real server interrupt replaces the entire interaction footer, transcript/sidebar remain usable, safe action/reason text is visible and no raw path/secret/id appears.
-- [ ] Switch to another Thread/New and back; only the target Thread shows the card and the pending card rehydrates without another model/tool call or generation.
-- [ ] Deny: click once, observe neutral submission state, then explicit no-execution result; verify local fixture bytes remain absent and stale repeat cannot resume.
-- [ ] Once: create a fresh bounded action, approve once, verify exact Workspace result applied once and the original offline generation—not a new one—was used through the response boundary.
-- [ ] Thread: verify the option appears only with the safe exact-scope description, submit it once and inspect only safe/digested server evidence that one grant was checkpointed. Deterministic backend tests remain the authority for exact subsequent-match/invalidation matrices.
-- [ ] Exercise multi-action if the real model produces it deterministically without a production hook; otherwise record deterministic browser/backend coverage and this real limitation literally.
-- [ ] Leave a fresh approval pending, exit the app normally, restart and verify the same pending card resumes the retained offline generation. Do not treat a newly created generation as recovery success.
-- [ ] Rapid double-click/keyboard test must produce one accepted response; do not inject a production delay hook merely to force the race.
-- [ ] Confirm auto-review states do not render approval buttons and Full Access continues its online/no-pending/eager-kill behavior as a regression.
-- [ ] Shut down through normal lifecycle and verify zero test-owned E2B, database/role/container, temp Workspace, app-private data, child process and port-listener residue. Material cleanup must use exact verified targets only.
-- [ ] Record timestamps, branch/HEAD, exact commands/results, anonymous Project/Thread/revision/generation counts/hashes, visible UI observations and cleanup. Never record hidden reasoning, token, account data, sandbox id, raw database URL/password or canonical Workspace path.
+- [x] Create a separately named disposable PostgreSQL container/database/role, test-only Tauri app-local data directory and owner-marked OS temporary Workspace. Verify resolved targets before any cleanup and reject the operator's normal database/data/Workspace.
+- [x] Start normal `pnpm run tauri dev` with real API/Agent children, real model and the existing ignored `.env`. Do not print, screenshot or record secrets/account data.
+- [x] Use Tauri MCP/Computer for visible WebView operations and the native picker only where required; record which interactions are automated versus manually confirmed. The native picker was automated with PowerShell UIAutomation; no Computer Use control was available.
+- [x] In Ask, request one bounded harmless offline `execute` action. Verify a real server interrupt replaces the entire interaction footer, transcript/sidebar remain usable, safe action/reason text is visible and no raw path/secret/id appears.
+- [x] Switch to another Thread/New and back; only the target Thread shows the card and the pending card rehydrates within the same process without another model/tool call or generation.
+- [x] Deny: click once, observe neutral submission state, then explicit no-execution result; verify local fixture bytes remain absent and stale repeat cannot resume.
+- [x] Once: create a fresh bounded action, approve once, verify exact Workspace result applied once and the original offline generation—not a new one—was used through the response boundary.
+- [ ] Thread: the safe exact-scope option was visible, but submission remained in `正在提交审批决定…`; no grant checkpoint or target write was observed.
+- [ ] Exercise multi-action if the real model produces it deterministically without a production hook; this run recorded the deterministic browser/backend coverage and the real limitation.
+- [ ] Leave a fresh approval pending, exit the app normally, restart and verify the same pending card resumes the retained offline generation. Restart did not restore the card/transcript, so this criterion remains open.
+- [ ] Rapid double-click/keyboard test must produce one accepted response; no production delay hook was injected, and real Tauri duplicate acceptance was not claimed.
+- [ ] Confirm auto-review states do not render approval buttons and Full Access continues its online/no-pending/eager-kill behavior as a regression; prior Phase 4/5 evidence remains separate from this run.
+- [x] Shut down through normal lifecycle and verify zero test-owned E2B, database/role/container, temp Workspace, app-private data, Tauri/Agent/Next child process and port-listener residue. Exact marked disposable database/container and temporary directories were removed after post-check; unrelated concurrent API pytest processes were not touched. The pnpm wrapper exit-code limitation remains recorded.
+- [x] Record timestamps, branch/HEAD, exact commands/results, anonymous Project/Thread/revision/generation counts/hashes, visible UI observations and cleanup boundaries. Hidden reasoning, token, account data, sandbox id, raw database URL/password and canonical Workspace path were not recorded.
 - [ ] Proposed commit checkpoint: `test(desktop): record real Phase 6 approval acceptance`. Do not commit unless separately authorized.
 
 ### Task 14: Run Full Owner Regressions and Update Only Proven Documentation
@@ -917,7 +917,7 @@ export type ThreadComponents = {
 - Modify after applicable gates pass: `docs/development/testing.md`
 - Modify after applicable gates pass: the accepted Spec and this plan's execution outcome
 
-- [ ] Run complete Agent Server deterministic checks and lock validation:
+- [x] Run complete Agent Server deterministic checks and lock validation:
 
   ```powershell
   cd D:\AI\Opendesign\apps\backend\agent-server
@@ -926,7 +926,7 @@ export type ThreadComponents = {
   uv lock --check
   ```
 
-- [ ] Re-run the opt-in real reviewer regression because middleware/policy presentation changed. Load credentials without printing them and remove only test switches afterward:
+- [x] Re-run the opt-in real reviewer regression because middleware/policy presentation changed. Credentials were loaded without printing them and only test switches were removed afterward:
 
   ```powershell
   cd D:\AI\Opendesign\apps\backend\agent-server
@@ -935,7 +935,7 @@ export type ThreadComponents = {
   Remove-Item Env:RUN_PERMISSION_REVIEWER_LIVE_TESTS
   ```
 
-- [ ] Re-run Phase 3/4/5 E2B regression plus the new approval gate with explicit opt-in and exact cleanup; online resources are Phase 5 regression only, never retained for approval:
+- [x] Re-run Phase 3/4/5 E2B regression plus the new approval gate with explicit opt-in and exact cleanup; online resources were Phase 5 regression only and were never retained for approval:
 
   ```powershell
   cd D:\AI\Opendesign\apps\backend\agent-server
@@ -948,7 +948,7 @@ export type ThreadComponents = {
   Remove-Item Env:RUN_E2B_LIVE_TESTS
   ```
 
-- [ ] Run api-server against a separately named disposable PostgreSQL database/container only:
+- [x] Run api-server against a separately named disposable PostgreSQL database/container only:
 
   ```powershell
   cd D:\AI\Opendesign\apps\backend\api-server
@@ -959,7 +959,7 @@ export type ThreadComponents = {
   uv lock --check
   ```
 
-- [ ] Run Tauri regressions even though Phase 6 adds no Rust feature surface:
+- [x] Run Tauri regressions even though Phase 6 adds no Rust feature surface:
 
   ```powershell
   cd D:\AI\Opendesign\apps\desktop\src-tauri
@@ -969,7 +969,7 @@ export type ThreadComponents = {
   cargo check
   ```
 
-- [ ] Run complete Desktop checks, both browser suites, approval compatibility and native no-bundle build:
+- [x] Run complete Desktop checks, both browser suites, approval compatibility and native no-bundle build:
 
   ```powershell
   cd D:\AI\Opendesign\apps\desktop
@@ -984,9 +984,9 @@ export type ThreadComponents = {
   pnpm tauri build --no-bundle
   ```
 
-- [ ] If the known untouched `apps/desktop/AGENTS.md` formatting baseline still makes full `format:check` fail, do not rewrite it under this plan. Record the exact failure and run targeted Prettier on every Phase 6 file; all other failures remain blockers.
-- [ ] Scan production source/build output for fixture markers, approval bypasses, second runtime, `Command(update` in Frontend, Tauri approval commands, credential names/values, sandbox ids and canonical-path sentinel strings.
-- [ ] Run Graphify and documentation gates:
+- [x] The known untouched `apps/desktop/AGENTS.md` formatting baseline still makes full `format:check` fail; it was not rewritten under this plan. The exact failure was recorded and targeted Prettier passed on every Phase 6 file; no other formatting failure remained.
+- [x] Scan production source/build output for fixture markers, approval bypasses, second runtime, `Command(update` in Frontend, Tauri approval commands, credential names/values, sandbox ids and canonical-path sentinel strings.
+- [x] Run Graphify and documentation gates:
 
   ```powershell
   cd D:\AI\Opendesign
@@ -997,14 +997,14 @@ export type ThreadComponents = {
   git status --short
   ```
 
-- [ ] Update current docs with exact evidence levels only:
+- [x] Update current docs with exact evidence levels only:
   - backend strict/durable tests are not Desktop UI evidence;
   - browser fixture is not real E2B/Tauri evidence;
   - live E2B is not model/WebView evidence;
   - Tauri MCP bridge alone is not a business approval flow;
   - only the completed real checklist supports “implemented and connected”.
-- [ ] Preserve explicit remaining gaps: MCP/RFEM production execution, Windows host execution, installer/packaging and any skipped/failed external gate.
-- [ ] Review `git diff --check`, all new files and current `git status --short`. Do not stage or commit.
+- [x] Preserve explicit remaining gaps: MCP/RFEM production execution, Windows host execution, installer/packaging and any skipped/failed external gate.
+- [x] Review `git diff --check`, all new files and current `git status --short`. Do not stage or commit.
 - [ ] Proposed commit checkpoint: `feat(approval): connect durable Phase 6 user resume`. Do not commit unless separately authorized.
 
 ---
@@ -1015,33 +1015,33 @@ Phase 6 is complete only when every statement below has fresh evidence:
 
 ### Agent Server
 
-- [ ] Public interrupt/response models are strict, bounded, safe and match the accepted snake_case contract.
-- [ ] Invalid/stale/partial/reordered/duplicate responses preserve pending state and execute zero handlers.
-- [ ] Deny is a durable explicit no-execution result; once permits one exact action; thread persists one server-held exact grant before the current permit.
-- [ ] The real interrupt id—not a synthetic action hash—owns resume and grant idempotency.
-- [ ] The production auth-first boundary linearizes concurrent UI responses and rejects client state/grant/goto injection.
-- [ ] Resume reconnects the exact old Ask/offline lease/snapshot/generation and never acquires/snapshots/creates/seeds a replacement.
-- [ ] Ask ↔ Auto same-posture changes preserve the frozen old interrupt; online/Full and every identity mismatch fail closed.
-- [ ] Restart/race/crash tests prove the existing ExecutionGate at-most-once/result-unknown semantics still hold.
+- [x] Public interrupt/response models are strict, bounded, safe and match the accepted snake_case contract.
+- [x] Invalid/stale/partial/reordered/duplicate responses preserve pending state and execute zero handlers.
+- [x] Deny is a durable explicit no-execution result; once permits one exact action; thread persists one server-held exact grant before the current permit.
+- [x] The real interrupt id—not a synthetic action hash—owns resume and grant idempotency.
+- [x] The production auth-first boundary linearizes concurrent UI responses and rejects client state/grant/goto injection.
+- [x] Resume reconnects the exact old Ask/offline lease/snapshot/generation and never acquires/snapshots/creates/seeds a replacement in the HTTP/live-E2B gates.
+- [x] Ask ↔ Auto same-posture changes preserve the frozen old interrupt; online/Full and every identity mismatch fail closed.
+- [ ] Restart/race/crash tests prove the existing ExecutionGate at-most-once/result-unknown semantics still hold across the whole process boundary; Store-seam and HTTP restart evidence do not close this gap.
 
 ### Desktop Frontend
 
-- [ ] Official registry Approval Card exists as a generic element; OpenDesign policy remains in a separate product adapter.
-- [ ] Only a strict current-Thread human interrupt replaces Composer; malformed/auto-review states never expose approval buttons.
-- [ ] Composer/follow-up/attachment/dictation/send/model/profile controls are absent from DOM/tab order while pending, but transcript/scroll/sidebar remain usable.
-- [ ] Single, ordered multi-action and parallel response flows use the correct public hooks and submit once.
-- [ ] Thread option requires safe descriptor display; Frontend sends no descriptor/hash/authority state and persists no decision.
-- [ ] Duplicate click is locally locked, pending state is neutral, failure is retryable and only runtime state clearing restores Composer.
-- [ ] `MyAssistant.tsx` remains the only production runtime/provider owner.
+- [x] Official registry Approval Card exists as a generic element; OpenDesign policy remains in a separate product adapter.
+- [x] Only a strict current-Thread human interrupt replaces Composer; malformed/auto-review states never expose approval buttons.
+- [x] Composer/follow-up/attachment/dictation/send/model/profile controls are absent from DOM/tab order while pending, but transcript/scroll/sidebar remain usable.
+- [x] Single, ordered multi-action and parallel response flows use the correct public hooks and submit once in deterministic browser/backend coverage.
+- [x] Thread option requires safe descriptor display; Frontend sends no descriptor/hash/authority state and persists no decision.
+- [x] Duplicate click is locally locked, pending state is neutral, failure is retryable and only runtime state clearing restores Composer in deterministic/browser coverage.
+- [x] `MyAssistant.tsx` remains the only production runtime/provider owner.
 
 ### End-to-end and operations
 
-- [ ] Locked compatibility suite remains green without dependency upgrade/private API/custom wire client.
-- [ ] Deterministic product browser tests prove UI/transport behavior and are labelled accordingly.
-- [ ] Explicit opt-in real offline E2B proves same-generation retained resume, once-only effect and exact cleanup.
-- [ ] Real Tauri WebView proves a visible Ask approval path, deny/once/thread submission, Thread/restart hydration and zero owned residue.
-- [ ] api-server/Tauri/Phase 3–5 regressions pass or any exact limitation remains explicitly open.
-- [ ] Current docs claim no more than the actual test layer proves.
+- [x] Locked compatibility suite remains green without dependency upgrade/private API/custom wire client.
+- [x] Deterministic product browser tests prove UI/transport behavior and are labelled accordingly.
+- [x] Explicit opt-in real offline E2B proves same-generation retained resume, once-only effect and exact cleanup.
+- [ ] Real Tauri WebView proves a visible Ask approval path, deny/once/thread submission, Thread/restart hydration and zero owned residue; Thread submission and restart hydration remain open.
+- [x] api-server/Tauri/Phase 3–5 regressions pass or any exact limitation remains explicitly open.
+- [x] Current docs claim no more than the actual test layer proves.
 
 Any missing real interrupt identity, reconnect match, stale/duplicate protection, decision checkpoint barrier, E2B cleanup, WebView evidence or owner regression keeps Phase 6 open. A rendered card, a 200 response, a fixture pass or a manually issued permit alone is not completion.
 
@@ -1060,7 +1060,7 @@ Those capabilities require separate scope, evidence and, where ownership changes
 
 ## Phase 6 Execution Outcome
 
-### 2026-09-12 execution record (in progress)
+### 2026-09-12 execution record (partial/open; real Tauri follow-up recorded)
 
 - Baseline observed before Phase 6 edits: branch
   `005-desktop-agent-product`, HEAD `d13ea47eead76ba996b4f28fdef2f0f04793f06a`,
@@ -1148,7 +1148,8 @@ tests/settings`: **396 passed**; `uv lock --check` passed. These counts are
   interrupt selection then prevented retrying the same visible card. A RED/GREEN
   regression now passes the public `interruptId` option explicitly. Browser-mode
   full suite: **12 passed**; later focused Thread switching/keyboard/complete-wire
-  assertions: **3 passed**. Reload reopens the history item under existing UX;
+  assertions: **3 passed**. A subsequent complete approval browser run passed
+  **14 tests** (standard suite **25 passed**); reload reopens the history item under existing UX;
   no run is submitted by hydration. No private runtime API or wire client added.
 - Internal state reads include transcript/tool results, so their byte limit is
   now separate from the decision envelope: **8 MiB state / 64 KiB response**.
@@ -1156,15 +1157,48 @@ tests/settings`: **396 passed**; `uv lock --check` passed. These counts are
   approval/resolver/grant/middleware tests passed (**32 tests**).
 - A fresh full Agent run encountered a collection error while concurrent
   plugin-runtime files were being added; no unrelated files were reverted.
-  Full re-verification after the missing module appeared is tracked separately.
-- **Open:** Task 7's full crash/mismatch integration matrix,
-  remaining Task 11 browser lifecycle cases, Task 13 real Tauri acceptance and
-  final Task 14 checks/review. The normal Tauri launcher fixes the Agent cwd to
-  the existing repository and therefore uses the user's populated
-  `.langgraph_api`; API test data overrides do not isolate that Agent state.
-  No app was launched into those daily Thread/checkpoint files, and no private
-  state directory was moved, cleared or overwritten. A safe isolation decision
-  is required before that acceptance can proceed.
+  Full re-verification after the missing module appeared is tracked separately;
+  the later full run is recorded below.
+- One complete Agent Server run reached **485 passed, 40 skipped, 1 warning**
+  in **5m29s** but had a transient failure in the pre-existing
+  `test_server_generated_grant_survives_pending_and_completed_restart` process
+  restart case; its immediate focused retry passed. A clean full rerun then
+  reached **486 passed, 40 skipped, 1 warning** in **5m30s**.
+- The isolated PostgreSQL/Agent HTTP matrix was re-run after the production
+  `OpenProjectExecution` wrapper and ownership-metadata contract were reflected
+  in their fixtures: **26 passed, 1 LangChain beta warning** in **11m57s**.
+  It covers deny/once/thread, exact subsequent grants, ordered mixed batches,
+  process restart, twenty duplicate-response races and Project execution.
+- Final static/ownership checks passed: `graphify update .` rebuilt **6,626
+  nodes, 14,993 edges and 479 communities** (HTML omitted by the large-graph
+  bound); documentation fixture cases were **28/28**, repository documentation
+  checks passed, `uv lock --check` and `git diff --check` passed. Production
+  source/build scans found no fixture markers, raw approval bypass, Frontend
+  `Command(update`, extra runtime owner, Tauri approval surface or test secret/path
+  sentinels; `MyAssistant.tsx` is the only production runtime/provider owner.
+- Desktop full `format:check` still fails only on the untouched
+  `apps/desktop/AGENTS.md`; every affected Phase 6 file passes targeted
+  Prettier. Tauri fmt/Clippy/test/check and native no-bundle build passed, but
+  these compile/regression gates do not provide visible WebView approval evidence.
+- **Open:** whole-process crash-boundary acceptance (the Store-seam fault tests
+  pass but are explicitly not a process-crash claim), Thread grant completion,
+  cross-process pending-card hydration, same-generation Tauri resume, real
+  duplicate-response acceptance and final Task 14 review. The normal Tauri
+  launcher still fixes the Agent CWD to the repository and may use its daily
+  `.langgraph_api`; API test data does not isolate that state. A debug-only,
+  validated test seam now accepts only a direct `%TEMP%\\opendesign-phase6-agent-<run-id>`
+  child plus an in-directory config, and runs the child with `uv --project`
+  while keeping CWD in that temporary directory. This seam was used for the
+  real acceptance; the repository `.langgraph_api` was not read, copied,
+  cleared or overwritten.
+- Real Tauri acceptance was executed in the isolated seam and is recorded in
+  `apps/desktop/tests/e2e/approval-phase6-tauri-checklist.md`: the visible Ask
+  card, target-Thread switching, deny no-op and once exact `42\n` write passed.
+  The Thread choice remained in a submitting state without a grant, and a
+  restart did not restore the pending card/transcript; therefore this is not
+  same-generation durable resume evidence. Window/process/port cleanup passed,
+  but the pnpm wrapper reported Windows exit code `4294967295` when the child
+  window closed, so graceful persistence shutdown is not claimed.
 - Phase 6 remains **partial/open**. No subagents, worktree, stage, commit,
   merge or push were used. Concurrent plugin/knowledge/documentation edits are
   user-owned and outside this execution.

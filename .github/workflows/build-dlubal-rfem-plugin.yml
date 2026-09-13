@@ -1,0 +1,79 @@
+name: Build Dlubal RFEM plugin
+
+on:
+  workflow_dispatch:
+    inputs:
+      compatibility_evidence:
+        description: Link or immutable identifier for the accepted real RFEM compatibility evidence
+        required: true
+        type: string
+      publish:
+        description: Publish the verified artifact to the exact GitHub Release
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  build-sign-verify:
+    runs-on: windows-latest
+    environment: plugin-dlubal-rfem-release
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: apps/backend/plugins/dlubal-rfem
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: 3.12.10
+          enable-cache: true
+      - name: Install frozen build dependencies
+        run: uv sync --frozen --all-extras
+      - name: Run Provider gates
+        run: |
+          uv run pytest -q
+          uv run ruff check .
+          uv run mypy dlubal_rfem_mcp
+      - name: Build twice and require byte-identical artifacts
+        run: |
+          New-Item -ItemType Directory -Path $env:RUNNER_TEMP/plugin-cache | Out-Null
+          ./scripts/build-plugin.ps1 -OutputDirectory $env:RUNNER_TEMP/build-a -CacheDirectory $env:RUNNER_TEMP/plugin-cache
+          ./scripts/build-plugin.ps1 -OutputDirectory $env:RUNNER_TEMP/build-b -CacheDirectory $env:RUNNER_TEMP/plugin-cache
+          $artifactsA = @(Get-ChildItem -LiteralPath $env:RUNNER_TEMP/build-a -Filter '*.zip' -File)
+          $artifactsB = @(Get-ChildItem -LiteralPath $env:RUNNER_TEMP/build-b -Filter '*.zip' -File)
+          if ($artifactsA.Count -ne 1 -or $artifactsB.Count -ne 1) { throw 'unexpectedArtifactCount' }
+          $artifactA = $artifactsA[0]
+          $artifactB = $artifactsB[0]
+          if ((Get-FileHash -LiteralPath $artifactA.FullName -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $artifactB.FullName -Algorithm SHA256).Hash) { throw 'artifactNotDeterministic' }
+          "RFEM_PLUGIN_ARTIFACT=$($artifactA.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "RFEM_PLUGIN_NAME=$($artifactA.Name)" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: Verify clean embedded runtime
+        run: |
+          ./scripts/verify-plugin.ps1 -Artifact $env:RFEM_PLUGIN_ARTIFACT
+          uv run pytest -q tests/test_clean_runtime.py
+      - name: Sign immutable catalog input
+        env:
+          PLUGIN_SIGNING_KEY_V1: ${{ secrets.PLUGIN_SIGNING_KEY_V1 }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:PLUGIN_SIGNING_KEY_V1)) { throw 'missingSigningKey' }
+          $keyPath = Join-Path $env:RUNNER_TEMP 'plugin-signing-key-v1.pem'
+          [IO.File]::WriteAllBytes($keyPath, [Convert]::FromBase64String($env:PLUGIN_SIGNING_KEY_V1))
+          $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+          uv run python -m scripts.sign_catalog $env:RFEM_PLUGIN_ARTIFACT --private-key $keyPath --key-id publisher-v1 --not-before $now --expires-at ($now + 31536000) --output $env:RUNNER_TEMP/catalog.v1.json
+          Remove-Item -LiteralPath $keyPath -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dlubal-rfem-plugin-signed-input
+          path: |
+            ${{ runner.temp }}/build-a/*.zip
+            ${{ runner.temp }}/catalog.v1.json
+          if-no-files-found: error
+      - name: Publish exact release after explicit dispatch authorization
+        if: ${{ inputs.publish && inputs.compatibility_evidence != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create plugin-dlubal-rfem-v0.1.0 $env:RFEM_PLUGIN_ARTIFACT $env:RUNNER_TEMP/catalog.v1.json --title 'Dlubal RFEM plugin v0.1.0' --notes "Compatibility evidence: ${{ inputs.compatibility_evidence }}"

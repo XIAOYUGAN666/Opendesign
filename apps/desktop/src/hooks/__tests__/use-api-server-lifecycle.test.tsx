@@ -66,4 +66,50 @@ describe("useApiServerLifecycle", () => {
       error: { category: "contractViolation", retryable: true },
     });
   });
+
+  test("does not let a stale initial status overwrite a newer lifecycle event", async () => {
+    let listener: ((snapshot: ApiServerLifecycleSnapshot) => void) | undefined;
+    let resolveStatus: ((snapshot: ApiServerLifecycleSnapshot) => void) | undefined;
+    const status = new Promise<ApiServerLifecycleSnapshot>((resolve) => {
+      resolveStatus = resolve;
+    });
+    const client: ApiServerLifecycleClient = {
+      subscribe: jest.fn(async (next) => {
+        listener = next;
+        return jest.fn();
+      }),
+      getStatus: jest.fn(() => status),
+      retry: jest.fn(async () => connection),
+    };
+    const { result } = renderHook(() =>
+      useApiServerLifecycle({ createClient: async () => client }),
+    );
+
+    await waitFor(() => expect(client.getStatus).toHaveBeenCalledTimes(1));
+    act(() => listener?.({ phase: "ready", connection }));
+    await waitFor(() => expect(result.current.state.phase).toBe("ready"));
+
+    await act(async () => {
+      resolveStatus?.({ phase: "waitingForReadiness" });
+      await status;
+    });
+    expect(result.current.state).toEqual({ phase: "ready", connection });
+  });
+
+  test("reconciles a nonterminal startup snapshot when the ready event was missed", async () => {
+    const client: ApiServerLifecycleClient = {
+      subscribe: jest.fn(async () => jest.fn()),
+      getStatus: jest
+        .fn()
+        .mockResolvedValueOnce({ phase: "waitingForReadiness" })
+        .mockResolvedValueOnce({ phase: "ready", connection }),
+      retry: jest.fn(async () => connection),
+    };
+    const { result } = renderHook(() =>
+      useApiServerLifecycle({ createClient: async () => client }),
+    );
+
+    await waitFor(() => expect(result.current.state.phase).toBe("ready"));
+    expect(client.getStatus).toHaveBeenCalledTimes(2);
+  });
 });

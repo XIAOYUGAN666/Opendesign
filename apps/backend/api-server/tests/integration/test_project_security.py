@@ -89,6 +89,17 @@ def test_public_contract_does_not_leak_paths_tokens_or_database_configuration(
 
     schema = openapi.json()
     assert set(schema["paths"]) == {
+        "/api/v1/knowledge-ingestion-policy",
+        "/api/v1/knowledge-bases",
+        "/api/v1/knowledge-bases/{knowledge_base_id}",
+        "/api/v1/knowledge-bases/{knowledge_base_id}/ingestions",
+        "/api/v1/knowledge-bases/{knowledge_base_id}/documents",
+        "/api/v1/knowledge-bases/{knowledge_base_id}/documents/{document_id}",
+        "/api/v1/knowledge-bases/{knowledge_base_id}/documents/{document_id}/versions",
+        "/api/v1/knowledge-bases/{knowledge_base_id}/url-ingestions",
+        "/api/v1/knowledge-ingestions/{job_id}",
+        "/api/v1/knowledge-ingestions/{job_id}/confirm",
+        "/api/v1/knowledge-ingestions/{job_id}/retry",
         "/api/v1/projects",
         "/api/v1/projects/{project_id}",
         "/api/v1/projects/{project_id}/relink",
@@ -96,6 +107,8 @@ def test_public_contract_does_not_leak_paths_tokens_or_database_configuration(
     assert set(schema["paths"]["/api/v1/projects"]) == {"get", "post"}
     assert set(schema["paths"]["/api/v1/projects/{project_id}"]) == {"get", "patch"}
     assert set(schema["paths"]["/api/v1/projects/{project_id}/relink"]) == {"post"}
+    assert set(schema["paths"]["/api/v1/knowledge-ingestions/{job_id}"]) == {"get"}
+    assert set(schema["paths"]["/api/v1/knowledge-ingestions/{job_id}/retry"]) == {"post"}
 
     captured = "\n".join(
         [

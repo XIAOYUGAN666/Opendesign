@@ -20,6 +20,10 @@ use crate::process_tree::ProcessTreeGuard;
 
 const PREFLIGHT_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_LOG_PAYLOAD_BYTES: usize = 4096;
+const TAURI_TEST_MODE_ENV: &str = "TAURI_TEST_MODE";
+const TEST_AGENT_STATE_DIR_ENV: &str = "AGENT_SERVER_TEST_STATE_DIR";
+const TEST_AGENT_CONFIG_ENV: &str = "AGENT_SERVER_TEST_CONFIG";
+const TEST_AGENT_STATE_DIR_PREFIX: &str = "opendesign-phase6-agent-";
 const SENSITIVE_LOG_MARKERS: [&str; 14] = [
     "authorization",
     "bearer ",
@@ -78,28 +82,42 @@ pub fn development_agent_server_command(
 fn development_agent_server_command_with_config(
     port: u16,
     config: &AgentServerLaunchConfig,
-) -> AgentServerCommand {
-    AgentServerCommand {
-        program: "uv",
-        args: [
-            "run",
-            "langgraph",
-            "dev",
-            "--config",
-            "langgraph.json",
+) -> Result<AgentServerCommand, AgentServerInternalError> {
+    let (cwd, test_config) = resolve_agent_server_launch_paths()?;
+    let mut args = Vec::with_capacity(15);
+    if test_config.is_some() {
+        args.push("--project".to_string());
+        args.push(default_agent_server_cwd().to_string_lossy().into_owned());
+    }
+    args.extend(
+        ["run", "langgraph", "dev", "--config"]
+            .into_iter()
+            .map(str::to_string),
+    );
+    args.push(
+        test_config
+            .as_deref()
+            .map(|path| path.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "langgraph.json".to_string()),
+    );
+    args.extend(
+        [
             "--no-browser",
             "--no-reload",
             "--host",
             "127.0.0.1",
             "--port",
-            &port.to_string(),
         ]
         .into_iter()
-        .map(str::to_string)
-        .collect(),
-        cwd: default_agent_server_cwd(),
+        .map(str::to_string),
+    );
+    args.push(port.to_string());
+    Ok(AgentServerCommand {
+        program: "uv",
+        args,
+        cwd,
         environment: agent_server_child_environment(config),
-    }
+    })
 }
 
 fn default_agent_server_cwd() -> PathBuf {
@@ -110,6 +128,95 @@ fn default_agent_server_cwd() -> PathBuf {
         .join("apps")
         .join("backend")
         .join("agent-server")
+}
+
+fn development_test_mode_enabled() -> bool {
+    cfg!(debug_assertions) && std::env::var(TAURI_TEST_MODE_ENV).ok().as_deref() == Some("1")
+}
+
+fn resolve_test_agent_state_dir(
+    candidate: &Path,
+    temp_dir: &Path,
+) -> Result<PathBuf, AgentServerInternalError> {
+    if !candidate.is_absolute() {
+        return Err(AgentServerInternalError::DevelopmentEnvironment(
+            "test Agent state directory must be absolute",
+        ));
+    }
+    let canonical_temp = temp_dir.canonicalize().map_err(|_| {
+        AgentServerInternalError::DevelopmentEnvironment("test temporary directory is unavailable")
+    })?;
+    let canonical_candidate = candidate.canonicalize().map_err(|_| {
+        AgentServerInternalError::DevelopmentEnvironment(
+            "test Agent state directory is unavailable",
+        )
+    })?;
+    if !canonical_candidate.is_dir()
+        || canonical_candidate.parent() != Some(canonical_temp.as_path())
+    {
+        return Err(AgentServerInternalError::DevelopmentEnvironment(
+            "test Agent state directory must be a direct temporary child",
+        ));
+    }
+    let name = canonical_candidate
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or_default();
+    let Some(run_id) = name.strip_prefix(TEST_AGENT_STATE_DIR_PREFIX) else {
+        return Err(AgentServerInternalError::DevelopmentEnvironment(
+            "test Agent state directory has an invalid name",
+        ));
+    };
+    if run_id.is_empty()
+        || !run_id
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || character == '-')
+    {
+        return Err(AgentServerInternalError::DevelopmentEnvironment(
+            "test Agent state directory has an invalid name",
+        ));
+    }
+    Ok(canonical_candidate)
+}
+
+fn resolve_test_agent_config(
+    candidate: &Path,
+    state_dir: &Path,
+) -> Result<PathBuf, AgentServerInternalError> {
+    if !candidate.is_absolute() {
+        return Err(AgentServerInternalError::DevelopmentEnvironment(
+            "test Agent config must be absolute",
+        ));
+    }
+    let canonical_candidate = candidate.canonicalize().map_err(|_| {
+        AgentServerInternalError::DevelopmentEnvironment("test Agent config is unavailable")
+    })?;
+    if !canonical_candidate.is_file() || canonical_candidate.parent() != Some(state_dir) {
+        return Err(AgentServerInternalError::DevelopmentEnvironment(
+            "test Agent config must be inside the test state directory",
+        ));
+    }
+    Ok(canonical_candidate)
+}
+
+fn resolve_agent_server_launch_paths(
+) -> Result<(PathBuf, Option<PathBuf>), AgentServerInternalError> {
+    let default_cwd = default_agent_server_cwd();
+    if !development_test_mode_enabled() {
+        return Ok((default_cwd, None));
+    }
+
+    let state_dir = std::env::var_os(TEST_AGENT_STATE_DIR_ENV).ok_or(
+        AgentServerInternalError::DevelopmentEnvironment(
+            "test Agent state directory is not configured",
+        ),
+    )?;
+    let config = std::env::var_os(TEST_AGENT_CONFIG_ENV).ok_or(
+        AgentServerInternalError::DevelopmentEnvironment("test Agent config is not configured"),
+    )?;
+    let state_dir = resolve_test_agent_state_dir(Path::new(&state_dir), &std::env::temp_dir())?;
+    let config = resolve_test_agent_config(Path::new(&config), &state_dir)?;
+    Ok((state_dir, Some(config)))
 }
 
 pub(crate) trait AgentServerChild: Send + 'static {
@@ -137,7 +244,11 @@ impl AgentServerLauncher for DevelopmentAgentServerLauncher {
     fn preflight(&self) -> AgentServerFuture<'_, Result<(), AgentServerInternalError>> {
         let project_dir = default_agent_server_cwd();
         let uv_program = OsString::from("uv");
-        Box::pin(async move { validate_development_environment(&project_dir, &uv_program).await })
+        let launch_paths = resolve_agent_server_launch_paths();
+        Box::pin(async move {
+            let _ = launch_paths?;
+            validate_development_environment(&project_dir, &uv_program).await
+        })
     }
 
     fn spawn(
@@ -259,7 +370,7 @@ async fn spawn_development_child(
     address: SocketAddr,
     config: AgentServerLaunchConfig,
 ) -> Result<Box<dyn AgentServerChild>, AgentServerInternalError> {
-    let command = development_agent_server_command_with_config(address.port(), &config);
+    let command = development_agent_server_command_with_config(address.port(), &config)?;
     let mut process = Command::new(command.program);
     process
         .args(&command.args)
@@ -513,7 +624,10 @@ fn request_graceful_shutdown(child: &mut Child, _pid: u32) -> std::io::Result<()
 
 #[cfg(test)]
 mod tests {
-    use super::{development_agent_server_command, validate_development_environment};
+    use super::{
+        development_agent_server_command, resolve_test_agent_config, resolve_test_agent_state_dir,
+        validate_development_environment,
+    };
     use tempfile::tempdir;
 
     #[test]
@@ -524,6 +638,43 @@ mod tests {
             .args
             .iter()
             .any(|argument| argument == "--no-reload"));
+    }
+
+    #[test]
+    fn test_agent_state_dir_is_limited_to_a_named_direct_temp_child() {
+        let temp = tempdir().expect("temporary root");
+        let state = temp.path().join("opendesign-phase6-agent-run-01");
+        std::fs::create_dir(&state).expect("state directory");
+
+        let resolved = resolve_test_agent_state_dir(&state, temp.path()).expect("valid state");
+        assert_eq!(resolved, state.canonicalize().expect("canonical state"));
+
+        let nested = temp
+            .path()
+            .join("nested")
+            .join("opendesign-phase6-agent-run-02");
+        std::fs::create_dir_all(&nested).expect("nested state directory");
+        assert!(resolve_test_agent_state_dir(&nested, temp.path()).is_err());
+
+        let wrong_name = temp.path().join("agent-state");
+        std::fs::create_dir(&wrong_name).expect("wrong state directory");
+        assert!(resolve_test_agent_state_dir(&wrong_name, temp.path()).is_err());
+    }
+
+    #[test]
+    fn test_agent_config_must_live_inside_the_validated_state_dir() {
+        let temp = tempdir().expect("temporary root");
+        let state = temp.path().join("opendesign-phase6-agent-run-03");
+        std::fs::create_dir(&state).expect("state directory");
+        let state = resolve_test_agent_state_dir(&state, temp.path()).expect("valid state");
+        let config = state.join("langgraph.json");
+        std::fs::write(&config, "{}").expect("config");
+
+        assert_eq!(
+            resolve_test_agent_config(&config, &state).expect("valid config"),
+            config.canonicalize().expect("canonical config")
+        );
+        assert!(resolve_test_agent_config(temp.path(), &state).is_err());
     }
 
     #[tokio::test]

@@ -87,13 +87,12 @@ pub fn probe_api_server(address: SocketAddr) -> ApiServerReadinessObservation {
     }
     match serde_json::from_str::<Value>(body) {
         Ok(value)
-            if value
-                == serde_json::json!({
-                    "ok": true,
-                    "service": "api-server",
-                    "schemaVersion": 1
-                }) =>
+            if value.get("ok").and_then(Value::as_bool) == Some(true)
+                && value.get("service").and_then(Value::as_str) == Some("api-server")
+                && value.get("schemaVersion").and_then(Value::as_u64) == Some(1) =>
         {
+            // The health contract is extensible: capabilities and other safe
+            // additive fields must not make a healthy API look unavailable.
             ApiServerReadinessObservation::Ready
         }
         Ok(_) | Err(_) => ApiServerReadinessObservation::UnexpectedResponder,
@@ -111,7 +110,7 @@ mod tests {
     use super::{probe_api_server, ApiServerReadinessObservation};
 
     #[test]
-    fn accepts_the_exact_api_server_health_check() {
+    fn accepts_the_api_server_health_check_with_additive_capabilities() {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bind test listener");
         let address = listener.local_addr().expect("test listener address");
         let server = thread::spawn(move || {
@@ -125,7 +124,7 @@ mod tests {
                     break;
                 }
             }
-            let body = r#"{"ok":true,"service":"api-server","schemaVersion":1}"#;
+            let body = r#"{"ok":true,"service":"api-server","schemaVersion":1,"capabilities":{"knowledgeCatalog":"ready"}}"#;
             write!(
                 stream,
                 "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",

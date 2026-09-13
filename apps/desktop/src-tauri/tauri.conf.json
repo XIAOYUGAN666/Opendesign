@@ -26,6 +26,7 @@
   },
   "bundle": {
     "active": false,
-    "icon": []
+    "icon": [],
+    "resources": ["resources/plugins/catalog.v1.json"]
   }
 }

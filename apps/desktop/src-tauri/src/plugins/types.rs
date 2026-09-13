@@ -40,6 +40,16 @@ pub enum PluginError {
     OperationCancelled,
     #[error("hostAlreadyRunning")]
     HostAlreadyRunning,
+    #[error("providerStartFailed")]
+    ProviderStartFailed,
+    #[error("providerExited")]
+    ProviderExited,
+    #[error("agentUnavailable")]
+    AgentUnavailable,
+    #[error("attachmentRejected")]
+    AttachmentRejected,
+    #[error("catalogUnavailable")]
+    CatalogUnavailable,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

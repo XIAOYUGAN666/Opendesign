@@ -1,0 +1,421 @@
+from __future__ import annotations
+
+import hashlib
+import json
+from dataclasses import dataclass
+from io import BytesIO
+from pathlib import PurePosixPath
+from uuid import UUID, uuid5
+
+import tiktoken
+from langchain_text_splitters import MarkdownHeaderTextSplitter, RecursiveCharacterTextSplitter
+from pydantic import BaseModel, ConfigDict, Field
+
+from src.modules.knowledge.artifacts.manifest import ArtifactRecord
+from src.modules.knowledge.artifacts.store import ArtifactIds, ArtifactStore
+from src.modules.knowledge.ingestion.stages.coverage import (
+    CoverageLedger,
+    coverage_json,
+)
+from src.modules.knowledge.ingestion.stages.normalize import NormalizedBlock, TextFormat
+
+_MARKDOWN_HEADERS = [("#" * level, f"Header {level}") for level in range(1, 7)]
+_ATOMIC_TYPES = {
+    "aside",
+    "caption",
+    "chart",
+    "code",
+    "equation",
+    "footer",
+    "footnote",
+    "formula",
+    "header",
+    "image",
+    "list",
+    "page_number",
+    "reference",
+    "table",
+}
+_VISUAL_TYPES = {"chart", "equation", "formula", "image", "table"}
+
+
+class ChunkingError(RuntimeError):
+    pass
+
+
+class KnowledgeChunk(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    chunk_id: UUID
+    block_ids: tuple[UUID, ...]
+    ordinal: int = Field(ge=0)
+    previous_chunk_id: UUID | None = None
+    next_chunk_id: UUID | None = None
+    section_path: tuple[str, ...] = ()
+    page_range: tuple[int, int] | None = None
+    bbox_list: tuple[tuple[float, float, float, float], ...] = ()
+    content: str = Field(min_length=1)
+    text_format: TextFormat
+    token_count: int = Field(gt=0)
+
+
+@dataclass(frozen=True, slots=True)
+class _Piece:
+    content: str
+    blocks: tuple[NormalizedBlock, ...]
+    section_path: tuple[str, ...]
+    text_format: TextFormat
+    sealed: bool = False
+
+
+class KnowledgeChunker:
+    def __init__(
+        self,
+        version_id: UUID,
+        *,
+        chunk_size: int = 800,
+        chunk_overlap: int = 120,
+        encoding_name: str = "cl100k_base",
+    ) -> None:
+        if chunk_size < 1 or chunk_overlap < 0 or chunk_overlap >= chunk_size:
+            raise ValueError("chunk token budget is invalid")
+        self.version_id = version_id
+        self.chunk_size = chunk_size
+        self.chunk_overlap = chunk_overlap
+        self.encoder = tiktoken.get_encoding(encoding_name)
+        self.recursive_splitter = RecursiveCharacterTextSplitter.from_tiktoken_encoder(
+            encoding_name=encoding_name,
+            chunk_size=chunk_size,
+            chunk_overlap=chunk_overlap,
+            separators=["\n\n", "\n", "。", "．", ".", "，", ",", "、", " ", ""],
+        )
+        self.markdown_splitter = MarkdownHeaderTextSplitter(
+            headers_to_split_on=_MARKDOWN_HEADERS,
+            strip_headers=False,
+        )
+
+    def chunk(self, blocks: tuple[NormalizedBlock, ...]) -> tuple[KnowledgeChunk, ...]:
+        pieces: list[_Piece] = []
+        for block in sorted(blocks, key=lambda item: item.reading_order):
+            pieces.extend(self._block_pieces(block))
+        packed = self._pack_pieces(tuple(pieces))
+        drafts = tuple(self._to_chunk(piece, ordinal) for ordinal, piece in enumerate(packed))
+        return tuple(
+            chunk.model_copy(
+                update={
+                    "previous_chunk_id": drafts[index - 1].chunk_id if index else None,
+                    "next_chunk_id": (
+                        drafts[index + 1].chunk_id if index + 1 < len(drafts) else None
+                    ),
+                }
+            )
+            for index, chunk in enumerate(drafts)
+        )
+
+    def _block_pieces(self, block: NormalizedBlock) -> tuple[_Piece, ...]:
+        if block.text is None or not block.text.strip():
+            if block.asset_refs and block.type in _VISUAL_TYPES:
+                return ()
+            raise ChunkingError("normalized textual boundary has no searchable content")
+        if block.type == "table":
+            return self._table_pieces(block)
+
+        text_format = block.text_format or TextFormat.PLAIN
+        if block.type in _ATOMIC_TYPES:
+            return self._split_piece(
+                block.text, block, block.section_path, text_format, atomic=True
+            )
+
+        documents = self.markdown_splitter.split_text(block.text)
+        pieces: list[_Piece] = []
+        for document in documents:
+            section_path = _extend_section_path(block.section_path, document.metadata)
+            pieces.extend(
+                self._split_piece(
+                    document.page_content,
+                    block,
+                    section_path,
+                    text_format,
+                    atomic=False,
+                )
+            )
+        return tuple(pieces)
+
+    def _split_piece(
+        self,
+        content: str,
+        block: NormalizedBlock,
+        section_path: tuple[str, ...],
+        text_format: TextFormat,
+        *,
+        atomic: bool,
+    ) -> tuple[_Piece, ...]:
+        content = content.strip()
+        if not content:
+            return ()
+        if self._count(content) <= self.chunk_size:
+            return (_Piece(content, (block,), section_path, text_format, sealed=atomic),)
+        splits = tuple(self.recursive_splitter.split_text(content))
+        if not splits or any(self._count(value) > self.chunk_size for value in splits):
+            raise ChunkingError("splitter failed to enforce the token ceiling")
+        return tuple(
+            _Piece(value, (block,), section_path, text_format, sealed=True) for value in splits
+        )
+
+    def _table_pieces(self, block: NormalizedBlock) -> tuple[_Piece, ...]:
+        assert block.text is not None
+        caption = "\n".join(value.strip() for value in block.captions if value.strip())
+        lines = [line.strip() for line in block.text.splitlines() if line.strip()]
+        header_count = 2 if len(lines) > 1 and _is_markdown_separator(lines[1]) else 1
+        header = lines[:header_count]
+        rows = lines[header_count:]
+        prefix = "\n\n".join(value for value in (caption, "\n".join(header)) if value)
+        complete = "\n".join(lines)
+        full_content = "\n\n".join(value for value in (caption, complete) if value)
+        if self._count(full_content) <= self.chunk_size or not rows:
+            return self._split_piece(
+                full_content,
+                block,
+                block.section_path,
+                TextFormat.MARKDOWN,
+                atomic=True,
+            )
+        if self._count(prefix) >= self.chunk_size:
+            raise ChunkingError("table caption and header exceed the token ceiling")
+
+        groups: list[tuple[str, ...]] = []
+        current: list[str] = []
+        for row in rows:
+            candidate = "\n".join((*current, row))
+            rendered = prefix + "\n" + candidate
+            if current and self._count(rendered) > self.chunk_size:
+                groups.append(tuple(current))
+                current = self._overlap_rows(current, prefix)
+                candidate = "\n".join((*current, row))
+                rendered = prefix + "\n" + candidate
+            if self._count(rendered) > self.chunk_size:
+                raise ChunkingError("a table row exceeds the token ceiling")
+            current.append(row)
+        if current:
+            groups.append(tuple(current))
+        return tuple(
+            _Piece(
+                prefix + "\n" + "\n".join(group),
+                (block,),
+                block.section_path,
+                TextFormat.MARKDOWN,
+                sealed=True,
+            )
+            for group in groups
+        )
+
+    def _overlap_rows(self, rows: list[str], prefix: str) -> list[str]:
+        overlap: list[str] = []
+        for row in reversed(rows):
+            candidate = [row, *overlap]
+            if self._count("\n".join(candidate)) > self.chunk_overlap:
+                break
+            if self._count(prefix + "\n" + "\n".join(candidate)) >= self.chunk_size:
+                break
+            overlap = candidate
+        return overlap
+
+    def _pack_pieces(self, pieces: tuple[_Piece, ...]) -> tuple[_Piece, ...]:
+        output: list[_Piece] = []
+        current: list[_Piece] = []
+
+        def flush() -> None:
+            if current:
+                output.append(_combine(current))
+                current.clear()
+
+        for piece in pieces:
+            if piece.sealed:
+                flush()
+                output.append(piece)
+                continue
+            if current and not _compatible(current[-1], piece):
+                flush()
+            candidate = _combine([*current, piece])
+            if current and self._count(candidate.content) > self.chunk_size:
+                previous = list(current)
+                flush()
+                for overlap_piece in reversed(previous):
+                    seeded = [overlap_piece, *current]
+                    if self._count(_combine(seeded).content) > self.chunk_overlap:
+                        break
+                    current.insert(0, overlap_piece)
+                if current and not _compatible(current[-1], piece):
+                    flush()
+            current.append(piece)
+            if self._count(_combine(current).content) > self.chunk_size:
+                raise ChunkingError("packed chunk exceeds the token ceiling")
+        flush()
+        return tuple(output)
+
+    def _to_chunk(self, piece: _Piece, ordinal: int) -> KnowledgeChunk:
+        block_ids = tuple(dict.fromkeys(block.block_id for block in piece.blocks))
+        pages = [block.page_index for block in piece.blocks if block.page_index is not None]
+        bboxes = tuple(
+            dict.fromkeys(block.bbox for block in piece.blocks if block.bbox is not None)
+        )
+        identity = json.dumps(
+            {
+                "block_ids": [str(value) for value in block_ids],
+                "content_sha256": hashlib.sha256(piece.content.encode()).hexdigest(),
+                "ordinal": ordinal,
+                "section_path": piece.section_path,
+                "text_format": piece.text_format.value,
+            },
+            ensure_ascii=False,
+            separators=(",", ":"),
+            sort_keys=True,
+        )
+        return KnowledgeChunk(
+            chunk_id=uuid5(self.version_id, identity),
+            block_ids=block_ids,
+            ordinal=ordinal,
+            section_path=piece.section_path,
+            page_range=(min(pages), max(pages)) if pages else None,
+            bbox_list=bboxes,
+            content=piece.content,
+            text_format=piece.text_format,
+            token_count=self._count(piece.content),
+        )
+
+    def _count(self, content: str) -> int:
+        return len(self.encoder.encode(content))
+
+
+def _compatible(left: _Piece, right: _Piece) -> bool:
+    return left.section_path == right.section_path and left.text_format == right.text_format
+
+
+def _combine(pieces: list[_Piece]) -> _Piece:
+    if not pieces:
+        raise ValueError("cannot combine an empty chunk")
+    return _Piece(
+        content="\n\n".join(piece.content for piece in pieces),
+        blocks=tuple(block for piece in pieces for block in piece.blocks),
+        section_path=pieces[0].section_path,
+        text_format=pieces[0].text_format,
+        sealed=True,
+    )
+
+
+def _extend_section_path(base: tuple[str, ...], metadata: dict[str, object]) -> tuple[str, ...]:
+    result = list(base)
+    for level in range(1, 7):
+        value = metadata.get(f"Header {level}")
+        if not isinstance(value, str) or not value.strip():
+            continue
+        value = value.strip()
+        if result and result[-1] == value:
+            continue
+        result.append(value)
+    return tuple(result)
+
+
+def _is_markdown_separator(value: str) -> bool:
+    cells = [cell.strip() for cell in value.strip("|").split("|")]
+    return bool(cells) and all(cell.strip(":").replace("-", "") == "" for cell in cells)
+
+
+def update_chunk_coverage(
+    ledger: CoverageLedger,
+    blocks: tuple[NormalizedBlock, ...],
+    chunks: tuple[KnowledgeChunk, ...],
+) -> CoverageLedger:
+    chunk_ids: dict[UUID, list[UUID]] = {}
+    for chunk in chunks:
+        for block_id in chunk.block_ids:
+            chunk_ids.setdefault(block_id, []).append(chunk.chunk_id)
+    blocks_by_id = {block.block_id: block for block in blocks}
+    entries = []
+    for entry in ledger.entries:
+        related = tuple(
+            dict.fromkeys(
+                chunk_id
+                for block_id in entry.normalized_block_ids
+                for chunk_id in chunk_ids.get(block_id, ())
+            )
+        )
+        related_blocks = tuple(
+            blocks_by_id[block_id]
+            for block_id in entry.normalized_block_ids
+            if block_id in blocks_by_id
+        )
+        warnings = list(entry.warnings)
+        visual_pending = any(
+            block.type in _VISUAL_TYPES and block.asset_refs for block in related_blocks
+        )
+        if visual_pending and "visual_point_pending" not in warnings:
+            warnings.append("visual_point_pending")
+        if not related and not visual_pending:
+            raise ChunkingError("coverage contains an unchunked searchable boundary")
+        entries.append(entry.model_copy(update={"chunk_ids": related, "warnings": tuple(warnings)}))
+    return ledger.model_copy(update={"entries": tuple(entries)})
+
+
+def chunks_jsonl(chunks: tuple[KnowledgeChunk, ...]) -> bytes:
+    return b"".join(
+        (
+            json.dumps(
+                chunk.model_dump(mode="json"),
+                ensure_ascii=False,
+                separators=(",", ":"),
+                sort_keys=True,
+            )
+            + "\n"
+        ).encode()
+        for chunk in chunks
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class ChunkArtifacts:
+    chunks: ArtifactRecord
+    coverage: ArtifactRecord
+    manifest: ArtifactRecord
+
+
+class ChunkArtifactWriter:
+    def __init__(self, store: ArtifactStore) -> None:
+        self.store = store
+
+    def write(
+        self,
+        ids: ArtifactIds,
+        chunks: tuple[KnowledgeChunk, ...],
+        ledger: CoverageLedger,
+    ) -> ChunkArtifacts:
+        chunks_record = self.store.write_immutable(
+            ids,
+            PurePosixPath("derived/chunks.jsonl"),
+            BytesIO(chunks_jsonl(chunks)),
+        )
+        coverage_record = self.store.write_immutable(
+            ids,
+            PurePosixPath("manifests/coverage.chunked.json"),
+            BytesIO(coverage_json(ledger)),
+        )
+        manifest_payload = {
+            "artifacts": [chunks_record.as_json(), coverage_record.as_json()],
+            "schemaVersion": 1,
+        }
+        manifest_record = self.store.write_immutable(
+            ids,
+            PurePosixPath("manifests/chunking.json"),
+            BytesIO(
+                (
+                    json.dumps(
+                        manifest_payload,
+                        ensure_ascii=False,
+                        separators=(",", ":"),
+                        sort_keys=True,
+                    )
+                    + "\n"
+                ).encode()
+            ),
+        )
+        return ChunkArtifacts(chunks_record, coverage_record, manifest_record)

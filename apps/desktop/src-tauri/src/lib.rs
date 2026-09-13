@@ -1,5 +1,6 @@
 pub mod agent_server;
 pub mod api_server;
+pub mod knowledge;
 mod loopback_port;
 pub mod permission_profile;
 pub mod plugins;
@@ -14,9 +15,19 @@ use api_server::{
     commands::{get_api_server_status, retry_api_server},
     ApiServerLifecycleState,
 };
+use knowledge::pick_knowledge_files;
 use permission_profile::commands::{
     get_application_permission_profile, reset_application_permission_profile,
     set_application_permission_profile,
+};
+use plugins::{
+    commands::{
+        activate_plugin_update, cancel_plugin_operation, delete_plugin_secret,
+        export_plugin_diagnostics, get_plugin, get_plugin_operation, install_plugin, list_plugins,
+        reassign_plugin_port, set_plugin_config, set_plugin_secret, start_plugin, stop_plugin,
+        uninstall_plugin,
+    },
+    manager::PluginManagerState,
 };
 use tauri::Manager;
 use workspace::pick_workspace_folder;
@@ -58,6 +69,12 @@ fn cleanup_api_server_on_exit(app: &tauri::AppHandle) {
     tauri::async_runtime::block_on(lifecycle.shutdown_for_exit());
 }
 
+fn cleanup_plugins_on_exit(app: &tauri::AppHandle) {
+    if let Ok(manager) = app.state::<PluginManagerState>().manager() {
+        tauri::async_runtime::block_on(manager.shutdown());
+    }
+}
+
 pub fn run() {
     let builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
 
@@ -69,7 +86,12 @@ pub fn run() {
     let app = builder
         .manage(AgentServerLifecycleState::new())
         .manage(ApiServerLifecycleState::new())
+        .manage(PluginManagerState::default())
         .setup(|app| {
+            let plugin_root = app.path().app_data_dir()?.join("plugins");
+            app.state::<PluginManagerState>()
+                .initialize(&plugin_root)
+                .map_err(|error| format!("plugin manager initialization failed: {error:?}"))?;
             start_servers_on_app_setup(app.handle());
             Ok(())
         })
@@ -79,15 +101,31 @@ pub fn run() {
             retry_api_server,
             get_api_server_status,
             pick_workspace_folder,
+            pick_knowledge_files,
             get_application_permission_profile,
             set_application_permission_profile,
-            reset_application_permission_profile
+            reset_application_permission_profile,
+            list_plugins,
+            get_plugin,
+            install_plugin,
+            cancel_plugin_operation,
+            get_plugin_operation,
+            set_plugin_config,
+            set_plugin_secret,
+            delete_plugin_secret,
+            start_plugin,
+            stop_plugin,
+            reassign_plugin_port,
+            activate_plugin_update,
+            uninstall_plugin,
+            export_plugin_diagnostics
         ])
         .build(tauri::generate_context!())
         .expect("failed to build OpenDesign");
 
     app.run(|app, event| {
         if matches!(event, tauri::RunEvent::Exit) {
+            cleanup_plugins_on_exit(app);
             cleanup_agent_server_on_exit(app);
             cleanup_api_server_on_exit(app);
         }

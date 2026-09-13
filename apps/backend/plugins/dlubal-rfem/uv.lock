@@ -270,6 +270,7 @@ dependencies = [
 
 [package.optional-dependencies]
 test = [
+    { name = "cryptography" },
     { name = "httpx" },
     { name = "mypy" },
     { name = "pytest" },
@@ -279,6 +280,7 @@ test = [
 
 [package.metadata]
 requires-dist = [
+    { name = "cryptography", marker = "extra == 'test'", specifier = "==50.0.1" },
     { name = "dlubal-api", specifier = "==2.14.13" },
     { name = "fastmcp", specifier = "==4.0.3" },
     { name = "httpx", marker = "extra == 'test'", specifier = ">=0.28,<1" },

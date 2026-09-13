@@ -6,7 +6,7 @@
 
 ## 作用域与职责
 
-本文适用于 <code>apps/desktop/src-tauri/**</code>。Tauri Core 当前是 Windows local host，负责 window/local permission、开发态 Agent Server 与 Phase 1–3 api-server 的固定 start/readiness/port/process-tree/exit cleanup、Agent startup reconcile，以及 Rust-only native folder picker → API internal intent。Phase 5 继续由 Agent Server 拥有 profile transition 与 online E2B generation；Tauri 只代理固定 typed control route，不写 MCP config、不管理 Provider process，也不持有 Provider control token。
+本文适用于 <code>apps/desktop/src-tauri/**</code>。Tauri Core 当前是 Windows local host，负责 window/local permission、开发态 Agent Server 与 Phase 1–3 api-server 的固定 lifecycle、Agent startup reconcile、Rust-only native folder picker → API internal intent，以及 ADR 0013 接受的插件 artifact/credential/software detection/Provider process/Agent attachment lifecycle。Phase 5 继续由 Agent Server 拥有 profile transition 与 online E2B generation；Tauri 不写 Agent MCP config，也不拥有 Provider tool schema 或 engineering transaction。
 
 它不拥有 model reasoning、tool execution、Agent orchestration、business rule、LangGraph state 或 MCP tool schema。React 不得经 Tauri 获得 general shell/process execution。
 
@@ -37,6 +37,7 @@ src-tauri/
 │   ├── lib.rs
 │   ├── agent_server/
 │   ├── api_server/
+│   ├── plugins/
 │   ├── workspace/
 │   ├── loopback_port.rs
 │   └── process_tree.rs
@@ -47,7 +48,7 @@ src-tauri/
 - lib.rs 是唯一 composition root，组装 Builder、plugin、managed state、lifecycle 和全部 command registration。
 - agent_server/commands.rs 与 api_server/commands.rs 只处理窄 IPC boundary、调用各自 lifecycle、映射 safe error；不得暴露通用 shell/process API。
 - command name 全 application 唯一，并在唯一 invoke_handler 集中注册。
-- launcher.rs 只允许固定 audited Agent/API command、受校验 cwd/arguments 和 scrubbed child environment；API child 使用 project-local Uvicorn Selector loop factory。readiness.rs 只探测 exact loopback HTTP；agent_server/client.rs 只向固定 loopback reconcile route 发送有界请求；process_tree.rs 负责 Windows Job Object 回收。
+- launcher.rs 只允许固定 audited Agent/API command、受校验 cwd/arguments 和 scrubbed child environment；`plugins/` 只启动已验证 artifact 的固定 `-I -s -B -m dlubal_rfem_mcp.managed_bootstrap`。readiness/client 只访问 exact loopback route；process_tree.rs 负责 Windows Job Object 回收。
 
 ## IPC
 
@@ -61,7 +62,7 @@ src-tauri/
 
 - slow I/O、health probe、process wait 和 log consume 使用 async command 或 tauri::async_runtime::spawn；sync command 不阻塞 main thread/webview。
 - app.manage(...) 只注册有限 control-plane state；background task clone AppHandle 后重新取得 state。
-- managed state 只保存 Agent/API child handle、lifecycle snapshot、generation、in-flight completion、event sink 与退出标志；readiness probe 和日志 reader 都是有界后台工作，不向 IPC 暴露。
+- managed state 只保存 Agent/API/Provider child handle、lifecycle snapshot、generation、in-flight completion、event sink 与退出标志；readiness probe 和日志 reader 都是有界后台工作，不向 IPC 暴露。
 - managed state 不保存 React UI、business data、LangGraph checkpoint/thread/run 或 Provider tool schema。
 - lock critical section 必须短；普通 MutexGuard 不跨 await。只有确实需跨 await 保护 I/O resource 时用 async mutex。
 - Tauri State<T> 不额外包装无必要 Arc。
@@ -72,21 +73,21 @@ src-tauri/
 ## Process lifecycle
 
 - Agent Server 与 api-server 都有明确 prerequisite、start transition、readiness probe、port allocation、30 秒 deadline、内部 cleanup、process-tree reaping 与 bounded exit cleanup。
-- Desktop development Agent child is fixed to `uv run langgraph dev --no-reload`: LangGraph's local persistence files must not trigger its own source watcher and restart the authority that owns the permission profile. On application exit, Tauri gives the Agent child five seconds for graceful persistence shutdown before forced tree cleanup.
+- Desktop development Agent child is fixed to `uv run langgraph dev --no-reload`: LangGraph's local persistence files must not trigger its own source watcher and restart the authority that owns the permission profile. On application exit, Tauri gives the Agent child five seconds for graceful persistence shutdown before forced tree cleanup. A debug-only `TAURI_TEST_MODE=1` seam may be used for acceptance only when `AGENT_SERVER_TEST_STATE_DIR` is a validated direct `%TEMP%\\opendesign-phase6-agent-<run-id>` child and `AGENT_SERVER_TEST_CONFIG` is a file inside that directory; it runs `uv --project` against the repository Agent project while keeping the child CWD in the temporary directory. Release builds and invalid/missing paths do not enable this seam.
 - `Builder::setup` 在每个 Tauri application process lifetime 中先异步启动 API，再在 API ready 后给 Agent child 注入受限 `API_SERVER_URL` 与 agent principal；API failure 不阻止 Agent start，但 Project execution fail closed。Agent `/ok` ready 后，lifecycle 使用独立 memory-only runtime principal 调用固定 `/project-runtime/reconcile`，reconcile 成功前不发布 ready。managed lifecycle state 持有各自 child、实际 loopback URL 与 in-flight completion，直到 application exit 先清理 Agent、再清理 API。React mount/refresh 不负责启动。
 - 页面只可调用 `retry_agent_server`、`get_agent_server_status`、`retry_api_server`、`get_api_server_status` 和 `pick_workspace_folder`；retry 是各自独立的用户明确操作。没有公开 stop/restart/log command，也不自动 restart。
 - setup/retry/readiness/exit 结果未知时不 blind retry；先查询真实 process/health state。
 - 只允许启动 audited directory 中固定 program、fixed/validated cwd 和 validated argument。
-- production external binary 的 sidecar 方案仍是未来能力；本轮只启动开发环境中的固定 `uv`，不新增 `binaries/`、shell plugin 或 installer。
+- Agent/API 的 production sidecar 仍是未来能力；插件使用独立自包含 CPython artifact，不依赖系统 Python，也不新增 shell/filesystem/http Tauri plugin。
 - process log 需 bounded、分 unit 隔离并脱敏；secret/environment 不进入 log。Agent child environment 清空后只保留运行时必需变量、受限 API connection、UI/runtime principal 与 Agent Server project-local configuration，并显式开启 Windows Python UTF-8 mode；API data directory、database URL、Tauri principal 与 raw path 不跨越到 Agent。
 - Agent Server/Provider/api-server 的 application state 不因 process 被 Tauri 管理而归 Tauri；folder picker 的原始路径只交给 API internal route，永不作为 IPC DTO 返回。
 
 ## MCP config 与 Provider
 
-- 当前 Tauri 不写 Agent Server MCP config，也不管理 `apps/backend/mcp-providers` 的进程；Agent Server 通过自己的标准 MCP discovery 读取 Provider capability。
-- 若未来重新引入 config/control-plane capability，必须新增明确架构决策，并继续不写 tool manifest、schema、allowedTools/disabledTools 或 approval decision。
+- Tauri 不写 Agent Server MCP config，也不管理旧 `apps/backend/mcp-providers`。它只管理 `apps/backend/plugins` 发布出来的签名自包含 artifact，并通过 Agent 固定 Host snapshot/renew/drain route 发布运行中的 connector descriptor。
+- Agent Server 通过标准 MCP discovery 读取 Provider capability，拥有每 run tool catalog、偏好、approval 与 execution admission；Tauri 不写 tool manifest、allowedTools/disabledTools 或 approval decision。
 - Provider visibility 是 server-level control；Agent run approval 归 Agent Server。
-- Tauri 不 import Provider code，不解释 engineering-software business error，不建立 static tool catalog。
+- Tauri 不 import Provider code，不解释 engineering-software business error；安装前只校验签名 release、文件 manifest、配置 schema、SBOM 与签名 tool preview。
 
 ### 开发态 Tauri MCP bridge
 
@@ -102,7 +103,7 @@ src-tauri/
 - custom command 在 permissions/ 声明最小 scope，并由 capability 显式授予；build.rs/AppManifest 维护可调用 command list。
 - capability 只授权 Webview → Rust；Rust lifecycle 仍校验固定 command、loopback address、ownership 与 state precondition。
 - remote URL 不获得 local IPC permission。
-- API credential、token、Provider environment 与 log-redaction rule 由专门 security adapter 管理，不写 source、tauri.conf.json、ordinary config、IPC error 或 log。Tauri 每次 app lifetime 生成五类 memory-only token：API public token（Frontend Project API）、Tauri internal token（folder intent）、API agent token（Agent runtime/sync）、Agent UI token（Thread/control UI）和 Agent runtime token（startup reconcile）。只有 API public token 和 Agent UI token 可通过受控 connection DTO 到达 WebView；其余 token 不可序列化，native picker result 不可携带 raw path。
+- API credential、token、Provider environment 与 log-redaction rule 由专门 security adapter 管理，不写 source、tauri.conf.json、ordinary config、IPC error 或 log。手动 Dlubal 密钥只写 exact Windows Credential Manager target，并只通过匿名管道进入固定 Provider child；WebView 永不读回旧值。Host/UI 不发现、导入、迁移或修改 Dlubal `config.ini`。Tauri 每次 app lifetime 生成五类 API/Agent memory-only token；只有 API public 与 Agent UI token 可通过受控 connection DTO 到达 WebView，其余 token 不可序列化。
 
 ## Configuration
 
@@ -118,6 +119,7 @@ main window 显式设置 `dragDropEnabled: false`。锁定的 Tauri 2.11.2 会�
 - unit/integration test 使用 port/fake adapter 或临时受控 child process，不要求真实 Agent Server、Provider 或 engineering software。
 - 当前测试不启动完整 Tauri mock runtime；关键 lifecycle/IPC DTO 由 Rust integration tests 验证，真实 WebView 启动另行 smoke。
 - process lifecycle test 必须清理自身 child process 和 temp resource。`API_SERVER_LIVE_SMOKE=1` 的 ignored test 还会启动真实 API child、执行 internal intent；运行后必须核对并删除该 opt-in test 创建的 short-lived intent，不能把测试记录留在 operator-managed formal database。Phase 3 real Tauri acceptance 必须使用隔离 database/data dir 与 marked OS temp Workspace，记录人工 native picker boundary、两次真实 offline E2B 写回及零残留；Phase 5 real Tauri acceptance 另外记录 Full warning/Cancel、online E2B Workspace+HTTPS、eager-kill、generation rotation、restart persistence 与 Full→Ask。Rust/浏览器 fixture 不能替代这些真实证据。
+- Phase 6 real Tauri approval acceptance 使用 `apps/desktop/tests/e2e/approval-phase6-tauri-checklist.md` 记录：Ask card、当前 Thread 切换、deny/once、Thread grant 提交、跨进程 pending-card hydration 和 same-generation resume 必须分别取证。若测试需要隔离 LangGraph 文件状态，只能使用上面的 debug-only temporary-state seam；不得读取、复制、清空或覆盖仓库 `.langgraph_api`。bridge/HTTP/browser fixture 通过不等于真实 WebView 恢复通过。
 
 ## 验证
 

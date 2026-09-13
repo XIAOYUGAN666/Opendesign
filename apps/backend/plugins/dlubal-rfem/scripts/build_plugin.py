@@ -91,7 +91,9 @@ def download(record: dict, cache: Path) -> Path:
     return target
 
 
-def extract_verified_zip(source: Path, destination: Path, *, wheel=False) -> None:
+def extract_verified_zip(
+    source: Path, destination: Path, *, wheel=False, replace_existing=False
+) -> None:
     seen = set()
     with zipfile.ZipFile(source) as archive:
         for entry in archive.infolist():
@@ -124,7 +126,7 @@ def extract_verified_zip(source: Path, destination: Path, *, wheel=False) -> Non
                     raise ValueError("invalidWheelLayout")
                 relative = PurePosixPath(*parts[2:])
             if relative.suffix.lower() in {".exe", ".com", ".bat", ".cmd", ".ps1"} and (
-                wheel or str(relative) != "python.exe"
+                wheel or relative.as_posix() not in {"python.exe", "runtime/python/python.exe"}
             ):
                 continue
             if "__pycache__" in relative.parts or relative.suffix == ".pyc":
@@ -136,8 +138,18 @@ def extract_verified_zip(source: Path, destination: Path, *, wheel=False) -> Non
             if entry.file_size > 256 * 1024 * 1024:
                 raise ValueError("oversizedArchiveMember")
             target.parent.mkdir(parents=True, exist_ok=True)
-            with archive.open(entry) as input_stream, target.open("xb") as output:
-                shutil.copyfileobj(input_stream, output)
+            with archive.open(entry) as input_stream:
+                content = input_stream.read(entry.file_size + 1)
+            if len(content) != entry.file_size:
+                raise ValueError("unsafeArchive")
+            if target.exists():
+                if target.read_bytes() != content:
+                    if not replace_existing:
+                        raise ValueError("wheelFileCollision")
+                    target.write_bytes(content)
+                continue
+            with target.open("xb") as output:
+                output.write(content)
 
 
 def create_lock() -> dict:
@@ -294,8 +306,17 @@ def build(output: Path, cache: Path) -> Path:
         archives = list(
             pool.map(lambda wheel: download(wheel, cache), locked["wheels"])
         )
-    for archive in archives:
-        extract_verified_zip(archive, site_packages, wheel=True)
+    archives_by_name = dict(
+        zip((item["name"] for item in locked["wheels"]), archives, strict=True)
+    )
+    for package_name, archive in archives_by_name.items():
+        if package_name != "dlubal-api":
+            extract_verified_zip(archive, site_packages, wheel=True)
+    # Match normal package installation semantics: the first-party adapter owns
+    # its vendored generated protobuf modules after its dependencies are installed.
+    extract_verified_zip(
+        archives_by_name["dlubal-api"], site_packages, wheel=True, replace_existing=True
+    )
     (interpreter / "python312._pth").write_text(
         "python312.zip\n.\nLib/site-packages\nimport site\n", encoding="utf-8"
     )

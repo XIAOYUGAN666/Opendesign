@@ -1,0 +1,95 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from alembic import command
+from alembic.config import Config
+from alembic.script import ScriptDirectory
+from sqlalchemy import create_engine, inspect, text
+
+from src.infrastructure.database.base import Base
+from src.modules.knowledge import models as knowledge_models
+from src.modules.projects import models as project_models
+
+del knowledge_models, project_models
+
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+KNOWLEDGE_TABLES = {
+    "knowledge_bases",
+    "knowledge_documents",
+    "knowledge_document_versions",
+    "knowledge_ingestion_jobs",
+    "knowledge_deletion_jobs",
+}
+
+
+def _config(postgres_url: str) -> Config:
+    config = Config(str(PROJECT_ROOT / "alembic.ini"))
+    config.set_main_option("sqlalchemy.url", postgres_url)
+    return config
+
+
+def test_metadata_and_migration_have_one_head() -> None:
+    assert KNOWLEDGE_TABLES <= set(Base.metadata.tables)
+    script = ScriptDirectory.from_config(_config("postgresql+psycopg://unused/unused"))
+    assert len(script.get_heads()) == 1
+
+
+def test_knowledge_migration_round_trip_preserves_project_data(postgres_url: str) -> None:
+    config = _config(postgres_url)
+    command.upgrade(config, "0004_allow_pre_snapshot_abort")
+    engine = create_engine(postgres_url)
+    project_id = "10000000-0000-0000-0000-000000000001"
+    binding_id = "20000000-0000-0000-0000-000000000001"
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO projects "
+                "(id, name, kind, status, sort_order, primary_workspace_binding_id) "
+                "VALUES (:id, 'preserved', 'managed', 'active', 0, :binding_id)"
+            ),
+            {"id": project_id, "binding_id": binding_id},
+        )
+        connection.execute(
+            text(
+                "INSERT INTO workspace_bindings "
+                "(id, project_id, kind, canonical_root_private, canonical_root_key_private, "
+                "display_name, binding_version, sync_policy_version, workspace_revision, status) "
+                "VALUES (:binding_id, :project_id, 'managed', 'private', 'private-key', "
+                "'preserved', 1, 1, 1, 'active')"
+            ),
+            {"binding_id": binding_id, "project_id": project_id},
+        )
+    command.upgrade(config, "head")
+    command.check(config)
+
+    inspector = inspect(engine)
+    assert KNOWLEDGE_TABLES <= set(inspector.get_table_names())
+    for table in KNOWLEDGE_TABLES:
+        assert "UUID" in str({c["name"]: c for c in inspector.get_columns(table)}["id"]["type"])
+    assert {"document_id", "version_number"} == set(
+        next(
+            item["column_names"]
+            for item in inspector.get_unique_constraints("knowledge_document_versions")
+            if item["name"] == "knowledge_document_versions_document_version_unique"
+        )
+    )
+    assert {
+        "knowledge_documents_one_live_identity_unique",
+        "knowledge_ingestion_jobs_one_nonterminal_stage",
+        "knowledge_deletion_jobs_one_nonterminal_base_unique",
+        "knowledge_deletion_jobs_one_nonterminal_document_unique",
+    } <= {index["name"] for table in KNOWLEDGE_TABLES for index in inspector.get_indexes(table)}
+
+    command.downgrade(config, "0004_allow_pre_snapshot_abort")
+    inspector = inspect(engine)
+    assert not KNOWLEDGE_TABLES & set(inspector.get_table_names())
+    with engine.connect() as connection:
+        assert (
+            connection.scalar(text("SELECT name FROM projects WHERE id = :id"), {"id": project_id})
+            == "preserved"
+        )
+
+    command.upgrade(config, "head")
+    assert KNOWLEDGE_TABLES <= set(inspect(engine).get_table_names())
+    engine.dispose()

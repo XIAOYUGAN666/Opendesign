@@ -9,7 +9,6 @@ from collections.abc import Sequence
 
 from alembic import op
 
-
 revision: str = "0004_allow_pre_snapshot_abort"
 down_revision: str | Sequence[str] | None = "0003_workspace_sync_records"
 branch_labels: str | Sequence[str] | None = None

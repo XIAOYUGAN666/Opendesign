@@ -93,8 +93,8 @@ jest.mock("@/hooks/use-agent-server-lifecycle", () => ({
   useAgentServerLifecycle: () => mockUseAgentServerLifecycle(),
 }));
 
-jest.mock("@/hooks/use-api-server-lifecycle", () => ({
-  useApiServerLifecycle: () => mockUseApiServerLifecycle(),
+jest.mock("@/components/api-server-provider", () => ({
+  useApiServerRuntime: () => mockUseApiServerLifecycle(),
 }));
 
 jest.mock("@/hooks/use-project-catalog", () => ({

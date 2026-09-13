@@ -37,6 +37,12 @@ jest.mock("@/components/MyAssistant", () => ({
   ),
 }));
 
+jest.mock("@/components/api-server-provider", () => ({
+  ApiServerProvider: ({ children }: { children: ReactNode }) => (
+    <div data-testid="api-server-provider">{children}</div>
+  ),
+}));
+
 jest.mock("@/components/ui/sidebar", () => ({
   SidebarProvider: ({ children }: { children: ReactNode }) => (
     <div data-testid="sidebar-provider">{children}</div>
@@ -68,6 +74,12 @@ describe("Next App Router root layout", () => {
     expect(screen.getByTestId("title-bar")).toBeInTheDocument();
     expect(screen.getByTestId("app-sidebar")).toBeInTheDocument();
     expect(screen.getByTestId("my-assistant-provider")).toBeInTheDocument();
+    expect(screen.getByTestId("api-server-provider")).toContainElement(
+      screen.getByTestId("my-assistant-provider"),
+    );
+    expect(screen.getByTestId("my-assistant-provider")).toContainElement(
+      screen.getByTestId("sidebar-provider"),
+    );
     expect(screen.getByTestId("route-child")).toBeInTheDocument();
     expect(screen.getAllByRole("main")).toHaveLength(1);
   });

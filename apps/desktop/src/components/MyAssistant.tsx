@@ -23,15 +23,13 @@ import {
   type ThreadComponents,
 } from "@/components/assistant-ui/elements/thread.aui";
 import { CreateProjectDialog } from "@/components/chat/create-project-dialog";
+import { useApiServerRuntime } from "@/components/api-server-provider";
 import { PermissionProfileSelector } from "@/components/chat/permission-profile-selector";
 import {
   ProjectPreflightBar,
   type ProjectPreflightBarProps,
 } from "@/components/chat/project-preflight-bar";
-import {
-  useApiServerLifecycle,
-  type UseApiServerLifecycleResult,
-} from "@/hooks/use-api-server-lifecycle";
+import type { UseApiServerLifecycleResult } from "@/hooks/use-api-server-lifecycle";
 import {
   useAgentServerLifecycle,
   type UseAgentServerLifecycleResult,
@@ -183,7 +181,7 @@ const PROJECT_THREAD_COMPONENTS: ThreadComponents = {
 
 export function MyAssistantProvider({ children }: PropsWithChildren) {
   const lifecycle = useAgentServerLifecycle();
-  const api = useApiServerLifecycle();
+  const api = useApiServerRuntime();
   const [selectionStore] = useState(createProjectSelectionStore);
   const client = useMemo(() => {
     if (api.state.phase !== "ready") return null;

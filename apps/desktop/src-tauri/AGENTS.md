@@ -12,7 +12,7 @@
 ## 结构与依赖
 
 - `main.rs` 只调用 library run entry；`lib.rs` 是唯一 composition root、managed state 和 command registration site。
-- `agent_server/commands.rs` 与 `api_server/commands.rs` 是薄 IPC adapter；各自 lifecycle 编排状态和单次启动；两个 `launcher.rs`、`loopback_port.rs`、readiness 与 `process_tree.rs` 分别封装固定命令、端口、HTTP readiness 和 Windows process-tree 清理。
+- `agent_server/commands.rs` 与 `api_server/commands.rs` 是薄 IPC adapter；各自 lifecycle 编排状态和单次启动；两个 `launcher.rs`、`loopback_port.rs`、readiness 与 `process_tree.rs` 分别封装固定命令、端口、HTTP readiness 和 Windows process-tree 清理。`knowledge/` 只拥有官方原生多文件 picker、strict policy/DTO 与直接提交 API internal intake 的窄 command；WebView 不接收路径、token 或 API endpoint。
 - 不恢复旧的 `commands/`、`services/`、`domain/`、`infrastructure/` 分层，除非未来新增 capability 的架构决策明确要求。
 
 ## IPC、state 与 async
@@ -29,6 +29,7 @@
 - API 与 Agent 的正常 start 由 `Builder::setup` 在每个 Tauri application process lifetime 中按 API-then-Agent 顺序异步触发一次；页面 mount/refresh 只订阅并查询状态。用户显式 retry 可调用对应窄 command；并发 setup/retry 共享同一个 in-flight operation，不自动 restart，也没有公开 stop/restart/log command。
 - unknown start/timeout 后先 query owner state，不 blind retry；preferred port `2024` 被占用时只回退到 OS 分配的 loopback ephemeral port。
 - capability/permission 使用 least privilege；remote URL 不获得 local IPC。
+- main window 保持 `dragDropEnabled: false`；knowledge 本机来源只能走 `pick_knowledge_files`，不得把 Tauri drag event 的原始路径转发到 WebView。
 - 当前 Tauri 不写 MCP config；Agent Server 通过自己的标准 MCP discovery 读取 Provider capability。不得维护 tool manifest/schema/approval list。
 - `OpenDesign` 是最终应用、窗口和安装产物名称：保留 `productName`、`mainBinaryName` 和既有 identifier。`desktop`/`desktop_core` 只用于 Cargo package/lib；IPC event 与其他运行接口使用职责名称，不添加品牌前缀。
 - secret 使用 reviewed secure adapter，不写 source、static config、IPC error 或 log。
