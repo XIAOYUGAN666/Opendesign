@@ -105,6 +105,22 @@ fn checked_directory(root: &Path, relative: &Path) -> Result<PathBuf, PluginErro
     Ok(current)
 }
 
+fn copy_directory(source: &Path, destination: &Path) -> Result<(), PluginError> {
+    no_reparse(source)?;
+    fs::create_dir(destination).map_err(io_error)?;
+    for entry in fs::read_dir(source).map_err(io_error)? {
+        let path = entry.map_err(io_error)?.path();
+        no_reparse(&path)?;
+        let target = destination.join(path.file_name().ok_or(PluginError::UnsafeArchive)?);
+        if path.is_dir() {
+            copy_directory(&path, &target)?;
+        } else {
+            fs::copy(&path, &target).map_err(io_error)?;
+        }
+    }
+    Ok(())
+}
+
 fn read_bounded(path: &Path, maximum: u64) -> Result<Vec<u8>, PluginError> {
     no_reparse(path)?;
     if fs::metadata(path).map_err(io_error)?.len() > maximum {
@@ -229,11 +245,13 @@ impl Installer {
         checked_directory(&root, Path::new("staging"))?;
         checked_directory(&root, Path::new("journals"))?;
         checked_directory(&root, Path::new("packages"))?;
-        Ok(Self {
+        let installer = Self {
             root,
             _owner_lock: owner_lock,
             mutation: Mutex::new(()),
-        })
+        };
+        installer.migrate_legacy_packages()?;
+        Ok(installer)
     }
 
     pub fn records(&self) -> Result<InstallationsV1, PluginError> {
@@ -303,12 +321,59 @@ impl Installer {
 
     pub fn package_path(&self, release: &ReleaseManifestV1) -> Result<PathBuf, PluginError> {
         release.validate()?;
-        Ok(self
-            .root
+        let digest = release
+            .files_digest
+            .strip_prefix("sha256:")
+            .ok_or(PluginError::InvalidContract)?;
+        Ok(self.root.join("packages").join(&digest[..32]))
+    }
+
+    fn legacy_package_path(&self, release: &ReleaseManifestV1) -> PathBuf {
+        self.root
             .join("packages")
             .join(&release.package_id)
             .join(release.plugin_version.to_string())
-            .join(&release.artifact_variant_id))
+            .join(&release.artifact_variant_id)
+    }
+
+    fn migrate_legacy_packages(&self) -> Result<(), PluginError> {
+        for record in self.records()?.installations {
+            let legacy = self.legacy_package_path(&record.release);
+            if !legacy.exists() {
+                continue;
+            }
+            no_reparse(&legacy)?;
+            let resolved = legacy.canonicalize().map_err(io_error)?;
+            if !resolved.starts_with(self.root.join("packages")) {
+                return Err(PluginError::UnsafeArchive);
+            }
+            let destination = self.package_path(&record.release)?;
+            if destination.exists() {
+                if self.verify_directory(&destination, &record.release).is_ok() {
+                    let _ = fs::remove_dir_all(&resolved);
+                    continue;
+                }
+                no_reparse(&destination)?;
+                let partial = destination.canonicalize().map_err(io_error)?;
+                if !partial.starts_with(self.root.join("packages")) {
+                    return Err(PluginError::UnsafeArchive);
+                }
+                fs::remove_dir_all(partial).map_err(io_error)?;
+            }
+            self.verify_directory(&legacy, &record.release)?;
+            if let Err(error) = copy_directory(&legacy, &destination) {
+                if destination.exists() {
+                    let _ = fs::remove_dir_all(&destination);
+                }
+                return Err(error);
+            }
+            if let Err(error) = self.verify_directory(&destination, &record.release) {
+                let _ = fs::remove_dir_all(&destination);
+                return Err(error);
+            }
+            let _ = fs::remove_dir_all(&resolved);
+        }
+        Ok(())
     }
 
     pub fn uninstall(

@@ -413,12 +413,7 @@ impl PluginManager {
         let verified_directory = self.installer.package_path(&record.release)?;
         self.installer
             .verify_directory(&verified_directory, &record.release)?;
-        let directory = self
-            .root
-            .join("packages")
-            .join(&record.release.package_id)
-            .join(record.release.plugin_version.to_string())
-            .join(&record.release.artifact_variant_id);
+        let directory = verified_directory;
         if std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, record.preferred_port))
             .is_err()
         {

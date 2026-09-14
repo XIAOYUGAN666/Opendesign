@@ -48,6 +48,71 @@ fn only_one_host_can_own_an_installation_root() {
 }
 
 #[test]
+fn package_directory_is_content_addressed_and_short_enough_for_nested_sdk_modules() {
+    let root = tempfile::tempdir().unwrap();
+    let installer = Installer::open(root.path()).unwrap();
+    let (verified, _) = fixtures::signed_archive();
+    let release = verified.manifest();
+    let directory = installer.package_path(release).unwrap();
+
+    assert_eq!(
+        directory
+            .parent()
+            .and_then(|value| value.file_name())
+            .and_then(|value| value.to_str()),
+        Some("packages")
+    );
+    assert_eq!(
+        directory.file_name().and_then(|value| value.to_str()),
+        release
+            .files_digest
+            .strip_prefix("sha256:")
+            .map(|digest| &digest[..32])
+    );
+    let deepest_known_sdk_module = directory.join(
+        "runtime/python/Lib/site-packages/dlubal/api/rfem/steel_joints_design_addon_objects/joint_stiffness_analysis_configuration_pb2.py",
+    );
+    assert!(deepest_known_sdk_module.as_os_str().len() < 260);
+}
+
+#[test]
+fn opening_an_existing_installation_migrates_the_legacy_deep_package_path() {
+    let root = tempfile::tempdir().unwrap();
+    let installer = Installer::open(root.path()).unwrap();
+    let (verified, archive) = fixtures::signed_archive();
+    let source = root.path().join("download.zip");
+    fs::write(&source, archive).unwrap();
+    let connector = format!("ci_{}", "a".repeat(32));
+    let record = installer
+        .install(
+            &source,
+            &verified,
+            &connector,
+            "si_fixture",
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+    let compact = installer.package_path(&record.release).unwrap();
+    let legacy = root
+        .path()
+        .join("packages")
+        .join(&record.release.package_id)
+        .join(record.release.plugin_version.to_string())
+        .join(&record.release.artifact_variant_id);
+    fs::create_dir_all(legacy.parent().unwrap()).unwrap();
+    fs::rename(&compact, &legacy).unwrap();
+    drop(installer);
+
+    let reopened = Installer::open(root.path()).unwrap();
+    let migrated = reopened.package_path(&record.release).unwrap();
+    assert!(migrated.exists());
+    assert!(!legacy.exists());
+    reopened
+        .verify_directory(&migrated, &record.release)
+        .unwrap();
+}
+
+#[test]
 fn extraction_rejects_case_collisions_symlinks_and_cancellation() {
     let root = tempfile::tempdir().unwrap();
     let installer = Installer::open(root.path()).unwrap();

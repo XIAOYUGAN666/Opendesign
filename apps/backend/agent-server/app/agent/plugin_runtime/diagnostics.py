@@ -58,7 +58,19 @@ async def diagnose(
                     else None
                 )
                 if kind == "health":
-                    if not isinstance(structured, dict):
+                    if isinstance(structured, dict) and isinstance(
+                        structured.get("result"), str
+                    ):
+                        encoded = structured["result"]
+                        try:
+                            if len(encoded) > 65536:
+                                raise ValueError("invalidDiagnostic")
+                            structured = json.loads(encoded)
+                        except (ValueError, TypeError):
+                            raise PluginRuntimeError("softwareUnavailable") from None
+                    if not isinstance(structured, dict) or not isinstance(
+                        structured.get("products"), dict
+                    ):
                         content = message.content
                         if isinstance(content, list):
                             content = "".join(

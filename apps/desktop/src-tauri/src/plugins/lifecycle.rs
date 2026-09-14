@@ -111,10 +111,12 @@ impl ProviderProcess {
         timeout: Duration,
     ) -> Result<Self, PluginError> {
         validate_launch(launch)?;
-        let mut command = Command::new(&launch.executable);
+        let executable = provider_process_path(&launch.executable)?;
+        let working_directory = provider_process_path(&launch.working_directory)?;
+        let mut command = Command::new(executable);
         command
             .args(["-I", "-s", "-B", "-m", &launch.module])
-            .current_dir(&launch.working_directory)
+            .current_dir(working_directory)
             .env_clear()
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -249,6 +251,34 @@ impl ProviderProcess {
             .map_err(|_| PluginError::ProviderExited)?;
         Ok(())
     }
+}
+
+#[cfg(windows)]
+fn provider_process_path(path: &std::path::Path) -> Result<PathBuf, PluginError> {
+    use std::os::windows::ffi::{OsStrExt, OsStringExt};
+    use windows_sys::Win32::Storage::FileSystem::GetShortPathNameW;
+
+    let source = path
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect::<Vec<_>>();
+    let mut target = vec![0_u16; 32_768];
+    // The Store runtime can redirect AppData to a much deeper physical path.
+    // CPython's import traversal must receive the existing directory's short
+    // Windows spelling so generated Dlubal SDK module paths remain addressable.
+    let length =
+        unsafe { GetShortPathNameW(source.as_ptr(), target.as_mut_ptr(), target.len() as u32) }
+            as usize;
+    if length == 0 || length >= target.len() {
+        return Err(PluginError::ProviderStartFailed);
+    }
+    Ok(std::ffi::OsString::from_wide(&target[..length]).into())
+}
+
+#[cfg(not(windows))]
+fn provider_process_path(path: &std::path::Path) -> Result<PathBuf, PluginError> {
+    Ok(path.to_path_buf())
 }
 
 fn provider_path(path: &std::path::Path) -> Result<String, PluginError> {

@@ -77,7 +77,7 @@ it("submits a single action once and keeps its request visible until runtime cle
       interrupt_id: "i1",
       decisions: [{ tool_call_id: "call-1", option_id: "once" }],
     },
-    { interruptId: "i1" },
+    { interruptId: "i1", namespace: [] },
   );
   expect(button).toBeDisabled();
   expect(screen.getByRole("status")).toHaveTextContent("正在提交");
@@ -125,6 +125,7 @@ it("keeps failed requests retryable without showing error bodies", async () => {
   expect(mockRespond).toHaveBeenCalledTimes(2);
   expect(mockRespond.mock.calls[1]?.[1]).toEqual({
     interruptId: "i1",
+    namespace: [],
   });
 });
 it("clears selections when the active Thread or interrupt changes", () => {

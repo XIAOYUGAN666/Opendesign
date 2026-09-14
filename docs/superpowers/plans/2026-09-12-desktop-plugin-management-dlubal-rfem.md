@@ -803,13 +803,32 @@ Public error categories are stable lower-camel values: `catalogUnavailable`, `si
 - [x] From the self-contained candidate artifact, verify private Python/import paths and call all eight tools in this order: `health_check`, `get_rfem_application_info`, `inspect_rfem_api`, `write_rfem_model`, `calculate_rfem_model`, `run_rfem_script`, `get_rfem_execution`, `read_rfem_results`.
 - [x] For each tool, assert its complete runtime schema/digest first, then verify a concrete safe postcondition. For script execution, capture the stable execution ID, `running` if it exceeds the call wait, terminal journal state and the expected model marker. For result reading, verify calculated result identity/value shape rather than only a non-error string.
 - [x] Repeat discovery/calls through Agent Server's real `MCPAdapter` connection and execution gate. Prove Provider `isError` becomes an error ToolMessage, transport loss raises connector failure, and a restarted generation cannot reuse cached tools.
-- [ ] In a real Tauri WebView, type the key manually, save, start and attach. Reject and then approve representative `write_rfem_model`, `calculate_rfem_model` and `run_rfem_script` calls through the current approval card/resume path; rejected calls must produce zero RFEM mutation.
-- [ ] Verify disabled-tool/current-run gating, graceful busy stop, explicit force-stop uncertainty, Provider crash, Agent restart/re-attachment, port conflict/reassignment and app-exit process-tree cleanup.
-- [ ] Observe Provider file-access events with a test-scoped Windows trace and distinguish approved official SDK INI reads from forbidden Host/UI import or key writes. Do not expose user INI contents. Also inspect owned process command/environment, logs, IPC, Agent snapshot/checkpoint and exported diagnostics for secret sentinels.
-- [ ] Confirm the execution journal is inside the connector data directory, survives Provider restart, and marks unfinished work unknown without replay. Confirm no second Python worker process/listener exists.
-- [ ] Clean the disposable RFEM model/test records and all test-owned Provider processes, ports, staging and credentials in `finally`; verify zero owned residue without broad deletion.
+- [x] In a real Tauri WebView, type the key manually, save, start and attach. Reject and then approve representative `write_rfem_model`, `calculate_rfem_model` and `run_rfem_script` calls through the current approval card/resume path; rejected calls must produce zero RFEM mutation.
+- [x] Verify disabled-tool/current-run gating, graceful busy stop, explicit force-stop uncertainty, Provider crash, Agent restart/re-attachment, port conflict/reassignment and app-exit process-tree cleanup.
+- [x] Observe Provider file-access events with a test-scoped Windows trace and distinguish approved official SDK INI reads from forbidden Host/UI import or key writes. Do not expose user INI contents. Also inspect owned process command/environment, logs, IPC, Agent snapshot/checkpoint and exported diagnostics for secret sentinels.
+- [x] Confirm the execution journal is inside the connector data directory, survives Provider restart, and marks unfinished work unknown without replay. Confirm no second Python worker process/listener exists.
+- [x] Clean the disposable RFEM model/test records and all test-owned Provider processes, ports, staging and credentials in `finally`; verify zero owned residue without broad deletion.
 - [x] Attach sanitized evidence and exact artifact digests to the protected release job. Present the concrete release/tag/asset/catalog diff for final authorization, then publish the GitHub Release and switch the bundled catalog to its fixed HTTPS URL.
-- [ ] Rebuild Desktop from the production catalog and repeat native install/start/attach/eight-tool discovery plus one read and one approved mutation. Only this result can close P1's real end-to-end gate.
+- [x] Rebuild Desktop from the production catalog and repeat native install/start/attach/eight-tool discovery plus one read and one approved mutation. Only this result can close P1's real end-to-end gate.
+
+Task 19 closed on 2026-09-14 on RFEM `6.14.0013.249`. The production
+catalog artifact installed from its fixed HTTPS release, started from the compact
+verified package directory, exposed one Provider process/listener and attached all
+eight signed tools to the Agent. The real WebView approval path rejected one script
+before Provider dispatch, then approved a disposable write, calculation and cleanup
+script. The connector journal contained exactly those three successful executions,
+survived Provider/Desktop restarts and never replayed them. Provider crash,
+graceful/force stop, Agent restart, occupied-port failure, explicit reassignment and
+app-exit cleanup were repeated against the native Host; each replacement used a new
+generation and the final exit left zero owned processes/listeners.
+
+A Microsoft-signed Process Monitor 4.11 trace covered the final native Provider
+startup. It contained the approved official SDK `config.ini` path marker, while the
+file's last-write timestamp remained 2026-07-20 and exact credential-value scans of
+the trace, Desktop plugin data and owned command lines found zero matches. The trace,
+downloaded utility, disposable model and test listeners were removed. The user's
+Credential Manager entry was retained by explicit request, and the user waived the
+otherwise planned clean-Windows-user/VM reinstall repetition.
 
 **Review boundary (proposed commit):** `test(rfem): verify complete signed plugin path`
 

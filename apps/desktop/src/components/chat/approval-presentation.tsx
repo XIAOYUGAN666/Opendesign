@@ -96,6 +96,10 @@ function ApprovalChoices({
         await respond(responses[interrupts[0]!.interruptId], {
           // Keep the public target explicit across SDK transport retries.
           interruptId: interrupts[0]!.interruptId,
+          // ApprovalPolicyMiddleware interrupts are emitted by the root
+          // graph. Pin the protocol namespace so a later approval in the
+          // same Thread cannot reuse a stale SDK namespace projection.
+          namespace: [],
         });
       } else {
         await respondAll(responses);
