@@ -91,7 +91,7 @@ P0 是 **NO-GO Gate**：精确 RFEM compatibility、同一私有 runtime 的 dep
 | Desktop Host  | Tauri 2.11.2、Rust、Tokio、serde、Windows process tree 管理                                                                          | [Cargo.toml](../../../apps/desktop/src-tauri/Cargo.toml)、[Cargo.lock](../../../apps/desktop/src-tauri/Cargo.lock)                                             |
 | Business API  | 独立 Python/FastAPI/Alembic/PostgreSQL deployable unit；当前拥有 Project/WorkspaceBinding/FolderIntent                               | [API 架构](../../../apps/backend/api-server/docs/architecture.md)                                                                                              |
 | Agent Server  | Python 3.12.10、Deep Agents 0.6.12、LangChain 1.4.0、LangGraph 1.2.11、LangGraph CLI 0.4.31；仍安装旧 `langchain-mcp-adapters` 0.3.2 | [Agent pyproject](../../../apps/backend/agent-server/pyproject.toml)、[Agent lock](../../../apps/backend/agent-server/uv.lock)                                 |
-| 遗留 RFEM Provider | `apps/backend/mcp-providers/dlubal-rfem` 仍锁定旧 MCP dependency line；该信息只用于删除旧 project/lock 引用，不用于设计新 Provider | [Provider pyproject](../../../apps/backend/mcp-providers/dlubal-rfem/pyproject.toml)、[Provider lock](../../../apps/backend/mcp-providers/dlubal-rfem/uv.lock) |
+| 遗留 RFEM Provider | 已删除的 `apps/backend/mcp-providers/dlubal-rfem` 曾锁定旧 MCP dependency line；该历史信息只用于解释迁移，不再链接为当前事实源 | 已删除的 Provider project/lock |
 
 ### 2.2 已有能力与缺口
 

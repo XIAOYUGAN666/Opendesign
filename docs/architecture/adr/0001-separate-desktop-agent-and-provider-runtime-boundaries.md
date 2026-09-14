@@ -46,4 +46,4 @@ Accepted — 2026-08-28
 
 ## 当前实现范围（2026-09-03）
 
-本轮 Desktop 清理落实了该决策的边界，但只实现了开发态 `apps/backend/agent-server` 的 Tauri host：固定启动、loopback readiness、bounded 脱敏日志、生命周期状态和退出时 process-tree cleanup。`apps/backend/mcp-providers` 的 Provider lifecycle 暂缓，Provider package 保留并继续由 Agent Server 通过标准 MCP discovery 使用；本节不修改长期 ownership，也不表示 Provider lifecycle 已永久移出 Tauri 目标。
+后续 [ADR 0013](0013-use-tauri-hosted-plugin-runtime.md) 将插件安装、credential 与 Provider process lifecycle 明确交给 Tauri Host。首个 Dlubal RFEM package 已迁入 `apps/backend/plugins/dlubal-rfem`，由签名自包含 artifact 启动并经标准 MCP 向 Agent 暴露能力；原实验 Provider tree 已在新链路取得真实证据后删除。本变更保留本 ADR 的 deployable-unit ownership，不把 Provider schema 或工程状态迁入 Desktop。

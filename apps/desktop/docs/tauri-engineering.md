@@ -84,7 +84,7 @@ src-tauri/
 
 ## MCP config 与 Provider
 
-- Tauri 不写 Agent Server MCP config，也不管理旧 `apps/backend/mcp-providers`。它只管理 `apps/backend/plugins` 发布出来的签名自包含 artifact，并通过 Agent 固定 Host snapshot/renew/drain route 发布运行中的 connector descriptor。
+- Tauri 不写 Agent Server MCP config。它只管理 `apps/backend/plugins` 发布出来的签名自包含 artifact，并通过 Agent 固定 Host snapshot/renew/drain route 发布运行中的 connector descriptor。
 - Agent Server 通过标准 MCP discovery 读取 Provider capability，拥有每 run tool catalog、偏好、approval 与 execution admission；Tauri 不写 tool manifest、allowedTools/disabledTools 或 approval decision。
 - Provider visibility 是 server-level control；Agent run approval 归 Agent Server。
 - Tauri 不 import Provider code，不解释 engineering-software business error；安装前只校验签名 release、文件 manifest、配置 schema、SBOM 与签名 tool preview。

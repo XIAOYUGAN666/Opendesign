@@ -96,7 +96,7 @@ Frontend 在 `MyAssistantProvider` 下以一个 global authority mirror 向每�
 
 `src/hooks/use-agent-server-lifecycle.ts` 将 client selection、当前 lifecycle snapshot、失败和显式 retry 转为共享 provider 可呈现状态；mount/refresh 不发启动命令，它也不拥有 process supervision 或复制 Agent Server state。production connection 由 Tauri 校验后交给 `MyAssistantProvider`，Playwright 与 browser development mode 才能使用显式 loopback connection。
 
-Tauri 的 `PluginManager` 只管理 `apps/backend/plugins` 的已签名自包含 artifact、Windows Credential Manager、固定 Provider process/port/generation 与 Agent snapshot attachment；不管理旧 `apps/backend/mcp-providers`，也不写 Agent MCP config。生产 catalog 当前没有 release，因此 install/start fail closed。Frontend command 不接受 URL、路径、命令、环境或任意 tool input；Provider tool schema 仍来自标准 MCP discovery 和签名 preview。
+Tauri 的 `PluginManager` 只管理 `apps/backend/plugins` 的已签名自包含 artifact、Windows Credential Manager、固定 Provider process/port/generation 与 Agent snapshot attachment，也不写 Agent MCP config。它从编译期内置目录解析最高的精确 build 稳定版本，复验签名和不可变文件后启动 Provider，向 Agent 发布整态快照并续租，优雅停止先 drain；保留配置卸载会保留 connector/credential record 供重新安装复用。生产 catalog 已固定到公开 `plugin-dlubal-rfem-v0.1.0` HTTPS asset；真实 WebView 已通过安装、密钥保存、启动、Agent attachment、八工具发现、固定诊断和停止。Frontend command 不接受 URL、路径、命令、环境或任意 tool input；Provider tool schema 仍来自标准 MCP discovery 和签名 preview。
 
 开发态还注册 `tauri-plugin-mcp-bridge` 作为本机调试通道：仅在 debug build 启用，WebSocket 绑定 `127.0.0.1`，从 9223 开始寻找可用端口；`tauri.conf.json` 的 `withGlobalTauri` 与 `mcp-bridge:default` capability 是该通道与 WebView 通信所需的配置。它只提供 UI/IPC/window/backend inspection 与 automation，不接管 Agent Server 的 MCP discovery、Provider process 或 tool schema；不应在 release build 中启用，也不替代真实业务边界。
 

@@ -8,7 +8,7 @@
 
 Agent Server 拥有 LangGraph graph、model run、Runtime Context、thread、checkpoint、middleware、tool selection、interrupt/resume，以及 Phase 3–5 offline/online E2B session/generation mapping、profile transition 与显式 recovery orchestration。`langgraph.json` 从 `app/agent/agent.py:agent` 导出 graph；`app/agent/params/assembly.py` 是 `create_deep_agent(...)` 参数的唯一聚合入口。参数 package 按官方 extension point 组装 model、tools、system prompt、middleware、skills、memory、permissions、backend、context schema 和 subagents。
 
-Agent Server 不安装、启动或监管 MCP Provider，不拥有 Desktop UI 或 Provider process lifecycle。它通过受 runtime credential 保护的 Host snapshot 接收插件描述，用官方 `langchain.mcp.MCPAdapter` 与 FastMCP 4 单连接 ClientGroup 消费经校验的 loopback Streamable HTTP endpoint；Provider 的 tool schema 和外部软件 error 仍由 Provider 拥有。Tauri Host 与签名发布包尚未完成，不能据此宣称产品链路接通。
+Agent Server 不安装、启动或监管 MCP Provider，不拥有 Desktop UI 或 Provider process lifecycle。它通过受 runtime credential 保护的 Host snapshot 接收插件描述，用官方 `langchain.mcp.MCPAdapter` 与 FastMCP 4 单连接 ClientGroup 消费经校验的 loopback Streamable HTTP endpoint；Provider 的 tool schema 和外部软件 error 仍由 Provider 拥有。首个签名 Dlubal RFEM artifact 已通过真实 Host attachment，后续插件仍须分别提供发布和真实工程软件证据。
 
 ## Phase 4 permission boundary（已接通）
 

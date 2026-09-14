@@ -1,4 +1,4 @@
-最后核实：2026-08-28
+最后核实：2026-09-14
 
 # Agent Server
 
@@ -27,10 +27,10 @@ uv run langgraph dev --no-browser --host 127.0.0.1 --port 2024
 | --- | --- |
 | langgraph.json | 仅注册 agent，由 ./app/agent/agent.py:agent 导出，并加载 .env。 |
 | .env.example | 记录不含 credential 的 model、Neo4j 与 LangSmith environment variable。TAVILY_API_KEY 在 runtime 可选；没有它不注册 native web_search tool。 |
-| .mcp.example.json | 展示独立诊断可接受的 mcpServers 形状；正常 .mcp.json write path 归 Tauri。 |
+| app/agent/plugin_runtime | 校验 Host snapshot、按 connector generation 创建 `langchain.mcp.MCPAdapter`，并直接发现标准 MCP tools。 |
 | app/agent/params/coverage.py | 记录哪些官方 create_deep_agent(...) parameter 处于 active、default 或 runtime-owned 状态。 |
 
-runtime MCP 仅接受 loopback HTTP URL 及 http/sse transport；拒绝 remote URL、stdio、独立 credential field、command、environment data 与 tool visibility field。当前 URL validation 只检查 scheme/hostname，尚未拒绝 otherwise-loopback URL 内嵌 userinfo；不得把 credential 放入 URL，并将此视为当前 validation limitation。
+runtime MCP 仅接受严格 IPv4 loopback Streamable HTTP `/mcp` URL、generation bearer 与 Host 签名的 connector snapshot；拒绝 remote URL、stdio、command、environment data、userinfo、query、fragment、任意 headers 与文件配置发现。
 
 ## 验证
 

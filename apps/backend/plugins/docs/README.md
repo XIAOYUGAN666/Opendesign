@@ -1,6 +1,6 @@
 # Plugin Provider documentation
 
-Status: the RFEM managed runtime has 121 passing deterministic tests, including real isolated-process MCP discovery/introspection. Signed packaging, Tauri Host and real RFEM acceptance remain incomplete.
+Status: RFEM P1 is implemented and verified across the self-contained signed artifact, Tauri Host installation/lifecycle, Agent MCP discovery and all eight real RFEM tools. P2 signed skills and P3 staged update/recovery remain unimplemented.
 
 - [Architecture](architecture.md): Provider ownership, bootstrap, MCP, execution recovery and verification.
 - [ADR 0013](../../../../docs/architecture/adr/0013-use-tauri-hosted-plugin-runtime.md): Host, Agent and Provider target boundary.

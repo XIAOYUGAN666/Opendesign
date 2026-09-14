@@ -39,10 +39,10 @@
 | Composer 模型与 Thinking 选择           | 已实现并接通   | `MyAssistant.tsx`、`thread.aui.tsx`、MyAssistant Jest、浏览器实测                                                 | 前后端暂时各自静态维护同一模型/effort 表；仅以 remote thread ID 本机持久化，不跨设备同步                                   |
 | Todo 计划浮窗                           | 已实现并接通   | `todo-list.tsx`、`ThreadViewportControl`、Todo Jest、`test_todos.py`、`todo-list.spec.ts`                         | 只读当前根 graph 的 `todos`；确定性流式、交互与恢复验证通过，真实 model/Tauri smoke 未验证                                 |
 | Tool/approval 产品 UI                   | 部分实现       | Approval Card、严格 interrupt adapter、HTTP resume、deterministic browser 与 live offline E2B tests               | Phase 6 真实 Tauri 验收及完整回归尚未闭环；MCP/RFEM tool UI 不在本阶段                                                     |
-| Runtime MCP discovery                   | 部分实现       | Agent plugin-runtime registry/lease/preferences/gate tests、生成 OpenAPI                                          | 标准 MCP discovery 与每 run catalog 已实现；生产 signed catalog 为空，因此尚无产品路径的 Provider attachment               |
-| Dlubal RFEM 插件 Provider               | 已实现但未接通 | `apps/backend/plugins/dlubal-rfem/`、8-tool contract、managed bootstrap、130 项 Provider tests                    | 固定 `dlubal.api==2.14.13`；未读取用户真实密钥，未执行真实 RFEM 业务动作                                                   |
-| Desktop 插件管理                        | 部分实现       | `/plugins`、生成 Host/Agent 合同、Tauri installer/credential/detection/lifecycle tests、浏览器检查                | 签名目录尚无生产 release；安装/启动 fail closed，真实 Tauri WebView 安装流程尚未验收                                       |
-| Windows production packaging            | 部分实现       | frozen private CPython 构建/独立验证、SBOM/files/tool preview、manual protected workflow                          | 已验证 unsigned review artifact；publisher signature、双构建 CI、clean VM 与 GitHub Release 尚未实际执行                   |
+| Runtime MCP discovery                   | 部分实现       | Agent plugin-runtime tests、真实 `MCPAdapter` 8-tool discovery/ExecutionGate/restart gate、生成 OpenAPI        | 自包含 Provider 与生产目录安装后的真实 Agent attachment 均已通过；完整 native approval/fault matrix 尚未验收              |
+| Dlubal RFEM 插件 Provider               | 部分实现       | `apps/backend/plugins/dlubal-rfem/`、8-tool contract、managed bootstrap、真实 RFEM 八工具验收                  | 固定 `dlubal.api==2.14.13`；制品/Agent 已接通真实 RFEM，native 拒绝/read-once 已验证，批准 mutation 与 Windows trace 待验收 |
+| Desktop 插件管理                        | 部分实现       | `/plugins`、生产签名目录安装、Tauri lifecycle、Credential Manager、八工具 Agent attachment                    | 端口重分配、Provider/Agent 重启与退出清理已实测；busy/force-stop、disabled-tool 和完整 approval matrix 待验收              |
+| Windows production packaging            | 部分实现       | frozen private CPython 双构建/独立验证、SBOM、publisher-v1 签名、公开 fixed-HTTPS GitHub Release                | 生产 catalog 安装已实测；用户豁免 clean-user/VM 重装启动，该项记录为未验证                                                  |
 | Business API                            | 已实现并接通   | `apps/backend/api-server/`、Alembic `0005` head、PostgreSQL integration、API/Tauri smoke                          | 已覆盖 Project 与 Phase 3 Workspace sync；user/account/RBAC、Approval Card 仍缺失，permission profile 由 Agent Server 所有 |
 | Knowledge Desktop UI                    | 已实现并接通   | 静态 `/knowledge`、typed client/hooks、catalog/detail/intake/progress/delete UI、Jest/Playwright/real Tauri       | native picker、公开 URL、恢复、发布、分段确认与删除已实测                                                                  |
 | Knowledge ingestion pipeline            | 已实现并接通   | catalog/local+URL intake、MinerU、normalize/chunk、三 embedding、coverage publication、recovery/deletion          | fake-provider + 真实 PostgreSQL 全管线与 live provider suite 已通过；本机 fake-IP DNS 仍需 test-only CDN resolver          |
@@ -74,7 +74,7 @@ PDF 的 6-segment 确认门、文档/待确认文档/知识库删除与 Qdrant �
 `apps/desktop/AGENTS.md` 与 `src/hooks/__tests__/use-api-server-lifecycle.test.tsx`
 失败，未改写这些文件。
 
-## Desktop 插件与 Dlubal RFEM 当前边界（部分实现）
+## Desktop 插件与 Dlubal RFEM 当前边界（P1 runtime 已接通，native acceptance 部分完成）
 
 新插件包位于 `apps/backend/plugins/dlubal-rfem`，保持 RFEM-only 与
 `dlubal.api==2.14.13`，通过一次性核验的官方 `dlubal-mcp==1.0.14` 来源初始化。
@@ -89,12 +89,29 @@ Object 回收和 14 个窄 IPC command；应用退出顺序是 Provider → Agen
 复用现有全局 shell 与唯一 `MyAssistantProvider`，普通浏览器只显示目录、发行包 8-tool
 预览和“请在桌面应用中使用”，不会模拟生产 native mutation。
 
-生产 catalog 当前有意保持空 release，安装与启动 fail closed。已构建并独立验证 unsigned
-review artifact；2026-09-13 已建立 repository-external `publisher-v1` 私钥、Rust 公钥信任根
-和 GitHub Environment secret，并通过 Python signer/Rust verifier 固定 payload 互操作测试。
-当前 GitHub 方案不支持 required-reviewer Environment protection，签名 workflow 尚未执行；
-真实 Tauri 安装/升级/卸载、Agent attachment、用户手动密钥验证和 8 个真实 RFEM 业务动作均没有完成验收。
-旧 `apps/backend/mcp-providers/dlubal-rfem` 因而仍只作为迁移清单保留，尚未删除。
+生产 catalog 已固定到公开分发仓库的 `plugin-dlubal-rfem-v0.1.0` release。最终 artifact
+通过两次相同摘要构建、隔离验证和 repository-external `publisher-v1` 签名；Rust 公钥
+信任根与 Python signer/Rust verifier 固定 payload 互操作测试通过。
+使用用户明确授权的临时密钥经匿名 stdin 启动自包含 Provider 后，八个工具按发布目录顺序
+连接真实 RFEM `6.14.0013.249`，完成一次性模型写入、计算、脚本标记、journal 查询、结果
+身份/哈希读取与无保存清理。真实 Agent `MCPAdapter` 还通过了完整目录摘要、error ToolMessage、
+transport loss、drain 和 generation replacement gate。密钥未写入 repository、文件、环境、
+命令参数或输出；测试结束后仍应按用户计划注销。
+
+真实 Tauri WebView 已从最终 HTTPS asset 安装插件、手动保存 Credential Manager key、启动
+Provider、附加 Agent 并显示八个运行时工具；当前 approval card 的 read-once 与 write/calculate
+拒绝、端口占用后重分配、Provider crash、Agent restart/reattach 及 app-exit 进程树清理已实测。
+解锁并重启单实例 RFEM 后，原生 Provider 诊断通过，且正式安装保持单 worker、单 listener、
+Agent attachment 与八工具发现。新的 approval resume 在工具执行前因 E2B connect 断开而返回
+`SANDBOX_SESSION_LOST`，因此批准后的 write/calculate/script、script 拒绝重试、busy/force-stop、
+journal restart/no-replay 与 process-scoped 文件 trace 尚未完成，P1 最终 native gate 仍为部分验证。
+一次提升权限的 Procmon 捕获覆盖了 Provider 诊断；对 trace 与 app-private state 的 19,142 个文件、
+3,120,364,330 bytes 哨兵扫描未发现 Credential Manager value，但未过滤的系统级 trace 不能归因
+其中的 `config.ini` 字符串，不能替代 process-scoped gate。
+用户明确豁免 clean-user/VM 重装启动，该项保持未验证。旧实验 Provider tree 已删除，当前
+source/runtime 只保留 `apps/backend/plugins/dlubal-rfem`。GitHub 当前方案不支持
+required-reviewer Environment protection；P2 signed skills 与 P3 staged update、rollback、
+revocation、GC 和诊断扩展仍未实现。
 
 ## Phase 6 当前边界（部分实现）
 

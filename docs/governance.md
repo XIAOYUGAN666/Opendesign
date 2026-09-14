@@ -38,7 +38,7 @@ Product、target architecture 和 roadmap 描述方向；只有 code、configura
 - 全仓产品、跨 runtime architecture、ADR 与开发入口位于 docs/。
 - Desktop 私有说明位于 apps/desktop/docs/。
 - Agent Server 私有说明位于 apps/backend/agent-server/docs/。
-- Provider 通用说明位于 apps/backend/mcp-providers/docs/；单个 Provider 的说明留在 package 内。
+- Provider 通用说明位于 apps/backend/plugins/docs/；单个 Provider 的说明、来源和验证命令留在独立 package 内。
 - 执行规则使用最近目录的 AGENTS.md，使 Codex 只加载当前工作所需约束。
 - structured reference 优先从 code/type/schema 自动产生，不在 Markdown 手写第二份事实源。
 

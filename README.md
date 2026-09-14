@@ -8,7 +8,7 @@ OpenDesign 是本地优先的智能体工作台，把工程师的意图转化为
 
 - Desktop Host 提供工作台界面和本地进程控制面。
 - Agent Server 负责任务执行、Runtime Context、工具选择、状态及 approval/resume 行为。
-- MCP Providers 适配真实工程软件；当前唯一实现的 Provider 是 Dlubal RFEM。
+- 签名插件中的 MCP Provider 适配真实工程软件；当前唯一实现的 Provider 是 Dlubal RFEM。
 
 ## 开始开发
 

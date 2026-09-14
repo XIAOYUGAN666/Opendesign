@@ -2,7 +2,7 @@
 
 最后核实：2026-09-12
 
-命令假定在 Windows PowerShell 中执行。默认完整 Desktop 模式由 Tauri 启动 Next dev 和开发态 `apps/backend/agent-server`；独立完整浏览器模式需要在另一个终端手工启动 Agent Server。`apps/backend/mcp-providers` 本轮不由 Tauri 启动或管理。
+命令假定在 Windows PowerShell 中执行。默认完整 Desktop 模式由 Tauri 启动 Next dev、开发态 `apps/backend/agent-server` 与已安装的签名插件 Provider；独立完整浏览器模式需要在另一个终端手工启动 Agent Server，且不具备原生插件生命周期。
 
 ## 前置条件
 
@@ -16,7 +16,7 @@
 
 ```powershell
 cd (git rev-parse --show-toplevel)
-.\scripts\sync-python-environments.ps1 -SkipDlubalSchema
+.\scripts\sync-python-environments.ps1
 cd apps\desktop
 corepack enable
 pnpm install --frozen-lockfile

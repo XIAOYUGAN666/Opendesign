@@ -10,7 +10,7 @@
 
 ## 目标运行单元
 
-以下是目标 ownership，不是当前完整实现清单。Phase 1 当前让 Tauri 管理开发态 `apps/backend/api-server` 与 `apps/backend/agent-server`。[ADR 0013](adr/0013-use-tauri-hosted-plugin-runtime.md) 接受新 `apps/backend/plugins/<package-id>` 的 Host 托管方向，尚未证明实现。旧 `apps/backend/mcp-providers` 保留至真实新链路验收后再迁移删除，不作为新包实现输入或 fallback。
+以下是目标 ownership，不是当前完整实现清单。Phase 1 当前让 Tauri 管理开发态 `apps/backend/api-server`、`apps/backend/agent-server` 与 `apps/backend/plugins/<package-id>` 发布的签名自包含 Provider artifact。[ADR 0013](adr/0013-use-tauri-hosted-plugin-runtime.md) 的 Host 托管方向已由首个 Dlubal RFEM 插件落地；技能交付和 staged update/revocation 仍是后续阶段。
 
 | 单元                                                 | 目标职责                                                                                                                                   | 明确不负责                                                                         |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |

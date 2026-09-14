@@ -1,7 +1,6 @@
 param(
     [string]$PythonVersion = "3.12.10",
-    [switch]$Recreate,
-    [switch]$SkipDlubalSchema
+    [switch]$Recreate
 )
 
 $ErrorActionPreference = "Stop"
@@ -9,7 +8,7 @@ $ErrorActionPreference = "Stop"
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..")).Path
 
 $devAgent = Join-Path $root "apps\backend\agent-server\.venv"
-$devRfem = Join-Path $root "apps\backend\mcp-providers\dlubal-rfem\.venv"
+$devRfem = Join-Path $root "apps\backend\plugins\dlubal-rfem\.venv"
 
 $allowedVenvs = @(
     $devAgent,
@@ -107,18 +106,10 @@ function Sync-UvProject {
 }
 
 function Install-RfemDevDependencies {
-    $python = Join-Path $devRfem "Scripts\python.exe"
-    $project = Join-Path $root "apps\backend\mcp-providers\dlubal-rfem"
-    Write-Host "Syncing RFEM MCP development dependencies"
+    $project = Join-Path $root "apps\backend\plugins\dlubal-rfem"
+    Write-Host "Syncing Dlubal RFEM plugin development dependencies"
     Sync-UvProject -ProjectPath $project -SyncArgs @("--frozen", "--extra", "test")
-    & uv pip install --python $python --no-deps -e $project
-
-    if (-not $SkipDlubalSchema) {
-        & (Join-Path $PSScriptRoot "install-dlubal-pydantic-schema.ps1") -VenvPath $devRfem
-    }
-    else {
-        & uv pip check --python $python
-    }
+    & uv pip check --python (Join-Path $devRfem "Scripts\python.exe")
 }
 
 New-UvVenv -Path $devAgent -Prompt "agent-server"

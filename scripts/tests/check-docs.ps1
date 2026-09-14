@@ -48,12 +48,10 @@ $requiredDocuments = @(
   "docs/architecture/adr/0011-use-qdrant-for-multimodal-knowledge-indexes.md",
   "docs/architecture/adr/0012-gate-model-tools-with-action-bound-permits.md",
   "docs/architecture/adr/0013-use-tauri-hosted-plugin-runtime.md",
-  "apps/backend/plugins/AGENTS.md", "apps/backend/plugins/docs/README.md", "apps/backend/plugins/docs/architecture.md",
+  "apps/backend/plugins/AGENTS.md", "apps/backend/plugins/docs/README.md", "apps/backend/plugins/docs/architecture.md", "apps/backend/plugins/dlubal-rfem/README.md",
   "docs/development/setup.md", "docs/development/testing.md", "docs/development/troubleshooting.md", "apps/desktop/AGENTS.md", "apps/desktop/README.md", "apps/desktop/src/AGENTS.md", "apps/desktop/src-tauri/AGENTS.md",
   "apps/desktop/docs/README.md", "apps/desktop/docs/architecture.md", "apps/desktop/docs/design-system.md", "apps/desktop/docs/frontend-engineering.md", "apps/desktop/docs/tauri-engineering.md", "apps/backend/agent-server/AGENTS.md", "apps/backend/agent-server/memories/AGENTS.md", "apps/backend/api-server/AGENTS.md",
-  "apps/backend/agent-server/docs/README.md", "apps/backend/agent-server/docs/architecture.md", "apps/backend/agent-server/app/agent/params/README.md",
-  "apps/backend/mcp-providers/AGENTS.md", "apps/backend/mcp-providers/docs/README.md", "apps/backend/mcp-providers/docs/architecture.md",
-  "apps/backend/mcp-providers/dlubal-rfem/README.md"
+  "apps/backend/agent-server/docs/README.md", "apps/backend/agent-server/docs/architecture.md", "apps/backend/agent-server/app/agent/params/README.md"
 )
 
 function New-ValidFixture {

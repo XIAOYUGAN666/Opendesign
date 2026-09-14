@@ -41,6 +41,7 @@ def test_api_server_is_an_independent_python_project() -> None:
     assert {name: dependencies[name] for name in EXPECTED_RUNTIME} == EXPECTED_RUNTIME
     assert "agent-server" not in project["project"]["dependencies"]
     assert "mcp-providers" not in project["project"]["dependencies"]
+    assert "dlubal-rfem-mcp" not in project["project"]["dependencies"]
 
     env_values = dict(
         line.split("=", maxsplit=1)

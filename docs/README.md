@@ -38,9 +38,9 @@
 | Desktop Host  | [Desktop README](../apps/desktop/README.md)、[Desktop 文档入口](../apps/desktop/docs/README.md)、[Desktop 架构](../apps/desktop/docs/architecture.md)、[Frontend 工程规范](../apps/desktop/docs/frontend-engineering.md)、[Tauri 工程规范](../apps/desktop/docs/tauri-engineering.md)、[Design System](../apps/desktop/docs/design-system.md) |
 | Agent Server  | [Agent Server 入口](../apps/backend/agent-server/docs/README.md)、[Agent Server 架构](../apps/backend/agent-server/docs/architecture.md)、[参数适配说明](../apps/backend/agent-server/app/agent/params/README.md)                                                                                                                             |
 | Business API  | [api-server 架构](../apps/backend/api-server/docs/architecture.md)、[api-server 范围规则](../apps/backend/api-server/AGENTS.md)                                                                                                                                                                                                               |
-| MCP Providers | [Provider 入口](../apps/backend/mcp-providers/docs/README.md)、[Provider 架构](../apps/backend/mcp-providers/docs/architecture.md)、[RFEM Provider](../apps/backend/mcp-providers/dlubal-rfem/README.md)                                                                                                                                      |
+| MCP Providers | [Provider 入口](../apps/backend/plugins/docs/README.md)、[Provider 架构](../apps/backend/plugins/docs/architecture.md)、[RFEM Provider](../apps/backend/plugins/dlubal-rfem/README.md)                                                                                                                                                           |
 
-模块编辑规则位于对应目录：[Desktop](../apps/desktop/AGENTS.md)、[Frontend](../apps/desktop/src/AGENTS.md)、[Tauri](../apps/desktop/src-tauri/AGENTS.md)、[Agent Server](../apps/backend/agent-server/AGENTS.md)、[api-server](../apps/backend/api-server/AGENTS.md) 和 [MCP Providers](../apps/backend/mcp-providers/AGENTS.md)。
+模块编辑规则位于对应目录：[Desktop](../apps/desktop/AGENTS.md)、[Frontend](../apps/desktop/src/AGENTS.md)、[Tauri](../apps/desktop/src-tauri/AGENTS.md)、[Agent Server](../apps/backend/agent-server/AGENTS.md)、[api-server](../apps/backend/api-server/AGENTS.md) 和 [Plugin Providers](../apps/backend/plugins/AGENTS.md)。
 
 ## 文件路径索引
 

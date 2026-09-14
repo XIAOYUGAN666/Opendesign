@@ -41,7 +41,7 @@ OpenDesign 是面向工程垂直领域的本地优先智能体工作台，将工
 ## 仓库级边界
 
 - Desktop Frontend 拥有用户意图、UI composition、assistant presentation 与 approval/resume submission；经窄、typed、runtime-validated IPC 与 Tauri 通信，经支持的 LangGraph SDK/HTTP 与 Agent Server 通信。不得执行 model/tool、监督 process、直接访问工程软件或复制权威 Agent state。
-- Tauri Core 当前拥有 Windows/webview permission、开发态 `apps/backend/agent-server` 与 Phase 1 `apps/backend/api-server` 的固定启动、loopback port、readiness、生命周期状态和退出清理，并通过原生目录选择器向 API 内部 intent route 提交路径；它不管理 `apps/backend/mcp-providers`，不写 MCP config、不持有 Provider control token、也不暴露通用 process API。Tauri 不拥有 model reasoning、Agent orchestration、business transaction、工程 workflow 或 Provider tool schema；API token、data directory、database URL 和原始路径不进入 WebView 或 Agent Server。
+- Tauri Core 当前拥有 Windows/webview permission、开发态 `apps/backend/agent-server` 与 Phase 1 `apps/backend/api-server` 的固定启动、loopback port、readiness、生命周期状态和退出清理，并通过原生目录选择器向 API 内部 intent route 提交路径；它还管理 `apps/backend/plugins` 发布的签名自包含 Provider artifact、Credential Manager、Provider process/port/generation 与 Agent attachment，但不写 MCP config、不暴露通用 process API。Tauri 不拥有 model reasoning、Agent orchestration、business transaction、工程 workflow 或 Provider tool schema；API token、data directory、database URL 和原始路径不进入 WebView 或 Agent Server。
 - Agent Server 拥有 LangGraph graph、model run、Runtime Context、thread、checkpoint、middleware、tool selection 与 interrupt/resume；通过已校验标准 MCP config discovery Provider capability；不 import Provider package，也不管理 Provider process。
 - MCP Provider 适配一个真实工程软件 API，拥有 typed tool contract、validation、risk annotation、session 与外部软件 error；不拥有 Agent orchestration、产品数据、UI state 或 Desktop 管理的 process lifecycle。
 - deployable unit 之间只用明确 Tauri IPC、LangGraph SDK/HTTP 或标准 MCP contract 通信；不得用 cross-project import、共享 runtime state、重复 schema 或直接访问私有 file 替代。
@@ -58,7 +58,6 @@ OpenDesign 是面向工程垂直领域的本地优先智能体工作台，将工
 | apps/desktop/src-tauri/** 下的 Tauri Core       | [Tauri](apps/desktop/src-tauri/AGENTS.md)                                                                                            | [Tauri 工程规范](apps/desktop/docs/tauri-engineering.md)                                                 |
 | apps/backend/agent-server/** 下的 Agent Runtime | [Agent Server](apps/backend/agent-server/AGENTS.md)；修改 memories 时继续阅读 [Memory](apps/backend/agent-server/memories/AGENTS.md) | [Agent Server 架构](apps/backend/agent-server/docs/architecture.md)                                      |
 | apps/backend/api-server/** 下的 Business API    | [api-server](apps/backend/api-server/AGENTS.md)                                                                                      | [api-server 架构](apps/backend/api-server/docs/architecture.md)                                          |
-| apps/backend/mcp-providers/** 下任一 Provider   | [MCP Provider](apps/backend/mcp-providers/AGENTS.md)                                                                                 | [Provider 架构](apps/backend/mcp-providers/docs/architecture.md)                                         |
 | apps/backend/plugins/** 下的新插件包            | [Plugin Provider](apps/backend/plugins/AGENTS.md)                                                                                    | [新 Provider 边界](apps/backend/plugins/docs/architecture.md)；ADR 0013 接受的目标，当前能力仍须逐项验证 |
 
 跨作用域改动遵循每个匹配本地说明，并验证每个受影响 owner；本地规则只细化边界，不转移所有权。

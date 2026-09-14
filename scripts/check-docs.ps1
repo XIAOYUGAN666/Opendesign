@@ -51,13 +51,10 @@ $requiredDocuments = @(
   "apps/backend/agent-server/docs/README.md",
   "apps/backend/agent-server/docs/architecture.md",
   "apps/backend/agent-server/app/agent/params/README.md",
-  "apps/backend/mcp-providers/AGENTS.md",
   "apps/backend/plugins/AGENTS.md",
   "apps/backend/plugins/docs/README.md",
   "apps/backend/plugins/docs/architecture.md",
-  "apps/backend/mcp-providers/docs/README.md",
-  "apps/backend/mcp-providers/docs/architecture.md",
-  "apps/backend/mcp-providers/dlubal-rfem/README.md"
+  "apps/backend/plugins/dlubal-rfem/README.md"
 )
 
 function Get-RepositoryPath {
@@ -152,12 +149,11 @@ $governedDirectories = @(
   "docs",
   "apps/desktop/docs",
   "apps/backend/agent-server/docs",
-  "apps/backend/plugins/docs",
-  "apps/backend/mcp-providers/docs"
+  "apps/backend/plugins/docs"
 )
 $explicitNearCodeReadmes = @(
   "apps/backend/agent-server/app/agent/params/README.md",
-  "apps/backend/mcp-providers/dlubal-rfem/README.md"
+  "apps/backend/plugins/dlubal-rfem/README.md"
 )
 $discoveredDocuments = [System.Collections.Generic.List[string]]::new()
 foreach ($directory in $governedDirectories) {

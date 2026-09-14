@@ -1,6 +1,6 @@
 # Plugin Provider architecture
 
-Status: Provider managed runtime implemented and deterministically verified (121 tests, Ruff and mypy); Agent plugin integration implemented with a full 486-pass/40-skip regression. Tauri installation/lifecycle and signed-artifact/RFEM acceptance remain incomplete. See [ADR 0013](../../../../docs/architecture/adr/0013-use-tauri-hosted-plugin-runtime.md) and [current status](../../../../docs/status.md). The artifact and real-software commands below remain gates, not passed evidence.
+Status: RFEM P1 is implemented and verified across the self-contained signed artifact, native Tauri installation/lifecycle, Agent MCP discovery and all eight real RFEM tools. See [ADR 0013](../../../../docs/architecture/adr/0013-use-tauri-hosted-plugin-runtime.md) and [current status](../../../../docs/status.md). P2 signed skills and P3 staged update/recovery remain unimplemented.
 
 ## Ownership and communication
 
@@ -8,7 +8,7 @@ Status: Provider managed runtime implemented and deterministically verified (121
 
 Provider owns typed tools, validation, engineering session, durable execution and engineering errors. It does not own Agent orchestration, user tool preferences, approval, business data or installation. It cannot import sibling projects. Authoritative tool schema, description and annotations come from Provider types and docstrings, while the signed release digest attests to the discovered catalog rather than supplying an alternate schema.
 
-The first package is Dlubal RFEM. Its initial source comes once from verified `dlubal-mcp==1.0.14` RFEM/shared core, excluding RSTAB/RSECTION. The old repository Provider is deletion inventory only. After initialization the new source, configuration and tests are authoritative; provenance is historical, with no ongoing upstream mirror or runtime dependency.
+The first package is Dlubal RFEM. Its initial source came once from verified `dlubal-mcp==1.0.14` RFEM/shared core, excluding RSTAB/RSECTION. The former repository Provider tree was deleted after P1 acceptance. The new source, configuration and tests are authoritative; provenance is historical, with no ongoing upstream mirror or runtime dependency.
 
 ## Managed process boundary
 
@@ -45,4 +45,4 @@ pwsh -NoProfile -File scripts/verify-plugin.ps1
 
 The independent lock must resolve FastMCP `4.0.3`, MCP `2.2.0` and the exact SDK; artifact verification additionally checks isolated interpreter imports, file hashes, signature, SBOM and the complete eight-tool catalog digest. Automated tests cover envelope limits, auth/secret boundaries, session semantics, durable journal, lock contention, unknown result and all tool contracts.
 
-Deterministic tests and imports do not prove real MCP calls, Windows credential/process behavior or RFEM postconditions. Native acceptance installs the final fixed HTTPS signed artifact in a real Tauri WebView, manually supplies the key, calls all eight tools through Agent and checks write/calculate/script results on a disposable RFEM model. Restart, drain, occupied port, software mismatch, uncertainty and process-tree cleanup require distinct evidence. No legacy deletion or implemented-status claim precedes that gate.
+Deterministic tests and imports do not prove real MCP calls, Windows credential/process behavior or RFEM postconditions. The P1 native acceptance installed the final fixed HTTPS signed artifact in a real Tauri WebView, manually supplied the key, discovered all eight tools through Agent and exercised the real RFEM read/write/calculate/script contract on disposable models. Restart, drain, occupied port, uncertainty and process-tree cleanup retain distinct evidence in the native checklist.

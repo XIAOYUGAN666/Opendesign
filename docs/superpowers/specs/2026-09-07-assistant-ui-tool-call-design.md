@@ -92,7 +92,7 @@ Tool Call 页面同时包含 Runtime 和 Standalone 示例，并用 Vercel AI SD
 | Deep Agents / LangChain / LangGraph             | `0.6.10` / `1.3.11` / `1.2.6`                                       | [Agent Server uv.lock](../../../apps/backend/agent-server/uv.lock)          |
 | `langchain-core` / `langchain-mcp-adapters`     | `1.4.8` / `0.3.0`                                                   | 同上及本地安装源码                                                          |
 | `langgraph-api` / Python SDK                    | `0.10.0` / `0.4.2`                                                  | 同上                                                                        |
-| RFEM Provider FastMCP                           | `3.4.4`                                                             | [Provider uv.lock](../../../apps/backend/mcp-providers/dlubal-rfem/uv.lock) |
+| RFEM Provider FastMCP（历史）                   | `3.4.4`                                                             | 已删除的旧 Provider lock                                        |
 
 两个必须区分的文档版本差异：
 
@@ -134,7 +134,7 @@ src/app/layout.tsx
 | Runtime MCP   | [mcp.py](../../../apps/backend/agent-server/app/agent/params/middleware/runtime/mcp.py)、[mcp_config.py](../../../apps/backend/agent-server/app/agent/params/middleware/runtime/mcp_config.py)                       | 每次 run discovery；`tool_name_prefix=True`、`handle_tool_errors=True` |
 | Approval      | [approval/middleware.py](../../../apps/backend/agent-server/app/agent/params/middleware/approval/middleware.py)、[approval/hitl.py](../../../apps/backend/agent-server/app/agent/params/middleware/approval/hitl.py) | 策略判断、官方 HITL、批次决策与最终执行 gate                           |
 | Retry         | [retry.py](../../../apps/backend/agent-server/app/agent/params/middleware/retry.py)                                                                                                                                  | 现有官方 `ToolRetryMiddleware` 处理规定的网络错误                      |
-| RFEM Provider | [tools.py](../../../apps/backend/mcp-providers/dlubal-rfem/dlubal_rfem_mcp/tools.py)、[script_runner.py](../../../apps/backend/mcp-providers/dlubal-rfem/dlubal_rfem_mcp/script_runner.py)                           | typed tool、真实软件执行边界与标准结果                                 |
+| RFEM Provider（历史） | 已删除的旧 `tools.py`、`script_runner.py` | typed tool、真实软件执行边界与标准结果 |
 
 当前 MCP adapter 工具名来自 `<connector_instance_id>_<native_tool_name>`。Frontend 不能假定执行名永远是 `run_rfem_script`，也不能通过拆下划线重新推断 connector identity。Provider annotation 中的 title 不会自动成为消息 part 的 `toolName`。
 
