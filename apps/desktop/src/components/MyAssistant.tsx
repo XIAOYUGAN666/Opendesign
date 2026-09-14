@@ -387,12 +387,14 @@ function ReadyAssistantRuntime({
       selectionStore,
     ],
   );
+  const defaultHeaders = useMemo(
+    () => ({ Authorization: `Bearer ${connection.uiAccessToken}` }),
+    [connection.uiAccessToken],
+  );
   const runtime = useStreamRuntime({
     apiUrl: connection.agentServerUrl,
     assistantId: connection.assistantId,
-    defaultHeaders: {
-      Authorization: `Bearer ${connection.uiAccessToken}`,
-    },
+    defaultHeaders,
     unstable_threadListAdapter: threadListAdapter,
   });
 

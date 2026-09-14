@@ -4,7 +4,7 @@ mod platform {
         io,
         mem::{size_of, zeroed},
         os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle, RawHandle},
-        ptr::null,
+        ptr::{null, null_mut},
     };
 
     use windows_sys::Win32::{
@@ -15,9 +15,10 @@ mod platform {
                 THREADENTRY32,
             },
             JobObjects::{
-                AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
-                SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
-                JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+                AssignProcessToJobObject, CreateJobObjectW, JobObjectBasicAccountingInformation,
+                JobObjectExtendedLimitInformation, QueryInformationJobObject,
+                SetInformationJobObject, JOBOBJECT_BASIC_ACCOUNTING_INFORMATION,
+                JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
             },
             Threading::{
                 OpenProcess, OpenThread, ResumeThread, PROCESS_QUERY_LIMITED_INFORMATION,
@@ -107,6 +108,23 @@ mod platform {
             }
             Ok(guard)
         }
+
+        pub fn has_active_processes(&self) -> io::Result<bool> {
+            unsafe {
+                let mut accounting: JOBOBJECT_BASIC_ACCOUNTING_INFORMATION = zeroed();
+                let queried = QueryInformationJobObject(
+                    self._job.as_raw_handle() as HANDLE,
+                    JobObjectBasicAccountingInformation,
+                    &mut accounting as *mut _ as *mut _,
+                    size_of::<JOBOBJECT_BASIC_ACCOUNTING_INFORMATION>() as u32,
+                    null_mut(),
+                );
+                if queried == 0 {
+                    return Err(io::Error::last_os_error());
+                }
+                Ok(accounting.ActiveProcesses != 0)
+            }
+        }
     }
 }
 
@@ -122,6 +140,9 @@ mod platform {
         }
         pub fn attach_and_resume(pid: u32) -> io::Result<Self> {
             Self::attach(pid)
+        }
+        pub fn has_active_processes(&self) -> io::Result<bool> {
+            Ok(false)
         }
     }
 }

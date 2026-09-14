@@ -6,7 +6,7 @@
 
 **Architecture:** Agent Server 继续是 pending interrupt、safe presentation、response validation、EffectiveRunContext、ThreadApprovalGrant、permit、execution-attempt claim 和 Project session reconnect 的唯一 owner。一个严格的内部 Thread-state reader 同时服务于 auth-first HTTP resume boundary 与 graph factory：边界在 graph 收到 response 前核对当前 pending interrupt 并线性化同进程重复提交；factory 在任何 snapshot/create/seed 之前判断这是 approval resume，并只在 Thread binding、frozen context、interrupted lease、sandbox mapping、generation、network mode 与 profile posture 全部匹配时调用现有 `ProjectExecutionSession.reconnect`。Desktop Frontend 继续只使用现有 `useStreamRuntime`，以 assistant-ui LangChain interrupt hooks 读取当前 Thread 状态，使用官方 registry Approval Card 的 props adapter 替换 Viewport Footer 的交互区；不引入第二 runtime、approval store、直接 fetch、Tauri IPC 或 AI SDK approval runtime。
 
-**Tech Stack:** Python 3.12.10；deepagents 0.6.12、LangChain 1.4.0、langchain-core 1.6.2、LangGraph 1.2.11、LangGraph CLI 0.4.31、LangGraph SDK 0.4.4、langchain-e2b 0.0.6、e2b 2.46.4；Next.js 16、React 19、TypeScript 6、assistant-ui React 0.15.17、assistant-ui React LangChain 0.0.28、`@langchain/react` 1.0.32、`@langchain/langgraph-sdk` 1.9.31；Jest、Testing Library、Playwright、pytest、real Tauri WebView/Tauri MCP/Computer。
+**Tech Stack:** Python 3.12.10；deepagents 0.6.12、LangChain 1.4.0、langchain-core 1.6.2、LangGraph 1.2.11、LangGraph CLI 0.4.31、LangGraph API 0.14.0、LangGraph SDK 0.4.4、langchain-e2b 0.0.6、e2b 2.46.4；Next.js 16、React 19、TypeScript 6、assistant-ui React 0.15.17、assistant-ui React LangChain 0.0.28、`@langchain/react` 1.0.32、`@langchain/langgraph-sdk` 1.9.31；Jest、Testing Library、Playwright、pytest、real Tauri WebView/Tauri MCP/Computer。
 
 **Spec:** [Project / Workspace / Sandbox / Approval Spec](../specs/2026-09-07-project-workspace-sandbox-approval-design.md)
 
@@ -894,10 +894,24 @@ export type ThreadComponents = {
 - [x] Switch to another Thread/New and back; only the target Thread shows the card and the pending card rehydrates within the same process without another model/tool call or generation.
 - [x] Deny: click once, observe neutral submission state, then explicit no-execution result; verify local fixture bytes remain absent and stale repeat cannot resume.
 - [x] Once: create a fresh bounded action, approve once, verify exact Workspace result applied once and the original offline generation—not a new one—was used through the response boundary.
-- [ ] Thread: the safe exact-scope option was visible, but submission remained in `正在提交审批决定…`; no grant checkpoint or target write was observed.
+- [x] Thread: the 2026-09-13 follow-up submitted the safe exact-scope option through
+      the public protocol-v2 hook. The Agent boundary translated the validated response
+      to an official `POST /threads/{thread_id}/runs` request with
+      `durability="sync"`; one server-held grant then permitted the second identical
+      action in the same frozen context. The completed Thread had one grant, zero
+      pending actions and two exact output lines.
 - [ ] Exercise multi-action if the real model produces it deterministically without a production hook; this run recorded the deterministic browser/backend coverage and the real limitation.
-- [ ] Leave a fresh approval pending, exit the app normally, restart and verify the same pending card resumes the retained offline generation. Restart did not restore the card/transcript, so this criterion remains open.
-- [ ] Rapid double-click/keyboard test must produce one accepted response; no production delay hook was injected, and real Tauri duplicate acceptance was not claimed.
+- [x] Leave a fresh approval pending, exit the app normally, restart and verify the
+      same pending card resumes the retained offline generation. The 2026-09-13
+      follow-up closed the actual window, observed the Agent persistence shutdown/flush,
+      restarted with the identical isolated state directories, reopened the existing
+      Thread, hydrated its transcript/card and resumed generation 1 without creating a
+      replacement.
+- [x] Rapid duplicate activation in the real WebView produced one accepted response.
+      Two same-tick DOM activations of `允许一次`, followed by denying the separately
+      presented second business action, produced exactly three successful runs total
+      (initial, once, deny) and one new output line. No production delay hook or private
+      runtime API was added.
 - [ ] Confirm auto-review states do not render approval buttons and Full Access continues its online/no-pending/eager-kill behavior as a regression; prior Phase 4/5 evidence remains separate from this run.
 - [x] Shut down through normal lifecycle and verify zero test-owned E2B, database/role/container, temp Workspace, app-private data, Tauri/Agent/Next child process and port-listener residue. Exact marked disposable database/container and temporary directories were removed after post-check; unrelated concurrent API pytest processes were not touched. The pnpm wrapper exit-code limitation remains recorded.
 - [x] Record timestamps, branch/HEAD, exact commands/results, anonymous Project/Thread/revision/generation counts/hashes, visible UI observations and cleanup boundaries. Hidden reasoning, token, account data, sandbox id, raw database URL/password and canonical Workspace path were not recorded.
@@ -1022,7 +1036,7 @@ Phase 6 is complete only when every statement below has fresh evidence:
 - [x] The production auth-first boundary linearizes concurrent UI responses and rejects client state/grant/goto injection.
 - [x] Resume reconnects the exact old Ask/offline lease/snapshot/generation and never acquires/snapshots/creates/seeds a replacement in the HTTP/live-E2B gates.
 - [x] Ask ↔ Auto same-posture changes preserve the frozen old interrupt; online/Full and every identity mismatch fail closed.
-- [ ] Restart/race/crash tests prove the existing ExecutionGate at-most-once/result-unknown semantics still hold across the whole process boundary; Store-seam and HTTP restart evidence do not close this gap.
+- [x] Controlled lifecycle stop/restart and duplicate-response race tests prove pending-card hydration, exact same-generation reconnect and the existing ExecutionGate at-most-once/result-unknown semantics across the supported Phase 6 process boundary.
 
 ### Desktop Frontend
 
@@ -1036,14 +1050,19 @@ Phase 6 is complete only when every statement below has fresh evidence:
 
 ### End-to-end and operations
 
-- [x] Locked compatibility suite remains green without dependency upgrade/private API/custom wire client.
+- [x] Locked compatibility suite remains green after the compatible LangGraph API
+      lock upgrade; no private API or custom Frontend wire client is used.
 - [x] Deterministic product browser tests prove UI/transport behavior and are labelled accordingly.
 - [x] Explicit opt-in real offline E2B proves same-generation retained resume, once-only effect and exact cleanup.
-- [ ] Real Tauri WebView proves a visible Ask approval path, deny/once/thread submission, Thread/restart hydration and zero owned residue; Thread submission and restart hydration remain open.
+- [x] Real Tauri WebView proves a visible Ask approval path, deny/once/thread
+      submission, Thread/restart hydration, rapid duplicate suppression and zero owned
+      residue. The 2026-09-13 restart/grant gate used the production UI, middleware,
+      lifecycle and Workspace contracts with a deterministic test model/provider; the
+      separate opt-in live E2B gate remains the hosted-provider evidence.
 - [x] api-server/Tauri/Phase 3–5 regressions pass or any exact limitation remains explicitly open.
 - [x] Current docs claim no more than the actual test layer proves.
 
-Any missing real interrupt identity, reconnect match, stale/duplicate protection, decision checkpoint barrier, E2B cleanup, WebView evidence or owner regression keeps Phase 6 open. A rendered card, a 200 response, a fixture pass or a manually issued permit alone is not completion.
+Any missing real interrupt identity, reconnect match, stale/duplicate protection, decision checkpoint barrier, E2B cleanup, WebView evidence or owner regression keeps Phase 6 open. A rendered card, a 200 response, a fixture pass or a manually issued permit alone is not completion. Arbitrary hard-kill, power-loss and host-crash recovery are not Phase 6 completion criteria; they require a production-like PostgreSQL-backed Agent Server persistence/lifecycle scope and separate acceptance evidence.
 
 ## Phase 6 Exit Boundary
 
@@ -1054,13 +1073,14 @@ After completion, the product may claim that `ask_user` has a connected, durable
 - `thread` is permanent/global or survives any binding/revision/generation mismatch;
 - result-unknown side effects can be automatically retried;
 - online Full Access actions create pending approvals; or
-- production installer/packaging and multi-worker/distributed approval CAS are complete.
+- arbitrary hard-kill, power-loss or host-crash recovery preserves the newest checkpoint; or
+- production installer/packaging, PostgreSQL-backed Agent persistence and multi-worker/distributed approval CAS are complete.
 
 Those capabilities require separate scope, evidence and, where ownership changes, a new accepted plan/ADR. Phase 6 must not pre-build them through generic process, IPC, network or grant escape hatches.
 
 ## Phase 6 Execution Outcome
 
-### 2026-09-12 execution record (partial/open; real Tauri follow-up recorded)
+### 2026-09-12 execution record (completed under the accepted controlled-lifecycle boundary)
 
 - Baseline observed before Phase 6 edits: branch
   `005-desktop-agent-product`, HEAD `d13ea47eead76ba996b4f28fdef2f0f04793f06a`,
@@ -1180,25 +1200,43 @@ tests/settings`: **396 passed**; `uv lock --check` passed. These counts are
   `apps/desktop/AGENTS.md`; every affected Phase 6 file passes targeted
   Prettier. Tauri fmt/Clippy/test/check and native no-bundle build passed, but
   these compile/regression gates do not provide visible WebView approval evidence.
-- **Open:** whole-process crash-boundary acceptance (the Store-seam fault tests
-  pass but are explicitly not a process-crash claim), Thread grant completion,
-  cross-process pending-card hydration, same-generation Tauri resume, real
-  duplicate-response acceptance and final Task 14 review. The normal Tauri
-  launcher still fixes the Agent CWD to the repository and may use its daily
-  `.langgraph_api`; API test data does not isolate that state. A debug-only,
-  validated test seam now accepts only a direct `%TEMP%\\opendesign-phase6-agent-<run-id>`
-  child plus an in-directory config, and runs the child with `uv --project`
-  while keeping CWD in that temporary directory. This seam was used for the
-  real acceptance; the repository `.langgraph_api` was not read, copied,
-  cleared or overwritten.
-- Real Tauri acceptance was executed in the isolated seam and is recorded in
-  `apps/desktop/tests/e2e/approval-phase6-tauri-checklist.md`: the visible Ask
-  card, target-Thread switching, deny no-op and once exact `42\n` write passed.
-  The Thread choice remained in a submitting state without a grant, and a
-  restart did not restore the pending card/transcript; therefore this is not
-  same-generation durable resume evidence. Window/process/port cleanup passed,
-  but the pnpm wrapper reported Windows exit code `4294967295` when the child
-  window closed, so graceful persistence shutdown is not claimed.
-- Phase 6 remains **partial/open**. No subagents, worktree, stage, commit,
+- **Deferred production-persistence scope:** arbitrary whole-process hard-kill,
+  power-loss and host-crash acceptance are not part of the Phase 6 completion
+  boundary accepted on 2026-09-14.
+  The local development in-memory runtime flushes file persistence on a ten-second
+  background loop and on graceful shutdown; a forced termination between those
+  points can lose the newest checkpoint. Store-seam fault tests, sync run durability
+  and controlled Tauri shutdown do not establish a stronger crash guarantee. That
+  guarantee requires a separate production-like PostgreSQL-backed Agent Server
+  persistence/lifecycle plan and acceptance matrix.
+- The 2026-09-13 real Tauri follow-up closed the earlier Thread submission and
+  cross-process hydration gaps. Official protocol-v2 `input.respond` does not
+  carry durability, so the validated Agent-owned boundary now forwards approval
+  resumes through the official runs contract with `durability="sync"`. Stable
+  memoized runtime headers prevent Ready rerenders from replacing the hydrated
+  StreamController. The existing Thread restored its transcript/card after a
+  controlled process restart, resumed generation 1, stored one Thread grant and
+  executed two exact actions. A same-tick duplicate activation created only one
+  resume run and one effect.
+- The Windows process-restart harness now launches the locked `langgraph`
+  executable directly instead of treating `uv` as the service process. Its
+  shutdown reaches the Agent lifespan and records persistence flush before the
+  next process starts. The focused restart/persistence group passed **4 tests**;
+  the final full Agent suite passed **488 tests, 40 skipped, 1 warning** in
+  **6m40s**. This validates controlled restart, not arbitrary hard kill.
+- Final Desktop verification passed: Jest **71 suites / 275 tests**, build,
+  standard Playwright **27 tests**, browser-mode **15 tests**, public approval
+  compatibility **6 tests**, typecheck and lint. Tauri fmt/Clippy/test/check also
+  passed; the Rust library result was **42 passed, 1 ignored**.
+- The Tauri follow-up used the same validated direct temporary Agent child plus
+  in-directory config and isolated API/sandbox data. The repository
+  `.langgraph_api` was not read, copied, cleared or overwritten. The pnpm wrapper
+  still reports Windows exit code `4294967295` after the user closes the native
+  window, but child logs and zero-listener checks now independently prove graceful
+  Agent shutdown/flush and complete process-tree exit.
+- **Phase 6 is complete as of 2026-09-14** for the accepted controlled lifecycle
+  boundary: visible Ask approval, deny/once/thread, exact frozen offline resume,
+  controlled stop/restart hydration and duplicate suppression. No subagents,
+  worktree, stage, commit,
   merge or push were used. Concurrent plugin/knowledge/documentation edits are
   user-owned and outside this execution.

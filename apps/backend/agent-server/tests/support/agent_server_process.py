@@ -344,6 +344,15 @@ def running_agent_server(
     ui_token = secrets.token_urlsafe(32)
     control_token = secrets.token_urlsafe(32)
     creation_flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
+    executable_name = "langgraph.exe" if os.name == "nt" else "langgraph"
+    langgraph_executable = project_root / ".venv" / (
+        Path("Scripts") if os.name == "nt" else Path("bin")
+    ) / executable_name
+    if not langgraph_executable.is_file():
+        resolved = shutil.which("langgraph")
+        if resolved is None:
+            raise FileNotFoundError("The LangGraph CLI executable is unavailable.")
+        langgraph_executable = Path(resolved)
     environment = {
         **os.environ,
         "LANGSMITH_TRACING": "false",
@@ -357,11 +366,7 @@ def running_agent_server(
     }
     process = subprocess.Popen(
         [
-            shutil.which("uv") or "uv",
-            "run",
-            "--project",
-            str(project_root),
-            "langgraph",
+            str(langgraph_executable),
             "dev",
             "--config",
             config_name,

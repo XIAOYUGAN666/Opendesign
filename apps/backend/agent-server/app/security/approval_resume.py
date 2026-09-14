@@ -166,7 +166,8 @@ class ApprovalResumeMiddleware(BaseHTTPMiddleware):
         body = await _read_body(request)
         if body is None:
             return _error("APPROVAL_RESPONSE_INVALID", 422)
-        if match.group(2) != "commands":
+        is_protocol_command = match.group(2) == "commands"
+        if not is_protocol_command:
             # Standard runs remain supported for ordinary input; pending approval
             # responses must cross the same current-state validation as commands.
             if "command" in body:
@@ -203,10 +204,26 @@ class ApprovalResumeMiddleware(BaseHTTPMiddleware):
             return _error(error.category, _status_for(error.category))
         except ValueError:
             return _error("APPROVAL_RESPONSE_INVALID", 422)
+        command_id = body["id"] if is_protocol_command else None
+        if is_protocol_command:
+            assert type(command_id) is int
+            _rewrite_protocol_resume_as_sync_run(request, responses)
         response = await call_next(request)
         if response.status_code >= 400:
             await self._coordinator.release_rejected(claim)
-        return response
+            return response
+        if not is_protocol_command:
+            return response
+        async for _ in response.body_iterator:
+            pass
+        return JSONResponse(
+            {
+                "type": "success",
+                "id": command_id,
+                "result": {},
+                "meta": {},
+            }
+        )
 
 
 def _is_ui_authorization(value: str | None) -> bool:
@@ -273,6 +290,36 @@ def _one_response(value: Mapping[str, object]) -> dict[str, ApprovalInterruptRes
     if response.interrupt_id != interrupt_id:
         raise ValueError("invalid command")
     return {interrupt_id: response}
+
+
+def _rewrite_protocol_resume_as_sync_run(
+    request: Request, responses: Mapping[str, ApprovalInterruptResponse]
+) -> None:
+    """Route validated protocol resumes through the durable run-create contract."""
+    path = request.url.path.removesuffix("/commands") + "/runs"
+    encoded = json.dumps(
+        {
+            "assistant_id": "agent",
+            "command": {
+                "resume": {
+                    interrupt_id: response.model_dump(mode="json")
+                    for interrupt_id, response in responses.items()
+                }
+            },
+            "durability": "sync",
+        },
+        separators=(",", ":"),
+    ).encode("utf-8")
+    request.scope["path"] = path
+    request.scope["raw_path"] = path.encode("ascii")
+    request.scope["query_string"] = b""
+    request.scope["headers"] = [
+        (name, value)
+        for name, value in request.scope["headers"]
+        if name.lower() != b"content-length"
+    ] + [(b"content-length", str(len(encoded)).encode("ascii"))]
+    # BaseHTTPMiddleware's downstream receive wrapper replays this cached body.
+    request._body = encoded
 
 
 def _status_for(category: str) -> int:

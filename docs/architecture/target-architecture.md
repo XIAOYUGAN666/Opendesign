@@ -94,6 +94,8 @@ projection。有效 Project 在 E2B 尚未实现时仍不能启动 production ru
 
 状态归属为：assistant-ui/React 管理呈现，Tauri 管理 process/readiness/log，api-server 管理 business transaction，Agent Server/LangGraph 管理 thread/run/checkpoint/Runtime Context/model/tool/interrupt，Provider 管理工程软件 session/contract/error，工程软件拥有外部工程 state。展示或引用不等于第二权威来源。
 
+生产环境对任意 hard-kill、断电或主机崩溃后的最新 checkpoint 恢复保证属于 Agent Server deployment/persistence scope。该保证必须基于 PostgreSQL-backed、production-like persistence、明确的 lifecycle/worker topology 与独立故障注入验收，不能从 `langgraph dev` 的本地 file flush、Store seam 或受控 shutdown/restart 证据推导。
+
 ## 错误与诊断
 
 api-server 负责 business validation/authorization/database error；Tauri 负责窗口、权限、process、port 和 local file error；Agent Server 负责 run、checkpoint、policy、interrupt/resume 与 tool-run state；Provider 负责工程软件连接/API/cleanup error。跨层只暴露安全 boundary representation，保留 owner/category，不泄露 credential、raw command、environment、control token 或不必要 local path。

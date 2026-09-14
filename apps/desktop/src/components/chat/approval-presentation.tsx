@@ -94,12 +94,11 @@ function ApprovalChoices({
       );
       if (interrupts.length === 1) {
         await respond(responses[interrupts[0]!.interruptId], {
-          durability: "sync",
           // Keep the public target explicit across SDK transport retries.
           interruptId: interrupts[0]!.interruptId,
         });
       } else {
-        await respondAll(responses, { durability: "sync" });
+        await respondAll(responses);
       }
       // Request completion is not execution evidence: runtime removal owns dismissal.
     } catch {

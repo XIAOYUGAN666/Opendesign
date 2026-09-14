@@ -48,6 +48,15 @@ def test_exact_subsequent_grant_and_ordered_mixed_batch(
             "command": {"resume": {interrupt["id"]: response}},
             "durability": "sync",
         }
+        protocol_body = {
+            "id": 1,
+            "method": "input.respond",
+            "params": {
+                "namespace": [],
+                "interrupt_id": interrupt["id"],
+                "response": response,
+            },
+        }
         with httpx.Client(
             base_url=stack.agent.url, headers=headers, timeout=30
         ) as http:
@@ -69,9 +78,22 @@ def test_exact_subsequent_grant_and_ordered_mixed_batch(
                     )
                     assert not (project.workspace_root / "approval.txt").exists()
                     assert not (project.workspace_root / "denied.txt").exists()
-            result = http.post(f"/threads/{thread}/runs/wait", json=body)
+            prior_run_ids = {run["run_id"] for run in client.runs.list(thread)}
+            result = http.post(f"/threads/{thread}/commands", json=protocol_body)
             assert result.status_code == 200, result.text
-            assert "__error__" not in result.json()
+            assert result.json() == {
+                "type": "success",
+                "id": 1,
+                "result": {},
+                "meta": {},
+            }
+            resumed = next(
+                run
+                for run in client.runs.list(thread)
+                if run["run_id"] not in prior_run_ids
+            )
+            joined = client.runs.join(thread, resumed["run_id"])
+            assert "__error__" not in joined
         final = client.threads.get_state(thread)
         assert not [
             item for task in final["tasks"] for item in task.get("interrupts", [])

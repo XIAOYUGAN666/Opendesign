@@ -43,7 +43,7 @@ def _matching_windows_processes(pids: tuple[int, ...]) -> list[int]:
     return [int(value) for value in result.stdout.split() if value.isdigit()]
 
 
-@pytest.mark.skipif(os.name != "nt", reason="covers the Windows uv launcher tree")
+@pytest.mark.skipif(os.name != "nt", reason="covers the Windows Agent Server tree")
 def test_stop_waits_for_the_owned_windows_process_tree_and_closes_port(
     tmp_path: Path,
 ) -> None:
@@ -56,7 +56,6 @@ def test_stop_waits_for_the_owned_windows_process_tree_and_closes_port(
     with running_agent_server(tmp_path, project_root=PROJECT_ROOT) as server:
         owned_pids = tuple(row.pid for row in server.owned_processes)
         names = {row.name.lower() for row in server.owned_processes}
-        assert "uv.exe" in names
         assert "langgraph.exe" in names
         assert "python.exe" in names
 

@@ -47,7 +47,7 @@ uv run python -m pytest -q
 
 Phase 3 deterministic integration 位于 `tests/integration/test_project_bound_run.py`、`test_project_runtime_recovery.py` 及相邻 contract tests。它通过 test-owned HTTP stack 验证 immutable snapshot、不同 Project 并发、同 Project 单写 race、no-op 与 add/modify/delete、conflict export/abandon、cancel/partial transfer、Agent crash、API journal recovery、relink invalidation、credential/provider unavailable、zero secret/path exposure 和 exact cleanup。相同 Project race 与 crash recovery 在一次测试调用内重复至少 20 次，不以任意 sleep 同步。
 
-### Phase 6 approval resume（进行中）
+### Phase 6 approval resume（已完成：受控生命周期边界）
 
 从 `apps/backend/agent-server` 运行
 `pwsh -NoProfile -File tests/support/run_phase6_database_tests.ps1`，runner 创建随机命名、
@@ -58,9 +58,13 @@ Phase 3 deterministic integration 位于 `tests/integration/test_project_bound_r
 本轮隔离 runner 的完整 Phase 6 HTTP/Agent 矩阵为 **26 passed, 1 warning**
 （11m57s），覆盖 deny/once/thread、exact subsequent grant、ordered mixed batch、
 Agent restart、20 次 duplicate-response race 与 Project execution regression。
-随后 Agent Server 全量 pytest 首次为 **485 passed, 40 skipped, 1 warning**（5m29s），
-其中既有的 server-generated-grant restart case 出现一次瞬态失败，立即重跑该 case
-为 **1 passed**；干净全量复跑为 **486 passed, 40 skipped, 1 warning**（5m30s）。
+2026-09-13 follow-up 将 lock 内 `langgraph-api` 升至 `0.14.0`，并让 Windows process
+test harness 直接启动当前环境的 `langgraph` executable，而不是把 `uv` wrapper 当作
+服务进程；正常 stop 日志必须经过 lifespan shutdown 与 persistence flush。focused
+persistence/restart group 为 **4 passed**，最终 Agent Server 全量 pytest 为
+**488 passed, 40 skipped, 1 warning**（6m40s）。Phase 6 于 2026-09-14 按受控生命周期
+边界完成；该测试证明受控 stop/restart，不证明
+任意硬杀前十秒 background file flush 已完成。
 
 `tests/live/test_e2b_approval_resume.py` 同时要求 `RUN_E2B_LIVE_TESTS=1`、
 `RUN_E2B_APPROVAL_LIVE_TESTS=1` 和 `E2B_API_KEY`，以
@@ -71,10 +75,11 @@ Agent restart、20 次 duplicate-response race 与 Project execution regression�
 
 Desktop 的 `tests/e2e/approval-presentation.spec.ts` 同时进入标准与 browser-mode
 Playwright suite；`pnpm run test:compatibility:approval` 继续验证官方 hooks/wire protocol。
-最近一次完整 approval browser run 为标准 suite **25 passed**、browser-mode **14 passed**；
-compatibility suite **6 passed**。
-真实 Tauri 验收已在隔离 debug seam 中执行，但未闭环：启动器正常模式仍固定使用
-仓库 Agent CWD，可能触及日常 `.langgraph_api`；因此本轮没有用该模式直接验收。仅在
+最近一次完整 Desktop run 为 Jest **71 suites / 275 tests**、标准 Playwright
+**27 passed**、browser-mode **15 passed**；compatibility suite **6 passed**，production
+build、typecheck 与 lint 通过。
+真实 Tauri 验收已在隔离 debug seam 中执行。启动器正常模式仍固定使用仓库 Agent CWD，
+可能触及日常 `.langgraph_api`；因此本轮没有用该模式直接验收。仅在
 `TAURI_TEST_MODE=1`（debug build）且同时提供绝对路径
 `AGENT_SERVER_TEST_STATE_DIR=%TEMP%\\opendesign-phase6-agent-<run-id>` 和该目录内的
 `AGENT_SERVER_TEST_CONFIG` 时，Rust launcher 才接受测试路径，并以 `uv --project`
@@ -82,11 +87,13 @@ compatibility suite **6 passed**。
 配置必须位于该目录；release build 和缺失/越界路径都会拒绝。该 seam 不读取、复制、
 清空或覆盖仓库 `.langgraph_api`。
 
-本次真实 WebView 观察：Ask 卡片、当前 Thread 切换、deny 无写入和 once 的精确
-`42\n` 写入通过；Thread grant 一直停留在“正在提交审批决定…”，重启后没有恢复
-原 pending card/transcript，因此 same-generation durable resume 仍未证明。清单见
-`apps/desktop/tests/e2e/approval-phase6-tauri-checklist.md`；Phase 6 保持部分实现，
-不能把 bridge smoke、HTTP matrix 或 browser fixture 当作完整 Tauri 验收。
+本次真实 WebView 观察：Ask deny/once/thread、受控关闭/重启后的 pending card/transcript
+hydration、同 generation reconnect、服务端 Thread grant、第二个精确相同 action 自动允许，
+以及同 tick 重复激活只产生一次 resume/side effect 均通过。Agent checkpoint 最终为零
+interrupt/pending action，Workspace/lease/generation 计数与精确文件内容一致。清单见
+`apps/desktop/tests/e2e/approval-phase6-tauri-checklist.md`。这构成真实 Tauri 业务路径证据，
+但仍不能把受控 shutdown、bridge smoke、HTTP matrix 或 browser fixture 当作任意硬杀的
+crash-durability guarantee。
 
 ### Phase 3 billable offline E2B（显式 opt-in）
 

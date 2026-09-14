@@ -77,7 +77,7 @@ it("submits a single action once and keeps its request visible until runtime cle
       interrupt_id: "i1",
       decisions: [{ tool_call_id: "call-1", option_id: "once" }],
     },
-    { durability: "sync", interruptId: "i1" },
+    { interruptId: "i1" },
   );
   expect(button).toBeDisabled();
   expect(screen.getByRole("status")).toHaveTextContent("正在提交");
@@ -99,19 +99,16 @@ it("submits every parallel interrupt in one response after all choices", async (
     fireEvent.click(screen.getByRole("button", { name: "提交审批决定" })),
   );
   expect(mockRespondAll).toHaveBeenCalledTimes(1);
-  expect(mockRespondAll).toHaveBeenCalledWith(
-    {
-      i1: {
-        interrupt_id: "i1",
-        decisions: [{ tool_call_id: "call-1", option_id: "deny" }],
-      },
-      i2: {
-        interrupt_id: "i2",
-        decisions: [{ tool_call_id: "call-2", option_id: "once" }],
-      },
+  expect(mockRespondAll).toHaveBeenCalledWith({
+    i1: {
+      interrupt_id: "i1",
+      decisions: [{ tool_call_id: "call-1", option_id: "deny" }],
     },
-    { durability: "sync" },
-  );
+    i2: {
+      interrupt_id: "i2",
+      decisions: [{ tool_call_id: "call-2", option_id: "once" }],
+    },
+  });
   expect(mockRespond).not.toHaveBeenCalled();
 });
 it("keeps failed requests retryable without showing error bodies", async () => {
@@ -127,7 +124,6 @@ it("keeps failed requests retryable without showing error bodies", async () => {
   );
   expect(mockRespond).toHaveBeenCalledTimes(2);
   expect(mockRespond.mock.calls[1]?.[1]).toEqual({
-    durability: "sync",
     interruptId: "i1",
   });
 });

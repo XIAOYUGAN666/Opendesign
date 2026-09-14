@@ -223,6 +223,32 @@ describe("MyAssistant", () => {
     ).toBeInTheDocument();
   });
 
+  it("keeps LangGraph client headers stable across ready-runtime rerenders", () => {
+    const view = render(
+      <MyAssistantProvider>
+        <MyAssistant />
+      </MyAssistantProvider>,
+    );
+    const firstHeaders = (
+      mockUseStreamRuntime.mock.calls.at(-1)?.[0] as {
+        defaultHeaders: Record<string, string>;
+      }
+    ).defaultHeaders;
+
+    view.rerender(
+      <MyAssistantProvider>
+        <MyAssistant />
+      </MyAssistantProvider>,
+    );
+
+    const rerenderedHeaders = (
+      mockUseStreamRuntime.mock.calls.at(-1)?.[0] as {
+        defaultHeaders: Record<string, string>;
+      }
+    ).defaultHeaders;
+    expect(rerenderedHeaders).toBe(firstHeaders);
+  });
+
   it("uses the official title operation to backfill a loaded untitled thread", async () => {
     mockAuiState = {
       thread: { isEmpty: false, isLoading: false },

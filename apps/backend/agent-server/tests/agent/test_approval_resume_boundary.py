@@ -162,7 +162,7 @@ async def test_state_client_reads_only_a_strict_current_approval_snapshot() -> N
     assert snapshot.interrupts[0].payload == payload()
 
 
-def test_auth_first_middleware_rejects_normal_send_and_forwards_one_valid_resume(
+def test_auth_first_middleware_rejects_normal_send_and_forwards_one_valid_resume_with_sync_durability(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     thread_id = uuid4()
@@ -176,12 +176,23 @@ def test_auth_first_middleware_rejects_normal_send_and_forwards_one_valid_resume
     coordinator = ApprovalResumeCoordinator(state)
     accepted: list[dict[str, object]] = []
 
-    async def command(request: Request) -> JSONResponse:
-        accepted.append(await request.json())
+    async def command(_request: Request) -> JSONResponse:
+        raise AssertionError("approval resumes must not use the async protocol route")
+
+    async def run(request: Request) -> JSONResponse:
+        accepted.append(
+            {
+                "path": request.url.path,
+                "body": await request.json(),
+            }
+        )
         return JSONResponse({"ok": True})
 
     app = Starlette(
-        routes=[Route("/threads/{thread_id}/commands", command, methods=["POST"])]
+        routes=[
+            Route("/threads/{thread_id}/commands", command, methods=["POST"]),
+            Route("/threads/{thread_id}/runs", run, methods=["POST"]),
+        ]
     )
     app.add_middleware(ApprovalResumeMiddleware, coordinator=coordinator)
     monkeypatch.setenv("AGENT_SERVER_UI_TOKEN", "ui-token")
@@ -208,7 +219,26 @@ def test_auth_first_middleware_rejects_normal_send_and_forwards_one_valid_resume
 
     assert blocked.status_code == 409
     assert forwarded.status_code == 200
-    assert accepted == [valid]
+    assert forwarded.json() == {
+        "type": "success",
+        "id": 1,
+        "result": {},
+        "meta": {},
+    }
+    assert accepted == [
+        {
+            "path": f"/threads/{thread_id}/runs",
+            "body": {
+                "assistant_id": "agent",
+                "command": {
+                    "resume": {
+                        "real-interrupt": response().model_dump(mode="json")
+                    }
+                },
+                "durability": "sync",
+            },
+        }
+    ]
 
 
 def test_auth_first_middleware_rejects_duplicate_parallel_response_entries(

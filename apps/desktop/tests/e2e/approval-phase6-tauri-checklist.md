@@ -1,6 +1,6 @@
 # Phase 6 real Tauri Approval Card checklist
 
-> Status: **部分通过 / Phase 6 保持 Open**。本记录只写本次真实 Tauri
+> Status: **真实 Tauri Approval/受控重启已通过；Phase 6 已按受控生命周期边界完成**。本记录只写真实 Tauri
 > WebView 的可复核观察，不把 deterministic browser、HTTP matrix 或 live
 > E2B harness 当作完整 WebView 恢复证据。
 
@@ -41,9 +41,12 @@
 - [x] 在新鲜 Thread 选择“允许一次”后，真实离线 E2B 写入一次精确结果：
       `output.txt` 为 `42\n`、大小 3 bytes；UI 回复“已完成”。host-side 检查
       确认 input/output 均在 owner-marked temporary Workspace 内，未出现无关文件。
-- [ ] Thread grant 未通过：选中“在本对话中允许：仅在本对话的当前离线执行上下文
-      中允许这一精确操作”后，UI 长时间停留在“正在提交审批决定…”，没有确认
-      grant checkpoint，也没有产生目标文件。因此不能宣称 Thread grant 成功。
+- [x] 2026-09-12 首轮 Thread 提交曾停在“正在提交”；2026-09-13 follow-up 已定位并
+      修复：protocol-v2 `input.respond` 没有 durability 参数，且当时 Agent API 将它作为
+      async run；当前 auth-first boundary 在完成当前 interrupt/identity 校验后，转为官方
+      `POST /threads/{thread_id}/runs` + `durability="sync"`。真实 WebView 选择 Thread 后，
+      当前动作与第二个相同动作均执行，最终 checkpoint 为 1 个服务端 grant、0 个 pending
+      action、0 个 interrupt，Workspace 精确新增两行。
 - [ ] 真实模型没有提供可安全重复的多 action/parallel action acceptance；该项仅由
       deterministic browser/backend tests 覆盖。
 
@@ -52,18 +55,22 @@
 - [x] 留有真实 pending approval 时关闭窗口并重启 Tauri；重启前后使用同一临时
       Agent state/config boundary，没有创建新的验收目录来冒充恢复。窗口关闭后
       目标端口与 repo-owned Tauri/Agent/Next process count 为 0。
-- [ ] 重启后 sidebar 能看到历史 Thread，但打开原 Thread 没有恢复 transcript 或
-      approval card；Composer 没有回到同一 pending decision。对同一 run 的 safe
-      `/threads/{id}` metadata/value snapshot 仍可见，而 `/state`/history UI 读取
-      为空，说明当前 in-memory operation record 与 checkpoint hydration 不一致。
-- [ ] 临时 Agent `.langgraph_api` 中没有观察到本次图运行新增的可恢复 checkpoint
-      payload；因此没有把 operation file 的存在误判成 durable checkpoint。未触碰
-      仓库内 `.langgraph_api`。
-- [ ] 由于 pending card 未在重启后恢复，不能证明“同一 offline generation
-      reconnect、零新建 generation、同一 interrupt id resume”。跨进程 HTTP/Agent
-      26-case matrix 的 restart 通过仍保留为独立证据，不能替代本项。
-- [ ] 本轮未将生产 delay hook 或私有 API 注入用于制造 double-click race；real
-      Tauri rapid duplicate acceptance 未宣称通过。
+- [x] 2026-09-13 follow-up 修复了重启后 UI 空白：`useStreamRuntime` 的 inline
+      `defaultHeaders` 每次 Ready runtime rerender 都创建新对象，按官方 controller
+      dependency 语义重建 LangGraph Client/StreamController 并丢失已 hydrate 的显示状态。
+      headers 按 access token memoize 后，重启并打开原 Thread 立即恢复 transcript 与同一
+      pending card；对应 RED/GREEN regression 为 `MyAssistant.test.tsx` 5/5。
+- [x] follow-up 使用同一个唯一 Agent 状态目录；正常关闭日志明确出现
+      `Stopping dev persistence flush loop` 与 `flush loop exiting`。重启后的 `/state`
+      为 200、checkpoint 存在、pending interrupt 可见；未读取、复制、清空或覆盖仓库内
+      `.langgraph_api`。
+- [x] 恢复后直接提交 approval（没有先点击“恢复远程工作”）成功重连原 generation 1；
+      Project 只有一条 completed lease 和一个 generation 记录，没有 replacement generation。
+      “恢复远程工作”会先终结 interrupted lease，随后旧 approval 按设计以
+      `SANDBOX_SESSION_LOST` fail closed，因此它不是 approval resume 的前置步骤。
+- [x] 在真实 WebView 同一事件循环连续触发两次“允许一次”，随后第二个业务动作仍单独
+      待批；拒绝第二项后总计恰好 3 个 success run（initial + once + deny），Workspace
+      只新增 1 行。该验收未注入生产 delay hook，也未调用私有 runtime API。
 
 ## Cleanup and final gate
 
@@ -74,9 +81,12 @@
 - [x] post-check 后仅删除本次 run 的 exact disposable database/container、API data
       directory 和三个 owner-marked temporary Workspace，以及临时 Agent state
       directory；全部确认不存在。再次确认仓库 `.langgraph_api` 仍存在但未读取、未写入。
-- [ ] **Final gate：Phase 6 保持 Open。** Ask deny/once 的真实 WebView 证据通过，
-      但 Thread grant、跨进程 pending-card hydration、same-generation resume 与
-      real duplicate acceptance 缺少通过证据；Task 13/14 不得标记完成。
+- [x] **Final gate：Phase 6 于 2026-09-14 按受控生命周期边界完成。** Ask deny/once/thread、跨受控进程重启的
+      pending-card hydration、same-generation resume 与 real duplicate acceptance
+      均已有真实 Tauri WebView 证据。任意硬杀/主机崩溃时，本地开发
+      in-memory runtime 的 10 秒后台 file flush 不能提供“最后一次 checkpoint 必不丢”的
+      crash guarantee；该保证已移入独立的 production-persistence 范围，不再作为 Phase 6
+      blocker，也不能用受控 shutdown 证据冒充。
 
 ## Related non-WebView evidence
 
@@ -86,3 +96,21 @@
 - [x] Approval browser suite：standard `25 passed`、browser-mode `14 passed`、
       public compatibility `6 passed`；real offline E2B approval `1 passed`，
       real reviewer `1 passed`。Store-seam fault tests 也不等于整进程 crash proof。
+
+## 2026-09-13 follow-up evidence
+
+- [x] Branch `005-desktop-agent-product`，记录时 HEAD `42a499a1f189`；全程当前会话、
+      当前分支，无 subagent/worktree/stage/commit/reset/clean/merge/push。
+- [x] `langgraph-api` 从锁内 `0.10.0` 升至 `0.14.0`，兼容当前
+      `langgraph-cli 0.4.31`；升级本身没有为 protocol-v2 `input.respond` 增加 durability，
+      因而 durability 仍由 Agent-owned resume boundary 落到官方 runs contract。
+- [x] 最终完整 Agent suite：`488 passed, 40 skipped, 1 warning`；Desktop Jest
+      `71 suites / 275 tests`、standard Playwright `27/27`、browser-mode `15/15`、
+      compatibility `6/6`；Tauri fmt/Clippy/test/check 全绿（lib 42 passed、1 ignored）。
+- [x] Tauri checkpoint 完成态为 6 messages、0 tasks、0 interrupts、1 Thread grant、
+      0 pending actions；两次 Thread-grant action 的文件为 18 bytes/2 lines，快速重复
+      follow-up 完成后为 27 bytes/3 lines。这里记录内容计数与 hash 级事实，不记录 token、
+      sandbox id、数据库凭据或宿主 Workspace 规范路径。
+- [x] 最终正常关闭再次出现 persistence flush/exit；`3000/3001/2024/50061/9223`
+      listener 为 0。3 个精确测试数据库、1 个专用容器以及 6 个已核对位于 `%TEMP%`
+      且以 `opendesign-phase6-` 开头的目录均已删除；post-check 为 0 个残留目标。

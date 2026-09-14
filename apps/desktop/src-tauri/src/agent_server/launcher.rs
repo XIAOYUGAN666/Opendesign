@@ -320,9 +320,19 @@ impl AgentServerChild for ProductionChild {
 
     fn has_exited(&mut self) -> AgentServerFuture<'_, Result<bool, AgentServerInternalError>> {
         Box::pin(async move {
-            self.child
+            let root_exited = self
+                .child
                 .try_wait()
-                .map(|status| status.is_some())
+                .map_err(AgentServerInternalError::Process)?
+                .is_some();
+            if !root_exited {
+                return Ok(false);
+            }
+            self.process_tree
+                .as_ref()
+                .map(ProcessTreeGuard::has_active_processes)
+                .transpose()
+                .map(|active| !active.unwrap_or(false))
                 .map_err(AgentServerInternalError::Process)
         })
     }
@@ -701,5 +711,64 @@ mod tests {
         assert!(error
             .to_string()
             .contains("development environment unavailable"));
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn owned_child_waits_for_descendants_after_launcher_exits() {
+        use std::process::Stdio;
+
+        use tokio::{
+            io::{AsyncBufReadExt, BufReader},
+            process::Command,
+            time::{timeout, Duration},
+        };
+
+        use super::{AgentServerChild, ProductionChild};
+        use crate::process_tree::ProcessTreeGuard;
+
+        const CREATE_SUSPENDED: u32 = 0x0000_0004;
+        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+
+        let script = "$child = Start-Process -FilePath powershell.exe -ArgumentList '-NoProfile','-NonInteractive','-Command','Start-Sleep -Seconds 60' -WindowStyle Hidden -PassThru; $child.Id";
+        let mut launcher = Command::new("powershell.exe");
+        launcher
+            .args(["-NoProfile", "-NonInteractive", "-Command", script])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .creation_flags(CREATE_SUSPENDED | CREATE_NEW_PROCESS_GROUP);
+        let mut root = launcher.spawn().expect("launcher process");
+        let pid = root.id().expect("launcher pid");
+        let process_tree = ProcessTreeGuard::attach_and_resume(pid).expect("owned process tree");
+
+        let mut output = BufReader::new(root.stdout.take().expect("launcher stdout"));
+        let mut descendant_pid = String::new();
+        timeout(
+            Duration::from_secs(5),
+            output.read_line(&mut descendant_pid),
+        )
+        .await
+        .expect("descendant pid timeout")
+        .expect("descendant pid read");
+        descendant_pid
+            .trim()
+            .parse::<u32>()
+            .expect("numeric descendant pid");
+        timeout(Duration::from_secs(5), root.wait())
+            .await
+            .expect("launcher exit timeout")
+            .expect("launcher exit");
+
+        let mut owned = ProductionChild {
+            child: root,
+            pid,
+            process_tree: Some(process_tree),
+        };
+        assert!(
+            !owned.has_exited().await.expect("owned tree state"),
+            "the Agent child is still alive while an owned descendant remains"
+        );
+        owned.force_shutdown().await.expect("owned tree cleanup");
     }
 }

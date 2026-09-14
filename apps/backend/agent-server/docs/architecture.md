@@ -32,12 +32,15 @@ Store/远程状态不确定时保持旧 profile、进入 recovery-required 并�
 只收到严格 transport snapshot，不获得 generation id、credential、raw path 或 control
 state。API server 的 Workspace/lease/ChangeSet ownership 与 MCP Provider discovery 边界不变。
 
-## Phase 6 approval resume（部分实现，验收未闭环）
+## Phase 6 approval resume（已接通）
 
 `app/agent/params/middleware/approval/interrupts.py` 是公开 schema-v1 的 typed source；
 safe display 与 grant digest 不包含授权规则。response 只携带真实 interrupt id 与原序
 `tool_call_id/option_id`。HTTP middleware 在读取 body 前验证 UI bearer，并通过内部
-`ApprovalStateClient` 重新读取当前 Thread；拒绝 stale、重复、缺项及状态注入。
+`ApprovalStateClient` 重新读取当前 Thread；拒绝 stale、重复、缺项及状态注入。官方
+protocol-v2 `input.respond` 不提供 durability 参数，因此通过该入口且完成校验的 response
+会在 Agent-owned boundary 内转为官方 `/threads/{thread_id}/runs` contract，并固定
+`durability="sync"`；Frontend 仍只提交 interrupt target 与 ordered decision response。
 决定请求最多 64 KiB；包含 transcript/tool results 的内部 state response 单独限制为
 8 MiB，超限返回 `APPROVAL_STATE_UNAVAILABLE`，不降级为无审批或放行。
 同进程 claim 是并发边界，不是分布式 CAS；checkpoint 与 ExecutionGate Store claim
@@ -46,8 +49,12 @@ safe display 与 grant digest 不包含授权规则。response 只携带真实 i
 `open_project_execution` 在 snapshot/create/seed 前识别 pending approval；
 `ApprovalResumeResolver` 核对当前 binding、冻结 Ask/offline context、interrupted lease
 及原 mapping 后仅允许 `ProjectExecutionSession.reconnect`，不创建替代 generation。
-无效或缺失状态 fail closed。跨服务及 live E2B harness 测试已运行；完整 crash 矩阵与
-真实 Tauri 用户审批路径仍未验收，不能表述为 Phase 6 已完成。
+无效或缺失状态 fail closed。跨服务、live E2B harness 与真实 Tauri 用户审批路径均已
+运行；真实 WebView 覆盖 Thread grant、受控重启 hydration/same-generation reconnect 与
+快速重复提交。Phase 6 于 2026-09-14 按受控生命周期边界完成。任意硬杀、断电或主机
+崩溃时，本地开发 in-memory runtime 的后台 file flush 尚不能保证最后 checkpoint 已落盘；
+该保证属于独立的 production-persistence 范围，需要 PostgreSQL-backed、production-like
+Agent Server persistence/lifecycle 与故障注入验收，不能从 Phase 6 受控重启证据推导。
 
 ## Runtime Context 与 model
 
@@ -109,4 +116,4 @@ Remove-Item Env:RUN_E2B_ONLINE_LIVE_TESTS
 Remove-Item Env:RUN_E2B_LIVE_TESTS
 ```
 
-集成 persistence test 位于 `tests/integration/test_agent_server_persistence.py`。Phase 3 deterministic integration 另覆盖不同 Project 并发、同 Project race、冲突、取消/partial failure、Agent/API crash recovery、relink invalidation 与 credential/provider failure；Phase 5 deterministic/live tests 另覆盖 online creation、generation rotation、correlation discovery、profile transition/recovery 与 eager kill-confirm。Project binding、Auth、Desktop/Tauri、online E2B 与人工 native picker 边界见仓库 [测试](../../../../docs/development/testing.md)。Approval Card/user resume 仍属于 Phase 6，MCP/RFEM production execution 仍未接通。
+集成 persistence test 位于 `tests/integration/test_agent_server_persistence.py`。Phase 3 deterministic integration 另覆盖不同 Project 并发、同 Project race、冲突、取消/partial failure、Agent/API crash recovery、relink invalidation 与 credential/provider failure；Phase 5 deterministic/live tests 另覆盖 online creation、generation rotation、correlation discovery、profile transition/recovery 与 eager kill-confirm。Project binding、Auth、Desktop/Tauri、online E2B 与人工 native picker 边界见仓库 [测试](../../../../docs/development/testing.md)。Approval Card/user resume 已由 Phase 6 接通；MCP/RFEM production execution 仍保留各自范围与证据边界。
