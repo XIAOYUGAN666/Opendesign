@@ -1,6 +1,6 @@
 # Desktop Design System
 
-最后核实：2026-09-07
+最后核实：2026-09-14
 
 Desktop 的 UI 基线是 Next.js App Router 的 Tailwind CSS v4、shadcn/ui Base Nova + Base UI，以及 assistant-ui 官方 Elements。这里的 Design System 指 shadcn 主题层：semantic colors、radius、字体变量和组件状态的统一，不引入独立的组件文档平台。代码、registry 配置和可执行测试是当前事实源；设计稿只作为视觉参考，不替代运行证据。
 
@@ -73,6 +73,7 @@ Root Layout 将两个 `.variable` class 与 `antialiased` 放在 `<html>`；Tail
 - shadcn `Sidebar` 提供主导航的可折叠、ARIA 和移动端基础行为；`AppSidebar` 组合新对话、历史 Thread List 和历史分组状态。
 - shadcn `Resizable` 提供 `(chat)` 的横向对话/产物区域和可聚焦键盘分隔条；初始空 Thread 仅渲染占满可用宽度的对话区域，不渲染产物 slot 或分隔条。当前 Thread 非空后，对话区域为 70% 默认、40%–80% 边界，产物区域为 30% 默认、20%–60% 边界；`ConversationHeader` 使用 `PanelRight` 切换产物区域可见性，该状态仍由 route layout 持有，不另建 panel/session framework。
 - assistant-ui `Thread`、Composer、Markdown、attachment、reasoning、tool fallback 等由官方 registry source 组合；主 Composer 使用官方 `ComposerPrimitive`、`AuiIf` 与 shared surface tokens，采用 `20rem` 理想最小宽度、`48rem` 最大宽度并在对话 viewport 中水平居中，空会话与已有消息使用同一尺寸规则。`MyAssistant.tsx` 中 `MyAssistantProvider` 的官方 runtime 继续管理 draft、send、cancel 与 running state；`MyAssistant` 只渲染 `Thread`。
+- grouped reasoning 固定使用 assistant-ui 官方 [Static ReasoningPanel](https://www.assistant-ui.com/elements/reasoning)：`reasoning-panel.aui.tsx` 从同一条 assistant message 的 `group.indices` 按顺序读取 reasoning parts，标题使用 `unstable_summary ?? "Thinking"`，正文使用原始 `text`。流式时默认展开，用户手动展开/收起后保留选择，未手动操作的面板在流式结束后收起；该 UI presentation 不改变模型的 `reasoning_effort`。
 - `SidebarHeader`、`ConversationHeader`、`ArtifactHeader` 统一使用 `h-12` 标题栏高度；`ConversationHeader` 从 assistant-ui active thread state 读取与历史记录对应的真实标题，并提供 `PanelRight` 产物开关；`ArtifactEmpty` 是本产品 route 专属叶子，产物仍是可审查的 Empty 占位，不宣称已有 preview/data。
 - `TitleBar`（位于 `components/app-title-bar.tsx`）将 ModeToggle 与 `lib/desktop/window.ts` 提供的 Tauri window controls 组合进全局标题栏。
 

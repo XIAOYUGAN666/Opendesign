@@ -930,7 +930,7 @@ After every completion criterion is checked, Phase 6 may start from these locked
 
 Phase 6 may add only the Approval Card and authenticated user response/resume presentation around the existing Ask interrupt contract. It must not reinterpret Full Access as Windows host authority, re-enable MCP/RFEM production execution, weaken generation matching, auto-replay an old action or move approval/grant authority into the browser.
 
-## Phase 5 execution outcome（进行中，2026-09-12）
+## Phase 5 initial execution outcome（当时进行中，2026-09-12）
 
 本节只记录当前实际执行的证据；上面的计划 checkbox 继续表示待验证的要求，不能由此改写为已完成。
 
@@ -996,3 +996,32 @@ Phase 6 may add only the Approval Card and authenticated user response/resume pr
   `pnpm run lint` 最终以 exit 0 完成（约 238 秒）。全量 `pnpm run format:check` 仍只因
   未改动的 `apps/desktop/AGENTS.md` 失败；受影响源码、测试与 checklist 已单独通过
   Prettier，未改写该说明文件。
+
+## Phase 5 Final Closure Audit（2026-09-14）
+
+上面的 checkbox 保留实施计划原貌，不把事后结果伪装成逐项执行日志；本节给出最终判定。
+初次执行记录中的 live、reviewer 与 WebView 缺口已经由紧随其后的实机验收补充关闭。
+
+- Completion Criteria 1–14 由 schema-v1 authority、strict transport snapshot、
+  schema-v2 reservation/correlation、admission-before-transition、busy/recovery
+  fail-closed、exact connect/kill-confirm、legacy-v1 rejection、action-bound permit
+  与 production-composition source/test gates 覆盖。
+- Criteria 15–18 由可取消 Full Access warning、跨 Thread/重启持久风险视觉、严格 ready
+  Send gate 和 transition/recovery disabled state 的 Desktop/Tauri 验收覆盖。
+- Criteria 19 的 deterministic race/crash/migration、真实 offline+online E2B 和真实
+  Tauri WebView 均已通过且记录零 test-owned residue。真实 busy-transition 没有安全的
+  production lease hold hook，因此按计划 Task 13 的明确允许路径保留 deterministic
+  integration evidence；没有为验收加入 production bypass，这不是未关闭缺口。
+- Criteria 20 的当前文档已区分 Phase 5 online generation、Phase 6 approval/resume 与
+  MCP/RFEM/host/installer 边界。Phase 6 后来完成不改变 Phase 5 的 owner 或验收结论。
+
+2026-09-14 又对最终工作树执行完整非 live 回归：Agent Server
+`490 passed, 41 skipped, 1 warning`；disposable-PostgreSQL api-server
+`407 passed, 8 skipped, 2 warnings`；Tauri fmt/Clippy/test/check；Desktop
+typecheck、Jest `71 suites / 276 tests`、lint、static build、standard Playwright
+`27/27`、browser-mode Playwright `15/15` 与 approval compatibility `6/6` 全部通过。
+本轮没有重新创建可计费 E2B；2026-09-12 的 live 与真实 Tauri 证据仍是外部验收事实源。
+
+因此 Phase 5 的全部 completion criteria 已满足，Phase 5 为 **已实现并接通（开发环境）**。
+这不表示 Windows host execution、通用 MCP/RFEM production execution、installer、签名发布
+或生产运维已经由 Phase 5 验证。

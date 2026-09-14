@@ -2,9 +2,9 @@
 
 日期：2026-09-07
 
-最新执行更新：2026-09-09
+最新执行更新：2026-09-14
 
-状态：设计已确认；Phase 0B 于 2026-09-09 完成兼容性闭环并取得 GO，ADR 0003–0008 已接受。Phase 1 已实现独立 API 的 Project、唯一 primary WorkspaceBinding、短期 FolderIntent、Tauri lifecycle 与 native picker boundary，但尚无 Frontend Project UX 或 Thread `project_id` 接通；生产 E2B、snapshot/changeset、全局权限和 Approval Card 仍未实现。
+状态：设计已确认；Phase 0/0B–6 已按本 Spec 的开发环境边界完成。Phase 2 与 Phase 5 的历史未收口记录已由后续真实 Tauri/live evidence 和 2026-09-14 全量 owner-suite 审计关闭。生产 packaging/installer、任意硬杀下的 production-like durable persistence，以及本 Spec 之外的通用 MCP/RFEM production execution 不包含在该结论中。
 
 代码基线：34c6c171。
 
@@ -2425,6 +2425,16 @@ Phase 2 已将本 Spec 中的 Project/Thread UX 与边界约束落到当前实�
 
 真实 Tauri dev 已观察到 Next、API、Agent 按顺序 ready，startup migration 对 `legacy-default` 成功且可读取 migration status；但 native picker secrecy、可见 Project create/link/New/sidebar/relink、直接 forged run 与重启幂等性的 operator WebView 交互结果尚未记录。因此本 Spec 不把 Phase 2 标记为全量 `GO`；Completion Gate 12 保持 `UNVERIFIED`。snapshot、lease、changeset、E2B production access、profile、Approval Card 与真实 model/RFEM 仍属于后续能力或未验证项。
 
+### Phase 2 最终收口（2026-09-14）
+
+上一段保留 2026-09-10 的原始验收结论。其后 [Phase 3 real Tauri checklist](../../../apps/desktop/tests/e2e/project-execution-tauri-checklist.md)
+补齐真实 native picker、linked Project create/select、empty/nonempty preflight 与两次
+Project-bound send。startup migration/rerun idempotency 在完成 one-shot 职责并通过
+owner tests 后已经退役，当前实现已无可供重启实测的 migration process；该子项按验收对象
+退役关闭，而不是倒推为后续真实 Tauri 已观察。结合 2026-09-14 当前全量 owner-suite
+回归，Phase 2 Gates 1–12 均已接受，Phase 2 为开发环境 **GO**。详细证据映射见
+[Phase 2 Final Closure Audit](../plans/2026-09-09-project-frontend-ux-thread-migration-phase-2.md#final-closure-audit2026-09-14)。
+
 ## 29. Phase 3 实施结果（2026-09-11）
 
 Phase 3 已将 Phase 2 接受的 Project/Thread boundary 作为实施前提，并接通有界
@@ -2507,3 +2517,38 @@ Workspace、端口、子进程与 app-private data 均已清理。全量 Desktop
 未改动的 `apps/desktop/AGENTS.md` 失败，受影响文件单独通过 Prettier。Approval Card/user
 resume（Phase 6）、MCP/RFEM production execution、Windows host execution 与 installer 仍不在
 本阶段。
+
+## 32. Phase 6 实施结果（2026-09-14）
+
+Phase 6 已在受控生命周期边界接通严格 Approval Card、deny/once/thread、ordered
+multi-action response、服务端 Thread grant、冻结 offline action identity、sync resume、
+受控 Agent stop/restart 后的 transcript/pending-card hydration、same-generation reconnect
+和 duplicate suppression。真实 Tauri 使用 `%TEMP%` 下唯一 Agent 工作目录运行；其
+`.langgraph_api` 只属于本次验收，未读取、复制、清空或覆盖仓库原有 state。
+
+任意硬杀、断电或 host crash 下最新 checkpoint 的 production guarantee 不属于本阶段
+接受边界；它需要独立的 production-like PostgreSQL-backed Agent persistence/lifecycle
+计划与验收。完整记录见 [Phase 6 execution outcome](../plans/2026-09-12-project-approval-presentation-durable-resume-phase-6.md#phase-6-execution-outcome)。
+
+## 33. Phase 0–6 开发环境最终验收（2026-09-14）
+
+| Phase | 最终判定  | 关闭依据                                                                                  |
+| ----- | --------- | ----------------------------------------------------------------------------------------- |
+| 0/0B  | GO        | 官方 protocol/SDK compatibility gates 全部通过，锁定可工作的依赖线                        |
+| 1     | GO        | Project business vertical slice、PostgreSQL、Tauri lifecycle/native intent 已接通         |
+| 2     | GO        | 后续 real Tauri 补齐 Gate 12；当前 Project/Thread owner suites 全量通过                   |
+| 3     | connected | real offline E2B、bounded Workspace sync/apply、crash classification 与零残留             |
+| 4     | connected | Ask/Auto、review/permit/execution gate、restart authority mirror 与 live reviewer/E2B     |
+| 5     | connected | online E2B generation rotation、kill-confirm、Full Access UI/restart 与零残留             |
+| 6     | complete  | real Tauri approval/resume、Thread grant、受控 restart hydration 与 duplicate suppression |
+
+2026-09-14 最终非 live 回归为：Agent Server `490 passed, 41 skipped, 1 warning`；
+disposable-PostgreSQL api-server `407 passed, 8 skipped, 2 warnings`；Desktop typecheck、
+Jest `71 suites / 276 tests`、lint、static build、standard Playwright `27/27`、browser-mode
+Playwright `15/15`、approval compatibility `6/6`；Tauri fmt、Clippy `-D warnings`、test
+与 check。Phase 3/4/5/6 的外部或真实 Tauri 证据使用各自具名 checklist，不把本轮未重跑的
+billable/live gate 写成新运行。
+
+结论：本 Spec 的 Phase 0–6 在**开发环境范围内全部完成**。该结论不是 production release
+readiness：installer/signing/clean-machine、production operations、任意硬杀 durability 和
+超出本 Spec 的 Provider/RFEM 发布门仍按各自事实源单独验收。

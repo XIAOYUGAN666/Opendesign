@@ -1080,7 +1080,7 @@ Those capabilities require separate scope, evidence and, where ownership changes
 
 ## Phase 6 Execution Outcome
 
-### 2026-09-12 execution record (completed under the accepted controlled-lifecycle boundary)
+### 2026-09-12 execution record with 2026-09-14 controlled-lifecycle closure
 
 - Baseline observed before Phase 6 edits: branch
   `005-desktop-agent-product`, HEAD `d13ea47eead76ba996b4f28fdef2f0f04793f06a`,
@@ -1240,3 +1240,10 @@ tests/settings`: **396 passed**; `uv lock --check` passed. These counts are
   worktree, stage, commit,
   merge or push were used. Concurrent plugin/knowledge/documentation edits are
   user-owned and outside this execution.
+- Fresh closure verification on 2026-09-14 passed: Agent Server full pytest
+  **490 passed, 41 skipped, 1 warning**; Desktop Jest **71 suites / 276 tests**,
+  typecheck, lint and static build; standard Playwright **27/27**, browser-mode
+  Playwright **15/15** and approval compatibility **6/6**; Tauri fmt, Clippy,
+  test and check; documentation fixtures **28/28**, repository documentation,
+  targeted Markdown formatting and `git diff --check`. Test listeners on
+  `3000/8123/2024/9223` were zero after completion.

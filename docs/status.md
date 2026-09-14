@@ -1,6 +1,6 @@
 # 当前状态
 
-最后核实：2026-09-13
+最后核实：2026-09-14
 
 本页只描述当前代码、配置和实际验证结果。目标架构、设计稿、Spec/Plan、deterministic fixture 与一次性 smoke 不能替代当前证据。
 
@@ -48,8 +48,8 @@
 | Knowledge ingestion pipeline            | 已实现并接通   | catalog/local+URL intake、MinerU、normalize/chunk、三 embedding、coverage publication、recovery/deletion       | fake-provider + 真实 PostgreSQL 全管线与 live provider suite 已通过；本机 fake-IP DNS 仍需 test-only CDN resolver           |
 | Knowledge Qdrant index                  | 已实现并接通   | 单一 `knowledge` schema、三 named vectors、tenant indexes/IDF、bounded upsert、verification/scoped delete      | Qdrant 1.19.1 live 合同通过；尚无 Agent-facing retrieval/query 产品路径                                                     |
 | Agent Knowledge retrieval               | 未实现         | 当前没有 api-server retrieval route 或 `knowledge-researcher`                                                  | Agent Server 仍不得直连 Qdrant；Hybrid RAG 与 Neo4j replacement 属后续阶段                                                  |
-| Phase 3 offline Project execution       | 已实现并接通   | cross-service tests、live E2B test、`project-execution.spec.ts`、real Tauri checklist                          | 固定离线、无 host fallback；Phase 5 online generation 不改变 Phase 3 owner，Approval Card 与 MCP/RFEM execution 仍未实现    |
-| Phase 5 Full Access online generation   | 已实现并接通   | Agent transition/recovery tests、live offline+online E2B、permission E2E、Phase 5 real Tauri checklist         | Full Access 仅是在线 E2B 与已注册工具范围；真实 busy UI 未强制，Approval Card、MCP/RFEM 与 Windows host execution 仍缺失    |
+| Phase 3 offline Project execution       | 已实现并接通   | cross-service tests、live E2B test、`project-execution.spec.ts`、real Tauri checklist                          | 固定离线、无 host fallback；Phase 5 online generation 不改变 Phase 3 owner，approval presentation 由 Phase 6 独立拥有       |
+| Phase 5 Full Access online generation   | 已实现并接通   | Agent transition/recovery tests、live offline+online E2B、permission E2E、Phase 5 real Tauri checklist         | Full Access 仅是在线 E2B 与已注册工具范围；真实 busy UI 由 deterministic integration 覆盖，approval presentation 由 Phase 6 提供 |
 
 ## Knowledge ingestion Phase 1 当前边界（部分验收）
 
@@ -175,8 +175,9 @@ deny、normalization、action-bound permit、execution-attempt claim 和 Workspa
 真实 live E2B 与 Tauri WebView 证据已通过；Frontend/Tauri 只显示严格 authority snapshot、
 transition/recovery、warning 和风险视觉，不获得 sandbox id、credential 或 raw path。真实
 busy UI 未强制（验收 harness 没有 production-safe lease hook），由 deterministic integration
-tests 覆盖；Approval Card/user resume、MCP/RFEM production execution、Windows host execution
-与 installer 仍未实现。完整命令和限制见 [测试](development/testing.md) 与 [Phase 5 checklist](../apps/desktop/tests/e2e/permission-profile-phase5-tauri-checklist.md)。
+tests 覆盖；Approval Card/user resume 后续已由 Phase 6 接通且不改变 Phase 5 owner。
+Windows host execution、通用 MCP/RFEM production execution 与 installer 不由 Phase 5
+证明。完整命令和限制见 [测试](development/testing.md) 与 [Phase 5 checklist](../apps/desktop/tests/e2e/permission-profile-phase5-tauri-checklist.md)。
 
 ## 验证限制
 
@@ -218,6 +219,8 @@ Desktop `typecheck`、Jest（26 suites / 102 tests）、focused ESLint、全量 
 2026-09-10 Project UX follow-up fresh evidence：同一 debug Tauri WebView 已通过 MCP 验证各 Project folder 可独立展开/关闭；Project picker 在 `focus-out` 后保持打开、在 outside press 后关闭，且操作区只显示“新建项目”。创建 dialog 显示项目名称与单一 folder selector；真实 Windows folder picker 已打开并按精确窗口 handle 取消，取消后 dialog 恢复可用，未选择 folder intent、未创建 Project。Desktop `typecheck`、全量 Jest（42 suites / 159 tests）和受影响文件的 Prettier 通过；`pnpm run lint` 及受影响文件的 ESLint 均持续无输出且高 CPU，已只中断本轮检查进程，未取得 lint 结论。真实选择 folder、create/relink 持久化、New 和有效 Project send 仍未在本轮写入性 Tauri 验证，因此 Gate 12 仍为部分 `UNVERIFIED`。
 
 2026-09-10 Composer/linked Project follow-up fresh evidence：完成后续 Jest（42 suites / 159 tests）、`pnpm run typecheck` 与受影响文件 Prettier 检查；Tauri MCP bridge 连接 debug OpenDesign 后，accessibility snapshot、DOM 结构和截图确认初始空 Thread 的 `ProjectPreflightBar` 是白色 Composer 下方的独立、低强调承托层，背景无边框、无阴影，非操作性 gate 不再输出可见文字。选择已有 linked Project `新建文件夹` 后，项目栏显示项目名和“本地关联”；对话开始后不再显示该 footer。全量 `pnpm run format:check` 仅因未改动的 `src/AGENTS.md` 报格式问题，受影响文件 Prettier 通过。该结果确认当前 UI 位置和 linked selection 展示，不等于 Gate 12 全量 `GO`；native picker secrecy、完整 create/link/relink 持久化、重启幂等、直接 forged run 和真实 send 仍待验证。
+
+2026-09-14 Phase 0–6 final audit：Phase 2 的上述 point-in-time `UNVERIFIED` 由后续 [Phase 3 real Tauri checklist](../apps/desktop/tests/e2e/project-execution-tauri-checklist.md) 中的真实 native picker、linked create/select、empty/nonempty preflight 和两次 Project-bound send 关闭；已完成并退役的 one-shot startup migration 没有当前进程可供重启实测，因此按 owner tests 与验收对象退役关闭，不倒推为后续实机观察。Phase 5 的 live offline+online E2B、kill-confirm、持久 Full Access 视觉和零残留已在 2026-09-12 实机记录，真实 busy transition 按原计划保留 deterministic integration evidence，不增加 production bypass。当前最终非 live 回归：Agent Server `490 passed, 41 skipped, 1 warning`；disposable-PostgreSQL api-server `407 passed, 8 skipped, 2 warnings`；Desktop typecheck、Jest `71 suites / 276 tests`、lint、static build、standard Playwright `27/27`、browser-mode `15/15`、approval compatibility `6/6`；Tauri fmt/Clippy/test/check。Phase 0/0B–6 因此在原 Spec 的开发环境范围内全部完成；production release readiness、任意硬杀 durability 和 Spec 外能力继续单独判断。
 
 2026-09-06 开发基线验证：Desktop `typecheck`、全量 Jest（22 suites / 87 tests）、`lint`、`format:check` 和 Next static build 通过；production `out/` 不包含 `http://127.0.0.1:2024`。独立 browser-mode Playwright 通过，验证真实 browser lifecycle client 与 deterministic LangGraph fixture 的历史加载、Composer 和流式回复。标准 `pnpm run test:e2e` 的 5 条 Chat/Typography 用例通过；仅 `apps/desktop/public/` 没有用户提供的真实资源这一既有门禁失败。主 Agent Server CORS 真实预检允许 `http://localhost:3000`，并拒绝 `https://example.com` 与 `Origin: null`；Agent Server focused pytest 为 224 通过，完整 pytest 为 240 通过、4 跳过。真实双终端 `dev:browser` smoke 已加载实际历史并显示可用 Composer，真实 `pnpm run tauri dev` smoke 启动 `desktop.exe` 与 Tauri 管理的 Agent Server，`/ok` 返回 200；两次 smoke 停止后无残留监听。真实 model 消息、完整 Tauri WebView 对话、RFEM instance 和 production installer 未在本轮验证。文档检查与最终 `git diff --check` 在本轮收尾时执行。
 

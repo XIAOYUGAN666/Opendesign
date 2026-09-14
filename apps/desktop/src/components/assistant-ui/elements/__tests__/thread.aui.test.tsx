@@ -1,6 +1,13 @@
 import React from "react";
 import { render, screen } from "@testing-library/react";
 
+type MessagePart = {
+  type: string;
+  text?: string;
+  status?: { type: string };
+  indices?: readonly number[];
+};
+
 let mockState = {
   thread: {
     isEmpty: true,
@@ -11,7 +18,15 @@ let mockState = {
     capabilities: { attachments: false },
   },
   threads: { isLoading: false },
+  message: {
+    role: "assistant" as const,
+    composer: { isEditing: false },
+    status: { type: "running" },
+    parts: [] as MessagePart[],
+  },
 };
+
+let mockGroupedPartsMode: "default" | "reasoning" = "default";
 
 function MockAuiIf({
   condition,
@@ -32,6 +47,51 @@ function mockPrimitive(tag: "div" | "button" | "textarea") {
   }: React.PropsWithChildren<Record<string, unknown>>) {
     return React.createElement(tag, props, children);
   };
+}
+
+function mockNull() {
+  return null;
+}
+
+function MockBranchPickerRoot({
+  children,
+  hideWhenSingleBranch,
+  ...props
+}: React.PropsWithChildren<
+  Record<string, unknown> & { hideWhenSingleBranch?: boolean }
+>) {
+  void hideWhenSingleBranch;
+  return React.createElement("div", props, children);
+}
+
+function MockMessages({
+  children,
+}: {
+  children?: (() => React.ReactNode) | React.ReactNode;
+}) {
+  if (mockGroupedPartsMode !== "reasoning") return null;
+  return typeof children === "function" ? <>{children()}</> : null;
+}
+
+function MockGroupedParts({
+  children,
+}: {
+  children: (info: { part: MessagePart; children: React.ReactNode }) => React.ReactNode;
+}) {
+  if (mockGroupedPartsMode !== "reasoning") return null;
+
+  return (
+    <>
+      {children({
+        part: {
+          type: "group-reasoning",
+          status: { type: "running" },
+          indices: [0, 1],
+        },
+        children: null,
+      })}
+    </>
+  );
 }
 
 jest.mock("@/components/assistant-ui/elements/attachment.aui", () => ({
@@ -60,9 +120,23 @@ jest.mock("@/components/assistant-ui/elements/model-selector.aui", () => ({
 jest.mock("@/components/assistant-ui/elements/reasoning.aui", () => ({
   Reasoning: () => null,
   ReasoningContent: () => null,
-  ReasoningRoot: () => null,
+  ReasoningRoot: () => <div data-testid="legacy-reasoning-root" />,
   ReasoningText: () => null,
   ReasoningTrigger: () => null,
+}));
+jest.mock("@/components/assistant-ui/elements/reasoning-panel.aui", () => ({
+  StaticReasoningGroup: ({
+    group,
+  }: {
+    group: { indices: readonly number[]; status: { type: string } };
+  }) => (
+    <section
+      data-testid="static-reasoning-group"
+      data-slot="reasoning-panel"
+      data-status={group.status.type}
+      data-indices={group.indices.join(",")}
+    />
+  ),
 }));
 jest.mock("@/components/assistant-ui/elements/streaming-text.aui", () => ({
   StreamingTextPart: () => null,
@@ -86,10 +160,26 @@ jest.mock("@assistant-ui/react", () => {
   const Button = mockPrimitive("button");
   const Input = mockPrimitive("textarea");
   return {
-    ActionBarMorePrimitive: {},
-    ActionBarPrimitive: {},
+    ActionBarMorePrimitive: {
+      Content: mockNull,
+      Item: mockNull,
+      Root: mockNull,
+      Trigger: mockNull,
+    },
+    ActionBarPrimitive: {
+      Copy: mockNull,
+      ExportMarkdown: mockNull,
+      Reload: mockNull,
+      Root: mockNull,
+    },
     AuiIf: MockAuiIf,
-    BranchPickerPrimitive: { Root: Primitive },
+    BranchPickerPrimitive: {
+      Count: mockNull,
+      Next: mockNull,
+      Number: mockNull,
+      Previous: mockNull,
+      Root: MockBranchPickerRoot,
+    },
     ComposerPrimitive: {
       AddAttachment: Button,
       AttachmentDropzone: Primitive,
@@ -100,16 +190,17 @@ jest.mock("@assistant-ui/react", () => {
       Send: Button,
       StopDictation: Button,
     },
-    ErrorPrimitive: {},
+    ErrorPrimitive: { Message: mockNull, Root: mockNull },
     MessagePrimitive: {
       Content: Primitive,
       Error: Primitive,
+      GroupedParts: MockGroupedParts,
       Parts: Primitive,
       Root: Primitive,
     },
     ThreadPrimitive: {
       Cancel: Button,
-      Messages: () => null,
+      Messages: MockMessages,
       Root: Primitive,
       ScrollToBottom: Button,
       Viewport: Primitive,
@@ -139,6 +230,7 @@ it.each([true, false])("replaces all composer interactions through the generic w
 
 describe("Thread generic composition", () => {
   beforeEach(() => {
+    mockGroupedPartsMode = "default";
     mockState = {
       thread: {
         isEmpty: true,
@@ -149,6 +241,12 @@ describe("Thread generic composition", () => {
         capabilities: { attachments: false },
       },
       threads: { isLoading: false },
+      message: {
+        role: "assistant",
+        composer: { isEditing: false },
+        status: { type: "running" },
+        parts: [],
+      },
     };
   });
 
@@ -254,5 +352,28 @@ describe("Thread generic composition", () => {
       />,
     );
     expect(screen.getByTestId("leading-action")).toBeInTheDocument();
+  });
+
+  test("routes grouped reasoning through the fixed Static panel", () => {
+    mockGroupedPartsMode = "reasoning";
+    mockState = {
+      ...mockState,
+      thread: { ...mockState.thread, isEmpty: false },
+      message: {
+        ...mockState.message,
+        parts: [
+          { type: "reasoning", text: "第一步" },
+          { type: "reasoning", text: "第二步" },
+        ],
+      },
+    };
+
+    render(<Thread autoFocus={false} />);
+
+    const panel = screen.getByTestId("static-reasoning-group");
+    expect(panel).toHaveAttribute("data-slot", "reasoning-panel");
+    expect(panel).toHaveAttribute("data-status", "running");
+    expect(panel).toHaveAttribute("data-indices", "0,1");
+    expect(screen.queryByTestId("legacy-reasoning-root")).not.toBeInTheDocument();
   });
 });

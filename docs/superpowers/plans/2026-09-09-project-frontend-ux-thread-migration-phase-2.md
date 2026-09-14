@@ -1439,3 +1439,39 @@ Any failure in gates 1–10 is `NO-GO` and blocks Phase 3 planning. Gate 11 or 1
 - Real Tauri dev: Next, API child, and Agent child became ready in API-then-Agent order. Agent custom auth loaded; startup migration issued a successful `legacy-default` ensure request and migration status polling returned 200. The visible WebView interactions required by Gate 12 (native picker secrecy/cancel, create/link, New reset, sidebar grouping/archive, unavailable relink, disabled Send, forged run rejection, and restart idempotency) were not observed by the operator during this run.
 
 Gates 1–11 are implemented and covered by the owner suites, with the two unrelated standard E2E failures recorded above. Gate 12 is `UNVERIFIED` pending operator-visible WebView interaction evidence. Phase 2 therefore remains not-full-`GO`; this outcome does not authorize Phase 3 planning and does not claim snapshot/lease/changeset, E2B production access, profile, Approval Card, real model, or RFEM support.
+
+## Final Closure Audit（2026-09-14）
+
+The preceding execution outcome remains the accurate point-in-time record for
+2026-09-10. Gate 12 was subsequently closed by later acceptance runs against the
+same Phase 2 ownership boundary:
+
+- the [Phase 3 real Tauri checklist](../../../apps/desktop/tests/e2e/project-execution-tauri-checklist.md)
+  records a real Windows native picker selecting a marked temporary folder while
+  the WebView retained only the safe linked-Project presentation; the Project was
+  created and selected, the preflight appeared only on the empty Thread, and two
+  real sends completed through the immutable Project/Thread binding;
+- the original startup migration and rerun-idempotency contracts remained covered
+  by the Phase 2 owner suites until the completed one-shot migration runtime was
+  retired. There is no current migration process to exercise on restart, so this
+  subcase is closed as a retired acceptance object rather than being represented
+  as a later real-Tauri observation;
+- current API/Agent authorization tests reject forged Project metadata,
+  reassignment and stale binding, while current Desktop tests retain create/link,
+  cancel, duplicate-root, relink, New-reset, sidebar projection and accessible
+  disabled-Send coverage.
+
+The 2026-09-14 final audit re-ran the current owner suites: Agent Server
+`490 passed, 41 skipped, 1 warning`; disposable-PostgreSQL api-server
+`407 passed, 8 skipped, 2 warnings`; Desktop typecheck, Jest
+`71 suites / 276 tests`, lint, static build, standard Playwright `27/27`,
+browser-mode Playwright `15/15` and approval compatibility `6/6`; Tauri
+fmt, Clippy with warnings denied, test and check. The skips are opt-in external
+or native gates and were not counted as passes.
+
+Therefore Gates 1–12 are accepted and Phase 2 is **GO for the development
+environment boundary**. This closure combines later real Tauri evidence for the
+still-current picker/Project/Thread behavior with explicit retirement of the
+one-shot migration subcase; it does not pretend that the missing interactions
+occurred in the 2026-09-10 run. It does not claim production packaging, installer
+acceptance or any capability owned by a later phase.

@@ -1,6 +1,6 @@
 # Desktop Frontend 工程规范
 
-最后核实：2026-09-12
+最后核实：2026-09-14
 
 本文适用于 `apps/desktop/src/**`。Frontend 使用 Next.js App Router static export，由 Tauri 加载 `out/`；它负责用户意图、页面组合、assistant-ui presentation 与安全的 approval/resume submission，不拥有 model/tool、Agent state 或 process lifecycle。
 
@@ -98,6 +98,8 @@ function RootLayoutShell() {
 `TypingIndicator` 使用同一 assistant-ui runtime 的 `thread.isRunning` 与最新 message parts：仅在 run 已开始且最新 assistant message 还没有 content 时，显示在 Composer 正上方的 viewport footer control slot；首个 content 到达后立即消失，并把该位置还给 `ThreadPrimitive.ScrollToBottom`。它不创建第二份 loading state。
 
 `StreamingTextPart` 直接使用 text part 的 `text` 与 `status`：只在 `status.type === "running"` 时呈现官方 `StreamingText` 的新词着色与 caret；part settle 后恢复现有 `MarkdownText`，保留最终 rich-text 渲染。它不复制 stream state，也不改变 Agent Server contract。
+
+`reasoning-panel.aui.tsx` 是 grouped reasoning 的唯一 runtime adapter，使用 `MessagePrimitive.GroupedParts` 提供的 `group.indices` 与 group status，将 reasoning parts 映射为官方 `ReasoningPanel` 的 `{ title, body }` steps。它只读取当前 assistant-ui runtime 的 message state，不创建第二个 runtime、store 或后端 metadata；Static 面板的 disclosure state 只存在于该面板实例，且不与 Composer 的 `reasoning_effort` 选择混用。
 
 Agent/API Server 的正常启动属于 Tauri application setup 和 Tauri process lifetime。Frontend mount/refresh 只订阅 lifecycle event 并查询当前 snapshot；用户点击失败界面的“重试”时，hook 才经 typed client 调用相应 retry command。`components/app-title-bar.tsx` 只负责标题栏 UI，`lib/desktop/window.ts` 与 `lib/desktop/workspace.ts` 是跨组件复用的 Tauri 能力适配层；组件不得直接导入 Tauri Window API。Frontend 不调用 raw Tauri command、不复制 thread/run/checkpoint、也不监督 process。
 

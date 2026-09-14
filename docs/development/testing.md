@@ -75,7 +75,7 @@ persistence/restart group 为 **4 passed**，最终 Agent Server 全量 pytest �
 
 Desktop 的 `tests/e2e/approval-presentation.spec.ts` 同时进入标准与 browser-mode
 Playwright suite；`pnpm run test:compatibility:approval` 继续验证官方 hooks/wire protocol。
-最近一次完整 Desktop run 为 Jest **71 suites / 275 tests**、标准 Playwright
+最近一次完整 Desktop run 为 Jest **71 suites / 276 tests**、标准 Playwright
 **27 passed**、browser-mode **15 passed**；compatibility suite **6 passed**，production
 build、typecheck 与 lint 通过。
 真实 Tauri 验收已在隔离 debug seam 中执行。启动器正常模式仍固定使用仓库 Agent CWD，
@@ -256,3 +256,14 @@ git diff --check
 - 真实 Tauri dev 已观察到 Next、API child、Agent child 按顺序 ready，且 Agent custom auth 加载。Gate 12 的原生 picker secrecy、可见 create/link/New/sidebar/relink/disabled-Send 操作、直接 forged run 和重启幂等性尚未取得 operator 的可见交互结果，因此标记 `UNVERIFIED`，不宣称 Phase 2 全量 `GO`。
 - 后续 Tauri MCP 可见性复核确认 `ProjectPreflightBar` 只嵌入初始空 Thread 的白色 Composer 下方，作为不带边框和阴影的低强调承托层；对话开始后不再显示该 footer。选择 linked Project `新建文件夹` 后显示“本地关联”，不可操作状态不再输出可见文字，Send 仍通过无障碍说明提供当前执行环境不可发送的原因。linked create 不再要求额外项目名称，managed create 仍要求项目名称。全量 `pnpm run format:check` 仅因未改动的 `src/AGENTS.md` 报格式问题，受影响文件的 Prettier 检查通过。该复核不替代 Gate 12 对 native picker secrecy、完整 create/link/relink 持久化、重启幂等、直接 forged run 和真实 send 的验证。
 - Project Combobox 与一次性 Thread Project 迁移清理复核：Desktop `pnpm run typecheck`、`pnpm run build`、全量 Jest（41 suites / 156 tests）及受影响文件 ESLint/Prettier 通过；全量 ESLint 两分多钟无输出后中断，未取得结论。Agent full 为 `296 passed, 11 skipped`；API full 为 `44 passed, 10 skipped`，PostgreSQL integration 因本轮未提供 shell-only `API_SERVER_TEST_ADMIN_URL` 而跳过；Tauri fmt、Clippy、test（library `24 passed, 1 ignored`，integration targets 通过）与 check 通过。真实浏览器验证弹层等待 3 秒仍展开，滚动区 `clientHeight=144`、`scrollHeight=196`、`overflow-y=auto`，选中第 4 项后仍保持 index 3，Escape 关闭且无页面错误。
+
+## Phase 0–6 final audit（2026-09-14）
+
+- Agent Server：`uv run --frozen python -m pytest -q` 为 `490 passed, 41 skipped, 1 warning`。
+- api-server：`pwsh -NoProfile -File tests/support/run_phase6_database_tests.ps1 -ApiServer` 在唯一 disposable PostgreSQL test container/database 上为 `407 passed, 8 skipped, 2 warnings`；测试资源清理后仅 operator 原有容器继续运行。
+- Tauri：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test` 与 `cargo check` 通过。
+- Desktop：typecheck、Jest `71 suites / 276 tests`、lint、static build、standard Playwright `27/27`、browser-mode Playwright `15/15` 与 approval compatibility `6/6` 通过。
+- Phase 2 Gate 12 使用 2026-09-11 Phase 3 real Tauri checklist 的 native picker、linked Project、preflight 与 real send 证据完成收口；不改写 2026-09-10 当时未观察到这些交互的事实。
+- Phase 5 使用 2026-09-12 live offline+online E2B/reviewer 与 real Tauri checklist 完成外部收口；本轮不重复创建 billable resource。真实 busy transition 因没有 production-safe lease hook，按原计划由 deterministic integration 覆盖且未注入 production bypass。
+
+该审计证明原 Spec Phase 0–6 的开发环境完成状态；它不替代 production packaging/installer、clean-machine、任意硬杀 durability 或各 Provider 的独立发布验收。
