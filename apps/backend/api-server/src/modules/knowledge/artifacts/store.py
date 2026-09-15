@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import mimetypes
 import os
 import shutil
@@ -11,7 +12,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from io import BytesIO
 from pathlib import Path, PurePosixPath
-from typing import Any, BinaryIO
+from typing import Any, BinaryIO, Literal, cast
 from uuid import UUID, uuid4
 
 from src.modules.knowledge.artifacts.manifest import ArtifactManifest, ArtifactRecord
@@ -58,6 +59,15 @@ class ArtifactReference:
     relative_path: PurePosixPath
     size_bytes: int
     sha256: str
+
+
+@dataclass(frozen=True, slots=True)
+class VerifiedVisualAsset:
+    media_type: Literal["image/png", "image/jpeg", "image/webp"]
+    data: bytes
+
+    def __repr__(self) -> str:
+        return f"VerifiedVisualAsset(media_type={self.media_type!r}, data=<redacted>)"
 
 
 class ArtifactStore:
@@ -382,6 +392,73 @@ class ArtifactStore:
             source.close()
             raise
 
+    def read_visual_asset(
+        self,
+        ids: ArtifactIds,
+        relative_path: str,
+        *,
+        expected_manifest_sha256: str,
+        expected_asset_sha256: str,
+        max_bytes: int,
+    ) -> VerifiedVisualAsset:
+        """Bounded manifest-authorized visual read with no path or bytes in errors."""
+
+        if max_bytes < 1:
+            raise ArtifactStoreError("invalid visual byte budget")
+        try:
+            relative = validate_relative_path(relative_path)
+        except ArtifactPathError:
+            raise ArtifactStoreError("invalid visual asset reference") from None
+        version_root = self.version_root(ids)
+        manifest_path = version_root / "manifests" / "artifacts.json"
+        asset_path = version_root.joinpath(*relative.parts)
+        _require_private_regular_file(version_root, manifest_path)
+        _require_private_regular_file(version_root, asset_path)
+        try:
+            with _filesystem_path(manifest_path).open("rb") as source:
+                manifest_bytes = source.read(8_000_001)
+            if (
+                len(manifest_bytes) > 8_000_000
+                or hashlib.sha256(manifest_bytes).hexdigest() != expected_manifest_sha256
+            ):
+                raise ArtifactStoreError("visual manifest integrity failed")
+            payload = json.loads(manifest_bytes)
+            records = payload.get("artifacts") if isinstance(payload, dict) else None
+            if not isinstance(records, list):
+                raise ArtifactStoreError("visual manifest invalid")
+            matches = [
+                item
+                for item in records
+                if isinstance(item, dict) and item.get("relativePath") == str(relative)
+            ]
+            if len(matches) != 1:
+                raise ArtifactStoreError("visual asset is not manifest-authorized")
+            record = matches[0]
+            media_type = record.get("mediaType")
+            if (
+                media_type not in {"image/png", "image/jpeg", "image/webp"}
+                or record.get("sha256") != expected_asset_sha256
+                or not isinstance(record.get("sizeBytes"), int)
+                or not 0 < record["sizeBytes"] <= max_bytes
+            ):
+                raise ArtifactStoreError("visual asset contract invalid")
+            with _filesystem_path(asset_path).open("rb") as source:
+                data = source.read(max_bytes + 1)
+            if (
+                len(data) != record["sizeBytes"]
+                or hashlib.sha256(data).hexdigest() != expected_asset_sha256
+                or _visual_mime(data) != media_type
+            ):
+                raise ArtifactStoreError("visual asset integrity failed")
+            return VerifiedVisualAsset(
+                media_type=cast(Literal["image/png", "image/jpeg", "image/webp"], media_type),
+                data=data,
+            )
+        except ArtifactStoreError:
+            raise
+        except (OSError, ValueError, TypeError):
+            raise ArtifactStoreError("visual asset unavailable") from None
+
     def delete_version_tree(self, ids: ArtifactIds) -> None:
         artifacts_root = (self.root / "artifacts").resolve()
         target = self.version_root(ids).resolve()
@@ -420,3 +497,33 @@ class ArtifactStore:
     def _remove_read_only(function: Callable[..., Any], path: str, _error: BaseException) -> None:
         Path(path).chmod(stat.S_IWRITE)
         function(path)
+
+
+def _require_private_regular_file(version_root: Path, target: Path) -> None:
+    try:
+        current = version_root
+        parts = target.relative_to(version_root).parts
+        for segment in (None, *parts):
+            if segment is not None:
+                current /= segment
+            metadata = _filesystem_path(current).lstat()
+            if stat.S_ISLNK(metadata.st_mode) or getattr(
+                metadata, "st_file_attributes", 0
+            ) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0):
+                raise ArtifactStoreError("visual asset links are forbidden")
+        if not stat.S_ISREG(metadata.st_mode) or target.resolve(
+            strict=True
+        ).parent != target.parent.resolve(strict=True):
+            raise ArtifactStoreError("visual asset is not a regular contained file")
+    except (OSError, ValueError):
+        raise ArtifactStoreError("visual asset unavailable") from None
+
+
+def _visual_mime(data: bytes) -> str | None:
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data.startswith(b"RIFF") and data[8:12] == b"WEBP":
+        return "image/webp"
+    return None

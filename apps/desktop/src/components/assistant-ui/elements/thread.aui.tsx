@@ -49,6 +49,7 @@ import {
   ThreadPrimitive,
   type FileMessagePartComponent,
   type ImageMessagePartComponent,
+  type TextMessagePartComponent,
   type ToolCallMessagePartComponent,
   useAuiState,
 } from "@assistant-ui/react";
@@ -595,7 +596,9 @@ export function AssistantMessageShell({
   );
 }
 
-export const DefaultAssistantMessage: FC = () => {
+export const DefaultAssistantMessage: FC<{
+  Text?: TextMessagePartComponent;
+}> = ({ Text = StreamingTextPart }) => {
   const {
     ToolFallback: ToolFallbackComponent = ToolFallback,
     ToolGroup,
@@ -631,7 +634,7 @@ export const DefaultAssistantMessage: FC = () => {
                 return <StaticReasoningGroup group={part} />;
               }
               case "text":
-                return <StreamingTextPart {...part} />;
+                return <Text {...part} />;
               case "reasoning":
                 return <Reasoning {...part} />;
               case "tool-call":

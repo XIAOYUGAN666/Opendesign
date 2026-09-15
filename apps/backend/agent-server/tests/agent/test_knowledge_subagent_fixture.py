@@ -1,0 +1,75 @@
+from langchain_core.messages import HumanMessage, ToolMessage
+import json
+
+from tests.fixtures.knowledge_subagent_agent import agent
+
+
+async def test_fixture_uses_real_deepagents_task_and_child_namespace() -> None:
+    result = await agent.ainvoke({"messages": [HumanMessage(content="知识库成功", id="user-1")]})
+    assert any(
+        call.get("name") == "task" and call.get("args", {}).get("subagent_type") == "knowledge-researcher"
+        for message in result["messages"] for call in getattr(message, "tool_calls", ())
+    )
+    assert any(isinstance(message, ToolMessage) and message.name == "task" for message in result["messages"])
+    assert "[E1]" in str(result["messages"][-1].content)
+    assert any(item.get("name") == "knowledge_citations" for item in result.get("ui", ()))
+
+
+async def test_fixture_stream_exposes_real_child_namespace_and_search_tool() -> None:
+    updates = [
+        update async for update in agent.astream(
+            {"messages": [HumanMessage(content="知识库成功", id="user-2")]},
+            stream_mode="updates", subgraphs=True,
+        )
+    ]
+    assert any(
+        namespace and namespace[0].startswith("tools:") and "model" in update
+        for namespace, update in updates
+    )
+    assert any("search_knowledge" in str(update) for _, update in updates)
+
+
+async def test_fixture_emits_partial_and_no_evidence_terminal_contracts() -> None:
+    for prompt, expected in (("知识库部分", "partial"), ("知识库无证据", "no_evidence")):
+        result = await agent.ainvoke({"messages": [HumanMessage(content=prompt, id=f"user-{expected}")]})
+        task = next(
+            message for message in result["messages"]
+            if isinstance(message, ToolMessage) and message.name == "task"
+        )
+        assert json.loads(str(task.content))["status"] == expected
+        if expected == "no_evidence":
+            assert result["messages"][-1].content == "知识库中未找到可引用的证据，无法给出可靠结论。"
+        else:
+            assert "合成图片证据缺失" in str(result["messages"][-1].content)
+
+
+async def test_fixture_transport_failure_terminates_with_safe_parent_failure() -> None:
+    result = await agent.ainvoke({"messages": [HumanMessage(content="知识库失败", id="user-failed")]})
+    assert result["messages"][-1].content == "无法验证知识库引用，暂不提供结论。"
+    assert not result.get("ui")
+
+
+async def test_fixture_separate_runs_get_distinct_snapshots_without_changing_prior_result() -> None:
+    first = await agent.ainvoke({"messages": [HumanMessage(content="知识库成功", id="regen-first")]})
+    second = await agent.ainvoke({"messages": [HumanMessage(content="知识库成功", id="regen-second")]})
+    def task_snapshot(result: dict) -> str:
+        task = next(message for message in result["messages"] if isinstance(message, ToolMessage) and message.name == "task")
+        return json.loads(str(task.content))["snapshot_id"]
+    assert task_snapshot(first) != task_snapshot(second)
+    assert first["messages"][-1].content == second["messages"][-1].content
+
+
+async def test_fixture_invented_parent_citation_fails_closed() -> None:
+    result = await agent.ainvoke({"messages": [HumanMessage(content="知识库错误引用", id="invalid-parent")]})
+    assert result["messages"][-1].content == "无法验证知识库引用，暂不提供结论。"
+    assert not result.get("ui")
+
+
+async def test_fixture_twelve_evidence_records_are_all_resolvable() -> None:
+    result = await agent.ainvoke({"messages": [HumanMessage(content="知识库多证据", id="many-evidence")]})
+    task = next(message for message in result["messages"] if isinstance(message, ToolMessage) and message.name == "task")
+    body = json.loads(str(task.content))
+    assert len(body["evidence"]) == 12
+    assert body["cited_evidence_ids"] == [f"E{index}" for index in range(1, 13)]
+    ui = next(item for item in result["ui"] if item["name"] == "knowledge_citations")
+    assert len(ui["props"]["citations"]) == 12

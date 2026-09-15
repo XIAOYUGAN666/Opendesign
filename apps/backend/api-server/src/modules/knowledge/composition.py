@@ -146,15 +146,21 @@ class TextEmbeddingPort(Protocol):
         self, inputs: tuple[TextEmbeddingInput, ...]
     ) -> tuple[DenseEmbedding, ...]: ...
 
+    async def embed_query(self, query: str) -> DenseEmbedding: ...
+
 
 class SparseEmbeddingPort(Protocol):
     async def embed_documents(self, inputs: tuple[str, ...]) -> tuple[SparseEmbedding, ...]: ...
+
+    async def embed_query(self, query: str) -> SparseEmbedding: ...
 
 
 class MultimodalEmbeddingPort(Protocol):
     async def embed_assets(
         self, inputs: tuple[MultimodalEmbeddingInput, ...]
     ) -> tuple[DenseEmbedding, ...]: ...
+
+    async def embed_text_query(self, query: str) -> DenseEmbedding: ...
 
 
 class VectorStorePort(Protocol):

@@ -166,6 +166,82 @@ commit private test output or proprietary documents.
   tested 20-file application cap; all enabled provider, Qdrant and deterministic E2E
   tests passed. This does not repair the machine-wide fake-IP DNS path.
 
+## Phase 2 retrieval qualification (2026-09-15, partial)
+
+The new internal `/api/internal/v1/knowledge/search` code and deterministic
+contract tests are present. The production Agent graph now registers only
+`knowledge-researcher` in ordinary and Project modes; the old Neo4j package and
+dependency are retained physically until the approved atomic cleanup gate.
+The Qdrant checks below are synthetic, isolated compatibility evidence, not an
+ingestion-to-answer or packaged Desktop acceptance claim.
+
+- A disposable, mount-free `qdrant/qdrant:v1.19.1` loopback container passed
+  three-space query embedding compatibility, filtered four-request RRF,
+  five fixed server-owned ablations, provenance, `/healthz`, `/livez`,
+  `/readyz`, `/metrics`, strict-mode unindexed-filter rejection and mismatched
+  schema fail-closed checks. The test-owned collections were absent at cleanup;
+  the container was stopped and auto-removed.
+- A PostgreSQL fixture created and dropped a uniquely named sibling database
+  after an exact-current-version publish/supersede churn test passed. The test
+  admin URL must point to the maintenance `postgres` database, never the
+  application database. For credentialed local probes, disable traceback
+  rendering with `--tb=no --show-capture=no`; a failed preflight otherwise may
+  print a test DSN.
+- The versioned 16-case synthetic gold set, deterministic security/ranking
+  metrics and five-profile selector are checked in under
+  `tests/evaluation/knowledge_retrieval/`. `baseline-v1.json` is explicitly
+  `not_selected`: there is no three-repeat full-corpus, measured-cost, hard-safe
+  quality comparison, and no release floor has been inferred.
+
+### Representative PDF opt-in gate (2026-09-15)
+
+`tests/compatibility/knowledge/test_representative_corpus_live.py` accepts only
+an operator-supplied `KNOWLEDGE_EVAL_PDF` whose SHA-256 equals the versioned
+`gb55001-2021-gold-v1.json` fingerprint. Enable it explicitly with
+`RUN_KNOWLEDGE_CORPUS_LIVE=1`, a disposable PostgreSQL fixture admin URL,
+`QDRANT_URL=http://127.0.0.1:6334` on a dedicated, mount-free Qdrant 1.19.1
+container, and a currently verified public
+`KNOWLEDGE_EVAL_MINERU_CDN_ADDRESS`. The MinerU API HTTP client uses the
+validated local loopback proxy; artifact download pins the official CDN host
+and checks TLS. This test uploads the PDF to MinerU and calls three query
+embedding providers 16 times; review external-processing/cost and never point
+it at the product collection or application database. The test report includes
+only numeric/count/status properties and safe failure categories. Use
+`--tb=short --show-capture=no -o log_cli=false -o junit_family=legacy`; do not
+enable `-s`, `--showlocals` or raw vendor logging.
+
+One fully complete isolated run published 215 points and returned 16/16 safe
+scoped query results. Among 15 PDF-page source anchors, 14 appeared in the
+returned evidence page indexes; p95 query latency was 1881.7 ms. This is
+page-anchor hit, not chunk Recall@K, final answer correctness or a selected
+release profile. An earlier run failed one query with safe
+`embedding_unavailable`, so availability stability also needs repeats. The
+PDF original is never modified; pytest copies/parse artifacts and the
+task-owned Qdrant container must be cleaned up after verification.
+
+The optional `KNOWLEDGE_EVAL_GLULAM_PDF` must match the separately versioned
+`glulam-handbook-2025-gold-v1.json` fingerprint. When present, the same test
+attempts handbook publication into a second base, followed by per-base and
+dual-base selected-scope searches. On the first real two-PDF run, GB 55001
+published, but the handbook reached `terminal_failed:coverage_incomplete`
+before any two-document search. MinerU returned nine `table` regions with
+empty `img_path`, no `table_body`, caption/footnote or asset; one bbox covers
+visually present cells on PDF page 10. Both content-list versions contained the
+empty entry. The product correctly rejects this incomplete corpus instead of
+silently dropping a potentially content-bearing table. The 11 handbook gold
+labels are source-page labels only; no multi-document quality metric is proven.
+
+The Qdrant probes require an explicitly owned local test server and
+`RUN_KNOWLEDGE_RETRIEVAL_QDRANT_LIVE=1`. Real query embedding probes additionally
+require `RUN_KNOWLEDGE_RETRIEVAL_EMBEDDINGS_LIVE=1`, scoped API Server test
+credentials and operator review of provider cost. They never use a product
+collection. The PostgreSQL fixture requires `API_SERVER_TEST_ADMIN_URL` aimed
+at a maintenance database. Do not place credentials or actual URLs in reports.
+
+- [Qdrant monitoring endpoints](https://qdrant.tech/documentation/operations/monitoring/)
+- [Qdrant strict-mode indexed filtering](https://qdrant.tech/documentation/manage-data/indexing/#block-queries-that-filter-on-unindexed-fields)
+- [Qdrant hybrid queries and RRF](https://qdrant.tech/documentation/search/hybrid-queries/)
+
 ## Official references
 
 - [MinerU Precision API](https://mineru.net/doc/docs/)

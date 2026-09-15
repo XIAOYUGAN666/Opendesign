@@ -62,5 +62,5 @@ def test_offline_project_graph_keeps_only_sandbox_compatible_subagents(
     )
 
     assert params["tools"] == []
-    assert params["subagents"] == []
+    assert [child["name"] for child in params["subagents"]] == ["knowledge-researcher"]
     assert create_deep_agent(**params) is not None

@@ -20,6 +20,10 @@ class _FakeOpenAI:
         self.calls.append(values)
         return self.rows[: len(values)]
 
+    async def aembed_query(self, value: str) -> list[float]:
+        self.calls.append([value])
+        return self.rows[0]
+
 
 @pytest.mark.asyncio
 async def test_openai_batches_only_content_and_preserves_order_and_hash() -> None:
@@ -41,3 +45,13 @@ async def test_openai_rejects_wrong_partial_or_nonfinite_vectors(rows: list[list
     client = OpenAITextEmbeddings("secret", dimensions=3, client=_FakeOpenAI(rows))
     with pytest.raises(OpenAIEmbeddingError):
         await client.embed_documents((TextEmbeddingInput.from_content("safe"),))
+
+
+@pytest.mark.asyncio
+async def test_query_uses_same_openai_model_and_exact_dimension() -> None:
+    fake = _FakeOpenAI([[1.0, 2.0, 3.0]])
+    client = OpenAITextEmbeddings("secret", dimensions=3, client=fake)
+    result = await client.embed_query("synthetic bridge")
+    assert fake.calls == [["synthetic bridge"]]
+    assert result.model == "text-embedding-3-small"
+    assert result.values == (1.0, 2.0, 3.0)

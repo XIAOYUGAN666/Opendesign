@@ -74,6 +74,19 @@ class PointKind(StrEnum):
     UNKNOWN = "unknown"
 
 
+class KnowledgeSearchErrorCode(StrEnum):
+    KNOWLEDGE_SCOPE_INVALID = "knowledge_scope_invalid"
+    KNOWLEDGE_SCOPE_EMPTY = "knowledge_scope_empty"
+    SNAPSHOT_UNSTABLE = "snapshot_unstable"
+    EMBEDDING_UNAVAILABLE = "embedding_unavailable"
+    QDRANT_UNAVAILABLE = "qdrant_unavailable"
+    QDRANT_SCHEMA_MISMATCH = "qdrant_schema_mismatch"
+    ARTIFACT_UNAVAILABLE = "artifact_unavailable"
+    INVALID_VISUAL_ASSET = "invalid_visual_asset"
+    REQUEST_TIMEOUT = "request_timeout"
+    INTERNAL_FAILURE = "internal_failure"
+
+
 class KnowledgeErrorCategory(StrEnum):
     UNSUPPORTED_FILE_TYPE = "unsupported_file_type"
     FILE_TOO_LARGE = "file_too_large"

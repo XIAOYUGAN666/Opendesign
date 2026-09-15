@@ -1,3 +1,5 @@
+param([switch]$KnowledgeFixture)
+
 $ErrorActionPreference = "Stop"
 
 $agentProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot "../..")).Path
@@ -13,11 +15,19 @@ Copy-Item `
 Copy-Item `
   -LiteralPath (Join-Path $PSScriptRoot "project_preflight_control_api.py") `
   -Destination $applicationRoot
+if ($KnowledgeFixture) {
+  Copy-Item `
+    -LiteralPath (Join-Path $PSScriptRoot "knowledge_subagent_agent.py") `
+    -Destination $applicationRoot
+}
 
 $config = Get-Content `
   -LiteralPath (Join-Path $PSScriptRoot "project_preflight.langgraph.json") `
   -Raw | ConvertFrom-Json
 $config.dependencies = @($agentProjectRoot)
+if ($KnowledgeFixture) {
+  $config.graphs.agent = "./knowledge_subagent_agent.py:agent"
+}
 $config | ConvertTo-Json -Depth 10 | Set-Content `
   -LiteralPath (Join-Path $applicationRoot "project_preflight.langgraph.json") `
   -Encoding utf8
@@ -74,6 +84,12 @@ try {
     Stop-Process -Id $apiProcess.Id -Force
   }
   if (Test-Path -LiteralPath $runRoot) {
+    $temporaryParent = [System.IO.Path]::GetFullPath([System.IO.Path]::GetTempPath()).TrimEnd('\', '/')
+    $resolvedRunRoot = [System.IO.Path]::GetFullPath($runRoot)
+    if (-not $resolvedRunRoot.StartsWith($temporaryParent + [System.IO.Path]::DirectorySeparatorChar, [System.StringComparison]::OrdinalIgnoreCase) -or
+        -not ([System.IO.Path]::GetFileName($resolvedRunRoot) -match '^opendesign-project-preflight-[0-9a-f]{32}$')) {
+      throw "Refusing to remove an unexpected fixture directory."
+    }
     Remove-Item -LiteralPath $runRoot -Recurse -Force
   }
 }

@@ -11,7 +11,9 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from src.modules.common.exceptions import ApiContractViolation
 from src.modules.knowledge.artifacts.store import ArtifactStore
 from src.modules.knowledge.composition import KnowledgeIntegrations
+from src.modules.knowledge.exceptions import KnowledgeSearchFailure
 from src.modules.knowledge.ingestion.sources.url import UrlSourceRouter
+from src.modules.knowledge.retrieval.coordinator import KnowledgeRetrievalCoordinator
 from src.modules.knowledge.service import KnowledgeEnqueuer, KnowledgeService
 from src.modules.projects.service import ProjectService
 
@@ -61,3 +63,10 @@ def get_knowledge_service(request: Request) -> KnowledgeService:
         ),
         worker=cast(KnowledgeEnqueuer | None, worker),
     )
+
+
+def get_knowledge_retrieval(request: Request) -> KnowledgeRetrievalCoordinator:
+    coordinator = getattr(request.app.state, "knowledge_retrieval", None)
+    if not isinstance(coordinator, KnowledgeRetrievalCoordinator):
+        raise KnowledgeSearchFailure("embedding_unavailable")
+    return coordinator

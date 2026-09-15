@@ -9,6 +9,7 @@ import { useStreamRuntime } from "@assistant-ui/react-langchain";
 import { ApprovalPresentation } from "@/components/chat/approval-presentation";
 import { ProjectToolCallPresentation } from "@/components/chat/tool-call-presentation";
 import { ProjectAssistantMessage } from "@/components/chat/turn-activity-presentation";
+import { KnowledgeCitationsDataUI } from "@/components/chat/knowledge-citation-text";
 import {
   createContext,
   useCallback,
@@ -404,6 +405,7 @@ function ReadyAssistantRuntime({
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
+      <KnowledgeCitationsDataUI />
       <ApplicationPermissionProfileRuntimeProvider>
         <ProjectExecutionRuntimeProvider connection={connection}>
           <MissingThreadTitleBackfill runtime={runtime} />

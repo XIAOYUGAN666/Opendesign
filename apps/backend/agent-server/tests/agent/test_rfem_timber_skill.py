@@ -92,7 +92,7 @@ def test_rfem_timber_skill_contains_required_behavioral_contracts() -> None:
     combined = "\n".join(texts.values()).lower()
 
     required_terms = (
-        "knowledge-graph-researcher",
+        "knowledge-researcher",
         "health_check",
         "get_rfem_application_info",
         "write_rfem_model",
@@ -112,6 +112,8 @@ def test_rfem_timber_skill_contains_required_behavioral_contracts() -> None:
     )
     for term in required_terms:
         assert term in combined
+    assert "knowledge-graph-researcher" not in combined
+    assert "neo4j" not in combined
 
     for standard in (
         "GB 50005-2017",

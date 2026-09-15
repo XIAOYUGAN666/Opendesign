@@ -7,12 +7,6 @@
       "skillPath": "skills/a2ui-renderer/SKILL.md",
       "computedHash": "95e30d7b289ad6cbcd3dcde1eafdf58142d1c497dc537eb8d22bf9810f12a9f1"
     },
-    "agent-browser": {
-      "source": "vercel-labs/agent-browser",
-      "sourceType": "github",
-      "skillPath": "skills/agent-browser/SKILL.md",
-      "computedHash": "80161e6836b3b40f4e83730a290deb40ac14d877d38c97ad5f6d71be37ce74c3"
-    },
     "assistant-ui": {
       "source": "assistant-ui/skills",
       "sourceType": "github",

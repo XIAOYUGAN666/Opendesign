@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import io
 import os
 from pathlib import PurePosixPath
@@ -120,3 +121,90 @@ def test_delete_rechecks_exact_version_tree(tmp_path) -> None:
     store.delete_version_tree(ids)
     assert not store.version_root(ids).exists()
     assert (tmp_path / "knowledge" / "artifacts").is_dir()
+
+
+def test_visual_read_requires_manifest_hash_mime_and_byte_budget(tmp_path) -> None:
+    store = ArtifactStore(tmp_path / "knowledge", max_source_bytes=1024)
+    ids = _ids()
+    pixel = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL/nwAAAABJRU5ErkJggg=="
+    )
+    image = store.write_immutable(ids, PurePosixPath("mineru/visual.png"), ChunkOnly(pixel))
+    manifest = store.write_manifest(ids, (image,))
+    verified = store.read_visual_asset(
+        ids,
+        str(image.relative_path),
+        expected_manifest_sha256=manifest.sha256,
+        expected_asset_sha256=image.sha256,
+        max_bytes=1024,
+    )
+    assert verified.media_type == "image/png"
+    assert verified.data == pixel
+    for kwargs in (
+        {"expected_manifest_sha256": "a" * 64},
+        {"expected_asset_sha256": "b" * 64},
+        {"max_bytes": 1},
+    ):
+        parameters = {
+            "expected_manifest_sha256": manifest.sha256,
+            "expected_asset_sha256": image.sha256,
+            "max_bytes": 1024,
+            **kwargs,
+        }
+        with pytest.raises(ArtifactStoreError):
+            store.read_visual_asset(
+                ids,
+                str(image.relative_path),
+                **parameters,
+            )
+
+
+def test_visual_read_rejects_traversal_and_missing_manifest_entry(tmp_path) -> None:
+    store = ArtifactStore(tmp_path / "knowledge", max_source_bytes=1024)
+    ids = _ids()
+    image = store.write_immutable(
+        ids, PurePosixPath("mineru/visual.png"), ChunkOnly(b"synthetic-png")
+    )
+    manifest = store.write_manifest(ids, ())
+    for path in ("../visual.png", str(image.relative_path)):
+        with pytest.raises(ArtifactStoreError):
+            store.read_visual_asset(
+                ids,
+                path,
+                expected_manifest_sha256=manifest.sha256,
+                expected_asset_sha256=image.sha256,
+                max_bytes=1024,
+            )
+
+
+def test_visual_read_rejects_mime_spoof_and_symlink(tmp_path) -> None:
+    store = ArtifactStore(tmp_path / "knowledge", max_source_bytes=1024)
+    ids = _ids()
+    image = store.write_immutable(
+        ids, PurePosixPath("mineru/spoof.png"), ChunkOnly(b"not-an-image")
+    )
+    manifest = store.write_manifest(ids, (image,))
+    with pytest.raises(ArtifactStoreError, match="integrity"):
+        store.read_visual_asset(
+            ids,
+            str(image.relative_path),
+            expected_manifest_sha256=manifest.sha256,
+            expected_asset_sha256=image.sha256,
+            max_bytes=1024,
+        )
+
+    external = tmp_path / "external.png"
+    external.write_bytes(b"\x89PNG\r\n\x1a\nprivate")
+    link = store.version_root(ids) / "mineru" / "linked.png"
+    try:
+        link.symlink_to(external)
+    except OSError:
+        return
+    with pytest.raises(ArtifactStoreError):
+        store.read_visual_asset(
+            ids,
+            "mineru/linked.png",
+            expected_manifest_sha256=manifest.sha256,
+            expected_asset_sha256=image.sha256,
+            max_bytes=1024,
+        )

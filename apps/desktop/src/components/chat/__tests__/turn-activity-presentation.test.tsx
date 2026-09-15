@@ -5,6 +5,12 @@ jest.mock("@assistant-ui/react", () => ({
 jest.mock("@assistant-ui/react-langchain", () => ({
   useLangChainInterrupts: jest.fn(),
   useLangChainState: jest.fn(),
+  useLangChainSubagents: () => new Map(),
+  useLangChainStream: () => undefined,
+}));
+jest.mock("@langchain/react", () => ({
+  useMessages: () => [],
+  useToolCalls: () => [],
 }));
 jest.mock("@/components/assistant-ui/elements/thread.aui", () => ({
   AssistantMessageShell: () => null,
@@ -23,6 +29,14 @@ jest.mock("@/components/assistant-ui/elements/streaming-text.aui", () => ({
   StreamingTextPart: () => null,
 }));
 jest.mock("@/components/assistant-ui/elements/tool-fallback.aui", () => ({}));
+jest.mock("@/components/chat/knowledge-citation-text-part", () => ({
+  KnowledgeCitationTextPart: () => null,
+}));
+jest.mock("@/components/chat/knowledge-citation-text", () => ({
+  KnowledgeCitationContext: jest
+    .requireActual<typeof import("react")>("react")
+    .createContext(null),
+}));
 
 import { partitionTurnActivityMessage } from "@/components/chat/turn-activity-presentation";
 
@@ -43,6 +57,63 @@ const completed = {
 } as const;
 
 describe("partitionTurnActivityMessage", () => {
+  it("keeps the knowledge child at the task index and answer outside activity", () => {
+    const result = partitionTurnActivityMessage({
+      messageId: "assistant-1",
+      parts: [
+        {
+          type: "tool-call",
+          toolCallId: "task-1",
+          toolName: "task",
+          args: {
+            description: "Question",
+            subagent_type: "knowledge-researcher",
+          },
+          status: { type: "complete" },
+        },
+        { type: "data", name: "turn_activity_boundary", data: completed },
+        { type: "text", text: "grounded answer" },
+      ] as never,
+      state: completed,
+    });
+    expect(result.status).toBe("timeline");
+    if (result.status !== "timeline") return;
+    expect(result.value.segments[0]).toMatchObject({
+      id: "task-1",
+      chip: "知识库研究员",
+      partIndices: [0],
+    });
+    expect(result.value.finalPartIndices).toEqual([2]);
+  });
+  it("keeps an earlier completed timeline after a later user turn replaces current state", () => {
+    const result = partitionTurnActivityMessage({
+      messageId: "assistant-1",
+      parts: [
+        {
+          type: "tool-call",
+          toolCallId: "tool-1",
+          toolName: "write_todos",
+          status: { type: "complete" },
+        },
+        { type: "data", name: "turn_activity_boundary", data: completed },
+        { type: "text", text: "first answer" },
+      ] as never,
+      state: {
+        ...completed,
+        activityId: "activity-2",
+        userMessageId: "user-2",
+        assistantMessageId: "assistant-2",
+        boundaryParentMessageId: "assistant-2",
+        elapsedMs: 9000,
+      },
+    });
+    expect(result.status).toBe("timeline");
+    if (result.status !== "timeline") return;
+    expect(result.value.activity.activityId).toBe("activity-1");
+    expect(result.value.activity.elapsedMs).toBe(5000);
+    expect(result.value.finalPartIndices).toEqual([2]);
+  });
+
   it("partitions process parts before one marker and keeps final answer outside", () => {
     const parts = [
       { type: "reasoning", text: "plan" },

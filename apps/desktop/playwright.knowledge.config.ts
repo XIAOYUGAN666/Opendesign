@@ -1,0 +1,44 @@
+import { defineConfig } from "@playwright/test";
+
+/** Dedicated synthetic Deep Agents graph; existing browser fixtures stay untouched. */
+export default defineConfig({
+  testDir: "./tests/e2e",
+  testMatch: "knowledge-subagent.spec.ts",
+  testIgnore: "compatibility/**",
+  fullyParallel: false,
+  workers: 1,
+  reporter: "list",
+  use: {
+    baseURL: "http://127.0.0.1:3000",
+    channel: "chrome",
+    serviceWorkers: "block",
+    trace: "retain-on-failure",
+  },
+  webServer: [
+    {
+      command:
+        "pwsh -NoProfile -File start_project_preflight_e2e.ps1 -KnowledgeFixture",
+      cwd: "../backend/agent-server/tests/fixtures",
+      url: "http://127.0.0.1:8123/ok",
+      reuseExistingServer: false,
+      env: { ...process.env, LANGSMITH_TRACING: "false" },
+    },
+    {
+      command: "pnpm run dev:e2e",
+      cwd: ".",
+      url: "http://127.0.0.1:3000",
+      reuseExistingServer: false,
+      env: {
+        ...process.env,
+        NEXT_PUBLIC_E2E: "1",
+        NEXT_PUBLIC_BROWSER_DEV: "1",
+        NEXT_PUBLIC_BROWSER_AGENT_SERVER_URL: "http://127.0.0.1:8123",
+        NEXT_PUBLIC_BROWSER_AGENT_SERVER_TOKEN:
+          "browser-development-access-token",
+        NEXT_PUBLIC_BROWSER_API_SERVER_URL: "http://127.0.0.1:8124",
+        NEXT_PUBLIC_BROWSER_API_PUBLIC_TOKEN: "e".repeat(64),
+        TAURI_DEV_HOST: "127.0.0.1",
+      },
+    },
+  ],
+});

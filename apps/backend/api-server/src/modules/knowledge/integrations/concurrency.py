@@ -68,6 +68,10 @@ class ConcurrencyLimitedTextEmbeddings:
         async with self._semaphore:
             return await self.delegate.embed_documents(inputs)
 
+    async def embed_query(self, query: str) -> DenseEmbedding:
+        async with self._semaphore:
+            return await self.delegate.embed_query(query)
+
 
 class ConcurrencyLimitedMultimodalEmbeddings:
     def __init__(self, delegate: MultimodalEmbeddingPort, limit: int) -> None:
@@ -82,3 +86,7 @@ class ConcurrencyLimitedMultimodalEmbeddings:
     ) -> tuple[DenseEmbedding, ...]:
         async with self._semaphore:
             return await self.delegate.embed_assets(inputs)
+
+    async def embed_text_query(self, query: str) -> DenseEmbedding:
+        async with self._semaphore:
+            return await self.delegate.embed_text_query(query)

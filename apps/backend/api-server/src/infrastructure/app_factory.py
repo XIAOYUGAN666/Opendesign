@@ -33,7 +33,8 @@ from src.modules.knowledge.integrations.concurrency import (
 from src.modules.knowledge.integrations.mineru import MinerUClient
 from src.modules.knowledge.integrations.openai_embeddings import FastEmbedBM25, OpenAITextEmbeddings
 from src.modules.knowledge.integrations.openrouter_embeddings import OpenRouterMultimodalEmbeddings
-from src.modules.knowledge.integrations.qdrant import QdrantKnowledgeStore
+from src.modules.knowledge.integrations.qdrant import QdrantIntegrationError, QdrantKnowledgeStore
+from src.modules.knowledge.retrieval.coordinator import KnowledgeRetrievalCoordinator
 from src.modules.knowledge.service import KnowledgeService
 
 
@@ -172,6 +173,30 @@ def create_app(
             active_integrations = await asyncio.to_thread(factory, active_settings, store)
             owns_integrations = True
             app.state.knowledge_integrations = active_integrations
+        if (
+            active_integrations is not None
+            and active_settings.openai_api_key is not None
+            and active_settings.openrouter_api_key is not None
+            and isinstance(active_integrations.vector_store, QdrantKnowledgeStore)
+            and callable(getattr(active_integrations.text_embeddings, "embed_query", None))
+            and callable(getattr(active_integrations.sparse_embeddings, "embed_query", None))
+            and callable(
+                getattr(active_integrations.multimodal_embeddings, "embed_text_query", None)
+            )
+        ):
+            try:
+                await active_integrations.vector_store.verify_search_schema()
+            except QdrantIntegrationError:
+                app.state.knowledge_retrieval = None
+            else:
+                app.state.knowledge_retrieval = KnowledgeRetrievalCoordinator(
+                    session_factory=app.state.session_factory,
+                    text_embeddings=active_integrations.text_embeddings,
+                    sparse_embeddings=active_integrations.sparse_embeddings,
+                    multimodal_embeddings=active_integrations.multimodal_embeddings,
+                    vector_store=active_integrations.vector_store,
+                    artifact_store=store,
+                )
         if active_worker is None and active_integrations is not None and owns_integrations:
             active_worker = compose_knowledge_worker(
                 app.state.session_factory,
@@ -210,6 +235,7 @@ def create_app(
     app.state.api_server_data_dir = resolve_api_server_data_dir(active_settings.api_server_data_dir)
     app.state.knowledge_artifact_root = app.state.api_server_data_dir / "knowledge"
     app.state.knowledge_integrations = active_integrations
+    app.state.knowledge_retrieval = None
     app.state.knowledge_max_source_bytes = active_settings.knowledge_max_source_bytes
     app.state.knowledge_url_source_router_factory = knowledge_url_source_router_factory
     app.state.knowledge_worker = active_worker
@@ -246,6 +272,11 @@ def create_app(
             "capabilities": {
                 "knowledgeCatalog": "ready",
                 "knowledgeIngestion": ingestion,
+                "knowledgeRetrieval": (
+                    "ready"
+                    if isinstance(app.state.knowledge_retrieval, KnowledgeRetrievalCoordinator)
+                    else "configurationRequired"
+                ),
             },
         }
 

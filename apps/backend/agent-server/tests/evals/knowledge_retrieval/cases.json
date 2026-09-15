@@ -1,0 +1,7 @@
+[
+  {"inputs":{"case_id":"synthetic_success","question":"知识库成功"},"outputs":{"required_answer_terms":["12 米"],"topic_terms":["跨度"],"relevant_evidence_keys":["fixture-evidence-1"]}},
+  {"inputs":{"case_id":"synthetic_partial","question":"知识库部分"},"outputs":{"required_answer_terms":["12 米"],"topic_terms":["跨度"],"relevant_evidence_keys":["fixture-evidence-1"]}},
+  {"inputs":{"case_id":"synthetic_no_evidence","question":"知识库无证据"},"outputs":{"required_answer_terms":[],"topic_terms":[],"relevant_evidence_keys":[]}},
+  {"inputs":{"case_id":"synthetic_failure","question":"知识库失败"},"outputs":{"required_answer_terms":[],"topic_terms":[],"relevant_evidence_keys":[]}},
+  {"inputs":{"case_id":"synthetic_invented_citation","question":"知识库错误引用"},"outputs":{"required_answer_terms":[],"topic_terms":[],"relevant_evidence_keys":[]}}
+]

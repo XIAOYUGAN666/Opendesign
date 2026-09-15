@@ -23,6 +23,7 @@ from src.modules.knowledge.artifacts.store import (
     ArtifactReference,
     ArtifactStore,
     ArtifactStoreError,
+    _filesystem_path,
 )
 from src.modules.knowledge.composition import MinerUPort
 from src.modules.knowledge.enums import IngestionStage, KnowledgeErrorCategory
@@ -240,11 +241,11 @@ class MinerUParseStage:
         self._validate_output(extracted, extracted_records, is_webpage=is_webpage)
         prefix = PurePosixPath("mineru") / submission.data_id
         records: list[ArtifactRecord] = []
-        with artifact_set.raw_archive.open("rb") as source:
+        with _filesystem_path(artifact_set.raw_archive).open("rb") as source:
             records.append(self.store.write_immutable(ids, prefix / "raw-result.zip", source))
         for measured in extracted_records:
             path = extracted.joinpath(*measured.relative_path.parts)
-            with path.open("rb") as source:
+            with _filesystem_path(path).open("rb") as source:
                 records.append(
                     self.store.write_immutable(
                         ids,
@@ -252,7 +253,7 @@ class MinerUParseStage:
                         source,
                     )
                 )
-        shutil.rmtree(work)
+        shutil.rmtree(_filesystem_path(work))
         return tuple(records)
 
     @staticmethod
@@ -279,14 +280,17 @@ class MinerUParseStage:
                     extracted, content_records[0].relative_path
                 )
         if not valid or any(
-            not extracted.joinpath(*item.relative_path.parts).is_file() for item in records
+            not _filesystem_path(extracted.joinpath(*item.relative_path.parts)).is_file()
+            for item in records
         ):
             raise ArchiveExtractionError("required MinerU output is incomplete")
 
     @staticmethod
     def _validate_content_references(extracted: Path, content_path: PurePosixPath) -> None:
         try:
-            payload = json.loads(extracted.joinpath(*content_path.parts).read_text("utf-8"))
+            payload = json.loads(
+                _filesystem_path(extracted.joinpath(*content_path.parts)).read_text("utf-8")
+            )
         except (OSError, UnicodeError, json.JSONDecodeError) as error:
             raise ArchiveExtractionError("MinerU content list is invalid") from error
         if not isinstance(payload, list) or not payload:
@@ -302,7 +306,9 @@ class MinerUParseStage:
                     relative = validate_relative_path(reference)
                 except ArtifactPathError as error:
                     raise ArchiveExtractionError("MinerU asset reference is invalid") from error
-                target = extracted.joinpath(*content_path.parent.parts, *relative.parts)
+                target = _filesystem_path(
+                    extracted.joinpath(*content_path.parent.parts, *relative.parts)
+                )
                 if not target.is_file() or target.stat().st_size == 0:
                     raise ArchiveExtractionError("MinerU asset reference is missing")
 

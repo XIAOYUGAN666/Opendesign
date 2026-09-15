@@ -121,6 +121,7 @@ jest.mock("@assistant-ui/react-langchain", () => ({
 }));
 
 jest.mock("@assistant-ui/react", () => ({
+  makeAssistantDataUI: () => () => null,
   AssistantRuntimeProvider: ({ children }: React.PropsWithChildren) => (
     <div data-testid="official-runtime-provider">{children}</div>
   ),

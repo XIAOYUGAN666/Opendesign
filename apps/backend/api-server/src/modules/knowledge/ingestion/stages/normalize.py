@@ -97,6 +97,20 @@ class NormalizedBlock(BaseModel):
     raw_block_sha256: str = Field(min_length=64, max_length=64)
 
 
+def is_empty_source_text(block: NormalizedBlock) -> bool:
+    """Only an actually empty MinerU text item, never an unsupported boundary."""
+    return (
+        block.type == "text"
+        and block.text in (None, "")
+        and not block.asset_refs
+        and not block.captions
+        and not block.footnotes
+        and block.raw_block.get("type") == "text"
+        and block.raw_block.get("text") == ""
+        and set(block.raw_block) <= {"type", "text", "page_idx", "page_index", "bbox", "page_size"}
+    )
+
+
 class SegmentRepresentation(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 

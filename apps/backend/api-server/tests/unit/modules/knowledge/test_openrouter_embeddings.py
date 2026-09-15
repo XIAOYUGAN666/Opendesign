@@ -78,3 +78,34 @@ async def test_openrouter_maps_rate_limit_without_exposing_body() -> None:
     assert failure.value.category == KnowledgeErrorCategory.OPENROUTER_RATE_LIMITED
     assert failure.value.retry_after == 2
     assert "private" not in str(failure.value)
+
+
+@pytest.mark.asyncio
+async def test_text_query_uses_same_multimodal_model_with_nonbatch_text_input() -> None:
+    observed: list[dict[str, object]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        observed.append(body)
+        return httpx.Response(
+            200,
+            json={
+                "data": [{"index": 0, "embedding": [0.1, 0.2, 0.3]}],
+                "model": "google/gemini-embedding-2",
+            },
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+        result = await OpenRouterMultimodalEmbeddings(
+            "secret", dimensions=3, client=http
+        ).embed_text_query("synthetic bridge")
+    assert observed == [
+        {
+            "model": "google/gemini-embedding-2",
+            "dimensions": 3,
+            "encoding_format": "float",
+            "input": "synthetic bridge",
+            "provider": {"require_parameters": True},
+        }
+    ]
+    assert result.values == (0.1, 0.2, 0.3)

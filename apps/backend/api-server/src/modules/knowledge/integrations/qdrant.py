@@ -6,7 +6,7 @@ import math
 import re
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, cast
+from typing import Any, Literal, cast
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -14,6 +14,7 @@ from qdrant_client import models
 
 from src.modules.knowledge.enums import KnowledgeErrorCategory, PointKind, SourceKind
 from src.modules.knowledge.provider_policy import QDRANT_WRITE_POLICY
+from src.modules.knowledge.retrieval.query_embeddings import QueryEmbeddingBundle
 
 _VECTOR_NAMES = frozenset({"text_dense", "text_sparse", "multimodal_dense"})
 _FORBIDDEN_RAW_KEY = re.compile(
@@ -21,12 +22,94 @@ _FORBIDDEN_RAW_KEY = re.compile(
     re.IGNORECASE,
 )
 _ABSOLUTE_WINDOWS_PATH = re.compile(r"^[a-zA-Z]:[\\/]")
+_RETRIEVAL_PAYLOAD_FIELDS = (
+    "knowledge_base_id",
+    "document_id",
+    "version_id",
+    "point_kind",
+    "page_index",
+    "content",
+    "asset_refs",
+    "asset_sha256",
+)
 
 
 class QdrantIntegrationError(RuntimeError):
     def __init__(self, category: KnowledgeErrorCategory) -> None:
         self.category = category
         super().__init__(category.value)
+
+
+class KnowledgeVectorSearch(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    knowledge_base_ids: tuple[UUID, ...]
+    version_ids: tuple[UUID, ...]
+    embeddings: QueryEmbeddingBundle = Field(repr=False)
+    branch_limit: int = Field(ge=2, le=100)
+    final_limit: int = Field(ge=1, le=30)
+    # Internal evaluation-only ablation input. Product requests cannot set it;
+    # the coordinator always uses the default all-three RRF profile.
+    branch_names: tuple[Literal["text_dense", "text_sparse", "multimodal_dense"], ...] = (
+        "text_dense",
+        "text_sparse",
+        "multimodal_dense",
+    )
+
+    @field_validator("branch_names")
+    @classmethod
+    def fixed_ablation_grid(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        allowed = {
+            ("text_dense",),
+            ("text_sparse",),
+            ("multimodal_dense",),
+            ("text_dense", "text_sparse"),
+            ("text_dense", "text_sparse", "multimodal_dense"),
+        }
+        if value not in allowed:
+            raise ValueError("unsupported internal retrieval ablation")
+        return value
+
+
+class KnowledgeCandidate(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    point_id: UUID
+    knowledge_base_id: UUID
+    document_id: UUID
+    version_id: UUID
+    point_kind: PointKind
+    page_index: int | None = Field(default=None, ge=0)
+    content: str | None = Field(default=None, repr=False)
+    asset_refs: tuple[str, ...] = Field(default=(), repr=False)
+    asset_sha256: tuple[str, ...] = Field(default=(), repr=False)
+    retrieval_branches: tuple[Literal["text_dense", "text_sparse", "multimodal_dense"], ...]
+
+
+def _retrieval_filter(
+    knowledge_base_ids: tuple[UUID, ...], version_ids: tuple[UUID, ...]
+) -> models.Filter:
+    if not knowledge_base_ids or not version_ids:
+        raise ValueError("Qdrant retrieval requires explicit base and version scope")
+    return models.Filter(
+        must=[
+            models.FieldCondition(
+                key="knowledge_base_id",
+                match=models.MatchAny(
+                    any=[
+                        str(item)
+                        for item in sorted(set(knowledge_base_ids), key=lambda item: item.hex)
+                    ]
+                ),
+            ),
+            models.FieldCondition(
+                key="version_id",
+                match=models.MatchAny(
+                    any=[str(item) for item in sorted(set(version_ids), key=lambda item: item.hex)]
+                ),
+            ),
+        ]
+    )
 
 
 class SparseVectorValues(BaseModel):
@@ -165,6 +248,134 @@ class QdrantKnowledgeStore:
         self.write_concurrency = write_concurrency
         self._write_semaphore = asyncio.Semaphore(write_concurrency)
         self._schema_ready = False
+
+    async def verify_search_schema(self) -> None:
+        """Read-only retrieval readiness check; never creates a collection or index."""
+
+        try:
+            if not await self.client.collection_exists(self.collection_name):
+                raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_SCHEMA_MISMATCH)
+            info = await self.client.get_collection(self.collection_name)
+            _validate_schema(info)
+            self._schema_ready = True
+        except QdrantIntegrationError:
+            raise
+        except Exception:  # noqa: BLE001 -- Qdrant details stay private.
+            raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_UNAVAILABLE) from None
+
+    async def search(self, request: KnowledgeVectorSearch) -> tuple[KnowledgeCandidate, ...]:
+        """Use Qdrant's top-level RRF order; branch queries supply provenance only."""
+
+        if not request.knowledge_base_ids or not request.version_ids:
+            return ()
+        if not self._schema_ready or request.branch_limit <= request.final_limit:
+            raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_SCHEMA_MISMATCH)
+        exact = _retrieval_filter(request.knowledge_base_ids, request.version_ids)
+        sparse_params = models.SearchParams(idf=models.IdfCorpusParams(corpus=exact))
+        dense_query = list(request.embeddings.text_dense.values)
+        sparse_query = models.SparseVector(
+            indices=list(request.embeddings.text_sparse.indices),
+            values=list(request.embeddings.text_sparse.values),
+        )
+        multimodal_query = list(request.embeddings.multimodal_dense.values)
+        branches = [
+            models.Prefetch(
+                query=dense_query,
+                using="text_dense",
+                filter=exact,
+                limit=request.branch_limit,
+            ),
+            models.Prefetch(
+                query=sparse_query,
+                using="text_sparse",
+                filter=exact,
+                params=sparse_params,
+                limit=request.branch_limit,
+            ),
+            models.Prefetch(
+                query=multimodal_query,
+                using="multimodal_dense",
+                filter=exact,
+                limit=request.branch_limit,
+            ),
+        ]
+        branches = [branch for branch in branches if branch.using in request.branch_names]
+        batch = [
+            models.QueryRequest(
+                prefetch=branches,
+                query=models.RrfQuery(rrf=models.Rrf()),
+                filter=exact,
+                limit=request.final_limit,
+                with_vector=False,
+                with_payload=list(_RETRIEVAL_PAYLOAD_FIELDS),
+            ),
+            *[
+                models.QueryRequest(
+                    query=branch.query,
+                    using=branch.using,
+                    filter=exact,
+                    params=branch.params,
+                    limit=request.branch_limit,
+                    with_vector=False,
+                    with_payload=False,
+                )
+                for branch in branches
+            ],
+        ]
+        try:
+            responses = await self.client.query_batch_points(
+                collection_name=self.collection_name,
+                requests=batch,
+                timeout=45,
+            )
+        except Exception:  # noqa: BLE001 -- Qdrant response details remain private.
+            raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_UNAVAILABLE) from None
+        if len(responses) != len(branches) + 1:
+            raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_SCHEMA_MISMATCH)
+        candidate_ids = [{str(point.id) for point in response.points} for response in responses[1:]]
+        results: list[KnowledgeCandidate] = []
+        seen: set[str] = set()
+        for point in responses[0].points:
+            point_key = str(point.id)
+            if point_key in seen:
+                continue
+            seen.add(point_key)
+            matched = tuple(
+                name
+                for name, branch_ids in zip(request.branch_names, candidate_ids, strict=True)
+                if point_key in branch_ids
+            )
+            if not matched:
+                raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_SCHEMA_MISMATCH)
+            try:
+                payload = point.payload
+                if not isinstance(payload, dict):
+                    raise TypeError("missing retrieval payload")
+                candidate = KnowledgeCandidate.model_validate(
+                    {
+                        "point_id": point.id,
+                        "knowledge_base_id": payload.get("knowledge_base_id"),
+                        "document_id": payload.get("document_id"),
+                        "version_id": payload.get("version_id"),
+                        "point_kind": payload.get("point_kind"),
+                        "page_index": payload.get("page_index"),
+                        "content": payload.get("content"),
+                        "asset_refs": payload.get("asset_refs", ()),
+                        "asset_sha256": payload.get("asset_sha256", ()),
+                        "retrieval_branches": matched,
+                    }
+                )
+                if (
+                    candidate.knowledge_base_id not in request.knowledge_base_ids
+                    or candidate.version_id not in request.version_ids
+                ):
+                    raise ValueError("candidate outside exact frozen scope")
+            except Exception:  # noqa: BLE001 -- malformed payload stays private.
+                raise QdrantIntegrationError(
+                    KnowledgeErrorCategory.QDRANT_SCHEMA_MISMATCH
+                ) from None
+            results.append(candidate)
+        return tuple(results)
 
     async def ensure_schema(self) -> None:
         try:

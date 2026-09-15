@@ -38,6 +38,8 @@ pnpm exec playwright test --config playwright.browser.config.ts tests/e2e/tool-a
 
 fixture Playwright 只证明 part partition、刷新 hydration、单一 approval action owner 与取消展示；真实 Tauri WebView 另验 native composition，Agent checkpoint 另验 server boundary，外部 Provider 另验真实 tool contract/side effect。任一门禁都不能替代 production-like persistence 或 hard-kill durability。字体网络失败也不得被 tool focused suite 掩盖为全量通过。
 
+2026-09-15 的真实 Tauri 工具活动局部验收使用新建的空 managed Project、一个内部 `write_todos` 轮次和一个需 Ask 审批的离线 E2B `execute` 轮次。WebView 折叠/展开、独立审批卡及 `允许一次` 是 UI/提交证据；另从 Agent checkpoint 核对两次 tool call、两次 tool result 与两个 completed UI boundary。历史轮在下一轮后保持 Timeline 的回归由 focused Jest 先 RED 后 GREEN，并在实机重新选择 Thread 后复验。首次审批提交曾得到 422，重开 Thread 后单次重试才成功；这不是“审批始终一次成功”的证据。拒绝路径、完整 loading/live-region 时序、强制杀进程后的最新 checkpoint durability、Provider 和生产发布仍需分别验证。
+
 `apps/desktop/public/` 是可选的用户静态资源目录，不属于当前 Phase 2 E2E 门禁。deterministic fixture 只证明 wiring、stream、cancel、主题和 run cardinality，不证明真实 model、credential、Tauri WebView、Provider、RFEM 或 production installer。
 
 ### Phase 2/3 Project、Thread 与 execution 路径

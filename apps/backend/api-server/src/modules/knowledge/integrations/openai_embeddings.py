@@ -74,6 +74,18 @@ class OpenAITextEmbeddings:
                 raise OpenAIEmbeddingError(_openai_category(error)) from None
         return tuple(output)
 
+    async def embed_query(self, query: str) -> DenseEmbedding:
+        try:
+            vector = await self.client.aembed_query(query)
+            return DenseEmbedding(
+                model=self.model,
+                dimensions=self.dimensions,
+                input_sha256=hashlib.sha256(query.encode("utf-8")).hexdigest(),
+                values=_finite_vector(vector, self.dimensions),
+            )
+        except Exception as error:  # noqa: BLE001 -- no provider body escapes.
+            raise OpenAIEmbeddingError(_openai_category(error)) from None
+
 
 class FastEmbedBM25:
     def __init__(self, *, model: Any | None = None, cache_dir: str | None = None) -> None:
@@ -108,6 +120,30 @@ class FastEmbedBM25:
                 )
             )
         return tuple(output)
+
+    async def embed_query(self, query: str) -> SparseEmbedding:
+        rows = await asyncio.to_thread(lambda: list(self.model.query_embed(query)))
+        if len(rows) != 1:
+            raise ValueError("sparse query must return one vector")
+        row = rows[0]
+        indices = tuple(int(value) for value in row.indices.tolist())
+        values = tuple(float(value) for value in row.values.tolist())
+        if (
+            not indices
+            or len(indices) != len(values)
+            or len(set(indices)) != len(indices)
+            or any(index < 0 for index in indices)
+            or not all(math.isfinite(value) for value in values)
+        ):
+            raise ValueError("invalid sparse query vector")
+        ordered = sorted(zip(indices, values, strict=True))
+        return SparseEmbedding(
+            model=self.model_name,
+            tokenizer_version=self.tokenizer_version,
+            input_sha256=hashlib.sha256(query.encode("utf-8")).hexdigest(),
+            indices=tuple(item[0] for item in ordered),
+            values=tuple(item[1] for item in ordered),
+        )
 
 
 def _finite_vector(value: object, dimensions: int) -> tuple[float, ...]:

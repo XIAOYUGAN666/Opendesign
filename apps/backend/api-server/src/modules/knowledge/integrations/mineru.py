@@ -14,6 +14,7 @@ from uuid import uuid4
 import httpx
 from pydantic import SecretStr
 
+from src.modules.knowledge.artifacts.store import _filesystem_path
 from src.modules.knowledge.enums import KnowledgeErrorCategory
 from src.modules.knowledge.ingestion.sources.url import HttpTransportPort, PublicWebPageSource
 from src.modules.knowledge.provider_policy import ARCHIVE_POLICY
@@ -350,7 +351,7 @@ class MinerUClient:
     def _sdk_submit(self, path: Path, model: str, data_id: str) -> str:
         from mineru import FileParam, MinerU  # type: ignore[import-untyped]
 
-        rendered = str(path)
+        rendered = str(_filesystem_path(path))
         with MinerU(self._token.get_secret_value()) as sdk:
             return cast(
                 str,

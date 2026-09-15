@@ -170,6 +170,14 @@ def update_indexing_coverage(
             )
         )
         if not related:
+            if (
+                "empty_source_text" in entry.warnings
+                and not entry.chunk_ids
+                and not entry.vector_names
+                and not entry.asset_refs
+            ):
+                entries.append(entry.model_copy(update={"coverage_status": "complete"}))
+                continue
             raise ValueError("Qdrant indexing coverage is incomplete")
         entries.append(entry.model_copy(update={"qdrant_point_ids": related}))
     return ledger.model_copy(update={"entries": tuple(entries)})

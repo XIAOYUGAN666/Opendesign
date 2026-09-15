@@ -30,7 +30,7 @@ def assemble_agent_params(
     plugin_catalog = plugin_catalog if plugin_catalog is not None else PluginToolCatalog()
     tools = [] if project_execution else create_tools_param()
     tools = [*tools, *plugin_catalog.tools]
-    subagents = [] if project_execution else create_subagents_param()
+    subagents = create_subagents_param(model_environment=model_environment)
     backend = create_backend_param() if sandbox is None else create_backend_param(sandbox=sandbox)
     params: dict[str, Any] = {
         "model": create_model_param(model_environment=model_environment),

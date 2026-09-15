@@ -6,6 +6,13 @@ import type {
   ToolCallMessagePartComponent,
   ToolCallMessagePartStatus,
 } from "@assistant-ui/react";
+import { useAuiState } from "@assistant-ui/react";
+import {
+  useLangChainInterrupts,
+  useLangChainStream,
+  useLangChainSubagents,
+} from "@assistant-ui/react-langchain";
+import { useMessages, useToolCalls } from "@langchain/react";
 
 import { ToolCall } from "@/components/assistant-ui/elements/tool-call";
 import {
@@ -15,6 +22,13 @@ import {
   ToolFallbackRoot,
 } from "@/components/assistant-ui/elements/tool-fallback.aui";
 import { CollapsibleTrigger } from "@/components/ui/collapsible";
+import { KnowledgeSubagentPresentation } from "@/components/chat/knowledge-subagent-presentation";
+import {
+  parseKnowledgeTaskArgs,
+  parseKnowledgeTaskOutcome,
+} from "@/lib/agent-server/knowledge-research-contract";
+import { findKnowledgeSubagent } from "@/lib/agent-server/knowledge-subagent-discovery";
+import { parseApprovalInterrupt } from "@/lib/agent-server/approval-contract";
 
 type ToolPhase = ToolCallMessagePartStatus["type"];
 
@@ -75,6 +89,106 @@ function ProjectToolStateDisclosure({
   );
 }
 
+function KnowledgeTaskPart({
+  toolCallId,
+  status,
+  stopped,
+  result,
+}: {
+  toolCallId: string;
+  status: ToolCallMessagePartStatus;
+  stopped: boolean;
+  result: unknown;
+}) {
+  const discovered = useLangChainSubagents();
+  const stream = useLangChainStream();
+  const outcome = parseKnowledgeTaskOutcome(result);
+  if (
+    stopped ||
+    (status.type === "incomplete" && status.reason === "cancelled")
+  ) {
+    return (
+      <KnowledgeSubagentPresentation
+        status="stopped"
+        phase="已停止"
+        childSteps={[]}
+      />
+    );
+  }
+  const snapshot = findKnowledgeSubagent(discovered, toolCallId);
+  if (!snapshot || !stream) {
+    const failed = outcome?.status === "failed";
+    return (
+      <KnowledgeSubagentPresentation
+        status={
+          failed ? "error" : status.type === "complete" ? "complete" : "running"
+        }
+        phase={
+          failed
+            ? "检索失败"
+            : status.type === "complete"
+              ? "已完成"
+              : "正在启动"
+        }
+        childSteps={[]}
+      />
+    );
+  }
+  return (
+    <ScopedKnowledgeTaskPart
+      stream={stream}
+      snapshot={snapshot}
+      result={result}
+    />
+  );
+}
+
+function ScopedKnowledgeTaskPart({
+  stream,
+  snapshot,
+  result,
+}: {
+  stream: NonNullable<ReturnType<typeof useLangChainStream>>;
+  snapshot: NonNullable<ReturnType<typeof findKnowledgeSubagent>>;
+  result: unknown;
+}) {
+  const messages = useMessages(stream, snapshot);
+  const calls = useToolCalls(stream, snapshot);
+  const outcome = parseKnowledgeTaskOutcome(result);
+  const knowledgeCalls = calls.filter(
+    (call) => call.name === "search_knowledge",
+  );
+  const phase =
+    snapshot.status === "error" || outcome?.status === "failed"
+      ? "检索失败"
+      : snapshot.status === "complete"
+        ? "已完成"
+        : knowledgeCalls.some((call) => call.status === "running")
+          ? "正在检索知识库"
+          : messages.length > 1
+            ? "正在整理证据"
+            : "正在启动";
+  const elapsed =
+    snapshot.completedAt !== null &&
+    snapshot.completedAt.getTime() >= snapshot.startedAt.getTime()
+      ? `${Math.round((snapshot.completedAt.getTime() - snapshot.startedAt.getTime()) / 1000)} 秒`
+      : undefined;
+  return (
+    <KnowledgeSubagentPresentation
+      status={outcome?.status === "failed" ? "error" : snapshot.status}
+      phase={phase}
+      elapsed={elapsed}
+      childSteps={knowledgeCalls.map((call) =>
+        call.status === "running"
+          ? "search_knowledge 正在检索"
+          : call.status === "error"
+            ? "search_knowledge 检索失败"
+            : "search_knowledge 已返回证据",
+      )}
+    />
+  );
+}
+
 export const ProjectToolCallPresentation: ToolCallMessagePartComponent = ({
   toolCallId,
   toolName,
@@ -85,12 +199,42 @@ export const ProjectToolCallPresentation: ToolCallMessagePartComponent = ({
   isError,
   timing,
 }) => {
-  void toolCallId;
-  void args;
+  const interrupts = useLangChainInterrupts();
+  const isRunning = useAuiState((state) => state.thread.isRunning);
+  const knowledgeTask =
+    toolName === "task" && parseKnowledgeTaskArgs(args) !== null;
+  const matchingApproval = interrupts.some((raw) => {
+    const parsed = parseApprovalInterrupt(raw);
+    return (
+      parsed.status === "valid" &&
+      parsed.interrupt.payload.actions.some(
+        (action) => action.tool_call_id === toolCallId,
+      )
+    );
+  });
   void timing;
   const normal =
     !isError && (status.type === "running" || status.type === "complete");
+  const cancelledKnowledgeTask =
+    !isError && status.type === "incomplete" && status.reason === "cancelled";
+  const unmatchedPendingKnowledgeTask =
+    !isError &&
+    knowledgeTask &&
+    status.type === "requires-action" &&
+    !matchingApproval;
   const [open, setOpen] = useState(status.type === "running");
+  if (
+    knowledgeTask &&
+    (normal || cancelledKnowledgeTask || unmatchedPendingKnowledgeTask)
+  )
+    return (
+      <KnowledgeTaskPart
+        toolCallId={toolCallId}
+        status={status}
+        stopped={unmatchedPendingKnowledgeTask && !isRunning}
+        result={result}
+      />
+    );
   if (normal) {
     return (
       <ToolCall

@@ -115,6 +115,7 @@ def test_empty_qdrant_key_normalizes_and_catalog_starts_without_cloud_keys(tmp_p
         "capabilities": {
             "knowledgeCatalog": "ready",
             "knowledgeIngestion": "configurationRequired",
+            "knowledgeRetrieval": "configurationRequired",
         },
     }
     assert all("token" not in key.lower() for key in body)

@@ -1,0 +1,340 @@
+"""Pinned transport characterization before enabling private visual delivery."""
+
+from deepagents import create_deep_agent
+import base64
+import asyncio
+from uuid import UUID
+from types import SimpleNamespace
+import time
+from langchain_core.messages import HumanMessage
+from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.runnables import RunnableLambda
+from langchain_core.callbacks import BaseCallbackHandler
+import pytest
+
+from app.agent.params.middleware.knowledge_citations.middleware import KnowledgeCitationsMiddleware
+from app.agent.params.middleware.turn_activity.middleware import TurnActivityMiddleware
+from tests.fixtures.knowledge_subagent_agent import (
+    DeterministicParentModel,
+    child,
+)
+from app.agent.params.subagents.knowledge_researcher.scope import KnowledgeResearchContext
+from app.agent.params.subagents.knowledge_researcher.schemas import KnowledgeSearchResponse, SafeEvidence
+from app.agent.params.subagents.knowledge_researcher.tools import create_search_knowledge_tool
+from app.agent.params.subagents.knowledge_researcher.middleware import KnowledgeDeadlineMiddleware
+from app.agent.params.subagents.knowledge_researcher.middleware import create_knowledge_middleware
+from app.agent.params.subagents.knowledge_researcher.schemas import VisualPart
+from app.agent.params.subagents.knowledge_researcher.registry import KnowledgeToolArtifact
+from langchain.tools import ToolRuntime
+from langsmith.run_helpers import get_tracing_context
+from app.agent.params.subagents.knowledge_researcher.visuals import private_visual_invocation
+from langchain.agents import create_agent
+from langchain.agents.structured_output import ToolStrategy
+from langchain.agents.middleware.types import ModelResponse
+from app.agent.params.subagents.knowledge_researcher.schemas import KnowledgeResearchResult
+from tests.fixtures.knowledge_subagent_agent import DeterministicChildModel
+from langgraph.checkpoint.memory import InMemorySaver
+
+
+@pytest.mark.asyncio
+async def test_visual_bytes_exist_only_in_the_activated_invocation_cache() -> None:
+    png = b"\x89PNG\r\n\x1a\nPRIVATE_VISUAL_SENTINEL"
+    encoded = base64.b64encode(png).decode("ascii")
+
+    class VisualClient:
+        async def search(self, **_kwargs):
+            return KnowledgeSearchResponse.model_validate({
+                "status": "success", "snapshotId": "a" * 64,
+                "resolvedKnowledgeBaseIds": [str(UUID(int=1))],
+                "evidence": [{
+                    "evidenceKey": "visual-key", "knowledgeBaseId": str(UUID(int=1)),
+                    "knowledgeBaseName": "synthetic", "documentId": str(UUID(int=2)),
+                    "documentName": "synthetic.png", "versionId": str(UUID(int=3)),
+                    "pointId": str(UUID(int=4)), "pointKind": "image", "excerpt": "caption",
+                    "hasVisual": True, "mimeType": "image/png",
+                }],
+                "visualParts": [{"evidenceKey": "visual-key", "mimeType": "image/png", "dataBase64": encoded}],
+                "limitations": [],
+                "diagnostics": {"candidateCount": 1, "returnedCount": 1, "snapshotAttemptCount": 1},
+            })
+
+    tool, cache = create_search_knowledge_tool(
+        client=VisualClient(), context=KnowledgeResearchContext()
+    )
+    token = cache.activate()
+    try:
+        runtime = ToolRuntime(
+            state={"messages": []}, context=None, config={}, stream_writer=lambda _: None,
+            tool_call_id="visual-call", store=None,
+        )
+        message = await tool.ainvoke({
+            "name": "search_knowledge", "args": {"query": "figure", "runtime": runtime},
+            "id": "visual-call", "type": "tool_call",
+        })
+        assert encoded not in str(message)
+        assert cache.peek("visual-call")[0].data_base64 == encoded
+        assert encoded not in repr(cache)
+    finally:
+        cache.deactivate(token)
+
+
+@pytest.mark.asyncio
+async def test_actual_child_model_sees_image_once_but_returned_state_stays_text_only() -> None:
+    encoded = base64.b64encode(b"\x89PNG\r\n\x1a\nPRIVATE_GRAPH_VISUAL").decode("ascii")
+
+    class VisualClient:
+        async def search(self, **_kwargs):
+            return KnowledgeSearchResponse.model_validate({
+                "status": "success", "snapshotId": "a" * 64,
+                "resolvedKnowledgeBaseIds": [str(UUID(int=1))],
+                "evidence": [{
+                    "evidenceKey": "visual-key", "knowledgeBaseId": str(UUID(int=1)),
+                    "knowledgeBaseName": "synthetic", "documentId": str(UUID(int=2)),
+                    "documentName": "synthetic.png", "versionId": str(UUID(int=3)),
+                    "pointId": str(UUID(int=4)), "pointKind": "image", "excerpt": "caption",
+                    "hasVisual": True, "mimeType": "image/png",
+                }],
+                "visualParts": [{"evidenceKey": "visual-key", "mimeType": "image/png", "dataBase64": encoded}],
+                "limitations": [],
+                "diagnostics": {"candidateCount": 1, "returnedCount": 1, "snapshotAttemptCount": 1},
+            })
+
+    seen_images: list[str] = []
+
+    class SpyModel(DeterministicChildModel):
+        def _generate(self, messages, stop=None, run_manager=None, **kwargs):
+            for message in messages:
+                if isinstance(message, HumanMessage) and isinstance(message.content, list):
+                    seen_images.append(str(message.content))
+            response = super()._generate(messages, stop=stop, run_manager=run_manager, **kwargs)
+            tool_calls = response.generations[0].message.tool_calls
+            if seen_images and tool_calls and tool_calls[0]["name"] == "KnowledgeResearchResult":
+                tool_calls[0]["args"]["answer"] = "合成图片的标记已被看见 [E1]。"
+            return response
+
+    tool, cache = create_search_knowledge_tool(
+        client=VisualClient(), context=KnowledgeResearchContext()
+    )
+    saver = InMemorySaver()
+    child_graph = create_agent(
+        model=SpyModel(), tools=[tool], middleware=create_knowledge_middleware(cache),
+        response_format=ToolStrategy(KnowledgeResearchResult),
+        checkpointer=saver,
+    )
+    wrapper = private_visual_invocation(child_graph, cache)
+    spans: list[str] = []
+
+    class SpanCapture(BaseCallbackHandler):
+        def on_chat_model_start(self, serialized, messages, **kwargs):
+            spans.append(str(messages))
+
+        def on_chain_end(self, outputs, **kwargs):
+            spans.append(str(outputs))
+
+    result = await wrapper.ainvoke(
+        {"messages": [HumanMessage(content="图中的跨度？")]},
+        config={"callbacks": [SpanCapture()], "configurable": {"thread_id": "visual-child-test"}},
+    )
+    assert len(seen_images) == 1
+    assert encoded in seen_images[0]
+    assert result["structured_response"].status == "success"
+    assert "图片" in result["structured_response"].answer
+    assert encoded not in str(result)
+    assert encoded not in "\n".join(spans)
+    checkpoint = saver.get_tuple({"configurable": {"thread_id": "visual-child-test"}})
+    assert checkpoint is not None
+    assert encoded not in str(checkpoint.checkpoint)
+    assert encoded not in str(saver.storage)
+    assert not cache._by_tool_call
+    parent = create_deep_agent(
+        model=DeterministicParentModel(),
+        subagents=[{
+            "name": "knowledge-researcher", "description": "synthetic visual child",
+            "runnable": wrapper,
+        }],
+        middleware=[TurnActivityMiddleware(), KnowledgeCitationsMiddleware()],
+    )
+    updates = [
+        item async for item in parent.astream(
+            {"messages": [HumanMessage(content="知识库成功", id="visual-parent")]},
+            stream_mode="updates", subgraphs=True,
+            config={"callbacks": [SpanCapture()], "configurable": {"thread_id": "visual-parent-test"}},
+        )
+    ]
+    assert len(seen_images) == 2
+    assert encoded not in str(updates)
+    assert encoded not in "\n".join(spans)
+    assert any(ns and ns[0].startswith("tools:") and "model" in update for ns, update in updates)
+
+
+@pytest.mark.asyncio
+async def test_cancellation_clears_private_visual_session_immediately() -> None:
+    _, cache = create_search_knowledge_tool(client=object(), context=KnowledgeResearchContext())
+    part = VisualPart(
+        evidence_key="visual-key", mime_type="image/png",
+        data_base64=base64.b64encode(b"\x89PNG\r\n\x1a\nPRIVATE_CANCEL").decode("ascii"),
+    )
+    started = asyncio.Event()
+    sessions = []
+
+    async def sleep_forever(_state, config):
+        del config
+        cache.put("cancel-call", (part,))
+        sessions.append(cache._current.get())
+        started.set()
+        await asyncio.sleep(60)
+
+    wrapper = private_visual_invocation(
+        RunnableLambda(lambda state, config: state, afunc=sleep_forever), cache
+    )
+    running = asyncio.create_task(wrapper.ainvoke({"messages": []}))
+    await asyncio.sleep(0.1)
+    if running.done():
+        raise running.exception()
+    await asyncio.wait_for(started.wait(), 3)
+    running.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await running
+    assert sessions[0] is not None and not sessions[0].by_tool_call
+    assert not cache._by_tool_call
+
+
+@pytest.mark.asyncio
+async def test_next_model_request_gets_private_image_copy_without_checkpoint_mutation() -> None:
+    _, cache = create_search_knowledge_tool(
+        client=object(), context=KnowledgeResearchContext()
+    )
+    encoded = base64.b64encode(b"\x89PNG\r\n\x1a\nPRIVATE_NEXT_MODEL").decode("ascii")
+    part = VisualPart(evidence_key="visual-key", mime_type="image/png", data_base64=encoded)
+    token = cache.activate()
+    cache.put("visual-call", (part,))
+    evidence = SafeEvidence(
+        evidence_key="visual-key", knowledge_base_id=UUID(int=1), knowledge_base_name="synthetic",
+        document_id=UUID(int=2), document_name="synthetic.png", version_id=UUID(int=3),
+        point_id=UUID(int=4), point_kind="image", excerpt="caption",
+        has_visual=True, mime_type="image/png",
+    )
+    original = [HumanMessage(content="question"), ToolMessage(
+        content="[E1] safe caption", name="search_knowledge", tool_call_id="visual-call",
+        artifact=KnowledgeToolArtifact(snapshot_id="a" * 64, evidence=(evidence,)).model_dump(mode="json"),
+    )]
+
+    def override(**kwargs):
+        return SimpleNamespace(messages=kwargs["messages"])
+
+    request = SimpleNamespace(
+        state={"knowledge_deadline": time.monotonic() + 180},
+        messages=original, override=override,
+    )
+    seen = []
+
+    async def handler(copy):
+        seen.append((copy.messages, get_tracing_context().get("enabled")))
+        return AIMessage(content="safe")
+
+    try:
+        await KnowledgeDeadlineMiddleware(cache).awrap_model_call(request, handler)
+        assert len(seen) == 1
+        assert seen[0][1] is False
+        assert len(original) == 2 and encoded not in str(original)
+        assert encoded in str(seen[0][0][0].content)
+        assert isinstance(seen[0][0][-1], ToolMessage)
+        assert not cache.peek("visual-call")
+        assert cache.consumed_keys == frozenset({"visual-key"})
+    finally:
+        cache.deactivate(token)
+
+
+@pytest.mark.asyncio
+async def test_model_exception_and_cancellation_clear_queued_images(caplog) -> None:
+    _, cache = create_search_knowledge_tool(client=object(), context=KnowledgeResearchContext())
+    part = VisualPart(
+        evidence_key="key1", mime_type="image/png",
+        data_base64=base64.b64encode(b"\x89PNG\r\n\x1a\nPRIVATE_FAILURE").decode("ascii"),
+    )
+    evidence = SafeEvidence(
+        evidence_key="key1", knowledge_base_id=UUID(int=1), knowledge_base_name="KB",
+        document_id=UUID(int=2), document_name="Doc", version_id=UUID(int=3),
+        point_id=UUID(int=4), point_kind="image", excerpt="caption",
+        has_visual=True, mime_type="image/png",
+    )
+    messages = [HumanMessage(content="question"), ToolMessage(
+        content="safe", name="search_knowledge", tool_call_id="visual-fail",
+        artifact=KnowledgeToolArtifact(snapshot_id="a" * 64, evidence=(evidence,)).model_dump(mode="json"),
+    )]
+    request = SimpleNamespace(
+        state={"knowledge_deadline": time.monotonic() + 180}, messages=messages,
+        override=lambda **kwargs: SimpleNamespace(messages=kwargs["messages"]),
+    )
+
+    async def fail(_request):
+        raise ValueError("PRIVATE_FAILURE")
+
+    async def cancel(_request):
+        raise asyncio.CancelledError()
+
+    for handler, cancelled in ((fail, False), (cancel, True)):
+        token = cache.activate()
+        try:
+            cache.put("visual-fail", (part,))
+            if cancelled:
+                with pytest.raises(asyncio.CancelledError):
+                    await KnowledgeDeadlineMiddleware(cache).awrap_model_call(request, handler)
+            else:
+                response = await KnowledgeDeadlineMiddleware(cache).awrap_model_call(request, handler)
+                assert "PRIVATE_FAILURE" not in str(response.content)
+            assert not cache.peek("visual-fail")
+            assert not cache.consumed_keys
+        finally:
+            cache.deactivate(token)
+    assert "PRIVATE_FAILURE" not in caplog.text
+    assert "model_contract_error" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_child_model_response_drops_reasoning_and_encrypted_blocks_before_state() -> None:
+    middleware = KnowledgeDeadlineMiddleware()
+    request = SimpleNamespace(
+        state={"knowledge_deadline": time.monotonic() + 180},
+        messages=[HumanMessage(content="question")],
+    )
+
+    async def handler(_request):
+        return ModelResponse(result=[AIMessage(
+            content=[
+                {"type": "reasoning", "encrypted_content": "PRIVATE_REASONING_BYTES"},
+                {"type": "text", "text": "safe answer [E1]"},
+            ],
+            additional_kwargs={"reasoning": "PRIVATE_REASONING_BYTES"},
+        )])
+
+    response = await middleware.awrap_model_call(request, handler)
+    assert isinstance(response, ModelResponse)
+    assert response.result[0].content == "safe answer [E1]"
+    assert "PRIVATE_REASONING_BYTES" not in str(response)
+
+
+@pytest.mark.asyncio
+async def test_invocation_wrapper_preserves_child_namespace_and_task_contract() -> None:
+    graph = child["runnable"]
+
+    def invoke(state, config):
+        return graph.invoke(state, config)
+
+    async def ainvoke(state, config):
+        return await graph.ainvoke(state, config)
+
+    wrapper = RunnableLambda(invoke, afunc=ainvoke, name="knowledge-private-invocation")
+    parent = create_deep_agent(
+        model=DeterministicParentModel(),
+        subagents=[{**child, "runnable": wrapper}],
+        middleware=[TurnActivityMiddleware(), KnowledgeCitationsMiddleware()],
+    )
+    updates = [
+        item async for item in parent.astream(
+            {"messages": [HumanMessage(content="知识库成功", id="visual-wrapper-1")]},
+            stream_mode="updates", subgraphs=True,
+        )
+    ]
+    assert any(ns and ns[0].startswith("tools:") and "model" in update for ns, update in updates)
+    assert any("search_knowledge" in str(update) for _, update in updates)

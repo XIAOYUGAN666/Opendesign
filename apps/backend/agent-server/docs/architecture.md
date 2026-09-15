@@ -91,7 +91,7 @@ Phase 2 的 immutable metadata 与 authorization 继续作为 Phase 3 的 run pr
 
 `app/agent/composition.py` 与 `app/agent/params/backend/factory.py` 只在官方 graph factory 的 `threads.create_run` execution context 为 Project-bound run 解析 `RunnableConfig`/`ServerRuntime.store`，获取单写 lease、immutable snapshot，并创建新的 E2B generation。schema、graph、assistant、thread/state read 或 update 不创建 lease/sandbox；production 没有 LocalShell、自定义 sandbox 或 host-filesystem fallback。
 
-每个 sandbox 使用官方 `AsyncSandbox` 与 `AsyncE2BSandbox`，固定 `secure=true`、`allow_internet_access=false`、1,800 秒且不注入环境变量。`WorkspaceSynchronizer` 只在 `/workspace` 按受限相对路径与逐项 bytes/hash 同步，Agent 永远不接收 canonical Windows root。Project graph 禁用 web search 和 knowledge-graph subagent；受管插件通过单独的认证 MCP 连接和审批 gate 装配，model 与 API/E2B/MCP/Provider secrets 均不进入 sandbox。
+每个 sandbox 使用官方 `AsyncSandbox` 与 `AsyncE2BSandbox`，固定 `secure=true`、`allow_internet_access=false`、1,800 秒且不注入环境变量。`WorkspaceSynchronizer` 只在 `/workspace` 按受限相对路径与逐项 bytes/hash 同步，Agent 永远不接收 canonical Windows root。Project graph 禁用 web search，保留同一个只读 `knowledge-researcher`；受管插件通过单独的认证 MCP 连接和审批 gate 装配，model 与 API/E2B/MCP/Provider secrets 均不进入 sandbox。
 
 `ProjectSandboxSession` 负责 snapshot seed、heartbeat、result manifest、ChangeSet staging/apply 与 exact generation eager cleanup。正常完成、abort、cancel、异常和 conflict staging 后都 kill；API conflict 保持可导出/放弃且零本机覆盖。generation mapping 使用官方 Store namespace 和 CAS。`app/control_api/` 以 UI principal 提供安全 readiness/recovery/export contract，以独立 runtime principal 提供固定 startup reconcile；reconcile 只分类/清理可证明的 state，不自动 resume、apply 或 replay。只有用户显式 recovery action 才能连接原 generation 或处理 unresolved result。
 
@@ -113,7 +113,9 @@ Desktop 通过现有 LangChain Runtime 的 `useLangChainState("todos")` 读取�
 
 ## 参数与扩展边界
 
-skills 和 memories 是只读 instruction resources，不是 Python callable tools；filesystem backend 禁止 Agent 修改其挂载内容。knowledge-graph-researcher 是边界明确的只读 subagent，注册不代表 Neo4j live service 或 credential 已可用。新增能力应继续使用官方 LangChain/LangGraph/Deep Agents/`langchain.mcp.MCPAdapter` extension point，避免 custom workflow router 或 shared backend project。
+skills 和 memories 是只读 instruction resources，不是 Python callable tools；filesystem backend 禁止 Agent 修改其挂载内容。当前 parent registry 只装配只读 `knowledge-researcher`；旧 Neo4j package 与 dependency 暂时保留在工作树中等待原子清理，不可作为运行时回退。新增能力应继续使用官方 LangChain/LangGraph/Deep Agents/`langchain.mcp.MCPAdapter` extension point，避免 custom workflow router 或 shared backend project。
+
+`knowledge-researcher` 的独立构造已置于 `params/subagents/knowledge_researcher/`：固定 Luna model、LangChain `create_agent` runnable、一个仅向 model 暴露 `query` 的 search tool、server 注入的全局知识库 scope、180 秒期限和 child-local evidence/result validator。它只通过已认证 internal API 读取检索证据，不接收 Qdrant credential、collection 管理权或 artifact locator。视觉证据只在当前 child model call 的私有临时 message 中传递，不进入 tool/checkpoint/trace 的持久 payload；parent 使用真实 task result 的 evidence ID 校验引用并输出受限 citation UI data。Responses API 最终 text block 使用 LangChain message text 投影做引用校验，同一有效 ID 的多次正文引用只生成一张证据卡，未知或跨 snapshot ID 仍 fail closed。普通和 Project parent 已只注册此 child，真实 Luna 合成视觉及合成 parent→child fixture 已通过；真实 Phase 1 corpus 检索质量与 Desktop 原生端到端验收仍是闭环发布门槛，旧 package/dependency 尚未清理。
 
 ## 验证
 

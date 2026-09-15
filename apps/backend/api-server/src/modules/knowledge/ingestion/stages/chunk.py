@@ -17,7 +17,11 @@ from src.modules.knowledge.ingestion.stages.coverage import (
     CoverageLedger,
     coverage_json,
 )
-from src.modules.knowledge.ingestion.stages.normalize import NormalizedBlock, TextFormat
+from src.modules.knowledge.ingestion.stages.normalize import (
+    NormalizedBlock,
+    TextFormat,
+    is_empty_source_text,
+)
 
 _MARKDOWN_HEADERS = [("#" * level, f"Header {level}") for level in range(1, 7)]
 _ATOMIC_TYPES = {
@@ -114,6 +118,8 @@ class KnowledgeChunker:
 
     def _block_pieces(self, block: NormalizedBlock) -> tuple[_Piece, ...]:
         if block.text is None or not block.text.strip():
+            if is_empty_source_text(block):
+                return ()
             if block.asset_refs and block.type in _VISUAL_TYPES:
                 return ()
             raise ChunkingError("normalized textual boundary has no searchable content")
@@ -351,7 +357,12 @@ def update_chunk_coverage(
         )
         if visual_pending and "visual_point_pending" not in warnings:
             warnings.append("visual_point_pending")
-        if not related and not visual_pending:
+        empty_source_text = bool(related_blocks) and all(
+            is_empty_source_text(block) for block in related_blocks
+        )
+        if empty_source_text and "empty_source_text" not in warnings:
+            warnings.append("empty_source_text")
+        if not related and not visual_pending and not empty_source_text:
             raise ChunkingError("coverage contains an unchunked searchable boundary")
         entries.append(entry.model_copy(update={"chunk_ids": related, "warnings": tuple(warnings)}))
     return ledger.model_copy(update={"entries": tuple(entries)})

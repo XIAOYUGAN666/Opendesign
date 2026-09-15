@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { WrenchIcon } from "lucide-react";
+import { BookOpenIcon, WrenchIcon } from "lucide-react";
 import {
   MessagePrimitive,
   useAuiState,
@@ -19,7 +19,6 @@ import { AssistantLoadingState } from "@/components/assistant-ui/elements/loadin
 import { File } from "@/components/assistant-ui/elements/file";
 import { Image } from "@/components/assistant-ui/elements/image";
 import { Reasoning } from "@/components/assistant-ui/elements/reasoning.aui";
-import { StreamingTextPart } from "@/components/assistant-ui/elements/streaming-text.aui";
 import {
   AssistantMessageShell,
   DefaultAssistantMessage,
@@ -30,7 +29,17 @@ import {
 } from "@/components/assistant-ui/elements/tool-timeline";
 import { AssistantThinkingStatus } from "@/components/assistant-ui/elements/assistant-thinking-status";
 import { ProjectToolCallPresentation } from "@/components/chat/tool-call-presentation";
+import { KnowledgeCitationTextPart } from "@/components/chat/knowledge-citation-text-part";
+import {
+  KnowledgeAnswerGateContext,
+  KnowledgeCitationContext,
+} from "@/components/chat/knowledge-citation-text";
 import { parseApprovalInterrupt } from "@/lib/agent-server/approval-contract";
+import {
+  parseKnowledgeCitations,
+  parseKnowledgeTaskArgs,
+  knowledgeAnswerGate,
+} from "@/lib/agent-server/knowledge-research-contract";
 import {
   formatTurnDuration,
   parseTurnActivity,
@@ -80,11 +89,13 @@ function buildSegments(
     if (!part.toolCallId || seen.has(part.toolCallId) || !part.toolName)
       return undefined;
     seen.add(part.toolCallId);
+    const knowledgeTask =
+      part.toolName === "task" && parseKnowledgeTaskArgs(part.args) !== null;
     segments.push({
       id: part.toolCallId,
       verb: toolVerb(part as ProjectToolPart),
-      chip: part.toolName,
-      icon: WrenchIcon,
+      chip: knowledgeTask ? "知识库研究员" : part.toolName,
+      icon: knowledgeTask ? BookOpenIcon : WrenchIcon,
       partIndices: pending,
     });
     pending = [];
@@ -108,16 +119,22 @@ export function partitionTurnActivityMessage(input: {
   const state = parseTurnActivity(input.state);
   if (state.status !== "valid" || !state.value.hasToolActivity)
     return { status: "fallback" };
-  const activity = state.value;
-  if (
-    activity.assistantMessageId !== input.messageId &&
-    activity.boundaryParentMessageId !== input.messageId
-  )
-    return { status: "fallback" };
-
   const markers = input.parts
     .map((part, index) => ({ index, parsed: parseTurnActivityBoundary(part) }))
     .filter((entry) => entry.parsed.status === "valid");
+  const current = state.value;
+  const activity =
+    current.assistantMessageId === input.messageId ||
+    current.boundaryParentMessageId === input.messageId
+      ? current
+      : markers.length === 1 &&
+          markers[0]!.parsed.status === "valid" &&
+          (markers[0]!.parsed.value.assistantMessageId === input.messageId ||
+            markers[0]!.parsed.value.boundaryParentMessageId ===
+              input.messageId)
+        ? markers[0]!.parsed.value
+        : null;
+  if (activity === null) return { status: "fallback" };
   let markerIndex: number | null = null;
   let activityIndices: number[];
   let finalIndices: number[];
@@ -178,7 +195,7 @@ export function partitionTurnActivityMessage(input: {
 const AssistantFile: FileMessagePartComponent = File;
 const AssistantImage: ImageMessagePartComponent = Image;
 const PROJECT_MESSAGE_PART_COMPONENTS = {
-  Text: StreamingTextPart,
+  Text: KnowledgeCitationTextPart,
   Reasoning,
   File: AssistantFile,
   Image: AssistantImage,
@@ -229,14 +246,56 @@ export function ProjectAssistantMessage() {
     parts: messageParts as unknown as readonly ThreadAssistantMessagePart[],
     state,
   });
-  if (partition.status !== "timeline") return <DefaultAssistantMessage />;
+  const citationParts = messageParts.filter(
+    (part) => part.type === "data" && part.name === "knowledge_citations",
+  );
+  const parsed =
+    citationParts.length === 1 && citationParts[0]?.type === "data"
+      ? parseKnowledgeCitations(citationParts[0].data)
+      : null;
+  const hasTask = messageParts.some(
+    (part) =>
+      part.type === "tool-call" &&
+      part.toolCallId === parsed?.taskToolCallId &&
+      part.toolName === "task" &&
+      parseKnowledgeTaskArgs(part.args) !== null,
+  );
+  const citations = hasTask ? parsed : null;
+  const knowledgeTasks = messageParts.filter(
+    (part): part is Extract<PartState, { type: "tool-call" }> =>
+      part.type === "tool-call" &&
+      part.toolName === "task" &&
+      parseKnowledgeTaskArgs(part.args) !== null,
+  );
+  const answerGate =
+    knowledgeTasks.length === 0
+      ? null
+      : knowledgeTasks.length !== 1
+        ? "failed"
+        : knowledgeAnswerGate(
+            knowledgeTasks[0].toolCallId,
+            knowledgeTasks[0].result,
+            citations,
+          );
+  if (partition.status !== "timeline")
+    return (
+      <KnowledgeAnswerGateContext.Provider value={answerGate}>
+        <KnowledgeCitationContext.Provider value={citations}>
+          <DefaultAssistantMessage Text={KnowledgeCitationTextPart} />
+        </KnowledgeCitationContext.Provider>
+      </KnowledgeAnswerGateContext.Provider>
+    );
   return (
-    <TimelineAssistantMessage
-      partition={partition.value}
-      messageParts={messageParts}
-      messageRunning={messageRunning}
-      interrupts={interrupts}
-    />
+    <KnowledgeAnswerGateContext.Provider value={answerGate}>
+      <KnowledgeCitationContext.Provider value={citations}>
+        <TimelineAssistantMessage
+          partition={partition.value}
+          messageParts={messageParts}
+          messageRunning={messageRunning}
+          interrupts={interrupts}
+        />
+      </KnowledgeCitationContext.Provider>
+    </KnowledgeAnswerGateContext.Provider>
   );
 }
 

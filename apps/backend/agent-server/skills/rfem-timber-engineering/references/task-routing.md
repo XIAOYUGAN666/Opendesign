@@ -11,7 +11,7 @@ Classify an activated request as one or more of:
 - troubleshoot modeling, calculation, or design results;
 - perform explicitly bounded optimization.
 
-Do not use this workflow for timber-only questions without an RFEM goal, RFEM tasks without timber content, carpentry/furniture work, Dlubal installation or MCP lifecycle control, or pure Neo4j administration.
+Do not use this workflow for timber-only questions without an RFEM goal, RFEM tasks without timber content, carpentry/furniture work, Dlubal installation or MCP lifecycle control, or pure knowledge-base administration.
 
 ## Build the task contract
 
@@ -33,7 +33,7 @@ Record only fields relevant to the current task:
 | Owner | Examples | Action |
 | --- | --- | --- |
 | User | site, use, geometry, connection intent, fixed constraints, permitted model changes | Ask a concise question before the affected decision |
-| Standards evidence | applicability, load/design requirements, combinations, limits | Ask `knowledge-graph-researcher` |
+| Standards evidence | applicability, load/design requirements, combinations, limits | Delegate to `knowledge-researcher`; verify its cited `[E<n>]` evidence |
 | Installed RFEM API | exact class, field, enum, relation, method signature | Ask `inspect_rfem_api` |
 | Existing RFEM model | current objects, IDs, axes, units, calculation state | Use the smallest approved inspection script |
 

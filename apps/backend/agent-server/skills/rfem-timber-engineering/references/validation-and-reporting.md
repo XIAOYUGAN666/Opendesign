@@ -49,7 +49,7 @@ Separate:
 
 1. user inputs;
 2. verified RFEM model facts;
-3. Neo4j standard evidence;
+3. validated `[E<n>]` knowledge-base standard evidence;
 4. main-Agent engineering derivations and RFEM mappings;
 5. assumptions;
 6. warnings, failures, and blocked/incomplete work.

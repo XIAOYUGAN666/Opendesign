@@ -19,6 +19,10 @@ class _FakeSparse:
         assert values == ("steel beam",)
         return iter([_SparseRow(np.array([9, 2]), np.array([0.5, 1.5]))])
 
+    def query_embed(self, value: str):
+        assert value == "steel beam"
+        return iter([_SparseRow(np.array([9, 2]), np.array([0.5, 1.5]))])
+
 
 @pytest.mark.asyncio
 async def test_sparse_embedding_runs_and_canonicalizes_sorted_indices() -> None:
@@ -36,3 +40,11 @@ async def test_sparse_rejects_duplicate_indices() -> None:
     model.embed = lambda _: iter([_SparseRow(np.array([2, 2]), np.array([1.0, 2.0]))])  # type: ignore[method-assign]
     with pytest.raises(ValueError):
         await FastEmbedBM25(model=model).embed_documents(("safe",))
+
+
+@pytest.mark.asyncio
+async def test_sparse_query_uses_distinct_query_encoder_and_canonicalizes() -> None:
+    result = await FastEmbedBM25(model=_FakeSparse()).embed_query("steel beam")
+    assert result.model == "Qdrant/bm25"
+    assert result.indices == (2, 9)
+    assert result.values == (1.5, 0.5)

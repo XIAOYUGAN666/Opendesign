@@ -1223,6 +1223,53 @@ def test_coverage_gate_accepts_complete_exact_model_and_vector_evidence() -> Non
     assert (summary.block_count, summary.chunk_count, summary.point_count) == (1, 1, 1)
 
 
+def test_coverage_gate_accepts_only_hash_accounted_empty_mineru_text_without_point() -> None:
+    block, chunk, point, ledger, embeddings, verification = _coverage_fixture()
+    empty = NormalizedBlock(
+        block_id=UUID(int=4),
+        source_format="content_list",
+        source_pointer="/segment/content_list.json/empty",
+        type="text",
+        reading_order=2,
+        text="",
+        raw_block={"type": "text", "text": ""},
+        raw_block_sha256="e" * 64,
+    )
+    empty_entry = CoverageEntry(
+        source_pointer=empty.source_pointer,
+        raw_block_sha256=empty.raw_block_sha256,
+        normalized_block_ids=(empty.block_id,),
+        warnings=("empty_source_text",),
+        coverage_status="complete",
+    )
+    accounted = ledger.model_copy(update={"entries": ledger.entries + (empty_entry,)})
+    summary = CoverageVerifier().verify(
+        version_id=UUID(int=3),
+        ledger=accounted,
+        blocks=(block, empty),
+        chunks=(chunk,),
+        points=(point,),
+        embeddings=embeddings,
+        verification=verification,
+        artifacts_verified=True,
+    )
+    assert (summary.block_count, summary.chunk_count, summary.point_count) == (2, 1, 1)
+    disguised_content = empty.model_copy(
+        update={"raw_block": {"type": "text", "text": "hidden content"}}
+    )
+    with pytest.raises(CoverageIncompleteError, match="coverage_incomplete"):
+        CoverageVerifier().verify(
+            version_id=UUID(int=3),
+            ledger=accounted,
+            blocks=(block, disguised_content),
+            chunks=(chunk,),
+            points=(point,),
+            embeddings=embeddings,
+            verification=verification,
+            artifacts_verified=True,
+        )
+
+
 def test_coverage_gate_rejects_unindexed_boundary_and_wrong_model() -> None:
     block, chunk, point, ledger, embeddings, verification = _coverage_fixture()
     incomplete = ledger.model_copy(

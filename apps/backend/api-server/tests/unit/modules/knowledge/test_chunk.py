@@ -5,11 +5,13 @@ from itertools import pairwise
 from pathlib import Path
 from uuid import UUID
 
+import pytest
 import tiktoken
 
 from src.modules.knowledge.artifacts.store import ArtifactIds, ArtifactStore
 from src.modules.knowledge.ingestion.stages.chunk import (
     ChunkArtifactWriter,
+    ChunkingError,
     KnowledgeChunker,
     chunks_jsonl,
     update_chunk_coverage,
@@ -160,3 +162,53 @@ def test_coverage_and_canonical_artifact_include_all_related_chunk_ids(tmp_path:
     assert written.chunks.relative_path.as_posix() == "derived/chunks.jsonl"
     assert written.coverage.relative_path.as_posix() == "manifests/coverage.chunked.json"
     assert len(written.manifest.sha256) == 64
+
+
+def test_truly_empty_mineru_text_is_preserved_without_fake_searchable_chunk() -> None:
+    # The real MinerU normalizer represents an empty raw text string as None.
+    blocks = (
+        _block(0, "").model_copy(update={"text": None}),
+        _block(1, "verified standard clause"),
+    )
+    chunks = KnowledgeChunker(UUID(int=104)).chunk(blocks)
+    assert chunks
+    assert all(UUID(int=1) not in chunk.block_ids for chunk in chunks)
+    ledger = update_chunk_coverage(build_initial_coverage(blocks), blocks, chunks)
+    assert ledger.entries[0].normalized_block_ids == (UUID(int=1),)
+    assert ledger.entries[0].chunk_ids == ()
+    assert ledger.entries[0].warnings == ("empty_source_text",)
+    assert ledger.entries[1].chunk_ids
+
+
+def test_mineru_table_without_body_or_image_fails_closed_instead_of_omitting_visual() -> None:
+    # Observed on the handbook PDF: type=table, img_path="", no table_body.
+    # Unlike a layout-only empty text item, its bbox may cover real table cells.
+    block = _block(0, None, block_type="table", text_format=None).model_copy(
+        update={
+            "captions": (),
+            "raw_block": {
+                "type": "table",
+                "bbox": [147, 82, 848, 272],
+                "page_idx": 9,
+                "img_path": "",
+                "table_caption": [],
+                "table_footnote": [],
+            },
+        }
+    )
+    with pytest.raises(ChunkingError, match="no searchable content"):
+        KnowledgeChunker(UUID(int=105)).chunk((block,))
+
+
+def test_nonempty_unchunked_boundary_still_fails_coverage() -> None:
+    blocks = (_block(0, "must be searchable"),)
+    with pytest.raises(ChunkingError):
+        update_chunk_coverage(build_initial_coverage(blocks), blocks, ())
+
+
+def test_empty_source_exception_rejects_unaccounted_raw_fields() -> None:
+    empty_with_hidden_field = _block(0, "").model_copy(
+        update={"text": None, "raw_block": {"type": "text", "text": "", "caption": "unindexed"}}
+    )
+    with pytest.raises(ChunkingError):
+        KnowledgeChunker(UUID(int=105)).chunk((empty_with_hidden_field,))

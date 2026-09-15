@@ -1,0 +1,40 @@
+{
+  "schema_version": "knowledge-retrieval-baseline-v1",
+  "status": "not_selected",
+  "reason": "One source-anchored PDF completed one all-three-RRF run. A second handbook failed safe publication on content-incomplete MinerU table boundaries; no three-repeat five-profile, multi-document and version-churn evaluation or measured provider cost exists.",
+  "profile": null,
+  "release_floors": null,
+  "blocked_corpus_diagnostics": [
+    {
+      "kind": "second_document_publication_failed_closed",
+      "document_sha256": "0e1d0a78e987039262d46cc4255b3273adf34b73a6f7ee422a37853d2ca91c40",
+      "safe_stage": "terminal_failed",
+      "safe_category": "coverage_incomplete",
+      "bodyless_assetless_table_region_count": 9,
+      "cross_document_query_count": 0,
+      "reason": "MinerU content lists and layout had table regions without body/image; at least one source PDF region visibly contained table cells."
+    }
+  ],
+  "observed_runs": [
+    {
+      "kind": "single_document_page_anchor_probe",
+      "document_sha256": "3c069cfaa96e00310d6efd9e22871733a5afaabf322011528c303cf22c0fc070",
+      "profile": "all_three_rrf",
+      "case_count": 16,
+      "source_anchor_count": 15,
+      "anchor_page_hit_count": 14,
+      "anchor_page_hit_rate": 0.9333,
+      "successful_query_count": 16,
+      "unavailable_query_count": 0,
+      "p95_query_latency_ms": 1881.7,
+      "repeat_count": 1,
+      "measured_cost": null,
+      "qdrant_version": "1.19.1",
+      "retrieval_models": ["text-embedding-3-small", "Qdrant/bm25", "google/gemini-embedding-2"],
+      "limitations": [
+        "Page-anchor hit is not chunk-level Recall@K or answer correctness.",
+        "The disposable PostgreSQL/Qdrant run did not include competing documents, version churn, five ablations, or Agent/real Tauri acceptance."
+      ]
+    }
+  ]
+}

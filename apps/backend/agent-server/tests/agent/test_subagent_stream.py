@@ -5,6 +5,7 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.tools import tool
 
 from app.agent.params.subagents import create_subagents_param
+from app.agent.params.model.environment import ModelEnvironment
 import app.agent.params.subagents.knowledge_graph as knowledge_graph_module
 import app.agent.params.subagents.knowledge_graph.definition as knowledge_graph_definition
 
@@ -23,14 +24,13 @@ def lookup(query: str) -> str:
 async def test_dictionary_subagent_emits_root_task_and_namespaced_messages(monkeypatch) -> None:
     monkeypatch.setenv("DEEPSEEK_API_KEY", "deepseek-test")
     monkeypatch.setenv("OPENAI_API_KEY", "openai-test")
-    assert [item["name"] for item in create_subagents_param()] == [
-        "knowledge-graph-researcher",
-    ]
-    knowledge_spec = create_subagents_param()[0]
-    assert "middleware" in knowledge_spec
-    assert knowledge_spec["response_format"].schema is knowledge_graph_module.ResearchResult
-    assert "state_schema" not in knowledge_spec
-    assert "interrupt_on" not in knowledge_spec
+    children = create_subagents_param(
+        model_environment=ModelEnvironment(
+            openai_api_key="openai-test", deepseek_api_key="deepseek-test"
+        )
+    )
+    assert [item["name"] for item in children] == ["knowledge-researcher"]
+    assert children[0]["runnable"] is not None
 
     main_model = ToolCallingFakeModel(responses=[
         AIMessage(content="", tool_calls=[{"id": "call-task", "name": "task", "args": {"description": "Research timber constraints", "subagent_type": "researcher"}}]),

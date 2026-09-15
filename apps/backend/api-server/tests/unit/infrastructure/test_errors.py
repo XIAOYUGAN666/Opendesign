@@ -33,6 +33,7 @@ def test_ready_endpoint_has_only_safe_readiness_data(tmp_path: Path) -> None:
         "capabilities": {
             "knowledgeCatalog": "ready",
             "knowledgeIngestion": "configurationRequired",
+            "knowledgeRetrieval": "configurationRequired",
         },
     }
 

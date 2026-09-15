@@ -8,12 +8,14 @@ import pytest
 
 from src.modules.knowledge.composition import DenseEmbedding, SparseEmbedding
 from src.modules.knowledge.enums import PointKind, SourceKind
-from src.modules.knowledge.ingestion.stages.chunk import KnowledgeChunk
+from src.modules.knowledge.ingestion.stages.chunk import KnowledgeChunk, update_chunk_coverage
+from src.modules.knowledge.ingestion.stages.coverage import build_initial_coverage
 from src.modules.knowledge.ingestion.stages.embed import EmbeddingBatch
 from src.modules.knowledge.ingestion.stages.indexing import (
     IndexingSource,
     KnowledgeIndexingStage,
     build_knowledge_points,
+    update_indexing_coverage,
 )
 from src.modules.knowledge.ingestion.stages.normalize import (
     AssetReference,
@@ -138,6 +140,23 @@ def test_builds_deterministic_allowlisted_points_for_all_point_kinds() -> None:
     assert all(
         set(point.payload.model_dump()) <= set(type(point.payload).model_fields) for point in first
     )
+
+
+def test_indexing_coverage_keeps_exactly_empty_source_text_without_fabricating_point() -> None:
+    empty = _block(0, "text", text="", raw={"type": "text", "text": ""})
+    content = _block(1, "text", text="searchable clause")
+    chunks = (_chunk(0, content),)
+    points = build_knowledge_points(
+        _source(), chunks, (empty, content), _batch(chunks, (empty, content))
+    )
+    ledger = update_chunk_coverage(
+        build_initial_coverage((empty, content)), (empty, content), chunks
+    )
+    indexed = update_indexing_coverage(ledger, points)
+    assert indexed.entries[0].warnings == ("empty_source_text",)
+    assert indexed.entries[0].qdrant_point_ids == ()
+    assert indexed.entries[0].coverage_status == "complete"
+    assert indexed.entries[1].qdrant_point_ids == (points[0].point_id,)
 
 
 def test_externalizes_unsafe_and_oversized_raw_leaves_only_when_text_is_covered() -> None:

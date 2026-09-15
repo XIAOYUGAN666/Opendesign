@@ -69,6 +69,7 @@ from src.modules.knowledge.ingestion.stages.normalize import (
     NormalizedBlock,
     SegmentRepresentation,
     SourceFormat,
+    is_empty_source_text,
 )
 from src.modules.knowledge.ingestion.stages.parse import MinerUParseStage, MinerUStageError
 from src.modules.knowledge.ingestion.worker import KnowledgeWorker
@@ -150,13 +151,27 @@ class CoverageVerifier:
 
         covered_blocks: set[UUID] = set()
         for entry in ledger.entries:
-            if not entry.normalized_block_ids or not entry.qdrant_point_ids:
+            if not entry.normalized_block_ids:
                 raise ValueError("unindexed boundary")
+            related_blocks = []
             for block_id in entry.normalized_block_ids:
                 block = block_map[block_id]
                 if block.raw_block_sha256 != entry.raw_block_sha256:
                     raise ValueError("raw hash mismatch")
                 covered_blocks.add(block_id)
+                related_blocks.append(block)
+            if not entry.qdrant_point_ids:
+                if (
+                    len(related_blocks) != 1
+                    or not is_empty_source_text(related_blocks[0])
+                    or entry.coverage_status != "complete"
+                    or "empty_source_text" not in entry.warnings
+                    or entry.chunk_ids
+                    or entry.vector_names
+                    or entry.asset_refs
+                ):
+                    raise ValueError("unindexed boundary")
+                continue
             if not set(entry.chunk_ids) <= set(chunk_map):
                 raise ValueError("chunk coverage mismatch")
             actual_names: set[str] = set()

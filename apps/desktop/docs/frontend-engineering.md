@@ -97,7 +97,7 @@ function RootLayoutShell() {
 
 `TypingIndicator` 使用同一 assistant-ui runtime 的 `thread.isRunning` 与最新 message parts：仅在 run 已开始且最新 assistant message 还没有 content 时，显示在 Composer 正上方的 viewport footer control slot；首个 content 到达后立即消失，并把该位置还给 `ThreadPrimitive.ScrollToBottom`。它不创建第二份 loading state。
 
-`ProjectAssistantMessage` 是 tool activity 的产品组合 owner。它使用严格、closed-key v1 parser 读取同一 runtime 的 `ui` state；unknown、stale、malformed 或无法唯一映射的 slice 一律 fail open，继续用默认消息顺序展示全部 part。有效 activity 以稳定 tool-call id 建立 `PartByIndex`，保持原始 part 顺序，并只创建一个外层 `ToolTimeline`；已注册的 specialized tool UI 优先，只读 `ProjectToolCallPresentation` fallback 不含 approval callback、按钮、`addResult` 或 resume。官方 registry 的 Tool Call、Tool Timeline 与 Thinking Indicator 保持原路径；唯一接受的 registry seam 是 Timeline 可传稳定 id 和逐步 renderer。
+`ProjectAssistantMessage` 是 tool activity 的产品组合 owner。它使用严格、closed-key v1 parser 读取同一 runtime 的当前 `turn_activity` 与消息自身的 `ui` boundary data part：当前运行轮只用当前 state，较早已完成轮在最新 state 指向另一轮时从匹配自身 message ID 的有效 boundary 恢复完成时间；unknown、stale、malformed 或无法唯一映射的 slice 一律 fail open，继续用默认消息顺序展示全部 part。有效 activity 以稳定 tool-call id 建立 `PartByIndex`，保持原始 part 顺序，并只创建一个外层 `ToolTimeline`；已注册的 specialized tool UI 优先，只读 `ProjectToolCallPresentation` fallback 不含 approval callback、按钮、`addResult` 或 resume。官方 registry 的 Tool Call、Tool Timeline 与 Thinking Indicator 保持原路径；唯一接受的 registry seam 是 Timeline 可传稳定 id 和逐步 renderer。
 
 `AssistantThinkingStatus` 只属于最后一个仍运行的 assistant message，位于内容之后、message footer/action bar 之前，处于普通文档流且不受 Timeline disclosure 影响。它与原 message loader、viewport dots 可以同时可见，但只有消息内状态拥有 live-region announcement，其余重复视觉为 decorative；没有第二个计时器。完成耗时只消费 server `elapsedMs`，运行态显示只插值 `startedAt`，不得写回 runtime 或 checkpoint。
 

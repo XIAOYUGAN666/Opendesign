@@ -6,17 +6,17 @@
 
 OpenDesign 是面向工程垂直领域的本地优先智能体工作台，将工程意图转为可审查、可恢复、可验证的权威工程软件操作。产品不由单一学科、厂商、Provider 或当前 framework 选择定义；RFEM 是首个验证领域，不是永久边界。
 
-| 问题                                                          | 事实源                                                                                                                                                   |
-| ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 产品为何存在、哪些内容不在范围内？                            | [产品](docs/product.md)                                                                                                                                  |
-| 当前哪些能力已实现、接通、部分实现或缺失？                    | [当前状态](docs/status.md) 及其代码、configuration、test 链接                                                                                            |
-| 哪些 runtime unit 通信、状态归谁？                            | [架构总览](docs/architecture/overview.md) 和最近的模块架构文档                                                                                           |
-| 最终系统希望演进成什么结构？                                  | [目标架构](docs/architecture/target-architecture.md)；它不证明当前已经实现                                                                               |
+| 问题                                                          | 事实源                                                                                                                                                |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 产品为何存在、哪些内容不在范围内？                            | [产品](docs/product.md)                                                                                                                                |
+| 当前哪些能力已实现、接通、部分实现或缺失？                    | [当前状态](docs/status.md) 及其代码、configuration、test 链接                                                                                          |
+| 哪些 runtime unit 通信、状态归谁？                            | [架构总览](docs/architecture/overview.md) 和最近的模块架构文档                                                                                         |
+| 最终系统希望演进成什么结构？                                  | [目标架构](docs/architecture/target-architecture.md)；它不证明当前已经实现                                                                             |
 | 当前独立 Business API 的边界、已实现 slice 与后续目标是什么？ | [当前状态](docs/status.md)、[api-server 架构](apps/backend/api-server/docs/architecture.md) 与 [目标 API Server](docs/architecture/target-api-server.md) |
-| 如何安装和启动当前仓库？                                      | [开发环境](docs/development/setup.md)                                                                                                                    |
-| 各 deployable unit 如何验证？                                 | [测试](docs/development/testing.md)                                                                                                                      |
-| 文档如何分类、更新和淘汰？                                    | [文档治理](docs/governance.md)                                                                                                                           |
-| 其他维护文档在哪里？                                          | [文档地图](docs/README.md)                                                                                                                               |
+| 如何安装和启动当前仓库？                                      | [开发环境](docs/development/setup.md)                                                                                                                  |
+| 各 deployable unit 如何验证？                                 | [测试](docs/development/testing.md)                                                                                                                    |
+| 文档如何分类、更新和淘汰？                                    | [文档治理](docs/governance.md)                                                                                                                         |
+| 其他维护文档在哪里？                                          | [文档地图](docs/README.md)                                                                                                                             |
 
 当前 code、configuration 和新近执行的 test 是实现主张的证据；产品和 roadmap 描述方向；ADR 记录长期决策。Spec、Plan、Changelog 和历史材料只能提供背景，不可取代当前证据或架构。
 
@@ -51,14 +51,14 @@ OpenDesign 是面向工程垂直领域的本地优先智能体工作台，将工
 
 ## 作用域说明与验证
 
-| 工作区域                                        | 必读本地说明                                                                                                                         | 本地架构                                                                                                 |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
-| apps/desktop/** 的共同边界                      | [Desktop](apps/desktop/AGENTS.md)                                                                                                    | [Desktop 架构](apps/desktop/docs/architecture.md)                                                        |
-| apps/desktop/src/** 下的 Desktop Frontend       | [Frontend](apps/desktop/src/AGENTS.md)                                                                                               | [Frontend 工程规范](apps/desktop/docs/frontend-engineering.md)                                           |
-| apps/desktop/src-tauri/** 下的 Tauri Core       | [Tauri](apps/desktop/src-tauri/AGENTS.md)                                                                                            | [Tauri 工程规范](apps/desktop/docs/tauri-engineering.md)                                                 |
+| 工作区域                                        | 必读本地说明                                                                                                                       | 本地架构                                                                                                |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| apps/desktop/** 的共同边界                      | [Desktop](apps/desktop/AGENTS.md)                                                                                                   | [Desktop 架构](apps/desktop/docs/architecture.md)                                                        |
+| apps/desktop/src/** 下的 Desktop Frontend       | [Frontend](apps/desktop/src/AGENTS.md)                                                                                              | [Frontend 工程规范](apps/desktop/docs/frontend-engineering.md)                                           |
+| apps/desktop/src-tauri/** 下的 Tauri Core       | [Tauri](apps/desktop/src-tauri/AGENTS.md)                                                                                           | [Tauri 工程规范](apps/desktop/docs/tauri-engineering.md)                                                 |
 | apps/backend/agent-server/** 下的 Agent Runtime | [Agent Server](apps/backend/agent-server/AGENTS.md)；修改 memories 时继续阅读 [Memory](apps/backend/agent-server/memories/AGENTS.md) | [Agent Server 架构](apps/backend/agent-server/docs/architecture.md)                                      |
-| apps/backend/api-server/** 下的 Business API    | [api-server](apps/backend/api-server/AGENTS.md)                                                                                      | [api-server 架构](apps/backend/api-server/docs/architecture.md)                                          |
-| apps/backend/plugins/** 下的新插件包            | [Plugin Provider](apps/backend/plugins/AGENTS.md)                                                                                    | [新 Provider 边界](apps/backend/plugins/docs/architecture.md)；ADR 0013 接受的目标，当前能力仍须逐项验证 |
+| apps/backend/api-server/** 下的 Business API    | [api-server](apps/backend/api-server/AGENTS.md)                                                                                     | [api-server 架构](apps/backend/api-server/docs/architecture.md)                                          |
+| apps/backend/plugins/** 下的新插件包            | [Plugin Provider](apps/backend/plugins/AGENTS.md)                                                                                   | [新 Provider 边界](apps/backend/plugins/docs/architecture.md)；ADR 0013 接受的目标，当前能力仍须逐项验证 |
 
 跨作用域改动遵循每个匹配本地说明，并验证每个受影响 owner；本地规则只细化边界，不转移所有权。
 
@@ -82,14 +82,3 @@ Rules:
 - If graphify-out/wiki/index.md exists, use it for broad navigation instead of raw source browsing.
 - Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
 - After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).
-
-## Browser Automation
-
-Use `agent-browser` for web automation. Run `agent-browser --help` for all commands.
-
-Core workflow:
-
-1. `agent-browser open <url>` - Navigate to page
-2. `agent-browser snapshot -i` - Get interactive elements with refs (@e1, @e2)
-3. `agent-browser click @e1` / `fill @e2 "text"` - Interact using refs
-4. Re-snapshot after page changes

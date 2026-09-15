@@ -38,7 +38,7 @@
 | Conversation Map（assistant-ui）        | 已实现并接通   | `conversation-map*.tsx`、`thread.aui.tsx`、focused Playwright `chat.spec.ts`                                                                    | 仅在实际 Thread 容器达到 `@4xl`（56rem）时显示；复用现有 message/viewport state                                                  |
 | Composer 模型与 Thinking 选择           | 已实现并接通   | `MyAssistant.tsx`、`thread.aui.tsx`、MyAssistant Jest、浏览器实测                                                                               | 前后端暂时各自静态维护同一模型/effort 表；仅以 remote thread ID 本机持久化，不跨设备同步                                         |
 | Todo 计划浮窗                           | 已实现并接通   | `todo-list.tsx`、`ThreadViewportControl`、Todo Jest、`test_todos.py`、`todo-list.spec.ts`                                                       | 只读当前根 graph 的 `todos`；确定性流式、交互与恢复验证通过，真实 model/Tauri smoke 未验证                                       |
-| Tool/approval 产品 UI                   | 已实现并接通   | Approval Card、checkpointed tool activity、官方 Timeline/Tool Call/Thinking、Jest/pytest、deterministic Playwright、Phase 6 real Tauri approval | 新 tool activity 展示尚未完成真实 Tauri/Provider 验收；任意硬杀下本地开发 runtime 的最新 checkpoint 保证仍未闭环                 |
+| Tool/approval 产品 UI                   | 已实现并接通   | Approval Card、checkpointed tool activity、官方 Timeline/Tool Call/Thinking、Jest/pytest、deterministic Playwright、Phase 6 与工具活动真实 Tauri 部分验收 | 真实 WebView 已观察工具轮与单次审批恢复；完整实时视觉矩阵、拒绝路径、任意硬杀 durability 和外部 Provider 仍未闭环                 |
 | Runtime MCP discovery                   | 部分实现       | Agent plugin-runtime tests、真实 `MCPAdapter` 8-tool discovery/ExecutionGate/restart gate、生成 OpenAPI                                         | 自包含 Provider 与生产目录安装后的真实 Agent attachment 均已通过；完整 native approval/fault matrix 尚未验收                     |
 | Dlubal RFEM 插件 Provider               | 部分实现       | `apps/backend/plugins/dlubal-rfem/`、8-tool contract、managed bootstrap、真实 RFEM 八工具验收                                                   | 固定 `dlubal.api==2.14.13`；制品/Agent 已接通真实 RFEM，native 拒绝/read-once 已验证，批准 mutation 与 Windows trace 待验收      |
 | Desktop 插件管理                        | 部分实现       | `/plugins`、生产签名目录安装、Tauri lifecycle、Credential Manager、八工具 Agent attachment                                                      | 端口重分配、Provider/Agent 重启与退出清理已实测；busy/force-stop、disabled-tool 和完整 approval matrix 待验收                    |
@@ -46,8 +46,8 @@
 | Business API                            | 已实现并接通   | `apps/backend/api-server/`、Alembic `0005` head、PostgreSQL integration、API/Tauri smoke                                                        | 已覆盖 Project 与 Phase 3 Workspace sync；user/account/RBAC、Approval Card 仍缺失，permission profile 由 Agent Server 所有       |
 | Knowledge Desktop UI                    | 已实现并接通   | 静态 `/knowledge`、typed client/hooks、catalog/detail/intake/progress/delete UI、Jest/Playwright/real Tauri                                     | native picker、公开 URL、恢复、发布、分段确认与删除已实测                                                                        |
 | Knowledge ingestion pipeline            | 已实现并接通   | catalog/local+URL intake、MinerU、normalize/chunk、三 embedding、coverage publication、recovery/deletion                                        | fake-provider + 真实 PostgreSQL 全管线与 live provider suite 已通过；本机 fake-IP DNS 仍需 test-only CDN resolver                |
-| Knowledge Qdrant index                  | 已实现并接通   | 单一 `knowledge` schema、三 named vectors、tenant indexes/IDF、bounded upsert、verification/scoped delete                                       | Qdrant 1.19.1 live 合同通过；尚无 Agent-facing retrieval/query 产品路径                                                          |
-| Agent Knowledge retrieval               | 未实现         | 当前没有 api-server retrieval route 或 `knowledge-researcher`                                                                                   | Agent Server 仍不得直连 Qdrant；Hybrid RAG 与 Neo4j replacement 属后续阶段                                                       |
+| Knowledge Qdrant index                  | 已实现并接通   | 单一 `knowledge` schema、三 named vectors、tenant indexes/IDF、bounded upsert、verification/scoped delete、native filtered RRF                 | Qdrant 1.19.1 合同及隔离真实 GB 55001-2021 PDF 发布→检索通过；15 个标注页出处中 14 个页级命中，不能代替 chunk 级或多文档质量验收 |
+| Agent Knowledge retrieval               | 部分实现       | API internal search route、普通/Project parent 单一 `knowledge-researcher`、grounding/citation UI、synthetic Deep Agents stream/browser/Luna probes | 隔离真实 PDF 的 16 个 API 查询通过；五 profile × 三次多文档/版本质量基线、真实 Agent/Tauri 答案、Neo4j 依赖清理仍缺失           |
 | Phase 3 offline Project execution       | 已实现并接通   | cross-service tests、live E2B test、`project-execution.spec.ts`、real Tauri checklist                                                           | 固定离线、无 host fallback；Phase 5 online generation 不改变 Phase 3 owner，approval presentation 由 Phase 6 独立拥有            |
 | Phase 5 Full Access online generation   | 已实现并接通   | Agent transition/recovery tests、live offline+online E2B、permission E2E、Phase 5 real Tauri checklist                                          | Full Access 仅是在线 E2B 与已注册工具范围；真实 busy UI 由 deterministic integration 覆盖，approval presentation 由 Phase 6 提供 |
 
@@ -58,7 +58,7 @@ intake、可恢复 MinerU/normalize/chunk/三 embedding/Qdrant/coverage publicat
 及 journaled verified deletion。Desktop 已提供静态 `/knowledge` 中文目录、详情、披露、
 确认、进度、重试与删除 UI；本机来源只通过窄 `pick_knowledge_files` Rust command 进入，
 raw path、完整 URL、token、artifact key 与 provider body 不进入 WebView contract。拖放仍按
-Task 2 NO-GO 保持禁用；Hybrid RAG、Agent retrieval route 和 `knowledge-researcher` 未实现。
+Task 2 NO-GO 保持禁用；Agent-facing hybrid retrieval route 与 `knowledge-researcher` 已在开发工作树中接通普通和 Project parent。隔离的真实 GB 55001-2021 PDF 已完成 MinerU 解析、向量发布和 16 题 API 检索；第二份 2025 胶合木手册已建立 11 条页级 gold，但真实 MinerU 输出九处无正文/图片的 table boundary，coverage gate 安全终止，双文档检索并未完成。release-quality profile、旧 Neo4j 清理及真实 Agent/Tauri 完整问答验收仍缺失。
 
 2026-09-13 fresh evidence：api-server full suite 为 `407 passed, 8 skipped`，Ruff、mypy
 与 lock 通过；Desktop Jest 为 71 suites / 273 tests，TypeScript、全量 lint、受影响文件
@@ -141,7 +141,7 @@ production-like Agent Server persistence/lifecycle 与独立验收，不再阻�
 
 2026-09-14 当前代码由 Agent Server middleware checkpoint 每 turn 的 v1 activity，并通过官方 `ui` reducer、LangGraph SDK 和唯一 `useStreamRuntime` 投影到 assistant-ui。Frontend 保留原 part 顺序：一个 Timeline 只收纳匹配工具，最终答案在外；消息内 Thinking 状态处于内容与 action bar 之间，审批操作仍仅来自独立 Approval Card。严格 parser 对未知数据 fail open，只读 fallback 不包含 approval/resume action，取消或不确定边界不显示伪造完成耗时。
 
-当前直接证据为 Agent Server full pytest `514 passed, 41 skipped, 1 warning`、Desktop Jest `81 suites / 332 tests`、typecheck、lint、static build、approval compatibility `6 passed`、标准 Playwright `30/30` 和 browser-mode Playwright `18/18`。真实 Tauri WebView、production-like hard-kill persistence 和外部 Provider tool activity 本轮尚未验证，不能由 browser fixture 代替。
+2026-09-14 确定性直接证据为 Agent Server full pytest `514 passed, 41 skipped, 1 warning`、Desktop Jest `81 suites / 332 tests`、typecheck、lint、static build、approval compatibility `6 passed`、标准 Playwright `30/30` 和 browser-mode Playwright `18/18`。2026-09-15 在真实 Tauri WebView 和已启动的持久 PostgreSQL 中，受限 `write_todos` 工具轮的 checkpoint 有 completed activity 与稳定 UI boundary，折叠 Timeline 外保留最终答案，展开后工具出现一次；同一测试对话的风险命令暂停在独立 Approval Card，工具行无审批按钮，`允许一次` 后完成并写入第二个 boundary。历史轮原先因只读取最新 state 退回默认分组，已由测试先失败、修复后通过，实机重载复验两轮各有一个 Timeline 与固定服务端耗时。首次 `允许一次` 曾返回 422 并显示提交失败；重开对话后的单次重试返回 200，因此不能宣称无间歇失败。拒绝、完整实时 loader/live-region 矩阵、任意硬杀 persistence 和外部 Provider 活动仍未验收，不能由 browser fixture 或这次局部实测代替。
 
 ## 当前 Frontend 基线
 
