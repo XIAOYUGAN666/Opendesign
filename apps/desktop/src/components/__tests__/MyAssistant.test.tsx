@@ -75,6 +75,14 @@ jest.mock("@/components/assistant-ui/elements/thread.aui", () => ({
   },
 }));
 
+jest.mock("@/components/chat/tool-call-presentation", () => ({
+  ProjectToolCallPresentation: () => null,
+}));
+
+jest.mock("@/components/chat/turn-activity-presentation", () => ({
+  ProjectAssistantMessage: () => null,
+}));
+
 jest.mock("@/components/chat/project-preflight-bar", () => {
   const React = jest.requireActual<typeof import("react")>("react");
   return {

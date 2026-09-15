@@ -182,16 +182,14 @@ describe("Thread typing indicator", () => {
       screen.getByRole("button", { name: "查看任务列表，1/2 项已完成" }),
     ).toBeVisible();
     expect(
-      screen.getByRole("status", { name: "Assistant is typing" }),
+      document.querySelector('[data-slot="typing-indicator"]'),
     ).toBeInTheDocument();
   });
 
   it("uses the viewport footer control slot only while waiting for the first assistant content", () => {
     const view = render(<Thread autoFocus={false} />);
 
-    const indicator = screen.getByRole("status", {
-      name: "Assistant is typing",
-    });
+    const indicator = document.querySelector('[data-slot="typing-indicator"]')!;
     expect(
       indicator.closest('[data-slot="aui_thread-viewport-footer"]'),
     ).toBeInTheDocument();
@@ -206,7 +204,7 @@ describe("Thread typing indicator", () => {
     view.rerender(<Thread autoFocus={false} />);
 
     expect(
-      screen.queryByRole("status", { name: "Assistant is typing" }),
+      document.querySelector('[data-slot="typing-indicator"]'),
     ).not.toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Scroll to bottom" }),

@@ -56,6 +56,21 @@ protocol-v2 `input.respond` 不提供 durability 参数，因此通过该入口�
 该保证属于独立的 production-persistence 范围，需要 PostgreSQL-backed、production-like
 Agent Server persistence/lifecycle 与故障注入验收，不能从 Phase 6 受控重启证据推导。
 
+## Turn activity presentation state（已实现）
+
+`TurnActivityMiddleware` 是每个 user turn 的 activity identity、时间和 terminal state owner。
+它在 approval middleware 之后运行，使用 middleware state channel 和官方 `ui` reducer 保存
+运行态，并把稳定 boundary UI message 绑定到精确的最后一个 tool-calling `AIMessage`。审批
+interrupt 前 checkpoint 已包含 activity；匹配的 resume 延续同一 activity，不接受 Frontend
+提供 identity、时间或完成状态。tool observation 更新 server-owned call 状态，正常 graph
+boundary 才产生 terminal `elapsedMs`；异常、取消、硬杀、stale 或 ambiguous slice 不伪造完成。
+
+展示链为：Agent middleware state/checkpoint → 官方 ui reducer/boundary message → LangGraph
+SDK/`useStreamRuntime` → assistant-ui data part/state hook → Desktop message partition → Timeline、
+Tool Call 与 Thinking Indicator。审批 decision 仍由既有 `ApprovalPresentation` 和 Phase 6
+resume contract 独占。当前 pytest 覆盖 contract、middleware 顺序、tool 状态和 terminal
+boundary；真实 Tauri、production persistence 与外部 Provider 是独立验收门禁。
+
 ## Runtime Context 与 model
 
 `AgentRuntimeContext` 是 strict schema，当前字段为 `model`、`reasoning_effort`、`web_search_enabled` 和 `user_time_zone`。Desktop 将 Composer 的 `runConfig.custom.model` 与 `reasoning_effort` 通过 assistant-ui LangChain transport 发送为 LangGraph configurable runtime context；permission profile 绝不属于这个 client-controlled context。model catalog 与 provider credentials 仍只由 `app/agent/params/model/` 和本项目 `.env` 管理，不提供模型目录 endpoint 或前端 snapshot。unknown model/unsupported reasoning effort 会 validation failure，不 silent fallback。

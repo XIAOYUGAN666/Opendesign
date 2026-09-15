@@ -85,6 +85,21 @@ persistence/lifecycle 验收，不由 Phase 6 的受控重启证据代替。
 再次提交不依赖已被清空的隐式 target；服务器仍对当前 checkpoint 做完整校验。
 请求完成不是动作执行成功，只有 runtime 清除 interrupt 才恢复 Composer。
 
+## Assistant 工具活动展示（已实现，确定性浏览器已验证）
+
+Agent Server 的 `TurnActivityMiddleware` 创建并 checkpoint v1 activity，通过官方 `ui`
+reducer 发送稳定 boundary data message；现有 LangGraph SDK、`useStreamRuntime` 和
+assistant-ui data part/state hook 将其交给 `ProjectAssistantMessage`。该组件按原 part index
+分区：一个 `ToolTimeline` 只包住属于 activity 的 `ToolCall`，最终答案和未知 part 仍在外部，
+专用 tool renderer 优先于只读的 project fallback。消息内 `ThinkingIndicator` 位于内容之后、
+action bar 之前并随消息滚动；loader、消息状态和 viewport dots 共存时只有一个 live status。
+审批决定仍完全由独立 `ApprovalPresentation` 拥有，tool fallback 不提供批准或 resume action。
+
+严格前端 parser 对 malformed/unknown activity fail open，不接收或回写 activity identity、
+时间和 terminal state。完成耗时只显示服务端 `elapsedMs`；运行态仅以 `startedAt` 做本地显示插值。
+deterministic Playwright 已覆盖完成、刷新恢复、审批单一 action owner 与取消不伪造完成时间；
+真实 Tauri WebView、production-like persistence 和外部 Provider 本轮尚未作为该展示链证据。
+
 ## Phase 4–5 profile control（已接通）
 
 [ADR 0012](../../../docs/architecture/adr/0012-gate-model-tools-with-action-bound-permits.md) 规定且当前 deterministic suite 已覆盖：Tauri 持有一枚与 UI/runtime token 不同的 memory-only Agent control credential，并以固定 GET/PUT/reset request 无状态代理 application-global permission profile。Tauri 不缓存 profile、不持有 grant/permit、不访问 LangGraph Store，也不拥有 review 或 tool execution policy。WebView 只能得到安全 typed DTO/error。

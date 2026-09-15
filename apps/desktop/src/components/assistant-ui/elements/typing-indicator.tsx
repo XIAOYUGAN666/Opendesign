@@ -8,6 +8,7 @@ const DOT_DELAYS = ["-0.32s", "-0.16s", "0s"];
 
 export function TypingIndicator({
   variant = "bubble",
+  announce = true,
   className,
   ...props
 }: Omit<
@@ -15,6 +16,7 @@ export function TypingIndicator({
   "children" | "variant" | "role" | "aria-label"
 > & {
   variant?: "bubble" | "bare";
+  announce?: boolean;
 }) {
   const dots = DOT_DELAYS.map((delay) => (
     <span
@@ -30,8 +32,9 @@ export function TypingIndicator({
       <div
         data-slot="typing-indicator"
         data-variant="bare"
-        role="status"
-        aria-label="Assistant is typing"
+        role={announce ? "status" : undefined}
+        aria-label={announce ? "Assistant is typing" : undefined}
+        aria-hidden={announce ? undefined : true}
         className={cn("flex gap-1", className)}
         {...props}
       >
@@ -48,8 +51,9 @@ export function TypingIndicator({
       {...props}
     >
       <div
-        role="status"
-        aria-label="Assistant is typing"
+        role={announce ? "status" : undefined}
+        aria-label={announce ? "Assistant is typing" : undefined}
+        aria-hidden={announce ? undefined : true}
         className="flex gap-1"
       >
         {dots}

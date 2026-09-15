@@ -25,6 +25,19 @@ pnpm run test:e2e:browser
 - `tests/e2e/typography.spec.ts` 验证 Noto Sans SC/Geist Mono computed stack、本地 `_next/static/media` 字体请求、Light/Dark、中英文混排以及宽窄 viewport。
 - `tests/e2e/browser-development.spec.ts` 使用独立 `playwright.browser.config.ts`，以 `NEXT_PUBLIC_BROWSER_DEV=1` 和 fixture loopback URL 启动 Next，验证 browser client 的真实 `/ok`/assistant 探测、Thread List 历史加载、Composer 发送与流式回复。它不使用 Tauri IPC，也不替代真实 `pnpm run tauri dev` smoke。
 
+工具活动 focused gates：
+
+```powershell
+cd apps\backend\agent-server
+uv run python -m pytest -q tests/agent/test_turn_activity_middleware.py tests/agent/test_params.py
+cd ..\..\..\desktop
+pnpm test -- --runInBand src/lib/agent-server/__tests__/turn-activity-contract.test.ts src/components/chat/__tests__/tool-call-presentation.test.tsx src/components/chat/__tests__/turn-activity-presentation.test.tsx src/components/__tests__/thread-thinking-indicator.test.tsx
+pnpm exec playwright test tests/e2e/tool-activity.spec.ts
+pnpm exec playwright test --config playwright.browser.config.ts tests/e2e/tool-activity.spec.ts
+```
+
+fixture Playwright 只证明 part partition、刷新 hydration、单一 approval action owner 与取消展示；真实 Tauri WebView 另验 native composition，Agent checkpoint 另验 server boundary，外部 Provider 另验真实 tool contract/side effect。任一门禁都不能替代 production-like persistence 或 hard-kill durability。字体网络失败也不得被 tool focused suite 掩盖为全量通过。
+
 `apps/desktop/public/` 是可选的用户静态资源目录，不属于当前 Phase 2 E2E 门禁。deterministic fixture 只证明 wiring、stream、cancel、主题和 run cardinality，不证明真实 model、credential、Tauri WebView、Provider、RFEM 或 production installer。
 
 ### Phase 2/3 Project、Thread 与 execution 路径

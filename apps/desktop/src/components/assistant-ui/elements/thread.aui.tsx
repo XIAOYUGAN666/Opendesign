@@ -14,6 +14,7 @@ import { File } from "@/components/assistant-ui/elements/file";
 import { ThreadFollowupSuggestions } from "@/components/assistant-ui/elements/follow-up-suggestions.aui";
 import { Image } from "@/components/assistant-ui/elements/image";
 import { AssistantLoadingState } from "@/components/assistant-ui/elements/loading-state.aui";
+import { AssistantThinkingStatus } from "@/components/assistant-ui/elements/assistant-thinking-status";
 import { StaticReasoningGroup } from "@/components/assistant-ui/elements/reasoning-panel.aui";
 import { Reasoning } from "@/components/assistant-ui/elements/reasoning.aui";
 import { StreamingTextPart } from "@/components/assistant-ui/elements/streaming-text.aui";
@@ -73,6 +74,7 @@ import {
   type ComponentType,
   type FC,
   type PropsWithChildren,
+  type ReactNode,
 } from "react";
 
 export type ThreadGroupPart = MessagePrimitive.GroupedParts.GroupPart;
@@ -328,7 +330,7 @@ const ThreadRoot: FC<{
 };
 
 const ThreadMessage: FC = () => {
-  const { AssistantMessage: AssistantMessageComponent = AssistantMessage } =
+  const { AssistantMessage: AssistantMessageComponent = DefaultAssistantMessage } =
     useContext(ThreadComponentsContext);
   const role = useAuiState((s) => s.message.role);
   const isEditing = useAuiState((s) => s.message.composer.isEditing);
@@ -348,7 +350,7 @@ const ThreadViewportControl: FC = () => {
       </div>
       <div className="pointer-events-auto absolute left-1/2 -translate-x-1/2">
         {isWaiting ? (
-          <TypingIndicator className="aui-thread-typing-indicator" />
+          <TypingIndicator className="aui-thread-typing-indicator" announce={false} />
         ) : (
           <ThreadScrollToBottom />
         )}
@@ -562,16 +564,12 @@ const MessageError: FC = () => {
   );
 };
 
-const AssistantMessage: FC = () => {
-  const {
-    ToolFallback: ToolFallbackComponent = ToolFallback,
-    ToolGroup,
-  } = useContext(ThreadComponentsContext);
-
+export function AssistantMessageShell({
+  children,
+  afterContent,
+}: PropsWithChildren<{ afterContent?: ReactNode }>) {
   const ACTION_BAR_PT = "pt-1.5";
-  // Keep the action bar inside the contained root's paint box, then cancel its reserved space in flow.
   const ACTION_BAR_HEIGHT = `min-h-7.5 ${ACTION_BAR_PT}`;
-
   return (
     <MessagePrimitive.Root
       data-slot="aui_assistant-message-root"
@@ -582,6 +580,29 @@ const AssistantMessage: FC = () => {
         data-slot="aui_assistant-message-content"
         className="text-foreground px-2 leading-relaxed wrap-break-word"
       >
+        {children}
+        <MessageError />
+      </div>
+      {afterContent}
+      <div
+        data-slot="aui_assistant-message-footer"
+        className={cn("ms-2 flex items-center", ACTION_BAR_HEIGHT)}
+      >
+        <BranchPicker />
+        <AssistantActionBar />
+      </div>
+    </MessagePrimitive.Root>
+  );
+}
+
+export const DefaultAssistantMessage: FC = () => {
+  const {
+    ToolFallback: ToolFallbackComponent = ToolFallback,
+    ToolGroup,
+  } = useContext(ThreadComponentsContext);
+
+  return (
+    <AssistantMessageShell afterContent={<AssistantThinkingStatus paused={false} />}>
         <MessagePrimitive.GroupedParts
           groupBy={groupPartByType({
             reasoning: ["group-chainOfThought", "group-reasoning"],
@@ -630,23 +651,13 @@ const AssistantMessage: FC = () => {
                   </div>
                 );
               case "indicator":
-                return <AssistantLoadingState />;
+                return <AssistantLoadingState announce={false} />;
               default:
                 return null;
             }
           }}
         </MessagePrimitive.GroupedParts>
-        <MessageError />
-      </div>
-
-      <div
-        data-slot="aui_assistant-message-footer"
-        className={cn("ms-2 flex items-center", ACTION_BAR_HEIGHT)}
-      >
-        <BranchPicker />
-        <AssistantActionBar />
-      </div>
-    </MessagePrimitive.Root>
+    </AssistantMessageShell>
   );
 };
 

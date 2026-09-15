@@ -100,6 +100,11 @@ jest.mock("@/components/assistant-ui/elements/follow-up-suggestions.aui", () => 
   ThreadFollowupSuggestions: mockNull,
 }));
 jest.mock("@/components/assistant-ui/elements/image", () => ({ Image: mockNull }));
+jest.mock("@/components/assistant-ui/elements/assistant-thinking-status", () => ({
+  AssistantThinkingStatus: () => (
+    <div data-slot="aui_assistant-thinking-status" role="status" aria-label="正在思考" />
+  ),
+}));
 jest.mock("@/components/assistant-ui/elements/reasoning.aui", () => ({
   Reasoning: mockNull,
   ReasoningContent: mockContainer,
@@ -218,7 +223,7 @@ describe("Thread assistant indicator", () => {
   it("renders the rounded loader inside the assistant message before content arrives", () => {
     const view = render(<Thread autoFocus={false} />);
 
-    const loader = screen.getByRole("status", { name: "AI 正在生成" });
+    const loader = document.querySelector('[data-slot="generation-loader"]')!;
     expect(
       loader.closest('[data-slot="aui_assistant-message-content"]'),
     ).toBeInTheDocument();
@@ -228,9 +233,7 @@ describe("Thread assistant indicator", () => {
     mockState.thread.messages[1].parts = mockState.message.parts;
     view.rerender(<Thread autoFocus={false} />);
 
-    expect(
-      screen.queryByRole("status", { name: "AI 正在生成" }),
-    ).not.toBeInTheDocument();
+    expect(document.querySelector('[data-slot="generation-loader"]')).not.toBeInTheDocument();
     expect(screen.getByTestId("streaming-text")).toHaveTextContent("第一段回复");
     expect(jest.getTimerCount()).toBe(0);
   });

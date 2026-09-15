@@ -9,6 +9,7 @@ export default defineConfig({
     "plugin-management.spec.ts",
     "project-execution.spec.ts",
     "project-preflight.spec.ts",
+    "tool-activity.spec.ts",
   ],
   testIgnore: "compatibility/**",
   fullyParallel: false,

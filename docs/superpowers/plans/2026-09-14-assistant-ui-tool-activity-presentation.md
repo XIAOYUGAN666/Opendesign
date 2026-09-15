@@ -1259,6 +1259,16 @@ The implementation is complete only when every applicable item below has direct 
 - Focused and full Agent Server/Desktop tests pass; deterministic browser and real Tauri results are reported separately; skipped persistent/live/Provider gates remain explicit.
 - Current architecture, frontend engineering, status, and testing docs describe only behavior actually verified after implementation.
 
+## Execution Outcome (2026-09-14)
+
+Implemented directly on the current branch without subagents, worktrees, staging, or commits. Agent Server focused tests passed `36 passed`; scoped deterministic tests passed `439 passed, 1 warning`; full pytest passed `514 passed, 41 skipped, 1 warning`. Desktop focused Jest passed `8 suites / 35 tests`; full Jest passed `81 suites / 332 tests`; typecheck, lint, targeted Prettier, static build, approval compatibility `6 passed`, focused Playwright `3/3` in both standard and browser configs, full standard Playwright `30/30`, and full browser-mode Playwright `18/18` passed.
+
+The first full standard Playwright run was `26 passed, 4 failed`: three new failures were an ambiguous test locator that matched both “浏览器项目” and “新建浏览器项目” and were fixed by exact accessible-name matching; the remaining typography failure occurred while Google Fonts fetches failed and Next.js used fallback fonts. A fresh complete rerun passed `30/30`, so the final result is not inferred from focused tests.
+
+`pnpm tauri dev` launched the real OpenDesign binary, Next frontend, API/Agent lifecycle, and debug bridge. The uniquely selected OpenDesign window could not be safely exercised because Windows was locked; therefore no real WebView tool turn, production-like persistence, hard-kill durability, or external Provider evidence is claimed. The deterministic fixture is not used as a substitute for those gates.
+
+Both documentation check scripts passed; `graphify update .` rebuilt `8239 nodes / 22043 edges / 505 communities`. Full `pnpm run format:check` remains non-green only because the unrelated, unmodified `src/hooks/__tests__/use-api-server-lifecycle.test.tsx` is not Prettier-clean; all files changed by this plan pass targeted Prettier. Proposed review boundary: `feat: add checkpointed assistant tool activity presentation` (not staged or committed).
+
 ## Rollback Order
 
 1. Remove `AssistantMessage` and project `ToolFallback` entries from `PROJECT_THREAD_COMPONENTS`; this immediately restores the current default Thread renderer and stock ToolFallback behavior while keeping the runtime intact.

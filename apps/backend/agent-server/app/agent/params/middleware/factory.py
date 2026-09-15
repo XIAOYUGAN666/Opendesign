@@ -15,6 +15,7 @@ from app.agent.params.middleware.current_user_time import (
     create_current_user_time_middleware,
 )
 from app.agent.params.middleware.approval.factory import create_approval_middleware
+from app.agent.params.middleware.turn_activity import create_turn_activity_middleware
 from app.agent.params.middleware.runtime import (
     create_runtime_model_middleware,
     create_runtime_tool_selection_middleware,
@@ -49,6 +50,7 @@ def create_middleware_param(
         ),
         create_tool_retry_middleware(),
         approval,
+        create_turn_activity_middleware(),
         create_runtime_model_middleware(model_environment, logger),
         create_model_retry_middleware(),
         # Final circuit breaker: ending emits an AI message and lets the LangGraph

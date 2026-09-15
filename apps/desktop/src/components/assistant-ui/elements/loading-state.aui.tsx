@@ -6,7 +6,7 @@ import { GenerationLoader } from "@/components/assistant-ui/elements/loading-sta
 
 const TICK_INTERVAL_MS = 120;
 
-export function AssistantLoadingState() {
+export function AssistantLoadingState({ announce = true }: { announce?: boolean }) {
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
@@ -22,8 +22,9 @@ export function AssistantLoadingState() {
       label="生成中"
       tick={tick}
       variant="rounded"
-      role="status"
-      aria-label="AI 正在生成"
+      role={announce ? "status" : undefined}
+      aria-label={announce ? "AI 正在生成" : undefined}
+      aria-hidden={announce ? undefined : true}
       className="items-start"
     />
   );

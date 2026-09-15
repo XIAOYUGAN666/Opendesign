@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime, timezone
+from typing import Annotated
 
 from langchain.agents.middleware.todo import Todo
-from langchain_core.messages import AIMessage, BaseMessage, RemoveMessage
+from langchain_core.messages import AIMessage, BaseMessage, RemoveMessage, ToolMessage
 from langgraph.graph import END, START, MessagesState, StateGraph
+from langgraph.graph.ui import AnyUIMessage, push_ui_message, ui_message_reducer
 from langgraph.types import interrupt
 
 
@@ -18,15 +21,43 @@ class ChatState(MessagesState):
     fault_pending: bool
     todos: list[Todo]
     approval_decisions: dict[str, object]
+    turn_activity: dict[str, object]
+    ui: Annotated[list[AnyUIMessage], ui_message_reducer]
+
+
+def _prompt(state: ChatState) -> str:
+    return next((str(message.content) for message in reversed(state["messages"]) if message.type == "human"), "")
+
+
+def activity_node(state: ChatState) -> dict[str, object]:
+    prompt = _prompt(state)
+    if "验证工具活动" not in prompt and "phase6 工具审批" not in prompt:
+        return {}
+    tool_count = 1 if "phase6 工具审批" in prompt else 2
+    tool_calls = [
+        {"name": f"fixture_tool_{index}", "args": {"index": index}, "id": f"fixture-tool-{index}", "type": "tool_call"}
+        for index in range(1, tool_count + 1)
+    ]
+    started = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    return {
+        "messages": [AIMessage(id="fixture-tool-activity-ai", content="", tool_calls=tool_calls)],
+        "turn_activity": {
+            "schemaVersion": 1, "activityId": "fixture-activity", "initialRunId": "fixture-run",
+            "userMessageId": state["messages"][-1].id, "assistantMessageId": "fixture-tool-activity-ai",
+            "boundaryParentMessageId": "fixture-tool-activity-ai", "status": "running",
+            "startedAt": started, "hasToolActivity": True, "elapsedKind": "graph_wall_clock",
+            "includesApprovalWait": True,
+        },
+    }
 
 
 def approval_node(state: ChatState) -> dict[str, object]:
-    prompt = next((str(message.content) for message in reversed(state["messages"])
-                   if message.type == "human"), "")
+    prompt = _prompt(state)
     if "phase6" not in prompt:
         return {}
+    count = 1 if "工具审批" in prompt else (2 if "多项" in prompt else 1)
     actions = [{
-        "tool_call_id": f"fixture-{index}",
+        "tool_call_id": "fixture-tool-1" if "工具审批" in prompt else f"fixture-{index}",
         "action_hash": "a" * 64,
         "display": {"title": f"测试操作 {index}", "summary": "离线工作区内的测试操作", "detail": None},
         "reason": "执行前需要你的决定。",
@@ -34,7 +65,7 @@ def approval_node(state: ChatState) -> dict[str, object]:
         "grant_descriptor": None if "无范围" in prompt else {
             "descriptor_hash": "b" * 64, "display": "仅相同操作",
         },
-    } for index in range(1, 3 if "多项" in prompt else 2)]
+    } for index in range(1, count + 1)]
     payload = {"kind": "approval_required", "schema_version": 1, "actions": actions}
     if "无效" in prompt:
         payload["schema_version"] = 99
@@ -47,6 +78,24 @@ async def answer_node(state: ChatState) -> dict[str, object]:
 
     global _consumed_fault_inputs
     user_text = " ".join(str(message.content) for message in state["messages"])
+    if "验证工具活动" in user_text or "phase6 工具审批" in user_text:
+        await asyncio.sleep(1.2)
+        tool_ai = next(message for message in state["messages"] if message.id == "fixture-tool-activity-ai")
+        denied = any(
+            decision.get("option_id") == "deny"
+            for decision in (state.get("approval_decisions") or {}).get("decisions", [])
+            if isinstance(decision, dict)
+        )
+        return {
+            "messages": [
+                ToolMessage(
+                    content="fixture denied" if denied else f"fixture result {index}",
+                    tool_call_id=call["id"],
+                    status="error" if denied else "success",
+                )
+                for index, call in enumerate(tool_ai.tool_calls, 1)
+            ]
+        }
     fault_key = user_text if "保留中断文本" in user_text else None
     fault_pending = fault_key is not None and fault_key not in _consumed_fault_inputs
     if fault_key is not None:
@@ -75,6 +124,24 @@ async def answer_node(state: ChatState) -> dict[str, object]:
 async def complete_node(state: ChatState) -> dict[str, object]:
     """Emit the final answer after a checkpointable streaming interval."""
 
+    user_text = " ".join(str(message.content) for message in state["messages"])
+    if "验证工具活动" in user_text or "phase6 工具审批" in user_text:
+        await asyncio.sleep(0.4)
+        activity = state["turn_activity"]
+        started = datetime.fromisoformat(str(activity["startedAt"]).replace("Z", "+00:00"))
+        completed = datetime.now(timezone.utc)
+        boundary = {
+            **activity,
+            "status": "completed",
+            "completedAt": completed.isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+            "elapsedMs": max(0, int((completed - started).total_seconds() * 1000)),
+        }
+        parent = next(message for message in state["messages"] if message.id == "fixture-tool-activity-ai")
+        push_ui_message("turn_activity_boundary", boundary, id="turn-activity:fixture-activity", message=parent, state_key="ui")
+        return {
+            "turn_activity": boundary,
+            "messages": [AIMessage(id="workbench-answer-final", content=FULL_ANSWER)],
+        }
     await asyncio.sleep(5 if state.get("todos") else 1.5)
     answer = PARTIAL_ANSWER if state.get("fault_pending", False) else FULL_ANSWER
     update: dict[str, object] = {
@@ -100,11 +167,13 @@ def fault_node(state: ChatState) -> dict[str, list[BaseMessage]]:
 
 
 builder = StateGraph(ChatState)
+builder.add_node("activity", activity_node)
 builder.add_node("approval", approval_node)
 builder.add_node("answer", answer_node)
 builder.add_node("complete", complete_node)
 builder.add_node("fault", fault_node)
-builder.add_edge(START, "approval")
+builder.add_edge(START, "activity")
+builder.add_edge("activity", "approval")
 builder.add_edge("approval", "answer")
 builder.add_edge("answer", "complete")
 builder.add_edge("complete", "fault")
