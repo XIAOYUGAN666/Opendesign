@@ -1,6 +1,6 @@
 # Knowledge compatibility gates
 
-Status (2026-09-13): **Phase 1 ingestion/publication/deletion implementation and deterministic vertical test are present**.
+Status (2026-09-16): **ingestion/publication/deletion and authenticated scoped retrieval are implemented; release retrieval profile remains unselected**.
 The independent lock and qualified policy feed source acceptance and the durable
 MinerU parse stage. The FastAPI lifespan now owns one composed worker for MinerU,
 lossless normalization, token-counted chunks, three embedding paths, Qdrant verification,
@@ -17,7 +17,7 @@ uv run --frozen pytest tests/unit/modules/knowledge tests/compatibility/knowledg
 uv lock --check
 ```
 
-The four live modules skip before importing any provider when their flags are absent.
+Opt-in live modules skip before making provider or Qdrant calls when their flags are absent.
 The remaining tests check this isolation, installed SDK interfaces and synthetic PDF
 generation. They do not call providers, download models or write to Qdrant. Existing
 default `testpaths` is unchanged.
@@ -25,12 +25,11 @@ default `testpaths` is unchanged.
 ## Opt-in checks
 
 Set `MINERU_TOKEN`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY` in the api-server test process.
-The probes deliberately do not discover/import secrets from other projects or `.env`.
-For this Task 2 checkpoint, the user-supplied credentials are stored only in the
-Git-ignored api-server `.env.knowledge-compatibility`. The production `.env` cannot
-accept these keys until Task 3 declares typed Settings fields (`extra="forbid"`).
-Explicitly load the private test file with `uv run --env-file .env.knowledge-compatibility`;
-never copy its values into this README, `.env.example`, or another runtime.
+The historical provider probes use the Git-ignored api-server
+`.env.knowledge-compatibility`; current typed Settings also supports the api-server's
+own private `.env`. Do not copy credential values into this README, `.env.example`, or
+another deployable runtime. Explicitly load the historical private test file with
+`uv run --env-file .env.knowledge-compatibility` when reproducing those probes.
 Set `RUN_KNOWLEDGE_PROVIDER_LIVE=1` for cloud calls and FastEmbed downloads, and
 `RUN_KNOWLEDGE_QDRANT_LIVE=1` for an operator-managed loopback Qdrant **1.19.1**.
 `QDRANT_URL` defaults to `http://127.0.0.1:6333`; `QDRANT_API_KEY` is optional.
@@ -49,6 +48,15 @@ Qdrant creates a unique `knowledge_test_<uuid>` collection and removes only that
 collection in fixture cleanup. It refuses remote origins and other server versions.
 Do not use a product collection or credentials from another runtime. No provisioning
 or migration of the operator's stores is performed by these tests.
+
+The separate `test_existing_corpus_retrieval_live.py` is an explicit
+`RUN_KNOWLEDGE_EXISTING_DIAGNOSTIC=1` read-only diagnostic of an already published
+disposable corpus. It requires an `api_server_test_` PostgreSQL database, exact marked
+OS-temp data directory, loopback Qdrant at `127.0.0.1:6333`, the existing BM25 cache
+and `HF_HUB_OFFLINE=1`. It compares non-answer query variants and bounded Qdrant
+branches, records page/point hits in JUnit, and neither calls MinerU nor writes the
+index. Query embeddings still incur cloud cost. Do not point it at a formal database
+or use its one-case result to select a release retrieval profile.
 
 Vendor exceptions and response bodies are suppressed at the reporting boundary.
 Marked live-test captured stdout/stderr/log sections are removed from terminal and
@@ -170,8 +178,8 @@ commit private test output or proprietary documents.
 
 The new internal `/api/internal/v1/knowledge/search` code and deterministic
 contract tests are present. The production Agent graph now registers only
-`knowledge-researcher` in ordinary and Project modes; the old Neo4j package and
-dependency are retained physically until the approved atomic cleanup gate.
+`knowledge-researcher` in ordinary and Project modes; old Neo4j-specific source,
+tests and direct dependency have been removed from the development worktree.
 The Qdrant checks below are synthetic, isolated compatibility evidence, not an
 ingestion-to-answer or packaged Desktop acceptance claim.
 
@@ -190,10 +198,11 @@ ingestion-to-answer or packaged Desktop acceptance claim.
 - The versioned 16-case synthetic gold set, deterministic security/ranking
   metrics and five-profile selector are checked in under
   `tests/evaluation/knowledge_retrieval/`. `baseline-v1.json` is explicitly
-  `not_selected`: there is no three-repeat full-corpus, measured-cost, hard-safe
-  quality comparison, and no release floor has been inferred.
+  `not_selected`: a three-repeat local-Qdrant page-label proxy comparison now
+  exists, but point-key/visual answer gold, independent end-to-end repeats,
+  measured provider cost and version churn are absent. No release floor is inferred.
 
-### Representative PDF opt-in gate (2026-09-15)
+### Representative PDF opt-in gate (2026-09-16)
 
 `tests/compatibility/knowledge/test_representative_corpus_live.py` accepts only
 an operator-supplied `KNOWLEDGE_EVAL_PDF` whose SHA-256 equals the versioned
@@ -203,8 +212,8 @@ an operator-supplied `KNOWLEDGE_EVAL_PDF` whose SHA-256 equals the versioned
 container, and a currently verified public
 `KNOWLEDGE_EVAL_MINERU_CDN_ADDRESS`. The MinerU API HTTP client uses the
 validated local loopback proxy; artifact download pins the official CDN host
-and checks TLS. This test uploads the PDF to MinerU and calls three query
-embedding providers 16 times; review external-processing/cost and never point
+and checks TLS. This test uploads the selected PDF(s) to MinerU and calls three query
+embedding providers per question; review external-processing/cost and never point
 it at the product collection or application database. The test report includes
 only numeric/count/status properties and safe failure categories. Use
 `--tb=short --show-capture=no -o log_cli=false -o junit_family=legacy`; do not
@@ -227,9 +236,23 @@ published, but the handbook reached `terminal_failed:coverage_incomplete`
 before any two-document search. MinerU returned nine `table` regions with
 empty `img_path`, no `table_body`, caption/footnote or asset; one bbox covers
 visually present cells on PDF page 10. Both content-list versions contained the
-empty entry. The product correctly rejects this incomplete corpus instead of
-silently dropping a potentially content-bearing table. The 11 handbook gold
-labels are source-page labels only; no multi-document quality metric is proven.
+empty entry. The product correctly rejected that historical incomplete corpus
+instead of silently dropping a potentially content-bearing table. Following
+strict cross-page owner linkage, a new real cloud run of the unchanged two
+source SHA values published both PDFs: 27/27 selected-base queries succeeded,
+22/25 source pages were present in returned evidence, p95 end-to-end search
+was 3448.87 ms, and the dual selected-scope result contained both bases.
+This does not validate every table cell or a Luna answer.
+
+Set `RUN_KNOWLEDGE_CORPUS_ABLATION=1` alongside the above opt-in only when a
+real five-combination × three-repeat page-anchor comparison is intended.
+Each of 25 answerable questions obtains one live three-space query embedding;
+the three local-Qdrant repeats reuse that embedding. The JUnit report records
+per-profile/per-seed page Recall proxy, MRR proxy, nDCG proxy, Qdrant-only p95
+and exact base/version/dedup checks. One observed run favored text dense on
+page labels (0.96 hit) over all-three RRF (0.88 hit). Neither the proxy labels
+nor reused-provider repeats justify changing the product profile; the result
+is versioned in `baseline-v1.json` with `status=not_selected`.
 
 The Qdrant probes require an explicitly owned local test server and
 `RUN_KNOWLEDGE_RETRIEVAL_QDRANT_LIVE=1`. Real query embedding probes additionally

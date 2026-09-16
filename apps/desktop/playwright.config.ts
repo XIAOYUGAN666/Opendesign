@@ -1,8 +1,15 @@
 import { defineConfig } from "@playwright/test";
 
+const knowledgeFixture = process.env.KNOWLEDGE_E2E_FIXTURE === "1";
+
 export default defineConfig({
   testDir: "./tests/e2e",
-  testIgnore: ["browser-development.spec.ts", "compatibility/**"],
+  testMatch: knowledgeFixture ? "knowledge-subagent.spec.ts" : undefined,
+  testIgnore: [
+    "browser-development.spec.ts",
+    "compatibility/**",
+    ...(knowledgeFixture ? [] : ["knowledge-subagent.spec.ts"]),
+  ],
   // The deterministic LangGraph fixture owns process-global marker state and
   // must not be shared by concurrent browser specs.
   fullyParallel: false,
@@ -16,7 +23,9 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: "pwsh -NoProfile -File start_project_preflight_e2e.ps1",
+      command: knowledgeFixture
+        ? "pwsh -NoProfile -File start_project_preflight_e2e.ps1 -KnowledgeFixture"
+        : "pwsh -NoProfile -File start_project_preflight_e2e.ps1",
       cwd: "../backend/agent-server/tests/fixtures",
       url: "http://127.0.0.1:8123/ok",
       reuseExistingServer: false,

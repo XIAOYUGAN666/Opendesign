@@ -4,6 +4,7 @@ import pytest
 from langchain_core.messages import ToolMessage
 
 from app.agent.params.subagents.knowledge_researcher.registry import (
+    EvidenceRegistryError,
     KnowledgeToolArtifact,
     build_registry,
 )
@@ -47,3 +48,27 @@ def test_registry_rejects_second_snapshot() -> None:
     ]
     with pytest.raises(ValueError, match="snapshot"):
         build_registry(messages)
+
+
+def test_registry_accepts_query_dependent_branches_for_the_same_source_point() -> None:
+    first = _evidence("key1")
+    second = first.model_copy(update={"retrieval_branches": ("text_sparse",)})
+    messages = [
+        ToolMessage(content="safe", name="search_knowledge", tool_call_id="one", artifact=KnowledgeToolArtifact(snapshot_id="a" * 64, evidence=(first,)).model_dump(mode="json")),
+        ToolMessage(content="safe", name="search_knowledge", tool_call_id="two", artifact=KnowledgeToolArtifact(snapshot_id="a" * 64, evidence=(second,)).model_dump(mode="json")),
+    ]
+    registry = build_registry(messages)
+    assert tuple(registry.evidence) == ("E1",)
+    assert registry.evidence["E1"] == first
+
+
+def test_registry_still_rejects_changed_source_page_for_the_same_key() -> None:
+    first = _evidence("key1")
+    altered = first.model_copy(update={"page_index": 1})
+    messages = [
+        ToolMessage(content="safe", name="search_knowledge", tool_call_id="one", artifact=KnowledgeToolArtifact(snapshot_id="a" * 64, evidence=(first,)).model_dump(mode="json")),
+        ToolMessage(content="safe", name="search_knowledge", tool_call_id="two", artifact=KnowledgeToolArtifact(snapshot_id="a" * 64, evidence=(altered,)).model_dump(mode="json")),
+    ]
+    with pytest.raises(EvidenceRegistryError) as failure:
+        build_registry(messages)
+    assert failure.value.category == "conflicting_evidence"

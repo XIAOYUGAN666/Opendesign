@@ -45,18 +45,29 @@ class PermissionPolicy:
             return (
                 PermissionPolicyDecision("allow", "INTERNAL_CHECKPOINT_ALLOWED", None)
                 if action.tool_name == "write_todos"
+                or (
+                    action.tool_name == "task"
+                    and action.normalized_payload.get("subagentType")
+                    == "knowledge-researcher"
+                    and action.risk == "read_only"
+                )
                 else PermissionPolicyDecision("deny", "CONTROL_ACTION_DENIED", None)
             )
         if action.kind not in {"file_read", "file_write", "execute", "mcp"}:
             return PermissionPolicyDecision("deny", "ACTION_UNNORMALIZABLE", None)
         if action.kind == "mcp" and action.tool_identity is None:
             return PermissionPolicyDecision("deny", "MCP_IDENTITY_UNAVAILABLE", None)
-        if action.kind == "mcp" and action.normalized_payload.get("toolApprovalPreference") == "block":
+        if (
+            action.kind == "mcp"
+            and action.normalized_payload.get("toolApprovalPreference") == "block"
+        ):
             return PermissionPolicyDecision("deny", "PLUGIN_TOOL_BLOCKED", None)
         if matching_grant is not None and matches_thread_grant(
             grant=matching_grant, action=action, effective=effective
         ):
-            return PermissionPolicyDecision("allow", "THREAD_GRANT_MATCHED", matching_grant.descriptor)
+            return PermissionPolicyDecision(
+                "allow", "THREAD_GRANT_MATCHED", matching_grant.descriptor
+            )
         if action.kind in {"file_read", "file_write"} or action.risk == "read_only":
             return PermissionPolicyDecision("allow", "BASELINE_ACTION_ALLOWED", None)
         if profile == "full_access":
@@ -65,7 +76,9 @@ class PermissionPolicy:
             return PermissionPolicyDecision(
                 "human",
                 "HUMAN_REVIEW_REQUIRED",
-                ExactActionGrantDescriptor(normalized_action_hash=action.normalized_action_hash),
+                ExactActionGrantDescriptor(
+                    normalized_action_hash=action.normalized_action_hash
+                ),
             )
         if profile == "auto_review":
             return PermissionPolicyDecision("review", "AUTOMATIC_REVIEW_REQUIRED", None)

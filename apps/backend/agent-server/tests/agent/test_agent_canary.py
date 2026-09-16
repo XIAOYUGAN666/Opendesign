@@ -33,6 +33,8 @@ def test_system_prompt_defines_product_boundaries() -> None:
         "acquire relevant context before asking the user",
         "at most one task tool call per run",
         "knowledge-researcher",
+        "do not run commands or inspect local files",
+        "pair cited_evidence_ids[i] with evidence[i]",
         "knowledge-base claim",
         "model memory",
         "executed and verified outcome",
@@ -49,7 +51,6 @@ def test_system_prompt_defines_product_boundaries() -> None:
         "rfem",
         "rhino",
         "revit",
-        "knowledge-graph-researcher",
         "proactively delegate",
         "context-researcher",
         "workspace",
@@ -61,3 +62,4 @@ def test_system_prompt_defines_product_boundaries() -> None:
         "frontend may display",
     ):
         assert forbidden not in lowered
+    assert "knowledge-graph" not in lowered

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Mapping
-from typing import Any, Literal, Protocol
+from typing import Literal, Protocol
 
 from app.agent.params.middleware.approval.types import (
     ActionNormalizationError,
@@ -39,7 +39,9 @@ def _sha256_text(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
-def _strict_args(value: object, *, required: set[str], optional: set[str]) -> dict[str, object]:
+def _strict_args(
+    value: object, *, required: set[str], optional: set[str]
+) -> dict[str, object]:
     if not isinstance(value, dict) or not all(isinstance(key, str) for key in value):
         raise ActionNormalizationError("ACTION_ARGUMENTS_INVALID")
     keys = set(value)
@@ -68,10 +70,9 @@ def _path(value: str, *, writable: bool) -> str:
         or "\\" in value
         or "//" in value
         or "/./" in value
-        or value.endswith("/.")
         or value == "/.."
         or "/../" in value
-        or value.endswith("/..")
+        or value.endswith(("/.", "/.."))
     ):
         raise ActionNormalizationError("ACTION_PATH_INVALID")
     roots = ("/workspace",) if writable else _READ_MOUNTS
@@ -138,7 +139,9 @@ class ActionNormalizer:
                 risk="read_only",
             )
         if name == "read_file":
-            values = _strict_args(args, required={"file_path"}, optional={"offset", "limit"})
+            values = _strict_args(
+                args, required={"file_path"}, optional={"offset", "limit"}
+            )
             payload: dict[str, object] = {
                 "filePath": _path(_text(values, "file_path"), writable=False)
             }
@@ -146,7 +149,9 @@ class ActionNormalizer:
                 payload["offset"] = _integer(values, "offset")
             if "limit" in values:
                 payload["limit"] = _integer(values, "limit", minimum=1)
-            return _action(kind="file_read", tool_name=name, payload=payload, risk="read_only")
+            return _action(
+                kind="file_read", tool_name=name, payload=payload, risk="read_only"
+            )
         if name in {"glob", "grep"}:
             optional = {"path"} if name == "glob" else {"path", "glob", "output_mode"}
             values = _strict_args(args, required={"pattern"}, optional=optional)
@@ -166,11 +171,17 @@ class ActionNormalizer:
                     raise ActionNormalizationError("ACTION_ARGUMENTS_INVALID")
                 if mode not in {"files_with_matches", "content", "count"}:
                     raise ActionNormalizationError("ACTION_ARGUMENTS_INVALID")
-                payload["globSha256"] = None if glob_value is None else _sha256_text(glob_value)
+                payload["globSha256"] = (
+                    None if glob_value is None else _sha256_text(glob_value)
+                )
                 payload["outputMode"] = mode
-            return _action(kind="file_read", tool_name=name, payload=payload, risk="read_only")
+            return _action(
+                kind="file_read", tool_name=name, payload=payload, risk="read_only"
+            )
         if name == "write_file":
-            values = _strict_args(args, required={"file_path", "content"}, optional=set())
+            values = _strict_args(
+                args, required={"file_path", "content"}, optional=set()
+            )
             return _action(
                 kind="file_write",
                 tool_name=name,
@@ -227,7 +238,31 @@ class ActionNormalizer:
                 payload = {"todosSha256": canonical_hash({"todos": todos})}
             except (TypeError, ValueError) as error:
                 raise ActionNormalizationError("ACTION_ARGUMENTS_INVALID") from error
-            return _action(kind="internal", tool_name=name, payload=payload, risk="read_only")
+            return _action(
+                kind="internal", tool_name=name, payload=payload, risk="read_only"
+            )
+        if name == "task":
+            # Deep Agents' official TaskToolSchema has exactly these two fields.
+            # Only this separately compiled, search-only child is baseline-safe;
+            # the built-in general-purpose child must not inherit that permit.
+            values = _strict_args(
+                args, required={"description", "subagent_type"}, optional=set()
+            )
+            description = _text(values, "description")
+            if (
+                not description.strip()
+                or _text(values, "subagent_type") != "knowledge-researcher"
+            ):
+                raise ActionNormalizationError("ACTION_ARGUMENTS_INVALID")
+            return _action(
+                kind="internal",
+                tool_name=name,
+                payload={
+                    "subagentType": "knowledge-researcher",
+                    "descriptionSha256": _sha256_text(description),
+                },
+                risk="read_only",
+            )
         if mcp_registry is not None:
             entry = mcp_registry.tools_by_adapter_name.get(name)
             if entry is not None:
@@ -238,7 +273,9 @@ class ActionNormalizer:
                 try:
                     args_hash = canonical_hash({"args": args})
                 except (TypeError, ValueError) as error:
-                    raise ActionNormalizationError("ACTION_ARGUMENTS_INVALID") from error
+                    raise ActionNormalizationError(
+                        "ACTION_ARGUMENTS_INVALID"
+                    ) from error
                 return _action(
                     kind="mcp",
                     tool_name=name,
@@ -247,12 +284,16 @@ class ActionNormalizer:
                         "nativeToolName": entry.identity.tool_name,
                         "argsSha256": args_hash,
                         "annotationRevision": entry.annotation_revision,
-                        **({
-                            "pluginGeneration": entry.generation,
-                            "toolCatalogDigest": entry.schema_digest,
-                            "toolPreferenceRevision": entry.preference_revision,
-                            "toolApprovalPreference": entry.approval_preference,
-                        } if hasattr(entry, "generation") else {}),
+                        **(
+                            {
+                                "pluginGeneration": entry.generation,
+                                "toolCatalogDigest": entry.schema_digest,
+                                "toolPreferenceRevision": entry.preference_revision,
+                                "toolApprovalPreference": entry.approval_preference,
+                            }
+                            if hasattr(entry, "generation")
+                            else {}
+                        ),
                     },
                     risk=entry.risk,
                     tool_identity=entry.identity,

@@ -57,6 +57,48 @@ async def test_client_posts_exact_authenticated_loopback_contract(monkeypatch: p
 
 
 @pytest.mark.asyncio
+async def test_client_accepts_bounded_cross_page_source_range(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("API_SERVER_URL", "http://127.0.0.1:8124")
+    monkeypatch.setenv("API_SERVER_AGENT_TOKEN", "test-secret")
+    response = _response() | {
+        "status": "success",
+        "resolvedKnowledgeBaseIds": [str(UUID(int=1))],
+        "evidence": [
+            {
+                "evidenceKey": "key1",
+                "knowledgeBaseId": str(UUID(int=1)),
+                "knowledgeBaseName": "KB",
+                "documentId": str(UUID(int=2)),
+                "documentName": "Handbook",
+                "versionId": str(UUID(int=3)),
+                "pointId": str(UUID(int=4)),
+                "pointKind": "text_chunk",
+                "pageIndex": 8,
+                "pageRange": [8, 9],
+                "excerpt": "The table continues.",
+                "mimeType": None,
+                "hasVisual": False,
+                "retrievalBranches": ["text_dense"],
+            }
+        ],
+        "diagnostics": {"candidateCount": 1, "returnedCount": 1, "snapshotAttemptCount": 1},
+    }
+    client = KnowledgeSearchClient(
+        transport=httpx.MockTransport(lambda _: httpx.Response(200, json=response))
+    )
+
+    result = await client.search(
+        query="table",
+        scope=SelectedScope(knowledge_base_ids=(UUID(int=1),)),
+        expected_snapshot_id=None,
+        correlation=SafeCorrelation(),
+    )
+
+    assert result.evidence[0].page_index == 8
+    assert result.evidence[0].page_range == (8, 9)
+
+
+@pytest.mark.asyncio
 async def test_client_rejects_unsafe_response_without_echo(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("API_SERVER_URL", "http://127.0.0.1:8124")
     monkeypatch.setenv("API_SERVER_AGENT_TOKEN", "test-secret")

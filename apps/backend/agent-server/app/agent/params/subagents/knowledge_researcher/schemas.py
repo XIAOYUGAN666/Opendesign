@@ -39,10 +39,23 @@ class SafeEvidence(SearchWireModel):
     point_id: UUID
     point_kind: str = Field(min_length=1, max_length=40)
     page_index: int | None = Field(default=None, ge=0)
+    page_range: tuple[int, int] | None = None
     excerpt: str = Field(max_length=2000, repr=False)
     mime_type: VisualMime | None = None
     has_visual: bool = False
     retrieval_branches: tuple[RetrievalBranch, ...] = ()
+
+    @model_validator(mode="after")
+    def ordered_source_pages(self) -> SafeEvidence:
+        if self.page_range is not None:
+            first, last = self.page_range
+            if (
+                first < 0
+                or last < first
+                or (self.page_index is not None and not first <= self.page_index <= last)
+            ):
+                raise ValueError("invalid evidence page range")
+        return self
 
 
 class VisualPart(SearchWireModel):

@@ -64,6 +64,26 @@ def test_projection_uses_catalog_names_bounded_excerpt_and_stable_key() -> None:
     assert projected[0].safe.evidence_key == again[0].safe.evidence_key
 
 
+def test_projection_exposes_full_source_page_range_for_merged_evidence() -> None:
+    merged = KnowledgeCandidate(
+        point_id=POINT,
+        knowledge_base_id=BASE,
+        document_id=DOC,
+        version_id=VERSION,
+        point_kind="text_chunk",
+        page_index=8,
+        page_range=(8, 9),
+        content="The table continues on the next page.",
+        retrieval_branches=("text_dense",),
+    )
+
+    projected = project_candidates(snapshot(), (merged,), KnowledgeRetrievalProfileV1())
+
+    assert projected[0].safe.page_index == 8
+    assert projected[0].safe.page_range == (8, 9)
+    assert projected[0].safe.model_dump(by_alias=True)["pageRange"] == (8, 9)
+
+
 def test_projection_rejects_cross_snapshot_candidate() -> None:
     with pytest.raises(ValueError):
         project_candidates(

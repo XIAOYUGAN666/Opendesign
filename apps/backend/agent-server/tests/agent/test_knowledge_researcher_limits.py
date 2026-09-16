@@ -1,24 +1,31 @@
-from uuid import UUID
 import time
 from types import SimpleNamespace
+from uuid import UUID
 
 import pytest
 from langchain.tools import ToolRuntime
-from langchain_core.messages import ToolMessage
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, ToolMessage
 
-from app.agent.params.subagents.knowledge_researcher.client import KnowledgeSearchClientError
+from app.agent.params.subagents.knowledge_researcher.client import (
+    KnowledgeSearchClientError,
+)
 from app.agent.params.subagents.knowledge_researcher.middleware import (
     KnowledgeDeadlineMiddleware,
     create_knowledge_middleware,
 )
-from app.agent.params.subagents.knowledge_researcher.registry import KnowledgeToolArtifact
+from app.agent.params.subagents.knowledge_researcher.registry import (
+    KnowledgeToolArtifact,
+)
 from app.agent.params.subagents.knowledge_researcher.schemas import (
     KnowledgeSearchResponse,
     SafeEvidence,
 )
-from app.agent.params.subagents.knowledge_researcher.scope import KnowledgeResearchContext
-from app.agent.params.subagents.knowledge_researcher.tools import create_search_knowledge_tool
+from app.agent.params.subagents.knowledge_researcher.scope import (
+    KnowledgeResearchContext,
+)
+from app.agent.params.subagents.knowledge_researcher.tools import (
+    create_search_knowledge_tool,
+)
 
 
 class FlakyClient:
@@ -49,31 +56,46 @@ class FlakyClient:
             ),
             visual_parts=(),
             limitations=(),
-            diagnostics={"candidateCount": 1, "returnedCount": 1, "snapshotAttemptCount": 1},
+            diagnostics={
+                "candidateCount": 1,
+                "returnedCount": 1,
+                "snapshotAttemptCount": 1,
+            },
         )
 
 
 def runtime() -> ToolRuntime:
     return ToolRuntime(
-        state={"messages": []}, context=None, config={}, stream_writer=lambda _: None,
-        tool_call_id="call-1", store=None,
+        state={"messages": []},
+        context=None,
+        config={},
+        stream_writer=lambda _: None,
+        tool_call_id="call-1",
+        store=None,
     )
 
 
 @pytest.mark.asyncio
 async def test_only_allowlisted_transient_failure_gets_one_physical_retry() -> None:
     client = FlakyClient(("qdrant_unavailable",))
-    tool, _ = create_search_knowledge_tool(client=client, context=KnowledgeResearchContext())
+    tool, _ = create_search_knowledge_tool(
+        client=client, context=KnowledgeResearchContext()
+    )
     assert tool.coroutine is not None
     await tool.coroutine(query="question", runtime=runtime())
     assert client.calls == 2
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("code", ["knowledge_scope_invalid", "qdrant_schema_mismatch", "invalid_visual_asset"])
+@pytest.mark.parametrize(
+    "code",
+    ["knowledge_scope_invalid", "qdrant_schema_mismatch", "invalid_visual_asset"],
+)
 async def test_non_transient_failure_never_retries(code: str) -> None:
     client = FlakyClient((code,))
-    tool, _ = create_search_knowledge_tool(client=client, context=KnowledgeResearchContext())
+    tool, _ = create_search_knowledge_tool(
+        client=client, context=KnowledgeResearchContext()
+    )
     assert tool.coroutine is not None
     with pytest.raises(KnowledgeSearchClientError) as caught:
         await tool.coroutine(query="question", runtime=runtime())
@@ -84,7 +106,9 @@ async def test_non_transient_failure_never_retries(code: str) -> None:
 @pytest.mark.asyncio
 async def test_transient_exhaustion_is_bounded_to_two_physical_calls() -> None:
     client = FlakyClient(("embedding_unavailable", "embedding_unavailable"))
-    tool, _ = create_search_knowledge_tool(client=client, context=KnowledgeResearchContext())
+    tool, _ = create_search_knowledge_tool(
+        client=client, context=KnowledgeResearchContext()
+    )
     assert tool.coroutine is not None
     with pytest.raises(KnowledgeSearchClientError) as caught:
         await tool.coroutine(query="question", runtime=runtime())
@@ -97,12 +121,16 @@ def test_deadline_is_new_per_invocation_and_private_untracked_state() -> None:
     first = middleware.before_agent({}, None)
     second = middleware.before_agent({}, None)
     assert first is not None and second is not None
-    assert time.monotonic() + 179 <= first["knowledge_deadline"] <= time.monotonic() + 181
+    assert (
+        time.monotonic() + 179 <= first["knowledge_deadline"] <= time.monotonic() + 181
+    )
     assert second["knowledge_deadline"] >= first["knowledge_deadline"]
     assert "knowledge_deadline" in middleware.state_schema.__annotations__
 
 
-def test_official_call_limits_terminate_into_safe_validator_instead_of_propagating() -> None:
+def test_official_call_limits_terminate_into_safe_validator_instead_of_propagating() -> (
+    None
+):
     limits = create_knowledge_middleware()
     assert limits[1].run_limit == 4 and limits[1].exit_behavior == "end"
     assert limits[2].run_limit == 3 and limits[2].exit_behavior == "end"
@@ -130,7 +158,9 @@ async def test_expired_deadline_yields_only_safe_terminal_messages() -> None:
 
 
 @pytest.mark.asyncio
-async def test_exhausted_typed_retrieval_error_is_a_safe_tool_message() -> None:
+async def test_exhausted_typed_retrieval_error_is_a_safe_tool_message(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     middleware = KnowledgeDeadlineMiddleware()
     request = SimpleNamespace(
         state={"knowledge_deadline": time.monotonic() + 180},
@@ -145,12 +175,16 @@ async def test_exhausted_typed_retrieval_error_is_a_safe_tool_message() -> None:
     assert message.status == "error"
     assert message.artifact is None
     assert "qdrant_unavailable" not in str(message.content)
+    assert "knowledge search call failed category=qdrant_unavailable" in caplog.text
+    assert "call-1" not in caplog.text
 
 
 @pytest.mark.asyncio
 async def test_initial_unpinned_snapshot_instability_gets_one_retry() -> None:
     client = FlakyClient(("snapshot_unstable",))
-    tool, _ = create_search_knowledge_tool(client=client, context=KnowledgeResearchContext())
+    tool, _ = create_search_knowledge_tool(
+        client=client, context=KnowledgeResearchContext()
+    )
     assert tool.coroutine is not None
     await tool.coroutine(query="question", runtime=runtime())
     assert client.calls == 2
@@ -159,11 +193,17 @@ async def test_initial_unpinned_snapshot_instability_gets_one_retry() -> None:
 @pytest.mark.asyncio
 async def test_pinned_snapshot_instability_never_retries() -> None:
     client = FlakyClient(("snapshot_unstable",))
-    tool, _ = create_search_knowledge_tool(client=client, context=KnowledgeResearchContext())
+    tool, _ = create_search_knowledge_tool(
+        client=client, context=KnowledgeResearchContext()
+    )
     assert tool.coroutine is not None
     prior = ToolMessage(
-        content="safe", name="search_knowledge", tool_call_id="prior",
-        artifact=KnowledgeToolArtifact(snapshot_id="a" * 64, evidence=()).model_dump(mode="json"),
+        content="safe",
+        name="search_knowledge",
+        tool_call_id="prior",
+        artifact=KnowledgeToolArtifact(snapshot_id="a" * 64, evidence=()).model_dump(
+            mode="json"
+        ),
     )
     pinned = runtime()
     pinned.state["messages"] = [prior]

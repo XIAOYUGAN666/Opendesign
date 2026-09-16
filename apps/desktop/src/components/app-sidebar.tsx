@@ -3,7 +3,7 @@
 import { ThreadListPrimitive } from "@assistant-ui/react";
 import { BookOpen, Puzzle, RefreshCw, SquarePen } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   useCallback,
   useEffect,
@@ -197,10 +197,15 @@ function NewConversationGroup({ ready }: { ready: boolean }) {
 
 function ReadyNewConversationButton() {
   const { reset } = useProjectSelection();
+  const pathname = usePathname();
+  const router = useRouter();
   return (
     <SidebarMenuButton
       render={<ThreadListPrimitive.New />}
-      onClickCapture={reset}
+      onClickCapture={() => {
+        reset();
+        if (pathname !== "/") router.push("/");
+      }}
       tooltip="新对话"
     >
       <SquarePen aria-hidden="true" />

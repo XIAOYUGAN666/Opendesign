@@ -21,7 +21,6 @@ dependencies = [
   "pytest-asyncio>=0.23.0",
   "tzdata>=2024.1",
   "langchain-tavily>=0.2.18",
-  "langchain-neo4j",
 ]
 
 [dependency-groups]
@@ -34,7 +33,6 @@ testpaths = ["tests"]
 pythonpath = ["."]
 asyncio_mode = "auto"
 markers = [
-  "live_knowledge_graph: requires local Neo4j plus real DeepSeek and OpenAI credentials",
   "live_e2b: requires RUN_E2B_LIVE_TESTS=1 and E2B_API_KEY; creates billable hosted sandboxes",
   "live_e2b_online: additionally requires RUN_E2B_ONLINE_LIVE_TESTS=1; creates billable online hosted sandboxes",
   "live_e2b_approval: additionally requires RUN_E2B_APPROVAL_LIVE_TESTS=1; creates billable offline hosted sandboxes",

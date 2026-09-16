@@ -117,8 +117,11 @@ export function KnowledgeCitationCards({
           data.taskToolCallId,
           citation.evidenceId,
         );
-        const page =
-          citation.pageIndex === null
+        const page = citation.pageRange
+          ? citation.pageRange[0] === citation.pageRange[1]
+            ? `第 ${citation.pageRange[0] + 1} 页`
+            : `第 ${citation.pageRange[0] + 1} 至 ${citation.pageRange[1] + 1} 页`
+          : citation.pageIndex === null
             ? "页码未提供"
             : `第 ${citation.pageIndex + 1} 页`;
         return (

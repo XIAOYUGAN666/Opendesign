@@ -166,7 +166,19 @@ def create_search_knowledge_tool(
             if existing is not None and ledger[existing] != item:
                 raise ValueError("conflicting knowledge evidence")
             ledger[evidence_id] = item
-            location = f"第 {item.page_index + 1} 页" if item.page_index is not None else "页码未提供"
+            if item.page_range is not None:
+                first, last = item.page_range
+                location = (
+                    f"第 {first + 1} 页"
+                    if first == last
+                    else f"第 {first + 1} 至 {last + 1} 页"
+                )
+            else:
+                location = (
+                    f"第 {item.page_index + 1} 页"
+                    if item.page_index is not None
+                    else "页码未提供"
+                )
             branches = ", ".join(item.retrieval_branches) or "未标注分支"
             lines.append(
                 f"[{evidence_id}] 知识库：{item.knowledge_base_name}；文档：{item.document_name}；"

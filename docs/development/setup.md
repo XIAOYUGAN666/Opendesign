@@ -26,7 +26,7 @@ Desktop 使用 pnpm 的 isolated linker；不要创建仓库根 Python environme
 
 ## 配置 owner
 
-Agent Server 的 `apps/backend/agent-server/.env` 只保存 model、可选 LangSmith/Neo4j 配置与 `E2B_API_KEY`：
+Agent Server 的 `apps/backend/agent-server/.env` 只保存 model、可选 LangSmith 配置与 `E2B_API_KEY`：
 
 ```powershell
 cd apps\backend\agent-server

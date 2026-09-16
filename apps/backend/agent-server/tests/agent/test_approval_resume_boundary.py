@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from uuid import UUID, uuid4
 
 import httpx
@@ -18,6 +19,7 @@ from app.agent.approval_state import (
     PendingApprovalInterrupt,
     PendingApprovalSnapshot,
     _read_state_response,
+    _state_request_timeout,
 )
 from app.agent.params.middleware.approval.interrupts import (
     ApprovalActionRequest,
@@ -34,6 +36,131 @@ from app.security.approval_resume import (
 )
 
 
+def test_official_state_read_allows_cold_graph_load_but_stays_bounded() -> None:
+    timeout = _state_request_timeout()
+    assert 3.0 <= timeout.read <= 8.0
+    assert timeout.connect == 2.0
+
+
+@pytest.mark.asyncio
+async def test_state_self_read_retries_one_fresh_official_read_after_read_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise httpx.ReadTimeout("cold state route", request=request)
+        return httpx.Response(200, json={"values": {}, "tasks": []})
+
+    real_client = httpx.AsyncClient
+    transport = httpx.MockTransport(handler)
+    monkeypatch.setattr(
+        "app.agent.approval_state.httpx.AsyncClient",
+        lambda **kwargs: real_client(transport=transport, **kwargs),
+    )
+    client = ApprovalStateClient(
+        PermissionProfileControlEnvironment(
+            agent_server_url="http://127.0.0.1:2024",
+            agent_server_runtime_token=SecretStr("runtime-token"),
+        )
+    )
+    assert await client.read_pending(uuid4()) is None
+    assert calls == 2
+
+
+@pytest.mark.asyncio
+async def test_state_self_read_retries_one_fresh_official_read_after_connect_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise httpx.ConnectTimeout("private connection", request=request)
+        return httpx.Response(200, json={"values": {}, "tasks": []})
+
+    real_client = httpx.AsyncClient
+    transport = httpx.MockTransport(handler)
+    monkeypatch.setattr(
+        "app.agent.approval_state.httpx.AsyncClient",
+        lambda **kwargs: real_client(transport=transport, **kwargs),
+    )
+    client = ApprovalStateClient(
+        PermissionProfileControlEnvironment(
+            agent_server_url="http://127.0.0.1:2024",
+            agent_server_runtime_token=SecretStr("runtime-token"),
+        )
+    )
+    assert await client.read_pending(uuid4()) is None
+    assert calls == 2
+
+
+@pytest.mark.asyncio
+async def test_state_self_read_does_not_retry_non_timeout_http_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        raise httpx.ConnectError("private connection", request=request)
+
+    real_client = httpx.AsyncClient
+    transport = httpx.MockTransport(handler)
+    monkeypatch.setattr(
+        "app.agent.approval_state.httpx.AsyncClient",
+        lambda **kwargs: real_client(transport=transport, **kwargs),
+    )
+    client = ApprovalStateClient(
+        PermissionProfileControlEnvironment(
+            agent_server_url="http://127.0.0.1:2024",
+            agent_server_runtime_token=SecretStr("runtime-token"),
+        )
+    )
+    with pytest.raises(ApprovalStateError, match="APPROVAL_STATE_UNAVAILABLE"):
+        await client.read_pending(uuid4())
+    assert calls == 1
+
+
+@pytest.mark.asyncio
+async def test_state_self_read_fails_closed_after_two_read_timeouts(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        raise httpx.ReadTimeout("private request", request=request)
+
+    real_client = httpx.AsyncClient
+    transport = httpx.MockTransport(handler)
+    monkeypatch.setattr(
+        "app.agent.approval_state.httpx.AsyncClient",
+        lambda **kwargs: real_client(transport=transport, **kwargs),
+    )
+    client = ApprovalStateClient(
+        PermissionProfileControlEnvironment(
+            agent_server_url="http://127.0.0.1:2024",
+            agent_server_runtime_token=SecretStr("runtime-token"),
+        )
+    )
+    with (
+        caplog.at_level(logging.WARNING),
+        pytest.raises(ApprovalStateError, match="APPROVAL_STATE_UNAVAILABLE"),
+    ):
+        await client.read_pending(uuid4())
+    assert calls == 2
+    assert "private request" not in caplog.text
+
+
 @pytest.mark.asyncio
 async def test_state_budget_is_separate_from_the_small_approval_response_budget() -> (
     None
@@ -47,6 +174,19 @@ async def test_state_budget_is_separate_from_the_small_approval_response_budget(
                 200, headers={"content-length": str(8 * 1024 * 1024 + 1)}, content=b"{}"
             )
         )
+
+
+@pytest.mark.asyncio
+async def test_state_read_failure_logs_only_safe_http_status(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with (
+        caplog.at_level(logging.WARNING),
+        pytest.raises(ApprovalStateError, match="APPROVAL_STATE_UNAVAILABLE"),
+    ):
+        await _read_state_response(httpx.Response(503, content=b"secret-response"))
+    assert "approval state read failed stage=http status=503" in caplog.text
+    assert "secret-response" not in caplog.text
 
 
 def effective(thread_id: UUID) -> EffectiveRunContext:
@@ -231,9 +371,7 @@ def test_auth_first_middleware_rejects_normal_send_and_forwards_one_valid_resume
             "body": {
                 "assistant_id": "agent",
                 "command": {
-                    "resume": {
-                        "real-interrupt": response().model_dump(mode="json")
-                    }
+                    "resume": {"real-interrupt": response().model_dump(mode="json")}
                 },
                 "durability": "sync",
             },

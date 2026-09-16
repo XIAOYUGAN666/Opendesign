@@ -76,7 +76,7 @@ PARAMETER_COVERAGE: dict[str, ParameterCoverage] = {
         "active",
         "app.agent.params.subagents",
         True,
-        "Optional read-only knowledge-graph context isolation; no global delegation requirement.",
+        "Optional read-only knowledge-base retrieval in a scoped knowledge-researcher; no global delegation requirement.",
     ),
     "skills": _entry("skills", "active", "app.agent.params.skills", True, "Mounts Deep Agents SKILL.md source paths."),
     "memory": _entry(

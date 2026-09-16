@@ -16,6 +16,7 @@
     "lint": "eslint .",
     "test": "jest --runInBand",
     "test:e2e": "playwright test",
+    "test:e2e:knowledge": "cross-env KNOWLEDGE_E2E_FIXTURE=1 playwright test --config playwright.config.ts",
     "test:e2e:browser": "playwright test --config playwright.browser.config.ts",
     "test:compatibility:approval": "uv run --project ../backend/agent-server python ../backend/agent-server/tests/support/run_compatibility_browser.py",
     "test:watch": "jest --watch",

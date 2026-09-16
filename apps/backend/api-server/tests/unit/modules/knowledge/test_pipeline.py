@@ -37,6 +37,8 @@ from src.modules.knowledge.ingestion.pipeline import (
     PipelineCheckpointVerifier,
     PipelineJob,
     PipelineStageFailure,
+    _table_merge_owner_ordinals,
+    _text_merge_owner_ordinals,
     compose_knowledge_worker,
 )
 from src.modules.knowledge.ingestion.stages.chunk import KnowledgeChunk
@@ -638,6 +640,346 @@ def test_mineru_artifact_loader_flattens_page_grouped_structured_content(tmp_pat
     assert [block["page_idx"] for block in representation.blocks] == [0, 0]
     assert representation.page_map == {0: 0}
     assert representation.core_original_pages == frozenset({0})
+
+
+def test_mineru_artifact_loader_links_only_middle_marked_cross_page_table(tmp_path) -> None:
+    store = ArtifactStore(tmp_path / "knowledge", max_source_bytes=4096)
+    ids = ArtifactIds(UUID(int=1), UUID(int=2), UUID(int=3))
+    content = store.write_immutable(
+        ids,
+        PurePosixPath("mineru/segment-a/extracted/document_content_list.json"),
+        BytesIO(
+            json.dumps(
+                [
+                    {
+                        "type": "table",
+                        "page_idx": 0,
+                        "bbox": [100, 500, 900, 900],
+                        "table_body": "<table><tr><td>Grade</td><td>42</td></tr></table>",
+                    },
+                    {
+                        "type": "table",
+                        "page_idx": 1,
+                        "bbox": [100, 100, 900, 300],
+                        "img_path": "",
+                    },
+                ]
+            ).encode()
+        ),
+    )
+    middle = store.write_immutable(
+        ids,
+        PurePosixPath("mineru/segment-a/extracted/document_middle.json"),
+        BytesIO(
+            json.dumps(
+                {
+                    "pdf_info": [
+                        {
+                            "page_idx": 0,
+                            "page_size": [600, 800],
+                            "para_blocks": [
+                                {"type": "table", "bbox": [60, 400, 540, 720], "blocks": []}
+                            ],
+                        },
+                        {
+                            "page_idx": 1,
+                            "page_size": [600, 800],
+                            "para_blocks": [
+                                {
+                                    "type": "table",
+                                    "bbox": [60, 80, 540, 240],
+                                    "blocks": [
+                                        {
+                                            "type": "table_body",
+                                            "lines": [],
+                                            "lines_deleted": True,
+                                        }
+                                    ],
+                                }
+                            ],
+                        },
+                    ]
+                }
+            ).encode()
+        ),
+    )
+    checkpoint = IngestionCheckpoint(
+        stage=IngestionStage.ARTIFACTS_SAVED,
+        artifacts=tuple(
+            CheckpointArtifact(
+                relative_path=str(record.relative_path),
+                size_bytes=record.size_bytes,
+                sha256=record.sha256,
+            )
+            for record in (content, middle)
+        ),
+    )
+    job = PipelineJob(
+        UUID(int=4),
+        ids.knowledge_base_id,
+        ids.document_id,
+        ids.version_id,
+        IngestionStage.ARTIFACTS_SAVED,
+        1,
+        {},
+        display_name="document.pdf",
+    )
+
+    loaded = MinerUArtifactLoader(store).load(job, checkpoint)
+
+    assert loaded.representations[0].table_merge_owner_ordinals == {1: 0}
+
+
+def test_mineru_cloud_layout_json_is_used_as_official_middle_equivalent(tmp_path) -> None:
+    store = ArtifactStore(tmp_path / "knowledge", max_source_bytes=4096)
+    ids = ArtifactIds(UUID(int=1), UUID(int=2), UUID(int=3))
+    content = store.write_immutable(
+        ids,
+        PurePosixPath("mineru/segment-a/extracted/document_content_list.json"),
+        BytesIO(
+            b'[{"type":"table","page_idx":0,"bbox":[100,500,900,900],'
+            b'"table_body":"<table><tr><td>42</td></tr></table>"},'
+            b'{"type":"table","page_idx":1,"bbox":[100,100,900,300],"img_path":""}]'
+        ),
+    )
+    layout = store.write_immutable(
+        ids,
+        PurePosixPath("mineru/segment-a/extracted/layout.json"),
+        BytesIO(
+            json.dumps(
+                {
+                    "pdf_info": [
+                        {
+                            "page_idx": 0,
+                            "page_size": [600, 800],
+                            "para_blocks": [{"type": "table", "bbox": [60, 400, 540, 720]}],
+                        },
+                        {
+                            "page_idx": 1,
+                            "page_size": [600, 800],
+                            "para_blocks": [
+                                {
+                                    "type": "table",
+                                    "bbox": [60, 80, 540, 240],
+                                    "blocks": [
+                                        {
+                                            "type": "table_body",
+                                            "lines": [],
+                                            "lines_deleted": True,
+                                        }
+                                    ],
+                                }
+                            ],
+                        },
+                    ]
+                }
+            ).encode()
+        ),
+    )
+    checkpoint = IngestionCheckpoint(
+        stage=IngestionStage.ARTIFACTS_SAVED,
+        artifacts=tuple(
+            CheckpointArtifact(
+                relative_path=str(record.relative_path),
+                size_bytes=record.size_bytes,
+                sha256=record.sha256,
+            )
+            for record in (content, layout)
+        ),
+    )
+    job = PipelineJob(
+        UUID(int=4),
+        ids.knowledge_base_id,
+        ids.document_id,
+        ids.version_id,
+        IngestionStage.ARTIFACTS_SAVED,
+        1,
+        {},
+        display_name="document.pdf",
+    )
+
+    loaded = MinerUArtifactLoader(store).load(job, checkpoint)
+
+    assert loaded.representations[0].table_merge_owner_ordinals == {1: 0}
+
+
+def test_partially_deleted_middle_table_cannot_silently_link_unmerged_rows() -> None:
+    content = [
+        {
+            "type": "table",
+            "page_idx": 0,
+            "bbox": [100, 500, 900, 900],
+            "table_body": "<table><tr><td>42</td></tr></table>",
+        },
+        {"type": "table", "page_idx": 1, "bbox": [100, 100, 900, 300]},
+    ]
+    layout = {
+        "pdf_info": [
+            {
+                "page_idx": 0,
+                "page_size": [600, 800],
+                "para_blocks": [{"type": "table", "bbox": [60, 400, 540, 720]}],
+            },
+            {
+                "page_idx": 1,
+                "page_size": [600, 800],
+                "para_blocks": [
+                    {
+                        "type": "table",
+                        "bbox": [60, 80, 540, 240],
+                        "blocks": [
+                            {"type": "table_body", "lines": [], "lines_deleted": True},
+                            {"type": "table_footnote", "lines": [{"spans": ["unmerged"]}]},
+                        ],
+                    }
+                ],
+            },
+        ]
+    }
+
+    assert _table_merge_owner_ordinals(content, layout) == {}
+
+
+def test_mineru_loader_links_deleted_cross_page_paragraph_to_previous_text(tmp_path) -> None:
+    store = ArtifactStore(tmp_path / "knowledge", max_source_bytes=4096)
+    ids = ArtifactIds(UUID(int=1), UUID(int=2), UUID(int=3))
+    content = store.write_immutable(
+        ids,
+        PurePosixPath("mineru/segment-a/extracted/document_content_list_v2.json"),
+        BytesIO(
+            json.dumps(
+                [
+                    [
+                        {
+                            "type": "paragraph",
+                            "bbox": [100, 800, 900, 900],
+                            "content": {"paragraph_content": ["Merged next-page wording."]},
+                        }
+                    ],
+                    [
+                        {
+                            "type": "paragraph",
+                            "bbox": [100, 100, 900, 200],
+                            "content": {"paragraph_content": []},
+                        }
+                    ],
+                ]
+            ).encode()
+        ),
+    )
+    layout = store.write_immutable(
+        ids,
+        PurePosixPath("mineru/segment-a/extracted/layout.json"),
+        BytesIO(
+            json.dumps(
+                {
+                    "pdf_info": [
+                        {
+                            "page_idx": 0,
+                            "page_size": [600, 800],
+                            "para_blocks": [
+                                {
+                                    "type": "text",
+                                    "bbox": [60, 640, 540, 720],
+                                    "lines": [
+                                        {
+                                            "spans": [
+                                                {
+                                                    "type": "text",
+                                                    "content": "Merged next-page wording.",
+                                                    "cross_page": True,
+                                                }
+                                            ]
+                                        }
+                                    ],
+                                }
+                            ],
+                        },
+                        {
+                            "page_idx": 1,
+                            "page_size": [600, 800],
+                            "para_blocks": [
+                                {
+                                    "type": "text",
+                                    "bbox": [60, 80, 540, 160],
+                                    "lines": [],
+                                    "lines_deleted": True,
+                                }
+                            ],
+                        },
+                    ]
+                }
+            ).encode()
+        ),
+    )
+    checkpoint = IngestionCheckpoint(
+        stage=IngestionStage.ARTIFACTS_SAVED,
+        artifacts=tuple(
+            CheckpointArtifact(
+                relative_path=str(record.relative_path),
+                size_bytes=record.size_bytes,
+                sha256=record.sha256,
+            )
+            for record in (content, layout)
+        ),
+    )
+    job = PipelineJob(
+        UUID(int=4),
+        ids.knowledge_base_id,
+        ids.document_id,
+        ids.version_id,
+        IngestionStage.ARTIFACTS_SAVED,
+        1,
+        {},
+        display_name="document.pdf",
+    )
+
+    loaded = MinerUArtifactLoader(store).load(job, checkpoint)
+
+    assert loaded.representations[0].text_merge_owner_ordinals == {1: 0}
+
+
+def test_deleted_text_without_owner_cross_page_span_is_not_treated_as_merged() -> None:
+    content = [
+        {
+            "type": "text",
+            "page_idx": 0,
+            "bbox": [100, 800, 900, 900],
+            "text": "Only previous-page wording.",
+        },
+        {"type": "text", "page_idx": 1, "bbox": [100, 100, 900, 200], "text": ""},
+    ]
+    layout = {
+        "pdf_info": [
+            {
+                "page_idx": 0,
+                "page_size": [600, 800],
+                "para_blocks": [
+                    {
+                        "type": "text",
+                        "bbox": [60, 640, 540, 720],
+                        "lines": [
+                            {"spans": [{"type": "text", "content": "Only previous-page wording."}]}
+                        ],
+                    }
+                ],
+            },
+            {
+                "page_idx": 1,
+                "page_size": [600, 800],
+                "para_blocks": [
+                    {
+                        "type": "text",
+                        "bbox": [60, 80, 540, 160],
+                        "lines": [],
+                        "lines_deleted": True,
+                    }
+                ],
+            },
+        ]
+    }
+
+    assert _text_merge_owner_ordinals(content, layout) == {}
 
 
 def test_mineru_artifact_loader_applies_segment_page_ownership(tmp_path) -> None:

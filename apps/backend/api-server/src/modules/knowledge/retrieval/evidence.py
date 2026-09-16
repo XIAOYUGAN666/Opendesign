@@ -69,6 +69,7 @@ def project_candidates(
                     point_id=candidate.point_id,
                     point_kind=candidate.point_kind.value,
                     page_index=candidate.page_index,
+                    page_range=candidate.page_range,
                     excerpt=(candidate.content or "")[: profile.excerpt_max_chars],
                     has_visual=bool(candidate.asset_refs),
                     retrieval_branches=candidate.retrieval_branches,

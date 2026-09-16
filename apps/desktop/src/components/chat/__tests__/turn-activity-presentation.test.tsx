@@ -38,7 +38,20 @@ jest.mock("@/components/chat/knowledge-citation-text", () => ({
     .createContext(null),
 }));
 
-import { partitionTurnActivityMessage } from "@/components/chat/turn-activity-presentation";
+import {
+  getActivityPresentationStatus,
+  SETTLED_ACTIVITY_LABEL,
+  partitionTurnActivityMessage,
+} from "@/components/chat/turn-activity-presentation";
+
+describe("activity presentation status", () => {
+  it("stops the elapsed timer when the official assistant message is terminal", () => {
+    expect(getActivityPresentationStatus("running", false)).toBe("settled");
+    expect(getActivityPresentationStatus("running", true)).toBe("running");
+    expect(getActivityPresentationStatus("completed", false)).toBe("completed");
+    expect(SETTLED_ACTIVITY_LABEL).toBe("状态未确认");
+  });
+});
 
 const completed = {
   schemaVersion: 1,

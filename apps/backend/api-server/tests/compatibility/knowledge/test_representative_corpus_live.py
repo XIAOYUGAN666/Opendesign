@@ -7,7 +7,9 @@ import hashlib
 import json
 import math
 import os
+import shutil
 import sys
+import tempfile
 import time
 from ipaddress import ip_address
 from pathlib import Path
@@ -28,11 +30,14 @@ from src.infrastructure.database.session import create_session_factory
 from src.modules.knowledge.artifacts.store import ArtifactStore
 from src.modules.knowledge.exceptions import KnowledgeSearchFailure
 from src.modules.knowledge.ingestion.pipeline import compose_knowledge_worker
+from src.modules.knowledge.integrations.qdrant import KnowledgeVectorSearch
 from src.modules.knowledge.retrieval.contracts import KnowledgeSearchRequest
 from src.modules.knowledge.retrieval.coordinator import KnowledgeRetrievalCoordinator
+from src.modules.knowledge.retrieval.query_embeddings import create_query_embeddings
 from src.modules.knowledge.schemas import LocalFileIngestionRequest, LocalFileSelection
 from src.modules.knowledge.service import KnowledgeService
 from tests.compatibility.knowledge.conftest import safe_probe
+from tests.evaluation.knowledge_retrieval.harness import ABLATION_GRID, score_page_anchor
 from tests.integration.knowledge.test_knowledge_catalog_api import _clear, _config, _settings
 
 pytestmark = [pytest.mark.compatibility, pytest.mark.provider_live, pytest.mark.qdrant_live]
@@ -91,9 +96,11 @@ def test_real_pdf_publishes_then_searches_only_its_base(
         cdn_address = os.environ.get("KNOWLEDGE_EVAL_MINERU_CDN_ADDRESS", "")
         assert ip_address(cdn_address).is_global
 
-        phase["phase"] = "database_setup"
+        phase["phase"] = "database_migration"
         command.upgrade(_config(postgres_url), "head")
+        phase["phase"] = "database_clear"
         _clear(postgres_url)
+        phase["phase"] = "settings_validation"
         data_dir = tmp_path / "data"
         data_dir.mkdir()
         settings = _settings(postgres_url, data_dir).model_copy(
@@ -106,9 +113,22 @@ def test_real_pdf_publishes_then_searches_only_its_base(
                 "knowledge_mineru_cdn_addresses": (cdn_address,),
             }
         )
+        phase["phase"] = "session_factory"
         session_factory = create_session_factory(settings)
+        phase["phase"] = "artifact_store"
         artifact_store = ArtifactStore(data_dir / "knowledge", max_source_bytes=2_147_483_648)
+        phase["phase"] = "fastembed_cache_preflight"
+        cached_models = Path(
+            os.getenv("FASTEMBED_CACHE_PATH") or tempfile.gettempdir() + "/fastembed_cache"
+        )
+        cached_bm25 = cached_models / "models--Qdrant--bm25"
+        assert cached_bm25.is_dir(), "BM25 must already be cached for this opt-in test"
+        isolated_cache = artifact_store.root / "provider-cache" / "fastembed"
+        isolated_cache.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(cached_bm25, isolated_cache / cached_bm25.name)
+        phase["phase"] = "integrations_construction"
         integrations = _default_knowledge_integrations(settings, artifact_store)
+        phase["phase"] = "engine_creation"
         engine = create_engine(postgres_url)
         base_ids = [uuid4() for _ in sources]
         owned_closed = False
@@ -150,18 +170,27 @@ def test_real_pdf_publishes_then_searches_only_its_base(
                     phase["phase"] = f"provider_pipeline_document={document_ordinal + 1}"
                     runner.run(worker.pipeline.run(UUID(str(accepted.id))))
                     phase["phase"] = f"publication_check_document={document_ordinal + 1}"
-                    with engine.connect() as connection:
-                        row = connection.execute(
-                            text(
-                                "SELECT j.stage,j.safe_error_category,"
-                                "d.current_version_id,v.id AS version_id "
-                                "FROM knowledge_ingestion_jobs j "
-                                "JOIN knowledge_documents d ON d.id=j.document_id "
-                                "JOIN knowledge_document_versions v ON v.id=j.version_id "
-                                "WHERE j.id=:job_id"
-                            ),
-                            {"job_id": accepted.id},
-                        ).one()
+                    for retry_ordinal in range(3):
+                        with engine.connect() as connection:
+                            row = connection.execute(
+                                text(
+                                    "SELECT j.stage,j.safe_error_category,"
+                                    "d.current_version_id,v.id AS version_id "
+                                    "FROM knowledge_ingestion_jobs j "
+                                    "JOIN knowledge_documents d ON d.id=j.document_id "
+                                    "JOIN knowledge_document_versions v ON v.id=j.version_id "
+                                    "WHERE j.id=:job_id"
+                                ),
+                                {"job_id": accepted.id},
+                            ).one()
+                        if row.stage != "retryable_failed" or retry_ordinal == 2:
+                            break
+                        phase["phase"] = (
+                            f"retry_document={document_ordinal + 1}_attempt={retry_ordinal + 1}:"
+                            f"{row.safe_error_category or 'none'}"
+                        )
+                        runner.run(service.retry_ingestion(UUID(str(accepted.id))))
+                        runner.run(worker.pipeline.run(UUID(str(accepted.id))))
                     phase["phase"] = (
                         f"publication_check_document={document_ordinal + 1}:"
                         f"{row.stage}:{row.safe_error_category or 'none'}"
@@ -247,22 +276,30 @@ def test_real_pdf_publishes_then_searches_only_its_base(
                             )
                 if len(sources) == 2:
                     phase["phase"] = "dual_document_selected_scope"
-                    dual_result = runner.run(
-                        coordinator.search(
-                            KnowledgeSearchRequest.model_validate(
-                                {
-                                    "query": (
-                                        "普通房屋的设计工作年限是多少，胶合木梁与砖石支座"
-                                        "连接需要留多少空隙？请分别指出出处。"
-                                    ),
-                                    "scope": {
-                                        "kind": "selected",
-                                        "knowledgeBaseIds": [str(base_id) for base_id in base_ids],
-                                    },
-                                }
+                    try:
+                        dual_result = runner.run(
+                            coordinator.search(
+                                KnowledgeSearchRequest.model_validate(
+                                    {
+                                        "query": (
+                                            "普通房屋的设计工作年限是多少，胶合木梁与砖石支座"
+                                            "连接需要留多少空隙？请分别指出出处。"
+                                        ),
+                                        "scope": {
+                                            "kind": "selected",
+                                            "knowledgeBaseIds": [
+                                                str(base_id) for base_id in base_ids
+                                            ],
+                                        },
+                                    }
+                                )
                             )
                         )
-                    )
+                    except KnowledgeSearchFailure as error:
+                        phase["phase"] = (
+                            f"dual_document_selected_scope:{error.details.get('code', 'none')}"
+                        )
+                        raise
                     expected_versions = dict(zip(base_ids, versions, strict=True))
                     assert set(dual_result.resolved_knowledge_base_ids) == set(base_ids)
                     assert all(
@@ -277,6 +314,96 @@ def test_real_pdf_publishes_then_searches_only_its_base(
                         "dual_document_evidence_base_count",
                         len({item.knowledge_base_id for item in dual_result.evidence}),
                     )
+                if os.getenv("RUN_KNOWLEDGE_CORPUS_ABLATION") == "1":
+                    phase["phase"] = "page_anchor_ablation_preflight"
+                    awaitable_cases = []
+                    for document_ordinal, ((_, document_gold), base_id, version_id) in enumerate(
+                        zip(sources, base_ids, versions, strict=True)
+                    ):
+                        for example in document_gold["examples"]:
+                            anchor = example["outputs"]["source"]
+                            if anchor is not None:
+                                awaitable_cases.append(
+                                    (
+                                        document_ordinal,
+                                        example["inputs"]["question"],
+                                        anchor["pdf_page"],
+                                        base_id,
+                                        version_id,
+                                    )
+                                )
+                    embedded_cases = []
+                    for ordinal, (
+                        document_ordinal,
+                        query,
+                        pdf_page,
+                        base_id,
+                        version_id,
+                    ) in enumerate(awaitable_cases, 1):
+                        phase["phase"] = f"page_anchor_embedding_case={ordinal}"
+                        embeddings = runner.run(
+                            create_query_embeddings(
+                                integrations.text_embeddings,
+                                integrations.sparse_embeddings,
+                                integrations.multimodal_embeddings,
+                                query,
+                                timeout_seconds=45,
+                            )
+                        )
+                        embedded_cases.append(
+                            (document_ordinal, pdf_page, base_id, version_id, embeddings)
+                        )
+                    for profile_name, branches in ABLATION_GRID.items():
+                        for seed in (1, 2, 3):
+                            recall_total = mrr_total = ndcg_total = 0.0
+                            durations_ms = []
+                            hard_safe = True
+                            for ordinal, (
+                                document_ordinal,
+                                pdf_page,
+                                base_id,
+                                version_id,
+                                embeddings,
+                            ) in enumerate(embedded_cases, 1):
+                                phase["phase"] = (
+                                    f"page_anchor_ablation={profile_name}:seed={seed}:case={ordinal}"
+                                )
+                                started = time.perf_counter()
+                                candidates = runner.run(
+                                    integrations.vector_store.search(
+                                        KnowledgeVectorSearch(
+                                            knowledge_base_ids=(base_id,),
+                                            version_ids=(version_id,),
+                                            embeddings=embeddings,
+                                            branch_limit=coordinator.profile.branch_candidate_limit,
+                                            final_limit=coordinator.profile.final_candidate_limit,
+                                            branch_names=branches,
+                                        )
+                                    )
+                                )
+                                durations_ms.append((time.perf_counter() - started) * 1000)
+                                scored = score_page_anchor(
+                                    candidates,
+                                    pdf_page=pdf_page,
+                                    allowed_base_id=base_id,
+                                    current_version_id=version_id,
+                                )
+                                hard_safe &= scored.hard_invariants_safe
+                                recall_total += scored.recall_at_k
+                                mrr_total += scored.mrr
+                                ndcg_total += scored.ndcg_at_k
+                            prefix = f"page_anchor_{profile_name}_seed_{seed}"
+                            case_count = len(embedded_cases)
+                            record_property(f"{prefix}_case_count", case_count)
+                            record_property(f"{prefix}_recall", round(recall_total / case_count, 4))
+                            record_property(f"{prefix}_mrr", round(mrr_total / case_count, 4))
+                            record_property(f"{prefix}_ndcg", round(ndcg_total / case_count, 4))
+                            record_property(f"{prefix}_hard_safe", hard_safe)
+                            record_property(
+                                f"{prefix}_qdrant_p95_ms",
+                                round(sorted(durations_ms)[math.ceil(0.95 * case_count) - 1], 2),
+                            )
+                            assert hard_safe
                 record_property("corpus_document_count", len(sources))
                 record_property(
                     "corpus_case_count", sum(len(item[1]["examples"]) for item in sources)

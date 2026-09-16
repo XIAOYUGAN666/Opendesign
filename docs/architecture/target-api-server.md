@@ -31,7 +31,7 @@ binding，api-server 不因此拥有 Thread migration 或 run admission。
 
 [ADR 0011](adr/0011-use-qdrant-for-multimodal-knowledge-indexes.md) 已落地 Phase 1 摄取边界：Knowledge 是同一 api-server 的 `modules/knowledge` business module，不是新 deployable unit。PostgreSQL 拥有 catalog、document/version、ingestion/deletion journal 与 atomic current-version switch；`API_SERVER_DATA_DIR/knowledge` artifact store 拥有原件、完整 MinerU ZIP/解压产物与 coverage manifest；一个 Qdrant `knowledge` collection 只拥有可重建、按 `knowledge_base_id` tenant scope 的三 named-vector index。
 
-Desktop 只能通过 public typed API 呈现 catalog/job，并由 Tauri 的窄原生 picker 把路径直接提交给 internal intake；路径、provider credential、artifact locator 和 Qdrant client 不进入 WebView 或 Agent Server。未来 Hybrid RAG 仍由本 module 增加窄 retrieval route，Agent Server 的 `knowledge-researcher` 只能调用该 route，不能直连 Qdrant。本阶段没有实现 retrieval、rerank 或 Neo4j replacement。
+Desktop 只能通过 public typed API 呈现 catalog/job，并由 Tauri 的窄原生 picker 把路径直接提交给 internal intake；路径、provider credential、artifact locator 和 Qdrant client 不进入 WebView 或 Agent Server。当前同一 knowledge module 已实现窄 internal retrieval route，Agent Server 的 `knowledge-researcher` 只调用该 route，不能直连 Qdrant；旧 Neo4j 产品子代理不再作为回退。多文档质量基线、真实 Agent/Tauri 问答与 release-ready 仍须独立验收，当前没有 reranker。
 
 这些是 Phase 0B 接受的目标决策。Phase 1 把 Project、唯一 primary WorkspaceBinding、短期 WorkspaceFolderIntent 与最小 local principal/lifecycle 作为首个可验证 slice；snapshot、lease、changeset、E2B production access、admin、cache、rate limit 与 task 仍是未来能力。
 

@@ -38,7 +38,7 @@ MODEL_ENV = ModelEnvironment(openai_api_key="openai", deepseek_api_key="deepseek
 
 
 @pytest.fixture(autouse=True)
-def _knowledge_graph_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
+def _agent_test_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DEEPSEEK_API_KEY", "deepseek-test")
     monkeypatch.setenv("OPENAI_API_KEY", "openai-test")
     monkeypatch.setenv("TAVILY_API_KEY", "tavily-test")

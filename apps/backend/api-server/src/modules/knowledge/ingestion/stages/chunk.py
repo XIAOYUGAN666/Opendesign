@@ -100,9 +100,58 @@ class KnowledgeChunker:
 
     def chunk(self, blocks: tuple[NormalizedBlock, ...]) -> tuple[KnowledgeChunk, ...]:
         pieces: list[_Piece] = []
+        continuations: dict[UUID, list[NormalizedBlock]] = {}
+        blocks_by_id = {block.block_id: block for block in blocks}
         for block in sorted(blocks, key=lambda item: item.reading_order):
+            if block.sub_type in {
+                "cross_page_table_continuation",
+                "cross_page_text_continuation",
+            }:
+                parent_id = block.parent_block_id
+                if parent_id is None:
+                    raise ChunkingError("cross-page continuation has no owner")
+                parent = blocks_by_id.get(parent_id)
+                allowed_types = (
+                    {"table"}
+                    if block.sub_type == "cross_page_table_continuation"
+                    else {"paragraph", "text"}
+                )
+                if (
+                    block.type not in allowed_types
+                    or parent is None
+                    or parent.type not in allowed_types
+                    or not parent.text
+                    or block.text
+                    or block.asset_refs
+                    or block.captions
+                    or block.footnotes
+                    or block.page_index is None
+                    or parent.page_index is None
+                    or block.page_index <= parent.page_index
+                ):
+                    raise ChunkingError("invalid cross-page continuation")
+                continuations.setdefault(parent_id, []).append(block)
+                continue
             pieces.extend(self._block_pieces(block))
         packed = self._pack_pieces(tuple(pieces))
+        if continuations:
+            covered = {block.block_id for piece in packed for block in piece.blocks}
+            if not set(continuations) <= covered:
+                raise ChunkingError("cross-page owner has no searchable chunk")
+            packed = tuple(
+                _Piece(
+                    piece.content,
+                    tuple(
+                        block
+                        for source in piece.blocks
+                        for block in (source, *continuations.get(source.block_id, ()))
+                    ),
+                    piece.section_path,
+                    piece.text_format,
+                    piece.sealed,
+                )
+                for piece in packed
+            )
         drafts = tuple(self._to_chunk(piece, ordinal) for ordinal, piece in enumerate(packed))
         return tuple(
             chunk.model_copy(
@@ -362,6 +411,9 @@ def update_chunk_coverage(
         )
         if empty_source_text and "empty_source_text" not in warnings:
             warnings.append("empty_source_text")
+        for role in ("cross_page_table_continuation", "cross_page_text_continuation"):
+            if any(block.sub_type == role for block in related_blocks) and role not in warnings:
+                warnings.append(role)
         if not related and not visual_pending and not empty_source_text:
             raise ChunkingError("coverage contains an unchunked searchable boundary")
         entries.append(entry.model_copy(update={"chunk_ids": related, "warnings": tuple(warnings)}))

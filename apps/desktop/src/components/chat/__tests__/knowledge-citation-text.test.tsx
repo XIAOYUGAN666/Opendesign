@@ -50,6 +50,17 @@ describe("knowledge citations", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("renders the full page span of merged source evidence", () => {
+    const merged: KnowledgeCitationsV1 = {
+      ...data,
+      citations: [{ ...data.citations[0], pageIndex: 8, pageRange: [8, 9] }],
+    };
+
+    render(<KnowledgeCitationCards messageId="final-1" data={merged} />);
+
+    expect(screen.getByText(/第 9 至 10 页/)).toBeInTheDocument();
+  });
+
   it("links only validated citation tokens to same-message cards", async () => {
     const user = userEvent.setup();
     const scrollIntoView = jest.fn();

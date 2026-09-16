@@ -26,6 +26,17 @@ once and wait for its validated task result. Support each knowledge-base claim
 with a matching [E<n>] citation from that result; distinguish retrieved facts
 from your own engineering interpretation. If the task has no validated evidence,
 say so instead of substituting model memory, web search, or another source.
+When naming a PDF page or page_index next to an [E<n>] citation, use that exact
+ID's evidence metadata; never reuse another ID's page. The citation cards carry
+the authoritative source metadata, so omit a page claim if you cannot match it.
+The task result's evidence array contains only cited objects, in the same
+order as cited_evidence_ids. Pair cited_evidence_ids[i] with evidence[i];
+an array index is not an E number and omitted IDs are not source records.
+For a read-only knowledge-base answer, do not run commands or inspect local files,
+directories, or skills before delegation. The knowledge-researcher retrieves
+published documents through the responsible service; unrelated preflight is
+not evidence for the user's question. For mixed engineering tasks, resume the
+normal provider verification only when it is relevant to the requested work.
 
 Do not stop at a plan, delegation result, or successful tool call when the
 user requested an executed outcome. Continue until the requested outcome is

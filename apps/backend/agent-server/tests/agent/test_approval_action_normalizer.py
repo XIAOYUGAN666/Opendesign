@@ -8,7 +8,10 @@ from app.agent.params.middleware.approval.normalizer import (
     ActionNormalizer,
     is_exact_read_only_command,
 )
-from app.agent.params.middleware.approval.types import ActionNormalizationError, ToolIdentity
+from app.agent.params.middleware.approval.types import (
+    ActionNormalizationError,
+    ToolIdentity,
+)
 
 
 def call(name: str, args: dict[str, object]) -> dict[str, object]:
@@ -41,6 +44,15 @@ def call(name: str, args: dict[str, object]) -> dict[str, object]:
         ),
         ("execute", {"command": "pwd", "timeout": 3}, "execute", "read_only"),
         ("write_todos", {"todos": []}, "internal", "read_only"),
+        (
+            "task",
+            {
+                "description": "查阅知识库中的规范出处",
+                "subagent_type": "knowledge-researcher",
+            },
+            "internal",
+            "read_only",
+        ),
     ],
 )
 def test_known_actions_normalize_to_safe_hash_only_payloads(
@@ -69,9 +81,13 @@ def test_known_actions_normalize_to_safe_hash_only_payloads(
         ("/tmp/file.txt", "ACTION_PATH_INVALID"),
     ],
 )
-def test_path_ambiguity_or_unapproved_mount_is_hard_denied(path: str, category: str) -> None:
+def test_path_ambiguity_or_unapproved_mount_is_hard_denied(
+    path: str, category: str
+) -> None:
     with pytest.raises(ActionNormalizationError) as error:
-        ActionNormalizer().normalize(call("write_file", {"file_path": path, "content": "x"}))
+        ActionNormalizer().normalize(
+            call("write_file", {"file_path": path, "content": "x"})
+        )
 
     assert error.value.category == category
 
@@ -93,10 +109,63 @@ def test_missing_extra_and_invalid_arguments_never_fall_through(
         ActionNormalizer().normalize(tool_call)
 
 
+@pytest.mark.parametrize(
+    "args",
+    [
+        {"description": "search"},
+        {"description": "search", "subagent_type": "general-purpose"},
+        {"description": "search", "subagent_type": "unknown"},
+        {
+            "description": "search",
+            "subagent_type": "knowledge-researcher",
+            "extra": True,
+        },
+        {"description": "", "subagent_type": "knowledge-researcher"},
+        {
+            "description": "search",
+            "subagent_type": "knowledge-researcher",
+            "description2": "x",
+        },
+    ],
+)
+def test_only_exact_knowledge_task_is_normalizable(args: dict[str, object]) -> None:
+    with pytest.raises(ActionNormalizationError):
+        ActionNormalizer().normalize(call("task", args))
+
+
+def test_knowledge_task_identity_hashes_description_without_storing_it() -> None:
+    normalizer = ActionNormalizer()
+    first = normalizer.normalize(
+        call(
+            "task",
+            {
+                "description": "private-query-one",
+                "subagent_type": "knowledge-researcher",
+            },
+        )
+    )
+    second = normalizer.normalize(
+        call(
+            "task",
+            {
+                "description": "private-query-two",
+                "subagent_type": "knowledge-researcher",
+            },
+        )
+    )
+    assert first.normalized_action_hash != second.normalized_action_hash
+    assert "private-query-one" not in str(first.storage_value())
+    assert "private-query-two" not in str(second.storage_value())
+
+
 def test_write_edit_and_execute_identity_change_for_every_sensitive_input() -> None:
     normalizer = ActionNormalizer()
-    write = normalizer.normalize(call("write_file", {"file_path": "/workspace/a", "content": "one"}))
-    changed_write = normalizer.normalize(call("write_file", {"file_path": "/workspace/a", "content": "two"}))
+    write = normalizer.normalize(
+        call("write_file", {"file_path": "/workspace/a", "content": "one"})
+    )
+    changed_write = normalizer.normalize(
+        call("write_file", {"file_path": "/workspace/a", "content": "two"})
+    )
     edit = normalizer.normalize(
         call(
             "edit_file",
@@ -140,7 +209,9 @@ def test_only_execute_hashes_the_server_owned_network_mode() -> None:
 
     assert offline_execute.normalized_payload["network"] == "offline"
     assert online_execute.normalized_payload["network"] == "online"
-    assert offline_execute.normalized_action_hash != online_execute.normalized_action_hash
+    assert (
+        offline_execute.normalized_action_hash != online_execute.normalized_action_hash
+    )
     assert offline_read.normalized_action_hash == online_read.normalized_action_hash
     assert is_exact_read_only_command("git diff --stat") is True
     assert is_exact_read_only_command("git diff --stat ") is False
@@ -154,7 +225,9 @@ def test_mcp_identity_binds_registry_connector_native_args_and_annotations() -> 
         risk="write",
     )
     registry = SimpleNamespace(tools_by_adapter_name={entry.adapter_tool_name: entry})
-    first = ActionNormalizer().normalize(call(entry.adapter_tool_name, {"value": 1}), mcp_registry=registry)
+    first = ActionNormalizer().normalize(
+        call(entry.adapter_tool_name, {"value": 1}), mcp_registry=registry
+    )
     changed_annotation = ActionNormalizer().normalize(
         call(entry.adapter_tool_name, {"value": 1}),
         mcp_registry=SimpleNamespace(

@@ -49,6 +49,30 @@ async def test_only_query_is_model_visible_and_artifact_is_safe() -> None:
 
 
 @pytest.mark.asyncio
+async def test_merged_evidence_shows_full_page_span_to_researcher() -> None:
+    class MergedClient(FakeClient):
+        async def search(self, **kwargs: object) -> KnowledgeSearchResponse:
+            result = await super().search(**kwargs)
+            evidence = result.evidence[0].model_copy(
+                update={"page_index": 8, "page_range": (8, 9)}
+            )
+            return result.model_copy(update={"evidence": (evidence,)})
+
+    tool, _cache = create_search_knowledge_tool(
+        client=MergedClient(), context=KnowledgeResearchContext()
+    )
+    runtime = ToolRuntime(
+        state={"messages": []}, context=None, config={}, stream_writer=lambda _: None,
+        tool_call_id="call-merged", store=None,
+    )
+    assert tool.coroutine is not None
+
+    content, _artifact = await tool.coroutine(query="table", runtime=runtime)
+
+    assert "第 9 至 10 页" in content
+
+
+@pytest.mark.asyncio
 async def test_next_search_pins_snapshot_from_toolmessage_artifact() -> None:
     client = FakeClient()
     tool, _cache = create_search_knowledge_tool(client=client, context=KnowledgeResearchContext())

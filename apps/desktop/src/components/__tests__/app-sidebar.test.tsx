@@ -8,9 +8,11 @@ const mockUseProjectRuntime = jest.fn();
 const mockUseProjectSelection = jest.fn();
 const mockUseThreadListStatus = jest.fn();
 const mockUsePathname = jest.fn(() => "/");
+const mockPush = jest.fn();
 
 jest.mock("next/navigation", () => ({
   usePathname: () => mockUsePathname(),
+  useRouter: () => ({ push: mockPush }),
 }));
 
 jest.mock("@/components/MyAssistant", () => ({
@@ -79,6 +81,7 @@ describe("AppSidebar", () => {
     mockUseProjectSelection.mockReset();
     mockUseThreadListStatus.mockReset();
     mockUsePathname.mockReturnValue("/");
+    mockPush.mockReset();
     retry.mockReset();
     reload.mockClear();
     mockUseProjectRuntime.mockReturnValue({
@@ -191,6 +194,21 @@ describe("AppSidebar", () => {
     expect(
       document.querySelectorAll('[data-slot="sidebar-menu-skeleton"]').length,
     ).toBeGreaterThan(0);
+  });
+
+  it("opens the conversation route after starting a new thread from knowledge", () => {
+    const reset = jest.fn();
+    mockUsePathname.mockReturnValue("/knowledge");
+    mockUseProjectSelection.mockReturnValue({
+      reset,
+      store: { get: jest.fn(() => null) },
+    });
+    renderSidebar("ready");
+
+    fireEvent.click(screen.getByRole("button", { name: "新对话" }));
+
+    expect(reset).toHaveBeenCalledTimes(1);
+    expect(mockPush).toHaveBeenCalledWith("/");
   });
 
   it("uses a static projects label instead of a global history toggle", () => {

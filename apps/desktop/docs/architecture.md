@@ -50,6 +50,10 @@ Tauri application setup 在每个 Desktop process lifetime 中初始化唯一 `P
 - `(plugin)/plugins/page.tsx` 只组合 `PluginsPage` 并形成 `/plugins`；它继续位于 Root Layout 的唯一 `MyAssistantProvider` 与 SidebarProvider 内，不创建 Thread 或第二 assistant runtime。
 - `(knowledge)/knowledge/page.tsx` 在静态 `Suspense` 边界内组合 `KnowledgePage` 并形成 `/knowledge`；可恢复选择只使用已校验的 `?base=<uuid>`。`ApiServerProvider` 是 Project 与 Knowledge 共用的唯一 API lifecycle owner，Knowledge route 不创建 assistant runtime、API state 副本或 Qdrant client。
 
+知识库引用仍位于父 AI 消息内，由既有 citation data part 和引用卡片呈现；严格 parser 兼容旧单页消息，并只接受经校验的可选 `pageRange`，跨页证据显示完整 1-based 页范围。Frontend 不查询 Qdrant 或推断页码，未知字段和不一致页范围不会成为可点击引用。
+
+子代理使用 assistant-ui LangChain runtime 的 subagent/subgraph discovery 和 view，在同一父 AI 消息活动区显示“知识库研究员 · 子代理”卡片；它与工具步骤相邻，但语义仍是独立子代理，不以通用 handoff 元素替代真实 graph 状态。2026-09-16 原生隔离手册单题观察到该卡片完成及父 AI 最终答案，[E3] 引用卡来自手册 PDF 第 24 页；Frontend 不自行映射 E 编号或构造页码。开发态权威 activity 完成边界缺失而 assistant-ui 消息流停止时，展示停止无期限计时并标注“状态未确认”，不将没有 completion 的运行显示为已结束；首次审批状态自读超时及重启后会话回放仍需另行验证。
+
 ## 所有权
 
 | 单元                | 当前拥有                                                                                                                              | 明确不拥有                                                                     |

@@ -20,7 +20,7 @@ REFERENCE_NAMES = {
 }
 ALLOWED_BEHAVIORS = {
     "task_contract",
-    "kg_evidence",
+    "knowledge_evidence",
     "evidence_gate",
     "api_inspection",
     "staged_execution",
@@ -112,7 +112,7 @@ def test_rfem_timber_skill_contains_required_behavioral_contracts() -> None:
     )
     for term in required_terms:
         assert term in combined
-    assert "knowledge-graph-researcher" not in combined
+    assert "knowledge-graph" not in combined
     assert "neo4j" not in combined
 
     for standard in (

@@ -74,6 +74,7 @@ class SafeEvidence(RetrievalWireModel):
     point_id: UUID
     point_kind: str = Field(min_length=1, max_length=40)
     page_index: int | None = Field(default=None, ge=0)
+    page_range: tuple[int, int] | None = None
     excerpt: str = Field(max_length=2000, repr=False)
     mime_type: Literal["image/png", "image/jpeg", "image/webp"] | None = None
     has_visual: bool = False

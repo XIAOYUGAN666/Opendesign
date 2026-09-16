@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -14,6 +15,7 @@ from app.project_runtime.environment import PermissionProfileControlEnvironment
 # The official state endpoint includes transcript/tool results. Keep its bound
 # distinct from the 64 KiB client decision envelope; oversized state fails closed.
 _MAX_STATE_BYTES = 8 * 1024 * 1024
+_LOGGER = logging.getLogger(__name__)
 
 
 class ApprovalStateError(RuntimeError):
@@ -44,10 +46,12 @@ class ApprovalStateClient:
     async def read_pending(self, thread_id: UUID) -> PendingApprovalSnapshot | None:
         payload = await self._get_state(thread_id)
         if not isinstance(payload, dict):
+            _LOGGER.warning("approval state read failed stage=payload")
             raise ApprovalStateError("APPROVAL_STATE_UNAVAILABLE")
         values = payload.get("values")
         tasks = payload.get("tasks")
         if not isinstance(tasks, list):
+            _LOGGER.warning("approval state read failed stage=tasks")
             raise ApprovalStateError("APPROVAL_STATE_UNAVAILABLE")
         raw_interrupts: list[object] = []
         for task in tasks:
@@ -101,27 +105,61 @@ class ApprovalStateClient:
         return PendingApprovalSnapshot(thread_id, effective, tuple(interrupts))
 
     async def _get_state(self, thread_id: UUID) -> object:
-        timeout = httpx.Timeout(timeout=5.0, connect=2.0, read=3.0, write=3.0)
-        try:
-            async with httpx.AsyncClient(
-                trust_env=False, follow_redirects=False, timeout=timeout
-            ) as client, client.stream(
-                "GET",
-                f"{self._environment.agent_server_url}/threads/{thread_id}/state",
-                headers={
-                    "Authorization": "Bearer "
-                    + self._environment.agent_server_runtime_token.get_secret_value()
-                },
-            ) as response:
-                return await _read_state_response(response)
-        except httpx.HTTPError as error:
-            raise ApprovalStateError("APPROVAL_STATE_UNAVAILABLE") from error
+        timeout = _state_request_timeout()
+        for attempt in range(2):
+            try:
+                async with (
+                    httpx.AsyncClient(
+                        trust_env=False, follow_redirects=False, timeout=timeout
+                    ) as client,
+                    client.stream(
+                        "GET",
+                        f"{self._environment.agent_server_url}/threads/{thread_id}/state",
+                        headers={
+                            "Authorization": "Bearer "
+                            + self._environment.agent_server_runtime_token.get_secret_value()
+                        },
+                    ) as response,
+                ):
+                    return await _read_state_response(response)
+            except httpx.TimeoutException as error:
+                stage = _timeout_stage(error)
+                if attempt == 0:
+                    _LOGGER.warning("approval state read retry stage=%s", stage)
+                    continue
+                _LOGGER.warning("approval state read failed stage=%s", stage)
+                raise ApprovalStateError("APPROVAL_STATE_UNAVAILABLE") from error
+            except httpx.HTTPError as error:
+                _LOGGER.warning("approval state read failed stage=transport")
+                raise ApprovalStateError("APPROVAL_STATE_UNAVAILABLE") from error
+        raise AssertionError("unreachable approval state read")
+
+
+def _timeout_stage(error: httpx.TimeoutException) -> str:
+    if isinstance(error, httpx.ConnectTimeout):
+        return "connect_timeout"
+    if isinstance(error, httpx.ReadTimeout):
+        return "read_timeout"
+    if isinstance(error, httpx.WriteTimeout):
+        return "write_timeout"
+    if isinstance(error, httpx.PoolTimeout):
+        return "pool_timeout"
+    return "other_timeout"
+
+
+def _state_request_timeout() -> httpx.Timeout:
+    # The official state GET is idempotent. A cold graph or transient loopback
+    # timeout gets one fresh bounded GET; every other error fails closed.
+    return httpx.Timeout(timeout=9.0, connect=2.0, read=6.0, write=3.0)
 
 
 async def _read_state_response(response: httpx.Response) -> object:
     if response.status_code == 404:
         raise ApprovalStateError("APPROVAL_INTERRUPT_STALE")
     if response.status_code != 200:
+        _LOGGER.warning(
+            "approval state read failed stage=http status=%s", response.status_code
+        )
         raise ApprovalStateError("APPROVAL_STATE_UNAVAILABLE")
     declared = response.headers.get("content-length")
     try:

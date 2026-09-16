@@ -120,6 +120,8 @@ class SegmentRepresentation(BaseModel):
     blocks: list[dict[str, object]]
     page_map: dict[int, int]
     core_original_pages: frozenset[int]
+    table_merge_owner_ordinals: dict[int, int] = Field(default_factory=dict)
+    text_merge_owner_ordinals: dict[int, int] = Field(default_factory=dict)
 
 
 class OverlapObservation(BaseModel):
@@ -177,6 +179,9 @@ class MinerUNormalizer:
             for representation in selected
             for ordinal, raw in enumerate(representation.blocks)
         )
+        candidates_by_location = {
+            (item.representation.segment_id, item.ordinal): item for item in candidates
+        }
         owners = tuple(
             item
             for item in candidates
@@ -185,9 +190,11 @@ class MinerUNormalizer:
         )
         drafts: list[NormalizedBlock] = []
         owner_ids: dict[tuple[int | None, str], UUID] = {}
+        draft_indices: dict[str, int] = {}
         section_path: tuple[str, ...] = ()
         for candidate in owners:
             block = self._normalize_candidate(candidate, len(drafts), section_path)
+            draft_indices[candidate.pointer] = len(drafts)
             drafts.append(block)
             owner_ids[candidate.dedupe_key] = block.block_id
             if block.type == "title" and block.text:
@@ -196,6 +203,52 @@ class MinerUNormalizer:
                 drafts.append(self._derived_child(block, "caption", ordinal, value, len(drafts)))
             for ordinal, value in enumerate(block.footnotes):
                 drafts.append(self._derived_child(block, "footnote", ordinal, value, len(drafts)))
+        for representation in selected:
+            for role, links in (
+                ("cross_page_table_continuation", representation.table_merge_owner_ordinals),
+                ("cross_page_text_continuation", representation.text_merge_owner_ordinals),
+            ):
+                for continuation_ordinal, owner_ordinal in links.items():
+                    try:
+                        continuation = candidates_by_location[
+                            (representation.segment_id, continuation_ordinal)
+                        ]
+                        owner = candidates_by_location[(representation.segment_id, owner_ordinal)]
+                        continuation_index = draft_indices[continuation.pointer]
+                        owner_index = draft_indices[owner.pointer]
+                    except KeyError:
+                        raise MinerUNormalizationError(
+                            KnowledgeErrorCategory.MINERU_OUTPUT_UNSUPPORTED
+                        ) from None
+                    current = drafts[continuation_index]
+                    parent = drafts[owner_index]
+                    allowed_types = (
+                        {"table"}
+                        if role == "cross_page_table_continuation"
+                        else {
+                            "paragraph",
+                            "text",
+                        }
+                    )
+                    if (
+                        current.type not in allowed_types
+                        or parent.type not in allowed_types
+                        or current.text is not None
+                        or current.asset_refs
+                        or current.captions
+                        or current.footnotes
+                        or current.sub_type is not None
+                        or not parent.text
+                        or current.page_index is None
+                        or parent.page_index is None
+                        or current.page_index <= parent.page_index
+                    ):
+                        raise MinerUNormalizationError(
+                            KnowledgeErrorCategory.MINERU_OUTPUT_UNSUPPORTED
+                        )
+                    drafts[continuation_index] = current.model_copy(
+                        update={"sub_type": role, "parent_block_id": parent.block_id}
+                    )
         linked = tuple(
             item.model_copy(
                 update={

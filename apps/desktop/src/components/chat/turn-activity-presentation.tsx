@@ -60,6 +60,18 @@ export type ActivityPartitionResult =
   | Readonly<{ status: "timeline"; value: ActivityPartition }>
   | Readonly<{ status: "fallback" }>;
 
+export const SETTLED_ACTIVITY_LABEL = "状态未确认";
+
+export function getActivityPresentationStatus(
+  activityStatus: TurnActivityStateV1["status"],
+  messageRunning: boolean,
+): "running" | "completed" | "settled" {
+  if (activityStatus === "completed") return "completed";
+  // A stopped stream without the server's completion boundary is uncertain.
+  // Stop the presentation-only timer without claiming the run completed.
+  return messageRunning ? "running" : "settled";
+}
+
 type ProjectToolPart = Extract<
   ThreadAssistantMessagePart,
   { type: "tool-call" }
@@ -325,7 +337,11 @@ function TimelineAssistantMessage({
       )
     );
   });
-  const active = activity.status === "running";
+  const presentationStatus = getActivityPresentationStatus(
+    activity.status,
+    messageRunning,
+  );
+  const active = presentationStatus === "running";
   const [open, onOpenChange] = useTurnActivityOpen(active);
   const activeDuration = useActiveElapsed(
     activity.startedAt,
@@ -339,7 +355,9 @@ function TimelineAssistantMessage({
     ? "等待审批"
     : active
       ? `正在处理${activeDuration ? ` · ${activeDuration.compact}` : ""}`
-      : `用时${completedDuration ? ` ${completedDuration.compact}` : ""}`;
+      : presentationStatus === "settled"
+        ? SETTLED_ACTIVITY_LABEL
+        : `用时${completedDuration ? ` ${completedDuration.compact}` : ""}`;
   return (
     <AssistantMessageShell
       afterContent={<AssistantThinkingStatus paused={hasMatchingApproval} />}

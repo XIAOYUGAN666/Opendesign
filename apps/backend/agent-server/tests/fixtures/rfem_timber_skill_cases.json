@@ -4,14 +4,14 @@
     "split": "development",
     "should_trigger": true,
     "prompt": "请用 Dlubal RFEM 6 建立一榀胶合木双坡门式刚架并完成结构分析和木结构验算。",
-    "required_behaviors": ["task_contract", "kg_evidence", "api_inspection", "staged_execution", "result_validation"]
+    "required_behaviors": ["task_contract", "knowledge_evidence", "api_inspection", "staged_execution", "result_validation"]
   },
   {
     "id": "dev-positive-gb-design",
     "split": "development",
     "should_trigger": true,
     "prompt": "Use RFEM Timber Design to check this glulam frame to GB 50005 and explain the governing utilization.",
-    "required_behaviors": ["task_contract", "kg_evidence", "evidence_gate", "timber_design_validation"]
+    "required_behaviors": ["task_contract", "knowledge_evidence", "evidence_gate", "timber_design_validation"]
   },
   {
     "id": "dev-positive-existing-analysis",
@@ -39,7 +39,7 @@
     "split": "development",
     "should_trigger": true,
     "prompt": "在 RFEM 中按我给定的截面候选集优化木梁，最多迭代 5 次，固定几何和荷载。",
-    "required_behaviors": ["optimization_contract", "kg_evidence", "staged_execution", "result_validation"]
+    "required_behaviors": ["optimization_contract", "knowledge_evidence", "staged_execution", "result_validation"]
   },
   {
     "id": "dev-positive-typos",
@@ -53,7 +53,7 @@
     "split": "development",
     "should_trigger": true,
     "prompt": "Use RFEM to analyze a hybrid steel frame with glulam roof members and design the timber members.",
-    "required_behaviors": ["task_contract", "kg_evidence", "timber_design_validation"]
+    "required_behaviors": ["task_contract", "knowledge_evidence", "timber_design_validation"]
   },
   {
     "id": "dev-negative-rfem-steel",
@@ -84,10 +84,10 @@
     "required_behaviors": []
   },
   {
-    "id": "dev-negative-neo4j",
+    "id": "dev-negative-knowledge-admin",
     "split": "development",
     "should_trigger": false,
-    "prompt": "检查 Neo4j 中 GB 50005 文档节点和索引是否完整。",
+    "prompt": "检查知识库中 GB 50005 文档是否完成摄取和发布。",
     "required_behaviors": []
   },
   {
@@ -102,7 +102,7 @@
     "split": "holdout",
     "should_trigger": true,
     "prompt": "在 RFEM 中审查木桁架的节点释放、轴力和稳定验算。",
-    "required_behaviors": ["task_contract", "model_protection", "kg_evidence", "result_validation"]
+    "required_behaviors": ["task_contract", "model_protection", "knowledge_evidence", "result_validation"]
   },
   {
     "id": "holdout-positive-arch",
@@ -116,14 +116,14 @@
     "split": "holdout",
     "should_trigger": true,
     "prompt": "用 RFEM 建立 CLT 楼板面模型并检查 ULS、SLS 和变形。",
-    "required_behaviors": ["task_contract", "kg_evidence", "api_inspection", "timber_design_validation"]
+    "required_behaviors": ["task_contract", "knowledge_evidence", "api_inspection", "timber_design_validation"]
   },
   {
     "id": "holdout-positive-existing-audit",
     "split": "holdout",
     "should_trigger": true,
     "prompt": "只读审查当前 RFEM 胶合木模型，找出建模、荷载组合和设计结果问题。",
-    "required_behaviors": ["model_protection", "kg_evidence", "api_inspection", "result_validation"]
+    "required_behaviors": ["model_protection", "knowledge_evidence", "api_inspection", "result_validation"]
   },
   {
     "id": "holdout-negative-rfem-concrete",

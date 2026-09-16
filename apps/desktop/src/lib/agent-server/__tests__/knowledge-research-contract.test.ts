@@ -63,6 +63,30 @@ describe("knowledge research UI contract", () => {
     expect(parseKnowledgeCitations({ ...data, secret: "secret" })).toBeNull();
   });
 
+  it("accepts bounded cross-page citations but rejects inconsistent ranges", () => {
+    const data = {
+      schemaVersion: 1,
+      taskToolCallId: "task-1",
+      snapshotId: "a".repeat(64),
+      citations: [{ ...safeCitation, pageIndex: 8, pageRange: [8, 9] }],
+    };
+    expect(parseKnowledgeCitations(data)?.citations[0]?.pageRange).toEqual([
+      8, 9,
+    ]);
+    expect(
+      parseKnowledgeCitations({
+        ...data,
+        citations: [{ ...safeCitation, pageIndex: 8, pageRange: [9, 8] }],
+      }),
+    ).toBeNull();
+    expect(
+      parseKnowledgeCitations({
+        ...data,
+        citations: [{ ...safeCitation, pageIndex: 8, pageRange: [9, 10] }],
+      }),
+    ).toBeNull();
+  });
+
   it("holds live parent prose until the matching task has grounded same-message citations", () => {
     const base = {
       status: "success",

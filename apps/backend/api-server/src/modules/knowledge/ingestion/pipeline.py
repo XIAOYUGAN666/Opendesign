@@ -550,6 +550,185 @@ def _content_list_blocks(
     return blocks, "content_list_v2"
 
 
+def _middle_table_bbox(block: object, page: dict[str, object]) -> tuple[float, ...] | None:
+    if not isinstance(block, dict):
+        return None
+    bbox = block.get("bbox")
+    size = page.get("page_size")
+    if (
+        not isinstance(bbox, list)
+        or len(bbox) != 4
+        or not all(isinstance(value, (int, float)) for value in bbox)
+        or not isinstance(size, list)
+        or len(size) != 2
+        or not all(isinstance(value, (int, float)) and value > 0 for value in size)
+    ):
+        return None
+    return tuple(float(value) * 1000 / float(size[index % 2]) for index, value in enumerate(bbox))
+
+
+def _matching_table_ordinal(
+    blocks: list[dict[str, object]], page_index: int, bbox: tuple[float, ...] | None
+) -> int | None:
+    return _matching_block_ordinal(blocks, page_index, bbox, {"table"})
+
+
+def _matching_block_ordinal(
+    blocks: list[dict[str, object]],
+    page_index: int,
+    bbox: tuple[float, ...] | None,
+    allowed_types: set[str],
+) -> int | None:
+    if bbox is None:
+        return None
+    matches = []
+    for ordinal, block in enumerate(blocks):
+        raw_bbox = block.get("bbox")
+        if (
+            block.get("type") in allowed_types
+            and block.get("page_idx", block.get("page_index")) == page_index
+            and isinstance(raw_bbox, list)
+            and len(raw_bbox) == 4
+            and all(
+                isinstance(value, (int, float)) and abs(float(value) - expected) <= 2
+                for value, expected in zip(raw_bbox, bbox, strict=True)
+            )
+        ):
+            matches.append(ordinal)
+    return matches[0] if len(matches) == 1 else None
+
+
+def _table_merge_owner_ordinals(blocks: list[dict[str, object]], middle: object) -> dict[int, int]:
+    if not isinstance(middle, dict) or not isinstance(middle.get("pdf_info"), list):
+        raise TypeError("MinerU middle document is invalid")
+    pages: dict[int, dict[str, object]] = {}
+    for page in middle["pdf_info"]:
+        if not isinstance(page, dict) or not isinstance(page.get("page_idx"), int):
+            raise TypeError("MinerU middle page is invalid")
+        page_index = page["page_idx"]
+        if page_index in pages:
+            raise ValueError("MinerU middle page is duplicated")
+        pages[page_index] = page
+    owners: dict[int, int] = {}
+    for page_index in sorted(pages):
+        if page_index < 1 or page_index - 1 not in pages:
+            continue
+        current_page = pages[page_index]
+        previous_page = pages[page_index - 1]
+        current_paras = current_page.get("para_blocks")
+        previous_paras = previous_page.get("para_blocks")
+        if (
+            not isinstance(current_paras, list)
+            or not current_paras
+            or not isinstance(previous_paras, list)
+            or not previous_paras
+        ):
+            continue
+        current_table = current_paras[0]
+        previous_table = previous_paras[-1]
+        if (
+            not isinstance(current_table, dict)
+            or current_table.get("type") != "table"
+            or not isinstance(previous_table, dict)
+            or previous_table.get("type") != "table"
+        ):
+            continue
+        children = current_table.get("blocks")
+        if (
+            not isinstance(children, list)
+            or not children
+            or not any(
+                isinstance(child, dict) and child.get("type") == "table_body" for child in children
+            )
+            or not all(
+                isinstance(child, dict)
+                and child.get("lines_deleted") is True
+                and child.get("lines") == []
+                for child in children
+            )
+        ):
+            continue
+        continuation_ordinal = _matching_table_ordinal(
+            blocks, page_index, _middle_table_bbox(current_table, current_page)
+        )
+        previous_ordinal = _matching_table_ordinal(
+            blocks, page_index - 1, _middle_table_bbox(previous_table, previous_page)
+        )
+        if continuation_ordinal is None or previous_ordinal is None:
+            continue
+        owners[continuation_ordinal] = owners.get(previous_ordinal, previous_ordinal)
+    return owners
+
+
+def _text_merge_owner_ordinals(blocks: list[dict[str, object]], middle: object) -> dict[int, int]:
+    if not isinstance(middle, dict) or not isinstance(middle.get("pdf_info"), list):
+        raise TypeError("MinerU middle document is invalid")
+    pages: dict[int, dict[str, object]] = {}
+    for page in middle["pdf_info"]:
+        if not isinstance(page, dict) or not isinstance(page.get("page_idx"), int):
+            raise TypeError("MinerU middle page is invalid")
+        page_index = page["page_idx"]
+        if page_index in pages:
+            raise ValueError("MinerU middle page is duplicated")
+        pages[page_index] = page
+    owners: dict[int, int] = {}
+    for page_index in sorted(pages):
+        if page_index < 1 or page_index - 1 not in pages:
+            continue
+        current_page = pages[page_index]
+        previous_page = pages[page_index - 1]
+        current_paras = current_page.get("para_blocks")
+        previous_paras = previous_page.get("para_blocks")
+        if (
+            not isinstance(current_paras, list)
+            or not current_paras
+            or not isinstance(previous_paras, list)
+            or not previous_paras
+        ):
+            continue
+        current_text = current_paras[0]
+        previous_text = previous_paras[-1]
+        if (
+            not isinstance(current_text, dict)
+            or current_text.get("type") != "text"
+            or current_text.get("lines_deleted") is not True
+            or current_text.get("lines") != []
+            or not isinstance(previous_text, dict)
+            or previous_text.get("type") != "text"
+            or not _has_cross_page_text_span(previous_text)
+        ):
+            continue
+        continuation_ordinal = _matching_block_ordinal(
+            blocks,
+            page_index,
+            _middle_table_bbox(current_text, current_page),
+            {"text", "paragraph"},
+        )
+        previous_ordinal = _matching_block_ordinal(
+            blocks,
+            page_index - 1,
+            _middle_table_bbox(previous_text, previous_page),
+            {"text", "paragraph"},
+        )
+        if continuation_ordinal is None or previous_ordinal is None:
+            continue
+        owners[continuation_ordinal] = owners.get(previous_ordinal, previous_ordinal)
+    return owners
+
+
+def _has_cross_page_text_span(block: dict[str, object]) -> bool:
+    lines = block.get("lines")
+    return isinstance(lines, list) and any(
+        isinstance(line, dict)
+        and isinstance(line.get("spans"), list)
+        and any(
+            isinstance(span, dict) and span.get("cross_page") is True and bool(span.get("content"))
+            for span in line["spans"]
+        )
+        for line in lines
+    )
+
+
 class MinerUArtifactLoader:
     def __init__(
         self,
@@ -564,9 +743,23 @@ class MinerUArtifactLoader:
             ids = ArtifactIds(job.knowledge_base_id, job.document_id, job.version_id)
             page_ownership = self.source_loader.load_page_ownership(job)
             assets: dict[str, AssetReference] = {}
+            middle_by_segment: dict[str, object] = {}
             for artifact in checkpoint.artifacts:
                 path = PurePosixPath(artifact.relative_path)
                 parts = path.parts
+                filename = path.name.casefold()
+                if (
+                    len(parts) >= 4
+                    and parts[0] == "mineru"
+                    and parts[2] == "extracted"
+                    and (
+                        filename.endswith("_middle.json")
+                        or filename in {"middle.json", "layout.json"}
+                    )
+                ):
+                    if parts[1] in middle_by_segment:
+                        raise ValueError("MinerU middle document is ambiguous across a segment")
+                    middle_by_segment[parts[1]] = json.loads(self._read(ids, artifact))
                 if "extracted" not in parts:
                     continue
                 extracted_index = parts.index("extracted")
@@ -592,7 +785,10 @@ class MinerUArtifactLoader:
                 if len(parts) < 4 or parts[0] != "mineru" or parts[2] != "extracted":
                     continue
                 filename = path.name.casefold()
-                if not (filename.endswith("_content_list.json") or filename == "content_list.json"):
+                if not (
+                    filename.endswith(("_content_list.json", "_content_list_v2.json"))
+                    or filename in {"content_list.json", "content_list_v2.json"}
+                ):
                     continue
                 payload = json.loads(self._read(ids, artifact))
                 blocks, source_format = _content_list_blocks(payload, filename)
@@ -621,6 +817,16 @@ class MinerUArtifactLoader:
                         blocks=blocks,
                         page_map=page_map,
                         core_original_pages=core_pages,
+                        table_merge_owner_ordinals=(
+                            _table_merge_owner_ordinals(blocks, middle_by_segment[segment_id])
+                            if segment_id in middle_by_segment
+                            else {}
+                        ),
+                        text_merge_owner_ordinals=(
+                            _text_merge_owner_ordinals(blocks, middle_by_segment[segment_id])
+                            if segment_id in middle_by_segment
+                            else {}
+                        ),
                     )
                 )
             html_source = PurePosixPath(job.display_name).suffix.casefold() in {".html", ".htm"}

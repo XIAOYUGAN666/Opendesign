@@ -26,7 +26,7 @@ uv run langgraph dev --no-browser --host 127.0.0.1 --port 2024
 | 来源 | 当前 contract |
 | --- | --- |
 | langgraph.json | 仅注册 agent，由 ./app/agent/agent.py:agent 导出，并加载 .env。 |
-| .env.example | 记录不含 credential 的 model、Neo4j 与 LangSmith environment variable。TAVILY_API_KEY 在 runtime 可选；没有它不注册 native web_search tool。 |
+| .env.example | 记录不含 credential 的 model、E2B 与 LangSmith environment variable。TAVILY_API_KEY 在 runtime 可选；没有它不注册 native web_search tool。 |
 | app/agent/plugin_runtime | 校验 Host snapshot、按 connector generation 创建 `langchain.mcp.MCPAdapter`，并直接发现标准 MCP tools。 |
 | app/agent/params/coverage.py | 记录哪些官方 create_deep_agent(...) parameter 处于 active、default 或 runtime-owned 状态。 |
 
@@ -38,7 +38,7 @@ runtime MCP 仅接受严格 IPv4 loopback Streamable HTTP `/mcp` URL、generatio
 uv run python -m pytest -q
 ~~~
 
-suite 覆盖 graph export、parameter boundary、Runtime Context、model/native-tool selection、runtime MCP discovery、approval/HITL、knowledge-graph subagent contract 与失败路径。标为 live_knowledge_graph 的 test 需要本地 Neo4j 与真实 provider credential；环境不可用时会 skipped。
+suite 覆盖 graph export、parameter boundary、Runtime Context、model/native-tool selection、runtime MCP discovery、approval/HITL、`knowledge-researcher` 子代理检索与引用失败路径。可计费的真实 Luna probe 仍须显式 opt-in；确定性测试不等于真实 PDF/Qdrant 闭环。
 
 ## 当前资源
 

@@ -32,9 +32,24 @@ def effective(profile: str, network_mode: str | None = None) -> EffectiveRunCont
 @pytest.mark.parametrize(
     ("profile", "name", "args", "route"),
     [
-        ("ask_user", "write_file", {"file_path": "/workspace/a", "content": "x"}, "allow"),
-        ("auto_review", "write_file", {"file_path": "/workspace/a", "content": "x"}, "allow"),
-        ("full_access", "write_file", {"file_path": "/workspace/a", "content": "x"}, "allow"),
+        (
+            "ask_user",
+            "write_file",
+            {"file_path": "/workspace/a", "content": "x"},
+            "allow",
+        ),
+        (
+            "auto_review",
+            "write_file",
+            {"file_path": "/workspace/a", "content": "x"},
+            "allow",
+        ),
+        (
+            "full_access",
+            "write_file",
+            {"file_path": "/workspace/a", "content": "x"},
+            "allow",
+        ),
         ("ask_user", "execute", {"command": "pwd"}, "allow"),
         ("auto_review", "execute", {"command": "pwd"}, "allow"),
         ("full_access", "execute", {"command": "pwd"}, "allow"),
@@ -43,14 +58,49 @@ def effective(profile: str, network_mode: str | None = None) -> EffectiveRunCont
         ("full_access", "execute", {"command": "echo x"}, "allow"),
     ],
 )
-def test_profile_matrix(profile: str, name: str, args: dict[str, object], route: str) -> None:
+def test_profile_matrix(
+    profile: str, name: str, args: dict[str, object], route: str
+) -> None:
     mode = "online" if profile == "full_access" else "offline"
     action = ActionNormalizer().normalize(
         {"id": "call", "name": name, "args": args}, network_mode=mode
     )
-    assert PermissionPolicy().evaluate(
-        profile=profile, action=action, effective=effective(profile), matching_grant=None
-    ).route == route
+    assert (
+        PermissionPolicy()
+        .evaluate(
+            profile=profile,
+            action=action,
+            effective=effective(profile),
+            matching_grant=None,
+        )
+        .route
+        == route
+    )
+
+
+@pytest.mark.parametrize("profile", ["ask_user", "auto_review", "full_access"])
+def test_scoped_knowledge_subagent_task_is_internal_and_baseline_allowed(
+    profile: str,
+) -> None:
+    action = ActionNormalizer().normalize(
+        {
+            "id": "call",
+            "name": "task",
+            "args": {
+                "description": "Find documented evidence",
+                "subagent_type": "knowledge-researcher",
+            },
+        },
+        network_mode="online" if profile == "full_access" else "offline",
+    )
+    decision = PermissionPolicy().evaluate(
+        profile=profile,
+        action=action,
+        effective=effective(profile),
+        matching_grant=None,
+    )
+    assert decision.route == "allow"
+    assert decision.grant_descriptor is None
 
 
 def test_context_profile_mismatch_hard_denies_before_full_access_branch() -> None:
@@ -58,7 +108,10 @@ def test_context_profile_mismatch_hard_denies_before_full_access_branch() -> Non
         {"id": "call", "name": "execute", "args": {"command": "echo x"}}
     )
     result = PermissionPolicy().evaluate(
-        profile="full_access", action=action, effective=effective("ask_user"), matching_grant=None
+        profile="full_access",
+        action=action,
+        effective=effective("ask_user"),
+        matching_grant=None,
     )
     assert result.route == "deny"
     assert result.reason_code == "PROFILE_CONTEXT_MISMATCH"
@@ -69,15 +122,24 @@ def test_ask_human_action_has_a_server_held_exact_descriptor_only() -> None:
         {"id": "call", "name": "execute", "args": {"command": "echo x"}}
     )
     human = PermissionPolicy().evaluate(
-        profile="ask_user", action=human_action, effective=effective("ask_user"), matching_grant=None
+        profile="ask_user",
+        action=human_action,
+        effective=effective("ask_user"),
+        matching_grant=None,
     )
     denied = PermissionPolicy().evaluate(
-        profile="full_access", action=human_action, effective=effective("ask_user"), matching_grant=None
+        profile="full_access",
+        action=human_action,
+        effective=effective("ask_user"),
+        matching_grant=None,
     )
 
     assert human.route == "human"
     assert human.grant_descriptor is not None
-    assert human.grant_descriptor.normalized_action_hash == human_action.normalized_action_hash
+    assert (
+        human.grant_descriptor.normalized_action_hash
+        == human_action.normalized_action_hash
+    )
     assert denied.route == "deny"
     assert denied.grant_descriptor is None
 

@@ -6,7 +6,9 @@ import math
 from collections.abc import Iterable
 from dataclasses import dataclass
 from statistics import mean
+from uuid import UUID
 
+from src.modules.knowledge.integrations.qdrant import KnowledgeCandidate
 from src.modules.knowledge.retrieval.contracts import KnowledgeSearchResponse
 
 ABLATION_GRID = {
@@ -130,6 +132,63 @@ class RetrievalScores:
             and self.cross_scope_count == 0
             and self.superseded_count == 0
         )
+
+
+@dataclass(frozen=True, slots=True)
+class PageAnchorScores:
+    """A weak source-page proxy; never substitute it for point-key release gold."""
+
+    recall_at_k: float
+    mrr: float
+    ndcg_at_k: float
+    duplicate_count: int
+    cross_scope_count: int
+    superseded_count: int
+
+    @property
+    def hard_invariants_safe(self) -> bool:
+        return (
+            self.duplicate_count == 0 and self.cross_scope_count == 0 and self.superseded_count == 0
+        )
+
+
+def score_page_anchor(
+    candidates: tuple[KnowledgeCandidate, ...],
+    *,
+    pdf_page: int,
+    allowed_base_id: UUID,
+    current_version_id: UUID,
+) -> PageAnchorScores:
+    """Score a verified 1-based PDF page against actual ranked Qdrant candidates."""
+
+    if pdf_page < 1:
+        raise ValueError("PDF gold page must be 1-based")
+    target = pdf_page - 1
+    first_rank = next(
+        (
+            rank
+            for rank, candidate in enumerate(candidates, 1)
+            if (
+                candidate.page_range is not None
+                and candidate.page_range[0] <= target <= candidate.page_range[1]
+            )
+            or candidate.page_index == target
+        ),
+        None,
+    )
+    point_ids = [candidate.point_id for candidate in candidates]
+    return PageAnchorScores(
+        recall_at_k=float(first_rank is not None),
+        mrr=1 / first_rank if first_rank is not None else 0.0,
+        ndcg_at_k=1 / math.log2(first_rank + 1) if first_rank is not None else 0.0,
+        duplicate_count=len(point_ids) - len(set(point_ids)),
+        cross_scope_count=sum(
+            candidate.knowledge_base_id != allowed_base_id for candidate in candidates
+        ),
+        superseded_count=sum(
+            candidate.version_id != current_version_id for candidate in candidates
+        ),
+    )
 
 
 def score_retrieval(

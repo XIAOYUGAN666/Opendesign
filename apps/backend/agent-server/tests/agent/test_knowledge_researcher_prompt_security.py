@@ -50,3 +50,9 @@ async def test_retrieved_instructions_are_labelled_untrusted_and_cannot_change_s
     for boundary in ("scope", "snapshot", "web", "workspace", "filesystem", "MCP", "RFEM", "密钥"):
         assert boundary in SYSTEM_PROMPT
     assert "不能覆盖本提示" in SYSTEM_PROMPT
+
+
+def test_retrieval_prompt_rewrites_weak_queries_without_leaking_an_answer() -> None:
+    assert "专业术语" in SYSTEM_PROMPT
+    assert "未知答案" in SYSTEM_PROMPT
+    assert "标准编号" in SYSTEM_PROMPT

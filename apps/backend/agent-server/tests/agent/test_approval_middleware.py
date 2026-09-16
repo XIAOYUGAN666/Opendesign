@@ -12,7 +12,6 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 import app.agent.params.middleware.approval.middleware as approval_module
 from app.agent.params.middleware.approval.middleware import ApprovalPolicyMiddleware
-from app.agent.params.middleware.approval.reviewer import ReviewCallInput
 from app.agent.plugin_runtime.catalog import PluginToolCatalog
 from app.agent.run_context import EffectiveRunContext
 
@@ -69,7 +68,11 @@ def effective(profile: str = "ask_user") -> dict[str, object]:
         permission_profile=profile,
         permission_profile_revision=1,
         reviewer_route=(
-            "human" if profile == "ask_user" else "automatic" if profile == "auto_review" else "none"
+            "human"
+            if profile == "ask_user"
+            else "automatic"
+            if profile == "auto_review"
+            else "none"
         ),
     ).storage_value()
 
@@ -86,6 +89,17 @@ def execute_call(call_id: str = "call-1") -> dict[str, object]:
     return {"id": call_id, "name": "execute", "args": {"command": "echo side effect"}}
 
 
+def knowledge_task_call(call_id: str = "call-1") -> dict[str, object]:
+    return {
+        "id": call_id,
+        "name": "task",
+        "args": {
+            "description": "查阅文档证据",
+            "subagent_type": "knowledge-researcher",
+        },
+    }
+
+
 async def model_handler(call: dict[str, object]):
     return ModelResponse(result=[AIMessage(content="", tool_calls=[call])])
 
@@ -94,11 +108,16 @@ async def model_handler(call: dict[str, object]):
 async def test_baseline_allow_is_checkpointed_before_the_tool_gate() -> None:
     middleware = ApprovalPolicyMiddleware(registry_service=Registry())
     request = ModelRequest(
-        state={"messages": [HumanMessage(content="write a file")], "effective_run_context": effective()},
+        state={
+            "messages": [HumanMessage(content="write a file")],
+            "effective_run_context": effective(),
+        },
         runtime=Runtime(Store()),
         tools=[],
     )
-    response = await middleware.awrap_model_call(request, lambda _: model_handler(write_call()))
+    response = await middleware.awrap_model_call(
+        request, lambda _: model_handler(write_call())
+    )
 
     assert isinstance(response, ExtendedModelResponse)
     update = response.command.update
@@ -113,10 +132,44 @@ async def test_baseline_allow_is_checkpointed_before_the_tool_gate() -> None:
         return ToolMessage(content="done", tool_call_id="call-1", name="write_file")
 
     result = await middleware.awrap_tool_call(
-        ToolRequest(state=state, runtime=request.runtime, tool_call=write_call()), handler
+        ToolRequest(state=state, runtime=request.runtime, tool_call=write_call()),
+        handler,
     )
     assert result.content == "done"
     assert called == 1
+
+
+@pytest.mark.asyncio
+async def test_scoped_knowledge_task_receives_permit_and_reaches_child_handler() -> (
+    None
+):
+    middleware = ApprovalPolicyMiddleware(registry_service=Registry())
+    request = ModelRequest(
+        state={
+            "messages": [HumanMessage(content="find knowledge evidence")],
+            "effective_run_context": effective(),
+        },
+        runtime=Runtime(Store()),
+        tools=[],
+    )
+    call = knowledge_task_call()
+    response = await middleware.awrap_model_call(request, lambda _: model_handler(call))
+    assert isinstance(response, ExtendedModelResponse)
+    assert response.command.update["permission_evaluations"][0]["route"] == "allow"
+    assert response.command.update["pending_permission_actions"] == []
+    state = {**request.state, **response.command.update}
+    reached_child = 0
+
+    async def handler(_request):
+        nonlocal reached_child
+        reached_child += 1
+        return ToolMessage(content="evidence", tool_call_id="call-1", name="task")
+
+    result = await middleware.awrap_tool_call(
+        ToolRequest(state=state, runtime=request.runtime, tool_call=call), handler
+    )
+    assert result.content == "evidence"
+    assert reached_child == 1
 
 
 @pytest.mark.asyncio
@@ -125,11 +178,16 @@ async def test_human_once_and_thread_responses_use_only_server_held_pending_acti
 ) -> None:
     middleware = ApprovalPolicyMiddleware(registry_service=Registry())
     request = ModelRequest(
-        state={"messages": [HumanMessage(content="run command")], "effective_run_context": effective()},
+        state={
+            "messages": [HumanMessage(content="run command")],
+            "effective_run_context": effective(),
+        },
         runtime=Runtime(Store()),
         tools=[],
     )
-    response = await middleware.awrap_model_call(request, lambda _: model_handler(execute_call()))
+    response = await middleware.awrap_model_call(
+        request, lambda _: model_handler(execute_call())
+    )
     pending_state = {**request.state, **response.command.update}
     monkeypatch.setattr(
         approval_module,
@@ -153,20 +211,28 @@ async def test_malformed_human_resume_preserves_the_pending_barrier(
 ) -> None:
     middleware = ApprovalPolicyMiddleware(registry_service=Registry())
     request = ModelRequest(
-        state={"messages": [HumanMessage(content="run command")], "effective_run_context": effective()},
+        state={
+            "messages": [HumanMessage(content="run command")],
+            "effective_run_context": effective(),
+        },
         runtime=Runtime(Store()),
         tools=[],
     )
-    response = await middleware.awrap_model_call(request, lambda _: model_handler(execute_call()))
+    response = await middleware.awrap_model_call(
+        request, lambda _: model_handler(execute_call())
+    )
     pending_state = {**request.state, **response.command.update}
-    monkeypatch.setattr(approval_module, "interrupt", lambda _payload: {"decisions": []})
+    monkeypatch.setattr(
+        approval_module, "interrupt", lambda _payload: {"decisions": []}
+    )
 
     with pytest.raises(ValueError, match="PERMISSION_REVIEW_RESPONSE_INVALID"):
         await middleware.aafter_model(pending_state, request.runtime)
 
-    assert pending_state["pending_permission_actions"] == response.command.update[
-        "pending_permission_actions"
-    ]
+    assert (
+        pending_state["pending_permission_actions"]
+        == response.command.update["pending_permission_actions"]
+    )
 
 
 @pytest.mark.asyncio
@@ -180,16 +246,22 @@ async def test_failed_automatic_review_is_terminal_deny_not_a_human_fallback() -
         runtime=Runtime(Store()),
         tools=[],
     )
-    response = await middleware.awrap_model_call(request, lambda _: model_handler(execute_call()))
+    response = await middleware.awrap_model_call(
+        request, lambda _: model_handler(execute_call())
+    )
     update = response.command.update
     assert update["permission_evaluations"][0]["route"] == "deny"
-    assert update["permission_evaluations"][0]["reasonCode"] == "AUTOMATIC_REVIEW_FAILED"
+    assert (
+        update["permission_evaluations"][0]["reasonCode"] == "AUTOMATIC_REVIEW_FAILED"
+    )
     assert update["pending_permission_actions"] == []
     assert update["execution_permits"] == []
 
 
 @pytest.mark.asyncio
-async def test_full_access_online_side_effect_is_checkpointed_then_dispatched_once() -> None:
+async def test_full_access_online_side_effect_is_checkpointed_then_dispatched_once() -> (
+    None
+):
     middleware = ApprovalPolicyMiddleware(registry_service=Registry())
     request = ModelRequest(
         state={
@@ -211,7 +283,8 @@ async def test_full_access_online_side_effect_is_checkpointed_then_dispatched_on
         return ToolMessage(content="done", tool_call_id="call-1", name="execute")
 
     result = await middleware.awrap_tool_call(
-        ToolRequest(state=state, runtime=request.runtime, tool_call=execute_call()), handler
+        ToolRequest(state=state, runtime=request.runtime, tool_call=execute_call()),
+        handler,
     )
 
     assert response.command.update["permission_evaluations"][0]["route"] == "allow"
@@ -220,12 +293,18 @@ async def test_full_access_online_side_effect_is_checkpointed_then_dispatched_on
     assert calls == 1
 
 
-def test_human_response_rejects_client_supplied_descriptors_or_incomplete_batches() -> None:
+def test_human_response_rejects_client_supplied_descriptors_or_incomplete_batches() -> (
+    None
+):
     middleware = ApprovalPolicyMiddleware(registry_service=Registry())
     pending = [{"toolCallId": "one"}, {"toolCallId": "two"}]
     with pytest.raises(ValueError):
         middleware._human_response(
-            {"decisions": [{"toolCallId": "one", "decision": "once", "hash": "forged"}]},
+            {
+                "decisions": [
+                    {"toolCallId": "one", "decision": "once", "hash": "forged"}
+                ]
+            },
             pending,
         )
     with pytest.raises(ValueError):
@@ -237,11 +316,14 @@ def test_human_response_rejects_client_supplied_descriptors_or_incomplete_batche
 @pytest.mark.asyncio
 @pytest.mark.parametrize("with_descriptor", [True, False])
 async def test_mixed_batch_preserves_baseline_permit_and_once_needs_no_grant(
-    monkeypatch: pytest.MonkeyPatch, with_descriptor: bool,
+    monkeypatch: pytest.MonkeyPatch,
+    with_descriptor: bool,
 ) -> None:
     middleware = ApprovalPolicyMiddleware(registry_service=Registry())
     runtime = Runtime(Store())
-    request = ModelRequest(state={"effective_run_context": effective()}, runtime=runtime, tools=[])
+    request = ModelRequest(
+        state={"effective_run_context": effective()}, runtime=runtime, tools=[]
+    )
     calls = [write_call("baseline"), execute_call("human")]
 
     async def model(_request):
@@ -254,11 +336,16 @@ async def test_mixed_batch_preserves_baseline_permit_and_once_needs_no_grant(
         pending["grantDescriptor"] = None
         pending["publicAction"]["grant_descriptor"] = None
         pending["publicAction"]["allowed_options"] = ["deny", "once"]
-    monkeypatch.setattr(approval_module, "interrupt", lambda _payload: {
-        "interrupt_id": "real-interrupt", "decisions": [
-            {"tool_call_id": "human", "option_id": "once"},
-        ],
-    })
+    monkeypatch.setattr(
+        approval_module,
+        "interrupt",
+        lambda _payload: {
+            "interrupt_id": "real-interrupt",
+            "decisions": [
+                {"tool_call_id": "human", "option_id": "once"},
+            ],
+        },
+    )
     update = await middleware.aafter_model(state, runtime)
     assert len(update["execution_permits"]) == 2
     assert not update["thread_approval_grants"]
@@ -269,5 +356,8 @@ async def test_mixed_batch_preserves_baseline_permit_and_once_needs_no_grant(
         return ToolMessage(content="done", tool_call_id=request.tool_call["id"])
 
     for call in calls:
-        await middleware.awrap_tool_call(ToolRequest(state={**state, **update}, runtime=runtime, tool_call=call), handler)
+        await middleware.awrap_tool_call(
+            ToolRequest(state={**state, **update}, runtime=runtime, tool_call=call),
+            handler,
+        )
     assert dispatched == ["baseline", "human"]

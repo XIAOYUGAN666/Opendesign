@@ -72,6 +72,7 @@ class _Client:
                 "version_id": str(VERSION),
                 "point_kind": "text_chunk",
                 "page_index": 0,
+                "page_range": [0, 1],
                 "content": "Synthetic span 12m",
             },
         )
@@ -105,9 +106,11 @@ async def test_four_native_queries_share_exact_filter_and_true_provenance() -> N
     assert batch[0].prefetch[1].params.idf.corpus is batch[0].filter
     assert batch[2].params.idf.corpus is batch[0].filter
     assert all(item.with_vector is False for item in batch)
+    assert "page_range" in batch[0].with_payload
     assert batch[0].limit == 8
     assert all(item.limit == 30 for item in batch[1:])
     assert rows[0].point_id == POINT
+    assert rows[0].page_range == (0, 1)
     assert rows[0].retrieval_branches == ("text_dense", "text_sparse")
     assert "score" not in rows[0].model_dump()
 
@@ -177,6 +180,39 @@ async def test_missing_provenance_or_malformed_payload_fails_closed() -> None:
 
     for missing_provenance in (True, False):
         store = QdrantKnowledgeStore(BadClient(missing_provenance=missing_provenance))
+        store._schema_ready = True
+        with pytest.raises(QdrantIntegrationError):
+            await store.search(request())
+
+
+@pytest.mark.asyncio
+async def test_malformed_cross_page_range_is_rejected_at_qdrant_boundary() -> None:
+    class BadRangeClient(_Client):
+        def __init__(self, page_range: list[int]) -> None:
+            super().__init__()
+            self.page_range = page_range
+
+        async def query_batch_points(self, **kwargs: object) -> list[QueryResponse]:
+            responses = await super().query_batch_points(**kwargs)
+            return [
+                QueryResponse(
+                    points=[
+                        item.model_copy(
+                            update={
+                                "payload": {
+                                    **item.payload,
+                                    "page_range": self.page_range,
+                                }
+                            }
+                        )
+                        for item in response.points
+                    ]
+                )
+                for response in responses
+            ]
+
+    for bad_range in ([-1, 0], [5, 4], [2, 3]):
+        store = QdrantKnowledgeStore(BadRangeClient(bad_range))
         store._schema_ready = True
         with pytest.raises(QdrantIntegrationError):
             await store.search(request())

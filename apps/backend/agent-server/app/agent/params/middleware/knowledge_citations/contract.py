@@ -29,6 +29,7 @@ class KnowledgeCitationV1(CitationWireModel):
     point_id: UUID
     point_kind: str = Field(min_length=1, max_length=40)
     page_index: int | None = Field(default=None, ge=0)
+    page_range: tuple[int, int] | None = None
     excerpt: str = Field(max_length=2000)
     retrieval_branches: tuple[RetrievalBranch, ...]
     has_visual: bool

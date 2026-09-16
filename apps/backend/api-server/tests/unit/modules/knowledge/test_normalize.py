@@ -7,6 +7,8 @@ from uuid import UUID
 import pytest
 
 from src.modules.knowledge.enums import KnowledgeErrorCategory
+from src.modules.knowledge.ingestion.stages.chunk import KnowledgeChunker, update_chunk_coverage
+from src.modules.knowledge.ingestion.stages.coverage import build_initial_coverage
 from src.modules.knowledge.ingestion.stages.normalize import (
     AssetReference,
     MinerUNormalizationError,
@@ -16,6 +18,81 @@ from src.modules.knowledge.ingestion.stages.normalize import (
 
 FIXTURE = Path(__file__).resolve().parents[3] / "fixtures/knowledge/mineru-boundaries.json"
 VERSION_ID = UUID("00000000-0000-0000-0000-000000000123")
+
+
+def test_merged_cross_page_table_keeps_raw_boundary_and_covers_both_pages() -> None:
+    owner = {
+        "type": "table",
+        "page_idx": 0,
+        "bbox": [100, 500, 900, 900],
+        "table_body": "<table><tr><td>Grade</td><td>Value</td></tr><tr><td>A</td><td>42</td></tr></table>",
+    }
+    continuation = {
+        "type": "table",
+        "page_idx": 1,
+        "bbox": [100, 100, 900, 300],
+        "img_path": "",
+        "table_caption": [],
+        "table_footnote": [],
+    }
+    source = SegmentRepresentation(
+        segment_id="segment-a",
+        source_format="content_list",
+        source_file="document_content_list.json",
+        blocks=[owner, continuation],
+        page_map={0: 8, 1: 9},
+        core_original_pages=frozenset({8, 9}),
+        table_merge_owner_ordinals={1: 0},
+    )
+
+    blocks = MinerUNormalizer(VERSION_ID, {}).normalize((source,)).blocks
+    chunks = KnowledgeChunker(VERSION_ID).chunk(blocks)
+    ledger = update_chunk_coverage(build_initial_coverage(blocks), blocks, chunks)
+
+    assert len(chunks) == 1
+    assert chunks[0].content == owner["table_body"]
+    assert chunks[0].block_ids == (blocks[0].block_id, blocks[1].block_id)
+    assert chunks[0].page_range == (8, 9)
+    assert blocks[1].parent_block_id == blocks[0].block_id
+    assert blocks[1].raw_block == continuation
+    assert ledger.entries[1].chunk_ids == (chunks[0].chunk_id,)
+    assert "cross_page_table_continuation" in ledger.entries[1].warnings
+
+
+def test_merged_cross_page_paragraph_preserves_text_and_continuation_page() -> None:
+    owner = {
+        "type": "paragraph",
+        "page_idx": 0,
+        "bbox": [100, 800, 900, 900],
+        "content": {"paragraph_content": ["The retained clause continues on the next page."]},
+    }
+    continuation = {
+        "type": "paragraph",
+        "page_idx": 1,
+        "bbox": [100, 100, 900, 200],
+        "content": {"paragraph_content": []},
+    }
+    source = SegmentRepresentation(
+        segment_id="segment-a",
+        source_format="content_list_v2",
+        source_file="document_content_list_v2.json",
+        blocks=[owner, continuation],
+        page_map={0: 17, 1: 18},
+        core_original_pages=frozenset({17, 18}),
+        text_merge_owner_ordinals={1: 0},
+    )
+
+    blocks = MinerUNormalizer(VERSION_ID, {}).normalize((source,)).blocks
+    chunks = KnowledgeChunker(VERSION_ID).chunk(blocks)
+    ledger = update_chunk_coverage(build_initial_coverage(blocks), blocks, chunks)
+
+    assert len(chunks) == 1
+    assert chunks[0].content == "The retained clause continues on the next page."
+    assert chunks[0].block_ids == (blocks[0].block_id, blocks[1].block_id)
+    assert chunks[0].page_range == (17, 18)
+    assert blocks[1].raw_block == continuation
+    assert blocks[1].parent_block_id == blocks[0].block_id
+    assert "cross_page_text_continuation" in ledger.entries[1].warnings
 
 
 def _assets() -> dict[str, AssetReference]:

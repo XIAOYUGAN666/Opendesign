@@ -9,7 +9,7 @@ from datetime import datetime
 from typing import Any, Literal, cast
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from qdrant_client import models
 
 from src.modules.knowledge.enums import KnowledgeErrorCategory, PointKind, SourceKind
@@ -28,6 +28,7 @@ _RETRIEVAL_PAYLOAD_FIELDS = (
     "version_id",
     "point_kind",
     "page_index",
+    "page_range",
     "content",
     "asset_refs",
     "asset_sha256",
@@ -80,10 +81,23 @@ class KnowledgeCandidate(BaseModel):
     version_id: UUID
     point_kind: PointKind
     page_index: int | None = Field(default=None, ge=0)
+    page_range: tuple[int, int] | None = None
     content: str | None = Field(default=None, repr=False)
     asset_refs: tuple[str, ...] = Field(default=(), repr=False)
     asset_sha256: tuple[str, ...] = Field(default=(), repr=False)
     retrieval_branches: tuple[Literal["text_dense", "text_sparse", "multimodal_dense"], ...]
+
+    @model_validator(mode="after")
+    def ordered_page_range(self) -> KnowledgeCandidate:
+        if self.page_range is not None:
+            first, last = self.page_range
+            if (
+                first < 0
+                or last < first
+                or (self.page_index is not None and not first <= self.page_index <= last)
+            ):
+                raise ValueError("retrieved page range is inconsistent")
+        return self
 
 
 def _retrieval_filter(
@@ -359,6 +373,7 @@ class QdrantKnowledgeStore:
                         "version_id": payload.get("version_id"),
                         "point_kind": payload.get("point_kind"),
                         "page_index": payload.get("page_index"),
+                        "page_range": payload.get("page_range"),
                         "content": payload.get("content"),
                         "asset_refs": payload.get("asset_refs", ()),
                         "asset_sha256": payload.get("asset_sha256", ()),

@@ -1,13 +1,10 @@
 from deepagents import create_deep_agent
-from deepagents.middleware.subagents import create_sub_agent
 from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.tools import tool
 
 from app.agent.params.subagents import create_subagents_param
 from app.agent.params.model.environment import ModelEnvironment
-import app.agent.params.subagents.knowledge_graph as knowledge_graph_module
-import app.agent.params.subagents.knowledge_graph.definition as knowledge_graph_definition
 
 
 class ToolCallingFakeModel(FakeMessagesListChatModel):
@@ -54,37 +51,3 @@ async def test_dictionary_subagent_emits_root_task_and_namespaced_messages(monke
     assert any(isinstance(message, AIMessage) and any(call["name"] == "lookup" for call in message.tool_calls) for message in scoped_messages)
     assert any(isinstance(message, ToolMessage) and message.name == "lookup" and message.content == "evidence:timber" for message in scoped_messages)
     assert any(isinstance(message, AIMessage) and message.content == "subagent summary" for message in scoped_messages)
-
-
-async def test_knowledge_graph_researcher_compiles_tool_strategy_response(monkeypatch) -> None:
-    model = ToolCallingFakeModel(
-        responses=[
-            AIMessage(
-                content="",
-                tool_calls=[
-                    {
-                        "id": "research-result",
-                        "name": "ResearchResult",
-                        "args": {
-                            "status": "success",
-                            "answer": "Grounded evidence summary.",
-                            "termination_reason": "completed",
-                        },
-                    }
-                ],
-            )
-        ]
-    )
-    monkeypatch.setattr(knowledge_graph_definition, "_create_model", lambda: model)
-    monkeypatch.setattr(knowledge_graph_definition, "_create_tools", lambda: [])
-
-    subagent = create_sub_agent(
-        knowledge_graph_definition.create_knowledge_graph_researcher()
-    )
-
-    result = await subagent.ainvoke({"messages": [HumanMessage(content="go")]})
-
-    structured_response = result["structured_response"]
-    assert isinstance(structured_response, knowledge_graph_module.ResearchResult)
-    assert structured_response.status == "success"
-    assert structured_response.answer == "Grounded evidence summary."

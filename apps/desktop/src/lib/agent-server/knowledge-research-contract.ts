@@ -34,6 +34,7 @@ export type KnowledgeCitationV1 = Readonly<{
   pointId: string;
   pointKind: string;
   pageIndex: number | null;
+  pageRange?: readonly [number, number] | null;
   excerpt: string;
   retrievalBranches: readonly (
     "text_dense" | "text_sparse" | "multimodal_dense"
@@ -67,23 +68,39 @@ function exactKeys(
 }
 
 function citation(value: unknown): value is KnowledgeCitationV1 {
+  const requiredKeys = [
+    "evidenceId",
+    "knowledgeBaseId",
+    "knowledgeBaseName",
+    "documentId",
+    "documentName",
+    "versionId",
+    "pointId",
+    "pointKind",
+    "pageIndex",
+    "excerpt",
+    "retrievalBranches",
+    "hasVisual",
+  ];
   if (
-    !exactKeys(value, [
-      "evidenceId",
-      "knowledgeBaseId",
-      "knowledgeBaseName",
-      "documentId",
-      "documentName",
-      "versionId",
-      "pointId",
-      "pointKind",
-      "pageIndex",
-      "excerpt",
-      "retrievalBranches",
-      "hasVisual",
-    ])
+    !exactKeys(value, requiredKeys) &&
+    !exactKeys(value, [...requiredKeys, "pageRange"])
   )
     return false;
+  const pageRange = value.pageRange;
+  const validRange =
+    pageRange === undefined ||
+    pageRange === null ||
+    (Array.isArray(pageRange) &&
+      pageRange.length === 2 &&
+      Number.isSafeInteger(pageRange[0]) &&
+      Number.isSafeInteger(pageRange[1]) &&
+      pageRange[0] >= 0 &&
+      pageRange[1] >= pageRange[0] &&
+      (value.pageIndex === null ||
+        (typeof value.pageIndex === "number" &&
+          pageRange[0] <= value.pageIndex &&
+          value.pageIndex <= pageRange[1])));
   return (
     typeof value.evidenceId === "string" &&
     evidenceId.test(value.evidenceId) &&
@@ -105,6 +122,7 @@ function citation(value: unknown): value is KnowledgeCitationV1 {
     (value.pageIndex === null ||
       (Number.isSafeInteger(value.pageIndex) &&
         (value.pageIndex as number) >= 0)) &&
+    validRange &&
     typeof value.excerpt === "string" &&
     value.excerpt.length <= 2000 &&
     Array.isArray(value.retrievalBranches) &&

@@ -14,7 +14,7 @@ app/agent/params/ 将 OpenDesign 当前 Agent configuration 映射到官方 Deep
 
 validate_assembled_params(...) 拒绝 unknown、missing-active 和 unexpected kwargs。只有 10 个 active parameter 拥有物理目录；omitted_default 与 runtime_owned 参数只登记在 coverage.py，不创建空目录或返回 None 的 factory。
 
-目录深度最多为 `params/<parameter>/<feature>/<module>.py`。每个 active parameter 目录通过 `factory.py` 暴露唯一 parameter 构造入口；复杂实现只允许增加一层 feature package，例如 `middleware/runtime/`、`middleware/approval/` 和 `subagents/knowledge_graph/`。不得创建 `common/`、`shared/`、`utils/` 或 `services/` 等横向抽象。
+目录深度最多为 `params/<parameter>/<feature>/<module>.py`。每个 active parameter 目录通过 `factory.py` 暴露唯一 parameter 构造入口；复杂实现只允许增加一层 feature package，例如 `middleware/runtime/`、`middleware/approval/` 和 `subagents/knowledge_researcher/`。不得创建 `common/`、`shared/`、`utils/` 或 `services/` 等横向抽象。
 
 ## 维护规则
 
