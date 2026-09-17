@@ -27,10 +27,12 @@ revision；online generation 在正常完成、异常、取消、unexpected inte
 Access 和 startup reconcile 后 kill-confirm，绝不进入 idle/approval retention。
 
 涉及网络姿态的 profile transition 由单进程 admission coordinator 先关门，拒绝 active
-ticket/unresolved lease，清理并确认全部不兼容 generation 后才提交新的 Store record。
-Store/远程状态不确定时保持旧 profile、进入 recovery-required 并阻止新 run；Tauri/Frontend
-只收到严格 transport snapshot，不获得 generation id、credential、raw path 或 control
-state。API server 的 Workspace/lease/ChangeSet ownership 与 MCP Provider discovery 边界不变。
+ticket 以及仍在执行、变更或 recovery-required 的 unresolved lease；已经中断的 offline
+lease 作为可恢复历史保留，精确匹配的 generation 不被静默杀掉。其余不兼容 generation
+仍须清理并确认后才提交新的 Store record。Store/远程状态不确定时保持旧 profile、进入
+recovery-required 并阻止新 run；Tauri/Frontend 只收到严格 transport snapshot，不获得
+generation id、credential、raw path 或 control state。API server 的 Workspace/lease/ChangeSet
+ownership 与 MCP Provider discovery 边界不变。
 
 ## Phase 6 approval resume（已接通）
 

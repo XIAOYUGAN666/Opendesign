@@ -22,9 +22,10 @@ function projectStatusLabel(project: ProjectSummary): string | undefined {
 }
 
 function isProjectSelectable(project: ProjectSummary): boolean {
-  return (
-    project.status === "active" && project.primaryWorkspace.status === "active"
-  );
+  // An unavailable project must remain selectable so the recovery action can
+  // replace its missing workspace binding. It is still blocked by the send
+  // gate until the relink succeeds.
+  return project.status !== "archived";
 }
 
 export type ProjectPickerProps = {
@@ -56,7 +57,7 @@ export function ProjectPicker({
       }}
       value={selectedProject ?? null}
       onValueChange={(project) => {
-        if (!project || !isProjectSelectable(project)) return;
+        if (!project || project.status === "archived") return;
         onSelect(project);
         setOpen(false);
       }}

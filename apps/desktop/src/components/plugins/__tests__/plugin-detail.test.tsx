@@ -56,6 +56,41 @@ describe("PluginDetail", () => {
     expect(onRefresh).toHaveBeenCalledTimes(1);
   });
 
+  it("explains a failed release download in the operation status", async () => {
+    const user = userEvent.setup();
+    const install = jest.fn().mockRejectedValue({ category: "downloadFailed" });
+    const plugin = {
+      ...browserPluginCatalog[0],
+      installationState: "notInstalled" as const,
+      softwareState: "compatible" as const,
+      detectedSoftware: [
+        {
+          safeIdentity: "rfem-6.14.0013.249-x86_64",
+          product: "RFEM",
+          architecture: "x86_64",
+          compatibility: "compatible" as const,
+          displayName: "Dlubal RFEM 6",
+          exactBuild: "6.14.0013.249",
+        },
+      ],
+    };
+    render(
+      <PluginDetail
+        client={{ install } as unknown as PluginHostClient}
+        nativeRuntime
+        onRefresh={jest.fn(async () => undefined)}
+        plugin={plugin}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "安装" }));
+
+    const status = await screen.findByText(/^操作未完成：/u);
+    expect(status).toHaveAttribute("aria-live", "polite");
+    expect(status).toHaveTextContent("release-assets.githubusercontent.com");
+    expect(status).not.toHaveTextContent("downloadFailed");
+  });
+
   it("offers force stop only after graceful drain reports a busy connector", async () => {
     const user = userEvent.setup();
     const stop = jest

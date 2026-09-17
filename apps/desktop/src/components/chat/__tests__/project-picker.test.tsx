@@ -180,7 +180,7 @@ describe("ProjectPicker", () => {
     comboboxOnOpenChange = undefined;
   });
 
-  test("opens with keyboard-searchable projects and one unified creation action", () => {
+  test("keeps unavailable projects selectable for workspace recovery", () => {
     const onSelect = jest.fn();
     const onCreateProject = jest.fn();
     render(
@@ -202,9 +202,16 @@ describe("ProjectPicker", () => {
     expect(screen.getByPlaceholderText("搜索项目")).toBeInTheDocument();
     expect(screen.getByText("结构项目")).toBeInTheDocument();
     expect(screen.getByText("不可用项目")).toBeInTheDocument();
-    expect(
-      screen.getByRole("option", { name: /不可用项目\s*，暂不可用/ }),
-    ).toBeDisabled();
+    const unavailableOption = screen.getByRole("option", {
+      name: /不可用项目\s*，暂不可用/,
+    });
+    expect(unavailableOption).not.toBeDisabled();
+    fireEvent.click(unavailableOption);
+    expect(onSelect).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "不可用项目" }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "选择项目" }));
     expect(screen.getByText("新建项目")).toBeInTheDocument();
     expect(screen.queryByText("新建托管项目")).not.toBeInTheDocument();
     expect(screen.queryByText("关联本地文件夹")).not.toBeInTheDocument();

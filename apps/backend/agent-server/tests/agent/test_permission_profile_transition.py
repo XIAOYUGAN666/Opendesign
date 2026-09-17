@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from uuid import UUID, uuid4
 
 import pytest
@@ -15,6 +15,11 @@ from app.project_runtime.sandbox.repository import SandboxStoreRepository
 class Lease:
     project_id: UUID
     state: str
+    lease_id: UUID = field(default_factory=uuid4)
+    thread_id: UUID = field(default_factory=uuid4)
+    workspace_binding_version: int = 1
+    sandbox_generation: int | None = 1
+    changeset_id: UUID | None = None
 
 
 class Api:
@@ -39,12 +44,18 @@ class Lifecycle:
         return await self.repository.mark_killed(record)
 
 
-async def _record(repository: SandboxStoreRepository, *, project_id: UUID):
+async def _record(
+    repository: SandboxStoreRepository,
+    *,
+    project_id: UUID,
+    lease_id: UUID | None = None,
+    thread_id: UUID | None = None,
+):
     reserved = await repository.reserve_generation(
         project_id=project_id,
         workspace_binding_version=1,
-        lease_id=uuid4(),
-        thread_id=uuid4(),
+        lease_id=lease_id or uuid4(),
+        thread_id=thread_id or uuid4(),
         network_mode="offline",
         permission_profile_revision=1,
         expected=None,
@@ -53,8 +64,13 @@ async def _record(repository: SandboxStoreRepository, *, project_id: UUID):
 
 
 @pytest.mark.asyncio
-async def test_transition_returns_busy_before_mapping_cleanup_when_any_lease_is_unresolved() -> None:
-    """Killing a sandbox while its Workspace lease remains active would discard user work."""
+@pytest.mark.parametrize(
+    "state", ["preparing", "active", "staging", "applying", "recovery_required"]
+)
+async def test_transition_returns_busy_before_mapping_cleanup_for_a_blocking_lease(
+    state: str,
+) -> None:
+    """Killing a sandbox while its Workspace lease is live or unresolved would discard work."""
 
     repository = SandboxStoreRepository(InMemoryStore())
     project_id = uuid4()
@@ -62,7 +78,7 @@ async def test_transition_returns_busy_before_mapping_cleanup_when_any_lease_is_
     lifecycle = Lifecycle()
     lifecycle.repository = repository
     port = ProjectRuntimeProfileTransitionPort(
-        api=Api((Lease(project_id, "active"),)),
+        api=Api((Lease(project_id, state),)),
         repository=repository,
         lifecycle=lifecycle,
     )
@@ -72,6 +88,43 @@ async def test_transition_returns_busy_before_mapping_cleanup_when_any_lease_is_
 
     assert lifecycle.killed == []
     assert await repository.get(project_id) == record
+
+
+@pytest.mark.asyncio
+async def test_transition_preserves_an_exact_interrupted_generation_for_later_recovery() -> None:
+    """A stopped offline run is not active and must not lose its recoverable sandbox."""
+
+    repository = SandboxStoreRepository(InMemoryStore())
+    project_id, lease_id, thread_id = uuid4(), uuid4(), uuid4()
+    running = await _record(
+        repository,
+        project_id=project_id,
+        lease_id=lease_id,
+        thread_id=thread_id,
+    )
+    interrupted = await repository.transition(running, state="interrupted")
+    lifecycle = Lifecycle()
+    lifecycle.repository = repository
+    port = ProjectRuntimeProfileTransitionPort(
+        api=Api(
+            (
+                Lease(
+                    project_id,
+                    "interrupted",
+                    lease_id=lease_id,
+                    thread_id=thread_id,
+                    sandbox_generation=interrupted.generation,
+                ),
+            )
+        ),
+        repository=repository,
+        lifecycle=lifecycle,
+    )
+
+    await port.prepare("ask_user", "full_access")
+
+    assert lifecycle.killed == []
+    assert await repository.get(project_id) == interrupted
 
 
 @pytest.mark.asyncio

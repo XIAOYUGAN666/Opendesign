@@ -70,6 +70,13 @@ impl VerifiedRelease {
     pub fn archive_url(&self) -> &str {
         &self.signed.archive.url
     }
+    /// Unit tests point an already verified release at a loopback fake origin. The signed bytes stay
+    /// authoritative: this changes only where the download is attempted, and is unavailable outside
+    /// `cfg(test)`.
+    #[cfg(test)]
+    pub(crate) fn set_archive_url_for_test(&mut self, url: String) {
+        self.signed.archive.url = url;
+    }
 }
 
 impl PublisherTrust {

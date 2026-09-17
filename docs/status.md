@@ -120,6 +120,20 @@ source/runtime 只保留 `apps/backend/plugins/dlubal-rfem`。GitHub 当前方�
 required-reviewer Environment protection；P2 signed skills 与 P3 staged update、rollback、
 revocation、GC 和诊断扩展仍未实现。
 
+2026-09-17 安装失败根因与修复：分发仓库一度不可匿名访问，安装报 `artifactMismatch`
+（下载器当时把私有仓库的 404 页面体当作资产比对长度）；仓库公开后真实资产与签名目录的
+名称、`171713545` 字节长度和 SHA-256 `574da922…4691f2` 完全一致，但安装转为报
+`downloadFailed`。原因不是包，而是下载器显式 `no_proxy()` 且 reqwest 未启用
+`system-proxy`，在本机只能经代理访问 GitHub 的环境里无法建立连接。现在下载走操作系统
+代理，信任边界不变：origin 仍由签名目录固定、只允许一跳 credential-free CDN 跳转、
+请求不带凭据、解压前仍校验字节长度与 SHA-256。错误分类同时拆分为
+`downloadFailed`（未取得可用响应）、`downloadRejected`（非 2xx、超长响应或不可接受的
+跳转位置）与 `artifactMismatch`（长度可接受但字节不符），前端对全部公开类别给出中文
+可行动提示（`src/lib/plugins/plugin-error-guidance.ts`，并有覆盖生成契约的 Jest 测试）。
+确定性测试用 loopback fake origin 覆盖上述分支；真实代理链路的真实 171 MB 下载 /
+摘要核验以 opt-in `PLUGIN_DOWNLOAD_NETWORK_SMOKE=1` 的 ignored test 取证，尚未在应用内
+重新点按安装，因此"本机安装成功"仍未复验。
+
 ## Phase 6 当前边界（已实现并接通）
 
 当前代码已接通严格的 `approval_required` 投影、`deny | once | thread` response
@@ -157,7 +171,7 @@ Desktop Frontend 使用 Next.js App Router static export、Jest 和 Playwright�
 
 ## Phase 1 Project Business vertical slice
 
-`apps/backend/api-server` 现在是独立的 Python 3.12/uv/FastAPI/Alembic deployable unit。它在 operator-managed PostgreSQL 18 上实现 managed Project 的 create/list/detail/rename/sort/archive，Tauri-only WorkspaceFolderIntent 的短 TTL、单次消费与跨 principal 隔离，以及 linked Project create/relink、binding version、失联/恢复状态和 Agent runtime-binding validation。Phase 3 又由同一 owner 提供 immutable WorkspaceSnapshot、单 Project 单写 WorkspaceRunLease、staged WorkspaceChangeSet、conflict export/abandon 与 durable apply journal/recovery；snapshot/changeset bytes 只通过有界 raw-byte route 往返。canonical root、selected raw path 和 private blob root 不进入公开 API、OpenAPI、IPC DTO、普通日志或 Agent Server。
+`apps/backend/api-server` 现在是独立的 Python 3.12/uv/FastAPI/Alembic deployable unit。它在 operator-managed PostgreSQL 18 上实现 managed Project 的 create/list/detail/rename/sort/archive，Tauri-only WorkspaceFolderIntent 的短 TTL、单次消费与跨 principal 隔离，以及 linked Project create/relink、不可用 managed Project 的恢复迁移、binding version、失联/恢复状态和 Agent runtime-binding validation。Phase 3 又由同一 owner 提供 immutable WorkspaceSnapshot、单 Project 单写 WorkspaceRunLease、staged WorkspaceChangeSet、conflict export/abandon 与 durable apply journal/recovery；snapshot/changeset bytes 只通过有界 raw-byte route 往返。canonical root、selected raw path 和 private blob root 不进入公开 API、OpenAPI、IPC DTO、普通日志或 Agent Server。
 
 Tauri 在 setup 中先启动 API child，经精确 loopback readiness 成功后把受限 API URL/agent principal 注入 Agent child；Agent ready 后，Tauri 以独立 memory-only runtime principal 调用固定 reconcile route，失败即不发布 ready。API data directory、`DATABASE_URL` 与原始 Workspace path 不跨到 Agent/WebView。`pick_workspace_folder` 仍是仅 Rust 侧调用原生 picker 的窄 command，WebView 只能收到安全 intent summary。
 

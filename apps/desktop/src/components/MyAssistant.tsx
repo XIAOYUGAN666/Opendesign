@@ -206,13 +206,10 @@ export function MyAssistantProvider({ children }: PropsWithChildren) {
   const selectableProjectIds = useMemo(
     () =>
       new Set(
-        catalog.activeProjects
-          .filter(
-            (project) =>
-              project.status === "active" &&
-              project.primaryWorkspace.status === "active",
-          )
-          .map((project) => project.id),
+        // Keep unavailable projects selectable for the explicit relink
+        // recovery action. The send gate still rejects them until the API
+        // reports an active workspace binding.
+        catalog.activeProjects.map((project) => project.id),
       ),
     [catalog.activeProjects],
   );

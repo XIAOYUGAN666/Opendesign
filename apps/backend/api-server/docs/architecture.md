@@ -27,7 +27,7 @@ interfaces -> modules -> infrastructure
 
 ## Phase 1–3 边界
 
-当前实现覆盖 managed/linked create、catalog/detail、rename/sort/archive、folder intent、atomic relink、Agent runtime binding validation，以及 bounded snapshot/lease/ChangeSet/apply/recovery contract。`workspace_revision` 从 1 开始，仅在非空 ChangeSet 成功提交时于同一 transaction 递增一次；相同 Project 只允许一个 non-terminal lease。snapshot 捕获使用两遍枚举/内容校验，任何观察到的变更都 fail closed；本机 apply 前重新验证完整 staged result，冲突零覆盖并保留七天供 export/abandon。journal 只承诺 ChangeSet-level 可恢复提交，不声称多文件原子性。
+当前实现覆盖 managed/linked create、catalog/detail、rename/sort/archive、folder intent、atomic relink、不可用 managed Project 到 linked 的恢复迁移、Agent runtime binding validation，以及 bounded snapshot/lease/ChangeSet/apply/recovery contract。恢复迁移保留 Project identity，撤销旧 binding 并递增 binding version；旧的 managed 私有目录不由 relink 自动删除。`workspace_revision` 从 1 开始，仅在非空 ChangeSet 成功提交时于同一 transaction 递增一次；相同 Project 只允许一个 non-terminal lease。snapshot 捕获使用两遍枚举/内容校验，任何观察到的变更都 fail closed；本机 apply 前重新验证完整 staged result，冲突零覆盖并保留七天供 export/abandon。journal 只承诺 ChangeSet-level 可恢复提交，不声称多文件原子性。
 
 api-server 不创建、连接或清理 E2B，不拥有 Agent generation mapping、model/tool execution 或 UI recovery presentation。user/account/RBAC、admin、cache、rate limit、task worker、permission profile 和 Approval Card 仍未实现；online generation 与 MCP/RFEM execution 也不属于本 unit。
 

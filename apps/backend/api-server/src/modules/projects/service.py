@@ -1190,8 +1190,6 @@ class ProjectService:
                 )
                 if project is None:
                     raise ProjectNotFound()
-                if project.kind != ProjectKind.LINKED:
-                    raise ProjectKindMismatch(project.id)
                 if project.status == ProjectStatus.ARCHIVED:
                     raise ProjectArchived(project.id)
 
@@ -1205,6 +1203,19 @@ class ProjectService:
                 )
                 if old_binding is None:
                     raise ProjectNotFound()
+
+                managed_recovery = (
+                    project.kind == ProjectKind.MANAGED
+                    and project.status == ProjectStatus.UNAVAILABLE
+                    and old_binding.status
+                    in {
+                        WorkspaceBindingStatus.MISSING,
+                        WorkspaceBindingStatus.UNAVAILABLE,
+                        WorkspaceBindingStatus.CHANGED,
+                    }
+                )
+                if project.kind != ProjectKind.LINKED and not managed_recovery:
+                    raise ProjectKindMismatch(project.id)
 
                 intent = await session.scalar(
                     select(WorkspaceFolderIntent)
@@ -1235,6 +1246,8 @@ class ProjectService:
                     display_name=intent.display_name,
                     binding_version=old_binding.binding_version + 1,
                 )
+                if managed_recovery:
+                    project.kind = ProjectKind.LINKED
                 project.primary_workspace_binding_id = binding.id
                 project.status = ProjectStatus.ACTIVE
                 intent.consumed_at = self._now()

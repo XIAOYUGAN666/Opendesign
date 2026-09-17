@@ -15,9 +15,10 @@ let mockState = {
     isDisabled: false,
     isRunning: false,
     messages: [],
-    capabilities: { attachments: false },
+    capabilities: { attachments: false, dictation: false },
   },
   threads: { isLoading: false },
+  composer: { dictation: null },
   message: {
     role: "assistant" as const,
     composer: { isEditing: false },
@@ -238,9 +239,10 @@ describe("Thread generic composition", () => {
         isDisabled: false,
         isRunning: false,
         messages: [],
-        capabilities: { attachments: false },
+        capabilities: { attachments: false, dictation: false },
       },
       threads: { isLoading: false },
+      composer: { dictation: null },
       message: {
         role: "assistant",
         composer: { isEditing: false },
@@ -310,7 +312,7 @@ describe("Thread generic composition", () => {
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
-  test("renders the generic leading composer action before the model selector in empty and active threads", () => {
+  test("reserves the attachment slot before the leading action and model selector", () => {
     const view = render(
       <Thread
         modelSelection={{
@@ -331,6 +333,15 @@ describe("Thread generic composition", () => {
     );
 
     expect(screen.getByTestId("leading-action")).toBeInTheDocument();
+    const attachmentSlot = document.querySelector<HTMLElement>(
+      '[data-slot="aui-composer-attachment-slot"]',
+    );
+    expect(attachmentSlot).toBeInTheDocument();
+    expect(
+      attachmentSlot?.compareDocumentPosition(
+        screen.getByTestId("leading-action"),
+      ),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(
       screen
         .getByTestId("leading-action")
@@ -352,6 +363,32 @@ describe("Thread generic composition", () => {
       />,
     );
     expect(screen.getByTestId("leading-action")).toBeInTheDocument();
+  });
+
+  test("keeps the model selector before dictation and send on the right", () => {
+    mockState.thread.capabilities = { attachments: false, dictation: true };
+
+    render(
+      <Thread
+        modelSelection={{
+          selection: {
+            model: "deepseek:deepseek-v4-flash",
+            reasoningEffort: "high",
+          },
+          setSelection: jest.fn(),
+        }}
+      />,
+    );
+
+    const model = screen.getByTestId("model-selector");
+    const dictation = screen.getByRole("button", { name: "开始语音输入" });
+    const send = screen.getByRole("button", { name: "发送消息" });
+    expect(model.compareDocumentPosition(dictation)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(dictation.compareDocumentPosition(send)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
   });
 
   test("routes grouped reasoning through the fixed Static panel", () => {

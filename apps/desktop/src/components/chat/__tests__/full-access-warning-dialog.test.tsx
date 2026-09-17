@@ -14,12 +14,27 @@ describe("FullAccessWarningDialog", () => {
       />,
     );
 
-    expect(screen.getByText("确认完全访问权限")).toBeInTheDocument();
+    expect(screen.getByText("要开启完全访问权限吗？")).toBeInTheDocument();
     expect(screen.getByText(/不授予 Windows 主机/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "取消" }));
 
     expect(onOpenChange).toHaveBeenCalledWith(false);
     expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  test("keeps the confirm label and disables it while switching", () => {
+    render(
+      <FullAccessWarningDialog
+        open
+        confirming
+        onConfirm={jest.fn()}
+        onOpenChange={jest.fn()}
+      />,
+    );
+
+    const confirm = screen.getByRole("button", { name: "确认并切换" });
+    expect(confirm).toBeDisabled();
+    expect(screen.getByRole("status", { name: "Loading" })).toBeInTheDocument();
   });
 
   test("requires the explicit confirmation action", () => {

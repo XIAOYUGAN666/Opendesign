@@ -23,6 +23,7 @@ import {
   type PluginTools,
 } from "@/lib/plugins/agent-client";
 import { newRequestId, type PluginHostClient } from "@/lib/plugins/client";
+import { pluginOperationMessage } from "@/lib/plugins/plugin-error-guidance";
 import type { PluginViewV1 } from "@/lib/plugins/generated/host-contract";
 
 export function PluginDetail({
@@ -71,7 +72,7 @@ export function PluginDetail({
         typeof caught === "object" && caught !== null && "category" in caught
           ? String((caught as { category: unknown }).category)
           : "unknown";
-      setMessage(`操作未完成：${category}`);
+      setMessage(pluginOperationMessage(category));
       setForceStopAvailable(category === "pluginBusy");
     } finally {
       setBusy(false);

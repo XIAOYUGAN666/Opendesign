@@ -427,19 +427,33 @@ const ComposerAction: FC<{
   actionBarLeading?: ComponentType;
 }> = ({ modelSelection, sendDisabledReason, actionBarLeading: ActionBarLeading }) => {
   return (
-    <div className="aui-composer-action-wrapper relative flex items-center justify-between">
-      <AuiIf condition={(s) => s.thread.capabilities.attachments}>
-        <ComposerPrimitive.AddAttachment
-          aria-label="添加附件"
-          className={cn(
-            ghostButton,
-            "size-8 disabled:pointer-events-none disabled:opacity-30",
-          )}
+    <div className="aui-composer-action-wrapper relative flex min-w-0 items-center gap-2">
+      <div
+        data-slot="aui-composer-left-actions"
+        className="flex min-w-0 items-center gap-1.5"
+      >
+        <div
+          data-slot="aui-composer-attachment-slot"
+          className="flex size-8 shrink-0 items-center justify-center"
         >
-          <PlusIcon className="size-4" />
-        </ComposerPrimitive.AddAttachment>
-      </AuiIf>
-      <div className="ml-auto flex items-center gap-1.5">
+          <AuiIf condition={(s) => s.thread.capabilities.attachments}>
+            <ComposerPrimitive.AddAttachment
+              aria-label="添加附件"
+              className={cn(
+                ghostButton,
+                "size-8 disabled:pointer-events-none disabled:opacity-30",
+              )}
+            >
+              <PlusIcon className="size-4" />
+            </ComposerPrimitive.AddAttachment>
+          </AuiIf>
+        </div>
+        {ActionBarLeading ? <ActionBarLeading /> : null}
+      </div>
+      <div className="ml-auto flex shrink-0 items-center gap-1.5">
+        {modelSelection ? (
+          <ComposerModelSelector modelSelection={modelSelection} />
+        ) : null}
         <AuiIf condition={(s) => s.thread.capabilities.dictation}>
           <AuiIf condition={(s) => s.composer.dictation == null}>
             <ComposerPrimitive.Dictate
@@ -458,10 +472,6 @@ const ComposerAction: FC<{
             </ComposerPrimitive.StopDictation>
           </AuiIf>
         </AuiIf>
-        {ActionBarLeading ? <ActionBarLeading /> : null}
-        {modelSelection ? (
-          <ComposerModelSelector modelSelection={modelSelection} />
-        ) : null}
         <AuiIf condition={(s) => !s.thread.isRunning}>
           <ComposerPrimitive.Send
             aria-label="发送消息"

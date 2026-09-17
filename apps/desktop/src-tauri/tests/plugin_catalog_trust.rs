@@ -59,6 +59,8 @@ fn downgrade_and_same_version_different_bytes_are_rejected() {
         trust.verify(&release, 150, Some((2, "sha256:other"))).err(),
         Some(PluginError::DowngradeRejected)
     );
+    // A same-sequence release that carries different bytes is a mismatched signed release, not a
+    // transport or packaging failure.
     assert_eq!(
         trust.verify(&release, 150, Some((1, "sha256:other"))).err(),
         Some(PluginError::ArtifactMismatch)
@@ -66,6 +68,20 @@ fn downgrade_and_same_version_different_bytes_are_rejected() {
     assert!(trust
         .verify(&release, 150, Some((1, &release.archive.sha256)))
         .is_ok());
+}
+
+#[test]
+fn public_error_categories_stay_stable_and_distinguishable() {
+    // The transport/refusal split is part of the public Host contract: the UI must be able to tell
+    // "GitHub is unreachable" apart from "the origin served something unusable".
+    assert_eq!(
+        serde_json::to_string(&PluginError::DownloadFailed).unwrap(),
+        "\"downloadFailed\""
+    );
+    assert_eq!(
+        serde_json::to_string(&PluginError::DownloadRejected).unwrap(),
+        "\"downloadRejected\""
+    );
 }
 
 #[test]

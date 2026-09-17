@@ -21,7 +21,14 @@ uuid = { version = "=1.26.1", features = ["v4", "serde"] }
 zeroize = "=1.9.0"
 zip = { version = "=8.6.0", default-features = false, features = ["deflate"] }
 getrandom = "0.3"
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+# `system-proxy` is explicit: the release downloader must work on hosts where GitHub is only
+# reachable through the operator-configured system proxy. The signed catalog origin allowlist and
+# the credential-free request remain the trust boundary; no proxy value is ever supplied by UI.
+reqwest = { version = "0.12", default-features = false, features = [
+  "json",
+  "rustls-tls",
+  "system-proxy",
+] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "2", features = [] }
@@ -31,6 +38,7 @@ thiserror = "1"
 tokio = { version = "1", features = ["process", "rt-multi-thread", "macros", "time", "sync", "io-util", "fs"] }
 
 [dev-dependencies]
+ed25519-dalek = "=3.0.0"
 tempfile = "3"
 
 [target.'cfg(windows)'.dependencies]

@@ -297,6 +297,9 @@ impl PluginManager {
         let downloads = self.root.join("downloads");
         std::fs::create_dir_all(&downloads).map_err(|_| PluginError::StorageUnavailable)?;
         let result = async {
+            // Production keeps the operator's system proxy: a locked-down host may reach GitHub
+            // only through it. No destination is excluded, so the signed origin and the
+            // credential-free CDN hop follow the same operator policy.
             let archive = download::download(&verified, &downloads, &cancelled).await?;
             let connector = records
                 .installations

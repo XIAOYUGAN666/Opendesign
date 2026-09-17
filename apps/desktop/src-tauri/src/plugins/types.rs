@@ -36,6 +36,8 @@ pub enum PluginError {
     StorageUnavailable,
     #[error("downloadFailed")]
     DownloadFailed,
+    #[error("downloadRejected")]
+    DownloadRejected,
     #[error("operationCancelled")]
     OperationCancelled,
     #[error("hostAlreadyRunning")]

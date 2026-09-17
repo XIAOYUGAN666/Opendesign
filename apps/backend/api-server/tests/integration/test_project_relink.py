@@ -137,6 +137,76 @@ def test_relink_revokes_the_old_binding_and_refreshes_linked_workspace_availabil
     assert str(current_binding_id) == str(bindings[1][0])
 
 
+def test_relink_recovers_an_unavailable_managed_project_as_a_linked_project(
+    postgres_url: str,
+    tmp_path: Path,
+) -> None:
+    command.upgrade(_migration_config(postgres_url), "head")
+    _clear_workspace_data(postgres_url)
+    replacement_root = tmp_path / "private-marker-9021" / "replacement"
+    replacement_root.mkdir(parents=True)
+    app = create_app(_settings(postgres_url, tmp_path))
+
+    with TestClient(app) as client:
+        managed = client.post(
+            "/api/v1/projects",
+            headers=_headers(PUBLIC_TOKEN),
+            json={"kind": "managed", "name": "Recoverable managed project"},
+        )
+        assert managed.status_code == 201
+        project_id = managed.json()["id"]
+        old_binding_id = managed.json()["primaryWorkspace"]["id"]
+        managed_root = tmp_path / "projects" / project_id / "workspace"
+        assert managed_root.is_dir()
+        managed_root.rmdir()
+
+        unavailable = client.get(
+            f"/api/v1/projects/{project_id}", headers=_headers(PUBLIC_TOKEN)
+        )
+        assert unavailable.status_code == 200
+        assert unavailable.json()["status"] == "unavailable"
+        assert unavailable.json()["primaryWorkspace"]["status"] == "missing"
+
+        replacement_intent_id = _create_intent(client, replacement_root)
+        relinked = client.post(
+            f"/api/v1/projects/{project_id}/relink",
+            headers=_headers(PUBLIC_TOKEN),
+            json={"workspaceIntentId": replacement_intent_id},
+        )
+
+        assert relinked.status_code == 200
+        assert relinked.json()["id"] == project_id
+        assert relinked.json()["kind"] == "linked"
+        assert relinked.json()["status"] == "active"
+        assert relinked.json()["primaryWorkspace"]["kind"] == "linked"
+        assert relinked.json()["primaryWorkspace"]["bindingVersion"] == 2
+        assert relinked.json()["primaryWorkspace"]["displayPath"] == "…/replacement"
+
+    engine = create_engine(postgres_url)
+    try:
+        with engine.connect() as connection:
+            bindings = connection.execute(
+                text(
+                    "SELECT id, kind, status, binding_version FROM workspace_bindings "
+                    "WHERE project_id = CAST(:project_id AS uuid) ORDER BY binding_version"
+                ),
+                {"project_id": project_id},
+            ).all()
+            project_kind = connection.execute(
+                text(
+                    "SELECT kind FROM projects WHERE id = CAST(:project_id AS uuid)"
+                ),
+                {"project_id": project_id},
+            ).scalar_one()
+    finally:
+        engine.dispose()
+
+    assert str(bindings[0][0]) == old_binding_id
+    assert bindings[0][1:] == ("managed", "revoked", 1)
+    assert bindings[1][1:] == ("linked", "active", 2)
+    assert project_kind == "linked"
+
+
 def test_relink_rejects_managed_archived_and_duplicate_roots_without_consuming_the_intent(
     postgres_url: str,
     tmp_path: Path,

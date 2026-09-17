@@ -15,6 +15,7 @@ export type PluginError =
   | "tampered"
   | "storageUnavailable"
   | "downloadFailed"
+  | "downloadRejected"
   | "operationCancelled"
   | "hostAlreadyRunning"
   | "providerStartFailed"

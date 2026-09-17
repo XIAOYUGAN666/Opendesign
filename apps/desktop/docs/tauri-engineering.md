@@ -89,6 +89,13 @@ src-tauri/
 - Provider visibility 是 server-level control；Agent run approval 归 Agent Server。
 - Tauri 不 import Provider code，不解释 engineering-software business error；安装前只校验签名 release、文件 manifest、配置 schema、SBOM 与签名 tool preview。
 
+### Release download 与出网
+
+- 安装只下载 compiled catalog 固定的 HTTPS asset URL；跳转只允许一跳且目标必须是 `release-assets.githubusercontent.com` 上的 credential-free URL。URL、method、headers 与代理都不可由 WebView 提供。
+- 下载走操作系统配置的代理（reqwest `system-proxy`），因为受限网络中的主机可能只能经该代理访问 GitHub；请求本身不带任何凭据，代理值不进入 IPC、log 或 error。解压前必须同时满足签名 release 的 byte length 与 SHA-256。
+- 失败分类保持可区分：`downloadFailed` 表示从未取得可用响应（连接/代理/TLS 或读取中断），`downloadRejected` 表示来源返回了非 2xx 状态、超长响应或不可接受的跳转位置，`artifactMismatch` 表示响应长度可接受但字节与签名不一致。三者都是 safe category，不得把上游 error message、代理地址或原始 URL 暴露给 WebView 或 Agent。
+- 确定性测试使用 loopback fake origin 覆盖上述分支；真实网络下载另行以 opt-in `PLUGIN_DOWNLOAD_NETWORK_SMOKE=1` 的 ignored test 取证，不得把 fake-origin 结果表述为真实代理链路证据。
+
 ### 开发态 Tauri MCP bridge
 
 - `tauri-plugin-mcp-bridge = "0.13"` 是独立的开发态诊断依赖。`lib.rs` 只在 `cfg(debug_assertions)` 下注册它，并使用 `Config::localhost_only()`；WebSocket 从 `127.0.0.1:9223` 开始选择可用端口。
