@@ -158,3 +158,32 @@ async def test_public_store_adapter_lists_the_same_typed_records_without_exposin
     assert {record.project_id for record in records} == set(project_ids)
     assert all(record.state == "running" for record in records)
     assert all("private-" not in repr(record) for record in records)
+
+
+@pytest.mark.asyncio
+async def test_rebind_run_updates_lease_id_and_rejects_non_running_or_stale() -> None:
+    store = InMemoryStore()
+    repository = SandboxStoreRepository(store)
+    project_id = uuid4()
+    original_lease = uuid4()
+    thread_id = uuid4()
+
+    record = await repository.create_generation(
+        project_id=project_id,
+        workspace_binding_version=1,
+        sandbox_id="private-sandbox-id",
+        lease_id=original_lease,
+        thread_id=thread_id,
+        expected=None,
+    )
+
+    new_lease = uuid4()
+    rebound = await repository.rebind_run(record, lease_id=new_lease)
+    assert rebound.lease_id == new_lease
+    assert rebound.generation == record.generation
+    assert (await repository.get(project_id)) == rebound
+
+    # Stale record CAS conflict
+    with pytest.raises(SandboxMappingConflict):
+        await repository.rebind_run(record, lease_id=uuid4())
+

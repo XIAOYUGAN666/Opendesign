@@ -1,17 +1,20 @@
 "use client";
 
 import {
-  ChevronDown,
-  ChevronRight,
   Clock,
   FolderClosed,
   FolderOpen,
+  MoreHorizontal,
+  Pencil,
+  Trash2,
 } from "lucide-react";
 import {
   ThreadListItemPrimitive,
   ThreadListPrimitive,
+  useAui,
   useAuiState,
 } from "@assistant-ui/react";
+import { useState } from "react";
 
 import type {
   ProjectThreadGroup,
@@ -19,6 +22,7 @@ import type {
 } from "@/lib/projects/project-thread-projection";
 import {
   SidebarMenu,
+  SidebarMenuAction,
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
@@ -27,6 +31,32 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   ThreadItemLoader,
   formatThreadTime,
@@ -44,7 +74,14 @@ export type ProjectThreadTreeProps = {
 };
 
 function GroupThreadItem({ group }: { group: ProjectThreadGroup }) {
+  const aui = useAui();
   const currentThread = useAuiState((state) => state.threadListItem);
+  const [isRenameOpen, setIsRenameOpen] = useState(false);
+  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  const [renameTitle, setRenameTitle] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+
   if (
     !currentThread ||
     !group.visibleThreads.some((thread) => thread.id === currentThread.id)
@@ -58,9 +95,44 @@ function GroupThreadItem({ group }: { group: ProjectThreadGroup }) {
   const isRunning = Boolean(
     currentThread.isRunning ?? matchingThread?.isRunning,
   );
-  const threadTitle = currentThread.title ?? matchingThread?.title ?? "新对话…";
+  const threadTitle = currentThread.title ?? matchingThread?.title ?? "新对话";
   const folderName = group.label;
   const timeDisplay = formatThreadTime(matchingThread?.lastMessageAt);
+
+  const handleOpenRename = () => {
+    setRenameTitle(threadTitle);
+    setIsRenameOpen(true);
+  };
+
+  const handleRenameSubmit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const trimmed = renameTitle.trim();
+    if (!trimmed || trimmed === threadTitle) {
+      setIsRenameOpen(false);
+      return;
+    }
+    try {
+      setIsSaving(true);
+      await aui.threads.item({ id: currentThread.id }).rename(trimmed);
+      setIsRenameOpen(false);
+    } catch {
+      // Keep dialog open on failure so user can retry
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleDeleteConfirm = async () => {
+    try {
+      setIsDeleting(true);
+      await aui.threads.item({ id: currentThread.id }).delete();
+      setIsDeleteOpen(false);
+    } catch {
+      // Keep dialog open on failure
+    } finally {
+      setIsDeleting(false);
+    }
+  };
 
   return (
     <SidebarMenuItem>
@@ -82,7 +154,7 @@ function GroupThreadItem({ group }: { group: ProjectThreadGroup }) {
               <span aria-hidden="true" className="size-4 shrink-0 block" />
             )}
             <span className="min-w-0 flex-1 truncate text-left">
-              <ThreadListItemPrimitive.Title fallback="新对话…" />
+              <ThreadListItemPrimitive.Title fallback="新对话" />
             </span>
           </TooltipTrigger>
           <TooltipContent
@@ -105,6 +177,93 @@ function GroupThreadItem({ group }: { group: ProjectThreadGroup }) {
             </div>
           </TooltipContent>
         </Tooltip>
+
+        {!group.readOnly && (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <SidebarMenuAction
+                  showOnHover
+                  disabled={isRunning}
+                  aria-disabled={isRunning || undefined}
+                  aria-label="更多操作"
+                >
+                  <MoreHorizontal aria-hidden="true" />
+                </SidebarMenuAction>
+              }
+            />
+            <DropdownMenuContent side="right" align="start">
+              <DropdownMenuItem onClick={handleOpenRename}>
+                <Pencil aria-hidden="true" />
+                <span>重命名</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                variant="destructive"
+                onClick={() => setIsDeleteOpen(true)}
+              >
+                <Trash2 aria-hidden="true" />
+                <span>删除</span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+
+        <Dialog open={isRenameOpen} onOpenChange={setIsRenameOpen}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>重命名对话</DialogTitle>
+              <DialogDescription>
+                请输入新的对话标题。
+              </DialogDescription>
+            </DialogHeader>
+            <form onSubmit={handleRenameSubmit} className="grid gap-4">
+              <Input
+                value={renameTitle}
+                onChange={(e) => setRenameTitle(e.target.value)}
+                placeholder="对话名称"
+                autoFocus
+                disabled={isSaving}
+              />
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setIsRenameOpen(false)}
+                  disabled={isSaving}
+                >
+                  取消
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={isSaving || !renameTitle.trim()}
+                >
+                  {isSaving ? "正在保存…" : "保存"}
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
+
+        <AlertDialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>删除对话</AlertDialogTitle>
+              <AlertDialogDescription>
+                确定要删除该对话吗？删除后将无法恢复。
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={isDeleting}>取消</AlertDialogCancel>
+              <AlertDialogAction
+                variant="destructive"
+                onClick={handleDeleteConfirm}
+                disabled={isDeleting}
+              >
+                {isDeleting ? "正在删除…" : "确认删除"}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </ThreadListItemPrimitive.Root>
     </SidebarMenuItem>
   );
@@ -134,13 +293,6 @@ function ProjectGroupHeader({
           <FolderClosed aria-hidden="true" />
         )}
         <span className="min-w-0 flex-1 truncate text-left">{group.label}</span>
-        {canToggle ? (
-          group.expanded ? (
-            <ChevronDown aria-hidden="true" className="size-3.5" />
-          ) : (
-            <ChevronRight aria-hidden="true" className="size-3.5" />
-          )
-        ) : null}
       </SidebarMenuButton>
     </SidebarMenuItem>
   );

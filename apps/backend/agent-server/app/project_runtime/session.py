@@ -6,6 +6,8 @@ from types import TracebackType
 from typing import Any, Literal, Protocol
 from uuid import UUID, uuid4
 
+from app.project_runtime.sandbox.e2b import E2B_TIMEOUT_SECONDS
+from app.project_runtime.sandbox.lifecycle import ManagedProjectSandbox
 from app.project_runtime.workspace.manifest import WorkspaceManifestOperation
 from app.project_runtime.workspace.sync import (
     CollectedWorkspaceResult,
@@ -146,23 +148,59 @@ class ProjectExecutionSession:
             may_abort_open_failure = True
             snapshot = await api.capture_workspace_snapshot(lease.lease_id)
             baseline_entries = await _read_all_snapshot_entries(api, snapshot.snapshot_id)
-            managed = await lifecycle.create(
-                project_id=project_id,
-                workspace_binding_version=workspace_binding_version,
-                lease_id=lease.lease_id,
-                thread_id=thread_id,
-                network_mode=network_mode,
-                permission_profile_revision=permission_profile_revision,
-            )
+
+            # Thread-scoped sandbox reuse: connect to running sandbox if same thread and matching security posture
+            repository = getattr(lifecycle, "_repository", None)
+            if repository is not None:
+                try:
+                    existing_record = await repository.get(project_id)
+                    if (
+                        existing_record is not None
+                        and existing_record.state == "running"
+                        and existing_record.thread_id == thread_id
+                        and existing_record.workspace_binding_version == workspace_binding_version
+                        and existing_record.network_mode == network_mode
+                        and existing_record.permission_profile_revision == permission_profile_revision
+                    ):
+                        connected = await lifecycle.connect(
+                            existing_record,
+                            expected_network_mode=network_mode,
+                            expected_profile_revision=permission_profile_revision,
+                        )
+                        rebind_fn = getattr(repository, "rebind_run", None)
+                        if callable(rebind_fn):
+                            updated_record = await rebind_fn(existing_record, lease_id=lease.lease_id)
+                            managed = ManagedProjectSandbox(
+                                record=updated_record,
+                                sandbox=connected.sandbox,
+                                backend=connected.backend,
+                            )
+                        else:
+                            managed = connected
+                        if hasattr(managed.sandbox, "set_timeout"):
+                            await managed.sandbox.set_timeout(E2B_TIMEOUT_SECONDS)
+                except Exception:
+                    managed = None
+
+            if managed is None:
+                managed = await lifecycle.create(
+                    project_id=project_id,
+                    workspace_binding_version=workspace_binding_version,
+                    lease_id=lease.lease_id,
+                    thread_id=thread_id,
+                    network_mode=network_mode,
+                    permission_profile_revision=permission_profile_revision,
+                )
+                await synchronizer.seed(
+                    snapshot_id=snapshot.snapshot_id,
+                    sandbox=managed.sandbox,
+                    backend=managed.backend,
+                )
+
             await api.heartbeat_workspace_run_lease(
                 lease.lease_id,
                 state="active",
                 sandbox_generation=managed.record.generation,
-            )
-            await synchronizer.seed(
-                snapshot_id=snapshot.snapshot_id,
-                sandbox=managed.sandbox,
-                backend=managed.backend,
             )
         except BaseException as error:
             if lease is not None and may_abort_open_failure:
@@ -256,7 +294,9 @@ class ProjectExecutionSession:
         await self._abort_and_kill()
         return False
 
-    async def finish(self) -> None:
+    async def finish(
+        self, *, has_mutations: bool = True, keep_alive: bool = False
+    ) -> None:
         if self._heartbeat_error is not None:
             raise ProjectExecutionSessionError("API_SERVER_UNAVAILABLE") from self._heartbeat_error
         if self._closed or self._terminal:
@@ -265,6 +305,14 @@ class ProjectExecutionSession:
         if self._heartbeat_error is not None:
             raise ProjectExecutionSessionError("API_SERVER_UNAVAILABLE") from self._heartbeat_error
         try:
+            if not has_mutations:
+                # 零副作用快速直通：跳过耗时数秒的远程 Manifest 扫描与文件哈希比对
+                await self._api.complete_workspace_run_lease(self.lease.lease_id)
+                self._terminal = True
+                if not keep_alive:
+                    await self._kill_after_terminal()
+                return
+
             result = await self._synchronizer.collect_result(
                 snapshot_id=self.snapshot.snapshot_id,
                 baseline_entries=self._baseline_entries,
@@ -274,11 +322,13 @@ class ProjectExecutionSession:
             if not result.operations:
                 await self._api.complete_workspace_run_lease(self.lease.lease_id)
                 self._terminal = True
-                await self._kill_after_terminal()
+                if not keep_alive:
+                    await self._kill_after_terminal()
                 return
             await self._stage_upload_apply(result)
             self._terminal = True
-            await self._kill_after_terminal()
+            if not keep_alive:
+                await self._kill_after_terminal()
         except ProjectExecutionSessionError as error:
             if error.category == "WORKSPACE_SYNC_CONFLICT":
                 self._terminal = True

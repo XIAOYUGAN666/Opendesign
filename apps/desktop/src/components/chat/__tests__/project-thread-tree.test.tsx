@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { ProjectThreadTree } from "@/components/chat/project-thread-tree";
@@ -21,6 +21,13 @@ function mockPrimitive(tag: "div" | "button") {
     return React.createElement(tag, props, children);
   };
 }
+
+const mockItemRename = jest.fn().mockResolvedValue(undefined);
+const mockItemDelete = jest.fn().mockResolvedValue(undefined);
+const mockThreadsItem = jest.fn((options: { id: string }) => ({
+  rename: mockItemRename,
+  delete: mockItemDelete,
+}));
 
 jest.mock("@assistant-ui/react", () => {
   const Primitive = mockPrimitive("div");
@@ -61,6 +68,53 @@ jest.mock("@assistant-ui/react", () => {
     },
     useAuiState: (selector: (state: unknown) => unknown) =>
       selector({ threadListItem: React.useContext(mockThreadContext) }),
+    useAui: () => ({
+      threads: {
+        item: mockThreadsItem,
+      },
+    }),
+  };
+});
+
+jest.mock("@/components/ui/dropdown-menu", () => {
+  const MenuContext = React.createContext<{
+    open: boolean;
+    setOpen: (fn: (v: boolean) => boolean) => void;
+  } | null>(null);
+
+  return {
+    DropdownMenu: ({ children }: React.PropsWithChildren) => {
+      const [open, setOpen] = React.useState(false);
+      return (
+        <MenuContext.Provider value={{ open, setOpen }}>
+          {children}
+        </MenuContext.Provider>
+      );
+    },
+    DropdownMenuTrigger: ({ render }: { render: React.ReactElement }) => {
+      const menu = React.useContext(MenuContext);
+      const trigger = render as React.ReactElement<React.HTMLAttributes<HTMLElement>>;
+      return React.cloneElement(trigger, {
+        onClick: (event: React.MouseEvent<HTMLElement>) => {
+          trigger.props.onClick?.(event);
+          menu?.setOpen((cur: boolean) => !cur);
+        },
+        "aria-expanded": menu?.open,
+      });
+    },
+    DropdownMenuContent: ({ children }: React.PropsWithChildren) => {
+      const menu = React.useContext(MenuContext);
+      return menu?.open ? <div role="menu">{children}</div> : null;
+    },
+    DropdownMenuItem: ({
+      children,
+      onClick,
+      ...props
+    }: React.PropsWithChildren<{ onClick?: () => void }>) => (
+      <button type="button" role="menuitem" onClick={onClick} {...props}>
+        {children}
+      </button>
+    ),
   };
 });
 
@@ -104,6 +158,9 @@ function makeThread(id: string, title: string): ProjectThreadItem {
 describe("ProjectThreadTree", () => {
   beforeEach(() => {
     mockThreadItems = [];
+    mockItemRename.mockClear();
+    mockItemDelete.mockClear();
+    mockThreadsItem.mockClear();
   });
 
   test("renders matching rows through the official Items and expands within project folder without outer button", () => {
@@ -338,5 +395,186 @@ describe("ProjectThreadTree", () => {
     const showAllBtn = screen.getByRole("button", { name: "展开显示" });
     expect(showAllBtn).toHaveClass("text-muted-foreground/75");
     expect(showAllBtn.querySelector(".size-4.shrink-0.block")).toBeInTheDocument();
+  });
+
+  test("does not render chevron arrow indicators in project folder header", () => {
+    const project = makeProject();
+    const projection = projectThreadProjection({
+      projects: [project],
+      threadItems: [],
+      expandedProjectIds: new Set([project.id]),
+    });
+
+    const { container } = render(
+      <SidebarProvider>
+        <ProjectThreadTree
+          projection={projection}
+          hasMore={false}
+          isLoadingMore={false}
+          onToggleProject={jest.fn()}
+        />
+      </SidebarProvider>,
+    );
+
+    // ChevronDown / ChevronRight should not exist in the folder header
+    expect(container.querySelector("svg.lucide-chevron-down")).not.toBeInTheDocument();
+    expect(container.querySelector("svg.lucide-chevron-right")).not.toBeInTheDocument();
+  });
+
+  test("renders more options button for threads and disables it when thread is running", () => {
+    const idleThread = makeThread("thread-idle", "空闲线程");
+    const runningThread = {
+      ...makeThread("thread-running", "运行线程"),
+      isRunning: true,
+    };
+    mockThreadItems = [idleThread, runningThread];
+    const project = makeProject();
+    const projection = projectThreadProjection({
+      projects: [project],
+      threadItems: mockThreadItems,
+      expandedProjectIds: new Set([project.id]),
+    });
+
+    render(
+      <SidebarProvider>
+        <ProjectThreadTree
+          projection={projection}
+          hasMore={false}
+          isLoadingMore={false}
+          onToggleProject={jest.fn()}
+        />
+      </SidebarProvider>,
+    );
+
+    const actionButtons = screen.getAllByRole("button", { name: "更多操作" });
+    expect(actionButtons).toHaveLength(2);
+    expect(actionButtons[0]).toBeEnabled();
+    expect(actionButtons[1]).toBeDisabled();
+  });
+
+  test("opens rename dialog and renames thread upon form submit", async () => {
+    const thread = makeThread("thread-1", "原始标题");
+    mockThreadItems = [thread];
+    const project = makeProject();
+    const projection = projectThreadProjection({
+      projects: [project],
+      threadItems: mockThreadItems,
+      expandedProjectIds: new Set([project.id]),
+    });
+
+    render(
+      <SidebarProvider>
+        <ProjectThreadTree
+          projection={projection}
+          hasMore={false}
+          isLoadingMore={false}
+          onToggleProject={jest.fn()}
+        />
+      </SidebarProvider>,
+    );
+
+    // Click more options
+    act(() => {
+      fireEvent.click(screen.getByRole("button", { name: "更多操作" }));
+    });
+    // Click rename menu item
+    act(() => {
+      fireEvent.click(screen.getByRole("menuitem", { name: /重命名/ }));
+    });
+
+    // Rename dialog should appear
+    expect(screen.getByRole("heading", { name: "重命名对话" })).toBeInTheDocument();
+    const input = screen.getByPlaceholderText("对话名称");
+    expect(input).toHaveValue("原始标题");
+
+    act(() => {
+      fireEvent.change(input, { target: { value: "修改后的标题" } });
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    });
+
+    expect(mockThreadsItem).toHaveBeenCalledWith({ id: "thread-1" });
+    expect(mockItemRename).toHaveBeenCalledWith("修改后的标题");
+  });
+
+  test("opens delete alert dialog and deletes thread upon confirmation", async () => {
+    const thread = makeThread("thread-1", "待删除标题");
+    mockThreadItems = [thread];
+    const project = makeProject();
+    const projection = projectThreadProjection({
+      projects: [project],
+      threadItems: mockThreadItems,
+      expandedProjectIds: new Set([project.id]),
+    });
+
+    render(
+      <SidebarProvider>
+        <ProjectThreadTree
+          projection={projection}
+          hasMore={false}
+          isLoadingMore={false}
+          onToggleProject={jest.fn()}
+        />
+      </SidebarProvider>,
+    );
+
+    // Click more options
+    act(() => {
+      fireEvent.click(screen.getByRole("button", { name: "更多操作" }));
+    });
+    // Click delete menu item
+    act(() => {
+      fireEvent.click(screen.getByRole("menuitem", { name: /删除/ }));
+    });
+
+    // AlertDialog should appear
+    expect(screen.getByRole("heading", { name: "删除对话" })).toBeInTheDocument();
+    expect(
+      screen.getByText("确定要删除该对话吗？删除后将无法恢复。"),
+    ).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "确认删除" }));
+    });
+
+    expect(mockThreadsItem).toHaveBeenCalledWith({ id: "thread-1" });
+    expect(mockItemDelete).toHaveBeenCalledTimes(1);
+  });
+
+  test("cancels delete alert dialog without calling delete", async () => {
+    const thread = makeThread("thread-1", "待删除标题");
+    mockThreadItems = [thread];
+    const project = makeProject();
+    const projection = projectThreadProjection({
+      projects: [project],
+      threadItems: mockThreadItems,
+      expandedProjectIds: new Set([project.id]),
+    });
+
+    render(
+      <SidebarProvider>
+        <ProjectThreadTree
+          projection={projection}
+          hasMore={false}
+          isLoadingMore={false}
+          onToggleProject={jest.fn()}
+        />
+      </SidebarProvider>,
+    );
+
+    act(() => {
+      fireEvent.click(screen.getByRole("button", { name: "更多操作" }));
+    });
+    act(() => {
+      fireEvent.click(screen.getByRole("menuitem", { name: /删除/ }));
+    });
+
+    expect(screen.getByRole("heading", { name: "删除对话" })).toBeInTheDocument();
+    act(() => {
+      fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    });
+
+    expect(mockItemDelete).not.toHaveBeenCalled();
   });
 });

@@ -12,7 +12,7 @@ import type {
 
 export const THREAD_LIST_PAGE_SIZE = 20;
 export const THREAD_LIST_QUERY_SIZE = THREAD_LIST_PAGE_SIZE + 1;
-export const NEW_THREAD_TITLE = "新对话…";
+export const NEW_THREAD_TITLE = "新对话";
 
 export type ThreadListRequestStatus = "idle" | "loading" | "ready" | "error";
 
@@ -107,7 +107,7 @@ export function createThreadTitle(
     : "";
 
   if (!text) return undefined;
-  return `${takeFirstGraphemes(text, 12)}…`;
+  return takeFirstGraphemes(text, 50);
 }
 
 function getMetadataValue(thread: Thread, key: string): unknown {
@@ -164,13 +164,16 @@ export function hasThreadTitle(title: unknown): title is string {
   return (
     typeof title === "string" &&
     normalizedTitle.length > 0 &&
-    normalizedTitle !== NEW_THREAD_TITLE
+    normalizedTitle !== NEW_THREAD_TITLE &&
+    normalizedTitle !== "新对话…"
   );
 }
 
 function getTitle(thread: Thread): string | undefined {
   const title = getMetadataValue(thread, "title");
-  return hasThreadTitle(title) ? title : undefined;
+  if (!hasThreadTitle(title)) return undefined;
+  const cleaned = title.replace(/[…]+$/u, "").replace(/\.{3,}$/u, "").trim();
+  return hasThreadTitle(cleaned) ? cleaned : undefined;
 }
 
 function getLastMessageAt(thread: Thread): Date | undefined {

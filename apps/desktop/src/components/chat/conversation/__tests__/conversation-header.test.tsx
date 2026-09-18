@@ -45,15 +45,15 @@ describe("ConversationHeader", () => {
     );
     expect(screen.getByRole("banner")).toHaveClass("h-12");
 
-    const toggle = screen.getByRole("button", { name: "收起产物区域" });
-    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    const toggle = screen.getByRole("button", { name: "打开产物区域" });
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
     expect(toggle.querySelector("svg")).toBeInTheDocument();
 
     await user.click(toggle);
 
     expect(
-      screen.getByRole("button", { name: "打开产物区域" }),
-    ).toHaveAttribute("aria-pressed", "false");
+      screen.getByRole("button", { name: "收起产物区域" }),
+    ).toHaveAttribute("aria-pressed", "true");
   });
 
   test("does not render a header for an empty thread", () => {

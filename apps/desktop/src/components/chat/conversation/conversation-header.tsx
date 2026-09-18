@@ -23,7 +23,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 
-const NEW_THREAD_TITLE = "新对话…";
+const NEW_THREAD_TITLE = "新对话";
 
 type ArtifactVisibilityContextValue = {
   readonly open: boolean;
@@ -48,7 +48,7 @@ export function ArtifactVisibilityProvider({
 
 function useArtifactVisibilityState(): ArtifactVisibilityContextValue {
   const context = useContext(ArtifactVisibilityContext);
-  const [localOpen, setLocalOpen] = useState(true);
+  const [localOpen, setLocalOpen] = useState(false);
 
   return (
     context ?? {

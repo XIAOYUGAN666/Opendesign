@@ -36,4 +36,20 @@ describe("StreamingTextPart", () => {
     ).not.toBeInTheDocument();
     expect(screen.getByTestId("markdown-text")).toBeInTheDocument();
   });
+
+  it("handles Chinese CJK text smoothly without breaking word segments or inserting redundant spaces", () => {
+    const view = render(
+      <StreamingTextPart
+        type="text"
+        text="你好，OpenDesign 助手！"
+        status={{ type: "running" }}
+      />,
+    );
+
+    const streamingText = view.container.querySelector(
+      '[data-slot="streaming-text"]',
+    );
+    expect(streamingText).toHaveTextContent("你好，OpenDesign 助手！");
+    expect(streamingText).toHaveAttribute("aria-busy", "true");
+  });
 });

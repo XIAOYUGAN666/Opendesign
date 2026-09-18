@@ -521,7 +521,7 @@ describe("RemoteThreadListAdapter", () => {
 
     expect(stream).toBeInstanceOf(NodeReadableStream);
     expect(update).toHaveBeenCalledWith("thread-1", {
-      metadata: { title: "你好 世界…" },
+      metadata: { title: "你好 世界" },
     });
     expect(streamEvents).toEqual(["update", "append"]);
   });
@@ -624,7 +624,7 @@ describe("RemoteThreadListAdapter", () => {
 
     expect(update).toHaveBeenCalledTimes(1);
     expect(update).toHaveBeenCalledWith("thread-1", {
-      metadata: { title: "第一个标题…" },
+      metadata: { title: "第一个标题" },
     });
     expect(streamEvents).toEqual(["update", "append", "append"]);
   });
@@ -639,7 +639,7 @@ describe("createThreadTitle", () => {
       ]),
     ]);
 
-    expect(title).toBe("一二三四五六七八👩‍💻ABC…");
+    expect(title).toBe("一二三四五六七八👩‍💻ABC");
   });
 
   it("returns no title for empty, non-text, and missing user messages", () => {
@@ -653,11 +653,11 @@ describe("createThreadTitle", () => {
     ).toBeUndefined();
   });
 
-  it("always appends one ellipsis, including an exactly twelve-grapheme title", () => {
+  it("does not append hardcoded ellipsis and preserves characters cleanly", () => {
     expect(
       createThreadTitle([
         makeMessage("user", [{ type: "text", text: "abcdefghijklmnop" }]),
       ]),
-    ).toBe("abcdefghijkl…");
+    ).toBe("abcdefghijklmnop");
   });
 });

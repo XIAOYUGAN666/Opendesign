@@ -7,6 +7,7 @@ import { MarkdownText } from "@/components/assistant-ui/elements/markdown-text";
 import {
   StreamingText,
   type Segment,
+  tokenizeText,
 } from "@/components/assistant-ui/elements/streaming-text";
 
 /** Uses the streaming treatment only while text is arriving, then restores the
@@ -16,7 +17,7 @@ export const StreamingTextPart: TextMessagePartComponent = ({
   status,
 }) => {
   const segments = useMemo<Segment[]>(() => [{ text }], [text]);
-  const count = useMemo(() => text.split(" ").length, [text]);
+  const count = useMemo(() => tokenizeText(text).length, [text]);
   const streaming = status.type === "running";
 
   if (!streaming) return <MarkdownText />;

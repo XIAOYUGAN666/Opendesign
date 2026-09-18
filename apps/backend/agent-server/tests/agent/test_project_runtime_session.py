@@ -226,6 +226,68 @@ async def test_normal_noop_completes_then_eagerly_kills_the_exact_generation() -
 
 
 @pytest.mark.asyncio
+async def test_finish_fast_path_skips_collect_result_and_preserves_sandbox() -> None:
+    api = FakeApi()
+    lifecycle = FakeLifecycle()
+    synchronizer = FakeSynchronizer(result())
+    session = await open_session(api, lifecycle, synchronizer)
+
+    async with session:
+        await session.finish(has_mutations=False, keep_alive=True)
+
+    assert api.calls == ["acquire", "snapshot", "heartbeat", "complete"]
+    assert synchronizer.collect_calls == 0
+    assert lifecycle.kill_calls == []
+
+
+@pytest.mark.asyncio
+async def test_open_session_reuses_running_sandbox_in_same_thread() -> None:
+    from app.project_runtime.sandbox.repository import SandboxStoreRepository
+
+    class FakeStore:
+        def __init__(self) -> None:
+            self.data: dict[tuple[tuple[str, ...], str], object] = {}
+
+        async def aget(self, namespace: tuple[str, ...], key: str) -> object:
+            val = self.data.get((namespace, key))
+            if val is None:
+                return None
+            from types import SimpleNamespace
+            return SimpleNamespace(value=val)
+
+        async def aput(
+            self, namespace: tuple[str, ...], key: str, value: dict, index: object = None
+        ) -> None:
+            self.data[(namespace, key)] = value
+
+    store = FakeStore()
+    repo = SandboxStoreRepository(store)
+    api = FakeApi()
+    lifecycle = FakeLifecycle()
+    lifecycle._repository = repo
+    synchronizer = FakeSynchronizer(result())
+
+    # Put a running record with same thread into repo
+    record = lifecycle.record.model_copy(
+        update={
+            "project_id": api.project_id,
+            "thread_id": api.thread_id,
+            "state": "running",
+            "workspace_binding_version": 1,
+            "network_mode": "offline",
+            "permission_profile_revision": 7,
+        }
+    )
+    await repo._put(record)
+
+    # Session on the same thread: reuses running sandbox
+    session = await open_session(api, lifecycle, synchronizer)
+    assert lifecycle.create_calls == 0  # Reused via connect, no create call
+    assert synchronizer.seed_calls == 0  # No re-seeding needed
+    assert len(lifecycle.connect_calls) == 1
+
+
+@pytest.mark.asyncio
 async def test_successful_result_stages_uploads_applies_once_and_kills() -> None:
     api = FakeApi()
     lifecycle = FakeLifecycle()

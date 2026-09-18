@@ -112,8 +112,20 @@ function TimelineToolCallStep({
   };
   active: boolean;
 }) {
-  const [open, setOpen] = useState(false);
   const isRunning = part.status?.type === "running";
+  const [userOpen, setUserOpen] = useState<boolean | null>(null);
+  const prevRunningRef = useRef(isRunning);
+
+  useEffect(() => {
+    if (prevRunningRef.current && !isRunning) {
+      setUserOpen(false);
+    } else if (!prevRunningRef.current && isRunning) {
+      setUserOpen(true);
+    }
+    prevRunningRef.current = isRunning;
+  }, [isRunning]);
+
+  const open = userOpen !== null ? userOpen : isRunning;
   const { verb, icon } = getToolActionInfo(part.toolName);
   const request = formatPayload(part.args ?? part.argsText);
   const result = isRunning ? "工具正在运行中…" : formatPayload(part.result);
@@ -127,7 +139,7 @@ function TimelineToolCallStep({
       result={result}
       running={isRunning}
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={setUserOpen}
       icon={icon}
       className="w-full"
     />
@@ -145,14 +157,72 @@ function TimelineReasoningStep({
   active: boolean;
   durationChip: string;
 }) {
-  const [open, setOpen] = useState(false);
   const isRunning = part.status?.type === "running";
+  const [userOpen, setUserOpen] = useState<boolean | null>(null);
+  const prevRunningRef = useRef(isRunning);
+
+  useEffect(() => {
+    if (prevRunningRef.current && !isRunning) {
+      setUserOpen(false);
+    } else if (!prevRunningRef.current && isRunning) {
+      setUserOpen(true);
+    }
+    prevRunningRef.current = isRunning;
+  }, [isRunning]);
+
+  const open = userOpen !== null ? userOpen : isRunning;
+
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open || !isRunning) return;
+    const scrollEl = scrollRef.current;
+    const contentEl = contentRef.current;
+    if (!scrollEl || !contentEl) return;
+
+    let pinned = true;
+    let lastScrollTop = scrollEl.scrollTop;
+    let lastScrollHeight = scrollEl.scrollHeight;
+
+    const isAtBottom = () =>
+      Math.abs(scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight) <= 8 ||
+      scrollEl.scrollHeight <= scrollEl.clientHeight;
+
+    const pin = () => {
+      if (!pinned) return;
+      scrollEl.scrollTop = scrollEl.scrollHeight;
+    };
+
+    const onScroll = () => {
+      if (isAtBottom()) {
+        pinned = true;
+      } else if (
+        scrollEl.scrollTop < lastScrollTop &&
+        scrollEl.scrollHeight === lastScrollHeight
+      ) {
+        pinned = false;
+      }
+      lastScrollTop = scrollEl.scrollTop;
+      lastScrollHeight = scrollEl.scrollHeight;
+    };
+
+    pin();
+    scrollEl.addEventListener("scroll", onScroll);
+    const observer = new ResizeObserver(pin);
+    observer.observe(contentEl);
+
+    return () => {
+      scrollEl.removeEventListener("scroll", onScroll);
+      observer.disconnect();
+    };
+  }, [open, isRunning, part.text]);
 
   return (
     <Collapsible
       data-slot="reasoning-step"
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={setUserOpen}
       className="w-full"
     >
       <CollapsibleTrigger className="group/step text-foreground/75 hover:text-foreground flex w-full items-center gap-2 rounded-md py-1 text-start text-[13.5px] transition-colors outline-none cursor-pointer">
@@ -177,8 +247,31 @@ function TimelineReasoningStep({
         />
       </CollapsibleTrigger>
       <CollapsibleContent className={cn(collapsePanel, "outline-none")}>
-        <div className="ps-6 pt-1 text-[13px] leading-relaxed text-foreground/75 whitespace-pre-wrap break-words">
-          {part.text || "（思考中…）"}
+        <div className="relative mt-1 ps-6 pe-2">
+          {isRunning && (
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-x-0 top-0 z-10 h-4 bg-gradient-to-b from-background to-transparent"
+            />
+          )}
+          <div
+            ref={scrollRef}
+            className="max-h-64 overflow-y-auto pt-1 pb-1 text-[13px] leading-relaxed text-foreground/75 whitespace-pre-wrap break-words"
+          >
+            <div ref={contentRef}>
+              {part.text ? (
+                part.text
+              ) : (
+                <span className="text-foreground/45 italic">思考中…</span>
+              )}
+            </div>
+          </div>
+          {isRunning && (
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-4 bg-gradient-to-t from-background to-transparent"
+            />
+          )}
         </div>
       </CollapsibleContent>
     </Collapsible>
@@ -222,6 +315,7 @@ export function SessionTimeline() {
 
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const startTimeRef = useRef<number | null>(null);
+  const finalDurationRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (isStreaming) {
@@ -237,13 +331,20 @@ export function SessionTimeline() {
       }, 1000);
       return () => clearInterval(interval);
     } else {
-      if (startTimeRef.current && elapsedSeconds === 0) {
-        setElapsedSeconds(
-          Math.max(1, Math.floor((Date.now() - startTimeRef.current) / 1000)),
+      if (startTimeRef.current && finalDurationRef.current === null) {
+        const wallSec = Math.max(
+          1,
+          Math.floor((Date.now() - startTimeRef.current) / 1000),
         );
+        const streamSec = timing?.totalStreamTime
+          ? Math.max(1, Math.round(timing.totalStreamTime / 1000))
+          : 0;
+        const finalSec = Math.max(wallSec, streamSec);
+        finalDurationRef.current = finalSec;
+        setElapsedSeconds(finalSec);
       }
     }
-  }, [isStreaming, elapsedSeconds]);
+  }, [isStreaming, timing?.totalStreamTime]);
 
   const lastTextIndex = useMemo(() => {
     for (let i = parts.length - 1; i >= 0; i--) {
@@ -383,9 +484,13 @@ export function SessionTimeline() {
     return null;
   }
 
-  const calculatedSeconds = timing?.totalStreamTime
-    ? Math.max(1, Math.round(timing.totalStreamTime / 1000))
-    : Math.max(1, elapsedSeconds);
+  const calculatedSeconds =
+    finalDurationRef.current ??
+    (isStreaming
+      ? Math.max(1, elapsedSeconds)
+      : timing?.totalStreamTime
+        ? Math.max(1, Math.round(timing.totalStreamTime / 1000))
+        : Math.max(1, elapsedSeconds));
   const durationText = `用时 ${formatDuration(calculatedSeconds)}`;
 
   return (

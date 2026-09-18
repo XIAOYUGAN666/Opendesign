@@ -87,6 +87,14 @@ jest.mock("@assistant-ui/react", () => {
         threads: mockThreadsState,
       });
     },
+    useAui: () => ({
+      threads: {
+        item: () => ({
+          rename: jest.fn(),
+          delete: jest.fn(),
+        }),
+      },
+    }),
   };
 });
 

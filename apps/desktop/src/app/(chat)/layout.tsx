@@ -10,15 +10,15 @@ import {
   ResizablePanel,
   ResizablePanelGroup,
 } from "@/components/ui/resizable";
+import {
+  readPersistedArtifactVisibility,
+  writePersistedArtifactVisibility,
+} from "@/lib/chat/artifact-visibility-preference";
 
 type ChatPanelsProps = {
   readonly artifact: ReactNode;
   readonly artifactVisible: boolean;
   readonly children: ReactNode;
-};
-
-type ReadyChatPanelsProps = Omit<ChatPanelsProps, "artifactVisible"> & {
-  readonly artifactOpen: boolean;
 };
 
 function ChatPanels({ artifact, artifactVisible, children }: ChatPanelsProps) {
@@ -41,17 +41,78 @@ function ChatPanels({ artifact, artifactVisible, children }: ChatPanelsProps) {
 
 function ReadyChatPanels({
   artifact,
-  artifactOpen,
   children,
-}: ReadyChatPanelsProps) {
+}: {
+  readonly artifact: ReactNode;
+  readonly children: ReactNode;
+}) {
   const isEmpty = useAuiState((state) => state.thread.isEmpty);
+  const activeThread = useAuiState((state) =>
+    state.threads.threadItems.find(
+      (thread) => thread.id === state.threads.mainThreadId,
+    ),
+  );
+  const mainThreadId = useAuiState((state) => state.threads.mainThreadId);
+  const threadId = activeThread?.id ?? mainThreadId;
+  const remoteId = activeThread?.remoteId;
+
+  const [localVisibility, setLocalVisibility] = useState<
+    Record<string, boolean>
+  >({});
+  const [persistedVisibility, setPersistedVisibility] = useState<
+    Record<string, boolean>
+  >(readPersistedArtifactVisibility);
+
+  const isCurrentOpen =
+    (threadId ? localVisibility[threadId] : undefined) ??
+    (remoteId ? localVisibility[remoteId] : undefined) ??
+    (threadId ? persistedVisibility[threadId] : undefined) ??
+    (remoteId ? persistedVisibility[remoteId] : undefined) ??
+    false;
+
+  const onArtifactOpenChange = useCallback(
+    (nextOpen: boolean) => {
+      const keys = [threadId, remoteId].filter((id): id is string =>
+        Boolean(id),
+      );
+      if (keys.length === 0) return;
+
+      setLocalVisibility((prev) => {
+        const next = { ...prev };
+        for (const key of keys) {
+          next[key] = nextOpen;
+        }
+        return next;
+      });
+
+      setPersistedVisibility((prev) => {
+        const next = { ...prev };
+        for (const key of keys) {
+          next[key] = nextOpen;
+        }
+        writePersistedArtifactVisibility(next);
+        return next;
+      });
+    },
+    [remoteId, threadId],
+  );
 
   return (
-    <ChatPanels artifact={artifact} artifactVisible={artifactOpen && !isEmpty}>
-      {children}
-    </ChatPanels>
+    <ArtifactVisibilityProvider
+      onOpenChange={onArtifactOpenChange}
+      open={isCurrentOpen}
+    >
+      <ChatPanels
+        artifact={artifact}
+        artifactVisible={!isEmpty && isCurrentOpen}
+      >
+        {children}
+      </ChatPanels>
+    </ArtifactVisibilityProvider>
   );
 }
+
+const NOOP_OPEN_CHANGE = () => undefined;
 
 export default function ChatLayout({
   children,
@@ -60,29 +121,22 @@ export default function ChatLayout({
   children: ReactNode;
   artifact: ReactNode;
 }) {
-  const [artifactOpen, setArtifactOpen] = useState(true);
   const runtime = useOptionalAgentServerRuntime();
-  const onArtifactOpenChange = useCallback(
-    (open: boolean) => setArtifactOpen(open),
-    [],
-  );
 
   return (
-    <ArtifactVisibilityProvider
-      onOpenChange={onArtifactOpenChange}
-      open={artifactOpen}
-    >
-      <div className="h-full min-h-0 min-w-0 overflow-hidden">
-        {runtime?.state.phase === "ready" ? (
-          <ReadyChatPanels artifact={artifact} artifactOpen={artifactOpen}>
-            {children}
-          </ReadyChatPanels>
-        ) : (
-          <ChatPanels artifact={artifact} artifactVisible={artifactOpen}>
+    <div className="h-full min-h-0 min-w-0 overflow-hidden">
+      {runtime?.state.phase === "ready" ? (
+        <ReadyChatPanels artifact={artifact}>{children}</ReadyChatPanels>
+      ) : (
+        <ArtifactVisibilityProvider
+          onOpenChange={NOOP_OPEN_CHANGE}
+          open={false}
+        >
+          <ChatPanels artifact={artifact} artifactVisible={false}>
             {children}
           </ChatPanels>
-        )}
-      </div>
-    </ArtifactVisibilityProvider>
+        </ArtifactVisibilityProvider>
+      )}
+    </div>
   );
 }

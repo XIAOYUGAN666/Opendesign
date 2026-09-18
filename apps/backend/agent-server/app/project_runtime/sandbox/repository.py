@@ -376,6 +376,22 @@ class SandboxStoreRepository:
 
         return await self._mark_state(expected, state)
 
+    async def rebind_run(
+        self, expected: SandboxGenerationRecord, *, lease_id: UUID
+    ) -> SandboxGenerationRecord:
+        """Rebind a running sandbox generation to a new run lease within the same thread."""
+
+        async with self._lock(expected.project_id):
+            current = await self._get_mapping(expected.project_id)
+            if current != expected or expected.state != "running":
+                raise SandboxMappingConflict()
+            payload = expected.storage_value()
+            payload["leaseId"] = str(lease_id)
+            payload["updatedAt"] = _utc_string(self._now())
+            replacement = SandboxGenerationRecord.model_validate(payload)
+            await self._put(replacement)
+            return replacement
+
     async def _mark_state(
         self, expected: SandboxGenerationRecord, state: SandboxGenerationState
     ) -> SandboxGenerationRecord:

@@ -9,6 +9,35 @@ export interface Segment {
   mono?: boolean;
 }
 
+const CJK_REGEX = /[\u4e00-\u9fa5\u3000-\u303f\uff00-\uffef]/;
+
+export function tokenizeText(
+  text: string,
+): { word: string; hasTrailingSpace: boolean }[] {
+  if (!CJK_REGEX.test(text)) {
+    return text.split(" ").map((word, idx, arr) => ({
+      word,
+      hasTrailingSpace: idx < arr.length - 1,
+    }));
+  }
+
+  const tokens: { word: string; hasTrailingSpace: boolean }[] = [];
+  const regex =
+    /([a-zA-Z0-9_\-]+)|([\u4e00-\u9fa5\u3000-\u303f\uff00-\uffef])|(\s+)|([^\s\w\u4e00-\u9fa5])/g;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(text)) !== null) {
+    const raw = match[0];
+    if (/^\s+$/.test(raw)) {
+      if (tokens.length > 0) {
+        tokens[tokens.length - 1].hasTrailingSpace = true;
+      }
+    } else {
+      tokens.push({ word: raw, hasTrailingSpace: false });
+    }
+  }
+  return tokens;
+}
+
 export function StreamingText({
   segments,
   count,
@@ -26,9 +55,10 @@ export function StreamingText({
   const words = useMemo(
     () =>
       segments.flatMap((segment) =>
-        segment.text
-          .split(" ")
-          .map((word) => ({ word, mono: segment.mono ?? false })),
+        tokenizeText(segment.text).map((token) => ({
+          ...token,
+          mono: segment.mono ?? false,
+        })),
       ),
     [segments],
   );
@@ -44,7 +74,7 @@ export function StreamingText({
 
       {...props}
     >
-      {shown.map(({ word, mono: isMono }, i) => {
+      {shown.map(({ word, hasTrailingSpace, mono: isMono }, i) => {
         const fresh = streaming && shown.length - 1 - i < 2;
         return (
           <span
@@ -60,7 +90,8 @@ export function StreamingText({
               )}
             >
               {word}
-            </span>{" "}
+            </span>
+            {hasTrailingSpace && " "}
           </span>
         );
       })}

@@ -216,4 +216,156 @@ describe("SessionTimeline", () => {
     expect(screen.queryByText("正在继续处理…")).not.toBeInTheDocument();
     expect(screen.getAllByText("用时 3s")[0]).toBeInTheDocument();
   });
+
+  it("auto-expands reasoning step while running and collapses on complete", () => {
+    mockState.message = {
+      parts: [
+        {
+          type: "reasoning",
+          text: "正在推演核心逻辑...",
+          status: { type: "running" },
+          id: "r1",
+        },
+      ],
+      status: { type: "running" },
+    };
+
+    const { rerender } = render(<SessionTimeline />);
+
+    // When running, the reasoning step is auto-expanded, so text is directly visible
+    expect(screen.getByText("深度思考")).toBeInTheDocument();
+    expect(screen.getByText("正在推演核心逻辑...")).toBeInTheDocument();
+
+    // Transition to complete
+    mockState.message = {
+      parts: [
+        {
+          type: "reasoning",
+          text: "正在推演核心逻辑...",
+          status: { type: "complete" },
+          id: "r1",
+        },
+      ],
+      status: { type: "running" },
+    };
+    rerender(<SessionTimeline />);
+
+    // Now reasoning step is auto-collapsed, its collapsible content is not visible/rendered
+    const reasoningText = screen.queryByText("正在推演核心逻辑...");
+    if (reasoningText) {
+      expect(reasoningText).not.toBeVisible();
+    } else {
+      expect(reasoningText).toBeNull();
+    }
+  });
+
+  it("auto-expands tool step while running and collapses on complete", () => {
+    mockState.message = {
+      parts: [
+        {
+          type: "tool-call",
+          toolName: "run_command",
+          args: { command: "pwsh -c dir" },
+          status: { type: "running" },
+          toolCallId: "t1",
+        },
+      ],
+      status: { type: "running" },
+    };
+
+    const { rerender } = render(<SessionTimeline />);
+
+    // When running, tool call is auto-expanded
+    expect(screen.getByText("Request")).toBeInTheDocument();
+    expect(screen.getByText(/pwsh -c dir/)).toBeInTheDocument();
+    expect(screen.getByText("工具正在运行中…")).toBeInTheDocument();
+
+    // Transition to complete
+    mockState.message = {
+      parts: [
+        {
+          type: "tool-call",
+          toolName: "run_command",
+          args: { command: "pwsh -c dir" },
+          result: { stdout: "success" },
+          status: { type: "complete" },
+          toolCallId: "t1",
+        },
+      ],
+      status: { type: "running" },
+    };
+    rerender(<SessionTimeline />);
+
+    // Tool step auto-collapses, Request is hidden/unmounted
+    const requestText = screen.queryByText("Request");
+    if (requestText) {
+      expect(requestText).not.toBeVisible();
+    } else {
+      expect(requestText).toBeNull();
+    }
+  });
+
+  it("allows user to manually collapse during running and manually expand after complete", () => {
+    mockState.message = {
+      parts: [
+        {
+          type: "reasoning",
+          text: "推演过程文本",
+          status: { type: "running" },
+          id: "r1",
+        },
+      ],
+      status: { type: "running" },
+    };
+
+    const { rerender } = render(<SessionTimeline />);
+
+    // Initially running -> auto expanded
+    expect(screen.getByText("推演过程文本")).toBeVisible();
+
+    // User manually clicks trigger to collapse while running
+    const reasoningTrigger = screen.getByRole("button", { name: /深度思考/u });
+    fireEvent.click(reasoningTrigger);
+    expect(screen.queryByText("推演过程文本")).toBeNull();
+
+    // Model completes thinking
+    mockState.message = {
+      parts: [
+        {
+          type: "reasoning",
+          text: "推演过程文本",
+          status: { type: "complete" },
+          id: "r1",
+        },
+      ],
+      status: { type: "running" },
+    };
+    rerender(<SessionTimeline />);
+
+    // Remains collapsed after complete
+    expect(screen.queryByText("推演过程文本")).toBeNull();
+
+    // User manually clicks trigger to expand and view history
+    fireEvent.click(reasoningTrigger);
+    expect(screen.getByText("推演过程文本")).toBeInTheDocument();
+  });
+
+  it("renders fixed divider line under CollapsibleTrigger", () => {
+    mockTiming = { totalStreamTime: 2_000 };
+    mockState.message = {
+      parts: [
+        {
+          type: "reasoning",
+          text: "思考完成",
+          status: { type: "complete" },
+        },
+      ],
+      status: { type: "complete" },
+    };
+
+    const { container } = render(<SessionTimeline />);
+    const divider = container.querySelector('[data-slot="tool-timeline-divider"]');
+    expect(divider).toBeInTheDocument();
+    expect(divider).toHaveClass("border-b", "border-border/40");
+  });
 });

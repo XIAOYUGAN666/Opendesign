@@ -3,8 +3,10 @@ import { render, screen } from "@testing-library/react";
 
 import ChatLayout from "@/app/(chat)/layout";
 import ConversationLayout from "@/app/(chat)/(conversation)/layout";
+import { ARTIFACT_VISIBILITY_STORAGE_KEY } from "@/lib/chat/artifact-visibility-preference";
 
 let mockThreadIsEmpty = false;
+let mockRuntimePhase = "ready";
 
 jest.mock("@assistant-ui/react", () => ({
   useAuiState: (selector: (state: unknown) => unknown) =>
@@ -15,43 +17,21 @@ jest.mock("@assistant-ui/react", () => ({
 }));
 
 jest.mock("@/components/MyAssistant", () => ({
-  useOptionalAgentServerRuntime: () => ({ state: { phase: "ready" } }),
+  useOptionalAgentServerRuntime: () => ({ state: { phase: mockRuntimePhase } }),
   useOptionalProjectExecutionRuntime: () => null,
 }));
 
 describe("Chat route layout", () => {
   beforeEach(() => {
     mockThreadIsEmpty = false;
+    mockRuntimePhase = "ready";
+    window.localStorage.clear();
   });
 
-  test("renders conversation and artifact slots side by side", () => {
+  test("does not render the artifact region before the agent server runtime is ready", () => {
+    mockRuntimePhase = "booting";
+
     render(
-      <ChatLayout artifact={<aside>Artifact slot</aside>}>
-        <section>Conversation slot</section>
-      </ChatLayout>,
-    );
-
-    expect(screen.getByText("Conversation slot")).toBeInTheDocument();
-    expect(screen.getByText("Artifact slot")).toBeInTheDocument();
-    expect(
-      screen.getByRole("separator", { name: "调整对话与产物区域宽度" }),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
-    expect(document.querySelector("[data-remembered-width]")).toBeNull();
-    expect(document.querySelector('[data-layout="overlay"]')).toBeNull();
-  });
-
-  test("does not render the artifact region for a new empty conversation", () => {
-    const { rerender } = render(
-      <ChatLayout artifact={<aside>Artifact slot</aside>}>
-        <section>Conversation slot</section>
-      </ChatLayout>,
-    );
-
-    expect(screen.getByText("Artifact slot")).toBeInTheDocument();
-
-    mockThreadIsEmpty = true;
-    rerender(
       <ChatLayout artifact={<aside>Artifact slot</aside>}>
         <section>Conversation slot</section>
       </ChatLayout>,
@@ -67,12 +47,74 @@ describe("Chat route layout", () => {
     ).toHaveLength(1);
   });
 
-  test("keeps both page regions within complementary width constraints", () => {
+  test("does not render the artifact region for a new empty conversation", () => {
+    mockThreadIsEmpty = true;
+
     render(
       <ChatLayout artifact={<aside>Artifact slot</aside>}>
         <section>Conversation slot</section>
       </ChatLayout>,
     );
+
+    expect(screen.getByText("Conversation slot")).toBeInTheDocument();
+    expect(screen.queryByText("Artifact slot")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("separator", { name: "调整对话与产物区域宽度" }),
+    ).not.toBeInTheDocument();
+    expect(
+      document.querySelectorAll('[data-slot="resizable-panel"]'),
+    ).toHaveLength(1);
+  });
+
+  test("defaults to collapsed artifact region and toggles from conversation header", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <ChatLayout artifact={<aside aria-label="产物区域">Artifact slot</aside>}>
+        <ConversationLayout>
+          <section>Conversation slot</section>
+        </ConversationLayout>
+      </ChatLayout>,
+    );
+
+    expect(screen.getByText("Conversation slot")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("complementary", { name: "产物区域" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("separator", { name: "调整对话与产物区域宽度" }),
+    ).not.toBeInTheDocument();
+
+    const openButton = screen.getByRole("button", { name: "打开产物区域" });
+    await user.click(openButton);
+
+    expect(
+      screen.getByRole("complementary", { name: "产物区域" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("separator", { name: "调整对话与产物区域宽度" }),
+    ).toBeInTheDocument();
+
+    const closeButton = screen.getByRole("button", { name: "收起产物区域" });
+    await user.click(closeButton);
+
+    expect(
+      screen.queryByRole("complementary", { name: "产物区域" }),
+    ).not.toBeInTheDocument();
+  });
+
+  test("keeps both page regions within complementary width constraints when open", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <ChatLayout artifact={<aside aria-label="产物区域">Artifact slot</aside>}>
+        <ConversationLayout>
+          <section>Conversation slot</section>
+        </ConversationLayout>
+      </ChatLayout>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "打开产物区域" }));
 
     const panels = document.querySelectorAll('[data-slot="resizable-panel"]');
 
@@ -85,8 +127,11 @@ describe("Chat route layout", () => {
     expect(panels[1]).toHaveAttribute("data-max-size", "60%");
   });
 
-  test("toggles the artifact slot from the conversation header", async () => {
-    const user = userEvent.setup();
+  test("restores persisted per-thread open state from localStorage", () => {
+    window.localStorage.setItem(
+      ARTIFACT_VISIBILITY_STORAGE_KEY,
+      JSON.stringify({ "thread-1": true }),
+    );
 
     render(
       <ChatLayout artifact={<aside aria-label="产物区域">Artifact slot</aside>}>
@@ -96,14 +141,14 @@ describe("Chat route layout", () => {
       </ChatLayout>,
     );
 
-    await user.click(screen.getByRole("button", { name: "收起产物区域" }));
-    expect(
-      screen.queryByRole("complementary", { name: "产物区域" }),
-    ).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "打开产物区域" }));
     expect(
       screen.getByRole("complementary", { name: "产物区域" }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "收起产物区域" }),
+    ).toBeInTheDocument();
+    expect(
+      document.querySelectorAll('[data-slot="resizable-panel"]'),
+    ).toHaveLength(2);
   });
 });
